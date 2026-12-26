@@ -1,0 +1,51 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: inchiki-deny-all
+spec:
+  podSelector:
+    matchLabels:
+      app: inchiki-probe
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: inchiki-HOST-COLUMN
+  labels:
+    app: inchiki-probe
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 120
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.io/arch: HOST
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: runtime
+      image: IMAGE
+      args: ["/pe/GUEST-Oz.exe"]
+      stdin: true
+      stdinOnce: true
+      tty: false
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 500m, memory: 32Mi}
+      volumeMounts:
+        - {name: probes, mountPath: /pe, readOnly: true}
+  volumes:
+    - name: probes
+      configMap:
+        name: inchiki-pe
