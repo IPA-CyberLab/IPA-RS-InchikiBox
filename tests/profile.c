@@ -8,7 +8,7 @@ typedef struct {
 } Seat;
 typedef struct {
     u64 ticks, rss, pss;
-    int memory_ok;
+    int measured, rss_ok, pss_ok;
 } Sample;
 enum { Rounds = 128 };
 static Seat seats[2];
@@ -112,7 +112,24 @@ static void usage(Sample *s, u32 pid, int memory) {
     if (!memory)
         return;
     if (!read_proc(pid, "/smaps_rollup") && !read_proc(pid, "/smaps")) {
-        s->memory_ok = 0;
+        // Non-dumpable targets may not expose smaps. VmRSS is a coarser
+        // estimate and never supplies a proportional size.
+        s->pss_ok = 0;
+        if (read_proc(pid, "/status")) {
+            p = data;
+            while (*p) {
+                if (starts(p, "VmRSS:")) {
+                    p += 6;
+                    s->rss += parse(&p);
+                    return;
+                }
+                while (*p && *p != '\n')
+                    p++;
+                if (*p)
+                    p++;
+            }
+        }
+        s->rss_ok = 0;
         return;
     }
     int seen = 0;
@@ -133,11 +150,13 @@ static void usage(Sample *s, u32 pid, int memory) {
         if (*p)
             p++;
     }
-    if (seen != 3)
-        s->memory_ok = 0;
+    if (!(seen & 1))
+        s->rss_ok = 0;
+    if (!(seen & 2))
+        s->pss_ok = 0;
 }
 static Sample sample(int memory) {
-    Sample s = {.memory_ok = 1};
+    Sample s = {.measured = 1, .rss_ok = 1, .pss_ok = 1};
     for (unsigned i = 0; i < count; i++)
         for (unsigned j = 0; j < 4; j++)
             usage(&s, seats[i].pid[j], memory);
@@ -225,15 +244,15 @@ static void report(const char *phase, u64 elapsed, Sample before, Sample after, 
     *p++ = '\t';
     p = number(p, elapsed);
     *p++ = '\t';
-    if (before.memory_ok)
+    if (before.measured)
         p = number(p, after.ticks - before.ticks);
     *p++ = '\t';
     p = number(p, hz);
     *p++ = '\t';
-    if (after.memory_ok)
+    if (after.rss_ok)
         p = number(p, after.rss);
     *p++ = '\t';
-    if (after.memory_ok)
+    if (after.pss_ok)
         p = number(p, after.pss);
     *p++ = '\t';
     if (n)

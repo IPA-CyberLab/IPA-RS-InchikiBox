@@ -1,6 +1,7 @@
 // Local, same-UID display relay for the test desktop. The guest and its
 // broker never own the listener. Transport beyond this endpoint is external.
 #include "seat_io.h"
+#include "harden.h"
 #include "input.h"
 #include "utf8.h"
 static u8 *latest, *incoming, *sending;
@@ -9,11 +10,14 @@ static long start(char **args, int *keys, int *pixels) {
     int in[2], out[2];
     if (call(Pipe2, in, Cloexec, 0) || call(Pipe2, out, Cloexec, 0))
         die("pipes");
+    long owner = call(HostPid, 0, 0, 0);
     long pid = call(Clone, 17, 0, 0);
     if (pid < 0)
         die("clone");
     if (!pid) {
         bound = -1;
+        if (!bind_parent(owner))
+            die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
         char *argv[9] = {args[0]};
@@ -319,8 +323,8 @@ void boot(long *a) {
         die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] | seat "
             "terminal|snapshot|attach "
             "DIR | seat web DIR LOCAL_PORT");
-    if (call(Prctl, 38, 1, 0) || call(Umask, 077, 0, 0) < 0)
-        die("no_new_privs or umask");
+    if (!prepare_process() || call(Umask, 077, 0, 0) < 0)
+        die("launch protection or umask");
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser ? 3 : ascii ? 2 : 1;

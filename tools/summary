@@ -14,7 +14,7 @@ src>=3 {
     if (src==3 && FNR==2) print ""
     if ($4=="startup") start=ms($5)
     if ($4=="interactive") {
-        usage=($8!="" && $9!="") ? $8 " / " $9 : ""
+        usage=($8!="" || $9!="") ? $8 " / " $9 : ""
         resp=ms($11) " / " ms($12)
     }
     if ($4=="reconnect")

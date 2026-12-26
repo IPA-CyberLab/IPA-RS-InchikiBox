@@ -93,6 +93,8 @@ static void receive_volume_image(Blob *blob) {
     blob->used = m.n;
 }
 void boot(long *args) {
+    if (!prepare_process())
+        fail("launch protection (no_new_privs, dump, core or close_range)", 0);
     long count = args[0] - 1;
     long *files = args + 2;
     if (count == 2 && same_option((char *)files[0], "--create-state"))

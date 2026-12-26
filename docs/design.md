@@ -304,3 +304,11 @@ Windows 11 の Win32 公開仕様を 2026-12-26 に確認。[クリティカル�
 管理対象は 1 プロセスあたり計 64 個まで。8 バイト境界の私有領域で使用する。ゲスト側の CS は 40 バイト、SRW と条件変数は 8 バイト。デバッグ用の非公開構造や内部ビット列の完全一致、スレッド強制終了時の回復、コールバック内での競合待ち、SRW の再帰取得と共有から排他への昇格は未対応。使用中の初期化や他者が所有するロックの解放は診断して止める。
 
 インポート用の仮想アドレスには 16 バイト間隔で 65,536 番号を予約した。ローダーやウィンドウからの復帰先はこの範囲外に置き、API 数の増加と衝突しないようコンパイル時に確認する。実メモリや実行ページは確保せず、実際に解決したインポート番号にだけ遷移できる。
+
+### Linux の起動時に引き継ぐ資源
+
+2026-12-26 に Linux man-pages と Linux v6.8 の [x86-64 番号表](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entry/syscalls/syscall_64.tbl)、[AArch64 用共通番号表](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/unistd.h) を確認。inchiki と seat は起動時に標準 3 FD 以外を [close_range](https://man7.org/linux/man-pages/man2/close_range.2.html) で閉じる。Linux 5.9 以降に相当するこの機能が使えない場合は起動しない。設定前から持つファイルやソケットの寿命も短くする。さらに全プロセスで [PR_SET_DUMPABLE](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) を 0 とし、[RLIMIT_CORE](https://man7.org/linux/man-pages/man2/getrlimit.2.html) の上限を 0 に設定した。仲介側が必要な状態ファイルは実行プロセスの生成後に開く。
+
+seat が生成する仲介プロセスと、仲介プロセスが生成する各実行プロセスは [PR_SET_PDEATHSIG](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html) を SIGKILL に設定して再読し、親がすでに変わっていれば処理を進めない。クライアントの切断だけでは seat は終了しない。親が強制終了した場合、保留中の保存完了は保証できない。ホスト特権、他の同 UID プロセス、共有カーネル、起動時の引数や環境変数を信頼しない運用には、引き続き専用 UID、名前空間、秘密情報を渡さない起動器、Pod 保護とアクセス制御の検証が必要。
+
+[境界の試験](../tests/boundary.c) は自作の単体試験プロセスで、継承済みソケットの閉鎖、標準 FD としてのソケット拒否、コア上限を確認する。続いて本体と同じ seccomp フィルタを適用し、制限前にテスト用に開いたローカルソケット、複製、ネットワーク、プロセス・共有メモリ・メッセージキュー関連の呼出しが EPERM となることと、専用の通信路を使えることを両役で検査する。既存の自作 PE の syscall と svc 拒否は別に試す。OS に依存する全操作やカーネル内の隔離を実証したものではない。

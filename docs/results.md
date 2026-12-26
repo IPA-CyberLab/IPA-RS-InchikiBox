@@ -250,3 +250,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### クリティカルセクション、SRW ロック、条件変数
 
 [ad6a7ad の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51950918307) で [4 スレッドの試験 PE](../tests/locks/SHA256SUMS) は両方とも終了 0。実装前は両 ISA とも AcquireSRWLockExclusive の解決で停止した。手元では実装後に `build/inchiki --session tests/locks/{x86_64,aarch64}.exe` を 32 回反復し、すべて終了 0。[単体試験](../tests/localwait.c) では別スレッドがロックを保持したまま期限を過ぎた場合、再取得後に ERROR_TIMEOUT が記録されることも確認した。
+
+[4ff7d22 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51951256366) が両 Linux と Windows 補助環境で成功。手元との記録照合、通常用と試験用の OCI の一致も確認した。
+
+### 起動時の保護と測定
+
+ダンプを禁止した実行では外部測定器が [smaps](https://man7.org/linux/man-pages/man5/proc_pid_smaps.5.html) を開けない場合がある。各プロセスの RSS を [status の VmRSS](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html) から取得した場合はカーネルの近似値であり、PSS は空欄とする。全プロセス分がそろわない欄も空欄。起動時の CPU 時間は引き続き未測定。フィルタの拒否試験、既存の 8 並列、再接続、ブラウザー、確定文字、壊れた PE は手元で通過した。

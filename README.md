@@ -1,6 +1,6 @@
 # IPA-RS-InchikiBox
 
-Linux上でWindows PE32+の一部を実行するMITライセンスの実験です。AMD64とAArch64の命令を自作のインタープリターで実行し、Windowsの入出力要求を別プロセスで仲介します。
+Linux上でWindows PE32+の一部を実行するMITライセンスの実験です。AMD64とAArch64の命令を自作のインタープリターで実行し、Windowsの入出力要求を別プロセスで仲介します。 起動には Linux の close_range、prctl、seccomp フィルタが必要です。[起動時の保護](docs/design.md#linux-の起動時に引き継ぐ資源)
 
 **現在の実行対象はこのリポジトリの無害な試験PEだけです。** 顧客アプリや不明なバイナリを投入しないでください。対象は[日本語版 Windows 11 26H2、26300.10253](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) です。現時点の GUI は自作の 2 画面領域での描画・入力実験までです。対象ビルドとの一致と顧客隔離は未検証です。
 

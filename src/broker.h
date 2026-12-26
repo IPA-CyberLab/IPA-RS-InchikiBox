@@ -1,5 +1,6 @@
 #include "session.h"
 #include "encoding.h"
+#include "harden.h"
 typedef struct {
     int request[2], reply[2];
     long pid;
@@ -564,6 +565,7 @@ static unsigned isolate(unsigned count) {
     if (call(Limit, 0, 0, cpu) || call(Limit, 0, 9, address))
         fail("resource limits", 0);
     session_start = monotonic();
+    long owner = call(HostPid, 0, 0, 0);
     clients = count;
     for (unsigned i = 0; i < count; i++) {
         Channel *c = &channels[i];
@@ -579,6 +581,8 @@ static unsigned isolate(unsigned count) {
             channels[i].pid = pid;
             continue;
         }
+        if (!bind_parent(owner) || call(Prctl, 3, 0, 0))
+            fail("worker parent or dump protection", i);
         worker = 1;
         requests[1] = channels[i].request[1];
         replies[0] = channels[i].reply[0];
