@@ -534,3 +534,12 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - [動的な読み込み](../src/dynamic.h)では依存元と依存先を公開してから、依存先の順に TLS の通知と DllMain を呼ぶ。動的な初期化と解放時の予約引数は NULL。初期化失敗時は失敗したモジュールを含めて逆順に通知して解放し、1114 を返す。明示的な参照、固定指定、静的リンクされた DLL とそれらの依存先は保持する。解放時はアドレス、PEB の一覧、TLS スロット、ARM64 の排他予約と組み込み API の参照状態を更新する。
 - 3 DLL 分の領域を追加予約すると、手元で 32 MiB の制限に達した。上限を保ち、[既存の領域](../src/thread.h)のゲストから見えない部分に書き込み可能かつ全ゼロでないページのみ退避する。再読込時にこれを復元し、初期値ゼロのページは消去する。DLL 1 本の SizeOfImage と退避ページの合計は最大 2 MiB。領域を超えるものは診断して拒否する。
 - 対象は単一 EXE と最大 4 本の同一 ISA の自作 DLL。実行中のロードの重複、別の参照元が残る場合、DLL が明示的に初期化を拒否する場合を試験した。ローダー通知中の再帰的な読み込み・解放、遅延インポートのディレクトリ、任意の探索パス、依存の循環、FreeLibraryAndExitThread は未対応。
+
+## PE に含まれるリソース
+
+2026-12-26、Windows 11 26H2 向け。[PE/COFF の .rsrc](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-rsrc-section)、[STRINGTABLE](https://learn.microsoft.com/en-us/windows/win32/menurc/stringtable-resource)、[RCDATA](https://learn.microsoft.com/en-us/windows/win32/menurc/rcdata-resource) を参照。ユーザーモードの EXE と DLL が対象。
+
+- [起動時検査](../src/rsrc.h) は種類、名前、言語の 3 段。ディレクトリ先頭からの相対位置と、データのモジュール相対位置を区別する。木の辺の総数は最大 4,096、名前は最大 127 UTF-16 単位、言語は数値。読み取り専用でディレクトリ領域内に収まる非空データを扱う。並び、重なり、循環、16 個の長さ付き文字列も検査する。名前は複数箇所からの参照を許す。
+- [検索と読み込み](../src/resources.h) は [FindResourceExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-findresourceexw) と [FindResourceW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-findresourcew) の識別番号、`#` と十進数、名前に対応。ASCII の英字の大小を区別しない。明示した言語、主言語、言語中立を順に照合する。言語未指定時は中立、日本語、英語、残る先頭の順。外部 MUI とスレッドごとの UI 言語は未対応。
+- [LoadResource](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadresource)、[LockResource](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-lockresource)、[SizeofResource](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-sizeofresource) ではゲストからの値が読み込んだモジュールに属することを照合する。[LoadStringW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadstringw) は長さゼロ指定で直接文字列を指すゲストアドレスを返す。A 版は CP932 の文字境界までを返す。
+- [種類](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-enumresourcetypesw)、[名前](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-enumresourcenamesw)、[言語](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-enumresourcelanguagesw) をコールバックで列挙する。言語列挙の第 5 引数は x64 の呼び出し先 RSP+40 または ARM64 の X4。名前の一時領域はゲストスタック。中止を要求した呼び出しは 15106 を記録する。マニフェストの適用、ダイアログやアイコンの解釈は今後の課題。

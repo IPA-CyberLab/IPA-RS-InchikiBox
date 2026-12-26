@@ -22,6 +22,7 @@ enum {
     OnceCall,
     ModuleCall,
     InspectionCall,
+    ResourceCall,
     PlatformCall,
     ServiceCall,
     UnwindCall,

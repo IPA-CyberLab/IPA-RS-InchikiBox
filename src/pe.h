@@ -43,6 +43,7 @@ static unsigned symbol(char *out, u64 offset, int fold) {
     fail("long export name", offset);
 }
 #include "exports.h"
+#include "rsrc.h"
 static u64 resolve(unsigned module, ExportTable *app, u64 name) {
     if (module) {
         for (unsigned i = 0; i < ApiCount; i++)
@@ -245,7 +246,8 @@ static void map_pe(Blob *blob, unsigned dll) {
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])
             continue;
-        if (i != 1 && i != 3 && i != 5 && (i != 9 || driver_worker) && i != 12 && (!dll || i != 0))
+        if (i != 1 && (i != 2 || driver_worker) && i != 3 && i != 5 && (i != 9 || driver_worker) &&
+            i != 12 && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
@@ -275,6 +277,9 @@ static void load_set(Blob *main_image) {
     for (unsigned i = 0; i < library_count; i++)
         bind_imports(&libraries[i]);
     bind_imports(&exe);
+    validate_resources(&exe);
+    for (unsigned i = 0; i < library_count; i++)
+        validate_resources(libraries + i);
     prepare_functions(&exe, exe.dir[3], exe.size[3]);
     for (unsigned i = 0; i < library_count; i++)
         prepare_functions(&libraries[i], libraries[i].dir[3], libraries[i].size[3]);

@@ -119,3 +119,28 @@ for arch in x86_64 aarch64; do
     change "$((record+16))" '\x00\x20\x00\x00' 'SEH callback'
     change "$((record+20))" '\x00\x10\x00\x00' 'SEH jump target'
 done
+
+# Resource table corruption must be diagnosed before the PE writes anything.
+(cd tests/resources && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe=tests/resources/$arch.exe
+    root=$((0xe00))
+    if [[ $arch == aarch64 ]]; then root=$((0x1000)); fi
+    [[ $(od -An -j524 -N4 -tu4 "$pe" | tr -d " ") == "$root" ]]
+    change 543 '\xc0' 'resource section must be read-only'
+    change 276 '\x0c\0\0\0' 'resource bounds'
+    change "$((root+0x0e))" '\xff\xff' 'invalid resource directory'
+    change "$((root+0x10))" '\xff\xff\xff\xff' 'resource bounds'
+    change "$((root+0x14))" '\0\0\0\x80' 'overlapping resource metadata'
+    change "$((root+0x14))" '\x29\0\0\x80' 'resource alignment'
+    change "$((root+0x20))" '\x06\0\0\0' 'unsorted resource ID'
+    change "$((root+0x84))" '\0\1\0\0' 'resource name or level flag'
+    change "$((root+0x9c))" '\0\0\0\x80' 'resource name or level flag'
+    change "$((root+0x120))" '\0\x40\0\0' 'resource payload overlaps metadata'
+    change "$((root+0x124))" '\xff\xff\xff\xff' 'resource payload bounds'
+    change "$((root+0x134))" '\x24\0\0\0' 'short resource string block'
+    change "$((root+0x134))" '\x32\0\0\0' 'trailing resource string bytes'
+    change "$((root+0x190))" '\xff\xff' 'invalid resource name'
+    change "$((root+0x192))" '\0\0' 'embedded NUL in resource name'
+    change "$((root+0x212))" '\xff\xff' 'resource string length'
+done

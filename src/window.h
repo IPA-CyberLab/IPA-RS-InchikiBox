@@ -28,7 +28,7 @@ static struct {
     u64 update;
 } window;
 static void instruction(void);
-static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
+static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth) {
     if (++nesting > 8)
         fail("callback recursion", target);
     u64 saved[32], saved_pc = pc, saved_fault = fault_pc;
@@ -43,6 +43,7 @@ static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth)
         reg[1] = second;
         reg[2] = third;
         reg[3] = fourth;
+        reg[4] = fifth;
         reg[30] = WINDOW_RETURN;
         reg[31] = sp;
     } else {
@@ -52,6 +53,7 @@ static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth)
         reg[9] = fourth;
         reg[4] = sp - 40;
         save(reg[4], 8, WINDOW_RETURN);
+        save(reg[4] + 40, 8, fifth);
     }
     pc = target;
     while (pc != WINDOW_RETURN)
@@ -62,6 +64,9 @@ static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth)
     fault_pc = saved_fault;
     nesting--;
     return result;
+}
+static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
+    return call_guest5(target, first, second, third, fourth, 0);
 }
 static u64 call_window(u32 message, u64 wp, u64 lp) {
     return call_guest4(window.proc, window.hwnd, message, wp, lp);
