@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/device/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe && ! -e $out/journal.sys ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for unit in client journal; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c "tests/device/$unit.c" -o "$out/$unit.obj"
+    done
+    for lib in kernel32 ntoskrnl; do
+        llvm-dlltool -m "$m" -d "tests/device/$lib.def" -l "$out/$lib.lib"
+    done
+    lld-link /nodefaultlib /driver /entry:DriverEntry /subsystem:native /timestamp:0 /out:"$out/journal.sys" "$out/journal.obj" "$out/ntoskrnl.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" "$out/client.obj" "$out/kernel32.lib"
+done
+(cd build/device && sha256sum */client.exe */journal.sys >SHA256SUMS)
+cmp tests/device/SHA256SUMS build/device/SHA256SUMS

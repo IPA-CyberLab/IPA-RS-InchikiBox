@@ -107,36 +107,44 @@ static void step_arm(void) {
     } else if ((op & 0x9f000000) == 0x90000000) {
         result =
             (here & ~4095ul) + sext((((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3), 21) * 4096;
-    } else if ((op & 0x3f800000) == 0x39000000 || (op & 0x3fa04c00) == 0x38204800 ||
-               (op & 0x3fa00c00) == 0x38000400) {
-        unsigned bytes = 1u << (op >> 30);
-        u64 addr = reg[n];
-        int post = !(op & (1 << 24)) && !(op & (1 << 21));
+    } else if ((op & 0x3f000000) == 0x39000000 || (op & 0x3f204c00) == 0x38204800 ||
+               (op & 0x3f200000) == 0x38000000) {
+        unsigned bytes = 1u << (op >> 30), kind = (op >> 22) & 3;
+        if ((kind == 2 && bytes == 8) || (kind == 3 && bytes >= 4))
+            fail("unsupported A64 load type", op);
+        if (n == 31 && (reg[n] & 15))
+            fail("unaligned A64 SP", reg[n]);
+        u64 addr = reg[n], next = 0;
+        unsigned writeback = 0;
         if (op & (1 << 24))
             addr += bytes * ((op >> 10) & 4095);
-        else if (!post) {
-            // UXTW/LSL/SXTW/SXTX; S scales by the width of the transfer.
+        else if (op & (1 << 21)) {
+            // UXTW/LSL/SXTW/SXTX. S scales by the width of the transfer.
             if (!(op & 0x2000))
                 b = op & 0x8000 ? sext(b, 32) : (u32)b;
             addr += b << ((op & 0x1000) ? op >> 30 : 0);
+        } else {
+            // Signed byte offset, post-indexed or pre-indexed.
+            unsigned mode = (op >> 10) & 3;
+            if (mode == 2)
+                fail("unprivileged A64 transfer", op);
+            next = addr + sext(op >> 12, 9);
+            writeback = mode & 1;
+            if (mode != 1)
+                addr = next;
+            if (writeback && n == d && n != 31)
+                fail("A64 writeback overlap", op);
         }
-        if (post && n == d && n != 31)
-            fail("A64 writeback overlap", op);
-        if (op & (1 << 22)) {
+        if (kind) {
             u64 x = load(addr, bytes);
+            if (kind >= 2)
+                x = sext(x, bytes * 8);
             if (d != 31)
-                reg[d] = x;
+                reg[d] = kind == 3 ? (u32)x : x;
         } else
             save(addr, bytes, zr(d));
-        if (post)
-            reg[n] += sext(op >> 12, 9);
-        return;
-    } else if ((op & 0xffe00c00) == 0xf8000c00) {
-        if (n == d && n != 31)
-            fail("A64 writeback overlap", op);
-        u64 addr = reg[n] + sext(op >> 12, 9);
-        save(addr, 8, zr(d));
-        reg[n] = addr;
+        if (writeback)
+            reg[n] = next;
         return;
     } else if ((op & 0x7e000000) == 0x28000000 && (op & 0x01800000)) {
         unsigned mode = (op >> 23) & 3;

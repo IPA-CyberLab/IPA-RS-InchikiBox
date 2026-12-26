@@ -89,6 +89,37 @@ void boot(void) {
     one(0x000180c06966ul, 5); // imul ax,ax,0x0180
     CHECK(reg[0] == (u64)-384 && !carry && !overflow);
     zero = carry = 1;
+    reg[0] = STACK;
+    reg[1] = 0xffffff7bu;
+    save(STACK + 48, 4, 0x88);
+    one(0x304823, 3); // and ecx,[rax+48] in DriverEntry
+    CHECK(reg[1] == 8 && !zero && !carry && !overflow && !parity);
+    one(0xc933, 2); // xor ecx,ecx
+    CHECK(!reg[1] && zero && parity);
+    one(0x30480b, 3); // or ecx,[rax+48]
+    CHECK(reg[1] == 0x88 && !zero && parity);
+    one(0x304821f0, 4); // lock and [rax+48],ecx
+    CHECK(load(STACK + 48, 4) == 0x88);
+    for (int sub = 0; sub < 2; sub++)
+        for (int a = 0; a < 256; a++)
+            for (int b = 0; b < 256; b++)
+                for (int c = 0; c < 2; c++) {
+                    carry = c;
+                    u64 value = x64_alu(2 + sub, a, b, 1);
+                    int wide = sub ? a - b - c : a + b + c;
+                    int sa = a >= 128 ? a - 256 : a, sb = b >= 128 ? b - 256 : b;
+                    int signed_sum = sub ? sa - sb - c : sa + sb + c;
+                    CHECK(value == (u8)wide && carry == (wide < 0 || wide > 255));
+                    CHECK(overflow == (signed_sum < -128 || signed_sum > 127));
+                    CHECK(zero == !value && negative == (value >= 128));
+                }
+    reg[0] = ~0ul;
+    carry = 1;
+    one(0x000000001548ul, 6); // adc rax,0
+    CHECK(!reg[0] && carry && zero && !overflow);
+    one(0xff1c, 2); // sbb al,255 with a borrow
+    CHECK(!reg[0] && carry && zero && !overflow);
+    zero = carry = 1;
     arm = 1;
     reg[30] = 0x140001048;
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.
@@ -105,6 +136,20 @@ void boot(void) {
                 step_arm();
                 CHECK(pc == exe.va + (nonzero == present ? 0x1dc : 4));
             }
+    reg[21] = STACK + 4;
+    save(STACK, 4, 0x80000080u);
+    one(0xb85fc2a0, 4); // ldur w0,[x21,#-4] in NTSTATUS lookup
+    CHECK(reg[0] == 0x80000080u && reg[21] == STACK + 4);
+    one(0xb89fc2a0, 4);
+    CHECK(reg[0] == 0xffffffff80000080ul);
+    reg[8] = STACK + 1;
+    reg[7] = 0x80ff;
+    one(0x78005107, 4); // sturh
+    CHECK(load(STACK + 6, 2) == 0x80ff);
+    one(0x389ff106, 4); // ldursb x6
+    CHECK(reg[6] == (u64)-128);
+    one(0x78c05102, 4); // ldursh w2
+    CHECK(reg[2] == 0xffff80ff);
     reg[21] = 0x8000000000000001ul;
     reg[8] = ~0ul;
     one(0xea0802bf, 4); // tst x21,x8

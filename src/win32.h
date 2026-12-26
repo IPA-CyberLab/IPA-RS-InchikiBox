@@ -85,8 +85,15 @@ static void gateway(void) {
         fail("blocking wait inside guest callback", id);
     if ((thread_memory & (thread_memory - 1)) && (id == ApiReadFile && a[0] == 4))
         fail("blocking input with multiple threads", id);
-    last_error = load(TEB + 0x68, 4);
+    if (!driver_worker)
+        last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case DriverCall:
+        reg[0] = driver_api(id, a);
+        break;
+    case IoCall:
+        reg[0] = id == ApiDeviceIoControl ? device_io(a) : dos_status(a[0]);
+        break;
     case ProcessCall:
         reg[0] = process_api(id, a);
         break;
@@ -168,7 +175,8 @@ static void gateway(void) {
     default:
         fail("unknown service", id);
     }
-    save(TEB + 0x68, 4, last_error);
+    if (!driver_worker)
+        save(TEB + 0x68, 4, last_error);
     if (arm)
         pc = reg[30];
     else {

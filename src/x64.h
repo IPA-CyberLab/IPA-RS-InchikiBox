@@ -54,6 +54,34 @@ static void push(u64 x) {
     reg[4] -= 8;
     save(reg[4], 8, x);
 }
+// The three ALU opcode bits have the same meaning in register/memory,
+// accumulator-immediate, and group-1 immediate instructions.
+static u64 x64_alu(unsigned kind, u64 lhs, u64 rhs, unsigned w) {
+    switch (kind) {
+    case 0:
+    case 5:
+    case 7:
+        return arithmetic(lhs, rhs, w, kind != 0, 1);
+    case 1:
+    case 4:
+    case 6:
+        return arithmetic(kind == 1 ? lhs | rhs : kind == 4 ? lhs & rhs : lhs ^ rhs, 0, w, 0, 1);
+    case 2:
+    case 3: {
+        int incoming = carry, sub = kind == 3;
+        lhs &= mask(w);
+        rhs &= mask(w);
+        u64 result = arithmetic(lhs, rhs + incoming, w, sub, 1);
+        carry = sub ? (lhs < rhs || (incoming && lhs == rhs))
+                    : (result < lhs || (incoming && result == lhs));
+        u64 sign = 1ul << (8 * w - 1);
+        overflow = !!((lhs ^ result) & (sub ? lhs ^ rhs : ~(lhs ^ rhs)) & sign);
+        return result;
+    }
+    default:
+        fail("unsupported x64 ALU", kind);
+    }
+}
 #include "sse.h"
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
@@ -75,8 +103,10 @@ static void step_x64(void) {
         op = fetch(1);
     }
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
-    if (locked && (gs || (op != 0x0f && op != 0x01 && op != 0x29 && op != 0x31 && op != 0x80 &&
-                          op != 0x81 && op != 0x83 && op != 0x87 && op != 0xfe && op != 0xff)))
+    int direct = op < 64 && (op & 7) < 6;
+    int alu_store = direct && (op & 7) < 2 && (op >> 3) != 7;
+    if (locked && (gs || (!alu_store && op != 0x0f && op != 0x80 && op != 0x81 && op != 0x83 &&
+                          op != 0x87 && op != 0xfe && op != 0xff)))
         fail("unsupported x64 LOCK opcode", op);
     if (rep && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
@@ -91,9 +121,9 @@ static void step_x64(void) {
     }
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
-    if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
-                             op != 0x8b && op != 0x3b && op != 0x39 && op != 0xc7 && op != 0xf7 &&
-                             op != 0xd1 && op != 0x6b && op != 0x69 && op != 0x1af)))
+    if (word && (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
+                             op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0x6b &&
+                             op != 0x69 && op != 0x1af)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -144,28 +174,18 @@ static void step_x64(void) {
             pc += disp;
         return;
     }
-    if (op == 0x3d || op == 0x3c) {
-        unsigned bytes = op == 0x3c ? 1 : w;
-        u64 immediate = bytes <= 2 ? fetch(bytes) : sext(fetch(4), 32);
-        arithmetic(reg[0], immediate, bytes, 1, 1);
-        return;
-    }
-    if (op == 0xa8) {
-        arithmetic(reg[0] & fetch(1), 0, 1, 0, 1);
+    if ((direct && (op & 7) >= 4) || op == 0xa8 || op == 0xa9) {
+        unsigned width = op & 1 ? w : 1;
+        u64 imm = width <= 2 ? fetch(width) : sext(fetch(4), 32);
+        unsigned kind = direct ? op >> 3 : 4;
+        u64 result = x64_alu(kind, reg[0], imm, width);
+        if (direct && kind != 7)
+            setreg(0, width, result);
         return;
     }
     // Reject system, unsupported SIMD, atomic and other unknown opcodes before operand access.
-    if ((op & ~15u) != 0x190 && (op & ~15u) != 0x140) {
+    if (!direct && (op & ~15u) != 0x190 && (op & ~15u) != 0x140) {
         switch (op) {
-        case 0x01:
-        case 0x03:
-        case 0x29:
-        case 0x2b:
-        case 0x31:
-        case 0x38:
-        case 0x39:
-        case 0x3a:
-        case 0x3b:
         case 0x69:
         case 0x6b:
         case 0x1af:
@@ -207,12 +227,12 @@ static void step_x64(void) {
                    ((op == 0x80 || op == 0x81 || op == 0x83) && ext == 7)))
         fail("invalid x64 LOCK target", op);
     int setcc = (op & ~15u) == 0x190;
-    if (op == 0x38 || op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
+    if ((direct && !(op & 1)) || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
         op == 0xc6 || op == 0xfe || setcc)
         w = 1;
     if ((w == 1 || op == 0x1b6) && !dst.memory)
         dst.id = byte_reg(dst.id, rex);
-    if (op == 0x38 || op == 0x3a || op == 0x84 || op == 0x88 || op == 0x8a)
+    if ((direct && !(op & 1)) || op == 0x84 || op == 0x88 || op == 0x8a)
         src = byte_reg(src, rex);
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
@@ -323,56 +343,17 @@ static void step_x64(void) {
         reg[2] = dividend % lhs;
         return;
     }
-    if (op == 0x03 || op == 0x2b || op == 0x3a || op == 0x3b) {
+    if (direct && (op & 2)) {
         u64 x = lhs;
         lhs = rhs;
         rhs = x;
         dst = (Operand){src, 0, 0, 0};
     }
-    unsigned kind;
-    if (group)
-        kind = ext;
-    else
-        switch (op) {
-        case 0x01:
-        case 0x03:
-            kind = 0;
-            break;
-        case 0x84:
-        case 0x85:
-            kind = 4;
-            break;
-        case 0x29:
-        case 0x2b:
-            kind = 5;
-            break;
-        case 0x31:
-            kind = 6;
-            break;
-        case 0x38:
-        case 0x39:
-        case 0x3a:
-        case 0x3b:
-            kind = 7;
-            break;
-        default:
-            fail("unsupported x64 instruction", op);
-        }
-    u64 result;
-    switch (kind) {
-    case 0:
-    case 5:
-    case 7:
-        result = arithmetic(lhs, rhs, w, kind != 0, 1);
-        break;
-    case 1:
-    case 4:
-    case 6:
-        result = arithmetic(kind == 1 ? lhs | rhs : kind == 4 ? lhs & rhs : lhs ^ rhs, 0, w, 0, 1);
-        break;
-    default:
-        fail("unsupported x64 ALU", kind);
-    }
-    if (kind != 7 && op != 0x84 && op != 0x85)
+    int test = op == 0x84 || op == 0x85;
+    if (!group && !direct && !test)
+        fail("unsupported x64 instruction", op);
+    unsigned kind = group ? ext : test ? 4 : op >> 3;
+    u64 result = x64_alu(kind, lhs, rhs, w);
+    if (kind != 7 && !test)
         put(dst, w, result);
 }

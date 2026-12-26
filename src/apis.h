@@ -1,5 +1,5 @@
 // The import owner is part of the API identity. All dispatchers must opt in.
-enum { Custom, Kernel32, User32, Gdi32, Imm32, Advapi32 };
+enum { Custom, Kernel32, User32, Gdi32, Imm32, Advapi32, Ntdll, NtKernel };
 enum {
     StreamCall,
     EventCall,
@@ -19,7 +19,9 @@ enum {
     ClockCall,
     DiskCall,
     SectionCall,
-    ProcessCall
+    ProcessCall,
+    IoCall,
+    DriverCall
 };
 enum {
 #define SERVICE(name, module, count, group) Api##name,

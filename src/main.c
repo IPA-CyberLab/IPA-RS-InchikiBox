@@ -26,6 +26,7 @@
 #include "window.h"
 #include "exception.h"
 #include "services.h"
+#include "driver.h"
 #include "win32.h"
 
 static _Noreturn void fail(const char *s, u64 x) {
@@ -91,6 +92,7 @@ void boot(long *args) {
         files += 2;
     }
     child_mode = count == 3 && same_option((char *)files[0], "--child");
+    device_mode = count == 3 && same_option((char *)files[0], "--device");
     desktop = count == 3 && same_option((char *)files[0], "--desktop");
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
     if (service_mode && count == 4) {
@@ -98,14 +100,15 @@ void boot(long *args) {
         count--;
         files++;
     }
-    int pair = desktop || service_mode || child_mode ||
+    int pair = desktop || service_mode || child_mode || device_mode ||
                (count == 3 && same_option((char *)files[0], "--session"));
     if (service_mode)
         select_service((const char *)files[2]);
     if (!pair && count != 1 && count != 2)
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
              "program.exe [library.dll] | --session a.exe b.exe | --child parent.exe child.exe | "
-             "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe",
+             "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe | --device app.exe "
+             "driver.sys",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
     if (pair || count == 2)
@@ -119,6 +122,7 @@ void boot(long *args) {
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
     unsigned slot = isolate(pair ? 2 : 1);
+    driver_worker = device_mode && slot;
     view_access = section_access;
     process_id = guest_pid(slot);
     if (slot)
@@ -126,6 +130,8 @@ void boot(long *args) {
     if (count == 2)
         load_pe(&dependency, 1);
     load_pe(slot ? &dependency : &program, 0);
+    if (driver_worker)
+        run_driver();
     prepare_parameters(slot);
     prepare_thread();
     next_startup_call();

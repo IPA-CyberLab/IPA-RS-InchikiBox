@@ -140,3 +140,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [853bdd7 の実行記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51933851897) で単独の複数待機と 2 プロセスのミューテックス放棄を確認。Linux 仮想ホスト 2 台の各ゲスト 4 組で出力 `AB`、終了 0。Windows 補助環境は各ネイティブ PE で両役の終了 0 を確認した。
 
 [ba1501d の初回比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51935341182) は Windows 両 ISA が手順 5 で停止。最後のハンドルを閉じた後も名前を残していた誤りを修正した。[e39e54f の再比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51935689621) では、Linux 2 台の両 ISA と Windows 各ネイティブ PE が、[元の単独起動](../tests/sections/SHA256SUMS) で終了 5、[名前の寿命](../tests/lifetime/SHA256SUMS) で終了 0 に一致。[ハンドルを保持する 2 プロセス版](../tests/sharing/SHA256SUMS) は Linux 各 4 組で合計 128 と出力 `AB` を検査して終了 0。Windows はプロセスごとに出力を回収し、2 役が各 1 回で両者終了 0。これらはベアメタルと日本語版の比較には計上しない。
+
+### 子 PE の作成
+
+[0ebff56 の実行記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51936363298) で、Linux 仮想ホストごとに親子の ISA の組み合わせ 4 通りを確認した。Windows 補助環境の x64 と ARM64 はそれぞれ [同じ PE](../tests/launch/SHA256SUMS) を親子で実行した。両 OS で親は終了 0。子の 32 ビット終了値 `0x12340042`、日本語引数、再開前の非シグナル状態、プロセスとスレッドの ID を親が検査した。Linux の場合は許可したファイル名の不一致も検査した。

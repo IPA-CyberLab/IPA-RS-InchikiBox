@@ -30,19 +30,20 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
-    int payload =
-        reply
-            ? (m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
-               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
-               m->op == ScQuery || m->op == ScControl || m->op == ScName)
-            : (m->op == Launch || m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
-               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
-               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-               m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-               m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
-               m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
-               m->op == BeginWait);
+    int payload = reply ? (m->op == NextIrp || m->op == DeviceControl || m->op == CommandLine ||
+                           m->op == AcquireView || m->op == WaitBatch || m->op == Input ||
+                           m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
+                           m->op == ScQuery || m->op == ScControl || m->op == ScName)
+                        : (m->op == DeviceReady || m->op == CompleteIrp || m->op == DeviceControl ||
+                           m->op == Launch || m->op == Output || m->op == ErrorOutput ||
+                           m->op == Diagnostic || m->op == WaitBatch || m->op == ScCreate ||
+                           m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
+                           (m->op >= CreateKey && m->op <= FlushKey) ||
+                           (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+                           m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
+                           m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
+                           m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
+                           m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -141,6 +142,7 @@ static void respond(Channel *c) {
 }
 #include "scm.h"
 #include "family.h"
+#include "devbus.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
 #define WINDOW_WAIT 0xfffffffffffff003ul
 // EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
@@ -231,6 +233,20 @@ static void handle_request(unsigned i) {
     c->budget -= m->n + 1;
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
+    if (device_mode && i == 1 && m->op != Diagnostic) {
+        device_driver(c);
+        return;
+    }
+    if (m->op >= DeviceReady && m->op <= DriverDone)
+        fail("driver operation from application", m->op);
+    if (device_mode && !i && device_user(c))
+        return;
+    if (m->op == DeviceControl) {
+        m->error = 6;
+        m->value = m->n = 0;
+        respond(c);
+        return;
+    }
     if (m->op == AcquireView)
         return;
     if (m->op == FinishView) {
@@ -341,8 +357,10 @@ static _Noreturn void broker(void) {
     restrict_syscalls();
     state_load();
     validate_font();
+    if (device_mode)
+        bus.deadline = monotonic() + 4000000000ul;
     for (unsigned i = 0; i < clients; i++)
-        if (!((service_mode || child_mode) && i == 1) &&
+        if (!((service_mode || child_mode) && i == 1) && !(device_mode && !i) &&
             !exact(Write, channels[i].reply[1], "!", 1))
             quit(255);
     struct pollfd {
@@ -354,6 +372,14 @@ static _Noreturn void broker(void) {
     while (remaining) {
         int input = -1;
         u64 limit = ~0ul;
+        if (device_mode) {
+            issue_irp();
+            if (bus.deadline) {
+                if (monotonic() >= bus.deadline)
+                    fail("device request timeout", bus.major);
+                limit = bus.deadline;
+            }
+        }
         if (scm.deadline) {
             if (monotonic() >= scm.deadline)
                 fail("service dispatcher timeout", scm.status[1]);
@@ -444,6 +470,7 @@ static _Noreturn void broker(void) {
                     service_disconnect(i);
                     release_all(i);
                     child_disconnect(i, result[i]);
+                    device_disconnect(i, result[i]);
                     c->pid = 0;
                     c->pending.op = 0;
                     remaining--;

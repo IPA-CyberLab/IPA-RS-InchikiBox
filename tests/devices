@@ -1,0 +1,45 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/device && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+denied() {
+    local reason=$1 rc=0
+    shift
+    timeout 6 build/inchiki "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 && ! -s $tmp/out ]] && grep -Fq "$reason" "$tmp/err" || {
+        cat "$tmp/err" >&2; exit 1
+    }
+}
+for client in x86_64 aarch64; do
+    app="tests/device/$client/client.exe"
+    native="tests/device/$client/journal.sys"
+    denied 'expected PE32+ executable' "$native"
+    denied 'expected native driver PE' --device "$app" "$app"
+    # Alter only the subsystem in disposable negative copies. The opposite
+    # set of system imports must still be refused by the loader.
+    for mode in app driver; do
+        source=$app
+        subsystem='\001\000'
+        if [[ $mode == driver ]]; then source=$native; subsystem='\003\000'; fi
+        cp "$source" "$tmp/mixed"
+        offset=$(od -An -j60 -N4 -tu4 "$source")
+        printf "$subsystem" | dd of="$tmp/mixed" bs=1 seek="$((offset+24+68))" conv=notrunc status=none
+        if [[ $mode == driver ]]; then
+            denied 'user/kernel import mismatch' "$tmp/mixed"
+        else
+            denied 'user/kernel import mismatch' --device "$app" "$tmp/mixed"
+        fi
+    done
+done
+pids=()
+for client in x86_64 aarch64; do
+    for driver in x86_64 aarch64; do
+        (
+            timeout 8 build/inchiki --device "tests/device/$client/client.exe" "tests/device/$driver/journal.sys"
+            echo "virtual I/O client=$client driver=$driver passed"
+        ) &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done

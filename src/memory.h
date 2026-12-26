@@ -2,6 +2,8 @@
 enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize = 65536 };
 #define STACK 0x700000000000ul
 #define GATE 0x710000000000ul
+#define DRIVER_POOL 0xffffa00000000000ul
+static u8 *(*driver_access)(u64, u64, int);
 #define MAIN_TEB (STACK + 0x20000ul)
 #define AUX_STACK (STACK + 0x2000000ul)
 #define STRIDE 0x20000ul
@@ -71,6 +73,8 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
     }
     if (addr - VIEW_BASE < VIEW_SPAN && view_access)
         return view_access(addr, n, mode);
+    if (addr - DRIVER_POOL < 0x4000 && driver_access)
+        return driver_access(addr, n, mode);
     Module *region = &exe;
     if (library.va && addr - library.va < Capacity)
         region = &library;

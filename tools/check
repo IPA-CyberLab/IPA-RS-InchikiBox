@@ -7,11 +7,11 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat build/profile build/arena build/kana build/bits build/keys build/lanes build/scm build/frames build/vectored build/mapping build/child
+tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat build/profile build/arena build/kana build/bits build/keys build/lanes build/scm build/frames build/vectored build/mapping build/child build/irp
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
-for name in nls tls alloc parallel threads unwind pump sync lifetime; do
+for name in nls tls alloc parallel threads unwind pump sync lifetime ntstatus; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/$name/$guest.exe"; done
 done
@@ -26,6 +26,7 @@ for guest in x86_64 aarch64; do
 done
 timeout 20 tests/abandon sharing
 timeout 45 tests/processes
+timeout 45 tests/devices
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe
 timeout 20 tests/interop

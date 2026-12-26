@@ -1,0 +1,8 @@
+LIBRARY ntoskrnl.exe
+EXPORTS
+RtlInitUnicodeString
+IoCreateDevice
+IoCreateSymbolicLink
+IoDeleteSymbolicLink
+IoDeleteDevice
+IofCompleteRequest

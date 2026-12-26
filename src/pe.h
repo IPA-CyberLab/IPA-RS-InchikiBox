@@ -29,6 +29,10 @@ static int matches(u64 at, const char *s, int fold) {
 }
 static u8 imports[ApiCount];
 static int owner_of(u64 name) {
+    if (matches(name, "ntoskrnl.exe", 1))
+        return NtKernel;
+    if (matches(name, "ntdll.dll", 1))
+        return Ntdll;
     if (matches(name, "kernel32.dll", 1))
         return Kernel32;
     if (matches(name, "user32.dll", 1))
@@ -121,6 +125,8 @@ static void bind_imports(void) {
         if (!lookup || rva(d + 4, 8) || rva(d + 16, 4) != iat + used * 8)
             fail("invalid import descriptor", d);
         int module = owner_of(dll);
+        if (driver_worker != (module == NtKernel))
+            fail("user/kernel import mismatch", dll);
         if (!module && (!exports || !matches(dll, dll_name, 1)))
             fail("unsupported DLL", dll);
         if (!module)
@@ -197,9 +203,12 @@ static void load_pe(Blob *blob, int dll) {
         fail(machine == 0xa641 ? "unsupported ARM64EC" : "unsupported ARM64X", machine);
     if (!arm && machine != 0x8664)
         fail("unsupported Machine", machine);
+    unsigned subsystem = field(o + 68, 2);
+    if (driver_worker && (dll || subsystem != 1))
+        fail("expected native driver PE", subsystem);
     if ((field(h + 22, 2) & 0x2002) != (dll ? 0x2002 : 2) || !count || count > 96 ||
         field(h + 20, 2) != 240 || field(o, 2) != 0x20b ||
-        (!dll && field(o + 68, 2) != 3 && field(o + 68, 2) != 2) || field(o + 108, 4) != 16)
+        (!driver_worker && !dll && subsystem != 3 && subsystem != 2) || field(o + 108, 4) != 16)
         fail("expected PE32+ executable", o);
     current->va = field(o + 24, 8);
     u64 preferred = current->va;
@@ -251,7 +260,7 @@ static void load_pe(Blob *blob, int dll) {
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])
             continue;
-        if (i != 1 && i != 3 && i != 5 && i != 9 && i != 12 && (!dll || i != 0))
+        if (i != 1 && i != 3 && i != 5 && (i != 9 || driver_worker) && i != 12 && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
