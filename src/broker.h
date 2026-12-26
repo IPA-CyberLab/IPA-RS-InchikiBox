@@ -100,6 +100,7 @@ static void restrict_syscalls(void) {
         call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1)
         fail("seccomp self-test", worker);
 }
+#include "display.h"
 static u64 monotonic(void) {
     long t[2];
     if (call(Clock, 1, t, 0))
@@ -114,9 +115,21 @@ static void respond(Channel *c) {
 static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
-    if (!m->op || m->op > Wait || m->n + 1 > c->budget)
+    if (!m->op || m->op > Key || m->n + 1 > c->budget)
         fail("IPC request", m->op);
     c->budget -= m->n + 1;
+    if (m->op == Key) {
+        if (!desktop || m->n)
+            fail("not a desktop", i);
+        return;
+    }
+    if (m->op >= Rectangle) {
+        draw(i, m);
+        respond(c);
+        return;
+    }
+    if (desktop && (m->op == Input || m->op == Output))
+        fail("desktop owns stdio", i);
     if (m->op >= OpenDisk) {
         if (object_request(i, m, m->op == Wait ? monotonic() : 0))
             respond(c);
@@ -167,6 +180,14 @@ static _Noreturn void broker(void) {
                 } else if (deadline[i] < limit)
                     limit = deadline[i];
             }
+            if (c->pending.op == Key) {
+                if (key_count[i]) {
+                    c->pending.value = keys[i][key_head[i]++ % QueueLength];
+                    key_count[i]--;
+                    respond(c);
+                } else
+                    input = i;
+            }
             if (c->pending.op == Input)
                 input = i;
             p[i] = (struct pollfd){c->pid ? c->request[0] : -1, c->pending.op ? 0 : 1, 0};
@@ -184,7 +205,9 @@ static _Noreturn void broker(void) {
             continue;
         if (ready < 0)
             fail("broker ppoll", -ready);
-        if (input >= 0 && p[clients].revents) {
+        if (input >= 0 && p[clients].revents && desktop)
+            read_key();
+        else if (input >= 0 && p[clients].revents) {
             Channel *c = &channels[input];
             long done = transfer(Read, 0, c->pending.data, c->pending.n);
             if (done < 0)

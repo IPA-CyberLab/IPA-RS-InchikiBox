@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/gui && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for arch in x86_64 aarch64; do
+    timeout 5 build/inchiki "tests/gui/$arch-self.exe"
+done
+size=$((14+320*96*3))
+check_pixel() {
+    local offset=$((size*3+14+3*(320*$2+$1)))
+    [[ $(od -An -tx1 -j"$offset" -N3 "$tmp/frames" | tr -d ' \n') == "$3" ]]
+}
+# The final frame is independent of the order in which windows present.
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    printf '\000B\001A\000\033\001\033' |
+        timeout 8 build/inchiki --desktop "tests/gui/$arch-interactive.exe" \
+            "tests/gui/$other-interactive.exe" >"$tmp/frames"
+    [[ $(stat -c%s "$tmp/frames") == "$((4*size))" ]]
+    for i in 0 1 2 3; do
+        dd if="$tmp/frames" bs=1 count=14 skip="$((size*i))" status=none |
+            cmp - <(printf 'P6\n320 96\n255\n')
+    done
+    check_pixel 0 0 142130
+    check_pixel 20 20 cbdbe5
+    check_pixel 80 45 2ab1cb
+    check_pixel 240 45 ff7a43
+    check_pixel 319 95 142130
+done

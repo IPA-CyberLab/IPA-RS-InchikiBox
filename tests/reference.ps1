@@ -19,16 +19,17 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','nls','tls') {
+foreach ($opt in '0','z','file','nls','tls','gui') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -eq "file") { $folder = "tests/file"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls') {
+    if ($opt -in 'nls','tls','gui') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
+    if ($opt -eq "gui") { $name = "$guest-self.exe" }
     $path = (Resolve-Path "$folder/$name").Path
     $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
@@ -40,7 +41,7 @@ foreach ($opt in '0','z','file','nls','tls') {
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
         }
-        if ($opt -in 'nls','tls') {
+        if ($opt -in 'nls','tls','gui') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
             if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }

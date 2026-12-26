@@ -17,5 +17,6 @@ for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/nls/$guest.exe"; 
 tests/negative
 timeout 20 tests/interop
 timeout 30 tests/shared
+timeout 30 tests/desktop
 timeout 20 tests/isolation
 tools/oci

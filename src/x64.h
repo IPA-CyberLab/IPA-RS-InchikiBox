@@ -57,7 +57,7 @@ static void step_x64(void) {
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
-    if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83)))
+    if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -102,7 +102,7 @@ static void step_x64(void) {
         return;
     }
     // Reject system, unsupported SIMD, atomic and other unknown opcodes before operand access.
-    if ((op & ~15u) != 0x190) {
+    if ((op & ~15u) != 0x190 && (op & ~15u) != 0x140) {
         switch (op) {
         case 0x01:
         case 0x03:
@@ -139,7 +139,7 @@ static void step_x64(void) {
             fail("unsupported GS register form", op);
         dst.addr += TEB;
     }
-    if (word && ext != 7)
+    if (word && op != 0x85 && ext != 7)
         fail("unsupported x64 word operation", op);
     if (op == 0x157 || op == 0x111) {
         if (dst.rip)
@@ -162,7 +162,7 @@ static void step_x64(void) {
         fail("unsupported high byte", op);
     if (!rex && (op == 0x3a || op == 0x88 || op == 0x8a) && src >= 4)
         fail("high byte source", op);
-    if (op == 0xff && ext == 2)
+    if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
     u64 rhs = reg[src];
     int group = op == 0x80 || op == 0x81 || op == 0x83;
@@ -186,6 +186,17 @@ static void step_x64(void) {
     }
     unsigned width = op == 0x1b6 ? 1 : w;
     u64 lhs = dst.memory ? load(dst.addr, width) : reg[dst.id] & mask(width);
+    if ((op & ~15u) == 0x140) {
+        if (condition(op & 15))
+            setreg(src, w, lhs);
+        else if (w == 4)
+            reg[src] = (u32)reg[src];
+        return;
+    }
+    if (op == 0xff && ext == 4) {
+        pc = lhs;
+        return;
+    }
     if (op == 0x8b || op == 0x8a || op == 0x1b6) {
         setreg(src, w, lhs);
         return;

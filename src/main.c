@@ -10,6 +10,7 @@
 #include "flags.h"
 #include "arm.h"
 #include "x64.h"
+#include "window.h"
 #include "win32.h"
 
 static _Noreturn void fail(const char *s, u64 x) {
@@ -64,9 +65,12 @@ static int same_option(const char *a, const char *b) {
     return *a == *b;
 }
 void boot(long *args) {
-    int pair = args[0] == 4 && same_option((char *)args[2], "--session");
+    desktop = args[0] == 4 && same_option((char *)args[2], "--desktop");
+    int pair = desktop || (args[0] == 4 && same_option((char *)args[2], "--session"));
     if (!pair && args[0] != 2 && args[0] != 3)
-        fail("usage: inchiki program.exe [library.dll] | --session a.exe b.exe", 0);
+        fail("usage: inchiki program.exe [library.dll] | --session a.exe b.exe | --desktop a.exe "
+             "b.exe",
+             0);
     read_blob(&program, &exe, args[pair ? 3 : 2]);
     if (pair || args[0] == 3)
         read_blob(&dependency, &library, args[pair ? 4 : 3]);
@@ -78,16 +82,20 @@ void boot(long *args) {
     load_pe(slot ? &dependency : &program, 0);
     prepare_thread();
     next_startup_call();
-    for (unsigned steps = 0; steps < 1000000; steps++) {
-        fault_pc = pc;
-        if (pc == TLS_RETURN && in_callback)
-            next_startup_call();
-        else if (pc - GATE < ApiCount * 16)
-            gateway();
-        else if (arm)
-            step_arm();
-        else
-            step_x64();
-    }
-    fail("instruction limit", pc);
+    for (;;)
+        instruction();
+}
+static void instruction(void) {
+    static unsigned steps;
+    if (++steps > 1000000)
+        fail("instruction limit", pc);
+    fault_pc = pc;
+    if (pc == TLS_RETURN && in_callback)
+        next_startup_call();
+    else if (pc - GATE < ApiCount * 16)
+        gateway();
+    else if (arm)
+        step_arm();
+    else
+        step_x64();
 }

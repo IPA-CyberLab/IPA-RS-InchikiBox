@@ -27,32 +27,17 @@ static int matches(u64 at, const char *s, int fold) {
             return 1;
     }
 }
-static const char *names[] = {"GetStdHandle",
-                              "ReadFile",
-                              "WriteFile",
-                              "ExitProcess",
-                              "CloseHandle",
-                              "GetLastError",
-                              "SetLastError",
-                              "CreateFileW",
-                              "CreateEventW",
-                              "SetEvent",
-                              "ResetEvent",
-                              "WaitForSingleObject",
-                              "MultiByteToWideChar",
-                              "WideCharToMultiByte",
-                              "GetACP",
-                              "GetUserDefaultUILanguage",
-                              "GetSystemDefaultLangID",
-                              "GetUserDefaultLCID",
-                              "GetUserDefaultLocaleName",
-                              "GetModuleHandleW",
-                              "TlsAlloc",
-                              "TlsSetValue",
-                              "TlsGetValue",
-                              "TlsFree"};
-enum { ApiCount = sizeof names / sizeof *names };
-static unsigned imports;
+#include "apis.h"
+static u64 imports;
+static int owner_of(u64 name) {
+    if (matches(name, "kernel32.dll", 1))
+        return Kernel32;
+    if (matches(name, "user32.dll", 1))
+        return User32;
+    if (matches(name, "gdi32.dll", 1))
+        return Gdi32;
+    return Custom;
+}
 static char dll_name[128], symbols[64][128];
 static u64 functions[64];
 static unsigned exports;
@@ -76,7 +61,7 @@ static void read_exports(void) {
     symbol(dll_name, rva(d + 12, 4), 1);
     u64 count = rva(d + 20, 4), table = rva(d + 28, 4);
     exports = rva(d + 24, 4);
-    if (!exports || exports > 64 || count != exports || matches(rva(d + 12, 4), "kernel32.dll", 1))
+    if (!exports || exports > 64 || count != exports || owner_of(rva(d + 12, 4)))
         fail("unsupported DLL exports", exports);
     for (unsigned i = 0; i < exports; i++) {
         u64 ordinal = rva(rva(d + 36, 4) + 2 * i, 2);
@@ -90,11 +75,11 @@ static void read_exports(void) {
         access_at(functions[i], 1, X);
     }
 }
-static u64 resolve(int kernel, u64 name) {
-    if (kernel) {
+static u64 resolve(unsigned module, u64 name) {
+    if (module) {
         for (unsigned i = 0; i < ApiCount; i++)
-            if (matches(name, names[i], 0)) {
-                imports |= 1u << i;
+            if (module == services[i].module && matches(name, services[i].name, 0)) {
+                imports |= 1ul << i;
                 return GATE + i * 16;
             }
     } else {
@@ -113,8 +98,8 @@ static void bind_imports(void) {
     if (!size[1] && !size[12])
         return;
     u64 d = dir[1], iat = dir[12], end = iat + size[12];
-    if ((size[1] != 40 && size[1] != 60) || size[12] < 16 || size[12] > 4096 || size[12] % 8 ||
-        iat % 8)
+    if ((size[1] < 40 || size[1] > 100 || size[1] % 20) || size[12] < 16 || size[12] > 4096 ||
+        size[12] % 8 || iat % 8)
         fail("import directory", d);
     u64 targets[512];
     unsigned used = 0;
@@ -122,8 +107,8 @@ static void bind_imports(void) {
         u64 lookup = rva(d, 4), dll = rva(d + 12, 4);
         if (!lookup || rva(d + 4, 8) || rva(d + 16, 4) != iat + used * 8)
             fail("invalid import descriptor", d);
-        int kernel = matches(dll, "kernel32.dll", 1);
-        if (!kernel && (!exports || !matches(dll, dll_name, 1)))
+        int module = owner_of(dll);
+        if (!module && (!exports || !matches(dll, dll_name, 1)))
             fail("unsupported DLL", dll);
         for (unsigned i = 0;; i += 8) {
             u64 slot = iat + 8 * used, name = rva(lookup + i, 8);
@@ -137,7 +122,7 @@ static void bind_imports(void) {
             }
             if (name >= Capacity - 2)
                 fail("ordinal or invalid import", name);
-            targets[used++] = resolve(kernel, name + 2);
+            targets[used++] = resolve(module, name + 2);
         }
     }
     for (unsigned i = 0; i < 20; i += 4)
@@ -191,9 +176,9 @@ static void load_pe(Blob *blob, int dll) {
     if (!arm && machine != 0x8664)
         fail("unsupported Machine", machine);
     if ((field(h + 22, 2) & 0x2002) != (dll ? 0x2002 : 2) || !count || count > 96 ||
-        field(h + 20, 2) != 240 || field(o, 2) != 0x20b || (!dll && field(o + 68, 2) != 3) ||
-        field(o + 108, 4) != 16)
-        fail("expected PE32+ console EXE", o);
+        field(h + 20, 2) != 240 || field(o, 2) != 0x20b ||
+        (!dll && field(o + 68, 2) != 3 && field(o + 68, 2) != 2) || field(o + 108, 4) != 16)
+        fail("expected PE32+ executable", o);
     current->va = field(o + 24, 8);
     u64 preferred = current->va;
     if (!preferred || preferred % 65536 || preferred > STACK - Capacity)

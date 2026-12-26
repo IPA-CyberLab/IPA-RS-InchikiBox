@@ -12,14 +12,16 @@ static void step_arm(void) {
     unsigned w = op >> 31 ? 8 : 4;
     u64 a = zr(n), b = zr(m), result;
     int sp = 0;
-    if ((op & 0xfc000000) == 0x14000000) {
+    if ((op & 0x7c000000) == 0x14000000) {
+        if (op >> 31)
+            reg[30] = pc;
         pc = here + sext(op, 26) * 4;
         return;
     } else if ((op & 0xfffffc1f) == 0xd63f0000) {
         reg[30] = pc;
         pc = a;
         return;
-    } else if ((op & 0xfffffc1f) == 0xd65f0000) {
+    } else if ((op & 0xfffffc1f) == 0xd65f0000 || (op & 0xfffffc1f) == 0xd61f0000) {
         pc = a;
         return;
     } else if ((op & 0xff000010) == 0x54000000) {
@@ -111,7 +113,7 @@ static void step_arm(void) {
             result |= zr(d) & ~(65535ul << shift);
     } else if ((op & 0x7fe0fc00) == 0x2a000000)
         result = a | b;
-    else if ((op & 0xdfc00000) == 0x12000000) {
+    else if ((op & 0x9fc00000) == 0x12000000) {
         // AND or ORR W immediate, 32-bit element (no replication).
         unsigned ones = (op >> 10) & 63;
         if (ones >= 31)
@@ -119,8 +121,13 @@ static void step_arm(void) {
         unsigned rotate = m;
         u32 bits = (2u << ones) - 1;
         bits = (bits >> rotate) | (bits << ((-rotate) & 31));
-        result = op & (1u << 29) ? a | bits : a & bits;
-        sp = 1;
+        unsigned kind = (op >> 29) & 3;
+        result = kind == 1 ? a | bits : kind == 2 ? a ^ bits : a & bits;
+        if (kind == 3) {
+            arithmetic(result, 0, 4, 0, 1);
+            carry = 0;
+        }
+        sp = kind != 3;
     } else if ((op & 0xffc00000) == 0xfd400000) {
         encode(vectors[d], 8, load(reg[n] + 8 * ((op >> 10) & 4095), 8));
         encode(vectors[d] + 8, 8, 0);
@@ -137,6 +144,8 @@ static void step_arm(void) {
             overflow = op & 1;
         }
         return;
+    } else if ((op & 0x7fe00c00) == 0x1a800000) {
+        result = condition((op >> 12) & 15) ? a : b;
     } else if ((op & 0xffe00c00) == 0x1a800400)
         result = condition((op >> 12) & 15) ? a : b + 1;
     else if ((op & 0xffe0fc00) == 0x1ac00800)

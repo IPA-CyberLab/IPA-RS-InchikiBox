@@ -52,23 +52,20 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 }
 static void gateway(void) {
     unsigned id = (pc - GATE) / 16;
-    if ((pc & 15) || !(imports & (1u << id)))
+    if ((pc & 15) || !(imports & (1ul << id)))
         fail("unbound import", pc);
-    static const u8 arity[] = {1, 5, 5, 1, 1, 0, 1, 7, 4, 1, 1, 2,
-                               6, 8, 0, 0, 0, 0, 2, 1, 0, 2, 1, 1};
-    _Static_assert(sizeof arity == ApiCount, "missing API arity");
-    u64 a[8] = {0}, sp = reg[4];
+    u64 a[12] = {0}, sp = reg[4];
     if (arm) {
         if (reg[31] & 15)
             fail("ARM64 SP alignment", reg[31]);
-        for (unsigned i = 0; i < arity[id]; i++)
-            a[i] = reg[i];
+        for (unsigned i = 0; i < services[id].arity; i++)
+            a[i] = i < 8 ? reg[i] : load(reg[31] + 8 * (i - 8), 8);
     } else {
         if ((sp & 15) != 8)
             fail("x64 RSP alignment", sp);
         access_at(sp, 40, R);
         const unsigned ids[] = {1, 2, 8, 9};
-        for (unsigned i = 0; i < arity[id]; i++)
+        for (unsigned i = 0; i < services[id].arity; i++)
             a[i] = i < 4 ? reg[ids[i]] : load(sp + 8 * (i + 1), 8);
     }
     if (id == 3) {
@@ -76,7 +73,9 @@ static void gateway(void) {
         return;
     }
     last_error = load(TEB + 0x68, 4);
-    if (id >= 19)
+    if (id >= ApiRegisterClassW)
+        reg[0] = window_api(id, a);
+    else if (id >= 19)
         reg[0] = thread_api(id, a[0], a[1]);
     else if (id >= 12)
         reg[0] = language_api(id, a);

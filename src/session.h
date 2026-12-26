@@ -20,6 +20,10 @@ enum {
     Signal,
     Reset,
     Wait,
+    Rectangle,
+    Pixel,
+    Present,
+    Key,
     Chunk = 256
 };
 typedef struct {
