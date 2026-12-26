@@ -27,7 +27,7 @@ for run in {0..15}; do
     if ((run % 2)); then value=zzzz hex=7a7a7a7a out=488 code=237; fi
     printf '%s' "$out" >"$tmp/expected"
     for guest in x86_64 aarch64; do
-        for opt in 0 z; do
+        for opt in 0 z 2 3; do
             pe=tests/pe/$guest-O$opt.exe
             hash=$(sha256sum "$pe" | cut -d' ' -f1)
             id=$((id+1))

@@ -35,6 +35,9 @@ for arch in x86_64 aarch64; do
     change 328 '\x00\x20\0\0\x10\0\0\0' 'TLS directory size'
     if [[ $arch == aarch64 ]]; then
         change 1024 '\x01\0\0\xd4' 'unsupported A64' # svc
+        change 1024 "\x00\x1c\x00\x4e" "reserved A64 element width"
+        change 1024 "\x00\x0c\x08\x0e" "reserved A64 duplicate width"
+        change 1024 "\x00\x10\xe0\x2e" "reserved A64 widening width"
         change 1024 "\x20\x00\x80\xd2\x00\x7c\x5f\xc8" "unaligned A64 atomic"
         change 1024 "\x00\x84\xe0\x0e" "reserved SIMD width" # ADD with Q=0,size=3
         change 1024 "\x00\xd4\x60\x0e" "unsupported A64" # FADD with reserved Q=0,sz=1
@@ -48,6 +51,9 @@ for arch in x86_64 aarch64; do
         change 1024 '\0\0\0\x14' 'instruction limit'
     else
         change 1024 '\x0f\x05\xc0' 'unsupported x64' # syscall
+        change 1024 "\x66\x66\x66\x66\x66\x66\x66\x2e\x0f\x1f\x84\x00\0\0\0\0" "overlong x64 padding"
+        change 1024 "\x66\x2e\x0f\x05" "unsupported x64 padding opcode"
+        change 1024 "\x66\x66\x2e\x0f\x1f\xc8" "unsupported extended nop"
         change 1024 "\x0f\xae\x15\0\0\0\0\0\0\0\0" "unsupported MXCSR control" # unmask traps
         change 1024 "\xcc" "unhandled guest exception" # INT3
         change 1024 "\x66\x0f\x38\x00\xc0" "unsupported x64" # pshufb

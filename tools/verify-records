@@ -3,16 +3,24 @@
 set -euo pipefail
 export LC_ALL=C
 dir=${1:-docs}
+manifest=tests/pe/SHA256SUMS
 target=()
 if [[ $dir == --cell ]]; then
     [[ $# == 4 ]]
     target=(-v "host=$2" -v "guest=$3" -v "expected=$(git rev-parse HEAD)")
     files=("$4")
 else
+    # Earlier reports include only O0/Oz. A report cannot introduce
+    # another file or digest, nor change a live cell's required coverage.
+    if [[ -f $dir/fixtures.sha256 ]]; then
+        manifest=$dir/fixtures.sha256
+        grep -Fx -f "$manifest" tests/pe/SHA256SUMS | cmp - "$manifest"
+        target+=(-v archived=1)
+    fi
     files=("$dir"/{local,linux,windows,desktop-local,desktop-ci}.tsv)
     if [[ -e $dir/folio-local.tsv || -e $dir/folio-ci.tsv ]]; then
         files+=("$dir"/{folio-local,folio-ci}.tsv)
-        target=(-v extended=1)
+        target+=(-v extended=1)
     fi
 fi
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)
@@ -23,7 +31,7 @@ function byte(h) {
     return 16*(index(hex,substr(h,1,1))-1) + index(hex,substr(h,2,1))-1
 }
 BEGIN {hex="0123456789abcdef"; split("1 7 15 16 17 33 65 127 128", sizes," ")}
-FILENAME=="tests/pe/SHA256SUMS" {hash[substr($0,67)]=substr($0,1,64);next}
+FILENAME==ARGV[1] {hash[substr($0,67)]=substr($0,1,64); artifacts++; next}
 FILENAME=="tests/vectors.hex" {fixed[++nv]=$0; next}
 expected && !src && /^# (model name|CPU (implementer|part|revision))/ { next }
 FNR==1 || !src {
@@ -70,20 +78,29 @@ FNR==1 || !src {
 }
 END {
     if (failed) exit 1
+    if (nv!=13 || (artifacts!=8 && !(archived && artifacts==4))) bad("fixture count")
+    for (col=1;col<=2;col++) {
+        g=col==1?"x86_64":"aarch64"
+        split("0 z 2 3",opts," ")
+        for (i=1;i<=artifacts/2;i++) {
+            name=g "-O" opts[i] ".exe"
+            if (!(name in hash)) bad("missing fixture")
+            if (expected && g==guest && entries[1,host,name]!=22) bad("incomplete cell")
+        }
+    }
     if (expected) {
-        if (nv!=13 || src!=1 || total[1]!=44 || entries[1,host,guest "-O0.exe"]!=22 ||
-            entries[1,host,guest "-Oz.exe"]!=22) bad("incomplete cell")
-        print commit, host, guest, "44 trials checked"
+        if (src!=1 || total[1]!=artifacts*11) bad("incomplete cell")
+        print commit, host, guest, total[1], "trials checked"
         exit
     }
-    if (nv!=13 || src!=(extended?7:5) || total[1]!=88 || total[2]!=176 || total[3]!=52 ||
-        total[4]!=10 || total[5]!=20 || (extended && (total[6]!=10 || total[7]!=20)))
-        bad("incomplete console/desktop records")
+    if (src!=(extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
+        total[3]!=artifacts*13 || total[4]!=10 || total[5]!=20 ||
+        (extended && (total[6]!=10 || total[7]!=20))) bad("incomplete console/desktop records")
     for (name in hash) {
         split(name,v,"-")
         if (entries[1,local,name]!=22 || entries[2,"x86_64",name]!=22 ||
             entries[2,"aarch64",name]!=22 || entries[3,v[1],name]!=13) bad("matrix coverage")
     }
-    print commit, "316 console and", (extended?60:30), "desktop measurements checked"
+    print commit, total[1]+total[2]+total[3], "console and", (extended?60:30), "desktop measurements checked"
 }
-' tests/pe/SHA256SUMS tests/vectors.hex "${files[@]}"
+' "$manifest" tests/vectors.hex "${files[@]}"

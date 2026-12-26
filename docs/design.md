@@ -6,7 +6,7 @@
 
 1. **ビルド**。Cのfreestanding構成を選択した。Rustのno_stdでも構成できるが、コンパイラ組込み関数とターゲット別配布部品の監査が増える。Goの標準構成ではGCとランタイムも配布範囲になる。Cはメモリ安全性を保証しないので、ゲストアドレスから直接ホストポインターを作らず、アクセスを検査し、プロセスとシステムコールも制限する。
 2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。再配置表と DYNAMIC_BASE を持つ場合は希望ベースから 2 MiB 刻みで空きを探し、ABSOLUTE・DIR64 の順序・重複・境界を検査してから差分を適用する。決定的な試験配置であり ASLR の保証はない。最大15インポート記述子。自作 DLL 1本のコードエクスポートを名前または序数で解決する。転送、依存DLL連鎖、言語依存の例外ハンドラー、署名、遅延ロード等の非対応形式は拒否。一般のPE検証器ではない。
-3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜13引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X7とスタック上の残りの引数、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点、完全なPEB/TEB、スタック伸長は未対応。限定した静的関数表と仮想巻き戻しの範囲は後述。
+3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜13引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X7とスタック上の残りの引数、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点引数の API 仲介、完全なPEB/TEB、スタック伸長は未対応。限定した静的関数表と仮想巻き戻しの範囲は後述。
 4. **CPU**。[Intel SDM Vol. 2、Intel 64](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) と [Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の整数命令の一部。x64はModR/M、SIB、RIP相対を解釈し、ARM64はSPとZRを区別する。減算の借りとCフラグの向きが逆。ホストのページサイズをゲストのページサイズに使わない。コードは非実行データとして読み、JITキャッシュを持たない。スレッド切り替えを含むメモリ操作と整数 SIMD の試験を行う。コード変更後の再取得と例外の一部を試験する。複数コアの弱いメモリ順序、4/16/64 KiBホストでの実機試験は未検証。
 5. **Win32とNTオブジェクト**。プロセスごとの標準ストリーム3個、閉鎖済みハンドル検出、スレッドごとの最終エラー。IATはホスト関数ポインターを持たず、解決済みのゲストゲートだけを許可する。[GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) は同期I/Oと終了に限定。1要求最大256バイトに分割し、読取側のパイプ終端でFALSE、転送数0、エラー109。試験PEはReadFile失敗を終端として扱うため、他の読取エラーの識別は範囲外。[CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror)、SetLastErrorの最小実装もある。ブローカー側で管理するファイルと匿名パイプの複製・継承を試験する。全ハンドル種別とエラー経路の一致は未検証。Linux終了値は下位8ビット。診断の255は一般のゲスト終了値と衝突しうるため標準エラーも記録する。
 
@@ -102,8 +102,8 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 - AMD64 では LOCK 対象を検査し XADD、CMPXCHG、XCHG、メモリ上の INC/DEC 等を命令内で完了する。比較失敗時も CMPXCHG の宛先に書込権限を要求する。LFENCE・MFENCE・SFENCE は先行アクセスが完了してから次へ進む。
 - ARM64 の LDAR/STLR、LDXR/LDAXR、STXR/STLXR、CLREX、DMB に対応。予約はゲストアドレスと幅で識別し、重なる書き込み、明示解除、ストア試行で失効させる。
-- SSE/SSE2 と Advanced SIMD の一部について 128 ビットレジスター、ロードとストア、整数の加減算・論理演算、抽出を共通のバイト列で処理する。浮動小数点演算や全拡張には未対応。
-- [命令試験](../tests/parallel.c) と同じ [PE の C ソース](../tests/parallel/primitives.c) を用いた観測を分ける。各ゲストのメモリは私有で、命令解釈器はアクセスを逐次完了させる。別プロセスとの共有ページや複数コアでの弱い順序、実時間での競合は未検証。
+- SSE/SSE2 と Advanced SIMD の一部について 128 ビットレジスター、ロードとストア、整数の加減算・論理演算、抽出を共通のバイト列で処理する。単精度と倍精度の演算範囲は後述。全拡張には未対応。
+- [命令試験](../tests/parallel.c) と同じ [PE の C ソース](../tests/parallel/primitives.c) を用いた観測を分ける。命令解釈器はアクセスを逐次完了させる。別プロセスとの共有ページは仲介側がアクセスを直列化する。複数コアでの弱い順序や実時間での競合は未検証。
 
 ## スレッドと同期待ち
 
@@ -622,3 +622,11 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - [値の設定](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwsetvaluekey)、[照会](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwqueryvaluekey)、[削除](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwdeletevaluekey) は Win32 と同じデータを使う。照会の [情報クラス](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_key_value_information_class) に従い、ヘッダーのみのバッファとヘッダーも入らないバッファを区別する。[状態値一覧](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) とゲストの最終エラーを区別する。
 - [NT の列挙](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwenumeratevaluekey) と [RegEnumValueW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumvaluew) には最初に登録した名前を返す。英字の大小を無視するのは検索時だけ。既に小文字化された旧セッションの元の表記は復元できない。順序は仲介側のスロット順であり Windows の並び順は保証しない。
 - 現在の上限はセッション内で 24 キー、32 値、名前・相対パスを含むキー全体は 63 UTF-16 コード単位、値は各 1,024 バイト。対象文字は ASCII の印字文字とひらがな、カタカナ、漢字の一部。キーを開ける回数は 1 プロセス当たり 64 回。Windows の実ハイブもホストの設定ファイルも開かない。
+
+## コンパイラーが生成したベクトル化ループ
+
+合計は [ゲスト側 C](../tests/sum.c) のまま、1 回の読み取りの上限を O0 と Oz で 16、O2 で 64、O3 で 128 バイトとした。LLVM 18.1.3 の最適化で異なるループと端数処理を通すため。最適化だけの速度差を比較する構成ではない。全設定で EOF まで読み、受け取った長さに限って加算する。
+
+- x64 は RVA 0x1075 の 11 バイトの整列用 NOP で未対応になった。複数の 66、2e の付く NOP を最長 15 バイトまで扱う。他の命令への接頭辞の無視を許さない。[Intel SDM 093 Vol. 2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の NOP と [境界試験](../tests/bits.c) を参照。
+- ARM64 は RVA 0x10bc の 4e041f20、短い入力では 0x1150 の fc408542 で停止した。INS、DUP、符号付き・なしの加減算で幅を広げる命令、ベクトルの前後更新・レジスター変位を追加。重なるレーンは更新前に読み、アクセス違反のときはベースレジスターを進めない。[Arm DDI0602](https://developer.arm.com/documentation/ddi0602/latest/)、[Advanced SIMD の命令対応表](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) と [命令試験](../tests/parallel.c) を参照。
+- [全長試験](../tests/sum-range) はビルド後に生成したバイト列の各接頭部をパイプで渡し、出力全体と終了値を独立に照合する。従来の 4 本で測定した記録には当時の一覧を添え、現行試験では常に 8 本を要求する。

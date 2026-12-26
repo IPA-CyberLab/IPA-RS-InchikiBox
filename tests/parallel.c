@@ -53,6 +53,13 @@ static void protect(void) {
     trap(0x28c10820, 4, 0, boundary); // ldp w0,w2,[x1],#8
     CHECK(reg[1] == boundary - 4 && reg[2] == 0x6742 && reg[0] == 0x9911);
     trap(0x3d800021, 4, 1, boundary);
+    reg[10] = boundary - 4;
+    encode(vectors[2], 8, 55);
+    trap(0xfc408542, 4, 0, boundary);
+    CHECK(reg[10] == boundary - 4 && decode(vectors[2], 8) == 55);
+    reg[3] = boundary - 24;
+    trap(0x3c810c6c, 4, 1, boundary);
+    CHECK(reg[3] == boundary - 24 && load(boundary - 8, 8) == 0);
     CHECK(load(boundary - 4, 4) == 0);
     pc = VIRTUAL_BASE;
     step_arm();
@@ -113,6 +120,100 @@ static void shuffle(void) {
     one(0xc1600f66, 4); // punpcklbw xmm0,xmm1
     CHECK(decode(vectors[0], 8) == 0x401 && decode(vectors[0] + 8, 8) == 0x8080000000000505ul);
 }
+static void simd_addresses(void) {
+    const u64 base = STACK + 0x800;
+    reg[10] = base + 16;
+    save(base + 16, 8, 0x1234567890abcdeful);
+    encode(vectors[2] + 8, 8, ~0ul);
+    one(0xfc408542, 4); // ldr d2,[x10],#8 in the sum PE's tail
+    CHECK(reg[10] == base + 24 && decode(vectors[2], 8) == 0x1234567890abcdeful &&
+          !decode(vectors[2] + 8, 8));
+    one(0x3cdf0d4a, 4); // ldr q10,[x10,#-16]!
+    CHECK(reg[10] == base + 8 && decode(vectors[10] + 8, 8) == 0x1234567890abcdeful);
+    reg[3] = base + 64;
+    encode(vectors[9], 4, 0x3950);
+    one(0xbc1f4469, 4);
+    CHECK(reg[3] == base + 52 && load(base + 64, 4) == 0x3950);
+    encode(vectors[12] + 8, 8, 784);
+    one(0x3c810c6c, 4);
+    CHECK(reg[3] == base + 68 && load(base + 76, 8) == 784);
+    reg[1] = base;
+    reg[3] = 0xffff000000000020ul;
+    one(0x7c635822, 4); // ldr h2,[x1,w3,uxtw #1]
+    CHECK(decode(vectors[2], 8) == 0x3950 && !decode(vectors[2] + 8, 8));
+    reg[1] = base + 112;
+    reg[3] = 0xffffffffu;
+    one(0x3ca3d822, 4); // str q2,[x1,w3,sxtw #4]
+    CHECK(load(base + 96, 4) == 0x3950 && reg[1] == base + 112);
+    reg[6] = base + 64;
+    reg[16] = 2;
+    one(0x3cf078c6, 4);
+    CHECK(decode(vectors[6], 8) == 0x3950 && reg[6] == base + 64);
+    reg[7] = base + 99;
+    reg[16] = 0ul - 3;
+    one(0xfc70e8e3, 4);
+    CHECK(decode(vectors[3], 8) == 0x3950);
+    reg[1] = base + 96;
+    one(0x3c7f6820, 4);
+    CHECK(decode(vectors[0], 8) == 0x50);
+}
+static void widen(void) {
+    reg[25] = 0x1234567811223344ul;
+    encode(vectors[0], 8, ~0ul);
+    encode(vectors[0] + 8, 8, 0x42);
+    one(0x4e041f20, 4); // mov v0.s[0],w25
+    CHECK(decode(vectors[0], 8) == 0xffffffff11223344ul && decode(vectors[0] + 8, 8) == 0x42);
+    reg[14] = 0xabcd5678;
+    encode(vectors[2], 8, ~0ul);
+    one(0x4e1e1dc2, 4); // ins v2.h[7],w14
+    one(0x4e031fe2, 4); // ins v2.b[1],wzr
+    CHECK(decode(vectors[2] + 14, 2) == 0x5678 && decode(vectors[2], 4) == 0xffff00ffu);
+    reg[9] = 0x0123456789abcdeful;
+    one(0x4e181d23, 4);
+    CHECK(decode(vectors[3] + 8, 8) == reg[9]);
+    encode(vectors[3] + 4, 2, 0x9104);
+    one(0x6e1e2465, 4); // ins v5.h[7],v3.h[2]
+    CHECK(decode(vectors[5] + 14, 2) == 0x9104);
+    reg[16] = 0x77881234;
+    one(0x4e020e00, 4);
+    CHECK(decode(vectors[0] + 8, 8) == 0x1234123412341234ul);
+    vectors[1][15] = 0x82;
+    one(0x4e1f0420, 4); // dup v0.16b,v1.b[15]
+    CHECK(decode(vectors[0], 8) == 0x8282828282828282ul);
+    for (unsigned i = 0; i < 8; i++) {
+        encode(vectors[16] + 2 * i, 2, 0xfff0 + i);
+        encode(vectors[18] + 2 * i, 2, 0xfff0 + i);
+    }
+    for (unsigned i = 0; i < 4; i++) {
+        encode(vectors[0] + 4 * i, 4, 0xfffffffcu);
+        encode(vectors[3] + 4 * i, 4, 0xfffffffcu);
+    }
+    one(0x2e701000, 4); // uaddw v0.4s,v0.4s,v16.4h
+    one(0x6e721063, 4); // uaddw2 v3.4s,v3.4s,v18.8h
+    for (unsigned i = 0; i < 4; i++) {
+        CHECK(decode(vectors[0] + i * 4, 4) == 0xffec + i);
+        CHECK(decode(vectors[3] + i * 4, 4) == 0xfff0 + i);
+    }
+    for (unsigned i = 0; i < 16; i++) {
+        vectors[1][i] = i;
+        vectors[2][i] = 255;
+    }
+    one(0x2e220021, 4); // uaddl v1.8h,v1.8b,v2.8b
+    for (unsigned i = 0; i < 8; i++)
+        CHECK(decode(vectors[1] + 2 * i, 2) == i + 255);
+    encode(vectors[0], 8, 0x80fefdfcfffefdfcul);
+    one(0x0e201020, 4); // saddw v0.8h,v1.8h,v0.8b
+    CHECK(decode(vectors[0], 2) == 251 && decode(vectors[0] + 14, 2) == 134);
+    one(0x0e622020, 4); // ssubl v0.4s,v1.4h,v2.4h
+    CHECK(decode(vectors[0], 4) == 256);
+    one(0x6e222020, 4); // usubl2 v0.8h,v1.16b,v2.16b
+    CHECK(decode(vectors[0], 2) == (u16)(3 - 255));
+    encode(vectors[1] + 8, 8, 0x7fffffffull);
+    one(0x4ea10040, 4); // saddl2 v0.2d,v2.4s,v1.4s
+    CHECK(decode(vectors[0], 8) == 0x7ffffffeu && decode(vectors[0] + 8, 8) == ~0ul);
+    one(0x4ea23021, 4); // ssubw2 v1.2d,v1.2d,v2.4s
+    CHECK(decode(vectors[1] + 8, 8) == 0x80000000u);
+}
 void boot(void) {
     static u8 code[Page];
     exe.bytes = code;
@@ -150,6 +251,8 @@ void boot(void) {
         CHECK(load(STACK + 1 + 4 * i, 4) == 4 - i);
     shuffle();
     arm = 1;
+    widen();
+    simd_addresses();
     // The raster PE swaps the two 32-bit VirtualQuery fields in place.
     encode(vectors[0], 8, 0x0706050403020100ul);
     encode(vectors[0] + 8, 8, ~0ul);

@@ -1,6 +1,8 @@
 #!/bin/bash
 # Feed a completed four-job "gh run view RUN --log" via stdin.
 set -euo pipefail
+manifest=tests/pe/SHA256SUMS
+if [[ ${1:-} == --archived ]]; then manifest=docs/fixtures.sha256; shift; fi
 out=${1:-build}
 mkdir -p "$out"
 log=$(mktemp)
@@ -14,20 +16,40 @@ cat >"$log"
     printf 'commit\tarch\twindows\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tpeak_working_set_bytes\n'
     awk -F'\t' '$6=="reference"' "$log"|cut -f3-|cut -d' ' -f2-
 } >"$out/windows.tsv"
-awk -F'\t' '
-    $1=="commit" {next}
+params=()
+if [[ $manifest != tests/pe/SHA256SUMS ]]; then
+    grep -Fx -f "$manifest" tests/pe/SHA256SUMS | cmp - "$manifest"
+    params+=(-v archived=1)
+fi
+awk -F'\t' "${params[@]}" '
+    FILENAME==ARGV[1] {hash[substr($0,67)]=substr($0,1,64); artifacts++; next}
+    FILENAME==ARGV[2] {fixed[++nv]=$0; next}
+    FNR==1 && $1=="commit" {next}
     !commit {commit=$1}
-    commit!=$1 || length($1)!=40 || length($6)!=64 {exit 1}
-    $4=="reference" {ref[$6,$7]=$8 FS $9; count++; next}
-    $4=="interpreter" {
-        total++
-        if (($6,$7) in ref) {
-            if (ref[$6,$7]!=$8 FS $9) exit 1
-            seen[$2,$6,$7]=1
+    commit!=$1 || length($1)!=40 || $1!~/^[0-9a-f]+$/ {failed=1; exit 1}
+    {
+        win=FILENAME==ARGV[3]
+        name=$5
+        if (!win && !sub(/^tests\/pe\//,"",name)) {failed=1;exit 1}
+        g=win?$2:$3
+        seq=++entries[win,$2,name]
+        if ($2!~/^(x86_64|aarch64)$/ || index(name,g "-O")!=1 ||
+            !(name in hash) || hash[name]!=$6 || NF!=(win?11:12) ||
+            $4!=(win?"reference":"interpreter") ||
+            (seq<=nv && "x" fixed[seq]!="x" $7)) {failed=1;exit 1}
+        if(win)ref[name,seq]=$8 FS $9
+        else if(seq<=nv) {
+            if (!((name,seq) in ref) || ref[name,seq]!=$8 FS $9) {failed=1;exit 1}
+            matched++
         }
     }
     END {
-        for (i in seen) n++
-        if(n!=104 || total!=176 || count!=52) exit 1
-        print commit, n " Linux/Windows pairs matched"
-    }' "$out/windows.tsv" "$out/linux.tsv"
+        if(failed || nv!=13 || (artifacts!=8 && !(archived && artifacts==4)))exit 1
+        for(name in hash) {
+            split(name,v,"-")
+            if(entries[1,v[1],name]!=nv || entries[0,"x86_64",name]!=nv+9 ||
+               entries[0,"aarch64",name]!=nv+9) exit 1
+        }
+        if(matched!=2*nv*artifacts)exit 1
+        print commit, matched " Linux/Windows pairs matched"
+    }' "$manifest" tests/vectors.hex "$out/windows.tsv" "$out/linux.tsv"

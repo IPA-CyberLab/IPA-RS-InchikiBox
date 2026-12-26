@@ -21,7 +21,7 @@ spec:
   containers:
     - name: runtime
       image: "IMAGE"
-      args: ["NATIVE", "GUEST", "/inchiki", "/pe/GUEST-O0.exe", "/pe/GUEST-Oz.exe"]
+      args: ["NATIVE", "GUEST", "/inchiki", "/pe/GUEST-O0.exe", "/pe/GUEST-Oz.exe", "/pe/GUEST-O2.exe", "/pe/GUEST-O3.exe"]
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

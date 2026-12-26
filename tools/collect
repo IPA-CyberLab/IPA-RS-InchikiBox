@@ -24,3 +24,4 @@ for layout in oci oci-probe; do
 done
 mkdir -p build/report
 cp "$work"/*.tsv build/report/
+cp tests/pe/SHA256SUMS build/report/fixtures.sha256

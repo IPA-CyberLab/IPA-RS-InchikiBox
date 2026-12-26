@@ -13,8 +13,8 @@ index=$(sha256sum build/oci-probe/index.json | cut -d' ' -f1)
 image=registry.invalid:5000/ipa/probe@sha256:$index
 tools/cluster-plan fixtures >"$work/fixtures"
 grep -qx 'immutable: true' "$work/fixtures"
-[[ $(grep -c 'exe: ' "$work/fixtures") == 4 ]]
-for f in tests/pe/{aarch64,x86_64}-{O0,Oz}.exe; do
+[[ $(grep -c 'exe: ' "$work/fixtures") == 8 ]]
+for f in tests/pe/{aarch64,x86_64}-{O0,Oz,O2,O3}.exe; do
     grep -F "  ${f##*/}: " "$work/fixtures" | cut -d'"' -f2 | base64 -d | cmp - "$f"
 done
 for node in x86_64 aarch64; do
@@ -23,7 +23,7 @@ for node in x86_64 aarch64; do
     for pe in x86_64 aarch64; do
         tools/cluster-plan "$image" "$node" "$pe" >"$work/pod"
         grep -Fx "    kubernetes.io/arch: $arch" "$work/pod" >/dev/null
-        grep -F "args: [\"$node\", \"$pe\", \"/inchiki\", \"/pe/$pe-O0.exe\", \"/pe/$pe-Oz.exe\"]" "$work/pod" >/dev/null
+        grep -F "args: [\"$node\", \"$pe\", \"/inchiki\", \"/pe/$pe-O0.exe\", \"/pe/$pe-Oz.exe\", \"/pe/$pe-O2.exe\", \"/pe/$pe-O3.exe\"]" "$work/pod" >/dev/null
         grep -F "image: \"$image\"" "$work/pod" >/dev/null
     done
 done
@@ -32,7 +32,7 @@ for invalid in registry.invalid/test:latest "test/stale@sha256:$(printf '%064d' 
 done
 for pe in x86_64 aarch64; do
     log=build/pod-$pe.tsv
-    timeout 30 "$driver" "$host" "$pe" build/inchiki "tests/pe/$pe"-{O0,Oz}.exe >"$log"
+    timeout 60 "$driver" "$host" "$pe" build/inchiki "tests/pe/$pe"-{O0,Oz,O2,O3}.exe >"$log"
     tools/verify-records --cell "$host" "$pe" "$log"
 done
 deny() {
@@ -42,14 +42,14 @@ deny() {
     grep -Fxq "$reason" "$work/error"
     [[ ! -s $work/rejected ]]
 }
-good=("tests/pe/$host"-{O0,Oz}.exe)
+good=("tests/pe/$host"-{O0,Oz,O2,O3}.exe)
 deny 'host mismatch' "$other" "$host" build/inchiki "${good[@]}"
 deny 'host ELF mismatch' "$host" "$host" "${good[0]}" "${good[@]}"
 deny 'fixture SHA-256 mismatch' "$host" "$other" build/inchiki "${good[@]}"
-deny 'fixture SHA-256 mismatch' "$host" "$host" build/inchiki "${good[0]}" "${good[0]}"
-cp "${good[1]}" "$work/altered"
+deny 'fixture SHA-256 mismatch' "$host" "$host" build/inchiki "${good[0]}" "${good[0]}" "${good[2]}" "${good[3]}"
+cp "${good[3]}" "$work/altered"
 printf '\0' | dd of="$work/altered" conv=notrunc status=none
-deny 'fixture SHA-256 mismatch' "$host" "$host" build/inchiki "${good[0]}" "$work/altered"
+deny 'fixture SHA-256 mismatch' "$host" "$host" build/inchiki "${good[0]}" "${good[1]}" "${good[2]}" "$work/altered"
 log=build/pod-$host.tsv
 sed '$d' "$log" >"$work/truncated"
 sed 's/\t198\t198\t/\t198\t199\t/' "$log" >"$work/rc"

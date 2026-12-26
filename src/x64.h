@@ -225,6 +225,28 @@ static void step_x64(void) {
     int word = op == 0x66;
     if (word)
         op = FETCH(1);
+    // Extended alignment NOPs can carry repeated operand-size prefixes
+    // and a CS override. Keep other opcodes outside this limited grammar.
+    if (!locked && !rep && !repne && !gs && (op == 0x2e || (word && op == 0x66))) {
+        u64 start = pc - 1 - word;
+        while (op == 0x66) {
+            if (pc - start >= 15)
+                fail("overlong x64 padding", pc - start);
+            op = FETCH(1);
+        }
+        if (op == 0x2e)
+            op = FETCH(1);
+        if (op == 0x0f) {
+            unsigned ext = FETCH(1);
+            if (ext != 0x1f)
+                fail("unsupported x64 padding opcode", ext);
+            x64_nop(0);
+        } else if (op != 0x90)
+            fail("unsupported x64 padding opcode", op);
+        if (pc - start > 15)
+            fail("overlong x64 padding", pc - start);
+        return;
+    }
     if (op >= 0x40 && op <= 0x4f) {
         rex = op;
         op = FETCH(1);

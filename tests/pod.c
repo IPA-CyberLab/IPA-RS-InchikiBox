@@ -11,6 +11,8 @@ enum { Dup3 = 292, Uname = 63, Random = 318, Exec = 59, Machine = 62 };
 enum { Dup3 = 24, Uname = 160, Random = 278, Exec = 221, Machine = 183 };
 #endif
 #define COUNT(a) (sizeof(a) / sizeof(*(a)))
+static const char *const settings[] = {"-O0.exe\t", "-Oz.exe\t", "-O2.exe\t", "-O3.exe\t"};
+_Static_assert(COUNT(hashes) == 2 * COUNT(settings), "fixture matrix");
 static const char digits[] = "0123456789abcdef";
 static unsigned length(const char *p) {
     unsigned n = 0;
@@ -171,7 +173,7 @@ static void trial(const char *runtime, const char *path, const char *guest, unsi
     char row[640];
     char *p = append(row, RECORD_COMMIT "\t" HOST "\t");
     p = append(append(p, guest), "\tinterpreter\ttests/pe/");
-    p = append(append(p, guest), opt ? "-Oz.exe\t" : "-O0.exe\t");
+    p = append(append(p, guest), settings[opt]);
     p = append(p, digest);
     *p++ = '\t';
     for (unsigned i = 0; i < n; i++) {
@@ -194,13 +196,13 @@ static void trial(const char *runtime, const char *path, const char *guest, unsi
     put(1, row, p - row);
 }
 void boot(long *stack) {
-    if (stack[0] != 6)
-        error("usage: probe HOST GUEST RUNTIME O0.exe Oz.exe");
+    if (stack[0] != 4 + COUNT(settings))
+        error("usage: probe HOST GUEST RUNTIME O0.exe Oz.exe O2.exe O3.exe");
     const char **argv = (const char **)(stack + 1);
     char uname[6][65];
     if (call(Uname, uname, 0, 0) || !same(uname[4], HOST) || !same(argv[1], HOST))
         error("host mismatch");
-    unsigned column = same(argv[2], "aarch64") ? 2 : 0;
+    unsigned column = same(argv[2], "aarch64") ? COUNT(settings) : 0;
     if (!column && !same(argv[2], "x86_64"))
         error("invalid PE column");
     int fd = open_regular(argv[3]);
@@ -209,8 +211,8 @@ void boot(long *stack) {
         hdr[3] != 'F' || hdr[4] != 2 || hdr[5] != 1 || hdr[18] != Machine || hdr[19])
         error("host ELF mismatch");
     call(Close, fd, 0, 0);
-    char path[2][32], digests[2][65];
-    for (unsigned opt = 0; opt < 2; opt++) {
+    char path[COUNT(settings)][32], digests[COUNT(settings)][65];
+    for (unsigned opt = 0; opt < COUNT(settings); opt++) {
         int pe = open_regular(argv[4 + opt]);
         u8 data[4096 + 128];
         unsigned n = read_up_to(pe, data, 4097);
@@ -226,7 +228,7 @@ void boot(long *stack) {
     const char header[] = "commit\thost\tguest\tmethod\tfile\tsha256\tinput_"
                           "hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us\n";
     put(1, header, sizeof(header) - 1);
-    for (unsigned opt = 0; opt < 2; opt++) {
+    for (unsigned opt = 0; opt < COUNT(settings); opt++) {
         u8 bytes[128];
         for (unsigned i = 0, n; (n = trial_data(i, bytes)); i++)
             trial(argv[3], path[opt], argv[2], opt, digests[opt], bytes, n);

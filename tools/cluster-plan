@@ -12,7 +12,7 @@ metadata:
 immutable: true
 binaryData:
 CONFIG
-    for f in tests/pe/{aarch64,x86_64}-{O0,Oz}.exe; do
+    for f in tests/pe/{aarch64,x86_64}-{O0,Oz,O2,O3}.exe; do
         printf '  %s: "' "${f##*/}"
         base64 -w0 "$f"
         printf '"\n'

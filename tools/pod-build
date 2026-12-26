@@ -18,7 +18,7 @@ commit=$(git rev-parse HEAD)
         {printf "    \"%s\",\n",$0} END {if (NR!=13) exit 1}' tests/vectors.hex
     printf '};\nstatic const char *const hashes[] = {\n'
     for guest in x86_64 aarch64; do
-        for opt in 0 z; do
+        for opt in 0 z 2 3; do
             hash=$(awk -v name="$guest-O$opt.exe" '$2==name { print $1 }' tests/pe/SHA256SUMS)
             [[ $hash =~ ^[0-9a-f]{64}$ ]]
             printf '    "%s",\n' "$hash"

@@ -1,11 +1,12 @@
 # 依存・配布台帳
 
-2026-12-26確認。両ISA、両最適化、DLL試験、サーバー用OCIで共通。本体の[MIT原文](../LICENSE)は既存のものを保持した。
+2026-12-26確認。両ISA、合計試験の4最適化設定、DLL試験、サーバー用OCIで共通。本体の[MIT原文](../LICENSE)は既存のものを保持した。
 
 | 境界 | 版と由来 | 組込み・配布判断 |
 |---|---|---|
 | 本体、試験C、定義ファイル、スクリプト | リポジトリの各コミット、独自実装 | MIT。再配布にLICENSEを含める |
 | Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall | 外部ランタイムライブラリ依存0。後述の文字表を内蔵。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
+| 合計試験のベクトル化 | [自作 C](../tests/sum.c) と [生成](../tools/guests)、LLVM 18.1.3 | MIT。追加した -O2 と -O3 の PE 4 本も各 2,560 バイト。自作 DEF 由来の 4 関数だけをインポートし、SIMD はコンパイラーの命令選択による。外部の関数本体や CRT なし。 |
 | テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、[ファイル](../tests/file)、[セッション](../tests/session)、[日本語](../tests/nls)、[日本語暦・時刻](../tests/calendar)、[時差](../tests/timezone)、[TLS](../tests/tls)、[GUI](../tests/gui)、[再描画](../tests/paint)、[ウィンドウ間通信](../tests/copydata)、[メモリ](../tests/alloc)、[クリップボード](../tests/clip)、[日本語描画](../tests/text)、[日本語メモ](../tests/editor)、[ボタン付きメモ](../tests/buttons)、[再起動](../tests/volume)、[設定](../tests/registry)、[アトミックとSIMD](../tests/parallel)、[スレッド](../tests/threads)、[プロセス内ロック](../tests/locks)、[初期化とアドレス待機](../tests/once)、[セッション間の拒否](../tests/tenant)、[ロード時通知](../tests/modules)、[DLL 間の呼出し](../tests/chain)、[動的 API 解決](../tests/resolver)、[PEB とモジュール列挙](../tests/loaded)、[サービス](../tests/services)、[スタック復元](../tests/unwind)、[例外](../tests/veh)、[配送レコード観測](../tests/origin)、[未処理例外と再開順](../tests/filters)、[巻き戻し表ありの同一ソース](../tests/resumed)、[C 構造化例外](../tests/seh)、[ハンドラーと保存位置](../tests/walk)、[単精度と倍精度](../tests/real)、[例外順序](../tests/ordered)、[アクセス違反](../tests/faults)、[ガードページ](../tests/guard)、[イメージと私有領域](../tests/dll/regions.c)、[通知と時計](../tests/pump)、[ファイル置換](../tests/storage)、[同期](../tests/sync)、[所有者終了](../tests/ownership)、[共有ページ](../tests/sections)、[ファイルマッピング](../tests/diskview)、[名前の保持](../tests/sharing)、[名前の消滅](../tests/lifetime)、[親子プロセス](../tests/launch)、[名前付きパイプ](../tests/pipes)、[パイプ情報](../tests/pipeinfo)、[双方向メッセージ](../tests/duplex)、[匿名パイプ](../tests/channel)、[標準入出力の継承](../tests/redirect)、[ファイル位置の共有](../tests/filechild)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32・USER32・GDI32・IMM32・ADVAPI32のコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
 | 文机 | [自作ソース・API 宣言](../tests/folio) と [生成コマンド](../tools/folio-probe)、LLVM 18.1.3 | MIT。両 PE は自作 DEF から 4 モジュールのインポートのみを生成。配布する試験用 PE に CRT・フォント・Windows のバイナリ断片なし。画面側のフォントは別掲 |
 | 文机のキー操作版 | [追加した C と API 名](../tests/shortcuts)、[生成コマンド](../tools/folio-probe) の shortcuts 設定、LLVM 18.1.3 | MIT。上と同じソースに自作の操作処理と user32.dll の GetKeyState を追加。別の試験用 PE 2 本を同梱。 |

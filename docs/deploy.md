@@ -10,7 +10,7 @@
 
 `tools/oci` は `build/oci-probe` も生成する。通常版に試験器 `/probe` だけを追加し、これをエントリーポイントとする。両 CPU で同じソースのコミット、既知入力、期待する PE の SHA-256 を組み込む。コミットごとにダイジェストが変わる。提出用には必ず変更のない作業ツリーでビルドする。PE 自体は両イメージに含めない。
 
-各 Pod は [nodeSelector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) と実際の uname、ビルド時の CPU、ELF の Machine を照合する。読み取り専用の [immutable ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) の 2 設定を両方検査してから、同じ inode を `/proc/self/fd` から開く。各回は個別のパイプに 1〜128 バイトを書いて閉じ、標準 CLI を起動する。各設定で共通 13 件と [getrandom](https://man7.org/linux/man-pages/man2/getrandom.2.html) で生成した 9 件を検査する。時計は開始直前から [wait4](https://man7.org/linux/man-pages/man2/wait4.2.html) まで、CPU とピーク RSS はその rusage。RSS が 0 なら欠測として空欄にする。CPU 情報は取得できた項目のみ先頭に記す。
+各 Pod は [nodeSelector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) と実際の uname、ビルド時の CPU、ELF の Machine を照合する。読み取り専用の [immutable ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) の 4 設定をすべて検査してから、同じ inode を `/proc/self/fd` から開く。各回は個別のパイプに 1〜128 バイトを書いて閉じ、標準 CLI を起動する。各設定で共通 13 件と [getrandom](https://man7.org/linux/man-pages/man2/getrandom.2.html) で生成した 9 件を検査する。時計は開始直前から [wait4](https://man7.org/linux/man-pages/man2/wait4.2.html) まで、CPU とピーク RSS はその rusage。RSS が 0 なら欠測として空欄にする。CPU 情報は取得できた項目のみ先頭に記す。
 
 ### 単独プロセスとして試験
 
@@ -44,7 +44,7 @@ for host in x86_64 aarch64; do
 done
 ```
 
-正常な試験器は 44 件の検査完了で終了値 0。各試験 PE の実際の終了値は TSV の rc 列にある。Failed になった場合は当該 Pod の logs、JSON と events を保全する。記録はコミットと実機台帳に結び付け、個人情報やクラスタの内部情報を公開しない。イメージの登録、クラスタへの適用、実機の確認は未実施。`tests/pod-matrix` はローカルと Linux CI で同じ ELF、入力、マニフェスト生成、異常時の拒否を検査する。
+正常な試験器は 88 件の検査完了で終了値 0。各試験 PE の実際の終了値は TSV の rc 列にある。Failed になった場合は当該 Pod の logs、JSON と events を保全する。記録はコミットと実機台帳に結び付け、個人情報やクラスタの内部情報を公開しない。イメージの登録、クラスタへの適用、実機の確認は未実施。`tests/pod-matrix` はローカルと Linux CI で同じ ELF、入力、マニフェスト生成、異常時の拒否を検査する。
 
 ## 専用CRIの場合
 

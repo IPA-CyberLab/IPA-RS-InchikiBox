@@ -279,6 +279,17 @@ void boot(void) {
     one(0x90f3, 2);         // pause
     one(0x001f0f, 3);       // nopl (%rax) must not read memory
     one(0x00441f0f66ul, 6); // nopw 0(%rax,%rax)
+    // LLVM aligns the -O2 and -O3 sum loops with 10- and 11-byte NOPs.
+    // Check every alignment up to 15, with an inaccessible operand.
+    for (unsigned prefixes = 1; prefixes <= 6; prefixes++) {
+        pc = exe.va;
+        for (unsigned i = 0; i < prefixes; i++)
+            code[i] = 0x66;
+        code[prefixes] = 0x2e;
+        encode(code + prefixes + 1, 8, 0x00841f0f);
+        step_x64();
+        CHECK(pc == exe.va + prefixes + 9);
+    }
     CHECK(reg[0] == 0x123456789abcdef0ul && zero && carry);
     reg[8] = 0x4321000000008765ul;
     one(0x9041, 2); // xchg r8d,eax is not nop

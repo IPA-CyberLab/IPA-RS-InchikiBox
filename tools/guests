@@ -1,17 +1,32 @@
 #!/bin/bash
 set -euo pipefail
+export LC_ALL=C
 tools/toolchain
 mkdir -p build/pe
-[[ ! -e build/pe/SHA256SUMS ]] || { echo "already generated" >&2; exit 1; }
+if (($#==0)); then set -- 0 z 2 3; fi
 for arch in x86_64 aarch64; do
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
-    llvm-dlltool -m "$m" -d tests/kernel32.def -l build/kernel.lib
-    for opt in 0 z; do
-        name=$arch-O$opt.exe
-        clang --target="$arch-windows-msvc" -O"$opt" -ffreestanding -nostdinc -fno-stack-protector -c tests/sum.c -o build/sum.obj
-        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:build/pe/"$name" build/sum.obj build/kernel.lib
+    llvm-dlltool -m "$m" -d tests/kernel32.def -l "build/pe/$arch.lib"
+    for opt in "$@"; do
+        case $opt in
+            0|z) chunk=16;;
+            2) chunk=64;;
+            3) chunk=128;;
+            *) exit 2;;
+        esac
+        name=$arch-O$opt
+        [[ ! -e build/pe/$name.exe ]] || { echo "$name already generated" >&2; exit 1; }
+        clang --target="$arch-windows-msvc" -O"$opt" -DINPUT_CHUNK="$chunk" \
+            -ffreestanding -nostdinc -fno-stack-protector -c tests/sum.c -o "build/pe/$name.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
+            /out:"build/pe/$name.exe" "build/pe/$name.obj" "build/pe/$arch.lib"
     done
 done
 (cd build/pe && sha256sum *.exe > SHA256SUMS)
-cmp tests/pe/SHA256SUMS build/pe/SHA256SUMS
+for arch in x86_64 aarch64; do
+    for opt in "$@"; do
+        row=$(grep -F "  $arch-O$opt.exe" build/pe/SHA256SUMS)
+        grep -Fqx "$row" tests/pe/SHA256SUMS || { echo "$row" >&2; exit 1; }
+    done
+done

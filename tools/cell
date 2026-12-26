@@ -25,7 +25,7 @@ run() {
     printf '%s\t%s\t%s\tinterpreter\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n' \
         "$commit" "$host" "$guest" "$pe" "$hash" "$hex" "$(cat "$tmp/out")" "$rc" "$elapsed" "$rss" "$cpu"
 }
-for opt in 0 z; do
+for opt in 0 z 2 3; do
     pe=tests/pe/$guest-O$opt.exe
     hash=$(sha256sum "$pe"|cut -d' ' -f1)
     while read -r vector; do

@@ -1,0 +1,35 @@
+#!/bin/bash
+# Sweep every prefix of one post-build input through both optimized loops.
+# A single hex argument replays the seed from the log on another host.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/pe && sha256sum -c --quiet SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+if (($# == 0)); then
+    # Every prefix must be usable without a trailing LF.
+    hex=$(head -c 128 /dev/urandom | tr '\012' '\000' | od -An -v -tx1 | tr -d ' \n')
+else
+    [[ $# == 1 ]]
+    hex=$1
+fi
+[[ $hex =~ ^[0-9a-f]{256}$ ]]
+echo "sum-range seed=$hex"
+sum=0 input=
+for ((n=0;n<256;n+=2)); do
+    octet=${hex:n:2}
+    [[ $octet != 0a ]]
+    input+="\\x$octet"
+    sum=$((sum+16#$octet))
+    printf %s "$sum" >"$work/expected"
+    for pe in tests/pe/{x86_64,aarch64}-O{2,3}.exe; do
+        rc=0
+        printf %b "$input" | timeout 6 build/inchiki "$pe" >"$work/out" || rc=$?
+        if ((rc!=sum%251)) || ! cmp "$work/out" "$work/expected"; then
+            echo "$pe prefix=$((n/2+1)) rc=$rc expected=$sum" >&2
+            exit 1
+        fi
+    done
+done
+echo "sum-range 128 lengths x 4 PE files checked"
