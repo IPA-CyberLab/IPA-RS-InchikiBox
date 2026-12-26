@@ -28,7 +28,7 @@ $fileProbes = @(
     'infowrite','infomove','infodelete','fsspace','fswire','fsbounds','fsnames',
     'fsansi','fsroots','fspaths','finalpath','finalmodes','fsmount','fsdevice','fschar','fstail'
 )
-$nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback')
+$nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback','pageorder','widewalk','sjisstrict','utfchars','defchars','nlsflags')
 $wordProbes = $fileProbes + $nlsProbes
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += $wordProbes

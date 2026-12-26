@@ -3,7 +3,7 @@ set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
     case "$suite" in
-        pageinfo|dbcs|charstep|mbedge|wcedge|fallback) ;;
+        pageinfo|dbcs|charstep|mbedge|wcedge|fallback|pageorder|widewalk|sjisstrict|utfchars|defchars|nlsflags) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

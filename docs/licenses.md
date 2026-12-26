@@ -112,4 +112,4 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 
 ## 2026-12-26 文字コードの適合試験
 
-[pageinfo](../tests/pageinfo) の自作の型宣言、関数宣言、DEF を dbcs、charstep、mbedge、wcedge、fallback で共用する。全て本体と同じ MIT。自作の短い文字列、エラーコード、書き込み範囲、戻り値を観測する。[生成方法](../tools/charset-probe) は既に確認した LLVM 18.1.3 の clang、llvm-dlltool と lld-link のみ。両 CPU の試験 PE で CRT、SDK、外部ライブラリなし。関数名・インポート表から参照する KERNEL32 と USER32 は比較用 Windows が個別に提供し、Linux では独自実装を使う。Windows のバイナリ、文字表、ラベル、ソースを収集・再配布しない。
+[pageinfo](../tests/pageinfo) の自作の型宣言、関数宣言、DEF を dbcs、charstep、mbedge、wcedge、fallback、pageorder、widewalk、sjisstrict、utfchars、defchars、nlsflags で共用する。全て本体と同じ MIT。自作の短い文字列、エラーコード、書き込み範囲、戻り値を観測する。[生成方法](../tools/charset-probe) は既に確認した LLVM 18.1.3 の clang、llvm-dlltool と lld-link のみ。両 CPU の試験 PE で CRT、SDK、外部ライブラリなし。関数名・インポート表から参照する KERNEL32 と USER32 は比較用 Windows が個別に提供し、Linux では独自実装を使う。Windows のバイナリ、文字表、ラベル、ソースを収集・再配布しない。
