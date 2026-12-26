@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/platform
+for arch in x86_64 aarch64; do
+    out=build/platform/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/platform/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/platform/kernel32.def -l "$out.lib"
+    llvm-dlltool -m "$m" -d tests/platform/ntdll.def -l "$out-nt.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib" "$out-nt.lib"
+done
+(cd build/platform && sha256sum *.exe >SHA256SUMS)
+cmp tests/platform/SHA256SUMS build/platform/SHA256SUMS
