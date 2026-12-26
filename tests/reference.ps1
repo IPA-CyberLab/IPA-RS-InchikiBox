@@ -89,9 +89,16 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                 if (!$write.Wait(5000)) { throw 'bulk input timeout' }
                 $inputPipe.Close()
                 if (!$p.WaitForExit(5000) -or !$read.Wait(5000)) { throw 'bulk output timeout' }
-                if ($p.ExitCode -ne 0 -or $bytes.Length -ne $memory.Length -or
-                    [Convert]::ToBase64String($bytes) -cne [Convert]::ToBase64String($memory.ToArray())) {
-                    throw "bulk step $($p.ExitCode) length $($memory.Length)"
+                $received = $memory.ToArray()
+                if ($p.ExitCode -ne 0 -or $bytes.Length -ne $received.Length) {
+                    throw "bulk step $($p.ExitCode) expected=$($bytes.Length) length=$($received.Length)"
+                }
+                for ($index = 0; $index -lt $bytes.Length; $index++) {
+                    if ($bytes[$index] -ne $received[$index]) {
+                        $lo = [Math]::Max(0,$index - 4)
+                        $hi = [Math]::Min($bytes.Length - 1,$index + 4)
+                        throw "bulk mismatch at $index window=$lo..$hi input=$($bytes[$lo..$hi]) output=$($received[$lo..$hi])"
+                    }
                 }
                 Write-Host "$guest bulk $hash output of 257 and 8193 bytes matched"
             } finally {
@@ -271,7 +278,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "ntsync" -and $report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
+                    if ($report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
                     continue
                 }
                 if ($opt -eq 'raster') {
