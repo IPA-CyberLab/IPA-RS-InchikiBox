@@ -104,3 +104,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 `tools/verify-records` で 5 表の 316 件と 30 件の整合性をオフラインで検査できます。`tools/summary` でこのページの数値表を再出力します。再測定時は同じコミットで `tools/check` を終えてから、完了済みの4ジョブのログを `gh run view RUN_ID --log | tools/collect` に渡します。3 環境の OCI ダイジェストが揃った場合に `build/report/` へ書き出し、元の測定記録は上書きしません。
 
 これは自作 PE に限った結果です。対象の日本語版 Windows 11、物理 Kubernetes、顧客アプリの許諾と隔離についての合否は確定していません。
+
+### 追加のスタック復元試験
+
+[0a9c563 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51931121315) で [同一 PE](../tests/unwind/SHA256SUMS) の 2 段の戻り先を Linux 4 セルおよび Windows 比較機の各ネイティブ ISA で照合した。両方とも終了値 0。比較機のビルドは x64 が 26100.34034、ARM64 が 26200.10251、どちらも en-US。対象ビルドの一致確認は未実施。

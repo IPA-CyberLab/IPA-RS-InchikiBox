@@ -24,6 +24,10 @@ static void step_arm(void) {
     u32 op = decode(access_at(pc, 4, X), 4);
     u64 here = pc;
     pc += 4;
+    if (op == 0xd43e0000) { // Windows __debugbreak, BRK #0xf000
+        pending_trap = GuestBreakpoint;
+        return;
+    }
     unsigned d = op & 31, n = (op >> 5) & 31, m = (op >> 16) & 31, t = (op >> 10) & 31;
     unsigned w = op >> 31 ? 8 : 4;
     u64 a = zr(n), b = zr(m), result;

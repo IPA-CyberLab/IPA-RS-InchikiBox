@@ -22,6 +22,8 @@ typedef struct {
 static Module exe, library, *current = &exe;
 static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
+enum { GuestBreakpoint = 0x80000003u, GuestDivide = 0xc0000094u };
+static u32 pending_trap;
 static int arm;
 static u8 vectors[32][16];
 static u64 reservation;

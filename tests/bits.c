@@ -75,6 +75,20 @@ void boot(void) {
     carry = zero = 1;
     one(0xd0f7, 2); // not eax
     CHECK(reg[0] == 3 && carry && zero);
+    reg[0] = 3;
+    one(0xf6c86b, 3); // imul ecx,eax,-10
+    CHECK(reg[1] == (u32)-30 && !carry && !overflow);
+    reg[0] = 0x80000000;
+    one(0xffc86b, 3);
+    CHECK(reg[1] == 0x80000000 && overflow && carry);
+    reg[0] = 0x8000000000000000ul;
+    reg[1] = -1;
+    one(0xc1af0f48, 4); // imul rax,rcx
+    CHECK(reg[0] == 0x8000000000000000ul && overflow && carry);
+    reg[0] = -1;
+    one(0x000180c06966ul, 5); // imul ax,ax,0x0180
+    CHECK(reg[0] == (u64)-384 && !carry && !overflow);
+    zero = carry = 1;
     arm = 1;
     reg[30] = 0x140001048;
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.

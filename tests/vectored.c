@@ -1,0 +1,73 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+static _Noreturn void fail(const char *s, u64 value) {
+    (void)s;
+    (void)value;
+    quit(254);
+}
+#include "../src/memory.h"
+#include "../src/apis.h"
+#include "../src/flags.h"
+#include "../src/context.h"
+static u64 call_guest4(u64 target, u64 a, u64 b, u64 c, u64 d);
+#include "../src/exception.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+static u64 stale, trace;
+static u64 install_handler(u64 offset) {
+    return exception_api(ApiAddVectoredExceptionHandler, (u64[]){0, exe.va + offset});
+}
+static u64 remove_handler(u64 token) {
+    return exception_api(ApiRemoveVectoredExceptionHandler, &token);
+}
+// The PE test covers real code execution. This fixture inspects the records
+// while the handler list is mutated, including during a nested exception.
+static u64 call_guest4(u64 target, u64 info, u64 b, u64 c, u64 d) {
+    CHECK(!b && !c && !d);
+    u64 record = load(info, 8), context = load(info + 8, 8);
+    u32 code = load(record, 4);
+    CHECK(!(context & 15));
+    trace = trace * 10 + (target - exe.va) / 4;
+    if (code == 1) {
+        if (target == exe.va + 4) {
+            CHECK(remove_handler(stale));
+            CHECK(!remove_handler(stale));
+            CHECK(install_handler(16));
+            return 0;
+        }
+        CHECK(target == exe.va + 12);
+        save(context + ctx_gpr(0), 8, 123456);
+        save(context + ctx_pc(), 8, exe.va + 64);
+        return -1;
+    }
+    if (code == 0xc0000025u) {
+        u64 parent = load(record + 8, 8);
+        CHECK(parent && load(parent, 4) == 2 && load(parent + 4, 4) == 1);
+        CHECK(load(record + 4, 4) == 1 && load(record + 24, 4) == 0);
+        CHECK(exception_depth == 2 && trace == 1311);
+        quit(0);
+    }
+    CHECK(code == 2 && target == exe.va + 4);
+    return -1;
+}
+void boot(void) {
+    static u8 code[Page];
+    exe.bytes = code;
+    exe.va = 0x10000;
+    exe.modes[0] = R | X;
+    CHECK(install_handler(4));
+    stale = install_handler(8);
+    CHECK(stale && install_handler(12));
+    reg[4] = STACK + StackSize;
+    dispatch_exception(1, 0, 0, 0, exe.va, exe.va, reg[4], 0);
+    CHECK(trace == 13 && handler_count == 3 && !exception_depth);
+    CHECK(reg[0] == 123456 && pc == exe.va + 64 && reg[4] == STACK + StackSize);
+    for (unsigned i = 3; i < MaxVectored; i++)
+        CHECK(install_handler(20));
+    CHECK(!install_handler(24));
+    dispatch_exception(2, 1, 0, 0, exe.va, exe.va, reg[4], 0);
+    quit(255);
+}

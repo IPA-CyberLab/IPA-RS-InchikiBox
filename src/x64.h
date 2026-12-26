@@ -57,6 +57,10 @@ static void push(u64 x) {
 #include "sse.h"
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
+    if (op == 0xcc) {
+        pending_trap = GuestBreakpoint;
+        return;
+    }
     int locked = op == 0xf0, rep = op == 0xf3;
     if (locked || rep)
         op = fetch(1);
@@ -77,14 +81,19 @@ static void step_x64(void) {
     if (rep && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
     if (!locked && !gs && (word || rep) && op == 0x0f) {
-        sse(fetch(1), word ? 0x66 : 0xf3, rex);
-        return;
+        unsigned second = fetch(1);
+        if (word && second == 0xaf)
+            op = 0x1af;
+        else {
+            sse(second, word ? 0x66 : 0xf3, rex);
+            return;
+        }
     }
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
     if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
                              op != 0x8b && op != 0x3b && op != 0x39 && op != 0xc7 && op != 0xf7 &&
-                             op != 0xd1)))
+                             op != 0xd1 && op != 0x6b && op != 0x69 && op != 0x1af)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -157,6 +166,9 @@ static void step_x64(void) {
         case 0x39:
         case 0x3a:
         case 0x3b:
+        case 0x69:
+        case 0x6b:
+        case 0x1af:
         case 0x80:
         case 0x81:
         case 0x83:
@@ -208,9 +220,9 @@ static void step_x64(void) {
     if (op == 0xc6)
         rhs = fetch(1);
     int group = op == 0x80 || op == 0x81 || op == 0x83;
-    if (op == 0x80 || op == 0x83)
+    if (op == 0x80 || op == 0x83 || op == 0x6b)
         rhs = sext(fetch(1), 8);
-    if (op == 0x81 || op == 0xc7 || (op == 0xf7 && ext == 0))
+    if (op == 0x81 || op == 0x69 || op == 0xc7 || (op == 0xf7 && ext == 0))
         rhs = word ? fetch(2) : sext(fetch(4), 32);
     if (op == 0x1ba && ext == 4)
         rhs = fetch(1);
@@ -230,6 +242,12 @@ static void step_x64(void) {
     }
     unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
     u64 lhs = dst.memory ? load(dst.addr, width) : getreg(dst.id, width);
+    if (op == 0x6b || op == 0x69 || op == 0x1af) {
+        __int128 product = (__int128)(long)sext(lhs, 8 * w) * (long)sext(rhs, 8 * w);
+        carry = overflow = product != (long)sext((u64)product, 8 * w);
+        setreg(src, w, (u64)product);
+        return;
+    }
     // One instruction is indivisible in the interpreter. No shared host
     // mapping exists, and scheduling is permitted only between instructions.
     if (op == 0x87 || op == 0x1c1) {
@@ -297,8 +315,10 @@ static void step_x64(void) {
     }
     if (op == 0xf7 && ext == 6 && w == 4) {
         u64 dividend = (reg[2] << 32) | (u32)reg[0];
-        if (!lhs || dividend / lhs > 0xffffffff)
-            fail("x64 divide exception", lhs);
+        if (!lhs || dividend / lhs > 0xffffffff) {
+            pending_trap = GuestDivide;
+            return;
+        }
         reg[0] = dividend / lhs;
         reg[2] = dividend % lhs;
         return;

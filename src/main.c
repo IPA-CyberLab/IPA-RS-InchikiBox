@@ -19,6 +19,7 @@
 #include "arm.h"
 #include "x64.h"
 #include "window.h"
+#include "exception.h"
 #include "services.h"
 #include "win32.h"
 
@@ -143,4 +144,9 @@ static void instruction(void) {
         step_arm();
     else
         step_x64();
+    if (pending_trap) {
+        u32 code = pending_trap;
+        pending_trap = 0;
+        dispatch_exception(code, 0, 0, 0, fault_pc, fault_pc, reg[arm ? 31 : 4], 0);
+    }
 }
