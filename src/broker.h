@@ -547,6 +547,8 @@ static _Noreturn void broker(void) {
     quit(child_mode || result[0] ? result[0] : result[1]);
 }
 static unsigned isolate(unsigned count) {
+    if (!close_extra_files())
+        fail("close_range before sandbox", 0);
     // Inherited sockets would bypass a socket-creation ban via read/write.
     for (int fd = 0; fd < 3; fd++) {
         u8 stat[256];

@@ -18,3 +18,13 @@ for i in {1..8}; do
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 [[ ! -s $tmp/decoy ]]
+# A pinned PE is an explicit input from the launcher. The launcher may
+# already have unlinked the path after opening and verifying its contents.
+cp tests/pe/aarch64-Oz.exe "$tmp/pinned"
+exec 19<"$tmp/pinned"
+unlink "$tmp/pinned"
+rc=0
+printf ABC | build/inchiki /proc/self/fd/19 >"$tmp/result" || rc=$?
+[[ $rc == 198 ]]
+printf 198 | cmp - "$tmp/result"
+exec 19<&-

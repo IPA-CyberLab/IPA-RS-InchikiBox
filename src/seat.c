@@ -323,7 +323,7 @@ void boot(long *a) {
         die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] | seat "
             "terminal|snapshot|attach "
             "DIR | seat web DIR LOCAL_PORT");
-    if (!prepare_process() || call(Umask, 077, 0, 0) < 0)
+    if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.

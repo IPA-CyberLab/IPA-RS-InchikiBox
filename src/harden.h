@@ -1,5 +1,5 @@
-// All launchers take paths and three standard descriptors. No other host
-// handle is part of the ABI. Apply this before opening data or spawning.
+// The trusted launcher can name a pinned input as /proc/self/fd/N. Read
+// such inputs first, then discard every non-stdio descriptor before clone.
 enum {
     CloseRange = 436,
     HostPid = Audit == 0xc000003e ? 39 : 172,
@@ -8,7 +8,10 @@ enum {
 static int prepare_process(void) {
     u64 no_core[2] = {0, 0};
     return !call(Prctl, 38, 1, 0) && !call(Prctl, 4, 0, 0) && !call(Prctl, 3, 0, 0) &&
-           !call(Limit, 0, 4, no_core) && !call(CloseRange, 3, ~0u, 0);
+           !call(Limit, 0, 4, no_core);
+}
+static int close_extra_files(void) {
+    return !call(CloseRange, 3, ~0u, 0);
 }
 // Re-read the parent after arming the signal. If it already exited the
 // new process must stop before accepting any requests.

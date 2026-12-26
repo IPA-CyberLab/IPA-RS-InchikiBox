@@ -1,0 +1,55 @@
+#!/bin/bash
+# All eight processes keep the same common resources live. R and K are
+# barriers, so the negative name lookups cannot pass just from early exit.
+set -euo pipefail
+export LC_ALL=C
+(cd tests/tenant && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+cleanup() {
+    for job in $(jobs -pr); do kill "$job" 2>/dev/null || true; done
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+names=ABCDEFGHA
+for i in {0..7}; do
+    build/inchiki --create-state "$tmp/$i.volume"
+    nonce[i]=$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')
+    [[ ${#nonce[i]} == 8 ]]
+done
+[[ $(printf '%s\n' "${nonce[@]}" | sort -u | wc -l) == 8 ]]
+barrier() {
+    for i in {0..7}; do
+        if ! read -t 5 -r -N1 -u "${rx[i]}" done || [[ $done != "$1" ]]; then
+            echo "session $i failed before $1 on visit $visit" >&2
+            return 1
+        fi
+    done
+    for i in {0..7}; do printf %s "$2" >&"${tx[i]}"; done
+}
+for visit in 1 2; do
+    for i in {0..7}; do
+        arch=x86_64
+        if (((visit+i)%2)); then arch=aarch64; fi
+        base="$tmp/$visit-$i"
+        mkfifo "$base.in" "$base.out"
+        exec {w}<>"$base.in" {r}<>"$base.out"
+        tx[i]=$w
+        rx[i]=$r
+        timeout 20 build/inchiki --state "$tmp/$i.volume" "tests/tenant/$arch.exe" \
+            <"$base.in" >"$base.out" &
+        pid[i]=$!
+        printf %s "$visit${names:i:2}" >&"$w"
+        if ((visit==1)); then printf %s "${nonce[i]}" >&"$w"; fi
+    done
+    barrier R G
+    barrier K Q
+    for i in {0..7}; do
+        wait "${pid[i]}"
+        w=${tx[i]}
+        r=${rx[i]}
+        read -t 4 -r -N8 -u "$r" received
+        [[ $received == "${nonce[i]}" ]]
+        exec {w}>&- {r}>&-
+    done
+done
+echo "Eight separate sessions in two visits: event, mutex, pipe, mapping, file, HKCU and own value after ISA change passed"

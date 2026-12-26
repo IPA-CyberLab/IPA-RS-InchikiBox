@@ -82,7 +82,7 @@ static _Noreturn void locked(int mode) {
 void boot(void) {
     int fds[2];
     sockets(fds);
-    CHECK(prepare_process());
+    CHECK(prepare_process() && close_extra_files());
     u8 stat[256];
     CHECK(call(StatFd, fds[0], stat, 0) == -9 && call(StatFd, fds[1], stat, 0) == -9);
     CHECK(!call(Prctl, 3, 0, 0) && call(Prctl, 39, 0, 0) == 1);

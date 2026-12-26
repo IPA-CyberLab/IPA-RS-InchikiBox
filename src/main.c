@@ -94,11 +94,14 @@ static void receive_volume_image(Blob *blob) {
 }
 void boot(long *args) {
     if (!prepare_process())
-        fail("launch protection (no_new_privs, dump, core or close_range)", 0);
+        fail("launch protection (no_new_privs, dump or core)", 0);
     long count = args[0] - 1;
     long *files = args + 2;
-    if (count == 2 && same_option((char *)files[0], "--create-state"))
+    if (count == 2 && same_option((char *)files[0], "--create-state")) {
+        if (!close_extra_files())
+            fail("close_range before provisioning", 0);
         create_state((const char *)files[1]);
+    }
     while (count >= 3) {
         if (same_option((char *)files[0], "--font") && !font_data) {
             Blob font = {0};

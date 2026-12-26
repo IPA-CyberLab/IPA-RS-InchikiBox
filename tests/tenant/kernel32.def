@@ -1,0 +1,22 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetLastError
+SetLastError
+GetStdHandle
+ReadFile
+WriteFile
+CloseHandle
+CreateFileW
+SetFilePointerEx
+CreateEventW
+OpenEventW
+CreateMutexW
+OpenMutexW
+ReleaseMutex
+CreateFileMappingW
+OpenFileMappingW
+MapViewOfFile
+UnmapViewOfFile
+CreateNamedPipeW
+WaitNamedPipeW
