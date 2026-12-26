@@ -94,12 +94,16 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
             width = 16;
         }
         u64 addr = reg[n] + (unscaled ? sext(op >> 12, 9) : width * ((op >> 10) & 4095u));
-        if (op & (1u << 22)) {
-            move_vector(vectors[d], access_at(addr, width, R), width);
+        int reading = !!(op & (1u << 22));
+        u8 *p = cpu_access(addr, width, reading ? R : W);
+        if (!p)
+            return 1;
+        if (reading) {
+            move_vector(vectors[d], p, width);
             for (unsigned j = width; j < 16; j++)
                 vectors[d][j] = 0;
         } else
-            move_vector(access_at(addr, width, W), vectors[d], width);
+            move_vector(p, vectors[d], width);
         return 1;
     }
     if ((op & 0xbf20fc00) == 0x0e208400 || (op & 0xbf20fc00) == 0x2e208400) {

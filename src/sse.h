@@ -87,10 +87,13 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
         }
     } else
         fail("unsupported x64 SIMD prefix", prefix);
-    unsigned byte = fetch(1);
+    unsigned byte = FETCH(1);
     u8 *xmm = vectors[((byte >> 3) & 7) + 2 * (rex & 4)];
-    Operand other = modrm(byte, rex);
-    unsigned order = shuffle ? fetch(1) : 0;
+    Operand other = {0};
+    modrm(byte, rex, &other);
+    if (pending_trap)
+        return;
+    unsigned order = shuffle ? FETCH(1) : 0;
     if (other.rip)
         other.addr += pc;
     if (scalar) {
@@ -98,7 +101,10 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
         if (op == 0x7e)
             put(other, w, decode(xmm, w));
         else {
-            u64 value = other.memory ? load(other.addr, w) : getreg(other.id, w);
+            const u8 *p = other.memory ? cpu_access(other.addr, w, R) : 0;
+            if (other.memory && !p)
+                return;
+            u64 value = p ? decode(p, w) : getreg(other.id, w);
             encode(xmm, 8, value);
             encode(xmm + 8, 8, 0);
         }
@@ -106,7 +112,9 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     }
     if (other.memory && aligned && (other.addr & 15))
         fail("unaligned x64 SIMD", other.addr);
-    u8 *v = other.memory ? access_at(other.addr, 16, store_v ? W : R) : vectors[other.id];
+    u8 *v = other.memory ? cpu_access(other.addr, 16, store_v ? W : R) : vectors[other.id];
+    if (!v)
+        return;
     if (load_v)
         move_vector(xmm, v, 16);
     else if (store_v)

@@ -202,3 +202,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 手元の日本語 IME で確定した文字
 
 [3d2ac28 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51945118716) の Linux 両環境と手元で、端末とブラウザーの通信経路から「日本語」を保存し、ゲストのローマ字変換で得た画面と全画素が一致した。手元では端末とブラウザーの通信試験を 10 回ずつ繰り返した。欠字 U+E000、Q、!、日 の [保存・再起動試験](../tests/composed) は x64 版で保存して ARM64 版で再読込し、欠字の外枠・内側の画素と元の UTF-16 バイト列を確認。端末とブラウザーからの入力は Windows 参照機での比較を含まない。
+
+### メモリアクセス例外
+
+[d730a4a の Windows 参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51945436521) で [両 ISA の PE](../tests/faults/SHA256SUMS) はそれぞれ補助環境で終了 0。変更前の手元では先頭のアクセス違反で終了 255。命令単位での拒否と例外の配送を実装後、両 PE で 3 種とも通過して終了 0 になった。再現は `tests/handlers`。

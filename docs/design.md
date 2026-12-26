@@ -139,7 +139,7 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 Windows 11 向け [AddVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler) と [RemoveVectoredExceptionHandler](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-removevectoredexceptionhandler) はプロセスごとに 16 件。先頭と末尾の挿入順を保ち、配送中に解除された登録を呼ばない。新規登録は次の配送で扱う。[RaiseException](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-raiseexception) の引数、AMD64 の INT3 と 32 ビット DIV、ARM64 の BRK #0xf000 を [EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) にし、ゲストスタック上の CONTEXT とセットで [ハンドラー](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nc-winnt-pvectored_exception_handler) に渡す。探索を続ける場合は 0、再開は −1。継続不可なら元のレコードを指す STATUS_NONCONTINUABLE_EXCEPTION を送る。ネストは 4 段まで。
 
-[例外 PE のソース](../tests/veh/client.c) から生成した [配送順試験](../tests/ordered) は 64 ビット引数の保持、先頭と末尾の順番、解除後の再送出、ブレークポイント位置の書き換えを検査する。[単体試験](../tests/vectored.c) は配送中の解除、上限、親レコードも検査する。RaiseException 内のアドレスは自作 API ゲート、再開位置は呼び出し元で表す。Windows 内部の PC とは異なる。未処理例外は診断して停止する。アクセス違反の配送、デバッガー、全レジスター状態、言語別 SEH は未対応。
+[例外 PE のソース](../tests/veh/client.c) から生成した [配送順試験](../tests/ordered) は 64 ビット引数の保持、先頭と末尾の順番、解除後の再送出、ブレークポイント位置の書き換えを検査する。[単体試験](../tests/vectored.c) は配送中の解除、上限、親レコードも検査する。RaiseException 内のアドレスは自作 API ゲート、再開位置は呼び出し元で表す。Windows 内部の PC とは異なる。未処理例外は診断して停止する。デバッガー、全レジスター状態、言語別 SEH は未対応。
 
 ## スレッドとウィンドウ通知
 
@@ -244,3 +244,11 @@ ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Referen
 ブラウザーの入力欄、または端末の行頭 `0:` と `1:` を使い、1 回に 16 文字まで送る。先頭バイトは 0xc0 または 0xc1、次は予約値 0、末尾 2 バイトはリトルエンディアン。1 文字 1 レコードとして扱える BMP 範囲に限定し、サロゲート、C0/C1 制御文字、DEL、U+FFFE、U+FFFF を拒否する。メモは 1 文字ずつ描画するため、補助平面の文字の対応時には UTF-16 の対を保持してからの再描画が別途必要になる。
 
 [OpenType 1.9.1 の欠字表示の推奨](https://learn.microsoft.com/en-us/typography/opentype/spec/recom) を参照し、IB16 にない字は自作の中空の四角で描く。測定と描画の幅は共に 16 画素。診断はセッションで一度だけ出し、入力文字は表示しない。文字列とファイルは変更しない。
+
+### CPU のアクセス違反
+
+2026-12-26 に [Windows 11 のページ保護](https://learn.microsoft.com/en-us/windows/win32/memory/memory-protection-constants)、[EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record)、[VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect) を確認した。ハンドラーがあるとき、ゲスト命令のメモリアクセス拒否を 0xC0000005 として通知する。パラメーターは操作種別（読 0、書 1、実行 8）と対象アドレス。命令位置は失敗した命令の先頭。ハンドラーは保護変更後の再試行、または CONTEXT に指定した実行可能な位置への復帰を選べる。
+
+オペランドの範囲は書き込み前にすべて検査する。x64 の命令取得は必要なバイトずつ進め、読み書き命令はフラグやレジスター変更前に両権限を検査する。ARM64 のペア転送も両方を一括で調べる。境界での実 CPU の部分書き込みを再現する保証はない。ゲストの実行権は命令解釈器だけが判定し、ホストのデータページに実行権を付けない。ゲスト命令以外の API 引数やローダーの境界検査、未実装の命令、ハンドラーなしの違反は引き続き診断して停止する。
+
+[試験 PE](../tests/faults/client.c) で保護を変更して同じ読み出しと書き込みをやり直す。実行不可ページに制御が移った際には、そのページに実行権を付けずに同一 PE 内の既存関数を再開先に指定する。[単体試験](../tests/parallel.c) はページ境界、失敗したスタック操作、フラグやレジスターの維持、SIMD も検査する。

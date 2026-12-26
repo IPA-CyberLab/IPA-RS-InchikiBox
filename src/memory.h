@@ -30,14 +30,26 @@ typedef struct {
 static Module exe, library, *current = &exe;
 static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
-enum { GuestBreakpoint = 0x80000003u, GuestDivide = 0xc0000094u };
+enum { GuestBreakpoint = 0x80000003u, GuestAccess = 0xc0000005u, GuestDivide = 0xc0000094u };
 static u32 pending_trap;
+static u64 access_parameters[2];
+static unsigned handler_count;
 static int arm;
 static u8 vectors[32][16];
 static u64 reservation;
 static unsigned exclusive_bytes;
 #include "encoding.h"
-static u8 *access_at(u64 addr, u64 n, int mode) {
+// Only the CPU may turn a rejected memory operation into a continuable
+// guest exception. Loader, API and broker checks always fail closed.
+static u8 *address_fault(const char *reason, u64 addr, int mode, int cpu) {
+    if (!cpu || !handler_count)
+        fail(reason, addr);
+    access_parameters[0] = mode & X ? 8 : mode & W ? 1 : 0;
+    access_parameters[1] = addr;
+    pending_trap = GuestAccess;
+    return 0;
+}
+static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (exclusive_bytes && (mode & W) && n && addr < reservation + exclusive_bytes &&
         (addr >= reservation || reservation - addr < n))
         exclusive_bytes = 0;
@@ -56,23 +68,34 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
              (local >= StackSize && local < StackSize + sizeof environment &&
               n <= StackSize + sizeof environment - local)))
             return extra_stack + off;
-        fail("inactive thread memory or stack bounds", addr);
+        return address_fault("inactive thread memory or stack bounds", addr, mode, cpu);
     }
     off = addr - HEAP_BASE;
     if (off < HeapBytes) {
         Block *b = containing(off);
         if (!b || (mode & X) || (b->owned && (mode & W)) || n > b->span - (off - b->offset))
-            fail("heap bounds", addr);
+            return address_fault("heap bounds", addr, mode, cpu);
         return pool + off;
     }
     off = addr - VIRTUAL_BASE;
     if (off < VirtualBytes) {
-        if (!virtual_access(off, n, mode))
-            fail("private page permission", addr);
+        if (!virtual_access(off, n, mode)) {
+            if (cpu && (virtual_mode(virtual_pages[off / Page].protect) & mode) == (unsigned)mode)
+                addr = (addr & ~(u64)(Page - 1)) + Page;
+            return address_fault("private page permission", addr, mode, cpu);
+        }
         return private_bytes + off;
     }
-    if (addr - VIEW_BASE < VIEW_SPAN && view_access)
+    if (addr - VIEW_BASE < VIEW_SPAN && view_access) {
+        if (cpu) {
+            u64 delta = addr - VIEW_BASE;
+            GuestView *v = &mappings[delta / ViewStep];
+            unsigned start = delta % ViewStep;
+            if ((v->rights & mode) != (unsigned)mode || start >= v->length || n > v->length - start)
+                return address_fault("mapped view access", addr, mode, cpu);
+        }
         return view_access(addr, n, mode);
+    }
     if (addr - DRIVER_POOL < 0x4000 && driver_access)
         return driver_access(addr, n, mode);
     Module *region = &exe;
@@ -82,10 +105,21 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
     if (region->va && off < Capacity && n && n <= Capacity - off) {
         for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
             if ((region->modes[i] & mode) != mode)
-                fail("page permission", addr);
+                return address_fault("page permission",
+                                     i == off / Page ? addr : region->va + i * Page, mode, cpu);
         return region->bytes + off;
     }
-    fail("guest address", addr);
+    return address_fault("guest address", addr, mode, cpu);
+}
+static u8 *access_at(u64 addr, u64 n, int mode) {
+    return resolve_address(addr, n, mode, 0);
+}
+// Each instruction checks its complete operand before committing any
+// architectural changes. A null result terminates this instruction only.
+static u8 *cpu_access(u64 addr, unsigned n, int mode) {
+    if (!n || n > 32)
+        fail("CPU transfer length", n);
+    return resolve_address(addr, n, mode, 1);
 }
 static u64 load(u64 a, unsigned n) {
     return decode(access_at(a, n, R), n);

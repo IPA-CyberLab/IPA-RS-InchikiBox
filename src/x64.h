@@ -1,20 +1,28 @@
-static u64 fetch(unsigned n) {
-    u64 x = decode(access_at(pc, n, X), n);
-    pc += n;
-    return x;
-}
+// An instruction may straddle a page boundary. Fetch only bytes actually
+// used by its encoding, and stop the decoder before using a missing byte.
+#define FETCH(size)                                                                                \
+    ({                                                                                             \
+        unsigned amount = (size);                                                                  \
+        const u8 *ptr = cpu_access(pc, amount, X);                                                 \
+        if (!ptr)                                                                                  \
+            return;                                                                                \
+        pc += amount;                                                                              \
+        decode(ptr, amount);                                                                       \
+    })
 typedef struct {
     unsigned id;
     int memory, rip;
     u64 addr;
 } Operand;
-static Operand modrm(unsigned byte, unsigned rex) {
+static void modrm(unsigned byte, unsigned rex, Operand *out) {
     unsigned mod = byte >> 6, rm = byte & 7, id = rm + 8 * (rex & 1);
     Operand dst = {id, mod != 3, 0, 0};
-    if (mod == 3)
-        return dst;
+    if (mod == 3) {
+        *out = dst;
+        return;
+    }
     if (rm == 4) {
-        unsigned sib = fetch(1), index = ((sib >> 3) & 7) + 4 * (rex & 2);
+        unsigned sib = FETCH(1), index = ((sib >> 3) & 7) + 4 * (rex & 2);
         if (index != 4)
             dst.addr = reg[index] << (sib >> 6);
         rm = sib & 7;
@@ -24,10 +32,10 @@ static Operand modrm(unsigned byte, unsigned rex) {
     if (mod || rm != 5)
         dst.addr += reg[id];
     if (mod == 1)
-        dst.addr += sext(fetch(1), 8);
+        dst.addr += sext(FETCH(1), 8);
     if (mod == 2 || (!mod && rm == 5))
-        dst.addr += sext(fetch(4), 32);
-    return dst;
+        dst.addr += sext(FETCH(4), 32);
+    *out = dst;
 }
 // Internal operands 16..19 are AH, CH, DH and BH. They do not alias
 // SPL, BPL, SIL or DIL when even an otherwise empty REX is present.
@@ -45,14 +53,20 @@ static void setreg(unsigned id, unsigned w, u64 x) {
     reg[id] = (w < 4 ? (reg[id] & ~mask(w)) : 0) | (x & mask(w));
 }
 static void put(Operand dst, unsigned w, u64 x) {
-    if (dst.memory)
-        save(dst.addr, w, x);
-    else
+    if (dst.memory) {
+        u8 *p = cpu_access(dst.addr, w, W);
+        if (p)
+            encode(p, w, x);
+    } else
         setreg(dst.id, w, x);
 }
-static void push(u64 x) {
+static int push(u64 x) {
+    u8 *p = cpu_access(reg[4] - 8, 8, W);
+    if (!p)
+        return 0;
+    encode(p, 8, x);
     reg[4] -= 8;
-    save(reg[4], 8, x);
+    return 1;
 }
 // The three ALU opcode bits have the same meaning in register/memory,
 // accumulator-immediate, and group-1 immediate instructions.
@@ -186,23 +200,23 @@ fault:
 }
 #include "sse.h"
 static void step_x64(void) {
-    unsigned op = fetch(1), rex = 0;
+    unsigned op = FETCH(1), rex = 0;
     if (op == 0xcc) {
         pending_trap = GuestBreakpoint;
         return;
     }
     int locked = op == 0xf0, rep = op == 0xf3;
     if (locked || rep)
-        op = fetch(1);
+        op = FETCH(1);
     int gs = op == 0x65;
     if (gs)
-        op = fetch(1);
+        op = FETCH(1);
     int word = op == 0x66;
     if (word)
-        op = fetch(1);
+        op = FETCH(1);
     if (op >= 0x40 && op <= 0x4f) {
         rex = op;
-        op = fetch(1);
+        op = FETCH(1);
     }
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
     int direct = op < 64 && (op & 7) < 6;
@@ -213,7 +227,7 @@ static void step_x64(void) {
     if (rep && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
     if (!locked && !gs && (word || rep) && op == 0x0f) {
-        unsigned second = fetch(1);
+        unsigned second = FETCH(1);
         if (word && second == 0xaf)
             op = 0x1af;
         else {
@@ -242,30 +256,36 @@ static void step_x64(void) {
         return;
     }
     if (op >= 0x58 && op <= 0x5f) {
-        u64 x = load(reg[4], 8);
+        const u8 *p = cpu_access(reg[4], 8, R);
+        if (!p)
+            return;
+        u64 x = decode(p, 8);
         reg[4] += 8;
         reg[id] = x;
         return;
     }
     if (op >= 0xb0 && op <= 0xb7) {
-        setreg(byte_reg(id, rex), 1, fetch(1));
+        setreg(byte_reg(id, rex), 1, FETCH(1));
         return;
     }
     if (op >= 0xb8 && op <= 0xbf) {
-        reg[id] = fetch(w);
+        reg[id] = FETCH(w);
         return;
     }
     if (op == 0xc3) {
-        pc = load(reg[4], 8);
+        const u8 *p = cpu_access(reg[4], 8, R);
+        if (!p)
+            return;
+        pc = decode(p, 8);
         reg[4] += 8;
         return;
     }
     if (op == 0x0f)
-        op = 256 + fetch(1);
+        op = 256 + FETCH(1);
     if (locked && op >= 256 && op != 0x1c1 && op != 0x1b1)
         fail("unsupported x64 LOCK extension", op);
     if (op == 0x1ae) {
-        unsigned fence = fetch(1);
+        unsigned fence = FETCH(1);
         if (fence != 0xe8 && fence != 0xf0 && fence != 0xf8)
             fail("unsupported x64 fence", fence);
         // LFENCE/MFENCE/SFENCE: every memory operation has already retired.
@@ -277,16 +297,16 @@ static void step_x64(void) {
     }
     if ((op & ~15u) == 0x70 || (op & ~15u) == 0x180 || op == 0xeb || op == 0xe9 || op == 0xe8) {
         int short_form = op == 0xeb || (op & ~15u) == 0x70;
-        u64 disp = short_form ? sext(fetch(1), 8) : sext(fetch(4), 32);
-        if (op == 0xe8)
-            push(pc);
+        u64 disp = short_form ? sext(FETCH(1), 8) : sext(FETCH(4), 32);
+        if (op == 0xe8 && !push(pc))
+            return;
         if (op == 0xeb || op == 0xe9 || op == 0xe8 || condition(op & 15))
             pc += disp;
         return;
     }
     if ((direct && (op & 7) >= 4) || op == 0xa8 || op == 0xa9) {
         unsigned width = op & 1 ? w : 1;
-        u64 imm = width <= 2 ? fetch(width) : sext(fetch(4), 32);
+        u64 imm = width <= 2 ? FETCH(width) : sext(FETCH(4), 32);
         unsigned kind = direct ? op >> 3 : 4;
         u64 result = x64_alu(kind, reg[0], imm, width);
         if (direct && kind != 7)
@@ -332,8 +352,11 @@ static void step_x64(void) {
             fail("unsupported x64 instruction", op);
         }
     }
-    unsigned byte = fetch(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
-    Operand dst = modrm(byte, rex);
+    unsigned byte = FETCH(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
+    Operand dst = {0};
+    modrm(byte, rex, &dst);
+    if (pending_trap)
+        return;
     if (gs) {
         if (!dst.memory)
             fail("unsupported GS register form", op);
@@ -355,14 +378,14 @@ static void step_x64(void) {
         w = 8;
     u64 rhs = getreg(src, w);
     if (op == 0xc6 || op == 0xc0 || op == 0xc1 || (op == 0xf6 && !ext))
-        rhs = fetch(1);
+        rhs = FETCH(1);
     int group = op == 0x80 || op == 0x81 || op == 0x83;
     if (op == 0x80 || op == 0x83 || op == 0x6b)
-        rhs = sext(fetch(1), 8);
+        rhs = sext(FETCH(1), 8);
     if (op == 0x81 || op == 0x69 || op == 0xc7 || (op == 0xf7 && ext == 0))
-        rhs = word ? fetch(2) : sext(fetch(4), 32);
+        rhs = word ? FETCH(2) : sext(FETCH(4), 32);
     if (op == 0x1ba && ext == 4)
-        rhs = fetch(1);
+        rhs = FETCH(1);
     if (dst.rip)
         dst.addr += pc;
     if (setcc) {
@@ -378,7 +401,20 @@ static void step_x64(void) {
         return;
     }
     unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
-    u64 lhs = dst.memory ? load(dst.addr, width) : getreg(dst.id, width);
+    u64 lhs;
+    if (dst.memory) {
+        // Preflight both accesses for an RMW before it mutates flags, a
+        // source register or a shared view, including failed CMPXCHG.
+        int writes = alu_store || (group && ext != 7) || op == 0x87 || op == 0x1b1 || op == 0x1c1 ||
+                     ((op == 0xf6 || op == 0xf7) && (ext == 2 || ext == 3)) || op == 0xc0 ||
+                     op == 0xc1 || (op >= 0xd0 && op <= 0xd3) ||
+                     ((op == 0xff || op == 0xfe) && ext <= 1);
+        const u8 *p = cpu_access(dst.addr, width, writes ? R | W : R);
+        if (!p)
+            return;
+        lhs = decode(p, width);
+    } else
+        lhs = getreg(dst.id, width);
     if (op == 0x6b || op == 0x69 || op == 0x1af) {
         __int128 product = (__int128)(long)sext(lhs, 8 * w) * (long)sext(rhs, 8 * w);
         carry = overflow = product != (long)sext((u64)product, 8 * w);
@@ -444,8 +480,8 @@ static void step_x64(void) {
         return;
     }
     if (op == 0xff && ext == 2) {
-        push(pc);
-        pc = lhs;
+        if (push(pc))
+            pc = lhs;
         return;
     }
     if ((op == 0xff || op == 0xfe) && ext <= 1) {
@@ -468,3 +504,4 @@ static void step_x64(void) {
     if (kind != 7 && !test)
         put(dst, w, result);
 }
+#undef FETCH

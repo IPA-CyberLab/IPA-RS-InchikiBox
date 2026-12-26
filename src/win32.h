@@ -121,7 +121,12 @@ static void gateway(void) {
             if ((u32)a[1] > 1)
                 fail("unsupported RaiseException flags", (u32)a[1]);
             // Software-origin bit observed at first-chance handler dispatch.
-            dispatch_exception(a[0], a[1] | 0x80u, a[2], a[3], pc, caller_pc(), caller_sp(), 0);
+            u32 count = a[2];
+            if (count > 15 || (count && !a[3]))
+                fail("invalid RaiseException parameters", count);
+            const u8 *arguments = count ? access_at(a[3], 8 * count, R) : 0;
+            dispatch_exception(a[0], a[1] | 0x80u, count, arguments, pc, caller_pc(), caller_sp(),
+                               0);
             return;
         }
         reg[0] = exception_api(id, a);

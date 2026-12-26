@@ -21,7 +21,10 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
 static void step_arm(void) {
     if (pc & 3)
         fail("unaligned A64 PC", pc);
-    u32 op = decode(access_at(pc, 4, X), 4);
+    const u8 *insn = cpu_access(pc, 4, X);
+    if (!insn)
+        return;
+    u32 op = decode(insn, 4);
     u64 here = pc;
     pc += 4;
     if (op == 0xd43e0000) { // Windows __debugbreak, BRK #0xf000
@@ -50,26 +53,37 @@ static void step_arm(void) {
         if (addr % bytes || (n == 31 && (addr & 15)))
             fail("unaligned A64 atomic", addr);
         if (op & (1u << 22)) {
-            u64 value = load(addr, bytes);
+            const u8 *p = cpu_access(addr, bytes, R);
+            if (!p)
+                return;
+            u64 value = decode(p, bytes);
             if (d != 31)
                 reg[d] = value;
             if (atomic != 0x08dffc00) {
                 reservation = addr;
                 exclusive_bytes = bytes;
             }
-        } else if (atomic == 0x089ffc00)
-            save(addr, bytes, zr(d));
-        else {
+        } else if (atomic == 0x089ffc00) {
+            u8 *p = cpu_access(addr, bytes, W);
+            if (!p)
+                return;
+            encode(p, bytes, zr(d));
+        } else {
             if (m == d || (m == n && n != 31))
                 fail("A64 exclusive register overlap", op);
             // A store to the shared section, including via another view or
             // process, invalidates the reservation before testing success.
-            if (exclusive_bytes == bytes && reservation == addr && addr - VIEW_BASE < VIEW_SPAN)
-                access_at(addr, bytes, R);
+            if (exclusive_bytes == bytes && reservation == addr && addr - VIEW_BASE < VIEW_SPAN &&
+                !cpu_access(addr, bytes, R))
+                return;
             int success = exclusive_bytes == bytes && reservation == addr;
             exclusive_bytes = 0;
-            if (success)
-                save(addr, bytes, zr(d));
+            if (success) {
+                u8 *p = cpu_access(addr, bytes, W);
+                if (!p)
+                    return;
+                encode(p, bytes, zr(d));
+            }
             if (m != 31)
                 reg[m] = !success;
         }
@@ -85,7 +99,9 @@ static void step_arm(void) {
         if (n == 31 && (reg[n] & 15))
             fail("unaligned A64 SP", reg[n]);
         u64 next = reg[n] + bytes * sext(op >> 15, 7);
-        u8 *p = access_at(mode == 1 ? reg[n] : next, 2 * bytes, reading ? R : W);
+        u8 *p = cpu_access(mode == 1 ? reg[n] : next, 2 * bytes, reading ? R : W);
+        if (!p)
+            return;
         if (reading) {
             move_vector(vectors[d], p, bytes);
             move_vector(vectors[t], p + bytes, bytes);
@@ -159,14 +175,17 @@ static void step_arm(void) {
             if (writeback && n == d && n != 31)
                 fail("A64 writeback overlap", op);
         }
+        u8 *p = cpu_access(addr, bytes, kind ? R : W);
+        if (!p)
+            return;
         if (kind) {
-            u64 x = load(addr, bytes);
+            u64 x = decode(p, bytes);
             if (kind >= 2)
                 x = sext(x, bytes * 8);
             if (d != 31)
                 reg[d] = kind == 3 ? (u32)x : x;
         } else
-            save(addr, bytes, zr(d));
+            encode(p, bytes, zr(d));
         if (writeback)
             reg[n] = next;
         return;
@@ -177,18 +196,21 @@ static void step_arm(void) {
         if (mode != 2 && n != 31 && (n == d || n == t))
             fail("A64 pair writeback overlap", op);
         u64 next = reg[n] + w * sext(op >> 15, 7), addr = mode == 1 ? reg[n] : next;
-        if (op & (1 << 22)) {
-            if (d == t)
-                fail("A64 pair register overlap", op);
-            u64 lo = load(addr, w), hi = load(addr + w, w);
+        int reading = !!(op & (1 << 22));
+        if (reading && d == t)
+            fail("A64 pair register overlap", op);
+        u8 *p = cpu_access(addr, 2 * w, reading ? R : W);
+        if (!p)
+            return;
+        if (reading) {
+            u64 lo = decode(p, w), hi = decode(p + w, w);
             if (d != 31)
                 reg[d] = lo;
             if (t != 31)
                 reg[t] = hi;
         } else {
-            access_at(addr, 2 * w, W);
-            save(addr, w, zr(d));
-            save(addr + w, w, zr(t));
+            encode(p, w, zr(d));
+            encode(p + w, w, zr(t));
         }
         if (mode != 2)
             reg[n] = next;

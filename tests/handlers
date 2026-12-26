@@ -3,7 +3,7 @@
 # probe: its exit code must match Windows even though it fails that assertion.
 set -euo pipefail
 export LC_ALL=C
-for name in origin veh ordered; do (cd "tests/$name" && sha256sum -c SHA256SUMS); done
+for name in origin veh ordered faults; do (cd "tests/$name" && sha256sum -c SHA256SUMS); done
 for guest in x86_64 aarch64; do
     raw=build/exception-$guest.bin
     timeout 6 build/inchiki "tests/origin/$guest.exe" >"$raw"
@@ -14,5 +14,6 @@ for guest in x86_64 aarch64; do
     rc=0
     timeout 6 build/inchiki "tests/veh/$guest.exe" || rc=$?
     [[ $rc == 2 ]]
+    timeout 6 build/inchiki "tests/faults/$guest.exe"
     timeout 6 build/inchiki "tests/ordered/$guest.exe"
 done

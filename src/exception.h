@@ -5,7 +5,7 @@ typedef struct {
     u64 token, target;
 } Vectored;
 static Vectored handlers[MaxVectored];
-static unsigned handler_count, exception_depth;
+static unsigned exception_depth;
 static u64 next_handler = 0x90000000;
 static u64 exception_api(unsigned id, u64 *a) {
     if (id == ApiAddVectoredExceptionHandler) {
@@ -65,8 +65,8 @@ static void continue_guest(const u8 *ctx) {
     }
     exclusive_bytes = 0;
 }
-static void dispatch_exception(u32 code, u32 flags, u32 count, u64 parameters, u64 address, u64 ip,
-                               u64 sp, u64 parent) {
+static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *parameters, u64 address,
+                               u64 ip, u64 sp, u64 parent) {
     if ((flags & ~0x81u) || count > 15 || (count && !parameters))
         fail("invalid RaiseException parameters", count);
     if (++exception_depth > 4)
@@ -79,7 +79,7 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, u64 parameters, u
     u64 info = (top - area) & ~15ul, record = info + 16, ctx = record + 160;
     u8 args[120];
     if (count)
-        memcpy(args, access_at(parameters, count * 8, R), count * 8);
+        memcpy(args, parameters, count * 8);
     save(info, 8, record);
     save(info + 8, 8, ctx);
     memset(access_at(record, RecordBytes, W), 0, RecordBytes);

@@ -22,6 +22,64 @@ static void one(u64 bits, unsigned n) {
         step_x64();
     CHECK(pc == exe.va + n);
 }
+static void trap(u64 bits, unsigned bytes, u64 code, u64 addr) {
+    pc = exe.va;
+    encode(exe.bytes, bytes, bits);
+    if (arm)
+        step_arm();
+    else
+        step_x64();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == code &&
+          access_parameters[1] == addr);
+    pending_trap = 0;
+}
+static void protect(void) {
+    static u8 data[2 * Page];
+    private_bytes = data;
+    virtual_pages[0].protect = 4;
+    virtual_pages[1].protect = 1;
+    u64 boundary = VIRTUAL_BASE + Page;
+    handler_count = 1;
+    reg[0] = 0x9911;
+    reg[2] = 0x6742;
+    reg[1] = boundary;
+    arm = 1;
+    trap(0xb9400020, 4, 0, boundary);
+    CHECK(reg[0] == 0x9911);
+    reg[1] = boundary - 12;
+    trap(0x29810820, 4, 1, boundary); // stp w0,w2,[x1,#8]!
+    CHECK(reg[1] == boundary - 12 && load(boundary - 4, 4) == 0);
+    reg[1] = boundary - 4;
+    trap(0x28c10820, 4, 0, boundary); // ldp w0,w2,[x1],#8
+    CHECK(reg[1] == boundary - 4 && reg[2] == 0x6742 && reg[0] == 0x9911);
+    trap(0x3d800021, 4, 1, boundary);
+    CHECK(load(boundary - 4, 4) == 0);
+    pc = VIRTUAL_BASE;
+    step_arm();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 8 && access_parameters[1] == pc);
+    pending_trap = 0;
+    arm = 0;
+    reg[3] = boundary - 2;
+    trap(0x0389, 2, 1, boundary);
+    CHECK(load(boundary - 2, 2) == 0);
+    virtual_pages[1].protect = 2;
+    reg[3] = boundary;
+    zero = carry = overflow = 1;
+    trap(0x03c10ff0, 4, 1, boundary); // lock xadd [rbx],eax
+    CHECK(reg[0] == 0x9911 && zero && carry && overflow && load(boundary, 4) == 0);
+    trap(0x0b7f0ff3, 4, 1, boundary);        // movdqu [rbx],xmm1
+    reg[4] = STACK;
+    trap(0x000c448b, 4, 0, reg[4] + reg[1]); // mov eax,[rsp+rcx]
+    reg[4] = boundary + 8;
+    trap(0x50, 1, 1, boundary);
+    CHECK(reg[4] == boundary + 8);
+    pc = exe.va + Page - 1;
+    exe.bytes[Page - 1] = 0xb8; // MOV EAX,imm32 with inaccessible immediate
+    step_x64();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 8 &&
+          access_parameters[1] == exe.va + Page);
+    CHECK(reg[0] == 0x9911);
+}
 void boot(void) {
     static u8 code[Page];
     exe.bytes = code;
@@ -183,5 +241,6 @@ void boot(void) {
     one(0x4e212800, 4); // xtn2 v0.16b,v0.8h
     CHECK(decode(vectors[0], 8) == 0xefcdab8967452301ul &&
           decode(vectors[0] + 8, 8) == 0x68e057dfcd894501ul);
+    protect();
     quit(0);
 }

@@ -201,6 +201,8 @@ static void instruction(void) {
     if (pending_trap) {
         u32 code = pending_trap;
         pending_trap = 0;
-        dispatch_exception(code, 0, 0, 0, fault_pc, fault_pc, reg[arm ? 31 : 4], 0);
+        unsigned count = code == GuestAccess ? 2 : 0;
+        dispatch_exception(code, 0, count, count ? (const u8 *)access_parameters : 0, fault_pc,
+                           fault_pc, reg[arm ? 31 : 4], 0);
     }
 }
