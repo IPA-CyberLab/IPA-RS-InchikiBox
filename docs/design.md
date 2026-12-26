@@ -72,7 +72,7 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 [OpenType 1.9.1 cmap](https://learn.microsoft.com/en-us/typography/opentype/spec/cmap)、[glyf](https://learn.microsoft.com/en-us/typography/opentype/spec/glyf)、[loca](https://learn.microsoft.com/en-us/typography/opentype/spec/loca)、[hmtx](https://learn.microsoft.com/en-us/typography/opentype/spec/hmtx) に従い、変換段階で監査済み 1 ファイルから 8,231 文字のデータを取り出す。運用時は固定長レコードの境界、幅、順序と Unicode スカラーを検査する。TTF をゲストからは受け取らない。
 
-[TextOutW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-textoutw)、[GetTextExtentPoint32W](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextextentpoint32w)、[SetTextColor](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-settextcolor)、[SetBkMode](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setbkmode) と背景色等の状態を扱う。上限は 1 回 256 UTF-16 コード単位、文字の幅は 8 または 16 画素、高さは 16 画素。欠字と不正な UTF-16 は診断する。字形選択、合成文字、縦書き、印刷、サブピクセル処理等は未対応。
+[TextOutW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-textoutw)、[GetTextExtentPoint32W](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextextentpoint32w)、[SetTextColor](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-settextcolor)、[SetBkMode](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setbkmode) と背景色等の状態を扱う。上限は 1 回 256 UTF-16 コード単位、文字の幅は 8 または 16 画素、高さは 16 画素。欠字は四角で表示し、不正な UTF-16 は診断して停止する。字形選択、合成文字、縦書き、印刷、サブピクセル処理等は未対応。
 
 ## 日本語入力とメモの試験
 
@@ -236,3 +236,11 @@ ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Referen
 親の初期化で ARM64 の `stp q1,q1,[sp,#96]` が停止した。[単体試験](../tests/parallel.c) で再現後、[Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の SIMD ペア転送を実装。2 レジスター合わせて最大 32 バイトの範囲を検査し、アドレス更新と S・D 読み込み時の上位クリアを試した。[共有ページ末尾](../tests/mapping.c) でも範囲内で完了する。
 
 [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) の独立したオープンごとに仲介側で 64 ビットの現在位置を確保する。複製と継承の場合は元のハンドルと同じ現在位置を参照する。元のプロセスの終了後も位置は残る。[SetStdHandle](https://learn.microsoft.com/en-us/windows/console/setstdhandle) と [GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle) は標準ハンドル表の値を更新・取得し、実際の I/O でハンドルの有効性と権限を検査する。明示的な子のリダイレクトでは仲介側の権限検査も維持する。既定の標準ストリーム自体の複製は対象外。
+
+## 手元で確定した日本語の入力
+
+2026-12-26 確認。Windows 11 の Unicode ウィンドウに対する [WM_CHAR](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char) の wParam は UTF-16 単位。確定済みの文字を直接キューに入れ、キーの再変換を避ける。繰り返し数は 1 で、実キーボードのスキャンコードやキーの上下を再現しない。ローマ字をゲストの IMM で変換する別経路は従来通り。手元の IME の変換候補や辞書をゲストの互換機能として数えない。
+
+ブラウザーの入力欄、または端末の行頭 `0:` と `1:` を使い、1 回に 16 文字まで送る。先頭バイトは 0xc0 または 0xc1、次は予約値 0、末尾 2 バイトはリトルエンディアン。1 文字 1 レコードとして扱える BMP 範囲に限定し、サロゲート、C0/C1 制御文字、DEL、U+FFFE、U+FFFF を拒否する。メモは 1 文字ずつ描画するため、補助平面の文字の対応時には UTF-16 の対を保持してからの再描画が別途必要になる。
+
+[OpenType 1.9.1 の欠字表示の推奨](https://learn.microsoft.com/en-us/typography/opentype/spec/recom) を参照し、IB16 にない字は自作の中空の四角で描く。測定と描画の幅は共に 16 画素。診断はセッションで一度だけ出し、入力文字は表示しない。文字列とファイルは変更しない。

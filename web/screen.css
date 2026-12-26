@@ -62,14 +62,18 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; image-re
 #screen[data-zoom=right] canvas { margin-left: -100% }
 .workspace[data-target=right] { --accent: var(--teal) }
 button[data-slot][aria-pressed=true] { color: var(--accent); border-color: var(--accent) }
-#typing { display: flex; gap: .5rem; margin: 1.3rem 0; max-width: 29rem }
-#roman { flex: 1 }
+.inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.35rem 0 }
+.inputs form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem }
+.inputs label { grid-column: 1 / -1; font-size: .86rem; color: var(--muted) }
+#text-error { color: #ffb68f }
+#text-error:empty { display: none }
 details { border-top: 1px solid var(--border); padding-top: 1.25rem }
 details p { margin: .65rem 0 0 }
 summary { cursor: pointer; font-size: .92rem }
 kbd { font: 600 .84rem ui-monospace, monospace; color: var(--text) }
 footer { font-size: .76rem }
 @media (max-width: 690px) {
+  .inputs { grid-template-columns: 1fr; gap: 1rem }
   .entry { display: block; width: min(94%, 24rem) }
   .entry svg { width: 9rem; margin: 0 auto 1.4rem; display: block }
   .brand span { display: none }

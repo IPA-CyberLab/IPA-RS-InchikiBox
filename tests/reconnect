@@ -168,6 +168,17 @@ grep -q 'input record' "$tmp/error"
 await_note initial
 printf '\x81\x02\x3c\x50\x81\x03\x3c\x50' | build/seat attach "$first" >/dev/null
 await_note absent
+for value in $'A\xed\xa0\x80' $'A\xf0\x9f\x98\x80' $'A\xc0\x80' '12345678901234567'; do
+    if printf '0:%s\n' "$value" | build/seat terminal "$first" >/dev/null 2>"$tmp/error"; then
+        exit 1
+    fi
+    grep -Fq '16 printable BMP characters' "$tmp/error"
+    await_note absent
+done
+printf '0:日本語\n0@\nq\n' | build/seat terminal "$first" >/dev/null
+await_note saved
+enter '1#'
+await_note file
 printf '0!\n1!\n' | build/seat terminal "$first" >/dev/null
 wait "$a"
 [[ ! -e $first/display ]]

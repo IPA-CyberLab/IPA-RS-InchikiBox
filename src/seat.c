@@ -2,6 +2,7 @@
 // broker never own the listener. Transport beyond this endpoint is external.
 #include "seat_io.h"
 #include "input.h"
+#include "utf8.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
 static long start(char **args, int *keys, int *pixels) {
@@ -80,7 +81,7 @@ static _Noreturn void relay(int listener, char **args) {
                     detach = 1;
                 else if (!emit(keys, key, partial))
                     die("desktop input");
-                else if (partial == 4) {
+                else if (partial == 4 && key[0] < TextRecord) {
                     if (!held)
                         last_slot = key[0];
                     if (key[1] == LeftDown)
@@ -187,7 +188,7 @@ static int terminal(unsigned focus) {
             return 0;
         p = output;
     }
-    APPEND("左 0…   右 1…   表示 l / r / b   閉じる 0! / 1!   切断 q\n");
+    APPEND("左 0…   右 1…   直接入力 0:日本語   表示 l / r / b   閉じる 0! / 1!   切断 q\n");
 #undef APPEND
     return emit(1, output, p - output);
 }
@@ -205,9 +206,29 @@ static u8 terminal_key(u8 c) {
             return keys[i];
     die("unsupported terminal key");
 }
+static void terminal_text(int fd, unsigned slot, const u8 *line, unsigned length) {
+    u8 batch[4 * TextBatch];
+    unsigned bytes = 0;
+    while (length) {
+        unsigned used;
+        u32 cp = decode_utf8(line, length, &used);
+        if (!committed_char(cp) || bytes == sizeof batch)
+            die("text requires at most 16 printable BMP characters");
+        batch[bytes++] = TextRecord + slot;
+        batch[bytes++] = 0;
+        batch[bytes++] = cp;
+        batch[bytes++] = cp >> 8;
+        line += used;
+        length -= used;
+    }
+    if (bytes && io(SendTo, fd, batch, bytes) != bytes)
+        die("send text");
+}
 static _Noreturn void viewer(int fd, int ascii, int once) {
     unsigned fill = 0, nkey = 0, displayed = 0, focus = 0;
     u8 key[4];
+    u8 line[TextBatch * 3];
+    unsigned text = 0, length = 0;
     for (;;) {
         PollFd p[] = {{fd, Input, 0}, {once ? -1 : 0, Input, 0}};
         wait_io(p, 2);
@@ -235,13 +256,23 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
             long n = io(Read, 0, &c, 1);
             if (n < 0)
                 die("input");
-            if (!n && nkey && !ascii)
+            if (!n && ((nkey && !ascii) || text))
                 die("incomplete input record");
             if (!n)
                 quit(0);
             if (ascii) {
                 if (c == '\r' || c == '\n') {
+                    if (text) {
+                        terminal_text(fd, key[0], line, length);
+                        length = text = 0;
+                    }
                     nkey = 0;
+                    continue;
+                }
+                if (text) {
+                    if (length == sizeof line)
+                        die("text too long");
+                    line[length++] = c;
                     continue;
                 }
                 if (!nkey) {
@@ -256,6 +287,9 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
                     if (c != '0' && c != '1')
                         die("use 0 or 1 then a key");
                     c -= '0';
+                } else if (c == ':') {
+                    text = 1;
+                    continue;
                 } else
                     c = terminal_key(c);
             }

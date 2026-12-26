@@ -115,7 +115,7 @@ static u64 get_message(const u64 *a, int peek) {
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
                 u64 wp = request.a ? key : ime_virtual_key(key);
-                u64 lp = request.a
+                u64 lp = request.a && message != Character
                              ? ((request.b & 0xffff0000) | ((request.b - client_left()) & 0xffff))
                              : 1;
                 if (message == 0x1f)

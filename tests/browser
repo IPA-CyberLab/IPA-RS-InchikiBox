@@ -44,6 +44,15 @@ printf '\n' >&7
 wait "$server"
 exec 6<&- 7>&-
 [[ ! -e $dir/web ]]
+hash=$(grep '  x86_64-saved.ppm' tests/buttons/frames.sha256 | cut -d' ' -f1)
+for _ in {1..200}; do
+    if build/seat snapshot "$dir" >"$dir/frame" 2>"$dir/error" &&
+        [[ $(sha256sum "$dir/frame" | cut -d' ' -f1) == "$hash" ]]; then
+        break
+    fi
+    sleep .025
+done
+echo "$hash  $dir/frame" | sha256sum -c --quiet
 printf '0!\n1!\n' | build/seat terminal "$dir" >/dev/null
 wait "$a"
 [[ ! -e $dir/display ]]

@@ -1,0 +1,46 @@
+#!/bin/bash
+# Direct WM_CHAR input. An unavailable glyph must keep the original UTF-16
+# in a file, even after the session is restarted on the other guest ISA.
+set -euo pipefail
+export LC_ALL=C
+(cd tests/buttons && sha256sum -c --quiet SHA256SUMS)
+(cd fonts && sha256sum -c --quiet SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+frame() {
+    dd iflag=fullblock bs=92174 count=1 status=none <&6 >"$tmp/frame"
+    [[ $(stat -c%s "$tmp/frame") == 92174 ]]
+}
+check_box() {
+    local start=$((14+3*(28*320+11)))
+    [[ $(od -An -tx1 -N3 -j"$start" "$tmp/frame" | tr -d ' \n') == 213348 ]]
+    [[ $(od -An -tx1 -N3 -j"$((start+3*324))" "$tmp/frame" | tr -d ' \n') == f8f6f3 ]]
+}
+build/inchiki --create-state "$tmp/state"
+for left in x86_64 aarch64; do
+    right=x86_64
+    if [[ $left == x86_64 ]]; then right=aarch64; fi
+    coproc EDIT { exec build/inchiki --state "$tmp/state" --font fonts/IB16.ibf --desktop \
+        "tests/buttons/$left.exe" "tests/buttons/$right.exe" 2>"$tmp/errors"; }
+    pid=$EDIT_PID
+    exec 6<&"${EDIT[0]}" 7>&"${EDIT[1]}"
+    frame
+    frame
+    if [[ $left == x86_64 ]]; then
+        # Include a fragmented UTF-16 record, upper case, punctuation and 日.
+        printf '\xc0\0\0' >&7
+        printf '\xe0\xc0\0Q\0\xc0\0!\0\xc0\0\xe5\x65' >&7
+        for _ in {1..4}; do frame; done
+        printf '\0\x71' >&7
+    else
+        printf '\0\x72' >&7
+    fi
+    frame
+    check_box
+    printf '\0\033\1\033' >&7
+    wait "$pid"
+    exec 6<&- 7>&-
+    grep -Fq 'missing IBF1 glyph' "$tmp/errors"
+    # The second slot contains the only saved file, 手帳.txt.
+    [[ $(od -An -tx1 -N8 -j$((131072+48)) "$tmp/state" | tr -d ' \n') == 00e051002100e565 ]]
+done

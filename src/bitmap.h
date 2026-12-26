@@ -38,7 +38,17 @@ static const u8 *glyph(unsigned cp) {
         else
             return p;
     }
-    fail("IBF1 glyph unavailable", cp);
+    // A visible missing-glyph box, independent of font coverage. Keep the
+    // original Unicode value in the guest's text and on disk.
+    static u8 box[FontRecord] = {[4] = 16};
+    if (!box[8]) {
+        for (unsigned row = 1; row < 15; row++) {
+            box[6 + 2 * row] = row == 1 || row == 14 ? 0xfe : 0x02;
+            box[7 + 2 * row] = row == 1 || row == 14 ? 0x7f : 0x40;
+        }
+        say("inchiki: missing IBF1 glyph, drawing box\n");
+    }
+    return box;
 }
 static void draw_string(unsigned owner, Message *msg) {
     if (!font_data)

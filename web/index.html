@@ -82,14 +82,25 @@
           <button data-key="8">1文字削除</button>
         </div>
       </div>
-      <form id="typing" autocomplete="off">
-        <input id="roman" aria-label="ローマ字" type="text" placeholder="ローマ字で入力　例 nihongo"
-               autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9., \-]+" maxlength="24" required>
-        <button>送信</button>
-      </form>
+      <div class="inputs">
+        <form id="commit" autocomplete="off">
+          <label for="text">手元の IME で確定した文字</label>
+          <input id="text" type="text" placeholder="例　日本語" maxlength="16" required
+                 autocapitalize="none" spellcheck="false" aria-describedby="text-error">
+          <button class="primary">そのまま送信</button>
+        </form>
+        <form id="typing" autocomplete="off">
+          <label for="roman">ゲストで変換するローマ字</label>
+          <input id="roman" type="text" placeholder="例　nihongo" autocapitalize="none"
+                 spellcheck="false" pattern="[A-Za-z0-9., \-]+" maxlength="24" required>
+          <button>キーを送信</button>
+        </form>
+      </div>
+      <p id="text-error" role="alert"></p>
       <details open>
         <summary>メモの操作</summary>
-        <p>画面をクリックして半角英字を打ち、<kbd>Space</kbd> で変換、<kbd>Enter</kbd> で確定します。下の入力欄からも送信できます。</p>
+        <p>「そのまま送信」は入力先に最大16文字を送ります。ゲストで変換中の文字は先に確定してください。</p>
+        <p>画面に直接半角英字を打つかローマ字を送った後、<kbd>Space</kbd> で変換、<kbd>Enter</kbd> で確定します。</p>
         <p><kbd>F2</kbd> 保存　<kbd>F3</kbd> 読込　<kbd>F4</kbd> 複写　<kbd>F5</kbd> 貼付　<kbd>F8</kbd> 消去</p>
         <p><kbd>Esc</kbd> は変換中なら取り消し、入力中の文字がなければアプリを終了します。画面を残すときは「切断」を使います。</p>
       </details>

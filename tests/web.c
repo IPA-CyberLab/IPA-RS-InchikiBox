@@ -50,6 +50,9 @@ static void unit(void) {
     CHECK_HTTP("POST /events HTTP/1.1\r\n" COMMON AUTH SIZE "2\r\n\r\n\0X", Denied);
     CHECK_HTTP(CONTROL SIZE "2\r\n\r\n\x80\x01", Invalid);
     CHECK_HTTP(CONTROL SIZE "6\r\n\r\n\0A\x80\x02\x14\x60", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xc0\0\xe5\x65", Events);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xc0\0\0\xd8", Invalid);
+    CHECK_HTTP(CONTROL SIZE "6\r\n\r\n\xc0\0\xe5\x65\xc1\0", Invalid);
     CHECK_HTTP(CONTROL SIZE "65\r\n\r\n", Invalid);
     CHECK_HTTP(CONTROL SIZE "0\r\n\r\n", Invalid);
     static const u8 valid[] = CONTROL SIZE "6\r\n\r\n\1A\x80\x02\x14\x50";
@@ -247,6 +250,11 @@ void boot(long *a) {
     memset(frame, 0xff, sizeof frame);
     picture(&reconnected, 0, 1);
     CHECK(emit(1, frame, sizeof frame));
+    // One invalid scalar rejects the entire group, including the initial A.
+    post("events", view_id, (u8[]){192, 0, 'A', 0, 192, 0, 0, 0xd8}, 8, 400);
+    post("events", view_id, (u8[]){192, 0, 0xe5, 0x65, 192, 0, 0x2c, 0x67}, 8, 204);
+    post("events", view_id, (u8[]){192, 0, 0x9e, 0x8a, 0, 0x71}, 6, 204);
+    post("disconnect", view_id, 0, 0, 204);
     call(Close, reconnected.fd, 0, 0);
     quit(0);
 }

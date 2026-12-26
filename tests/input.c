@@ -16,6 +16,10 @@ void boot(void) {
     CHECK(!valid_record((u8[]){2, 'X'}) && !valid_record((u8[]){1, 0}));
     CHECK(!valid_record((u8[]){130, 1, 0, 0}) && !valid_record((u8[]){129, 7, 0, 0}));
     CHECK(!valid_record((u8[]){128, 1, 160, 1}) && !valid_record((u8[]){129, 1, 0, 96}));
+    CHECK(valid_record((u8[]){192, 0, 0xe5, 0x65}) && valid_record((u8[]){193, 0, 'A', 0}));
+    CHECK(!valid_record((u8[]){194, 0, 0xe5, 0x65}) && !valid_record((u8[]){193, 1, 0xe5, 0x65}));
+    CHECK(!valid_record((u8[]){192, 0, 0, 0xd8}) && !valid_record((u8[]){193, 0, 0xff, 0xdf}));
+    CHECK(!valid_record((u8[]){192, 0, 27, 0}) && !valid_record((u8[]){193, 0, 0xff, 0xff}));
     Message m = {.a = 1};
     pointer_request(1, &m);
     CHECK(m.error == 50 && !capture_owner);
@@ -48,6 +52,9 @@ void boot(void) {
     CHECK(e[4].message == 0x1f && e[4].position == 2);
     queue_input((u8[]){0, 'K'}, 9);
     CHECK(key_count[0] == 1 && inputs[0][0].wp == 'K' && inputs[0][0].position == 2);
+    queue_input((u8[]){192, 0, 0xe5, 0x65}, 9);
+    CHECK(key_count[0] == 2 && inputs[0][1].wp == 0x65e5 && inputs[0][1].message == 0x102 &&
+          capture_owner == 2 && inputs[0][1].position == 2 && !buttons);
     m = (Message){.a = 2};
     pointer_request(1, &m);
     CHECK(m.value && !capture_owner);

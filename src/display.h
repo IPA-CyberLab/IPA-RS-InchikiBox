@@ -63,7 +63,12 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", record[0]);
     unsigned slot = record[0] & 1;
     InputEvent e = {.wp = record[1], .time = time};
-    if (record[0] & 128) {
+    if (record[0] >= TextRecord) {
+        // The client-side IME already committed this text. Pointer capture
+        // cannot redirect it or change its selected keyboard target.
+        e.message = 0x102;
+        e.wp = little16(record + 2);
+    } else if (record[0] & 128) {
         unsigned action = record[1];
         if (action != CancelPointer)
             cursor_position = slot * Width + record[2] + ((u32)record[3] << 16);

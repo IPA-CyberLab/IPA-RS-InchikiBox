@@ -17,6 +17,7 @@
   let session = null;
   let slot = 0;
   let pointer = null;
+  let composing = false;
 
   function target(number) {
     slot = number;
@@ -96,6 +97,7 @@
     if (session !== s) return;
     session = null;
     pointer = null;
+    composing = false;
     s.abort.abort();
     s.code = s.view = '';
     s.queue.length = 0;
@@ -107,6 +109,7 @@
     byId('workspace').hidden = true;
     byId('entry').hidden = false;
     byId('roman').value = byId('code').value = '';
+    byId('text').value = byId('text-error').textContent = '';
     frame.fill(0);
     picture.data.fill(0);
     context.clearRect(0, 0, 320, 96);
@@ -244,6 +247,30 @@
     const input = byId('roman');
     if (!/^[A-Za-z0-9., -]{1,24}$/.test(input.value)) return;
     for (const c of input.value) send([slot, keyCode(c)]);
+    input.value = '';
+    canvas.focus();
+  });
+  byId('text').addEventListener('compositionstart', () => { composing = true; });
+  byId('text').addEventListener('compositionend', () => { composing = false; });
+  byId('commit').addEventListener('submit', e => {
+    e.preventDefault();
+    if (composing) return;
+    const input = byId('text');
+    const message = byId('text-error');
+    message.textContent = '';
+    const text = input.value;
+    if (!text.length || text.length > 16 || /[\u0000-\u001f\u007f-\u009f\ud800-\udfff\ufffe\uffff]/.test(text)) {
+      message.textContent = '制御文字と絵文字などの補助平面の文字を除き、16文字以内で入力してください。';
+      return;
+    }
+    // One validated group (at most 64 bytes). Preserve case and punctuation
+    // and never send partially composed local IME text.
+    const records = [];
+    for (let i = 0; i < text.length; i++) {
+      const unit = text.charCodeAt(i);
+      records.push(192 + slot, 0, unit & 255, unit >>> 8);
+    }
+    send(records);
     input.value = '';
     canvas.focus();
   });
