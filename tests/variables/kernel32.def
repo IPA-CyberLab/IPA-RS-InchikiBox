@@ -1,0 +1,23 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetLastError
+SetLastError
+GetACP
+GetEnvironmentVariableW
+SetEnvironmentVariableW
+GetEnvironmentVariableA
+SetEnvironmentVariableA
+GetEnvironmentStringsW
+FreeEnvironmentStringsW
+ExpandEnvironmentStringsW
+ExpandEnvironmentStringsA
+GetCommandLineW
+GetModuleFileNameW
+CreateProcessW
+ResumeThread
+WaitForSingleObject
+GetExitCodeProcess
+CloseHandle
