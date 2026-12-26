@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','diskview','calendar','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','regions','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','regions','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','diskview','calendar','origin','pipeinfo','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','pipeinfo','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -67,7 +67,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
             }
             continue
         }
-        if ($opt -in 'ownership','sharing','diskview') {
+        if ($opt -in 'ownership','sharing','copydata','diskview') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-')
             $visits = if ($opt -eq 'diskview') { 2 } else { 1 }
             try {
@@ -89,7 +89,8 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                             if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }
                             $trace += $p.StandardOutput.ReadToEnd()
                         }
-                        if ($visit -eq 1 -and $trace -cnotin 'AB','BA') { throw "$opt roles $trace" }
+                        if ($opt -eq "copydata" -and $trace) { throw "unexpected window output" }
+                        if ($opt -ne "copydata" -and $visit -eq 1 -and $trace -cnotin 'AB','BA') { throw "$opt roles $trace" }
                         if ($visit -eq 2 -and $trace -cnotin 'CD','DC') { throw "$opt roles $trace" }
                         if ($opt -eq 'diskview') {
                             $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '共同作業.bin'))

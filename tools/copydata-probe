@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/copydata
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/copydata/kernel32.def -l "build/copydata/$arch-kernel32.lib"
+    llvm-dlltool -m "$m" -d tests/gui/gdi32.def -l "build/copydata/$arch-gdi32.lib"
+    llvm-dlltool -m "$m" -d tests/copydata/user32.def -l "build/copydata/$arch-user32.lib"
+    out=build/copydata/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/copydata/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" "$out"-{user32,gdi32,kernel32}.lib
+done
+(cd build/copydata && sha256sum *.exe >SHA256SUMS)
+cmp tests/copydata/SHA256SUMS build/copydata/SHA256SUMS
