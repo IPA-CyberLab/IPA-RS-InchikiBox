@@ -28,6 +28,8 @@ static void step_arm(void) {
     unsigned w = op >> 31 ? 8 : 4;
     u64 a = zr(n), b = zr(m), result;
     int sp = 0;
+    if (op == 0xd50320ffu || op == 0xd503201fu)
+        return; // XPACLRI in the HINT space on a CPU without FEAT_PAuth, or NOP.
     if ((op & 0xfffff0ffu) == 0xd503305fu) {
         exclusive_bytes = 0; // CLREX
         return;

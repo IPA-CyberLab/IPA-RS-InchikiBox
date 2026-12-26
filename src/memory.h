@@ -17,6 +17,7 @@ static u8 *extra_stack;
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va;
+    u32 functions_rva, function_count;
 } Module;
 static Module exe, library, *current = &exe;
 static u8 stack[StackSize];

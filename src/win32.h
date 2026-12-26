@@ -89,6 +89,9 @@ static void gateway(void) {
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case UnwindCall:
+        reg[0] = unwind_api(id, a);
+        break;
     case ServiceCall:
         reg[0] = service_api(id, a);
         break;

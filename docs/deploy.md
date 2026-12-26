@@ -49,3 +49,5 @@ done
 ## 専用CRIの場合
 
 [RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) はノードに登録したCRIハンドラーを選択する。ここでのELFはコンテナのエントリーポイントで、CRIハンドラーは未実装。登録していないruntimeClassNameは付けない。顧客運用前には顧客別ID、ストレージ、共有メモリ、PID上限、監査、終了時消去とリソース会計を両ホストで検証する。
+
+[8e167b7 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51930352460) では、両 Linux ランナーでホストごとに計 88 件、手元でも 88 件の試験器実行が通った。通常版の index は 3b6c251 と同じで、試験版は 3 環境とも `ce7934769147e3957b61c3bd804278106febf90c49da9d31f209983369f0934a`。いずれもコンテナに入れる ELF を直接起動した記録である。

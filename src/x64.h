@@ -249,6 +249,10 @@ static void step_x64(void) {
         }
         return;
     }
+    if (op == 0xf7 && ext == 2) {
+        put(dst, w, ~lhs); // NOT leaves all status flags unchanged.
+        return;
+    }
     if (op == 0xf7 && ext == 0) {
         arithmetic(lhs & rhs, 0, w, 0, 1);
         return;

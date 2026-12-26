@@ -71,7 +71,14 @@ void boot(void) {
     save(STACK, 4, 0x12345678u);
     one(0x0042248366ul, 5); // and word ptr [rdx+rax*2],0
     CHECK(zero && load(STACK, 4) == 0x5678);
+    reg[0] = ~3ul;
+    carry = zero = 1;
+    one(0xd0f7, 2); // not eax
+    CHECK(reg[0] == 3 && carry && zero);
     arm = 1;
+    reg[30] = 0x140001048;
+    one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.
+    CHECK(reg[30] == 0x140001048 && carry && zero);
     // The five low bit-index bits occupy 23:19, never the branch offset.
     for (unsigned bit = 0; bit < 64; bit++)
         for (unsigned nonzero = 0; nonzero < 2; nonzero++)

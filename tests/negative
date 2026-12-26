@@ -67,3 +67,24 @@ for arch in x86_64 aarch64; do
     change 1536 '\0\x40' 'page permission'
     change 1584 '\xff\xff\xff\xff' 'TLS template'
 done
+for arch in x86_64 aarch64; do
+    pe=tests/unwind/$arch.exe
+    change 284 '\x07' 'function table size'
+    change 2048 '\xf0\xff\xff\xff' 'invalid function range'
+    change 543 '\xc0' 'unwind metadata protection'
+    if [[ $arch == aarch64 ]]; then
+        change 2056 '\x04\x10' 'invalid function range'
+        change 2052 '\x03\x20' 'ARM64 function link'
+        change 1754 '\x04' 'ARM64 unwind version'
+        change 1758 '\xe3\xe3' 'missing end'
+        change 1776 '\xff' 'epilogue range'
+        change 1786 '\xe4' 'save_next without pair'
+    else
+        change 2060 '\x04\x10' 'invalid function range'
+        change 2056 '\xd9' 'unwind RVA'
+        change 1752 '\x02' 'unwind version'
+        change 1757 '\x01' 'unwind slots'
+        change 1756 '\x05' 'unwind code order'
+        change 1757 '\x00' 'volatile unwind register'
+    fi
+done

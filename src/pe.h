@@ -251,7 +251,7 @@ static void load_pe(Blob *blob, int dll) {
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])
             continue;
-        if (i != 1 && i != 5 && i != 9 && i != 12 && (!dll || i != 0))
+        if (i != 1 && i != 3 && i != 5 && i != 9 && i != 12 && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
@@ -259,6 +259,7 @@ static void load_pe(Blob *blob, int dll) {
     }
     relocations(current->va - preferred);
     bind_imports();
+    prepare_functions(current, dir[3], size[3]);
     if (dll) {
         u64 address = field(o + 16, 4);
         if (address) {
