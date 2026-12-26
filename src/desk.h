@@ -1,0 +1,204 @@
+// Top-level windows live only inside this broker. Both the source PID and
+// the reply channel derive from the pipe that carried the request.
+enum { PostedLimit = 16 };
+typedef struct {
+    u32 code, time;
+    u8 parameters[16];
+} DeskPost;
+typedef struct {
+    u32 id, thread, class_size, title_size, head, count;
+    u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
+    DeskPost posts[PostedLimit];
+} DeskWindow;
+static DeskWindow desk[Clients];
+static struct {
+    unsigned sender, issued;
+    u64 deadline;
+} sent[Clients];
+static unsigned window_serial;
+static int window_pending(unsigned owner) {
+    return (sent[owner].sender && !sent[owner].issued) || desk[owner].count;
+}
+static void answer_window(unsigned owner, u64 result, u32 error) {
+    unsigned source = sent[owner].sender - 1;
+    if (source >= Clients || channels[source].pending.op != SendWindow)
+        fail("missing window sender", owner);
+    Channel *c = &channels[source];
+    c->pending.value = result;
+    c->pending.n = 0;
+    if (error)
+        c->pending.error = error;
+    sent[owner].sender = sent[owner].issued = 0;
+    sent[owner].deadline = 0;
+    respond(c);
+}
+static void retire_window(unsigned owner, int exiting) {
+    if (sent[owner].sender && (exiting || !sent[owner].issued))
+        answer_window(owner, 0, 1400);
+    memset(desk + owner, 0, sizeof *desk);
+}
+static unsigned desk_owner(u64 hwnd) {
+    for (unsigned i = 0; i < Clients; i++)
+        if (hwnd && desk[i].id == hwnd)
+            return i;
+    return Clients;
+}
+static int label_equal(const u8 *a, unsigned n, const u8 *b, unsigned size) {
+    if (n != size)
+        return 0;
+    for (unsigned i = 0; i < n; i += 2) {
+        unsigned x = decode(a + i, 2), y = decode(b + i, 2);
+        if (x >= 'A' && x <= 'Z')
+            x += 32;
+        if (y >= 'A' && y <= 'Z')
+            y += 32;
+        if (x != y)
+            return 0;
+    }
+    return 1;
+}
+static u32 window_labels(unsigned owner, Message *m, unsigned n) {
+    if (n % 2 || m->a % 2 || m->a > n || m->a > WindowLabelBytes || n - m->a > WindowLabelBytes)
+        return 87;
+    unsigned title = n - m->a;
+    if (m->op == PublishWindow) {
+        DeskWindow *w = desk + owner;
+        if (w->id || !m->a || m->b >= ThreadLimit)
+            return 87;
+        if (window_serial >= 0x4000)
+            return 8;
+        w->id = 0x10001 + 4 * window_serial + owner;
+        window_serial++;
+        w->thread = guest_tid(guest_pid(owner), m->b);
+        w->class_size = m->a;
+        w->title_size = title;
+        memcpy(w->class_name, m->data, m->a);
+        memcpy(w->title, m->data + m->a, title);
+        m->value = w->id;
+        return 0;
+    }
+    if (m->c & ~3u)
+        return 87;
+    for (unsigned i = 0; i < Clients; i++) {
+        DeskWindow *w = desk + i;
+        if (!w->id)
+            continue;
+        if ((m->c & 1) && !label_equal(m->data, m->a, w->class_name, w->class_size))
+            continue;
+        if ((m->c & 2) && !label_equal(m->data + m->a, title, w->title, w->title_size))
+            continue;
+        m->value = w->id;
+        break;
+    }
+    return 0;
+}
+static u32 receive_window(unsigned owner, Message *m) {
+    if (sent[owner].sender && !sent[owner].issued) {
+        Message *source = &channels[sent[owner].sender - 1].pending;
+        sent[owner].issued = 1;
+        m->a = source->a;
+        m->n = source->n;
+        memcpy(m->data, source->data, m->n);
+        m->value = 1;
+    } else if (!m->a && desk[owner].count) {
+        DeskWindow *w = desk + owner;
+        DeskPost *p = &w->posts[w->head];
+        m->a = p->code;
+        m->b = p->time;
+        m->n = 16;
+        memcpy(m->data, p->parameters, 16);
+        m->value = 2;
+        w->head = (w->head + 1) % PostedLimit;
+        w->count--;
+    }
+    return 0;
+}
+// A synchronous sender's packet remains private in its channel until
+// completion. The poll loop never reads a second request on that pipe.
+static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
+    u64 hwnd = m->value;
+    unsigned n = m->n;
+    m->value = m->n = 0;
+    *defer = 0;
+    if (m->op == PublishWindow || m->op == SearchWindow)
+        return window_labels(owner, m, n);
+    if (m->op == AnswerWindow) {
+        if (n || !sent[owner].issued)
+            return 87;
+        answer_window(owner, hwnd, 0);
+        m->value = 1;
+        return 0;
+    }
+    unsigned target = desk_owner(hwnd);
+    if (target == Clients)
+        return m->op == IdentifyWindow && !m->a ? 0 : 1400;
+    DeskWindow *w = desk + target;
+    switch (m->op) {
+    case IdentifyWindow:
+        m->value = w->thread;
+        m->b = guest_pid(target);
+        return 0;
+    case ReadCaption:
+        if (m->a > 1)
+            return 87;
+        m->n = m->a ? w->class_size : w->title_size;
+        memcpy(m->data, m->a ? w->class_name : w->title, m->n);
+        m->value = 1;
+        return 0;
+    case RenameWindow:
+        if (owner != target)
+            return 5;
+        if (n % 2 || n > WindowLabelBytes)
+            return 87;
+        memcpy(w->title, m->data, n);
+        w->title_size = n;
+        m->value = 1;
+        return 0;
+    case RetireWindow:
+        if (owner != target)
+            return 5;
+        retire_window(owner, 0);
+        m->value = 1;
+        return 0;
+    case ReceiveWindow:
+        if (owner != target)
+            return 5;
+        if (n || m->a > 1)
+            return 87;
+        return receive_window(owner, m);
+    case PostWindow:
+    case SendWindow:
+        if (owner == target)
+            return 87;
+        if (m->a == CopyWindowData) {
+            if (m->op == PostWindow)
+                return 1159;
+            if (n < 16 || n > 16 + WindowPayload)
+                return 87;
+            u64 sender = decode(m->data, 8);
+            if (sender && sender != desk[owner].id)
+                return 1400;
+        } else if (m->a < 0x8000 || m->a > 0xbfff || n != 16)
+            return 50;
+        if (m->op == PostWindow) {
+            if (w->count == PostedLimit)
+                return 1816;
+            DeskPost *p = &w->posts[(w->head + w->count) % PostedLimit];
+            w->count++;
+            p->code = m->a;
+            p->time = (now - session_start) / 1000000;
+            memcpy(p->parameters, m->data, 16);
+            m->value = 1;
+            return 0;
+        }
+        if (sent[target].sender || sent[owner].sender)
+            return 1131;
+        sent[target].sender = owner + 1;
+        sent[target].deadline = now + 5000000000ul;
+        m->n = n;
+        *defer = 1;
+        return 0;
+    default:
+        return 87;
+    }
+}

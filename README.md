@@ -202,3 +202,5 @@ build/seat snapshot "$dir" >build/after.ppm
 ```bash
 build/inchiki --session tests/duplex/x86_64-writer.exe tests/duplex/aarch64-reader.exe
 ```
+
+`tests/deskmail` では同一・異種 ISA の全 4 組で、相手のウィンドウを探して日本語を送受信し、描画の順序を照合します。1 組だけを画面出力なしで試す場合は `build/inchiki --session tests/copydata/x86_64.exe tests/copydata/aarch64.exe` を使えます。両プロセスとも無出力で終了コード 0 が期待値です。[実装範囲](docs/design.md#同じデスクトップ内のウィンドウ間通信)

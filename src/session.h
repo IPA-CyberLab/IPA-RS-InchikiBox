@@ -101,6 +101,16 @@ enum {
     QueryValue,
     DeleteValue,
     FlushKey,
+    PublishWindow,
+    RetireWindow,
+    SearchWindow,
+    IdentifyWindow,
+    ReadCaption,
+    RenameWindow,
+    SendWindow,
+    PostWindow,
+    ReceiveWindow,
+    AnswerWindow,
     PointerState,
     Rectangle,
     AddUpdate,
@@ -113,6 +123,12 @@ enum {
     Present,
     Key,
     Chunk = 256
+};
+enum {
+    WindowLabelBytes = 126,
+    WindowPayload = 1024,
+    WindowNotice = 0x10000,
+    CopyWindowData = 0x4a
 };
 typedef struct {
     u32 op, n;
@@ -165,6 +181,9 @@ static u64 positions[Clients][OpenCount];
 static SyncObject objects[SyncCount];
 static unsigned guest_pid(unsigned index) {
     return (index + 1) * 4;
+}
+static unsigned guest_tid(unsigned pid, unsigned thread) {
+    return pid * 1024 + 4 + 4 * thread;
 }
 
 static int same_name(const Name *a, const Name *b) {

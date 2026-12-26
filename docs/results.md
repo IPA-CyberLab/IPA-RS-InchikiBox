@@ -238,3 +238,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 部分再描画
 
 [8dd23ae の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51949306449) は x64 と ARM64 でともに終了 0。手元では [両 PE](../tests/paint/SHA256SUMS) の BeginPaint が未対応だった。実装時に ARM64 で確認した CMEQ、MVN、UMAXV は [NEON の再現試験](../tests/parallel.c) を追加した。手元で `tests/repaint` は単独、両 ISA 同時起動、左右の入れ替えに成功。各組の最終フレームで全 30,720 画素を独立に照合した。Windows はゲスト内の通知と指定画素の検査まで。領域の加減算は [単体試験](../tests/dirty.c) で 862 操作の各段階を画素別の結果と照合した。
+
+[6ff98b9 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51949712750) では両 Linux の描画試験も成功。手元と CI の 104 組、コンソール 316 件、画面操作 30 件と OCI の再照合に成功した。
+
+### 2 プロセス間のウィンドウ通信
+
+[a50ea3c の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51950002360) では [同じ ISA の 2 プロセス](../tests/copydata/SHA256SUMS) が x64、ARM64 とも終了 0。手元で最初に停止した FindWindowW などを実装した。Linux x86-64 で `tests/deskmail` を実行し、同一名の 4 組を同時起動した。各組で日本語の文字列「東京から大阪へ」、タイトル変更、64 ビットの返信値、投稿時の送信状態をゲストが確認した。ホストで最初の受信側の描画と返信後の両側の描画を各 30,720 画素比較した。[仲介の単体試験](../tests/mailbox.c) は他者のハンドルを使った偽装、誤った返信、サイズ上限、循環、受信側の終了を検証する。

@@ -22,9 +22,6 @@ static struct {
     u32 standard[3];
     u8 command[2 * CommandUnits];
 } child;
-static unsigned guest_tid(unsigned pid, unsigned thread) {
-    return pid * 1024 + 4 + 4 * thread;
-}
 static unsigned fold_path(unsigned c) {
     return c >= 'A' && c <= 'Z' ? c + 32 : c;
 }

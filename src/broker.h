@@ -31,21 +31,23 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
     int payload =
-        reply
-            ? (m->op == PipePeek || m->op == ReadImage || m->op == NextIrp ||
-               m->op == DeviceControl || m->op == CommandLine || m->op == AcquireView ||
-               m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
-               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
-            : (m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
-               m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
-               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
-               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
-               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-               m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-               m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
-               m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
-               m->op == BeginWait);
+        reply ? (m->op == ReadCaption || m->op == ReceiveWindow || m->op == PipePeek ||
+                 m->op == ReadImage || m->op == NextIrp || m->op == DeviceControl ||
+                 m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
+                 m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
+                 m->op == ScQuery || m->op == ScControl || m->op == ScName)
+              : (m->op == PublishWindow || m->op == SearchWindow || m->op == RenameWindow ||
+                 m->op == SendWindow || m->op == PostWindow || m->op == NewPipe ||
+                 m->op == AwaitPipe || m->op == DeviceReady || m->op == CompleteIrp ||
+                 m->op == DeviceControl || m->op == Launch || m->op == Output ||
+                 m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
+                 m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
+                 (m->op >= CreateKey && m->op <= FlushKey) ||
+                 (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+                 m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
+                 m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
+                 m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
+                 m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -145,6 +147,7 @@ static void respond(Channel *c) {
 #include "scm.h"
 #include "family.h"
 #include "devbus.h"
+#include "desk.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
 #define WINDOW_WAIT 0xfffffffffffff003ul
 // EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
@@ -181,7 +184,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             // A wakeup is only a hint. Retrieval and filtering run on the
             // owning guest thread. Leave the input queued until its Key RPC.
             if (now >= until ||
-                (id == WINDOW_WAIT && (key_count[owner] || clipboard_pending(owner)))) {
+                (id == WINDOW_WAIT &&
+                 (key_count[owner] || clipboard_pending(owner) || window_pending(owner)))) {
                 awake |= 1u << (j / 16);
             } else {
                 if (id == WINDOW_WAIT && desktop)
@@ -331,6 +335,15 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ClipWindowGone && !notification.issued)
         complete_notification(i);
+    if (m->op >= PublishWindow && m->op <= AnswerWindow) {
+        int defer;
+        u32 status = desk_request(i, m, monotonic(), &defer);
+        if (status)
+            m->error = status;
+        if (!defer)
+            respond(c);
+        return;
+    }
     if (m->op == PointerState) {
         pointer_request(i, m);
         respond(c);
@@ -423,6 +436,12 @@ static _Noreturn void broker(void) {
         }
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];
+            if (sent[i].deadline) {
+                if (monotonic() >= sent[i].deadline)
+                    fail("window reply timeout", i);
+                if (sent[i].deadline < limit)
+                    limit = sent[i].deadline;
+            }
             if (c->pending.op == AcquireView && !grant.owner) {
                 if (!acquire_view(i, &c->pending, monotonic() + 2000000000ul))
                     fail("invalid mapped access", i);
@@ -431,7 +450,8 @@ static _Noreturn void broker(void) {
             if (c->pending.op == WaitBatch)
                 service_waiters(i, &limit, &input);
             if (c->pending.op == Key) {
-                if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i)) {
+                if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i) &&
+                    !window_pending(i)) {
                     struct pollfd probe = {0, 1, 0};
                     long zero[2] = {0, 0};
                     long n = call(Poll, &probe, 1, zero);
@@ -440,7 +460,10 @@ static _Noreturn void broker(void) {
                     if (n > 0 && (probe.revents & 1))
                         read_key(1);
                 }
-                if (clipboard_pending(i)) {
+                if (window_pending(i)) {
+                    c->pending.a = WindowNotice;
+                    respond(c);
+                } else if (clipboard_pending(i)) {
                     notification.issued = 1;
                     c->pending.a = 0x307;
                     respond(c);
@@ -509,6 +532,7 @@ static _Noreturn void broker(void) {
                     service_disconnect(i);
                     if (capture_owner == i + 1)
                         capture_owner = 0;
+                    retire_window(i, 1);
                     release_all(i);
                     child_disconnect(i, result[i]);
                     device_disconnect(i, result[i]);

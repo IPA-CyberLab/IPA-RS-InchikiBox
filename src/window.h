@@ -3,6 +3,9 @@
 enum {
     WmCreate = 1,
     WmDestroy = 2,
+    WmSetText = 12,
+    WmGetText = 13,
+    WmTextLength = 14,
     WmPaint = 15,
     WmQuit = 18,
     WmErase = 20,
@@ -11,7 +14,6 @@ enum {
     WmNcDestroy = 130,
     WmKeyDown = 256,
     Atom = 0xc001,
-    Window = 0x10001,
     DC = 0x20001,
     Brush = 0x30001
 };
@@ -21,7 +23,7 @@ static struct {
     u16 name[64], title[64];
     unsigned owner;
     int shown, dc, brush, destroying;
-    int painting, erase;
+    int painting, erase, incoming;
     u32 update;
     u64 clip;
     u32 color, foreground, background, mode;
@@ -74,6 +76,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
     fail("window string too long", ptr);
 }
 #include "message.h"
+#include "windowipc.h"
 #include "paint.h"
 #include "ime.h"
 static unsigned client_left(void) {
@@ -97,6 +100,8 @@ static u64 get_message(const u64 *a, int peek) {
         fail("unsupported message filter", a[2]);
     MessageQueue *q = &queues[running];
     for (;;) {
+        if (clients == 2 && q->count && window.hwnd && running == window.owner && !window.incoming)
+            dispatch_inbox(1);
         for (unsigned i = 0; i < q->count; i++) {
             Posted *item = q->items + i;
             if (matches_message(item->hwnd, item->message, a))
@@ -114,6 +119,10 @@ static u64 get_message(const u64 *a, int peek) {
                     direct = 0;
             Message request = {.op = Key, .b = peek || paint ? 2 : !direct};
             u64 key = rpc(&request);
+            if (request.a == WindowNotice) {
+                dispatch_inbox(0);
+                continue;
+            }
             if (request.a == 0x307) {
                 call_window(0x307, 0, 0);
                 Message done = {.op = ClipDelivered};
@@ -203,13 +212,15 @@ static u64 create_window(const u64 *a) {
     save(p + 64, 8, a[1]);
     save(p + 72, 4, a[0]);
     window.owner = running;
-    window.hwnd = Window;
+    window.hwnd = publish_window(a[2]);
+    if (!window.hwnd)
+        return 0;
     if (!call_window(WmNcCreate, 0, p))
-        window.hwnd = 0;
+        forget_window();
     else if ((u32)call_window(WmCreate, 0, p) == 0xffffffffu) {
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
-        window.hwnd = 0;
+        forget_window();
     }
     return window.hwnd;
 }
@@ -266,9 +277,44 @@ static u64 window_api(unsigned id, const u64 *a) {
         return get_message(a, id == ApiPeekMessageW);
     case ApiPostThreadMessageW:
         return post_thread(a[0], a[1], a[2], a[3]);
+    case ApiFindWindowW:
+        return find_window(a[0], a[1]);
+    case ApiInSendMessageEx:
+        if (a[0])
+            return error(87);
+        // fall through
+    case ApiInSendMessage:
+        return window.incoming && running == window.owner;
+    case ApiIsWindow:
+    case ApiGetWindowThreadProcessId: {
+        Message m = {.op = IdentifyWindow, .value = a[0], .a = id == ApiGetWindowThreadProcessId};
+        u64 tid = rpc(&m);
+        if (id == ApiIsWindow)
+            return !!tid;
+        if (tid && a[1])
+            save(a[1], 4, m.b);
+        return tid;
+    }
+    case ApiGetWindowTextW:
+    case ApiGetWindowTextLengthW:
+    case ApiGetClassNameW:
+        return query_label(id, a);
+    case ApiSetWindowTextW:
+        if (!window.hwnd || a[0] != window.hwnd || window.owner != running)
+            return error(50);
+        return call_window(WmSetText, 0, a[1]);
+    case ApiSendMessageW:
+        if (window.hwnd && a[0] == window.hwnd) {
+            if (running != window.owner)
+                return error(50);
+            return call_window(a[1], a[2], a[3]);
+        }
+        return send_window(a, 0);
     case ApiPostMessageW:
+        if ((u32)a[1] == CopyWindowData)
+            return error(1159);
         if (a[0] && a[0] != window.hwnd)
-            return error(1400);
+            return send_window(a, 1);
         return post(a[0], a[1], a[2], a[3]);
     case ApiSetTimer:
     case ApiKillTimer:
@@ -388,6 +434,16 @@ static u64 window_api(unsigned id, const u64 *a) {
     }
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
+        case WmSetText:
+            return set_caption(a[3]);
+        case WmGetText:
+            return copy_label(window.title, a[3], a[2]);
+        case WmTextLength: {
+            unsigned i = 0;
+            while (window.title[i])
+                i++;
+            return i;
+        }
         case WmNcCreate:
             wide_name(window.title, load(a[3] + 56, 8));
             return 1;
@@ -436,17 +492,6 @@ static u64 window_api(unsigned id, const u64 *a) {
         }
         return old;
     }
-    case ApiGetWindowTextW: {
-        if ((int)a[2] <= 0)
-            return 0;
-        unsigned i = 0;
-        while (window.title[i] && i + 1 < (u32)a[2]) {
-            save(a[1] + 2 * i, 2, window.title[i]);
-            i++;
-        }
-        save(a[1] + 2 * i, 2, 0);
-        return i;
-    }
     case ApiGetClientRect:
         save(a[1], 8, 0);
         save(a[1] + 8, 4, Width);
@@ -481,7 +526,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (window.update)
             update_area(0, 0, 0);
         window.shown = window.dc = window.destroying = 0;
-        window.hwnd = 0;
+        forget_window();
         return 1;
     default:
         fail("unsupported USER32/GDI32 operation", id);

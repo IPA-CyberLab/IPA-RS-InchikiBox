@@ -5,6 +5,9 @@ enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize =
 #define DRIVER_POOL 0xffffa00000000000ul
 static u8 *(*driver_access)(u64, u64, int);
 #define MAIN_TEB (STACK + 0x20000ul)
+#define WINDOW_INPUT (STACK + 0x1800000ul)
+static u8 *incoming_bytes;
+static unsigned incoming_length;
 #define AUX_STACK (STACK + 0x2000000ul)
 #define STRIDE 0x20000ul
 #define STACK_AT(i) ((i) ? AUX_STACK + ((i) - 1ul) * STRIDE : STACK)
@@ -78,6 +81,9 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
             return extra_stack + off;
         return address_fault("inactive thread memory or stack bounds", addr, mode, cpu);
     }
+    off = addr - WINDOW_INPUT;
+    if (incoming_bytes && off < incoming_length && n <= incoming_length - off && mode == R)
+        return incoming_bytes + off;
     off = addr - HEAP_BASE;
     if (off < HeapBytes) {
         Block *b = containing(off);

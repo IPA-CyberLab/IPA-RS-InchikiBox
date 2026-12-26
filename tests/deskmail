@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/copydata && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pids=()
+for left in x86_64 aarch64; do
+    for right in x86_64 aarch64; do
+        # Hold the keyboard open without generating input. Each pair uses
+        # identical object and window names inside its own desktop.
+        base="$tmp/$left-$right"
+        mkfifo "$base.keys"
+        timeout 10 build/inchiki --desktop "tests/copydata/$left.exe" "tests/copydata/$right.exe" \
+            0<>"$base.keys" >"$base.ppm" &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+for frames in "$tmp"/*.ppm; do
+    [[ $(stat -c%s "$frames") == "$((2*92174))" ]]
+    # Only the receiver draws before returning from WM_COPYDATA. Either
+    # process can get this role, irrespective of its ISA or tile position.
+    od -An -v -tu1 "$frames" | awk '
+    BEGIN {split("58 135 205",receiver); split("65 153 88",sender)}
+    { for (i=1;i<=NF;i++) {
+        n=pos%92174-14; pos++
+        if(n<0) continue
+        if(!n && pos<=92174) side=($i==0)
+        mine=(int(n/480)%2==side)
+        channel=n%3+1
+        want=mine?receiver[channel]:(pos<=92174?0:sender[channel])
+        if($i!=want) {print "paint order",pos,$i,want;exit 1}
+    } }
+    END { if(pos!=184348) exit 1 }'
+done
+echo "Window discovery, synchronous copy and reply, posted completion and paint order passed for four concurrent pairs"

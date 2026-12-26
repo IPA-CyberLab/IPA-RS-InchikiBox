@@ -4,6 +4,10 @@ static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
     if (op == DeviceControl)
         n = m->b;
+    if (op == ReadCaption)
+        n = WindowLabelBytes;
+    if (op == ReceiveWindow)
+        n = 16 + WindowPayload;
     if (op == QueryValue)
         n = m->c && m->a < ValueBytes ? m->a : m->c ? ValueBytes : 0;
     m->error = last_error;
