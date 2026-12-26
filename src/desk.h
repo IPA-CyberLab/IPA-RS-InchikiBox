@@ -16,6 +16,23 @@ static struct {
     u64 deadline;
 } sent[Clients];
 static unsigned window_serial;
+// Scalar parameters only. Posted input is a message for one guest queue.
+// It does not move the broker cursor or change physical button state.
+static int scalar_post(unsigned message) {
+    switch (message) {
+    case 16:    // WM_CLOSE
+    case 0x100: // WM_KEYDOWN
+    case 0x102: // WM_CHAR
+    case 0x200: // WM_MOUSEMOVE
+    case 0x201:
+    case 0x202:
+    case 0x204:
+    case 0x205:
+        return 1;
+    default:
+        return 0;
+    }
+}
 static int window_pending(unsigned owner) {
     return (sent[owner].sender && !sent[owner].issued) || desk[owner].count;
 }
@@ -178,8 +195,13 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             u64 sender = decode(m->data, 8);
             if (sender && sender != desk[owner].id)
                 return 1400;
-        } else if (m->a < 0x8000 || m->a > 0xbfff || n != 16)
-            return 50;
+        } else {
+            if (m->op == PostWindow && (m->a == 12 || m->a == 13)) // WM_SETTEXT/WM_GETTEXT
+                return 1159;
+            int app = m->a >= 0x8000 && m->a <= 0xbfff;
+            if (n != 16 || (!app && !(m->op == PostWindow && scalar_post(m->a))))
+                return 50;
+        }
         if (m->op == PostWindow) {
             if (w->count == PostedLimit)
                 return 1816;

@@ -6,6 +6,7 @@ enum {
     WmGetText = 13,
     WmTextLength = 14,
     WmPaint = 15,
+    WmClose = 16,
     WmQuit = 18,
     WmErase = 20,
     WmShow = 24,
@@ -432,6 +433,9 @@ static u64 window_api(unsigned id, const u64 *a) {
     }
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
+        case WmClose:
+            window_api(ApiDestroyWindow, a);
+            return 0;
         case WmSetText:
             return set_caption(a[3]);
         case WmGetText:

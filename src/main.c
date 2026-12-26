@@ -97,6 +97,7 @@ void boot(long *args) {
         fail("launch protection (no_new_privs, dump or core)", 0);
     long count = args[0] - 1;
     long *files = args + 2;
+    const char *suffix = 0;
     if (count == 2 && same_option((char *)files[0], "--create-state")) {
         if (!close_extra_files())
             fail("close_range before provisioning", 0);
@@ -110,6 +111,8 @@ void boot(long *args) {
             font_length = font.used;
         } else if (same_option((char *)files[0], "--state") && !state_path) {
             state_path = (const char *)files[1];
+        } else if (same_option((char *)files[0], "--args") && !suffix) {
+            suffix = (const char *)files[1];
         } else
             break;
         count -= 2;
@@ -139,14 +142,14 @@ void boot(long *args) {
     if (service_mode)
         select_service((const char *)files[2]);
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
-        fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
-             "program.exe [library.dll ...] | --session a.exe b.exe | --child parent.exe child.exe "
-             "| "
-             "--desktop[-wide] a.exe b.exe | --service [NAME] controller.exe job.exe | --device "
-             "app.exe "
-             "driver.sys | --volume-child setup.exe app.exe | --installed app.exe",
+        fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
+             "{a.exe [lib.dll ...] | --installed a.exe | "
+             "--session|--child|--desktop[-wide]|--volume-child a.exe b.exe | "
+             "--device a.exe d.sys | --service [NAME] a.exe b.exe}",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
+    if (suffix)
+        set_arguments(&image_paths[0], suffix);
     read_blob(&program, &exe, files[pair ? 1 : 0]);
     library_count = pair ? 0 : count - 1;
     if (library_count)

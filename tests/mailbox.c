@@ -57,6 +57,20 @@ void boot(void) {
     CHECK(deliver(0, &m) == 1400);
     m = (Message){.op = SendWindow, .value = receiver, .a = 12, .n = 16};
     CHECK(deliver(0, &m) == 50);
+    const u32 scalar[] = {16, 0x100, 0x102, 0x200, 0x201, 0x202, 0x204, 0x205};
+    for (unsigned i = 0; i < sizeof scalar / sizeof *scalar; i++) {
+        m = (Message){.op = PostWindow, .value = receiver, .a = scalar[i], .n = 16};
+        encode(m.data, 8, 0x65e5);
+        encode(m.data + 8, 8, 0x640026);
+        CHECK(!deliver(0, &m) && m.value && !deferred);
+        m = (Message){.op = ReceiveWindow, .value = receiver};
+        CHECK(!deliver(1, &m) && m.value == 2 && m.a == scalar[i] && m.n == 16);
+        CHECK(decode(m.data, 8) == 0x65e5 && decode(m.data + 8, 8) == 0x640026);
+    }
+    m = (Message){.op = PostWindow, .value = receiver, .a = 12, .n = 16};
+    CHECK(deliver(0, &m) == 1159); // WM_SETTEXT contains a pointer.
+    m = (Message){.op = PostWindow, .value = receiver, .a = 0x102, .n = 17};
+    CHECK(deliver(0, &m) == 50 && !window_pending(1));
     for (unsigned i = 0; i <= PostedLimit; i++) {
         m = (Message){.op = PostWindow, .value = receiver, .a = 0x8000 + i, .n = 16};
         encode(m.data, 8, ~(u64)i);

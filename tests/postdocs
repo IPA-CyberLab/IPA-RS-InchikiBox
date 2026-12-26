@@ -1,0 +1,44 @@
+#!/bin/bash
+# Exercise the same control PE as the isolated Windows comparison.
+set -euo pipefail
+tools/preflight build/inchiki build/dirunit
+(cd tests/postdoc && sha256sum -c SHA256SUMS)
+(cd tests/folio && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+# No viewer input. The two PEs communicate only through the window queues.
+mkfifo "$dir/idle"
+exec 6<>"$dir/idle"
+for sender in x86_64 aarch64; do
+    name="$dir/操作 用.exe"
+    cp "tests/postdoc/$sender.exe" "$name"
+    cmp "tests/postdoc/$sender.exe" "$name"
+    for receiver in x86_64 aarch64; do
+        volume="$dir/$sender-$receiver"
+        build/inchiki --create-state "$volume"
+        for round in 1 2; do
+            if [[ $round == 1 ]]; then text='東京の予定|後三時'; else text='に出発日本。'; fi
+            timeout 10 build/inchiki --args "8 $round $text" --state "$volume" --font fonts/IB16.ibf \
+                --desktop-wide "$name" "tests/folio/$receiver.exe" <&6 >"$dir/pixels"
+            n=$(stat -c%s "$dir/pixels")
+            (( n >= 1179664 && n % 1179664 == 0 ))
+            build/dirunit "$round" "$volume"
+        done
+        echo "posted notebook $sender to $receiver passed"
+    done
+done
+# At most 511 UTF-16 units, including the quoted image name and the space.
+exe=tests/pe/x86_64-Oz.exe
+image="C:\\Inchiki\\${exe##*/}"
+printf -v limit '%*s' "$((511-3-${#image}-2))" ''
+rc=0
+printf ABC | build/inchiki --args "${limit}𠮷" "$exe" >"$dir/out" || rc=$?
+[[ $rc == 198 && $(cat "$dir/out") == 198 ]]
+reject() {
+    local rc=0
+    build/inchiki --args "$1" "$exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 255 && ! -s $dir/out ]]
+    grep -Fq "$2" "$dir/err"
+}
+reject "${limit}𠮷X" 'guest command line length'
+reject $'\xed\xa0\x80' 'invalid UTF-8 in guest arguments'

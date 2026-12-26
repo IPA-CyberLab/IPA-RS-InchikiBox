@@ -336,3 +336,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 継承と明示指定した作業ディレクトリ
 
 [cef678f の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51961791760) で両 CPU とも継承、W 版で指定、A 版で指定の 3 構成が正常終了した。手元の `tests/workdirs` では各構成について親と子の ISA を切り替えた計 12 組で、子が生成時の作業ディレクトリに書き、親が別のフォルダーから FindFirstFileExA で名前・データ長を読み、削除できた。OS の ANSI コードページが違うため共通の観測値には ASCII の名前を採用した。[仲介側の検査](../tests/child.c) は不正な名前、存在しない指定先、ハンドル継承前の失敗、副作用と起動保留中の削除を検証する。
+
+### 1024×384 の日本語メモ
+
+[7c3a139 の試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51964901849) で x86-64 と ARM64 の Linux CI 仮想環境はそれぞれ左右 2 配置を完走した。[メモ](../tests/folio/SHA256SUMS)で 48 種類の画面、競合、押下中の切断と再接続、終了後の 2 ファイルの内容と再起動後の再読込を確認。Web との接続は Unix ソケット内。手元の x86-64 では JavaScript を模擬 DOM と実際のソケットにつないだ補助確認も行った。物理 Linux、実ブラウザーと SSH を含む操作、対象の日本語版 Windows の描画は未検証。

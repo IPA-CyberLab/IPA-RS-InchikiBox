@@ -123,22 +123,29 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
     for (unsigned i = 0; i < bytes; i++)
         CHECK(f->bytes[i] == ((const u8 *)expected)[i]);
 }
-static void verify_notes(const char *path) {
+static void verify_notes(const char *path, unsigned round) {
+    static const u16 draft[] = u"\ufeff東京の予定\r\n後三時";
     static const u16 first[] = u"\ufeff東京の予定\r\n後三時に出発日本。";
     static const u16 second[] = u"\ufeff会議\r\n月曜日";
     static Registry keys;
     registry = &keys;
     state_open(path, 0);
     state_load();
-    CHECK(file_count == 3 && disk_directory(&(Name){u"文机"}));
-    note((Name){u"文机\\メモ01.txt"}, first, sizeof first - 2);
-    note((Name){u"文机\\メモ02.txt"}, second, sizeof second - 2);
+    CHECK(file_count == (round ? 2u : 3u) && disk_directory(&(Name){u"文机"}));
+    if (round == 1)
+        note((Name){u"文机\\メモ01.txt"}, draft, sizeof draft - 2);
+    else
+        note((Name){u"文机\\メモ01.txt"}, first, sizeof first - 2);
+    if (!round)
+        note((Name){u"文机\\メモ02.txt"}, second, sizeof second - 2);
 }
 void boot(long *args) {
     if (args[0] == 1)
         directory_cases();
     else if (args[0] == 2)
-        verify_notes((const char *)args[2]);
+        verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && (*(char *)args[2] == '1' || *(char *)args[2] == '2'))
+        verify_notes((const char *)args[3], *(char *)args[2] - '0');
     else if (args[0] == 3)
         fixture(*(char *)args[2], (const char *)args[3]);
     else

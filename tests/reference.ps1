@@ -411,6 +411,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
         foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
     }
 }
+./tests/postdoc/reference.ps1 -Guest $guest
 ./tests/redirect/reference.ps1 -Guest $guest
 ./tests/redirect/reference.ps1 -Guest $guest -Suite filechild
 ./tests/session/reference.ps1 -Guest $guest

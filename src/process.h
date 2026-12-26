@@ -7,6 +7,35 @@
 _Static_assert(EnvBytes + 2 * CommandUnits <= Page, "private ANSI command line");
 _Static_assert(IMAGE_PATH + ImageUnits * 2 <= ARGUMENTS, "image path capacity");
 _Static_assert(ARGUMENTS + CommandUnits * 2 == MAIN_TEB + 0x3000, "avoid TLS vector");
+// Only the first program receives this explicit, UTF-8 encoded suffix.
+// Quoting within the suffix belongs to the Windows caller. Never include
+// host flags, ELF paths or argv from the other process in this buffer.
+static u16 initial_line[CommandUnits];
+static unsigned initial_units;
+static void set_arguments(const GuestImage *image, const char *suffix) {
+    if (image->length + 3u >= CommandUnits)
+        fail("initial image path length", image->length);
+    initial_line[initial_units++] = '"';
+    memcpy(initial_line + initial_units, image->path, 2 * image->length);
+    initial_units += image->length;
+    initial_line[initial_units++] = '"';
+    unsigned left = 0;
+    while (suffix[left])
+        left++;
+    if (left)
+        initial_line[initial_units++] = ' ';
+    while (left) {
+        unsigned used;
+        u32 cp = decode_utf8((const u8 *)suffix, left, &used);
+        if (cp == ~0u)
+            fail("invalid UTF-8 in guest arguments", initial_units);
+        if (initial_units + 1u + (cp >= 0x10000) >= CommandUnits)
+            fail("guest command line length", initial_units);
+        initial_units += encode_utf16(cp, (u8 *)(initial_line + initial_units));
+        suffix += used;
+        left -= used;
+    }
+}
 static void set_image_path(unsigned slot, const char *path) {
     const char *base = path;
     for (const char *p = path; *p; p++)
@@ -64,8 +93,10 @@ static void prepare_parameters(unsigned slot) {
         install_environment(m.data + cmd, m.n - cmd - dir);
     } else {
         install_environment(0, 0);
-        process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, (const u8 *)image->path,
-                       2 * image->length);
+        int supplied = !slot && initial_units;
+        process_string(PROCESS_PARAMETERS + 112, ARGUMENTS,
+                       (const u8 *)(supplied ? initial_line : image->path),
+                       2 * (supplied ? initial_units : image->length));
     }
     unsigned length = load(PROCESS_PARAMETERS + 112, 2);
     u8 *ansi = access_at(ANSI_ARGUMENTS, CommandUnits * 2, W);

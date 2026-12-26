@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/postdoc
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/postdoc/$arch
+    [[ ! -e $out.exe ]]
+    for dll in kernel32 user32; do
+        llvm-dlltool -m "$m" -d "tests/postdoc/$dll.def" -l "$out-$dll.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/postdoc/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-user32.lib"
+done
+(cd build/postdoc && sha256sum *.exe >SHA256SUMS)
+cmp tests/postdoc/SHA256SUMS build/postdoc/SHA256SUMS
