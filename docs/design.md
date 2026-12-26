@@ -476,3 +476,9 @@ Windows 11 26H2 の両 64 ビット ABI に対して 2026-12-26 に確認。ユ�
 
 - 100 ns 単位の符号付き値を受け、負は相対、正は UTC の絶対時刻、ゼロは即時、待機の省略値は無期限として扱う。単調時計の期限に一度だけ変換し、ほかのスレッドが動いた後も同じ期限を使う。待機開始後の壁時計の補正、APC、警告可能待機は未対応。
 - 期限到達は、オブジェクト待ちなら STATUS_TIMEOUT、NtDelayExecution なら成功。RtlNtStatusToDosError による STATUS_TIMEOUT の変換結果 1460 は、待機関数の戻り値 258 と区別する。ブロック後に失敗した場合も NTSTATUS を返し、LastError を書き換えない。
+
+### 名前付き同期と権限
+
+Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventa)、[CreateEventExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventexw)、[CreateMutexExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexexw)、[CreateSemaphoreExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createsemaphoreexw) 等の A/W で同じ名前表を使用する。ANSI 名は CP932、比較は大文字小文字を区別する。無指定か [Local\ 接頭辞](https://learn.microsoft.com/en-us/windows/win32/termserv/kernel-object-namespaces) のある短い名前をセッション内で扱う。Global\、独自 ACL、別セッションへのアクセスは未対応。既存の同名オブジェクトでは初期状態を変更しない。拡張版の要求権限はハンドルごとに保持する。
+
+[SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait) はイベントの通知、セマフォ 1 個の解放、ミューテックス所有権の解放を扱う。仲介側は待機先を先に検査して同じ要求で通知と待機開始を扱う。Windows 全体での不可分性や FIFO 順を仮定しない。[SleepEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepex)、[複数待機の拡張版](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex) とも非警告待機だけを扱う。

@@ -38,7 +38,7 @@ static u32 native_wait(unsigned id, const u64 *a) {
         }
         return block_deadline(0, 0, end, 1);
     }
-    u64 result = try_wait(many ? (u32)a[0] : 1, many, a[many], many && !(u32)a[2], !!end);
+    u64 result = try_wait(many ? (u32)a[0] : 1, many, a[many], many && !(u32)a[2], !!end, 0);
     if (result == WaitFailed)
         return native_error(last_error);
     if (result == WaitTimedOut && end)

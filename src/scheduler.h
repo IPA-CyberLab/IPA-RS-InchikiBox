@@ -61,14 +61,19 @@ static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
     }
     return block_deadline(event, join, end, 0);
 }
-static u64 try_wait(u32 count, int many, u64 handles, int all, int keep) {
+static u64 try_wait(u32 count, int many, u64 handles, int all, int keep, u64 signal) {
     if (!count || count > WaitLimit) {
         last_error = 87;
         return WaitFailed;
     }
     if (many)
         access_at(handles, count * 8, R);
-    Message m = {.op = BeginWait, .n = count * 4, .a = running, .b = all, .c = keep};
+    Message m = {.op = signal ? SignalWait : BeginWait,
+                 .value = signal,
+                 .n = count * 4,
+                 .a = running,
+                 .b = all,
+                 .c = keep};
     for (unsigned i = 0; i < count; i++) {
         u64 h = many ? load(handles + 8 * i, 8) : handles;
         GuestThread *thread = thread_object(h);
@@ -83,15 +88,32 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int keep) {
     return rpc(&m);
 }
 static u64 wait_objects(unsigned id, const u64 *a) {
-    int many = id == ApiWaitForMultipleObjects;
-    u32 count = many ? (u32)a[0] : 1, ms = many ? (u32)a[3] : (u32)a[1];
-    u64 result = try_wait(count, many, a[many], many && (u32)a[2], !!ms);
+    int many = id == ApiWaitForMultipleObjects || id == ApiWaitForMultipleObjectsEx;
+    int signal = id == ApiSignalObjectAndWait;
+    u32 count = many ? (u32)a[0] : 1, ms = many ? (u32)a[3] : signal ? (u32)a[2] : (u32)a[1];
+    if (signal && !a[0]) {
+        last_error = 6;
+        return WaitFailed;
+    }
+    if ((id == ApiWaitForSingleObjectEx && (u32)a[2]) ||
+        (id == ApiWaitForMultipleObjectsEx && (u32)a[4]) || (signal && (u32)a[3])) {
+        last_error = 50;
+        return WaitFailed;
+    }
+    if (nesting && ms)
+        fail("blocking wait inside guest callback", id);
+    u64 result =
+        try_wait(count, many, a[many || signal], many && (u32)a[2], !!ms, signal ? a[0] : 0);
+    if (signal && result != WaitFailed && thread_count > 1)
+        yield_thread = 1;
     return result == WaitTimedOut && ms ? block_until(WAIT_SET_BASE + running, 0, ms) : result;
 }
 static u64 schedule_api(unsigned id, const u64 *a) {
     if (id == ApiCreateThread)
         return create_thread(a);
-    if (id == ApiSleep) {
+    if (id == ApiSleep || id == ApiSleepEx) {
+        if (id == ApiSleepEx && (u32)a[1])
+            fail("alertable SleepEx", id);
         if (!(u32)a[0]) {
             yield_thread = 1;
             return 0;
@@ -149,6 +171,8 @@ static void switch_in(GuestThread *t) {
 }
 static void resume_wait(GuestThread *t, u32 result) {
     t->state = Runnable;
+    if (!t->waiting_on && !t->join && result == WaitTimedOut)
+        result = 0; // SleepEx or NtDelayExecution
     // A message wait retries the API gate with its original arguments.
     if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
         t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit)

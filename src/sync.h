@@ -187,9 +187,32 @@ static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
     }
     return (abandoned ? 128 : 0) + (set->all ? 0 : selected);
 }
+// Validate the wait handle before publishing a signal. Never use try_set
+// as a validation probe, since it consumes available synchronization state.
+static u32 signal_before_wait(unsigned owner, unsigned slot, u64 signal, u32 target) {
+    Handle *from = lookup(owner, signal);
+    if (!from || !from->sync)
+        return 6;
+    if (target - ThreadToken >= ThreadLimit) {
+        Handle *to = lookup(owner, target);
+        if (!to || (!to->sync && !to->completion))
+            return 6;
+        if (!(to->rights & CanWait))
+            return 5;
+    }
+    unsigned kind = from->sync->kind;
+    Message change = {.op = kind == OpenSemaphore ? PostSemaphore
+                            : kind == OpenMutex   ? UnlockMutex
+                                                  : Signal,
+                      .a = 1,
+                      .c = slot};
+    sync_change(owner, from, &change);
+    return change.error;
+}
 static void sync_control(unsigned owner, Message *m) {
     unsigned slot = m->a;
     unsigned bytes = m->n;
+    u64 signal = m->value;
     m->n = 0;
     m->value = WaitFailed;
     if (slot >= ThreadLimit) {
@@ -204,6 +227,17 @@ static void sync_control(unsigned owner, Message *m) {
     if (!bytes || bytes % 4 || bytes > WaitLimit * 4) {
         m->error = 87;
         return;
+    }
+    if (m->op == SignalWait) {
+        if (bytes != 4 || m->b) {
+            m->error = 87;
+            return;
+        }
+        u32 status = signal_before_wait(owner, slot, signal, decode(m->data, 4));
+        if (status) {
+            m->error = status;
+            return;
+        }
     }
     WaitSet *set = &wait_sets[owner][slot];
     set->n = bytes / 4;

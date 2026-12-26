@@ -90,6 +90,7 @@ enum {
     PostSemaphore,
     RetireThread,
     BeginWait,
+    SignalWait,
     CreateSection,
     FindSection,
     MapSection,
@@ -516,7 +517,7 @@ static void object_request(unsigned owner, Message *msg) {
         disk_names(msg);
         return;
     }
-    if (msg->op == BeginWait || msg->op == RetireThread) {
+    if (msg->op == BeginWait || msg->op == SignalWait || msg->op == RetireThread) {
         sync_control(owner, msg);
         return;
     }

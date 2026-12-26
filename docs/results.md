@@ -419,3 +419,13 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### NT の同期と待機
 
 [de1cb08 の Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51972352302) の両 CPU で [同じ 82 項目](../tests/ntsync/observed.txt) が得られた。格納領域は 96 個の 32 ビット整数で、未使用部分と末尾の有効項目数を含む。手元では x64、ARM64 を各 5 回実行して一致。初期状態、失敗した全待機でのシグナル保持、自動・手動のリセット、セマフォの上限、待機・変更権限、閉鎖後の利用、期限切れ、別スレッドの通知と終了値、エラー変換を検査した。実時間の誤差や APC の順序は比較していない。
+
+[2d1dec4 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51972780474) で Linux の両 CPU × 両 PE と補助 Windows の両 CPU の計 6 記録が一致した。手元と合わせコンソール 316 件、デスクトップ 60 件、両 OCI を検査した。
+
+### 名前付き同期と標準入出力
+
+[8cf2d54](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973042139) で同期の 70 項目は両 Windows とも [同じ記録](../tests/syncex/observed.txt) になった。英語版では ASCII 名を使用する。手元では CP932 の「日」を付加し、同じオブジェクトを A/W から操作できた。手元の 2 本の PE は通知後に待機し、別スレッドの終了値 73 を観測した。
+
+同じ実行で、Windows の標準入力への同期 1 バイトと続く非同期 8,449 バイトの送信を検査した。終了値 0、受信長 8,450 にもかかわらず比較に失敗した。[b3b5348 の診断](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973243248) は両 CPU で最初の出力が入力の 2 バイト目から始まることを示した。Windows の試験器で各書き込み後に [Flush](https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.flush?view=net-10.0) を追加した。PE の変更はない。Linux は [tests/stream-io](../tests/stream-io) で分割したパイプと通常ファイルを両方照合する。
+
+[56510b3 の再試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973363579) の Windows x64 で全バイトの一致を確認した。

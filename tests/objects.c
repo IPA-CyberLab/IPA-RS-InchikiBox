@@ -187,5 +187,26 @@ void boot(void) {
     object_request(0, &wait);
     CHECK(wait.value == WaitFailed && wait.error == 5);
     CHECK(lookup(0, create.value)->sync->signaled == 1);
+    Message src = {.op = OpenEvent};
+    object_request(0, &src);
+    Handle *sender = lookup(0, src.value);
+    CHECK(sender && !sender->sync->signaled);
+    Message both = {.op = SignalWait, .n = 4, .value = src.value};
+    encode(both.data, 4, create.value);
+    object_request(0, &both);
+    CHECK(both.value == WaitFailed && both.error == 5 && !sender->sync->signaled);
+    both = (Message){.op = SignalWait, .n = 8, .value = src.value};
+    object_request(0, &both);
+    CHECK(both.value == WaitFailed && both.error == 87 && !sender->sync->signaled);
+    Message dst = {.op = OpenEvent};
+    object_request(0, &dst);
+    both = (Message){.op = SignalWait, .n = 4, .value = src.value, .a = 1, .c = 1};
+    encode(both.data, 4, dst.value);
+    object_request(0, &both);
+    CHECK(both.value == WaitTimedOut && sender->sync->signaled && wait_sets[0][1].n == 1);
+    signal = (Message){.op = Signal, .value = dst.value};
+    object_request(0, &signal);
+    CHECK(signal.value && !try_set(0, 1, &both.error) && !lookup(0, dst.value)->sync->signaled);
+    release_all(0);
     quit(0);
 }

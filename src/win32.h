@@ -92,9 +92,8 @@ static void gateway(void) {
         end_thread(a[0]);
         return;
     }
-    if (nesting && ((id == ApiSleep && (u32)a[0]) || (id == ApiWaitForSingleObject && (u32)a[1]) ||
-                    (id == ApiWaitForMultipleObjects && (u32)a[3])))
-        fail("blocking wait inside guest callback", id);
+    if (nesting && (id == ApiSleep || id == ApiSleepEx) && (u32)a[0])
+        fail("blocking sleep inside guest callback", id);
     if ((thread_memory & (thread_memory - 1)) && (id == ApiReadFile && a[0] == 4))
         fail("blocking input with multiple threads", id);
     if (!driver_worker)
@@ -228,7 +227,9 @@ static void gateway(void) {
         reg[0] = language_api(id, a);
         break;
     case EventCall:
-        if (id == ApiWaitForSingleObject || id == ApiWaitForMultipleObjects)
+        if (id == ApiWaitForSingleObject || id == ApiWaitForMultipleObjects ||
+            id == ApiWaitForSingleObjectEx || id == ApiWaitForMultipleObjectsEx ||
+            id == ApiSignalObjectAndWait)
             reg[0] = wait_objects(id, a);
         else
             reg[0] = sync_api(id, a);
