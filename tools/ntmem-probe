@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/ntmem
+for arch in x86_64 aarch64; do
+    out=build/ntmem/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/ntmem/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/ntmem/kernel32.def -l "$out.lib"
+    llvm-dlltool -m "$m" -d tests/ntmem/ntdll.def -l "$out-nt.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib" "$out-nt.lib"
+done
+(cd build/ntmem && sha256sum *.exe >SHA256SUMS)
+cmp tests/ntmem/SHA256SUMS build/ntmem/SHA256SUMS

@@ -1,0 +1,6 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtAllocateVirtualMemory
+NtFreeVirtualMemory
+NtQueryVirtualMemory
+RtlNtStatusToDosError

@@ -90,3 +90,21 @@ kubectl -n "$NS" exec "$pod" -c runtime -- /seat --wide snapshot /exchange/priva
 [tests/pod-desktop](../tests/pod-desktop) は手元で 3 種類の CPU 指定と 3 種類の保存指定を検査する。PE を ConfigMap から復元して元ファイルと比較し、同時に 2 つの表示仲介を起動して文書の保存、他方のボリュームが空のままであること、終了後の状態ファイルの再使用を確かめる。YAML のサーバー側検証、スケジューリング、CNI、CSI、認証、実機上の顧客間隔離は未検証。
 
 `seat export` を使って [管理端末からブラウザーで操作する手順](remote.md#2-本のパイプで離れた表示仲介につなぐ) もある。Pod に受信用 TCP ポートは追加しない。
+
+### インストール済みの文机を起動する
+
+2026-12-26、上記と同じ core/v1 の [初期化順序](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) と [変更不可の ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/#immutable-configmaps) を使う。先に上の手順で両方の PE を含む `fixtures` を登録して全バイトを確認する。以下は新規 PVC を用意したとき、Pod 作成前の生成手順。`SETUP` は初期化用の Windows PE の種類で、ホストの CPU とは独立に選ぶ。
+
+```bash
+SETUP=x86_64
+tools/desktop-plan package "$SETUP" >build/setup-config.yaml
+pkg=$(kubectl -n "$NS" create -f build/setup-config.yaml -o name)
+kubectl -n "$NS" get "$pkg" -o 'jsonpath={.binaryData.setup\.exe}' |
+    base64 -d | cmp - "tests/package/$SETUP.exe"
+tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" new "setup-$SETUP" >build/desktop.yaml
+kubectl -n "$NS" create --dry-run=server -f build/desktop.yaml
+```
+
+- `SETUP=aarch64` も両ホストで指定できる。新規起動用の Pod はソケット、保存先、インストールの順で初期化する。セットアップ用 ConfigMap は 3 番目のコンテナだけに読み取り専用で渡す。インストーラーは文机の両 PE を内蔵している。実行コンテナは別管理の承認用 PE を参照し、両ファイルが揃わない限り起動しない。
+- 保存なしの試験は `new` を `ephemeral` に変える。PVC の試験を終え、既存の保存先を再開するときは `tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" resume installed` を使う。作成・セットアップの再実行は行わない。初期化中に中断した PVC の自動復旧は未対応。
+- [ローカル試験](../tests/pod-desktop) は生成した設定から PE を復元し、両セットアップごとに初回起動、保存、再起動、アプリ削除後の日本語文書を確認する。実クラスタでの入場制御、初期化コンテナ再試行、永続ボリューム、CNI とユーザー名前空間の有効性は未検証。

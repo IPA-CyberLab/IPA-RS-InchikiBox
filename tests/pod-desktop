@@ -24,6 +24,7 @@ done
 for machine in any x86_64 aarch64; do
     for mode in ephemeral new resume; do
         "$plan" "$image" "$machine" guest-007 "$mode" >"$dir/pod"
+        if grep -Eq -- 'install-folio|setup.exe|--installed|installer|PACKAGE' "$dir/pod"; then exit 1; fi
         count=3
         if [[ $mode == resume ]]; then count=2; fi
         [[ $(grep -Fc "$image" "$dir/pod") == "$count" ]]
@@ -64,6 +65,11 @@ for id in /a ../abc '-abc' 'abc-' 'a b' 'x.y' 'a/b' 'Bad' $'a\nb' ''; do
     invalid "$plan" "$image" x86_64 "$id" ephemeral
     invalid "$plan" claim "$id" fast
 done
+invalid "$plan" package arm
+invalid "$plan" "$image" any guest-007 resume setup-x86_64
+invalid "$plan" "$image" any guest-007 ephemeral installed
+invalid "$plan" "$image" any guest-007 new setup-arm
+invalid "$plan" "$image" any guest-007 new 'setup-arm64;'
 invalid "$plan" "$image" any guest-007 missing
 invalid "$plan" "$image" arm guest-007 resume
 invalid "$plan" "registry.invalid/a:latest" any test new
@@ -72,7 +78,36 @@ invalid "$plan" claim guest-007 'a"'
 invalid "$plan" claim guest-007 'a..b'
 invalid "$plan" claim guest-007 'a.-b'
 invalid "$plan" claim guest-007 'a-.b'
-for name in a b c; do
+for guest in x86_64 aarch64; do
+    "$plan" package "$guest" >"$dir/package"
+    grep -qx 'immutable: true' "$dir/package"
+    installer=$(awk '$1=="name:"{print $2}' "$dir/package")
+    [[ $installer == inchiki-setup-* && $(grep -c 'exe: ' "$dir/package") == 1 ]]
+    grep -F '  setup.exe: ' "$dir/package" | cut -d'"' -f2 | base64 -d >"$dir/setup-$guest.exe"
+    cmp "$dir/setup-$guest.exe" "tests/package/$guest.exe"
+    for machine in any x86_64 aarch64; do
+        for mode in new ephemeral; do
+            "$plan" "$image" "$machine" guest-007 "$mode" "setup-$guest" >"$dir/pod"
+            grep -Fq '"/pe/setup.exe"' "$dir/pod"
+            grep -Fxq "        name: \"$installer\"" "$dir/pod"
+            grep -Fxq "        name: \"$fixtures\"" "$dir/pod"
+            grep -Fq '"--installed", "serve"' "$dir/pod"
+            grep -Fq 'name: installer, mountPath: /pe, readOnly: true' "$dir/pod"
+            [[ $(grep -c 'name: installer,' "$dir/pod") == 1 ]]
+            [[ $(awk '/^    - name: / && !seen {print $3} /^  containers:/ {seen=1}' "$dir/pod") == \
+                $'private-socket\nprovision-state\ninstall-folio' ]]
+            for rule in "$image" 'readOnlyRootFilesystem: true' 'drop: ["ALL"]' \
+                    'allowPrivilegeEscalation: false' 'limits: {cpu:'; do
+                [[ $(grep -Fc "$rule" "$dir/pod") == 4 ]]
+            done
+        done
+    done
+done
+"$plan" "$image" any guest-007 resume installed >"$dir/pod"
+if grep -Eq -- 'install-folio|setup.exe|installer|PACKAGE|--create-state' "$dir/pod"; then exit 1; fi
+grep -Fq '"--installed", "serve"' "$dir/pod"
+grep -Fq 'claimName: inchiki-state-guest-007' "$dir/pod"
+for name in a b c d e f g; do
     base=$dir/$name
     mkdir -m2770 "$base"
     build/seat prepare "$base"
@@ -91,7 +126,7 @@ invalid build/inchiki --create-state "$state"
 start() {
     local ready
     mkfifo "$dir/signal"
-    build/seat --wide --notify --interactive serve "$1/private" build/inchiki \
+    build/seat --wide --notify --interactive "${@:3}" serve "$1/private" build/inchiki \
         "$dir"/pe/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$2" >"$dir/signal" &
     pid=$!
     read -r ready <"$dir/signal"
@@ -118,3 +153,21 @@ printf '0!\n1!\n' | build/seat --wide terminal "$dir/c/private" >/dev/null
 wait "$pid"
 build/dirunit 1 "$state"
 echo 'desktop plan, native binaries, startup frame, separate volumes and reopened Japanese document passed'
+# Use exactly the bytes decoded from the two ConfigMaps. The resumed
+# session must reach a visible frame with no setup run or state creation.
+installed() {
+    local guest=$1 volume=$dir/$1.ibs live=$dir/$2 resume=$dir/$3
+    build/inchiki --create-state "$volume"
+    build/inchiki --state "$volume" "$dir/setup-$guest.exe"
+    start "$live" "$volume" --installed
+    printf '0:東京の予定\n0/\n0:後三時\n0@\n0!\n1!\n' | build/seat --wide terminal "$live/private" >/dev/null
+    wait "$pid"
+    start "$resume" "$volume" --installed
+    printf '0!\n1!\n' | build/seat --wide terminal "$resume/private" >/dev/null
+    wait "$pid"
+    build/inchiki --state "$volume" --args --remove "$dir/setup-$guest.exe"
+    build/dirunit 1 "$volume"
+    echo "desktop plan $guest installed, restarted, removed and Japanese document preserved"
+}
+installed x86_64 d e
+installed aarch64 f g
