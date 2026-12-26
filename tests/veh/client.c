@@ -18,6 +18,9 @@ __declspec(dllimport) void *AddVectoredExceptionHandler(U32, Handler);
 __declspec(dllimport) U32 RemoveVectoredExceptionHandler(void *);
 __declspec(dllimport) void RaiseException(U32, U32, U32, const U64 *);
 __declspec(dllimport) __declspec(noreturn) void ExitProcess(U32);
+#ifndef EXPECTED_FLAGS
+#define EXPECTED_FLAGS 0
+#endif
 enum { Custom = 0xe1230042u, Break = 0x80000003u };
 static const U64 args[] = {0x12345678abcdefULL, 0x54321, 0};
 static volatile U32 trace;
@@ -40,8 +43,8 @@ static long last(Info *info) {
     }
     if (r->code != Custom)
         return 0;
-    if (r->flags || !r->at || r->n != 3 || r->args[0] != args[0] || r->args[1] != args[1] ||
-        r->args[2] != 0)
+    if (r->flags != EXPECTED_FLAGS || !r->at || r->n != 3 || r->args[0] != args[0] ||
+        r->args[1] != args[1] || r->args[2] != 0)
         ExitProcess(2);
     trace = trace * 10 + 2;
     return -1;

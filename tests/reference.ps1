@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh','dll','modules') {
+foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh','ordered') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -62,6 +62,7 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
                 $raw = $memory.ToArray()
                 $report = (0..7 | ForEach-Object { [BitConverter]::ToUInt64($raw,8*$_).ToString("x") }) -join ' '
                 Write-Host "$guest origin $hash record=[$report]"
+                if ($report -cne "e1230042 80 1 3 12345678abcdef 54321 0 1") { throw "exception record" }
             } finally {
                 $memory.Dispose()
                 $p.Dispose()
@@ -87,11 +88,12 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
             }
             continue
         }
-        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','veh') {
+        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','veh','ordered') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
-            if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }
-            Write-Host "$guest $opt $hash passed"
+            $expected = if ($opt -eq "veh") { 2 } else { 0 }
+            if ($p.ExitCode -ne $expected) { throw "$opt step $($p.ExitCode)" }
+            Write-Host "$guest $opt $hash passed exit=$($p.ExitCode)"
             continue
         }
         if ($opt -eq 'volume') {

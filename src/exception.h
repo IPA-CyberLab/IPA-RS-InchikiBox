@@ -67,7 +67,7 @@ static void continue_guest(const u8 *ctx) {
 }
 static void dispatch_exception(u32 code, u32 flags, u32 count, u64 parameters, u64 address, u64 ip,
                                u64 sp, u64 parent) {
-    if (flags > 1 || count > 15 || (count && !parameters))
+    if ((flags & ~0x81u) || count > 15 || (count && !parameters))
         fail("invalid RaiseException parameters", count);
     if (++exception_depth > 4)
         fail("nested exception limit", code);
@@ -110,7 +110,7 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, u64 parameters, u
             continue;
         if (result != 0xffffffffu)
             fail("invalid vectored handler result", result);
-        if (flags) {
+        if (flags & 1u) {
             if (code == 0xc0000025u)
                 fail("cannot resume noncontinuable exception", code);
             dispatch_exception(0xc0000025u, 1, 0, 0, address, ip, sp, record);

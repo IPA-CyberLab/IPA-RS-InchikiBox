@@ -91,7 +91,10 @@ static void gateway(void) {
     switch (services[id].group) {
     case ExceptionCall:
         if (id == ApiRaiseException) {
-            dispatch_exception(a[0], a[1], a[2], a[3], pc, caller_pc(), caller_sp(), 0);
+            if ((u32)a[1] > 1)
+                fail("unsupported RaiseException flags", (u32)a[1]);
+            // Software-origin bit observed at first-chance handler dispatch.
+            dispatch_exception(a[0], a[1] | 0x80u, a[2], a[3], pc, caller_pc(), caller_sp(), 0);
             return;
         }
         reg[0] = exception_api(id, a);

@@ -1,0 +1,18 @@
+#!/bin/bash
+# The original flags==0 assertion is intentionally retained as a differential
+# probe: its exit code must match Windows even though it fails that assertion.
+set -euo pipefail
+export LC_ALL=C
+for name in origin veh ordered; do (cd "tests/$name" && sha256sum -c SHA256SUMS); done
+for guest in x86_64 aarch64; do
+    raw=build/exception-$guest.bin
+    timeout 6 build/inchiki "tests/origin/$guest.exe" >"$raw"
+    [[ $(stat -c%s "$raw") == 64 ]]
+    fields=$(od -An -v -tx8 "$raw" | awk '{for (i=1;i<=NF;i++) { sub(/^0+/,"",$i);printf "%s%s",sep,($i==""?"0":$i);sep=" " }}')
+    printf '%s origin record=[%s]\n' "$guest" "$fields"
+    [[ $fields == 'e1230042 80 1 3 12345678abcdef 54321 0 1' ]]
+    rc=0
+    timeout 6 build/inchiki "tests/veh/$guest.exe" || rc=$?
+    [[ $rc == 2 ]]
+    timeout 6 build/inchiki "tests/ordered/$guest.exe"
+done
