@@ -28,10 +28,12 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
-    int payload = reply ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead)
-                        : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-                           m->op == PaintText || m->op == MeasureText || m->op == ClipPut ||
-                           m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
+    int payload =
+        reply ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue)
+              : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+                 (m->op >= CreateKey && m->op <= FlushKey) || m->op == PaintText ||
+                 m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
+                 m->op == OpenDisk || m->op == OpenEvent);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -175,7 +177,8 @@ static void handle_request(unsigned i) {
         fail("desktop owns stdio", i);
     if (m->op >= OpenDisk) {
         if (object_request(i, m, m->op == Wait ? monotonic() : 0)) {
-            if ((m->op == CloseObject || m->op == FlushDisk) && m->value)
+            if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
+                ((m->op == CloseKey || m->op == FlushKey) && !m->value))
                 state_save();
             respond(c);
         }
@@ -202,6 +205,7 @@ static _Noreturn void broker(void) {
         call(Close, channels[i].request[1], 0, 0);
         call(Close, channels[i].reply[0], 0, 0);
     }
+    registry = (Registry *)reserve(sizeof *registry);
     if (state_path)
         state_open(state_path, 0);
     restrict_syscalls();

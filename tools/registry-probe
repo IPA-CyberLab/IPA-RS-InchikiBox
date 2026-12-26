@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/registry
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 advapi32; do
+        llvm-dlltool -m "$m" -d "tests/registry/$dll.def" -l "build/registry/$arch-$dll.lib"
+    done
+    for role in writer reader seed verify; do
+        flags=()
+        if [[ $role == writer || $role == seed ]]; then flags+=(-DWRITER); fi
+        if [[ $role == writer || $role == reader ]]; then flags+=(-DPAIR); fi
+        out=build/registry/$arch-$role
+        [[ ! -e $out.exe ]]
+        clang --target="$arch-windows-msvc" "${flags[@]}" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+            -c tests/registry/settings.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+            "$out.obj" build/registry/"$arch"-*.lib
+    done
+done
+(cd build/registry && sha256sum *.exe >SHA256SUMS)
+cmp tests/registry/SHA256SUMS build/registry/SHA256SUMS

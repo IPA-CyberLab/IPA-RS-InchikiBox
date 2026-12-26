@@ -134,3 +134,9 @@ build/seat serve "$dir" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB
 ```
 
 最初の起動で左に `0nihongo /@` を送り、保存表示を確認したら両方を閉じます。同じ `serve` 行だけを再実行し、接続し直して `1#` で読み戻せます。`--state` 省略時は終了とともにファイルも消えます。保存先は管理者が所有する専用ディレクトリに置いてください。形式、上限と未対応の保護は[設計書](docs/design.md#明示的なセッション保存先)に記載しています。自動試験は `tests/persistence` と `tests/reconnect` です。
+
+### ユーザー設定の受け渡し
+
+`tests/settings` は HKCU に保存した「東京」と名前なしの DWORD を別 PE から読み、アクセス拒否、削除、再起動後の状態を確認します。`build/inchiki --session tests/registry/{x86_64-writer,aarch64-reader}.exe` で1組を実行できます。
+
+Windows の比較は、破棄できるプロファイルに限り `./tests/reference.ps1 -DisposableRegistry` を使います。`HKCU\Software\InchikiBox-F64A19D5` とその「設定」サブキーを書き換えるため、既存キーがある場合は参照試験を開始しません。

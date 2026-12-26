@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/registry && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for w in x86_64 aarch64; do
+    for r in x86_64 aarch64; do
+        echo "HKCU writer=$w reader=$r"
+        writer=tests/registry/$w-writer.exe
+        reader=tests/registry/$r-reader.exe
+        timeout 7 build/inchiki --session "$writer" "$reader"
+        timeout 7 build/inchiki --session "$reader" "$writer"
+        path="$tmp/$w-$r"
+        build/inchiki --create-state "$path"
+        for i in 1 2; do
+            build/inchiki --state "$path" tests/registry/"$w"-seed.exe
+            # Exercise both the registry and the file section of one volume.
+            build/inchiki --state "$path" tests/volume/"$w".exe >"$tmp/count"
+            [[ $(od -An -tu1 "$tmp/count" | tr -d ' ') == "$i" ]]
+            # A different session cannot see the same name.
+            code=0
+            build/inchiki tests/registry/"$r"-verify.exe || code=$?
+            [[ $code == 21 ]]
+            build/inchiki --state "$path" tests/registry/"$r"-verify.exe
+            # The leaf and parent were deleted, including their unnamed values.
+            code=0
+            build/inchiki --state "$path" tests/registry/"$r"-verify.exe || code=$?
+            [[ $code == 21 ]]
+        done
+    done
+done

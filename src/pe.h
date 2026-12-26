@@ -37,6 +37,8 @@ static int owner_of(u64 name) {
         return Gdi32;
     if (matches(name, "imm32.dll", 1))
         return Imm32;
+    if (matches(name, "advapi32.dll", 1))
+        return Advapi32;
     return Custom;
 }
 static char dll_name[128], symbols[64][128];
@@ -99,7 +101,7 @@ static void bind_imports(void) {
     if (!size[1] && !size[12])
         return;
     u64 d = dir[1], iat = dir[12], end = iat + size[12];
-    if ((size[1] < 40 || size[1] > 100 || size[1] % 20) || size[12] < 16 || size[12] > 4096 ||
+    if ((size[1] < 40 || size[1] > 320 || size[1] % 20) || size[12] < 16 || size[12] > 4096 ||
         size[12] % 8 || iat % 8)
         fail("import directory", d);
     u64 targets[512];

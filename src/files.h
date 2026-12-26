@@ -2,6 +2,8 @@
 // the process by its dedicated pipe, never by a guest-supplied PID.
 static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
+    if (op == QueryValue)
+        n = m->c && m->a < ValueBytes ? m->a : m->c ? ValueBytes : 0;
     m->error = last_error;
     if (!packet(Write, requests[1], m, 0) || !packet(Read, replies[0], m, 1) || m->op != op ||
         m->n > n)

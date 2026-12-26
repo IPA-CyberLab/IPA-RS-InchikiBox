@@ -30,6 +30,14 @@ enum {
     ClipSequence,
     ClipWindowGone,
     ClipDelivered,
+    CreateKey,
+    OpenKey,
+    DeleteKey,
+    CloseKey,
+    SetValue,
+    QueryValue,
+    DeleteValue,
+    FlushKey,
     Rectangle,
     PaintText,
     MeasureText,
@@ -80,6 +88,7 @@ static int same_name(const Name *a, const Name *b) {
     }
     return 0;
 }
+#include "registry.h"
 // Deliberately limited BMP repertoire. Event names are case sensitive.
 static int parse_name(Name *name, const Message *msg, int disk) {
     if (!msg->n || msg->n >= 2 * NameUnits || msg->n % 2)
@@ -124,6 +133,7 @@ static void release(Handle *o) {
     o->event = 0;
 }
 static void release_all(unsigned owner) {
+    registry_release(owner);
     clip_release(owner);
     waiting[owner] = 0;
     for (unsigned i = 0; i < opens[owner]; i++)
@@ -250,6 +260,10 @@ static int consume(Event *e) {
 }
 // Returns zero only when reply delivery is deferred to the broker wait loop.
 static int object_request(unsigned owner, Message *msg, u64 now) {
+    if (msg->op >= CreateKey && msg->op <= FlushKey) {
+        msg->value = registry_operation(owner, msg);
+        return 1;
+    }
     if (msg->op >= ClipOpen && msg->op <= ClipWindowGone) {
         u32 status = clip_request(owner, msg);
         if (status)

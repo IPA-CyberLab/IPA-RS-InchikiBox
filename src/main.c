@@ -8,6 +8,7 @@
 #include "virtual.h"
 #include "nls.h"
 #include "files.h"
+#include "regapi.h"
 #include "clipapi.h"
 #include "pe.h"
 #include "thread.h"

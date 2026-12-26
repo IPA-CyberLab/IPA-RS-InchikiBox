@@ -71,6 +71,7 @@ static u32 state_crc(const u8 *p, unsigned n) {
     }
     return ~crc;
 }
+#include "regstate.h"
 static void state_save(void) {
     if (state_fd < 0 || !state_dirty)
         return;
@@ -99,6 +100,7 @@ static void state_save(void) {
         memcpy(p + used, f->bytes, f->length);
         used += f->length;
     }
+    used = reg_save(p, used);
     encode(p + 16, 4, used);
     encode(p + 20, 4, state_crc(p, used));
     unsigned offset = (generation & 1) * SlotBytes;
@@ -148,7 +150,7 @@ static void state_load(void) {
         decode(p + 20, 4) != state_crc(p, used))
         fail("damaged state", slot);
     file_count = decode(p + 24, 4);
-    if (file_count > FileCount || decode(p + 28, 4))
+    if (file_count > FileCount)
         fail("invalid state object count", file_count);
     unsigned pos = PrefixBytes;
     for (unsigned i = 0; i < file_count; i++) {
@@ -171,6 +173,7 @@ static void state_load(void) {
         memcpy(f->bytes, p + pos, length);
         pos += length;
     }
+    pos = reg_load(p, pos, used);
     if (pos != used)
         fail("trailing state data", pos);
 }

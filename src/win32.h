@@ -76,6 +76,9 @@ static void gateway(void) {
     }
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case RegistryCall:
+        reg[0] = registry_api(id, a);
+        break;
     case StreamCall:
         if (id == ApiCreateFileW)
             reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
