@@ -1,0 +1,25 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+RegisterClassExW
+GetClassInfoW
+GetClassInfoExW
+UnregisterClassW
+GetClassLongW
+GetClassLongPtrW
+SetClassLongW
+SetClassLongPtrW
+GetWindowLongW
+GetWindowLongPtrW
+SetWindowLongW
+SetWindowLongPtrW
+CallWindowProcW
+GetClassNameW
+RealGetWindowClassW
+IsWindowUnicode
+IsWindow
+FindWindowW
+SendMessageW
+DefWindowProcW
+CreateWindowExW
+DestroyWindow
