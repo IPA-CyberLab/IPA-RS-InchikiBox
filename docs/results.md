@@ -314,3 +314,5 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [bf52896 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959193940) で、両 Linux の両ゲストと Windows 補助環境の各 ISA で浮動小数点演算の 16 値を確認した。
 
 [スレッドと例外をまたぐ PE](../tests/rounds/client.c) は子スレッドで負方向に丸め、親は正方向の設定で RaiseException を呼び出す。ハンドラーでゼロ方向に変更し、復帰後に読み出す。[e95e827 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959348618) の先頭 4 値は x64 が 0、256、514、3、ARM64 が 0、512、257、3。丸め制御ビットの割り当てが逆で、ベクトル演算の残り 12 値は共通。手元で ARM64 の FADD V0.4S が停止したため再現試験を加え、修正後は [両 ISA の実測値](../tests/rounds/records.tsv) と全項目が一致した。再現は `tests/reals`。
+
+[3929b5b の検査](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959718216) と [23c8759](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959872703) では、実装済みの FADD V0.4S を拒否する旧試験が両 Linux で失敗した。先頭を置換した命令自体は実行され、次の命令でスタック参照が範囲外になった。同じ 0x4e20d400 の先頭・末尾レーンを [演算試験](../tests/floatops.c) に追加し、[拒否試験](../tests/negative) は Q=0、sz=1 の予約形式と両 ISA の未対応トラップ設定に変更した。

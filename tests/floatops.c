@@ -101,8 +101,10 @@ static void test_arm(void) {
     }
     one(0x4e21d400, 4); // FADD V0.4S,V0.4S,V1.4S
     CHECK(decode(vectors[0], 4) == 0x40000000 && decode(vectors[0] + 12, 4) == 0x41100000);
+    one(0x4e20d400, 4); // FADD V0.4S,V0.4S,V0.4S (was a negative probe)
+    CHECK(decode(vectors[0], 4) == 0x40800000 && decode(vectors[0] + 12, 4) == 0x41900000);
     one(0x4ea1b800, 4); // FCVTZS V0.4S,V0.4S
-    CHECK(decode(vectors[0], 4) == 2 && decode(vectors[0] + 12, 4) == 9);
+    CHECK(decode(vectors[0], 4) == 4 && decode(vectors[0] + 12, 4) == 18);
     one(0x6f03f700, 4); // FMOV V0.2D,#1.5
     CHECK(decode(vectors[0], 8) == 0x3ff8000000000000ul &&
           decode(vectors[0] + 8, 8) == 0x3ff8000000000000ul);
