@@ -114,4 +114,4 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 
 [pageinfo](../tests/pageinfo) の自作の型宣言、関数宣言、DEF を dbcs、charstep、mbedge、wcedge、fallback、pageorder、widewalk、sjisstrict、utfchars、defchars、nlsflags で共用する。全て本体と同じ MIT。自作の短い文字列、エラーコード、書き込み範囲、戻り値を観測する。[生成方法](../tools/charset-probe) は既に確認した LLVM 18.1.3 の clang、llvm-dlltool と lld-link のみ。両 CPU の試験 PE で CRT、SDK、外部ライブラリなし。関数名・インポート表から参照する KERNEL32 と USER32 は比較用 Windows が個別に提供し、Linux では独自実装を使う。Windows のバイナリ、文字表、ラベル、ソースを収集・再配布しない。
 
-[localeid](../tests/localeid) から始まるロケール、幅変換、序数比較の 16 組も同じ LLVM で生成し、追加の宣言と DEF は公開 API の仕様を基に自作。各 PE のインポートは KERNEL32 のみ。試験に使う入力と表示文は自作で、他のロケールデータや辞書、Windows 部品を加えない。
+[localeid](../tests/localeid) から始まるロケール、幅変換、序数比較の 21 組も同じ LLVM で生成し、追加の宣言と DEF は公開 API の仕様を基に自作。各 PE のインポートは KERNEL32 のみ。試験に使う入力と表示文は自作で、他のロケールデータや辞書、Windows 部品を加えない。
