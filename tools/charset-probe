@@ -5,7 +5,7 @@ for suite in "$@"; do
     defs=pageinfo
     case "$suite" in
         pageinfo|dbcs|charstep|mbedge|wcedge|fallback|pageorder|widewalk|sjisstrict|utfchars|defchars|nlsflags) ;;
-        localeid|lcnames|lcwire|lctext|lcnumber|lcformat|lcansi|lcwidth|lckana|lcvoice|lccase|lcbounds|lcbytes|ordinals|ordfind|pagememory|lcside|lctype|lcneutral|lccomb|lcflags) defs=localeid ;;
+        localeid|lcnames|lcwire|lctext|lcnumber|lcformat|lcansi|lcwidth|lckana|lcvoice|lccase|lcbounds|lcbytes|ordinals|ordfind|pagememory|lcside|lctype|lcneutral|lccomb|lcflags|lctag) defs=localeid ;;
         nlsload) defs=nlsload ;;
         *) exit 2 ;;
     esac

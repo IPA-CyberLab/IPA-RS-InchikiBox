@@ -117,3 +117,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [localeid](../tests/localeid) から始まるロケール、幅変換、序数比較の 21 組も同じ LLVM で生成し、追加の宣言と DEF は公開 API の仕様を基に自作。各 PE のインポートは KERNEL32 のみ。試験に使う入力と表示文は自作で、他のロケールデータや辞書、Windows 部品を加えない。
 
 [負荷試験](../tests/nlsload) の C、DEF と PE も自作 MIT。検証に使う最大長の入力はゲスト命令で初期化する。localeid と pageinfo の自作宣言、同じ監査済みのコンパイラーとリンカーを使用。外部データやライブラリなし。
+
+[lctag](../tests/lctag) は日本語のスクリプト指定とロケール名の照会を組み合わせる。同じ宣言、生成方法による自作 MIT の PE 2 本。

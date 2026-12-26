@@ -29,7 +29,7 @@ $fileProbes = @(
     'fsansi','fsroots','fspaths','finalpath','finalmodes','fsmount','fsdevice','fschar','fstail'
 )
 $nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback','pageorder','widewalk','sjisstrict','utfchars','defchars','nlsflags')
-$localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','lcansi','lcwidth','lckana','lcvoice','lccase','lcbounds','lcbytes','ordinals','ordfind','pagememory','lcside','lctype','lcneutral','lccomb','lcflags','nlsload')
+$localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','lcansi','lcwidth','lckana','lcvoice','lccase','lcbounds','lcbytes','ordinals','ordfind','pagememory','lcside','lctype','lcneutral','lccomb','lcflags','nlsload','lctag')
 $wordProbes = $fileProbes + $nlsProbes + $localeProbes
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += $wordProbes
