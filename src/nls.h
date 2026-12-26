@@ -101,84 +101,32 @@ static unsigned encode_utf16(u32 cp, u8 *out) {
     encode(out + 2, 2, 0xdc00 + (cp & 1023));
     return 2;
 }
-// First pass validates the complete input and determines the output size
-// in API units, including the terminator only for -1 or explicit NULs.
-static u32 convert(int wide, const u64 *arg) {
-    u32 page = arg[0], flags = arg[1], len = arg[3], cap = arg[5];
-    u64 in = arg[2], out = arg[4];
-    if (page == 0 || page == 1)
-        page = profile.ansi;
-    if (page != UTF8 && page != Japanese)
-        fail("unsupported code page", page);
-    if (!len || !in || (int)cap < 0 || (cap && !out) || in == out)
-        return error(87);
-    if (wide && page == UTF8 && (arg[6] || arg[7]))
-        return error(87);
-    if (wide && page == Japanese && arg[6])
-        fail("custom replacement character", arg[6]);
-    unsigned valid = wide ? (page == UTF8 ? 0x80 : 0x400) : 8;
-    if (flags & ~valid)
-        return error(1004);
-    unsigned unit = wide ? 2 : 1;
-    if (len == ~0u) {
-        len = 0;
-        while (len < ConversionLimit && load(in + unit * len, unit))
-            len++;
-        len++;
-    }
-    if (len > ConversionLimit)
-        fail("conversion input quota", len);
-    const u8 *src = access_at(in, len * unit, R);
-    u8 *dest = 0;
-    u32 result = 0, substitution = 0;
-    for (int pass = 0; pass < 2; pass++) {
-        result = 0;
-        for (u32 i = 0; i < len;) {
-            unsigned used;
-            u8 encoded[4];
-            u32 cp = wide           ? decode_utf16(src + 2 * i, len - i, &used)
-                     : page == UTF8 ? decode_utf8(src + i, len - i, &used)
-                                    : decode_sjis(src + i, len - i, &used);
-            if (cp == ~0u) {
-                if (flags & (wide ? 0x80 : 8))
-                    return error(1113);
-                cp = 0xfffd;
-            }
-            i += used;
-            unsigned n = !wide          ? encode_utf16(cp, encoded)
-                         : page == UTF8 ? encode_utf8(cp, encoded)
-                                        : encode_sjis(cp, encoded);
-            if (!n) {
-                if (!(flags & 0x400))
-                    fail("unsupported CP932 best-fit mapping", cp);
-                substitution = 1;
-                encoded[0] = '?';
-                n = 1;
-            }
-            if (pass)
-                for (unsigned j = 0; j < n * (wide ? 1 : 2); j++)
-                    dest[result * (wide ? 1 : 2) + j] = encoded[j];
-            result += n;
-        }
-        if (!cap || pass)
-            break;
-        if (result > cap)
-            return error(122);
-        u64 bytes = (u64)result * (wide ? 1 : 2);
-        if ((out >= in && out - in < len * unit) || (out < in && in - out < bytes))
-            return error(87);
-        dest = access_at(out, bytes, W);
-    }
-    if (wide && arg[7])
-        save(arg[7], 4, substitution);
-    return result;
-}
+#include "codepages.h"
+#include "convert.h"
 static u64 language_api(unsigned id, const u64 *args) {
     switch (id) {
     case ApiMultiByteToWideChar:
         return convert(0, args);
     case ApiWideCharToMultiByte:
         return convert(1, args);
+    case ApiGetCPInfo:
+    case ApiGetCPInfoExA:
+    case ApiGetCPInfoExW:
+        return page_info(id, args);
+    case ApiIsValidCodePage:
+        return installed_page(args[0]);
+    case ApiIsDBCSLeadByte:
+        return japanese_lead(args[0]);
+    case ApiIsDBCSLeadByteEx:
+        return dbcs_lead(args[0], args[1]);
+    case ApiCharNextA:
+    case ApiCharNextExA:
+    case ApiCharNextW:
+    case ApiCharPrevA:
+    case ApiCharPrevExA:
+    case ApiCharPrevW:
+        return step_character(id, args);
+    case ApiGetOEMCP:
     case ApiGetACP:
         return profile.ansi;
     case ApiGetUserDefaultUILanguage:

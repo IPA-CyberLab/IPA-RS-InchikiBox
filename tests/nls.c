@@ -14,7 +14,97 @@ static _Noreturn void fail(const char *s, u64 x) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+#define LANGUAGE(id, ...) language_api(Api##id, (const u64[8]){__VA_ARGS__})
+static void traversal(void) {
+    u64 end = STACK + StackSize;
+    save(end - 4, 4, 0x0081a082);
+    CHECK(LANGUAGE(CharNextA, end - 4) == end - 2);
+    CHECK(LANGUAGE(CharNextA, end - 2) == end - 1);
+    CHECK(LANGUAGE(CharNextA, end - 1) == end - 1);
+    CHECK(LANGUAGE(CharPrevA, end - 4, end - 2) == end - 4);
+    CHECK(LANGUAGE(CharPrevA, end - 4, end - 1) == end - 2);
+    CHECK(LANGUAGE(CharPrevA, end - 2, end - 2) == end - 2);
+    save(end - 2, 2, 0);
+    CHECK(LANGUAGE(CharNextW, end - 2) == end - 2);
+    CHECK(LANGUAGE(CharPrevW, STACK, STACK) == STACK);
+    CHECK(LANGUAGE(CharPrevW, STACK, STACK + 2) == STACK);
+    for (unsigned k = 0; k < 257; ++k) {
+        save(STACK + k, 1, 0x82);
+        CHECK(LANGUAGE(CharPrevA, STACK, STACK + k + 1) == STACK + (k & ~1u));
+        CHECK(LANGUAGE(CharPrevExA, 65001, STACK, STACK + k + 1, 0) == STACK + k);
+    }
+}
+static void codepage_layout(void) {
+    u64 end = STACK + StackSize;
+    u64 e = end - 544;
+    CHECK(LANGUAGE(GetOEMCP, 0) == 932);
+    CHECK(LANGUAGE(GetCPInfo, 0, end - 20) && load(end - 20, 4) == 2);
+    CHECK(LANGUAGE(GetCPInfoExW, 1, 0, e) && load(e + 20, 4) == Japanese);
+    CHECK(load(e + 24, 2) == '9' && load(e + 24 + 10, 2) == 0x65e5);
+    CHECK(LANGUAGE(GetCPInfoExA, 3, 0, end - 284) && load(end - 264, 4) == Japanese);
+    CHECK(load(end - 260, 1) == '9' && load(end - 255, 2) == 0xfa93);
+    CHECK(!LANGUAGE(GetCPInfo, 932, 0) && last_error == 87);
+    for (unsigned i = 0; i <= 255; i++) {
+        u8 b[2] = {i, 0x40};
+        unsigned used;
+        decode_sjis(b, 2, &used);
+        CHECK(LANGUAGE(IsDBCSLeadByte, 0x12340000 | i) == (used == 2));
+        CHECK(LANGUAGE(IsDBCSLeadByteEx, 3, i) == (used == 2));
+        CHECK(!LANGUAGE(IsDBCSLeadByteEx, 65001, i));
+    }
+}
+// Simulate a guest holding two aliases of the same page. Change the source
+// on the first write access to exercise the allocation/commit boundary.
+static u8 alias_data[8];
+static u8 *alias_range(u64 address, u64 width, int access) {
+    if (access == R) {
+        CHECK(address == VIEW_BASE && width == 4);
+    } else {
+        CHECK(access == W && address == VIEW_BASE + ViewStep && width == 2);
+        encode(alias_data, 4, 0x672c65e5);
+    }
+    return alias_data;
+}
+static void conversion_bounds(void) {
+    u64 end = STACK + StackSize;
+    save(STACK, 4, 0x26030041);
+    save(end - 1, 1, '!');
+    CHECK(LANGUAGE(WideCharToMultiByte, 3, 0x400, STACK, 2, STACK + 4, 2, end - 1, STACK + 8) == 2);
+    CHECK(load(STACK + 4, 2) == 0x2141 && load(STACK + 8, 4) == 1);
+    CHECK(LANGUAGE(WideCharToMultiByte, 932, 0x400, STACK, 2, end - 2, 2000000, 0, STACK + 8) == 2);
+    CHECK(load(end - 2, 2) == 0x3f41 && load(STACK + 8, 4) == 1);
+    CHECK(!LANGUAGE(MultiByteToWideChar, 932, 0, end - 2, 2, STACK, 1) && last_error == 122);
+    CHECK(load(STACK, 4) == 0x26030041);
+    save(end - 1, 1, 0x81);
+    CHECK(LANGUAGE(MultiByteToWideChar, 932, 0, end - 1, 1, STACK, 1) == 1 &&
+          load(STACK, 2) == 0x30fb);
+    save(STACK, 2, 0x2041);
+    CHECK(!LANGUAGE(WideCharToMultiByte, 932, 0, STACK, 1, end - 1, 1, 0, 0) && last_error == 50);
+    view_access = alias_range;
+    encode(alias_data, 8, 0xcccccccc00420041ul);
+    CHECK(LANGUAGE(WideCharToMultiByte, UTF8, 0, VIEW_BASE, 2, VIEW_BASE + ViewStep, 6, 0, 0) == 2);
+    CHECK(decode(alias_data, 8) == 0xcccccccc672c4241ul);
+    view_access = 0;
+}
+static void capacity_limit(void) {
+    static u8 source[2 * ConversionLimit], output[3 * ConversionLimit + 1];
+    for (unsigned i = 0; i < ConversionLimit; i++)
+        encode(source + 2 * i, 2, 0x65e5);
+    Conversion c = {source, ConversionLimit, 0x7fffffff, UTF8, 0x80, 1, {'?'}, 1};
+    output[3 * ConversionLimit] = 0x55;
+    Converted r = transcode(&c, output);
+    CHECK(!r.status && r.units == 3 * ConversionLimit && r.written == r.units);
+    CHECK(decode(output + r.units - 3, 4) == 0x55a597e6);
+    c.capacity = 3 * ConversionLimit - 1;
+    output[3 * ConversionLimit - 3] = 0x55;
+    r = transcode(&c, output);
+    CHECK(r.status == 122 && r.written == 3 * ConversionLimit - 3 && output[r.written] == 0x55);
+}
 void boot(void) {
+    capacity_limit();
+    conversion_bounds();
+    traversal();
+    codepage_layout();
     u8 buf[4], out[4];
     unsigned used;
     for (u32 cp = 0; cp <= 0x10ffff; cp++) {

@@ -80,6 +80,9 @@ observe verlayout 96
 observe placement 96
 observe windowstate 96
 observe focus 96
+for name in pageinfo dbcs charstep mbedge wcedge fallback pageorder widewalk sjisstrict utfchars defchars nlsflags; do
+    observe "$name" 96
+done
 observe rtlstrings 96
 observe rtlcodes 96
 observe rtlnums 96
