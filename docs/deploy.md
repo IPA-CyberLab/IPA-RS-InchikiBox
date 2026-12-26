@@ -88,3 +88,5 @@ kubectl -n "$NS" exec "$pod" -c runtime -- /seat --wide snapshot /exchange/priva
 - [fsGroupChangePolicy](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#configure-volume-permission-and-ownership-change-policy-for-pods) は OnRootMismatch。ドライバー側で権限を決める場合もある。状態ファイルは所有者 65532、0600、リンク 1 本、排他ロック、長さと内容の検査に失敗すれば停止する。`seat prepare` は新しい専用ディレクトリを [mkdirat](https://man7.org/linux/man-pages/man2/mkdir.2.html) で作り、親からの setgid 継承を [fchmod](https://man7.org/linux/man-pages/man2/fchmod.2.html) で除いて 0700 を確認する。既存のパスを変更しない。
 
 [tests/pod-desktop](../tests/pod-desktop) は手元で 3 種類の CPU 指定と 3 種類の保存指定を検査する。PE を ConfigMap から復元して元ファイルと比較し、同時に 2 つの表示仲介を起動して文書の保存、他方のボリュームが空のままであること、終了後の状態ファイルの再使用を確かめる。YAML のサーバー側検証、スケジューリング、CNI、CSI、認証、実機上の顧客間隔離は未検証。
+
+`seat export` を使って [管理端末からブラウザーで操作する手順](remote.md#2-本のパイプで離れた表示仲介につなぐ) もある。Pod に受信用 TCP ポートは追加しない。

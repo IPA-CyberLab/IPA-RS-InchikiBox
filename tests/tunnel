@@ -1,0 +1,96 @@
+#!/bin/bash
+# Store only self-made fixtures and measure bytes at the administrator's pipe.
+set -euo pipefail
+tools/preflight build/inchiki build/seat
+(cd tests/gui && sha256sum -c --quiet SHA256SUMS)
+tmp=$(mktemp -d)
+host=$tmp/host
+desk=$tmp/client
+mkdir -m700 "$host" "$desk"
+cleanup() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || true; done
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+full() {
+    # compact all-black RLE frame, two runs of 16384 and 14336 pixels.
+    printf 'IB\1\1\12\0\0\0\1\0\0\0\377\177\0\0\0\377\167\0\0\0'
+}
+reject() {
+    if build/seat import "$desk" >"$tmp/out" 2>"$tmp/error"; then exit 1; fi
+    grep -qF "$1" "$tmp/error"
+    [[ ! -e $desk/display && ! -s $tmp/out ]]
+}
+reject 'incomplete remote' </dev/null
+full | build/seat import "$desk" >"$tmp/out"
+[[ ! -e $desk/display && ! -s $tmp/out ]]
+full | head -c20 | reject 'incomplete remote'
+{ full; full; } | reject 'invalid display header'
+printf 'IB\1\1\2\0\0\0\1\0\0\0\377\377' | reject 'invalid remote update'
+printf 'IB\1\2\2\0\0\0\1\0\0\0\377\230' | reject 'invalid display header'
+if full | build/seat --wide import "$desk" 2>"$tmp/error"; then exit 1; fi
+grep -qF 'invalid display header' "$tmp/error"
+if build/seat --notify import "$desk" </dev/null 2>"$tmp/error"; then exit 1; fi
+grep -qF 'usage' "$tmp/error"
+mkfifo "$tmp/keys" "$tmp/pixels" "$tmp/ready"
+build/seat --notify serve "$host" build/inchiki tests/gui/{x86_64,aarch64}-interactive.exe >"$tmp/ready" &
+seat=$!
+read -r ready <"$tmp/ready"
+[[ $ready == R ]]
+pixel() {
+    od -An -tx1 -j"$((14+3*(320*45+$1)))" -N3 "$tmp/frame" | tr -d ' \n'
+}
+await_frame() {
+    for _ in {1..200}; do
+        if [[ -S $1/display ]] && build/seat snapshot "$1" >"$tmp/frame" 2>"$tmp/error" &&
+           [[ $(stat -c%s "$tmp/frame") == 92174 && $(pixel 80) == "$2" && $(pixel 240) == "$3" ]]; then
+            return
+        fi
+        sleep 0.01
+    done
+    cat "$tmp/error" >&2
+    exit 1
+}
+connect() {
+    build/seat export "$host" <"$tmp/keys" >"$tmp/pixels" &
+    exporter=$!
+    tee "$tmp/wire" <"$tmp/pixels" | build/seat import "$desk" >"$tmp/keys" &
+    importer=$!
+}
+await_frame "$host" ff7a43 ff7a43
+cp "$tmp/frame" "$tmp/expected"
+connect
+await_frame "$desk" ff7a43 ff7a43
+cmp "$tmp/frame" "$tmp/expected"
+first=$(stat -c%s "$tmp/wire")
+((first>12 && first<92174))
+printf '0B\nq\n' | build/seat terminal "$desk" >/dev/null
+await_frame "$desk" 2ab1cb ff7a43
+cp "$tmp/frame" "$tmp/changed"
+second=$(($(stat -c%s "$tmp/wire")-first))
+((second>12 && second<92174))
+[[ $(od -An -tu1 -j3 -N1 "$tmp/wire") -eq 1 ]]
+[[ $(od -An -tu1 -j"$((first+3))" -N1 "$tmp/wire") -eq 2 ]]
+kill "$exporter"
+if wait "$exporter"; then exit 1; else [[ $? == 143 ]]; fi
+wait "$importer"
+[[ ! -e $desk/display ]]
+await_frame "$host" 2ab1cb ff7a43
+cmp "$tmp/frame" "$tmp/changed"
+if printf '\300\0\0' | build/seat export "$host" >/dev/null 2>"$tmp/error"; then exit 1; fi
+grep -qF 'incomplete input record' "$tmp/error"
+await_frame "$host" 2ab1cb ff7a43
+connect
+await_frame "$desk" 2ab1cb ff7a43
+cmp "$tmp/frame" "$tmp/changed"
+[[ $(od -An -tu1 -j3 -N1 "$tmp/wire") -eq 1 ]]
+[[ $(od -An -tu4 -j8 -N4 "$tmp/wire") -eq 1 ]]
+printf '\1B' | build/seat attach "$desk" >/dev/null
+await_frame "$desk" 2ab1cb 2ab1cb
+printf '0!\n1!\n' | build/seat terminal "$desk" >/dev/null
+wait "$seat"
+wait "$exporter"
+wait "$importer"
+[[ ! -e $host/display && ! -e $desk/display ]]
+printf 'compact tunnel full=%s delta=%s P6=92174 recovered after lost connection\n' "$first" "$second"

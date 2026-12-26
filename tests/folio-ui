@@ -12,18 +12,42 @@ cleanup() {
     rm -rf "$dir"
 }
 trap cleanup EXIT
+mode=${1:-direct}
+host=$dir
+if [[ $mode == tunnel ]]; then
+    host=$dir/host
+    mkdir -m700 "$host"
+    mkfifo "$dir/keys" "$dir/pixels"
+else
+    [[ $mode == direct ]]
+fi
 mkdir -p build/folio-check
 declare -A expected
 while read -r digest path; do expected[$path]=$digest; done <tests/folio/frames.sha256
 start() {
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
-    build/seat --wide --interactive --notify serve "$dir" build/inchiki "tests/folio/$left.exe" \
+    build/seat --wide --interactive --notify serve "$host" build/inchiki "tests/folio/$left.exe" \
         "tests/folio/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
     seat=$!
     local ready
     read -r ready <"$dir/ready"
     unlink "$dir/ready"
-    [[ $ready == R && -S $dir/display ]]
+    [[ $ready == R && -S $host/display ]]
+    if [[ $mode == tunnel ]]; then
+        build/seat --wide export "$host" <"$dir/keys" >"$dir/pixels" &
+        exporter=$!
+        build/seat --wide import "$dir" >"$dir/keys" <"$dir/pixels" &
+        importer=$!
+        ready=
+        for _ in {1..200}; do
+            if [[ -S $dir/display ]] && build/seat --wide ready "$dir" 2>/dev/null; then
+                ready=R
+                break
+            fi
+            sleep 0.01
+        done
+        [[ $ready == R ]]
+    fi
     build/seat --wide web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
     server=$!
     exec 9>"$dir/stop" 6<"$dir/credentials"
@@ -47,6 +71,11 @@ stop() {
     exec 9>&-
     printf '\0\033\1\033' | build/seat --wide attach "$dir" >/dev/null
     wait "$seat"
+    if [[ $mode == tunnel ]]; then
+        wait "$exporter"
+        wait "$importer"
+        [[ ! -e $host/display ]]
+    fi
     [[ ! -e $dir/display && ! -e $dir/web ]]
 }
 expect_frame() {
@@ -144,6 +173,6 @@ for left in x86_64 aarch64; do
     expect_frame second
     stop
     build/dirunit "$volume"
-    echo "folio $left + $right passed (updates, selection, conflict, two documents, restart)"
+    echo "folio $mode $left + $right passed (updates, selection, conflict, two documents, restart)"
 done
 (cd build/folio-check && sha256sum -c --quiet ../../tests/folio/frames.sha256)

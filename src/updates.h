@@ -1,3 +1,4 @@
+#pragma once
 #include "encoding.h"
 // Lossless RGB24. All inputs are complete, validated P6 frames from one
 // display. A new viewer starts at serial 1 with no reference pixels.

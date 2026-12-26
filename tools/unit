@@ -2,7 +2,7 @@
 set -euo pipefail
 tools/toolchain
 mkdir -p build
-for name in cpu objects nls dates dirty drawlist surfaces rows mailbox localwait systems boundary typing measure profile arena envunit dirunit kana bits ieee floatops keys parallel scm frames vectored mapping child irp volumeimage input web pipequeue; do
+for name in cpu objects nls dates dirty drawlist surfaces rows restore mailbox localwait systems boundary typing measure profile arena envunit dirunit kana bits ieee floatops keys parallel scm frames vectored mapping child irp volumeimage input web pipequeue; do
     out=build/$name
     if [[ $name == nls ]]; then out=build/nls-test; fi
     if [[ $name == parallel ]]; then out=build/lanes; fi

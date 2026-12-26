@@ -5,6 +5,7 @@
 #include "input.h"
 #include "utf8.h"
 #include "rows.h"
+#include "restore.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
 static int interactive;
@@ -66,12 +67,22 @@ static long start(char **args, int *keys, int *pixels) {
     return pid;
 }
 static _Noreturn void relay(int listener, char **args) {
-    int keys, pixels, client = -1;
-    long pid = start(args, &keys, &pixels);
-    u8 key[4];
+    // A local desktop uses private pipes. A remote session uses the two
+    // ends supplied by a trusted administrator, with no local child.
+    int keys = 1, pixels = 0, client = -1;
+    long pid = args ? start(args, &keys, &pixels) : 0;
+    unsigned header = !args ? UpdateHeader : wide_screen ? RowHeader : FrameSize;
+    // A lost pipe should reach die() and unlink the owned socket. Change
+    // the signal mask only after starting the child.
+    enum { BlockSignals = Audit == 0xc000003e ? 14 : 135 };
+    u64 mask = 1u << (13 - 1);
+    if (sys(BlockSignals, 0, (long)&mask, 0, sizeof mask, 0))
+        die("signal mask");
+    u8 key[4], outgoing[4];
+    unsigned queued = 0;
     unsigned held = 0, last_slot = 0;
     unsigned fill = 0, offset = FrameSize, partial = 0, dirty = 0, have = 0;
-    unsigned expected = wide_screen ? RowHeader : FrameSize;
+    unsigned expected = header;
     u32 serial = 1;
     if (wide_screen)
         memcpy(latest, ppm_header(), PpmHeader);
@@ -82,10 +93,13 @@ static _Noreturn void relay(int listener, char **args) {
             memcpy(sending, latest, FrameSize);
             dirty = offset = 0;
         }
+        // Keep draining display traffic even with a full input pipe. Only
+        // one serialized record may be pending in this direction.
         PollFd p[] = {{pixels, Input, 0},
                       {listener, Input, 0},
-                      {client, Input | (offset < FrameSize ? Output : 0), 0}};
-        wait_io(p, 3);
+                      {queued ? -1 : client, Input | (offset < FrameSize ? Output : 0), 0},
+                      {queued ? keys : -1, Output, 0}};
+        wait_io(p, 4);
         if (p[0].ready) {
             long n = io(Read, pixels, incoming + fill, expected - fill);
             if (n < 0)
@@ -93,16 +107,18 @@ static _Noreturn void relay(int listener, char **args) {
             if (!n)
                 break;
             fill += n;
-            if (wide_screen && fill == RowHeader) {
-                expected = row_length(incoming, serial);
+            if ((!args || wide_screen) && fill == header) {
+                expected = args ? row_length(incoming, serial) : update_length(incoming, serial);
                 if (!expected)
                     die("invalid display header");
             }
             if (fill == expected) {
-                if (wide_screen) {
+                if (!args) {
+                    if (!restore_frame(latest, incoming, expected, serial++))
+                        die("invalid remote update");
+                } else if (wide_screen) {
                     if (!apply_rows(latest + PpmHeader, incoming, expected, serial++))
                         die("invalid display update");
-                    expected = RowHeader;
                 } else {
                     validate(incoming);
                     u8 *swap = latest;
@@ -111,6 +127,7 @@ static _Noreturn void relay(int listener, char **args) {
                 }
                 have = dirty = 1;
                 fill = 0;
+                expected = header;
             }
         }
         int detach = 0;
@@ -122,9 +139,11 @@ static _Noreturn void relay(int listener, char **args) {
             else if ((partial += n) == input_size(key[0])) {
                 if (!valid_record(key))
                     detach = 1;
-                else if (!emit(keys, key, partial))
-                    die("desktop input");
-                else if (partial == 4 && key[0] < TextRecord) {
+                else {
+                    memcpy(outgoing, key, partial);
+                    queued = partial;
+                }
+                if (!detach && partial == 4 && key[0] < TextRecord) {
                     if (!held)
                         last_slot = key[0];
                     if (pointer_action(key) == LeftDown)
@@ -152,15 +171,21 @@ static _Noreturn void relay(int listener, char **args) {
         }
         if (detach) {
             if (held) {
-                u8 cancel[4] = {last_slot, CancelPointer, 0, 0};
-                if (!emit(keys, cancel, sizeof cancel))
-                    die("cancel pointer");
+                outgoing[0] = last_slot;
+                outgoing[1] = CancelPointer;
+                outgoing[2] = outgoing[3] = 0;
+                queued = 4;
                 held = 0;
             }
             call(Close, client, 0, 0);
             client = -1;
             partial = 0;
             offset = FrameSize;
+        }
+        if (p[3].ready) {
+            if (!(p[3].ready & Output) || !emit(keys, outgoing, queued))
+                die("desktop input");
+            queued = 0;
         }
         if (p[1].ready) {
             int next = sys(Accept4, listener, 0, 0, Cloexec | Nonblock, 0);
@@ -177,6 +202,11 @@ static _Noreturn void relay(int listener, char **args) {
         }
     }
     remove_socket();
+    if (!pid) {
+        if (!have || fill)
+            die("missing or incomplete remote frame");
+        quit(0);
+    }
     int status = 0;
     if (call(Wait4, pid, &status, 0) != pid || fill || (status & 127))
         die("desktop failed");
@@ -267,11 +297,12 @@ static void terminal_text(int fd, unsigned slot, const u8 *line, unsigned length
     if (bytes && io(SendTo, fd, batch, bytes) != bytes)
         die("send text");
 }
-static _Noreturn void viewer(int fd, int ascii, int once) {
+static _Noreturn void viewer(int fd, int ascii, int once, int packed_output) {
     unsigned fill = 0, nkey = 0, displayed = 0, focus = 0;
     u8 key[4];
     u8 line[TextBatch * 3];
     unsigned text = 0, length = 0;
+    u32 sequence = 1;
     for (;;) {
         PollFd p[] = {{fd, Input, 0}, {once ? -1 : 0, Input, 0}};
         wait_io(p, 2);
@@ -286,12 +317,20 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
                 validate(incoming);
                 if (once == 2)
                     quit(0);
-                if (ascii) {
+                if (packed_output) {
+                    if (!sequence)
+                        die("display sequence exhausted");
+                    unsigned bytes =
+                        encode_frame(sending, incoming, displayed ? latest : 0, sequence++);
+                    if (!emit(1, sending, bytes))
+                        die("remote output");
+                }
+                if (ascii || packed_output) {
                     u8 *swap = latest;
                     latest = incoming;
                     incoming = swap;
                 }
-                if (!(ascii ? terminal(focus) : emit(1, incoming, FrameSize)))
+                if (!packed_output && !(ascii ? terminal(focus) : emit(1, incoming, FrameSize)))
                     die("output");
                 if (once)
                     quit(0);
@@ -379,13 +418,16 @@ void boot(long *a) {
         passed == 3 && equal(argv[1], "ready") ? 2 : passed == 3 && equal(argv[1], "snapshot");
     int prepare = passed == 3 && !wide_screen && equal(argv[1], "prepare");
     int browser = passed == 4 && equal(argv[1], "web");
-    if ((!serve && (notify || interactive)) || (!prepare && !serve && !browser && !ascii && !once &&
-                                                !(passed == 3 && equal(argv[1], "attach"))))
+    int remote = passed == 3 && equal(argv[1], "import");
+    int packed_output = passed == 3 && equal(argv[1], "export");
+    int attach = passed == 3 && equal(argv[1], "attach");
+    if ((!serve && (notify || interactive)) ||
+        !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
         die("usage: seat [--wide] [--notify] [--interactive] serve DIR ./inchiki LEFT.exe "
             "RIGHT.exe [font.ibf] "
             "[--state FILE] "
             "| seat [--wide] "
-            "terminal|ready|snapshot|attach "
+            "terminal|ready|snapshot|attach|import|export "
             "DIR | seat [--wide] web DIR LOCAL_PORT | seat prepare VOLUME");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
@@ -395,7 +437,7 @@ void boot(long *a) {
         prepare_directory(argv[2]);
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
-    unsigned count = serve || browser ? 3 : ascii ? 2 : 1;
+    unsigned count = serve || browser || remote || packed_output ? 3 : ascii ? 2 : 1;
     unsigned input_bytes = serve && wide_screen ? RowLimit : FrameSize;
     long base = sys(Map, 0, input_bytes + (count - 1) * FrameSize, 3, 0x22, -1);
     if (base <= 0)
@@ -407,11 +449,13 @@ void boot(long *a) {
         sending = latest + FrameSize;
     if (browser)
         web(argv[2], argv[3]);
-    int fd = endpoint(argv[2], serve);
+    int fd = endpoint(argv[2], serve || remote);
     // The path is visible before listen. Announce only after listen succeeds.
     if (notify && !emit(1, "R\n", 2))
         die("listen notification");
     if (serve)
         relay(fd, argv + 3);
-    viewer(fd, ascii, once);
+    if (remote)
+        relay(fd, 0);
+    viewer(fd, ascii, once, packed_output);
 }

@@ -90,3 +90,36 @@ wait "$relay"
 `seat --wide serve` はブローカーから表示仲介までの専用パイプに [IBR1](../src/rows.h) を使う。直前に公開した左右の画面を別々に追跡し、送信元の領域に限り各行で先頭と末尾の変化の間を 16 バイト単位で送る。受信側は通し番号、所有側、長さ、行の順序、範囲を確認してから反映する。最大 591,376 バイト、変化なしは 16 バイト。片側が途中まで描いた内容は相手の更新で表示されない。
 
 外部の `--desktop-wide`、`snapshot` と `attach` は従来どおり 1,179,664 バイトの P6 を返し、ブラウザー向けの画面転送にも変更はない。ブローカーと表示仲介は同じ版を使う。[受信テスト](../tests/rows.c) は破損した末尾で直前の画面が変化しないことも検査する。`tests/rowstream` で実際に流れたバイト数を取得できる。手元の x86-64 で「新規」の押下・解放はそれぞれ 5,952 バイトだった。ボタンとフォントに依存する値であり、全面更新や外部通信の帯域には適用できない。
+
+## 2 本のパイプで離れた表示仲介につなぐ
+
+Linux の管理端末で動く `seat import` は、標準入力から上記の IB 画像列を受け取り、専用の Unix ソケット `display` を公開します。表示用の `seat web` や `seat terminal` をそのまま接続できます。標準出力は入力レコード専用です。実行側の `seat export` は 2 本のパイプを逆向きに使い、1 画面目を単独で復元できる形で送ります。両端で同じ版と画面サイズを使います。
+
+[Pod を開始](deploy.md#同じ-pod-で-2-種類の-pe-を操作する)し、ほかの端末を切断してから、管理端末の Bash で次のように接続します。`NS` と `pod` は起動に使ったものです。権限を確認した管理者が [kubectl exec v1.38](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/) を使用します。TTY を付けたり標準エラーを混ぜたりしないでください。
+
+```bash
+set -euo pipefail
+umask 077
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+mkfifo "$dir/keys" "$dir/pixels"
+kubectl -n "$NS" exec -i "$pod" -c runtime -- /seat --wide export /exchange/private \
+    <"$dir/keys" >"$dir/pixels" &
+transport=$!
+build/seat --wide import "$dir" >"$dir/keys" <"$dir/pixels" &
+receiver=$!
+ready=
+for _ in {1..300}; do
+    if [[ -S $dir/display ]] && build/seat --wide ready "$dir" 2>/dev/null; then ready=yes; break; fi
+    kill -0 "$transport" "$receiver"
+    sleep 0.05
+done
+[[ $ready == yes ]]
+build/seat --wide web "$dir" 8841
+```
+
+手元から管理端末の `$dir/web` に冒頭と同じ SSH 転送でつなぎます。管理端末だけで試す場合、`web` の行で `build/seat --wide terminal "$dir"` も使えます。閲覧を閉じても `import` と `export` は動き、再接続した人には最後の完成画面を返します。保存後に両方の PE を閉じてから `wait "$transport"` と `wait "$receiver"` で終了を確認します。通信だけを切る場合は起動した `kubectl` ジョブを終了し、Pod 側の接続解放を確認して、新しい専用ディレクトリから接続し直します。不要になった FIFO と専用ディレクトリは片付けてください。
+
+- パイプ自体に認証・暗号化機能はありません。管理端末、API サーバー、転送路と端点を信頼する試験です。顧客に管理用の秘密情報や Pod への直接アクセスを渡しません。
+- [受信処理](../src/restore.h)は長さ、解像度、連番、各レコードと総画素数を検証してから前の画面に反映します。入力の待ち行列は 1 レコードだけです。書き込み待ちにも画像受信を続けます。中継で [SIGPIPE をブロック](https://man7.org/linux/man-pages/man2/sigprocmask.2.html)し、[パイプ](https://man7.org/linux/man-pages/man7/pipe.7.html)のエラー時にソケットを片付けます。強制終了では残る場合があります。Linux v6.12 の [x86-64](https://github.com/torvalds/linux/blob/v6.12/arch/x86/entry/syscalls/syscall_64.tbl) と [asm-generic](https://github.com/torvalds/linux/blob/v6.12/include/uapi/asm-generic/unistd.h) の番号を確認しました。
+- `tools/host && tools/unit && tests/tunnel && tests/folio-ui tunnel` で同じホスト上のパイプ、実プロセス、Unix ソケットを使います。切断時の編集中の画面、ポインタの解除、再接続と保存内容を検査します。実際の kubectl、SSH、ユーザーのブラウザーを通した動作と遅延は未検証です。
