@@ -1,0 +1,11 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetACP
+GetUserDefaultUILanguage
+GetSystemDefaultLangID
+GetUserDefaultLCID
+GetUserDefaultLocaleName
+MultiByteToWideChar
+WideCharToMultiByte
+GetLastError
+ExitProcess

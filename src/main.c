@@ -3,6 +3,7 @@
 #include "broker.h"
 #include "memory.h"
 #include "nt.h"
+#include "nls.h"
 #include "files.h"
 #include "pe.h"
 #include "flags.h"

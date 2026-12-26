@@ -61,6 +61,19 @@ void boot(void) {
     pc = exe.va;
     step_arm();
     CHECK(!zero && !negative && !overflow && !carry);
+    pc = exe.va;
+    reg[0] = ~0ul;
+    encode(exe.bytes, 4, 0x12003c08);
+    step_arm();
+    CHECK(reg[8] == 65535);
+    pc = exe.va;
+    reg[31] = STACK;
+    save(STACK + 48, 8, 0x123456789abcdef0ul);
+    encode(exe.bytes, 4, 0xfd401be0);
+    encode(exe.bytes + 4, 4, 0x9e660008);
+    step_arm();
+    step_arm();
+    CHECK(reg[8] == 0x123456789abcdef0ul);
     arm = 0;
     CHECK(arithmetic(0, 1, 4, 1, 1) == 0xffffffff && carry && negative);
     CHECK(arithmetic(255, 1, 1, 0, 1) == 0 && zero && carry && parity);
@@ -74,6 +87,18 @@ void boot(void) {
     encode(exe.bytes, 5, 0x1023d); // cmp eax, WAIT_TIMEOUT
     step_x64();
     CHECK(zero && !carry && reg[0] == 258);
+    pc = exe.va;
+    reg[0] = 0xff000411;
+    encode(exe.bytes, 4, 0x04113d66);
+    step_x64();
+    CHECK(zero);
+    pc = exe.va;
+    reg[4] = STACK;
+    encode(exe.bytes, 3, 0xc0570f);
+    encode(exe.bytes + 3, 5, 0x302444110ful);
+    step_x64();
+    step_x64();
+    CHECK(!load(STACK + 48, 8) && !load(STACK + 56, 8));
     exe.modes[1] = R | W;
     encode(exe.bytes + Page - 2, 4, 0x78563412);
     CHECK(load(exe.va + Page - 2, 4) == 0x78563412);

@@ -10,6 +10,7 @@ static Module exe, library, *current = &exe;
 static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
 static int arm;
+static u8 vectors[32][16];
 static u64 decode(const u8 *p, unsigned n) {
     u64 x = 0;
     for (unsigned i = 0; i < n; i++)

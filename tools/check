@@ -6,10 +6,12 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki
-tools/audit build/inchiki build/cpu build/measure build/objects
+tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
+(cd tests/nls && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/nls/$guest.exe"; done
 tests/negative
 timeout 20 tests/interop
 timeout 30 tests/shared

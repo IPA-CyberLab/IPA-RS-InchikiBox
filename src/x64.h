@@ -44,11 +44,18 @@ static void push(u64 x) {
 }
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
+    int word = op == 0x66;
+    if (word)
+        op = fetch(1);
     if (op >= 0x40 && op <= 0x4f) {
         rex = op;
         op = fetch(1);
     }
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
+    if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83)))
+        fail("unsupported x64 16-bit instruction", op);
+    if (word)
+        w = 2;
     if (op >= 0x50 && op <= 0x57) {
         push(reg[id]);
         return;
@@ -81,7 +88,7 @@ static void step_x64(void) {
     }
     if (op == 0x3d || op == 0x3c) {
         unsigned bytes = op == 0x3c ? 1 : w;
-        u64 immediate = bytes == 1 ? fetch(1) : sext(fetch(4), 32);
+        u64 immediate = bytes <= 2 ? fetch(bytes) : sext(fetch(4), 32);
         arithmetic(reg[0], immediate, bytes, 1, 1);
         return;
     }
@@ -89,7 +96,7 @@ static void step_x64(void) {
         arithmetic(reg[0] & fetch(1), 0, 1, 0, 1);
         return;
     }
-    // Reject system, SIMD, atomic and other unknown opcodes before operand access.
+    // Reject system, unsupported SIMD, atomic and other unknown opcodes before operand access.
     if ((op & ~15u) != 0x190) {
         switch (op) {
         case 0x01:
@@ -98,6 +105,7 @@ static void step_x64(void) {
         case 0x2b:
         case 0x31:
         case 0x39:
+        case 0x3a:
         case 0x3b:
         case 0x80:
         case 0x81:
@@ -111,6 +119,8 @@ static void step_x64(void) {
         case 0xc7:
         case 0xf7:
         case 0xff:
+        case 0x157:
+        case 0x111:
         case 0x1b6:
             break;
         default:
@@ -119,12 +129,28 @@ static void step_x64(void) {
     }
     unsigned byte = fetch(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
     Operand dst = modrm(byte, rex);
+    if (word && ext != 7)
+        fail("unsupported x64 word operation", op);
+    if (op == 0x157 || op == 0x111) {
+        if (dst.rip)
+            dst.addr += pc;
+        if (op == 0x157 && dst.memory && dst.addr % 16)
+            fail("unaligned XORPS", dst.addr);
+        u8 *other = dst.memory ? access_at(dst.addr, 16, op == 0x157 ? R : W) : vectors[dst.id];
+        for (unsigned i = 0; i < 16; i++) {
+            if (op == 0x157)
+                vectors[src][i] ^= other[i];
+            else
+                other[i] = vectors[src][i];
+        }
+        return;
+    }
     int setcc = (op & ~15u) == 0x190;
-    if (op == 0x80 || op == 0x88 || op == 0x8a || setcc)
+    if (op == 0x3a || op == 0x80 || op == 0x88 || op == 0x8a || setcc)
         w = 1;
     if (!rex && ((w == 1 || op == 0x1b6) && !dst.memory && dst.id >= 4))
         fail("unsupported high byte", op);
-    if (!rex && (op == 0x88 || op == 0x8a) && src >= 4)
+    if (!rex && (op == 0x3a || op == 0x88 || op == 0x8a) && src >= 4)
         fail("high byte source", op);
     if (op == 0xff && ext == 2)
         w = 8;
@@ -133,7 +159,7 @@ static void step_x64(void) {
     if (op == 0x80 || op == 0x83)
         rhs = sext(fetch(1), 8);
     if (op == 0x81 || op == 0xc7)
-        rhs = sext(fetch(4), 32);
+        rhs = word ? fetch(2) : sext(fetch(4), 32);
     if (dst.rip)
         dst.addr += pc;
     if (setcc) {
@@ -173,7 +199,7 @@ static void step_x64(void) {
         reg[2] = dividend % lhs;
         return;
     }
-    if (op == 0x03 || op == 0x2b || op == 0x3b) {
+    if (op == 0x03 || op == 0x2b || op == 0x3a || op == 0x3b) {
         u64 x = lhs;
         lhs = rhs;
         rhs = x;
@@ -199,6 +225,7 @@ static void step_x64(void) {
             kind = 6;
             break;
         case 0x39:
+        case 0x3a:
         case 0x3b:
             kind = 7;
             break;

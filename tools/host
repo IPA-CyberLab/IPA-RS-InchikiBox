@@ -2,6 +2,7 @@
 set -euo pipefail
 tools/toolchain
 mkdir -p build
+install -m644 LICENSE THIRD_PARTY_NOTICES build/
 arch=${1:-$(uname -m)}
 case $arch in x86_64|aarch64) ;; *) exit 1;; esac
 clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack src/main.c -o build/inchiki-"$arch"

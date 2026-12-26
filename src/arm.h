@@ -104,15 +104,22 @@ static void step_arm(void) {
             result |= zr(d) & ~(65535ul << shift);
     } else if ((op & 0x7fe0fc00) == 0x2a000000)
         result = a | b;
-    else if ((op & 0xffc00000) == 0x32000000) {
-        // ORR W immediate, 32-bit element (no replication).
+    else if ((op & 0xdfc00000) == 0x12000000) {
+        // AND or ORR W immediate, 32-bit element (no replication).
         unsigned ones = (op >> 10) & 63;
         if (ones >= 31)
             fail("unsupported logical immediate", op);
         unsigned rotate = m;
         u32 bits = (2u << ones) - 1;
-        result = a | (bits >> rotate) | (bits << ((-rotate) & 31));
+        bits = (bits >> rotate) | (bits << ((-rotate) & 31));
+        result = op & (1u << 29) ? a | bits : a & bits;
         sp = 1;
+    } else if ((op & 0xffc00000) == 0xfd400000) {
+        encode(vectors[d], 8, load(reg[n] + 8 * ((op >> 10) & 4095), 8));
+        encode(vectors[d] + 8, 8, 0);
+        return;
+    } else if ((op & 0xfffffc00) == 0x9e660000) {
+        result = decode(vectors[n], 8);
     } else if ((op & 0x3fe00410) == 0x3a400000) {
         if (condition((op >> 12) & 15)) {
             arithmetic(a, (op & 0x800) ? m : b, w, (op >> 30) & 1, 1);

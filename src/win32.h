@@ -56,21 +56,31 @@ static void gateway(void) {
     unsigned id = (pc - GATE) / 16;
     if ((pc & 15) || !(imports & (1u << id)))
         fail("unbound import", pc);
+    static const u8 arity[] = {1, 5, 5, 1, 1, 0, 1, 7, 4, 1, 1, 2, 6, 8, 0, 0, 0, 0, 2};
+    _Static_assert(sizeof arity == ApiCount, "missing API arity");
+    u64 a[8] = {0}, sp = reg[4];
     if (arm) {
         if (reg[31] & 15)
             fail("ARM64 SP alignment", reg[31]);
-        reg[0] = id == 7 ? create_file(reg[0], reg[1], reg[2], reg[3], reg[4], reg[5], reg[6])
-                         : invoke(id, reg[0], reg[1], reg[2], reg[3], reg[4]);
-        pc = reg[30];
+        for (unsigned i = 0; i < arity[id]; i++)
+            a[i] = reg[i];
     } else {
-        u64 sp = reg[4];
         if ((sp & 15) != 8)
             fail("x64 RSP alignment", sp);
         access_at(sp, 40, R);
-        u64 fifth = (id == 1 || id == 2) ? load(sp + 40, 8) : 0;
-        reg[0] = id == 7 ? create_file(reg[1], reg[2], reg[8], reg[9], load(sp + 40, 4),
-                                       load(sp + 48, 4), load(sp + 56, 8))
-                         : invoke(id, reg[1], reg[2], reg[8], reg[9], fifth);
+        const unsigned ids[] = {1, 2, 8, 9};
+        for (unsigned i = 0; i < arity[id]; i++)
+            a[i] = i < 4 ? reg[ids[i]] : load(sp + 8 * (i + 1), 8);
+    }
+    if (id >= 12)
+        reg[0] = language_api(id, a);
+    else if (id == 7)
+        reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    else
+        reg[0] = invoke(id, a[0], a[1], a[2], a[3], a[4]);
+    if (arm)
+        pc = reg[30];
+    else {
         pc = load(sp, 8);
         reg[4] += 8;
     }

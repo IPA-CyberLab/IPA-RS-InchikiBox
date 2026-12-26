@@ -19,10 +19,14 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file') {
+foreach ($opt in '0','z','file','nls') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -eq "file") { $folder = "tests/file"
+        $name = "$guest.exe"
+    }
+    if ($opt -eq "nls") {
+        $folder = "tests/nls"
         $name = "$guest.exe"
     }
     $path = (Resolve-Path "$folder/$name").Path
@@ -35,6 +39,13 @@ foreach ($opt in '0','z','file') {
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'nls') {
+            $p = Start-Process -FilePath $path -NoNewWindow -PassThru
+            if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'NLS timeout' }
+            if ($p.ExitCode -ne 0) { throw "NLS step $($p.ExitCode)" }
+            Write-Host "$guest NLS $hash passed"
+            continue
         }
         if ($opt -eq 'file') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-')
