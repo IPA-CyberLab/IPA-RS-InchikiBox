@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/paint
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/gui/kernel32.def -l "build/paint/$arch-kernel32.lib"
+    for dll in user32 gdi32; do
+        llvm-dlltool -m "$m" -d "tests/paint/$dll.def" -l "build/paint/$arch-$dll.lib"
+    done
+    out=build/paint/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/paint/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" "$out"-{user32,gdi32,kernel32}.lib
+done
+(cd build/paint && sha256sum *.exe >SHA256SUMS)
+cmp tests/paint/SHA256SUMS build/paint/SHA256SUMS
