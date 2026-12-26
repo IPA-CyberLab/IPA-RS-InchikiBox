@@ -25,6 +25,7 @@ static void link_system(unsigned module, int pinned) {
     Module *m = systems + module;
     if (!m->va) {
         m->va = SYSTEM_START + module * SystemSpan;
+        m->extent = SystemSpan;
         for (unsigned i = 0; i < SystemSpan / Page; i++)
             m->modes[i] = i >= SystemText / Page && i < SystemData / Page ? R | X : R;
         if (m->bytes)

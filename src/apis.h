@@ -16,6 +16,7 @@ enum {
     AddressCall,
     OnceCall,
     ModuleCall,
+    InspectionCall,
     ServiceCall,
     UnwindCall,
     ExceptionCall,

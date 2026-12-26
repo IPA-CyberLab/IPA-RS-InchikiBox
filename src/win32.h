@@ -157,6 +157,9 @@ static void gateway(void) {
     case ModuleCall:
         reg[0] = module_api(id, a);
         break;
+    case InspectionCall:
+        reg[0] = inspect_module(id, a);
+        break;
     case ScheduleCall:
         if ((id == ApiGetThreadId || id == ApiGetExitCodeThread || id == ApiResumeThread) &&
             a[0] >= FirstFile && a[0] < FirstFile + 4 * OpenCount)

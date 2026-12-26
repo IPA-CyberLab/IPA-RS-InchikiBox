@@ -15,6 +15,10 @@ static unsigned incoming_length;
 #define TEB TEB_AT(running)
 #define PEB (MAIN_TEB + 0x2000ul)
 #define STATIC_TLS (TEB + 0x4000ul)
+#define LOADER_DATA (STACK + 0x30000ul)
+enum { LoaderSpan = 3 * Page };
+static u8 *loader_bytes;
+static void (*render_loader)(void);
 #include "viewlayout.h"
 typedef struct {
     unsigned length, rights;
@@ -29,7 +33,7 @@ static u8 *extra_stack;
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va, entry, dir[16], size[16];
-    u32 functions_rva, function_count;
+    u32 functions_rva, function_count, extent;
     unsigned dependencies[LibraryLimit], dependency_count;
 } Module;
 static Module exe, libraries[LibraryLimit], *current = &exe;
@@ -89,6 +93,12 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - MAIN_TEB;
     if (!(mode & X) && off < sizeof environment && n <= sizeof environment - off)
         return environment + off;
+    off = addr - LOADER_DATA;
+    if (loader_bytes && !(mode & X) && off < LoaderSpan && n <= LoaderSpan - off) {
+        if (render_loader)
+            render_loader();
+        return loader_bytes + off;
+    }
     off = addr - AUX_STACK;
     if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
         unsigned index = off / STRIDE + 1;

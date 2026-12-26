@@ -169,6 +169,8 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         if (!i || (thread_memory & (1u << i)))
             consider_range(&q, TEB_AT(i), sizeof environment, 4, PrivateState);
     }
+    if (loader_bytes)
+        consider_range(&q, LOADER_DATA, LoaderSpan, 4, PrivateState);
     consider_range(&q, HEAP_BASE, HeapBytes, 4, PrivateState);
     if (incoming_bytes)
         consider_range(&q, WINDOW_INPUT, Page, 2, PrivateState);

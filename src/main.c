@@ -159,7 +159,7 @@ void boot(long *args) {
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
     pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
-    system_bytes = reserve(SystemSpan * SystemLimit);
+    system_bytes = reserve(SystemSpan * SystemLimit + LoaderSpan);
     build_system_image = populate_system;
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
@@ -174,6 +174,7 @@ void boot(long *args) {
     load_set(slot ? dependencies : &program);
     if (driver_worker)
         run_driver();
+    init_loader_list(system_bytes + SystemSpan * SystemLimit);
     prepare_parameters(slot);
     prepare_thread();
     next_startup_call();

@@ -95,7 +95,7 @@ static int by_module_address(u64 address, int exact_base) {
             return i;
     return -1;
 }
-static u64 module_filename(const u64 *a, int wide) {
+static u64 module_filename(const u64 *a, int wide, int basename) {
     int index = a[0] ? by_module_address(a[0], 1) : 0;
     if (index < 0)
         return error(126);
@@ -106,11 +106,12 @@ static u64 module_filename(const u64 *a, int wide) {
         return error(87);
     GuestImage scratch;
     const GuestImage *image = module_path(index, &scratch);
-    unsigned length = image->length, unit = wide ? 2 : 1;
+    unsigned start = basename ? image->name : 0;
+    unsigned length = image->length - start, unit = wide ? 2 : 1;
     u8 ansi[2 * ImageUnits];
     if (!wide) {
         length = 0;
-        for (unsigned i = 0; i < image->length; i++) {
+        for (unsigned i = start; i < image->length; i++) {
             unsigned used = encode_sjis(image->path[i], ansi + length);
             if (!used)
                 return error(1113);
@@ -119,7 +120,7 @@ static u64 module_filename(const u64 *a, int wide) {
     }
     unsigned n = capacity <= length ? capacity - 1 : length;
     u8 *out = access_at(a[1], (n + 1) * unit, W);
-    memcpy(out, wide ? (const u8 *)image->path : ansi, n * unit);
+    memcpy(out, wide ? (const u8 *)(image->path + start) : ansi, n * unit);
     encode(out + n * unit, unit, 0);
     if (capacity <= length) {
         last_error = 122;
@@ -156,9 +157,10 @@ static u64 proc_address(unsigned index, u64 value) {
     }
     return error(127);
 }
+#include "loaderlist.h"
 static u64 module_api(unsigned id, const u64 *a) {
     if (id == ApiGetModuleFileNameW || id == ApiGetModuleFileNameA)
-        return module_filename(a, id == ApiGetModuleFileNameW);
+        return module_filename(a, id == ApiGetModuleFileNameW, 0);
     if (id == ApiFreeLibrary || id == ApiGetProcAddress) {
         int index = by_module_address(a[0], 1);
         if (index < 0)
@@ -171,6 +173,7 @@ static u64 module_api(unsigned id, const u64 *a) {
         if (!--*refs && index > 0 && index < SystemLimit && !permanent[index]) {
             systems[index].va = 0;
             enable_exports(index, 0);
+            remove_loaded(index);
         }
         return 1;
     }
@@ -198,8 +201,12 @@ static u64 module_api(unsigned id, const u64 *a) {
         unsigned *refs = dynamic_refs(index);
         if (*refs == 0xffff)
             return error(8);
-        if (index > 0 && index < SystemLimit)
+        if (index > 0 && index < SystemLimit) {
+            int fresh = !systems[index].va;
             link_system(index, flags & 1);
+            if (fresh)
+                add_loaded(index);
+        }
         (*refs)++;
     }
     u64 base = module_image(index)->va;

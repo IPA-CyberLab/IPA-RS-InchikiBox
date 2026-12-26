@@ -278,3 +278,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 関数名と公開表からの動的検索
 
 [固定した PE](../tests/resolver/SHA256SUMS) を [638dacb の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51954081588) で実行し、両 ISA とも無出力、終了 0。手元の x86-64 Linux でも同じ。取得した関数を呼び出し、所有モジュールと VirtualQuery、ntdll の PE 表を照合する。[単体試験](../tests/systems.c) では、全ユーザー向けモジュールの両 ISA の入口を実行し、公開表の順序、参照権限、CP932 の日本語名、解放後の拒否を検査した。純正 DLL バイト列の一致は試験に含まない。
+
+[30793c4 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51954785735) は動的関数検索を両 Linux と両 Windows 補助環境で再確認した。手元との比較では共通入力 104 組、コンソール記録 316 件、デスクトップ記録 30 件、両 OCI が一致した。
+
+### 現在のプロセスのモジュール一覧
+
+[986f01f の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51954943639) と手元の x86-64 Linux で [同一の PE](../tests/loaded/SHA256SUMS) が両 ISA とも無出力、終了 0。`build/inchiki tests/loaded/aarch64.exe` などで再現できる。EXE、ntdll、kernel32 と追加した user32 のモジュール情報を公開フィールドと照合し、参照解放後に EXE を再確認した。独立した単体試験では一覧を 3、4、3 件と変化させ、ゲスト内のリストを破損させても列挙結果を変更できないことを確認した。

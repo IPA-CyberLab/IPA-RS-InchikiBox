@@ -228,6 +228,7 @@ static void map_pe(Blob *blob, unsigned dll) {
     }
     if (next != extent)
         fail("SizeOfImage", extent);
+    current->extent = extent;
     for (unsigned i = 0; i < 16; i++) {
         dir[i] = field(o + 112 + 8 * i, 4);
         size[i] = field(o + 116 + 8 * i, 4);

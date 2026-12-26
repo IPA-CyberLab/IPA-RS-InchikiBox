@@ -96,12 +96,43 @@ static void check_table(unsigned index) {
     pending_trap = 0;
     handler_count = 0;
 }
+static u8 list_memory[LoaderSpan];
+#define INSPECT(f, ...) inspect_module(ApiK32##f, (u64[]){__VA_ARGS__, 0, 0, 0, 0})
+static void check_list(unsigned expected) {
+    u64 head = load(PEB + 24, 8) + 32;
+    u64 before = head, output = STACK + 64, size = STACK + 256;
+    CHECK(INSPECT(EnumProcessModules, ~0ul, 0, 0, size));
+    CHECK(load(size, 4) == expected * 8);
+    CHECK(INSPECT(EnumProcessModulesEx, ~0ul, output, 192, size, 2));
+    CHECK(load(size, 4) == expected * 8);
+    for (unsigned i = 0; i < expected; i++) {
+        u64 p = load(before, 8);
+        CHECK(p != head && load(p + 8, 8) == before);
+        CHECK(load(p + 32, 8) == load(output + i * 8, 8));
+        before = p;
+    }
+    CHECK(load(before, 8) == head && load(head + 8, 8) == before);
+    CHECK(INSPECT(EnumProcessModulesEx, ~0ul, output, 192, size, 1) && !load(size, 4));
+    CHECK(!INSPECT(EnumProcessModules, 1, output, 192, size) && last_error == 6);
+    CHECK(!INSPECT(GetModuleInformation, ~0ul, exe.va, output, 23) && last_error == 122);
+    CHECK(INSPECT(GetModuleBaseNameA, ~0ul, exe.va, output, 16) == 8);
+    CHECK(load(output, 4) == 0x7b96fa93u);
+    // Even a corrupt next pointer cannot steer the trusted enumeration.
+    save(head, 8, ~0ul);
+    CHECK(INSPECT(EnumProcessModules, ~0ul, output, 8, size));
+    CHECK(load(output, 8) == exe.va && load(size, 4) == expected * 8);
+}
 static void lifetimes(void) {
     // ANSI APIs on the Japanese profile use CP932 with two-byte characters.
     image_paths[0] = (GuestImage){
         .path = {'C', ':', '\\', 0x65e5, 0x672c, '.', 'e', 'x', 'e'}, .name = 3, .length = 9};
     exe.va = 0x140000000ul;
     exe.modes[0] = R;
+    link_system(Ntdll, 1);
+    link_system(Kernel32, 1);
+    loaded_count = 0;
+    init_loader_list(list_memory);
+    check_list(3);
     CHECK(API(GetModuleFileNameA, 0, STACK, 24) == 11);
     CHECK(load(STACK + 3, 4) == 0x7b96fa93u);
     CHECK(API(GetModuleHandleA, STACK) == exe.va);
@@ -115,17 +146,19 @@ static void lifetimes(void) {
     CHECK(!API(LoadLibraryExA, STACK, 1, 0) && last_error == 87);
     u64 base = API(LoadLibraryExA, STACK, 0, 0x800);
     CHECK(base && load(base, 2) == 0x5a4d && imports[ApiIsWindow]);
+    check_list(4);
     CHECK(!API(GetModuleHandleExA, 3, STACK, STACK + 32) && last_error == 87);
     CHECK(API(GetModuleHandleExA, 6, base + Page, STACK + 32));
     CHECK(load(STACK + 32, 8) == base && references[User32] == 1);
     CHECK(API(FreeLibrary, base) && !module_at(base) && !imports[ApiIsWindow]);
+    check_list(3);
     CHECK(!API(GetProcAddress, base, 1) && last_error == 6);
     CHECK(!API(FreeLibrary, base) && last_error == 6);
     CHECK(API(LoadLibraryA, STACK) == base && imports[ApiIsWindow]);
     CHECK(API(GetModuleHandleExA, 1, STACK, STACK + 32));
     CHECK(API(FreeLibrary, base) && API(FreeLibrary, base));
     CHECK(API(GetModuleHandleA, STACK) == base);
-    CHECK(!API(GetModuleHandleExA, 4, base - 1, STACK + 32) && last_error == 126);
+    CHECK(!API(GetModuleHandleExA, 4, LOADER_DATA, STACK + 32) && last_error == 126);
     CHECK(!load(STACK + 32, 8));
 }
 void boot(void) {
