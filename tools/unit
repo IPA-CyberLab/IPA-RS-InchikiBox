@@ -2,4 +2,6 @@
 set -euo pipefail
 mkdir -p build
 clang -O2 -ffreestanding -nostdinc -nostdlib -static -fuse-ld=lld tests/cpu.c -o build/cpu
+tools/preflight build/cpu
 build/cpu
+clang -O2 -ffreestanding -nostdinc -nostdlib -static -fuse-ld=lld tests/measure.c -o build/measure

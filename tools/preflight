@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+arch=$(uname -m)
+case $arch in
+  x86_64) machine=62; cpu='^vendor_id|^flags' ;;
+  aarch64) machine=183; cpu='^CPU implementer|^Features' ;;
+  *) exit 1 ;;
+esac
+grep -Eq "$cpu" /proc/cpuinfo
+if [[ -r /proc/sys/fs/binfmt_misc/status ]]; then
+    for entry in /proc/sys/fs/binfmt_misc/*; do
+        case $entry in */register|*/status) continue;; esac
+        if grep -q "^enabled" "$entry" && grep -Eiq "qemu|box64|fex|7f454c46" "$entry"; then echo "binfmt enabled: $entry" >&2; exit 1; fi
+    done
+else
+    echo "binfmt table unavailable; native ELF checks only" >&2
+fi
+for p in /proc/$$/exe "$@"; do
+    [[ $(od -An -tu2 -j18 -N2 "$p" | tr -d ' ') == "$machine" ]]
+done
+if grep -Eiq 'qemu|fex-emu' /proc/$$/maps; then exit 1; fi

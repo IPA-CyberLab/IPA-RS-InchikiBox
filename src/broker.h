@@ -47,12 +47,14 @@ static void restrict_syscalls(void) {
     struct { u16 count; struct filter *code; } prog={sizeof f/sizeof *f,f};
     if(call(Prctl,38,1,0) || call(Prctl,22,2,&prog))
         fail("seccomp setup",worker);
-    if(call(Socket,2,1,0)!=-1 || call(OpenAt,-100,"/",0)!=-1)
+    if(call(Socket,2,1,0)!=-1 || call(OpenAt,-100,"/",0)!=-1 ||
+       call(Clone,-1,0,0)!=-1 || call(Write,999,0,0)!=-1)
         fail("seccomp self-test",worker);
 }
 static _Noreturn void broker(long pid) {
     call(Close,requests[1],0,0); call(Close,replies[0],0,0);
     restrict_syscalls();
+    if(!exact(Write,replies[1],"!",1)) quit(255);
     Message msg;
     unsigned budget=65536;
     while(exact(Read,requests[0],&msg,sizeof msg)) {
@@ -75,6 +77,9 @@ static _Noreturn void broker(long pid) {
     quit(status>>8);
 }
 static void isolate(void) {
+    // Cap CPU seconds per process. Guest memory is further bounded by the VM.
+    u64 cpu[2]={2,2}, address[2]={32ul<<20,32ul<<20};
+    if(call(Limit,0,0,cpu) || call(Limit,0,9,address)) fail("resource limits",0);
     if(call(Pipe2,requests,0,0) || call(Pipe2,replies,0,0) || requests[0]<3)
         fail("need stdio and two pipes",0);
     long pid=sys(Clone,17,0,0,0,0);
@@ -84,4 +89,6 @@ static void isolate(void) {
     call(Close,requests[0],0,0); call(Close,replies[1],0,0);
     for(int i=0;i<3;i++) call(Close,i,0,0);
     restrict_syscalls();
+    char ready;
+    if(!exact(Read,replies[0],&ready,1) || ready!='!') fail("broker handshake",0);
 }

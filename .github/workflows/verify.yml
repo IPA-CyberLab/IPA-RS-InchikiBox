@@ -1,0 +1,33 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  local:
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            host: x86_64
+          - runner: ubuntu-24.04-arm
+            host: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Fetch exact public tree
+        run: |
+          git init
+          git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(uname -m)" = "${{ matrix.host }}"
+          tools/audit sources
+      - name: Check native toolchain
+        run: |
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          for bin in clang ld.lld llvm-readelf llvm-nm; do
+            test -x "/usr/lib/llvm-18/bin/$bin"
+          done
+      - name: Run both PE machines locally
+        run: tools/check

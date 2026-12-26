@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 mkdir -p build/pe
+[[ ! -e build/pe/SHA256SUMS ]] || { echo "already generated" >&2; exit 1; }
 for arch in x86_64 aarch64; do
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
@@ -12,3 +13,4 @@ for arch in x86_64 aarch64; do
     done
 done
 (cd build/pe && sha256sum *.exe > SHA256SUMS)
+cmp tests/pe/SHA256SUMS build/pe/SHA256SUMS

@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+exchange() {
+    local a=$1 b=$2 rc
+    # Producer and consumer overlap. "ABC" -> "198" -> "162".
+    set +e
+    printf ABC | build/inchiki "$a" | build/inchiki "$b" >"$tmp/out"
+    rc=("${PIPESTATUS[@]}")
+    set -e
+    [[ ${rc[*]} == '0 198 162' ]]
+    printf 162 | cmp - "$tmp/out"
+    # Replay the saved bytes in a new process.
+    rc=0; build/inchiki "$a" <"$tmp/out" >"$tmp/reload" || rc=$?
+    [[ $rc == 153 ]]
+    printf 153 | cmp - "$tmp/reload"
+}
+x=tests/pe/x86_64-Oz.exe
+a=tests/pe/aarch64-Oz.exe
+exchange "$x" "$a"
+exchange "$a" "$x"
+# Keep stdin open until the broker has consumed the first byte.
+coproc SHORT { build/inchiki "$x"; }
+pid=$SHORT_PID
+in=${SHORT[1]}; out=${SHORT[0]}
+printf A >&"$in"
+sleep 0.1
+printf BC >&"$in"
+exec {in}>&-
+cat <&"$out" >"$tmp/short"
+printf 198 | cmp - "$tmp/short"
+rc=0; wait "$pid" || rc=$?
+[[ $rc == 198 ]]

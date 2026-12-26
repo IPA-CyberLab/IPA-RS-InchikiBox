@@ -74,7 +74,7 @@ static void load_pe(void) {
     if(field(0,2)!=0x5a4d || h<64 || field(h,4)!=0x4550) fail("PE signature",h);
     unsigned machine=field(h+4,2), count=field(h+6,2);
     arm=machine==0xaa64;
-    if(machine==0xa641 || machine==0xa64e) fail("unsupported ARM64EC/X",machine);
+    if(machine==0xa641 || machine==0xa64e) fail(machine==0xa641?"unsupported ARM64EC":"unsupported ARM64X",machine);
     if(!arm && machine!=0x8664) fail("unsupported Machine",machine);
     if((field(h+22,2)&0x2002)!=2 || !count || count>96 || field(h+20,2)!=240 ||
        field(o,2)!=0x20b || field(o+68,2)!=3 || field(o+108,4)!=16)

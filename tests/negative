@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+bad=$tmp/bad.exe
+reject() {
+    local rc=0
+    timeout 5 build/inchiki "$bad" </dev/null >"$tmp/out" 2>"$tmp/err" || rc=$?
+    if [[ $rc != 255 || -s $tmp/out ]] || ! grep -Fq "$1" "$tmp/err"; then
+        echo "$1: unexpected status $rc" >&2
+        cat "$tmp/err" >&2; exit 1
+    fi
+}
+change() {
+    cp "$pe" "$bad"
+    printf '%b' "$2" | dd of="$bad" bs=1 seek="$1" conv=notrunc status=none
+    reject "$3"
+}
+for arch in x86_64 aarch64; do
+    pe=tests/pe/$arch-Oz.exe
+    head -c 48 "$pe" >"$bad"; reject truncated
+    change 0 'ZZ' signature
+    change 124 '\x41\xa6' ARM64EC
+    change 124 '\x4e\xa6' ARM64X
+    change 124 '\x4c\x01' Machine
+    change 144 '\x0b\x01' PE32+
+    change 160 '\x00\x20\0\0' permission
+    change 404 '\xff\xff\xff\xff' 'section bounds'
+    change 423 '\xe0' protection
+    change 1710 'X' 'unsupported DLL' || exit 1
+    change 1688 'FakeFile' 'unsupported import FakeFile'
+    change 1576 '\xff\xff' thunk
+    change 296 '\x00\x20\0\0\x04\0\0\0' 'short relocation'
+    change 328 '\x00\x20\0\0\x10\0\0\0' 'unsupported directory'
+    if [[ $arch == aarch64 ]]; then
+        change 1024 '\x01\0\0\xd4' 'unsupported A64' # svc
+        change 1024 '\0\0\0\x14' 'instruction limit'
+    else
+        change 1024 '\x0f\x05\xc0' 'unsupported x64' # syscall
+        change 1024 '\xeb\xfe' 'instruction limit'
+    fi
+done

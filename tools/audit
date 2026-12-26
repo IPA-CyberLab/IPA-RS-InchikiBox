@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+if [[ ${1:-} == sources ]]; then
+    # Disallow unreviewed tracked files, submodules, symlinks and dependency changes.
+    ! git ls-files -s | grep -E '^(120000|160000)' > /dev/null || exit 1
+    cmp <(git ls-files | grep -vE '^(README.md|docs/[^/]+\.(md|tsv)|review.sha256)$' | sort) \
+        <(cut -c67- review.sha256 | sort)
+    sha256sum -c review.sha256
+    exit
+fi
+for file in "$@"; do
+    [[ -z $(llvm-nm -u "$file") ]]
+    if llvm-readelf -l -d "$file" | grep -E 'INTERP|NEEDED|DYNAMIC|RWE'; then exit 1; fi
+done

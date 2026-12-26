@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+host=${1:?host}
+guest=${2:?guest}
+[[ $host == "$(uname -m)" ]]
+case $guest in x86_64|aarch64) ;; *) exit 1;; esac
+tools/preflight build/inchiki build/measure
+(cd tests/pe && sha256sum -c SHA256SUMS >&2)
+commit=$(git rev-parse HEAD)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf 'commit\thost\tguest\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us\n'
+run() {
+    local sum=0 byte rc=0 hex elapsed rss cpu
+    for byte in $(od -An -v -tu1 "$tmp/in"); do sum=$((sum+byte)); done
+    hex=$(od -An -v -tx1 "$tmp/in"|tr -d ' \n')
+    printf %s "$sum" >"$tmp/expected"
+    cat "$tmp/in" | timeout 8 build/measure build/inchiki "$pe" >"$tmp/out" 2>"$tmp/stats" || rc=$?
+    if ! cmp "$tmp/expected" "$tmp/out" || ((rc!=sum%251)) ||
+       ! grep -Eq '^[0-9]+ [0-9]+ [0-9]+$' "$tmp/stats"; then
+        echo "$pe input=$hex exit=$rc" >&2; cat "$tmp/stats" >&2; exit 1
+    fi
+    read -r elapsed rss cpu <"$tmp/stats"
+    if ((rss==0)); then rss=; fi
+    printf '%s\t%s\t%s\tinterpreter\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n' \
+        "$commit" "$host" "$guest" "$pe" "$hash" "$hex" "$(cat "$tmp/out")" "$rc" "$elapsed" "$rss" "$cpu"
+}
+for opt in 0 z; do
+    pe=tests/pe/$guest-O$opt.exe
+    hash=$(sha256sum "$pe"|cut -d' ' -f1)
+    printf ABC >"$tmp/in"; run
+    printf zzzz >"$tmp/in"; run
+    printf '\0' >"$tmp/in"; run
+    printf '%128s' ''|tr ' ' '\377' >"$tmp/in"; run
+    for n in 1 7 15 16 17 33 65 127 128; do
+        while :; do
+            head -c "$n" /dev/urandom >"$tmp/in"
+            if [[ $(tail -c1 "$tmp/in"|od -An -tu1) -ne 10 ]]; then break; fi
+        done
+        run
+    done
+done
