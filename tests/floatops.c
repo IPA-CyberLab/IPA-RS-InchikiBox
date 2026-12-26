@@ -93,6 +93,29 @@ static void test_arm(void) {
     CHECK(reg[0] == 1 && decode(vectors[0], 4) == 0x7fc00000);
     one(0x1e202008, 4); // FCMP S0,#0
     CHECK(carry && overflow && !negative && !zero);
+    set_fpcr(0);
+    set_fpsr(0);
+    for (unsigned i = 0; i < 4; i++) {
+        encode(vectors[0] + i * 4, 4, 0x3f800000);
+        encode(vectors[1] + i * 4, 4, 0x3f800000 + (i << 23));
+    }
+    one(0x4e21d400, 4); // FADD V0.4S,V0.4S,V1.4S
+    CHECK(decode(vectors[0], 4) == 0x40000000 && decode(vectors[0] + 12, 4) == 0x41100000);
+    one(0x4ea1b800, 4); // FCVTZS V0.4S,V0.4S
+    CHECK(decode(vectors[0], 4) == 2 && decode(vectors[0] + 12, 4) == 9);
+    one(0x6f03f700, 4); // FMOV V0.2D,#1.5
+    CHECK(decode(vectors[0], 8) == 0x3ff8000000000000ul &&
+          decode(vectors[0] + 8, 8) == 0x3ff8000000000000ul);
+    one(0x0e616800, 4); // FCVTN V0.2S, V0.2D
+    CHECK(decode(vectors[0], 8) == 0x3fc000003fc00000ul && !decode(vectors[0] + 8, 8));
+    one(0x2e20d400, 4); // FADDP V0.2S,V0.2S,V0.2S
+    CHECK(decode(vectors[0], 8) == 0x4040000040400000ul && !decode(vectors[0] + 8, 8));
+    one(0x0e617800, 4); // FCVTL V0.2D,V0.2S
+    CHECK(decode(vectors[0], 8) == 0x4008000000000000ul &&
+          decode(vectors[0] + 8, 8) == 0x4008000000000000ul);
+    one(0x4e60cc00, 4); // FMLA V0.2D,V0.2D,V0.2D
+    CHECK(decode(vectors[0], 8) == 0x4028000000000000ul &&
+          decode(vectors[0] + 8, 8) == 0x4028000000000000ul);
 }
 void boot(long *args) {
     static u8 code[Page];

@@ -23,6 +23,7 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
 }
 #include "neon.h"
 #include "armfloat.h"
+#include "neonfloat.h"
 static void step_arm(void) {
     if (pc & 3)
         fail("unaligned A64 PC", pc);
@@ -147,6 +148,8 @@ static void step_arm(void) {
         return;
     }
     if (((op >> 25) & 7) == 7 || (op & 0x3e000000) == 0x3c000000) {
+        if (neon_float(op, d, n, m))
+            return;
         if (neon(op, d, n, m))
             return;
     }

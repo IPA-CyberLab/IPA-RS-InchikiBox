@@ -310,3 +310,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [自作 PE](../tests/real/SHA256SUMS) を [a3bda0c の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51957368565) で実行した。最初の Windows x64 ジョブでは先行の diskview が段階 12 でタイムアウトした。再試行で通過したが原因は未特定。次回から同時に起動した両プロセスの開始時刻差と終了値、出力を失敗時に記録する。
 
 [計算プログラム](../tests/real/client.c) は整数と倍精度が混在する 5 引数の呼出し、各精度の四則演算、変換、最小非正規数、ゼロ除算と NaN の比較を行う。手元 Linux の両ゲストで Windows の各 CPU と同じ 16 値を確認、終了 0。実行は `tests/reals`。期待値は [Linux 側](../tests/reals) と [Windows 側](../tests/reference.ps1) にあり、ランタイムには渡さない。
+
+[bf52896 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959193940) で、両 Linux の両ゲストと Windows 補助環境の各 ISA で浮動小数点演算の 16 値を確認した。
+
+[スレッドと例外をまたぐ PE](../tests/rounds/client.c) は子スレッドで負方向に丸め、親は正方向の設定で RaiseException を呼び出す。ハンドラーでゼロ方向に変更し、復帰後に読み出す。[e95e827 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959348618) の先頭 4 値は x64 が 0、256、514、3、ARM64 が 0、512、257、3。丸め制御ビットの割り当てが逆で、ベクトル演算の残り 12 値は共通。手元で ARM64 の FADD V0.4S が停止したため再現試験を加え、修正後は [両 ISA の実測値](../tests/rounds/records.tsv) と全項目が一致した。再現は `tests/reals`。

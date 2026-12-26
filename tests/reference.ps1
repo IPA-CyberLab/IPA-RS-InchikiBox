@@ -175,16 +175,15 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if ($opt -in "real","rounds","walk","seh","resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "rounds") { continue }
                     if ($opt -eq "real") {
                         if ($report -ne "2100799221 3242607303 0 3226019840 296204641 1070234518 1095237632 1063023047 3414163456 1083878059 2 1128267776 4294967291 11 2 2") {
                             throw "floating-point calculation or calling convention changed"
                         }
                         continue
                     }
-                    if ($opt -eq "walk") {
+                    if ($opt -in "walk","rounds") {
                         if ((Get-Content "$folder/records.tsv") -cnotcontains "$guest`t$report") {
-                            throw 'unwind handler, frame, or register save locations changed'
+                            throw "$opt record changed"
                         }
                         continue
                     }
