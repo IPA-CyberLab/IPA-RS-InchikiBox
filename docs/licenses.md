@@ -139,3 +139,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [標準クラスとダイアログ操作の比較](../tests/btnclass) は自作の 18 組 36 本。MIT、Ubuntu LLVM 18.1.3、[生成](../tools/class-probe) は上の子窓と同じ。自作の関数宣言と DEF を使い、両 ISA で KERNEL32.dll と USER32.dll のインポートを確認した。標準コントロールの実装、画像、アイコン、ポインター値は Windows から取り込まない。
 
 [捕捉の中断と静的な表示](../tests/btncancel)、数値の境界と応答中の破棄を 15 組 30 本追加。前項と同じ生成方法、版、モジュール、MIT 条件を確認済み。いずれも比較用で OCI や顧客用の成果物には含めない。
+
+[単一行の EDIT の比較](../tests/editmeta) とクラス照会 21 組 42 本も同じ MIT、同じ Ubuntu LLVM 18.1.3、同じ自作の関数定義。上記 2 モジュールの名前だけをインポートし、組込みコントロールの資材は使わない。

@@ -26,7 +26,8 @@ $viewProbes = @('childlinks','childfocus','childblur','childcapture','childshow'
 $areaProbes = @('areadirty','areapaint','areaclip','areadraw','areasync','areatwin','areamove','arearange','areapiece')
 $bnProbes = @('btnclass','btntypes','btncheck','btnstate','btnclick','btnfocus','btnnotify','btnkey','btnmouse','btnstyle','btnsub','btnradio','btnrange','btntab','btnnext','dlgcheck','dlgnumber','dlgparse')
 $stProbes = @('btnmeta','btnkeyx','btncancel','btnspace','btnreenter','btnhit','dlgdigits','dlgspace','dlgextent','dlgroute','statictext','staticmsg','statichit','staticrect','staticnotify')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes
+$edProbes = @('editmeta','editstyle','editbase','editsels','editlines','editcopy','editbounds','editlimit','editnotify','editorder','editstate','editundo','editmerge','editreplace','editreadonly','editpass','editfilter','editkeys','editwide','editfocus','ctrlstyle')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -81,8 +82,8 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -in $edProbes) { continue }
                 if ($Opt -in $stProbes) { continue }
-                if ($Opt -in $bnProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
             } finally {
