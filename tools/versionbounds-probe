@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/versionbounds
+echo "8ef80c9fa3d5320b43c7722700aed2da822b6dce35fad7938cd594f28f506cb4  build/fileversion/app.res" | sha256sum -c --quiet
+for arch in x86_64 aarch64; do
+    out=build/versionbounds/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/versionbounds/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 version; do
+        llvm-dlltool -m "$m" -d "tests/fileversion/$dll.def" -l "$out-$dll.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-version.lib" build/fileversion/app.res
+done
+(cd build/versionbounds && sha256sum *.exe >SHA256SUMS)
+cmp tests/versionbounds/SHA256SUMS build/versionbounds/SHA256SUMS

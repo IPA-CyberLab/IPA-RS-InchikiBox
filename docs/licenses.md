@@ -14,6 +14,7 @@
 | NT と Win32 のマッピング試験 | [C と DEF](../tests/ntviews)、[生成](../tools/ntviews-probe)、LLVM 18.1.3 | MIT。下のページ試験と同じ 2 モジュールの API 名を利用。自作ソース、定義、PE を試験用に配布。 |
 | 動的な DLL の結合と解放 | [C と DEF](../tests/dynamic)、[生成](../tools/dynamic-probe)、LLVM 18.1.3 | MIT。自作 TLS 宣言と試験処理、KERNEL32.dll のインポートのみの EXE と自作の 3 DLL。追加のインポートは相互に参照する試験 DLL の公開名のみ。ソースと両 ISA のバイナリを試験に配布。 |
 | ファイルの版情報 | [C、RC と DEF](../tests/fileversion)、[生成](../tools/fileversion-probe)、LLVM 18.1.3 | MIT。後述の llvm-rc で独自に指定した番号、文字列と翻訳表から 1 個のデータを生成し共用。kernel32.dll と version.dll はインポート名のみ。試験ソースと両 PE を配布。 |
+| 版情報バッファーの境界 | [自作 C](../tests/versionbounds)、[生成](../tools/versionbounds-probe)、LLVM 18.1.3 | MIT。上の試験で生成した .res を SHA-256 確認後に再利用し、同じ 2 組の API 宣言を使う。試験用 PE とソースを配布。 |
 | キーとスキャンコード | [C と DEF](../tests/keymap)、[生成](../tools/keymap-probe)、LLVM 18.1.3 | MIT。自作の C、型と関数名のみ。自作試験 PE のインポートは kernel32.dll と user32.dll。公開された定数と実行観測に基づく。 |
 | 入力の順序 | [独自の C と DEF](../tests/keyevents)、[生成](../tools/keyevents-probe)、LLVM 18.1.3 | MIT。宣言は自作の editor と共有。上記と同じ 2 モジュールのインポートのみ。試験専用の PE を同梱。 |
 | プロセスとシステム情報 | [自作 C と DEF](../tests/platform)、[生成](../tools/platform-probe)、LLVM 18.1.3 | MIT。自作試験と PE を配布。名前と独自の宣言から kernel32.dll と ntdll.dll のインポートを生成。 |
