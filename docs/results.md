@@ -156,3 +156,11 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### ポインター入力
 
 [6821377 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51939111188) と手元の全体試験で、左右に異なる ISA の [メモ](../tests/buttons/SHA256SUMS) を並べ、入れ替えて再試験した。初期表示、ファイルなし、「日本語」の保存と読込、「東京」の貼付を [10 枚の全画素](../tests/buttons/frames.sha256) で照合。押下中に他方へドラッグした場合と、切断した場合に保存を取り消す試験も通過した。Windows 補助環境ではこのマウス試験は行っていない。
+
+### ブラウザー接続の通信試験
+
+[48b4ea7 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940159581) と手元で [通信試験](../tests/browser) が通過。入力の分割、接続の拒否・再開、古い識別子の拒否、同一メモ画面のハッシュを確認した。手元では通信試験を修正後 30 回連続で実行した。さらに開発環境で実際の JavaScript と模擬 DOM を使い、2 本の PE の「日本語」保存、切断、接続し直して読込までを 10 回確認した。ブラウザー本体・SSH 転送・顧客端末での操作は未検証。
+
+### パイプの観測値
+
+初版の [送受信 PE](../tests/pipes/SHA256SUMS) は [Windows 両補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940491178) で終了 4・21。サーバーのフラグを 5 と予想したため、接続前にサーバーが終了し、相手が待機期限に達した。[別の観測 PE](../tests/pipeinfo/SHA256SUMS) でサーバー接続前・後・クライアントの 4 項目とエラー番号 4 個を [実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940685096) すると、両環境とも `13 64 64 1 / 13 64 64 1 / 12 64 64 1 / 535 231 121 233` だった。初版の不成立は負例として保存した。正常系の合格条件は、ローカル指定を含めた [別設定の送受信 PE](../tests/duplex/SHA256SUMS) の双方が検査を完了し、終了 0 になること。

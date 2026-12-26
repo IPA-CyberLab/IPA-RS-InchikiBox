@@ -1,9 +1,10 @@
+#include "pipeapi.h"
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
     if (api == ApiCloseHandle && thread_handle_range(handle))
         return close_thread(handle);
     if (api == ApiFlushFileBuffers) {
         Message m = {.op = FlushDisk, .value = handle};
-        return rpc(&m);
+        return pipe_rpc(&m);
     }
     if (api == ApiCloseHandle && handle >= FirstFile) {
         Message m = {.op = CloseObject, .value = handle};
@@ -103,6 +104,13 @@ static void gateway(void) {
     case DiskCall:
         reg[0] = disk_api(id, a);
         break;
+    case PipeCall: {
+        u64 result = pipe_api(id, a);
+        if (threads[running].state == Blocked)
+            return;
+        reg[0] = result;
+        break;
+    }
     case ClockCall:
         reg[0] = clock_api(id, a[0]);
         break;
@@ -138,8 +146,12 @@ static void gateway(void) {
     case StreamCall:
         if (id == ApiCreateFileW)
             reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
-        else
-            reg[0] = invoke(id, a[0], a[1], a[2], a[3], a[4]);
+        else {
+            u64 result = invoke(id, a[0], a[1], a[2], a[3], a[4]);
+            if (threads[running].state == Blocked)
+                return;
+            reg[0] = result;
+        }
         break;
     case ClipboardCall:
         reg[0] = clipboard_api(id, a, window.hwnd);

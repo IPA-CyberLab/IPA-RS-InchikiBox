@@ -107,6 +107,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                 if ($opt -eq "pipeinfo") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest pipeinfo $hash record=[$report]"
+                    if ($report -cne "13 64 64 1 13 64 64 1 12 64 64 1 535 231 121 233") { throw "pipe info changed" }
                     continue
                 }
                 $report = (0..7 | ForEach-Object { [BitConverter]::ToUInt64($raw,8*$_).ToString("x") }) -join ' '
@@ -226,6 +227,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
 }
 ./tests/session/reference.ps1 -Guest $guest
 ./tests/session/reference.ps1 -Guest $guest -Suite pipes
+./tests/session/reference.ps1 -Guest $guest -Suite duplex
 if ($DisposableClipboard) {
     ./tests/session/reference.ps1 -Guest $guest -Suite clip
 }

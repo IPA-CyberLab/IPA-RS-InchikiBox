@@ -1,0 +1,380 @@
+#include "encoding.h"
+// Named pipes live entirely inside a session. A handle belongs to one
+// broker channel. No descriptor, pathname or buffer is shared with Linux.
+enum {
+    PipeLimit = 8,
+    PipeMessages = 64,
+    PipeListening = 1,
+    PipeConnected,
+    PipeClosing,
+    PipeIdle,
+    PipeNoWait = 1,
+    PipeReadMessage = 2,
+    PipeMessage = 4,
+    PipeLocal = 8,
+    PipeDeferred = 0x70697065
+};
+#define PIPE_WAIT_BASE 0xfffffffff1000000ul
+typedef struct {
+    u8 data[FileBytes];
+    u16 lengths[PipeMessages];
+    unsigned bytes, messages;
+} PipeQueue;
+typedef struct NamedPipe {
+    Name name;
+    Handle *end[2]; // server, client
+    u32 pid[2], mode[2], out[2], direction, type, max, timeout, state, serial;
+    PipeQueue incoming[2];
+} NamedPipe;
+static NamedPipe pipes[PipeLimit], detached;
+// A blocked operation retains a copy of its bounded request. No guest
+// addresses are accepted. Completion is collected exactly once by retrying
+// the API gate on the sleeping guest thread.
+typedef struct {
+    Message operation;
+    u32 serial, done;
+} PipeWait;
+static PipeWait pipe_waits[Clients][ThreadLimit];
+
+static int pipe_path(const Message *m) {
+    const char prefix[] = "\\\\.\\pipe\\";
+    if (m->n < 2 * (sizeof prefix - 1))
+        return 0;
+    for (unsigned i = 0; i < sizeof prefix - 1; i++) {
+        u32 ch = decode(m->data + 2 * i, 2);
+        if (ch >= 'A' && ch <= 'Z')
+            ch += 32;
+        if (ch != (u8)prefix[i])
+            return 0;
+    }
+    return 1;
+}
+static int pipe_name(const Message *m, Name *name, unsigned trailer) {
+    if (!pipe_path(m) || m->n <= 18 + trailer || m->n > FileBytes ||
+        !parse_units(name, m->data + 18, m->n - 18 - trailer, 0))
+        return 0;
+    for (unsigned i = 0; name->ch[i]; i++)
+        if (name->ch[i] >= 'A' && name->ch[i] <= 'Z')
+            name->ch[i] += 32;
+    return 1;
+}
+static void pipe_close(Handle *o) {
+    NamedPipe *p = o->pipe;
+    o->pipe = 0;
+    if (p == &detached)
+        return;
+    unsigned side = p->end[0] != o;
+    p->end[side] = 0;
+    if (p->end[1 - side])
+        p->state = PipeClosing;
+    else
+        p->state = 0;
+}
+static u32 create_pipe(unsigned owner, Message *m) {
+    Name name = {0};
+    u32 direction = m->a & 3, type = m->b & (PipeMessage | PipeLocal);
+    if (!pipe_name(m, &name, 4))
+        return 123;
+    if (!direction || !m->c || m->c > 255 || ((m->b & PipeReadMessage) && !(type & PipeMessage)))
+        return 87;
+    if ((m->a & ~0x80003u) || (m->b & ~15u) || (u32)m->value > FileBytes ||
+        (m->value >> 32) > FileBytes)
+        return 50;
+    if (opens[owner] == OpenCount)
+        return 4;
+    u32 timeout = decode(m->data + m->n - 4, 4);
+    if (!timeout)
+        timeout = 50;
+    NamedPipe *slot = 0;
+    unsigned count = 0;
+    for (unsigned i = 0; i < PipeLimit; i++) {
+        NamedPipe *p = pipes + i;
+        if (!p->state)
+            slot = p;
+        else if (same_name(&p->name, &name)) {
+            if ((m->a & 0x80000) || p->direction != direction || p->max != m->c ||
+                p->type != type || p->timeout != timeout)
+                return 5;
+            count++;
+        }
+    }
+    if (count >= m->c)
+        return 231;
+    if (!slot)
+        return 8;
+    Handle *o = &handles[owner][opens[owner]];
+    *slot = (NamedPipe){.name = name,
+                        .end = {o, 0},
+                        .pid = {guest_pid(owner), 0},
+                        .mode = {m->b & 3u, 0},
+                        .out = {(u32)m->value, (u32)(m->value >> 32)},
+                        .direction = direction,
+                        .type = type,
+                        .max = m->c,
+                        .timeout = timeout,
+                        .state = PipeListening};
+    *o = (Handle){.pipe = slot, .rights = direction};
+    m->value = FirstFile + 4 * opens[owner]++;
+    m->n = 0;
+    return 0;
+}
+static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
+    Name name = {0};
+    if (!pipe_name(m, &name, 0))
+        return 123;
+    int wait = m->op == AwaitPipe;
+    if (!wait && (m->c != 3 || m->b || !m->a || m->a > 3))
+        return 87;
+    unsigned timeout = 0;
+    for (unsigned i = 0; i < PipeLimit; i++) {
+        NamedPipe *p = pipes + i;
+        if (!p->state || !same_name(&name, &p->name))
+            continue;
+        timeout = p->timeout;
+        if (p->state != PipeListening)
+            continue;
+        if (wait) {
+            m->value = 1;
+            m->n = 0;
+            return 0;
+        }
+        if (((m->a & 1) && !(p->direction & 2)) || ((m->a & 2) && !(p->direction & 1)))
+            return 5;
+        if (opens[owner] == OpenCount)
+            return 4;
+        Handle *o = &handles[owner][opens[owner]];
+        *o = (Handle){.pipe = p, .rights = m->a};
+        p->end[1] = o;
+        p->mode[1] = 0;
+        p->pid[1] = guest_pid(owner);
+        p->serial++;
+        p->state = PipeConnected;
+        m->value = FirstFile + 4 * opens[owner]++;
+        m->n = 0;
+        return 0;
+    }
+    if (!timeout)
+        return 2;
+    if (!wait)
+        return 231;
+    *ms = m->a ? m->a : timeout;
+    return PipeDeferred;
+}
+// A byte read can cross message boundaries. A short message read has a
+// side effect despite returning FALSE and ERROR_MORE_DATA.
+static void pipe_consume(PipeQueue *q, unsigned n, int messages) {
+    if (messages) {
+        unsigned i = 0, pending = n;
+        while (i < q->messages && q->lengths[i] <= pending) {
+            pending -= q->lengths[i++];
+            if (!pending)
+                break;
+        }
+        if (pending)
+            q->lengths[i] -= pending;
+        q->messages -= i;
+        memmove(q->lengths, q->lengths + i, 2 * q->messages);
+    }
+    q->bytes -= n;
+    memmove(q->data, q->data + n, q->bytes);
+}
+static u32 pipe_io(NamedPipe *p, unsigned side, Message *m) {
+    int reading = m->op == ReadDisk || m->op == PipePeek;
+    int peek = m->op == PipePeek;
+    int message = !!(p->type & PipeMessage);
+    int nowait = p->mode[side] & PipeNoWait;
+    if (!(p->end[side]->rights & (reading ? 1 : 2)))
+        return 5;
+    if (p->state == PipeIdle)
+        return 233;
+    if (p->state == PipeListening)
+        return 536;
+    PipeQueue *q = &p->incoming[reading ? side : 1 - side];
+    unsigned n = m->n;
+    if (reading) {
+        int one = message && (peek || (p->mode[side] & PipeReadMessage));
+        if (!q->bytes && !q->messages) {
+            if (p->state == PipeClosing)
+                return 109;
+            if (!peek && n)
+                return nowait ? 232 : PipeDeferred;
+        }
+        unsigned available = one && q->messages ? q->lengths[0] : q->bytes;
+        if (n > available)
+            n = available;
+        memcpy(m->data, q->data, n);
+        if (peek) {
+            m->a = q->bytes;
+            m->b = one ? available - n : 0;
+        } else
+            pipe_consume(q, n, message);
+        if (!peek && one && n < available) {
+            m->value = 0;
+            m->n = n;
+            m->error = 234;
+            return 0;
+        }
+    } else {
+        if (p->state == PipeClosing)
+            return 232;
+        if (m->op == FlushDisk) {
+            if (q->bytes || q->messages)
+                return PipeDeferred;
+            n = 0;
+        } else {
+            unsigned space = FileBytes - q->bytes;
+            if (n > space || (message && q->messages == PipeMessages)) {
+                if (!nowait)
+                    return PipeDeferred;
+                if (message) {
+                    m->n = 0;
+                    m->value = 1;
+                    return 0;
+                }
+                n = space;
+            }
+            if (message)
+                q->lengths[q->messages++] = n;
+            memcpy(q->data + q->bytes, m->data, n);
+            q->bytes += n;
+        }
+    }
+    m->value = 1;
+    m->n = n;
+    return 0;
+}
+static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry) {
+    if (m->op == NewPipe)
+        return create_pipe(owner, m);
+    if (m->op == OpenDisk || m->op == AwaitPipe)
+        return open_pipe(owner, m, ms);
+    Handle *o = lookup(owner, m->value);
+    if (!o || !o->pipe)
+        return 6;
+    NamedPipe *p = o->pipe;
+    if (m->op == TypeDisk) {
+        m->a = 3;
+        m->value = 1;
+        m->n = 0;
+        return 0;
+    }
+    if (p == &detached)
+        return 233;
+    unsigned side = p->end[0] != o;
+    if (m->op == ListenPipe) {
+        if (side)
+            return 5;
+        if (retry && retry->serial != p->serial) {
+            m->value = 1;
+            m->n = 0;
+            return 0;
+        }
+        if (p->state == PipeClosing)
+            return 232;
+        if (p->state == PipeConnected)
+            return 535;
+        unsigned old = p->state;
+        p->state = PipeListening;
+        if (!(p->mode[0] & PipeNoWait))
+            return PipeDeferred;
+        if (old == PipeListening)
+            return 536;
+    } else if (m->op == DisconnectPipe) {
+        if (side)
+            return 5;
+        if (p->state == PipeIdle)
+            return 233;
+        if (p->end[1])
+            p->end[1]->pipe = &detached;
+        p->end[1] = 0;
+        p->state = PipeIdle;
+        memset(p->incoming, 0, sizeof p->incoming);
+    } else if (m->op == PipeInfo) {
+        m->a = p->type | !side;
+        m->b = o->rights & 2 ? p->out[side] : 0;
+        m->c = o->rights & 1 ? p->out[1 - side] : 0;
+        m->value = p->max;
+        m->n = 0;
+        return 0;
+    } else if (m->op == PipePeer) {
+        if (m->a != side)
+            return 5;
+        if (!p->pid[1 - side])
+            return 233;
+        m->a = p->pid[1 - side];
+    } else if (m->op == PipeMode) {
+        if (m->a > 3 || ((m->a & PipeReadMessage) && !(p->type & PipeMessage)))
+            return 87;
+        p->mode[side] = m->a;
+    } else {
+        if (retry && retry->serial != p->serial)
+            return 233;
+        return pipe_io(p, side, m);
+    }
+    m->value = 1;
+    m->n = 0;
+    return 0;
+}
+static void pipe_failure(Message *m, u32 error) {
+    m->n = 0;
+    m->value = (m->op == NewPipe || m->op == OpenDisk) ? ~0ul : 0;
+    m->error = error;
+    m->a = 0;
+}
+static int pipe_async(u32 op) {
+    return op == AwaitPipe || op == ListenPipe || op == ReadDisk || op == WriteDisk ||
+           op == FlushDisk;
+}
+static int pipe_request(unsigned owner, Message *m) {
+    int async = pipe_async(m->op);
+    PipeWait *wait = async && m->c < ThreadLimit ? &pipe_waits[owner][m->c] : 0;
+    if (wait && wait->operation.op && wait->done && wait->operation.op == m->op) {
+        *m = wait->operation;
+        wait->operation.op = wait->done = 0;
+        return 1;
+    }
+    Handle *o = lookup(owner, m->value);
+    int transfer =
+        m->op == ReadDisk || m->op == WriteDisk || m->op == FlushDisk || m->op == TypeDisk;
+    if (!(m->op >= NewPipe && m->op <= PipePeer) && !(m->op == OpenDisk && pipe_path(m)) &&
+        !(transfer && o && o->pipe))
+        return 0;
+    if (m->n > FileBytes || (async && (!wait || wait->operation.op))) {
+        pipe_failure(m, 87);
+        return 1;
+    }
+    u32 ms = 0xffffffffu;
+    u32 status = pipe_step(owner, m, &ms, 0);
+    if (status == PipeDeferred) {
+        if (!wait) {
+            pipe_failure(m, 87);
+            return 1;
+        }
+        wait->operation = *m;
+        wait->serial = o && o->pipe ? o->pipe->serial : 0;
+        m->a = PipeDeferred;
+        m->n = m->value = 0;
+        m->b = ms;
+    } else if (status)
+        pipe_failure(m, status);
+    return 1;
+}
+static int pipe_resume(unsigned owner, unsigned slot, int expired) {
+    PipeWait *wait = &pipe_waits[owner][slot];
+    Message *m = &wait->operation;
+    if (!m->op)
+        return -1;
+    if (wait->done)
+        return 1;
+    u32 ms = 0;
+    u32 status = pipe_step(owner, m, &ms, wait);
+    if (status == PipeDeferred) {
+        if (!expired)
+            return 0;
+        status = 121;
+    }
+    if (status)
+        pipe_failure(m, status);
+    wait->done = 1;
+    return 1;
+}

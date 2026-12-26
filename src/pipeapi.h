@@ -1,0 +1,102 @@
+// Only these synchronous operations may put their guest thread to sleep.
+// The scheduler returns it to the same gate to collect the broker's reply.
+static u64 pipe_rpc(Message *m) {
+    m->c = running;
+    u64 ok = rpc(m);
+    if (!ok && m->a == PipeDeferred) {
+        if (nesting || in_callback)
+            fail("blocking pipe in callback", m->op);
+        block_until(PIPE_WAIT_BASE + running, 0, m->b);
+    }
+    return ok;
+}
+static u64 pipe_api(unsigned id, const u64 *a) {
+    Message m = {.value = a[0]};
+    if (id == ApiCreateNamedPipeW) {
+        if (a[7]) {
+            last_error = 50;
+            return ~0ul;
+        }
+        m.op = NewPipe;
+        name_argument(&m, a[0]);
+        encode(m.data + m.n, 4, a[6]);
+        m.n += 4;
+        m.a = a[1];
+        m.b = a[2];
+        m.c = a[3];
+        m.value = (a[5] << 32) | (u32)a[4];
+        return rpc(&m);
+    }
+    if (id == ApiWaitNamedPipeW) {
+        m.op = AwaitPipe;
+        name_argument(&m, a[0]);
+        m.value = 0;
+        m.a = a[1];
+        return pipe_rpc(&m);
+    }
+    if (id == ApiConnectNamedPipe) {
+        if (a[1])
+            return error(50);
+        m.op = ListenPipe;
+        return pipe_rpc(&m);
+    }
+    if (id == ApiDisconnectNamedPipe) {
+        m.op = DisconnectPipe;
+        return rpc(&m);
+    }
+    if (id == ApiGetNamedPipeClientProcessId || id == ApiGetNamedPipeServerProcessId) {
+        if (!a[1])
+            return error(87);
+        access_at(a[1], 4, W);
+        m.op = PipePeer;
+        m.a = id == ApiGetNamedPipeServerProcessId;
+        if (!rpc(&m))
+            return 0;
+        save(a[1], 4, m.a);
+        return 1;
+    }
+    if (id == ApiGetNamedPipeInfo) {
+        m.op = PipeInfo;
+        for (unsigned i = 1; i <= 4; i++)
+            if (a[i])
+                access_at(a[i], 4, W);
+        if (!rpc(&m))
+            return 0;
+        if (a[1])
+            save(a[1], 4, m.a);
+        if (a[2])
+            save(a[2], 4, m.b);
+        if (a[3])
+            save(a[3], 4, m.c);
+        if (a[4])
+            save(a[4], 4, m.value);
+        return 1;
+    }
+    if (id == ApiSetNamedPipeHandleState) {
+        if (!a[1] || a[2] || a[3])
+            return error(50);
+        m.op = PipeMode;
+        m.a = load(a[1], 4);
+        return rpc(&m);
+    }
+    if (id != ApiPeekNamedPipe)
+        fail("unsupported pipe API", id);
+    m.op = PipePeek;
+    m.n = a[1] ? (u32)a[2] : 0;
+    if (m.n > FileBytes)
+        m.n = FileBytes;
+    io_buffer(a[1], m.n, W);
+    for (unsigned i = 3; i <= 5; i++)
+        if (a[i])
+            access_at(a[i], 4, W);
+    if (!rpc(&m))
+        return 0;
+    copy_buffer(a[1], m.data, m.n, W);
+    if (a[3])
+        save(a[3], 4, m.n);
+    if (a[4])
+        save(a[4], 4, m.a);
+    if (a[5])
+        save(a[5], 4, m.b);
+    return 1;
+}

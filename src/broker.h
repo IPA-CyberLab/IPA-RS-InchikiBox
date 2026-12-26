@@ -32,12 +32,13 @@ static int packet(int op, int fd, Message *m, int reply) {
         return 0;
     int payload =
         reply
-            ? (m->op == ReadImage || m->op == NextIrp || m->op == DeviceControl ||
-               m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
-               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
-               m->op == ScQuery || m->op == ScControl || m->op == ScName)
-            : (m->op == DeviceReady || m->op == CompleteIrp || m->op == DeviceControl ||
-               m->op == Launch || m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+            ? (m->op == PipePeek || m->op == ReadImage || m->op == NextIrp ||
+               m->op == DeviceControl || m->op == CommandLine || m->op == AcquireView ||
+               m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
+               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
+               m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
+               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
                m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
                m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
                (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
@@ -166,6 +167,16 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     unsigned command = 0;
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id - PIPE_WAIT_BASE < ThreadLimit) {
+            int ready = pipe_resume(owner, id - PIPE_WAIT_BASE, now >= until);
+            if (ready < 0)
+                fail("no pending pipe operation", id);
+            if (ready)
+                awake |= 1u << (j / 16);
+            else if (until < *limit)
+                *limit = until;
+            continue;
+        }
         if (id == QUEUE_WAIT || id == WINDOW_WAIT) {
             // A wakeup is only a hint. Retrieval and filtering run on the
             // owning guest thread. Leave the input queued until its Key RPC.

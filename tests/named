@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+for suite in pipes pipeinfo duplex; do
+    (cd "tests/$suite" && sha256sum -c SHA256SUMS)
+done
+pids=()
+for arch in x86_64 aarch64; do
+    # Keep the first incorrect expectation as a negative test. It exits
+    # before accepting a client, on the PIPE_REJECT_REMOTE_CLIENTS flag.
+    result=0
+    timeout 5 build/inchiki "tests/pipes/$arch-writer.exe" || result=$?
+    [[ $result == 4 ]]
+    values=$(timeout 5 build/inchiki "tests/pipeinfo/$arch.exe" | od -An -v -tu4 | awk '{for (i=1; i<=NF; i++) printf "%s%s", (n++ ? " " : ""), $i}')
+    echo "$arch pipeinfo [$values]"
+    [[ $values == '13 64 64 1 13 64 64 1 12 64 64 1 535 231 121 233' ]]
+done
+# All sessions use identical event and pipe names. Their buffers and
+# per-process identifiers must be confined to their own broker.
+for server in x86_64 aarch64; do
+    for client in x86_64 aarch64; do
+        timeout 10 build/inchiki --session "tests/duplex/$server-writer.exe" "tests/duplex/$client-reader.exe" &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+echo 'Four message-pipe pairs passed'

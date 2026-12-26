@@ -41,6 +41,14 @@ enum {
     ScReport,
     ScAcknowledge,
     OpenDisk,
+    NewPipe,
+    ListenPipe,
+    DisconnectPipe,
+    AwaitPipe,
+    PipeInfo,
+    PipeMode,
+    PipePeek,
+    PipePeer,
     CloseObject,
     ReadDisk,
     WriteDisk,
@@ -132,6 +140,7 @@ typedef struct {
     SyncObject *sync;
     Section *section;
     Completion *completion;
+    struct NamedPipe *pipe;
     u64 cursor;
     u32 rights, share;
 } Handle;
@@ -140,6 +149,9 @@ static int state_dirty;
 static unsigned file_count, opens[Clients];
 static Handle handles[Clients][OpenCount];
 static SyncObject objects[SyncCount];
+static unsigned guest_pid(unsigned index) {
+    return (index + 1) * 4;
+}
 
 static int same_name(const Name *a, const Name *b) {
     for (unsigned i = 0; i < NameUnits; i++) {
@@ -189,13 +201,16 @@ static Handle *lookup(unsigned owner, u64 h) {
     if (h < FirstFile || h % 4 || (h - FirstFile) / 4 >= opens[owner])
         return 0;
     Handle *o = &handles[owner][(h - FirstFile) / 4];
-    return o->file || o->sync || o->section || o->completion ? o : 0;
+    return o->file || o->sync || o->section || o->completion || o->pipe ? o : 0;
 }
+#include "pipes.h"
 #include "sections.h"
 #include "disk.h"
 #include "sync.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
+    if (o->pipe)
+        pipe_close(o);
     if (o->sync)
         o->sync->refs--;
     if (o->section) {
@@ -331,6 +346,8 @@ static void disk_io(Handle *o, Message *msg) {
     msg->value = 1;
 }
 static void object_request(unsigned owner, Message *msg) {
+    if (pipe_request(owner, msg))
+        return;
     if (msg->op == MapSection || msg->op == UnmapSection) {
         section_mapping(owner, msg);
         return;

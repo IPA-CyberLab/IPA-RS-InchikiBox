@@ -21,9 +21,6 @@ static struct {
     unsigned created, started, reported, bytes;
     u8 command[2 * CommandUnits];
 } child;
-static unsigned guest_pid(unsigned index) {
-    return (index + 1) * 4;
-}
 static unsigned guest_tid(unsigned pid, unsigned thread) {
     return pid * 1024 + 4 + 4 * thread;
 }

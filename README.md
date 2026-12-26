@@ -189,3 +189,11 @@ build/inchiki --state "$dir/state" "$pkg/remove.exe"
 printf '\x80\x02\x14\x50\x80\x03\x14\x50' | build/seat attach "$dir" >/dev/null
 build/seat snapshot "$dir" >build/after.ppm
 ```
+
+### 名前付きパイプで別の PE と通信する
+
+`tests/named` は自作メッセージパイプの観測値を比較し、4 組の送受信を同時に実行します。片方の方向だけなら次のコマンドを使えます。両方の PE が相手の PID と日本語メッセージ、部分受信のバイト数とエラーを照合し、すべて一致すれば終了 0 です。
+
+```bash
+build/inchiki --session tests/duplex/x86_64-writer.exe tests/duplex/aarch64-reader.exe
+```

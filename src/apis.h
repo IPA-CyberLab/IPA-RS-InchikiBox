@@ -18,6 +18,7 @@ enum {
     ExceptionCall,
     ClockCall,
     DiskCall,
+    PipeCall,
     SectionCall,
     ProcessCall,
     IoCall,

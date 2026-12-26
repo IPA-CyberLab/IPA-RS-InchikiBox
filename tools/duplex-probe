@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/duplex
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/pipes/kernel32.def -l "build/duplex/$arch.lib"
+    for role in writer reader; do
+        out=build/duplex/$arch-$role
+        [[ ! -e $out.exe ]]
+        clang --target="$arch-windows-msvc" -D"${role^^}" -DINCLUDE_REMOTE_FLAG -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/pipes/pair.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "build/duplex/$arch.lib"
+    done
+done
+(cd build/duplex && sha256sum *.exe >SHA256SUMS)
+cmp tests/duplex/SHA256SUMS build/duplex/SHA256SUMS

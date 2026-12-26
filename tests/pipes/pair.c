@@ -1,6 +1,11 @@
 // Local-only message pipe. Each peer verifies the other's Windows PID,
 // message boundaries and the portion copied on ERROR_MORE_DATA.
 #include "base.h"
+#ifdef INCLUDE_REMOTE_FLAG
+#define TYPE_FLAGS 12u
+#else
+#define TYPE_FLAGS 4u
+#endif
 static const W path[] = L"\\\\.\\pipe\\InchikiBox発着2026";
 void start(void) {
     H ready = CreateEventW(0, 0, 0, L"InchikiBox管準備2026");
@@ -14,7 +19,7 @@ void start(void) {
     H pipe = CreateNamedPipeW(path, 0x80003, 14, 1, 64, 64, 500, 0);
     CHECK(pipe != BAD && GetFileType(pipe) == 3, 2);
     CHECK(GetNamedPipeInfo(pipe, &flags, &out, &in, &max), 3);
-    CHECK(flags == 5 && max == 1 && in >= 64 && out >= 64, 4);
+    CHECK(flags == (TYPE_FLAGS | 1) && max == 1 && in >= 64 && out >= 64, 4);
     CHECK(SetEvent(ready), 5);
     CHECK(ConnectNamedPipe(pipe, 0) || GetLastError() == 535, 6);
     CHECK(GetNamedPipeClientProcessId(pipe, &other) && other && other != me, 7);
@@ -33,7 +38,7 @@ void start(void) {
     H pipe = CreateFileW(L"\\\\.\\PIPE\\inchikibox発着2026", 0xc0000000, 0, 0, 3, 0, 0);
     CHECK(pipe != BAD && GetFileType(pipe) == 3, 23);
     CHECK(GetNamedPipeServerProcessId(pipe, &other) && other && other != me, 24);
-    CHECK(GetNamedPipeInfo(pipe, &flags, &out, &in, &max) && flags == 4 && max == 1, 25);
+    CHECK(GetNamedPipeInfo(pipe, &flags, &out, &in, &max) && flags == TYPE_FLAGS && max == 1, 25);
     CHECK(CreateFileW(path, 0x80000000, 0, 0, 3, 0, 0) == BAD && GetLastError() == 231, 26);
     U mode = 2;
     CHECK(SetNamedPipeHandleState(pipe, &mode, 0, 0), 27);

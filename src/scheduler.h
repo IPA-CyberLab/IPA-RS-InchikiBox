@@ -140,7 +140,8 @@ static void switch_in(GuestThread *t) {
 static void resume_wait(GuestThread *t, u32 result) {
     t->state = Runnable;
     // A message wait retries the API gate with its original arguments.
-    if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT)
+    if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
+        t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit)
         t->regs[0] = result;
     t->join = t->waiting_on = t->until = 0;
 }

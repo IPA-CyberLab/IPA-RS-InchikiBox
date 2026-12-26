@@ -1,3 +1,4 @@
+static u64 pipe_rpc(Message *msg);
 static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
     if (security || template || (flags & ~128u) || (access & 0x3ffeffffu) || (share & ~7u))
@@ -18,7 +19,7 @@ static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
     io_buffer(buffer, n, reading ? W : R);
     if (!reading)
         copy_buffer(buffer, msg.data, n, R);
-    int ok = rpc(&msg);
+    int ok = pipe_rpc(&msg);
     if (reading)
         copy_buffer(buffer, msg.data, msg.n, W);
     save(count, 4, msg.n);
