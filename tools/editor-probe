@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/editor
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32 gdi32 imm32; do
+        llvm-dlltool -m "$m" -d "tests/editor/$dll.def" -l "build/editor/$arch-$dll.lib"
+    done
+    out=build/editor/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/editor/note.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" build/editor/"$arch"-*.lib
+done
+(cd build/editor && sha256sum *.exe >SHA256SUMS)
+cmp tests/editor/SHA256SUMS build/editor/SHA256SUMS

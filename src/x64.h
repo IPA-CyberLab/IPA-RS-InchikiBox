@@ -58,7 +58,8 @@ static void step_x64(void) {
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
     if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
-                             op != 0x8b && op != 0x3b && op != 0x39 && op != 0xc7)))
+                             op != 0x8b && op != 0x3b && op != 0x39 && op != 0xc7 && op != 0xf7 &&
+                             op != 0xd1)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -125,6 +126,8 @@ static void step_x64(void) {
         case 0x8d:
         case 0xc6:
         case 0xc7:
+        case 0xd1:
+        case 0x1ba:
         case 0xf7:
         case 0xff:
         case 0x157:
@@ -143,8 +146,6 @@ static void step_x64(void) {
             fail("unsupported GS register form", op);
         dst.addr += TEB;
     }
-    if (word && (op == 0x81 || op == 0x83) && ext != 7)
-        fail("unsupported x64 word operation", op);
     if (op == 0x157 || op == 0x111) {
         if (dst.rip)
             dst.addr += pc;
@@ -174,8 +175,10 @@ static void step_x64(void) {
     int group = op == 0x80 || op == 0x81 || op == 0x83;
     if (op == 0x80 || op == 0x83)
         rhs = sext(fetch(1), 8);
-    if (op == 0x81 || op == 0xc7)
+    if (op == 0x81 || op == 0xc7 || (op == 0xf7 && ext == 0))
         rhs = word ? fetch(2) : sext(fetch(4), 32);
+    if (op == 0x1ba && ext == 4)
+        rhs = fetch(1);
     if (dst.rip)
         dst.addr += pc;
     if (setcc) {
@@ -192,6 +195,22 @@ static void step_x64(void) {
     }
     unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
     u64 lhs = dst.memory ? load(dst.addr, width) : reg[dst.id] & mask(width);
+    if (op == 0xf7 && ext == 0) {
+        arithmetic(lhs & rhs, 0, w, 0, 1);
+        return;
+    }
+    if (op == 0x1ba && ext == 4) {
+        carry = (lhs >> (rhs & (w * 8 - 1))) & 1;
+        return;
+    }
+    if (op == 0xd1 && (ext == 4 || ext == 5 || ext == 7)) {
+        u64 sign = 1ul << (w * 8 - 1);
+        u64 value = ext == 4 ? lhs << 1 : (lhs >> 1) | (ext == 7 ? lhs & sign : 0);
+        put(dst, w, arithmetic(value, 0, w, 0, 1));
+        carry = ext == 4 ? !!(lhs & sign) : lhs & 1;
+        overflow = ext == 4 ? (negative ^ carry) : ext == 5 && !!(lhs & sign);
+        return;
+    }
     if ((op & ~15u) == 0x140) {
         if (condition(op & 15))
             setreg(src, w, lhs);

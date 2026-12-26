@@ -75,6 +75,7 @@ static int post(u64 hwnd, u32 message, u64 wp, u64 lp) {
     queue[(qhead + queued++) % QueueLength] = (Posted){hwnd, message, wp, lp};
     return 1;
 }
+#include "ime.h"
 static int get_message(const u64 *a) {
     if (a[1] || (u32)a[2] || (u32)a[3])
         fail("GetMessageW filters", a[1]);
@@ -86,7 +87,7 @@ static int get_message(const u64 *a) {
             Message done = {.op = ClipDelivered};
             rpc(&done);
         } else
-            post(window.hwnd, WmKeyDown, key, 1);
+            post(window.hwnd, WmKeyDown, ime_virtual_key(key), 1);
     }
     Posted item = queue[qhead++ % QueueLength];
     queued--;
@@ -159,6 +160,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (!post(0, WmQuit, (u32)a[0], 0))
             fail("quit queue full", queued);
         return 0;
+    case ApiTranslateMessage:
+        return translate_message(a[0]);
     case ApiGetMessageW:
         return get_message(a);
     case ApiDispatchMessageW:
@@ -255,6 +258,10 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmNcDestroy:
             window.title[0] = 0;
             return 0;
+        case WmKeyDown:
+        case Character:
+        case ImeStart:
+        case ImeEnd:
         case WmShow:
         case 0x307:
         case WmCreate:
@@ -315,6 +322,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
         clipboard_window_gone();
+        memset(&ime, 0, sizeof ime);
         window.shown = window.dc = window.destroying = 0;
         window.hwnd = 0;
         return 1;

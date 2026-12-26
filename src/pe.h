@@ -35,6 +35,8 @@ static int owner_of(u64 name) {
         return User32;
     if (matches(name, "gdi32.dll", 1))
         return Gdi32;
+    if (matches(name, "imm32.dll", 1))
+        return Imm32;
     return Custom;
 }
 static char dll_name[128], symbols[64][128];

@@ -98,3 +98,12 @@ build/inchiki --font fonts/IB16.ibf --desktop tests/text/x86_64.exe tests/text/a
 ```
 
 [IB16](fonts/IB16.ibf) は SIL OFL 1.1 の派生フォントです。配布時は [原文](fonts/OFL.txt) を保持してください。Windows のフォントを用意する必要はありません。
+
+### 日本語のメモを 2 つの PE で編集する
+
+```bash
+tools/host
+tests/notepad
+```
+
+`build/editor-check/x86_64-file.ppm` に左の x64 版で「日本語」を保存し、右の ARM64 版で読み込んだ画面が残ります。`x86_64-reverse.ppm` は右から左へクリップボードで「東京」を渡した画面です。`aarch64-*.ppm` では左右の CPU を入れ替えています。かな入力、変換、確定と取り消しに対応します。[変換辞書の範囲](docs/design.md#日本語入力とメモの試験) は限定的です。

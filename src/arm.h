@@ -2,6 +2,21 @@
 static u64 zr(unsigned i) {
     return i == 31 ? 0 : reg[i];
 }
+static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
+    unsigned kind = (op >> 22) & 3, amount = (op >> 10) & 63, bits = 8 * w;
+    if (amount >= bits || (!rotate && kind == 3))
+        fail("invalid A64 shift", op);
+    v &= mask(w);
+    if (!amount)
+        return v;
+    if (kind == 0)
+        return (v << amount) & mask(w);
+    if (kind == 1)
+        return v >> amount;
+    if (kind == 2)
+        return (sext(v, bits) >> amount) & mask(w);
+    return ((v >> amount) | (v << (bits - amount))) & mask(w);
+}
 static void step_arm(void) {
     if (pc & 3)
         fail("unaligned A64 PC", pc);
@@ -33,7 +48,8 @@ static void step_arm(void) {
             pc = here + sext(op >> 5, 19) * 4;
         return;
     } else if ((op & 0x7e000000) == 0x36000000) {
-        if (((zr(d) >> (m + ((op >> 26) & 32))) & 1) == ((op >> 24) & 1))
+        unsigned bit = ((op >> 19) & 31) | ((op >> 26) & 32);
+        if (((zr(d) >> bit) & 1) == ((op >> 24) & 1))
             pc = here + sext(op >> 5, 14) * 4;
         return;
     } else if ((op & 0x9f000000) == 0x90000000) {
@@ -91,8 +107,8 @@ static void step_arm(void) {
         if (mode != 2)
             reg[n] = next;
         return;
-    } else if ((op & 0x1f800000) == 0x11000000 || (op & 0x1fe0fc00) == 0x0b000000 ||
-               (op & 0x9fe0fc00) == 0x8b204000) {
+    } else if ((op & 0x1f800000) == 0x11000000 || (op & 0x1f200000) == 0x0b000000 ||
+               (op & 0x1fe00000) == 0x0b200000) {
         int flags = (op >> 29) & 1;
         if (op & (1 << 28)) {
             a = reg[n];
@@ -100,9 +116,14 @@ static void step_arm(void) {
             sp = !flags;
         } else if (op & (1 << 21)) {
             a = reg[n];
-            b = (u32)b;
+            unsigned option = (op >> 13) & 7, shift = (op >> 10) & 7;
+            if (shift > 4)
+                fail("invalid A64 extended shift", op);
+            unsigned bytes = 1u << (option & 3);
+            b = (option & 4 ? sext(b, 8 * bytes) : b & mask(bytes)) << shift;
             sp = !flags;
-        }
+        } else
+            b = arm_shift(b, w, op, 0);
         result = arithmetic(a, b, w, (op >> 30) & 1, flags);
     } else if ((op & 0x1f800000) == 0x12800000) {
         unsigned shift = ((op >> 21) & 3) * 16, kind = (op >> 29) & 3;
@@ -113,9 +134,17 @@ static void step_arm(void) {
             result = ~result;
         if (kind == 3)
             result |= zr(d) & ~(65535ul << shift);
-    } else if ((op & 0x7fe0fc00) == 0x2a000000)
-        result = a | b;
-    else if ((op & 0x1f800000) == 0x12000000) {
+    } else if ((op & 0x1f000000) == 0x0a000000) {
+        b = arm_shift(b, w, op, 1);
+        if (op & (1u << 21))
+            b = ~b;
+        unsigned kind = (op >> 29) & 3;
+        result = kind == 1 ? a | b : kind == 2 ? a ^ b : a & b;
+        if (kind == 3) {
+            arithmetic(result, 0, w, 0, 1);
+            carry = 0;
+        }
+    } else if ((op & 0x1f800000) == 0x12000000) {
         // N:~imms identifies the width of the repeated bit pattern.
         unsigned s = (op >> 10) & 63, size = ((op >> 16) & 64) | (63 ^ s);
         if (size < 2 || (w == 4 && size >= 64))
@@ -163,9 +192,14 @@ static void step_arm(void) {
         result = zr(t) + ((op & 32768) ? -a * b : a * b);
     else if ((op & 0xffe0fc00) == 0x9ba07c00)
         result = (u64)(u32)a * (u32)b;
-    else if ((op & 0xffc0fc00) == 0xd340fc00)
-        result = a >> ((op >> 16) & 63);
-    else
+    else if ((op & 0x7f800000) == 0x53000000) {
+        // UBFM, including LSL, LSR and UBFX aliases.
+        unsigned r = (op >> 16) & 63, s = (op >> 10) & 63, bits = w * 8;
+        if (r >= bits || s >= bits || ((op >> 22) & 1) != (op >> 31))
+            fail("invalid A64 bitfield", op);
+        u64 field = a & (~0ul >> (63 - s));
+        result = (s >= r) ? field >> r : field << (bits - r);
+    } else
         fail("unsupported A64 instruction", op);
     if (d != 31 || sp)
         reg[d] = result & mask(w);

@@ -1,0 +1,62 @@
+#!/bin/bash
+# Exercise the two PE applications as a user. Synchronize on a complete
+# repaint, never on wall-clock guesses or the order workers happen to run.
+set -euo pipefail
+(cd tests/editor && sha256sum -c SHA256SUMS)
+(cd fonts && sha256sum -c SHA256SUMS)
+dir=build/editor-check
+mkdir -p "$dir"
+frame() {
+    dd iflag=fullblock bs=92174 count=1 status=none <&6 >"$dir/current.ppm"
+    [[ $(stat -c%s "$dir/current.ppm") == 92174 ]]
+}
+type_keys() {
+    local prefix=$1
+    shift
+    for key in "$@"; do
+        printf '%b%s' "$prefix" "$key" >&7
+        frame
+    done
+}
+record() {
+    cp "$dir/current.ppm" "$dir/$left-$1.ppm"
+}
+for left in x86_64 aarch64; do
+    right=x86_64
+    if [[ $left == x86_64 ]]; then right=aarch64; fi
+    coproc NOTES { exec build/inchiki --font fonts/IB16.ibf --desktop \
+        "tests/editor/$left.exe" "tests/editor/$right.exe"; }
+    pid=$NOTES_PID
+    exec 6<&"${NOTES[0]}" 7>&"${NOTES[1]}"
+    frame
+    frame
+    record initial
+    # Lowercase q..w in the binary protocol denote VK_F2..VK_F8.
+    type_keys '\1' r
+    record absent
+    type_keys '\0' N I H O N G O
+    record hiragana
+    type_keys '\0' ' '
+    record candidate
+    type_keys '\0' $'\r' q
+    type_keys '\1' r
+    record file
+    type_keys '\0' s
+    type_keys '\1' w t
+    record paste
+    type_keys '\1' w T O U K Y O U ' ' $'\r' s
+    type_keys '\0' t
+    record reverse
+    type_keys '\0' r
+    record reload
+    type_keys '\1' K A T A K A N A v
+    record katakana
+    type_keys '\1' $'\033'
+    record cancel
+    type_keys '\1' $'\b' 1
+    record ascii
+    printf '\0\033\1\033' >&7
+    wait "$pid"
+    exec 6<&- 7>&-
+done
+(cd "$dir" && sha256sum -c ../../tests/editor/frames.sha256)

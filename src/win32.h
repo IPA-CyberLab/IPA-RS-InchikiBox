@@ -81,6 +81,9 @@ static void gateway(void) {
     case ClipboardCall:
         reg[0] = clipboard_api(id, a, window.hwnd);
         break;
+    case ImeCall:
+        reg[0] = ime_api(id, a);
+        break;
     case WindowCall:
         reg[0] = window_api(id, a);
         break;

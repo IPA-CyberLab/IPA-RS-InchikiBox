@@ -6,7 +6,7 @@
 |---|---|---|
 | 本体、試験C、定義ファイル、スクリプト | リポジトリの各コミット、独自実装 | MIT。再配布にLICENSEを含める |
 | Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall | 外部ランタイムライブラリ依存0。後述の文字表を内蔵。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
-| テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、[ファイル](../tests/file)、[セッション](../tests/session)、[日本語](../tests/nls)、[TLS](../tests/tls)、[GUI](../tests/gui)、[メモリ](../tests/alloc)、[クリップボード](../tests/clip)、[日本語描画](../tests/text)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32・USER32・GDI32のコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
+| テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、[ファイル](../tests/file)、[セッション](../tests/session)、[日本語](../tests/nls)、[TLS](../tests/tls)、[GUI](../tests/gui)、[メモリ](../tests/alloc)、[クリップボード](../tests/clip)、[日本語描画](../tests/text)、[日本語メモ](../tests/editor)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32・USER32・GDI32・IMM32のコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
 | OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示、IB16 と OFL 原文、空のマウント先。両CPUでPEは外部の共通成果物 |
 | ホスト | Linux 4.19.0-gvisor、CI 7.0.0-1018-aws / 7.0.0-1020-azure | ホストのユーザー空間境界を利用。Linux本体、gVisorやカーネルコードを配布しない |
 | 顧客配布 | なし | リモートクライアントや顧客のアプリ・ドライバーを配布する段階で個別監査 |

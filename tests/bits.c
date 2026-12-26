@@ -1,0 +1,82 @@
+#include "../src/linux.h"
+static _Noreturn void fail(const char *s, u64 x) {
+    (void)s;
+    (void)x;
+    quit(254);
+}
+#include "../src/memory.h"
+#include "../src/flags.h"
+#include "../src/x64.h"
+#include "../src/arm.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+static void one(u64 bits, unsigned n) {
+    pc = exe.va;
+    encode(exe.bytes, n, bits);
+    if (arm)
+        step_arm();
+    else
+        step_x64();
+    CHECK(pc == exe.va + n);
+}
+void boot(void) {
+    static u8 code[Page];
+    exe.bytes = code;
+    exe.va = 0x10000;
+    exe.modes[0] = R | X;
+    reg[3] = 0x80800;
+    one(0x0808c3f766ul, 5); // test bx,0x808
+    CHECK(!zero && !carry && !negative && !overflow && reg[3] == 0x80800);
+    reg[3] = 0x80000;
+    one(0x0808c3f766ul, 5);
+    CHECK(zero && reg[3] == 0x80000);
+    one(0x0be3ba0ful, 4); // bt ebx,11
+    CHECK(!carry);
+    reg[3] = 2048;
+    one(0x0be3ba0ful, 4);
+    CHECK(carry && reg[3] == 2048);
+    reg[1] = 0x80000001;
+    one(0xe9d1, 2); // shr ecx,1
+    CHECK(reg[1] == 0x40000000 && carry && overflow && !zero);
+    reg[0] = 1;
+    reg[2] = STACK;
+    save(STACK, 4, 0x12345678u);
+    one(0x0042248366ul, 5); // and word ptr [rdx+rax*2],0
+    CHECK(zero && load(STACK, 4) == 0x5678);
+    arm = 1;
+    // The five low bit-index bits occupy 23:19, never the branch offset.
+    for (unsigned bit = 0; bit < 64; bit++)
+        for (unsigned nonzero = 0; nonzero < 2; nonzero++)
+            for (unsigned present = 0; present < 2; present++) {
+                pc = exe.va;
+                reg[21] = present ? (1ul << bit) : ~(1ul << bit);
+                u32 test = 0x36000015u | ((bit & 32u) << 26) | ((bit & 31u) << 19) |
+                           (nonzero << 24) | (0x77u << 5);
+                encode(exe.bytes, 4, test);
+                step_arm();
+                CHECK(pc == exe.va + (nonzero == present ? 0x1dc : 4));
+            }
+    reg[21] = 0x8000000000000001ul;
+    reg[8] = ~0ul;
+    one(0xea0802bf, 4); // tst x21,x8
+    CHECK(!zero && negative && !carry && !overflow);
+    reg[22] = 0x12345678fffffffful;
+    one(0x53017ec9, 4); // lsr w9,w22,#1
+    CHECK(reg[9] == 0x7fffffff);
+    one(0x531f7922, 4); // lsl w2,w9,#1
+    CHECK(reg[2] == 0xfffffffeu);
+    reg[8] = 5;
+    reg[9] = 10;
+    one(0x6b08053f, 4); // cmp w9,w8,lsl #1
+    CHECK(zero && carry);
+    reg[11] = 9;
+    one(0x8b0b050c, 4); // add x12,x8,x11,lsl #1
+    CHECK(reg[12] == 23);
+    reg[9] = 0xffffffff00000007ul;
+    one(0x8b294509, 4); // add x9,x8,w9,uxtw #1
+    CHECK(reg[9] == 19);
+    quit(0);
+}

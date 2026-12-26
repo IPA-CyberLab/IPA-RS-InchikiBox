@@ -6,7 +6,7 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat build/profile build/arena
+tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat build/profile build/arena build/kana build/bits
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
@@ -19,6 +19,7 @@ timeout 20 tests/interop
 timeout 30 tests/shared
 timeout 30 tests/desktop
 timeout 15 tests/render
+timeout 45 tests/notepad
 timeout 30 tests/reconnect
 tools/profile | tee build/profile.tsv
 timeout 20 tests/isolation
