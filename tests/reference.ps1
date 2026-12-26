@@ -19,7 +19,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain') {
+foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
@@ -35,20 +35,20 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
     $manifest = 'SHA256SUMS'
-    if ($opt -in 'dll','regions','modules','chain') {
+    if ($opt -in 'dll','regions','modules','chain','visits') {
         $folder = if ($opt -eq 'modules') { 'tests/modules' } else { 'tests/dll' }
         $name = if ($opt -eq 'regions') { "$guest/regions.exe" } else { "$guest/client.exe" }
         if ($opt -eq 'regions') { $manifest = 'REGIONS.sha256' }
-        if ($opt -eq 'chain') {
+        if ($opt -in 'chain','visits') {
             $folder = 'tests/modules'
-            $name = "$guest/chain.exe"
-            $manifest = 'CHAIN.sha256'
+            $name = "$guest/$opt.exe"
+            $manifest = if ($opt -eq 'chain') { 'CHAIN.sha256' } else { 'VISITS.sha256' }
             $relay = "$guest/relay.dll"
             $relayhash = (Get-FileHash "$folder/$relay" -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ((Get-Content "$folder/$manifest") -cnotcontains "$relayhash  $relay") { throw $relay }
-            Write-Host "$guest chain relay=$relayhash"
+            if ((Get-Content "$folder/CHAIN.sha256") -cnotcontains "$relayhash  $relay") { throw $relay }
+            Write-Host "$guest $opt relay=$relayhash"
         }
-        $lib = if ($opt -in 'modules','chain') { "$guest/ibhelper.dll" } else { "$guest/math.dll" }
+        $lib = if ($opt -in 'modules','chain','visits') { "$guest/ibhelper.dll" } else { "$guest/math.dll" }
         $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
@@ -190,7 +190,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
             }
             continue
         }
-        if ($opt -in 'dll','modules','chain') {
+        if ($opt -in 'dll','modules','chain','visits') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
@@ -204,7 +204,11 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if ($opt -eq 'dll') {
                     if ($p.ExitCode -ne 98 -or $trace) { throw 'math.dll' }
                 } elseif ($opt -eq 'chain') {
-                    if ($p.ExitCode -ne 0) { throw "DLL chain step $($p.ExitCode)" }
+                    # Both Windows probes notify relay before ibhelper on
+                    # thread start. The original assumption fails at 31.
+                    if ($p.ExitCode -ne 31 -or $trace -cne 'aAbBcMjJiIkgGfFh') { throw 'DLL chain observation' }
+                } elseif ($opt -eq 'visits') {
+                    if ($p.ExitCode -ne 0) { throw "DLL visits step $($p.ExitCode)" }
                 } elseif ($p.ExitCode -ne 0 -or $trace -cne 'aAbMiIjTdDeXfFg') { throw 'loader ordering' }
             } finally {
                 $p.Dispose()

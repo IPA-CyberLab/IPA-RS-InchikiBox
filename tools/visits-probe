@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+(cd tests/modules && sha256sum -c SHA256SUMS && sha256sum -c CHAIN.sha256)
+for arch in x86_64 aarch64; do
+    out=build/visits/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/visits.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/chain/visits.c -o "$out/visits.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 import; do
+        llvm-dlltool -m "$m" -d "tests/chain/$dll.def" -l "$out/$dll.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/visits.exe" "$out"/{visits.obj,import.lib,kernel32.lib}
+done
+(cd build/visits && sha256sum */visits.exe >VISITS.sha256)
+cmp tests/modules/VISITS.sha256 build/visits/VISITS.sha256

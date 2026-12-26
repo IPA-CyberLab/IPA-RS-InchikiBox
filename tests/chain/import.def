@@ -1,0 +1,4 @@
+LIBRARY relay.dll
+EXPORTS
+Advance @1
+OrdinalOnly @3 NONAME
