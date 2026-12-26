@@ -8,6 +8,24 @@
 static u8 *latest, *incoming, *sending;
 static char *state_file;
 static int interactive;
+// Called by a trusted init container on its own emptyDir. Operate only on
+// the subdirectory we just created. Do not repair an existing socket path.
+static _Noreturn void prepare_directory(const char *path) {
+    enum { MkdirAt = Audit == 0xc000003e ? 258 : 34, ChmodFd = Audit == 0xc000003e ? 91 : 52 };
+    int flags = Directory | Cloexec | NoFollow;
+    int base = call(OpenAt, -100, path, flags);
+    if (base < 3 || !*path || path[length(path) - 1] == '/' || call(MkdirAt, base, "private", 0700))
+        die("need a new private directory under the volume");
+    int fd = call(OpenAt, base, "private", flags);
+    u32 st[64];
+    unsigned mode = Audit == 0xc000003e ? 6 : 4, uid = Audit == 0xc000003e ? 7 : 6;
+    // A parent mounted with fsGroup can pass on its setgid bit.
+    if (fd < 3 || call(StatFd, fd, st, 0) || st[uid] != call(GetEuid, 0, 0, 0) ||
+        (st[mode] & 0175777) != 0040700 || call(ChmodFd, fd, 0700, 0) || call(StatFd, fd, st, 0) ||
+        (st[mode] & 0177777) != 0040700)
+        die("unsafe private directory");
+    quit(0);
+}
 static long start(char **args, int *keys, int *pixels) {
     int in[2], out[2];
     if (call(Pipe2, in, Cloexec, 0) || call(Pipe2, out, Cloexec, 0))
@@ -266,6 +284,8 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
             fill += n;
             if (fill == FrameSize) {
                 validate(incoming);
+                if (once == 2)
+                    quit(0);
                 if (ascii) {
                     u8 *swap = latest;
                     latest = incoming;
@@ -355,20 +375,24 @@ void boot(long *a) {
     }
     int serve = (argc == 6 || argc == 7) && equal(argv[1], "serve");
     int ascii = passed == 3 && equal(argv[1], "terminal");
-    int once = passed == 3 && equal(argv[1], "snapshot");
+    int once =
+        passed == 3 && equal(argv[1], "ready") ? 2 : passed == 3 && equal(argv[1], "snapshot");
+    int prepare = passed == 3 && !wide_screen && equal(argv[1], "prepare");
     int browser = passed == 4 && equal(argv[1], "web");
-    if ((!serve && (notify || interactive)) ||
-        (!serve && !browser && !ascii && !once && !(passed == 3 && equal(argv[1], "attach"))))
+    if ((!serve && (notify || interactive)) || (!prepare && !serve && !browser && !ascii && !once &&
+                                                !(passed == 3 && equal(argv[1], "attach"))))
         die("usage: seat [--wide] [--notify] [--interactive] serve DIR ./inchiki LEFT.exe "
             "RIGHT.exe [font.ibf] "
             "[--state FILE] "
             "| seat [--wide] "
-            "terminal|snapshot|attach "
-            "DIR | seat [--wide] web DIR LOCAL_PORT");
+            "terminal|ready|snapshot|attach "
+            "DIR | seat [--wide] web DIR LOCAL_PORT | seat prepare VOLUME");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
     if (interactive && (!cap_resource(0, 30) || !cap_resource(9, 32ul << 20)))
         die("interactive relay limits");
+    if (prepare)
+        prepare_directory(argv[2]);
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser ? 3 : ascii ? 2 : 1;

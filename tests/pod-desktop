@@ -1,0 +1,120 @@
+#!/bin/bash
+# Validate the plan and run its programs locally. Does not create a Pod.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki build/seat build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+plan=tools/desktop-plan
+image=registry.invalid:5000/demo/inchiki@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+"$plan" fixtures >"$dir/fixtures"
+grep -qx 'immutable: true' "$dir/fixtures"
+fixtures=$(awk '$1=="name:"{print $2}' "$dir/fixtures")
+[[ $fixtures == inchiki-folio-* && $(grep -c 'exe: ' "$dir/fixtures") == 2 ]]
+mkdir "$dir/pe"
+for guest in x86_64 aarch64; do
+    grep -F "  $guest.exe: " "$dir/fixtures" | cut -d'"' -f2 | base64 -d >"$dir/pe/$guest.exe"
+    cmp "$dir/pe/$guest.exe" "tests/folio/$guest.exe"
+done
+for machine in any x86_64 aarch64; do
+    for mode in ephemeral new resume; do
+        "$plan" "$image" "$machine" guest-007 "$mode" >"$dir/pod"
+        count=3
+        if [[ $mode == resume ]]; then count=2; fi
+        [[ $(grep -Fc "$image" "$dir/pod") == "$count" ]]
+        for rule in 'allowPrivilegeEscalation: false' 'readOnlyRootFilesystem: true' 'drop: ["ALL"]'; do
+            [[ $(grep -Fc "$rule" "$dir/pod") == "$count" ]]
+        done
+        grep -Fxq "        name: \"$fixtures\"" "$dir/pod"
+        grep -Fq '"/pe/x86_64.exe", "/pe/aarch64.exe"' "$dir/pod"
+        for rule in 'automountServiceAccountToken: false' 'runAsNonRoot: true' 'hostUsers: false' \
+                    'type: RuntimeDefault' 'activeDeadlineSeconds: 900' 'limits: {cpu:'; do
+            grep -Fq "$rule" "$dir/pod"
+        done
+        if grep -Eq 'hostNetwork:|hostIPC:|hostPID:|hostPath:|privileged:|ports:|runtimeClassName:' "$dir/pod"; then exit 1; fi
+        case $machine in
+            any) if grep -Fq 'kubernetes.io/arch' "$dir/pod"; then exit 1; fi;;
+            x86_64) grep -Fxq '    kubernetes.io/arch: amd64' "$dir/pod";;
+            aarch64) grep -Fxq '    kubernetes.io/arch: arm64' "$dir/pod";;
+        esac
+        if [[ $mode == resume ]]; then
+            if grep -Fq -- '--create-state' "$dir/pod"; then exit 1; fi
+        else
+            grep -Fq -- '--create-state' "$dir/pod"
+        fi
+        if [[ $mode == ephemeral ]]; then
+            if grep -Fq 'claimName' "$dir/pod"; then exit 1; fi
+        else
+            grep -Fq 'claimName: inchiki-state-guest-007' "$dir/pod"
+        fi
+    done
+done
+"$plan" claim guest-007 fast.csi >"$dir/claim"
+grep -Fq 'accessModes: [ReadWriteOncePod]' "$dir/claim"
+grep -Fxq '  name: inchiki-state-guest-007' "$dir/claim"
+invalid() {
+    if "$@" >"$dir/rejected" 2>&1; then echo "accepted invalid plan or directory"; exit 1; fi
+}
+for id in /a ../abc '-abc' 'abc-' 'a b' 'x.y' 'a/b' 'Bad' $'a\nb' ''; do
+    invalid "$plan" "$image" x86_64 "$id" ephemeral
+    invalid "$plan" claim "$id" fast
+done
+invalid "$plan" "$image" any guest-007 missing
+invalid "$plan" "$image" arm guest-007 resume
+invalid "$plan" "registry.invalid/a:latest" any test new
+invalid "$plan" "registry.invalid/a@sha256:$(printf %064d 0)" any test new
+invalid "$plan" claim guest-007 'a"'
+invalid "$plan" claim guest-007 'a..b'
+invalid "$plan" claim guest-007 'a.-b'
+invalid "$plan" claim guest-007 'a-.b'
+for name in a b c; do
+    base=$dir/$name
+    mkdir -m2770 "$base"
+    build/seat prepare "$base"
+    [[ $(stat -c%a "$base/private") == 700 ]]
+    invalid build/seat prepare "$base"
+done
+ln -s "$dir/a" "$dir/link"
+invalid build/seat prepare "$dir/link"
+mkdir "$dir/bad"
+ln -s "$dir/a/private" "$dir/bad/private"
+invalid build/seat prepare "$dir/bad"
+state=$dir/test.ibs
+build/inchiki --create-state "$state"
+build/inchiki --create-state "$dir/other.ibs"
+invalid build/inchiki --create-state "$state"
+start() {
+    local ready
+    mkfifo "$dir/signal"
+    build/seat --wide --notify --interactive serve "$1/private" build/inchiki \
+        "$dir"/pe/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$2" >"$dir/signal" &
+    pid=$!
+    read -r ready <"$dir/signal"
+    unlink "$dir/signal"
+    [[ $ready == R ]]
+    build/seat --wide ready "$1/private" >"$dir/ready"
+    [[ ! -s $dir/ready ]]
+}
+start "$dir/a" "$state"
+first=$pid
+start "$dir/b" "$dir/other.ibs"
+second=$pid
+# Reuse a volume only after the previous processes have exited.
+invalid build/inchiki --state "$state" tests/pe/x86_64-Oz.exe
+grep -Fq 'state busy' "$dir/rejected"
+printf '0:東京の予定\n0/\n0:後三時\n0@\n0!\n1!\n' | build/seat --wide terminal "$dir/a/private" >/dev/null
+wait "$first"
+build/dirunit 1 "$state"
+printf '0!\n1!\n' | build/seat --wide terminal "$dir/b/private" >/dev/null
+wait "$second"
+build/dirunit Empty "$dir/other.ibs"
+start "$dir/c" "$state"
+printf '0!\n1!\n' | build/seat --wide terminal "$dir/c/private" >/dev/null
+wait "$pid"
+build/dirunit 1 "$state"
+echo 'desktop plan, native binaries, startup frame, separate volumes and reopened Japanese document passed'

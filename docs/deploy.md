@@ -51,3 +51,40 @@ done
 [RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) はノードに登録したCRIハンドラーを選択する。ここでのELFはコンテナのエントリーポイントで、CRIハンドラーは未実装。登録していないruntimeClassNameは付けない。顧客運用前には顧客別ID、ストレージ、共有メモリ、PID上限、監査、終了時消去とリソース会計を両ホストで検証する。
 
 [8e167b7 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51930352460) では、両 Linux ランナーでホストごとに計 88 件、手元でも 88 件の試験器実行が通った。通常版の index は 3b6c251 と同じで、試験版は 3 環境とも `ce7934769147e3957b61c3bd804278106febf90c49da9d31f209983369f0934a`。いずれもコンテナに入れる ELF を直接起動した記録である。
+
+## 同じ Pod で 2 種類の PE を操作する
+
+Kubernetes v1.38 の core/v1 向けに [tools/desktop-plan](../tools/desktop-plan) と [Pod のテンプレート](../deploy/desktop.yaml) を追加した。`tools/check` の通常版 OCI に入る `/seat` と `/inchiki` を使う。1 Pod が試験用の 1 セッションで、左 x64 と右 ARM64 がそれぞれ顧客内の別プロセスになる。両方の PE とも読み取り専用の [immutable ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/#immutable-configmaps) から渡す。配布するイメージには PE を組み込まない。
+
+前節と同じく許可された専用名前空間、外部の遮断、CNI と `deploy/deny.yaml` の適用を先に確認する。実行用 Pod は [ユーザー名前空間](https://kubernetes.io/docs/tasks/configure-pod-container/user-namespaces/) を有効化する。対応する Linux、ファイルシステムと CRI を選ぶ。管理者以外に Pod・ConfigMap・PVC の作成や置換、[exec](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/) の権限を渡さない。顧客 ID と管理用識別子の対応付けや認証は外部の未実装課題である。
+
+以下は管理端末からの試験手順。`NS` に専用の名前空間、`REPOSITORY` に通常版 OCI の登録先、`SESSION` に小文字英数字とハイフンのセッション識別子を設定する。登録時にダイジェストが変わったイメージでは停止する。実機試験では `MACHINE=x86_64` または `MACHINE=aarch64` を使う。`any` はアーキテクチャの指定を外す。どれも両方の PE を実行する。
+
+```bash
+set -euo pipefail
+: "${NS:?}" "${REPOSITORY:?}" "${SESSION:?}" "${MACHINE:?}"
+IMAGE=$REPOSITORY@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+tools/desktop-plan fixtures >build/folio-config.yaml
+map=$(kubectl -n "$NS" create -f build/folio-config.yaml -o name)
+for guest in x86_64 aarch64; do
+    kubectl -n "$NS" get "$map" -o "jsonpath={.binaryData.$guest\\.exe}" |
+        base64 -d | cmp - "tests/folio/$guest.exe"
+done
+tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" ephemeral >build/desktop.yaml
+kubectl -n "$NS" create --dry-run=server -f build/desktop.yaml
+pod=$(kubectl -n "$NS" create -f build/desktop.yaml -o name)
+kubectl -n "$NS" wait --for=condition=Ready "$pod" --timeout=120s
+kubectl -n "$NS" exec -i "$pod" -c runtime -- /seat --wide terminal /exchange/private
+kubectl -n "$NS" exec "$pod" -c runtime -- /seat --wide snapshot /exchange/private >build/session.ppm
+```
+
+`0:東京の予定` で左に入力し、別の行で `0@` を送ると保存する。`q` だけで接続を閉じられる。再接続には同じ exec を使う。両ペインを閉じるには保存後に `0!` と `1!` を送る。標準入出力に TTY を割り当てない。毎回の実行ファイルのハッシュを照合し、同じ ConfigMap を再使用するときは作成を省略する。ソケットは同一 UID の 1 クライアント専用。[起動プローブ](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/) は最初の完全な P6 フレームを検査する。片側の描画完了前のフレームもあり、業務アプリの準備完了を保証しない。Pod の絶対期限は起動準備を含めて 900 秒。
+
+### 保存と再開
+
+- `ephemeral` は書類とソケットに別々の [emptyDir](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir) を使う。Pod がなくなるとデータが消える。
+- 継続試験は [ReadWriteOncePod](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes) を実施する検証済み CSI を選び、`tools/desktop-plan claim "$SESSION" "$STORAGECLASS"` から専用 PVC を初回のみ作る。この例の容量要求は 1 GiB。既存の別顧客のボリュームを割り当てない。はじめに `ephemeral` を `new` に置き換えて Pod を作成する。初期化は排他的な新規作成だけを許可する。
+- 正常終了後に管理者が旧 Pod の削除とアンマウントを確認し、同じ名前空間・セッション識別子で `resume` を選ぶ。状態初期化用の [init container](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) を除き、既存のファイルだけを開く。ソケット用ディレクトリは各 Pod で新しいものを使う。リポジトリのツールに削除処理はない。
+- [fsGroupChangePolicy](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#configure-volume-permission-and-ownership-change-policy-for-pods) は OnRootMismatch。ドライバー側で権限を決める場合もある。状態ファイルは所有者 65532、0600、リンク 1 本、排他ロック、長さと内容の検査に失敗すれば停止する。`seat prepare` は新しい専用ディレクトリを [mkdirat](https://man7.org/linux/man-pages/man2/mkdir.2.html) で作り、親からの setgid 継承を [fchmod](https://man7.org/linux/man-pages/man2/fchmod.2.html) で除いて 0700 を確認する。既存のパスを変更しない。
+
+[tests/pod-desktop](../tests/pod-desktop) は手元で 3 種類の CPU 指定と 3 種類の保存指定を検査する。PE を ConfigMap から復元して元ファイルと比較し、同時に 2 つの表示仲介を起動して文書の保存、他方のボリュームが空のままであること、終了後の状態ファイルの再使用を確かめる。YAML のサーバー側検証、スケジューリング、CNI、CSI、認証、実機上の顧客間隔離は未検証。

@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: inchiki-SESSION
+  labels:
+    app: inchiki-desktop
+    inchiki-session: "SESSION"
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  hostUsers: false
+  restartPolicy: Never
+  activeDeadlineSeconds: 900
+  terminationGracePeriodSeconds: 5
+  nodeSelector:
+    kubernetes.io/os: linux
+    kubernetes.io/arch: HOST
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  initContainers:
+    - name: private-socket
+      image: "IMAGE"
+      command: ["/seat", "prepare", "/exchange"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits: {cpu: 250m, memory: 32Mi}
+      volumeMounts:
+        - {name: exchange, mountPath: /exchange}
+    - name: provision-state
+      image: "IMAGE"
+      command: ["/inchiki", "--create-state", "/data/desktop.ibs"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 10m, memory: 8Mi}
+        limits: {cpu: 250m, memory: 32Mi}
+      volumeMounts:
+        - {name: documents, mountPath: /data}
+  containers:
+    - name: runtime
+      image: "IMAGE"
+      command: ["/seat", "--wide", "--interactive", "serve", "/exchange/private",
+                "/inchiki", "/pe/x86_64.exe", "/pe/aarch64.exe", "/fonts/IB16.ibf",
+                "--state", "/data/desktop.ibs"]
+      startupProbe:
+        exec:
+          command: ["/seat", "--wide", "ready", "/exchange/private"]
+        periodSeconds: 2
+        timeoutSeconds: 3
+        failureThreshold: 10
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests: {cpu: 50m, memory: 32Mi}
+        limits: {cpu: "1", memory: 128Mi, ephemeral-storage: 16Mi}
+      volumeMounts:
+        - {name: exchange, mountPath: /exchange}
+        - {name: documents, mountPath: /data}
+        - {name: applications, mountPath: /pe, readOnly: true}
+  volumes:
+    - name: exchange
+      emptyDir:
+        medium: Memory
+        sizeLimit: 1Mi
+    - name: applications
+      configMap:
+        name: "FIXTURES"
+        defaultMode: 292
+    - name: documents
+      emptyDir: {sizeLimit: 1Mi}

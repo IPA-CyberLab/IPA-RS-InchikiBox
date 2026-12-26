@@ -1,0 +1,70 @@
+#!/bin/bash
+# Render into an administrator-selected, isolated namespace. No cluster access.
+set -euo pipefail
+export LC_ALL=C
+usage() {
+    echo 'usage: tools/desktop-plan fixtures | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume' >&2
+    exit 2
+}
+session() {
+    [[ $1 =~ ^[a-z0-9]([a-z0-9-]{0,29}[a-z0-9])?$ ]] || usage
+}
+if [[ $# == 3 && $1 == claim ]]; then
+    session "$2"
+    [[ $3 =~ ^[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?$ &&
+       $3 != *..* && $3 != *.-* && $3 != *-.* ]] || usage
+    cat <<CLAIM
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: inchiki-state-$2
+spec:
+  accessModes: [ReadWriteOncePod]
+  storageClassName: "$3"
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 1Gi
+CLAIM
+    exit
+fi
+(cd tests/folio && sha256sum -c --quiet SHA256SUMS)
+hash=$(sha256sum tests/folio/SHA256SUMS | cut -c1-24)
+fixtures=inchiki-folio-$hash
+if [[ $# == 1 && $1 == fixtures ]]; then
+    cat <<CONFIG
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: $fixtures
+immutable: true
+binaryData:
+CONFIG
+    for f in tests/folio/{aarch64,x86_64}.exe; do
+        printf '  %s: "' "${f##*/}"
+        base64 -w0 "$f"
+        printf '"\n'
+    done
+    exit
+fi
+[[ $# == 4 ]] || usage
+session "$3"
+image=$1
+[[ $image =~ ^[a-z0-9][a-z0-9.-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)+@sha256:[0-9a-f]{64}$ ]] || usage
+[[ ${image##*@sha256:} == "$(sha256sum build/oci/index.json | cut -d' ' -f1)" ]] || usage
+case $2 in
+    x86_64) arch='s/HOST/amd64/' ;;
+    aarch64) arch='s/HOST/arm64/' ;;
+    any) arch='/kubernetes.io\/arch:/d' ;;
+    *) usage ;;
+esac
+case $4 in ephemeral|new|resume) ;; *) usage ;; esac
+awk -v mode="$4" '
+    /- name: provision-state$/ && mode=="resume" {skip=1}
+    /^  containers:/ {skip=0}
+    !skip {
+        if(mode!="ephemeral" && /^      emptyDir: \{sizeLimit: 1Mi\}$/)
+            print "      persistentVolumeClaim: {claimName: inchiki-state-SESSION}"
+        else print
+    }
+' deploy/desktop.yaml | sed -e "$arch" -e "s/SESSION/$3/g" -e "s/FIXTURES/$fixtures/g" -e "s|IMAGE|$image|g"

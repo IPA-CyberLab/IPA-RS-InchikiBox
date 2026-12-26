@@ -37,7 +37,7 @@ printf 'exit=%s\n' "$rc"      # 98
 
 ### 日本語メモ「文机」を左右で操作する
 
-`--interactive` を付けると、外部入力に応じた [処理枠と 15 分の期限](docs/design.md#対話時の資源上限) を適用します。`tools/host \&\& tools/unit \&\& tests/sustain` で 2 つの 960 文字の文書を同時入力し、保存内容を検査できます。
+`--interactive` を付けると、外部入力に応じた [処理枠と 15 分の期限](docs/design.md#対話時の資源上限) を適用します。`tools/host && tools/unit && tests/sustain` で 2 つの 960 文字の文書を同時入力し、保存内容を検査できます。
 
 [ブラウザー接続の手順](docs/remote.md) に従い、左に x64、右に ARM64 の [同じアプリ](tests/folio) を起動できます。検証だけなら `tools/host && tools/unit && tests/folio-ui` で左右を入れ替えた 2 配置を実行します。Web 接続で 48 種類の画像を照合し、終了前に保存した 2 文書を再起動後に別々の PE で開きます。次のコマンドは端末内で完結する操作例です。
 
@@ -245,3 +245,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ### メモリ上の画像
 
 `tools/host && tests/bitmaps` で両 ISA の自作 PE を実行します。Windows 補助機の [64 項目の記録](tests/raster/observed.txt) と、メモリ DC の選択、DIB の上下方向、重なる領域のコピー、画素の論理演算、削除の結果を照合します。PE の生成元は [tests/raster](tests/raster) と `tools/raster-probe` です。[範囲と制約](docs/design.md#画面外のビットマップ) も参照してください。
+
+### Kubernetes で同じデスクトップを試す
+
+[Pod の起動、操作と保存先の再利用](docs/deploy.md#同じ-pod-で-2-種類の-pe-を操作する)を参照。`tools/desktop-plan` は 2 本の PE を共通の ConfigMap として用意し、専用のセッション用に Pod 定義を出力する。実クラスタでの検証と利用者認証は未実施。管理者による自作 PE の試験に限る。
