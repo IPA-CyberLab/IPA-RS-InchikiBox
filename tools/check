@@ -29,3 +29,4 @@ timeout 30 tests/reconnect
 tools/profile | tee build/profile.tsv
 timeout 20 tests/isolation
 tools/oci
+timeout 90 tests/pod-matrix

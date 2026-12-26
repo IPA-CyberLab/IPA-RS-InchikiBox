@@ -41,3 +41,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 自作の [変換器](../tools/font.c) が公開 TTF の輪郭とマッピングを読み、別名 IB16 の文字コード、幅、単色ビットマップを生成する。対象版の 9,362 グリフはヒント命令の最大長 0 で fpgm と prep を持たない。文字のプログラム、外部の生成ツールやそのコード片を取り込まない。変換器は ELF と同じ監査済み LLVM と自作 C のみを使う。再現時は上記版の原ファイルを用意し、`tools/font-pack /path/to/DotGothic16-Regular.ttf` で入力ハッシュ、生成後の全バイト一致を確認する。通常のビルドに原ファイルは不要。
 
 [SIL OFL 1.1 第 1〜5 条](https://openfontlicense.org/open-font-license-official-text/) により単体販売を禁じ、別ソフトとの同梱と派生フォントの再配布を認める。別名の派生フォント [IB16.ibf](../fonts/IB16.ibf) は **SIL OFL 1.1** のまま配布する。本体は MIT。予約名や著作者名を派生物の名称・宣伝に使用しない。フォントは静的・動的リンクなしの独立した任意データで、実行には明示した場合だけ読み込む。両 CPU のサーバー向け配布物に [著作権表示と原文](../fonts/OFL.txt) を同梱。[二つのハッシュ](../fonts/SHA256SUMS) を固定し、元の改行・空白も維持した。試験 PE と表示クライアントにフォントを埋め込まない。純正 Windows フォントとの描画一致は保証しない。
+
+## 2026-12-26 Pod 専用試験器
+
+[検査器](../tests/pod.c) は自作 MIT、ビルド専用の LLVM と許諾確認済みのホスト用 OS ツールだけを使う。静的 ELF をサーバーの試験用 OCI にだけ同梱する。固定サイズの公開試験 PE を照合する [SHA-256](../tests/fixture-hash.h) は [FIPS 180-4、2015 年 8 月版](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) の数値定数と計算規則から独自に実装した。ライブラリ、サンプルコード、実装断片の取り込みなし。マニフェストの binaryData は GNU coreutils の base64 で変換した既存の自作 PE。イメージに kubectl、シェル、カーネル、CRI、CNI は含めない。運用者側ツールとクラスタの選定は別途監査する。

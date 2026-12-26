@@ -1,0 +1,32 @@
+#!/bin/bash
+# Build the separate offline test driver. The executable contains only the
+# vectors and digests. It cannot generate or substitute the PE files.
+set -euo pipefail
+export LC_ALL=C
+arch=${1:-$(uname -m)}
+case "$arch" in x86_64|aarch64) ;; *) exit 1;; esac
+tools/toolchain
+(cd tests/pe && sha256sum -c --quiet SHA256SUMS)
+mkdir -p build
+fixture="build/fixture-$arch.h"
+commit=$(git rev-parse HEAD)
+[[ $commit =~ ^[0-9a-f]{40}$ ]]
+{
+    printf '#define RECORD_COMMIT "%s"\n' "$commit"
+    printf 'static const char *const vectors[] = {\n'
+    awk '!/^[0-9a-f]+$/ || length%2 || length>256 || /0a$/ {exit 1}
+        {printf "    \"%s\",\n",$0} END {if (NR!=13) exit 1}' tests/vectors.hex
+    printf '};\nstatic const char *const hashes[] = {\n'
+    for guest in x86_64 aarch64; do
+        for opt in 0 z; do
+            hash=$(awk -v name="$guest-O$opt.exe" '$2==name { print $1 }' tests/pe/SHA256SUMS)
+            [[ $hash =~ ^[0-9a-f]{64}$ ]]
+            printf '    "%s",\n' "$hash"
+        done
+    done
+    printf '};\n'
+} >"$fixture"
+clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror \
+    -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld \
+    -Wl,-z,noexecstack -include "$fixture" tests/pod.c -o "build/probe-$arch"
+tools/audit "build/probe-$arch"

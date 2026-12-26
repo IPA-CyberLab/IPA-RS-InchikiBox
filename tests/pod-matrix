@@ -1,0 +1,60 @@
+#!/bin/bash
+# Local verification of the exact host-native executable in the test image.
+set -euo pipefail
+export LC_ALL=C
+host=$(uname -m)
+other=aarch64
+if [[ $host == aarch64 ]]; then other=x86_64; fi
+driver=build/probe-$host
+tools/preflight "$driver" build/inchiki
+work=$(mktemp -d build/plan.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+index=$(sha256sum build/oci-probe/index.json | cut -d' ' -f1)
+image=registry.invalid:5000/ipa/probe@sha256:$index
+tools/cluster-plan fixtures >"$work/fixtures"
+grep -qx 'immutable: true' "$work/fixtures"
+[[ $(grep -c 'exe: ' "$work/fixtures") == 4 ]]
+for f in tests/pe/{aarch64,x86_64}-{O0,Oz}.exe; do
+    grep -F "  ${f##*/}: " "$work/fixtures" | cut -d'"' -f2 | base64 -d | cmp - "$f"
+done
+for node in x86_64 aarch64; do
+    arch=amd64
+    if [[ $node == aarch64 ]]; then arch=arm64; fi
+    for pe in x86_64 aarch64; do
+        tools/cluster-plan "$image" "$node" "$pe" >"$work/pod"
+        grep -Fx "    kubernetes.io/arch: $arch" "$work/pod" >/dev/null
+        grep -F "args: [\"$node\", \"$pe\", \"/inchiki\", \"/pe/$pe-O0.exe\", \"/pe/$pe-Oz.exe\"]" "$work/pod" >/dev/null
+        grep -F "image: \"$image\"" "$work/pod" >/dev/null
+    done
+done
+for invalid in registry.invalid/test:latest "test/stale@sha256:$(printf '%064d' 0)" "a|b/test@sha256:$index"; do
+    if tools/cluster-plan "$invalid" "$host" "$other" >/dev/null; then exit 1; fi
+done
+for pe in x86_64 aarch64; do
+    log=build/pod-$pe.tsv
+    timeout 30 "$driver" "$host" "$pe" build/inchiki "tests/pe/$pe"-{O0,Oz}.exe >"$log"
+    tools/verify-records --cell "$host" "$pe" "$log"
+done
+deny() {
+    local reason=$1
+    shift
+    if timeout 5 "$driver" "$@" >"$work/rejected" 2>"$work/error"; then exit 1; fi
+    grep -Fxq "$reason" "$work/error"
+    [[ ! -s $work/rejected ]]
+}
+good=("tests/pe/$host"-{O0,Oz}.exe)
+deny 'host mismatch' "$other" "$host" build/inchiki "${good[@]}"
+deny 'host ELF mismatch' "$host" "$host" "${good[0]}" "${good[@]}"
+deny 'fixture SHA-256 mismatch' "$host" "$other" build/inchiki "${good[@]}"
+deny 'fixture SHA-256 mismatch' "$host" "$host" build/inchiki "${good[0]}" "${good[0]}"
+cp "${good[1]}" "$work/altered"
+printf '\0' | dd of="$work/altered" conv=notrunc status=none
+deny 'fixture SHA-256 mismatch' "$host" "$host" build/inchiki "${good[0]}" "$work/altered"
+log=build/pod-$host.tsv
+sed '$d' "$log" >"$work/truncated"
+sed 's/\t198\t198\t/\t198\t199\t/' "$log" >"$work/rc"
+sed 's/\t488\t237\t/\t4880\t237\t/' "$log" >"$work/stdout"
+for bad in "$work"/{truncated,rc,stdout} "build/pod-$other.tsv"; do
+    if tools/verify-records --cell "$host" "$host" "$bad" >"$work/check" 2>&1; then exit 1; fi
+done
+echo 'offline test driver, manifests, identity and measurement checks passed'

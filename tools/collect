@@ -11,8 +11,12 @@ tools/profile-log <"$work/log" >"$work/desktop-ci.tsv"
 { cat build/x86_64.tsv; tail -n +2 build/aarch64.tsv; } >"$work/local.tsv"
 cp build/profile.tsv "$work/desktop-local.tsv"
 tools/verify-records "$work"
-index=$(sha256sum build/oci/index.json | cut -d' ' -f1)
-[[ $(grep -Fc "$index  build/oci/index.json" "$work/log") == 2 ]]
-printf '%s  build/oci/index.json (local and both CI runners)\n' "$index"
+for layout in oci oci-probe; do
+    path=build/$layout/index.json
+    if [[ $layout == oci-probe ]] && ! grep -Fq "  $path" "$work/log"; then continue; fi
+    index=$(sha256sum "$path" | cut -d' ' -f1)
+    [[ $(grep -Fc "$index  $path" "$work/log") == 2 ]]
+    printf '%s  %s (local and both CI runners)\n' "$index" "$path"
+done
 mkdir -p build/report
 cp "$work"/*.tsv build/report/

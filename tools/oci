@@ -1,60 +1,67 @@
 #!/bin/bash
-# Produce an OCI image layout using the static ELF and both license notices.
+# Distinct production and test OCI layouts. Never execute foreign ELF code.
 set -euo pipefail
 export LC_ALL=C
 tools/audit sources >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
-layout=build/oci
 mkdir -p build
 tmp=$(mktemp -d build/stage.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/root/pe" "$tmp/root/fonts" "$tmp/oci/blobs/sha256"
-blobs=$tmp/oci/blobs/sha256
+mkdir -p "$tmp/root/pe" "$tmp/root/fonts"
 install -m644 LICENSE "$tmp/root/LICENSE"
 install -m644 THIRD_PARTY_NOTICES "$tmp/root/THIRD_PARTY_NOTICES"
 install -m644 fonts/IB16.ibf fonts/OFL.txt "$tmp/root/fonts/"
 chmod 755 "$tmp/root" "$tmp/root/pe" "$tmp/root/fonts"
-printf '{"imageLayoutVersion":"1.0.0"}' >"$tmp/oci/oci-layout"
-printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[' >"$tmp/oci/index.json"
+for variant in oci oci-probe; do
+    mkdir -p "$tmp/$variant/blobs/sha256"
+    printf '{"imageLayoutVersion":"1.0.0"}' >"$tmp/$variant/oci-layout"
+    printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[' >"$tmp/$variant/index.json"
+done
 blob() {
     hash=$(sha256sum "$1" | cut -d' ' -f1)
     bytes=$(stat -c%s "$1")
     cp "$1" "$blobs/$hash"
 }
-for arch in amd64 arm64; do
-    if [[ $arch == amd64 ]]; then
-        target=x86_64
-    else
-        target=aarch64
-        printf ',' >>"$tmp/oci/index.json"
-    fi
-    tools/host "$target"
-    tools/audit "build/inchiki-$target" "build/seat-$target"
-    install -m755 "build/inchiki-$target" "$tmp/root/inchiki"
-    install -m755 "build/seat-$target" "$tmp/root/seat"
-    tar --sort=name --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$tmp/layer" -C "$tmp/root" LICENSE THIRD_PARTY_NOTICES inchiki seat fonts pe
-    # Filesystem iteration order must not affect a layer. Also verify the
-    # payload from the archive rather than just the staging directory.
-    tar -tf "$tmp/layer" | cmp - <(printf '%s\n' LICENSE THIRD_PARTY_NOTICES inchiki seat fonts/ fonts/IB16.ibf fonts/OFL.txt pe/)
+pack() {
+    local variant=$1 entry=$2 blobs=$tmp/$1/blobs/sha256
+    shift 2
+    local extra=("$@")
+    if [[ $arch == arm64 ]]; then printf ',' >>"$tmp/$variant/index.json"; fi
+    tar --sort=name --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$tmp/layer" -C "$tmp/root" LICENSE THIRD_PARTY_NOTICES inchiki seat fonts pe "${extra[@]}"
+    tar -tf "$tmp/layer" | cmp - <(printf '%s\n' LICENSE THIRD_PARTY_NOTICES inchiki seat fonts/ fonts/IB16.ibf fonts/OFL.txt pe/ "${extra[@]}")
     for item in LICENSE THIRD_PARTY_NOTICES fonts/IB16.ibf fonts/OFL.txt; do
         tar -xOf "$tmp/layer" "$item" | cmp - "$item"
     done
-    for part in inchiki seat; do
+    for part in inchiki seat "${extra[@]}"; do
         tar -xOf "$tmp/layer" "$part" | cmp - "build/$part-$target"
     done
     blob "$tmp/layer"; layer=$hash; length=$bytes
     cat >"$tmp/config" <<JSON
-{"architecture":"$arch","os":"linux","config":{"User":"65532:65532","Entrypoint":["/inchiki"],"WorkingDir":"/"},"rootfs":{"type":"layers","diff_ids":["sha256:$layer"]}}
+{"architecture":"$arch","os":"linux","config":{"User":"65532:65532","Entrypoint":["/$entry"],"WorkingDir":"/"},"rootfs":{"type":"layers","diff_ids":["sha256:$layer"]}}
 JSON
     blob "$tmp/config"
     cat >"$tmp/manifest" <<JSON
 {"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:$hash","size":$bytes},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":"sha256:$layer","size":$length}]}
 JSON
     blob "$tmp/manifest"
-    printf '{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:%s","size":%s,"platform":{"architecture":"%s","os":"linux"}}' "$hash" "$bytes" "$arch" >>"$tmp/oci/index.json"
+    printf '{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:%s","size":%s,"platform":{"architecture":"%s","os":"linux"}}' "$hash" "$bytes" "$arch" >>"$tmp/$variant/index.json"
+}
+for arch in amd64 arm64; do
+    if [[ $arch == amd64 ]]; then target=x86_64; else target=aarch64; fi
+    tools/host "$target"
+    tools/pod-build "$target"
+    tools/audit "build/inchiki-$target" "build/seat-$target"
+    install -m755 "build/inchiki-$target" "$tmp/root/inchiki"
+    install -m755 "build/seat-$target" "$tmp/root/seat"
+    pack oci inchiki
+    install -m755 "build/probe-$target" "$tmp/root/probe"
+    pack oci-probe probe probe
 done
-printf ']}' >>"$tmp/oci/index.json"
-for b in "$blobs"/*; do echo "${b##*/}  $b" | sha256sum -c; done
-if [[ -e $layout ]]; then mv "$layout" "$tmp/old"; fi
-mv "$tmp/oci" "$layout"
-sha256sum "$layout/index.json"
+for variant in oci oci-probe; do
+    printf ']}' >>"$tmp/$variant/index.json"
+    for b in "$tmp/$variant/blobs/sha256"/*; do echo "${b##*/}  $b" | sha256sum -c --quiet; done
+    layout=build/$variant
+    if [[ -e $layout ]]; then mv "$layout" "$tmp/old-$variant"; fi
+    mv "$tmp/$variant" "$layout"
+    sha256sum "$layout/index.json"
+done

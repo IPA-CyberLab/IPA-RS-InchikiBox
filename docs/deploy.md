@@ -6,31 +6,45 @@
 
 3b6c251 では手元と両 CI の `index.json` の SHA-256 が `ffd4b8f7adc7cccc27355b61d6944f3fdaab5ebd8f2fd3d5f4bd234c17cf8e80` で一致した。
 
-## 単独プロセスとして試験
+## 専用の試験用イメージ
 
-専用の空の名前空間に限定し、検証済みイメージをダイジェストで指定する。既存の許可ルールのない、[NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) を実施できるCNIが前提。試験前に別の無害な診断Podで双方向の拒否を確認する。[Restricted相当のPod設定](https://kubernetes.io/docs/concepts/security/pod-security-standards/) を維持する。RuntimeDefaultが追加seccompや必要なsyscallを許可しない環境では停止し、特権化しない。
+`tools/oci` は `build/oci-probe` も生成する。通常版に試験器 `/probe` だけを追加し、これをエントリーポイントとする。両 CPU で同じソースのコミット、既知入力、期待する PE の SHA-256 を組み込む。コミットごとにダイジェストが変わる。提出用には必ず変更のない作業ツリーでビルドする。PE 自体は両イメージに含めない。
+
+各 Pod は [nodeSelector](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/) と実際の uname、ビルド時の CPU、ELF の Machine を照合する。読み取り専用の [immutable ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) の 2 設定を両方検査してから、同じ inode を `/proc/self/fd` から開く。各回は個別のパイプに 1〜128 バイトを書いて閉じ、標準 CLI を起動する。各設定で共通 13 件と [getrandom](https://man7.org/linux/man-pages/man2/getrandom.2.html) で生成した 9 件を検査する。時計は開始直前から [wait4](https://man7.org/linux/man-pages/man2/wait4.2.html) まで、CPU とピーク RSS はその rusage。RSS が 0 なら欠測として空欄にする。CPU 情報は取得できた項目のみ先頭に記す。
+
+### 単独プロセスとして試験
+
+Kubernetes v1.38 の core/v1、networking.k8s.io/v1 を参照。専用の空の名前空間と許可された実機だけで行う。`deploy/deny.yaml` はその名前空間の**全 Pod**に適用する。既存の許可ルールがなく [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) を実施できる CNI が前提。許可ルールは加算される。ホスト側の通信や適用遅延も考慮し、外向き通信を独立に遮断した上で、先に別の無害な診断 Pod で双方向の拒否を確認する。[Restricted 相当](https://kubernetes.io/docs/concepts/security/pod-security-standards/) の設定を維持する。RuntimeDefault が追加 seccomp や必要な syscall を許可しない環境では停止し、特権化しない。
 
 ```bash
-# NS と IMAGE は試験用の名前空間と検証済みの registry/path@sha256:... を指定
-: "${NS:?}" "${IMAGE:?}"
-(cd tests/pe && sha256sum -c SHA256SUMS)
-kubectl -n "$NS" create configmap inchiki-pe --from-file=tests/pe/
-for host in amd64 arm64; do
-  for column in amd64 arm64; do
-    guest=x86_64
-    if [ "$column" = arm64 ]; then guest=aarch64; fi
-    pod=inchiki-$host-$column
-    sed -e "s/HOST/$host/g" -e "s/COLUMN/$column/g" -e "s/GUEST/$guest/g" \
-        -e "s|IMAGE|$IMAGE|g" deploy/probe.yaml | kubectl -n "$NS" apply -f -
-    kubectl -n "$NS" wait --for=condition=Ready "pod/$pod" --timeout=60s
-    printf ABC | kubectl -n "$NS" attach -i "$pod"
-    kubectl -n "$NS" get pod "$pod" -o wide
-    kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}'
+set -euo pipefail
+: "${NS:?}" "${REPOSITORY:?}"  # 例 registry.example.org/team/inchiki-probe
+test -z "$(git status --porcelain)"
+tools/check
+IMAGE=$REPOSITORY@sha256:$(sha256sum build/oci-probe/index.json | cut -d' ' -f1)
+# 管理側で試験用 OCI を登録しダイジェストを再確認してから実施
+kubectl -n "$NS" create -f deploy/deny.yaml
+tools/cluster-plan fixtures | kubectl -n "$NS" create -f -
+```
+
+通信拒否、物理 CPU・ノードの資産情報、binfmt_misc、CRI とホスト ELF の対応を管理側で確認する。CPU ラベルは試験機の固定用。Pod には判定権限を付与しない。次の内側のループはセル単位でも実行できる。Pod の終了は [kubectl wait](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/) で確認する。
+
+```bash
+mkdir -p build/cluster
+for host in x86_64 aarch64; do
+  for guest in x86_64 aarch64; do
+    prefix=build/cluster/$host-$guest
+    tools/cluster-plan "$IMAGE" "$host" "$guest" >"$prefix.yaml"
+    pod=$(kubectl -n "$NS" create -f "$prefix.yaml" -o name)
+    kubectl -n "$NS" wait --for=jsonpath='{.status.phase}'=Succeeded "$pod" --timeout=150s
+    kubectl -n "$NS" get "$pod" -o json >"$prefix.json"
+    kubectl -n "$NS" logs "$pod" >"$prefix.tsv"
+    tools/verify-records --cell "$host" "$guest" "$prefix.tsv"
   done
 done
 ```
 
-これは手動スモーク試験の例。端末なしで標準入力を閉じ、出力198と終了値198を別々に見る。Podは非ゼロ終了によりFailedになり得る。attach直後に終了状態が反映されない場合は再取得する。共通[ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/)は読み取り専用、CPUラベルは試験機固定だけに使う。物理機の資産情報とノード・実際のCPUの対応は管理側で検証する。この例はOzのみ。完全なセル試験は各ノードの [tools/cell](../tools/cell) で両設定を実行する。
+正常な試験器は 44 件の検査完了で終了値 0。各試験 PE の実際の終了値は TSV の rc 列にある。Failed になった場合は当該 Pod の logs、JSON と events を保全する。記録はコミットと実機台帳に結び付け、個人情報やクラスタの内部情報を公開しない。イメージの登録、クラスタへの適用、実機の確認は未実施。`tests/pod-matrix` はローカルと Linux CI で同じ ELF、入力、マニフェスト生成、異常時の拒否を検査する。
 
 ## 専用CRIの場合
 

@@ -3,8 +3,16 @@
 set -euo pipefail
 export LC_ALL=C
 dir=${1:-docs}
+target=()
+if [[ $dir == --cell ]]; then
+    [[ $# == 4 ]]
+    target=(-v "host=$2" -v "guest=$3" -v "expected=$(git rev-parse HEAD)")
+    files=("$4")
+else
+    files=("$dir"/{local,linux,windows,desktop-local,desktop-ci}.tsv)
+fi
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)
-awk -F'\t' '
+awk -F'\t' "${target[@]}" '
 function bad(msg) { print FILENAME ":" FNR " " msg >"/dev/stderr"; failed=1; exit 1 }
 function uint(x) { return x ~ /^[0-9]+$/ }
 function byte(h) {
@@ -13,11 +21,18 @@ function byte(h) {
 BEGIN {hex="0123456789abcdef"; split("1 7 15 16 17 33 65 127 128", sizes," ")}
 FILENAME=="tests/pe/SHA256SUMS" {hash[substr($0,67)]=substr($0,1,64);next}
 FILENAME=="tests/vectors.hex" {fixed[++nv]=$0; next}
-FNR==1 { if ($1!="commit") bad("header"); src++; next }
+expected && !src && /^# (model name|CPU (implementer|part|revision))/ { next }
+FNR==1 || !src {
+    if ($1!="commit") bad("header")
+    if (expected && $0!="commit\thost\tguest\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") bad("cell header")
+    src++
+    next
+}
 {
     if (!commit) commit=$1
     if (length($1)!=40 || $1!~/^[0-9a-f]+$/ || commit!=$1) bad("commit")
     if ($2!~/^(x86_64|aarch64)$/) bad("host")
+    if (expected && ($1!=expected || $2!=host || $3!=guest)) bad("cell identity")
     if (src==1) local=$2
     if (src>=4) {
         if (NF!=13 || (src==4 && $2!=local) || $3!~/^[12]$/ ||
@@ -46,6 +61,12 @@ FNR==1 { if ($1!="commit") bad("header"); src++; next }
 }
 END {
     if (failed) exit 1
+    if (expected) {
+        if (nv!=13 || src!=1 || total[1]!=44 || entries[1,host,guest "-O0.exe"]!=22 ||
+            entries[1,host,guest "-Oz.exe"]!=22) bad("incomplete cell")
+        print commit, host, guest, "44 trials checked"
+        exit
+    }
     if (nv!=13 || src!=5 || total[1]!=88 || total[2]!=176 || total[3]!=52 ||
         total[4]!=10 || total[5]!=20) bad("expected five complete tables")
     for (name in hash) {
@@ -55,4 +76,4 @@ END {
     }
     print commit, "316 console and 30 desktop measurements checked"
 }
-' tests/pe/SHA256SUMS tests/vectors.hex "$dir"/{local,linux,windows,desktop-local,desktop-ci}.tsv
+' tests/pe/SHA256SUMS tests/vectors.hex "${files[@]}"
