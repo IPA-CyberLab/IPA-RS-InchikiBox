@@ -63,6 +63,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     return 1;
 }
 #include "nativefile.h"
+#include "nativesync.h"
 static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
     if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
@@ -187,9 +188,10 @@ static void gateway(void) {
     case RegistryCall:
         reg[0] = registry_api(id, a);
         break;
+    case NativeSyncCall:
     case NativeIoCall: {
         u32 previous = last_error;
-        reg[0] = native_file(id, a);
+        reg[0] = services[id].group == NativeSyncCall ? native_sync(id, a) : native_file(id, a);
         last_error = previous;
         break;
     }

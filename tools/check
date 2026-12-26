@@ -19,7 +19,7 @@ tests/negative
 tests/handlers
 tests/reals
 tests/bitmaps
-tests/native-files
+tests/native-entrypoints
 tests/blitting
 tests/initialize
 tests/regions

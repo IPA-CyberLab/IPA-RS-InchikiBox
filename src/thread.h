@@ -8,7 +8,7 @@ typedef struct {
     u8 simd[32][16];
     FloatState floating;
     int z, c, n, v, p, started, open;
-    u32 state, status, join, error_mode;
+    u32 state, status, join, error_mode, native_wait;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
 static u32 process_id;

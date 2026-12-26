@@ -3,6 +3,7 @@
 enum {
     StreamCall,
     NativeIoCall,
+    NativeSyncCall,
     EventCall,
     LanguageCall,
     ThreadCall,

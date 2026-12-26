@@ -1,3 +1,4 @@
+#include "nterrors.h"
 static GuestThread *thread_object(u64 handle) {
     if (handle <= ThreadHandle || (handle - ThreadHandle) % 4 ||
         (handle - ThreadHandle) / 4 >= thread_count)
@@ -39,16 +40,12 @@ static u64 create_thread(const u64 *a) {
         yield_thread = 1;
     return ThreadHandle + 4 * index;
 }
-static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
+static u64 block_deadline(u64 event, unsigned join, u64 end, int native) {
     if (in_callback)
         fail("blocking TLS callback", running);
-    u64 end = ~0ul;
-    if (milliseconds != 0xffffffffu) {
-        Message now = {.op = Timestamp};
-        end = rpc(&now) + milliseconds * 1000000ul;
-    }
     GuestThread *t = &threads[running];
     t->state = Blocked;
+    t->native_wait = native;
     t->waiting_on = event;
     t->join = join;
     t->until = end;
@@ -56,18 +53,24 @@ static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
     // Replaced in the saved context before this thread executes again.
     return 0;
 }
-static u64 wait_objects(unsigned id, const u64 *a) {
-    int many = id == ApiWaitForMultipleObjects;
-    u32 count = many ? (u32)a[0] : 1, ms = many ? (u32)a[3] : (u32)a[1];
+static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
+    u64 end = ~0ul;
+    if (milliseconds != 0xffffffffu) {
+        Message now = {.op = Timestamp};
+        end = rpc(&now) + milliseconds * 1000000ul;
+    }
+    return block_deadline(event, join, end, 0);
+}
+static u64 try_wait(u32 count, int many, u64 handles, int all, int keep) {
     if (!count || count > WaitLimit) {
         last_error = 87;
         return WaitFailed;
     }
     if (many)
-        access_at(a[1], count * 8, R);
-    Message m = {.op = BeginWait, .n = count * 4, .a = running, .b = many && (u32)a[2], .c = ms};
+        access_at(handles, count * 8, R);
+    Message m = {.op = BeginWait, .n = count * 4, .a = running, .b = all, .c = keep};
     for (unsigned i = 0; i < count; i++) {
-        u64 h = many ? load(a[1] + 8 * i, 8) : a[0];
+        u64 h = many ? load(handles + 8 * i, 8) : handles;
         GuestThread *thread = thread_object(h);
         if (thread)
             h = ThreadToken + (thread - threads);
@@ -77,7 +80,12 @@ static u64 wait_objects(unsigned id, const u64 *a) {
         }
         encode(m.data + 4 * i, 4, h);
     }
-    u64 result = rpc(&m);
+    return rpc(&m);
+}
+static u64 wait_objects(unsigned id, const u64 *a) {
+    int many = id == ApiWaitForMultipleObjects;
+    u32 count = many ? (u32)a[0] : 1, ms = many ? (u32)a[3] : (u32)a[1];
+    u64 result = try_wait(count, many, a[many], many && (u32)a[2], !!ms);
     return result == WaitTimedOut && ms ? block_until(WAIT_SET_BASE + running, 0, ms) : result;
 }
 static u64 schedule_api(unsigned id, const u64 *a) {
@@ -145,7 +153,7 @@ static void resume_wait(GuestThread *t, u32 result) {
     if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
         t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit)
         t->regs[0] = result;
-    t->join = t->waiting_on = t->until = 0;
+    t->join = t->waiting_on = t->until = t->native_wait = 0;
 }
 #include "localsync.h"
 #include "address.h"
@@ -188,7 +196,12 @@ static void schedule(void) {
                     continue;
                 }
                 u32 status = decode(batch.data + 8 * j, 4);
-                if (status == WaitFailed)
+                if (threads[slot[j]].native_wait) {
+                    if (status == WaitFailed) {
+                        status = native_error(decode(batch.data + 8 * j + 4, 4));
+                    } else if (!threads[slot[j]].waiting_on && status == WaitTimedOut)
+                        status = 0; // completion of NtDelayExecution
+                } else if (status == WaitFailed)
                     save(TEB_AT(slot[j]) + 0x68, 4, decode(batch.data + 8 * j + 4, 4));
                 resume_wait(&threads[slot[j]], status);
             }

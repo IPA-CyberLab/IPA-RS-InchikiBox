@@ -413,3 +413,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [5b71b9b での Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51971546688) で、ARM64 の Windows 11 25H2 26200.10251 en-US、x64 の Windows Server 2025 26100.34034 en-US とも [80 項目](../tests/ntfile/observed.txt) が一致した。試験は名前の長さを超えた位置に `!` を置き、「手紙.Txt」を NT 側から作成、Win32 側で大文字小文字の異なる「手紙.txt」を開き直す。共有拒否、指定位置と末尾への書き込み、現在位置、部分読み取り、EOF、切り詰め、再作成、2 度目の閉鎖、削除を含む。
 
 手元の実装では初回に `NtClose` の未対応、次に既存の標準出力が 320 バイト中 256 バイトしか転送しない問題が出た。分割書き込みを行い、入力の短い読み取りは維持した。Windows でファイル末尾の読み取りが IO_STATUS_BLOCK の Status を 0xc0000011、Information を 0 に変えることを確認して反映し、両 PE が 80 項目を満たした。厳密な対象ビルドと NTFS の物理割当量は未比較。
+
+[42bf9f3 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51972147410) で Linux の両 CPU × 両 PE と補助 Windows の両 CPU の計 6 記録を照合した。ファイル試験の全項目が一致した。
+
+### NT の同期と待機
+
+[de1cb08 の Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51972352302) の両 CPU で [同じ 82 項目](../tests/ntsync/observed.txt) が得られた。格納領域は 96 個の 32 ビット整数で、未使用部分と末尾の有効項目数を含む。手元では x64、ARM64 を各 5 回実行して一致。初期状態、失敗した全待機でのシグナル保持、自動・手動のリセット、セマフォの上限、待機・変更権限、閉鎖後の利用、期限切れ、別スレッドの通知と終了値、エラー変換を検査した。実時間の誤差や APC の順序は比較していない。

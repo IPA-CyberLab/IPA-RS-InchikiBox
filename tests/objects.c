@@ -168,5 +168,24 @@ void boot(void) {
     CHECK(!clip_request(1, &c) && c.n == 4 && c.data[0] == 0xe5 && c.data[1] == 0x65);
     c.op = ClipEmpty;
     CHECK(!clip_request(1, &c) && !clip.length);
+    // Explicit zero rights must survive duplication, even though default
+    // rights are granted to a Win32 CreateEventW caller.
+    Message create = {.op = OpenEvent, .value = SyncAccess | 4};
+    object_request(0, &create);
+    CHECK(!create.value && create.error == 87);
+    create = (Message){.op = OpenEvent, .value = SyncAccess, .b = 1};
+    object_request(0, &create);
+    CHECK(create.value && !lookup(0, create.value)->rights);
+    Message dup = {.op = CopyHandle, .value = create.value};
+    object_request(0, &dup);
+    CHECK(dup.value && !lookup(0, dup.value)->rights);
+    Message change = {.op = Reset, .value = dup.value};
+    object_request(0, &change);
+    CHECK(!change.value && change.error == 5);
+    wait = (Message){.op = BeginWait, .n = 4};
+    encode(wait.data, 4, dup.value);
+    object_request(0, &wait);
+    CHECK(wait.value == WaitFailed && wait.error == 5);
+    CHECK(lookup(0, create.value)->sync->signaled == 1);
     quit(0);
 }

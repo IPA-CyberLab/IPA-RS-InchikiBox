@@ -370,7 +370,7 @@ static void object_open(unsigned owner, Message *msg) {
         else if (find_section(&name))
             err = 6;
         else
-            err = open_sync(owner, o, &name, msg);
+            err = open_sync(owner, o, &name, msg, backing);
         if (!err)
             o->flags = msg->inherit;
     }

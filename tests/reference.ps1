@@ -241,6 +241,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest ntsync $hash record=[$report]"
+                    if ($report -cne (Get-Content "$folder/observed.txt")) { throw "ntsync result mismatch" }
                     continue
                 }
                 if ($opt -eq 'raster') {

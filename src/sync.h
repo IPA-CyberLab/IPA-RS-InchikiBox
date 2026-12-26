@@ -29,7 +29,10 @@ static void retire_thread(unsigned owner, unsigned thread) {
         }
     }
 }
-static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *m) {
+// Keep requests for restricted access distinct from the Win32 default,
+// including an explicit zero access mask.
+#define SyncAccess (1ul << 32)
+static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *m, u64 access) {
     int existing = m->op >= FindEvent;
     unsigned kind = existing ? m->op - FindEvent + OpenEvent : m->op;
     u32 mask = kind == OpenMutex ? 0x1f0001 : 0x1f0003;
@@ -37,6 +40,11 @@ static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *
         return 87;
     if (existing && (!m->n || !m->a || (m->a & ~mask)))
         return 87;
+    if (access) {
+        if (existing || !(access & SyncAccess) || (access & ~(SyncAccess | mask)))
+            return 87;
+        mask = (u32)access;
+    }
     if (!existing && kind == OpenSemaphore && (!m->b || m->b > 0x7fffffffu || m->a > m->b))
         return 87;
     SyncObject *free = 0;
@@ -111,6 +119,7 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
         m->b = o->signaled;
         o->signaled += m->a;
     } else if (m->op == Signal || m->op == Reset) {
+        m->b = o->signaled;
         o->signaled = m->op == Signal;
     } else {
         m->error = 87;

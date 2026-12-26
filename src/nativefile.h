@@ -2,37 +2,6 @@
 // Marshal guest LLP64 offsets, never host pointers. Keep LastError separate
 // from NTSTATUS, even when the shared broker uses a Win32 error internally.
 #include "ntname.h"
-static u32 native_error(u32 err) {
-    switch (err) {
-    case 2:
-        return 0xc0000034u;
-    case 3:
-        return NtBadPath;
-    case 4:
-        return 0xc000011fu;
-    case 5:
-        return 0xc0000022u;
-    case 6:
-        return NtBadHandle;
-    case 32:
-        return 0xc0000043u;
-    case 50:
-        return NtUnsupported;
-    case 80:
-    case 183:
-        return 0xc0000035u;
-    case 87:
-        return NtBadParameter;
-    case 112:
-        return NtFull;
-    case 123:
-        return NtBadName;
-    case 1224:
-        return 0xc0000243u;
-    default:
-        fail("NT file error", err);
-    }
-}
 static u32 native_result(u64 iosb, u32 status, u64 bytes) {
     save(iosb, 4, status);
     save(iosb + 8, 8, bytes);

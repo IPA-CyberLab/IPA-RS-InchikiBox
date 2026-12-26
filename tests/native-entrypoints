@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+observe() {
+    local suite=$1 count=$2 raw guest fields
+    (cd "tests/$suite" && sha256sum -c SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        raw=build/$suite-$guest.bin
+        timeout 6 build/inchiki "tests/$suite/$guest.exe" >"$raw"
+        [[ $(stat -c%s "$raw") == $((count*4)) ]]
+        fields=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+        printf '%s %s record=[%s]\n' "$guest" "$suite" "$fields"
+        grep -Fqx "$fields" "tests/$suite/observed.txt"
+    done
+}
+observe ntfile 80
+observe ntsync 96
