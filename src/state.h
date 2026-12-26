@@ -141,7 +141,7 @@ static void state_save(void) {
     state_dirty = 0;
 }
 static _Noreturn void create_state(const char *path) {
-    initial_serial();
+    initial_volume();
     state_open(path, 1);
     memcpy(snapshot, state_magic, 8);
     state_io(Pwrite, snapshot, SlotBytes, 0);

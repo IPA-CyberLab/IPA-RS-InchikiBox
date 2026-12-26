@@ -7,6 +7,60 @@ static u32 native_result(u64 iosb, u32 status, u64 bytes) {
     save(iosb + 8, 8, bytes);
     return status;
 }
+// FS_INFORMATION_CLASS. A variable-sized record has a minimum ABI size
+// checked before handle lookup and a counted (unterminated) reply.
+static u32 native_volume(const u64 *a) {
+    static const u8 sizes[] = {[1] = 24, [3] = 24, [4] = 8, [5] = 16, [7] = 32, [11] = 28};
+    u32 kind = a[4], capacity = a[3];
+    if (kind >= sizeof sizes || !sizes[kind])
+        return NtUnsupported;
+    if (capacity < sizes[kind])
+        return NtShort;
+    if (!a[1] || !a[2])
+        return NtFault;
+    access_at(a[1], 16, W);
+    Message m = {.a = 1, .value = a[0]};
+    if (!volume_query(&m))
+        return native_error(m.error);
+    unsigned size = sizes[kind];
+    u8 record[32] = {0};
+    _Static_assert(12 + FsNameBytes <= sizeof record, "volume name capacity");
+    switch (kind) {
+    case 1: // FileFsVolumeInformation with no label or object IDs.
+        memcpy(record, m.data + 8, 8);
+        memcpy(record + 8, m.data, 4);
+        size = 18;
+        break;
+    case 3:
+    case 7: {
+        unsigned available = (m.b - m.a) / ClusterBytes;
+        encode(record, 8, m.b / ClusterBytes);
+        encode(record + 8, 8, available);
+        if (kind == 7)
+            encode(record + 16, 8, available);
+        encode(record + size - 8, 4, SectorsPerCluster);
+        encode(record + size - 4, 4, SectorBytes);
+        break;
+    }
+    case 4: // FILE_DEVICE_DISK
+        encode(record, 4, 7);
+        break;
+    case 5:
+        encode(record, 4, FsFlags);
+        encode(record + 4, 4, MaxComponent);
+        encode(record + 8, 4, FsNameBytes);
+        memcpy(record + 12, fs_name, FsNameBytes);
+        size = 12 + FsNameBytes;
+        break;
+    case 11:
+        for (unsigned i = 0; i < 4; i++)
+            encode(record + 4 * i, 4, SectorBytes);
+        break;
+    }
+    unsigned n = capacity < size ? capacity : size;
+    memcpy(access_at(a[2], n, W), record, n);
+    return native_result(a[1], n < size ? RtlOverflow : 0, n);
+}
 static u32 native_attributes(unsigned id, const u64 *a) {
     int remove = id == ApiNtDeleteFile;
     Message m = {.op = remove ? UnlinkDisk : PathDetails, .c = AcceptDirectory};
@@ -171,6 +225,8 @@ static u32 native_file(unsigned id, const u64 *a) {
             return status;
         return native_result(a[4], status, written);
     }
+    case ApiNtQueryVolumeInformationFile:
+        return native_volume(a);
     case ApiNtQueryInformationFile:
     case ApiNtSetInformationFile:
         return native_info(id == ApiNtSetInformationFile, a);

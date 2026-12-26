@@ -92,6 +92,23 @@ static void handle_cases(void) {
     m = rooted(0, root, 1 | AcceptDirectory | RequireDirectory, u"Dir");
     CHECK(m.value != ~0ul && file_count == count + 1);
     u64 child = m.value;
+    // A worker must not resolve another process's directory handle,
+    // inject a path into a handle query or escape via a wire-format name.
+    volume_serial = 0x124567898ul;
+    root_time(123456789);
+    m = (Message){.op = VolumeInfo, .value = child, .a = 1};
+    object_request(1, &m);
+    CHECK(!m.value && !m.n && m.error == 6);
+    m = (Message){.op = VolumeInfo, .value = child, .a = 1, .n = 2, .data = {'x'}};
+    object_request(0, &m);
+    CHECK(!m.value && !m.n && m.error == 87);
+    m = (Message){.op = VolumeInfo, .n = 4, .data = {'.', 0, '.'}};
+    object_request(0, &m);
+    CHECK(!m.value && !m.n && m.error == 123);
+    m = (Message){.op = VolumeInfo, .value = child, .a = 1, .error = 88};
+    object_request(0, &m);
+    CHECK(m.value && m.n == 16 && m.error == 88 && m.a == volume_used && m.b == VolumeBytes);
+    CHECK(decode(m.data, 8) == volume_serial && decode(m.data + 8, 8) == volume_root_file.created);
     CHECK(rooted(0, root, 3, u"dir").error == FileIsDirectory);
     CHECK(rooted(0, child, 1, u"123456789012345678901234567890123456789012345678901234567890")
               .error == 206);
@@ -251,14 +268,22 @@ static void fixture(char kind, const char *path) {
     case 'm':
     case 'o':
     case 'h':
-        // Valid outer generation and checksum with one bad identity field.
+    case 'y':
+    case 'g':
+        // Legacy v1 or a bad identity field with a valid outer checksum.
         count = 2;
         pos = add_record(pos, u"A", 0);
         pos = add_record(pos, u"B", 0);
         memcpy(snapshot + pos, id_marker, 8);
         encode(snapshot + pos + 8, 8, kind == 'o' ? 0 : 12);
         encode(snapshot + pos + 16, 8, kind == 'h' ? ~0ul : 2);
-        pos += IdentityHeader;
+        if (kind == 'g') {
+            snapshot[pos + 7] = 1;
+            pos += LegacyHeader;
+        } else {
+            encode(snapshot + pos + 24, 8, kind == 'y' ? 0 : 133433000000000000ul);
+            pos += IdentityHeader;
+        }
         for (unsigned i = 0; i < count; i++) {
             encode(snapshot + pos, 8, kind == 'b' ? 1 : kind == 'm' ? 3 : i + 1);
             encode(snapshot + pos + 16, 4, kind == 'a' ? 16 : 32);
@@ -354,11 +379,27 @@ static void toggle_padding(const char *path) {
     state_dirty = 1;
     state_save();
 }
+// Load and migrate version 1 once. Simulate a later startup to ensure the
+// stored creation time and preexisting identifiers survive the upgrade.
+static void check_migration(const char *path, int first) {
+    static Registry keys;
+    registry = &keys;
+    root_time(first ? 133433000000000000ul : 134433000000000000ul);
+    state_open(path, 0);
+    state_load();
+    CHECK(state_dirty == first && volume_serial == 12 && last_file_index == 2);
+    CHECK(file_count == 2 && files[0].identity == 1 && files[1].identity == 2);
+    CHECK(volume_root_file.created == 133433000000000000ul);
+    if (first)
+        state_save();
+}
 void boot(long *args) {
     if (args[0] == 1)
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && (*(char *)args[2] == 'G' || *(char *)args[2] == 'H'))
+        check_migration((const char *)args[3], *(char *)args[2] == 'G');
     else if (args[0] == 3 && *(char *)args[2] == 'T')
         toggle_padding((const char *)args[3]);
     else if (args[0] == 3 && *(char *)args[2] == 'l')

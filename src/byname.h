@@ -76,3 +76,37 @@ static void path_request(unsigned owner, Message *m) {
     if (error)
         m->error = error;
 }
+// Return a coherent virtual volume snapshot. No host file-system queries.
+static void volume_info(unsigned owner, Message *m) {
+    unsigned n = m->n;
+    u64 handle = m->value;
+    m->value = m->n = 0;
+    if (m->a > 1 || (m->a && n) || (!m->a && handle)) {
+        m->error = 87;
+        return;
+    }
+    if (m->a) {
+        Handle *h = lookup(owner, handle);
+        if (!h || !h->file) {
+            m->error = 6;
+            return;
+        }
+    } else if (n) {
+        Name path = {0};
+        if (!disk_name(&path, m->data, n, 0)) {
+            m->error = 123;
+            return;
+        }
+        MemoryFile *entry = find_disk(&path);
+        if (!entry || !entry->directory || entry->pending) {
+            m->error = !entry ? (disk_parent_exists(&path) ? 2 : 3) : entry->pending ? 5 : 267;
+            return;
+        }
+    }
+    m->n = 16;
+    encode(m->data, 8, volume_serial);
+    encode(m->data + 8, 8, volume_root_file.created);
+    m->a = volume_used;
+    m->b = VolumeBytes;
+    m->value = 1;
+}

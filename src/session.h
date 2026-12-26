@@ -4,6 +4,9 @@ enum {
     Clients = 2,
     FileCount = 16,
     FileBytes = 4096, // inline wire capacity
+    SectorBytes = 512,
+    SectorsPerCluster = 8,
+    ClusterBytes = SectorBytes * SectorsPerCluster,
     VolumeBytes = 64 * 1024,
     NameUnits = 64,
     OpenCount = 64,
@@ -89,6 +92,7 @@ enum {
     PathDetails,
     RenameDisk,
     UnlinkDisk,
+    VolumeInfo,
     OpenEvent,
     OpenMutex,
     OpenSemaphore,
@@ -593,6 +597,10 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (msg->op >= CreateFolder && msg->op <= SetTimes) {
         folder_request(owner, msg);
+        return;
+    }
+    if (msg->op == VolumeInfo) {
+        volume_info(owner, msg);
         return;
     }
     if (msg->op >= PathDetails && msg->op <= UnlinkDisk) {

@@ -39,31 +39,32 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
-                 m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
-                 m->op == PipePeek || m->op == NextIrp || m->op == DeviceControl ||
-                 m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
-                 m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
-                 m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
-                 m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
-                 m->op == PathDetails || m->op == QueryDirectory || m->op == ScQuery ||
-                 m->op == ScControl || m->op == ScName)
-              : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
-                 m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
-                 m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == QueryDirectory ||
-                 (m->op >= PathDetails && m->op <= UnlinkDisk) || m->op == RenameWindow ||
-                 m->op == SendWindow || m->op == PostWindow || m->op == NewPipe ||
-                 m->op == AwaitPipe || m->op == DeviceReady || m->op == CompleteIrp ||
-                 m->op == DeviceControl || m->op == Launch || m->op == Output ||
-                 m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
-                 m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
-                 (m->op >= CreateKey && m->op <= FlushKey) ||
-                 (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-                 m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
-                 m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
-                 (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
-                 m->op == FindSection || m->op == FinishView || m->op == BeginWait ||
-                 m->op == SignalWait);
+        reply
+            ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+               m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
+               m->op == PipePeek || m->op == NextIrp || m->op == DeviceControl ||
+               m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
+               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
+               m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
+               m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
+               m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
+               m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+               m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
+               m->op == SearchWindow || m->op == ChangeDetails || m->op == SetDiskAttributes ||
+               m->op == QueryDirectory || (m->op >= PathDetails && m->op <= UnlinkDisk) ||
+               m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
+               m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
+               m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
+               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+               m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
+               m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
+               (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
+               m->op == FindSection || m->op == FinishView || m->op == BeginWait ||
+               m->op == SignalWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -94,6 +95,12 @@ static u8 *reserve(u64 n) {
     if (p <= 0)
         fail("anonymous mapping", -p);
     return (u8 *)p;
+}
+static u64 utc_filetime(void) {
+    long utc[2];
+    if (call(Clock, 0, utc, 0) || utc[0] < -11644473600l)
+        fail("UTC clock", 0);
+    return ((u64)utc[0] + 11644473600ul) * 10000000ul + utc[1] / 100;
 }
 #include "state.h"
 static void restrict_syscalls(void) {
@@ -256,12 +263,6 @@ static void complete_notification(unsigned target) {
         respond(sender);
     }
     notification.source = notification.target = notification.issued = 0;
-}
-static u64 utc_filetime(void) {
-    long utc[2];
-    if (call(Clock, 0, utc, 0) || utc[0] < -11644473600l)
-        fail("UTC clock", 0);
-    return ((u64)utc[0] + 11644473600ul) * 10000000ul + utc[1] / 100;
 }
 static void handle_request(unsigned i) {
     Channel *c = &channels[i];
@@ -453,7 +454,7 @@ static _Noreturn void broker(void) {
         workspace_setup();
     if (row_stream)
         row_packet = reserve(workspace ? ScreenLimit : RowLimit);
-    initial_serial();
+    initial_volume();
     if (state_path)
         state_open(state_path, 0);
     restrict_syscalls();

@@ -1,6 +1,13 @@
 // This serial distinguishes virtual volumes. It is neither a credential nor
 // a Linux device number. No new system call is allowed after confinement.
-static void initial_serial(void) {
+static void root_time(u64 value) {
+    if (!value || value >> 63)
+        fail("invalid volume creation time", value);
+    volume_root_file.created = volume_root_file.accessed = volume_root_file.written =
+        volume_root_file.changed = value;
+}
+static void initial_volume(void) {
+    root_time(utc_filetime());
     enum { RandomBytes = Audit == 0xc000003e ? 318 : 278 };
     long n;
     do {
@@ -13,14 +20,15 @@ static void initial_serial(void) {
 }
 // Preserve the original file and registry records byte for byte. Follow
 // them with stable identifiers in the same order as linked files.
-enum { IdentityHeader = 24, IdentityRow = 20 };
-static const u8 id_marker[8] = {'I', 'B', 'F', 'I', 'L', 'E', 'S', 1};
+enum { LegacyHeader = 24, IdentityHeader = 32, IdentityRow = 20 };
+static const u8 id_marker[8] = {'I', 'B', 'F', 'I', 'L', 'E', 'S', 2};
 static unsigned save_identities(u8 *p, unsigned pos) {
     if (pos > SlotBytes - IdentityHeader)
         fail("state identity header", pos);
     memcpy(p + pos, id_marker, 8);
     encode(p + pos + 8, 8, volume_serial);
     encode(p + pos + 16, 8, last_file_index);
+    encode(p + pos + 24, 8, volume_root_file.created);
     pos += IdentityHeader;
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = files + i;
@@ -46,8 +54,10 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
         state_dirty = 1;
         return;
     }
-    if (pos > used || used - pos != IdentityHeader + file_count * IdentityRow ||
-        decode(p + pos, 8) != decode(id_marker, 8))
+    if (pos > used || used - pos < LegacyHeader || decode(p + pos, 7) != decode(id_marker, 7))
+        fail("invalid state identity header", pos);
+    unsigned version = p[pos + 7], header = version == 1 ? LegacyHeader : IdentityHeader;
+    if ((version != 1 && version != 2) || used - pos != header + file_count * IdentityRow)
         fail("invalid state identity header", pos);
     volume_serial = decode(p + pos + 8, 8);
     last_file_index = decode(p + pos + 16, 8);
@@ -55,7 +65,11 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
         fail("reserved root identity", last_file_index);
     if (!(u32)volume_serial)
         fail("invalid state volume serial", volume_serial);
-    pos += IdentityHeader;
+    if (version == 1)
+        state_dirty = 1; // Use migration time when no creation time was recorded.
+    else
+        root_time(decode(p + pos + 24, 8));
+    pos += header;
     for (unsigned i = 0; i < file_count; i++, pos += IdentityRow) {
         MemoryFile *f = files + i;
         f->identity = decode(p + pos, 8);

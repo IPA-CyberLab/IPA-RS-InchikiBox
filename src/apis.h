@@ -34,6 +34,7 @@ enum {
     ClockCall,
     CalendarCall,
     DiskCall,
+    VolumeCall,
     LocationCall,
     FindCall,
     PipeCall,

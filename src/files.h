@@ -69,6 +69,7 @@ static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
 }
 #include "dirquery.h"
 #include "ntname.h"
+#include "drive.h"
 #include "rename.h"
 #include "fileinfo.h"
 static u64 disk_api(unsigned id, const u64 *a) {

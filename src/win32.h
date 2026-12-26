@@ -158,6 +158,9 @@ static void gateway(void) {
     case FindCall:
         reg[0] = find_api(id, a);
         break;
+    case VolumeCall:
+        reg[0] = volume_api(id, a);
+        break;
     case DiskCall:
         reg[0] = disk_api(id, a);
         break;

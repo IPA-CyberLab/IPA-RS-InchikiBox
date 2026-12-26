@@ -592,3 +592,9 @@ Windows ARM64 ジョブの列挙条件と境界の 154 項目も x64 と一致�
 手元では未対応の NtQueryAttributesFile と NtDeleteFile のインポートを診断して停止し、相対移動は移動先を開く際に終了値 78 となった。実装後、[名前の末尾と移動先](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52005399192) 42 項目と [終端付き Win32](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52005772426) 33 項目を加えた計 286 項目を、手元の x86-64 Linux で両 PE とも Windows x64 の記録と照合した。ファイル ID の維持、権限不足、共有違反、置換前の宛先、読み取り専用、削除待ち、失敗時の IO_STATUS_BLOCK の更新有無を含む。
 
 `renamewin` は構造の申告範囲に NUL のない Win32 入力。Windows 補助機での[観測](../tests/renamewin/observed.txt) と手元の両 PE の[拒否結果](../tests/renamewin/strict.txt) は異なる。指定された領域を越える走査はせず、構造が短いときは 24、終端がないときは 87 を返して変更を拒否する。この試験を上の一致件数に含めない。
+
+### 仮想ドライブ、容量と識別子
+
+[Windows 補助環境での観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52006394354) は x64 と ARM64 で [容量](../tests/fsspace) 65、[NT のレイアウト](../tests/fswire) 50、[長さとハンドル](../tests/fsbounds) 89、[ドライブ名](../tests/fsnames) 34 の計 238 項目が一致した。手元の x86-64 Linux 上では実装前に両 PE とも未対応のインポートで停止し、実装後はそれぞれ同じ 238 項目に一致した。実際のディスク番号、ファイルシステム名やバイト数は環境間の一致を要求せず、その環境内の別 API との整合性を比較した。
+
+[仮想ディスク専用の両 PE](../tests/fsquota) は 0、5、5,001、65,536 バイト使用時の残量、上限超過時のエラー 112、長さを 0 に戻した後の回復を確認して終了値 0。旧形式からの移行、再読込、CRC が正しくても作成時刻が 0 の状態の拒否は [dirwalk](../tests/dirwalk) に含めた。

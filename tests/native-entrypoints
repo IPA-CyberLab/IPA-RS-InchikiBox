@@ -43,6 +43,15 @@ observe renameleaf 96
 observe renamevalid 96
 # Reject the missing terminator without scanning past the declared buffer.
 observe renamewin 96
+observe fsspace 96
+observe fswire 96
+observe fsbounds 96
+observe fsnames 96
+(cd tests/fsquota && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    timeout 6 build/inchiki "tests/fsquota/$guest.exe" >build/fsquota-"$guest".bin
+    [[ ! -s build/fsquota-"$guest".bin ]]
+done
 observe ntmem 96
 observe ntviews 96
 observe ntsync 96
