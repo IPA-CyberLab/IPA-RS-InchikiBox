@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InchikiBox ・ リモート操作</title>
+  <link rel="stylesheet" href="/screen.css">
+  <script defer src="/screen.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 38 38" width="36" height="36" aria-hidden="true">
+        <path fill="#64dbc6" d="M2 10 19 1l17 9-17 9z"/>
+        <path fill="#ffad69" d="M2 14l15 8v15L2 29z"/>
+        <path fill="#36a7ae" d="M21 22l15-8v15l-15 8z"/>
+      </svg>
+      InchikiBox
+      <span>リモート操作</span>
+    </div>
+    <div class="connection">
+      <span class="lamp"></span><span role="status" id="status">未接続</span>
+      <button id="leave" hidden>切断</button>
+    </div>
+  </header>
+  <main>
+    <section class="entry" id="entry">
+      <svg viewBox="0 0 280 180" aria-hidden="true">
+        <g stroke-width="2" stroke-linejoin="round">
+          <path fill="none" stroke="#597179" d="m7 138 122-62 146 72m-210 7 64-33 89 44"/>
+          <path fill="#172a36" stroke="#627884" d="m33 130 87-45 130 46-85 46z"/>
+          <g stroke="#64dbc6" fill="#18393e">
+            <path d="m108 74 95-50 12 6v77l-95 50-12-6z"/>
+            <path d="m120 80 95-50v77l-95 50z"/>
+            <path fill="#64dbc6" d="m129 86 77-40v46l-77 40z"/>
+            <path d="m137 93 37-19m-37 29 56-29m-56 39 23-12" stroke="#15555a"/>
+          </g>
+          <g stroke="#ffad69" fill="#422f2a">
+            <path d="M37 22 49 16l108 55v87l-12 6-108-55z"/>
+            <path d="m37 22 108 55v87L37 109z"/>
+            <path fill="#ffad69" d="m48 40 86 44v54L48 94z"/>
+            <path d="m58 58 23 12m-23 0 55 28m-55-16 38 19" stroke="#804637"/>
+          </g>
+          <path d="m189 127 12-6m-97 13 12 6" stroke="#fff"/>
+        </g>
+      </svg>
+      <div>
+        <h1>デスクトップに接続</h1>
+        <p>専用の端末に表示された 32 桁の接続コードを入力してください。</p>
+        <form id="login" autocomplete="off">
+          <label for="code">接続コード</label>
+          <input id="code" type="password" required pattern="[0-9a-f]{32}" maxlength="32"
+                 autocomplete="off" autocapitalize="none" spellcheck="false" autofocus>
+          <button class="primary" id="join">接続する</button>
+        </form>
+        <p class="notice" id="notice" role="alert"></p>
+      </div>
+    </section>
+    <section class="workspace" id="workspace" hidden>
+      <div class="control">
+        <h1>デスクトップ</h1>
+        <div class="group" aria-label="表示範囲" role="group">
+          <button data-zoom="both" aria-pressed="true">全体</button>
+          <button data-zoom="left" aria-pressed="false">左を拡大</button>
+          <button data-zoom="right" aria-pressed="false">右を拡大</button>
+        </div>
+      </div>
+      <div id="screen" data-zoom="both">
+        <canvas id="display" width="320" height="96" tabindex="0" aria-label="ゲストの画面。クリックして入力先を選択"></canvas>
+      </div>
+      <div class="control">
+        <div class="group" aria-label="キーの入力先" role="group">
+          <span>入力先</span>
+          <button data-slot="0" aria-pressed="true">左</button>
+          <button data-slot="1" aria-pressed="false">右</button>
+        </div>
+        <div class="group" aria-label="日本語入力" role="group">
+          <button data-key="117">ひらがな</button>
+          <button data-key="118">カタカナ</button>
+          <button data-key="32">変換</button>
+          <button data-key="13" class="primary">確定</button>
+          <button data-key="8">1文字削除</button>
+        </div>
+      </div>
+      <form id="typing" autocomplete="off">
+        <input id="roman" aria-label="ローマ字" type="text" placeholder="ローマ字で入力　例 nihongo"
+               autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9., \-]+" maxlength="24" required>
+        <button>送信</button>
+      </form>
+      <details open>
+        <summary>メモの操作</summary>
+        <p>画面をクリックして半角英字を打ち、<kbd>Space</kbd> で変換、<kbd>Enter</kbd> で確定します。下の入力欄からも送信できます。</p>
+        <p><kbd>F2</kbd> 保存　<kbd>F3</kbd> 読込　<kbd>F4</kbd> 複写　<kbd>F5</kbd> 貼付　<kbd>F8</kbd> 消去</p>
+        <p><kbd>Esc</kbd> は変換中なら取り消し、入力中の文字がなければアプリを終了します。画面を残すときは「切断」を使います。</p>
+      </details>
+    </section>
+  </main>
+  <footer><span>InchikiBox　日本語デスクトップ試験</span><a href="/LICENSE" target="_blank" rel="noopener">MIT License</a></footer>
+</body>
+</html>

@@ -268,6 +268,7 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
         }
     }
 }
+#include "web.h"
 void boot(long *a) {
     char **argv = (char **)(a + 1);
     long argc = a[0];
@@ -279,12 +280,15 @@ void boot(long *a) {
     int serve = (argc == 6 || argc == 7) && equal(argv[1], "serve");
     int ascii = a[0] == 3 && equal(argv[1], "terminal");
     int once = a[0] == 3 && equal(argv[1], "snapshot");
-    if (!serve && !ascii && !once && !(a[0] == 3 && equal(argv[1], "attach")))
+    int browser = a[0] == 4 && equal(argv[1], "web");
+    if (!serve && !browser && !ascii && !once && !(a[0] == 3 && equal(argv[1], "attach")))
         die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] | seat "
             "terminal|snapshot|attach "
-            "DIR");
+            "DIR | seat web DIR LOCAL_PORT");
     if (call(Prctl, 38, 1, 0) || call(Umask, 077, 0, 0) < 0)
         die("no_new_privs or umask");
+    if (browser)
+        web(argv[2], argv[3]);
     int fd = endpoint(argv[2], serve);
     if (serve)
         relay(fd, argv + 3);

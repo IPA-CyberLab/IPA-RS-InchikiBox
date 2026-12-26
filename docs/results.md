@@ -152,3 +152,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### セットアップと削除
 
 [3f828e7 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51938095870) の Linux 各ホストで両 ISA、Windows 補助環境で各ネイティブ版の [同じ試験 PE](../tests/installer/SHA256SUMS) を実行。初回導入と起動、二重導入の拒否、起動 2・3 回目の終了 42・43、日本語の設定と削除を確認。Linux はさらに異なる承認用 PE での拒否と失敗時の巻き戻し、保存ファイルに含まれる PE のバイト一致を検査した。これはアプリとランタイムを起動し直す試験であり、OS 再起動や MSI の検証は含まない。
+
+### ポインター入力
+
+[6821377 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51939111188) と手元の全体試験で、左右に異なる ISA の [メモ](../tests/buttons/SHA256SUMS) を並べ、入れ替えて再試験した。初期表示、ファイルなし、「日本語」の保存と読込、「東京」の貼付を [10 枚の全画素](../tests/buttons/frames.sha256) で照合。押下中に他方へドラッグした場合と、切断した場合に保存を取り消す試験も通過した。Windows 補助環境ではこのマウス試験は行っていない。

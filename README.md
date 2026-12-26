@@ -4,7 +4,7 @@ Linux上でWindows PE32+の一部を実行するMITライセンスの実験で�
 
 **現在の実行対象はこのリポジトリの無害な試験PEだけです。** 顧客アプリや不明なバイナリを投入しないでください。対象は[日本語版 Windows 11 26H2、26300.10253](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) です。現時点の GUI は自作の 2 画面領域での描画・入力実験までです。対象ビルドとの一致と顧客隔離は未検証です。
 
-[実測と合否](docs/results.md) · [設計・一次資料](docs/design.md) · [依存と配布](docs/licenses.md) · [OCIとKubernetes](docs/deploy.md)
+[実測と合否](docs/results.md) · [設計・一次資料](docs/design.md) · [依存と配布](docs/licenses.md) · [OCIとKubernetes](docs/deploy.md) · [ブラウザーから操作](docs/remote.md)
 
 ## 最短の再現手順
 

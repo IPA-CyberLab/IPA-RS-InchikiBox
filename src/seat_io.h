@@ -2,6 +2,7 @@
 #include "bytes.h"
 #if defined(__x86_64__)
 enum {
+    GetRandom = 318,
     Bind = 49,
     Connect = 42,
     Listen = 50,
@@ -19,6 +20,7 @@ enum {
 };
 #else
 enum {
+    GetRandom = 278,
     Bind = 200,
     Connect = 203,
     Listen = 201,
@@ -52,11 +54,13 @@ typedef struct {
     char path[108];
 } Address;
 static const Address addr = {1, "display"};
+static const Address web_addr = {1, "web"};
+static const Address *bound_addr;
 static const char header[] = "P6\n320 96\n255\n";
 static int bound = -1;
 static void remove_socket(void) {
     if (bound >= 0)
-        call(UnlinkAt, bound, addr.path, 0);
+        call(UnlinkAt, bound, bound_addr->path, 0);
     bound = -1;
 }
 static long io(int op, int fd, const void *buffer, u64 n) {
@@ -115,7 +119,7 @@ static int same_uid(int fd) {
     return !sys(GetSockOpt, fd, 1, 17, (long)&peer, (long)&n) && n == sizeof peer &&
            peer.uid == call(GetEuid, 0, 0, 0);
 }
-static int endpoint(const char *path, int server) {
+static int named_endpoint(const char *path, int server, const Address *name) {
     // Resolve the last component only once. Bind/connect relative to the
     // checked directory fd, restoring cwd before resolving the trusted ELF.
     int flags = Directory | Cloexec | NoFollow;
@@ -135,10 +139,11 @@ static int endpoint(const char *path, int server) {
     if (call(ChdirFd, dir, 0, 0))
         die("enter directory");
     int sock = call(Socket, 1, 1 | Cloexec | (server ? Nonblock : 0), 0);
-    if (sock < 3 || call(server ? Bind : Connect, sock, &addr, sizeof addr))
-        die(server ? "cannot bind display" : "cannot connect display");
+    if (sock < 3 || call(server ? Bind : Connect, sock, name, sizeof *name))
+        die(server ? "cannot bind socket" : "cannot connect socket");
     if (server) {
         bound = dir;
+        bound_addr = name;
         if (call(Listen, sock, 2, 0))
             die("listen");
     } else {
@@ -150,6 +155,9 @@ static int endpoint(const char *path, int server) {
         die("restore working directory");
     call(Close, original, 0, 0);
     return sock;
+}
+static int endpoint(const char *path, int server) {
+    return named_endpoint(path, server, &addr);
 }
 static void validate(const u8 *frame) {
     for (unsigned i = 0; i < sizeof header - 1; i++)

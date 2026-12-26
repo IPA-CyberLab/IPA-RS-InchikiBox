@@ -1,0 +1,49 @@
+#!/bin/bash
+# Local AF_UNIX transport only. No TCP listener, tunnel, credentials or
+# browser installation required for the protocol regression.
+set -euo pipefail
+dir=$(mktemp -d)
+cleanup() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+for port in 80 90999 localhost 123/ 08841; do
+    if build/seat web "$dir" "$port" </dev/null >"$dir/unexpected" 2>"$dir/error"; then exit 1; fi
+    grep -q 'local port' "$dir/error"
+    [[ ! -e $dir/web && ! -s $dir/unexpected ]]
+done
+build/seat serve "$dir" build/inchiki tests/buttons/{x86_64,aarch64}.exe fonts/IB16.ibf &
+a=$!
+initial=$(grep '  x86_64-initial.ppm' tests/buttons/frames.sha256 | cut -d' ' -f1)
+for _ in {1..200}; do
+    if [[ -S $dir/display ]] && build/seat snapshot "$dir" >"$dir/frame" 2>"$dir/error" &&
+        [[ $(sha256sum "$dir/frame" | cut -d' ' -f1) == "$initial" ]]; then
+        break
+    fi
+    sleep .025
+done
+echo "$initial  $dir/frame" | sha256sum -c --quiet
+coproc WEB { exec build/seat web "$dir" 8841; }
+server=$WEB_PID
+exec 6<&"${WEB[0]}" 7>&"${WEB[1]}"
+read -r origin <&6
+[[ $origin == http://127.0.0.1:8841/ && -S $dir/web ]]
+if build/seat web "$dir" 8841 </dev/null >/dev/null 2>"$dir/error"; then exit 1; fi
+grep -q 'cannot bind' "$dir/error"
+build/web-test "$dir" '' | cmp - web/index.html
+build/web-test "$dir" screen.css | cmp - web/screen.css
+build/web-test "$dir" screen.js | cmp - web/screen.js
+build/web-test "$dir" LICENSE | cmp - LICENSE
+# The code stays in the anonymous pipe; no argv, files or CI logs.
+build/web-test "$dir" <&6 >"$dir/frame"
+hash=$(grep '  x86_64-absent.ppm' tests/buttons/frames.sha256 | cut -d' ' -f1)
+echo "$hash  $dir/frame" | sha256sum -c --quiet
+printf '\n' >&7
+wait "$server"
+exec 6<&- 7>&-
+[[ ! -e $dir/web ]]
+printf '0!\n1!\n' | build/seat terminal "$dir" >/dev/null
+wait "$a"
+[[ ! -e $dir/display ]]

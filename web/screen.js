@@ -1,0 +1,260 @@
+// MIT License, Copyright (c) 2026 IPA-CyberLab. See /LICENSE.
+'use strict';
+(() => {
+  const byId = id => document.getElementById(id);
+  const canvas = byId('display');
+  const context = canvas.getContext('2d', { alpha: false });
+  const header = new TextEncoder().encode('P6\n320 96\n255\n');
+  const picture = context.createImageData(320, 96);
+  const frame = new Uint8Array(header.length + 320 * 96 * 3);
+  const keys = new Map(Object.entries({
+    ' ': 32, Enter: 13, Backspace: 8, Escape: 27, ',': 188, '-': 189, '.': 190,
+    F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119
+  }));
+  const keyCode = key => /^[a-zA-Z0-9]$/.test(key) ? key.toUpperCase().charCodeAt(0) : keys.get(key);
+
+  let session = null;
+  let slot = 0;
+  let pointer = null;
+
+  function target(number) {
+    slot = number;
+    byId('workspace').dataset.target = slot === 0 ? 'left' : 'right';
+    for (const button of document.querySelectorAll('[data-slot]')) {
+      button.setAttribute('aria-pressed', Number(button.dataset.slot) === slot);
+    }
+  }
+
+  function zoom(mode) {
+    byId('screen').dataset.zoom = mode;
+    for (const button of document.querySelectorAll('button[data-zoom]')) {
+      button.setAttribute('aria-pressed', button.dataset.zoom === mode);
+    }
+    if (mode !== 'both') target(mode === 'left' ? 0 : 1);
+  }
+
+  function paint() {
+    if (!header.every((c, i) => c === frame[i])) throw new Error('frame');
+    const data = picture.data;
+    for (let i = header.length, j = 0; i < frame.length; i += 3, j += 4) {
+      data[j] = frame[i];
+      data[j + 1] = frame[i + 1];
+      data[j + 2] = frame[i + 2];
+      data[j + 3] = 255;
+    }
+    context.putImageData(picture, 0, 0);
+  }
+
+  function request(s, path, body = []) {
+    const headers = {
+      'Content-Type': 'application/octet-stream',
+      Authorization: 'Bearer ' + s.code
+    };
+    if (s.view) headers['X-Seat-View'] = s.view;
+    return fetch('/' + path, {
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
+      mode: 'same-origin', signal: s.abort.signal, headers, body: new Uint8Array(body)
+    });
+  }
+
+  function finish(s, reason) {
+    if (session !== s) return;
+    session = null;
+    pointer = null;
+    s.abort.abort();
+    s.code = s.view = '';
+    s.queue.length = 0;
+    document.body.classList.remove('online');
+    byId('notice').textContent = reason;
+    byId('status').textContent = '未接続';
+    byId('join').disabled = false;
+    byId('leave').hidden = true;
+    byId('workspace').hidden = true;
+    byId('entry').hidden = false;
+    byId('roman').value = byId('code').value = '';
+    frame.fill(0);
+    picture.data.fill(0);
+    context.clearRect(0, 0, 320, 96);
+    byId('code').focus();
+  }
+
+  async function open(s) {
+    let failure = '接続できません。接続先と転送設定を確認してください。';
+    try {
+      const response = await request(s, 'watch');
+      if (session !== s) return;
+      if (response.status === 403) failure = '接続コードまたは接続先が違います。';
+      if (response.status === 409) failure = '他の画面が接続中です。';
+      if (!response.ok) return;
+      s.view = response.headers.get('X-Seat-View');
+      if (!/^[0-9a-f]{32}$/.test(s.view)) return;
+      failure = '表示を開始できません。デスクトップの起動と他の接続を確認してください。';
+      const reader = response.body.getReader();
+      let have = 0;
+      while (session === s) {
+        const { value, done } = await reader.read();
+        if (done || session !== s) return;
+        for (let at = 0; at < value.length;) {
+          const count = Math.min(value.length - at, frame.length - have);
+          frame.set(value.subarray(at, at + count), have);
+          have += count;
+          at += count;
+          if (have !== frame.length) continue;
+          paint();
+          have = 0;
+          if (!s.ready) {
+            s.ready = true;
+            byId('entry').hidden = true;
+            byId('workspace').hidden = false;
+            document.body.classList.add('online');
+            byId('status').textContent = '接続中';
+            target(0);
+            zoom('both');
+            canvas.focus({ preventScroll: true });
+            failure = '通信が終了しました。再開するには接続コードを入力してください。';
+          }
+        }
+      }
+    } catch {
+      // A closed stream never replays queued input.
+    } finally {
+      finish(s, s.closing ? '' : failure);
+    }
+  }
+
+  async function flush(s) {
+    s.busy = true;
+    try {
+      while (session === s && !s.closing && s.queue.length) {
+        const batch = [];
+        while (s.queue.length && batch.length + s.queue[0].length <= 64) {
+          batch.push(...s.queue.shift());
+        }
+        const result = await request(s, 'events', batch);
+        if (result.status !== 204) throw new Error('input');
+      }
+    } catch {
+      finish(s, '入力の送信を中止しました。再接続して画面を確認してください。');
+    } finally {
+      s.busy = false;
+    }
+  }
+
+  function send(record) {
+    const s = session;
+    if (!s || !s.ready || s.closing) return;
+    const last = s.queue[s.queue.length - 1];
+    if (record.length === 4 && record[1] === 1 && last && last.length === 4 && last[1] === 1) {
+      s.queue.pop();
+    }
+    if (s.queue.length >= 48) {
+      finish(s, '通信が追いつかないため入力を中止しました。再接続してください。');
+      return;
+    }
+    s.queue.push(record);
+    if (!s.busy) flush(s);
+  }
+
+  byId('login').addEventListener('submit', e => {
+    e.preventDefault();
+    if (session) return;
+    const code = byId('code').value;
+    if (!/^[0-9a-f]{32}$/.test(code)) return;
+    byId('code').value = byId('notice').textContent = '';
+    byId('join').disabled = true;
+    byId('leave').hidden = false;
+    byId('status').textContent = '接続しています';
+    session = { code, view: '', abort: new AbortController(), queue: [] };
+    open(session);
+  });
+
+  byId('leave').addEventListener('click', async () => {
+    const s = session;
+    if (!s || s.closing) return;
+    s.closing = true;
+    const timer = setTimeout(() => finish(s, ''), 2000);
+    try {
+      if (s.view) await request(s, 'disconnect');
+    } catch {
+      // Aborting the stream also causes the relay to release capture.
+    } finally {
+      clearTimeout(timer);
+      finish(s, '');
+    }
+  });
+  window.addEventListener('pagehide', () => { if (session) finish(session, ''); });
+  for (const button of document.querySelectorAll('button[data-zoom]')) {
+    button.addEventListener('click', () => { zoom(button.dataset.zoom); canvas.focus(); });
+  }
+  for (const button of document.querySelectorAll('[data-slot]')) {
+    button.addEventListener('click', () => {
+      target(Number(button.dataset.slot));
+      if (byId('screen').dataset.zoom !== 'both') zoom(slot === 0 ? 'left' : 'right');
+      canvas.focus();
+    });
+  }
+  for (const button of document.querySelectorAll('[data-key]')) {
+    button.addEventListener('click', () => { send([slot, Number(button.dataset.key)]); canvas.focus(); });
+  }
+  byId('typing').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = byId('roman');
+    if (!/^[A-Za-z0-9., -]{1,24}$/.test(input.value)) return;
+    for (const c of input.value) send([slot, keyCode(c)]);
+    input.value = '';
+    canvas.focus();
+  });
+  canvas.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const key = keyCode(e.key);
+    if (!key) return;
+    e.preventDefault();
+    send([slot, key]);
+  });
+
+  function position(e) {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.min(319, Math.max(0, Math.floor(320 * (e.clientX - r.left) / r.width)));
+    const y = Math.min(95, Math.max(0, Math.floor(96 * (e.clientY - r.top) / r.height)));
+    return [128 + Math.floor(x / 160), 0, x % 160, y];
+  }
+  function cancel() {
+    if (!pointer) return;
+    send([128 + pointer.slot, 6, 0, 0]);
+    pointer = null;
+  }
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    if (pointer || (e.button !== 0 && e.button !== 2)) return;
+    e.preventDefault();
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(e.pointerId);
+    const record = position(e);
+    target(record[0] & 1);
+    pointer = { id: e.pointerId, slot, right: e.button === 2 };
+    record[1] = pointer.right ? 4 : 2;
+    send(record);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!pointer || e.pointerId !== pointer.id) return;
+    const record = position(e);
+    record[1] = 1;
+    send(record);
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!pointer || e.pointerId !== pointer.id) return;
+    const r = byId('screen').getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) {
+      cancel();
+      return;
+    }
+    const record = position(e);
+    record[1] = pointer.right ? 5 : 3;
+    pointer = null;
+    send(record);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, e => { if (pointer && e.pointerId === pointer.id) cancel(); });
+  }
+  window.addEventListener('blur', cancel);
+})();
