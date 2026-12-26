@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','diskview','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','regions','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','diskview','calendar','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','regions','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','diskview','origin','pipeinfo','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','diskview','calendar','origin','pipeinfo','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -110,6 +110,25 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                 }
             } finally {
                 $dir.Delete($true)
+            }
+            continue
+        }
+        if ($opt -eq 'calendar') {
+            $p = [Diagnostics.Process]::new()
+            $p.StartInfo.FileName = $path
+            $p.StartInfo.UseShellExecute = $false
+            $p.StartInfo.RedirectStandardOutput = $true
+            $p.StartInfo.StandardOutputEncoding = [Text.UTF8Encoding]::new($false,$true)
+            try {
+                if (!$p.Start()) { throw 'calendar start' }
+                $body = $p.StandardOutput.ReadToEndAsync()
+                if (!$p.WaitForExit(6000)) { $p.Kill(); throw 'calendar timeout' }
+                if ($p.ExitCode -ne 0) { throw "calendar step $($p.ExitCode)" }
+                $trace = $body.GetAwaiter().GetResult()
+                $data = [Text.Encoding]::UTF8.GetBytes($trace)
+                Write-Host "$guest calendar $hash records=$([Convert]::ToBase64String($data))"
+            } finally {
+                $p.Dispose()
             }
             continue
         }

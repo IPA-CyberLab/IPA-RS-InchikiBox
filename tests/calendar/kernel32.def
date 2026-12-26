@@ -1,0 +1,17 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetLastError
+ExitProcess
+WriteFile
+GetStdHandle
+WideCharToMultiByte
+GetLocaleInfoEx
+GetDateFormatEx
+GetTimeFormatEx
+SystemTimeToFileTime
+FileTimeToSystemTime
+GetSystemTime
+GetLocalTime
+FileTimeToLocalFileTime
+LocalFileTimeToFileTime
+CompareFileTime
