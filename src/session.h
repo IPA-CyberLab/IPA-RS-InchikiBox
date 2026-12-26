@@ -88,6 +88,7 @@ enum {
     QueryValue,
     DeleteValue,
     FlushKey,
+    PointerState,
     Rectangle,
     PaintText,
     MeasureText,

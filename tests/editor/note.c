@@ -20,6 +20,9 @@ static void label(H dc, int x, int y, const W *s, U n, U color) {
     CHECK(SetTextColor(dc, color) != 0xffffffffu, 11);
     CHECK(TextOutW(dc, x, y, s, (int)n), 12);
 }
+#ifdef POINTERS
+#include "../buttons/menu.h"
+#endif
 static void paint(H w) {
     static const Rect background = {0, 0, 160, 96}, bar = {0, 0, 160, 24}, accent = {0, 0, 4, 24};
     static const Rect line = {8, 68, 152, 69};
@@ -43,7 +46,11 @@ static void paint(H w) {
               0x80630b);
     else
         label(dc, 10, 47, L"かな", 2, 0x897866);
+#ifdef POINTERS
+    toolbar(dc);
+#else
     label(dc, 4, 74, L"保存 読込 複写 貼付", 11, 0x665544);
+#endif
     CHECK(ReleaseDC(w, dc), 13);
 }
 static void file_command(int writing) {
@@ -130,6 +137,15 @@ static Word procedure(H w, U m, Word key, Word detail) {
         paint(w);
         return 0;
     }
+#ifdef POINTERS
+    if ((m >= 0x200 && m <= 0x202) || m == 0x215) {
+        U which = button_input(w, m, key, detail);
+        if (!which)
+            return 0;
+        m = 0x100;
+        key = 0x70 + which;
+    }
+#endif
     if (m == 0x100) {
         if (key == 0x71 || key == 0x72)
             file_command(key == 0x71);

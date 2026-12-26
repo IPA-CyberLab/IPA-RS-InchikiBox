@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/buttons
+cat tests/editor/user32.def tests/buttons/exports >build/buttons/user32.def
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32 gdi32 imm32; do
+        definition="tests/editor/$dll.def"
+        if [[ $dll == user32 ]]; then definition=build/buttons/user32.def; fi
+        llvm-dlltool -m "$m" -d "$definition" -l "build/buttons/$arch-$dll.lib"
+    done
+    out=build/buttons/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -DPOINTERS -ffreestanding -nostdinc -fno-stack-protector -c tests/editor/note.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" build/buttons/"$arch"-*.lib
+done
+(cd build/buttons && sha256sum *.exe >SHA256SUMS)
+cmp tests/buttons/SHA256SUMS build/buttons/SHA256SUMS

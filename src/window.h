@@ -70,6 +70,18 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 }
 #include "message.h"
 #include "ime.h"
+static unsigned client_left(void) {
+    return desktop && process_id == guest_pid(1) ? Width : 0;
+}
+static int release_pointer(void) {
+    if (!desktop || !window.hwnd || running != window.owner)
+        return error(1400);
+    Message request = {.op = PointerState, .a = 2};
+    if (!rpc(&request))
+        return 0;
+    call_window(0x215, 0, 0); // WM_CAPTURECHANGED, no new owner
+    return 1;
+}
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!window.hwnd || a[1] != window.hwnd || running != window.owner)) {
         last_error = 1400;
@@ -100,9 +112,17 @@ static u64 get_message(const u64 *a, int peek) {
                 rpc(&done);
                 continue;
             }
-            if (key) {
-                if (!post_at(running, window.hwnd, WmKeyDown, ime_virtual_key(key), 1, request.c))
-                    fail("keyboard queue full", q->count);
+            if (key || request.a) {
+                unsigned message = request.a ? request.a : WmKeyDown;
+                u64 wp = request.a ? key : ime_virtual_key(key);
+                u64 lp = request.a
+                             ? ((request.b & 0xffff0000) | ((request.b - client_left()) & 0xffff))
+                             : 1;
+                if (message == 0x1f)
+                    lp = 0;
+                if (!post_at(running, window.hwnd, message, wp, lp, request.c))
+                    fail("input queue full", q->count);
+                q->items[q->count - 1].point = request.b;
                 continue;
             }
         }
@@ -203,6 +223,26 @@ static u64 window_api(unsigned id, const u64 *a) {
         return translate_message(a[0]);
     case ApiGetMessageTime:
         return queues[running].last_time;
+    case ApiGetMessagePos:
+        return queues[running].last_point;
+    case ApiGetCursorPos: {
+        if (!a[0])
+            return error(87);
+        Message request = {.op = PointerState};
+        if (!rpc(&request))
+            return 0;
+        save(a[0], 4, request.b & 0xffff);
+        save(a[0] + 4, 4, request.b >> 16);
+        return 1;
+    }
+    case ApiGetCapture: {
+        if (!desktop || !window.hwnd || running != window.owner)
+            return 0;
+        Message request = {.op = PointerState, .a = 3};
+        return rpc(&request) ? window.hwnd : 0;
+    }
+    case ApiReleaseCapture:
+        return release_pointer();
     case ApiPeekMessageW:
     case ApiGetMessageW:
         return get_message(a, id == ApiPeekMessageW);
@@ -299,6 +339,21 @@ static u64 window_api(unsigned id, const u64 *a) {
     if (!window.hwnd || a[0] != window.hwnd)
         return error(1400);
     switch (id) {
+    case ApiSetCapture: {
+        if (!desktop || running != window.owner || !window.shown)
+            return error(1400);
+        Message request = {.op = PointerState, .a = 1};
+        return rpc(&request) ? window.hwnd : 0;
+    }
+    case ApiScreenToClient:
+    case ApiClientToScreen: {
+        if (!a[1])
+            return error(87);
+        u8 *point = access_at(a[1], 8, R | W);
+        u32 x = decode(point, 4);
+        encode(point, 4, id == ApiClientToScreen ? x + client_left() : x - client_left());
+        return 1;
+    }
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
         case WmNcCreate:
@@ -307,6 +362,16 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmNcDestroy:
             window.title[0] = 0;
             return 0;
+        case 0x1f: // WM_CANCELMODE
+            if (desktop)
+                release_pointer();
+            return 0;
+        case 0x200:
+        case 0x201:
+        case 0x202:
+        case 0x204:
+        case 0x205:
+        case 0x215:
         case WmKeyDown:
         case Character:
         case ImeStart:
@@ -368,6 +433,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (running != window.owner)
             return error(5);
         window.destroying = 1;
+        if (desktop)
+            release_pointer();
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
         clipboard_window_gone();

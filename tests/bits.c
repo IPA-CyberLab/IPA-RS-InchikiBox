@@ -140,6 +140,61 @@ void boot(void) {
     CHECK(!reg[0] && carry && zero && !overflow);
     one(0xff1c, 2); // sbb al,255 with a borrow
     CHECK(!reg[0] && carry && zero && !overflow);
+    reg[0] = 0xabcd009f;
+    reg[1] = 40;
+    one(0xf1f6, 2); // div cl in the pointer hit test, AX -> AH:AL
+    CHECK(reg[0] == 0xabcd2703 && !pending_trap);
+    reg[7] = 0x101;
+    one(0x01c7f640, 4); // test dil,1
+    CHECK(!zero && !carry && !overflow && !parity && reg[7] == 0x101);
+    reg[0] = 0x8000;
+    one(0xdcf6, 2); // neg ah
+    CHECK(reg[0] == 0x8000 && overflow && carry && negative);
+    reg[1] = 0x80;
+    one(0xe1f6, 2); // mul cl
+    CHECK(!reg[0] && !overflow && !carry);
+    reg[0] = 255;
+    one(0xe9f6, 2); // imul cl
+    CHECK(reg[0] == 128 && overflow && carry);
+    reg[0] = 0xffed;
+    reg[1] = 5;
+    one(0xf9f6, 2); // idiv cl, -19 / 5 -> -3, -4
+    CHECK(reg[0] == 0xfcfd);
+    reg[0] = ~0ul;
+    one(0x9866, 2); // cbw
+    CHECK(reg[0] == ~0ul);
+    one(0x98, 1); // cwde
+    CHECK(reg[0] == 0xffffffffu);
+    one(0x9848, 2); // cdqe
+    CHECK(reg[0] == ~0ul);
+    reg[2] = 0xfeed0000;
+    one(0x9966, 2); // cwd
+    CHECK(reg[2] == 0xfeedffff);
+    one(0x99, 1); // cdq
+    CHECK(reg[2] == 0xffffffffu);
+    one(0x9948, 2); // cqo
+    CHECK(reg[2] == ~0ul);
+    reg[1] = 0;
+    one(0xf1f7, 2); // zero divisor never writes a partial result
+    CHECK(reg[2] == ~0ul && reg[0] == ~0ul && pending_trap == GuestDivide);
+    pending_trap = 0;
+    reg[0] = 1ul << 63;
+    reg[1] = -1;
+    one(0xf9f748, 3); // signed quotient overflow
+    CHECK(pending_trap == GuestDivide && reg[2] == ~0ul && reg[0] == 1ul << 63);
+    pending_trap = 0;
+    reg[1] = 1;
+    one(0xf9f748, 3); // signed lower bound fits
+    CHECK(!pending_trap && !reg[2] && reg[0] == 1ul << 63);
+    reg[1] = 0xfffffffffffffffful;
+    one(0xe1f748, 3); // mul rcx
+    CHECK(reg[2] == 0x7ffffffffffffffful && reg[0] == 1ul << 63 && carry && overflow);
+    one(0xf1f748, 3); // div rcx, full 128-bit dividend
+    CHECK(!pending_trap && !reg[2] && reg[0] == 1ul << 63);
+    reg[0] = reg[2] = reg[1] = 0x1234;
+    one(0xf1f766, 3);
+    CHECK(pending_trap == GuestDivide && reg[2] == 0x1234 && reg[0] == 0x1234);
+    pending_trap = 0;
     zero = carry = 1;
     arm = 1;
     reg[30] = 0x140001048;

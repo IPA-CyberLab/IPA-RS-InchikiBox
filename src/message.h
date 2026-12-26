@@ -5,12 +5,12 @@ typedef struct {
     u64 hwnd;
     u32 message;
     u64 wp, lp;
-    u32 time;
+    u32 time, point;
 } Posted;
 typedef struct {
     Posted items[QueueLength];
     unsigned count, active;
-    u32 last_time;
+    u32 last_time, last_point;
 } MessageQueue;
 static MessageQueue queues[ThreadLimit];
 typedef struct {
@@ -23,7 +23,7 @@ static int post_at(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 ti
     MessageQueue *q = &queues[owner];
     if (q->count == QueueLength)
         return error(1816);
-    q->items[q->count++] = (Posted){hwnd, message, wp, lp, time};
+    q->items[q->count++] = (Posted){hwnd, message, wp, lp, time, q->last_point};
     GuestThread *target = &threads[owner];
     if (target->state == Blocked &&
         (target->waiting_on == WINDOW_WAIT || target->waiting_on == QUEUE_WAIT)) {
@@ -118,7 +118,10 @@ static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
     encode(out + 16, 8, item.wp);
     encode(out + 24, 8, item.lp);
     encode(out + 32, 4, item.time);
+    encode(out + 36, 4, item.point & 0xffff);
+    encode(out + 40, 4, item.point >> 16);
     q->last_time = item.time;
+    q->last_point = item.point;
     if (remove) {
         q->count--;
         memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));

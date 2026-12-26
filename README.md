@@ -82,7 +82,7 @@ rmdir "$dir"
 
 - 各入力に続けて Enter を押します。`0B` で左、`1B` で右のオレンジ色の帯が消え、`0A` と `1A` で再表示します。
 - `q` で切断し、同じコマンドで再接続できます。`0!` と `1!` でそれぞれ終了します。
-- 切断中の画像を取得するには `build/seat snapshot "$dir" >build/latest.ppm` を使います。`build/seat attach "$dir"` は 2 バイトのキー入力と P6 出力用です。
+- 切断中の画像を取得するには `build/seat snapshot "$dir" >build/latest.ppm` を使います。`build/seat attach "$dir"` は 2 バイトのキー入力、4 バイトのマウス入力と P6 出力用です。
 
 制御ソケットは Linux のローカル用です。接続は同時に 1 個まで。異なる顧客の認証、資源分離、遠隔プロトコルの暗号化は提供しません。ネットワークへ直接公開しないでください。
 
@@ -177,4 +177,15 @@ code=0
 build/inchiki --state "$dir/state" --installed "$pkg/viewer.exe" || code=$?
 test "$code" = 42
 build/inchiki --state "$dir/state" "$pkg/remove.exe"
+```
+
+### ボタンとマウスを試す
+
+`tests/pointer` は x64 版と ARM64 版の位置を入れ替えつつ、[同じメモのボタン付き版](tests/buttons) に入力します。保存、読込、複写、貼付、ドラッグによる取り消しを確認できます。結果は `build/buttons-check/` の PPM です。`tests/reconnect` はボタンを押した途中で切断してから新しい接続で再開します。
+
+`serve` で `tests/buttons/{x86_64,aarch64}.exe` と `fonts/IB16.ibf` を指定します。`attach` と `--desktop` の入力は先頭が 0 か 1 なら次に仮想キーを 1 バイト、0x80 か 0x81 なら動作・横位置・縦位置を各 1 バイト送ります。下位ビットが 0 なら左、1 なら右。動作番号は順に 1 が移動、2 と 3 が左押下と解放、4 と 5 が右押下と解放、6 が取消です。横位置は 0〜159、縦位置は 0〜95 です。たとえば次の入力で左の保存ボタンをクリックできます。
+
+```bash
+printf '\x80\x02\x14\x50\x80\x03\x14\x50' | build/seat attach "$dir" >/dev/null
+build/seat snapshot "$dir" >build/after.ppm
 ```

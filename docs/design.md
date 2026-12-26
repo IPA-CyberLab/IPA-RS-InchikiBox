@@ -206,3 +206,11 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 `--volume-child` はセッション内で新しい PE を実行するとき、`--installed` は保存後に再起動するときに使う。運用側の指定した承認用 PE と仮想ファイルの名前・サイズ・全バイトが一致するまで起動しない。起動時に渡す承認用 PE は信頼できる配布元で別途管理する必要がある。仲介側は実行中の仮想ファイルの書き換え・削除を禁止し、対象プロセスのパイプへ 1 回だけその内容を返す。実行側は受け取ったバイトを通常のローダーで検査する。現在はフラットな保存領域の制限で最大 4,096 バイト。試験で生成する viewer.exe は 2,048 バイト。
 
 x64 版の起動で停止した `SHL EDI,2` を [単体試験](../tests/bits.c) に追加した。[Intel SDM Vol. 2 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) のシフト・回転命令を参照し、即値、CL、1 の形式を検証した。複数ビットのオーバーフローフラグなど仕様上未定義の値は比較対象から外す。
+
+## マウスとウィンドウ間のドラッグ
+
+2026-12-26 に Windows 11 デスクトップ向けの [WM_LBUTTONDOWN](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-lbuttondown)、[GetMessagePos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagepos)、[GetCursorPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcursorpos)、[ScreenToClient](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-screentoclient)、[ClientToScreen](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clienttoscreen) を確認。入力が発生した時の画面座標を MSG.pt に持たせ、マウスの lParam はクライアント左上からの符号付き差にする。現在位置と取得済みメッセージの位置は別に保持する。
+
+[SetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture) の対象はセッション内に 1 つ。表示済みウィンドウの所有スレッドが要求できる。他プロセスが既に捕捉している間の奪取は拒否する。[ReleaseCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasecapture) で解放すると [WM_CAPTURECHANGED](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-capturechanged) を同期通知する。押下中の接続断は、試験端末の方針として [WM_CANCELMODE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-cancelmode) で中止する。既定処理で捕捉を解き、再接続時に意図しない保存が起こらないことを試す。複数の重なった窓、前景切替、ダブルクリック、ホイール、タッチ、DPI 仮想化は未対応。
+
+[自作ボタン](../tests/buttons/menu.h) が座標変換、当たり判定、ドラッグ時の色とコマンドの選択を担う。x64 版で停止した DIV CL を [単体試験](../tests/bits.c) に追加した。[Intel SDM Vol. 2 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の DIV、IDIV、MUL、IMUL、NEG、NOT、TEST と符号拡張命令を実装。8 ビットの除算は AX を被除数に取り、商を AL、余りを AH に返す。64 ビットの除算は上位語がある場合に桁ごとに計算し、追加のコンパイラーランタイムをリンクしない。除数 0 と商の範囲外はゲストレジスターを更新する前に例外へ送る。

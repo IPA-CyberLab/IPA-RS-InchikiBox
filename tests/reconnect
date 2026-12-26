@@ -73,7 +73,7 @@ notes=(build/seat serve "$first" build/inchiki tests/editor/{x86_64,aarch64}.exe
 a=$!
 await_note() {
     local hash
-    hash=$(grep -F "  x86_64-$1.ppm" tests/editor/frames.sha256 | cut -d' ' -f1)
+    hash=$(grep -F "  x86_64-$1.ppm" "${note_frames:-tests/editor/frames.sha256}" | cut -d' ' -f1)
     for _ in {1..160}; do
         if [[ -S $first/display ]] && build/seat snapshot "$first" >"$tmp/frame" 2>"$tmp/error" &&
            [[ $(sha256sum "$tmp/frame" | cut -d' ' -f1) == "$hash" ]]; then
@@ -131,6 +131,43 @@ a=$!
 await_note initial
 printf '0#\n1#\nq\n' | build/seat terminal "$first" >/dev/null
 await_note both
+printf '0!\n1!\n' | build/seat terminal "$first" >/dev/null
+wait "$a"
+[[ ! -e $first/display ]]
+
+# A disconnect must cancel a held press. Wait for the painted button
+# before closing the connection so the assertion actually exercises capture.
+build/seat serve "$first" build/inchiki tests/buttons/{x86_64,aarch64}.exe fonts/IB16.ibf &
+a=$!
+note_frames=tests/buttons/frames.sha256
+await_note initial
+coproc VIEWER { exec build/seat attach "$first" 2>"$tmp/error"; }
+client=$VIEWER_PID
+exec 6<&"${VIEWER[0]}" 7>&"${VIEWER[1]}"
+input_fd=${VIEWER[1]}
+exec {input_fd}>&-
+get_frame() {
+    dd iflag=fullblock bs=92174 count=1 status=none <&6 >"$tmp/frame"
+    [[ $(stat -c%s "$tmp/frame") == 92174 ]]
+}
+get_frame
+printf '\x80\x02\x14\x50' >&7
+get_frame
+[[ $(od -An -tx1 -j"$((14+3*(320*73+3)))" -N3 "$tmp/frame" | tr -d ' \n') == 225186 ]]
+# A truncated command cannot leak into the next connection.
+printf '\x80\x03\x14' >&7
+exec 7>&-
+if wait "$client"; then exit 1; fi
+exec 6<&-
+grep -q 'incomplete input record' "$tmp/error"
+await_note initial
+if printf '\x80\x02\xa0\x50' | build/seat attach "$first" >/dev/null 2>"$tmp/error"; then
+    exit 1
+fi
+grep -q 'input record' "$tmp/error"
+await_note initial
+printf '\x81\x02\x3c\x50\x81\x03\x3c\x50' | build/seat attach "$first" >/dev/null
+await_note absent
 printf '0!\n1!\n' | build/seat terminal "$first" >/dev/null
 wait "$a"
 [[ ! -e $first/display ]]

@@ -320,6 +320,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ClipWindowGone && !notification.issued)
         complete_notification(i);
+    if (m->op == PointerState) {
+        pointer_request(i, m);
+        respond(c);
+        return;
+    }
     if (m->op >= Rectangle) {
         draw(i, m);
         respond(c);
@@ -416,8 +421,11 @@ static _Noreturn void broker(void) {
                     respond(c);
                 } else if (key_count[i]) {
                     unsigned k = key_head[i]++ % QueueLength;
-                    c->pending.value = keys[i][k];
-                    c->pending.c = key_time[i][k];
+                    InputEvent e = inputs[i][k];
+                    c->pending.a = e.message;
+                    c->pending.value = e.wp;
+                    c->pending.b = e.position;
+                    c->pending.c = e.time;
                     key_count[i]--;
                     respond(c);
                 } else if (c->pending.b)
@@ -474,6 +482,8 @@ static _Noreturn void broker(void) {
                     if (notification.source == i + 1)
                         notification.source = notification.target = notification.issued = 0;
                     service_disconnect(i);
+                    if (capture_owner == i + 1)
+                        capture_owner = 0;
                     release_all(i);
                     child_disconnect(i, result[i]);
                     device_disconnect(i, result[i]);

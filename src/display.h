@@ -4,8 +4,12 @@ static int desktop;
 static u8 screen[Height][Clients * Width][3];
 #include "bitmap.h"
 static u8 visible[Height][Clients * Width][3];
-static u8 keys[Clients][QueueLength];
-static u32 key_time[Clients][QueueLength];
+#include "input.h"
+typedef struct {
+    u32 message, wp, position, time;
+} InputEvent;
+static InputEvent inputs[Clients][QueueLength];
+static u32 cursor_position, buttons, capture_owner;
 static unsigned key_head[Clients], key_count[Clients];
 static void draw(unsigned owner, Message *msg) {
     if (msg->op == PaintText || msg->op == MeasureText) {
@@ -51,22 +55,93 @@ static void draw(unsigned owner, Message *msg) {
                     screen[y][owner * Width + x][j] = msg->value >> (8 * j);
     msg->value = 1;
 }
-static void read_key(void) {
-    // ppoll guarantees at least one readable byte. Never block the broker
-    // (and the other window) waiting for the second half of a key record.
-    static u8 record[2];
-    static unsigned have;
-    long n = transfer(Read, 0, record + have, sizeof record - have);
-    if (n <= 0)
-        fail("desktop input closed", 0);
-    have += n;
-    if (have < sizeof record)
-        return;
-    have = 0;
-    unsigned slot = record[0];
-    if (slot >= Clients || !record[1] || key_count[slot] >= QueueLength)
+static void queue_input(const u8 *record, u32 time) {
+    if (!valid_record(record))
+        fail("invalid or full key queue", record[0]);
+    unsigned slot = record[0] & 1;
+    InputEvent e = {.wp = record[1], .time = time};
+    if (record[0] & 128) {
+        unsigned action = record[1];
+        if (action != CancelPointer)
+            cursor_position = slot * Width + record[2] + ((u32)record[3] << 16);
+        if (capture_owner)
+            slot = capture_owner - 1;
+        switch (action) {
+        case MovePointer:
+            e.message = 0x200;
+            break;
+        case LeftDown:
+            buttons |= 1;
+            e.message = 0x201;
+            break;
+        case LeftUp:
+            buttons &= ~1u;
+            e.message = 0x202;
+            break;
+        case RightDown:
+            buttons |= 2;
+            e.message = 0x204;
+            break;
+        case RightUp:
+            buttons &= ~2u;
+            e.message = 0x205;
+            break;
+        case CancelPointer:
+            buttons = 0;
+            e.message = 0x1f;
+            break;
+        }
+        e.wp = buttons;
+    }
+    e.position = cursor_position;
+    // Only adjacent unconsumed motion can be coalesced, never a click.
+    if (e.message == 0x200 && key_count[slot]) {
+        unsigned last = (key_head[slot] + key_count[slot] - 1) % QueueLength;
+        if (inputs[slot][last].message == 0x200) {
+            inputs[slot][last] = e;
+            return;
+        }
+    }
+    if (key_count[slot] >= QueueLength)
         fail("invalid or full key queue", slot);
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
-    keys[slot][index] = record[1];
-    key_time[slot][index] = (monotonic() - session_start) / 1000000;
+    inputs[slot][index] = e;
+}
+static void read_key(void) {
+    // Never block the peer on a fragmented header or coordinate pair.
+    static u8 record[4];
+    static unsigned have;
+    unsigned expected = have ? input_size(record[0]) : 2;
+    long n = transfer(Read, 0, record + have, expected - have);
+    if (n <= 0)
+        fail("desktop input closed", have);
+    have += n;
+    if (have == input_size(record[0])) {
+        queue_input(record, (monotonic() - session_start) / 1000000);
+        have = 0;
+    }
+}
+static void pointer_request(unsigned owner, Message *m) {
+    m->value = 0;
+    if (m->n || m->a > 3 || !desktop) {
+        m->n = 0;
+        m->error = 50;
+        return;
+    }
+    if (!m->a) {
+        m->b = cursor_position;
+        m->value = 1;
+    } else if (m->a == 1) {
+        if (capture_owner && capture_owner != owner + 1) {
+            m->error = 5;
+            return;
+        }
+        m->value = capture_owner == owner + 1;
+        capture_owner = owner + 1;
+    } else if (m->a == 2) {
+        m->value = capture_owner == owner + 1;
+        if (m->value)
+            capture_owner = 0;
+    } else
+        m->value = capture_owner == owner + 1;
 }

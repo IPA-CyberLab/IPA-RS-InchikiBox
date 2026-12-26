@@ -122,6 +122,68 @@ static u64 x64_shift(unsigned kind, u64 value, unsigned w, unsigned input) {
     }
     return value;
 }
+// Group 3 uses AX for byte operations and DX:AX (or wider) otherwise.
+static void x64_pair(unsigned w, u64 high, u64 low) {
+    if (w == 1)
+        setreg(0, 2, (high << 8) | (low & 255));
+    else {
+        setreg(0, w, low);
+        setreg(2, w, high);
+    }
+}
+static void x64_product(unsigned w, int sign, u64 factor) {
+    u64 x = getreg(0, w);
+    unsigned bits = 8 * w;
+    unsigned __int128 product;
+    if (sign) {
+        __int128 p = (__int128)(long)sext(x, bits) * (long)sext(factor, bits);
+        carry = overflow = p != (long)sext((u64)p, bits);
+        product = p;
+    } else {
+        product = (unsigned __int128)x * factor;
+        carry = overflow = !!(product >> bits);
+    }
+    x64_pair(w, product >> bits, product);
+}
+static void x64_divide(unsigned w, int sign, u64 divisor) {
+    unsigned bits = 8 * w;
+    u64 m = mask(w), top = 1ul << (bits - 1);
+    u64 low = getreg(0, w), high = getreg(w == 1 ? 16 : 2, w);
+    int neg = sign && (high & top), inverse = sign && (divisor & top);
+    if (neg) {
+        high = (~high + !low) & m;
+        low = -low & m;
+    }
+    if (inverse)
+        divisor = -divisor & m;
+    if (high >= divisor)
+        goto fault; // Includes zero. Do not change any guest registers on #DE.
+    u64 q, r;
+    if (!high || w < 8) {
+        u64 dividend = high ? (high << bits) | low : low;
+        q = dividend / divisor;
+        r = dividend % divisor;
+    } else {
+        // No implicit host runtime for a 128-bit divide. The invariant
+        // r < divisor bounds the partial dividend to 65 bits.
+        q = 0;
+        r = high;
+        for (unsigned i = 64; i--;) {
+            int carry_out = r >> 63;
+            r = (r << 1) | ((low >> i) & 1);
+            if (carry_out || r >= divisor) {
+                r -= divisor;
+                q |= 1ul << i;
+            }
+        }
+    }
+    if (sign && q > top - (neg == inverse))
+        goto fault;
+    x64_pair(w, neg ? -r : r, neg != inverse ? -q : q);
+    return;
+fault:
+    pending_trap = GuestDivide;
+}
 #include "sse.h"
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
@@ -146,7 +208,7 @@ static void step_x64(void) {
     int direct = op < 64 && (op & 7) < 6;
     int alu_store = direct && (op & 7) < 2 && (op >> 3) != 7;
     if (locked && (gs || (!alu_store && op != 0x0f && op != 0x80 && op != 0x81 && op != 0x83 &&
-                          op != 0x87 && op != 0xfe && op != 0xff)))
+                          op != 0x87 && op != 0xf6 && op != 0xf7 && op != 0xfe && op != 0xff)))
         fail("unsupported x64 LOCK opcode", op);
     if (rep && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
@@ -161,12 +223,20 @@ static void step_x64(void) {
     }
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
-    if (word && (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
-                             op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
-                             op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af)))
+    if (word && (rex & 8 ||
+                 (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 && op != 0x8b &&
+                  op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 && op != 0xd3 &&
+                  op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 && op != 0x99)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
+    if (op == 0x98 || op == 0x99) {
+        if (op == 0x98)
+            setreg(0, w, sext(getreg(0, w / 2), w * 4));
+        else
+            setreg(2, w, -(u64) !!(reg[0] & (1ul << (8 * w - 1))));
+        return;
+    }
     if (op >= 0x50 && op <= 0x57) {
         push(reg[id]);
         return;
@@ -248,6 +318,7 @@ static void step_x64(void) {
         case 0xd2:
         case 0xd3:
         case 0x1ba:
+        case 0xf6:
         case 0xf7:
         case 0xfe:
         case 0xff:
@@ -269,11 +340,12 @@ static void step_x64(void) {
         dst.addr += TEB;
     }
     if (locked && (!dst.memory || ((op == 0xff || op == 0xfe) && ext > 1) ||
+                   ((op == 0xf6 || op == 0xf7) && ext != 2 && ext != 3) ||
                    ((op == 0x80 || op == 0x81 || op == 0x83) && ext == 7)))
         fail("invalid x64 LOCK target", op);
     int setcc = (op & ~15u) == 0x190;
     if ((direct && !(op & 1)) || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
-        op == 0xc6 || op == 0xd0 || op == 0xd2 || op == 0xc0 || op == 0xfe || setcc)
+        op == 0xc6 || op == 0xd0 || op == 0xd2 || op == 0xc0 || op == 0xfe || op == 0xf6 || setcc)
         w = 1;
     if ((w == 1 || op == 0x1b6) && !dst.memory)
         dst.id = byte_reg(dst.id, rex);
@@ -282,7 +354,7 @@ static void step_x64(void) {
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
     u64 rhs = getreg(src, w);
-    if (op == 0xc6 || op == 0xc0 || op == 0xc1)
+    if (op == 0xc6 || op == 0xc0 || op == 0xc1 || (op == 0xf6 && !ext))
         rhs = fetch(1);
     int group = op == 0x80 || op == 0x81 || op == 0x83;
     if (op == 0x80 || op == 0x83 || op == 0x6b)
@@ -332,12 +404,19 @@ static void step_x64(void) {
         }
         return;
     }
-    if (op == 0xf7 && ext == 2) {
-        put(dst, w, ~lhs); // NOT leaves all status flags unchanged.
-        return;
-    }
-    if (op == 0xf7 && ext == 0) {
-        arithmetic(lhs & rhs, 0, w, 0, 1);
+    if (op == 0xf6 || op == 0xf7) {
+        if (!ext)
+            arithmetic(lhs & rhs, 0, w, 0, 1);
+        else if (ext == 1)
+            fail("reserved x64 group 3 operation", ext);
+        else if (ext == 2)
+            put(dst, w, ~lhs);
+        else if (ext == 3)
+            put(dst, w, arithmetic(0, lhs, w, 1, 1));
+        else if (ext < 6)
+            x64_product(w, ext == 5, lhs);
+        else
+            x64_divide(w, ext == 7, lhs);
         return;
     }
     if (op == 0x1ba && ext == 4) {
@@ -373,16 +452,6 @@ static void step_x64(void) {
         int old = carry;
         put(dst, w, arithmetic(lhs, 1, w, ext, 1));
         carry = old;
-        return;
-    }
-    if (op == 0xf7 && ext == 6 && w == 4) {
-        u64 dividend = (reg[2] << 32) | (u32)reg[0];
-        if (!lhs || dividend / lhs > 0xffffffff) {
-            pending_trap = GuestDivide;
-            return;
-        }
-        reg[0] = dividend / lhs;
-        reg[2] = dividend % lhs;
         return;
     }
     if (direct && (op & 2)) {

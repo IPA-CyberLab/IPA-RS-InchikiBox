@@ -1,0 +1,7 @@
+GetMessagePos
+GetCursorPos
+ScreenToClient
+ClientToScreen
+SetCapture
+GetCapture
+ReleaseCapture

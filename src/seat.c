@@ -1,6 +1,7 @@
 // Local, same-UID display relay for the test desktop. The guest and its
 // broker never own the listener. Transport beyond this endpoint is external.
 #include "seat_io.h"
+#include "input.h"
 static u8 latest[FrameSize], incoming[FrameSize], sending[FrameSize];
 static char *state_file;
 static long start(char **args, int *keys, int *pixels) {
@@ -40,7 +41,8 @@ static long start(char **args, int *keys, int *pixels) {
 static _Noreturn void relay(int listener, char **args) {
     int keys, pixels, client = -1;
     long pid = start(args, &keys, &pixels);
-    u8 key[2];
+    u8 key[4];
+    unsigned held = 0, last_slot = 0;
     unsigned fill = 0, offset = FrameSize, partial = 0, dirty = 0, have = 0;
     for (;;) {
         // Never mix two frames on slow readers. Keep only the most recent
@@ -69,14 +71,29 @@ static _Noreturn void relay(int listener, char **args) {
         }
         int detach = 0;
         if (p[2].ready & Input) {
-            long n = io(Read, client, key + partial, 2 - partial);
+            unsigned need = partial ? input_size(key[0]) : 2;
+            long n = io(Read, client, key + partial, need - partial);
             if (n <= 0)
                 detach = n != -11;
-            else if ((partial += n) == 2) {
-                if (key[0] > 1 || !key[1])
+            else if ((partial += n) == input_size(key[0])) {
+                if (!valid_record(key))
                     detach = 1;
-                else if (!emit(keys, key, 2))
+                else if (!emit(keys, key, partial))
                     die("desktop input");
+                else if (partial == 4) {
+                    if (!held)
+                        last_slot = key[0];
+                    if (key[1] == LeftDown)
+                        held |= 1;
+                    if (key[1] == LeftUp)
+                        held &= ~1u;
+                    if (key[1] == RightDown)
+                        held |= 2;
+                    if (key[1] == RightUp)
+                        held &= ~2u;
+                    if (key[1] == CancelPointer)
+                        held = 0;
+                }
                 partial = 0;
             }
         } else if (p[2].ready & ~Output)
@@ -90,6 +107,12 @@ static _Noreturn void relay(int listener, char **args) {
                 detach = n != -11;
         }
         if (detach) {
+            if (held) {
+                u8 cancel[4] = {last_slot, CancelPointer, 0, 0};
+                if (!emit(keys, cancel, sizeof cancel))
+                    die("cancel pointer");
+                held = 0;
+            }
             call(Close, client, 0, 0);
             client = -1;
             partial = 0;
@@ -184,7 +207,7 @@ static u8 terminal_key(u8 c) {
 }
 static _Noreturn void viewer(int fd, int ascii, int once) {
     unsigned fill = 0, nkey = 0, displayed = 0, focus = 0;
-    u8 key[2];
+    u8 key[4];
     for (;;) {
         PollFd p[] = {{fd, Input, 0}, {once ? -1 : 0, Input, 0}};
         wait_io(p, 2);
@@ -212,6 +235,8 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
             long n = io(Read, 0, &c, 1);
             if (n < 0)
                 die("input");
+            if (!n && nkey && !ascii)
+                die("incomplete input record");
             if (!n)
                 quit(0);
             if (ascii) {
@@ -235,9 +260,9 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
                     c = terminal_key(c);
             }
             key[nkey++] = c;
-            if (nkey == 2) {
-                if (key[0] > 1 || !key[1] || io(SendTo, fd, key, 2) != 2)
-                    die("key");
+            if (nkey == input_size(key[0])) {
+                if (!valid_record(key) || io(SendTo, fd, key, nkey) != nkey)
+                    die("input record");
                 nkey = ascii ? 1 : 0;
             }
         }
