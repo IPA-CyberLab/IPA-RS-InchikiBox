@@ -321,10 +321,6 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "globalmem") {
-                        if ([BitConverter]::ToUInt32($raw,380) -ne 92) { throw "Incomplete memory record" }
-                        continue
-                    }
                     if ($opt -eq "focus") {
                         # The GUI thread can get a non-active title even though
                         # its own popup is active. Match an entire trace.

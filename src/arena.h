@@ -10,11 +10,20 @@ enum {
     VirtualPages = 512,
     VirtualBytes = VirtualPages * Page
 };
-enum { PlainHeap, GlobalFixed, GlobalMovable, EnvironmentCopy, RtlWideBuffer, RtlByteBuffer };
+enum {
+    PlainHeap,
+    GlobalFixed,
+    GlobalMovable,
+    LocalFixed,
+    LocalMovable,
+    EnvironmentCopy,
+    RtlWideBuffer,
+    RtlByteBuffer
+};
 typedef struct {
     u64 handle;
     u32 offset, size, span;
-    u8 kind, locks, owned;
+    u8 kind, locks, owned, heap;
 } Block;
 static u8 *pool;
 static Block blocks[MaxBlocks];

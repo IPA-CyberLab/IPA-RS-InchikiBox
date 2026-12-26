@@ -15,7 +15,7 @@ for name in cpu objects contents ntname nls dates dirty drawlist surfaces rows r
         measure|profile|typing) ;;
         arena)
             "$out"
-            for denial in h r w x; do "$out" "$denial"; done ;;
+            for denial in h d r w x; do "$out" "$denial"; done ;;
         *) "$out";;
     esac
 done

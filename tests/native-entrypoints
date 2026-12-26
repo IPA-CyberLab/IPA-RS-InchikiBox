@@ -41,3 +41,10 @@ observe rtlcodes 96
 observe rtlnums 96
 observe rtlutf 96
 observe rtlbad 96
+observe ntheap 96
+(cd tests/shrink && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    timeout 6 build/inchiki "tests/shrink/$guest.exe" >build/shrink-"$guest".bin
+    printf 1111 | cmp - build/shrink-"$guest".bin
+done
+observe globalmem 96

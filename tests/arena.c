@@ -16,12 +16,19 @@ static _Noreturn void fail(const char *s, u64 x) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(__LINE__ % 253 + 1);                                                              \
     } while (0)
 #define HEAP(api, ...) heap_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
 #define VM(api, ...) virtual_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
 
 static void denied(char c) {
+    if (c == 'd') {
+        u64 h = HEAP(HeapCreate, 0, 0, 0);
+        u64 p = HEAP(RtlAllocateHeap, h, 8, 64);
+        CHECK(h && p && !HEAP(RtlDestroyHeap, h));
+        fault_address = p;
+        load(p, 1);
+    }
     if (c == 'h') {
         u64 p = HEAP(HeapAlloc, PROCESS_HEAP, 0, 16);
         CHECK(HEAP(HeapFree, PROCESS_HEAP, 0, p));
@@ -171,12 +178,92 @@ static void native_pages(void) {
     save(n, 8, 0);
     CHECK(NT(NtFreeVirtualMemory, ~0ul, ptr, n, Release) == NtNoAllocation);
 }
+static void private_heaps(void) {
+    CHECK(!block_count);
+    CHECK(!HEAP(HeapCreate, 0x40000, 0, 0) && last_error == 50);
+    CHECK(!HEAP(HeapCreate, 0, 8192, 4096) && last_error == 87);
+    CHECK(!HEAP(HeapCreate, 0, 0, ~0ul) && last_error == 8);
+    CHECK(!HEAP(HeapDestroy, PROCESS_HEAP));
+    CHECK(HEAP(RtlDestroyHeap, PROCESS_HEAP) == PROCESS_HEAP);
+    CHECK(HEAP(GetProcessHeaps, 0, 0) == 1);
+    u64 small = HEAP(HeapCreate, 0, 0, Page);
+    u64 grow = HEAP(RtlCreateHeap, 2, 0, 0, 0, 0, 0);
+    CHECK(small && grow && small != grow);
+    CHECK(HEAP(RtlGetProcessHeaps, 3, STACK) == 3 && load(STACK, 8) == PROCESS_HEAP &&
+          load(STACK + 8, 8) == small && load(STACK + 16, 8) == grow);
+    u64 a = HEAP(HeapAlloc, small, 8, 1456);
+    u64 b = HEAP(RtlAllocateHeap, grow, 8, 17);
+    CHECK(a && b && HEAP(HeapValidate, small, 0, a) && HEAP(RtlValidateHeap, grow, 0, b));
+    blocks[1].offset--;
+    CHECK(!HEAP(RtlValidateHeap, grow, 0, 0));
+    blocks[1].offset++;
+    heap_lookup(small)->used--;
+    CHECK(!HEAP(HeapValidate, small, 0, 0));
+    heap_lookup(small)->used++;
+    CHECK(HEAP(HeapValidate, small, 0, 0));
+    CHECK(!HEAP(HeapValidate, grow, 0, a) && !HEAP(RtlValidateHeap, small, 0, b));
+    CHECK(!HEAP(HeapFree, grow, 0, a) && !HEAP(RtlFreeHeap, small, 0, b));
+    CHECK(HEAP(HeapSize, grow, 0, a) == ~0ul && HEAP(RtlSizeHeap, small, 0, b) == ~0ul);
+    CHECK(!HEAP(RtlReAllocateHeap, grow, 0, a, 22));
+    CHECK(!HEAP(HeapAlloc, small, 0, Page - 1455));
+    save(a, 8, 1234);
+    CHECK(!HEAP(HeapReAlloc, small, 16, a, Page) && load(a, 8) == 1234);
+    u64 c = HEAP(RtlReAllocateHeap, small, 8, a, Page);
+    CHECK(c && c != a && load(c, 8) == 1234 && !load(c + Page - 1, 1));
+    CHECK(!HEAP(HeapAlloc, small, 8, 1));
+    CHECK(!HEAP(RtlReAllocateHeap, small, 8, c, Page + 1) && HEAP(HeapSize, small, 0, c) == Page);
+    CHECK(HEAP(HeapReAlloc, small, 8, c, 1) == c && HEAP(HeapAlloc, small, 8, Page - 16));
+    CHECK(HEAP(HeapDestroy, small) && block_count == 1 && HEAP(HeapSize, grow, 0, b) == 17);
+    CHECK(!HEAP(RtlValidateHeap, small, 0, 0));
+    u64 fresh = HEAP(HeapCreate, 1, 0, 0);
+    CHECK(fresh && fresh != small && !HEAP(HeapAlloc, small, 0, 1));
+    CHECK(!HEAP(RtlDestroyHeap, grow) && !HEAP(RtlDestroyHeap, fresh) && !block_count);
+    CHECK(!HEAP(HeapDestroy, small));
+    u64 heap[32];
+    unsigned n = 0;
+    while (n < 32 && (heap[n] = HEAP(HeapCreate, 0, 0, 0)))
+        n++;
+    CHECK(n > 1 && n < 32 && last_error == 8 && HEAP(GetProcessHeaps, 0, 0) == n + 1);
+    while (n)
+        CHECK(HEAP(HeapDestroy, heap[--n]));
+    CHECK(HEAP(HeapValidate, PROCESS_HEAP, 0, 0));
+}
+static void movable_storage(void) {
+    u64 h = HEAP(GlobalAlloc, 66, 37);
+    CHECK(h);
+    u64 p = HEAP(GlobalLock, h);
+    CHECK(p && HEAP(GlobalHandle, p) == h);
+    save(p, 8, 34000);
+    u64 fixed = HEAP(LocalAlloc, 64, 17);
+    CHECK(fixed && HEAP(LocalHandle, fixed) == fixed && HEAP(LocalLock, fixed) == fixed);
+    CHECK(!HEAP(GlobalReAlloc, h, 130, 64) && HEAP(GlobalFlags, h) == 1);
+    CHECK(HEAP(GlobalSize, h) == 37 && load(p, 8) == 34000);
+    CHECK(!HEAP(GlobalUnlock, h) && !last_error);
+    CHECK(HEAP(GlobalReAlloc, h, 130, 64) == h);
+    u64 moved = HEAP(GlobalLock, h);
+    CHECK(moved && moved != p && load(moved, 8) == 34000 && load(moved + 37, 8) == 0);
+    CHECK(!HEAP(GlobalUnlock, h));
+    CHECK(!HEAP(GlobalReAlloc, h, ~0ul, 66));
+    CHECK(!HEAP(GlobalReAlloc, h, 130, 0x10000) && last_error == 87);
+    CHECK(!HEAP(LocalReAlloc, fixed, 300, 64) && HEAP(LocalSize, fixed) == 17);
+    CHECK(!HEAP(LocalReAlloc, h, 1, 2) && !HEAP(GlobalReAlloc, fixed, 1, 2));
+    by_handle(h)->owned = 1;
+    CHECK(!HEAP(GlobalReAlloc, h, 100, 2) && last_error == AccessDenied);
+    CHECK(HEAP(GlobalFree, h) == h && last_error == AccessDenied);
+    by_handle(h)->owned = 0;
+    CHECK(HEAP(GlobalReAlloc, h, 0, 2) == h && !HEAP(GlobalLock, h) && last_error == 157);
+    CHECK(!HEAP(GlobalFree, h));
+    CHECK(!HEAP(LocalFree, fixed));
+    CHECK(!block_count && !heaps[0].used);
+}
 void boot(long *a) {
     static u8 store[HeapBytes + VirtualBytes];
     pool = store;
     private_bytes = pool + HeapBytes;
     if (a[0] == 2)
         denied(*(char *)a[2]);
+    private_heaps();
+    movable_storage();
     u64 h = PROCESS_HEAP;
     u64 first = HEAP(HeapAlloc, h, 0, 64), second = HEAP(HeapAlloc, h, 0, 17),
         third = HEAP(HeapAlloc, h, 0, 19);
