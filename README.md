@@ -239,3 +239,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ### 日本語のフォルダーと保存形式
 
 `tools/host && tools/unit && tests/dirwalk` で、フォルダーの作成、コピーと移動、検索、時刻の設定、別の PE からの読み直し、削除を確認できます。ファイルとフォルダーを合わせて 16 件、ファイルごとに 4 KiB が上限です。**時刻を保存したボリュームは旧実装で読めません。** [形式と互換範囲](docs/design.md#作業ディレクトリファイル列挙時刻) を参照してください。
+
+### メモリ上の画像
+
+`tools/host && tests/bitmaps` で両 ISA の自作 PE を実行します。Windows 補助機の [64 項目の記録](tests/raster/observed.txt) と、メモリ DC の選択、DIB の上下方向、重なる領域のコピー、画素の論理演算、削除の結果を照合します。PE の生成元は [tests/raster](tests/raster) と `tools/raster-probe` です。[範囲と制約](docs/design.md#画面外のビットマップ) も参照してください。

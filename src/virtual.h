@@ -180,6 +180,9 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         if (mappings[i].length)
             consider_range(&q, VIEW_BASE + i * ViewStep, Page, mappings[i].rights & W ? 4 : 2,
                            MappedState);
+    for (unsigned i = 0; i < BitmapCount; i++)
+        if (bitmaps[i].id && bitmaps[i].dib)
+            consider_range(&q, DIB_ADDRESS(i), bitmaps[i].committed, 4, PrivateState);
     query_allocations(&q);
     u8 *info = access_at(out, 48, W);
     memset(info, 0, 48);

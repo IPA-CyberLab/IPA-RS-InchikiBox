@@ -195,6 +195,9 @@ static void gateway(void) {
     case ImeCall:
         reg[0] = ime_api(id, a);
         break;
+    case GraphicsCall:
+        reg[0] = graphics_api(id, a);
+        break;
     case WindowCall: {
         u64 result = window_api(id, a);
         if (id == ApiGetMessageW && threads[running].state == Blocked)

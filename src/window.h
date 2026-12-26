@@ -13,19 +13,17 @@ enum {
     WmNcCreate = 129,
     WmNcDestroy = 130,
     WmKeyDown = 256,
-    Atom = 0xc001,
-    DC = 0x20001,
-    Brush = 0x30001
+    Atom = 0xc001
 };
+#include "surface.h"
 static struct {
     u64 proc, instance, hwnd;
     u16 name[64], title[64];
     unsigned owner;
-    int shown, dc, brush, destroying;
+    int shown, destroying;
+    ContextDC dc;
     int painting, erase, incoming;
     u64 update;
-    u64 clip;
-    u32 color, foreground, background, mode;
 } window;
 static void instruction(void);
 static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
@@ -320,100 +318,6 @@ static u64 window_api(unsigned id, const u64 *a) {
         return change_timer(id == ApiKillTimer, a);
     case ApiDispatchMessageW:
         return dispatch_message(a[0]);
-    case ApiTextOutW:
-    case ApiGetTextExtentPoint32W: {
-        int output = id == ApiTextOutW;
-        if (!window.dc || a[0] != DC)
-            return error(InvalidHandle);
-        u32 n = a[output ? 4 : 2];
-        if (n > TextUnits)
-            return error(87);
-        Message m = {.op = output ? PaintText : MeasureText,
-                     .a = a[1],
-                     .b = a[2],
-                     .c = window.foreground,
-                     .value = window.background | ((u64)window.mode << 32),
-                     .n = 2 * n};
-        if (m.n)
-            memcpy(m.data, access_at(a[output ? 3 : 1], m.n, R), m.n);
-        // The immutable IBF1 image was validated before the broker
-        // handshake. Compute the same advance without a pipe round trip.
-        unsigned advance;
-        layout_string(&m, 0, &advance);
-        if (output)
-            return record_draw(&m);
-        save(a[3], 8, advance | (16ul << 32));
-        return 1;
-    }
-    case ApiSetBkMode:
-    case ApiGetBkMode: {
-        if (!window.dc || a[0] != DC)
-            return 0;
-        unsigned old = window.mode;
-        if (id == ApiSetBkMode) {
-            if ((u32)a[1] != 1 && (u32)a[1] != 2)
-                return 0;
-            window.mode = a[1];
-        }
-        return old;
-    }
-    case ApiSetBkColor:
-    case ApiSetTextColor:
-    case ApiGetTextColor:
-    case ApiGetBkColor: {
-        if (!window.dc || a[0] != DC)
-            return 0xffffffffu;
-        u32 *color = (id == ApiSetTextColor || id == ApiGetTextColor) ? &window.foreground
-                                                                      : &window.background;
-        u32 old = *color;
-        if (id == ApiSetTextColor || id == ApiSetBkColor) {
-            if ((u32)a[1] > 0xffffff)
-                fail("unsupported palette color", a[1]);
-            *color = a[1];
-        }
-        return old;
-    }
-    case ApiCreateSolidBrush:
-        if (window.brush)
-            fail("brush quota", a[0]);
-        window.brush = 1;
-        window.color = (u32)a[0] & 0xffffff;
-        return Brush;
-    case ApiDeleteObject:
-        if (!window.brush || a[0] != Brush)
-            return 0;
-        window.brush = 0;
-        return 1;
-    case ApiGetClipBox:
-        if (!window.dc || a[0] != DC)
-            return error(InvalidHandle);
-        write_rect(a[1], window.clip);
-        return window.clip >> 48;
-    case ApiPtVisible:
-    case ApiGetPixel: {
-        if (!window.dc || a[0] != DC)
-            return id == ApiGetPixel ? 0xffffffffu : 0;
-        if (id == ApiPtVisible && window.clip >> 48 != 3) {
-            u32 x = a[1], y = a[2];
-            return x >= (window.clip & 4095) && x < (window.clip >> 24 & 4095) &&
-                   y >= (window.clip >> 12 & 4095) && y < (window.clip >> 36 & 4095);
-        }
-        Message m = {.op = Pixel, .a = a[1], .b = a[2]};
-        flush_draw();
-        u32 pixel = rpc(&m);
-        return id == ApiGetPixel ? pixel : pixel != 0xffffffffu;
-    }
-    case ApiFillRect: {
-        if (!window.dc || a[0] != DC || !window.brush || a[2] != Brush)
-            return 0;
-        u64 r = a[1];
-        Message m = {.op = Rectangle,
-                     .a = load(r, 4),
-                     .b = load(r + 4, 4),
-                     .c = load(r + 8, 4),
-                     .value = window.color | (load(r + 12, 4) << 32)};
-        return record_draw(&m);
-    }
     }
     if (!window.hwnd || a[0] != window.hwnd)
         return error(1400);
@@ -510,9 +414,9 @@ static u64 window_api(unsigned id, const u64 *a) {
         return 1;
     case ApiGetDC:
         new_dc();
-        return DC;
+        return window.dc.id;
     case ApiReleaseDC: {
-        if (!window.dc || window.painting || a[1] != DC)
+        if (!window.dc.id || window.painting || a[1] != window.dc.id)
             return 0;
         close_dc(1);
         return 1;
@@ -532,11 +436,11 @@ static u64 window_api(unsigned id, const u64 *a) {
             if (timers[i].hwnd == window.hwnd)
                 timers[i].id = 0;
         memset(&ime, 0, sizeof ime);
-        if (window.dc)
+        if (window.dc.id)
             close_dc(0);
         if (window.update)
             update_area(0, 0, 0);
-        window.shown = window.dc = window.destroying = 0;
+        window.shown = window.dc.id = window.destroying = 0;
         forget_window();
         return 1;
     default:

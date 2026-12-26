@@ -150,6 +150,22 @@ void boot(void) {
         CHECK(load(STACK + 1 + 4 * i, 4) == 4 - i);
     shuffle();
     arm = 1;
+    // The raster PE swaps the two 32-bit VirtualQuery fields in place.
+    encode(vectors[0], 8, 0x0706050403020100ul);
+    encode(vectors[0] + 8, 8, ~0ul);
+    one(0x0ea00800, 4); // rev64 v0.2s, v0.2s
+    CHECK(decode(vectors[0], 8) == 0x0302010007060504ul && !decode(vectors[0] + 8, 8));
+    for (unsigned i = 0; i < 16; i++)
+        vectors[0][i] = vectors[2][i] = i;
+    one(0x4e600800, 4); // rev64 v0.8h, v0.8h
+    CHECK(decode(vectors[0], 8) == 0x0100030205040706ul &&
+          decode(vectors[0] + 8, 8) == 0x09080b0a0d0c0f0eul);
+    one(0x6e200841, 4); // rev32 v1.16b, v2.16b
+    CHECK(decode(vectors[1], 8) == 0x0405060700010203ul &&
+          decode(vectors[1] + 8, 8) == 0x0c0d0e0f08090a0bul);
+    one(0x4e201841, 4); // rev16 v1.16b, v2.16b
+    CHECK(decode(vectors[1], 8) == 0x0607040502030001ul &&
+          decode(vectors[1] + 8, 8) == 0x0e0f0c0d0a0b0809ul);
     one(0x6f00e400, 4); // movi v0.2d, #0 in STARTUPINFOW initialization
     CHECK(!decode(vectors[0], 8) && !decode(vectors[0] + 8, 8));
     one(0x6f05e443, 4);

@@ -77,7 +77,8 @@ static unsigned layout_string(const Message *msg, const u8 **sequence, unsigned 
     *advance = width;
     return count;
 }
-static void draw_string(unsigned owner, Message *msg) {
+typedef void (*PlacePixel)(void *arg, unsigned x, unsigned y, u32 color);
+static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixel put, void *arg) {
     const u8 *sequence[TextUnits];
     unsigned width;
     unsigned count = layout_string(msg, sequence, &width);
@@ -93,22 +94,28 @@ static void draw_string(unsigned owner, Message *msg) {
         const u8 *g = sequence[i];
         unsigned advance = little16(g + 4);
         for (unsigned row = 0; row < 16; row++) {
-            if (y + row < 0 || y + row >= Height)
+            if (y + row < 0 || y + row >= h)
                 continue;
             unsigned bits = little16(g + 6 + row * 2);
             for (unsigned col = 0; col < advance; col++) {
-                if (!visible_pixel(owner, x + col, y + row))
+                if (x + col < 0 || x + col >= w)
                     continue;
                 int ink = (bits >> col) & 1;
                 if (!ink && mode == 1)
                     continue;
                 u32 rgb = ink ? msg->c : (u32)msg->value;
-                u8 *dst = pixel_at(frames->painted, owner * Width + x + col, y + row);
-                for (unsigned j = 0; j < 3; j++)
-                    dst[j] = rgb >> (j * 8);
+                put(arg, x + col, y + row, rgb);
             }
         }
         x += advance;
     }
     msg->value = 1;
+}
+static void window_ink(void *arg, unsigned x, unsigned y, u32 rgb) {
+    unsigned owner = *(const unsigned *)arg;
+    if (visible_pixel(owner, x, y))
+        encode(pixel_at(frames->painted, owner * Width + x, y), 3, rgb);
+}
+static void draw_string(unsigned owner, Message *msg) {
+    raster_string(msg, Width, Height, window_ink, &owner);
 }

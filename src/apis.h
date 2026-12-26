@@ -6,6 +6,7 @@ enum {
     LanguageCall,
     ThreadCall,
     WindowCall,
+    GraphicsCall,
     HeapCall,
     VirtualCall,
     ClipboardCall,

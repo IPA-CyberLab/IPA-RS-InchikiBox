@@ -23,6 +23,7 @@ enum { LoaderSpan = 3 * Page };
 static u8 *loader_bytes;
 static void (*render_loader)(void);
 #include "viewlayout.h"
+#include "diblayout.h"
 typedef struct {
     unsigned length, rights;
 } GuestView;
@@ -146,6 +147,10 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
             return address_fault("private page permission", addr, mode, cpu);
         }
         return private_bytes + off;
+    }
+    if (addr - DIB_BASE < DIB_RANGE) {
+        u8 *bits = dib_range(addr, n, mode);
+        return bits ? bits : address_fault("DIB page bounds", addr, mode, cpu);
     }
     if (addr - VIEW_BASE < VIEW_SPAN && view_access) {
         if (cpu) {

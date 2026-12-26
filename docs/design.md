@@ -426,3 +426,13 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 単一ウィンドウ DC の有効期間内で、描画命令の色、座標、文字列を呼出時に検査・複製する。取得元のブラシを削除してもゲストのバッファを変更しても記録は変化しない。文字幅は検査済みの同じ IBF1 表を実行側でも使う。画素の読出し、DC の解放、ペイントの終了、容量到達で仲介に送り、適用数を照合する。公開前の描画面は仲介プロセスの顧客別領域に置く。
 
 [転送形式](../src/drawlist.h) は最大 4,096 バイト、96 命令。宛先はパイプで決まり、命令数と UTF-16 の長さを従来どおり通信上限から差し引く。仲介で全境界、種別と色を確認してから順に適用し、文字列やクリップも再検査する。単純な矩形なら交差領域の先頭行を残りの行へ複製し、穴のある領域では画素ごとの検査を続ける。[単体試験](../tests/drawlist.c) は全 65,536 通りの長さ、打切り、不正命令、上限、元文字列の上書き、両サイズと両側の画素を検査する。
+
+## 画面外のビットマップ
+
+2026-12-26 に Windows 11 の Win32 GDI を参照した。ハンドル、構造体、アドレスの形式は両 64 ビット ABI で共通とした。
+
+- [CreateCompatibleDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createcompatibledc)、[CreateCompatibleBitmap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createcompatiblebitmap)、[SelectObject](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-selectobject) に従い、初期選択の単色 1 画素と、選択後に変わる形式を区別する。ビットマップの二重選択を拒否する。DC、ブラシ、ビットマップはプロセス単位で管理する。[GetObjectType](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getobjecttype) が削除済みの型を返しても実物を再利用できない。
+- [CreateDIBSection](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection)、[BITMAPINFOHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfoheader)、[GetObjectW](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getobjectw) を参照。24・32 bpp の BI_RGB、直接書込み用のページ、上下両向き、行の 4 バイト境界を扱う。高さは記憶順を保持しつつ構造体の照会では正の値を返す。セクションハンドル指定、圧縮、パレットは対象外。ゲストの CPU から読み書きできる範囲は確保した DIB のページだけで、実行は拒否する。1 プロセスあたり計 2 MiB、16 ビットマップ、8 メモリ DC、32 自作ブラシまで。
+- [色](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpixel)、[BitBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt)、[PatBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-patblt)、[三項ラスター演算](https://learn.microsoft.com/en-us/windows/win32/gdi/ternary-raster-operations) を参照。メモリ間は転送先の切り取り、重なる領域の走査順、32 ビット目までの論理演算を扱う。[試験](../tests/surfaces.c) の 256 表 × 8 組は論理式の全数検査。全形式の色変換や Windows の全 ROP コードとの照合は残る。既定単色面への直接描画や任意のフォント、座標変換は未対応。
+- [GdiGetBatchLimit](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gdigetbatchlimit) の既定 20 は補助機での観測。設定はスレッド別に保持する。メモリ DC は同期描画し、ウィンドウへの内部転送は明示フラッシュと件数上限にも応答する。Windows 内部の遅延実行順やエラー通知を完全には再現していない。
+- [Arm Neon Intrinsics Reference A64](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) と LLVM 18.1.3 で REV16・REV32・REV64 のレーン順と命令語を確認した。入力と出力が同じレジスターでも各要素内のバイト順は保つ。予約された幅は停止する。

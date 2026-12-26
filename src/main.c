@@ -25,6 +25,7 @@
 #include "arm.h"
 #include "x64.h"
 #include "window.h"
+#include "gdi.h"
 #include "exception.h"
 #include "services.h"
 #include "driver.h"
@@ -164,7 +165,7 @@ void boot(long *args) {
         select_volume_image(approved.owner == 1 ? &program : dependencies, approved.owner - 1);
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
-    pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
+    pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE + PixelBytes);
     // Append inactive directory cursors to the existing lazy reservation.
     unsigned system_size = SystemSpan * SystemLimit + LoaderSpan;
     system_bytes = reserve(system_size + SearchLimit * sizeof *searches);
@@ -172,6 +173,7 @@ void boot(long *args) {
     build_system_image = populate_system;
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
+    pixel_pool = extra_stack + (ThreadLimit - 1) * STRIDE;
     unsigned slot = isolate(pair ? 2 : 1);
     driver_worker = device_mode && slot;
     view_access = section_access;

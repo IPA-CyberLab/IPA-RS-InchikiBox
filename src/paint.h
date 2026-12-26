@@ -4,6 +4,10 @@
 // recording snapshots all arguments, so deleting a brush or overwriting
 // a string after the API returns cannot affect the rendered pixels.
 static Message pending_draw;
+static unsigned batch_limits[ThreadLimit];
+static unsigned batch_limit(void) {
+    return batch_limits[running] ? batch_limits[running] : 20;
+}
 static int flush_draw(void) {
     u32 count = pending_draw.a;
     if (!count)
@@ -21,6 +25,8 @@ static int record_draw(const Message *m) {
         if (!append_draw(&pending_draw, m))
             fail("drawing too large", m->n);
     }
+    if (pending_draw.a >= batch_limit())
+        return flush_draw();
     return pending_draw.a != 0;
 }
 static void write_rect(u64 ptr, u64 box) {
@@ -45,13 +51,9 @@ static u64 update_area(u64 rect, int add, int erase) {
     return 1;
 }
 static void new_dc(void) {
-    if (window.dc)
+    if (window.dc.id)
         fail("DC quota", window.hwnd);
-    window.dc = 1;
-    window.foreground = 0;
-    window.background = 0xffffff;
-    window.mode = 2;
-    window.clip = (2ul << 48) | ((u64)Width << 24) | ((u64)Height << 36);
+    init_dc(&window.dc, Width, Height);
 }
 static void close_dc(int present) {
     flush_draw();
@@ -60,7 +62,7 @@ static void close_dc(int present) {
         rpc(&m);
         window.painting = 0;
     }
-    window.dc = 0;
+    window.dc.id = 0;
     if (present && window.shown) {
         Message m = {.op = Present};
         rpc(&m);
@@ -70,14 +72,14 @@ static int start_paint(int keep) {
     new_dc();
     Message m = {.op = StartClip, .a = keep};
     window.painting = 1;
-    window.clip = rpc(&m);
-    if ((window.clip & RegionMask) != window.update)
+    window.dc.clip = rpc(&m);
+    if ((window.dc.clip & RegionMask) != window.update)
         fail("inconsistent update region", window.update);
     int erase = window.erase;
     if (!keep)
         window.update = 0;
     window.erase = 0;
-    if (erase && !call_window(WmErase, DC, 0)) {
+    if (erase && !call_window(WmErase, window.dc.id, 0)) {
         if (keep)
             window.erase = 1;
         return 1;
@@ -110,13 +112,13 @@ static u64 paint_api(unsigned id, const u64 *a) {
         // The background callback may have invalidated the original buffer.
         u8 *p = access_at(a[1], 72, W);
         memset(p, 0, 72);
-        encode(p, 8, DC);
+        encode(p, 8, window.dc.id);
         encode(p + 8, 4, erase);
-        write_rect(a[1] + 12, window.clip);
-        return DC;
+        write_rect(a[1] + 12, window.dc.clip);
+        return window.dc.id;
     }
     case ApiEndPaint:
-        if (!window.painting || load(a[1], 8) != DC)
+        if (!window.painting || load(a[1], 8) != window.dc.id)
             return error(6);
         close_dc(1);
         return 1;

@@ -38,6 +38,7 @@ for arch in x86_64 aarch64; do
         change 1024 "\x20\x00\x80\xd2\x00\x7c\x5f\xc8" "unaligned A64 atomic"
         change 1024 "\x00\x84\xe0\x0e" "reserved SIMD width" # ADD with Q=0,size=3
         change 1024 "\x00\xd4\x60\x0e" "unsupported A64" # FADD with reserved Q=0,sz=1
+        change 1024 "\x00\x08\xe0\x0e" "reserved REV element size"
         change 1024 "\x00\x20\x80\xd2\x00\x44\x1b\xd5" "unsupported FPCR control" # enable invalid trap
         change 1024 "\x00\x00\x00\xd4" "unsupported A64" # reserved
         change 1024 "\x00\x00\x20\xd4" "unsupported A64" # brk

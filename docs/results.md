@@ -385,3 +385,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [d111d83 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51966936386) と手元でコンソール 316 件、デスクトップ 60 件、OCI 2 種が一致した。CI の 1 セッションの操作 p50 は x86-64 で 2.870 ms、ARM64 で 2.219 ms。8a359d3 の 2.297 ms と 2.333 ms から両ホストの CPU 表示が変わったため、この差から転送変更の効果は断定できない。
 
 [同じ手元環境での追加測定](rows-local.tsv) は、両コミットを別ディレクトリに用意し、それぞれ `tools/host && tools/unit` 完了後に `tools/profile --folio` を 旧・新・新・旧 の順で 2 周した。各回の p50 の範囲は 1 セッションで旧 17.35〜22.47 ms、新 18.01〜20.29 ms。測定前にホストの再ビルドと重なって起動に失敗した試行は破棄し、全組を取り直した。転送量は `tests/rowstream` で別に検査できる。
+
+[579a802](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51967802178) で描画命令の転送、文字幅の計算と矩形処理を変更した。上と同じ手順の[手元の再測定](draw-local.tsv)は d111d83 と 579a802 の順で比較。1 セッションの各 32 イベントで p50 の範囲は 16.21〜17.25 ms から 6.12〜6.98 ms、CPU は 58〜61 ticks から 19〜25 ticks。2 セッションでは同じ順に 15.58〜18.40 ms と 5.55〜7.10 ms、112〜142 ticks と 31〜50 ticks だった。CI の新しい版の 1 セッションは x86-64 で 0.759 ms、ARM64 で 0.791 ms。手元と CI のコンソール 316 件、デスクトップ 60 件、OCI 2 種の照合も成功した。
+
+### メモリ DC とビットマップ
+
+[97122fc](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51968009388) で [raster](../tests/raster/client.c) の同じ 64 項目を Windows 補助機の x64 と ARM64 から取得した。[観測値](../tests/raster/observed.txt) は両方で一致。`tests/bitmaps` が Linux で同じ [PE](../tests/raster/SHA256SUMS) の出力を検査する。手元では ARM64 の `0x1400012b8` にある `REV64 V0.2S,V0.2S` で停止したため [単体試験](../tests/parallel.c) で再現し、修正後に両 PE で 64 項目が一致した。実際のディスプレイや顧客データを読まない試験である。

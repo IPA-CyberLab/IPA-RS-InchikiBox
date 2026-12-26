@@ -1,0 +1,119 @@
+#include "gdiobjects.h"
+#include "dibdraw.h"
+static u64 graphics_api(unsigned id, const u64 *a) {
+    retire_contexts();
+    // A drawing operation may modify DIB bytes without going through
+    // resolve_address. Drop this thread's exclusive monitor at the API.
+    exclusive_bytes = 0;
+    ContextDC *dc = dc_by_id(a[0]);
+    switch (id) {
+    case ApiGdiFlush:
+        // Memory DC writes are synchronous. Only the UI thread can
+        // have recorded outstanding commands for a displayed window.
+        if (running != window.owner)
+            return 1;
+        return flush_draw();
+    case ApiGdiGetBatchLimit:
+        return batch_limit();
+    case ApiGdiSetBatchLimit: {
+        unsigned previous = batch_limit();
+        if (running == window.owner)
+            flush_draw();
+        batch_limits[running] = a[0];
+        return previous;
+    }
+    case ApiCreateCompatibleDC:
+        return compatible_dc(a[0]);
+    case ApiCreateCompatibleBitmap:
+        return compatible_bitmap(dc, (int)a[1], (int)a[2]);
+    case ApiCreateDIBSection:
+        return create_dib(a);
+    case ApiDeleteDC:
+        if (!dc || dc == &window.dc)
+            return 0;
+        dc->id = 0;
+        return 1;
+    case ApiGetObjectType:
+        if (dc)
+            return dc == &window.dc ? ObjDC : ObjMemory;
+        if (a[0] == MonoPixel)
+            return ObjBitmap;
+        if (brush_by_id(a[0]))
+            return ObjBrush;
+        return issued_type(a[0]);
+    case ApiGetObjectA:
+    case ApiGetObjectW:
+        return describe_gdi(a[0], (int)a[1], a[2]);
+    case ApiGetStockObject:
+        return (u32)a[0] <= 5 ? WhiteBrush + (u32)a[0] : error(50);
+    case ApiCreateSolidBrush:
+        return new_brush(a[0]);
+    case ApiDeleteObject:
+        return remove_gdi(a[0]);
+    }
+    if (!dc) {
+        if (id == ApiGetPixel || id == ApiSetPixel || id == ApiGetTextColor ||
+            id == ApiGetBkColor || id == ApiSetTextColor || id == ApiSetBkColor)
+            return 0xffffffffu;
+        return error(InvalidHandle);
+    }
+    if (dc == &window.dc && running != window.owner)
+        return error(5);
+    switch (id) {
+    case ApiSelectObject:
+        return select_gdi(dc, a[1]);
+    case ApiGetCurrentObject:
+        if ((u32)a[1] == ObjBrush)
+            return dc->brush;
+        if ((u32)a[1] == ObjBitmap && dc != &window.dc)
+            return dc_bitmap(dc);
+        return error(50);
+    case ApiTextOutW:
+    case ApiGetTextExtentPoint32W:
+        return dc_text(dc, a, id == ApiTextOutW);
+    case ApiSetBkMode:
+    case ApiGetBkMode: {
+        unsigned old = dc->mode;
+        if (id == ApiSetBkMode) {
+            if ((u32)a[1] != 1 && (u32)a[1] != 2)
+                return 0;
+            dc->mode = a[1];
+        }
+        return old;
+    }
+    case ApiSetBkColor:
+    case ApiSetTextColor:
+    case ApiGetTextColor:
+    case ApiGetBkColor: {
+        u32 *color =
+            (id == ApiSetTextColor || id == ApiGetTextColor) ? &dc->foreground : &dc->background;
+        u32 old = *color;
+        if (id == ApiSetTextColor || id == ApiSetBkColor) {
+            if ((u32)a[1] > 0xffffff)
+                fail("unsupported palette color", a[1]);
+            *color = a[1];
+        }
+        return old;
+    }
+    case ApiGetClipBox:
+        write_rect(a[1], dc->clip);
+        return dc->clip >> 48;
+    case ApiPtVisible:
+        return dc_visible(dc, a[1], a[2]);
+    case ApiGetPixel:
+    case ApiSetPixel:
+    case ApiSetPixelV:
+        return dc_pixel(dc, a[1], a[2], a[3], id);
+    case ApiFillRect: {
+        const u8 *p = access_at(a[1], 16, R);
+        long x = (int)decode(p, 4), y = (int)decode(p + 4, 4);
+        return brush_area(dc, x, y, (int)decode(p + 8, 4) - x, (int)decode(p + 12, 4) - y,
+                          brush_by_id(a[2]));
+    }
+    case ApiPatBlt:
+    case ApiBitBlt:
+        return transfer_dc(dc, a, id == ApiPatBlt);
+    default:
+        fail("unsupported GDI operation", id);
+    }
+}

@@ -41,6 +41,19 @@ static int modified_immediate(u32 op, unsigned d, unsigned bytes) {
 }
 static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
+    u32 reverse = op & 0xbf3ffc00u;
+    if (reverse == 0x0e200800 || reverse == 0x2e200800 || reverse == 0x0e201800) {
+        unsigned group = reverse == 0x0e200800 ? 8 : reverse == 0x2e200800 ? 4 : 2;
+        unsigned width = 1u << ((op >> 22) & 3);
+        if (width >= group)
+            fail("reserved REV element size", op);
+        // Reverse lanes within each block without reversing bytes in a lane.
+        u8 result[16] = {0};
+        for (unsigned i = 0; i < bytes; i++)
+            result[i] = vectors[n][i ^ (group - width)];
+        move_vector(vectors[d], result, 16);
+        return 1;
+    }
     if ((op & 0x9ff80c00u) == 0x0f000400)
         return modified_immediate(op, d, bytes);
     if ((op & 0x9fc0fc00u) == 0x0f00a400u) { // SSHLL, USHLL and upper-source forms

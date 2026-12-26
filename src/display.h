@@ -1,6 +1,7 @@
 // Two tiled client areas. All coordinates and colors are checked in the broker.
 enum { QueueLength = 64 };
 #include "region.h"
+#include "raster.h"
 #include "rows.h"
 static int desktop;
 static int row_stream;

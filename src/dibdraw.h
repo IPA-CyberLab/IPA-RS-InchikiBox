@@ -1,0 +1,183 @@
+// Raster coordinates are sign-extended before additional arithmetic.
+// Clip the destination first. Do not read past the source surface.
+typedef struct {
+    int dx, dy, sx, sy, w, h;
+} Blit;
+static int clip_transfer(Blit *r, long dx, long dy, long w, long h, long sx, long sy, unsigned dw,
+                         unsigned dh, unsigned sw, unsigned sh) {
+    if (w < 0 || h < 0)
+        return -1;
+    if (dx < 0) {
+        w += dx;
+        sx -= dx;
+        dx = 0;
+    }
+    if (dy < 0) {
+        h += dy;
+        sy -= dy;
+        dy = 0;
+    }
+    if (dx + w > dw)
+        w = dw - dx;
+    if (dy + h > dh)
+        h = dh - dy;
+    if (w <= 0 || h <= 0)
+        return 0;
+    if (sw && (sx < 0 || sy < 0 || sx + w > sw || sy + h > sh))
+        return -1;
+    *r = (Blit){dx, dy, sw ? sx : 0, sw ? sy : 0, w, h};
+    return 1;
+}
+static int dc_visible(ContextDC *dc, u32 x, u32 y) {
+    if (dc->clip >> 48 == 3) {
+        Message m = {.op = Pixel, .a = x, .b = y};
+        return rpc(&m) != 0xffffffffu;
+    }
+    return x >= (dc->clip & 4095) && x < (dc->clip >> 24 & 4095) && y >= (dc->clip >> 12 & 4095) &&
+           y < (dc->clip >> 36 & 4095);
+}
+static void surface_ink(void *arg, unsigned x, unsigned y, u32 rgb) {
+    put_raw(arg, x, y, reverse_rgb(rgb));
+}
+static u64 dc_text(ContextDC *dc, const u64 *a, int output) {
+    u32 n = a[output ? 4 : 2];
+    if (n > TextUnits)
+        return error(87);
+    Message m = {.op = output ? PaintText : MeasureText,
+                 .a = a[1],
+                 .b = a[2],
+                 .c = dc->foreground,
+                 .value = dc->background | ((u64)dc->mode << 32),
+                 .n = 2 * n};
+    if (m.n)
+        memcpy(m.data, access_at(a[output ? 3 : 1], m.n, R), m.n);
+    if (output && dc != &window.dc) {
+        Surface *b = dc->bitmap;
+        if (!b)
+            return error(50);
+        raster_string(&m, b->width, b->height, surface_ink, b);
+        return m.value;
+    }
+    // IBF1 was validated before the broker handshake.
+    unsigned advance;
+    layout_string(&m, 0, &advance);
+    if (output)
+        return record_draw(&m);
+    save(a[3], 8, advance | (16ul << 32));
+    return 1;
+}
+static int brush_area(ContextDC *dc, long x, long y, long w, long h, const ColorBrush *brush) {
+    if (!brush)
+        return 0;
+    if (brush->hollow)
+        return 1;
+    if (dc == &window.dc) {
+        Message m = {.op = Rectangle,
+                     .a = x,
+                     .b = y,
+                     .c = x + w,
+                     .value = brush->value | ((u64)(y + h) << 32)};
+        return record_draw(&m);
+    }
+    Surface *b = dc->bitmap;
+    if (!b)
+        return error(50);
+    Blit r;
+    int status = clip_transfer(&r, x, y, w, h, 0, 0, b->width, b->height, 0, 0);
+    if (status <= 0)
+        return status == 0;
+    u32 value = reverse_rgb(brush->value);
+    for (int j = 0; j < r.h; j++)
+        for (int i = 0; i < r.w; i++)
+            put_raw(b, r.dx + i, r.dy + j, value);
+    return 1;
+}
+static u32 dc_pixel(ContextDC *dc, unsigned x, unsigned y, u32 color, unsigned id) {
+    u32 bad = id == ApiSetPixelV ? 0 : 0xffffffffu;
+    if (!dc_visible(dc, x, y))
+        return bad;
+    if (id == ApiGetPixel) {
+        if (dc == &window.dc) {
+            Message m = {.op = Pixel, .a = x, .b = y};
+            flush_draw();
+            return rpc(&m);
+        }
+        return dc->bitmap ? reverse_rgb(raw_pixel(dc->bitmap, x, y)) : bad;
+    }
+    if (color > 0xffffff)
+        return bad;
+    if (dc == &window.dc) {
+        ColorBrush pen = {.value = color};
+        if (!brush_area(dc, x, y, 1, 1, &pen))
+            return bad;
+    } else {
+        if (!dc->bitmap)
+            return bad;
+        put_raw(dc->bitmap, x, y, reverse_rgb(color));
+        color = reverse_rgb(raw_pixel(dc->bitmap, x, y));
+    }
+    return id == ApiSetPixelV ? 1 : color;
+}
+static u32 bitmap_color(const ContextDC *dst, const ContextDC *src, u32 raw) {
+    if (src->bitmap->bits == 1 && dst->bitmap->bits != 1)
+        return reverse_rgb(raw ? dst->background : dst->foreground);
+    if (src->bitmap->bits != 1 && dst->bitmap->bits == 1)
+        return reverse_rgb(raw) == src->background ? 0xffffff : 0;
+    return raw;
+}
+static void memory_blt(ContextDC *dst, ContextDC *src, const Blit *r, unsigned op, u32 pat) {
+    Surface *out = dst->bitmap;
+    // Read in memmove order for a source that overlaps its destination.
+    int up = dst == src && r->dy > r->sy;
+    int back = dst == src && r->dy == r->sy && r->dx > r->sx;
+    for (int y = 0; y < r->h; y++) {
+        int j = up ? r->h - 1 - y : y;
+        for (int x = 0; x < r->w; x++) {
+            int i = back ? r->w - 1 - x : x;
+            unsigned xx = r->dx + i, yy = r->dy + j;
+            u32 operand =
+                src ? bitmap_color(dst, src, raw_pixel(src->bitmap, r->sx + i, r->sy + j)) : 0;
+            u32 old = raw_pixel(out, xx, yy);
+            put_raw(out, xx, yy, apply_rop(op, pat, operand, old));
+        }
+    }
+}
+static u64 transfer_dc(ContextDC *dst, const u64 *a, int pattern) {
+    u32 code = a[pattern ? 5 : 8];
+    if (code >> 24)
+        return error(50);
+    unsigned op = code >> 16;
+    ContextDC *src = 0;
+    if (needs_source(op)) {
+        if (pattern || !(src = dc_by_id(a[5])))
+            return error(87);
+        if (src != &window.dc && !src->bitmap)
+            return error(50);
+    }
+    if (dst != &window.dc && !dst->bitmap)
+        return error(50);
+    const ColorBrush *brush = brush_by_id(dst->brush);
+    if (needs_pattern(op) && (!brush || brush->hollow))
+        return error(50);
+    Blit r;
+    int status = clip_transfer(&r, (int)a[1], (int)a[2], (int)a[3], (int)a[4], src ? (int)a[6] : 0,
+                               src ? (int)a[7] : 0, dst->bitmap ? dst->bitmap->width : Width,
+                               dst->bitmap ? dst->bitmap->height : Height,
+                               !src          ? 0
+                               : src->bitmap ? src->bitmap->width
+                                             : Width,
+                               !src          ? 0
+                               : src->bitmap ? src->bitmap->height
+                                             : Height);
+    if (status < 0)
+        return error(87);
+    if (!status)
+        return 1;
+    if (op == 0xf0)
+        return brush_area(dst, r.dx, r.dy, r.w, r.h, brush);
+    u32 pat = brush ? reverse_rgb(brush->value) : 0;
+    if (dst == &window.dc || src == &window.dc)
+        return error(50);
+    memory_blt(dst, src, &r, op, pat);
+    return 1;
+}
