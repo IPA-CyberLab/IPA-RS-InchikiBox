@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ntstatus','ownership','sections','lifetime','sharing','launch','origin','veh','ordered','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ntstatus','ownership','sections','lifetime','sharing','launch','origin','pipeinfo','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ntstatus','ownership','sections','lifetime','sharing','origin','veh','ordered') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ntstatus','ownership','sections','lifetime','sharing','origin','pipeinfo','veh','ordered') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -92,18 +92,23 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             }
             continue
         }
-        if ($opt -eq 'origin') {
+        if ($opt -in 'origin','pipeinfo') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
             $p.StartInfo.RedirectStandardOutput = $true
             $memory = [IO.MemoryStream]::new()
             try {
-                if (!$p.Start()) { throw 'exception observation' }
-                if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'exception timeout' }
+                if (!$p.Start()) { throw 'observation' }
+                if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'observation timeout' }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
-                if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "origin step $($p.ExitCode)" }
+                if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "$opt step $($p.ExitCode)" }
                 $raw = $memory.ToArray()
+                if ($opt -eq "pipeinfo") {
+                    $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
+                    Write-Host "$guest pipeinfo $hash record=[$report]"
+                    continue
+                }
                 $report = (0..7 | ForEach-Object { [BitConverter]::ToUInt64($raw,8*$_).ToString("x") }) -join ' '
                 Write-Host "$guest origin $hash record=[$report]"
                 if ($report -cne "e1230042 80 1 3 12345678abcdef 54321 0 1") { throw "exception record" }

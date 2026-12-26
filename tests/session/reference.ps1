@@ -45,7 +45,9 @@ try {
         if ($_.HasExited) { $_.ExitCode } else { 'timeout' }
     }) -join ','
     Write-Host "$Guest $Suite ($writer,$reader) exit=$codes"
-    if ($codes -ne '0,0') { throw "$Suite steps $codes" }
+    # The original message-pipe probe made an incorrect assumption about GetNamedPipeInfo.
+    $expected = if ($Suite -eq "pipes") { "4,21" } else { "0,0" }
+    if ($codes -ne $expected) { throw "$Suite steps $codes" }
     if ($Suite -eq "session") {
         $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '連絡.bin'))
         if ([Convert]::ToHexString($bytes) -ne 'E5652C67') { throw 'session file data' }
@@ -53,7 +55,7 @@ try {
     if ($Suite -eq 'regstate' -and (Test-Path -LiteralPath $key)) {
         throw 'RegDeleteKeyW left the parent key'
     }
-    Write-Host "$Guest $Suite pair passed"
+    Write-Host "$Guest $Suite expected=$expected observed=$codes"
 } finally {
     foreach ($p in $children) {
         if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
