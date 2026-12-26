@@ -2,8 +2,8 @@
 #include "../src/bytes.h"
 #include "../src/broker.h"
 static _Noreturn void fail(const char *why, u64 value) {
-    (void)why;
-    (void)value;
+    say(why);
+    hex(value);
     quit(254);
 }
 #define CHECK(x)                                                                                   \
@@ -15,7 +15,7 @@ static Framebuffer screen;
 static Message list, item;
 static const u8 font[8 + FontRecord] = {'I', 'B', 'F', '1', 1, 0, 0, 0, 'A', 0, 0, 0, 8, 0, 3};
 static void record(void) {
-    list.n = list.a = 0;
+    list.view = list.n = list.a = 0;
     item = (Message){
         .op = Rectangle, .a = -5, .b = 0, .c = Width + 3, .value = ((u64)Height << 32) | 0x123456};
     CHECK(append_draw(&list, &item));
@@ -78,10 +78,12 @@ static void malformed(void) {
 }
 static void exercise(unsigned owner) {
     memset(frames, 0, sizeof *frames);
-    frames->painting[owner] = 1;
-    change_region(&frames->clip[owner], 0, 0, Width, Height, 1);
-    change_region(&frames->clip[owner], 2, 1, Width - 2, Height - 1, 0);
-    frames->bounds[owner] = describe_region(&frames->clip[owner]);
+    frames->views[owner][0].painting = 1;
+    frames->views[owner][0].w = Width;
+    frames->views[owner][0].h = Height;
+    change_region(&frames->views[owner][0].clip, 0, 0, Width, Height, 1);
+    change_region(&frames->views[owner][0].clip, 2, 1, Width - 2, Height - 1, 0);
+    frames->views[owner][0].bounds = describe_region(&frames->views[owner][0].clip);
     record();
     replay(owner, &list);
     CHECK(list.n == 0 && list.value == 2);
@@ -148,6 +150,84 @@ static void raster(unsigned owner) {
     CHECK(raster_packet(owner, &blt) && blt.n == 3 && decode(blt.data, 3) == 0x470d09);
     CHECK(decode(peer, 3) == 0xabcdef);
 }
+// A child's logical x=3 maps to the first physical pixel. A hole and
+// three clipped sides must survive batching and separate outstanding DCs.
+static void subviews(unsigned owner) {
+    memset(frames, 0, sizeof *frames);
+    PaintArea *child = display_area(owner, ChildLimit);
+    u64 clip = pack_region(3, 1, 42, 19);
+    CHECK(!valid_area(-4, 0, 42, 19, clip, Width, Height));
+    CHECK(!valid_area(-3, -2, 42, 19, clip, Width, Height));
+    CHECK(!valid_area(0, 0, 41, 19, clip, Width, Height));
+    CHECK(!valid_area(0, 0, 42, 18, clip, Width, Height));
+    CHECK(!valid_area(Width - 41, 0, 42, 19, clip, Width, Height));
+    CHECK(!valid_area(0, Height - 18, 42, 19, clip, Width, Height));
+    CHECK(!valid_area(0x7fffffff, -1, 42, 19, clip, Width, Height));
+    CHECK(!valid_area((int)0x80000000u, 0, 42, 19, clip, Width, Height));
+    CHECK(!valid_area(0, 0, 42, 19, clip | (1ul << 48), Width, Height));
+    CHECK(!valid_area(0, 0, 42, 19, pack_region(3, 1, 3, 17), Width, Height));
+    CHECK(valid_area(-3, -1, 42, 19, clip, Width, Height));
+    Message m = {.op = AddUpdate, .view = ChildLimit, .a = -1, .b = -1, .c = 99, .value = 55};
+    CHECK(!adjust_region(owner, child, &m));
+    m.value |= 48ul << 32 | 32ul << 48;
+    draw(owner, &m);
+    CHECK(m.value == ((2ul << 48) | pack_region(0, 0, 48, 32)));
+    m = (Message){.op = SubtractUpdate,
+                  .view = ChildLimit,
+                  .a = 5,
+                  .b = 7,
+                  .c = 8,
+                  .value = 11ul | 48ul << 32 | 32ul << 48};
+    draw(owner, &m);
+    CHECK((m.value >> 48) == 3);
+    m = (Message){.op = StartClip,
+                  .view = ChildLimit,
+                  .a = 48u << 4 | 32u << 16,
+                  .b = -3,
+                  .c = -1,
+                  .value = clip};
+    draw(owner, &m);
+    CHECK((m.value >> 48) == 3 && (m.value & RegionMask) == clip && !clip_begin(owner, child, &m));
+    CHECK(!(describe_region(&child->update) & RegionMask));
+    m = (Message){.op = StartClip,
+                  .view = 1,
+                  .a = DirectDC | 32u << 4 | 20u << 16,
+                  .b = Width - 32,
+                  .c = Height - 20,
+                  .value = pack_region(0, 0, 32, 20)};
+    draw(owner, &m);
+    CHECK(frames->open_views[owner] == (1ul << ChildLimit | 2));
+    Message fill = {
+        .op = Rectangle, .a = -100, .b = -100, .c = 999, .value = (1000ul << 32) | 0x214365};
+    list = (Message){.view = ChildLimit};
+    CHECK(append_draw(&list, &fill));
+    replay(owner, &list);
+    fill.view = 1;
+    fill.value = (1000ul << 32) | 0x552277;
+    draw(owner, &fill);
+    for (unsigned y = 0; y < Height; y++)
+        for (unsigned x = 0; x < Width; x++) {
+            int hole = x >= 2 && x < 5 && y >= 6 && y < 10;
+            u32 expected = x < 39 && y < 18 && !hole             ? 0x214365
+                           : x >= Width - 32 && y >= Height - 20 ? 0x552277
+                                                                 : 0;
+            CHECK(decode(pixel_at(frames->painted, owner * Width + x, y), 3) == expected);
+            CHECK(!decode(pixel_at(frames->painted, (owner ^ 1) * Width + x, y), 3));
+        }
+    Message b = {.op = BlitRead, .view = ChildLimit + 1, .c = 1 | 1u << 16, .n = 3};
+    CHECK(!raster_packet(owner, &b));
+    b.view = ChildLimit;
+    CHECK(!raster_packet(owner, &b));
+    b.a = 3;
+    b.b = 1;
+    CHECK(raster_packet(owner, &b) && decode(b.data, 3) == 0x654321);
+    m = (Message){.op = StopClip, .view = ChildLimit};
+    draw(owner, &m);
+    CHECK(frames->open_views[owner] == 2 && !raster_packet(owner, &b));
+    m.view = 1;
+    draw(owner, &m);
+    CHECK(!frames->open_views[owner]);
+}
 void boot(void) {
     font_data = font;
     font_length = sizeof font;
@@ -159,6 +239,8 @@ void boot(void) {
         exercise(1);
         raster(0);
         raster(1);
+        subviews(0);
+        subviews(1);
     }
     quit(0);
 }

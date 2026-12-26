@@ -111,11 +111,17 @@ static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixe
     }
     msg->value = 1;
 }
+typedef struct {
+    unsigned owner;
+    PaintArea *area;
+} InkTarget;
 static void window_ink(void *arg, unsigned x, unsigned y, u32 rgb) {
-    unsigned owner = *(const unsigned *)arg;
-    if (visible_pixel(owner, x, y))
-        encode(pixel_at(frames->painted, owner * Width + x, y), 3, rgb);
+    InkTarget *dest = arg;
+    if (visible_pixel(dest->owner, dest->area, x, y))
+        encode(area_pixel(dest->owner, dest->area, x, y), 3, rgb);
 }
-static void draw_string(unsigned owner, Message *msg) {
-    raster_string(msg, client_width(owner), client_height(owner), window_ink, &owner);
+static void draw_string(unsigned owner, PaintArea *area, Message *msg) {
+    InkTarget target = {owner, area};
+    raster_string(msg, area->painting ? area->w : client_width(owner),
+                  area->painting ? area->h : client_height(owner), window_ink, &target);
 }

@@ -46,15 +46,17 @@ static void test_geometry(u64 sender, u64 receiver) {
     m.b = pair16(100, 0);
     CHECK(deliver(0, &m) == 87);
     m = move;
-    frames->painting[0] = 1;
+    frames->views[0][0].painting = 1;
     CHECK(deliver(0, &m) == 170);
-    frames->painting[0] = 0;
+    frames->views[0][0].painting = 0;
     m = move;
     CHECK(!deliver(0, &m) && m.value);
     query = (Message){.op = InspectPopup, .value = sender};
     CHECK(!deliver(1, &query) && query.value && query.a == move.a && query.b == move.b && query.c);
-    solid_rect(0, -999, -999, 999, 999, 0x332211);
-    CHECK(visible_pixel(0, 99, 41) && !visible_pixel(0, 100, 41) && !visible_pixel(0, 99, 42));
+    solid_rect(0, &frames->views[0][0], -999, -999, 999, 999, 0x332211);
+    CHECK(visible_pixel(0, &frames->views[0][0], 99, 41) &&
+          !visible_pixel(0, &frames->views[0][0], 100, 41) &&
+          !visible_pixel(0, &frames->views[0][0], 99, 42));
     CHECK(decode(pixel_at(frames->painted, 99, 41), 3) == 0x332211);
     CHECK(!decode(pixel_at(frames->painted, 100, 41), 3));
     CHECK(!decode(pixel_at(frames->painted, 0, 42), 3));
@@ -68,7 +70,7 @@ static void test_geometry(u64 sender, u64 receiver) {
     CHECK(!deliver(0, &move));
     CHECK(!decode(pixel_at(frames->painted, 99, 41), 3) &&
           decode(pixel_at(frames->painted, 9, 11), 3) == 0x332211);
-    CHECK(describe_region(&frames->update[0]) == (1ul << 48));
+    CHECK(describe_region(&frames->views[0][0].update) == (1ul << 48));
 }
 static void test_order(u64 first, u64 second) {
     Message m = {.op = RelatedPopup, .value = DesktopHandle, .a = 5};

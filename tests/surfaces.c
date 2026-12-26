@@ -11,9 +11,6 @@ static _Noreturn void fail(const char *why, u64 value) {
 #include "../src/apis.h"
 #include "../src/virtual.h"
 #include "../src/surface.h"
-static struct {
-    ContextDC dc;
-} window;
 #include "../src/gdiobjects.h"
 #define CHECK(x)                                                                                   \
     do {                                                                                           \

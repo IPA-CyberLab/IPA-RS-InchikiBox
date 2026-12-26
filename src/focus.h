@@ -3,17 +3,41 @@
 enum { WmActivate = 6, WmSetFocus = 7, WmKillFocus = 8, WmNcActivate = 0x86 };
 static void publish_focus(void) {
     Message req = {
-        .op = PublishFocus, .value = window.hwnd, .a = window.active | (window.focused << 1)};
+        .op = PublishFocus, .value = window.hwnd, .a = window.active | (!!window.focused << 1)};
     if (!rpc(&req))
         fail("cannot publish focus", window.hwnd);
     window.front = req.b;
 }
-static void focus_change(int enabled) {
-    if (!window.hwnd || enabled == window.focused)
+static u64 capture_window;
+// Publish the new logical target before dispatch. A focus callback may
+// destroy either window or redirect focus to a third window.
+static void move_focus(u64 hwnd) {
+    u64 previous = window.focused;
+    if (!window.hwnd || previous == hwnd)
         return;
-    window.focused = enabled;
+    if (hwnd && !local_window(hwnd))
+        return;
+    window.focused = hwnd;
     publish_focus();
-    call_window(enabled ? WmSetFocus : WmKillFocus, 0, 0);
+    GuestWindow *old = local_window(previous);
+    if (old)
+        call_target(old, WmKillFocus, hwnd, 0);
+    GuestWindow *next = local_window(hwnd);
+    if (next && window.focused == hwnd)
+        call_target(next, WmSetFocus, previous, 0);
+}
+static void focus_change(int enabled) {
+    move_focus(enabled ? window.hwnd : 0);
+}
+static int input_enabled(GuestWindow *target) {
+    while (target) {
+        if (target->disabled || target->destroying)
+            return 0;
+        if (!target->parent)
+            return 1;
+        target = local_window(target->parent);
+    }
+    return 0;
 }
 static void activate_popup(unsigned mode) {
     u64 hwnd = window.hwnd;
@@ -43,20 +67,25 @@ static void activate_popup(unsigned mode) {
 static u64 focus_api(unsigned id, u64 hwnd) {
     int ours = window.hwnd && window.owner == running;
     int focus = id == ApiGetFocus || id == ApiSetFocus;
-    u64 previous = ours && (focus ? window.focused : window.active) ? window.hwnd : 0;
+    u64 previous = !ours ? 0 : focus ? window.focused : window.active ? window.hwnd : 0;
     if (id == ApiGetFocus || id == ApiGetActiveWindow)
         return previous;
-    if (hwnd && (!ours || hwnd != window.hwnd))
+    GuestWindow *w = local_window(hwnd);
+    if (hwnd && (!ours || !w))
         return error(1400);
-    if (hwnd && (window.disabled || window.destroying))
+    if (hwnd && !input_enabled(w))
         return error(87);
     if (ours) {
-        if (!hwnd && !focus && !window.front)
+        if (!focus && w && w->parent)
+            return previous;
+        if (!focus && !hwnd && !window.front)
             return 0;
         if (hwnd || !focus)
             activate_popup(!!hwnd);
-        if (focus && (!hwnd || window.hwnd == hwnd))
-            focus_change(!!hwnd);
+        if (focus && w && w->hwnd == hwnd && w->parent)
+            previous = window.focused;
+        if (focus && (!hwnd || (w->hwnd == hwnd && input_enabled(w))))
+            move_focus(hwnd);
     }
     return previous;
 }
@@ -77,8 +106,10 @@ static u64 gui_thread(unsigned id, u64 out) {
     if (flags & 1)
         encode(p + 8, 8, hwnd);
     if (flags & 2)
-        encode(p + 16, 8, hwnd);
-    if (flags & 4)
+        encode(p + 16, 8, hwnd == window.hwnd ? window.focused : hwnd);
+    if (hwnd == window.hwnd && hwnd)
+        encode(p + 24, 8, capture_window);
+    else if (flags & 4)
         encode(p + 24, 8, hwnd);
     return 1;
 }

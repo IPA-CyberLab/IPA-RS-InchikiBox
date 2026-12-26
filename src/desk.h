@@ -319,7 +319,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 87;
         PopupBox prior = popup_boxes[target];
         if (prior.w != next.w || prior.h != next.h) {
-            if (!frames || frames->painting[target])
+            if (!frames || frames->views[target][0].painting || frames->open_views[target])
                 return 170;
             // Never reveal pixels left over from a former, larger extent.
             for (unsigned y = 0; y < next.h; y++) {
@@ -330,7 +330,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 memset(pixel_at(frames->painted, left, y), 0, 3 * (next.w - start));
                 memset(pixel_at(frames->visible, left, y), 0, 3 * (next.w - start));
             }
-            memset(&frames->update[target], 0, region_bytes());
+            memset(&frames->views[target][0].update, 0, region_bytes());
         }
         int redraw = popup_shown[target] || (m->c & PopupVisible);
         popup_boxes[target] = next;

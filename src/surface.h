@@ -15,8 +15,11 @@ typedef struct {
     u32 foreground, background, mode;
     u64 brush;
     Surface *bitmap;
-    unsigned owner;
+    unsigned owner, screen, width, height, restricted;
+    u64 visible;
 } ContextDC;
+// Only live display DCs are present. A memory DC has screen == 0.
+static ContextDC *display_context[ChildLimit + 1];
 typedef struct {
     u64 id;
     u32 value, hollow;

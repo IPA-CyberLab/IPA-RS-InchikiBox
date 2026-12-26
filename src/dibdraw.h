@@ -29,8 +29,8 @@ static int clip_transfer(Blit *r, long dx, long dy, long w, long h, long sx, lon
     return 1;
 }
 static int dc_visible(ContextDC *dc, u32 x, u32 y) {
-    if (dc->clip >> 48 == 3) {
-        Message m = {.op = Pixel, .a = x, .b = y};
+    if (dc->screen && dc->clip >> 48 == 3) {
+        Message m = {.op = Pixel, .view = dc->screen - 1, .a = x, .b = y};
         return rpc(&m) != 0xffffffffu;
     }
     return x >= (dc->clip & 4095) && x < (dc->clip >> 24 & 4095) && y >= (dc->clip >> 12 & 4095) &&
@@ -51,7 +51,7 @@ static u64 dc_text(ContextDC *dc, const u64 *a, int output) {
                  .n = 2 * n};
     if (m.n)
         memcpy(m.data, access_at(a[output ? 3 : 1], m.n, R), m.n);
-    if (output && dc != &window.dc) {
+    if (output && !dc->screen) {
         Surface *b = dc->bitmap;
         if (!b)
             return error(50);
@@ -62,7 +62,7 @@ static u64 dc_text(ContextDC *dc, const u64 *a, int output) {
     unsigned advance;
     layout_string(&m, 0, &advance);
     if (output)
-        return record_draw(&m);
+        return record_draw(dc, &m);
     save(a[3], 8, advance | (16ul << 32));
     return 1;
 }
@@ -71,13 +71,13 @@ static int brush_area(ContextDC *dc, long x, long y, long w, long h, const Color
         return 0;
     if (brush->hollow)
         return 1;
-    if (dc == &window.dc) {
+    if (dc->screen) {
         Message m = {.op = Rectangle,
                      .a = x,
                      .b = y,
                      .c = x + w,
                      .value = brush->value | ((u64)(y + h) << 32)};
-        return record_draw(&m);
+        return record_draw(dc, &m);
     }
     Surface *b = dc->bitmap;
     if (!b)
@@ -97,8 +97,8 @@ static u32 dc_pixel(ContextDC *dc, unsigned x, unsigned y, u32 color, unsigned i
     if (!dc_visible(dc, x, y))
         return bad;
     if (id == ApiGetPixel) {
-        if (dc == &window.dc) {
-            Message m = {.op = Pixel, .a = x, .b = y};
+        if (dc->screen) {
+            Message m = {.op = Pixel, .view = dc->screen - 1, .a = x, .b = y};
             flush_draw();
             return rpc(&m);
         }
@@ -106,7 +106,7 @@ static u32 dc_pixel(ContextDC *dc, unsigned x, unsigned y, u32 color, unsigned i
     }
     if (color > 0xffffff)
         return bad;
-    if (dc == &window.dc) {
+    if (dc->screen) {
         ColorBrush pen = {.value = color};
         if (!brush_area(dc, x, y, 1, 1, &pen))
             return bad;
@@ -146,16 +146,25 @@ static int screen_blt(ContextDC *dst, ContextDC *src, const Blit *r, unsigned op
     if (running != window.owner)
         return error(5);
     flush_draw();
-    int writing = dst == &window.dc;
-    if (writing && (!src || src == &window.dc)) {
+    int writing = !!dst->screen;
+    if (writing && src && src->screen && dst != src)
+        return error(50);
+    unsigned view = (writing ? dst : src)->screen - 1;
+    // Reading may ignore an update hole, never the outer client clip.
+    if (src && src->screen &&
+        (!within_region(src->visible, r->sx, r->sy) ||
+         !within_region(src->visible, r->sx + r->w - 1, r->sy + r->h - 1)))
+        return error(87);
+    if (writing && (!src || src->screen)) {
         Message m = {.op = BlitWithin,
+                     .view = view,
                      .a = r->dx,
                      .b = r->dy,
                      .c = r->w | (r->h << 16),
                      .value = op | ((u64)pat << 8) | ((u64)r->sx << 32) | ((u64)r->sy << 48)};
         return rpc(&m) == (unsigned)r->w * r->h;
     }
-    Message m = {0};
+    Message m = {.view = view};
     unsigned line = r->w * 3, chunk = FileBytes / line;
     if (!chunk)
         return error(50);
@@ -204,24 +213,24 @@ static u64 transfer_dc(ContextDC *dst, const u64 *a, int pattern) {
     if (needs_source(op)) {
         if (pattern || !(src = dc_by_id(a[5])))
             return error(87);
-        if (src != &window.dc && !src->bitmap)
+        if (!src->screen && !src->bitmap)
             return error(50);
     }
-    if (dst != &window.dc && !dst->bitmap)
+    if (!dst->screen && !dst->bitmap)
         return error(50);
     const ColorBrush *brush = brush_by_id(dst->brush);
     if (needs_pattern(op) && (!brush || brush->hollow))
         return error(50);
     Blit r;
     int status = clip_transfer(&r, (int)a[1], (int)a[2], (int)a[3], (int)a[4], src ? (int)a[6] : 0,
-                               src ? (int)a[7] : 0, dst->bitmap ? dst->bitmap->width : window.box.w,
-                               dst->bitmap ? dst->bitmap->height : window.box.h,
+                               src ? (int)a[7] : 0, dst->bitmap ? dst->bitmap->width : dst->width,
+                               dst->bitmap ? dst->bitmap->height : dst->height,
                                !src          ? 0
                                : src->bitmap ? src->bitmap->width
-                                             : window.box.w,
+                                             : src->width,
                                !src          ? 0
                                : src->bitmap ? src->bitmap->height
-                                             : window.box.h);
+                                             : src->height);
     if (status < 0)
         return error(87);
     if (!status)
@@ -229,7 +238,7 @@ static u64 transfer_dc(ContextDC *dst, const u64 *a, int pattern) {
     if (op == 0xf0)
         return brush_area(dst, r.dx, r.dy, r.w, r.h, brush);
     u32 pat = brush ? reverse_rgb(brush->value) : 0;
-    if (dst == &window.dc || src == &window.dc)
+    if (dst->screen || (src && src->screen))
         return screen_blt(dst, src, &r, op, pat);
     memory_blt(dst, src, &r, op, pat);
     return 1;

@@ -85,14 +85,43 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 #include "ime.h"
 #include "focus.h"
 #include "placement.h"
-static int release_pointer(void) {
-    if (!desktop || !window.hwnd || running != window.owner)
+// The broker arbitrates capture across processes. The worker can only
+// choose a target in its own thread and reports the precise HWND locally.
+static u64 take_pointer(GuestWindow *target) {
+    if (target->owner != running || target->destroying)
         return error(1400);
-    Message request = {.op = PointerState, .a = 2};
-    if (!rpc(&request))
-        return 0;
-    call_window(0x215, 0, 0); // WM_CAPTURECHANGED, no new owner
+    u64 previous = capture_window;
+    if (desktop && !previous) {
+        Message request = {.op = PointerState, .a = 1};
+        rpc(&request);
+        Message verify = {.op = PointerState, .a = 3};
+        if (!rpc(&verify))
+            return 0;
+    }
+    capture_window = target->hwnd;
+    GuestWindow *old = local_window(previous);
+    if (old)
+        call_target(old, 0x215, 0, capture_window);
+    return previous;
+}
+static int clear_pointer(int notify) {
+    if (!window.hwnd || running != window.owner)
+        return error(1400);
+    if (!capture_window)
+        return 1;
+    if (desktop) {
+        Message request = {.op = PointerState, .a = 2};
+        if (!rpc(&request))
+            return 0;
+    }
+    GuestWindow *old = local_window(capture_window);
+    capture_window = 0;
+    if (old && notify)
+        call_target(old, 0x215, 0, 0);
     return 1;
+}
+static int release_pointer(void) {
+    return clear_pointer(1);
 }
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
@@ -114,7 +143,9 @@ static u64 get_message(const u64 *a, int peek) {
         if (owner) {
             // The common single-threaded desktop needs only one broker
             // round trip if no timer can wake it before a key arrives.
-            int paint = window.shown && window.update && matches_message(window.hwnd, WmPaint, a);
+            u64 paint = pending_paint();
+            if (paint && !matches_message(paint, WmPaint, a))
+                paint = 0;
             int direct =
                 !peek && !paint && !nesting && !in_callback && thread_memory == (1u << running);
             for (unsigned i = 0; direct && i < TimerLimit; i++)
@@ -169,7 +200,7 @@ static u64 get_message(const u64 *a, int peek) {
             // Synthesize WM_PAINT only when no matching posted message or
             // input is available. Removal does not validate the region.
             if (paint) {
-                Posted item = {.hwnd = window.hwnd,
+                Posted item = {.hwnd = paint,
                                .message = WmPaint,
                                .time = uptime_ns() / 1000000,
                                .point = q->last_point};
@@ -251,13 +282,11 @@ static CreationFrame creation_frame(const u64 *a, const u16 *title) {
 static u64 window_api(unsigned id, const u64 *a);
 #include "childapi.h"
 static void clear_popup(void) {
+    capture_window = 0;
     clipboard_window_gone();
     cancel_messages(window.hwnd);
     memset(&ime, 0, sizeof ime);
-    if (window.dc.id)
-        close_dc(0);
-    if (window.update)
-        update_area(0, 0, 0);
+    release_drawing(&window);
     window.shown = window.dc.id = window.destroying = 0;
     forget_window();
 }
@@ -427,12 +456,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         save(a[0] + 4, 4, request.b >> 16);
         return 1;
     }
-    case ApiGetCapture: {
-        if (!desktop || !window.hwnd || running != window.owner)
-            return 0;
-        Message request = {.op = PointerState, .a = 3};
-        return rpc(&request) ? window.hwnd : 0;
-    }
+    case ApiGetCapture:
+        return window.hwnd && running == window.owner ? capture_window : 0;
     case ApiReleaseCapture:
         return release_pointer();
     case ApiPeekMessageW:
@@ -506,6 +531,15 @@ static u64 window_api(unsigned id, const u64 *a) {
     if (!w)
         return error(1400);
     switch (id) {
+    case ApiBeginPaint:
+    case ApiEndPaint:
+    case ApiValidateRect:
+    case ApiInvalidateRect:
+    case ApiGetUpdateRect:
+    case ApiUpdateWindow:
+    case ApiGetDC:
+    case ApiReleaseDC:
+        return paint_api(w, id, a);
     case ApiGetClassLongW:
     case ApiGetClassLongPtrW:
     case ApiSetClassLongW:
@@ -517,22 +551,11 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiSetWindowLongW:
         return window_property(w, id, a);
     }
+    if (id == ApiSetCapture)
+        return take_pointer(w);
     if (w->parent)
         return child_window_api(w, id, a);
     switch (id) {
-    case ApiBeginPaint:
-    case ApiEndPaint:
-    case ApiValidateRect:
-    case ApiInvalidateRect:
-    case ApiGetUpdateRect:
-    case ApiUpdateWindow:
-        return paint_api(id, a);
-    case ApiSetCapture: {
-        if (!desktop || running != window.owner || !window.shown)
-            return error(1400);
-        Message request = {.op = PointerState, .a = 1};
-        return rpc(&request) ? window.hwnd : 0;
-    }
     case ApiScreenToClient:
         return map_points(0, a[0], a[1], 1, 1);
     case ApiClientToScreen:
@@ -608,15 +631,11 @@ static u64 window_api(unsigned id, const u64 *a) {
             window.title[0] = 0;
             return 0;
         case WmPaint:
-            if (window.update) {
-                start_paint(0);
-                close_dc(0);
-            }
-            return 0;
+            return default_paint(&window);
         case WmErase:
             return 0; // only classes without a background brush are accepted
         case 0x1f:    // WM_CANCELMODE
-            if (desktop)
+            if (capture_window)
                 release_pointer();
             return 0;
         case 0x200:
@@ -625,6 +644,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         case 0x204:
         case 0x205:
         case 0x215:
+            return 0;
         case WmSysKeyDown:
             if (a[2] == 9 || a[2] == 13)
                 fail("system command key", a[2]);
@@ -648,15 +668,6 @@ static u64 window_api(unsigned id, const u64 *a) {
         }
     case ApiShowWindow:
         return show_popup(a[1]);
-    case ApiGetDC:
-        new_dc();
-        return window.dc.id;
-    case ApiReleaseDC: {
-        if (!window.dc.id || window.painting || a[1] != window.dc.id)
-            return 0;
-        close_dc(1);
-        return 1;
-    }
     case ApiDestroyWindow:
         if (window.destroying || active_destruction)
             return error(170);
@@ -672,7 +683,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             else
                 publish_focus();
         }
-        if (desktop)
+        if (capture_window)
             release_pointer();
         active_destruction = 1;
         destroy_messages(&window);

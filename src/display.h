@@ -5,23 +5,39 @@ enum { QueueLength = 64 };
 #include "rows.h"
 static int desktop, workspace;
 #include "box.h"
+#include "paintarea.h"
 static int row_stream;
 static u8 *row_packet;
 static u32 frame_serial;
 typedef struct {
     u8 painted[MaxHeight * Clients * MaxWidth * 3], visible[MaxHeight * Clients * MaxWidth * 3];
-    Region update[Clients], clip[Clients];
-    unsigned painting[Clients];
-    u64 bounds[Clients];
+    u64 open_views[Clients];
+    PaintArea views[Clients][ChildLimit + 1];
 } Framebuffer;
 static Framebuffer *frames;
 _Static_assert(Clients == 2, "two tiles per frame");
 static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
     return base + 3 * (y * Clients * Width + x);
 }
-static int visible_pixel(unsigned owner, unsigned x, unsigned y) {
-    return x < client_width(owner) && y < client_height(owner) &&
-           (!frames->painting[owner] || in_region(&frames->clip[owner], x, y));
+static PaintArea *display_area(unsigned owner, unsigned view) {
+    if (owner >= Clients || view > ChildLimit)
+        fail("invalid display view", view);
+    return &frames->views[owner][view];
+}
+static int visible_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y) {
+    if (p->painting)
+        return within_region(p->bounds, x, y) &&
+               ((p->bounds >> 48) != 3 || in_region(&p->clip, x, y));
+    return p == &frames->views[owner][0] && x < client_width(owner) && y < client_height(owner);
+}
+static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y) {
+    if (p->painting) {
+        x += p->x;
+        y += p->y;
+    }
+    if (x >= client_width(owner) || y >= client_height(owner))
+        fail("display coordinate outside client", owner);
+    return pixel_at(frames->painted, owner * Width + x, y);
 }
 #include "bitmap.h"
 #include "drawlist.h"
@@ -36,10 +52,11 @@ static u32 cursor_position, buttons, capture_owner;
 static unsigned key_head[Clients], key_count[Clients];
 enum { StrokeEvent = 0x10001 };
 static u8 stroke_phase[Clients];
-static void solid_rect(unsigned owner, int left, int top, int right, int bottom, u32 rgb) {
+static void solid_rect(unsigned owner, PaintArea *area, int left, int top, int right, int bottom,
+                       u32 rgb) {
     int masked = 0;
-    if (frames->painting[owner]) {
-        u64 box = frames->bounds[owner];
+    if (area->painting) {
+        u64 box = area->bounds;
         masked = (box >> 48) == 3;
         int x = box & 4095, y = box >> 12 & 4095;
         int r = box >> 24 & 4095, b = box >> 36 & 4095;
@@ -63,54 +80,49 @@ static void solid_rect(unsigned owner, int left, int top, int right, int bottom,
     }
     if (left >= right || top >= bottom)
         return;
-    u8 *first = pixel_at(frames->painted, owner * Width + left, top);
+    u8 *first = area_pixel(owner, area, left, top);
     for (int y = top; y < bottom; y++) {
-        u8 *p = pixel_at(frames->painted, owner * Width + left, y);
+        u8 *p = area_pixel(owner, area, left, y);
         if (!masked && y != top) {
             memcpy(p, first, (right - left) * 3);
             continue;
         }
         for (int x = left; x < right; x++, p += 3)
-            if (!masked || in_region(&frames->clip[owner], x, y))
+            if (!masked || in_region(&area->clip, x, y))
                 encode(p, 3, rgb);
     }
 }
 static void draw(unsigned owner, Message *msg) {
+    PaintArea *area = display_area(owner, msg->view);
+    if (msg->view && !area->painting && msg->op != AddUpdate && msg->op != SubtractUpdate &&
+        msg->op != StartClip)
+        fail("inactive display view", msg->view);
     if (msg->op >= BlitRead && msg->op <= BlitWithin) {
         if (!raster_packet(owner, msg))
             fail("invalid screen blit", owner);
         return;
     }
     if (msg->op == AddUpdate || msg->op == SubtractUpdate) {
-        Region *r = &frames->update[owner];
-        int right = (int)msg->c, bottom = (int)msg->value;
-        if (right > (int)client_width(owner))
-            right = client_width(owner);
-        if (bottom > (int)client_height(owner))
-            bottom = client_height(owner);
-        change_region(r, (int)msg->a, (int)msg->b, right, bottom, msg->op == AddUpdate);
-        msg->value = describe_region(r);
+        if (!adjust_region(owner, area, msg))
+            fail("invalid update region", msg->view);
         return;
     }
     if (msg->op == StartClip) {
-        if (frames->painting[owner] || msg->a > 1)
-            fail("invalid paint clip", owner);
-        frames->painting[owner] = 1;
-        memcpy(&frames->clip[owner], &frames->update[owner], region_bytes());
-        frames->bounds[owner] = msg->value = describe_region(&frames->clip[owner]);
-        if (!msg->a)
-            memset(&frames->update[owner], 0, region_bytes());
+        if (!clip_begin(owner, area, msg))
+            fail("invalid paint clip", msg->view);
+        frames->open_views[owner] |= 1ul << msg->view;
         return;
     }
     if (msg->op == StopClip) {
-        if (!frames->painting[owner])
+        if (!area->painting)
             fail("inactive paint clip", owner);
-        frames->painting[owner] = 0;
+        frames->open_views[owner] &= ~(1ul << msg->view);
+        area->painting = 0;
         msg->value = 1;
         return;
     }
     if (msg->op == PaintText || msg->op == MeasureText) {
-        draw_string(owner, msg);
+        draw_string(owner, area, msg);
         return;
     }
     if (msg->op == Present) {
@@ -140,23 +152,24 @@ static void draw(unsigned owner, Message *msg) {
     }
     int left = (int)msg->a, top = (int)msg->b;
     if (msg->op == Pixel) {
-        if (!visible_pixel(owner, left, top))
+        if (!visible_pixel(owner, area, left, top))
             msg->value = 0xffffffffu;
         else {
-            const u8 *p = pixel_at(frames->painted, owner * Width + left, top);
+            const u8 *p = area_pixel(owner, area, left, top);
             msg->value = p[0] + 256u * p[1] + 65536u * p[2];
         }
         return;
     }
     if (msg->op != Rectangle)
         fail("unrecognized drawing request", msg->op);
-    solid_rect(owner, left, top, (int)msg->c, (int)(msg->value >> 32), msg->value);
+    solid_rect(owner, area, left, top, (int)msg->c, (int)(msg->value >> 32), msg->value);
     msg->value = 1;
 }
 // draw_cost validated every boundary in this private request. Nested
 // presentation, query, region and peer operations cannot reach this loop.
 static void replay(unsigned owner, Message *list) {
     Message item;
+    item.view = list->view;
     unsigned offset = 0;
     for (unsigned i = 0; i < list->a; i++) {
         offset += unpack_draw(&item, list->data + offset);

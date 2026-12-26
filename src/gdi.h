@@ -29,13 +29,13 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiCreateDIBSection:
         return create_dib(a);
     case ApiDeleteDC:
-        if (!dc || dc == &window.dc)
+        if (!dc || dc->screen)
             return 0;
         dc->id = 0;
         return 1;
     case ApiGetObjectType:
         if (dc)
-            return dc == &window.dc ? ObjDC : ObjMemory;
+            return dc->screen ? ObjDC : ObjMemory;
         if (a[0] == MonoPixel)
             return ObjBitmap;
         if (brush_by_id(a[0]))
@@ -57,7 +57,7 @@ static u64 graphics_api(unsigned id, const u64 *a) {
             return 0xffffffffu;
         return error(InvalidHandle);
     }
-    if (dc == &window.dc && running != window.owner)
+    if (dc->screen && running != window.owner)
         return error(5);
     switch (id) {
     case ApiSelectObject:
@@ -65,7 +65,7 @@ static u64 graphics_api(unsigned id, const u64 *a) {
     case ApiGetCurrentObject:
         if ((u32)a[1] == ObjBrush)
             return dc->brush;
-        if ((u32)a[1] == ObjBitmap && dc != &window.dc)
+        if ((u32)a[1] == ObjBitmap && !dc->screen)
             return dc_bitmap(dc);
         return error(50);
     case ApiTextOutW:

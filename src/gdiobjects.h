@@ -1,4 +1,4 @@
-// The one screen DC can only be obtained from this process's window.
+// Screen DCs belong to this process's windows.
 // A memory DC created with a null source is tied to the creator thread.
 static void retire_contexts(void) {
     for (unsigned i = 0; i < MemoryDCs; i++) {
@@ -10,8 +10,9 @@ static void retire_contexts(void) {
 static ContextDC *dc_by_id(u64 id) {
     if (!id)
         return 0;
-    if (id == window.dc.id)
-        return &window.dc;
+    for (unsigned i = 0; i <= ChildLimit; i++)
+        if (display_context[i] && id == display_context[i]->id)
+            return display_context[i];
     for (unsigned i = 0; i < MemoryDCs; i++)
         if (memory_dc[i].id == id)
             return memory_dc + i;
@@ -39,9 +40,9 @@ static u64 compatible_bitmap(ContextDC *dc, int width, int height) {
         return error(87);
     const Surface *src = dc->bitmap;
     Surface *b = allocate_bitmap(width, height,
-                                 src                ? src->bits
-                                 : dc == &window.dc ? 32
-                                                    : 1,
+                                 src          ? src->bits
+                                 : dc->screen ? 32
+                                              : 1,
                                  src && src->dib, 0);
     return b ? b->id : error(8);
 }
@@ -95,7 +96,7 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
         return old;
     }
     Surface *b = surface_by_id(id);
-    if (dc == &window.dc || (!b && id != MonoPixel) || (b && uses_bitmap(b, dc)))
+    if (dc->screen || (!b && id != MonoPixel) || (b && uses_bitmap(b, dc)))
         return 0;
     u64 old = dc_bitmap(dc);
     dc->bitmap = b;
@@ -119,8 +120,9 @@ static u64 remove_gdi(u64 id) {
     for (unsigned i = 0; i < BrushSlots; i++) {
         if (colors[i].id != id)
             continue;
-        if (window.dc.id && window.dc.brush == id)
-            return 0;
+        for (unsigned j = 0; j <= ChildLimit; j++)
+            if (display_context[j] && display_context[j]->brush == id)
+                return 0;
         for (unsigned j = 0; j < MemoryDCs; j++)
             if (memory_dc[j].id && memory_dc[j].brush == id)
                 return 0;

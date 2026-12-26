@@ -225,8 +225,13 @@ static int adjust_position(GuestWindow *w, u64 after, PopupBox desired, u32 flag
         flags |= NoSize | NoClientSize;
     if (old.x == desired.x && old.y == desired.y)
         flags |= NoMove | NoClientMove;
-    if (!w->shown)
+    PopupBox absolute;
+    if (!screen_box(w, &absolute))
         flags |= NoDraw;
+    if (w->parent && !(flags & NoOrder) &&
+        (after == w->hwnd || (!after && !child_relation(w, 3)) ||
+         (after == 1 && !child_relation(w, 2)) || (after > 1 && child_relation(w, 3) == after)))
+        flags |= NoOrder;
     if ((flags & (NoMove | NoSize | NoOrder)) == (NoMove | NoSize | NoOrder))
         return w->hwnd == hwnd;
     write_position(hwnd, pos, after, desired, flags);
@@ -240,12 +245,12 @@ static int adjust_position(GuestWindow *w, u64 after, PopupBox desired, u32 flag
         if (w->hwnd != hwnd)
             return error(1400);
     }
-    if (w->dc.id)
+    if (busy_display(w))
         return error(170);
     if (w->parent) {
         if (!(flags & NoOrder) && !order_child(w, after))
             return 0;
-        w->box = desired;
+        relocate_child(w, desired, !(flags & NoDraw));
     } else {
         unsigned order = flags & NoOrder ? 0 : after == 1 ? LowerPopup : RaisePopup;
         if (!(flags & NoActivate) && order != LowerPopup)
@@ -255,11 +260,13 @@ static int adjust_position(GuestWindow *w, u64 after, PopupBox desired, u32 flag
         if (!(flags & NoSize)) {
             w->update = w->erase = 0;
             if (!(flags & NoDraw))
-                update_area(0, 1, 1);
+                expose_window(&window);
         }
     }
     write_position(hwnd, pos, after, desired, flags);
     call_target(w, WmChanged, 0, pos);
+    if (w->hwnd == hwnd && w->parent && !(flags & NoDraw))
+        erase_now(local_window(w->parent));
     return 1;
 }
 static int move_window(GuestWindow *w, unsigned id, const u64 *a) {
@@ -277,7 +284,7 @@ static int move_window(GuestWindow *w, unsigned id, const u64 *a) {
         return error(1400);
     w->moving = 0;
     if (!w->parent && ok && direct && (u32)a[5] && w->hwnd == a[0])
-        paint_api(ApiUpdateWindow, a);
+        deliver_paints(w);
     return ok;
 }
 // WM_SHOWWINDOW observes the previous visibility. Repeating SW_SHOWNA
@@ -311,9 +318,11 @@ static int show_popup(u32 command) {
                 return 0;
             }
             if (shown)
-                update_area(0, 1, 1);
+                expose_window(&window);
             write_position(window.hwnd, pos, 0, box, flags | NoClientSize | NoClientMove);
             call_window(WmChanged, 0, pos);
+            if (shown && window.hwnd == hwnd)
+                erase_now(&window);
         }
     }
     window.moving = 0;

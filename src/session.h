@@ -186,6 +186,7 @@ typedef struct {
     u32 a, b, c, error;
     union {
         u32 inherit;     // Open operations
+        u32 view;        // Display operations, zero for the root window
         u32 offset_high; // NativeDevice read or write
         u32 requestor;   // NextIrp reply
     };

@@ -1,7 +1,6 @@
 // The broker knows the popup. Its descendants are local to the same guest
 // process and UI thread, with no native handles or host window system calls.
 enum {
-    ChildLimit = 32,
     ChildDepth = 6,
     ChildBase = 0x20000000,
     ChildSpan = 0x04000000,
@@ -20,12 +19,13 @@ typedef struct {
     u8 extra[WindowExtraLimit];
     PopupBox box;
     int moving, disabled;
-    int active, focused, front;
+    int active, front;
+    u64 focused;
     u16 title[64];
     unsigned owner;
     int shown, destroying, unlinked;
     ContextDC dc;
-    int painting, erase, incoming;
+    int painting, erase, background_due, incoming;
     u64 update;
 } GuestWindow;
 static GuestWindow window, children[ChildLimit];
@@ -143,7 +143,7 @@ static u64 child_relation(GuestWindow *w, unsigned which) {
     int next = 0;
     for (unsigned i = 0; i < child_count; i++) {
         GuestWindow *c = ordered_child(i);
-        if (c->parent != relation)
+        if (c->unlinked || c->parent != relation)
             continue;
         if (!which || which == 5 || next)
             return c->hwnd;
@@ -173,7 +173,7 @@ static u64 child_point(GuestWindow *parent, u64 coords, u32 flags) {
         return error(87);
     for (unsigned i = 0; i < child_count; i++) {
         GuestWindow *c = ordered_child(i);
-        if (c->parent != parent->hwnd || ((flags & 1) && !c->shown) ||
+        if (c->unlinked || c->parent != parent->hwnd || ((flags & 1) && !c->shown) ||
             ((flags & 2) && c->disabled) || ((flags & 4) && (c->extended & 0x20)))
             continue;
         if ((u32)x - (u32)c->box.x < c->box.w && (u32)y - (u32)c->box.y < c->box.h)
@@ -186,7 +186,7 @@ static u64 child_point(GuestWindow *parent, u64 coords, u32 flags) {
 static unsigned collect_descendants(u64 parent, u64 *ids, unsigned n) {
     for (unsigned i = 0; i < child_count; i++) {
         GuestWindow *child = ordered_child(i);
-        if (child->parent == parent) {
+        if (!child->unlinked && child->parent == parent) {
             if (n == ChildLimit)
                 fail("descendant traversal", parent);
             ids[n++] = child->hwnd;
@@ -194,4 +194,48 @@ static unsigned collect_descendants(u64 parent, u64 *ids, unsigned n) {
         }
     }
     return n;
+}
+// A window's dirty rectangle and its drawable part can differ, especially
+// when an ancestor is hidden or extends beyond the monitor.
+typedef struct {
+    int left, top, right, bottom;
+} ClientRect;
+static int intersect_client(ClientRect *d, int left, int top, int right, int bottom) {
+    if (d->left < left)
+        d->left = left;
+    if (d->top < top)
+        d->top = top;
+    if (d->right > right)
+        d->right = right;
+    if (d->bottom > bottom)
+        d->bottom = bottom;
+    return d->left < d->right && d->top < d->bottom;
+}
+static ClientRect client_rect(GuestWindow *w) {
+    return (ClientRect){0, 0, w->box.w, w->box.h};
+}
+static int client_clip(GuestWindow *w, ClientRect *region, int monitor) {
+    int x = 0, y = 0;
+    for (;;) {
+        if (!w->shown || !intersect_client(region, -x, -y, (int)w->box.w - x, (int)w->box.h - y))
+            return 0;
+        x += w->box.x;
+        y += w->box.y;
+        if (!w->parent)
+            break;
+        w = local_window(w->parent);
+        if (!w)
+            fail("missing clip ancestor", 0);
+    }
+    return !monitor || intersect_client(region, -x, -y, Clients * Width - x, Height - y);
+}
+static int busy_display(GuestWindow *w) {
+    if (w->dc.id)
+        return 1;
+    for (unsigned i = 0; i < child_count; i++) {
+        GuestWindow *c = ordered_child(i);
+        if (c->dc.id && child_of(w->hwnd, c->hwnd))
+            return 1;
+    }
+    return 0;
 }

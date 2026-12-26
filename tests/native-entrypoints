@@ -82,6 +82,12 @@ observe verlayout 96
 observe placement 96
 observe windowstate 96
 observe focus 96
+for name in areadirty areapaint areaclip areadraw areasync areatwin areamove arearange areapiece; do
+    observe "$name" 96
+done
+for name in childlinks childfocus childblur childcapture childshow childmove childdirty childpaint childclip childdraw childsync; do
+    observe "$name" 96
+done
 for name in childtree childlife childtext childrect childorder childenum childqueue childlocate childprop childabort childmake; do
     observe "$name" 96
 done

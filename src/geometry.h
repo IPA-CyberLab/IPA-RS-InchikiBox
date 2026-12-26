@@ -4,6 +4,7 @@
 #define CompactHeader "P6\n320 96\n255\n"
 #define WideHeader "P6\n1024 384\n255\n"
 enum {
+    ChildLimit = 32,
     SmallWidth = 160,
     SmallHeight = 96,
     MaxWidth = 512,

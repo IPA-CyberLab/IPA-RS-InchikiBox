@@ -37,7 +37,7 @@ static u64 find_child_window(const u64 *a) {
         wide_name(title, a[3]);
     for (unsigned i = start; i < child_count; i++) {
         GuestWindow *c = ordered_child(i);
-        if (c->parent != a[0])
+        if (c->unlinked || c->parent != a[0])
             continue;
         if (a[2] && (a[2] < 65536 ? a[2] != c->klass->atom : !class_equals(name, c->klass->name)))
             continue;
@@ -101,6 +101,15 @@ static void destroy_messages(GuestWindow *w) {
         }
     }
 }
+static void finish_child(GuestWindow *c) {
+    c->unlinked = 1;
+    if (capture_window == c->hwnd)
+        clear_pointer(0);
+    call_target(c, WmNcDestroy, 0, 0);
+    cancel_messages(c->hwnd);
+    release_drawing(c);
+    retire_child(c);
+}
 static void finish_descendants(GuestWindow *w) {
     for (;;) {
         GuestWindow *c = 0;
@@ -112,9 +121,7 @@ static void finish_descendants(GuestWindow *w) {
         if (!c)
             break;
         finish_descendants(c);
-        call_target(c, WmNcDestroy, 0, 0);
-        cancel_messages(c->hwnd);
-        retire_child(c);
+        finish_child(c);
     }
 }
 static int close_child(GuestWindow *c, int complete) {
@@ -126,18 +133,25 @@ static int close_child(GuestWindow *c, int complete) {
     c->destroying = 1;
     if (complete) {
         child_notice(c, WmDestroy);
+        if (window.focused == c->hwnd || child_of(c->hwnd, window.focused))
+            move_focus(c->parent);
         destroy_messages(c);
     }
+    GuestWindow *parent = local_window(c->parent);
+    int shown = c->shown;
+    PopupBox old = c->box;
     finish_descendants(c);
-    call_target(c, WmNcDestroy, 0, 0);
-    cancel_messages(c->hwnd);
-    retire_child(c);
+    finish_child(c);
     active_destruction = 0;
+    if (shown && parent && !parent->destroying) {
+        damage_parent(parent, parent_rect(old));
+        erase_now(parent);
+    }
     return 1;
 }
 static void initialize_window(GuestWindow *w, WindowClass *klass, const u64 *a, PopupBox box) {
     w->owner = running;
-    w->moving = 0;
+    w->moving = w->background_due = w->erase = 0;
     w->klass = klass;
     w->proc = klass->proc;
     w->instance = a[10];
@@ -154,10 +168,43 @@ static int show_child(GuestWindow *c, unsigned command) {
     if (command != 0 && command != 1 && command != 5 && command != 8)
         return error(50);
     int next = command != 0, previous = c->shown;
-    if (previous != next) {
-        c->shown = next;
-        call_target(c, WmShow, next, 0);
+    if (previous == next && (!next || command != 8))
+        return previous;
+    if (c->moving || c->destroying)
+        return error(170);
+    c->moving = 1;
+    u64 hwnd = c->hwnd;
+    call_target(c, WmShow, next, 0);
+    if (c->hwnd != hwnd)
+        return previous;
+    PopupBox screen;
+    int parent_shown = screen_box(local_window(c->parent), &screen);
+    unsigned flags = NoMove | NoSize | NoOrder | NoActivate | (next ? 0x40u : 0x80u);
+    u64 pos = (reg[arm ? 31 : 4] - 40) & ~7ul;
+    if (parent_shown) {
+        write_position(hwnd, pos, 0, c->box, flags);
+        call_target(c, WmChanging, 0, pos);
+        if (c->hwnd != hwnd)
+            return previous;
+        if (load(pos, 8) != hwnd || load(pos + 32, 4) != flags)
+            fail("unsupported change during child ShowWindow", hwnd);
     }
+    if (next != previous) {
+        c->shown = next;
+        if (!next)
+            discard_update(c);
+        damage_parent(local_window(c->parent), parent_rect(c->box));
+        if (parent_shown) {
+            write_position(hwnd, pos, 0, c->box, flags | NoClientSize | NoClientMove);
+            call_target(c, WmChanged, 0, pos);
+        }
+        if (c->hwnd == hwnd && parent_shown)
+            erase_now(local_window(c->parent));
+        if (!next && c->hwnd == hwnd && window.focused == hwnd)
+            move_focus(c->parent);
+    }
+    if (c->hwnd == hwnd)
+        c->moving = 0;
     return previous;
 }
 static u64 create_child(const u64 *a, WindowClass *klass) {
@@ -190,12 +237,12 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         if (w->hwnd == handle)
             close_child(w, 0);
     } else if (w->hwnd == handle) {
+        w->unlinked = 0;
         write_box(p - 16, box);
         if (call_target(w, WmNcCalc, 0, p - 16) || !is_client_box(p - 16, box))
             fail("unsupported child nonclient area", handle);
     }
     if (w->hwnd == handle) {
-        w->unlinked = 0;
         save(p + 56, 8, a[2] ? p + 208 : 0);
         if ((u32)call_target(w, WmCreate, 0, p) == 0xffffffffu && w->hwnd == handle)
             close_child(w, 1);
@@ -216,6 +263,10 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case WmNcCreate:
         wide_name(c->title, load(a[3] + 56, 8));
         return 1;
+    case WmPaint:
+        return default_paint(c);
+    case WmErase:
+        return 0;
     case WmGetText:
         return copy_label(c->title, a[3], a[2]);
     case WmTextLength: {
@@ -244,7 +295,21 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case WmSize:
     case WmShow:
     case 10:
+    case WmSetFocus:
+    case WmKillFocus:
+    case 0x215:
+    case 0x200:
+    case 0x201:
+    case 0x202:
+    case 0x204:
+    case 0x205:
+    case WmKeyDown:
+    case WmKeyUp:
+    case Character:
+        return 0;
     case 0x1f:
+        if (capture_window == c->hwnd)
+            release_pointer();
         return 0;
     default:
         fail("unsupported default child message", a[1]);
@@ -266,7 +331,10 @@ static u64 child_window_api(GuestWindow *w, unsigned id, const u64 *a) {
             return error(1400);
         if (previous != disabled) {
             w->disabled = disabled;
-            call_target(w, 10, !disabled, 0);
+            if (disabled && window.focused == w->hwnd)
+                move_focus(0);
+            if (w->hwnd == a[0])
+                call_target(w, 10, !disabled, 0);
         }
         return previous;
     }
