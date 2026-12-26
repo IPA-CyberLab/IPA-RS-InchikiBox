@@ -415,6 +415,30 @@ void boot(void) {
     CHECK(decode(vectors[2], 8) == 1 && !decode(vectors[2] + 8, 8));
     one(0x4eb1b863, 4); // addv s3,v3.4s
     CHECK(decode(vectors[3], 8) == 0x80000002u && !decode(vectors[3] + 8, 8));
+    // Exact failure in the driver-service status check. CMTST returns
+    // a mask per lane (including sign bits) and leaves NZCV unchanged.
+    encode(vectors[0], 8, 0x0000000100000000ul);
+    encode(vectors[0] + 8, 8, 0x80000000ul);
+    zero = overflow = 1;
+    negative = carry = 0;
+    one(0x4ea08c00, 4); // cmtst v0.4s,v0.4s,v0.4s
+    CHECK(decode(vectors[0], 8) == 0xffffffff00000000ul &&
+          decode(vectors[0] + 8, 8) == 0xffffffffu && zero && overflow && !negative && !carry);
+    encode(vectors[1], 8, 0x010200ff80807f10ul);
+    encode(vectors[3], 8, 0x0101ffff807f8201ul);
+    encode(vectors[3] + 8, 8, ~0ul);
+    one(0x0e238c23, 4); // cmtst v3.8b,v1.8b,v3.8b
+    CHECK(decode(vectors[3], 8) == 0xff0000ffff00ff00ul && !decode(vectors[3] + 8, 8));
+    encode(vectors[1], 8, 0xffffffffu);
+    encode(vectors[1] + 8, 8, 0x80000000u);
+    one(0x4ee18c02, 4); // cmtst v2.2d,v0.2d,v1.2d
+    CHECK(!decode(vectors[2], 8) && decode(vectors[2] + 8, 8) == ~0ul);
+    one(0x4e628c21, 4); // cmtst v1.8h,v1.8h,v2.8h
+    CHECK(!decode(vectors[1], 8) && decode(vectors[1] + 8, 8) == 0xffff0000u);
+    one(0x5ee28c20, 4); // cmtst d0,d1,d2
+    CHECK(!decode(vectors[0], 8) && !decode(vectors[0] + 8, 8));
+    one(0x7ee18c03, 4); // cmeq d3,d0,d1
+    CHECK(decode(vectors[3], 8) == ~0ul && !decode(vectors[3] + 8, 8));
     protect();
     quit(0);
 }

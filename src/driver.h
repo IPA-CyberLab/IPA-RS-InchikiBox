@@ -217,17 +217,30 @@ static void dispatch_irp(const Message *m, u64 position, u64 offset) {
     if (!rpc(&done))
         fail("driver completion refused", major);
 }
-static _Noreturn void run_driver(void) {
-    driver_access = driver_address;
-    const char path[] = "\\Registry\\Machine\\System\\CurrentControlSet\\Services\\VirtualDevice";
-    for (unsigned i = 0; i < sizeof path; i++)
-        save(KREGISTRY + 16 + 2 * i, 2, path[i]);
+static unsigned driver_cycle(void) {
+    static const u16 prefix[] = u"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\";
+    static const u16 direct[] = u"VirtualDevice";
+    _Static_assert(sizeof prefix + NameUnits * 2 + 16 <= 0x200, "registry name capacity");
+    u64 text = KREGISTRY + 16;
+    memcpy(access_at(text, sizeof prefix - 2, W), prefix, sizeof prefix - 2);
+    text += sizeof prefix - 2;
+    if (service_mode) {
+        Message m = {.op = ScName, .n = NameUnits * 2};
+        if (!rpc(&m) || m.n < 4 || (m.n & 1) || decode(m.data + m.n - 2, 2))
+            fail("driver service path", m.n);
+        memcpy(access_at(text, m.n, W), m.data, m.n);
+    } else
+        memcpy(access_at(text, sizeof direct, W), direct, sizeof direct);
     init_string(KREGISTRY, KREGISTRY + 16);
     save(KDRIVER, 2, 4);
     save(KDRIVER + 2, 2, 0x150);
     save(KDRIVER + 24, 8, exe.va);
     save(KDRIVER + 88, 8, pc);
     u32 status = call_driver(pc, KDRIVER, KREGISTRY);
+    if (service_mode && (status >> 31)) {
+        Message rejected = {.op = DeviceReady, .value = status};
+        return rpc(&rejected);
+    }
     if (status || !driver.installed || !driver.linked)
         fail("DriverEntry or device registration", status);
     if ((load(KDEVICE + 48, 4) & (0x80 | 0x10 | 8 | 4)) != (8 | 4))
@@ -259,9 +272,44 @@ static _Noreturn void run_driver(void) {
     if (driver.installed || driver.linked)
         fail("driver left device or link active", KDEVICE);
     Message done = {.op = DriverDone};
-    if (!rpc(&done))
-        fail("driver unload", 0);
-    quit(0);
+    return rpc(&done);
+}
+static void driver_pages(u8 *to, const u8 *from) {
+    for (unsigned i = 0; i < exe.extent; i += Page)
+        if (exe.modes[i / Page] & W)
+            memcpy(to + i, from + i, Page);
+}
+static _Noreturn void run_driver(u8 *spare) {
+    driver_access = driver_address;
+    // The controller's unused mapping is private to this worker. Preserve
+    // writable pages *after* relocations without remapping executable memory.
+    GuestThread initial = {.started = 1};
+    if (service_mode) {
+        driver_pages(spare, exe.bytes);
+        switch_out(&initial);
+    }
+    for (;;) {
+        unsigned reply = driver_cycle();
+        if (reply == 1)
+            quit(0);
+        if (reply != 2 || !service_mode)
+            fail("driver service completion", reply);
+        // Reuse the same restricted worker, only for this one pinned SYS.
+        // Never reset instruction, wall-time or session I/O quotas here.
+        char next;
+        if (!exact(Read, replies[0], &next, 1))
+            quit(255);
+        if (next == '-')
+            quit(0);
+        if (next != '!')
+            fail("driver service restart", (u8)next);
+        driver_pages(exe.bytes, spare);
+        memset(&driver, 0, sizeof driver);
+        memset(stack, 0, sizeof stack);
+        memset(environment, 0, sizeof environment);
+        exclusive_bytes = 0;
+        switch_in(&initial);
+    }
 }
 static u64 device_io(const u64 *a) {
     u32 input = a[3], output = a[5];

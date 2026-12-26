@@ -1,6 +1,15 @@
 #pragma once
 // All lanes are little endian, including when a source aliases the destination.
-enum { VectorAdd, VectorSub, VectorXor, VectorAnd, VectorOr, VectorAndNot, VectorEqual };
+enum {
+    VectorAdd,
+    VectorSub,
+    VectorXor,
+    VectorAnd,
+    VectorOr,
+    VectorAndNot,
+    VectorEqual,
+    VectorTest
+};
 static void lanes(u8 *dst, const u8 *a, const u8 *b, unsigned size, unsigned bytes, unsigned op) {
     for (unsigned i = 0; i < bytes; i += size) {
         u64 x = decode(a + i, size), y = decode(b + i, size);
@@ -26,6 +35,9 @@ static void lanes(u8 *dst, const u8 *a, const u8 *b, unsigned size, unsigned byt
             break;
         case VectorEqual:
             result = x == y ? ~0ul : 0;
+            break;
+        case VectorTest:
+            result = (x & y) ? ~0ul : 0;
             break;
         default:
             fail("vector operation", op);

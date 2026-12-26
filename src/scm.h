@@ -1,8 +1,9 @@
-// A single demand-start Win32 service in a disposable session. The second
+// A single demand-start service in a disposable session. The second
 // worker is preallocated by the trusted launcher but does not enter its PE
 // until this broker receives an authorized StartServiceW on the first pipe.
 enum {
     ScBase = 0x70000,
+    ServiceKernel = 1,
     ServiceOwn = 16,
     ServiceStopped = 1,
     ServiceStarting = 2,
@@ -11,7 +12,11 @@ enum {
     ScStatusHandle = 0x80000
 };
 #define CONTROL_WAIT 0xfffffffffffff001ul
-static int service_mode;
+static int service_mode, device_mode;
+static unsigned service_type(void) {
+    return device_mode ? ServiceKernel : ServiceOwn;
+}
+static unsigned driver_control(Message *m, int *defer);
 static Name service_image;
 typedef struct {
     unsigned access, kind;
@@ -35,7 +40,7 @@ static void configure_service(const char *name) {
     if (!parse_name(&scm.name, &m, 0))
         fail("invalid service name", 0);
     scm.installed = 1;
-    scm.status[0] = ServiceOwn;
+    scm.status[0] = service_type();
     scm.status[1] = ServiceStopped;
 }
 static void select_service(const char *path) {
@@ -74,7 +79,7 @@ static void sc_status(Message *m, unsigned bytes) {
     for (unsigned i = 0; i < 7; i++)
         encode(m->data + 4 * i, 4, scm.status[i]);
     if (bytes == 36) {
-        encode(m->data + 28, 4, scm.status[1] == ServiceRunning ? 8 : 0);
+        encode(m->data + 28, 4, !device_mode && scm.status[1] == ServiceRunning ? 8 : 0);
         encode(m->data + 32, 4, 0);
     }
     m->n = bytes;
@@ -189,6 +194,8 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
         if (!parse_name(&name, &nm, 0))
             return 123;
         if (m->op == ScCreate) {
+            if (m->c != service_type())
+                return 50;
             if (scm.installed)
                 return scm.deleted ? 1072 : 1073;
             if (scm.released)
@@ -200,7 +207,8 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
                 return 2;
             scm.installed = 1;
             scm.name = name;
-            scm.status[0] = ServiceOwn;
+            memset(scm.status, 0, sizeof scm.status);
+            scm.status[0] = service_type();
             scm.status[1] = ServiceStopped;
         } else if (!scm.installed || !name_equal_folded(&name, &scm.name))
             return 1060;
@@ -238,6 +246,8 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
             return 1056;
         if (scm.released)
             return 50;
+        if (device_mode)
+            return driver_control(m, defer);
         scm.status[1] = ServiceStarting;
         scm.status[6] = 2000;
         scm.released = 1;
@@ -254,6 +264,8 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
             return 1061;
         if (m->a == 1 && !(scm.status[2] & 1))
             return 1052;
+        if (device_mode)
+            return driver_control(m, defer);
         scm.control = m->a;
     } else
         return 5;
@@ -279,6 +291,8 @@ static void service_request(unsigned owner, Channel *channel) {
 static void service_disconnect(unsigned i) {
     if (!service_mode)
         return;
+    if (device_mode && scm.released)
+        return; // The device worker has its own cleanup and unload protocol.
     if (!i) {
         if (!scm.released) {
             if (!exact(Write, channels[1].reply[1], "-", 1))

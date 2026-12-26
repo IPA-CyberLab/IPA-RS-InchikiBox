@@ -141,7 +141,9 @@ void boot(long *args) {
     }
     int volume_child = count == 3 && same_option((char *)files[0], "--volume-child");
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
-    device_mode = count == 3 && same_option((char *)files[0], "--device");
+    int driver_service =
+        (count == 3 || count == 4) && same_option((char *)files[0], "--driver-service");
+    device_mode = driver_service || (count == 3 && same_option((char *)files[0], "--device"));
     int composed_rows = count == 3 && same_option((char *)files[0], "--workspace-rows");
     workspace = composed_rows || (count == 3 && same_option((char *)files[0], "--workspace"));
     row_stream = composed_rows || (count == 3 && same_option((char *)files[0], "--desktop-rows"));
@@ -152,7 +154,8 @@ void boot(long *args) {
         fail("--installed needs one PE or a desktop", count);
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
-    service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
+    service_mode = driver_service ||
+                   ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
     if (service_mode && count == 4) {
         configure_service((const char *)files[1]);
         count--;
@@ -168,7 +171,8 @@ void boot(long *args) {
              "--session|--child|[--interactive] [--installed] "
              "--desktop[-wide]|--workspace|--volume-child "
              "a.exe b.exe | "
-             "--device a.exe d.sys | --service [NAME] a.exe b.exe}",
+             "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
+             "--service [NAME] a.exe b.exe}",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
     if (suffix)
@@ -201,13 +205,14 @@ void boot(long *args) {
     driver_worker = device_mode && slot;
     view_access = section_access;
     process_id = guest_pid(slot);
+    u8 *spare_image = exe.bytes;
     if (slot)
         exe.bytes = libraries[0].bytes;
     if (approved[slot].reference)
         receive_volume_image(slot ? dependencies : &program);
     load_set(slot ? dependencies : &program);
     if (driver_worker)
-        run_driver();
+        run_driver(spare_image);
     detect_compatibility();
     invoke_library = call_guest4;
     init_loader_list(system_bytes + SystemSpan * SystemLimit);

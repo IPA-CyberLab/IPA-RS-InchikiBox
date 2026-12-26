@@ -58,10 +58,10 @@ static void dispatch_command(void) {
 static u64 create_service(const u64 *a) {
     if (!a[1] || !a[7])
         return error(87);
-    if (a[2] || (u32)a[4] != ServiceOwn || (u32)a[5] != 3 || (u32)a[6] != 1 || a[8] || a[9] ||
+    if (a[2] || (u32)a[4] != service_type() || (u32)a[5] != 3 || (u32)a[6] != 1 || a[8] || a[9] ||
         a[10] || a[11] || a[12])
         return error(50);
-    Message msg = {.op = ScCreate, .value = a[0], .a = a[3]};
+    Message msg = {.op = ScCreate, .value = a[0], .a = a[3], .c = a[4]};
     name_argument(&msg, a[1]);
     msg.b = msg.n;
     // This prefix is entirely virtual. The leaf is checked against the

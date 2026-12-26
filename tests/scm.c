@@ -20,7 +20,7 @@ static unsigned issue(Message *m) {
     return status;
 }
 static Message make(u64 manager, const u16 *alias, unsigned access) {
-    Message m = {.op = ScCreate, .value = manager, .a = access, .b = 4, .n = 4};
+    Message m = {.op = ScCreate, .value = manager, .a = access, .b = 4, .c = ServiceOwn, .n = 4};
     memcpy(m.data, u"試験", 4);
     while (*alias) {
         encode(m.data + m.n, 2, *alias++);
@@ -67,5 +67,28 @@ void boot(void) {
     m = make(admin, u"", 4);
     m.op = ScOpen;
     CHECK(issue(&m) == 1060);
+
+    // The launcher selects the service type independently of names and
+    // extensions. An ordinary service must not select a driver by changing c.
+    m = make(admin, u"selected.exe", 0x10034);
+    m.c = ServiceKernel;
+    CHECK(issue(&m) == 50 && !scm.installed);
+    device_mode = service_mode = 1;
+    select_service("/private/page.sys");
+    m = make(admin, u"page.sys", 0x10034);
+    CHECK(issue(&m) == 50 && !scm.installed);
+    m = make(admin, u"other.sys", 0x10034);
+    m.c = ServiceKernel;
+    CHECK(issue(&m) == 2 && !scm.installed);
+    m = make(admin, u"PAGE.SYS", 0x10034);
+    m.c = ServiceKernel;
+    CHECK(!issue(&m) && scm.installed && scm.status[0] == ServiceKernel);
+    full = m.value;
+    m = (Message){.op = ScDelete, .value = full};
+    CHECK(!issue(&m) && scm.deleted);
+    m = (Message){.op = ScStart, .value = full};
+    CHECK(issue(&m) == 1072 && !scm.released);
+    m = (Message){.op = ScClose, .value = full};
+    CHECK(!issue(&m) && !scm.installed);
     quit(0);
 }

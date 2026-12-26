@@ -14,7 +14,7 @@ enum {
     IrpHeader = 16,
     DeviceBase = 0x90000
 };
-static int device_mode, driver_worker;
+static int driver_worker;
 static struct {
     Name name, device;
     unsigned ready, done, busy, sent;
@@ -36,12 +36,56 @@ static void queue_irp(u32 major, u32 input, u32 output, u32 code) {
     bus.code = code;
     bus.deadline = monotonic() + 4000000000ul;
 }
+// Only the controller pipe can reach this function, after the SCM has
+// checked the service handle, access mask and current state. No path,
+// command line or address is passed from the controller to the SYS worker.
+static unsigned driver_control(Message *m, int *defer) {
+    if (m->op == ScStart) {
+        if (bus.ready || bus.busy || bus.refs || !channels[1].pid)
+            return 1061;
+        scm.status[1] = ServiceStarting;
+        scm.status[3] = 0;
+        scm.status[6] = 4000;
+        scm.released = 1;
+        bus.deadline = monotonic() + 4000000000ul;
+        if (!exact(Write, channels[1].reply[1], "!", 1))
+            fail("driver service handshake", 0);
+    } else if (m->a == 4) {
+        sc_status(m, 28);
+        m->value = 1;
+        return 0;
+    } else {
+        // Synchronous sessions cannot drain an open reference while the
+        // same controller waits for STOP. Leave the running service intact.
+        if (bus.refs || bus.busy)
+            return 170;
+        scm.status[1] = ServiceStopping;
+        scm.status[2] = 0;
+        scm.status[6] = 4000;
+        queue_irp(UnloadDriver, 0, 0, 0);
+    }
+    *defer = 1;
+    return 0;
+}
+static void driver_stopped(unsigned error) {
+    unsigned opened = bus.opened;
+    memset(&bus, 0, sizeof bus);
+    bus.opened = opened; // Keep retired handle numbers dead across starts.
+    scm.released = scm.connected = scm.registered = 0;
+    scm.status[1] = ServiceStopped;
+    scm.status[2] = scm.status[6] = 0;
+    scm.status[3] = error;
+    sc_retire();
+    sc_complete(error);
+}
 static int device_path(Message *m) {
     return m->op == OpenDisk && !m->value && m->c <= 5 && !pipe_path(m) && m->n >= 8 &&
            decode(m->data, 8) == 0x005c002e005c005cul;
 }
 static u32 check_open(Message *m) {
     Name name = {0};
+    if (!bus.ready || bus.done)
+        return 2;
     int native = m->op == NativeDeviceOpen;
     unsigned skip = native ? 0 : 8;
     if (native && (m->value > 1 || (m->c != 32 && m->c != 96)))
@@ -249,14 +293,43 @@ static void complete_irp(const Message *m) {
 }
 static void device_driver(Channel *driver) {
     Message *m = &driver->pending;
+    unsigned reply = 1;
     if (!bus.ready) {
-        if (m->op != DeviceReady || m->b > m->n || !parse_units(&bus.name, m->data, m->b, 1) ||
+        if (service_mode) {
+            if (!scm.released || scm.status[1] != ServiceStarting ||
+                channels[0].pending.op != ScStart)
+                fail("driver outside service start", m->op);
+            if (!scm.connected) {
+                if (m->op != ScName || service_worker(m, m->n))
+                    fail("driver service name", m->op);
+                scm.connected = 1;
+                respond(driver);
+                return;
+            }
+            // An unsuccessful DriverEntry does not get an Unload callback.
+            if (m->op == DeviceReady && !m->n && m->value <= 0xffffffffu && (m->value >> 31)) {
+                driver_stopped(dos_status(m->value));
+                m->value = 2;
+                respond(driver);
+                return;
+            }
+        }
+        if (m->op != DeviceReady || m->value || m->b > m->n ||
+            !parse_units(&bus.name, m->data, m->b, 1) ||
             !parse_units(&bus.device, m->data + m->b, m->n - m->b, 1) || m->a < 0x8000 ||
-            m->a > 0xffff || !channels[0].pid || !exact(Write, channels[0].reply[1], "!", 1))
+            m->a > 0xffff || !channels[0].pid)
             fail("invalid virtual device", m->a);
         bus.type = m->a;
         bus.ready = 1;
         bus.deadline = 0;
+        if (service_mode) {
+            scm.registered = 1;
+            scm.status[1] = ServiceRunning;
+            scm.status[2] = 1;
+            scm.status[6] = 0;
+            sc_complete(0);
+        } else if (!exact(Write, channels[0].reply[1], "!", 1))
+            fail("device handshake", 0);
     } else if (m->op == NextIrp && !bus.done && m->n == IrpHeader + Chunk) {
         return;
     } else if (m->op == CompleteIrp) {
@@ -265,15 +338,26 @@ static void device_driver(Channel *driver) {
         bus.done = 1;
         bus.busy = 0;
         bus.deadline = 0;
+        if (service_mode && channels[0].pid) {
+            if (scm.status[1] != ServiceStopping || channels[0].pending.op != ScControl)
+                fail("unsolicited service unload", scm.status[1]);
+            driver_stopped(0);
+            reply = 2;
+        }
     } else
         fail("driver protocol", m->op);
     m->n = 0;
-    m->value = 1;
+    m->value = reply;
     respond(driver);
 }
 static void device_disconnect(unsigned owner, int code) {
     if (!device_mode)
         return;
+    if (service_mode && !scm.released) {
+        if (owner && (channels[0].pid || code))
+            fail("unexpected idle driver exit", code);
+        return;
+    }
     if (owner) {
         if (!bus.done || code)
             fail("abnormal driver exit", code);

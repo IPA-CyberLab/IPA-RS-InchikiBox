@@ -1,0 +1,29 @@
+#!/bin/bash
+# Use the two private workers only. Never install these images on Windows.
+set -euo pipefail
+tools/preflight build/inchiki
+(cd tests/driversvc && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+pids=()
+for arch in x86_64 aarch64; do
+    for driver in x86_64 aarch64; do
+        (
+            app=tests/driversvc/$arch/controller.exe
+            sys=tests/driversvc/$driver/page.sys
+            out=$tmp/$arch-$driver
+            run() { timeout 8 build/inchiki --driver-service "$1" "$app" "$sys" >"$out"; }
+            run IBoxTest-F64A19D5
+            printf CRISRIS | cmp - "$out"
+            run Denied
+            printf F | cmp - "$out"
+            # The unselected worker must be cancelled without entering DriverEntry.
+            rc=0
+            run Other || rc=$?
+            [[ $rc == 3 && ! -s $out ]]
+            echo "driver service controller=$arch driver=$driver passed"
+        ) &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done

@@ -220,15 +220,15 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
         encode(vectors[d] + 8, 8, 0);
         return 1;
     }
-    int equal = (op & 0xbf20fc00u) == 0x2e208c00u;
-    if (equal || (op & 0xbf20fc00) == 0x0e208400 || (op & 0xbf20fc00) == 0x2e208400) {
+    int scalar = (op & 0xdfe0fc00u) == 0x5ee08c00u;
+    int compare = scalar || (op & 0x9f20fc00u) == 0x0e208c00u;
+    if (compare || (op & 0x9f20fc00u) == 0x0e208400u) {
         unsigned width = 1u << ((op >> 22) & 3);
         if (width == 8 && !q)
             fail("reserved SIMD width", op);
-        lanes(vectors[d], vectors[n], vectors[m], width, bytes,
-              equal               ? VectorEqual
-              : (op & (1u << 29)) ? VectorSub
-                                  : VectorAdd);
+        int u = (op >> 29) & 1;
+        unsigned kind = compare ? (u ? VectorEqual : VectorTest) : (u ? VectorSub : VectorAdd);
+        lanes(vectors[d], vectors[n], vectors[m], width, scalar ? 8 : bytes, kind);
         return 1;
     }
     if ((op & 0xbfe0fc00) == 0x0e003c00) { // UMOV

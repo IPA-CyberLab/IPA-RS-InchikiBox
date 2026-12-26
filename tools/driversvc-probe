@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/driversvc/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/controller.exe && ! -e $out/page.sys ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for unit in controller page; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc -fno-stack-protector -c "tests/driversvc/$unit.c" -o "$out/$unit.obj"
+    done
+    for lib in kernel32 ntoskrnl advapi32; do
+        source=buffered; if [[ $lib == advapi32 ]]; then source=services; fi
+        llvm-dlltool -m "$m" -d "tests/$source/$lib.def" -l "$out/$lib.lib"
+    done
+    lld-link /nodefaultlib /driver /entry:DriverEntry /subsystem:native /timestamp:0 /out:"$out/page.sys" "$out/page.obj" "$out/ntoskrnl.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/controller.exe" "$out/controller.obj" "$out/kernel32.lib" "$out/advapi32.lib"
+done
+(cd build/driversvc && sha256sum */controller.exe */page.sys >SHA256SUMS)
+cmp tests/driversvc/SHA256SUMS build/driversvc/SHA256SUMS

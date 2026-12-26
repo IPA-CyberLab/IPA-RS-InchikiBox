@@ -40,6 +40,8 @@ void boot(void) {
                  .c = 3,
                  .a = 1,
                  .data = {'\\', 0, '\\', 0, '.', 0, '\\', 0, 'X', 0}};
+    CHECK(check_open(&m) == 2);
+    bus.ready = 1;
     CHECK(device_path(&m) && !check_open(&m));
     m.value = FirstFile;
     CHECK(!device_path(&m));

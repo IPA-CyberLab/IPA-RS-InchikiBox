@@ -472,10 +472,10 @@ static _Noreturn void broker(void) {
         }
     }
     validate_font();
-    if (device_mode)
+    if (device_mode && !service_mode)
         bus.deadline = monotonic() + 4000000000ul;
     for (unsigned i = 0; i < clients; i++)
-        if (!((service_mode || child_mode) && i == 1) && !(device_mode && !i) &&
+        if (!((service_mode || child_mode) && i == 1) && !(device_mode && !service_mode && !i) &&
             !exact(Write, channels[i].reply[1], "!", 1))
             quit(255);
     struct pollfd {
@@ -503,7 +503,8 @@ static _Noreturn void broker(void) {
         if (scm.deadline) {
             if (monotonic() >= scm.deadline)
                 fail("service dispatcher timeout", scm.status[1]);
-            limit = scm.deadline;
+            if (scm.deadline < limit)
+                limit = scm.deadline;
         }
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];

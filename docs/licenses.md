@@ -59,6 +59,7 @@
 | 装置・状態値の自作試験 | [client.exe と journal.sys](../tests/device)、[NTSTATUS](../tests/ntstatus)、LLVM 18.1.3 | MIT。自作ソース、構造と DEF のみから生成。ntoskrnl.exe と NTDLL.dll の参照はインポート表内の名前。WDK、SDK、Microsoft の実装・ヘッダー・素材は取り込まない。SYS と装置利用 EXE は Linux 上の仮想装置用、OCI には含めない |
 | バッファー I/O、複製と完了 | [client.exe と volume.sys](../tests/buffered)、[生成](../tools/buffered-probe)、LLVM 18.1.3 | MIT。自作の C、構造、DEF から生成した 4 本。ユーザー側の参照名は kernel32.dll と ntdll.dll、SYS は ntoskrnl.exe。CRT、キットのヘッダー、Windows のコードやバイナリを取り込まず、仮想装置の試験だけに使う。 |
 | NT 名で開く仮想装置 | [ntdevice](../tests/ntdevice)、[生成](../tools/info-probe)、LLVM 18.1.3 | MIT。自作 C、handleinfo の宣言と DEF、buffered の共有構造を使用。2 ISA の PE は kernel32.dll と ntdll.dll を参照。CRT、SDK、外部バイナリを含めず、試験用としてソース一式に収録する。 |
+| 仮想ドライバーサービスの停止と再開 | [制御 PE と SYS](../tests/driversvc)、[生成](../tools/driversvc-probe)、LLVM 18.1.3 | MIT。services と buffered の自作宣言、C、DEF を共有。2 ISA の計 4 本は試験専用。参照名は kernel32.dll、advapi32.dll、ntoskrnl.exe。外部 SDK、CRT、他社のコードは含まない。 |
 | 文机のインストーラー | [C と DEF](../tests/package)、[生成](../tools/package-probe)、LLVM 18.1.3 | MIT。上記の自作 PE 2 個をそのままバイト配列に変換し、両 ISA で同じ組を埋め込む。試験用 PE のインポートは kernel32.dll の 9 関数。実装と CRT は外部から取り込まない。 |
 | インストールの試験 | [自作 PE 3 本と埋め込むデータ](../tests/installer)、LLVM 18.1.3 | MIT。viewer.exe は各 ISA で 1 回だけビルドし、同一の全バイトを setup.exe と remove.exe へ配列として埋め込む。od と awk の出力は自作ファイルの整数列のみ。インストーラー用の外部ライブラリなし |
 | OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示、IB16 と OFL 原文、空のマウント先。両CPUでPEは外部の共通成果物 |
