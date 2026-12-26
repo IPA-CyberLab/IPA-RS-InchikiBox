@@ -19,7 +19,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','lifetime','sharing','origin','veh','ordered','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','lifetime','sharing','launch','origin','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
@@ -28,6 +28,10 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
     if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','lifetime','sharing','origin','veh','ordered') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
+    }
+    if ($opt -eq 'launch') {
+        $folder = 'tests/launch'
+        $name = "$guest/family.exe"
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
     if ($opt -in 'dll','modules') {
@@ -47,6 +51,19 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'launch') {
+            # The same file starts itself as a child. Both executions use
+            # the same exact path covered by the two firewall rules.
+            $p = Start-Process -FilePath $path -WorkingDirectory (Split-Path -Parent $path) -NoNewWindow -PassThru
+            try {
+                if (!$p.WaitForExit(8000)) { $p.Kill($true); throw 'child process timeout' }
+                if ($p.ExitCode -ne 0) { throw "child process step $($p.ExitCode)" }
+                Write-Host "$guest CreateProcessW $hash passed exit=0"
+            } finally {
+                $p.Dispose()
+            }
+            continue
         }
         if ($opt -in 'ownership','sharing') {
             $pair = @()

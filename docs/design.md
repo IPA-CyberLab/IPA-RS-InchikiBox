@@ -179,3 +179,13 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、ディスクのマップ、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
 
 [オブジェクトの寿命](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/life-cycle-of-an-object) の一時オブジェクトの規則に合わせ、開いたハンドル数と総参照数を区別した。ハンドルがなくなれば名前を外し、同名のオブジェクトを再作成できる。古いビューは以前のページを参照し続ける。元の PE はハンドルを先に閉じるため、単独起動で手順 5 の終了コードを照合する。2 プロセス用には同じ自作ソースに `-DHOLD_NAME` を指定し、相手の処理終了までハンドルを保持する [別設定](../tests/sharing) を使う。両設定を混ぜずに各 ISA の SHA-256 を固定した。
+
+## 親子プロセスと引数
+
+2026-12-26 確認。Windows 11 26H2 の [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)、[PROCESS_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-process_information)、[ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread)、[GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) を参照。作成前に指定された子 PE を Linux 側が開き、専用の実行プロセスを準備する。許可した仮想名と要求を仲介側で照合するまで子の PE を実行しない。`CREATE_SUSPENDED` の場合は親からの再開を待つ。追加のホストファイルを開く権限もプロセスを増やす権限も渡さない。
+
+[PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) から [RTL_USER_PROCESS_PARAMETERS](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の ImagePathName と CommandLine へつなぐ。Linux のディレクトリ名は渡さず仮想の `C:\Inchiki\` を使う。[GetCommandLineW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew) と [GetModuleFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew) から取得できる。親は子のプロセスと初期スレッドを別々に待機・照会・閉鎖できる。子の 32 ビットの終了値を通知し、仲介側が Linux の終了を確認後にプロセスをシグナル状態にする。親が未起動の子を残して終了した場合は待機中の実行プロセスも破棄する。
+
+子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。独自環境、検索パス、ハンドル継承、別作業ディレクトリ、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
+
+[起動試験](../tests/launch) の ARM64 バイナリで、起動情報の初期化と待機配列作成が MOVI と EXT で停止した。LLVM 18.1.3 の逆アセンブルと別の即値を使うアセンブルで符号化を照合し、[単体試験](../tests/parallel.c) に即値展開、部分レジスターのゼロ化、上書きする元と先が同じ場合を追加した。

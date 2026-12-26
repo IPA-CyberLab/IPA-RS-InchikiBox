@@ -136,7 +136,7 @@ static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
             ready = terminated[owner] & (1u << (id - ThreadToken));
         } else {
             Handle *h = lookup(owner, id);
-            if (!h || !h->sync) {
+            if (!h || (!h->sync && !h->completion)) {
                 *error = 6;
                 return WaitFailed;
             }
@@ -145,7 +145,9 @@ static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
                 return WaitFailed;
             }
             SyncObject *o = list[i] = h->sync;
-            ready = o->kind == OpenMutex ? (!o->holder || o->holder == holder) : o->signaled;
+            ready = h->completion          ? h->completion->done
+                    : o->kind == OpenMutex ? (!o->holder || o->holder == holder)
+                                           : o->signaled;
         }
         for (unsigned j = 0; j < i; j++)
             if (id == set->handles[j] || (set->all && list[i] && list[j] == list[i])) {

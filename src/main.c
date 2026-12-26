@@ -19,6 +19,7 @@
 #include "pe.h"
 #include "modules.h"
 #include "thread.h"
+#include "process.h"
 #include "syncapi.h"
 #include "arm.h"
 #include "x64.h"
@@ -89,6 +90,7 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    child_mode = count == 3 && same_option((char *)files[0], "--child");
     desktop = count == 3 && same_option((char *)files[0], "--desktop");
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
     if (service_mode && count == 4) {
@@ -96,15 +98,18 @@ void boot(long *args) {
         count--;
         files++;
     }
-    int pair =
-        desktop || service_mode || (count == 3 && same_option((char *)files[0], "--session"));
+    int pair = desktop || service_mode || child_mode ||
+               (count == 3 && same_option((char *)files[0], "--session"));
     if (service_mode)
         select_service((const char *)files[2]);
     if (!pair && count != 1 && count != 2)
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
-             "program.exe [library.dll] | --session a.exe b.exe | "
+             "program.exe [library.dll] | --session a.exe b.exe | --child parent.exe child.exe | "
              "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe",
              0);
+    set_image_path(0, (const char *)files[pair ? 1 : 0]);
+    if (pair || count == 2)
+        set_image_path(1, (const char *)files[pair ? 2 : 1]);
     read_blob(&program, &exe, files[pair ? 1 : 0]);
     if (pair || count == 2)
         read_blob(&dependency, &library, files[pair ? 2 : 1]);
@@ -115,12 +120,13 @@ void boot(long *args) {
     extra_stack = private_bytes + VirtualBytes;
     unsigned slot = isolate(pair ? 2 : 1);
     view_access = section_access;
-    process_id = (slot + 1) * 4;
+    process_id = guest_pid(slot);
     if (slot)
         exe.bytes = library.bytes;
     if (count == 2)
         load_pe(&dependency, 1);
     load_pe(slot ? &dependency : &program, 0);
+    prepare_parameters(slot);
     prepare_thread();
     next_startup_call();
     for (;;) {

@@ -58,6 +58,37 @@ void boot(void) {
     for (unsigned i = 0; i < 4; i++)
         CHECK(load(STACK + 1 + 4 * i, 4) == 4 - i);
     arm = 1;
+    one(0x6f00e400, 4); // movi v0.2d, #0 in STARTUPINFOW initialization
+    CHECK(!decode(vectors[0], 8) && !decode(vectors[0] + 8, 8));
+    one(0x6f05e443, 4);
+    CHECK(decode(vectors[3], 8) == 0xff00ff000000ff00ul &&
+          decode(vectors[3] + 8, 8) == 0xff00ff000000ff00ul);
+    one(0x2f04e747, 4);
+    CHECK(decode(vectors[7], 8) == 0xff0000ffff00ff00ul && !decode(vectors[7] + 8, 8));
+    one(0x4f02e5a4, 4);
+    CHECK(decode(vectors[4] + 8, 8) == 0x4d4d4d4d4d4d4d4dul);
+    one(0x4f02a426, 4);
+    CHECK(decode(vectors[6] + 8, 8) == 0x4100410041004100ul);
+    one(0x4f074649, 4);
+    CHECK(decode(vectors[9], 8) == 0x00f2000000f20000ul);
+    one(0x0f01d4a2, 4);
+    CHECK(decode(vectors[2], 8) == 0x0025ffff0025fffful && !decode(vectors[2] + 8, 8));
+    one(0x6f002440, 4); // mvni
+    CHECK(decode(vectors[0], 4) == 0xfffffdffu);
+    one(0x4f003440, 4); // orr
+    CHECK(decode(vectors[0], 4) == 0xffffffffu);
+    one(0x6f001420, 4); // bic
+    CHECK(decode(vectors[0] + 12, 4) == 0xfffffffeu);
+    one(0x6f00c461, 4);
+    CHECK(decode(vectors[1], 4) == 0xfffffc00u);
+    encode(vectors[0], 8, 0x1234);
+    encode(vectors[0] + 8, 8, 0x5678);
+    one(0x6e004000, 4); // EXT swaps thread and process in the wait array
+    CHECK(decode(vectors[0], 8) == 0x5678 && decode(vectors[0] + 8, 8) == 0x1234);
+    encode(vectors[2], 8, 0x0706050403020100ul);
+    encode(vectors[1], 8, 0x0f0e0d0c0b0a0908ul);
+    one(0x2e011841, 4);
+    CHECK(decode(vectors[1], 8) == 0x0a09080706050403ul && !decode(vectors[1] + 8, 8));
     reg[8] = STACK;
     reg[9] = 0x101;
     one(0x889ffd09, 4); // stlr

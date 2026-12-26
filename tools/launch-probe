@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/launch/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/family.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/launch/client.c -o "$out/family.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/launch/kernel32.def -l "$out/kernel32.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/family.exe" "$out/family.obj" "$out/kernel32.lib"
+done
+(cd build/launch && sha256sum */family.exe >SHA256SUMS)
+cmp tests/launch/SHA256SUMS build/launch/SHA256SUMS

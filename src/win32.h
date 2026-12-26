@@ -87,6 +87,9 @@ static void gateway(void) {
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case ProcessCall:
+        reg[0] = process_api(id, a);
+        break;
     case SectionCall:
         reg[0] = section_api(id, a);
         break;
@@ -116,7 +119,11 @@ static void gateway(void) {
         reg[0] = module_api(id, a);
         break;
     case ScheduleCall:
-        reg[0] = schedule_api(id, a);
+        if ((id == ApiGetThreadId || id == ApiGetExitCodeThread || id == ApiResumeThread) &&
+            a[0] >= FirstFile && a[0] < FirstFile + 4 * OpenCount)
+            reg[0] = process_api(id, a);
+        else
+            reg[0] = schedule_api(id, a);
         break;
     case RegistryCall:
         reg[0] = registry_api(id, a);

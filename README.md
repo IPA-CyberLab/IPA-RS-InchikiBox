@@ -155,3 +155,7 @@ build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe t
 出力 `CDRIPSX` は制御側の開始、ディスパッチャー起動、実行準備、照会、停止要求、停止完了、ディスパッチャー終了の順を示します。[サービス試験](tests/services) はこの Linux セッションだけで実行します。実 Windows のサービス管理やホストの設定には接続しません。
 
 `tests/abandon` と `tests/abandon sharing` はそれぞれ、所有者終了後のミューテックス取得、名前付き共有メモリを使う 2 プロセスの協調動作を検査します。同じ名前を使うゲストの組み合わせ 4 通りを並列に起動します。1 組を再現する場合は `build/inchiki --session tests/sharing/{x86_64,aarch64}.exe` で、共有変数が 128 になったことを PE が検査して `AB`、終了コード 0 を返します。
+
+### PE から子プロセスを起動する
+
+`build/inchiki --child tests/launch/x86_64/family.exe tests/launch/aarch64/family.exe` は x64 の親が ARM64 の子を `CreateProcessW` で作り、日本語の引数を渡して再開します。プロセス、スレッド、イベントをまとめて待ち、子が返した 32 ビット値を親が検査します。成功時は無出力で親が 0 を返します。`tests/processes` で両方向と同一 ISA、許可していない名前の拒否を試せます。セッション外のプログラムを起動する機能はありません。

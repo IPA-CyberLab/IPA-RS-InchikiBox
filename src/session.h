@@ -17,6 +17,10 @@ enum {
     Timestamp,
     FileTimeNow,
     WaitBatch,
+    Launch,
+    CommandLine,
+    ProcessInfo,
+    ProcessFinished,
     ScManager,
     ScCreate,
     ScOpen,
@@ -113,9 +117,14 @@ typedef struct {
     u8 bytes[FileBytes];
 } Section;
 typedef struct {
+    unsigned done;
+    u32 status;
+} Completion;
+typedef struct {
     MemoryFile *file;
     SyncObject *sync;
     Section *section;
+    Completion *completion;
     u64 cursor;
     u32 rights, share;
 } Handle;
@@ -173,7 +182,7 @@ static Handle *lookup(unsigned owner, u64 h) {
     if (h < FirstFile || h % 4 || (h - FirstFile) / 4 >= opens[owner])
         return 0;
     Handle *o = &handles[owner][(h - FirstFile) / 4];
-    return o->file || o->sync || o->section ? o : 0;
+    return o->file || o->sync || o->section || o->completion ? o : 0;
 }
 #include "sections.h"
 #include "disk.h"
@@ -188,6 +197,7 @@ static void release(Handle *o) {
         o->section->refs--;
     }
     o->section = 0;
+    o->completion = 0;
     o->file = 0;
     o->sync = 0;
     if (file && file->pending && !disk_open(file))

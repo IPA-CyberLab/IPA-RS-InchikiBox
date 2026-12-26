@@ -30,18 +30,19 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
-    int payload = reply ? (m->op == AcquireView || m->op == WaitBatch || m->op == Input ||
-                           m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
-                           m->op == ScQuery || m->op == ScControl || m->op == ScName)
-                        : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-                           m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen ||
-                           m->op == ScRegister || m->op == ScReport ||
-                           (m->op >= CreateKey && m->op <= FlushKey) ||
-                           (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-                           m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-                           m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
-                           m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
-                           m->op == BeginWait);
+    int payload =
+        reply
+            ? (m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
+               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
+               m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == Launch || m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+               m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
+               m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
+               m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
+               m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -139,6 +140,7 @@ static void respond(Channel *c) {
     c->pending.op = 0;
 }
 #include "scm.h"
+#include "family.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
 #define WINDOW_WAIT 0xfffffffffffff003ul
 // EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
@@ -237,6 +239,15 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op >= Launch && m->op <= ProcessFinished) {
+        u32 status = process_request(i, m);
+        if (status)
+            m->error = status;
+        respond(c);
+        return;
+    }
+    if (m->op == RetireThread && child_mode && i == 1 && !m->a)
+        child.primary = (Completion){.done = 1, .status = m->b};
     if (m->op >= ScManager && m->op <= ScAcknowledge) {
         service_request(i, c);
         return;
@@ -331,7 +342,8 @@ static _Noreturn void broker(void) {
     state_load();
     validate_font();
     for (unsigned i = 0; i < clients; i++)
-        if (!(service_mode && i == 1) && !exact(Write, channels[i].reply[1], "!", 1))
+        if (!((service_mode || child_mode) && i == 1) &&
+            !exact(Write, channels[i].reply[1], "!", 1))
             quit(255);
     struct pollfd {
         int fd;
@@ -431,6 +443,7 @@ static _Noreturn void broker(void) {
                         notification.source = notification.target = notification.issued = 0;
                     service_disconnect(i);
                     release_all(i);
+                    child_disconnect(i, result[i]);
                     c->pid = 0;
                     c->pending.op = 0;
                     remaining--;
@@ -438,7 +451,7 @@ static _Noreturn void broker(void) {
             }
     }
     state_save();
-    quit(result[0] ? result[0] : result[1]);
+    quit(child_mode || result[0] ? result[0] : result[1]);
 }
 static unsigned isolate(unsigned count) {
     // Inherited sockets would bypass a socket-creation ban via read/write.
@@ -491,7 +504,7 @@ static unsigned isolate(unsigned count) {
         char ready;
         if (!exact(Read, replies[0], &ready, 1))
             quit(255);
-        if (ready == '-' && service_mode && i == 1)
+        if (ready == '-' && (service_mode || child_mode) && i == 1)
             quit(0);
         if (ready != '!')
             fail("broker handshake", 0);

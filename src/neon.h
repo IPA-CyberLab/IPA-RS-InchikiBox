@@ -1,6 +1,60 @@
 #include "vector.h"
+// Integer modified immediate encodings. The three high bits of imm8 live
+// above cmode. In the .2D / D form each bit expands into an entire byte.
+static int modified_immediate(u32 op, unsigned d, unsigned bytes) {
+    unsigned mode = (op >> 12) & 15, invert = (op >> 29) & 1;
+    unsigned imm = ((op >> 11) & 224) | ((op >> 5) & 31);
+    if (mode == 15)
+        return 0; // floating point
+    unsigned width;
+    u64 lane;
+    if (mode < 12) {
+        width = mode < 8 ? 4 : 2;
+        lane = (u64)imm << (8 * ((mode >> 1) & 3));
+    } else if (mode < 14) {
+        width = 4;
+        unsigned shift = mode == 12 ? 8 : 16;
+        lane = (((u64)imm + 1) << shift) - 1;
+    } else if (invert) {
+        width = 8;
+        lane = 0;
+        for (unsigned i = 0; i < 8; i++)
+            if (imm & (1u << i))
+                lane |= 255ul << (8 * i);
+    } else {
+        width = 1;
+        lane = imm;
+    }
+    if (invert && mode < 14)
+        lane = ~lane;
+    for (unsigned i = 0; i < bytes; i += width) {
+        u64 result = lane;
+        if (mode < 12 && (mode & 1)) {
+            u64 previous = decode(vectors[d] + i, width);
+            result = invert ? previous & lane : previous | lane;
+        }
+        encode(vectors[d] + i, width, result);
+    }
+    if (bytes == 8)
+        encode(vectors[d] + 8, 8, 0);
+    return 1;
+}
 static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
+    if ((op & 0x9ff80c00u) == 0x0f000400)
+        return modified_immediate(op, d, bytes);
+    if ((op & 0xbfe08400u) == 0x2e000000) { // EXT (byte offset in N:M)
+        unsigned start = (op >> 11) & 15;
+        if (start >= bytes)
+            fail("reserved EXT offset", op);
+        u8 result[16] = {0};
+        for (unsigned i = 0; i < bytes; i++) {
+            unsigned index = start + i;
+            result[i] = index < bytes ? vectors[n][index] : vectors[m][index - bytes];
+        }
+        move_vector(vectors[d], result, 16);
+        return 1;
+    }
     int unscaled = (op & 0x3f200c00) == 0x3c000000;
     if (unscaled || (op & 0x3f000000) == 0x3d000000) {
         unsigned width = 1u << (op >> 30);

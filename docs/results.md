@@ -134,3 +134,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 日本語ファイルの置換
 
 [d95eec3](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51933161642) で Linux 両 CI と Windows 両比較機の各 ISA が [同一 PE](../tests/storage/SHA256SUMS) を実行した。Windows の一時ディレクトリ内では 2 回とも `保存.bin` のみが残り内容は `41 42 00 00 51 5a`。Linux は一方で作成し他方で検査・置換し元の ISA でもう一度開く手順を両方向で確認した。
+
+### 同期オブジェクトと共有ページ
+
+[853bdd7 の実行記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51933851897) で単独の複数待機と 2 プロセスのミューテックス放棄を確認。Linux 仮想ホスト 2 台の各ゲスト 4 組で出力 `AB`、終了 0。Windows 補助環境は各ネイティブ PE で両役の終了 0 を確認した。
+
+[ba1501d の初回比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51935341182) は Windows 両 ISA が手順 5 で停止。最後のハンドルを閉じた後も名前を残していた誤りを修正した。[e39e54f の再比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51935689621) では、Linux 2 台の両 ISA と Windows 各ネイティブ PE が、[元の単独起動](../tests/sections/SHA256SUMS) で終了 5、[名前の寿命](../tests/lifetime/SHA256SUMS) で終了 0 に一致。[ハンドルを保持する 2 プロセス版](../tests/sharing/SHA256SUMS) は Linux 各 4 組で合計 128 と出力 `AB` を検査して終了 0。Windows はプロセスごとに出力を回収し、2 役が各 1 回で両者終了 0。これらはベアメタルと日本語版の比較には計上しない。

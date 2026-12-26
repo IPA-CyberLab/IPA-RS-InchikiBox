@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetLastError
+SetLastError
+ExitProcess
+CloseHandle
+CreateEventW
+SetEvent
+WaitForSingleObject
+WaitForMultipleObjects
+GetCommandLineW
+GetModuleFileNameW
+CreateProcessW
+GetProcessId
+GetThreadId
+GetProcessIdOfThread
+GetCurrentProcess
+GetCurrentProcessId
+GetExitCodeProcess
+GetExitCodeThread
+ResumeThread

@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/launch && sha256sum -c SHA256SUMS)
+(cd tests/lifetime && sha256sum -c --quiet SHA256SUMS)
+for parent in x86_64 aarch64; do
+    exe=tests/launch/$parent/family.exe
+    for child in x86_64 aarch64; do
+        timeout 8 build/inchiki --child "$exe" "tests/launch/$child/family.exe"
+        echo "CreateProcessW parent=$parent child=$child passed"
+        # A different, explicitly selected name cannot satisfy family.exe.
+        # The inactive second worker must also be reaped in that case.
+        code=0
+        timeout 5 build/inchiki --child "$exe" "tests/lifetime/$child.exe" || code=$?
+        [[ $code == 8 ]]
+    done
+done

@@ -27,7 +27,17 @@ static u32 exit_code;
 static u8 tls_template[0x4000];
 static unsigned tls_length, tls_modules, tls_offset[2];
 static u32 thread_id(unsigned i) {
-    return process_id * 1024 + 4 + 4 * i;
+    return guest_tid(process_id, i);
+}
+static _Noreturn void finish_process(u32 status) {
+    // A Unix exit status has only eight bits. Send all 32 Windows bits
+    // before exiting, then let the broker signal completion after wait4.
+    if (child_mode && process_id == guest_pid(1)) {
+        Message m = {.op = ProcessFinished, .a = status};
+        if (!rpc(&m))
+            fail("child status", status);
+    }
+    quit(status);
 }
 static void identity(unsigned index) {
     u64 teb = TEB_AT(index), base = STACK_AT(index);
@@ -140,7 +150,7 @@ static void next_startup_call(void) {
     GuestThread *t = &threads[running];
     switch (notification_reason) {
     case 0:
-        quit(exit_code);
+        finish_process(exit_code);
     case 1:
         setup_call(entry, 0, 0, 0);
         return;
@@ -148,7 +158,7 @@ static void next_startup_call(void) {
         setup_call(t->start, t->parameter, t->second, THREAD_RETURN);
         return;
     case 3: {
-        Message retired = {.op = RetireThread, .a = running};
+        Message retired = {.op = RetireThread, .a = running, .b = t->status};
         if (rpc(&retired))
             fail("thread retirement", running);
         t->state = Terminated;
@@ -167,7 +177,7 @@ static void notify_threads(unsigned reason) {
 }
 static void exit_process(u32 status) {
     if (in_callback || !attached_count)
-        quit(status);
+        finish_process(status);
     exit_code = status;
     notify_threads(0);
 }
