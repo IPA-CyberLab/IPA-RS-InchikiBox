@@ -112,9 +112,32 @@ void boot(void) {
     SyncObject *signal = lookup(0, event.value)->sync;
     Section *page = lookup(0, section.value)->section;
     CHECK(signal->refs == 1 && page->refs == 1 && page->handles == 1);
+    // A malformed name or a missing directory must not grant any of
+    // the otherwise valid inheritable objects to the suspended process.
+    m = launch();
+    m.value |= 4ul << 32;
+    encode(m.data + m.n, 4, 0x002e002e);
+    m.n += 4;
+    CHECK(process_request(0, &m) == 87 && !child.created);
+    m = launch();
+    m.value |= 2ul << 32;
+    encode(m.data + m.n, 2, 'D');
+    m.n += 2;
+    m.c = 1;
+    CHECK(process_request(0, &m) == 267 && !child.created && !opens[1] && signal->refs == 1);
+    m = (Message){.op = CreateFolder, .n = 2, .data = {'D', 0}};
+    object_request(0, &m);
+    CHECK(m.value);
     m = redirect(in, out, err);
+    memmove(m.data + m.n - 22, m.data + m.n - 24, 24);
+    encode(m.data + m.n - 24, 2, 'D');
+    m.n += 2;
+    m.value |= 2ul << 32;
     m.inherit = 0x8003;
     CHECK(!process_request(0, &m) && child.created && !child.started);
+    Message remove = (Message){.op = RemoveFolder, .n = 2, .data = {'d', 0}};
+    object_request(0, &remove);
+    CHECK(!remove.value && remove.error == 32);
     CHECK(signal->refs == 2 && page->refs == 2 && page->handles == 2 &&
           lookup(1, event.value)->sync == signal && lookup(1, section.value)->section == page);
     CHECK(!lookup(1, a.b) && !lookup(1, b.a) && tx->refs[1] == 4 && rx->refs[0] == 2);
@@ -132,12 +155,13 @@ void boot(void) {
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(1, &m) == 5);
     child.started = 1;
-    m = (Message){.op = CommandLine, .n = 7};
+    m = (Message){.op = CommandLine, .n = 9};
     CHECK(process_request(1, &m) == 87 && !m.n && !m.value);
     m = (Message){.op = CommandLine, .n = 32};
     CHECK(process_request(0, &m) == 87);
     m = (Message){.op = CommandLine, .n = 32};
-    CHECK(!process_request(1, &m) && m.n == 8 && m.value == 4 && !decode(m.data + 4, 4) &&
+    CHECK(!process_request(1, &m) && m.n == 10 && m.value == (2ul << 32 | 4) &&
+          decode(m.data + 8, 2) == 'D' && !decode(m.data + 4, 4) &&
           decode(m.data, 4) == 0x672c65e5);
     CHECK(m.a == in && m.b == out && m.c == err && m.inherit == 0x8003);
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};

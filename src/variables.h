@@ -3,12 +3,12 @@ _Static_assert(EnvBytes <= Page, "process variables must fit their own guest pag
 // This is a synthetic, process-private profile. Linux environ is never read.
 #define PROFILE_ENV(ISA)                                                                           \
     u"OS=Windows_NT\0Path=C:\\Inchiki\0PROCESSOR_ARCHITECTURE=" ISA u"\0SystemDrive=C:"            \
-                                                                    u"\0SystemRoot=C:"             \
-                                                                    u"\\Windows\0TEMP=C:"          \
-                                                                    u"\\Inchiki\0TMP=C:"           \
-                                                                    u"\\Inchiki\0USERPROFILE=C:"   \
-                                                                    u"\\Inchiki\0windir=C:"        \
-                                                                    u"\\Windows\0"
+    u"\0SystemRoot=C:"                                                                             \
+    u"\\Windows\0TEMP=C:"                                                                          \
+    u"\\Inchiki\0TMP=C:"                                                                           \
+    u"\\Inchiki\0USERPROFILE=C:"                                                                   \
+    u"\\Inchiki\0windir=C:"                                                                        \
+    u"\\Windows\0"
 static void install_environment(const u8 *block, unsigned bytes) {
     if (!block) {
         static const u16 amd[] = PROFILE_ENV(u"AMD64"), a64[] = PROFILE_ENV(u"ARM64");
@@ -25,7 +25,7 @@ static void install_environment(const u8 *block, unsigned bytes) {
 // Snapshot before CreateProcessW, including for CREATE_SUSPENDED. The child
 // never shares the parent's environment page, even when inheriting handles.
 static int launch_environment(Message *m, u64 source, int wide) {
-    _Static_assert(2 * (CommandUnits + ImageUnits) + EnvBytes + 24 <= FileBytes,
+    _Static_assert(2 * (CommandUnits + ImageUnits + NameUnits) + EnvBytes + 24 <= FileBytes,
                    "child parameters");
     u8 *out = m->data + m->n;
     unsigned n = 0;

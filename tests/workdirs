@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/workdir && sha256sum -c SHA256SUMS)
+for parent in x86_64 aarch64; do
+    for child in x86_64 aarch64; do
+        for group in 0 1 2; do
+            timeout 7 build/inchiki --child "tests/workdir/$parent/wd$group.exe" "tests/workdir/$child/wd$group.exe"
+            echo "wd$group parent=$parent child=$child passed"
+        done
+    done
+done

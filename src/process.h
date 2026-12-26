@@ -3,6 +3,8 @@
 #define IMAGE_PATH (PEB + 0x900)
 #define ARGUMENTS (PEB + 0xc00)
 #include "variables.h"
+#define ANSI_ARGUMENTS (VARIABLES + EnvBytes)
+_Static_assert(EnvBytes + 2 * CommandUnits <= Page, "private ANSI command line");
 _Static_assert(IMAGE_PATH + ImageUnits * 2 <= ARGUMENTS, "image path capacity");
 _Static_assert(ARGUMENTS + CommandUnits * 2 == MAIN_TEB + 0x3000, "avoid TLS vector");
 static void set_image_path(unsigned slot, const char *path) {
@@ -43,10 +45,13 @@ static void prepare_parameters(unsigned slot) {
     save(PEB + 32, 8, PROCESS_PARAMETERS);
     process_string(PROCESS_PARAMETERS + 96, IMAGE_PATH, (const u8 *)image->path, 2 * image->length);
     if (slot && child_mode) {
-        Message m = {.op = CommandLine, .n = CommandUnits * 2 + EnvBytes};
-        u64 cmd = rpc(&m);
-        if (!cmd || cmd > m.n || cmd >= CommandUnits * 2 || cmd % 2)
+        Message m = {.op = CommandLine, .n = sizeof child.command};
+        u64 lengths = rpc(&m);
+        unsigned cmd = lengths, dir = lengths >> 32;
+        if (!cmd || cmd > m.n || cmd >= CommandUnits * 2 || cmd % 2 || dir > m.n - cmd)
             fail("child command line", m.n);
+        if (dir && !disk_name(&process_directory, m.data + m.n - dir, dir, 0))
+            fail("child working directory", dir);
         process_error_mode = m.inherit;
         if (m.a) {
             standard[0] = m.a;
@@ -56,30 +61,37 @@ static void prepare_parameters(unsigned slot) {
                 streams[i].open = 0;
         }
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, m.data, cmd);
-        install_environment(m.data + cmd, m.n - cmd);
+        install_environment(m.data + cmd, m.n - cmd - dir);
     } else {
         install_environment(0, 0);
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, (const u8 *)image->path,
                        2 * image->length);
     }
+    unsigned length = load(PROCESS_PARAMETERS + 112, 2);
+    u8 *ansi = access_at(ANSI_ARGUMENTS, CommandUnits * 2, W);
+    ansi[ansi_bytes(access_at(ARGUMENTS, length, R), length, ansi)] = 0;
 }
-static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token) {
-    int quoted = token && load(p, 2) == '"';
-    p += 2 * quoted;
-    for (unsigned i = 0; i < capacity; i++) {
-        unsigned c = load(p + 2 * i, 2);
-        if (!c)
-            return quoted ? 0 : i * 2;
+static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token, int wide) {
+    u8 text[CommandUnits * 2];
+    unsigned n;
+    if (!guest_text(&p, wide, text, sizeof text - 2, &n) || !n)
+        return 0;
+    int quoted = token && decode(text, 2) == '"';
+    unsigned start = quoted ? 2 : 0;
+    for (unsigned i = start; i < n; i += 2) {
+        unsigned c = decode(text + i, 2);
         if (token && (quoted ? c == '"' : c == ' ' || c == '\t'))
-            return i * 2;
-        encode(out + 2 * i, 2, c);
+            return i - start;
+        if (i - start >= 2 * (capacity - 1))
+            return 0;
+        encode(out + i - start, 2, c);
     }
-    return 0;
+    return quoted ? 0 : n;
 }
-static u64 create_process(const u64 *a) {
+static u64 create_process(const u64 *a, int wide) {
     if ((!a[0] && !a[1]) || !a[8] || !a[9] || load(a[8], 4) != 104)
         return error(87);
-    if (a[2] || a[3] || ((u32)a[5] & ~0x4000404u) || a[7])
+    if (a[2] || a[3] || ((u32)a[5] & ~0x4000404u))
         return error(50);
     const u8 *startup = access_at(a[8], 104, R);
     u32 flags = decode(startup + 60, 4);
@@ -96,15 +108,26 @@ static u64 create_process(const u64 *a) {
                  .b = a[5] & 4,
                  .c = inherit | (redirect << 1),
                  .inherit = (a[5] & 0x4000000) ? 0 : process_error_mode};
-    m.a = read_argument(a[0] ? a[0] : a[1], m.data, ImageUnits, !a[0]);
+    m.a = read_argument(a[0] ? a[0] : a[1], m.data, ImageUnits, !a[0], wide);
     if (!m.a)
         return error(87);
-    unsigned command = read_argument(a[1] ? a[1] : a[0], m.data + m.a, CommandUnits, 0);
+    unsigned command = read_argument(a[1] ? a[1] : a[0], m.data + m.a, CommandUnits, 0, wide);
     if (!command)
         return error(87);
     m.n = m.a + command;
     if (!launch_environment(&m, a[6], a[5] & 0x400))
         return 0;
+    Name directory = process_directory;
+    if (a[7]) {
+        ResolvedPath path;
+        if (!resolve_path(a[7], wide, 0, &path))
+            return 0;
+        directory = path.relative;
+    }
+    unsigned dir_bytes = units(&directory) * 2;
+    memcpy(m.data + m.n, directory.ch, dir_bytes);
+    m.n += dir_bytes;
+    m.value |= (u64)dir_bytes << 32;
     if (redirect) {
         memcpy(m.data + m.n, startup + 80, 24);
         m.n += 24;
@@ -163,8 +186,10 @@ static u64 process_api(unsigned id, const u64 *a) {
         save(a[3], 8, m.value);
         return 1;
     }
-    if (id == ApiCreateProcessW)
-        return create_process(a);
+    if (id == ApiCreateProcessW || id == ApiCreateProcessA)
+        return create_process(a, id == ApiCreateProcessW);
+    if (id == ApiGetCommandLineA)
+        return ANSI_ARGUMENTS;
     if (id == ApiGetCommandLineW)
         return ARGUMENTS;
     if (id == ApiGetProcessId && a[0] == ~0ul)

@@ -32,6 +32,7 @@ timeout 20 tests/abandon sharing
 timeout 30 tests/diskviews
 timeout 45 tests/processes
 timeout 45 tests/varmatrix
+timeout 45 tests/workdirs
 timeout 45 tests/dirwalk
 timeout 60 tests/redirected
 timeout 60 tests/redirected filechild

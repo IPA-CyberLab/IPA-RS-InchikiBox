@@ -186,7 +186,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 [PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) から [RTL_USER_PROCESS_PARAMETERS](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の ImagePathName と CommandLine へつなぐ。Linux のディレクトリ名は渡さず仮想の `C:\Inchiki\` を使う。[GetCommandLineW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew) と [GetModuleFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew) から取得できる。親は子のプロセスと初期スレッドを別々に待機・照会・閉鎖できる。子の 32 ビットの終了値を通知し、仲介側が Linux の終了を確認後にプロセスをシグナル状態にする。親が未起動の子を残して終了した場合は待機中の実行プロセスも破棄する。
 
-子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。検索パス、別作業ディレクトリ、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
+子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。検索パス、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
 
 [起動試験](../tests/launch) の ARM64 バイナリで、起動情報の初期化と待機配列作成が MOVI と EXT で停止した。LLVM 18.1.3 の逆アセンブルと別の即値を使うアセンブルで符号化を照合し、[単体試験](../tests/parallel.c) に即値展開、部分レジスターのゼロ化、上書きする元と先が同じ場合を追加した。
 
@@ -392,3 +392,9 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 [FindFirstFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfilew)、[FindNextFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findnextfilew)、[FindClose](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findclose)、[WIN32_FIND_DATAW](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-win32_find_dataw) を参照。[仲介側](../src/folder.h) は対象ディレクトリ直下の一致分だけを最大 4,096 バイトで通知する。[呼出元](../src/find.h) は検索時の複製を最大 8 個保持し、終了時に解放する。列挙順を仮定しない。パターンは * と ?、拡張子の有無を問わない *.* に限定。短い別名、すべての DOS ワイルドカード、別スレッドでの変更中の列挙は未検証。
 
 [GetFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletime)・[SetFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfiletime) は 64 ビットの FILETIME を保持する。作成・書込み・明示設定を扱い、NTFS の更新保留、最終アクセスの遅延、全ビットが 1 の特殊な更新抑制は扱わない。旧保存形式の時刻は未記録なので 0。新形式はファイル長の 0x4000 が時刻あり、0x8000 がディレクトリを示す。パスの後に作成・アクセス・書込み時刻を各 8 バイトで保存する。新しい実装は旧形式を読める。**時刻を記録した保存先は旧実装では開けない**。旧版でも使う保存先は複製してから試す。
+
+### 子プロセスの作業ディレクトリ
+
+2026-12-26 に [CreateProcessA](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa)、[CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) と [GetCommandLineA](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinea) を確認した。ANSI 版は CP932 で受け付け、Unicode 版と共通のプロセス作成処理を通す。GetCommandLineA 用の変換結果は初期化時に独立して用意し、実行イメージの照合に使わない。
+
+作業ディレクトリは親からの継承か明示指定を選ぶ。仲介側は環境ブロック、作業ディレクトリ、起動対象と継承する資源を起動前に照合する。指定先が存在しなければ子にハンドルを渡さない。CREATE_SUSPENDED 中にもディレクトリを保持し、終了時に解放する。指定した 2 本目の PE 以外の検索や Linux への子パスの転送は行わない。
