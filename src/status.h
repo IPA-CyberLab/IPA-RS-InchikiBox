@@ -1,4 +1,4 @@
-// Translation for the status values emitted by the implemented I/O paths.
+// Translation for the status values emitted by the implemented native paths.
 // An unknown status is not evidence that Windows has no conversion for it.
 static u32 dos_status(u32 status) {
     switch (status) {
@@ -14,6 +14,15 @@ static u32 dos_status(u32 status) {
         return 998;
     case 0xc0000008:
         return 6;
+    case 0xc0000017:
+        return 8;
+    case 0xc0000018:
+    case 0xc000009f:
+    case 0xc000002d:
+        return 487;
+    case 0xc000001a:
+    case 0xc0000045:
+    case 0xc00000f2:
     case 0xc000000d:
         return 87;
     case 0xc0000010:

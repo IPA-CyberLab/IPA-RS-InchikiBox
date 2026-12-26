@@ -102,7 +102,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 配布用の生成担当機1台に限り、空のビルド先で `tools/guests`、`tools/dll` と各 `tools/*-probe` を各1回実行します。ソースは [sum.c](tests/sum.c)、[DLLとクライアント](tests/dll)、[ファイル試験](tests/file) ほか各 [tests](tests) 配下です。生成先は `build/` の各サブディレクトリで、固定したSHA-256と照合します。生成済みの試験PEはGit管理下にあり、各セルの試験とCIでは再生成しません。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51973766061 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51975280750 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -269,3 +269,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ### NT のファイル・同期と複数ページの文書
 
 `tools/host && tools/unit` の後で `tests/native-entrypoints`、`tests/stream-io`、`tests/large-files` を実行します。Win32 と NT の同じハンドルへの操作、大きな標準入出力、CPU の異なる PE での再読込を検査します。[4 KiB を超える文書の形式と上限](docs/design.md#4-kib-を超える文書)を確認してください。大きなファイルを含む状態は旧版では読み込めません。
+
+### 仮想メモリを NT と Win32 の両方から操作する
+
+`tools/host && tests/native-entrypoints` で [ntmem](tests/ntmem) の x64 版と ARM64 版を実行できます。現在のプロセスで予約、ページ境界をまたぐ確保、保護変更、解放を両 API 系で交互に実行します。[対象と制限](docs/design.md#nt-と-win32-で共有する仮想メモリ) と [補助 Windows の記録](tests/ntmem/observed.txt) は別に確認できます。

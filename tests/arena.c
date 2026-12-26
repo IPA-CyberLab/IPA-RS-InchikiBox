@@ -140,6 +140,37 @@ static void modify(unsigned a64) {
     }
     CHECK(free_pages(page, 0, Release));
 }
+#define NT(api, ...) native_memory(Api##api, (u64[]){__VA_ARGS__})
+static void native_pages(void) {
+    u64 ptr = STACK, n = STACK + 8;
+    save(ptr, 8, 0);
+    save(n, 8, 1);
+    CHECK(NT(NtAllocateVirtualMemory, 123, ptr, 0, n, Commit, 4) == NtBadHandle);
+    CHECK(NT(NtAllocateVirtualMemory, ~0ul, 0, 0, n, Commit, 4) == NtFault);
+    CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 1, n, Commit, 4) == NtUnsupported);
+    CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Commit, 64) == NtBadProtection);
+    CHECK(!load(ptr, 8) && load(n, 8) == 1 && !virtual_pages[0].owner);
+    save(n, 8, VirtualBytes + 1);
+    CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Reserve, 4) == NtNoMemory);
+    save(n, 8, Page + 2);
+    CHECK(!NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Reserve | Commit, 4));
+    CHECK(load(ptr, 8) == VIRTUAL_BASE && load(n, 8) == Page * 2);
+    save(VIRTUAL_BASE, 4, 123);
+    CHECK(!VM(VirtualFreeEx, 0, VIRTUAL_BASE, 0, Release) && last_error == 6);
+    CHECK(!VM(VirtualProtectEx, 123, VIRTUAL_BASE, 1, 2, STACK + 32) && last_error == 6);
+    CHECK(load(VIRTUAL_BASE, 4) == 123 && virtual_access(0, 1, W));
+    CHECK(NT(NtQueryVirtualMemory, ~0ul, VIRTUAL_BASE, 17, 0, 48, 0) == NtUnsupported);
+    CHECK(NT(NtQueryVirtualMemory, ~0ul, VIRTUAL_BASE, 0, 0, 48, 0) == NtFault);
+    CHECK(NT(NtFreeVirtualMemory, ~0ul, ptr, n, Release) == NtBadParameter);
+    save(n, 8, ~0ul);
+    CHECK(NT(NtFreeVirtualMemory, ~0ul, ptr, n, Decommit) == NtFreeFailed);
+    CHECK(load(VIRTUAL_BASE, 4) == 123);
+    save(n, 8, 0);
+    CHECK(!NT(NtFreeVirtualMemory, ~0ul, ptr, n, Release));
+    CHECK(!virtual_pages[0].owner && !virtual_pages[1].owner);
+    save(n, 8, 0);
+    CHECK(NT(NtFreeVirtualMemory, ~0ul, ptr, n, Release) == NtNoAllocation);
+}
 void boot(long *a) {
     static u8 store[HeapBytes + VirtualBytes];
     pool = store;
@@ -176,7 +207,9 @@ void boot(long *a) {
     CHECK(!allocate_pages(p + 1, 1, Reserve, 4) && last_error == 487);
     CHECK(!allocate_pages(p, ~0ul, Commit, 4));
     CHECK(allocate_pages(p, Page, Commit, 4) == p);
+    save(STACK, 4, 4);
     CHECK(!protect_pages(p, Page * 2, 2, STACK) && virtual_access(0, 1, W));
+    CHECK(load(STACK, 4) == 1);
     CHECK(!protect_pages(p, 1, 64, STACK) && last_error == 87);
     CHECK(!free_pages(p + Page, 0, Release));
     CHECK(!free_pages(p, Page, Release));
@@ -186,6 +219,7 @@ void boot(long *a) {
     CHECK(allocate_pages(0, VirtualBytes, Reserve, 1) == p);
     CHECK(!allocate_pages(0, Page, Commit, 4));
     CHECK(free_pages(p, 0, Release));
+    native_pages();
     regions();
     guard();
     modify(0);

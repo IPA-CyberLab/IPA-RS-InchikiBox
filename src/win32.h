@@ -187,10 +187,14 @@ static void gateway(void) {
     case RegistryCall:
         reg[0] = registry_api(id, a);
         break;
+    case NativeMemoryCall:
     case NativeSyncCall:
     case NativeIoCall: {
         u32 previous = last_error;
-        reg[0] = services[id].group == NativeSyncCall ? native_sync(id, a) : native_file(id, a);
+        if (services[id].group == NativeMemoryCall)
+            reg[0] = native_memory(id, a);
+        else
+            reg[0] = services[id].group == NativeSyncCall ? native_sync(id, a) : native_file(id, a);
         last_error = previous;
         break;
     }

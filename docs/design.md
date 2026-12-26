@@ -494,3 +494,10 @@ Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.micros
 - [同期転送](../src/files.h)は 4096 バイトを超える通常ファイル要求に専用の固定長領域を使う。要求全体の読み込みが完了してから、仲介側でカーソルと内容をまとめて更新する。通常のメッセージや保留中のパイプが使う領域は増やさない。既存のプロセス単位の通信量制限も継続する。要求長と呼び出し回数の合計が残り枠を超えると停止するため、容量いっぱいの 64 KiB を 1 回で送る試験は既定枠では完走できない。
 - [ファイルに対応するセクション](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw) は 1〜65,536 バイト。先頭からの [マッピング](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile) に限る。照会サイズは仮想ページ単位で、アクセスは要求範囲内に限定する。匿名マッピングは 4,096 バイトまで。
 - [状態ファイル](../src/state.h) は 128 KiB のスロット 2 個のまま、4,096 バイト以下は従来の記録形式を維持する。大きいファイルはフラグ 0x6000 の直後にリトルエンディアン 32 ビットの実長を置く。旧実装はこの記録を拒否する。以前の名前と内容が読めること、フラグ矛盾、長さの上限、複数ファイルの合計量を CRC の検査後にも試験する。
+
+## NT と Win32 で共有する仮想メモリ
+
+Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntallocatevirtualmemory)、[NtFreeVirtualMemory](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntfreevirtualmemory)、[NtQueryVirtualMemory](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryvirtualmemory) の呼び出しと [NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) は公開仕様に合わせる。NT の入出力ポインターとサイズは 8 バイト、保護属性は 4 バイト。ホストの仮想アドレスを返さず、ゲスト内のポインターを検査する。
+
+- [NT 側](../src/nativememory.h)と [VirtualAllocEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualallocex) 系は [同じページ表](../src/virtual.h) を使う。対象は現在のプロセスの擬似ハンドル、予約単位は 64 KiB、コミットは 4 KiB。照会は MemoryBasicInformation のみ。ZeroBits の指定、他プロセス、巨大ページ、書き込みと実行の同時許可、予約範囲の分割解放は未対応。ホストのコード実行権限を変更しない。
+- [VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect) の変更範囲に未コミットのページを含むとき、全ページの属性を維持して失敗する。両補助 Windows の観測に基づき、同一予約内では旧保護を受け取る変数に 1 を書く。予約解除、再コミットのゼロ初期化、戻り値、エラー、隣接ページの内容も [自作試験](../tests/ntmem/client.c) で確認する。

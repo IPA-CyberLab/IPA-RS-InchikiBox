@@ -93,8 +93,12 @@ static int protect_pages(u64 addr, u64 bytes, u32 protect, u64 old) {
     if (!page_span(addr, bytes, &first, &end) || end > region_end(first, 0))
         return error(487);
     for (unsigned i = first; i < end; i++)
-        if (!virtual_pages[i].protect)
+        if (!virtual_pages[i].protect) {
+            // A reserved page in the span rejects the entire change. Both
+            // comparison builds write PAGE_NOACCESS to the out parameter.
+            save(old, 4, 1);
             return error(487);
+        }
     save(old, 4, virtual_pages[first].protect);
     for (unsigned i = first; i < end; i++)
         virtual_pages[i].protect = protect;
@@ -196,14 +200,25 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
     encode(info + 40, 4, q.type);
     return 48;
 }
+#include "nativememory.h"
 static u64 virtual_api(unsigned id, const u64 *a) {
+    if (id == ApiVirtualAllocEx || id == ApiVirtualFreeEx || id == ApiVirtualProtectEx ||
+        id == ApiVirtualQueryEx) {
+        if (a[0] != ~0ul)
+            return error(InvalidHandle);
+        a++;
+    }
     switch (id) {
+    case ApiVirtualAllocEx:
     case ApiVirtualAlloc:
         return allocate_pages(a[0], a[1], a[2], a[3]);
+    case ApiVirtualFreeEx:
     case ApiVirtualFree:
         return free_pages(a[0], a[1], a[2]);
+    case ApiVirtualProtectEx:
     case ApiVirtualProtect:
         return protect_pages(a[0], a[1], a[2], a[3]);
+    case ApiVirtualQueryEx:
     case ApiVirtualQuery:
         return query_pages(a[0], a[1], a[2]);
     case ApiGetCurrentProcess:

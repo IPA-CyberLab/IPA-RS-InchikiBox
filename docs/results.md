@@ -1,6 +1,6 @@
 # 検証記録
 
-2026-12-26 UTC、[da386a0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/da386a0f15da63d81143c571221102c6ee37fb0f)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973766061)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
+2026-12-26 UTC、[666f479](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/666f479ee1a398b81b49abc745665df4bf598559)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51975280750)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
 
 ## 実行範囲
 
@@ -9,10 +9,10 @@
 | 物理x86-64 Linux、Kubernetes | 未検証 | 未検証 |
 | 物理ARM64 Linux、Kubernetes | 未検証 | 未検証 |
 | 手元のLinux 4.19.0-gvisor、x86-64、GenuineIntel family 6 model 85 | 44/44 | 44/44 |
-| GitHub Ubuntu 24.04 x86-64 VM、INTEL(R) XEON(R) PLATINUM 8573C | 44/44 | 44/44 |
-| GitHub Ubuntu 24.04 ARM64 VM、implementer 0x41 part 0xd84 | 44/44 | 44/44 |
+| GitHub Ubuntu 24.04 x86-64 VM、AMD EPYC 9V74 80-Core Processor | 44/44 | 44/44 |
+| GitHub Ubuntu 24.04 ARM64 VM、implementer 0x41 part 0xd49 | 44/44 | 44/44 |
 | 日本語版 Windows 11 26H2 26300.10253 | 未検証 | 未検証 |
-| 補助 Windows Server 2025 Datacenter 24H2 26100.34034 en-US x64、AMD EPYC 7763 64-Core Processor | 26/26 | 対象外 |
+| 補助 Windows Server 2025 Datacenter 24H2 26100.34034 en-US x64、AMD EPYC 9V45 96-Core Processor | 26/26 | 対象外 |
 | 補助 Windows 11 Enterprise 25H2 26200.10251 en-US ARM64、Cobalt 100 | 対象外 | 26/26 |
 
 CPUはOSが公開した値です。ベアメタルへのアクセスはなく、物理CPUの同一性は証明できません。Linuxは全セルでホスト向けELFがその場で解釈実行。英語版の補助試験は対象ビルドの合格に算入しません。Windowsは同一ISAのPEを直接起動しました。Linuxの動作経路にWindowsは入りません。クロスビルドは各Linux環境から両アーキテクチャの静的ELFとOCIを生成する試験で、実行件数に含めません。
@@ -28,12 +28,12 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux環境 | ゲスト | 経過 ms | ピークRSS KiB |
 |---|---|---:|---:|
-| 手元 x86-64 | x64 | 10.138 | 3992 |
-| 手元 x86-64 | ARM64 | 19.296 | 3868 |
-| CI x86-64 | x64 | 0.483 | 260 |
-| CI x86-64 | ARM64 | 0.507 | 364 |
-| CI ARM64 | x64 | 0.493 | 328 |
-| CI ARM64 | ARM64 | 0.552 | 328 |
+| 手元 x86-64 | x64 | 15.263 | 5728 |
+| 手元 x86-64 | ARM64 | 14.031 | 5956 |
+| CI x86-64 | x64 | 0.594 | 264 |
+| CI x86-64 | ARM64 | 0.589 | 368 |
+| CI ARM64 | x64 | 0.849 | 332 |
+| CI ARM64 | ARM64 | 0.836 | 332 |
 
 [測定器](../tests/measure.c) はCLIの生成前からwait4完了までのCLOCK_MONOTONICと、rusageのユーザー＋システムCPU時間、ru_maxrssを取得します。RSSはプロセス木の同時合算値ではありません。RSS が 0 と報告された行と取得不能な Windows ピーク値は空欄です。ごく短い実行で CI が報告するピーク値とデスクトップの合算値は測定範囲が異なります。Windowsの時間はProcess.Start前からWaitForExit後までで、Linuxとの差を性能優劣とは解釈できません。
 
@@ -72,17 +72,17 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 22.100 | 21572 /  | 1.480 / 1.838 | 0.701 |
-| 手元 x86-64 | 2 | 40.589 | 53312 /  | 1.296 / 1.637 | 1.168 |
-| CI x86-64 | 1 | 1.206 | 1876 /  | 0.252 / 0.297 | 0.264 |
-| CI x86-64 | 2 | 1.541 | 3752 /  | 0.273 / 0.337 | 0.243 |
-| CI ARM64 | 1 | 0.821 | 1904 /  | 0.131 / 0.141 | 0.122 |
-| CI ARM64 | 2 | 1.125 | 3816 /  | 0.155 / 0.173 | 0.285 |
+| 手元 x86-64 | 1 | 27.627 | 27416 /  | 1.621 / 2.493 | 0.710 |
+| 手元 x86-64 | 2 | 41.050 | 54028 /  | 1.421 / 1.874 | 1.011 |
+| CI x86-64 | 1 | 1.168 | 1896 /  | 0.176 / 0.235 | 0.145 |
+| CI x86-64 | 2 | 1.556 | 3776 /  | 0.213 / 0.237 | 0.222 |
+| CI ARM64 | 1 | 1.495 | 1900 /  | 0.176 / 0.216 | 0.171 |
+| CI ARM64 | 2 | 1.677 | 3780 /  | 0.241 / 0.279 | 0.516 |
 
 | CPU の差分（1・2 セッションの順） | 接続待機 ticks | 操作 ticks | 切断待機 ticks |
 |---|---:|---:|---:|
-| 手元 x86-64 | 0・0 | 22・45 | 0・0 |
-| CI x86-64 | 0・0 | 1・2 | 0・0 |
+| 手元 x86-64 | 0・0 | 27・54 | 0・0 |
+| CI x86-64 | 0・0 | 0・1 | 0・0 |
 | CI ARM64 | 0・0 | 0・0 | 0・0 |
 
 #### 1024 × 384 の日本語メモ「文机」
@@ -91,24 +91,24 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 48.353 | 30364 /  | 6.824 / 8.403 | 2.350 |
-| 手元 x86-64 | 2 | 50.088 | 64596 /  | 8.662 / 11.656 | 6.773 |
-| CI x86-64 | 1 | 5.379 | 8368 /  | 1.007 / 1.293 | 0.570 |
-| CI x86-64 | 2 | 8.112 | 16764 /  | 1.233 / 1.800 | 1.206 |
-| CI ARM64 | 1 | 3.667 | 8356 /  | 0.587 / 0.913 | 0.423 |
-| CI ARM64 | 2 | 4.409 | 16716 /  | 0.755 / 1.021 | 0.920 |
+| 手元 x86-64 | 1 | 40.065 | 33048 /  | 6.122 / 7.351 | 1.811 |
+| 手元 x86-64 | 2 | 44.261 | 64180 /  | 7.084 / 14.349 | 4.057 |
+| CI x86-64 | 1 | 5.098 | 8456 /  | 0.756 / 0.840 | 0.363 |
+| CI x86-64 | 2 | 7.265 | 16880 /  | 0.893 / 1.343 | 0.640 |
+| CI ARM64 | 1 | 5.115 | 8336 /  | 0.878 / 1.150 | 0.321 |
+| CI ARM64 | 2 | 6.111 | 16680 /  | 0.979 / 1.232 | 0.895 |
 
 | CPU の差分（1・2 セッションの順） | 接続待機 ticks | 操作 ticks | 切断待機 ticks |
 |---|---:|---:|---:|
-| 手元 x86-64 | 0・0 | 25・52 | 0・0 |
-| CI x86-64 | 0・0 | 1・2 | 0・0 |
-| CI ARM64 | 0・0 | 0・0 | 0・0 |
+| 手元 x86-64 | 0・0 | 21・42 | 0・0 |
+| CI x86-64 | 0・0 | 0・1 | 0・0 |
+| CI ARM64 | 0・0 | 1・0 | 0・0 |
 
 `tools/host && tools/unit && tools/profile && tools/profile --folio` で再現できます。[検査器](../tests/profile.c) が起動前から両領域の初期画素を受け取るまで、各イベントの送信から応答フレームの確認まで、再接続開始から全セッションの直近画面受領までを単調時計で測ります。同時操作時は読み出す順を交互に変えます。通信は同じホスト内です。端末描画や外部ネットワークの遅延を含みません。
 
 CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセスで [/proc/PID/stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) の utime と stime の合計差分を取り、[AT_CLKTCK](https://man7.org/linux/man-pages/man3/getauxval.3.html) と共に記録します。接続中と切断中の待機は各約 500 ms。今回は 1 tick が 10 ms なので微小な CPU 使用量や短い区間の比率は評価できません。初期表示までの CPU 時間は空欄です。
 
-メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ダンプ保護で読めないプロセスは VmRSS を使い、セッションの PSS 欄は空にします。ピーク値と区別してください。手元の gVisor と CI のカーネルの報告値には大きな差があります。`gh run view 51973766061 --log | tools/profile-log --folio` でホスト別の重複や欠落も検査できます。
+メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ダンプ保護で読めないプロセスは VmRSS を使い、セッションの PSS 欄は空にします。ピーク値と区別してください。手元の gVisor と CI のカーネルの報告値には大きな差があります。`gh run view 51975280750 --log | tools/profile-log --folio` でホスト別の重複や欠落も検査できます。
 
 ### クリップボードの比較で検出した差
 
@@ -435,3 +435,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### セッションに保存した 16,513 バイトの文書
 
 [c2ea4c3 の補助 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973956989) で両 CPU とも 1 回目に同じ長さのファイルを 2 件確認、2 回目の起動で照合して削除した。手元では初めに両 PE が 12,293 バイトの WriteFile で終了値 10 になった。実装後、[tests/large-files](../tests/large-files) で両 PE の書込側 × 読込側の 4 組すべてを 2 往復し、途中の NT 書き込み、マップ中の別ファイルの拡張、元ファイルと控えの全バイト、切り詰めと再拡張、終了後の削除を照合した。保存形式ごとの破損は [tests/dirwalk](../tests/dirwalk)、容量超過は [tests/contents.c](../tests/contents.c) に含めた。
+
+### インストール先からのデスクトップ起動
+
+[666f479](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51975280750) で手元と両 Linux CI が [同じ 2 本のインストーラー](../tests/package/SHA256SUMS) を実行しました。既存ファイルを残す処理、インストール失敗時の取り消し、再実行と削除を両補助 Windows でも確認しました。Linux では CRC を付け直した 1 バイトの変更による起動拒否、保存先からの同時起動、[左右 2 配置の計 48 枚](../tests/folio/frames.sha256)、再起動と削除後の 2 文書の内容も確認しました。Windows での画素比較は未検証です。
+
+[dfecd9b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51975721079) で両 Linux CI が Pod 設定から取り出したインストーラーの両版で初期化と再開を検査しました。Pod の稼働は未検証です。
