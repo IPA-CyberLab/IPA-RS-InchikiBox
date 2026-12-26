@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+(cd tests/dll && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    out=build/regions/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/regions.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/dll/regions.c -o "$out/regions.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for name in math regions; do
+        llvm-dlltool -m "$m" -d "tests/dll/$name.def" -l "$out/$name.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/regions.exe" "$out"/{regions.obj,math.lib,regions.lib}
+done
+(cd build/regions && sha256sum */regions.exe >REGIONS.sha256)
+cmp tests/dll/REGIONS.sha256 build/regions/REGIONS.sha256

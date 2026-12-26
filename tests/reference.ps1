@@ -19,7 +19,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','regions','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
@@ -34,16 +34,18 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
         $name = "$guest/family.exe"
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
-    if ($opt -in 'dll','modules') {
-        $folder = "tests/$opt"
-        $name = "$guest/client.exe"
-        $lib = if ($opt -eq 'dll') { "$guest/math.dll" } else { "$guest/ibhelper.dll" }
+    $manifest = 'SHA256SUMS'
+    if ($opt -in 'dll','regions','modules') {
+        $folder = if ($opt -eq 'modules') { 'tests/modules' } else { 'tests/dll' }
+        $name = if ($opt -eq 'regions') { "$guest/regions.exe" } else { "$guest/client.exe" }
+        if ($opt -eq 'regions') { $manifest = 'REGIONS.sha256' }
+        $lib = if ($opt -eq 'modules') { "$guest/ibhelper.dll" } else { "$guest/math.dll" }
         $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
     $path = (Resolve-Path "$folder/$name").Path
     $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
+    if ((Get-Content "$folder/$manifest") -cnotcontains "$hash  $name") { throw $name }
     $rules = @()
     try {
         foreach ($direction in 'Outbound','Inbound') {
@@ -92,7 +94,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             }
             continue
         }
-        if ($opt -in 'origin','pipeinfo','guard') {
+        if ($opt -in 'origin','pipeinfo','guard','regions') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -104,6 +106,11 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                 $p.StandardOutput.BaseStream.CopyTo($memory)
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "$opt step $($p.ExitCode)" }
                 $raw = $memory.ToArray()
+                if ($opt -eq "regions") {
+                    $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
+                    Write-Host "$guest regions $hash dll=$libhash record=[$report]"
+                    continue
+                }
                 if ($opt -eq "guard") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest guard $hash record=[$report]"
