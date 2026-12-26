@@ -16,7 +16,7 @@ typedef struct {
     u32 offset, size, span;
     u8 kind, locks, owned;
 } Block;
-static u8 pool[HeapBytes];
+static u8 *pool;
 static Block blocks[MaxBlocks];
 static unsigned block_count;
 static Block *containing(u64 off) {
@@ -38,7 +38,7 @@ typedef struct {
     u8 initial, protect;
 } VirtualPage;
 static VirtualPage virtual_pages[VirtualPages];
-static u8 private_bytes[VirtualBytes];
+static u8 *private_bytes;
 static unsigned virtual_mode(unsigned protect) {
     switch (protect) {
     case 2:

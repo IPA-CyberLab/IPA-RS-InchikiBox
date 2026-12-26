@@ -71,6 +71,9 @@ static void modify(unsigned a64) {
     CHECK(free_pages(page, 0, Release));
 }
 void boot(long *a) {
+    static u8 store[HeapBytes + VirtualBytes];
+    pool = store;
+    private_bytes = pool + HeapBytes;
     if (a[0] == 2)
         denied(*(char *)a[2]);
     u64 h = PROCESS_HEAP;

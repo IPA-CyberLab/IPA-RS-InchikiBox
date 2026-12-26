@@ -89,6 +89,10 @@ void boot(long *args) {
     read_blob(&program, &exe, files[pair ? 1 : 0]);
     if (pair || count == 2)
         read_blob(&dependency, &library, files[pair ? 2 : 1]);
+    // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
+    // large, optional arenas in untouched private anonymous pages instead.
+    pool = reserve(HeapBytes + VirtualBytes);
+    private_bytes = pool + HeapBytes;
     unsigned slot = isolate(pair ? 2 : 1);
     if (slot)
         exe.bytes = library.bytes;
