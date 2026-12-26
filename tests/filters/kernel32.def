@@ -1,0 +1,20 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetLastError
+SetLastError
+SetUnhandledExceptionFilter
+AddVectoredExceptionHandler
+RemoveVectoredExceptionHandler
+AddVectoredContinueHandler
+RemoveVectoredContinueHandler
+RaiseException
+GetErrorMode
+SetErrorMode
+SetThreadErrorMode
+GetThreadErrorMode
+CreateThread
+CloseHandle
+WaitForSingleObject
