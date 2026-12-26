@@ -2,13 +2,15 @@
 set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
-    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete) ;; *) exit 2 ;; esac
+    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete|inforights|infoheld) ;; *) exit 2 ;; esac
+    extra=()
+    if [[ $suite == infoheld ]]; then extra+=(-Wno-unused-function); fi
     dest=build/$suite
     mkdir -p "$dest"
     for arch in x86_64 aarch64; do
         out=$dest/$arch
         [[ ! -e $out.exe ]]
-        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror "${extra[@]}" -ffreestanding -nostdinc \
             -fno-stack-protector -c "tests/$suite/client.c" -o "$out.obj"
         m=i386:x86-64
         if [[ $arch == aarch64 ]]; then m=arm64; fi
