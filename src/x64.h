@@ -54,8 +54,12 @@ static void push(u64 x) {
     reg[4] -= 8;
     save(reg[4], 8, x);
 }
+#include "sse.h"
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
+    int locked = op == 0xf0, rep = op == 0xf3;
+    if (locked || rep)
+        op = fetch(1);
     int gs = op == 0x65;
     if (gs)
         op = fetch(1);
@@ -67,6 +71,15 @@ static void step_x64(void) {
         op = fetch(1);
     }
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
+    if (locked && (gs || (op != 0x0f && op != 0x01 && op != 0x29 && op != 0x31 && op != 0x80 &&
+                          op != 0x81 && op != 0x83 && op != 0x87 && op != 0xfe && op != 0xff)))
+        fail("unsupported x64 LOCK opcode", op);
+    if (rep && (op != 0x0f || word || gs))
+        fail("unsupported x64 REP opcode", op);
+    if (!locked && !gs && (word || rep) && op == 0x0f) {
+        sse(fetch(1), word ? 0x66 : 0xf3, rex);
+        return;
+    }
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
     if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
@@ -100,6 +113,19 @@ static void step_x64(void) {
     }
     if (op == 0x0f)
         op = 256 + fetch(1);
+    if (locked && op >= 256 && op != 0x1c1 && op != 0x1b1)
+        fail("unsupported x64 LOCK extension", op);
+    if (op == 0x1ae) {
+        unsigned fence = fetch(1);
+        if (fence != 0xe8 && fence != 0xf0 && fence != 0xf8)
+            fail("unsupported x64 fence", fence);
+        // LFENCE/MFENCE/SFENCE: every memory operation has already retired.
+        return;
+    }
+    if (op == 0x110 || op == 0x111 || op == 0x128 || op == 0x129 || (op >= 0x154 && op <= 0x157)) {
+        sse(op - 256, 0, rex);
+        return;
+    }
     if ((op & ~15u) == 0x70 || (op & ~15u) == 0x180 || op == 0xeb || op == 0xe9 || op == 0xe8) {
         int short_form = op == 0xeb || (op & ~15u) == 0x70;
         u64 disp = short_form ? sext(fetch(1), 8) : sext(fetch(4), 32);
@@ -147,8 +173,9 @@ static void step_x64(void) {
         case 0xf7:
         case 0xfe:
         case 0xff:
-        case 0x157:
-        case 0x111:
+        case 0x87:
+        case 0x1b1:
+        case 0x1c1:
         case 0x1b6:
         case 0x1b7:
             break;
@@ -163,20 +190,9 @@ static void step_x64(void) {
             fail("unsupported GS register form", op);
         dst.addr += TEB;
     }
-    if (op == 0x157 || op == 0x111) {
-        if (dst.rip)
-            dst.addr += pc;
-        if (op == 0x157 && dst.memory && dst.addr % 16)
-            fail("unaligned XORPS", dst.addr);
-        u8 *other = dst.memory ? access_at(dst.addr, 16, op == 0x157 ? R : W) : vectors[dst.id];
-        for (unsigned i = 0; i < 16; i++) {
-            if (op == 0x157)
-                vectors[src][i] ^= other[i];
-            else
-                other[i] = vectors[src][i];
-        }
-        return;
-    }
+    if (locked && (!dst.memory || ((op == 0xff || op == 0xfe) && ext > 1) ||
+                   ((op == 0x80 || op == 0x81 || op == 0x83) && ext == 7)))
+        fail("invalid x64 LOCK target", op);
     int setcc = (op & ~15u) == 0x190;
     if (op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a || op == 0xc6 ||
         op == 0xfe || setcc)
@@ -213,6 +229,25 @@ static void step_x64(void) {
     }
     unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
     u64 lhs = dst.memory ? load(dst.addr, width) : getreg(dst.id, width);
+    // One instruction is indivisible in the interpreter. No shared host
+    // mapping exists, and scheduling is permitted only between instructions.
+    if (op == 0x87 || op == 0x1c1) {
+        u64 next = op == 0x87 ? rhs : arithmetic(lhs, rhs, w, 0, 1);
+        setreg(src, w, lhs);
+        put(dst, w, next);
+        return;
+    }
+    if (op == 0x1b1) {
+        arithmetic(reg[0], lhs, w, 1, 1);
+        if (zero)
+            put(dst, w, rhs);
+        else {
+            if (dst.memory)
+                put(dst, w, lhs); // CMPXCHG requires write access even on a mismatch.
+            setreg(0, w, lhs);
+        }
+        return;
+    }
     if (op == 0xf7 && ext == 0) {
         arithmetic(lhs & rhs, 0, w, 0, 1);
         return;

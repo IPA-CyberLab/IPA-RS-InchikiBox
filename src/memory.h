@@ -16,8 +16,13 @@ static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
 static int arm;
 static u8 vectors[32][16];
+static u64 reservation;
+static unsigned exclusive_bytes;
 #include "encoding.h"
 static u8 *access_at(u64 addr, u64 n, int mode) {
+    if (exclusive_bytes && (mode & W) && n && addr < reservation + exclusive_bytes &&
+        (addr >= reservation || reservation - addr < n))
+        exclusive_bytes = 0;
     u64 off = addr - STACK;
     if (!(mode & X) && off < StackSize && n <= StackSize - off)
         return stack + off;

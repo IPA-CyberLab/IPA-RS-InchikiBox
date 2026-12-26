@@ -6,11 +6,11 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat build/profile build/arena build/kana build/bits build/keys
+tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat build/profile build/arena build/kana build/bits build/keys build/lanes
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
-for name in nls tls alloc; do
+for name in nls tls alloc parallel; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/$name/$guest.exe"; done
 done

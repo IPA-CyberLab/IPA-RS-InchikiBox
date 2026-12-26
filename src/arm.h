@@ -17,6 +17,7 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
         return (sext(v, bits) >> amount) & mask(w);
     return ((v >> amount) | (v << (bits - amount))) & mask(w);
 }
+#include "neon.h"
 static void step_arm(void) {
     if (pc & 3)
         fail("unaligned A64 PC", pc);
@@ -27,6 +28,47 @@ static void step_arm(void) {
     unsigned w = op >> 31 ? 8 : 4;
     u64 a = zr(n), b = zr(m), result;
     int sp = 0;
+    if ((op & 0xfffff0ffu) == 0xd503305fu) {
+        exclusive_bytes = 0; // CLREX
+        return;
+    }
+    if ((op & 0xfffff0ffu) == 0xd50330bfu && (op & 0x300)) {
+        // DMB. All reads and writes already occur in program order.
+        return;
+    }
+    u32 atomic = op & 0x3ffffc00;
+    if (atomic == 0x08dffc00 || atomic == 0x089ffc00 || atomic == 0x085f7c00 ||
+        atomic == 0x085ffc00 || (op & 0x3fe07c00) == 0x08007c00) {
+        unsigned bytes = 1u << (op >> 30);
+        u64 addr = reg[n];
+        if (addr % bytes || (n == 31 && (addr & 15)))
+            fail("unaligned A64 atomic", addr);
+        if (op & (1u << 22)) {
+            u64 value = load(addr, bytes);
+            if (d != 31)
+                reg[d] = value;
+            if (atomic != 0x08dffc00) {
+                reservation = addr;
+                exclusive_bytes = bytes;
+            }
+        } else if (atomic == 0x089ffc00)
+            save(addr, bytes, zr(d));
+        else {
+            if (m == d || (m == n && n != 31))
+                fail("A64 exclusive register overlap", op);
+            int success = exclusive_bytes == bytes && reservation == addr;
+            exclusive_bytes = 0;
+            if (success)
+                save(addr, bytes, zr(d));
+            if (m != 31)
+                reg[m] = !success;
+        }
+        return;
+    }
+    if (((op >> 25) & 7) == 7 || (op & 0x3f000000) == 0x3d000000) {
+        if (neon(op, d, n, m))
+            return;
+    }
     if ((op & 0x7c000000) == 0x14000000) {
         if (op >> 31)
             reg[30] = pc;
@@ -166,12 +208,12 @@ static void step_arm(void) {
             carry = 0;
         }
         sp = kind != 3;
-    } else if ((op & 0xffc00000) == 0xfd400000) {
-        encode(vectors[d], 8, load(reg[n] + 8 * ((op >> 10) & 4095), 8));
+    } else if ((op & 0xfffffc00) == 0x1e270000 || (op & 0xfffffc00) == 0x9e670000) {
+        encode(vectors[d], 8, a & mask(w));
         encode(vectors[d] + 8, 8, 0);
         return;
-    } else if ((op & 0xfffffc00) == 0x9e660000) {
-        result = decode(vectors[n], 8);
+    } else if ((op & 0xfffffc00) == 0x9e660000 || (op & 0xfffffc00) == 0x1e260000) {
+        result = decode(vectors[n], w);
     } else if ((op & 0x3fe00410) == 0x3a400000) {
         if (condition((op >> 12) & 15)) {
             arithmetic(a, (op & 0x800) ? m : b, w, (op >> 30) & 1, 1);
