@@ -20,6 +20,7 @@ static _Noreturn void fail(const char *s, u64 n) {
 #include "../src/nls.h"
 #include "../src/modules.h"
 #include "../src/versioninfo.h"
+#include "../src/osversion.h"
 #include "../src/virtual.h"
 #include "../src/platform.h"
 #include "../src/x64.h"
@@ -328,12 +329,94 @@ static void version_layout(void) {
     bytes[92] = 31;
     CHECK(!version_root(bytes, 124, &root));
 }
+#define ROOT_START "<assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>"
+#define ROOT_END "</assembly>"
+#define COMPAT_NS "urn:schemas-microsoft-com:compatibility.v1"
+#define APPS "<compatibility xmlns='" COMPAT_NS "'><application>"
+#define END_APPS "</application></compatibility>"
+#define CURRENT "{8E0f7A12-bfb3-4fe8-B9A5-48fd50a15a9a}"
+#define WIN81 "{1f676c76-80e1-4239-95bb-83d0f6d0da78}"
+#define AS_INVOKER(level, ui)                                                                      \
+    "<trustInfo xmlns='urn:schemas-microsoft-com:asm.v3'><security>"                               \
+    "<requestedPrivileges><requestedExecutionLevel level='" level "' uiAccess='" ui "'/>"          \
+    "</requestedPrivileges></security></trustInfo>"
+#define XML(s) xml_profile((const u8 *)(s), sizeof(s) - 1)
+static void manifests(void) {
+    CHECK(XML(ROOT_START ROOT_END) == LegacyApps);
+    CHECK(XML(ROOT_START "<!--" APPS "<supportedOS Id='" CURRENT "'/>" END_APPS "-->"
+                         "<description>日本語" CURRENT "</description>"
+                         "<assemblyIdentity name='" CURRENT
+                         "' version='1.0.0.0'/>" ROOT_END) == LegacyApps);
+    CHECK(XML("\xef\xbb\xbf<?xml version='1.0' standalone='yes'?>\n" ROOT_START APPS
+              "<supportedOS Id='" WIN81 "'/>" END_APPS AS_INVOKER("asInvoker", "false")
+                  ROOT_END) == Windows81Apps);
+    CHECK(XML(ROOT_START "<c:compatibility xmlns:c='" COMPAT_NS "'><c:application>"
+                         "<c:supportedOS Id='" CURRENT "'/><c:supportedOS Id='" WIN81 "'/>"
+                         "</c:application></c:compatibility>" ROOT_END) == Windows11Apps);
+    CHECK(XML(ROOT_START APPS "<supportedOS Id='" CURRENT
+                              "' xmlns='unexpected'/>" END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START "<supportedOS Id='" CURRENT "'/>" ROOT_END) < 0);
+    CHECK(XML(ROOT_START APPS "<supportedOS Id='" CURRENT "' Id='" WIN81 "'/>" END_APPS ROOT_END) <
+          0);
+    CHECK(XML(ROOT_START APPS "<supportedOS Id='not a GUID'/>" END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START APPS END_APPS APPS END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START AS_INVOKER("requireAdministrator", "false") ROOT_END) < 0);
+    CHECK(XML(ROOT_START AS_INVOKER("asInvoker", "true") ROOT_END) < 0);
+    CHECK(XML(ROOT_START ROOT_END ROOT_START ROOT_END) < 0);
+    CHECK(XML(ROOT_START "<description></assembly>") < 0);
+    CHECK(XML(ROOT_START "<description>\xc0\x80</description>" ROOT_END) < 0);
+    CHECK(XML(ROOT_START "<description>&user;</description>" ROOT_END) < 0);
+    CHECK(XML(ROOT_START "<!--a--b-->" ROOT_END) < 0);
+    CHECK(XML(ROOT_START ROOT_END "\0") < 0);
+    CHECK(XML("<?xml version='1.0' encoding='utf-16'?>" ROOT_START ROOT_END) < 0);
+    CHECK(XML("<!DOCTYPE assembly SYSTEM 'elsewhere'>" ROOT_START ROOT_END) < 0);
+    CHECK(XML("<a:assembly manifestVersion='1.0'/>") < 0);
+    CHECK(xml_profile(0, 65537) < 0);
+    static const u8 manifest[] =
+        ROOT_START APPS "<supportedOS Id='" CURRENT "'/>" END_APPS ROOT_END;
+    for (unsigned i = 0; i < sizeof manifest - 1; i++)
+        CHECK(xml_profile(manifest, i) < 0);
+}
+#define OS_API(f, ...) os_version_api(Api##f, (u64[]){__VA_ARGS__, 0, 0, 0})
+static void os_api_checks(void) {
+    CHECK(!OS_API(GetVersionExW, 0) && last_error == 87);
+    CHECK(OS_API(RtlGetVersion, 0) == NtFault);
+    CHECK(OS_API(RtlVerifyVersionInfo, 0, 1, 0) == NtFault && last_error == 87);
+    app_level = LegacyApps;
+    CHECK(OS_API(GetVersion, 0) == (6u | (2u << 8) | (9200u << 16)));
+    app_level = Windows81Apps;
+    CHECK(OS_API(GetVersion, 0) == (6u | (3u << 8) | (9600u << 16)));
+    app_level = Windows11Apps;
+    CHECK(OS_API(GetVersion, 0) == (10u | (26300u << 16)));
+    save(STACK, 4, 284);
+    save(STACK + 282, 2, 0x1234);
+    CHECK(!OS_API(RtlGetVersion, STACK) && load(STACK + 282, 2) == 0x1201);
+    CHECK(OS_API(GetVersionExW, STACK) && load(STACK + 282, 2) == 1);
+    u64 all = 0;
+    for (unsigned field = 1; field <= 128; field *= 2)
+        all = OS_API(VerSetConditionMask, all, field, field == 64 ? 6 : 1);
+    CHECK(OS_API(VerifyVersionInfoW, STACK, 255, all));
+    save(STACK + 12, 4, 26301);
+    CHECK(!OS_API(VerifyVersionInfoW, STACK, 255, all) && last_error == 1150);
+    CHECK(!OS_API(RtlVerifyVersionInfo, STACK, 251, all) && last_error == 1150);
+    save(STACK + 276, 2, 1);
+    CHECK(OS_API(RtlVerifyVersionInfo, STACK, 51, all) == NtVersionMismatch);
+    save(STACK + 4, 4, 9);
+    u64 ge = 0;
+    for (unsigned field = 1; field <= 32; field *= 2)
+        ge = OS_API(VerSetConditionMask, ge, field, 3);
+    CHECK(!OS_API(RtlVerifyVersionInfo, STACK, 51, ge));
+    CHECK(OS_API(RtlVerifyVersionInfo, STACK, 55, ge) == NtVersionMismatch);
+    app_level = LegacyApps;
+}
 void boot(void) {
+    manifests();
     version_layout();
     system_bytes = storage;
     build_system_image = populate_system;
     for (arm = 0; arm <= 1; arm++) {
         system_profile();
+        os_api_checks();
         for (unsigned i = 1; i < SystemLimit; i++)
             if (i != NtKernel)
                 check_table(i);

@@ -68,6 +68,22 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "platform.h"
 #include "resources.h"
 #include "version.h"
+#include "osversion.h"
+static void detect_compatibility(void) {
+    if (!exe.size[2])
+        return;
+    ResourceKey type = {.number = 24}, name = {.number = 1};
+    u32 saved = last_error;
+    const u8 *entry = resource_info(&exe, &type, &name, 0);
+    last_error = saved;
+    if (entry) {
+        u32 rva = decode(entry, 4);
+        int level = xml_profile(exe.bytes + rva, decode(entry + 4, 4));
+        if (level < 0)
+            fail("unsupported or invalid application manifest", rva);
+        app_level = level;
+    }
+}
 static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
     if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
@@ -174,6 +190,9 @@ static void gateway(void) {
         break;
     case ServiceCall:
         reg[0] = service_api(id, a);
+        break;
+    case OsVersionCall:
+        reg[0] = os_version_api(id, a);
         break;
     case VersionCall:
         reg[0] = version_api(id, a);

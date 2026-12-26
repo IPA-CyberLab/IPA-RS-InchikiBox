@@ -206,6 +206,10 @@ static void x64_nop(unsigned rex) {
     Operand ignored;
     modrm(byte, rex, &ignored); // consume displacement, never read the operand
 }
+static int bit_string(unsigned op) {
+    // BT, BTS, BTR and BTC with a register or immediate bit index.
+    return (op & ~0x18u) == 0x1a3 || op == 0x1ba;
+}
 static void step_x64(void) {
     unsigned op = FETCH(1), rex = 0;
     if (op == 0xcc) {
@@ -244,13 +248,15 @@ static void step_x64(void) {
     }
     if ((rep || repne) && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
-    if (!locked && !gs && (word || rep || repne) && op == 0x0f) {
+    if (!gs && (word || rep || repne) && op == 0x0f) {
         unsigned second = FETCH(1);
+        if (locked && !bit_string(0x100 + second))
+            fail("unsupported x64 LOCK extension", second);
         if (word && second == 0x1f) {
             x64_nop(rex);
             return;
         }
-        if (word && (second == 0xa3 || second == 0xba)) {
+        if (word && bit_string(0x100 + second)) {
             word = !(rex & 8);
             op = 0x100 + second;
         } else if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
@@ -288,7 +294,7 @@ static void step_x64(void) {
                              op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
                              op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
                              op != 0x99 && op != 0x1be && op != 0x1b6 && op != 0x63 &&
-                             op != 0x1a3 && op != 0x1ba && (op < 0xb8 || op > 0xbf))))
+                             !bit_string(op) && (op < 0xb8 || op > 0xbf))))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -330,7 +336,7 @@ static void step_x64(void) {
     }
     if (op == 0x0f)
         op = 256 + FETCH(1);
-    if (locked && op >= 256 && op != 0x1c1 && op != 0x1b1)
+    if (locked && op >= 256 && op != 0x1c1 && op != 0x1b1 && !bit_string(op))
         fail("unsupported x64 LOCK extension", op);
     if (op == 0x11f) {
         x64_nop(rex);
@@ -383,6 +389,9 @@ static void step_x64(void) {
         case 0xd2:
         case 0xd3:
         case 0x1a3:
+        case 0x1ab:
+        case 0x1b3:
+        case 0x1bb:
         case 0x1ba:
         case 0xf6:
         case 0xf7:
@@ -411,7 +420,10 @@ static void step_x64(void) {
             fail("unsupported GS register form", op);
         dst.addr += TEB;
     }
-    if (locked && (!dst.memory || ((op == 0xff || op == 0xfe) && ext > 1) ||
+    unsigned bit = op == 0x1ba ? ext : (op >> 3) & 7;
+    int modifying_bit = bit_string(op) && bit > 4;
+    if (locked && (!dst.memory || (bit_string(op) && !modifying_bit) ||
+                   ((op == 0xff || op == 0xfe) && ext > 1) ||
                    ((op == 0xf6 || op == 0xf7) && ext != 2 && ext != 3) ||
                    ((op == 0x80 || op == 0x81 || op == 0x83) && ext == 7)))
         fail("invalid x64 LOCK target", op);
@@ -434,13 +446,13 @@ static void step_x64(void) {
     if (op == 0x81 || op == 0x69 || op == 0xc7 || (op == 0xf7 && ext == 0))
         rhs = word ? FETCH(2) : sext(FETCH(4), 32);
     if (op == 0x1ba) {
-        if (ext != 4)
+        if (ext < 4)
             fail("unsupported x64 bit operation", ext);
         rhs = FETCH(1);
     }
     if (dst.rip)
         dst.addr += pc;
-    if (op == 0x1a3 && dst.memory) {
+    if (bit_string(op) && op != 0x1ba && dst.memory) {
         // The register names a signed bit offset in a memory bit string.
         // Select the containing operand before checking guest permissions.
         u64 offset = sext(rhs & ~(w * 8ul - 1), w * 8);
@@ -469,10 +481,10 @@ static void step_x64(void) {
     if (dst.memory) {
         // Preflight both accesses for an RMW before it mutates flags, a
         // source register or a shared view, including failed CMPXCHG.
-        int writes = alu_store || (group && ext != 7) || op == 0x87 || op == 0x1b1 || op == 0x1c1 ||
-                     ((op == 0xf6 || op == 0xf7) && (ext == 2 || ext == 3)) || op == 0xc0 ||
-                     op == 0xc1 || (op >= 0xd0 && op <= 0xd3) ||
-                     ((op == 0xff || op == 0xfe) && ext <= 1);
+        int writes =
+            modifying_bit || alu_store || (group && ext != 7) || op == 0x87 || op == 0x1b1 ||
+            op == 0x1c1 || ((op == 0xf6 || op == 0xf7) && (ext == 2 || ext == 3)) || op == 0xc0 ||
+            op == 0xc1 || (op >= 0xd0 && op <= 0xd3) || ((op == 0xff || op == 0xfe) && ext <= 1);
         const u8 *p = cpu_access(dst.addr, width, writes ? R | W : R);
         if (!p)
             return;
@@ -519,8 +531,11 @@ static void step_x64(void) {
             x64_divide(w, ext == 7, lhs);
         return;
     }
-    if (op == 0x1a3 || op == 0x1ba) {
-        carry = (lhs >> (rhs & (w * 8 - 1))) & 1;
+    if (bit_string(op)) {
+        u64 mask = 1ul << (rhs & (w * 8 - 1));
+        carry = !!(lhs & mask);
+        if (modifying_bit)
+            put(dst, w, bit == 5 ? lhs | mask : bit == 6 ? lhs & ~mask : lhs ^ mask);
         return;
     }
     if (op == 0xc0 || op == 0xc1 || (op >= 0xd0 && op <= 0xd3)) {

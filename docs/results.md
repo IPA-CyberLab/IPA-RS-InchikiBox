@@ -482,3 +482,17 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [80b6e3b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983221662) の両 Windows 補助機は [18 種類のサイズと 5 種類の検索パス](../tests/versionbounds/observed.txt) でも一致。手元では短縮されたサイズだけを有効と考えていたため、128 バイトのバッファーの 61〜92 バイト目に差が出ました。値を持たない親項目には終端 NUL のアドレスが返ります。
 
 [6ed0e57](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983579960) と [d3a3ef0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983701136) で、書き込みと成功の境界はそれぞれ 92 と 96 バイトでした。両補助機と手元で 0〜132 バイトの [81 項目](../tests/versionedge/observed.txt) および異なる長さ 4 組の [全 384 バイト](../tests/versionbytes/observed.txt) が一致しました。`tests/native-entrypoints` で再現できます。
+
+### アプリの宣言で変わる版番号
+
+[b0bcb37](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983931610) で、Windows Server x64 はビルド 26100、Windows 11 ARM64 は 26200 を返しました。製品種別は順に 3 と 1、スイートは 400 と 256。各機で版の比較、サービスパック、戻り値と最終エラーも検査します。実際の OS に依存する値は [Win32_OperatingSystem](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) から独立に取得します。
+
+| EXE の宣言 | 補助 Windows の GetVersionExW | ランタイム | ランタイムの RtlGetVersion |
+|---|---|---|---|
+| [対応宣言なし](../tests/osversion/classic.txt) | 6.2.9200 | 6.2.9200 | 10.0.26300 |
+| [8.1](../tests/vercheck/observed.txt) | 6.3.9600 | 6.3.9600 | 10.0.26300 |
+| [10 と 11](../tests/osversion/current.txt) | 10.0.26100 と 10.0.26200 | 10.0.26300 | 10.0.26300 |
+
+[2be2117](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51984469115) で、283 バイトと申告した十分な領域に対し、Win32 は書かずにエラー 122、NT は基本項目だけを書きました。文字列末尾の余白と予約バイトの差も検査しています。[1504cc3](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51984765444) は [31 組の比較と条件ビット](../tests/vermasks/client.c) が対象です。厳密な日本語版の結果は未検証です。
+
+[caf1a8e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985033716) の手動マスク、[a715d07](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985347790) の API 出力を使う比較は各 384 通り。[1baa5d7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985450088) では単一フィールドを変えました。これらの x64 補助 Windows と手元の両 PE で出力が一致しました。

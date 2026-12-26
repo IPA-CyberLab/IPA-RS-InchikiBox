@@ -84,6 +84,47 @@ static void bit_test(void) {
     one(0x08a30f, 3);
     CHECK(!carry);
 }
+static void modify_bits(void) {
+    // The x64 build of verorder sets a distinct result bit per condition.
+    reg[12] = 37;
+    reg[7] = 0xffffffff00000000ul;
+    zero = 1;
+    one(0xe7ab0f44, 4); // bts edi,r12d
+    CHECK(!carry && reg[7] == 32 && zero);
+    one(0xe7ab0f44, 4);
+    CHECK(carry && reg[7] == 32 && zero);
+    one(0xe7b30f44, 4);
+    CHECK(carry && !reg[7]);
+    one(0xe7bb0f44, 4);
+    CHECK(!carry && reg[7] == 32);
+    reg[0] = ~0ul;
+    one(0x1ff0ba0f66ul, 5); // btr ax,31
+    CHECK(carry && reg[0] == (~0ul ^ 0x8000));
+    one(0x7ff8ba0f48ul, 5); // btc rax,127
+    CHECK(carry && reg[0] == (0x7ffffffffffffffful ^ 0x8000));
+    reg[0] = STACK + 32;
+    save(STACK + 24, 8, 0);
+    save(STACK + 32, 8, 0);
+    save(STACK + 40, 8, 0);
+    reg[1] = ~0ul;
+    one(0x08ab0f48f0ul, 5);
+    CHECK(!carry && load(STACK + 24, 8) == 1ul << 63 && !load(STACK + 32, 8));
+    one(0x08bb0f66f0ul, 5);
+    CHECK(carry && !load(STACK + 24, 8));
+    reg[1] = 65;
+    one(0x08ab0f, 3);
+    CHECK(!carry && load(STACK + 40, 4) == 2);
+    one(0x08b30ff0, 4);
+    CHECK(carry && !load(STACK + 40, 4));
+    one(0x4128ba0ff0ul, 5); // imm8 is masked, not a register bit offset
+    CHECK(!carry && load(STACK + 32, 4) == 2 && !load(STACK + 40, 4));
+    reg[0] = exe.va + 32;
+    reg[1] = 0;
+    handler_count = carry = 1;
+    one(0x08ab0ff0, 4);
+    CHECK(carry && pending_trap == GuestAccess && !load(exe.va + 32, 4));
+    handler_count = pending_trap = 0;
+}
 static void literal_loads(void) {
     encode(exe.bytes + 8, 8, 0x8877665544332211ul);
     one(0x58000050, 4); // ldr x16, #8
@@ -229,6 +270,7 @@ void boot(void) {
     exe.modes[0] = R | X;
     zero = carry = 1;
     bit_test();
+    modify_bits();
     accumulator_test();
     zero = carry = 1;
     reg[0] = 0x123456789abcdef0ul;

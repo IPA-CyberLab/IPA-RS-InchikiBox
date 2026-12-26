@@ -314,7 +314,18 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -in 'osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout') { continue }
+                    if ($opt -in 'osclassic','oscurrent') {
+                        $file = "$folder/$($opt.Substring(2)).txt"
+                        $fields = (Get-Content $file).Split(' ')
+                        $fields[3] = $os.BuildNumber
+                        $fields[5] = $os.SuiteMask
+                        $fields[6] = $os.ProductType
+                        if ($opt -eq 'oscurrent') { $fields[17] = $os.BuildNumber }
+                        if ($report -cne ($fields -join ' ')) {
+                            throw "$opt result mismatch, expected $($fields -join ' ')"
+                        }
+                        continue
+                    }
                     $expectedReport = if ($opt -eq 'platform') { "$folder/$guest.txt" } else { "$folder/observed.txt" }
                     if ($report -cne (Get-Content $expectedReport)) { throw "$opt result mismatch" }
                     continue

@@ -24,6 +24,7 @@ enum {
     InspectionCall,
     ResourceCall,
     VersionCall,
+    OsVersionCall,
     PlatformCall,
     ServiceCall,
     UnwindCall,

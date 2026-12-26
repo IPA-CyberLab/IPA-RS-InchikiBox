@@ -28,3 +28,8 @@ observe fileversion 96
 observe versionbounds 96
 observe versionedge 96
 observe versionbytes 96
+observe vercheck 96
+observe vermasks 96
+observe verorder 96
+observe vercondition 96
+observe verlayout 96

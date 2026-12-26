@@ -52,6 +52,10 @@ for arch in x86_64 aarch64; do
         change 1024 "\xcc" "unhandled guest exception" # INT3
         change 1024 "\x66\x0f\x38\x00\xc0" "unsupported x64" # pshufb
         change 1024 "\xf0\xff\xc1" "invalid x64 LOCK target" # register
+        change 1024 "\xf0\x0f\xab\xc7" "invalid x64 LOCK target" # bts register
+        change 1024 "\xf0\x0f\xa3\x00" "invalid x64 LOCK target" # bt has no store
+        change 1024 "\xf0\x66\x0f\xba\x20\x01" "invalid x64 LOCK target"
+        change 1024 "\x0f\xba\xd8\x00" "unsupported x64 bit operation"
         change 1024 "\x66\x0f\x6f\x05\x01\x00\x00\x00" "unaligned x64 SIMD"
         change 1024 "\x31\xc9\xf7\xf1" "divide exception"
         change 1024 '\xeb\xfe' 'instruction limit'
@@ -143,4 +147,11 @@ for arch in x86_64 aarch64; do
     change "$((root+0x190))" '\xff\xff' 'invalid resource name'
     change "$((root+0x192))" '\0\0' 'embedded NUL in resource name'
     change "$((root+0x212))" '\xff\xff' 'resource string length'
+done
+for arch in x86_64 aarch64; do
+    pe=tests/osversion/$arch-current.exe
+    for match in 'urn:schemas-microsoft-com:compatibility.v1' '</assembly>' '8e0f7a12'; do
+        offset=$(grep -abFo "$match" "$pe" | cut -d: -f1)
+        change "$offset" 'X' 'unsupported or invalid application manifest'
+    done
 done

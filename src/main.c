@@ -203,6 +203,7 @@ void boot(long *args) {
     load_set(slot ? dependencies : &program);
     if (driver_worker)
         run_driver();
+    detect_compatibility();
     invoke_library = call_guest4;
     init_loader_list(system_bytes + SystemSpan * SystemLimit);
     prepare_parameters(slot);
