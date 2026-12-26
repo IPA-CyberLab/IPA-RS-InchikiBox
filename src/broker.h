@@ -441,7 +441,7 @@ static _Noreturn void broker(void) {
     if (workspace)
         workspace_setup();
     if (row_stream)
-        row_packet = reserve(RowLimit);
+        row_packet = reserve(workspace ? ScreenLimit : RowLimit);
     if (state_path)
         state_open(state_path, 0);
     restrict_syscalls();

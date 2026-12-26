@@ -55,7 +55,7 @@ static long start(char **args, int *keys, int *pixels) {
         }
         if (installed)
             argv[at++] = "--installed";
-        argv[at++] = workspace ? "--workspace" : wide_screen ? "--desktop-rows" : "--desktop";
+        argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
         char *env[] = {0};
@@ -73,7 +73,7 @@ static _Noreturn void relay(int listener, char **args) {
     // ends supplied by a trusted administrator, with no local child.
     int keys = 1, pixels = 0, client = -1;
     long pid = args ? start(args, &keys, &pixels) : 0;
-    int rows = wide_screen && !workspace;
+    int rows = wide_screen;
     unsigned header = !args ? UpdateHeader : rows ? RowHeader : FrameSize;
     // A lost pipe should reach die() and unlink the owned socket. Change
     // the signal mask only after starting the child.
@@ -111,7 +111,8 @@ static _Noreturn void relay(int listener, char **args) {
                 break;
             fill += n;
             if ((!args || rows) && fill == header) {
-                expected = args ? row_length(incoming, serial) : update_length(incoming, serial);
+                expected = args ? row_length(incoming, serial, workspace)
+                                : update_length(incoming, serial);
                 if (!expected)
                     die("invalid display header");
             }
@@ -120,7 +121,7 @@ static _Noreturn void relay(int listener, char **args) {
                     if (!restore_frame(latest, incoming, expected, serial++))
                         die("invalid remote update");
                 } else if (rows) {
-                    if (!apply_rows(latest + PpmHeader, incoming, expected, serial++))
+                    if (!apply_rows(latest + PpmHeader, incoming, expected, serial++, workspace))
                         die("invalid display update");
                 } else {
                     validate(incoming);
@@ -447,7 +448,7 @@ void boot(long *a) {
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser || remote || packed_output ? 3 : ascii ? 2 : 1;
-    unsigned input_bytes = serve && wide_screen && !workspace ? RowLimit : FrameSize;
+    unsigned input_bytes = serve && wide_screen ? (workspace ? ScreenLimit : RowLimit) : FrameSize;
     long base = sys(Map, 0, input_bytes + (count - 1) * FrameSize, 3, 0x22, -1);
     if (base <= 0)
         die("frame allocation");

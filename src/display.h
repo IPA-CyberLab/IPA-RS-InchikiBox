@@ -114,7 +114,7 @@ static void draw(unsigned owner, Message *msg) {
         return;
     }
     if (msg->op == Present) {
-        if (row_stream) {
+        if (row_stream && !workspace) {
             unsigned size =
                 pack_rows(row_packet, owner, ++frame_serial, frames->visible, frames->painted);
             if (!exact(Write, 1, row_packet, size))

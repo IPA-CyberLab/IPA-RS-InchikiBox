@@ -16,10 +16,10 @@ static void check(void) {
 }
 static unsigned commit(unsigned owner, unsigned seq) {
     unsigned n = pack_rows(packet, owner, seq, shown, drawn);
-    CHECK(n <= RowLimit && n == row_length(packet, seq));
-    CHECK(!apply_rows(result, packet, n, seq - 1));
-    CHECK(!apply_rows(result, packet, n - 1, seq));
-    CHECK(apply_rows(result, packet, n, seq));
+    CHECK(n <= RowLimit && n == row_length(packet, seq, 0));
+    CHECK(!apply_rows(result, packet, n, seq - 1, 0));
+    CHECK(!apply_rows(result, packet, n - 1, seq, 0));
+    CHECK(apply_rows(result, packet, n, seq, 0));
     for (unsigned row = 0; row < MaxHeight; row++) {
         unsigned start = (2 * row + owner) * MaxWidth * 3;
         for (unsigned i = start; i < start + MaxWidth * 3; i++)
@@ -27,6 +27,41 @@ static unsigned commit(unsigned owner, unsigned seq) {
     }
     check();
     return n;
+}
+static void full_screen(void) {
+    static u8 data[ScreenLimit + 1];
+    data[ScreenLimit] = 0x95;
+    memset(shown, 0, Size);
+    memset(result, 0, Size);
+    memset(drawn, 0xbb, Size);
+    unsigned n = RowHeader;
+    for (unsigned i = 0; i < MaxHeight; i++) {
+        unsigned offset = i * RowWidth * 2;
+        n += append_row(data + n, i, RowBlocks * 2, shown + offset, drawn + offset);
+    }
+    CHECK(finish_rows(data, n, 7, ScreenRows) == ScreenLimit);
+    CHECK(data[n] == 0x95 && !row_length(data, 7, 0) && row_length(data, 7, 1) == n);
+    CHECK(!apply_rows(result, data, n, 7, 0) && !apply_rows(result, data, n - 16, 7, 1));
+    unsigned last = n - 2 * RowWidth - 4;
+    data[last + 3] = 2 * RowBlocks + 1;
+    CHECK(!apply_rows(result, data, n, 7, 1));
+    data[last + 3] = 2 * RowBlocks;
+    CHECK(!result[0] && !result[Size - 1] && apply_rows(result, data, n, 7, 1));
+    for (unsigned i = 0; i < Size; i++)
+        CHECK(result[i] == drawn[i] && shown[i] == drawn[i]);
+    CHECK(!append_row(data + 16, 0, RowBlocks * 2, shown, drawn));
+    drawn[RowWidth - 1] = 3;
+    drawn[RowWidth] = 4;
+    n = 16 + append_row(data + 16, 0, RowBlocks * 2, shown, drawn);
+    CHECK(n == 52 && data[18] == RowBlocks - 1 && data[19] == RowBlocks + 1);
+    finish_rows(data, n, 8, 0);
+    CHECK(!apply_rows(result, data, n, 8, 1));
+    finish_rows(data, n, 8, ScreenRows);
+    CHECK(!apply_rows(result, data, n, 8, 0));
+    CHECK(apply_rows(result, data, n, 8, 1));
+    CHECK(result[RowWidth - 1] == 3 && result[RowWidth] == 4);
+    encode(data + 4, 4, ScreenLimit + 1);
+    CHECK(!row_length(data, 8, 1));
 }
 void boot(void) {
     packet[RowLimit] = 0xa5;
@@ -47,26 +82,26 @@ void boot(void) {
     for (unsigned i = 0; i < n; i++) {
         encode(packet + 4, 4, i);
         if (i != 16 && i != 36)
-            CHECK(!apply_rows(result, packet, i, 6));
+            CHECK(!apply_rows(result, packet, i, 6, 0));
     }
     encode(packet + 4, 4, n);
     for (unsigned i = 0; i < 16; i++) {
         packet[i] ^= 0xff;
-        CHECK(!apply_rows(result, packet, n, 6));
+        CHECK(!apply_rows(result, packet, n, 6, 0));
         packet[i] ^= 0xff;
     }
     encode(packet + 36, 2, 0);
-    CHECK(!apply_rows(result, packet, n, 6));
+    CHECK(!apply_rows(result, packet, n, 6, 0));
     encode(packet + 36, 2, MaxHeight);
-    CHECK(!apply_rows(result, packet, n, 6));
+    CHECK(!apply_rows(result, packet, n, 6, 0));
     encode(packet + 36, 2, 1);
     packet[39] = 1;
-    CHECK(!apply_rows(result, packet, n, 6));
+    CHECK(!apply_rows(result, packet, n, 6, 0));
     packet[39] = RowBlocks + 1;
-    CHECK(!apply_rows(result, packet, n, 6));
+    CHECK(!apply_rows(result, packet, n, 6, 0));
     CHECK(result[0] == 0x55 && result[RowWidth * 2 + 16] == 0x55);
     packet[39] = 2;
-    CHECK(apply_rows(result, packet, n, 6));
+    CHECK(apply_rows(result, packet, n, 6, 0));
     expected[0] = expected[RowWidth * 2 + 16] = 0;
     check();
     u32 r = 41;
@@ -77,6 +112,7 @@ void boot(void) {
         }
         commit(i & 1, i);
     }
-    CHECK(!row_length(packet, 0) && packet[RowLimit] == 0xa5);
+    CHECK(!row_length(packet, 0, 0) && packet[RowLimit] == 0xa5);
+    full_screen();
     quit(0);
 }

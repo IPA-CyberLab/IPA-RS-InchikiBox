@@ -36,6 +36,8 @@ static unsigned foreground(void) {
     return Clients;
 }
 static void workspace_setup(void) {
+    if (!wide_screen)
+        fail("workspace display size", Width);
     wallpaper = reserve(RgbLength * 2);
     workspace_pixels = wallpaper + RgbLength;
     // Original blue-green sky and distant ridges, generated once per session.
@@ -69,7 +71,7 @@ static void workspace_setup(void) {
             p[2] = b;
         }
 }
-static void overlay(unsigned owner) {
+static void overlay(u8 *line, int row, unsigned owner) {
     if (!popup_shown[owner] || !presented[owner])
         return;
     PopupBox box = popup_boxes[owner];
@@ -81,7 +83,7 @@ static void overlay(unsigned owner) {
     // The shadow belongs to the desktop. Never touch a client's pixel data.
     int x0 = x > 10 ? x - 10 : 0, x1 = r + 10 < Clients * Width ? r + 10 : Clients * Width;
     int y0 = y > 6 ? y - 6 : 0, y1 = b + 14 < Height ? b + 14 : Height;
-    for (int row = y0; row < y1; row++) {
+    if (row >= y0 && row < y1) {
         int dy = row < y + 4 ? y + 4 - row : row >= b + 4 ? row - b - 3 : 0;
         for (int col = x0; col < x1; col++) {
             if (row >= top && row < bottom && col == left) {
@@ -90,22 +92,39 @@ static void overlay(unsigned owner) {
             }
             int dx = col < x ? x - col : col >= r ? col - r + 1 : 0;
             int light = 256 - (11 - dx) * (11 - dy);
-            u8 *p = pixel_at(workspace_pixels, col, row);
+            u8 *p = line + col * 3;
             for (int i = 0; i < 3; i++)
                 p[i] = (p[i] * light) >> 8;
         }
     }
-    for (int row = top; row < bottom; row++)
-        memcpy(pixel_at(workspace_pixels, left, row),
-               pixel_at(frames->visible, owner * Width + (left - x), row - y), 3 * (right - left));
+    if (row >= top && row < bottom)
+        memcpy(line + 3 * left, pixel_at(frames->visible, owner * Width + (left - x), row - y),
+               3 * (right - left));
 }
-static void compose(void) {
-    memcpy(workspace_pixels, wallpaper, RgbLength);
-    overlay(popup_top ^ 1);
-    overlay(popup_top);
+static unsigned compose(void) {
+    // One scanline of scratch, regardless of the number of changed pixels.
+    // In row mode workspace_pixels also serves as the last transmitted image.
+    u8 line[RowWidth * 2];
+    unsigned size = RowHeader;
+    for (int y = 0; y < Height; y++) {
+        u8 *shown = pixel_at(workspace_pixels, 0, y);
+        u8 *p = row_stream ? line : shown;
+        memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
+        overlay(p, y, popup_top ^ 1);
+        overlay(p, y, popup_top);
+        if (row_stream)
+            size += append_row(row_packet + size, y, 2 * RowBlocks, shown, p);
+    }
+    return size;
 }
 static void send_workspace(void) {
-    compose();
+    unsigned size = compose();
+    if (row_stream) {
+        finish_rows(row_packet, size, ++frame_serial, ScreenRows);
+        if (!exact(Write, 1, row_packet, size))
+            fail("workspace update", frame_serial);
+        return;
+    }
     if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
         !exact(Write, 1, workspace_pixels, RgbLength))
         fail("workspace stream", frame_serial);

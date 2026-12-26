@@ -141,8 +141,9 @@ void boot(long *args) {
     int volume_child = count == 3 && same_option((char *)files[0], "--volume-child");
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
     device_mode = count == 3 && same_option((char *)files[0], "--device");
-    workspace = count == 3 && same_option((char *)files[0], "--workspace");
-    row_stream = count == 3 && same_option((char *)files[0], "--desktop-rows");
+    int composed_rows = count == 3 && same_option((char *)files[0], "--workspace-rows");
+    workspace = composed_rows || (count == 3 && same_option((char *)files[0], "--workspace"));
+    row_stream = composed_rows || (count == 3 && same_option((char *)files[0], "--desktop-rows"));
     wide_screen =
         workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));

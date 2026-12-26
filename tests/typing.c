@@ -18,11 +18,11 @@ static void exact(int op, u8 *p, unsigned size) {
 }
 static unsigned receive(void) {
     exact(Read, wire, RowHeader);
-    unsigned size = row_length(wire, ++serial);
+    unsigned size = row_length(wire, ++serial, 0);
     if (size <= RowHeader)
         quit(21);
     exact(Read, wire + RowHeader, size - RowHeader);
-    if (!apply_rows(rgb, wire, size, serial))
+    if (!apply_rows(rgb, wire, size, serial, 0))
         quit(22);
     return decode(wire + 12, 4);
 }

@@ -4,7 +4,7 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
-363a958 では手元と両 CI の `index.json` の SHA-256 が `989972c715c00a75d0fc9fc8eba7cedf61ad7087014bb2912f94894dabd7d955` で一致した。試験版は `4efdf907bc549ee8c0812d348ab67a0a5cd32c946952495d2021e382db0c00c9` だった。
+620845a では手元と両 CI の `index.json` の SHA-256 が `5e36ef0e3e1aada6348bdac1e2f88561dc129d6870ad55575e5e44c3136f2a0c` で一致した。試験版は `90ae8294a1ff8afb7ab12e08f4de389bee02bbde187f6e5856bf13f604671681` だった。
 
 ## 専用の試験用イメージ
 
@@ -108,3 +108,20 @@ kubectl -n "$NS" create --dry-run=server -f build/desktop.yaml
 - `SETUP=aarch64` も両ホストで指定できる。新規起動用の Pod はソケット、保存先、インストールの順で初期化する。セットアップ用 ConfigMap は 3 番目のコンテナだけに読み取り専用で渡す。インストーラーは文机の両 PE を内蔵している。実行コンテナは別管理の承認用 PE を参照し、両ファイルが揃わない限り起動しない。
 - 保存なしの試験は `new` を `ephemeral` に変える。PVC の試験を終え、既存の保存先を再開するときは `tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" resume installed` を使う。作成・セットアップの再実行は行わない。初期化中に中断した PVC の自動復旧は未対応。
 - [ローカル試験](../tests/pod-desktop) は生成した設定から PE を復元し、両セットアップごとに初回起動、保存、再起動、アプリ削除後の日本語文書を確認する。実クラスタでの入場制御、初期化コンテナ再試行、永続ボリューム、CNI とユーザー名前空間の有効性は未検証。
+
+### 可動ウィンドウの Pod を生成する
+
+同じ通常版 OCI と制約を使い、`panels` の 2 本を別の変更不可 ConfigMap に格納する。保存先を作成、再開する場合は上の `new`、`resume` と同じ指定を使う。可動版は直接起動のみで、固定配置用インストーラーとは併用できない。
+
+```bash
+tools/desktop-plan fixtures panels >build/panels-config.yaml
+map=$(kubectl -n "$NS" create -f build/panels-config.yaml -o name)
+for guest in x86_64 aarch64; do
+    kubectl -n "$NS" get "$map" -o "jsonpath={.binaryData.$guest\\.exe}" |
+        base64 -d | cmp - "tests/panels/$guest.exe"
+done
+tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" ephemeral panels >build/desktop.yaml
+kubectl -n "$NS" create --dry-run=server -f build/desktop.yaml
+```
+
+Pod 作成後は [遠隔操作手順](remote.md#2-本のパイプで離れた表示仲介につなぐ) の `--wide` をすべて `--workspace` に置き換える。[試験](../tests/pod-desktop) は 9 通りの Pod 定義を固定配置用と比較し、ConfigMap 名と画面モードだけが変わることを確認する。実クラスタは未検証。

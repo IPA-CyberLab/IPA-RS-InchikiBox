@@ -10,13 +10,18 @@ exec 7>&"${ROWS[1]}" 8<&"${ROWS[0]}"
 receive() {
     local magic
     read -r magic size seq slot < <(dd bs=16 count=1 status=none iflag=fullblock <&8 | od -An -tu4)
-    [[ $magic == $((0x31524249)) && $seq == "$1" && $slot -le 1 ]]
-    ((size>=16 && size<=591376))
+    [[ $magic == $((0x31524249)) && $seq == "$1" ]]
+    if [[ $layout == workspace ]]; then
+        ((slot==2 && size>=16 && size<=1181200))
+    else
+        ((slot<=1 && size>=16 && size<=591376))
+    fi
     if ((size>16)); then
         [[ $(dd bs=$((size-16)) count=1 status=none iflag=fullblock <&8 | wc -c) == $((size-16)) ]]
     fi
     printf 'wide display seq=%s pane=%s bytes=%s\n' "$seq" "$slot" "$size"
 }
+layout=tiles
 receive 1
 first=$slot
 receive 2
@@ -33,4 +38,32 @@ printf '\200\023\054\024' >&7
 receive 5
 ((slot==0 && size==down))
 printf '\000\033\001\033' >&7
+wait "$host"
+exec 7>&- 8<&-
+layout=workspace
+(cd tests/panels && sha256sum -c --quiet SHA256SUMS)
+coproc PANELS { exec build/inchiki --font fonts/IB16.ibf --workspace-rows tests/panels/{x86_64,aarch64}.exe; }
+host=$PANELS_PID
+exec 7>&"${PANELS[1]}" 8<&"${PANELS[0]}"
+receive 1
+receive 2
+printf '\000\044' >&7
+receive 3
+[[ $size == 16 ]]
+# Raise x64 and drag across the boundary to the opposite side.
+printf '\200\002\214\056\201\001\130\141\201\003\130\141' >&7
+receive 4
+((size>16 && size<131072))
+receive 5
+((size>16 && size<1179664))
+# A committed A changes the caption, counter, body and caret.
+printf '\300\000A\000' >&7
+receive 6
+((size>16 && size<65536))
+printf '\000\033' >&7
+receive 7
+printf '\000\033' >&7
+receive 8
+printf '\000\033' >&7
+receive 9
 wait "$host"
