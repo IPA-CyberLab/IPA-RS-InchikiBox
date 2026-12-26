@@ -9,6 +9,7 @@
         }                                                                                          \
     } while (0)
 
+#include "updates.h"
 #define SITE "127.0.0.1:8841"
 #define BASE "http://" SITE
 #define TYPE "Content-Type: application/octet-stream\r\n"
@@ -36,6 +37,9 @@ static void unit(void) {
     CHECK_HTTP("POST /watch HTTP/1.1\r\n" HOST TYPE AUTH SIZE "0\r\n\r\n", Denied);
     CHECK_HTTP("POST /watch HTTP/1.1\r\n" COMMON SIZE "0\r\n\r\n", Denied);
     CHECK_HTTP(WATCH SIZE "0\r\n\r\n", Watch);
+    CHECK_HTTP("POST /updates HTTP/1.1\r\n" COMMON AUTH SIZE "0\r\n\r\n", Updates);
+    CHECK_HTTP("POST /updates HTTP/1.1\r\n" COMMON SIZE "0\r\n\r\n", Denied);
+    CHECK_HTTP("POST /updates HTTP/1.1\r\n" COMMON AUTH SIZE "1\r\n\r\nA", Invalid);
     CHECK_HTTP(WATCH SIZE "0\r\n" SIZE "0\r\n\r\n", Invalid);
     CHECK_HTTP(WATCH SIZE "00\r\n\r\n", Invalid);
     CHECK_HTTP(WATCH SIZE "0\r\nTransfer-Encoding: chunked\r\n\r\n", Invalid);
@@ -155,10 +159,20 @@ static Stream post(const char *name, const char *view, const u8 *events, unsigne
     }
     return s;
 }
-static u8 frame[FrameSize];
-static void picture(Stream *s, int pressed) {
-    receive(s, frame, sizeof frame);
+static void pixels(Stream *s, unsigned serial) {
+    if (!serial)
+        receive(s, frame, sizeof frame);
+    else {
+        receive(s, packet, 12);
+        unsigned body = decode(packet + 4, 4);
+        CHECK(body && body < sizeof packet - 12);
+        receive(s, packet + 12, body);
+        CHECK(unpack(body + 12, serial));
+    }
     validate(frame);
+}
+static void picture(Stream *s, int pressed, unsigned serial) {
+    pixels(s, serial);
     u8 *pixel = frame + 14 + 3 * (73 * 320 + 3);
     CHECK(pixel[0] == (pressed ? 0x22 : 0xef) && pixel[1] == (pressed ? 0x51 : 0xe9));
 }
@@ -166,7 +180,21 @@ void boot(long *a) {
     char **argv = (char **)(a + 1);
     if (a[0] == 1) {
         unit();
+        test_pixels();
         quit(0);
+    }
+    if (a[0] == 2 && equal(argv[1], "--updates")) {
+        Stream in = {.fd = 0};
+        for (unsigned serial = 1;; serial++) {
+            long n = take(&in, source, sizeof source);
+            if (!n)
+                quit(serial == 1);
+            CHECK(n > 0);
+            receive(&in, source + n, sizeof source - n);
+            validate(source);
+            n = round_trip(serial);
+            CHECK(emit(1, packet, n));
+        }
     }
     directory = argv[1];
     if (a[0] == 3) {
@@ -186,31 +214,39 @@ void boot(long *a) {
     receive(&in, (u8 *)key, SecretSize);
     key[0] ^= 1;
     post("watch", 0, 0, 0, 403);
+    post("updates", 0, 0, 0, 403);
     key[0] ^= 1;
     Stream first = post("watch", 0, 0, 0, 200);
-    picture(&first, 0);
+    picture(&first, 0, 0);
     post("watch", 0, 0, 0, 409);
+    post("updates", 0, 0, 0, 409);
     post("events", view_id, (u8[]){0, 'A', 128, 2, 160, 80}, 6, 400);
     post("events", view_id, (u8[]){128, 2, 20, 80}, 4, 204);
-    picture(&first, 1);
+    picture(&first, 1, 0);
     post("disconnect", view_id, 0, 0, 204);
     CHECK(!take(&first, frame, 1));
     call(Close, first.fd, 0, 0);
     char old[SecretSize + 1];
     memcpy(old, view_id, sizeof old);
-    Stream next = post("watch", 0, 0, 0, 200);
+    Stream next = post("updates", 0, 0, 0, 200);
     CHECK(!equal(old, view_id));
-    receive(&next, frame, sizeof frame);
-    validate(frame);
+    unsigned serial = 1;
+    pixels(&next, serial++);
     if (frame[14 + 3 * (73 * 320 + 3)] == 0x22)
-        picture(&next, 0);
+        picture(&next, 0, serial++);
     post("events", old, (u8[]){0, 'B'}, 2, 403);
     post("disconnect", old, 0, 0, 403);
     post("events", view_id, (u8[]){129, 2, 60, 80, 129, 3, 60, 80}, 8, 204);
     do {
-        picture(&next, 0);
+        picture(&next, 0, serial++);
     } while (frame[14 + 3 * (73 * 320 + 203)] == 0x22);
-    CHECK(emit(1, frame, sizeof frame));
+    CHECK(packet[3] == 2);
+    post("disconnect", view_id, 0, 0, 204);
     call(Close, next.fd, 0, 0);
+    Stream reconnected = post("updates", 0, 0, 0, 200);
+    memset(frame, 0xff, sizeof frame);
+    picture(&reconnected, 0, 1);
+    CHECK(emit(1, frame, sizeof frame));
+    call(Close, reconnected.fd, 0, 0);
     quit(0);
 }

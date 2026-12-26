@@ -39,6 +39,7 @@ timeout 30 tests/desktop
 timeout 15 tests/render
 timeout 45 tests/notepad
 timeout 45 tests/pointer
+timeout 15 tests/updates
 timeout 20 tests/persistence
 timeout 20 tests/replacement
 timeout 30 tests/settings

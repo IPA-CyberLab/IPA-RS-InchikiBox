@@ -287,15 +287,16 @@ void boot(long *a) {
             "DIR | seat web DIR LOCAL_PORT");
     if (call(Prctl, 38, 1, 0) || call(Umask, 077, 0, 0) < 0)
         die("no_new_privs or umask");
-    // A snapshot or web viewer never needs the relay's two additional buffers.
-    unsigned count = serve ? 3 : ascii ? 2 : 1;
+    // In web mode, the previous frame and encoded packet are only touched
+    // when the client requests a compressed stream.
+    unsigned count = serve || browser ? 3 : ascii ? 2 : 1;
     long base = sys(Map, 0, count * FrameSize, 3, 0x22, -1);
     if (base <= 0)
         die("frame allocation");
     incoming = (u8 *)base;
     if (count > 1)
         latest = incoming + FrameSize;
-    if (serve)
+    if (count == 3)
         sending = latest + FrameSize;
     if (browser)
         web(argv[2], argv[3]);

@@ -1,0 +1,21 @@
+#!/bin/bash
+# After tests/pointer. Every encoded frame is independently decoded and
+# compared byte-for-byte inside the test helper before it is emitted.
+set -euo pipefail
+tools/preflight build/web-test
+dir=build/buttons-check
+(cd "$dir" && sha256sum -c --quiet ../../tests/buttons/frames.sha256)
+for left in x86_64 aarch64; do
+    packet=build/$left.packets
+    cat "$dir/$left"-{initial,absent,saved,file,paste}.ppm | build/web-test --updates >"$packet"
+    offset=0
+    for serial in 1 2 3 4 5; do
+        read -r size index < <(od -An -tu4 -j"$((offset+4))" -N8 "$packet")
+        [[ $index == "$serial" ]]
+        ((size > 0 && size <= 320 * 96 * 3))
+        printf 'updates left=%s serial=%u bytes=%u\n' "$left" "$index" "$((size+12))"
+        offset=$((offset+size+12))
+    done
+    [[ $offset == "$(stat -c%s "$packet")" ]]
+    ((offset < 92174))
+done

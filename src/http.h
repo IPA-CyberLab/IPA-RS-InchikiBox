@@ -2,7 +2,7 @@
 // In particular, there is no proxying, path decoding, file access, chunked
 // request body, keep-alive or retry of a previous input record.
 enum { HttpSize = 4096, BodyLimit = 64, SecretSize = 32 };
-enum { More, Invalid, Denied, Page, Style, Script, License, Watch, Events, Disconnect };
+enum { More, Invalid, Denied, Page, Style, Script, License, Watch, Updates, Events, Disconnect };
 typedef struct {
     const u8 *p;
     unsigned n;
@@ -52,6 +52,7 @@ static unsigned route(Slice s) {
                                   [Script] = "GET /screen.js HTTP/1.1",
                                   [License] = "GET /LICENSE HTTP/1.1",
                                   [Watch] = "POST /watch HTTP/1.1",
+                                  [Updates] = "POST /updates HTTP/1.1",
                                   [Events] = "POST /events HTTP/1.1",
                                   [Disconnect] = "POST /disconnect HTTP/1.1"};
     for (unsigned i = Page; i <= Disconnect; i++)
@@ -136,7 +137,7 @@ static unsigned parse_http(Slice data, const Access *auth, Request *out) {
         if (key.n != SecretSize + 7 || !matches((Slice){key.p, 7}, "Bearer ", 0) ||
             !credential((Slice){key.p + 7, key.n - 7}, auth->code))
             return Denied;
-        if (kind != Watch && !credential(values[View], auth->view))
+        if (kind != Watch && kind != Updates && !credential(values[View], auth->view))
             return Denied;
         if (!values[ContentLength].p ||
             !matches(values[ContentType], "application/octet-stream", 0))

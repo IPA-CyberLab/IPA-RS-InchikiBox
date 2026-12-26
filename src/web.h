@@ -1,6 +1,7 @@
 // Trusted viewer helper. It only listens on DIR/web. The separate seat
 // relay still controls the display, guest lifetimes and input cancellation.
 #include "http.h"
+#include "updates.h"
 #define ASSET(name, file)                                                                          \
     asm(".pushsection .rodata\n" #name ":\n.incbin \"" file "\"\n" #name "End:\n.popsection");     \
     extern const u8 name[], name##End[]
@@ -21,6 +22,7 @@ typedef struct {
 static Connection peers[Connections], *watcher;
 static Access auth;
 static int display = -1;
+static unsigned packed, partial_frame, serial;
 static u64 milliseconds(void) {
     long time[2];
     if (call(Clock, 1, time, 0))
@@ -119,11 +121,14 @@ static void handle_http(Connection *p) {
         response(p, "200 OK", "text/plain; charset=utf-8", BYTES(license));
         return;
     case Watch:
+    case Updates:
         if (watcher)
             return status_only(p, "409 Conflict");
         if (!link_display())
             return status_only(p, "503 Service Unavailable");
         watcher = p;
+        packed = r.route == Updates;
+        serial = partial_frame = 0;
         fresh_code(auth.view);
         response(p, "200 OK", "application/octet-stream", (Slice){0});
         return;
@@ -209,10 +214,22 @@ static void web_loop(int listener) {
         // The relay already retains only the latest completed desktop
         // frame. Pause socket reads during backpressure, never splice frames.
         if (fds[2].ready) {
-            long n = io(Read, display, incoming, FrameSize);
+            long n = io(Read, display, incoming + partial_frame, FrameSize - partial_frame);
             if (n > 0) {
-                watcher->body = (Slice){incoming, n};
                 watcher->deadline = now + Timeout;
+                if (!packed)
+                    watcher->body = (Slice){incoming, n};
+                else if ((partial_frame += n) == FrameSize) {
+                    validate(incoming);
+                    unsigned size =
+                        encode_frame(sending, incoming, serial ? latest : 0, serial + 1);
+                    watcher->body = (Slice){sending, size};
+                    u8 *swap = latest;
+                    latest = incoming;
+                    incoming = swap;
+                    partial_frame = 0;
+                    serial++;
+                }
             } else if (n != -11)
                 close_peer(watcher);
         }

@@ -4,9 +4,10 @@
   const byId = id => document.getElementById(id);
   const canvas = byId('display');
   const context = canvas.getContext('2d', { alpha: false });
-  const header = new TextEncoder().encode('P6\n320 96\n255\n');
   const picture = context.createImageData(320, 96);
-  const frame = new Uint8Array(header.length + 320 * 96 * 3);
+  const headerSize = 12;
+  const frame = new Uint8Array(headerSize + 320 * 96 * 3);
+  const fields = new DataView(frame.buffer);
   const keys = new Map(Object.entries({
     ' ': 32, Enter: 13, Backspace: 8, Escape: 27, ',': 188, '-': 189, '.': 190,
     F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119
@@ -33,15 +34,49 @@
     if (mode !== 'both') target(mode === 'left' ? 0 : 1);
   }
 
-  function paint() {
-    if (!header.every((c, i) => c === frame[i])) throw new Error('frame');
+  function packetSize(serial) {
+    const size = fields.getUint32(4, true);
+    const type = frame[3];
+    if (frame[0] !== 73 || frame[1] !== 66 || frame[2] !== 1 || type > 2 ||
+        (type === 2 && serial === 1) || fields.getUint32(8, true) !== serial ||
+        !size || size > frame.length - headerSize ||
+        (type === 0 && size !== frame.length - headerSize)) throw new Error('frame');
+    return size + headerSize;
+  }
+
+  // Parse complete, ordered records only. Skips keep the previous frame's
+  // pixels. The first picture of a connection must define every pixel.
+  function paint(end) {
     const data = picture.data;
-    for (let i = header.length, j = 0; i < frame.length; i += 3, j += 4) {
-      data[j] = frame[i];
-      data[j + 1] = frame[i + 1];
-      data[j + 2] = frame[i + 2];
-      data[j + 3] = 255;
+    let j = 0;
+    for (let i = headerSize; i < end;) {
+      let kind = 0;
+      let count = data.length / 4;
+      if (frame[3] !== 0) {
+        if (i + 2 > end) throw new Error('short tag');
+        const tag = fields.getUint16(i, true);
+        kind = tag >>> 14;
+        count = (tag & 16383) + 1;
+        i += 2;
+      }
+      const stop = j + count * 4;
+      if (stop > data.length || kind > 2) throw new Error('run');
+      if (kind === 2) {
+        if (frame[3] !== 2) throw new Error('missing base');
+        j = stop;
+        continue;
+      }
+      if (i + (kind === 1 ? 3 : count * 3) > end) throw new Error('short pixels');
+      while (j < stop) {
+        data[j++] = frame[i];
+        data[j++] = frame[i + 1];
+        data[j++] = frame[i + 2];
+        data[j++] = 255;
+        if (!kind) i += 3;
+      }
+      if (kind === 1) i += 3;
     }
+    if (j !== data.length) throw new Error('partial image');
     context.putImageData(picture, 0, 0);
   }
 
@@ -81,7 +116,7 @@
   async function open(s) {
     let failure = '接続できません。接続先と転送設定を確認してください。';
     try {
-      const response = await request(s, 'watch');
+      const response = await request(s, 'updates');
       if (session !== s) return;
       if (response.status === 403) failure = '接続コードまたは接続先が違います。';
       if (response.status === 409) failure = '他の画面が接続中です。';
@@ -91,17 +126,25 @@
       failure = '表示を開始できません。デスクトップの起動と他の接続を確認してください。';
       const reader = response.body.getReader();
       let have = 0;
+      let need = headerSize;
+      let serial = 1;
       while (session === s) {
         const { value, done } = await reader.read();
         if (done || session !== s) return;
         for (let at = 0; at < value.length;) {
-          const count = Math.min(value.length - at, frame.length - have);
+          const count = Math.min(value.length - at, need - have);
           frame.set(value.subarray(at, at + count), have);
           have += count;
           at += count;
-          if (have !== frame.length) continue;
-          paint();
+          if (have !== need) continue;
+          if (need === headerSize) {
+            need = packetSize(serial);
+            continue;
+          }
+          paint(need);
           have = 0;
+          need = headerSize;
+          serial = (serial + 1) >>> 0;
           if (!s.ready) {
             s.ready = true;
             byId('entry').hidden = true;
