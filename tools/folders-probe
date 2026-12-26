@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/folders
+for arch in x86_64 aarch64; do
+    out=build/folders/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffp-contract=off -ffreestanding -nostdinc -fno-stack-protector -c tests/folders/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/folders/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/folders && sha256sum *.exe >SHA256SUMS)
+cmp tests/folders/SHA256SUMS build/folders/SHA256SUMS

@@ -19,10 +19,10 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','folders','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
+    if ($opt -in "file","volume","storage","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
     if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
@@ -77,6 +77,34 @@ foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','nls','t
                 Write-Host "$guest CreateProcessW $hash passed exit=0"
             } finally {
                 $p.Dispose()
+            }
+            continue
+        }
+        if ($opt -eq 'folders') {
+            $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-folders-')
+            try {
+                foreach ($visit in 1..2) {
+                    $p = [Diagnostics.Process]::new()
+                    $p.StartInfo.FileName = $path
+                    $p.StartInfo.WorkingDirectory = $dir.FullName
+                    $p.StartInfo.UseShellExecute = $false
+                    $p.StartInfo.RedirectStandardOutput = $true
+                    $memory = [IO.MemoryStream]::new()
+                    try {
+                        if (!$p.Start()) { throw 'folders start' }
+                        if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'folders timeout' }
+                        $p.StandardOutput.BaseStream.CopyTo($memory)
+                        if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "folders visit=$visit step=$($p.ExitCode)" }
+                        $raw = $memory.ToArray()
+                        $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
+                        Write-Host "$guest folders $hash visit=$visit record=[$report]"
+                    } finally {
+                        $p.Dispose()
+                        $memory.Dispose()
+                    }
+                }
+            } finally {
+                $dir.Delete($true)
             }
             continue
         }
