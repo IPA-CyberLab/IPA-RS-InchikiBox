@@ -97,9 +97,34 @@ void start(void) {
     W *part = 0;
     U need = GetFullPathNameW(L".\\資料\\仮\\..\\保存\\" FILE, 0, 0, 0);
     U path = GetFullPathNameW(L".\\資料\\仮\\..\\保存\\" FILE, 260, full, &part);
+#ifdef MEASURE_PATH
+    const W *original = L".\\資料\\仮\\..\\保存\\" FILE;
+    record[0] = need - len;
+    record[1] = path - len;
+    record[2] = part ? part - full - len : 0;
+    record[3] = part && same(part, FILE);
+    record[4] = path > len && path < 260 && same(full + len, L"\\" PATH);
+    record[5] = GetFullPathNameW(original, 1, full, 0) - len;
+    record[6] = GetFullPathNameW(original, path, full, 0) - len;
+    record[7] = GetFullPathNameW(original, path + 1, full, 0) - len;
+    record[8] = GetFullPathNameW(original, need, full, 0) - len;
+    record[9] = GetFullPathNameW(PATH, 0, 0, 0) - len;
+    record[10] = GetFullPathNameW(L".", 0, 0, 0) - len;
+    record[11] = GetFullPathNameW(L".", 260, full, 0) - len;
+    record[12] = GetFullPathNameW(L".\\", 0, 0, 0) - len;
+    record[13] = GetFullPathNameW(L".\\", 260, full, 0) - len;
+    record[14] = GetFullPathNameW(L".\\Name.exe", 0, 0, 0) - len;
+    record[15] = GetFullPathNameW(L".\\Name.exe", 260, full, 0) - len;
+    finish();
+#elif defined(RECORD_DIRECTORY)
+    CHECK(path < 260 && path > len, 25);
+    CHECK(part && same(part, FILE), 26);
+    CHECK(same(full + len, L"\\" PATH), 27);
+#else
     CHECK(need == path + 1 && path < 260 && path > len && part && same(part, FILE) &&
               same(full + len, L"\\" PATH),
           2);
+#endif
     record[1] = need - len;
     record[2] = part - full - len;
     if (GetFileAttributesW(DIR) == ~0u) {
