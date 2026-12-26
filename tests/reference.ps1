@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','ntfile','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','ntfile','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -100,7 +100,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             }
             continue
         }
-        if ($opt -in 'folders','pathsize','locations') {
+        if ($opt -in 'folders','pathsize','locations','ntfile') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-folders-')
             try {
                 $visits = if ($opt -eq 'locations') { 2 } else { 1 }
@@ -115,6 +115,14 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                         if (!$p.Start()) { throw 'folders start' }
                         if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'folders timeout' }
                         $p.StandardOutput.BaseStream.CopyTo($memory)
+                        if ($opt -eq 'ntfile') {
+                            if ($p.ExitCode -ne 0 -or $memory.Length -ne 320) { throw "ntfile step $($p.ExitCode)" }
+                            $raw = $memory.ToArray()
+                            $report = (0..79 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
+                            Write-Host "$guest ntfile $hash record=[$report]"
+                            if ($dir.GetFileSystemInfos().Count) { throw "ntfile fixture remaining" }
+                            continue
+                        }
                         if ($opt -eq 'folders') {
                             if ($p.ExitCode -ne 2 -or $memory.Length) { throw "initial full-path equality check changed" }
                             Write-Host "$guest $opt $hash strict-length exit=2"
