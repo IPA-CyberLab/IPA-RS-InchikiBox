@@ -14,6 +14,14 @@ enum {
 };
 static inline u32 native_error(u32 err) {
     switch (err) {
+    case 1:
+        return 0xc0000010u;
+    case FileIsDirectory:
+        return 0xc00000bau;
+    case 267:
+        return 0xc0000103u;
+    case 206:
+        return 0xc0000106u;
     case 2:
         return 0xc0000034u;
     case 3:

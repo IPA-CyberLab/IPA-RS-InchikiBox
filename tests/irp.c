@@ -20,6 +20,12 @@ void boot(void) {
                  .a = 1,
                  .data = {'\\', 0, '\\', 0, '.', 0, '\\', 0, 'X', 0}};
     CHECK(device_path(&m) && !check_open(&m));
+    m.value = FirstFile;
+    CHECK(!device_path(&m));
+    m.value = 0;
+    m.c |= NativeOpen;
+    CHECK(!device_path(&m));
+    m.c = 3;
     m.data[8] = '.';
     CHECK(check_open(&m) == 2);
     m.data[8] = 'x';

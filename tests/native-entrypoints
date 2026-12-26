@@ -24,6 +24,16 @@ observe infomove 96
 observe infodelete 96
 observe inforights 96
 observe ntaccess 96
+observe ntscan 96
+observe scanmask 96
+observe scanlayout 96
+observe scanbounds 96
+observe scanwin 96
+observe dirhandle 96
+observe ntrelative 96
+observe scanex 96
+observe scanstep 96
+observe scanreset 96
 observe ntmem 96
 observe ntviews 96
 observe ntsync 96

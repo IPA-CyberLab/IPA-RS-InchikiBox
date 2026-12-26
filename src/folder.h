@@ -32,7 +32,7 @@ static u32 handle_times(unsigned owner, Message *m) {
         disk_times(m->data, f);
         return 0;
     }
-    if (!(h->granted & WriteMetadata))
+    if (f == &volume_root_file || !(h->granted & WriteMetadata))
         return 5;
     if (m->n != 24)
         return 87;
@@ -133,7 +133,7 @@ static u32 change_directory(unsigned owner, Message *m) {
     case CreateFolder:
         if (!path.ch[0] || file)
             return 183;
-        if (file_count == FileCount || last_file_index == ~0ul)
+        if (file_count == FileCount || last_file_index >= ~1ul)
             return 112;
         file = files + file_count++;
         *file = (MemoryFile){.name = path,
@@ -152,6 +152,8 @@ static u32 change_directory(unsigned owner, Message *m) {
             return 2;
         if (!file->directory)
             return 267;
+        if (file->pending)
+            return 5;
         for (unsigned i = 0; i < Clients; i++)
             if (same_disk_name(&working[i], &path))
                 return 32;
@@ -160,7 +162,12 @@ static u32 change_directory(unsigned owner, Message *m) {
             if (same_disk_name(&parent, &path))
                 return 145;
         }
-        remove_disk(file);
+        if (disk_denies(file, 4))
+            return 32;
+        if (disk_open(file))
+            file->pending = state_dirty = 1;
+        else
+            remove_disk(file);
         return 0;
     default:
         return 87;

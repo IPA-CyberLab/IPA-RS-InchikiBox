@@ -98,6 +98,7 @@ static void remove_disk(MemoryFile *file) {
 }
 #include "folder.h"
 #include "filedetails.h"
+#include "dirlist.h"
 static u32 disk_path_operation(Message *m) {
     Name from = {0}, to = {0};
     int pair = m->op == MoveDisk || m->op == CopyDisk;
@@ -154,7 +155,7 @@ static u32 disk_path_operation(Message *m) {
             return 112;
         u64 identity = target ? target->identity : 0;
         if (!target) {
-            if (file_count >= FileCount || last_file_index == ~0ul)
+            if (file_count >= FileCount || last_file_index >= ~1ul)
                 return 112;
             target = files + file_count++;
             identity = ++last_file_index;
@@ -195,6 +196,8 @@ static u32 disk_seek(Handle *h, Message *m) {
     MemoryFile *f = h->file;
     if (m->n)
         return 87;
+    if (f->directory && (m->op == SeekDisk || m->op == EndDisk || m->op == ResizeDisk))
+        return 1;
     u64 result;
     if (m->op == DescribeDisk) {
         m->c = !!f->pending;

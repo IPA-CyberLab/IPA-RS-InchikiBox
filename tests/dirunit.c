@@ -20,6 +20,7 @@ static Message at(unsigned owner, unsigned op, const u16 *path) {
     object_request(owner, &m);
     return m;
 }
+static void handle_cases(void);
 static void directory_cases(void) {
     disk_now = 123456789;
     const u16 *bad[] = {u"..\\other", u"C:\\host",      u"sub\\..\\other", u"sub\\.",
@@ -61,6 +62,60 @@ static void directory_cases(void) {
     object_request(0, &m);
     CHECK(!m.value && m.error == 50 && files[2].created == disk_now);
     CHECK(!disk_match(u"*.*a?", u"abc") && disk_match(u"*a??*", u"文A字c"));
+    handle_cases();
+}
+static Message rooted(unsigned owner, u64 root, unsigned mode, const u16 *path) {
+    Message m = {
+        .op = OpenDisk, .value = root, .a = 3 | ReadMetadata, .b = 7, .c = mode | NativeOpen};
+    while (*path) {
+        encode(m.data + m.n, 2, *path++);
+        m.n += 2;
+    }
+    object_request(owner, &m);
+    return m;
+}
+static void handle_cases(void) {
+    unsigned count = file_count;
+    Message m = rooted(0, 0, 3 | AcceptDirectory | RequireDirectory, u"");
+    CHECK(m.value != ~0ul);
+    u64 root = m.value;
+    CHECK(lookup(0, root)->file == &volume_root_file);
+    CHECK(rooted(1, root, 1, u"x").error == 6);
+    CHECK(rooted(0, root, 1, u"..\\x").error == 123);
+    CHECK(rooted(0, root, 1, u"\\x").error == 123);
+    CHECK(rooted(0, root, 1, u"C:\\x").error == 123);
+    CHECK(rooted(0, root, 1, u"\\\\.\\pipe\\x").error == 123);
+    CHECK(rooted(0, FirstFile, 1, u"x").error == 3);
+    CHECK(file_count == count);
+    m = rooted(0, root, 1 | AcceptDirectory | RequireDirectory, u"Dir");
+    CHECK(m.value != ~0ul && file_count == count + 1);
+    u64 child = m.value;
+    CHECK(rooted(0, root, 3, u"dir").error == FileIsDirectory);
+    CHECK(rooted(0, child, 1, u"123456789012345678901234567890123456789012345678901234567890")
+              .error == 206);
+    m = (Message){.op = WriteDisk, .value = child, .n = 1};
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 1 && !m.n);
+    m = (Message){.op = ResizeDisk, .value = child, .a = 1};
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 1 && !lookup(0, child)->file->length);
+    m = (Message){.op = CreateSection, .value = child, .a = 4, .b = 16};
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 5 && !lookup(0, child)->file->length);
+    m = (Message){
+        .op = QueryDirectory, .value = child, .a = 12, .c = 128, .n = 4, .data = {'x', 0, '\\'}};
+    object_request(0, &m);
+    CHECK(m.value == 0xc0000033u && !m.n);
+    m = (Message){.op = QueryDirectory, .value = child, .a = 12, .c = 128};
+    object_request(1, &m);
+    CHECK(m.value == 0xc0000008u && !m.n);
+    CHECK(at(1, RemoveFolder, u"dir").value);
+    CHECK(lookup(0, child)->file->pending);
+    CHECK(rooted(0, child, 1, u"x").error == 5);
+    release(lookup(0, child));
+    CHECK(file_count == count);
+    release(lookup(0, root));
+    CHECK(rooted(0, root, 1, u"x").error == 6);
 }
 // Generate a new private fixture with a valid generation and CRC. The old
 // format had no FILETIME fields. The other cases must fail semantic checks.
@@ -116,13 +171,14 @@ static void fixture(char kind, const char *path) {
     case 'a':
     case 'm':
     case 'o':
+    case 'h':
         // Valid outer generation and checksum with one bad identity field.
         count = 2;
         pos = add_record(pos, u"A", 0);
         pos = add_record(pos, u"B", 0);
         memcpy(snapshot + pos, id_marker, 8);
         encode(snapshot + pos + 8, 8, kind == 'o' ? 0 : 12);
-        encode(snapshot + pos + 16, 8, 2);
+        encode(snapshot + pos + 16, 8, kind == 'h' ? ~0ul : 2);
         pos += IdentityHeader;
         for (unsigned i = 0; i < count; i++) {
             encode(snapshot + pos, 8, kind == 'b' ? 1 : kind == 'm' ? 3 : i + 1);

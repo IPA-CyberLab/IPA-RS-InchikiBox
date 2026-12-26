@@ -51,6 +51,8 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
         fail("invalid state identity header", pos);
     volume_serial = decode(p + pos + 8, 8);
     last_file_index = decode(p + pos + 16, 8);
+    if (last_file_index == ~0ul)
+        fail("reserved root identity", last_file_index);
     if (!(u32)volume_serial)
         fail("invalid state volume serial", volume_serial);
     pos += IdentityHeader;

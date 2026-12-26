@@ -85,6 +85,7 @@ enum {
     ChangeDetails,
     MarkDeletion,
     SetDiskAttributes,
+    QueryDirectory,
     OpenEvent,
     OpenMutex,
     OpenSemaphore,
@@ -204,7 +205,11 @@ typedef struct {
     u32 status;
 } Completion;
 typedef struct {
+    Name pattern, after;
+} DirectoryCursor;
+typedef struct {
     MemoryFile *file;
+    DirectoryCursor *directory;
     SyncObject *sync;
     Section *section;
     Completion *completion;
@@ -214,6 +219,8 @@ typedef struct {
     u32 side, flags;
 } Handle;
 static MemoryFile files[FileCount];
+static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
+static DirectoryCursor scans[Clients][OpenCount];
 static Name working[Clients];
 static u64 disk_now;
 static u64 volume_serial, last_file_index;
@@ -315,6 +322,7 @@ static void release(Handle *o) {
     o->completion = 0;
     o->file = 0;
     o->cursor = 0;
+    o->directory = 0;
     o->sync = 0;
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
@@ -332,26 +340,40 @@ static void release_all(unsigned owner) {
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
+#include "diropen.h"
 static u32 open_disk(Handle *o, Name *name, Message *msg) {
     // Only data read/write and DELETE participate in file sharing.
-    u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c;
+    u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
+    unsigned required = msg->c & RequireDirectory;
+    if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen)) ||
+        (required && !(msg->c & AcceptDirectory)))
+        return 87;
     if ((msg->a & ~0x13019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
         return 87;
     if ((mode == 2 || mode == 5) && !(rights & 2))
         return 5;
     if (!disk_parent_exists(name))
         return 3;
-    unsigned i = 0;
-    while (i < file_count && !same_disk_name(&files[i].name, name))
-        i++;
-    int exists = i < file_count;
+    MemoryFile *f = name->ch[0] ? find_disk(name) : &volume_root_file;
+    int exists = !!f;
     if (!exists && (mode == 3 || mode == 5))
         return 2;
-    if (i == FileCount)
-        return 112;
-    MemoryFile *f = &files[i];
-    if (exists && (f->directory || f->pending))
+    if (!exists) {
+        if (file_count == FileCount || last_file_index >= ~1ul)
+            return 112;
+        f = &files[file_count];
+    } else {
+        if (f->pending)
+            return 5;
+        if (f->directory && !(msg->c & AcceptDirectory))
+            return msg->c & NativeOpen ? FileIsDirectory : 5;
+        if (!f->directory && required)
+            return 267;
+    }
+    if (((exists && f->directory) || required) && (mode == 2 || mode == 5))
         return 5;
+    if (!exists && required && !(msg->c & NativeOpen))
+        return 3;
     if (exists && f->image_owner && (rights & 6))
         return 32;
     if (exists && mode == 1)
@@ -368,9 +390,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
                 return 32;
         }
     if (!exists) {
-        if (last_file_index == ~0ul)
-            return 112;
         memset(f, 0, sizeof *f);
+        f->directory = !!required;
         f->name = *name;
         f->identity = ++last_file_index;
         f->created = f->written = f->accessed = f->changed = disk_now;
@@ -401,7 +422,8 @@ static void object_open(unsigned owner, Message *msg) {
     u32 err = 0;
     if (msg->inherit > 1)
         err = 87;
-    else if (disk ? !disk_name(&name, msg->data, msg->n, 0)
+    else if (disk ? ((msg->n || !(msg->c & AcceptDirectory)) &&
+                     !disk_name(&name, msg->data, msg->n, 0))
                   : (msg->n && !parse_name(&name, msg, 0)))
         err = 123;
     else if (opens[owner] == OpenCount)
@@ -409,9 +431,14 @@ static void object_open(unsigned owner, Message *msg) {
     else {
         Handle *o = &handles[owner][opens[owner]];
         if (disk) {
-            err = open_disk(o, &name, msg);
+            err = relative_file(owner, &name, backing);
             if (!err)
+                err = open_disk(o, &name, msg);
+            if (!err) {
                 o->cursor = &positions[owner][opens[owner]];
+                if (o->file->directory)
+                    o->directory = &scans[owner][opens[owner]];
+            }
         } else if (msg->op == CreateSection || msg->op == FindSection)
             err = open_section(owner, o, &name, msg, backing);
         else if (find_section(&name))
@@ -439,6 +466,10 @@ static void disk_io(Handle *o, Message *msg) {
     }
     if (!o || !o->file) {
         msg->error = 6;
+        return;
+    }
+    if (o->file->directory) {
+        msg->error = 1;
         return;
     }
     if (!(o->rights & (reading ? 1 : 2))) {
@@ -559,6 +590,10 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (msg->op >= CreateFolder && msg->op <= SetTimes) {
         folder_request(owner, msg);
+        return;
+    }
+    if (msg->op == QueryDirectory) {
+        directory_request(owner, msg);
         return;
     }
     if (msg->op >= FileDetails && msg->op <= SetDiskAttributes) {

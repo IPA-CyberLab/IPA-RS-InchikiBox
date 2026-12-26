@@ -32,7 +32,7 @@ static void queue_irp(u32 major, u32 input, u32 output, u32 code) {
     bus.deadline = monotonic() + 4000000000ul;
 }
 static int device_path(Message *m) {
-    return m->op == OpenDisk && !pipe_path(m) && m->n >= 8 &&
+    return m->op == OpenDisk && !m->value && m->c <= 5 && !pipe_path(m) && m->n >= 8 &&
            decode(m->data, 8) == 0x005c002e005c005cul;
 }
 static u32 check_open(Message *m) {

@@ -388,7 +388,8 @@ static int pipe_request(unsigned owner, Message *m) {
     Handle *o = lookup(owner, m->value);
     int transfer =
         m->op == ReadDisk || m->op == WriteDisk || m->op == FlushDisk || m->op == TypeDisk;
-    if (!(m->op >= NewPipe && m->op <= PipePeer) && !(m->op == OpenDisk && pipe_path(m)) &&
+    if (!(m->op >= NewPipe && m->op <= PipePeer) &&
+        !(m->op == OpenDisk && !m->value && m->c <= 5 && pipe_path(m)) &&
         !(transfer && o && o->pipe))
         return 0;
     if (m->inherit > 1 || m->n > FileBytes || (async && (!wait || wait->operation.op))) {

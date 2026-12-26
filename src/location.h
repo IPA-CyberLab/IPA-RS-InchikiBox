@@ -113,8 +113,11 @@ static int file_argument(Message *m, u64 address, int wide) {
     ResolvedPath path;
     if (!resolve_path(address, wide, 0, &path))
         return 0;
-    if (m->op == OpenDisk && (!path.relative.ch[0] || path.trailing))
-        return error(5);
+    if (m->op == OpenDisk && (!path.relative.ch[0] || path.trailing)) {
+        if (!(m->c & AcceptDirectory))
+            return error(5);
+        m->c |= RequireDirectory;
+    }
     put_path(m, &path.relative);
     return 1;
 }

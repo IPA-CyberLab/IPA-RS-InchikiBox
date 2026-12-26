@@ -4,7 +4,7 @@ static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
     if (op == FileDetails)
         n = DetailsName + NameUnits * 2;
-    if (op == ScanFolder)
+    if (op == ScanFolder || op == QueryDirectory)
         n = FileBytes;
     if (op == ReadAttributes)
         n = DiskStatBytes;

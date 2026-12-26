@@ -35,7 +35,7 @@ for visit in 'x86_64 18' 'aarch64 19'; do
     build/inchiki --state "$tmp/legacy" "tests/volume/$arch.exe" >"$tmp/out"
     [[ $(stat -c%s "$tmp/out") == 1 && $(od -An -tu1 "$tmp/out" | tr -d ' ') == "$count" ]]
 done
-for bad in p j d t n s x i u z q r b a m o; do
+for bad in p j d t n s x i u z q r b a m o h; do
     case $bad in
         p) expected='missing state directory';;
         j) expected='invalid state name';;
@@ -51,6 +51,7 @@ for bad in p j d t n s x i u z q r b a m o; do
         a) expected='invalid state file attributes';;
         m) expected='invalid state identity';;
         o) expected='invalid state volume serial';;
+        h) expected='reserved root identity';;
     esac
     build/dirunit "$bad" "$tmp/$bad"
     status=0

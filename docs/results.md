@@ -574,3 +574,11 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [5 種の照会・変更](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52000147503)、[属性権限と再オープン](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52001876071)、[NT の権限](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52002394245) を Windows の補助環境で記録した。手元の Linux x86-64 では x64 と ARM64 の各 PE で 526 項目を照合した。内訳はハンドル情報 93、短い領域 87、変更 58、移動とコピー 33、削除 75、Win32 の権限 90、NT との比較 90。パディングと件数欄を除外した。いずれも対象の 26H2 日本語版での確認は残る。
 
 Windows で `CreateFileW` の希望権限ゼロは 0x100080、同期の `NtOpenFile` に SYNCHRONIZE だけを指定した結果は 0x100000 だった。後者のハンドルでは従来の情報照会が失敗し、ID の照会は成功した。最初の実装ではこの差を再現できず、アクセスマスクの展開と仲介側の検査を修正した。`tests/file-identity` は手元で 2 種の PE の 4 通りの起動順と逆順を検査した。`tests/dirwalk` では CRC を再計算した不正な ID や属性も拒否した。
+
+### ディレクトリと相対名
+
+[初回 8 試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52003743071) では Windows x64・ARM64 の 589 項目が一致した。手元の x86-64 Linux では最初に両 PE が NtQueryDirectoryFile の未対応インポートで停止した。実装後の比較で、短い領域、検索条件変更、先頭の仮想項目の後の位置に差が出た。[追加の 154 項目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52004210749) で前後の列挙位置を記録した。修正後に手元の両 PE で 743 項目を照合した。通常の列挙と 1 件指定の違い、NT と Win32 の混用、複製後と独立オープンの位置、短い領域を拡大した後の再試行を含む。
+
+追加試験を記録した Windows x64 ジョブの初回は、その後の未処理例外試験 `filters` で 5 秒を超えた。終了の遅延原因は未確定。比較スクリプトはこの例外試験の上限だけを 20 秒にし、引き続き終了コード 0xe1240201 と空の標準出力を必須とする。
+
+仲介側では相対名に対するデバイスとパイプの経路を閉じた。別プロセスの RootDirectory、閉じたハンドル、`..`、ドライブ指定、デバイス名、不正なパターン、ディレクトリへの書き込みやマッピングの拒否を検査した。これは単体試験の結果で、顧客間の隔離全体は未検証。

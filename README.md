@@ -306,3 +306,7 @@ tests/runtime-libs
 ### ファイルの属性と ID
 
 `tools/host && tests/native-entrypoints && tests/file-identity` で [ファイル情報](docs/design.md#ファイルの属性と識別子) を検査します。同じ仮想ボリュームを使って x64 と ARM64 の PE を順に起動し、保存したファイル ID、属性、ボリューム番号を再読込してから削除します。
+
+### ディレクトリの列挙
+
+`tests/native-entrypoints` は Win32 と NT で同じディレクトリを順に読み、[検索条件、複製したハンドルの位置、短い領域、相対名](docs/design.md#ディレクトリを開いて順に読む) を確認します。

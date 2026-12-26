@@ -14,7 +14,9 @@ static u32 native_open(int create, const u64 *a) {
         return NtFault;
     if ((share & ~7u) || disposition > 5)
         return NtBadParameter;
-    if (!disposition || !(options & 32) || (options & ~0x60u) ||
+    if (((options & 65) == 65) || ((options & 1) && disposition > 3))
+        return NtBadParameter;
+    if (!disposition || !(options & 32) || (options & ~0x61u) ||
         (create && (a[4] || ((u32)a[5] & ~0x80u) || a[9] || (u32)a[10])))
         return NtUnsupported;
     if (!(access & 0xc0100000u))
@@ -24,6 +26,11 @@ static u32 native_open(int create, const u64 *a) {
     // Native FILE_OPEN, CREATE, OPEN_IF, OVERWRITE, OVERWRITE_IF.
     static const u8 modes[] = {0, 3, 1, 4, 5, 2};
     Message m = {.op = OpenDisk, .a = disk_access(access), .b = share, .c = modes[disposition]};
+    m.c |= NativeOpen;
+    if (!(options & 64))
+        m.c |= AcceptDirectory;
+    if (options & 1)
+        m.c |= RequireDirectory;
     u32 status = native_name(&m, a[2]);
     if (status)
         return status;
@@ -112,6 +119,22 @@ static u32 native_file(unsigned id, const u64 *a) {
     case ApiNtOpenFile:
     case ApiNtCreateFile:
         return native_open(id == ApiNtCreateFile, a);
+    case ApiNtQueryDirectoryFile:
+    case ApiNtQueryDirectoryFileEx: {
+        if (a[1] || a[2] || a[3])
+            return NtUnsupported;
+        if (!a[4])
+            return NtFault;
+        access_at(a[4], 16, W);
+        u32 flags = id == ApiNtQueryDirectoryFileEx ? (u32)a[8] : (!!(u8)a[10] | (!!(u8)a[8] << 1));
+        unsigned written = 0;
+        u32 status = query_directory(a[0], a[7], flags, a[9], a[5], a[6], &written);
+        // Access and structure-size errors precede the directory request.
+        // A failed lookup and a regular-file handle complete the IOSB.
+        if ((status >> 30) == 3 && status != ScanEmpty && status != NtBadParameter)
+            return status;
+        return native_result(a[4], status, written);
+    }
     case ApiNtQueryInformationFile:
     case ApiNtSetInformationFile:
         return native_info(id == ApiNtSetInformationFile, a);

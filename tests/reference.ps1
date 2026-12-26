@@ -224,7 +224,6 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
                             $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                             Write-Host "$guest $opt $hash record=[$report]"
                             if ($dir.GetFileSystemInfos().Count) { throw "$opt fixture remaining" }
-                            if ($opt -in "ntscan","scanmask","scanlayout","scanbounds","scanwin","dirhandle","ntrelative","scanex","scanstep","scanreset") { continue }
                             if ($report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
                             continue
                         }
@@ -338,7 +337,9 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
             $memory = [IO.MemoryStream]::new()
             try {
                 if (!$p.Start()) { throw 'observation' }
-                if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'observation timeout' }
+                # Expected unhandled exception termination can outlast a normal probe.
+                $limit = if ($opt -eq "filters") { 20000 } else { 5000 }
+                if (!$p.WaitForExit($limit)) { $p.Kill(); throw "$guest $opt $hash timeout after $limit ms" }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
                 if ($opt -eq "shrink") {
                     $code = [Text.Encoding]::ASCII.GetString($memory.ToArray())

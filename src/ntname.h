@@ -32,32 +32,43 @@ static u32 object_root_text(ObjectText *text, u64 obj, u64 *root) {
     text->bytes = n;
     return 0;
 }
-static u32 object_text(ObjectText *text, u64 obj) {
-    return object_root_text(text, obj, 0);
-}
 static u32 native_name(Message *m, u64 obj) {
     ObjectText path;
-    u32 status = object_text(&path, obj);
+    u32 status = object_root_text(&path, obj, &m->value);
     if (status)
         return status;
     if ((path.flags & ~0x42u) || !(path.flags & 64))
         return NtUnsupported;
     m->inherit = !!(path.flags & 2);
     unsigned n = path.bytes;
-    // The DOS-device prefix is accepted only for the private, absolute
-    // C:\Inchiki subtree. Do not normalize NT dot segments or read past Length.
-    static const u16 mount[] = u"\\??\\C:\\Inchiki\\";
-    unsigned prefix = sizeof mount - 2;
-    if (n <= prefix)
-        return NtBadPath;
+    // A non-null RootDirectory always means a relative name. Never let a
+    // path rooted in a handle select a DOS device or escape to its parent.
+    unsigned prefix = 0;
+    if (m->value) {
+        if (load(path.string, 2) == '\\')
+            return NtUnsupported;
+    } else {
+        static const u16 mount[] = u"\\??\\C:\\Inchiki";
+        prefix = sizeof mount - 2;
+        if (n < prefix)
+            return NtBadPath;
+        const u8 *base = access_at(path.string, prefix, R);
+        for (unsigned i = 0; i < prefix / 2; i++)
+            if (disk_fold(decode(base + 2 * i, 2)) != disk_fold(mount[i]))
+                return NtBadPath;
+        if (n > prefix) {
+            if (load(path.string + prefix, 2) != '\\')
+                return NtBadPath;
+            prefix += 2;
+        }
+        if (n == prefix && !(m->c & AcceptDirectory))
+            return NtBadPath;
+    }
     if (n - prefix >= 2 * NameUnits)
         return 0xc0000106u;
-    const u8 *text = access_at(path.string, n, R);
-    for (unsigned i = 0; i < prefix / 2; i++)
-        if (disk_fold(decode(text + i * 2, 2)) != disk_fold(mount[i]))
-            return NtBadPath;
     m->n = n - prefix;
-    memcpy(m->data, text + prefix, m->n);
+    if (m->n)
+        memcpy(m->data, access_at(path.string + prefix, m->n, R), m->n);
     return 0;
 }
 

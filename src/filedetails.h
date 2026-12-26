@@ -74,7 +74,7 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
     }
     if (m->op != ChangeDetails || n != 40)
         return 87;
-    if (!(h->granted & WriteMetadata))
+    if (f == &volume_root_file || !(h->granted & WriteMetadata))
         return 5;
     u64 time[4];
     for (unsigned i = 0; i < 4; i++) {

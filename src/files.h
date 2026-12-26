@@ -13,10 +13,14 @@ static u32 disk_access(u32 access) {
 }
 static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
-    if (template || (flags & ~128u) || (access & ~0xc0010183u) || (share & ~7u))
+    if (template || (flags & ~0x02000080u) || (access & ~0xc0010183u) || (share & ~7u))
         fail("unsupported CreateFileW options", mode);
+    if (mode < 1 || mode > 5)
+        return error(87), ~0ul;
     Message msg = {
         .op = OpenDisk, .a = disk_access(access) | ReadMetadata | 0x100000, .b = share, .c = mode};
+    if (flags & 0x02000000u)
+        msg.c |= AcceptDirectory;
     if (!default_security(security, &msg.inherit))
         return ~0ul;
     if (!file_argument(&msg, path, wide))
@@ -63,6 +67,7 @@ static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
     save(count, 4, msg.n);
     return ok;
 }
+#include "dirquery.h"
 #include "fileinfo.h"
 static u64 disk_api(unsigned id, const u64 *a) {
     if (id == ApiGetFileInformationByHandle || id == ApiGetFileInformationByHandleEx ||

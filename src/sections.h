@@ -55,7 +55,7 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
             if (!source || !source->file)
                 return 6;
             file = source->file;
-            if (file->pending || !(source->rights & 1) ||
+            if (file->directory || file->pending || !(source->rights & 1) ||
                 (m->a == 4 && (!(source->rights & 2) || file->image_owner)))
                 return 5;
         }

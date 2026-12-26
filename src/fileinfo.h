@@ -138,6 +138,13 @@ static u32 handle_info(unsigned id, const u64 *a) {
         case 9:
             kind = 35;
             break;
+        case 10:
+        case 11:
+        case 14:
+        case 15:
+        case 19:
+        case 20:
+            return win_directory(a);
         case 18:
             kind = 59;
             break;
