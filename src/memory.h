@@ -3,7 +3,7 @@ enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize =
 #define STACK 0x700000000000ul
 #define GATE 0x710000000000ul
 typedef struct {
-    u8 bytes[Capacity], modes[Capacity / Page];
+    u8 *bytes, modes[Capacity / Page];
     u64 va;
 } Module;
 static Module exe, library, *current = &exe;

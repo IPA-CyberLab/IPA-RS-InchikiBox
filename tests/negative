@@ -48,3 +48,10 @@ for arch in x86_64 aarch64; do
         change 1024 '\xeb\xfe' 'instruction limit'
     fi
 done
+mkfifo "$tmp/nonregular"
+rc=0
+timeout 3 build/inchiki "$tmp/nonregular" 2>"$tmp/err" || rc=$?
+[[ $rc == 255 ]]
+grep -q 'need regular PE' "$tmp/err"
+truncate -s 2097153 "$bad"
+reject 'too large'

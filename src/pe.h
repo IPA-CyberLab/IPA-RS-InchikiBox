@@ -1,5 +1,5 @@
 typedef struct {
-    u8 data[Capacity + 1];
+    u8 *data;
     u64 used;
 } Blob;
 static Blob program, dependency;

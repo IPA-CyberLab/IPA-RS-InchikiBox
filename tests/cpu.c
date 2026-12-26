@@ -15,6 +15,8 @@ static _Noreturn void fail(const char *s, u64 x) {
             quit(__LINE__);                                                                        \
     } while (0)
 void boot(void) {
+    static u8 bytes[2 * Page];
+    exe.bytes = bytes;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
     arm = 1;
@@ -48,6 +50,11 @@ void boot(void) {
     encode(exe.bytes, 2, 0xc031); // xor eax,eax
     step_x64();
     CHECK(!reg[0] && zero && !carry && !overflow);
+    exe.modes[1] = R | W;
+    encode(exe.bytes + Page - 2, 4, 0x78563412);
+    CHECK(load(exe.va + Page - 2, 4) == 0x78563412);
+    save(exe.va + Page + 3, 8, ~0ul);
+    CHECK(load(exe.va + Page + 3, 8) == ~0ul);
     CHECK(check_stream(4, 1) && check_stream(8, 0) && check_stream(12, 0));
     CHECK(!check_stream(8, 1) && last_error == AccessDenied);
     CHECK(close_handle(4) && !close_handle(4) && last_error == InvalidHandle);

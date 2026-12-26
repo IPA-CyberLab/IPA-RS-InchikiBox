@@ -77,8 +77,9 @@ static void restrict_syscalls(void) {
     } prog = {sizeof f / sizeof *f, f};
     if (call(Prctl, 38, 1, 0) || call(Prctl, 22, 2, &prog))
         fail("seccomp setup", worker);
-    if (call(Socket, 2, 1, 0) != -1 || call(OpenAt, -100, "/", 0) != -1 ||
-        call(Clone, -1, 0, 0) != -1 || call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1)
+    if (sys(Map, 0, 4096, 3, 0x22, -1) != -1 || call(Socket, 2, 1, 0) != -1 ||
+        call(OpenAt, -100, "/", 0) != -1 || call(Clone, -1, 0, 0) != -1 ||
+        call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1)
         fail("seccomp self-test", worker);
 }
 static _Noreturn void broker(long pid) {

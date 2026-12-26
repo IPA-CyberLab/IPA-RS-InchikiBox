@@ -1,0 +1,33 @@
+#!/bin/bash
+# Feed a completed four-job "gh run view RUN --log" via stdin.
+set -euo pipefail
+out=${1:-build}
+mkdir -p "$out"
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+cat >"$log"
+{
+    printf 'commit\thost\tguest\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us\n'
+    awk -F'\t' '$6=="interpreter"' "$log"|cut -f3-|cut -d' ' -f2-
+} >"$out/linux.tsv"
+{
+    printf 'commit\tarch\twindows\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tpeak_working_set_bytes\n'
+    awk -F'\t' '$6=="reference"' "$log"|cut -f3-|cut -d' ' -f2-
+} >"$out/windows.tsv"
+awk -F'\t' '
+    $1=="commit" {next}
+    !commit {commit=$1}
+    commit!=$1 || length($1)!=40 || length($6)!=64 {exit 1}
+    $4=="reference" {ref[$6,$7]=$8 FS $9; count++; next}
+    $4=="interpreter" {
+        total++
+        if (($6,$7) in ref) {
+            if (ref[$6,$7]!=$8 FS $9) exit 1
+            seen[$2,$6,$7]=1
+        }
+    }
+    END {
+        for (i in seen) n++
+        if(n!=104 || total!=176 || count!=52) exit 1
+        print commit, n " Linux/Windows pairs matched"
+    }' "$out/windows.tsv" "$out/linux.tsv"

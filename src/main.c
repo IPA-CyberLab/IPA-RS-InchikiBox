@@ -30,12 +30,28 @@ void *memcpy(void *p, const void *q, u64 n) {
         ((u8 *)p)[i] = ((const u8 *)q)[i];
     return p;
 }
-static void read_blob(Blob *blob, long path) {
-    long fd = call(OpenAt, -100, path, 0);
+// Reserve private, non-executable pages before the seccomp barrier. Only
+// touched pages need backing. No mapped file can change underneath the loader.
+static u8 *reserve(u64 n) {
+    long p = sys(Map, 0, n, 3, 0x22, -1);
+    if (p <= 0)
+        fail("anonymous mapping", -p);
+    return (u8 *)p;
+}
+static void read_blob(Blob *blob, Module *module, long path) {
+    long fd = call(OpenAt, -100, path, 0x800); // O_NONBLOCK until regular file checked
     if (fd < 3)
         fail("open PE", -fd);
-    while (blob->used < sizeof blob->data) {
-        long n = transfer(Read, fd, blob->data + blob->used, sizeof blob->data - blob->used);
+    u8 stat[256];
+    if (call(StatFd, fd, stat, 0) || (stat[Audit == 0xc000003e ? 25 : 17] & 0xf0) != 0x80)
+        fail("need regular PE file", fd);
+    u64 length = decode(stat + 48, 8);
+    if (length > Capacity)
+        fail("PE too large", length);
+    blob->data = reserve(length + 1);
+    module->bytes = reserve(Capacity);
+    while (blob->used < length + 1) {
+        long n = transfer(Read, fd, blob->data + blob->used, length + 1 - blob->used);
         if (n < 0)
             fail("read PE", -n);
         if (!n)
@@ -43,15 +59,15 @@ static void read_blob(Blob *blob, long path) {
         blob->used += n;
     }
     call(Close, fd, 0, 0);
-    if (blob->used > Capacity)
-        fail("PE too large", blob->used);
+    if (blob->used != length)
+        fail("PE changed size while reading", blob->used);
 }
 void boot(long *args) {
     if (args[0] != 2 && args[0] != 3)
         fail("usage: inchiki program.exe [library.dll]", 0);
-    read_blob(&program, args[2]);
+    read_blob(&program, &exe, args[2]);
     if (args[0] == 3)
-        read_blob(&dependency, args[3]);
+        read_blob(&dependency, &library, args[3]);
     isolate();
     if (args[0] == 3)
         load_pe(&dependency, 1);
