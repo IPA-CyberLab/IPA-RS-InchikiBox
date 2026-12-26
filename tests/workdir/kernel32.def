@@ -1,0 +1,27 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+WriteFile
+GetLastError
+GetCommandLineA
+GetCommandLineW
+GetModuleFileNameW
+GetModuleFileNameA
+CreateProcessW
+CreateProcessA
+ResumeThread
+WaitForSingleObject
+GetExitCodeProcess
+CloseHandle
+CreateDirectoryA
+RemoveDirectoryA
+GetCurrentDirectoryA
+SetCurrentDirectoryA
+GetFullPathNameA
+GetFullPathNameW
+CreateFileA
+GetFileAttributesA
+DeleteFileA
+FindFirstFileExA
+FindNextFileA
+FindClose

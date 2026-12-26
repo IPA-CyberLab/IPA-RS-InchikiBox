@@ -19,7 +19,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
@@ -31,6 +31,10 @@ foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','pathsiz
     }
     if ($opt -in 'env0','env1','env2') {
         $folder = 'tests/variables'
+        $name = "$guest/$opt.exe"
+    }
+    if ($opt -in 'wd0','wd1','wd2') {
+        $folder = 'tests/workdir'
         $name = "$guest/$opt.exe"
     }
     if ($opt -eq 'launch') {
@@ -77,6 +81,22 @@ foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','pathsiz
                 Write-Host "$guest CreateProcessW $hash passed exit=0"
             } finally {
                 $p.Dispose()
+            }
+            continue
+        }
+        if ($opt -in 'wd0','wd1','wd2') {
+            $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-wd-')
+            try {
+                $p = Start-Process -FilePath $path -WorkingDirectory $dir.FullName -NoNewWindow -PassThru
+                try {
+                    if (!$p.WaitForExit(8000)) { $p.Kill($true); throw 'child with directory timeout' }
+                    if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }
+                    Write-Host "$guest $opt $hash current directory passed exit=0"
+                } finally {
+                    $p.Dispose()
+                }
+            } finally {
+                $dir.Delete($true)
             }
             continue
         }

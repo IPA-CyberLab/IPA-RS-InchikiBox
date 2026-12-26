@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    dir=build/workdir/$arch
+    mkdir -p "$dir"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/workdir/kernel32.def -l "$dir/kernel32.lib"
+    for group in 0 1 2; do
+        out=$dir/wd$group
+        [[ ! -e $out.exe ]]
+        clang --target="$arch-windows-msvc" -Oz -DGROUP=$group -ffreestanding -nostdinc -fno-stack-protector -c tests/workdir/client.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$dir/kernel32.lib"
+    done
+done
+(cd build/workdir && sha256sum */*.exe >SHA256SUMS)
+cmp tests/workdir/SHA256SUMS build/workdir/SHA256SUMS
