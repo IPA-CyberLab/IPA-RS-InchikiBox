@@ -2,6 +2,7 @@
 #include "imagecount.h"
 enum {
     StreamCall,
+    NativeIoCall,
     EventCall,
     LanguageCall,
     ThreadCall,

@@ -39,7 +39,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                m->op == PipePeek || m->op == ReadImage || m->op == NextIrp ||
                m->op == DeviceControl || m->op == CommandLine || m->op == AcquireView ||
                m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
-               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+               m->op == ReadAtDisk || m->op == QueryValue || m->op == ScQuery ||
+               m->op == ScControl || m->op == ScName)
             : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
                m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
@@ -50,7 +51,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
                (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
                m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
-               m->op == WriteDisk || m->op == OpenDisk ||
+               m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
                (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
                m->op == FindSection || m->op == FinishView || m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
@@ -286,7 +287,8 @@ static void handle_request(unsigned i) {
     if (m->op == AcquireView)
         return;
     if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
-        m->op == CopyDisk || m->op == CreateSection || (m->op == FinishView && m->n))
+        m->op == WriteAtDisk || m->op == ResizeDisk || m->op == CopyDisk ||
+        m->op == CreateSection || (m->op == FinishView && m->n))
         disk_now = utc_filetime();
     if (m->op == FinishView) {
         if (!finish_view(i, m))
@@ -381,7 +383,7 @@ static void handle_request(unsigned i) {
         fail("child stdio redirected", i);
     if (m->op >= OpenDisk) {
         object_request(i, m);
-        if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
+        if (((m->op == CloseObject || m->op == FlushDisk || m->op == CommitDisk) && m->value) ||
             (m->op == FlushSection && m->value && m->c) ||
             (((m->op >= DeleteDisk && m->op <= RemoveFolder) || m->op == SetTimes) && m->value) ||
             ((m->op == CloseKey || m->op == FlushKey) && !m->value))
@@ -389,7 +391,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (!m->n || m->n > Chunk)
+    if (!m->n || m->n > FileBytes || (m->op == Diagnostic && m->n > Chunk))
         fail("IPC length", m->n);
     if (m->op == Diagnostic) {
         if (!exact(Write, 2, m->data, m->n))

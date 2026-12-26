@@ -86,6 +86,29 @@ void boot(void) {
     Message end = {.op = EndDisk};
     disk_position(opened, &end);
     CHECK(!end.value && end.error == 112 && !opened->file->length);
+    Message at = {.op = WriteAtDisk, .value = alias.value, .a = 2, .c = 1, .n = 1, .data = {81}};
+    object_request(1, &at);
+    CHECK(at.value && at.n == 1 && *copy->cursor == 3 && !*independent->cursor);
+    at = (Message){.op = WriteAtDisk, .value = second.value, .c = 2, .n = 1, .data = {82}};
+    object_request(1, &at);
+    CHECK(at.value && *copy->cursor == 3 && *independent->cursor == 4);
+    at = (Message){.op = ReadAtDisk, .value = alias.value, .c = 1, .n = 8};
+    object_request(1, &at);
+    CHECK(at.value && at.n == 4 && *copy->cursor == 4 && decode(at.data, 4) == 0x52510000);
+    for (unsigned i = 0; i < 3; i++) {
+        at = (Message){.op = ReadAtDisk, .value = alias.value, .b = ~0u, .c = i + 1, .n = 3};
+        object_request(1, &at);
+        CHECK(!at.value && at.error == 87 && !at.n && *copy->cursor == 4);
+    }
+    at = (Message){.op = WriteAtDisk, .value = alias.value, .a = FileBytes, .c = 1, .n = 1};
+    object_request(1, &at);
+    CHECK(!at.value && at.error == 112 && *copy->cursor == 4 && opened->file->length == 4);
+    at = (Message){.op = ResizeDisk, .value = alias.value, .a = 1};
+    object_request(1, &at);
+    CHECK(at.value && opened->file->length == 1 && *copy->cursor == 4);
+    at = (Message){.op = ResizeDisk, .value = alias.value, .a = 4};
+    object_request(1, &at);
+    CHECK(at.value && !decode(opened->file->bytes, 4) && *independent->cursor == 4);
     Message pending = open_msg(OpenDisk);
     pending.data[0] = 'b';
     pending.b = 7;

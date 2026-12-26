@@ -42,19 +42,27 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     if (!n)
         return 1;
     io_buffer(buf, n, reading ? W : R);
-    if (n > Chunk)
-        n = Chunk;
-    Message msg = {.op = reading ? Input : handle == 12 ? ErrorOutput : Output, .n = n};
-    if (!reading)
-        copy_buffer(buf, msg.data, n, R);
-    rpc(&msg);
-    if (reading)
-        copy_buffer(buf, msg.data, msg.n, W);
-    save(count, 4, msg.n);
-    if (reading && !msg.n && input_pipe)
-        return error(BrokenPipe);
-    return reading || msg.n != 0;
+    Message msg = {.op = reading ? Input : handle == 12 ? ErrorOutput : Output};
+    u32 done = 0;
+    do {
+        msg.n = n - done > FileBytes ? FileBytes : n - done;
+        if (!reading)
+            copy_buffer(buf + done, msg.data, msg.n, R);
+        rpc(&msg);
+        if (reading) {
+            // A short read is visible to the caller. Waiting for the next
+            // fragment would deadlock a request/reply stream.
+            if (!msg.n && input_pipe)
+                return error(BrokenPipe);
+            copy_buffer(buf, msg.data, msg.n, W);
+        } else if (!msg.n)
+            return error(29);
+        done += msg.n;
+    } while (!reading && done < n);
+    save(count, 4, done);
+    return 1;
 }
+#include "nativefile.h"
 static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
     if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
@@ -179,6 +187,12 @@ static void gateway(void) {
     case RegistryCall:
         reg[0] = registry_api(id, a);
         break;
+    case NativeIoCall: {
+        u32 previous = last_error;
+        reg[0] = native_file(id, a);
+        last_error = previous;
+        break;
+    }
     case StreamCall:
         if (id == ApiCreateFileW || id == ApiCreateFileA)
             reg[0] = create_file(id == ApiCreateFileW, a[0], a[1], a[2], a[3], a[4], a[5], a[6]);

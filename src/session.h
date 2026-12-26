@@ -57,9 +57,15 @@ enum {
     ReadDisk,
     WriteDisk,
     FlushDisk,
+    ReadAtDisk,
+    WriteAtDisk,
+    CommitDisk,
     SeekDisk,
     SizeDisk,
     EndDisk,
+    ResizeDisk,
+    DescribeDisk,
+    CursorDisk,
     TypeDisk,
     AttributesDisk,
     DeleteDisk,
@@ -375,7 +381,7 @@ static void object_open(unsigned owner, Message *msg) {
     msg->n = 0;
 }
 static void disk_io(Handle *o, Message *msg) {
-    int reading = msg->op == ReadDisk;
+    int reading = msg->op == ReadDisk || msg->op == ReadAtDisk;
     u32 n = msg->n;
     msg->n = msg->value = 0;
     if (!o || !o->file) {
@@ -388,6 +394,22 @@ static void disk_io(Handle *o, Message *msg) {
     }
     MemoryFile *f = o->file;
     u64 pos = *o->cursor;
+    // Resolve both explicit and end-relative offsets in this request.
+    // A duplicate handle or inherited cursor must not observe a separate seek.
+    if (msg->op == ReadAtDisk || msg->op == WriteAtDisk) {
+        if (msg->c == 1)
+            pos = ((u64)msg->b << 32) | msg->a;
+        else if (msg->c == 2 && !reading)
+            pos = f->length;
+        else if (msg->c) {
+            msg->error = 87;
+            return;
+        }
+        if (pos >> 63) {
+            msg->error = 87;
+            return;
+        }
+    }
     if (reading) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
@@ -409,7 +431,8 @@ static void disk_io(Handle *o, Message *msg) {
         f->accessed = f->written = disk_now;
         state_dirty = 1;
     }
-    *o->cursor += n;
+    if (n)
+        *o->cursor = pos + n;
     msg->n = n;
     msg->value = 1;
 }
@@ -502,13 +525,14 @@ static void object_request(unsigned owner, Message *msg) {
         disk_position(o, msg);
         return;
     }
-    if (msg->op == ReadDisk || msg->op == WriteDisk) {
+    if (msg->op == ReadDisk || msg->op == WriteDisk || msg->op == ReadAtDisk ||
+        msg->op == WriteAtDisk) {
         disk_io(o, msg);
         return;
     }
     msg->value = 0;
     msg->n = 0;
-    if (msg->op == FlushDisk) {
+    if (msg->op == FlushDisk || msg->op == CommitDisk) {
         if (!o || !o->file)
             msg->error = 6;
         else if (!(o->rights & 2))
