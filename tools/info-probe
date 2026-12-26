@@ -2,9 +2,9 @@
 set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
-    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete|inforights|infoheld|ntaccess) ;; *) exit 2 ;; esac
+    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete|inforights|infoheld|ntaccess|ntscan|scanmask|scanlayout|scanbounds|scanwin|dirhandle|ntrelative|scanex) ;; *) exit 2 ;; esac
     extra=()
-    if [[ $suite == infoheld ]]; then extra+=(-Wno-unused-function); fi
+    case "$suite" in infoheld|scanlayout|dirhandle|ntrelative) extra+=(-Wno-unused-function) ;; esac
     dest=build/$suite
     mkdir -p "$dest"
     for arch in x86_64 aarch64; do

@@ -4,3 +4,6 @@ NtQueryInformationFile
 NtSetInformationFile
 NtClose
 NtOpenFile
+NtCreateFile
+NtQueryDirectoryFile
+NtQueryDirectoryFileEx

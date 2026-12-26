@@ -22,3 +22,7 @@ DeleteFileW
 MoveFileW
 CopyFileW
 GetCurrentDirectoryW
+CreateDirectoryW
+RemoveDirectoryW
+GetCurrentProcess
+DuplicateHandle
