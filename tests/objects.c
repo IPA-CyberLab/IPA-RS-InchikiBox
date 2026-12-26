@@ -10,6 +10,11 @@ static Message open_msg(u32 op) {
     return (Message){.op = op, .n = 2, .a = 2, .b = 0, .c = 2, .data = {'a', 0}};
 }
 void boot(void) {
+    u8 buf[] = {1, 2, 3, 4, 5};
+    memmove(buf + 1, buf, 4);
+    CHECK(buf[0] == 1 && buf[1] == 1 && buf[4] == 4);
+    memmove(buf, buf + 1, 4);
+    CHECK(buf[0] == 1 && buf[2] == 3 && buf[3] == 4);
     Message file = open_msg(OpenDisk);
     object_open(0, &file);
     CHECK(file.value == FirstFile && !lookup(1, file.value));
