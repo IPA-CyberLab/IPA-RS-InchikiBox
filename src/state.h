@@ -76,7 +76,7 @@ static u32 state_crc(const u8 *p, unsigned n) {
 // Old readers reject that flag as a size exceeding the former capacity.
 enum { StoredLong = 0x2000, StoredTimes = 0x4000, StoredDirectory = 0x8000 };
 _Static_assert(PrefixBytes + FileCount * (32 + 2 * NameUnits) + VolumeBytes +
-                       KeyLimit * (4 + 2 * NameUnits) +
+                       KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    SlotBytes,
                "complete private volume fits in either state slot");

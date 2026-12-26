@@ -638,3 +638,11 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - x64 で RVA 0x1321 の LOCK CMPXCHG16B、ARM64 で 0x13a8 の CASPAL が初回に停止した。x64 は比較成否を ZF に反映し、失敗時はメモリの値を RDX:RAX に入れる。8・16 ビットの XADD、XCHG と CMPXCHG、`66 F0` と `F0 66` も扱う。
 - ARM64 は比較と交換、加算、ビット操作、符号別の最大・最小を 1〜8 バイト、CASP と排他ペアを 8・16 バイトで処理。元のアドレスと書き込む値を確定してから戻りレジスターを更新する。命令内でのアクセス権違反を [単体試験](../tests/atomic.c) で検査する。
 - 共有ページでは 1 命令に 1 回の排他取得で両半分を覆う。ARM64 の排他ペアでは別命令の間にページが変われば予約を失う。直列処理のため acquire/release を超える順序も維持される。実 CPU の弱い順序が許す全実行列、ページ外への非整列アクセスの例外配送は未検証。
+
+## キーの列挙、更新時刻と最大長
+
+Windows 11 向け WDK の [ZwQueryKey](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwquerykey)、[ZwEnumerateKey](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwenumeratekey)、[情報クラス](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_key_information_class) と、[RegQueryInfoKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryinfokeyw)、[RegEnumKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumkeyexw)、[RegEnumKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regenumkeyw) を 2026-12-26 に確認した。
+
+- キー情報には KEY_QUERY_VALUE、列挙には KEY_ENUMERATE_SUB_KEYS を要求。直下の子キーの名前を ASCII について大文字小文字を区別せず、UTF-16 コード単位の順で比較する。Windows 一般の列挙順は保証しない。
+- [Basic](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_key_basic_information)、[Node](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_key_node_information)、[Full](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_key_full_information) は両 NT 呼び出しで扱う。Cached は照会のみを扱い、配置は両補助機の記録から検査した。NT の長さはバイト、Win32 の文字列長は UTF-16 のコード単位。カスタムクラス、セキュリティ記述子の長さ、SID を含む完全なキー名は未対応。
+- 子キーと値の最大長は別々に保持する。短い値で置換した場合や最大の要素を削除した場合にも、その集合が空になるまで残った。各キーの直下の子の作成・削除、値の変更で仲介側の UTC を記録。名前長の最上位ビットで [保存形式](../src/regstate.h) を拡張し、更新時刻 8 バイトと最大長 3 個を追加した。旧形式からは保存済みの名前とサイズを用いて再構成し、未知の更新時刻は次の変更まで 0。旧版は拡張したキーを読み込めない。既存の保存ファイルは複製してから新しい版を試す。

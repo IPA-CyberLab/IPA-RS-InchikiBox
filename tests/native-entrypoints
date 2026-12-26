@@ -52,3 +52,8 @@ observe ntkeys 96
 observe ntvalues 96
 observe keybounds 96
 observe valueindex 96
+observe keylayout 96
+observe keylengths 96
+observe keyorder 96
+observe subkeys 96
+observe keypeaks 96

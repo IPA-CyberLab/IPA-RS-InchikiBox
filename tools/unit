@@ -16,6 +16,9 @@ for name in cpu objects contents ntname nls dates dirty drawlist surfaces rows r
         arena)
             "$out"
             for denial in h d r w x; do "$out" "$denial"; done ;;
+        keys)
+            "$out"
+            for damaged in s c v e; do "$out" "$damaged"; done ;;
         *) "$out";;
     esac
 done

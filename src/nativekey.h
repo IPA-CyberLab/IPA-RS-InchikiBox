@@ -96,12 +96,56 @@ static u32 key_information(const Message *m, u32 mode, u64 address, u32 cap, u64
     memcpy(access_at(address, n, W), result, n);
     return n == total ? 0 : RtlOverflow;
 }
+// KEY_BASIC_INFORMATION, KEY_NODE_INFORMATION, KEY_FULL_INFORMATION and
+// KEY_CACHED_INFORMATION. Empty classes have no offset into the record.
+static u32 describe_key(const u64 *a, int enumerate) {
+    Message m = {
+        .value = a[0], .op = enumerate ? IndexKey : ReadKeyInfo, .a = enumerate ? (u32)a[1] : 0};
+    unsigned mode = a[1 + enumerate], capacity = a[3 + enumerate];
+    u64 buf = a[2 + enumerate], size = a[4 + enumerate];
+    if (mode > 2 && (enumerate || mode != 4))
+        return !enumerate && (mode == 3 || (mode > 4 && mode < 10)) ? NtUnsupported
+                                                                    : NtBadParameter;
+    if (!size || (capacity && !buf))
+        return NtFault;
+    u32 status = key_status(key_details(&m));
+    if (status)
+        return status;
+    unsigned name = m.n - KeySummaryBytes;
+    u8 result[44 + 2 * NameUnits] = {0};
+    memcpy(result, m.data, 8);
+    unsigned header;
+    if (mode == 1 || mode == 2)
+        encode(result + 12, 4, 0xffffffffu);
+    if (mode < 2) {
+        header = mode ? 24 : 16;
+        encode(result + header - 4, 4, name);
+        memcpy(result + header, m.data + KeySummaryBytes, name);
+    } else if (mode == 2) {
+        header = 44;
+        memcpy(result + 20, m.data + 8, 8);
+        memcpy(result + 32, m.data + 16, 12);
+    } else {
+        header = 40;
+        memcpy(result + 12, m.data + 8, 20);
+        encode(result + 32, 4, name);
+    }
+    unsigned needed = header + (mode < 2 ? name : 0);
+    save(size, 4, needed);
+    if (capacity < header)
+        return RtlTooSmall;
+    unsigned n = capacity < needed ? capacity : needed;
+    memcpy(access_at(buf, n, W), result, n);
+    return n == needed ? 0 : RtlOverflow;
+}
 static u32 native_key(unsigned id, const u64 *a) {
     if (id == ApiNtOpenKey || id == ApiNtOpenKeyEx || id == ApiNtCreateKey)
         return key_open(id, a);
     Message m = {.value = a[0]};
     if (a[0] - KeyBase >= OpenCount * 4)
         return NtBadHandle;
+    if (id == ApiNtQueryKey || id == ApiNtEnumerateKey)
+        return describe_key(a, id == ApiNtEnumerateKey);
     if (id == ApiNtDeleteKey || id == ApiNtFlushKey) {
         m.op = id == ApiNtDeleteKey ? DeleteOpenKey : FlushKey;
         return key_status(rpc(&m));

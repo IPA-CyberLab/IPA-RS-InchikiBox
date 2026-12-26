@@ -367,7 +367,6 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
                         }
                         continue
                     }
-                    if ($opt -in "keypeaks","keylayout","keylengths","subkeys","keyorder") { continue }
                     $expectedReport = if ($opt -eq 'platform') { "$folder/$guest.txt" } else { "$folder/observed.txt" }
                     if ($report -cne (Get-Content $expectedReport)) { throw "$opt result mismatch" }
                     continue

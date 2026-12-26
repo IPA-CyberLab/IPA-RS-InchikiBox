@@ -1,5 +1,6 @@
 // HKEY_CURRENT_USER is a private namespace in the broker. No Linux
 // configuration files, Windows hive files or process pointers are used.
+#include "encoding.h"
 enum {
     KeyLimit = 24,
     ValueLimit = 32,
@@ -8,11 +9,15 @@ enum {
     KeyQuery = 1,
     KeySet = 2,
     KeyCreate = 4,
+    KeyEnumerate = 8,
+    KeySummaryBytes = 28,
     KeyAll = 0xf003f
 };
 #define USER_HIVE 0xffffffff80000001ul
 typedef struct {
     Name path;
+    u64 written;
+    unsigned children, max_child, values, max_name, max_data;
     unsigned refs, deleted;
 } RegistryKey;
 typedef struct {
@@ -89,11 +94,96 @@ static int subkey(const Name *candidate, const Name *parent) {
     }
     return i < NameUnits && candidate->ch[i] == '\\';
 }
+// Index of the first character of the immediate leaf. A name without a
+// separator belongs directly to the virtual HKCU root.
+static unsigned key_leaf(const Name *path) {
+    unsigned n = units(path);
+    while (n && path->ch[n - 1] != '\\')
+        n--;
+    return n;
+}
+// The maxima survive shorter replacements until the corresponding set
+// becomes empty. Rebuild counts from live entries when loading a snapshot.
+static RegistryKey *key_parent(const Name *path) {
+    Name parent = *path;
+    unsigned leaf = key_leaf(path);
+    if (!leaf)
+        return &registry->keys[0];
+    parent.ch[leaf - 1] = 0;
+    return &registry->keys[find_key(&parent)];
+}
+static RegistryKey *add_child_key(const Name *path) {
+    RegistryKey *k = key_parent(path);
+    unsigned length = units(path) - key_leaf(path);
+    k->children++;
+    if (k->max_child < length)
+        k->max_child = length;
+    return k;
+}
+static void count_key_value(const RegistryValue *v, int created) {
+    RegistryKey *k = &registry->keys[v->key];
+    unsigned length = units(&v->name);
+    k->values += created;
+    if (k->max_name < length)
+        k->max_name = length;
+    if (k->max_data < v->size)
+        k->max_data = v->size;
+}
+static int direct_key(const RegistryKey *k, const Name *parent, unsigned prefix) {
+    return k->path.ch[0] && !k->deleted && key_leaf(&k->path) == prefix &&
+           (!prefix || subkey(&k->path, parent));
+}
+static int earlier_key(const Name *a, const Name *b, unsigned start) {
+    for (unsigned i = start; i < NameUnits; i++) {
+        unsigned x = fold_ascii_name(a->ch[i]), y = fold_ascii_name(b->ch[i]);
+        if (x != y || !x)
+            return x < y;
+    }
+    return 0;
+}
+// Key slots are reused after deletion. Enumerate by name so that slot
+// reuse and loading an older snapshot cannot change the observed order.
+static unsigned child_index(unsigned parent, unsigned index) {
+    const Name *path = &registry->keys[parent].path;
+    unsigned prefix = parent ? units(path) + 1 : 0;
+    unsigned ids[KeyLimit], count = 0;
+    for (unsigned i = 1; i <= KeyLimit; i++) {
+        RegistryKey *k = &registry->keys[i];
+        if (!direct_key(k, path, prefix))
+            continue;
+        unsigned position = count++;
+        while (position && earlier_key(&k->path, &registry->keys[ids[position - 1]].path, prefix)) {
+            ids[position] = ids[position - 1];
+            position--;
+        }
+        ids[position] = i;
+    }
+    return index < count ? ids[index] : 0;
+}
+// Little-endian time and counts, then one counted name. All variable
+// lengths here are bytes. Only the Win32 wrapper converts to WCHAR units.
+static void key_summary(unsigned key, Message *m) {
+    RegistryKey *k = &registry->keys[key];
+    encode(m->data, 8, k->written);
+    encode(m->data + 8, 4, k->children);
+    encode(m->data + 12, 4, 2 * k->max_child);
+    encode(m->data + 16, 4, k->values);
+    encode(m->data + 20, 4, 2 * k->max_name);
+    encode(m->data + 24, 4, k->max_data);
+    m->n = KeySummaryBytes;
+    unsigned end = units(&k->path);
+    for (unsigned i = key_leaf(&k->path); i < end; i++, m->n += 2)
+        encode(m->data + m->n, 2, k->path.ch[i]);
+}
 static unsigned remove_key(unsigned key) {
     RegistryKey *k = &registry->keys[key];
     for (unsigned i = 1; i <= KeyLimit; i++)
         if (!registry->keys[i].deleted && subkey(&registry->keys[i].path, &k->path))
             return 5;
+    RegistryKey *parent = key_parent(&k->path);
+    parent->written = disk_now;
+    if (!--parent->children)
+        parent->max_child = 0;
     if (k->refs)
         k->deleted = 1;
     else
@@ -156,6 +246,8 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
                     if (key > KeyLimit)
                         return 8;
                     registry->keys[key].path = path;
+                    registry->keys[key].written = disk_now;
+                    add_child_key(&path)->written = disk_now;
                     state_dirty = 1;
                 }
                 path.ch[j] = saved;
@@ -246,6 +338,21 @@ static unsigned registry_operation(unsigned owner, Message *m) {
         return 0; // predefined root is not destroyed
     if (m->op == FlushKey)
         return base.access & KeyQuery ? 0 : 5;
+    if (m->op == ReadKeyInfo || m->op == IndexKey) {
+        if (n || m->b)
+            return 87;
+        unsigned key = base.key;
+        if (m->op == IndexKey) {
+            if (!(base.access & KeyEnumerate))
+                return 5;
+            key = child_index(key, m->a);
+            if (!key)
+                return 259;
+        } else if (!(base.access & KeyQuery))
+            return 5;
+        key_summary(key, m);
+        return 0;
+    }
     if (m->op == DeleteOpenKey) {
         if (n || !base.key)
             return 87;
@@ -293,6 +400,9 @@ static unsigned registry_operation(unsigned owner, Message *m) {
         if (!v)
             return 2;
         v->key = 0;
+        RegistryKey *k = &registry->keys[base.key];
+        if (!--k->values)
+            k->max_name = k->max_data = 0;
     } else if (m->op == SetValue) {
         if (!valid_type(m->a, n - m->b))
             return 87;
@@ -304,14 +414,17 @@ static unsigned registry_operation(unsigned owner, Message *m) {
                 }
         if (!v)
             return 8;
-        if (!v->key)
+        int created = !v->key;
+        if (created)
             v->name = name;
         v->key = base.key;
         v->type = m->a;
         v->size = n - m->b;
+        count_key_value(v, created);
         memcpy(v->data, m->data + m->b, v->size);
     } else
         return 50;
+    registry->keys[base.key].written = disk_now;
     state_dirty = 1;
     return 0;
 }

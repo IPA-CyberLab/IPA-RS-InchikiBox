@@ -117,6 +117,8 @@ enum {
     DeleteOpenKey,
     ReadValueInfo,
     IndexValue,
+    ReadKeyInfo,
+    IndexKey,
     DeleteKey,
     CloseKey,
     SetValue,

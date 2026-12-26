@@ -46,6 +46,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
                m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
                m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
+               m->op == ReadKeyInfo || m->op == IndexKey ||
                m->op == ScQuery || m->op == ScControl || m->op == ScName)
             : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
@@ -301,6 +302,8 @@ static void handle_request(unsigned i) {
         return;
     if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
         m->op == WriteAtDisk || m->op == WriteLarge || m->op == ResizeDisk || m->op == CopyDisk ||
+        m->op == CreateKey || m->op == CreateRelativeKey || m->op == DeleteKey ||
+        m->op == DeleteOpenKey || m->op == SetValue || m->op == DeleteValue ||
         m->op == CreateSection || (m->op == FinishView && m->n))
         disk_now = utc_filetime();
     if (m->op == FinishView) {

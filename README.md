@@ -301,4 +301,4 @@ tests/runtime-libs
 
 ### レジストリに日本語の値を保存する
 
-`tools/host && tests/native-entrypoints && tests/settings && tests/key-storage` で、別の CPU 用のアプリから設定を開き、更新後に再起動して表記を確認できます。[キーと値の制限](docs/design.md#nt-と-win32-のレジストリ) と [比較結果](docs/results.md#nt-のキーと値の列挙) を参照してください。Windows 参照試験では使い捨てのプロファイルで `-DisposableRegistry` を指定したときに限り、専用の HKCU キーを作成します。
+`tools/host && tests/native-entrypoints && tests/settings && tests/key-storage && tests/key-storage keytimes` で、別の CPU 用のアプリから設定を開き、更新後に再起動して表記を確認できます。[キーと値の制限](docs/design.md#nt-と-win32-のレジストリ) と [比較結果](docs/results.md#nt-のキーと値の列挙) を参照してください。Windows 参照試験では使い捨てのプロファイルで `-DisposableRegistry` を指定したときに限り、専用の HKCU キーを作成します。

@@ -1,5 +1,6 @@
 // Registry data follows the file records. Handles and deleted keys are
 // process-lifetime objects and never enter the persistent image.
+enum { KeyExtras = 0x8000, KeyExtraBytes = 14 };
 static unsigned reg_save(u8 *p, unsigned used) {
     unsigned keys = 0, values = 0;
     if (!registry)
@@ -9,11 +10,15 @@ static unsigned reg_save(u8 *p, unsigned used) {
         if (!k->path.ch[0] || k->deleted)
             continue;
         unsigned n = units(&k->path);
-        if (4 + n * 2 > SlotBytes - used)
+        if (4 + KeyExtraBytes + n * 2 > SlotBytes - used)
             fail("state key size", i);
         encode(p + used, 2, i);
-        encode(p + used + 2, 2, n);
-        used += 4;
+        encode(p + used + 2, 2, n | KeyExtras);
+        encode(p + used + 4, 8, k->written);
+        encode(p + used + 12, 2, k->max_child);
+        encode(p + used + 14, 2, k->max_name);
+        encode(p + used + 16, 2, k->max_data);
+        used += 4 + KeyExtraBytes;
         for (unsigned j = 0; j < n; j++)
             encode(p + used + 2 * j, 2, k->path.ch[j]);
         used += 2 * n;
@@ -49,13 +54,27 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
     for (unsigned i = 0; i < keys; i++) {
         if (used - pos < 4)
             fail("short state key", i);
-        unsigned index = decode(p + pos, 2), n = decode(p + pos + 2, 2) * 2;
+        unsigned index = decode(p + pos, 2), field = decode(p + pos + 2, 2);
+        unsigned n = (field & ~KeyExtras) * 2;
         pos += 4;
-        Name name = {0};
+        // Old snapshots have no time. Keep zero until the next write.
+        RegistryKey record = {0};
+        if (field & KeyExtras) {
+            if (used - pos < KeyExtraBytes)
+                fail("short state key metadata", i);
+            record.written = decode(p + pos, 8);
+            record.max_child = decode(p + pos + 8, 2);
+            record.max_name = decode(p + pos + 10, 2);
+            record.max_data = decode(p + pos + 12, 2);
+            if (record.max_child >= NameUnits || record.max_name >= NameUnits ||
+                record.max_data > ValueBytes)
+                fail("invalid state key maxima", i);
+            pos += KeyExtraBytes;
+        }
         if (!index || index > KeyLimit || registry->keys[index].path.ch[0] || n > used - pos ||
-            !registry_name(&name, p + pos, n, 1) || find_key(&name))
+            !registry_name(&record.path, p + pos, n, 1) || find_key(&record.path))
             fail("invalid state key", i);
-        registry->keys[index].path = name;
+        registry->keys[index] = record;
         pos += n;
     }
     // A path cannot outlive any of its parents. IDs need not be consecutive.
@@ -69,6 +88,8 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
                 name.ch[j] = '\\';
             }
         }
+        if (name.ch[0])
+            add_child_key(&name);
     }
     for (unsigned i = 0; i < values; i++) {
         if (used - pos < 8)
@@ -86,8 +107,14 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
         v->name = name;
         v->type = type;
         v->size = size;
+        count_key_value(v, 1);
         memcpy(v->data, p + pos + n, size);
         pos += n + size;
+    }
+    for (unsigned i = 1; i <= KeyLimit; i++) {
+        const RegistryKey *k = &registry->keys[i];
+        if ((!k->children && k->max_child) || (!k->values && (k->max_data || k->max_name)))
+            fail("state key maxima without entries", i);
     }
     return pos;
 }

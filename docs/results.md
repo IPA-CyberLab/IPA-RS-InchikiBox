@@ -562,3 +562,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [共有カウンター](../tests/atomicpair/client.c) は 128 ビットの下位 64 ビットに更新回数、上位にその符号反転を保持します。2 プロセスが 48 回ずつ比較交換して、失敗時に読んだ値の整合性、最後の 96 回、8〜64 ビットの更新も検査します。手元で 4 通りの PE の組を同時に起動する試験を 3 回行い、各組の出力は AB、終了値は 0 でした。
 
 [0c63cde の実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51998438831) で、Linux 両 CPU の各 4 組と Windows 補助機での同一 ISA の各組が成功しました。Windows はプロセスの起動順で役割を表示し、x64 は BA、ARM64 は AB。Linux は共通の出力先へ書いた順です。
+
+### キー情報と子キー
+
+[84ef83b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51998709988) の [情報配置](../tests/keylayout)、[短いバッファ](../tests/keylengths)、[Win32 の各出力](../tests/subkeys)、[順序とアクセス権](../tests/keyorder) と、[594300b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51999107825) の [最大長](../tests/keypeaks) について、補助 Windows 両機と手元の両 ISA で 89、95、82、78、60 項目が一致した。NT の名前を返すバッファに 1 バイトだけ余裕がある例では、名前の先頭 1 バイトも変化した。子が 4 個から 3 個になるとき最大名長は 5 のままで、最後の子が消えると 0 になった。
+
+[時刻の確認](../tests/keytimes) は時刻そのものの機種間比較を避け、子の更新時刻を親の値に保存し、別プロセスで NT の照会・列挙と Win32 の情報・列挙を照合した。補助 Windows 各機で 3 プロセス、手元で作成・更新の ISA の組 4 通り、削除後と別セッションからの再オープン失敗を確認した。

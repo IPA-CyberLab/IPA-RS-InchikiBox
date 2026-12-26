@@ -1,6 +1,20 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/session.h"
+enum { SlotBytes = 128 * 1024 };
+static const char *expected_fault;
+static _Noreturn void fail(const char *what, u64 detail) {
+    (void)detail;
+    if (expected_fault) {
+        unsigned i = 0;
+        while (what[i] && what[i] == expected_fault[i])
+            i++;
+        if (!what[i] && !expected_fault[i])
+            quit(0);
+    }
+    quit(254);
+}
+#include "../src/regstate.h"
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
@@ -62,9 +76,79 @@ static void native_keys(void) {
     registry_release(1);
     memset(&storage, 0, sizeof storage);
 }
-void boot(void) {
+static void key_tree(void) {
+    static u8 slot[SlotBytes];
+    disk_now = 0x1111222233334444ul;
+    CHECK(!status(0, CreateKey, USER_HIVE, u"P"));
+    u64 parent = KeyBase;
+    disk_now++;
+    CHECK(!status(0, CreateKey, parent, u"z\\孫"));
+    u64 parent_time = disk_now;
+    disk_now++;
+    CHECK(!status(0, CreateKey, parent, u"z\\孫\\長い名前"));
+    Message m = request(ReadKeyInfo, parent, u"");
+    CHECK(!registry_operation(0, &m) && m.n == KeySummaryBytes + 2);
+    CHECK(decode(m.data, 8) == parent_time && decode(m.data + 8, 4) == 1 &&
+          decode(m.data + 12, 4) == 2 && m.data[KeySummaryBytes] == 'P');
+    CHECK(status(0, ReadKeyInfo, parent, u"bad") == 87);
+    CHECK(status(0, IndexKey, parent, u"bad") == 87);
+    CHECK(status(1, IndexKey, parent, u"") == 6);
+    CHECK(!status(0, CreateKey, parent, u"Beta"));
+    CHECK(!status(0, CreateKey, parent, u"a"));
+    CHECK(!status(0, DeleteKey, parent, u"BETA"));
+    m = (Message){.op = IndexKey, .value = parent};
+    CHECK(!registry_operation(0, &m) && m.data[KeySummaryBytes] == 'a' &&
+          m.n == KeySummaryBytes + 2);
+    m = (Message){.op = IndexKey, .value = parent, .a = 1};
+    CHECK(!registry_operation(0, &m) && m.data[KeySummaryBytes] == 'z');
+    CHECK(decode(m.data + 8, 4) == 1 && decode(m.data + 12, 4) == 2);
+    m = (Message){.op = IndexKey, .value = parent, .a = 2};
+    CHECK(registry_operation(0, &m) == 259 && !m.n);
+    registry_release(0);
+    unsigned used = reg_save(slot, 32);
+    memset(&storage, 0, sizeof storage);
+    CHECK(reg_load(slot, 32, used) == used);
+    CHECK(!status(0, OpenKey, USER_HIVE, u"p"));
+    m = request(ReadKeyInfo, parent, u"");
+    CHECK(!registry_operation(0, &m) && decode(m.data, 8) == disk_now);
+    CHECK(decode(m.data + 8, 4) == 2 && decode(m.data + 12, 4) == 8);
+    memset(&storage, 0, sizeof storage);
+    // Previous on-disk format: a key id, a 16-bit count and its UTF-16 name.
+    encode(slot + 28, 4, 1);
+    encode(slot + 32, 2, 2);
+    encode(slot + 34, 2, 1);
+    encode(slot + 36, 2, 'Q');
+    CHECK(reg_load(slot, 32, 38) == 38);
+    CHECK(registry->keys[2].path.ch[0] == 'Q' && !registry->keys[2].written);
+    memset(&storage, 0, sizeof storage);
+}
+static void invalid_snapshot(char kind) {
+    static u8 slot[SlotBytes];
+    CHECK(!status(0, CreateKey, USER_HIVE, u"X"));
+    unsigned used = reg_save(slot, 32);
+    memset(&storage, 0, sizeof storage);
+    if (kind == 's') {
+        expected_fault = "short state key metadata";
+        used = 32 + 4 + KeyExtraBytes - 1;
+    } else if (kind == 'c') {
+        expected_fault = "invalid state key maxima";
+        encode(slot + 32 + 12, 2, NameUnits);
+    } else if (kind == 'v') {
+        expected_fault = "invalid state key maxima";
+        encode(slot + 32 + 16, 2, ValueBytes + 1);
+    } else if (kind == 'e') {
+        expected_fault = "state key maxima without entries";
+        encode(slot + 32 + 14, 2, 2);
+    }
+    reg_load(slot, 32, used);
+    quit(253);
+}
+void boot(long *args) {
     registry = &storage;
+    if (args[0] == 2)
+        invalid_snapshot(*(char *)args[2]);
     native_keys();
+    key_tree();
     CHECK(status(0, OpenKey, 0xffffffff80000002ul, u"test") == 6);
     CHECK(status(0, OpenKey, USER_HIVE, u"a") == 2);
     CHECK(status(0, CreateKey, USER_HIVE, u"a\\\\b") == 87);

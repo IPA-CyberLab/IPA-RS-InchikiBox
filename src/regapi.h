@@ -47,8 +47,70 @@ static u32 reg_enum_value(const u64 *a) {
     }
     return 0;
 }
+static u32 key_details(Message *m) {
+    u32 status = rpc(m);
+    if (!status &&
+        (m->n < KeySummaryBytes || (m->n & 1) || m->n >= KeySummaryBytes + NameUnits * 2 ||
+         (m->op == IndexKey && m->n == KeySummaryBytes)))
+        fail("registry key reply", m->n);
+    return status;
+}
+static u32 reg_enum_key(const u64 *a, int extended) {
+    if (!a[2] || (extended && (!a[3] || a[4] || (a[5] && !a[6]))))
+        return 87;
+    Message m = {.op = IndexKey, .value = a[0], .a = a[1]};
+    unsigned capacity = extended ? load(a[3], 4) : (u32)a[3];
+    unsigned classes = extended && a[5] ? load(a[6], 4) : 0;
+    u32 status = key_details(&m);
+    if (extended && a[6])
+        save(a[6], 4, 0);
+    if (status)
+        return status;
+    unsigned name = m.n - KeySummaryBytes;
+    if (extended && a[7])
+        save(a[7], 8, decode(m.data, 8));
+    // Name and class must both fit, including their terminators. The
+    // timestamp is available even when no string can be returned.
+    if (capacity <= name / 2 || (extended && a[5] && !classes))
+        return 234;
+    u8 *text = access_at(a[2], name + 2, W);
+    memcpy(text, m.data + KeySummaryBytes, name);
+    encode(text + name, 2, 0);
+    if (extended) {
+        save(a[3], 4, name / 2);
+        if (a[5])
+            save(a[5], 2, 0);
+    }
+    return 0;
+}
+static u32 reg_query_info(const u64 *a) {
+    if (a[3] || (a[1] && !a[2]))
+        return 87;
+    if (a[10])
+        return 50; // No security descriptor for virtual HKCU yet.
+    unsigned cap = a[1] ? load(a[2], 4) : 0;
+    Message m = {.op = ReadKeyInfo, .value = a[0]};
+    u32 status = key_details(&m);
+    if (a[2])
+        save(a[2], 4, 0);
+    if (!status && cap)
+        save(a[1], 2, 0);
+    // RegCreateKeyExW and NtCreateKey currently accept classless keys.
+    u32 fields[] = {decode(m.data + 8, 4),  decode(m.data + 12, 4) / 2, 0,
+                    decode(m.data + 16, 4), decode(m.data + 20, 4) / 2, decode(m.data + 24, 4)};
+    for (unsigned i = 0; i < 6; i++)
+        if (a[4 + i])
+            save(a[4 + i], 4, status ? 0 : fields[i]);
+    if (a[11])
+        save(a[11], 8, status ? 0 : decode(m.data, 8));
+    return status;
+}
 static u32 registry_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
+    if (id == ApiRegEnumKeyW || id == ApiRegEnumKeyExW)
+        return reg_enum_key(a, id == ApiRegEnumKeyExW);
+    if (id == ApiRegQueryInfoKeyW)
+        return reg_query_info(a);
     if (id == ApiRegEnumValueW)
         return reg_enum_value(a);
     if (id == ApiRegCloseKey || id == ApiRegFlushKey) {
