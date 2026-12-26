@@ -485,7 +485,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 
 ### アプリの宣言で変わる版番号
 
-[b0bcb37](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983931610) で、Windows Server x64 はビルド 26100、Windows 11 ARM64 は 26200 を返しました。製品種別は順に 3 と 1、スイートは 400 と 256。各機で版の比較、サービスパック、戻り値と最終エラーも検査します。実際の OS に依存する値は [Win32_OperatingSystem](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) から独立に取得します。
+[b0bcb37](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983931610) で、Windows Server x64 はビルド 26100、Windows 11 ARM64 は 26200 を返しました。製品種別は順に 3 と 1、スイートは 400 と 256。各機で版の比較、サービスパック、戻り値と最終エラーも検査します。実際の OS に依存する値は [Win32_OperatingSystem](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) から独立に取得します。[b4b53a7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985828145) で ARM64 のクライアント機では CIM が 272、ユーザーモードの RtlGetVersion が 256 を返し、初回の検査が失敗しました。クライアントの場合は CIM のビット 0x10 を除いた値を期待し、サーバーでは全ビットを比較します。
 
 | EXE の宣言 | 補助 Windows の GetVersionExW | ランタイム | ランタイムの RtlGetVersion |
 |---|---|---|---|
@@ -495,4 +495,4 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 
 [2be2117](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51984469115) で、283 バイトと申告した十分な領域に対し、Win32 は書かずにエラー 122、NT は基本項目だけを書きました。文字列末尾の余白と予約バイトの差も検査しています。[1504cc3](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51984765444) は [31 組の比較と条件ビット](../tests/vermasks/client.c) が対象です。厳密な日本語版の結果は未検証です。
 
-[caf1a8e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985033716) の手動マスク、[a715d07](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985347790) の API 出力を使う比較は各 384 通り。[1baa5d7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985450088) では単一フィールドを変えました。これらの x64 補助 Windows と手元の両 PE で出力が一致しました。
+[caf1a8e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985033716) の手動マスク、[a715d07](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985347790) の API 出力を使う比較は各 384 通り。[1baa5d7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985450088) では単一フィールドを変えました。これらの両補助 Windows と手元の両 PE で出力が一致しました。
