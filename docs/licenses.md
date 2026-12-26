@@ -11,6 +11,7 @@
 | デスクトップの操作試験 | [操作用 PE](../tests/postdoc) と [生成コマンド](../tools/postdoc-probe)、LLVM 18.1.3 | MIT。自作の 2 つの DEF からユーザー入力用メッセージとプロセス管理のインポートを作る。Linux と分離 Windows の試験に限定 |
 | 同期と入出力試験 | [拡張版](../tests/syncex)、[一括入出力](../tests/bulk)、LLVM 18.1.3 | MIT。自作の C とkernel32.dll の API の名前だけの DEF、テスト用の PE を配布する。 |
 | NT 同期試験 | [C と DEF](../tests/ntsync)、[生成](../tools/ntsync-probe)、LLVM 18.1.3 | MIT。下の NT ファイル試験と同じ独自の宣言とリンク方式。両 PE は試験専用。 |
+| 複数ページの文書 | [C と DEF](../tests/bigfile)、[生成](../tools/bigfile-probe)、LLVM 18.1.3 | MIT。NT ファイル試験と同じ方式で生成、試験ソースと PE を配布する。 |
 | NT ファイル試験 | [独自の C と DEF](../tests/ntfile)、[生成](../tools/ntfile-probe)、同じ LLVM 18.1.3 | MIT。公開された関数名と自作の宣言から import library を作り、生成 PE は kernel32.dll と ntdll.dll のシンボルをインポートする。Microsoft の SDK、ライブラリ、コード、DLL 本体は不使用。参照用 Windows 上でだけシステムの実装を使用。 |
 | 装置・状態値の自作試験 | [client.exe と journal.sys](../tests/device)、[NTSTATUS](../tests/ntstatus)、LLVM 18.1.3 | MIT。自作ソース、構造と DEF のみから生成。ntoskrnl.exe と NTDLL.dll の参照はインポート表内の名前。WDK、SDK、Microsoft の実装・ヘッダー・素材は取り込まない。SYS と装置利用 EXE は Linux 上の仮想装置用、OCI には含めない |
 | インストールの試験 | [自作 PE 3 本と埋め込むデータ](../tests/installer)、LLVM 18.1.3 | MIT。viewer.exe は各 ISA で 1 回だけビルドし、同一の全バイトを setup.exe と remove.exe へ配列として埋め込む。od と awk の出力は自作ファイルの整数列のみ。インストーラー用の外部ライブラリなし |

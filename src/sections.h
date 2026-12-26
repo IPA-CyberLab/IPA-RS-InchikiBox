@@ -38,7 +38,8 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
     int create = m->op == CreateSection;
     MemoryFile *file = 0;
     if (create) {
-        if ((m->a != 2 && m->a != 4) || (!backing && !m->b) || m->b > FileBytes)
+        if ((m->a != 2 && m->a != 4) || (!backing && !m->b) ||
+            m->b > (backing ? VolumeBytes : FileBytes))
             return 87;
         if (backing) {
             Handle *source = lookup(owner, backing);
@@ -74,8 +75,8 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
             if (bytes > file->length) {
                 if (m->a != 4)
                     return 5;
-                memset(file->bytes + file->length, 0, bytes - file->length);
-                file->length = bytes;
+                if (!resize_contents(file, bytes))
+                    return 112;
                 file->revision++;
                 file->written = disk_now;
                 state_dirty = 1;

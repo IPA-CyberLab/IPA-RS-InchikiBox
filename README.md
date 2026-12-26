@@ -86,7 +86,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 配布用の生成担当機1台に限り、空のビルド先で `tools/guests`、`tools/dll` と各 `tools/*-probe` を各1回実行します。ソースは [sum.c](tests/sum.c)、[DLLとクライアント](tests/dll)、[ファイル試験](tests/file) ほか各 [tests](tests) 配下です。生成先は `build/` の各サブディレクトリで、固定したSHA-256と照合します。生成済みの試験PEはGit管理下にあり、各セルの試験とCIでは再生成しません。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51966936386 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51973766061 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -240,7 +240,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 
 ### 日本語のフォルダーと保存形式
 
-`tools/host && tools/unit && tests/dirwalk` で、フォルダーの作成、コピーと移動、検索、時刻の設定、別の PE からの読み直し、削除を確認できます。ファイルとフォルダーを合わせて 16 件、ファイルごとに 4 KiB が上限です。**時刻を保存したボリュームは旧実装で読めません。** [形式と互換範囲](docs/design.md#作業ディレクトリファイル列挙時刻) を参照してください。
+`tools/host && tools/unit && tests/dirwalk` で、フォルダーの作成、コピーと移動、検索、時刻の設定、別の PE からの読み直し、削除を確認できます。ファイルとフォルダーを合わせて 16 件、ファイルの合計 64 KiB が上限です。**時刻を保存したボリュームは旧実装で読めません。** [形式と互換範囲](docs/design.md#作業ディレクトリファイル列挙時刻) を参照してください。
 
 ### メモリ上の画像
 
@@ -249,3 +249,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ### Kubernetes で同じデスクトップを試す
 
 [Pod の起動、操作と保存先の再利用](docs/deploy.md#同じ-pod-で-2-種類の-pe-を操作する)を参照。`tools/desktop-plan` は 2 本の PE を共通の ConfigMap として用意し、専用のセッション用に Pod 定義を出力する。実クラスタでの検証と利用者認証は未実施。管理者による自作 PE の試験に限る。
+
+### NT のファイル・同期と複数ページの文書
+
+`tools/host && tools/unit` の後で `tests/native-entrypoints`、`tests/stream-io`、`tests/large-files` を実行します。Win32 と NT の同じハンドルへの操作、大きな標準入出力、CPU の異なる PE での再読込を検査します。[4 KiB を超える文書の形式と上限](docs/design.md#4-kib-を超える文書)を確認してください。大きなファイルを含む状態は旧版では読み込めません。

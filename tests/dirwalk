@@ -35,13 +35,17 @@ for visit in 'x86_64 18' 'aarch64 19'; do
     build/inchiki --state "$tmp/legacy" "tests/volume/$arch.exe" >"$tmp/out"
     [[ $(stat -c%s "$tmp/out") == 1 && $(od -An -tu1 "$tmp/out" | tr -d ' ') == "$count" ]]
 done
-for bad in p j d t n s; do
+for bad in p j d t n s x i u z q; do
     case $bad in
         p) expected='missing state directory';;
         j) expected='invalid state name';;
         d) expected='duplicate state name';;
         t) expected='invalid state file time';;
-        n|s) expected='invalid state record length';;
+        n|s|u) expected='invalid state record length';;
+        x) expected='invalid extended record';;
+        i) expected='invalid inline length';;
+        z) expected='noncanonical extended record';;
+        q) expected='state volume quota';;
     esac
     build/dirunit "$bad" "$tmp/$bad"
     status=0

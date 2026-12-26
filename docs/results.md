@@ -1,6 +1,6 @@
 # 検証記録
 
-2026-12-26 UTC、[d111d83](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/d111d836a1751df4680e5de79a1033756df88a3c)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51966936386)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
+2026-12-26 UTC、[da386a0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/da386a0f15da63d81143c571221102c6ee37fb0f)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973766061)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
 
 ## 実行範囲
 
@@ -9,8 +9,8 @@
 | 物理x86-64 Linux、Kubernetes | 未検証 | 未検証 |
 | 物理ARM64 Linux、Kubernetes | 未検証 | 未検証 |
 | 手元のLinux 4.19.0-gvisor、x86-64、GenuineIntel family 6 model 85 | 44/44 | 44/44 |
-| GitHub Ubuntu 24.04 x86-64 VM、AMD EPYC 7763 64-Core Processor | 44/44 | 44/44 |
-| GitHub Ubuntu 24.04 ARM64 VM、implementer 0x41 part 0xd49 | 44/44 | 44/44 |
+| GitHub Ubuntu 24.04 x86-64 VM、INTEL(R) XEON(R) PLATINUM 8573C | 44/44 | 44/44 |
+| GitHub Ubuntu 24.04 ARM64 VM、implementer 0x41 part 0xd84 | 44/44 | 44/44 |
 | 日本語版 Windows 11 26H2 26300.10253 | 未検証 | 未検証 |
 | 補助 Windows Server 2025 Datacenter 24H2 26100.34034 en-US x64、AMD EPYC 7763 64-Core Processor | 26/26 | 対象外 |
 | 補助 Windows 11 Enterprise 25H2 26200.10251 en-US ARM64、Cobalt 100 | 対象外 | 26/26 |
@@ -28,12 +28,12 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux環境 | ゲスト | 経過 ms | ピークRSS KiB |
 |---|---|---:|---:|
-| 手元 x86-64 | x64 | 21.169 | 3900 |
-| 手元 x86-64 | ARM64 | 19.684 | 5132 |
-| CI x86-64 | x64 | 0.704 | 272 |
-| CI x86-64 | ARM64 | 0.756 | 272 |
-| CI ARM64 | x64 | 0.828 | 360 |
-| CI ARM64 | ARM64 | 0.853 | 336 |
+| 手元 x86-64 | x64 | 10.138 | 3992 |
+| 手元 x86-64 | ARM64 | 19.296 | 3868 |
+| CI x86-64 | x64 | 0.483 | 260 |
+| CI x86-64 | ARM64 | 0.507 | 364 |
+| CI ARM64 | x64 | 0.493 | 328 |
+| CI ARM64 | ARM64 | 0.552 | 328 |
 
 [測定器](../tests/measure.c) はCLIの生成前からwait4完了までのCLOCK_MONOTONICと、rusageのユーザー＋システムCPU時間、ru_maxrssを取得します。RSSはプロセス木の同時合算値ではありません。RSS が 0 と報告された行と取得不能な Windows ピーク値は空欄です。ごく短い実行で CI が報告するピーク値とデスクトップの合算値は測定範囲が異なります。Windowsの時間はProcess.Start前からWaitForExit後までで、Linuxとの差を性能優劣とは解釈できません。
 
@@ -72,18 +72,18 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 26.422 | 25724 /  | 2.165 / 3.358 | 0.721 |
-| 手元 x86-64 | 2 | 25.394 | 54952 /  | 2.237 / 2.730 | 1.575 |
-| CI x86-64 | 1 | 1.605 | 1892 /  | 0.387 / 0.420 | 0.157 |
-| CI x86-64 | 2 | 2.193 | 3736 /  | 0.437 / 0.519 | 0.287 |
-| CI ARM64 | 1 | 1.491 | 1744 /  | 0.254 / 0.288 | 0.230 |
-| CI ARM64 | 2 | 1.818 | 3488 /  | 0.321 / 0.351 | 0.338 |
+| 手元 x86-64 | 1 | 22.100 | 21572 /  | 1.480 / 1.838 | 0.701 |
+| 手元 x86-64 | 2 | 40.589 | 53312 /  | 1.296 / 1.637 | 1.168 |
+| CI x86-64 | 1 | 1.206 | 1876 /  | 0.252 / 0.297 | 0.264 |
+| CI x86-64 | 2 | 1.541 | 3752 /  | 0.273 / 0.337 | 0.243 |
+| CI ARM64 | 1 | 0.821 | 1904 /  | 0.131 / 0.141 | 0.122 |
+| CI ARM64 | 2 | 1.125 | 3816 /  | 0.155 / 0.173 | 0.285 |
 
 | CPU の差分（1・2 セッションの順） | 接続待機 ticks | 操作 ticks | 切断待機 ticks |
 |---|---:|---:|---:|
-| 手元 x86-64 | 0・0 | 32・65 | 0・0 |
-| CI x86-64 | 0・0 | 3・4 | 0・0 |
-| CI ARM64 | 0・0 | 0・2 | 0・0 |
+| 手元 x86-64 | 0・0 | 22・45 | 0・0 |
+| CI x86-64 | 0・0 | 1・2 | 0・0 |
+| CI ARM64 | 0・0 | 0・0 | 0・0 |
 
 #### 1024 × 384 の日本語メモ「文机」
 
@@ -91,24 +91,24 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 53.542 | 28056 /  | 19.180 / 25.641 | 3.616 |
-| 手元 x86-64 | 2 | 101.668 | 62624 /  | 18.440 / 30.118 | 4.544 |
-| CI x86-64 | 1 | 8.318 | 8332 /  | 2.870 / 3.317 | 0.483 |
-| CI x86-64 | 2 | 11.366 | 16640 /  | 3.461 / 4.127 | 0.948 |
-| CI ARM64 | 1 | 6.925 | 8232 /  | 2.219 / 2.491 | 0.377 |
-| CI ARM64 | 2 | 7.932 | 16460 /  | 2.388 / 2.608 | 0.717 |
+| 手元 x86-64 | 1 | 48.353 | 30364 /  | 6.824 / 8.403 | 2.350 |
+| 手元 x86-64 | 2 | 50.088 | 64596 /  | 8.662 / 11.656 | 6.773 |
+| CI x86-64 | 1 | 5.379 | 8368 /  | 1.007 / 1.293 | 0.570 |
+| CI x86-64 | 2 | 8.112 | 16764 /  | 1.233 / 1.800 | 1.206 |
+| CI ARM64 | 1 | 3.667 | 8356 /  | 0.587 / 0.913 | 0.423 |
+| CI ARM64 | 2 | 4.409 | 16716 /  | 0.755 / 1.021 | 0.920 |
 
 | CPU の差分（1・2 セッションの順） | 接続待機 ticks | 操作 ticks | 切断待機 ticks |
 |---|---:|---:|---:|
-| 手元 x86-64 | 0・0 | 75・130 | 0・0 |
-| CI x86-64 | 0・0 | 6・14 | 0・0 |
-| CI ARM64 | 0・0 | 3・6 | 0・0 |
+| 手元 x86-64 | 0・0 | 25・52 | 0・0 |
+| CI x86-64 | 0・0 | 1・2 | 0・0 |
+| CI ARM64 | 0・0 | 0・0 | 0・0 |
 
 `tools/host && tools/unit && tools/profile && tools/profile --folio` で再現できます。[検査器](../tests/profile.c) が起動前から両領域の初期画素を受け取るまで、各イベントの送信から応答フレームの確認まで、再接続開始から全セッションの直近画面受領までを単調時計で測ります。同時操作時は読み出す順を交互に変えます。通信は同じホスト内です。端末描画や外部ネットワークの遅延を含みません。
 
 CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセスで [/proc/PID/stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) の utime と stime の合計差分を取り、[AT_CLKTCK](https://man7.org/linux/man-pages/man3/getauxval.3.html) と共に記録します。接続中と切断中の待機は各約 500 ms。今回は 1 tick が 10 ms なので微小な CPU 使用量や短い区間の比率は評価できません。初期表示までの CPU 時間は空欄です。
 
-メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ダンプ保護で読めないプロセスは VmRSS を使い、セッションの PSS 欄は空にします。ピーク値と区別してください。手元の gVisor と CI のカーネルの報告値には大きな差があります。`gh run view 51966936386 --log | tools/profile-log --folio` でホスト別の重複や欠落も検査できます。
+メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ダンプ保護で読めないプロセスは VmRSS を使い、セッションの PSS 欄は空にします。ピーク値と区別してください。手元の gVisor と CI のカーネルの報告値には大きな差があります。`gh run view 51973766061 --log | tools/profile-log --folio` でホスト別の重複や欠落も検査できます。
 
 ### クリップボードの比較で検出した差
 
@@ -429,3 +429,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 同じ実行で、Windows の標準入力への同期 1 バイトと続く非同期 8,449 バイトの送信を検査した。終了値 0、受信長 8,450 にもかかわらず比較に失敗した。[b3b5348 の診断](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973243248) は両 CPU で最初の出力が入力の 2 バイト目から始まることを示した。Windows の試験器で各書き込み後に [Flush](https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.flush?view=net-10.0) を追加した。PE の変更はない。Linux は [tests/stream-io](../tests/stream-io) で分割したパイプと通常ファイルを両方照合する。
 
 [56510b3 の再試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973363579) の Windows x64 で全バイトの一致を確認した。
+
+同じ再試験で Windows ARM64 でも全バイトが一致した。[da386a0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973766061) の Linux 両 CPU × 両 PE と補助 Windows 2 環境で同期の 70 項目が一致し、大きな標準入出力も通過した。
+
+### セッションに保存した 16,513 バイトの文書
+
+[c2ea4c3 の補助 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51973956989) で両 CPU とも 1 回目に同じ長さのファイルを 2 件確認、2 回目の起動で照合して削除した。手元では初めに両 PE が 12,293 バイトの WriteFile で終了値 10 になった。実装後、[tests/large-files](../tests/large-files) で両 PE の書込側 × 読込側の 4 組すべてを 2 往復し、途中の NT 書き込み、マップ中の別ファイルの拡張、元ファイルと控えの全バイト、切り詰めと再拡張、終了後の削除を照合した。保存形式ごとの破損は [tests/dirwalk](../tests/dirwalk)、容量超過は [tests/contents.c](../tests/contents.c) に含めた。

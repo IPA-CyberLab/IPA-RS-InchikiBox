@@ -107,6 +107,26 @@ static void fixture(char kind, const char *path) {
         pos = add_record(pos, u"A", StoredTimes);
         pos += 23;
         break;
+    case 'x':
+        pos = add_record(pos, u"A", StoredLong | StoredTimes | 1);
+        break;
+    case 'i':
+        pos = add_record(pos, u"A", StoredTimes | (FileBytes + 1));
+        break;
+    case 'u':
+    case 'z':
+    case 'q':
+        // Canonical large records have a fixed header, then the counted
+        // UTF-16 name, three timestamps and exactly the indicated bytes.
+        count = kind == 'q' ? 2 : 1;
+        for (unsigned i = 0; i < count; i++) {
+            encode(snapshot + pos, 2, 1);
+            encode(snapshot + pos + 2, 2, StoredLong | StoredTimes);
+            encode(snapshot + pos + 4, 4, kind == 'q' ? 40000 : kind == 'z' ? 0 : 0xffffffffu);
+            encode(snapshot + pos + 8, 2, 'a' + i);
+            pos += 34 + (kind == 'q' ? 40000 : 0);
+        }
+        break;
     default:
         quit(2);
     }

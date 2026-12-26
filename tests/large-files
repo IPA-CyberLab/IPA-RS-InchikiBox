@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+tools/preflight build/inchiki build/dirunit
+(cd tests/bigfile && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+visit() {
+    timeout 8 build/inchiki --state "$state" "tests/bigfile/$1.exe" >"$tmp/out"
+    printf '%s' "$2" | cmp - "$tmp/out"
+    [[ $(stat -c%s "$state") == 262144 ]]
+}
+for first in x86_64 aarch64; do
+    for second in x86_64 aarch64; do
+        state=$tmp/$first-$second
+        build/inchiki --create-state "$state"
+        visit "$first" 1
+        visit "$second" 2
+        visit "$second" 1
+        visit "$first" 2
+        echo "large document writer=$first reader=$second, mapping and 2 x 16513 bytes checked"
+    done
+done

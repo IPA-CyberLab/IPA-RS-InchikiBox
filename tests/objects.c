@@ -100,7 +100,7 @@ void boot(void) {
         object_request(1, &at);
         CHECK(!at.value && at.error == 87 && !at.n && *copy->cursor == 4);
     }
-    at = (Message){.op = WriteAtDisk, .value = alias.value, .a = FileBytes, .c = 1, .n = 1};
+    at = (Message){.op = WriteAtDisk, .value = alias.value, .a = VolumeBytes, .c = 1, .n = 1};
     object_request(1, &at);
     CHECK(!at.value && at.error == 112 && *copy->cursor == 4 && opened->file->length == 4);
     at = (Message){.op = ResizeDisk, .value = alias.value, .a = 1};

@@ -15,7 +15,9 @@ void boot(void) {
     CHECK(pin_image(0) == 5 && pin_image(1) == 2);
     file_count = 2;
     files[0].name.ch[0] = 'z';
-    files[1] = (MemoryFile){.name = approved.name, .bytes = {1, 2, 4}, .length = 3};
+    files[1] = (MemoryFile){.name = approved.name};
+    CHECK(resize_contents(files + 1, 3));
+    encode(files[1].bytes, 3, 0x040201);
     CHECK(pin_image(1) == 193);
     files[1].bytes[2] = 3;
     Message open = {.op = OpenDisk, .n = 2, .data = {'a'}, .a = 2, .b = 7, .c = 3};

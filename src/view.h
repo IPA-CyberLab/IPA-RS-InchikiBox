@@ -104,7 +104,7 @@ static u64 section_api(unsigned id, const u64 *a) {
         m.value = a[0] == ~0ul ? 0 : a[0];
         if (!default_security(a[1], &m.inherit))
             return 0;
-        if ((u32)a[3] || (u32)a[4] > FileBytes)
+        if ((u32)a[3] || (u32)a[4] > (m.value ? VolumeBytes : FileBytes))
             return error(8);
         m.op = CreateSection;
         m.a = (u32)a[2] & ~0x08000000u; // SEC_COMMIT is the default
@@ -125,7 +125,7 @@ static u64 section_api(unsigned id, const u64 *a) {
     if (id == ApiMapViewOfFile) {
         if ((u32)a[3] & (ViewStep - 1))
             return error(1132);
-        if ((u32)a[2] || (u32)a[3] || a[4] > FileBytes)
+        if ((u32)a[2] || (u32)a[3] || a[4] > ViewStep)
             return error(87);
         m.op = MapSection;
         m.value = a[0];
@@ -134,7 +134,7 @@ static u64 section_api(unsigned id, const u64 *a) {
         u64 slot = rpc(&m);
         if (!slot)
             return 0;
-        if (slot > ViewCount || mappings[slot - 1].length || !m.a || m.a > Page ||
+        if (slot > ViewCount || mappings[slot - 1].length || !m.a || m.a > ViewStep ||
             (m.b != R && m.b != (R | W)))
             fail("invalid mapped view", slot);
         mappings[slot - 1] = (GuestView){m.a, m.b};

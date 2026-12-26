@@ -51,9 +51,9 @@ static u32 native_transfer(int read, const u64 *a) {
     u64 offset = a[7] ? load(a[7], 8) : ~1ul;
     if ((offset >> 63) && offset != ~1ul && (read || offset != ~0ul))
         return NtBadParameter;
-    if (!read && length > FileBytes)
+    if (!read && length > VolumeBytes)
         return NtFull;
-    u32 n = length > FileBytes ? FileBytes : length;
+    u32 n = length > VolumeBytes ? VolumeBytes : length;
     Message m = {.op = read ? ReadAtDisk : WriteAtDisk,
                  .value = a[0],
                  .n = n,
@@ -62,14 +62,8 @@ static u32 native_transfer(int read, const u64 *a) {
                  .c = offset == ~1ul   ? 0
                       : offset == ~0ul ? 2
                                        : 1};
-    if (n)
-        io_buffer(a[5], n, read ? W : R);
-    if (!read && n)
-        copy_buffer(a[5], m.data, n, R);
-    if (!rpc(&m))
+    if (!disk_transfer(&m, a[5], read, 1))
         return native_error(m.error);
-    if (read && m.n)
-        copy_buffer(a[5], m.data, m.n, W);
     if (read && length && !m.n)
         return native_result(a[4], NtEof, 0);
     return native_result(a[4], 0, m.n);
@@ -100,7 +94,7 @@ static u32 native_info(int set, const u64 *a) {
         return native_error(m.error);
     u64 value = ((u64)m.b << 32) | m.a;
     if (kind == 5) {
-        save(a[2], 8, value ? FileBytes : 0);
+        save(a[2], 8, (value + FileBytes - 1) & ~(FileBytes - 1ul));
         save(a[2] + 8, 8, value);
         save(a[2] + 16, 4, 1);
         save(a[2] + 20, 4, m.c);

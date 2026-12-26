@@ -86,6 +86,7 @@ static void read_image(unsigned owner, Message *m) {
     m->value = 1;
 }
 static void remove_disk(MemoryFile *file) {
+    resize_contents(file, 0);
     MemoryFile *last = files + (--file_count);
     if (file != last) {
         *file = *last;
@@ -151,12 +152,20 @@ static u32 disk_path_operation(Message *m) {
             return 32;
     }
     if (copy) {
+        if (f->length > VolumeBytes - volume_used + (target ? target->length : 0))
+            return 112;
         if (!target) {
             if (file_count >= FileCount)
                 return 112;
             target = files + file_count++;
         }
+        if (!resize_contents(target, f->length))
+            return 112;
+        u8 *bytes = target->bytes;
         *target = *f;
+        target->bytes = bytes;
+        if (f->length)
+            memcpy(bytes, f->bytes, f->length);
         target->image_owner = 0;
         target->created = target->accessed = disk_now;
         target->name = to;
@@ -215,11 +224,9 @@ static u32 disk_seek(Handle *h, Message *m) {
         result = m->op == ResizeDisk ? ((u64)m->b << 32) | m->a : *h->cursor;
         if (result >> 63)
             return 87;
-        if (result > FileBytes)
+        if (result > VolumeBytes || !resize_contents(f, result))
             return 112;
-        if (result > f->length)
-            memset(f->bytes + f->length, 0, result - f->length);
-        f->length = result;
+        f->revision++;
         f->written = disk_now;
         state_dirty = 1;
     }

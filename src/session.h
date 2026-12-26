@@ -3,7 +3,8 @@
 enum {
     Clients = 2,
     FileCount = 16,
-    FileBytes = 4096,
+    FileBytes = 4096, // wire capacity and page-file backed section limit
+    VolumeBytes = 64 * 1024,
     NameUnits = 64,
     OpenCount = 64,
     FirstFile = 16,
@@ -59,6 +60,8 @@ enum {
     FlushDisk,
     ReadAtDisk,
     WriteAtDisk,
+    ReadLarge,
+    WriteLarge,
     CommitDisk,
     SeekDisk,
     SizeDisk,
@@ -160,7 +163,7 @@ typedef struct {
 } Name;
 typedef struct {
     Name name;
-    u8 bytes[FileBytes];
+    u8 *bytes;
     u32 length, pending, image_owner, revision, directory;
     u64 created, accessed, written;
 } MemoryFile;
@@ -195,6 +198,7 @@ static Name working[Clients];
 static u64 disk_now;
 static int state_dirty;
 static unsigned file_count, opens[Clients];
+#include "contents.h"
 static Handle handles[Clients][OpenCount];
 // One position per open, not per file or handle. Slots are never recycled
 // during the session, even after the process that opened the file exits.
@@ -336,7 +340,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     if (mode == 2 || mode == 5) {
         if (mapped_file(f, 0))
             return 1224;
-        f->length = 0;
+        resize_contents(f, 0);
         f->written = disk_now;
         state_dirty = 1;
     }
@@ -382,9 +386,15 @@ static void object_open(unsigned owner, Message *msg) {
     msg->n = 0;
 }
 static void disk_io(Handle *o, Message *msg) {
-    int reading = msg->op == ReadDisk || msg->op == ReadAtDisk;
+    int reading = msg->op == ReadDisk || msg->op == ReadAtDisk || msg->op == ReadLarge;
+    int large = long_transfer(msg->op);
+    u8 *buffer = large ? transfer_bytes : msg->data;
     u32 n = msg->n;
     msg->n = msg->value = 0;
+    if (n > (large ? VolumeBytes : FileBytes)) {
+        msg->error = 87;
+        return;
+    }
     if (!o || !o->file) {
         msg->error = 6;
         return;
@@ -397,7 +407,7 @@ static void disk_io(Handle *o, Message *msg) {
     u64 pos = *o->cursor;
     // Resolve both explicit and end-relative offsets in this request.
     // A duplicate handle or inherited cursor must not observe a separate seek.
-    if (msg->op == ReadAtDisk || msg->op == WriteAtDisk) {
+    if (msg->op == ReadAtDisk || msg->op == WriteAtDisk || large) {
         if (msg->c == 1)
             pos = ((u64)msg->b << 32) | msg->a;
         else if (msg->c == 2 && !reading)
@@ -415,19 +425,15 @@ static void disk_io(Handle *o, Message *msg) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
             n = remaining;
-        for (unsigned i = 0; i < n; i++)
-            msg->data[i] = f->bytes[pos + i];
+        if (n)
+            memcpy(buffer, f->bytes + pos, n);
     } else if (n) {
-        if (pos > FileBytes || n > FileBytes - pos) {
+        if (pos > VolumeBytes || n > VolumeBytes - pos ||
+            (pos + n > f->length && !resize_contents(f, pos + n))) {
             msg->error = 112;
             return;
         }
-        while (f->length < pos)
-            f->bytes[f->length++] = 0;
-        for (unsigned i = 0; i < n; i++)
-            f->bytes[pos + i] = msg->data[i];
-        if (pos + n > f->length)
-            f->length = pos + n;
+        memcpy(f->bytes + pos, buffer, n);
         f->revision++;
         f->accessed = f->written = disk_now;
         state_dirty = 1;
@@ -527,7 +533,7 @@ static void object_request(unsigned owner, Message *msg) {
         return;
     }
     if (msg->op == ReadDisk || msg->op == WriteDisk || msg->op == ReadAtDisk ||
-        msg->op == WriteAtDisk) {
+        msg->op == WriteAtDisk || long_transfer(msg->op)) {
         disk_io(o, msg);
         return;
     }

@@ -39,7 +39,7 @@ Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のア�
 
 ## 一時ファイルの追加範囲
 
-[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。任意の特殊デバイス、テンプレート、独自セキュリティ記述子は対象外。上限はフォルダーとファイル合わせて 16 件、各4096バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
+[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。任意の特殊デバイス、テンプレート、独自セキュリティ記述子は対象外。上限はフォルダーとファイル合わせて 16 件、合計 65,536 バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
 
 通常はセッション終了時にデータを破棄する。明示的な `--state` では後述の 2 世代を使う。閉鎖だけではデータは消えない。永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
 
@@ -176,7 +176,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 32 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲はページ全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
 
-1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
+ページファイルに対応する 1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
 
 [オブジェクトの寿命](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/life-cycle-of-an-object) の一時オブジェクトの規則に合わせ、開いたハンドル数と総参照数を区別した。ハンドルがなくなれば名前を外し、同名のオブジェクトを再作成できる。古いビューは以前のページを参照し続ける。元の PE はハンドルを先に閉じるため、単独起動で手順 5 の終了コードを照合する。2 プロセス用には同じ自作ソースに `-DHOLD_NAME` を指定し、相手の処理終了までハンドルを保持する [別設定](../tests/sharing) を使う。両設定を混ぜずに各 ISA の SHA-256 を固定した。
 
@@ -267,7 +267,7 @@ ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Referen
 
 ### 仮想ファイルのマッピング
 
-2026-12-26 に [CreateFileMappingW](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw)、[MapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile)、[FlushViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-flushviewoffile) を確認した。ファイルを指定すると、同じ仮想ファイルを基にした別々のセクションもデータと書き込み世代を共有する。読み取りには元ファイルの読み取り権限、読み書きには両方を要求する。最大長 0 は元の長さ、空ファイルで最大長も 0 ならエラー 1006。拡張には書き込み可能なセクションが必要で、上限は 4096 バイト。拡張部分はこのボリュームではゼロで初期化する。
+2026-12-26 に [CreateFileMappingW](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw)、[MapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile)、[FlushViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-flushviewoffile) を確認した。ファイルを指定すると、同じ仮想ファイルを基にした別々のセクションもデータと書き込み世代を共有する。読み取りには元ファイルの読み取り権限、読み書きには両方を要求する。最大長 0 は元の長さ、空ファイルで最大長も 0 ならエラー 1006。拡張には書き込み可能なセクションが必要で、上限は合計 65,536 バイト。拡張部分はこのボリュームではゼロで初期化する。
 
 [SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) と切り詰めての再オープンはマッピングが残っていれば拒否する。ファイルとマッピングのハンドルを閉じても、最後のビューの解放まで元データを保持する。仲介側はファイルの削除に伴う管理表の詰め直し時にも参照先を更新し、インストール済み PE の実行を許可する前に書き込み可能なマッピングの有無を検査する。
 
@@ -465,7 +465,7 @@ Windows 11 26H2 の 64 ビット向けに 2026-12-26 に確認した公開仕様
 
 - [NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile)、[NtOpenFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntopenfile) の非警告同期 I/O を対象とし、既存の共有検査、ハンドル表、[NtClose](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntclose) に接続する。FILE_SUPERSEDE、RootDirectory、EA、独自 ACL、追記専用アクセスは未対応。
 - [NtReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntreadfile)、[NtWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntwritefile) の位置は、既存のカーソル、明示値、末尾への書き込みを区別する。位置決定と転送を 1 回の要求にまとめ、複製ハンドルとカーソルを共有する。保留、APC、イベント、非同期完了、NT 経由のパイプは未対応。
-- [NtQueryInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryinformationfile)、[NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile) の [クラス](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class) 5 の照会、14 の照会・変更、20 の変更を扱う。末尾の変更はカーソルを変えない。[標準情報](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_standard_information) の割当量は仮想ボリュームの単位で非空なら 4096 バイト。ハードリンクは未実装。[フラッシュ](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwflushbuffersfile) では永続化指定時に仲介側が状態を保存する。
+- [NtQueryInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryinformationfile)、[NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile) の [クラス](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class) 5 の照会、14 の照会・変更、20 の変更を扱う。末尾の変更はカーソルを変えない。[標準情報](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_standard_information) の割当量は仮想ボリュームの 4096 バイト単位で切り上げる。ハードリンクは未実装。[フラッシュ](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwflushbuffersfile) では永続化指定時に仲介側が状態を保存する。
 - 実装は [src/nativefile.h](../src/nativefile.h) と [src/ntname.h](../src/ntname.h)。[NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) と [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) を返し、Win32 の LastError を維持する。`tools/host && tests/native-entrypoints` で両 PE を照合できる。NT システムコール番号の直接実行、対象版の失敗時の全副作用とファイルシステム固有の挙動は未検証。
 
 ## NT からの待機と状態の変更
@@ -482,3 +482,11 @@ Windows 11 26H2 の両 64 ビット ABI に対して 2026-12-26 に確認。ユ�
 Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventa)、[CreateEventExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventexw)、[CreateMutexExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexexw)、[CreateSemaphoreExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createsemaphoreexw) 等の A/W で同じ名前表を使用する。ANSI 名は CP932、比較は大文字小文字を区別する。無指定か [Local\ 接頭辞](https://learn.microsoft.com/en-us/windows/win32/termserv/kernel-object-namespaces) のある短い名前をセッション内で扱う。Global\、独自 ACL、別セッションへのアクセスは未対応。既存の同名オブジェクトでは初期状態を変更しない。拡張版の要求権限はハンドルごとに保持する。
 
 [SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait) はイベントの通知、セマフォ 1 個の解放、ミューテックス所有権の解放を扱う。仲介側は待機先を先に検査して同じ要求で通知と待機開始を扱う。Windows 全体での不可分性や FIFO 順を仮定しない。[SleepEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepex)、[複数待機の拡張版](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex) とも非警告待機だけを扱う。
+
+## 4 KiB を超える文書
+
+2026-12-26、Windows 11 26H2 の 64 ビット向け。[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) と [SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) を基に実装した。ファイルを合計 64 KiB の領域に並べる。伸縮時は先に空き容量を検査し、成功時に後続データを移動する。ファイルを指すハンドルとセクションから毎回最新の格納位置を参照する。解放部分は消去し、末尾を越えた位置までの隙間はゼロにする。
+
+- [同期転送](../src/files.h)は 4096 バイトを超える通常ファイル要求に専用の固定長領域を使う。要求全体の読み込みが完了してから、仲介側でカーソルと内容をまとめて更新する。通常のメッセージや保留中のパイプが使う領域は増やさない。既存のプロセス単位の通信量制限も継続する。要求長と呼び出し回数の合計が残り枠を超えると停止するため、容量いっぱいの 64 KiB を 1 回で送る試験は既定枠では完走できない。
+- [ファイルに対応するセクション](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw) は 1〜65,536 バイト。先頭からの [マッピング](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile) に限る。照会サイズは仮想ページ単位で、アクセスは要求範囲内に限定する。匿名マッピングは 4,096 バイトまで。
+- [状態ファイル](../src/state.h) は 128 KiB のスロット 2 個のまま、4,096 バイト以下は従来の記録形式を維持する。大きいファイルはフラグ 0x6000 の直後にリトルエンディアン 32 ビットの実長を置く。旧実装はこの記録を拒否する。以前の名前と内容が読めること、フラグ矛盾、長さの上限、複数ファイルの合計量を CRC の検査後にも試験する。

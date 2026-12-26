@@ -50,7 +50,9 @@ static void one(u32 bits, unsigned n) {
 static void file_views(void) {
     file_count = 2;
     files[0].name.ch[0] = 'p';
-    files[1] = (MemoryFile){.name.ch = {'f'}, .bytes = {12, 13}, .length = 2};
+    files[1] = (MemoryFile){.name.ch = {'f'}};
+    CHECK(resize_contents(files + 1, 2));
+    encode(files[1].bytes, 2, 0x0d0c);
     Message open = {.op = OpenDisk, .n = 2, .data = {'f'}, .a = 3, .b = 7, .c = 3};
     object_request(0, &open);
     u64 handle = open.value;

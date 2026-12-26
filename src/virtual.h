@@ -178,8 +178,9 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         consider_range(&q, WINDOW_INPUT, Page, 2, PrivateState);
     for (unsigned i = 0; i < ViewCount; i++)
         if (mappings[i].length)
-            consider_range(&q, VIEW_BASE + i * ViewStep, Page, mappings[i].rights & W ? 4 : 2,
-                           MappedState);
+            consider_range(&q, VIEW_BASE + i * ViewStep,
+                           (mappings[i].length + Page - 1) & ~(Page - 1u),
+                           mappings[i].rights & W ? 4 : 2, MappedState);
     for (unsigned i = 0; i < BitmapCount; i++)
         if (bitmaps[i].id && bitmaps[i].dib)
             consider_range(&q, DIB_ADDRESS(i), bitmaps[i].committed, 4, PrivateState);

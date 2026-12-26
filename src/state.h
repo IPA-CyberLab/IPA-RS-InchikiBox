@@ -71,10 +71,11 @@ static u32 state_crc(const u8 *p, unsigned n) {
     return ~crc;
 }
 #include "regstate.h"
-// Original records stored the byte count in the low 13 bits. Extended
-// records include three FILETIMEs after the path. A directory has no data.
-enum { StoredTimes = 0x4000, StoredDirectory = 0x8000 };
-_Static_assert(PrefixBytes + FileCount * (28 + 2 * NameUnits + FileBytes) +
+// Preserve existing records up to 4096 bytes. A large file carries its
+// full 32-bit length between its flags and path, with no inline length.
+// Old readers reject that flag as a size exceeding the former capacity.
+enum { StoredLong = 0x2000, StoredTimes = 0x4000, StoredDirectory = 0x8000 };
+_Static_assert(PrefixBytes + FileCount * (32 + 2 * NameUnits) + VolumeBytes +
                        KeyLimit * (4 + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    SlotBytes,
@@ -98,18 +99,26 @@ static void state_save(void) {
         unsigned n = 0;
         while (n < NameUnits && f->name.ch[n])
             n++;
-        if (!n || n == NameUnits || f->length > FileBytes || (f->directory && f->length) ||
-            28 + n * 2 + f->length > SlotBytes - used)
+        unsigned extended = f->length > FileBytes;
+        if (!n || n == NameUnits || f->length > VolumeBytes || (f->directory && f->length) ||
+            28 + 4 * extended + n * 2 + f->length > SlotBytes - used)
             fail("state file size", i);
         encode(p + used, 2, n);
-        encode(p + used + 2, 2, f->length | StoredTimes | (f->directory ? StoredDirectory : 0));
+        encode(p + used + 2, 2,
+               (extended ? StoredLong : f->length) | StoredTimes |
+                   (f->directory ? StoredDirectory : 0));
         used += 4;
+        if (extended) {
+            encode(p + used, 4, f->length);
+            used += 4;
+        }
         for (unsigned j = 0; j < n; j++)
             encode(p + used + 2 * j, 2, f->name.ch[j]);
         used += 2 * n;
         disk_times(p + used, f);
         used += 24;
-        memcpy(p + used, f->bytes, f->length);
+        if (f->length)
+            memcpy(p + used, f->bytes, f->length);
         used += f->length;
     }
     encode(p + 24, 4, linked);
@@ -170,9 +179,18 @@ static void state_load(void) {
         if (used - pos < 4)
             fail("short state file record", i);
         unsigned n = decode(p + pos, 2) * 2, flags = decode(p + pos + 2, 2);
-        unsigned length = flags & 0x3fff, extra = (flags & StoredTimes) ? 24 : 0;
+        unsigned length = flags & 0x1fff, extra = (flags & StoredTimes) ? 24 : 0;
         pos += 4;
-        if (n >= NameUnits * 2 || length > FileBytes || n + length + extra > used - pos ||
+        if (flags & StoredLong) {
+            if (flags != (StoredLong | StoredTimes) || used - pos < 4)
+                fail("invalid extended record", i);
+            length = decode(p + pos, 4);
+            pos += 4;
+            if (length <= FileBytes)
+                fail("noncanonical extended record", i);
+        } else if (length > FileBytes)
+            fail("invalid inline length", i);
+        if (n >= NameUnits * 2 || length > VolumeBytes || n + length + extra > used - pos ||
             ((flags & StoredDirectory) && (length || !extra)))
             fail("invalid state record length", i);
         MemoryFile *f = &files[i];
@@ -191,8 +209,10 @@ static void state_load(void) {
                 fail("invalid state file time", i);
             pos += extra;
         }
-        f->length = length;
-        memcpy(f->bytes, p + pos, length);
+        if (!resize_contents(f, length))
+            fail("state volume quota", i);
+        if (length)
+            memcpy(f->bytes, p + pos, length);
         pos += length;
     }
     for (unsigned i = 0; i < file_count; i++)

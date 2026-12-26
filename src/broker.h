@@ -30,7 +30,13 @@ static int exact(int op, int fd, void *data, unsigned n) {
     return 1;
 }
 static int packet(int op, int fd, Message *m, int reply) {
-    if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
+    if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
+        return 0;
+    if (long_transfer(m->op)) {
+        int data = reply ? m->op == ReadLarge : m->op == WriteLarge;
+        return m->n <= VolumeBytes && (!data || exact(op, fd, transfer_bytes, m->n));
+    }
+    if (m->n > FileBytes)
         return 0;
     int payload = reply ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                            m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
@@ -287,7 +293,7 @@ static void handle_request(unsigned i) {
     if (m->op == AcquireView)
         return;
     if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
-        m->op == WriteAtDisk || m->op == ResizeDisk || m->op == CopyDisk ||
+        m->op == WriteAtDisk || m->op == WriteLarge || m->op == ResizeDisk || m->op == CopyDisk ||
         m->op == CreateSection || (m->op == FinishView && m->n))
         disk_now = utc_filetime();
     if (m->op == FinishView) {

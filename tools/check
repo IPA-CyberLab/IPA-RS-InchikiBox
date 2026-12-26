@@ -7,7 +7,7 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/ntname build/nls-test build/dates build/dirty build/drawlist build/surfaces build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue
+tools/audit build/inchiki build/cpu build/measure build/objects build/contents build/ntname build/nls-test build/dates build/dirty build/drawlist build/surfaces build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
@@ -20,6 +20,7 @@ tests/handlers
 tests/reals
 tests/bitmaps
 tests/native-entrypoints
+timeout 90 tests/large-files
 timeout 30 tests/stream-io
 tests/blitting
 tests/initialize

@@ -15,18 +15,37 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         return ~0ul;
     return rpc(&msg);
 }
-static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
-    if (n > FileBytes && !reading)
-        return error(112);
-    if (n > FileBytes)
-        n = FileBytes;
-    Message msg = {.op = reading ? ReadDisk : WriteDisk, .n = n, .value = handle};
-    io_buffer(buffer, n, reading ? W : R);
+static int disk_transfer(Message *m, u64 buffer, int reading, int native) {
+    int large = m->n > FileBytes;
+    if (large)
+        m->op = reading ? ReadLarge : WriteLarge;
+    u8 *data = large ? transfer_bytes : m->data;
+    io_buffer(buffer, m->n, reading ? W : R);
     if (!reading)
-        copy_buffer(buffer, msg.data, n, R);
-    int ok = pipe_rpc(&msg);
+        copy_buffer(buffer, data, m->n, R);
+    int ok = large || native ? rpc(m) : pipe_rpc(m);
     if (reading)
-        copy_buffer(buffer, msg.data, msg.n, W);
+        copy_buffer(buffer, data, m->n, W);
+    return ok;
+}
+static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
+    if (n > VolumeBytes && !reading)
+        return error(112);
+    if (n > FileBytes) {
+        // Keep pipe messages bounded. A disk request is never parked in a
+        // pipe wait queue while it owns the process's large transfer buffer.
+        Message kind = {.op = TypeDisk, .value = handle};
+        if (!rpc(&kind))
+            return 0;
+        if (kind.a != 1) {
+            if (!reading)
+                return error(112);
+            n = FileBytes;
+        } else if (n > VolumeBytes)
+            n = VolumeBytes;
+    }
+    Message msg = {.op = reading ? ReadDisk : WriteDisk, .n = n, .value = handle};
+    int ok = disk_transfer(&msg, buffer, reading, 0);
     save(count, 4, msg.n);
     return ok;
 }
