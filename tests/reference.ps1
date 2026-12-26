@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','ntfile','ntsync','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','ntfile','ntsync','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -70,6 +70,36 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'bulk') {
+            $p = [Diagnostics.Process]::new()
+            $p.StartInfo.FileName = $path
+            $p.StartInfo.UseShellExecute = $false
+            $p.StartInfo.RedirectStandardInput = $true
+            $p.StartInfo.RedirectStandardOutput = $true
+            $memory = [IO.MemoryStream]::new()
+            try {
+                if (!$p.Start()) { throw 'bulk start' }
+                $read = $p.StandardOutput.BaseStream.CopyToAsync($memory)
+                $bytes = [byte[]]::new(8450)
+                [Random]::Shared.NextBytes($bytes)
+                $inputPipe = $p.StandardInput.BaseStream
+                $inputPipe.WriteByte($bytes[0])
+                $write = $inputPipe.WriteAsync($bytes, 1, $bytes.Length - 1)
+                if (!$write.Wait(5000)) { throw 'bulk input timeout' }
+                $inputPipe.Close()
+                if (!$p.WaitForExit(5000) -or !$read.Wait(5000)) { throw 'bulk output timeout' }
+                if ($p.ExitCode -ne 0 -or $bytes.Length -ne $memory.Length -or
+                    [Convert]::ToBase64String($bytes) -cne [Convert]::ToBase64String($memory.ToArray())) {
+                    throw "bulk step $($p.ExitCode) length $($memory.Length)"
+                }
+                Write-Host "$guest bulk $hash output of 257 and 8193 bytes matched"
+            } finally {
+                if ($p.Id -and !$p.HasExited) { $p.Kill() }
+                $p.Dispose()
+                $memory.Dispose()
+            }
+            continue
         }
         if ($opt -eq 'launch') {
             # The same file starts itself as a child. Both executions use
@@ -226,7 +256,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             }
             continue
         }
-        if ($opt -in 'env0','env1','env2','ntsync','raster','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','regions') {
+        if ($opt -in 'env0','env1','env2','ntsync','syncex','raster','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','regions') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -236,12 +266,12 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                 if (!$p.Start()) { throw 'observation' }
                 if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'observation timeout' }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
-                if ($opt -eq 'ntsync') {
-                    if ($p.ExitCode -ne 0 -or $memory.Length -ne 384) { throw "ntsync step $($p.ExitCode)" }
+                if ($opt -in 'ntsync','syncex') {
+                    if ($p.ExitCode -ne 0 -or $memory.Length -ne 384) { throw "$opt step $($p.ExitCode)" }
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
-                    Write-Host "$guest ntsync $hash record=[$report]"
-                    if ($report -cne (Get-Content "$folder/observed.txt")) { throw "ntsync result mismatch" }
+                    Write-Host "$guest $opt $hash record=[$report]"
+                    if ($opt -eq "ntsync" -and $report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
                     continue
                 }
                 if ($opt -eq 'raster') {

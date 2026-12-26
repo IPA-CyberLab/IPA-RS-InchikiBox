@@ -20,6 +20,7 @@ tests/handlers
 tests/reals
 tests/bitmaps
 tests/native-entrypoints
+timeout 30 tests/stream-io
 tests/blitting
 tests/initialize
 tests/regions

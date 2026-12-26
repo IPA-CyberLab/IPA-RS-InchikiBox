@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/bulk && sha256sum -c SHA256SUMS)
+tools/preflight build/inchiki
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkfifo "$tmp/in"
+for guest in x86_64 aarch64; do
+    pe=tests/bulk/$guest.exe
+    timeout 8 build/inchiki "$pe" <"$tmp/in" | cat >"$tmp/out" &
+    pid=$!
+    exec 7>"$tmp/in"
+    head -c8450 /dev/urandom >"$tmp/input"
+    head -c1 "$tmp/input" >&7
+    sleep 0.02
+    tail -c+2 "$tmp/input" >&7
+    exec 7>&-
+    wait "$pid"
+    cmp "$tmp/input" "$tmp/out"
+    timeout 8 build/inchiki "$pe" <"$tmp/input" >"$tmp/file"
+    cmp "$tmp/input" "$tmp/file"
+    printf '%s output of 257 and 8193 bytes matched for pipe and redirected file\n' "$guest"
+done
