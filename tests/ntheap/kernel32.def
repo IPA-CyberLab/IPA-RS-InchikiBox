@@ -1,0 +1,16 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetStdHandle
+WriteFile
+GetLastError
+SetLastError
+ExitProcess
+HeapCreate
+HeapDestroy
+GetProcessHeap
+GetProcessHeaps
+HeapAlloc
+HeapFree
+HeapSize
+HeapReAlloc
+HeapValidate

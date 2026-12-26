@@ -1,0 +1,10 @@
+LIBRARY ntdll.dll
+EXPORTS
+RtlCreateHeap
+RtlDestroyHeap
+RtlGetProcessHeaps
+RtlAllocateHeap
+RtlReAllocateHeap
+RtlSizeHeap
+RtlValidateHeap
+RtlFreeHeap
