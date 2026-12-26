@@ -65,6 +65,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "nativefile.h"
 #include "nativeview.h"
 #include "nativesync.h"
+#include "platform.h"
 static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
     if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
@@ -174,6 +175,9 @@ static void gateway(void) {
         break;
     case ModuleCall:
         reg[0] = module_api(id, a);
+        break;
+    case PlatformCall:
+        reg[0] = platform_api(id, a);
         break;
     case InspectionCall:
         reg[0] = inspect_module(id, a);

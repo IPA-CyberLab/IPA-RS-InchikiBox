@@ -300,8 +300,8 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "platform") { continue }
-                    if ($report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
+                    $expectedReport = if ($opt -eq 'platform') { "$folder/$guest.txt" } else { "$folder/observed.txt" }
+                    if ($report -cne (Get-Content $expectedReport)) { throw "$opt result mismatch" }
                     continue
                 }
                 if ($opt -eq 'raster') {

@@ -508,3 +508,12 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 
 - 匿名の内容はセッションの仲介プロセスだけが持つ。初めて使う範囲と再利用する範囲をゼロにし、最大 8 領域分の全ページを起動時に書き込む必要をなくした。ファイルを基にした領域は既存のファイルの内容を参照する。ハンドルのマップ権と領域の保護に別々の検査を設けた。Win32 の A 版と W 版の名前はイベントと共通の規則で扱う。
 - [NT 側](../src/nativeview.h)は名前のない SEC_COMMIT、読み取りまたは読み書き、現在のプロセス、オフセット 0、ViewUnmap のみ。ビュー内のアドレスから全体を解除できる。NtOpenSection、NT の名前空間、SEC_IMAGE、継承するビュー、ファイル末尾の端数ページ全体へのアクセスは未対応。ファイルの永続化は FlushViewOfFile でも実行する。
+
+## システム情報とプロセスの識別
+
+2026-12-26、Windows 11 26H2 向け。対象の PE 自身と同じ CPU の Windows を比較先とするため、[仮想 CPU 情報](../src/platform.h) はプロセスごとにモデル化する。どちらの Linux ホストでも AMD64 PE は AMD64、ARM64 PE は ARM64 として観測される。別々の PE が一つのデスクトップを共有しても、単一の Windows on Arm が内部で x64 をエミュレートする構成とは観測範囲が異なる。WOW64、ARM64EC、ARM64X の対応を示すものではない。
+
+- [SYSTEM_INFO](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-system_info)、[GetNativeSystemInfo](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getnativesysteminfo)、[GetActiveProcessorCount](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getactiveprocessorcount)、[GetProcessAffinityMask](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getprocessaffinitymask) は 1 プロセスの命令を 1 CPU で順に処理する実装に合わせる。1 グループ、1 CPU、マスク 1。ページサイズは 4 KiB、予約単位は 64 KiB。物理 CPU の識別子や Linux のアドレスは公開しない。
+- [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) と [GetProcessInformation](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessinformation) は自プロセスの Machine を返す。後者は ProcessMachineTypeInfo のみ。[GetMachineTypeAttributes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getmachinetypeattributes) は同じ ISA のゲストプロファイルのみ。KernelEnabled ビットは Windows のマシン属性で、Linux へのドライバーロードや実ドライバーの動作を許可する機能はない。
+- [NtQueryInformationProcess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationprocess) は ProcessBasicInformation と ProcessWow64Information のみ。親のある CreateProcess の子では仮想の親 PID を返す。[GetCurrentThreadStackLimits](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadstacklimits) と現在スレッドの擬似ハンドルはスケジューラーの実行対象に追従する。
+- 取得した上下限の検査で停止した `66 A9 FF 0F` を [最小試験](../tests/bits.c) に残した。[Intel SDM Vol. 2 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の TEST に合わせ、AL・AX・EAX・RAX 形式のオペランド幅、即値の符号拡張、フラグと入力レジスターの保持を検査する。

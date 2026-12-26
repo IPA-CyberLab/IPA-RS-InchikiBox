@@ -120,7 +120,9 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         }
         return block_until(0, 0, a[0]);
     }
-    GuestThread *t = thread_object(a[0]);
+    GuestThread *t = (a[0] == ~1ul && (id == ApiGetThreadId || id == ApiGetExitCodeThread))
+                         ? threads + running
+                         : thread_object(a[0]);
     if (!t) {
         last_error = 6;
         return id == ApiResumeThread ? 0xffffffffu : 0;

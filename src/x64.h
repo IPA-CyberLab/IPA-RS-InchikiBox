@@ -273,6 +273,17 @@ static void step_x64(void) {
         }
         return;
     }
+    // Accumulator-immediate TEST and ALU forms share the same widths.
+    // A byte opcode ignores 66h. For a wider opcode REX.W takes precedence.
+    if ((direct && (op & 7) >= 4) || op == 0xa8 || op == 0xa9) {
+        unsigned width = !(op & 1) ? 1 : word && !(rex & 8) ? 2 : w;
+        u64 imm = width <= 2 ? FETCH(width) : sext(FETCH(4), 32);
+        unsigned kind = direct ? op >> 3 : 4;
+        u64 result = x64_alu(kind, reg[0], imm, width);
+        if (direct && kind != 7)
+            setreg(0, width, result);
+        return;
+    }
     if (word && (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
                              op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
                              op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
@@ -345,15 +356,6 @@ static void step_x64(void) {
             return;
         if (op == 0xeb || op == 0xe9 || op == 0xe8 || condition(op & 15))
             pc += disp;
-        return;
-    }
-    if ((direct && (op & 7) >= 4) || op == 0xa8 || op == 0xa9) {
-        unsigned width = op & 1 ? w : 1;
-        u64 imm = width <= 2 ? FETCH(width) : sext(FETCH(4), 32);
-        unsigned kind = direct ? op >> 3 : 4;
-        u64 result = x64_alu(kind, reg[0], imm, width);
-        if (direct && kind != 7)
-            setreg(0, width, result);
         return;
     }
     // Reject system, unsupported SIMD, atomic and other unknown opcodes before operand access.

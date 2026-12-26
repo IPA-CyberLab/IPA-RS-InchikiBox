@@ -20,6 +20,7 @@ static _Noreturn void fail(const char *s, u64 n) {
 #include "../src/nls.h"
 #include "../src/modules.h"
 #include "../src/virtual.h"
+#include "../src/platform.h"
 #include "../src/x64.h"
 #include "../src/arm.h"
 #define API(f, ...) module_api(Api##f, (u64[]){__VA_ARGS__, 0, 0, 0})
@@ -161,10 +162,52 @@ static void lifetimes(void) {
     CHECK(!API(GetModuleHandleExA, 4, LOADER_DATA, STACK + 32) && last_error == 126);
     CHECK(!load(STACK + 32, 8));
 }
+#define PLATFORM(f, ...) platform_api(Api##f, (u64[]){__VA_ARGS__})
+static void system_profile(void) {
+    process_id = guest_pid(1);
+    child_mode = 1;
+    u64 parent = guest_pid(0);
+    u32 native = arm ? 0xaa64 : 0x8664;
+    for (unsigned i = 0; i < ThreadLimit; i++) {
+        running = i;
+        CHECK(PLATFORM(GetCurrentThread, 0) == ~1ul);
+        CHECK(schedule_api(ApiGetThreadId, (u64[]){~1ul}) == thread_id(i));
+        CHECK(schedule_api(ApiGetExitCodeThread, (u64[]){~1ul, STACK}) && load(STACK, 4) == 259);
+        PLATFORM(GetCurrentThreadStackLimits, STACK, STACK + 8);
+        CHECK(load(STACK, 8) == STACK_AT(i) && load(STACK + 8, 8) == STACK_AT(i) + StackSize);
+    }
+    running = 0;
+    last_error = 33;
+    CHECK(!PLATFORM(NtQueryInformationProcess, ~0ul, 0, STACK, 48, STACK + 64));
+    CHECK(load(STACK + 8, 8) == PEB && load(STACK + 32, 8) == process_id &&
+          load(STACK + 40, 8) == parent);
+    CHECK(load(STACK + 64, 4) == 48 && last_error == 33);
+    CHECK(PLATFORM(NtQueryInformationProcess, ~0ul, 6, STACK, 48, 0) == NtUnsupported);
+    CHECK(PLATFORM(NtQueryInformationProcess, ~0ul, 26, 0, 8, 0) == NtFault);
+    CHECK(PLATFORM(NtQueryInformationProcess, ~0ul, 0, STACK, 47, 0) == NtShort);
+    CHECK(PLATFORM(NtQueryInformationProcess, 5, 0, STACK, 48, 0) == NtBadHandle);
+    CHECK(last_error == 33);
+    CHECK(!PLATFORM(GetProcessInformation, ~0ul, 9, STACK, 7) && last_error == 24);
+    CHECK(!PLATFORM(GetProcessInformation, ~0ul, 99, STACK, 8) && last_error == 50);
+    CHECK(!PLATFORM(GetProcessAffinityMask, 0, STACK, STACK + 8) && last_error == 6);
+    CHECK(!PLATFORM(IsWow64Process2, 123, STACK, 0) && last_error == 6);
+    CHECK(!PLATFORM(IsWow64Process, ~0ul, 0) && last_error == 87);
+    CHECK(!PLATFORM(GetMachineTypeAttributes, native, STACK) && load(STACK, 4) == 3);
+    CHECK(PLATFORM(GetMachineTypeAttributes, 0xa641, STACK) == 0x80070032u);
+    CHECK(PLATFORM(GetMachineTypeAttributes, 0xa64e, STACK) == 0x80070032u);
+    CHECK(PLATFORM(GetMachineTypeAttributes, 0x14c, STACK) == 0x80070032u);
+    PLATFORM(GetSystemInfo, STACK);
+    CHECK(load(STACK, 2) == (arm ? 12u : 9u) && load(STACK + 24, 8) == 1 &&
+          load(STACK + 32, 4) == 1);
+    CHECK(!query_pages(load(STACK + 16, 8) + 1, STACK, 48) && last_error == 87);
+    process_id = guest_pid(0);
+    child_mode = 0;
+}
 void boot(void) {
     system_bytes = storage;
     build_system_image = populate_system;
     for (arm = 0; arm <= 1; arm++) {
+        system_profile();
         for (unsigned i = 1; i < SystemLimit; i++)
             if (i != NtKernel)
                 check_table(i);

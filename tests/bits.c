@@ -39,6 +39,22 @@ static void arm_address(void) {
     step_arm();
     CHECK(reg[9] == exe.va + 4096 && pc == exe.va + 64);
 }
+static void accumulator_test(void) {
+    // TEST AX,0xfff in GetCurrentThreadStackLimits' alignment check.
+    u64 original = 0x9988776655449000ul;
+    reg[0] = original;
+    carry = overflow = 1;
+    one(0x0fffa966, 4);
+    CHECK(reg[0] == original && zero && parity && !negative && !carry && !overflow);
+    one(0x8000a966, 4);
+    CHECK(reg[0] == original && !zero && parity && negative && !carry && !overflow);
+    reg[0] = original | 1;
+    one(0x01a866, 3);
+    CHECK(reg[0] == (original | 1) && !zero && !parity && !negative);
+    reg[0] = 1ul << 63;
+    one(0x80000000a94866ul, 7); // REX.W selects signed imm32.
+    CHECK(reg[0] == (1ul << 63) && negative && !zero && parity);
+}
 static void bit_test(void) {
     reg[2] = 0x200007;
     for (unsigned i = 0; i < 65; i++) {
@@ -213,6 +229,7 @@ void boot(void) {
     exe.modes[0] = R | X;
     zero = carry = 1;
     bit_test();
+    accumulator_test();
     zero = carry = 1;
     reg[0] = 0x123456789abcdef0ul;
     one(0x90, 1); // compiler-inserted nop at a C exception region boundary
