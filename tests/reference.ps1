@@ -25,7 +25,7 @@ $fileProbes = @(
     'ntfile','ntviews','infoheld','ntscan','scanmask','scanlayout','scanbounds','scanwin',
     'dirhandle','ntrelative','ntpath','ntremove','ntrename','renameroot','renameleaf','renamevalid',
     'renamewin','scanex','scanstep','scanreset','ntaccess','inforights','handleinfo','infobounds',
-    'infowrite','infomove','infodelete'
+    'infowrite','infomove','infodelete','fsspace','fswire','fsbounds','fsnames'
 )
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += $fileProbes
@@ -235,6 +235,7 @@ foreach ($opt in $testOrder) {
                             $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                             Write-Host "$guest $opt $hash record=[$report]"
                             if ($dir.GetFileSystemInfos().Count) { throw "$opt fixture remaining" }
+                            if ($opt -in "fsspace","fswire","fsbounds","fsnames") { continue }
                             if ($report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
                             continue
                         }

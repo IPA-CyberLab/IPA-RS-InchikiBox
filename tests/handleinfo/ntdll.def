@@ -10,3 +10,4 @@ NtQueryDirectoryFileEx
 NtQueryAttributesFile
 NtQueryFullAttributesFile
 NtDeleteFile
+NtQueryVolumeInformationFile

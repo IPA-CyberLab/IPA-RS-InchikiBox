@@ -26,3 +26,12 @@ CreateDirectoryW
 RemoveDirectoryW
 GetCurrentProcess
 DuplicateHandle
+GetVolumeInformationW
+GetVolumeInformationByHandleW
+GetDriveTypeW
+GetLogicalDrives
+GetLogicalDriveStringsW
+GetVolumePathNameW
+GetDiskFreeSpaceW
+GetDiskFreeSpaceExW
+SetEndOfFile
