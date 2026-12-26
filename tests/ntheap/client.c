@@ -65,7 +65,7 @@ static void roundtrip(H h) {
     note(p[37] + p[1572]);
     note(RtlSizeHeap(h, 0, p));
     note(RtlValidateHeap(h, 0, p));
-    p = RtlReAllocateHeap(h, 16, p, 21);
+    p = RtlReAllocateHeap(h, 0, p, 21);
     if (!p)
         ExitProcess(13);
     note(p[0]);
