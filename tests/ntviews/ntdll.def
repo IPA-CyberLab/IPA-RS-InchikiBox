@@ -1,0 +1,7 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtCreateSection
+NtMapViewOfSection
+NtUnmapViewOfSection
+NtClose
+RtlNtStatusToDosError
