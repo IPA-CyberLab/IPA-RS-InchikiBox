@@ -2,7 +2,7 @@
 
 [OCI Image Layout 1.1.0](https://github.com/opencontainers/image-spec/blob/v1.1.0/image-layout.md) を `tools/oci` で `build/oci` に生成する。amd64とarm64は各1レイヤー。ホストのLLVMだけを起動し、異種ELFをビルド時に実行しない。CIではbinfmt_miscが確認できない、またはQEMU等・ELFの有効なハンドラーを検出したら失敗する。手元のgVisorでは登録表が見えず、実行ELF、uname、CPU情報、プロセスマップによる部分確認に限る。
 
-dcaaf30で両Linux CIと手元のindex.jsonのSHA-256は `63f84bb3dba9538a14882d94da6bf7ed6e22d5b3a5bb5171765d6e519310c74c`。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
+426c963で両Linux CIと手元のindex.jsonのSHA-256は `ea76f0dbf991440c963afa46efca404ff693e2c6c1722f8beb0580a9c0d08c84`。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
 ## 単独プロセスとして試験
 

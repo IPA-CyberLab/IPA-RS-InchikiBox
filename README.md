@@ -51,7 +51,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 
 ### ゲストの生成元と参照試験
 
-- 配布用の生成担当機1台に限り、空のビルド先で `tools/guests` と `tools/dll` を各1回実行します。ソースは [sum.c](tests/sum.c)、[DLLとクライアント](tests/dll) です。生成先は `build/pe` と `build/dll` で、固定したSHA-256と照合します。生成済みの試験PEはGit管理下にあり、各セルの試験とCIでは再生成しません。
+- 配布用の生成担当機1台に限り、空のビルド先で `tools/guests`、`tools/dll`、`tools/file-probe` を各1回実行します。ソースは [sum.c](tests/sum.c)、[DLLとクライアント](tests/dll)、[ファイル試験](tests/file) です。生成先は `build/pe`、`build/dll`、`build/file` で、固定したSHA-256と照合します。生成済みの試験PEはGit管理下にあり、各セルの試験とCIでは再生成しません。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。GitHub ActionsではLinuxと分離したpush時の2ジョブです。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51895193350 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51896373353 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
