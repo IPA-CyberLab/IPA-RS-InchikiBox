@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -145,7 +145,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
             }
             continue
         }
-        if ($opt -in 'origin','resumed','filters','pipeinfo','once','guard','regions') {
+        if ($opt -in 'origin','seh','resumed','filters','pipeinfo','once','guard','regions') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -162,9 +162,10 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 }
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "$opt step $($p.ExitCode)" }
                 $raw = $memory.ToArray()
-                if ($opt -eq "resumed") {
+                if ($opt -in "seh","resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
+                    if ($opt -eq "seh") { continue }
                     if ($report -ne "32771 1 32769 87 0 32771 1 32769 1 1 128 123 1723 12 172 73") {
                         throw 'exception continuation changed'
                     }

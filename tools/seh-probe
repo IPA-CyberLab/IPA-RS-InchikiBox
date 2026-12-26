@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/seh
+for arch in x86_64 aarch64; do
+    out=build/seh/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -funwind-tables -fasync-exceptions -fms-extensions -ffreestanding -nostdinc -fno-stack-protector -c tests/seh/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/seh/kernel32.def -l "$out.lib"
+    llvm-dlltool -m "$m" -d tests/seh/ntdll.def -l "$out-nt.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib" "$out-nt.lib"
+done
+(cd build/seh && sha256sum *.exe >SHA256SUMS)
+cmp tests/seh/SHA256SUMS build/seh/SHA256SUMS
