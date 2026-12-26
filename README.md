@@ -198,6 +198,8 @@ build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe t
 
 `tests/abandon` と `tests/abandon sharing` はそれぞれ、所有者終了後のミューテックス取得、名前付き共有メモリを使う 2 プロセスの協調動作を検査します。同じ名前を使うゲストの組み合わせ 4 通りを並列に起動します。1 組を再現する場合は `build/inchiki --session tests/sharing/{x86_64,aarch64}.exe` で、共有変数が 128 になったことを PE が検査して `AB`、終了コード 0 を返します。
 
+`tests/abandon atomicpair` は同じ 4 組で 128 ビットの比較交換と小さい幅の加算を検査します。単独の組は `build/inchiki --session tests/atomicpair/{x86_64,aarch64}.exe` です。比較用 Windows では追加の 2 本に CX16 または Armv8.1 のアトミック命令が必要です。
+
 `tests/diskviews` では同じ仮想ファイルを別々のプロセスでメモリに割り当て、データの変更と保存、再起動後の再読込を検査します。
 
 ### PE から子プロセスを起動する

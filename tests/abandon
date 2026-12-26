@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 testcase=${1:-ownership}
-[[ $testcase == ownership || $testcase == sharing ]]
+[[ $testcase == ownership || $testcase == sharing || $testcase == atomicpair ]]
 (cd "tests/$testcase" && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

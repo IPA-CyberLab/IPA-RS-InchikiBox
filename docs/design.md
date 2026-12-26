@@ -630,3 +630,11 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - x64 は RVA 0x1075 の 11 バイトの整列用 NOP で未対応になった。複数の 66、2e の付く NOP を最長 15 バイトまで扱う。他の命令への接頭辞の無視を許さない。[Intel SDM 093 Vol. 2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の NOP と [境界試験](../tests/bits.c) を参照。
 - ARM64 は RVA 0x10bc の 4e041f20、短い入力では 0x1150 の fc408542 で停止した。INS、DUP、符号付き・なしの加減算で幅を広げる命令、ベクトルの前後更新・レジスター変位を追加。重なるレーンは更新前に読み、アクセス違反のときはベースレジスターを進めない。[Arm DDI0602](https://developer.arm.com/documentation/ddi0602/latest/)、[Advanced SIMD の命令対応表](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) と [命令試験](../tests/parallel.c) を参照。
 - [全長試験](../tests/sum-range) はビルド後に生成したバイト列の各接頭部をパイプで渡し、出力全体と終了値を独立に照合する。従来の 4 本で測定した記録には当時の一覧を添え、現行試験では常に 8 本を要求する。
+
+## 2 プロセスのアトミック更新
+
+[Intel SDM 093 Vol. 2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の CMPXCHG8B / CMPXCHG16B、[Arm DDI0602](https://developer.arm.com/documentation/ddi0602/latest/) の A64 CAS、CASP、SWP、LDADD 等と [Arm 102336](https://developer.arm.com/documentation/102336/latest/) を参照した。比較対象の自作 PE は x64 の CX16 と ARMv8.1-A の FEAT_LSE をそれぞれ前提とする。[Windows のプロセッサ機能番号](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) は 14 と 34。[128 ビット比較交換](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-interlockedcompareexchange128) に必要な 16 バイト境界も検査する。Linux ホストの同名拡張には依存しない。
+
+- x64 で RVA 0x1321 の LOCK CMPXCHG16B、ARM64 で 0x13a8 の CASPAL が初回に停止した。x64 は比較成否を ZF に反映し、失敗時はメモリの値を RDX:RAX に入れる。8・16 ビットの XADD、XCHG と CMPXCHG、`66 F0` と `F0 66` も扱う。
+- ARM64 は比較と交換、加算、ビット操作、符号別の最大・最小を 1〜8 バイト、CASP と排他ペアを 8・16 バイトで処理。元のアドレスと書き込む値を確定してから戻りレジスターを更新する。命令内でのアクセス権違反を [単体試験](../tests/atomic.c) で検査する。
+- 共有ページでは 1 命令に 1 回の排他取得で両半分を覆う。ARM64 の排他ペアでは別命令の間にページが変われば予約を失う。直列処理のため acquire/release を超える順序も維持される。実 CPU の弱い順序が許す全実行列、ページ外への非整列アクセスの例外配送は未検証。

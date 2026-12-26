@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/atomicpair
+for arch in x86_64 aarch64; do
+    out=build/atomicpair/$arch
+    [[ ! -e $out.exe ]]
+    feature=-mcx16
+    if [[ $arch == aarch64 ]]; then feature=-march=armv8-a+lse; fi
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector "$feature" -c tests/atomicpair/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/atomicpair/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/atomicpair && sha256sum *.exe >SHA256SUMS)
+cmp tests/atomicpair/SHA256SUMS build/atomicpair/SHA256SUMS

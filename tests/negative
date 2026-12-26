@@ -39,6 +39,12 @@ for arch in x86_64 aarch64; do
         change 1024 "\x00\x0c\x08\x0e" "reserved A64 duplicate width"
         change 1024 "\x00\x10\xe0\x2e" "reserved A64 widening width"
         change 1024 "\x20\x00\x80\xd2\x00\x7c\x5f\xc8" "unaligned A64 atomic"
+        change 1024 "\xe4\xfc\x63\x48" "odd A64 CASP register"
+        change 1024 "\x04\xfc\x62\x48" "guest address"
+        change 1024 "\x00\x01\x80\xd2\x04\xfc\x62\x48" "unaligned A64 atomic"
+        change 1024 "\xe2\x88\x7f\xc8" "invalid A64 exclusive load pair"
+        change 1024 "\xe2\x8c\x22\xc8" "A64 exclusive register overlap"
+        change 1024 "\xe4\x90\x22\xb8" "unsupported A64 atomic operation"
         change 1024 "\x00\x84\xe0\x0e" "reserved SIMD width" # ADD with Q=0,size=3
         change 1024 "\x00\xd4\x60\x0e" "unsupported A64" # FADD with reserved Q=0,sz=1
         change 1024 "\x00\x08\xe0\x0e" "reserved REV element size"
@@ -58,6 +64,10 @@ for arch in x86_64 aarch64; do
         change 1024 "\xcc" "unhandled guest exception" # INT3
         change 1024 "\x66\x0f\x38\x00\xc0" "unsupported x64" # pshufb
         change 1024 "\xf0\xff\xc1" "invalid x64 LOCK target" # register
+        change 1024 "\xf0\x49\x0f\xc7\xc8" "invalid x64 LOCK target"
+        change 1024 "\x48\x0f\xc7\x30" "unsupported x64 0F C7 operand"
+        change 1024 "\xb8\x08\x00\x00\x00\xf0\x48\x0f\xc7\x08" "unaligned x64 CMPXCHG16B"
+        change 1024 "\x66\xf0\x0f\xc1\xc8" "invalid x64 LOCK target"
         change 1024 "\xf0\x0f\xab\xc7" "invalid x64 LOCK target" # bts register
         change 1024 "\xf0\x0f\xa3\x00" "invalid x64 LOCK target" # bt has no store
         change 1024 "\xf0\x66\x0f\xba\x20\x01" "invalid x64 LOCK target"

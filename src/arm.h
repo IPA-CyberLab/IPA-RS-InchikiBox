@@ -24,6 +24,7 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
 #include "neon.h"
 #include "armfloat.h"
 #include "neonfloat.h"
+#include "armatomic.h"
 static void step_arm(void) {
     if (pc & 3)
         fail("unaligned A64 PC", pc);
@@ -77,50 +78,8 @@ static void step_arm(void) {
         // DMB. All reads and writes already occur in program order.
         return;
     }
-    u32 atomic = op & 0x3ffffc00;
-    if (atomic == 0x08dffc00 || atomic == 0x089ffc00 || atomic == 0x085f7c00 ||
-        atomic == 0x085ffc00 || (op & 0x3fe07c00) == 0x08007c00) {
-        unsigned bytes = 1u << (op >> 30);
-        u64 addr = reg[n];
-        if (addr % bytes || (n == 31 && (addr & 15)))
-            fail("unaligned A64 atomic", addr);
-        if (op & (1u << 22)) {
-            const u8 *p = cpu_access(addr, bytes, R);
-            if (!p)
-                return;
-            u64 value = decode(p, bytes);
-            if (d != 31)
-                reg[d] = value;
-            if (atomic != 0x08dffc00) {
-                reservation = addr;
-                exclusive_bytes = bytes;
-            }
-        } else if (atomic == 0x089ffc00) {
-            u8 *p = cpu_access(addr, bytes, W);
-            if (!p)
-                return;
-            encode(p, bytes, zr(d));
-        } else {
-            if (m == d || (m == n && n != 31))
-                fail("A64 exclusive register overlap", op);
-            // A store to the shared section, including via another view or
-            // process, invalidates the reservation before testing success.
-            if (exclusive_bytes == bytes && reservation == addr && addr - VIEW_BASE < VIEW_SPAN &&
-                !cpu_access(addr, bytes, R))
-                return;
-            int success = exclusive_bytes == bytes && reservation == addr;
-            exclusive_bytes = 0;
-            if (success) {
-                u8 *p = cpu_access(addr, bytes, W);
-                if (!p)
-                    return;
-                encode(p, bytes, zr(d));
-            }
-            if (m != 31)
-                reg[m] = !success;
-        }
+    if (arm_atomic(op, d, n, m, t))
         return;
-    }
     if ((op & 0x3e000000) == 0x2c000000) {
         // SIMD pair. S/D loads clear the rest of each vector. For STNP
         // and LDNP the cache hint has no effect on the interpreter.

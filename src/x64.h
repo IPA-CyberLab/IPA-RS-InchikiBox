@@ -210,6 +210,29 @@ static int bit_string(unsigned op) {
     // BT, BTS, BTR and BTC with a register or immediate bit index.
     return (op & ~0x18u) == 0x1a3 || op == 0x1ba;
 }
+static int x64_exchange(unsigned op) {
+    return op == 0x86 || op == 0x87 || (op & ~1u) == 0x1b0 || (op & ~1u) == 0x1c0;
+}
+// The entire pair is covered by one access check and one broker grant.
+// Write permission is required even when the comparison fails.
+static void x64_cmpxchg_pair(Operand dst, unsigned ext, unsigned width) {
+    if (ext != 1 || !dst.memory || (width != 4 && width != 8))
+        fail("unsupported x64 0F C7 operand", ext);
+    if (width == 8 && (dst.addr & 15))
+        fail("unaligned x64 CMPXCHG16B", dst.addr);
+    u8 *p = cpu_access(dst.addr, width * 2, R | W);
+    if (!p)
+        return;
+    u64 low = decode(p, width), high = decode(p + width, width);
+    zero = low == getreg(0, width) && high == getreg(2, width);
+    if (zero) {
+        encode(p, width, reg[3]);
+        encode(p + width, width, reg[1]);
+    } else {
+        setreg(0, width, low);
+        setreg(2, width, high);
+    }
+}
 static void step_x64(void) {
     unsigned op = FETCH(1), rex = 0;
     if (op == 0xcc) {
@@ -225,6 +248,10 @@ static void step_x64(void) {
     int word = op == 0x66;
     if (word)
         op = FETCH(1);
+    if (word && !gs && !locked && !rep && !repne && op == 0xf0) {
+        locked = 1; // 66 F0 and F0 66 are both used for word operations.
+        op = FETCH(1);
+    }
     // Extended alignment NOPs can carry repeated operand-size prefixes
     // and a CS override. Keep other opcodes outside this limited grammar.
     if (!locked && !rep && !repne && !gs && (op == 0x2e || (word && op == 0x66))) {
@@ -254,8 +281,9 @@ static void step_x64(void) {
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
     int direct = op < 64 && (op & 7) < 6;
     int alu_store = direct && (op & 7) < 2 && (op >> 3) != 7;
-    if (locked && (gs || (!alu_store && op != 0x0f && op != 0x80 && op != 0x81 && op != 0x83 &&
-                          op != 0x87 && op != 0xf6 && op != 0xf7 && op != 0xfe && op != 0xff)))
+    if (locked &&
+        (gs || (!alu_store && op != 0x0f && op != 0x80 && op != 0x81 && op != 0x83 && op != 0x86 &&
+                op != 0x87 && op != 0xf6 && op != 0xf7 && op != 0xfe && op != 0xff)))
         fail("unsupported x64 LOCK opcode", op);
     if (rep && op == 0x90 && !word && !gs && !rex)
         return; // PAUSE
@@ -272,13 +300,14 @@ static void step_x64(void) {
         fail("unsupported x64 REP opcode", op);
     if (!gs && (word || rep || repne) && op == 0x0f) {
         unsigned second = FETCH(1);
-        if (locked && !bit_string(0x100 + second))
+        int exchange = second == 0xb1 || second == 0xc1;
+        if (locked && !bit_string(0x100 + second) && !exchange)
             fail("unsupported x64 LOCK extension", second);
         if (word && second == 0x1f) {
             x64_nop(rex);
             return;
         }
-        if (word && bit_string(0x100 + second)) {
+        if (word && (bit_string(0x100 + second) || exchange)) {
             word = !(rex & 8);
             op = 0x100 + second;
         } else if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
@@ -312,11 +341,12 @@ static void step_x64(void) {
             setreg(0, width, result);
         return;
     }
-    if (word && (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
-                             op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
-                             op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
-                             op != 0x99 && op != 0x1be && op != 0x1b6 && op != 0x63 &&
-                             !bit_string(op) && (op < 0xb8 || op > 0xbf))))
+    if (word &&
+        (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
+                     op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
+                     op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
+                     op != 0x99 && op != 0x1be && op != 0x1b6 && op != 0x63 && !bit_string(op) &&
+                     op != 0x87 && op != 0x1b1 && op != 0x1c1 && (op < 0xb8 || op > 0xbf))))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -358,7 +388,7 @@ static void step_x64(void) {
     }
     if (op == 0x0f)
         op = 256 + FETCH(1);
-    if (locked && op >= 256 && op != 0x1c1 && op != 0x1b1 && !bit_string(op))
+    if (locked && op >= 256 && op != 0x1c7 && !x64_exchange(op) && !bit_string(op))
         fail("unsupported x64 LOCK extension", op);
     if (op == 0x11f) {
         x64_nop(rex);
@@ -419,9 +449,13 @@ static void step_x64(void) {
         case 0xf7:
         case 0xfe:
         case 0xff:
+        case 0x86:
         case 0x87:
+        case 0x1b0:
         case 0x1b1:
+        case 0x1c0:
         case 0x1c1:
+        case 0x1c7:
         case 0x1b6:
         case 0x1b7:
         case 0x1be:
@@ -450,12 +484,14 @@ static void step_x64(void) {
                    ((op == 0x80 || op == 0x81 || op == 0x83) && ext == 7)))
         fail("invalid x64 LOCK target", op);
     int setcc = (op & ~15u) == 0x190;
-    if ((direct && !(op & 1)) || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
-        op == 0xc6 || op == 0xd0 || op == 0xd2 || op == 0xc0 || op == 0xfe || op == 0xf6 || setcc)
+    int byte_exchange = x64_exchange(op) && !(op & 1);
+    if (byte_exchange || (direct && !(op & 1)) || op == 0x80 || op == 0x84 || op == 0x88 ||
+        op == 0x8a || op == 0xc6 || op == 0xd0 || op == 0xd2 || op == 0xc0 || op == 0xfe ||
+        op == 0xf6 || setcc)
         w = 1;
     if ((w == 1 || op == 0x1b6 || op == 0x1be) && !dst.memory)
         dst.id = byte_reg(dst.id, rex);
-    if ((direct && !(op & 1)) || op == 0x84 || op == 0x88 || op == 0x8a)
+    if (byte_exchange || (direct && !(op & 1)) || op == 0x84 || op == 0x88 || op == 0x8a)
         src = byte_reg(src, rex);
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
@@ -474,6 +510,10 @@ static void step_x64(void) {
     }
     if (dst.rip)
         dst.addr += pc;
+    if (op == 0x1c7) {
+        x64_cmpxchg_pair(dst, ext, w);
+        return;
+    }
     if (bit_string(op) && op != 0x1ba && dst.memory) {
         // The register names a signed bit offset in a memory bit string.
         // Select the containing operand before checking guest permissions.
@@ -503,10 +543,10 @@ static void step_x64(void) {
     if (dst.memory) {
         // Preflight both accesses for an RMW before it mutates flags, a
         // source register or a shared view, including failed CMPXCHG.
-        int writes =
-            modifying_bit || alu_store || (group && ext != 7) || op == 0x87 || op == 0x1b1 ||
-            op == 0x1c1 || ((op == 0xf6 || op == 0xf7) && (ext == 2 || ext == 3)) || op == 0xc0 ||
-            op == 0xc1 || (op >= 0xd0 && op <= 0xd3) || ((op == 0xff || op == 0xfe) && ext <= 1);
+        int writes = modifying_bit || alu_store || (group && ext != 7) || x64_exchange(op) ||
+                     ((op == 0xf6 || op == 0xf7) && (ext == 2 || ext == 3)) || op == 0xc0 ||
+                     op == 0xc1 || (op >= 0xd0 && op <= 0xd3) ||
+                     ((op == 0xff || op == 0xfe) && ext <= 1);
         const u8 *p = cpu_access(dst.addr, width, writes ? R | W : R);
         if (!p)
             return;
@@ -521,13 +561,13 @@ static void step_x64(void) {
     }
     // One instruction is indivisible in the interpreter. No shared host
     // mapping exists, and scheduling is permitted only between instructions.
-    if (op == 0x87 || op == 0x1c1) {
-        u64 next = op == 0x87 ? rhs : arithmetic(lhs, rhs, w, 0, 1);
+    if ((op & ~1u) == 0x86 || (op & ~1u) == 0x1c0) {
+        u64 next = op < 256 ? rhs : arithmetic(lhs, rhs, w, 0, 1);
         setreg(src, w, lhs);
         put(dst, w, next);
         return;
     }
-    if (op == 0x1b1) {
+    if ((op & ~1u) == 0x1b0) {
         arithmetic(reg[0], lhs, w, 1, 1);
         if (zero)
             put(dst, w, rhs);
