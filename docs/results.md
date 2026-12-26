@@ -206,3 +206,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### メモリアクセス例外
 
 [d730a4a の Windows 参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51945436521) で [両 ISA の PE](../tests/faults/SHA256SUMS) はそれぞれ補助環境で終了 0。変更前の手元では先頭のアクセス違反で終了 255。命令単位での拒否と例外の配送を実装後、両 PE で 3 種とも通過して終了 0 になった。再現は `tests/handlers`。
+
+[648fed5 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946321328) は成功。両 Linux 環境と手元の OCI インデックス 2 種の一致、コンソール 316 件と画面操作 30 件の記録も再照合した。
+
+[ガードページの参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946431788) は Windows 補助環境の両方で終了 0。初回読取、別ページの初回書込、再設定後の読取の順に、フラグ、引数数、操作、アドレス一致、現在の保護を観測した。3 回の組は順に `0 2 0 1 4`、`0 2 1 1 4`、`0 2 0 1 4` で初期保護は 260。手元でも実装前は終了 2、実装後は同じ [2 本の PE](../tests/guard/SHA256SUMS) で 16 値と終了 0 が一致した。命令取得とページをまたぐ書き込みは [ホスト単体試験](../tests/arena.c) で別に確認した。

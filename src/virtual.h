@@ -10,7 +10,7 @@ enum {
     Granularity = 65536
 };
 static int allowed_protection(u32 p) {
-    return p == 1 || virtual_mode(p) != 0;
+    return p == 1 || virtual_mode(p & ~GuardPage) != 0;
 }
 static unsigned region_end(unsigned first, int same_protect) {
     unsigned i = first + 1;

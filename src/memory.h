@@ -30,7 +30,12 @@ typedef struct {
 static Module exe, library, *current = &exe;
 static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
-enum { GuestBreakpoint = 0x80000003u, GuestAccess = 0xc0000005u, GuestDivide = 0xc0000094u };
+enum {
+    GuestGuard = 0x80000001u,
+    GuestBreakpoint = 0x80000003u,
+    GuestAccess = 0xc0000005u,
+    GuestDivide = 0xc0000094u
+};
 static u32 pending_trap;
 static u64 access_parameters[2];
 static unsigned handler_count;
@@ -41,13 +46,16 @@ static unsigned exclusive_bytes;
 #include "encoding.h"
 // Only the CPU may turn a rejected memory operation into a continuable
 // guest exception. Loader, API and broker checks always fail closed.
+static u8 *memory_exception(u32 code, u64 addr, int mode) {
+    access_parameters[0] = mode & X ? 8 : mode & W ? 1 : 0;
+    access_parameters[1] = addr;
+    pending_trap = code;
+    return 0;
+}
 static u8 *address_fault(const char *reason, u64 addr, int mode, int cpu) {
     if (!cpu || !handler_count)
         fail(reason, addr);
-    access_parameters[0] = mode & X ? 8 : mode & W ? 1 : 0;
-    access_parameters[1] = addr;
-    pending_trap = GuestAccess;
-    return 0;
+    return memory_exception(GuestAccess, addr, mode);
 }
 static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (exclusive_bytes && (mode & W) && n && addr < reservation + exclusive_bytes &&
@@ -80,8 +88,18 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - VIRTUAL_BASE;
     if (off < VirtualBytes) {
         if (!virtual_access(off, n, mode)) {
-            if (cpu && (virtual_mode(virtual_pages[off / Page].protect) & mode) == (unsigned)mode)
+            // The longest CPU operand spans at most two guest pages.
+            unsigned i = off / Page;
+            if (cpu && (virtual_mode(virtual_pages[i].protect) & mode) == (unsigned)mode) {
                 addr = (addr & ~(u64)(Page - 1)) + Page;
+                i++;
+            }
+            if (cpu && i < VirtualPages && (virtual_pages[i].protect & GuardPage)) {
+                virtual_pages[i].protect &= ~GuardPage;
+                if (!handler_count)
+                    fail("unhandled guard page", addr);
+                return memory_exception(GuestGuard, addr, mode);
+            }
             return address_fault("private page permission", addr, mode, cpu);
         }
         return private_bytes + off;

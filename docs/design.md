@@ -5,10 +5,10 @@
 ## 境界
 
 1. **ビルド**。Cのfreestanding構成を選択した。Rustのno_stdでも構成できるが、コンパイラ組込み関数とターゲット別配布部品の監査が増える。Goの標準構成ではGCとランタイムも配布範囲になる。Cはメモリ安全性を保証しないので、ゲストアドレスから直接ホストポインターを作らず、アクセスを検査し、プロセスとシステムコールも制限する。
-2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。再配置表と DYNAMIC_BASE を持つ場合は希望ベースから ±2 MiB ずらし、ABSOLUTE・DIR64 の順序・重複・境界を検査してから差分を適用する。決定的な試験配置であり ASLR の保証はない。最大15インポート記述子。自作 DLL 1本のコードエクスポートを名前または序数で解決する。転送、依存DLL連鎖、例外ディレクトリ、署名、遅延ロード等の非対応形式は拒否。一般のPE検証器ではない。
-3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜13引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X7とスタック上の残りの引数、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点、完全なPEB/TEB、スタック伸長とアンワインドは未対応。
-4. **CPU**。[Intel SDM Vol. 2、Intel 64](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) と [Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の整数命令の一部。x64はModR/M、SIB、RIP相対を解釈し、ARM64はSPとZRを区別する。減算の借りとCフラグの向きが逆。ホストのページサイズをゲストのページサイズに使わない。コードは非実行データとして読み、JITキャッシュを持たない。スレッド切り替えを含むメモリ操作と整数 SIMD の試験を行う。次は複数コアの弱いメモリ順序、例外の配送、4/16/64 KiBホストの実機試験、コード変更と命令キャッシュ同期を追加する。
-5. **Win32とNTオブジェクト**。プロセスごとの標準ストリーム3個、閉鎖済みハンドル検出、スレッドごとの最終エラー。IATはホスト関数ポインターを持たず、解決済みのゲストゲートだけを許可する。[GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) は同期I/Oと終了に限定。1要求最大256バイトに分割し、読取側のパイプ終端でFALSE、転送数0、エラー109。試験PEはReadFile失敗を終端として扱うため、他の読取エラーの識別は範囲外。[CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror)、SetLastErrorの最小実装もある。閉鎖はゲスト側スロット失効まで。ホストFDの即時閉鎖、複製、継承、全エラー経路の一致は未検証。Linux終了値は下位8ビット。診断の255は一般のゲスト終了値と衝突しうるため標準エラーも記録する。
+2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。再配置表と DYNAMIC_BASE を持つ場合は希望ベースから ±2 MiB ずらし、ABSOLUTE・DIR64 の順序・重複・境界を検査してから差分を適用する。決定的な試験配置であり ASLR の保証はない。最大15インポート記述子。自作 DLL 1本のコードエクスポートを名前または序数で解決する。転送、依存DLL連鎖、言語依存の例外ハンドラー、署名、遅延ロード等の非対応形式は拒否。一般のPE検証器ではない。
+3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜13引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X7とスタック上の残りの引数、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点、完全なPEB/TEB、スタック伸長は未対応。限定した静的関数表と仮想巻き戻しの範囲は後述。
+4. **CPU**。[Intel SDM Vol. 2、Intel 64](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) と [Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の整数命令の一部。x64はModR/M、SIB、RIP相対を解釈し、ARM64はSPとZRを区別する。減算の借りとCフラグの向きが逆。ホストのページサイズをゲストのページサイズに使わない。コードは非実行データとして読み、JITキャッシュを持たない。スレッド切り替えを含むメモリ操作と整数 SIMD の試験を行う。コード変更後の再取得と例外の一部を試験する。複数コアの弱いメモリ順序、4/16/64 KiBホストでの実機試験は未検証。
+5. **Win32とNTオブジェクト**。プロセスごとの標準ストリーム3個、閉鎖済みハンドル検出、スレッドごとの最終エラー。IATはホスト関数ポインターを持たず、解決済みのゲストゲートだけを許可する。[GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) は同期I/Oと終了に限定。1要求最大256バイトに分割し、読取側のパイプ終端でFALSE、転送数0、エラー109。試験PEはReadFile失敗を終端として扱うため、他の読取エラーの識別は範囲外。[CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror)、SetLastErrorの最小実装もある。ブローカー側で管理するファイルと匿名パイプの複製・継承を試験する。全ハンドル種別とエラー経路の一致は未検証。Linux終了値は下位8ビット。診断の255は一般のゲスト終了値と衝突しうるため標準エラーも記録する。
 
 ## 実行方式の比較
 
@@ -34,7 +34,7 @@ Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のア�
 ## 次の最小課題
 
 1. 両ベアメタルで同じ4ファイルを照合し、別セッションのテスト用ファイル・IPC・ネットワークへ到達できないかを実測する。日本語参照機で同じPEと比較し、共有違反、切断時、プロセス終了時のイベント順を照合する。
-2. TLS初期化、完全なPEB/TEB、例外と巻き戻し、スレッド同期、レジストリ、名前付きパイプ、サービス管理とインストーラーへ進む。同一セッションのウィンドウ、メッセージ、描画、入力・IME、クリップボード、リモート認証、再接続を個別試験にする。
+2. 後述の各実装のうち、PEB/TEB の版差、言語依存の例外処理、複数 DLL 読み込み、スレッドの同期競合、GUI の再描画と日本語 IME の変換確定順を参照機で個別に比較する。
 3. ユーザーモード機器はプロトコルとI/O完了、カーネルモードは隔離した独自カーネルモデルでIRP、割り込み、DMAとタイミングを機器ごとに実機比較する。Linux代替機能と元のWindowsドライバーの実行を分ける。純正コンポーネントの存在やMicrosoftによる認証そのものが要件なら、独自実装・非同梱とは両立しないため対象から分離する。
 
 ## 一時ファイルの追加範囲
@@ -252,3 +252,7 @@ ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Referen
 オペランドの範囲は書き込み前にすべて検査する。x64 の命令取得は必要なバイトずつ進め、読み書き命令はフラグやレジスター変更前に両権限を検査する。ARM64 のペア転送も両方を一括で調べる。境界での実 CPU の部分書き込みを再現する保証はない。ゲストの実行権は命令解釈器だけが判定し、ホストのデータページに実行権を付けない。ゲスト命令以外の API 引数やローダーの境界検査、未実装の命令、ハンドラーなしの違反は引き続き診断して停止する。
 
 [試験 PE](../tests/faults/client.c) で保護を変更して同じ読み出しと書き込みをやり直す。実行不可ページに制御が移った際には、そのページに実行権を付けずに同一 PE 内の既存関数を再開先に指定する。[単体試験](../tests/parallel.c) はページ境界、失敗したスタック操作、フラグやレジスターの維持、SIMD も検査する。
+
+### ガードページ
+
+[Windows 11 の PAGE_GUARD](https://learn.microsoft.com/en-us/windows/win32/memory/creating-guard-pages) を 2026-12-26 に確認した。ゲストの VirtualAlloc と VirtualProtect は読取、読書、実行、実行読取と組み合わせられる。PAGE_NOACCESS との併用と書込実行は拒否する。CPU からの初回アクセス時に該当する 4 KiB だけガードを解除して 0x80000001 を配送し、ハンドラーが VirtualQuery で変更を確認できるようにする。再試行時には残った保護で改めて判定する。スタックの自動伸長とシステムサービスからのアクセスに伴うガード解除は未対応。

@@ -33,9 +33,10 @@ static Block *containing(u64 off) {
     }
     return 0;
 }
+enum { GuardPage = 0x100 };
 typedef struct {
     u16 owner; // index of first page + 1, zero for a free page
-    u8 initial, protect;
+    u16 initial, protect;
 } VirtualPage;
 static VirtualPage virtual_pages[VirtualPages];
 static u8 *private_bytes;

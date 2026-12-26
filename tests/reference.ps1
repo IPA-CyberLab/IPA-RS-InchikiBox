@@ -107,6 +107,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                 if ($opt -eq "guard") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest guard $hash record=[$report]"
+                    if ($report -ne '0 2 0 1 4 0 2 1 1 4 0 2 0 1 4 260') { throw "guard record mismatch" }
                     continue
                 }
                 if ($opt -eq "pipeinfo") {

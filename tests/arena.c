@@ -46,6 +46,37 @@ static void denied(char c) {
     }
     quit(253);
 }
+static void guard(void) {
+    CHECK(!allocate_pages(0, Page, Commit, 0x101) && last_error == 87);
+    CHECK(!allocate_pages(0, Page, Commit, 0x140) && last_error == 87);
+    u64 p = allocate_pages(0, 2 * Page, Commit, 0x104);
+    CHECK(p && !virtual_access(0, 4, W));
+    handler_count = 1;
+    CHECK(query_pages(p, STACK, 48) == 48 && load(STACK + 16, 4) == 0x104 &&
+          load(STACK + 24, 8) == 2 * Page && load(STACK + 36, 4) == 0x104);
+    CHECK(!cpu_access(p + 3, 2, R) && pending_trap == 0x80000001u && access_parameters[0] == 0 &&
+          access_parameters[1] == p + 3);
+    pending_trap = 0;
+    CHECK(cpu_access(p + 3, 2, R) && !pending_trap);
+    CHECK(query_pages(p, STACK, 48) == 48 && load(STACK + 24, 8) == Page &&
+          load(STACK + 36, 4) == 4);
+    CHECK(!cpu_access(p + Page - 2, 8, W) && pending_trap == 0x80000001u &&
+          access_parameters[0] == 1 && access_parameters[1] == p + Page);
+    pending_trap = 0;
+    CHECK(cpu_access(p + Page - 2, 8, W) && !pending_trap);
+    save(p, 4, 0x52800020); // mov w0,#1
+    CHECK(protect_pages(p, 4, 0x120, STACK));
+    arm = 1;
+    pc = p;
+    reg[0] = 2;
+    step_arm();
+    CHECK(pc == p && reg[0] == 2 && pending_trap == 0x80000001u && access_parameters[0] == 8);
+    pending_trap = 0;
+    step_arm();
+    CHECK(pc == p + 4 && reg[0] == 1 && !pending_trap);
+    handler_count = 0;
+    CHECK(free_pages(p, 0, Release));
+}
 // A changed instruction must be seen immediately by both interpreters.
 // Never jump to a host data buffer.
 static void modify(unsigned a64) {
@@ -116,6 +147,7 @@ void boot(long *a) {
     CHECK(allocate_pages(0, VirtualBytes, Reserve, 1) == p);
     CHECK(!allocate_pages(0, Page, Commit, 4));
     CHECK(free_pages(p, 0, Release));
+    guard();
     modify(0);
     modify(1);
     quit(0);
