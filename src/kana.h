@@ -70,7 +70,16 @@ static unsigned kana_reading(const char *s, unsigned n, u16 *out, int finalize) 
     }
     return used;
 }
-static unsigned kana_variant(u16 *s, unsigned n, int choice) {
+
+// All internal offsets are UTF-16 units. Input is limited to the BMP rules
+// above. A surface form must fit within its reading to keep this bound.
+typedef struct {
+    u16 reading[KanaLimit], text[KanaLimit];
+    u8 from[KanaLimit + 1], to[KanaLimit + 1], choice[KanaLimit];
+    unsigned count, target;
+    int converted;
+} KanaPhrase;
+static const u16 *kana_match(const u16 *s, unsigned n, unsigned *span) {
     static const struct {
         const u16 *reading, *word;
     } words[] = {{u"にほん", u"日本"},     {u"にっぽん", u"日本"}, {u"にほんご", u"日本語"},
@@ -80,23 +89,104 @@ static unsigned kana_variant(u16 *s, unsigned n, int choice) {
                  {u"がっこう", u"学校"},   {u"きょう", u"今日"},   {u"てんき", u"天気"},
                  {u"しけん", u"試験"},     {u"でんわ", u"電話"},   {u"ねこ", u"猫"},
                  {u"あした", u"明日"},     {u"せかい", u"世界"},   {u"めも", u"メモ"}};
-    if (choice == 1)
-        for (unsigned j = 0; j < sizeof words / sizeof words[0]; j++) {
-            unsigned k = 0;
-            while (k < n && words[j].reading[k] && s[k] == words[j].reading[k])
-                k++;
-            if (k != n || words[j].reading[k])
-                continue;
+    const u16 *best = 0;
+    *span = 0;
+    for (unsigned j = 0; j < sizeof words / sizeof words[0]; j++) {
+        unsigned k = 0;
+        while (k < n && words[j].reading[k] && s[k] == words[j].reading[k])
+            k++;
+        if (k > *span && !words[j].reading[k]) {
+            unsigned len = 0;
+            while (words[j].word[len])
+                len++;
+            if (len && len <= k) {
+                *span = k;
+                best = words[j].word;
+            }
+        }
+    }
+    return best;
+}
+static unsigned kana_variant(u16 *out, const u16 *s, unsigned n, unsigned choice) {
+    if (choice == 1) {
+        unsigned span;
+        const u16 *word = kana_match(s, n, &span);
+        if (word && span == n) {
             unsigned i = 0;
-            while (words[j].word[i]) {
-                s[i] = words[j].word[i];
+            while (word[i]) {
+                out[i] = word[i];
                 i++;
             }
             return i;
         }
-    if (choice == 2)
-        for (unsigned i = 0; i < n; i++)
-            if (s[i] >= 0x3041 && s[i] <= 0x3096)
-                s[i] += 0x60;
+    }
+    for (unsigned i = 0; i < n; i++)
+        out[i] = s[i] + (choice == 2 && s[i] >= 0x3041 && s[i] <= 0x3096 ? 0x60 : 0);
     return n;
+}
+static unsigned kana_piece(const KanaPhrase *p, unsigned index, unsigned choice, u16 *out) {
+    unsigned a = p->from[index];
+    return kana_variant(out, p->reading + a, p->from[index + 1] - a, choice);
+}
+static void kana_render(KanaPhrase *p) {
+    p->to[0] = 0;
+    for (unsigned j = 0; j < p->count; j++)
+        p->to[j + 1] = p->to[j] + kana_piece(p, j, p->choice[j], p->text + p->to[j]);
+}
+// Longest match, keeping a consecutive unrecognized run as one clause.
+// No external IME dictionary or locale state participates in conversion.
+static void kana_phrase(KanaPhrase *p, const char *raw, unsigned length, int final,
+                        unsigned variant) {
+    unsigned n = kana_reading(raw, length, p->reading, final);
+    p->count = p->target = p->from[0] = 0;
+    p->converted = variant == 1;
+    for (unsigned i = 0; i < n;) {
+        unsigned span = n;
+        if (p->converted) {
+            if (!kana_match(p->reading + i, n - i, &span)) {
+                unsigned next;
+                span = 1;
+                while (i + span < n && !kana_match(p->reading + i + span, n - i - span, &next))
+                    span++;
+            }
+        }
+        i += span;
+        p->choice[p->count] = variant;
+        p->from[++p->count] = i;
+    }
+    kana_render(p);
+}
+enum { KanaAlternatives = 3 };
+typedef struct {
+    u16 text[KanaAlternatives][KanaLimit];
+    u8 length[KanaAlternatives], choice[KanaAlternatives];
+    unsigned count, selected;
+} KanaCandidates;
+static void kana_candidates(const KanaPhrase *p, KanaCandidates *list) {
+    list->count = list->selected = 0;
+    if (!p->converted || p->target >= p->count)
+        return;
+    // Dictionary, katakana and reading, removing identical spellings.
+    for (unsigned i = 0; i < KanaAlternatives; i++) {
+        unsigned choice = (i + 1) % KanaAlternatives;
+        u16 *text = list->text[list->count];
+        unsigned n = kana_piece(p, p->target, choice, text);
+        unsigned j;
+        for (j = 0; j < list->count; j++) {
+            if (list->length[j] != n)
+                continue;
+            unsigned k = 0;
+            while (k < n && text[k] == list->text[j][k])
+                k++;
+            if (k == n)
+                break;
+        }
+        if (j == list->count) {
+            list->length[j] = n;
+            list->choice[j] = choice;
+            list->count++;
+        }
+        if (choice == p->choice[p->target])
+            list->selected = j;
+    }
 }

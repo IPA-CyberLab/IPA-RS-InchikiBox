@@ -3,66 +3,136 @@ enum {
     ImeStart = 0x10d,
     ImeEnd = 0x10e,
     ImeComposition = 0x10f,
+    ImeNotify = 0x282,
     Character = 0x102,
     VirtualProcessKey = 0xe5,
+    InputContext = 0x40001,
+    ReadString = 1,
+    ReadAttributesIme = 2,
+    ReadClauses = 4,
     CompString = 8,
+    CompAttributes = 16,
+    CompClauses = 32,
     CursorPosition = 128,
-    ResultString = 0x800,
-    InputContext = 0x40001
+    DeltaStart = 256,
+    ResultRead = 512,
+    ResultReadClauses = 1024,
+    ResultString = 2048,
+    ResultClauses = 4096,
+    CompositionData = ReadString | ReadAttributesIme | ReadClauses | CompString | CompAttributes |
+                      CompClauses | CursorPosition | DeltaStart,
+    CommitData = ResultRead | ResultReadClauses | ResultString | ResultClauses,
+    ChangedChoices = 3,
+    ClosedChoices = 4,
+    OpenedChoices = 5,
+    ChangedMode = 6,
+    ChangedOpen = 8,
+    ModeHiragana = 0x19,
+    ModeKatakana = 0x1b
 };
 static struct {
-    unsigned refs, key, raw, length, result_length, variant;
-    int open;
+    unsigned refs, key, raw, variant, delta, mode;
+    int open, visible, initialized;
     char roman[KanaLimit];
-    u16 composition[KanaLimit], result[KanaLimit];
+    KanaPhrase composition, result;
 } ime;
+#include "immdata.h"
 static unsigned ime_virtual_key(unsigned key) {
     ime.key = 0;
-    if (ime.open && ((key >= 'A' && key <= 'Z') || key == 0xbd || key == 0xbc || key == 0xbe ||
-                     (ime.raw && (key == 8 || key == 13 || key == 27 || key == 32 || key == 0x75 ||
-                                  key == 0x76)))) {
+    if (ime.open && ime.mode &&
+        ((key >= 'A' && key <= 'Z') || key == 0xbd || key == 0xbc || key == 0xbe ||
+         (ime.raw &&
+          (key == 8 || key == 13 || key == 27 || key == 32 || key == 0x75 || key == 0x76)) ||
+         (ime.composition.converted && (key == 0x25 || key == 0x27)))) {
         ime.key = key;
         return VirtualProcessKey;
     }
     return key;
 }
-static void ime_reading(int final) {
-    ime.length = kana_reading(ime.roman, ime.raw, ime.composition, final);
-    ime.length = kana_variant(ime.composition, ime.length, ime.variant);
+static int ime_room(unsigned n) {
+    return queues[window.owner].count <= QueueLength - n || error(1816);
 }
-static int ime_post(u32 flags) {
-    return post(window.hwnd, ImeComposition, 0, flags);
+static int ime_notice(unsigned code) {
+    return post(window.hwnd, ImeNotify, code, code <= OpenedChoices);
+}
+static void ime_close_list(void) {
+    if (ime.visible) {
+        ime.visible = 0;
+        ime_notice(ClosedChoices);
+    }
 }
 static int ime_end(int commit) {
     if (!ime.raw)
         return error(87);
-    if (queues[running].count > QueueLength - 2)
-        return error(1816);
+    if (!ime_room(2 + ime.visible))
+        return 0;
+    ime_close_list();
     if (commit) {
-        ime_reading(1);
-        ime.result_length = ime.length;
-        memcpy(ime.result, ime.composition, 2 * ime.length);
+        if (!ime.composition.converted)
+            kana_phrase(&ime.composition, ime.roman, ime.raw, 1, ime.variant);
+        ime.result = ime.composition;
     } else
-        ime.result_length = 0;
-    ime.raw = ime.length = ime.variant = 0;
-    ime_post(commit ? ResultString : 0);
+        memset(&ime.result, 0, sizeof ime.result);
+    memset(&ime.composition, 0, sizeof ime.composition);
+    ime.raw = ime.variant = ime.delta = 0;
+    post(window.hwnd, ImeComposition, 0, commit ? CommitData : 0);
     return post(window.hwnd, ImeEnd, 0, 0);
 }
+static int ime_update(const KanaPhrase *old) {
+    const KanaPhrase *p = &ime.composition;
+    unsigned k = 0;
+    while (k < old->to[old->count] && k < p->to[p->count] && old->text[k] == p->text[k])
+        k++;
+    ime.delta = k;
+    if (p->converted) {
+        ime_notice(ime.visible ? ChangedChoices : OpenedChoices);
+        ime.visible = 1;
+    } else
+        ime_close_list();
+    return post(window.hwnd, ImeComposition, 0, CompositionData);
+}
+static int ime_select(unsigned index, int advance) {
+    if (!ime.composition.converted || (!advance && !ime.visible))
+        return error(87);
+    KanaCandidates list;
+    KanaPhrase *p = &ime.composition;
+    kana_candidates(p, &list);
+    if (!list.count)
+        return error(87);
+    if (advance)
+        index = (list.selected + 1) % list.count;
+    if (index >= list.count)
+        return error(87);
+    if (!ime_room(2))
+        return 0;
+    KanaPhrase old = *p;
+    p->choice[p->target] = list.choice[index];
+    kana_render(p);
+    return ime_update(&old);
+}
 static int ime_keystroke(unsigned key) {
-    if (queues[running].count > QueueLength - 2)
-        return error(1816);
-    ime.result_length = 0;
     if (key == 13 || key == 27)
         return ime_end(key == 13);
-    if (key == 32 || key == 0x75 || key == 0x76) {
-        if (!ime.raw)
+    if (!ime.raw && (key == 32 || key == 8 || key == 0x75 || key == 0x76))
+        return error(87);
+    if (!ime_room(2))
+        return 0;
+    KanaPhrase old = ime.composition;
+    unsigned plain = ime.mode == ModeKatakana ? 2 : 0;
+    if (key == 0x25 || key == 0x27) {
+        if (!old.converted)
             return error(87);
-        ime.variant = key == 32 ? (ime.variant + 1) % 3 : (key == 0x76 ? 2 : 0);
-    } else if (key == 8) {
-        if (!ime.raw)
-            return error(87);
-        if (ime.variant)
-            ime.variant = 0;
+        unsigned step = key == 0x25 ? old.count - 1 : 1;
+        ime.composition.target = (old.target + step) % old.count;
+        return ime_update(&old);
+    }
+    if (key == 32 && old.converted)
+        return ime_select(0, 1);
+    if (key == 32 || key == 0x75 || key == 0x76)
+        ime.variant = key == 32 ? 1 : key == 0x76 ? 2 : 0;
+    else if (key == 8) {
+        if (old.converted || ime.variant != plain)
+            ime.variant = plain;
         else if (ime.raw == 1)
             return ime_end(0);
         else
@@ -72,11 +142,13 @@ static int ime_keystroke(unsigned key) {
             return error(122);
         if (!ime.raw)
             post(window.hwnd, ImeStart, 0, 0);
-        ime.variant = 0;
+        ime.variant = plain;
         ime.roman[ime.raw++] = key == 0xbd ? '-' : key == 0xbc ? ',' : key == 0xbe ? '.' : key + 32;
     }
-    ime_reading(ime.variant != 0);
-    return ime_post(CompString | CursorPosition);
+    ime.result.count = 0;
+    ime.result.from[0] = ime.result.to[0] = 0;
+    kana_phrase(&ime.composition, ime.roman, ime.raw, ime.variant == 1 || key == 0x76, ime.variant);
+    return ime_update(&old);
 }
 static u64 translate_message(u64 ptr) {
     access_at(ptr, 48, R);
@@ -128,6 +200,10 @@ static u64 ime_api(unsigned id, const u64 *a) {
         if (id == ApiImmGetContext) {
             if (ime.refs == 256)
                 return error(1816);
+            if (!ime.initialized) {
+                ime.initialized = 1;
+                ime.mode = ModeHiragana;
+            }
             ime.refs++;
             return InputContext;
         }
@@ -138,19 +214,58 @@ static u64 ime_api(unsigned id, const u64 *a) {
     }
     if (!window.hwnd || a[0] != InputContext || !ime.refs) {
         error(InvalidHandle);
-        return id == ApiImmGetCompositionStringW ? 0xfffffffeu : 0;
+        return id == ApiImmGetCompositionStringW || id == ApiImmGetCompositionStringA ? 0xfffffffeu
+                                                                                      : 0;
     }
     switch (id) {
-    case ApiImmSetOpenStatus:
-        if (!(u32)a[1] && ime.raw && !ime_end(0))
+    case ApiImmSetOpenStatus: {
+        int next = !!(u32)a[1];
+        if (next == ime.open)
+            return 1;
+        if (!ime_room(1 + (ime.raw ? 2 + ime.visible : 0)))
             return 0;
-        ime.open = !!(u32)a[1];
-        return 1;
+        if (!next && ime.raw && !ime_end(0))
+            return 0;
+        ime.open = next;
+        return ime_notice(ChangedOpen);
+    }
     case ApiImmGetOpenStatus:
         return ime.open;
+    case ApiImmGetConversionStatus:
+        if (!a[1] && !a[2])
+            return error(87);
+        if (a[1])
+            save(a[1], 4, ime.mode);
+        if (a[2])
+            save(a[2], 4, 0); // No sentence prediction or learning.
+        return 1;
+    case ApiImmSetConversionStatus: {
+        unsigned mode = a[1];
+        if ((u32)a[2] || (mode && mode != ModeHiragana && mode != ModeKatakana))
+            return error(50);
+        if (mode == ime.mode)
+            return 1;
+        if (ime.raw)
+            return error(170);
+        if (!ime_room(1))
+            return 0;
+        ime.mode = mode;
+        return ime_notice(ChangedMode);
+    }
     case ApiImmNotifyIME:
+        if ((u32)a[1] == 0x12)
+            return (u32)a[2] ? error(87) : ime_select(a[3], 0);
+        if ((u32)a[1] == 0x10 || (u32)a[1] == 0x11) {
+            int next = (u32)a[1] == 0x10;
+            if ((u32)a[2] || !ime.composition.converted || next == ime.visible)
+                return error(87);
+            if (!ime_room(1))
+                return 0;
+            ime.visible = next;
+            return ime_notice(next ? OpenedChoices : ClosedChoices);
+        }
         if ((u32)a[1] != 0x15 || (u32)a[3])
-            fail("unsupported IME notification", a[1]);
+            return error(50);
         switch ((u32)a[2]) {
         case 1:
             return ime_end(1);
@@ -161,26 +276,17 @@ static u64 ime_api(unsigned id, const u64 *a) {
         case 4:
             return ime_end(0);
         default:
-            fail("unsupported composition action", a[2]);
+            return error(50);
         }
-    case ApiImmGetCompositionStringW: {
-        u32 selector = a[1], cap = a[3];
-        if (selector == CursorPosition)
-            return ime.length;
-        if (selector != ResultString && selector != CompString)
-            fail("unsupported composition data", selector);
-        unsigned length = selector == ResultString ? ime.result_length : ime.length;
-        const u16 *text = selector == ResultString ? ime.result : ime.composition;
-        if (!length)
-            return 0xffffffffu; // IMM_ERROR_NODATA
-        if (!cap)
-            return 2 * length;
-        if (cap < 2 * length || !a[2])
-            return 0xfffffffeu;
-        for (unsigned i = 0; i < length; i++)
-            save(a[2] + i * 2, 2, text[i]);
-        return 2 * length;
-    }
+    case ApiImmGetCompositionStringA:
+    case ApiImmGetCompositionStringW:
+        return ime_data(a, id == ApiImmGetCompositionStringA);
+    case ApiImmGetCandidateListW:
+    case ApiImmGetCandidateListA:
+    case ApiImmGetCandidateListCountW:
+    case ApiImmGetCandidateListCountA:
+        return ime_list(a, id == ApiImmGetCandidateListA || id == ApiImmGetCandidateListCountA,
+                        id == ApiImmGetCandidateListCountW || id == ApiImmGetCandidateListCountA);
     default:
         fail("unsupported IMM32 operation", id);
     }

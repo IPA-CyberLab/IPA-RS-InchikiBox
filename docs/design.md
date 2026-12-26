@@ -78,7 +78,7 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 2026-12-26 確認。Windows 11 26H2 を対象に Win32 Unicode API の一部を実装した。[TranslateMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-translatemessage) の呼び出しに合わせ、ゲストのキューへ [開始](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-startcomposition)、[更新・結果](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-composition)、[終了](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-endcomposition) を積む。入力中の文字数と [ImmGetCompositionStringW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionstringw) が返すバイト数を区別する。[取得](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcontext)・[解放](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immreleasecontext) は各プロセスの単一ウィンドウに限定する。[開閉](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immsetopenstatus)、[開閉の取得](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetopenstatus)、[元キー](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetvirtualkey)、[変換操作](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immnotifyime) を部分実装した。
 
-ローマ字入力は最大 64 キー、独自の対応表と 21 語の辞書による完全一致変換。ひらがな・カタカナ・変換候補の切り替え、取り消し、確定を扱う。学習、文節分割、予測、TSF、複数文脈、修飾キー、JIS 実機のキー配置や純正 IME の辞書・挙動との一致は未検証。純正辞書の同梱は行わない。
+ローマ字入力は最大 64 キー。独自の対応表と 21 語の辞書による最長一致で文節を分ける。ひらがな・カタカナ・変換候補の切り替え、取り消し、確定を扱う。学習、文節の境界調整、予測、TSF、複数文脈、修飾キー、JIS 実機のキー配置や純正 IME の辞書・挙動との一致は未検証。純正辞書の同梱は行わない。
 
 [メモ](../tests/editor/note.c) の双方が入力結果を読み、UTF-16LE の「手帳.txt」と CF_UNICODETEXT を介してやり取りする。[操作試験](../tests/notepad) で左右を入れ替えた各 13 画面を固定ハッシュと照合する。正常終了しても ARM64 の確定処理だけが抜ける不具合が見つかった。TBZ/TBNZ のビット番号の下位 5 ビットを命令の 23〜19 ビットから読むよう修正し、[全ビット位置の分岐試験](../tests/bits.c) を追加した。画面ハッシュは独自実装の回帰検出用であり、対象 Windows での比較は未実施。
 
@@ -715,3 +715,11 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 - 再開では、同じ syscall 制限内で、再配置後に保存した書き込み可能ページ、レジスター、スタック、仮想カーネルのデータを初期状態に戻す。セッションの命令・通信上限と使用済みハンドル番号は保持する。物理ドライバー、永続登録、起動時ロード、一般のシステムレジストリ、PnP は未対応。異種 ISA の同時試験は独自の拡張である。
 
 この試験で使う A64 の CMTST と CMEQ は [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の vtst 系と LLVM 18.1.3 の llvm-mc に基づく。要素ごとに共通ビットの有無と等値を別に判定し、D 形では上位 64 ビットを消去する。
+
+## 日本語の読みと候補を取得する IMM32
+
+2026-12-26 に Windows 11 26H2 向けに [変換中のデータ](https://learn.microsoft.com/en-us/windows/win32/intl/composition-string)、[取得項目](https://learn.microsoft.com/en-us/windows/win32/intl/ime-composition-string-values)、[Unicode 版](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionstringw) と [ANSI 版](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcompositionstringa) を確認。取得長は終端を含まないバイト数。文節境界、カーソル、変更開始位置の単位は W で UTF-16 の要素、A で CP932 のバイト。A の属性は 2 バイト文字なら 2 個。出力容量が不足したときにバッファーを変更しない方針は独自の試験で検査する。
+
+- [ImmGetCandidateListW](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcandidatelistw) と [A](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcandidatelista) は変換対象の 1 文節を [CANDIDATELIST](https://learn.microsoft.com/en-us/windows/win32/api/imm/ns-imm-candidatelist) に詰める。[一覧の個数と必要量](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcandidatelistcountw) も同じ計算を使う。候補のオフセットは構造体先頭からのバイト数で、文字列は各々終端付き。辞書、カタカナ、元の読みの順で重複を外す。未登録部分は連続して残す。
+- [ImmNotifyIME](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immnotifyime) で選択、リストの開閉、確定、取消、変換、復帰を扱う。左右で文節を移し、空白で対象文節の候補を送る。更新を [WM_IME_NOTIFY](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-notify) と WM_IME_COMPOSITION で通知する。必要なキューの空きを変更前に確認する。
+- [変換モードの取得](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetconversionstatus) と [設定](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immsetconversionstatus) は [ローマ字入力のひらがな、カタカナ、直接の半角英数](https://learn.microsoft.com/en-us/windows/win32/intl/ime-conversion-mode-values) を区別する。変換途中の変更、未対応のモードや文章予測はエラー。辞書、通知順、取得失敗時の状態は日本語版 Windows との比較が必要。

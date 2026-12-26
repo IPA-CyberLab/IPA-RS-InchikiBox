@@ -64,6 +64,7 @@ timeout 30 tests/repaint
 timeout 30 tests/deskmail
 timeout 15 tests/render
 timeout 45 tests/notepad
+timeout 25 tests/ime-query
 timeout 45 tests/pointer
 timeout 25 tests/key-input
 timeout 15 tests/updates

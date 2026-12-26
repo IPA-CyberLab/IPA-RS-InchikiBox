@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/reading
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32 imm32; do
+        llvm-dlltool -m "$m" -d "tests/editor/$dll.def" -l "build/reading/$arch-$dll.lib"
+    done
+    out=build/reading/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc -fno-stack-protector -c tests/reading/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" build/reading/"$arch"-*.lib
+done
+(cd build/reading && sha256sum *.exe >SHA256SUMS)
+cmp tests/reading/SHA256SUMS build/reading/SHA256SUMS

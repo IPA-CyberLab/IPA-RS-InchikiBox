@@ -7,3 +7,10 @@ ImmGetOpenStatus
 ImmGetCompositionStringW
 ImmGetVirtualKey
 ImmNotifyIME
+ImmGetCompositionStringA
+ImmGetCandidateListCountA
+ImmGetCandidateListCountW
+ImmGetCandidateListA
+ImmGetCandidateListW
+ImmGetConversionStatus
+ImmSetConversionStatus

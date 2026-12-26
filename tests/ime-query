@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/preflight build/inchiki
+(cd tests/reading && sha256sum -c SHA256SUMS)
+# Type the same romaji phrase, change the first and last clauses, commit.
+# Switch to katakana, commit A, then cancel an incomplete reading.
+for first in x86_64 aarch64; do
+    other=x86_64
+    if [[ $first == x86_64 ]]; then other=aarch64; fi
+    for k in K Y O U H A T E N K I ' ' q "'" "'" r $'\r' s A $'\r' t N $'\033' x; do
+        printf '\000%s\001%s' "$k" "$k"
+    done | timeout 8 build/inchiki --desktop "tests/reading/$first.exe" "tests/reading/$other.exe" >build/ime-$first.out
+    [[ ! -s build/ime-$first.out ]]
+    echo "$first + $other Japanese reading, candidate selection, result and cancel passed"
+done
