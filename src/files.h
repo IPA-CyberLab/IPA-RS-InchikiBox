@@ -36,7 +36,7 @@ static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, 
 }
 static u64 event_api(unsigned api, u64 h, u64 b, u32 c, u64 d) {
     Message msg = {.value = h};
-    if (api == 8) {
+    if (api == ApiCreateEventW) {
         if (h)
             fail("unsupported event security attributes", h);
         msg.op = OpenEvent;
@@ -44,7 +44,7 @@ static u64 event_api(unsigned api, u64 h, u64 b, u32 c, u64 d) {
         msg.b = c;
         name_argument(&msg, d);
     } else {
-        msg.op = api == 9 ? Signal : api == 10 ? Reset : Wait;
+        msg.op = api == ApiSetEvent ? Signal : api == ApiResetEvent ? Reset : Wait;
         msg.a = b;
     }
     return rpc(&msg);

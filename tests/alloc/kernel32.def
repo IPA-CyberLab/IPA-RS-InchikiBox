@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetProcessHeap
+HeapAlloc
+HeapReAlloc
+HeapSize
+HeapFree
+GlobalAlloc
+GlobalLock
+GlobalUnlock
+GlobalHandle
+GlobalSize
+GlobalFree
+GlobalFlags
+VirtualAlloc
+VirtualProtect
+VirtualQuery
+VirtualFree
+GetLastError
+SetLastError
+ExitProcess

@@ -27,8 +27,7 @@ static int matches(u64 at, const char *s, int fold) {
             return 1;
     }
 }
-#include "apis.h"
-static u64 imports;
+static u8 imports[ApiCount];
 static int owner_of(u64 name) {
     if (matches(name, "kernel32.dll", 1))
         return Kernel32;
@@ -79,7 +78,7 @@ static u64 resolve(unsigned module, u64 name) {
     if (module) {
         for (unsigned i = 0; i < ApiCount; i++)
             if (module == services[i].module && matches(name, services[i].name, 0)) {
-                imports |= 1ul << i;
+                imports[i] = 1;
                 return GATE + i * 16;
             }
     } else {

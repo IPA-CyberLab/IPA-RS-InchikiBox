@@ -7,6 +7,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 }
 #include "../src/memory.h"
 #include "../src/nt.h"
+#include "../src/apis.h"
 #include "../src/nls.h"
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
@@ -41,10 +42,12 @@ void boot(void) {
     CHECK(decode_sjis((u8 *)"\x81", 1, &used) == ~0u);
     CHECK(decode_sjis((u8 *)"\x82\x7f", 2, &used) == ~0u);
     u64 a[8] = {STACK, 6};
-    CHECK(language_api(14, a) == 932 && language_api(15, a) == 0x411 && language_api(18, a) == 6);
+    CHECK(language_api(ApiGetACP, a) == 932 &&
+          language_api(ApiGetUserDefaultUILanguage, a) == 0x411 &&
+          language_api(ApiGetUserDefaultLocaleName, a) == 6);
     CHECK(load(STACK, 8) == 0x004a002d0061006aul && load(STACK + 8, 4) == 'P');
     a[1] = 5;
-    CHECK(!language_api(18, a) && last_error == 122);
+    CHECK(!language_api(ApiGetUserDefaultLocaleName, a) && last_error == 122);
     u64 conv[8] = {0, 8, STACK, 2, STACK + 32, 2};
     save(STACK, 2, 0xfa93);
     CHECK(convert(0, conv) == 1 && load(STACK + 32, 2) == 0x65e5);

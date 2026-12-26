@@ -39,6 +39,8 @@ for arch in x86_64 aarch64; do
         change 1024 "\x00\x84\x20\x4e" "unsupported A64" # vector add
         change 1024 "\x00\x00\x00\xd4" "unsupported A64" # reserved
         change 1024 "\x00\x00\x20\xd4" "unsupported A64" # brk
+        change 1024 "\x00\x00\x40\x12" "invalid logical immediate" # N=1 on W register
+        change 1024 "\x00\x7c\x00\x12" "invalid logical immediate" # all-ones element
         change 1024 '\0\0\0\x14' 'instruction limit'
     else
         change 1024 '\x0f\x05\xc0' 'unsupported x64' # syscall

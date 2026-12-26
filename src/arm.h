@@ -113,18 +113,25 @@ static void step_arm(void) {
             result |= zr(d) & ~(65535ul << shift);
     } else if ((op & 0x7fe0fc00) == 0x2a000000)
         result = a | b;
-    else if ((op & 0x9fc00000) == 0x12000000) {
-        // AND or ORR W immediate, 32-bit element (no replication).
-        unsigned ones = (op >> 10) & 63;
-        if (ones >= 31)
-            fail("unsupported logical immediate", op);
-        unsigned rotate = m;
-        u32 bits = (2u << ones) - 1;
-        bits = (bits >> rotate) | (bits << ((-rotate) & 31));
+    else if ((op & 0x1f800000) == 0x12000000) {
+        // N:~imms identifies the width of the repeated bit pattern.
+        unsigned s = (op >> 10) & 63, size = ((op >> 16) & 64) | (63 ^ s);
+        if (size < 2 || (w == 4 && size >= 64))
+            fail("invalid logical immediate", op);
+        unsigned element = 1u << (31 - __builtin_clz(size));
+        s &= element - 1;
+        if (s == element - 1)
+            fail("invalid logical immediate", op);
+        unsigned rotate = (op >> 16) & (element - 1);
+        u64 bits = (1ul << (s + 1)) - 1;
+        if (rotate)
+            bits = ((bits >> rotate) | (bits << (element - rotate))) & (~0ul >> (64 - element));
+        for (unsigned width = element; width < w * 8; width *= 2)
+            bits |= bits << width;
         unsigned kind = (op >> 29) & 3;
         result = kind == 1 ? a | bits : kind == 2 ? a ^ bits : a & bits;
         if (kind == 3) {
-            arithmetic(result, 0, 4, 0, 1);
+            arithmetic(result, 0, w, 0, 1);
             carry = 0;
         }
         sp = kind != 3;

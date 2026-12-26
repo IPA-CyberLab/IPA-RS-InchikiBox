@@ -1,19 +1,17 @@
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
-    if (api >= 8)
-        return event_api(api, handle, buf, n, count);
-    if (api == 4 && handle >= FirstFile) {
+    if (api == ApiCloseHandle && handle >= FirstFile) {
         Message m = {.op = CloseObject, .value = handle};
         return rpc(&m);
     }
-    if (api == 4)
+    if (api == ApiCloseHandle)
         return close_handle(handle);
-    if (api == 5)
+    if (api == ApiGetLastError)
         return last_error;
-    if (api == 6) {
+    if (api == ApiSetLastError) {
         last_error = (u32)handle;
         return 0;
     }
-    if (api == 0) {
+    if (api == ApiGetStdHandle) {
         if ((u32)handle == (u32)-10)
             return 4;
         if ((u32)handle == (u32)-11)
@@ -27,7 +25,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     if (!count)
         fail("missing byte count", api);
     save(count, 4, 0);
-    int reading = api == 1;
+    int reading = api == ApiReadFile;
     if (handle >= FirstFile)
         return file_io(handle, reading, buf, n, count);
     if (!check_stream(handle, reading))
@@ -52,7 +50,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 }
 static void gateway(void) {
     unsigned id = (pc - GATE) / 16;
-    if ((pc & 15) || !(imports & (1ul << id)))
+    if ((pc & 15) || id >= ApiCount || !imports[id])
         fail("unbound import", pc);
     u64 a[12] = {0}, sp = reg[4];
     if (arm) {
@@ -68,21 +66,39 @@ static void gateway(void) {
         for (unsigned i = 0; i < services[id].arity; i++)
             a[i] = i < 4 ? reg[ids[i]] : load(sp + 8 * (i + 1), 8);
     }
-    if (id == 3) {
+    if (id == ApiExitProcess) {
         exit_process(a[0]);
         return;
     }
     last_error = load(TEB + 0x68, 4);
-    if (id >= ApiRegisterClassW)
+    switch (services[id].group) {
+    case StreamCall:
+        if (id == ApiCreateFileW)
+            reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+        else
+            reg[0] = invoke(id, a[0], a[1], a[2], a[3], a[4]);
+        break;
+    case WindowCall:
         reg[0] = window_api(id, a);
-    else if (id >= 19)
+        break;
+    case ThreadCall:
         reg[0] = thread_api(id, a[0], a[1]);
-    else if (id >= 12)
+        break;
+    case LanguageCall:
         reg[0] = language_api(id, a);
-    else if (id == 7)
-        reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
-    else
-        reg[0] = invoke(id, a[0], a[1], a[2], a[3], a[4]);
+        break;
+    case EventCall:
+        reg[0] = event_api(id, a[0], a[1], a[2], a[3]);
+        break;
+    case HeapCall:
+        reg[0] = heap_api(id, a);
+        break;
+    case VirtualCall:
+        reg[0] = virtual_api(id, a);
+        break;
+    default:
+        fail("unknown service", id);
+    }
     save(TEB + 0x68, 4, last_error);
     if (arm)
         pc = reg[30];

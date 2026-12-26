@@ -20,6 +20,20 @@ void boot(void) {
     exe.va = 0x10000;
     exe.modes[0] = R | X;
     arm = 1;
+    pc = exe.va;
+    reg[20] = 0x1234abcd;
+    encode(exe.bytes, 4, 0x92400e88); // and x8,x20,#15
+    step_arm();
+    CHECK(reg[8] == 13);
+    pc = exe.va;
+    reg[0] = ~0ul;
+    encode(exe.bytes, 4, 0x92009c01); // and x1,x0,#0x00ff00ff00ff00ff
+    step_arm();
+    CHECK(reg[1] == 0x00ff00ff00ff00fful);
+    pc = exe.va;
+    encode(exe.bytes, 4, 0xf2410001); // ands x1,x0,#0x8000000000000000
+    step_arm();
+    CHECK(reg[1] == (1ul << 63) && negative && !zero && !carry && !overflow);
     for (unsigned nz = 0; nz < 2; nz++)
         for (unsigned value = 0; value < 2; value++) {
             pc = fault_pc = exe.va;
@@ -104,6 +118,17 @@ void boot(void) {
     step_arm();
     CHECK(reg[30] == exe.va + 4 && pc == exe.va + 12);
     arm = 0;
+    pc = exe.va;
+    reg[7] = STACK;
+    save(STACK + 21, 4, 0x12345678);
+    encode(exe.bytes, 4, 0xe51647c6); // mov byte ptr [rdi+22],0xe5
+    step_x64();
+    CHECK(load(STACK + 21, 4) == 0x1234e578);
+    pc = exe.va;
+    reg[6] = 0x9876abcd;
+    encode(exe.bytes, 3, 0xc6b70f); // movzx eax,si
+    step_x64();
+    CHECK(reg[0] == 0xabcd);
     pc = exe.va;
     reg[0] = 0x10000;
     encode(exe.bytes, 3, 0xc08566);

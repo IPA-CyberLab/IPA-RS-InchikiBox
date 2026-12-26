@@ -121,12 +121,14 @@ static void step_x64(void) {
         case 0x8a:
         case 0x8b:
         case 0x8d:
+        case 0xc6:
         case 0xc7:
         case 0xf7:
         case 0xff:
         case 0x157:
         case 0x111:
         case 0x1b6:
+        case 0x1b7:
             break;
         default:
             fail("unsupported x64 instruction", op);
@@ -156,7 +158,7 @@ static void step_x64(void) {
         return;
     }
     int setcc = (op & ~15u) == 0x190;
-    if (op == 0x3a || op == 0x80 || op == 0x88 || op == 0x8a || setcc)
+    if (op == 0x3a || op == 0x80 || op == 0x88 || op == 0x8a || op == 0xc6 || setcc)
         w = 1;
     if (!rex && ((w == 1 || op == 0x1b6) && !dst.memory && dst.id >= 4))
         fail("unsupported high byte", op);
@@ -165,6 +167,8 @@ static void step_x64(void) {
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
     u64 rhs = reg[src];
+    if (op == 0xc6)
+        rhs = fetch(1);
     int group = op == 0x80 || op == 0x81 || op == 0x83;
     if (op == 0x80 || op == 0x83)
         rhs = sext(fetch(1), 8);
@@ -176,7 +180,7 @@ static void step_x64(void) {
         put(dst, w, condition(op & 15));
         return;
     }
-    if (op == 0x89 || op == 0x88 || (op == 0xc7 && !ext)) {
+    if (op == 0x89 || op == 0x88 || ((op == 0xc6 || op == 0xc7) && !ext)) {
         put(dst, w, rhs);
         return;
     }
@@ -184,7 +188,7 @@ static void step_x64(void) {
         setreg(src, w, dst.addr);
         return;
     }
-    unsigned width = op == 0x1b6 ? 1 : w;
+    unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
     u64 lhs = dst.memory ? load(dst.addr, width) : reg[dst.id] & mask(width);
     if ((op & ~15u) == 0x140) {
         if (condition(op & 15))
@@ -197,7 +201,7 @@ static void step_x64(void) {
         pc = lhs;
         return;
     }
-    if (op == 0x8b || op == 0x8a || op == 0x1b6) {
+    if (op == 0x8b || op == 0x8a || op == 0x1b6 || op == 0x1b7) {
         setreg(src, w, lhs);
         return;
     }

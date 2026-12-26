@@ -96,12 +96,12 @@ static void exit_process(u32 status) {
     next_startup_call();
 }
 static u64 thread_api(unsigned id, u64 key, u64 value) {
-    if (id == 19) {
+    if (id == ApiGetModuleHandleW) {
         if (!key)
             return exe.va;
         fail("GetModuleHandleW named lookup", key);
     }
-    if (id == 20) {
+    if (id == ApiTlsAlloc) {
         for (unsigned i = 0; i < 64; i++)
             if (!(dynamic_mask & (1ul << i))) {
                 dynamic_mask |= 1ul << i;
@@ -114,11 +114,11 @@ static u64 thread_api(unsigned id, u64 key, u64 value) {
     unsigned i = key;
     if (i >= 64 || !(dynamic_mask & (1ul << i)))
         return error(87);
-    if (id == 22) {
+    if (id == ApiTlsGetValue) {
         last_error = 0;
         return load(SLOTS + 8 * i, 8);
     }
-    if (id == 23) {
+    if (id == ApiTlsFree) {
         dynamic_mask &= ~(1ul << i);
         value = 0;
     }

@@ -1,0 +1,119 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+static u64 fault_address;
+static _Noreturn void fail(const char *s, u64 x) {
+    (void)s;
+    quit(fault_address && x == fault_address ? 0 : 254);
+}
+#include "../src/memory.h"
+#include "../src/nt.h"
+#include "../src/apis.h"
+#include "../src/heap.h"
+#include "../src/virtual.h"
+#include "../src/flags.h"
+#include "../src/arm.h"
+#include "../src/x64.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+#define HEAP(api, ...) heap_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
+#define VM(api, ...) virtual_api(Api##api, (u64[]){__VA_ARGS__, 0, 0, 0})
+
+static void denied(char c) {
+    if (c == 'h') {
+        u64 p = HEAP(HeapAlloc, PROCESS_HEAP, 0, 16);
+        CHECK(HEAP(HeapFree, PROCESS_HEAP, 0, p));
+        fault_address = p;
+        load(p, 1);
+    }
+    u64 p = allocate_pages(0, Page * 2, Commit | Reserve, 4);
+    CHECK(p);
+    if (c == 'r') {
+        CHECK(protect_pages(p + Page, 1, 1, STACK));
+        fault_address = p + Page - 1;
+        load(p + Page - 1, 2);
+    }
+    if (c == 'w') {
+        CHECK(protect_pages(p, 1, 32, STACK));
+        fault_address = p;
+        save(p, 1, 0);
+    }
+    if (c == 'x') {
+        pc = fault_address = p;
+        step_x64();
+    }
+    quit(253);
+}
+// A changed instruction must be seen immediately by both interpreters.
+// Never jump to a host data buffer.
+static void modify(unsigned a64) {
+    u64 page = allocate_pages(0, Page, Commit, 4);
+    CHECK(page && !virtual_access(page - VIRTUAL_BASE, 8, X));
+    arm = a64;
+    for (unsigned v = 15; v <= 16; v++) {
+        if (arm)
+            save(page, 4, 0x52800000u | (v << 5)); // mov w0,#v
+        else
+            save(page, 5, 0xb8 | (v << 8)); // mov eax,v
+        CHECK(protect_pages(page, 5, 32, STACK) && load(STACK, 4) == 4);
+        CHECK(VM(FlushInstructionCache, ~0ul, page, 5));
+        CHECK(!VM(FlushInstructionCache, 0, page, 5) && last_error == InvalidHandle);
+        pc = page;
+        if (arm)
+            step_arm();
+        else
+            step_x64();
+        CHECK(reg[0] == v);
+        CHECK(protect_pages(page, 5, 4, STACK) && load(STACK, 4) == 32);
+    }
+    CHECK(free_pages(page, 0, Release));
+}
+void boot(long *a) {
+    if (a[0] == 2)
+        denied(*(char *)a[2]);
+    u64 h = PROCESS_HEAP;
+    u64 first = HEAP(HeapAlloc, h, 0, 64), second = HEAP(HeapAlloc, h, 0, 17),
+        third = HEAP(HeapAlloc, h, 0, 19);
+    CHECK(first && second && third);
+    save(second, 8, 0xdeadbeef);
+    CHECK(!HEAP(HeapReAlloc, h, 16, second, 63));
+    CHECK(HEAP(HeapSize, h, 0, second) == 17);
+    CHECK(HEAP(HeapFree, h, 0, first));
+    u64 moved = HEAP(HeapReAlloc, h, 8, second, 63);
+    CHECK(moved == first && load(moved, 8) == 0xdeadbeef && !load(moved + 17, 8));
+    CHECK(!HEAP(HeapFree, h, 0, second));
+    CHECK(HEAP(HeapFree, h, 0, third) && HEAP(HeapFree, h, 0, moved));
+    CHECK(!HEAP(HeapAlloc, h, 0, ~0ul));
+    first = HEAP(HeapAlloc, h, 0, HeapBytes);
+    CHECK(first && !HEAP(HeapAlloc, h, 0, 1) && HEAP(HeapFree, h, 0, first));
+    for (unsigned n = 0; n < MaxBlocks; n++)
+        CHECK(HEAP(HeapAlloc, h, 0, 0));
+    CHECK(!HEAP(HeapAlloc, h, 0, 0));
+    while (block_count)
+        discard(blocks);
+    u64 m = HEAP(GlobalAlloc, 2, 0);
+    CHECK(m && !HEAP(GlobalLock, m) && HEAP(GlobalFlags, m) == 0x4000);
+    CHECK(!HEAP(GlobalFree, m));
+    m = HEAP(GlobalAlloc, 0, 4);
+    CHECK(m && HEAP(GlobalLock, m) == m && HEAP(GlobalUnlock, m) && !HEAP(GlobalFree, m));
+    u64 p = allocate_pages(0, Granularity * 2, Reserve, 4);
+    CHECK(p == VIRTUAL_BASE && !virtual_access(0, 1, R));
+    CHECK(!allocate_pages(p + 1, 1, Reserve, 4) && last_error == 487);
+    CHECK(!allocate_pages(p, ~0ul, Commit, 4));
+    CHECK(allocate_pages(p, Page, Commit, 4) == p);
+    CHECK(!protect_pages(p, Page * 2, 2, STACK) && virtual_access(0, 1, W));
+    CHECK(!protect_pages(p, 1, 64, STACK) && last_error == 87);
+    CHECK(!free_pages(p + Page, 0, Release));
+    CHECK(!free_pages(p, Page, Release));
+    CHECK(!free_pages(p, ~0ul, Decommit));
+    CHECK(free_pages(p, 0, Release) && !virtual_access(0, 1, R));
+    CHECK(!allocate_pages(p + 1, 1, Commit, 4) && last_error == 487);
+    CHECK(allocate_pages(0, VirtualBytes, Reserve, 1) == p);
+    CHECK(!allocate_pages(0, Page, Commit, 4));
+    CHECK(free_pages(p, 0, Release));
+    modify(0);
+    modify(1);
+    quit(0);
+}

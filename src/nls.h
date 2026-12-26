@@ -194,17 +194,17 @@ static u32 convert(int wide, const u64 *arg) {
 }
 static u64 language_api(unsigned id, const u64 *args) {
     switch (id) {
-    case 12:
+    case ApiMultiByteToWideChar:
         return convert(0, args);
-    case 13:
+    case ApiWideCharToMultiByte:
         return convert(1, args);
-    case 14:
+    case ApiGetACP:
         return profile.ansi;
-    case 15:
-    case 16:
-    case 17:
+    case ApiGetUserDefaultUILanguage:
+    case ApiGetSystemDefaultLangID:
+    case ApiGetUserDefaultLCID:
         return profile.language;
-    case 18:
+    case ApiGetUserDefaultLocaleName:
         if (!args[0] || (int)args[1] <= 0)
             return error(87);
         if ((u32)args[1] < sizeof profile.locale)
