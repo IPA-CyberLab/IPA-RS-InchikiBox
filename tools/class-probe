@@ -11,6 +11,7 @@ for suite in "$@"; do
         childtree|childlife|childtext|childrect|childorder|childenum|childqueue|childlocate|childprop|childabort|childmake) defs=childtree ;;
         childlinks|childfocus|childblur|childcapture|childshow|childmove|childdirty|childpaint|childclip|childdraw|childsync) defs=childfocus; dlls+=(gdi32) ;;
         areadirty|areapaint|areaclip|areadraw|areasync|areatwin|areamove|arearange|areapiece) defs=childfocus; dlls+=(gdi32) ;;
+        btnclass|btntypes|btncheck|btnstate|btnclick|btnfocus|btnnotify|btnkey|btnmouse|btnstyle|btnsub|btnradio|btnrange|btntab|btnnext|dlgcheck|dlgnumber|dlgparse) defs=btnclass ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

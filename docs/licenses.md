@@ -135,3 +135,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [画面内での比較](../tests/areadirty) を 9 組 18 本追加。先の自作 PE と同じツール、版、由来、適用条件。`areaclip`、`areadraw` と `areatwin` に GDI32.dll の API 名を含む。5 組は自作の比較ソースを画面内に窓を置く別設定で初めてビルドしたもの。既存の画面外の PE とハッシュは保持した。
 
 [ことづて](../tests/postcard) は自作の C、[宣言](../tests/editor/windows.h)、[API 名](../tests/folio) と [生成コマンド](../tools/postcard-probe) で作成した 2 本の試験 PE。両方とも MIT、Ubuntu LLVM 18.1.3、CRT と SDK ヘッダーなし。KERNEL32、USER32、GDI32、IMM32 の関数名のみを参照する。フォントは既存の IB16 を別途読み込む。画面の比較用に自作の操作列とハッシュを収録し、PE は OCI に追加しない。計測の対照用 ELF は同じソースと版で作った試験専用品で配布しない。
+
+[標準クラスとダイアログ操作の比較](../tests/btnclass) は自作の 18 組 36 本。MIT、Ubuntu LLVM 18.1.3、[生成](../tools/class-probe) は上の子窓と同じ。自作の関数宣言と DEF を使い、両 ISA で KERNEL32.dll と USER32.dll のインポートを確認した。標準コントロールの実装、画像、アイコン、ポインター値は Windows から取り込まない。
