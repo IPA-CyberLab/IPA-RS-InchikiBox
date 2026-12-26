@@ -1,0 +1,197 @@
+// The broker knows the popup. Its descendants are local to the same guest
+// process and UI thread, with no native handles or host window system calls.
+enum {
+    ChildLimit = 32,
+    ChildDepth = 6,
+    ChildBase = 0x20000000,
+    ChildSpan = 0x04000000,
+    ChildStyle = 0x40000000,
+    VisibleStyle = 0x10000000,
+    DisabledStyle = 0x08000000,
+    SkipParentNotice = 4,
+    WmParentNotice = 0x210
+};
+typedef struct {
+    u64 proc, instance, hwnd, user_data;
+    u64 parent, control;
+    u32 style, extended;
+    WindowClass *klass;
+    unsigned extra_bytes;
+    u8 extra[WindowExtraLimit];
+    PopupBox box;
+    int moving, disabled;
+    int active, focused, front;
+    u16 title[64];
+    unsigned owner;
+    int shown, destroying, unlinked;
+    ContextDC dc;
+    int painting, erase, incoming;
+    u64 update;
+} GuestWindow;
+static GuestWindow window, children[ChildLimit];
+// Each list of siblings is the same-parent subsequence of child_order.
+// Reuse storage, but never a handle. A delayed callback can only identify
+// the instance from which it originated.
+static u8 child_order[ChildLimit];
+static unsigned child_count, child_serial;
+static int active_destruction;
+
+static GuestWindow *child_by_id(u64 hwnd) {
+    if (hwnd - ChildBase >= ChildSpan)
+        return 0;
+    GuestWindow *c = children + (hwnd - ChildBase) % ChildLimit;
+    return c->hwnd == hwnd ? c : 0;
+}
+static GuestWindow *local_window(u64 hwnd) {
+    return hwnd && hwnd == window.hwnd ? &window : child_by_id(hwnd);
+}
+static GuestWindow *ordered_child(unsigned i) {
+    return children + child_order[i];
+}
+static int child_of(u64 parent, u64 hwnd) {
+    if (!parent || !hwnd || parent == hwnd)
+        return 0;
+    for (GuestWindow *w = child_by_id(hwnd); w; w = child_by_id(w->parent))
+        if (w->parent == parent)
+            return 1;
+    return 0;
+}
+static int screen_box(GuestWindow *c, PopupBox *box) {
+    *box = c->box;
+    int shown = c->shown;
+    for (; c->parent;) {
+        c = local_window(c->parent);
+        if (!c)
+            fail("lost window parent", 0);
+        box->x += c->box.x;
+        box->y += c->box.y;
+        shown &= c->shown;
+    }
+    return shown;
+}
+static int has_depth(GuestWindow *parent) {
+    unsigned depth = 1;
+    while (parent->parent) {
+        parent = local_window(parent->parent);
+        if (!parent || ++depth > ChildDepth)
+            return 0;
+    }
+    return 1;
+}
+static GuestWindow *new_child(GuestWindow *parent, unsigned client) {
+    if (child_count == ChildLimit || child_serial >= ChildSpan / (2 * ChildLimit) || client >= 2 ||
+        !has_depth(parent)) {
+        error(8);
+        return 0;
+    }
+    unsigned slot = 0;
+    while (slot < ChildLimit && children[slot].hwnd)
+        slot++;
+    if (slot == ChildLimit)
+        fail("child table count", child_count);
+    GuestWindow *c = children + slot;
+    memset(c, 0, sizeof *c);
+    c->hwnd = ChildBase + (2 * child_serial++ + client) * ChildLimit + slot;
+    c->parent = parent->hwnd;
+    child_order[child_count++] = slot;
+    return c;
+}
+static unsigned child_window_index(u64 hwnd) {
+    for (unsigned i = 0; i < child_count; i++)
+        if (ordered_child(i)->hwnd == hwnd)
+            return i;
+    return child_count;
+}
+static void retire_child(GuestWindow *c) {
+    unsigned i = child_window_index(c->hwnd);
+    if (i == child_count)
+        fail("unlisted child", c->hwnd);
+    memmove(child_order + i, child_order + i + 1, child_count - 1 - i);
+    child_count--;
+    c->klass->windows--;
+    c->hwnd = 0;
+}
+static int order_child(GuestWindow *c, u64 after) {
+    if (after == c->hwnd)
+        return 1;
+    unsigned from = child_window_index(c->hwnd), to = 0;
+    if (after == 1)
+        to = child_count;
+    else if (after) {
+        GuestWindow *sibling = child_by_id(after);
+        if (!sibling || sibling->parent != c->parent)
+            return error(1400);
+        to = child_window_index(after) + 1;
+    }
+    if (from == child_count || to > child_count)
+        fail("child order", after);
+    u8 slot = child_order[from];
+    if (to > from) {
+        to--;
+        memmove(child_order + from, child_order + from + 1, to - from);
+    } else
+        memmove(child_order + to + 1, child_order + to, from - to);
+    child_order[to] = slot;
+    return 1;
+}
+static u64 child_relation(GuestWindow *w, unsigned which) {
+    if (which == 4)
+        return 0;
+    if (which > 5)
+        return error(87);
+    u64 relation = which == 5 ? w->hwnd : w->parent, previous = 0;
+    int next = 0;
+    for (unsigned i = 0; i < child_count; i++) {
+        GuestWindow *c = ordered_child(i);
+        if (c->parent != relation)
+            continue;
+        if (!which || which == 5 || next)
+            return c->hwnd;
+        if (c == w) {
+            if (which == 3)
+                return previous;
+            if (which == 2)
+                next = 1;
+        }
+        previous = c->hwnd;
+    }
+    return which == 1 ? previous : 0;
+}
+static GuestWindow *child_control(u64 parent, u32 id) {
+    for (unsigned i = 0; i < child_count; i++) {
+        GuestWindow *c = ordered_child(i);
+        if (!c->unlinked && c->parent == parent && (u32)c->control == id)
+            return c;
+    }
+    return 0;
+}
+static u64 child_point(GuestWindow *parent, u64 coords, u32 flags) {
+    int x = (int)coords, y = (int)(coords >> 32);
+    if ((u32)x >= parent->box.w || (u32)y >= parent->box.h)
+        return 0;
+    if (flags & ~7u)
+        return error(87);
+    for (unsigned i = 0; i < child_count; i++) {
+        GuestWindow *c = ordered_child(i);
+        if (c->parent != parent->hwnd || ((flags & 1) && !c->shown) ||
+            ((flags & 2) && c->disabled) || ((flags & 4) && (c->extended & 0x20)))
+            continue;
+        if ((u32)x - (u32)c->box.x < c->box.w && (u32)y - (u32)c->box.y < c->box.h)
+            return c->hwnd;
+    }
+    return parent->hwnd;
+}
+// Snapshot identities in pre-order. A callback may add, reorder or remove
+// windows. Never hold a slot pointer across the callback.
+static unsigned collect_descendants(u64 parent, u64 *ids, unsigned n) {
+    for (unsigned i = 0; i < child_count; i++) {
+        GuestWindow *child = ordered_child(i);
+        if (child->parent == parent) {
+            if (n == ChildLimit)
+                fail("descendant traversal", parent);
+            ids[n++] = child->hwnd;
+            n = collect_descendants(child->hwnd, ids, n);
+        }
+    }
+    return n;
+}

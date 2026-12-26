@@ -44,7 +44,7 @@ static int post_thread(u32 tid, u32 message, u64 wp, u64 lp) {
     return error(1444);
 }
 static u64 change_timer(int cancel, const u64 *a) {
-    if (a[0] && (a[0] != window.hwnd || window.owner != running))
+    if (a[0] && (!local_window(a[0]) || window.owner != running))
         return error(1400);
     GuiTimer *available = 0;
     for (unsigned i = 0; i < TimerLimit; i++) {
@@ -86,7 +86,7 @@ static u64 change_timer(int cancel, const u64 *a) {
 static int matches_message(u64 hwnd, u32 msg, const u64 *a) {
     if (msg == WmQuit)
         return 1;
-    if (a[1] == ~0ul ? hwnd != 0 : a[1] && a[1] != hwnd)
+    if (a[1] == ~0ul ? hwnd != 0 : a[1] && a[1] != hwnd && !child_of(a[1], hwnd))
         return 0;
     u32 min = a[2], max = a[3];
     return (!min && !max) || (msg >= min && msg <= max);

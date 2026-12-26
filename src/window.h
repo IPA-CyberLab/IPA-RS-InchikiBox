@@ -21,21 +21,7 @@ enum {
 };
 #include "surface.h"
 #include "classes.h"
-static struct {
-    u64 proc, instance, hwnd, user_data;
-    WindowClass *klass;
-    unsigned extra_bytes;
-    u8 extra[WindowExtraLimit];
-    PopupBox box;
-    int moving, disabled;
-    int active, focused, front;
-    u16 title[64];
-    unsigned owner;
-    int shown, destroying;
-    ContextDC dc;
-    int painting, erase, incoming;
-    u64 update;
-} window;
+#include "wintree.h"
 static void instruction(void);
 static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth) {
     if (++nesting > 8)
@@ -77,8 +63,13 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
 static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
     return call_guest5(target, first, second, third, fourth, 0);
 }
+static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
+    if (!w->hwnd || w->owner != running)
+        return error(1400);
+    return call_guest4(w->proc, w->hwnd, message, wp, lp);
+}
 static u64 call_window(u32 message, u64 wp, u64 lp) {
-    return call_guest4(window.proc, window.hwnd, message, wp, lp);
+    return call_target(&window, message, wp, lp);
 }
 static unsigned wide_name(u16 *s, u64 ptr) {
     for (unsigned i = 0; i < 64; i++) {
@@ -104,7 +95,7 @@ static int release_pointer(void) {
     return 1;
 }
 static u64 get_message(const u64 *a, int peek) {
-    if (a[1] && a[1] != ~0ul && (!window.hwnd || a[1] != window.hwnd || running != window.owner)) {
+    if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
         last_error = 1400;
         return peek ? 0 : 0xffffffffu;
     }
@@ -212,9 +203,10 @@ static u64 dispatch_message(u64 ptr) {
     }
     if (!handle)
         return 0;
-    if (window.hwnd != handle || window.owner != running)
+    GuestWindow *w = local_window(handle);
+    if (!w || w->owner != running)
         return error(1400);
-    return call_window(msg, wp, lp);
+    return call_target(w, msg, wp, lp);
 }
 // Preserve the caller's stack and the copied strings through nested callbacks.
 // Layout from low to high: scratch RECT, CREATESTRUCTW and two 64-WCHAR slots.
@@ -257,11 +249,10 @@ static CreationFrame creation_frame(const u64 *a, const u16 *title) {
     return (CreationFrame){top, p};
 }
 static u64 window_api(unsigned id, const u64 *a);
+#include "childapi.h"
 static void clear_popup(void) {
     clipboard_window_gone();
-    for (unsigned i = 0; i < TimerLimit; i++)
-        if (timers[i].hwnd == window.hwnd)
-            timers[i].id = 0;
+    cancel_messages(window.hwnd);
     memset(&ime, 0, sizeof ime);
     if (window.dc.id)
         close_dc(0);
@@ -274,6 +265,8 @@ static u64 create_window(const u64 *a) {
     WindowClass *klass = find_class(a[1], a[10] ? a[10] : exe.va);
     if (!klass)
         return error(1407);
+    if ((u32)a[3] & ChildStyle)
+        return create_child(a, klass);
     if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
         fail("unsupported popup geometry or style", a[3]);
     unsigned slot = process_id == guest_pid(1);
@@ -282,15 +275,7 @@ static u64 create_window(const u64 *a) {
         box.x = default_box(slot).x;
     if (!allowed_box(slot, box))
         return error(87);
-    window.owner = running;
-    window.klass = klass;
-    window.proc = klass->proc;
-    window.instance = a[10];
-    window.extra_bytes = klass->window_bytes;
-    memset(window.extra, 0, window.extra_bytes);
-    window.box = box;
-    window.user_data = 0;
-    window.disabled = !!(a[3] & 0x08000000u);
+    initialize_window(&window, klass, a, box);
     window.hwnd = publish_window(a[2]);
     if (!window.hwnd)
         return 0;
@@ -301,7 +286,10 @@ static u64 create_window(const u64 *a) {
     if (!call_window(WmNcCreate, 0, p)) {
         if (window.hwnd == handle) {
             window.destroying = 1;
+            active_destruction = 1;
+            finish_descendants(&window);
             call_window(WmNcDestroy, 0, 0);
+            active_destruction = 0;
             clear_popup();
         }
     } else if (window.hwnd == handle) {
@@ -370,11 +358,34 @@ static u64 window_api(unsigned id, const u64 *a) {
         }
     case ApiGetDesktopWindow:
         return DesktopHandle;
+    case ApiIsChild:
+        return child_of(a[0], a[1]);
+    case ApiEnumChildWindows:
+        return enum_children(a);
+    case ApiFindWindowExW:
+        return find_child_window(a);
+    case ApiGetDlgItem:
+    case ApiGetDlgCtrlID:
+    case ApiGetDlgItemTextW:
+    case ApiSetDlgItemTextW:
+    case ApiSendDlgItemMessageW:
+        return item_api(id, a);
+    case ApiChildWindowFromPoint:
+    case ApiChildWindowFromPointEx: {
+        GuestWindow *w = local_window(a[0]);
+        if (!w)
+            return error(1400);
+        return child_point(w, a[1], id == ApiChildWindowFromPoint ? 0 : a[2]);
+    }
     case ApiGetWindow:
     case ApiGetTopWindow: {
+        GuestWindow *w = local_window(a[0]);
+        unsigned which = id == ApiGetTopWindow ? 5 : (u32)a[1];
+        if (w && (w->parent || which == 5))
+            return child_relation(w, which);
         Message req = {.op = RelatedPopup,
                        .value = id == ApiGetTopWindow && !a[0] ? DesktopHandle : a[0],
-                       .a = id == ApiGetTopWindow ? 5 : (u32)a[1]};
+                       .a = which};
         return rpc(&req);
     }
     case ApiWindowFromPoint: {
@@ -440,6 +451,14 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiIsWindow:
     case ApiIsWindowUnicode:
     case ApiGetWindowThreadProcessId: {
+        GuestWindow *w = local_window(a[0]);
+        if (w) {
+            if (id != ApiGetWindowThreadProcessId)
+                return 1;
+            if (a[1])
+                save(a[1], 4, process_id);
+            return thread_id(w->owner);
+        }
         if (id != ApiGetWindowThreadProcessId && a[0] == DesktopHandle)
             return 1;
         Message m = {.op = IdentifyWindow, .value = a[0], .a = id != ApiIsWindow};
@@ -456,21 +475,25 @@ static u64 window_api(unsigned id, const u64 *a) {
         return query_label(id, a);
     case ApiRealGetWindowClassW:
         return query_label(ApiGetClassNameW, a);
-    case ApiSetWindowTextW:
-        if (!window.hwnd || a[0] != window.hwnd || window.owner != running)
+    case ApiSetWindowTextW: {
+        GuestWindow *w = local_window(a[0]);
+        if (!w || w->owner != running)
             return error(50);
-        return call_window(WmSetText, 0, a[1]);
-    case ApiSendMessageW:
-        if (window.hwnd && a[0] == window.hwnd) {
-            if (running != window.owner)
+        return call_target(w, WmSetText, 0, a[1]);
+    }
+    case ApiSendMessageW: {
+        GuestWindow *w = local_window(a[0]);
+        if (w) {
+            if (w->owner != running)
                 return error(50);
-            return call_window(a[1], a[2], a[3]);
+            return call_target(w, a[1], a[2], a[3]);
         }
         return send_window(a, 0);
+    }
     case ApiPostMessageW:
         if ((u32)a[1] == CopyWindowData)
             return error(1159);
-        if (a[0] && a[0] != window.hwnd)
+        if (a[0] && !local_window(a[0]))
             return send_window(a, 1);
         return post(a[0], a[1], a[2], a[3]);
     case ApiSetTimer:
@@ -479,8 +502,23 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiDispatchMessageW:
         return dispatch_message(a[0]);
     }
-    if (!window.hwnd || a[0] != window.hwnd)
+    GuestWindow *w = local_window(a[0]);
+    if (!w)
         return error(1400);
+    switch (id) {
+    case ApiGetClassLongW:
+    case ApiGetClassLongPtrW:
+    case ApiSetClassLongW:
+    case ApiSetClassLongPtrW:
+        return class_property(w->klass, id, a);
+    case ApiGetWindowLongPtrW:
+    case ApiSetWindowLongPtrW:
+    case ApiGetWindowLongW:
+    case ApiSetWindowLongW:
+        return window_property(w, id, a);
+    }
+    if (w->parent)
+        return child_window_api(w, id, a);
     switch (id) {
     case ApiBeginPaint:
     case ApiEndPaint:
@@ -522,17 +560,7 @@ static u64 window_api(unsigned id, const u64 *a) {
     }
     case ApiMoveWindow:
     case ApiSetWindowPos:
-        return move_popup(id, a);
-    case ApiGetClassLongW:
-    case ApiGetClassLongPtrW:
-    case ApiSetClassLongW:
-    case ApiSetClassLongPtrW:
-        return class_property(window.klass, id, a);
-    case ApiGetWindowLongPtrW:
-    case ApiSetWindowLongPtrW:
-    case ApiGetWindowLongW:
-    case ApiSetWindowLongW:
-        return popup_property(id, a);
+        return move_window(&window, id, a);
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
         case WmMouseActivate:
@@ -552,7 +580,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmSetFocus:
             return 0;
         case WmChanged:
-            return position_changed(a[3]);
+            return position_changed(&window, a[3]);
+        case WmParentNotice:
         case WmNcCalc:
         case WmChanging:
         case 10: // WM_ENABLE
@@ -629,8 +658,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         return 1;
     }
     case ApiDestroyWindow:
-        if (window.destroying)
-            return 0;
+        if (window.destroying || active_destruction)
+            return error(170);
         if (running != window.owner)
             return error(5);
         window.destroying = 1;
@@ -645,8 +674,11 @@ static u64 window_api(unsigned id, const u64 *a) {
         }
         if (desktop)
             release_pointer();
-        call_window(WmDestroy, 0, 0);
+        active_destruction = 1;
+        destroy_messages(&window);
+        finish_descendants(&window);
         call_window(WmNcDestroy, 0, 0);
+        active_destruction = 0;
         clear_popup();
         return 1;
     default:

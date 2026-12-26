@@ -1,5 +1,6 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
+#include "../src/broker.h"
 static _Noreturn void fail(const char *s, u64 x) {
     (void)s;
     (void)x;
@@ -10,6 +11,9 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/apis.h"
 #include "../src/nls.h"
 #include "../src/classes.h"
+#include "../src/virtual.h"
+#include "../src/surface.h"
+#include "../src/wintree.h"
 #define CHECK(c)                                                                                   \
     do {                                                                                           \
         if (!(c))                                                                                  \
@@ -87,8 +91,78 @@ static void slots(void) {
     memset(access_at(name, 128, W), 1, 128);
     CHECK(!register_class(addr, 1) && last_error == 87);
 }
+static WindowClass parent_class;
+static GuestWindow *create(GuestWindow *parent, unsigned slot) {
+    GuestWindow *w = new_child(parent, slot);
+    CHECK(w && w->parent == parent->hwnd && local_window(w->hwnd) == w);
+    w->klass = &parent_class;
+    parent_class.windows++;
+    w->shown = 1;
+    w->box = (PopupBox){-2, 3, 14, 12};
+    return w;
+}
+static void family(void) {
+    window.hwnd = 0x190003;
+    window.box = (PopupBox){22, 7, 128, 72};
+    window.shown = 1;
+    u64 ids[ChildLimit], list[ChildLimit];
+    CHECK(!child_by_id(window.hwnd) && !child_by_id(ChildBase - 1) &&
+          !child_by_id(ChildBase + ChildSpan) && !local_window(0));
+    GuestWindow *parent = &window;
+    for (unsigned i = 0; i < ChildDepth; i++) {
+        parent = create(parent, 0);
+        ids[i] = parent->hwnd;
+        PopupBox box;
+        CHECK(screen_box(parent, &box) && box.x == 22 - 2 * (int)(1 + i) &&
+              box.y == 7 + 3 * (int)(1 + i));
+        CHECK(child_of(window.hwnd, ids[i]) && !child_of(ids[i], ids[i]) &&
+              !child_of(ids[i], window.hwnd));
+    }
+    CHECK(!new_child(parent, 0) && last_error == 8);
+    GuestWindow *first = child_by_id(ids[0]);
+    first->shown = 0;
+    PopupBox box;
+    CHECK(!screen_box(parent, &box));
+    CHECK(child_point(&window, 3ul << 32, 0) == ids[0] &&
+          child_point(&window, 3ul << 32, 1) == window.hwnd);
+    first->disabled = 1;
+    CHECK(child_point(&window, 3ul << 32, 2) == window.hwnd);
+    CHECK(child_point(&window, 3ul << 32 | 11, 0) == ids[0]);
+    CHECK(child_point(&window, 3ul << 32 | 12, 0) == window.hwnd);
+    CHECK(!child_point(&window, 3ul << 32 | 128, 0) &&
+          !child_point(&window, 3ul << 32 | 0xffffffffu, 0) &&
+          !child_point(&window, 1ul << 63, 0) && !child_point(&window, 0, 8) && last_error == 87);
+    for (unsigned i = ChildDepth; i < ChildLimit; i++)
+        ids[i] = create(&window, 0)->hwnd;
+    CHECK(!new_child(&window, 0) && last_error == 8 && child_count == ChildLimit);
+    CHECK(collect_descendants(window.hwnd, list, 0) == ChildLimit);
+    for (unsigned i = 0; i < ChildLimit; i++)
+        CHECK(list[i] == ids[i]);
+    GuestWindow *last = child_by_id(list[ChildLimit - 1]);
+    CHECK(!order_child(last, parent->hwnd) && last_error == 1400);
+    CHECK(order_child(last, 0) && child_relation(&window, 5) == last->hwnd &&
+          child_relation(last, 2) == ids[0] && child_relation(first, 3) == last->hwnd);
+    CHECK(order_child(last, ids[0]) && child_relation(first, 2) == last->hwnd);
+    CHECK(order_child(last, 1) && child_relation(first, 1) == last->hwnd);
+    first = child_by_id(ids[ChildDepth - 1]);
+    retire_child(first);
+    CHECK(!child_by_id(ids[ChildDepth - 1]));
+    GuestWindow *replacement = create(&window, 1);
+    CHECK(first == replacement && !child_by_id(ids[ChildDepth - 1]) &&
+          !child_by_id(replacement->hwnd - ChildLimit));
+    CHECK(collect_descendants(window.hwnd, list, 0) == ChildLimit);
+    for (unsigned i = ChildLimit; i; i--)
+        retire_child(child_by_id(list[i - 1]));
+    CHECK(!child_count && !parent_class.windows && !new_child(&window, 2));
+    child_serial = ChildSpan / (2 * ChildLimit) - 1;
+    last = create(&window, 1);
+    CHECK(last->hwnd + ChildLimit == ChildBase + ChildSpan && !new_child(&window, 0) &&
+          last_error == 8);
+    retire_child(last);
+}
 void boot(void) {
     offsets();
     slots();
+    family();
     quit(0);
 }

@@ -58,10 +58,16 @@ static unsigned copy_label(const u16 *s, u64 destination, int count) {
     return i;
 }
 static u64 query_label(unsigned id, const u64 *a) {
-    if (a[0] && a[0] == window.hwnd && running == window.owner && id != ApiGetClassNameW) {
+    GuestWindow *w = local_window(a[0]);
+    if (w && id == ApiGetClassNameW) {
+        if ((int)a[2] < 2)
+            return error(122);
+        return copy_label(w->klass->name, a[1], a[2]);
+    }
+    if (w && running == w->owner) {
         if (id == ApiGetWindowTextLengthW)
-            return call_window(WmTextLength, 0, 0);
-        return call_window(WmGetText, (u32)a[2], a[1]);
+            return call_target(w, WmTextLength, 0, 0);
+        return call_target(w, WmGetText, (u32)a[2], a[1]);
     }
     Message m = {.op = ReadCaption, .value = a[0], .a = id == ApiGetClassNameW};
     if (!rpc(&m))

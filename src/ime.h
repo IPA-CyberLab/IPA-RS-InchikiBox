@@ -158,9 +158,11 @@ static u64 translate_message(u64 ptr) {
     if (msg != WmKeyDown && msg != WmSysKeyDown)
         return 0;
     u64 hwnd = load(ptr, 8), key = load(ptr + 16, 8), detail = load(ptr + 24, 8);
-    if (!hwnd || hwnd != window.hwnd)
+    if (!local_window(hwnd))
         return error(1400);
     if (key == VirtualProcessKey) {
+        if (hwnd != window.hwnd)
+            return error(50);
         if (!ime.key || !ime.open)
             return error(87);
         unsigned original = ime.key;
