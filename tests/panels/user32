@@ -1,0 +1,4 @@
+ClientToScreen
+GetWindowRect
+SetWindowPos
+GetSystemMetrics

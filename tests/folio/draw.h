@@ -1,9 +1,17 @@
 // All colors below are RGB. Convert only at the GDI boundary.
 enum {
+#if defined(PANELS) && defined(_M_ARM64)
+    Navy = 0x473658,
+#else
     Navy = 0x173347,
+#endif
     Muted = 0x516879,
     Paper = 0xfffefa,
+#if defined(PANELS) && defined(_M_ARM64)
+    Sea = 0x805079,
+#else
     Sea = 0x006e6a,
+#endif
     Mint = 0xc7eee4,
     Sand = 0xffca83,
     Ink = 0x192e3c,
@@ -45,12 +53,15 @@ typedef struct {
     int x, y, width;
     const W *text;
 } Button;
-static const Button buttons[] = {
-    {New, 272, 10, 68, L"新規"},        {Save, 348, 10, 82, L"保存  F2"},
-    {Exit, 440, 10, 60, L"終了"},       {Rescan, 86, 55, 50, L"更新"},
-    {Prev, 12, 343, 56, L"前へ"},       {Next, 77, 343, 56, L"次へ"},
-    {Undo, 167, 343, 102, L"元に戻す"}, {Copy, 277, 343, 88, L"コピー"},
-    {Paste, 373, 343, 119, L"貼り付け"}};
+static const Button buttons[] = {{New, 272, 10, 68, L"新規"},
+                                 {Save, 348, 10, 82, L"保存  F2"},
+                                 {Exit, 440, 10, 60, L"終了"},
+                                 {Rescan, 86, 55, 50, L"更新"},
+                                 {Prev, 12, ToolbarY, 56, L"前へ"},
+                                 {Next, 77, ToolbarY, 56, L"次へ"},
+                                 {Undo, 167, ToolbarY, 102, L"元に戻す"},
+                                 {Copy, 277, ToolbarY, 88, L"コピー"},
+                                 {Paste, 373, ToolbarY, 119, L"貼り付け"}};
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
 static int enabled(U id) {
     return (id != Prev || page) && (id != Next || page + Page < files) && (id != Undo || can_undo);
@@ -98,8 +109,8 @@ static void controls(H dc, int left, int top) {
     }
 }
 static void sidebar(H dc) {
-    fill(dc, 0, 48, 146, 336, 0xf0f5f5);
-    fill(dc, 145, 48, 1, 336, 0xcddada);
+    fill(dc, 0, 48, 146, WindowHeight - 48, 0xf0f5f5);
+    fill(dc, 145, 48, 1, WindowHeight - 48, 0xcddada);
     label(dc, 13, 61, L"文書", Muted);
     number(dc, 73, 61, files, Muted);
     for (U row = 0; row < Page && page + row < files; row++) {
@@ -122,7 +133,7 @@ static void sidebar(H dc) {
 }
 static void editor(H dc) {
     layout(dc);
-    fill(dc, 146, 48, 366, 336, Paper);
+    fill(dc, 146, 48, 366, WindowHeight - 48, Paper);
     fill(dc, 166, 83, 326, 1, 0xcddada);
     fill(dc, 167, 63, 7, 7, modified ? 0xd27034 : Sea);
     label(dc, 184, 58, opened ? name(opened) : L"新しい文書", Navy);
@@ -165,8 +176,9 @@ static void paint(H w) {
     int kind = GetClipBox(dc, &bounds);
     CHECK(kind >= 1 && kind <= 3, 11);
     if (kind != 1) {
-        if (kind == 2 && bounds.right == 512 && bounds.bottom == 384)
-            CHECK(PtVisible(dc, 511, 383) && !PtVisible(dc, 512, 383), 12);
+        if (kind == 2 && bounds.right == 512 && bounds.bottom == WindowHeight)
+            CHECK(PtVisible(dc, 511, WindowHeight - 1) && !PtVisible(dc, 512, WindowHeight - 1),
+                  12);
         if (bounds.y < 48) {
             fill(dc, 0, 0, 512, 48, Navy);
             fill(dc, 511, 0, 1, 48, 0x456273);
@@ -176,6 +188,12 @@ static void paint(H w) {
             fill(dc, 30, 16, 5, 2, Navy);
             label(dc, 48, 16, L"文机", White);
             label(dc, 91, 16, L"/  " MACHINE, Mint);
+#ifdef PANELS
+            for (int i = 0; i < 5; i++) {
+                fill(dc, 201 + i * 7, 19, 3, 3, 0xb9cdd1);
+                fill(dc, 201 + i * 7, 26, 3, 3, 0xb9cdd1);
+            }
+#endif
         }
         if (bounds.x < 146 && bounds.bottom > 48)
             sidebar(dc);

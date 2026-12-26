@@ -276,6 +276,22 @@ static u64 window_api(unsigned id, const u64 *a) {
     }
     case ApiCreateWindowExW:
         return create_window(a);
+    case ApiGetSystemMetrics:
+        switch ((int)a[0]) {
+        case 0:
+        case 78:
+            return Clients * Width;
+        case 1:
+        case 79:
+            return Height;
+        case 76:
+        case 77:
+            return 0; // primary monitor at the origin
+        case 80:
+            return 1; // one virtual display
+        default:
+            fail("unsupported system metric", a[0]);
+        }
     case ApiGetDesktopWindow:
         return DesktopHandle;
     case ApiGetWindow:
@@ -414,7 +430,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(1400);
         if (previous != disabled) {
             window.disabled = disabled;
-            if (!submit_box(window.box, window.shown)) {
+            if (!submit_box(window.box, window.shown, 0)) {
                 window.disabled = previous;
                 return 0;
             }

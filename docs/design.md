@@ -571,3 +571,11 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - [GetWindowLongPtrW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowlongptrw) と [SetWindowLongPtrW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptrw) のうち、書き換え可能なのは GWLP_USERDATA。手続きのアドレスやアプリ専用データを他プロセスへ転送しない。
 - [EnableWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enablewindow) は無効化のたびに [WM_CANCELMODE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-cancelmode)、変更があれば状態を更新して [WM_ENABLE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-enable) を送る。[ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) は [WM_SHOWWINDOW](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-showwindow) の後で表示を切り替える。非アクティブ表示と非表示の繰り返しを確認。最小化、最大化、すべての表示フラグやアクティブ化の順序は未検証。
 - [仲介側](../src/desk.h) は送信元の専用パイプとウィンドウの ID を照合し、他プロセスからの位置変更を拒否する。[GetWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindow) は同じセッションの窓だけを列挙。[WindowFromPoint](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-windowfrompoint) は非表示と無効状態を除外する。寸法は各描画面の範囲内に制限し、拡大部分を初期化。固定配置モードは位置と寸法を維持する。
+
+### 画面合成と入力
+
+2026-12-26 に確認した Windows 11 向け Win32 仕様。[GetSystemMetrics](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmetrics) のモニターは 1 台で、`--workspace` では 1024×384 画素。原点は左上。デスクトップと各アプリの座標の変換には [ClientToScreen](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clienttoscreen) などを使う。
+
+- [合成処理](../src/workspace.h) は各アプリの確定済み画像だけを Z 順の後ろから重ねる。移動時には以前の画面に直接書き足さず、背景から合成し直す。負の座標や右端、下端で切り取り、影はゲストの描画領域と分離する。可動モードに限り RGB 2 枚分を追加で確保。
+- ボタンを押すとヒットした窓を前面へ移動し、キー入力先を決める。移動中に [SetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture) を使うかは各 PE が決める。[ReleaseCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasecapture) と切断時の解除に対応。押下、解放、中断を渡した直後の後続入力は同じ窓の次のメッセージ要求まで保留する。先頭から最長 100 ms で期限切れにし、応答しない相手が入力を占有できないようにする。この時間は本実装の方針。期限後の遅い処理では捕捉が間に合わない可能性がある。
+- 通常の枠、子ウィンドウ、常に最前面の窓、透過、複数モニター、DPI 変更、Windows のシェルは未実装。各プロセス内で 1 個のポップアップ、最大 512×384。`HWND_TOP` と `HWND_BOTTOM` の順序に対応。Linux の実デスクトップや同じホストの別のセッションへは入力しない。

@@ -6,6 +6,7 @@ flags=()
 case $variant in
     folio) ;;
     shortcuts) flags=(-DSHORTCUTS) ;;
+    panels) flags=(-DSHORTCUTS -DPANELS) ;;
     *) exit 2 ;;
 esac
 dir=build/$variant
@@ -18,8 +19,9 @@ for arch in x86_64 aarch64; do
         if [[ -f tests/folio/$dll ]]; then
             cat "$definition" "tests/folio/$dll" >"$dir/$dll.def"
             definition="$dir/$dll.def"
-            if [[ $variant == shortcuts && -f tests/shortcuts/$dll ]]; then
+            if [[ $variant != folio && -f tests/shortcuts/$dll ]]; then
                 cat "tests/shortcuts/$dll" >>"$definition"
+                if [[ $variant == panels ]]; then cat "tests/panels/$dll" >>"$definition"; fi
             fi
         fi
         llvm-dlltool -m "$m" -d "$definition" -l "$dir/$arch-$dll.lib"

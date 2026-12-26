@@ -1,0 +1,113 @@
+// Only the broker owns the desktop. Published client images stay in
+// independent slots even if their screen rectangles overlap completely.
+static u8 *wallpaper, *workspace_pixels;
+static unsigned presented[Clients];
+static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
+// Finish routing a button transition before hit-testing the next record.
+// In particular, clients can call SetCapture from WM_LBUTTONDOWN. A stalled
+// client may delay desktop input briefly, but cannot stop its peer's RPCs.
+static struct {
+    u64 until;
+    unsigned owner, index, delivered;
+} button_wait;
+static int wait_for_button(u64 *limit) {
+    if (!button_wait.owner)
+        return 0;
+    if (monotonic() >= button_wait.until) {
+        button_wait.owner = 0;
+        return 0;
+    }
+    if (button_wait.until < *limit)
+        *limit = button_wait.until;
+    return 1;
+}
+static void button_done(unsigned slot) {
+    if (button_wait.owner == slot + 1 && button_wait.delivered)
+        button_wait.owner = 0;
+}
+static unsigned foreground(void) {
+    if (keyboard_owner && popup_shown[keyboard_owner - 1] && !popup_disabled[keyboard_owner - 1])
+        return keyboard_owner - 1;
+    for (unsigned j = 0; j < Clients; j++) {
+        unsigned i = popup_top ^ j;
+        if (popup_shown[i] && !popup_disabled[i])
+            return i;
+    }
+    return Clients;
+}
+static void workspace_setup(void) {
+    wallpaper = reserve(RgbLength * 2);
+    workspace_pixels = wallpaper + RgbLength;
+    // Original blue-green sky and distant ridges, generated once per session.
+    for (int y = 0; y < Height; y++)
+        for (int x = 0; x < Clients * Width; x++) {
+            int rise = Height - y, light = (2 * Width - x) * 40 / (2 * Width);
+            int r = 20 + rise * 59 / Height + light, g = 47 + rise * 88 / Height + light,
+                b = 69 + rise * 93 / Height + light;
+            int dx = x - 896, dy = y - 54;
+            if (dx * dx + dy * dy <= 31 * 31) {
+                r = 252;
+                g = 211;
+                b = 156;
+            }
+            for (int layer = 0; layer < 3; layer++) {
+                int u = (x + 71 * layer) % (360 - 44 * layer);
+                if (u > 180 - 22 * layer)
+                    u = 360 - 44 * layer - u;
+                int v = (x + 39 * layer) % 660;
+                if (v > 330)
+                    v = 660 - v;
+                if (y > 78 + 75 * layer + u / 2 + v / 4) {
+                    r = 48 - 11 * layer + rise / 24;
+                    g = 103 - 22 * layer + rise / 16;
+                    b = 132 - 26 * layer + rise / 12;
+                }
+            }
+            u8 *p = pixel_at(wallpaper, x, y);
+            p[0] = r;
+            p[1] = g;
+            p[2] = b;
+        }
+}
+static void overlay(unsigned owner) {
+    if (!popup_shown[owner] || !presented[owner])
+        return;
+    PopupBox box = popup_boxes[owner];
+    int x = box.x, y = box.y, r = x + (int)box.w, b = y + (int)box.h;
+    int left = x > 0 ? x : 0, right = r < Clients * Width ? r : Clients * Width;
+    int top = y > 0 ? y : 0, bottom = b < Height ? b : Height;
+    if (left >= right || top >= bottom)
+        return;
+    // The shadow belongs to the desktop. Never touch a client's pixel data.
+    int x0 = x > 10 ? x - 10 : 0, x1 = r + 10 < Clients * Width ? r + 10 : Clients * Width;
+    int y0 = y > 6 ? y - 6 : 0, y1 = b + 14 < Height ? b + 14 : Height;
+    for (int row = y0; row < y1; row++) {
+        int dy = row < y + 4 ? y + 4 - row : row >= b + 4 ? row - b - 3 : 0;
+        for (int col = x0; col < x1; col++) {
+            if (row >= top && row < bottom && col == left) {
+                col = right - 1;
+                continue;
+            }
+            int dx = col < x ? x - col : col >= r ? col - r + 1 : 0;
+            int light = 256 - (11 - dx) * (11 - dy);
+            u8 *p = pixel_at(workspace_pixels, col, row);
+            for (int i = 0; i < 3; i++)
+                p[i] = (p[i] * light) >> 8;
+        }
+    }
+    for (int row = top; row < bottom; row++)
+        memcpy(pixel_at(workspace_pixels, left, row),
+               pixel_at(frames->visible, owner * Width + (left - x), row - y), 3 * (right - left));
+}
+static void compose(void) {
+    memcpy(workspace_pixels, wallpaper, RgbLength);
+    overlay(popup_top ^ 1);
+    overlay(popup_top);
+}
+static void send_workspace(void) {
+    compose();
+    if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
+        !exact(Write, 1, workspace_pixels, RgbLength))
+        fail("workspace stream", frame_serial);
+    frame_serial++;
+}

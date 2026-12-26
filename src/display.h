@@ -1,4 +1,4 @@
-// Two tiled client areas. All coordinates and colors are checked in the broker.
+// Two independent client surfaces. Coordinates and colors are checked in the broker.
 enum { QueueLength = 64 };
 #include "region.h"
 #include "raster.h"
@@ -32,6 +32,7 @@ typedef struct {
 } InputEvent;
 static InputEvent inputs[Clients][QueueLength];
 static u32 cursor_position, buttons, capture_owner;
+#include "workspace.h"
 static unsigned key_head[Clients], key_count[Clients];
 enum { StrokeEvent = 0x10001 };
 static u8 stroke_phase[Clients];
@@ -126,6 +127,11 @@ static void draw(unsigned owner, Message *msg) {
             for (unsigned y = 0; y < Height; y++)
                 memcpy(pixel_at(frames->visible, owner * Width, y),
                        pixel_at(frames->painted, owner * Width, y), 3 * Width);
+            if (workspace) {
+                presented[owner] = 1;
+                send_workspace();
+                return;
+            }
             if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
                 !exact(Write, 1, frames->visible, RgbLength))
                 fail("display stream", owner);
@@ -180,6 +186,8 @@ static void queue_input(const u8 *record, u32 time) {
             cursor_position = slot * Width + pointer_x(record) + (pointer_y(record) << 16);
         if (capture_owner && action != WheelUp && action != WheelDown)
             slot = capture_owner - 1;
+        else if (workspace)
+            slot = hit_popup(cursor_position & 65535, cursor_position >> 16);
         switch (action) {
         case MovePointer:
             e.message = 0x200;
@@ -212,8 +220,17 @@ static void queue_input(const u8 *record, u32 time) {
         e.wp = buttons;
         if (action == WheelUp || action == WheelDown)
             e.wp |= (action == WheelUp ? 120u : 0u - 120u) << 16;
+        if (workspace && slot < Clients && (action == LeftDown || action == RightDown)) {
+            keyboard_owner = slot + 1;
+            if (popup_top != slot) {
+                popup_top = slot;
+                send_workspace();
+            }
+        }
     }
-    if (popup_disabled[slot])
+    if (workspace && (!e.message || e.message == StrokeEvent || e.message == 0x102))
+        slot = foreground();
+    if (slot >= Clients || popup_disabled[slot])
         return;
     e.position = cursor_position;
     // Only adjacent unconsumed motion can be coalesced, never a click.
@@ -228,6 +245,12 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", slot);
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
     inputs[slot][index] = e;
+    if (workspace && ((e.message >= 0x201 && e.message <= 0x205) || e.message == 0x1f)) {
+        button_wait.owner = slot + 1;
+        button_wait.index = key_head[slot] + key_count[slot] - 1;
+        button_wait.delivered = 0;
+        button_wait.until = monotonic() + 100000000ul;
+    }
 }
 // A complete shortcut takes one queue slot and earns one interactive
 // credit. Expand one transition per GetMessage request, allowing posted
@@ -254,6 +277,8 @@ static InputEvent take_input(unsigned slot, int *fresh) {
         }
         stroke_phase[slot] = 0;
     }
+    if (button_wait.owner == slot + 1 && button_wait.index == key_head[slot])
+        button_wait.delivered = 1;
     key_head[slot]++;
     key_count[slot]--;
     return e;

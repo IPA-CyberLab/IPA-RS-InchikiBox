@@ -502,3 +502,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [d9f302b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51986073720) で [位置の 92 項目](../tests/placement/observed.txt)、[bef7a55](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51986858845) で [状態の 94 項目](../tests/windowstate/observed.txt) を Windows Server x64 と Windows 11 ARM64 で取得。手元の x64 PE と ARM64 PE の結果と一致。`tests/native-entrypoints` に両方を含めました。
 
 生成時の座標は (31, 37)、128 × 72。変更前の通知でアプリが (52, 29)、88 × 67 を修正し、最終位置は (47, 31)、92 × 67 でした。変更後の通知をアプリが処理して既定手続きを呼ばない場合、移動とサイズの追加通知はありませんでした。繰り返しの無効化、表示中の再表示、破棄後の照会を含めて検査します。
+
+### 可動ウィンドウ試験
+
+`tools/host && tools/unit && tests/folio-ui panels` で [操作列](../tests/panels/exercise.sh) を再生。手元の x86-64 Linux で、x64 → ARM64 と ARM64 → x64 の両方の起動順で [16 場面](../tests/panels/frames.sha256) の画素が一致した。初期表示、前後の重なり、ドラッグ、負座標、画面端、中断、切断と再接続、入力先の移動、保存と他方での読み込み、クリップボード、新規文書、片方の終了を含む。検査用の別プログラムで保存した 2 ファイルの UTF-16LE、BOM、CRLF、本文を照合した。
+
+画像は自作の直接出力を目視確認して作った回帰試験。Web 側ではローカル Unix ソケットと HTTP の試験クライアントを使った。日本語版の対象 Windows や物理ホスト、実際のブラウザーを使った比較、ウィンドウの位置の永続化、顧客間の境界の検証は含まない。

@@ -8,7 +8,7 @@
 #include "restore.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
-static int interactive, installed;
+static int interactive, installed, workspace;
 // Called by a trusted init container on its own emptyDir. Operate only on
 // the subdirectory we just created. Do not repair an existing socket path.
 static _Noreturn void prepare_directory(const char *path) {
@@ -55,7 +55,7 @@ static long start(char **args, int *keys, int *pixels) {
         }
         if (installed)
             argv[at++] = "--installed";
-        argv[at++] = wide_screen ? "--desktop-rows" : "--desktop";
+        argv[at++] = workspace ? "--workspace" : wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
         char *env[] = {0};
@@ -73,7 +73,8 @@ static _Noreturn void relay(int listener, char **args) {
     // ends supplied by a trusted administrator, with no local child.
     int keys = 1, pixels = 0, client = -1;
     long pid = args ? start(args, &keys, &pixels) : 0;
-    unsigned header = !args ? UpdateHeader : wide_screen ? RowHeader : FrameSize;
+    int rows = wide_screen && !workspace;
+    unsigned header = !args ? UpdateHeader : rows ? RowHeader : FrameSize;
     // A lost pipe should reach die() and unlink the owned socket. Change
     // the signal mask only after starting the child.
     enum { BlockSignals = Audit == 0xc000003e ? 14 : 135 };
@@ -109,7 +110,7 @@ static _Noreturn void relay(int listener, char **args) {
             if (!n)
                 break;
             fill += n;
-            if ((!args || wide_screen) && fill == header) {
+            if ((!args || rows) && fill == header) {
                 expected = args ? row_length(incoming, serial) : update_length(incoming, serial);
                 if (!expected)
                     die("invalid display header");
@@ -118,7 +119,7 @@ static _Noreturn void relay(int listener, char **args) {
                 if (!args) {
                     if (!restore_frame(latest, incoming, expected, serial++))
                         die("invalid remote update");
-                } else if (wide_screen) {
+                } else if (rows) {
                     if (!apply_rows(latest + PpmHeader, incoming, expected, serial++))
                         die("invalid display update");
                 } else {
@@ -399,6 +400,8 @@ void boot(long *a) {
     while (argc > 1) {
         if (!wide_screen && equal(argv[1], "--wide"))
             wide_screen = 1;
+        else if (!wide_screen && equal(argv[1], "--workspace"))
+            workspace = wide_screen = 1;
         else if (!notify && equal(argv[1], "--notify"))
             notify = 1;
         else if (!installed && equal(argv[1], "--installed"))
@@ -427,13 +430,14 @@ void boot(long *a) {
     int attach = passed == 3 && equal(argv[1], "attach");
     if ((installed && (!serve || !state_file)) || (!serve && (notify || interactive)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide] [--notify] [--interactive] [--installed] serve DIR ./inchiki "
+        die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--installed] serve DIR "
+            "./inchiki "
             "LEFT.exe "
             "RIGHT.exe [font.ibf] "
             "[--state FILE] "
-            "| seat [--wide] "
+            "| seat [--wide|--workspace] "
             "terminal|ready|snapshot|attach|import|export "
-            "DIR | seat [--wide] web DIR LOCAL_PORT | seat prepare VOLUME");
+            "DIR | seat [--wide|--workspace] web DIR LOCAL_PORT | seat prepare VOLUME");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
     if (interactive && (!cap_resource(0, 30) || !cap_resource(9, 32ul << 20)))
@@ -443,7 +447,7 @@ void boot(long *a) {
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser || remote || packed_output ? 3 : ascii ? 2 : 1;
-    unsigned input_bytes = serve && wide_screen ? RowLimit : FrameSize;
+    unsigned input_bytes = serve && wide_screen && !workspace ? RowLimit : FrameSize;
     long base = sys(Map, 0, input_bytes + (count - 1) * FrameSize, 3, 0x22, -1);
     if (base <= 0)
         die("frame allocation");

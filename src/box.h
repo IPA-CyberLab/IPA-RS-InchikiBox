@@ -33,7 +33,14 @@ static int allowed_box(unsigned owner, PopupBox box) {
     PopupBox fixed = default_box(owner);
     return box.x == fixed.x && box.y == fixed.y && box.w == fixed.w && box.h == fixed.h;
 }
-enum { DesktopHandle = 0x10000, PopupVisible = 1, PopupDisabled = 2 };
+enum {
+    DesktopHandle = 0x10000,
+    PopupVisible = 1,
+    PopupDisabled = 2,
+    RaisePopup = 4,
+    LowerPopup = 8,
+    ActivatePopup = 16
+};
 static unsigned popup_disabled[Clients], popup_top;
 static unsigned hit_popup(int x, int y) {
     if (x < 0 || y < 0 || x >= Clients * Width || y >= Height)

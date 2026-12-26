@@ -5,9 +5,12 @@
 #include "files.h"
 #include "layout.h"
 #include "draw.h"
+#ifdef PANELS
+#include "../panels/drag.h"
+#endif
 static U confirm, old_point, old_anchor;
 static void redraw(int whole) {
-    static const Rect paper = {146, 48, 512, 384};
+    static const Rect paper = {146, 48, 512, WindowHeight};
     CHECK(InvalidateRect(window, whole ? 0 : &paper, 0), 20);
 }
 static void action(U command) {
@@ -183,6 +186,10 @@ static void ime(Word fields) {
     redraw(0);
 }
 static Word procedure(H w, U msg, Word wp, Word lp) {
+#ifdef PANELS
+    if (drag(msg, lp))
+        return 0;
+#endif
     switch (msg) {
     case 2:
         PostQuitMessage(0);
@@ -242,16 +249,23 @@ void start(void) {
     wc.proc = procedure;
     wc.instance = GetModuleHandleW(0);
     CHECK(RegisterClassW(&wc), 3);
-    window = CreateWindowExW(0, wc.name, wc.name, 0x80000000, 0, 0, 512, 384, 0, 0, wc.instance, 0);
+#ifdef PANELS
+    open_panel(wc.instance);
+#else
+    window = CreateWindowExW(0, wc.name, wc.name, 0x80000000, 0, 0, 512, WindowHeight, 0, 0,
+                             wc.instance, 0);
+#endif
     CHECK(window, 4);
     Rect r;
-    CHECK(GetClientRect(window, &r) && r.right == 512 && r.bottom == 384, 5);
+    CHECK(GetClientRect(window, &r) && r.right == 512 && r.bottom == WindowHeight, 5);
     H im = ImmGetContext(window);
     if (im) {
         ImmSetOpenStatus(im, 1);
         CHECK(ImmReleaseContext(window, im), 6);
     }
+#ifndef PANELS
     ShowWindow(window, 5);
+#endif
     CHECK(UpdateWindow(window), 7);
     Message message;
     for (;;) {

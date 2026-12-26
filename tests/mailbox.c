@@ -94,6 +94,52 @@ static void test_order(u64 first, u64 second) {
     queue_input((u8[]){1, 'A'}, 12);
     CHECK(!key_count[1]);
 }
+static void test_panels(void) {
+    desktop = workspace = wide_screen = 1;
+    workspace_setup();
+    popup_boxes[0] = (PopupBox){-10, -2, 500, 302};
+    popup_boxes[1] = (PopupBox){320, 200, 460, 240};
+    popup_shown[0] = popup_shown[1] = presented[0] = presented[1] = 1;
+    popup_disabled[0] = popup_disabled[1] = 0;
+    popup_top = 0;
+    encode(pixel_at(frames->visible, 10, 2), 3, 0x102030);
+    encode(pixel_at(frames->visible, 330, 202), 3, 0x123456);
+    encode(pixel_at(frames->painted, 330, 202), 3, 0xff0000);
+    encode(pixel_at(frames->visible, Width, 0), 3, 0x8090ab);
+    compose();
+    CHECK(decode(workspace_pixels, 3) == 0x102030);
+    CHECK(decode(pixel_at(workspace_pixels, 320, 200), 3) == 0x123456);
+    popup_top = 1;
+    compose();
+    CHECK(decode(pixel_at(workspace_pixels, 320, 200), 3) == 0x8090ab);
+    CHECK(foreground() == 1 && hit_popup(320, 200) == 1);
+    queue_input((u8[]){0, 'B'}, 123);
+    queue_input((u8[]){128, 2 | 16, 64, 200}, 124);
+    u64 limit = ~0ul;
+    int fresh;
+    CHECK(wait_for_button(&limit) && limit == button_wait.until);
+    CHECK(take_input(1, &fresh).wp == 'B' && fresh);
+    button_done(1);
+    CHECK(button_wait.owner == 2 && !button_wait.delivered);
+    CHECK(take_input(1, &fresh).message == 0x201 && button_wait.delivered);
+    button_done(0);
+    CHECK(button_wait.owner == 2);
+    Message capture = {.op = PointerState, .a = 1};
+    pointer_request(1, &capture);
+    button_done(1);
+    CHECK(!wait_for_button(&limit) && capture_owner == 2);
+    queue_input((u8[]){128, 1, 20, 10}, 125);
+    CHECK(!key_count[0] && take_input(1, &fresh).position == pair16(20, 10));
+    queue_input((u8[]){128, 3, 20, 10}, 126);
+    button_wait.until = 1;
+    CHECK(!wait_for_button(&limit) && !button_wait.owner);
+    popup_shown[1] = 0;
+    popup_boxes[0] = (PopupBox){16383, -16384, 1, 1};
+    compose();
+    CHECK(foreground() == 0);
+    for (unsigned i = 0; i < RgbLength; i++)
+        CHECK(workspace_pixels[i] == wallpaper[i]);
+}
 void boot(void) {
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
@@ -186,5 +232,6 @@ void boot(void) {
     CHECK(announce(1) != receiver);
     m = (Message){.op = ReadCaption, .value = receiver};
     CHECK(deliver(0, &m) == 1400);
+    test_panels();
     quit(0);
 }

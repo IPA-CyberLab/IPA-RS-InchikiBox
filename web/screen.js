@@ -26,7 +26,7 @@
 
   function target(number) {
     slot = number;
-    byId('workspace').dataset.target = slot === 0 ? 'left' : 'right';
+    byId('workspace').dataset.target = session?.floating ? 'active' : slot === 0 ? 'left' : 'right';
     for (const button of document.querySelectorAll('[data-slot]')) {
       button.setAttribute('aria-pressed', Number(button.dataset.slot) === slot);
     }
@@ -147,6 +147,10 @@
       if (!response.ok) return;
       s.view = response.headers.get('X-Seat-View');
       if (!/^[0-9a-f]{32}$/.test(s.view)) return;
+      s.floating = response.headers.get('X-Seat-Layout') === 'workspace';
+      byId('slot-controls').hidden = s.floating;
+      byId('focus-guide').hidden = !s.floating;
+      target(slot);
       failure = '表示を開始できません。デスクトップの起動と他の接続を確認してください。';
       const reader = response.body.getReader();
       let have = 0;

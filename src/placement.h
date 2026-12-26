@@ -34,12 +34,12 @@ static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
     *visible = req.c;
     return 1;
 }
-static int submit_box(PopupBox box, int shown) {
+static int submit_box(PopupBox box, int shown, unsigned order) {
     Message req = {.op = MovePopup,
                    .value = window.hwnd,
                    .a = pair16(box.x, box.y),
                    .b = pair16(box.w, box.h),
-                   .c = shown | (window.disabled << 1)};
+                   .c = shown | (window.disabled << 1) | order};
     if (!rpc(&req))
         return 0;
     window.box = box;
@@ -161,7 +161,7 @@ static int adjust_popup(u64 after, PopupBox desired, u32 flags) {
     PopupBox old = window.box;
     const u32 supported =
         NoSize | NoMove | NoOrder | NoDraw | NoActivate | NoOwnerOrder | NoChanging;
-    if ((flags & ~supported) || !(flags & NoOrder))
+    if ((flags & ~supported) || (!(flags & NoOrder) && after > 1))
         return error(50);
     // Reserve guest stack space outside both the callback's shadow store
     // and any earlier callback's locals. WINDOWPOS is writable by the app.
@@ -173,7 +173,7 @@ static int adjust_popup(u64 after, PopupBox desired, u32 flags) {
             return error(1400);
         flags = load(pos + 32, 4);
         after = load(pos + 8, 8);
-        if ((flags & ~supported) || !(flags & NoOrder))
+        if ((flags & ~supported) || (!(flags & NoOrder) && after > 1))
             return error(50);
         desired = (PopupBox){(int)load(pos + 16, 4), (int)load(pos + 20, 4), load(pos + 24, 4),
                              load(pos + 28, 4)};
@@ -194,7 +194,7 @@ static int adjust_popup(u64 after, PopupBox desired, u32 flags) {
         flags |= NoMove | NoClientMove;
     if (!window.shown)
         flags |= NoDraw;
-    if ((flags & (NoMove | NoSize)) == (NoMove | NoSize))
+    if ((flags & (NoMove | NoSize | NoOrder)) == (NoMove | NoSize | NoOrder))
         return window.hwnd == hwnd;
     write_position(pos, after, desired, flags);
     if (!(flags & NoSize)) {
@@ -209,7 +209,10 @@ static int adjust_popup(u64 after, PopupBox desired, u32 flags) {
     }
     if (window.dc.id)
         return error(170);
-    if (!submit_box(desired, window.shown))
+    unsigned order = flags & NoOrder ? 0 : after == 1 ? LowerPopup : RaisePopup;
+    if (!(flags & NoActivate) && order != LowerPopup)
+        order |= ActivatePopup;
+    if (!submit_box(desired, window.shown, order))
         return 0;
     if (!(flags & NoSize)) {
         window.update = window.erase = 0;
@@ -262,7 +265,7 @@ static int show_popup(u32 command) {
         if (load(pos, 8) != hwnd || load(pos + 32, 4) != flags)
             fail("unsupported change during ShowWindow", hwnd);
         if (window.hwnd == hwnd && old != shown) {
-            if (!submit_box(box, shown)) {
+            if (!submit_box(box, shown, shown && command != 8 ? RaisePopup | ActivatePopup : 0)) {
                 window.moving = 0;
                 return 0;
             }

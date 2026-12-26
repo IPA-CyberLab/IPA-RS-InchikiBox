@@ -54,7 +54,19 @@ static void answer_window(unsigned owner, u64 result, u32 error) {
 static void retire_window(unsigned owner, int exiting) {
     if (sent[owner].sender && (exiting || !sent[owner].issued))
         answer_window(owner, 0, 1400);
-    popup_shown[owner] = popup_disabled[owner] = 0;
+    int redraw = workspace && popup_shown[owner] && presented[owner];
+    popup_shown[owner] = popup_disabled[owner] = presented[owner] = 0;
+    if (workspace) {
+        if (capture_owner == owner + 1)
+            capture_owner = buttons = 0;
+        if (keyboard_owner == owner + 1)
+            keyboard_owner = 0;
+        if (button_wait.owner == owner + 1)
+            button_wait.owner = 0;
+        key_count[owner] = key_head[owner] = stroke_phase[owner] = 0;
+        if (redraw)
+            send_workspace();
+    }
     popup_boxes[owner] = (PopupBox){0};
     memset(desk + owner, 0, sizeof *desk);
 }
@@ -192,6 +204,12 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         if (!status && m->op == PublishWindow) {
             popup_disabled[owner] = hwnd;
             popup_top = owner;
+            if (workspace) {
+                for (unsigned y = 0; y < Height; y++) {
+                    memset(pixel_at(frames->painted, owner * Width, y), 0, 3 * Width);
+                    memset(pixel_at(frames->visible, owner * Width, y), 0, 3 * Width);
+                }
+            }
         }
         return status;
     }
@@ -230,7 +248,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         if (owner != target)
             return 5;
         PopupBox next = popup_box(m->a, m->b);
-        if (n || m->c > 3 || !allowed_box(owner, next))
+        if (n || m->c > 31 || (m->c & RaisePopup && m->c & LowerPopup) || !allowed_box(owner, next))
             return 87;
         PopupBox prior = popup_boxes[target];
         if (prior.w != next.w || prior.h != next.h) {
@@ -247,9 +265,21 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             }
             memset(&frames->update[target], 0, region_bytes());
         }
+        int redraw = popup_shown[target] || (m->c & PopupVisible);
         popup_boxes[target] = next;
         popup_shown[target] = m->c & PopupVisible;
         popup_disabled[target] = !!(m->c & PopupDisabled);
+        if (m->c & RaisePopup)
+            popup_top = target;
+        if (m->c & LowerPopup)
+            popup_top = target ^ 1;
+        if (!popup_shown[target] || popup_disabled[target]) {
+            if (keyboard_owner == target + 1)
+                keyboard_owner = 0;
+        } else if (m->c & ActivatePopup)
+            keyboard_owner = target + 1;
+        if (workspace && redraw && presented[target])
+            send_workspace();
         m->value = 1;
         return 0;
     }

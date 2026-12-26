@@ -1,6 +1,7 @@
 #include "../src/seat_io.h"
 #include "../src/input.h"
 #include "../src/http.h"
+static int floating;
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x)) {                                                                                \
@@ -132,6 +133,7 @@ static void reply(Stream *s, unsigned status, char *view) {
     CHECK(after(headers, "frame-ancestors 'none'") && after(headers, "Cache-Control: no-store"));
     CHECK(!after(headers, "Access-Control-Allow-Origin:") && !after(headers, key));
     const char *id = after(headers, "X-Seat-View: ");
+    CHECK(!!after(headers, "X-Seat-Layout: workspace\r\n") == (view && floating));
     if (view) {
         CHECK(id && length(id) >= SecretSize && id[SecretSize] == '\r');
         memcpy(view, id, SecretSize);
@@ -246,8 +248,10 @@ void boot(long *a) {
         }
     }
     directory = argv[1];
-    if (a[0] == 3 && equal(argv[2], "--wide-viewer"))
+    if (a[0] == 3 && (equal(argv[2], "--wide-viewer") || equal(argv[2], "--workspace-viewer"))) {
+        floating = equal(argv[2], "--workspace-viewer");
         wide_viewer();
+    }
     if (a[0] == 3) {
         Stream s = {.fd = named_endpoint(directory, 0, &web_addr)};
         send_text(s.fd, "GET /");

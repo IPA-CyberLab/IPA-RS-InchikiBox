@@ -16,9 +16,17 @@ mode=${1:-direct}
 program=tests/folio
 host=$dir
 options=()
+layout=--wide
+checks=tests/folio/frames.sha256
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
+elif [[ $mode == panels ]]; then
+    program=tests/panels
+    layout=--workspace
+    checks=tests/panels/frames.sha256
+    (cd "$program" && sha256sum -c SHA256SUMS)
+    source tests/panels/exercise.sh
 elif [[ $mode == installed ]]; then
     (cd tests/package && sha256sum -c SHA256SUMS)
     options=(--installed)
@@ -31,10 +39,10 @@ else
 fi
 mkdir -p build/folio-check
 declare -A expected
-while read -r digest path; do expected[$path]=$digest; done <tests/folio/frames.sha256
+while read -r digest path; do expected[$path]=$digest; done <"$checks"
 start() {
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
-    build/seat --wide --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \
+    build/seat "$layout" --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \
         "$program/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
     seat=$!
     local ready
@@ -42,13 +50,13 @@ start() {
     unlink "$dir/ready"
     [[ $ready == R && -S $host/display ]]
     if [[ $mode == tunnel ]]; then
-        build/seat --wide export "$host" <"$dir/keys" >"$dir/pixels" &
+        build/seat "$layout" export "$host" <"$dir/keys" >"$dir/pixels" &
         exporter=$!
-        build/seat --wide import "$dir" >"$dir/keys" <"$dir/pixels" &
+        build/seat "$layout" import "$dir" >"$dir/keys" <"$dir/pixels" &
         importer=$!
         ready=
         for _ in {1..200}; do
-            if [[ -S $dir/display ]] && build/seat --wide ready "$dir" 2>/dev/null; then
+            if [[ -S $dir/display ]] && build/seat "$layout" ready "$dir" 2>/dev/null; then
                 ready=R
                 break
             fi
@@ -56,7 +64,7 @@ start() {
         done
         [[ $ready == R ]]
     fi
-    build/seat --wide web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
+    build/seat "$layout" web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
     server=$!
     exec 9>"$dir/stop" 6<"$dir/credentials"
     unlink "$dir/stop"
@@ -64,7 +72,7 @@ start() {
     local origin
     read -r origin <&6
     [[ $origin == http://127.0.0.1:8841/ ]]
-    coproc VIEW { exec build/web-test "$dir" --wide-viewer; }
+    coproc VIEW { exec build/web-test "$dir" "$layout-viewer"; }
     viewer=$VIEW_PID
     exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"
     dd iflag=fullblock bs=32 count=1 status=none <&6 >&7
@@ -77,7 +85,9 @@ stop() {
     printf '\n' >&9
     wait "$server"
     exec 9>&-
-    printf '\0\033\1\033' | build/seat --wide attach "$dir" >/dev/null
+    local close='\0\033\1\033'
+    if [[ $mode == panels ]]; then close='\0\033'; fi
+    printf '%b' "$close" | build/seat "$layout" attach "$dir" >/dev/null
     wait "$seat"
     if [[ $mode == tunnel ]]; then
         wait "$exporter"
@@ -88,6 +98,7 @@ stop() {
 }
 expect_frame() {
     local path="$left-$1.ppm" actual
+    if [[ $mode == panels ]]; then path="panels-$1.ppm"; fi
     for _ in {1..32}; do
         printf '\0' >&7
         if ! timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"; then
@@ -175,6 +186,13 @@ for left in x86_64 aarch64; do
     fi
     start
     expect_frame empty
+    if [[ $mode == panels ]]; then
+        exercise_panels
+        stop
+        build/dirunit Workspace "$volume"
+        echo "workspace $left + $right passed (stacking, drag, clip, cancel, reconnect, edit, save)"
+        continue
+    fi
     if [[ $mode == shortcuts ]]; then exercise_scroll; fi
     text 0 $'東京の予定\n午後三時に出発'
     expect_frame draft
@@ -243,4 +261,4 @@ for left in x86_64 aarch64; do
     build/dirunit "$volume"
     echo "folio $mode $left + $right passed (updates, selection, conflict, two documents, restart)"
 done
-(cd build/folio-check && sha256sum -c --quiet ../../tests/folio/frames.sha256)
+(cd build/folio-check && sha256sum -c --quiet "../../$checks")

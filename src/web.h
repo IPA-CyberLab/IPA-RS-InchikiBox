@@ -94,6 +94,8 @@ static void response(Connection *p, const char *status, const char *mime, Slice 
         append_header(p, "\r\n");
     }
     if (p == watcher) {
+        if (workspace)
+            append_header(p, "X-Seat-Layout: workspace\r\n");
         append_header(p, "X-Seat-View: ");
         append_header(p, auth.view);
         append_header(p, "\r\n");

@@ -141,8 +141,10 @@ void boot(long *args) {
     int volume_child = count == 3 && same_option((char *)files[0], "--volume-child");
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
     device_mode = count == 3 && same_option((char *)files[0], "--device");
+    workspace = count == 3 && same_option((char *)files[0], "--workspace");
     row_stream = count == 3 && same_option((char *)files[0], "--desktop-rows");
-    wide_screen = row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
+    wide_screen =
+        workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
     if (installed && !desktop && count != 1)
         fail("--installed needs one PE or a desktop", count);
@@ -161,7 +163,8 @@ void boot(long *args) {
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
              "{[--dynamic] a.exe [lib.dll ...] | --installed a.exe | "
-             "--session|--child|[--interactive] [--installed] --desktop[-wide]|--volume-child "
+             "--session|--child|[--interactive] [--installed] "
+             "--desktop[-wide]|--workspace|--volume-child "
              "a.exe b.exe | "
              "--device a.exe d.sys | --service [NAME] a.exe b.exe}",
              0);

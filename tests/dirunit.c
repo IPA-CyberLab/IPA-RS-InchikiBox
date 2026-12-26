@@ -161,6 +161,12 @@ static void verify_notes(const char *path, unsigned round) {
         return;
     }
     CHECK(file_count == (round == 1 || round == 2 ? 2u : 3u) && disk_directory(&(Name){u"文机"}));
+    if (round == 5) {
+        static const u16 text[] = u"\ufeff出発の予定\r\n上野駅で集合";
+        note((Name){u"文机\\メモ01.txt"}, text, sizeof text - 2);
+        note((Name){u"文机\\メモ02.txt"}, text, sizeof text - 2);
+        return;
+    }
     if (round == 3) {
         static const u16 *const phrases[] = {u"日本語A", u"東京B。"};
         u16 expected[961] = {0xfeff};
@@ -201,6 +207,8 @@ void boot(long *args) {
         toggle_padding((const char *)args[3]);
     else if (args[0] == 3 && *(char *)args[2] == 'l')
         verify_notes((const char *)args[3], 3);
+    else if (args[0] == 3 && *(char *)args[2] == 'W')
+        verify_notes((const char *)args[3], 5);
     else if (args[0] == 3 && *(char *)args[2] == 'E')
         verify_notes((const char *)args[3], 4);
     else if (args[0] == 3 && (*(char *)args[2] == '1' || *(char *)args[2] == '2'))

@@ -69,11 +69,12 @@
         <canvas id="display" width="320" height="96" tabindex="0" aria-label="ゲストの画面。クリックして入力先を選択"></canvas>
       </div>
       <div class="control">
-        <div class="group" aria-label="キーの入力先" role="group">
+        <div id="slot-controls" class="group" aria-label="キーの入力先" role="group">
           <span>入力先</span>
           <button data-slot="0" aria-pressed="true">左</button>
           <button data-slot="1" aria-pressed="false">右</button>
         </div>
+        <span id="focus-guide" hidden>クリックした窓に入力します。見出しをドラッグして移動、右クリックで元の位置に戻せます。</span>
         <div class="group" aria-label="日本語入力" role="group">
           <button data-key="117">ひらがな</button>
           <button data-key="118">カタカナ</button>

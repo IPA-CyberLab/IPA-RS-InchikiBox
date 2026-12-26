@@ -271,6 +271,8 @@ static void handle_request(unsigned i) {
     // as well as calls, independently of existing text and file accounting.
     if (m->op == BlitRead || m->op == BlitWrite)
         cost = 1 + (m->n + 255) / 256;
+    if (workspace && (m->op == MovePopup || m->op == Present))
+        cost += 256;
     if (!m->op || m->op > Key || !debit(&c->budget, cost))
         fail("IPC request", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
@@ -341,6 +343,7 @@ static void handle_request(unsigned i) {
     if (m->op == Key) {
         if (m->n || m->b > 2 || m->inherit)
             fail("invalid message wait", i);
+        button_done(i);
         m->a = 0;
         m->value = 0;
         return;
@@ -435,6 +438,8 @@ static _Noreturn void broker(void) {
     pipe_store = &store->streams;
     section_store = &store->pages;
     frames = &store->pixels;
+    if (workspace)
+        workspace_setup();
     if (row_stream)
         row_packet = reserve(RowLimit);
     if (state_path)
@@ -501,7 +506,7 @@ static _Noreturn void broker(void) {
                 service_waiters(i, &limit, &input);
             if (c->pending.op == Key) {
                 if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i) &&
-                    !window_pending(i)) {
+                    !window_pending(i) && !wait_for_button(&limit)) {
                     struct pollfd probe = {0, 1, 0};
                     long zero[2] = {0, 0};
                     long n = call(Poll, &probe, 1, zero);
@@ -548,6 +553,8 @@ static _Noreturn void broker(void) {
             if (grant.deadline < limit)
                 limit = grant.deadline;
         }
+        if (input >= 0 && wait_for_button(&limit))
+            input = -1;
         p[clients] = (struct pollfd){input < 0 ? -1 : 0, 1, 0};
         long ts[2], *timeout = 0;
         if (limit != ~0ul) {

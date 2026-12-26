@@ -141,3 +141,24 @@ build/seat --wide web "$dir" 8841
 [UI Events、2026-02-21 作業草案](https://www.w3.org/TR/uievents/) の KeyboardEvent と WheelEvent を使います。画面にフォーカスがある間だけ、トラックパッドの縦移動を左右別に累積し、1 イベントで最大 1 目盛り送ります。ズーム操作中のホイールは転送しません。ポインターの動作 8 が上、9 が下です。キーの組み合わせは先頭を左 0xd0、右 0xd1 とし、2 バイト目は Shift が 1、Ctrl が 2 のビット和、3 バイト目が仮想キー、4 バイト目は 0 です。連続したマウス移動の間引きにキーは含めません。
 
 `tools/host && tools/unit && tests/key-input && tests/folio-ui shortcuts` で再現できます。短い入力列を含む画面のハッシュに加え、14 行の文書をスクロールし、全選択して相手側に切り取りと貼り付けをした後のスクロールバーの画素を確認します。
+
+### 重なる窓で文机を操作する
+
+[起動](#起動) の手順 1 で次を使います。手順 2 と 3 は同じです。`serve` と `web` の両方に `--workspace` を指定します。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/session.ibs"
+build/seat --workspace --interactive serve "$dir" build/inchiki \
+  tests/panels/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/session.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 奥にある x64 の窓をクリックして手前に出します。見出しのアプリ名をドラッグして移動できます。見出しを右クリックすると初期位置に戻ります。ドラッグ中に切断した場合は操作開始時の位置に戻ります。
+2. 日本語の本文を入力し、Ctrl+S で保存します。ARM64 の窓にある文書名をクリックするともう一方のプロセスで同じファイルが開きます。上記のキー操作も使えます。画面の拡大と入力先は独立です。
+3. 終了時は各窓で保存してから「終了」を押します。接続を閉じたあとサーバー側で `wait "$relay"` を実行します。同じ保存先を再利用する場合は `--create-state` の行を省きます。文書は残り、窓の位置は初期値に戻ります。
+
+[2 本の固定 PE](../tests/panels/SHA256SUMS) は `tools/folio-probe panels` で生成。表示接続の応答ヘッダー `X-Seat-Layout: workspace` でブラウザーに可動モードを通知します。左右の入力先ボタンは隠れ、最後にクリックした窓にキーと確定文字が届きます。実際の送信先は仲介側が判定します。
