@@ -577,7 +577,7 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 2026-12-26 に確認した Windows 11 向け Win32 仕様。[GetSystemMetrics](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmetrics) のモニターは 1 台で、`--workspace` では 1024×384 画素。原点は左上。デスクトップと各アプリの座標の変換には [ClientToScreen](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clienttoscreen) などを使う。
 
 - [合成処理](../src/workspace.h) は各アプリの確定済み画像だけを Z 順の後ろから重ねる。移動時には以前の画面に直接書き足さず、背景から合成し直す。負の座標や右端、下端で切り取り、影はゲストの描画領域と分離する。可動モードに限り RGB 2 枚分を追加で確保。
-- ボタンを押すとヒットした窓を前面へ移動し、キー入力先を決める。移動中に [SetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture) を使うかは各 PE が決める。[ReleaseCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasecapture) と切断時の解除に対応。押下、解放、中断を渡した直後の後続入力は同じ窓の次のメッセージ要求まで保留する。先頭から最長 100 ms で期限切れにし、応答しない相手が入力を占有できないようにする。この時間は本実装の方針。期限後の遅い処理では捕捉が間に合わない可能性がある。
+- ボタンを押すとヒットした窓を前面へ移動し、キー入力先を決める。移動中に [SetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture) を使うかは各 PE が決める。[ReleaseCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasecapture) と切断時の解除に対応。押下、解放、中断を渡した直後の後続入力は同じ窓の次のメッセージ要求まで保留する。待ち時間は 100 ms とし、応答しない相手が入力を占有できないようにする。ただし押下を根拠とした前面切替で仲介側が同期的に合成・出力する 1 画面の時間は除く。操作の許可は 1 回で消費し、追加の描画では期限を延ばさない。この時間は本実装の方針。期限後の遅い処理では捕捉が間に合わない可能性がある。
 - 通常の枠、子ウィンドウ、常に最前面の窓、透過、複数モニター、DPI 変更、Windows のシェルは未実装。各プロセス内で 1 個のポップアップ、最大 512×384。`HWND_TOP` と `HWND_BOTTOM` の順序に対応。Linux の実デスクトップや同じホストの別のセッションへは入力しない。
 
 ### 入力スレッドとフォーカス

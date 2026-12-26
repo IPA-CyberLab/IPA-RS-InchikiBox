@@ -276,8 +276,16 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         select_foreground(owner);
         if (popup_top != owner) {
             popup_top = owner;
-            if (workspace && presented[owner])
+            if (workspace && presented[owner]) {
+                // A click consumes the one-shot grant above. The worker
+                // cannot call SetCapture until this synchronous foreground
+                // change returns. Exclude just this broker-side frame from
+                // its budget, never subsequent redraws requested by a client.
+                u64 start = m->a ? monotonic() : 0;
                 send_workspace();
+                if (m->a)
+                    button_wait.until += monotonic() - start;
+            }
         }
         m->value = 1;
         return 0;

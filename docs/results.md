@@ -526,6 +526,8 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 
 [自作 PE](../tests/mousefocus/client.c) で `MA_NOACTIVATEANDEAT`、`MA_NOACTIVATE`、`MA_ACTIVATEANDEAT`、`MA_ACTIVATE` の順に応答し、前面、フォーカス、押下と解放の数を検査した。フォーカスを外した状態の A がシステム文字になり、戻した後の B が通常キーになることも確認した。[tests/mouse-activation](../tests/mouse-activation) はゲスト自身が描く画素を待って次の入力を送る。手元で起動順 2 種類を 5 回ずつ完走。実マウスや日本語版参照機の試験は未実施。
 
+手元の `9e92ac2` では [行差分の試験](../tests/rowstream) が前面切替後の 5 枚目を待って 2 回停止した。押下で生じた 4 枚目のヘッダー直後に受信を 250 ms 遅らせて再現した。出力の完了前は押下した窓が SetCapture を呼べず、移動先の窓に入力が届いていた。前面切替の同期出力を待ち時間から外した後、同じ遅延で 4 回連続して 9 枚目まで通過した。`tests/folio-ui panels` の両方の起動順と `mailbox` の期限・再使用拒否も確認した。
+
 ### NT 文字列、整数、UTF-8 と日本語
 
 [6070428 の Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51992651100) と [77fda9f の不正列の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51993051866) で Windows Server 2025 x64 26100.34034 と Windows 11 ARM64 26200.10251 の英語環境から同じ記録を取得。[長さと比較](../tests/rtlstrings)、[数値](../tests/rtlnums)、[バッファ](../tests/rtlcodes)、[UTF 変換](../tests/rtlutf)、[不正列 23 例](../tests/rtlbad) の結果は、手元の Linux x86-64 環境で両 PE とも全ワードが一致した。

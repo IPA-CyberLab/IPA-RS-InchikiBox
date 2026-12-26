@@ -13,6 +13,9 @@ receive() {
     [[ $magic == $((0x31524249)) && $seq == "$1" ]]
     if [[ $layout == workspace ]]; then
         ((slot==2 && size>=16 && size<=1181200))
+        # Block the broker's foreground frame longer than the 100 ms
+        # guest input budget. Motion still belongs to the capturing window.
+        if ((seq==4)); then sleep 0.25; fi
     else
         ((slot<=1 && size>=16 && size<=591376))
     fi
