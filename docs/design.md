@@ -29,7 +29,7 @@
 
 Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のアーキテクチャ検査とFD別許可リストを使用。子は専用パイプでのread/writeとexit、親はさらに標準I/O、wait4、clock_gettime、[ppoll](https://man7.org/linux/man-pages/man2/ppoll.2.html)。親側の制限が済むと各子へ通知し、各子は自身のno_new_privsとフィルタ設定、拒否検査と通知の受領後にロードする。CPUは各プロセス2秒、仮想空間32 MiB、ゲスト100万ステップ、要求総量64 KiB。入力待ちの壁時計上限は試験側のtimeoutとPod期限で別途制御する。CLI単体は入力を閉じない限り待ち続け得る。[Linux 6.8 x86-64 stat](https://github.com/torvalds/linux/blob/v6.8/arch/x86/include/uapi/asm/stat.h) と [asm-generic stat](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/stat.h) の64ビット配置だけを使用する。
 
-未実装の保護は顧客別の永続領域、IPC名前空間・共有メモリの相互拒否、接続認証、秘密情報分離、監査、DoSとサイドチャネル対策。カーネルの脆弱性やブローカーのバグは脅威として残る。特権Podやホストへのドライバーロードを許可しない。
+未実装の保護は顧客と永続領域の対応付け・認可、IPC名前空間・共有メモリの相互拒否、接続認証、秘密情報分離、監査、DoSとサイドチャネル対策。カーネルの脆弱性やブローカーのバグは脅威として残る。特権Podやホストへのドライバーロードを許可しない。
 
 ## 次の最小課題
 
@@ -80,4 +80,12 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 ローマ字入力は最大 64 キー、独自の対応表と 21 語の辞書による完全一致変換。ひらがな・カタカナ・変換候補の切り替え、取り消し、確定を扱う。学習、文節分割、予測、TSF、複数文脈、修飾キー、JIS 実機のキー配置や純正 IME の辞書・挙動との一致は未検証。純正辞書の同梱は行わない。
 
-[メモ](../tests/editor/note.c) の双方が入力結果を読み、UTF-16LE の「手帳.txt」と CF_UNICODETEXT を介してやり取りする。[操作試験](../tests/notepad) で左右を入れ替えた各 12 画面を固定ハッシュと照合する。正常終了しても ARM64 の確定処理だけが抜ける不具合が見つかった。TBZ/TBNZ のビット番号の下位 5 ビットを命令の 23〜19 ビットから読むよう修正し、[全ビット位置の分岐試験](../tests/bits.c) を追加した。画面ハッシュは独自実装の回帰検出用であり、対象 Windows での比較は未実施。
+[メモ](../tests/editor/note.c) の双方が入力結果を読み、UTF-16LE の「手帳.txt」と CF_UNICODETEXT を介してやり取りする。[操作試験](../tests/notepad) で左右を入れ替えた各 13 画面を固定ハッシュと照合する。正常終了しても ARM64 の確定処理だけが抜ける不具合が見つかった。TBZ/TBNZ のビット番号の下位 5 ビットを命令の 23〜19 ビットから読むよう修正し、[全ビット位置の分岐試験](../tests/bits.c) を追加した。画面ハッシュは独自実装の回帰検出用であり、対象 Windows での比較は未実施。
+
+## 明示的なセッション保存先
+
+2026-12-26 確認。Linux x86-64 と AArch64 の [open(2)](https://man7.org/linux/man-pages/man2/open.2.html)、[flock(2)](https://man7.org/linux/man-pages/man2/flock.2.html)、[pread・pwrite](https://man7.org/linux/man-pages/man2/pread.2.html)、[fdatasync](https://man7.org/linux/man-pages/man2/fsync.2.html)、[seccomp BPF](https://docs.kernel.org/userspace-api/seccomp_filter.html) を使う。起動側が専用のローカル領域を管理する前提。明示したファイル以外へは仮想名を解決しない。作成専用モードは O_EXCL を使う。利用時はすべての子を分離した後に親が開き、所有者・モード 0600・通常ファイル・単一リンク・長さと排他ロックを確認する。末尾のリンクを拒否し、上位ディレクトリは信頼する管理者が固定する。フィルター設定後は保存先の FD に限り親の pread64・pwrite64・fdatasync を追加で許可する。保存先の内容を解釈するのはフィルター設定後の親だけである。
+
+[非同期でないファイルの FlushFileBuffers](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers) は書込権限を検査する。対象は仮想ファイルのみ。成功したハンドルのクローズ、明示フラッシュ、最終プロセス終了時に保留中の変更をまとめて書く。I/O 障害は診断停止。指定がないセッションのファイルはメモリ内に限る。ハンドル、クリップボード、IME 状態、画面、イベントを保存しない。
+
+独自形式 v1 は 128 KiB × 2。世代、使用長、CRC32、件数、UTF-16LE 名と内容を明示した幅で格納する。非アクティブ側の世代を無効にして同期し、本体と検査値を同期し、最後に世代を確定して同期する。読み込み時は最新の確定済み世代を検査し、破損、重複、上限超過を拒否する。CRC は偶発的な誤りの検出用。認証、保管時暗号化、古い世代の消去、分散ロック、電源断後の復旧保証はない。作成したディレクトリエントリの永続化とバックアップは運用側で設計する。共有ストレージや複数顧客での運用は未検証。

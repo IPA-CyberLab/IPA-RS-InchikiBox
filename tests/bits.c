@@ -27,6 +27,23 @@ void boot(void) {
     exe.bytes = code;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
+    reg[1] = 0xabcd1234567890fful;
+    carry = 1;
+    one(0x7fb1, 2); // mov cl,0x7f
+    CHECK(reg[1] == 0xabcd12345678907ful && carry);
+    one(0xc1fe, 2); // inc cl
+    CHECK(reg[1] == 0xabcd123456789080ul && overflow && negative && carry);
+    one(0xffb5, 2); // mov ch,0xff without REX
+    one(0xc5fe, 2); // inc ch
+    CHECK(reg[1] == 0xabcd123456780080ul && zero && !overflow && carry);
+    reg[5] = 0xa000;
+    one(0x80b540, 3); // REX selects bpl
+    one(0xcdfe40, 3); // dec bpl
+    CHECK(reg[5] == 0xa07f && overflow && !negative && carry);
+    one(0x37b541, 3); // mov r13b,0x37
+    CHECK(reg[13] == 0x37);
+    one(0xe988, 2); // mov cl,ch
+    CHECK(reg[1] == 0xabcd123456780000ul);
     reg[3] = 0x80800;
     one(0x0808c3f766ul, 5); // test bx,0x808
     CHECK(!zero && !carry && !negative && !overflow && reg[3] == 0x80800);

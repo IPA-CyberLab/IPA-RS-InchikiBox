@@ -2,6 +2,7 @@
 // broker never own the listener. Transport beyond this endpoint is external.
 #include "seat_io.h"
 static u8 latest[FrameSize], incoming[FrameSize], sending[FrameSize];
+static char *state_file;
 static long start(char **args, int *keys, int *pixels) {
     int in[2], out[2];
     if (call(Pipe2, in, Cloexec, 0) || call(Pipe2, out, Cloexec, 0))
@@ -13,10 +14,21 @@ static long start(char **args, int *keys, int *pixels) {
         bound = -1;
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
-        char *argv[] = {args[0], "--desktop", args[1], args[2], 0};
-        char *with_font[] = {args[0], "--font", args[3], "--desktop", args[1], args[2], 0};
+        char *argv[9] = {args[0]};
+        unsigned at = 1;
+        if (state_file) {
+            argv[at++] = "--state";
+            argv[at++] = state_file;
+        }
+        if (args[3]) {
+            argv[at++] = "--font";
+            argv[at++] = args[3];
+        }
+        argv[at++] = "--desktop";
+        argv[at++] = args[1];
+        argv[at] = args[2];
         char *env[] = {0};
-        call(Exec, argv[0], args[3] ? with_font : argv, env);
+        call(Exec, argv[0], argv, env);
         die("exec desktop");
     }
     call(Close, in[0], 0, 0);
@@ -233,11 +245,17 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
 }
 void boot(long *a) {
     char **argv = (char **)(a + 1);
-    int serve = (a[0] == 6 || a[0] == 7) && equal(argv[1], "serve");
+    long argc = a[0];
+    if ((argc == 8 || argc == 9) && equal(argv[1], "serve") && equal(argv[argc - 2], "--state")) {
+        state_file = argv[argc - 1];
+        argc -= 2;
+        argv[argc] = 0;
+    }
+    int serve = (argc == 6 || argc == 7) && equal(argv[1], "serve");
     int ascii = a[0] == 3 && equal(argv[1], "terminal");
     int once = a[0] == 3 && equal(argv[1], "snapshot");
     if (!serve && !ascii && !once && !(a[0] == 3 && equal(argv[1], "attach")))
-        die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] | seat "
+        die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] | seat "
             "terminal|snapshot|attach "
             "DIR");
     if (call(Prctl, 38, 1, 0) || call(Umask, 077, 0, 0) < 0)

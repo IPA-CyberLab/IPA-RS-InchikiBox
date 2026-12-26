@@ -8,7 +8,7 @@ cleanup() {
     local pid
     for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || true; done
     for f in "$tmp/frame" "$tmp/original" "$tmp/changed" "$tmp/error" "$tmp/tty" \
-             "$first/display" "$second/display" "$tmp/symlink"; do
+             "$first/display" "$second/display" "$tmp/symlink" "$tmp/state"; do
         if [[ -e $f || -L $f ]]; then unlink "$f"; fi
     done
     rmdir "$first" "$second" "$tmp"
@@ -66,7 +66,10 @@ wait "$b"
 [[ ! -e $first/display && ! -e $second/display ]]
 
 # Reattach in the middle of a conversion, without retyping the reading.
-build/seat serve "$first" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB16.ibf &
+build/inchiki --create-state "$tmp/state"
+notes=(build/seat serve "$first" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB16.ibf
+       --state "$tmp/state")
+"${notes[@]}" &
 a=$!
 await_note() {
     local hash
@@ -85,6 +88,10 @@ enter() {
     printf '%s\nq\n' "$1" | build/seat terminal "$first" >"$tmp/tty"
 }
 await_note initial
+if build/inchiki --state "$tmp/state" tests/volume/aarch64.exe >"$tmp/tty" 2>"$tmp/error"; then
+    exit 1
+fi
+grep -Fq 'state busy' "$tmp/error"
 enter '1#'
 await_note absent
 enter '0nihongo '
@@ -115,6 +122,15 @@ exec 6<&- 7>&-
 await_note saved
 enter '1#'
 await_note file
+printf '0!\n1!\n' | build/seat terminal "$first" >/dev/null
+wait "$a"
+[[ ! -e $first/display ]]
+# This is a new relay, broker and two new workers. Only the file survives.
+"${notes[@]}" &
+a=$!
+await_note initial
+printf '0#\n1#\nq\n' | build/seat terminal "$first" >/dev/null
+await_note both
 printf '0!\n1!\n' | build/seat terminal "$first" >/dev/null
 wait "$a"
 [[ ! -e $first/display ]]

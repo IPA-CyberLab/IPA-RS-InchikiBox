@@ -20,6 +20,7 @@ timeout 30 tests/shared
 timeout 30 tests/desktop
 timeout 15 tests/render
 timeout 45 tests/notepad
+timeout 20 tests/persistence
 timeout 30 tests/reconnect
 tools/profile | tee build/profile.tsv
 timeout 20 tests/isolation

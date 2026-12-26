@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/volume && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+volume=$tmp/visits
+check() {
+    local path=$1 arch=$2 expected=$3
+    local opts=()
+    if [[ $path != scratch ]]; then opts=(--state "$path"); fi
+    build/inchiki "${opts[@]}" "tests/volume/$arch.exe" >"$tmp/out"
+    [[ $(stat -c %s "$tmp/out") == 1 && $(od -An -tu1 "$tmp/out" | tr -d ' ') == "$expected" ]]
+}
+reject() {
+    local message=$1 status=0
+    shift
+    build/inchiki "$@" >"$tmp/out" 2>"$tmp/err" || status=$?
+    if [[ $status != 255 || -s $tmp/out ]] || ! grep -Fq "$message" "$tmp/err"; then
+        cat "$tmp/err" >&2
+        echo "expected refusal $message (got $status)" >&2
+        exit 1
+    fi
+}
+build/inchiki --create-state "$volume"
+[[ $(stat -c '%s-%a' "$volume") == 262144-600 ]]
+check "$volume" aarch64 1
+check "$volume" x86_64 2
+reject 'cannot create new state' --create-state "$volume"
+check "$volume" aarch64 3
+for arch in x86_64 aarch64; do check scratch "$arch" 1; done
+build/inchiki --create-state "$tmp/other"
+check "$tmp/other" x86_64 1
+check "$volume" x86_64 4
+check "$tmp/other" aarch64 2
+pe=tests/volume/aarch64.exe
+ln -s "$volume" "$tmp/link"
+reject 'open state' --state "$tmp/link" "$pe"
+ln "$volume" "$tmp/hard"
+reject 'one link' --state "$volume" "$pe"
+unlink "$tmp/hard"
+chmod 640 "$volume"
+reject 'private owned' --state "$volume" "$pe"
+chmod 600 "$volume"
+: >"$tmp/small"
+reject 'state length' --state "$tmp/small" "$pe"
+cp "$volume" "$tmp/broken"
+printf X | dd of="$tmp/broken" bs=1 count=1 conv=notrunc status=none
+reject 'state signature' --state "$tmp/broken" "$pe"
+# The latest committed generation (5) is in slot 0. Simulate damage
+# to its file name, then a power loss before publishing slot 1.
+cp "$volume" "$tmp/broken"
+printf x | dd of="$tmp/broken" bs=1 seek=36 conv=notrunc status=none
+reject 'damaged state' --state "$tmp/broken" "$pe"
+dd if=/dev/zero of="$volume" bs=1 count=8 seek=131080 conv=notrunc status=none
+printf x | dd of="$volume" bs=1 seek=131108 conv=notrunc status=none
+check "$volume" aarch64 5
+check "$volume" x86_64 6

@@ -29,7 +29,19 @@ static Operand modrm(unsigned byte, unsigned rex) {
         dst.addr += sext(fetch(4), 32);
     return dst;
 }
+// Internal operands 16..19 are AH, CH, DH and BH. They do not alias
+// SPL, BPL, SIL or DIL when even an otherwise empty REX is present.
+static unsigned byte_reg(unsigned id, unsigned rex) {
+    return !rex && id >= 4 ? id + 12 : id;
+}
+static u64 getreg(unsigned id, unsigned w) {
+    return id >= 16 ? (reg[id - 16] >> 8) & 255 : reg[id] & mask(w);
+}
 static void setreg(unsigned id, unsigned w, u64 x) {
+    if (id >= 16) {
+        reg[id - 16] = (reg[id - 16] & ~0xff00ul) | ((x & 255) << 8);
+        return;
+    }
     reg[id] = (w < 4 ? (reg[id] & ~mask(w)) : 0) | (x & mask(w));
 }
 static void put(Operand dst, unsigned w, u64 x) {
@@ -71,6 +83,10 @@ static void step_x64(void) {
         u64 x = load(reg[4], 8);
         reg[4] += 8;
         reg[id] = x;
+        return;
+    }
+    if (op >= 0xb0 && op <= 0xb7) {
+        setreg(byte_reg(id, rex), 1, fetch(1));
         return;
     }
     if (op >= 0xb8 && op <= 0xbf) {
@@ -129,6 +145,7 @@ static void step_x64(void) {
         case 0xd1:
         case 0x1ba:
         case 0xf7:
+        case 0xfe:
         case 0xff:
         case 0x157:
         case 0x111:
@@ -161,15 +178,16 @@ static void step_x64(void) {
         return;
     }
     int setcc = (op & ~15u) == 0x190;
-    if (op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a || op == 0xc6 || setcc)
+    if (op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a || op == 0xc6 ||
+        op == 0xfe || setcc)
         w = 1;
-    if (!rex && ((w == 1 || op == 0x1b6) && !dst.memory && dst.id >= 4))
-        fail("unsupported high byte", op);
-    if (!rex && (op == 0x3a || op == 0x84 || op == 0x88 || op == 0x8a) && src >= 4)
-        fail("high byte source", op);
+    if ((w == 1 || op == 0x1b6) && !dst.memory)
+        dst.id = byte_reg(dst.id, rex);
+    if (op == 0x3a || op == 0x84 || op == 0x88 || op == 0x8a)
+        src = byte_reg(src, rex);
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
-    u64 rhs = reg[src];
+    u64 rhs = getreg(src, w);
     if (op == 0xc6)
         rhs = fetch(1);
     int group = op == 0x80 || op == 0x81 || op == 0x83;
@@ -194,7 +212,7 @@ static void step_x64(void) {
         return;
     }
     unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
-    u64 lhs = dst.memory ? load(dst.addr, width) : reg[dst.id] & mask(width);
+    u64 lhs = dst.memory ? load(dst.addr, width) : getreg(dst.id, width);
     if (op == 0xf7 && ext == 0) {
         arithmetic(lhs & rhs, 0, w, 0, 1);
         return;
@@ -231,7 +249,7 @@ static void step_x64(void) {
         pc = lhs;
         return;
     }
-    if (op == 0xff && ext <= 1) {
+    if ((op == 0xff || op == 0xfe) && ext <= 1) {
         int old = carry;
         put(dst, w, arithmetic(lhs, 1, w, ext, 1));
         carry = old;

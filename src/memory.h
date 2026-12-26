@@ -16,16 +16,7 @@ static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
 static int arm;
 static u8 vectors[32][16];
-static u64 decode(const u8 *p, unsigned n) {
-    u64 x = 0;
-    for (unsigned i = 0; i < n; i++)
-        x |= (u64)p[i] << (8 * i);
-    return x;
-}
-static void encode(u8 *p, unsigned n, u64 x) {
-    for (unsigned i = 0; i < n; i++)
-        p[i] = x >> (8 * i);
-}
+#include "encoding.h"
 static u8 *access_at(u64 addr, u64 n, int mode) {
     u64 off = addr - STACK;
     if (!(mode & X) && off < StackSize && n <= StackSize - off)

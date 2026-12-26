@@ -55,6 +55,7 @@ static void hex(u64 x) {
     say(buf);
 }
 static _Noreturn void fail(const char *s, u64 x);
+#include "state.h"
 static void restrict_syscalls(void) {
     struct filter {
         u16 code;
@@ -86,6 +87,9 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Read, worker ? in : 0),
         ALLOW_FD(Write, worker ? out : 1),
         ALLOW_FD(Write, worker ? out : 2),
+        ALLOW_FD(state_fd < 0 || worker ? Exit : Pread, state_fd),
+        ALLOW_FD(state_fd < 0 || worker ? Exit : Pwrite, state_fd),
+        ALLOW_FD(state_fd < 0 || worker ? Exit : DataSync, state_fd),
         {21, 0, 1, worker ? Exit : Wait4},
         {6, 0, 0, 0x7fff0000},
         {6, 0, 0, 0x50001}};
@@ -98,7 +102,9 @@ static void restrict_syscalls(void) {
         fail("seccomp setup", worker);
     if (sys(Map, 0, 4096, 3, 0x22, -1) != -1 || call(Socket, 2, 1, 0) != -1 ||
         call(OpenAt, -100, "/", 0) != -1 || call(Clone, -1, 0, 0) != -1 ||
-        call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1)
+        call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1 ||
+        call(Pread, in, 0, 0) != -1 || call(Pwrite, out, 0, 0) != -1 ||
+        call(DataSync, out, 0, 0) != -1)
         fail("seccomp self-test", worker);
 }
 #include "display.h"
@@ -168,8 +174,11 @@ static void handle_request(unsigned i) {
     if (desktop && (m->op == Input || m->op == Output))
         fail("desktop owns stdio", i);
     if (m->op >= OpenDisk) {
-        if (object_request(i, m, m->op == Wait ? monotonic() : 0))
+        if (object_request(i, m, m->op == Wait ? monotonic() : 0)) {
+            if ((m->op == CloseObject || m->op == FlushDisk) && m->value)
+                state_save();
             respond(c);
+        }
         return;
     }
     if (!m->n || m->n > Chunk)
@@ -193,7 +202,10 @@ static _Noreturn void broker(void) {
         call(Close, channels[i].request[1], 0, 0);
         call(Close, channels[i].reply[0], 0, 0);
     }
+    if (state_path)
+        state_open(state_path, 0);
     restrict_syscalls();
+    state_load();
     validate_font();
     for (unsigned i = 0; i < clients; i++)
         if (!exact(Write, channels[i].reply[1], "!", 1))
@@ -279,6 +291,7 @@ static _Noreturn void broker(void) {
                 }
             }
     }
+    state_save();
     quit(result[0] ? result[0] : result[1]);
 }
 static unsigned isolate(unsigned count) {

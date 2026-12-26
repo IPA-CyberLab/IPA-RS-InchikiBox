@@ -16,6 +16,7 @@ enum {
     CloseObject,
     ReadDisk,
     WriteDisk,
+    FlushDisk,
     OpenEvent,
     Signal,
     Reset,
@@ -63,6 +64,7 @@ typedef struct {
     u32 cursor, rights, share;
 } Handle;
 static MemoryFile files[FileCount];
+static int state_dirty;
 static unsigned file_count, opens[Clients];
 static Handle handles[Clients][OpenCount];
 static Event events[EventCount];
@@ -155,6 +157,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     }
     if (mode == 2) {
         f->length = 0;
+        state_dirty = 1;
         msg->error = exists ? 183 : 0;
     }
     o->file = f;
@@ -232,6 +235,7 @@ static void disk_io(Handle *o, Message *msg) {
             f->bytes[pos + i] = msg->data[i];
         if (pos + n > f->length)
             f->length = pos + n;
+        state_dirty = 1;
     }
     o->cursor += n;
     msg->n = n;
@@ -263,7 +267,14 @@ static int object_request(unsigned owner, Message *msg, u64 now) {
     }
     msg->value = 0;
     msg->n = 0;
-    if (o && msg->op == CloseObject) {
+    if (msg->op == FlushDisk) {
+        if (!o || !o->file)
+            msg->error = 6;
+        else if (!(o->rights & 2))
+            msg->error = 5;
+        else
+            msg->value = 1;
+    } else if (o && msg->op == CloseObject) {
         release(o);
         msg->value = 1;
     } else if (!o || !o->event) {

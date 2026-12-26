@@ -72,18 +72,26 @@ static int same_option(const char *a, const char *b) {
 void boot(long *args) {
     long count = args[0] - 1;
     long *files = args + 2;
-    if (count >= 3 && same_option((char *)files[0], "--font")) {
-        Blob font = {0};
-        read_blob(&font, 0, files[1]);
-        font_data = font.data;
-        font_length = font.used;
+    if (count == 2 && same_option((char *)files[0], "--create-state"))
+        create_state((const char *)files[1]);
+    while (count >= 3) {
+        if (same_option((char *)files[0], "--font") && !font_data) {
+            Blob font = {0};
+            read_blob(&font, 0, files[1]);
+            font_data = font.data;
+            font_length = font.used;
+        } else if (same_option((char *)files[0], "--state") && !state_path) {
+            state_path = (const char *)files[1];
+        } else
+            break;
         count -= 2;
         files += 2;
     }
     desktop = count == 3 && same_option((char *)files[0], "--desktop");
     int pair = desktop || (count == 3 && same_option((char *)files[0], "--session"));
     if (!pair && count != 1 && count != 2)
-        fail("usage: inchiki [--font font.ibf] program.exe [library.dll] | --session a.exe b.exe | "
+        fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
+             "program.exe [library.dll] | --session a.exe b.exe | "
              "--desktop a.exe b.exe",
              0);
     read_blob(&program, &exe, files[pair ? 1 : 0]);

@@ -124,3 +124,13 @@ build/seat serve "$dir" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB
 | `0katakana&` → `0^` | カタカナに変換して、ひらがなに戻す |
 | `0<` または `0!` | 左で1文字削除、または変換を取り消す。未変換の文字がなければ `!` は終了 |
 | `q` | 変換中でも切断でき、接続し直して確定できる |
+
+### 終了後にファイルを読み戻す
+
+```bash
+dir=$(mktemp -d)
+build/inchiki --create-state "$dir/session.ibs"
+build/seat serve "$dir" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/session.ibs"
+```
+
+最初の起動で左に `0nihongo /@` を送り、保存表示を確認したら両方を閉じます。同じ `serve` 行だけを再実行し、接続し直して `1#` で読み戻せます。`--state` 省略時は終了とともにファイルも消えます。保存先は管理者が所有する専用ディレクトリに置いてください。形式、上限と未対応の保護は[設計書](docs/design.md#明示的なセッション保存先)に記載しています。自動試験は `tests/persistence` と `tests/reconnect` です。

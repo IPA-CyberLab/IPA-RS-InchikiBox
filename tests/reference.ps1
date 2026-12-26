@@ -19,10 +19,10 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','nls','tls','gui','alloc','text') {
+foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -eq "file") { $folder = "tests/file"
+    if ($opt -in "file","volume") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
     if ($opt -in 'nls','tls','gui','alloc','text') {
@@ -46,6 +46,33 @@ foreach ($opt in '0','z','file','nls','tls','gui','alloc','text') {
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
             if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }
             Write-Host "$guest $opt $hash passed"
+            continue
+        }
+        if ($opt -eq 'volume') {
+            $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-')
+            try {
+                foreach ($visit in 1..4) {
+                    $p = [Diagnostics.Process]::new()
+                    $p.StartInfo.FileName = $path
+                    $p.StartInfo.WorkingDirectory = $dir.FullName
+                    $p.StartInfo.UseShellExecute = $false
+                    $p.StartInfo.RedirectStandardOutput = $true
+                    try {
+                        if (!$p.Start()) { throw 'volume start' }
+                        if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'volume timeout' }
+                        if ($p.ExitCode -ne 0) { throw "volume step $($p.ExitCode)" }
+                        $pipe = $p.StandardOutput.BaseStream
+                        if ($pipe.ReadByte() -ne $visit -or $pipe.ReadByte() -ne -1) { throw 'volume stdout' }
+                        $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '訪問.bin'))
+                        if ($bytes.Length -ne 1 -or $bytes[0] -ne $visit) { throw 'volume file' }
+                    } finally {
+                        $p.Dispose()
+                    }
+                }
+                Write-Host "$commit $guest volume $hash visits=4 exit=0"
+            } finally {
+                $dir.Delete($true)
+            }
             continue
         }
         if ($opt -eq 'file') {

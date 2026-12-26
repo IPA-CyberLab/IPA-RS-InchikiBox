@@ -1,4 +1,8 @@
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
+    if (api == ApiFlushFileBuffers) {
+        Message m = {.op = FlushDisk, .value = handle};
+        return rpc(&m);
+    }
     if (api == ApiCloseHandle && handle >= FirstFile) {
         Message m = {.op = CloseObject, .value = handle};
         return rpc(&m);

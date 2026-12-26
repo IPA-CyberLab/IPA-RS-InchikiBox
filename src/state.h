@@ -1,0 +1,176 @@
+// One explicitly provisioned, single-owner volume. Only the broker opens it,
+// after all clones. Guest paths, object addresses and handles never appear
+// in host system calls. Numbers in this file format are little endian.
+#include "encoding.h"
+enum {
+    Pread = Audit == 0xc000003e ? 17 : 67,
+    Pwrite = Audit == 0xc000003e ? 18 : 68,
+    DataSync = Audit == 0xc000003e ? 75 : 83,
+    FileLock = Audit == 0xc000003e ? 73 : 32,
+    Owner = Audit == 0xc000003e ? 107 : 175,
+    StateNoFollow = Audit == 0xc000003e ? 0x20000 : 0x8000,
+    SlotBytes = 128 * 1024,
+    StateBytes = SlotBytes * 2,
+    PrefixBytes = 32
+};
+static const u8 state_magic[8] = {'I', 'B', 'S', 'T', 'A', 'T', 'E', 1};
+static const char *state_path;
+static int state_fd = -1;
+static u8 *snapshot;
+static u64 generation;
+static u8 *reserve(u64 n);
+static void state_open(const char *path, int create) {
+    // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
+    int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
+    long fd = sys(OpenAt, -100, (long)path, flags, 0600, 0);
+    if (fd < 3)
+        fail(create ? "cannot create new state" : "open state", -fd);
+    u8 st[256];
+    unsigned mode = Audit == 0xc000003e ? 24 : 16;
+    if (call(StatFd, fd, st, 0) || decode(st + mode, 4) != 0100600 ||
+        decode(st + (mode == 24 ? 28 : 24), 4) != (u64)call(Owner, 0, 0, 0) ||
+        decode(st + (mode == 24 ? 16 : 20), mode == 24 ? 8 : 4) != 1)
+        fail("need a private owned regular state file (0600, one link)", 0);
+    if (call(FileLock, fd, 2 | 4, 0))
+        fail("state busy or locking unavailable", 0);
+    if (call(StatFd, fd, st, 0) || decode(st + 48, 8) != (create ? 0 : StateBytes))
+        fail("state length", 0);
+    state_fd = fd;
+    snapshot = reserve(SlotBytes);
+}
+static void state_io(unsigned op, void *data, unsigned count, unsigned offset) {
+    if (offset > StateBytes || count > StateBytes - offset)
+        fail("state offset", offset);
+    u8 *p = data;
+    while (count) {
+        long done = sys(op, state_fd, (long)p, count, offset, 0);
+        if (done == -4)
+            continue;
+        if (done <= 0)
+            fail("state transfer", -done);
+        p += done;
+        offset += done;
+        count -= done;
+    }
+}
+static void state_sync(void) {
+    long r;
+    do
+        r = call(DataSync, state_fd, 0, 0);
+    while (r == -4);
+    if (r)
+        fail("sync state", -r);
+}
+// Detect accidental damage including torn writes. This is not an authenticator.
+static u32 state_crc(const u8 *p, unsigned n) {
+    u32 crc = ~0u;
+    for (unsigned i = 0; i < n; i++) {
+        crc ^= (i >= 20 && i < 24) ? 0 : p[i];
+        for (unsigned k = 0; k < 8; k++)
+            crc = (crc >> 1) ^ ((0u - (crc & 1)) & 0xedb88320u);
+    }
+    return ~crc;
+}
+static void state_save(void) {
+    if (state_fd < 0 || !state_dirty)
+        return;
+    if (generation == ~0ul)
+        fail("state generation overflow", generation);
+    u8 *p = snapshot;
+    memcpy(p, state_magic, 8);
+    encode(p + 8, 8, generation + 1);
+    encode(p + 24, 4, file_count);
+    encode(p + 28, 4, 0);
+    unsigned used = PrefixBytes;
+    for (unsigned i = 0; i < file_count; i++) {
+        const MemoryFile *f = &files[i];
+        unsigned n = 0;
+        while (n < NameUnits && f->name.ch[n])
+            n++;
+        if (!n || n == NameUnits || f->length > FileBytes ||
+            4 + n * 2 + f->length > SlotBytes - used)
+            fail("state file size", i);
+        encode(p + used, 2, n);
+        encode(p + used + 2, 2, f->length);
+        used += 4;
+        for (unsigned j = 0; j < n; j++)
+            encode(p + used + 2 * j, 2, f->name.ch[j]);
+        used += 2 * n;
+        memcpy(p + used, f->bytes, f->length);
+        used += f->length;
+    }
+    encode(p + 16, 4, used);
+    encode(p + 20, 4, state_crc(p, used));
+    unsigned offset = (generation & 1) * SlotBytes;
+    // Invalidate the inactive copy, sync its payload, then publish the new
+    // generation. On interruption the previous committed copy stays intact.
+    u64 zero = 0;
+    state_io(Pwrite, &zero, 8, offset + 8);
+    state_sync();
+    state_io(Pwrite, p + 16, used - 16, offset + 16);
+    state_sync();
+    state_io(Pwrite, p + 8, 8, offset + 8);
+    state_sync();
+    generation++;
+    state_dirty = 0;
+}
+static _Noreturn void create_state(const char *path) {
+    state_open(path, 1);
+    memcpy(snapshot, state_magic, 8);
+    state_io(Pwrite, snapshot, SlotBytes, 0);
+    state_io(Pwrite, snapshot, SlotBytes, SlotBytes);
+    state_dirty = 1;
+    state_save();
+    if (call(Close, state_fd, 0, 0))
+        fail("close state", 0);
+    quit(0);
+}
+static void state_load(void) {
+    if (state_fd < 0)
+        return;
+    u8 *p = snapshot;
+    u64 seq[2];
+    for (unsigned slot = 0; slot < 2; slot++) {
+        state_io(Pread, p, PrefixBytes, slot * SlotBytes);
+        if (decode(p, 8) != decode(state_magic, 8))
+            fail("state signature or version", slot);
+        seq[slot] = decode(p + 8, 8);
+        if (seq[slot] && ((seq[slot] - 1) & 1) != slot)
+            fail("state generation", slot);
+    }
+    unsigned slot = seq[1] > seq[0];
+    generation = seq[slot];
+    if (!generation || (seq[!slot] && generation - seq[!slot] != 1))
+        fail("inconsistent state generations", generation);
+    state_io(Pread, p, SlotBytes, slot * SlotBytes);
+    unsigned used = decode(p + 16, 4);
+    if (used < PrefixBytes || used > SlotBytes || decode(p + 8, 8) != generation ||
+        decode(p + 20, 4) != state_crc(p, used))
+        fail("damaged state", slot);
+    file_count = decode(p + 24, 4);
+    if (file_count > FileCount || decode(p + 28, 4))
+        fail("invalid state object count", file_count);
+    unsigned pos = PrefixBytes;
+    for (unsigned i = 0; i < file_count; i++) {
+        if (used - pos < 4)
+            fail("short state file record", i);
+        unsigned n = decode(p + pos, 2) * 2, length = decode(p + pos + 2, 2);
+        pos += 4;
+        if (n >= NameUnits * 2 || length > FileBytes || n + length > used - pos)
+            fail("invalid state record length", i);
+        Message name = {.n = n};
+        memcpy(name.data, p + pos, n);
+        MemoryFile *f = &files[i];
+        if (!parse_name(&f->name, &name, 1))
+            fail("invalid state name", i);
+        for (unsigned j = 0; j < i; j++)
+            if (same_name(&files[j].name, &f->name))
+                fail("duplicate state name", i);
+        pos += n;
+        f->length = length;
+        memcpy(f->bytes, p + pos, length);
+        pos += length;
+    }
+    if (pos != used)
+        fail("trailing state data", pos);
+}

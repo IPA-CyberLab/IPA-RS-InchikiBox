@@ -56,6 +56,8 @@ for left in x86_64 aarch64; do
     record cancel
     type_keys '\1' $'\b' 1
     record ascii
+    type_keys '\1' r
+    record both
     printf '\0\033\1\033' >&7
     wait "$pid"
     exec 6<&- 7>&-
