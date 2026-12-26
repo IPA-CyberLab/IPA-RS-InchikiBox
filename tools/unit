@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p build
+clang -O2 -ffreestanding -nostdinc -nostdlib -static -fuse-ld=lld tests/cpu.c -o build/cpu
+build/cpu
