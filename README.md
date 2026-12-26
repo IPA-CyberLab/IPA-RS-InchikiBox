@@ -2,7 +2,7 @@
 
 Linux上でWindows PE32+の一部を実行するMITライセンスの実験です。AMD64とAArch64の命令を自作のインタープリターで実行し、Windowsの入出力要求を別プロセスで仲介します。
 
-**現在の実行対象はこのリポジトリの無害な試験PEだけです。** 顧客アプリや不明なバイナリを投入しないでください。デスクトップ、完全なWindows互換性、マルチテナント隔離は未達です。
+**現在の実行対象はこのリポジトリの無害な試験PEだけです。** 顧客アプリや不明なバイナリを投入しないでください。対象は[日本語版 Windows 11 26H2、26300.10253](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) です。現時点の GUI は自作の 2 画面領域での描画・入力実験までです。対象ビルドとの一致と顧客隔離は未検証です。
 
 [実測と合否](docs/results.md) · [設計・一次資料](docs/design.md) · [依存と配布](docs/licenses.md) · [OCIとKubernetes](docs/deploy.md)
 
@@ -31,7 +31,18 @@ build/inchiki tests/dll/aarch64/client.exe tests/dll/aarch64/math.dll || rc=$?
 printf 'exit=%s\n' "$rc"      # 98
 ```
 
-`build/inchiki` はこのマシン用の静的ELFへのリンクです。引数はEXEと、必要なら明示したDLL 1本です。CPU選択はPEヘッダーのMachineで行います。外部サービスへの転送やゲストの再コンパイルはありません。
+`build/inchiki` はこのマシン用の静的ELFへのリンクです。単独実行の引数はEXEと、必要なら明示したDLL 1本です。CPU選択はPEヘッダーのMachineで行います。外部サービスへの転送やゲストの再コンパイルはありません。
+
+### 2 プロセスを同じセッションで実行
+
+```bash
+build/inchiki --session tests/session/x86_64-writer.exe tests/session/aarch64-reader.exe
+printf '\000B\001A\000\033\001\033' |
+  build/inchiki --desktop tests/gui/x86_64-interactive.exe tests/gui/aarch64-interactive.exe >build/screens.ppm
+tests/desktop
+```
+
+前者は名前付きイベントで同期し、セッション内の「連絡.bin」で「日本」を渡します。後者は左画面へ B、右へ A、最後に双方に Escape を送ります。標準入力は領域番号と仮想キーの 2 バイト単位、標準出力は 320×96 の P6 画像列です。1 枚 92,174 バイト、4 枚目が両方への入力を反映した状態です。ホストのファイルやネットワークにアクセスする API はゲストに公開していません。
 
 ### セル別の実行
 
@@ -51,7 +62,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 
 ### ゲストの生成元と参照試験
 
-- 配布用の生成担当機1台に限り、空のビルド先で `tools/guests`、`tools/dll`、`tools/file-probe` を各1回実行します。ソースは [sum.c](tests/sum.c)、[DLLとクライアント](tests/dll)、[ファイル試験](tests/file) です。生成先は `build/pe`、`build/dll`、`build/file` で、固定したSHA-256と照合します。生成済みの試験PEはGit管理下にあり、各セルの試験とCIでは再生成しません。
+- 配布用の生成担当機1台に限り、空のビルド先で `tools/guests`、`tools/dll` と各 `tools/*-probe` を各1回実行します。ソースは [sum.c](tests/sum.c)、[DLLとクライアント](tests/dll)、[ファイル試験](tests/file) ほか各 [tests](tests) 配下です。生成先は `build/` の各サブディレクトリで、固定したSHA-256と照合します。生成済みの試験PEはGit管理下にあり、各セルの試験とCIでは再生成しません。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
-- 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。GitHub ActionsではLinuxと分離したpush時の2ジョブです。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51896373353 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51919979829 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。

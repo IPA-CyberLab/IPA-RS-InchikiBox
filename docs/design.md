@@ -1,12 +1,12 @@
 # 実装判断と残課題
 
-2026-12-26確認。開始時のmasterはMITのLICENSEのみで作業差分なし。特定のWindowsビルドを前提にするNT構造、例外、ローダー規約の確定前に、対象エディション、ビルド、更新リビジョンと必須アプリを確認する。比較対象のOSと提供環境を分離する。
+2026-12-26確認。開始時のmasterはMITのLICENSEのみで作業差分なし。日本語版 Windows 11 の一般提供チャネルを対象とする。確認日の [Microsoft リリース情報](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) により 26H2、26300.10253、2026-12-11 OOB KB5143899 に固定した。UI・地域と言語・非 Unicode 用システムロケールは ja-JP、通常の ANSI コードページは 932 と想定する。エディション固有機能は未確定。更新時は厳密照合条件と参照記録を同時に更新する。比較対象のOSと提供環境を分離する。
 
 ## 境界
 
 1. **ビルド**。Cのfreestanding構成を選択した。Rustのno_stdでも構成できるが、コンパイラ組込み関数とターゲット別配布部品の監査が増える。Goの標準構成ではGCとランタイムも配布範囲になる。Cはメモリ安全性を保証しないので、ゲストアドレスから直接ホストポインターを作らず、アクセスを検査し、プロセスとシステムコールも制限する。
-2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。希望ベースに配置し、ABSOLUTE・DIR64のブロックと対象を検査する。差分は0で、衝突時のリベースは未実装。最大2インポート記述子、名前解決、明示DLL 1本のコードエクスポートのみ。序数、転送、依存DLL連鎖、DllMain、TLS、例外ディレクトリ、署名、遅延ロード等の非対応形式は拒否。一般のPE検証器ではない。
-3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜7引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X6、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点、PEB/TEB、スタック伸長とアンワインドは未対応。
+2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。再配置表と DYNAMIC_BASE を持つ場合は希望ベースから ±2 MiB ずらし、ABSOLUTE・DIR64 の順序・重複・境界を検査してから差分を適用する。決定的な試験配置であり ASLR の保証はない。最大4インポート記述子、名前解決、明示DLL 1本のコードエクスポートのみ。序数、転送、依存DLL連鎖、DllMain、DLLのTLS、例外ディレクトリ、署名、遅延ロード等の非対応形式は拒否。一般のPE検証器ではない。
+3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜12引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X7とスタック上の残りの引数、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点、完全なPEB/TEB、スタック伸長とアンワインドは未対応。
 4. **CPU**。[Intel SDM Vol. 2、Intel 64](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) と [Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の整数命令の一部。x64はModR/M、SIB、RIP相対を解釈し、ARM64はSPとZRを区別する。減算の借りとCフラグの向きが逆。ホストのページサイズをゲストのページサイズに使わない。コードは非実行データとして読み、JITキャッシュを持たない。単一スレッドのためメモリ順序や原子性を検証できない。次は複数スレッドの順序試験、SIMD状態、例外の配送、4/16/64 KiBホストの実機試験、コード変更と命令キャッシュ同期を追加する。
 5. **Win32とNTオブジェクト**。プロセスごとの標準ストリーム3個、閉鎖済みハンドル検出、単一スレッドの最終エラー。IATはホスト関数ポインターを持たず、解決済みのゲストゲートだけを許可する。[GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) は同期I/Oと終了に限定。1要求最大256バイトに分割し、読取側のパイプ終端でFALSE、転送数0、エラー109。試験PEはReadFile失敗を終端として扱うため、他の読取エラーの識別は範囲外。[CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror)、SetLastErrorの最小実装もある。閉鎖はゲスト側スロット失効まで。ホストFDの即時閉鎖、複製、継承、全エラー経路の一致は未検証。Linux終了値は下位8ビット。診断の255は一般のゲスト終了値と衝突しうるため標準エラーも記録する。
 
@@ -25,20 +25,27 @@
 
 ## 信頼境界
 
-[gVisorのプラットフォーム](https://gvisor.dev/docs/architecture_guide/platforms/) と [脅威モデル](https://gvisor.dev/docs/architecture_guide/security/) を比較した。現状は専用の小さなブローカーである。信頼する起動側が明示した通常ファイルのみを上限付きで読み、ゲスト指定パスをホストで探索しない。親子はアドレス空間を共有せず、標準入力・出力・診断と固定長IPCのみを扱う。呼出側が与える標準FD、パス、ホストとツールチェーンは信頼対象。標準FDのソケットは拒否する。端末、通常ファイル、パイプの相手の安全性までは保証しない。
+[gVisorのプラットフォーム](https://gvisor.dev/docs/architecture_guide/platforms/) と [脅威モデル](https://gvisor.dev/docs/architecture_guide/security/) を比較した。現状は専用の小さなブローカーである。信頼する起動側が明示した通常ファイルのみを上限付きで読み、ゲスト指定パスをホストで探索しない。親子はアドレス空間を共有せず、標準入力・出力・診断と上限付きのIPCのみを扱う。呼出側が与える標準FD、パス、ホストとツールチェーンは信頼対象。標準FDのソケットは拒否する。端末、通常ファイル、パイプの相手の安全性までは保証しない。
 
-Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のアーキテクチャ検査とFD別許可リストを使用。子は専用パイプでのread/writeとexit、親はさらに標準I/Oとwait4。両者のno_new_privsとフィルタ設定、拒否検査とハンドシェイクが済むまでロードしない。CPUは各プロセス2秒、仮想空間32 MiB、ゲスト100万ステップ、要求総量64 KiB。入力待ちの壁時計上限は試験側のtimeoutとPod期限で別途制御する。CLI単体は入力を閉じない限り待ち続け得る。[Linux 6.8 x86-64 stat](https://github.com/torvalds/linux/blob/v6.8/arch/x86/include/uapi/asm/stat.h) と [asm-generic stat](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/stat.h) の64ビット配置だけを使用する。
+Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のアーキテクチャ検査とFD別許可リストを使用。子は専用パイプでのread/writeとexit、親はさらに標準I/O、wait4、clock_gettime、[ppoll](https://man7.org/linux/man-pages/man2/ppoll.2.html)。親側の制限が済むと各子へ通知し、各子は自身のno_new_privsとフィルタ設定、拒否検査と通知の受領後にロードする。CPUは各プロセス2秒、仮想空間32 MiB、ゲスト100万ステップ、要求総量64 KiB。入力待ちの壁時計上限は試験側のtimeoutとPod期限で別途制御する。CLI単体は入力を閉じない限り待ち続け得る。[Linux 6.8 x86-64 stat](https://github.com/torvalds/linux/blob/v6.8/arch/x86/include/uapi/asm/stat.h) と [asm-generic stat](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/stat.h) の64ビット配置だけを使用する。
 
 未実装の保護は顧客別の永続領域、IPC名前空間・共有メモリの相互拒否、接続認証、秘密情報分離、監査、DoSとサイドチャネル対策。カーネルの脆弱性やブローカーのバグは脅威として残る。特権Podやホストへのドライバーロードを許可しない。
 
 ## 次の最小課題
 
-1. 両ベアメタルで同じ4ファイルを照合し、別セッションのテスト用ファイル・IPC・ネットワークへ到達できないかを実測する。次はセッション専用仲介側でファイルを管理し、2プロセス間でCreateFileWの共有違反と最後のCloseHandle後の再オープンをWindows参照と比較する。成功・失敗、エラー、書込み結果とイベント順序を採取する。
-2. TLS初期化、PEB/TEB、例外と巻き戻し、スレッド同期、レジストリ、名前付きパイプ、サービス管理とインストーラーへ進む。同一セッションのウィンドウ、メッセージ、描画、入力・IME、クリップボード、リモート認証、再接続を個別試験にする。
+1. 両ベアメタルで同じ4ファイルを照合し、別セッションのテスト用ファイル・IPC・ネットワークへ到達できないかを実測する。日本語参照機で同じPEと比較し、共有違反、切断時、プロセス終了時のイベント順を照合する。
+2. TLS初期化、完全なPEB/TEB、例外と巻き戻し、スレッド同期、レジストリ、名前付きパイプ、サービス管理とインストーラーへ進む。同一セッションのウィンドウ、メッセージ、描画、入力・IME、クリップボード、リモート認証、再接続を個別試験にする。
 3. ユーザーモード機器はプロトコルとI/O完了、カーネルモードは隔離した独自カーネルモデルでIRP、割り込み、DMAとタイミングを機器ごとに実機比較する。Linux代替機能と元のWindowsドライバーの実行を分ける。純正コンポーネントの存在やMicrosoftによる認証そのものが要件なら、独自実装・非同梱とは両立しないため対象から分離する。
 
 ## 一時ファイルの追加範囲
 
-[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、プロセス専用のメモリ上の作業ディレクトリで、ASCIIの限られた相対名、GENERIC_READ/WRITE、FILE_SHARE_READ/WRITE、CREATE_ALWAYSとOPEN_EXISTING、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。パスの階層、特殊デバイス、テンプレート、セキュリティ属性は対象外。上限は8ファイル、各4096バイト、延べ32オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
+[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ/WRITE、FILE_SHARE_READ/WRITE、CREATE_ALWAYSとOPEN_EXISTING、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。パスの階層、特殊デバイス、テンプレート、セキュリティ属性は対象外。上限は8ファイル、各4096バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
 
-ホスト側のファイルAPIを増やさずゲストごとにデータを破棄する。閉鎖だけではデータは消えない。別プロセスからの再オープンや永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
+ホスト側のファイルAPIを増やさずセッション終了時にデータを破棄する。閉鎖だけではデータは消えない。永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
+
+## 日本語試験とセッションの対象範囲
+
+- [TEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-teb) と PEB は非公開部分が版に依存する。x64 の GS、ARM64 の X18 から自己参照、初期スタック範囲、イメージ基底、最終エラーと静的 TLS を読めるようにした。初期スレッドの EXE テンプレートはゼロ領域込み 16 KiB まで。プロセスの接続・切断通知をゲストコードで実行する。[TlsAlloc](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-tlsalloc) などの動的 TLS は 64 スロットまで。オフセットは対象ビルドとの一致を未確認。
+- 日本語の既定値と [932 と 65001](https://learn.microsoft.com/en-us/windows/win32/intl/code-page-identifiers) に対する [MultiByteToWideChar](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-multibytetowidechar) と [WideCharToMultiByte](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-widechartomultibyte) の一部。UTF-16LE、UTF-8、半角片仮名、私用領域等を扱う。[文字表の由来と許諾](licenses.md) を参照。Windows の全 best-fit 変換、異常入力時の置換単位、ロケール別書式、照合、正規化は未検証。
+- [CreateEventW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) で作成したイベントはセッション内で同名、同一オブジェクトになる。手動・自動リセット、[SetEvent](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setevent)、[ResetEvent](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-resetevent)、[WaitForSingleObject](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) の単一対象の待機、時間切れ、最終ハンドル閉鎖までを扱う。プロセスごとのパイプから所有者を決め、終了時に回収する。
+- [RegisterClassW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerclassw)、[CreateWindowExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createwindowexw)、[GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagew)、[DispatchMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagew)、[DestroyWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow) 等は各プロセスに 1 クラスと 1 ポップアップ。作成・表示・投稿・キー入力・破棄の一部をゲスト WndProc が処理する。コールバックは最大 8 段。親は 160×96 の領域を 2 つ管理する。矩形のクリッピング、単色ブラシ、画素読取と表示が対象。標準入力の 2 バイト組は 0 または 1 の領域番号と 1 バイトの仮想キー。表示中の ReleaseDC ごとにヘッダーと RGB 画素を送る。タイトルの UTF-16 は保持するが、文字描画、シェル、IME、フォーカス、完全な既定処理は未実装。
