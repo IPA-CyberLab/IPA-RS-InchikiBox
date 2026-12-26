@@ -32,7 +32,7 @@ static u32 encode_disk_info(const Message *m, unsigned kind, u64 output, u32 cap
     u64 length = decode(m->data + 56, 8),
         allocation = (length + ClusterBytes - 1) & ~(ClusterBytes - 1ul);
     u32 links = !m->data[36];
-    u8 data[4 + 2 * NameUnits] = {0};
+    u8 data[4 + 2 * PathUnits] = {0};
     switch (kind) {
     case 0: // Times use DWORD alignment in BY_HANDLE_FILE_INFORMATION.
         memcpy(data, m->data + 32, 4);
@@ -63,9 +63,8 @@ static u32 encode_disk_info(const Message *m, unsigned kind, u64 output, u32 cap
         encode(data, 4, m->b);
         break;
     case 9: // Counted, volume-relative UTF-16 without a terminator.
-        size = 4 + m->n - DetailsName;
+        size = 4 + relative_name(m, data + 4);
         encode(data, 4, size - 4);
-        memcpy(data + 4, m->data + DetailsName, size - 4);
         break;
     case 34: // NetworkOpen
         memcpy(data, m->data, 32);

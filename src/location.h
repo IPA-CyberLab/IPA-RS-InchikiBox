@@ -1,4 +1,5 @@
 #include "textarg.h"
+#include "mountname.h"
 // Only this synthetic drive subtree is addressable. Names sent to the broker
 // contain neither the drive nor any "." or ".." components.
 static const u16 volume_root[] = u"C:\\Inchiki";
@@ -20,6 +21,7 @@ static unsigned full_path(const Name *relative, int trailing, u8 *dest) {
 typedef struct {
     Name relative;
     unsigned required;
+    unsigned form;
     int trailing;
 } ResolvedPath;
 static int resolve_counted(const u8 *bytes, unsigned size, int pattern, ResolvedPath *path) {
@@ -34,8 +36,23 @@ static int resolve_counted(const u8 *bytes, unsigned size, int pattern, Resolved
         s[i] = c == '/' ? '\\' : c;
     }
     unsigned start = 0;
-    if (n >= 2 && s[1] == ':') {
-        if (disk_fold(s[0]) != 'c')
+    path->form = DosPath;
+    if (mount_prefix(s, n, guid_template, 4)) {
+        // Only round-trip extended absolute names on our own mount.
+        // The extended namespace does not collapse slashes, "." or "..".
+        for (unsigned i = 0; i < n; i++)
+            if (decode(bytes + 2 * i, 2) == '/')
+                return error(123);
+        if (mount_prefix(s + 4, n - 4, volume_root, 3)) {
+            path->form = ExtendedDos;
+            start = 6;
+        } else if (mount_prefix(s, n, session_guid(), GuidUnits)) {
+            path->form = ExtendedGuid;
+            start = GuidUnits - 1;
+        } else
+            return error(3);
+    } else if (n >= 2 && s[1] == ':') {
+        if (disk_fold(s[0]) != disk_fold(volume_root[0]))
             return error(15);
         start = 2;
     }
@@ -47,7 +64,7 @@ static int resolve_counted(const u8 *bytes, unsigned size, int pattern, Resolved
         for (unsigned i = 2; i < RootLength; i++)
             if (disk_fold(s[start + i - 2]) != disk_fold(volume_root[i]))
                 return error(5);
-        need = n - start + 3;
+        need = path->form ? n + 1 : n - start + 3;
         start += RootLength - 2;
         if (start < n && s[start] != '\\')
             return error(5);
@@ -60,6 +77,8 @@ static int resolve_counted(const u8 *bytes, unsigned size, int pattern, Resolved
     }
     while (start < n) {
         if (s[start] == '\\') {
+            if (path->form && start + 1 < n && s[start + 1] == '\\')
+                return error(123);
             start++;
             continue;
         }
@@ -67,11 +86,11 @@ static int resolve_counted(const u8 *bytes, unsigned size, int pattern, Resolved
         while (end < n && s[end] != '\\')
             end++;
         unsigned length = end - start;
-        if (length == 2 && s[start] == '.' && s[start + 1] == '.') {
+        if (!path->form && length == 2 && s[start] == '.' && s[start + 1] == '.') {
             if (!result.ch[0])
                 return error(5);
             result = parent_name(&result);
-        } else if (length != 1 || s[start] != '.') {
+        } else if (path->form || length != 1 || s[start] != '.') {
             if (!disk_component(s + start, length, pattern && end == n))
                 return error(123);
             unsigned at = units(&result);
@@ -129,7 +148,7 @@ static int file_argument(Message *m, u64 address, int wide) {
 static u64 location_api(unsigned id, const u64 *a) {
     int wide = id == ApiGetCurrentDirectoryW || id == ApiSetCurrentDirectoryW ||
                id == ApiGetFullPathNameW || id == ApiCreateDirectoryW || id == ApiRemoveDirectoryW;
-    u8 absolute[2 * PathUnits];
+    u8 absolute[2 * (PathUnits + GuidUnits)];
     if (id == ApiGetCurrentDirectoryW || id == ApiGetCurrentDirectoryA)
         return text_result(absolute, full_path(&process_directory, 0, absolute) * 2, wide, a[1],
                            a[0], 0);
@@ -137,7 +156,15 @@ static u64 location_api(unsigned id, const u64 *a) {
     if (!resolve_path(a[0], wide, 0, &path))
         return 0;
     if (id == ApiGetFullPathNameW || id == ApiGetFullPathNameA) {
-        unsigned n = full_path(&path.relative, path.trailing, absolute);
+        unsigned prefix = path.form == ExtendedGuid  ? GuidUnits - 1
+                          : path.form == ExtendedDos ? 4
+                                                     : 0;
+        unsigned skip = path.form == ExtendedGuid ? 2 : 0;
+        unsigned n = full_path(&path.relative, path.trailing, absolute + 2 * (prefix - skip)) +
+                     prefix - skip;
+        if (prefix)
+            memcpy(absolute, path.form == ExtendedGuid ? session_guid() : guid_template,
+                   2 * prefix);
         if (wide && (u32)a[1] < path.required)
             return path.required;
         u32 len = wide ? n : ansi_bytes(absolute, 2 * n, 0);

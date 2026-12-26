@@ -47,6 +47,15 @@ observe fsspace 96
 observe fswire 96
 observe fsbounds 96
 observe fsnames 96
+observe fsansi 96
+observe fsroots 96
+observe fspaths 96
+observe finalpath 96
+observe finalmodes 96
+observe fsmount 96
+observe fsdevice 96
+observe fschar 96
+observe fstail 96
 (cd tests/fsquota && sha256sum -c SHA256SUMS)
 for guest in x86_64 aarch64; do
     timeout 6 build/inchiki "tests/fsquota/$guest.exe" >build/fsquota-"$guest".bin
