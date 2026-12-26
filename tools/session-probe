@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/session
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/session/kernel32.def -l "build/session/$arch.lib"
+    for role in writer reader; do
+        out=build/session/$arch-$role
+        [[ ! -e $out.exe ]]
+        clang --target="$arch-windows-msvc" -D"${role^^}" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/session/pair.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "build/session/$arch.lib"
+    done
+done
+(cd build/session && sha256sum *.exe >SHA256SUMS)
+cmp tests/session/SHA256SUMS build/session/SHA256SUMS

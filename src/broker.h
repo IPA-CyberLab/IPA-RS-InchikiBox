@@ -1,11 +1,13 @@
-// Fixed-size records. No guest pointer, path, handle or syscall number crosses IPC.
-enum { Input = 1, Output, ErrorOutput, Diagnostic, Chunk = 256 };
+#include "session.h"
 typedef struct {
-    u32 op, n;
-    u8 data[Chunk];
-} Message;
-static int input_pipe;
-static int requests[2], replies[2], worker;
+    int request[2], reply[2];
+    long pid;
+    u32 budget;
+    Message pending;
+} Channel;
+static Channel channels[Clients];
+static int requests[2], replies[2], worker, input_pipe;
+static unsigned clients;
 static long transfer(int op, int fd, void *data, unsigned n) {
     long r;
     do
@@ -23,6 +25,14 @@ static int exact(int op, int fd, void *data, unsigned n) {
     }
     return 1;
 }
+static int packet(int op, int fd, Message *m, int reply) {
+    if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
+        return 0;
+    int payload = reply ? (m->op == Input || m->op == ReadDisk)
+                        : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+                           m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
+    return !payload || exact(op, fd, m->data, m->n);
+}
 static void say(const char *s) {
     unsigned n = 0;
     while (n < Chunk && s[n])
@@ -31,10 +41,10 @@ static void say(const char *s) {
         exact(Write, 2, (void *)s, n);
         return;
     }
-    Message msg = {Diagnostic, n, {0}};
+    Message msg = {.op = Diagnostic, .n = n};
     for (unsigned i = 0; i < n; i++)
         msg.data[i] = s[i];
-    if (!exact(Write, requests[1], &msg, sizeof msg))
+    if (!packet(Write, requests[1], &msg, 0))
         quit(255);
 }
 static void hex(u64 x) {
@@ -55,21 +65,29 @@ static void restrict_syscalls(void) {
     {21, 0, 3, op}, {32, 0, 0, 16}, {21, 0, 1, fd}, {6, 0, 0, 0x7fff0000}, {                       \
         32, 0, 0, 0                                                                                \
     }
-    unsigned in = worker ? replies[0] : requests[0], out = worker ? requests[1] : replies[1];
-    struct filter f[] = {{32, 0, 0, 4},
-                         {21, 1, 0, Audit},
-                         {6, 0, 0, 0},
-                         {32, 0, 0, 0},
-                         {21, 0, 1, Exit},
-                         {6, 0, 0, 0x7fff0000},
-                         ALLOW_FD(Read, in),
-                         ALLOW_FD(Write, out),
-                         ALLOW_FD(Read, worker ? in : 0),
-                         ALLOW_FD(Write, worker ? out : 1),
-                         ALLOW_FD(Write, worker ? out : 2),
-                         {21, 0, 1, worker ? Exit : Wait4},
-                         {6, 0, 0, 0x7fff0000},
-                         {6, 0, 0, 0x50001}};
+    unsigned in = worker ? replies[0] : channels[0].request[0],
+             out = worker ? requests[1] : channels[0].reply[1];
+    struct filter f[] = {
+        {32, 0, 0, 4},
+        {21, 1, 0, Audit},
+        {6, 0, 0, 0},
+        {32, 0, 0, 0},
+        {21, 0, 1, Exit},
+        {6, 0, 0, 0x7fff0000},
+        ALLOW_FD(Read, in),
+        ALLOW_FD(Write, out),
+        ALLOW_FD(Read, worker || clients < 2 ? in : (unsigned)channels[1].request[0]),
+        ALLOW_FD(Write, worker || clients < 2 ? out : (unsigned)channels[1].reply[1]),
+        {21, 0, 1, worker ? Exit : Poll},
+        {6, 0, 0, 0x7fff0000},
+        {21, 0, 1, worker ? Exit : Clock},
+        {6, 0, 0, 0x7fff0000},
+        ALLOW_FD(Read, worker ? in : 0),
+        ALLOW_FD(Write, worker ? out : 1),
+        ALLOW_FD(Write, worker ? out : 2),
+        {21, 0, 1, worker ? Exit : Wait4},
+        {6, 0, 0, 0x7fff0000},
+        {6, 0, 0, 0x50001}};
 #undef ALLOW_FD
     struct {
         u16 count;
@@ -82,44 +100,118 @@ static void restrict_syscalls(void) {
         call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1)
         fail("seccomp self-test", worker);
 }
-static _Noreturn void broker(long pid) {
-    call(Close, requests[1], 0, 0);
-    call(Close, replies[0], 0, 0);
-    restrict_syscalls();
-    if (!exact(Write, replies[1], "!", 1))
-        quit(255);
-    Message msg;
-    unsigned budget = 65536;
-    while (exact(Read, requests[0], &msg, sizeof msg)) {
-        if (!msg.n || msg.n > Chunk || msg.n > budget)
-            fail("IPC length", msg.n);
-        budget -= msg.n;
-        if (msg.op == Diagnostic) {
-            if (!exact(Write, 2, msg.data, msg.n))
-                quit(255);
-            continue;
-        }
-        long done;
-        if (msg.op == Input)
-            done = transfer(Read, 0, msg.data, msg.n);
-        else if (msg.op == ErrorOutput)
-            done = transfer(Write, 2, msg.data, msg.n);
-        else if (msg.op == Output)
-            done = transfer(Write, 1, msg.data, msg.n);
-        else
-            fail("IPC operation", msg.op);
-        if (done < 0)
-            fail("host pipe error", -done);
-        msg.n = done;
-        if (!exact(Write, replies[1], &msg, sizeof msg))
-            fail("IPC reply", 0);
-    }
-    int status = 0;
-    if (call(Wait4, pid, &status, 0) != pid || (status & 127))
-        fail("worker death", status);
-    quit(status >> 8);
+static u64 monotonic(void) {
+    long t[2];
+    if (call(Clock, 1, t, 0))
+        fail("clock", 0);
+    return t[0] * 1000000000ul + t[1];
 }
-static void isolate(void) {
+static void respond(Channel *c) {
+    if (!packet(Write, c->reply[1], &c->pending, 1))
+        fail("IPC reply", 0);
+    c->pending.op = 0;
+}
+static void handle_request(unsigned i) {
+    Channel *c = &channels[i];
+    Message *m = &c->pending;
+    if (!m->op || m->op > Wait || m->n + 1 > c->budget)
+        fail("IPC request", m->op);
+    c->budget -= m->n + 1;
+    if (m->op >= OpenDisk) {
+        if (object_request(i, m, m->op == Wait ? monotonic() : 0))
+            respond(c);
+        return;
+    }
+    if (!m->n || m->n > Chunk)
+        fail("IPC length", m->n);
+    if (m->op == Diagnostic) {
+        if (!exact(Write, 2, m->data, m->n))
+            quit(255);
+        m->op = 0;
+        return;
+    }
+    if (m->op == Input)
+        return; // ppoll handles partial reads without blocking peers
+    long done = transfer(Write, m->op == Output ? 1 : 2, m->data, m->n);
+    if (done < 0)
+        fail("host pipe error", -done);
+    m->n = done;
+    respond(c);
+}
+static _Noreturn void broker(void) {
+    for (unsigned i = 0; i < clients; i++) {
+        call(Close, channels[i].request[1], 0, 0);
+        call(Close, channels[i].reply[0], 0, 0);
+    }
+    restrict_syscalls();
+    for (unsigned i = 0; i < clients; i++)
+        if (!exact(Write, channels[i].reply[1], "!", 1))
+            quit(255);
+    struct pollfd {
+        int fd;
+        u16 events, revents;
+    } p[Clients + 1];
+    unsigned remaining = clients;
+    int result[Clients] = {0};
+    while (remaining) {
+        int input = -1;
+        u64 limit = ~0ul;
+        for (unsigned i = 0; i < clients; i++) {
+            Channel *c = &channels[i];
+            if (waiting[i]) {
+                int ready = consume(waiting[i]);
+                if (ready || deadline[i] <= monotonic()) {
+                    c->pending.value = ready ? 0 : 258;
+                    waiting[i] = 0;
+                    respond(c);
+                } else if (deadline[i] < limit)
+                    limit = deadline[i];
+            }
+            if (c->pending.op == Input)
+                input = i;
+            p[i] = (struct pollfd){c->pid ? c->request[0] : -1, c->pending.op ? 0 : 1, 0};
+        }
+        p[clients] = (struct pollfd){input < 0 ? -1 : 0, 1, 0};
+        long ts[2], *timeout = 0;
+        if (limit != ~0ul) {
+            u64 now = monotonic(), delta = limit > now ? limit - now : 0;
+            ts[0] = delta / 1000000000ul;
+            ts[1] = delta % 1000000000ul;
+            timeout = ts;
+        }
+        long ready = call(Poll, p, clients + 1, timeout);
+        if (ready == -4)
+            continue;
+        if (ready < 0)
+            fail("broker ppoll", -ready);
+        if (input >= 0 && p[clients].revents) {
+            Channel *c = &channels[input];
+            long done = transfer(Read, 0, c->pending.data, c->pending.n);
+            if (done < 0)
+                fail("host input", -done);
+            c->pending.n = done;
+            respond(c);
+        }
+        for (unsigned i = 0; i < clients; i++)
+            if (p[i].revents) {
+                Channel *c = &channels[i];
+                if (packet(Read, c->request[0], &c->pending, 0))
+                    handle_request(i);
+                else {
+                    int status = 0;
+                    if (call(Wait4, c->pid, &status, 0) != c->pid || (status & 127))
+                        fail("worker death", status);
+                    result[i] = status >> 8;
+                    release_all(i);
+                    c->pid = 0;
+                    c->pending.op = 0;
+                    remaining--;
+                }
+            }
+    }
+    quit(result[0] ? result[0] : result[1]);
+}
+static unsigned isolate(unsigned count) {
     // Inherited sockets would bypass a socket-creation ban via read/write.
     for (int fd = 0; fd < 3; fd++) {
         u8 stat[256];
@@ -136,20 +228,39 @@ static void isolate(void) {
     u64 cpu[2] = {2, 2}, address[2] = {32ul << 20, 32ul << 20};
     if (call(Limit, 0, 0, cpu) || call(Limit, 0, 9, address))
         fail("resource limits", 0);
-    if (call(Pipe2, requests, 0, 0) || call(Pipe2, replies, 0, 0) || requests[0] < 3)
-        fail("need stdio and two pipes", 0);
-    long pid = sys(Clone, 17, 0, 0, 0, 0);
-    if (pid < 0)
-        fail("clone", -pid);
-    if (pid)
-        broker(pid);
-    worker = 1;
-    call(Close, requests[0], 0, 0);
-    call(Close, replies[1], 0, 0);
-    for (int i = 0; i < 3; i++)
-        call(Close, i, 0, 0);
-    restrict_syscalls();
-    char ready;
-    if (!exact(Read, replies[0], &ready, 1) || ready != '!')
-        fail("broker handshake", 0);
+    clients = count;
+    for (unsigned i = 0; i < count; i++) {
+        Channel *c = &channels[i];
+        c->budget = 65536;
+        if (call(Pipe2, c->request, 0, 0) || call(Pipe2, c->reply, 0, 0) || c->request[0] < 3)
+            fail("session pipes", 0);
+    }
+    for (unsigned i = 0; i < count; i++) {
+        long pid = sys(Clone, 17, 0, 0, 0, 0);
+        if (pid < 0)
+            fail("clone", -pid);
+        if (pid) {
+            channels[i].pid = pid;
+            continue;
+        }
+        worker = 1;
+        requests[1] = channels[i].request[1];
+        replies[0] = channels[i].reply[0];
+        for (unsigned j = 0; j < count; j++) {
+            call(Close, channels[j].request[0], 0, 0);
+            call(Close, channels[j].reply[1], 0, 0);
+            if (i != j) {
+                call(Close, channels[j].request[1], 0, 0);
+                call(Close, channels[j].reply[0], 0, 0);
+            }
+        }
+        for (int fd = 0; fd < 3; fd++)
+            call(Close, fd, 0, 0);
+        restrict_syscalls();
+        char ready;
+        if (!exact(Read, replies[0], &ready, 1) || ready != '!')
+            fail("broker handshake", 0);
+        return i;
+    }
+    broker();
 }

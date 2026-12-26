@@ -51,6 +51,16 @@ void boot(void) {
     CHECK(!reg[8] && reg[9] == 0xdeadbeef);
     CHECK(arithmetic(0, 1, 4, 1, 1) == 0xffffffff && !carry && negative);
     CHECK(arithmetic(0x7fffffff, 1, 4, 0, 1) == 0x80000000 && overflow);
+    pc = exe.va;
+    reg[8] = reg[9] = 0x672c65e5;
+    zero = 1;
+    encode(exe.bytes, 4, 0x7a480120); // ccmp w9,w8,#0,eq
+    step_arm();
+    CHECK(zero && carry);
+    zero = 0;
+    pc = exe.va;
+    step_arm();
+    CHECK(!zero && !negative && !overflow && !carry);
     arm = 0;
     CHECK(arithmetic(0, 1, 4, 1, 1) == 0xffffffff && carry && negative);
     CHECK(arithmetic(255, 1, 1, 0, 1) == 0 && zero && carry && parity);
@@ -59,6 +69,11 @@ void boot(void) {
     encode(exe.bytes, 2, 0xc031); // xor eax,eax
     step_x64();
     CHECK(!reg[0] && zero && !carry && !overflow);
+    pc = exe.va;
+    reg[0] = 258;
+    encode(exe.bytes, 5, 0x1023d); // cmp eax, WAIT_TIMEOUT
+    step_x64();
+    CHECK(zero && !carry && reg[0] == 258);
     exe.modes[1] = R | W;
     encode(exe.bytes + Page - 2, 4, 0x78563412);
     CHECK(load(exe.va + Page - 2, 4) == 0x78563412);

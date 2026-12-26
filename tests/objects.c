@@ -1,0 +1,50 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/session.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+static Message open_msg(u32 op) {
+    return (Message){.op = op, .n = 2, .a = 2, .b = 0, .c = 2, .data = {'a', 0}};
+}
+void boot(void) {
+    Message file = open_msg(OpenDisk);
+    object_open(0, &file);
+    CHECK(file.value == FirstFile && !lookup(1, file.value));
+    Message data = {.op = WriteDisk, .n = 4, .data = {1, 2, 3, 4}};
+    disk_io(lookup(0, file.value), &data);
+    CHECK(data.value && data.n == 4);
+    Message contender = open_msg(OpenDisk);
+    object_open(1, &contender);
+    CHECK(contender.value == ~0ul && contender.error == 32);
+    CHECK(file_count == 1 && files[0].length == 4 && files[0].bytes[3] == 4);
+    release_all(0);
+    CHECK(!lookup(0, file.value));
+    contender = open_msg(OpenDisk);
+    object_open(1, &contender);
+    CHECK(contender.value == FirstFile && contender.error == 183 && !files[0].length);
+    Message event = open_msg(OpenEvent);
+    event.a = 0;
+    object_open(0, &event);
+    Message existing = open_msg(OpenEvent);
+    existing.b = 1;
+    object_open(1, &existing);
+    CHECK(existing.error == 183);
+    Event *e = lookup(0, event.value)->event;
+    CHECK(e == lookup(1, existing.value)->event && !e->manual && !e->signaled && e->refs == 2);
+    Message wait = {.op = Wait, .value = event.value, .a = 12};
+    CHECK(!object_request(0, &wait, 3000) && deadline[0] == 12003000);
+    Message signal = {.op = Signal, .value = existing.value};
+    CHECK(object_request(1, &signal, 0) && consume(waiting[0]) && !consume(e));
+    release_all(0);
+    CHECK(!waiting[0] && e->refs == 1);
+    release_all(1);
+    CHECK(e->refs == 0);
+    Message bad = open_msg(OpenDisk);
+    bad.data[0] = '/';
+    object_open(0, &bad);
+    CHECK(bad.error == 123);
+    quit(0);
+}

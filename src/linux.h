@@ -23,7 +23,8 @@ enum {
     Audit = 0xc000003e,
     Limit = 302,
     Map = 9,
-    Clock = 228
+    Clock = 228,
+    Poll = 271
 };
 static long sys(long n, long a, long b, long c, long d, long e) {
     register long r10 asm("r10") = d, r8 asm("r8") = e, r9 asm("r9") = 0;
@@ -50,7 +51,8 @@ enum {
     Audit = 0xc00000b7,
     Limit = 261,
     Map = 222,
-    Clock = 113
+    Clock = 113,
+    Poll = 73
 };
 static long sys(long n, long a, long b, long c, long d, long e) {
     register long x8 asm("x8") = n, x0 asm("x0") = a, x1 asm("x1") = b, x2 asm("x2") = c,

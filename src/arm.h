@@ -113,6 +113,16 @@ static void step_arm(void) {
         u32 bits = (2u << ones) - 1;
         result = a | (bits >> rotate) | (bits << ((-rotate) & 31));
         sp = 1;
+    } else if ((op & 0x3fe00410) == 0x3a400000) {
+        if (condition((op >> 12) & 15)) {
+            arithmetic(a, (op & 0x800) ? m : b, w, (op >> 30) & 1, 1);
+        } else {
+            negative = !!(op & 8);
+            zero = !!(op & 4);
+            carry = !!(op & 2);
+            overflow = op & 1;
+        }
+        return;
     } else if ((op & 0xffe00c00) == 0x1a800400)
         result = condition((op >> 12) & 15) ? a : b + 1;
     else if ((op & 0xffe0fc00) == 0x1ac00800)

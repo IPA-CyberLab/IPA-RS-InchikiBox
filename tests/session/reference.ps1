@@ -1,0 +1,39 @@
+# Same ISA on each native Windows runner. Files are created only in a fresh directory.
+param([Parameter(Mandatory)][string]$Guest)
+$ErrorActionPreference = 'Stop'
+$rules = @()
+$children = @()
+$paths = @()
+$dir = [IO.Directory]::CreateTempSubdirectory('inchiki-session-')
+try {
+    foreach ($role in 'writer','reader') {
+        $name = "$Guest-$role.exe"
+        $path = (Resolve-Path "$PSScriptRoot/$name").Path
+        $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content "$PSScriptRoot/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
+        foreach ($direction in 'Outbound','Inbound') {
+            $rule = New-NetFirewallRule -DisplayName "Inchiki CI $direction $name" -Direction $direction -Program $path -Action Block -Profile Any
+            $rules += $rule
+            $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
+            if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        $paths += $path
+    }
+    foreach ($path in $paths) {
+        $children += Start-Process -FilePath $path -WorkingDirectory $dir.FullName -NoNewWindow -PassThru
+    }
+    foreach ($p in $children) {
+        if (!$p.WaitForExit(6000)) { throw 'event timeout' }
+        if ($p.ExitCode -ne 0) { throw "session failure at step $($p.ExitCode)" }
+    }
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '連絡.bin'))
+    if ([Convert]::ToHexString($bytes) -ne 'E5652C67') { throw 'session file data' }
+    Write-Host "$Guest shared session passed"
+} finally {
+    foreach ($p in $children) {
+        if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+        $p.Dispose()
+    }
+    foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
+    $dir.Delete($true)
+}

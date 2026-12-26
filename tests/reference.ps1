@@ -1,9 +1,19 @@
 # Standalone Windows reference only. Use disposable, authorized CI machines.
+param([switch]$SmokeOnly)
 $ErrorActionPreference = 'Stop'
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $guest = switch ($arch) { 'X64' {'x86_64'} 'Arm64' {'aarch64'} default {throw $arch} }
 $commit = git rev-parse HEAD
 $os = Get-CimInstance Win32_OperatingSystem
+$version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$fullBuild = "$($version.CurrentBuildNumber).$($version.UBR)"
+$ui = (Get-UICulture).Name
+$system = (Get-WinSystemLocale).Name
+$locale = (Get-Culture).Name
+$target = $os.ProductType -eq 1 -and $version.DisplayVersion -eq '26H2' -and
+    $fullBuild -eq '26300.10253' -and $ui -eq 'ja-JP' -and $system -eq 'ja-JP' -and $locale -eq 'ja-JP'
+Write-Host "Windows build=$fullBuild release=$($version.DisplayVersion) UI=$ui locale=$locale system=$system target=$target"
+if (!$target -and !$SmokeOnly) { throw 'Requires Windows 11 26H2 26300.10253 ja-JP' }
 $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
 Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
@@ -70,3 +80,4 @@ foreach ($opt in '0','z','file') {
         foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
     }
 }
+./tests/session/reference.ps1 -Guest $guest

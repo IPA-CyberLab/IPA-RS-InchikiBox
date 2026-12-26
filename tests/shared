@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/session && sha256sum -c SHA256SUMS)
+for w in x86_64 aarch64; do
+    for r in x86_64 aarch64; do
+        echo "writer=$w reader=$r"
+        timeout 8 build/inchiki --session "tests/session/$w-writer.exe" "tests/session/$r-reader.exe"
+        timeout 8 build/inchiki --session "tests/session/$r-reader.exe" "tests/session/$w-writer.exe"
+    done
+done
+# Different sessions use exactly the same event names and filename.
+pids=()
+for i in {1..4}; do
+    timeout 8 build/inchiki --session tests/session/{x86_64-writer,aarch64-reader}.exe &
+    pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done

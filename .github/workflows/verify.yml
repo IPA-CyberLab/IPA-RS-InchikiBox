@@ -47,4 +47,4 @@ jobs:
           git -c core.autocrlf=false fetch --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
           git -c core.autocrlf=false checkout --detach FETCH_HEAD
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'commit mismatch' }
-          ./tests/reference.ps1
+          ./tests/reference.ps1 -SmokeOnly

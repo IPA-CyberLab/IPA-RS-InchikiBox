@@ -79,6 +79,12 @@ static void step_x64(void) {
             pc += disp;
         return;
     }
+    if (op == 0x3d || op == 0x3c) {
+        unsigned bytes = op == 0x3c ? 1 : w;
+        u64 immediate = bytes == 1 ? fetch(1) : sext(fetch(4), 32);
+        arithmetic(reg[0], immediate, bytes, 1, 1);
+        return;
+    }
     if (op == 0xa8) {
         arithmetic(reg[0] & fetch(1), 0, 1, 0, 1);
         return;

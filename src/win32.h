@@ -1,9 +1,9 @@
-// Session-local pseudo handles. The broker never receives these values.
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
-    OpenFile *f = find_file(handle);
-    if (api == 4 && f) {
-        f->file = 0;
-        return 1;
+    if (api >= 8)
+        return event_api(api, handle, buf, n, count);
+    if (api == 4 && handle >= FirstFile) {
+        Message m = {.op = CloseObject, .value = handle};
+        return rpc(&m);
     }
     if (api == 4)
         return close_handle(handle);
@@ -30,8 +30,8 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
         fail("missing byte count", api);
     save(count, 4, 0);
     int reading = api == 1;
-    if (f)
-        return file_io(f, reading, buf, n, count);
+    if (handle >= FirstFile)
+        return file_io(handle, reading, buf, n, count);
     if (!check_stream(handle, reading))
         return 0;
     if (!n)
@@ -39,13 +39,11 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     u8 *p = access_at(buf, n, reading ? W : R);
     if (n > Chunk)
         n = Chunk;
-    Message msg = {reading ? Input : handle == 12 ? ErrorOutput : Output, n, {0}};
+    Message msg = {.op = reading ? Input : handle == 12 ? ErrorOutput : Output, .n = n};
     if (!reading)
         for (unsigned i = 0; i < n; i++)
             msg.data[i] = p[i];
-    if (!exact(Write, requests[1], &msg, sizeof msg) ||
-        !exact(Read, replies[0], &msg, sizeof msg) || msg.n > n)
-        fail("IO transport", api);
+    rpc(&msg);
     if (reading)
         for (unsigned i = 0; i < msg.n; i++)
             p[i] = msg.data[i];
