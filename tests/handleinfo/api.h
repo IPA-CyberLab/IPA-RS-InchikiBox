@@ -40,6 +40,8 @@ API int CopyFileW(const W *, const W *, int);
 API U NtQueryInformationFile(H, IO *, void *, U, U);
 API U NtSetInformationFile(H, IO *, const void *, U, U);
 API U NtClose(H);
+API U GetCurrentDirectoryW(U, W *);
+API U NtOpenFile(H *, U, void *, IO *, U, U);
 _Static_assert(sizeof(IO) == 16 && __builtin_offsetof(IO, information) == 8, "IO_STATUS_BLOCK");
 #define CHECK(test, n)                                                                             \
     do {                                                                                           \

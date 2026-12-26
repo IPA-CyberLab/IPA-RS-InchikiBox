@@ -21,3 +21,4 @@ SetFileAttributesW
 DeleteFileW
 MoveFileW
 CopyFileW
+GetCurrentDirectoryW
