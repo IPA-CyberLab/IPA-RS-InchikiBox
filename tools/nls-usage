@@ -1,0 +1,56 @@
+#!/bin/bash
+# Keep the installed runtime and the PE unchanged. Build the control in an
+# isolated directory with one private buffer per operation, for this test only.
+set -euo pipefail
+export LC_ALL=C
+tools/toolchain >&2
+tools/preflight build/measure build/inchiki
+(cd tests/nlsload && sha256sum -c --quiet SHA256SUMS)
+host=$(uname -m)
+ref=$(git rev-parse HEAD)
+tmp=$(mktemp -d build/nls-usage.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+cp -R src "$tmp/"
+[[ $(grep -cx 'static union {' "$tmp/src/nls.h") == 1 ]]
+sed -i '/^static union {$/cstatic struct {\n    u8 conversion[3 * ConversionLimit];' "$tmp/src/nls.h"
+sed -i 's/scratch = nls_work.bytes/scratch = nls_work.conversion/' "$tmp/src/convert.h"
+grep -q 'scratch = nls_work.conversion;' "$tmp/src/convert.h"
+clang --target="$host-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
+    -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "$tmp/src/main.c" -o "$tmp/separate"
+tools/audit "$tmp/separate"
+tools/preflight "$tmp/separate"
+declare -A elf digest bss
+elf[shared]=build/inchiki
+elf[separate]=$tmp/separate
+for layout in shared separate; do
+    file=${elf[$layout]}
+    digest[$layout]=$(sha256sum "$file" |cut -d' ' -f1)
+    hex=$(llvm-readelf -W -S "$file" |awk '$3==".bss" {print $7}')
+    [[ $hex =~ ^[0-9a-fA-F]+$ ]]
+    bss[$layout]=$((16#$hex))
+done
+(( bss[shared] < bss[separate] ))
+printf 'commit\thost\tmachine\tpe_sha256\tlayout\telf_sha256\tbss_bytes\ttrial\twall_ns\tcpu_us\tmaxrss_kib\n'
+for guest in x86_64 aarch64; do
+    pe=tests/nlsload/$guest.exe
+    hash=$(sha256sum "$pe" |cut -d' ' -f1)
+    for trial in {1..10}; do
+        order="shared separate"
+        if (( trial % 2 == 0 )); then order="separate shared"; fi
+        for layout in $order; do
+            if ! timeout 8 build/measure "${elf[$layout]}" "$pe" >"$tmp/raw" 2>"$tmp/stat"; then
+                cat "$tmp/stat" >&2
+                exit 1
+            fi
+            [[ $(stat -c%s "$tmp/raw") == 384 ]]
+            fields=$(od -An -v -tu4 "$tmp/raw" |awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+            grep -Fqx "$fields" tests/nlsload/observed.txt
+            read -r ns rss cpu <"$tmp/stat"
+            [[ $ns =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ && $rss =~ ^[0-9]+$ ]]
+            if (( rss == 0 )); then rss=; fi
+            printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n' \
+                "$ref" "$host" "$guest" "$hash" "$layout" "${digest[$layout]}" \
+                "${bss[$layout]}" "$trial" "$ns" "$cpu" "$rss"
+        done
+    done
+done

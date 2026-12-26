@@ -106,7 +106,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 52013376040 --log | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 52015305766 --log | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -311,6 +311,10 @@ tests/runtime-libs
 ### 日本語入力と変換の境界
 
 `tools/host && tests/native-entrypoints` は、[文字コード](tests/pageinfo)、[文字移動](tests/charstep)、[短い出力](tests/defchars) など 12 組の共通 PE を両 ISA で照合します。CP932 と UTF-8 に対応し、既定の ANSI と OEM は 932 です。[近似変換、未対応文字、対象範囲](docs/design.md#日本語コードページとカーソル移動) を確認してください。
+
+### 日本語のロケール名、全角と半角、かなの変換
+
+`tools/host && tests/native-entrypoints` では [ロケール](tests/localeid)、[濁点](tests/lcvoice)、[かな](tests/lckana)、[検索](tests/ordfind) も検査します。`tools/unit && tools/nls-usage` で [同じ入力](tests/nlsload) による一時領域の比較を実行できます。[実装の範囲](docs/design.md#日本語のロケールと文字列検索) と [比較の結果](docs/results.md#ロケール名とかなの変換) を参照してください。
 
 ### NT の文字列と日本語の変換
 

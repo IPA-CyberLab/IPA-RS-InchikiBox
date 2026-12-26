@@ -7,7 +7,7 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/contents build/ntname build/aliases build/nls-test build/dates build/dirty build/drawlist build/surfaces build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue
+tools/audit build/inchiki build/cpu build/measure build/objects build/contents build/ntname build/aliases build/nls-test build/locales build/dates build/dirty build/drawlist build/surfaces build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
@@ -89,6 +89,8 @@ timeout 90 tests/sustain
 timeout 60 tests/postdocs
 tools/profile | tee build/profile.tsv
 tools/profile --folio | tee build/folio-profile.tsv
+tools/nls-usage | tee build/nls-usage.tsv
+tests/nls-records
 timeout 20 tests/isolation
 timeout 50 tests/tenants
 tools/oci

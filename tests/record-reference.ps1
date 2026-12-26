@@ -1,0 +1,128 @@
+# Called by tests/reference.ps1 on an isolated Windows comparison host.
+# Only standalone, single-process fixtures belong here. Their working
+# directories and executable directory must never overlap.
+param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
+      [Parameter(Mandatory)][string]$Locale)
+$ErrorActionPreference = 'Stop'
+$architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+$expected = if ($Guest -eq 'x86_64') { 'X64' } else { 'Arm64' }
+if (!$IsWindows -or $architecture -ne $expected -or $Locale -ne (Get-Culture).Name) {
+    throw 'record environment mismatch'
+}
+# Synchronous file probes use a private working directory, including those
+# that read the same file across launches.
+$fileProbes = @(
+    'ntfile','ntviews','infoheld','ntscan','scanmask','scanlayout','scanbounds','scanwin',
+    'dirhandle','ntrelative','ntpath','ntremove','ntrename','renameroot','renameleaf','renamevalid',
+    'renamewin','scanex','scanstep','scanreset','ntaccess','inforights','handleinfo','infobounds',
+    'infowrite','infomove','infodelete','fsspace','fswire','fsbounds','fsnames',
+    'fsansi','fsroots','fspaths','finalpath','finalmodes','fsmount','fsdevice','fschar','fstail'
+)
+$nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback','pageorder','widewalk','sjisstrict','utfchars','defchars','nlsflags')
+$localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','lcansi','lcwidth','lckana','lcvoice','lccase','lcbounds','lcbytes','ordinals','ordfind','pagememory','lcside','lctype','lcneutral','lccomb','lcflags','nlsload','lctag')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes
+
+function Confirm-RecordBlock {
+    param([string]$Path, [string[]]$RuleNames)
+    $active = @(Get-NetFirewallRule -PolicyStore ActiveStore -Name $RuleNames)
+    if ($active.Count -ne 2) { throw 'missing record firewall rule' }
+    foreach ($direction in 'Inbound','Outbound') {
+        $rule = @($active | Where-Object Direction -eq $direction)
+        if ($rule.Count -ne 1 -or $rule[0].Enabled -ne 'True' -or
+            $rule[0].Profile -ne 'Any' -or $rule[0].Action -ne 'Block') {
+            throw "$direction block missing"
+        }
+        $app = @($rule | Get-NetFirewallApplicationFilter)
+        if ($app.Count -ne 1 -or [Environment]::ExpandEnvironmentVariables($app[0].Program) -ne $Path) {
+            throw "$direction program path mismatch"
+        }
+    }
+}
+
+function Invoke-RecordProbe {
+    param([string]$Opt, [string]$Path, [string]$Hash, [string]$Folder)
+    $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-folders-')
+    try {
+        $visits = if ($Opt -eq 'infoheld') { 2 } else { 1 }
+        foreach ($visit in 1..$visits) {
+            $p = [Diagnostics.Process]::new()
+            $memory = [IO.MemoryStream]::new()
+            try {
+                $p.StartInfo.FileName = $Path
+                $p.StartInfo.WorkingDirectory = $dir.FullName
+                $p.StartInfo.UseShellExecute = $false
+                $p.StartInfo.RedirectStandardOutput = $true
+                Confirm-RecordBlock -Path $Path -RuleNames $rules.Name
+                if (!$p.Start()) { throw "$Opt start" }
+                if (!$p.WaitForExit(5000)) {
+                    $p.Kill($true)
+                    $p.WaitForExit()
+                    throw "$Opt timeout"
+                }
+                $p.StandardOutput.BaseStream.CopyTo($memory)
+                if ($Opt -eq 'infoheld') {
+                    $value = [Text.Encoding]::ASCII.GetString($memory.ToArray())
+                    if ($p.ExitCode -ne 0 -or $value -cne "$visit") { throw "infoheld visit=$visit step=$($p.ExitCode)" }
+                    $stored = $dir.GetFiles()
+                    if (($visit -eq 1 -and ($stored.Length -ne 1 -or $stored[0].Length -ne 24)) -or
+                        ($visit -eq 2 -and $dir.GetFileSystemInfos().Count)) { throw 'infoheld stored data' }
+                    Write-Host "$Guest infoheld $Hash visit=$visit exit=0"
+                    continue
+                }
+                $count = if ($Opt -eq 'ntfile') { 80 } else { 96 }
+                if ($p.ExitCode -ne 0 -or $memory.Length -ne 4*$count) { throw "$Opt step $($p.ExitCode)" }
+                $raw = $memory.ToArray()
+                $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
+                Write-Host "$Guest $Opt $Hash record=[$report]"
+                if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
+                if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
+            } finally {
+                $p.Dispose()
+                $memory.Dispose()
+            }
+        }
+    } finally {
+        $dir.Delete($true)
+    }
+}
+
+# One program path for all record probes avoids updating Windows policy
+# twice per executable. Recheck both active filters before every launch.
+$profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
+if ($profiles.Count -ne 3 -or ($profiles | Where-Object Enabled -ne True)) {
+    throw 'Windows Firewall must be enabled'
+}
+$stage = [IO.Directory]::CreateTempSubdirectory('inchiki-record-')
+$path = Join-Path $stage.FullName 'record.exe'
+$rules = @()
+try {
+    foreach ($direction in 'Outbound','Inbound') {
+        $rules += New-NetFirewallRule -DisplayName "Inchiki record $direction" -Direction $direction -Program $path -Action Block -Profile Any
+    }
+    foreach ($opt in $wordProbes) {
+        $folder = "tests/$opt"
+        $name = "$Guest.exe"
+        $file = (Resolve-Path "$folder/$name").Path
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$hash  $name") { throw $opt }
+        [IO.File]::Copy($file, $path, $false)
+        # Hold a read-only share from the second digest through process exit.
+        $guard = [IO.File]::Open($path, 'Open', 'Read', 'Read')
+        try {
+            if ((Get-FileHash -InputStream $guard -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) {
+                throw "$opt staging mismatch"
+            }
+            Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
+        } finally {
+            $guard.Dispose()
+        }
+        [IO.File]::Delete($path)
+    }
+} finally {
+    try {
+        $stage.Delete($true)
+    } finally {
+        foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
+    }
+}

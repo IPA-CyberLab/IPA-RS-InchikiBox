@@ -12,6 +12,8 @@ observe() {
         fields=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         printf '%s %s record=[%s]\n' "$guest" "$suite" "$fields"
         expected=observed
+        # LCID 0x1000 resolved to the current locale on the auxiliary OS.
+        if [[ $suite == lcnames ]]; then expected=japanese; fi
         if [[ $suite == platform ]]; then expected=$guest; fi
         if [[ $suite == renamewin ]]; then expected=strict; fi
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
@@ -81,6 +83,9 @@ observe placement 96
 observe windowstate 96
 observe focus 96
 for name in pageinfo dbcs charstep mbedge wcedge fallback pageorder widewalk sjisstrict utfchars defchars nlsflags; do
+    observe "$name" 96
+done
+for name in localeid lcnames lcwire lctext lcnumber lcformat lcansi lcwidth lckana lcvoice lccase lcbounds lcbytes ordinals ordfind pagememory lcside lctype lcneutral lccomb lcflags nlsload lctag; do
     observe "$name" 96
 done
 observe rtlstrings 96

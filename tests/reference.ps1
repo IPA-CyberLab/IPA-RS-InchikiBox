@@ -19,22 +19,14 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-# Synchronous file probes use a private working directory, including those
-# that read the same file across launches.
-$fileProbes = @(
-    'ntfile','ntviews','infoheld','ntscan','scanmask','scanlayout','scanbounds','scanwin',
-    'dirhandle','ntrelative','ntpath','ntremove','ntrename','renameroot','renameleaf','renamevalid',
-    'renamewin','scanex','scanstep','scanreset','ntaccess','inforights','handleinfo','infobounds',
-    'infowrite','infomove','infodelete','fsspace','fswire','fsbounds','fsnames',
-    'fsansi','fsroots','fspaths','finalpath','finalmodes','fsmount','fsdevice','fschar','fstail'
-)
-$nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback','pageorder','widewalk','sjisstrict','utfchars','defchars','nlsflags')
-$localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','lcansi','lcwidth','lckana','lcvoice','lccase','lcbounds','lcbytes','ordinals','ordfind','pagememory','lcside','lctype','lcneutral','lccomb','lcflags','nlsload','lctag')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += $wordProbes
+$testOrder += 'records'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
+    if ($opt -eq 'records') {
+        ./tests/record-reference.ps1 -Guest $guest -Locale $locale
+        continue
+    }
     if ($opt -eq "rtljp" -and !$target) { Write-Host "$guest rtljp requires the Japanese reference"; continue }
     $regFixture = $opt -in 'ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes'
     if ($regFixture) {
@@ -47,7 +39,7 @@ foreach ($opt in $testOrder) {
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if (($opt -in $wordProbes) -or ($opt -in 'nls','rtljp','timezone','package','bigfile','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults')) {
+    if ($opt -in 'nls','rtljp','timezone','package','bigfile','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -196,10 +188,10 @@ foreach ($opt in $testOrder) {
             }
             continue
         }
-        if (($opt -in $wordProbes) -or ($opt -in 'folders','pathsize','locations','bigfile')) {
+        if ($opt -in 'folders','pathsize','locations','bigfile') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-folders-')
             try {
-                $visits = if ($opt -in 'locations','bigfile','infoheld') { 2 } else { 1 }
+                $visits = if ($opt -in 'locations','bigfile') { 2 } else { 1 }
                 foreach ($visit in 1..$visits) {
                     $p = [Diagnostics.Process]::new()
                     $p.StartInfo.FileName = $path
@@ -211,15 +203,6 @@ foreach ($opt in $testOrder) {
                         if (!$p.Start()) { throw 'folders start' }
                         if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'folders timeout' }
                         $p.StandardOutput.BaseStream.CopyTo($memory)
-                        if ($opt -eq 'infoheld') {
-                            $value = [Text.Encoding]::ASCII.GetString($memory.ToArray())
-                            if ($p.ExitCode -ne 0 -or $value -cne "$visit") { throw "infoheld visit=$visit step=$($p.ExitCode)" }
-                            $stored = $dir.GetFiles()
-                            if (($visit -eq 1 -and ($stored.Length -ne 1 -or $stored[0].Length -ne 24)) -or
-                                ($visit -eq 2 -and $dir.GetFileSystemInfos().Count)) { throw "infoheld stored data" }
-                            Write-Host "$guest infoheld $hash visit=$visit exit=0"
-                            continue
-                        }
                         if ($opt -eq 'bigfile') {
                             $value = [Text.Encoding]::ASCII.GetString($memory.ToArray())
                             if ($p.ExitCode -ne 0 -or $value -cne "$visit") { throw "bigfile visit=$visit step=$($p.ExitCode)" }
@@ -230,17 +213,6 @@ foreach ($opt in $testOrder) {
                                 }
                             } elseif ($dir.GetFileSystemInfos().Count) { throw 'bigfile fixture remaining' }
                             Write-Host "$guest bigfile $hash visit=$visit length=16513 exit=0"
-                            continue
-                        }
-                        if ($opt -in $wordProbes) {
-                            $count = if ($opt -eq 'ntfile') { 80 } else { 96 }
-                            if ($p.ExitCode -ne 0 -or $memory.Length -ne 4*$count) { throw "$opt step $($p.ExitCode)" }
-                            $raw = $memory.ToArray()
-                            $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
-                            Write-Host "$guest $opt $hash record=[$report]"
-                            if ($dir.GetFileSystemInfos().Count) { throw "$opt fixture remaining" }
-                            if ($opt -in $localeProbes) { continue }
-                            if ($report -cne (Get-Content "$folder/observed.txt")) { throw "$opt result mismatch" }
                             continue
                         }
                         if ($opt -eq 'folders') {

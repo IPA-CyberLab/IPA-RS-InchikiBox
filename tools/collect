@@ -14,6 +14,10 @@ if [[ -e build/folio-profile.tsv ]] || grep -q $'\tfolio-startup\t' "$work/log";
     tools/profile-log --folio <"$work/log" >"$work/folio-ci.tsv"
     cp build/folio-profile.tsv "$work/folio-local.tsv"
 fi
+if [[ -e build/nls-usage.tsv ]]; then
+    cp build/nls-usage.tsv "$work/nls-local.tsv"
+    tools/nls-records --logs <"$work/log" >"$work/nls-ci.tsv"
+fi
 tools/verify-records "$work"
 for layout in oci oci-probe; do
     path=build/$layout/index.json

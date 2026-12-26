@@ -184,7 +184,7 @@ static u32 convert(int wide, const u64 *a) {
     // One non-reentrant interpreter per process. Stage the result once so
     // changes through a second view of shared memory cannot grow a later pass.
     // At most three bytes per WCHAR, or two bytes per input byte.
-    static u8 scratch[3 * ConversionLimit];
+    u8 *scratch = nls_work.bytes;
     Converted r = transcode(&c, cap ? scratch : 0);
     if (r.written) {
         unsigned bytes = r.written * (wide ? 1 : 2);

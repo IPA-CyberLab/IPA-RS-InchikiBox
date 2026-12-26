@@ -1,0 +1,43 @@
+#!/bin/bash
+# Medians of repeated runs. A missing peak is never counted as zero.
+set -euo pipefail
+export LC_ALL=C
+dir=${1:-docs}
+[[ -s $dir/nls-local.tsv && -s $dir/nls-ci.tsv ]]
+tools/verify-records "$dir" >&2
+awk -F'\t' '
+function add(key,x,    n) {
+    if(x=="")return
+    n=++samples[key]
+    while(n>1 && value[key,n-1]>x+0) {
+        value[key,n]=value[key,n-1]
+        n--
+    }
+    value[key,n]=x+0
+}
+function median(key,scale,fmt,    n) {
+    n=samples[key]
+    if(!n)return ""
+    return sprintf(fmt,(value[key,int((n+1)/2)]+value[key,int((n+2)/2)])/(2*scale))
+}
+function pair(col,scale,fmt,  a,b) {
+    a=median(key "separate" col,scale,fmt)
+    b=median(key "shared" col,scale,fmt)
+    return a=="" && b=="" ? "" : a " / " b
+}
+FNR==1 {source++; next}
+{
+    key=source $2 $3
+    if(!(key in title)){
+        order[++rows]=key
+        title[key]=(source==1?"手元":"CI") " " ($2=="aarch64"?"ARM64":"x86-64") " | " ($3=="aarch64"?"ARM64":"x64")
+    }
+    add(key $5 7,$7)
+    for(i=9;i<=11;i++)add(key $5 i,$i)
+}
+END{
+    for(row=1;row<=rows;row++){
+        key=order[row]
+        printf "| %s | %s | %s | %s | %s |\n",title[key],pair(7,1,"%.0f"),pair(9,1000000,"%.3f"),pair(10,1000,"%.3f"),pair(11,1,"%.1f")
+    }
+}' "$dir/nls-local.tsv" "$dir/nls-ci.tsv"

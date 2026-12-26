@@ -73,7 +73,7 @@ static void time_part(Formatted *s, Civil d, u16 c, unsigned n, u32 flags) {
     }
 }
 static u64 calendar_api(unsigned id, const u64 *a) {
-    if (id == ApiGetLocaleInfoEx || id == ApiGetLocaleInfoW)
+    if (id == ApiGetLocaleInfoEx || id == ApiGetLocaleInfoW || id == ApiGetLocaleInfoA)
         return locale_info(id, a);
     int date = id == ApiGetDateFormatEx || id == ApiGetDateFormatW;
     int named = id == ApiGetTimeFormatEx || id == ApiGetDateFormatEx;

@@ -102,7 +102,20 @@ static unsigned encode_utf16(u32 cp, u8 *out) {
     return 2;
 }
 #include "codepages.h"
+// No callback or guest thread switch occurs while these synchronous routines
+// use the storage. Only the initialized prefix of the active member is read.
+// Keep each KMP unit and its back link together, even for a short search.
+typedef struct {
+    u16 ch, length;
+} SearchUnit;
+static union {
+    u8 bytes[4 * ConversionLimit];
+    SearchUnit pattern[ConversionLimit];
+} nls_work;
 #include "convert.h"
+#include "localeid.h"
+#include "ordinal.h"
+#include "width.h"
 static u64 language_api(unsigned id, const u64 *args) {
     switch (id) {
     case ApiMultiByteToWideChar:
@@ -129,10 +142,30 @@ static u64 language_api(unsigned id, const u64 *args) {
     case ApiGetOEMCP:
     case ApiGetACP:
         return profile.ansi;
+    case ApiLCMapStringEx:
+    case ApiLCMapStringW:
+    case ApiLCMapStringA:
+        return map_string(id, args);
+    case ApiCompareStringOrdinal:
+        return ordinal_compare(args);
+    case ApiFindStringOrdinal:
+        return ordinal_find(args);
+    case ApiIsValidLocale:
+    case ApiIsValidLocaleName:
+    case ApiLocaleNameToLCID:
+    case ApiLCIDToLocaleName:
+    case ApiResolveLocaleName:
+        return lookup_locale(id, args);
+    case ApiGetThreadLocale:
+    case ApiGetUserDefaultLangID:
+    case ApiGetSystemDefaultLCID:
+    case ApiGetSystemDefaultUILanguage:
+    case ApiGetThreadUILanguage:
     case ApiGetUserDefaultUILanguage:
     case ApiGetSystemDefaultLangID:
     case ApiGetUserDefaultLCID:
         return profile.language;
+    case ApiGetSystemDefaultLocaleName:
     case ApiGetUserDefaultLocaleName:
         if (!args[0] || (int)args[1] <= 0)
             return error(87);

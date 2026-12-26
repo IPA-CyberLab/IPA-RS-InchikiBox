@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+input=${1:-build/nls-usage.tsv}
+ref=$(git rev-parse HEAD)
+tools/nls-records local "$ref" "$input"
+work=$(mktemp -d build/nls-verify.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+# Exercise log extraction with real measurements and one unmeasured field.
+sed '2s/[^[:space:]]*$//' "$input" >"$work/blank"
+awk 'NR>1 {print "local (runner)\tcheck\tTIMESTAMP " $0}' "$work/blank" |
+    tools/nls-records --logs >"$work/from-log"
+cmp "$work/blank" "$work/from-log"
+tools/nls-records local "$ref" "$work/blank" >/dev/null
+for test in missing duplicate image step time peak control; do
+    awk -F'\t' -v test="$test" '
+    BEGIN {OFS=FS}
+    NR==2 && test=="missing" {next}
+    NR==2 && test=="duplicate" {print}
+    NR==2 && test=="image" {$4="other"}
+    NR==2 && test=="step" {$8=2}
+    NR==2 && test=="time" {$10=-1}
+    NR==2 && test=="peak" {$11=0}
+    $5=="shared" {bss=$7}
+    $5=="separate" && test=="control" {$7=bss}
+    {print}' "$input" >"$work/bad"
+    if tools/nls-records local "$ref" "$work/bad" >"$work/check" 2>&1; then
+        echo "unexpectedly accepted $test" >&2
+        exit 1
+    fi
+done

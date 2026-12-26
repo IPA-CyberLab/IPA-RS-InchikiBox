@@ -1,21 +1,21 @@
 commit	host	sessions	phase	wall_ns	cpu_ticks	hz	rss_kib	pss_kib	inputs	p50_ns	p95_ns	max_ns
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	1	folio-startup	5414479		100	8692					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	1	folio-connected	500523501	0	100	8692					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	1	folio-interactive	28781860	0	100	8704		32	874119	1433311	1522114
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	1	folio-disconnected	500516893	0	100	8704					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	1	folio-reconnect	470069	0	100	8704					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	2	folio-startup	6408023		100	17384					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	2	folio-connected	500625999	0	100	17384					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	2	folio-interactive	37465811	0	100	17412		64	1056557	1341028	1481941
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	2	folio-disconnected	500722625	0	100	17412					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	aarch64	2	folio-reconnect	967666	0	100	17412					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	1	folio-startup	5325890		100	8740					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	1	folio-connected	500557452	0	100	8740					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	1	folio-interactive	24828254	0	100	8756		32	805044	946827	1155562
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	1	folio-disconnected	500566463	0	100	8756					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	1	folio-reconnect	397639	0	100	8756					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	2	folio-startup	7307041		100	17456					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	2	folio-connected	500579166	0	100	17456					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	2	folio-interactive	37377264	0	100	17492		64	1061511	1423256	1519340
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	2	folio-disconnected	500539052	0	100	17492					
-794f9cdbfeb4514b48e117e5f31fe537258c1ad1	x86_64	2	folio-reconnect	695699	0	100	17492					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	1	folio-startup	5099549		100	8768					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	1	folio-connected	500200807	0	100	8768					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	1	folio-interactive	25975666	0	100	8784		32	817856	927267	1165972
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	1	folio-disconnected	500556326	0	100	8784					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	1	folio-reconnect	381427	0	100	8784					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	2	folio-startup	7598160		100	17504					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	2	folio-connected	500555154	0	100	17504					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	2	folio-interactive	33136349	0	100	17540		64	903768	1407882	1702830
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	2	folio-disconnected	500539460	0	100	17540					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	x86_64	2	folio-reconnect	559782	0	100	17540					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	1	folio-startup	5178602		100	8688					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	1	folio-connected	500531491	0	100	8688					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	1	folio-interactive	28935972	0	100	8700		32	894851	1504333	1558886
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	1	folio-disconnected	500634334	0	100	8700					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	1	folio-reconnect	361427	0	100	8700					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	2	folio-startup	6925446		100	17380					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	2	folio-connected	500611638	0	100	17380					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	2	folio-interactive	36882447	0	100	17404		64	1044095	1275238	1541158
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	2	folio-disconnected	500612773	0	100	17404					
+cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd	aarch64	2	folio-reconnect	863593	0	100	17404					

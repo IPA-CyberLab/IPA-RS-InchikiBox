@@ -23,7 +23,7 @@ static int page_info(unsigned id, const u64 *a) {
         return error(87);
     if (!installed_page(page) || (ex && page != UTF8 && (u32)a[1])) {
         if (id == ApiGetCPInfoExA)
-            memset(access_at(ptr, 284, W), 0, 284);
+            memset(access_at(ptr, 24, W), 0, 24);
         return error(installed_page(page) ? 1004 : 87);
     }
     int sjis = page == Japanese;

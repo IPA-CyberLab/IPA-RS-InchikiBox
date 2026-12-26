@@ -16,6 +16,7 @@ static u64 rpc(Message *m) {
     return utc;
 }
 #include "../src/clock.h"
+#include "../src/nls.h"
 #include "../src/calendar.h"
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
@@ -56,6 +57,10 @@ static void pictures(void) {
           load(out, 4) == 1);
     CHECK(!calendar_api(ApiGetLocaleInfoEx, (u64[]){0, 0x20001009, out, 1}) && last_error == 122);
     CHECK(!calendar_api(ApiGetLocaleInfoEx, (u64[]){0, 0x20000079, out, 2}) && last_error == 1004);
+    static const u16 script[] = u"ja-Jpan-JP";
+    memcpy(access_at(format, sizeof script, W), script, sizeof script);
+    CHECK(calendar_api(ApiGetLocaleInfoEx, (u64[]){format, 0x5c, out, 32}) == 11);
+    CHECK(load(out + 6, 8) == 0x006e00610070004aul);
 }
 void boot(void) {
     // Advance by one calendar day without using the conversion routines.

@@ -1,0 +1,51 @@
+#!/bin/bash
+# Verify or extract measurements from the identical nlsload PE fixtures.
+set -euo pipefail
+export LC_ALL=C
+header=$'commit\thost\tmachine\tpe_sha256\tlayout\telf_sha256\tbss_bytes\ttrial\twall_ns\tcpu_us\tmaxrss_kib'
+if [[ ${1:-} == --logs ]]; then
+    printf '%s\n' "$header"
+    awk -F'\t' 'BEGIN {OFS=FS}
+        ($7=="shared" || $7=="separate") && $1 ~ /^local \(/ {
+            sub(/^.* /,"",$3)
+            if (NF<12 || NF>13) exit 1
+            print $3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
+        }'
+    exit
+fi
+[[ $# == 3 && ($1 == local || $1 == ci) ]]
+(cd tests/nlsload && sha256sum --quiet -c SHA256SUMS)
+awk -F'\t' -v source="$1" -v expected="$2" -v header="$header" '
+function bad(why) {print FILENAME ":" FNR " " why >"/dev/stderr";failed=1;exit 1}
+function integer(x) {return x ~ /^(0|[1-9][0-9]*)$/}
+FILENAME == ARGV[1] {
+    split(substr($0,67),pieces,".")
+    hash[pieces[1]]=substr($0,1,64)
+    next
+}
+FNR==1 {if($0!=header)bad("header");next}
+{
+    if(NF!=11 || length(expected)!=40 || $1!=expected || $2!~/^(aarch64|x86_64)$/ ||
+       !($3 in hash) || $4!=hash[$3] || $5!~/^(separate|shared)$/ ||
+       length($6)!=64 || $6!~/^[0-9a-f]+$/)bad("identity")
+    if(!integer($7) || $7<=0 || !integer($8) || $8<1 || $8>10 ||
+       !integer($9) || $9<=0 || !integer($10) ||
+       ($11!="" && (!integer($11) || !$11)))bad("measurement")
+    if(++seen[$2,$3,$5,$8]!=1)bad("duplicate")
+    pos=++trial[$2,$3]
+    if($8!=int((pos+1)/2) || $5!=((pos%4==1 || pos%4==0)?"shared":"separate"))bad("order")
+    if(elf[$2,$5] && (elf[$2,$5]!=$6 || size[$2,$5]!=$7))bad("ELF changed")
+    elf[$2,$5]=$6
+    size[$2,$5]=$7
+    if(!hosts[$2]++)count++
+}
+END {
+    if(failed)exit 1
+    if(count!=(source=="local"?1:2))bad("missing host")
+    for(cpu in hosts){
+        if(hosts[cpu]!=40 || trial[cpu,"x86_64"]!=20 || trial[cpu,"aarch64"]!=20)bad("matrix")
+        if(elf[cpu,"shared"]==elf[cpu,"separate"] ||
+           size[cpu,"separate"]<=size[cpu,"shared"])bad("control layout")
+    }
+    print expected,source,count*40,"NLS measurements checked"
+}' tests/nlsload/SHA256SUMS "$3"

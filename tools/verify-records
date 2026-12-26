@@ -104,3 +104,9 @@ END {
     print commit, total[1]+total[2]+total[3], "console and", (extended?60:30), "desktop measurements checked"
 }
 ' "$manifest" tests/vectors.hex "${files[@]}"
+if [[ $dir != --cell && (-e $dir/nls-local.tsv || -e $dir/nls-ci.tsv) ]]; then
+    ref=$(sed -n '2p' "$dir/local.tsv" | cut -f1)
+    for label in local ci; do
+        tools/nls-records "$label" "$ref" "$dir/nls-$label.tsv"
+    done
+fi
