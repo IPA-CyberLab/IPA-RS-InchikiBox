@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/verlayout
+echo "dd922b73e4e976d5a5d9bc333ed5c85891ab251227700e8d50b3333d675d850d  build/osversion/compatibility.res" | sha256sum -c --quiet
+for arch in x86_64 aarch64; do
+    out=build/verlayout/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/verlayout/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 ntdll; do
+        llvm-dlltool -m "$m" -d "tests/osversion/$dll.def" -l "$out-$dll.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ntdll.lib" build/osversion/compatibility.res
+done
+(cd build/verlayout && sha256sum *.exe >SHA256SUMS)
+cmp tests/verlayout/SHA256SUMS build/verlayout/SHA256SUMS
