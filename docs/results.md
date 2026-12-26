@@ -771,3 +771,19 @@ WM_NCCREATE 受信時は自分の ID を読めるが親からその ID で検索
 [中断の試験](../tests/btncancel) ではマウスの押下中にフォーカスを移すとクリックが取り消され、[スペースの押下中](../tests/btnspace) はクリックの通知を受けた後に親がフォーカスの喪失を知る。どちらも WM_COMMAND の中で取得した状態を記録する。[整数の往復](../tests/dlgnumber) では補助環境の SetDlgItemInt で符号付き最小値が「-0」になった。[読み出し](../tests/dlgextent) では「-2147483648」を読んだときに値は 0x80000000 で変換フラグは偽だった。対象日本語版での再確認が必要。
 
 手元の Linux x86-64 で 33 組 2,302 項目が両 ISA とも一致。`tools/host && tests/native-entrypoints` で実行できる。[追加のクラス照会](../tests/ctrlstyle) で、[GetClassLongW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclasslongw) の GCL_STYLE に含む CS_GLOBALCLASS を [GetClassInfoExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclassinfoexw) の style には含めないと分かった。子の領域から入力先を決める [単体試験](../tests/classunit.c) では透明なラベルとグループ枠を加えたほか、符号、下限、上限付近の整数 655,360 通りを往復した。実際のマウス機器、標準テーマの画素、日本語版 Windows は未検証。
+
+### 単一行の入力と通知
+
+[初回の 21 組](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52025385610) と [追加の 17 組](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52027037639) は各組に x64 と ARM64 の自作 PE がある。両補助 Windows の記録、手元の Linux x86-64 上の両 PE で各 2,432 項目が一致した。末尾の要素数と未使用の埋め草は件数に入れず、比較時は 96 要素をすべて照合する。日本語版 Windows 11 指定ビルドは未検証。
+
+| 操作 | 組 | 項目 | 観測結果 |
+|---|---:|---:|---|
+| [クラス](../tests/ctrlstyle)、[選択](../tests/editsels)、[変更と再入](../tests/editorder)、[上限](../tests/editlimit)、[履歴](../tests/editmerge)、[日本語入力](../tests/editwide) など | 21 | 1,406 | [親への通知](../tests/editbase) の途中にもゲストから最終エラー値を読み出せる。連続入力と明示的置換では元に戻す範囲が異なる |
+| [編集コマンド](../tests/editclip)、[改行](../tests/editpaste)、[パスワード](../tests/editsecret)、[使用中のクリップボード](../tests/editclock) など | 9 | 519 | 単独の LF は残り CR で打ち切る。コピーの戻り値は選択の UTF-16 バイト数。空または使用中の貼り付けでも選択部分が消え、取り消せる |
+| [余白](../tests/editmargin)、[位置](../tests/editwhere)、[キー](../tests/editmotion)、[上限を超えた文字列の置換](../tests/editsaturate) など | 8 | 507 | 結合濁点は矢印では前の文字と一緒に移動し、Backspace では単独で消える。入力上限を超える復元でも選択外の末尾は残る |
+
+`tools/host && tests/native-entrypoints` で両 ISA を再試験できる。Windows の比較には `tests/reference.ps1` を使う。クリップボードを書く 9 組は使い捨ての比較環境で `-DisposableClipboard` を指定する。[単体試験](../tests/editunit.c) は内部上限の 32,767 符号単位、再初期化、サロゲートペアの途中の位置指定、別実装で正解を作る 65,536 回の置換と取消・再適用を検査する。文字位置は往復と範囲外を比較しており、フォントの形や文字幅の一致を条件に含めていない。
+
+### DLL 4 本とメモリ制限
+
+手元の Linux x86-64 で `5641ab8` を使い、[DLL 読み込み](../tests/runtime-libs) の EXE と DLL 4 本の組合せで匿名メモリの確保失敗を再現した。仲介と実行のメモリ予約を分離した後、同じ PE で x64、ARM64 ともに通常の 32 MiB と起動元が指定した 28 MiB でコールバックの順序が一致。16 MiB ではメモリ不足を診断し出力なしで終了コード 255。追加調査でこの環境の 26 MiB では通り、25 MiB で失敗した。値はプロセスごとの仮想アドレス空間の上限で、常駐量や全ホストの必要量を示さない。`tools/host && tests/runtime-libs` で通常、28、16 MiB を再試験できる。

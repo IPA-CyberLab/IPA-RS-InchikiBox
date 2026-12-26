@@ -29,6 +29,19 @@ for arch in x86_64 aarch64; do
     timeout 5 build/inchiki --dynamic "$base/visits.exe" "$root/IBInk.dll" \
         "$base/relay.dll" "$base/ibhelper.dll" "$root/IBPage.dll" >"$tmp/out"
     printf 'aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh' | cmp - "$tmp/out"
+    # The broker must not inherit the worker's five private module buffers.
+    # Exercise both sides of the reservation under stricter inherited limits.
+    limited() (
+        ulimit -v "$1"
+        exec build/inchiki --dynamic "$base/visits.exe" "$root/IBInk.dll" \
+            "$base/relay.dll" "$base/ibhelper.dll" "$root/IBPage.dll"
+    )
+    limited 28672 >"$tmp/limited"
+    cmp "$tmp/limited" "$tmp/out"
+    rc=0
+    limited 16384 >"$tmp/limited" 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 && ! -s $tmp/limited ]]
+    grep -Eq '^inchiki: (worker|anonymous) mapping 0x000000000000000c$' "$tmp/err"
     reject 'supplied DLL is not a dependency' "$root/client.exe" "${files[@]}"
     reject 'DLL Machine mismatch' --dynamic "$root/client.exe" "${files[@]}" "tests/modules/$other/ibhelper.dll"
     reject 'unsupported DLL' --dynamic "$root/client.exe" "$root/IBPage.dll"

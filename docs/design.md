@@ -807,3 +807,19 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 
 - [CheckDlgButton](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-checkdlgbutton) と [IsDlgButtonChecked](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isdlgbuttonchecked) は ID で子を検索して送信する。[CheckRadioButton](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-checkradiobutton) の対象は指定の ID 範囲。[Tab の移動順](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getnextdlgtabitem) は表示中で有効な WS_TABSTOP を、[グループ内の移動](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getnextdlggroupitem) は WS_GROUP の境界を使う。どちらも子の Z 順を使う。WS_EX_CONTROLPARENT による再帰は扱わない。
 - [GetDlgItemInt](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdlgitemint) と [SetDlgItemInt](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setdlgitemint) はゲストスタックに作業領域を取り WM_GETTEXT、WM_SETTEXT を使う。符号付きの下限を含め、演算を符号なし 32 ビットで行う。ASCII・全角・アラビア系の数字 2 範囲と〇を比較した。補助 Windows での限界値の扱いは対象の日本語版で追試する。
+
+## 単一行の入力欄
+
+2026-12-26 に Windows 11 向けの [標準 EDIT](https://learn.microsoft.com/en-us/windows/win32/controls/about-edit-controls) と [スタイル](https://learn.microsoft.com/en-us/windows/win32/controls/edit-control-styles) の公開仕様を確認。親、子、サブクラスの処理を [同じゲストスレッド](../src/window.h) に戻す。複数行、Rich Edit、独自フォント、縦書き、複雑な文字の整形には未対応。
+
+- [文字列の保持](../src/editbuffer.h) は 1 欄最大 32,767 UTF-16 符号単位。入力の [設定上限](https://learn.microsoft.com/en-us/windows/win32/controls/em-limittext) は初期 30,000 で、[取得値](https://learn.microsoft.com/en-us/windows/win32/controls/em-getlimittext) と内部容量を区別する。`WM_SETTEXT` は設定上限を超えても入るが、内部容量を超える場合は失敗を返し、親に `EN_ERRSPACE` を送る。[行の取得](https://learn.microsoft.com/en-us/windows/win32/controls/em-getline) と通常の文字列取得では終端の扱いが違う。
+- [選択](https://learn.microsoft.com/en-us/windows/win32/controls/em-setsel) と [照会](https://learn.microsoft.com/en-us/windows/win32/controls/em-getsel) の位置は符号単位。入力、削除、[置換](https://learn.microsoft.com/en-us/windows/win32/controls/em-replacesel) ごとに変更前後の選択範囲を持つ。連続して打った文字と連続削除はそれぞれまとめ、[取消](https://learn.microsoft.com/en-us/windows/win32/controls/em-undo) は 1 段で再適用もできる。上限変更後の復元も未選択部分は保持する。
+- [最大長](https://learn.microsoft.com/en-us/windows/win32/controls/en-maxtext)、[更新前](https://learn.microsoft.com/en-us/windows/win32/controls/en-update)、[変更](https://learn.microsoft.com/en-us/windows/win32/controls/en-change) の通知から親が同期的に再入できる。通知前にゲスト入力を読み切り、通知中の破棄・再作成で別の子を更新しないよう HWND と変更番号を照合する。最終エラー値も親から読めるように TEB に反映する。
+- [コピー](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copy)、[切り取り](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-cut)、[貼り付け](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-paste) は [セッション専用の仲介](../src/editclip.h) で行う。扱う形式は CF_UNICODETEXT、終端込み 4,096 バイト。所有者通知の宛先は最上位窓。ホストやブラウザのクリップボードには届かない。[パスワード](https://learn.microsoft.com/en-us/windows/win32/controls/em-setpasswordchar) は表示を隠しコピーを抑止するが、ゲストや同じアプリからの取得を防ぐ機構には使えない。
+- [余白](https://learn.microsoft.com/en-us/windows/win32/controls/em-setmargins)、[文字位置](https://learn.microsoft.com/en-us/windows/win32/controls/em-posfromchar)、[逆引き](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos) には描画と同じ IB16 の幅を使う。フォント指定は `--font fonts/IB16.ibf`。[単語境界](https://learn.microsoft.com/en-us/windows/win32/controls/em-setwordbreakproc) が登録されていると Ctrl と矢印で [ゲスト関数](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nc-winuser-editwordbreakprocw) に一時的な複製を渡す。既定の区切りは空白など一部だけ。クリック位置や折返し位置の Windows との画素単位の比較、全書記素の移動規則は未検証。
+
+### 実行側のメモリ予約
+
+[実行側](../src/main.c) と [仲介側](../src/broker.h) のアドレス空間上限はそれぞれ 32 MiB。起動元が指定したさらに低い上限も維持する。4 本の DLL と EXE の展開先を分離前に確保していたため、子窓の描画領域を増やした後、仲介側が自分の領域を確保できないケースを手元で再現した。
+
+実行側だけが使う展開先、ヒープ、スタック、システムイメージと検索カーソルはプロセス分離後にまとめて予約する。入力欄は履歴と作業用領域を含め約 4.1 MiB の匿名領域を別に予約し、必要なページだけ使う。この予約だけが失敗した場合は入力欄の生成時にエラー 8 を返す。必須領域の確保失敗は仲介側の起動通知を消費してから報告し、パイプ切断で診断が失われるのを防ぐ。PE ヘッダーの解析とゲスト実行は従来どおりシステムコール制限の有効化後に行う。

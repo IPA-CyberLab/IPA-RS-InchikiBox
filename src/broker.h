@@ -628,7 +628,7 @@ static _Noreturn void broker(void) {
     state_save();
     quit(child_mode || result[0] ? result[0] : result[1]);
 }
-static unsigned isolate(unsigned count) {
+static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned)) {
     if (!close_extra_files())
         fail("close_range before sandbox", 0);
     // Inherited sockets would bypass a socket-creation ban via read/write.
@@ -679,6 +679,7 @@ static unsigned isolate(unsigned count) {
         }
         for (int fd = 0; fd < 3; fd++)
             call(Close, fd, 0, 0);
+        long allocation_error = allocate_worker ? allocate_worker(i) : 0;
         restrict_syscalls();
         char ready;
         if (!exact(Read, replies[0], &ready, 1))
@@ -687,6 +688,10 @@ static unsigned isolate(unsigned count) {
             quit(0);
         if (ready != '!')
             fail("broker handshake", 0);
+        // Consume the start signal before reporting a worker failure. Otherwise
+        // the parent may write to a closed pipe and lose the diagnostic.
+        if (allocation_error)
+            fail("worker mapping", allocation_error);
         return i;
     }
     broker();

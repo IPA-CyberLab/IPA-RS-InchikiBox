@@ -90,11 +90,14 @@ static void paint_static(GuestWindow *c) {
     control_label(c, 0, c->style & 0x200 ? (h - 16) / 2 : 0, style,
                   c->disabled ? 0x968e85 : 0x36291f);
 }
+#include "editview.h"
 static u64 control_paint(GuestWindow *c) {
     if (!c->update || start_paint(c, 0) < 0)
         return 0;
     if (c->klass->kind == ButtonClass)
         paint_button(c);
+    else if (c->klass->kind == EditClass)
+        paint_edit(c);
     else
         paint_static(c);
     close_dc(c, 1);

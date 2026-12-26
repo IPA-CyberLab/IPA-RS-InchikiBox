@@ -1,0 +1,208 @@
+// A control uses the same font metrics for paint, pointer placement,
+// selection and scrolling. Snapshot complete runs before sending them.
+typedef struct {
+    u16 pair[2];
+    unsigned count, width;
+} EditGlyph;
+static EditGlyph edit_glyph(const u16 *s, unsigned n, unsigned mask) {
+    if (!font_data || !n)
+        fail("EDIT needs --font IB16.ibf", n);
+    unsigned cp = s[0];
+    EditGlyph g = {{s[0], 0}, 1, 0};
+    if (edit_lead(cp) && n > 1 && edit_trail(s[1])) {
+        g.pair[1] = s[1];
+        g.count = 2;
+        cp = 0x10000 + (cp - 0xd800) * 1024 + s[1] - 0xdc00;
+    } else if (edit_lead(cp) || edit_trail(cp))
+        cp = g.pair[0] = 0xfffd;
+    else if (cp < 32)
+        cp = g.pair[0] = ' ';
+    if (mask) {
+        cp = g.pair[0] = mask;
+        if (edit_lead(mask) || edit_trail(mask))
+            cp = g.pair[0] = '*';
+    }
+    g.width = little16(glyph(cp) + 4);
+    return g;
+}
+static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigned stop) {
+    unsigned width = 0;
+    for (unsigned i = 0; i < length && width < stop;) {
+        EditGlyph g = edit_glyph(s + i, length - i, mask);
+        width += g.width;
+        i += g.count;
+    }
+    return width;
+}
+static int edit_start_x(GuestWindow *c, EditLine *e) {
+    const EditVersion *v = edit_version(e);
+    unsigned w = c->box.w;
+    if (e->origin || !(c->style & 3))
+        return e->left;
+    unsigned width = edit_width(v->value, v->length, e->password, w);
+    if (width + e->left + e->right >= w)
+        return e->left;
+    return (c->style & 1) ? e->left + (w - e->left - e->right - width) / 2 : w - width - e->right;
+}
+static void edit_reveal(GuestWindow *c) {
+    EditLine *e = edit_line(c);
+    const EditVersion *v = edit_version(e);
+    if (e->origin > e->caret)
+        e->origin = e->caret;
+    if (c->style & EAutoH) {
+        unsigned left = e->caret, span = 1 + e->left + e->right;
+        // Count back from the caret so moving to the end of a long string
+        // requires at most one screen of font lookups.
+        while (left) {
+            unsigned before = edit_previous(v, left);
+            span += edit_width(v->value + before, left - before, e->password, c->box.w);
+            if (span > c->box.w)
+                break;
+            left = before;
+        }
+        if (left > e->origin)
+            e->origin = left;
+    } else
+        e->origin = 0;
+}
+static unsigned edit_at_x(GuestWindow *c, int x) {
+    EditLine *e = edit_line(c);
+    EditVersion *v = edit_version(e);
+    int pos = edit_start_x(c, e);
+    if (x < 0 && e->origin)
+        return edit_previous(v, e->origin);
+    for (unsigned i = e->origin; i < v->length;) {
+        unsigned next = edit_next(v, i);
+        int width = edit_width(v->value + i, next - i, e->password, c->box.w);
+        if (x < pos + width / 2)
+            return i;
+        pos += width;
+        if (pos >= (int)c->box.w)
+            return next;
+        i = next;
+    }
+    return v->length;
+}
+static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
+    EditLine *e = edit_line(c);
+    const EditVersion *v = edit_version(e);
+    if (m == EmGetMargins)
+        return pair16(e->left, e->right);
+    if (m == EmSetMargins) {
+        // Each requested side is independent. The built-in 8x16 and
+        // 16x16 font uses the same inset when EC_USEFONTINFO is requested.
+        unsigned left = (u16)l, right = l >> 16;
+        if (left == 0xffff)
+            left = 3;
+        if (right == 0xffff)
+            right = 3;
+        if ((w & 1) && left <= c->box.w)
+            e->left = left;
+        if ((w & 2) && right <= c->box.w)
+            e->right = right;
+        change_control(c);
+        return 0;
+    }
+    if (m == EmCharFromPos) {
+        unsigned x = (u16)l, y = l >> 16;
+        if (x >= c->box.w || y >= c->box.h)
+            return ~0ul;
+        return edit_at_x(c, x);
+    }
+    if (w >= v->length)
+        return ~0ul;
+    int x = edit_start_x(c, e);
+    if (w < e->origin)
+        x -= (int)edit_width(v->value + w, e->origin - w, e->password, ~0u);
+    else
+        x += (int)edit_width(v->value + e->origin, w - e->origin, e->password, ~0u);
+    return pair16(x, c->box.h > 16 ? (c->box.h - 16) / 2 : 0);
+}
+static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
+                    int selected) {
+    if (!n || x >= (int)c->box.w)
+        return x;
+    EditLine *e = edit_line(c);
+    Message m = {.op = PaintText, .a = x, .b = y, .c = color, .value = 1ul << 32};
+    int start = x;
+    while (n && x < (int)c->box.w) {
+        EditGlyph g = edit_glyph(s, n, e->password);
+        s += g.count;
+        n -= g.count;
+        unsigned chars = e->password ? 1 : g.count;
+        if (m.n + chars * 2 > TextUnits * 2)
+            fail("EDIT line layout", m.n);
+        for (unsigned j = 0; j < chars; j++) {
+            encode(m.data + m.n, 2, g.pair[j]);
+            m.n += 2;
+        }
+        x += g.width;
+    }
+    if (selected)
+        control_fill(c, start, y - 1, x - start, 18, 0x854313);
+    record_draw(&c->dc, &m);
+    return x;
+}
+static void paint_edit(GuestWindow *c) {
+    EditLine *e = edit_line(c);
+    const EditVersion *v = edit_version(e);
+    unsigned w = c->box.w, h = c->box.h;
+    int focus = window.focused == c->hwnd;
+    u32 color = c->disabled ? 0x968e85 : 0x36291f;
+    control_fill(c, 0, 0, w, h, c->style & EReadOnly || c->disabled ? 0xeeeae6 : 0xffffff);
+    edit_reveal(c);
+    int x = edit_start_x(c, e), y = ((int)h - 16) / 2;
+    unsigned first = e->first > e->origin ? e->first : e->origin;
+    unsigned last = e->last > e->origin ? e->last : e->origin;
+    x = edit_run(c, v->value + e->origin, first - e->origin, x, y, color, 0);
+    int caret = x;
+    int selected = focus || (c->style & EKeepSelection);
+    if (focus && ime.raw && ime_window() == c->hwnd) {
+        int left = x;
+        x = edit_run(c, ime.composition.text, ime.composition.to[ime.composition.count], x, y,
+                     0x865415, 0);
+        control_fill(c, left, y + 16, x - left, 1, 0x865415);
+        caret = x;
+    } else {
+        x = edit_run(c, v->value + first, last - first, x, y, selected ? 0xffffff : color,
+                     selected);
+        if (e->caret != e->first)
+            caret = x;
+    }
+    edit_run(c, v->value + last, v->length - last, x, y, color, 0);
+    if (focus && e->first == e->last)
+        control_fill(c, caret, y - 1, 1, 18, 0x802400);
+    control_box(c, 0, 0, w, h, focus ? 0x865415 : 0xd2c7bd);
+}
+static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l) {
+    EditLine *e = edit_line(c);
+    u64 h = c->hwnd;
+    if (m == 0x201 || m == 0x203) {
+        if (!input_enabled(c))
+            return 0;
+        focus_api(ApiSetFocus, h);
+        if (c->hwnd != h || window.focused != h)
+            return 0;
+        if (m == 0x203) {
+            edit_selection(e, 0, ~0u);
+            change_control(c);
+            return 0;
+        }
+        take_pointer(c);
+        if (c->hwnd != h || capture_window != h)
+            return 0;
+        e->dragging = 1;
+        edit_move(c, edit_at_x(c, (short)l), w & 4);
+    } else if (m == 0x215 || m == 0x1f) {
+        e->dragging = 0;
+        if (m == 0x1f && capture_window == h)
+            release_pointer();
+    } else if (e->dragging && capture_window == h) {
+        edit_move(c, edit_at_x(c, (short)l), 1);
+        if (m == 0x202) {
+            e->dragging = 0;
+            release_pointer();
+        }
+    }
+    return 0;
+}

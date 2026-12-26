@@ -45,23 +45,21 @@ static _Noreturn void fail(const char *s, u64 x) {
     say("\n");
     quit(255);
 }
-static void read_blob(Blob *blob, Module *module, long path) {
+static void read_blob(Blob *blob, int pe, long path) {
     long fd = call(OpenAt, -100, path, 0x800); // O_NONBLOCK until regular file checked
     if (fd < 3)
-        fail(module ? "open PE" : "open font", -fd);
+        fail(pe ? "open PE" : "open font", -fd);
     u8 stat[256];
     if (call(StatFd, fd, stat, 0) || (stat[Audit == 0xc000003e ? 25 : 17] & 0xf0) != 0x80)
-        fail(module ? "need regular PE file" : "need regular font file", fd);
+        fail(pe ? "need regular PE file" : "need regular font file", fd);
     u64 length = decode(stat + 48, 8);
     if (length > Capacity)
-        fail(module ? "PE too large" : "font too large", length);
+        fail(pe ? "PE too large" : "font too large", length);
     blob->data = reserve(length + 1);
-    if (module)
-        module->bytes = reserve(Capacity);
     while (blob->used < length + 1) {
         long n = transfer(Read, fd, blob->data + blob->used, length + 1 - blob->used);
         if (n < 0)
-            fail(module ? "read PE" : "read font", -n);
+            fail(pe ? "read PE" : "read font", -n);
         if (!n)
             break;
         blob->used += n;
@@ -93,6 +91,46 @@ static void receive_volume_image(Blob *blob) {
     if (!rpc(&m) || !m.n || m.n != blob->used)
         fail("installed PE unavailable or not approved", m.error);
     memcpy(blob->data, transfer_bytes, m.n);
+}
+// This function runs after cloning, with the inherited resource limits,
+// before seccomp. Map only the private arenas this worker can address.
+// No PE header is interpreted before installing the syscall filter.
+typedef struct {
+    u8 heap[HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE + PixelBytes];
+    u8 system[SystemSpan * SystemLimit + LoaderSpan];
+    SearchCursor searches[SearchLimit];
+    ExportTable tables[LibraryLimit];
+    _Alignas(Page) u8 images[][Capacity];
+} WorkerMemory;
+static u8 *spare_image;
+static long allocate_worker(unsigned slot) {
+    driver_worker = device_mode && slot;
+    unsigned count = 1 + library_count + driver_worker;
+    long core = sys(Map, 0, sizeof(WorkerMemory) + count * Capacity, 3, 0x22, -1);
+    if (core <= 0)
+        return core ? -core : 12;
+    WorkerMemory *m = (WorkerMemory *)core;
+    exe.bytes = m->images[0];
+    if (driver_worker)
+        spare_image = m->images[1];
+    if (library_count) {
+        tables = m->tables;
+        for (unsigned i = 0; i < library_count; i++)
+            libraries[i].bytes = m->images[1 + i];
+    }
+    pool = m->heap;
+    system_bytes = m->system;
+    searches = m->searches;
+    build_system_image = populate_system;
+    private_bytes = pool + HeapBytes;
+    extra_stack = private_bytes + VirtualBytes;
+    pixel_pool = extra_stack + (ThreadLimit - 1) * STRIDE;
+    // Only touched pages need backing. Under stricter limits, let EDIT
+    // creation report ERROR_NOT_ENOUGH_MEMORY independently of other APIs.
+    long p = sys(Map, 0, sizeof(EditStorage), 3, 0x22, -1);
+    if (p > 0)
+        edit_storage = (EditStorage *)p;
+    return 0;
 }
 void boot(long *args) {
     if (!prepare_process())
@@ -177,37 +215,20 @@ void boot(long *args) {
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
     if (suffix)
         set_arguments(&image_paths[0], suffix);
-    read_blob(&program, &exe, files[pair ? 1 : 0]);
+    read_blob(&program, 1, files[pair ? 1 : 0]);
     library_count = pair ? 0 : count - 1;
-    if (library_count)
-        tables = (ExportTable *)reserve(library_count * sizeof *tables);
     for (unsigned i = 0; i < (pair ? 1 : library_count); i++) {
         long path = files[pair ? 2 : i + 1];
         set_image_path(i + 1, (const char *)path);
-        read_blob(&dependencies[i], &libraries[i], path);
+        read_blob(&dependencies[i], 1, path);
     }
     if (installed)
         select_volume_image(&program, 0);
     if (volume_child || (installed && desktop))
         select_volume_image(dependencies, 1);
-    // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
-    // large, optional arenas in untouched private anonymous pages instead.
-    pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE + PixelBytes);
-    // Append inactive directory cursors to the existing lazy reservation.
-    unsigned system_size = SystemSpan * SystemLimit + LoaderSpan;
-    system_bytes = reserve(system_size + SearchLimit * sizeof *searches);
-    searches = (SearchCursor *)(system_bytes + system_size);
-    build_system_image = populate_system;
-    private_bytes = pool + HeapBytes;
-    extra_stack = private_bytes + VirtualBytes;
-    pixel_pool = extra_stack + (ThreadLimit - 1) * STRIDE;
-    unsigned slot = isolate(pair ? 2 : 1);
-    driver_worker = device_mode && slot;
+    unsigned slot = isolate(pair ? 2 : 1, allocate_worker);
     view_access = section_access;
     process_id = guest_pid(slot);
-    u8 *spare_image = exe.bytes;
-    if (slot)
-        exe.bytes = libraries[0].bytes;
     if (approved[slot].reference)
         receive_volume_image(slot ? dependencies : &program);
     load_set(slot ? dependencies : &program);

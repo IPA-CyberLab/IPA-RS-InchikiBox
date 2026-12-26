@@ -4,10 +4,12 @@ export LC_ALL=C
 tools/preflight build/inchiki
 observe() {
     local suite=$1 count=$2 raw guest fields expected
+    local -a options=()
+    if [[ $suite == editwhere ]]; then options=(--font fonts/IB16.ibf); fi
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw=build/$suite-$guest.bin
-        timeout 6 build/inchiki "tests/$suite/$guest.exe" >"$raw"
+        timeout 6 build/inchiki "${options[@]}" "tests/$suite/$guest.exe" >"$raw"
         [[ $(stat -c%s "$raw") == $((count*4)) ]]
         fields=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         printf '%s %s record=[%s]\n' "$guest" "$suite" "$fields"
@@ -86,6 +88,12 @@ for name in btnclass btntypes btncheck btnstate btnclick btnfocus btnnotify btnk
     observe "$name" 96
 done
 for name in btnmeta btnkeyx btncancel btnspace btnreenter btnhit dlgdigits dlgspace dlgextent dlgroute statictext staticmsg statichit staticrect staticnotify; do
+    observe "$name" 96
+done
+for name in editmeta editstyle editbase editsels editlines editcopy editbounds editlimit editnotify editorder editstate editundo editmerge editreplace editreadonly editpass editfilter editkeys editwide editfocus ctrlstyle; do
+    observe "$name" 96
+done
+for name in editclip editcut editpaste editpastekey editsecret editclimit editclog editcread editclock editmargin editarea editwhere editword editmotion editquery editreturn editsaturate; do
     observe "$name" 96
 done
 for name in areadirty areapaint areaclip areadraw areasync areatwin areamove arearange areapiece; do

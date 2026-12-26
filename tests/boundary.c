@@ -39,7 +39,7 @@ static _Noreturn void locked(int mode) {
     if (mode == 2) {
         CHECK(!call(DuplicateCall, pair[0], 0, 0));
         rejecting = 1;
-        isolate(1);
+        isolate(1, 0);
         quit(253);
     }
     worker = mode;

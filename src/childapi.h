@@ -231,6 +231,12 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         unsigned type = a[3] & 31;
         if (type == 3 || type == 10 || type > 12)
             return error(50);
+    } else if (klass->kind == EditClass) {
+        if (!edit_storage)
+            return error(8);
+        allowed |= 3 | EUpper | ELower | EPassword | EAutoH | EKeepSelection | EReadOnly | ENumber;
+        if ((a[3] & 3) == 3 || (a[3] & (EUpper | ELower)) == (EUpper | ELower))
+            return error(50);
     }
     if (((u32)a[3] & ~allowed) || ((u32)a[0] & ~SkipParentNotice))
         return error(50);
@@ -239,7 +245,17 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         return 0;
     initialize_window(w, klass, a, box);
     w->unlinked = 1;
-    wide_name(w->title, a[2]);
+    if (klass->kind == EditClass) {
+        // The edit buffer is independent of the short caption kept for
+        // child lookup. WM_CREATE receives the original, untruncated text.
+        edit_initialize(&edit_storage->lines[w - children], w->style);
+        for (unsigned i = 0; i < 63 && a[2]; i++) {
+            w->title[i] = load(a[2] + 2 * i, 2);
+            if (!w->title[i])
+                break;
+        }
+    } else
+        wide_name(w->title, a[2]);
     klass->windows++;
     u64 handle = w->hwnd;
     CreationFrame frame = creation_frame(a, w->title);
@@ -254,7 +270,7 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
             fail("unsupported child nonclient area", handle);
     }
     if (w->hwnd == handle) {
-        save(p + 56, 8, a[2] ? p + 208 : 0);
+        save(p + 56, 8, klass->kind == EditClass ? a[2] : a[2] ? p + 208 : 0);
         if ((u32)call_target(w, WmCreate, 0, p) == 0xffffffffu && w->hwnd == handle)
             close_child(w, 1);
     }
