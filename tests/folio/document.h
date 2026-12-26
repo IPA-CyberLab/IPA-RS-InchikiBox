@@ -76,6 +76,11 @@ static void clipboard(int copy) {
             if (EmptyClipboard() && SetClipboardData(13, h)) {
                 h = 0;
                 status = L"コピーしました";
+#ifdef SHORTCUTS
+                // Never erase the selection if ownership transfer failed.
+                if (copy == 2)
+                    edit(first(), last(), 0, 0);
+#endif
             }
         }
         if (h)

@@ -102,7 +102,23 @@ static void pointer(U msg, Word detail) {
             action(invoke);
     }
 }
+#ifdef SHORTCUTS
+#include "../shortcuts/keys.h"
+#endif
 static void keyboard(U key) {
+#ifdef SHORTCUTS
+    if (key == 16 || key == 17)
+        return;
+    free_scroll = 0;
+    if (key >= 0x21 && key <= 0x28) {
+        navigate(key);
+        return;
+    }
+    if (GetKeyState(17) < 0) {
+        shortcut(key);
+        return;
+    }
+#endif
     if (key == 0x71)
         action(Save);
     else if (key == 0x72)
@@ -127,6 +143,11 @@ static void keyboard(U key) {
     }
 }
 static void character(U key) {
+#ifdef SHORTCUTS
+    if (key < 32 && GetKeyState(17) < 0)
+        return;
+    free_scroll = 0;
+#endif
     if (key == 27) {
         action(Exit);
         return;
@@ -141,6 +162,9 @@ static void character(U key) {
     redraw(0);
 }
 static void ime(Word fields) {
+#ifdef SHORTCUTS
+    free_scroll = 0;
+#endif
     composing = confirm = 0;
     if (fields & (0x800 | 8)) {
         H im = ImmGetContext(window);
@@ -185,10 +209,19 @@ static Word procedure(H w, U msg, Word wp, Word lp) {
     case 0x10f:
         ime(lp);
         break;
+#ifdef SHORTCUTS
+    case 0x20a:
+        wheel((short)(wp >> 16));
+        break;
+#endif
     case 0x200:
     case 0x201:
     case 0x202:
     case 0x215:
+#ifdef SHORTCUTS
+        if (msg == 0x201)
+            free_scroll = 0;
+#endif
         pointer(msg, lp);
         break;
     case Refresh:

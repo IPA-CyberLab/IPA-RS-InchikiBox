@@ -22,6 +22,7 @@
   let slot = 0;
   let pointer = null;
   let composing = false;
+  let wheelUnits = [0, 0];
 
   function target(number) {
     slot = number;
@@ -117,6 +118,7 @@
     session = null;
     pointer = null;
     composing = false;
+    wheelUnits = [0, 0];
     s.abort.abort();
     s.code = s.view = '';
     s.queue.length = 0;
@@ -209,7 +211,8 @@
     const s = session;
     if (!s || !s.ready || s.closing) return;
     const last = s.queue[s.queue.length - 1];
-    if (record.length === 4 && (record[1] & 15) === 1 && last && last.length === 4 && (last[1] & 15) === 1) {
+    const motion = r => r && (r[0] === 128 || r[0] === 129) && (r[1] & 15) === 1;
+    if (motion(record) && motion(last) && last[0] === record[0]) {
       s.queue.pop();
     }
     if (s.queue.length >= 48) {
@@ -294,9 +297,17 @@
     canvas.focus();
   });
   canvas.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.metaKey || e.altKey || e.isComposing) return;
     const key = keyCode(e.key);
     if (!key) return;
+    if (e.ctrlKey || e.shiftKey) {
+      const edges = key === 35 || key === 36;
+      if (e.ctrlKey && !edges && (e.shiftKey || !'ACNSVXZ'.includes(String.fromCharCode(key)))) return;
+      if (e.shiftKey && !(key >= 33 && key <= 40) && !(key >= 65 && key <= 90)) return;
+      e.preventDefault();
+      send([208 + slot, (e.ctrlKey ? 2 : 0) | (e.shiftKey ? 1 : 0), key, 0]);
+      return;
+    }
     e.preventDefault();
     send([slot, key]);
   });
@@ -314,6 +325,21 @@
     send([128 + pointer.slot, 6, 0, 0]);
     pointer = null;
   }
+  canvas.addEventListener('wheel', e => {
+    if (document.activeElement !== canvas || e.ctrlKey || e.metaKey || e.altKey ||
+        e.shiftKey || !e.deltaY || !session || !session.ready || session.closing) return;
+    e.preventDefault();
+    const record = position(e);
+    const pane = record[0] & 1;
+    // Keep trackpad remainders per pane. Limit bursts to one detent per event.
+    const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 80 : 1;
+    if (wheelUnits[pane] * e.deltaY < 0) wheelUnits[pane] = 0;
+    wheelUnits[pane] += e.deltaY * unit;
+    if (Math.abs(wheelUnits[pane]) < 80) return;
+    record[1] |= wheelUnits[pane] < 0 ? 8 : 9;
+    wheelUnits[pane] %= 80;
+    send(record);
+  }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
     if (pointer || (e.button !== 0 && e.button !== 2)) return;

@@ -69,6 +69,7 @@ timeout 30 tests/browser
 timeout 90 tests/folio-ui
 timeout 90 tests/folio-ui tunnel
 timeout 90 tests/folio-ui installed
+timeout 90 tests/folio-ui shortcuts
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
 timeout 90 tests/sustain

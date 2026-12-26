@@ -458,3 +458,5 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### キー状態とメッセージ順
 
 [6b3c9db](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51977947827) で両 Windows 補助機から [85 項目](../tests/keymap/observed.txt) を採取しました。押下状態の SHORT は 0xff80、矢印の VK_TO_VSC_EX は下位バイトのみでした。各スレッドで以前の状態を復元します。手元の 2 通りでも一致しました。[入力試験](../tests/key-input) は Linux 用で、同時に起動した 2 個の PE で Ctrl+Shift+C、Shift+A、左矢印、両方向のホイールを左右入れ替えて検査します。
+
+[6855b75](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51979226175) で両 Linux CI の 4 通りと両 Windows 補助機でキー状態と変換の全 85 項目が一致しました。両 Linux CI では入力試験も通過。手元のキー操作版では [48 枚](../tests/folio/frames.sha256) のハッシュと 2 文書の再起動後の内容が従来版と一致しました。JavaScript は模擬 DOM と実際の Unix ソケットでの追加試験まで。実ブラウザーや物理キーボードは未検証です。

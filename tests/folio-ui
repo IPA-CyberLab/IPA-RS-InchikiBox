@@ -13,9 +13,13 @@ cleanup() {
 }
 trap cleanup EXIT
 mode=${1:-direct}
+program=tests/folio
 host=$dir
 options=()
-if [[ $mode == installed ]]; then
+if [[ $mode == shortcuts ]]; then
+    program=tests/shortcuts
+    (cd "$program" && sha256sum -c SHA256SUMS)
+elif [[ $mode == installed ]]; then
     (cd tests/package && sha256sum -c SHA256SUMS)
     options=(--installed)
 elif [[ $mode == tunnel ]]; then
@@ -30,8 +34,8 @@ declare -A expected
 while read -r digest path; do expected[$path]=$digest; done <tests/folio/frames.sha256
 start() {
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
-    build/seat --wide --interactive --notify "${options[@]}" serve "$host" build/inchiki "tests/folio/$left.exe" \
-        "tests/folio/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
+    build/seat --wide --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \
+        "$program/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
     seat=$!
     local ready
     read -r ready <"$dir/ready"
@@ -118,6 +122,49 @@ click() {
     local id=$((128+$1)) x=$(($2&255)) y=$(($3&255)) high=$((($2>>8)<<4|($3>>8)<<6))
     send "$id" "$((high|2))" "$x" "$y" "$id" "$((high|3))" "$x" "$y"
 }
+control() {
+    local vk
+    printf -v vk '%d' "'$2"
+    send "$((208+$1))" 2 "$vk" 0
+}
+scrollbar() {
+    # Check the top and bottom of the scrollbar independently of text.
+    local x=$((500+512*$1)) colors
+    for _ in {1..32}; do
+        printf '\0' >&7
+        timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"
+        [[ $(stat -c%s "$dir/frame") == 1179664 ]]
+        colors=$(for y in 95 323; do
+            od -An -tx1 -j"$((16+3*(1024*y+x)))" -N3 "$dir/frame"
+        done | tr -d ' \n')
+        if [[ $colors == "$2" ]]; then return; fi
+    done
+    echo "scrollbar on pane $1 has colors $colors" >&2
+    exit 1
+}
+exercise_scroll() {
+    text 0 $'あ\n\n\n\n\n\n\n\n\n\n\n\n\n'
+    send 208 1 65 0 # Shift+A
+    scrollbar 0 e4e9e7006e6a
+    send 128 88 144 32 # wheel up at (400,288)
+    scrollbar 0 006e6ae4e9e7
+    send 128 89 144 32
+    scrollbar 0 e4e9e7006e6a
+    control 0 A
+    control 0 X
+    scrollbar 0 fffefafffefa
+    control 1 V
+    scrollbar 1 e4e9e7006e6a
+    send 209 2 36 0 # Ctrl+Home
+    scrollbar 1 006e6ae4e9e7
+    send 209 2 35 0 # Ctrl+End
+    scrollbar 1 e4e9e7006e6a
+    for side in 0 1; do
+        control "$side" N
+        control "$side" N
+    done
+    expect_frame empty
+}
 for left in x86_64 aarch64; do
     right=x86_64
     if [[ $left == x86_64 ]]; then right=aarch64; fi
@@ -128,31 +175,36 @@ for left in x86_64 aarch64; do
     fi
     start
     expect_frame empty
+    if [[ $mode == shortcuts ]]; then exercise_scroll; fi
     text 0 $'東京の予定\n午後三時に出発'
     expect_frame draft
     send 0 78 0 73 0 72 0 79 0 78 0 32 # NIHON and space
     expect_frame ime
     send 0 13
     expect_frame commit
-    click 0 384 23
+    if [[ $mode == shortcuts ]]; then control 0 S; else click 0 384 23; fi
     expect_frame left
     click 1 67 102
     expect_frame read
-    send 128 2 166 99 128 1 198 99 128 3 198 99
+    if [[ $mode == shortcuts ]]; then
+        send 208 2 36 0 208 1 39 0 208 1 39 0 # Ctrl+Home, extend by two
+    else
+        send 128 2 166 99 128 1 198 99 128 3 198 99
+    fi
     expect_frame mark
     send 128 82 54 104 # press the copy button at (310,360), disconnect before release
     expect_frame pressed
     printf '\376' >&7
     expect_frame mark
-    click 0 310 360
+    if [[ $mode == shortcuts ]]; then control 0 C; else click 0 310 360; fi
     expect_frame copy
-    click 1 408 358
+    if [[ $mode == shortcuts ]]; then control 1 V; else click 1 408 358; fi
     expect_frame paste
-    click 1 200 348
+    if [[ $mode == shortcuts ]]; then control 1 Z; else click 1 200 348; fi
     expect_frame undo
     send 1 36 1 46 1 37 1 39 1 38 1 40 1 35 193 0 2 48 # home, delete, arrows, end, 。
     expect_frame change
-    send 1 113
+    if [[ $mode == shortcuts ]]; then control 1 S; else send 1 113; fi
     expect_frame right
     text 0 大阪
     expect_frame old
@@ -162,7 +214,7 @@ for left in x86_64 aarch64; do
     expect_frame warn
     send 0 114
     expect_frame reloaded
-    click 0 300 20
+    if [[ $mode == shortcuts ]]; then control 0 N; else click 0 300 20; fi
     expect_frame new
     text 0 $'会議\n月曜日'
     expect_frame another

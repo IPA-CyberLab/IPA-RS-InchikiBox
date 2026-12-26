@@ -5,6 +5,9 @@ typedef struct {
 } Line;
 static Line lines[MaxChars + 1];
 static U lines_used, scroll, current;
+#ifdef SHORTCUTS
+static int free_scroll;
+#endif
 static int offsets[MaxChars + 1];
 static W composition[128];
 static U composing;
@@ -41,10 +44,15 @@ static void layout(H dc) {
     current = row;
     while (lines[current].start > book.point)
         current--;
-    if (current < scroll)
-        scroll = current;
-    if (current >= scroll + Rows)
-        scroll = current + 1 - Rows;
+#ifdef SHORTCUTS
+    if (!free_scroll)
+#endif
+    {
+        if (current < scroll)
+            scroll = current;
+        if (current >= scroll + Rows)
+            scroll = current + 1 - Rows;
+    }
     if (scroll && scroll + Rows > lines_used)
         scroll = lines_used > Rows ? lines_used - Rows : 0;
 }

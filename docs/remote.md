@@ -123,3 +123,21 @@ build/seat --wide web "$dir" 8841
 - パイプ自体に認証・暗号化機能はありません。管理端末、API サーバー、転送路と端点を信頼する試験です。顧客に管理用の秘密情報や Pod への直接アクセスを渡しません。
 - [受信処理](../src/restore.h)は長さ、解像度、連番、各レコードと総画素数を検証してから前の画面に反映します。入力の待ち行列は 1 レコードだけです。書き込み待ちにも画像受信を続けます。中継で [SIGPIPE をブロック](https://man7.org/linux/man-pages/man2/sigprocmask.2.html)し、[パイプ](https://man7.org/linux/man-pages/man7/pipe.7.html)のエラー時にソケットを片付けます。強制終了では残る場合があります。Linux v6.12 の [x86-64](https://github.com/torvalds/linux/blob/v6.12/arch/x86/entry/syscalls/syscall_64.tbl) と [asm-generic](https://github.com/torvalds/linux/blob/v6.12/include/uapi/asm-generic/unistd.h) の番号を確認しました。
 - `tools/host && tools/unit && tests/tunnel && tests/folio-ui tunnel` で同じホスト上のパイプ、実プロセス、Unix ソケットを使います。切断時の編集中の画面、ポインタの解除、再接続と保存内容を検査します。実際の kubectl、SSH、ユーザーのブラウザーを通した動作と遅延は未検証です。
+
+### キーボードで選択、移動、保存する
+
+上記の文机を直接起動するとき、`tests/folio` の部分を `tests/shortcuts` に置き換えます。ゲストの [専用ビルド](../tests/shortcuts/SHA256SUMS) は `tools/folio-probe shortcuts` で生成しました。既存のインストーラーには従来版が入っています。画面内の左右どちらかを選び、手元の IME を英数にします。
+
+| 入力 | 文机での動作 |
+|---|---|
+| Ctrl+Home、Ctrl+End | 文書の先頭と末尾に移動 |
+| Shift+矢印、Home、End、PageUp、PageDown | 選択範囲を伸縮。Ctrl+Shift+Home と Ctrl+Shift+End は文書の端まで |
+| Ctrl+A、Ctrl+C、Ctrl+X、Ctrl+V | 全選択、コピー、切り取り、貼り付け。切り取りは範囲を選択しコピーに成功したときのみ |
+| Ctrl+S、Ctrl+Z、Ctrl+N | 保存、直前の編集を戻す、新規。ブラウザーが優先して処理する場合は画面上のボタンを使います |
+| マウスホイール | ポインターのある側を 3 行ずつスクロール。選択範囲とカーソル位置は維持 |
+
+クリップボードはセッション内の 2 本で共有します。手元の OS のクリップボードは読み書きしません。ブラウザーの入力欄や他のウィンドウにショートカットを送る機能はありません。
+
+[UI Events、2026-02-21 作業草案](https://www.w3.org/TR/uievents/) の KeyboardEvent と WheelEvent を使います。画面にフォーカスがある間だけ、トラックパッドの縦移動を左右別に累積し、1 イベントで最大 1 目盛り送ります。ズーム操作中のホイールは転送しません。ポインターの動作 8 が上、9 が下です。キーの組み合わせは先頭を左 0xd0、右 0xd1 とし、2 バイト目は Shift が 1、Ctrl が 2 のビット和、3 バイト目が仮想キー、4 バイト目は 0 です。連続したマウス移動の間引きにキーは含めません。
+
+`tools/host && tools/unit && tests/key-input && tests/folio-ui shortcuts` で再現できます。短い入力列を含む画面のハッシュに加え、14 行の文書をスクロールし、全選択して相手側に切り取りと貼り付けをした後のスクロールバーの画素を確認します。

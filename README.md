@@ -54,6 +54,8 @@ build/seat --wide snapshot "$dir" >build/folio.ppm
 
 上の例で両方の編集を保存して変換を確定したら、`printf '0!\n1!\n' | build/seat --wide terminal "$dir" >/dev/null` の後に `wait "$relay"` で終了します。SSH 転送する場合は `terminal` の代わりに `build/seat --wide web "$dir" 8841` を使います。同一 OS アカウントを共有する顧客同士の隔離は未検証です。試験中は専用のアカウントと無害なデータだけを使ってください。
 
+Ctrl+S で保存し、Shift+矢印で選択する場合は、上の `tests/folio` の部分を `tests/shortcuts` に変更します。[キー操作とスクロールの試験](docs/remote.md#キーボードで選択移動保存する) は `tests/folio-ui shortcuts` で実行できます。
+
 ### 保存先に文机をインストールして使う
 
 上と同じ画面をインストール先から起動できます。`--installed` を付けると、引数の各 PE を照合に使い、保存済みのファイルを読み込みます。2 本の PE を両方確認してから描画が始まります。試験は `tools/host && tools/unit && tests/install-folio && tests/folio-ui installed` で再現できます。
