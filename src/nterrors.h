@@ -1,4 +1,5 @@
 #pragma once
+#include "fileerrors.h"
 // Status values returned by the supported native paths. A failed broker
 // request has a Win32 error, even for a user-mode ntdll caller.
 enum {

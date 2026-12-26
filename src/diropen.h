@@ -1,6 +1,7 @@
+#include "fileerrors.h"
 // The broker resolves RootDirectory in the requesting process. A relative
 // name has already passed the same component checks as an absolute name.
-enum { AcceptDirectory = 8, RequireDirectory = 16, NativeOpen = 32, FileIsDirectory = 0x10001 };
+enum { AcceptDirectory = 8, RequireDirectory = 16, NativeOpen = 32 };
 static u32 relative_file(unsigned owner, Name *name, u64 root) {
     if (!root)
         return 0;
