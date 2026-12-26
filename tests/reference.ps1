@@ -19,9 +19,9 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile','ntfile','ntviews','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypersist','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic') {
+foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile','ntfile','ntviews','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keylayout','keylengths','subkeys','keyorder','keypersist','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic') {
     if ($opt -eq "rtljp" -and !$target) { Write-Host "$guest rtljp requires the Japanese reference"; continue }
-    $regFixture = $opt -in 'ntkeys','ntvalues','keybounds','valueindex','keypersist'
+    $regFixture = $opt -in 'ntkeys','ntvalues','keybounds','valueindex','keylayout','keylengths','subkeys','keyorder','keypersist'
     if ($regFixture) {
         if (!$DisposableRegistry) { continue }
         $tempKey = 'HKCU:\Software\InchikiBox-NtKey-7E16'
@@ -32,7 +32,7 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','rtljp','timezone','package','bigfile','ntfile','ntviews','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypersist','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','rtljp','timezone','package','bigfile','ntfile','ntviews','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keylayout','keylengths','subkeys','keyorder','keypersist','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -320,7 +320,7 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
             }
             continue
         }
-        if ($opt -in 'env0','env1','env2','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','syncex','raster','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','regions') {
+        if ($opt -in 'env0','env1','env2','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keylayout','keylengths','subkeys','keyorder','syncex','raster','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','regions') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -336,7 +336,7 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
                     Write-Host "$guest shrink $hash in-place=$code"
                     continue
                 }
-                if ($opt -in 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','syncex') {
+                if ($opt -in 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keylayout','keylengths','subkeys','keyorder','syncex') {
                     if ($p.ExitCode -ne 0 -or $memory.Length -ne 384) { throw "$opt step $($p.ExitCode)" }
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
@@ -367,6 +367,7 @@ foreach ($opt in '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','
                         }
                         continue
                     }
+                    if ($opt -in "keylayout","keylengths","subkeys","keyorder") { continue }
                     $expectedReport = if ($opt -eq 'platform') { "$folder/$guest.txt" } else { "$folder/observed.txt" }
                     if ($report -cne (Get-Content $expectedReport)) { throw "$opt result mismatch" }
                     continue
