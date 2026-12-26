@@ -3,7 +3,9 @@
 enum {
     WmCreate = 1,
     WmDestroy = 2,
+    WmPaint = 15,
     WmQuit = 18,
+    WmErase = 20,
     WmShow = 24,
     WmNcCreate = 129,
     WmNcDestroy = 130,
@@ -19,6 +21,9 @@ static struct {
     u16 name[64], title[64];
     unsigned owner;
     int shown, dc, brush, destroying;
+    int painting, erase;
+    u32 update;
+    u64 clip;
     u32 color, foreground, background, mode;
 } window;
 static void instruction(void);
@@ -69,6 +74,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
     fail("window string too long", ptr);
 }
 #include "message.h"
+#include "paint.h"
 #include "ime.h"
 static unsigned client_left(void) {
     return desktop && process_id == guest_pid(1) ? Width : 0;
@@ -100,11 +106,13 @@ static u64 get_message(const u64 *a, int peek) {
         if (owner) {
             // The common single-threaded desktop needs only one broker
             // round trip if no timer can wake it before a key arrives.
-            int direct = !peek && !nesting && !in_callback && thread_memory == (1u << running);
+            int paint = window.shown && window.update && matches_message(window.hwnd, WmPaint, a);
+            int direct =
+                !peek && !paint && !nesting && !in_callback && thread_memory == (1u << running);
             for (unsigned i = 0; direct && i < TimerLimit; i++)
                 if (timers[i].id && timers[i].owner == running)
                     direct = 0;
-            Message request = {.op = Key, .b = peek ? 2 : !direct};
+            Message request = {.op = Key, .b = peek || paint ? 2 : !direct};
             u64 key = rpc(&request);
             if (request.a == 0x307) {
                 call_window(0x307, 0, 0);
@@ -124,6 +132,16 @@ static u64 get_message(const u64 *a, int peek) {
                     fail("input queue full", q->count);
                 q->items[q->count - 1].point = request.b;
                 continue;
+            }
+            // Synthesize WM_PAINT only when no matching posted message or
+            // input is available. Removal does not validate the region.
+            if (paint) {
+                Posted item = {.hwnd = window.hwnd,
+                               .message = WmPaint,
+                               .time = uptime_ns() / 1000000,
+                               .point = q->last_point};
+                write_message(q, item, a[0]);
+                return 1;
             }
         }
         u64 deadline = message_timer(a);
@@ -318,11 +336,18 @@ static u64 window_api(unsigned id, const u64 *a) {
             return 0;
         window.brush = 0;
         return 1;
+    case ApiGetClipBox:
+        if (!window.dc || a[0] != DC)
+            return error(InvalidHandle);
+        write_rect(a[1], window.clip);
+        return window.clip >> 32;
+    case ApiPtVisible:
     case ApiGetPixel: {
         if (!window.dc || a[0] != DC)
-            return 0xffffffffu;
+            return id == ApiGetPixel ? 0xffffffffu : 0;
         Message m = {.op = Pixel, .a = a[1], .b = a[2]};
-        return rpc(&m);
+        u32 pixel = rpc(&m);
+        return id == ApiGetPixel ? pixel : pixel != 0xffffffffu;
     }
     case ApiFillRect: {
         if (!window.dc || a[0] != DC || !window.brush || a[2] != Brush)
@@ -339,6 +364,13 @@ static u64 window_api(unsigned id, const u64 *a) {
     if (!window.hwnd || a[0] != window.hwnd)
         return error(1400);
     switch (id) {
+    case ApiBeginPaint:
+    case ApiEndPaint:
+    case ApiValidateRect:
+    case ApiInvalidateRect:
+    case ApiGetUpdateRect:
+    case ApiUpdateWindow:
+        return paint_api(id, a);
     case ApiSetCapture: {
         if (!desktop || running != window.owner || !window.shown)
             return error(1400);
@@ -362,7 +394,15 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmNcDestroy:
             window.title[0] = 0;
             return 0;
-        case 0x1f: // WM_CANCELMODE
+        case WmPaint:
+            if (window.update) {
+                start_paint(0);
+                close_dc(0);
+            }
+            return 0;
+        case WmErase:
+            return 0; // only classes without a background brush are accepted
+        case 0x1f:    // WM_CANCELMODE
             if (desktop)
                 release_pointer();
             return 0;
@@ -389,8 +429,11 @@ static u64 window_api(unsigned id, const u64 *a) {
             fail("ShowWindow command", a[1]);
         int old = window.shown;
         window.shown = !!(u32)a[1];
-        if (old != window.shown)
+        if (old != window.shown) {
             call_window(WmShow, window.shown, 0);
+            if (window.hwnd && window.shown)
+                update_area(0, 1, 1);
+        }
         return old;
     }
     case ApiGetWindowTextW: {
@@ -410,21 +453,12 @@ static u64 window_api(unsigned id, const u64 *a) {
         save(a[1] + 12, 4, Height);
         return 1;
     case ApiGetDC:
-        if (window.dc)
-            fail("DC quota", a[0]);
-        window.dc = 1;
-        window.foreground = 0;
-        window.background = 0xffffff;
-        window.mode = 2;
+        new_dc();
         return DC;
     case ApiReleaseDC: {
-        if (!window.dc || a[1] != DC)
+        if (!window.dc || window.painting || a[1] != DC)
             return 0;
-        window.dc = 0;
-        if (window.shown) {
-            Message m = {.op = Present};
-            rpc(&m);
-        }
+        close_dc(1);
         return 1;
     }
     case ApiDestroyWindow:
@@ -442,6 +476,10 @@ static u64 window_api(unsigned id, const u64 *a) {
             if (timers[i].hwnd == window.hwnd)
                 timers[i].id = 0;
         memset(&ime, 0, sizeof ime);
+        if (window.dc)
+            close_dc(0);
+        if (window.update)
+            update_area(0, 0, 0);
         window.shown = window.dc = window.destroying = 0;
         window.hwnd = 0;
         return 1;

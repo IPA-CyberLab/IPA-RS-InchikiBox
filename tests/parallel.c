@@ -275,6 +275,27 @@ void boot(void) {
     one(0x4e212800, 4); // xtn2 v0.16b,v0.8h
     CHECK(decode(vectors[0], 8) == 0xefcdab8967452301ul &&
           decode(vectors[0] + 8, 8) == 0x68e057dfcd894501ul);
+    for (unsigned i = 0; i < 4; i++) {
+        encode(vectors[0] + 4 * i, 4, i);
+        encode(vectors[1] + 4 * i, 4, i == 3 ? 99 : i);
+    }
+    one(0x6ea18c00, 4); // cmeq v0.4s,v0.4s,v1.4s
+    CHECK(decode(vectors[0], 8) == ~0ul && decode(vectors[0] + 8, 8) == 0xffffffffu);
+    one(0x6e205800, 4); // mvn v0.16b,v0.16b
+    CHECK(!decode(vectors[0], 8) && decode(vectors[0] + 8, 8) == 0xffffffff00000000ul);
+    one(0x0e612800, 4);
+    one(0x2e70a800, 4); // umaxv h0,v0.4h
+    CHECK(decode(vectors[0], 8) == 0xffff && !decode(vectors[0] + 8, 8));
+    one(0x4e30a801, 4); // smaxv b1,v0.16b
+    CHECK(!decode(vectors[1], 8) && !decode(vectors[1] + 8, 8));
+    one(0x4e71a801, 4); // sminv h1,v0.8h
+    CHECK(decode(vectors[1], 8) == 0xffff);
+    encode(vectors[3], 8, 0x100000002ul);
+    encode(vectors[3] + 8, 8, 0x80000000fffffffful);
+    one(0x6eb1a862, 4); // uminv s2,v3.4s
+    CHECK(decode(vectors[2], 8) == 1 && !decode(vectors[2] + 8, 8));
+    one(0x4eb1b863, 4); // addv s3,v3.4s
+    CHECK(decode(vectors[3], 8) == 0x80000002u && !decode(vectors[3] + 8, 8));
     protect();
     quit(0);
 }

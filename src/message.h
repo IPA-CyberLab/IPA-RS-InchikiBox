@@ -108,9 +108,7 @@ static u64 message_timer(const u64 *a) {
     next->due = now + next->interval;
     return 0;
 }
-static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
-    MessageQueue *q = &queues[running];
-    Posted item = q->items[i];
+static void write_message(MessageQueue *q, Posted item, u64 destination) {
     u8 *out = access_at(destination, 48, W);
     memset(out, 0, 48);
     encode(out, 8, item.hwnd);
@@ -122,6 +120,11 @@ static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
     encode(out + 40, 4, item.point >> 16);
     q->last_time = item.time;
     q->last_point = item.point;
+}
+static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
+    MessageQueue *q = &queues[running];
+    Posted item = q->items[i];
+    write_message(q, item, destination);
     if (remove) {
         q->count--;
         memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));

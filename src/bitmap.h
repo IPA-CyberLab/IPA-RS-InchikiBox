@@ -89,7 +89,7 @@ static void draw_string(unsigned owner, Message *msg) {
                 continue;
             unsigned bits = little16(g + 6 + row * 2);
             for (unsigned col = 0; col < advance; col++) {
-                if (x + col < 0 || x + col >= Width)
+                if (!visible_pixel(owner, x + col, y + row))
                     continue;
                 int ink = (bits >> col) & 1;
                 if (!ink && mode == 1)

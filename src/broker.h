@@ -438,7 +438,7 @@ static _Noreturn void broker(void) {
                     if (n < 0 && n != -4)
                         fail("desktop peek", -n);
                     if (n > 0 && (probe.revents & 1))
-                        read_key();
+                        read_key(1);
                 }
                 if (clipboard_pending(i)) {
                     notification.issued = 1;
@@ -484,7 +484,7 @@ static _Noreturn void broker(void) {
         if (ready < 0)
             fail("broker ppoll", -ready);
         if (input >= 0 && p[clients].revents && desktop)
-            read_key();
+            read_key(0);
         else if (input >= 0 && p[clients].revents) {
             Channel *c = &channels[input];
             long done = transfer(Read, 0, c->pending.data, c->pending.n);

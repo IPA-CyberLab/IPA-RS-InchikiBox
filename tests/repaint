@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/paint && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    timeout 8 build/inchiki "tests/paint/$guest.exe"
+    other=aarch64
+    if [[ $guest == aarch64 ]]; then other=x86_64; fi
+    frames="build/paint-$guest.ppm"
+    timeout 8 build/inchiki --desktop "tests/paint/$guest.exe" "tests/paint/$other.exe" </dev/null >"$frames"
+    [[ $(stat -c%s "$frames") == "$((6*92174))" ]]
+    # Each tile must have exactly two newly colored rectangles, less a
+    # rectangular hole. Check every channel outside and inside those regions.
+    tail -c92160 "$frames" | od -An -v -tu1 | awk '
+    BEGIN { split("16 35 69", base); split("38 190 122", changed) }
+    { for (i=1;i<=NF;i++) {
+        x=int(pos/3)%160; y=int(pos/960); color=pos%3+1
+        left=x<56 && y>=4 && y<44
+        right=x>=106 && x<155 && y>=16 && y<92
+        hole=x>=12 && x<32 && y>=16 && y<36
+        want=((left||right)&&!hole)?changed[color]:base[color]
+        if ($i!=want) {print "pixel mismatch",pos,$i,want;exit 1}
+        pos++
+    } }
+    END { if(pos!=92160) exit 1 }'
+    echo "$guest and $other paint clip, background and 30720 final pixels matched"
+done

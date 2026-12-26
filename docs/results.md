@@ -232,3 +232,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [862a4fd の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51948252177) で明示した ja-JP の [45 項目](../tests/calendar/records.tsv) は両 ISA で一致した。手元では ARM64 版と、MOVSXD と 16 ビット即値 MOV の未対応を修正した x64 版が両方とも一致。再現は `tests/japanese`。出力は UTF-8 の 1 行 1 項目で、先頭が ! の行は最終エラーの 4 桁表記。曜日、うるう年、元年表記、時刻部分の無視、不正な日付も含む。
 
 最初の観測用 [calendar](../tests/calendar/client.c) では [LocalFileTimeToFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-localfiletimetofiletime) に同一アドレスを渡した。両補助環境で動作したものの、公開仕様では別々の領域を要求する。[独立した試験](../tests/timezone/client.c) では別の領域を使用し、同じ UTC 時刻が時差により令和元年または平成 31 年になることを検査する。手元で両 PE とも終了 0。[単体試験](../tests/dates.c) は 1601 年から 30827 年の最終日まで全 10,674,942 日の日付・曜日と 23 時 59 分 59 秒 999 ミリ秒への変換を検査した。
+
+[b66cde2 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51949061725) で日本語の 45 項目と独立した時差試験は両 Windows と両 Linux で成功した。手元の記録と合わせて 104 組、コンソール 316 件、画面操作 30 件と両 OCI の照合も通過した。
+
+### 部分再描画
+
+[8dd23ae の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51949306449) は x64 と ARM64 でともに終了 0。手元では [両 PE](../tests/paint/SHA256SUMS) の BeginPaint が未対応だった。実装時に ARM64 で確認した CMEQ、MVN、UMAXV は [NEON の再現試験](../tests/parallel.c) を追加した。手元で `tests/repaint` は単独、両 ISA 同時起動、左右の入れ替えに成功。各組の最終フレームで全 30,720 画素を独立に照合した。Windows はゲスト内の通知と指定画素の検査まで。領域の加減算は [単体試験](../tests/dirty.c) で 862 操作の各段階を画素別の結果と照合した。

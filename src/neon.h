@@ -106,12 +106,39 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
             move_vector(p, vectors[d], width);
         return 1;
     }
-    if ((op & 0xbf20fc00) == 0x0e208400 || (op & 0xbf20fc00) == 0x2e208400) {
+    if ((op & 0xbffffc00u) == 0x2e205800u) { // MVN (NOT)
+        for (unsigned i = 0; i < 16; i++)
+            vectors[d][i] = i < bytes ? (u8)~vectors[n][i] : 0;
+        return 1;
+    }
+    int sum = (op & 0xbf3ffc00u) == 0x0e31b800u;
+    if (sum || (op & 0x9f3efc00u) == 0x0e30a800u) { // ADDV, [SU]M{IN,AX}V
+        unsigned width = 1u << ((op >> 22) & 3);
+        if (width == 8 || (width == 4 && !q))
+            fail("reserved SIMD reduction width", op);
+        int minimum = (op >> 16) & 1;
+        u64 sign = (op & (1u << 29)) ? 0 : 1ul << (width * 8 - 1);
+        u64 result = decode(vectors[n], width);
+        for (unsigned i = width; i < bytes; i += width) {
+            u64 x = decode(vectors[n] + i, width);
+            if (sum)
+                result += x;
+            else if (((x ^ sign) < (result ^ sign)) == minimum)
+                result = x;
+        }
+        encode(vectors[d], 8, result & mask(width));
+        encode(vectors[d] + 8, 8, 0);
+        return 1;
+    }
+    int equal = (op & 0xbf20fc00u) == 0x2e208c00u;
+    if (equal || (op & 0xbf20fc00) == 0x0e208400 || (op & 0xbf20fc00) == 0x2e208400) {
         unsigned width = 1u << ((op >> 22) & 3);
         if (width == 8 && !q)
             fail("reserved SIMD width", op);
         lanes(vectors[d], vectors[n], vectors[m], width, bytes,
-              (op & (1u << 29)) ? VectorSub : VectorAdd);
+              equal               ? VectorEqual
+              : (op & (1u << 29)) ? VectorSub
+                                  : VectorAdd);
         return 1;
     }
     if ((op & 0xbfe0fc00) == 0x0e003c00) { // UMOV

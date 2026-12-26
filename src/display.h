@@ -1,10 +1,17 @@
 // Two tiled client areas. All coordinates and colors are checked in the broker.
 enum { Width = 160, Height = 96, QueueLength = 64 };
+#include "region.h"
 static int desktop;
 typedef struct {
     u8 painted[Height][Clients * Width][3], visible[Height][Clients * Width][3];
+    Region update[Clients], clip[Clients];
+    unsigned painting[Clients];
 } Framebuffer;
 static Framebuffer *frames;
+static int visible_pixel(unsigned owner, unsigned x, unsigned y) {
+    return x < Width && y < Height &&
+           (!frames->painting[owner] || in_region(&frames->clip[owner], x, y));
+}
 #include "bitmap.h"
 #include "input.h"
 typedef struct {
@@ -14,6 +21,30 @@ static InputEvent inputs[Clients][QueueLength];
 static u32 cursor_position, buttons, capture_owner;
 static unsigned key_head[Clients], key_count[Clients];
 static void draw(unsigned owner, Message *msg) {
+    if (msg->op == AddUpdate || msg->op == SubtractUpdate) {
+        Region *r = &frames->update[owner];
+        change_region(r, (int)msg->a, (int)msg->b, (int)msg->c, (int)msg->value,
+                      msg->op == AddUpdate);
+        msg->value = describe_region(r);
+        return;
+    }
+    if (msg->op == StartClip) {
+        if (frames->painting[owner] || msg->a > 1)
+            fail("invalid paint clip", owner);
+        frames->painting[owner] = 1;
+        frames->clip[owner] = frames->update[owner];
+        msg->value = describe_region(&frames->clip[owner]);
+        if (!msg->a)
+            memset(&frames->update[owner], 0, sizeof(Region));
+        return;
+    }
+    if (msg->op == StopClip) {
+        if (!frames->painting[owner])
+            fail("inactive paint clip", owner);
+        frames->painting[owner] = 0;
+        msg->value = 1;
+        return;
+    }
     if (msg->op == PaintText || msg->op == MeasureText) {
         draw_string(owner, msg);
         return;
@@ -34,7 +65,7 @@ static void draw(unsigned owner, Message *msg) {
     }
     int left = (int)msg->a, top = (int)msg->b;
     if (msg->op == Pixel) {
-        if (left < 0 || top < 0 || left >= Width || top >= Height)
+        if (!visible_pixel(owner, left, top))
             msg->value = 0xffffffffu;
         else {
             const u8 *p = frames->painted[top][owner * Width + left];
@@ -42,6 +73,8 @@ static void draw(unsigned owner, Message *msg) {
         }
         return;
     }
+    if (msg->op != Rectangle)
+        fail("unrecognized drawing request", msg->op);
     int right = (int)msg->c, bottom = (int)(msg->value >> 32);
     if (left < 0)
         left = 0;
@@ -53,9 +86,12 @@ static void draw(unsigned owner, Message *msg) {
         bottom = Height;
     if (left < right && top < bottom)
         for (int y = top; y < bottom; y++)
-            for (int x = left; x < right; x++)
+            for (int x = left; x < right; x++) {
+                if (!visible_pixel(owner, x, y))
+                    continue;
                 for (unsigned j = 0; j < 3; j++)
                     frames->painted[y][owner * Width + x][j] = msg->value >> (8 * j);
+            }
     msg->value = 1;
 }
 static void queue_input(const u8 *record, u32 time) {
@@ -115,12 +151,16 @@ static void queue_input(const u8 *record, u32 time) {
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
     inputs[slot][index] = e;
 }
-static void read_key(void) {
+static void read_key(int probe) {
     // Never block the peer on a fragmented header or coordinate pair.
     static u8 record[4];
     static unsigned have;
     unsigned expected = have ? input_size(record[0]) : 2;
     long n = transfer(Read, 0, record + have, expected - have);
+    // Nonblocking message retrieval may have a pending WM_PAINT even
+    // when there is no keyboard stream. A partial record remains an error.
+    if (!n && !have && probe)
+        return;
     if (n <= 0)
         fail("desktop input closed", have);
     have += n;
