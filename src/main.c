@@ -126,7 +126,8 @@ void boot(long *args) {
         approved.owner = 2;
     child_mode = approved.owner == 2 || (count == 3 && same_option((char *)files[0], "--child"));
     device_mode = count == 3 && same_option((char *)files[0], "--device");
-    desktop = count == 3 && same_option((char *)files[0], "--desktop");
+    wide_screen = count == 3 && same_option((char *)files[0], "--desktop-wide");
+    desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
     if (service_mode && count == 4) {
         configure_service((const char *)files[1]);
@@ -141,7 +142,8 @@ void boot(long *args) {
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
              "program.exe [library.dll ...] | --session a.exe b.exe | --child parent.exe child.exe "
              "| "
-             "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe | --device app.exe "
+             "--desktop[-wide] a.exe b.exe | --service [NAME] controller.exe job.exe | --device "
+             "app.exe "
              "driver.sys | --volume-child setup.exe app.exe | --installed app.exe",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);

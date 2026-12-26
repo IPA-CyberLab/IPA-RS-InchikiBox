@@ -1,5 +1,6 @@
 #include "linux.h"
 #include "bytes.h"
+#include "geometry.h"
 #if defined(__x86_64__)
 enum {
     GetRandom = 318,
@@ -37,14 +38,7 @@ enum {
     NoFollow = 0x8000
 };
 #endif
-enum {
-    Cloexec = 0x80000,
-    Nonblock = 0x800,
-    NoSignal = 0x4000,
-    FrameSize = 14 + 320 * 96 * 3,
-    Input = 1,
-    Output = 4
-};
+enum { Cloexec = 0x80000, Nonblock = 0x800, NoSignal = 0x4000, Input = 1, Output = 4 };
 typedef struct {
     int fd;
     u16 events, ready;
@@ -56,7 +50,6 @@ typedef struct {
 static const Address addr = {1, "display"};
 static const Address web_addr = {1, "web"};
 static const Address *bound_addr;
-static const char header[] = "P6\n320 96\n255\n";
 static int bound = -1;
 static void remove_socket(void) {
     if (bound >= 0)
@@ -160,7 +153,7 @@ static int endpoint(const char *path, int server) {
     return named_endpoint(path, server, &addr);
 }
 static void validate(const u8 *frame) {
-    for (unsigned i = 0; i < sizeof header - 1; i++)
-        if (frame[i] != header[i])
+    for (unsigned i = 0; i < PpmHeader; i++)
+        if (frame[i] != ppm_header()[i])
             die("unexpected desktop frame");
 }

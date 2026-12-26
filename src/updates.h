@@ -1,17 +1,9 @@
 #include "encoding.h"
 // Lossless RGB24. All inputs are complete, validated P6 frames from one
 // display. A new viewer starts at serial 1 with no reference pixels.
-enum {
-    UpdateHeader = 12,
-    PpmHeader = sizeof header - 1,
-    RgbLength = FrameSize - PpmHeader,
-    PixelCount = RgbLength / 3,
-    RunLimit = 16384,
-    RawRgb = 0,
-    FullRgb = 1,
-    DeltaRgb = 2
-};
-_Static_assert(RgbLength == 320 * 96 * 3 && UpdateHeader <= PpmHeader, "RGB wire size");
+enum { UpdateHeader = 12, RunLimit = 16384, RawRgb = 0, FullRgb = 1, DeltaRgb = 2 };
+_Static_assert(UpdateHeader < sizeof CompactHeader && UpdateHeader < sizeof WideHeader,
+               "RGB wire size");
 static int same_rgb(const u8 *a, const u8 *b) {
     return a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
 }
@@ -57,7 +49,7 @@ static unsigned encode_frame(u8 *dst, const u8 *frame, const u8 *previous, u32 s
         encode_records(dst + UpdateHeader, pixels, previous ? previous + PpmHeader : 0);
     dst[0] = 'I';
     dst[1] = 'B';
-    dst[2] = 1;
+    dst[2] = wide_screen ? 2 : 1;
     dst[3] = !bytes ? RawRgb : previous ? DeltaRgb : FullRgb;
     if (!bytes) {
         memcpy(dst + UpdateHeader, pixels, RgbLength);

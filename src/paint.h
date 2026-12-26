@@ -1,9 +1,9 @@
 // The worker retains only the pending bounding box. Pixel-level clipping is
 // maintained independently by the broker in the owning client's slot.
-static void write_rect(u64 ptr, u32 box) {
+static void write_rect(u64 ptr, u64 box) {
     u8 *out = access_at(ptr, 16, W);
     for (unsigned i = 0; i < 4; i++)
-        encode(out + i * 4, 4, (box >> (8 * i)) & 255);
+        encode(out + i * 4, 4, (box >> (12 * i)) & 4095);
 }
 static u64 update_area(u64 rect, int add, int erase) {
     Message m = {.op = add ? AddUpdate : SubtractUpdate, .c = Width, .value = Height};
@@ -14,7 +14,7 @@ static u64 update_area(u64 rect, int add, int erase) {
         m.c = decode(p + 8, 4);
         m.value = decode(p + 12, 4);
     }
-    window.update = (u32)rpc(&m);
+    window.update = rpc(&m) & RegionMask;
     if (!window.update)
         window.erase = 0;
     else if (erase)
@@ -28,7 +28,7 @@ static void new_dc(void) {
     window.foreground = 0;
     window.background = 0xffffff;
     window.mode = 2;
-    window.clip = (u64)2 << 32 | ((u32)Width << 16) | ((u32)Height << 24);
+    window.clip = (2ul << 48) | ((u64)Width << 24) | ((u64)Height << 36);
 }
 static void close_dc(int present) {
     if (window.painting) {
@@ -47,7 +47,7 @@ static int start_paint(int keep) {
     Message m = {.op = StartClip, .a = keep};
     window.painting = 1;
     window.clip = rpc(&m);
-    if ((u32)window.clip != window.update)
+    if ((window.clip & RegionMask) != window.update)
         fail("inconsistent update region", window.update);
     int erase = window.erase;
     if (!keep)

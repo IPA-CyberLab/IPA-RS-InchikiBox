@@ -4,10 +4,12 @@
   const byId = id => document.getElementById(id);
   const canvas = byId('display');
   const context = canvas.getContext('2d', { alpha: false });
-  const picture = context.createImageData(320, 96);
+  let width = 320;
+  let height = 96;
+  let picture = context.createImageData(width, height);
   const headerSize = 12;
-  const frame = new Uint8Array(headerSize + 320 * 96 * 3);
-  const fields = new DataView(frame.buffer);
+  let frame = new Uint8Array(headerSize + width * height * 3);
+  let fields = new DataView(frame.buffer);
   const keys = new Map(Object.entries({
     ' ': 32, Enter: 13, Backspace: 8, Escape: 27, ',': 188, '-': 189, '.': 190,
     F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119
@@ -38,7 +40,20 @@
   function packetSize(serial) {
     const size = fields.getUint32(4, true);
     const type = frame[3];
-    if (frame[0] !== 73 || frame[1] !== 66 || frame[2] !== 1 || type > 2 ||
+    const format = frame[2];
+    if (format !== 1 && format !== 2) throw new Error('geometry');
+    const nextWidth = format === 2 ? 1024 : 320;
+    if (width !== nextWidth) {
+      if (serial !== 1) throw new Error('resize');
+      width = canvas.width = nextWidth;
+      height = canvas.height = format === 2 ? 384 : 96;
+      picture = context.createImageData(width, height);
+      const buffer = new Uint8Array(headerSize + width * height * 3);
+      buffer.set(frame.subarray(0, headerSize));
+      frame = buffer;
+      fields = new DataView(frame.buffer);
+    }
+    if (frame[0] !== 73 || frame[1] !== 66 || type > 2 ||
         (type === 2 && serial === 1) || fields.getUint32(8, true) !== serial ||
         !size || size > frame.length - headerSize ||
         (type === 0 && size !== frame.length - headerSize)) throw new Error('frame');
@@ -112,7 +127,7 @@
     byId('text').value = byId('text-error').textContent = '';
     frame.fill(0);
     picture.data.fill(0);
-    context.clearRect(0, 0, 320, 96);
+    context.clearRect(0, 0, width, height);
     byId('code').focus();
   }
 
@@ -190,7 +205,7 @@
     const s = session;
     if (!s || !s.ready || s.closing) return;
     const last = s.queue[s.queue.length - 1];
-    if (record.length === 4 && record[1] === 1 && last && last.length === 4 && last[1] === 1) {
+    if (record.length === 4 && (record[1] & 15) === 1 && last && last.length === 4 && (last[1] & 15) === 1) {
       s.queue.pop();
     }
     if (s.queue.length >= 48) {
@@ -284,9 +299,11 @@
 
   function position(e) {
     const r = canvas.getBoundingClientRect();
-    const x = Math.min(319, Math.max(0, Math.floor(320 * (e.clientX - r.left) / r.width)));
-    const y = Math.min(95, Math.max(0, Math.floor(96 * (e.clientY - r.top) / r.height)));
-    return [128 + Math.floor(x / 160), 0, x % 160, y];
+    const x = Math.min(width - 1, Math.max(0, Math.floor(width * (e.clientX - r.left) / r.width)));
+    const y = Math.min(height - 1, Math.max(0, Math.floor(height * (e.clientY - r.top) / r.height)));
+    const local = x % (width / 2);
+    const upper = ((local >> 8) << 4) | ((y >> 8) << 6);
+    return [x < width / 2 ? 128 : 129, upper, local & 255, y & 255];
   }
   function cancel() {
     if (!pointer) return;
@@ -302,13 +319,13 @@
     const record = position(e);
     target(record[0] & 1);
     pointer = { id: e.pointerId, slot, right: e.button === 2 };
-    record[1] = pointer.right ? 4 : 2;
+    record[1] |= pointer.right ? 4 : 2;
     send(record);
   });
   canvas.addEventListener('pointermove', e => {
     if (!pointer || e.pointerId !== pointer.id) return;
     const record = position(e);
-    record[1] = 1;
+    record[1] |= 1;
     send(record);
   });
   canvas.addEventListener('pointerup', e => {
@@ -319,7 +336,7 @@
       return;
     }
     const record = position(e);
-    record[1] = pointer.right ? 5 : 3;
+    record[1] |= pointer.right ? 5 : 3;
     pointer = null;
     send(record);
   });

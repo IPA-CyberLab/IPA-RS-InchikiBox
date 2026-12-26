@@ -95,7 +95,7 @@ static void draw_string(unsigned owner, Message *msg) {
                 if (!ink && mode == 1)
                     continue;
                 u32 rgb = ink ? msg->c : (u32)msg->value;
-                u8 *dst = frames->painted[y + row][owner * Width + x + col];
+                u8 *dst = pixel_at(frames->painted, owner * Width + x + col, y + row);
                 for (unsigned j = 0; j < 3; j++)
                     dst[j] = rgb >> (j * 8);
             }

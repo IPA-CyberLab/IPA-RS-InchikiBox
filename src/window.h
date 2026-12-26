@@ -22,7 +22,7 @@ static struct {
     unsigned owner;
     int shown, dc, brush, destroying;
     int painting, erase, incoming;
-    u32 update;
+    u64 update;
     u64 clip;
     u32 color, foreground, background, mode;
 } window;
@@ -384,7 +384,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (!window.dc || a[0] != DC)
             return error(InvalidHandle);
         write_rect(a[1], window.clip);
-        return window.clip >> 32;
+        return window.clip >> 48;
     case ApiPtVisible:
     case ApiGetPixel: {
         if (!window.dc || a[0] != DC)

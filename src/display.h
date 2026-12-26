@@ -1,13 +1,17 @@
 // Two tiled client areas. All coordinates and colors are checked in the broker.
-enum { Width = 160, Height = 96, QueueLength = 64 };
+enum { QueueLength = 64 };
 #include "region.h"
 static int desktop;
 typedef struct {
-    u8 painted[Height][Clients * Width][3], visible[Height][Clients * Width][3];
+    u8 painted[MaxHeight * Clients * MaxWidth * 3], visible[MaxHeight * Clients * MaxWidth * 3];
     Region update[Clients], clip[Clients];
     unsigned painting[Clients];
 } Framebuffer;
 static Framebuffer *frames;
+_Static_assert(Clients == 2, "two tiles per frame");
+static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
+    return base + 3 * (y * Clients * Width + x);
+}
 static int visible_pixel(unsigned owner, unsigned x, unsigned y) {
     return x < Width && y < Height &&
            (!frames->painting[owner] || in_region(&frames->clip[owner], x, y));
@@ -32,10 +36,10 @@ static void draw(unsigned owner, Message *msg) {
         if (frames->painting[owner] || msg->a > 1)
             fail("invalid paint clip", owner);
         frames->painting[owner] = 1;
-        frames->clip[owner] = frames->update[owner];
+        memcpy(&frames->clip[owner], &frames->update[owner], region_bytes());
         msg->value = describe_region(&frames->clip[owner]);
         if (!msg->a)
-            memset(&frames->update[owner], 0, sizeof(Region));
+            memset(&frames->update[owner], 0, region_bytes());
         return;
     }
     if (msg->op == StopClip) {
@@ -54,11 +58,10 @@ static void draw(unsigned owner, Message *msg) {
             // Do not publish a partially painted peer when this window
             // releases its DC. GetPixel still sees the caller's own writes.
             for (unsigned y = 0; y < Height; y++)
-                memcpy(frames->visible[y][owner * Width], frames->painted[y][owner * Width],
-                       3 * Width);
-            const char header[] = "P6\n320 96\n255\n";
-            if (!exact(Write, 1, (void *)header, sizeof header - 1) ||
-                !exact(Write, 1, frames->visible, sizeof frames->visible))
+                memcpy(pixel_at(frames->visible, owner * Width, y),
+                       pixel_at(frames->painted, owner * Width, y), 3 * Width);
+            if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
+                !exact(Write, 1, frames->visible, RgbLength))
                 fail("display stream", owner);
         }
         return;
@@ -68,7 +71,7 @@ static void draw(unsigned owner, Message *msg) {
         if (!visible_pixel(owner, left, top))
             msg->value = 0xffffffffu;
         else {
-            const u8 *p = frames->painted[top][owner * Width + left];
+            const u8 *p = pixel_at(frames->painted, owner * Width + left, top);
             msg->value = p[0] + 256u * p[1] + 65536u * p[2];
         }
         return;
@@ -90,7 +93,7 @@ static void draw(unsigned owner, Message *msg) {
                 if (!visible_pixel(owner, x, y))
                     continue;
                 for (unsigned j = 0; j < 3; j++)
-                    frames->painted[y][owner * Width + x][j] = msg->value >> (8 * j);
+                    pixel_at(frames->painted, owner * Width + x, y)[j] = msg->value >> (8 * j);
             }
     msg->value = 1;
 }
@@ -105,9 +108,9 @@ static void queue_input(const u8 *record, u32 time) {
         e.message = 0x102;
         e.wp = little16(record + 2);
     } else if (record[0] & 128) {
-        unsigned action = record[1];
+        unsigned action = pointer_action(record);
         if (action != CancelPointer)
-            cursor_position = slot * Width + record[2] + ((u32)record[3] << 16);
+            cursor_position = slot * Width + pointer_x(record) + (pointer_y(record) << 16);
         if (capture_owner)
             slot = capture_owner - 1;
         switch (action) {

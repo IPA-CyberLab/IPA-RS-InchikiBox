@@ -62,5 +62,18 @@ void boot(void) {
     m = (Message){0};
     pointer_request(0, &m);
     CHECK(m.value && m.b == 319 + (95 << 16));
+    CHECK(!valid_record((u8[]){128, 0x11, 0, 0}));
+    wide_screen = 1;
+    CHECK(!valid_record((u8[]){129, 0x21, 0, 0}));
+    CHECK(!valid_record((u8[]){129, 0x41, 0, 128}));
+    CHECK(!valid_record((u8[]){129, 0x57, 255, 127}));
+    queue_input((u8[]){129, 0x52, 255, 127}, 11);
+    CHECK(cursor_position == 1023 + (383 << 16) && buttons == 1);
+    m = (Message){.a = 1};
+    pointer_request(1, &m);
+    queue_input((u8[]){128, 0x51, 1, 2}, 12);
+    CHECK(inputs[1][7].position == 257 + (258 << 16) && inputs[1][7].wp == 1);
+    queue_input((u8[]){128, 0x53, 0, 0}, 13);
+    CHECK(inputs[1][8].message == 0x202 && !buttons);
     quit(0);
 }

@@ -164,11 +164,11 @@ static Stream post(const char *name, const char *view, const u8 *events, unsigne
 }
 static void pixels(Stream *s, unsigned serial) {
     if (!serial)
-        receive(s, frame, sizeof frame);
+        receive(s, frame, FrameSize);
     else {
         receive(s, packet, 12);
         unsigned body = decode(packet + 4, 4);
-        CHECK(body && body < sizeof packet - 12);
+        CHECK(body && body < FrameSize - 12);
         receive(s, packet + 12, body);
         CHECK(unpack(body + 12, serial));
     }
@@ -184,16 +184,19 @@ void boot(long *a) {
     if (a[0] == 1) {
         unit();
         test_pixels();
+        wide_screen = 1;
+        test_pixels();
         quit(0);
     }
-    if (a[0] == 2 && equal(argv[1], "--updates")) {
+    if (a[0] == 2 && (equal(argv[1], "--updates") || equal(argv[1], "--updates-wide"))) {
+        wide_screen = equal(argv[1], "--updates-wide");
         Stream in = {.fd = 0};
         for (unsigned serial = 1;; serial++) {
-            long n = take(&in, source, sizeof source);
+            long n = take(&in, source, FrameSize);
             if (!n)
                 quit(serial == 1);
             CHECK(n > 0);
-            receive(&in, source + n, sizeof source - n);
+            receive(&in, source + n, FrameSize - n);
             validate(source);
             n = round_trip(serial);
             CHECK(emit(1, packet, n));
@@ -208,7 +211,7 @@ void boot(long *a) {
         key[0] = 1;
         reply(&s, 200, 0);
         long n;
-        while ((n = take(&s, frame, sizeof frame)) > 0)
+        while ((n = take(&s, frame, FrameSize)) > 0)
             CHECK(emit(1, frame, n));
         CHECK(n == 0);
         quit(0);
@@ -247,9 +250,9 @@ void boot(long *a) {
     post("disconnect", view_id, 0, 0, 204);
     call(Close, next.fd, 0, 0);
     Stream reconnected = post("updates", 0, 0, 0, 200);
-    memset(frame, 0xff, sizeof frame);
+    memset(frame, 0xff, FrameSize);
     picture(&reconnected, 0, 1);
-    CHECK(emit(1, frame, sizeof frame));
+    CHECK(emit(1, frame, FrameSize));
     // One invalid scalar rejects the entire group, including the initial A.
     post("events", view_id, (u8[]){192, 0, 'A', 0, 192, 0, 0, 0xd8}, 8, 400);
     post("events", view_id, (u8[]){192, 0, 0xe5, 0x65, 192, 0, 0x2c, 0x67}, 8, 204);

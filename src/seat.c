@@ -30,7 +30,7 @@ static long start(char **args, int *keys, int *pixels) {
             argv[at++] = "--font";
             argv[at++] = args[3];
         }
-        argv[at++] = "--desktop";
+        argv[at++] = wide_screen ? "--desktop-wide" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
         char *env[] = {0};
@@ -88,15 +88,15 @@ static _Noreturn void relay(int listener, char **args) {
                 else if (partial == 4 && key[0] < TextRecord) {
                     if (!held)
                         last_slot = key[0];
-                    if (key[1] == LeftDown)
+                    if (pointer_action(key) == LeftDown)
                         held |= 1;
-                    if (key[1] == LeftUp)
+                    if (pointer_action(key) == LeftUp)
                         held &= ~1u;
-                    if (key[1] == RightDown)
+                    if (pointer_action(key) == RightDown)
                         held |= 2;
-                    if (key[1] == RightUp)
+                    if (pointer_action(key) == RightUp)
                         held &= ~2u;
-                    if (key[1] == CancelPointer)
+                    if (pointer_action(key) == CancelPointer)
                         held = 0;
                 }
                 partial = 0;
@@ -157,18 +157,18 @@ static int terminal(unsigned focus) {
     // At most 160 cells of two 19-byte colors and a 3-byte half block per row.
     char output[8192];
     char *p = output;
-    unsigned step = focus ? 1 : 4;
-    unsigned left = focus == 2 ? 160 : 0, right = focus == 1 ? 160 : 320;
+    unsigned step = wide_screen ? (focus ? 4 : 8) : (focus ? 1 : 4);
+    unsigned left = focus == 2 ? Width : 0, right = focus == 1 ? Width : 2 * Width;
 #define APPEND(s)                                                                                  \
     do {                                                                                           \
         memcpy(p, s, sizeof(s) - 1);                                                               \
         p += sizeof(s) - 1;                                                                        \
     } while (0)
     APPEND("\033[H\033[2J");
-    for (unsigned y = step / 2; y < 96; y += step * 2) {
+    for (unsigned y = step / 2; y < Height; y += step * 2) {
         for (unsigned x = left + step / 2; x < right; x += step) {
             for (unsigned half = 0; half < 2; half++) {
-                const u8 *rgb = latest + 14 + 3 * (x + (y + step * half) * 320);
+                const u8 *rgb = latest + PpmHeader + 3 * (x + (y + step * half) * 2 * Width);
                 if (x >= left + step) {
                     const u8 *prev = rgb - 3 * step;
                     if (rgb[0] == prev[0] && rgb[1] == prev[1] && rgb[2] == prev[2])
@@ -310,19 +310,26 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
 void boot(long *a) {
     char **argv = (char **)(a + 1);
     long argc = a[0];
+    if (argc > 1 && equal(argv[1], "--wide")) {
+        wide_screen = 1;
+        argc--;
+        argv++;
+    }
+    long passed = argc;
     if ((argc == 8 || argc == 9) && equal(argv[1], "serve") && equal(argv[argc - 2], "--state")) {
         state_file = argv[argc - 1];
         argc -= 2;
         argv[argc] = 0;
     }
     int serve = (argc == 6 || argc == 7) && equal(argv[1], "serve");
-    int ascii = a[0] == 3 && equal(argv[1], "terminal");
-    int once = a[0] == 3 && equal(argv[1], "snapshot");
-    int browser = a[0] == 4 && equal(argv[1], "web");
-    if (!serve && !browser && !ascii && !once && !(a[0] == 3 && equal(argv[1], "attach")))
-        die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] | seat "
+    int ascii = passed == 3 && equal(argv[1], "terminal");
+    int once = passed == 3 && equal(argv[1], "snapshot");
+    int browser = passed == 4 && equal(argv[1], "web");
+    if (!serve && !browser && !ascii && !once && !(passed == 3 && equal(argv[1], "attach")))
+        die("usage: seat [--wide] serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] "
+            "| seat [--wide] "
             "terminal|snapshot|attach "
-            "DIR | seat web DIR LOCAL_PORT");
+            "DIR | seat [--wide] web DIR LOCAL_PORT");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
     // In web mode, the previous frame and encoded packet are only touched

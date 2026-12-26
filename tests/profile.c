@@ -15,7 +15,7 @@ static Seat seats[2];
 static unsigned count;
 static u64 hz;
 static char data[256 * 1024];
-static u8 frame[FrameSize];
+static u8 frame[CompactFrame];
 static u64 time_ns(void) {
     long ts[2];
     if (call(Clock, 1, ts, 0))
