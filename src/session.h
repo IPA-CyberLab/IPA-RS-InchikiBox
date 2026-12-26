@@ -3,7 +3,7 @@
 enum {
     Clients = 2,
     FileCount = 16,
-    FileBytes = 4096, // wire capacity and page-file backed section limit
+    FileBytes = 4096, // inline wire capacity
     VolumeBytes = 64 * 1024,
     NameUnits = 64,
     OpenCount = 64,
@@ -177,7 +177,7 @@ typedef struct {
     Name name;
     u32 size, protection, refs, handles, revision;
     MemoryFile *file;
-    u8 bytes[FileBytes];
+    u8 *bytes;
 } Section;
 typedef struct {
     unsigned done;

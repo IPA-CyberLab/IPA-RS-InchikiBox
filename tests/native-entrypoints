@@ -16,5 +16,6 @@ observe() {
 }
 observe ntfile 80
 observe ntmem 96
+observe ntviews 96
 observe ntsync 96
 observe syncex 96

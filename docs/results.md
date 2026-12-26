@@ -441,3 +441,8 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [666f479](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51975280750) で手元と両 Linux CI が [同じ 2 本のインストーラー](../tests/package/SHA256SUMS) を実行しました。既存ファイルを残す処理、インストール失敗時の取り消し、再実行と削除を両補助 Windows でも確認しました。Linux では CRC を付け直した 1 バイトの変更による起動拒否、保存先からの同時起動、[左右 2 配置の計 48 枚](../tests/folio/frames.sha256)、再起動と削除後の 2 文書の内容も確認しました。Windows での画素比較は未検証です。
 
 [dfecd9b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51975721079) で両 Linux CI が Pod 設定から取り出したインストーラーの両版で初期化と再開を検査しました。Pod の稼働は未検証です。
+
+### NT と Win32 で共有するメモリ
+
+- [686e34c](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51976143401) の Linux CI の 4 通りと Windows 補助機の同一 ISA 2 通りで [95 項目](../tests/ntmem/observed.txt) を照合しました。失敗した範囲の保護変更で以前の保護を受け取る変数に 1 を書く動作を [単体試験](../tests/arena.c) にも残しました。
+- [55d05b6](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51976373081) で両 Windows 補助機が [共有領域の 85 項目](../tests/ntviews/observed.txt) で一致しました。匿名領域、名前付き領域、通常ファイルで別々にビューの寿命と権限を観測しました。2 種類とも 96 個の 32 ビット値に詰めています。最後の値が観測数、間の未使用欄はゼロです。

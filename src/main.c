@@ -9,6 +9,7 @@
 #include "nls.h"
 #include "ipc.h"
 #include "view.h"
+#include "sectionapi.h"
 #include "files.h"
 #include "clock.h"
 #include "calendar.h"

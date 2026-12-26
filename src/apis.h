@@ -5,6 +5,7 @@ enum {
     NativeIoCall,
     NativeSyncCall,
     NativeMemoryCall,
+    NativeViewCall,
     EventCall,
     LanguageCall,
     ThreadCall,

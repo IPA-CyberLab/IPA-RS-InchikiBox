@@ -106,6 +106,8 @@ void boot(void) {
     CHECK(!opens[1] && !child.created && tx->refs[1] == 2 && rx->refs[0] == 1);
     Message event = {.op = OpenEvent, .inherit = 1};
     object_request(0, &event);
+    static SectionStore pages;
+    section_store = &pages;
     Message section = {.op = CreateSection, .inherit = 1, .a = 4, .b = 4096};
     object_request(0, &section);
     CHECK(event.value && section.value);

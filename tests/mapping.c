@@ -28,11 +28,8 @@ static u64 rpc(Message *m) {
     last_error = m->error;
     return m->value;
 }
-static void name_argument(Message *m, u64 path) {
-    (void)m;
-    (void)path;
-    quit(253);
-}
+#include "../src/nls.h"
+#include "../src/sectionapi.h"
 #include "../src/view.h"
 static void one(u32 bits, unsigned n) {
     pc = exe.va;
@@ -119,9 +116,73 @@ static void file_views(void) {
     release_all(0);
     CHECK(!mapped_file(files, 0) && !disk_path_operation(&del) && !file_count);
 }
+static void full_sections(void) {
+    const u8 local[] = "Local\\\x93\xfa\x96\x7b";
+    const u16 japanese[] = u"日本";
+    memcpy(access_at(STACK, sizeof local, W), local, sizeof local);
+    memcpy(access_at(STACK + 64, sizeof japanese, W), japanese, sizeof japanese);
+    u64 h = section_api(ApiCreateFileMappingA, (u64[]){~0ul, 0, 4, 0, ViewStep, STACK});
+    CHECK(h && !last_error);
+    u64 same = section_api(ApiOpenFileMappingW, (u64[]){4, 0, STACK + 64});
+    CHECK(same && lookup(0, h)->section == lookup(0, same)->section);
+    u64 preferred = VIEW_BASE + (ViewCount - 1) * ViewStep;
+    u64 at[] = {h, 2, 0, 0, 0, preferred};
+    CHECK(section_api(ApiMapViewOfFileEx, at) == preferred);
+    CHECK(!section_api(ApiMapViewOfFileEx, at) && last_error == 487);
+    at[5]++;
+    CHECK(!section_api(ApiMapViewOfFileEx, at) && last_error == 487);
+    at[5] = VIEW_BASE + VIEW_SPAN;
+    CHECK(!section_api(ApiMapViewOfFileEx, at) && last_error == 487);
+    at[5] = 0;
+    at[0] = same;
+    CHECK(!section_api(ApiMapViewOfFileEx, at) && last_error == 5);
+    at[1] = 4;
+    u64 alias = section_api(ApiMapViewOfFile, at);
+    CHECK(alias == VIEW_BASE);
+    release(lookup(0, h));
+    release(lookup(0, same));
+    u8 value = 0xda;
+    copy_buffer(preferred + ViewStep - 1, &value, 1, W);
+    value = 0;
+    copy_buffer(alias + ViewStep - 1, &value, 1, R);
+    CHECK(value == 0xda);
+    CHECK(section_api(ApiUnmapViewOfFile, &preferred));
+    CHECK(section_api(ApiUnmapViewOfFile, &alias));
+    // Reuse the same slot twice. Rounding up and then growing it must
+    // expose neither old bytes nor bytes from any other section.
+    for (unsigned size = 1; size <= ViewStep; size += ViewStep - 1) {
+        Message m = {.op = CreateSection, .a = 4, .b = size};
+        object_request(0, &m);
+        CHECK(m.value);
+        Section *s = lookup(0, m.value)->section;
+        CHECK(s->size == (size == 1 ? ViewPage : ViewStep));
+        for (unsigned i = 0; i < s->size; i++)
+            CHECK(!s->bytes[i]);
+        s->bytes[0] = 0xd8;
+        Message bad = {.op = MapSection, .value = m.value, .a = 2, .c = ViewCount + 1};
+        object_request(0, &bad);
+        CHECK(!bad.value && bad.error == 487 && s->refs == 1);
+        release(lookup(0, m.value));
+    }
+    Message excessive = {.op = CreateSection, .a = 4, .b = ViewStep + 1};
+    object_request(0, &excessive);
+    CHECK(!excessive.value && excessive.error == 87);
+    Message bad = {.op = CreateSection, .a = 4, .b = 1, .c = NtSectionRights | 8};
+    object_request(0, &bad);
+    CHECK(!bad.value && bad.error == 87);
+    Message read = {.op = CreateSection, .a = 4, .b = ViewStep, .c = NtSectionRights | 4};
+    object_request(0, &read);
+    CHECK(read.value && lookup(0, read.value)->rights == 4);
+    Message write = {.op = MapSection, .value = read.value, .a = 2};
+    object_request(0, &write);
+    CHECK(!write.value && write.error == 5);
+    release(lookup(0, read.value));
+}
 void boot(void) {
     static u8 code[Page];
     exe = (Module){.bytes = code, .va = 0x10000, .modes = {R | X}};
+    static SectionStore pages;
+    section_store = &pages;
     view_access = section_access;
     Message open = {.op = CreateSection, .a = 4, .b = 4096, .n = 2, .data = {'z', 0}};
     object_request(0, &open);
@@ -209,6 +270,7 @@ void boot(void) {
     args[0] = open.value;
     CHECK(!section_api(ApiMapViewOfFile, args) && last_error == 5);
     release_all(0);
+    full_sections();
     file_views();
     quit(0);
 }

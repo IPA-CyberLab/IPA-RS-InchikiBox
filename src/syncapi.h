@@ -1,34 +1,4 @@
-// Use the process ANSI code page for A entry points. Local\\ is a
-// session selector, never a host path. No host-global namespace exists.
-static int sync_name(Message *m, u64 address, int wide) {
-    if (!address)
-        return 1;
-    if (!guest_text(&address, wide, m->data, 2 * (NameUnits + 6), &m->n))
-        return 0;
-    if (!m->n)
-        return error(123);
-    unsigned separator = 0;
-    for (unsigned i = 0; i < m->n; i += 2)
-        if (decode(m->data + i, 2) == '\\') {
-            separator = i + 2;
-            break;
-        }
-    if (separator) {
-        static const u16 prefix[] = u"Local\\";
-        if (separator != sizeof prefix - 2)
-            return error(123);
-        for (unsigned i = 0; i < separator / 2; i++)
-            if (decode(m->data + i * 2, 2) != prefix[i])
-                return error(123);
-        m->n -= separator;
-        if (!m->n)
-            return error(123);
-        memmove(m->data, m->data + separator, m->n);
-    }
-    if (m->n >= 2 * NameUnits)
-        return error(206);
-    return 1;
-}
+#include "objectname.h"
 static u64 sync_api(unsigned id, const u64 *a) {
     int wide = 0;
     switch (id) {
@@ -78,7 +48,7 @@ static u64 sync_api(unsigned id, const u64 *a) {
             if (!mutex)
                 m.b = a[2];
         }
-        if (!sync_name(&m, name, wide))
+        if (!object_argument(&m, name, wide))
             return 0;
         return rpc(&m);
     }
@@ -88,7 +58,7 @@ static u64 sync_api(unsigned id, const u64 *a) {
             return error(87);
         m.op = id == ApiOpenEventW ? FindEvent : id == ApiOpenMutexW ? FindMutex : FindSemaphore;
         m.a = a[0];
-        if (!sync_name(&m, a[2], wide))
+        if (!object_argument(&m, a[2], wide))
             return 0;
         return rpc(&m);
     }

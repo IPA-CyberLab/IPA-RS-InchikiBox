@@ -16,10 +16,12 @@ static u32 dos_status(u32 status) {
         return 6;
     case 0xc0000017:
         return 8;
+    case 0xc0000019:
     case 0xc0000018:
     case 0xc000009f:
     case 0xc000002d:
         return 487;
+    case 0xc000004e:
     case 0xc000001a:
     case 0xc0000045:
     case 0xc00000f2:
@@ -29,6 +31,7 @@ static u32 dos_status(u32 status) {
         return 1;
     case 0xc0000011:
         return 38;
+    case 0xc000001f:
     case 0xc0000022:
         return 5;
     case 0xc0000023:

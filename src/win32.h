@@ -63,6 +63,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     return 1;
 }
 #include "nativefile.h"
+#include "nativeview.h"
 #include "nativesync.h"
 static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
@@ -187,11 +188,14 @@ static void gateway(void) {
     case RegistryCall:
         reg[0] = registry_api(id, a);
         break;
+    case NativeViewCall:
     case NativeMemoryCall:
     case NativeSyncCall:
     case NativeIoCall: {
         u32 previous = last_error;
-        if (services[id].group == NativeMemoryCall)
+        if (services[id].group == NativeViewCall)
+            reg[0] = native_view(id, a);
+        else if (services[id].group == NativeMemoryCall)
             reg[0] = native_memory(id, a);
         else
             reg[0] = services[id].group == NativeSyncCall ? native_sync(id, a) : native_file(id, a);

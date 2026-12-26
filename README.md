@@ -273,3 +273,5 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ### 仮想メモリを NT と Win32 の両方から操作する
 
 `tools/host && tests/native-entrypoints` で [ntmem](tests/ntmem) の x64 版と ARM64 版を実行できます。現在のプロセスで予約、ページ境界をまたぐ確保、保護変更、解放を両 API 系で交互に実行します。[対象と制限](docs/design.md#nt-と-win32-で共有する仮想メモリ) と [補助 Windows の記録](tests/ntmem/observed.txt) は別に確認できます。
+
+同じコマンドで [ntviews](tests/ntviews) も実行します。NT で作ったセクションを Win32 と NT から同時にマップし、ハンドルを閉じた後の見え方、読み取り専用の制限、ファイルへの書き戻しを調べます。

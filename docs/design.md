@@ -174,9 +174,9 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。
 ページファイル相当の領域とファイルを基にした領域を合わせてセッションごとに最大 8 個持ち、各プロセスが同時に開けるビューは 8 個。命名規則はイベントと共通。ハンドルとビューで参照数を別々に増減し、最終解放後に再作成した記憶域をゼロにする。
 
-仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 32 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲はページ全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
+仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 32 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲は同じセクション全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
 
-ページファイルに対応する 1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
+ページファイルに対応する 1 領域は 1〜65,536 バイト、オフセット 0、読み取り専用または読み書き。匿名の領域は 4 KiB 単位に切り上げ、ファイルや Win32 で明示したビューの末尾を越える操作は拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、実行権、コピーオンライト、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
 
 [オブジェクトの寿命](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/life-cycle-of-an-object) の一時オブジェクトの規則に合わせ、開いたハンドル数と総参照数を区別した。ハンドルがなくなれば名前を外し、同名のオブジェクトを再作成できる。古いビューは以前のページを参照し続ける。元の PE はハンドルを先に閉じるため、単独起動で手順 5 の終了コードを照合する。2 プロセス用には同じ自作ソースに `-DHOLD_NAME` を指定し、相手の処理終了までハンドルを保持する [別設定](../tests/sharing) を使う。両設定を混ぜずに各 ISA の SHA-256 を固定した。
 
@@ -501,3 +501,10 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 
 - [NT 側](../src/nativememory.h)と [VirtualAllocEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualallocex) 系は [同じページ表](../src/virtual.h) を使う。対象は現在のプロセスの擬似ハンドル、予約単位は 64 KiB、コミットは 4 KiB。照会は MemoryBasicInformation のみ。ZeroBits の指定、他プロセス、巨大ページ、書き込みと実行の同時許可、予約範囲の分割解放は未対応。ホストのコード実行権限を変更しない。
 - [VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect) の変更範囲に未コミットのページを含むとき、全ページの属性を維持して失敗する。両補助 Windows の観測に基づき、同一予約内では旧保護を受け取る変数に 1 を書く。予約解除、再コミットのゼロ初期化、戻り値、エラー、隣接ページの内容も [自作試験](../tests/ntmem/client.c) で確認する。
+
+### セクションの作成、ビューの配置と解除
+
+2026-12-26、Windows 11 26H2 向け。[ZwCreateSection](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwcreatesection)、[ZwMapViewOfSection](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwmapviewofsection)、[ZwUnmapViewOfSection](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwunmapviewofsection) のユーザーモード用 Nt エントリーポイントと [MapViewOfFileEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffileex) を [同じ仲介処理](../src/sections.h) に接続した。ビューの配置先は専用の 8 枠内。64 KiB 境界に揃った指定を受け、別のビューとの重複を拒否する。
+
+- 匿名の内容はセッションの仲介プロセスだけが持つ。初めて使う範囲と再利用する範囲をゼロにし、最大 8 領域分の全ページを起動時に書き込む必要をなくした。ファイルを基にした領域は既存のファイルの内容を参照する。ハンドルのマップ権と領域の保護に別々の検査を設けた。Win32 の A 版と W 版の名前はイベントと共通の規則で扱う。
+- [NT 側](../src/nativeview.h)は名前のない SEC_COMMIT、読み取りまたは読み書き、現在のプロセス、オフセット 0、ViewUnmap のみ。ビュー内のアドレスから全体を解除できる。NtOpenSection、NT の名前空間、SEC_IMAGE、継承するビュー、ファイル末尾の端数ページ全体へのアクセスは未対応。ファイルの永続化は FlushViewOfFile でも実行する。

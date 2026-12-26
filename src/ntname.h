@@ -55,3 +55,18 @@ static u32 native_name(Message *m, u64 obj) {
     memcpy(m->data, text + prefix, m->n);
     return 0;
 }
+
+// Unnamed NT events, semaphores and sections accept OBJ_INHERIT and
+// OBJ_CASE_INSENSITIVE. A name or security descriptor needs a different path.
+static u32 unnamed_attributes(Message *m, u64 address) {
+    if (address) {
+        const u8 *attr = access_at(address, 48, R);
+        if (decode(attr, 4) != 48)
+            return NtBadParameter;
+        if (decode(attr + 8, 8) || decode(attr + 16, 8) || decode(attr + 32, 8) ||
+            decode(attr + 40, 8) || (decode(attr + 24, 4) & ~0x42u))
+            return NtUnsupported;
+        m->inherit = !!(decode(attr + 24, 4) & 2);
+    }
+    return 0;
+}

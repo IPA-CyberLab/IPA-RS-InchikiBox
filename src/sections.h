@@ -4,7 +4,12 @@ typedef struct {
     Section *section;
     unsigned length, rights;
 } BrokerView;
-static Section sections[8];
+static Section sections[SectionLimit];
+typedef struct {
+    u8 bytes[SectionLimit][ViewStep];
+} SectionStore;
+static SectionStore *section_store;
+enum { NtSectionRights = 0x80000000u, MapSizeError = 1, MapProtectionError = 2 };
 static int mapped_file(const MemoryFile *f, int writable) {
     for (unsigned i = 0; i < sizeof sections / sizeof *sections; i++) {
         const Section *s = &sections[i];
@@ -37,9 +42,13 @@ static u32 section_rights(u32 flags) {
 static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m, u64 backing) {
     int create = m->op == CreateSection;
     MemoryFile *file = 0;
+    // A native caller specifies desired rights independently of the
+    // maximum page protection. Keep those bits with the handle.
+    if (m->c && (!create || !(m->c & NtSectionRights) || (m->c & ~(NtSectionRights | 6u))))
+        return 87;
     if (create) {
         if ((m->a != 2 && m->a != 4) || (!backing && !m->b) ||
-            m->b > (backing ? VolumeBytes : FileBytes))
+            m->b > (backing ? VolumeBytes : ViewStep))
             return 87;
         if (backing) {
             Handle *source = lookup(owner, backing);
@@ -82,14 +91,23 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
                 state_dirty = 1;
             }
         }
-        *section = (Section){.name = *name, .size = bytes, .protection = m->a, .file = file};
+        u8 *storage = 0;
+        if (!file) {
+            if (!section_store)
+                return 8;
+            bytes = (bytes + ViewPage - 1) & ~(ViewPage - 1u);
+            storage = section_store->bytes[section - sections];
+            memset(storage, 0, bytes);
+        }
+        *section = (Section){
+            .name = *name, .size = bytes, .protection = m->a, .file = file, .bytes = storage};
         m->error = 0;
     } else if (create)
         m->error = 183;
     section->refs++;
     section->handles++;
     h->section = section;
-    h->rights = create ? 6 : section_rights(m->a);
+    h->rights = create ? (m->c ? m->c & 6u : 6) : section_rights(m->a);
     return 0;
 }
 static void release_view(BrokerView *v) {
@@ -128,6 +146,12 @@ static void section_mapping(unsigned owner, Message *m) {
         }
         return;
     }
+    unsigned preferred = m->c;
+    m->c = 0;
+    if (preferred > ViewCount) {
+        m->error = 487;
+        return;
+    }
     Handle *h = lookup(owner, id);
     if (!h || !h->section) {
         m->error = 6;
@@ -137,16 +161,23 @@ static void section_mapping(unsigned owner, Message *m) {
     u32 access = section_rights(m->a);
     int writing = !!(access & 2);
     if (!access || m->b > s->size) {
+        if (access)
+            m->c = MapSizeError;
         m->error = 87;
         return;
     }
-    if (!(h->rights & (writing ? 2 : 6)) || (writing && s->protection != 4)) {
+    if (!(h->rights & (writing ? 2 : 6))) {
+        m->error = 5;
+        return;
+    }
+    if (writing && s->protection != 4) {
+        m->c = MapProtectionError;
         m->error = 5;
         return;
     }
     for (unsigned i = 0; i < ViewCount; i++) {
         BrokerView *v = &views[owner][i];
-        if (!v->section) {
+        if (!v->section && (!preferred || preferred == i + 1)) {
             s->refs++;
             v->section = s;
             m->a = v->length = m->b ? m->b : s->size;
@@ -155,7 +186,7 @@ static void section_mapping(unsigned owner, Message *m) {
             return;
         }
     }
-    m->error = 8;
+    m->error = preferred ? 487 : 8;
 }
 // One outstanding instruction, tied to the pipe that acquired the range.
 // Byte bounds and write permissions are rechecked at commit in the broker.

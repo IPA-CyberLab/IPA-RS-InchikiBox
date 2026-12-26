@@ -427,11 +427,13 @@ static _Noreturn void broker(void) {
     struct Storage {
         Registry keys;
         PipeStore streams;
+        SectionStore pages;
         Framebuffer pixels;
     };
     struct Storage *store = (struct Storage *)reserve(sizeof *store);
     registry = &store->keys;
     pipe_store = &store->streams;
+    section_store = &store->pages;
     frames = &store->pixels;
     if (row_stream)
         row_packet = reserve(RowLimit);

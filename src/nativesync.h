@@ -61,15 +61,9 @@ static u32 native_sync(unsigned id, const u64 *a) {
         if (!a[0])
             return NtFault;
         access_at(a[0], 8, W);
-        if (a[2]) {
-            const u8 *attr = access_at(a[2], 48, R);
-            if (decode(attr, 4) != 48)
-                return NtBadParameter;
-            if (decode(attr + 8, 8) || decode(attr + 16, 8) || decode(attr + 32, 8) ||
-                decode(attr + 40, 8) || (decode(attr + 24, 4) & ~0x42u))
-                return NtUnsupported;
-            m.inherit = !!(decode(attr + 24, 4) & 2);
-        }
+        u32 e = unnamed_attributes(&m, a[2]);
+        if (e)
+            return e;
         if (((u32)a[1] & ~0x1f0003u))
             return NtUnsupported;
         m.value = SyncAccess | (u32)a[1];
