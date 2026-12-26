@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetCurrentProcess
+GetModuleHandleW
+LoadLibraryW
+FreeLibrary
+K32EnumProcessModules
+K32EnumProcessModulesEx
+K32GetModuleInformation
+K32GetModuleBaseNameW
+K32GetModuleFileNameExW
