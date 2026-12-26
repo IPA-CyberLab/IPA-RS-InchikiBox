@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 tools/audit sources
+tools/verify-records
 uname -a
 head -n 12 /proc/cpuinfo
 tools/host

@@ -1,6 +1,6 @@
 # 検証記録
 
-2026-12-26 UTC、[32193c9](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/32193c9043f287c54dcea17907e42c61d6d07bd1)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51919979829)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
+2026-12-26 UTC、[3b6c251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/3b6c25180ef1ee9cffb4618e062a55d34181e632)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51929240022)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
 
 ## 実行範囲
 
@@ -9,10 +9,10 @@
 | 物理x86-64 Linux、Kubernetes | 未検証 | 未検証 |
 | 物理ARM64 Linux、Kubernetes | 未検証 | 未検証 |
 | 手元のLinux 4.19.0-gvisor、x86-64、GenuineIntel family 6 model 85 | 44/44 | 44/44 |
-| GitHub Ubuntu 24.04 x86-64 VM、EPYC 9V45 | 44/44 | 44/44 |
+| GitHub Ubuntu 24.04 x86-64 VM、EPYC 7763 | 44/44 | 44/44 |
 | GitHub Ubuntu 24.04 ARM64 VM、implementer 0x41 part 0xd49 | 44/44 | 44/44 |
 | 日本語版 Windows 11 26H2 26300.10253 | 未検証 | 未検証 |
-| 補助 Windows Server 2025 Datacenter 26100.34034 en-US x64、EPYC 9V74 | 26/26 | 対象外 |
+| 補助 Windows Server 2025 Datacenter 26100.34034 en-US x64、EPYC 9V45 | 26/26 | 対象外 |
 | 補助 Windows 11 Enterprise 25H2 26200.10251 en-US ARM64、Cobalt 100 | 対象外 | 26/26 |
 
 CPUはOSが公開した値です。ベアメタルへのアクセスはなく、物理CPUの同一性は証明できません。Linuxは全セルでホスト向けELFがその場で解釈実行。英語版の補助試験は対象ビルドの合格に算入しません。Windowsは同一ISAのPEを直接起動しました。Linuxの動作経路にWindowsは入りません。クロスビルドは各Linux環境から両アーキテクチャの静的ELFとOCIを生成する試験で、実行件数に含めません。
@@ -28,14 +28,14 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux環境 | ゲスト | 経過 ms | ピークRSS KiB |
 |---|---|---:|---:|
-| 手元 x86-64 | x64 | 21.716 | 2536 |
-| 手元 x86-64 | ARM64 | 17.888 | 3576 |
-| CI x86-64 | x64 | 0.517 | |
-| CI x86-64 | ARM64 | 0.959 | |
-| CI ARM64 | x64 | 0.821 | |
-| CI ARM64 | ARM64 | 0.785 | |
+| 手元 x86-64 | x64 | 23.035 | 3548 |
+| 手元 x86-64 | ARM64 | 17.658 | 4432 |
+| CI x86-64 | x64 | 0.592 | 128 |
+| CI x86-64 | ARM64 | 0.587 | 128 |
+| CI ARM64 | x64 | 0.873 | 132 |
+| CI ARM64 | ARM64 | 1.080 | 132 |
 
-[測定器](../tests/measure.c) はCLIの生成前からwait4完了までのCLOCK_MONOTONICと、rusageのユーザー＋システムCPU時間、ru_maxrssを取得します。RSSはプロセス木の同時合算値ではありません。CIのRSSが0報告の行と取得不能なWindowsピーク値は空欄です。Windowsの時間はProcess.Start前からWaitForExit後までで、Linuxとの差を性能優劣とは解釈できません。
+[測定器](../tests/measure.c) はCLIの生成前からwait4完了までのCLOCK_MONOTONICと、rusageのユーザー＋システムCPU時間、ru_maxrssを取得します。RSSはプロセス木の同時合算値ではありません。RSS が 0 と報告された行と取得不能な Windows ピーク値は空欄です。ごく短い実行で CI が報告する 128・132 KiB とスナップショットの合算値の測定範囲は異なります。Windowsの時間はProcess.Start前からWaitForExit後までで、Linuxとの差を性能優劣とは解釈できません。
 
 [最初期の測定](baseline.tsv) と比較する場合は、未知入力、ホスト負荷と実装機能の差に注意してください。デスクトップの追加測定は下記に別掲します。
 
@@ -43,14 +43,14 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | 項目 | 確認範囲 | 残る確認 |
 |---|---|---|
-| 起動 | 自作コンソールと同一ISAの自作DLL、戻り値98 | 一般アプリ、インストーラー、サービス、シェル |
-| 操作 | 同期バイト列、矩形描画、仮想キー入力、終了 | IME、クリップボード、リモート |
-| 保存と再読込 | ゲスト内で4バイト保存、共有違反、再読込とEOF。別プロセスとの日本語名ファイル共有 | 永続ストレージ |
-| 再起動 | 独立CLIを再生成。表示クライアントを再接続 | サーバーの再起動後の状態復元 |
+| 起動 | 自作コンソール、同一 ISA の自作 DLL、GUI、仮想サービスの開始・停止 | 一般アプリ、インストーラー、システムサービス、シェル |
+| 操作 | 仮想キー、かな漢字変換、クリップボード、端末からの切断と再接続 | 純正 IME との差、マウス、外部からの認証済みリモート操作 |
+| 保存と再読込 | ファイル共有、共有違反、EOF、別 PE で日本語のメモを再読込、HKCU | 実アプリのフォルダー、アクセス制御、更新の耐障害性 |
+| 再起動 | セッション全体を終了し、保存したファイルと設定を新しいプロセスから読込 | 物理機再起動、Pod の再配置、電源断 |
 | 同時利用 | x64とARM64をパイプで両方向接続し198→162、8並列の独立I/O、同一画面で2プロセス、名前付きイベント | 同じウィンドウへの複数クライアントからの同時更新 |
-| 顧客間の隔離 | フィルタ拒否、外部FD、命令上限、ゲストのsyscall/SVC拒否 | 顧客別Pod、ボリューム・ネットワーク・IPC・共有メモリ・カーネル境界の実地検証 |
+| 顧客間の隔離 | フィルタ拒否、外部 FD、命令上限、syscall/SVC 拒否、別セッションの設定・ファイル・サービス名 | 顧客別Pod、ボリューム・ネットワーク・IPC・共有メモリ・カーネル境界の実地検証 |
 
-壊れたヘッダー、セクション、IAT、再配置、未知API、異種DLL、ARM64EC/X、未対応SIMD・アトミック、ゼロ除算等は[拒否試験](../tests/negative)と[相互運用試験](../tests/interop)で検査します。命令単体ではCBZ/CBNZ、レジスターADD、更新付きSTR、算術フラグ、ページ境界、ハンドル失効を検査します。未対応命令の拒否は命令の互換性を示しません。
+壊れたヘッダー、セクション、IAT、再配置、未知API、異種DLL、ARM64EC/X、未対応SIMD・不正LOCK・不整列アトミック、ゼロ除算等は[拒否試験](../tests/negative)と[相互運用試験](../tests/interop)で検査します。命令単体ではCBZ/CBNZ、レジスターADD、更新付きSTR、算術フラグ、ページ境界、ハンドル失効を検査します。未対応命令の拒否は命令の互換性を示しません。
 
 ### 別集計のファイル試験
 
@@ -64,22 +64,22 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 ### 2 ウィンドウの操作と再接続
 
-[f02d854](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/f02d85446abe3c1e6838ee9e51f614b312e2f6cc)、[CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51921165059)、[CI 全行](desktop-ci.tsv)、[手元全行](desktop-local.tsv)。この測定では CI の x86-64 は Xeon Platinum 8370C、ARM64 は implementer 0x41、part 0xd49。各セッションは [同一の 2 PE](../tests/gui/SHA256SUMS) を左 x64、右 ARM64 に配置しました。CPU 指定を変えての再ビルドは行いません。
+[3b6c251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/3b6c25180ef1ee9cffb4618e062a55d34181e632)、[CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51929240022)、[CI 全行](desktop-ci.tsv)、[手元全行](desktop-local.tsv)。この測定では CI の x86-64 は EPYC 7763、ARM64 は implementer 0x41、part 0xd49。各セッションは [同一の 2 PE](../tests/gui/SHA256SUMS) を左 x64、右 ARM64 に配置しました。CPU 指定を変えての再ビルドは行いません。
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 24.895 | 16092 / 16092 | 2.445 / 3.457 | 1.099 |
-| 手元 x86-64 | 2 | 43.183 | 32084 / 32084 | 2.103 / 2.744 | 1.624 |
-| CI x86-64 | 1 | 1.042 | 992 / 723 | 0.298 / 0.355 | 0.127 |
-| CI x86-64 | 2 | 1.566 | 1948 / 1330 | 0.365 / 0.435 | 0.881 |
-| CI ARM64 | 1 | 1.409 | 968 / 714 | 0.233 / 0.326 | 0.253 |
-| CI ARM64 | 2 | 1.650 | 1940 / 1322 | 0.295 / 0.343 | 0.323 |
+| 手元 x86-64 | 1 | 27.461 | 17720 / 17720 | 1.860 / 2.506 | 0.834 |
+| 手元 x86-64 | 2 | 34.747 | 32680 / 32680 | 1.999 / 2.504 | 1.802 |
+| CI x86-64 | 1 | 1.292 | 1240 / 869 | 0.320 / 0.353 | 0.128 |
+| CI x86-64 | 2 | 1.768 | 2492 / 1542 | 0.381 / 0.426 | 0.286 |
+| CI ARM64 | 1 | 1.368 | 1212 / 853 | 0.235 / 0.276 | 0.280 |
+| CI ARM64 | 2 | 1.575 | 2432 / 1531 | 0.358 / 0.428 | 0.313 |
 
 `tools/host && tools/unit && tools/profile` で再現します。[検査器](../tests/profile.c) が起動前から両領域の初期画素を受け取るまで、各 128 キーの送信から応答フレームの確認まで、切断後の再接続開始から全セッションの直近画面受領までを単調時計で測ります。同時操作時は読み出す順を交互に変えます。通信は同一ホスト内です。端末描画や外部ネットワークの遅延を含みません。
 
-CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセスで [/proc/PID/stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) の utime と stime の合計差分を取り、[AT_CLKTCK](https://man7.org/linux/man-pages/man3/getauxval.3.html) と共に記録します。両 CI の操作区間で 1 セッションが 1 tick、2 セッションが 2 ticks、手元は 36 と 63 ticks です。接続中・切断中の各約 500 ms の待機時はいずれも差分 0 ticks でした。1 tick が 10 ms なので微小な CPU 使用量や短い区間の比率は評価できません。初期表示までの CPU 時間は空欄です。
+CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセスで [/proc/PID/stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) の utime と stime の合計差分を取り、[AT_CLKTCK](https://man7.org/linux/man-pages/man3/getauxval.3.html) と共に記録します。操作区間の CPU は 1・2 セッションの順で、CI x86-64 では 2・4 ticks、CI ARM64 では 1・3 ticks、手元で 29・59 ticks でした。接続中・切断中の各約 500 ms の待機時はいずれも差分 0 ticks でした。1 tick が 10 ms なので微小な CPU 使用量や短い区間の比率は評価できません。初期表示までの CPU 時間は空欄です。
 
-メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ピークではありません。手元の gVisor と CI のカーネルの報告値には大きな差があります。1 回の標本であり負荷保証ではありません。`gh run view 51921165059 --log | tools/profile-log` はホスト別の重複や欠落も検査します。
+メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ピークではありません。手元の gVisor と CI のカーネルの報告値には大きな差があります。1 回の標本であり負荷保証ではありません。`gh run view 51929240022 --log | tools/profile-log` はホスト別の重複や欠落も検査します。
 
 ### クリップボードの比較で検出した差
 
@@ -88,3 +88,19 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 仮想領域の確保方法
 
 手元の gVisor で 1 MiB のヒープと 2 MiB の仮想領域を ELF のゼロ初期化領域から非実行・非共有の匿名領域へ移したところ、コンソール 88 件の平均ピーク RSS は [ef549bf で 6,636 KiB](before-arenas.tsv) から [1d0df0b で 3,689 KiB](after-arenas.tsv) に減少しました。同じ実行の平均経過時間は 19.50 ms と 19.59 ms でした。未知入力は各回で異なります。ベアメタルでの差は未測定です。
+
+## 今回の追加検証
+
+| 検証 | Linux 2 ホストの CI と手元 | 英語版 Windows 補助機 |
+|---|---|---|
+| [整数 SIMD・原子的な更新](../tests/parallel) | 各ゲストが 11 項目を確認。排他予約の失効も命令試験で確認 | 同一 ISA 各 1 本で成功 |
+| [スレッド](../tests/threads) | 静的・動的 TLS、終了値、失効ハンドル、イベント、2 スレッドで合計 1,026 回の加算。異種 PE の同時起動も成功 | 同一 ISA 各 1 本で成功 |
+| [自作 DLL](../tests/modules) | プロセス・スレッドの開始と終了で `aAbMiIjTdDeXfFg`。初期化拒否時は EXE に入らず停止 | 両方の通知列が一致 |
+| [日本語メモ](../tests/notepad) | 左右を入れ替えた 26 画面のハッシュ、変換中の切断・再接続、全プロセス終了後のファイル読込に成功 | IME、画面は未検証 |
+| [設定](../tests/settings) | 全 4 組で同時利用、起動順反転、権限制約、別の保存先からの不可視性、再起動後の再読込を検査 | HKCU の同時利用、連続起動で成功 |
+| [保存先](../tests/persistence) | 交互に起動した PE のカウンター、別ファイル、排他、破損拒否、未確定世代の無視を検査 | 専用フォルダーで同一 PE を 4 回起動。出力と「訪問.bin」の値は 1、2、3、4 |
+| [仮想サービス](../tests/control) | 制御側とサービス側の全 4 組で `CDRIPSX`。同じサービス名を使う同時セッションでも照合 | ホストのサービス制御は実行対象外 |
+
+`tools/verify-records` で 5 表の 316 件と 30 件の整合性をオフラインで検査できます。`tools/summary` でこのページの数値表を再出力します。再測定時は同じコミットで `tools/check` を終えてから、完了済みの4ジョブのログを `gh run view RUN_ID --log | tools/collect` に渡します。3 環境の OCI ダイジェストが揃った場合に `build/report/` へ書き出し、元の測定記録は上書きしません。
+
+これは自作 PE に限った結果です。対象の日本語版 Windows 11、物理 Kubernetes、顧客アプリの許諾と隔離についての合否は確定していません。

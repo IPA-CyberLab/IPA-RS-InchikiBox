@@ -1,0 +1,18 @@
+#!/bin/bash
+# Use the same commit for the local tools/check run and the completed CI log.
+set -euo pipefail
+export LC_ALL=C
+mkdir -p build
+work=$(mktemp -d build/collect.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+cat >"$work/log"
+tools/compare "$work" <"$work/log"
+tools/profile-log <"$work/log" >"$work/desktop-ci.tsv"
+{ cat build/x86_64.tsv; tail -n +2 build/aarch64.tsv; } >"$work/local.tsv"
+cp build/profile.tsv "$work/desktop-local.tsv"
+tools/verify-records "$work"
+index=$(sha256sum build/oci/index.json | cut -d' ' -f1)
+[[ $(grep -Fc "$index  build/oci/index.json" "$work/log") == 2 ]]
+printf '%s  build/oci/index.json (local and both CI runners)\n' "$index"
+mkdir -p build/report
+cp "$work"/*.tsv build/report/

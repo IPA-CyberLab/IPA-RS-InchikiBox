@@ -4,6 +4,8 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
+3b6c251 では手元と両 CI の `index.json` の SHA-256 が `ffd4b8f7adc7cccc27355b61d6944f3fdaab5ebd8f2fd3d5f4bd234c17cf8e80` で一致した。
+
 ## 単独プロセスとして試験
 
 専用の空の名前空間に限定し、検証済みイメージをダイジェストで指定する。既存の許可ルールのない、[NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) を実施できるCNIが前提。試験前に別の無害な診断Podで双方向の拒否を確認する。[Restricted相当のPod設定](https://kubernetes.io/docs/concepts/security/pod-security-standards/) を維持する。RuntimeDefaultが追加seccompや必要なsyscallを許可しない環境では停止し、特権化しない。

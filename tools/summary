@@ -1,0 +1,23 @@
+#!/bin/bash
+# Emit Markdown tables from an already complete record set.
+set -euo pipefail
+export LC_ALL=C
+dir=${1:-docs}
+tools/verify-records "$dir" >&2
+awk -F'\t' '
+function ms(x) { return x=="" ? "" : sprintf("%.3f",x/1000000) }
+FNR==1 {src++; next}
+src<=2 && $5 ~ /-Oz.exe$/ && $7=="414243" {
+    printf "| %s %s | %s | %s | %s |\n", src==1?"手元":"CI", $2=="aarch64"?"ARM64":"x86-64", $3=="aarch64"?"ARM64":"x64",ms($10),$11
+}
+src>=3 {
+    if (src==3 && FNR==2) print ""
+    if ($4=="startup") start=ms($5)
+    if ($4=="interactive") {
+        usage=($8!="" && $9!="") ? $8 " / " $9 : ""
+        resp=ms($11) " / " ms($12)
+    }
+    if ($4=="reconnect")
+        printf "| %s %s | %d | %s | %s | %s | %s |\n",src==3?"手元":"CI",$2=="aarch64"?"ARM64":"x86-64",$3,start,usage,resp,ms($5)
+}
+' "$dir"/{local,linux,desktop-local,desktop-ci}.tsv

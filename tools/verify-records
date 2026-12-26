@@ -1,0 +1,58 @@
+#!/bin/bash
+# Validate the complete local and CI console/desktop records offline.
+set -euo pipefail
+export LC_ALL=C
+dir=${1:-docs}
+(cd tests/pe && sha256sum -c --quiet SHA256SUMS)
+awk -F'\t' '
+function bad(msg) { print FILENAME ":" FNR " " msg >"/dev/stderr"; failed=1; exit 1 }
+function uint(x) { return x ~ /^[0-9]+$/ }
+function byte(h) {
+    return 16*(index(hex,substr(h,1,1))-1) + index(hex,substr(h,2,1))-1
+}
+BEGIN {hex="0123456789abcdef"; split("1 7 15 16 17 33 65 127 128", sizes," ")}
+FILENAME=="tests/pe/SHA256SUMS" {hash[substr($0,67)]=substr($0,1,64);next}
+FILENAME=="tests/vectors.hex" {fixed[++nv]=$0; next}
+FNR==1 { if ($1!="commit") bad("header"); src++; next }
+{
+    if (!commit) commit=$1
+    if (length($1)!=40 || $1!~/^[0-9a-f]+$/ || commit!=$1) bad("commit")
+    if ($2!~/^(x86_64|aarch64)$/) bad("host")
+    if (src==1) local=$2
+    if (src>=4) {
+        if (NF!=13 || (src==4 && $2!=local) || $3!~/^[12]$/ ||
+            $4!~/^(startup|connected|interactive|disconnected|reconnect)$/ ||
+            seen[src,$2,$3,$4]++ || !uint($5) || $5<=0 || !uint($7) || $7<=0 ||
+            ($6!="" && !uint($6)) || ($8!="" && !uint($8)) || ($9!="" && !uint($9))) bad("profile")
+        if ($4=="interactive" && ($10!=$3*128 || $11<1 || $12<$11 || $13<$12)) bad("latency")
+        total[src]++
+        next
+    }
+    win=(src==3)
+    name=$5
+    if (!win && !sub(/^tests\/pe\//,"",name)) bad("path")
+    g=win ? $2 : $3
+    if (NF!=(win?11:12) || g!~/^(x86_64|aarch64)$/ || index(name,g "-O")!=1 ||
+        $4!=(win?"reference":"interpreter") || !(name in hash) || hash[name]!=$6) bad("artifact")
+    if ($7!~/^[0-9a-f]+$/ || length($7)%2 || length($7)>256 || substr($7,length($7)-1)=="0a") bad("input")
+    n=++entries[src,$2,name]
+    if (n<=nv && "x" fixed[n]!="x" $7) bad("common vector")
+    if (n>nv && (win || n>nv+9 || length($7)!=2*sizes[n-nv])) bad("extra vector")
+    sum=0
+    for(i=1;i<=length($7);i+=2) sum+=byte(substr($7,i,2))
+    if ("x" $8!="x" sum || !uint($9) || $9!=sum%251) bad("guest result")
+    if (!uint($10) || $10<=0 || ($11!="" && !uint($11)) || (!win && !uint($12))) bad("measurement")
+    total[src]++
+}
+END {
+    if (failed) exit 1
+    if (nv!=13 || src!=5 || total[1]!=88 || total[2]!=176 || total[3]!=52 ||
+        total[4]!=10 || total[5]!=20) bad("expected five complete tables")
+    for (name in hash) {
+        split(name,v,"-")
+        if (entries[1,local,name]!=22 || entries[2,"x86_64",name]!=22 ||
+            entries[2,"aarch64",name]!=22 || entries[3,v[1],name]!=13) bad("matrix coverage")
+    }
+    print commit, "316 console and 30 desktop measurements checked"
+}
+' tests/pe/SHA256SUMS tests/vectors.hex "$dir"/{local,linux,windows,desktop-local,desktop-ci}.tsv
