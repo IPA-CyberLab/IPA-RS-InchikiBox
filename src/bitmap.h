@@ -50,12 +50,11 @@ static const u8 *glyph(unsigned cp) {
     }
     return box;
 }
-static void draw_string(unsigned owner, Message *msg) {
+static unsigned layout_string(const Message *msg, const u8 **sequence, unsigned *advance) {
     if (!font_data)
         fail("text needs --font IB16.ibf", msg->op);
     if (msg->n > TextUnits * 2 || msg->n % 2)
         fail("invalid GDI text length", msg->n);
-    const u8 *sequence[TextUnits];
     unsigned count = 0, width = 0;
     for (unsigned i = 0; i < msg->n; i += 2) {
         unsigned cp = little16(msg->data + i);
@@ -71,8 +70,17 @@ static void draw_string(unsigned owner, Message *msg) {
             fail("unpaired UTF-16", cp);
         const u8 *entry = glyph(cp);
         width += little16(entry + 4);
-        sequence[count++] = entry;
+        if (sequence)
+            sequence[count] = entry;
+        count++;
     }
+    *advance = width;
+    return count;
+}
+static void draw_string(unsigned owner, Message *msg) {
+    const u8 *sequence[TextUnits];
+    unsigned width;
+    unsigned count = layout_string(msg, sequence, &width);
     if (msg->op == MeasureText) {
         msg->value = width | (16ul << 32);
         return;

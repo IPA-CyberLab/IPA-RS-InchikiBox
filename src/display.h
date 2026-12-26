@@ -10,6 +10,7 @@ typedef struct {
     u8 painted[MaxHeight * Clients * MaxWidth * 3], visible[MaxHeight * Clients * MaxWidth * 3];
     Region update[Clients], clip[Clients];
     unsigned painting[Clients];
+    u64 bounds[Clients];
 } Framebuffer;
 static Framebuffer *frames;
 _Static_assert(Clients == 2, "two tiles per frame");
@@ -21,6 +22,7 @@ static int visible_pixel(unsigned owner, unsigned x, unsigned y) {
            (!frames->painting[owner] || in_region(&frames->clip[owner], x, y));
 }
 #include "bitmap.h"
+#include "drawlist.h"
 #include "input.h"
 typedef struct {
     u32 message, wp, position, time;
@@ -28,6 +30,45 @@ typedef struct {
 static InputEvent inputs[Clients][QueueLength];
 static u32 cursor_position, buttons, capture_owner;
 static unsigned key_head[Clients], key_count[Clients];
+static void solid_rect(unsigned owner, int left, int top, int right, int bottom, u32 rgb) {
+    int masked = 0;
+    if (frames->painting[owner]) {
+        u64 box = frames->bounds[owner];
+        masked = (box >> 48) == 3;
+        int x = box & 4095, y = box >> 12 & 4095;
+        int r = box >> 24 & 4095, b = box >> 36 & 4095;
+        if (left < x)
+            left = x;
+        if (right > r)
+            right = r;
+        if (top < y)
+            top = y;
+        if (bottom > b)
+            bottom = b;
+    } else {
+        if (left < 0)
+            left = 0;
+        if (top < 0)
+            top = 0;
+        if (right > Width)
+            right = Width;
+        if (bottom > Height)
+            bottom = Height;
+    }
+    if (left >= right || top >= bottom)
+        return;
+    u8 *first = pixel_at(frames->painted, owner * Width + left, top);
+    for (int y = top; y < bottom; y++) {
+        u8 *p = pixel_at(frames->painted, owner * Width + left, y);
+        if (!masked && y != top) {
+            memcpy(p, first, (right - left) * 3);
+            continue;
+        }
+        for (int x = left; x < right; x++, p += 3)
+            if (!masked || in_region(&frames->clip[owner], x, y))
+                encode(p, 3, rgb);
+    }
+}
 static void draw(unsigned owner, Message *msg) {
     if (msg->op == AddUpdate || msg->op == SubtractUpdate) {
         Region *r = &frames->update[owner];
@@ -41,7 +82,7 @@ static void draw(unsigned owner, Message *msg) {
             fail("invalid paint clip", owner);
         frames->painting[owner] = 1;
         memcpy(&frames->clip[owner], &frames->update[owner], region_bytes());
-        msg->value = describe_region(&frames->clip[owner]);
+        frames->bounds[owner] = msg->value = describe_region(&frames->clip[owner]);
         if (!msg->a)
             memset(&frames->update[owner], 0, region_bytes());
         return;
@@ -89,24 +130,22 @@ static void draw(unsigned owner, Message *msg) {
     }
     if (msg->op != Rectangle)
         fail("unrecognized drawing request", msg->op);
-    int right = (int)msg->c, bottom = (int)(msg->value >> 32);
-    if (left < 0)
-        left = 0;
-    if (top < 0)
-        top = 0;
-    if (right > Width)
-        right = Width;
-    if (bottom > Height)
-        bottom = Height;
-    if (left < right && top < bottom)
-        for (int y = top; y < bottom; y++)
-            for (int x = left; x < right; x++) {
-                if (!visible_pixel(owner, x, y))
-                    continue;
-                for (unsigned j = 0; j < 3; j++)
-                    pixel_at(frames->painted, owner * Width + x, y)[j] = msg->value >> (8 * j);
-            }
+    solid_rect(owner, left, top, (int)msg->c, (int)(msg->value >> 32), msg->value);
     msg->value = 1;
+}
+// draw_cost validated every boundary in this private request. Nested
+// presentation, query, region and peer operations cannot reach this loop.
+static void replay(unsigned owner, Message *list) {
+    Message item;
+    unsigned offset = 0;
+    for (unsigned i = 0; i < list->a; i++) {
+        offset += unpack_draw(&item, list->data + offset);
+        draw(owner, &item);
+        if (item.value != 1)
+            fail("drawing failed", i);
+    }
+    list->value = list->a;
+    list->n = 0;
 }
 static void queue_input(const u8 *record, u32 time) {
     if (!valid_record(record))

@@ -55,10 +55,7 @@ static u64 describe_region(const Region *r) {
             if (y < top)
                 top = y;
             bottom = y + 1;
-            while (bits) {
-                bits &= bits - 1;
-                count++;
-            }
+            count += __builtin_popcount(bits);
         }
     if (!count)
         return 1ul << 48;

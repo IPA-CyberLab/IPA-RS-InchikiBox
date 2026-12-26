@@ -120,6 +120,7 @@ enum {
     AnswerWindow,
     PointerState,
     Rectangle,
+    RenderList,
     AddUpdate,
     SubtractUpdate,
     StartClip,

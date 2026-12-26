@@ -418,3 +418,11 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 [操作用 PE](../tests/postdoc/client.c) は専用のテストデスクトップで [FindWindowW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindoww) により自作アプリのクラス名とタイトルを検索し、[GetWindowThreadProcessId](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowthreadprocessid) でプロセス ID を各操作の前に検査する。Windows 補助試験では [WaitForInputIdle](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.waitforinputidle?view=net-10.0) で起動を待つ。Linux ではセッション内の仮想 PID を使う。
 
 [PostMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew) のうち [WM_CHAR](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char)、WM_KEYDOWN、[WM_LBUTTONDOWN](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-lbuttondown) などの一部のマウスメッセージと [WM_CLOSE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-close) を同一セッション内のキューに非同期配送できる。ポインター付きの WM_SETTEXT、WM_GETTEXT、WM_COPYDATA を別プロセスに投稿すると 1159。実際のポインター位置と押下状態の変更は外部からの入力専用。UIPI の整合性レベルや異なるユーザーのデスクトップ間配送は未実装。
+
+## 描画の順序と仲介の往復
+
+2026-12-26 に Windows 11 向けの [FillRect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-fillrect)、[GetPixel](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpixel)、[GdiFlush](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gdiflush)、[GdiSetBatchLimit](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gdisetbatchlimit) を参照。公開 API のスレッド別 GDI バッチと、仲介までの内部転送は区別する。
+
+単一ウィンドウ DC の有効期間内で、描画命令の色、座標、文字列を呼出時に検査・複製する。取得元のブラシを削除してもゲストのバッファを変更しても記録は変化しない。文字幅は検査済みの同じ IBF1 表を実行側でも使う。画素の読出し、DC の解放、ペイントの終了、容量到達で仲介に送り、適用数を照合する。公開前の描画面は仲介プロセスの顧客別領域に置く。
+
+[転送形式](../src/drawlist.h) は最大 4,096 バイト、96 命令。宛先はパイプで決まり、命令数と UTF-16 の長さを従来どおり通信上限から差し引く。仲介で全境界、種別と色を確認してから順に適用し、文字列やクリップも再検査する。単純な矩形なら交差領域の先頭行を残りの行へ複製し、穴のある領域では画素ごとの検査を続ける。[単体試験](../tests/drawlist.c) は全 65,536 通りの長さ、打切り、不正命令、上限、元文字列の上書き、両サイズと両側の画素を検査する。

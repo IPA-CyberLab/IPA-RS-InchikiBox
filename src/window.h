@@ -336,10 +336,13 @@ static u64 window_api(unsigned id, const u64 *a) {
                      .n = 2 * n};
         if (m.n)
             memcpy(m.data, access_at(a[output ? 3 : 1], m.n, R), m.n);
-        u64 v = rpc(&m);
+        // The immutable IBF1 image was validated before the broker
+        // handshake. Compute the same advance without a pipe round trip.
+        unsigned advance;
+        layout_string(&m, 0, &advance);
         if (output)
-            return v;
-        save(a[3], 8, v);
+            return record_draw(&m);
+        save(a[3], 8, advance | (16ul << 32));
         return 1;
     }
     case ApiSetBkMode:
@@ -390,7 +393,13 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetPixel: {
         if (!window.dc || a[0] != DC)
             return id == ApiGetPixel ? 0xffffffffu : 0;
+        if (id == ApiPtVisible && window.clip >> 48 != 3) {
+            u32 x = a[1], y = a[2];
+            return x >= (window.clip & 4095) && x < (window.clip >> 24 & 4095) &&
+                   y >= (window.clip >> 12 & 4095) && y < (window.clip >> 36 & 4095);
+        }
         Message m = {.op = Pixel, .a = a[1], .b = a[2]};
+        flush_draw();
         u32 pixel = rpc(&m);
         return id == ApiGetPixel ? pixel : pixel != 0xffffffffu;
     }
@@ -403,7 +412,7 @@ static u64 window_api(unsigned id, const u64 *a) {
                      .b = load(r + 4, 4),
                      .c = load(r + 8, 4),
                      .value = window.color | (load(r + 12, 4) << 32)};
-        return rpc(&m);
+        return record_draw(&m);
     }
     }
     if (!window.hwnd || a[0] != window.hwnd)

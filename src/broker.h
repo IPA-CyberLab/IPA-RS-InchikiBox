@@ -47,10 +47,10 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
                  (m->op >= CreateKey && m->op <= FlushKey) ||
                  (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-                 m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-                 m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
-                 m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
-                 m->op == BeginWait);
+                 m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
+                 m->op == WriteDisk || m->op == OpenDisk ||
+                 (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
+                 m->op == FindSection || m->op == FinishView || m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -253,9 +253,10 @@ static u64 utc_filetime(void) {
 static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
-    if (!m->op || m->op > Key || m->n + 1 > c->budget)
+    unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
+    if (!m->op || m->op > Key || !cost || cost > c->budget)
         fail("IPC request", m->op);
-    c->budget -= m->n + 1;
+    c->budget -= cost;
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
     if (device_mode && i == 1 && m->op != Diagnostic) {
@@ -361,7 +362,10 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op >= Rectangle) {
-        draw(i, m);
+        if (m->op == RenderList)
+            replay(i, m);
+        else
+            draw(i, m);
         respond(c);
         return;
     }
