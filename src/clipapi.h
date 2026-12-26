@@ -85,7 +85,7 @@ static u64 clipboard_api(unsigned id, const u64 *a, u64 hwnd) {
         m.n = FileBytes;
         if (!rpc(&m))
             return 0;
-        Block *b = allocate(m.n, GlobalMovable);
+        Block *b = allocate(m.n, GlobalFixed);
         if (!b)
             return error(8);
         memcpy(pool + b->offset, m.data, m.n);

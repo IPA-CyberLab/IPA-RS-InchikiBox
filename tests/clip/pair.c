@@ -21,6 +21,9 @@ API int SetEvent(Handle);
 API Handle GlobalAlloc(D, Word);
 API Handle GlobalLock(Handle);
 API int GlobalUnlock(Handle);
+#ifdef VIEW
+API D GlobalFlags(Handle);
+#endif
 API D GetLastError(void);
 API void SetLastError(D);
 API W RegisterClassW(const Class *);
@@ -114,8 +117,18 @@ void start(void) {
     CHECK(h && p, 16);
     for (unsigned i = 0; i < sizeof text / 2; i++)
         CHECK(p[i] == text[i], 17);
+#ifdef VIEW
+    // A clipboard view can be backed by a fixed allocation in the receiving
+    // process, even when the producer transferred a movable allocation.
+    CHECK(p == h, 26);
+    CHECK(!(GlobalFlags(h) & 255), 27);
+    SetLastError(0);
+    CHECK(GlobalUnlock(h), 28);
+    CHECK(GetLastError() == 0, 29);
+#else
     SetLastError(0);
     CHECK(!GlobalUnlock(h) && GetLastError() == 0, 18);
+#endif
     CHECK(EmptyClipboard(), 19);
     CHECK(CloseClipboard(), 20);
     CHECK(SetEvent(received), 21);

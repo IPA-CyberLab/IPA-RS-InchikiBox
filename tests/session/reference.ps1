@@ -8,7 +8,8 @@ $paths = @()
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-session-')
 try {
     $writer = if ($Suite -eq 'clip') { 'pump' } else { 'writer' }
-    foreach ($role in $writer,'reader') {
+    $reader = if ($Suite -eq 'clip') { 'view' } else { 'reader' }
+    foreach ($role in $writer,$reader) {
         $name = "$Guest-$role.exe"
         $path = (Resolve-Path "$folder/$name").Path
         $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -32,7 +33,7 @@ try {
     $codes = ($children | ForEach-Object {
         if ($_.HasExited) { $_.ExitCode } else { 'timeout' }
     }) -join ','
-    Write-Host "$Guest $Suite ($writer,reader) exit=$codes"
+    Write-Host "$Guest $Suite ($writer,$reader) exit=$codes"
     if ($codes -ne '0,0') { throw "$Suite steps $codes" }
     if ($Suite -eq "session") {
         $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '連絡.bin'))

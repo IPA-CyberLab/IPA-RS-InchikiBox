@@ -9,5 +9,6 @@ CloseHandle
 GlobalAlloc
 GlobalLock
 GlobalUnlock
+GlobalFlags
 GetLastError
 SetLastError
