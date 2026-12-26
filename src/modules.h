@@ -1,5 +1,5 @@
 // Work with virtual paths only. Index zero is the current executable, then
-// our system modules, then the application's statically approved DLLs.
+// our system modules, then the application's explicitly approved DLLs.
 static unsigned executable_refs;
 static Module *module_image(unsigned index) {
     if (index >= SystemLimit)
@@ -158,6 +158,7 @@ static u64 proc_address(unsigned index, u64 value) {
     return error(127);
 }
 #include "loaderlist.h"
+#include "dynamic.h"
 static u64 module_api(unsigned id, const u64 *a) {
     if (id == ApiGetModuleFileNameW || id == ApiGetModuleFileNameA)
         return module_filename(a, id == ApiGetModuleFileNameW, 0);
@@ -168,12 +169,15 @@ static u64 module_api(unsigned id, const u64 *a) {
         if (id == ApiGetProcAddress)
             return proc_address(index, a[1]);
         unsigned *refs = dynamic_refs(index);
+        if (in_callback)
+            return error(50);
         if (!*refs)
             return error(6);
-        if (!--*refs && index > 0 && index < SystemLimit && !permanent[index]) {
-            systems[index].va = 0;
-            enable_exports(index, 0);
-            remove_loaded(index);
+        if (!--*refs && index > 0) {
+            if (index < SystemLimit)
+                sync_imports();
+            else if (tables[index - SystemLimit].deferred_base)
+                release_unused(attached);
         }
         return 1;
     }
@@ -199,6 +203,8 @@ static u64 module_api(unsigned id, const u64 *a) {
     }
     if (loading || (get_ex && !(flags & 2))) {
         unsigned *refs = dynamic_refs(index);
+        if (in_callback)
+            return error(50);
         if (*refs == 0xffff)
             return error(8);
         if (index > 0 && index < SystemLimit) {
@@ -206,6 +212,11 @@ static u64 module_api(unsigned id, const u64 *a) {
             link_system(index, flags & 1);
             if (fresh)
                 add_loaded(index);
+        } else if (index >= SystemLimit) {
+            unsigned n = index - SystemLimit;
+            if (!libraries[n].va && !activate_library(n))
+                return 0;
+            tables[n].fixed |= flags & 1;
         }
         (*refs)++;
     }

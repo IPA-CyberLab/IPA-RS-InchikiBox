@@ -9,9 +9,13 @@ typedef struct {
 typedef struct {
     char name[128];
     unsigned first, count, pins, color;
+    unsigned fixed;
+    u64 deferred_base;
+    u16 pristine[Capacity / Page];
     Export slots[ExportLimit];
 } ExportTable;
 static ExportTable *tables;
+static int dynamic_set;
 static unsigned attach_order[LibraryLimit], load_order[LibraryLimit], attached, discovered;
 static int same_ascii(const char *x, const char *y) {
     while (*x && *x == *y) {
@@ -160,4 +164,34 @@ static void visit_dependencies(Module *m) {
         t->color = 2;
         attach_order[attached++] = index;
     }
+}
+// Load-time imports stay in the graph for the entire process. Check every
+// extra DLL before handing control to the guest, including the dependencies
+// of a LoadLibrary call which may never take place. Leave only the original
+// executable's closure in the two active traversal orders.
+static void check_library_set(void) {
+    visit_dependencies(&exe);
+    if (attached == library_count)
+        return;
+    if (!dynamic_set)
+        fail("supplied DLL is not a dependency", library_count - attached);
+    unsigned initial = attached;
+    for (unsigned i = 0; i < library_count; i++) {
+        if (tables[i].color)
+            continue;
+        Module root = {.dependencies = {i}, .dependency_count = 1};
+        visit_dependencies(&root);
+    }
+    for (unsigned i = initial; i < attached; i++) {
+        unsigned index = attach_order[i];
+        tables[index].deferred_base = libraries[index].va;
+        tables[index].color = 0;
+    }
+    attached = discovered = initial;
+}
+static unsigned active_imports(void) {
+    unsigned mask = exe.system_mask;
+    for (unsigned i = 0; i < attached; i++)
+        mask |= libraries[attach_order[i]].system_mask;
+    return mask;
 }

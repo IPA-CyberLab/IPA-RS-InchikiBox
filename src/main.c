@@ -124,6 +124,13 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    dynamic_set = count >= 3 && same_option((char *)files[0], "--dynamic");
+    if (dynamic_set) {
+        count--;
+        files++;
+        if (((char *)files[0])[0] == '-')
+            fail("--dynamic requires an EXE followed by DLLs", 0);
+    }
     int installed = count >= 2 && same_option((char *)files[0], "--installed");
     if (installed) {
         if (!state_path)
@@ -153,7 +160,7 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
-             "{a.exe [lib.dll ...] | --installed a.exe | "
+             "{[--dynamic] a.exe [lib.dll ...] | --installed a.exe | "
              "--session|--child|[--interactive] [--installed] --desktop[-wide]|--volume-child "
              "a.exe b.exe | "
              "--device a.exe d.sys | --service [NAME] a.exe b.exe}",
@@ -196,6 +203,7 @@ void boot(long *args) {
     load_set(slot ? dependencies : &program);
     if (driver_worker)
         run_driver();
+    invoke_library = call_guest4;
     init_loader_list(system_bytes + SystemSpan * SystemLimit);
     prepare_parameters(slot);
     prepare_thread();

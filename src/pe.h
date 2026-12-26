@@ -80,8 +80,10 @@ static void bind_imports(Module *image) {
         int module = owner_of(dll);
         if (driver_worker != (module == NtKernel))
             fail("user/kernel import mismatch", dll);
-        if (module && !driver_worker)
-            link_system(module, 1);
+        if (module && !driver_worker) {
+            link_system(module, !dynamic_set);
+            image->system_mask |= 1u << module;
+        }
         ExportTable *app = 0;
         if (!module) {
             char name[128];
@@ -276,9 +278,18 @@ static void load_set(Blob *main_image) {
     prepare_functions(&exe, exe.dir[3], exe.size[3]);
     for (unsigned i = 0; i < library_count; i++)
         prepare_functions(&libraries[i], libraries[i].dir[3], libraries[i].size[3]);
-    visit_dependencies(&exe);
-    if (attached != library_count)
-        fail("supplied DLL is not a dependency", library_count - attached);
+    check_library_set();
+    if (dynamic_set) {
+        unsigned required = active_imports();
+        for (unsigned i = 1; i < SystemLimit; i++) {
+            if (required & (1u << i))
+                permanent[i] = 1;
+            else if (systems[i].va && !permanent[i]) {
+                systems[i].va = 0;
+                enable_exports(i, 0);
+            }
+        }
+    }
     pc = exe.entry;
     reg[arm ? 31 : 4] = STACK + StackSize - (arm ? 0 : 40);
 }

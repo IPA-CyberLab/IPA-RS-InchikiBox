@@ -408,7 +408,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                 if ($opt -eq 'dll') {
                     if ($p.ExitCode -ne 98 -or $trace) { throw 'math.dll' }
                 } elseif ($opt -eq 'dynamic') {
-                    if ($p.ExitCode -ne 0) { throw "dynamic DLL step $($p.ExitCode)" }
+                    if ($p.ExitCode -ne 0 -or $trace -cne 'cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh') { throw "dynamic DLL step $($p.ExitCode)" }
                 } elseif ($opt -eq 'chain') {
                     # Both Windows probes notify relay before ibhelper on
                     # thread start. The original assumption fails at 31.

@@ -525,3 +525,12 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - リモート側は一つの組み合わせを一つのレコードで送る。仲介側が Ctrl、Shift、対象キーの順で [WM_KEYDOWN](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keydown)、逆順で [WM_KEYUP](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keyup) を発生させる。切断中に解放だけが届かずキーが残るのを避ける。実行命令と通信の追加枠は組み合わせごとに 1 回。[TranslateMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-translatemessage) は Ctrl と英字から制御文字、Shift・Caps Lock と英字から大文字小文字を生成する。
 - [MapVirtualKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapvirtualkeyw) の対象を英数字、カーソル、F1〜F12、編集用の一部に限定。矢印の拡張ビットはメッセージに設定する。押し続け、同時に複数の主キー、Alt、JIS 配列の記号、スキャンコードの全変換は未対応。未登録の変換はエラー 50。従来の 2 バイト入力は簡易入力として保持した。
 - [WM_MOUSEWHEEL](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mousewheel) は画面座標と符号付きの ±120 を使う。左右の区画をまたぐ座標を保持する。ホスト OS のキーボードやマウスに入力を注入しない。
+
+## 実行中の DLL の読み込みと解放
+
+2026-12-26、Windows 11 26H2 向け。[実行時の動的リンク](https://learn.microsoft.com/en-us/windows/win32/dlls/run-time-dynamic-linking)、[LoadLibraryW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw)、[DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain)、[FreeLibrary](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-freelibrary)、[GetModuleHandleExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw) を参照。`--dynamic` を明示したとき、指定されたファイルのうち EXE の静的な依存先でないものを読み込み候補とする。既定の起動は無関係な DLL を引き続き拒否する。
+
+- ローダーが[全候補](../src/pe.h)の命令セット、ディレクトリ、再配置、依存先、エクスポートの転送、循環、TLS とコールバック先をゲスト起動前に検査する。未使用の候補も検査失敗で起動を止める。読み込み時は指定済みの仮想名だけを検索する。Linux のディレクトリ、PATH、ネットワーク、追加のファイル記述子にはアクセスしない。
+- [動的な読み込み](../src/dynamic.h)では依存元と依存先を公開してから、依存先の順に TLS の通知と DllMain を呼ぶ。動的な初期化と解放時の予約引数は NULL。初期化失敗時は失敗したモジュールを含めて逆順に通知して解放し、1114 を返す。明示的な参照、固定指定、静的リンクされた DLL とそれらの依存先は保持する。解放時はアドレス、PEB の一覧、TLS スロット、ARM64 の排他予約と組み込み API の参照状態を更新する。
+- 3 DLL 分の領域を追加予約すると、手元で 32 MiB の制限に達した。上限を保ち、[既存の領域](../src/thread.h)のゲストから見えない部分に書き込み可能かつ全ゼロでないページのみ退避する。再読込時にこれを復元し、初期値ゼロのページは消去する。DLL 1 本の SizeOfImage と退避ページの合計は最大 2 MiB。領域を超えるものは診断して拒否する。
+- 対象は単一 EXE と最大 4 本の同一 ISA の自作 DLL。実行中のロードの重複、別の参照元が残る場合、DLL が明示的に初期化を拒否する場合を試験した。ローダー通知中の再帰的な読み込み・解放、遅延インポートのディレクトリ、任意の探索パス、依存の循環、FreeLibraryAndExitThread は未対応。

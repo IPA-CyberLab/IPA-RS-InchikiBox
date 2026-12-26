@@ -26,7 +26,7 @@ static unsigned attached_count, callback_index, notification_reason = 1;
 static int in_callback;
 static u32 exit_code;
 static u8 tls_template[0x4000];
-static unsigned tls_length, tls_modules, tls_offset[LibraryLimit + 1];
+static unsigned inactive_tls, tls_length, tls_modules, tls_offset[LibraryLimit + 1];
 static u32 thread_id(unsigned i) {
     return guest_tid(process_id, i);
 }
@@ -40,6 +40,17 @@ static _Noreturn void finish_process(u32 status) {
     }
     quit(status);
 }
+static void reset_slot(u64 teb, unsigned slot, int active) {
+    unsigned offset = tls_offset[slot];
+    unsigned end = slot + 1 == tls_modules ? tls_length : tls_offset[slot + 1];
+    u64 target = teb + 0x4000 + offset;
+    save(teb + 0x3000 + 8 * slot, 8, active ? target : 0);
+    u8 *p = access_at(target, end - offset, W);
+    if (active)
+        memcpy(p, tls_template + offset, end - offset);
+    else
+        memset(p, 0, end - offset);
+}
 static void identity(unsigned index) {
     u64 teb = TEB_AT(index), base = STACK_AT(index);
     save(teb + 8, 8, base + StackSize);
@@ -51,9 +62,7 @@ static void identity(unsigned index) {
     if (tls_modules) {
         save(teb + 0x58, 8, teb + 0x3000);
         for (unsigned i = 0; i < tls_modules; i++)
-            save(teb + 0x3000 + 8 * i, 8, teb + 0x4000 + tls_offset[i]);
-        if (tls_length)
-            memcpy(access_at(teb + 0x4000, tls_length, W), tls_template, tls_length);
+            reset_slot(teb, i, !(inactive_tls & (1u << i)));
     }
 }
 static void image_span(u64 base, u64 va, u64 length, int mode) {
@@ -101,6 +110,74 @@ static void prepare_module_tls(u64 base, u64 directory, u64 bytes) {
             callbacks[attached_count++] = (LoaderCall){target, base, 0};
         }
 }
+// Slot numbers and callback records remain stable until process exit, even
+// when the application drops and later reloads a DLL. Only active callbacks
+// participate in process/thread notifications.
+typedef struct {
+    unsigned first, end, slot, length;
+} LibraryEvents;
+static LibraryEvents library_events[LibraryLimit];
+static unsigned exe_first, exe_end;
+static void refresh_notifications(void) {
+    for (unsigned reason = 0; reason < 4; reason++) {
+        unsigned at = 0;
+        for (unsigned i = 0; i < attached; i++) {
+            unsigned index = reason == 1   ? attach_order[i]
+                             : reason == 2 ? load_order[i]
+                                           : attach_order[attached - 1 - i];
+            LibraryEvents *e = library_events + index;
+            for (unsigned j = e->first; j < e->end; j++)
+                callback_map[reason][at++] = j;
+        }
+        for (unsigned j = exe_first; j < exe_end; j++)
+            callback_map[reason][at++] = j;
+        attached_count = at;
+    }
+}
+static void prepare_library(unsigned index) {
+    Module *m = &libraries[index];
+    LibraryEvents *e = library_events + index;
+    e->first = attached_count;
+    e->slot = tls_modules;
+    prepare_module_tls(m->va, m->dir[9], m->size[9]);
+    if (tls_modules != e->slot)
+        e->length = tls_length - tls_offset[e->slot];
+    if (m->entry) {
+        if (attached_count == 32)
+            fail("DLL loader callback quota", m->entry);
+        callbacks[attached_count++] = (LoaderCall){m->entry, m->va, 1};
+    }
+    e->end = attached_count;
+}
+// Reuse the unaddressable tail of the loader's existing mapping. The
+// guest-visible extent ends at the last validated section. Zero pages
+// require no backing for reload, even for a large uninitialized section.
+static void copy_writable(unsigned index, int restore) {
+    Module *m = &libraries[index];
+    u16 *pristine = tables[index].pristine;
+    unsigned tail = m->extent / Page;
+    for (unsigned page = 0; page < m->extent / Page; page++) {
+        if (!(m->modes[page] & W))
+            continue;
+        u8 *p = m->bytes + page * Page;
+        if (restore) {
+            if (pristine[page])
+                memcpy(p, m->bytes + pristine[page] * Page, Page);
+            else
+                memset(p, 0, Page);
+            continue;
+        }
+        unsigned i = 0;
+        while (i < Page && !p[i])
+            i++;
+        if (i == Page)
+            continue;
+        if (tail >= Capacity / Page)
+            fail("DLL reload data quota", index);
+        pristine[page] = tail++;
+        memcpy(m->bytes + pristine[page] * Page, p, Page);
+    }
+}
 static void prepare_thread(void) {
     entry = pc;
     threads[0].started = 1;
@@ -108,35 +185,22 @@ static void prepare_thread(void) {
     save(PEB + 16, 8, exe.va);
     if (arm)
         reg[18] = TEB;
-    unsigned first[LibraryLimit], end[LibraryLimit];
-    for (unsigned i = 0; i < library_count; i++) {
-        unsigned index = attach_order[i];
-        Module *m = &libraries[index];
-        first[index] = attached_count;
-        prepare_module_tls(m->va, m->dir[9], m->size[9]);
-        if (m->entry) {
-            if (attached_count == 32)
-                fail("DLL loader callback quota", m->entry);
-            callbacks[attached_count++] = (LoaderCall){m->entry, m->va, 1};
-        }
-        end[index] = attached_count;
-    }
+    for (unsigned i = 0; i < attached; i++)
+        prepare_library(attach_order[i]);
+    exe_first = attached_count;
     prepare_module_tls(exe.va, exe.dir[9], exe.size[9]);
-    // Windows notifies dependencies first for process attach. A new
-    // thread observes load order. Detach reverses process initialization.
-    // A module's TLS callbacks precede its DllMain for all four reasons.
-    for (unsigned reason = 0; reason < 4; reason++) {
-        unsigned at = 0;
-        for (unsigned i = 0; i < library_count; i++) {
-            unsigned index = reason == 1   ? attach_order[i]
-                             : reason == 2 ? load_order[i]
-                                           : attach_order[library_count - 1 - i];
-            for (unsigned j = first[index]; j < end[index]; j++)
-                callback_map[reason][at++] = j;
-        }
-        for (; at < attached_count; at++)
-            callback_map[reason][at] = at;
+    exe_end = attached_count;
+    for (unsigned i = 0; i < library_count; i++) {
+        if (!tables[i].deferred_base)
+            continue;
+        prepare_library(i);
+        LibraryEvents *e = library_events + i;
+        if (e->length)
+            inactive_tls |= 1u << e->slot;
+        copy_writable(i, 0);
+        libraries[i].va = 0;
     }
+    refresh_notifications();
     identity(0);
 }
 static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {

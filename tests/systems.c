@@ -203,6 +203,83 @@ static void system_profile(void) {
     process_id = guest_pid(0);
     child_mode = 0;
 }
+// Simulate a previously running pair of threads and a diamond graph:
+// A imports B and C, both import D. A second reference to B retains D,
+// its GDI imports, and both TLS instances even when A and C disappear.
+static void diamond(void) {
+    static ExportTable test_tables[LibraryLimit];
+    static u8 data[LibraryLimit][4 * Page], other[STRIDE];
+    memset(data, 0, sizeof data);
+    memset(test_tables, 0, sizeof test_tables);
+    tables = test_tables;
+    library_count = 4;
+    for (unsigned i = 0; i < library_count; i++) {
+        image_paths[i + 1] = (GuestImage){
+            .path = {'C', ':', '\\', 'a' + i, '.', 'd', 'l', 'l'}, .name = 3, .length = 8};
+        Module *m = libraries + i;
+        tables[i].deferred_base = 0x400000ul + Capacity * i;
+        *m = (Module){.bytes = data[i], .extent = 3 * Page, .modes = {R, R | W, R | W}};
+        data[i][Page] = 7 + i;
+        copy_writable(i, 0);
+        CHECK(tables[i].pristine[1] == 3 && !tables[i].pristine[2]);
+    }
+    add_dependency(libraries, 1);
+    add_dependency(libraries, 2);
+    add_dependency(libraries + 1, 3);
+    add_dependency(libraries + 2, 3);
+    libraries[3].system_mask = 1u << Gdi32;
+    extra_stack = other;
+    thread_count = 2;
+    thread_memory = 3;
+    tls_modules = 2;
+    tls_offset[1] = 16;
+    tls_length = 24;
+    tls_template[16] = 0xe3;
+    inactive_tls = 2;
+    library_events[3] = (LibraryEvents){.slot = 1, .length = 8};
+    for (unsigned i = 0; i < 2; i++) {
+        identity(i);
+        save(TEB_AT(i) + 0x4000, 1, i + 2);
+        CHECK(!load(TEB_AT(i) + 0x3008, 8));
+    }
+    memcpy(stack, "a.dll", 6);
+    CHECK(!API(GetModuleHandleA, STACK) && !API(LoadLibraryExA, STACK, 0, 0x800));
+    CHECK(!systems[Gdi32].va);
+    u64 a = API(LoadLibraryA, STACK);
+    CHECK(a == tables[0].deferred_base && systems[Gdi32].va && imports[ApiGetPixel]);
+    check_list(9);
+    memcpy(stack, "b.dll", 6);
+    u64 b = API(LoadLibraryA, STACK), d = tables[3].deferred_base;
+    CHECK(b == tables[1].deferred_base && module_at(d) == libraries + 3);
+    for (unsigned i = 0; i < 2; i++) {
+        u64 addr = TEB_AT(i) + 0x4010;
+        CHECK(load(TEB_AT(i) + 0x3008, 8) == addr && load(addr, 8) == 0xe3);
+        save(addr, 8, 88 + i);
+    }
+    save(d + Page, 8, 12);
+    save(d + 2 * Page, 8, 13);
+    handler_count = 1;
+    CHECK(!cpu_access(d + 3 * Page, 1, R) && pending_trap == GuestAccess);
+    pending_trap = handler_count = 0;
+    CHECK(API(FreeLibrary, a) && !module_at(a) && module_at(b) && !libraries[2].va && module_at(d));
+    CHECK(load(d + Page, 8) == 12 && load(d + 2 * Page, 8) == 13);
+    check_list(7);
+    reservation = d + Page;
+    exclusive_bytes = 8;
+    CHECK(API(FreeLibrary, b) && !module_at(d) && !systems[Gdi32].va && !imports[ApiGetPixel]);
+    CHECK(!exclusive_bytes);
+    check_list(4);
+    for (unsigned i = 0; i < 2; i++) {
+        CHECK(!load(TEB_AT(i) + 0x3008, 8) && !load(TEB_AT(i) + 0x4010, 8));
+        CHECK(load(TEB_AT(i) + 0x4000, 8) == i + 2);
+    }
+    CHECK(API(LoadLibraryA, STACK) == b && load(d + Page, 8) == 10 && !load(d + 2 * Page, 8));
+    CHECK(load(TEB_AT(0) + 0x4010, 8) == 0xe3 && load(TEB_AT(1) + 0x4010, 8) == 0xe3);
+    CHECK(API(FreeLibrary, b) && !attached && !discovered);
+    thread_count = thread_memory = 1;
+    library_count = inactive_tls = tls_modules = tls_length = 0;
+    tables = 0;
+}
 void boot(void) {
     system_bytes = storage;
     build_system_image = populate_system;
@@ -216,6 +293,7 @@ void boot(void) {
         memset(permanent, 0, sizeof permanent);
         memset(imports, 0, sizeof imports);
         lifetimes();
+        diamond();
         memset(systems, 0, sizeof systems);
         memset(storage, 0, sizeof storage);
         memset(permanent, 0, sizeof permanent);

@@ -59,7 +59,7 @@ static void init_loader_list(u8 *storage) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (i != Ntdll && systems[i].va)
             add_loaded(i);
-    for (unsigned i = 0; i < library_count; i++)
+    for (unsigned i = 0; i < discovered; i++)
         add_loaded(SystemLimit + load_order[i]);
 }
 static u64 inspect_module(unsigned id, const u64 *a) {

@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+tools/preflight build/inchiki
+(cd tests/dynamic && sha256sum -c SHA256SUMS)
+(cd tests/modules && sha256sum -c SHA256SUMS && sha256sum -c CHAIN.sha256 && sha256sum -c VISITS.sha256)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+expected='cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh'
+reject() {
+    local reason=$1 rc=0
+    shift
+    timeout 5 build/inchiki "$@" >"$tmp/out" 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 && ! -s $tmp/out ]]
+    grep -Fq "$reason" "$tmp/err" || { cat "$tmp/err" >&2; exit 1; }
+}
+for arch in x86_64 aarch64; do
+    root=tests/dynamic/$arch
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    files=("$root/IBInk.dll" "$root/IBPage.dll" "$root/IBRefuse.dll")
+    for order in 012 021 102 120 201 210; do
+        timeout 5 build/inchiki --dynamic "$root/client.exe" \
+            "${files[${order:0:1}]}" "${files[${order:1:1}]}" "${files[${order:2:1}]}" >"$tmp/out"
+        printf '%s' "$expected" | cmp - "$tmp/out"
+    done
+    # An optional unused DLL receives no callbacks, including thread and
+    # termination notifications from the statically linked application.
+    base=tests/modules/$arch
+    timeout 5 build/inchiki --dynamic "$base/visits.exe" "$root/IBInk.dll" \
+        "$base/relay.dll" "$base/ibhelper.dll" "$root/IBPage.dll" >"$tmp/out"
+    printf 'aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh' | cmp - "$tmp/out"
+    reject 'supplied DLL is not a dependency' "$root/client.exe" "${files[@]}"
+    reject 'DLL Machine mismatch' --dynamic "$root/client.exe" "${files[@]}" "tests/modules/$other/ibhelper.dll"
+    reject 'unsupported DLL' --dynamic "$root/client.exe" "$root/IBPage.dll"
+    reject 'duplicate DLL name' --dynamic "$root/client.exe" "${files[@]}" "$root/IBInk.dll"
+    # No implicit search in the EXE directory, even for a DLL which exists.
+    rc=0
+    timeout 5 build/inchiki --dynamic "$root/client.exe" "$root/IBInk.dll" >"$tmp/out" || rc=$?
+    [[ $rc == 2 ]]
+    printf cWh | cmp - "$tmp/out"
+    echo "$arch dynamic DLLs, six permutations, TLS and rollback [$expected]"
+done
