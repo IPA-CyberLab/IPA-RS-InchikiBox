@@ -2,9 +2,13 @@
 set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
-    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete|inforights|infoheld|ntaccess|ntscan|scanmask|scanlayout|scanbounds|scanwin|dirhandle|ntrelative|scanex|scanstep|scanreset|ntpath|ntremove|ntrename|renamewin|renameroot|renameleaf|renamevalid) ;; *) exit 2 ;; esac
     extra=()
-    case "$suite" in infoheld|scanlayout|dirhandle|ntrelative|ntpath|ntremove|ntrename|renamewin|renameroot|renameleaf|renamevalid) extra+=(-Wno-unused-function) ;; esac
+    case "$suite" in
+        handleinfo|infobounds|infowrite|infomove|infodelete|inforights|ntaccess|ntscan|scanmask|scanbounds|scanwin|scanex|scanstep|scanreset) ;;
+        infoheld|scanlayout|dirhandle|ntrelative|ntpath|ntremove|ntrename|renamewin|renameroot|renameleaf|renamevalid)
+            extra+=(-Wno-unused-function) ;;
+        *) exit 2 ;;
+    esac
     dest=build/$suite
     mkdir -p "$dest"
     for arch in x86_64 aarch64; do

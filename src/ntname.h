@@ -32,6 +32,22 @@ static u32 object_root_text(ObjectText *text, u64 obj, u64 *root) {
     text->bytes = n;
     return 0;
 }
+static int native_mount(const u8 *base, unsigned n, unsigned *consumed) {
+    static const u16 mount[] = u"\\??\\C:\\Inchiki";
+    unsigned prefix = sizeof mount - 2;
+    if (n < prefix)
+        return 0;
+    for (unsigned i = 0; i < prefix / 2; i++)
+        if (disk_fold(decode(base + 2 * i, 2)) != disk_fold(mount[i]))
+            return 0;
+    if (n > prefix) {
+        if (decode(base + prefix, 2) != '\\')
+            return 0;
+        prefix += 2;
+    }
+    *consumed = prefix;
+    return 1;
+}
 static u32 native_name(Message *m, u64 obj) {
     ObjectText path;
     u32 status = object_root_text(&path, obj, &m->value);
@@ -48,19 +64,10 @@ static u32 native_name(Message *m, u64 obj) {
         if (load(path.string, 2) == '\\')
             return NtUnsupported;
     } else {
-        static const u16 mount[] = u"\\??\\C:\\Inchiki";
-        prefix = sizeof mount - 2;
-        if (n < prefix)
+        if (n > 520)
+            return 0xc0000106u;
+        if (!native_mount(access_at(path.string, n, R), n, &prefix))
             return NtBadPath;
-        const u8 *base = access_at(path.string, prefix, R);
-        for (unsigned i = 0; i < prefix / 2; i++)
-            if (disk_fold(decode(base + 2 * i, 2)) != disk_fold(mount[i]))
-                return NtBadPath;
-        if (n > prefix) {
-            if (load(path.string + prefix, 2) != '\\')
-                return NtBadPath;
-            prefix += 2;
-        }
         if (n == prefix && !(m->c & AcceptDirectory))
             return NtBadPath;
     }

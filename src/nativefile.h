@@ -7,6 +7,25 @@ static u32 native_result(u64 iosb, u32 status, u64 bytes) {
     save(iosb + 8, 8, bytes);
     return status;
 }
+static u32 native_attributes(unsigned id, const u64 *a) {
+    int remove = id == ApiNtDeleteFile;
+    Message m = {.op = remove ? UnlinkDisk : PathDetails, .c = AcceptDirectory};
+    u32 status = native_name(&m, a[0]);
+    if (status)
+        return status;
+    unsigned kind = id == ApiNtQueryAttributesFile ? 4 : 34;
+    unsigned size = file_query_size(kind), written = 0;
+    if (!remove) {
+        if (!a[1])
+            return NtFault;
+        access_at(a[1], size, W);
+    }
+    if (!rpc(&m))
+        return native_error(m.error);
+    if (!remove && encode_disk_info(&m, kind, a[1], size, &written))
+        fail("attribute record size", written);
+    return 0;
+}
 static u32 native_open(int create, const u64 *a) {
     u32 access = a[1], share = a[create ? 6 : 4], disposition = create ? (u32)a[7] : 1,
         options = a[create ? 8 : 5];
@@ -72,6 +91,19 @@ static u32 native_transfer(int read, const u64 *a) {
     return native_result(a[4], 0, m.n);
 }
 static u32 native_info(int set, const u64 *a) {
+    if (set && ((u32)a[4] == 10 || (u32)a[4] == 65)) {
+        if ((u32)a[3] < 24)
+            return NtShort;
+        if (!a[1] || !a[2])
+            return NtFault;
+        access_at(a[1], 16, W);
+        u32 err = rename_file(a[0], a[2], a[3], a[4]);
+        if (err == 267)
+            return native_result(a[1], NtBadParameter, 0);
+        if (err && err != 183)
+            return native_error(err);
+        return native_result(a[1], err ? native_error(err) : 0, 0);
+    }
     u32 kind = a[4], cap = a[3],
         size = kind == 14     ? 8
                : !set && kind ? file_query_size(kind)
@@ -116,6 +148,10 @@ static u32 native_file(unsigned id, const u64 *a) {
         if (a[0] - KeyBase < OpenCount * 4)
             return key_status(registry_api(ApiRegCloseKey, a));
         return invoke(ApiCloseHandle, a[0], 0, 0, 0, 0) ? 0 : native_error(last_error);
+    case ApiNtQueryAttributesFile:
+    case ApiNtQueryFullAttributesFile:
+    case ApiNtDeleteFile:
+        return native_attributes(id, a);
     case ApiNtOpenFile:
     case ApiNtCreateFile:
         return native_open(id == ApiNtCreateFile, a);

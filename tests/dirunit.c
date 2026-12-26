@@ -9,7 +9,7 @@ static _Noreturn void fail(const char *what, u64 n) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(__LINE__ % 255 + 1);                                                              \
     } while (0)
 static Message at(unsigned owner, unsigned op, const u16 *path) {
     Message m = {.op = op, .a = 3 | ReadMetadata | WriteMetadata, .b = 7, .c = 2};
@@ -21,6 +21,7 @@ static Message at(unsigned owner, unsigned op, const u16 *path) {
     return m;
 }
 static void handle_cases(void);
+static void name_cases(void);
 static void directory_cases(void) {
     disk_now = 123456789;
     const u16 *bad[] = {u"..\\other", u"C:\\host",      u"sub\\..\\other", u"sub\\.",
@@ -63,6 +64,7 @@ static void directory_cases(void) {
     CHECK(!m.value && m.error == 50 && files[2].created == disk_now);
     CHECK(!disk_match(u"*.*a?", u"abc") && disk_match(u"*a??*", u"文A字c"));
     handle_cases();
+    name_cases();
 }
 static Message rooted(unsigned owner, u64 root, unsigned mode, const u16 *path) {
     Message m = {
@@ -116,6 +118,83 @@ static void handle_cases(void) {
     CHECK(file_count == count);
     release(lookup(0, root));
     CHECK(rooted(0, root, 1, u"x").error == 6);
+}
+static void name_cases(void) {
+    for (unsigned c = 32; c < 127; c++) {
+        u16 sample[] = {'a', c, 'z'};
+        int reserved = c == 34 || c == 42 || c == 47 || c == 58 || c == 60 || c == 62 || c == 63 ||
+                       c == 92 || c == 124;
+        CHECK(disk_component(sample, 3, 0) == !reserved);
+        CHECK(disk_component(sample, 3, 1) == (!reserved || c == 42 || c == 63));
+    }
+    unsigned original = file_count;
+    Message m = rooted(0, 0, 1, u"old");
+    CHECK(m.value != ~0ul);
+    u64 first = m.value;
+    m = rooted(0, 0, 1, u"new");
+    CHECK(m.value != ~0ul);
+    u64 second = m.value;
+    MemoryFile *target = lookup(0, second)->file;
+    u64 identity = lookup(0, first)->file->identity;
+    Message change = {
+        .op = RenameDisk, .a = 1, .value = first, .n = 6, .data = {'n', 0, 'e', 0, 'w'}};
+    m = change;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 5);
+    m = (Message){
+        .op = OpenDisk, .a = 0x10000, .b = 7, .c = 3, .n = 6, .data = {'o', 0, 'l', 0, 'd'}};
+    object_request(0, &m);
+    CHECK(m.value != ~0ul);
+    change.value = m.value;
+    m = change;
+    object_request(1, &m);
+    CHECK(!m.value && m.error == 6);
+    m = change;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 32 && lookup(0, second)->file == target);
+    CHECK(lookup(0, first)->file->name.ch[0] == 'o');
+    release(lookup(0, second));
+    m = change;
+    m.b = second;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 6);
+    m = change;
+    m.c = 1;
+    m.b = first;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 87);
+    m = change;
+    m.n = 8;
+    memcpy(m.data, u"..\\x", 8);
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 123);
+    m = change;
+    m.a = 0;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 183 && file_count == original + 2);
+    m = change;
+    object_request(0, &m);
+    CHECK(m.value && file_count == original + 1);
+    CHECK(lookup(0, first)->file->name.ch[0] == 'n' &&
+          lookup(0, first)->file->identity == identity);
+    m = change;
+    object_request(0, &m);
+    CHECK(m.value && file_count == original + 1);
+    Message path = {.op = PathDetails, .n = 6, .data = {'N', 0, 'E', 0, 'W'}};
+    unsigned open_count = opens[0];
+    for (unsigned i = 0; i < OpenCount + 1; i++) {
+        m = path;
+        object_request(0, &m);
+        CHECK(m.value && m.n == DetailsName + 8 && decode(m.data + 40, 8) == identity);
+    }
+    CHECK(opens[0] == open_count);
+    m = path;
+    m.op = UnlinkDisk;
+    object_request(0, &m);
+    CHECK(m.value && lookup(0, first)->file->pending);
+    release(lookup(0, first));
+    release(lookup(0, change.value));
+    CHECK(file_count == original);
 }
 // Generate a new private fixture with a valid generation and CRC. The old
 // format had no FILETIME fields. The other cases must fail semantic checks.

@@ -24,6 +24,67 @@ static unsigned file_query_size(unsigned kind) {
 }
 // Shared NT / Win32 encoder. The broker returns one coherent snapshot even
 // when the second guest is changing this file concurrently.
+static u32 encode_disk_info(const Message *m, unsigned kind, u64 output, u32 capacity,
+                            unsigned *written) {
+    unsigned size = file_query_size(kind);
+    if (m->n < DetailsName + 2 || (m->n & 1) || m->n > DetailsName + NameUnits * 2)
+        fail("file information length", m->n);
+    u64 length = decode(m->data + 56, 8),
+        allocation = (length + FileBytes - 1) & ~(FileBytes - 1ul);
+    u32 links = !m->data[36];
+    u8 data[4 + 2 * NameUnits] = {0};
+    switch (kind) {
+    case 0: // Times use DWORD alignment in BY_HANDLE_FILE_INFORMATION.
+        memcpy(data, m->data + 32, 4);
+        memcpy(data + 4, m->data, 24);
+        memcpy(data + 28, m->data + 48, 4);
+        encode(data + 32, 4, length >> 32);
+        encode(data + 36, 4, length);
+        encode(data + 40, 4, links);
+        memcpy(data + 44, m->data + 44, 4);
+        memcpy(data + 48, m->data + 40, 4);
+        break;
+    case 4: // Basic
+        memcpy(data, m->data, 36);
+        break;
+    case 5: // Standard
+        encode(data, 8, allocation);
+        encode(data + 8, 8, length);
+        encode(data + 16, 4, links);
+        data[20] = m->data[36];
+        data[21] = m->data[37];
+        break;
+    case 6: // Internal
+        memcpy(data, m->data + 40, 8);
+        break;
+    case 7: // No extended attributes on session files.
+        break;
+    case 8: // Access
+        encode(data, 4, m->b);
+        break;
+    case 9: // Counted, volume-relative UTF-16 without a terminator.
+        size = 4 + m->n - DetailsName;
+        encode(data, 4, size - 4);
+        memcpy(data + 4, m->data + DetailsName, size - 4);
+        break;
+    case 34: // NetworkOpen
+        memcpy(data, m->data, 32);
+        encode(data + 32, 8, allocation);
+        encode(data + 40, 8, length);
+        memcpy(data + 48, m->data + 32, 4);
+        break;
+    case 35: // AttributeTag. This volume has no reparse points.
+        memcpy(data, m->data + 32, 4);
+        break;
+    case 59: // FileId: volume serial and zero-extended 128-bit identifier.
+        memcpy(data, m->data + 48, 8);
+        memcpy(data + 8, m->data + 40, 8);
+        break;
+    }
+    *written = capacity < size ? capacity : size;
+    memcpy(access_at(output, *written, W), data, *written);
+    return capacity < size ? 234 : 0;
+}
 static u32 query_disk_info(u64 handle, unsigned kind, u64 output, u32 capacity, unsigned *written) {
     unsigned size = file_query_size(kind);
     if (!size)
@@ -36,62 +97,7 @@ static u32 query_disk_info(u64 handle, unsigned kind, u64 output, u32 capacity, 
         .op = FileDetails, .value = handle, .a = !kind || kind == 4 || kind == 34 || kind == 35};
     if (!rpc(&m))
         return m.error;
-    if (m.n < DetailsName + 2 || (m.n & 1) || m.n > DetailsName + NameUnits * 2)
-        fail("file information length", m.n);
-    u64 length = decode(m.data + 56, 8), allocation = (length + FileBytes - 1) & ~(FileBytes - 1ul);
-    u32 links = !m.data[36];
-    u8 data[4 + 2 * NameUnits] = {0};
-    switch (kind) {
-    case 0: // Times use DWORD alignment in BY_HANDLE_FILE_INFORMATION.
-        memcpy(data, m.data + 32, 4);
-        memcpy(data + 4, m.data, 24);
-        memcpy(data + 28, m.data + 48, 4);
-        encode(data + 32, 4, length >> 32);
-        encode(data + 36, 4, length);
-        encode(data + 40, 4, links);
-        memcpy(data + 44, m.data + 44, 4);
-        memcpy(data + 48, m.data + 40, 4);
-        break;
-    case 4: // Basic
-        memcpy(data, m.data, 36);
-        break;
-    case 5: // Standard
-        encode(data, 8, allocation);
-        encode(data + 8, 8, length);
-        encode(data + 16, 4, links);
-        data[20] = m.data[36];
-        data[21] = m.data[37];
-        break;
-    case 6: // Internal
-        memcpy(data, m.data + 40, 8);
-        break;
-    case 7: // No extended attributes on session files.
-        break;
-    case 8: // Access
-        encode(data, 4, m.b);
-        break;
-    case 9: // Counted, volume-relative UTF-16 without a terminator.
-        size = 4 + m.n - DetailsName;
-        encode(data, 4, size - 4);
-        memcpy(data + 4, m.data + DetailsName, size - 4);
-        break;
-    case 34: // NetworkOpen
-        memcpy(data, m.data, 32);
-        encode(data + 32, 8, allocation);
-        encode(data + 40, 8, length);
-        memcpy(data + 48, m.data + 32, 4);
-        break;
-    case 35: // AttributeTag. This volume has no reparse points.
-        memcpy(data, m.data + 32, 4);
-        break;
-    case 59: // FileId: volume serial and zero-extended 128-bit identifier.
-        memcpy(data, m.data + 48, 8);
-        memcpy(data + 8, m.data + 40, 8);
-        break;
-    }
-    *written = capacity < size ? capacity : size;
-    memcpy(access_at(output, *written, W), data, *written);
-    return capacity < size ? 234 : 0;
+    return encode_disk_info(&m, kind, output, capacity, written);
 }
 static u32 set_disk_info(u64 handle, unsigned kind, u64 input, u32 size) {
     Message m = {.value = handle};
@@ -156,7 +162,10 @@ static u32 handle_info(unsigned id, const u64 *a) {
         unsigned mode = a[1], kind = mode == 0 ? 4 : mode == 4 ? 13 : mode == 6 ? 20 : 0;
         if (!a[2])
             return error(87);
-        status = set_disk_info(a[0], kind, a[2], a[3]);
+        status =
+            mode == 3 ? rename_file(a[0], a[2], a[3], 3) : set_disk_info(a[0], kind, a[2], a[3]);
+        if (status == 267)
+            status = 87;
     } else {
         Message m = {.op = SetDiskAttributes, .a = a[1]};
         if (!file_argument(&m, a[0], id == ApiSetFileAttributesW))

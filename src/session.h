@@ -86,6 +86,9 @@ enum {
     MarkDeletion,
     SetDiskAttributes,
     QueryDirectory,
+    PathDetails,
+    RenameDisk,
+    UnlinkDisk,
     OpenEvent,
     OpenMutex,
     OpenSemaphore,
@@ -305,6 +308,7 @@ static Handle *lookup(unsigned owner, u64 h) {
 }
 #include "pipes.h"
 #include "sections.h"
+#include "diropen.h"
 #include "disk.h"
 #include "sync.h"
 static void release(Handle *o) {
@@ -340,7 +344,6 @@ static void release_all(unsigned owner) {
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
-#include "diropen.h"
 static u32 open_disk(Handle *o, Name *name, Message *msg) {
     // Only data read/write and DELETE participate in file sharing.
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
@@ -590,6 +593,10 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (msg->op >= CreateFolder && msg->op <= SetTimes) {
         folder_request(owner, msg);
+        return;
+    }
+    if (msg->op >= PathDetails && msg->op <= UnlinkDisk) {
+        path_request(owner, msg);
         return;
     }
     if (msg->op == QueryDirectory) {

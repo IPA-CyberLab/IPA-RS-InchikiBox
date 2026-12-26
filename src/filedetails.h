@@ -14,6 +14,23 @@ static u32 change_attrs(MemoryFile *f, unsigned value) {
     state_dirty = 1;
     return 0;
 }
+static void file_snapshot(Message *m, const MemoryFile *f, int details) {
+    if (details) {
+        disk_times(m->data, f);
+        encode(m->data + 24, 8, f->changed);
+        encode(m->data + 32, 4, file_flags(f));
+    } else
+        memset(m->data, 0, 36);
+    encode(m->data + 36, 4, (!!f->pending) | (f->directory << 8));
+    encode(m->data + 40, 8, f->identity);
+    encode(m->data + 48, 8, volume_serial);
+    encode(m->data + 56, 8, f->length);
+    unsigned len = units(&f->name);
+    encode(m->data + DetailsName, 2, '\\');
+    for (unsigned i = 0; i < len; i++)
+        encode(m->data + DetailsName + 2 + 2 * i, 2, f->name.ch[i]);
+    m->n = DetailsName + 2 + 2 * len;
+}
 static u32 details_operation(unsigned owner, Message *m, unsigned n) {
     if (m->op == SetDiskAttributes) {
         Name path = {0};
@@ -39,21 +56,7 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
             return 5;
         // Group times and attributes in the same order as FILE_BASIC_INFO.
         m->b = h->granted;
-        if (m->a) {
-            disk_times(m->data, f);
-            encode(m->data + 24, 8, f->changed);
-            encode(m->data + 32, 4, file_flags(f));
-        } else
-            memset(m->data, 0, 36);
-        encode(m->data + 36, 4, (!!f->pending) | (f->directory << 8));
-        encode(m->data + 40, 8, f->identity);
-        encode(m->data + 48, 8, volume_serial);
-        encode(m->data + 56, 8, f->length);
-        unsigned len = units(&f->name);
-        encode(m->data + DetailsName, 2, '\\');
-        for (unsigned i = 0; i < len; i++)
-            encode(m->data + DetailsName + 2 + 2 * i, 2, f->name.ch[i]);
-        m->n = DetailsName + 2 + 2 * len;
+        file_snapshot(m, f, m->a);
         return 0;
     }
     if (m->op == MarkDeletion) {

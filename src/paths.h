@@ -34,9 +34,9 @@ static int disk_component(const u16 *s, unsigned n, int pattern) {
         unsigned c = disk_fold(s[i]);
         if (c != '.' && stem == i)
             stem++;
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ||
-              c == '.' || c == ' ' || c == '(' || c == ')' || c == '+' || c == '=' || c == '@' ||
-              (pattern && (c == '*' || c == '?')) || (c >= 0x3000 && c <= 0x303f) ||
+        int ascii = c >= 32 && c < 127 && c != '<' && c != '>' && c != ':' && c != '"' &&
+                    c != '/' && c != '\\' && c != '|' && c != '?' && c != '*';
+        if (!(ascii || (pattern && (c == '*' || c == '?')) || (c >= 0x3000 && c <= 0x303f) ||
               (c >= 0x3041 && c <= 0x3096) || (c >= 0x30a1 && c <= 0x30fe) ||
               (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xff10 && c <= 0xff19) ||
               (c >= 0xff21 && c <= 0xff3a) || (c >= 0xff41 && c <= 0xff5a) ||

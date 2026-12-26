@@ -13,6 +13,7 @@ observe() {
         printf '%s %s record=[%s]\n' "$guest" "$suite" "$fields"
         expected=observed
         if [[ $suite == platform ]]; then expected=$guest; fi
+        if [[ $suite == renamewin ]]; then expected=strict; fi
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
     done
 }
@@ -34,6 +35,14 @@ observe ntrelative 96
 observe scanex 96
 observe scanstep 96
 observe scanreset 96
+observe ntpath 96
+observe ntremove 96
+observe ntrename 96
+observe renameroot 96
+observe renameleaf 96
+observe renamevalid 96
+# Reject the missing terminator without scanning past the declared buffer.
+observe renamewin 96
 observe ntmem 96
 observe ntviews 96
 observe ntsync 96

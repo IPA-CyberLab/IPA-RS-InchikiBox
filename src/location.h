@@ -22,11 +22,9 @@ typedef struct {
     unsigned required;
     int trailing;
 } ResolvedPath;
-static int resolve_path(u64 address, int wide, int pattern, ResolvedPath *path) {
-    u8 bytes[2 * 260];
-    unsigned size;
-    if (!guest_text(&address, wide, bytes, sizeof bytes, &size))
-        return 0;
+static int resolve_counted(const u8 *bytes, unsigned size, int pattern, ResolvedPath *path) {
+    if ((size & 1) || size > 520)
+        return error(206);
     if (!size)
         return error(123);
     u16 s[260];
@@ -90,6 +88,13 @@ static int resolve_path(u64 address, int wide, int pattern, ResolvedPath *path) 
     path->required = need;
     path->trailing = s[n - 1] == '\\';
     return 1;
+}
+static int resolve_path(u64 address, int wide, int pattern, ResolvedPath *path) {
+    u8 bytes[2 * 260];
+    unsigned size;
+    if (!guest_text(&address, wide, bytes, sizeof bytes, &size))
+        return 0;
+    return resolve_counted(bytes, size, pattern, path);
 }
 static void put_path(Message *m, const Name *name) {
     m->n = units(name) * 2;

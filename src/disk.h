@@ -99,6 +99,21 @@ static void remove_disk(MemoryFile *file) {
 #include "folder.h"
 #include "filedetails.h"
 #include "dirlist.h"
+static void unlink_entry(MemoryFile *file) {
+    if (disk_open(file))
+        file->pending = state_dirty = 1;
+    else
+        remove_disk(file);
+}
+static void move_entry(MemoryFile *file, const Name *name, MemoryFile *existing) {
+    file->name = *name;
+    file->changed = disk_now;
+    // Compaction can move the source. Do not use its old pointer again.
+    if (existing && existing != file)
+        remove_disk(existing);
+    state_dirty = 1;
+}
+#include "byname.h"
 static u32 disk_path_operation(Message *m) {
     Name from = {0}, to = {0};
     int pair = m->op == MoveDisk || m->op == CopyDisk;
@@ -131,10 +146,7 @@ static u32 disk_path_operation(Message *m) {
     if (m->op == DeleteDisk) {
         if (file_flags(f) & 1)
             return 5;
-        if (disk_open(f))
-            f->pending = state_dirty = 1;
-        else
-            remove_disk(f);
+        unlink_entry(f);
         return 0;
     }
     MemoryFile *target = find_disk(&to);
@@ -172,11 +184,7 @@ static u32 disk_path_operation(Message *m) {
         target->created = target->accessed = target->changed = disk_now;
         target->name = to;
     } else {
-        f->name = to;
-        f->changed = disk_now;
-        // Compaction may move the source. No retained pointer is used below.
-        if (target)
-            remove_disk(target);
+        move_entry(f, &to, target);
     }
     state_dirty = 1;
     return 0;

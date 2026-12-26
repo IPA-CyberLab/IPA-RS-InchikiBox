@@ -17,6 +17,10 @@ static inline u32 native_error(u32 err) {
     switch (err) {
     case 1:
         return 0xc0000010u;
+    case DeletePending:
+        return 0xc0000056u;
+    case CannotDelete:
+        return 0xc0000121u;
     case FileIsDirectory:
         return 0xc00000bau;
     case 267:
