@@ -39,15 +39,19 @@ static void step_arm(void) {
     } else if ((op & 0x9f000000) == 0x90000000) {
         result =
             (here & ~4095ul) + sext((((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3), 21) * 4096;
-    } else if ((op & 0x3f800000) == 0x39000000 || (op & 0xffa0dC00) == 0x38204800 ||
+    } else if ((op & 0x3f800000) == 0x39000000 || (op & 0x3fa04c00) == 0x38204800 ||
                (op & 0xffe00c00) == 0x38400400) {
         unsigned bytes = 1u << (op >> 30);
         u64 addr = reg[n];
         int post = !(op & (1 << 24)) && !(op & (1 << 21));
         if (op & (1 << 24))
             addr += bytes * ((op >> 10) & 4095);
-        else if (!post)
-            addr += (op & 0x2000) ? b : (u32)b;
+        else if (!post) {
+            // UXTW/LSL/SXTW/SXTX; S scales by the width of the transfer.
+            if (!(op & 0x2000))
+                b = op & 0x8000 ? sext(b, 32) : (u32)b;
+            addr += b << ((op & 0x1000) ? op >> 30 : 0);
+        }
         if (post && n == d && n != 31)
             fail("A64 writeback overlap", op);
         if (op & (1 << 22)) {
@@ -59,8 +63,6 @@ static void step_arm(void) {
         if (post)
             reg[n] += sext(op >> 12, 9);
         return;
-    } else if ((op & 0xffe0fc00) == 0xf8607800) {
-        result = load(reg[n] + (b << 3), 8);
     } else if ((op & 0xffe00c00) == 0xf8000c00) {
         if (n == d && n != 31)
             fail("A64 writeback overlap", op);

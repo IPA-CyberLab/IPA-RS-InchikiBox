@@ -51,5 +51,32 @@ void boot(void) {
     bad.data[0] = '/';
     object_open(0, &bad);
     CHECK(bad.error == 123);
+    Message c = {.op = ClipRead, .n = FileBytes};
+    CHECK(clip_request(0, &c) == ClipboardNotOpen);
+    c.op = ClipOpen;
+    CHECK(!clip_request(0, &c) && clip_request(1, &c) == 5);
+    c.op = ClipEmpty;
+    CHECK(!clip_request(0, &c));
+    c = (Message){.op = ClipPut, .n = 4, .data = {0xe5, 0x65}};
+    CHECK(clip_request(0, &c) == 5); // NULL opener does not become the owner
+    c.op = ClipClose;
+    CHECK(!clip_request(0, &c));
+    c.op = ClipOpen;
+    c.a = 1;
+    CHECK(!clip_request(0, &c));
+    c.op = ClipEmpty;
+    CHECK(!clip_request(0, &c));
+    c.op = ClipPut;
+    c.n = 2;
+    CHECK(clip_request(0, &c) == 87); // no terminator
+    c.n = 4;
+    CHECK(!clip_request(0, &c));
+    release_all(0);
+    c.op = ClipOpen;
+    CHECK(!clip_request(1, &c));
+    c = (Message){.op = ClipRead, .n = FileBytes};
+    CHECK(!clip_request(1, &c) && c.n == 4 && c.data[0] == 0xe5 && c.data[1] == 0x65);
+    c.op = ClipEmpty;
+    CHECK(!clip_request(1, &c) && !clip.length);
     quit(0);
 }

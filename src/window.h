@@ -256,6 +256,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         window.destroying = 1;
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
+        clipboard_window_gone();
         window.shown = window.dc = window.destroying = 0;
         window.hwnd = 0;
         return 1;

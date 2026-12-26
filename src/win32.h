@@ -78,6 +78,9 @@ static void gateway(void) {
         else
             reg[0] = invoke(id, a[0], a[1], a[2], a[3], a[4]);
         break;
+    case ClipboardCall:
+        reg[0] = clipboard_api(id, a, window.hwnd);
+        break;
     case WindowCall:
         reg[0] = window_api(id, a);
         break;

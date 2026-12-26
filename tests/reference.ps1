@@ -1,5 +1,5 @@
 # Standalone Windows reference only. Use disposable, authorized CI machines.
-param([switch]$SmokeOnly)
+param([switch]$SmokeOnly, [switch]$DisposableClipboard)
 $ErrorActionPreference = 'Stop'
 $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $guest = switch ($arch) { 'X64' {'x86_64'} 'Arm64' {'aarch64'} default {throw $arch} }
@@ -93,3 +93,6 @@ foreach ($opt in '0','z','file','nls','tls','gui','alloc') {
     }
 }
 ./tests/session/reference.ps1 -Guest $guest
+if ($DisposableClipboard) {
+    ./tests/session/reference.ps1 -Guest $guest -Suite clip
+}

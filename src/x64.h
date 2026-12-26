@@ -30,7 +30,7 @@ static Operand modrm(unsigned byte, unsigned rex) {
     return dst;
 }
 static void setreg(unsigned id, unsigned w, u64 x) {
-    reg[id] = (w == 1 ? (reg[id] & ~255ul) : 0) | (x & mask(w));
+    reg[id] = (w < 4 ? (reg[id] & ~mask(w)) : 0) | (x & mask(w));
 }
 static void put(Operand dst, unsigned w, u64 x) {
     if (dst.memory)
@@ -57,7 +57,8 @@ static void step_x64(void) {
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
-    if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85)))
+    if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
+                             op != 0x8b && op != 0x3b && op != 0x39 && op != 0xc7)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -141,7 +142,7 @@ static void step_x64(void) {
             fail("unsupported GS register form", op);
         dst.addr += TEB;
     }
-    if (word && op != 0x85 && ext != 7)
+    if (word && (op == 0x81 || op == 0x83) && ext != 7)
         fail("unsupported x64 word operation", op);
     if (op == 0x157 || op == 0x111) {
         if (dst.rip)

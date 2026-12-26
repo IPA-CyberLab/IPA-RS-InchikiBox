@@ -1,5 +1,6 @@
 # Same ISA on each native Windows runner. Files are created only in a fresh directory.
-param([Parameter(Mandatory)][string]$Guest)
+param([Parameter(Mandatory)][string]$Guest, [ValidateSet("session","clip")][string]$Suite="session")
+$folder = Join-Path "$PSScriptRoot/.." $Suite
 $ErrorActionPreference = 'Stop'
 $rules = @()
 $children = @()
@@ -8,9 +9,9 @@ $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-session-')
 try {
     foreach ($role in 'writer','reader') {
         $name = "$Guest-$role.exe"
-        $path = (Resolve-Path "$PSScriptRoot/$name").Path
+        $path = (Resolve-Path "$folder/$name").Path
         $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ((Get-Content "$PSScriptRoot/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
+        if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
         foreach ($direction in 'Outbound','Inbound') {
             $rule = New-NetFirewallRule -DisplayName "Inchiki CI $direction $name" -Direction $direction -Program $path -Action Block -Profile Any
             $rules += $rule
@@ -26,9 +27,11 @@ try {
         if (!$p.WaitForExit(6000)) { throw 'event timeout' }
         if ($p.ExitCode -ne 0) { throw "session failure at step $($p.ExitCode)" }
     }
-    $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '連絡.bin'))
-    if ([Convert]::ToHexString($bytes) -ne 'E5652C67') { throw 'session file data' }
-    Write-Host "$Guest shared session passed"
+    if ($Suite -eq "session") {
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '連絡.bin'))
+        if ([Convert]::ToHexString($bytes) -ne 'E5652C67') { throw 'session file data' }
+    }
+    Write-Host "$Guest $Suite pair passed"
 } finally {
     foreach ($p in $children) {
         if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }

@@ -21,6 +21,22 @@ void boot(void) {
     exe.modes[0] = R | X;
     arm = 1;
     pc = exe.va;
+    reg[9] = STACK;
+    reg[0] = STACK + 16;
+    reg[8] = 2;
+    save(STACK + 2, 2, 0x8a9e);
+    encode(exe.bytes, 4, 0x7868692a);     // ldrh w10,[x9,x8]
+    encode(exe.bytes + 4, 4, 0x7828680a); // strh w10,[x0,x8]
+    step_arm();
+    step_arm();
+    CHECK(reg[10] == 0x8a9e && load(STACK + 18, 2) == 0x8a9e);
+    pc = exe.va;
+    reg[8] = 0xffffffff;
+    reg[9] = STACK + 4;
+    encode(exe.bytes, 4, 0x7868d92a); // ldrh w10,[x9,w8,sxtw #1]
+    step_arm();
+    CHECK(reg[10] == 0x8a9e);
+    pc = exe.va;
     reg[20] = 0x1234abcd;
     encode(exe.bytes, 4, 0x92400e88); // and x8,x20,#15
     step_arm();
@@ -119,6 +135,19 @@ void boot(void) {
     CHECK(reg[30] == exe.va + 4 && pc == exe.va + 12);
     arm = 0;
     pc = exe.va;
+    reg[8] = 0x123456789abc65e5ul;
+    reg[0] = reg[2] = STACK;
+    reg[1] = 2;
+    encode(exe.bytes, 5, 0x0804894466ul);      // mov word ptr [rax+rcx],r8w
+    encode(exe.bytes + 5, 5, 0x11043b4466ul);  // cmp r8w,[rcx+rdx]
+    encode(exe.bytes + 10, 5, 0x08048b4466ul); // mov r8w,[rax+rcx]
+    step_x64();
+    step_x64();
+    CHECK(zero && load(STACK + 2, 2) == 0x65e5);
+    save(STACK + 2, 2, 0x672c);
+    step_x64();
+    CHECK(reg[8] == 0x123456789abc672cul);
+    pc = exe.va;
     reg[7] = STACK;
     save(STACK + 21, 4, 0x12345678);
     encode(exe.bytes, 4, 0xe51647c6); // mov byte ptr [rdi+22],0xe5
@@ -136,6 +165,7 @@ void boot(void) {
     CHECK(zero && !carry);
     pc = exe.va;
     reg[5] = 123;
+    reg[8] = 0xffffffff0000002aul; // untaken CMOVNE r8d,ebp also clears the high half
     encode(exe.bytes, 4, 0xc5450f44);
     step_x64();
     CHECK(reg[8] == 42);

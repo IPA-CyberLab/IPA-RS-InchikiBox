@@ -36,7 +36,7 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
     off = addr - HEAP_BASE;
     if (off < HeapBytes) {
         Block *b = containing(off);
-        if (!b || (mode & X) || n > b->span - (off - b->offset))
+        if (!b || (mode & X) || (b->owned && (mode & W)) || n > b->span - (off - b->offset))
             fail("heap bounds", addr);
         return pool + off;
     }

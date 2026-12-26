@@ -85,3 +85,5 @@ rmdir "$dir"
 - 切断中の画像を取得するには `build/seat snapshot "$dir" >build/latest.ppm` を使います。`build/seat attach "$dir"` は 2 バイトのキー入力と P6 出力用です。
 
 制御ソケットは Linux のローカル用です。接続は同時に 1 個まで。異なる顧客の認証、資源分離、遠隔プロトコルの暗号化は提供しません。ネットワークへ直接公開しないでください。
+
+[クリップボード試験](tests/clip) は `tests/shared` で両方向を確認できます。Windows では試験用のデスクトップの**クリップボードを消去**します。使い捨ての比較機に限り、`./tests/reference.ps1 -DisposableClipboard` を使ってください。通常の参照試験はクリップボードを変更しません。

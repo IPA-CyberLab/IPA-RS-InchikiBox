@@ -20,6 +20,14 @@ enum {
     Signal,
     Reset,
     Wait,
+    ClipOpen,
+    ClipClose,
+    ClipEmpty,
+    ClipPut,
+    ClipRead,
+    ClipAvailable,
+    ClipSequence,
+    ClipWindowGone,
     Rectangle,
     Pixel,
     Present,
@@ -32,6 +40,7 @@ typedef struct {
     u32 a, b, c, error;
     u8 data[FileBytes];
 } Message;
+#include "clipboard.h"
 typedef struct {
     u16 ch[NameUnits];
 } Name;
@@ -110,6 +119,7 @@ static void release(Handle *o) {
     o->event = 0;
 }
 static void release_all(unsigned owner) {
+    clip_release(owner);
     waiting[owner] = 0;
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
@@ -233,6 +243,12 @@ static int consume(Event *e) {
 }
 // Returns zero only when reply delivery is deferred to the broker wait loop.
 static int object_request(unsigned owner, Message *msg, u64 now) {
+    if (msg->op >= ClipOpen && msg->op <= ClipWindowGone) {
+        u32 status = clip_request(owner, msg);
+        if (status)
+            msg->error = status;
+        return 1;
+    }
     if (msg->op == OpenDisk || msg->op == OpenEvent) {
         object_open(owner, msg);
         return 1;

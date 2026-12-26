@@ -1,6 +1,15 @@
 // The import owner is part of the API identity. All dispatchers must opt in.
 enum { Custom, Kernel32, User32, Gdi32 };
-enum { StreamCall, EventCall, LanguageCall, ThreadCall, WindowCall, HeapCall, VirtualCall };
+enum {
+    StreamCall,
+    EventCall,
+    LanguageCall,
+    ThreadCall,
+    WindowCall,
+    HeapCall,
+    VirtualCall,
+    ClipboardCall
+};
 enum {
 #define SERVICE(name, module, count, group) Api##name,
 #include "services.def"
