@@ -1,101 +1,191 @@
 static u64 fetch(unsigned n) {
-    u64 x=decode(access_at(pc,n,X),n);
-    pc+=n;
+    u64 x = decode(access_at(pc, n, X), n);
+    pc += n;
     return x;
 }
-typedef struct { unsigned id; int memory,rip; u64 addr; } Operand;
-static Operand modrm(unsigned byte,unsigned rex) {
-    unsigned mod=byte>>6, rm=byte&7, id=rm+8*(rex&1);
-    Operand dst={id,mod!=3,0,0};
-    if(mod==3) return dst;
-    if(rm==4) {
-        unsigned sib=fetch(1), index=((sib>>3)&7)+4*(rex&2);
-        if(index!=4) dst.addr=reg[index]<<(sib>>6);
-        rm=sib&7; id=rm+8*(rex&1);
-    } else if(!mod && rm==5) dst.rip=1;
-    if(mod || rm!=5) dst.addr+=reg[id];
-    if(mod==1) dst.addr+=sext(fetch(1),8);
-    if(mod==2 || (!mod && rm==5)) dst.addr+=sext(fetch(4),32);
+typedef struct {
+    unsigned id;
+    int memory, rip;
+    u64 addr;
+} Operand;
+static Operand modrm(unsigned byte, unsigned rex) {
+    unsigned mod = byte >> 6, rm = byte & 7, id = rm + 8 * (rex & 1);
+    Operand dst = {id, mod != 3, 0, 0};
+    if (mod == 3)
+        return dst;
+    if (rm == 4) {
+        unsigned sib = fetch(1), index = ((sib >> 3) & 7) + 4 * (rex & 2);
+        if (index != 4)
+            dst.addr = reg[index] << (sib >> 6);
+        rm = sib & 7;
+        id = rm + 8 * (rex & 1);
+    } else if (!mod && rm == 5)
+        dst.rip = 1;
+    if (mod || rm != 5)
+        dst.addr += reg[id];
+    if (mod == 1)
+        dst.addr += sext(fetch(1), 8);
+    if (mod == 2 || (!mod && rm == 5))
+        dst.addr += sext(fetch(4), 32);
     return dst;
 }
-static void setreg(unsigned id,unsigned w,u64 x) {
-    reg[id]=(w==1?(reg[id]&~255ul):0)|(x&mask(w));
+static void setreg(unsigned id, unsigned w, u64 x) {
+    reg[id] = (w == 1 ? (reg[id] & ~255ul) : 0) | (x & mask(w));
 }
-static void put(Operand dst,unsigned w,u64 x) {
-    if(dst.memory) save(dst.addr,w,x);
-    else setreg(dst.id,w,x);
+static void put(Operand dst, unsigned w, u64 x) {
+    if (dst.memory)
+        save(dst.addr, w, x);
+    else
+        setreg(dst.id, w, x);
 }
-static void push(u64 x) { reg[4]-=8; save(reg[4],8,x); }
+static void push(u64 x) {
+    reg[4] -= 8;
+    save(reg[4], 8, x);
+}
 static void step_x64(void) {
-    unsigned op=fetch(1),rex=0;
-    if(op>=0x40 && op<=0x4f) { rex=op; op=fetch(1); }
-    unsigned w=(rex&8)?8:4, id=(op&7)+(rex&1)*8;
-    if(op>=0x50 && op<=0x57) { push(reg[id]); return; }
-    if(op>=0x58 && op<=0x5f) {
-        u64 x=load(reg[4],8); reg[4]+=8; reg[id]=x; return;
+    unsigned op = fetch(1), rex = 0;
+    if (op >= 0x40 && op <= 0x4f) {
+        rex = op;
+        op = fetch(1);
     }
-    if(op>=0xb8 && op<=0xbf) { reg[id]=fetch(w); return; }
-    if(op==0xc3) { pc=load(reg[4],8); reg[4]+=8; return; }
-    if(op==0x0f) op=256+fetch(1);
-    if((op&~15u)==0x70 || (op&~15u)==0x180 || op==0xeb || op==0xe9 || op==0xe8) {
-        int short_form=op==0xeb || (op&~15u)==0x70;
-        u64 disp=short_form?sext(fetch(1),8):sext(fetch(4),32);
-        if(op==0xe8) push(pc);
-        if(op==0xeb || op==0xe9 || op==0xe8 || condition(op&15)) pc+=disp;
+    unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
+    if (op >= 0x50 && op <= 0x57) {
+        push(reg[id]);
         return;
     }
-    if(op==0xa8) {
-        arithmetic(reg[0]&fetch(1),0,1,0,1); return;
+    if (op >= 0x58 && op <= 0x5f) {
+        u64 x = load(reg[4], 8);
+        reg[4] += 8;
+        reg[id] = x;
+        return;
     }
-    unsigned byte=fetch(1), ext=(byte>>3)&7, src=ext+2*(rex&4);
-    Operand dst=modrm(byte,rex);
-    int setcc=(op&~15u)==0x190;
-    if(op==0x80 || op==0x88 || op==0x8a || setcc) w=1;
-    if(!rex && ((w==1 || op==0x1b6) && !dst.memory && dst.id>=4))
-        fail("unsupported high byte",op);
-    if(!rex && (op==0x88 || op==0x8a) && src>=4) fail("high byte source",op);
-    if(op==0xff && ext==2) w=8;
-    u64 rhs=reg[src];
-    int group=op==0x80 || op==0x81 || op==0x83;
-    if(op==0x80 || op==0x83) rhs=sext(fetch(1),8);
-    if(op==0x81 || op==0xc7) rhs=sext(fetch(4),32);
-    if(dst.rip) dst.addr+=pc;
-    if(setcc) { put(dst,w,condition(op&15)); return; }
-    if(op==0x89 || op==0x88 || (op==0xc7 && !ext)) { put(dst,w,rhs); return; }
-    if(op==0x8d && dst.memory) { setreg(src,w,dst.addr); return; }
-    unsigned width=op==0x1b6?1:w;
-    u64 lhs=dst.memory?load(dst.addr,width):reg[dst.id]&mask(width);
-    if(op==0x8b || op==0x8a || op==0x1b6) { setreg(src,w,lhs); return; }
-    if(op==0xff && ext==2) { push(pc); pc=lhs; return; }
-    if(op==0xff && ext<=1) {
-        int old=carry;
-        put(dst,w,arithmetic(lhs,1,w,ext,1)); carry=old; return;
+    if (op >= 0xb8 && op <= 0xbf) {
+        reg[id] = fetch(w);
+        return;
     }
-    if(op==0xf7 && ext==6 && w==4) {
-        u64 dividend=(reg[2]<<32)|(u32)reg[0];
-        if(!lhs || dividend/lhs>0xffffffff) fail("x64 divide exception",lhs);
-        reg[0]=dividend/lhs; reg[2]=dividend%lhs; return;
+    if (op == 0xc3) {
+        pc = load(reg[4], 8);
+        reg[4] += 8;
+        return;
     }
-    if(op==0x03 || op==0x2b || op==0x3b) {
-        u64 x=lhs; lhs=rhs; rhs=x; dst=(Operand){src,0,0,0};
+    if (op == 0x0f)
+        op = 256 + fetch(1);
+    if ((op & ~15u) == 0x70 || (op & ~15u) == 0x180 || op == 0xeb || op == 0xe9 || op == 0xe8) {
+        int short_form = op == 0xeb || (op & ~15u) == 0x70;
+        u64 disp = short_form ? sext(fetch(1), 8) : sext(fetch(4), 32);
+        if (op == 0xe8)
+            push(pc);
+        if (op == 0xeb || op == 0xe9 || op == 0xe8 || condition(op & 15))
+            pc += disp;
+        return;
+    }
+    if (op == 0xa8) {
+        arithmetic(reg[0] & fetch(1), 0, 1, 0, 1);
+        return;
+    }
+    unsigned byte = fetch(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
+    Operand dst = modrm(byte, rex);
+    int setcc = (op & ~15u) == 0x190;
+    if (op == 0x80 || op == 0x88 || op == 0x8a || setcc)
+        w = 1;
+    if (!rex && ((w == 1 || op == 0x1b6) && !dst.memory && dst.id >= 4))
+        fail("unsupported high byte", op);
+    if (!rex && (op == 0x88 || op == 0x8a) && src >= 4)
+        fail("high byte source", op);
+    if (op == 0xff && ext == 2)
+        w = 8;
+    u64 rhs = reg[src];
+    int group = op == 0x80 || op == 0x81 || op == 0x83;
+    if (op == 0x80 || op == 0x83)
+        rhs = sext(fetch(1), 8);
+    if (op == 0x81 || op == 0xc7)
+        rhs = sext(fetch(4), 32);
+    if (dst.rip)
+        dst.addr += pc;
+    if (setcc) {
+        put(dst, w, condition(op & 15));
+        return;
+    }
+    if (op == 0x89 || op == 0x88 || (op == 0xc7 && !ext)) {
+        put(dst, w, rhs);
+        return;
+    }
+    if (op == 0x8d && dst.memory) {
+        setreg(src, w, dst.addr);
+        return;
+    }
+    unsigned width = op == 0x1b6 ? 1 : w;
+    u64 lhs = dst.memory ? load(dst.addr, width) : reg[dst.id] & mask(width);
+    if (op == 0x8b || op == 0x8a || op == 0x1b6) {
+        setreg(src, w, lhs);
+        return;
+    }
+    if (op == 0xff && ext == 2) {
+        push(pc);
+        pc = lhs;
+        return;
+    }
+    if (op == 0xff && ext <= 1) {
+        int old = carry;
+        put(dst, w, arithmetic(lhs, 1, w, ext, 1));
+        carry = old;
+        return;
+    }
+    if (op == 0xf7 && ext == 6 && w == 4) {
+        u64 dividend = (reg[2] << 32) | (u32)reg[0];
+        if (!lhs || dividend / lhs > 0xffffffff)
+            fail("x64 divide exception", lhs);
+        reg[0] = dividend / lhs;
+        reg[2] = dividend % lhs;
+        return;
+    }
+    if (op == 0x03 || op == 0x2b || op == 0x3b) {
+        u64 x = lhs;
+        lhs = rhs;
+        rhs = x;
+        dst = (Operand){src, 0, 0, 0};
     }
     unsigned kind;
-    if(group) kind=ext;
-    else switch(op) {
-    case 0x01:case 0x03: kind=0; break;
-    case 0x85: kind=4; break;
-    case 0x29:case 0x2b: kind=5; break;
-    case 0x31: kind=6; break;
-    case 0x39:case 0x3b: kind=7; break;
-    default: fail("unsupported x64 instruction",op);
-    }
+    if (group)
+        kind = ext;
+    else
+        switch (op) {
+        case 0x01:
+        case 0x03:
+            kind = 0;
+            break;
+        case 0x85:
+            kind = 4;
+            break;
+        case 0x29:
+        case 0x2b:
+            kind = 5;
+            break;
+        case 0x31:
+            kind = 6;
+            break;
+        case 0x39:
+        case 0x3b:
+            kind = 7;
+            break;
+        default:
+            fail("unsupported x64 instruction", op);
+        }
     u64 result;
-    switch(kind) {
-    case 0:case 5:case 7: result=arithmetic(lhs,rhs,w,kind!=0,1); break;
-    case 1:case 4:case 6:
-        result=arithmetic(kind==1?lhs|rhs:kind==4?lhs&rhs:lhs^rhs,0,w,0,1);
+    switch (kind) {
+    case 0:
+    case 5:
+    case 7:
+        result = arithmetic(lhs, rhs, w, kind != 0, 1);
         break;
-    default: fail("unsupported x64 ALU",kind);
+    case 1:
+    case 4:
+    case 6:
+        result = arithmetic(kind == 1 ? lhs | rhs : kind == 4 ? lhs & rhs : lhs ^ rhs, 0, w, 0, 1);
+        break;
+    default:
+        fail("unsupported x64 ALU", kind);
     }
-    if(kind!=7 && op!=0x85) put(dst,w,result);
+    if (kind != 7 && op != 0x85)
+        put(dst, w, result);
 }

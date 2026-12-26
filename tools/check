@@ -15,3 +15,4 @@ for guest in x86_64 aarch64; do
 done
 tests/negative
 timeout 20 tests/interop
+timeout 20 tests/isolation

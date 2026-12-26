@@ -1,79 +1,119 @@
 // A64 register 31 is ZR unless the instruction explicitly permits SP.
-static u64 zr(unsigned i) { return i==31?0:reg[i]; }
+static u64 zr(unsigned i) {
+    return i == 31 ? 0 : reg[i];
+}
 static void step_arm(void) {
-    if(pc&3) fail("unaligned A64 PC",pc);
-    u32 op=decode(access_at(pc,4,X),4);
-    u64 here=pc;
-    pc+=4;
-    unsigned d=op&31,n=(op>>5)&31,m=(op>>16)&31,t=(op>>10)&31;
-    unsigned w=op>>31?8:4;
-    u64 a=zr(n),b=zr(m),result;
-    int sp=0;
-    if((op&0xfc000000)==0x14000000) {
-        pc=here+sext(op,26)*4; return;
-    } else if((op&0xfffffc1f)==0xd63f0000) {
-        reg[30]=pc; pc=a; return;
-    } else if((op&0xfffffc1f)==0xd65f0000) {
-        pc=a; return;
-    } else if((op&0xff000010)==0x54000000) {
-        if(condition(op&15)) pc=here+sext(op>>5,19)*4;
+    if (pc & 3)
+        fail("unaligned A64 PC", pc);
+    u32 op = decode(access_at(pc, 4, X), 4);
+    u64 here = pc;
+    pc += 4;
+    unsigned d = op & 31, n = (op >> 5) & 31, m = (op >> 16) & 31, t = (op >> 10) & 31;
+    unsigned w = op >> 31 ? 8 : 4;
+    u64 a = zr(n), b = zr(m), result;
+    int sp = 0;
+    if ((op & 0xfc000000) == 0x14000000) {
+        pc = here + sext(op, 26) * 4;
         return;
-    } else if((op&0x7e000000)==0x34000000) {
-        if(!!(zr(d)&mask(w))==((op>>24)&1)) pc=here+sext(op>>5,19)*4;
+    } else if ((op & 0xfffffc1f) == 0xd63f0000) {
+        reg[30] = pc;
+        pc = a;
         return;
-    } else if((op&0x7e000000)==0x36000000) {
-        if(((zr(d)>>(m+((op>>26)&32)))&1)==((op>>24)&1))
-            pc=here+sext(op>>5,14)*4;
+    } else if ((op & 0xfffffc1f) == 0xd65f0000) {
+        pc = a;
         return;
-    } else if((op&0x9f000000)==0x90000000) {
-        result=(here&~4095ul)+sext((((op>>5)&0x7ffff)<<2)|((op>>29)&3),21)*4096;
-    } else if((op&0x3f800000)==0x39000000 || (op&0xffa0dC00)==0x38204800 ||
-              (op&0xffe00c00)==0x38400400) {
-        unsigned bytes=1u<<(op>>30);
-        u64 addr=reg[n];
-        int post=!(op&(1<<24)) && !(op&(1<<21));
-        if(op&(1<<24)) addr+=bytes*((op>>10)&4095);
-        else if(!post) addr+=(op&0x2000)?b:(u32)b;
-        if(post && n==d && n!=31) fail("A64 writeback overlap",op);
-        if(op&(1<<22)) {
-            u64 x=load(addr,bytes);
-            if(d!=31) reg[d]=x;
-        } else save(addr,bytes,zr(d));
-        if(post) reg[n]+=sext(op>>12,9);
+    } else if ((op & 0xff000010) == 0x54000000) {
+        if (condition(op & 15))
+            pc = here + sext(op >> 5, 19) * 4;
         return;
-    } else if((op&0xffc00000)==0xa9000000) {
-        u64 addr=reg[n]+8*sext(op>>15,7);
-        save(addr,8,zr(d)); save(addr+8,8,zr(t)); return;
-    } else if((op&0x1f800000)==0x11000000 || (op&0x1fe0fc00)==0x0b000000 ||
-              (op&0x9fe0fc00)==0x8b204000) {
-        int flags=(op>>29)&1;
-        if(op&(1<<28)) {
-            a=reg[n]; b=((op>>10)&4095ul)<<((op&(1<<22))?12:0); sp=!flags;
-        } else if(op&(1<<21)) {
-            a=reg[n]; b=(u32)b; sp=!flags;
+    } else if ((op & 0x7e000000) == 0x34000000) {
+        if (!!(zr(d) & mask(w)) == ((op >> 24) & 1))
+            pc = here + sext(op >> 5, 19) * 4;
+        return;
+    } else if ((op & 0x7e000000) == 0x36000000) {
+        if (((zr(d) >> (m + ((op >> 26) & 32))) & 1) == ((op >> 24) & 1))
+            pc = here + sext(op >> 5, 14) * 4;
+        return;
+    } else if ((op & 0x9f000000) == 0x90000000) {
+        result =
+            (here & ~4095ul) + sext((((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3), 21) * 4096;
+    } else if ((op & 0x3f800000) == 0x39000000 || (op & 0xffa0dC00) == 0x38204800 ||
+               (op & 0xffe00c00) == 0x38400400) {
+        unsigned bytes = 1u << (op >> 30);
+        u64 addr = reg[n];
+        int post = !(op & (1 << 24)) && !(op & (1 << 21));
+        if (op & (1 << 24))
+            addr += bytes * ((op >> 10) & 4095);
+        else if (!post)
+            addr += (op & 0x2000) ? b : (u32)b;
+        if (post && n == d && n != 31)
+            fail("A64 writeback overlap", op);
+        if (op & (1 << 22)) {
+            u64 x = load(addr, bytes);
+            if (d != 31)
+                reg[d] = x;
+        } else
+            save(addr, bytes, zr(d));
+        if (post)
+            reg[n] += sext(op >> 12, 9);
+        return;
+    } else if ((op & 0xffe00c00) == 0xf8000c00) {
+        if (n == d && n != 31)
+            fail("A64 writeback overlap", op);
+        u64 addr = reg[n] + sext(op >> 12, 9);
+        save(addr, 8, zr(d));
+        reg[n] = addr;
+        return;
+    } else if ((op & 0xffc00000) == 0xa9000000) {
+        u64 addr = reg[n] + 8 * sext(op >> 15, 7);
+        save(addr, 8, zr(d));
+        save(addr + 8, 8, zr(t));
+        return;
+    } else if ((op & 0x1f800000) == 0x11000000 || (op & 0x1fe0fc00) == 0x0b000000 ||
+               (op & 0x9fe0fc00) == 0x8b204000) {
+        int flags = (op >> 29) & 1;
+        if (op & (1 << 28)) {
+            a = reg[n];
+            b = ((op >> 10) & 4095ul) << ((op & (1 << 22)) ? 12 : 0);
+            sp = !flags;
+        } else if (op & (1 << 21)) {
+            a = reg[n];
+            b = (u32)b;
+            sp = !flags;
         }
-        result=arithmetic(a,b,w,(op>>30)&1,flags);
-    } else if((op&0x1f800000)==0x12800000) {
-        unsigned shift=((op>>21)&3)*16, kind=(op>>29)&3;
-        if(shift>=w*8 || kind==1) fail("invalid move-wide",op);
-        result=((op>>5)&65535ul)<<shift;
-        if(!kind) result=~result;
-        if(kind==3) result|=zr(d)&~(65535ul<<shift);
-    } else if((op&0x7fe0fc00)==0x2a000000) result=a|b;
-    else if((op&0xffc00000)==0x32000000) {
+        result = arithmetic(a, b, w, (op >> 30) & 1, flags);
+    } else if ((op & 0x1f800000) == 0x12800000) {
+        unsigned shift = ((op >> 21) & 3) * 16, kind = (op >> 29) & 3;
+        if (shift >= w * 8 || kind == 1)
+            fail("invalid move-wide", op);
+        result = ((op >> 5) & 65535ul) << shift;
+        if (!kind)
+            result = ~result;
+        if (kind == 3)
+            result |= zr(d) & ~(65535ul << shift);
+    } else if ((op & 0x7fe0fc00) == 0x2a000000)
+        result = a | b;
+    else if ((op & 0xffc00000) == 0x32000000) {
         // ORR W immediate, 32-bit element (no replication).
-        unsigned ones=(op>>10)&63;
-        if(ones>=31) fail("unsupported logical immediate",op);
-        unsigned rotate=m;
-        u32 bits=(2u<<ones)-1;
-        result=a|(bits>>rotate)|(bits<<((-rotate)&31));
-        sp=1;
-    } else if((op&0xffe00c00)==0x1a800400)
-        result=condition((op>>12)&15)?a:b+1;
-    else if((op&0xffe0fc00)==0x1ac00800) result=(u32)b?(u32)a/(u32)b:0;
-    else if((op&0xffe00000)==0x1b000000) result=zr(t)+((op&32768)?-a*b:a*b);
-    else if((op&0xffe0fc00)==0x9ba07c00) result=(u64)(u32)a*(u32)b;
-    else if((op&0xffc0fc00)==0xd340fc00) result=a>>((op>>16)&63);
-    else fail("unsupported A64 instruction",op);
-    if(d!=31 || sp) reg[d]=result&mask(w);
+        unsigned ones = (op >> 10) & 63;
+        if (ones >= 31)
+            fail("unsupported logical immediate", op);
+        unsigned rotate = m;
+        u32 bits = (2u << ones) - 1;
+        result = a | (bits >> rotate) | (bits << ((-rotate) & 31));
+        sp = 1;
+    } else if ((op & 0xffe00c00) == 0x1a800400)
+        result = condition((op >> 12) & 15) ? a : b + 1;
+    else if ((op & 0xffe0fc00) == 0x1ac00800)
+        result = (u32)b ? (u32)a / (u32)b : 0;
+    else if ((op & 0xffe00000) == 0x1b000000)
+        result = zr(t) + ((op & 32768) ? -a * b : a * b);
+    else if ((op & 0xffe0fc00) == 0x9ba07c00)
+        result = (u64)(u32)a * (u32)b;
+    else if ((op & 0xffc0fc00) == 0xd340fc00)
+        result = a >> ((op >> 16) & 63);
+    else
+        fail("unsupported A64 instruction", op);
+    if (d != 31 || sp)
+        reg[d] = result & mask(w);
 }

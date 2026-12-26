@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# A decoy descriptor outside the broker protocol remains inaccessible.
+exec 999>"$tmp/decoy"
+pids=()
+for i in {1..8}; do
+    arch=x86_64
+    if ((i%2)); then arch=aarch64; fi
+    (
+        rc=0
+        printf %d "$i" | build/inchiki "tests/pe/$arch-Oz.exe" >"$tmp/$i" || rc=$?
+        [[ $rc == $((48+i)) ]]
+        printf %d "$((48+i))" | cmp - "$tmp/$i"
+    ) &
+    pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+[[ ! -s $tmp/decoy ]]

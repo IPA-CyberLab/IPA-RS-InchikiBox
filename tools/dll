@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+for arch in x86_64 aarch64; do
+    out=build/dll/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe ]]
+    for src in client math; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/dll/$src.c -o "$out/$src.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/kernel32.def -l "$out/kernel.lib"
+    lld-link /nodefaultlib /dll /noentry /timestamp:0 /out:"$out/math.dll" "$out/math.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" "$out"/{client.obj,math.lib,kernel.lib}
+done
+(cd build/dll && sha256sum */*.exe */*.dll >SHA256SUMS)
+cmp tests/dll/SHA256SUMS build/dll/SHA256SUMS

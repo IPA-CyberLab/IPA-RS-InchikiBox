@@ -20,7 +20,7 @@ x=tests/pe/x86_64-Oz.exe
 a=tests/pe/aarch64-Oz.exe
 exchange "$x" "$a"
 exchange "$a" "$x"
-# Keep stdin open until the broker has consumed the first byte.
+# Split a pipe write across a scheduling delay.
 coproc SHORT { build/inchiki "$x"; }
 pid=$SHORT_PID
 in=${SHORT[1]}; out=${SHORT[0]}
@@ -32,3 +32,20 @@ cat <&"$out" >"$tmp/short"
 printf 198 | cmp - "$tmp/short"
 rc=0; wait "$pid" || rc=$?
 [[ $rc == 198 ]]
+(cd tests/dll && sha256sum -c SHA256SUMS)
+for arch in aarch64 x86_64; do
+    other=aarch64
+    if [[ $arch == aarch64 ]]; then other=x86_64; fi
+    app=tests/dll/$arch/client.exe
+    rc=0
+    build/inchiki "$app" "tests/dll/$arch/math.dll" || rc=$?
+    [[ $rc == 98 ]]
+    rc=0
+    build/inchiki "$app" "tests/dll/$other/math.dll" 2>"$tmp/error" || rc=$?
+    [[ $rc == 255 ]]
+    grep -q 'DLL Machine mismatch' "$tmp/error"
+    rc=0
+    build/inchiki "$app" 2>"$tmp/error" || rc=$?
+    [[ $rc == 255 ]]
+    grep -q 'unsupported DLL' "$tmp/error"
+done
