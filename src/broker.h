@@ -1,4 +1,6 @@
 #include "session.h"
+#include "encoding.h"
+enum { ThreadLimit = 8 };
 typedef struct {
     int request[2], reply[2];
     long pid;
@@ -31,9 +33,9 @@ static int packet(int op, int fd, Message *m, int reply) {
     int payload =
         reply ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue)
               : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-                 (m->op >= CreateKey && m->op <= FlushKey) || m->op == PaintText ||
-                 m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-                 m->op == OpenDisk || m->op == OpenEvent);
+                 m->op == WaitBatch || (m->op >= CreateKey && m->op <= FlushKey) ||
+                 m->op == PaintText || m->op == MeasureText || m->op == ClipPut ||
+                 m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -121,6 +123,38 @@ static void respond(Channel *c) {
         fail("IPC reply", 0);
     c->pending.op = 0;
 }
+// One IPC channel per PE. The interpreter sends the event handles and
+// absolute deadlines of all its sleeping threads in a single request.
+static void service_waiters(unsigned owner, u64 *limit) {
+    Channel *channel = &channels[owner];
+    Message *m = &channel->pending;
+    u64 now = monotonic();
+    u32 awake = 0, timeouts = 0, invalid = 0;
+    for (unsigned j = 0; j < m->n; j += 16) {
+        u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        Handle *h = id ? lookup(owner, id) : 0;
+        int bad = id && (!h || !h->event);
+        int ready = id && !bad && consume(h->event);
+        if (bad || ready || now >= until) {
+            u32 bit = 1u << (j / 16);
+            awake |= bit;
+            if (bad)
+                invalid |= bit;
+            else if (!ready)
+                timeouts |= bit;
+            continue;
+        }
+        if (until < *limit)
+            *limit = until;
+    }
+    if (m->a || awake) {
+        m->value = awake;
+        m->b = timeouts;
+        m->c = invalid;
+        m->n = 0;
+        respond(channel);
+    }
+}
 // EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
 // process can have the clipboard open, hence at most one blocked sender.
 static struct {
@@ -143,6 +177,18 @@ static void handle_request(unsigned i) {
     if (!m->op || m->op > Key || m->n + 1 > c->budget)
         fail("IPC request", m->op);
     c->budget -= m->n + 1;
+    if (m->op == Timestamp) {
+        if (m->n)
+            fail("clock packet", i);
+        m->value = monotonic();
+        respond(c);
+        return;
+    }
+    if (m->op == WaitBatch) {
+        if (!m->n || m->n > ThreadLimit * 16 || m->n % 16 || m->a > 1)
+            fail("invalid thread wait packet", i);
+        return;
+    }
     if (m->op == Key) {
         if (m->n)
             fail("invalid message wait", i);
@@ -225,6 +271,8 @@ static _Noreturn void broker(void) {
         u64 limit = ~0ul;
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];
+            if (c->pending.op == WaitBatch)
+                service_waiters(i, &limit);
             if (waiting[i]) {
                 int ready = consume(waiting[i]);
                 if (ready || deadline[i] <= monotonic()) {

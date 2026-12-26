@@ -33,7 +33,8 @@ static u64 call_window(u32 message, u64 wp, u64 lp) {
     u64 saved[32], saved_pc = pc, saved_fault = fault_pc;
     memcpy(saved, reg, sizeof reg);
     u64 sp = reg[arm ? 31 : 4];
-    if (sp < STACK + 256 || sp > STACK + StackSize)
+    u64 base = STACK_AT(running);
+    if (sp < base + 256 || sp > base + StackSize)
         fail("window stack", sp);
     sp = (sp - 128) & ~15ul;
     if (arm) {

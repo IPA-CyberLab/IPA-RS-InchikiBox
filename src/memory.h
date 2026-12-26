@@ -2,11 +2,18 @@
 enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize = 65536 };
 #define STACK 0x700000000000ul
 #define GATE 0x710000000000ul
-#define TEB (STACK + 0x20000ul)
-#define PEB (TEB + 0x2000ul)
+#define MAIN_TEB (STACK + 0x20000ul)
+#define AUX_STACK (STACK + 0x2000000ul)
+#define STRIDE 0x20000ul
+#define STACK_AT(i) ((i) ? AUX_STACK + ((i) - 1ul) * STRIDE : STACK)
+#define TEB_AT(i) ((i) ? STACK_AT(i) + StackSize : MAIN_TEB)
+#define TEB TEB_AT(running)
+#define PEB (MAIN_TEB + 0x2000ul)
 #define STATIC_TLS (TEB + 0x4000ul)
 #include "arena.h"
 static u8 environment[0x8000];
+static unsigned running, thread_count = 1, thread_memory = 1;
+static u8 *extra_stack;
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va;
@@ -24,11 +31,22 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
         (addr >= reservation || reservation - addr < n))
         exclusive_bytes = 0;
     u64 off = addr - STACK;
-    if (!(mode & X) && off < StackSize && n <= StackSize - off)
+    if ((thread_memory & 1) && !(mode & X) && off < StackSize && n <= StackSize - off)
         return stack + off;
-    off = addr - TEB;
+    off = addr - MAIN_TEB;
     if (!(mode & X) && off < sizeof environment && n <= sizeof environment - off)
         return environment + off;
+    off = addr - AUX_STACK;
+    if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
+        unsigned index = off / STRIDE + 1;
+        u64 local = off % STRIDE;
+        if ((thread_memory & (1u << index)) &&
+            ((local < StackSize && n <= StackSize - local) ||
+             (local >= StackSize && local < StackSize + sizeof environment &&
+              n <= StackSize + sizeof environment - local)))
+            return extra_stack + off;
+        fail("inactive thread memory or stack bounds", addr);
+    }
     off = addr - HEAP_BASE;
     if (off < HeapBytes) {
         Block *b = containing(off);

@@ -12,6 +12,8 @@ enum {
     Output,
     ErrorOutput,
     Diagnostic,
+    Timestamp,
+    WaitBatch,
     OpenDisk,
     CloseObject,
     ReadDisk,

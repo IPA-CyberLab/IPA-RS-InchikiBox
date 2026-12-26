@@ -1,4 +1,6 @@
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
+    if (api == ApiCloseHandle && thread_handle_range(handle))
+        return close_thread(handle);
     if (api == ApiFlushFileBuffers) {
         Message m = {.op = FlushDisk, .value = handle};
         return rpc(&m);
@@ -74,8 +76,22 @@ static void gateway(void) {
         exit_process(a[0]);
         return;
     }
+    if (id == ApiExitThread) {
+        if (nesting)
+            fail("thread exit inside window callback", id);
+        end_thread(a[0]);
+        return;
+    }
+    if (nesting && (id == ApiSleep || id == ApiWaitForSingleObject) && thread_count > 1)
+        fail("blocking window callback with multiple threads", id);
+    if ((thread_memory & (thread_memory - 1)) &&
+        (id == ApiGetMessageW || (id == ApiReadFile && a[0] == 4)))
+        fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case ScheduleCall:
+        reg[0] = schedule_api(id, a);
+        break;
     case RegistryCall:
         reg[0] = registry_api(id, a);
         break;
@@ -101,7 +117,13 @@ static void gateway(void) {
         reg[0] = language_api(id, a);
         break;
     case EventCall:
-        reg[0] = event_api(id, a[0], a[1], a[2], a[3]);
+        if (id == ApiWaitForSingleObject)
+            reg[0] = wait_object(a[0], a[1]);
+        else {
+            reg[0] = event_api(id, a[0], a[1], a[2], a[3]);
+            if (id == ApiSetEvent && reg[0] && thread_count > 1)
+                yield_thread = 1;
+        }
         break;
     case HeapCall:
         reg[0] = heap_api(id, a);

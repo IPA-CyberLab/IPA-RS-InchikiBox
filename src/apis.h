@@ -10,7 +10,8 @@ enum {
     VirtualCall,
     ClipboardCall,
     ImeCall,
-    RegistryCall
+    RegistryCall,
+    ScheduleCall
 };
 enum {
 #define SERVICE(name, module, count, group) Api##name,

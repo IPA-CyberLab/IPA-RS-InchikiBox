@@ -11,8 +11,8 @@
 #include "regapi.h"
 #include "clipapi.h"
 #include "pe.h"
-#include "thread.h"
 #include "flags.h"
+#include "thread.h"
 #include "arm.h"
 #include "x64.h"
 #include "window.h"
@@ -100,9 +100,11 @@ void boot(long *args) {
         read_blob(&dependency, &library, files[pair ? 2 : 1]);
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
-    pool = reserve(HeapBytes + VirtualBytes);
+    pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
     private_bytes = pool + HeapBytes;
+    extra_stack = private_bytes + VirtualBytes;
     unsigned slot = isolate(pair ? 2 : 1);
+    process_id = (slot + 1) * 4;
     if (slot)
         exe.bytes = library.bytes;
     if (count == 2)
@@ -110,8 +112,11 @@ void boot(long *args) {
     load_pe(slot ? &dependency : &program, 0);
     prepare_thread();
     next_startup_call();
-    for (;;)
+    for (;;) {
         instruction();
+        if (!in_callback && (yield_thread || (thread_count > 1 && !--quantum)))
+            schedule();
+    }
 }
 static void instruction(void) {
     static unsigned steps;
@@ -120,6 +125,8 @@ static void instruction(void) {
     fault_pc = pc;
     if (pc == TLS_RETURN && in_callback)
         next_startup_call();
+    else if (pc == THREAD_RETURN && running)
+        end_thread(reg[0]);
     else if (pc - GATE < ApiCount * 16)
         gateway();
     else if (arm)

@@ -140,3 +140,7 @@ build/seat serve "$dir" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB
 `tests/settings` は HKCU に保存した「東京」と名前なしの DWORD を別 PE から読み、アクセス拒否、削除、再起動後の状態を確認します。`build/inchiki --session tests/registry/{x86_64-writer,aarch64-reader}.exe` で1組を実行できます。
 
 Windows の比較は、破棄できるプロファイルに限り `./tests/reference.ps1 -DisposableRegistry` を使います。`HKCU\Software\InchikiBox-F64A19D5` とその「設定」サブキーを書き換えるため、既存キーがある場合は参照試験を開始しません。
+
+### スレッドの動作確認
+
+`build/inchiki --session tests/threads/{x86_64,aarch64}.exe` で、両 PE が各 2 個のスレッドを作りイベントで同期します。共有カウンターが 1,026 になり、TLS、スレッド ID、終了コード、最終エラーの検査を通過すると終了コードが 0 になります。各プロセス内では順番に命令を実行します。
