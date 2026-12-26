@@ -24,3 +24,7 @@ observe syncex 96
 observe platform 96
 observe keymap 96
 observe resources 96
+observe fileversion 96
+observe versionbounds 96
+observe versionedge 96
+observe versionbytes 96

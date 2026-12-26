@@ -19,6 +19,7 @@ static _Noreturn void fail(const char *s, u64 n) {
 #include "../src/thread.h"
 #include "../src/nls.h"
 #include "../src/modules.h"
+#include "../src/versioninfo.h"
 #include "../src/virtual.h"
 #include "../src/platform.h"
 #include "../src/x64.h"
@@ -280,7 +281,55 @@ static void diamond(void) {
     library_count = inactive_tls = tls_modules = tls_length = 0;
     tables = 0;
 }
+// The query buffer is mutable after GetFileVersionInfo returns. Recheck
+// bounds and field units, including inner lengths, on every query.
+static void version_layout(void) {
+    u8 bytes[128] = {0};
+    VersionNode root;
+    const char signature[] = "VS_VERSION_INFO";
+    for (unsigned i = 0; i < sizeof signature - 1; i++)
+        bytes[6 + 2 * i] = signature[i];
+    bytes[0] = 128;
+    bytes[2] = 52;
+    encode(bytes + 40, 4, 0xfeef04bd);
+    bytes[92] = 36;
+    bytes[98] = 'I';
+    bytes[104] = 24;
+    bytes[106] = 4;
+    bytes[108] = 1;
+    bytes[110] = 'K';
+    encode(bytes + 116, 2, 0x65e5);
+    encode(bytes + 118, 2, 0x672c);
+    encode(bytes + 120, 2, 0x8a9e);
+    // A four-byte unparsed trailer is not a version node.
+    CHECK(!version_root(bytes, sizeof bytes, &root));
+    bytes[104] = 20;
+    bytes[92] = 32;
+    bytes[0] = 124;
+    for (unsigned n = 0; n < 124; n++)
+        CHECK(!version_root(bytes, n, &root));
+    CHECK(version_root(bytes, 124, &root));
+    CHECK(root.value == 40 && root.count == 52 && root.children == 92);
+    CHECK(!version_lookup(bytes, &root, (u16[]){'X'}, 1));
+    CHECK(version_lookup(bytes, &root, (u16[]){'\\', 'i', '\\', 'k'}, 4));
+    CHECK(root.text && root.value == 116 && root.count == 4);
+    bytes[122] = 1;
+    CHECK(!version_root(bytes, 124, &root));
+    bytes[122] = 0;
+    bytes[106] = 5;
+    CHECK(!version_root(bytes, 124, &root));
+    bytes[106] = 4;
+    bytes[108] = 2;
+    CHECK(!version_root(bytes, 124, &root));
+    bytes[108] = 1;
+    bytes[104] = 0;
+    CHECK(!version_root(bytes, 124, &root));
+    bytes[104] = 20;
+    bytes[92] = 31;
+    CHECK(!version_root(bytes, 124, &root));
+}
 void boot(void) {
+    version_layout();
     system_bytes = storage;
     build_system_image = populate_system;
     for (arm = 0; arm <= 1; arm++) {

@@ -472,3 +472,13 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### PE の文字列とデータ
 
 [6105b91](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51982068928) から両 Windows 補助機で同一の [91 項目](../tests/resources/observed.txt) を採取。手元でも両 ISA が一致しました。テーブル内の空欄と未登録のブロックはともに文字数 0、出力先の先頭 0 ですが、前者は最終エラーを維持し後者は 1814 となりました。英語の補助環境では明示的な日本語と英語の入力、言語中立の文字列を比較し、CP932 の日本語への変換はこの照合に含めていません。手元の [破損試験](../tests/negative) は 16 箇所を ISA ごとに変えて起動前の拒否を確認しました。
+
+[0333fb6](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51982637713) で 4 通りの Linux CI と 2 通りの Windows 補助環境でリソース 91 項目が一致しました。
+
+### ファイルの版情報
+
+[d4a5666](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51982840425) の両 Windows 補助機と手元で [87 項目](../tests/fileversion/observed.txt) が一致しました。試験用のファイル版 3.1.4.15 と製品版 2.7.18.28、翻訳表の日本語と英語、文字列の内容と位置を含みます。568 バイトの元データで要求されたバッファーは 1,140 バイトでした。
+
+[80b6e3b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983221662) の両 Windows 補助機は [18 種類のサイズと 5 種類の検索パス](../tests/versionbounds/observed.txt) でも一致。手元では短縮されたサイズだけを有効と考えていたため、128 バイトのバッファーの 61〜92 バイト目に差が出ました。値を持たない親項目には終端 NUL のアドレスが返ります。
+
+[6ed0e57](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983579960) と [d3a3ef0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51983701136) で、書き込みと成功の境界はそれぞれ 92 と 96 バイトでした。両補助機と手元で 0〜132 バイトの [81 項目](../tests/versionedge/observed.txt) および異なる長さ 4 組の [全 384 バイト](../tests/versionbytes/observed.txt) が一致しました。`tests/native-entrypoints` で再現できます。

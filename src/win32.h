@@ -67,6 +67,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "nativesync.h"
 #include "platform.h"
 #include "resources.h"
+#include "version.h"
 static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
     if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
@@ -173,6 +174,9 @@ static void gateway(void) {
         break;
     case ServiceCall:
         reg[0] = service_api(id, a);
+        break;
+    case VersionCall:
+        reg[0] = version_api(id, a);
         break;
     case ResourceCall:
         reg[0] = resource_api(id, a);

@@ -23,6 +23,7 @@ enum {
     ModuleCall,
     InspectionCall,
     ResourceCall,
+    VersionCall,
     PlatformCall,
     ServiceCall,
     UnwindCall,
