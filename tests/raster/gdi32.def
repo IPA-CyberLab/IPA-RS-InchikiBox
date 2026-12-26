@@ -1,0 +1,23 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+CreateCompatibleBitmap
+CreateDIBSection
+GetCurrentObject
+GetStockObject
+GetObjectType
+GetObjectW
+SelectObject
+DeleteObject
+DeleteDC
+CreateSolidBrush
+PatBlt
+BitBlt
+GetPixel
+SetPixel
+SetPixelV
+GetClipBox
+PtVisible
+GdiGetBatchLimit
+GdiSetBatchLimit
+GdiFlush

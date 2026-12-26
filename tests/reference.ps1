@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','raster','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','raster','paint','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -217,7 +217,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             }
             continue
         }
-        if ($opt -in 'env0','env1','env2','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','regions') {
+        if ($opt -in 'env0','env1','env2','raster','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','regions') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -227,6 +227,13 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                 if (!$p.Start()) { throw 'observation' }
                 if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'observation timeout' }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
+                if ($opt -eq 'raster') {
+                    if ($p.ExitCode -ne 0 -or $memory.Length -ne 256) { throw "raster step $($p.ExitCode)" }
+                    $raw = $memory.ToArray()
+                    $report = (0..63 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
+                    Write-Host "$guest raster $hash record=[$report]"
+                    continue
+                }
                 if ($opt -eq "filters") {
                     if ($p.ExitCode -ne -517733887 -or $memory.Length) { throw "no-unwind filter mismatch" }
                     Write-Host "$guest filters $hash no-unwind exit=0xe1240201"

@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/raster
+for arch in x86_64 aarch64; do
+    out=build/raster/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/raster/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/raster/kernel32.def -l "$out.lib"
+    llvm-dlltool -m "$m" -d tests/raster/user32.def -l "$out-user.lib"
+    llvm-dlltool -m "$m" -d tests/raster/gdi32.def -l "$out-gdi.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib" "$out-user.lib" "$out-gdi.lib"
+done
+(cd build/raster && sha256sum *.exe >SHA256SUMS)
+cmp tests/raster/SHA256SUMS build/raster/SHA256SUMS
