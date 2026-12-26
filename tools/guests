@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p build/pe
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/kernel32.def -l build/kernel.lib
+    for opt in 0 z; do
+        name=$arch-O$opt.exe
+        clang --target="$arch-windows-msvc" -O"$opt" -ffreestanding -nostdinc -fno-stack-protector -c tests/sum.c -o build/sum.obj
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:build/pe/"$name" build/sum.obj build/kernel.lib
+    done
+done
+(cd build/pe && sha256sum *.exe > SHA256SUMS)
