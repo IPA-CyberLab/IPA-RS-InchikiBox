@@ -68,13 +68,17 @@ void boot(void) {
     CHECK(cmd(0, ReadDisk, server, 2).n == 2);
     CHECK(run(1, (Message){.op = PipeMode, .a = 3, .value = client}).value);
     CHECK(cmd(1, ReadDisk, client, 1).error == 232);
+    u64 alias = cmd(1, CopyHandle, client, 0).value;
+    CHECK(alias && alias != client && lookup(1, client)->pipe->refs[1] == 2);
     CHECK(cmd(0, DisconnectPipe, server, 0).value);
     CHECK(cmd(1, ReadDisk, client, 1).error == 233);
+    CHECK(cmd(1, ReadDisk, alias, 1).error == 233 && cmd(1, CopyHandle, alias, 0).error == 50);
     CHECK(cmd(0, ListenPipe, server, 0).a == PipeDeferred);
     u32 next = run(1, named(OpenDisk)).value;
     CHECK(next != client && next != ~0u);
     CHECK(pipe_resume(0, 0, 0) && cmd(0, ListenPipe, server, 0).value);
     CHECK(cmd(1, CloseObject, client, 0).value);
+    CHECK(cmd(1, CloseObject, alias, 0).value);
     CHECK(cmd(1, WriteDisk, next, 1).value);
     CHECK(cmd(1, CloseObject, next, 0).value);
     CHECK(cmd(0, ReadDisk, server, 2).n == 1 && cmd(0, ReadDisk, server, 1).error == 109);

@@ -20,11 +20,11 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     }
     if (api == ApiGetStdHandle) {
         if ((u32)handle == (u32)-10)
-            return 4;
+            return standard[0];
         if ((u32)handle == (u32)-11)
-            return 8;
+            return standard[1];
         if ((u32)handle == (u32)-12)
-            return 12;
+            return standard[2];
         fail("unsupported standard handle", handle);
     }
     if (overlapped)

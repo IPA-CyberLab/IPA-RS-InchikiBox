@@ -174,7 +174,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。
 ページファイル相当の領域をセッションごとに最大 8 個持ち、各プロセスが同時に開けるビューは 8 個。命名規則はイベントと共通。ハンドルとビューで参照数を別々に増減し、最終解放後に再作成した記憶域をゼロにする。
 
-仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 16 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲はページ全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
+仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 32 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲はページ全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
 
 1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、ディスクのマップ、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
 
@@ -186,7 +186,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 [PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) から [RTL_USER_PROCESS_PARAMETERS](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の ImagePathName と CommandLine へつなぐ。Linux のディレクトリ名は渡さず仮想の `C:\Inchiki\` を使う。[GetCommandLineW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew) と [GetModuleFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew) から取得できる。親は子のプロセスと初期スレッドを別々に待機・照会・閉鎖できる。子の 32 ビットの終了値を通知し、仲介側が Linux の終了を確認後にプロセスをシグナル状態にする。親が未起動の子を残して終了した場合は待機中の実行プロセスも破棄する。
 
-子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。独自環境、検索パス、ハンドル継承、別作業ディレクトリ、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
+子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。独自環境、検索パス、別作業ディレクトリ、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
 
 [起動試験](../tests/launch) の ARM64 バイナリで、起動情報の初期化と待機配列作成が MOVI と EXT で停止した。LLVM 18.1.3 の逆アセンブルと別の即値を使うアセンブルで符号化を照合し、[単体試験](../tests/parallel.c) に即値展開、部分レジスターのゼロ化、上書きする元と先が同じ場合を追加した。
 
@@ -226,3 +226,11 @@ x64 版の起動で停止した `SHL EDI,2` を [単体試験](../tests/bits.c) 
 [CreatePipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createpipe) の継承なし・既定セキュリティでは、検索できる名前を付けずに読み出し用と書き込み用の 2 ハンドルを同時確保する。書き込み側を閉じた後も残りのバイトを読み出せる。空になった後の読み取りは失敗し 109 と 0 バイトを返す。[GetNamedPipeHandleStateW](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-getnamedpipehandlestatew) は読み取り・待機モードとインスタンス数を返し、ユーザー名やネットワーク固有の欄は 50 で拒否する。
 
 ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の A64 レーン構成と LLVM 18.1.3 のエンコード出力に照らして実装した。符号の有無、上半分からの拡張、上半分への縮小、入出力の同一レジスターを [命令試験](../tests/parallel.c) で検査する。
+
+### 標準入出力を親から子へ渡す
+
+2026-12-26 確認。Windows 11 デスクトップ向けの [継承規則](https://learn.microsoft.com/en-us/windows/win32/procthread/inheritance)、[入出力のリダイレクト](https://learn.microsoft.com/en-us/windows/win32/procthread/creating-a-child-process-with-redirected-input-and-output)、[STARTUPINFOW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfow) を参照した。既定のセキュリティ記述子で作ったパイプに [SetHandleInformation](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-sethandleinformation) で継承と閉鎖保護を設定し、[GetHandleInformation](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-gethandleinformation) で照会する。[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle) は現プロセス内の同一アクセス権の複製に限定する。
+
+継承を指定した親のハンドルのうち、継承可能なものは子の同じ番号で同じオブジェクトを参照する。現時点の対象はパイプ、共有セクション、同期オブジェクト。STARTF_USESTDHANDLES はパイプ 3 本で試験する。仲介側で継承可否と向きを起動前に検査し、子の従来の標準ストリームを無効化する。Linux の FD は渡さない。末端ごとの最後の参照がなくなるまで対向側に切断を通知しない。ゲスト内のハンドル枠はプロセスあたり通算 64 個。別プロセス指定での複製、権限変更、明示的な継承リスト、実 ACL は未対応。
+
+親の初期化で ARM64 の `stp q1,q1,[sp,#96]` が停止した。[単体試験](../tests/parallel.c) で再現後、[Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の SIMD ペア転送を実装。2 レジスター合わせて最大 32 バイトの範囲を検査し、アドレス更新と S・D 読み込み時の上位クリアを試した。[共有ページ末尾](../tests/mapping.c) でも範囲内で完了する。

@@ -22,7 +22,7 @@ typedef struct {
 } PipeQueue;
 typedef struct NamedPipe {
     Name name;
-    Handle *end[2]; // server, client
+    u32 refs[2]; // server, client. Inherited handles refer to the same end.
     u32 pid[2], mode[2], out[2], direction, type, max, timeout, state, serial;
     PipeQueue incoming[2];
 } NamedPipe;
@@ -42,7 +42,7 @@ static PipeStore *pipe_store;
 // Anonymous endpoints share the pipe engine, but have no discoverable name.
 // The read and write handles are allocated together or not at all.
 static u32 anonymous_pipe(unsigned owner, Message *m) {
-    if (m->n || m->a > FileBytes)
+    if (m->n || m->a > FileBytes || m->b > 1)
         return 50;
     if (opens[owner] > OpenCount - 2)
         return 4;
@@ -51,15 +51,15 @@ static u32 anonymous_pipe(unsigned owner, Message *m) {
         if (p->state)
             continue;
         Handle *h = &handles[owner][opens[owner]];
-        *p = (NamedPipe){.end = {h, h + 1},
+        *p = (NamedPipe){.refs = {1, 1},
                          .pid = {guest_pid(owner), guest_pid(owner)},
                          .out = {0, m->a ? m->a : FileBytes},
                          .direction = 1,
                          .max = 1,
                          .state = PipeConnected,
                          .serial = 1};
-        h[0] = (Handle){.pipe = p, .rights = 1};
-        h[1] = (Handle){.pipe = p, .rights = 2};
+        h[0] = (Handle){.pipe = p, .rights = 1, .flags = m->b};
+        h[1] = (Handle){.pipe = p, .rights = 2, .side = 1, .flags = m->b};
         m->a = FirstFile + 4 * opens[owner];
         m->b = m->a + 4;
         opens[owner] += 2;
@@ -96,9 +96,10 @@ static void pipe_close(Handle *o) {
     o->pipe = 0;
     if (p == &pipe_store->tombstone)
         return;
-    unsigned side = p->end[0] != o;
-    p->end[side] = 0;
-    if (p->end[1 - side])
+    unsigned side = o->side;
+    if (--p->refs[side])
+        return;
+    if (p->refs[1 - side])
         p->state = PipeClosing;
     else
         p->state = 0;
@@ -137,7 +138,7 @@ static u32 create_pipe(unsigned owner, Message *m) {
         return 8;
     Handle *o = &handles[owner][opens[owner]];
     *slot = (NamedPipe){.name = name,
-                        .end = {o, 0},
+                        .refs = {1, 0},
                         .pid = {guest_pid(owner), 0},
                         .mode = {m->b & 3u, 0},
                         .out = {(u32)m->value, (u32)(m->value >> 32)},
@@ -176,8 +177,8 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
         if (opens[owner] == OpenCount)
             return 4;
         Handle *o = &handles[owner][opens[owner]];
-        *o = (Handle){.pipe = p, .rights = m->a};
-        p->end[1] = o;
+        *o = (Handle){.pipe = p, .rights = m->a, .side = 1};
+        p->refs[1] = 1;
         p->mode[1] = 0;
         p->pid[1] = guest_pid(owner);
         p->serial++;
@@ -211,12 +212,13 @@ static void pipe_consume(PipeQueue *q, unsigned n, int messages) {
     q->bytes -= n;
     memmove(q->data, q->data + n, q->bytes);
 }
-static u32 pipe_io(NamedPipe *p, unsigned side, Message *m) {
+static u32 pipe_io(NamedPipe *p, const Handle *h, Message *m) {
+    unsigned side = h->side;
     int reading = m->op == ReadDisk || m->op == PipePeek;
     int peek = m->op == PipePeek;
     int message = !!(p->type & PipeMessage);
     int nowait = p->mode[side] & PipeNoWait;
-    if (!(p->end[side]->rights & (reading ? 1 : 2)))
+    if (!(h->rights & (reading ? 1 : 2)))
         return 5;
     if (p->state == PipeIdle)
         return 233;
@@ -295,7 +297,7 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
     }
     if (p == &pipe_store->tombstone)
         return 233;
-    unsigned side = p->end[0] != o;
+    unsigned side = o->side;
     if (!p->name.ch[0] && (m->op == ListenPipe || m->op == DisconnectPipe))
         return 50;
     if (m->op == ListenPipe) {
@@ -321,9 +323,13 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
             return 5;
         if (p->state == PipeIdle)
             return 233;
-        if (p->end[1])
-            p->end[1]->pipe = &pipe_store->tombstone;
-        p->end[1] = 0;
+        for (unsigned i = 0; i < Clients; i++)
+            for (unsigned j = 0; j < opens[i]; j++) {
+                Handle *client = &handles[i][j];
+                if (client->side && client->pipe == p)
+                    client->pipe = &pipe_store->tombstone;
+            }
+        p->refs[1] = 0;
         p->state = PipeIdle;
         memset(p->incoming, 0, sizeof p->incoming);
     } else if (m->op == PipeInfo) {
@@ -354,7 +360,7 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
     } else {
         if (retry && retry->serial != p->serial)
             return 233;
-        return pipe_io(p, side, m);
+        return pipe_io(p, o, m);
     }
     m->value = 1;
     m->n = 0;

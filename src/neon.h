@@ -86,6 +86,8 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     int unscaled = (op & 0x3f200c00) == 0x3c000000;
     if (unscaled || (op & 0x3f000000) == 0x3d000000) {
         unsigned width = 1u << (op >> 30);
+        if (n == 31 && (reg[n] & 15))
+            fail("unaligned A64 SP", reg[n]);
         if (op & (1u << 23)) {
             if (width != 1)
                 fail("reserved SIMD transfer", op);

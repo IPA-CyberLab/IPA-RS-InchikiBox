@@ -45,6 +45,13 @@ static void prepare_parameters(unsigned slot) {
         Message m = {.op = CommandLine, .n = CommandUnits * 2};
         if (!rpc(&m) || !m.n || m.n >= CommandUnits * 2 || m.n % 2)
             fail("child command line", m.n);
+        if (m.a) {
+            standard[0] = m.a;
+            standard[1] = m.b;
+            standard[2] = m.c;
+            for (unsigned i = 0; i < 3; i++)
+                streams[i].open = 0;
+        }
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, m.data, m.n);
     } else {
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, (const u8 *)image->path,
@@ -67,14 +74,20 @@ static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token) {
 static u64 create_process(const u64 *a) {
     if ((!a[0] && !a[1]) || !a[8] || !a[9] || load(a[8], 4) != 104)
         return error(87);
-    if (a[2] || a[3] || (u32)a[4] || ((u32)a[5] & ~4u) || a[6] || a[7])
+    if (a[2] || a[3] || ((u32)a[5] & ~4u) || a[6] || a[7])
         return error(50);
     const u8 *startup = access_at(a[8], 104, R);
-    for (unsigned i = 8; i < 104; i++)
-        if (startup[i])
+    u32 flags = decode(startup + 60, 4);
+    if (flags & ~0x100u)
+        return error(50);
+    unsigned redirect = !!flags, inherit = !!(u32)a[4];
+    if (redirect && !inherit)
+        return error(87);
+    for (unsigned i = 8; i < (redirect ? 80 : 104); i++)
+        if ((i < 60 || i >= 64) && startup[i])
             return error(50);
     u8 *output = access_at(a[9], 24, W);
-    Message m = {.op = Launch, .b = a[5]};
+    Message m = {.op = Launch, .b = a[5], .c = inherit | (redirect << 1)};
     m.a = read_argument(a[0] ? a[0] : a[1], m.data, ImageUnits, !a[0]);
     if (!m.a)
         return error(87);
@@ -82,6 +95,11 @@ static u64 create_process(const u64 *a) {
     if (!command)
         return error(87);
     m.n = m.a + command;
+    if (redirect) {
+        _Static_assert(2 * (ImageUnits + CommandUnits) + 24 <= FileBytes, "launch packet");
+        memcpy(m.data + m.n, startup + 80, 24);
+        m.n += 24;
+    }
     if (!rpc(&m))
         return 0;
     encode(output, 8, m.a);
@@ -114,6 +132,32 @@ static u64 module_filename(const u64 *a) {
     return n;
 }
 static u64 process_api(unsigned id, const u64 *a) {
+    if (id == ApiGetHandleInformation || id == ApiSetHandleInformation) {
+        Message m = {.op = HandleAttributes, .value = a[0]};
+        if (id == ApiSetHandleInformation) {
+            m.a = a[1];
+            m.b = a[2];
+            return rpc(&m);
+        }
+        if (!a[1])
+            return error(87);
+        if (!rpc(&m))
+            return 0;
+        save(a[1], 4, m.a);
+        return 1;
+    }
+    if (id == ApiDuplicateHandle) {
+        if (a[0] != ~0ul || a[2] != ~0ul || (u32)a[6] != 2)
+            return error(50);
+        if (!a[3])
+            return error(87);
+        access_at(a[3], 8, W);
+        Message m = {.op = CopyHandle, .value = a[1], .a = !!(u32)a[5]};
+        if (!rpc(&m))
+            return 0;
+        save(a[3], 8, m.value);
+        return 1;
+    }
     if (id == ApiCreateProcessW)
         return create_process(a);
     if (id == ApiGetCommandLineW)

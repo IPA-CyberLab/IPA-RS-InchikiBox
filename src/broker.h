@@ -343,6 +343,9 @@ static void handle_request(unsigned i) {
     }
     if (desktop && (m->op == Input || m->op == Output))
         fail("desktop owns stdio", i);
+    if (child_mode && i == 1 && child.standard[0] &&
+        (m->op == Input || m->op == Output || m->op == ErrorOutput))
+        fail("child stdio redirected", i);
     if (m->op >= OpenDisk) {
         object_request(i, m);
         if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||

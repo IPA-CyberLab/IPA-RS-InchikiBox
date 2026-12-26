@@ -160,6 +160,8 @@ build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe t
 
 `build/inchiki --child tests/launch/x86_64/family.exe tests/launch/aarch64/family.exe` は x64 の親が ARM64 の子を `CreateProcessW` で作り、日本語の引数を渡して再開します。プロセス、スレッド、イベントをまとめて待ち、子が返した 32 ビット値を親が検査します。成功時は無出力で親が 0 を返します。`tests/processes` で両方向と同一 ISA、許可していない名前の拒否を試せます。セッション外のプログラムを起動する機能はありません。
 
+`tests/redirected` では自作の親が子の標準入出力に匿名パイプを渡します。子は元の合計計算用 PE を `sum.exe` としてバイト一致を確認してから起動します。親子の ISA 4 組、最適化 2 種、固定・未知の入力 5 種を試します。
+
 ### 自作の仮想装置を試す
 
 `build/inchiki --device tests/device/x86_64/client.exe tests/device/aarch64/journal.sys` はメモリ内の試験装置に日本語を書き込み、先頭 2 文字を入れ替え、再度開いて確認します。成功時は無出力で終了 0。`tests/devices` で両 PE の 4 組と不正な組み込みの拒否を検証します。実装範囲は [ドライバーの試験条件](docs/design.md#仮想装置への同期-io) にあります。試験専用の SYS は実機にインストールせず、Windows の比較ジョブにも渡して実行しません。

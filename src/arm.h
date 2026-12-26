@@ -75,6 +75,30 @@ static void step_arm(void) {
         }
         return;
     }
+    if ((op & 0x3e000000) == 0x2c000000) {
+        // SIMD pair. S/D loads clear the rest of each vector. For STNP
+        // and LDNP the cache hint has no effect on the interpreter.
+        unsigned mode = (op >> 23) & 3, bytes = 4u << (op >> 30);
+        unsigned reading = (op >> 22) & 1;
+        if (bytes > 16 || (reading && d == t))
+            fail("invalid SIMD pair", op);
+        if (n == 31 && (reg[n] & 15))
+            fail("unaligned A64 SP", reg[n]);
+        u64 next = reg[n] + bytes * sext(op >> 15, 7);
+        u8 *p = access_at(mode == 1 ? reg[n] : next, 2 * bytes, reading ? R : W);
+        if (reading) {
+            move_vector(vectors[d], p, bytes);
+            move_vector(vectors[t], p + bytes, bytes);
+            for (unsigned i = bytes; i < 16; i++)
+                vectors[d][i] = vectors[t][i] = 0;
+        } else {
+            move_vector(p, vectors[d], bytes);
+            move_vector(p + bytes, vectors[t], bytes);
+        }
+        if (mode & 1)
+            reg[n] = next;
+        return;
+    }
     if (((op >> 25) & 7) == 7 || (op & 0x3e000000) == 0x3c000000) {
         if (neon(op, d, n, m))
             return;
@@ -148,6 +172,8 @@ static void step_arm(void) {
         return;
     } else if ((op & 0x7e000000) == 0x28000000 && (op & 0x01800000)) {
         unsigned mode = (op >> 23) & 3;
+        if (n == 31 && (reg[n] & 15))
+            fail("unaligned A64 SP", reg[n]);
         if (mode != 2 && n != 31 && (n == d || n == t))
             fail("A64 pair writeback overlap", op);
         u64 next = reg[n] + w * sext(op >> 15, 7), addr = mode == 1 ? reg[n] : next;

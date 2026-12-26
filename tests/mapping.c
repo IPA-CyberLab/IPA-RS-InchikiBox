@@ -109,6 +109,16 @@ void boot(void) {
     copy_buffer(base + 4056, bytes, 40, W);
     Section *s = views[1][map.value - 1].section;
     CHECK(s->bytes[4095] == 40 && s->bytes[4056] == 1);
+    arm = 1;
+    reg[31] = base + 3968;
+    encode(vectors[1], 8, 1);
+    encode(vectors[1] + 8, 8, 3);
+    one(0xad0307e1, 4); // stp q1,q1 at the end of the shared page
+    CHECK(decode(s->bytes + 4064, 8) == 1 && decode(s->bytes + 4088, 8) == 3);
+    one(0xad4317e4, 4);
+    CHECK(decode(vectors[4], 8) == 1 && decode(vectors[5] + 8, 8) == 3);
+    Message oversized = {.value = map.value, .n = 33};
+    CHECK(!acquire_view(1, &oversized, 1));
     // Release while holding a grant. No old view may outlive its owner.
     CHECK(acquire_view(1, &held, 1));
     release_all(1);

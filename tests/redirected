@@ -1,0 +1,37 @@
+#!/bin/bash
+# The tested parent copies raw bytes, the selected child interprets them.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/redirect && sha256sum -c SHA256SUMS)
+(cd tests/pe && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf ABC >"$tmp/three"
+printf zzzz >"$tmp/four"
+for n in 1 15 128; do
+    while :; do
+        head -c "$n" /dev/urandom >"$tmp/$n"
+        if [[ $(tail -c1 "$tmp/$n" | od -An -tu1) -ne 10 ]]; then break; fi
+    done
+done
+for opt in 0 z; do
+    for child in aarch64 x86_64; do
+        pe=tests/pe/$child-O$opt.exe
+        cp "$pe" "$tmp/sum.exe"
+        cmp "$pe" "$tmp/sum.exe"
+        for parent in x86_64 aarch64; do
+            for input in "$tmp"/{three,four,1,15,128}; do
+                sum=0 rc=0
+                for b in $(od -An -tu1 -v "$input"); do sum=$((sum+b)); done
+                printf '%d' "$sum" >"$tmp/expected"
+                cat "$input" | timeout 8 build/inchiki --child "tests/redirect/$parent.exe" \
+                    "$tmp/sum.exe" >"$tmp/out" || rc=$?
+                printf 'redirect parent=%s child=%s hex=%s out=%s rc=%d\n' "$parent" "$pe" \
+                    "$(od -An -tx1 -v "$input" | tr -d ' \n')" "$(cat "$tmp/out")" "$rc"
+                cmp "$tmp/out" "$tmp/expected"
+                ((rc == sum % 251))
+            done
+        done
+    done
+done

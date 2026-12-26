@@ -26,6 +26,7 @@ for guest in x86_64 aarch64; do
 done
 timeout 20 tests/abandon sharing
 timeout 45 tests/processes
+timeout 60 tests/redirected
 timeout 45 tests/devices
 timeout 45 tests/install
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe

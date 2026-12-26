@@ -51,6 +51,8 @@ enum {
     PipeState,
     AnonymousPipe,
     PipePeer,
+    HandleAttributes,
+    CopyHandle,
     CloseObject,
     ReadDisk,
     WriteDisk,
@@ -145,6 +147,7 @@ typedef struct {
     struct NamedPipe *pipe;
     u64 cursor;
     u32 rights, share;
+    u32 side, flags;
 } Handle;
 static MemoryFile files[FileCount];
 static int state_dirty;
@@ -347,7 +350,57 @@ static void disk_io(Handle *o, Message *msg) {
     msg->n = n;
     msg->value = 1;
 }
+enum { Inheritable = 1, ProtectClose = 2 };
+static int shareable_handle(const Handle *o) {
+    return o->sync || o->section || (o->pipe && o->pipe != &pipe_store->tombstone);
+}
+// Only object types with shared state and explicit reference counts may
+// be copied. In particular a new file cursor would be an incorrect alias.
+static void share_handle(Handle *dst, const Handle *source, unsigned flags) {
+    *dst = *source;
+    dst->flags = flags;
+    if (source->pipe)
+        source->pipe->refs[source->side]++;
+    if (source->section) {
+        source->section->refs++;
+        source->section->handles++;
+    }
+    if (source->sync)
+        source->sync->refs++;
+}
+static void handle_attributes(unsigned owner, Message *msg) {
+    Handle *o = lookup(owner, msg->value);
+    msg->value = 0;
+    if (!o)
+        msg->error = 6;
+    else if (msg->n)
+        msg->error = 87;
+    else if (msg->op == CopyHandle) {
+        if (msg->a > 1 || !shareable_handle(o))
+            msg->error = 50;
+        else if (opens[owner] == OpenCount)
+            msg->error = 4;
+        else {
+            unsigned index = opens[owner]++;
+            share_handle(&handles[owner][index], o, msg->a);
+            msg->value = FirstFile + 4 * index;
+        }
+    } else if (msg->a & ~(Inheritable | ProtectClose))
+        msg->error = 87;
+    else if ((msg->a & msg->b & Inheritable) && !shareable_handle(o))
+        msg->error = 50;
+    else {
+        o->flags = (o->flags & ~msg->a) | (msg->a & msg->b);
+        msg->a = o->flags;
+        msg->value = 1;
+    }
+    msg->n = 0;
+}
 static void object_request(unsigned owner, Message *msg) {
+    if (msg->op == HandleAttributes || msg->op == CopyHandle) {
+        handle_attributes(owner, msg);
+        return;
+    }
     if (pipe_request(owner, msg))
         return;
     if (msg->op == MapSection || msg->op == UnmapSection) {
@@ -396,6 +449,10 @@ static void object_request(unsigned owner, Message *msg) {
         else
             msg->value = 1;
     } else if (o && msg->op == CloseObject) {
+        if (o->flags & ProtectClose) {
+            msg->error = 6;
+            return;
+        }
         release(o);
         msg->value = 1;
     } else {

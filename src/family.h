@@ -19,6 +19,7 @@ static int child_mode;
 static struct {
     Completion process, primary;
     unsigned created, started, reported, bytes;
+    u32 standard[3];
     u8 command[2 * CommandUnits];
 } child;
 static unsigned guest_tid(unsigned pid, unsigned thread) {
@@ -50,6 +51,23 @@ static u32 completion_handle(Completion *object) {
 static u32 launch_child(unsigned owner, Message *m, unsigned bytes) {
     if (!child_mode || owner || child.created)
         return 5;
+    if (bytes > FileBytes || m->c == 2 || m->c > 3 || opens[1])
+        return 87;
+    u32 redirect[3] = {0};
+    if (m->c & 2) {
+        if (bytes < 24)
+            return 87;
+        bytes -= 24;
+        for (unsigned i = 0; i < 3; i++) {
+            u64 number = decode(m->data + bytes + 8 * i, 8);
+            Handle *h = lookup(0, number);
+            if (!h || !h->pipe || !shareable_handle(h))
+                return 6;
+            if (!(h->flags & Inheritable) || !(h->rights & (i ? 2 : 1)))
+                return 5;
+            redirect[i] = number;
+        }
+    }
     if ((m->b & ~4u) || m->a >= bytes || (m->a | bytes) & 1 || bytes - m->a >= sizeof child.command)
         return 87;
     if (!child_image(m->data, m->a))
@@ -59,12 +77,30 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes) {
             return 87;
     if (opens[0] > OpenCount - 2)
         return 4;
+    if (m->c & 1)
+        for (unsigned i = 0; i < opens[0]; i++) {
+            Handle *h = lookup(0, FirstFile + i * 4);
+            if (h && (h->flags & Inheritable) && !shareable_handle(h))
+                return 50;
+        }
     if (approved.owner == 2) {
         u32 status = pin_image(1);
         if (status)
             return status;
     }
     child.created = 1;
+    if (m->c & 1) {
+        // Numeric handles are stable in the child. No OS descriptors cross
+        // this boundary. Validation is complete before the first copy.
+        for (unsigned i = 0; i < opens[0]; i++) {
+            Handle *h = lookup(0, FirstFile + i * 4);
+            if (h && (h->flags & Inheritable)) {
+                share_handle(&handles[1][i], h, h->flags);
+                opens[1] = i + 1;
+            }
+        }
+    }
+    memcpy(child.standard, redirect, sizeof redirect);
     child.bytes = bytes - m->a;
     memcpy(child.command, m->data + m->a, child.bytes);
     unsigned suspended = m->b;
@@ -88,6 +124,9 @@ static u32 process_request(unsigned owner, Message *m) {
         if (!owner || !child.started || bytes < child.bytes)
             return 87;
         m->n = child.bytes;
+        m->a = child.standard[0];
+        m->b = child.standard[1];
+        m->c = child.standard[2];
         memcpy(m->data, child.command, m->n);
         m->value = 1;
         return 0;

@@ -16,7 +16,23 @@ static Message launch(void) {
     return (Message){
         .op = Launch, .a = 2, .b = 4, .n = 6, .data = {'X', 0, 0xe5, 0x65, 0x2c, 0x67}};
 }
+static Message redirect(u64 in, u64 out, u64 err) {
+    Message m = launch();
+    m.c = 3;
+    encode(m.data + m.n, 8, in);
+    encode(m.data + m.n + 8, 8, out);
+    encode(m.data + m.n + 16, 8, err);
+    m.n += 24;
+    return m;
+}
+static Message object(u32 op, u64 h, u32 mask, u32 flags) {
+    Message m = {.op = op, .value = h, .a = mask, .b = flags};
+    object_request(0, &m);
+    return m;
+}
 void boot(void) {
+    static PipeStore store;
+    pipe_store = &store;
     image_paths[1] = (GuestImage){.path = {'C', ':', '\\', 'x'}, .name = 3, .length = 4};
     Message m = launch();
     CHECK(process_request(0, &m) == 5);
@@ -39,8 +55,40 @@ void boot(void) {
     m = launch();
     CHECK(process_request(0, &m) == 4 && !child.created && opens[0] == OpenCount - 1);
     opens[0] = 0;
-    m = launch();
+    // A forged packet must not give the child any capabilities. Leave
+    // holes for the parent's write and read ends in the child table.
+    Message a = object(AnonymousPipe, 0, 0, 1), b = object(AnonymousPipe, 0, 0, 1);
+    CHECK(a.value && b.value && opens[0] == 4);
+    u64 in = a.a, out = b.b;
+    CHECK(object(HandleAttributes, a.b, 1, 0).value && object(HandleAttributes, b.a, 1, 0).value);
+    u64 err = object(CopyHandle, out, 1, 0).value;
+    CHECK(err && err != out && object(HandleAttributes, err, 0, 0).a == 1);
+    CHECK(object(HandleAttributes, err, 4, 1).error == 87 &&
+          object(CopyHandle, 4, 1, 0).error == 6);
+    CHECK(object(HandleAttributes, err, 2, 2).a == 3 && object(CloseObject, err, 0, 0).error == 6);
+    CHECK(object(HandleAttributes, err, 2, 0).a == 1);
+    NamedPipe *rx = lookup(0, in)->pipe, *tx = lookup(0, out)->pipe;
+    m = redirect(4, out, err);
+    CHECK(process_request(0, &m) == 6);
+    m = redirect(in | (1ul << 32), out, err);
+    CHECK(process_request(0, &m) == 6);
+    m = redirect(in, a.b, err);
+    CHECK(process_request(0, &m) == 5);
+    m = redirect(out, out, err);
+    CHECK(process_request(0, &m) == 5);
+    m = redirect(in, out, err);
+    m.c = 2;
+    CHECK(process_request(0, &m) == 87);
+    m = redirect(in, out, err);
+    m.n = 22;
+    CHECK(process_request(0, &m) == 87);
+    CHECK(!opens[1] && !child.created && tx->refs[1] == 2 && rx->refs[0] == 1);
+    m = redirect(in, out, err);
     CHECK(!process_request(0, &m) && child.created && !child.started);
+    CHECK(!lookup(1, a.b) && !lookup(1, b.a) && tx->refs[1] == 4 && rx->refs[0] == 2);
+    CHECK(lookup(1, in)->pipe == rx && lookup(1, out)->pipe == tx && lookup(1, err)->pipe == tx);
+    CHECK(object(CloseObject, in, 0, 0).value && object(CloseObject, out, 0, 0).value &&
+          object(CloseObject, err, 0, 0).value && rx->refs[0] == 1 && tx->refs[1] == 2);
     u32 process = m.a, thread = m.b;
     CHECK(m.c == guest_pid(1) && m.value == guest_tid(m.c, 0));
     m = launch();
@@ -56,6 +104,7 @@ void boot(void) {
     CHECK(process_request(0, &m) == 87);
     m = (Message){.op = CommandLine, .n = 32};
     CHECK(!process_request(1, &m) && m.n == 4 && decode(m.data, 4) == 0x672c65e5);
+    CHECK(m.a == in && m.b == out && m.c == err);
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(0, &m) == 5);
     CHECK(!process_request(1, &m));
@@ -68,7 +117,10 @@ void boot(void) {
     CHECK(!process_request(0, &m) && m.b == 0xabcdef20);
     m = (Message){.op = ProcessInfo, .value = thread, .a = QueryThreadExit};
     CHECK(!process_request(0, &m) && m.b == 27);
+    release_all(1);
+    CHECK(!rx->refs[0] && !tx->refs[1] && rx->state == PipeClosing && tx->state == PipeClosing);
     release_all(0);
+    CHECK(!rx->state && !tx->state);
     CHECK(!lookup(0, thread) && !lookup(0, process));
     quit(0);
 }

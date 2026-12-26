@@ -89,6 +89,23 @@ void boot(void) {
     encode(vectors[1], 8, 0x0f0e0d0c0b0a0908ul);
     one(0x2e011841, 4);
     CHECK(decode(vectors[1], 8) == 0x0a09080706050403ul && !decode(vectors[1] + 8, 8));
+    reg[31] = STACK;
+    encode(vectors[1] + 8, 8, 0xdeadbeeful);
+    one(0xad0307e1, 4); // stp q1,q1,[sp,#96] in redirect's STARTUPINFO
+    CHECK(load(STACK + 96, 8) == 0x0a09080706050403ul && load(STACK + 120, 8) == 0xdeadbeeful);
+    one(0xad4317e4, 4);
+    CHECK(decode(vectors[4] + 8, 8) == 0xdeadbeeful &&
+          decode(vectors[5], 8) == load(STACK + 96, 8));
+    reg[8] = STACK + 80;
+    one(0x2dbe8901, 4); // stp s1,s2,[x8,#-12]!
+    CHECK(reg[8] == STACK + 68 && load(STACK + 72, 4) == 0x03020100u);
+    one(0x2cc19504, 4); // ldp s4,s5,[x8],#12
+    CHECK(reg[8] == STACK + 80 && decode(vectors[4], 8) == 0x06050403u &&
+          !decode(vectors[4] + 8, 8) && decode(vectors[5], 8) == 0x03020100u);
+    one(0x6c008901, 4); // stnp d1,d2,[x8,#8]
+    one(0x6c409504, 4);
+    CHECK(reg[8] == STACK + 80 && decode(vectors[5], 8) == 0x0706050403020100ul &&
+          decode(vectors[4], 8) == 0x0a09080706050403ul && !decode(vectors[4] + 8, 8));
     reg[8] = STACK;
     reg[9] = 0x101;
     one(0x889ffd09, 4); // stlr

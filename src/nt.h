@@ -5,6 +5,7 @@ typedef struct {
     int open, readable;
 } Stream;
 static Stream streams[] = {{1, 1}, {1, 0}, {1, 0}};
+static u64 standard[3] = {4, 8, 12};
 static u32 last_error;
 static int error(u32 code) {
     last_error = code;

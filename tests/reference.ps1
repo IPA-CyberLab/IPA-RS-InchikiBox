@@ -225,6 +225,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
         foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
     }
 }
+./tests/redirect/reference.ps1 -Guest $guest
 ./tests/session/reference.ps1 -Guest $guest
 ./tests/session/reference.ps1 -Guest $guest -Suite pipes
 ./tests/session/reference.ps1 -Guest $guest -Suite duplex
