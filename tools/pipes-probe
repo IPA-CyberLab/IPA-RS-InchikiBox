@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/pipes
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/pipes/kernel32.def -l "build/pipes/$arch.lib"
+    for role in writer reader; do
+        out=build/pipes/$arch-$role
+        [[ ! -e $out.exe ]]
+        clang --target="$arch-windows-msvc" -D"${role^^}" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/pipes/pair.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "build/pipes/$arch.lib"
+    done
+done
+(cd build/pipes && sha256sum *.exe >SHA256SUMS)
+cmp tests/pipes/SHA256SUMS build/pipes/SHA256SUMS

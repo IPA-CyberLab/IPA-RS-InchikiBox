@@ -1,0 +1,25 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+ReadFile
+WriteFile
+CreateFileW
+GetLastError
+CloseHandle
+CreateEventW
+SetEvent
+ResetEvent
+WaitForSingleObject
+CreateNamedPipeW
+ConnectNamedPipe
+DisconnectNamedPipe
+WaitNamedPipeW
+GetNamedPipeInfo
+SetNamedPipeHandleState
+PeekNamedPipe
+GetNamedPipeServerProcessId
+GetNamedPipeClientProcessId
+FlushFileBuffers
+GetFileType
+GetCurrentProcessId
+CreateThread

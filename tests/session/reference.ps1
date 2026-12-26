@@ -1,5 +1,5 @@
 # Use a disposable profile when selecting the clipboard or registry suites.
-param([Parameter(Mandatory)][string]$Guest, [ValidateSet("session","clip","registry","regstate")][string]$Suite="session")
+param([Parameter(Mandatory)][string]$Guest, [ValidateSet("session","clip","registry","regstate","pipes")][string]$Suite="session")
 $folderName = if ($Suite -eq 'regstate') { 'registry' } else { $Suite }
 $folder = Join-Path "$PSScriptRoot/.." $folderName
 $ErrorActionPreference = 'Stop'

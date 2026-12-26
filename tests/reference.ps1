@@ -220,6 +220,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
     }
 }
 ./tests/session/reference.ps1 -Guest $guest
+./tests/session/reference.ps1 -Guest $guest -Suite pipes
 if ($DisposableClipboard) {
     ./tests/session/reference.ps1 -Guest $guest -Suite clip
 }
