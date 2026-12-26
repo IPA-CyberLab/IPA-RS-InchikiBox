@@ -155,15 +155,19 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if (!$p.Start()) { throw 'observation' }
                 if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'observation timeout' }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
-                if ($opt -eq "filters" -and $p.ExitCode -eq -517733887 -and !$memory.Length) {
+                if ($opt -eq "filters") {
+                    if ($p.ExitCode -ne -517733887 -or $memory.Length) { throw "no-unwind filter mismatch" }
                     Write-Host "$guest filters $hash no-unwind exit=0xe1240201"
                     continue
                 }
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "$opt step $($p.ExitCode)" }
                 $raw = $memory.ToArray()
-                if ($opt -in "filters","resumed") {
+                if ($opt -eq "resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
+                    if ($report -ne "32771 1 32769 87 0 32771 1 32769 1 1 128 123 1723 12 172 73") {
+                        throw 'exception continuation changed'
+                    }
                     continue
                 }
                 if ($opt -eq "regions") {

@@ -7,10 +7,11 @@ typedef struct {
     u64 regs[32], ip, start, parameter, second, waiting_on, until;
     u8 simd[32][16];
     int z, c, n, v, p, started, open;
-    u32 state, status, join;
+    u32 state, status, join, error_mode;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
 static u32 process_id;
+static u32 process_error_mode;
 static u32 service_command;
 static unsigned yield_thread, quantum = Quantum, nesting;
 typedef struct {

@@ -1,6 +1,7 @@
 // An application may start only the second PE selected by the operator.
 // No guest-supplied path reaches a host filesystem or command interpreter.
 enum {
+    ErrorModeMask = 0x8003,
     ImageUnits = 260,
     CommandUnits = 512,
     QueryProcessId = 1,
@@ -20,7 +21,7 @@ static int child_mode;
 static struct {
     Completion process, primary;
     unsigned created, started, reported, bytes;
-    u32 standard[3];
+    u32 standard[3], error_mode;
     u8 command[2 * CommandUnits];
 } child;
 static unsigned fold_path(unsigned c) {
@@ -49,7 +50,7 @@ static u32 completion_handle(Completion *object) {
 static u32 launch_child(unsigned owner, Message *m, unsigned bytes) {
     if (!child_mode || owner || child.created)
         return 5;
-    if (bytes > FileBytes || m->c == 2 || m->c > 3 || opens[1])
+    if (bytes > FileBytes || m->c == 2 || m->c > 3 || opens[1] || (m->inherit & ~ErrorModeMask))
         return 87;
     u32 redirect[3] = {0};
     if (m->c & 2) {
@@ -87,6 +88,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes) {
             return status;
     }
     child.created = 1;
+    child.error_mode = m->inherit;
     if (m->c & 1) {
         // Numeric handles are stable in the child. No OS descriptors cross
         // this boundary. Validation is complete before the first copy.
@@ -125,6 +127,7 @@ static u32 process_request(unsigned owner, Message *m) {
         m->a = child.standard[0];
         m->b = child.standard[1];
         m->c = child.standard[2];
+        m->inherit = child.error_mode;
         memcpy(m->data, child.command, m->n);
         m->value = 1;
         return 0;

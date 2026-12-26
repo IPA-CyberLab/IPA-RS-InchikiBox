@@ -284,3 +284,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 現在のプロセスのモジュール一覧
 
 [986f01f の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51954943639) と手元の x86-64 Linux で [同一の PE](../tests/loaded/SHA256SUMS) が両 ISA とも無出力、終了 0。`build/inchiki tests/loaded/aarch64.exe` などで再現できる。EXE、ntdll、kernel32 と追加した user32 のモジュール情報を公開フィールドと照合し、参照解放後に EXE を再確認した。独立した単体試験では一覧を 3、4、3 件と変化させ、ゲスト内のリストを破損させても列挙結果を変更できないことを確認した。
+
+[78f63fd の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51955269972) は両 Linux の 4 セルと両 Windows 補助環境で列挙を再確認した。手元と CI のコンソール 316 件、デスクトップ 30 件と両 OCI も照合済み。
+
+### トップレベル例外フィルター
+
+[最初の Windows 観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51955438739) は両 CPU とも最初の未処理例外 0xe1240201 で終了し、正常終了という試験の想定を外れた。[同じ自作ソース](../tests/filters/client.c) で非リーフ関数の [巻き戻し表を生成した構成](../tests/resumed/SHA256SUMS) を加え、[8b1828c](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51955613273) で両方を再確認した。巻き戻し表がある場合は各 ISA とも終了 0。例外ハンドラーを 1、フィルターを 7、前後の続行ハンドラーを 2 と 3 に割り当てると、呼出順は 123、1723、12、172、73。手元の Linux でも両ゲストで全 16 値が一致した。[表のない構成](../tests/filters/SHA256SUMS) は元の例外コードを診断に出し、シェルは下位 8 ビットの 1 を返す。再現は `tests/handlers`。

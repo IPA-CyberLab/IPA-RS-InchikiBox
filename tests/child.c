@@ -46,6 +46,9 @@ void boot(void) {
     m.b = 8;
     CHECK(process_request(0, &m) == 87);
     m = launch();
+    m.inherit = 0x4000;
+    CHECK(process_request(0, &m) == 87 && !child.created);
+    m = launch();
     m.data[0] = 'y';
     CHECK(process_request(0, &m) == 2);
     m = launch();
@@ -94,6 +97,7 @@ void boot(void) {
     Section *page = lookup(0, section.value)->section;
     CHECK(signal->refs == 1 && page->refs == 1 && page->handles == 1);
     m = redirect(in, out, err);
+    m.inherit = 0x8003;
     CHECK(!process_request(0, &m) && child.created && !child.started);
     CHECK(signal->refs == 2 && page->refs == 2 && page->handles == 2 &&
           lookup(1, event.value)->sync == signal && lookup(1, section.value)->section == page);
@@ -116,7 +120,7 @@ void boot(void) {
     CHECK(process_request(0, &m) == 87);
     m = (Message){.op = CommandLine, .n = 32};
     CHECK(!process_request(1, &m) && m.n == 4 && decode(m.data, 4) == 0x672c65e5);
-    CHECK(m.a == in && m.b == out && m.c == err);
+    CHECK(m.a == in && m.b == out && m.c == err && m.inherit == 0x8003);
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(0, &m) == 5);
     CHECK(!process_request(1, &m));

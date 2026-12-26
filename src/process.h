@@ -45,6 +45,7 @@ static void prepare_parameters(unsigned slot) {
         Message m = {.op = CommandLine, .n = CommandUnits * 2};
         if (!rpc(&m) || !m.n || m.n >= CommandUnits * 2 || m.n % 2)
             fail("child command line", m.n);
+        process_error_mode = m.inherit;
         if (m.a) {
             standard[0] = m.a;
             standard[1] = m.b;
@@ -74,7 +75,7 @@ static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token) {
 static u64 create_process(const u64 *a) {
     if ((!a[0] && !a[1]) || !a[8] || !a[9] || load(a[8], 4) != 104)
         return error(87);
-    if (a[2] || a[3] || ((u32)a[5] & ~4u) || a[6] || a[7])
+    if (a[2] || a[3] || ((u32)a[5] & ~0x4000004u) || a[6] || a[7])
         return error(50);
     const u8 *startup = access_at(a[8], 104, R);
     u32 flags = decode(startup + 60, 4);
@@ -87,7 +88,10 @@ static u64 create_process(const u64 *a) {
         if ((i < 60 || i >= 64) && startup[i])
             return error(50);
     u8 *output = access_at(a[9], 24, W);
-    Message m = {.op = Launch, .b = a[5], .c = inherit | (redirect << 1)};
+    Message m = {.op = Launch,
+                 .b = a[5] & 4,
+                 .c = inherit | (redirect << 1),
+                 .inherit = (a[5] & 0x4000000) ? 0 : process_error_mode};
     m.a = read_argument(a[0] ? a[0] : a[1], m.data, ImageUnits, !a[0]);
     if (!m.a)
         return error(87);
@@ -109,6 +113,25 @@ static u64 create_process(const u64 *a) {
     return 1;
 }
 static u64 process_api(unsigned id, const u64 *a) {
+    if (id == ApiGetErrorMode)
+        return process_error_mode;
+    if (id == ApiSetErrorMode) {
+        u32 previous = process_error_mode;
+        if ((u32)a[0] & ~ErrorModeMask)
+            fail("unsupported process error mode", (u32)a[0]);
+        process_error_mode = a[0];
+        return previous;
+    }
+    if (id == ApiGetThreadErrorMode)
+        return threads[running].error_mode;
+    if (id == ApiSetThreadErrorMode) {
+        if ((u32)a[0] & ~ErrorModeMask)
+            return error(87);
+        if (a[1])
+            save(a[1], 4, threads[running].error_mode);
+        threads[running].error_mode = a[0];
+        return 1;
+    }
     if (id == ApiGetHandleInformation || id == ApiSetHandleInformation) {
         Message m = {.op = HandleAttributes, .value = a[0]};
         if (id == ApiSetHandleInformation) {

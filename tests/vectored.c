@@ -1,5 +1,6 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
+#include "../src/broker.h"
 static _Noreturn void fail(const char *s, u64 value) {
     (void)s;
     (void)value;
@@ -9,6 +10,10 @@ static _Noreturn void fail(const char *s, u64 value) {
 #include "../src/apis.h"
 #include "../src/flags.h"
 #include "../src/context.h"
+#include "../src/unwind.h"
+static _Noreturn void finish_process(u32 status) {
+    quit(status);
+}
 static u64 call_guest4(u64 target, u64 a, u64 b, u64 c, u64 d);
 #include "../src/exception.h"
 #define CHECK(x)                                                                                   \
@@ -31,6 +36,12 @@ static u64 call_guest4(u64 target, u64 info, u64 b, u64 c, u64 d) {
     u32 code = load(record, 4);
     CHECK(!(context & 15));
     trace = trace * 10 + (target - exe.va) / 4;
+    if (code == 3) {
+        CHECK(target == exe.va + 20 || target == exe.va + 24);
+        if (target == exe.va + 24)
+            save(context + ctx_gpr(0), 8, 321);
+        return -1;
+    }
     if (code == 1) {
         if (target == exe.va + 4) {
             CHECK(remove_handler(stale));
@@ -58,6 +69,22 @@ void boot(void) {
     exe.bytes = code;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
+    u64 leaf = STACK + StackSize - 40;
+    save(leaf, 8, 0);
+    CHECK(!exception_api(ApiSetUnhandledExceptionFilter, (u64[]){exe.va + 20}));
+    u64 cont = exception_api(ApiAddVectoredContinueHandler, (u64[]){0, exe.va + 24});
+    CHECK(cont && !remove_handler(cont));
+    handler_count = 0;
+    reg[4] = leaf;
+    // A memory exception can reach the top filter with no VEH installed.
+    CHECK(!cpu_access(1, 4, R) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    dispatch_exception(3, 0, 0, 0, exe.va, exe.va, leaf, 0);
+    CHECK(trace == 56 && reg[0] == 321 && !exception_depth && reg[4] == leaf);
+    CHECK(exception_api(ApiRemoveVectoredContinueHandler, &cont));
+    CHECK(!exception_api(ApiRemoveVectoredContinueHandler, &cont));
+    CHECK(exception_api(ApiSetUnhandledExceptionFilter, (u64[]){0}) == exe.va + 20);
+    trace = 0;
     CHECK(install_handler(4));
     stale = install_handler(8);
     CHECK(stale && install_handler(12));
