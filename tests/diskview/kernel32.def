@@ -1,0 +1,19 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetLastError
+SetLastError
+ExitProcess
+CloseHandle
+WriteFile
+GetStdHandle
+CreateEventW
+SetEvent
+WaitForSingleObject
+CreateFileW
+GetFileSizeEx
+SetEndOfFile
+FlushFileBuffers
+CreateFileMappingW
+MapViewOfFile
+FlushViewOfFile
+UnmapViewOfFile
