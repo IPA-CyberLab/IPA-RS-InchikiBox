@@ -1,9 +1,11 @@
 // Two tiled client areas. All coordinates and colors are checked in the broker.
 enum { Width = 160, Height = 96, QueueLength = 64 };
 static int desktop;
-static u8 screen[Height][Clients * Width][3];
+typedef struct {
+    u8 painted[Height][Clients * Width][3], visible[Height][Clients * Width][3];
+} Framebuffer;
+static Framebuffer *frames;
 #include "bitmap.h"
-static u8 visible[Height][Clients * Width][3];
 #include "input.h"
 typedef struct {
     u32 message, wp, position, time;
@@ -21,10 +23,11 @@ static void draw(unsigned owner, Message *msg) {
             // Do not publish a partially painted peer when this window
             // releases its DC. GetPixel still sees the caller's own writes.
             for (unsigned y = 0; y < Height; y++)
-                memcpy(visible[y][owner * Width], screen[y][owner * Width], 3 * Width);
+                memcpy(frames->visible[y][owner * Width], frames->painted[y][owner * Width],
+                       3 * Width);
             const char header[] = "P6\n320 96\n255\n";
             if (!exact(Write, 1, (void *)header, sizeof header - 1) ||
-                !exact(Write, 1, visible, sizeof visible))
+                !exact(Write, 1, frames->visible, sizeof frames->visible))
                 fail("display stream", owner);
         }
         return;
@@ -34,7 +37,7 @@ static void draw(unsigned owner, Message *msg) {
         if (left < 0 || top < 0 || left >= Width || top >= Height)
             msg->value = 0xffffffffu;
         else {
-            const u8 *p = screen[top][owner * Width + left];
+            const u8 *p = frames->painted[top][owner * Width + left];
             msg->value = p[0] + 256u * p[1] + 65536u * p[2];
         }
         return;
@@ -52,7 +55,7 @@ static void draw(unsigned owner, Message *msg) {
         for (int y = top; y < bottom; y++)
             for (int x = left; x < right; x++)
                 for (unsigned j = 0; j < 3; j++)
-                    screen[y][owner * Width + x][j] = msg->value >> (8 * j);
+                    frames->painted[y][owner * Width + x][j] = msg->value >> (8 * j);
     msg->value = 1;
 }
 static void queue_input(const u8 *record, u32 time) {

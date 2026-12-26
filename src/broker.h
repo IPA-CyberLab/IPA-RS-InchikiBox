@@ -373,7 +373,17 @@ static _Noreturn void broker(void) {
         call(Close, channels[i].request[1], 0, 0);
         call(Close, channels[i].reply[0], 0, 0);
     }
-    registry = (Registry *)reserve(sizeof *registry);
+    // Allocate these private pages after cloning. Workers never map the
+    // broker's pipe queues, registry, pending requests or frame buffers.
+    struct Storage {
+        Registry keys;
+        PipeStore streams;
+        Framebuffer pixels;
+    };
+    struct Storage *store = (struct Storage *)reserve(sizeof *store);
+    registry = &store->keys;
+    pipe_store = &store->streams;
+    frames = &store->pixels;
     if (state_path)
         state_open(state_path, 0);
     restrict_syscalls();

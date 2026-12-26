@@ -25,6 +25,8 @@ static Message cmd(unsigned owner, u32 op, u32 h, u32 n) {
     return run(owner, (Message){.op = op, .value = h, .n = n});
 }
 void boot(void) {
+    static PipeStore store;
+    pipe_store = &store;
     Message m = named(AwaitPipe);
     CHECK(run(1, m).error == 2);
     m = named(NewPipe);

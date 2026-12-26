@@ -2,7 +2,7 @@
 // broker never own the listener. Transport beyond this endpoint is external.
 #include "seat_io.h"
 #include "input.h"
-static u8 latest[FrameSize], incoming[FrameSize], sending[FrameSize];
+static u8 *latest, *incoming, *sending;
 static char *state_file;
 static long start(char **args, int *keys, int *pixels) {
     int in[2], out[2];
@@ -287,6 +287,16 @@ void boot(long *a) {
             "DIR | seat web DIR LOCAL_PORT");
     if (call(Prctl, 38, 1, 0) || call(Umask, 077, 0, 0) < 0)
         die("no_new_privs or umask");
+    // A snapshot or web viewer never needs the relay's two additional buffers.
+    unsigned count = serve ? 3 : ascii ? 2 : 1;
+    long base = sys(Map, 0, count * FrameSize, 3, 0x22, -1);
+    if (base <= 0)
+        die("frame allocation");
+    incoming = (u8 *)base;
+    if (count > 1)
+        latest = incoming + FrameSize;
+    if (serve)
+        sending = latest + FrameSize;
     if (browser)
         web(argv[2], argv[3]);
     int fd = endpoint(argv[2], serve);

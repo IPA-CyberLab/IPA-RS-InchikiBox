@@ -209,7 +209,7 @@ static void web_loop(int listener) {
         // The relay already retains only the latest completed desktop
         // frame. Pause socket reads during backpressure, never splice frames.
         if (fds[2].ready) {
-            long n = io(Read, display, incoming, sizeof incoming);
+            long n = io(Read, display, incoming, FrameSize);
             if (n > 0) {
                 watcher->body = (Slice){incoming, n};
                 watcher->deadline = now + Timeout;

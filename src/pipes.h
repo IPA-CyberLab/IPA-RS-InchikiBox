@@ -26,7 +26,6 @@ typedef struct NamedPipe {
     u32 pid[2], mode[2], out[2], direction, type, max, timeout, state, serial;
     PipeQueue incoming[2];
 } NamedPipe;
-static NamedPipe pipes[PipeLimit], detached;
 // A blocked operation retains a copy of its bounded request. No guest
 // addresses are accepted. Completion is collected exactly once by retrying
 // the API gate on the sleeping guest thread.
@@ -34,7 +33,11 @@ typedef struct {
     Message operation;
     u32 serial, done;
 } PipeWait;
-static PipeWait pipe_waits[Clients][ThreadLimit];
+typedef struct {
+    NamedPipe instances[PipeLimit], tombstone;
+    PipeWait waits[Clients][ThreadLimit];
+} PipeStore;
+static PipeStore *pipe_store;
 
 // Anonymous endpoints share the pipe engine, but have no discoverable name.
 // The read and write handles are allocated together or not at all.
@@ -44,7 +47,7 @@ static u32 anonymous_pipe(unsigned owner, Message *m) {
     if (opens[owner] > OpenCount - 2)
         return 4;
     for (unsigned i = 0; i < PipeLimit; i++) {
-        NamedPipe *p = pipes + i;
+        NamedPipe *p = pipe_store->instances + i;
         if (p->state)
             continue;
         Handle *h = &handles[owner][opens[owner]];
@@ -91,7 +94,7 @@ static int pipe_name(const Message *m, Name *name, unsigned trailer) {
 static void pipe_close(Handle *o) {
     NamedPipe *p = o->pipe;
     o->pipe = 0;
-    if (p == &detached)
+    if (p == &pipe_store->tombstone)
         return;
     unsigned side = p->end[0] != o;
     p->end[side] = 0;
@@ -118,7 +121,7 @@ static u32 create_pipe(unsigned owner, Message *m) {
     NamedPipe *slot = 0;
     unsigned count = 0;
     for (unsigned i = 0; i < PipeLimit; i++) {
-        NamedPipe *p = pipes + i;
+        NamedPipe *p = pipe_store->instances + i;
         if (!p->state)
             slot = p;
         else if (same_name(&p->name, &name)) {
@@ -157,7 +160,7 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
         return 87;
     unsigned timeout = 0;
     for (unsigned i = 0; i < PipeLimit; i++) {
-        NamedPipe *p = pipes + i;
+        NamedPipe *p = pipe_store->instances + i;
         if (!p->state || !same_name(&name, &p->name))
             continue;
         timeout = p->timeout;
@@ -290,7 +293,7 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
         m->n = 0;
         return 0;
     }
-    if (p == &detached)
+    if (p == &pipe_store->tombstone)
         return 233;
     unsigned side = p->end[0] != o;
     if (!p->name.ch[0] && (m->op == ListenPipe || m->op == DisconnectPipe))
@@ -319,7 +322,7 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
         if (p->state == PipeIdle)
             return 233;
         if (p->end[1])
-            p->end[1]->pipe = &detached;
+            p->end[1]->pipe = &pipe_store->tombstone;
         p->end[1] = 0;
         p->state = PipeIdle;
         memset(p->incoming, 0, sizeof p->incoming);
@@ -341,7 +344,8 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
         m->b = 1;
         if (p->name.ch[0])
             for (unsigned i = 0; i < PipeLimit; i++)
-                if (pipes + i != p && pipes[i].state && same_name(&pipes[i].name, &p->name))
+                if (pipe_store->instances + i != p && pipe_store->instances[i].state &&
+                    same_name(&pipe_store->instances[i].name, &p->name))
                     m->b++;
     } else if (m->op == PipeMode) {
         if (m->a > 3 || ((m->a & PipeReadMessage) && !(p->type & PipeMessage)))
@@ -368,7 +372,8 @@ static int pipe_async(u32 op) {
 }
 static int pipe_request(unsigned owner, Message *m) {
     int async = pipe_async(m->op);
-    PipeWait *wait = async && m->c < ThreadLimit ? &pipe_waits[owner][m->c] : 0;
+    PipeWait *wait =
+        pipe_store && async && m->c < ThreadLimit ? &pipe_store->waits[owner][m->c] : 0;
     if (wait && wait->operation.op && wait->done && wait->operation.op == m->op) {
         *m = wait->operation;
         wait->operation.op = wait->done = 0;
@@ -401,7 +406,7 @@ static int pipe_request(unsigned owner, Message *m) {
     return 1;
 }
 static int pipe_resume(unsigned owner, unsigned slot, int expired) {
-    PipeWait *wait = &pipe_waits[owner][slot];
+    PipeWait *wait = &pipe_store->waits[owner][slot];
     Message *m = &wait->operation;
     if (!m->op)
         return -1;

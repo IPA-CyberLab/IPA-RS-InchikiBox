@@ -166,3 +166,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 初版の [送受信 PE](../tests/pipes/SHA256SUMS) は [Windows 両補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940491178) で終了 4・21。サーバーのフラグを 5 と予想したため、接続前にサーバーが終了し、相手が待機期限に達した。[別の観測 PE](../tests/pipeinfo/SHA256SUMS) でサーバー接続前・後・クライアントの 4 項目とエラー番号 4 個を [実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940685096) すると、両環境とも `13 64 64 1 / 13 64 64 1 / 12 64 64 1 / 535 231 121 233` だった。初版の不成立は負例として保存した。正常系の合格条件は、ローカル指定を含めた [別設定の送受信 PE](../tests/duplex/SHA256SUMS) の双方が検査を完了し、終了 0 になること。
 
 [feca355 の送受信試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51941114083) では、Linux 仮想ホストごとにサーバーとクライアントの 4 組を同時に実行した。両 Windows 補助環境もそれぞれネイティブの送受信 PE が 0・0 で終了。日本語の部分読み取り、メッセージ境界、接続相手の ID、フラッシュと切断が通過した。
+
+### スレッド間ストリーム
+
+[341c502 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51941444825) は両 Linux 仮想ホストと Windows 補助環境で [同一の匿名・名前付きバイトパイプ試験](../tests/channel/SHA256SUMS) を通過した。読み取り待ちの間に別スレッドが書き込み、残りを読み出してから切断 109 を取得した。名前付きバイトパイプでは待機しないモードの 232 と返信を確認。手元の両 ISA で各 20 回繰り返した。

@@ -1,0 +1,49 @@
+#!/bin/bash
+# Compare two independently built, reviewed trees with identical PE bytes.
+# Alternate launch order to reduce effects of short load or cache changes.
+set -euo pipefail
+export LC_ALL=C
+before=${1:?use tools/paired BEFORE_DIR AFTER_DIR from the newer tree}
+after=${2:?second verified checkout required}
+host=$(uname -m)
+revisions=()
+bins=()
+for dir in "$before" "$after"; do
+    (cd "$dir" && git diff --quiet HEAD && tools/audit sources >/dev/null)
+    revisions+=("$(git -C "$dir" rev-parse HEAD)")
+    bins+=("$dir/build/inchiki")
+    tools/preflight "$dir/build/inchiki"
+    cmp "$dir/tests/pe/SHA256SUMS" tests/pe/SHA256SUMS
+    (cd "$dir/tests/pe" && sha256sum -c --quiet SHA256SUMS)
+done
+[[ ${revisions[0]} != "${revisions[1]}" ]]
+tools/preflight build/measure
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf 'pair\torder\tcommit\thost\tguest\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us\n'
+id=0
+for run in {0..15}; do
+    value=ABC hex=414243 out=198 code=198
+    if ((run % 2)); then value=zzzz hex=7a7a7a7a out=488 code=237; fi
+    printf '%s' "$out" >"$tmp/expected"
+    for guest in x86_64 aarch64; do
+        for opt in 0 z; do
+            pe=tests/pe/$guest-O$opt.exe
+            hash=$(sha256sum "$pe" | cut -d' ' -f1)
+            id=$((id+1))
+            for order in 1 2; do
+                which=$(((run/2 + order + id) % 2))
+                rc=0
+                printf '%s' "$value" | timeout 8 build/measure "${bins[which]}" "$pe" \
+                    >"$tmp/out" 2>"$tmp/stats" || rc=$?
+                [[ $rc == "$code" ]]
+                cmp "$tmp/out" "$tmp/expected"
+                read -r elapsed rss cpu <"$tmp/stats"
+                if ((rss == 0)); then rss=; fi
+                printf '%d\t%d\t%s\t%s\t%s\tinterpreter\t%s\t%s\t%s\t%d\t%d\t%d\t%s\t%d\n' \
+                    "$id" "$order" "${revisions[which]}" "$host" "$guest" "$pe" "$hash" "$hex" \
+                    "$out" "$rc" "$elapsed" "$rss" "$cpu"
+            done
+        done
+    done
+done
