@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','bigfile','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','bigfile','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -141,10 +141,10 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             }
             continue
         }
-        if ($opt -in 'folders','pathsize','locations','ntfile') {
+        if ($opt -in 'folders','pathsize','locations','ntfile','bigfile') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-folders-')
             try {
-                $visits = if ($opt -eq 'locations') { 2 } else { 1 }
+                $visits = if ($opt -in 'locations','bigfile') { 2 } else { 1 }
                 foreach ($visit in 1..$visits) {
                     $p = [Diagnostics.Process]::new()
                     $p.StartInfo.FileName = $path
@@ -156,6 +156,18 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                         if (!$p.Start()) { throw 'folders start' }
                         if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'folders timeout' }
                         $p.StandardOutput.BaseStream.CopyTo($memory)
+                        if ($opt -eq 'bigfile') {
+                            $value = [Text.Encoding]::ASCII.GetString($memory.ToArray())
+                            if ($p.ExitCode -ne 0 -or $value -cne "$visit") { throw "bigfile visit=$visit step=$($p.ExitCode)" }
+                            if ($visit -eq 1) {
+                                $stored = $dir.GetFiles('*.bin')
+                                if ($stored.Count -ne 2 -or $stored[0].Length -ne 16513 -or $stored[1].Length -ne 16513) {
+                                    throw 'bigfile saved length'
+                                }
+                            } elseif ($dir.GetFileSystemInfos().Count) { throw 'bigfile fixture remaining' }
+                            Write-Host "$guest bigfile $hash visit=$visit length=16513 exit=0"
+                            continue
+                        }
                         if ($opt -eq 'ntfile') {
                             if ($p.ExitCode -ne 0 -or $memory.Length -ne 320) { throw "ntfile step $($p.ExitCode)" }
                             $raw = $memory.ToArray()

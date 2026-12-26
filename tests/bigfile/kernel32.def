@@ -1,0 +1,19 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetStdHandle
+CreateFileW
+ReadFile
+WriteFile
+SetFilePointerEx
+SetEndOfFile
+GetFileSizeEx
+CloseHandle
+CopyFileW
+DeleteFileW
+FlushFileBuffers
+CreateFileMappingW
+MapViewOfFile
+FlushViewOfFile
+UnmapViewOfFile
+VirtualQuery
+ExitProcess
