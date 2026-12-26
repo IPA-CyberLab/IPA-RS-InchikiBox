@@ -1,0 +1,30 @@
+LANGUAGE 17, 1
+1 VERSIONINFO
+ FILEVERSION 3,1,4,15
+ PRODUCTVERSION 2,7,18,28
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x02L
+ FILEOS 0x40004L
+ FILETYPE 1
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041104B0"
+        BEGIN
+            VALUE "FileDescription", L"版の読み取り"
+            VALUE "FileVersion", "3.1.4.15"
+            VALUE "ProductName", L"文机試験"
+        END
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Version sample"
+            VALUE "FileVersion", "3.1.4.15"
+            VALUE "ProductName", "Folio"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x411, 1200, 0x409, 1200
+    END
+END

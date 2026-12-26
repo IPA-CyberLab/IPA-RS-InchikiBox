@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/fileversion
+[[ ! -e build/fileversion/app.res ]]
+llvm-rc /no-preprocess /X /C 65001 /FO build/fileversion/app.res tests/fileversion/app.rc
+for arch in x86_64 aarch64; do
+    out=build/fileversion/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/fileversion/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 version; do
+        llvm-dlltool -m "$m" -d "tests/fileversion/$dll.def" -l "$out-$dll.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-version.lib" build/fileversion/app.res
+done
+(cd build/fileversion && sha256sum *.exe >SHA256SUMS)
+cmp tests/fileversion/SHA256SUMS build/fileversion/SHA256SUMS
