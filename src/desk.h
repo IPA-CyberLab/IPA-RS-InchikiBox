@@ -54,6 +54,8 @@ static void answer_window(unsigned owner, u64 result, u32 error) {
 static void retire_window(unsigned owner, int exiting) {
     if (sent[owner].sender && (exiting || !sent[owner].issued))
         answer_window(owner, 0, 1400);
+    popup_shown[owner] = popup_disabled[owner] = 0;
+    popup_boxes[owner] = (PopupBox){0};
     memset(desk + owner, 0, sizeof *desk);
 }
 static unsigned desk_owner(u64 hwnd) {
@@ -86,6 +88,10 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n) {
             return 87;
         if (window_serial >= 0x4000)
             return 8;
+        PopupBox box = m->inherit ? popup_box(m->c, m->inherit) : default_box(owner);
+        if (!allowed_box(owner, box))
+            return 87;
+        popup_boxes[owner] = box;
         w->id = 0x10001 + 4 * window_serial + owner;
         window_serial++;
         w->thread = guest_tid(guest_pid(owner), m->b);
@@ -132,6 +138,46 @@ static u32 receive_window(unsigned owner, Message *m) {
     }
     return 0;
 }
+// A session has at most two unowned top-level popups. This does not
+// grant access to the target's window procedure or private user data.
+static u32 related_popup(u64 hwnd, Message *m) {
+    unsigned target = desk_owner(hwnd), top = popup_top;
+    if (!desk[top].id)
+        top ^= 1;
+    unsigned bottom = desk[top ^ 1].id ? top ^ 1 : top;
+    if (hwnd == DesktopHandle) {
+        if (m->a == 5)
+            m->value = desk[top].id;
+        else if (m->a > 6)
+            return 87;
+        return 0;
+    }
+    if (target == Clients)
+        return 1400;
+    switch (m->a) {
+    case 0:
+        m->value = desk[top].id;
+        break;
+    case 1:
+        m->value = desk[bottom].id;
+        break;
+    case 2:
+        m->value = target == top ? desk[target ^ 1].id : 0;
+        break;
+    case 3:
+        m->value = target == bottom ? desk[target ^ 1].id : 0;
+        break;
+    case 4:
+    case 5:
+        break;
+    case 6:
+        m->value = hwnd;
+        break;
+    default:
+        return 87;
+    }
+    return 0;
+}
 // A synchronous sender's packet remains private in its channel until
 // completion. The poll loop never reads a second request on that pipe.
 static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
@@ -139,8 +185,27 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     unsigned n = m->n;
     m->value = m->n = 0;
     *defer = 0;
-    if (m->op == PublishWindow || m->op == SearchWindow)
-        return window_labels(owner, m, n);
+    if (m->op == PublishWindow || m->op == SearchWindow) {
+        if (m->op == PublishWindow && hwnd > 1)
+            return 87;
+        u32 status = window_labels(owner, m, n);
+        if (!status && m->op == PublishWindow) {
+            popup_disabled[owner] = hwnd;
+            popup_top = owner;
+        }
+        return status;
+    }
+    if (m->op == RelatedPopup)
+        return n ? 87 : related_popup(hwnd, m);
+    if (m->op == HitPopup) {
+        if (n)
+            return 87;
+        unsigned hit = hit_popup((int)m->a, (int)m->b);
+        m->value = hit < Clients                             ? desk[hit].id
+                   : m->a < Clients * Width && m->b < Height ? DesktopHandle
+                                                             : 0;
+        return 0;
+    }
     if (m->op == AnswerWindow) {
         if (n || !sent[owner].issued)
             return 87;
@@ -153,6 +218,41 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         return m->op == IdentifyWindow && !m->a ? 0 : 1400;
     DeskWindow *w = desk + target;
     switch (m->op) {
+    case InspectPopup:
+        if (n)
+            return 87;
+        m->a = pair16(popup_boxes[target].x, popup_boxes[target].y);
+        m->b = pair16(popup_boxes[target].w, popup_boxes[target].h);
+        m->c = popup_shown[target] | (popup_disabled[target] << 1);
+        m->value = 1;
+        return 0;
+    case MovePopup: {
+        if (owner != target)
+            return 5;
+        PopupBox next = popup_box(m->a, m->b);
+        if (n || m->c > 3 || !allowed_box(owner, next))
+            return 87;
+        PopupBox prior = popup_boxes[target];
+        if (prior.w != next.w || prior.h != next.h) {
+            if (!frames || frames->painting[target])
+                return 170;
+            // Never reveal pixels left over from a former, larger extent.
+            for (unsigned y = 0; y < next.h; y++) {
+                unsigned start = y < prior.h ? prior.w : 0;
+                if (start >= next.w)
+                    continue;
+                unsigned left = owner * Width + start;
+                memset(pixel_at(frames->painted, left, y), 0, 3 * (next.w - start));
+                memset(pixel_at(frames->visible, left, y), 0, 3 * (next.w - start));
+            }
+            memset(&frames->update[target], 0, region_bytes());
+        }
+        popup_boxes[target] = next;
+        popup_shown[target] = m->c & PopupVisible;
+        popup_disabled[target] = !!(m->c & PopupDisabled);
+        m->value = 1;
+        return 0;
+    }
     case IdentifyWindow:
         m->value = w->thread;
         m->b = guest_pid(target);

@@ -9,7 +9,11 @@ static unsigned put_label(u8 *out, const u16 *s) {
     return n;
 }
 static u64 publish_window(u64 title) {
-    Message m = {.op = PublishWindow, .b = running};
+    Message m = {.op = PublishWindow,
+                 .value = window.disabled,
+                 .b = running,
+                 .c = pair16(window.box.x, window.box.y),
+                 .inherit = pair16(window.box.w, window.box.h)};
     wide_name(window.title, title);
     m.a = put_label(m.data, window.name);
     m.n = m.a + put_label(m.data + m.a, window.title);

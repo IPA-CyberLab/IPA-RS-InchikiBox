@@ -33,3 +33,5 @@ observe vermasks 96
 observe verorder 96
 observe vercondition 96
 observe verlayout 96
+observe placement 96
+observe windowstate 96

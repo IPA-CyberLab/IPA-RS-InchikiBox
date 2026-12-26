@@ -3,7 +3,8 @@ enum { QueueLength = 64 };
 #include "region.h"
 #include "raster.h"
 #include "rows.h"
-static int desktop;
+static int desktop, workspace;
+#include "box.h"
 static int row_stream;
 static u8 *row_packet;
 static u32 frame_serial;
@@ -19,7 +20,7 @@ static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
     return base + 3 * (y * Clients * Width + x);
 }
 static int visible_pixel(unsigned owner, unsigned x, unsigned y) {
-    return x < Width && y < Height &&
+    return x < client_width(owner) && y < client_height(owner) &&
            (!frames->painting[owner] || in_region(&frames->clip[owner], x, y));
 }
 #include "bitmap.h"
@@ -54,10 +55,10 @@ static void solid_rect(unsigned owner, int left, int top, int right, int bottom,
             left = 0;
         if (top < 0)
             top = 0;
-        if (right > Width)
-            right = Width;
-        if (bottom > Height)
-            bottom = Height;
+        if (right > (int)client_width(owner))
+            right = client_width(owner);
+        if (bottom > (int)client_height(owner))
+            bottom = client_height(owner);
     }
     if (left >= right || top >= bottom)
         return;
@@ -81,8 +82,12 @@ static void draw(unsigned owner, Message *msg) {
     }
     if (msg->op == AddUpdate || msg->op == SubtractUpdate) {
         Region *r = &frames->update[owner];
-        change_region(r, (int)msg->a, (int)msg->b, (int)msg->c, (int)msg->value,
-                      msg->op == AddUpdate);
+        int right = (int)msg->c, bottom = (int)msg->value;
+        if (right > (int)client_width(owner))
+            right = client_width(owner);
+        if (bottom > (int)client_height(owner))
+            bottom = client_height(owner);
+        change_region(r, (int)msg->a, (int)msg->b, right, bottom, msg->op == AddUpdate);
         msg->value = describe_region(r);
         return;
     }
@@ -208,6 +213,8 @@ static void queue_input(const u8 *record, u32 time) {
         if (action == WheelUp || action == WheelDown)
             e.wp |= (action == WheelUp ? 120u : 0u - 120u) << 16;
     }
+    if (popup_disabled[slot])
+        return;
     e.position = cursor_position;
     // Only adjacent unconsumed motion can be coalesced, never a click.
     if (e.message == 0x200 && key_count[slot]) {

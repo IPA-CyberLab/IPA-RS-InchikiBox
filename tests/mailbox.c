@@ -21,6 +21,79 @@ static u64 announce(unsigned i) {
     CHECK(!deliver(i, &m) && !deferred && m.value);
     return m.value;
 }
+static Framebuffer buffers;
+static void test_geometry(u64 sender, u64 receiver) {
+    frames = &buffers;
+    Message query = {.op = InspectPopup, .value = sender};
+    CHECK(!deliver(1, &query) && query.value && !query.c && query.b == pair16(Width, Height));
+    Message move = {
+        .op = MovePopup, .value = sender, .a = pair16(-12, 6), .b = pair16(100, 42), .c = 1};
+    Message m = move;
+    CHECK(deliver(1, &m) == 5 && !popup_shown[0]);
+    m = move;
+    m.value = receiver;
+    CHECK(deliver(0, &m) == 5);
+    m = move;
+    m.n = 5;
+    CHECK(deliver(0, &m) == 87);
+    m = move;
+    m.b = pair16(Width + 1, 12);
+    CHECK(deliver(0, &m) == 87);
+    m = move;
+    m.a = pair16(0, 16384);
+    CHECK(deliver(0, &m) == 87);
+    m = move;
+    m.b = pair16(100, 0);
+    CHECK(deliver(0, &m) == 87);
+    m = move;
+    frames->painting[0] = 1;
+    CHECK(deliver(0, &m) == 170);
+    frames->painting[0] = 0;
+    m = move;
+    CHECK(!deliver(0, &m) && m.value);
+    query = (Message){.op = InspectPopup, .value = sender};
+    CHECK(!deliver(1, &query) && query.value && query.a == move.a && query.b == move.b && query.c);
+    solid_rect(0, -999, -999, 999, 999, 0x332211);
+    CHECK(visible_pixel(0, 99, 41) && !visible_pixel(0, 100, 41) && !visible_pixel(0, 99, 42));
+    CHECK(decode(pixel_at(frames->painted, 99, 41), 3) == 0x332211);
+    CHECK(!decode(pixel_at(frames->painted, 100, 41), 3));
+    CHECK(!decode(pixel_at(frames->painted, 0, 42), 3));
+    Message clip = {.op = AddUpdate, .c = 500, .value = 500};
+    draw(0, &clip);
+    CHECK(clip.value == ((2ul << 48) | (100ul << 24) | (42ul << 36)));
+    m = move;
+    m.b = pair16(10, 12);
+    m.c = 0;
+    CHECK(!deliver(0, &m));
+    CHECK(!deliver(0, &move));
+    CHECK(!decode(pixel_at(frames->painted, 99, 41), 3) &&
+          decode(pixel_at(frames->painted, 9, 11), 3) == 0x332211);
+    CHECK(describe_region(&frames->update[0]) == (1ul << 48));
+}
+static void test_order(u64 first, u64 second) {
+    Message m = {.op = RelatedPopup, .value = DesktopHandle, .a = 5};
+    CHECK(!deliver(0, &m) && m.value == second);
+    m = (Message){.op = RelatedPopup, .value = second, .a = 2};
+    CHECK(!deliver(1, &m) && m.value == first);
+    m = (Message){.op = RelatedPopup, .value = first, .a = 3};
+    CHECK(!deliver(0, &m) && m.value == second);
+    m = (Message){
+        .op = MovePopup, .value = second, .a = pair16(40, 25), .b = pair16(100, 42), .c = 1};
+    CHECK(!deliver(1, &m));
+    m = (Message){.op = HitPopup, .a = 41, .b = 32};
+    CHECK(!deliver(0, &m) && m.value == second);
+    m = (Message){
+        .op = MovePopup, .value = second, .a = pair16(40, 25), .b = pair16(100, 42), .c = 3};
+    CHECK(!deliver(1, &m));
+    m = (Message){.op = HitPopup, .a = 41, .b = 32};
+    CHECK(!deliver(0, &m) && m.value == first);
+    m = (Message){.op = HitPopup, .a = 88, .b = 32};
+    CHECK(!deliver(0, &m) && m.value == DesktopHandle);
+    m = (Message){.op = HitPopup, .a = 4, .b = ~0u};
+    CHECK(!deliver(0, &m) && !m.value);
+    queue_input((u8[]){1, 'A'}, 12);
+    CHECK(!key_count[1]);
+}
 void boot(void) {
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
@@ -34,6 +107,8 @@ void boot(void) {
     CHECK(deliver(0, &m) == 87);
     u64 sender = announce(0), receiver = announce(1);
     CHECK(sender != receiver);
+    test_geometry(sender, receiver);
+    test_order(sender, receiver);
     m = (Message){.op = SearchWindow, .a = 2, .c = 3, .n = 4, .data = {'a', 0, 0xe5, 0x65}};
     CHECK(!deliver(1, &m) && m.value == sender);
     m = (Message){.op = IdentifyWindow, .value = receiver};

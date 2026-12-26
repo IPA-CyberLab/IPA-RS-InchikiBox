@@ -1,0 +1,277 @@
+// Frameless top-level popups. Screen positions are signed, but arithmetic
+// on POINT fields must wrap at 32 bits on both guest architectures.
+enum {
+    WmMove = 3,
+    WmSize = 5,
+    WmChanging = 0x46,
+    WmChanged = 0x47,
+    WmNcCalc = 0x83,
+    NoSize = 1,
+    NoMove = 2,
+    NoOrder = 4,
+    NoDraw = 8,
+    NoActivate = 16,
+    NoOwnerOrder = 0x200,
+    NoChanging = 0x400,
+    NoClientSize = 0x800,
+    NoClientMove = 0x1000
+};
+static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
+    if (hwnd == DesktopHandle) {
+        *box = (PopupBox){0, 0, Width * Clients, Height};
+        *visible = PopupVisible;
+        return 1;
+    }
+    if (hwnd && hwnd == window.hwnd) {
+        *box = window.box;
+        *visible = window.shown | (window.disabled << 1);
+        return 1;
+    }
+    Message req = {.op = InspectPopup, .value = hwnd};
+    if (!rpc(&req))
+        return 0;
+    *box = popup_box(req.a, req.b);
+    *visible = req.c;
+    return 1;
+}
+static int submit_box(PopupBox box, int shown) {
+    Message req = {.op = MovePopup,
+                   .value = window.hwnd,
+                   .a = pair16(box.x, box.y),
+                   .b = pair16(box.w, box.h),
+                   .c = shown | (window.disabled << 1)};
+    if (!rpc(&req))
+        return 0;
+    window.box = box;
+    window.shown = shown;
+    return 1;
+}
+static void write_box(u64 addr, PopupBox box) {
+    u8 *p = access_at(addr, 16, W);
+    encode(p, 4, box.x);
+    encode(p + 4, 4, box.y);
+    encode(p + 8, 4, box.x + box.w);
+    encode(p + 12, 4, box.y + box.h);
+}
+static u64 map_points(u64 source, u64 dest, u64 addr, u32 count, int boolean) {
+    unsigned shown;
+    PopupBox from = {0}, to = {0};
+    if ((source && !inspect_popup(source, &from, &shown)) ||
+        (dest && !inspect_popup(dest, &to, &shown)))
+        return 0;
+    if (!addr || !count || count > 4096)
+        return error(87);
+    u8 *p = access_at(addr, 8 * count, R | W);
+    u32 dx = from.x - to.x, dy = from.y - to.y;
+    for (unsigned i = 0; i < count; i++, p += 8) {
+        encode(p, 4, (u32)decode(p, 4) + dx);
+        encode(p + 4, 4, (u32)decode(p + 4, 4) + dy);
+    }
+    return boolean ? 1 : pair16(dx, dy);
+}
+static u64 popup_query(unsigned id, const u64 *a) {
+    PopupBox box;
+    unsigned shown;
+    if (!inspect_popup(a[0], &box, &shown))
+        return 0;
+    switch (id) {
+    case ApiGetClientRect:
+        box.x = box.y = 0;
+        // fall through
+    case ApiGetWindowRect:
+        if (!a[1])
+            return error(87);
+        write_box(a[1], box);
+        return 1;
+    case ApiGetParent:
+        return 0; // unowned top-level popup
+    case ApiGetAncestor:
+        if ((u32)a[1] == 2 || (u32)a[1] == 3)
+            return a[0];
+        if ((u32)a[1] == 1)
+            return a[0] == DesktopHandle ? 0 : DesktopHandle;
+        return error(87);
+    case ApiIsWindowVisible:
+        return shown & PopupVisible;
+    case ApiIsWindowEnabled:
+        return !(shown & PopupDisabled);
+    default:
+        fail("unknown popup query", id);
+    }
+}
+static u64 popup_property(unsigned id, const u64 *a) {
+    int write = id == ApiSetWindowLongPtrW || id == ApiSetWindowLongW;
+    int wide = id == ApiGetWindowLongPtrW || id == ApiSetWindowLongPtrW;
+    int key = (int)a[1];
+    if (write && key != -21)
+        return error(50);
+    u64 value;
+    switch (key) {
+    case -4:
+        value = window.proc;
+        break;
+    case -6:
+        value = window.instance;
+        break;
+    case -8:
+    case -12:
+    case -20:
+        value = 0;
+        break;
+    case -16:
+        value =
+            0x84000000u | (window.disabled ? 0x08000000u : 0) | (window.shown ? 0x10000000u : 0);
+        break;
+    case -21:
+        value = window.user_data;
+        if (write)
+            window.user_data = wide ? a[2] : (u32)a[2];
+        break;
+    default:
+        return error(1413);
+    }
+    return wide ? value : (u32)value;
+}
+static int is_client_box(u64 addr, PopupBox box) {
+    return (int)load(addr, 4) == box.x && (int)load(addr + 4, 4) == box.y &&
+           load(addr + 8, 4) == (u32)box.x + box.w && load(addr + 12, 4) == (u32)box.y + box.h;
+}
+static u64 position_changed(u64 p) {
+    u32 flags = load(p + 32, 4);
+    PopupBox box = window.box;
+    if (!(flags & NoClientMove))
+        call_window(WmMove, 0, pair16(box.x, box.y));
+    if (window.hwnd && !(flags & NoClientSize))
+        call_window(WmSize, 0, pair16(box.w, box.h));
+    return 0;
+}
+static void write_position(u64 addr, u64 after, PopupBox box, unsigned flags) {
+    u8 *p = access_at(addr, 40, W);
+    encode(p, 8, window.hwnd);
+    encode(p + 8, 8, after);
+    encode(p + 16, 4, box.x);
+    encode(p + 20, 4, box.y);
+    encode(p + 24, 4, box.w);
+    encode(p + 28, 4, box.h);
+    encode(p + 32, 4, flags);
+    encode(p + 36, 4, 0);
+}
+static int adjust_popup(u64 after, PopupBox desired, u32 flags) {
+    u64 hwnd = window.hwnd;
+    PopupBox old = window.box;
+    const u32 supported =
+        NoSize | NoMove | NoOrder | NoDraw | NoActivate | NoOwnerOrder | NoChanging;
+    if ((flags & ~supported) || !(flags & NoOrder))
+        return error(50);
+    // Reserve guest stack space outside both the callback's shadow store
+    // and any earlier callback's locals. WINDOWPOS is writable by the app.
+    u64 sp = reg[arm ? 31 : 4], pos = (sp - 40) & ~7ul, calc = pos - 56;
+    write_position(pos, after, desired, flags);
+    if (!(flags & NoChanging)) {
+        call_window(WmChanging, 0, pos);
+        if (window.hwnd != hwnd || load(pos, 8) != hwnd)
+            return error(1400);
+        flags = load(pos + 32, 4);
+        after = load(pos + 8, 8);
+        if ((flags & ~supported) || !(flags & NoOrder))
+            return error(50);
+        desired = (PopupBox){(int)load(pos + 16, 4), (int)load(pos + 20, 4), load(pos + 24, 4),
+                             load(pos + 28, 4)};
+    }
+    if (flags & NoSize) {
+        desired.w = old.w;
+        desired.h = old.h;
+    }
+    if (flags & NoMove) {
+        desired.x = old.x;
+        desired.y = old.y;
+    }
+    if (!valid_box(desired))
+        return error(87);
+    if (old.w == desired.w && old.h == desired.h)
+        flags |= NoSize | NoClientSize;
+    if (old.x == desired.x && old.y == desired.y)
+        flags |= NoMove | NoClientMove;
+    if (!window.shown)
+        flags |= NoDraw;
+    if ((flags & (NoMove | NoSize)) == (NoMove | NoSize))
+        return window.hwnd == hwnd;
+    write_position(pos, after, desired, flags);
+    if (!(flags & NoSize)) {
+        write_box(calc, desired);
+        write_box(calc + 16, old);
+        write_box(calc + 32, old);
+        save(calc + 48, 8, pos);
+        if (call_window(WmNcCalc, 1, calc) || !is_client_box(calc, desired))
+            return error(50);
+        if (window.hwnd != hwnd)
+            return error(1400);
+    }
+    if (window.dc.id)
+        return error(170);
+    if (!submit_box(desired, window.shown))
+        return 0;
+    if (!(flags & NoSize)) {
+        window.update = window.erase = 0;
+        if (!(flags & NoDraw))
+            update_area(0, 1, 1);
+    }
+    write_position(pos, after, desired, flags);
+    call_window(WmChanged, 0, pos);
+    return 1;
+}
+static int move_popup(unsigned id, const u64 *a) {
+    if (window.owner != running)
+        return error(5);
+    if (window.moving)
+        return error(170);
+    window.moving = 1;
+    int direct = id == ApiMoveWindow;
+    const u64 *p = a + (direct ? 1 : 2);
+    PopupBox desired = {(int)p[0], (int)p[1], p[2], p[3]};
+    u32 flags = direct ? (NoOrder | NoActivate | ((u32)a[5] ? 0 : NoDraw)) : (u32)a[6];
+    int ok = adjust_popup(direct ? 0 : a[1], desired, flags);
+    window.moving = 0;
+    if (ok && direct && (u32)a[5] && window.hwnd == a[0])
+        paint_api(ApiUpdateWindow, a);
+    return ok;
+}
+// WM_SHOWWINDOW observes the previous visibility. Repeating SW_SHOWNA
+// still sends WM_SHOWWINDOW and WM_WINDOWPOSCHANGING, but no change event.
+static int show_popup(u32 command) {
+    if (command != 0 && command != 5 && command != 1 && command != 8)
+        fail("ShowWindow command", command);
+    int old = window.shown, shown = !!command;
+    if (!shown && !old)
+        return old;
+    if (window.owner != running)
+        return error(5);
+    if (window.moving)
+        return error(170);
+    window.moving = 1;
+    u64 hwnd = window.hwnd;
+    call_window(WmShow, shown, 0);
+    if (hwnd == window.hwnd) {
+        PopupBox box = window.box;
+        unsigned flags = NoMove | NoSize | (shown ? 0x40u : 0x80u);
+        if (!shown || command == 8)
+            flags |= NoActivate | NoOrder;
+        u64 pos = (reg[arm ? 31 : 4] - 40) & ~7ul;
+        write_position(pos, 0, box, flags);
+        call_window(WmChanging, 0, pos);
+        if (load(pos, 8) != hwnd || load(pos + 32, 4) != flags)
+            fail("unsupported change during ShowWindow", hwnd);
+        if (window.hwnd == hwnd && old != shown) {
+            if (!submit_box(box, shown)) {
+                window.moving = 0;
+                return 0;
+            }
+            if (shown)
+                update_area(0, 1, 1);
+            write_position(pos, 0, box, flags | NoClientSize | NoClientMove);
+            call_window(WmChanged, 0, pos);
+        }
+    }
+    window.moving = 0;
+    return old;
+}

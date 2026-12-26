@@ -314,7 +314,6 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $raw = $memory.ToArray()
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq 'windowstate') { continue }
                     if ($opt -in 'osclassic','oscurrent') {
                         $file = "$folder/$($opt.Substring(2)).txt"
                         $fields = (Get-Content $file).Split(' ')

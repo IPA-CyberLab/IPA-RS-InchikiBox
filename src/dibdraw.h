@@ -214,14 +214,14 @@ static u64 transfer_dc(ContextDC *dst, const u64 *a, int pattern) {
         return error(50);
     Blit r;
     int status = clip_transfer(&r, (int)a[1], (int)a[2], (int)a[3], (int)a[4], src ? (int)a[6] : 0,
-                               src ? (int)a[7] : 0, dst->bitmap ? dst->bitmap->width : Width,
-                               dst->bitmap ? dst->bitmap->height : Height,
+                               src ? (int)a[7] : 0, dst->bitmap ? dst->bitmap->width : window.box.w,
+                               dst->bitmap ? dst->bitmap->height : window.box.h,
                                !src          ? 0
                                : src->bitmap ? src->bitmap->width
-                                             : Width,
+                                             : window.box.w,
                                !src          ? 0
                                : src->bitmap ? src->bitmap->height
-                                             : Height);
+                                             : window.box.h);
     if (status < 0)
         return error(87);
     if (!status)

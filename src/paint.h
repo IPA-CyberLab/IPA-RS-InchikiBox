@@ -35,7 +35,7 @@ static void write_rect(u64 ptr, u64 box) {
         encode(out + i * 4, 4, (box >> (12 * i)) & 4095);
 }
 static u64 update_area(u64 rect, int add, int erase) {
-    Message m = {.op = add ? AddUpdate : SubtractUpdate, .c = Width, .value = Height};
+    Message m = {.op = add ? AddUpdate : SubtractUpdate, .c = window.box.w, .value = window.box.h};
     if (rect) {
         const u8 *p = access_at(rect, 16, R);
         m.a = decode(p, 4);
@@ -53,7 +53,7 @@ static u64 update_area(u64 rect, int add, int erase) {
 static void new_dc(void) {
     if (window.dc.id)
         fail("DC quota", window.hwnd);
-    init_dc(&window.dc, Width, Height);
+    init_dc(&window.dc, window.box.w, window.box.h);
 }
 static void close_dc(int present) {
     flush_draw();

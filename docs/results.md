@@ -496,3 +496,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [2be2117](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51984469115) で、283 バイトと申告した十分な領域に対し、Win32 は書かずにエラー 122、NT は基本項目だけを書きました。文字列末尾の余白と予約バイトの差も検査しています。[1504cc3](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51984765444) は [31 組の比較と条件ビット](../tests/vermasks/client.c) が対象です。厳密な日本語版の結果は未検証です。
 
 [caf1a8e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985033716) の手動マスク、[a715d07](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985347790) の API 出力を使う比較は各 384 通り。[1baa5d7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51985450088) では単一フィールドを変えました。これらの両補助 Windows と手元の両 PE で出力が一致しました。
+
+### ウィンドウの位置と状態
+
+[d9f302b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51986073720) で [位置の 92 項目](../tests/placement/observed.txt)、[bef7a55](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51986858845) で [状態の 94 項目](../tests/windowstate/observed.txt) を Windows Server x64 と Windows 11 ARM64 で取得。手元の x64 PE と ARM64 PE の結果と一致。`tests/native-entrypoints` に両方を含めました。
+
+生成時の座標は (31, 37)、128 × 72。変更前の通知でアプリが (52, 29)、88 × 67 を修正し、最終位置は (47, 31)、92 × 67 でした。変更後の通知をアプリが処理して既定手続きを呼ばない場合、移動とサイズの追加通知はありませんでした。繰り返しの無効化、表示中の再表示、破棄後の照会を含めて検査します。

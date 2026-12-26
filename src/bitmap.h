@@ -117,5 +117,5 @@ static void window_ink(void *arg, unsigned x, unsigned y, u32 rgb) {
         encode(pixel_at(frames->painted, owner * Width + x, y), 3, rgb);
 }
 static void draw_string(unsigned owner, Message *msg) {
-    raster_string(msg, Width, Height, window_ink, &owner);
+    raster_string(msg, client_width(owner), client_height(owner), window_ink, &owner);
 }

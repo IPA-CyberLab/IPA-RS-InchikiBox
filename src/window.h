@@ -19,7 +19,9 @@ enum {
 };
 #include "surface.h"
 static struct {
-    u64 proc, instance, hwnd;
+    u64 proc, instance, hwnd, user_data;
+    PopupBox box;
+    int moving, disabled;
     u16 name[64], title[64];
     unsigned owner;
     int shown, destroying;
@@ -83,9 +85,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 #include "windowipc.h"
 #include "paint.h"
 #include "ime.h"
-static unsigned client_left(void) {
-    return desktop && process_id == guest_pid(1) ? Width : 0;
-}
+#include "placement.h"
 static int release_pointer(void) {
     if (!desktop || !window.hwnd || running != window.owner)
         return error(1400);
@@ -140,7 +140,7 @@ static u64 get_message(const u64 *a, int peek) {
                 unsigned message = request.a ? request.a : WmKeyDown;
                 u64 wp = request.a ? key : ime_virtual_key(key);
                 u64 lp = request.a && message != Character
-                             ? ((request.b & 0xffff0000) | ((request.b - client_left()) & 0xffff))
+                             ? pair16(request.b - window.box.x, (request.b >> 16) - window.box.y)
                              : 1;
                 int stroke = request.a == WmKeyDown || request.a == WmKeyUp;
                 if (stroke)
@@ -200,9 +200,14 @@ static u64 dispatch_message(u64 ptr) {
 static u64 create_window(const u64 *a) {
     if (!window.proc || window.instance != a[10])
         return error(1407);
-    if (window.hwnd || a[8] || a[9] || (u32)a[0] || (u32)a[3] != 0x80000000 || (u32)a[6] != Width ||
-        (u32)a[7] != Height || (u32)a[4] || (u32)a[5])
+    if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
         fail("unsupported popup geometry or style", a[3]);
+    unsigned slot = process_id == guest_pid(1);
+    PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
+    if (desktop && !workspace && !box.x && !box.y)
+        box.x = default_box(slot).x;
+    if (!allowed_box(slot, box))
+        return error(87);
     if (a[1] != Atom)
         for (unsigned i = 0; i < 64; i++) {
             if (window.name[i] != load(a[1] + i * 2, 2))
@@ -226,16 +231,29 @@ static u64 create_window(const u64 *a) {
     save(p + 64, 8, a[1]);
     save(p + 72, 4, a[0]);
     window.owner = running;
+    window.box = box;
+    window.user_data = 0;
+    window.disabled = !!(a[3] & 0x08000000u);
     window.hwnd = publish_window(a[2]);
     if (!window.hwnd)
         return 0;
     if (!call_window(WmNcCreate, 0, p))
         forget_window();
-    else if ((u32)call_window(WmCreate, 0, p) == 0xffffffffu) {
+    else if (window.hwnd) {
+        u64 rect = p - 16;
+        write_box(rect, box);
+        if (call_window(WmNcCalc, 0, rect) || !is_client_box(rect, box))
+            fail("unsupported initial nonclient area", window.hwnd);
+    }
+    if (window.hwnd && (u32)call_window(WmCreate, 0, p) == 0xffffffffu) {
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
         forget_window();
     }
+    if (window.hwnd)
+        call_window(WmSize, 0, pair16(window.box.w, window.box.h));
+    if (window.hwnd)
+        call_window(WmMove, 0, pair16(window.box.x, window.box.y));
     return window.hwnd;
 }
 static u64 window_api(unsigned id, const u64 *a) {
@@ -258,6 +276,28 @@ static u64 window_api(unsigned id, const u64 *a) {
     }
     case ApiCreateWindowExW:
         return create_window(a);
+    case ApiGetDesktopWindow:
+        return DesktopHandle;
+    case ApiGetWindow:
+    case ApiGetTopWindow: {
+        Message req = {.op = RelatedPopup,
+                       .value = id == ApiGetTopWindow && !a[0] ? DesktopHandle : a[0],
+                       .a = id == ApiGetTopWindow ? 5 : (u32)a[1]};
+        return rpc(&req);
+    }
+    case ApiWindowFromPoint: {
+        Message req = {.op = HitPopup, .a = a[0], .b = a[0] >> 32};
+        return rpc(&req);
+    }
+    case ApiGetWindowRect:
+    case ApiGetClientRect:
+    case ApiGetAncestor:
+    case ApiGetParent:
+    case ApiIsWindowVisible:
+    case ApiIsWindowEnabled:
+        return popup_query(id, a);
+    case ApiMapWindowPoints:
+        return map_points(a[0], a[1], a[2], a[3], 0);
     case ApiPostQuitMessage:
         if (!post(0, WmQuit, (u32)a[0], 0))
             fail("quit queue full", queues[running].count);
@@ -307,6 +347,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         return window.incoming && running == window.owner;
     case ApiIsWindow:
     case ApiGetWindowThreadProcessId: {
+        if (id == ApiIsWindow && a[0] == DesktopHandle)
+            return 1;
         Message m = {.op = IdentifyWindow, .value = a[0], .a = id == ApiGetWindowThreadProcessId};
         u64 tid = rpc(&m);
         if (id == ApiIsWindow)
@@ -359,16 +401,45 @@ static u64 window_api(unsigned id, const u64 *a) {
         return rpc(&request) ? window.hwnd : 0;
     }
     case ApiScreenToClient:
-    case ApiClientToScreen: {
-        if (!a[1])
-            return error(87);
-        u8 *point = access_at(a[1], 8, R | W);
-        u32 x = decode(point, 4);
-        encode(point, 4, id == ApiClientToScreen ? x + client_left() : x - client_left());
-        return 1;
+        return map_points(0, a[0], a[1], 1, 1);
+    case ApiClientToScreen:
+        return map_points(a[0], 0, a[1], 1, 1);
+    case ApiEnableWindow: {
+        int previous = window.disabled, disabled = !(u32)a[1];
+        if (window.owner != running)
+            return error(5);
+        if (disabled)
+            call_window(0x1f, 0, 0);
+        if (a[0] != window.hwnd)
+            return error(1400);
+        if (previous != disabled) {
+            window.disabled = disabled;
+            if (!submit_box(window.box, window.shown)) {
+                window.disabled = previous;
+                return 0;
+            }
+            call_window(10, !disabled, 0);
+        }
+        return previous;
     }
+    case ApiMoveWindow:
+    case ApiSetWindowPos:
+        return move_popup(id, a);
+    case ApiGetWindowLongPtrW:
+    case ApiSetWindowLongPtrW:
+    case ApiGetWindowLongW:
+    case ApiSetWindowLongW:
+        return popup_property(id, a);
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
+        case WmChanged:
+            return position_changed(a[3]);
+        case WmNcCalc:
+        case WmChanging:
+        case 10: // WM_ENABLE
+        case WmMove:
+        case WmSize:
+            return 0;
         case WmClose:
             window_api(ApiDestroyWindow, a);
             return 0;
@@ -420,23 +491,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         default:
             fail("unsupported default window message", a[1]);
         }
-    case ApiShowWindow: {
-        if ((u32)a[1] != 0 && (u32)a[1] != 5)
-            fail("ShowWindow command", a[1]);
-        int old = window.shown;
-        window.shown = !!(u32)a[1];
-        if (old != window.shown) {
-            call_window(WmShow, window.shown, 0);
-            if (window.hwnd && window.shown)
-                update_area(0, 1, 1);
-        }
-        return old;
-    }
-    case ApiGetClientRect:
-        save(a[1], 8, 0);
-        save(a[1] + 8, 4, Width);
-        save(a[1] + 12, 4, Height);
-        return 1;
+    case ApiShowWindow:
+        return show_popup(a[1]);
     case ApiGetDC:
         new_dc();
         return window.dc.id;

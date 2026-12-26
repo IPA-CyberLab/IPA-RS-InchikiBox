@@ -3,15 +3,17 @@
 // Memory transfers are densely packed BGR, independent of DIB padding.
 static int raster_packet(unsigned owner, Message *m) {
     unsigned x = m->a, y = m->b, w = m->c & 65535, h = m->c >> 16;
-    if (!w || !h || owner >= Clients || x >= Width || y >= Height || w > Width - x ||
-        h > Height - y)
+    if (owner >= Clients)
+        return 0;
+    unsigned width = client_width(owner), height = client_height(owner);
+    if (!w || !h || x >= width || y >= height || w > width - x || h > height - y)
         return 0;
     unsigned sx = m->value >> 32 & 65535, sy = m->value >> 48, op = m->value & 255;
     u32 pat = m->value >> 8 & 0xffffff;
     int within = m->op == BlitWithin, read = m->op == BlitRead;
     if (within) {
         if (m->n || (needs_source(op) &&
-                     (sx >= Width || sy >= Height || w > Width - sx || h > Height - sy)))
+                     (sx >= width || sy >= height || w > width - sx || h > height - sy)))
             return 0;
     } else if ((!read && m->op != BlitWrite) || m->n > FileBytes || m->n != w * h * 3 || sx || sy ||
                (read && m->value))
