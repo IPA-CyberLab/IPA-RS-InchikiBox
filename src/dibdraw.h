@@ -142,6 +142,59 @@ static void memory_blt(ContextDC *dst, ContextDC *src, const Blit *r, unsigned o
         }
     }
 }
+static int screen_blt(ContextDC *dst, ContextDC *src, const Blit *r, unsigned op, u32 pat) {
+    if (running != window.owner)
+        return error(5);
+    flush_draw();
+    int writing = dst == &window.dc;
+    if (writing && (!src || src == &window.dc)) {
+        Message m = {.op = BlitWithin,
+                     .a = r->dx,
+                     .b = r->dy,
+                     .c = r->w | (r->h << 16),
+                     .value = op | ((u64)pat << 8) | ((u64)r->sx << 32) | ((u64)r->sy << 48)};
+        return rpc(&m) == (unsigned)r->w * r->h;
+    }
+    Message m = {0};
+    unsigned line = r->w * 3, chunk = FileBytes / line;
+    if (!chunk)
+        return error(50);
+    for (int off = 0; off < r->h;) {
+        unsigned rows = r->h - off;
+        if (rows > chunk)
+            rows = chunk;
+        m.op = writing ? BlitWrite : BlitRead;
+        m.a = writing ? r->dx : r->sx;
+        m.b = (writing ? r->dy : r->sy) + off;
+        m.c = r->w | (rows << 16);
+        m.n = line * rows;
+        m.value = writing ? op | ((u64)pat << 8) : 0;
+        if (writing) {
+            for (unsigned j = 0; j < rows; j++)
+                for (int i = 0; i < r->w; i++) {
+                    u32 s = raw_pixel(src->bitmap, r->sx + i, r->sy + off + j);
+                    if (src->bitmap->bits == 1)
+                        s = reverse_rgb(s ? dst->background : dst->foreground);
+                    encode(m.data + line * j + 3 * i, 3, s);
+                }
+        }
+        if (rpc(&m) != rows * r->w || m.n != (writing ? 0 : rows * line))
+            fail("incomplete screen transfer", off);
+        if (!writing) {
+            for (unsigned j = 0; j < rows; j++)
+                for (int i = 0; i < r->w; i++) {
+                    u32 s = decode(m.data + line * j + 3 * i, 3);
+                    if (dst->bitmap->bits == 1)
+                        s = reverse_rgb(s) == src->background ? 0xffffff : 0;
+                    unsigned x = r->dx + i, y = r->dy + off + j;
+                    u32 d = raw_pixel(dst->bitmap, x, y);
+                    put_raw(dst->bitmap, x, y, apply_rop(op, pat, s, d));
+                }
+        }
+        off += rows;
+    }
+    return 1;
+}
 static u64 transfer_dc(ContextDC *dst, const u64 *a, int pattern) {
     u32 code = a[pattern ? 5 : 8];
     if (code >> 24)
@@ -177,7 +230,7 @@ static u64 transfer_dc(ContextDC *dst, const u64 *a, int pattern) {
         return brush_area(dst, r.dx, r.dy, r.w, r.h, brush);
     u32 pat = brush ? reverse_rgb(brush->value) : 0;
     if (dst == &window.dc || src == &window.dc)
-        return error(50);
+        return screen_blt(dst, src, &r, op, pat);
     memory_blt(dst, src, &r, op, pat);
     return 1;
 }

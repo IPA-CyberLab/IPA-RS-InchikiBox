@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/blit && sha256sum -c SHA256SUMS)
+tools/preflight build/inchiki
+for guest in x86_64 aarch64; do
+    timeout 8 build/inchiki "tests/blit/$guest.exe"
+    other=aarch64
+    if [[ $guest == aarch64 ]]; then other=x86_64; fi
+    file="build/blit-$guest.ppm"
+    timeout 8 build/inchiki --desktop "tests/blit/$guest.exe" "tests/blit/$other.exe" </dev/null >"$file"
+    [[ $(stat -c%s "$file") == "$((6*92174))" ]]
+    tail -c92160 "$file" | od -An -v -tu1 | awk -v left="$guest" '
+    BEGIN {
+        split("57 77 103 16 34 51",base)
+        split("17 136 85 49 84 116",face)
+        split("68 91 144 251 60 1",accent)
+        split("222 155 24",dot)
+        split("254 173 0",lower)
+        split("9 130 145",upper)
+    }
+    function pixel(x,y,arm,c,  index2,v) {
+        if (x==12 && y==90) return lower[c]
+        if (x==8 && y==0) return upper[c]
+        if (4<=x && x<30 && 7<=y && y<23) { x-=3; y-- }
+        index2=3*arm+c
+        if (x>=157 || y<2 || y>=93 || (45<=x && x<58 && 12<=y && y<75))
+            return base[index2]
+        if (x==18 && y==12) return dot[c]
+        v=(1<=x && x<28 && 6<=y && y<24)?accent[index2]:face[index2]
+        return (60<=x && x<108 && 7<=y && y<38)?255-v:v
+    }
+    {for(i=1;i<=NF;i++){
+        x=int(pos/3)%320;y=int(pos/960);c=pos%3+1
+        want=pixel(x%160,y,(x>=160)!=(left=="aarch64"),c)
+        if ($i!=want){print "RGB mismatch",x,y,c,$i,want;exit 1}
+        pos++
+    }}
+    END{if(pos!=92160)exit 1}'
+    echo "$guest + $other 24 bpp DIB, clipping, overlap, inversion and 30720 pixels matched"
+done

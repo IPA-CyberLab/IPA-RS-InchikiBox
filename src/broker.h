@@ -32,25 +32,26 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == ScanFolder || m->op == ReadAttributes || m->op == ReadTimes ||
-                 m->op == ReadCaption || m->op == ReceiveWindow || m->op == PipePeek ||
-                 m->op == ReadImage || m->op == NextIrp || m->op == DeviceControl ||
-                 m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
-                 m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
-                 m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : ((m->op >= CreateFolder && m->op <= ScanFolder) || m->op == SetTimes ||
-                 m->op == PublishWindow || m->op == SearchWindow || m->op == RenameWindow ||
-                 m->op == SendWindow || m->op == PostWindow || m->op == NewPipe ||
-                 m->op == AwaitPipe || m->op == DeviceReady || m->op == CompleteIrp ||
-                 m->op == DeviceControl || m->op == Launch || m->op == Output ||
-                 m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
-                 m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
-                 (m->op >= CreateKey && m->op <= FlushKey) ||
-                 (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-                 m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
-                 m->op == WriteDisk || m->op == OpenDisk ||
-                 (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
-                 m->op == FindSection || m->op == FinishView || m->op == BeginWait);
+        reply
+            ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+               m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
+               m->op == PipePeek || m->op == ReadImage || m->op == NextIrp ||
+               m->op == DeviceControl || m->op == CommandLine || m->op == AcquireView ||
+               m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
+               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+               m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
+               m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
+               m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
+               m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
+               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+               m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
+               m->op == WriteDisk || m->op == OpenDisk ||
+               (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
+               m->op == FindSection || m->op == FinishView || m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -254,6 +255,10 @@ static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
+    // Pixel transfers have their own bounded payload. Count 256-byte blocks
+    // as well as calls, independently of existing text and file accounting.
+    if (m->op == BlitRead || m->op == BlitWrite)
+        cost = 1 + (m->n + 255) / 256;
     if (!m->op || m->op > Key || !cost || cost > c->budget)
         fail("IPC request", m->op);
     c->budget -= cost;

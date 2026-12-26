@@ -96,6 +96,58 @@ static void exercise(unsigned owner) {
             CHECK(!decode(pixel_at(frames->visible, owner * Width + x, y), 3));
         }
 }
+static void raster(unsigned owner) {
+    memset(frames, 0, sizeof *frames);
+    Message blt = {.op = BlitWrite,
+                   .a = Width - 1,
+                   .b = Height - 1,
+                   .c = 1 | (1u << 16),
+                   .n = 3,
+                   .value = 0xcc,
+                   .data = {9, 13, 71}};
+    u8 *last = pixel_at(frames->painted, owner * Width + Width - 1, Height - 1);
+    u8 *peer = pixel_at(frames->painted, (owner ^ 1) * Width, 0);
+    encode(peer, 3, 0xabcdef);
+    for (unsigned pass = 0; pass < 2; pass++) {
+        blt.op = pass ? BlitRead : BlitWrite;
+        blt.value = pass ? 0 : 0xcc;
+        const unsigned bad[] = {Width, Width + 1, 2 * Width, ~0u};
+        for (unsigned i = 0; i < 4; i++) {
+            Message m = blt;
+            m.a = bad[i];
+            CHECK(!raster_packet(owner, &m));
+            m.a = blt.a;
+            m.b = bad[i];
+            CHECK(!raster_packet(owner, &m));
+        }
+        Message m = blt;
+        m.n = 4;
+        CHECK(!raster_packet(owner, &m));
+        m.n = 6;
+        m.c++;
+        CHECK(!raster_packet(owner, &m));
+        m.a = m.b = 0;
+        m.c = Width | (Height << 16);
+        m.n = Width * Height * 3;
+        CHECK(!raster_packet(owner, &m));
+        m = blt;
+        m.value |= 1ul << 32;
+        CHECK(!raster_packet(owner, &m) && !raster_packet(Clients, &blt));
+        CHECK(!decode(last, 3) && decode(peer, 3) == 0xabcdef);
+    }
+    Message copy = {.op = BlitWithin, .c = 1 | (1u << 16), .value = ((u64)Width << 32) | 0xcc};
+    CHECK(!raster_packet(owner, &copy));
+    blt.op = BlitWrite;
+    blt.value = 0xcc;
+    CHECK(raster_packet(owner, &blt) && !blt.n && blt.value == 1);
+    CHECK(decode(last, 3) == 0x090d47);
+    blt.op = BlitRead;
+    blt.value = 0;
+    blt.n = 3;
+    memset(blt.data, 0, 3);
+    CHECK(raster_packet(owner, &blt) && blt.n == 3 && decode(blt.data, 3) == 0x470d09);
+    CHECK(decode(peer, 3) == 0xabcdef);
+}
 void boot(void) {
     font_data = font;
     font_length = sizeof font;
@@ -105,6 +157,8 @@ void boot(void) {
     for (wide_screen = 0; wide_screen <= 1; wide_screen++) {
         exercise(0);
         exercise(1);
+        raster(0);
+        raster(1);
     }
     quit(0);
 }

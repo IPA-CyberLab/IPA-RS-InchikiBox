@@ -19,6 +19,7 @@ tests/negative
 tests/handlers
 tests/reals
 tests/bitmaps
+tests/blitting
 tests/initialize
 tests/regions
 tests/japanese

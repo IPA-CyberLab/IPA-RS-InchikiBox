@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/blit
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/gui/kernel32.def -l "build/blit/$arch-kernel32.lib"
+    for dll in user32 gdi32; do
+        folder=paint
+        if [[ $dll == gdi32 ]]; then folder=raster; fi
+        llvm-dlltool -m "$m" -d "tests/$folder/$dll.def" -l "build/blit/$arch-$dll.lib"
+    done
+    out=build/blit/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/blit/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" "$out"-{user32,gdi32,kernel32}.lib
+done
+(cd build/blit && sha256sum *.exe >SHA256SUMS)
+cmp tests/blit/SHA256SUMS build/blit/SHA256SUMS

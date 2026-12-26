@@ -436,3 +436,7 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 - [色](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpixel)、[BitBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt)、[PatBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-patblt)、[三項ラスター演算](https://learn.microsoft.com/en-us/windows/win32/gdi/ternary-raster-operations) を参照。メモリ間は転送先の切り取り、重なる領域の走査順、32 ビット目までの論理演算を扱う。[試験](../tests/surfaces.c) の 256 表 × 8 組は論理式の全数検査。全形式の色変換や Windows の全 ROP コードとの照合は残る。既定単色面への直接描画や任意のフォント、座標変換は未対応。
 - [GdiGetBatchLimit](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gdigetbatchlimit) の既定 20 は補助機での観測。設定はスレッド別に保持する。メモリ DC は同期描画し、ウィンドウへの内部転送は明示フラッシュと件数上限にも応答する。Windows 内部の遅延実行順やエラー通知を完全には再現していない。
 - [Arm Neon Intrinsics Reference A64](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) と LLVM 18.1.3 で REV16・REV32・REV64 のレーン順と命令語を確認した。入力と出力が同じレジスターでも各要素内のバイト順は保つ。予約された幅は停止する。
+
+### メモリと画面の間の転送
+
+[BitBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt) の転送先クリップと [GetPixel](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpixel) の可視性を区別する。既存の描画を反映後、画面とメモリの間では余白を除去した BGR を最大 4,096 バイトずつ送る。1 要求に加えて 256 バイト単位で通信枠から差し引く。画面間のコピーは同じクライアント内でのみ許可する。表示プロセスとの共有マッピングは使わない。[仲介側](../src/screenblt.h) は所有者をパイプから決め、座標・寸法・積・長さを検査後に画素へ触れる。範囲を外れた転送元、負の寸法、変換行列、CAPTUREBLT は未対応。

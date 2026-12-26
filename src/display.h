@@ -24,6 +24,7 @@ static int visible_pixel(unsigned owner, unsigned x, unsigned y) {
 }
 #include "bitmap.h"
 #include "drawlist.h"
+#include "screenblt.h"
 #include "input.h"
 typedef struct {
     u32 message, wp, position, time;
@@ -71,6 +72,11 @@ static void solid_rect(unsigned owner, int left, int top, int right, int bottom,
     }
 }
 static void draw(unsigned owner, Message *msg) {
+    if (msg->op >= BlitRead && msg->op <= BlitWithin) {
+        if (!raster_packet(owner, msg))
+            fail("invalid screen blit", owner);
+        return;
+    }
     if (msg->op == AddUpdate || msg->op == SubtractUpdate) {
         Region *r = &frames->update[owner];
         change_region(r, (int)msg->a, (int)msg->b, (int)msg->c, (int)msg->value,
