@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+dir=build/vercheck
+mkdir -p "$dir"
+[[ ! -e $dir/compatibility.res ]]
+llvm-rc /no-preprocess /X /C 65001 /FO "$dir/compatibility.res" tests/vercheck/compatibility.rc
+for arch in x86_64 aarch64; do
+    out=$dir/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/vercheck/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 ntdll; do
+        llvm-dlltool -m "$m" -d "tests/vercheck/$dll.def" -l "$out-$dll.lib"
+    done
+    link=(lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0
+        "$out.obj" "$out-kernel32.lib" "$out-ntdll.lib")
+    "${link[@]}" /out:"$out.exe" "$dir/compatibility.res"
+done
+(cd "$dir" && sha256sum *.exe >SHA256SUMS)
+cmp tests/vercheck/SHA256SUMS "$dir/SHA256SUMS"

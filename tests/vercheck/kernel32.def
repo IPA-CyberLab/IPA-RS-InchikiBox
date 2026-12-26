@@ -1,0 +1,13 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+WriteFile
+ExitProcess
+GetLastError
+SetLastError
+GetVersion
+GetVersionExA
+GetVersionExW
+VerifyVersionInfoW
+VerifyVersionInfoA
+VerSetConditionMask
