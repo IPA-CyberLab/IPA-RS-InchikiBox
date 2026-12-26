@@ -141,6 +141,15 @@ void boot(void) {
     CHECK(reg[30] == exe.va + 4 && pc == exe.va + 12);
     arm = 0;
     pc = exe.va;
+    reg[0] = 0x8100;
+    encode(exe.bytes, 2, 0xc084); // test al,al
+    step_x64();
+    CHECK(zero && !negative && reg[0] == 0x8100);
+    pc = exe.va;
+    reg[0] = 0x8180;
+    step_x64();
+    CHECK(!zero && negative && !carry && !overflow && reg[0] == 0x8180);
+    pc = exe.va;
     reg[8] = 0x123456789abc65e5ul;
     reg[0] = reg[2] = STACK;
     reg[1] = 2;

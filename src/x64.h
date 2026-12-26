@@ -116,6 +116,7 @@ static void step_x64(void) {
         case 0x80:
         case 0x81:
         case 0x83:
+        case 0x84:
         case 0x85:
         case 0x88:
         case 0x89:
@@ -159,11 +160,11 @@ static void step_x64(void) {
         return;
     }
     int setcc = (op & ~15u) == 0x190;
-    if (op == 0x3a || op == 0x80 || op == 0x88 || op == 0x8a || op == 0xc6 || setcc)
+    if (op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a || op == 0xc6 || setcc)
         w = 1;
     if (!rex && ((w == 1 || op == 0x1b6) && !dst.memory && dst.id >= 4))
         fail("unsupported high byte", op);
-    if (!rex && (op == 0x3a || op == 0x88 || op == 0x8a) && src >= 4)
+    if (!rex && (op == 0x3a || op == 0x84 || op == 0x88 || op == 0x8a) && src >= 4)
         fail("high byte source", op);
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
@@ -240,6 +241,7 @@ static void step_x64(void) {
         case 0x03:
             kind = 0;
             break;
+        case 0x84:
         case 0x85:
             kind = 4;
             break;
@@ -273,6 +275,6 @@ static void step_x64(void) {
     default:
         fail("unsupported x64 ALU", kind);
     }
-    if (kind != 7 && op != 0x85)
+    if (kind != 7 && op != 0x84 && op != 0x85)
         put(dst, w, result);
 }

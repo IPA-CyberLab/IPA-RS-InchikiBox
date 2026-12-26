@@ -80,3 +80,7 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセスで [/proc/PID/stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) の utime と stime の合計差分を取り、[AT_CLKTCK](https://man7.org/linux/man-pages/man3/getauxval.3.html) と共に記録します。両 CI の操作区間で 1 セッションが 1 tick、2 セッションが 2 ticks、手元は 36 と 63 ticks です。接続中・切断中の各約 500 ms の待機時はいずれも差分 0 ticks でした。1 tick が 10 ms なので微小な CPU 使用量や短い区間の比率は評価できません。初期表示までの CPU 時間は空欄です。
 
 メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ピークではありません。手元の gVisor と CI のカーネルの報告値には大きな差があります。1 回の標本であり負荷保証ではありません。`gh run view 51921165059 --log | tools/profile-log` はホスト別の重複や欠落も検査します。
+
+### クリップボードの比較で検出した差
+
+最初の記録では両 Windows 補助機でコピー元が時間切れでした。[両側を記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51922581171) すると、貼り付け側の手順 18 が先に失敗していました。移動可能なハンドルを渡した側と、データを取得した側のメモリ形式が一致するとの仮定が誤りでした。[変更後の Windows ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51922741782) では両方とも、読取側でポインターとハンドルが同じ、ロック数 0、GlobalUnlock が非ゼロ、最終エラー 0 となり、通知を含めて両プロセスが 0 で終了しました。この回の Linux は TEST AL,AL で停止したため、最小試験を加えて命令を実装しました。
