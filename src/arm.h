@@ -40,7 +40,7 @@ static void step_arm(void) {
         result =
             (here & ~4095ul) + sext((((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3), 21) * 4096;
     } else if ((op & 0x3f800000) == 0x39000000 || (op & 0x3fa04c00) == 0x38204800 ||
-               (op & 0xffe00c00) == 0x38400400) {
+               (op & 0x3fa00c00) == 0x38000400) {
         unsigned bytes = 1u << (op >> 30);
         u64 addr = reg[n];
         int post = !(op & (1 << 24)) && !(op & (1 << 21));

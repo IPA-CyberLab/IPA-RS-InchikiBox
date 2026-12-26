@@ -78,11 +78,15 @@ static int post(u64 hwnd, u32 message, u64 wp, u64 lp) {
 static int get_message(const u64 *a) {
     if (a[1] || (u32)a[2] || (u32)a[3])
         fail("GetMessageW filters", a[1]);
-    if (!queued) {
-        if (!desktop)
-            fail("empty queue requires --desktop", 0);
+    while (!queued) {
         Message request = {.op = Key};
-        post(window.hwnd, WmKeyDown, rpc(&request), 1);
+        u64 key = rpc(&request);
+        if (request.a == 0x307) {
+            call_window(0x307, 0, 0);
+            Message done = {.op = ClipDelivered};
+            rpc(&done);
+        } else
+            post(window.hwnd, WmKeyDown, key, 1);
     }
     Posted item = queue[qhead++ % QueueLength];
     queued--;
@@ -202,6 +206,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             window.title[0] = 0;
             return 0;
         case WmShow:
+        case 0x307:
         case WmCreate:
         case WmDestroy:
             return 0;

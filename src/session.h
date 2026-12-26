@@ -28,6 +28,7 @@ enum {
     ClipAvailable,
     ClipSequence,
     ClipWindowGone,
+    ClipDelivered,
     Rectangle,
     Pixel,
     Present,

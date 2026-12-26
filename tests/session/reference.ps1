@@ -7,7 +7,8 @@ $children = @()
 $paths = @()
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-session-')
 try {
-    foreach ($role in 'writer','reader') {
+    $writer = if ($Suite -eq 'clip') { 'pump' } else { 'writer' }
+    foreach ($role in $writer,'reader') {
         $name = "$Guest-$role.exe"
         $path = (Resolve-Path "$folder/$name").Path
         $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -24,9 +25,11 @@ try {
         $children += Start-Process -FilePath $path -WorkingDirectory $dir.FullName -NoNewWindow -PassThru
     }
     foreach ($p in $children) {
-        if (!$p.WaitForExit(6000)) { throw 'event timeout' }
-        if ($p.ExitCode -ne 0) { throw "session failure at step $($p.ExitCode)" }
+        if (!$p.WaitForExit(6000)) { throw "event timeout $Suite" }
     }
+    $codes = $children.ExitCode -join ','
+    Write-Host "$Guest $Suite ($writer,reader) exit=$codes"
+    if ($codes -ne '0,0') { throw "$Suite steps $codes" }
     if ($Suite -eq "session") {
         $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '連絡.bin'))
         if ([Convert]::ToHexString($bytes) -ne 'E5652C67') { throw 'session file data' }

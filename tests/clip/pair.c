@@ -42,7 +42,28 @@ API D GetClipboardSequenceNumber(void);
     } while (0)
 static const W text[] = L"日本語とｶﾅ\r\n";
 static Class wc;
+#ifdef PUMP
+#define WRITER 1
+typedef struct {
+    Handle hwnd;
+    D message;
+    Word wp, lp;
+    D time, x, y, pad;
+} Message;
+API int GetMessageW(Message *, Handle, D, D);
+API Word DispatchMessageW(Message *);
+API void PostQuitMessage(int);
+static Message next;
+static volatile int destroyed;
+#endif
 static Word procedure(Handle w, D m, Word wp, Word lp) {
+#ifdef PUMP
+    if (m == 0x307) {
+        destroyed++;
+        PostQuitMessage(71);
+        return 0;
+    }
+#endif
     return DefWindowProcW(w, m, wp, lp);
 }
 void start(void) {
@@ -71,6 +92,18 @@ void start(void) {
     CHECK(CloseClipboard(), 9);
     CHECK(before != GetClipboardSequenceNumber(), 10);
     CHECK(SetEvent(available), 11);
+#ifdef PUMP
+    // EmptyClipboard in the reader synchronously notifies this window.
+    // A non-pumping wait here can deadlock until its timeout.
+    for (;;) {
+        int more = GetMessageW(&next, 0, 0, 0);
+        CHECK(more != -1, 24);
+        if (!more)
+            break;
+        DispatchMessageW(&next);
+    }
+    CHECK(destroyed == 1 && next.wp == 71, 25);
+#endif
     CHECK(WaitForSingleObject(received, 4000) == 0, 12);
 #else
     CHECK(WaitForSingleObject(available, 4000) == 0, 13);

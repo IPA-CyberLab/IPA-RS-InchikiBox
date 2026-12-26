@@ -113,6 +113,22 @@ static void respond(Channel *c) {
         fail("IPC reply", 0);
     c->pending.op = 0;
 }
+// EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
+// process can have the clipboard open, hence at most one blocked sender.
+static struct {
+    unsigned source, target;
+    int issued;
+} notification;
+static void complete_notification(unsigned target) {
+    if (notification.target != target + 1)
+        return;
+    Channel *sender = &channels[notification.source - 1];
+    if (sender->pid && sender->pending.op == ClipEmpty) {
+        object_request(notification.source - 1, &sender->pending, 0);
+        respond(sender);
+    }
+    notification.source = notification.target = notification.issued = 0;
+}
 static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
@@ -120,10 +136,30 @@ static void handle_request(unsigned i) {
         fail("IPC request", m->op);
     c->budget -= m->n + 1;
     if (m->op == Key) {
-        if (!desktop || m->n)
-            fail("not a desktop", i);
+        if (m->n)
+            fail("invalid message wait", i);
+        m->a = 0;
         return;
     }
+    if (m->op == ClipEmpty && clip.open == i + 1 && clip.owner) {
+        if (clip.owner == i + 1)
+            m->a = 1; // local send before returning to the application
+        else {
+            notification.source = i + 1;
+            notification.target = clip.owner;
+            notification.issued = 0;
+            return;
+        }
+    }
+    if (m->op == ClipDelivered) {
+        if (notification.target != i + 1 || !notification.issued)
+            fail("unexpected clipboard acknowledgement", i);
+        complete_notification(i);
+        respond(c);
+        return;
+    }
+    if (m->op == ClipWindowGone && !notification.issued)
+        complete_notification(i);
     if (m->op >= Rectangle) {
         draw(i, m);
         respond(c);
@@ -182,12 +218,18 @@ static _Noreturn void broker(void) {
                     limit = deadline[i];
             }
             if (c->pending.op == Key) {
-                if (key_count[i]) {
+                if (notification.target == i + 1 && !notification.issued) {
+                    notification.issued = 1;
+                    c->pending.a = 0x307;
+                    respond(c);
+                } else if (key_count[i]) {
                     c->pending.value = keys[i][key_head[i]++ % QueueLength];
                     key_count[i]--;
                     respond(c);
-                } else
+                } else if (desktop)
                     input = i;
+                else if (remaining < 2)
+                    fail("empty message queue without input", i);
             }
             if (c->pending.op == Input)
                 input = i;
@@ -226,6 +268,9 @@ static _Noreturn void broker(void) {
                     if (call(Wait4, c->pid, &status, 0) != c->pid || (status & 127))
                         fail("worker death", status);
                     result[i] = status >> 8;
+                    complete_notification(i);
+                    if (notification.source == i + 1)
+                        notification.source = notification.target = notification.issued = 0;
                     release_all(i);
                     c->pid = 0;
                     c->pending.op = 0;

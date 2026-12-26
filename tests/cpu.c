@@ -71,6 +71,12 @@ void boot(void) {
     step_arm();
     CHECK(reg[31] == STACK + StackSize - 16 && load(reg[31], 8) == reg[30]);
     pc = exe.va;
+    reg[30] = 0;
+    encode(exe.bytes, 4, 0xf84107fe); // ldr x30,[sp],#16
+    step_arm();
+    CHECK(reg[31] == STACK + StackSize && reg[30] == 0x12345678);
+    reg[31] -= 16;
+    pc = exe.va;
     reg[8] = 0xdeadbeefUL;
     encode(exe.bytes, 4, 0x290123ff); // stp wzr,w8,[sp,#8]
     step_arm();

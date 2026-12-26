@@ -2,6 +2,7 @@
 // EmptyClipboard. Enforce read-only access after ownership transfer.
 static u64 clip_handle;
 static int clip_window;
+static u64 call_window(u32 message, u64 wp, u64 lp);
 static void drop_view(void) {
     if (!clip_handle)
         return;
@@ -38,6 +39,8 @@ static u64 clipboard_api(unsigned id, const u64 *a, u64 hwnd) {
         m.op = id == ApiCloseClipboard ? ClipClose : ClipEmpty;
         if (!rpc(&m))
             return 0;
+        if (m.op == ClipEmpty && m.a)
+            call_window(0x307, 0, 0);
         drop_view();
         return 1;
     case ApiGetClipboardSequenceNumber:

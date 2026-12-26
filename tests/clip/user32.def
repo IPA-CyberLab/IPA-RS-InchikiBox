@@ -11,3 +11,6 @@ GetClipboardData
 CloseClipboard
 IsClipboardFormatAvailable
 GetClipboardSequenceNumber
+PostQuitMessage
+GetMessageW
+DispatchMessageW

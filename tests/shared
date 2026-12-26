@@ -1,19 +1,26 @@
 #!/bin/bash
 set -euo pipefail
 for suite in session clip; do
+    writer=writer
+    if [[ $suite == clip ]]; then writer=pump; fi
     (cd tests/"$suite" && sha256sum -c SHA256SUMS)
     for w in x86_64 aarch64; do
         for r in x86_64 aarch64; do
             echo "$suite writer=$w reader=$r"
-            timeout 8 build/inchiki --session "tests/$suite/$w-writer.exe" "tests/$suite/$r-reader.exe"
-            timeout 8 build/inchiki --session "tests/$suite/$r-reader.exe" "tests/$suite/$w-writer.exe"
+            timeout 8 build/inchiki --session "tests/$suite/$w-$writer.exe" "tests/$suite/$r-reader.exe"
+            timeout 8 build/inchiki --session "tests/$suite/$r-reader.exe" "tests/$suite/$w-$writer.exe"
         done
     done
     # Different sessions use exactly the same event names, file and clipboard data.
     pids=()
     for i in {1..4}; do
-        timeout 8 build/inchiki --session tests/"$suite"/{x86_64-writer,aarch64-reader}.exe &
+        timeout 8 build/inchiki --session tests/"$suite"/{x86_64-$writer,aarch64-reader}.exe &
         pids+=("$!")
     done
     for pid in "${pids[@]}"; do wait "$pid"; done
 done
+# The original writer never pumps sent messages while waiting for the
+# reader. Windows times out at step 12. The old Linux path missed this.
+rc=0
+timeout 7 build/inchiki --session tests/clip/{x86_64-writer,aarch64-reader}.exe || rc=$?
+[[ $rc == 12 ]]
