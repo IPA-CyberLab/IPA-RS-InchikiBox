@@ -1,0 +1,12 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtCreateKey
+NtOpenKey
+NtOpenKeyEx
+NtDeleteKey
+NtFlushKey
+NtSetValueKey
+NtQueryValueKey
+NtEnumerateValueKey
+NtDeleteValueKey
+NtClose

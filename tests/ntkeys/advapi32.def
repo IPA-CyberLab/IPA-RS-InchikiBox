@@ -1,0 +1,10 @@
+LIBRARY advapi32.dll
+EXPORTS
+RegCreateKeyExW
+RegOpenKeyExW
+RegCloseKey
+RegDeleteKeyW
+RegDeleteValueW
+RegSetValueExW
+RegQueryValueExW
+RegEnumValueW
