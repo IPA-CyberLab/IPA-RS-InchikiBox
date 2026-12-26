@@ -39,6 +39,7 @@ for left in x86_64 aarch64; do
     type_keys '\0' ' '
     record candidate
     type_keys '\0' $'\r' q
+    record saved
     type_keys '\1' r
     record file
     type_keys '\0' s

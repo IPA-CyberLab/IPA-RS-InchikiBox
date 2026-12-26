@@ -64,3 +64,57 @@ done
 wait "$a"
 wait "$b"
 [[ ! -e $first/display && ! -e $second/display ]]
+
+# Reattach in the middle of a conversion, without retyping the reading.
+build/seat serve "$first" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB16.ibf &
+a=$!
+await_note() {
+    local hash
+    hash=$(grep -F "  x86_64-$1.ppm" tests/editor/frames.sha256 | cut -d' ' -f1)
+    for _ in {1..160}; do
+        if [[ -S $first/display ]] && build/seat snapshot "$first" >"$tmp/frame" 2>"$tmp/error" &&
+           [[ $(sha256sum "$tmp/frame" | cut -d' ' -f1) == "$hash" ]]; then
+            return
+        fi
+        sleep 0.025
+    done
+    echo "unexpected editor frame $1" >&2
+    exit 1
+}
+enter() {
+    printf '%s\nq\n' "$1" | build/seat terminal "$first" >"$tmp/tty"
+}
+await_note initial
+enter '1#'
+await_note absent
+enter '0nihongo '
+await_note candidate
+# A stationary viewer can request a new scale without any redraw by the PE.
+coproc VIEWER { exec build/seat terminal "$first"; }
+client=$VIEWER_PID
+exec 6<&"${VIEWER[0]}" 7>&"${VIEWER[1]}"
+check_rows() {
+    local line
+    for ((i = 0; i < $1; i++)); do
+        IFS= read -r line <&6
+        [[ $line == *'▀'* ]]
+    done
+    IFS= read -r line <&6
+    [[ $line == *'切断 q'* ]]
+}
+check_rows 12
+for view in l r; do
+    printf '%s\n' "$view" >&7
+    check_rows 48
+done
+printf 'b\n' >&7
+check_rows 12
+printf '0/@\nq\n' >&7
+wait "$client"
+exec 6<&- 7>&-
+await_note saved
+enter '1#'
+await_note file
+printf '0!\n1!\n' | build/seat terminal "$first" >/dev/null
+wait "$a"
+[[ ! -e $first/display ]]

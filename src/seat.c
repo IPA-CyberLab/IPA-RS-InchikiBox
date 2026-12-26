@@ -103,8 +103,7 @@ static _Noreturn void relay(int listener, char **args) {
         die("desktop failed");
     quit(status >> 8);
 }
-// One character represents two samples spaced four pixels apart. The client
-// emits only its own ANSI escapes, never untrusted text from the display.
+// The client emits only its own ANSI escapes, never text from the display.
 static unsigned decimal(char *b, u8 c) {
     unsigned n = 0;
     if (c >= 100)
@@ -114,19 +113,27 @@ static unsigned decimal(char *b, u8 c) {
     b[n++] = '0' + c % 10;
     return n;
 }
-static int terminal(void) {
-    static char output[48000];
+static int terminal(unsigned focus) {
+    // At most 160 cells of two 19-byte colors and a 3-byte half block per row.
+    char output[8192];
     char *p = output;
+    unsigned step = focus ? 1 : 4;
+    unsigned left = focus == 2 ? 160 : 0, right = focus == 1 ? 160 : 320;
 #define APPEND(s)                                                                                  \
     do {                                                                                           \
         memcpy(p, s, sizeof(s) - 1);                                                               \
         p += sizeof(s) - 1;                                                                        \
     } while (0)
     APPEND("\033[H\033[2J");
-    for (unsigned y = 2; y < 96; y += 8) {
-        for (unsigned x = 2; x < 320; x += 4) {
+    for (unsigned y = step / 2; y < 96; y += step * 2) {
+        for (unsigned x = left + step / 2; x < right; x += step) {
             for (unsigned half = 0; half < 2; half++) {
-                const u8 *rgb = incoming + 14 + 3 * (x + (y + 4 * half) * 320);
+                const u8 *rgb = latest + 14 + 3 * (x + (y + step * half) * 320);
+                if (x >= left + step) {
+                    const u8 *prev = rgb - 3 * step;
+                    if (rgb[0] == prev[0] && rgb[1] == prev[1] && rgb[2] == prev[2])
+                        continue;
+                }
                 if (half) {
                     APPEND("\033[48;2");
                 } else {
@@ -141,13 +148,30 @@ static int terminal(void) {
             APPEND("▀");
         }
         APPEND("\033[0m\n");
+        if (!emit(1, output, p - output))
+            return 0;
+        p = output;
     }
-    APPEND("左 0A / 0B    右 1A / 1B    終了 0! / 1!    切断 q    Enter で送信\n");
+    APPEND("左 0…   右 1…   表示 l / r / b   閉じる 0! / 1!   切断 q\n");
 #undef APPEND
     return emit(1, output, p - output);
 }
+static u8 terminal_key(u8 c) {
+    if (c >= 'a' && c <= 'z')
+        return c - 32;
+    if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ')
+        return c;
+    static const char chars[] = "!/<@#$%^&*-,.";
+    static const u8 keys[] = {27,   13,   8,    0x71, 0x72, 0x73, 0x74,
+                              0x75, 0x76, 0x77, 0xbd, 0xbc, 0xbe};
+    _Static_assert(sizeof chars == sizeof keys + 1, "terminal key map");
+    for (unsigned i = 0; i < sizeof keys; i++)
+        if (c == chars[i])
+            return keys[i];
+    die("unsupported terminal key");
+}
 static _Noreturn void viewer(int fd, int ascii, int once) {
-    unsigned fill = 0, nkey = 0, displayed = 0;
+    unsigned fill = 0, nkey = 0, displayed = 0, focus = 0;
     u8 key[2];
     for (;;) {
         PollFd p[] = {{fd, Input, 0}, {once ? -1 : 0, Input, 0}};
@@ -161,7 +185,9 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
             fill += n;
             if (fill == FrameSize) {
                 validate(incoming);
-                if (!(ascii ? terminal() : emit(1, incoming, FrameSize)))
+                if (ascii)
+                    memcpy(latest, incoming, FrameSize);
+                if (!(ascii ? terminal(focus) : emit(1, incoming, FrameSize)))
                     die("output");
                 if (once)
                     quit(0);
@@ -184,19 +210,23 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
                 if (!nkey) {
                     if (c == 'q')
                         quit(0);
+                    if (c == 'l' || c == 'r' || c == 'b') {
+                        focus = c == 'l' ? 1 : c == 'r' ? 2 : 0;
+                        if (displayed && !terminal(focus))
+                            die("output");
+                        continue;
+                    }
                     if (c != '0' && c != '1')
                         die("use 0 or 1 then a key");
                     c -= '0';
-                } else if (c == '!')
-                    c = 27;
-                else if (c >= 'a' && c <= 'z')
-                    c -= 32;
+                } else
+                    c = terminal_key(c);
             }
             key[nkey++] = c;
             if (nkey == 2) {
                 if (key[0] > 1 || !key[1] || io(SendTo, fd, key, 2) != 2)
                     die("key");
-                nkey = 0;
+                nkey = ascii ? 1 : 0;
             }
         }
     }
