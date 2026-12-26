@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/rounds
+for arch in x86_64 aarch64; do
+    out=build/rounds/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -funwind-tables -ffp-contract=off -ffreestanding -nostdinc -fno-stack-protector -c tests/rounds/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/rounds/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/rounds && sha256sum *.exe >SHA256SUMS)
+cmp tests/rounds/SHA256SUMS build/rounds/SHA256SUMS
