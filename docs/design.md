@@ -164,3 +164,16 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 [ミューテックス](https://learn.microsoft.com/en-us/windows/win32/sync/mutex-objects) はスレッドごとの再帰取得と解放、所有者の終了に伴う放棄を実装。[ReleaseSemaphore](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesemaphore) は以前の個数を返し、上限超過時には状態を変更しない。名前は大文字小文字を区別し、セッションをまたがない。グローバル名前空間、セキュリティ記述子、継承、待機順の公平性、APC は未対応。
 
 [単一 PE](../tests/sync) は権限、タイムアウト、放棄、イベントの消費とスレッド終了を検査する。[2 プロセス](../tests/ownership) は先に作成した側に初期所有権を与え、他方がその終了を待つ。[tests/abandon](../tests/abandon) は同じ名前でゲストの組み合わせ 4 通りを別セッションに並べ、各組の出力順を照合する。
+
+### セッション内の名前付き共有メモリ
+
+2026-12-26 確認。Windows 11 26H2 を対象に、[名前付き共有メモリ](https://learn.microsoft.com/en-us/windows/win32/memory/creating-named-shared-memory)、
+[アクセス権](https://learn.microsoft.com/en-us/windows/win32/memory/file-mapping-security-and-access-rights)、
+[MapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile)、
+[UnmapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-unmapviewoffile)、
+[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。
+ページファイル相当の領域をセッションごとに最大 8 個持ち、各プロセスが同時に開けるビューは 8 個。命名規則はイベントと共通。ハンドルとビューで参照数を別々に増減し、最終解放後に再作成した記憶域をゼロにする。
+
+仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 16 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲はページ全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
+
+1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、ディスクのマップ、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。

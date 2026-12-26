@@ -1,31 +1,3 @@
-// Marshal bounded values only. The broker associates the request with
-// the process by its dedicated pipe, never by a guest-supplied PID.
-static u64 rpc(Message *m) {
-    unsigned op = m->op, n = m->n;
-    if (op == QueryValue)
-        n = m->c && m->a < ValueBytes ? m->a : m->c ? ValueBytes : 0;
-    m->error = last_error;
-    if (!packet(Write, requests[1], m, 0) || !packet(Read, replies[0], m, 1) || m->op != op ||
-        m->n > n)
-        fail("IPC transport", op);
-    last_error = m->error;
-    return m->value;
-}
-static void name_argument(Message *m, u64 path) {
-    if (!path && m->op == OpenEvent)
-        return;
-    for (unsigned i = 0; i < NameUnits; i++) {
-        unsigned c = load(path + i * 2, 2);
-        if (!c) {
-            if (!i)
-                fail("empty object name", path);
-            m->n = 2 * i;
-            return;
-        }
-        encode(m->data + 2 * i, 2, c);
-    }
-    fail("long object name", path);
-}
 static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
     if (security || template || (flags & ~128u) || (access & 0x3ffeffffu) || (share & ~7u))
@@ -43,14 +15,12 @@ static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
     if (n > FileBytes)
         n = FileBytes;
     Message msg = {.op = reading ? ReadDisk : WriteDisk, .n = n, .value = handle};
-    u8 *p = n ? access_at(buffer, n, reading ? W : R) : 0;
+    io_buffer(buffer, n, reading ? W : R);
     if (!reading)
-        for (unsigned i = 0; i < n; i++)
-            msg.data[i] = p[i];
+        copy_buffer(buffer, msg.data, n, R);
     int ok = rpc(&msg);
     if (reading)
-        for (unsigned i = 0; i < msg.n; i++)
-            p[i] = msg.data[i];
+        copy_buffer(buffer, msg.data, msg.n, W);
     save(count, 4, msg.n);
     return ok;
 }

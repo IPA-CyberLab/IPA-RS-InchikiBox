@@ -7,6 +7,8 @@
 #include "heap.h"
 #include "virtual.h"
 #include "nls.h"
+#include "ipc.h"
+#include "view.h"
 #include "files.h"
 #include "clock.h"
 #include "regapi.h"
@@ -112,6 +114,7 @@ void boot(long *args) {
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
     unsigned slot = isolate(pair ? 2 : 1);
+    view_access = section_access;
     process_id = (slot + 1) * 4;
     if (slot)
         exe.bytes = library.bytes;
@@ -142,10 +145,16 @@ static void instruction(void) {
         end_thread(reg[0]);
     else if (pc - GATE < ApiCount * 16)
         gateway();
-    else if (arm)
-        step_arm();
-    else
-        step_x64();
+    else {
+        executing = 1;
+        if (arm)
+            step_arm();
+        else
+            step_x64();
+        executing = 0;
+        if (transfer_view.slot)
+            end_access();
+    }
     if (pending_trap) {
         u32 code = pending_trap;
         pending_trap = 0;

@@ -62,6 +62,10 @@ static void step_arm(void) {
         else {
             if (m == d || (m == n && n != 31))
                 fail("A64 exclusive register overlap", op);
+            // A store to the shared section, including via another view or
+            // process, invalidates the reservation before testing success.
+            if (exclusive_bytes == bytes && reservation == addr && addr - VIEW_BASE < VIEW_SPAN)
+                access_at(addr, bytes, R);
             int success = exclusive_bytes == bytes && reservation == addr;
             exclusive_bytes = 0;
             if (success)

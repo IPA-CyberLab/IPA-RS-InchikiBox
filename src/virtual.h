@@ -101,6 +101,24 @@ static int protect_pages(u64 addr, u64 bytes, u32 protect, u64 old) {
     return 1;
 }
 static u64 query_pages(u64 addr, u64 out, u64 length) {
+    if (addr - VIEW_BASE < VIEW_SPAN && length >= 48) {
+        unsigned slot = (addr - VIEW_BASE) / ViewStep;
+        GuestView *view = &mappings[slot];
+        u64 base = VIEW_BASE + slot * ViewStep;
+        if (addr - base >= view->length)
+            return error(87);
+        u8 *info = access_at(out, 48, W);
+        memset(info, 0, 48);
+        u32 protection = (view->rights & W) ? 4 : 2;
+        encode(info, 8, base);
+        encode(info + 8, 8, base);
+        encode(info + 16, 4, protection);
+        encode(info + 24, 8, Page);
+        encode(info + 32, 4, Commit);
+        encode(info + 36, 4, protection);
+        encode(info + 40, 4, 0x40000); // MEM_MAPPED
+        return 48;
+    }
     u64 off = addr - VIRTUAL_BASE;
     if (off >= VirtualBytes || length < 48)
         return error(87);

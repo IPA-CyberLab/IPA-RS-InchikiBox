@@ -1,0 +1,28 @@
+// Marshal bounded values only. The broker associates the request with
+// the process by its dedicated pipe, never by a guest-supplied PID.
+static u64 rpc(Message *m) {
+    unsigned op = m->op, n = m->n;
+    if (op == QueryValue)
+        n = m->c && m->a < ValueBytes ? m->a : m->c ? ValueBytes : 0;
+    m->error = last_error;
+    if (!packet(Write, requests[1], m, 0) || !packet(Read, replies[0], m, 1) || m->op != op ||
+        m->n > n)
+        fail("IPC transport", op);
+    last_error = m->error;
+    return m->value;
+}
+static void name_argument(Message *m, u64 path) {
+    if (!path && m->op == OpenEvent)
+        return;
+    for (unsigned i = 0; i < NameUnits; i++) {
+        unsigned c = load(path + i * 2, 2);
+        if (!c) {
+            if (!i)
+                fail("empty object name", path);
+            m->n = 2 * i;
+            return;
+        }
+        encode(m->data + 2 * i, 2, c);
+    }
+    fail("long object name", path);
+}

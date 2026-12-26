@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/sections
+for arch in x86_64 aarch64; do
+    out=build/sections/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/sections/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/sections/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/sections && sha256sum *.exe >SHA256SUMS)
+cmp tests/sections/SHA256SUMS build/sections/SHA256SUMS

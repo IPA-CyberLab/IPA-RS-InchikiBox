@@ -10,6 +10,12 @@ enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize =
 #define TEB TEB_AT(running)
 #define PEB (MAIN_TEB + 0x2000ul)
 #define STATIC_TLS (TEB + 0x4000ul)
+#include "viewlayout.h"
+typedef struct {
+    unsigned length, rights;
+} GuestView;
+static GuestView mappings[ViewCount];
+static u8 *(*view_access)(u64, u64, int);
 #include "arena.h"
 static u8 environment[0x8000];
 static unsigned running, thread_count = 1, thread_memory = 1;
@@ -63,6 +69,8 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
             fail("private page permission", addr);
         return private_bytes + off;
     }
+    if (addr - VIEW_BASE < VIEW_SPAN && view_access)
+        return view_access(addr, n, mode);
     Module *region = &exe;
     if (library.va && addr - library.va < Capacity)
         region = &library;

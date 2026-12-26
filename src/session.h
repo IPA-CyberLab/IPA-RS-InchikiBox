@@ -55,6 +55,12 @@ enum {
     PostSemaphore,
     RetireThread,
     BeginWait,
+    CreateSection,
+    FindSection,
+    MapSection,
+    UnmapSection,
+    AcquireView,
+    FinishView,
     ClipOpen,
     ClipClose,
     ClipEmpty,
@@ -100,9 +106,16 @@ typedef struct {
     unsigned refs, kind, manual, signaled, maximum;
     unsigned holder, depth, abandoned;
 } SyncObject;
+#include "viewlayout.h"
+typedef struct {
+    Name name;
+    u32 size, protection, refs, revision;
+    u8 bytes[FileBytes];
+} Section;
 typedef struct {
     MemoryFile *file;
     SyncObject *sync;
+    Section *section;
     u64 cursor;
     u32 rights, share;
 } Handle;
@@ -160,14 +173,18 @@ static Handle *lookup(unsigned owner, u64 h) {
     if (h < FirstFile || h % 4 || (h - FirstFile) / 4 >= opens[owner])
         return 0;
     Handle *o = &handles[owner][(h - FirstFile) / 4];
-    return o->file || o->sync ? o : 0;
+    return o->file || o->sync || o->section ? o : 0;
 }
+#include "sections.h"
 #include "disk.h"
 #include "sync.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
     if (o->sync)
         o->sync->refs--;
+    if (o->section)
+        o->section->refs--;
+    o->section = 0;
     o->file = 0;
     o->sync = 0;
     if (file && file->pending && !disk_open(file))
@@ -176,6 +193,7 @@ static void release(Handle *o) {
 static void release_all(unsigned owner) {
     registry_release(owner);
     clip_release(owner);
+    close_views(owner);
     for (unsigned i = 0; i < ThreadLimit; i++)
         retire_thread(owner, i);
     for (unsigned i = 0; i < opens[owner]; i++)
@@ -235,7 +253,14 @@ static void object_open(unsigned owner, Message *msg) {
         err = 4;
     else {
         Handle *o = &handles[owner][opens[owner]];
-        err = disk ? open_disk(o, &name, msg) : open_sync(owner, o, &name, msg);
+        if (disk)
+            err = open_disk(o, &name, msg);
+        else if (msg->op == CreateSection || msg->op == FindSection)
+            err = open_section(o, &name, msg);
+        else if (find_section(&name))
+            err = 6;
+        else
+            err = open_sync(owner, o, &name, msg);
     }
     if (err)
         msg->error = err;
@@ -281,6 +306,10 @@ static void disk_io(Handle *o, Message *msg) {
     msg->value = 1;
 }
 static void object_request(unsigned owner, Message *msg) {
+    if (msg->op == MapSection || msg->op == UnmapSection) {
+        section_mapping(owner, msg);
+        return;
+    }
     if (msg->op >= CreateKey && msg->op <= FlushKey) {
         msg->value = registry_operation(owner, msg);
         return;
@@ -291,7 +320,8 @@ static void object_request(unsigned owner, Message *msg) {
             msg->error = status;
         return;
     }
-    if (msg->op == OpenDisk || (msg->op >= OpenEvent && msg->op <= FindSemaphore)) {
+    if (msg->op == OpenDisk || msg->op == CreateSection || msg->op == FindSection ||
+        (msg->op >= OpenEvent && msg->op <= FindSemaphore)) {
         object_open(owner, msg);
         return;
     }

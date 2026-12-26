@@ -38,17 +38,15 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
         return 0;
     if (!n)
         return 1;
-    u8 *p = access_at(buf, n, reading ? W : R);
+    io_buffer(buf, n, reading ? W : R);
     if (n > Chunk)
         n = Chunk;
     Message msg = {.op = reading ? Input : handle == 12 ? ErrorOutput : Output, .n = n};
     if (!reading)
-        for (unsigned i = 0; i < n; i++)
-            msg.data[i] = p[i];
+        copy_buffer(buf, msg.data, n, R);
     rpc(&msg);
     if (reading)
-        for (unsigned i = 0; i < msg.n; i++)
-            p[i] = msg.data[i];
+        copy_buffer(buf, msg.data, msg.n, W);
     save(count, 4, msg.n);
     if (reading && !msg.n && input_pipe)
         return error(BrokenPipe);
@@ -89,6 +87,9 @@ static void gateway(void) {
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case SectionCall:
+        reg[0] = section_api(id, a);
+        break;
     case DiskCall:
         reg[0] = disk_api(id, a);
         break;
