@@ -187,6 +187,10 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 
 `build/inchiki --session tests/threads/{x86_64,aarch64}.exe` で、両 PE が各 2 個のスレッドを作りイベントで同期します。共有カウンターが 1,026 になり、TLS、スレッド ID、終了コード、最終エラーの検査を通過すると終了コードが 0 になります。各プロセス内では順番に命令を実行します。
 
+### 日本語の候補を選択する
+
+`tests/folio-ui choices` は [候補表示版の文机](docs/remote.md#文節ごとに変換候補を選ぶ) を起動し、日本語の文節を変換、選択、保存して再起動後に読み直します。手動で試す場合は `build/inchiki --font fonts/IB16.ibf --workspace tests/choices/{x86_64,aarch64}.exe` が直接の PPM 出力です。ブラウザーで操作するにはリンク先の `seat` 手順を使います。
+
 ### 仮想サービスを操作する
 
 ```bash

@@ -14,6 +14,13 @@ static void redraw(int whole) {
     CHECK(InvalidateRect(window, whole ? 0 : &paper, 0), 20);
 }
 static void action(U command) {
+#ifdef CHOICES
+    if (menu.count) {
+        if (command >= ChoiceFirst && command < ChoiceFirst + menu.count)
+            choose(command - ChoiceFirst);
+        return;
+    }
+#endif
     if (!command)
         return;
     if (command == Reload && !opened)
@@ -109,6 +116,13 @@ static void pointer(U msg, Word detail) {
 #include "../shortcuts/keys.h"
 #endif
 static void keyboard(U key) {
+#ifdef CHOICES
+    if (menu.count) {
+        if (key == 0x26 || key == 0x28)
+            choose((menu.selected + (key == 0x26 ? menu.count - 1 : 1)) % menu.count);
+        return;
+    }
+#endif
 #ifdef SHORTCUTS
     if (key == 16 || key == 17)
         return;
@@ -146,6 +160,13 @@ static void keyboard(U key) {
     }
 }
 static void character(U key) {
+#ifdef CHOICES
+    if (menu.count) {
+        if (key >= '1' && key < '1' + menu.count)
+            choose(key - '1');
+        return;
+    }
+#endif
 #ifdef SHORTCUTS
     if (key < 32 && GetKeyState(17) < 0)
         return;
@@ -169,10 +190,17 @@ static void ime(Word fields) {
     free_scroll = 0;
 #endif
     composing = confirm = 0;
+#ifdef CHOICES
+    menu.count = 0;
+#endif
     if (fields & (0x800 | 8)) {
         H im = ImmGetContext(window);
         U field = (fields & 0x800) ? 0x800 : 8;
         int n = ImmGetCompositionStringW(im, field, composition, sizeof composition);
+#ifdef CHOICES
+        if (field == 8 && n > 0 && !(n & 1) && n <= (int)sizeof composition)
+            menu_read(im, (U)n / 2);
+#endif
         CHECK(ImmReleaseContext(window, im), 26);
         if (n >= 0 && !(n & 1) && n <= (int)sizeof composition) {
             if (field == 0x800) {

@@ -61,6 +61,7 @@
 | NT 名で開く仮想装置 | [ntdevice](../tests/ntdevice)、[生成](../tools/info-probe)、LLVM 18.1.3 | MIT。自作 C、handleinfo の宣言と DEF、buffered の共有構造を使用。2 ISA の PE は kernel32.dll と ntdll.dll を参照。CRT、SDK、外部バイナリを含めず、試験用としてソース一式に収録する。 |
 | 仮想ドライバーサービスの停止と再開 | [制御 PE と SYS](../tests/driversvc)、[生成](../tools/driversvc-probe)、LLVM 18.1.3 | MIT。services と buffered の自作宣言、C、DEF を共有。2 ISA の計 4 本は試験専用。参照名は kernel32.dll、advapi32.dll、ntoskrnl.exe。外部 SDK、CRT、他社のコードは含まない。 |
 | 日本語の読み・文節・候補 | [reading](../tests/reading)、[生成](../tools/reading-probe)、LLVM 18.1.3 | MIT。自作の C、editor の宣言と DEF から生成した 2 ISA の PE。参照名は kernel32.dll、user32.dll、imm32.dll。外部辞書、IME の実装、CRT、SDK は取り込まず試験用に配布する。 |
+| 候補表示版の文机 | [画面処理](../tests/choices/menu.h)、[生成](../tools/folio-probe)、LLVM 18.1.3 | MIT。自作の editor、folio、shortcuts、panels のコードと DEF を共有し CHOICES を追加した構成。2 ISA の試験 PE は kernel32.dll、user32.dll、gdi32.dll、imm32.dll を参照し CRT、外部 SDK、辞書、フォントを取り込まない。試験用ソースと任意の ConfigMap に収録する。 |
 | 文机のインストーラー | [C と DEF](../tests/package)、[生成](../tools/package-probe)、LLVM 18.1.3 | MIT。上記の自作 PE 2 個をそのままバイト配列に変換し、両 ISA で同じ組を埋め込む。試験用 PE のインポートは kernel32.dll の 9 関数。実装と CRT は外部から取り込まない。 |
 | インストールの試験 | [自作 PE 3 本と埋め込むデータ](../tests/installer)、LLVM 18.1.3 | MIT。viewer.exe は各 ISA で 1 回だけビルドし、同一の全バイトを setup.exe と remove.exe へ配列として埋め込む。od と awk の出力は自作ファイルの整数列のみ。インストーラー用の外部ライブラリなし |
 | OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示、IB16 と OFL 原文、空のマウント先。両CPUでPEは外部の共通成果物 |

@@ -125,3 +125,7 @@ kubectl -n "$NS" create --dry-run=server -f build/desktop.yaml
 ```
 
 Pod 作成後は [遠隔操作手順](remote.md#2-本のパイプで離れた表示仲介につなぐ) の `--wide` をすべて `--workspace` に置き換える。[試験](../tests/pod-desktop) は 9 通りの Pod 定義を固定配置用と比較し、ConfigMap 名と画面モードだけが変わることを確認する。実クラスタは未検証。
+
+### 候補表示を含む可動ウィンドウ
+
+`tools/desktop-plan fixtures choices` と `tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" ephemeral choices` を組み合わせる。[共通 PE](../tests/choices/SHA256SUMS) の入った変更不可の ConfigMap を使い、両 CPU とも同じファイルで起動する。前述の作成手順中の `panels` をすべて `choices` に変更し、照合先を `tests/choices` とする。`new` と `resume` でも同じ指定が可能。試験用インストーラーはこの組に対応していない。[操作例](remote.md#文節ごとに変換候補を選ぶ) と同じく管理端末は `--workspace` で接続する。実クラスタは未検証。

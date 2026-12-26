@@ -63,10 +63,17 @@ static const Button buttons[] = {{New, 272, 10, 68, L"新規"},
                                  {Copy, 277, ToolbarY, 88, L"コピー"},
                                  {Paste, 373, ToolbarY, 119, L"貼り付け"}};
 #define COUNT(array) (sizeof(array) / sizeof((array)[0]))
+#ifdef CHOICES
+#include "../choices/menu.h"
+#endif
 static int enabled(U id) {
     return (id != Prev || page) && (id != Next || page + Page < files) && (id != Undo || can_undo);
 }
 static U hit(int x, int y) {
+#ifdef CHOICES
+    if (menu.count)
+        return menu_hit(x, y);
+#endif
     for (U i = 0; i < COUNT(buttons); i++) {
         const Button *b = buttons + i;
         if (x >= b->x && x < b->x + b->width && y >= b->y && y < b->y + 28 && enabled(b->id))
@@ -137,6 +144,12 @@ static void editor(H dc) {
     fill(dc, 166, 83, 326, 1, 0xcddada);
     fill(dc, 167, 63, 7, 7, modified ? 0xd27034 : Sea);
     label(dc, 184, 58, opened ? name(opened) : L"新しい文書", Navy);
+#ifdef CHOICES
+    if (menu.count) {
+        menu_draw(dc);
+        return;
+    }
+#endif
     if (composing)
         run(dc, 288, 58, composition + (composing > 12 ? composing - 12 : 0),
             minimum(composing, 12), Sea);

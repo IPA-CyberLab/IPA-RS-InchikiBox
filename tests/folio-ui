@@ -21,12 +21,13 @@ checks=tests/folio/frames.sha256
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels ]]; then
-    program=tests/panels
+elif [[ $mode == panels || $mode == choices ]]; then
+    program=tests/$mode
     layout=--workspace
-    checks=tests/panels/frames.sha256
+    checks=$program/frames.sha256
     (cd "$program" && sha256sum -c SHA256SUMS)
     source tests/panels/exercise.sh
+    if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
 elif [[ $mode == installed ]]; then
     (cd tests/package && sha256sum -c SHA256SUMS)
     options=(--installed)
@@ -86,7 +87,7 @@ stop() {
     wait "$server"
     exec 9>&-
     local close='\0\033\1\033'
-    if [[ $mode == panels ]]; then close='\0\033'; fi
+    if [[ $layout == --workspace ]]; then close='\0\033'; fi
     printf '%b' "$close" | build/seat "$layout" attach "$dir" >/dev/null
     wait "$seat"
     if [[ $mode == tunnel ]]; then
@@ -98,7 +99,7 @@ stop() {
 }
 expect_frame() {
     local path="$left-$1.ppm" actual
-    if [[ $mode == panels ]]; then path="panels-$1.ppm"; fi
+    if [[ $layout == --workspace ]]; then path="$mode-$1.ppm"; fi
     for _ in {1..32}; do
         printf '\0' >&7
         if ! timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"; then
@@ -186,6 +187,21 @@ for left in x86_64 aarch64; do
     fi
     start
     expect_frame empty
+    if [[ $mode == choices ]]; then
+        exercise_choices
+        stop
+        build/dirunit Choices "$volume"
+        start
+        expect_frame restart
+        gesture 2 83 121 3 83 121
+        expect_frame again
+        send 0 27
+        expect_frame secondclose
+        stop
+        build/dirunit Choices "$volume"
+        echo "choices $left + $right passed (clauses, click, keys, reconnect, save, reopen)"
+        continue
+    fi
     if [[ $mode == panels ]]; then
         exercise_panels
         stop

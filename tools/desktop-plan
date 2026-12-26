@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [panels] | package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|setup-x86_64|setup-aarch64|installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [panels|choices] | package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|setup-x86_64|setup-aarch64|installed]' >&2
     exit 2
 }
 session() {
@@ -50,13 +50,15 @@ CLAIM
     exit
 fi
 program=folio
-if [[ ($# == 2 && $1 == fixtures && $2 == panels) || ($# == 5 && $5 == panels) ]]; then
-    program=panels
+if [[ $# == 2 && $1 == fixtures ]]; then
+    case "$2" in panels|choices) program=$2 ;; *) usage ;; esac
+elif [[ $# == 5 ]]; then
+    case "$5" in panels|choices) program=$5 ;; esac
 fi
 (cd "tests/$program" && sha256sum -c --quiet SHA256SUMS)
 hash=$(sha256sum "tests/$program/SHA256SUMS" | cut -c1-24)
 fixtures=inchiki-$program-$hash
-if [[ ($# == 1 || ($# == 2 && $program == panels)) && $1 == fixtures ]]; then
+if [[ ($# == 1 || $# == 2) && $1 == fixtures ]]; then
     cat <<CONFIG
 apiVersion: v1
 kind: ConfigMap
@@ -75,7 +77,7 @@ fi
 [[ $# == 4 || $# == 5 ]] || usage
 installer=
 installed=0
-if [[ $# == 5 && $program != panels ]]; then
+if [[ $# == 5 && $program == folio ]]; then
     installed=1
     case $5 in
         setup-x86_64|setup-aarch64)
@@ -102,7 +104,7 @@ awk -v program="$program" -v mode="$4" -v package="$installer" -v installed="$in
     /^    - name: installer$/ && package=="" {skip=1}
     /^  containers:|^    - name: documents$/ {skip=0}
     !skip {
-        if(program=="panels") gsub(/--wide/, "--workspace")
+        if(program!="folio") gsub(/--wide/, "--workspace")
         if(installed && /"--interactive", "serve"/)
             sub(/"serve"/, "\"--installed\", \"serve\"")
         if(mode!="ephemeral" && /^      emptyDir: \{sizeLimit: 1Mi\}$/)

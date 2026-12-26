@@ -336,6 +336,12 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 6) {
+        static const u16 text[] = u"\ufeffキョウはてんき";
+        CHECK(file_count == 2 && disk_directory(&(Name){u"文机"}));
+        note((Name){u"文机\\メモ01.txt"}, text, sizeof text - 2);
+        return;
+    }
     if (round == 4) {
         CHECK(file_count == 1 && disk_directory(&(Name){u"文机"}) &&
               !find_disk(&(Name){u"文机\\メモ01.txt"}));
@@ -404,6 +410,8 @@ void boot(long *args) {
         toggle_padding((const char *)args[3]);
     else if (args[0] == 3 && *(char *)args[2] == 'l')
         verify_notes((const char *)args[3], 3);
+    else if (args[0] == 3 && *(char *)args[2] == 'C')
+        verify_notes((const char *)args[3], 6);
     else if (args[0] == 3 && *(char *)args[2] == 'W')
         verify_notes((const char *)args[3], 5);
     else if (args[0] == 3 && *(char *)args[2] == 'E')
