@@ -7,3 +7,6 @@ NtOpenFile
 NtCreateFile
 NtQueryDirectoryFile
 NtQueryDirectoryFileEx
+NtQueryAttributesFile
+NtQueryFullAttributesFile
+NtDeleteFile
