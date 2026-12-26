@@ -1,0 +1,14 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtCreateEvent
+NtSetEvent
+NtResetEvent
+NtClearEvent
+NtCreateSemaphore
+NtReleaseSemaphore
+NtWaitForSingleObject
+NtWaitForMultipleObjects
+NtQuerySystemTime
+NtDelayExecution
+RtlNtStatusToDosError
+NtClose
