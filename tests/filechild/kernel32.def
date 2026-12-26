@@ -1,0 +1,19 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetLastError
+GetStdHandle
+ReadFile
+WriteFile
+CloseHandle
+GetHandleInformation
+DuplicateHandle
+GetCurrentProcess
+CreateProcessW
+WaitForSingleObject
+GetExitCodeProcess
+CreateFileW
+SetStdHandle
+SetFilePointerEx
+GetFileSizeEx
+DeleteFileW

@@ -226,6 +226,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
     }
 }
 ./tests/redirect/reference.ps1 -Guest $guest
+./tests/redirect/reference.ps1 -Guest $guest -Suite filechild
 ./tests/session/reference.ps1 -Guest $guest
 ./tests/session/reference.ps1 -Guest $guest -Suite pipes
 ./tests/session/reference.ps1 -Guest $guest -Suite duplex

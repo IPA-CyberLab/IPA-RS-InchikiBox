@@ -112,7 +112,7 @@ enum {
 typedef struct {
     u32 op, n;
     u64 value;
-    u32 a, b, c, error;
+    u32 a, b, c, error, inherit;
     u8 data[FileBytes];
 } Message;
 #include "clipboard.h"
@@ -145,7 +145,7 @@ typedef struct {
     Section *section;
     Completion *completion;
     struct NamedPipe *pipe;
-    u64 cursor;
+    u64 *cursor;
     u32 rights, share;
     u32 side, flags;
 } Handle;
@@ -153,6 +153,9 @@ static MemoryFile files[FileCount];
 static int state_dirty;
 static unsigned file_count, opens[Clients];
 static Handle handles[Clients][OpenCount];
+// One position per open, not per file or handle. Slots are never recycled
+// during the session, even after the process that opened the file exits.
+static u64 positions[Clients][OpenCount];
 static SyncObject objects[SyncCount];
 static unsigned guest_pid(unsigned index) {
     return (index + 1) * 4;
@@ -226,6 +229,7 @@ static void release(Handle *o) {
     o->section = 0;
     o->completion = 0;
     o->file = 0;
+    o->cursor = 0;
     o->sync = 0;
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
@@ -292,20 +296,26 @@ static void object_open(unsigned owner, Message *msg) {
     int disk = msg->op == OpenDisk;
     msg->value = disk ? ~0ul : 0;
     u32 err = 0;
-    if ((disk || msg->n) && !parse_name(&name, msg, disk))
+    if (msg->inherit > 1)
+        err = 87;
+    else if ((disk || msg->n) && !parse_name(&name, msg, disk))
         err = 123;
     else if (opens[owner] == OpenCount)
         err = 4;
     else {
         Handle *o = &handles[owner][opens[owner]];
-        if (disk)
+        if (disk) {
             err = open_disk(o, &name, msg);
-        else if (msg->op == CreateSection || msg->op == FindSection)
+            if (!err)
+                o->cursor = &positions[owner][opens[owner]];
+        } else if (msg->op == CreateSection || msg->op == FindSection)
             err = open_section(o, &name, msg);
         else if (find_section(&name))
             err = 6;
         else
             err = open_sync(owner, o, &name, msg);
+        if (!err)
+            o->flags = msg->inherit;
     }
     if (err)
         msg->error = err;
@@ -326,7 +336,7 @@ static void disk_io(Handle *o, Message *msg) {
         return;
     }
     MemoryFile *f = o->file;
-    u64 pos = o->cursor;
+    u64 pos = *o->cursor;
     if (reading) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
@@ -346,16 +356,16 @@ static void disk_io(Handle *o, Message *msg) {
             f->length = pos + n;
         state_dirty = 1;
     }
-    o->cursor += n;
+    *o->cursor += n;
     msg->n = n;
     msg->value = 1;
 }
 enum { Inheritable = 1, ProtectClose = 2 };
 static int shareable_handle(const Handle *o) {
-    return o->sync || o->section || (o->pipe && o->pipe != &pipe_store->tombstone);
+    return o->file || o->sync || o->section || (o->pipe && o->pipe != &pipe_store->tombstone);
 }
-// Only object types with shared state and explicit reference counts may
-// be copied. In particular a new file cursor would be an incorrect alias.
+// The volume tracks live file references by scanning both handle tables.
+// Other object types count their references explicitly.
 static void share_handle(Handle *dst, const Handle *source, unsigned flags) {
     *dst = *source;
     dst->flags = flags;

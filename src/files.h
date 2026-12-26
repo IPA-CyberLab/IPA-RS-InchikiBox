@@ -1,12 +1,14 @@
 static u64 pipe_rpc(Message *msg);
 static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
-    if (security || template || (flags & ~128u) || (access & 0x3ffeffffu) || (share & ~7u))
+    if (template || (flags & ~128u) || (access & 0x3ffeffffu) || (share & ~7u))
         fail("unsupported CreateFileW options", mode);
     Message msg = {.op = OpenDisk,
                    .a = (access >> 31) | ((access >> 29) & 2) | ((access >> 14) & 4),
                    .b = share,
                    .c = mode};
+    if (!default_security(security, &msg.inherit))
+        return ~0ul;
     name_argument(&msg, path);
     return rpc(&msg);
 }

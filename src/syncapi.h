@@ -1,8 +1,8 @@
 static u64 sync_api(unsigned id, const u64 *a) {
     Message m = {.c = running};
     if (id == ApiCreateEventW || id == ApiCreateMutexW || id == ApiCreateSemaphoreW) {
-        if (a[0])
-            fail("unsupported synchronization security attributes", a[0]);
+        if (!default_security(a[0], &m.inherit))
+            return 0;
         m.op = id == ApiCreateEventW   ? OpenEvent
                : id == ApiCreateMutexW ? OpenMutex
                                        : OpenSemaphore;
@@ -15,8 +15,7 @@ static u64 sync_api(unsigned id, const u64 *a) {
         return rpc(&m);
     }
     if (id == ApiOpenEventW || id == ApiOpenMutexW || id == ApiOpenSemaphoreW) {
-        if ((u32)a[1])
-            fail("inheritable synchronization handle", a[1]);
+        m.inherit = !!(u32)a[1];
         if (!a[2])
             return error(87);
         m.op = id == ApiOpenEventW ? FindEvent : id == ApiOpenMutexW ? FindMutex : FindSemaphore;

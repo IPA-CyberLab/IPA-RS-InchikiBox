@@ -61,7 +61,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes) {
         for (unsigned i = 0; i < 3; i++) {
             u64 number = decode(m->data + bytes + 8 * i, 8);
             Handle *h = lookup(0, number);
-            if (!h || !h->pipe || !shareable_handle(h))
+            if (!h || (!h->pipe && !h->file) || !shareable_handle(h))
                 return 6;
             if (!(h->flags & Inheritable) || !(h->rights & (i ? 2 : 1)))
                 return 5;

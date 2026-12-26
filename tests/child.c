@@ -57,7 +57,9 @@ void boot(void) {
     opens[0] = 0;
     // A forged packet must not give the child any capabilities. Leave
     // holes for the parent's write and read ends in the child table.
-    Message a = object(AnonymousPipe, 0, 0, 1), b = object(AnonymousPipe, 0, 0, 1);
+    Message a = {.op = AnonymousPipe, .inherit = 1}, b = a;
+    object_request(0, &a);
+    object_request(0, &b);
     CHECK(a.value && b.value && opens[0] == 4);
     u64 in = a.a, out = b.b;
     CHECK(object(HandleAttributes, a.b, 1, 0).value && object(HandleAttributes, b.a, 1, 0).value);
@@ -83,8 +85,18 @@ void boot(void) {
     m.n = 22;
     CHECK(process_request(0, &m) == 87);
     CHECK(!opens[1] && !child.created && tx->refs[1] == 2 && rx->refs[0] == 1);
+    Message event = {.op = OpenEvent, .inherit = 1};
+    object_request(0, &event);
+    Message section = {.op = CreateSection, .inherit = 1, .a = 4, .b = 4096};
+    object_request(0, &section);
+    CHECK(event.value && section.value);
+    SyncObject *signal = lookup(0, event.value)->sync;
+    Section *page = lookup(0, section.value)->section;
+    CHECK(signal->refs == 1 && page->refs == 1 && page->handles == 1);
     m = redirect(in, out, err);
     CHECK(!process_request(0, &m) && child.created && !child.started);
+    CHECK(signal->refs == 2 && page->refs == 2 && page->handles == 2 &&
+          lookup(1, event.value)->sync == signal && lookup(1, section.value)->section == page);
     CHECK(!lookup(1, a.b) && !lookup(1, b.a) && tx->refs[1] == 4 && rx->refs[0] == 2);
     CHECK(lookup(1, in)->pipe == rx && lookup(1, out)->pipe == tx && lookup(1, err)->pipe == tx);
     CHECK(object(CloseObject, in, 0, 0).value && object(CloseObject, out, 0, 0).value &&
@@ -118,8 +130,10 @@ void boot(void) {
     m = (Message){.op = ProcessInfo, .value = thread, .a = QueryThreadExit};
     CHECK(!process_request(0, &m) && m.b == 27);
     release_all(1);
+    CHECK(signal->refs == 1 && page->refs == 1 && page->handles == 1);
     CHECK(!rx->refs[0] && !tx->refs[1] && rx->state == PipeClosing && tx->state == PipeClosing);
     release_all(0);
+    CHECK(!signal->refs && !page->refs && !page->handles);
     CHECK(!rx->state && !tx->state);
     CHECK(!lookup(0, thread) && !lookup(0, process));
     quit(0);

@@ -99,8 +99,10 @@ static void copy_buffer(u64 addr, u8 *bytes, u32 n, int mode) {
 static u64 section_api(unsigned id, const u64 *a) {
     Message m = {0};
     if (id == ApiCreateFileMappingW) {
-        if (a[0] != ~0ul || a[1])
-            fail("unsupported mapping file or security attributes", a[0]);
+        if (a[0] != ~0ul)
+            fail("unsupported mapping file", a[0]);
+        if (!default_security(a[1], &m.inherit))
+            return 0;
         if ((u32)a[3] || (u32)a[4] > FileBytes)
             return error(8);
         m.op = CreateSection;
@@ -111,7 +113,8 @@ static u64 section_api(unsigned id, const u64 *a) {
         return rpc(&m);
     }
     if (id == ApiOpenFileMappingW) {
-        if ((u32)a[1] || !a[2])
+        m.inherit = !!(u32)a[1];
+        if (!a[2])
             return error(87);
         m.op = FindSection;
         m.a = a[0];

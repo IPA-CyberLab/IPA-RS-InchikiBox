@@ -1,5 +1,5 @@
 // Three standard stream objects. Slots outlive CloseHandle and
-// are never recycled. Last error belongs to the single guest thread.
+// are never recycled. Last error is saved in the active guest TEB.
 enum { InvalidHandle = 6, AccessDenied = 5, BrokenPipe = 109 };
 typedef struct {
     int open, readable;
@@ -10,6 +10,20 @@ static u32 last_error;
 static int error(u32 code) {
     last_error = code;
     return 0;
+}
+// SECURITY_ATTRIBUTES on both LLP64 ABIs has 4 bytes of padding before
+// the pointer. A non-default security descriptor cannot be ignored.
+static int default_security(u64 address, u32 *inherit) {
+    *inherit = 0;
+    if (!address)
+        return 1;
+    const u8 *sa = access_at(address, 24, R);
+    if (decode(sa, 4) != 24)
+        return error(87);
+    if (decode(sa + 8, 8))
+        return error(50);
+    *inherit = !!decode(sa + 16, 4);
+    return 1;
 }
 static int slot(u64 h) {
     if (h < 4 || h > 12 || h % 4 || !streams[h / 4 - 1].open)

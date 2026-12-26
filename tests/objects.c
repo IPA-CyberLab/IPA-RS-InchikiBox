@@ -56,9 +56,27 @@ void boot(void) {
     object_open(1, &wide);
     Handle *opened = lookup(1, wide.value);
     CHECK(opened);
+    Message second = open_msg(OpenDisk);
+    second.a = second.b = 3;
+    second.c = 3;
+    second.inherit = 2;
+    object_open(1, &second);
+    CHECK(second.value == ~0ul && second.error == 87);
+    second = (Message){.op = OpenDisk, .n = 2, .data = {'a'}, .a = 3, .b = 3, .c = 3, .inherit = 1};
+    object_open(1, &second);
+    Handle *independent = lookup(1, second.value);
+    CHECK(independent && independent->flags == 1 && independent->file == opened->file &&
+          independent->cursor != opened->cursor);
+    Message alias = {.op = CopyHandle, .value = wide.value};
+    object_request(1, &alias);
+    Handle *copy = lookup(1, alias.value);
+    CHECK(copy && copy != opened && copy->cursor == opened->cursor);
     Message seek = {.op = SeekDisk, .a = 7, .b = 1};
     disk_position(opened, &seek);
-    CHECK(seek.value && seek.a == 7 && seek.b == 1 && opened->cursor == 0x100000007ul);
+    CHECK(seek.value && seek.a == 7 && seek.b == 1 && *opened->cursor == 0x100000007ul);
+    release(opened);
+    opened = copy;
+    CHECK(!*independent->cursor && *copy->cursor == 0x100000007ul);
     Message beyond = {.op = ReadDisk, .n = 1};
     disk_io(opened, &beyond);
     CHECK(beyond.value && !beyond.n);

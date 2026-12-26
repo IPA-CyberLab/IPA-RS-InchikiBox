@@ -15,14 +15,8 @@ static u64 pipe_api(unsigned id, const u64 *a) {
     if (id == ApiCreatePipe) {
         if (!a[0] || !a[1] || a[0] == a[1])
             return error(87);
-        if (a[2]) {
-            const u8 *sa = access_at(a[2], 24, R);
-            if (decode(sa, 4) != 24)
-                return error(87);
-            if (decode(sa + 8, 8))
-                return error(50);
-            m.b = !!decode(sa + 16, 4);
-        }
+        if (!default_security(a[2], &m.inherit))
+            return 0;
         access_at(a[0], 8, W);
         access_at(a[1], 8, W);
         m.op = AnonymousPipe;
@@ -35,10 +29,8 @@ static u64 pipe_api(unsigned id, const u64 *a) {
         return 1;
     }
     if (id == ApiCreateNamedPipeW) {
-        if (a[7]) {
-            last_error = 50;
+        if (!default_security(a[7], &m.inherit))
             return ~0ul;
-        }
         m.op = NewPipe;
         name_argument(&m, a[0]);
         encode(m.data + m.n, 4, a[6]);

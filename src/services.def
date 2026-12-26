@@ -1,5 +1,6 @@
 // API name, owner, integer argument count, implementation group.
 SERVICE(GetStdHandle, Kernel32, 1, StreamCall)
+SERVICE(SetStdHandle, Kernel32, 2, StreamCall)
 SERVICE(ReadFile, Kernel32, 5, StreamCall)
 SERVICE(WriteFile, Kernel32, 5, StreamCall)
 SERVICE(ExitProcess, Kernel32, 1, StreamCall)

@@ -42,7 +42,7 @@ static PipeStore *pipe_store;
 // Anonymous endpoints share the pipe engine, but have no discoverable name.
 // The read and write handles are allocated together or not at all.
 static u32 anonymous_pipe(unsigned owner, Message *m) {
-    if (m->n || m->a > FileBytes || m->b > 1)
+    if (m->n || m->a > FileBytes)
         return 50;
     if (opens[owner] > OpenCount - 2)
         return 4;
@@ -58,8 +58,8 @@ static u32 anonymous_pipe(unsigned owner, Message *m) {
                          .max = 1,
                          .state = PipeConnected,
                          .serial = 1};
-        h[0] = (Handle){.pipe = p, .rights = 1, .flags = m->b};
-        h[1] = (Handle){.pipe = p, .rights = 2, .side = 1, .flags = m->b};
+        h[0] = (Handle){.pipe = p, .rights = 1, .flags = m->inherit};
+        h[1] = (Handle){.pipe = p, .rights = 2, .side = 1, .flags = m->inherit};
         m->a = FirstFile + 4 * opens[owner];
         m->b = m->a + 4;
         opens[owner] += 2;
@@ -147,7 +147,7 @@ static u32 create_pipe(unsigned owner, Message *m) {
                         .max = m->c,
                         .timeout = timeout,
                         .state = PipeListening};
-    *o = (Handle){.pipe = slot, .rights = direction};
+    *o = (Handle){.pipe = slot, .rights = direction, .flags = m->inherit};
     m->value = FirstFile + 4 * opens[owner]++;
     m->n = 0;
     return 0;
@@ -177,7 +177,7 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
         if (opens[owner] == OpenCount)
             return 4;
         Handle *o = &handles[owner][opens[owner]];
-        *o = (Handle){.pipe = p, .rights = m->a, .side = 1};
+        *o = (Handle){.pipe = p, .rights = m->a, .side = 1, .flags = m->inherit};
         p->refs[1] = 1;
         p->mode[1] = 0;
         p->pid[1] = guest_pid(owner);
@@ -391,7 +391,7 @@ static int pipe_request(unsigned owner, Message *m) {
     if (!(m->op >= NewPipe && m->op <= PipePeer) && !(m->op == OpenDisk && pipe_path(m)) &&
         !(transfer && o && o->pipe))
         return 0;
-    if (m->n > FileBytes || (async && (!wait || wait->operation.op))) {
+    if (m->inherit > 1 || m->n > FileBytes || (async && (!wait || wait->operation.op))) {
         pipe_failure(m, 87);
         return 1;
     }

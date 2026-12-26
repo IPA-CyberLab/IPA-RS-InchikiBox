@@ -2,8 +2,10 @@
 # The tested parent copies raw bytes, the selected child interprets them.
 set -euo pipefail
 export LC_ALL=C
+suite=${1:-redirect}
+[[ $suite == redirect || $suite == filechild ]]
 tools/preflight build/inchiki
-(cd tests/redirect && sha256sum -c SHA256SUMS)
+(cd "tests/$suite" && sha256sum -c SHA256SUMS)
 (cd tests/pe && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -25,9 +27,9 @@ for opt in 0 z; do
                 sum=0 rc=0
                 for b in $(od -An -tu1 -v "$input"); do sum=$((sum+b)); done
                 printf '%d' "$sum" >"$tmp/expected"
-                cat "$input" | timeout 8 build/inchiki --child "tests/redirect/$parent.exe" \
+                cat "$input" | timeout 8 build/inchiki --child "tests/$suite/$parent.exe" \
                     "$tmp/sum.exe" >"$tmp/out" || rc=$?
-                printf 'redirect parent=%s child=%s hex=%s out=%s rc=%d\n' "$parent" "$pe" \
+                printf '%s parent=%s child=%s hex=%s out=%s rc=%d\n' "$suite" "$parent" "$pe" \
                     "$(od -An -tx1 -v "$input" | tr -d ' \n')" "$(cat "$tmp/out")" "$rc"
                 cmp "$tmp/out" "$tmp/expected"
                 ((rc == sum % 251))
