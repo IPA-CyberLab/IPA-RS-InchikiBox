@@ -1,0 +1,23 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetStdHandle
+WriteFile
+GetLastError
+SetLastError
+ExitProcess
+LocalAlloc
+LocalReAlloc
+LocalLock
+LocalUnlock
+LocalFlags
+LocalSize
+LocalHandle
+LocalFree
+GlobalAlloc
+GlobalReAlloc
+GlobalLock
+GlobalUnlock
+GlobalFlags
+GlobalSize
+GlobalHandle
+GlobalFree
