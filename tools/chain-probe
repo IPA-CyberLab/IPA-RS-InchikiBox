@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+(cd tests/modules && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    out=build/chain/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/chain.exe && ! -e $out/relay.dll ]]
+    for src in client relay; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/chain/$src.c -o "$out/$src.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 ibhelper; do
+        llvm-dlltool -m "$m" -d "tests/chain/$dll.def" -l "$out/$dll.lib"
+    done
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /def:tests/chain/relay.def /out:"$out/relay.dll" "$out"/{relay.obj,ibhelper.lib,kernel32.lib}
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/chain.exe" "$out"/{client.obj,relay.lib,kernel32.lib}
+done
+(cd build/chain && sha256sum */chain.exe */relay.dll >CHAIN.sha256)
+cmp tests/modules/CHAIN.sha256 build/chain/CHAIN.sha256

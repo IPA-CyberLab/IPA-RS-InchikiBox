@@ -1,0 +1,6 @@
+LIBRARY relay.dll
+EXPORTS
+Advance=LocalAdvance @1
+Forwarded=ibhelper.Advance @2
+OrdinalOnly @3 NONAME
+ByOrdinal=ibhelper.#1 @4
