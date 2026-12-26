@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/guard
+for arch in x86_64 aarch64; do
+    out=build/guard/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/guard/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/guard/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/guard && sha256sum *.exe >SHA256SUMS)
+cmp tests/guard/SHA256SUMS build/guard/SHA256SUMS

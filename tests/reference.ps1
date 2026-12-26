@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','launch','origin','pipeinfo','veh','ordered','faults','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','launch','origin','pipeinfo','guard','veh','ordered','faults','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','origin','pipeinfo','veh','ordered','faults') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','origin','pipeinfo','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -92,7 +92,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             }
             continue
         }
-        if ($opt -in 'origin','pipeinfo') {
+        if ($opt -in 'origin','pipeinfo','guard') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -104,6 +104,11 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                 $p.StandardOutput.BaseStream.CopyTo($memory)
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "$opt step $($p.ExitCode)" }
                 $raw = $memory.ToArray()
+                if ($opt -eq "guard") {
+                    $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
+                    Write-Host "$guest guard $hash record=[$report]"
+                    continue
+                }
                 if ($opt -eq "pipeinfo") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest pipeinfo $hash record=[$report]"
