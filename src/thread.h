@@ -6,6 +6,7 @@ enum { ThreadHandle = 0x60000, Quantum = 512, Runnable = 0, Suspended, Blocked, 
 typedef struct {
     u64 regs[32], ip, start, parameter, second, waiting_on, until;
     u8 simd[32][16];
+    FloatState floating;
     int z, c, n, v, p, started, open;
     u32 state, status, join, error_mode;
 } GuestThread;

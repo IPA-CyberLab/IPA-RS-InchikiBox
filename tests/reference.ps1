@@ -83,6 +83,8 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 foreach ($visit in 1..$visits) {
                     $pair = @()
                     try {
+                        $elapsed = [Diagnostics.Stopwatch]::StartNew()
+                        $started = @()
                         foreach ($slot in 1..2) {
                             $p = [Diagnostics.Process]::new()
                             $p.StartInfo.FileName = $path
@@ -91,12 +93,20 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                             $p.StartInfo.RedirectStandardOutput = $true
                             if (!$p.Start()) { throw "$opt start $slot" }
                             $pair += $p
+                            $started += $elapsed.ElapsedMilliseconds
                         }
                         $trace = ''
+                        $codes = @()
                         foreach ($p in $pair) {
-                            if (!$p.WaitForExit(7000)) { throw "$opt timeout" }
-                            if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }
+                            if (!$p.WaitForExit(7000)) {
+                                $codes += 'timeout'
+                                continue
+                            }
+                            $codes += $p.ExitCode
                             $trace += $p.StandardOutput.ReadToEnd()
+                        }
+                        if (($codes -join ',') -ne '0,0') {
+                            throw "$opt visit=$visit start_ms=$($started -join ',') exits=$($codes -join ',') roles=[$trace]"
                         }
                         if ($opt -eq "copydata" -and $trace) { throw "unexpected window output" }
                         if ($opt -ne "copydata" -and $visit -eq 1 -and $trace -cnotin 'AB','BA') { throw "$opt roles $trace" }
@@ -165,7 +175,12 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if ($opt -in "real","walk","seh","resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "real") { continue }
+                    if ($opt -eq "real") {
+                        if ($report -ne "2100799221 3242607303 0 3226019840 296204641 1070234518 1095237632 1063023047 3414163456 1083878059 2 1128267776 4294967291 11 2 2") {
+                            throw "floating-point calculation or calling convention changed"
+                        }
+                        continue
+                    }
                     if ($opt -eq "walk") {
                         if ((Get-Content "$folder/records.tsv") -cnotcontains "$guest`t$report") {
                             throw 'unwind handler, frame, or register save locations changed'

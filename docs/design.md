@@ -360,3 +360,13 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 ### RtlVirtualUnwind の追加出力
 
 2026-12-26 に [RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind) と、公開ヘッダーのフィールド定義 [x64](https://github.com/microsoft/win32metadata/blob/7c49607e21cdfa37d302f651bfa031beb7b81760/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L4357-L4400)、[ARM64](https://github.com/microsoft/win32metadata/blob/7c49607e21cdfa37d302f651bfa031beb7b81760/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L6891-L6917) を確認した。参照したのは公開 ABI の宣言のみ。ヘッダーと SDK は取り込まない。XMM と汎用レジスター、または X19〜X30 と D8〜D15 のうち、実際に復元に使用したスロットのゲストアドレスを書き出す。値をスタックに退避していないレジスターの欄は変更しない。関数本体の C ハンドラーとデータを取得できる。x64 は要求した種類と UNWIND_INFO のフラグを照合する。ARM64 は種類による選択がない。プロローグ・エピローグ中の部分的な復元も [単体試験](../tests/frames.c) に含めた。
+
+### 浮動小数点演算と ABI
+
+2026-12-26 に [IEEE 754-2019](https://standards.ieee.org/ieee/754/6210/)、[Intel SDM 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)、[Arm DDI 0602 A64](https://developer.arm.com/documentation/ddi0602/latest/)、MSVC 17 系の [x64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170#mxcsr) と [ARM64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170) を参照。命令のビット配置は LLVM 18.1.3 の llvm-mc と自作の PE で照合した。
+
+[演算部](../src/float.h) は binary32 と binary64 を符号・仮数整数・2 の指数に分解する。積は 106 ビットまで保持し、加減算は桁合わせで落ちた非ゼロの桁を 1 ビットにまとめ、最後に丸める。除算と平方根は整数演算。ホストの丸め設定や数学ライブラリを使わず、命令で指定した丸めとゲストの制御レジスターを使う。負のゼロ、無限大、非正規数、NaN、範囲外の整数変換を区別する。スレッド切替と CONTEXT にはゲストの MXCSR または FPCR・FPSR を含める。
+
+[x64](../src/ssefloat.h) は従来の SSE と SSE2 のスカラー・パック演算、比較、変換、MXCSR のロードと保存に対応。スカラーロードとレジスター転送で上位の保持方法が異なる。[ARM64](../src/armfloat.h) は単精度・倍精度のスカラー算術、積和、比較・条件付き選択、整数との変換、丸め、FPCR と FPSR を扱う。[命令試験](../tests/floatops.c) は最初に停止した MOVSD と SCVTF、レジスター上位の値、同一レジスターでの拡張、丸め変更、NaN 比較等を確認する。
+
+[ホスト側試験](../tests/ieee.c) は各ゲストの初期設定で境界値 28×28 組と疑似乱数 5 万組をホストの通常の計算と比較する。積和は実行可能なホストのみ。乱数試験は NaN 同士のペイロードの違いを許し、優先順位の代表例を別に検査する。全 NaN の伝播、極小値境界での例外フラグ、トラップ許可、x87、AVX、半精度は一致を保証しない。マスクを外す設定や未対応命令は診断停止する。

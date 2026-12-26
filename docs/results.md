@@ -302,3 +302,11 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### スタック上のレジスター保存位置
 
 [97cc283 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51956801514) の [各 ISA の記録](../tests/walk/records.tsv) を手元の Linux と比較した。種類 0〜3 の順に各 4 値で、ハンドラー RVA、データ RVA、復元前 SP からのフレームの差、保存位置が返ったレジスターのビット列。x64 は種類 0 の時だけハンドラーとデータが 0、ARM64 は 4 回とも同じハンドラー。アドレスを相対化した 16 値が各 ISA で一致し終了 0。実行は `tests/handlers`。
+
+[d71ed19 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51957193172) で両 Linux と Windows 補助環境の戻り値、手元とのコンソール 316 件、デスクトップ 30 件と両 OCI を照合済み。
+
+### 単精度・倍精度と混在引数
+
+[自作 PE](../tests/real/SHA256SUMS) を [a3bda0c の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51957368565) で実行した。最初の Windows x64 ジョブでは先行の diskview が段階 12 でタイムアウトした。再試行で通過したが原因は未特定。次回から同時に起動した両プロセスの開始時刻差と終了値、出力を失敗時に記録する。
+
+[計算プログラム](../tests/real/client.c) は整数と倍精度が混在する 5 引数の呼出し、各精度の四則演算、変換、最小非正規数、ゼロ除算と NaN の比較を行う。手元 Linux の両ゲストで Windows の各 CPU と同じ 16 値を確認、終了 0。実行は `tests/reals`。期待値は [Linux 側](../tests/reals) と [Windows 側](../tests/reference.ps1) にあり、ランタイムには渡さない。

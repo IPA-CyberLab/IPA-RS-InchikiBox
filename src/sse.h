@@ -1,7 +1,15 @@
 #include "vector.h"
+#include "ssefloat.h"
 // Mandatory prefixes have already been consumed. Unsupported encodings
 // must be rejected before reading any guest operands.
 static void sse(unsigned op, unsigned prefix, unsigned rex) {
+    if (sse_float_opcode(op, prefix)) {
+        sse_float(op, prefix, rex);
+        return;
+    }
+    if (prefix == 0x66 &&
+        (op == 0x10 || op == 0x11 || op == 0x28 || op == 0x29 || (op >= 0x54 && op <= 0x57)))
+        prefix = 0;
     unsigned kind = 0, width = 1;
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
     int high = 0, unpack = 0, mask = 0;

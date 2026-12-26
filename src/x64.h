@@ -212,8 +212,8 @@ static void step_x64(void) {
         pending_trap = GuestBreakpoint;
         return;
     }
-    int locked = op == 0xf0, rep = op == 0xf3;
-    if (locked || rep)
+    int locked = op == 0xf0, rep = op == 0xf3, repne = op == 0xf2;
+    if (locked || rep || repne)
         op = FETCH(1);
     int gs = op == 0x65;
     if (gs)
@@ -233,7 +233,7 @@ static void step_x64(void) {
         fail("unsupported x64 LOCK opcode", op);
     if (rep && op == 0x90 && !word && !gs && !rex)
         return; // PAUSE
-    if (!rep && !gs && op >= 0x90 && op <= 0x97) {
+    if (!rep && !repne && !gs && op >= 0x90 && op <= 0x97) {
         if (id) { // 90 without REX.B preserves even the upper half of RAX.
             unsigned width = word && !(rex & 8) ? 2 : w;
             u64 old = getreg(0, width);
@@ -242,9 +242,9 @@ static void step_x64(void) {
         }
         return;
     }
-    if (rep && (op != 0x0f || word || gs))
+    if ((rep || repne) && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
-    if (!locked && !gs && (word || rep) && op == 0x0f) {
+    if (!locked && !gs && (word || rep || repne) && op == 0x0f) {
         unsigned second = FETCH(1);
         if (word && second == 0x1f) {
             x64_nop(rex);
@@ -253,7 +253,7 @@ static void step_x64(void) {
         if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
             op = 0x100 + second;
         else {
-            sse(second, word ? 0x66 : 0xf3, rex);
+            sse(second, word ? 0x66 : repne ? 0xf2 : 0xf3, rex);
             return;
         }
     }
@@ -325,12 +325,13 @@ static void step_x64(void) {
     if (op == 0x1ae) {
         unsigned fence = FETCH(1);
         if (fence != 0xe8 && fence != 0xf0 && fence != 0xf8)
-            fail("unsupported x64 fence", fence);
+            sse_control(fence, rex);
         // LFENCE/MFENCE/SFENCE: every memory operation has already retired.
         return;
     }
     if (op == 0x110 || op == 0x111 || op == 0x114 || op == 0x115 || op == 0x128 || op == 0x129 ||
-        op == 0x150 || (op >= 0x154 && op <= 0x157) || op == 0x1c6) {
+        op == 0x150 || (op >= 0x154 && op <= 0x157) || op == 0x1c6 ||
+        (op >= 256 && sse_float_opcode(op - 256, 0))) {
         sse(op - 256, 0, rex);
         return;
     }

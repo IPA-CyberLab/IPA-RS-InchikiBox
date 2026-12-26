@@ -80,7 +80,9 @@ static void continue_guest(const u8 *ctx) {
     memcpy(vectors, ctx + ctx_vec(0), arm ? 512 : 256);
     if (arm) {
         unsigned nzcv = decode(ctx + 4, 4);
-        if ((nzcv & 0x0fffffff) || decode(ctx + 784, 8))
+        set_fpcr(decode(ctx + 784, 4));
+        set_fpsr(decode(ctx + 788, 4));
+        if (nzcv & 0x0fffffff)
             fail("unsupported ARM64 state", nzcv);
         negative = !!(nzcv & (1u << 31));
         zero = !!(nzcv & (1u << 30));
@@ -88,9 +90,9 @@ static void continue_guest(const u8 *ctx) {
         overflow = !!(nzcv & (1u << 28));
     } else {
         unsigned bits = decode(ctx + 68, 4);
-        if ((bits & ~0x8c5u) != 0x202 || decode(ctx + 52, 4) != 0x1f80 ||
-            decode(ctx + 280, 4) != 0x1f80)
+        if ((bits & ~0x8c5u) != 0x202 || decode(ctx + 52, 4) != decode(ctx + 280, 4))
             fail("unsupported x64 exception flags or MXCSR", bits);
+        set_mxcsr(decode(ctx + 52, 4));
         carry = bits & 1;
         parity = !!(bits & 4);
         zero = !!(bits & 64);

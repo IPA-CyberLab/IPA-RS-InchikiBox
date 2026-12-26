@@ -67,6 +67,7 @@ static u64 access_parameters[2];
 static unsigned handler_count, has_scopes;
 static u64 top_filter;
 static int arm;
+#include "fpstate.h"
 static u8 vectors[32][16];
 static u64 reservation;
 static unsigned exclusive_bytes;

@@ -115,6 +115,7 @@ static u64 schedule_api(unsigned id, const u64 *a) {
 static void switch_out(GuestThread *t) {
     memcpy(t->regs, reg, sizeof reg);
     memcpy(t->simd, vectors, sizeof vectors);
+    t->floating = fpu;
     t->ip = pc;
     t->z = zero;
     t->c = carry;
@@ -125,6 +126,7 @@ static void switch_out(GuestThread *t) {
 static void switch_in(GuestThread *t) {
     memcpy(reg, t->regs, sizeof reg);
     memcpy(vectors, t->simd, sizeof vectors);
+    fpu = t->started ? t->floating : (FloatState){.mxcsr = 0x1f80};
     pc = t->ip;
     zero = t->z;
     carry = t->c;

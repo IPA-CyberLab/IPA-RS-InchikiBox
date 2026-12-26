@@ -22,6 +22,7 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
     return shifted_value(v, w, kind, amount);
 }
 #include "neon.h"
+#include "armfloat.h"
 static void step_arm(void) {
     if (pc & 3)
         fail("unaligned A64 PC", pc);
@@ -39,6 +40,20 @@ static void step_arm(void) {
     unsigned w = op >> 31 ? 8 : 4;
     u64 a = zr(n), b = zr(m), result;
     int sp = 0;
+    if ((op & 0x7e000000) == 0x1e000000 && arm_float(op, d, n, m))
+        return;
+    if ((op & 0xffffffc0) == 0xd53b4400) {
+        if (d != 31)
+            reg[d] = op & 32 ? fpu.fpsr : fpu.fpcr;
+        return;
+    }
+    if ((op & 0xffffffc0) == 0xd51b4400) {
+        if (op & 32)
+            set_fpsr(zr(d));
+        else
+            set_fpcr(zr(d));
+        return;
+    }
     if ((op & 0x3f000000) == 0x18000000) { // LDR / LDRSW (literal), base is this PC.
         unsigned kind = op >> 30, bytes = kind == 1 ? 8 : 4;
         if (kind == 3)

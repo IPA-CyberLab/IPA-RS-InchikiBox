@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/real && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    raw=build/real-$guest.bin
+    timeout 6 build/inchiki "tests/real/$guest.exe" >"$raw"
+    [[ $(stat -c%s "$raw") == 64 ]]
+    fields=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+    printf '%s real record=[%s]\n' "$guest" "$fields"
+    [[ $fields == '2100799221 3242607303 0 3226019840 296204641 1070234518 1095237632 1063023047 3414163456 1083878059 2 1128267776 4294967291 11 2 2' ]]
+done
