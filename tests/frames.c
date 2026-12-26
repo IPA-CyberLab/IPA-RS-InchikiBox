@@ -28,6 +28,23 @@ static void check(unsigned pos, u64 sp) {
     CHECK(decode(context + ctx_sp(), 8) == original);
     CHECK(decode(context + ctx_pc(), 8) == 0x12345);
 }
+static void pointers(unsigned pos, u64 sp) {
+    u64 out = STACK + 4096, slots = STACK + 6144;
+    capture_context(access_at(out, context_bytes(), W), ip + pos, sp);
+    memset(access_at(slots, 256, W), 0xff, 256);
+    u64 args[] = {1, exe.va, ip + pos, exe.va + 256, out, STACK, STACK + 8, slots};
+    CHECK(!unwind_api(ApiRtlVirtualUnwind, args));
+    CHECK(load(out + ctx_sp(), 8) == original);
+    CHECK(load(out + ctx_pc(), 8) == 0x12345);
+    if (arm) {
+        CHECK(load(slots, 8) == original - 32 && load(slots + 8, 8) == original - 24);
+        CHECK(load(slots + 88, 8) == original - 16);
+        CHECK(load(slots + 16, 8) == ~0ul && load(slots + 160, 8) == ~0ul);
+    } else {
+        CHECK(load(slots + 19 * 8, 8) == original - 16);
+        CHECK(load(slots + 18 * 8, 8) == ~0ul && load(slots + 20 * 8, 8) == ~0ul);
+    }
+}
 void boot(void) {
     exe.bytes = image;
     exe.va = 0x10000;
@@ -48,9 +65,21 @@ void boot(void) {
     check(1, original - 16);
     CHECK(decode(context + ctx_gpr(3), 8) == 0x6789);
     check(5, original - 48);
+    pointers(5, original - 48);
     check(26, original - 48);
     check(30, original - 16);
     check(31, original - 8);
+    // SAVE_XMM128 xmm8 at +16 in a 40-byte x64 frame.
+    memcpy(image + 512, (u8[]){1, 10, 3, 0, 10, 0x88, 1, 0, 4, 0x42, 0, 0}, 12);
+    prepare_functions(&exe, 256, 12);
+    save(original - 32, 8, 801);
+    save(original - 24, 8, 802);
+    capture_context(context, ip + 10, original - 48);
+    WalkOutput x = {0};
+    CHECK(walk_context(&exe, ip + 10, exe.va + 256, context, &x) == original - 48);
+    CHECK(decode(context + ctx_vec(8), 8) == 801 && decode(context + ctx_vec(8) + 8, 8) == 802);
+    CHECK(x.saved[8] == original - 32 && !x.saved[7] && !x.saved[9]);
+    CHECK(decode(context + ctx_sp(), 8) == original && decode(context + ctx_pc(), 8) == 0x12345);
     arm = 1;
     // 12 instructions, x19,x20 and lr, 64-byte frame.
     encode(image + 260, 4, 1 | (12 << 2) | (2 << 16) | (1 << 21) | (4 << 23));
@@ -65,10 +94,23 @@ void boot(void) {
     reg[30] = 0x77777;
     check(8, original - 32);
     check(12, original - 64);
+    pointers(12, original - 64);
     check(32, original - 64);
     check(36, original - 32);
     reg[30] = 0x12345;
     check(40, original - 32);
     check(44, original);
+    // A packed ARM64 entry saves only the low halves of V8 and V9.
+    encode(image + 260, 4, 1 | (12 << 2) | (1 << 13) | (2 << 23));
+    prepare_functions(&exe, 256, 8);
+    save(original - 16, 8, 83);
+    save(original - 8, 8, 93);
+    encode(vectors[8] + 8, 8, 0xabcdef);
+    capture_context(context, ip + 12, original - 32);
+    WalkOutput a = {0};
+    CHECK(walk_context(&exe, ip + 12, exe.va + 256, context, &a) == original);
+    CHECK(decode(context + ctx_vec(8), 8) == 83 && decode(context + ctx_vec(9), 8) == 93);
+    CHECK(decode(context + ctx_vec(8) + 8, 8) == 0xabcdef);
+    CHECK(a.saved[12] == original - 16 && a.saved[13] == original - 8 && !a.saved[14]);
     quit(0);
 }

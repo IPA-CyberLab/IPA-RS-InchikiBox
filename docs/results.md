@@ -296,3 +296,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### C の例外フィルターと終了処理
 
 [固定した PE](../tests/seh/SHA256SUMS) を [f5dd945 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51956129702) と手元の Linux で実行した。両 ISA とも [16 値](../tests/handlers) が一致し終了 0。通常続行 1329、外側で捕捉 1346、内側で捕捉 1345 をそれぞれ 2 回記録した。読み取り不可の自作ページから発生する 0xc0000005 を捕捉し、解放と正常読み取りにも成功した。例外表の範囲、件数、分岐先、コールバック等を壊した [各 ISA 7 例](../tests/negative) は実行前に拒否した。
+
+[a8867e2 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51956660210) は両 Linux の 4 セルと両 Windows 補助環境で C の例外記録が一致した。手元との比較ではコンソール 316 件、デスクトップ 30 件、両 OCI も照合済み。
+
+### スタック上のレジスター保存位置
+
+[97cc283 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51956801514) の [各 ISA の記録](../tests/walk/records.tsv) を手元の Linux と比較した。種類 0〜3 の順に各 4 値で、ハンドラー RVA、データ RVA、復元前 SP からのフレームの差、保存位置が返ったレジスターのビット列。x64 は種類 0 の時だけハンドラーとデータが 0、ARM64 は 4 回とも同じハンドラー。アドレスを相対化した 16 値が各 ISA で一致し終了 0。実行は `tests/handlers`。

@@ -165,7 +165,12 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if ($opt -in "walk","seh","resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "walk") { continue }
+                    if ($opt -eq "walk") {
+                        if ((Get-Content "$folder/records.tsv") -cnotcontains "$guest`t$report") {
+                            throw 'unwind handler, frame, or register save locations changed'
+                        }
+                        continue
+                    }
                     if ($opt -eq "seh") {
                         if ($report -ne "0 1329 3762622771 1346 3762622772 1345 0 1329 3762622774 1346 3762622775 1345 3221225477 7 1 1") {
                             throw 'C exception dispatch changed'

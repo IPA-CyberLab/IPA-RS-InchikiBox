@@ -5,7 +5,7 @@ typedef struct {
     u32 kind, first, second, offset, advance;
 } RestoreStep;
 typedef struct {
-    unsigned n, skip;
+    unsigned n, skip, body;
     RestoreStep ops[MaxSteps];
 } UnwindPlan;
 static void add_restore(UnwindPlan *p, unsigned kind, unsigned first, unsigned second,
@@ -81,7 +81,23 @@ static u64 lookup_entry(Module *m, u64 ip) {
     }
     return 0;
 }
-static u64 unwind_context(Module *m, u64 ip, u64 row_va, u8 *ctx) {
+// ContextPointers describes the locations of saved registers, not the
+// register values. Unchanged registers leave their caller's slots alone.
+typedef struct {
+    u64 saved[32], data, routine;
+    u32 kind;
+} WalkOutput;
+static unsigned saved_slot(int integer, unsigned r) {
+    if (arm) {
+        if (integer ? (r < 19 || r > 30) : (r < 8 || r > 15))
+            fail("ARM64 context pointer index", r);
+        return integer ? r - 19 : 12 + r - 8;
+    }
+    if (r >= 16)
+        fail("x64 context pointer index", r);
+    return integer ? r + 16 : r;
+}
+static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *output) {
     if (!row_va || lookup_entry(m, ip) != row_va)
         fail("invalid function entry", row_va);
     const u8 *row = m->bytes + (row_va - m->va);
@@ -105,6 +121,8 @@ static u64 unwind_context(Module *m, u64 ip, u64 row_va, u8 *ctx) {
             for (unsigned j = 0; j < count; j++) {
                 unsigned r = j ? s->second : s->first;
                 unsigned to = s->kind == Restore ? ctx_gpr(r) : ctx_vec(r);
+                if (output)
+                    output->saved[saved_slot(s->kind == Restore, r)] = sp + s->offset + j * width;
                 memcpy(ctx + to, slots + j * width, width);
             }
         } else if (s->kind != Up && s->kind != Hint)
@@ -120,7 +138,17 @@ static u64 unwind_context(Module *m, u64 ip, u64 row_va, u8 *ctx) {
         sp += 8;
     }
     encode(ctx + ctx_sp(), 8, sp);
+    if (output && p.body) {
+        unsigned handler = handler_rva(m, row);
+        if (handler && (arm || (metadata(m, decode(row + 8, 4), 4)[0] >> 3 & output->kind))) {
+            output->routine = m->va + decode(metadata(m, handler, 4), 4);
+            output->data = m->va + handler + 4;
+        }
+    }
     return frame;
+}
+static u64 unwind_context(Module *m, u64 ip, u64 row_va, u8 *ctx) {
+    return walk_context(m, ip, row_va, ctx, 0);
 }
 static u64 unwind_api(unsigned id, u64 *a) {
     if (id == ApiRtlCaptureContext) {
@@ -141,17 +169,22 @@ static u64 unwind_api(unsigned id, u64 *a) {
     if (id != ApiRtlVirtualUnwind)
         fail("unwind API", id);
     Module *m = module_at(a[2]);
-    if (a[0] || a[7])
-        fail("unwind handler or context pointers", a[0] ? a[0] : a[7]);
+    if ((u32)a[0] & ~3u)
+        fail("unsupported unwind handler type", (u32)a[0]);
     if (!m || m->va != a[1] || (a[4] & 15))
         fail("unwind base or CONTEXT alignment", a[1]);
     u8 ctx[X64ContextBytes];
     unsigned n = context_bytes();
     u8 *out = access_at(a[4], n, R | W);
     memcpy(ctx, out, n);
-    u64 frame = unwind_context(m, a[2], a[3], ctx);
+    WalkOutput result = {.kind = a[0]};
+    u64 frame = walk_context(m, a[2], a[3], ctx, &result);
+    if (a[7])
+        for (unsigned i = 0; i < (arm ? 20u : 32u); i++)
+            if (result.saved[i])
+                save(a[7] + 8 * i, 8, result.saved[i]);
     memcpy(out, ctx, n);
-    save(a[5], 8, 0);
+    save(a[5], 8, result.data);
     save(a[6], 8, frame);
-    return 0; // this subset has no language handler
+    return result.routine;
 }

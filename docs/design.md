@@ -356,3 +356,7 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 [読込時の検証](../src/scopes.h) では例外表の位置、保護範囲、ゲスト命令の実行権限、言語ハンドラーへの分岐と読み取り専用の IAT を照合する。対応するのは ntdll の `__C_specific_handler` が指す C のスコープ表。内部のマーカーは巻き戻し中だけ使用し、ゲストからの直接呼出しは診断停止する。Windows の DLL や CRT のコードは含めない。
 
 [例外処理](../src/seh.h) は保存したコンテキストを複製し、実際の復帰先と親フレームをたどってフィルターをゲスト命令で実行する。負なら例外発生箇所から継続、0 なら外側の検索、正なら抜ける範囲の終了処理を内側から行って例外ハンドラーに移る。x64 ではフレームポインターのバイアスを補正し、ARM64 では対象関数の X29 をフィルターに渡す。1 関数の範囲数、探索段数、保留する終了処理は各 64 まで。C++ 例外、任意の言語ハンドラー、巻き戻し中に次の巻き戻しが競合する場合、動的に登録した関数表は未対応。
+
+### RtlVirtualUnwind の追加出力
+
+2026-12-26 に [RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind) と、公開ヘッダーのフィールド定義 [x64](https://github.com/microsoft/win32metadata/blob/7c49607e21cdfa37d302f651bfa031beb7b81760/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L4357-L4400)、[ARM64](https://github.com/microsoft/win32metadata/blob/7c49607e21cdfa37d302f651bfa031beb7b81760/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L6891-L6917) を確認した。参照したのは公開 ABI の宣言のみ。ヘッダーと SDK は取り込まない。XMM と汎用レジスター、または X19〜X30 と D8〜D15 のうち、実際に復元に使用したスロットのゲストアドレスを書き出す。値をスタックに退避していないレジスターの欄は変更しない。関数本体の C ハンドラーとデータを取得できる。x64 は要求した種類と UNWIND_INFO のフラグを照合する。ARM64 は種類による選択がない。プロローグ・エピローグ中の部分的な復元も [単体試験](../tests/frames.c) に含めた。

@@ -34,7 +34,7 @@ static void x64_epilogue(const u8 *code, unsigned n, UnwindPlan *p) {
     }
     if (i == n || (code[i] != 0xc3 && !(n - i >= 2 && code[i] == 0xf3 && code[i + 1] == 0xc3)))
         return;
-    p->n = p->skip = 0;
+    p->n = p->skip = p->body = 0;
     if (advance)
         add_restore(p, Up, 0, 0, 0, advance);
     for (unsigned j = 0; j < count; j++)
@@ -47,6 +47,7 @@ static void x64_plan(Module *m, const u8 *row, unsigned bytes, unsigned pos, Unw
         fail("x64 unwind RVA", info);
     const u8 *u = metadata(m, info, 4);
     unsigned n = u[2], fp = u[3] & 15, bias = u[3] >> 4, previous = u[1], set = 0;
+    p->body = pos >= u[1];
     if ((u[0] & ~0x18u) != 1)
         fail("x64 unwind version or handler flags", u[0]);
     if (previous > bytes || (fp ? !x64_preserved(fp) : bias != 0))
