@@ -7,6 +7,7 @@ static u32 native_result(u64 iosb, u32 status, u64 bytes) {
     save(iosb + 8, 8, bytes);
     return status;
 }
+#include "ntdevice.h"
 // FS_INFORMATION_CLASS. A variable-sized record has a minimum ABI size
 // checked before handle lookup and a counted (unterminated) reply.
 static u32 native_volume(const u64 *a) {
@@ -230,10 +231,16 @@ static u32 native_file(unsigned id, const u64 *a) {
     case ApiNtQueryInformationFile:
     case ApiNtSetInformationFile:
         return native_info(id == ApiNtSetInformationFile, a);
+    case ApiNtDeviceIoControlFile:
+        return native_device(IrpControl, a);
     case ApiNtReadFile:
     case ApiNtWriteFile:
+        if (device_range(a[0]))
+            return native_device(id == ApiNtReadFile ? IrpRead : IrpWrite, a);
         return native_transfer(id == ApiNtReadFile, a);
     case ApiNtFlushBuffersFile: {
+        if (device_range(a[0]))
+            return native_device(IrpFlush, a);
         if (!a[1])
             return NtFault;
         access_at(a[1], 16, W);

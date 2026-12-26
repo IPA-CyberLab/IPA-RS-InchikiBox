@@ -4,6 +4,7 @@
 #define KREGISTRY (DRIVER_POOL + 0x200)
 #define KDEVICE (DRIVER_POOL + 0x400)
 #define KFILE (DRIVER_POOL + 0x600)
+#define KSECURITY (DRIVER_POOL + 0x800)
 #define KEXTENSION (DRIVER_POOL + 0x1000)
 #define KIRP (DRIVER_POOL + 0x2000)
 #define KLOCATION (KIRP + 0xd0)
@@ -12,8 +13,8 @@ static struct {
     u8 arena[0x4000];
     Name device, link;
     unsigned installed, linked, extension, active, buffer, completed;
-    u32 status;
-    u64 information;
+    u32 status, requestor, creating;
+    u64 information, position;
 } driver;
 static int inside(u64 base, unsigned size, u64 address, u64 length) {
     return length && address - base < size && length <= size - (address - base);
@@ -26,7 +27,8 @@ static u8 *driver_address(u64 address, u64 n, int mode) {
         valid |=
             inside(KDEVICE, 0x150, address, n) || inside(KEXTENSION, driver.extension, address, n);
     if (driver.active && !driver.completed)
-        valid |= inside(KIRP, 0xd0 + 0x48, address, n) ||
+        valid |= (driver.creating && inside(KSECURITY, 24, address, n)) ||
+                 inside(KIRP, 0xd0 + 0x48, address, n) ||
                  inside(KBUFFER, driver.buffer, address, n) || inside(KFILE, 0xd8, address, n);
     if (!valid)
         fail("driver object bounds or lifetime", address);
@@ -117,6 +119,10 @@ static u64 driver_api(unsigned id, const u64 *a) {
         driver.installed = 0;
         save(KDRIVER + 8, 8, 0);
         return 0;
+    case ApiIoGetRequestorProcessId:
+        if (!driver.active || driver.completed || a[0] != KIRP)
+            fail("invalid requestor IRP", a[0]);
+        return driver.requestor;
     case ApiIofCompleteRequest:
         if (!driver.active || driver.completed || a[0] != KIRP || (u8)a[1])
             fail("invalid or repeated IofCompleteRequest", a[0]);
@@ -141,6 +147,8 @@ static void dispatch_irp(const Message *m) {
     u64 fn = load(KDRIVER + 112 + 8 * major, 8);
     driver.active = 1;
     driver.completed = 0;
+    driver.requestor = m->requestor;
+    driver.creating = major == IrpCreate;
     driver.buffer = m->n > m->b ? m->n : m->b;
     memset(access_at(KIRP, 0xd0 + 0x48, W), 0, 0xd0 + 0x48);
     if (major == IrpCreate) {
@@ -148,9 +156,21 @@ static void dispatch_irp(const Message *m) {
         save(KFILE, 2, 5);
         save(KFILE + 2, 2, 0xd8);
         save(KFILE + 8, 8, KDEVICE);
-        save(KLOCATION + 16, 4, 1u << 24); // FILE_OPEN
+        driver.position = 0;
+        // Populate the access and share bytes of FILE_OBJECT separately.
+        save(KFILE + 74, 1, !!(m->a & 1));
+        save(KFILE + 75, 1, !!(m->a & 2));
+        for (unsigned i = 0; i < 3; i++)
+            save(KFILE + 77 + i, 1, (m->c >> i) & 1);
+        save(KFILE + 80, 4, 2); // FO_SYNCHRONOUS_IO
+        memset(access_at(KSECURITY, 24, W), 0, 24);
+        save(KSECURITY + 16, 4, m->a);
+        save(KSECURITY + 20, 4, 32);
+        save(KLOCATION + 8, 8, KSECURITY);
+        save(KLOCATION + 16, 4, (1u << 24) | 32); // FILE_OPEN | FILE_SYNCHRONOUS_IO_NONALERT
         save(KLOCATION + 26, 2, m->c);
     }
+    save(KFILE + 104, 8, driver.position);
     save(KIRP, 2, 6);
     save(KIRP + 2, 2, 0xd0 + 0x48);
     if (driver.buffer) {
@@ -173,8 +193,10 @@ static void dispatch_irp(const Message *m) {
         save(KLOCATION + 8, 4, m->b);
         save(KLOCATION + 16, 4, m->n);
         save(KLOCATION + 24, 4, m->c);
-    } else if (major == IrpRead || major == IrpWrite)
+    } else if (major == IrpRead || major == IrpWrite) {
         save(KLOCATION + 8, 4, driver.buffer);
+        save(KLOCATION + 24, 8, ((u64)m->c << 32) | m->a);
+    }
     if (fn) {
         u32 status = call_driver(fn, KDEVICE, KIRP);
         if (status == 0x103 || !driver.completed || status != driver.status)
@@ -187,6 +209,8 @@ static void dispatch_irp(const Message *m) {
     if (driver.information > (major == IrpWrite ? m->n : m->b) ||
         (driver.status && driver.information))
         fail("invalid IoStatus.Information", driver.information);
+    if (!driver.status && (major == IrpRead || major == IrpWrite))
+        driver.position = (((u64)m->c << 32) | m->a) + driver.information;
     Message done = {.op = CompleteIrp, .value = major, .a = driver.status, .b = driver.information};
     if (major != IrpWrite) {
         done.n = done.b;

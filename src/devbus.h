@@ -7,6 +7,7 @@ enum {
     IrpClose = 2,
     IrpRead = 3,
     IrpWrite = 4,
+    IrpFlush = 9,
     IrpControl = 14,
     IrpCleanup = 18,
     UnloadDriver = 255,
@@ -16,10 +17,13 @@ static int device_mode, driver_worker;
 static struct {
     Name name;
     unsigned ready, done, busy, sent;
-    u32 type, major, access, share, handle, opened;
+    u32 type, major, access, share, refs, opened;
+    u8 flags[OpenCount];
+    u64 position, offset;
     u32 input, output, code;
     u64 deadline;
 } bus;
+#include "devhandles.h"
 static void queue_irp(u32 major, u32 input, u32 output, u32 code) {
     if (bus.busy || input > Chunk || output > Chunk)
         fail("device request state", major);
@@ -39,9 +43,9 @@ static u32 check_open(Message *m) {
     Name name = {0};
     if (!parse_units(&name, m->data + 8, m->n - 8, 1) || !same_name(&name, &bus.name))
         return 2;
-    if (m->c != 3 || m->a > 3 || m->b > 7)
+    if (m->c != 3 || (m->a & ~0x12019fu) || m->b > 7 || m->inherit > 1)
         return 87;
-    if (bus.handle)
+    if (bus.refs)
         return 5;
     if (bus.opened == OpenCount)
         return 4;
@@ -56,46 +60,89 @@ static unsigned check_control(const Message *m) {
         return 5;
     return 0;
 }
+// The same queue carries Win32 and native requests. NativeDevice has a
+// separate completion envelope because a driver's private NTSTATUS need
+// not have a Win32 equivalent. Only the broker chooses the IRP major.
+static unsigned device_transfer(unsigned major, unsigned n, u64 offset) {
+    int read = major == IrpRead;
+    if (!(bus.access & (read ? 1u : 2u)))
+        return 5;
+    if (offset == ~1ul)
+        offset = bus.position;
+    if (offset == ~0ul)
+        return 50; // A byte stream has no general append operation.
+    if (n > Chunk || offset > 0x7ffffffffffffffful - n)
+        return 87;
+    bus.offset = offset;
+    queue_irp(major, read ? 0 : n, read ? n : 0, 0);
+    return 0;
+}
+static unsigned device_command(Message *m) {
+    int native = m->op == NativeDevice;
+    unsigned major = native               ? m->c
+                     : m->op == ReadDisk  ? IrpRead
+                     : m->op == WriteDisk ? IrpWrite
+                     : m->op == FlushDisk ? IrpFlush
+                                          : IrpControl;
+    if (major == IrpRead || major == IrpWrite) {
+        if (native && (major == IrpRead ? m->n : m->b))
+            return 87;
+        return device_transfer(major, native && major == IrpRead ? m->b : m->n,
+                               native ? ((u64)m->offset_high << 32) | m->a : ~1ul);
+    }
+    if (major == IrpFlush) {
+        if (m->n || (native && m->b))
+            return 87;
+        if (!(bus.access & 2))
+            return 5;
+        queue_irp(major, 0, 0, 0);
+        return 0;
+    }
+    if (major != IrpControl)
+        return 87;
+    unsigned error = check_control(m);
+    if (!error)
+        queue_irp(IrpControl, m->n, m->b, m->a);
+    return error;
+}
 static int device_user(Channel *c) {
     Message *m = &c->pending;
     if (device_path(m)) {
-        u32 error = check_open(m);
+        unsigned error = check_open(m);
         if (!error) {
             bus.access = m->a;
             bus.share = m->b;
+            bus.position = 0;
             queue_irp(IrpCreate, 0, 0, 0);
             return 1;
         }
         m->value = ~0ul;
         m->error = error;
-    } else if (bus.handle && m->value == bus.handle) {
-        if (m->op == CloseObject) {
-            queue_irp(IrpCleanup, 0, 0, 0);
-            return 1;
-        }
-        if (m->op == ReadDisk || m->op == WriteDisk) {
-            int read = m->op == ReadDisk;
-            if (!(bus.access & (read ? 1u : 2u)))
-                m->error = 5;
-            else if (m->n > Chunk)
-                m->error = 87;
-            else {
-                queue_irp(read ? IrpRead : IrpWrite, read ? 0 : m->n, read ? m->n : 0, 0);
+    } else if (m->op == DeviceControl || m->op == NativeDevice ||
+               (device_range(m->value) &&
+                (m->op == ReadDisk || m->op == WriteDisk || m->op == FlushDisk ||
+                 m->op == CloseObject || m->op == CopyHandle || m->op == HandleAttributes))) {
+        if (m->op == CopyHandle || m->op == HandleAttributes) {
+            device_attributes(m);
+        } else if (!device_handle(m->value)) {
+            m->error = 6;
+            m->value = 0;
+        } else if (m->op == CloseObject) {
+            unsigned error = m->n ? 87 : drop_device_handle(m->value);
+            if (!error && !bus.refs) {
+                queue_irp(IrpCleanup, 0, 0, 0);
                 return 1;
             }
-        } else if (m->op == DeviceControl) {
-            u32 error = check_control(m);
-            if (!error) {
-                queue_irp(IrpControl, m->n, m->b, m->a);
+            if (error)
+                m->error = error;
+            m->value = !error;
+        } else {
+            unsigned error = device_command(m);
+            if (!error)
                 return 1;
-            }
+            m->value = 0;
             m->error = error;
-        } else
-            return 0;
-        m->value = 0;
-    } else if (m->op == DeviceControl) {
-        m->error = 6;
-        m->value = 0;
+        }
     } else
         return 0;
     m->n = 0;
@@ -111,6 +158,11 @@ static void issue_irp(void) {
     m->a = bus.access;
     m->b = bus.output;
     m->c = bus.major == IrpCreate ? bus.share : bus.code;
+    if (bus.major == IrpRead || bus.major == IrpWrite) {
+        m->a = bus.offset;
+        m->c = bus.offset >> 32;
+    }
+    m->requestor = channels[0].pid ? guest_pid(0) : 0;
     m->n = bus.input;
     if (m->n)
         memcpy(m->data, channels[0].pending.data, m->n);
@@ -131,7 +183,10 @@ static void complete_irp(const Message *m) {
         fail("invalid IRP completion", m->value);
     Channel *app = channels;
     Message *a = &app->pending;
-    u32 status = dos_status(m->a);
+    int native = a->op == NativeDevice;
+    u32 status = native ? m->a : dos_status(m->a);
+    if (!status && (bus.major == IrpRead || bus.major == IrpWrite))
+        bus.position = bus.offset + m->b;
     bus.busy = 0;
     bus.deadline = 0;
     if (bus.major == IrpCleanup || bus.major == IrpClose) {
@@ -141,7 +196,7 @@ static void complete_irp(const Message *m) {
             queue_irp(IrpClose, 0, 0, 0);
             return;
         }
-        bus.access = bus.handle = 0;
+        bus.access = 0;
         if (!app->pid) {
             queue_irp(UnloadDriver, 0, 0, 0);
             return;
@@ -149,6 +204,16 @@ static void complete_irp(const Message *m) {
     }
     if (!app->pid || !a->op)
         fail("missing device caller", bus.major);
+    if (native) {
+        a->n = m->n;
+        a->a = status;
+        a->b = m->b;
+        if (m->n)
+            memcpy(a->data, m->data, m->n);
+        a->value = 1; // Completed IRP. Its status is returned verbatim in a.
+        respond(app);
+        return;
+    }
     a->n = m->b;
     if (m->n)
         memcpy(a->data, m->data, m->n);
@@ -156,8 +221,8 @@ static void complete_irp(const Message *m) {
     if (bus.major == IrpCreate) {
         if (status)
             a->value = ~0ul;
-        else
-            a->value = bus.handle = DeviceBase + 4 * ++bus.opened;
+        else if (!(a->value = add_device_handle(a->inherit)))
+            fail("device handle allocation", bus.opened);
     }
     if (status)
         a->error = status;
@@ -196,5 +261,8 @@ static void device_disconnect(unsigned owner, int code) {
     }
     if (!bus.ready || bus.busy)
         fail("application exit during device I/O", code);
-    queue_irp(bus.handle ? IrpCleanup : UnloadDriver, 0, 0, 0);
+    int open = !!bus.refs;
+    bus.refs = 0;
+    memset(bus.flags, 0, sizeof bus.flags);
+    queue_irp(open ? IrpCleanup : UnloadDriver, 0, 0, 0);
 }

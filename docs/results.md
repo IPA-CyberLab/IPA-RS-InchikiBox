@@ -604,3 +604,9 @@ Windows ARM64 ジョブの列挙条件と境界の 154 項目も x64 と一致�
 [最初の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52007894466) の Windows x64 と ARM64 では、ANSI、ルート指定、容量別の表記、4 種類の最終パス、大文字小文字と改名、マウント名、DOS デバイスの 7 試験で計 531 項目が一致した。手元の x86-64 Linux では最初に未対応のインポートを識別して両 PE とも終了値 255 で停止した。実装後に小文字のドライブ名、短い出力、最終エラー、改名後のパスを照合した。
 
 [追加観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52008344855) は ANSI の長さと部分書き込み 68 項目、末尾の区切りとマウントの一覧 91 項目。手元の両 PE で上記と合わせて 690 項目が Windows x64 と ARM64 の記録に一致した。`tools/unit` の `aliases` は自分の GUID とドライブ文字で日本語の同じファイルを開く処理、境界ぎりぎりの入力、対象外の拡張名 15 件の拒否を検査する。
+
+### 位置指定とハンドル複製を使う仮想装置
+
+実装前は自作 [volume.sys](../tests/buffered/volume.c) の IoGetRequestorProcessId と [client.exe](../tests/buffered/client.c) の NtDeviceIoControlFile がそれぞれ未対応で停止した。実装後、手元の x86-64 Linux で `tools/host && tools/unit && tests/devices` の装置試験を実施した。EXE と SYS の各 2 ISA を組み合わせた 4 組で終了値 0、従来の journal.sys も 4 組で成功した。これらはプロセス間で仮想装置を操作する試験。ホスト ISA とゲスト ISA の表とは独立している。
+
+`tests/buffered` で読み書き位置の共有と失敗後の維持、32 ビットで表せない位置、256 バイトの双方向制御、フラッシュ、独自エラー `0xe05700ab`、閉鎖保護、最終参照を閉じる場合とプロセス終了時の後処理を確認した。`tests/irp.c` は未発行の完了、重複、保留、転送量超過、位置の桁あふれ、無効なハンドル、アプリからの作成・終了要求を拒否する。試験 SYS は Windows に導入していない。機器、署名、実ドライバーの適合試験は未検証。

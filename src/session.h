@@ -31,6 +31,7 @@ enum {
     CompleteIrp,
     DriverDone,
     DeviceControl,
+    NativeDevice,
     ScManager,
     ScCreate,
     ScOpen,
@@ -181,7 +182,12 @@ enum {
 typedef struct {
     u32 op, n;
     u64 value;
-    u32 a, b, c, error, inherit;
+    u32 a, b, c, error;
+    union {
+        u32 inherit;     // Open operations
+        u32 offset_high; // NativeDevice read or write
+        u32 requestor;   // NextIrp reply
+    };
     u8 data[FileBytes];
 } Message;
 #include "clipboard.h"

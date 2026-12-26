@@ -25,11 +25,12 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         return ~0ul;
     if (!file_argument(&msg, path, wide))
         return ~0ul;
-    // Drivers and pipes use their own two-direction access mask.
+    // Pipes use their own two-direction access mask. The device IRP also needs the full mask.
     if (msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) {
         if (access & ~0xc0000003u)
             return error(50), ~0ul;
-        msg.a &= 3;
+        if (pipe_path(&msg))
+            msg.a &= 3;
     }
     return rpc(&msg);
 }

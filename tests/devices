@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 (cd tests/device && sha256sum -c SHA256SUMS)
+(cd tests/buffered && sha256sum -c SHA256SUMS)
+tools/preflight build/inchiki
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 denied() {
@@ -15,6 +17,7 @@ for client in x86_64 aarch64; do
     app="tests/device/$client/client.exe"
     native="tests/device/$client/journal.sys"
     denied 'expected PE32+ executable' "$native"
+    denied "expected PE32+ executable" "tests/buffered/$client/volume.sys"
     denied 'expected native driver PE' --device "$app" "$app"
     # Alter only the subsystem in disposable negative copies. The opposite
     # set of system imports must still be refused by the loader.
@@ -37,7 +40,10 @@ for client in x86_64 aarch64; do
     for driver in x86_64 aarch64; do
         (
             timeout 8 build/inchiki --device "tests/device/$client/client.exe" "tests/device/$driver/journal.sys"
-            echo "virtual I/O client=$client driver=$driver passed"
+            result="$tmp/$client-$driver"
+            timeout 8 build/inchiki --device "tests/buffered/$client/client.exe" "tests/buffered/$driver/volume.sys" >"$result"
+            [[ ! -s $result ]]
+            echo "virtual I/O journal + buffered client=$client driver=$driver passed"
         ) &
         pids+=("$!")
     done

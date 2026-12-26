@@ -10,7 +10,7 @@ static u64 rpc(Message *m) {
         n = FileBytes;
     if (op == ReadAttributes)
         n = DiskStatBytes;
-    if (op == DeviceControl)
+    if (op == DeviceControl || op == NativeDevice)
         n = m->b;
     if (op == ReadCaption)
         n = WindowLabelBytes;

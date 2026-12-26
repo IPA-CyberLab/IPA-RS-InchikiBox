@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/buffered/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe && ! -e $out/volume.sys ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for unit in client volume; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc -fno-stack-protector -c "tests/buffered/$unit.c" -o "$out/$unit.obj"
+    done
+    for lib in kernel32 ntoskrnl ntdll; do
+        llvm-dlltool -m "$m" -d "tests/buffered/$lib.def" -l "$out/$lib.lib"
+    done
+    lld-link /nodefaultlib /driver /entry:DriverEntry /subsystem:native /timestamp:0 /out:"$out/volume.sys" "$out/volume.obj" "$out/ntoskrnl.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" "$out/client.obj" "$out/kernel32.lib" "$out/ntdll.lib"
+done
+(cd build/buffered && sha256sum */client.exe */volume.sys >SHA256SUMS)
+cmp tests/buffered/SHA256SUMS build/buffered/SHA256SUMS

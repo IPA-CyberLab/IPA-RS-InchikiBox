@@ -12,6 +12,27 @@ static _Noreturn void fail(const char *s, u64 value) {
             quit(__LINE__);                                                                        \
     } while (0)
 void boot(void) {
+    // The device has one open file object. Aliases have independent
+    // attributes and share the same IRP queue and byte position.
+    u64 h = add_device_handle(0);
+    CHECK(device_handle(h) && !device_handle(h + 1) && !device_handle(h + 4));
+    CHECK(!device_handle(h + (1ul << 32)) && !device_handle(0));
+    Message copy = {.op = CopyHandle, .value = h, .a = 1};
+    device_attributes(&copy);
+    u64 alias = copy.value;
+    CHECK(alias != h && bus.refs == 2 && device_handle(alias));
+    Message info = {.op = HandleAttributes, .value = alias, .a = 3, .b = 2};
+    device_attributes(&info);
+    CHECK(info.value == 1 && info.a == ProtectClose);
+    CHECK(drop_device_handle(alias) == 6 && bus.refs == 2);
+    CHECK(!drop_device_handle(h) && bus.refs == 1 && !device_handle(h));
+    CHECK(drop_device_handle(h) == 6);
+    info = (Message){.op = HandleAttributes, .value = alias, .a = 2};
+    device_attributes(&info);
+    CHECK(info.value == 1 && !info.a && !drop_device_handle(alias) && !bus.refs);
+    bus.opened = OpenCount;
+    CHECK(!add_device_handle(0) && !bus.refs);
+    bus.opened = 0;
     bus.name.ch[0] = 'x';
     bus.type = 0x8021;
     Message m = {.op = OpenDisk,
@@ -29,8 +50,38 @@ void boot(void) {
     m.data[8] = '.';
     CHECK(check_open(&m) == 2);
     m.data[8] = 'x';
-    bus.handle = DeviceBase + 4;
+    CHECK(add_device_handle(0));
     CHECK(check_open(&m) == 5);
+    // A native request from the user cannot issue lifecycle operations.
+    bus.access = 3;
+    unsigned forbidden[] = {IrpCreate, IrpClose, IrpCleanup, UnloadDriver, 0x10003};
+    for (unsigned i = 0; i < sizeof forbidden / sizeof *forbidden; i++) {
+        m = (Message){.op = NativeDevice, .c = forbidden[i]};
+        CHECK(device_command(&m) == 87 && !bus.busy);
+    }
+    m = (Message){.op = NativeDevice, .c = IrpRead, .n = 2, .b = 4};
+    CHECK(device_command(&m) == 87 && !bus.busy);
+    m.c = IrpWrite;
+    CHECK(device_command(&m) == 87 && !bus.busy);
+    m.c = IrpFlush;
+    CHECK(device_command(&m) == 87 && !bus.busy);
+    m = (Message){.op = NativeDevice, .c = IrpRead, .b = Chunk + 1};
+    CHECK(device_command(&m) == 87 && !bus.busy);
+    m.b = Chunk;
+    m.offset_high = 0x7fffffffu;
+    m.a = 0xfffffff0u;
+    CHECK(device_command(&m) == 87 && !bus.busy);
+    m.offset_high = m.a = 0xffffffffu;
+    CHECK(device_command(&m) == 50 && !bus.busy);
+    m.a = 0xfffffffeu;
+    bus.position = 0x200000010ul;
+    CHECK(!device_command(&m) && bus.busy && bus.major == IrpRead && bus.offset == bus.position &&
+          bus.output == Chunk && !bus.input);
+    bus.busy = 0;
+    m = (Message){.op = NativeDevice, .c = IrpWrite, .n = 7, .a = 11, .offset_high = 1};
+    CHECK(!device_command(&m) && bus.busy && bus.major == IrpWrite && bus.offset == 0x10000000bul &&
+          bus.input == 7 && !bus.output);
+    bus.busy = 0;
     bus.access = 1;
     m = (Message){.op = DeviceControl, .a = 0x80216000, .n = 8, .b = 12};
     CHECK(!check_control(&m));

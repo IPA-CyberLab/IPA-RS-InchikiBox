@@ -43,20 +43,20 @@ static int packet(int op, int fd, Message *m, int reply) {
             ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
                m->op == PipePeek || m->op == NextIrp || m->op == DeviceControl ||
-               m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
-               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
-               m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
-               m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
-               m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
-               m->op == ScQuery || m->op == ScControl || m->op == ScName)
+               m->op == NativeDevice || m->op == CommandLine || m->op == AcquireView ||
+               m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
+               m->op == ReadAtDisk || m->op == QueryValue || m->op == ReadValueInfo ||
+               m->op == IndexValue || m->op == ReadKeyInfo || m->op == IndexKey ||
+               m->op == FileDetails || m->op == PathDetails || m->op == VolumeInfo ||
+               m->op == QueryDirectory || m->op == ScQuery || m->op == ScControl || m->op == ScName)
             : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                m->op == SearchWindow || m->op == ChangeDetails || m->op == SetDiskAttributes ||
                m->op == QueryDirectory || (m->op >= PathDetails && m->op <= UnlinkDisk) ||
                m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
                m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
-               m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
-               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == CompleteIrp || m->op == DeviceControl || m->op == NativeDevice ||
+               m->op == Launch || m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
                m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
                m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
                (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
@@ -295,7 +295,7 @@ static void handle_request(unsigned i) {
     }
     if (device_mode && !i && device_user(c))
         return;
-    if (m->op == DeviceControl) {
+    if (m->op == DeviceControl || m->op == NativeDevice) {
         m->error = 6;
         m->value = m->n = 0;
         respond(c);
