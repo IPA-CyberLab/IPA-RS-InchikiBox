@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -215,7 +215,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
             }
             continue
         }
-        if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','locks','unwind','pump','sync','channel','ntstatus','sections','lifetime','veh','ordered','faults') {
+        if ($opt -in 'nls','timezone','paint','tls','gui','alloc','text','parallel','threads','resolver','locks','unwind','pump','sync','channel','ntstatus','sections','lifetime','veh','ordered','faults') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
             $expected = if ($opt -eq "veh") { 2 } elseif ($opt -eq "sections") { 5 } else { 0 }
