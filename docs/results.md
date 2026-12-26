@@ -266,3 +266,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### アドレス待機と初期化の再試行
 
 [7fb918c の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51952368104) は両 ISA で [16 個の観測値](../tests/once/client.c) が一致した。未開始での確認、競合する非同期完了はともに失敗とエラー 31、失敗したコールバックのエラーは 4312、成功までの呼出回数は 2。手元は最初に InitOnceBeginInitialize で停止。実装後の ARM64 で `lsl x8, x20, x8` の未対応を検出し、[単体試験](../tests/bits.c) でこれと 64 ビット ASR の符号の誤りを再現した。修正後はシフト 4 種 1,536 通りの独立計算に一致し、`tests/initialize` の 16 回すべてで両 ISA の観測値が Windows と一致した。
+
+[71b9656 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51952807538) でアドレス待機と初期化を両 Linux と両 Windows で再確認した。手元との既存記録 316 件、30 件と両 OCI の照合も通過した。
+
+### DLL から別の DLL を呼ぶ場合
+
+[最初の Windows 実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51953077365) は両 CPU とも `aAbBcMjJiIkgGfFh`、終了 31。子スレッドでも依存先が先に初期化されるという試験側の想定が外れた。元の [chain.exe と relay.dll](../tests/modules/CHAIN.sha256) を固定し、同じ [ibhelper.dll](../tests/modules/SHA256SUMS) と実行する [visits.exe](../tests/modules/VISITS.sha256) を追加した。[2 回目の Windows 実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51953360644) では後者が両 CPU で `aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh`、終了 0。数字 1 は relay 側の TLS が 201 であることを表す。手元の `tests/chains` は 2 ISA × 提示順 2 通りで各 PE の記録と終了値が一致し、不正な組合せと転送先も各 ISA で 10 通り拒否した。

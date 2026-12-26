@@ -38,6 +38,7 @@ timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/locks/{x86_64,aarch64}.exe
 timeout 20 tests/interop
+timeout 30 tests/chains
 timeout 30 tests/shared
 timeout 30 tests/named
 timeout 30 tests/desktop

@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/modules && for f in SHA256SUMS CHAIN.sha256 VISITS.sha256; do sha256sum -c "$f"; done)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+reject() {
+    local reason=$1 rc=0
+    shift
+    timeout 8 build/inchiki "$@" >"$tmp/out" 2>"$tmp/error" || rc=$?
+    [[ $rc == 255 && ! -s $tmp/out ]]
+    grep -Fq "$reason" "$tmp/error" || { cat "$tmp/error" >&2; exit 1; }
+}
+for guest in x86_64 aarch64; do
+    other=x86_64
+    if [[ $guest == x86_64 ]]; then other=aarch64; fi
+    dir=tests/modules/$guest
+    a=$dir/ibhelper.dll
+    b=$dir/relay.dll
+    c=$dir/visits.exe
+    for first in "$a" "$b"; do
+        second=$a
+        if [[ $first == "$a" ]]; then second=$b; fi
+        rc=0
+        timeout 8 build/inchiki "$dir/chain.exe" "$first" "$second" >"$tmp/out" || rc=$?
+        [[ $rc == 31 ]]
+        printf 'aAbBcMjJiIkgGfFh' | cmp - "$tmp/out"
+        timeout 8 build/inchiki "$c" "$first" "$second" >"$tmp/out"
+        printf 'aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh' | cmp - "$tmp/out"
+    done
+    reject 'duplicate DLL name' "$c" "$a" "$a" "$b"
+    reject 'unsupported forwarded DLL' "$c" "$b"
+    reject 'DLL Machine mismatch' "$c" "$b" "tests/modules/$other/ibhelper.dll"
+    reject 'supplied DLL is not a dependency' "$dir/client.exe" "$b" "$a"
+    offset=$(grep -abFo 'ibhelper.Advance' "$b" | cut -d: -f1)
+    # Mutate just the forwarder, retaining the directory and section bounds.
+    for target in relay.Forwarded missing.X ibhelper.X ibhelper.#0 ibhelper.#65536 ibhelper.#x; do
+        cp "$b" "$tmp/relay.dll"
+        printf '%s\0' "$target" | dd of="$tmp/relay.dll" bs=1 seek="$offset" conv=notrunc status=none
+        case "$target" in
+            relay.*) reason='forwarded export cycle' ;;
+            missing.*) reason='unsupported forwarded DLL' ;;
+            ibhelper.X|ibhelper.#0) reason='unresolved forwarded export' ;;
+            *) reason='invalid forwarded ordinal' ;;
+        esac
+        reject "$reason" "$c" "$a" "$tmp/relay.dll"
+    done
+    echo "$guest dependency order, notifications, forwarded name and ordinal, rejected invalid dependencies"
+done

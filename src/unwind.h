@@ -62,13 +62,6 @@ static void prepare_functions(Module *m, u32 table, u32 bytes) {
     m->functions_rva = table;
     m->function_count = bytes / stride;
 }
-static Module *module_at(u64 ip) {
-    if (exe.va && ip - exe.va < Capacity)
-        return &exe;
-    if (library.va && ip - library.va < Capacity)
-        return &library;
-    return 0;
-}
 static u64 lookup_entry(Module *m, u64 ip) {
     if (!m)
         return 0;

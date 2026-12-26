@@ -25,12 +25,23 @@ static u8 *(*view_access)(u64, u64, int);
 static u8 environment[0x8000];
 static unsigned running, thread_count = 1, thread_memory = 1;
 static u8 *extra_stack;
+#include "imagecount.h"
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
-    u64 va;
+    u64 va, entry, dir[16], size[16];
     u32 functions_rva, function_count;
+    unsigned dependencies[LibraryLimit], dependency_count;
 } Module;
-static Module exe, library, *current = &exe;
+static Module exe, libraries[LibraryLimit], *current = &exe;
+static unsigned library_count;
+static Module *module_at(u64 ip) {
+    if (exe.va && ip - exe.va < Capacity)
+        return &exe;
+    for (unsigned i = 0; i < library_count; i++)
+        if (libraries[i].va && ip - libraries[i].va < Capacity)
+            return &libraries[i];
+    return 0;
+}
 static u8 stack[StackSize];
 static u64 pc, fault_pc, reg[32];
 enum {
@@ -122,11 +133,11 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     }
     if (addr - DRIVER_POOL < 0x4000 && driver_access)
         return driver_access(addr, n, mode);
-    Module *region = &exe;
-    if (library.va && addr - library.va < Capacity)
-        region = &library;
+    Module *region = module_at(addr);
+    if (!region)
+        return address_fault("guest address", addr, mode, cpu);
     off = addr - region->va;
-    if (region->va && off < Capacity && n && n <= Capacity - off) {
+    if (n && n <= Capacity - off) {
         for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
             if ((region->modes[i] & mode) != mode)
                 return address_fault("page permission",

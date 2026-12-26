@@ -137,20 +137,25 @@ void boot(long *args) {
                (count == 3 && same_option((char *)files[0], "--session"));
     if (service_mode)
         select_service((const char *)files[2]);
-    if (!pair && count != 1 && count != 2)
+    if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
-             "program.exe [library.dll] | --session a.exe b.exe | --child parent.exe child.exe | "
+             "program.exe [library.dll ...] | --session a.exe b.exe | --child parent.exe child.exe "
+             "| "
              "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe | --device app.exe "
              "driver.sys | --volume-child setup.exe app.exe | --installed app.exe",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
-    if (pair || count == 2)
-        set_image_path(1, (const char *)files[pair ? 2 : 1]);
     read_blob(&program, &exe, files[pair ? 1 : 0]);
-    if (pair || count == 2)
-        read_blob(&dependency, &library, files[pair ? 2 : 1]);
+    library_count = pair ? 0 : count - 1;
+    if (library_count)
+        tables = (ExportTable *)reserve(library_count * sizeof *tables);
+    for (unsigned i = 0; i < (pair ? 1 : library_count); i++) {
+        long path = files[pair ? 2 : i + 1];
+        set_image_path(i + 1, (const char *)path);
+        read_blob(&dependencies[i], &libraries[i], path);
+    }
     if (approved.owner)
-        select_volume_image(approved.owner == 1 ? &program : &dependency, approved.owner - 1);
+        select_volume_image(approved.owner == 1 ? &program : dependencies, approved.owner - 1);
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
     pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
@@ -161,12 +166,10 @@ void boot(long *args) {
     view_access = section_access;
     process_id = guest_pid(slot);
     if (slot)
-        exe.bytes = library.bytes;
-    if (count == 2)
-        load_pe(&dependency, 1);
+        exe.bytes = libraries[0].bytes;
     if (approved.owner == slot + 1)
-        receive_volume_image(slot ? &dependency : &program);
-    load_pe(slot ? &dependency : &program, 0);
+        receive_volume_image(slot ? dependencies : &program);
+    load_set(slot ? dependencies : &program);
     if (driver_worker)
         run_driver();
     prepare_parameters(slot);

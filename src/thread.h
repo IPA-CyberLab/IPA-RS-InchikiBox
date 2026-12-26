@@ -18,12 +18,13 @@ typedef struct {
     int dll_main;
 } LoaderCall;
 static LoaderCall callbacks[32];
+static unsigned callback_map[4][32];
 static u64 dynamic_mask, entry;
 static unsigned attached_count, callback_index, notification_reason = 1;
 static int in_callback;
 static u32 exit_code;
 static u8 tls_template[0x4000];
-static unsigned tls_length, tls_modules, tls_offset[2];
+static unsigned tls_length, tls_modules, tls_offset[LibraryLimit + 1];
 static u32 thread_id(unsigned i) {
     return guest_tid(process_id, i);
 }
@@ -70,7 +71,7 @@ static void prepare_module_tls(u64 base, u64 directory, u64 bytes) {
     unsigned alignment = flags >> 20;
     if (end < begin || end - begin > sizeof tls_template ||
         zeroes > sizeof tls_template - (end - begin) || (flags & ~0xf00000u) || alignment >= 15 ||
-        tls_modules == 2)
+        tls_modules == LibraryLimit + 1)
         fail("TLS template", d);
     unsigned align_mask = alignment ? (1u << (alignment - 1)) - 1 : 15;
     unsigned offset = (tls_length + align_mask) & ~align_mask;
@@ -105,13 +106,35 @@ static void prepare_thread(void) {
     save(PEB + 16, 8, exe.va);
     if (arm)
         reg[18] = TEB;
-    prepare_module_tls(library.va, dll_tls, dll_tls_bytes);
-    if (dll_entry) {
-        if (attached_count == 32)
-            fail("DLL loader callback quota", dll_entry);
-        callbacks[attached_count++] = (LoaderCall){dll_entry, library.va, 1};
+    unsigned first[LibraryLimit], end[LibraryLimit];
+    for (unsigned i = 0; i < library_count; i++) {
+        unsigned index = attach_order[i];
+        Module *m = &libraries[index];
+        first[index] = attached_count;
+        prepare_module_tls(m->va, m->dir[9], m->size[9]);
+        if (m->entry) {
+            if (attached_count == 32)
+                fail("DLL loader callback quota", m->entry);
+            callbacks[attached_count++] = (LoaderCall){m->entry, m->va, 1};
+        }
+        end[index] = attached_count;
     }
-    prepare_module_tls(exe.va, dir[9], size[9]);
+    prepare_module_tls(exe.va, exe.dir[9], exe.size[9]);
+    // Windows notifies dependencies first for process attach. A new
+    // thread observes load order. Detach reverses process initialization.
+    // A module's TLS callbacks precede its DllMain for all four reasons.
+    for (unsigned reason = 0; reason < 4; reason++) {
+        unsigned at = 0;
+        for (unsigned i = 0; i < library_count; i++) {
+            unsigned index = reason == 1   ? attach_order[i]
+                             : reason == 2 ? load_order[i]
+                                           : attach_order[library_count - 1 - i];
+            for (unsigned j = first[index]; j < end[index]; j++)
+                callback_map[reason][at++] = j;
+        }
+        for (; at < attached_count; at++)
+            callback_map[reason][at] = at;
+    }
     identity(0);
 }
 static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
@@ -133,12 +156,13 @@ static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
     }
 }
 static void next_startup_call(void) {
-    if (callback_index && callbacks[callback_index - 1].dll_main && notification_reason == 1 &&
-        !(u32)reg[0])
-        fail("DllMain refused process attach", library.va);
+    unsigned *order = callback_map[notification_reason];
+    if (callback_index && callbacks[order[callback_index - 1]].dll_main &&
+        notification_reason == 1 && !(u32)reg[0])
+        fail("DllMain refused process attach", callbacks[order[callback_index - 1]].base);
     if (callback_index < attached_count) {
         in_callback = 1;
-        LoaderCall call = callbacks[callback_index++];
+        LoaderCall call = callbacks[order[callback_index++]];
         setup_call(call.target, call.base, notification_reason, TLS_RETURN);
         if (call.dll_main && notification_reason <= 1)
             reg[arm ? 2 : 8] = PEB; // opaque, non-NULL for static binding and process exit

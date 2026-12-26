@@ -158,7 +158,8 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         return error(87);
     Query q = {.page = addr & ~(u64)(Page - 1), .end = USER_END, .state = FreeState};
     query_image(&q, &exe);
-    query_image(&q, &library);
+    for (unsigned i = 0; i < library_count; i++)
+        query_image(&q, &libraries[i]);
     for (unsigned i = 0; i < thread_count; i++) {
         if (thread_memory & (1u << i))
             consider_range(&q, STACK_AT(i), StackSize, 4, PrivateState);

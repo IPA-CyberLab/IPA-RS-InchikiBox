@@ -111,9 +111,11 @@ static u64 create_process(const u64 *a) {
 static u64 module_filename(const u64 *a) {
     unsigned slot = process_id == guest_pid(1);
     if (a[0] && a[0] != exe.va) {
-        if (!library.va || a[0] != library.va)
+        for (slot = 1; slot <= library_count; slot++)
+            if (libraries[slot - 1].va == a[0])
+                break;
+        if (slot > library_count)
             return error(126);
-        slot = 1;
     }
     GuestImage *image = image_paths + slot;
     u32 capacity = a[2];

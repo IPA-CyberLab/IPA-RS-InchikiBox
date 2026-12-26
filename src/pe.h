@@ -2,7 +2,7 @@ typedef struct {
     u8 *data;
     u64 used;
 } Blob;
-static Blob program, dependency;
+static Blob program, dependencies[LibraryLimit];
 static u8 *file;
 static u64 length;
 static u64 field(u64 pos, unsigned bytes) {
@@ -10,7 +10,7 @@ static u64 field(u64 pos, unsigned bytes) {
         fail("truncated PE", pos);
     return decode(file + pos, bytes);
 }
-static u64 dir[16], size[16];
+
 static u64 rva(u64 offset, unsigned bytes) {
     if (offset >= Capacity)
         fail("invalid RVA", offset);
@@ -47,48 +47,21 @@ static int owner_of(u64 name) {
         return Advapi32;
     return Custom;
 }
-static char dll_name[128], symbols[64][128];
-static u64 functions[64], dll_entry, dll_tls, dll_tls_bytes;
-static unsigned exports, ordinals[64], dll_imported;
-static void symbol(char *out, u64 offset, int fold) {
+static unsigned symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);
         if (fold && c >= 'A' && c <= 'Z')
             c += 32;
         out[i] = c;
         if (!c && i)
-            return;
+            return i;
         if (c < 33 || c > 126)
             fail("invalid export name", offset);
     }
     fail("long export name", offset);
 }
-static void read_exports(void) {
-    u64 d = dir[0];
-    if (size[0] < 40)
-        fail("missing export directory", d);
-    symbol(dll_name, rva(d + 12, 4), 1);
-    u64 base = rva(d + 16, 4), count = rva(d + 20, 4), table = rva(d + 28, 4);
-    exports = rva(d + 24, 4);
-    if (!exports || exports > 64 || count != exports || owner_of(rva(d + 12, 4)))
-        fail("unsupported DLL exports", exports);
-    for (unsigned i = 0; i < exports; i++) {
-        u64 ordinal = rva(rva(d + 36, 4) + 2 * i, 2);
-        if (ordinal >= count || !base || base + ordinal > 65535)
-            fail("invalid export ordinal", ordinal);
-        ordinals[i] = base + ordinal;
-        for (unsigned j = 0; j < i; j++)
-            if (ordinals[i] == ordinals[j])
-                fail("duplicate export ordinal", ordinal);
-        symbol(symbols[i], rva(rva(d + 32, 4) + 4 * i, 4), 0);
-        u64 offset = rva(table + 4 * ordinal, 4);
-        if (offset >= Capacity || (offset >= d && offset < d + size[0]))
-            fail("invalid or forwarded export", offset);
-        functions[i] = library.va + offset;
-        access_at(functions[i], 1, X);
-    }
-}
-static u64 resolve(unsigned module, u64 name) {
+#include "exports.h"
+static u64 resolve(unsigned module, ExportTable *app, u64 name) {
     if (module) {
         for (unsigned i = 0; i < ApiCount; i++)
             if (module == services[i].module && matches(name, services[i].name, 0)) {
@@ -96,9 +69,9 @@ static u64 resolve(unsigned module, u64 name) {
                 return GATE + i * GateStride;
             }
     } else {
-        for (unsigned i = 0; i < exports; i++)
-            if (matches(name, symbols[i], 0))
-                return functions[i];
+        for (unsigned i = 0; i < app->count; i++)
+            if (app->slots[i].name[0] && matches(name, app->slots[i].name, 0))
+                return app->slots[i].address;
     }
     char s[128];
     symbol(s, name, 0);
@@ -107,13 +80,9 @@ static u64 resolve(unsigned module, u64 name) {
     say(" ");
     fail("name RVA", name);
 }
-static u64 by_ordinal(u64 ordinal) {
-    for (unsigned i = 0; i < exports; i++)
-        if (ordinals[i] == ordinal)
-            return functions[i];
-    return 0;
-}
-static void bind_imports(void) {
+static void bind_imports(Module *image) {
+    current = image;
+    const u64 *dir = image->dir, *size = image->size;
     if (!size[1] && !size[12])
         return;
     u64 d = dir[1], iat = dir[12], end = iat + size[12];
@@ -129,10 +98,16 @@ static void bind_imports(void) {
         int module = owner_of(dll);
         if (driver_worker != (module == NtKernel))
             fail("user/kernel import mismatch", dll);
-        if (!module && (!exports || !matches(dll, dll_name, 1)))
-            fail("unsupported DLL", dll);
-        if (!module)
-            dll_imported = 1;
+        ExportTable *app = 0;
+        if (!module) {
+            char name[128];
+            symbol(name, dll, 1);
+            unsigned index = find_dll(name, 0);
+            if (index == LibraryLimit)
+                fail("unsupported DLL", dll);
+            app = tables + index;
+            add_dependency(image, index);
+        }
         for (unsigned i = 0;; i += 8) {
             u64 slot = iat + 8 * used, name = rva(lookup + i, 8);
             if (slot >= end || name != rva(slot, 8))
@@ -144,15 +119,15 @@ static void bind_imports(void) {
                 break;
             }
             if (!module && (name >> 63)) {
-                u64 target = by_ordinal(name & ~(1ul << 63));
-                if (!target)
+                Export *target = ordinal_export(app, name & ~(1ul << 63));
+                if (!target || !target->address)
                     fail("unresolved DLL ordinal", name);
-                targets[used++] = target;
+                targets[used++] = target->address;
                 continue;
             }
             if (name >= Capacity - 2)
                 fail("ordinal or invalid import", name);
-            targets[used++] = resolve(module, name + 2);
+            targets[used++] = resolve(module, app, name + 2);
         }
     }
     for (unsigned i = 0; i < 20; i += 4)
@@ -164,6 +139,7 @@ static void bind_imports(void) {
         encode(current->bytes + iat + 8 * i, 8, targets[i]);
 }
 static void relocations(u64 delta) {
+    const u64 *dir = current->dir, *size = current->size;
     // Map only ordered DIR64 entries and ABSOLUTE padding. Do not patch relocation metadata.
     u64 last = Page;
     u64 end = dir[5] + size[5];
@@ -190,19 +166,38 @@ static void relocations(u64 delta) {
         d += n;
     }
 }
-static void load_pe(Blob *blob, int dll) {
-    current = dll ? &library : &exe;
+static u64 module_base(u64 preferred, int relocatable, int dynamic_base) {
+    if (!preferred || preferred % 65536 || preferred > STACK - Capacity)
+        fail("image base", preferred);
+    u64 delta = preferred <= STACK - (LibraryLimit * 2 + 3) * Capacity ? Capacity : -(u64)Capacity;
+    u64 base = preferred + (dynamic_base ? delta : 0);
+    for (unsigned attempt = 0; attempt <= LibraryLimit * 2; attempt++) {
+        // All allocations use the same maximum span. An offset preferred
+        // address may intersect two consecutive candidate ranges.
+        if (!module_at(base) && !module_at(base + Capacity - 1))
+            return base;
+        if (!relocatable)
+            break;
+        base += delta;
+        if (!base || base > STACK - Capacity)
+            break;
+    }
+    fail("module overlap", preferred);
+}
+static void map_pe(Blob *blob, unsigned dll) {
+    current = dll ? libraries + dll - 1 : &exe;
+    u64 *dir = current->dir, *size = current->size;
     file = blob->data;
     length = blob->used;
     u64 h = field(60, 4), o = h + 24;
     if (field(0, 2) != 0x5a4d || h < 64 || field(h, 4) != 0x4550)
         fail("PE signature", h);
     unsigned machine = field(h + 4, 2), count = field(h + 6, 2);
-    if (!dll && library.va && arm != (machine == 0xaa64))
-        fail("DLL Machine mismatch", machine);
-    arm = machine == 0xaa64;
     if (machine == 0xa641 || machine == 0xa64e)
         fail(machine == 0xa641 ? "unsupported ARM64EC" : "unsupported ARM64X", machine);
+    if (dll && arm != (machine == 0xaa64))
+        fail("DLL Machine mismatch", machine);
+    arm = machine == 0xaa64;
     if (!arm && machine != 0x8664)
         fail("unsupported Machine", machine);
     unsigned subsystem = field(o + 68, 2);
@@ -212,19 +207,11 @@ static void load_pe(Blob *blob, int dll) {
         field(h + 20, 2) != 240 || field(o, 2) != 0x20b ||
         (!driver_worker && !dll && subsystem != 3 && subsystem != 2) || field(o + 108, 4) != 16)
         fail("expected PE32+ executable", o);
-    current->va = field(o + 24, 8);
-    u64 preferred = current->va;
-    if (!preferred || preferred % 65536 || preferred > STACK - Capacity)
-        fail("image base", preferred);
-    if (field(o + 112 + 5 * 8, 4) && (field(o + 70, 2) & 64)) {
-        if (field(h + 22, 2) & 1)
-            fail("relocations stripped", preferred);
-        current->va =
-            preferred + Capacity <= STACK - Capacity ? preferred + Capacity : preferred - Capacity;
-    }
-    if (!dll && library.va && current->va < library.va + Capacity &&
-        library.va < current->va + Capacity)
-        fail("module overlap", current->va);
+    u64 preferred = field(o + 24, 8);
+    int movable = !!field(o + 112 + 5 * 8, 4);
+    if (movable && (field(h + 22, 2) & 1))
+        fail("relocations stripped", preferred);
+    current->va = module_base(preferred, movable, movable && (field(o + 70, 2) & 64));
     u64 headers = field(o + 60, 4), extent = field(o + 56, 4), section = o + 240;
     if (!current->va || current->va % 65536 || current->va > STACK - Capacity ||
         extent > Capacity || field(o + 32, 4) != Page || field(o + 36, 4) != 512 || headers % 512 ||
@@ -269,26 +256,31 @@ static void load_pe(Blob *blob, int dll) {
         access_at(current->va + dir[i], size[i], R);
     }
     relocations(current->va - preferred);
-    bind_imports();
     prepare_functions(current, dir[3], size[3]);
-    if (dll) {
-        u64 address = field(o + 16, 4);
-        if (address) {
-            if (address >= extent || (arm && address % 4))
-                fail("DLL entry outside image or unaligned", address);
-            dll_entry = library.va + address;
-            access_at(dll_entry, arm ? 4 : 1, X);
-        }
-        dll_tls = dir[9];
-        dll_tls_bytes = size[9];
-        read_exports();
-        return;
+    u64 address = field(o + 16, 4);
+    if (address || !dll) {
+        if (address >= extent || (arm && address % 4))
+            fail("entry outside image or unaligned", address);
+        current->entry = current->va + address;
+        access_at(current->entry, arm ? 4 : 1, X);
     }
-    if (library.va && !dll_imported)
-        fail("supplied DLL is not a dependency", library.va);
-    if (field(o + 16, 4) >= extent)
-        fail("entry outside image", field(o + 16, 4));
-    pc = current->va + field(o + 16, 4);
-    access_at(pc, 1, X);
+    if (dll)
+        read_exports(dll - 1);
+}
+static void load_set(Blob *main_image) {
+    map_pe(main_image, 0);
+    for (unsigned i = 0; i < library_count; i++)
+        map_pe(dependencies + i, i + 1);
+    for (unsigned i = 0; i < library_count; i++)
+        for (unsigned j = 0; j < tables[i].count; j++)
+            if (tables[i].slots[j].forward[0])
+                follow_export(i, tables[i].slots + j);
+    for (unsigned i = 0; i < library_count; i++)
+        bind_imports(&libraries[i]);
+    bind_imports(&exe);
+    visit_dependencies(&exe);
+    if (attached != library_count)
+        fail("supplied DLL is not a dependency", library_count - attached);
+    pc = exe.entry;
     reg[arm ? 31 : 4] = STACK + StackSize - (arm ? 0 : 40);
 }

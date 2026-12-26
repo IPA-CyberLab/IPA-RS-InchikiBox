@@ -1,58 +1,60 @@
-// Only the named, statically loaded application DLL can be looked up.
-// Dynamic references pin this module in addition to the EXE's static one.
-static unsigned pins;
-static int loaded_name(u64 p) {
-    if (!library.va || !p)
-        return 0;
-    for (unsigned i = 0; i < sizeof dll_name; i++) {
+// Only already mapped images can be referenced. Dynamic pins are counted
+// separately from the lifetime of each static dependency.
+static unsigned loaded_name(u64 p) {
+    if (!p)
+        return LibraryLimit;
+    char name[128];
+    for (unsigned i = 0; i < sizeof name; i++) {
         unsigned c = load(p + 2 * i, 2);
-        if (c >= 'A' && c <= 'Z')
-            c += 32;
+        if (c > 127)
+            break;
+        name[i] = c;
         if (!c)
-            return !dll_name[i] ||
-                   (i && i + 4 < sizeof dll_name && dll_name[i] == '.' && dll_name[i + 1] == 'd' &&
-                    dll_name[i + 2] == 'l' && dll_name[i + 3] == 'l' && !dll_name[i + 4]);
-        if (c != (unsigned char)dll_name[i])
-            return 0;
+            return find_dll(name, 1);
     }
-    return 0;
+    return LibraryLimit;
 }
 static u64 module_api(unsigned id, const u64 *a) {
     if (id == ApiGetModuleHandleW || id == ApiLoadLibraryW) {
         if (id == ApiGetModuleHandleW && !a[0])
             return exe.va;
-        if (!loaded_name(a[0]))
+        unsigned index = loaded_name(a[0]);
+        if (index == LibraryLimit)
             return error(126);
         if (id == ApiLoadLibraryW) {
-            if (pins == 0xffff)
+            if (tables[index].pins == 0xffff)
                 return error(8);
-            pins++;
+            tables[index].pins++;
         }
-        return library.va;
+        return libraries[index].va;
     }
-    if (!library.va || a[0] != library.va)
+    unsigned index = 0;
+    while (index < library_count && libraries[index].va != a[0])
+        index++;
+    if (index == library_count)
         return error(6);
+    ExportTable *t = tables + index;
     if (id == ApiFreeLibrary) {
-        if (!pins)
+        if (!t->pins)
             return error(6);
-        pins--;
+        t->pins--;
         return 1;
     }
     if (id == ApiGetProcAddress) {
-        if (a[1] < 65536) {
-            u64 target = by_ordinal(a[1]);
-            return target ? target : error(127);
-        }
-        for (unsigned i = 0; i < exports; i++) {
-            for (unsigned j = 0; j < sizeof symbols[i]; j++) {
-                unsigned c = load(a[1] + j, 1);
-                if (c != (unsigned char)symbols[i][j])
+        Export *entry = 0;
+        if (a[1] < 65536)
+            entry = ordinal_export(t, a[1]);
+        else {
+            char name[128];
+            for (unsigned i = 0; i < sizeof name; i++) {
+                name[i] = load(a[1] + i, 1);
+                if (!name[i]) {
+                    entry = named_export(t, name);
                     break;
-                if (!c)
-                    return functions[i];
+                }
             }
         }
-        return error(127);
+        return entry && entry->address ? entry->address : error(127);
     }
     fail("unsupported module operation", id);
 }

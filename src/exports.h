@@ -1,0 +1,163 @@
+// An entry is indexed by (export ordinal - base). Empty ordinal slots have
+// no target. Symbols belong to a specific DLL, never a flat global namespace.
+enum { ExportLimit = 64 };
+typedef struct {
+    char name[128], forward[128];
+    u64 address;
+    unsigned visiting;
+} Export;
+typedef struct {
+    char name[128];
+    unsigned first, count, pins, color;
+    Export slots[ExportLimit];
+} ExportTable;
+static ExportTable *tables;
+static unsigned attach_order[LibraryLimit], load_order[LibraryLimit], attached, discovered;
+static int same_ascii(const char *x, const char *y) {
+    while (*x && *x == *y) {
+        x++;
+        y++;
+    }
+    return *x == *y;
+}
+static int dll_matches(const char *name, const char *candidate, int bare) {
+    while (*name && *candidate && (unsigned)*name == fold_path((u8)*candidate)) {
+        name++;
+        candidate++;
+    }
+    return !*candidate && (!*name || (bare && same_ascii(name, ".dll")));
+}
+static unsigned find_dll(const char *name, int bare) {
+    for (unsigned i = 0; i < library_count; i++)
+        if (dll_matches(tables[i].name, name, bare))
+            return i;
+    return LibraryLimit;
+}
+static void add_dependency(Module *source, unsigned target) {
+    for (unsigned i = 0; i < source->dependency_count; i++)
+        if (source->dependencies[i] == target)
+            return;
+    if (target >= library_count || source->dependency_count == LibraryLimit)
+        fail("invalid DLL dependency", target);
+    source->dependencies[source->dependency_count++] = target;
+}
+static Export *ordinal_export(ExportTable *t, u64 number) {
+    if (number < t->first || number - t->first >= t->count)
+        return 0;
+    return &t->slots[number - t->first];
+}
+static Export *named_export(ExportTable *t, const char *name) {
+    for (unsigned i = 0; i < t->count; i++)
+        if (t->slots[i].name[0] && same_ascii(t->slots[i].name, name))
+            return &t->slots[i];
+    return 0;
+}
+static void read_exports(unsigned index) {
+    ExportTable *t = &tables[index];
+    u64 d = current->dir[0], end = d + current->size[0];
+    if (current->size[0] < 40)
+        fail("missing export directory", d);
+    u64 name = rva(d + 12, 4);
+    symbol(t->name, name, 1);
+    if (owner_of(name))
+        fail("system DLL shadowing", name);
+    for (unsigned i = 0; i < index; i++)
+        if (same_ascii(t->name, tables[i].name))
+            fail("duplicate DLL name", name);
+    for (unsigned i = 0; t->name[i]; i++)
+        if (t->name[i] == '/' || t->name[i] == '\\' || t->name[i] == ':')
+            fail("DLL path in export identity", name);
+    t->first = rva(d + 16, 4);
+    t->count = rva(d + 20, 4);
+    unsigned named = rva(d + 24, 4);
+    u64 table = rva(d + 28, 4), names = rva(d + 32, 4), ordinals = rva(d + 36, 4);
+    if (!t->first || !t->count || t->count > ExportLimit || t->first > 65536u - t->count ||
+        named > t->count || !table || (named && (!names || !ordinals)))
+        fail("invalid export table", d);
+    for (unsigned i = 0; i < t->count; i++) {
+        u64 offset = rva(table + 4 * i, 4);
+        if (!offset)
+            continue;
+        Export *e = &t->slots[i];
+        if (offset >= d && offset < end) {
+            if (offset + symbol(e->forward, offset, 0) >= end)
+                fail("forwarder outside export directory", offset);
+        } else {
+            if (offset >= Capacity || (arm && (offset & 3)))
+                fail("invalid export RVA", offset);
+            e->address = current->va + offset;
+            access_at(e->address, arm ? 4 : 1, X);
+        }
+    }
+    for (unsigned i = 0; i < named; i++) {
+        unsigned slot = rva(ordinals + 2 * i, 2);
+        if (slot >= t->count)
+            fail("invalid export ordinal", slot);
+        Export *e = &t->slots[slot];
+        if (e->name[0] || (!e->address && !e->forward[0]))
+            fail("duplicate or absent export ordinal", slot);
+        char label[128];
+        unsigned length = symbol(label, rva(names + 4 * i, 4), 0);
+        if (named_export(t, label))
+            fail("duplicate export name", i);
+        memcpy(e->name, label, length + 1);
+    }
+}
+// Forwarding is limited to the approved images in the same worker. Even
+// indirect references must resolve before any guest loader callback runs.
+static u64 follow_export(unsigned index, Export *e) {
+    if (e->address)
+        return e->address;
+    if (!e->forward[0])
+        return 0;
+    if (e->visiting)
+        fail("forwarded export cycle", index);
+    e->visiting = 1;
+    char module[128];
+    unsigned n = 0;
+    while (e->forward[n] && e->forward[n] != '.') {
+        module[n] = e->forward[n];
+        n++;
+    }
+    if (!n || !e->forward[n] || !e->forward[n + 1])
+        fail("malformed forwarded export", index);
+    module[n] = 0;
+    unsigned target = find_dll(module, 1);
+    if (target == LibraryLimit)
+        fail("unsupported forwarded DLL", index);
+    if (index != target)
+        add_dependency(&libraries[index], target);
+    const char *name = e->forward + n + 1;
+    Export *destination;
+    if (*name == '#') {
+        unsigned ordinal = 0;
+        while (*++name) {
+            if (*name < '0' || *name > '9')
+                fail("invalid forwarded ordinal", index);
+            ordinal = ordinal * 10 + *name - '0';
+            if (ordinal > 65535)
+                fail("invalid forwarded ordinal", ordinal);
+        }
+        destination = ordinal_export(tables + target, ordinal);
+    } else
+        destination = named_export(tables + target, name);
+    if (!destination || !(e->address = follow_export(target, destination)))
+        fail("unresolved forwarded export", index);
+    e->visiting = 0;
+    return e->address;
+}
+static void visit_dependencies(Module *m) {
+    for (unsigned i = 0; i < m->dependency_count; i++) {
+        unsigned index = m->dependencies[i];
+        ExportTable *t = tables + index;
+        if (t->color == 2)
+            continue;
+        if (t->color == 1)
+            fail("cyclic DLL imports", index);
+        t->color = 1;
+        load_order[discovered++] = index;
+        visit_dependencies(libraries + index);
+        t->color = 2;
+        attach_order[attached++] = index;
+    }
+}

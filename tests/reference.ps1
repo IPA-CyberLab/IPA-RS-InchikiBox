@@ -208,7 +208,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                     # thread start. The original assumption fails at 31.
                     if ($p.ExitCode -ne 31 -or $trace -cne 'aAbBcMjJiIkgGfFh') { throw 'DLL chain observation' }
                 } elseif ($opt -eq 'visits') {
-                    if ($p.ExitCode -ne 0) { throw "DLL visits step $($p.ExitCode)" }
+                    if ($p.ExitCode -ne 0 -or $trace -cne 'aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh') { throw "DLL visits step $($p.ExitCode)" }
                 } elseif ($p.ExitCode -ne 0 -or $trace -cne 'aAbMiIjTdDeXfFg') { throw 'loader ordering' }
             } finally {
                 $p.Dispose()

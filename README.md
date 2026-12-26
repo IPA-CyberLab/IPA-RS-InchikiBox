@@ -31,7 +31,7 @@ build/inchiki tests/dll/aarch64/client.exe tests/dll/aarch64/math.dll || rc=$?
 printf 'exit=%s\n' "$rc"      # 98
 ```
 
-`build/inchiki` はこのマシン用の静的ELFへのリンクです。単独実行の引数はEXEと、必要なら明示したDLL 1本です。CPU選択はPEヘッダーのMachineで行います。外部サービスへの転送やゲストの再コンパイルはありません。
+`build/inchiki` はこのマシン用の静的ELFへのリンクです。単独実行の引数はEXEと、必要なら明示した同じ ISA の DLL 最大 4 本です。CPU選択はPEヘッダーのMachineで行います。外部サービスへの転送やゲストの再コンパイルはありません。
 
 ### 2 プロセスを同じセッションで実行
 
@@ -204,3 +204,9 @@ build/inchiki --session tests/duplex/x86_64-writer.exe tests/duplex/aarch64-read
 ```
 
 `tests/deskmail` では同一・異種 ISA の全 4 組で、相手のウィンドウを探して日本語を送受信し、描画の順序を照合します。1 組だけを画面出力なしで試す場合は `build/inchiki --session tests/copydata/x86_64.exe tests/copydata/aarch64.exe` を使えます。両プロセスとも無出力で終了コード 0 が期待値です。[実装範囲](docs/design.md#同じデスクトップ内のウィンドウ間通信)
+
+自作 DLL から別の DLL を呼ぶ場合は依存先も引数に含めます。次の例では各スレッドで独立した TLS を使い、`relay.dll` から `ibhelper.dll` を呼びます。`tests/chains` が両 ISA で通知順と終了値を照合します。
+
+```bash
+build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
+```
