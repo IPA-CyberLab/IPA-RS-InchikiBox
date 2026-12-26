@@ -35,3 +35,14 @@ GetVolumePathNameW
 GetDiskFreeSpaceW
 GetDiskFreeSpaceExW
 SetEndOfFile
+GetDriveTypeA
+GetLogicalDriveStringsA
+GetVolumePathNameA
+GetVolumeInformationA
+GetDiskFreeSpaceA
+GetDiskFreeSpaceExA
+GetFinalPathNameByHandleW
+GetFinalPathNameByHandleA
+GetVolumeNameForVolumeMountPointW
+GetVolumePathNamesForVolumeNameW
+QueryDosDeviceW
