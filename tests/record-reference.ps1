@@ -25,7 +25,8 @@ $childProbes = @('childtree','childlife','childtext','childrect','childorder','c
 $viewProbes = @('childlinks','childfocus','childblur','childcapture','childshow','childmove','childdirty','childpaint','childclip','childdraw','childsync')
 $areaProbes = @('areadirty','areapaint','areaclip','areadraw','areasync','areatwin','areamove','arearange','areapiece')
 $bnProbes = @('btnclass','btntypes','btncheck','btnstate','btnclick','btnfocus','btnnotify','btnkey','btnmouse','btnstyle','btnsub','btnradio','btnrange','btntab','btnnext','dlgcheck','dlgnumber','dlgparse')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes
+$stProbes = @('btnmeta','btnkeyx','btncancel','btnspace','btnreenter','btnhit','dlgdigits','dlgspace','dlgextent','dlgroute','statictext','staticmsg','statichit','staticrect','staticnotify')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -80,6 +81,7 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -in $stProbes) { continue }
                 if ($Opt -in $bnProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
