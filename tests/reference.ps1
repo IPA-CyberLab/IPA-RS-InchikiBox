@@ -85,8 +85,12 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                 [Random]::Shared.NextBytes($bytes)
                 $inputPipe = $p.StandardInput.BaseStream
                 $inputPipe.WriteByte($bytes[0])
+                # Drain the single-byte buffer before using the bulk async
+                # path on this non-seekable pipe.
+                $inputPipe.Flush()
                 $write = $inputPipe.WriteAsync($bytes, 1, $bytes.Length - 1)
                 if (!$write.Wait(5000)) { throw 'bulk input timeout' }
+                $inputPipe.Flush()
                 $inputPipe.Close()
                 if (!$p.WaitForExit(5000) -or !$read.Wait(5000)) { throw 'bulk output timeout' }
                 $received = $memory.ToArray()
