@@ -7,6 +7,8 @@ static MemoryFile *find_disk(const Name *name) {
     return 0;
 }
 static int disk_denies(MemoryFile *file, unsigned right) {
+    if ((!right || (right & 4)) && mapped_file(file, 0))
+        return 1;
     if (file->image_owner && (!right || (right & 6)))
         return 1;
     for (unsigned p = 0; p < Clients; p++)
@@ -33,7 +35,7 @@ static u32 pin_image(unsigned owner) {
     MemoryFile *f = find_disk(&approved.name);
     if (!f || f->pending)
         return 2;
-    if (f->image_owner || disk_denies(f, 1))
+    if (f->image_owner || disk_denies(f, 1) || mapped_file(f, 1))
         return 32;
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned i = 0; i < opens[p]; i++) {
@@ -77,6 +79,9 @@ static void remove_disk(MemoryFile *file) {
     MemoryFile *last = files + (--file_count);
     if (file != last) {
         *file = *last;
+        for (unsigned i = 0; i < sizeof sections / sizeof *sections; i++)
+            if (sections[i].file == last)
+                sections[i].file = file;
         for (unsigned p = 0; p < Clients; p++)
             for (unsigned j = 0; j < opens[p]; j++) {
                 Handle *h = &handles[p][j];
@@ -181,6 +186,8 @@ static u32 disk_seek(Handle *h, Message *m) {
     } else {
         if (!(h->rights & 2))
             return 5;
+        if (mapped_file(f, 0))
+            return 1224;
         if (*h->cursor > FileBytes)
             return 112;
         result = *h->cursor;

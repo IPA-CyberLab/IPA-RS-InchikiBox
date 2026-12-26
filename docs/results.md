@@ -216,3 +216,11 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### EXE と DLL のメモリ情報
 
 [9f16430 の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946951725) と手元の両 ISA で [試験 EXE](../tests/dll/REGIONS.sha256) と [既存の math.dll](../tests/dll/SHA256SUMS) を使用。EXE ヘッダー、関数、定数、データ、DLL ヘッダー、DLL 関数、スタック、ヒープの順に、初期保護と現在の保護は `128 2 / 128 32 / 128 2 / 128 4 / 128 2 / 128 32 / 4 4 / 4 4` で一致した。両 ISA とも終了 0。手元で止まった x64 の PUNPCKLQDQ と ARM64 の BFI は命令単体の再現試験を追加した。再現は `tests/regions`。
+
+[6ed38eb の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51947433927) では両 Linux と両 Windows の 16 値も一致。手元の同じコミットと合わせて 316 件、画面操作 30 件と OCI の照合も通過した。
+
+### 2 プロセスでファイルを変更して再起動
+
+[初回の Windows 記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51947652457) は両プロセス終了 0 の後に参照試験側のファイル照合で失敗した。ファイル名は「共同作業.bin」、[作成済みの PE](../tests/diskview/SHA256SUMS) が本文に出すのは U+5171 U+5408 と U+4F5C U+696D。試験側が本文の 2 文字目をファイル名と同じ「同」U+540C と誤っていた。PE は変更せず各プロセスが書いた 2 文字ずつを別々に照合するよう訂正した。
+
+手元では `tests/diskviews` を 10 回反復。各回で同時に 4 組を起動し、1 回目は AB、プロセス順を交換した 2 回目は CD。各回で永続領域の最新世代を選びファイル名、長さ、本文、最終 4 バイトを照合した。別セッションにはそれぞれ別の永続領域を渡した。実際の顧客認可は未検証。

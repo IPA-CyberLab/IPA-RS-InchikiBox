@@ -81,6 +81,7 @@ enum {
     FindSection,
     MapSection,
     UnmapSection,
+    FlushSection,
     AcquireView,
     FinishView,
     ClipOpen,
@@ -122,7 +123,7 @@ typedef struct {
 typedef struct {
     Name name;
     u8 bytes[FileBytes];
-    u32 length, pending, image_owner;
+    u32 length, pending, image_owner, revision;
 } MemoryFile;
 typedef struct {
     Name name;
@@ -133,6 +134,7 @@ typedef struct {
 typedef struct {
     Name name;
     u32 size, protection, refs, handles, revision;
+    MemoryFile *file;
     u8 bytes[FileBytes];
 } Section;
 typedef struct {
@@ -224,7 +226,7 @@ static void release(Handle *o) {
     if (o->section) {
         if (!--o->section->handles)
             o->section->name.ch[0] = 0;
-        o->section->refs--;
+        drop_section(o->section);
     }
     o->section = 0;
     o->completion = 0;
@@ -267,6 +269,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         return 32;
     if (exists && mode == 1)
         return 80;
+    if (exists && !(share & 2) && mapped_file(f, 1))
+        return 32;
     // Both directions must pass before any side effect, including truncation.
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned j = 0; j < opens[p]; j++) {
@@ -281,6 +285,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         state_dirty = 1;
     }
     if (mode == 2 || mode == 5) {
+        if (mapped_file(f, 0))
+            return 1224;
         f->length = 0;
         state_dirty = 1;
     }
@@ -294,6 +300,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
 static void object_open(unsigned owner, Message *msg) {
     Name name = {0};
     int disk = msg->op == OpenDisk;
+    u64 backing = msg->value;
     msg->value = disk ? ~0ul : 0;
     u32 err = 0;
     if (msg->inherit > 1)
@@ -309,7 +316,7 @@ static void object_open(unsigned owner, Message *msg) {
             if (!err)
                 o->cursor = &positions[owner][opens[owner]];
         } else if (msg->op == CreateSection || msg->op == FindSection)
-            err = open_section(o, &name, msg);
+            err = open_section(owner, o, &name, msg, backing);
         else if (find_section(&name))
             err = 6;
         else
@@ -354,6 +361,7 @@ static void disk_io(Handle *o, Message *msg) {
             f->bytes[pos + i] = msg->data[i];
         if (pos + n > f->length)
             f->length = pos + n;
+        f->revision++;
         state_dirty = 1;
     }
     *o->cursor += n;
@@ -413,7 +421,7 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (pipe_request(owner, msg))
         return;
-    if (msg->op == MapSection || msg->op == UnmapSection) {
+    if (msg->op == MapSection || msg->op == UnmapSection || msg->op == FlushSection) {
         section_mapping(owner, msg);
         return;
     }

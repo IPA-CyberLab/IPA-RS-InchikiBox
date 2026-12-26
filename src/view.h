@@ -99,8 +99,9 @@ static void copy_buffer(u64 addr, u8 *bytes, u32 n, int mode) {
 static u64 section_api(unsigned id, const u64 *a) {
     Message m = {0};
     if (id == ApiCreateFileMappingW) {
-        if (a[0] != ~0ul)
-            fail("unsupported mapping file", a[0]);
+        if (!a[0])
+            return error(6);
+        m.value = a[0] == ~0ul ? 0 : a[0];
         if (!default_security(a[1], &m.inherit))
             return 0;
         if ((u32)a[3] || (u32)a[4] > FileBytes)
@@ -138,6 +139,19 @@ static u64 section_api(unsigned id, const u64 *a) {
             fail("invalid mapped view", slot);
         mappings[slot - 1] = (GuestView){m.a, m.b};
         return VIEW_BASE + (slot - 1) * ViewStep;
+    }
+    if (id == ApiFlushViewOfFile) {
+        u64 off = a[0] - VIEW_BASE;
+        if (off >= VIEW_SPAN)
+            return error(487);
+        unsigned start = off % ViewStep, length = mappings[off / ViewStep].length;
+        if (start >= length || a[1] > length - start)
+            return error(487);
+        m.op = FlushSection;
+        m.value = off / ViewStep + 1;
+        m.a = start;
+        m.b = a[1];
+        return rpc(&m);
     }
     if (id == ApiUnmapViewOfFile) {
         u64 off = a[0] - VIEW_BASE;

@@ -5,6 +5,18 @@ typedef struct {
     unsigned length, rights;
 } BrokerView;
 static Section sections[8];
+static int mapped_file(const MemoryFile *f, int writable) {
+    for (unsigned i = 0; i < sizeof sections / sizeof *sections; i++) {
+        const Section *s = &sections[i];
+        if (s->refs && s->file == f && (!writable || s->protection == 4))
+            return 1;
+    }
+    return 0;
+}
+static void drop_section(Section *s) {
+    if (!--s->refs)
+        s->file = 0;
+}
 static BrokerView views[Clients][ViewCount];
 static struct {
     unsigned owner, slot, start, length;
@@ -22,11 +34,21 @@ static u32 section_rights(u32 flags) {
         return 6;
     return flags == 2 || flags == 4 || flags == 6 ? flags : 0;
 }
-static u32 open_section(Handle *h, const Name *name, Message *m) {
+static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m, u64 backing) {
     int create = m->op == CreateSection;
+    MemoryFile *file = 0;
     if (create) {
-        if ((m->a != 2 && m->a != 4) || !m->b || m->b > FileBytes)
+        if ((m->a != 2 && m->a != 4) || (!backing && !m->b) || m->b > FileBytes)
             return 87;
+        if (backing) {
+            Handle *source = lookup(owner, backing);
+            if (!source || !source->file)
+                return 6;
+            file = source->file;
+            if (file->pending || !(source->rights & 1) ||
+                (m->a == 4 && (!(source->rights & 2) || file->image_owner)))
+                return 5;
+        }
     } else if (!name->ch[0] || !section_rights(m->a))
         return 87;
     for (unsigned i = 0; name->ch[0] && i < SyncCount; i++)
@@ -43,7 +65,22 @@ static u32 open_section(Handle *h, const Name *name, Message *m) {
             }
         if (!section)
             return 8;
-        *section = (Section){.name = *name, .size = m->b, .protection = m->a};
+        unsigned bytes = m->b;
+        if (file) {
+            if (!bytes)
+                bytes = file->length;
+            if (!bytes)
+                return 1006;
+            if (bytes > file->length) {
+                if (m->a != 4)
+                    return 5;
+                memset(file->bytes + file->length, 0, bytes - file->length);
+                file->length = bytes;
+                file->revision++;
+                state_dirty = 1;
+            }
+        }
+        *section = (Section){.name = *name, .size = bytes, .protection = m->a, .file = file};
         m->error = 0;
     } else if (create)
         m->error = 183;
@@ -55,7 +92,7 @@ static u32 open_section(Handle *h, const Name *name, Message *m) {
 }
 static void release_view(BrokerView *v) {
     if (v->section) {
-        v->section->refs--;
+        drop_section(v->section);
         *v = (BrokerView){0};
     }
 }
@@ -68,6 +105,18 @@ static void close_views(unsigned owner) {
 static void section_mapping(unsigned owner, Message *m) {
     u64 id = m->value;
     m->value = m->n = 0;
+    if (m->op == FlushSection) {
+        BrokerView *view = id && id <= ViewCount ? &views[owner][id - 1] : 0;
+        if (!view || !view->section || m->a >= view->length || m->b > view->length - m->a)
+            m->error = 487;
+        else {
+            // Stores already reach the broker on instruction retirement.
+            // Mark file-backed views for the broker's synchronous state save.
+            m->c = !!view->section->file;
+            m->value = 1;
+        }
+        return;
+    }
     if (m->op == UnmapSection) {
         if (!id || id > ViewCount || !views[owner][id - 1].section)
             m->error = 487;
@@ -119,8 +168,9 @@ static int acquire_view(unsigned owner, Message *m, u64 deadline) {
     grant.start = m->a;
     grant.length = m->n;
     grant.deadline = deadline;
-    memcpy(m->data, v->section->bytes + m->a, m->n);
-    m->a = v->section->revision;
+    MemoryFile *f = v->section->file;
+    memcpy(m->data, (f ? f->bytes : v->section->bytes) + m->a, m->n);
+    m->a = f ? f->revision : v->section->revision;
     return 1;
 }
 static int finish_view(unsigned owner, Message *m) {
@@ -131,8 +181,15 @@ static int finish_view(unsigned owner, Message *m) {
     if (m->n) {
         if (!(v->rights & 2))
             return 0;
-        memcpy(v->section->bytes + grant.start + m->a, m->data, m->n);
-        v->section->revision++;
+        MemoryFile *f = v->section->file;
+        if (f && (f->image_owner || f->pending || f->length < v->length))
+            return 0;
+        memcpy((f ? f->bytes : v->section->bytes) + grant.start + m->a, m->data, m->n);
+        if (f) {
+            f->revision++;
+            state_dirty = 1;
+        } else
+            v->section->revision++;
     }
     grant.owner = 0;
     m->n = 0;

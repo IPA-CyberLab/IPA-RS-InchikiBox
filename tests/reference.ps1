@@ -94,7 +94,8 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                         if ($opt -eq 'diskview') {
                             $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '共同作業.bin'))
                             if ($bytes.Length -ne 4096 -or [BitConverter]::ToUInt32($bytes,0) -ne $visit -or
-                                [Text.Encoding]::Unicode.GetString($bytes,4,8) -cne '共同作業' -or
+                                [Text.Encoding]::Unicode.GetString($bytes,4,4) -cne '共合' -or
+                            [Text.Encoding]::Unicode.GetString($bytes,8,4) -cne '作業' -or
                                 [BitConverter]::ToUInt32($bytes,4092) -ne (0x50c0de00 + $visit)) {
                                 throw "file mapping round $visit"
                             }

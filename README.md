@@ -156,6 +156,8 @@ build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe t
 出力 `CDRIPSX` は制御側の開始、ディスパッチャー起動、実行準備、照会、停止要求、停止完了、ディスパッチャー終了の順を示します。[サービス試験](tests/services) はこの Linux セッションだけで実行します。実 Windows のサービス管理やホストの設定には接続しません。
 
 `tests/abandon` と `tests/abandon sharing` はそれぞれ、所有者終了後のミューテックス取得、名前付き共有メモリを使う 2 プロセスの協調動作を検査します。同じ名前を使うゲストの組み合わせ 4 通りを並列に起動します。1 組を再現する場合は `build/inchiki --session tests/sharing/{x86_64,aarch64}.exe` で、共有変数が 128 になったことを PE が検査して `AB`、終了コード 0 を返します。
+`tests/diskviews` では同じ仮想ファイルを別々のプロセスでメモリに割り当て、データの変更と保存、再起動後の再読込を検査します。
+
 
 ### PE から子プロセスを起動する
 

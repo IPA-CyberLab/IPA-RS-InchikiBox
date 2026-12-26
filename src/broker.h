@@ -349,6 +349,7 @@ static void handle_request(unsigned i) {
     if (m->op >= OpenDisk) {
         object_request(i, m);
         if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
+            (m->op == FlushSection && m->value && m->c) ||
             ((m->op >= DeleteDisk && m->op <= CopyDisk) && m->value) ||
             ((m->op == CloseKey || m->op == FlushKey) && !m->value))
             state_save();

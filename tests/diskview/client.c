@@ -65,7 +65,7 @@ void start(void) {
                                 p[1023] == 0x50c0de01),
               11);
         p[0] = previous + 1;
-        p[1] = 0x54085171; // 共同 in UTF-16LE
+        p[1] = 0x54085171; // U+5171 共 and U+5408 合, distinct from 同 in the filename
         p[2] = 0;
         p[1023] = 0;
         emit(previous ? 'C' : 'A');

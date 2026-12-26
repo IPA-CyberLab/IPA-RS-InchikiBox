@@ -26,6 +26,7 @@ for guest in x86_64 aarch64; do
     [[ $result == 5 ]]
 done
 timeout 20 tests/abandon sharing
+timeout 30 tests/diskviews
 timeout 45 tests/processes
 timeout 60 tests/redirected
 timeout 60 tests/redirected filechild

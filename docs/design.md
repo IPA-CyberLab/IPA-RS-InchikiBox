@@ -172,11 +172,11 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 [MapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile)、
 [UnmapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-unmapviewoffile)、
 [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。
-ページファイル相当の領域をセッションごとに最大 8 個持ち、各プロセスが同時に開けるビューは 8 個。命名規則はイベントと共通。ハンドルとビューで参照数を別々に増減し、最終解放後に再作成した記憶域をゼロにする。
+ページファイル相当の領域とファイルを基にした領域を合わせてセッションごとに最大 8 個持ち、各プロセスが同時に開けるビューは 8 個。命名規則はイベントと共通。ハンドルとビューで参照数を別々に増減し、最終解放後に再作成した記憶域をゼロにする。
 
 仲介プロセスだけが内容を保持し、各命令は先頭アクセスから最大 32 バイトを取得する。書き戻せる範囲とアクセス元を仲介側でも検査する。他の共有メモリ命令は完了まで保留する。x64 の LOCK 操作中に他方が割り込むことを防ぎ、ARM64 は LDAXR 以降の同じセクションへの書き込みを世代番号で検出して STLXR を失敗させる。監視範囲はページ全体。異常終了時には保留を解き、2 秒以内に完了しない場合にはセッションを停止する。Linux の共有メモリやホストページの実行権限は渡さない。
 
-1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、ディスクのマップ、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
+1 領域は 1〜4,096 バイト、オフセット 0、読み取り専用または読み書き。ページの端数は要求範囲外を拒否する。命令以外では ReadFile・WriteFile のデータバッファを分割して転送し、待機中は占有しない。任意の API 引数、複数ページ、実行権、コピーオンライト、セキュリティ記述子は未対応。競合の再現は [tests/mapping.c](../tests/mapping.c)、同時利用は [tests/sections](../tests/sections) を参照。
 
 [オブジェクトの寿命](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/life-cycle-of-an-object) の一時オブジェクトの規則に合わせ、開いたハンドル数と総参照数を区別した。ハンドルがなくなれば名前を外し、同名のオブジェクトを再作成できる。古いビューは以前のページを参照し続ける。元の PE はハンドルを先に閉じるため、単独起動で手順 5 の終了コードを照合する。2 プロセス用には同じ自作ソースに `-DHOLD_NAME` を指定し、相手の処理終了までハンドルを保持する [別設定](../tests/sharing) を使う。両設定を混ぜずに各 ISA の SHA-256 を固定した。
 
@@ -264,3 +264,11 @@ ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Referen
 スタック、TEB・PEB の領域、ヒープの固定領域、予約とコミットは MEM_PRIVATE。ブローカー経由の共有ページは MEM_MAPPED。空き範囲の終端は次の割り当てまたは仮想上限。試作の上限は両 ISA で 128 TiB から 64 KiB を除いた値とした。これはゲスト側のモデルで、ARM64 の正確な上限、非 LARGE_ADDRESS_AWARE、システム DLL のメモリ配置は未対応。空き範囲すべてを予約できるわけではない。ヒープ内の解放済みブロックや共有ビュー外への実アクセスは引き続き拒否する。
 
 [Intel SDM 版 093 Vol.2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の SSE と SSE2 で XMM の展開、並べ替え、各要素最上位ビットの抽出を実装した。A64 は [LLVM 18.1.3 の命令定義](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/lib/Target/AArch64/AArch64InstrInfo.td#L2339) と手元の llvm-mc 出力で BFM、SBFM、UBFM の符号化を照合。32・64 ビットの合法な即値計 15,360 組を、異なる計算法の [単体試験](../tests/bits.c) と照合する。
+
+### 仮想ファイルのマッピング
+
+2026-12-26 に [CreateFileMappingW](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw)、[MapViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-mapviewoffile)、[FlushViewOfFile](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-flushviewoffile) を確認した。ファイルを指定すると、同じ仮想ファイルを基にした別々のセクションもデータと書き込み世代を共有する。読み取りには元ファイルの読み取り権限、読み書きには両方を要求する。最大長 0 は元の長さ、空ファイルで最大長も 0 ならエラー 1006。拡張には書き込み可能なセクションが必要で、上限は 4096 バイト。拡張部分はこのボリュームではゼロで初期化する。
+
+[SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) と切り詰めての再オープンはマッピングが残っていれば拒否する。ファイルとマッピングのハンドルを閉じても、最後のビューの解放まで元データを保持する。仲介側はファイルの削除に伴う管理表の詰め直し時にも参照先を更新し、インストール済み PE の実行を許可する前に書き込み可能なマッピングの有無を検査する。
+
+FlushViewOfFile は呼出元のビューと範囲を仲介側で検査する。書き込みは命令完了時に仲介側へ反映し、永続領域を指定した場合はフラッシュ時に変更済みのスナップショットを同期する。Windows での永続化試験は FlushFileBuffers と併用する。更新時刻、キャッシュと通常の入出力の順序、ネットワークファイル、大きなファイル、削除共有を含む名前変更は未検証。マッピング中の削除と改名は保守的に拒否する。
