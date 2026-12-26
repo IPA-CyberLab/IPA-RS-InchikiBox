@@ -2,9 +2,12 @@
 # Produce immutable CRT-free Windows UI fixtures, once per target.
 set -euo pipefail
 tools/toolchain
+missing=0
 for suite in "$@"; do
+    defs=classes
     case "$suite" in
         classes|classinfo|classsize|classbytes|classargs|classresize|classexchange|wndextra|subclass|wincreate|classnames) ;;
+        childtree|childlife|childtext|childrect|childorder|childenum|childqueue|childlocate|childprop|childabort|childmake) defs=childtree ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -17,11 +20,17 @@ for suite in "$@"; do
         m=i386:x86-64
         if [[ $arch == aarch64 ]]; then m=arm64; fi
         for dll in kernel32 user32; do
-            llvm-dlltool -m "$m" -d "tests/classes/$dll.def" -l "$out-$dll.lib"
+            llvm-dlltool -m "$m" -d "tests/$defs/$dll.def" -l "$out-$dll.lib"
         done
         lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
             "$out.obj" "$out-kernel32.lib" "$out-user32.lib"
     done
     (cd "$dest" && sha256sum *.exe >SHA256SUMS)
-    cmp "tests/$suite/SHA256SUMS" "$dest/SHA256SUMS"
+    if [[ -f tests/$suite/SHA256SUMS ]]; then
+        cmp "tests/$suite/SHA256SUMS" "$dest/SHA256SUMS"
+    else
+        printf 'Initial fixture needs review: %s\n' "$dest" >&2
+        missing=1
+    fi
 done
+exit "$missing"
