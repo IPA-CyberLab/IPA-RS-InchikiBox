@@ -3,6 +3,7 @@
 enum {
     StreamCall,
     NativeIoCall,
+    NativeTextCall,
     NativeSyncCall,
     NativeMemoryCall,
     NativeViewCall,
@@ -42,18 +43,18 @@ enum {
     DriverCall
 };
 enum {
-#define SERVICE(name, module, count, group) Api##name,
+#define SERVICE_AS(id, name, module, count, group) Api##id,
 #include "services.def"
-#undef SERVICE
+#undef SERVICE_AS
     ApiCount
 };
 static const struct {
     const char *name;
     unsigned module, arity, group;
 } services[] = {
-#define SERVICE(name, module, count, group) {#name, module, count, group},
+#define SERVICE_AS(id, name, module, count, group) {#name, module, count, group},
 #include "services.def"
-#undef SERVICE
+#undef SERVICE_AS
 };
 // Keep interpreter return tokens outside the entire import address range.
 // Neither range has a host-backed executable mapping.
@@ -65,6 +66,7 @@ enum { GateStride = 16, GateSlots = 65536 };
 #define ONCE_RETURN (DISPATCH_GATE + GateStride)
 #define LANGUAGE_GATE (ONCE_RETURN + GateStride)
 _Static_assert((unsigned)ApiCount <= GateSlots, "service and callback ranges overlap");
-#define SERVICE(name, module, count, group) _Static_assert(count <= 13, "too many arguments");
+#define SERVICE_AS(id, name, module, count, group)                                                 \
+    _Static_assert(count <= 13, "too many arguments");
 #include "services.def"
-#undef SERVICE
+#undef SERVICE_AS

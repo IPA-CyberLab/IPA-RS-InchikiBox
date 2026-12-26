@@ -36,3 +36,8 @@ observe verlayout 96
 observe placement 96
 observe windowstate 96
 observe focus 96
+observe rtlstrings 96
+observe rtlcodes 96
+observe rtlnums 96
+observe rtlutf 96
+observe rtlbad 96

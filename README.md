@@ -291,3 +291,7 @@ tests/runtime-libs
 ### PE の中の日本語を取り出す
 
 `tools/host && tests/native-entrypoints && tests/negative` で、[同じ 7 件のリソースを持つ PE](tests/resources) を検査します。数値と名前での検索、言語別の取得、文字列の切り詰め、列挙の中断、壊れたテーブルを扱います。[実装範囲](docs/design.md#pe-に含まれるリソース)
+
+### NT の文字列と日本語の変換
+
+`tools/host && tests/native-entrypoints` で NTDLL の文字列と整数、UTF-8 の変換を含む試験を実行します。`for cpu in x86_64 aarch64; do build/inchiki "tests/rtljp/$cpu.exe"; done` で日本語 CP932 を使った割り当てと解放を確認できます。[変換の対象](docs/design.md#nt-の文字列と数値変換) と [比較の結果](docs/results.md#nt-文字列整数utf-8-と日本語)

@@ -41,6 +41,7 @@ API U RtlIntegerToUnicodeString(U, U, String *);
 API U RtlCharToInteger(const char *, U, U *);
 API U RtlUnicodeToUTF8N(B *, U, U *, const W *, U);
 API U RtlUTF8ToUnicodeN(W *, U, U *, const B *, U);
+#ifndef RTL_SELF
 static U output[96], used;
 static void note(U value) {
     if (used >= 95)
@@ -58,3 +59,4 @@ static __declspec(noreturn) void finish(void) {
                     ? 0
                     : 97);
 }
+#endif

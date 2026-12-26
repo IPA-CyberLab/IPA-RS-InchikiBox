@@ -10,7 +10,7 @@ enum {
     VirtualPages = 512,
     VirtualBytes = VirtualPages * Page
 };
-enum { PlainHeap, GlobalFixed, GlobalMovable, EnvironmentCopy };
+enum { PlainHeap, GlobalFixed, GlobalMovable, EnvironmentCopy, RtlWideBuffer, RtlByteBuffer };
 typedef struct {
     u64 handle;
     u32 offset, size, span;

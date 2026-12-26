@@ -5,3 +5,4 @@ WriteFile
 ExitProcess
 GetLastError
 SetLastError
+GetACP

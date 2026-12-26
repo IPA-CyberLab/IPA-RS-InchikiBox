@@ -133,6 +133,9 @@ static void gateway(void) {
     case LocalSyncCall:
         reg[0] = local_sync_api(id, a);
         break;
+    case NativeTextCall:
+        reg[0] = rtl_api(id, a);
+        break;
     case DriverCall:
         reg[0] = driver_api(id, a);
         break;

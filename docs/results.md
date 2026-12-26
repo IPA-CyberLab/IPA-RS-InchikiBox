@@ -525,3 +525,10 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### クリックによる切替
 
 [自作 PE](../tests/mousefocus/client.c) で `MA_NOACTIVATEANDEAT`、`MA_NOACTIVATE`、`MA_ACTIVATEANDEAT`、`MA_ACTIVATE` の順に応答し、前面、フォーカス、押下と解放の数を検査した。フォーカスを外した状態の A がシステム文字になり、戻した後の B が通常キーになることも確認した。[tests/mouse-activation](../tests/mouse-activation) はゲスト自身が描く画素を待って次の入力を送る。手元で起動順 2 種類を 5 回ずつ完走。実マウスや日本語版参照機の試験は未実施。
+
+### NT 文字列、整数、UTF-8 と日本語
+
+[6070428 の Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51992651100) と [77fda9f の不正列の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51993051866) で Windows Server 2025 x64 26100.34034 と Windows 11 ARM64 26200.10251 の英語環境から同じ記録を取得。[長さと比較](../tests/rtlstrings)、[数値](../tests/rtlnums)、[バッファ](../tests/rtlcodes)、[UTF 変換](../tests/rtlutf)、[不正列 23 例](../tests/rtlbad) の結果は、手元の Linux x86-64 環境で両 PE とも全ワードが一致した。
+
+- `ED A0 80` では最初の 2 バイトで置換 1 個、最後の 1 バイトで置換 1 個。範囲外の続きバイトを別々に置換していた初回の差を修正。出力が足りないときは UTF-16 の上位サロゲートだけが入る例と、UTF-8 の文字の途中で書き込まない例を分けて検査する。
+- [CP932 専用](../tests/rtljp) は「日本語」、半角「ｦ」、途中の NUL と ASCII の往復と解放を 540 回繰り返す。手元で両 PE の終了コード 0。指定の日本語版 Windows 11 では未検証。英語環境ではこの試験をスキップする。
