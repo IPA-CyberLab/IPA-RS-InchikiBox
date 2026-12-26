@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/calendar && sha256sum -c SHA256SUMS)
+cut -f1 tests/calendar/records.tsv >build/calendar.expected
+[[ $(wc -l <build/calendar.expected) == 45 ]]
+for guest in x86_64 aarch64; do
+    timeout 8 build/inchiki "tests/calendar/$guest.exe" >"build/calendar-$guest.txt"
+    cmp build/calendar.expected "build/calendar-$guest.txt"
+    echo "$guest Japanese date and time records matched"
+done

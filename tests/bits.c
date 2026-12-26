@@ -59,6 +59,28 @@ void boot(void) {
     exe.bytes = code;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
+    zero = carry = 1;
+    reg[1] = 0x12348000007ful;
+    one(0xc9634c, 3); // movsxd r9,ecx in calendar
+    CHECK(reg[9] == 0xffffffff8000007ful && carry && zero);
+    reg[1] = 0xffffffff7ffffffful;
+    one(0xc9634c, 3);
+    CHECK(reg[9] == 0x7ffffffful);
+    reg[0] = 0x12348040;
+    one(0xccbe0f, 3); // movsx ecx,ah
+    CHECK(reg[1] == 0xffffff80u);
+    one(0xc8bf0f48, 4); // movsx rcx,ax
+    CHECK(reg[1] == 0xffffffffffff8040ul);
+    one(0xc8b60f66, 4); // movzx cx,al
+    CHECK(reg[1] == 0xffffffffffff0040ul);
+    one(0xccbe0f66, 4);
+    CHECK(reg[1] == 0xffffffffffffff80ul);
+    reg[3] = 0x12345678abcd9000ul;
+    one(0x001abb66, 4); // mov bx,26
+    CHECK(reg[3] == 0x12345678abcd001aul && carry && zero);
+    reg[11] = ~0ul;
+    one(0x0080bb4166ul, 5); // mov r11w,128
+    CHECK(reg[11] == 0xffffffffffff0080ul);
     reg[1] = 0xabcd1234567890fful;
     carry = 1;
     one(0x7fb1, 2); // mov cl,0x7f

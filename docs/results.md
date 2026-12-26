@@ -224,3 +224,11 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [初回の Windows 記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51947652457) は両プロセス終了 0 の後に参照試験側のファイル照合で失敗した。ファイル名は「共同作業.bin」、[作成済みの PE](../tests/diskview/SHA256SUMS) が本文に出すのは U+5171 U+5408 と U+4F5C U+696D。試験側が本文の 2 文字目をファイル名と同じ「同」U+540C と誤っていた。PE は変更せず各プロセスが書いた 2 文字ずつを別々に照合するよう訂正した。
 
 手元では `tests/diskviews` を 10 回反復。各回で同時に 4 組を起動し、1 回目は AB、プロセス順を交換した 2 回目は CD。各回で永続領域の最新世代を選びファイル名、長さ、本文、最終 4 バイトを照合した。別セッションにはそれぞれ別の永続領域を渡した。実際の顧客認可は未検証。
+
+[af395fb の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51948002656) でファイルマッピングは両 Windows と両 Linux で成功。Windows の観測順は x64 で BA、CD、ARM64 で AB、CD。Windows の順序は起動したプロセスの並びである。Linux は標準出力に届いた順。手元との照合は 104 組と両 OCI で一致。
+
+### 日本語の暦と時刻
+
+[862a4fd の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51948252177) で明示した ja-JP の [45 項目](../tests/calendar/records.tsv) は両 ISA で一致した。手元では ARM64 版と、MOVSXD と 16 ビット即値 MOV の未対応を修正した x64 版が両方とも一致。再現は `tests/japanese`。出力は UTF-8 の 1 行 1 項目で、先頭が ! の行は最終エラーの 4 桁表記。曜日、うるう年、元年表記、時刻部分の無視、不正な日付も含む。
+
+最初の観測用 [calendar](../tests/calendar/client.c) では [LocalFileTimeToFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-localfiletimetofiletime) に同一アドレスを渡した。両補助環境で動作したものの、公開仕様では別々の領域を要求する。[独立した試験](../tests/timezone/client.c) では別の領域を使用し、同じ UTC 時刻が時差により令和元年または平成 31 年になることを検査する。手元で両 PE とも終了 0。[単体試験](../tests/dates.c) は 1601 年から 30827 年の最終日まで全 10,674,942 日の日付・曜日と 23 時 59 分 59 秒 999 ミリ秒への変換を検査した。

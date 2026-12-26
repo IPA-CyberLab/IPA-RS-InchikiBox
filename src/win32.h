@@ -113,8 +113,11 @@ static void gateway(void) {
         reg[0] = result;
         break;
     }
+    case CalendarCall:
+        reg[0] = calendar_api(id, a);
+        break;
     case ClockCall:
-        reg[0] = clock_api(id, a[0]);
+        reg[0] = clock_api(id, a);
         break;
     case ExceptionCall:
         if (id == ApiRaiseException) {

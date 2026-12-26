@@ -62,6 +62,12 @@ static void protect(void) {
     reg[3] = boundary - 2;
     trap(0x0389, 2, 1, boundary);
     CHECK(load(boundary - 2, 2) == 0);
+    trap(0x036348, 3, 0, boundary); // movsxd rax,dword ptr [rbx]
+    CHECK(reg[0] == 0x9911);
+    reg[3] = boundary - 4;
+    save(boundary - 4, 4, 0x80000002);
+    one(0x0b634c, 3); // movsxd r9,dword ptr [rbx]
+    CHECK(reg[9] == 0xffffffff80000002ul);
     virtual_pages[1].protect = 2;
     reg[3] = boundary;
     zero = carry = overflow = 1;

@@ -17,6 +17,7 @@ enum {
     UnwindCall,
     ExceptionCall,
     ClockCall,
+    CalendarCall,
     DiskCall,
     PipeCall,
     SectionCall,

@@ -11,6 +11,7 @@
 #include "view.h"
 #include "files.h"
 #include "clock.h"
+#include "calendar.h"
 #include "regapi.h"
 #include "clipapi.h"
 #include "flags.h"

@@ -228,8 +228,8 @@ static void step_x64(void) {
         fail("unsupported x64 REP opcode", op);
     if (!locked && !gs && (word || rep) && op == 0x0f) {
         unsigned second = FETCH(1);
-        if (word && second == 0xaf)
-            op = 0x1af;
+        if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
+            op = 0x100 + second;
         else {
             sse(second, word ? 0x66 : 0xf3, rex);
             return;
@@ -240,7 +240,8 @@ static void step_x64(void) {
     if (word && (rex & 8 ||
                  (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 && op != 0x8b &&
                   op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 && op != 0xd3 &&
-                  op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 && op != 0x99)))
+                  op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 && op != 0x99 &&
+                  op != 0x1be && op != 0x1b6 && op != 0x63 && (op < 0xb8 || op > 0xbf))))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -269,7 +270,7 @@ static void step_x64(void) {
         return;
     }
     if (op >= 0xb8 && op <= 0xbf) {
-        reg[id] = FETCH(w);
+        setreg(id, w, FETCH(w));
         return;
     }
     if (op == 0xc3) {
@@ -348,6 +349,9 @@ static void step_x64(void) {
         case 0x1c1:
         case 0x1b6:
         case 0x1b7:
+        case 0x1be:
+        case 0x1bf:
+        case 0x63:
             break;
         default:
             fail("unsupported x64 instruction", op);
@@ -371,7 +375,7 @@ static void step_x64(void) {
     if ((direct && !(op & 1)) || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
         op == 0xc6 || op == 0xd0 || op == 0xd2 || op == 0xc0 || op == 0xfe || op == 0xf6 || setcc)
         w = 1;
-    if ((w == 1 || op == 0x1b6) && !dst.memory)
+    if ((w == 1 || op == 0x1b6 || op == 0x1be) && !dst.memory)
         dst.id = byte_reg(dst.id, rex);
     if ((direct && !(op & 1)) || op == 0x84 || op == 0x88 || op == 0x8a)
         src = byte_reg(src, rex);
@@ -401,7 +405,13 @@ static void step_x64(void) {
         setreg(src, w, dst.addr);
         return;
     }
-    unsigned width = op == 0x1b6 ? 1 : op == 0x1b7 ? 2 : w;
+    unsigned width = w;
+    if (op == 0x1b6 || op == 0x1be)
+        width = 1;
+    if (op == 0x1b7 || op == 0x1bf)
+        width = 2;
+    if (op == 0x63 && w == 8)
+        width = 4;
     u64 lhs;
     if (dst.memory) {
         // Preflight both accesses for an RMW before it mutates flags, a
@@ -474,6 +484,10 @@ static void step_x64(void) {
     }
     if (op == 0xff && ext == 4) {
         pc = lhs;
+        return;
+    }
+    if (op == 0x63 || op == 0x1be || op == 0x1bf) {
+        setreg(src, w, sext(lhs, width * 8));
         return;
     }
     if (op == 0x8b || op == 0x8a || op == 0x1b6 || op == 0x1b7) {
