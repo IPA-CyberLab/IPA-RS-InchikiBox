@@ -1,0 +1,65 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/installer && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+invoke() {
+    local expected=$1 code=0
+    shift
+    timeout 8 build/inchiki --state "$volume" "$@" >"$volume.out" 2>"$volume.err" || code=$?
+    if [[ $code != "$expected" || -s $volume.out ]]; then
+        echo "installer $* expected=$expected got=$code" >&2
+        cat "$volume.err" >&2
+        exit 1
+    fi
+    if [[ $code == 255 ]]; then
+        grep -Fq 'installed PE unavailable or not approved' "$volume.err"
+    else
+        [[ ! -s $volume.err ]]
+    fi
+}
+verify_payload() {
+    # Inspect the newest slot independently. Exactly one UTF-16 filename
+    # and the unmodified viewer are expected in the flat file table.
+    local slot=0 start length a b
+    a=$(od -An -j8 -N8 -tu8 "$volume")
+    b=$(od -An -j131080 -N8 -tu8 "$volume")
+    if (( b > a )); then slot=131072; fi
+    (( $(od -An -j$((slot+24)) -N4 -tu4 "$volume") == 1 ))
+    start=$(od -An -j$((slot+32)) -N2 -tu2 "$volume")
+    length=$(od -An -j$((slot+34)) -N2 -tu2 "$volume")
+    (( start == 10 && length == $(stat -c%s "$dir/viewer.exe") ))
+    printf "v\0i\0e\0w\0e\0r\0.\0e\0x\0e\0" | cmp -n 20 -i "$((slot+36)):0" "$volume" -
+    cmp -n "$((length))" -i "$((slot+36+2*start)):0" "$volume" "$dir/viewer.exe"
+}
+trial() {
+    local arch=$1 dir=tests/installer/$1 wrong=tests/installer/$2/viewer.exe volume=$tmp/$1
+    build/inchiki --create-state "$volume"
+    invoke 255 --installed "$dir/viewer.exe"
+    grep -Fq 0x0000000000000002 "$volume.err"
+    # A different authorized image must not run. The installer removes both
+    # its file and key on a failed first launch.
+    invoke 5 --volume-child "$dir/setup.exe" "$wrong"
+    invoke 255 --installed "$dir/viewer.exe"
+    grep -Fq 0x0000000000000002 "$volume.err"
+    invoke 1 "$dir/viewer.exe"
+    invoke 0 --volume-child "$dir/setup.exe" "$dir/viewer.exe"
+    verify_payload
+    invoke 183 --volume-child "$dir/setup.exe" "$dir/viewer.exe"
+    invoke 255 --installed "$wrong"
+    grep -Fq 0x00000000000000c1 "$volume.err"
+    invoke 42 --installed "$dir/viewer.exe"
+    invoke 43 --installed "$dir/viewer.exe"
+    verify_payload
+    invoke 0 "$dir/remove.exe"
+    invoke 255 --installed "$dir/viewer.exe"
+    grep -Fq 0x0000000000000002 "$volume.err"
+    invoke 1 "$dir/viewer.exe"
+    echo "$arch installer rollback, byte identity, restarts, removal passed"
+}
+trial x86_64 aarch64 &
+left=$!
+trial aarch64 x86_64 &
+right=$!
+wait "$left"
+wait "$right"

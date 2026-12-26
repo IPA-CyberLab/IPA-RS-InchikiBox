@@ -163,3 +163,18 @@ build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe t
 ### 自作の仮想装置を試す
 
 `build/inchiki --device tests/device/x86_64/client.exe tests/device/aarch64/journal.sys` はメモリ内の試験装置に日本語を書き込み、先頭 2 文字を入れ替え、再度開いて確認します。成功時は無出力で終了 0。`tests/devices` で両 PE の 4 組と不正な組み込みの拒否を検証します。実装範囲は [ドライバーの試験条件](docs/design.md#仮想装置への同期-io) にあります。試験専用の SYS は実機にインストールせず、Windows の比較ジョブにも渡して実行しません。
+
+### インストール、再起動、削除
+
+`tests/install` で 2 組の独立した保存先を使った試験ができます。手作業では、次の例の `--installed` が 2 回目の起動を表す終了コード 42 を返します。指定した承認用 PE と一致した場合だけ、保存先の PE を読み込んで実行します。
+
+```bash
+dir=$(mktemp -d)
+pkg=tests/installer/aarch64
+build/inchiki --create-state "$dir/state"
+build/inchiki --state "$dir/state" --volume-child "$pkg/setup.exe" "$pkg/viewer.exe"
+code=0
+build/inchiki --state "$dir/state" --installed "$pkg/viewer.exe" || code=$?
+test "$code" = 42
+build/inchiki --state "$dir/state" "$pkg/remove.exe"
+```

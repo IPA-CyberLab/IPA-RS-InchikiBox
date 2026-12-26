@@ -89,6 +89,27 @@ void boot(void) {
     one(0x000180c06966ul, 5); // imul ax,ax,0x0180
     CHECK(reg[0] == (u64)-384 && !carry && !overflow);
     zero = carry = 1;
+    reg[7] = 0x40000002;
+    one(0x02e7c1, 3); // shl edi,2 in setup.exe
+    CHECK(reg[7] == 8 && carry && !zero);
+    reg[1] = 32;
+    carry = zero = 1;
+    one(0xefd3, 2); // shr edi,cl, masked count zero
+    CHECK(reg[7] == 8 && carry && zero);
+    reg[0] = 0x8000000000000001ul;
+    one(0x3ff8c148, 4); // sar rax,63
+    CHECK(reg[0] == ~0ul && !carry && negative);
+    reg[0] = 0x8180;
+    zero = 1;
+    one(0xc4d0, 2); // rol ah,1
+    CHECK(reg[0] == 0x380 && zero && overflow && carry);
+    one(0x09d0c0, 3); // rcl al,9
+    CHECK(reg[0] == 0x380 && zero && carry);
+    one(0x01d8c0, 3); // rcr al,1
+    CHECK(reg[0] == 0x3c0 && zero && !carry && !overflow);
+    reg[0] = 0x8000;
+    one(0x10f8c166, 4); // sar ax,16
+    CHECK(reg[0] == 0xffff && carry && negative);
     reg[0] = STACK;
     reg[1] = 0xffffff7bu;
     save(STACK + 48, 4, 0x88);

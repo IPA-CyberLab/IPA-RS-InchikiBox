@@ -7,6 +7,8 @@ static MemoryFile *find_disk(const Name *name) {
     return 0;
 }
 static int disk_denies(MemoryFile *file, unsigned right) {
+    if (file->image_owner && (!right || (right & 6)))
+        return 1;
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned j = 0; j < opens[p]; j++) {
             Handle *h = &handles[p][j];
@@ -17,6 +19,59 @@ static int disk_denies(MemoryFile *file, unsigned right) {
 }
 static int disk_open(MemoryFile *file) {
     return disk_denies(file, 0);
+}
+// An operator-selected PE is the authorization for one virtual executable.
+// A valid state checksum alone is insufficient to authorize execution.
+static struct {
+    unsigned owner, bytes, consumed;
+    const u8 *reference;
+    Name name;
+} approved;
+static u32 pin_image(unsigned owner) {
+    if (approved.owner != owner + 1 || approved.consumed)
+        return 5;
+    MemoryFile *f = find_disk(&approved.name);
+    if (!f || f->pending)
+        return 2;
+    if (f->image_owner || disk_denies(f, 1))
+        return 32;
+    for (unsigned p = 0; p < Clients; p++)
+        for (unsigned i = 0; i < opens[p]; i++) {
+            Handle *h = &handles[p][i];
+            if (h->file == f && (h->rights & 6))
+                return 32;
+        }
+    if (!f->length || f->length != approved.bytes || f->length > FileBytes)
+        return 193;
+    for (unsigned j = 0; j < f->length; j++)
+        if (f->bytes[j] != approved.reference[j])
+            return 193;
+    f->image_owner = owner + 1;
+    return 0;
+}
+static void read_image(unsigned owner, Message *m) {
+    unsigned capacity = m->n;
+    m->n = m->value = 0;
+    if (approved.owner != owner + 1 || approved.consumed) {
+        m->error = 5;
+        return;
+    }
+    if (!owner) {
+        u32 err = pin_image(owner);
+        if (err) {
+            m->error = err;
+            return;
+        }
+    }
+    MemoryFile *f = find_disk(&approved.name);
+    if (!f || f->image_owner != owner + 1 || f->length > capacity || f->length != approved.bytes) {
+        m->error = 5;
+        return;
+    }
+    approved.consumed = 1;
+    m->n = f->length;
+    memcpy(m->data, f->bytes, m->n);
+    m->value = 1;
 }
 static void remove_disk(MemoryFile *file) {
     MemoryFile *last = files + (--file_count);
@@ -79,6 +134,7 @@ static u32 disk_path_operation(Message *m) {
             target = files + file_count++;
         }
         *target = *f;
+        target->image_owner = 0;
         target->name = to;
     } else {
         f->name = to;

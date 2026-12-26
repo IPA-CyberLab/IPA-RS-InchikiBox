@@ -21,6 +21,7 @@ enum {
     CommandLine,
     ProcessInfo,
     ProcessFinished,
+    ReadImage,
     DeviceReady,
     NextIrp,
     CompleteIrp,
@@ -108,7 +109,7 @@ typedef struct {
 typedef struct {
     Name name;
     u8 bytes[FileBytes];
-    u32 length, pending;
+    u32 length, pending, image_owner;
 } MemoryFile;
 typedef struct {
     Name name;
@@ -209,6 +210,9 @@ static void release(Handle *o) {
         remove_disk(file);
 }
 static void release_all(unsigned owner) {
+    for (unsigned i = 0; i < file_count; i++)
+        if (files[i].image_owner == owner + 1)
+            files[i].image_owner = 0;
     registry_release(owner);
     clip_release(owner);
     close_views(owner);
@@ -234,6 +238,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     MemoryFile *f = &files[i];
     if (exists && f->pending)
         return 5;
+    if (exists && f->image_owner && (rights & 6))
+        return 32;
     if (exists && mode == 1)
         return 80;
     // Both directions must pass before any side effect, including truncation.

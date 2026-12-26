@@ -82,6 +82,46 @@ static u64 x64_alu(unsigned kind, u64 lhs, u64 rhs, unsigned w) {
         fail("unsupported x64 ALU", kind);
     }
 }
+// Group 2. Count masking happens before the carry-ring reduction.
+// Single-bit steps avoid undefined host shifts at and beyond operand width.
+static u64 x64_shift(unsigned kind, u64 value, unsigned w, unsigned input) {
+    if (kind == 6)
+        fail("reserved x64 shift", kind);
+    unsigned count = input & (w == 8 ? 63 : 31);
+    if (!count)
+        return value;
+    unsigned steps = (kind == 2 || kind == 3) ? count % (w * 8 + 1) : count;
+    u64 sign = 1ul << (w * 8 - 1), m = mask(w);
+    int before = !!(value & sign), next = carry;
+    for (unsigned i = 0; i < steps; i++) {
+        if (!(kind & 1)) {
+            int bit = !!(value & sign);
+            value = ((value << 1) & m) | (kind == 0 ? bit : kind == 2 ? next : 0);
+            next = bit;
+        } else {
+            int bit = value & 1;
+            int high = kind == 1 ? bit : kind == 3 ? next : kind == 7 && !!(value & sign);
+            value = (value >> 1) | (high ? sign : 0);
+            next = bit;
+        }
+    }
+    if (kind >= 4) {
+        int previous = overflow;
+        arithmetic(value, 0, w, 0, 1);
+        overflow = previous;
+    }
+    carry = next;
+    if (count == 1) {
+        int top = !!(value & sign);
+        if (!(kind & 1))
+            overflow = top ^ carry;
+        else if (kind < 4)
+            overflow = top ^ !!(value & (sign >> 1));
+        else
+            overflow = kind == 5 && before;
+    }
+    return value;
+}
 #include "sse.h"
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
@@ -122,8 +162,8 @@ static void step_x64(void) {
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
     if (word && (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
-                             op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0x6b &&
-                             op != 0x69 && op != 0x1af)))
+                             op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
+                             op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -201,7 +241,12 @@ static void step_x64(void) {
         case 0x8d:
         case 0xc6:
         case 0xc7:
+        case 0xc0:
+        case 0xc1:
+        case 0xd0:
         case 0xd1:
+        case 0xd2:
+        case 0xd3:
         case 0x1ba:
         case 0xf7:
         case 0xfe:
@@ -228,7 +273,7 @@ static void step_x64(void) {
         fail("invalid x64 LOCK target", op);
     int setcc = (op & ~15u) == 0x190;
     if ((direct && !(op & 1)) || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
-        op == 0xc6 || op == 0xfe || setcc)
+        op == 0xc6 || op == 0xd0 || op == 0xd2 || op == 0xc0 || op == 0xfe || setcc)
         w = 1;
     if ((w == 1 || op == 0x1b6) && !dst.memory)
         dst.id = byte_reg(dst.id, rex);
@@ -237,7 +282,7 @@ static void step_x64(void) {
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
     u64 rhs = getreg(src, w);
-    if (op == 0xc6)
+    if (op == 0xc6 || op == 0xc0 || op == 0xc1)
         rhs = fetch(1);
     int group = op == 0x80 || op == 0x81 || op == 0x83;
     if (op == 0x80 || op == 0x83 || op == 0x6b)
@@ -299,12 +344,9 @@ static void step_x64(void) {
         carry = (lhs >> (rhs & (w * 8 - 1))) & 1;
         return;
     }
-    if (op == 0xd1 && (ext == 4 || ext == 5 || ext == 7)) {
-        u64 sign = 1ul << (w * 8 - 1);
-        u64 value = ext == 4 ? lhs << 1 : (lhs >> 1) | (ext == 7 ? lhs & sign : 0);
-        put(dst, w, arithmetic(value, 0, w, 0, 1));
-        carry = ext == 4 ? !!(lhs & sign) : lhs & 1;
-        overflow = ext == 4 ? (negative ^ carry) : ext == 5 && !!(lhs & sign);
+    if (op == 0xc0 || op == 0xc1 || (op >= 0xd0 && op <= 0xd3)) {
+        unsigned count = op < 0xd0 ? rhs : op < 0xd2 ? 1 : (u8)reg[1];
+        put(dst, w, x64_shift(ext, lhs, w, count));
         return;
     }
     if ((op & ~15u) == 0x140) {

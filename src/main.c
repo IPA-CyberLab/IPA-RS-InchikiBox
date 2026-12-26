@@ -73,6 +73,24 @@ static int same_option(const char *a, const char *b) {
     }
     return *a == *b;
 }
+static void select_volume_image(Blob *blob, unsigned slot) {
+    GuestImage *image = image_paths + slot;
+    if (!blob->used || blob->used > FileBytes ||
+        !parse_units(&approved.name, (const u8 *)(image->path + image->name),
+                     2 * (image->length - image->name), 1))
+        fail("unsupported installed PE length or name", blob->used);
+    approved.reference = blob->data;
+    approved.bytes = blob->used;
+}
+static void receive_volume_image(Blob *blob) {
+    static u8 content[FileBytes];
+    Message m = {.op = ReadImage, .n = FileBytes};
+    if (!rpc(&m) || !m.n || m.n != approved.bytes)
+        fail("installed PE unavailable or not approved", m.error);
+    memcpy(content, m.data, m.n);
+    blob->data = content;
+    blob->used = m.n;
+}
 void boot(long *args) {
     long count = args[0] - 1;
     long *files = args + 2;
@@ -91,7 +109,16 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
-    child_mode = count == 3 && same_option((char *)files[0], "--child");
+    if (count == 2 && same_option((char *)files[0], "--installed")) {
+        if (!state_path)
+            fail("installed PE requires --state", 0);
+        approved.owner = 1;
+        files++;
+        count--;
+    }
+    if (count == 3 && same_option((char *)files[0], "--volume-child"))
+        approved.owner = 2;
+    child_mode = approved.owner == 2 || (count == 3 && same_option((char *)files[0], "--child"));
     device_mode = count == 3 && same_option((char *)files[0], "--device");
     desktop = count == 3 && same_option((char *)files[0], "--desktop");
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
@@ -108,7 +135,7 @@ void boot(long *args) {
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
              "program.exe [library.dll] | --session a.exe b.exe | --child parent.exe child.exe | "
              "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe | --device app.exe "
-             "driver.sys",
+             "driver.sys | --volume-child setup.exe app.exe | --installed app.exe",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
     if (pair || count == 2)
@@ -116,6 +143,8 @@ void boot(long *args) {
     read_blob(&program, &exe, files[pair ? 1 : 0]);
     if (pair || count == 2)
         read_blob(&dependency, &library, files[pair ? 2 : 1]);
+    if (approved.owner)
+        select_volume_image(approved.owner == 1 ? &program : &dependency, approved.owner - 1);
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
     pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
@@ -129,6 +158,8 @@ void boot(long *args) {
         exe.bytes = library.bytes;
     if (count == 2)
         load_pe(&dependency, 1);
+    if (approved.owner == slot + 1)
+        receive_volume_image(slot ? &dependency : &program);
     load_pe(slot ? &dependency : &program, 0);
     if (driver_worker)
         run_driver();

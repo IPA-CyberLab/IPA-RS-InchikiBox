@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+CreateFileW
+ReadFile
+WriteFile
+DeleteFileW
+FlushFileBuffers
+CloseHandle
+CreateProcessW
+WaitForSingleObject
+GetExitCodeProcess

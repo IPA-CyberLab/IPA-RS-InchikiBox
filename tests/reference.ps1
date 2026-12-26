@@ -224,6 +224,7 @@ if ($DisposableClipboard) {
     ./tests/session/reference.ps1 -Guest $guest -Suite clip
 }
 if ($DisposableRegistry) {
+    ./tests/installer/reference.ps1 -Guest $guest
     ./tests/session/reference.ps1 -Guest $guest -Suite registry
     ./tests/session/reference.ps1 -Guest $guest -Suite regstate
 }

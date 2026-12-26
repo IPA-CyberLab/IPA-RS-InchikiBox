@@ -144,3 +144,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 子 PE の作成
 
 [0ebff56 の実行記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51936363298) で、Linux 仮想ホストごとに親子の ISA の組み合わせ 4 通りを確認した。Windows 補助環境の x64 と ARM64 はそれぞれ [同じ PE](../tests/launch/SHA256SUMS) を親子で実行した。両 OS で親は終了 0。子の 32 ビット終了値 `0x12340042`、日本語引数、再開前の非シグナル状態、プロセスとスレッドの ID を親が検査した。Linux の場合は許可したファイル名の不一致も検査した。
+
+### 仮想装置の I/O と状態値
+
+[41b8be4 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51937408270) と手元の全体試験で [自作 PE の 4 組](../tests/device/SHA256SUMS) を並行実行した。Linux の両仮想ホストで全組が終了 0。装置への書き込み、短い出力バッファ、未対応の制御番号、4 バイトの交換、閉鎖・再オープン、書き込み権限の拒否、日本語の再読込、ハンドルを残した終了を確認した。種別とインポートが矛盾する PE は起動拒否。[14 種の状態値の変換](../tests/ntstatus) は Windows 補助環境でも両 ISA が終了 0。Windows 上にはドライバーを登録していない。実機・UMDF・日本語版の比較は未検証。

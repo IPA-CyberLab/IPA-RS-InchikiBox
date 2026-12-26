@@ -62,6 +62,11 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes) {
             return 87;
     if (opens[0] > OpenCount - 2)
         return 4;
+    if (approved.owner == 2) {
+        u32 status = pin_image(1);
+        if (status)
+            return status;
+    }
     child.created = 1;
     child.bytes = bytes - m->a;
     memcpy(child.command, m->data + m->a, child.bytes);

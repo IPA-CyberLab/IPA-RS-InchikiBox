@@ -30,20 +30,21 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
-    int payload = reply ? (m->op == NextIrp || m->op == DeviceControl || m->op == CommandLine ||
-                           m->op == AcquireView || m->op == WaitBatch || m->op == Input ||
-                           m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
-                           m->op == ScQuery || m->op == ScControl || m->op == ScName)
-                        : (m->op == DeviceReady || m->op == CompleteIrp || m->op == DeviceControl ||
-                           m->op == Launch || m->op == Output || m->op == ErrorOutput ||
-                           m->op == Diagnostic || m->op == WaitBatch || m->op == ScCreate ||
-                           m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
-                           (m->op >= CreateKey && m->op <= FlushKey) ||
-                           (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-                           m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-                           m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
-                           m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
-                           m->op == BeginWait);
+    int payload =
+        reply
+            ? (m->op == ReadImage || m->op == NextIrp || m->op == DeviceControl ||
+               m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
+               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
+               m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == DeviceReady || m->op == CompleteIrp || m->op == DeviceControl ||
+               m->op == Launch || m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+               m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
+               m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
+               m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
+               m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -239,6 +240,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op >= DeviceReady && m->op <= DriverDone)
         fail("driver operation from application", m->op);
+    if (m->op == ReadImage) {
+        read_image(i, m);
+        respond(c);
+        return;
+    }
     if (device_mode && !i && device_user(c))
         return;
     if (m->op == DeviceControl) {
