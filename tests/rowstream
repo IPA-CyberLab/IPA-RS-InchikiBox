@@ -1,0 +1,36 @@
+#!/bin/bash
+# Capture at the private broker/relay pipe. On this desktop an unchanged
+# present, button down and button up must each yield one complete packet.
+set -euo pipefail
+tools/preflight build/inchiki
+(cd tests/folio && sha256sum -c --quiet SHA256SUMS)
+coproc ROWS { exec build/inchiki --font fonts/IB16.ibf --desktop-rows tests/folio/{x86_64,aarch64}.exe; }
+host=$ROWS_PID
+exec 7>&"${ROWS[1]}" 8<&"${ROWS[0]}"
+receive() {
+    local magic
+    read -r magic size seq slot < <(dd bs=16 count=1 status=none iflag=fullblock <&8 | od -An -tu4)
+    [[ $magic == $((0x31524249)) && $seq == "$1" && $slot -le 1 ]]
+    ((size>=16 && size<=591376))
+    if ((size>16)); then
+        [[ $(dd bs=$((size-16)) count=1 status=none iflag=fullblock <&8 | wc -c) == $((size-16)) ]]
+    fi
+    printf 'wide display seq=%s pane=%s bytes=%s\n' "$seq" "$slot" "$size"
+}
+receive 1
+first=$slot
+receive 2
+[[ $first != "$slot" ]]
+# Home on an empty document paints the same pixels.
+printf '\000\044' >&7
+receive 3
+[[ $size == 16 && $slot == 0 ]]
+printf '\200\022\054\024' >&7
+receive 4
+((slot==0 && size>16 && size<8192))
+down=$size
+printf '\200\023\054\024' >&7
+receive 5
+((slot==0 && size==down))
+printf '\000\033\001\033' >&7
+wait "$host"

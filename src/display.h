@@ -1,7 +1,11 @@
 // Two tiled client areas. All coordinates and colors are checked in the broker.
 enum { QueueLength = 64 };
 #include "region.h"
+#include "rows.h"
 static int desktop;
+static int row_stream;
+static u8 *row_packet;
+static u32 frame_serial;
 typedef struct {
     u8 painted[MaxHeight * Clients * MaxWidth * 3], visible[MaxHeight * Clients * MaxWidth * 3];
     Region update[Clients], clip[Clients];
@@ -54,6 +58,13 @@ static void draw(unsigned owner, Message *msg) {
         return;
     }
     if (msg->op == Present) {
+        if (row_stream) {
+            unsigned size =
+                pack_rows(row_packet, owner, ++frame_serial, frames->visible, frames->painted);
+            if (!exact(Write, 1, row_packet, size))
+                fail("display update", owner);
+            return;
+        }
         if (desktop) {
             // Do not publish a partially painted peer when this window
             // releases its DC. GetPixel still sees the caller's own writes.

@@ -348,3 +348,5 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 この回の x86-64 Linux CI は後続の 2 セッション計測で接続に失敗し、実行全体の合格には含めなかった。ソケット名の有無を使った起動待ちには [bind](https://man7.org/linux/man-pages/man2/bind.2.html) と [listen](https://man7.org/linux/man-pages/man2/listen.2.html) の間に [connect](https://man7.org/linux/man-pages/man2/connect.2.html) が先に進む競合がある。Linux man-pages 6.20 を参照し、`seat --notify serve` で listen が完了したときに標準出力へ R と改行を 1 度送るよう変更した。起動時間の計測ではその後に左右の初期画面を受け取る。
 
 `tools/profile --folio` は文机を左右に配置し、1 セッション 32 回、新規ボタンの押下・解放を 1 組ずつ左右交互に送る。ポインターの入力開始から応答画面の全画素を受け、ボタンの色が切り替わったことを検査するまでを計る。外部ネットワーク、Web デコードと表示機器はこの応答時間に含まれない。接続待機、操作、切断待機、再接続の CPU とメモリは小画面と同じ計測方法。単独・2 セッション同時を別々に記録する。
+
+[8a359d3 の再試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51965905809) は手元と両 Linux CI および 2 種類の Windows 補助環境で成功した。コンソール 316 件、デスクトップ 60 件、共通入力 104 組と両 OCI の一致を `tools/collect` で検査した。内部転送量を削減する前の測定。

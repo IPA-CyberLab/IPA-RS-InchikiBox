@@ -4,6 +4,7 @@
 #include "harden.h"
 #include "input.h"
 #include "utf8.h"
+#include "rows.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
 static long start(char **args, int *keys, int *pixels) {
@@ -30,7 +31,7 @@ static long start(char **args, int *keys, int *pixels) {
             argv[at++] = "--font";
             argv[at++] = args[3];
         }
-        argv[at++] = wide_screen ? "--desktop-wide" : "--desktop";
+        argv[at++] = wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
         char *env[] = {0};
@@ -49,6 +50,10 @@ static _Noreturn void relay(int listener, char **args) {
     u8 key[4];
     unsigned held = 0, last_slot = 0;
     unsigned fill = 0, offset = FrameSize, partial = 0, dirty = 0, have = 0;
+    unsigned expected = wide_screen ? RowHeader : FrameSize;
+    u32 serial = 1;
+    if (wide_screen)
+        memcpy(latest, ppm_header(), PpmHeader);
     for (;;) {
         // Never mix two frames on slow readers. Keep only the most recent
         // completed frame while a previous frame is in flight.
@@ -61,15 +66,28 @@ static _Noreturn void relay(int listener, char **args) {
                       {client, Input | (offset < FrameSize ? Output : 0), 0}};
         wait_io(p, 3);
         if (p[0].ready) {
-            long n = io(Read, pixels, incoming + fill, FrameSize - fill);
+            long n = io(Read, pixels, incoming + fill, expected - fill);
             if (n < 0)
                 die("read desktop");
             if (!n)
                 break;
             fill += n;
-            if (fill == FrameSize) {
-                validate(incoming);
-                memcpy(latest, incoming, FrameSize);
+            if (wide_screen && fill == RowHeader) {
+                expected = row_length(incoming, serial);
+                if (!expected)
+                    die("invalid display header");
+            }
+            if (fill == expected) {
+                if (wide_screen) {
+                    if (!apply_rows(latest + PpmHeader, incoming, expected, serial++))
+                        die("invalid display update");
+                    expected = RowHeader;
+                } else {
+                    validate(incoming);
+                    u8 *swap = latest;
+                    latest = incoming;
+                    incoming = swap;
+                }
                 have = dirty = 1;
                 fill = 0;
             }
@@ -245,8 +263,11 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
             fill += n;
             if (fill == FrameSize) {
                 validate(incoming);
-                if (ascii)
-                    memcpy(latest, incoming, FrameSize);
+                if (ascii) {
+                    u8 *swap = latest;
+                    latest = incoming;
+                    incoming = swap;
+                }
                 if (!(ascii ? terminal(focus) : emit(1, incoming, FrameSize)))
                     die("output");
                 if (once)
@@ -343,12 +364,13 @@ void boot(long *a) {
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser ? 3 : ascii ? 2 : 1;
-    long base = sys(Map, 0, count * FrameSize, 3, 0x22, -1);
+    unsigned input_bytes = serve && wide_screen ? RowLimit : FrameSize;
+    long base = sys(Map, 0, input_bytes + (count - 1) * FrameSize, 3, 0x22, -1);
     if (base <= 0)
         die("frame allocation");
     incoming = (u8 *)base;
     if (count > 1)
-        latest = incoming + FrameSize;
+        latest = incoming + input_bytes;
     if (count == 3)
         sending = latest + FrameSize;
     if (browser)

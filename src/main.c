@@ -129,7 +129,8 @@ void boot(long *args) {
         approved.owner = 2;
     child_mode = approved.owner == 2 || (count == 3 && same_option((char *)files[0], "--child"));
     device_mode = count == 3 && same_option((char *)files[0], "--device");
-    wide_screen = count == 3 && same_option((char *)files[0], "--desktop-wide");
+    row_stream = count == 3 && same_option((char *)files[0], "--desktop-rows");
+    wide_screen = row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
     if (service_mode && count == 4) {

@@ -412,6 +412,8 @@ static _Noreturn void broker(void) {
     registry = &store->keys;
     pipe_store = &store->streams;
     frames = &store->pixels;
+    if (row_stream)
+        row_packet = reserve(RowLimit);
     if (state_path)
         state_open(state_path, 0);
     restrict_syscalls();
