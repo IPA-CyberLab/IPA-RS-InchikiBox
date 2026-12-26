@@ -123,6 +123,7 @@ static void restrict_syscalls(void) {
         fail("seccomp self-test", worker);
 }
 #include "display.h"
+static u64 session_start;
 static u64 monotonic(void) {
     long t[2];
     if (call(Clock, 1, t, 0))
@@ -135,9 +136,20 @@ static void respond(Channel *c) {
     c->pending.op = 0;
 }
 #include "scm.h"
+#define QUEUE_WAIT 0xfffffffffffff002ul
+#define WINDOW_WAIT 0xfffffffffffff003ul
+// EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
+// process can have the clipboard open, hence at most one blocked sender.
+static struct {
+    unsigned source, target;
+    int issued;
+} notification;
+static int clipboard_pending(unsigned owner) {
+    return notification.target == owner + 1 && !notification.issued;
+}
 // One IPC channel per PE. The interpreter sends the event handles and
 // absolute deadlines of all its sleeping threads in a single request.
-static void service_waiters(unsigned owner, u64 *limit) {
+static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
     Message *m = &channel->pending;
     u64 now = monotonic();
@@ -145,6 +157,20 @@ static void service_waiters(unsigned owner, u64 *limit) {
     unsigned command = 0;
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id == QUEUE_WAIT || id == WINDOW_WAIT) {
+            // A wakeup is only a hint. Retrieval and filtering run on the
+            // owning guest thread. Leave the input queued until its Key RPC.
+            if (now >= until ||
+                (id == WINDOW_WAIT && (key_count[owner] || clipboard_pending(owner)))) {
+                awake |= 1u << (j / 16);
+            } else {
+                if (id == WINDOW_WAIT && desktop)
+                    *input = owner;
+                if (until < *limit)
+                    *limit = until;
+            }
+            continue;
+        }
         if (id == CONTROL_WAIT && service_mode && owner == 1 && scm.connected) {
             if (scm.control && !scm.issued) {
                 command = scm.control;
@@ -179,12 +205,6 @@ static void service_waiters(unsigned owner, u64 *limit) {
         respond(channel);
     }
 }
-// EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
-// process can have the clipboard open, hence at most one blocked sender.
-static struct {
-    unsigned source, target;
-    int issued;
-} notification;
 static void complete_notification(unsigned target) {
     if (notification.target != target + 1)
         return;
@@ -205,6 +225,14 @@ static void handle_request(unsigned i) {
         service_request(i, c);
         return;
     }
+    if (m->op == FileTimeNow) {
+        long utc[2];
+        if (m->n || call(Clock, 0, utc, 0) || utc[0] < -11644473600l)
+            fail("UTC clock", i);
+        m->value = ((u64)utc[0] + 11644473600ul) * 10000000ul + utc[1] / 100;
+        respond(c);
+        return;
+    }
     if (m->op == Timestamp) {
         if (m->n)
             fail("clock packet", i);
@@ -218,9 +246,10 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == Key) {
-        if (m->n)
+        if (m->n || m->b > 2)
             fail("invalid message wait", i);
         m->a = 0;
+        m->value = 0;
         return;
     }
     if (m->op == ClipEmpty && clip.open == i + 1 && clip.owner) {
@@ -305,7 +334,7 @@ static _Noreturn void broker(void) {
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];
             if (c->pending.op == WaitBatch)
-                service_waiters(i, &limit);
+                service_waiters(i, &limit, &input);
             if (waiting[i]) {
                 int ready = consume(waiting[i]);
                 if (ready || deadline[i] <= monotonic()) {
@@ -316,7 +345,16 @@ static _Noreturn void broker(void) {
                     limit = deadline[i];
             }
             if (c->pending.op == Key) {
-                if (notification.target == i + 1 && !notification.issued) {
+                if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i)) {
+                    struct pollfd probe = {0, 1, 0};
+                    long zero[2] = {0, 0};
+                    long n = call(Poll, &probe, 1, zero);
+                    if (n < 0 && n != -4)
+                        fail("desktop peek", -n);
+                    if (n > 0 && (probe.revents & 1))
+                        read_key();
+                }
+                if (clipboard_pending(i)) {
                     notification.issued = 1;
                     c->pending.a = 0x307;
                     respond(c);
@@ -324,7 +362,9 @@ static _Noreturn void broker(void) {
                     c->pending.value = keys[i][key_head[i]++ % QueueLength];
                     key_count[i]--;
                     respond(c);
-                } else if (desktop)
+                } else if (c->pending.b)
+                    respond(c);
+                else if (desktop)
                     input = i;
                 else if (remaining < 2)
                     fail("empty message queue without input", i);
@@ -397,6 +437,7 @@ static unsigned isolate(unsigned count) {
     u64 cpu[2] = {2, 2}, address[2] = {32ul << 20, 32ul << 20};
     if (call(Limit, 0, 0, cpu) || call(Limit, 0, 9, address))
         fail("resource limits", 0);
+    session_start = monotonic();
     clients = count;
     for (unsigned i = 0; i < count; i++) {
         Channel *c = &channels[i];

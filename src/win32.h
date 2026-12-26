@@ -84,11 +84,13 @@ static void gateway(void) {
     }
     if (nesting && (id == ApiSleep || id == ApiWaitForSingleObject) && thread_count > 1)
         fail("blocking window callback with multiple threads", id);
-    if ((thread_memory & (thread_memory - 1)) &&
-        (id == ApiGetMessageW || (id == ApiReadFile && a[0] == 4)))
+    if ((thread_memory & (thread_memory - 1)) && (id == ApiReadFile && a[0] == 4))
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case ClockCall:
+        reg[0] = clock_api(id, a[0]);
+        break;
     case ExceptionCall:
         if (id == ApiRaiseException) {
             if ((u32)a[1] > 1)
@@ -126,9 +128,13 @@ static void gateway(void) {
     case ImeCall:
         reg[0] = ime_api(id, a);
         break;
-    case WindowCall:
-        reg[0] = window_api(id, a);
+    case WindowCall: {
+        u64 result = window_api(id, a);
+        if (id == ApiGetMessageW && threads[running].state == Blocked)
+            return;
+        reg[0] = result;
         break;
+    }
     case ThreadCall:
         reg[0] = thread_api(id, a[0], a[1]);
         break;

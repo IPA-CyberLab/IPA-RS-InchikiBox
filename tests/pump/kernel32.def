@@ -1,0 +1,16 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetModuleHandleW
+ExitProcess
+CreateThread
+ResumeThread
+CloseHandle
+GetCurrentThreadId
+WaitForSingleObject
+GetLastError
+Sleep
+GetTickCount64
+QueryPerformanceCounter
+QueryPerformanceFrequency
+GetSystemTimeAsFileTime
+GetSystemTimePreciseAsFileTime

@@ -13,16 +13,11 @@ enum {
     DC = 0x20001,
     Brush = 0x30001
 };
-typedef struct {
-    u64 hwnd;
-    u32 message;
-    u64 wp, lp;
-} Posted;
-static Posted queue[QueueLength];
-static unsigned qhead, queued, nesting;
+static unsigned nesting;
 static struct {
     u64 proc, instance, hwnd;
     u16 name[64], title[64];
+    unsigned owner;
     int shown, dc, brush, destroying;
     u32 color, foreground, background, mode;
 } window;
@@ -73,35 +68,67 @@ static unsigned wide_name(u16 *s, u64 ptr) {
     }
     fail("window string too long", ptr);
 }
-static int post(u64 hwnd, u32 message, u64 wp, u64 lp) {
-    if (queued == QueueLength)
-        return error(1816);
-    queue[(qhead + queued++) % QueueLength] = (Posted){hwnd, message, wp, lp};
-    return 1;
-}
+#include "message.h"
 #include "ime.h"
-static int get_message(const u64 *a) {
-    if (a[1] || (u32)a[2] || (u32)a[3])
-        fail("GetMessageW filters", a[1]);
-    while (!queued) {
-        Message request = {.op = Key};
-        u64 key = rpc(&request);
-        if (request.a == 0x307) {
-            call_window(0x307, 0, 0);
-            Message done = {.op = ClipDelivered};
-            rpc(&done);
-        } else
-            post(window.hwnd, WmKeyDown, ime_virtual_key(key), 1);
+static u64 get_message(const u64 *a, int peek) {
+    if (a[1] && a[1] != ~0ul && (!window.hwnd || a[1] != window.hwnd || running != window.owner)) {
+        last_error = 1400;
+        return peek ? 0 : 0xffffffffu;
     }
-    Posted item = queue[qhead++ % QueueLength];
-    queued--;
-    u8 *out = access_at(a[0], 48, W);
-    memset(out, 0, 48);
-    encode(out, 8, item.hwnd);
-    encode(out + 8, 4, item.message);
-    encode(out + 16, 8, item.wp);
-    encode(out + 24, 8, item.lp);
-    return item.message != WmQuit;
+    if ((a[2] & 0xffff0000) || (a[3] & 0xffff0000) || (peek && ((u32)a[4] & ~3u)))
+        fail("unsupported message filter", a[2]);
+    MessageQueue *q = &queues[running];
+    for (;;) {
+        for (unsigned i = 0; i < q->count; i++) {
+            Posted *item = q->items + i;
+            if (matches_message(item->hwnd, item->message, a))
+                return remove_message(i, a[0], peek, !peek || (a[4] & 1));
+        }
+        int owner = window.hwnd && window.owner == running;
+        if (owner) {
+            Message request = {.op = Key, .b = peek ? 2 : 1};
+            u64 key = rpc(&request);
+            if (request.a == 0x307) {
+                call_window(0x307, 0, 0);
+                Message done = {.op = ClipDelivered};
+                rpc(&done);
+                continue;
+            }
+            if (key) {
+                if (!post(window.hwnd, WmKeyDown, ime_virtual_key(key), 1))
+                    fail("keyboard queue full", q->count);
+                continue;
+            }
+        }
+        u64 deadline = message_timer(a);
+        if (!deadline)
+            continue;
+        if (peek)
+            return 0;
+        if (nesting || in_callback)
+            fail("blocking GetMessageW inside callback", running);
+        if (deadline == ~0ul && !(owner && (desktop || clients == 2)) &&
+            thread_memory == (1u << running))
+            fail("empty message queue without input", running);
+        block_until(owner ? WINDOW_WAIT : QUEUE_WAIT, 0, 0xffffffffu);
+        threads[running].until = deadline;
+        return 0;
+    }
+}
+static u64 dispatch_message(u64 ptr) {
+    access_at(ptr, 48, R);
+    u64 handle = load(ptr, 8), wp = load(ptr + 16, 8), lp = load(ptr + 24, 8);
+    u32 msg = load(ptr + 8, 4);
+    if (msg == TimerMessage && lp) {
+        access_at(lp, arm ? 4 : 1, X);
+        call_guest4(lp, handle, msg, wp, (u32)(uptime_ns() / 1000000));
+        return 0;
+    }
+    if (!handle)
+        return 0;
+    if (window.hwnd != handle || window.owner != running)
+        return error(1400);
+    return call_window(msg, wp, lp);
 }
 static u64 create_window(const u64 *a) {
     if (!window.proc || window.instance != a[10])
@@ -131,6 +158,7 @@ static u64 create_window(const u64 *a) {
     save(p + 56, 8, a[2]);
     save(p + 64, 8, a[1]);
     save(p + 72, 4, a[0]);
+    window.owner = running;
     window.hwnd = Window;
     if (!call_window(WmNcCreate, 0, p))
         window.hwnd = 0;
@@ -142,6 +170,7 @@ static u64 create_window(const u64 *a) {
     return window.hwnd;
 }
 static u64 window_api(unsigned id, const u64 *a) {
+    queues[running].active = 1;
     switch (id) {
     case ApiRegisterClassW: {
         if (window.proc)
@@ -162,16 +191,26 @@ static u64 window_api(unsigned id, const u64 *a) {
         return create_window(a);
     case ApiPostQuitMessage:
         if (!post(0, WmQuit, (u32)a[0], 0))
-            fail("quit queue full", queued);
+            fail("quit queue full", queues[running].count);
         return 0;
     case ApiTranslateMessage:
         return translate_message(a[0]);
+    case ApiGetMessageTime:
+        return queues[running].last_time;
+    case ApiPeekMessageW:
     case ApiGetMessageW:
-        return get_message(a);
-    case ApiDispatchMessageW:
-        if (!window.hwnd || load(a[0], 8) != window.hwnd)
+        return get_message(a, id == ApiPeekMessageW);
+    case ApiPostThreadMessageW:
+        return post_thread(a[0], a[1], a[2], a[3]);
+    case ApiPostMessageW:
+        if (a[0] && a[0] != window.hwnd)
             return error(1400);
-        return call_window(load(a[0] + 8, 4), load(a[0] + 16, 8), load(a[0] + 24, 8));
+        return post(a[0], a[1], a[2], a[3]);
+    case ApiSetTimer:
+    case ApiKillTimer:
+        return change_timer(id == ApiKillTimer, a);
+    case ApiDispatchMessageW:
+        return dispatch_message(a[0]);
     case ApiTextOutW:
     case ApiGetTextExtentPoint32W: {
         int output = id == ApiTextOutW;
@@ -294,8 +333,6 @@ static u64 window_api(unsigned id, const u64 *a) {
         save(a[1] + 2 * i, 2, 0);
         return i;
     }
-    case ApiPostMessageW:
-        return post(window.hwnd, a[1], a[2], a[3]);
     case ApiGetClientRect:
         save(a[1], 8, 0);
         save(a[1] + 8, 4, Width);
@@ -322,10 +359,15 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiDestroyWindow:
         if (window.destroying)
             return 0;
+        if (running != window.owner)
+            return error(5);
         window.destroying = 1;
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
         clipboard_window_gone();
+        for (unsigned i = 0; i < TimerLimit; i++)
+            if (timers[i].hwnd == window.hwnd)
+                timers[i].id = 0;
         memset(&ime, 0, sizeof ime);
         window.shown = window.dc = window.destroying = 0;
         window.hwnd = 0;

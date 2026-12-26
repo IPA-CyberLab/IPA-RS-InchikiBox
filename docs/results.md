@@ -114,3 +114,5 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [初回](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51931495870) は Linux のみ終了値 0、両 Windows は 2。記録のフラグが 0 だと予想した試験と実装の双方に誤りがあった。[独立した観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51931720116) では 2 台の Windows で `e1230042 80 1 3 12345678abcdef 54321 0 1` となり、フラグだけが 0x80 異なった。順に例外コード、フラグ、発生位置の有無、引数個数、3 引数、コンテキストの有無を 16 進で記録した。[EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) のソフトウェア由来フラグはシステム用。数値はこの観測に基づく。処理継続の禁止はビット 0 で判定する。
 
 [元の PE](../tests/veh/SHA256SUMS) はバイト列を保持し両 OS で終了値 2 を要求する。新たに期待フラグ 0x80 の設定を [一度だけ生成](../tools/ordered-probe) して配送順と再開も試す。[tests/handlers](../tests/handlers) が 2 つの設定と独立観測の全 8 フィールドを照合する。日本語版の対象機では要再確認。
+
+[修正後の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51931941238) では e2cfbb9 の全 4 ジョブが通った。Linux 4 セルと Windows 比較機 2 台で 8 項目の一致、初回 PE の終了値 2、修正版の配送順試験の終了値 0 を確認した。

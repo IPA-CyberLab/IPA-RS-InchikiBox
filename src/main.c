@@ -8,6 +8,7 @@
 #include "virtual.h"
 #include "nls.h"
 #include "files.h"
+#include "clock.h"
 #include "regapi.h"
 #include "clipapi.h"
 #include "flags.h"

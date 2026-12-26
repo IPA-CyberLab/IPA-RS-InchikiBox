@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh','ordered','dll','modules') {
+foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh','ordered') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -88,7 +88,7 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
             }
             continue
         }
-        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','veh','ordered') {
+        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','veh','ordered') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
             $expected = if ($opt -eq "veh") { 2 } else { 0 }

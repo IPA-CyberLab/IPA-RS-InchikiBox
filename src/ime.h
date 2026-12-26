@@ -36,7 +36,7 @@ static int ime_post(u32 flags) {
 static int ime_end(int commit) {
     if (!ime.raw)
         return error(87);
-    if (queued > QueueLength - 2)
+    if (queues[running].count > QueueLength - 2)
         return error(1816);
     if (commit) {
         ime_reading(1);
@@ -49,7 +49,7 @@ static int ime_end(int commit) {
     return post(window.hwnd, ImeEnd, 0, 0);
 }
 static int ime_keystroke(unsigned key) {
-    if (queued > QueueLength - 2)
+    if (queues[running].count > QueueLength - 2)
         return error(1816);
     ime.result_length = 0;
     if (key == 13 || key == 27)

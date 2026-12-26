@@ -13,6 +13,7 @@ enum {
     ErrorOutput,
     Diagnostic,
     Timestamp,
+    FileTimeNow,
     WaitBatch,
     ScManager,
     ScCreate,

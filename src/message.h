@@ -1,0 +1,127 @@
+// Per-thread message queues. No guest pointer to MSG is retained across a
+// scheduling point. An awakened thread re-enters the import gate to dequeue.
+enum { TimerMessage = 0x113, TimerLimit = 16 };
+typedef struct {
+    u64 hwnd;
+    u32 message;
+    u64 wp, lp;
+    u32 time;
+} Posted;
+typedef struct {
+    Posted items[QueueLength];
+    unsigned count, active;
+    u32 last_time;
+} MessageQueue;
+static MessageQueue queues[ThreadLimit];
+typedef struct {
+    u64 hwnd, id, proc, interval, due;
+    unsigned owner;
+} GuiTimer;
+static GuiTimer timers[TimerLimit];
+static u64 timer_id = 0x5000;
+static int post_to(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp) {
+    MessageQueue *q = &queues[owner];
+    if (q->count == QueueLength)
+        return error(1816);
+    q->items[q->count++] = (Posted){hwnd, message, wp, lp, uptime_ns() / 1000000};
+    GuestThread *target = &threads[owner];
+    if (target->state == Blocked &&
+        (target->waiting_on == WINDOW_WAIT || target->waiting_on == QUEUE_WAIT)) {
+        resume_wait(target, 0);
+        yield_thread = 1;
+    }
+    return 1;
+}
+static int post(u64 hwnd, u32 message, u64 wp, u64 lp) {
+    return post_to(hwnd ? window.owner : running, hwnd, message, wp, lp);
+}
+static int post_thread(u32 tid, u32 message, u64 wp, u64 lp) {
+    for (unsigned i = 0; i < thread_count; i++)
+        if (thread_id(i) == tid && (thread_memory & (1u << i)) && queues[i].active)
+            return post_to(i, 0, message, wp, lp);
+    return error(1444);
+}
+static u64 change_timer(int cancel, const u64 *a) {
+    if (a[0] && (a[0] != window.hwnd || window.owner != running))
+        return error(1400);
+    GuiTimer *available = 0;
+    for (unsigned i = 0; i < TimerLimit; i++) {
+        GuiTimer *t = timers + i;
+        if (!t->id) {
+            available = t;
+            continue;
+        }
+        if (t->owner == running && t->hwnd == a[0] && t->id == a[1]) {
+            available = t;
+            break;
+        }
+    }
+    if (cancel) {
+        if (!available || !available->id)
+            return error(87);
+        available->id = 0;
+        return 1;
+    }
+    if (!available)
+        return error(1816);
+    if (a[3]) {
+        if (arm && (a[3] & 3))
+            return error(87);
+        access_at(a[3], arm ? 4 : 1, X);
+    }
+    if (a[0] && !a[1])
+        return error(87);
+    unsigned ms = a[2];
+    if (ms < 10)
+        ms = 10;
+    if (ms > 0x7fffffff)
+        ms = 0x7fffffff;
+    u64 id = a[0] || available->id ? a[1] : ++timer_id;
+    u64 interval = ms * 1000000ul;
+    *available = (GuiTimer){a[0], id, a[3], interval, uptime_ns() + interval, running};
+    return id;
+}
+static int matches_message(u64 hwnd, u32 msg, const u64 *a) {
+    if (msg == WmQuit)
+        return 1;
+    if (a[1] == ~0ul ? hwnd != 0 : a[1] && a[1] != hwnd)
+        return 0;
+    u32 min = a[2], max = a[3];
+    return (!min && !max) || (msg >= min && msg <= max);
+}
+static u64 message_timer(const u64 *a) {
+    GuiTimer *next = 0;
+    for (unsigned i = 0; i < TimerLimit; i++) {
+        GuiTimer *t = timers + i;
+        if (t->id && t->owner == running && matches_message(t->hwnd, TimerMessage, a) &&
+            (!next || t->due < next->due))
+            next = t;
+    }
+    if (!next)
+        return ~0ul;
+    u64 now = uptime_ns();
+    if (now < next->due)
+        return session_start + next->due;
+    // WM_TIMER is low priority. A slow reader never builds up a backlog.
+    if (!post(next->hwnd, TimerMessage, next->id, next->proc))
+        fail("timer queue full", running);
+    next->due = now + next->interval;
+    return 0;
+}
+static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
+    MessageQueue *q = &queues[running];
+    Posted item = q->items[i];
+    u8 *out = access_at(destination, 48, W);
+    memset(out, 0, 48);
+    encode(out, 8, item.hwnd);
+    encode(out + 8, 4, item.message);
+    encode(out + 16, 8, item.wp);
+    encode(out + 24, 8, item.lp);
+    encode(out + 32, 4, item.time);
+    q->last_time = item.time;
+    if (remove) {
+        q->count--;
+        memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));
+    }
+    return peek || item.message != WmQuit;
+}
