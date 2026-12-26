@@ -186,7 +186,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 [PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) から [RTL_USER_PROCESS_PARAMETERS](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の ImagePathName と CommandLine へつなぐ。Linux のディレクトリ名は渡さず仮想の `C:\Inchiki\` を使う。[GetCommandLineW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew) と [GetModuleFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew) から取得できる。親は子のプロセスと初期スレッドを別々に待機・照会・閉鎖できる。子の 32 ビットの終了値を通知し、仲介側が Linux の終了を確認後にプロセスをシグナル状態にする。親が未起動の子を残して終了した場合は待機中の実行プロセスも破棄する。
 
-子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。独自環境、検索パス、別作業ディレクトリ、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
+子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。検索パス、別作業ディレクトリ、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
 
 [起動試験](../tests/launch) の ARM64 バイナリで、起動情報の初期化と待機配列作成が MOVI と EXT で停止した。LLVM 18.1.3 の逆アセンブルと別の即値を使うアセンブルで符号化を照合し、[単体試験](../tests/parallel.c) に即値展開、部分レジスターのゼロ化、上書きする元と先が同じ場合を追加した。
 
@@ -374,3 +374,11 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 ### ベクトル演算中の丸め方向
 
 [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) と LLVM 18.1.3 の llvm-mc で A64 の 2S・4S・2D 形式を確認した。[実装](../src/neonfloat.h) は演算結果を一時配列に書き、全入力を使ってから出力に反映する。下半分だけを使う場合の上位クリア、FCVTL と FCVTN、隣接する要素の和、累算先と入力の重複も [単体試験](../tests/floatops.c) で検査する。
+
+### プロセスの環境変数
+
+2026-12-26 に Windows 11 向け Win32 の [環境ブロック](https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables)、[子プロセス用の構成](https://learn.microsoft.com/en-us/windows/win32/procthread/changing-environment-variables)、[CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)、変数の [取得 W](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getenvironmentvariablew)・[A](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getenvironmentvariablea)、[変更](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-setenvironmentvariablew)、[展開](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-expandenvironmentstringsw)、[複製](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getenvironmentstringsw)・[解放](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-freeenvironmentstringsw) を確認した。
+
+初期値には [自作のプロファイル](../src/variables.h) を使う。Linux の環境やホストのパスを読み込まない。名前と値は UTF-16LE で保持し、A 版では CP932 に変換する。環境全体の取得には寿命を独立させた読み取り専用の複製を返す。変更は新しいブロックを検査してから反映する。[プロセス引数](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の非公開部分にある環境ポインターの位置は実験用であり、対象ビルドでの直接参照は未検証。
+
+親の CreateProcessW 呼出時に初期値を確定し、起動保留中も更新しない。明示指定は CREATE_UNICODE_ENVIRONMENT で UTF-16LE、それ以外で CP932。仲介側も [データ長・二重終端・昇順・重複](../src/envblock.h) と起動許可を照合してから引き継ぐ。変数は Linux の起動引数やパス解決に使わない。試験用の上限は環境全体 2,048 バイト、展開後 4,096 UTF-16 単位。比較時の大小文字の同一視は ASCII と全角の英字を扱う。ドライブ固有の =C: 形式、完全な大文字小文字変換、ユーザープロファイルの読込み、両 ISA 間での環境の自動補正は未対応。

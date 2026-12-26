@@ -13,8 +13,12 @@ static _Noreturn void fail(const char *s, u64 value) {
             quit(__LINE__);                                                                        \
     } while (0)
 static Message launch(void) {
-    return (Message){
-        .op = Launch, .a = 2, .b = 4, .n = 6, .data = {'X', 0, 0xe5, 0x65, 0x2c, 0x67}};
+    return (Message){.op = Launch,
+                     .a = 2,
+                     .b = 4,
+                     .n = 10,
+                     .value = 4,
+                     .data = {'X', 0, 0xe5, 0x65, 0x2c, 0x67}};
 }
 static Message redirect(u64 in, u64 out, u64 err) {
     Message m = launch();
@@ -39,6 +43,18 @@ void boot(void) {
     child_mode = 1;
     m = launch();
     CHECK(process_request(1, &m) == 5);
+    m = launch();
+    m.value = ~0ul;
+    CHECK(process_request(0, &m) == 87 && !child.created);
+    m = launch();
+    m.data[8] = 1;
+    CHECK(process_request(0, &m) == 87 && !child.created);
+    m = launch();
+    const u16 duplicate[] = u"A=b\0a=c\0";
+    memcpy(m.data + 6, duplicate, sizeof duplicate);
+    m.value = sizeof duplicate;
+    m.n = 6 + sizeof duplicate;
+    CHECK(process_request(0, &m) == 87 && !child.created);
     m = launch();
     m.a = 7;
     CHECK(process_request(0, &m) == 87);
@@ -116,10 +132,13 @@ void boot(void) {
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(1, &m) == 5);
     child.started = 1;
+    m = (Message){.op = CommandLine, .n = 7};
+    CHECK(process_request(1, &m) == 87 && !m.n && !m.value);
     m = (Message){.op = CommandLine, .n = 32};
     CHECK(process_request(0, &m) == 87);
     m = (Message){.op = CommandLine, .n = 32};
-    CHECK(!process_request(1, &m) && m.n == 4 && decode(m.data, 4) == 0x672c65e5);
+    CHECK(!process_request(1, &m) && m.n == 8 && m.value == 4 && !decode(m.data + 4, 4) &&
+          decode(m.data, 4) == 0x672c65e5);
     CHECK(m.a == in && m.b == out && m.c == err && m.inherit == 0x8003);
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(0, &m) == 5);

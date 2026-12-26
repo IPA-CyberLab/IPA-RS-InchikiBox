@@ -1,0 +1,183 @@
+#include "textarg.h"
+_Static_assert(EnvBytes <= Page, "process variables must fit their own guest page");
+// This is a synthetic, process-private profile. Linux environ is never read.
+#define PROFILE_ENV(ISA)                                                                           \
+    u"OS=Windows_NT\0Path=C:\\Inchiki\0PROCESSOR_ARCHITECTURE=" ISA u"\0SystemDrive=C:"            \
+                                                                    u"\0SystemRoot=C:"             \
+                                                                    u"\\Windows\0TEMP=C:"          \
+                                                                    u"\\Inchiki\0TMP=C:"           \
+                                                                    u"\\Inchiki\0USERPROFILE=C:"   \
+                                                                    u"\\Inchiki\0windir=C:"        \
+                                                                    u"\\Windows\0"
+static void install_environment(const u8 *block, unsigned bytes) {
+    if (!block) {
+        static const u16 amd[] = PROFILE_ENV(u"AMD64"), a64[] = PROFILE_ENV(u"ARM64");
+        block = (const u8 *)(arm ? a64 : amd);
+        bytes = arm ? sizeof a64 : sizeof amd;
+    }
+    if (!valid_environment(block, bytes))
+        fail("invalid initial environment", bytes);
+    memcpy(var_page, block, bytes);
+    var_size = bytes;
+    save(PROCESS_PARAMETERS + 128, 8, VARIABLES);
+}
+#undef PROFILE_ENV
+// Snapshot before CreateProcessW, including for CREATE_SUSPENDED. The child
+// never shares the parent's environment page, even when inheriting handles.
+static int launch_environment(Message *m, u64 source, int wide) {
+    _Static_assert(2 * (CommandUnits + ImageUnits) + EnvBytes + 24 <= FileBytes,
+                   "child parameters");
+    u8 *out = m->data + m->n;
+    unsigned n = 0;
+    if (!source) {
+        if (!valid_environment(var_page, var_size))
+            return error(13);
+        n = var_size;
+        memcpy(out, var_page, n);
+    } else {
+        for (;;) {
+            if (EnvBytes - n < 2)
+                return error(206);
+            unsigned length;
+            if (!guest_text(&source, wide, out + n, EnvBytes - n - 2, &length))
+                return 0;
+            n += length;
+            encode(out + n, 2, 0);
+            n += 2;
+            if (!length && n > 2)
+                break;
+        }
+        if (!valid_environment(out, n))
+            return error(87);
+    }
+    m->n += n;
+    m->value = n;
+    return 1;
+}
+static int env_find(const u8 *name, unsigned bytes, Variable *r) {
+    unsigned i = 0;
+    while (i < var_size - 2 && env_record(var_page, var_size - 2, i, r)) {
+        int order = env_order(name, bytes, var_page + i, r->separator - i);
+        if (!order)
+            return 1;
+        if (order < 0)
+            break;
+        i = r->next;
+    }
+    *r = (Variable){i, i, i};
+    return 0;
+}
+static u32 set_variable(const u8 *key, unsigned bytes, int wide, u64 value) {
+    if (!bytes)
+        return error(87);
+    for (unsigned i = 0; i < bytes; i += 2)
+        if (decode(key + i, 2) == '=')
+            return error(87);
+    Variable old;
+    int found = env_find(key, bytes, &old);
+    if (!found && !value)
+        return 1;
+    // Stage in a separate buffer. Bad input or lack of space must leave
+    // both the visible block and any outstanding snapshots unchanged.
+    u8 next[EnvBytes];
+    unsigned n = old.start;
+    memcpy(next, var_page, n);
+    if (value) {
+        if (EnvBytes - n < bytes + 6)
+            return error(8);
+        memcpy(next + n, key, bytes);
+        n += bytes;
+        encode(next + n, 2, '=');
+        n += 2;
+        unsigned count;
+        if (!guest_text(&value, wide, next + n, EnvBytes - n - 4, &count))
+            return 0;
+        n += count;
+        encode(next + n, 2, 0);
+        n += 2;
+    }
+    unsigned tail = var_size == 4 ? 0 : var_size - old.next - 2;
+    if (tail + 2 > EnvBytes - n)
+        return error(8);
+    memcpy(next + n, var_page + old.next, tail);
+    n += tail;
+    if (!n) {
+        encode(next, 2, 0);
+        n = 2;
+    }
+    encode(next + n, 2, 0);
+    n += 2;
+    if (!valid_environment(next, n))
+        return error(13);
+    if (n < var_size)
+        memset(var_page + n, 0, var_size - n);
+    memcpy(var_page, next, n);
+    var_size = n;
+    return 1;
+}
+static u32 expand_variables(const u8 *text, unsigned bytes, int wide, u64 output, u32 capacity) {
+    u8 expanded[4 * EnvBytes];
+    unsigned n = 0;
+    for (unsigned i = 0; i < bytes;) {
+        const u8 *source = text + i;
+        unsigned length = 2;
+        if (decode(source, 2) == '%') {
+            unsigned end = i + 2;
+            while (end < bytes && decode(text + end, 2) != '%')
+                end += 2;
+            if (end < bytes) {
+                Variable hit;
+                length = end - i + 2;
+                if (env_find(source + 2, length - 4, &hit)) {
+                    source = var_page + hit.separator + 2;
+                    length = hit.next - hit.separator - 4;
+                }
+                i = end;
+            }
+        }
+        if (length > sizeof expanded - n)
+            return error(206);
+        memcpy(expanded + n, source, length);
+        n += length;
+        i += 2;
+    }
+    return text_result(expanded, n, wide, output, capacity, 1);
+}
+static u64 environment_api(unsigned id, const u64 *a) {
+    if (id == ApiFreeEnvironmentStringsW) {
+        Block *b = by_handle(a[0]);
+        if (!b || b->kind != EnvironmentCopy)
+            return error(87);
+        discard(b);
+        return 1;
+    }
+    if (!valid_environment(var_page, var_size))
+        return error(13);
+    if (id == ApiGetEnvironmentStringsW) {
+        Block *b = allocate(var_size, EnvironmentCopy);
+        if (!b)
+            return error(8);
+        memcpy(pool + b->offset, var_page, var_size);
+        b->owned = 1;
+        return b->handle;
+    }
+    int wide = id == ApiSetEnvironmentVariableW || id == ApiGetEnvironmentVariableW ||
+               id == ApiExpandEnvironmentStringsW;
+    u8 text[EnvBytes];
+    unsigned n;
+    u64 src = a[0];
+    if (!guest_text(&src, wide, text, sizeof text, &n))
+        return 0;
+    if (id == ApiSetEnvironmentVariableA || id == ApiSetEnvironmentVariableW)
+        return set_variable(text, n, wide, a[1]);
+    if (id == ApiExpandEnvironmentStringsA || id == ApiExpandEnvironmentStringsW)
+        return expand_variables(text, n, wide, a[1], a[2]);
+    if (id != ApiGetEnvironmentVariableW && id != ApiGetEnvironmentVariableA)
+        fail("environment operation", id);
+    Variable hit;
+    if (!env_find(text, n, &hit))
+        return error(203);
+    n = hit.next - hit.separator - 4;
+    memcpy(text, var_page + hit.separator + 2, n);
+    return text_result(text, n, wide, a[1], a[2], 0);
+}

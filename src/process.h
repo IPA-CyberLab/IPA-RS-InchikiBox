@@ -2,6 +2,7 @@
 #define PROCESS_PARAMETERS (PEB + 0x800)
 #define IMAGE_PATH (PEB + 0x900)
 #define ARGUMENTS (PEB + 0xc00)
+#include "variables.h"
 _Static_assert(IMAGE_PATH + ImageUnits * 2 <= ARGUMENTS, "image path capacity");
 _Static_assert(ARGUMENTS + CommandUnits * 2 == MAIN_TEB + 0x3000, "avoid TLS vector");
 static void set_image_path(unsigned slot, const char *path) {
@@ -42,8 +43,9 @@ static void prepare_parameters(unsigned slot) {
     save(PEB + 32, 8, PROCESS_PARAMETERS);
     process_string(PROCESS_PARAMETERS + 96, IMAGE_PATH, (const u8 *)image->path, 2 * image->length);
     if (slot && child_mode) {
-        Message m = {.op = CommandLine, .n = CommandUnits * 2};
-        if (!rpc(&m) || !m.n || m.n >= CommandUnits * 2 || m.n % 2)
+        Message m = {.op = CommandLine, .n = CommandUnits * 2 + EnvBytes};
+        u64 cmd = rpc(&m);
+        if (!cmd || cmd > m.n || cmd >= CommandUnits * 2 || cmd % 2)
             fail("child command line", m.n);
         process_error_mode = m.inherit;
         if (m.a) {
@@ -53,8 +55,10 @@ static void prepare_parameters(unsigned slot) {
             for (unsigned i = 0; i < 3; i++)
                 streams[i].open = 0;
         }
-        process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, m.data, m.n);
+        process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, m.data, cmd);
+        install_environment(m.data + cmd, m.n - cmd);
     } else {
+        install_environment(0, 0);
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, (const u8 *)image->path,
                        2 * image->length);
     }
@@ -75,7 +79,7 @@ static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token) {
 static u64 create_process(const u64 *a) {
     if ((!a[0] && !a[1]) || !a[8] || !a[9] || load(a[8], 4) != 104)
         return error(87);
-    if (a[2] || a[3] || ((u32)a[5] & ~0x4000004u) || a[6] || a[7])
+    if (a[2] || a[3] || ((u32)a[5] & ~0x4000404u) || a[7])
         return error(50);
     const u8 *startup = access_at(a[8], 104, R);
     u32 flags = decode(startup + 60, 4);
@@ -99,8 +103,9 @@ static u64 create_process(const u64 *a) {
     if (!command)
         return error(87);
     m.n = m.a + command;
+    if (!launch_environment(&m, a[6], a[5] & 0x400))
+        return 0;
     if (redirect) {
-        _Static_assert(2 * (ImageUnits + CommandUnits) + 24 <= FileBytes, "launch packet");
         memcpy(m.data + m.n, startup + 80, 24);
         m.n += 24;
     }

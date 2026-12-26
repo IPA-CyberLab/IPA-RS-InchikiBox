@@ -316,3 +316,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [スレッドと例外をまたぐ PE](../tests/rounds/client.c) は子スレッドで負方向に丸め、親は正方向の設定で RaiseException を呼び出す。ハンドラーでゼロ方向に変更し、復帰後に読み出す。[e95e827 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959348618) の先頭 4 値は x64 が 0、256、514、3、ARM64 が 0、512、257、3。丸め制御ビットの割り当てが逆で、ベクトル演算の残り 12 値は共通。手元で ARM64 の FADD V0.4S が停止したため再現試験を加え、修正後は [両 ISA の実測値](../tests/rounds/records.tsv) と全項目が一致した。再現は `tests/reals`。
 
 [3929b5b の検査](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959718216) と [23c8759](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959872703) では、実装済みの FADD V0.4S を拒否する旧試験が両 Linux で失敗した。先頭を置換した命令自体は実行され、次の命令でスタック参照が範囲外になった。同じ 0x4e20d400 の先頭・末尾レーンを [演算試験](../tests/floatops.c) に追加し、[拒否試験](../tests/negative) は Q=0、sz=1 の予約形式と両 ISA の未対応トラップ設定に変更した。
+
+### 環境変数と子プロセス
+
+[23c8759 の Windows 補助環境の 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51959872703) では、親から継承、UTF-16 指定、ANSI 指定の [3 構成の両 PE](../tests/variables/SHA256SUMS) が成功した。Linux ジョブで起きた旧 FADD 試験の失敗は上記のとおり。未定義の変数は取得時に 203、削除時には成功して直前の値を保持し、名前に等号を含む場合は 87。日本語 3 文字の値の必要容量は 4、読み出した長さは 3。展開は再帰せず、未知の名前が残った。
+
+手元の `tests/varmatrix` は、呼出元と子をそれぞれ x64 と ARM64 に切替え、3 構成で計 12 通りが全 16 値で一致した。Linux 側に同名のダミー変数を設定した状態で親には未定義、保留中に親が変更しても子は生成時の値、再開した子が変更しても親は以前の値を保持した。[単体試験](../tests/envunit.c) では容量超過時の値の保持、複製を誤った API で解放した場合、CP932 のバイト数、破損した終端を検査する。英語 Windows では GetACP が 932 の場合に限る検査を通らないため、日本語環境での確認が別途必要。

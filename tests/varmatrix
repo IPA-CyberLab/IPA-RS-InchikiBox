@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/variables && sha256sum -c SHA256SUMS)
+for parent in x86_64 aarch64; do
+    for child in x86_64 aarch64; do
+        for group in 0 1 2; do
+            record=build/variables-$parent-$child-$group.bin
+            timeout 7 env 'IB_試験_3141=must stay outside' 'IB_3141=host' build/inchiki --child \
+                "tests/variables/$parent/env$group.exe" "tests/variables/$child/env$group.exe" >"$record"
+            [[ $(stat -c%s "$record") == 64 ]]
+            values=$(od -An -v -tu4 "$record" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+            echo "env$group parent=$parent child=$child record=[$values]"
+            [[ $values == '0 203 1 123 0 87 4 123 4 123 3 123 0 123 33 33' ]]
+        done
+    done
+done

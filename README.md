@@ -212,3 +212,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ```
 
 `build/inchiki tests/resolver/x86_64.exe` と `build/inchiki tests/resolver/aarch64.exe` は [動的な関数検索](docs/design.md#システムモジュールの検索とエクスポート) を試します。組み込み API の公開表をゲスト内で読み、名前と序数で取得した関数を呼び、成功時は無出力で終了コード 0 を返します。
+
+### 数値演算とプロセス環境の試験
+
+`tools/host` の後に `tests/reals` を実行すると、スカラー・ベクトル演算、スレッドと例外による丸め設定の変化を Windows の両 ISA の補助観測値と比較します。`tests/varmatrix` は x64 と ARM64 の親子を全 4 組で起動し、環境変数の継承、UTF-16 と ANSI の明示指定を検査します。Linux 側の環境変数はゲストに渡しません。

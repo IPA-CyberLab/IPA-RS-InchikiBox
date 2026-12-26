@@ -114,6 +114,9 @@ static void gateway(void) {
     case ProcessCall:
         reg[0] = process_api(id, a);
         break;
+    case EnvironmentCall:
+        reg[0] = environment_api(id, a);
+        break;
     case SectionCall:
         reg[0] = section_api(id, a);
         break;

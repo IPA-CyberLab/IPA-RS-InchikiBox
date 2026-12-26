@@ -179,7 +179,12 @@ foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','nls','t
                 if ($opt -in "env0","env1","env2","real","rounds","walk","seh","resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -in "env0","env1","env2") { continue }
+                    if ($opt -in "env0","env1","env2") {
+                        if ($report -ne "0 203 1 123 0 87 4 123 4 123 3 123 0 123 33 33") {
+                            throw "child environment, sizing or last-error mismatch"
+                        }
+                        continue
+                    }
                     if ($opt -eq "real") {
                         if ($report -ne "2100799221 3242607303 0 3226019840 296204641 1070234518 1095237632 1063023047 3414163456 1083878059 2 1128267776 4294967291 11 2 2") {
                             throw "floating-point calculation or calling convention changed"

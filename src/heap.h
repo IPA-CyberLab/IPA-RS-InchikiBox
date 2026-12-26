@@ -74,6 +74,9 @@ static u64 resize_heap(Block *b, u64 bytes, u32 flags) {
     discard(b);
     return result;
 }
+static int global_memory(Block *b) {
+    return b && (b->kind == GlobalFixed || b->kind == GlobalMovable);
+}
 static u64 heap_api(unsigned id, const u64 *a) {
     u32 flags = a[1];
     switch (id) {
@@ -111,12 +114,11 @@ static u64 heap_api(unsigned id, const u64 *a) {
     }
     case ApiGlobalHandle: {
         Block *b = containing(a[0] - HEAP_BASE);
-        return b && address_of(b) == a[0] && b->kind != PlainHeap ? b->handle
-                                                                  : error(InvalidHandle);
+        return global_memory(b) && address_of(b) == a[0] ? b->handle : error(InvalidHandle);
     }
     }
     Block *b = by_handle(a[0]);
-    if (!b || b->kind == PlainHeap) {
+    if (!global_memory(b)) {
         error(InvalidHandle);
         if (id == ApiGlobalFlags)
             return 0x8000;

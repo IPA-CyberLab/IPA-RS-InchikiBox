@@ -16,6 +16,9 @@ static unsigned incoming_length;
 #define PEB (MAIN_TEB + 0x2000ul)
 #define STATIC_TLS (TEB + 0x4000ul)
 #define LOADER_DATA (STACK + 0x30000ul)
+#define VARIABLES (STACK + 0x40000ul)
+static u8 var_page[Page];
+static unsigned var_size;
 enum { LoaderSpan = 3 * Page };
 static u8 *loader_bytes;
 static void (*render_loader)(void);
@@ -101,6 +104,9 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
             render_loader();
         return loader_bytes + off;
     }
+    off = addr - VARIABLES;
+    if (var_size && !(mode & X) && off < Page && n <= Page - off)
+        return var_page + off;
     off = addr - AUX_STACK;
     if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
         unsigned index = off / STRIDE + 1;

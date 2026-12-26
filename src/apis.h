@@ -26,6 +26,7 @@ enum {
     PipeCall,
     SectionCall,
     ProcessCall,
+    EnvironmentCall,
     IoCall,
     DriverCall
 };

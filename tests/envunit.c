@@ -1,0 +1,82 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/broker.h"
+static _Noreturn void fail(const char *what, u64 n) {
+    say(what);
+    hex(n);
+    quit(254);
+}
+#include "../src/memory.h"
+#include "../src/nt.h"
+#include "../src/apis.h"
+#include "../src/heap.h"
+#include "../src/nls.h"
+#define PROCESS_PARAMETERS (PEB + 0x800ul)
+#include "../src/variables.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+#define ENV(id, ...) environment_api(Api##id, (u64[]){__VA_ARGS__})
+#define NAME STACK
+#define VALUE (STACK + 4096)
+#define OUTPUT (STACK + 8192)
+#define INVOKE_KEY(name, value)                                                                    \
+    do {                                                                                           \
+        memcpy(access_at(NAME, sizeof(name), W), name, sizeof(name));                              \
+        memcpy(access_at(VALUE, sizeof(value), W), value, sizeof(value));                          \
+        CHECK(ENV(SetEnvironmentVariableW, NAME, VALUE));                                          \
+    } while (0)
+void boot(void) {
+    static u8 data[HeapBytes];
+    pool = data;
+    const u16 empty[] = {0, 0};
+    install_environment((const u8 *)empty, sizeof empty);
+    CHECK(load(PROCESS_PARAMETERS + 128, 8) == VARIABLES);
+    CHECK(valid_environment(var_page, var_size) && var_size == 4);
+    INVOKE_KEY(u"z", u"last");
+    INVOKE_KEY(u"A", u"first");
+    INVOKE_KEY(u"B", u"=2");
+    const u16 ordered[] = u"A=first\0B==2\0z=last\0";
+    CHECK(var_size == sizeof ordered);
+    for (unsigned i = 0; i < var_size; i += 2)
+        CHECK(decode(var_page + i, 2) == ordered[i / 2]);
+    u64 snapshot = ENV(GetEnvironmentStringsW, 0);
+    CHECK(snapshot && !heap_api(ApiHeapFree, (u64[]){PROCESS_HEAP, 0, snapshot}));
+    CHECK(heap_api(ApiGlobalFree, (u64[]){snapshot}) == snapshot);
+    CHECK(!ENV(FreeEnvironmentStringsW, snapshot + 2));
+    CHECK(ENV(FreeEnvironmentStringsW, snapshot) && !ENV(FreeEnvironmentStringsW, snapshot));
+    CHECK(!block_count);
+    for (unsigned i = 0; i < EnvBytes; i += 2)
+        save(VALUE + i, 2, 'X');
+    save(VALUE + EnvBytes, 2, 0);
+    CHECK(!ENV(SetEnvironmentVariableW, NAME, VALUE));
+    CHECK(var_size == sizeof ordered);
+    for (unsigned i = 0; i < var_size; i += 2)
+        CHECK(decode(var_page + i, 2) == ordered[i / 2]);
+    CHECK(ENV(GetEnvironmentVariableW, NAME, OUTPUT, 3) == 2 && load(OUTPUT, 4) == 0x32003d);
+    for (unsigned i = 0; i < 3; i++) {
+        save(NAME, 2, "baz"[i]);
+        CHECK(ENV(SetEnvironmentVariableW, NAME, 0));
+        CHECK(valid_environment(var_page, var_size));
+    }
+    CHECK(var_size == 4);
+    INVOKE_KEY(u"AB", u"あい");
+    const char name[] = "ab";
+    memcpy(access_at(NAME, sizeof name, W), name, sizeof name);
+    CHECK(ENV(GetEnvironmentVariableA, NAME, 0, 0) == 5);
+    CHECK(ENV(GetEnvironmentVariableA, NAME, OUTPUT, 5) == 4 && load(OUTPUT, 4) == 0xa282a082);
+    save(VARIABLES + var_size - 2, 2, 1);
+    CHECK(!ENV(GetEnvironmentStringsW, 0) && last_error == 13);
+    Message m = {.op = Launch};
+    CHECK(!launch_environment(&m, 0, 0) && !m.n);
+    for (arm = 0; arm < 2; arm++) {
+        install_environment(0, 0);
+        const u16 key[] = u"PROCESSOR_ARCHITECTURE";
+        memcpy(access_at(NAME, sizeof key, W), key, sizeof key);
+        CHECK(ENV(GetEnvironmentVariableW, NAME, OUTPUT, 8) == 5);
+        CHECK(load(OUTPUT + 2, 2) == (arm ? 'R' : 'M'));
+    }
+    quit(0);
+}
