@@ -13,6 +13,7 @@
 | 同期と入出力試験 | [拡張版](../tests/syncex)、[一括入出力](../tests/bulk)、LLVM 18.1.3 | MIT。自作の C とkernel32.dll の API の名前だけの DEF、テスト用の PE を配布する。 |
 | NT と Win32 のマッピング試験 | [C と DEF](../tests/ntviews)、[生成](../tools/ntviews-probe)、LLVM 18.1.3 | MIT。下のページ試験と同じ 2 モジュールの API 名を利用。自作ソース、定義、PE を試験用に配布。 |
 | 動的な DLL の結合と解放 | [C と DEF](../tests/dynamic)、[生成](../tools/dynamic-probe)、LLVM 18.1.3 | MIT。自作 TLS 宣言と試験処理、KERNEL32.dll のインポートのみの EXE と自作の 3 DLL。追加のインポートは相互に参照する試験 DLL の公開名のみ。ソースと両 ISA のバイナリを試験に配布。 |
+| OS の版とアプリ宣言 | [独自の C、DEF、XML、RC](../tests/osversion)、[生成](../tools/osversion-probe)、LLVM 18.1.3 | MIT。同じ自作オブジェクトを宣言あり・なしでリンク。XML の識別子は [公開仕様の値](https://learn.microsoft.com/en-us/windows/win32/sysinfo/targeting-your-application-at-windows-8-1)。ツールは下記 llvm-rc。kernel32.dll と ntdll.dll のインポート名だけを使用。試験ソースと 4 つの PE を配布。 |
 | ファイルの版情報 | [C、RC と DEF](../tests/fileversion)、[生成](../tools/fileversion-probe)、LLVM 18.1.3 | MIT。後述の llvm-rc で独自に指定した番号、文字列と翻訳表から 1 個のデータを生成し共用。kernel32.dll と version.dll はインポート名のみ。試験ソースと両 PE を配布。 |
 | 版情報バッファーの境界 | [自作 C](../tests/versionbounds)、[生成](../tools/versionbounds-probe)、LLVM 18.1.3 | MIT。上の試験で生成した .res を SHA-256 確認後に再利用し、同じ 2 組の API 宣言を使う。試験用 PE とソースを配布。 |
 | 版情報バッファーの連続試験 | [別の C](../tests/versionedge)、[生成](../tools/versionedge-probe)、LLVM 18.1.3 | MIT。上と同じ検証済みの .res と DEF のみ。同じ配布範囲。 |

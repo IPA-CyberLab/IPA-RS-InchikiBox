@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+dir=build/osversion
+mkdir -p "$dir"
+[[ ! -e $dir/compatibility.res ]]
+llvm-rc /no-preprocess /X /C 65001 /FO "$dir/compatibility.res" tests/osversion/compatibility.rc
+for arch in x86_64 aarch64; do
+    out=$dir/$arch
+    [[ ! -e $out-classic.exe && ! -e $out-current.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/osversion/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 ntdll; do
+        llvm-dlltool -m "$m" -d "tests/osversion/$dll.def" -l "$out-$dll.lib"
+    done
+    link=(lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0
+        "$out.obj" "$out-kernel32.lib" "$out-ntdll.lib")
+    "${link[@]}" /out:"$out-classic.exe"
+    "${link[@]}" /out:"$out-current.exe" "$dir/compatibility.res"
+done
+(cd "$dir" && sha256sum *.exe >SHA256SUMS)
+cmp tests/osversion/SHA256SUMS "$dir/SHA256SUMS"
