@@ -88,6 +88,9 @@ static void gateway(void) {
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case DiskCall:
+        reg[0] = disk_api(id, a);
+        break;
     case ClockCall:
         reg[0] = clock_api(id, a[0]);
         break;

@@ -33,6 +33,14 @@ enum {
     ReadDisk,
     WriteDisk,
     FlushDisk,
+    SeekDisk,
+    SizeDisk,
+    EndDisk,
+    TypeDisk,
+    AttributesDisk,
+    DeleteDisk,
+    MoveDisk,
+    CopyDisk,
     OpenEvent,
     Signal,
     Reset,
@@ -75,7 +83,7 @@ typedef struct {
 typedef struct {
     Name name;
     u8 bytes[FileBytes];
-    u32 length;
+    u32 length, pending;
 } MemoryFile;
 typedef struct {
     Name name;
@@ -85,7 +93,8 @@ typedef struct {
 typedef struct {
     MemoryFile *file;
     Event *event;
-    u32 cursor, rights, share;
+    u64 cursor;
+    u32 rights, share;
 } Handle;
 static MemoryFile files[FileCount];
 static int state_dirty;
@@ -106,12 +115,12 @@ static int same_name(const Name *a, const Name *b) {
 }
 #include "registry.h"
 // Deliberately limited BMP repertoire. Event names are case sensitive.
-static int parse_name(Name *name, const Message *msg, int disk) {
-    if (!msg->n || msg->n >= 2 * NameUnits || msg->n % 2)
+static int parse_units(Name *name, const u8 *data, unsigned bytes, int disk) {
+    if (!bytes || bytes >= 2 * NameUnits || bytes % 2)
         return 0;
-    unsigned n = msg->n / 2;
+    unsigned n = bytes / 2;
     for (unsigned i = 0; i < n; i++) {
-        u16 c = msg->data[i * 2] + 256u * msg->data[2 * i + 1];
+        u16 c = data[i * 2] + 256u * data[2 * i + 1];
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
               c == '_' || c == '-' || c == '.' || (c >= 0x3041 && c <= 0x3096) ||
               (c >= 0x30a1 && c <= 0x30fe) || (c >= 0x4e00 && c <= 0x9fff)))
@@ -136,17 +145,24 @@ static int parse_name(Name *name, const Message *msg, int disk) {
     }
     return 1;
 }
+static int parse_name(Name *name, const Message *msg, int disk) {
+    return parse_units(name, msg->data, msg->n, disk);
+}
 static Handle *lookup(unsigned owner, u64 h) {
     if (h < FirstFile || h % 4 || (h - FirstFile) / 4 >= opens[owner])
         return 0;
     Handle *o = &handles[owner][(h - FirstFile) / 4];
     return o->file || o->event ? o : 0;
 }
+#include "disk.h"
 static void release(Handle *o) {
+    MemoryFile *file = o->file;
     if (o->event)
         o->event->refs--;
     o->file = 0;
     o->event = 0;
+    if (file && file->pending && !disk_open(file))
+        remove_disk(file);
 }
 static void release_all(unsigned owner) {
     registry_release(owner);
@@ -157,19 +173,23 @@ static void release_all(unsigned owner) {
 }
 static u32 open_disk(Handle *o, Name *name, Message *msg) {
     u32 rights = msg->a, share = msg->b, mode = msg->c;
-    if (!rights || rights > 3 || share > 3 || (mode != 2 && mode != 3))
+    if (rights > 7 || share > 7 || mode < 1 || mode > 5)
         return 87;
-    if (mode == 2 && !(rights & 2))
+    if ((mode == 2 || mode == 5) && !(rights & 2))
         return 5;
     unsigned i = 0;
     while (i < file_count && !same_name(&files[i].name, name))
         i++;
     int exists = i < file_count;
-    if (!exists && mode == 3)
+    if (!exists && (mode == 3 || mode == 5))
         return 2;
     if (i == FileCount)
         return 112;
     MemoryFile *f = &files[i];
+    if (exists && f->pending)
+        return 5;
+    if (exists && mode == 1)
+        return 80;
     // Both directions must pass before any side effect, including truncation.
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned j = 0; j < opens[p]; j++) {
@@ -178,14 +198,17 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
                 return 32;
         }
     if (!exists) {
+        memset(f, 0, sizeof *f);
         f->name = *name;
         file_count++;
+        state_dirty = 1;
     }
-    if (mode == 2) {
+    if (mode == 2 || mode == 5) {
         f->length = 0;
         state_dirty = 1;
-        msg->error = exists ? 183 : 0;
     }
+    if (mode == 2 || mode == 4)
+        msg->error = exists ? 183 : 0;
     o->file = f;
     o->rights = rights;
     o->share = share;
@@ -243,7 +266,7 @@ static void disk_io(Handle *o, Message *msg) {
         return;
     }
     MemoryFile *f = o->file;
-    unsigned pos = o->cursor;
+    u64 pos = o->cursor;
     if (reading) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
@@ -251,7 +274,7 @@ static void disk_io(Handle *o, Message *msg) {
         for (unsigned i = 0; i < n; i++)
             msg->data[i] = f->bytes[pos + i];
     } else if (n) {
-        if (n > FileBytes - pos) {
+        if (pos > FileBytes || n > FileBytes - pos) {
             msg->error = 112;
             return;
         }
@@ -290,7 +313,15 @@ static int object_request(unsigned owner, Message *msg, u64 now) {
         object_open(owner, msg);
         return 1;
     }
+    if (msg->op >= AttributesDisk && msg->op <= CopyDisk) {
+        disk_names(msg);
+        return 1;
+    }
     Handle *o = lookup(owner, msg->value);
+    if (msg->op >= SeekDisk && msg->op <= TypeDisk) {
+        disk_position(o, msg);
+        return 1;
+    }
     if (msg->op == ReadDisk || msg->op == WriteDisk) {
         disk_io(o, msg);
         return 1;

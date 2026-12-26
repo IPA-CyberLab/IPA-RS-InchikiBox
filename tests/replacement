@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/storage && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/cwd"
+root=$PWD
+run() {
+    local volume=$1 guest=$2 expected=$3
+    (cd "$tmp/cwd" && "$root/build/inchiki" --state "$volume" "$root/tests/storage/$guest.exe") >"$tmp/out"
+    [[ $(stat -c%s "$tmp/out") == 1 && $(od -An -tu1 "$tmp/out"|tr -d ' ') == "$expected" ]]
+    [[ -z $(ls -A "$tmp/cwd") ]]
+}
+for first in x86_64 aarch64; do
+    second=x86_64
+    if [[ $first == x86_64 ]]; then second=aarch64; fi
+    volume=$tmp/$first
+    build/inchiki --create-state "$volume"
+    run "$volume" "$first" 1
+    run "$volume" "$second" 2
+    run "$volume" "$first" 2
+done

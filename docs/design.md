@@ -39,9 +39,9 @@ Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のア�
 
 ## 一時ファイルの追加範囲
 
-[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ/WRITE、FILE_SHARE_READ/WRITE、CREATE_ALWAYSとOPEN_EXISTING、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。パスの階層、特殊デバイス、テンプレート、セキュリティ属性は対象外。上限は8ファイル、各4096バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
+[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。パスの階層、特殊デバイス、テンプレート、セキュリティ属性は対象外。上限は8ファイル、各4096バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
 
-ホスト側のファイルAPIを増やさずセッション終了時にデータを破棄する。閉鎖だけではデータは消えない。永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
+通常はセッション終了時にデータを破棄する。明示的な `--state` では後述の 2 世代を使う。閉鎖だけではデータは消えない。永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
 
 ## 日本語試験とセッションの対象範囲
 
@@ -111,7 +111,7 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 プロセス内で初期スレッドを含む最大 8 スレッドに 64 KiB ずつのスタックを割り当て、512 命令ごと、明示的な譲渡、同期・終了時に切り替える。x64 の GS、ARM64 の X18、整数、フラグ、SIMD、TLS、最後のエラーをスレッド別に扱う。切り替え時は ARM64 の排他予約を破棄する。PE の静的 TLS は各スレッドで初期化し、[ロード時通知](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain) の実行中は切り替えない。スレッド ID はセッション内で割り当て、終了を待つハンドルは明示クローズまで維持する。
 
-アクティブなスレッドがない場合、ブローカーがイベントと絶対期限をまとめて待つ。実行可能なスレッドがあれば待たず、準備のできた全スレッドを通知する。自動リセットは一つの待ちだけで消費する。ゲストは Linux の時刻取得、待機、スレッド生成のシステムコールを発行できない。ホスト上での真の並列実行、優先度、APC、スタック拡張、複数スレッドが生きている場合の標準入力と GUI のブロッキング待ち、DLL 通知内の同期は未対応。既存の CPU 時間と命令数上限は全スレッドの合計に適用する。
+アクティブなスレッドがない場合、ブローカーがイベントと絶対期限をまとめて待つ。実行可能なスレッドがあれば待たず、準備のできた全スレッドを通知する。自動リセットは一つの待ちだけで消費する。ゲストは Linux の時刻取得、待機、スレッド生成のシステムコールを発行できない。ホスト上での真の並列実行、優先度、APC、スタック拡張、複数スレッドが生きている場合の標準入力待ち、DLL 通知内の同期は未対応。既存の CPU 時間と命令数上限は全スレッドの合計に適用する。
 
 ## DLL と EXE のロード時通知
 
@@ -148,3 +148,11 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 [SetTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer) はプロセス内 16 本まで、10〜2,147,483,647 ms。期限後の取得時に WM_TIMER を生成する。[KillTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-killtimer) 後もキュー上のメッセージは残す。[DispatchMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagew) はタイマー手続きがあればゲスト内で実行する。ウィンドウは各プロセス 1 個、スレッド投稿は同一プロセス内のみ。入れ子のメッセージ待ち、外部ウィンドウへの送信、PM_QS フィルター、すべての OS 通知順の一致は未対応。
 
 [QueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancecounter) は 10 MHz の仮想カウンター。[GetTickCount64](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-gettickcount64) と同じセッション開始を起点とする。UTC の [FILETIME](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-filetime) は 1601 年からの 100 ns 単位で、[clock_gettime](https://man7.org/linux/man-pages/man2/clock_gettime.2.html) の REALTIME を変換する。通常と精密版の刻み幅の再現は未検証。[テスト PE](../tests/pump) は UI 待機中に作業スレッドがウィンドウと UI スレッドに投稿し、逆順で取得、再確認、タイマーと終了処理を行う。
+
+## ファイル更新と削除待ち
+
+[SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) はハンドル別に 64 ビットの位置を記録する。EOF を超える位置、負の相対シーク、[GetFileSizeEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfilesizeex)、[SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) の結果を別々に検査する。容量超過の書き込みは 112 で失敗し、拡張した隙間はゼロで埋める。未定義の拡張部分から過去のデータが露出しないための選択である。
+
+[DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew) は全プロセスの共有許可を調べる。削除待ち中は既存ハンドルを存続させ、保存世代から外す。最後の参照がなくなると解放し、別のファイルを詰める際はその開かれたハンドルの参照も更新する。[MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) の置換、[CopyFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilew) と通常ファイルの属性・種別を扱う。コピー・移動先が開いている場合は保守的に共有違反。階層、複数ドライブ、ACL、圧縮・暗号化属性、非同期 I/O と NTFS のディスク上の表現は未対応。
+
+[置換試験](../tests/replacement) は両方向の書き手と読み手で `保存.bin` を更新し、仮想ファイル名が Linux 作業ディレクトリに出ていないことも検査する。Windows 比較機では専用の一時ディレクトリ内だけで実行する。

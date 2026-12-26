@@ -19,10 +19,10 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in "file","volume") { $folder = "tests/$opt"
+    if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
     if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered') {
@@ -96,10 +96,11 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
             Write-Host "$guest $opt $hash passed exit=$($p.ExitCode)"
             continue
         }
-        if ($opt -eq 'volume') {
+        if ($opt -in 'volume','storage') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-')
+            $visits = if ($opt -eq 'volume') { 4 } else { 2 }
             try {
-                foreach ($visit in 1..4) {
+                foreach ($visit in 1..$visits) {
                     $p = [Diagnostics.Process]::new()
                     $p.StartInfo.FileName = $path
                     $p.StartInfo.WorkingDirectory = $dir.FullName
@@ -108,16 +109,23 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
                     try {
                         if (!$p.Start()) { throw 'volume start' }
                         if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'volume timeout' }
-                        if ($p.ExitCode -ne 0) { throw "volume step $($p.ExitCode)" }
+                        if ($p.ExitCode -ne 0) { throw "$opt step $($p.ExitCode)" }
                         $pipe = $p.StandardOutput.BaseStream
                         if ($pipe.ReadByte() -ne $visit -or $pipe.ReadByte() -ne -1) { throw 'volume stdout' }
-                        $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '訪問.bin'))
-                        if ($bytes.Length -ne 1 -or $bytes[0] -ne $visit) { throw 'volume file' }
+                        if ($opt -eq 'storage') {
+                            $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '保存.bin'))
+                            if ([Convert]::ToHexString($bytes) -ne '41420000515A' -or $dir.GetFiles().Length -ne 1) {
+                                throw 'replacement data'
+                            }
+                        } else {
+                            $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '訪問.bin'))
+                            if ($bytes.Length -ne 1 -or $bytes[0] -ne $visit) { throw 'volume file' }
+                        }
                     } finally {
                         $p.Dispose()
                     }
                 }
-                Write-Host "$commit $guest volume $hash visits=4 exit=0"
+                Write-Host "$commit $guest $opt $hash visits=$visits exit=0"
             } finally {
                 $dir.Delete($true)
             }

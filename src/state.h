@@ -79,11 +79,14 @@ static void state_save(void) {
     u8 *p = snapshot;
     memcpy(p, state_magic, 8);
     encode(p + 8, 8, generation + 1);
-    encode(p + 24, 4, file_count);
+    unsigned linked = 0;
     encode(p + 28, 4, 0);
     unsigned used = PrefixBytes;
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = &files[i];
+        if (f->pending)
+            continue; // No open handles survive a session restart.
+        linked++;
         unsigned n = 0;
         while (n < NameUnits && f->name.ch[n])
             n++;
@@ -99,6 +102,7 @@ static void state_save(void) {
         memcpy(p + used, f->bytes, f->length);
         used += f->length;
     }
+    encode(p + 24, 4, linked);
     used = reg_save(p, used);
     encode(p + 16, 4, used);
     encode(p + 20, 4, state_crc(p, used));

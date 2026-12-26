@@ -16,7 +16,8 @@ enum {
     ServiceCall,
     UnwindCall,
     ExceptionCall,
-    ClockCall
+    ClockCall,
+    DiskCall
 };
 enum {
 #define SERVICE(name, module, count, group) Api##name,

@@ -10,6 +10,7 @@ typedef struct {
 static Channel channels[Clients];
 static int requests[2], replies[2], worker, input_pipe;
 static unsigned clients;
+static unsigned standard_type[3];
 static long transfer(int op, int fd, void *data, unsigned n) {
     long r;
     do
@@ -37,8 +38,9 @@ static int packet(int op, int fd, Message *m, int reply) {
             : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
                m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
                m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
-               m->op == PaintText || m->op == MeasureText || m->op == ClipPut ||
-               m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
+               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+               m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
+               m->op == OpenDisk || m->op == OpenEvent);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -281,6 +283,7 @@ static void handle_request(unsigned i) {
     if (m->op >= OpenDisk) {
         if (object_request(i, m, m->op == Wait ? monotonic() : 0)) {
             if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
+                ((m->op >= DeleteDisk && m->op <= CopyDisk) && m->value) ||
                 ((m->op == CloseKey || m->op == FlushKey) && !m->value))
                 state_save();
             respond(c);
@@ -430,6 +433,7 @@ static unsigned isolate(unsigned count) {
             fail("missing stdio", fd);
         unsigned off = Audit == 0xc000003e ? 24 : 16;
         int type = stat[off + 1] & 0xf0;
+        standard_type[fd] = type == 0x10 ? 3 : type == 0x20 ? 2 : 1;
         if (fd == 0)
             input_pipe = type == 0x10;
         if (type != 0x10 && type != 0x20 && type != 0x80)
