@@ -11,14 +11,20 @@ tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test b
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
-for name in nls tls alloc parallel threads unwind pump sync; do
+for name in nls tls alloc parallel threads unwind pump sync lifetime; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/$name/$guest.exe"; done
 done
 tests/negative
 tests/handlers
 timeout 20 tests/abandon
-timeout 20 tests/abandon sections
+(cd tests/sections && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    result=0
+    timeout 5 build/inchiki "tests/sections/$guest.exe" || result=$?
+    [[ $result == 5 ]]
+done
+timeout 20 tests/abandon sharing
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe
 timeout 20 tests/interop

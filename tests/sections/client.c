@@ -45,7 +45,13 @@ void start(void) {
     U other = GetLastError();
     CHECK(h && (other == 0 || other == 183), 1);
     Shared *p = MapViewOfFile(h, 2, 0, 0, 0);
+#ifdef HOLD_NAME
+    CHECK(p, 2);
+#else
+    // Original regression. Closing the last handle removes the name, so
+    // the following type-collision check fails at step 5 when run alone.
     CHECK(p && CloseHandle(h), 2);
+#endif
     Q info[6];
     CHECK(VirtualQuery(p, info, sizeof info) == sizeof info, 3);
     CHECK(info[0] == (Q)p && info[1] == (Q)p && info[3] == 4096 && (U)info[5] == 0x40000, 4);
@@ -82,5 +88,8 @@ void start(void) {
         CHECK(UnmapViewOfFile(q) && SetEvent(ack), 18);
     }
     CHECK(UnmapViewOfFile(p) && CloseHandle(go) && CloseHandle(ack), 19);
+#ifdef HOLD_NAME
+    CHECK(CloseHandle(h), 20);
+#endif
     ExitProcess(0);
 }

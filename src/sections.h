@@ -48,6 +48,7 @@ static u32 open_section(Handle *h, const Name *name, Message *m) {
     } else if (create)
         m->error = 183;
     section->refs++;
+    section->handles++;
     h->section = section;
     h->rights = create ? 6 : section_rights(m->a);
     return 0;

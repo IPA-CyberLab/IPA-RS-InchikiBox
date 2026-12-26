@@ -114,7 +114,7 @@ void boot(void) {
     release_all(1);
     CHECK(!grant.owner && !acquire_view(1, &held, 1) && s->refs == 2);
     release(lookup(0, open.value));
-    CHECK(s->refs == 1);
+    CHECK(s->refs == 1 && !s->handles && !s->name.ch[0]);
     args[0] = base;
     CHECK(section_api(ApiUnmapViewOfFile, args) && !s->refs);
     CHECK(!section_api(ApiUnmapViewOfFile, args) && last_error == 487);

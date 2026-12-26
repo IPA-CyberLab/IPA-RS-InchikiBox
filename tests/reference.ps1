@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','origin','veh','ordered','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','lifetime','sharing','origin','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','origin','veh','ordered') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','sections','lifetime','sharing','origin','veh','ordered') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -48,7 +48,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
         }
-        if ($opt -in 'ownership','sections') {
+        if ($opt -in 'ownership','sharing') {
             $pair = @()
             try {
                 foreach ($slot in 1..2) {
@@ -115,10 +115,10 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             }
             continue
         }
-        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','veh','ordered') {
+        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','sections','lifetime','veh','ordered') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
-            $expected = if ($opt -eq "veh") { 2 } else { 0 }
+            $expected = if ($opt -eq "veh") { 2 } elseif ($opt -eq "sections") { 5 } else { 0 }
             if ($p.ExitCode -ne $expected) { throw "$opt step $($p.ExitCode)" }
             Write-Host "$guest $opt $hash passed exit=$($p.ExitCode)"
             continue

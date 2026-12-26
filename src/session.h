@@ -109,7 +109,7 @@ typedef struct {
 #include "viewlayout.h"
 typedef struct {
     Name name;
-    u32 size, protection, refs, revision;
+    u32 size, protection, refs, handles, revision;
     u8 bytes[FileBytes];
 } Section;
 typedef struct {
@@ -182,8 +182,11 @@ static void release(Handle *o) {
     MemoryFile *file = o->file;
     if (o->sync)
         o->sync->refs--;
-    if (o->section)
+    if (o->section) {
+        if (!--o->section->handles)
+            o->section->name.ch[0] = 0;
         o->section->refs--;
+    }
     o->section = 0;
     o->file = 0;
     o->sync = 0;
