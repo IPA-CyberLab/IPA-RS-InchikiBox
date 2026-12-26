@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/dynamic/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe && ! -e $out/IBInk.dll ]]
+    for src in client ink page refuse; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+            -fno-stack-protector -c tests/dynamic/$src.c -o "$out/$src.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/dynamic/kernel32.def -l "$out/kernel.lib"
+    dll=(lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0)
+    "${dll[@]}" /out:"$out/IBInk.dll" "$out"/{ink.obj,kernel.lib}
+    "${dll[@]}" /out:"$out/IBPage.dll" "$out"/{page.obj,IBInk.lib,kernel.lib}
+    "${dll[@]}" /out:"$out/IBRefuse.dll" "$out"/{refuse.obj,IBInk.lib,kernel.lib}
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" "$out"/{client.obj,kernel.lib}
+done
+(cd build/dynamic && sha256sum */*.exe */*.dll >SHA256SUMS)
+cmp tests/dynamic/SHA256SUMS build/dynamic/SHA256SUMS

@@ -19,7 +19,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','package','bigfile','ntfile','ntviews','ntsync','ntmem','platform','keymap','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','package','bigfile','ntfile','ntviews','ntsync','ntmem','platform','keymap','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
@@ -43,6 +43,16 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
     $manifest = 'SHA256SUMS'
+    if ($opt -eq 'dynamic') {
+        $folder = 'tests/dynamic'
+        $name = "$guest/client.exe"
+        foreach ($library in 'IBInk.dll','IBRefuse.dll','IBPage.dll') {
+            $lib = "$guest/$library"
+            $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
+            Write-Host "$guest dynamic $lib=$libhash"
+        }
+    }
     if ($opt -in 'dll','regions','modules','chain','visits') {
         $folder = if ($opt -eq 'modules') { 'tests/modules' } else { 'tests/dll' }
         $name = if ($opt -eq 'regions') { "$guest/regions.exe" } else { "$guest/client.exe" }
@@ -384,7 +394,7 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             }
             continue
         }
-        if ($opt -in 'dll','modules','chain','visits') {
+        if ($opt -in 'dll','modules','chain','visits','dynamic') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
@@ -397,6 +407,8 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                 Write-Host "$guest $opt exe=$hash lib=$libhash callbacks=[$trace] exit=$($p.ExitCode)"
                 if ($opt -eq 'dll') {
                     if ($p.ExitCode -ne 98 -or $trace) { throw 'math.dll' }
+                } elseif ($opt -eq 'dynamic') {
+                    if ($p.ExitCode -ne 0) { throw "dynamic DLL step $($p.ExitCode)" }
                 } elseif ($opt -eq 'chain') {
                     # Both Windows probes notify relay before ibhelper on
                     # thread start. The original assumption fails at 31.

@@ -12,6 +12,7 @@
 | デスクトップの操作試験 | [操作用 PE](../tests/postdoc) と [生成コマンド](../tools/postdoc-probe)、LLVM 18.1.3 | MIT。自作の 2 つの DEF からユーザー入力用メッセージとプロセス管理のインポートを作る。Linux と分離 Windows の試験に限定 |
 | 同期と入出力試験 | [拡張版](../tests/syncex)、[一括入出力](../tests/bulk)、LLVM 18.1.3 | MIT。自作の C とkernel32.dll の API の名前だけの DEF、テスト用の PE を配布する。 |
 | NT と Win32 のマッピング試験 | [C と DEF](../tests/ntviews)、[生成](../tools/ntviews-probe)、LLVM 18.1.3 | MIT。下のページ試験と同じ 2 モジュールの API 名を利用。自作ソース、定義、PE を試験用に配布。 |
+| 動的な DLL の結合と解放 | [C と DEF](../tests/dynamic)、[生成](../tools/dynamic-probe)、LLVM 18.1.3 | MIT。自作 TLS 宣言と試験処理、KERNEL32.dll のインポートのみの EXE と自作の 3 DLL。追加のインポートは相互に参照する試験 DLL の公開名のみ。ソースと両 ISA のバイナリを試験に配布。 |
 | キーとスキャンコード | [C と DEF](../tests/keymap)、[生成](../tools/keymap-probe)、LLVM 18.1.3 | MIT。自作の C、型と関数名のみ。自作試験 PE のインポートは kernel32.dll と user32.dll。公開された定数と実行観測に基づく。 |
 | 入力の順序 | [独自の C と DEF](../tests/keyevents)、[生成](../tools/keyevents-probe)、LLVM 18.1.3 | MIT。宣言は自作の editor と共有。上記と同じ 2 モジュールのインポートのみ。試験専用の PE を同梱。 |
 | プロセスとシステム情報 | [自作 C と DEF](../tests/platform)、[生成](../tools/platform-probe)、LLVM 18.1.3 | MIT。自作試験と PE を配布。名前と独自の宣言から kernel32.dll と ntdll.dll のインポートを生成。 |
