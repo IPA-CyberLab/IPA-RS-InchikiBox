@@ -1,0 +1,309 @@
+// A single demand-start Win32 service in a disposable session. The second
+// worker is preallocated by the trusted launcher but does not enter its PE
+// until this broker receives an authorized StartServiceW on the first pipe.
+enum {
+    ScBase = 0x70000,
+    ServiceOwn = 16,
+    ServiceStopped = 1,
+    ServiceStarting = 2,
+    ServiceStopping = 3,
+    ServiceRunning = 4,
+    ScStatusHandle = 0x80000
+};
+#define CONTROL_WAIT 0xfffffffffffff001ul
+static int service_mode;
+static Name service_image;
+typedef struct {
+    unsigned access, kind;
+} ScHandle;
+static struct {
+    ScHandle handles[OpenCount];
+    unsigned count, refs;
+    Name name;
+    unsigned installed, deleted, released, connected, registered, control, issued;
+    u32 status[7];
+    u64 deadline;
+} scm;
+static void configure_service(const char *name) {
+    Message m = {0};
+    for (unsigned i = 0; name[i]; i++) {
+        if (i >= NameUnits - 1 || (u8)name[i] >= 128)
+            fail("need an ASCII service name", i);
+        m.data[i * 2] = name[i];
+        m.n += 2;
+    }
+    if (!parse_name(&scm.name, &m, 0))
+        fail("invalid service name", 0);
+    scm.installed = 1;
+    scm.status[0] = ServiceOwn;
+    scm.status[1] = ServiceStopped;
+}
+static void select_service(const char *path) {
+    const char *base = path;
+    for (const char *p = path; *p; p++)
+        if (*p == '/')
+            base = p + 1;
+    Message alias = {0};
+    for (unsigned i = 0; base[i]; i++) {
+        if (i >= NameUnits - 1 || (u8)base[i] >= 128)
+            fail("need an ASCII service image name", i);
+        alias.data[i * 2] = base[i];
+        alias.n += 2;
+    }
+    if (!parse_name(&service_image, &alias, 1))
+        fail("invalid service image name", 0);
+}
+static int name_equal_folded(const Name *x, const Name *y) {
+    for (unsigned i = 0; i < NameUnits; i++) {
+        unsigned a = x->ch[i], b = y->ch[i];
+        if (a >= 'A' && a <= 'Z')
+            a += 32;
+        if (b >= 'A' && b <= 'Z')
+            b += 32;
+        if (a != b)
+            return 0;
+        if (!a)
+            return 1;
+    }
+    return 0;
+}
+static ScHandle *sc_handle(u64 value) {
+    if (value < ScBase || value % 4 || (value - ScBase) / 4 >= scm.count)
+        return 0;
+    ScHandle *h = &scm.handles[(value - ScBase) / 4];
+    return h->kind ? h : 0;
+}
+static u64 sc_assign(unsigned kind, unsigned access) {
+    unsigned i = scm.count++;
+    scm.handles[i] = (ScHandle){access, kind};
+    if (kind == 2)
+        scm.refs++;
+    return ScBase + 4 * i;
+}
+static void sc_retire(void) {
+    if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped)
+        scm.installed = scm.deleted = 0;
+}
+static void sc_status(Message *m, unsigned bytes) {
+    for (unsigned i = 0; i < 7; i++)
+        encode(m->data + 4 * i, 4, scm.status[i]);
+    if (bytes == 36) {
+        encode(m->data + 28, 4, scm.status[1] == ServiceRunning ? 8 : 0);
+        encode(m->data + 32, 4, 0);
+    }
+    m->n = bytes;
+}
+static void sc_complete(unsigned failure) {
+    Channel *c = &channels[0];
+    if (!c->pid || (c->pending.op != ScStart && c->pending.op != ScControl))
+        fail("orphan service response", failure);
+    Message *reply = &c->pending;
+    if (failure)
+        reply->error = failure;
+    else if (reply->op == ScControl)
+        sc_status(reply, 28);
+    reply->value = !failure;
+    respond(c);
+    scm.deadline = 0;
+}
+static unsigned service_worker(Message *m, unsigned n) {
+    if (!scm.released || (scm.status[1] == ServiceStopped && m->op != ScAcknowledge))
+        return 1063;
+    if (m->op == ScName) {
+        unsigned bytes = 2 * (units(&scm.name) + 1);
+        if (bytes > n)
+            return 122;
+        memcpy(m->data, scm.name.ch, bytes);
+        m->n = bytes;
+        m->value = 1;
+        return 0;
+    }
+    if (m->op == ScDispatch) {
+        if (scm.connected)
+            return 1056;
+        scm.connected = 1;
+        sc_complete(0);
+        m->value = 1;
+        return 0;
+    }
+    if (!scm.connected)
+        return 1063;
+    if (m->op == ScRegister) {
+        Name name = {0};
+        Message nm = {.n = n};
+        memcpy(nm.data, m->data, n);
+        if (!parse_name(&name, &nm, 0) || !name_equal_folded(&name, &scm.name))
+            return 1083;
+        if (scm.registered)
+            return 1056;
+        scm.registered = 1;
+        m->value = ScStatusHandle;
+        return 0;
+    }
+    if (!scm.registered)
+        return 6;
+    if (m->op == ScAcknowledge) {
+        if (!scm.issued || !scm.control)
+            return 87;
+        scm.control = scm.issued = 0;
+        sc_complete(m->a);
+        m->value = 1;
+        return 0;
+    }
+    if (m->op != ScReport || n != 28 || m->value != ScStatusHandle)
+        return 6;
+    u32 next[7];
+    for (unsigned i = 0; i < 7; i++)
+        next[i] = decode(m->data + 4 * i, 4);
+    unsigned before = scm.status[1], after = next[1];
+    if (next[0] != ServiceOwn || after < 1 || after > 4 || (next[2] & ~1u) ||
+        (after == ServiceStarting && before != ServiceStarting) ||
+        (after == ServiceRunning && before == ServiceStopping) ||
+        (after != ServiceRunning && next[2]))
+        return 87;
+    memcpy(scm.status, next, 28);
+    sc_retire();
+    m->value = 1;
+    return 0;
+}
+static unsigned service_controller(Message *m, unsigned n, int *defer) {
+    if (m->op == ScManager) {
+        if (m->a & ~3u)
+            return 5;
+        if (scm.count == OpenCount)
+            return 4;
+        m->value = sc_assign(1, m->a | 1);
+        return 0;
+    }
+    ScHandle *h = sc_handle(m->value);
+    if (!h)
+        return 6;
+    if (m->op == ScClose) {
+        if (h->kind == 2)
+            scm.refs--;
+        h->kind = 0;
+        sc_retire();
+        m->value = 1;
+        return 0;
+    }
+    if (m->op == ScOpen || m->op == ScCreate) {
+        if (h->kind != 1)
+            return 6;
+        if (m->op == ScCreate && !(h->access & 2))
+            return 5;
+        if (m->a & ~0x100b4u)
+            return 5;
+        if (scm.count == OpenCount)
+            return 4;
+        if (!m->b || m->b > n)
+            return 87;
+        Name name = {0};
+        Message nm = {.n = m->b};
+        memcpy(nm.data, m->data, m->b);
+        if (!parse_name(&name, &nm, 0))
+            return 123;
+        if (m->op == ScCreate) {
+            if (scm.installed)
+                return scm.deleted ? 1072 : 1073;
+            if (scm.released)
+                return 50;
+            Name alias = {0};
+            nm.n = n - m->b;
+            memcpy(nm.data, m->data + m->b, nm.n);
+            if (!parse_name(&alias, &nm, 1) || !same_name(&alias, &service_image))
+                return 2;
+            scm.installed = 1;
+            scm.name = name;
+            scm.status[0] = ServiceOwn;
+            scm.status[1] = ServiceStopped;
+        } else if (!scm.installed || !name_equal_folded(&name, &scm.name))
+            return 1060;
+        else if (scm.deleted)
+            return 1072;
+        m->value = sc_assign(2, m->a);
+        return 0;
+    }
+    if (h->kind != 2)
+        return 6;
+    if (m->op == ScQuery) {
+        if (!(h->access & 4))
+            return 5;
+        if (n != 28 && n != 36)
+            return 87;
+        sc_status(m, n);
+        m->value = 1;
+        return 0;
+    }
+    if (m->op == ScDelete) {
+        if (!(h->access & 0x10000))
+            return 5;
+        if (scm.deleted)
+            return 1072;
+        scm.deleted = 1;
+        m->value = 1;
+        return 0;
+    }
+    if (m->op == ScStart) {
+        if (!(h->access & 16))
+            return 5;
+        if (scm.deleted)
+            return 1072;
+        if (scm.status[1] != ServiceStopped)
+            return 1056;
+        if (scm.released)
+            return 50;
+        scm.status[1] = ServiceStarting;
+        scm.status[6] = 2000;
+        scm.released = 1;
+        if (!exact(Write, channels[1].reply[1], "!", 1))
+            fail("service handshake", 0);
+    } else if (m->op == ScControl) {
+        if (n != 28 || (m->a != 1 && m->a != 4))
+            return 1052;
+        if (!(h->access & (m->a == 1 ? 32 : 128)))
+            return 5;
+        if (scm.status[1] == ServiceStopped)
+            return 1062;
+        if (scm.status[1] != ServiceRunning || !scm.registered)
+            return 1061;
+        if (m->a == 1 && !(scm.status[2] & 1))
+            return 1052;
+        scm.control = m->a;
+    } else
+        return 5;
+    scm.deadline = monotonic() + 30000000000ul;
+    *defer = 1;
+    return 0;
+}
+static void service_request(unsigned owner, Channel *channel) {
+    Message *m = &channel->pending;
+    unsigned n = m->n;
+    m->n = 0;
+    int defer = 0;
+    unsigned err = !service_mode ? 1063
+                   : owner       ? service_worker(m, n)
+                                 : service_controller(m, n, &defer);
+    if (err) {
+        m->value = 0;
+        m->error = err;
+    }
+    if (!defer)
+        respond(channel);
+}
+static void service_disconnect(unsigned i) {
+    if (!service_mode)
+        return;
+    if (!i) {
+        if (!scm.released) {
+            if (!exact(Write, channels[1].reply[1], "-", 1))
+                fail("cancel unused service worker", 0);
+        } else if (scm.status[1] != ServiceStopped && channels[1].pid)
+            fail("controller exited with active service", scm.status[1]);
+    } else if (scm.released && scm.status[1] != ServiceStopped) {
+        scm.status[1] = ServiceStopped;
+        scm.status[2] = 0;
+        scm.status[3] = 1067;
+        if (scm.deadline)
+            sc_complete(1067);
+    }
+}

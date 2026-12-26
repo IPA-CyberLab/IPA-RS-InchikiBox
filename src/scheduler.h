@@ -158,6 +158,8 @@ static void schedule(void) {
     }
     if (count) {
         u64 result = rpc(&batch);
+        if (batch.a)
+            service_command = batch.a;
         if (result >> count || ((batch.b | batch.c) & ~result) || (batch.b & batch.c))
             fail("invalid wait response", result);
         for (unsigned j = 0; j < count; j++) {

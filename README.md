@@ -144,3 +144,12 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 ### スレッドの動作確認
 
 `build/inchiki --session tests/threads/{x86_64,aarch64}.exe` で、両 PE が各 2 個のスレッドを作りイベントで同期します。共有カウンターが 1,026 になり、TLS、スレッド ID、終了コード、最終エラーの検査を通過すると終了コードが 0 になります。各プロセス内では順番に命令を実行します。
+
+### 仮想サービスを操作する
+
+```bash
+tests/control
+build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe tests/services/aarch64/job.exe
+```
+
+出力 `CDRIPSX` は制御側の開始、ディスパッチャー起動、実行準備、照会、停止要求、停止完了、ディスパッチャー終了の順を示します。[サービス試験](tests/services) はこの Linux セッションだけで実行します。実 Windows のサービス管理やホストの設定には接続しません。

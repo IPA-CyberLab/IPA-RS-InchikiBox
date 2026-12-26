@@ -12,7 +12,8 @@ enum {
     ImeCall,
     RegistryCall,
     ScheduleCall,
-    ModuleCall
+    ModuleCall,
+    ServiceCall
 };
 enum {
 #define SERVICE(name, module, count, group) Api##name,
@@ -29,6 +30,6 @@ static const struct {
 #undef SERVICE
 };
 _Static_assert(ApiCount <= 256, "keep gate area below TLS_RETURN");
-#define SERVICE(name, module, count, group) _Static_assert(count <= 12, "too many arguments");
+#define SERVICE(name, module, count, group) _Static_assert(count <= 13, "too many arguments");
 #include "services.def"
 #undef SERVICE

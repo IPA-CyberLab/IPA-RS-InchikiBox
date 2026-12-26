@@ -17,6 +17,7 @@
 #include "arm.h"
 #include "x64.h"
 #include "window.h"
+#include "services.h"
 #include "win32.h"
 
 static _Noreturn void fail(const char *s, u64 x) {
@@ -30,14 +31,6 @@ static _Noreturn void fail(const char *s, u64 x) {
     }
     say("\n");
     quit(255);
-}
-// Reserve private, non-executable pages before the seccomp barrier. Only
-// touched pages need backing. No mapped file can change underneath the loader.
-static u8 *reserve(u64 n) {
-    long p = sys(Map, 0, n, 3, 0x22, -1);
-    if (p <= 0)
-        fail("anonymous mapping", -p);
-    return (u8 *)p;
 }
 static void read_blob(Blob *blob, Module *module, long path) {
     long fd = call(OpenAt, -100, path, 0x800); // O_NONBLOCK until regular file checked
@@ -90,11 +83,20 @@ void boot(long *args) {
         files += 2;
     }
     desktop = count == 3 && same_option((char *)files[0], "--desktop");
-    int pair = desktop || (count == 3 && same_option((char *)files[0], "--session"));
+    service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
+    if (service_mode && count == 4) {
+        configure_service((const char *)files[1]);
+        count--;
+        files++;
+    }
+    int pair =
+        desktop || service_mode || (count == 3 && same_option((char *)files[0], "--session"));
+    if (service_mode)
+        select_service((const char *)files[2]);
     if (!pair && count != 1 && count != 2)
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] "
              "program.exe [library.dll] | --session a.exe b.exe | "
-             "--desktop a.exe b.exe",
+             "--desktop a.exe b.exe | --service [NAME] controller.exe job.exe",
              0);
     read_blob(&program, &exe, files[pair ? 1 : 0]);
     if (pair || count == 2)
@@ -115,6 +117,9 @@ void boot(long *args) {
     next_startup_call();
     for (;;) {
         instruction();
+        if (dispatcher.active && !dispatcher.stopped &&
+            threads[dispatcher.thread].state == Terminated)
+            fail("service thread exited without reporting stop", dispatcher.thread);
         if (!in_callback && (yield_thread || (thread_count > 1 && !--quantum)))
             schedule();
     }
@@ -126,6 +131,8 @@ static void instruction(void) {
     fault_pc = pc;
     if (pc == TLS_RETURN && in_callback)
         next_startup_call();
+    else if (pc == DISPATCH_GATE && dispatcher.active && !running)
+        dispatch_command();
     else if (pc == THREAD_RETURN && running)
         end_thread(reg[0]);
     else if (pc - GATE < ApiCount * 16)

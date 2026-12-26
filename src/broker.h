@@ -31,11 +31,14 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue)
-              : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-                 m->op == WaitBatch || (m->op >= CreateKey && m->op <= FlushKey) ||
-                 m->op == PaintText || m->op == MeasureText || m->op == ClipPut ||
-                 m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
+        reply
+            ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
+               m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               m->op == PaintText || m->op == MeasureText || m->op == ClipPut ||
+               m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -59,6 +62,14 @@ static void hex(u64 x) {
     say(buf);
 }
 static _Noreturn void fail(const char *s, u64 x);
+// Reserve private, non-executable pages before the seccomp barrier. Only
+// touched pages need backing. No mapped file can change underneath the loader.
+static u8 *reserve(u64 n) {
+    long p = sys(Map, 0, n, 3, 0x22, -1);
+    if (p <= 0)
+        fail("anonymous mapping", -p);
+    return (u8 *)p;
+}
 #include "state.h"
 static void restrict_syscalls(void) {
     struct filter {
@@ -123,6 +134,7 @@ static void respond(Channel *c) {
         fail("IPC reply", 0);
     c->pending.op = 0;
 }
+#include "scm.h"
 // One IPC channel per PE. The interpreter sends the event handles and
 // absolute deadlines of all its sleeping threads in a single request.
 static void service_waiters(unsigned owner, u64 *limit) {
@@ -130,8 +142,19 @@ static void service_waiters(unsigned owner, u64 *limit) {
     Message *m = &channel->pending;
     u64 now = monotonic();
     u32 awake = 0, timeouts = 0, invalid = 0;
+    unsigned command = 0;
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id == CONTROL_WAIT && service_mode && owner == 1 && scm.connected) {
+            if (scm.control && !scm.issued) {
+                command = scm.control;
+                scm.issued = 1;
+            } else if (scm.status[1] == ServiceStopped)
+                command = 0xffffffffu;
+            if (command)
+                awake |= 1u << (j / 16);
+            continue;
+        }
         Handle *h = id ? lookup(owner, id) : 0;
         int bad = id && (!h || !h->event);
         int ready = id && !bad && consume(h->event);
@@ -149,6 +172,7 @@ static void service_waiters(unsigned owner, u64 *limit) {
     }
     if (m->a || awake) {
         m->value = awake;
+        m->a = command;
         m->b = timeouts;
         m->c = invalid;
         m->n = 0;
@@ -177,6 +201,10 @@ static void handle_request(unsigned i) {
     if (!m->op || m->op > Key || m->n + 1 > c->budget)
         fail("IPC request", m->op);
     c->budget -= m->n + 1;
+    if (m->op >= ScManager && m->op <= ScAcknowledge) {
+        service_request(i, c);
+        return;
+    }
     if (m->op == Timestamp) {
         if (m->n)
             fail("clock packet", i);
@@ -258,7 +286,7 @@ static _Noreturn void broker(void) {
     state_load();
     validate_font();
     for (unsigned i = 0; i < clients; i++)
-        if (!exact(Write, channels[i].reply[1], "!", 1))
+        if (!(service_mode && i == 1) && !exact(Write, channels[i].reply[1], "!", 1))
             quit(255);
     struct pollfd {
         int fd;
@@ -269,6 +297,11 @@ static _Noreturn void broker(void) {
     while (remaining) {
         int input = -1;
         u64 limit = ~0ul;
+        if (scm.deadline) {
+            if (monotonic() >= scm.deadline)
+                fail("service dispatcher timeout", scm.status[1]);
+            limit = scm.deadline;
+        }
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];
             if (c->pending.op == WaitBatch)
@@ -336,6 +369,7 @@ static _Noreturn void broker(void) {
                     complete_notification(i);
                     if (notification.source == i + 1)
                         notification.source = notification.target = notification.issued = 0;
+                    service_disconnect(i);
                     release_all(i);
                     c->pid = 0;
                     c->pending.op = 0;
@@ -393,7 +427,11 @@ static unsigned isolate(unsigned count) {
             call(Close, fd, 0, 0);
         restrict_syscalls();
         char ready;
-        if (!exact(Read, replies[0], &ready, 1) || ready != '!')
+        if (!exact(Read, replies[0], &ready, 1))
+            quit(255);
+        if (ready == '-' && service_mode && i == 1)
+            quit(0);
+        if (ready != '!')
             fail("broker handshake", 0);
         return i;
     }

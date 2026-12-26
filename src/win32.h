@@ -58,7 +58,7 @@ static void gateway(void) {
     unsigned id = (pc - GATE) / 16;
     if ((pc & 15) || id >= ApiCount || !imports[id])
         fail("unbound import", pc);
-    u64 a[12] = {0}, sp = reg[4];
+    u64 a[13] = {0}, sp = reg[4];
     if (arm) {
         if (reg[31] & 15)
             fail("ARM64 SP alignment", reg[31]);
@@ -89,6 +89,9 @@ static void gateway(void) {
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case ServiceCall:
+        reg[0] = service_api(id, a);
+        break;
     case ModuleCall:
         reg[0] = module_api(id, a);
         break;
@@ -143,5 +146,9 @@ static void gateway(void) {
     else {
         pc = load(sp, 8);
         reg[4] += 8;
+    }
+    if (id == ApiStartServiceCtrlDispatcherW && reg[0]) {
+        dispatcher.return_pc = pc;
+        pc = DISPATCH_GATE;
     }
 }

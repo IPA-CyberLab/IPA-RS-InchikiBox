@@ -1,0 +1,159 @@
+#define DISPATCH_GATE (GATE + 16384)
+static struct {
+    unsigned active, thread, stopped;
+    u64 handler, context, return_pc;
+} dispatcher;
+
+static u64 start_dispatcher(u64 table) {
+    if (!service_mode || process_id != 8)
+        return error(1063);
+    if (dispatcher.active || running || nesting || in_callback)
+        return error(1056);
+    if (!table || !load(table, 8) || !load(table + 8, 8) || load(table + 16, 8) ||
+        load(table + 24, 8))
+        return error(13);
+    Message name = {.op = ScName, .n = NameUnits * 2};
+    if (!rpc(&name))
+        return 0;
+    u64 args[] = {0, 0, load(table + 8, 8), 1, 0, 0};
+    u64 thread = create_thread(args);
+    if (!thread)
+        return 0;
+    unsigned index = (thread - ThreadHandle) / 4;
+    close_thread(thread);
+    // Keep the argument vector below the thread's TLS vector and outside
+    // its stack. ServiceMain sees argc=1 and its registered name in argv[0].
+    u64 argv = TEB_AT(index) + 0x2400;
+    save(argv, 8, argv + 16);
+    save(argv + 8, 8, 0);
+    memcpy(access_at(argv + 16, name.n, W), name.data, name.n);
+    threads[index].second = argv;
+    Message start = {.op = ScDispatch};
+    if (!rpc(&start))
+        fail("service dispatcher connection", last_error);
+    dispatcher.active = 1;
+    dispatcher.thread = index;
+    block_until(CONTROL_WAIT, 0, 0xffffffffu);
+    return 1;
+}
+static void dispatch_command(void) {
+    if (service_command == 0xffffffffu) {
+        if (threads[dispatcher.thread].state != Terminated) {
+            block_until(0, dispatcher.thread, 0xffffffffu);
+            return;
+        }
+        pc = dispatcher.return_pc;
+        reg[0] = 1;
+        service_command = dispatcher.active = 0;
+        return;
+    }
+    if (!service_command || !dispatcher.handler)
+        fail("unexpected service control", service_command);
+    u32 result = call_guest4(dispatcher.handler, service_command, 0, 0, dispatcher.context);
+    service_command = 0;
+    Message reply = {.op = ScAcknowledge, .a = result};
+    if (!rpc(&reply))
+        fail("service control acknowledgement", last_error);
+    block_until(CONTROL_WAIT, 0, 0xffffffffu);
+}
+static u64 create_service(const u64 *a) {
+    if (!a[1] || !a[7])
+        return error(87);
+    if (a[2] || (u32)a[4] != ServiceOwn || (u32)a[5] != 3 || (u32)a[6] != 1 || a[8] || a[9] ||
+        a[10] || a[11] || a[12])
+        return error(50);
+    Message msg = {.op = ScCreate, .value = a[0], .a = a[3]};
+    name_argument(&msg, a[1]);
+    msg.b = msg.n;
+    // This prefix is entirely virtual. The leaf is checked against the
+    // launcher's single selected PE. No guest-controlled path is opened.
+    const u16 *prefix = u"C:\\Inchiki\\";
+    u64 path = a[7];
+    while (*prefix) {
+        if (load(path, 2) != *prefix++)
+            return error(2);
+        path += 2;
+    }
+    Message alias = {.op = ScCreate};
+    name_argument(&alias, path);
+    memcpy(msg.data + msg.n, alias.data, alias.n);
+    msg.n += alias.n;
+    return rpc(&msg);
+}
+static u64 service_api(unsigned id, const u64 *a) {
+    Message m = {.value = a[0]};
+    switch (id) {
+    case ApiOpenSCManagerW:
+        if (a[0] || a[1])
+            return error(50);
+        m.op = ScManager;
+        m.a = a[2];
+        return rpc(&m);
+    case ApiOpenServiceW:
+        m.op = ScOpen;
+        m.a = a[2];
+        name_argument(&m, a[1]);
+        m.b = m.n;
+        return rpc(&m);
+    case ApiCreateServiceW:
+        return create_service(a);
+    case ApiDeleteService:
+        m.op = ScDelete;
+        return rpc(&m);
+    case ApiCloseServiceHandle:
+        m.op = ScClose;
+        return rpc(&m);
+    case ApiStartServiceW:
+        if ((u32)a[1] || a[2])
+            return error(50);
+        m.op = ScStart;
+        return rpc(&m);
+    case ApiQueryServiceStatus:
+    case ApiQueryServiceStatusEx:
+    case ApiControlService: {
+        int extended = id == ApiQueryServiceStatusEx;
+        if (extended) {
+            if ((u32)a[1] || !a[4])
+                return error(87);
+            if ((u32)a[3] < 36) {
+                save(a[4], 4, 36);
+                return error(122);
+            }
+        }
+        u64 out = id == ApiQueryServiceStatus ? a[1] : a[2];
+        if (!out)
+            return error(87);
+        m.op = id == ApiControlService ? ScControl : ScQuery;
+        m.a = id == ApiControlService ? a[1] : 0;
+        m.n = extended ? 36 : 28;
+        u8 *p = access_at(out, m.n, W);
+        if (!rpc(&m))
+            return 0;
+        memcpy(p, m.data, m.n);
+        return 1;
+    }
+    case ApiStartServiceCtrlDispatcherW:
+        return start_dispatcher(a[0]);
+    case ApiRegisterServiceCtrlHandlerExW:
+        if (!dispatcher.active || !a[1])
+            return error(1063);
+        access_at(a[1], arm ? 4 : 1, X);
+        m.op = ScRegister;
+        name_argument(&m, a[0]);
+        if (!rpc(&m))
+            return 0;
+        dispatcher.handler = a[1];
+        dispatcher.context = a[2];
+        return m.value;
+    case ApiSetServiceStatus:
+        m.op = ScReport;
+        m.n = 28;
+        memcpy(m.data, access_at(a[1], 28, R), 28);
+        if (!rpc(&m))
+            return 0;
+        dispatcher.stopped = load(a[1] + 4, 4) == ServiceStopped;
+        return 1;
+    default:
+        fail("service operation", id);
+    }
+}

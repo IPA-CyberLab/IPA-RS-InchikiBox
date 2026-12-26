@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/services && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Same service name in simultaneous private brokers. Only the service
+# requested by this controller is allowed to pass the launch barrier.
+pids=()
+for first in x86_64 aarch64; do
+    for second in x86_64 aarch64; do
+        (
+            out=$tmp/$first-$second
+            timeout 8 build/inchiki --service IBoxTest-F64A19D5 \
+                "tests/services/$first/controller.exe" "tests/services/$second/job.exe" >"$out"
+            printf CDRIPSX | cmp - "$out"
+        ) &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+for arch in x86_64 aarch64; do
+    rc=0
+    timeout 5 build/inchiki --service Unrelated "tests/services/$arch/controller.exe" \
+        "tests/services/$arch/job.exe" >"$tmp/not-started" || rc=$?
+    [[ $rc == 2 && ! -s $tmp/not-started ]]
+    rc=0
+    timeout 5 build/inchiki "tests/services/$arch/job.exe" >"$tmp/alone" || rc=$?
+    [[ $rc == 29 && $(cat "$tmp/alone") == D ]]
+done

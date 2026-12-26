@@ -65,7 +65,7 @@ static void step_arm(void) {
         }
         return;
     }
-    if (((op >> 25) & 7) == 7 || (op & 0x3f000000) == 0x3d000000) {
+    if (((op >> 25) & 7) == 7 || (op & 0x3e000000) == 0x3c000000) {
         if (neon(op, d, n, m))
             return;
     }

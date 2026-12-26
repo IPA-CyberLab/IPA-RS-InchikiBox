@@ -18,7 +18,6 @@ static const char *state_path;
 static int state_fd = -1;
 static u8 *snapshot;
 static u64 generation;
-static u8 *reserve(u64 n);
 static void state_open(const char *path, int create) {
     // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
     int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);

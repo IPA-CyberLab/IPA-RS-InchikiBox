@@ -1,14 +1,15 @@
 #include "vector.h"
 static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
-    if ((op & 0x3f000000) == 0x3d000000) {
+    int unscaled = (op & 0x3f200c00) == 0x3c000000;
+    if (unscaled || (op & 0x3f000000) == 0x3d000000) {
         unsigned width = 1u << (op >> 30);
         if (op & (1u << 23)) {
             if (width != 1)
                 fail("reserved SIMD transfer", op);
             width = 16;
         }
-        u64 addr = reg[n] + width * ((op >> 10) & 4095u);
+        u64 addr = reg[n] + (unscaled ? sext(op >> 12, 9) : width * ((op >> 10) & 4095u));
         if (op & (1u << 22)) {
             move_vector(vectors[d], access_at(addr, width, R), width);
             for (unsigned j = width; j < 16; j++)

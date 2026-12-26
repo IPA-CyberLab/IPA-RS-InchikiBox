@@ -27,32 +27,32 @@ static struct {
     u32 color, foreground, background, mode;
 } window;
 static void instruction(void);
-static u64 call_window(u32 message, u64 wp, u64 lp) {
+static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
     if (++nesting > 8)
-        fail("window callback recursion", message);
+        fail("callback recursion", target);
     u64 saved[32], saved_pc = pc, saved_fault = fault_pc;
     memcpy(saved, reg, sizeof reg);
     u64 sp = reg[arm ? 31 : 4];
     u64 base = STACK_AT(running);
     if (sp < base + 256 || sp > base + StackSize)
-        fail("window stack", sp);
+        fail("guest callback stack", sp);
     sp = (sp - 128) & ~15ul;
     if (arm) {
-        reg[0] = window.hwnd;
-        reg[1] = message;
-        reg[2] = wp;
-        reg[3] = lp;
+        reg[0] = first;
+        reg[1] = second;
+        reg[2] = third;
+        reg[3] = fourth;
         reg[30] = WINDOW_RETURN;
         reg[31] = sp;
     } else {
-        reg[1] = window.hwnd;
-        reg[2] = message;
-        reg[8] = wp;
-        reg[9] = lp;
+        reg[1] = first;
+        reg[2] = second;
+        reg[8] = third;
+        reg[9] = fourth;
         reg[4] = sp - 40;
         save(reg[4], 8, WINDOW_RETURN);
     }
-    pc = window.proc;
+    pc = target;
     while (pc != WINDOW_RETURN)
         instruction();
     u64 result = reg[0];
@@ -61,6 +61,9 @@ static u64 call_window(u32 message, u64 wp, u64 lp) {
     fault_pc = saved_fault;
     nesting--;
     return result;
+}
+static u64 call_window(u32 message, u64 wp, u64 lp) {
+    return call_guest4(window.proc, window.hwnd, message, wp, lp);
 }
 static unsigned wide_name(u16 *s, u64 ptr) {
     for (unsigned i = 0; i < 64; i++) {

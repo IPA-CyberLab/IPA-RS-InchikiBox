@@ -98,5 +98,16 @@ void boot(void) {
     CHECK(reg[9] == 0x70000002ul);
     one(0x2e221c00, 4); // clear upper half on 64-bit vector operation
     CHECK(!decode(vectors[0] + 8, 8));
+    reg[19] = STACK + 64;
+    encode(vectors[0], 8, 0x100000004ul);
+    encode(vectors[0] + 8, 8, 0x87654321ul);
+    one(0xfc004260, 4); // stur d0,[x19,#4] updates two SERVICE_STATUS fields
+    CHECK(load(STACK + 68, 4) == 4 && load(STACK + 72, 4) == 1 && load(STACK + 76, 4) == 0);
+    reg[19] += 8;
+    one(0xfc5fc261, 4); // ldur d1,[x19,#-4]
+    CHECK(decode(vectors[1], 8) == 0x100000004ul && !decode(vectors[1] + 8, 8));
+    one(0x3c9f0260, 4);
+    one(0x3cdf0264, 4);
+    CHECK(reg[19] == STACK + 72 && decode(vectors[4] + 8, 8) == 0x87654321ul);
     quit(0);
 }
