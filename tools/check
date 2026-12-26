@@ -17,6 +17,7 @@ for name in nls tls alloc parallel threads unwind pump sync channel lifetime nts
 done
 tests/negative
 tests/handlers
+tests/regions
 timeout 20 tests/abandon
 (cd tests/sections && sha256sum -c SHA256SUMS)
 for guest in x86_64 aarch64; do

@@ -46,6 +46,42 @@ static void denied(char c) {
     }
     quit(253);
 }
+static void regions(void) {
+    u64 at = 0x10000;
+    exe.va = at;
+    exe.modes[0] = R;
+    exe.modes[1] = exe.modes[2] = R | X;
+    exe.modes[3] = R | W;
+    library.va = 0x400000;
+    library.modes[0] = R;
+    CHECK(query_pages(at + Page + 27, STACK, 48) == 48);
+    CHECK(load(STACK, 8) == at + Page && load(STACK + 8, 8) == at && load(STACK + 16, 4) == 128);
+    CHECK(load(STACK + 24, 8) == Page * 2 && load(STACK + 36, 4) == 32 &&
+          load(STACK + 40, 4) == 0x1000000);
+    CHECK(query_pages(at + 2 * Page, STACK, 48) == 48 && load(STACK + 24, 8) == Page);
+    CHECK(query_pages(at + 3 * Page, STACK, 48) == 48 && load(STACK + 36, 4) == 4);
+    CHECK(query_pages(at + 4 * Page, STACK, 48) == 48 && load(STACK + 32, 4) == FreeState &&
+          load(STACK + 24, 8) == library.va - at - 4 * Page);
+    CHECK(query_pages(0, STACK, 48) == 48 && load(STACK + 24, 8) == at && !load(STACK + 8, 8));
+    CHECK(query_pages(library.va + 1, STACK, 48) == 48 && load(STACK + 8, 8) == library.va);
+    CHECK(query_pages(STACK + Page + 8, STACK, 48) == 48 && load(STACK + 8, 8) == STACK &&
+          load(STACK + 24, 8) == StackSize - Page && load(STACK + 40, 4) == PrivateState);
+    CHECK(query_pages(HEAP_BASE + 48, STACK, 48) == 48 && load(STACK + 24, 8) == HeapBytes);
+    thread_count = 2;
+    thread_memory = 3;
+    CHECK(query_pages(TEB_AT(1), STACK, 48) == 48 && load(STACK + 8, 8) == TEB_AT(1));
+    thread_memory = 1;
+    CHECK(query_pages(TEB_AT(1), STACK, 48) == 48 && load(STACK + 32, 4) == FreeState);
+    thread_count = 1;
+    CHECK(!query_pages(~0ul, STACK, 48) && last_error == 87);
+    CHECK(!query_pages(at, STACK, 47) && last_error == 87);
+    u64 p = allocate_pages(VIRTUAL_BASE + Granularity, Page, Reserve, 2);
+    CHECK(p && query_pages(HEAP_BASE + HeapBytes, STACK, 48) == 48 &&
+          load(STACK + 24, 8) == p - HEAP_BASE - HeapBytes && load(STACK + 32, 4) == FreeState);
+    CHECK(query_pages(p, STACK, 48) == 48 && load(STACK + 32, 4) == Reserve);
+    CHECK(free_pages(p, 0, Release));
+    exe.va = library.va = 0;
+}
 static void guard(void) {
     CHECK(!allocate_pages(0, Page, Commit, 0x101) && last_error == 87);
     CHECK(!allocate_pages(0, Page, Commit, 0x140) && last_error == 87);
@@ -147,6 +183,7 @@ void boot(long *a) {
     CHECK(allocate_pages(0, VirtualBytes, Reserve, 1) == p);
     CHECK(!allocate_pages(0, Page, Commit, 4));
     CHECK(free_pages(p, 0, Release));
+    regions();
     guard();
     modify(0);
     modify(1);

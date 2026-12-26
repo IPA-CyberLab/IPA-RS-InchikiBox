@@ -60,7 +60,7 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 [HeapAlloc](https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapalloc) と [HeapReAlloc](https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heaprealloc) は初期ヒープ 1 個で、16 バイト整列、合計 1 MiB、512 ブロックまで。解放したブロックを別の割り当てに使う前にゼロ化する。[GlobalAlloc](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalalloc) の固定と移動可能な領域を分け、移動可能なハンドルに対して [GlobalUnlock](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalunlock) のロック数と最終エラーを扱う。
 
-[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc) の予約とコミット、[VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree) のデコミットと一括解放、[VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) はゲスト専用の 2 MiB の領域内。予約境界は 64 KiB、ページは 4 KiB。照会出力は 64 ビットの [MEMORY_BASIC_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-memory_basic_information) を明示的に 48 バイトで記録する。イメージ、スタック等の照会・保護変更は対象外。書込と実行の同時指定、ガード、他のプロセスは許可しない。変更後の命令はインタープリターが毎回読み直す。[FlushInstructionCache](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-flushinstructioncache) の範囲と疑似ハンドルを検査し、解釈実行の単体試験で書換えの反映を確認する。ゲストの実行属性は Linux 側の実行権限には対応させない。
+[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc) の予約とコミット、[VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree) のデコミットと一括解放、[VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect) はゲスト専用の 2 MiB の領域内。[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) は後述する他の領域も照会できる。予約境界は 64 KiB、ページは 4 KiB。照会出力は 64 ビットの [MEMORY_BASIC_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-memory_basic_information) を明示的に 48 バイトで記録する。イメージ、スタック等の保護変更は対象外。書込と実行の同時指定、他のプロセスは許可しない。変更後の命令はインタープリターが毎回読み直す。[FlushInstructionCache](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-flushinstructioncache) の範囲と疑似ハンドルを検査し、解釈実行の単体試験で書換えの反映を確認する。ゲストの実行属性は Linux 側の実行権限には対応させない。
 
 ## クリップボード
 
@@ -256,3 +256,11 @@ ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Referen
 ### ガードページ
 
 [Windows 11 の PAGE_GUARD](https://learn.microsoft.com/en-us/windows/win32/memory/creating-guard-pages) を 2026-12-26 に確認した。ゲストの VirtualAlloc と VirtualProtect は読取、読書、実行、実行読取と組み合わせられる。PAGE_NOACCESS との併用と書込実行は拒否する。CPU からの初回アクセス時に該当する 4 KiB だけガードを解除して 0x80000001 を配送し、ハンドラーが VirtualQuery で変更を確認できるようにする。再試行時には残った保護で改めて判定する。スタックの自動伸長とシステムサービスからのアクセスに伴うガード解除は未対応。
+
+### イメージと私有領域の照会
+
+2026-12-26 に [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery)、[64 ビットのアドレス範囲](https://learn.microsoft.com/en-us/windows/win32/memory/memory-limits-for-windows-releases)、[ページ保護](https://learn.microsoft.com/en-us/windows/win32/memory/memory-protection-constants) を確認した。照会ページから先で同じ割り当て、状態、現在の保護が続く長さを返す。EXE と DLL はそれぞれの配置先を AllocationBase とする MEM_IMAGE。両 Windows 補助環境で観測した AllocationProtect は 128 で、現在の権限はイメージの各ページから取得する。イメージの書き込み可能データはプロセスごとに独立した領域にある。
+
+スタック、TEB・PEB の領域、ヒープの固定領域、予約とコミットは MEM_PRIVATE。ブローカー経由の共有ページは MEM_MAPPED。空き範囲の終端は次の割り当てまたは仮想上限。試作の上限は両 ISA で 128 TiB から 64 KiB を除いた値とした。これはゲスト側のモデルで、ARM64 の正確な上限、非 LARGE_ADDRESS_AWARE、システム DLL のメモリ配置は未対応。空き範囲すべてを予約できるわけではない。ヒープ内の解放済みブロックや共有ビュー外への実アクセスは引き続き拒否する。
+
+[Intel SDM 版 093 Vol.2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の SSE と SSE2 で XMM の展開、並べ替え、各要素最上位ビットの抽出を実装した。A64 は [LLVM 18.1.3 の命令定義](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/lib/Target/AArch64/AArch64InstrInfo.td#L2339) と手元の llvm-mc 出力で BFM、SBFM、UBFM の符号化を照合。32・64 ビットの合法な即値計 15,360 組を、異なる計算法の [単体試験](../tests/bits.c) と照合する。

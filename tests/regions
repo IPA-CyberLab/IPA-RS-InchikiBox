@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/dll && sha256sum -c SHA256SUMS REGIONS.sha256)
+for guest in x86_64 aarch64; do
+    raw=build/regions-$guest.bin
+    timeout 7 build/inchiki "tests/dll/$guest/regions.exe" "tests/dll/$guest/math.dll" >"$raw"
+    [[ $(stat -c%s "$raw") == 64 ]]
+    values=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+    printf '%s regions record=[%s]\n' "$guest" "$values"
+    [[ $values == '128 2 128 32 128 2 128 4 128 2 128 32 4 4 4 4' ]]
+done

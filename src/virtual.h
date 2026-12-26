@@ -100,41 +100,87 @@ static int protect_pages(u64 addr, u64 bytes, u32 protect, u64 old) {
         virtual_pages[i].protect = protect;
     return 1;
 }
-static u64 query_pages(u64 addr, u64 out, u64 length) {
-    if (addr - VIEW_BASE < VIEW_SPAN && length >= 48) {
-        unsigned slot = (addr - VIEW_BASE) / ViewStep;
-        GuestView *view = &mappings[slot];
-        u64 base = VIEW_BASE + slot * ViewStep;
-        if (addr - base >= view->length)
-            return error(87);
-        u8 *info = access_at(out, 48, W);
-        memset(info, 0, 48);
-        u32 protection = (view->rights & W) ? 4 : 2;
-        encode(info, 8, base);
-        encode(info + 8, 8, base);
-        encode(info + 16, 4, protection);
-        encode(info + 24, 8, Page);
-        encode(info + 32, 4, Commit);
-        encode(info + 36, 4, protection);
-        encode(info + 40, 4, 0x40000); // MEM_MAPPED
-        return 48;
+// Report only the guest's virtual layout. A region begins at the queried
+// page, even if earlier pages in the allocation have the same attributes.
+#define USER_END ((1ul << 47) - Granularity)
+enum { MappedState = 0x40000, ImageState = 0x1000000 };
+typedef struct {
+    u64 page, allocation, end;
+    u32 initial, state, protect, type;
+} Query;
+static void consider_range(Query *q, u64 base, u64 bytes, u32 protection, u32 type) {
+    if (q->page < base) {
+        if (q->end > base)
+            q->end = base;
+    } else if (q->page - base < bytes)
+        *q = (Query){q->page, base, base + bytes, protection, Commit, protection, type};
+}
+static void query_image(Query *q, const Module *m) {
+    if (!m->va)
+        return;
+    if (q->page < m->va) {
+        if (q->end > m->va)
+            q->end = m->va;
+        return;
     }
-    u64 off = addr - VIRTUAL_BASE;
-    if (off >= VirtualBytes || length < 48)
-        return error(87);
-    unsigned first = off / Page;
+    u64 first = (q->page - m->va) / Page;
+    if (first >= sizeof m->modes || !m->modes[first])
+        return;
+    unsigned mode = m->modes[first], end = first + 1;
+    while (end < sizeof m->modes && m->modes[end] == mode)
+        end++;
+    // AllocationProtect describes the original image mapping, not a
+    // permission used by the CPU. The loader has already rejected W+X.
+    u32 protection = mode & X ? 32 : mode & W ? 4 : 2;
+    *q = (Query){q->page, m->va, m->va + end * Page, 128, Commit, protection, ImageState};
+}
+static void query_allocations(Query *q) {
+    if (q->end <= VIRTUAL_BASE || q->page >= VIRTUAL_BASE + VirtualBytes)
+        return;
+    unsigned first = q->page <= VIRTUAL_BASE ? 0 : (q->page - VIRTUAL_BASE) / Page;
     VirtualPage p = virtual_pages[first];
+    if (!p.owner || q->page < VIRTUAL_BASE) {
+        unsigned next = p.owner ? first : region_end(first, 0);
+        if (next < VirtualPages)
+            q->end = VIRTUAL_BASE + next * Page;
+        return;
+    }
+    *q = (Query){q->page,
+                 VIRTUAL_BASE + (p.owner - 1) * Page,
+                 VIRTUAL_BASE + region_end(first, 1) * Page,
+                 p.initial,
+                 p.protect ? Commit : Reserve,
+                 p.protect,
+                 PrivateState};
+}
+static u64 query_pages(u64 addr, u64 out, u64 length) {
+    if (length < 48 || addr >= USER_END)
+        return error(87);
+    Query q = {.page = addr & ~(u64)(Page - 1), .end = USER_END, .state = FreeState};
+    query_image(&q, &exe);
+    query_image(&q, &library);
+    for (unsigned i = 0; i < thread_count; i++) {
+        if (thread_memory & (1u << i))
+            consider_range(&q, STACK_AT(i), StackSize, 4, PrivateState);
+        // The main environment also contains the process-wide PEB.
+        if (!i || (thread_memory & (1u << i)))
+            consider_range(&q, TEB_AT(i), sizeof environment, 4, PrivateState);
+    }
+    consider_range(&q, HEAP_BASE, HeapBytes, 4, PrivateState);
+    for (unsigned i = 0; i < ViewCount; i++)
+        if (mappings[i].length)
+            consider_range(&q, VIEW_BASE + i * ViewStep, Page, mappings[i].rights & W ? 4 : 2,
+                           MappedState);
+    query_allocations(&q);
     u8 *info = access_at(out, 48, W);
     memset(info, 0, 48);
-    encode(info, 8, VIRTUAL_BASE + first * Page);
-    if (p.owner) {
-        encode(info + 8, 8, VIRTUAL_BASE + (p.owner - 1) * Page);
-        encode(info + 16, 4, p.initial);
-        encode(info + 40, 4, PrivateState);
-    }
-    encode(info + 24, 8, (region_end(first, 1) - first) * Page);
-    encode(info + 32, 4, p.owner ? (p.protect ? Commit : Reserve) : FreeState);
-    encode(info + 36, 4, p.protect);
+    encode(info, 8, q.page);
+    encode(info + 8, 8, q.allocation);
+    encode(info + 16, 4, q.initial);
+    encode(info + 24, 8, q.end - q.page);
+    encode(info + 32, 4, q.state);
+    encode(info + 36, 4, q.protect);
+    encode(info + 40, 4, q.type);
     return 48;
 }
 static u64 virtual_api(unsigned id, const u64 *a) {

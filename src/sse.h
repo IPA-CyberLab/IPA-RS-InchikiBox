@@ -4,7 +4,14 @@
 static void sse(unsigned op, unsigned prefix, unsigned rex) {
     unsigned kind = 0, width = 1;
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
-    if (prefix == 0xf3 && (op == 0x6f || op == 0x7f)) {
+    int high = 0, unpack = 0, mask = 0;
+    if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
+        width = prefix ? 8 : 4;
+        shuffle = op == 0xc6;
+        mask = op == 0x50;
+        unpack = op == 0x14 || op == 0x15;
+        high = op == 0x15;
+    } else if (prefix == 0xf3 && (op == 0x6f || op == 0x7f)) {
         aligned = 0;
         load_v = op == 0x6f;
         store_v = !load_v;
@@ -22,6 +29,22 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
             break;
         case 0x70:
             shuffle = 1;
+            width = 4;
+            break;
+        case 0xd7:
+            mask = 1;
+            break;
+        case 0x60:
+        case 0x61:
+        case 0x62:
+        case 0x68:
+        case 0x69:
+        case 0x6a:
+        case 0x6c:
+        case 0x6d:
+            unpack = 1;
+            width = op >= 0x6c ? 8 : 1u << (op & 3);
+            high = op >= 0x6c ? op & 1 : !!(op & 8);
             break;
         case 0xfc:
         case 0xfd:
@@ -88,7 +111,10 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     } else
         fail("unsupported x64 SIMD prefix", prefix);
     unsigned byte = FETCH(1);
-    u8 *xmm = vectors[((byte >> 3) & 7) + 2 * (rex & 4)];
+    unsigned dst = ((byte >> 3) & 7) + 2 * (rex & 4);
+    u8 *xmm = vectors[dst];
+    if (mask && byte < 0xc0)
+        fail("x64 SIMD mask requires a register", byte);
     Operand other = {0};
     modrm(byte, rex, &other);
     if (pending_trap)
@@ -115,14 +141,30 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     u8 *v = other.memory ? cpu_access(other.addr, 16, store_v ? W : R) : vectors[other.id];
     if (!v)
         return;
-    if (load_v)
+    if (mask) {
+        u32 bits = 0;
+        for (unsigned i = 0; i < 16 / width; i++)
+            bits |= (v[(i + 1) * width - 1] >> 7) << i;
+        setreg(dst, 4, bits);
+    } else if (load_v)
         move_vector(xmm, v, 16);
     else if (store_v)
         move_vector(v, xmm, 16);
     else if (shuffle) {
         u8 temp[16];
-        for (unsigned i = 0; i < 4; i++)
-            move_vector(temp + i * 4, v + 4 * ((order >> (2 * i)) & 3), 4);
+        unsigned count = 16 / width, shift = width == 4 ? 2 : 1;
+        for (unsigned i = 0; i < count; i++) {
+            const u8 *src = op == 0x70 || i >= count / 2 ? v : xmm;
+            unsigned lane = (order >> (shift * i)) & (count - 1);
+            move_vector(temp + i * width, src + width * lane, width);
+        }
+        move_vector(xmm, temp, 16);
+    } else if (unpack) {
+        u8 temp[16];
+        for (unsigned i = 0; i < 8; i += width) {
+            move_vector(temp + 2 * i, xmm + high * 8 + i, width);
+            move_vector(temp + 2 * i + width, v + high * 8 + i, width);
+        }
         move_vector(xmm, temp, 16);
     } else
         lanes(xmm, xmm, v, width, 16, kind);

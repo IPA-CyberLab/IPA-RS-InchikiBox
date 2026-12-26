@@ -291,7 +291,8 @@ static void step_x64(void) {
         // LFENCE/MFENCE/SFENCE: every memory operation has already retired.
         return;
     }
-    if (op == 0x110 || op == 0x111 || op == 0x128 || op == 0x129 || (op >= 0x154 && op <= 0x157)) {
+    if (op == 0x110 || op == 0x111 || op == 0x114 || op == 0x115 || op == 0x128 || op == 0x129 ||
+        op == 0x150 || (op >= 0x154 && op <= 0x157) || op == 0x1c6) {
         sse(op - 256, 0, rex);
         return;
     }

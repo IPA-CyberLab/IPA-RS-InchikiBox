@@ -109,6 +109,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
                 if ($opt -eq "regions") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest regions $hash dll=$libhash record=[$report]"
+                    if ($report -ne "128 2 128 32 128 2 128 4 128 2 128 32 4 4 4 4") { throw "region attributes" }
                     continue
                 }
                 if ($opt -eq "guard") {

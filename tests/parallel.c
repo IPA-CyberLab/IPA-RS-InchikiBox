@@ -11,7 +11,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 static void one(u64 bits, unsigned n) {
     pc = exe.va;
@@ -67,7 +67,7 @@ static void protect(void) {
     zero = carry = overflow = 1;
     trap(0x03c10ff0, 4, 1, boundary); // lock xadd [rbx],eax
     CHECK(reg[0] == 0x9911 && zero && carry && overflow && load(boundary, 4) == 0);
-    trap(0x0b7f0ff3, 4, 1, boundary);        // movdqu [rbx],xmm1
+    trap(0x0b7f0ff3, 4, 1, boundary); // movdqu [rbx],xmm1
     reg[4] = STACK;
     trap(0x000c448b, 4, 0, reg[4] + reg[1]); // mov eax,[rsp+rcx]
     reg[4] = boundary + 8;
@@ -79,6 +79,33 @@ static void protect(void) {
     CHECK(pending_trap == GuestAccess && access_parameters[0] == 8 &&
           access_parameters[1] == exe.va + Page);
     CHECK(reg[0] == 0x9911);
+}
+static void shuffle(void) {
+    encode(vectors[0], 8, 0x8000000500000004ul);
+    encode(vectors[0] + 8, 8, 0x8000000700000006ul);
+    encode(vectors[1], 8, 0x0000000180000000ul);
+    encode(vectors[1] + 8, 8, 0x0000000300000002ul);
+    one(0xc86c0f66, 4); // punpcklqdq xmm1,xmm0
+    CHECK(decode(vectors[1], 8) == 0x0000000180000000ul &&
+          decode(vectors[1] + 8, 8) == 0x8000000500000004ul);
+    one(0xddc1c60f, 4); // shufps xmm0,xmm1,0xdd
+    CHECK(decode(vectors[0], 8) == 0x8000000780000005ul &&
+          decode(vectors[0] + 8, 8) == 0x8000000500000001ul);
+    reg[0] = ~0ul;
+    one(0xc0500f, 3); // movmskps eax,xmm0
+    CHECK(reg[0] == 11);
+    one(0xc0500f66, 4); // movmskpd eax,xmm0
+    CHECK(reg[0] == 3);
+    one(0xc0d70f66, 4); // pmovmskb eax,xmm0
+    CHECK(reg[0] == 0x8088);
+    one(0xc06d0f66, 4); // punpckhqdq xmm0,xmm0
+    CHECK(decode(vectors[0], 8) == 0x8000000500000001ul &&
+          decode(vectors[0] + 8, 8) == decode(vectors[0], 8));
+    one(0x01c9c60f66ul, 5); // shufpd xmm1,xmm1,1
+    CHECK(decode(vectors[1], 8) == 0x8000000500000004ul &&
+          decode(vectors[1] + 8, 8) == 0x0000000180000000ul);
+    one(0xc1600f66, 4); // punpcklbw xmm0,xmm1
+    CHECK(decode(vectors[0], 8) == 0x401 && decode(vectors[0] + 8, 8) == 0x8080000000000505ul);
 }
 void boot(void) {
     static u8 code[Page];
@@ -115,6 +142,7 @@ void boot(void) {
     one(0x014b7f0ff3ul, 5); // unaligned movdqu
     for (unsigned i = 0; i < 4; i++)
         CHECK(load(STACK + 1 + 4 * i, 4) == 4 - i);
+    shuffle();
     arm = 1;
     one(0x6f00e400, 4); // movi v0.2d, #0 in STARTUPINFOW initialization
     CHECK(!decode(vectors[0], 8) && !decode(vectors[0] + 8, 8));

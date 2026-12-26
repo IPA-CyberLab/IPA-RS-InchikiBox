@@ -11,7 +11,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 static void one(u64 bits, unsigned n) {
     pc = exe.va;
@@ -21,6 +21,38 @@ static void one(u64 bits, unsigned n) {
     else
         step_x64();
     CHECK(pc == exe.va + n);
+}
+static void bitfields(void) {
+    reg[10] = ~0ul;
+    reg[19] = 0x80000013;
+    one(0x331f7a6a, 4); // bfi w10,w19,#1,#31
+    CHECK(reg[10] == 39);
+    for (unsigned width = 32; width <= 64; width *= 2)
+        for (unsigned kind = 0; kind < 3; kind++)
+            for (unsigned r = 0; r < width; r++)
+                for (unsigned s = 0; s < width; s++) {
+                    // Build the expected value one bit at a time, including
+                    // the untouched portion of a BFM destination.
+                    u64 original = 0x34ba2d1701f09a77ul, source = 0x8f20bd2d29a1c78cul;
+                    unsigned sign = (source >> s) & 1;
+                    u64 expected = 0;
+                    for (unsigned i = 0; i < width; i++) {
+                        unsigned from = (r + i) % width;
+                        unsigned inside = s >= r ? i <= s - r : i >= width - r && from <= s;
+                        if (inside)
+                            expected |= ((source >> from) & 1) << i;
+                        else if (kind == 1)
+                            expected |= original & (1ul << i);
+                        else if (!kind && sign && i > ((s + width - r) % width))
+                            expected |= 1ul << i;
+                    }
+                    reg[10] = original;
+                    reg[19] = source;
+                    one(0x1300026au | (kind << 29) | (r << 16) | (s << 10) |
+                            (width == 64 ? 0x80400000u : 0),
+                        4);
+                    CHECK(reg[10] == expected && carry && zero);
+                }
 }
 void boot(void) {
     static u8 code[Page];
@@ -197,6 +229,7 @@ void boot(void) {
     pending_trap = 0;
     zero = carry = 1;
     arm = 1;
+    bitfields();
     reg[30] = 0x140001048;
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.
     CHECK(reg[30] == 0x140001048 && carry && zero);

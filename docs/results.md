@@ -210,3 +210,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [648fed5 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946321328) は成功。両 Linux 環境と手元の OCI インデックス 2 種の一致、コンソール 316 件と画面操作 30 件の記録も再照合した。
 
 [ガードページの参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946431788) は Windows 補助環境の両方で終了 0。初回読取、別ページの初回書込、再設定後の読取の順に、フラグ、引数数、操作、アドレス一致、現在の保護を観測した。3 回の組は順に `0 2 0 1 4`、`0 2 1 1 4`、`0 2 0 1 4` で初期保護は 260。手元でも実装前は終了 2、実装後は同じ [2 本の PE](../tests/guard/SHA256SUMS) で 16 値と終了 0 が一致した。命令取得とページをまたぐ書き込みは [ホスト単体試験](../tests/arena.c) で別に確認した。
+
+[6c4c716 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946798469) では Linux 2 環境と Windows 2 環境でガードページの 16 値が一致した。
+
+### EXE と DLL のメモリ情報
+
+[9f16430 の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51946951725) と手元の両 ISA で [試験 EXE](../tests/dll/REGIONS.sha256) と [既存の math.dll](../tests/dll/SHA256SUMS) を使用。EXE ヘッダー、関数、定数、データ、DLL ヘッダー、DLL 関数、スタック、ヒープの順に、初期保護と現在の保護は `128 2 / 128 32 / 128 2 / 128 4 / 128 2 / 128 32 / 4 4 / 4 4` で一致した。両 ISA とも終了 0。手元で止まった x64 の PUNPCKLQDQ と ARM64 の BFI は命令単体の再現試験を追加した。再現は `tests/regions`。

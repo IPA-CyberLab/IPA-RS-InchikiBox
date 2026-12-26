@@ -300,13 +300,21 @@ static void step_arm(void) {
         result = zr(t) + ((op & 32768) ? -a * b : a * b);
     else if ((op & 0xffe0fc00) == 0x9ba07c00)
         result = (u64)(u32)a * (u32)b;
-    else if ((op & 0x7f800000) == 0x53000000) {
-        // UBFM, including LSL, LSR and UBFX aliases.
+    else if ((op & 0x1f800000) == 0x13000000) {
+        // SBFM, BFM and UBFM. A wrapping field takes the low source
+        // bits and deposits them above a gap in the destination.
         unsigned r = (op >> 16) & 63, s = (op >> 10) & 63, bits = w * 8;
-        if (r >= bits || s >= bits || ((op >> 22) & 1) != (op >> 31))
+        unsigned kind = (op >> 29) & 3;
+        if (kind == 3 || r >= bits || s >= bits || ((op >> 22) & 1) != (op >> 31))
             fail("invalid A64 bitfield", op);
-        u64 field = a & (~0ul >> (63 - s));
-        result = (s >= r) ? field >> r : field << (bits - r);
+        unsigned from = s >= r ? r : 0, to = s >= r ? 0 : bits - r;
+        unsigned width = s + 1 - from;
+        u64 field = ~0ul >> (64 - width);
+        result = ((a >> from) & field) << to;
+        if (kind == 0)
+            result = sext(result, to + width);
+        else if (kind == 1)
+            result |= zr(d) & ~(field << to);
     } else
         fail("unsupported A64 instruction", op);
     if (d != 31 || sp)
