@@ -24,10 +24,14 @@ try {
     foreach ($path in $paths) {
         $children += Start-Process -FilePath $path -WorkingDirectory $dir.FullName -NoNewWindow -PassThru
     }
-    foreach ($p in $children) {
-        if (!$p.WaitForExit(6000)) { throw "event timeout $Suite" }
-    }
-    $codes = $children.ExitCode -join ','
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($children[0].HasExited -and $children[1].HasExited) { break }
+        Start-Sleep -Milliseconds 50
+    } while ($timer.ElapsedMilliseconds -lt 6500)
+    $codes = ($children | ForEach-Object {
+        if ($_.HasExited) { $_.ExitCode } else { 'timeout' }
+    }) -join ','
     Write-Host "$Guest $Suite ($writer,reader) exit=$codes"
     if ($codes -ne '0,0') { throw "$Suite steps $codes" }
     if ($Suite -eq "session") {
