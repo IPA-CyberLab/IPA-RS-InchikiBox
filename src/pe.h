@@ -91,7 +91,7 @@ static u64 resolve(unsigned module, u64 name) {
         for (unsigned i = 0; i < ApiCount; i++)
             if (module == services[i].module && matches(name, services[i].name, 0)) {
                 imports[i] = 1;
-                return GATE + i * 16;
+                return GATE + i * GateStride;
             }
     } else {
         for (unsigned i = 0; i < exports; i++)

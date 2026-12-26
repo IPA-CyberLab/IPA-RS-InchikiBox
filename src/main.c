@@ -187,7 +187,7 @@ static void instruction(void) {
         dispatch_command();
     else if (pc == THREAD_RETURN && running)
         end_thread(reg[0]);
-    else if (pc - GATE < ApiCount * 16)
+    else if (pc - GATE < ApiCount * GateStride)
         gateway();
     else {
         executing = 1;

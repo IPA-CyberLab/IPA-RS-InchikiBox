@@ -294,3 +294,13 @@ Windows 11 の Win32 公開仕様を 2026-12-26 に参照。[FindWindowW](https:
 [SendMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagew) のプロセス間送信では、送信した実行プロセス全体が返信を待つ。相手はメッセージ取り出し時に、通常の投稿に先立ってウィンドウ手続きを実行する。[InSendMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-insendmessage) と [InSendMessageEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-insendmessageex) はこの配送中の所有スレッドだけで送信を示す。応答は専用パイプの送信元へ 64 ビットのまま返す。送信中の相互呼出しはエラー 1131、5 秒無応答でセッションを診断終了する。通常の Windows の再入や送信元の別スレッドの並行動作は未対応。
 
 [WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) では [COPYDATASTRUCT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-copydatastruct) の 24 バイトを両 ISA 共通の配置で読む。送信元のアドレスを転送せず、最大 1024 バイトを受信側の一時領域へ移し、ゲストの参照先を組み立て直す。この範囲は受信手続きの間だけ読み取り可能。送信元 HWND が非零なら送信チャネルとの対応を検査する。[PostMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew) でこのメッセージは送れない。WM_APP から 0xBFFF のスカラー値は同期と非同期に対応し、非同期は配送先ごとに 16 件まで保留する。UIPI、子ウィンドウ、ブロードキャスト、登録メッセージ、完全なウィンドウ間順序は未検証。
+
+### プロセス内ロックと条件変数
+
+Windows 11 の Win32 公開仕様を 2026-12-26 に確認。[クリティカルセクション](https://learn.microsoft.com/en-us/windows/win32/sync/critical-section-objects) は所有スレッドと再帰深度を管理する。[スピン回数の変更](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setcriticalsectionspincount) は設定を保存して旧値を返す。現在のインタープリターでは、同じプロセスの他のスレッドは実行権が移るまで進まないため、空回りを省く。[SRW ロック](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks) は複数の共有所有者または排他的な 1 所有者を許す。取得を待つスレッドへの割り当ては要求順とした。この順序を Windows の保証として仮定するアプリの動作は保証しない。
+
+[条件変数](https://learn.microsoft.com/en-us/windows/win32/sync/condition-variables) での待機は [CS](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepconditionvariablecs)、[SRW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepconditionvariablesrw) ともに、待ち行列への追加と解放の間に割り込ませない。単独通知、全員通知、時間切れを区別し、元のモードでの再取得後に API から戻る。通知が来た後で再取得に時間がかかっても期限切れには変更しない。無期限のロック待ちにはブローカーへの定期照会が不要。期限があるときだけ既存の一括待機へ時刻を渡す。アプリは通知後も条件を再確認する。
+
+管理対象は 1 プロセスあたり計 64 個まで。8 バイト境界の私有領域で使用する。ゲスト側の CS は 40 バイト、SRW と条件変数は 8 バイト。デバッグ用の非公開構造や内部ビット列の完全一致、スレッド強制終了時の回復、コールバック内での競合待ち、SRW の再帰取得と共有から排他への昇格は未対応。使用中の初期化や他者が所有するロックの解放は診断して止める。
+
+インポート用の仮想アドレスには 16 バイト間隔で 65,536 番号を予約した。ローダーやウィンドウからの復帰先はこの範囲外に置き、API 数の増加と衝突しないようコンパイル時に確認する。実メモリや実行ページは確保せず、実際に解決したインポート番号にだけ遷移できる。

@@ -1,4 +1,3 @@
-#define DISPATCH_GATE (GATE + 16384)
 static struct {
     unsigned active, thread, stopped;
     u64 handler, context, return_pc;

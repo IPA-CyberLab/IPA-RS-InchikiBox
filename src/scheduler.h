@@ -145,6 +145,7 @@ static void resume_wait(GuestThread *t, u32 result) {
         t->regs[0] = result;
     t->join = t->waiting_on = t->until = 0;
 }
+#include "localsync.h"
 static void schedule(void) {
     switch_out(&threads[running]);
     yield_thread = 0;
@@ -156,9 +157,11 @@ static void schedule(void) {
         GuestThread *t = &threads[i];
         if (t->state == Blocked && t->join && threads[t->join].state == Terminated)
             resume_wait(t, 0);
-        if (t->state == Blocked && (!t->join || t->until != ~0ul)) {
+        // A process-local waiter needs the broker only for its deadline.
+        int local = t->waiting_on == LOCAL_WAIT;
+        if (t->state == Blocked && ((!t->join && !local) || t->until != ~0ul)) {
             slot[count++] = i;
-            encode(batch.data + batch.n, 8, t->waiting_on);
+            encode(batch.data + batch.n, 8, local ? 0 : t->waiting_on);
             encode(batch.data + batch.n + 8, 8, t->until);
             batch.n += 16;
         }
@@ -173,6 +176,10 @@ static void schedule(void) {
             fail("invalid wait response", result);
         for (unsigned j = 0; j < count; j++) {
             if (result & (1u << j)) {
+                if (threads[slot[j]].waiting_on == LOCAL_WAIT) {
+                    reacquire_guard(slot[j], 1);
+                    continue;
+                }
                 u32 status = decode(batch.data + 8 * j, 4);
                 if (status == WaitFailed)
                     save(TEB_AT(slot[j]) + 0x68, 4, decode(batch.data + 8 * j + 4, 4));

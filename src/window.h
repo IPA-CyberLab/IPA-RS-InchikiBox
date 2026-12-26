@@ -1,5 +1,4 @@
 // One popup per process, one UI thread. All callbacks execute guest code.
-#define WINDOW_RETURN (GATE + 8192)
 enum {
     WmCreate = 1,
     WmDestroy = 2,
@@ -17,7 +16,6 @@ enum {
     DC = 0x20001,
     Brush = 0x30001
 };
-static unsigned nesting;
 static struct {
     u64 proc, instance, hwnd;
     u16 name[64], title[64];

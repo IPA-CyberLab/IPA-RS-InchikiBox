@@ -12,6 +12,7 @@ enum {
     ImeCall,
     RegistryCall,
     ScheduleCall,
+    LocalSyncCall,
     ModuleCall,
     ServiceCall,
     UnwindCall,
@@ -39,7 +40,14 @@ static const struct {
 #include "services.def"
 #undef SERVICE
 };
-_Static_assert(ApiCount <= 256, "keep gate area below TLS_RETURN");
+// Keep interpreter return tokens outside the entire import address range.
+// Neither range has a host-backed executable mapping.
+enum { GateStride = 16, GateSlots = 65536 };
+#define TLS_RETURN (GATE + GateSlots * GateStride)
+#define WINDOW_RETURN (TLS_RETURN + GateStride)
+#define THREAD_RETURN (WINDOW_RETURN + GateStride)
+#define DISPATCH_GATE (THREAD_RETURN + GateStride)
+_Static_assert((unsigned)ApiCount <= GateSlots, "service and callback ranges overlap");
 #define SERVICE(name, module, count, group) _Static_assert(count <= 13, "too many arguments");
 #include "services.def"
 #undef SERVICE

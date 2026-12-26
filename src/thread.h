@@ -1,7 +1,5 @@
 // One interpreter per PE. Context switches occur only between instructions
 // and never in the middle of an API, TLS notification or read-modify-write.
-#define TLS_RETURN (GATE + 4096)
-#define THREAD_RETURN (GATE + 12288)
 #define TLS_VECTOR (TEB + 0x3000)
 #define SLOTS (TEB + 0x1480)
 enum { ThreadHandle = 0x60000, Quantum = 512, Runnable = 0, Suspended, Blocked, Terminated };
@@ -14,7 +12,7 @@ typedef struct {
 static GuestThread threads[ThreadLimit];
 static u32 process_id;
 static u32 service_command;
-static unsigned yield_thread, quantum = Quantum;
+static unsigned yield_thread, quantum = Quantum, nesting;
 typedef struct {
     u64 target, base;
     int dll_main;

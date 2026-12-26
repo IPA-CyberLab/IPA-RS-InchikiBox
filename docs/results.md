@@ -244,3 +244,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 2 プロセス間のウィンドウ通信
 
 [a50ea3c の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51950002360) では [同じ ISA の 2 プロセス](../tests/copydata/SHA256SUMS) が x64、ARM64 とも終了 0。手元で最初に停止した FindWindowW などを実装した。Linux x86-64 で `tests/deskmail` を実行し、同一名の 4 組を同時起動した。各組で日本語の文字列「東京から大阪へ」、タイトル変更、64 ビットの返信値、投稿時の送信状態をゲストが確認した。ホストで最初の受信側の描画と返信後の両側の描画を各 30,720 画素比較した。[仲介の単体試験](../tests/mailbox.c) は他者のハンドルを使った偽装、誤った返信、サイズ上限、循環、受信側の終了を検証する。
+
+[18a8beb の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51950704644) で Linux 2 環境と Windows 2 環境の通信試験が成功した。手元も含む既存 316 件、操作時の測定 30 件と OCI のハッシュを照合した。
+
+### クリティカルセクション、SRW ロック、条件変数
+
+[ad6a7ad の Windows 補助試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51950918307) で [4 スレッドの試験 PE](../tests/locks/SHA256SUMS) は両方とも終了 0。実装前は両 ISA とも AcquireSRWLockExclusive の解決で停止した。手元では実装後に `build/inchiki --session tests/locks/{x86_64,aarch64}.exe` を 32 回反復し、すべて終了 0。[単体試験](../tests/localwait.c) では別スレッドがロックを保持したまま期限を過ぎた場合、再取得後に ERROR_TIMEOUT が記録されることも確認した。

@@ -56,8 +56,8 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     return reading || msg.n != 0;
 }
 static void gateway(void) {
-    unsigned id = (pc - GATE) / 16;
-    if ((pc & 15) || id >= ApiCount || !imports[id])
+    unsigned id = (pc - GATE) / GateStride;
+    if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
         fail("unbound import", pc);
     u64 a[13] = {0}, sp = reg[4];
     if (arm) {
@@ -91,6 +91,9 @@ static void gateway(void) {
     if (!driver_worker)
         last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case LocalSyncCall:
+        reg[0] = local_sync_api(id, a);
+        break;
     case DriverCall:
         reg[0] = driver_api(id, a);
         break;
