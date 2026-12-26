@@ -4,7 +4,7 @@ set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
     case "$suite" in
-        classes|classinfo|classsize|classextra|classexchange|wndextra|subclass|wincreate|classnames) ;;
+        classes|classinfo|classsize|classbytes|classargs|classresize|classexchange|wndextra|subclass|wincreate|classnames) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

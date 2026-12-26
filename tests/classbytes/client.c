@@ -23,7 +23,6 @@ void start(void) {
     OBS(GetClassLongPtrW(h, -12) == 0);
     OBS(GetClassLongPtrW(h, -14) == 0);
     OBS(GetClassLongPtrW(h, -34) == 0);
-    OBS(GetClassLongW(h, -5));
     READ(GetClassLongPtrW(h, 0));
     READ(SetClassLongPtrW(h, 0, 0x89abcdef01234567ull));
     OBS(GetClassLongW(h, 0));

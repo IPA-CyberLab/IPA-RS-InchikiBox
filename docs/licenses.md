@@ -125,3 +125,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ## ウィンドウクラスの観測
 
 2026-12-26。[classes の自作宣言と DEF](../tests/classes)、[生成手順](../tools/class-probe) で 9 組 18 本の自作 PE を作成。テストソース、PE、スクリプトは MIT。既存の LLVM 18.1.3 のみをビルド専用で使用し、両方の対象 ABI でインポートは KERNEL32 と USER32 のみ。SDK ライブラリ、CRT、OS の画像、アイコンやカーソルは含まない。Windows の返す手続きとポインターは一致するかを値に変換して検査する。
+
+クラスの追加領域の試験から仕様にない読み出しを除外して [classbytes](../tests/classbytes) に更新した。以前の設定は d66a07b にのみ残す。[生成時の引数](../tests/classargs) と [割当サイズ](../tests/classresize) も同じ宣言、ツールチェーン、ライセンスで生成し、インポート先を再確認した。

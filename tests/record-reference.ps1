@@ -20,7 +20,7 @@ $fileProbes = @(
 )
 $nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback','pageorder','widewalk','sjisstrict','utfchars','defchars','nlsflags')
 $localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','lcansi','lcwidth','lckana','lcvoice','lccase','lcbounds','lcbytes','ordinals','ordfind','pagememory','lcside','lctype','lcneutral','lccomb','lcflags','nlsload','lctag')
-$classProbes = @('classes','classinfo','classsize','classextra','classexchange','wndextra','subclass','wincreate','classnames')
+$classProbes = @('classes','classinfo','classsize','classbytes','classargs','classresize','classexchange','wndextra','subclass','wincreate','classnames')
 $wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes
 
 function Confirm-RecordBlock {
