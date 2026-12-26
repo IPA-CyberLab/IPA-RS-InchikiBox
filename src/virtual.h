@@ -160,6 +160,8 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
     query_image(&q, &exe);
     for (unsigned i = 0; i < library_count; i++)
         query_image(&q, &libraries[i]);
+    for (unsigned i = 1; i < SystemLimit; i++)
+        query_image(&q, &systems[i]);
     for (unsigned i = 0; i < thread_count; i++) {
         if (thread_memory & (1u << i))
             consider_range(&q, STACK_AT(i), StackSize, 4, PrivateState);

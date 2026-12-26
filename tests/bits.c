@@ -22,6 +22,20 @@ static void one(u64 bits, unsigned n) {
         step_x64();
     CHECK(pc == exe.va + n);
 }
+static void literal_loads(void) {
+    encode(exe.bytes + 8, 8, 0x8877665544332211ul);
+    one(0x58000050, 4); // ldr x16, #8
+    CHECK(reg[16] == 0x8877665544332211ul);
+    one(0x18000066, 4); // ldr w6, #12
+    CHECK(reg[6] == 0x88776655);
+    encode(exe.bytes + 16, 4, 0x98ffffe7); // ldrsw x7, #-4
+    pc = exe.va + 16;
+    step_arm();
+    CHECK(pc == exe.va + 20 && reg[7] == 0xffffffff88776655ul);
+    u64 sp = reg[31];
+    one(0x5800005f, 4); // ldr xzr, #8
+    CHECK(reg[31] == sp);
+}
 static void variable_shifts(void) {
     reg[20] = 1;
     reg[8] = 56;
@@ -285,6 +299,7 @@ void boot(void) {
     zero = carry = 1;
     arm = 1;
     bitfields();
+    literal_loads();
     variable_shifts();
     reg[30] = 0x140001048;
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.

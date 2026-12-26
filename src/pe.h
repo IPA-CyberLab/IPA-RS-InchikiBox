@@ -28,25 +28,7 @@ static int matches(u64 at, const char *s, int fold) {
     }
 }
 static u8 imports[ApiCount];
-static int owner_of(u64 name) {
-    if (matches(name, "api-ms-win-core-synch-l1-2-0.dll", 1))
-        return Synch2;
-    if (matches(name, "ntoskrnl.exe", 1))
-        return NtKernel;
-    if (matches(name, "ntdll.dll", 1))
-        return Ntdll;
-    if (matches(name, "kernel32.dll", 1))
-        return Kernel32;
-    if (matches(name, "user32.dll", 1))
-        return User32;
-    if (matches(name, "gdi32.dll", 1))
-        return Gdi32;
-    if (matches(name, "imm32.dll", 1))
-        return Imm32;
-    if (matches(name, "advapi32.dll", 1))
-        return Advapi32;
-    return Custom;
-}
+#include "sysimage.h"
 static unsigned symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);
@@ -66,7 +48,7 @@ static u64 resolve(unsigned module, ExportTable *app, u64 name) {
         for (unsigned i = 0; i < ApiCount; i++)
             if (module == services[i].module && matches(name, services[i].name, 0)) {
                 imports[i] = 1;
-                return GATE + i * GateStride;
+                return service_address(i);
             }
     } else {
         for (unsigned i = 0; i < app->count; i++)
@@ -98,6 +80,8 @@ static void bind_imports(Module *image) {
         int module = owner_of(dll);
         if (driver_worker != (module == NtKernel))
             fail("user/kernel import mismatch", dll);
+        if (module && !driver_worker)
+            link_system(module, 1);
         ExportTable *app = 0;
         if (!module) {
             char name[128];
@@ -269,6 +253,8 @@ static void map_pe(Blob *blob, unsigned dll) {
 }
 static void load_set(Blob *main_image) {
     map_pe(main_image, 0);
+    if (!driver_worker)
+        link_system(Ntdll, 1);
     for (unsigned i = 0; i < library_count; i++)
         map_pe(dependencies + i, i + 1);
     for (unsigned i = 0; i < library_count; i++)

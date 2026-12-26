@@ -34,7 +34,15 @@ typedef struct {
 } Module;
 static Module exe, libraries[LibraryLimit], *current = &exe;
 static unsigned library_count;
+#define SYSTEM_START (STACK + 0x100000000ul)
+enum { SystemSpan = 65536, SystemText = Page, SystemData = 5 * Page };
+static Module systems[SystemLimit];
+static void (*build_system_image)(unsigned);
 static Module *module_at(u64 ip) {
+    if (ip - SYSTEM_START < SystemSpan * SystemLimit) {
+        Module *m = systems + (ip - SYSTEM_START) / SystemSpan;
+        return m->va ? m : 0;
+    }
     if (exe.va && ip - exe.va < Capacity)
         return &exe;
     for (unsigned i = 0; i < library_count; i++)
@@ -137,11 +145,14 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (!region)
         return address_fault("guest address", addr, mode, cpu);
     off = addr - region->va;
-    if (n && n <= Capacity - off) {
+    unsigned limit = region->va >= SYSTEM_START ? SystemSpan : Capacity;
+    if (n && n <= limit - off) {
         for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
             if ((region->modes[i] & mode) != mode)
                 return address_fault("page permission",
                                      i == off / Page ? addr : region->va + i * Page, mode, cpu);
+        if (!region->bytes && region->va >= SYSTEM_START)
+            build_system_image((region->va - SYSTEM_START) / SystemSpan);
         return region->bytes + off;
     }
     return address_fault("guest address", addr, mode, cpu);

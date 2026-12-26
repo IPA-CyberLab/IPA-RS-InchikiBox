@@ -39,6 +39,18 @@ static void step_arm(void) {
     unsigned w = op >> 31 ? 8 : 4;
     u64 a = zr(n), b = zr(m), result;
     int sp = 0;
+    if ((op & 0x3f000000) == 0x18000000) { // LDR / LDRSW (literal), base is this PC.
+        unsigned kind = op >> 30, bytes = kind == 1 ? 8 : 4;
+        if (kind == 3)
+            fail("unsupported A64 PRFM literal", op);
+        const u8 *p = cpu_access(here + 4 * sext(op >> 5, 19), bytes, R);
+        if (!p)
+            return;
+        u64 value = decode(p, bytes);
+        if (d != 31)
+            reg[d] = kind == 2 ? sext(value, 32) : value;
+        return;
+    }
     if (op == 0xd50320ffu || op == 0xd503201fu)
         return; // XPACLRI in the HINT space on a CPU without FEAT_PAuth, or NOP.
     if ((op & 0xfffff0ffu) == 0xd503305fu) {

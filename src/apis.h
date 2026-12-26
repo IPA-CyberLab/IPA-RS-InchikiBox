@@ -1,5 +1,5 @@
 // The import owner is part of the API identity. All dispatchers must opt in.
-enum { Custom, Kernel32, User32, Gdi32, Imm32, Advapi32, Ntdll, NtKernel, Synch2 };
+#include "imagecount.h"
 enum {
     StreamCall,
     EventCall,

@@ -18,8 +18,8 @@
 #include "context.h"
 #include "unwind.h"
 #include "pe.h"
-#include "modules.h"
 #include "thread.h"
+#include "modules.h"
 #include "process.h"
 #include "syncapi.h"
 #include "arm.h"
@@ -159,6 +159,8 @@ void boot(long *args) {
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
     pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
+    system_bytes = reserve(SystemSpan * SystemLimit);
+    build_system_image = populate_system;
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
     unsigned slot = isolate(pair ? 2 : 1);
@@ -197,7 +199,7 @@ static void instruction(void) {
         dispatch_command();
     else if (pc == THREAD_RETURN && running)
         end_thread(reg[0]);
-    else if (pc - GATE < ApiCount * GateStride)
+    else if (pc - GATE < ApiCount * GateStride || direct_service())
         gateway();
     else {
         executing = 1;

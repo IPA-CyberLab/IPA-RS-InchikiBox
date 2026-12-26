@@ -272,3 +272,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### DLL から別の DLL を呼ぶ場合
 
 [最初の Windows 実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51953077365) は両 CPU とも `aAbBcMjJiIkgGfFh`、終了 31。子スレッドでも依存先が先に初期化されるという試験側の想定が外れた。元の [chain.exe と relay.dll](../tests/modules/CHAIN.sha256) を固定し、同じ [ibhelper.dll](../tests/modules/SHA256SUMS) と実行する [visits.exe](../tests/modules/VISITS.sha256) を追加した。[2 回目の Windows 実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51953360644) では後者が両 CPU で `aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh`、終了 0。数字 1 は relay 側の TLS が 201 であることを表す。手元の `tests/chains` は 2 ISA × 提示順 2 通りで各 PE の記録と終了値が一致し、不正な組合せと転送先も各 ISA で 10 通り拒否した。
+
+[4818286 の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51953850526) で両 Linux の両ゲストについて DLL 通知と失敗例が通過。両 Windows 補助環境の通知列も一致した。手元を合わせたコンソール 316 件、デスクトップ 30 件と両 OCI の照合も通過した。
+
+### 関数名と公開表からの動的検索
+
+[固定した PE](../tests/resolver/SHA256SUMS) を [638dacb の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51954081588) で実行し、両 ISA とも無出力、終了 0。手元の x86-64 Linux でも同じ。取得した関数を呼び出し、所有モジュールと VirtualQuery、ntdll の PE 表を照合する。[単体試験](../tests/systems.c) では、全ユーザー向けモジュールの両 ISA の入口を実行し、公開表の順序、参照権限、CP932 の日本語名、解放後の拒否を検査した。純正 DLL バイト列の一致は試験に含まない。

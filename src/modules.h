@@ -1,60 +1,210 @@
-// Only already mapped images can be referenced. Dynamic pins are counted
-// separately from the lifetime of each static dependency.
-static unsigned loaded_name(u64 p) {
-    if (!p)
-        return LibraryLimit;
-    char name[128];
-    for (unsigned i = 0; i < sizeof name; i++) {
-        unsigned c = load(p + 2 * i, 2);
-        if (c > 127)
-            break;
-        name[i] = c;
-        if (!c)
-            return find_dll(name, 1);
-    }
-    return LibraryLimit;
+// Work with virtual paths only. Index zero is the current executable, then
+// our system modules, then the application's statically approved DLLs.
+static unsigned executable_refs;
+static Module *module_image(unsigned index) {
+    if (index >= SystemLimit)
+        return &libraries[index - SystemLimit];
+    return index ? systems + index : &exe;
 }
-static u64 module_api(unsigned id, const u64 *a) {
-    if (id == ApiGetModuleHandleW || id == ApiLoadLibraryW) {
-        if (id == ApiGetModuleHandleW && !a[0])
-            return exe.va;
-        unsigned index = loaded_name(a[0]);
-        if (index == LibraryLimit)
-            return error(126);
-        if (id == ApiLoadLibraryW) {
-            if (tables[index].pins == 0xffff)
-                return error(8);
-            tables[index].pins++;
-        }
-        return libraries[index].va;
+static unsigned *dynamic_refs(unsigned index) {
+    if (index >= SystemLimit)
+        return &tables[index - SystemLimit].pins;
+    return index ? references + index : &executable_refs;
+}
+static const GuestImage *module_path(unsigned index, GuestImage *scratch) {
+    if (!index)
+        return image_paths + (process_id == guest_pid(1));
+    if (index >= SystemLimit)
+        return image_paths + (index - SystemLimit + 1);
+    const char prefix[] = "C:\\Windows\\System32\\";
+    unsigned pos = 0;
+    for (; prefix[pos]; pos++)
+        scratch->path[pos] = prefix[pos];
+    scratch->name = pos;
+    for (const char *text = module_names[index]; *text; text++) {
+        if (pos == ImageUnits - 1)
+            fail("long system name", index);
+        scratch->path[pos++] = *text;
     }
-    unsigned index = 0;
-    while (index < library_count && libraries[index].va != a[0])
-        index++;
-    if (index == library_count)
-        return error(6);
-    ExportTable *t = tables + index;
-    if (id == ApiFreeLibrary) {
-        if (!t->pins)
-            return error(6);
-        t->pins--;
+    scratch->path[pos] = 0;
+    scratch->length = pos;
+    return scratch;
+}
+static int path_matches(const GuestImage *image, const u16 *name, unsigned n, unsigned start) {
+    if (n > image->length - start)
+        return 0;
+    for (unsigned i = 0; i < n; i++)
+        if (fold_path(name[i]) != fold_path(image->path[start + i]))
+            return 0;
+    unsigned end = start + n;
+    if (end == image->length)
         return 1;
-    }
-    if (id == ApiGetProcAddress) {
-        Export *entry = 0;
-        if (a[1] < 65536)
-            entry = ordinal_export(t, a[1]);
-        else {
-            char name[128];
-            for (unsigned i = 0; i < sizeof name; i++) {
-                name[i] = load(a[1] + i, 1);
-                if (!name[i]) {
-                    entry = named_export(t, name);
-                    break;
-                }
+    if (image->length - end != 4)
+        return 0;
+    for (unsigned i = 0; i < 4; i++)
+        if (fold_path(image->path[end + i]) != (unsigned)".dll"[i])
+            return 0;
+    return 1;
+}
+static int module_name(u64 address, int wide, u16 *name, unsigned *n) {
+    for (unsigned i = 0; i < ImageUnits; i++) {
+        u32 c = load(address, wide ? 2 : 1);
+        if (!c) {
+            *n = i;
+            return i != 0;
+        }
+        address += wide ? 2 : 1;
+        if (!wide && c >= 0x80) {
+            u8 raw[2] = {c};
+            unsigned used;
+            c = decode_sjis(raw, 1, &used);
+            if (c == ~0u) {
+                raw[1] = load(address++, 1);
+                c = decode_sjis(raw, 2, &used);
+                if (c == ~0u)
+                    return 0;
             }
         }
+        name[i] = c;
+    }
+    return 0;
+}
+static int by_module_name(u64 address, int wide, int loading, int system_only) {
+    if (!address)
+        return loading ? -1 : 0;
+    u16 name[ImageUnits];
+    unsigned n;
+    if (!module_name(address, wide, name, &n))
+        return -1;
+    for (unsigned i = loading ? 1 : 0; i < SystemLimit + (system_only ? 0 : library_count); i++) {
+        if (i == NtKernel || (!loading && !module_image(i)->va))
+            continue;
+        GuestImage scratch;
+        const GuestImage *path = module_path(i, &scratch);
+        if (path_matches(path, name, n, path->name) || path_matches(path, name, n, 0))
+            return i;
+    }
+    return -1;
+}
+static int by_module_address(u64 address, int exact_base) {
+    Module *m = module_at(address);
+    if (!m || (exact_base && m->va != address) || !m->modes[(address - m->va) / Page])
+        return -1;
+    for (unsigned i = 0; i < SystemLimit + library_count; i++)
+        if (module_image(i) == m)
+            return i;
+    return -1;
+}
+static u64 module_filename(const u64 *a, int wide) {
+    int index = a[0] ? by_module_address(a[0], 1) : 0;
+    if (index < 0)
+        return error(126);
+    u32 capacity = a[2];
+    if (!capacity)
+        return error(122);
+    if (!a[1])
+        return error(87);
+    GuestImage scratch;
+    const GuestImage *image = module_path(index, &scratch);
+    unsigned length = image->length, unit = wide ? 2 : 1;
+    u8 ansi[2 * ImageUnits];
+    if (!wide) {
+        length = 0;
+        for (unsigned i = 0; i < image->length; i++) {
+            unsigned used = encode_sjis(image->path[i], ansi + length);
+            if (!used)
+                return error(1113);
+            length += used;
+        }
+    }
+    unsigned n = capacity <= length ? capacity - 1 : length;
+    u8 *out = access_at(a[1], (n + 1) * unit, W);
+    memcpy(out, wide ? (const u8 *)image->path : ansi, n * unit);
+    encode(out + n * unit, unit, 0);
+    if (capacity <= length) {
+        last_error = 122;
+        return capacity;
+    }
+    return n;
+}
+static u64 proc_address(unsigned index, u64 value) {
+    char name[128];
+    if (value >= 65536)
+        for (unsigned i = 0;; i++) {
+            if (i >= sizeof name)
+                return error(127);
+            name[i] = load(value + i, 1);
+            if (!name[i])
+                break;
+        }
+    if (index >= SystemLimit) {
+        ExportTable *t = tables + index - SystemLimit;
+        Export *entry = value < 65536 ? ordinal_export(t, value) : named_export(t, name);
         return entry && entry->address ? entry->address : error(127);
     }
-    fail("unsupported module operation", id);
+    if (index && index != NtKernel) {
+        unsigned ordinal = 0;
+        for (unsigned i = 0; i < ApiCount; i++) {
+            if (services[i].module != index)
+                continue;
+            ordinal++;
+            if (value < 65536 ? ordinal == value : same_ascii(services[i].name, name)) {
+                imports[i] = 1;
+                return service_address(i);
+            }
+        }
+    }
+    return error(127);
+}
+static u64 module_api(unsigned id, const u64 *a) {
+    if (id == ApiGetModuleFileNameW || id == ApiGetModuleFileNameA)
+        return module_filename(a, id == ApiGetModuleFileNameW);
+    if (id == ApiFreeLibrary || id == ApiGetProcAddress) {
+        int index = by_module_address(a[0], 1);
+        if (index < 0)
+            return error(6);
+        if (id == ApiGetProcAddress)
+            return proc_address(index, a[1]);
+        unsigned *refs = dynamic_refs(index);
+        if (!*refs)
+            return error(6);
+        if (!--*refs && index > 0 && index < SystemLimit && !permanent[index]) {
+            systems[index].va = 0;
+            enable_exports(index, 0);
+        }
+        return 1;
+    }
+
+    int get_ex = id == ApiGetModuleHandleExW || id == ApiGetModuleHandleExA;
+    int load_ex = id == ApiLoadLibraryExW || id == ApiLoadLibraryExA;
+    int loading = load_ex || id == ApiLoadLibraryW || id == ApiLoadLibraryA;
+    int wide = id == ApiGetModuleHandleExW || id == ApiGetModuleHandleW ||
+               id == ApiLoadLibraryExW || id == ApiLoadLibraryW;
+    if (!loading && !get_ex && id != ApiGetModuleHandleW && id != ApiGetModuleHandleA)
+        fail("unsupported module operation", id);
+    u32 flags = get_ex ? a[0] : 0;
+    if (get_ex && (!a[2] || flags > 7 || (flags & 3) == 3))
+        return error(87);
+    if (load_ex && (a[1] || ((u32)a[2] & ~0x800u)))
+        return error(a[1] ? 87 : 50);
+    int index = flags & 4 ? by_module_address(a[1], 0)
+                          : by_module_name(a[get_ex], wide, loading, load_ex && (u32)a[2]);
+    if (index < 0) {
+        if (get_ex)
+            save(a[2], 8, 0);
+        return error(126);
+    }
+    if (loading || (get_ex && !(flags & 2))) {
+        unsigned *refs = dynamic_refs(index);
+        if (*refs == 0xffff)
+            return error(8);
+        if (index > 0 && index < SystemLimit)
+            link_system(index, flags & 1);
+        (*refs)++;
+    }
+    u64 base = module_image(index)->va;
+    if (!get_ex)
+        return base;
+    save(a[2], 8, base);
+    return 1;
 }

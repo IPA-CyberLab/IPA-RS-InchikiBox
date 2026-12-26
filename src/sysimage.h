@@ -1,0 +1,151 @@
+// The image is an original PE view of our own service table, exposed only
+// as guest memory. There is no host code pointer or native executable page.
+static const char *const module_names[SystemLimit] = {
+    [Kernel32] = "kernel32.dll", [User32] = "user32.dll",
+    [Gdi32] = "gdi32.dll",       [Imm32] = "imm32.dll",
+    [Advapi32] = "advapi32.dll", [Ntdll] = "ntdll.dll",
+    [NtKernel] = "ntoskrnl.exe", [Synch2] = "api-ms-win-core-synch-l1-2-0.dll"};
+static int owner_of(u64 name) {
+    for (unsigned i = 1; i < SystemLimit; i++)
+        if (matches(name, module_names[i], 1))
+            return i;
+    return Custom;
+}
+static u8 *system_bytes;
+static unsigned permanent[SystemLimit], references[SystemLimit];
+_Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
+static void enable_exports(unsigned module, int enabled) {
+    for (unsigned i = 0; i < ApiCount; i++)
+        if (services[i].module == module)
+            imports[i] = enabled;
+}
+static void link_system(unsigned module, int pinned) {
+    if (!module || module >= SystemLimit || module == NtKernel || driver_worker)
+        fail("invalid system image", module);
+    Module *m = systems + module;
+    if (!m->va) {
+        m->va = SYSTEM_START + module * SystemSpan;
+        for (unsigned i = 0; i < SystemSpan / Page; i++)
+            m->modes[i] = i >= SystemText / Page && i < SystemData / Page ? R | X : R;
+        if (m->bytes)
+            enable_exports(module, 1);
+    }
+    permanent[module] |= pinned;
+}
+static u64 service_address(unsigned id) {
+    if (services[id].module == NtKernel)
+        return GATE + id * GateStride;
+    return systems[services[id].module].va + SystemText + id * GateStride;
+}
+// For ordinary import calls avoid touching all the metadata pages. Once the
+// guest inspects this module, execute the actual read-only guest stub.
+static int direct_service(void) {
+    if (pc - SYSTEM_START >= SystemSpan * SystemLimit)
+        return 0;
+    unsigned module = (pc - SYSTEM_START) / SystemSpan;
+    Module *m = systems + module;
+    u64 offset = pc - m->va - SystemText;
+    if (m->bytes || offset >= ApiCount * GateStride || offset % GateStride)
+        return 0;
+    unsigned id = offset / GateStride;
+    if (services[id].module != module || !imports[id])
+        return 0;
+    if (arm)
+        reg[16] = GATE + id * GateStride;
+    pc = GATE + id * GateStride;
+    return 1;
+}
+static void system_section(u8 *section, const char *name, u32 rva, u32 size, u32 flags) {
+    for (unsigned i = 0; name[i]; i++)
+        section[i] = name[i];
+    encode(section + 8, 4, size);
+    encode(section + 12, 4, rva);
+    encode(section + 16, 4, size);
+    encode(section + 20, 4, rva);
+    encode(section + 36, 4, flags);
+}
+static unsigned image_string(u8 *p, unsigned pos, const char *name) {
+    do {
+        if (pos >= SystemSpan)
+            fail("system export strings", pos);
+        p[pos++] = *name;
+    } while (*name++);
+    return pos;
+}
+static int earlier_symbol(unsigned left, unsigned right) {
+    const char *a = services[left].name, *b = services[right].name;
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a < *b;
+}
+static void populate_system(unsigned module) {
+    Module *m = systems + module;
+    if (!m->va || module == NtKernel || driver_worker || !system_bytes)
+        fail("inactive system image", module);
+    u8 *base = system_bytes + module * SystemSpan;
+    u8 *pe = base + 128, *opt = pe + 24, *dir = base + SystemData;
+    encode(base, 2, 0x5a4d);
+    encode(base + 60, 4, 128);
+    encode(pe, 4, 0x4550);
+    encode(pe + 4, 2, arm ? 0xaa64 : 0x8664);
+    encode(pe + 6, 2, 2);
+    encode(pe + 20, 2, 240);
+    encode(pe + 22, 2, 0x2022);
+    encode(opt, 2, 0x20b);
+    encode(opt + 4, 4, SystemData - SystemText);
+    encode(opt + 8, 4, SystemSpan - SystemData);
+    encode(opt + 20, 4, SystemText);
+    encode(opt + 24, 8, m->va);
+    encode(opt + 32, 4, Page);
+    encode(opt + 36, 4, 512);
+    encode(opt + 40, 2, 6);
+    encode(opt + 48, 2, 6);
+    encode(opt + 56, 4, SystemSpan);
+    encode(opt + 60, 4, Page);
+    encode(opt + 68, 2, 3);
+    encode(opt + 108, 4, 16);
+    encode(opt + 112, 4, SystemData);
+    system_section(opt + 240, ".text", SystemText, SystemData - SystemText, 0x60000020);
+    system_section(opt + 280, ".edata", SystemData, SystemSpan - SystemData, 0x40000040);
+
+    // Ordinals follow declaration order within this module. The name pointer
+    // table has its own lexicographic order, as required by PE/COFF.
+    unsigned ids[ApiCount], order[ApiCount], count = 0;
+    for (unsigned i = 0; i < ApiCount; i++)
+        if (services[i].module == module) {
+            unsigned j = count;
+            while (j && earlier_symbol(i, ids[order[j - 1]])) {
+                order[j] = order[j - 1];
+                j--;
+            }
+            ids[count] = i;
+            order[j] = count++;
+        }
+    unsigned eat = SystemData + 40, names = eat + 4 * count, ords = names + 4 * count;
+    unsigned pos = ords + 2 * count;
+    encode(dir + 12, 4, pos);
+    pos = image_string(base, pos, module_names[module]);
+    encode(dir + 16, 4, 1);
+    encode(dir + 20, 4, count);
+    encode(dir + 24, 4, count);
+    encode(dir + 28, 4, eat);
+    encode(dir + 32, 4, names);
+    encode(dir + 36, 4, ords);
+    for (unsigned i = 0; i < count; i++) {
+        unsigned id = ids[order[i]], start = SystemText + id * GateStride;
+        encode(base + eat + 4 * order[i], 4, start);
+        encode(base + names + 4 * i, 4, pos);
+        encode(base + ords + 2 * i, 2, order[i]);
+        pos = image_string(base, pos, services[id].name);
+        // ARM64 LDR X16, #8 / BR X16, or AMD64 JMP [RIP+2] / INT3 / INT3.
+        encode(base + start, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);
+        encode(base + start + 8, 8, GATE + id * GateStride);
+    }
+    encode(opt + 116, 4, pos - SystemData);
+    m->dir[0] = SystemData;
+    m->size[0] = pos - SystemData;
+    m->bytes = base;
+    enable_exports(module, 1);
+}

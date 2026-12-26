@@ -108,31 +108,6 @@ static u64 create_process(const u64 *a) {
     encode(output + 20, 4, m.value);
     return 1;
 }
-static u64 module_filename(const u64 *a) {
-    unsigned slot = process_id == guest_pid(1);
-    if (a[0] && a[0] != exe.va) {
-        for (slot = 1; slot <= library_count; slot++)
-            if (libraries[slot - 1].va == a[0])
-                break;
-        if (slot > library_count)
-            return error(126);
-    }
-    GuestImage *image = image_paths + slot;
-    u32 capacity = a[2];
-    if (!capacity)
-        return error(122);
-    if (!a[1])
-        return error(87);
-    unsigned n = capacity <= image->length ? capacity - 1 : image->length;
-    u8 *out = access_at(a[1], (n + 1) * 2, W);
-    memcpy(out, image->path, n * 2);
-    encode(out + n * 2, 2, 0);
-    if (capacity <= image->length) {
-        last_error = 122;
-        return capacity;
-    }
-    return n;
-}
 static u64 process_api(unsigned id, const u64 *a) {
     if (id == ApiGetHandleInformation || id == ApiSetHandleInformation) {
         Message m = {.op = HandleAttributes, .value = a[0]};
@@ -164,8 +139,6 @@ static u64 process_api(unsigned id, const u64 *a) {
         return create_process(a);
     if (id == ApiGetCommandLineW)
         return ARGUMENTS;
-    if (id == ApiGetModuleFileNameW)
-        return module_filename(a);
     if (id == ApiGetProcessId && a[0] == ~0ul)
         return process_id;
     if (id == ApiGetProcessIdOfThread && (a[0] == ~1ul || thread_object(a[0])))

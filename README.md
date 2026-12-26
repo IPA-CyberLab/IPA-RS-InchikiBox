@@ -210,3 +210,5 @@ build/inchiki --session tests/duplex/x86_64-writer.exe tests/duplex/aarch64-read
 ```bash
 build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ```
+
+`build/inchiki tests/resolver/x86_64.exe` と `build/inchiki tests/resolver/aarch64.exe` は [動的な関数検索](docs/design.md#システムモジュールの検索とエクスポート) を試します。組み込み API の公開表をゲスト内で読み、名前と序数で取得した関数を呼び、成功時は無出力で終了コード 0 を返します。
