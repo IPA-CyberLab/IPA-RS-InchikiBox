@@ -41,9 +41,17 @@ static void draw(unsigned owner, Message *msg) {
     msg->value = 1;
 }
 static void read_key(void) {
-    u8 record[2];
-    if (!exact(Read, 0, record, 2))
+    // ppoll guarantees at least one readable byte. Never block the broker
+    // (and the other window) waiting for the second half of a key record.
+    static u8 record[2];
+    static unsigned have;
+    long n = transfer(Read, 0, record + have, sizeof record - have);
+    if (n <= 0)
         fail("desktop input closed", 0);
+    have += n;
+    if (have < sizeof record)
+        return;
+    have = 0;
     unsigned slot = record[0];
     if (slot >= Clients || !record[1] || key_count[slot] >= QueueLength)
         fail("invalid or full key queue", slot);

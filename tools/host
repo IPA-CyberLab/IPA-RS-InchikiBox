@@ -5,5 +5,9 @@ mkdir -p build
 install -m644 LICENSE THIRD_PARTY_NOTICES build/
 arch=${1:-$(uname -m)}
 case $arch in x86_64|aarch64) ;; *) exit 1;; esac
-clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack src/main.c -o build/inchiki-"$arch"
-if [[ $arch == "$(uname -m)" ]]; then ln -sf inchiki-"$arch" build/inchiki; fi
+for part in inchiki seat; do
+    src=main
+    if [[ $part == seat ]]; then src=seat; fi
+    clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "build/$part-$arch"
+    if [[ $arch == "$(uname -m)" ]]; then ln -sf "$part-$arch" "build/$part"; fi
+done

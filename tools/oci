@@ -28,9 +28,10 @@ for arch in amd64 arm64; do
         printf ',' >>"$tmp/oci/index.json"
     fi
     tools/host "$target"
-    tools/audit "build/inchiki-$target"
+    tools/audit "build/inchiki-$target" "build/seat-$target"
     install -m755 "build/inchiki-$target" "$tmp/root/inchiki"
-    tar --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$tmp/layer" -C "$tmp/root" LICENSE THIRD_PARTY_NOTICES inchiki pe
+    install -m755 "build/seat-$target" "$tmp/root/seat"
+    tar --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$tmp/layer" -C "$tmp/root" LICENSE THIRD_PARTY_NOTICES inchiki seat pe
     blob "$tmp/layer"; layer=$hash; length=$bytes
     cat >"$tmp/config" <<JSON
 {"architecture":"$arch","os":"linux","config":{"User":"65532:65532","Entrypoint":["/inchiki"],"WorkingDir":"/"},"rootfs":{"type":"layers","diff_ids":["sha256:$layer"]}}

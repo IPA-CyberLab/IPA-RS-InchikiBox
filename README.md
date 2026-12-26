@@ -66,3 +66,22 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
 - 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 51919979829 --log | tools/compare build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+
+### 端末から操作し、いったん切断する
+
+Linux の管理者が制御している同じ UID のテスト端末 2 個を使います。最初の端末で表示の仲介プロセスを起動し、表示されたディレクトリ名を控えます。
+
+```bash
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/seat serve "$dir" build/inchiki tests/gui/x86_64-interactive.exe tests/gui/aarch64-interactive.exe
+rmdir "$dir"
+```
+
+もう 1 個の端末で同じリポジトリから `build/seat terminal "$dir"` を実行します。既存の認証済み遠隔端末からもこのコマンドを使えます。UTF-8 と 24 ビットカラーに対応した端末が必要です。
+
+- 各入力に続けて Enter を押します。`0B` で左、`1B` で右のオレンジ色の帯が消え、`0A` と `1A` で再表示します。
+- `q` で切断し、同じコマンドで再接続できます。`0!` と `1!` でそれぞれ終了します。
+- 切断中の画像を取得するには `build/seat snapshot "$dir" >build/latest.ppm` を使います。`build/seat attach "$dir"` は 2 バイトのキー入力と P6 出力用です。
+
+制御ソケットは Linux のローカル用です。接続は同時に 1 個まで。異なる顧客の認証、資源分離、遠隔プロトコルの暗号化は提供しません。ネットワークへ直接公開しないでください。

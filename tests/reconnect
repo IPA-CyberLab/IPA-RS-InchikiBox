@@ -1,0 +1,66 @@
+#!/bin/bash
+set -euo pipefail
+tmp=$(mktemp -d)
+first=$tmp/a
+second=$tmp/b
+mkdir -m700 "$first" "$second"
+cleanup() {
+    local pid
+    for pid in $(jobs -pr); do kill "$pid" 2>/dev/null || true; done
+    for f in "$tmp/frame" "$tmp/original" "$tmp/changed" "$tmp/error" "$tmp/tty" \
+             "$first/display" "$second/display" "$tmp/symlink"; do
+        if [[ -e $f || -L $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$first" "$second" "$tmp"
+}
+trap cleanup EXIT
+desktop=(build/inchiki tests/gui/{x86_64,aarch64}-interactive.exe)
+chmod 755 "$first"
+if build/seat serve "$first" "$$" a b 2>"$tmp/error"; then exit 1; fi
+grep -q 'private directory' "$tmp/error"
+chmod 700 "$first"
+ln -s "$first" "$tmp/symlink"
+if build/seat serve "$tmp/symlink" "$$" a b 2>"$tmp/error"; then exit 1; fi
+grep -q 'private directory' "$tmp/error"
+build/seat serve "$first" "${desktop[@]}" &
+a=$!
+build/seat serve "$second" "${desktop[@]}" &
+b=$!
+pixel() {
+    od -An -tx1 -j"$((14+3*(320*45+$1)))" -N3 "$tmp/frame" | tr -d ' \n'
+}
+await_frame() {
+    for _ in {1..80}; do
+        if [[ -S $1/display ]] && build/seat snapshot "$1" >"$tmp/frame" 2>"$tmp/error" &&
+           [[ $(stat -c%s "$tmp/frame") == 92174 && $(pixel 80) == "$2" && $(pixel 240) == "$3" ]]; then
+            return
+        fi
+        sleep 0.025
+    done
+    cat "$tmp/error" >&2
+    echo "unexpected screen $1" >&2
+    exit 1
+}
+await_frame "$first" ff7a43 ff7a43
+cp "$tmp/frame" "$tmp/original"
+await_frame "$second" ff7a43 ff7a43
+cmp "$tmp/frame" "$tmp/original"
+# No replacement of an existing server. A client cannot affect the other seat.
+if build/seat serve "$first" "$$" a b 2>"$tmp/error"; then exit 1; fi
+grep -q 'cannot bind' "$tmp/error"
+printf '0B\nq\n' | build/seat terminal "$first" >"$tmp/tty"
+await_frame "$first" 2ab1cb ff7a43
+cp "$tmp/frame" "$tmp/changed"
+await_frame "$second" ff7a43 ff7a43
+cmp "$tmp/frame" "$tmp/original"
+await_frame "$first" 2ab1cb ff7a43
+cmp "$tmp/frame" "$tmp/changed"
+printf '\001B' | build/seat attach "$second" >/dev/null
+await_frame "$second" ff7a43 2ab1cb
+await_frame "$first" 2ab1cb ff7a43
+for dir in "$first" "$second"; do
+    printf '0!\n1!\n' | build/seat terminal "$dir" >/dev/null
+done
+wait "$a"
+wait "$b"
+[[ ! -e $first/display && ! -e $second/display ]]

@@ -7,7 +7,7 @@
 | 本体、試験C、定義ファイル、スクリプト | リポジトリの各コミット、独自実装 | MIT。再配布にLICENSEを含める |
 | Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall | 外部ランタイムライブラリ依存0。後述の文字表を内蔵。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
 | テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、[ファイル](../tests/file)、[セッション](../tests/session)、[日本語](../tests/nls)、[TLS](../tests/tls)、[GUI](../tests/gui)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32・USER32・GDI32のコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
-| OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF、MIT原文、第三者表示と空のマウント先。両CPUでPEは外部の共通成果物 |
+| OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示と空のマウント先。両CPUでPEは外部の共通成果物 |
 | ホスト | Linux 4.19.0-gvisor、CI 7.0.0-1018-aws / 7.0.0-1020-azure | ホストのユーザー空間境界を利用。Linux本体、gVisorやカーネルコードを配布しない |
 | 顧客配布 | なし | リモートクライアントや顧客のアプリ・ドライバーを配布する段階で個別監査 |
 
@@ -31,3 +31,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [WHATWG Encoding](https://github.com/whatwg/encoding/tree/12e5ae955f719d0cbb597547af9e1c68b28db923) の [index-jis0208.txt](https://github.com/whatwg/encoding/blob/12e5ae955f719d0cbb597547af9e1c68b28db923/index-jis0208.txt)（2024-09-18）の数値対だけを [C配列](../src/jis.h) に組み込んだ。[同版の許諾原文](https://github.com/whatwg/encoding/blob/12e5ae955f719d0cbb597547af9e1c68b28db923/LICENSE) はソースへの組込み部分にBSD 3-Clauseを指定する。MITの自作部分と併存できる。他の第三者コード、動的・推移依存、任意機能は追加しない。文書、原表の単体配布はしない。両CPUのELF内に読み取り専用データとして収録し、[THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) に著作権表示、許諾と免責を保持する。再配布する場合は本体のLICENSEと併せて渡す。OCI両レイヤーにも収録。顧客用PEにこの表は入らない。
 
 原表のSHA-256は `341dcde7e8b984e9c7bbf5ed75c8da7c6087d47083a1a2b3ed558bfd5bef9468`。公開標準サイト上の同名ファイルとの一致を確認した。再生成は上記版の2ファイルを引数に `tools/jis-source index-jis0208.txt /path/to/whatwg/LICENSE` を使う。原文と原表のハッシュを検証してから順引きと逆引き配列を生成する。CIではネットワークから再取得せず、レビュー済み生成物と許諾文を検査する。
+
+表示仲介と端末表示の seat は同じ自作 C と監査済みビルド専用ツールを使用。外部ランタイム・フォント・端末ライブラリなし。サーバー用の両 OCI に含める。端末ソフトや認証用の遠隔接続サービスはホスト管理側の環境で、本体には含めない。

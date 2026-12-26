@@ -5,8 +5,8 @@ uname -a
 head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
-tools/preflight build/cpu build/measure build/inchiki
-tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test
+tools/preflight build/cpu build/measure build/inchiki build/seat
+tools/audit build/inchiki build/cpu build/measure build/objects build/nls-test build/seat
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
@@ -18,5 +18,6 @@ tests/negative
 timeout 20 tests/interop
 timeout 30 tests/shared
 timeout 30 tests/desktop
+timeout 30 tests/reconnect
 timeout 20 tests/isolation
 tools/oci
