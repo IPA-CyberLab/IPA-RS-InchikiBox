@@ -123,6 +123,8 @@ enum {
     SearchWindow,
     IdentifyWindow,
     InspectPopup,
+    ReadGuiThread,
+    PublishFocus,
     MovePopup,
     RelatedPopup,
     HitPopup,

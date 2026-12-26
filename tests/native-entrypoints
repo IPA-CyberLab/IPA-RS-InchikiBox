@@ -35,3 +35,4 @@ observe vercondition 96
 observe verlayout 96
 observe placement 96
 observe windowstate 96
+observe focus 96

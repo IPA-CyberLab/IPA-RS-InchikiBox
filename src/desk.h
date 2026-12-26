@@ -6,7 +6,7 @@ typedef struct {
     u8 parameters[16];
 } DeskPost;
 typedef struct {
-    u32 id, thread, class_size, title_size, head, count;
+    u32 id, thread, class_size, title_size, head, count, focus;
     u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
     DeskPost posts[PostedLimit];
 } DeskWindow;
@@ -56,11 +56,11 @@ static void retire_window(unsigned owner, int exiting) {
         answer_window(owner, 0, 1400);
     int redraw = workspace && popup_shown[owner] && presented[owner];
     popup_shown[owner] = popup_disabled[owner] = presented[owner] = 0;
+    if (keyboard_owner == owner + 1)
+        keyboard_owner = 0;
     if (workspace) {
         if (capture_owner == owner + 1)
             capture_owner = buttons = 0;
-        if (keyboard_owner == owner + 1)
-            keyboard_owner = 0;
         if (button_wait.owner == owner + 1)
             button_wait.owner = 0;
         key_count[owner] = key_head[owner] = stroke_phase[owner] = 0;
@@ -213,6 +213,18 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         }
         return status;
     }
+    if (m->op == ReadGuiThread) {
+        if (n || hwnd)
+            return 87;
+        for (unsigned i = 0; i < Clients; i++) {
+            if (!desk[i].id || (m->a ? desk[i].thread != m->a : keyboard_owner != i + 1))
+                continue;
+            m->value = desk[i].id;
+            m->b = desk[i].focus | (capture_owner == i + 1 ? 4 : 0);
+            return 0;
+        }
+        return m->a ? 1444 : 0;
+    }
     if (m->op == RelatedPopup)
         return n ? 87 : related_popup(hwnd, m);
     if (m->op == HitPopup) {
@@ -236,6 +248,19 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         return m->op == IdentifyWindow && !m->a ? 0 : 1400;
     DeskWindow *w = desk + target;
     switch (m->op) {
+    case PublishFocus:
+        if (owner != target)
+            return 5;
+        if (n || m->a > 3)
+            return 87;
+        if ((m->a & 1) && !keyboard_owner && popup_shown[target] && !popup_disabled[target])
+            keyboard_owner = target + 1;
+        if (!(m->a & 1) && keyboard_owner == target + 1)
+            keyboard_owner = 0;
+        w->focus = m->a;
+        m->b = keyboard_owner == target + 1;
+        m->value = 1;
+        return 0;
     case InspectPopup:
         if (n)
             return 87;

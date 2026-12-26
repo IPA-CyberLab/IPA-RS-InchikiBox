@@ -579,3 +579,11 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - [合成処理](../src/workspace.h) は各アプリの確定済み画像だけを Z 順の後ろから重ねる。移動時には以前の画面に直接書き足さず、背景から合成し直す。負の座標や右端、下端で切り取り、影はゲストの描画領域と分離する。可動モードに限り RGB 2 枚分を追加で確保。
 - ボタンを押すとヒットした窓を前面へ移動し、キー入力先を決める。移動中に [SetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture) を使うかは各 PE が決める。[ReleaseCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasecapture) と切断時の解除に対応。押下、解放、中断を渡した直後の後続入力は同じ窓の次のメッセージ要求まで保留する。先頭から最長 100 ms で期限切れにし、応答しない相手が入力を占有できないようにする。この時間は本実装の方針。期限後の遅い処理では捕捉が間に合わない可能性がある。
 - 通常の枠、子ウィンドウ、常に最前面の窓、透過、複数モニター、DPI 変更、Windows のシェルは未実装。各プロセス内で 1 個のポップアップ、最大 512×384。`HWND_TOP` と `HWND_BOTTOM` の順序に対応。Linux の実デスクトップや同じホストの別のセッションへは入力しない。
+
+### 入力スレッドとフォーカス
+
+2026-12-26 に参照した Windows 11 の Win32 仕様を基に [入力状態](../src/focus.h) を実装した。
+
+- [GetActiveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getactivewindow) と [GetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getfocus) は呼び出したスレッドが所有する窓を返す。[GetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow) は同じセッション内でキーボードを受け取る窓を仲介側から照会する。
+- [SetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus) と [SetActiveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setactivewindow) を区別する。通常の [WM_ACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-activate) は既定処理でフォーカスを移す。[非クライアント領域の通知](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-ncactivate) と [フォーカス取得](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-setfocus)・[喪失](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-killfocus) の通知は再入可能なゲスト呼び出しになる。別スレッドのキューへの接続は未実装。
+- [GetGUIThreadInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getguithreadinfo) の [72 バイト構造体](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-guithreadinfo) は固定のゲストオフセットで処理する。仲介側は窓を登録したパイプからの更新だけを受け付ける。通知値は自スレッドの窓、セッション内の登録済み GUI スレッド、または前面の窓のアクティブ、フォーカス、捕捉状態。メニュー、システムによるサイズ変更、システムキャレットは未実装。

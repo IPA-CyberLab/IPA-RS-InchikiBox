@@ -198,7 +198,7 @@ live=$LIVE_PID
 exec 7>&"${LIVE[1]}" 8<&"${LIVE[0]}"
 wait_frame() {
     local digest received
-    digest=$(awk -v name="panels-$1.ppm" '$2==name{print $1}' tests/panels/frames.sha256)
+    digest=$(awk -v name="panels-$1.ppm" '$2==name{print $1}' tests/panels/frames.sha256 tests/panels/closed.sha256)
     for _ in {1..6}; do
         received=$(timeout 5 dd bs=1179664 count=1 iflag=fullblock status=none <&8 | sha256sum)
         if [[ ${received%% *} == "$digest" ]]; then return; fi
@@ -210,9 +210,9 @@ printf '\200\002\214\056\201\001\130\141\201\003\130\141' >&7
 wait_frame moved
 printf '\000\033' >&7
 # The last window is now in front. Wait until its frame is visible.
-timeout 5 dd bs=1179664 count=1 iflag=fullblock status=none <&8 >/dev/null
+wait_frame single
 printf '\000\033' >&7
-cat <&8 >/dev/null
+wait_frame wallpaper
 wait "$live"
 wait "$pid"
 build/dirunit Empty "$dir/other.ibs"

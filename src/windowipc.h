@@ -24,6 +24,7 @@ static void forget_window(void) {
     if (window.hwnd && !rpc(&request))
         fail("window retirement", window.hwnd);
     window.hwnd = 0;
+    window.active = window.focused = window.front = 0;
 }
 static u64 find_window(u64 name, u64 title) {
     Message m = {.op = SearchWindow, .c = !!name + 2 * !!title};

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Two same-session windows. The first guest to create a named event retains
+# the foreground while its peer exercises its own active window and focus.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/focuspair && sha256sum -c SHA256SUMS)
+for a in x86_64 aarch64; do
+    for b in x86_64 aarch64; do
+        data=build/focuspair-$a-$b.bin
+        timeout 9 build/inchiki --session "tests/focuspair/$a.exe" "tests/focuspair/$b.exe" >"$data"
+        [[ $(stat -c%s "$data") == 384 ]]
+        od -An -v -tu4 "$data" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' |
+            cmp - tests/focus/inactive.txt
+        echo "foreground held by a peer, $a + $b focus trace matches"
+    done
+done

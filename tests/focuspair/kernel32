@@ -1,0 +1,4 @@
+CreateEventW
+SetEvent
+WaitForSingleObject
+CloseHandle

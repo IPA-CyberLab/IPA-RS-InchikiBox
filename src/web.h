@@ -23,12 +23,6 @@ static Connection peers[Connections], *watcher;
 static Access auth;
 static int display = -1;
 static unsigned packed, partial_frame, serial;
-static u64 milliseconds(void) {
-    long time[2];
-    if (call(Clock, 1, time, 0))
-        die("web clock");
-    return (u64)time[0] * 1000 + time[1] / 1000000;
-}
 static void fresh_code(char *out) {
     static const char digits[] = "0123456789abcdef";
     u8 random[SecretSize / 2];

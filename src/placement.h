@@ -44,6 +44,12 @@ static int submit_box(PopupBox box, int shown, unsigned order) {
         return 0;
     window.box = box;
     window.shown = shown;
+    if (!shown && window.active && window.front)
+        activate_popup(0);
+    else if (!shown && window.focused)
+        focus_change(0);
+    else if (shown && (order & ActivatePopup) && !window.disabled)
+        activate_popup(1);
     return 1;
 }
 static void write_box(u64 addr, PopupBox box) {

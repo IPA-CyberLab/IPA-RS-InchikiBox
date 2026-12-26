@@ -68,6 +68,41 @@ static long start(char **args, int *keys, int *pixels) {
     *pixels = out[0];
     return pid;
 }
+static u64 milliseconds(void) {
+    long time[2];
+    if (call(Clock, 1, time, 0))
+        die("display clock");
+    return (u64)time[0] * 1000 + time[1] / 1000000;
+}
+// EOF on the guest pipe can arrive between two short writes to the viewer.
+// Complete the in-flight P6 before the last snapshot. Bound the whole drain,
+// so a viewer that stopped reading cannot hold the relay open indefinitely.
+static void finish_display(int client, unsigned offset, unsigned dirty) {
+    u64 end = milliseconds() + 1000;
+    const u8 *frame = sending;
+    while (offset < FrameSize || dirty) {
+        if (offset == FrameSize) {
+            frame = latest;
+            dirty = offset = 0;
+        }
+        u64 now = milliseconds();
+        if (now >= end)
+            return;
+        long timeout[] = {(long)((end - now) / 1000), (long)((end - now) % 1000) * 1000000};
+        PollFd output = {client, Output, 0};
+        long ready = call(Poll, &output, 1, timeout);
+        if (ready == -4)
+            continue;
+        if (ready <= 0 || !(output.ready & Output))
+            return;
+        long n = io(SendTo, client, frame + offset, FrameSize - offset);
+        if (n == -11)
+            continue;
+        if (n <= 0)
+            return;
+        offset += n;
+    }
+}
 static _Noreturn void relay(int listener, char **args) {
     // A local desktop uses private pipes. A remote session uses the two
     // ends supplied by a trusted administrator, with no local child.
@@ -206,6 +241,8 @@ static _Noreturn void relay(int listener, char **args) {
         }
     }
     remove_socket();
+    if (client >= 0 && !fill && (offset < FrameSize || dirty))
+        finish_display(client, offset, dirty);
     if (!pid) {
         if (!have || fill)
             die("missing or incomplete remote frame");

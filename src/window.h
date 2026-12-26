@@ -22,6 +22,7 @@ static struct {
     u64 proc, instance, hwnd, user_data;
     PopupBox box;
     int moving, disabled;
+    int active, focused, front;
     u16 name[64], title[64];
     unsigned owner;
     int shown, destroying;
@@ -85,6 +86,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 #include "windowipc.h"
 #include "paint.h"
 #include "ime.h"
+#include "focus.h"
 #include "placement.h"
 static int release_pointer(void) {
     if (!desktop || !window.hwnd || running != window.owner)
@@ -259,6 +261,17 @@ static u64 create_window(const u64 *a) {
 static u64 window_api(unsigned id, const u64 *a) {
     queues[running].active = 1;
     switch (id) {
+    case ApiGetForegroundWindow: {
+        Message m = {.op = ReadGuiThread};
+        return rpc(&m);
+    }
+    case ApiGetGUIThreadInfo:
+        return gui_thread(a[0], a[1]);
+    case ApiGetActiveWindow:
+    case ApiGetFocus:
+    case ApiSetActiveWindow:
+    case ApiSetFocus:
+        return focus_api(id, a[0]);
     case ApiRegisterClassW: {
         if (window.proc)
             return error(1410);
@@ -434,7 +447,10 @@ static u64 window_api(unsigned id, const u64 *a) {
                 window.disabled = previous;
                 return 0;
             }
-            call_window(10, !disabled, 0);
+            if (disabled)
+                focus_change(0);
+            if (window.hwnd == a[0])
+                call_window(10, !disabled, 0);
         }
         return previous;
     }
@@ -448,6 +464,15 @@ static u64 window_api(unsigned id, const u64 *a) {
         return popup_property(id, a);
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
+        case WmActivate:
+            if ((u16)a[2] && !(a[2] >> 16) && !window.disabled)
+                focus_change(1);
+            return 0;
+        case WmNcActivate:
+            return 1;
+        case WmKillFocus:
+        case WmSetFocus:
+            return 0;
         case WmChanged:
             return position_changed(a[3]);
         case WmNcCalc:
@@ -524,6 +549,15 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (running != window.owner)
             return error(5);
         window.destroying = 1;
+        if (window.front)
+            activate_popup(0);
+        if (window.hwnd && (window.active || window.focused)) {
+            window.active = 0;
+            if (window.focused)
+                focus_change(0);
+            else
+                publish_focus();
+        }
         if (desktop)
             release_pointer();
         call_window(WmDestroy, 0, 0);

@@ -315,7 +315,10 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
                     $report = (0..95 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
                     if ($opt -eq "focus") {
-                        if ([BitConverter]::ToUInt32($raw,380) -ne 95) { throw "focus count" }
+                        # The GUI thread can get a non-active title even though
+                        # its own popup is active. Match an entire trace.
+                        $cases = (Get-Content "$folder/observed.txt"),(Get-Content "$folder/inactive.txt")
+                        if ($report -cnotin $cases) { throw "focus trace mismatch" }
                         continue
                     }
                     if ($opt -in 'osclassic','oscurrent') {

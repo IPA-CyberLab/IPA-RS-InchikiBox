@@ -9,7 +9,7 @@ static _Noreturn void fail(const char *s, u64 value) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 // Exercise the broker directly including requests the worker rejects.
 static int deferred;
@@ -94,6 +94,22 @@ static void test_order(u64 first, u64 second) {
     queue_input((u8[]){1, 'A'}, 12);
     CHECK(!key_count[1]);
 }
+static void test_focus_state(u64 first, u64 second) {
+    Message m = {.op = PublishFocus, .a = 3, .value = first};
+    CHECK(deliver(1, &m) == 5 && !desk[0].focus);
+    m = (Message){.op = PublishFocus, .a = 4, .value = first};
+    CHECK(deliver(0, &m) == 87 && !desk[0].focus);
+    m = (Message){.op = PublishFocus, .a = 3, .value = first};
+    CHECK(!deliver(0, &m) && m.value && m.b == 1);
+    m = (Message){.op = ReadGuiThread};
+    CHECK(!deliver(1, &m) && m.value == first && m.b == 3);
+    m = (Message){.op = ReadGuiThread, .a = desk[1].thread};
+    CHECK(!deliver(0, &m) && m.value == second && !m.b);
+    m = (Message){.op = ReadGuiThread, .a = 0xfffffff0};
+    CHECK(deliver(1, &m) == 1444 && !m.value);
+    m = (Message){.op = PublishFocus, .a = 0, .value = first};
+    CHECK(!deliver(0, &m) && m.value && !m.b);
+}
 static void test_panels(void) {
     desktop = workspace = wide_screen = 1;
     workspace_setup();
@@ -155,6 +171,7 @@ void boot(void) {
     CHECK(sender != receiver);
     test_geometry(sender, receiver);
     test_order(sender, receiver);
+    test_focus_state(sender, receiver);
     m = (Message){.op = SearchWindow, .a = 2, .c = 3, .n = 4, .data = {'a', 0, 0xe5, 0x65}};
     CHECK(!deliver(1, &m) && m.value == sender);
     m = (Message){.op = IdentifyWindow, .value = receiver};

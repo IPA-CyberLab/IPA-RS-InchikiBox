@@ -1,19 +1,30 @@
 #!/bin/bash
 set -euo pipefail
 tools/toolchain
-mkdir -p build/focus
+mode=focus
+flags=()
+if [[ ${1:-} == pair ]]; then
+    mode=focuspair
+    flags=(-DFOCUS_PAIR)
+elif [[ $# != 0 ]]; then exit 2; fi
+dir="build/$mode"
+mkdir -p "$dir"
+for dll in kernel32 user32; do
+    cp "tests/focus/$dll.def" "$dir/$dll.def"
+    if [[ $mode == focuspair ]]; then cat "tests/focuspair/$dll" >>"$dir/$dll.def"; fi
+done
 for arch in x86_64 aarch64; do
-    out=build/focus/$arch
+    out=$dir/$arch
     [[ ! -e $out.exe ]]
     clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc -fno-stack-protector \
-        -c tests/focus/client.c -o "$out.obj"
+        "${flags[@]}" -c tests/focus/client.c -o "$out.obj"
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
     for dll in kernel32 user32; do
-        llvm-dlltool -m "$m" -d "tests/focus/$dll.def" -l "$out-$dll.lib"
+        llvm-dlltool -m "$m" -d "$dir/$dll.def" -l "$out-$dll.lib"
     done
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
         "$out.obj" "$out-kernel32.lib" "$out-user32.lib"
 done
-(cd build/focus && sha256sum *.exe >SHA256SUMS)
-cmp tests/focus/SHA256SUMS build/focus/SHA256SUMS
+(cd "$dir" && sha256sum *.exe >SHA256SUMS)
+cmp "tests/$mode/SHA256SUMS" "$dir/SHA256SUMS"

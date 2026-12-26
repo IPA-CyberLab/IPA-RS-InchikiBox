@@ -19,6 +19,9 @@ API H SetFocus(H);
 API int GetGUIThreadInfo(U, Info *);
 static U output[96], used, trace, states;
 static Info info;
+#ifdef FOCUS_PAIR
+#include "../focuspair/pair.h"
+#endif
 static U state(H h) {
     return (GetActiveWindow() == h) | ((GetFocus() == h) << 1);
 }
@@ -61,6 +64,9 @@ void start(void) {
     c.proc = proc;
     if (!RegisterClassW(&c))
         ExitProcess(1);
+#ifdef FOCUS_PAIR
+    coordinate(&c);
+#endif
     H h = CreateWindowExW(0, c.name, c.name, 0x80000000, -120, -80, 48, 36, 0, 0, c.instance, 0);
     if (!h)
         ExitProcess(2);
@@ -84,6 +90,10 @@ void start(void) {
     TEST(ShowWindow(h, 0));
     TEST(SetActiveWindow(0));
     TEST(DestroyWindow(h));
+#ifdef FOCUS_PAIR
+    if (!SetEvent(done))
+        ExitProcess(21);
+#endif
     output[95] = used;
     U n;
     ExitProcess(
