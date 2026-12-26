@@ -50,6 +50,32 @@ void boot(void) {
     m.data[8] = '.';
     CHECK(check_open(&m) == 2);
     m.data[8] = 'x';
+    m.n = 2;
+    CHECK(check_open(&m) == 2);
+    // The DOS link and the device itself need not share a name.
+    bus.device.ch[0] = 'y';
+    Message nt = {.op = NativeDeviceOpen, .a = 0x100003, .b = 3, .c = 32, .n = 2, .data = {'X', 0}};
+    CHECK(!check_open(&nt));
+    nt.value = 1;
+    CHECK(check_open(&nt) == 2);
+    nt.data[0] = 'Y';
+    nt.c = 96;
+    CHECK(!check_open(&nt));
+    nt.value = 0;
+    CHECK(check_open(&nt) == 2);
+    nt.value = 2;
+    CHECK(check_open(&nt) == 87);
+    nt.value = 1;
+    nt.c = 33;
+    CHECK(check_open(&nt) == 87);
+    nt.c = 32;
+    nt.a |= 0x80000000u;
+    CHECK(check_open(&nt) == 87);
+    nt.a = 0x100003;
+    nt.n = 4;
+    nt.data[2] = '\\';
+    CHECK(check_open(&nt) == 2);
+    m.n = 10;
     CHECK(add_device_handle(0));
     CHECK(check_open(&m) == 5);
     // A native request from the user cannot issue lifecycle operations.
@@ -127,5 +153,24 @@ void boot(void) {
     m.n = m.b = 1;
     bus.output = 0;
     CHECK(!valid_completion(&m));
+    // A rejected NT open preserves driver-defined status bits. It must
+    // neither allocate a handle nor confuse the original desired access
+    // with a completion if the broker rejects a name before dispatch.
+    bus.refs = bus.opened = bus.busy = 0;
+    memset(bus.flags, 0, sizeof bus.flags);
+    Channel *app = channels;
+    app->pid = 1;
+    CHECK(!call(Pipe2, app->reply, 0, 0));
+    app->pending =
+        (Message){.op = NativeDeviceOpen, .a = 0x100003, .b = 3, .c = 32, .n = 2, .data = {'z', 0}};
+    CHECK(device_user(app) && !bus.busy && !bus.refs);
+    CHECK(packet(Read, app->reply[0], &m, 1) && m.value == ~0ul && !m.a && m.error == 2);
+    app->pending =
+        (Message){.op = NativeDeviceOpen, .a = 0x100003, .b = 3, .c = 32, .n = 2, .data = {'x', 0}};
+    CHECK(device_user(app) && bus.busy && bus.major == IrpCreate);
+    bus.sent = 1;
+    complete_irp(&(Message){.op = CompleteIrp, .value = IrpCreate, .a = 0xe05700abu});
+    CHECK(packet(Read, app->reply[0], &m, 1) && m.value == ~0ul && m.a == 0xe05700abu);
+    CHECK(!bus.refs && !bus.opened && !bus.busy);
     quit(0);
 }

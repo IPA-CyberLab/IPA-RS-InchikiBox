@@ -5,7 +5,7 @@ for suite in "$@"; do
     extra=()
     case "$suite" in
         handleinfo|infobounds|infowrite|infomove|infodelete|inforights|ntaccess|ntscan|scanmask|scanbounds|scanwin|scanex|scanstep|scanreset) ;;
-        fsspace|fsnames|fsbounds|fswire|fsquota|fsansi|fsroots|fspaths|finalpath|finalmodes|fsmount|fsdevice|fschar|fstail) extra+=(-Wno-unused-function) ;;
+        fsspace|fsnames|fsbounds|fswire|fsquota|fsansi|fsroots|fspaths|finalpath|finalmodes|fsmount|fsdevice|fschar|fstail|ntdevice) extra+=(-Wno-unused-function) ;;
         infoheld|scanlayout|dirhandle|ntrelative|ntpath|ntremove|ntrename|renamewin|renameroot|renameleaf|renamevalid)
             extra+=(-Wno-unused-function) ;;
         *) exit 2 ;;

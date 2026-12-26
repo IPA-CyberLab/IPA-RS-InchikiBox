@@ -612,3 +612,7 @@ Windows ARM64 ジョブの列挙条件と境界の 154 項目も x64 と一致�
 実装前は自作 [volume.sys](../tests/buffered/volume.c) の IoGetRequestorProcessId と [client.exe](../tests/buffered/client.c) の NtDeviceIoControlFile がそれぞれ未対応で停止した。実装後、手元の x86-64 Linux で `tools/host && tools/unit && tests/devices` の装置試験を実施した。EXE と SYS の各 2 ISA を組み合わせた 4 組で終了値 0、従来の journal.sys も 4 組で成功した。これらはプロセス間で仮想装置を操作する試験。ホスト ISA とゲスト ISA の表とは独立している。
 
 `tests/buffered` で読み書き位置の共有と失敗後の維持、32 ビットで表せない位置、256 バイトの双方向制御、フラッシュ、独自エラー `0xe05700ab`、閉鎖保護、最終参照を閉じる場合とプロセス終了時の後処理を確認した。`tests/irp.c` は未発行の完了、重複、保留、転送量超過、位置の桁あふれ、無効なハンドル、アプリからの作成・終了要求を拒否する。試験 SYS は Windows に導入していない。機器、署名、実ドライバーの適合試験は未検証。
+
+### 装置名による NT オープンとシーク
+
+[ntdevice](../tests/ntdevice/client.c) と先に固定した [volume.sys](../tests/buffered/volume.c) を `tests/devices` で実行。手元の Linux x86-64 では最初に 4 組とも終了値 30。存在しない名前を未対応のパスと区別し、装置と DOS リンクを別々に照合した後、全組が終了値 0、標準出力なし。NT と Win32 の併用、4 GiB 超への移動、負の相対移動、拒否時の状態保持、再オープン後の内容を検査した。`ntname` と `irp` の単体試験はゲスト境界の終端にある文字列と、実体名・リンク名が異なる場合、ドライバー独自のオープン失敗値を含む。Windows では未検証。

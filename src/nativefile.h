@@ -105,14 +105,19 @@ static u32 native_open(int create, const u64 *a) {
         m.c |= AcceptDirectory;
     if (options & 1)
         m.c |= RequireDirectory;
-    u32 status = native_name(&m, a[2]);
+    u32 status = file_object_name(&m, a[2], device_mode);
     if (status)
         return status;
+    if (m.op == NativeDeviceOpen) {
+        if (disposition != 1 || (options & 1))
+            return NtUnsupported;
+        m.c = options;
+    }
     access_at(a[0], 8, W);
     access_at(a[3], 16, W);
     u64 handle = rpc(&m);
     if (handle == ~0ul)
-        return native_error(m.error);
+        return m.op == NativeDeviceOpen && m.a ? m.a : native_error(m.error);
     unsigned changed = disposition == 4 || (disposition == 5 && m.error == 183);
     unsigned created = disposition == 2 || ((disposition == 3 || disposition == 5) && !m.error);
     save(a[0], 8, handle);

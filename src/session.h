@@ -32,6 +32,7 @@ enum {
     DriverDone,
     DeviceControl,
     NativeDevice,
+    NativeDeviceOpen,
     ScManager,
     ScCreate,
     ScOpen,

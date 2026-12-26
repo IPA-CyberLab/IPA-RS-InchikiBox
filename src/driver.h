@@ -14,7 +14,7 @@ static struct {
     Name device, link;
     unsigned installed, linked, extension, active, buffer, completed;
     u32 status, requestor, creating;
-    u64 information, position;
+    u64 information;
 } driver;
 static int inside(u64 base, unsigned size, u64 address, u64 length) {
     return length && address - base < size && length <= size - (address - base);
@@ -140,7 +140,7 @@ static u64 call_driver(u64 fn, u64 first, u64 second) {
     access_at(fn, arm ? 4 : 1, X);
     return call_guest4(fn, first, second, 0, 0);
 }
-static void dispatch_irp(const Message *m) {
+static void dispatch_irp(const Message *m, u64 position, u64 offset) {
     if (m->value > 27 || m->n > Chunk || m->b > Chunk)
         fail("driver request bounds", m->value);
     unsigned major = m->value;
@@ -156,7 +156,7 @@ static void dispatch_irp(const Message *m) {
         save(KFILE, 2, 5);
         save(KFILE + 2, 2, 0xd8);
         save(KFILE + 8, 8, KDEVICE);
-        driver.position = 0;
+        unsigned options = m->c >> 16;
         // Populate the access and share bytes of FILE_OBJECT separately.
         save(KFILE + 74, 1, !!(m->a & 1));
         save(KFILE + 75, 1, !!(m->a & 2));
@@ -165,12 +165,12 @@ static void dispatch_irp(const Message *m) {
         save(KFILE + 80, 4, 2); // FO_SYNCHRONOUS_IO
         memset(access_at(KSECURITY, 24, W), 0, 24);
         save(KSECURITY + 16, 4, m->a);
-        save(KSECURITY + 20, 4, 32);
+        save(KSECURITY + 20, 4, options);
         save(KLOCATION + 8, 8, KSECURITY);
-        save(KLOCATION + 16, 4, (1u << 24) | 32); // FILE_OPEN | FILE_SYNCHRONOUS_IO_NONALERT
+        save(KLOCATION + 16, 4, (1u << 24) | options); // FILE_OPEN | FILE_SYNCHRONOUS_IO_NONALERT
         save(KLOCATION + 26, 2, m->c);
     }
-    save(KFILE + 104, 8, driver.position);
+    save(KFILE + 104, 8, position);
     save(KIRP, 2, 6);
     save(KIRP + 2, 2, 0xd0 + 0x48);
     if (driver.buffer) {
@@ -195,7 +195,7 @@ static void dispatch_irp(const Message *m) {
         save(KLOCATION + 24, 4, m->c);
     } else if (major == IrpRead || major == IrpWrite) {
         save(KLOCATION + 8, 4, driver.buffer);
-        save(KLOCATION + 24, 8, ((u64)m->c << 32) | m->a);
+        save(KLOCATION + 24, 8, offset);
     }
     if (fn) {
         u32 status = call_driver(fn, KDEVICE, KIRP);
@@ -209,8 +209,6 @@ static void dispatch_irp(const Message *m) {
     if (driver.information > (major == IrpWrite ? m->n : m->b) ||
         (driver.status && driver.information))
         fail("invalid IoStatus.Information", driver.information);
-    if (!driver.status && (major == IrpRead || major == IrpWrite))
-        driver.position = (((u64)m->c << 32) | m->a) + driver.information;
     Message done = {.op = CompleteIrp, .value = major, .a = driver.status, .b = driver.information};
     if (major != IrpWrite) {
         done.n = done.b;
@@ -239,13 +237,23 @@ static _Noreturn void run_driver(void) {
         encode(ready.data + ready.n, 2, driver.link.ch[i]);
         ready.n += 2;
     }
+    ready.b = ready.n;
+    for (unsigned i = 0; i < NameUnits && driver.device.ch[i]; i++) {
+        encode(ready.data + ready.n, 2, driver.device.ch[i]);
+        ready.n += 2;
+    }
     if (!rpc(&ready))
         fail("device registration", ready.a);
     for (;;) {
-        Message m = {.op = NextIrp, .n = Chunk};
+        Message m = {.op = NextIrp, .n = Chunk + IrpHeader};
         if (rpc(&m) == UnloadDriver)
             break;
-        dispatch_irp(&m);
+        if (m.n < IrpHeader)
+            fail("missing IRP offsets", m.n);
+        u64 position = decode(m.data, 8), offset = decode(m.data + 8, 8);
+        m.n -= IrpHeader;
+        memmove(m.data, m.data + IrpHeader, m.n);
+        dispatch_irp(&m, position, offset);
     }
     call_driver(load(KDRIVER + 104, 8), KDRIVER, 0);
     if (driver.installed || driver.linked)

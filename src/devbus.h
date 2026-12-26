@@ -11,13 +11,14 @@ enum {
     IrpControl = 14,
     IrpCleanup = 18,
     UnloadDriver = 255,
+    IrpHeader = 16,
     DeviceBase = 0x90000
 };
 static int device_mode, driver_worker;
 static struct {
-    Name name;
+    Name name, device;
     unsigned ready, done, busy, sent;
-    u32 type, major, access, share, refs, opened;
+    u32 type, major, access, share, options, refs, opened;
     u8 flags[OpenCount];
     u64 position, offset;
     u32 input, output, code;
@@ -41,9 +42,15 @@ static int device_path(Message *m) {
 }
 static u32 check_open(Message *m) {
     Name name = {0};
-    if (!parse_units(&name, m->data + 8, m->n - 8, 1) || !same_name(&name, &bus.name))
+    int native = m->op == NativeDeviceOpen;
+    unsigned skip = native ? 0 : 8;
+    if (native && (m->value > 1 || (m->c != 32 && m->c != 96)))
+        return 87;
+    const Name *expected = native && m->value ? &bus.device : &bus.name;
+    if (m->n < skip || !parse_units(&name, m->data + skip, m->n - skip, 1) ||
+        !same_name(&name, expected))
         return 2;
-    if (m->c != 3 || (m->a & ~0x12019fu) || m->b > 7 || m->inherit > 1)
+    if ((!native && m->c != 3) || (m->a & ~0x12019fu) || m->b > 7 || m->inherit > 1)
         return 87;
     if (bus.refs)
         return 5;
@@ -107,26 +114,35 @@ static unsigned device_command(Message *m) {
 }
 static int device_user(Channel *c) {
     Message *m = &c->pending;
-    if (device_path(m)) {
+    if (device_path(m) || m->op == NativeDeviceOpen) {
         unsigned error = check_open(m);
         if (!error) {
             bus.access = m->a;
             bus.share = m->b;
+            bus.options = m->op == NativeDeviceOpen ? m->c : 32;
             bus.position = 0;
             queue_irp(IrpCreate, 0, 0, 0);
             return 1;
         }
+        if (m->op == NativeDeviceOpen)
+            m->a = 0; // No IRP was issued. Translate the broker error.
         m->value = ~0ul;
         m->error = error;
     } else if (m->op == DeviceControl || m->op == NativeDevice ||
                (device_range(m->value) &&
                 (m->op == ReadDisk || m->op == WriteDisk || m->op == FlushDisk ||
-                 m->op == CloseObject || m->op == CopyHandle || m->op == HandleAttributes))) {
+                 m->op == SeekDisk || m->op == CursorDisk || m->op == CloseObject ||
+                 m->op == CopyHandle || m->op == HandleAttributes))) {
         if (m->op == CopyHandle || m->op == HandleAttributes) {
             device_attributes(m);
         } else if (!device_handle(m->value)) {
             m->error = 6;
             m->value = 0;
+        } else if (m->op == SeekDisk || m->op == CursorDisk) {
+            unsigned error = device_seek(m);
+            if (error)
+                m->error = error;
+            m->value = !error;
         } else if (m->op == CloseObject) {
             unsigned error = m->n ? 87 : drop_device_handle(m->value);
             if (!error && !bus.refs) {
@@ -157,15 +173,15 @@ static void issue_irp(void) {
     m->value = bus.major;
     m->a = bus.access;
     m->b = bus.output;
-    m->c = bus.major == IrpCreate ? bus.share : bus.code;
-    if (bus.major == IrpRead || bus.major == IrpWrite) {
-        m->a = bus.offset;
-        m->c = bus.offset >> 32;
-    }
+    m->c = bus.major == IrpCreate ? bus.share | (bus.options << 16) : bus.code;
     m->requestor = channels[0].pid ? guest_pid(0) : 0;
-    m->n = bus.input;
-    if (m->n)
-        memcpy(m->data, channels[0].pending.data, m->n);
+    // Record both the position before dispatch and the requested offset.
+    // A seek on a sibling handle can change the former between requests.
+    encode(m->data, 8, bus.position);
+    encode(m->data + 8, 8, bus.offset);
+    m->n = IrpHeader + bus.input;
+    if (bus.input)
+        memcpy(m->data + IrpHeader, channels[0].pending.data, bus.input);
     bus.sent = 1;
     respond(driver);
 }
@@ -184,7 +200,8 @@ static void complete_irp(const Message *m) {
     Channel *app = channels;
     Message *a = &app->pending;
     int native = a->op == NativeDevice;
-    u32 status = native ? m->a : dos_status(m->a);
+    int opening = a->op == NativeDeviceOpen;
+    u32 status = native || opening ? m->a : dos_status(m->a);
     if (!status && (bus.major == IrpRead || bus.major == IrpWrite))
         bus.position = bus.offset + m->b;
     bus.busy = 0;
@@ -224,20 +241,23 @@ static void complete_irp(const Message *m) {
         else if (!(a->value = add_device_handle(a->inherit)))
             fail("device handle allocation", bus.opened);
     }
-    if (status)
+    if (opening)
+        a->a = status;
+    else if (status)
         a->error = status;
     respond(app);
 }
 static void device_driver(Channel *driver) {
     Message *m = &driver->pending;
     if (!bus.ready) {
-        if (m->op != DeviceReady || !parse_name(&bus.name, m, 1) || m->a < 0x8000 ||
+        if (m->op != DeviceReady || m->b > m->n || !parse_units(&bus.name, m->data, m->b, 1) ||
+            !parse_units(&bus.device, m->data + m->b, m->n - m->b, 1) || m->a < 0x8000 ||
             m->a > 0xffff || !channels[0].pid || !exact(Write, channels[0].reply[1], "!", 1))
             fail("invalid virtual device", m->a);
         bus.type = m->a;
         bus.ready = 1;
         bus.deadline = 0;
-    } else if (m->op == NextIrp && !bus.done && m->n == Chunk) {
+    } else if (m->op == NextIrp && !bus.done && m->n == IrpHeader + Chunk) {
         return;
     } else if (m->op == CompleteIrp) {
         complete_irp(m);

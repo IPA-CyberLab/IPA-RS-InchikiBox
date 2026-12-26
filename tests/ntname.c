@@ -72,5 +72,27 @@ void boot(void) {
     CHECK(m.error == 123 && m.value == ~0ul && file_count == 1);
     SET("\\??\\C:\\Inchiki\\ABCDEFGHABCDEFGHABCDEFGHABCDEFGHABCDEFGHABCDEFGHABCDEFGHABCDEFGH");
     CHECK(native_name(&m, STACK) == 0xc0000106u);
+    SET("\\??\\X");
+    CHECK(native_name(&m, STACK) == NtBadPath);
+    CHECK(!file_object_name(&m, STACK, 1) && m.op == NativeDeviceOpen && !m.value && m.n == 2 &&
+          m.data[0] == 'X');
+    SET("\\device\\Y");
+    m.op = PathDetails;
+    CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
+    m.op = OpenDisk;
+    save(STACK + 8, 8, FirstFile);
+    CHECK(file_object_name(&m, STACK, 1) == NtUnsupported);
+    save(STACK + 8, 8, 0);
+    CHECK(!file_object_name(&m, STACK, 1) && m.op == NativeDeviceOpen && m.value == 1 && m.n == 2 &&
+          m.data[0] == 'Y');
+    m.op = OpenDisk;
+    SET("\\Device\\A\0B");
+    CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
+    SET("\\??\\..");
+    CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
+    SET("\\DosDevices\\a\\b");
+    CHECK(file_object_name(&m, STACK, 1) == NtBadPath);
+    SET("\\??\\C:\\Inchiki\\A");
+    CHECK(!file_object_name(&m, STACK, 1) && m.op == OpenDisk && !m.value && m.n == 2);
     quit(0);
 }

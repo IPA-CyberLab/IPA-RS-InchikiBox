@@ -48,7 +48,31 @@ static int native_mount(const u8 *base, unsigned n, unsigned *consumed) {
     *consumed = prefix;
     return 1;
 }
-static u32 native_name(Message *m, u64 obj) {
+// Only an absolute, counted, single-component name may take this route.
+// Object-directory operations and the disk namespace never enter it.
+static u32 device_object_name(Message *m, const u8 *bytes, unsigned n) {
+    static const u16 *const prefixes[] = {u"\\??\\", u"\\DosDevices\\", u"\\Device\\"};
+    for (unsigned k = 0; k < 3; k++) {
+        const u16 *p = prefixes[k];
+        unsigned i = 0;
+        while (p[i] && 2 * i < n &&
+               fold_ascii_name(p[i]) == fold_ascii_name(decode(bytes + 2 * i, 2)))
+            i++;
+        if (p[i])
+            continue;
+        unsigned skip = i * 2;
+        Name name = {0};
+        if (!parse_units(&name, bytes + skip, n - skip, 1))
+            return NtBadPath;
+        m->op = NativeDeviceOpen;
+        m->value = k == 2; // Choose named device or DOS link, never a handle.
+        m->n = n - skip;
+        memcpy(m->data, bytes + skip, m->n);
+        return 0;
+    }
+    return NtBadPath;
+}
+static u32 file_object_name(Message *m, u64 obj, int devices) {
     ObjectText path;
     u32 status = object_root_text(&path, obj, &m->value);
     if (status)
@@ -66,8 +90,12 @@ static u32 native_name(Message *m, u64 obj) {
     } else {
         if (n > 520)
             return 0xc0000106u;
-        if (!native_mount(access_at(path.string, n, R), n, &prefix))
+        const u8 *text = access_at(path.string, n, R);
+        if (!native_mount(text, n, &prefix)) {
+            if (devices && m->op == OpenDisk)
+                return device_object_name(m, text, n);
             return NtBadPath;
+        }
         if (n == prefix && !(m->c & AcceptDirectory))
             return NtBadPath;
     }
@@ -77,6 +105,10 @@ static u32 native_name(Message *m, u64 obj) {
     if (m->n)
         memcpy(m->data, access_at(path.string + prefix, m->n, R), m->n);
     return 0;
+}
+
+static u32 native_name(Message *m, u64 obj) {
+    return file_object_name(m, obj, 0);
 }
 
 // Unnamed NT events, semaphores and sections accept OBJ_INHERIT and

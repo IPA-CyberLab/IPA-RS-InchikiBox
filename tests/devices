@@ -2,6 +2,7 @@
 set -euo pipefail
 (cd tests/device && sha256sum -c SHA256SUMS)
 (cd tests/buffered && sha256sum -c SHA256SUMS)
+(cd tests/ntdevice && sha256sum -c SHA256SUMS)
 tools/preflight build/inchiki
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -43,7 +44,9 @@ for client in x86_64 aarch64; do
             result="$tmp/$client-$driver"
             timeout 8 build/inchiki --device "tests/buffered/$client/client.exe" "tests/buffered/$driver/volume.sys" >"$result"
             [[ ! -s $result ]]
-            echo "virtual I/O journal + buffered client=$client driver=$driver passed"
+            timeout 8 build/inchiki --device "tests/ntdevice/$client.exe" "tests/buffered/$driver/volume.sys" >"$result"
+            [[ ! -s $result ]]
+            echo "virtual I/O journal + buffered + NT client=$client driver=$driver passed"
         ) &
         pids+=("$!")
     done

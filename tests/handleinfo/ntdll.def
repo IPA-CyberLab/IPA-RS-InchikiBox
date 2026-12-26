@@ -11,3 +11,4 @@ NtQueryAttributesFile
 NtQueryFullAttributesFile
 NtDeleteFile
 NtQueryVolumeInformationFile
+NtDeviceIoControlFile

@@ -55,10 +55,11 @@ static int packet(int op, int fd, Message *m, int reply) {
                m->op == QueryDirectory || (m->op >= PathDetails && m->op <= UnlinkDisk) ||
                m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
                m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
-               m->op == CompleteIrp || m->op == DeviceControl || m->op == NativeDevice ||
-               m->op == Launch || m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
-               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               m->op == NativeDeviceOpen || m->op == CompleteIrp || m->op == DeviceControl ||
+               m->op == NativeDevice || m->op == Launch || m->op == Output ||
+               m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
+               m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
+               (m->op >= CreateKey && m->op <= FlushKey) ||
                (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
                m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
                m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
@@ -295,6 +296,8 @@ static void handle_request(unsigned i) {
     }
     if (device_mode && !i && device_user(c))
         return;
+    if (m->op == NativeDeviceOpen && !device_mode)
+        fail("device open outside device mode", m->op);
     if (m->op == DeviceControl || m->op == NativeDevice) {
         m->error = 6;
         m->value = m->n = 0;
