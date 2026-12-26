@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','veh','dll','modules') {
+foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','veh') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','origin','veh') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -47,6 +47,26 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'origin') {
+            $p = [Diagnostics.Process]::new()
+            $p.StartInfo.FileName = $path
+            $p.StartInfo.UseShellExecute = $false
+            $p.StartInfo.RedirectStandardOutput = $true
+            $memory = [IO.MemoryStream]::new()
+            try {
+                if (!$p.Start()) { throw 'exception observation' }
+                if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'exception timeout' }
+                $p.StandardOutput.BaseStream.CopyTo($memory)
+                if ($p.ExitCode -ne 0 -or $memory.Length -ne 64) { throw "origin step $($p.ExitCode)" }
+                $raw = $memory.ToArray()
+                $report = (0..7 | ForEach-Object { [BitConverter]::ToUInt64($raw,8*$_).ToString("x") }) -join ' '
+                Write-Host "$guest origin $hash record=[$report]"
+            } finally {
+                $memory.Dispose()
+                $p.Dispose()
+            }
+            continue
         }
         if ($opt -in 'dll','modules') {
             $p = [Diagnostics.Process]::new()
