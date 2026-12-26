@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+tools/preflight build/profile build/seat build/inchiki
+(cd tests/gui && sha256sum -c --quiet SHA256SUMS)
+tmp=$(mktemp -d)
+mkdir -m700 "$tmp/a" "$tmp/b"
+cleanup() {
+    for dir in "$tmp/a" "$tmp/b"; do
+        if [[ -S $dir/display ]]; then unlink "$dir/display"; fi
+        rmdir "$dir"
+    done
+    rmdir "$tmp"
+}
+trap cleanup EXIT
+host=$(uname -m)
+commit=$(git rev-parse HEAD)
+printf 'commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns\n'
+for n in 1 2; do
+    dirs=("$tmp/a")
+    if [[ $n == 2 ]]; then dirs+=("$tmp/b"); fi
+    timeout 15 build/profile "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
+done

@@ -2,14 +2,19 @@
 enum { Width = 160, Height = 96, QueueLength = 64 };
 static int desktop;
 static u8 screen[Height][Clients * Width][3];
+static u8 visible[Height][Clients * Width][3];
 static u8 keys[Clients][QueueLength];
 static unsigned key_head[Clients], key_count[Clients];
 static void draw(unsigned owner, Message *msg) {
     if (msg->op == Present) {
         if (desktop) {
+            // Do not publish a partially painted peer when this window
+            // releases its DC. GetPixel still sees the caller's own writes.
+            for (unsigned y = 0; y < Height; y++)
+                memcpy(visible[y][owner * Width], screen[y][owner * Width], 3 * Width);
             const char header[] = "P6\n320 96\n255\n";
             if (!exact(Write, 1, (void *)header, sizeof header - 1) ||
-                !exact(Write, 1, screen, sizeof screen))
+                !exact(Write, 1, visible, sizeof visible))
                 fail("display stream", owner);
         }
         return;

@@ -12,3 +12,4 @@ clang -O2 -ffreestanding -nostdinc -nostdlib -static -fuse-ld=lld tests/nls.c -o
 tools/preflight build/nls-test
 build/nls-test
 clang -O2 -ffreestanding -nostdinc -nostdlib -static -fuse-ld=lld tests/measure.c -o build/measure
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld tests/profile.c -o build/profile

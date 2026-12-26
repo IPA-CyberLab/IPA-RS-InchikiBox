@@ -19,6 +19,13 @@ for arch in x86_64 aarch64; do
         timeout 8 build/inchiki --desktop "tests/gui/$arch-interactive.exe" \
             "tests/gui/$other-interactive.exe" >"$tmp/frames"
     [[ $(stat -c%s "$tmp/frames") == "$((4*size))" ]]
+    # Before the second window has presented, its tile must be black.
+    # Releasing a DC must not expose a peer's uncommitted drawing.
+    first=""
+    for x in 80 240; do
+        first+=$(od -An -tx1 -j"$((14+3*(320*45+x)))" -N3 "$tmp/frames" | tr -d ' \n')
+    done
+    [[ $first == ff7a43000000 || $first == 000000ff7a43 ]]
     for i in 0 1 2 3; do
         dd if="$tmp/frames" bs=1 count=14 skip="$((size*i))" status=none |
             cmp - <(printf 'P6\n320 96\n255\n')
