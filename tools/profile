@@ -1,7 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 tools/preflight build/profile build/seat build/inchiki
-(cd tests/gui && sha256sum -c --quiet SHA256SUMS)
+case "${1:-}" in
+    --folio) (cd tests/folio && sha256sum -c --quiet SHA256SUMS);;
+    '') (cd tests/gui && sha256sum -c --quiet SHA256SUMS);;
+    *) exit 2;;
+esac
+(( $# <= 1 ))
 tmp=$(mktemp -d)
 mkdir -m700 "$tmp/a" "$tmp/b"
 cleanup() {
@@ -18,5 +23,5 @@ printf 'commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\trss_kib\tpss_kib\
 for n in 1 2; do
     dirs=("$tmp/a")
     if [[ $n == 2 ]]; then dirs+=("$tmp/b"); fi
-    timeout 15 build/profile "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
+    timeout 25 build/profile "$@" "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
 done

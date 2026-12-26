@@ -340,3 +340,11 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### 1024×384 の日本語メモ
 
 [7c3a139 の試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51964901849) で x86-64 と ARM64 の Linux CI 仮想環境はそれぞれ左右 2 配置を完走した。[メモ](../tests/folio/SHA256SUMS)で 48 種類の画面、競合、押下中の切断と再接続、終了後の 2 ファイルの内容と再起動後の再読込を確認。Web との接続は Unix ソケット内。手元の x86-64 では JavaScript を模擬 DOM と実際のソケットにつないだ補助確認も行った。物理 Linux、実ブラウザーと SSH を含む操作、対象の日本語版 Windows の描画は未検証。
+
+### 操作用 PE からの再読込
+
+[13ae2c8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51965464238) では各 Linux CI が操作側 2 ISA × メモ側 2 ISA を完走し、補助 Windows の x64 と ARM64 は対応する操作用 PE とメモを実行した。いずれも 1 回目は「東京の予定」と「後三時」の 2 行、再起動後は 2 行目の末尾に「に出発日本。」を追加。文字コード、署名、改行とファイル末尾を確認した。Windows の 2 工程とも制御側と GUI は終了値 0。Windows のフォントと画面全体の一致は判定していない。
+
+この回の x86-64 Linux CI は後続の 2 セッション計測で接続に失敗し、実行全体の合格には含めなかった。ソケット名の有無を使った起動待ちには [bind](https://man7.org/linux/man-pages/man2/bind.2.html) と [listen](https://man7.org/linux/man-pages/man2/listen.2.html) の間に [connect](https://man7.org/linux/man-pages/man2/connect.2.html) が先に進む競合がある。Linux man-pages 6.20 を参照し、`seat --notify serve` で listen が完了したときに標準出力へ R と改行を 1 度送るよう変更した。起動時間の計測ではその後に左右の初期画面を受け取る。
+
+`tools/profile --folio` は文机を左右に配置し、1 セッション 32 回、新規ボタンの押下・解放を 1 組ずつ左右交互に送る。ポインターの入力開始から応答画面の全画素を受け、ボタンの色が切り替わったことを検査するまでを計る。外部ネットワーク、Web デコードと表示機器はこの応答時間に含まれない。接続待機、操作、切断待機、再接続の CPU とメモリは小画面と同じ計測方法。単独・2 セッション同時を別々に記録する。

@@ -10,6 +10,10 @@ if [[ $dir == --cell ]]; then
     files=("$4")
 else
     files=("$dir"/{local,linux,windows,desktop-local,desktop-ci}.tsv)
+    if [[ -e $dir/folio-local.tsv || -e $dir/folio-ci.tsv ]]; then
+        files+=("$dir"/{folio-local,folio-ci}.tsv)
+        target=(-v extended=1)
+    fi
 fi
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)
 awk -F'\t' "${target[@]}" '
@@ -35,11 +39,16 @@ FNR==1 || !src {
     if (expected && ($1!=expected || $2!=host || $3!=guest)) bad("cell identity")
     if (src==1) local=$2
     if (src>=4) {
-        if (NF!=13 || (src==4 && $2!=local) || $3!~/^[12]$/ ||
+        if (src>=6 && !sub(/^folio-/,"",$4)) bad("folio phase")
+        if (NF!=13 || (src%2==0 && $2!=local) || $3!~/^[12]$/ ||
             $4!~/^(startup|connected|interactive|disconnected|reconnect)$/ ||
             seen[src,$2,$3,$4]++ || !uint($5) || $5<=0 || !uint($7) || $7<=0 ||
             ($6!="" && !uint($6)) || ($8!="" && !uint($8)) || ($9!="" && !uint($9))) bad("profile")
-        if ($4=="interactive" && ($10!=$3*128 || $11<1 || $12<$11 || $13<$12)) bad("latency")
+        if (($4=="startup")!=($6=="")) bad("cpu sample")
+        if ($4=="interactive") {
+            if ($10!=$3*(src>=6?32:128) || !uint($11) || !uint($12) || !uint($13) ||
+                $11<1 || $12<$11 || $13<$12 || $13>$5) bad("latency")
+        } else if ($10!="" || $11!="" || $12!="" || $13!="") bad("unexpected timings")
         total[src]++
         next
     }
@@ -67,13 +76,14 @@ END {
         print commit, host, guest, "44 trials checked"
         exit
     }
-    if (nv!=13 || src!=5 || total[1]!=88 || total[2]!=176 || total[3]!=52 ||
-        total[4]!=10 || total[5]!=20) bad("expected five complete tables")
+    if (nv!=13 || src!=(extended?7:5) || total[1]!=88 || total[2]!=176 || total[3]!=52 ||
+        total[4]!=10 || total[5]!=20 || (extended && (total[6]!=10 || total[7]!=20)))
+        bad("incomplete console/desktop records")
     for (name in hash) {
         split(name,v,"-")
         if (entries[1,local,name]!=22 || entries[2,"x86_64",name]!=22 ||
             entries[2,"aarch64",name]!=22 || entries[3,v[1],name]!=13) bad("matrix coverage")
     }
-    print commit, "316 console and 30 desktop measurements checked"
+    print commit, "316 console and", (extended?60:30), "desktop measurements checked"
 }
 ' tests/pe/SHA256SUMS tests/vectors.hex "${files[@]}"

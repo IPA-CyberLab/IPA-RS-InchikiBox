@@ -310,8 +310,14 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
 void boot(long *a) {
     char **argv = (char **)(a + 1);
     long argc = a[0];
-    if (argc > 1 && equal(argv[1], "--wide")) {
-        wide_screen = 1;
+    int notify = 0;
+    while (argc > 1) {
+        if (!wide_screen && equal(argv[1], "--wide"))
+            wide_screen = 1;
+        else if (!notify && equal(argv[1], "--notify"))
+            notify = 1;
+        else
+            break;
         argc--;
         argv++;
     }
@@ -325,8 +331,10 @@ void boot(long *a) {
     int ascii = passed == 3 && equal(argv[1], "terminal");
     int once = passed == 3 && equal(argv[1], "snapshot");
     int browser = passed == 4 && equal(argv[1], "web");
-    if (!serve && !browser && !ascii && !once && !(passed == 3 && equal(argv[1], "attach")))
-        die("usage: seat [--wide] serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] [--state FILE] "
+    if ((!serve && notify) ||
+        (!serve && !browser && !ascii && !once && !(passed == 3 && equal(argv[1], "attach"))))
+        die("usage: seat [--wide] [--notify] serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] "
+            "[--state FILE] "
             "| seat [--wide] "
             "terminal|snapshot|attach "
             "DIR | seat [--wide] web DIR LOCAL_PORT");
@@ -346,6 +354,9 @@ void boot(long *a) {
     if (browser)
         web(argv[2], argv[3]);
     int fd = endpoint(argv[2], serve);
+    // The path is visible before listen. Announce only after listen succeeds.
+    if (notify && !emit(1, "R\n", 2))
+        die("listen notification");
     if (serve)
         relay(fd, argv + 3);
     viewer(fd, ascii, once);

@@ -10,12 +10,12 @@ typedef struct {
     u64 ticks, rss, pss;
     int measured, rss_ok, pss_ok;
 } Sample;
-enum { Rounds = 128 };
+enum { Rounds = 128, FolioRounds = 32 };
 static Seat seats[2];
 static unsigned count;
 static u64 hz;
 static char data[256 * 1024];
-static u8 frame[CompactFrame];
+static u8 frame[LargeFrame];
 static u64 time_ns(void) {
     long ts[2];
     if (call(Clock, 1, ts, 0))
@@ -173,7 +173,8 @@ static void receive(Seat *s) {
     validate(frame);
 }
 static u32 pixel(unsigned window) {
-    const u8 *p = frame + 14 + 3 * (320 * 45 + 160 * window + 80);
+    unsigned x = wide_screen ? 278 : 80, y = wide_screen ? 12 : 45;
+    const u8 *p = frame + PpmHeader + 3 * (2 * Width * y + Width * window + x);
     return (p[0] << 16) | (p[1] << 8) | p[2];
 }
 static void send_key(Seat *s, unsigned window, u8 key) {
@@ -181,16 +182,27 @@ static void send_key(Seat *s, unsigned window, u8 key) {
     if (io(SendTo, s->fd, msg, 2) != 2)
         die("input");
 }
+static void send_button(Seat *s, unsigned window, int released) {
+    // Press or release New at (300,20). Each transition changes a visible
+    // patch away from the label. Only one window owns the capture at a time.
+    u8 msg[4] = {128 + window, released ? 0x13 : 0x12, 44, 20};
+    if (io(SendTo, s->fd, msg, sizeof msg) != sizeof msg)
+        die("pointer event");
+}
 static void attach(Seat *s, int first) {
     s->fd = endpoint(s->dir, 0);
     receive(s);
     if (first && (!pixel(0) || !pixel(1)))
         receive(s);
-    if (pixel(0) != 0xff7a43 || pixel(1) != 0xff7a43)
+    u32 initial = wide_screen ? 0x315669 : 0xff7a43;
+    if (pixel(0) != initial || pixel(1) != initial)
         die("expected both initial frames");
 }
 static void launch(Seat *s, char *dir) {
     s->dir = dir;
+    int ready[2];
+    if (call(Pipe2, ready, Cloexec, 0) || ready[0] < 3)
+        die("listen pipe");
     long pid = call(Clone, 17, 0, 0);
     if (pid < 0)
         die("spawn relay");
@@ -198,31 +210,36 @@ static void launch(Seat *s, char *dir) {
         // A failed measurement must not leave a relay holding stdout open.
         if (call(Prctl, 1, 9, 0))
             die("relay parent death signal");
-        char *argv[] = {"build/seat",
-                        "serve",
-                        dir,
-                        "build/inchiki",
-                        "tests/gui/x86_64-interactive.exe",
-                        "tests/gui/aarch64-interactive.exe",
-                        0};
+        if (call(Dup3, ready[1], 1, 0) != 1)
+            die("listen descriptor");
+        char *argv[10] = {"build/seat", "--notify"};
+        unsigned n = 2;
+        if (wide_screen)
+            argv[n++] = "--wide";
+        argv[n++] = "serve";
+        argv[n++] = dir;
+        argv[n++] = "build/inchiki";
+        if (wide_screen) {
+            argv[n++] = "tests/folio/x86_64.exe";
+            argv[n++] = "tests/folio/aarch64.exe";
+            argv[n++] = "fonts/IB16.ibf";
+        } else {
+            argv[n++] = "tests/gui/x86_64-interactive.exe";
+            argv[n++] = "tests/gui/aarch64-interactive.exe";
+        }
         char *env[] = {0};
         call(Exec, argv[0], argv, env);
         die("exec relay");
     }
     s->pid[0] = pid;
+    call(Close, ready[1], 0, 0);
+    s->fd = ready[0];
 }
 static void wait_ready(Seat *s) {
-    int dir = call(OpenAt, -100, s->dir, Directory | NoFollow | Cloexec);
-    if (dir < 0)
-        die("profile directory");
-    int stat_at = Audit == 0xc000003e ? 262 : 79;
-    u8 stat[256];
-    for (unsigned i = 0; i < 20000; i++) {
-        if (!sys(stat_at, dir, (long)addr.path, (long)stat, 0x100, 0))
-            break;
-        delay(100000);
-    }
-    call(Close, dir, 0, 0);
+    u8 c = 0;
+    if (io(Read, s->fd, &c, 1) != 1 || c != 'R' || io(Read, s->fd, &c, 1) != 1 || c != '\n')
+        die("relay did not start listening");
+    call(Close, s->fd, 0, 0);
     attach(s, 1);
 }
 static void report(const char *phase, u64 elapsed, Sample before, Sample after, u64 *latencies,
@@ -240,6 +257,8 @@ static void report(const char *phase, u64 elapsed, Sample before, Sample after, 
     }
     char row[320], *p = number(row, count);
     *p++ = '\t';
+    if (wide_screen)
+        p = append(p, "folio-");
     p = append(p, phase);
     *p++ = '\t';
     p = number(p, elapsed);
@@ -278,33 +297,41 @@ static void idle(const char *phase) {
     report(phase, elapsed, before, sample(1), 0, 0);
 }
 static void activity(void) {
+    unsigned rounds = wide_screen ? FolioRounds : Rounds;
     u64 times[2 * Rounds];
     Sample before = sample(0);
     u64 t = time_ns();
-    for (unsigned i = 0; i < Rounds; i++) {
+    for (unsigned i = 0; i < rounds; i++) {
         u8 key = (i & 2) ? 'A' : 'B';
+        unsigned pane = wide_screen ? i / 2 % 2 : i % 2;
+        u32 expected =
+            wide_screen ? (i & 1 ? 0x315669 : 0x192e3c) : (key == 'A' ? 0xff7a43 : 0x2ab1cb);
         u64 start[2];
         for (unsigned j = 0; j < count; j++) {
             start[j] = time_ns();
-            send_key(&seats[j], i % 2, key);
+            if (wide_screen)
+                send_button(&seats[j], pane, i & 1);
+            else
+                send_key(&seats[j], pane, key);
         }
         // Wait for each changed pixel before issuing the next batch.
         // Rotate read order so one seat does not always go last.
         for (unsigned k = 0; k < count; k++) {
             unsigned j = (i + k) % count;
             receive(&seats[j]);
-            if (pixel(i % 2) != (key == 'A' ? 0xff7a43 : 0x2ab1cb))
+            if (pixel(pane) != expected)
                 die("response pixel");
             times[i * count + j] = time_ns() - start[j];
         }
     }
     u64 elapsed = time_ns() - t;
-    report("interactive", elapsed, before, sample(1), times, count * Rounds);
+    report("interactive", elapsed, before, sample(1), times, count * rounds);
 }
 void boot(long *a) {
-    if (a[0] < 2 || a[0] > 3)
-        die("profile DIR [DIR]");
-    count = a[0] - 1;
+    wide_screen = a[0] > 1 && equal((char *)a[2], "--folio");
+    if (a[0] < 2 + wide_screen || a[0] > 3 + wide_screen)
+        die("profile [--folio] DIR [DIR]");
+    count = a[0] - 1 - wide_screen;
     long *env = a + 2 + a[0];
     while (*env)
         env++;
@@ -315,7 +342,7 @@ void boot(long *a) {
         die("AT_CLKTCK");
     u64 start = time_ns();
     for (unsigned i = 0; i < count; i++)
-        launch(&seats[i], (char *)a[i + 2]);
+        launch(&seats[i], (char *)a[i + 2 + wide_screen]);
     for (unsigned i = 0; i < count; i++)
         wait_ready(&seats[i]);
     u64 elapsed = time_ns() - start;

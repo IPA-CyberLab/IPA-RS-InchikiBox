@@ -16,15 +16,14 @@ mkdir -p build/folio-check
 declare -A expected
 while read -r digest path; do expected[$path]=$digest; done <tests/folio/frames.sha256
 start() {
-    mkfifo "$dir/stop" "$dir/credentials"
-    build/seat --wide serve "$dir" build/inchiki "tests/folio/$left.exe" \
-        "tests/folio/$right.exe" fonts/IB16.ibf --state "$volume" &
+    mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
+    build/seat --wide --notify serve "$dir" build/inchiki "tests/folio/$left.exe" \
+        "tests/folio/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
     seat=$!
-    for _ in {1..200}; do
-        if [[ -S $dir/display ]]; then break; fi
-        sleep .01
-    done
-    [[ -S $dir/display ]]
+    local ready
+    read -r ready <"$dir/ready"
+    unlink "$dir/ready"
+    [[ $ready == R && -S $dir/display ]]
     build/seat --wide web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
     server=$!
     exec 9>"$dir/stop" 6<"$dir/credentials"

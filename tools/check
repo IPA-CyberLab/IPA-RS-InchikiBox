@@ -62,6 +62,7 @@ timeout 30 tests/browser
 timeout 90 tests/folio-ui
 timeout 60 tests/postdocs
 tools/profile | tee build/profile.tsv
+tools/profile --folio | tee build/folio-profile.tsv
 timeout 20 tests/isolation
 timeout 50 tests/tenants
 tools/oci

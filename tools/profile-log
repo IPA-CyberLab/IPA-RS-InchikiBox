@@ -1,14 +1,19 @@
 #!/bin/bash
 # Extract complete desktop measurements from "gh run view RUN --log".
 set -euo pipefail
-awk -F'\t' '
+case "${1:-}" in
+    '') prefix=; rounds=128;;
+    --folio) prefix=folio-; rounds=32;;
+    *) exit 2;;
+esac
+awk -F'\t' -v prefix="$prefix" -v rounds="$rounds" '
 BEGIN {OFS=FS}
 $6=="phase" && !header {header=1; print "commit","host","sessions","phase","wall_ns","cpu_ticks","hz","rss_kib","pss_kib","inputs","p50_ns","p95_ns","max_ns"}
-$6~/^(startup|connected|interactive|disconnected|reconnect)$/ {
+$6 ~ ("^" prefix "(startup|connected|interactive|disconnected|reconnect)$") {
     sub(/^.* /,"",$3)
     if (!hash) hash=$3
     if (length(hash)!=40 || $3!=hash || $4!~/^(x86_64|aarch64)$/ || $5!~/^[12]$/ ||
-        ++seen[$4,$5,$6]!=1 || $7<=0 || $9<=0 || ($6=="interactive" && $12!=128*$5)) exit 1
+        ++seen[$4,$5,$6]!=1 || $7<=0 || $9<=0 || ($6==prefix "interactive" && $12!=rounds*$5)) exit 1
     print $3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15
     total++
 }
