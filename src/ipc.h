@@ -2,6 +2,8 @@
 // the process by its dedicated pipe, never by a guest-supplied PID.
 static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
+    if (op == FileDetails)
+        n = DetailsName + NameUnits * 2;
     if (op == ScanFolder)
         n = FileBytes;
     if (op == ReadAttributes)

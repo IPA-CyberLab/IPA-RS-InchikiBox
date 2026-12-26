@@ -17,6 +17,13 @@ observe() {
     done
 }
 observe ntfile 80
+observe handleinfo 96
+observe infobounds 96
+observe infowrite 96
+observe infomove 96
+observe infodelete 96
+observe inforights 96
+observe ntaccess 96
 observe ntmem 96
 observe ntviews 96
 observe ntsync 96

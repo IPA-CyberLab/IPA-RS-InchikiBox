@@ -71,12 +71,13 @@ static u32 state_crc(const u8 *p, unsigned n) {
     return ~crc;
 }
 #include "regstate.h"
+#include "diskstate.h"
 // Preserve existing records up to 4096 bytes. A large file carries its
 // full 32-bit length between its flags and path, with no inline length.
 // Old readers reject that flag as a size exceeding the former capacity.
 enum { StoredLong = 0x2000, StoredTimes = 0x4000, StoredDirectory = 0x8000 };
-_Static_assert(PrefixBytes + FileCount * (32 + 2 * NameUnits) + VolumeBytes +
-                       KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
+_Static_assert(PrefixBytes + IdentityHeader + FileCount * (32 + IdentityRow + 2 * NameUnits) +
+                       VolumeBytes + KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    SlotBytes,
                "complete private volume fits in either state slot");
@@ -123,6 +124,7 @@ static void state_save(void) {
     }
     encode(p + 24, 4, linked);
     used = reg_save(p, used);
+    used = save_identities(p, used);
     encode(p + 16, 4, used);
     encode(p + 20, 4, state_crc(p, used));
     unsigned offset = (generation & 1) * SlotBytes;
@@ -139,6 +141,7 @@ static void state_save(void) {
     state_dirty = 0;
 }
 static _Noreturn void create_state(const char *path) {
+    initial_serial();
     state_open(path, 1);
     memcpy(snapshot, state_magic, 8);
     state_io(Pwrite, snapshot, SlotBytes, 0);
@@ -219,6 +222,5 @@ static void state_load(void) {
         if (!disk_parent_exists(&files[i].name))
             fail("missing state directory", i);
     pos = reg_load(p, pos, used);
-    if (pos != used)
-        fail("trailing state data", pos);
+    load_identities(p, pos, used);
 }

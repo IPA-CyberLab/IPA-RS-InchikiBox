@@ -8,8 +8,13 @@ static void disk_times(u8 *out, const MemoryFile *f) {
     encode(out + 8, 8, f ? f->accessed : 0);
     encode(out + 16, 8, f ? f->written : 0);
 }
+static unsigned file_flags(const MemoryFile *file) {
+    if (!file)
+        return 16;
+    return file->attributes ? file->attributes : file->directory ? 16 : 32;
+}
 static void disk_attributes(u8 *out, const MemoryFile *f) {
-    encode(out, 4, (!f || f->directory) ? 16 : 32);
+    encode(out, 4, file_flags(f));
     disk_times(out + 4, f);
     encode(out + 28, 4, 0);
     encode(out + 32, 4, f ? f->length : 0);
@@ -20,14 +25,14 @@ static u32 handle_times(unsigned owner, Message *m) {
         return 6;
     MemoryFile *f = h->file;
     if (m->op == ReadTimes) {
-        if (!(h->rights & 1))
+        if (!(h->granted & ReadMetadata))
             return 5;
         if (m->n != 24)
             return 87;
         disk_times(m->data, f);
         return 0;
     }
-    if (!(h->rights & 2))
+    if (!(h->granted & WriteMetadata))
         return 5;
     if (m->n != 24)
         return 87;
@@ -45,6 +50,7 @@ static u32 handle_times(unsigned owner, Message *m) {
         f->accessed = values[1];
     if (values[2])
         f->written = values[2];
+    f->changed = disk_now;
     state_dirty = 1;
     m->n = 0;
     return 0;
@@ -127,11 +133,13 @@ static u32 change_directory(unsigned owner, Message *m) {
     case CreateFolder:
         if (!path.ch[0] || file)
             return 183;
-        if (file_count == FileCount)
+        if (file_count == FileCount || last_file_index == ~0ul)
             return 112;
         file = files + file_count++;
         *file = (MemoryFile){.name = path,
                              .directory = 1,
+                             .changed = disk_now,
+                             .identity = ++last_file_index,
                              .created = disk_now,
                              .accessed = disk_now,
                              .written = disk_now};

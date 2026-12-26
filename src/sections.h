@@ -87,7 +87,7 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
                 if (!resize_contents(file, bytes))
                     return 112;
                 file->revision++;
-                file->written = disk_now;
+                file->written = file->changed = disk_now;
                 state_dirty = 1;
             }
         }
@@ -220,7 +220,7 @@ static int finish_view(unsigned owner, Message *m) {
         memcpy((f ? f->bytes : v->section->bytes) + grant.start + m->a, m->data, m->n);
         if (f) {
             f->revision++;
-            f->written = disk_now;
+            f->written = f->changed = disk_now;
             state_dirty = 1;
         } else
             v->section->revision++;

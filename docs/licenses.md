@@ -5,7 +5,7 @@
 | 境界 | 版と由来 | 組込み・配布判断 |
 |---|---|---|
 | 本体、試験C、定義ファイル、スクリプト | リポジトリの各コミット、独自実装 | MIT。再配布にLICENSEを含める |
-| Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall | 外部ランタイムライブラリ依存0。後述の文字表を内蔵。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
+| Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall（ボリューム番号生成の getrandom を含む） | 外部ランタイムライブラリ依存0。後述の文字表を内蔵。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
 | 合計試験のベクトル化 | [自作 C](../tests/sum.c) と [生成](../tools/guests)、LLVM 18.1.3 | MIT。追加した -O2 と -O3 の PE 4 本も各 2,560 バイト。自作 DEF 由来の 4 関数だけをインポートし、SIMD はコンパイラーの命令選択による。外部の関数本体や CRT なし。 |
 | 共有ページのアトミック更新 | [C と DEF](../tests/atomicpair)、[生成](../tools/atomicpair-probe)、LLVM 18.1.3 | MIT。試験 PE 2 本はコンパイラーの組込み演算を各 ISA の命令に展開。KERNEL32 の 12 関数名だけをインポートし、libatomic、CRT、SDK なし。 |
 | レジストリのキー情報と列挙 | [自作の型・API 宣言](../tests/ntkeys)、[情報クラス](../tests/keylayout)、[容量](../tests/keylengths)、[Win32](../tests/subkeys)、[列挙順と権限](../tests/keyorder)、[生成](../tools/key-probe)、LLVM 18.1.3 | MIT。CRT なしの試験 PE 8 本。自作 DEF から kernel32、ntdll、advapi32 のインポート名だけを生成。 |

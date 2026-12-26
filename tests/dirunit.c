@@ -12,7 +12,7 @@ static _Noreturn void fail(const char *what, u64 n) {
             quit(__LINE__);                                                                        \
     } while (0)
 static Message at(unsigned owner, unsigned op, const u16 *path) {
-    Message m = {.op = op, .a = 3, .b = 7, .c = 2};
+    Message m = {.op = op, .a = 3 | ReadMetadata | WriteMetadata, .b = 7, .c = 2};
     while (*path) {
         encode(m.data + m.n, 2, *path++);
         m.n += 2;
@@ -110,6 +110,27 @@ static void fixture(char kind, const char *path) {
     case 's':
         pos = add_record(pos, u"A", StoredTimes);
         pos += 23;
+        break;
+    case 'r':
+    case 'b':
+    case 'a':
+    case 'm':
+    case 'o':
+        // Valid outer generation and checksum with one bad identity field.
+        count = 2;
+        pos = add_record(pos, u"A", 0);
+        pos = add_record(pos, u"B", 0);
+        memcpy(snapshot + pos, id_marker, 8);
+        encode(snapshot + pos + 8, 8, kind == 'o' ? 0 : 12);
+        encode(snapshot + pos + 16, 8, 2);
+        pos += IdentityHeader;
+        for (unsigned i = 0; i < count; i++) {
+            encode(snapshot + pos, 8, kind == 'b' ? 1 : kind == 'm' ? 3 : i + 1);
+            encode(snapshot + pos + 16, 4, kind == 'a' ? 16 : 32);
+            pos += IdentityRow;
+        }
+        if (kind == 'r')
+            pos--;
         break;
     case 'x':
         pos = add_record(pos, u"A", StoredLong | StoredTimes | 1);

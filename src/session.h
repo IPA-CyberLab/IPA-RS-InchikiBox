@@ -81,6 +81,10 @@ enum {
     ScanFolder,
     ReadTimes,
     SetTimes,
+    FileDetails,
+    ChangeDetails,
+    MarkDeletion,
+    SetDiskAttributes,
     OpenEvent,
     OpenMutex,
     OpenSemaphore,
@@ -180,7 +184,8 @@ typedef struct {
     Name name;
     u8 *bytes;
     u32 length, pending, image_owner, revision, directory;
-    u64 created, accessed, written;
+    u64 created, accessed, written, changed, identity;
+    u32 attributes;
 } MemoryFile;
 typedef struct {
     Name name;
@@ -205,12 +210,14 @@ typedef struct {
     Completion *completion;
     struct NamedPipe *pipe;
     u64 *cursor;
-    u32 rights, share;
+    u32 rights, share, granted;
     u32 side, flags;
 } Handle;
 static MemoryFile files[FileCount];
 static Name working[Clients];
 static u64 disk_now;
+static u64 volume_serial, last_file_index;
+enum { ReadMetadata = 128, WriteMetadata = 256, DetailsName = 64 };
 static int state_dirty;
 static unsigned file_count, opens[Clients];
 #include "contents.h"
@@ -326,8 +333,9 @@ static void release_all(unsigned owner) {
         release(&handles[owner][i]);
 }
 static u32 open_disk(Handle *o, Name *name, Message *msg) {
-    u32 rights = msg->a, share = msg->b, mode = msg->c;
-    if (rights > 7 || share > 7 || mode < 1 || mode > 5)
+    // Only data read/write and DELETE participate in file sharing.
+    u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c;
+    if ((msg->a & ~0x13019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
         return 87;
     if ((mode == 2 || mode == 5) && !(rights & 2))
         return 5;
@@ -348,6 +356,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         return 32;
     if (exists && mode == 1)
         return 80;
+    if (exists && (f->attributes & 1) && (rights & 2))
+        return 5;
     if (exists && !(share & 2) && mapped_file(f, 1))
         return 32;
     // Both directions must pass before any side effect, including truncation.
@@ -358,9 +368,12 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
                 return 32;
         }
     if (!exists) {
+        if (last_file_index == ~0ul)
+            return 112;
         memset(f, 0, sizeof *f);
         f->name = *name;
-        f->created = f->written = f->accessed = disk_now;
+        f->identity = ++last_file_index;
+        f->created = f->written = f->accessed = f->changed = disk_now;
         file_count++;
         state_dirty = 1;
     }
@@ -368,13 +381,15 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         if (mapped_file(f, 0))
             return 1224;
         resize_contents(f, 0);
-        f->written = disk_now;
+        f->written = f->changed = disk_now;
         state_dirty = 1;
     }
+    msg->error = 0;
     if (mode == 2 || mode == 4)
         msg->error = exists ? 183 : 0;
     o->file = f;
     o->rights = rights;
+    o->granted = msg->a;
     o->share = share;
     return 0;
 }
@@ -462,7 +477,7 @@ static void disk_io(Handle *o, Message *msg) {
         }
         memcpy(f->bytes + pos, buffer, n);
         f->revision++;
-        f->accessed = f->written = disk_now;
+        f->accessed = f->written = f->changed = disk_now;
         state_dirty = 1;
     }
     if (n)
@@ -544,6 +559,10 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (msg->op >= CreateFolder && msg->op <= SetTimes) {
         folder_request(owner, msg);
+        return;
+    }
+    if (msg->op >= FileDetails && msg->op <= SetDiskAttributes) {
+        file_details(owner, msg);
         return;
     }
     if (msg->op >= AttributesDisk && msg->op <= CopyDisk) {

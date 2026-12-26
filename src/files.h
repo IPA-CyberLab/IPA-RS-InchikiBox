@@ -1,18 +1,32 @@
 #include "location.h"
 #include "find.h"
 static u64 pipe_rpc(Message *msg);
+// Expand the two supported generic masks before the broker checks file
+// sharing. Synchronous Win32 opens also request attributes and SYNCHRONIZE.
+static u32 disk_access(u32 access) {
+    u32 result = access & 0x3fffffffu;
+    if (access & 0x80000000u)
+        result |= 0x120089;
+    if (access & 0x40000000u)
+        result |= 0x120116;
+    return result;
+}
 static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
-    if (template || (flags & ~128u) || (access & 0x3ffeffffu) || (share & ~7u))
+    if (template || (flags & ~128u) || (access & ~0xc0010183u) || (share & ~7u))
         fail("unsupported CreateFileW options", mode);
-    Message msg = {.op = OpenDisk,
-                   .a = (access >> 31) | ((access >> 29) & 2) | ((access >> 14) & 4),
-                   .b = share,
-                   .c = mode};
+    Message msg = {
+        .op = OpenDisk, .a = disk_access(access) | ReadMetadata | 0x100000, .b = share, .c = mode};
     if (!default_security(security, &msg.inherit))
         return ~0ul;
     if (!file_argument(&msg, path, wide))
         return ~0ul;
+    // Drivers and pipes use their own two-direction access mask.
+    if (msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) {
+        if (access & ~0xc0000003u)
+            return error(50), ~0ul;
+        msg.a &= 3;
+    }
     return rpc(&msg);
 }
 static int disk_transfer(Message *m, u64 buffer, int reading, int native) {
@@ -49,7 +63,12 @@ static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
     save(count, 4, msg.n);
     return ok;
 }
+#include "fileinfo.h"
 static u64 disk_api(unsigned id, const u64 *a) {
+    if (id == ApiGetFileInformationByHandle || id == ApiGetFileInformationByHandleEx ||
+        id == ApiSetFileInformationByHandle || id == ApiSetFileAttributesW ||
+        id == ApiSetFileAttributesA)
+        return handle_info(id, a);
     int wide = 0;
     switch (id) {
     case ApiGetFileAttributesA:

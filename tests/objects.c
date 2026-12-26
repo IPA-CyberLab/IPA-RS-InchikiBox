@@ -9,6 +9,46 @@
 static Message open_msg(u32 op) {
     return (Message){.op = op, .n = 2, .a = 2, .b = 0, .c = 2, .data = {'a', 0}};
 }
+static void metadata_access(void) {
+    Message bad = open_msg(OpenDisk);
+    unsigned initial = file_count;
+    bad.data[0] = 'z';
+    bad.a = 0x80000000u;
+    object_request(0, &bad);
+    CHECK(bad.error == 87 && file_count == initial);
+    Message file = open_msg(OpenDisk);
+    file.data[0] = 'z';
+    file.a = WriteMetadata;
+    file.b = 7;
+    file.c = 1;
+    object_request(0, &file);
+    Handle *opened = lookup(0, file.value);
+    CHECK(opened && opened->granted == WriteMetadata && !opened->rights);
+    Message m = {.op = CopyHandle, .value = file.value};
+    object_request(0, &m);
+    u64 handle = m.value;
+    CHECK(lookup(0, handle) && lookup(0, handle)->granted == WriteMetadata);
+    m = (Message){.op = FileDetails, .value = handle, .a = 1};
+    object_request(0, &m);
+    CHECK(!m.value && !m.n && m.error == 5);
+    m = (Message){.op = FileDetails, .value = handle};
+    object_request(1, &m);
+    CHECK(!m.value && !m.n && m.error == 6);
+    m = (Message){.op = ChangeDetails, .value = handle, .n = 40};
+    encode(m.data + 32, 4, 2);
+    object_request(0, &m);
+    CHECK(m.value && file_flags(opened->file) == 2);
+    m = (Message){.op = WriteDisk, .value = handle, .n = 1};
+    object_request(0, &m);
+    CHECK(!m.value && !m.n && m.error == 5 && !opened->file->length);
+    m = (Message){.op = MarkDeletion, .value = handle, .a = 1};
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 5 && !opened->file->pending);
+    release_all(0);
+    m = (Message){.op = DeleteDisk, .n = 2, .data = {'z'}};
+    object_request(0, &m);
+    CHECK(m.value && file_count == initial);
+}
 void boot(void) {
     u8 buf[] = {1, 2, 3, 4, 5};
     memmove(buf + 1, buf, 4);
@@ -208,5 +248,6 @@ void boot(void) {
     object_request(0, &signal);
     CHECK(signal.value && !try_set(0, 1, &both.error) && !lookup(0, dst.value)->sync->signaled);
     release_all(0);
+    metadata_access();
     quit(0);
 }

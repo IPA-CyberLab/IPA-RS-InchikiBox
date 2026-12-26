@@ -97,6 +97,7 @@ static void remove_disk(MemoryFile *file) {
     state_dirty = 1;
 }
 #include "folder.h"
+#include "filedetails.h"
 static u32 disk_path_operation(Message *m) {
     Name from = {0}, to = {0};
     int pair = m->op == MoveDisk || m->op == CopyDisk;
@@ -118,7 +119,7 @@ static u32 disk_path_operation(Message *m) {
     if (f->pending)
         return 5;
     if (m->op == AttributesDisk) {
-        m->value = f->directory ? 0x10 : 0x20;
+        m->value = file_flags(f);
         return 0;
     }
     if (f->directory)
@@ -127,6 +128,8 @@ static u32 disk_path_operation(Message *m) {
     if (disk_denies(f, copy ? 1 : 4))
         return 32;
     if (m->op == DeleteDisk) {
+        if (file_flags(f) & 1)
+            return 5;
         if (disk_open(f))
             f->pending = state_dirty = 1;
         else
@@ -141,16 +144,20 @@ static u32 disk_path_operation(Message *m) {
             return 80;
         if (!copy && !m->b)
             return 183;
+        if (file_flags(target) & 1)
+            return 5;
         if (target == f || disk_open(target))
             return 32;
     }
     if (copy) {
         if (f->length > VolumeBytes - volume_used + (target ? target->length : 0))
             return 112;
+        u64 identity = target ? target->identity : 0;
         if (!target) {
-            if (file_count >= FileCount)
+            if (file_count >= FileCount || last_file_index == ~0ul)
                 return 112;
             target = files + file_count++;
+            identity = ++last_file_index;
         }
         if (!resize_contents(target, f->length))
             return 112;
@@ -160,10 +167,12 @@ static u32 disk_path_operation(Message *m) {
         if (f->length)
             memcpy(bytes, f->bytes, f->length);
         target->image_owner = 0;
-        target->created = target->accessed = disk_now;
+        target->identity = identity;
+        target->created = target->accessed = target->changed = disk_now;
         target->name = to;
     } else {
         f->name = to;
+        f->changed = disk_now;
         // Compaction may move the source. No retained pointer is used below.
         if (target)
             remove_disk(target);
@@ -220,7 +229,7 @@ static u32 disk_seek(Handle *h, Message *m) {
         if (result > VolumeBytes || !resize_contents(f, result))
             return 112;
         f->revision++;
-        f->written = disk_now;
+        f->written = f->changed = disk_now;
         state_dirty = 1;
     }
     m->a = result;

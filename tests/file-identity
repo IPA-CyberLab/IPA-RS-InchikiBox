@@ -1,0 +1,24 @@
+#!/bin/bash
+# One volume, two independent invocations. The first process stores its ID
+# in the guest file. The second checks both formats then deletes the file.
+set -euo pipefail
+tools/preflight build/inchiki
+(cd tests/infoheld && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+visit() {
+    local cpu=$1 wanted=$2
+    timeout 8 build/inchiki --state "$volume" "tests/infoheld/$cpu.exe" >"$tmp/out"
+    printf '%s' "$wanted" | cmp - "$tmp/out"
+}
+for first in x86_64 aarch64;do
+    for second in x86_64 aarch64;do
+        volume=$tmp/$first-$second
+        build/inchiki --create-state "$volume"
+        visit "$first" 1
+        visit "$second" 2
+        visit "$second" 1
+        visit "$first" 2
+        echo "volume and file IDs $first to $second and back passed"
+    done
+done

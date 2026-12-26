@@ -43,6 +43,9 @@ verify() {
         cmp -n "$((size))" -i "$pos:0" "$volume" "tests/folio/$name"
         pos=$((pos+size))
     done
+    printf "IBFILES\\1" | cmp -n 8 -i "$pos:0" "$volume" -
+    (( $(od -An -j$((pos+8)) -N4 -tu4 "$volume") != 0 ))
+    pos=$((pos + 24 + count * 20))
     ((pos == slot + $(od -An -j$((slot+16)) -N4 -tu4 "$volume")))
 }
 for arch in x86_64 aarch64; do

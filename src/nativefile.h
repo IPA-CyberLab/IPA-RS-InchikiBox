@@ -23,11 +23,7 @@ static u32 native_open(int create, const u64 *a) {
         return NtUnsupported;
     // Native FILE_OPEN, CREATE, OPEN_IF, OVERWRITE, OVERWRITE_IF.
     static const u8 modes[] = {0, 3, 1, 4, 5, 2};
-    Message m = {.op = OpenDisk,
-                 .a = !!(access & 0x80000001u) | (!!(access & 0x40000002u) << 1) |
-                      (!!(access & 0x10000u) << 2),
-                 .b = share,
-                 .c = modes[disposition]};
+    Message m = {.op = OpenDisk, .a = disk_access(access), .b = share, .c = modes[disposition]};
     u32 status = native_name(&m, a[2]);
     if (status)
         return status;
@@ -69,38 +65,43 @@ static u32 native_transfer(int read, const u64 *a) {
     return native_result(a[4], 0, m.n);
 }
 static u32 native_info(int set, const u64 *a) {
-    u32 kind = a[4], size = kind == 5 ? 24 : 8;
-    if (kind != 14 && kind != (set ? 20u : 5u))
+    u32 kind = a[4], cap = a[3],
+        size = kind == 14     ? 8
+               : !set && kind ? file_query_size(kind)
+               : set          ? kind == 20   ? 8
+                                : kind == 4  ? 40
+                                : kind == 13 ? 1
+                                             : 0
+                              : 0;
+    if (!size)
         return NtUnsupported;
-    if ((u32)a[3] < size)
+    if (cap < size)
         return NtShort;
     if (!a[1] || !a[2])
         return NtFault;
     access_at(a[1], 16, W);
-    access_at(a[2], size, set ? R : W);
-    Message m = {.op = kind == 5    ? DescribeDisk
-                       : kind == 20 ? ResizeDisk
-                       : set        ? SeekDisk
-                                    : CursorDisk,
-                 .value = a[0]};
-    if (set) {
-        u64 value = load(a[2], 8);
-        if (value >> 63)
-            return NtBadParameter;
-        m.a = value;
-        m.b = value >> 32;
+    if (kind == 14) {
+        Message m = {.op = set ? SeekDisk : CursorDisk, .value = a[0]};
+        access_at(a[2], 8, set ? R : W);
+        if (set) {
+            u64 value = load(a[2], 8);
+            if (value >> 63)
+                return NtBadParameter;
+            m.a = value;
+            m.b = value >> 32;
+        }
+        if (!rpc(&m))
+            return native_error(m.error);
+        if (!set)
+            save(a[2], 8, ((u64)m.b << 32) | m.a);
+        return native_result(a[1], 0, set ? 0 : 8);
     }
-    if (!rpc(&m))
-        return native_error(m.error);
-    u64 value = ((u64)m.b << 32) | m.a;
-    if (kind == 5) {
-        save(a[2], 8, (value + FileBytes - 1) & ~(FileBytes - 1ul));
-        save(a[2] + 8, 8, value);
-        save(a[2] + 16, 4, 1);
-        save(a[2] + 20, 4, m.c);
-    } else if (!set)
-        save(a[2], 8, value);
-    return native_result(a[1], 0, set ? 0 : size);
+    unsigned written = 0;
+    u32 err = set ? set_disk_info(a[0], kind, a[2], cap)
+                  : query_disk_info(a[0], kind, a[2], cap, &written);
+    if (err && err != 234)
+        return native_error(err);
+    return native_result(a[1], err ? RtlOverflow : 0, written);
 }
 static u32 native_file(unsigned id, const u64 *a) {
     switch (id) {

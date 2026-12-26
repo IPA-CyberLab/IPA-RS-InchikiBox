@@ -1,0 +1,110 @@
+// Broker-side metadata for open disk files. It never exports a Linux file
+// id, descriptor, path or time structure to either PE.
+enum { MutableAttributes = 1 | 2 | 4 | 32 | 128 }; // read-only, hidden, system, archive, normal
+static unsigned normalized_attrs(unsigned attrs) {
+    return (attrs & ~128u) ? (attrs & ~128u) : 128;
+}
+static u32 change_attrs(MemoryFile *f, unsigned value) {
+    if (value & ~MutableAttributes)
+        return 50;
+    if (f->directory)
+        return 50;
+    f->attributes = normalized_attrs(value);
+    f->changed = disk_now;
+    state_dirty = 1;
+    return 0;
+}
+static u32 details_operation(unsigned owner, Message *m, unsigned n) {
+    if (m->op == SetDiskAttributes) {
+        Name path = {0};
+        if (!disk_name(&path, m->data, n, 0))
+            return 123;
+        if (!disk_parent_exists(&path))
+            return 3;
+        MemoryFile *f = find_disk(&path);
+        if (!f)
+            return 2;
+        if (f->pending)
+            return 5;
+        return change_attrs(f, m->a);
+    }
+    Handle *h = lookup(owner, m->value);
+    if (!h || !h->file)
+        return 6;
+    MemoryFile *f = h->file;
+    if (m->op == FileDetails) {
+        if (n || m->a > 1)
+            return 87;
+        if (m->a && !(h->granted & ReadMetadata))
+            return 5;
+        // Group times and attributes in the same order as FILE_BASIC_INFO.
+        m->b = h->granted;
+        if (m->a) {
+            disk_times(m->data, f);
+            encode(m->data + 24, 8, f->changed);
+            encode(m->data + 32, 4, file_flags(f));
+        } else
+            memset(m->data, 0, 36);
+        encode(m->data + 36, 4, (!!f->pending) | (f->directory << 8));
+        encode(m->data + 40, 8, f->identity);
+        encode(m->data + 48, 8, volume_serial);
+        encode(m->data + 56, 8, f->length);
+        unsigned len = units(&f->name);
+        encode(m->data + DetailsName, 2, '\\');
+        for (unsigned i = 0; i < len; i++)
+            encode(m->data + DetailsName + 2 + 2 * i, 2, f->name.ch[i]);
+        m->n = DetailsName + 2 + 2 * len;
+        return 0;
+    }
+    if (m->op == MarkDeletion) {
+        if (n || m->a > 1)
+            return 87;
+        if (!(h->rights & 4))
+            return 5;
+        if (f->image_owner || mapped_file(f, 0))
+            return 32;
+        if (f->directory || (m->a && (file_flags(f) & 1)) || f->pending == 1)
+            return 5;
+        // A pending disposition can be cancelled on a DELETE-capable
+        // handle. A separate DeleteFileW has already consumed its request.
+        f->pending = m->a ? 2 : 0;
+        f->changed = disk_now;
+        state_dirty = 1;
+        return 0;
+    }
+    if (m->op != ChangeDetails || n != 40)
+        return 87;
+    if (!(h->granted & WriteMetadata))
+        return 5;
+    u64 time[4];
+    for (unsigned i = 0; i < 4; i++) {
+        time[i] = decode(m->data + 8 * i, 8);
+        if (time[i] == ~0ul || time[i] == ~1ul)
+            return 50; // No per-handle suppression yet.
+        if (time[i] >> 63)
+            return 87;
+    }
+    unsigned flags = decode(m->data + 32, 4);
+    if (flags) {
+        u32 status = change_attrs(f, flags);
+        if (status)
+            return status;
+    }
+    if (time[0])
+        f->created = time[0];
+    if (time[1])
+        f->accessed = time[1];
+    if (time[2])
+        f->written = time[2];
+    f->changed = time[3] ? time[3] : disk_now;
+    state_dirty = 1;
+    return 0;
+}
+static void file_details(unsigned owner, Message *m) {
+    unsigned n = m->n;
+    m->n = 0;
+    u32 status = details_operation(owner, m, n);
+    m->value = !status;
+    if (status)
+        m->error = status;
+}

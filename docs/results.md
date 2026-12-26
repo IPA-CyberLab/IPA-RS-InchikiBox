@@ -568,3 +568,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [84ef83b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51998709988) の [情報配置](../tests/keylayout)、[短いバッファ](../tests/keylengths)、[Win32 の各出力](../tests/subkeys)、[順序とアクセス権](../tests/keyorder) と、[594300b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51999107825) の [最大長](../tests/keypeaks) について、補助 Windows 両機と手元の両 ISA で 89、95、82、78、60 項目が一致した。NT の名前を返すバッファに 1 バイトだけ余裕がある例では、名前の先頭 1 バイトも変化した。子が 4 個から 3 個になるとき最大名長は 5 のままで、最後の子が消えると 0 になった。
 
 [時刻の確認](../tests/keytimes) は時刻そのものの機種間比較を避け、子の更新時刻を親の値に保存し、別プロセスで NT の照会・列挙と Win32 の情報・列挙を照合した。補助 Windows 各機で 3 プロセス、手元で作成・更新の ISA の組 4 通り、削除後と別セッションからの再オープン失敗を確認した。
+
+### ファイルの属性、権限と ID
+
+[5 種の照会・変更](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52000147503)、[属性権限と再オープン](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52001876071)、[NT の権限](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52002394245) を Windows の補助環境で記録した。手元の Linux x86-64 では x64 と ARM64 の各 PE で 526 項目を照合した。内訳はハンドル情報 93、短い領域 87、変更 58、移動とコピー 33、削除 75、Win32 の権限 90、NT との比較 90。パディングと件数欄を除外した。いずれも対象の 26H2 日本語版での確認は残る。
+
+Windows で `CreateFileW` の希望権限ゼロは 0x100080、同期の `NtOpenFile` に SYNCHRONIZE だけを指定した結果は 0x100000 だった。後者のハンドルでは従来の情報照会が失敗し、ID の照会は成功した。最初の実装ではこの差を再現できず、アクセスマスクの展開と仲介側の検査を修正した。`tests/file-identity` は手元で 2 種の PE の 4 通りの起動順と逆順を検査した。`tests/dirwalk` では CRC を再計算した不正な ID や属性も拒否した。
