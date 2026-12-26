@@ -43,6 +43,34 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
     if ((op & 0x9ff80c00u) == 0x0f000400)
         return modified_immediate(op, d, bytes);
+    if ((op & 0x9fc0fc00u) == 0x0f00a400u) { // SSHLL, USHLL and upper-source forms
+        unsigned imm = (op >> 16) & 63;
+        if (imm < 8)
+            fail("reserved shift-long width", op);
+        unsigned width = imm >= 32 ? 4 : imm >= 16 ? 2 : 1;
+        unsigned shift = imm - width * 8;
+        u8 result[16];
+        for (unsigned i = 0; i < 8; i += width) {
+            u64 lane = decode(vectors[n] + 8 * q + i, width);
+            if (!(op & (1u << 29)))
+                lane = sext(lane, 8 * width);
+            encode(result + 2 * i, 2 * width, lane << shift);
+        }
+        move_vector(vectors[d], result, 16);
+        return 1;
+    }
+    if ((op & 0xbf3ffc00u) == 0x0e212800u) { // XTN clears the top half, XTN2 preserves the bottom.
+        unsigned width = 1u << ((op >> 22) & 3);
+        if (width > 4)
+            fail("reserved narrowing width", op);
+        u8 result[8];
+        for (unsigned i = 0; i < 8; i += width)
+            encode(result + i, width, decode(vectors[n] + 2 * i, width));
+        move_vector(vectors[d] + 8 * q, result, 8);
+        if (!q)
+            encode(vectors[d] + 8, 8, 0);
+        return 1;
+    }
     if ((op & 0xbfe08400u) == 0x2e000000) { // EXT (byte offset in N:M)
         unsigned start = (op >> 11) & 15;
         if (start >= bytes)

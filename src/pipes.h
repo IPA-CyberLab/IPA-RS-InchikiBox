@@ -36,6 +36,36 @@ typedef struct {
 } PipeWait;
 static PipeWait pipe_waits[Clients][ThreadLimit];
 
+// Anonymous endpoints share the pipe engine, but have no discoverable name.
+// The read and write handles are allocated together or not at all.
+static u32 anonymous_pipe(unsigned owner, Message *m) {
+    if (m->n || m->a > FileBytes)
+        return 50;
+    if (opens[owner] > OpenCount - 2)
+        return 4;
+    for (unsigned i = 0; i < PipeLimit; i++) {
+        NamedPipe *p = pipes + i;
+        if (p->state)
+            continue;
+        Handle *h = &handles[owner][opens[owner]];
+        *p = (NamedPipe){.end = {h, h + 1},
+                         .pid = {guest_pid(owner), guest_pid(owner)},
+                         .out = {0, m->a ? m->a : FileBytes},
+                         .direction = 1,
+                         .max = 1,
+                         .state = PipeConnected,
+                         .serial = 1};
+        h[0] = (Handle){.pipe = p, .rights = 1};
+        h[1] = (Handle){.pipe = p, .rights = 2};
+        m->a = FirstFile + 4 * opens[owner];
+        m->b = m->a + 4;
+        opens[owner] += 2;
+        m->value = 1;
+        return 0;
+    }
+    return 8;
+}
+
 static int pipe_path(const Message *m) {
     const char prefix[] = "\\\\.\\pipe\\";
     if (m->n < 2 * (sizeof prefix - 1))
@@ -244,6 +274,8 @@ static u32 pipe_io(NamedPipe *p, unsigned side, Message *m) {
     return 0;
 }
 static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry) {
+    if (m->op == AnonymousPipe)
+        return anonymous_pipe(owner, m);
     if (m->op == NewPipe)
         return create_pipe(owner, m);
     if (m->op == OpenDisk || m->op == AwaitPipe)
@@ -261,6 +293,8 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
     if (p == &detached)
         return 233;
     unsigned side = p->end[0] != o;
+    if (!p->name.ch[0] && (m->op == ListenPipe || m->op == DisconnectPipe))
+        return 50;
     if (m->op == ListenPipe) {
         if (side)
             return 5;
@@ -302,6 +336,13 @@ static u32 pipe_step(unsigned owner, Message *m, u32 *ms, const PipeWait *retry)
         if (!p->pid[1 - side])
             return 233;
         m->a = p->pid[1 - side];
+    } else if (m->op == PipeState) {
+        m->a = p->mode[side];
+        m->b = 1;
+        if (p->name.ch[0])
+            for (unsigned i = 0; i < PipeLimit; i++)
+                if (pipes + i != p && pipes[i].state && same_name(&pipes[i].name, &p->name))
+                    m->b++;
     } else if (m->op == PipeMode) {
         if (m->a > 3 || ((m->a & PipeReadMessage) && !(p->type & PipeMessage)))
             return 87;

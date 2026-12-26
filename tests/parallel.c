@@ -140,5 +140,31 @@ void boot(void) {
     one(0x3c9f0260, 4);
     one(0x3cdf0264, 4);
     CHECK(reg[19] == STACK + 72 && decode(vectors[4] + 8, 8) == 0x87654321ul);
+    // Byte comparison in the anonymous pipe reader, including d == n.
+    encode(vectors[0], 8, 0x0080ff01672c65e5ul);
+    one(0x2f08a400, 4); // ushll v0.8h,v0.8b,#0
+    CHECK(decode(vectors[0], 8) == 0x0067002c006500e5ul);
+    CHECK(decode(vectors[0] + 8, 8) == 0x0000008000ff0001ul);
+    one(0x0e212800, 4); // xtn v0.8b,v0.8h
+    CHECK(decode(vectors[0], 8) == 0x0080ff01672c65e5ul && !decode(vectors[0] + 8, 8));
+    one(0x1e260008, 4);
+    CHECK(reg[8] == 0x672c65e5);
+    encode(vectors[1], 8, 0x00007fffffff8000ul);
+    one(0x0f15a422, 4); // sshll v2.4s,v1.4h,#5
+    CHECK(decode(vectors[2], 8) == 0xffffffe0fff00000ul && decode(vectors[2] + 8, 8) == 0xfffe0);
+    one(0x0e612847, 4); // xtn v7.4h,v2.4s
+    CHECK(decode(vectors[7], 8) == 0x0000ffe0ffe00000ul && !decode(vectors[7] + 8, 8));
+    encode(vectors[1] + 8, 8, 0x00000001fffffffful);
+    one(0x4f3fa421, 4); // sshll2 v1.2d,v1.4s,#31
+    CHECK(decode(vectors[1], 8) == 0xffffffff80000000ul &&
+          decode(vectors[1] + 8, 8) == 0x80000000ul);
+    encode(vectors[4] + 8, 8, 0xfe07060504030201ul);
+    one(0x6f0ca487, 4); // ushll2 v7.8h,v4.16b,#4
+    CHECK(decode(vectors[7] + 8, 8) == 0x0fe0007000600050ul);
+    encode(vectors[0], 8, 0xefcdab8967452301ul);
+    encode(vectors[0] + 8, 8, 0x2468ace013579bdf);
+    one(0x4e212800, 4); // xtn2 v0.16b,v0.8h
+    CHECK(decode(vectors[0], 8) == 0xefcdab8967452301ul &&
+          decode(vectors[0] + 8, 8) == 0x68e057dfcd894501ul);
     quit(0);
 }

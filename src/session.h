@@ -48,6 +48,8 @@ enum {
     PipeInfo,
     PipeMode,
     PipePeek,
+    PipeState,
+    AnonymousPipe,
     PipePeer,
     CloseObject,
     ReadDisk,

@@ -12,6 +12,22 @@ static u64 pipe_rpc(Message *m) {
 }
 static u64 pipe_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
+    if (id == ApiCreatePipe) {
+        if (!a[0] || !a[1] || a[0] == a[1])
+            return error(87);
+        if (a[2])
+            return error(50);
+        access_at(a[0], 8, W);
+        access_at(a[1], 8, W);
+        m.op = AnonymousPipe;
+        m.value = 0;
+        m.a = a[3];
+        if (!rpc(&m))
+            return 0;
+        save(a[0], 8, m.a);
+        save(a[1], 8, m.b);
+        return 1;
+    }
     if (id == ApiCreateNamedPipeW) {
         if (a[7]) {
             last_error = 50;
@@ -55,9 +71,12 @@ static u64 pipe_api(unsigned id, const u64 *a) {
         save(a[1], 4, m.a);
         return 1;
     }
-    if (id == ApiGetNamedPipeInfo) {
-        m.op = PipeInfo;
-        for (unsigned i = 1; i <= 4; i++)
+    if (id == ApiGetNamedPipeInfo || id == ApiGetNamedPipeHandleStateW) {
+        int state = id == ApiGetNamedPipeHandleStateW;
+        if (state && (a[3] || a[4] || a[5]))
+            return error(50);
+        m.op = state ? PipeState : PipeInfo;
+        for (unsigned i = 1; i <= (state ? 2u : 4u); i++)
             if (a[i])
                 access_at(a[i], 4, W);
         if (!rpc(&m))

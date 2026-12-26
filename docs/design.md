@@ -222,3 +222,7 @@ x64 版の起動で停止した `SHL EDI,2` を [単体試験](../tests/bits.c) 
 [GetNamedPipeInfo](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-getnamedpipeinfo) の flags には型と端のほか、ローカル限定ビット 8 が残った。[Windows の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940685096) で確認したため、初期の見込みを修正した。[クライアント](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeclientprocessid) と [サーバー](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeserverprocessid) の ID は接続したワーカーのゲスト PID に基づく。同じプロセス内で双方のハンドルを作る場合もある。
 
 1 つの仲介プロセスで 8 インスタンス、各方向に 4096 バイト、64 メッセージを上限とする。容量指定は通知用のヒントとして保持する。読み取り待ち、満杯の書き込み、フラッシュ、接続と空きの待機は、要求をゲストスレッドごとに仲介側に保持してスケジューラーで待つ。一度完了した結果を同じスレッドが回収する。短い読み取りでは受信したバイト数と ERROR_MORE_DATA を同時に返す。指定容量を超える書き込み、リモート接続、セキュリティ記述子、非同期 OVERLAPPED、なりすましと実際の Windows ACL は未対応。制限付きの動作を無制限のパイプとみなさない。
+
+[CreatePipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createpipe) の継承なし・既定セキュリティでは、検索できる名前を付けずに読み出し用と書き込み用の 2 ハンドルを同時確保する。書き込み側を閉じた後も残りのバイトを読み出せる。空になった後の読み取りは失敗し 109 と 0 バイトを返す。[GetNamedPipeHandleStateW](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-getnamedpipehandlestatew) は読み取り・待機モードとインスタンス数を返し、ユーザー名やネットワーク固有の欄は 50 で拒否する。
+
+ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の A64 レーン構成と LLVM 18.1.3 のエンコード出力に照らして実装した。符号の有無、上半分からの拡張、上半分への縮小、入出力の同一レジスターを [命令試験](../tests/parallel.c) で検査する。
