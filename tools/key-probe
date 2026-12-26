@@ -3,7 +3,7 @@
 set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
-    case $suite in ntkeys|ntvalues|keybounds|valueindex|keypersist|keylayout|keylengths|subkeys|keyorder) ;; *) exit 2 ;; esac
+    case $suite in ntkeys|ntvalues|keybounds|valueindex|keypersist|keylayout|keylengths|subkeys|keyorder|keypeaks|keytimes) ;; *) exit 2 ;; esac
     dest=build/$suite
     mkdir -p "$dest"
     for arch in x86_64 aarch64; do
