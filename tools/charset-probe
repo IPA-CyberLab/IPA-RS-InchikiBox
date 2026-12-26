@@ -2,8 +2,10 @@
 set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
+    defs=pageinfo
     case "$suite" in
         pageinfo|dbcs|charstep|mbedge|wcedge|fallback|pageorder|widewalk|sjisstrict|utfchars|defchars|nlsflags) ;;
+        localeid|lcnames|lcwire|lctext|lcnumber|lcformat|lcansi|lcwidth|lckana|lcvoice|lccase|lcbounds|lcbytes|ordinals|ordfind|pagememory) defs=localeid ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -16,7 +18,9 @@ for suite in "$@"; do
         m=i386:x86-64
         if [[ $arch == aarch64 ]]; then m=arm64; fi
         for dll in kernel32 user32; do
-            llvm-dlltool -m "$m" -d "tests/pageinfo/$dll.def" -l "$out-$dll.lib"
+            base=$defs
+            if [[ $dll == user32 ]]; then base=pageinfo; fi
+            llvm-dlltool -m "$m" -d "tests/$base/$dll.def" -l "$out-$dll.lib"
         done
         lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
             "$out.obj" "$out-kernel32.lib" "$out-user32.lib"
