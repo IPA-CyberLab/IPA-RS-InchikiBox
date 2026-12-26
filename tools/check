@@ -11,6 +11,8 @@ for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
 (cd tests/nls && sha256sum -c SHA256SUMS)
+(cd tests/tls && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/tls/$guest.exe"; done
 for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/nls/$guest.exe"; done
 tests/negative
 timeout 20 tests/interop

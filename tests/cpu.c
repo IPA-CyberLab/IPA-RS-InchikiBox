@@ -74,7 +74,27 @@ void boot(void) {
     step_arm();
     step_arm();
     CHECK(reg[8] == 0x123456789abcdef0ul);
+    pc = exe.va;
+    reg[9] = TEB + 0x3000;
+    reg[8] = 3;
+    save(reg[9] + 24, 8, 0x9876);
+    encode(exe.bytes, 4, 0xf8687928); // ldr x8,[x9,x8,lsl #3]
+    step_arm();
+    CHECK(reg[8] == 0x9876);
+    pc = exe.va;
+    reg[31] = STACK + 64;
+    reg[30] = 1;
+    reg[21] = 2;
+    encode(exe.bytes, 4, 0xa9be57fe);
+    step_arm();
+    CHECK(reg[31] == STACK + 32 && load(STACK + 32, 8) == 1 && load(STACK + 40, 8) == 2);
     arm = 0;
+    pc = exe.va;
+    save(TEB + 0x58, 8, 0x1234);
+    encode(exe.bytes, 8, 0x58250c8b4865ul);
+    exe.bytes[8] = 0; // mov rcx,gs:[0x58]
+    step_x64();
+    CHECK(reg[1] == 0x1234 && pc == exe.va + 9);
     CHECK(arithmetic(0, 1, 4, 1, 1) == 0xffffffff && carry && negative);
     CHECK(arithmetic(255, 1, 1, 0, 1) == 0 && zero && carry && parity);
     pc = exe.va;

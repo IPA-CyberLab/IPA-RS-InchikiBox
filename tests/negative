@@ -32,7 +32,7 @@ for arch in x86_64 aarch64; do
     change 1688 'FakeFile' 'unsupported import FakeFile'
     change 1576 '\xff\xff' thunk
     change 296 '\x00\x20\0\0\x04\0\0\0' 'short relocation'
-    change 328 '\x00\x20\0\0\x10\0\0\0' 'unsupported directory'
+    change 328 '\x00\x20\0\0\x10\0\0\0' 'TLS directory size'
     if [[ $arch == aarch64 ]]; then
         change 1024 '\x01\0\0\xd4' 'unsupported A64' # svc
         change 1024 "\x00\x7c\x5f\xc8" "unsupported A64" # ldxr
@@ -55,3 +55,11 @@ timeout 3 build/inchiki "$tmp/nonregular" 2>"$tmp/err" || rc=$?
 grep -q 'need regular PE' "$tmp/err"
 truncate -s 2097153 "$bad"
 reject 'too large'
+for arch in x86_64 aarch64; do
+    pe=tests/tls/$arch.exe
+    change 2568 '\x00\x30' 'unsupported relocation'
+    change 2570 '\x00\xa0' 'overlapping relocation'
+    change 1568 '\0\x20' 'page permission'
+    change 1536 '\0\x40' 'page permission'
+    change 1584 '\xff\xff\xff\xff' 'TLS template'
+done

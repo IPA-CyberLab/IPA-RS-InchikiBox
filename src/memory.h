@@ -2,6 +2,10 @@
 enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize = 65536 };
 #define STACK 0x700000000000ul
 #define GATE 0x710000000000ul
+#define TEB (STACK + 0x20000ul)
+#define PEB (TEB + 0x2000ul)
+#define STATIC_TLS (TEB + 0x4000ul)
+static u8 environment[0x8000];
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va;
@@ -25,6 +29,9 @@ static u8 *access_at(u64 addr, u64 n, int mode) {
     u64 off = addr - STACK;
     if (mode != X && off < StackSize && n <= StackSize - off)
         return stack + off;
+    off = addr - TEB;
+    if (mode != X && off < sizeof environment && n <= sizeof environment - off)
+        return environment + off;
     Module *region = &exe;
     if (library.va && addr - library.va < Capacity)
         region = &library;

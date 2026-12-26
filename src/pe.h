@@ -45,7 +45,12 @@ static const char *names[] = {"GetStdHandle",
                               "GetUserDefaultUILanguage",
                               "GetSystemDefaultLangID",
                               "GetUserDefaultLCID",
-                              "GetUserDefaultLocaleName"};
+                              "GetUserDefaultLocaleName",
+                              "GetModuleHandleW",
+                              "TlsAlloc",
+                              "TlsSetValue",
+                              "TlsGetValue",
+                              "TlsFree"};
 enum { ApiCount = sizeof names / sizeof *names };
 static unsigned imports;
 static char dll_name[128], symbols[64][128];
@@ -143,8 +148,9 @@ static void bind_imports(void) {
     for (unsigned i = 0; i < used; i++)
         encode(current->bytes + iat + 8 * i, 8, targets[i]);
 }
-static void relocations(void) {
-    // Always mapped at preferred VA. Validate ABSOLUTE padding and DIR64.
+static void relocations(u64 delta) {
+    // Map only ordered DIR64 entries and ABSOLUTE padding. Do not patch relocation metadata.
+    u64 last = Page;
     u64 end = dir[5] + size[5];
     for (u64 d = dir[5]; d < end;) {
         if (end - d < 8)
@@ -158,7 +164,13 @@ static void relocations(void) {
                 continue;
             if (item >> 12 != 10)
                 fail("unsupported relocation", item);
-            rva(page + (item & 4095), 8);
+            u64 offset = page + (item & 4095);
+            if (offset < last || (offset < end && offset + 8 > dir[5]))
+                fail("overlapping relocation", offset);
+            last = offset + 8;
+            u64 original = rva(offset, 8);
+            if (delta)
+                encode(current->bytes + offset, 8, original + delta);
         }
         d += n;
     }
@@ -183,6 +195,15 @@ static void load_pe(Blob *blob, int dll) {
         field(o + 108, 4) != 16)
         fail("expected PE32+ console EXE", o);
     current->va = field(o + 24, 8);
+    u64 preferred = current->va;
+    if (!preferred || preferred % 65536 || preferred > STACK - Capacity)
+        fail("image base", preferred);
+    if (field(o + 112 + 5 * 8, 4) && (field(o + 70, 2) & 64)) {
+        if (field(h + 22, 2) & 1)
+            fail("relocations stripped", preferred);
+        current->va =
+            preferred + Capacity <= STACK - Capacity ? preferred + Capacity : preferred - Capacity;
+    }
     if (!dll && library.va && current->va < library.va + Capacity &&
         library.va < current->va + Capacity)
         fail("module overlap", current->va);
@@ -223,13 +244,13 @@ static void load_pe(Blob *blob, int dll) {
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])
             continue;
-        if (i != 5 && (dll ? i != 0 : (i != 1 && i != 12)))
+        if (i != 5 && (dll ? i != 0 : (i != 1 && i != 12 && i != 9)))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
         access_at(current->va + dir[i], size[i], R);
     }
-    relocations();
+    relocations(current->va - preferred);
     if (dll) {
         if (field(o + 16, 4))
             fail("unsupported DllMain", field(o + 16, 4));

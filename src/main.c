@@ -6,6 +6,7 @@
 #include "nls.h"
 #include "files.h"
 #include "pe.h"
+#include "thread.h"
 #include "flags.h"
 #include "arm.h"
 #include "x64.h"
@@ -75,9 +76,13 @@ void boot(long *args) {
     if (args[0] == 3)
         load_pe(&dependency, 1);
     load_pe(slot ? &dependency : &program, 0);
+    prepare_thread();
+    next_startup_call();
     for (unsigned steps = 0; steps < 1000000; steps++) {
         fault_pc = pc;
-        if (pc - GATE < ApiCount * 16)
+        if (pc == TLS_RETURN && in_callback)
+            next_startup_call();
+        else if (pc - GATE < ApiCount * 16)
             gateway();
         else if (arm)
             step_arm();

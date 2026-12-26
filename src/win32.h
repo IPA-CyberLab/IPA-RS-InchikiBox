@@ -13,8 +13,6 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
         last_error = (u32)handle;
         return 0;
     }
-    if (api == 3)
-        quit((u32)handle);
     if (api == 0) {
         if ((u32)handle == (u32)-10)
             return 4;
@@ -56,7 +54,8 @@ static void gateway(void) {
     unsigned id = (pc - GATE) / 16;
     if ((pc & 15) || !(imports & (1u << id)))
         fail("unbound import", pc);
-    static const u8 arity[] = {1, 5, 5, 1, 1, 0, 1, 7, 4, 1, 1, 2, 6, 8, 0, 0, 0, 0, 2};
+    static const u8 arity[] = {1, 5, 5, 1, 1, 0, 1, 7, 4, 1, 1, 2,
+                               6, 8, 0, 0, 0, 0, 2, 1, 0, 2, 1, 1};
     _Static_assert(sizeof arity == ApiCount, "missing API arity");
     u64 a[8] = {0}, sp = reg[4];
     if (arm) {
@@ -72,12 +71,20 @@ static void gateway(void) {
         for (unsigned i = 0; i < arity[id]; i++)
             a[i] = i < 4 ? reg[ids[i]] : load(sp + 8 * (i + 1), 8);
     }
-    if (id >= 12)
+    if (id == 3) {
+        exit_process(a[0]);
+        return;
+    }
+    last_error = load(TEB + 0x68, 4);
+    if (id >= 19)
+        reg[0] = thread_api(id, a[0], a[1]);
+    else if (id >= 12)
         reg[0] = language_api(id, a);
     else if (id == 7)
         reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     else
         reg[0] = invoke(id, a[0], a[1], a[2], a[3], a[4]);
+    save(TEB + 0x68, 4, last_error);
     if (arm)
         pc = reg[30];
     else {

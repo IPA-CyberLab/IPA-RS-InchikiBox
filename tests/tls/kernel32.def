@@ -1,0 +1,10 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetModuleHandleW
+TlsAlloc
+TlsSetValue
+TlsGetValue
+TlsFree
+GetLastError
+SetLastError

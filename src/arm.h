@@ -57,6 +57,8 @@ static void step_arm(void) {
         if (post)
             reg[n] += sext(op >> 12, 9);
         return;
+    } else if ((op & 0xffe0fc00) == 0xf8607800) {
+        result = load(reg[n] + (b << 3), 8);
     } else if ((op & 0xffe00c00) == 0xf8000c00) {
         if (n == d && n != 31)
             fail("A64 writeback overlap", op);
@@ -64,8 +66,11 @@ static void step_arm(void) {
         save(addr, 8, zr(d));
         reg[n] = addr;
         return;
-    } else if ((op & 0x7f800000) == 0x29000000) {
-        u64 addr = reg[n] + w * sext(op >> 15, 7);
+    } else if ((op & 0x7e000000) == 0x28000000 && (op & 0x01800000)) {
+        unsigned mode = (op >> 23) & 3;
+        if (mode != 2 && n != 31 && (n == d || n == t))
+            fail("A64 pair writeback overlap", op);
+        u64 next = reg[n] + w * sext(op >> 15, 7), addr = mode == 1 ? reg[n] : next;
         if (op & (1 << 22)) {
             if (d == t)
                 fail("A64 pair register overlap", op);
@@ -79,6 +84,8 @@ static void step_arm(void) {
             save(addr, w, zr(d));
             save(addr + w, w, zr(t));
         }
+        if (mode != 2)
+            reg[n] = next;
         return;
     } else if ((op & 0x1f800000) == 0x11000000 || (op & 0x1fe0fc00) == 0x0b000000 ||
                (op & 0x9fe0fc00) == 0x8b204000) {

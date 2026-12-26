@@ -44,6 +44,9 @@ static void push(u64 x) {
 }
 static void step_x64(void) {
     unsigned op = fetch(1), rex = 0;
+    int gs = op == 0x65;
+    if (gs)
+        op = fetch(1);
     int word = op == 0x66;
     if (word)
         op = fetch(1);
@@ -52,6 +55,8 @@ static void step_x64(void) {
         op = fetch(1);
     }
     unsigned w = (rex & 8) ? 8 : 4, id = (op & 7) + (rex & 1) * 8;
+    if (gs && op != 0x8b && op != 0x89)
+        fail("unsupported x64 GS operation", op);
     if (word && (rex & 8 || (op != 0x3d && op != 0x81 && op != 0x83)))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
@@ -129,6 +134,11 @@ static void step_x64(void) {
     }
     unsigned byte = fetch(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
     Operand dst = modrm(byte, rex);
+    if (gs) {
+        if (!dst.memory)
+            fail("unsupported GS register form", op);
+        dst.addr += TEB;
+    }
     if (word && ext != 7)
         fail("unsupported x64 word operation", op);
     if (op == 0x157 || op == 0x111) {
