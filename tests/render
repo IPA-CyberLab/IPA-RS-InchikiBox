@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+(cd fonts && sha256sum -c SHA256SUMS)
+(cd tests/text && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+cleanup() {
+    for f in frames final bad err; do
+        if [[ -f $tmp/$f ]]; then unlink "$tmp/$f"; fi
+    done
+    rmdir "$tmp"
+}
+trap cleanup EXIT
+size=92174
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    build/inchiki --font fonts/IB16.ibf --desktop "tests/text/$arch.exe" \
+        "tests/text/$other.exe" >"$tmp/frames"
+    [[ $(stat -c%s "$tmp/frames") == "$((2*size))" ]]
+    tail -c "$size" "$tmp/frames" >"$tmp/final"
+    echo "e7f9e1178994a7d10a25c6ca2872dcbc3b4005dd0f9958cc9f5d5f81d01359bd  $tmp/final" | sha256sum -c
+    # Check the top left of the opaque text field and the top stroke of 日.
+    for x in 56 216; do
+        [[ $(od -An -tx1 -j"$((14+3*(320*40+x)))" -N3 "$tmp/final" | tr -d ' \n') == 35507a ]]
+        [[ $(od -An -tx1 -j"$((14+3*(320*41+x+2)))" -N3 "$tmp/final" | tr -d ' \n') == f9fcff ]]
+    done
+done
+reject() {
+    local reason=$1 rc=0
+    shift
+    build/inchiki "$@" tests/text/aarch64.exe 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 ]]
+    grep -q "$reason" "$tmp/err"
+}
+reject 'needs --font'
+head -c 64 fonts/IB16.ibf >"$tmp/bad"
+reject 'IBF1 header' --font "$tmp/bad"
+cp fonts/IB16.ibf "$tmp/bad"
+printf '\377\377' | dd of="$tmp/bad" bs=1 seek=12 conv=notrunc status=none
+reject 'IBF1 record' --font "$tmp/bad"

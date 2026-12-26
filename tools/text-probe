@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/text
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32 gdi32; do
+        folder=gui
+        if [[ $dll == gdi32 ]]; then folder=text; fi
+        llvm-dlltool -m "$m" -d "tests/$folder/$dll.def" -l "build/text/$arch-$dll.lib"
+    done
+    out=build/text/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -DLABEL -ffreestanding -nostdinc -fno-stack-protector -c tests/gui/window.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" build/text/"$arch"-*.lib
+done
+(cd build/text && sha256sum *.exe >SHA256SUMS)
+cmp tests/text/SHA256SUMS build/text/SHA256SUMS

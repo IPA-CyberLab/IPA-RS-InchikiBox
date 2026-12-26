@@ -8,11 +8,12 @@ layout=build/oci
 mkdir -p build
 tmp=$(mktemp -d build/stage.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/root/pe" "$tmp/oci/blobs/sha256"
+mkdir -p "$tmp/root/pe" "$tmp/root/fonts" "$tmp/oci/blobs/sha256"
 blobs=$tmp/oci/blobs/sha256
 install -m644 LICENSE "$tmp/root/LICENSE"
 install -m644 THIRD_PARTY_NOTICES "$tmp/root/THIRD_PARTY_NOTICES"
-chmod 755 "$tmp/root" "$tmp/root/pe"
+install -m644 fonts/IB16.ibf fonts/OFL.txt "$tmp/root/fonts/"
+chmod 755 "$tmp/root" "$tmp/root/pe" "$tmp/root/fonts"
 printf '{"imageLayoutVersion":"1.0.0"}' >"$tmp/oci/oci-layout"
 printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[' >"$tmp/oci/index.json"
 blob() {
@@ -31,7 +32,7 @@ for arch in amd64 arm64; do
     tools/audit "build/inchiki-$target" "build/seat-$target"
     install -m755 "build/inchiki-$target" "$tmp/root/inchiki"
     install -m755 "build/seat-$target" "$tmp/root/seat"
-    tar --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$tmp/layer" -C "$tmp/root" LICENSE THIRD_PARTY_NOTICES inchiki seat pe
+    tar --format=ustar --owner=0 --group=0 --mtime=@0 -cf "$tmp/layer" -C "$tmp/root" LICENSE THIRD_PARTY_NOTICES inchiki seat fonts pe
     blob "$tmp/layer"; layer=$hash; length=$bytes
     cat >"$tmp/config" <<JSON
 {"architecture":"$arch","os":"linux","config":{"User":"65532:65532","Entrypoint":["/inchiki"],"WorkingDir":"/"},"rootfs":{"type":"layers","diff_ids":["sha256:$layer"]}}

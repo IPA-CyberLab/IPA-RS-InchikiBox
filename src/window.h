@@ -24,7 +24,7 @@ static struct {
     u64 proc, instance, hwnd;
     u16 name[64], title[64];
     int shown, dc, brush, destroying;
-    u32 color;
+    u32 color, foreground, background, mode;
 } window;
 static void instruction(void);
 static u64 call_window(u32 message, u64 wp, u64 lp) {
@@ -165,6 +165,56 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (!window.hwnd || load(a[0], 8) != window.hwnd)
             return error(1400);
         return call_window(load(a[0] + 8, 4), load(a[0] + 16, 8), load(a[0] + 24, 8));
+    case ApiTextOutW:
+    case ApiGetTextExtentPoint32W: {
+        int output = id == ApiTextOutW;
+        if (!window.dc || a[0] != DC)
+            return error(InvalidHandle);
+        u32 n = a[output ? 4 : 2];
+        if (n > TextUnits)
+            return error(87);
+        Message m = {.op = output ? PaintText : MeasureText,
+                     .a = a[1],
+                     .b = a[2],
+                     .c = window.foreground,
+                     .value = window.background | ((u64)window.mode << 32),
+                     .n = 2 * n};
+        if (m.n)
+            memcpy(m.data, access_at(a[output ? 3 : 1], m.n, R), m.n);
+        u64 v = rpc(&m);
+        if (output)
+            return v;
+        save(a[3], 8, v);
+        return 1;
+    }
+    case ApiSetBkMode:
+    case ApiGetBkMode: {
+        if (!window.dc || a[0] != DC)
+            return 0;
+        unsigned old = window.mode;
+        if (id == ApiSetBkMode) {
+            if ((u32)a[1] != 1 && (u32)a[1] != 2)
+                return 0;
+            window.mode = a[1];
+        }
+        return old;
+    }
+    case ApiSetBkColor:
+    case ApiSetTextColor:
+    case ApiGetTextColor:
+    case ApiGetBkColor: {
+        if (!window.dc || a[0] != DC)
+            return 0xffffffffu;
+        u32 *color = (id == ApiSetTextColor || id == ApiGetTextColor) ? &window.foreground
+                                                                      : &window.background;
+        u32 old = *color;
+        if (id == ApiSetTextColor || id == ApiSetBkColor) {
+            if ((u32)a[1] > 0xffffff)
+                fail("unsupported palette color", a[1]);
+            *color = a[1];
+        }
+        return old;
+    }
     case ApiCreateSolidBrush:
         if (window.brush)
             fail("brush quota", a[0]);
@@ -244,6 +294,9 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (window.dc)
             fail("DC quota", a[0]);
         window.dc = 1;
+        window.foreground = 0;
+        window.background = 0xffffff;
+        window.mode = 2;
         return DC;
     case ApiReleaseDC: {
         if (!window.dc || a[1] != DC)

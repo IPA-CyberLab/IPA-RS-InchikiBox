@@ -2,10 +2,15 @@
 enum { Width = 160, Height = 96, QueueLength = 64 };
 static int desktop;
 static u8 screen[Height][Clients * Width][3];
+#include "bitmap.h"
 static u8 visible[Height][Clients * Width][3];
 static u8 keys[Clients][QueueLength];
 static unsigned key_head[Clients], key_count[Clients];
 static void draw(unsigned owner, Message *msg) {
+    if (msg->op == PaintText || msg->op == MeasureText) {
+        draw_string(owner, msg);
+        return;
+    }
     if (msg->op == Present) {
         if (desktop) {
             // Do not publish a partially painted peer when this window

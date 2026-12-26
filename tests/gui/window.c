@@ -42,6 +42,16 @@ API int FillRect(H, const Rect *, H);
 API H CreateSolidBrush(U);
 API int DeleteObject(H);
 API U GetPixel(H, int, int);
+#ifdef LABEL
+API U SetTextColor(H, U);
+API U SetBkColor(H, U);
+API U GetTextColor(H);
+API U GetBkColor(H);
+API int SetBkMode(H, int);
+API int GetBkMode(H);
+API int TextOutW(H, int, int, const W *, int);
+API int GetTextExtentPoint32W(H, const W *, int, int *);
+#endif
 #define CHECK(x, code)                                                                             \
     do {                                                                                           \
         if (!(x))                                                                                  \
@@ -82,6 +92,18 @@ static Word procedure(H w, U m, Word key, Word detail) {
         paint(dc, &mark, 0xcbb12a);
         paint(dc, &cursor, key == 65 ? 0x437aff : 0xcbb12a);
         CHECK(GetPixel(dc, 20, 20) == 0xe5dbcb, 24);
+#ifdef LABEL
+        int extent[2];
+        CHECK(GetTextExtentPoint32W(dc, L"日本語", 3, extent) && extent[0] > 0 && extent[1] > 0,
+              27);
+        CHECK(SetTextColor(dc, 0xfffcf9) != 0xffffffffu && GetTextColor(dc) == 0xfffcf9, 28);
+        CHECK(SetBkColor(dc, 0x7a5035) != 0xffffffffu && GetBkColor(dc) == 0x7a5035, 29);
+        CHECK(SetBkMode(dc, 2) && GetBkMode(dc) == 2, 30);
+        CHECK(TextOutW(dc, 56, 40, L"日本語", 3), 31);
+        CHECK(SetBkMode(dc, 1) == 2 && GetBkMode(dc) == 1, 32);
+        CHECK(TextOutW(dc, 44, 4, L"あいうABC", 6), 33);
+        CHECK(TextOutW(dc, -8, 86, L"漢字", 2), 34);
+#endif
         CHECK(ReleaseDC(w, dc), 25);
 #ifndef INTERACTIVE
         CHECK(DestroyWindow(w), 26);

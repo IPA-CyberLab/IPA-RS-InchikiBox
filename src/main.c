@@ -40,26 +40,27 @@ static u8 *reserve(u64 n) {
 static void read_blob(Blob *blob, Module *module, long path) {
     long fd = call(OpenAt, -100, path, 0x800); // O_NONBLOCK until regular file checked
     if (fd < 3)
-        fail("open PE", -fd);
+        fail(module ? "open PE" : "open font", -fd);
     u8 stat[256];
     if (call(StatFd, fd, stat, 0) || (stat[Audit == 0xc000003e ? 25 : 17] & 0xf0) != 0x80)
-        fail("need regular PE file", fd);
+        fail(module ? "need regular PE file" : "need regular font file", fd);
     u64 length = decode(stat + 48, 8);
     if (length > Capacity)
-        fail("PE too large", length);
+        fail(module ? "PE too large" : "font too large", length);
     blob->data = reserve(length + 1);
-    module->bytes = reserve(Capacity);
+    if (module)
+        module->bytes = reserve(Capacity);
     while (blob->used < length + 1) {
         long n = transfer(Read, fd, blob->data + blob->used, length + 1 - blob->used);
         if (n < 0)
-            fail("read PE", -n);
+            fail(module ? "read PE" : "read font", -n);
         if (!n)
             break;
         blob->used += n;
     }
     call(Close, fd, 0, 0);
     if (blob->used != length)
-        fail("PE changed size while reading", blob->used);
+        fail("file changed size while reading", blob->used);
 }
 static int same_option(const char *a, const char *b) {
     while (*a && *a == *b) {
@@ -69,19 +70,29 @@ static int same_option(const char *a, const char *b) {
     return *a == *b;
 }
 void boot(long *args) {
-    desktop = args[0] == 4 && same_option((char *)args[2], "--desktop");
-    int pair = desktop || (args[0] == 4 && same_option((char *)args[2], "--session"));
-    if (!pair && args[0] != 2 && args[0] != 3)
-        fail("usage: inchiki program.exe [library.dll] | --session a.exe b.exe | --desktop a.exe "
-             "b.exe",
+    long count = args[0] - 1;
+    long *files = args + 2;
+    if (count >= 3 && same_option((char *)files[0], "--font")) {
+        Blob font = {0};
+        read_blob(&font, 0, files[1]);
+        font_data = font.data;
+        font_length = font.used;
+        count -= 2;
+        files += 2;
+    }
+    desktop = count == 3 && same_option((char *)files[0], "--desktop");
+    int pair = desktop || (count == 3 && same_option((char *)files[0], "--session"));
+    if (!pair && count != 1 && count != 2)
+        fail("usage: inchiki [--font font.ibf] program.exe [library.dll] | --session a.exe b.exe | "
+             "--desktop a.exe b.exe",
              0);
-    read_blob(&program, &exe, args[pair ? 3 : 2]);
-    if (pair || args[0] == 3)
-        read_blob(&dependency, &library, args[pair ? 4 : 3]);
+    read_blob(&program, &exe, files[pair ? 1 : 0]);
+    if (pair || count == 2)
+        read_blob(&dependency, &library, files[pair ? 2 : 1]);
     unsigned slot = isolate(pair ? 2 : 1);
     if (slot)
         exe.bytes = library.bytes;
-    if (args[0] == 3)
+    if (count == 2)
         load_pe(&dependency, 1);
     load_pe(slot ? &dependency : &program, 0);
     prepare_thread();

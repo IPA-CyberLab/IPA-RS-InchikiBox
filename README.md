@@ -87,3 +87,14 @@ rmdir "$dir"
 制御ソケットは Linux のローカル用です。接続は同時に 1 個まで。異なる顧客の認証、資源分離、遠隔プロトコルの暗号化は提供しません。ネットワークへ直接公開しないでください。
 
 [クリップボード試験](tests/clip) は `tests/shared` で両方向を確認できます。Windows では試験用のデスクトップの**クリップボードを消去**します。使い捨ての比較機に限り、`./tests/reference.ps1 -DisposableClipboard` を使ってください。通常の参照試験はクリップボードを変更しません。
+
+### 日本語の描画
+
+```bash
+tools/host
+tests/render
+build/inchiki --font fonts/IB16.ibf --desktop tests/text/x86_64.exe tests/text/aarch64.exe |
+    tail -c 92174 >build/japanese.ppm
+```
+
+[IB16](fonts/IB16.ibf) は SIL OFL 1.1 の派生フォントです。配布時は [原文](fonts/OFL.txt) を保持してください。Windows のフォントを用意する必要はありません。

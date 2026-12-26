@@ -6,8 +6,8 @@
 |---|---|---|
 | 本体、試験C、定義ファイル、スクリプト | リポジトリの各コミット、独自実装 | MIT。再配布にLICENSEを含める |
 | Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall | 外部ランタイムライブラリ依存0。後述の文字表を内蔵。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
-| テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、[ファイル](../tests/file)、[セッション](../tests/session)、[日本語](../tests/nls)、[TLS](../tests/tls)、[GUI](../tests/gui)、[メモリ](../tests/alloc)、[クリップボード](../tests/clip)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32・USER32・GDI32のコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
-| OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示と空のマウント先。両CPUでPEは外部の共通成果物 |
+| テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、[ファイル](../tests/file)、[セッション](../tests/session)、[日本語](../tests/nls)、[TLS](../tests/tls)、[GUI](../tests/gui)、[メモリ](../tests/alloc)、[クリップボード](../tests/clip)、[日本語描画](../tests/text)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32・USER32・GDI32のコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
+| OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示、IB16 と OFL 原文、空のマウント先。両CPUでPEは外部の共通成果物 |
 | ホスト | Linux 4.19.0-gvisor、CI 7.0.0-1018-aws / 7.0.0-1020-azure | ホストのユーザー空間境界を利用。Linux本体、gVisorやカーネルコードを配布しない |
 | 顧客配布 | なし | リモートクライアントや顧客のアプリ・ドライバーを配布する段階で個別監査 |
 
@@ -33,3 +33,11 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 原表のSHA-256は `341dcde7e8b984e9c7bbf5ed75c8da7c6087d47083a1a2b3ed558bfd5bef9468`。公開標準サイト上の同名ファイルとの一致を確認した。再生成は上記版の2ファイルを引数に `tools/jis-source index-jis0208.txt /path/to/whatwg/LICENSE` を使う。原文と原表のハッシュを検証してから順引きと逆引き配列を生成する。CIではネットワークから再取得せず、レビュー済み生成物と許諾文を検査する。
 
 表示仲介と端末表示の seat は同じ自作 C と監査済みビルド専用ツールを使用。外部ランタイム・フォント・端末ライブラリなし。サーバー用の両 OCI に含める。端末ソフトや認証用の遠隔接続サービスはホスト管理側の環境で、本体には含めない。
+
+## 2026-12-26 日本語ビットマップフォント
+
+フォントの由来は Fontworks の [DotGothic16 Regular 1.101](https://github.com/fontworks-fonts/DotGothic16/tree/14517183ab2f75e8bccafc5a0bff6685d268c687) である。同じコミットの [ライセンス原文](https://github.com/fontworks-fonts/DotGothic16/blob/14517183ab2f75e8bccafc5a0bff6685d268c687/OFL.txt)、[配布元の説明](https://github.com/fontworks-fonts/DotGothic16/blob/14517183ab2f75e8bccafc5a0bff6685d268c687/README-JP.md)、[TTF](https://github.com/fontworks-fonts/DotGothic16/blob/14517183ab2f75e8bccafc5a0bff6685d268c687/fonts/ttf/DotGothic16-Regular.ttf) の Git オブジェクト ID、内部版・権利表示・テーブルを採用前に照合した。TTF の SHA-256 は `155da8f318553c11d9dffc2affbc7c2114c6a46f9740bcf639ed5568af92be71`。上流には Glyphs のソースと生成手順がある。上流のツール、スクリプト、TTF、ドキュメントは同梱しない。
+
+自作の [変換器](../tools/font.c) が公開 TTF の輪郭とマッピングを読み、別名 IB16 の文字コード、幅、単色ビットマップを生成する。対象版の 9,362 グリフはヒント命令の最大長 0 で fpgm と prep を持たない。文字のプログラム、外部の生成ツールやそのコード片を取り込まない。変換器は ELF と同じ監査済み LLVM と自作 C のみを使う。再現時は上記版の原ファイルを用意し、`tools/font-pack /path/to/DotGothic16-Regular.ttf` で入力ハッシュ、生成後の全バイト一致を確認する。通常のビルドに原ファイルは不要。
+
+[SIL OFL 1.1 第 1〜5 条](https://openfontlicense.org/open-font-license-official-text/) により単体販売を禁じ、別ソフトとの同梱と派生フォントの再配布を認める。別名の派生フォント [IB16.ibf](../fonts/IB16.ibf) は **SIL OFL 1.1** のまま配布する。本体は MIT。予約名や著作者名を派生物の名称・宣伝に使用しない。フォントは静的・動的リンクなしの独立した任意データで、実行には明示した場合だけ読み込む。両 CPU のサーバー向け配布物に [著作権表示と原文](../fonts/OFL.txt) を同梱。[二つのハッシュ](../fonts/SHA256SUMS) を固定し、元の改行・空白も維持した。試験 PE と表示クライアントにフォントを埋め込まない。純正 Windows フォントとの描画一致は保証しない。

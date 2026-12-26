@@ -1,3 +1,5 @@
 *.exe binary
 *.dll binary
 *.tsv text eol=lf whitespace=-blank-at-eol
+*.ibf binary
+fonts/OFL.txt -text whitespace=-trailing-space

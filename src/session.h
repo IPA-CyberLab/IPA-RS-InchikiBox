@@ -30,6 +30,8 @@ enum {
     ClipWindowGone,
     ClipDelivered,
     Rectangle,
+    PaintText,
+    MeasureText,
     Pixel,
     Present,
     Key,

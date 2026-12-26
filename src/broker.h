@@ -28,10 +28,10 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
-    int payload =
-        reply ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead)
-              : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-                 m->op == ClipPut || m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
+    int payload = reply ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead)
+                        : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+                           m->op == PaintText || m->op == MeasureText || m->op == ClipPut ||
+                           m->op == WriteDisk || m->op == OpenDisk || m->op == OpenEvent);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -194,6 +194,7 @@ static _Noreturn void broker(void) {
         call(Close, channels[i].reply[0], 0, 0);
     }
     restrict_syscalls();
+    validate_font();
     for (unsigned i = 0; i < clients; i++)
         if (!exact(Write, channels[i].reply[1], "!", 1))
             quit(255);

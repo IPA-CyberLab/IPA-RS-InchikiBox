@@ -14,8 +14,9 @@ static long start(char **args, int *keys, int *pixels) {
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
         char *argv[] = {args[0], "--desktop", args[1], args[2], 0};
+        char *with_font[] = {args[0], "--font", args[3], "--desktop", args[1], args[2], 0};
         char *env[] = {0};
-        call(Exec, argv[0], argv, env);
+        call(Exec, argv[0], args[3] ? with_font : argv, env);
         die("exec desktop");
     }
     call(Close, in[0], 0, 0);
@@ -202,11 +203,12 @@ static _Noreturn void viewer(int fd, int ascii, int once) {
 }
 void boot(long *a) {
     char **argv = (char **)(a + 1);
-    int serve = a[0] == 6 && equal(argv[1], "serve");
+    int serve = (a[0] == 6 || a[0] == 7) && equal(argv[1], "serve");
     int ascii = a[0] == 3 && equal(argv[1], "terminal");
     int once = a[0] == 3 && equal(argv[1], "snapshot");
     if (!serve && !ascii && !once && !(a[0] == 3 && equal(argv[1], "attach")))
-        die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe | seat terminal|snapshot|attach "
+        die("usage: seat serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] | seat "
+            "terminal|snapshot|attach "
             "DIR");
     if (call(Prctl, 38, 1, 0) || call(Umask, 077, 0, 0) < 0)
         die("no_new_privs or umask");

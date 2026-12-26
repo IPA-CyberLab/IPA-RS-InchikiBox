@@ -1,0 +1,13 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateSolidBrush
+DeleteObject
+GetPixel
+SetTextColor
+SetBkColor
+GetTextColor
+GetBkColor
+SetBkMode
+GetBkMode
+TextOutW
+GetTextExtentPoint32W

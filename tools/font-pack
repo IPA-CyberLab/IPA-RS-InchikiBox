@@ -1,0 +1,19 @@
+#!/bin/bash
+# Original build-only rasterizer. Require the exact reviewed, non-hinted font.
+set -euo pipefail
+[[ $# == 1 ]] || { echo "usage: tools/font-pack /path/to/DotGothic16-Regular.ttf" >&2;exit 1; }
+tools/toolchain
+mkdir -p build
+dir=$(mktemp -d build/font.XXXXXX)
+trap 'for f in "$dir/input" "$dir/pack" "$dir/font"; do if [[ -f $f ]]; then unlink "$f"; fi; done; rmdir "$dir"' EXIT
+cp -- "$1" "$dir/input"
+echo "155da8f318553c11d9dffc2affbc7c2114c6a46f9740bcf639ed5568af92be71  $dir/input" | sha256sum -c
+echo "b6630c61ea078cacd7fabe37d14ffe557a0b45b06683374a9aa9e24262993e33  fonts/OFL.txt" | sha256sum -c
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld tools/font.c -o "$dir/pack"
+tools/preflight "$dir/pack"
+tools/audit "$dir/pack"
+"$dir/pack" <"$dir/input" >"$dir/font"
+install -m644 "$dir/font" build/IB16.ibf
+install -m644 fonts/OFL.txt build/OFL.txt
+sha256sum build/IB16.ibf
+cmp fonts/IB16.ibf build/IB16.ibf

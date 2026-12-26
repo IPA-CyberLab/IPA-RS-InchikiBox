@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 tools/toolchain
-mkdir -p build
+mkdir -p build/fonts
+(cd fonts && sha256sum -c --quiet SHA256SUMS)
+install -m644 fonts/IB16.ibf fonts/OFL.txt build/fonts/
 install -m644 LICENSE THIRD_PARTY_NOTICES build/
 arch=${1:-$(uname -m)}
 case $arch in x86_64|aarch64) ;; *) exit 1;; esac
