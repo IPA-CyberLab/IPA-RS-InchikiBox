@@ -37,21 +37,6 @@ static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, 
     name_argument(&msg, path);
     return rpc(&msg);
 }
-static u64 event_api(unsigned api, u64 h, u64 b, u32 c, u64 d) {
-    Message msg = {.value = h};
-    if (api == ApiCreateEventW) {
-        if (h)
-            fail("unsupported event security attributes", h);
-        msg.op = OpenEvent;
-        msg.a = b;
-        msg.b = c;
-        name_argument(&msg, d);
-    } else {
-        msg.op = api == ApiSetEvent ? Signal : api == ApiResetEvent ? Reset : Wait;
-        msg.a = b;
-    }
-    return rpc(&msg);
-}
 static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
     if (n > FileBytes && !reading)
         return error(112);

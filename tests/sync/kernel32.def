@@ -1,0 +1,19 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetLastError
+ExitProcess
+CloseHandle
+CreateEventW
+OpenEventW
+SetEvent
+ResetEvent
+CreateMutexW
+OpenMutexW
+ReleaseMutex
+CreateSemaphoreW
+OpenSemaphoreW
+ReleaseSemaphore
+WaitForSingleObject
+WaitForMultipleObjects
+CreateThread
+Sleep

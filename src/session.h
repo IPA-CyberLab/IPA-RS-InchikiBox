@@ -7,7 +7,9 @@ enum {
     NameUnits = 64,
     OpenCount = 64,
     FirstFile = 16,
-    EventCount = 16,
+    SyncCount = 32,
+    ThreadLimit = 8,
+    WaitLimit = 64,
     Input = 1,
     Output,
     ErrorOutput,
@@ -42,9 +44,17 @@ enum {
     MoveDisk,
     CopyDisk,
     OpenEvent,
+    OpenMutex,
+    OpenSemaphore,
+    FindEvent,
+    FindMutex,
+    FindSemaphore,
     Signal,
     Reset,
-    Wait,
+    UnlockMutex,
+    PostSemaphore,
+    RetireThread,
+    BeginWait,
     ClipOpen,
     ClipClose,
     ClipEmpty,
@@ -87,12 +97,12 @@ typedef struct {
 } MemoryFile;
 typedef struct {
     Name name;
-    unsigned refs;
-    int manual, signaled;
-} Event;
+    unsigned refs, kind, manual, signaled, maximum;
+    unsigned holder, depth, abandoned;
+} SyncObject;
 typedef struct {
     MemoryFile *file;
-    Event *event;
+    SyncObject *sync;
     u64 cursor;
     u32 rights, share;
 } Handle;
@@ -100,9 +110,7 @@ static MemoryFile files[FileCount];
 static int state_dirty;
 static unsigned file_count, opens[Clients];
 static Handle handles[Clients][OpenCount];
-static Event events[EventCount];
-static Event *waiting[Clients];
-static u64 deadline[Clients];
+static SyncObject objects[SyncCount];
 
 static int same_name(const Name *a, const Name *b) {
     for (unsigned i = 0; i < NameUnits; i++) {
@@ -152,22 +160,24 @@ static Handle *lookup(unsigned owner, u64 h) {
     if (h < FirstFile || h % 4 || (h - FirstFile) / 4 >= opens[owner])
         return 0;
     Handle *o = &handles[owner][(h - FirstFile) / 4];
-    return o->file || o->event ? o : 0;
+    return o->file || o->sync ? o : 0;
 }
 #include "disk.h"
+#include "sync.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
-    if (o->event)
-        o->event->refs--;
+    if (o->sync)
+        o->sync->refs--;
     o->file = 0;
-    o->event = 0;
+    o->sync = 0;
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
 }
 static void release_all(unsigned owner) {
     registry_release(owner);
     clip_release(owner);
-    waiting[owner] = 0;
+    for (unsigned i = 0; i < ThreadLimit; i++)
+        retire_thread(owner, i);
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
@@ -214,26 +224,6 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     o->share = share;
     return 0;
 }
-static u32 open_event(Handle *o, Name *name, Message *msg) {
-    Event *free = 0;
-    for (unsigned i = 0; i < EventCount; i++) {
-        Event *e = &events[i];
-        if (!e->refs)
-            free = e;
-        else if (msg->n && same_name(name, &e->name)) {
-            e->refs++;
-            o->event = e;
-            msg->error = 183;
-            return 0;
-        }
-    }
-    if (!free)
-        return 8;
-    *free = (Event){*name, 1, !!msg->a, !!msg->b};
-    o->event = free;
-    msg->error = 0;
-    return 0;
-}
 static void object_open(unsigned owner, Message *msg) {
     Name name = {0};
     int disk = msg->op == OpenDisk;
@@ -245,7 +235,7 @@ static void object_open(unsigned owner, Message *msg) {
         err = 4;
     else {
         Handle *o = &handles[owner][opens[owner]];
-        err = disk ? open_disk(o, &name, msg) : open_event(o, &name, msg);
+        err = disk ? open_disk(o, &name, msg) : open_sync(owner, o, &name, msg);
     }
     if (err)
         msg->error = err;
@@ -290,41 +280,37 @@ static void disk_io(Handle *o, Message *msg) {
     msg->n = n;
     msg->value = 1;
 }
-static int consume(Event *e) {
-    if (!e->signaled)
-        return 0;
-    if (!e->manual)
-        e->signaled = 0;
-    return 1;
-}
-// Returns zero only when reply delivery is deferred to the broker wait loop.
-static int object_request(unsigned owner, Message *msg, u64 now) {
+static void object_request(unsigned owner, Message *msg) {
     if (msg->op >= CreateKey && msg->op <= FlushKey) {
         msg->value = registry_operation(owner, msg);
-        return 1;
+        return;
     }
     if (msg->op >= ClipOpen && msg->op <= ClipWindowGone) {
         u32 status = clip_request(owner, msg);
         if (status)
             msg->error = status;
-        return 1;
+        return;
     }
-    if (msg->op == OpenDisk || msg->op == OpenEvent) {
+    if (msg->op == OpenDisk || (msg->op >= OpenEvent && msg->op <= FindSemaphore)) {
         object_open(owner, msg);
-        return 1;
+        return;
     }
     if (msg->op >= AttributesDisk && msg->op <= CopyDisk) {
         disk_names(msg);
-        return 1;
+        return;
+    }
+    if (msg->op == BeginWait || msg->op == RetireThread) {
+        sync_control(owner, msg);
+        return;
     }
     Handle *o = lookup(owner, msg->value);
     if (msg->op >= SeekDisk && msg->op <= TypeDisk) {
         disk_position(o, msg);
-        return 1;
+        return;
     }
     if (msg->op == ReadDisk || msg->op == WriteDisk) {
         disk_io(o, msg);
-        return 1;
+        return;
     }
     msg->value = 0;
     msg->n = 0;
@@ -338,23 +324,7 @@ static int object_request(unsigned owner, Message *msg, u64 now) {
     } else if (o && msg->op == CloseObject) {
         release(o);
         msg->value = 1;
-    } else if (!o || !o->event) {
-        msg->error = 6;
-        if (msg->op == Wait)
-            msg->value = 0xffffffffu;
-    } else if (msg->op == Wait) {
-        if (!consume(o->event)) {
-            if (!msg->a)
-                msg->value = 258;
-            else {
-                waiting[owner] = o->event;
-                deadline[owner] = msg->a == 0xffffffffu ? ~0ul : now + msg->a * 1000000ul;
-                return 0;
-            }
-        }
     } else {
-        o->event->signaled = msg->op == Signal;
-        msg->value = 1;
+        sync_change(owner, o, msg);
     }
-    return 1;
 }

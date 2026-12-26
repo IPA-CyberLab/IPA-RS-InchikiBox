@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered','dll','modules') {
+foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','origin','veh','ordered','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','origin','veh','ordered') {
+    if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','ownership','origin','veh','ordered') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -47,6 +47,33 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'ownership') {
+            $pair = @()
+            try {
+                foreach ($slot in 1..2) {
+                    $p = [Diagnostics.Process]::new()
+                    $p.StartInfo.FileName = $path
+                    $p.StartInfo.UseShellExecute = $false
+                    $p.StartInfo.RedirectStandardOutput = $true
+                    if (!$p.Start()) { throw "ownership start $slot" }
+                    $pair += $p
+                }
+                $trace = ''
+                foreach ($p in $pair) {
+                    if (!$p.WaitForExit(7000)) { throw 'ownership timeout' }
+                    if ($p.ExitCode -ne 0) { throw "ownership step $($p.ExitCode)" }
+                    $trace += $p.StandardOutput.ReadToEnd()
+                }
+                if ($trace -cnotin 'AB','BA') { throw "ownership roles $trace" }
+                Write-Host "$guest ownership $hash roles=$trace exit=0"
+            } finally {
+                foreach ($p in $pair) {
+                    if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+                    $p.Dispose()
+                }
+            }
+            continue
         }
         if ($opt -eq 'origin') {
             $p = [Diagnostics.Process]::new()
@@ -88,7 +115,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','tls','gui','alloc','te
             }
             continue
         }
-        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','veh','ordered') {
+        if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads','unwind','pump','sync','veh','ordered') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
             if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'probe timeout' }
             $expected = if ($opt -eq "veh") { 2 } else { 0 }

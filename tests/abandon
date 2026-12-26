@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+(cd tests/ownership && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+printf AB >"$tmp/expected"
+pids=()
+for left in x86_64 aarch64; do
+    for right in x86_64 aarch64; do
+        # Each broker must see its own objects even with identical names.
+        timeout 10 build/inchiki --session "tests/ownership/$left.exe" "tests/ownership/$right.exe" >"$tmp/$left-$right" &
+        pids+=("$!")
+    done
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+for trace in "$tmp"/{x86_64,aarch64}-{x86_64,aarch64}; do cmp "$tmp/expected" "$trace"; done
+echo 'simultaneous wait sets and process abandonment across four guest pairs passed'

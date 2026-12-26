@@ -147,11 +147,15 @@ static void next_startup_call(void) {
     case 2:
         setup_call(t->start, t->parameter, t->second, THREAD_RETURN);
         return;
-    case 3:
+    case 3: {
+        Message retired = {.op = RetireThread, .a = running};
+        if (rpc(&retired))
+            fail("thread retirement", running);
         t->state = Terminated;
         thread_memory &= ~(1u << running);
         yield_thread = 1;
         return;
+    }
     default:
         fail("TLS reason", notification_reason);
     }

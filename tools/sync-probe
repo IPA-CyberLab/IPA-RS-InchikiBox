@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/sync
+for arch in x86_64 aarch64; do
+    out=build/sync/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/sync/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/sync/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/sync && sha256sum *.exe >SHA256SUMS)
+cmp tests/sync/SHA256SUMS build/sync/SHA256SUMS

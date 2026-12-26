@@ -17,6 +17,7 @@
 #include "pe.h"
 #include "modules.h"
 #include "thread.h"
+#include "syncapi.h"
 #include "arm.h"
 #include "x64.h"
 #include "window.h"

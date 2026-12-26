@@ -1,6 +1,5 @@
 #include "session.h"
 #include "encoding.h"
-enum { ThreadLimit = 8 };
 typedef struct {
     int request[2], reply[2];
     long pid;
@@ -33,14 +32,15 @@ static int packet(int op, int fd, Message *m, int reply) {
         return 0;
     int payload =
         reply
-            ? (m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
-               m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            ? (m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
+               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
             : (m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
                m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
                m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
                (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
                m->op == MeasureText || m->op == ClipPut || m->op == WriteDisk ||
-               m->op == OpenDisk || m->op == OpenEvent);
+               m->op == OpenDisk || (m->op >= OpenEvent && m->op <= FindSemaphore) ||
+               m->op == BeginWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -155,7 +155,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
     Message *m = &channel->pending;
     u64 now = monotonic();
-    u32 awake = 0, timeouts = 0, invalid = 0;
+    u32 awake = 0;
+    u8 replies[ThreadLimit * 8] = {0};
     unsigned command = 0;
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
@@ -183,16 +184,18 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
                 awake |= 1u << (j / 16);
             continue;
         }
-        Handle *h = id ? lookup(owner, id) : 0;
-        int bad = id && (!h || !h->event);
-        int ready = id && !bad && consume(h->event);
-        if (bad || ready || now >= until) {
-            u32 bit = 1u << (j / 16);
-            awake |= bit;
-            if (bad)
-                invalid |= bit;
-            else if (!ready)
-                timeouts |= bit;
+        u32 status = WaitTimedOut, error = 0;
+        if (id) {
+            if (id - WAIT_SET_BASE >= ThreadLimit)
+                fail("invalid wait slot", id);
+            status = try_set(owner, id - WAIT_SET_BASE, &error);
+        }
+        if (status != WaitTimedOut || now >= until) {
+            if (id)
+                wait_sets[owner][id - WAIT_SET_BASE].n = 0;
+            awake |= 1u << (j / 16);
+            encode(replies + j / 2, 4, status);
+            encode(replies + j / 2 + 4, 4, error);
             continue;
         }
         if (until < *limit)
@@ -201,9 +204,9 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     if (m->a || awake) {
         m->value = awake;
         m->a = command;
-        m->b = timeouts;
-        m->c = invalid;
-        m->n = 0;
+        m->b = m->c = 0;
+        m->n /= 2;
+        memcpy(m->data, replies, m->n);
         respond(channel);
     }
 }
@@ -212,7 +215,7 @@ static void complete_notification(unsigned target) {
         return;
     Channel *sender = &channels[notification.source - 1];
     if (sender->pid && sender->pending.op == ClipEmpty) {
-        object_request(notification.source - 1, &sender->pending, 0);
+        object_request(notification.source - 1, &sender->pending);
         respond(sender);
     }
     notification.source = notification.target = notification.issued = 0;
@@ -281,13 +284,12 @@ static void handle_request(unsigned i) {
     if (desktop && (m->op == Input || m->op == Output))
         fail("desktop owns stdio", i);
     if (m->op >= OpenDisk) {
-        if (object_request(i, m, m->op == Wait ? monotonic() : 0)) {
-            if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
-                ((m->op >= DeleteDisk && m->op <= CopyDisk) && m->value) ||
-                ((m->op == CloseKey || m->op == FlushKey) && !m->value))
-                state_save();
-            respond(c);
-        }
+        object_request(i, m);
+        if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
+            ((m->op >= DeleteDisk && m->op <= CopyDisk) && m->value) ||
+            ((m->op == CloseKey || m->op == FlushKey) && !m->value))
+            state_save();
+        respond(c);
         return;
     }
     if (!m->n || m->n > Chunk)
@@ -338,15 +340,6 @@ static _Noreturn void broker(void) {
             Channel *c = &channels[i];
             if (c->pending.op == WaitBatch)
                 service_waiters(i, &limit, &input);
-            if (waiting[i]) {
-                int ready = consume(waiting[i]);
-                if (ready || deadline[i] <= monotonic()) {
-                    c->pending.value = ready ? 0 : 258;
-                    waiting[i] = 0;
-                    respond(c);
-                } else if (deadline[i] < limit)
-                    limit = deadline[i];
-            }
             if (c->pending.op == Key) {
                 if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i)) {
                     struct pollfd probe = {0, 1, 0};

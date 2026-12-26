@@ -1,0 +1,205 @@
+#include "encoding.h"
+// A wait set lives in the broker and is identified by the client pipe and
+// a thread slot. The worker cannot choose another client's identity.
+enum {
+    CanWait = 0x100000,
+    CanChange = 2,
+    WaitTimedOut = 258,
+    WaitFailed = 0xffffffffu,
+    ThreadToken = 0x80000000u
+};
+#define WAIT_SET_BASE 0xfffffffff0000000ul
+typedef struct {
+    unsigned n, all;
+    u32 handles[WaitLimit];
+} WaitSet;
+static WaitSet wait_sets[Clients][ThreadLimit];
+static unsigned terminated[Clients];
+static unsigned holder_id(unsigned owner, unsigned thread) {
+    return owner * ThreadLimit + thread + 1;
+}
+static void retire_thread(unsigned owner, unsigned thread) {
+    terminated[owner] |= 1u << thread;
+    wait_sets[owner][thread].n = 0;
+    for (unsigned i = 0; i < SyncCount; i++) {
+        SyncObject *o = objects + i;
+        if (o->refs && o->kind == OpenMutex && o->holder == holder_id(owner, thread)) {
+            o->holder = o->depth = 0;
+            o->abandoned = 1;
+        }
+    }
+}
+static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *m) {
+    int existing = m->op >= FindEvent;
+    unsigned kind = existing ? m->op - FindEvent + OpenEvent : m->op;
+    u32 mask = kind == OpenMutex ? 0x1f0001 : 0x1f0003;
+    if (m->c >= ThreadLimit)
+        return 87;
+    if (existing && (!m->n || !m->a || (m->a & ~mask)))
+        return 87;
+    if (!existing && kind == OpenSemaphore && (!m->b || m->b > 0x7fffffffu || m->a > m->b))
+        return 87;
+    SyncObject *free = 0;
+    for (unsigned i = 0; i < SyncCount; i++) {
+        SyncObject *o = objects + i;
+        if (!o->refs)
+            free = o;
+        else if (m->n && same_name(name, &o->name)) {
+            if (o->kind != kind)
+                return 6;
+            o->refs++;
+            handle->sync = o;
+            handle->rights = existing ? m->a : mask;
+            if (!existing)
+                m->error = 183;
+            return 0;
+        }
+    }
+    if (existing)
+        return 2;
+    if (!free)
+        return 8;
+    *free = (SyncObject){.name = *name, .kind = kind, .refs = 1};
+    if (kind == OpenEvent) {
+        free->manual = !!m->a;
+        free->signaled = !!m->b;
+    } else if (kind == OpenSemaphore) {
+        free->maximum = m->b;
+        free->signaled = m->a;
+    } else if (m->a) {
+        free->holder = holder_id(owner, m->c);
+        free->depth = 1;
+    }
+    handle->sync = free;
+    handle->rights = mask;
+    m->error = 0;
+    return 0;
+}
+static void sync_change(unsigned owner, Handle *h, Message *m) {
+    SyncObject *o = h ? h->sync : 0;
+    unsigned kind = m->op == UnlockMutex     ? OpenMutex
+                    : m->op == PostSemaphore ? OpenSemaphore
+                                             : OpenEvent;
+    if (!o || o->kind != kind) {
+        m->error = 6;
+        return;
+    }
+    if (m->c >= ThreadLimit) {
+        m->error = 87;
+        return;
+    }
+    if (kind != OpenMutex && !(h->rights & CanChange)) {
+        m->error = 5;
+        return;
+    }
+    if (kind == OpenMutex) {
+        if (o->holder != holder_id(owner, m->c)) {
+            m->error = 288;
+            return;
+        }
+        if (!--o->depth)
+            o->holder = 0;
+    } else if (kind == OpenSemaphore) {
+        if (!m->a || m->a > 0x7fffffffu) {
+            m->error = 87;
+            return;
+        }
+        if (m->a > o->maximum - o->signaled) {
+            m->error = 298;
+            return;
+        }
+        m->b = o->signaled;
+        o->signaled += m->a;
+    } else if (m->op == Signal || m->op == Reset) {
+        o->signaled = m->op == Signal;
+    } else {
+        m->error = 87;
+        return;
+    }
+    m->value = 1;
+}
+// Validate every handle before changing any object. In particular, an
+// unsuccessful wait-all must not consume even a single auto-reset event.
+static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
+    WaitSet *set = &wait_sets[owner][thread];
+    if (!set->n || set->n > WaitLimit) {
+        *error = 87;
+        return WaitFailed;
+    }
+    SyncObject *list[WaitLimit];
+    unsigned selected = WaitLimit, all_ready = 1, holder = holder_id(owner, thread);
+    for (unsigned i = 0; i < set->n; i++) {
+        u32 id = set->handles[i];
+        unsigned ready;
+        if (id - ThreadToken < ThreadLimit) {
+            list[i] = 0;
+            ready = terminated[owner] & (1u << (id - ThreadToken));
+        } else {
+            Handle *h = lookup(owner, id);
+            if (!h || !h->sync) {
+                *error = 6;
+                return WaitFailed;
+            }
+            if (!(h->rights & CanWait)) {
+                *error = 5;
+                return WaitFailed;
+            }
+            SyncObject *o = list[i] = h->sync;
+            ready = o->kind == OpenMutex ? (!o->holder || o->holder == holder) : o->signaled;
+        }
+        for (unsigned j = 0; j < i; j++)
+            if (id == set->handles[j] || (set->all && list[i] && list[j] == list[i])) {
+                *error = 87;
+                return WaitFailed;
+            }
+        if (ready && selected == WaitLimit)
+            selected = i;
+        if (!ready)
+            all_ready = 0;
+    }
+    if (selected == WaitLimit || (set->all && !all_ready))
+        return WaitTimedOut;
+    unsigned abandoned = 0;
+    for (unsigned i = 0; i < set->n; i++) {
+        if (!set->all && i != selected)
+            continue;
+        SyncObject *o = list[i];
+        if (!o)
+            continue;
+        if (o->kind == OpenMutex) {
+            abandoned |= o->abandoned;
+            o->abandoned = 0;
+            o->holder = holder;
+            o->depth++;
+        } else if (!o->manual)
+            o->signaled--;
+    }
+    return (abandoned ? 128 : 0) + (set->all ? 0 : selected);
+}
+static void sync_control(unsigned owner, Message *m) {
+    unsigned slot = m->a;
+    unsigned bytes = m->n;
+    m->n = 0;
+    m->value = WaitFailed;
+    if (slot >= ThreadLimit) {
+        m->error = 87;
+        return;
+    }
+    if (m->op == RetireThread) {
+        retire_thread(owner, slot);
+        m->value = 0;
+        return;
+    }
+    if (!bytes || bytes % 4 || bytes > WaitLimit * 4) {
+        m->error = 87;
+        return;
+    }
+    WaitSet *set = &wait_sets[owner][slot];
+    set->n = bytes / 4;
+    set->all = !!m->b;
+    for (unsigned i = 0; i < set->n; i++)
+        set->handles[i] = decode(m->data + 4 * i, 4);
+    m->value = try_set(owner, slot, &m->error);
+    if (m->value != WaitTimedOut || !m->c)
+        set->n = 0;
+}

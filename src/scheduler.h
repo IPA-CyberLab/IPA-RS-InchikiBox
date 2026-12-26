@@ -56,21 +56,29 @@ static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
     // Replaced in the saved context before this thread executes again.
     return 0;
 }
-static u64 wait_object(u64 handle, u32 ms) {
-    if (thread_handle_range(handle)) {
-        GuestThread *t = thread_object(handle);
-        if (!t) {
-            last_error = 6;
-            return 0xffffffffu;
-        }
-        if (t->state == Terminated)
-            return 0;
-        return ms ? block_until(0, t - threads, ms) : 258;
+static u64 wait_objects(unsigned id, const u64 *a) {
+    int many = id == ApiWaitForMultipleObjects;
+    u32 count = many ? (u32)a[0] : 1, ms = many ? (u32)a[3] : (u32)a[1];
+    if (!count || count > WaitLimit) {
+        last_error = 87;
+        return WaitFailed;
     }
-    if (thread_count == 1 || !ms)
-        return event_api(ApiWaitForSingleObject, handle, ms, 0, 0);
-    u64 first = event_api(ApiWaitForSingleObject, handle, 0, 0, 0);
-    return first == 258 ? block_until(handle, 0, ms) : first;
+    if (many)
+        access_at(a[1], count * 8, R);
+    Message m = {.op = BeginWait, .n = count * 4, .a = running, .b = many && (u32)a[2], .c = ms};
+    for (unsigned i = 0; i < count; i++) {
+        u64 h = many ? load(a[1] + 8 * i, 8) : a[0];
+        GuestThread *thread = thread_object(h);
+        if (thread)
+            h = ThreadToken + (thread - threads);
+        else if (h < FirstFile || h >= FirstFile + 4 * OpenCount || (h & 3)) {
+            last_error = 6;
+            return WaitFailed;
+        }
+        encode(m.data + 4 * i, 4, h);
+    }
+    u64 result = rpc(&m);
+    return result == WaitTimedOut && ms ? block_until(WAIT_SET_BASE + running, 0, ms) : result;
 }
 static u64 schedule_api(unsigned id, const u64 *a) {
     if (id == ApiCreateThread)
@@ -134,8 +142,6 @@ static void resume_wait(GuestThread *t, u32 result) {
     // A message wait retries the API gate with its original arguments.
     if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT)
         t->regs[0] = result;
-    if (result == 0xffffffffu)
-        save(TEB_AT(t - threads) + 0x68, 4, 6);
     t->join = t->waiting_on = t->until = 0;
 }
 static void schedule(void) {
@@ -162,14 +168,15 @@ static void schedule(void) {
         u64 result = rpc(&batch);
         if (batch.a)
             service_command = batch.a;
-        if (result >> count || ((batch.b | batch.c) & ~result) || (batch.b & batch.c))
+        if (result >> count || batch.n != count * 8)
             fail("invalid wait response", result);
         for (unsigned j = 0; j < count; j++) {
-            unsigned bit = 1u << j;
-            if (result & bit)
-                resume_wait(&threads[slot[j]], batch.c & bit   ? 0xffffffffu
-                                               : batch.b & bit ? 258
-                                                               : 0);
+            if (result & (1u << j)) {
+                u32 status = decode(batch.data + 8 * j, 4);
+                if (status == WaitFailed)
+                    save(TEB_AT(slot[j]) + 0x68, 4, decode(batch.data + 8 * j + 4, 4));
+                resume_wait(&threads[slot[j]], status);
+            }
         }
     }
     for (unsigned i = 1; i <= thread_count; i++) {

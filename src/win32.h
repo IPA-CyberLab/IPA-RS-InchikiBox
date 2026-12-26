@@ -82,8 +82,9 @@ static void gateway(void) {
         end_thread(a[0]);
         return;
     }
-    if (nesting && (id == ApiSleep || id == ApiWaitForSingleObject) && thread_count > 1)
-        fail("blocking window callback with multiple threads", id);
+    if (nesting && ((id == ApiSleep && (u32)a[0]) || (id == ApiWaitForSingleObject && (u32)a[1]) ||
+                    (id == ApiWaitForMultipleObjects && (u32)a[3])))
+        fail("blocking wait inside guest callback", id);
     if ((thread_memory & (thread_memory - 1)) && (id == ApiReadFile && a[0] == 4))
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
@@ -145,13 +146,10 @@ static void gateway(void) {
         reg[0] = language_api(id, a);
         break;
     case EventCall:
-        if (id == ApiWaitForSingleObject)
-            reg[0] = wait_object(a[0], a[1]);
-        else {
-            reg[0] = event_api(id, a[0], a[1], a[2], a[3]);
-            if (id == ApiSetEvent && reg[0] && thread_count > 1)
-                yield_thread = 1;
-        }
+        if (id == ApiWaitForSingleObject || id == ApiWaitForMultipleObjects)
+            reg[0] = wait_objects(id, a);
+        else
+            reg[0] = sync_api(id, a);
         break;
     case HeapCall:
         reg[0] = heap_api(id, a);
