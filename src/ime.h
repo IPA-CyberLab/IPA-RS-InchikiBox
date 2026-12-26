@@ -32,12 +32,21 @@ enum {
 };
 static struct {
     unsigned refs, key, raw, variant, delta, mode;
+    u64 target, key_window;
     int open, visible, initialized;
     char roman[KanaLimit];
     KanaPhrase composition, result;
 } ime;
 #include "immdata.h"
-static unsigned ime_virtual_key(unsigned key) {
+// One default input context for this UI thread, with composition and key
+// delivery tied to the HWND that started them.
+static u64 ime_window(void) {
+    if (local_window(ime.target))
+        return ime.target;
+    return window.focused ? window.focused : window.hwnd;
+}
+static unsigned ime_virtual_key(u64 hwnd, unsigned key) {
+    ime.key_window = hwnd;
     ime.key = 0;
     if (ime.open && ime.mode &&
         ((key >= 'A' && key <= 'Z') || key == 0xbd || key == 0xbc || key == 0xbe ||
@@ -53,7 +62,7 @@ static int ime_room(unsigned n) {
     return queues[window.owner].count <= QueueLength - n || error(1816);
 }
 static int ime_notice(unsigned code) {
-    return post(window.hwnd, ImeNotify, code, code <= OpenedChoices);
+    return post(ime_window(), ImeNotify, code, code <= OpenedChoices);
 }
 static void ime_close_list(void) {
     if (ime.visible) {
@@ -75,8 +84,8 @@ static int ime_end(int commit) {
         memset(&ime.result, 0, sizeof ime.result);
     memset(&ime.composition, 0, sizeof ime.composition);
     ime.raw = ime.variant = ime.delta = 0;
-    post(window.hwnd, ImeComposition, 0, commit ? CommitData : 0);
-    return post(window.hwnd, ImeEnd, 0, 0);
+    post(ime_window(), ImeComposition, 0, commit ? CommitData : 0);
+    return post(ime_window(), ImeEnd, 0, 0);
 }
 static int ime_update(const KanaPhrase *old) {
     const KanaPhrase *p = &ime.composition;
@@ -89,7 +98,7 @@ static int ime_update(const KanaPhrase *old) {
         ime.visible = 1;
     } else
         ime_close_list();
-    return post(window.hwnd, ImeComposition, 0, CompositionData);
+    return post(ime_window(), ImeComposition, 0, CompositionData);
 }
 static int ime_select(unsigned index, int advance) {
     if (!ime.composition.converted || (!advance && !ime.visible))
@@ -141,7 +150,7 @@ static int ime_keystroke(unsigned key) {
         if (ime.raw == KanaLimit)
             return error(122);
         if (!ime.raw)
-            post(window.hwnd, ImeStart, 0, 0);
+            post(ime_window(), ImeStart, 0, 0);
         ime.variant = plain;
         ime.roman[ime.raw++] = key == 0xbd ? '-' : key == 0xbc ? ',' : key == 0xbe ? '.' : key + 32;
     }
@@ -161,10 +170,11 @@ static u64 translate_message(u64 ptr) {
     if (!local_window(hwnd))
         return error(1400);
     if (key == VirtualProcessKey) {
-        if (hwnd != window.hwnd)
-            return error(50);
+        if (hwnd != ime.key_window || (ime.raw && hwnd != ime_window()))
+            return error(87);
         if (!ime.key || !ime.open)
             return error(87);
+        ime.target = hwnd;
         unsigned original = ime.key;
         ime.key = 0;
         return ime_keystroke(original);
@@ -195,10 +205,11 @@ static u64 translate_message(u64 ptr) {
 }
 static u64 ime_api(unsigned id, const u64 *a) {
     if (id == ApiImmGetContext || id == ApiImmReleaseContext || id == ApiImmGetVirtualKey) {
-        if (!window.hwnd || a[0] != window.hwnd)
+        GuestWindow *w = local_window(a[0]);
+        if (!w || w->owner != running)
             return error(1400);
         if (id == ApiImmGetVirtualKey)
-            return ime.key ? ime.key : VirtualProcessKey;
+            return ime.key && ime.key_window == w->hwnd ? ime.key : VirtualProcessKey;
         if (id == ApiImmGetContext) {
             if (ime.refs == 256)
                 return error(1816);
@@ -206,11 +217,15 @@ static u64 ime_api(unsigned id, const u64 *a) {
                 ime.initialized = 1;
                 ime.mode = ModeHiragana;
             }
+            if (!ime.raw && !ime.key)
+                ime.target = w->hwnd;
+            w->ime_refs++;
             ime.refs++;
             return InputContext;
         }
-        if (!ime.refs || a[1] != InputContext)
+        if (!w->ime_refs || !ime.refs || a[1] != InputContext)
             return error(InvalidHandle);
+        w->ime_refs--;
         ime.refs--;
         return 1;
     }
@@ -291,5 +306,19 @@ static u64 ime_api(unsigned id, const u64 *a) {
                         id == ApiImmGetCandidateListCountW || id == ApiImmGetCandidateListCountA);
     default:
         fail("unsupported IMM32 operation", id);
+    }
+}
+
+static void release_ime(GuestWindow *w) {
+    if (w->ime_refs > ime.refs)
+        fail("input context reference count", w->hwnd);
+    ime.refs -= w->ime_refs;
+    w->ime_refs = 0;
+    if (ime.key_window == w->hwnd)
+        ime.key_window = ime.key = 0;
+    if (ime.target == w->hwnd) {
+        ime.target = ime.raw = ime.variant = ime.delta = ime.visible = 0;
+        memset(&ime.composition, 0, sizeof ime.composition);
+        memset(&ime.result, 0, sizeof ime.result);
     }
 }

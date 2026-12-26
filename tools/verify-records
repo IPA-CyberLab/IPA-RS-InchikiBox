@@ -110,3 +110,9 @@ if [[ $dir != --cell && ($dir == docs || -e $dir/nls-local.tsv || -e $dir/nls-ci
         tools/nls-records "$label" "$ref" "$dir/nls-$label.tsv"
     done
 fi
+if [[ $dir != --cell && ( -e $dir/postcard-local.tsv || -e $dir/postcard-ci.tsv ) ]]; then
+    ref=$(sed -n '2p' "$dir/local.tsv" | cut -f1)
+    for label in local ci; do
+        tools/postcard-records "$label" "$ref" "$dir/postcard-$label.tsv"
+    done
+fi

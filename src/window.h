@@ -172,15 +172,13 @@ static u64 get_message(const u64 *a, int peek) {
             }
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
-                if (workspace && (message == 0x201 || message == 0x204) &&
-                    !mouse_activate(message, request.b))
+                GuestWindow *recipient = target_input(message, request.b);
+                if (!recipient || !recipient->hwnd)
                     continue;
                 int system = window.active && !window.focused &&
                              (message == WmKeyDown || message == WmKeyUp);
-                u64 wp = request.a || system ? key : ime_virtual_key(key);
-                u64 lp = request.a && message != Character
-                             ? pair16(request.b - window.box.x, (request.b >> 16) - window.box.y)
-                             : 1;
+                u64 wp = request.a || system ? key : ime_virtual_key(recipient->hwnd, key);
+                u64 lp = request.a && message != Character ? local_point(recipient, request.b) : 1;
                 int stroke = request.a == WmKeyDown || request.a == WmKeyUp;
                 if (stroke)
                     lp = key_detail(key, message == WmKeyUp);
@@ -190,7 +188,7 @@ static u64 get_message(const u64 *a, int peek) {
                     lp = 0;
                 if (system)
                     message = message == WmKeyDown ? WmSysKeyDown : WmSysKeyUp;
-                if (!post_at(running, window.hwnd, message, wp, lp, request.c))
+                if (!post_at(running, recipient->hwnd, message, wp, lp, request.c))
                     fail("input queue full", q->count);
                 q->items[q->count - 1].point = request.b;
                 if (stroke)
@@ -237,7 +235,10 @@ static u64 dispatch_message(u64 ptr) {
     GuestWindow *w = local_window(handle);
     if (!w || w->owner != running)
         return error(1400);
-    return call_target(w, msg, wp, lp);
+    repaint_depth++;
+    u64 result = call_target(w, msg, wp, lp);
+    finish_display();
+    return result;
 }
 // Preserve the caller's stack and the copied strings through nested callbacks.
 // Layout from low to high: scratch RECT, CREATESTRUCTW and two 64-WCHAR slots.
@@ -285,6 +286,7 @@ static void clear_popup(void) {
     capture_window = 0;
     clipboard_window_gone();
     cancel_messages(window.hwnd);
+    window.ime_refs = 0;
     memset(&ime, 0, sizeof ime);
     release_drawing(&window);
     window.shown = window.dc.id = window.destroying = 0;
@@ -419,7 +421,10 @@ static u64 window_api(unsigned id, const u64 *a) {
     }
     case ApiWindowFromPoint: {
         Message req = {.op = HitPopup, .a = a[0], .b = a[0] >> 32};
-        return rpc(&req);
+        u64 handle = rpc(&req);
+        if (handle && handle == window.hwnd && child_count)
+            return deepest_client((int)a[0], (int)(a[0] >> 32))->hwnd;
+        return handle;
     }
     case ApiGetWindowRect:
     case ApiGetClientRect:

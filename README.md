@@ -106,7 +106,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 52020517109 --log | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 52022383197 --log | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -190,6 +190,10 @@ Windows の比較は、破棄できるプロファイルに限り `./tests/refer
 ### 日本語の候補を選択する
 
 `tests/folio-ui choices` は [候補表示版の文机](docs/remote.md#文節ごとに変換候補を選ぶ) を起動し、日本語の文節を変換、選択、保存して再起動後に読み直します。手動で試す場合は `build/inchiki --font fonts/IB16.ibf --workspace tests/choices/{x86_64,aarch64}.exe` が直接の PPM 出力です。ブラウザーで操作するにはリンク先の `seat` 手順を使います。
+
+### x64 と ARM64 の間で短文を送る
+
+`tests/folio-ui postcard` で [ことづて](docs/remote.md#ことづてで日本語の短文をやりとりする) を両方の順で起動し、孫の入力欄での日本語変換、切断中の押下取消、送信、返信、受信履歴を検査します。保存と再読込みは文机で試せます。
 
 ### 仮想サービスを操作する
 

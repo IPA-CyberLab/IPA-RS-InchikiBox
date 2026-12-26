@@ -22,7 +22,7 @@ typedef struct {
     int active, front;
     u64 focused;
     u16 title[64];
-    unsigned owner;
+    unsigned owner, ime_refs;
     int shown, destroying, unlinked;
     ContextDC dc;
     int painting, erase, background_due, incoming;
@@ -238,4 +238,24 @@ static int busy_display(GuestWindow *w) {
             return 1;
     }
     return 0;
+}
+
+// Descend only through visible, enabled client rectangles. The broker has
+// already determined which process owns the top-level window at this point.
+static GuestWindow *deepest_client(int x, int y) {
+    GuestWindow *w = &window;
+    while (child_count) {
+        x -= w->box.x;
+        y -= w->box.y;
+        u64 id = child_point(w, (u32)x | ((u64)(u32)y << 32), 3);
+        if (!id || id == w->hwnd)
+            break;
+        w = child_by_id(id);
+    }
+    return w;
+}
+static u32 local_point(GuestWindow *w, u32 point) {
+    PopupBox box;
+    screen_box(w, &box);
+    return pair16((point & 65535) - box.x, (point >> 16) - box.y);
 }

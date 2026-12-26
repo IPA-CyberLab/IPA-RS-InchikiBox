@@ -578,7 +578,7 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 
 - [合成処理](../src/workspace.h) は各アプリの確定済み画像だけを Z 順の後ろから重ねる。移動時には以前の画面に直接書き足さず、背景から合成し直す。負の座標や右端、下端で切り取り、影はゲストの描画領域と分離する。可動モードに限り RGB 2 枚分を追加で確保。
 - ボタンを押すとヒットした窓を前面へ移動し、キー入力先を決める。移動中に [SetCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcapture) を使うかは各 PE が決める。[ReleaseCapture](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasecapture) と切断時の解除に対応。押下、解放、中断を渡した直後の後続入力は同じ窓の次のメッセージ要求まで保留する。待ち時間は 100 ms とし、応答しない相手が入力を占有できないようにする。ただし押下を根拠とした前面切替で仲介側が同期的に合成・出力する 1 画面の時間は除く。操作の許可は 1 回で消費し、追加の描画では期限を延ばさない。この時間は本実装の方針。期限後の遅い処理では捕捉が間に合わない可能性がある。
-- 通常の枠、子ウィンドウ、常に最前面の窓、透過、複数モニター、DPI 変更、Windows のシェルは未実装。各プロセス内で 1 個のポップアップ、最大 512×384。`HWND_TOP` と `HWND_BOTTOM` の順序に対応。Linux の実デスクトップや同じホストの別のセッションへは入力しない。
+- 通常の枠、他プロセスの子ウィンドウ、常に最前面の窓、透過、複数モニター、DPI 変更、Windows のシェルは未実装。各プロセス内で 1 個のポップアップ、最大 512×384。`HWND_TOP` と `HWND_BOTTOM` の順序に対応。Linux の実デスクトップや同じホストの別のセッションへは入力しない。
 
 ### 入力スレッドとフォーカス
 
@@ -781,3 +781,13 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 - [BeginPaint](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-beginpaint) は [背景](https://learn.microsoft.com/en-us/windows/win32/gdi/window-background) の消去要求と実際に消去したかを区別し、[PAINTSTRUCT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-paintstruct) に保存する。[GetDC](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdc) は更新範囲を消費しない。各窓につき表示 DC は一つまで。[EndPaint](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-endpaint) と [ReleaseDC](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-releasedc) で解放方法と HWND を照合する。
 - [描画先の管理](../src/paintarea.h) は各プロセスの最上位窓と子 32 個について、更新用と描画用の画素ビット集合を別々に持つ。最大サイズで 1 窓あたり 48 KiB。仲介側だけに確保する匿名領域で、実際に使用する窓と画面サイズの分だけ触る。[矩形と点](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getclipbox) の判定には [PtVisible](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-ptvisible) と [GetPixel](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpixel) を併用。色・文字・転送の宛先はパイプに対応する領域内で再検査する。単体起動時は画面外も切り取り、デスクトップでは移動で再表示できるように窓単位の裏面を保持する。
 - 位置と寸法は [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) と [MoveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-movewindow) を比較した。同じ寸法で兄弟と重ならず、全体が見えている場合は [画素の転送](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt) で表示内容を移し、親の露出部分を更新する。一般の重なり、WS_CLIPCHILDREN、WS_CLIPSIBLINGS、非クライアント領域、別の窓 DC を転送元にした直接コピーは未対応。
+
+## 入力欄が孫にある場合の日本語入力
+
+2026-12-26、Windows 11 向けの公開仕様を確認。最上位の選択は仲介側で行い、子の対象決定はその窓を所有する実行プロセスで行う。
+
+- [WindowFromPoint](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-windowfrompoint) と [ボタンの押下](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-lbuttondown) に共通の [探索](../src/wintree.h) を使う。同一アプリで表示中かつ有効な子を兄弟の Z 順にたどり、各段階で祖先からはみ出す領域を除く。別アプリで判定できるのは最上位まで。STATIC の透過判定などは対象外。
+- [親への通知](https://learn.microsoft.com/en-us/windows/win32/inputmsg/wm-parentnotify) には各祖先のクライアント座標を渡す。[前面化](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mouseactivate) の既定処理は親に問い合わせる。[ホイール](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-mousewheel) は画面座標のまま入力先へ渡し、未処理なら親に渡す。捕捉中に切断したときはボタンを操作中の子に WM_CANCELMODE を送る。
+- [入力コンテキストの取得](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immgetcontext) と [解放](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immreleasecontext) は HWND ごとに回数を照合する。UI スレッドにコンテキストは 1 個。[変換開始時の窓](../src/ime.h) を記録し、フォーカスの移動で未確定の文字を取り消す。独自の候補辞書に限る。
+- [試験 PE](../tests/postcard/client.c) は自作のボタンから親への [WM_COMMAND](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-command) と、同じセッションにいる相手への [WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) を使う。捕捉中の外への移動と、受信欄だけの更新を別々に確認する。
+- [画面の送信](../src/paint.h) は子があるときに限り、最外の DispatchMessageW または UpdateWindow が戻る時点まで保留する。各 DC の書込みは従来どおり閉じる時点で仲介側へ反映し、GetPixel で参照できる。途中で最上位の窓を破棄した場合は以前の HWND の保留分を発行しない。

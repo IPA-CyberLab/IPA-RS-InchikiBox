@@ -17,7 +17,7 @@ static void number(u64 x, char end) {
     call(Write, 2, buf + i, 32 - i);
 }
 void boot(long *args) {
-    if (args[0] != 3)
+    if (args[0] < 3)
         quit(254);
     u64 start = now();
     long pid = call(Clone, 17, 0, 0);
@@ -25,9 +25,9 @@ void boot(long *args) {
         quit(254);
     if (!pid) {
 #if defined(__x86_64__)
-        call(59, args[2], args + 2, args + 5);
+        call(59, args[2], args + 2, args + args[0] + 2);
 #else
-        call(221, args[2], args + 2, args + 5);
+        call(221, args[2], args + 2, args + args[0] + 2);
 #endif
         quit(254);
     }

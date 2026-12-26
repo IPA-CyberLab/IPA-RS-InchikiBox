@@ -1,0 +1,39 @@
+#!/bin/bash
+# The alternate build sends each intermediate redraw separately. Both
+# binaries use identical input and verify the same complete desktop scenes.
+set -euo pipefail
+export LC_ALL=C
+tools/toolchain >&2
+tools/preflight build/measure build/inchiki
+host=$(uname -m)
+ref=$(git rev-parse HEAD)
+tmp=$(mktemp -d build/postcard.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+cp -R src "$tmp/"
+[[ $(grep -Fxc '        if (repaint_depth && child_count)' "$tmp/src/paint.h") == 1 ]]
+sed -i 's/if (repaint_depth && child_count)/if (0)/' "$tmp/src/paint.h"
+clang --target="$host-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
+    -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "$tmp/src/main.c" -o "$tmp/direct"
+tools/audit "$tmp/direct"
+tools/preflight "$tmp/direct"
+tools/postcard-records --header
+declare -A frames
+for first in x86_64 aarch64; do
+    last=aarch64
+    order="individual grouped"
+    if [[ $first == aarch64 ]]; then
+        last=x86_64
+        order="grouped individual"
+    fi
+    for mode in $order; do
+        runner=build/inchiki
+        if [[ $mode == individual ]]; then runner=$tmp/direct; fi
+        stats=$(tests/postcard-stream "$runner" "$first")
+        frames[$mode]=${stats%%$'\t'*}
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$ref" "$host" "$first" "$(sha256sum "tests/postcard/$first.exe"|cut -d' ' -f1)" \
+            "$(sha256sum "tests/postcard/$last.exe"|cut -d' ' -f1)" "$mode" \
+            "$(sha256sum "$runner"|cut -d' ' -f1)" "$stats"
+    done
+    (( frames[grouped] < frames[individual] ))
+done

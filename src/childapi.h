@@ -107,6 +107,7 @@ static void finish_child(GuestWindow *c) {
         clear_pointer(0);
     call_target(c, WmNcDestroy, 0, 0);
     cancel_messages(c->hwnd);
+    release_ime(c);
     release_drawing(c);
     retire_child(c);
 }
@@ -260,6 +261,14 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
 }
 static u64 child_default(GuestWindow *c, const u64 *a) {
     switch ((u32)a[1]) {
+    case WmMouseActivate:
+    case WmWheel:
+        return call_target(local_window(c->parent), a[1], a[2], a[3]);
+    case WmNcHitTest: {
+        PopupBox box;
+        screen_box(c, &box);
+        return (u32)((short)a[3] - box.x) < box.w && (u32)((short)(a[3] >> 16) - box.y) < box.h;
+    }
     case WmNcCreate:
         wide_name(c->title, load(a[3] + 56, 8));
         return 1;
@@ -305,6 +314,9 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case 0x205:
     case WmKeyDown:
     case WmKeyUp:
+    case ImeStart:
+    case ImeEnd:
+    case ImeNotify:
     case Character:
         return 0;
     case 0x1f:

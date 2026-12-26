@@ -18,6 +18,10 @@ if [[ -e build/nls-usage.tsv ]]; then
     cp build/nls-usage.tsv "$work/nls-local.tsv"
     tools/nls-records --logs <"$work/log" >"$work/nls-ci.tsv"
 fi
+if [[ -e build/postcard-usage.tsv ]]; then
+    cp build/postcard-usage.tsv "$work/postcard-local.tsv"
+    tools/postcard-records --logs <"$work/log" >"$work/postcard-ci.tsv"
+fi
 tools/verify-records "$work"
 for layout in oci oci-probe; do
     path=build/$layout/index.json

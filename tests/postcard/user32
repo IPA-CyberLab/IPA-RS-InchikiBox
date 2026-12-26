@@ -1,0 +1,11 @@
+SetFocus
+GetFocus
+GetParent
+GetDlgCtrlID
+GetDlgItem
+SendMessageW
+GetMessagePos
+ClientToScreen
+WindowFromPoint
+SetForegroundWindow
+GetForegroundWindow

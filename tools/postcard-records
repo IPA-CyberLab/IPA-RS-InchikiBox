@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+header=$'commit\thost\tfirst\tfirst_pe_sha256\tsecond_pe_sha256\tpresentation\telf_sha256\tframes\tbytes\twall_ns\tcpu_us\tmaxrss_kib'
+if [[ ${1:-} == --header || ${1:-} == --logs ]]; then
+    printf '%s\n' "$header"
+    if [[ $1 == --header ]]; then exit; fi
+    awk -F'\t' 'BEGIN {OFS=FS}
+        ($8=="individual" || $8=="grouped") && $1 ~ /^local \(/ {
+            sub(/^.* /,"",$3)
+            if (NF<13 || NF>14) exit 1
+            print $3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14
+        }'
+    exit
+fi
+[[ $# == 3 && ($1 == local || $1 == ci) ]]
+(cd tests/postcard && sha256sum --quiet -c SHA256SUMS)
+awk -F'\t' -v source="$1" -v expected="$2" -v header="$header" '
+function bad(why) {print FILENAME ":" FNR " " why >"/dev/stderr";failed=1;exit 1}
+function pos(x) {return x ~ /^[1-9][0-9]*$/}
+FILENAME==ARGV[1] {
+    split(substr($0,67),pieces,".")
+    hash[pieces[1]]=substr($0,1,64)
+    next
+}
+FNR==1 {if($0!=header)bad("header");next}
+{
+    if(NF!=12 || length(expected)!=40 || $1!=expected || $2!~/^(aarch64|x86_64)$/ ||
+       !($3 in hash) || $4!=hash[$3] || $5!=hash[$3=="aarch64"?"x86_64":"aarch64"] ||
+       length($7)!=64 || $7!~/^[0-9a-f]+$/)bad("identity")
+    if(!pos($8) || $8<20 || !pos($9) || $9!=1179664*$8 ||
+       !pos($10) || !pos($11) || ($12!="" && !pos($12)))bad("measurement")
+    n=++seen[$2]
+    if(n==1)count++
+    if(n>4 || $3!=(n<3?"x86_64":"aarch64") ||
+       $6!=(n==1 || n==4?"individual":"grouped"))bad("order")
+    if(elf[$2,$6] && elf[$2,$6]!=$7)bad("ELF changed")
+    elf[$2,$6]=$7
+    frames[$2,$3,$6]=$8
+}
+END {
+    if(failed)exit 1
+    if(count!=(source=="local"?1:2))bad("missing host")
+    for(cpu in seen) {
+        if(seen[cpu]!=4 || elf[cpu,"grouped"]==elf[cpu,"individual"])bad("control")
+        for(g in hash)if(frames[cpu,g,"grouped"]>=frames[cpu,g,"individual"])bad("frames")
+    }
+    print expected,source,count*4,"postcard measurements checked"
+}' tests/postcard/SHA256SUMS "$3"

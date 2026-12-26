@@ -118,6 +118,22 @@ static u64 new_dc(GuestWindow *w, int kind) {
     }
     return dc->id;
 }
+// Publish only complete UI changes. A child may synchronously repaint its
+// parent or sibling during dispatch. Pixel queries still see every write.
+// Keep the root HWND, not a pointer into a potentially reused child slot.
+static unsigned repaint_depth;
+static u64 pending_display;
+static void present_display(void) {
+    Message m = {.op = Present};
+    rpc(&m);
+}
+static void finish_display(void) {
+    if (!--repaint_depth && pending_display) {
+        if (pending_display == window.hwnd && window.shown)
+            present_display();
+        pending_display = 0;
+    }
+}
 static void close_dc(GuestWindow *w, int present) {
     flush_draw();
     unsigned index = view_index(w);
@@ -129,9 +145,11 @@ static void close_dc(GuestWindow *w, int present) {
     display_context[index] = 0;
     w->dc.id = 0;
     PopupBox box;
-    if (present && screen_box(w, &box)) {
-        Message m = {.op = Present};
-        rpc(&m);
+    if (present && desktop && screen_box(w, &box)) {
+        if (repaint_depth && child_count)
+            pending_display = window.hwnd;
+        else
+            present_display();
     }
 }
 static void release_drawing(GuestWindow *w) {
@@ -170,6 +188,7 @@ static u64 default_paint(GuestWindow *w) {
 static int deliver_paints(GuestWindow *w) {
     // Snapshot before entering the application; a callback may retire a
     // sibling, replace a slot or start a fresh invalidation of its own.
+    repaint_depth++;
     u64 handles[ChildLimit + 1] = {w->hwnd};
     unsigned count = collect_descendants(w->hwnd, handles + 1, 0) + 1;
     for (unsigned i = 0; i < count; i++) {
@@ -178,6 +197,7 @@ static int deliver_paints(GuestWindow *w) {
         if (v && v->update && !v->painting && screen_box(v, &box))
             call_target(v, WmPaint, 0, 0);
     }
+    finish_display();
     return 1;
 }
 static u64 pending_paint(void) {

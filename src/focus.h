@@ -17,6 +17,8 @@ static void move_focus(u64 hwnd) {
         return;
     if (hwnd && !local_window(hwnd))
         return;
+    if (hwnd && ime.raw && ime_window() != hwnd && !ime_end(0))
+        fail("IME focus change queue full", hwnd);
     window.focused = hwnd;
     publish_focus();
     GuestWindow *old = local_window(previous);
@@ -130,21 +132,57 @@ static int bring_forward(u64 hwnd, int click) {
 }
 // Defer hit activation until WM_MOUSEACTIVATE has decided both activation
 // and whether the initiating button press should be put in the queue.
-static int mouse_activate(u32 message, u32 point) {
+static int mouse_activate(GuestWindow *w, u32 message, u32 point) {
+    u64 target = w->hwnd;
     u64 h = window.hwnd;
     if (window.active && window.front)
         return 1;
-    int hit = call_window(WmNcHitTest, 0, point);
-    if (window.hwnd != h)
+    int hit = call_target(w, WmNcHitTest, 0, point);
+    if (window.hwnd != h || w->hwnd != target)
         return 0;
     if (hit != 1)
         fail("unsupported non-client hit", hit);
-    u32 decision = call_window(WmMouseActivate, h, pair16(hit, message));
-    if (window.hwnd != h)
+    u32 decision = call_target(w, WmMouseActivate, h, pair16(hit, message));
+    if (window.hwnd != h || w->hwnd != target)
         return 0;
     if (decision < 1 || decision > 4)
         fail("WM_MOUSEACTIVATE result", decision);
     if (decision <= 2 && !bring_forward(h, 1))
         return 0;
     return decision == 1 || decision == 3;
+}
+
+// The mouse point given to each ancestor is relative to its own client
+// origin, unlike WM_MOUSEWHEEL, which always carries screen coordinates.
+static int notify_press(GuestWindow *target, u32 button, u32 point) {
+    u64 id = target->hwnd;
+    for (GuestWindow *w = target; w->parent;) {
+        if (w->extended & SkipParentNotice)
+            break;
+        w = local_window(w->parent);
+        call_target(w, WmParentNotice, button, local_point(w, point));
+        if (target->hwnd != id)
+            return 0;
+    }
+    return 1;
+}
+static GuestWindow *target_input(u32 message, u32 point) {
+    int click = message == 0x201 || message == 0x204;
+    if (message == 0x1f)
+        return capture_window ? local_window(capture_window) : &window;
+    if (message < 0x200 || message == WmWheel)
+        return window.focused ? local_window(window.focused) : &window;
+    if (capture_window)
+        return local_window(capture_window);
+    GuestWindow *target = deepest_client(point & 65535, point >> 16);
+    u64 hwnd = target->hwnd;
+    if (!click)
+        return target;
+    if (target->parent && !notify_press(target, message, point))
+        return 0;
+    if (workspace && !mouse_activate(target, message, point))
+        return 0;
+    if (target->hwnd != hwnd || !input_enabled(target))
+        return 0;
+    return capture_window ? local_window(capture_window) : target;
 }

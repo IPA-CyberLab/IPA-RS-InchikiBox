@@ -4,7 +4,7 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
-faf639d では手元と両 CI の `index.json` の SHA-256 が `afda1ac7627f832b2c51545dccb8d70746d2d3c13fa9f0a84b5a3dde4ea48187` で一致した。試験版は `abfbc6104a123b3ba91d47da7a93053f2ee1826e4ffdc5c948cb72b9eadcab99` だった。
+cccf2ea では手元と両 CI の `index.json` の SHA-256 が `3164a1b6d3c28eb189428dce67d646675f1497eb8465823b1e80589eca6abaef` で一致した。試験版は `1f6df854a79c1757ceaa897dadb4db62019aa51318e31be0f47f33056e66c900` だった。
 
 ## 専用の試験用イメージ
 

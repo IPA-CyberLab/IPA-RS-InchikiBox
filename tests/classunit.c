@@ -120,7 +120,18 @@ static void family(void) {
     }
     CHECK(!new_child(parent, 0) && last_error == 8);
     GuestWindow *first = child_by_id(ids[0]);
+    GuestWindow *second = child_by_id(ids[1]);
+    CHECK(deepest_client(22, 9) == &window && deepest_client(22, 10) == first);
+    CHECK(deepest_client(22, 13) == second && deepest_client(34, 13) == &window);
+    // A descendant extends to the left of the root and below the first
+    // child. Neither region may bypass the corresponding ancestor.
+    CHECK(deepest_client(21, 13) == &window && deepest_client(22, 22) == &window);
+    CHECK(local_point(second, pair16(17, 11)) == pair16(-1, -2));
+    second->disabled = 1;
+    CHECK(deepest_client(22, 13) == first);
+    second->disabled = 0;
     first->shown = 0;
+    CHECK(deepest_client(22, 13) == &window);
     PopupBox box;
     CHECK(!screen_box(parent, &box));
     CHECK(child_point(&window, 3ul << 32, 0) == ids[0] &&
@@ -139,9 +150,11 @@ static void family(void) {
     for (unsigned i = 0; i < ChildLimit; i++)
         CHECK(list[i] == ids[i]);
     GuestWindow *last = child_by_id(list[ChildLimit - 1]);
+    CHECK(deepest_client(22, 13) == child_by_id(ids[ChildDepth]));
     CHECK(!order_child(last, parent->hwnd) && last_error == 1400);
     CHECK(order_child(last, 0) && child_relation(&window, 5) == last->hwnd &&
           child_relation(last, 2) == ids[0] && child_relation(first, 3) == last->hwnd);
+    CHECK(deepest_client(22, 13) == last);
     CHECK(order_child(last, ids[0]) && child_relation(first, 2) == last->hwnd);
     CHECK(order_child(last, 1) && child_relation(first, 1) == last->hwnd);
     first = child_by_id(ids[ChildDepth - 1]);
