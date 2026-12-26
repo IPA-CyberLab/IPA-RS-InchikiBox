@@ -145,8 +145,8 @@ static void arm_plan(Module *m, const u8 *row, unsigned bytes, unsigned location
         return;
     }
     u32 header = decode(metadata(m, word, 4), 4);
-    if (header & (7u << 18))
-        fail("ARM64 unwind version or handler", header);
+    if (header & (3u << 18))
+        fail("ARM64 unwind version", header);
     unsigned packed = (header >> 21) & 1, scopes = (header >> 22) & 31, words = header >> 27;
     u64 at = (u64)word + 4;
     if (!words && !scopes) {

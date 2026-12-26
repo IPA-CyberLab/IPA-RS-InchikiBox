@@ -111,6 +111,15 @@ static void bind_imports(Module *image) {
             }
             if (name >= Capacity - 2)
                 fail("ordinal or invalid import", name);
+            if (module == Ntdll && matches(name + 2, "__C_specific_handler", 0)) {
+                // Used only by the validated unwind dispatcher. Calling
+                // this marker as an ordinary function is not supported.
+                if (image->handler_slot)
+                    fail("duplicate C handler import", slot);
+                image->handler_slot = slot;
+                targets[used++] = LANGUAGE_GATE;
+                continue;
+            }
             targets[used++] = resolve(module, app, name + 2);
         }
     }
@@ -241,7 +250,6 @@ static void map_pe(Blob *blob, unsigned dll) {
         access_at(current->va + dir[i], size[i], R);
     }
     relocations(current->va - preferred);
-    prepare_functions(current, dir[3], size[3]);
     u64 address = field(o + 16, 4);
     if (address || !dll) {
         if (address >= extent || (arm && address % 4))
@@ -265,6 +273,9 @@ static void load_set(Blob *main_image) {
     for (unsigned i = 0; i < library_count; i++)
         bind_imports(&libraries[i]);
     bind_imports(&exe);
+    prepare_functions(&exe, exe.dir[3], exe.size[3]);
+    for (unsigned i = 0; i < library_count; i++)
+        prepare_functions(&libraries[i], libraries[i].dir[3], libraries[i].size[3]);
     visit_dependencies(&exe);
     if (attached != library_count)
         fail("supplied DLL is not a dependency", library_count - attached);

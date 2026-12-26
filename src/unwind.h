@@ -39,6 +39,7 @@ static u32 function_end(Module *m, const u8 *row) {
         (word & 3) ? ((word >> 2) & 2047) : (decode(metadata(m, word, 4), 4) & 0x3ffff);
     return decode(row, 4) + count * 4;
 }
+#include "scopes.h"
 static void prepare_functions(Module *m, u32 table, u32 bytes) {
     if (!bytes)
         return;
@@ -57,6 +58,7 @@ static void prepare_functions(Module *m, u32 table, u32 bytes) {
             arm_plan(m, row, end - start, 0, &plan, 1);
         else
             x64_plan(m, row, end - start, 0, &plan);
+        validate_scopes(m, row, start, end);
         previous = end;
     }
     m->functions_rva = table;

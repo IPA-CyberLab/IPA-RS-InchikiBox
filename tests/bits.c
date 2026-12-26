@@ -107,6 +107,27 @@ void boot(void) {
     exe.va = 0x10000;
     exe.modes[0] = R | X;
     zero = carry = 1;
+    reg[0] = 0x123456789abcdef0ul;
+    one(0x90, 1); // compiler-inserted nop at a C exception region boundary
+    one(0x9066, 2);
+    one(0x90f3, 2);         // pause
+    one(0x001f0f, 3);       // nopl (%rax) must not read memory
+    one(0x00441f0f66ul, 6); // nopw 0(%rax,%rax)
+    CHECK(reg[0] == 0x123456789abcdef0ul && zero && carry);
+    reg[8] = 0x4321000000008765ul;
+    one(0x9041, 2); // xchg r8d,eax is not nop
+    CHECK(reg[0] == 0x8765 && reg[8] == 0x9abcdef0 && zero && carry);
+    one(0x904966, 3); // rex.w overrides the operand size prefix
+    CHECK(reg[0] == 0x9abcdef0 && reg[8] == 0x8765 && zero && carry);
+    reg[4] = STACK + StackSize;
+    one(0x016a, 2); // pushq $1 at RaiseException argument setup in tests/seh
+    CHECK(reg[4] == STACK + StackSize - 8 && load(reg[4], 8) == 1);
+    one(0x806a, 2);
+    CHECK(reg[4] == STACK + StackSize - 16 && load(reg[4], 8) == (u64)-128);
+    one(0x8000000168ul, 5);
+    CHECK(reg[4] == STACK + StackSize - 24 && load(reg[4], 8) == 0xffffffff80000001ul);
+    one(0xff6a66, 3);
+    CHECK(reg[4] == STACK + StackSize - 26 && load(reg[4], 2) == 65535 && zero && carry);
     reg[1] = 0x12348000007ful;
     one(0xc9634c, 3); // movsxd r9,ecx in calendar
     CHECK(reg[9] == 0xffffffff8000007ful && carry && zero);

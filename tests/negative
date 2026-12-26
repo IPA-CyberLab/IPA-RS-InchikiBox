@@ -90,3 +90,18 @@ for arch in x86_64 aarch64; do
         change 1757 '\x00' 'volatile unwind register'
     fi
 done
+# Compiler-generated scope tables for a matching, immutable C handler thunk.
+for arch in x86_64 aarch64; do
+    pe=tests/seh/$arch.exe
+    record=$((0x97c)); thunk=$((0x6d0))
+    if [[ $arch == aarch64 ]]; then
+        record=$((0x980)); thunk=$((0x7a4))
+    fi
+    change "$record" '\x00\x10\x00\x00' 'unsupported exception handler thunk'
+    change "$thunk" '\x00' 'unsupported exception handler thunk'
+    change "$((record+4))" '\xff\xff\xff\xff' 'SEH scope count'
+    change "$((record+8))" '\x00\x00\x00\x00' 'SEH scope range'
+    change "$((record+12))" '\xff\xff\xff\xff' 'SEH scope range'
+    change "$((record+16))" '\x00\x20\x00\x00' 'SEH callback'
+    change "$((record+20))" '\x00\x10\x00\x00' 'SEH jump target'
+done

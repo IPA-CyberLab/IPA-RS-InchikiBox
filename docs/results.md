@@ -290,3 +290,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 ### トップレベル例外フィルター
 
 [最初の Windows 観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51955438739) は両 CPU とも最初の未処理例外 0xe1240201 で終了し、正常終了という試験の想定を外れた。[同じ自作ソース](../tests/filters/client.c) で非リーフ関数の [巻き戻し表を生成した構成](../tests/resumed/SHA256SUMS) を加え、[8b1828c](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51955613273) で両方を再確認した。巻き戻し表がある場合は各 ISA とも終了 0。例外ハンドラーを 1、フィルターを 7、前後の続行ハンドラーを 2 と 3 に割り当てると、呼出順は 123、1723、12、172、73。手元の Linux でも両ゲストで全 16 値が一致した。[表のない構成](../tests/filters/SHA256SUMS) は元の例外コードを診断に出し、シェルは下位 8 ビットの 1 を返す。再現は `tests/handlers`。
+
+[828df3c の全試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51955927434) で、表の有無に応じた上記 2 結果を両 Linux と両 Windows で確認。コンソール 316 件、デスクトップ 30 件、両 OCI の照合も通過した。
+
+### C の例外フィルターと終了処理
+
+[固定した PE](../tests/seh/SHA256SUMS) を [f5dd945 の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51956129702) と手元の Linux で実行した。両 ISA とも [16 値](../tests/handlers) が一致し終了 0。通常続行 1329、外側で捕捉 1346、内側で捕捉 1345 をそれぞれ 2 回記録した。読み取り不可の自作ページから発生する 0xc0000005 を捕捉し、解放と正常読み取りにも成功した。例外表の範囲、件数、分岐先、コールバック等を壊した [各 ISA 7 例](../tests/negative) は実行前に拒否した。

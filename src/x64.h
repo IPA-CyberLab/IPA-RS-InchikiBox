@@ -199,6 +199,13 @@ fault:
     pending_trap = GuestDivide;
 }
 #include "sse.h"
+static void x64_nop(unsigned rex) {
+    unsigned byte = FETCH(1);
+    if (byte & 0x38)
+        fail("unsupported extended nop", byte);
+    Operand ignored;
+    modrm(byte, rex, &ignored); // consume displacement, never read the operand
+}
 static void step_x64(void) {
     unsigned op = FETCH(1), rex = 0;
     if (op == 0xcc) {
@@ -224,10 +231,25 @@ static void step_x64(void) {
     if (locked && (gs || (!alu_store && op != 0x0f && op != 0x80 && op != 0x81 && op != 0x83 &&
                           op != 0x87 && op != 0xf6 && op != 0xf7 && op != 0xfe && op != 0xff)))
         fail("unsupported x64 LOCK opcode", op);
+    if (rep && op == 0x90 && !word && !gs && !rex)
+        return; // PAUSE
+    if (!rep && !gs && op >= 0x90 && op <= 0x97) {
+        if (id) { // 90 without REX.B preserves even the upper half of RAX.
+            unsigned width = word && !(rex & 8) ? 2 : w;
+            u64 old = getreg(0, width);
+            setreg(0, width, getreg(id, width));
+            setreg(id, width, old);
+        }
+        return;
+    }
     if (rep && (op != 0x0f || word || gs))
         fail("unsupported x64 REP opcode", op);
     if (!locked && !gs && (word || rep) && op == 0x0f) {
         unsigned second = FETCH(1);
+        if (word && second == 0x1f) {
+            x64_nop(rex);
+            return;
+        }
         if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
             op = 0x100 + second;
         else {
@@ -237,6 +259,17 @@ static void step_x64(void) {
     }
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
+    if (op == 0x6a || op == 0x68) {
+        unsigned width = word ? 2 : 8;
+        unsigned bytes = op == 0x6a ? 1 : word ? 2 : 4;
+        u64 value = sext(FETCH(bytes), bytes * 8);
+        u8 *p = cpu_access(reg[4] - width, width, W);
+        if (p) {
+            encode(p, width, value);
+            reg[4] -= width;
+        }
+        return;
+    }
     if (word && (rex & 8 ||
                  (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 && op != 0x8b &&
                   op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 && op != 0xd3 &&
@@ -285,6 +318,10 @@ static void step_x64(void) {
         op = 256 + FETCH(1);
     if (locked && op >= 256 && op != 0x1c1 && op != 0x1b1)
         fail("unsupported x64 LOCK extension", op);
+    if (op == 0x11f) {
+        x64_nop(rex);
+        return;
+    }
     if (op == 0x1ae) {
         unsigned fence = FETCH(1);
         if (fence != 0xe8 && fence != 0xf0 && fence != 0xf8)

@@ -47,7 +47,7 @@ static void x64_plan(Module *m, const u8 *row, unsigned bytes, unsigned pos, Unw
         fail("x64 unwind RVA", info);
     const u8 *u = metadata(m, info, 4);
     unsigned n = u[2], fp = u[3] & 15, bias = u[3] >> 4, previous = u[1], set = 0;
-    if (u[0] != 1)
+    if ((u[0] & ~0x18u) != 1)
         fail("x64 unwind version or handler flags", u[0]);
     if (previous > bytes || (fp ? !x64_preserved(fp) : bias != 0))
         fail("x64 prologue or frame register", info);

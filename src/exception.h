@@ -65,40 +65,6 @@ static int dispatch_vectors(Vectored *list, const unsigned *size, u64 info) {
     }
     return 0;
 }
-// Walk a copy. Search must not destroy the original resumption context.
-// A missing .pdata row means a leaf frame, never "skip to the root".
-static int reaches_thread_entry(const u8 *context, int after_call) {
-    u8 ctx[X64ContextBytes];
-    memcpy(ctx, context, context_bytes());
-    u64 bottom = STACK_AT(running), top = bottom + StackSize;
-    for (unsigned depth = 0; depth < 64; depth++) {
-        u64 ip = decode(ctx + ctx_pc(), 8), sp = decode(ctx + ctx_sp(), 8);
-        if (sp < bottom || sp > top)
-            return 0;
-        if (!ip || ip == THREAD_RETURN)
-            return sp == (arm ? top : top - 32) && ip == (running ? THREAD_RETURN : 0);
-        Module *m = module_at(ip);
-        if (!m)
-            return 0;
-        u64 at = ip - (after_call ? (arm ? 4 : 1) : 0);
-        u64 row = lookup_entry(m, at);
-        if (row)
-            unwind_context(m, at, row, ctx);
-        else if (arm) {
-            u64 lr = decode(ctx + ctx_gpr(30), 8);
-            if (lr == ip)
-                return 0;
-            encode(ctx + ctx_pc(), 8, lr);
-        } else {
-            if (sp > top - 8)
-                return 0;
-            encode(ctx + ctx_pc(), 8, load(sp, 8));
-            encode(ctx + ctx_sp(), 8, sp + 8);
-        }
-        after_call = 1;
-    }
-    fail("exception frame depth", 64);
-}
 static void continue_guest(const u8 *ctx) {
     u64 ip = decode(ctx + ctx_pc(), 8), sp = decode(ctx + ctx_sp(), 8);
     unsigned flags = decode(ctx + (arm ? 0 : 48), 4);
@@ -133,6 +99,7 @@ static void continue_guest(const u8 *ctx) {
     }
     exclusive_bytes = 0;
 }
+#include "seh.h"
 static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *parameters, u64 address,
                                u64 ip, u64 sp, u64 parent) {
     if ((flags & ~0x81u) || count > 15 || (count && !parameters))
@@ -162,15 +129,22 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *paramet
     reg[arm ? 31 : 4] = info;
     exclusive_bytes = 0;
     int handled = dispatch_vectors(handlers, &handler_count, info);
-    if (!handled && top_filter) {
-        if (reaches_thread_entry(access_at(ctx, context_bytes(), R), flags & 0x80)) {
+    if (!handled && (has_scopes || top_filter)) {
+        int route = search_frames(info, access_at(ctx, context_bytes(), R), flags & 0x80, code);
+        if (route == EnteredHandler) {
+            exception_depth--;
+            return;
+        }
+        if (route == ResumeFault)
+            handled = 1;
+        else if (top_filter && route == AtRoot) {
             u32 result = call_guest4(top_filter, info, 0, 0, 0);
             if (result == 1)
                 finish_process(code);
             if (result && result != 0xffffffffu)
                 fail("invalid unhandled exception filter result", result);
             handled = result != 0;
-        } else {
+        } else if (top_filter) {
             say("inchiki: exception cannot unwind to thread entry ");
             hex(code);
             say("\n");

@@ -196,6 +196,8 @@ static void instruction(void) {
         next_startup_call();
     else if (pc == ONCE_RETURN)
         finish_once_callback();
+    else if (pc == LANGUAGE_GATE)
+        fail("direct call to language handler", pc);
     else if (pc == DISPATCH_GATE && dispatcher.active && !running)
         dispatch_command();
     else if (pc == THREAD_RETURN && running)

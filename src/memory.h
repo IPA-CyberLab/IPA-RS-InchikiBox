@@ -33,7 +33,7 @@ static u8 *extra_stack;
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va, entry, dir[16], size[16];
-    u32 functions_rva, function_count, extent;
+    u32 functions_rva, function_count, extent, handler_slot;
     unsigned dependencies[LibraryLimit], dependency_count;
 } Module;
 static Module exe, libraries[LibraryLimit], *current = &exe;
@@ -64,7 +64,7 @@ enum {
 };
 static u32 pending_trap;
 static u64 access_parameters[2];
-static unsigned handler_count;
+static unsigned handler_count, has_scopes;
 static u64 top_filter;
 static int arm;
 static u8 vectors[32][16];
@@ -80,7 +80,7 @@ static u8 *memory_exception(u32 code, u64 addr, int mode) {
     return 0;
 }
 static u8 *address_fault(const char *reason, u64 addr, int mode, int cpu) {
-    if (!cpu || (!handler_count && !top_filter))
+    if (!cpu || (!handler_count && !top_filter && !has_scopes))
         fail(reason, addr);
     return memory_exception(GuestAccess, addr, mode);
 }
@@ -132,7 +132,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
             }
             if (cpu && i < VirtualPages && (virtual_pages[i].protect & GuardPage)) {
                 virtual_pages[i].protect &= ~GuardPage;
-                if (!handler_count && !top_filter)
+                if (!handler_count && !top_filter && !has_scopes)
                     fail("unhandled guard page", addr);
                 return memory_exception(GuestGuard, addr, mode);
             }

@@ -165,7 +165,12 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if ($opt -in "seh","resumed") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest $opt $hash record=[$report]"
-                    if ($opt -eq "seh") { continue }
+                    if ($opt -eq "seh") {
+                        if ($report -ne "0 1329 3762622771 1346 3762622772 1345 0 1329 3762622774 1346 3762622775 1345 3221225477 7 1 1") {
+                            throw 'C exception dispatch changed'
+                        }
+                        continue
+                    }
                     if ($report -ne "32771 1 32769 87 0 32771 1 32769 1 1 128 123 1723 12 172 73") {
                         throw 'exception continuation changed'
                     }
