@@ -1,0 +1,8 @@
+LIBRARY USER32.dll
+EXPORTS
+MapVirtualKeyW
+MapVirtualKeyA
+GetKeyboardState
+SetKeyboardState
+GetKeyState
+PeekMessageW
