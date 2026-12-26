@@ -17,16 +17,19 @@ enum {
     WmSysKeyDown = 0x104,
     WmSysKeyUp = 0x105,
     WmSysChar = 0x106,
-    WmWheel = 0x20a,
-    Atom = 0xc001
+    WmWheel = 0x20a
 };
 #include "surface.h"
+#include "classes.h"
 static struct {
     u64 proc, instance, hwnd, user_data;
+    WindowClass *klass;
+    unsigned extra_bytes;
+    u8 extra[WindowExtraLimit];
     PopupBox box;
     int moving, disabled;
     int active, focused, front;
-    u16 name[64], title[64];
+    u16 title[64];
     unsigned owner;
     int shown, destroying;
     ContextDC dc;
@@ -213,27 +216,32 @@ static u64 dispatch_message(u64 ptr) {
         return error(1400);
     return call_window(msg, wp, lp);
 }
-static u64 create_window(const u64 *a) {
-    if (!window.proc || window.instance != a[10])
-        return error(1407);
-    if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
-        fail("unsupported popup geometry or style", a[3]);
-    unsigned slot = process_id == guest_pid(1);
-    PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
-    if (desktop && !workspace && !box.x && !box.y)
-        box.x = default_box(slot).x;
-    if (!allowed_box(slot, box))
-        return error(87);
-    if (a[1] != Atom)
-        for (unsigned i = 0; i < 64; i++) {
-            if (window.name[i] != load(a[1] + i * 2, 2))
-                return error(1407);
-            if (!window.name[i])
-                break;
-        }
-    // CREATESTRUCTW on a reserved portion of the guest callback stack.
-    u64 p = reg[arm ? 31 : 4] - 96;
-    access_at(p, 80, W);
+// Preserve the caller's stack and the copied strings through nested callbacks.
+// Layout from low to high: scratch RECT, CREATESTRUCTW and two 64-WCHAR slots.
+typedef struct {
+    u64 top, data;
+} CreationFrame;
+static void save_creation_text(u64 dst, const u16 *text) {
+    for (unsigned i = 0; i < 64; i++) {
+        save(dst + i * 2, 2, text[i]);
+        if (!text[i])
+            return;
+    }
+    fail("unterminated creation text", dst);
+}
+static CreationFrame creation_frame(const u64 *a, const u16 *title) {
+    u64 top = reg[arm ? 31 : 4];
+    if (top < STACK_AT(running) + 608 || top > STACK_AT(running) + StackSize)
+        fail("guest window creation stack", top);
+    u64 p = (top - 336) & ~15ul;
+    u16 name[64];
+    if (a[1] >= 65536) {
+        wide_name(name, a[1]);
+        save_creation_text(p + 80, name);
+    }
+    save_creation_text(p + 208, title);
+    reg[arm ? 31 : 4] = p;
+    memset(access_at(p, 80, W), 0, 80);
     save(p, 8, a[11]);
     save(p + 8, 8, a[10]);
     save(p + 16, 8, a[9]);
@@ -244,33 +252,75 @@ static u64 create_window(const u64 *a) {
     save(p + 44, 4, a[4]);
     save(p + 48, 4, a[3]);
     save(p + 56, 8, a[2]);
-    save(p + 64, 8, a[1]);
+    save(p + 64, 8, a[1] < 65536 ? a[1] : p + 80);
     save(p + 72, 4, a[0]);
+    return (CreationFrame){top, p};
+}
+static u64 window_api(unsigned id, const u64 *a);
+static void clear_popup(void) {
+    clipboard_window_gone();
+    for (unsigned i = 0; i < TimerLimit; i++)
+        if (timers[i].hwnd == window.hwnd)
+            timers[i].id = 0;
+    memset(&ime, 0, sizeof ime);
+    if (window.dc.id)
+        close_dc(0);
+    if (window.update)
+        update_area(0, 0, 0);
+    window.shown = window.dc.id = window.destroying = 0;
+    forget_window();
+}
+static u64 create_window(const u64 *a) {
+    WindowClass *klass = find_class(a[1], a[10] ? a[10] : exe.va);
+    if (!klass)
+        return error(1407);
+    if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
+        fail("unsupported popup geometry or style", a[3]);
+    unsigned slot = process_id == guest_pid(1);
+    PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
+    if (desktop && !workspace && !box.x && !box.y)
+        box.x = default_box(slot).x;
+    if (!allowed_box(slot, box))
+        return error(87);
     window.owner = running;
+    window.klass = klass;
+    window.proc = klass->proc;
+    window.instance = a[10];
+    window.extra_bytes = klass->window_bytes;
+    memset(window.extra, 0, window.extra_bytes);
     window.box = box;
     window.user_data = 0;
     window.disabled = !!(a[3] & 0x08000000u);
     window.hwnd = publish_window(a[2]);
     if (!window.hwnd)
         return 0;
-    if (!call_window(WmNcCreate, 0, p))
-        forget_window();
-    else if (window.hwnd) {
+    klass->windows++;
+    u64 handle = window.hwnd;
+    CreationFrame frame = creation_frame(a, window.title);
+    u64 p = frame.data;
+    if (!call_window(WmNcCreate, 0, p)) {
+        if (window.hwnd == handle) {
+            window.destroying = 1;
+            call_window(WmNcDestroy, 0, 0);
+            clear_popup();
+        }
+    } else if (window.hwnd == handle) {
         u64 rect = p - 16;
         write_box(rect, box);
         if (call_window(WmNcCalc, 0, rect) || !is_client_box(rect, box))
-            fail("unsupported initial nonclient area", window.hwnd);
+            fail("unsupported initial nonclient area", handle);
     }
-    if (window.hwnd && (u32)call_window(WmCreate, 0, p) == 0xffffffffu) {
-        call_window(WmDestroy, 0, 0);
-        call_window(WmNcDestroy, 0, 0);
-        forget_window();
+    if (window.hwnd == handle) {
+        save(p + 56, 8, a[2] ? p + 208 : 0);
+        if ((u32)call_window(WmCreate, 0, p) == 0xffffffffu && window.hwnd == handle)
+            window_api(ApiDestroyWindow, (u64[]){handle});
     }
-    if (window.hwnd)
+    reg[arm ? 31 : 4] = frame.top;
+    if (window.hwnd == handle)
         call_window(WmSize, 0, pair16(window.box.w, window.box.h));
-    if (window.hwnd)
+    if (window.hwnd == handle)
         call_window(WmMove, 0, pair16(window.box.x, window.box.y));
-    return window.hwnd;
+    return window.hwnd == handle ? handle : 0;
 }
 static u64 window_api(unsigned id, const u64 *a) {
     queues[running].active = 1;
@@ -288,21 +338,18 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiSetActiveWindow:
     case ApiSetFocus:
         return focus_api(id, a[0]);
-    case ApiRegisterClassW: {
-        if (window.proc)
-            return error(1410);
-        u64 c = a[0];
-        access_at(c, 72, R);
-        if (load(c, 4) || load(c + 16, 8) || load(c + 32, 8) || load(c + 40, 8) ||
-            load(c + 48, 8) || load(c + 56, 8))
-            fail("unsupported WNDCLASSW attributes", c);
-        if (!wide_name(window.name, load(c + 64, 8)))
-            return error(87);
-        window.instance = load(c + 24, 8);
-        window.proc = load(c + 8, 8);
-        access_at(window.proc, 1, X);
-        return Atom;
-    }
+    case ApiRegisterClassW:
+    case ApiRegisterClassExW:
+        return register_class(a[0], id == ApiRegisterClassExW);
+    case ApiGetClassInfoW:
+    case ApiGetClassInfoExW:
+        return class_info(a, id == ApiGetClassInfoExW);
+    case ApiUnregisterClassW:
+        return unregister_class(a[0], a[1]);
+    case ApiCallWindowProcW:
+        if (!window_callback(a[0]))
+            return 0;
+        return call_guest4(a[0], a[1], (u32)a[2], a[3], a[4]);
     case ApiCreateWindowExW:
         return create_window(a);
     case ApiGetSystemMetrics:
@@ -391,12 +438,13 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiInSendMessage:
         return window.incoming && running == window.owner;
     case ApiIsWindow:
+    case ApiIsWindowUnicode:
     case ApiGetWindowThreadProcessId: {
-        if (id == ApiIsWindow && a[0] == DesktopHandle)
+        if (id != ApiGetWindowThreadProcessId && a[0] == DesktopHandle)
             return 1;
-        Message m = {.op = IdentifyWindow, .value = a[0], .a = id == ApiGetWindowThreadProcessId};
+        Message m = {.op = IdentifyWindow, .value = a[0], .a = id != ApiIsWindow};
         u64 tid = rpc(&m);
-        if (id == ApiIsWindow)
+        if (id != ApiGetWindowThreadProcessId)
             return !!tid;
         if (tid && a[1])
             save(a[1], 4, m.b);
@@ -406,6 +454,8 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetWindowTextLengthW:
     case ApiGetClassNameW:
         return query_label(id, a);
+    case ApiRealGetWindowClassW:
+        return query_label(ApiGetClassNameW, a);
     case ApiSetWindowTextW:
         if (!window.hwnd || a[0] != window.hwnd || window.owner != running)
             return error(50);
@@ -473,6 +523,11 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiMoveWindow:
     case ApiSetWindowPos:
         return move_popup(id, a);
+    case ApiGetClassLongW:
+    case ApiGetClassLongPtrW:
+    case ApiSetClassLongW:
+    case ApiSetClassLongPtrW:
+        return class_property(window.klass, id, a);
     case ApiGetWindowLongPtrW:
     case ApiSetWindowLongPtrW:
     case ApiGetWindowLongW:
@@ -592,17 +647,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             release_pointer();
         call_window(WmDestroy, 0, 0);
         call_window(WmNcDestroy, 0, 0);
-        clipboard_window_gone();
-        for (unsigned i = 0; i < TimerLimit; i++)
-            if (timers[i].hwnd == window.hwnd)
-                timers[i].id = 0;
-        memset(&ime, 0, sizeof ime);
-        if (window.dc.id)
-            close_dc(0);
-        if (window.update)
-            update_area(0, 0, 0);
-        window.shown = window.dc.id = window.destroying = 0;
-        forget_window();
+        clear_popup();
         return 1;
     default:
         fail("unsupported USER32/GDI32 operation", id);

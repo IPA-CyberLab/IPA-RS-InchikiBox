@@ -15,7 +15,7 @@ static u64 publish_window(u64 title) {
                  .c = pair16(window.box.x, window.box.y),
                  .inherit = pair16(window.box.w, window.box.h)};
     wide_name(window.title, title);
-    m.a = put_label(m.data, window.name);
+    m.a = put_label(m.data, window.klass->name);
     m.n = m.a + put_label(m.data + m.a, window.title);
     return rpc(&m);
 }
@@ -23,6 +23,8 @@ static void forget_window(void) {
     Message request = {.op = RetireWindow, .value = window.hwnd};
     if (window.hwnd && !rpc(&request))
         fail("window retirement", window.hwnd);
+    if (window.hwnd)
+        window.klass->windows--;
     window.hwnd = 0;
     window.active = window.focused = window.front = 0;
 }
@@ -31,9 +33,10 @@ static u64 find_window(u64 name, u64 title) {
     u16 s[64];
     if (name) {
         if (name < 65536) {
-            if (name != Atom || !window.proc)
+            WindowClass *c = class_by_atom(name);
+            if (!c)
                 return 0;
-            m.a = put_label(m.data, window.name);
+            m.a = put_label(m.data, c->name);
         } else {
             wide_name(s, name);
             m.a = put_label(m.data, s);
@@ -65,6 +68,8 @@ static u64 query_label(unsigned id, const u64 *a) {
         return 0;
     if (id == ApiGetWindowTextLengthW)
         return m.n / 2;
+    if (id == ApiGetClassNameW && (int)a[2] < 2)
+        return error(122);
     u16 s[64];
     for (unsigned i = 0; i < m.n / 2; i++)
         s[i] = decode(m.data + 2 * i, 2);

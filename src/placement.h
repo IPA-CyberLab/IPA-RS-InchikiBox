@@ -109,12 +109,21 @@ static u64 popup_property(unsigned id, const u64 *a) {
     int write = id == ApiSetWindowLongPtrW || id == ApiSetWindowLongW;
     int wide = id == ApiGetWindowLongPtrW || id == ApiSetWindowLongPtrW;
     int key = (int)a[1];
-    if (write && key != -21)
+    if (key >= 0)
+        return extra_value(window.extra, window.extra_bytes, key, wide ? 8 : 4, write, a[2]);
+    if (write && key != -21 && key != -4)
         return error(50);
     u64 value;
     switch (key) {
     case -4:
+        if (!wide)
+            return error(1413);
         value = window.proc;
+        if (write) {
+            if (!window_callback(a[2]))
+                return 0;
+            window.proc = a[2];
+        }
         break;
     case -6:
         value = window.instance;

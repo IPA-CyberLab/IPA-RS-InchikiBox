@@ -1,6 +1,6 @@
 # 検証記録
 
-2026-12-26 UTC、[cf5ff0c](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/cf5ff0cfa5d2c47ba0a82eedce533a6f4d0a4dfd)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52015305766)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
+2026-12-26 UTC、[3c9c705](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/3c9c705fc18235b70122d59100624f37dfddf647)、[実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52017906446)。目標は日本語版 Windows 11 26H2 ビルド 26300.10253。テスト環境のOS、CPU表示、対象判定はログに残しています。
 
 ## 実行範囲
 
@@ -9,10 +9,10 @@
 | 物理x86-64 Linux、Kubernetes | 未検証 | 未検証 |
 | 物理ARM64 Linux、Kubernetes | 未検証 | 未検証 |
 | 手元のLinux 4.19.0-gvisor、x86-64、GenuineIntel family 6 model 85 | 88/88 | 88/88 |
-| GitHub Ubuntu 24.04 x86-64 VM、AMD EPYC 9V74 80-Core Processor | 88/88 | 88/88 |
+| GitHub Ubuntu 24.04 x86-64 VM、AMD EPYC 9V45 96-Core Processor | 88/88 | 88/88 |
 | GitHub Ubuntu 24.04 ARM64 VM、implementer 0x41 part 0xd49 | 88/88 | 88/88 |
 | 日本語版 Windows 11 26H2 26300.10253 | 未検証 | 未検証 |
-| 補助 Windows Server 2025 Datacenter 24H2 26100.34034 en-US x64、AMD EPYC 7763 64-Core Processor | 52/52 | 対象外 |
+| 補助 Windows Server 2025 Datacenter 24H2 26100.34034 en-US x64、AMD EPYC 9V45 96-Core Processor | 52/52 | 対象外 |
 | 補助 Windows 11 Enterprise 25H2 26200.10251 en-US ARM64、Cobalt 100 | 対象外 | 52/52 |
 
 CPUはOSが公開した値です。ベアメタルへのアクセスはなく、物理CPUの同一性は証明できません。Linuxは全セルでホスト向けELFがその場で解釈実行。英語版の補助試験は対象ビルドの合格に算入しません。Windowsは同一ISAのPEを直接起動しました。Linuxの動作経路にWindowsは入りません。クロスビルドは各Linux環境から両アーキテクチャの静的ELFとOCIを生成する試験で、実行件数に含めません。
@@ -28,12 +28,12 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux環境 | ゲスト | 経過 ms | ピークRSS KiB |
 |---|---|---:|---:|
-| 手元 x86-64 | x64 | 19.329 | 5444 |
-| 手元 x86-64 | ARM64 | 20.402 | 8848 |
-| CI x86-64 | x64 | 0.570 | 488 |
-| CI x86-64 | ARM64 | 0.582 | 456 |
-| CI ARM64 | x64 | 0.879 | 440 |
-| CI ARM64 | ARM64 | 0.883 | 440 |
+| 手元 x86-64 | x64 | 18.381 | 5532 |
+| 手元 x86-64 | ARM64 | 18.142 | 6516 |
+| CI x86-64 | x64 | 0.610 | 568 |
+| CI x86-64 | ARM64 | 0.629 | 568 |
+| CI ARM64 | x64 | 0.840 | 456 |
+| CI ARM64 | ARM64 | 0.838 | 440 |
 
 [測定器](../tests/measure.c) はCLIの生成前からwait4完了までのCLOCK_MONOTONICと、rusageのユーザー＋システムCPU時間、ru_maxrssを取得します。RSSはプロセス木の同時合算値ではありません。RSS が 0 と報告された行と取得不能な Windows ピーク値は空欄です。ごく短い実行で CI が報告するピーク値とデスクトップの合算値は測定範囲が異なります。Windowsの時間はProcess.Start前からWaitForExit後までで、Linuxとの差を性能優劣とは解釈できません。
 
@@ -72,18 +72,18 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 26.076 | 31516 /  | 1.467 / 1.890 | 0.770 |
-| 手元 x86-64 | 2 | 32.095 | 55836 /  | 1.510 / 1.950 | 1.399 |
-| CI x86-64 | 1 | 1.167 | 2368 /  | 0.174 / 0.192 | 0.131 |
-| CI x86-64 | 2 | 1.596 | 4712 /  | 0.207 / 0.227 | 0.189 |
-| CI ARM64 | 1 | 1.516 | 2232 /  | 0.182 / 0.221 | 0.610 |
-| CI ARM64 | 2 | 1.923 | 4464 /  | 0.241 / 0.275 | 0.334 |
+| 手元 x86-64 | 1 | 27.269 | 28284 /  | 1.515 / 1.994 | 0.656 |
+| 手元 x86-64 | 2 | 32.471 | 58588 /  | 1.702 / 2.341 | 1.372 |
+| CI x86-64 | 1 | 1.318 | 2364 /  | 0.175 / 0.211 | 0.132 |
+| CI x86-64 | 2 | 1.596 | 4708 /  | 0.215 / 0.248 | 0.191 |
+| CI ARM64 | 1 | 1.445 | 2256 /  | 0.178 / 0.201 | 0.243 |
+| CI ARM64 | 2 | 1.866 | 4508 /  | 0.242 / 0.277 | 0.435 |
 
 | CPU の差分（1・2 セッションの順） | 接続待機 ticks | 操作 ticks | 切断待機 ticks |
 |---|---:|---:|---:|
-| 手元 x86-64 | 0・0 | 24・45 | 0・0 |
-| CI x86-64 | 0・0 | 0・0 | 0・0 |
-| CI ARM64 | 0・0 | 0・0 | 0・0 |
+| 手元 x86-64 | 0・0 | 28・49 | 0・0 |
+| CI x86-64 | 0・0 | 1・2 | 0・0 |
+| CI ARM64 | 0・0 | 0・1 | 0・0 |
 
 #### 1024 × 384 の日本語メモ「文机」
 
@@ -91,16 +91,16 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 | Linux | セッション | 初期表示 ms | 操作中の合計 RSS / PSS KiB | 入力 p50 / p95 ms | 再接続 ms |
 |---|---:|---:|---:|---:|---:|
-| 手元 x86-64 | 1 | 65.142 | 29908 /  | 6.149 / 7.650 | 1.668 |
-| 手元 x86-64 | 2 | 56.774 | 72124 /  | 7.410 / 14.830 | 4.406 |
-| CI x86-64 | 1 | 5.100 | 8784 /  | 0.818 / 0.927 | 0.381 |
-| CI x86-64 | 2 | 7.598 | 17540 /  | 0.904 / 1.408 | 0.560 |
-| CI ARM64 | 1 | 5.179 | 8700 /  | 0.895 / 1.504 | 0.361 |
-| CI ARM64 | 2 | 6.925 | 17404 /  | 1.044 / 1.275 | 0.864 |
+| 手元 x86-64 | 1 | 52.248 | 30648 /  | 6.290 / 7.709 | 2.298 |
+| 手元 x86-64 | 2 | 57.294 | 62092 /  | 8.154 / 10.814 | 7.316 |
+| CI x86-64 | 1 | 5.472 | 8768 /  | 0.737 / 0.846 | 0.268 |
+| CI x86-64 | 2 | 7.340 | 17568 /  | 0.833 / 1.087 | 0.558 |
+| CI ARM64 | 1 | 5.338 | 8732 /  | 0.843 / 1.203 | 0.454 |
+| CI ARM64 | 2 | 6.284 | 17468 /  | 1.010 / 1.245 | 0.886 |
 
 | CPU の差分（1・2 セッションの順） | 接続待機 ticks | 操作 ticks | 切断待機 ticks |
 |---|---:|---:|---:|
-| 手元 x86-64 | 0・0 | 22・46 | 0・0 |
+| 手元 x86-64 | 0・0 | 21・52 | 0・0 |
 | CI x86-64 | 0・0 | 0・0 | 0・0 |
 | CI ARM64 | 0・0 | 0・0 | 0・0 |
 
@@ -108,7 +108,7 @@ CPUはOSが公開した値です。ベアメタルへのアクセスはなく、
 
 CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセスで [/proc/PID/stat](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html) の utime と stime の合計差分を取り、[AT_CLKTCK](https://man7.org/linux/man-pages/man3/getauxval.3.html) と共に記録します。接続中と切断中の待機は各約 500 ms。今回は 1 tick が 10 ms なので微小な CPU 使用量や短い区間の比率は評価できません。初期表示までの CPU 時間は空欄です。
 
-メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ダンプ保護で読めないプロセスは VmRSS を使い、セッションの PSS 欄は空にします。ピーク値と区別してください。手元の gVisor と CI のカーネルの報告値には大きな差があります。`gh run view 52015305766 --log | tools/profile-log --folio` でホスト別の重複や欠落も検査できます。
+メモリは各区間直後の [smaps_rollup または smaps](https://www.kernel.org/doc/html/v6.8/filesystems/proc.html) の合算で、RSS は共有を重複計上し、PSS は按分します。ダンプ保護で読めないプロセスは VmRSS を使い、セッションの PSS 欄は空にします。ピーク値と区別してください。手元の gVisor と CI のカーネルの報告値には大きな差があります。`gh run view 52017906446 --log | tools/profile-log --folio` でホスト別の重複や欠落も検査できます。
 
 ### クリップボードの比較で検出した差
 
@@ -130,7 +130,7 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 | [保存先](../tests/persistence) | 交互に起動した PE のカウンター、別ファイル、排他、破損拒否、未確定世代の無視を検査 | 専用フォルダーで同一 PE を 4 回起動。出力と「訪問.bin」の値は 1、2、3、4 |
 | [仮想サービス](../tests/control) | 制御側とサービス側の全 4 組で `CDRIPSX`。同じサービス名を使う同時セッションでも照合 | ホストのサービス制御は実行対象外 |
 
-`tools/verify-records` で 7 表の 632 件と 60 件の整合性をオフラインで検査できます。`tools/summary` でこのページの数値表を再出力します。再測定時は同じコミットで `tools/check` を終えてから、完了済みの4ジョブのログを `gh run view RUN_ID --log | tools/collect` に渡します。3 環境の OCI ダイジェストが揃った場合に `build/report/` へ書き出し、元の測定記録は上書きしません。
+`tools/verify-records` で 9 表のコンソール 632 件、デスクトップ 60 件、文字変換負荷 120 件の整合性をオフラインで検査できます。`tools/summary` でこのページの数値表を再出力します。再測定時は同じコミットで `tools/check` を終えてから、完了済みの4ジョブのログを `gh run view RUN_ID --log | tools/collect` に渡します。3 環境の OCI ダイジェストが揃った場合に `build/report/` へ書き出し、元の測定記録は上書きしません。
 
 これは自作 PE に限った結果です。対象の日本語版 Windows 11、物理 Kubernetes、顧客アプリの許諾と隔離についての合否は確定していません。
 
@@ -674,4 +674,34 @@ Windows ARM64 ジョブの列挙条件と境界の 154 項目も x64 と一致�
 
 [負荷試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52016589821) の [nlsload](../tests/nlsload) は「パ」65,536 個を UTF-8 に変換した 196,608 バイト、半角変換した 131,072 単位、重なる検索の位置 0 と 1 を検査。両 Windows と手元の両 PE で 18 語が一致した。[単体試験](../tests/locales.c) では半角カナ 63 符号位置すべての往復、スタック末端での変換、出力直後の番兵、長い繰り返しと最終文字だけが違うパターンも検査した。
 
-[スクリプト指定の試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52017267191) を追加。当初は ja-Jpan-JP の識別子を返しても名前に戻す表がなく、GetLocaleInfoEx で両 PE の実行プロセスが異常終了した。[lctag](../tests/lctag) で再現後、明示したスクリプトを保持し、結果を 90 語で比較。手元の両 PE と補助 Windows x64 で一致した。
+[スクリプト指定の試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52017267191) を追加。当初は ja-Jpan-JP の識別子を返しても名前に戻す表がなく、GetLocaleInfoEx で両 PE の実行プロセスが異常終了した。[lctag](../tests/lctag) で再現後、明示したスクリプトを保持し、結果を 90 語で比較。手元の両 PE と補助 Windows x64、ARM64 の両方で一致した。
+
+[3c9c705](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52017906446) で 23 組の両 Linux CPU × 両 PE と両 Windows 組の結果を照合した。Windows の比較用作業ディレクトリと実行ファイルを分離した後も、75 組の判定は一致した。実行ごとにハッシュと受信・送信の遮断を検査した。最初の ntfile の出力から最後の lctag までの時間は x64 で 8.50 秒、ARM64 で 30.75 秒。各 1 回の標本。
+
+### 文字変換時のメモリと CPU 時間
+
+冒頭のコミットで [単一プロセスに 3 種類の文字処理を行わせた結果](../tests/nlsload/client.c)。表はすべて「別々の一時領域 / 1 領域を再利用」の順。各 10 回の中央値で、同じ版の ELF を用いて 1 回ずつ交互に先行させた。[手元の全 40 行](nls-local.tsv)、[両 CI の全 80 行](nls-ci.tsv)、[集計](../tools/nls-summary)。経過時間と CPU 時間は 1 起動の全体を含み、BSS は ELF のセクション長、ピーク RSS は wait4 の値。未取得のピークは空欄とする。
+
+| Linux | PE | BSS バイト | 経過 ms | CPU ms | ピーク RSS KiB |
+|---|---|---:|---:|---:|---:|
+| 手元 x86-64 | x64 | 1141924 / 683172 | 73.036 / 71.488 | 80.000 / 75.000 | 6474.0 / 6494.0 |
+| 手元 x86-64 | ARM64 | 1141924 / 683172 | 59.827 / 57.812 | 60.000 / 60.000 | 6588.0 / 6512.0 |
+| CI x86-64 | x64 | 1141924 / 683172 | 15.318 / 15.122 | 15.348 / 15.153 | 1720.0 / 1208.0 |
+| CI x86-64 | ARM64 | 1141924 / 683172 | 9.912 / 9.689 | 9.950 / 9.719 | 1720.0 / 1208.0 |
+| CI ARM64 | x64 | 1141716 / 682964 | 27.420 / 27.195 | 27.429 / 27.208 | 1608.0 / 1096.0 |
+| CI ARM64 | ARM64 | 1141716 / 682964 | 16.503 / 16.252 | 16.501 / 16.248 | 1592.0 / 1080.0 |
+
+3c9c705 の初回測定は BSS が両 CPU で 458,752 バイト減少し、両 CI の各 PE のピーク RSS 中央値が 512 KiB 低下した。手元では x64 PE で 20 KiB 増、ARM64 PE では 76 KiB 減。BSS の縮小量だけから常駐量を推定できず、経過時間と CPU 時間の小さな差から速度向上も断定できない。ゲストの同一性、試行順、対照との BSS の大小、同一 ELF の維持や欠測の形式も [破損試験](../tests/nls-records) で検査する。
+
+### クラスの登録とプロシージャ
+
+[初回](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52018277916) と [追加観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52018690161) で、Windows Server 2025 26100.34034 en-US x64、Windows 11 25H2 26200.10251 en-US ARM64、手元の x86-64 上の両 PE の最終 11 組 762 語を照合。初回の仕様にない位置からの読み出しは判定の根拠にできず、試験を classbytes に差し替えた。
+
+| 試験 | 語数 | 検査内容 |
+|---|---:|---|
+| [classes](../tests/classes)、[classinfo](../tests/classinfo)、[classsize](../tests/classsize) | 195 | 別名、重複、使用中の登録解除、構造体サイズ、照会先の cbSize の維持 |
+| [classbytes](../tests/classbytes)、[wndextra](../tests/wndextra)、[classresize](../tests/classresize) | 231 | 非整列、領域終端、クラス共有と窓固有の寿命、次の窓のサイズ変更 |
+| [classexchange](../tests/classexchange)、[subclass](../tests/subclass) | 110 | 既存の窓と次の窓、2 段の手続き交換と復帰、メッセージ処理中の再入、破棄時の呼び出し |
+| [classargs](../tests/classargs)、[wincreate](../tests/wincreate)、[classnames](../tests/classnames) | 226 | 引数の同一性、生成中のエラー、破棄通知の順序、名前の切詰めと短い出力 |
+
+WM_NCCREATE で拒否すると WM_NCDESTROY を受け取った。WM_CREATE で拒否すると WM_DESTROY、WM_NCDESTROY の順。クラス登録名は大文字と小文字を変えても同じクラスを指定できた。クラス名の出力容量が 0 または 1 の場合は書き込まずエラー 122。[単体試験](../tests/classunit.c) は 0 から 256 バイトまでの全長で 4 バイト、8 バイトの最終有効位置と直後を検査。32 クラス同時登録、枯渇、廃止アトムの再使用拒否、ARM64 の非整列コールバックも検査した。
