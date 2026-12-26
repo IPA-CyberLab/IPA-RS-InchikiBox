@@ -1,0 +1,23 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+SetLastError
+GetLastError
+ExitProcess
+CreateFileW
+WriteFile
+ReadFile
+CloseHandle
+GetFileInformationByHandle
+GetFileInformationByHandleEx
+SetFileInformationByHandle
+GetFileSizeEx
+GetFileTime
+SetFileTime
+SetFilePointerEx
+GetFileAttributesW
+GetFileAttributesExW
+SetFileAttributesW
+DeleteFileW
+MoveFileW
+CopyFileW
