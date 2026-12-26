@@ -2,7 +2,7 @@
 set -euo pipefail
 tools/toolchain
 for suite in "$@"; do
-    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete|inforights|infoheld|ntaccess|ntscan|scanmask|scanlayout|scanbounds|scanwin|dirhandle|ntrelative|scanex) ;; *) exit 2 ;; esac
+    case "$suite" in handleinfo|infobounds|infowrite|infomove|infodelete|inforights|infoheld|ntaccess|ntscan|scanmask|scanlayout|scanbounds|scanwin|dirhandle|ntrelative|scanex|scanstep|scanreset) ;; *) exit 2 ;; esac
     extra=()
     case "$suite" in infoheld|scanlayout|dirhandle|ntrelative) extra+=(-Wno-unused-function) ;; esac
     dest=build/$suite
