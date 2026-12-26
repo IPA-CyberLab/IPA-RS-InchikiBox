@@ -105,7 +105,12 @@ void boot(long *args) {
         create_state((const char *)files[1]);
     }
     while (count >= 3) {
-        if (same_option((char *)files[0], "--font") && !font_data) {
+        if (same_option((char *)files[0], "--interactive") && !interactive) {
+            interactive = 1;
+            files++;
+            count--;
+            continue;
+        } else if (same_option((char *)files[0], "--font") && !font_data) {
             Blob font = {0};
             read_blob(&font, 0, files[1]);
             font_data = font.data;
@@ -133,6 +138,8 @@ void boot(long *args) {
     row_stream = count == 3 && same_option((char *)files[0], "--desktop-rows");
     wide_screen = row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
+    if (interactive && !desktop)
+        fail("--interactive needs a desktop", count);
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
     if (service_mode && count == 4) {
         configure_service((const char *)files[1]);
@@ -146,7 +153,7 @@ void boot(long *args) {
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
              "{a.exe [lib.dll ...] | --installed a.exe | "
-             "--session|--child|--desktop[-wide]|--volume-child a.exe b.exe | "
+             "--session|--child|[--interactive] --desktop[-wide]|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --service [NAME] a.exe b.exe}",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
@@ -199,8 +206,7 @@ void boot(long *args) {
     }
 }
 static void instruction(void) {
-    static unsigned steps;
-    if (++steps > 1000000)
+    if (!debit(&instructions, 1))
         fail("instruction limit", pc);
     fault_pc = pc;
     if (pc == TLS_RETURN && in_callback)

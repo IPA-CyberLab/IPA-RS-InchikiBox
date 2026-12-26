@@ -131,7 +131,18 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
-    CHECK(file_count == (round ? 2u : 3u) && disk_directory(&(Name){u"文机"}));
+    CHECK(file_count == (round == 1 || round == 2 ? 2u : 3u) && disk_directory(&(Name){u"文机"}));
+    if (round == 3) {
+        static const u16 *const phrases[] = {u"日本語A", u"東京B。"};
+        u16 expected[961] = {0xfeff};
+        for (unsigned i = 0; i < 2; i++) {
+            for (unsigned j = 0; j < 240; j++)
+                memcpy(expected + 1 + 4 * j, phrases[i], 8);
+            note(i ? (Name){u"文机\\メモ02.txt"} : (Name){u"文机\\メモ01.txt"}, expected,
+                 sizeof expected);
+        }
+        return;
+    }
     if (round == 1)
         note((Name){u"文机\\メモ01.txt"}, draft, sizeof draft - 2);
     else
@@ -144,6 +155,8 @@ void boot(long *args) {
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && *(char *)args[2] == 'l')
+        verify_notes((const char *)args[3], 3);
     else if (args[0] == 3 && (*(char *)args[2] == '1' || *(char *)args[2] == '2'))
         verify_notes((const char *)args[3], *(char *)args[2] - '0');
     else if (args[0] == 3)

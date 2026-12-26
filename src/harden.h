@@ -13,6 +13,18 @@ static int prepare_process(void) {
 static int close_extra_files(void) {
     return !call(CloseRange, 3, ~0u, 0);
 }
+// Never relax a stricter soft or hard limit inherited from the launcher.
+static int cap_resource(unsigned which, u64 cap) {
+    u64 current[2];
+    if (sys(Limit, 0, which, 0, (long)current, 0))
+        return 0;
+    if (current[0] < cap)
+        cap = current[0];
+    if (current[1] < cap)
+        cap = current[1];
+    u64 limit[2] = {cap, cap};
+    return !call(Limit, 0, which, limit);
+}
 // Re-read the parent after arming the signal. If it already exited the
 // new process must stop before accepting any requests.
 static int bind_parent(long expected) {

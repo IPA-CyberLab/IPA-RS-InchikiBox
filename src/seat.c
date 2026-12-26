@@ -7,6 +7,7 @@
 #include "rows.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
+static int interactive;
 static long start(char **args, int *keys, int *pixels) {
     int in[2], out[2];
     if (call(Pipe2, in, Cloexec, 0) || call(Pipe2, out, Cloexec, 0))
@@ -21,8 +22,10 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
-        char *argv[9] = {args[0]};
+        char *argv[10] = {args[0]};
         unsigned at = 1;
+        if (interactive)
+            argv[at++] = "--interactive";
         if (state_file) {
             argv[at++] = "--state";
             argv[at++] = state_file;
@@ -337,6 +340,8 @@ void boot(long *a) {
             wide_screen = 1;
         else if (!notify && equal(argv[1], "--notify"))
             notify = 1;
+        else if (!interactive && equal(argv[1], "--interactive"))
+            interactive = 1;
         else
             break;
         argc--;
@@ -352,15 +357,18 @@ void boot(long *a) {
     int ascii = passed == 3 && equal(argv[1], "terminal");
     int once = passed == 3 && equal(argv[1], "snapshot");
     int browser = passed == 4 && equal(argv[1], "web");
-    if ((!serve && notify) ||
+    if ((!serve && (notify || interactive)) ||
         (!serve && !browser && !ascii && !once && !(passed == 3 && equal(argv[1], "attach"))))
-        die("usage: seat [--wide] [--notify] serve DIR ./inchiki LEFT.exe RIGHT.exe [font.ibf] "
+        die("usage: seat [--wide] [--notify] [--interactive] serve DIR ./inchiki LEFT.exe "
+            "RIGHT.exe [font.ibf] "
             "[--state FILE] "
             "| seat [--wide] "
             "terminal|snapshot|attach "
             "DIR | seat [--wide] web DIR LOCAL_PORT");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
         die("launch protection or umask");
+    if (interactive && (!cap_resource(0, 30) || !cap_resource(9, 32ul << 20)))
+        die("interactive relay limits");
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser ? 3 : ascii ? 2 : 1;

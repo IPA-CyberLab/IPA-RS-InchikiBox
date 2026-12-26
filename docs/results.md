@@ -393,3 +393,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [97122fc](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51968009388) で [raster](../tests/raster/client.c) の同じ 64 項目を Windows 補助機の x64 と ARM64 から取得した。[観測値](../tests/raster/observed.txt) は両方で一致。`tests/bitmaps` が Linux で同じ [PE](../tests/raster/SHA256SUMS) の出力を検査する。手元では ARM64 の `0x1400012b8` にある `REV64 V0.2S,V0.2S` で停止したため [単体試験](../tests/parallel.c) で再現し、修正後に両 PE で 64 項目が一致した。実際のディスプレイや顧客データを読まない試験である。
 
 [画面への転送](../tests/blit/client.c) は両 PE が最初の BitBlt で終了値 14 を返すところから始めた。手元では [tests/blitting](../tests/blitting) で単独の読戻し、両 ISA の左右入替え、各回の最終 30,720 画素の RGB を確認した。背景と画像の色を ISA ごとに変え、穴のあるクリップ、3 バイトの行末余白、重なる領域、反転、個々の画素も別計算で検査した。仲介単体でも不正なサイズ、別の表示領域に及ぶ転送、所有者範囲外を拒否した。
+
+[6fa633f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51968871159) の 64 項目と、[1ef1f3f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51969204240) のメモリと画面の転送は、手元、両 Linux、両方の同一 ISA Windows 補助機で成功した。各コミットでコンソール 316 件、デスクトップ 60 件、両 OCI を照合済み。画面全体の RGB 照合は Linux のみで、Windows では PE が読んだ画素と戻り値を検査した。
+
+### 対話入力を続けたときの制限
+
+手元で既定の「文机」に 1 文字ずつ確定入力すると、175 回の描画を確認後、960 文字に届く前に 100 万命令で停止した。対話指定で [tests/sustain](../tests/sustain) を実行し、左 x64 に「日本語A」、右 ARM64 に「東京B。」を 240 回ずつ入力した。両方の描画を待ってから次の 1 文字を送った。手元の開発ビルドで 1,926 回の画面更新を確認し、保存後に新しいプロセスで両ファイルの各 1,922 バイトを照合した。所要時間 11.55 秒は起動・終了・検査を含む 1 回の標本。ブラウザーや SSH の遅延は含まない。

@@ -79,7 +79,25 @@ static _Noreturn void locked(int mode) {
     CHECK(call(Read, pipe[0], &byte, 1) == 1 && byte == 'x');
     quit(0);
 }
+static void grants(void) {
+    Allowance a = {.left = StepBurst};
+    CHECK(!renew(&a, 1, StepBurst, StepCredit, TotalSteps));
+    CHECK(debit(&a, StepBurst) && !debit(&a, 1) && a.spent == StepBurst);
+    interactive = 1;
+    CHECK(!renew(&a, 2, StepBurst, StepCredit, TotalSteps));
+    CHECK(renew(&a, 1, StepBurst, StepCredit, TotalSteps) && a.left == StepCredit);
+    CHECK(!renew(&a, 1, StepBurst, StepCredit, TotalSteps));
+    CHECK(!debit(&a, StepCredit + 1) && !debit(&a, ~0u) && a.spent == StepBurst);
+    for (unsigned i = 2; i <= InputLimit; i++)
+        CHECK(renew(&a, i, StepBurst, StepCredit, TotalSteps) && a.left <= StepBurst);
+    CHECK(a.left == StepBurst && !renew(&a, InputLimit + 1, StepBurst, StepCredit, TotalSteps));
+    a = (Allowance){.spent = TotalPipe - 15};
+    CHECK(renew(&a, 1, PipeBurst, PipeCredit, TotalPipe) && a.left == 15);
+    CHECK(!debit(&a, 16) && debit(&a, 15) && !renew(&a, 2, PipeBurst, PipeCredit, TotalPipe));
+    interactive = 0;
+}
 void boot(void) {
+    grants();
     int fds[2];
     sockets(fds);
     CHECK(prepare_process() && close_extra_files());
@@ -93,6 +111,10 @@ void boot(void) {
         long pid = call(Clone, 17, 0, 0);
         CHECK(pid >= 0);
         if (!pid) {
+            CHECK(cap_resource(0, 2) && cap_resource(0, 30));
+            u64 inherited[2];
+            CHECK(!sys(Limit, 0, 0, 0, (long)inherited, 0) && inherited[0] <= 2 &&
+                  inherited[1] <= 2);
             CHECK(!bind_parent(owner + 1) && bind_parent(owner));
             locked(mode);
         }

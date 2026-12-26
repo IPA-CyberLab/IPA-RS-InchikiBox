@@ -37,12 +37,14 @@ printf 'exit=%s\n' "$rc"      # 98
 
 ### 日本語メモ「文机」を左右で操作する
 
+`--interactive` を付けると、外部入力に応じた [処理枠と 15 分の期限](docs/design.md#対話時の資源上限) を適用します。`tools/host \&\& tools/unit \&\& tests/sustain` で 2 つの 960 文字の文書を同時入力し、保存内容を検査できます。
+
 [ブラウザー接続の手順](docs/remote.md) に従い、左に x64、右に ARM64 の [同じアプリ](tests/folio) を起動できます。検証だけなら `tools/host && tools/unit && tests/folio-ui` で左右を入れ替えた 2 配置を実行します。Web 接続で 48 種類の画像を照合し、終了前に保存した 2 文書を再起動後に別々の PE で開きます。次のコマンドは端末内で完結する操作例です。
 
 ```bash
 dir=$(mktemp -d)
 build/inchiki --create-state "$dir/session.ibs"
-build/seat --wide serve "$dir" build/inchiki tests/folio/{x86_64,aarch64}.exe \
+build/seat --wide --interactive serve "$dir" build/inchiki tests/folio/{x86_64,aarch64}.exe \
     fonts/IB16.ibf --state "$dir/session.ibs" &
 relay=$!
 # 端末で 0:東京の予定 と入力して Enter。続いて 0@ で保存、q で切断。

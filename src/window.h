@@ -116,6 +116,9 @@ static u64 get_message(const u64 *a, int peek) {
                     direct = 0;
             Message request = {.op = Key, .b = peek || paint ? 2 : !direct};
             u64 key = rpc(&request);
+            if (request.inherit &&
+                !renew(&instructions, request.inherit, StepBurst, StepCredit, TotalSteps))
+                fail("invalid input serial or instruction allowance", request.inherit);
             if (request.a == WindowNotice) {
                 dispatch_inbox(0);
                 continue;

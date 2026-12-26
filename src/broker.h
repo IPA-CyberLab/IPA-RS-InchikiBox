@@ -1,10 +1,11 @@
 #include "session.h"
 #include "encoding.h"
 #include "harden.h"
+#include "quota.h"
 typedef struct {
     int request[2], reply[2];
     long pid;
-    u32 budget;
+    Allowance budget;
     Message pending;
 } Channel;
 static Channel channels[Clients];
@@ -259,9 +260,8 @@ static void handle_request(unsigned i) {
     // as well as calls, independently of existing text and file accounting.
     if (m->op == BlitRead || m->op == BlitWrite)
         cost = 1 + (m->n + 255) / 256;
-    if (!m->op || m->op > Key || !cost || cost > c->budget)
+    if (!m->op || m->op > Key || !debit(&c->budget, cost))
         fail("IPC request", m->op);
-    c->budget -= cost;
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
     if (device_mode && i == 1 && m->op != Diagnostic) {
@@ -327,7 +327,7 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == Key) {
-        if (m->n || m->b > 2)
+        if (m->n || m->b > 2 || m->inherit)
             fail("invalid message wait", i);
         m->a = 0;
         m->value = 0;
@@ -443,6 +443,11 @@ static _Noreturn void broker(void) {
     while (remaining) {
         int input = -1;
         u64 limit = ~0ul;
+        if (interactive) {
+            limit = session_start + Lifetime * 1000000000ul;
+            if (monotonic() >= limit)
+                fail("interactive desktop deadline", Lifetime);
+        }
         if (device_mode) {
             issue_irp();
             if (bus.deadline) {
@@ -492,6 +497,12 @@ static _Noreturn void broker(void) {
                 } else if (key_count[i]) {
                     unsigned k = key_head[i]++ % QueueLength;
                     InputEvent e = inputs[i][k];
+                    if (interactive) {
+                        if (!renew(&c->budget, c->budget.serial + 1, PipeBurst, PipeCredit,
+                                   TotalPipe))
+                            fail("interactive input allowance", i);
+                        c->pending.inherit = c->budget.serial;
+                    }
                     c->pending.a = e.message;
                     c->pending.value = e.wp;
                     c->pending.b = e.position;
@@ -584,15 +595,14 @@ static unsigned isolate(unsigned count) {
             fail("unsafe stdio", fd);
     }
     // Cap CPU seconds per process. Guest memory is further bounded by the VM.
-    u64 cpu[2] = {2, 2}, address[2] = {32ul << 20, 32ul << 20};
-    if (call(Limit, 0, 0, cpu) || call(Limit, 0, 9, address))
+    if (!cap_resource(0, interactive ? 30 : 2) || !cap_resource(9, 32ul << 20))
         fail("resource limits", 0);
     session_start = monotonic();
     long owner = call(HostPid, 0, 0, 0);
     clients = count;
     for (unsigned i = 0; i < count; i++) {
         Channel *c = &channels[i];
-        c->budget = 65536;
+        c->budget = (Allowance){.left = PipeBurst};
         if (call(Pipe2, c->request, 0, 0) || call(Pipe2, c->reply, 0, 0) || c->request[0] < 3)
             fail("session pipes", 0);
     }

@@ -56,6 +56,17 @@ for arch in x86_64 aarch64; do
         change 1024 "\x31\xc9\xf7\xf1" "divide exception"
         change 1024 '\xeb\xfe' 'instruction limit'
     fi
+    # Two looping workers cannot claim the input merely because it is
+    # waiting on stdin. Only external events actually delivered grant credit.
+    rc=0
+    printf '\0A\1B' | timeout 6 build/inchiki --interactive --desktop "$bad" "$bad" \
+        >"$tmp/out" 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 && ! -s $tmp/out ]]
+    grep -Fq 'instruction limit' "$tmp/err"
+    rc=0
+    timeout 5 build/inchiki --interactive --session "$pe" "$pe" 2>"$tmp/err" || rc=$?
+    [[ $rc == 255 ]]
+    grep -Fq 'needs a desktop' "$tmp/err"
 done
 mkfifo "$tmp/nonregular"
 rc=0

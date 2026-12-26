@@ -1,0 +1,22 @@
+#!/bin/bash
+# One external input is not a grant for an unbounded session.
+set -euo pipefail
+dir=$(mktemp -d)
+cleanup() {
+    if [[ -n ${DESKTOP_PID:-} ]]; then kill "$DESKTOP_PID" 2>/dev/null || :; fi
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+tools/preflight build/inchiki build/typing build/dirunit
+(cd tests/folio && sha256sum -c --quiet SHA256SUMS)
+state="$dir/notes"
+build/inchiki --create-state "$state"
+coproc DESKTOP {
+    exec build/inchiki --interactive --state "$state" --font fonts/IB16.ibf \
+        --desktop-rows tests/folio/{x86_64,aarch64}.exe
+}
+pid=$DESKTOP_PID
+build/typing <&"${DESKTOP[0]}" >&"${DESKTOP[1]}"
+wait "$pid"
+build/dirunit long "$state"
+echo '1926 row packets and two persisted 960-unit notebooks matched'

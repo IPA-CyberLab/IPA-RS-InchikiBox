@@ -27,7 +27,7 @@
 
 [gVisorのプラットフォーム](https://gvisor.dev/docs/architecture_guide/platforms/) と [脅威モデル](https://gvisor.dev/docs/architecture_guide/security/) を比較した。現状は専用の小さなブローカーである。信頼する起動側が明示した通常ファイルのみを上限付きで読み、ゲスト指定パスをホストで探索しない。親子はアドレス空間を共有せず、標準入力・出力・診断と上限付きのIPCのみを扱う。呼出側が与える標準FD、パス、ホストとツールチェーンは信頼対象。標準FDのソケットは拒否する。端末、通常ファイル、パイプの相手の安全性までは保証しない。
 
-Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のアーキテクチャ検査とFD別許可リストを使用。子は専用パイプでのread/writeとexit、親はさらに標準I/O、wait4、clock_gettime、[ppoll](https://man7.org/linux/man-pages/man2/ppoll.2.html)。親側の制限が済むと各子へ通知し、各子は自身のno_new_privsとフィルタ設定、拒否検査と通知の受領後にロードする。CPUは各プロセス2秒、仮想空間32 MiB、ゲスト100万ステップ、要求総量64 KiB。入力待ちの壁時計上限は試験側のtimeoutとPod期限で別途制御する。CLI単体は入力を閉じない限り待ち続け得る。[Linux 6.8 x86-64 stat](https://github.com/torvalds/linux/blob/v6.8/arch/x86/include/uapi/asm/stat.h) と [asm-generic stat](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/stat.h) の64ビット配置だけを使用する。
+Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のアーキテクチャ検査とFD別許可リストを使用。子は専用パイプでのread/writeとexit、親はさらに標準I/O、wait4、clock_gettime、[ppoll](https://man7.org/linux/man-pages/man2/ppoll.2.html)。親側の制限が済むと各子へ通知し、各子は自身のno_new_privsとフィルタ設定、拒否検査と通知の受領後にロードする。既定で CPU は各プロセス 2 秒、仮想空間 32 MiB、ゲスト 100 万ステップ、仲介要求 65,536 単位。入力待ちの壁時計上限は試験側のtimeoutとPod期限で別途制御する。CLI単体は入力を閉じない限り待ち続け得る。[Linux 6.8 x86-64 stat](https://github.com/torvalds/linux/blob/v6.8/arch/x86/include/uapi/asm/stat.h) と [asm-generic stat](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/stat.h) の64ビット配置だけを使用する。
 
 未実装の保護は顧客と永続領域の対応付け・認可、IPC名前空間・共有メモリの相互拒否、接続認証、秘密情報分離、監査、DoSとサイドチャネル対策。カーネルの脆弱性やブローカーのバグは脅威として残る。特権Podやホストへのドライバーロードを許可しない。
 
@@ -440,3 +440,21 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 ### メモリと画面の間の転送
 
 [BitBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-bitblt) の転送先クリップと [GetPixel](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpixel) の可視性を区別する。既存の描画を反映後、画面とメモリの間では余白を除去した BGR を最大 4,096 バイトずつ送る。1 要求に加えて 256 バイト単位で通信枠から差し引く。画面間のコピーは同じクライアント内でのみ許可する。表示プロセスとの共有マッピングは使わない。[仲介側](../src/screenblt.h) は所有者をパイプから決め、座標・寸法・積・長さを検査後に画素へ触れる。範囲を外れた転送元、負の寸法、変換行列、CAPTUREBLT は未対応。
+
+## 対話時の資源上限
+
+2026-12-26 に Linux man-pages の [getrlimit と prlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)、[ppoll](https://man7.org/linux/man-pages/man2/poll.2.html) を確認した。信頼された起動側が `--interactive` をデスクトップに付けた場合だけ、[対話用の計数](../src/quota.h) を使う。既定の CLI と `--session`、サービス、ドライバーには適用しない。ホストから継承した厳しい上限を維持する。
+
+| 1 実行プロセスあたり | 既定 | 対話指定 |
+|---|---:|---:|
+| 同時に使える命令枠 | 1,000,000 | 1,000,000 |
+| 同時に使える仲介要求枠 | 65,536 | 65,536 |
+| 実際に届いた外部入力 1 件の補充 | なし | 命令 200,000、要求 16,384 まで |
+| 通算命令数 | 1,000,000 | 128,000,000 |
+| 通算要求 | 65,536 | 8,388,608 |
+| CPU 秒の上限 | 2 | 30 |
+| 仮想空間上限 | 32 MiB | 32 MiB |
+
+通常のファイル等は 1 要求とデータの各バイトを 1 単位ずつ数える。描画リストは個々の命令と文字データ、画素転送は 1 要求と 256 バイト単位で数える。対話時は 1 プロセスごとに 8,192 件まで、セッション全体は仲介ループの単調時計で 900 秒まで。入力をまとめて与えても同時枠を超えて蓄積できない。単なるポーリング、タイマー、ゲストの PostMessage、他のペインへの入力では補充しない。仲介側が入力を取り出す際に子ごとの通番を発行し、子は次の通番だけを受け付ける。CPU 秒と仮想空間は仲介プロセスにも個別適用し、対話起動の `seat serve` にも適用する。
+
+仲介の期限はブロック中の標準出力、信頼するホストの FD やストレージでの停止を強制中断しない。総資源と絶対期限には cgroup、Pod の上限および外側の監督も必要である。期限到達で未保存の内容は失われ得る。
