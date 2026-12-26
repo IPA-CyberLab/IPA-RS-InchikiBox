@@ -1,4 +1,4 @@
-// All USER and GDI tests use our own windows. Keep the popup out of view.
+// All USER and GDI tests use our own windows. Default to an off-screen popup.
 #include "../childtree/api.h"
 typedef struct {
     U bytes, flags;
@@ -38,12 +38,16 @@ API int PtVisible(H, int, int);
 API U SetPixel(H, int, int, U);
 API int GdiFlush(void);
 static inline H open_view(Proc proc) {
+#ifdef VISIBLE_VIEW
+    return start_tree(proc, proc);
+#else
     setup(parent_name, proc, 0, 8);
     setup(child_name, proc, 0, 8);
     H h =
         CreateWindowExW(0, parent_name, L"階層", 0x80000000, -150, -100, 128, 72, 0, 0, owner(), 0);
     CHECK(h, 2);
     return h;
+#endif
 }
 static inline H shown(H parent, U id) {
     return add(parent, id, L"表示中", 5, 4, 50, 32, Visible, 0);

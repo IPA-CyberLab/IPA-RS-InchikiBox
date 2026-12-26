@@ -23,7 +23,8 @@ $localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','
 $classProbes = @('classes','classinfo','classsize','classbytes','classargs','classresize','classexchange','wndextra','subclass','wincreate','classnames')
 $childProbes = @('childtree','childlife','childtext','childrect','childorder','childenum','childqueue','childlocate','childprop','childabort','childmake')
 $viewProbes = @('childlinks','childfocus','childblur','childcapture','childshow','childmove','childdirty','childpaint','childclip','childdraw','childsync')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes
+$areaProbes = @('areadirty','areapaint','areaclip','areadraw','areasync','areatwin','areamove','arearange','areapiece')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -78,6 +79,7 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -in $areaProbes) { continue }
                 if ($Opt -in $viewProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }

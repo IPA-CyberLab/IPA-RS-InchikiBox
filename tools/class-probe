@@ -10,6 +10,7 @@ for suite in "$@"; do
         classes|classinfo|classsize|classbytes|classargs|classresize|classexchange|wndextra|subclass|wincreate|classnames) ;;
         childtree|childlife|childtext|childrect|childorder|childenum|childqueue|childlocate|childprop|childabort|childmake) defs=childtree ;;
         childlinks|childfocus|childblur|childcapture|childshow|childmove|childdirty|childpaint|childclip|childdraw|childsync) defs=childfocus; dlls+=(gdi32) ;;
+        areadirty|areapaint|areaclip|areadraw|areasync|areatwin|areamove|arearange|areapiece) defs=childfocus; dlls+=(gdi32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
