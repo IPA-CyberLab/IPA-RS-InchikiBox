@@ -14,6 +14,7 @@ if [[ -r /proc/sys/fs/binfmt_misc/status ]]; then
     done
 else
     echo "binfmt table unavailable; native ELF checks only" >&2
+    if [[ ${GITHUB_ACTIONS:-} == true ]]; then exit 1; fi
 fi
 for p in /proc/$$/exe "$@"; do
     [[ $(od -An -tu2 -j18 -N2 "$p" | tr -d ' ') == "$machine" ]]

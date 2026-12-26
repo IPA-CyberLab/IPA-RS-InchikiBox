@@ -83,6 +83,34 @@ static void step_x64(void) {
         arithmetic(reg[0] & fetch(1), 0, 1, 0, 1);
         return;
     }
+    // Reject system, SIMD, atomic and other unknown opcodes before operand access.
+    if ((op & ~15u) != 0x190) {
+        switch (op) {
+        case 0x01:
+        case 0x03:
+        case 0x29:
+        case 0x2b:
+        case 0x31:
+        case 0x39:
+        case 0x3b:
+        case 0x80:
+        case 0x81:
+        case 0x83:
+        case 0x85:
+        case 0x88:
+        case 0x89:
+        case 0x8a:
+        case 0x8b:
+        case 0x8d:
+        case 0xc7:
+        case 0xf7:
+        case 0xff:
+        case 0x1b6:
+            break;
+        default:
+            fail("unsupported x64 instruction", op);
+        }
+    }
     unsigned byte = fetch(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
     Operand dst = modrm(byte, rex);
     int setcc = (op & ~15u) == 0x190;

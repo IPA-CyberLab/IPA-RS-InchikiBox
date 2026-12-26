@@ -25,6 +25,7 @@ for arch in x86_64 aarch64; do
     change 124 '\x4c\x01' Machine
     change 144 '\x0b\x01' PE32+
     change 160 '\x00\x20\0\0' permission
+    change 160 "\xff\xff\xff\xff" "entry outside image"
     change 404 '\xff\xff\xff\xff' 'section bounds'
     change 423 '\xe0' protection
     change 1710 'X' 'unsupported DLL' || exit 1
@@ -34,9 +35,16 @@ for arch in x86_64 aarch64; do
     change 328 '\x00\x20\0\0\x10\0\0\0' 'unsupported directory'
     if [[ $arch == aarch64 ]]; then
         change 1024 '\x01\0\0\xd4' 'unsupported A64' # svc
+        change 1024 "\x00\x7c\x5f\xc8" "unsupported A64" # ldxr
+        change 1024 "\x00\x84\x20\x4e" "unsupported A64" # vector add
+        change 1024 "\x00\x00\x00\xd4" "unsupported A64" # reserved
+        change 1024 "\x00\x00\x20\xd4" "unsupported A64" # brk
         change 1024 '\0\0\0\x14' 'instruction limit'
     else
         change 1024 '\x0f\x05\xc0' 'unsupported x64' # syscall
+        change 1024 "\x66\x0f\xef\xc0" "unsupported x64" # pxor
+        change 1024 "\xf0\xff\x01" "unsupported x64" # lock inc
+        change 1024 "\x31\xc9\xf7\xf1" "divide exception"
         change 1024 '\xeb\xfe' 'instruction limit'
     fi
 done

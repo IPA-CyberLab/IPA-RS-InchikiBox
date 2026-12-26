@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+tools/toolchain
 mkdir -p build/pe
 [[ ! -e build/pe/SHA256SUMS ]] || { echo "already generated" >&2; exit 1; }
 for arch in x86_64 aarch64; do

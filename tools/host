@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+tools/toolchain
 mkdir -p build
 arch=${1:-$(uname -m)}
 case $arch in x86_64|aarch64) ;; *) exit 1;; esac

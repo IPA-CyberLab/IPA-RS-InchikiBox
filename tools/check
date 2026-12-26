@@ -1,9 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 tools/audit sources
-clang --version | grep 'clang version 18\.1\.3 '
-ld.lld --version | grep 'LLD 18\.1\.3'
-tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 uname -a
 head -n 12 /proc/cpuinfo
 tools/host
@@ -16,3 +13,4 @@ done
 tests/negative
 timeout 20 tests/interop
 timeout 20 tests/isolation
+tools/oci

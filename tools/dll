@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+tools/toolchain
 for arch in x86_64 aarch64; do
     out=build/dll/$arch
     mkdir -p "$out"
