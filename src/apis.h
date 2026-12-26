@@ -1,5 +1,5 @@
 // The import owner is part of the API identity. All dispatchers must opt in.
-enum { Custom, Kernel32, User32, Gdi32, Imm32, Advapi32, Ntdll, NtKernel };
+enum { Custom, Kernel32, User32, Gdi32, Imm32, Advapi32, Ntdll, NtKernel, Synch2 };
 enum {
     StreamCall,
     EventCall,
@@ -13,6 +13,8 @@ enum {
     RegistryCall,
     ScheduleCall,
     LocalSyncCall,
+    AddressCall,
+    OnceCall,
     ModuleCall,
     ServiceCall,
     UnwindCall,
@@ -47,6 +49,7 @@ enum { GateStride = 16, GateSlots = 65536 };
 #define WINDOW_RETURN (TLS_RETURN + GateStride)
 #define THREAD_RETURN (WINDOW_RETURN + GateStride)
 #define DISPATCH_GATE (THREAD_RETURN + GateStride)
+#define ONCE_RETURN (DISPATCH_GATE + GateStride)
 _Static_assert((unsigned)ApiCount <= GateSlots, "service and callback ranges overlap");
 #define SERVICE(name, module, count, group) _Static_assert(count <= 13, "too many arguments");
 #include "services.def"

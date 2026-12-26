@@ -11,6 +11,7 @@ static _Noreturn void fail(const char *s, u64 n) {
 #include "../src/nt.h"
 #include "../src/apis.h"
 #include "../src/ipc.h"
+#include "../src/view.h"
 #include "../src/flags.h"
 #include "../src/context.h"
 #include "../src/unwind.h"
@@ -23,6 +24,53 @@ static _Noreturn void fail(const char *s, u64 n) {
     } while (0)
 #define SYNC(f, ...) local_sync_api(Api##f, (u64[]){__VA_ARGS__, 0, 0, 0})
 static u8 stacks[3 * STRIDE];
+static void wait_words(void) {
+    u64 a = STACK + 3200, b = a + 8, args[] = {a, b, 8, 0xffffffffu};
+    save(a, 8, 0xff00000000000001ul);
+    save(b, 8, 1);
+    CHECK(address_api(ApiWaitOnAddress, args) == 1);
+    save(b, 8, load(a, 8));
+    const unsigned order[] = {3, 1, 2};
+    for (unsigned j = 0; j < 3; j++) {
+        running = order[j];
+        address_api(ApiWaitOnAddress, args);
+        CHECK(threads[running].state == Blocked);
+    }
+    running = 0;
+    address_api(ApiWakeByAddressAll, &b);
+    CHECK(threads[3].state == Blocked && threads[1].state == Blocked &&
+          threads[2].state == Blocked);
+    address_api(ApiWakeByAddressSingle, &a);
+    CHECK(threads[3].state == Runnable && threads[3].regs[0] == 1 && threads[1].state == Blocked &&
+          threads[2].state == Blocked);
+    finish_address_wait(2, 1);
+    CHECK(!threads[2].regs[0] && load(TEB_AT(2) + 0x68, 4) == 1460);
+    address_api(ApiWakeByAddressAll, &a);
+    CHECK(threads[1].state == Runnable && threads[1].regs[0] == 1 && !threads[2].regs[0]);
+}
+static void begin_again(void) {
+    u64 p = STACK + 3304, pending = p + 8, out = p + 16;
+    u64 args[] = {p, 0, pending, out};
+    running = 0;
+    CHECK(once_api(ApiInitOnceBeginInitialize, args) && load(pending, 4) == 1);
+    running = 2;
+    threads[2].regs[0] = p;
+    once_api(ApiInitOnceBeginInitialize, args);
+    running = 1;
+    once_api(ApiInitOnceBeginInitialize, args);
+    CHECK(threads[1].state == Blocked && threads[2].state == Blocked);
+    running = 0;
+    CHECK(!complete_once(p, 0, 5) && last_error == 87);
+    CHECK(complete_once(p, 4, 0));
+    CHECK(threads[1].state == Blocked && threads[2].state == Runnable && threads[2].regs[0] == p);
+    running = 2;
+    CHECK(once_api(ApiInitOnceBeginInitialize, args) && load(pending, 4) == 1);
+    CHECK(complete_once(p, 0, 0x4040));
+    CHECK(threads[1].state == Runnable);
+    running = 1;
+    CHECK(once_api(ApiInitOnceBeginInitialize, args) && !load(pending, 4) &&
+          load(out, 8) == 0x4040);
+}
 void boot(void) {
     thread_count = 4;
     thread_memory = 15;
@@ -78,5 +126,7 @@ void boot(void) {
         CHECK(SYNC(TryAcquireSRWLockExclusive, key));
         SYNC(ReleaseSRWLockExclusive, key);
     }
+    wait_words();
+    begin_again();
     quit(0);
 }

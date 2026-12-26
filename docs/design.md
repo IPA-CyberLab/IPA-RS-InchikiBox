@@ -316,3 +316,11 @@ seat が生成する仲介プロセスと、仲介プロセスが生成する各
 Pod 試験器は、読み取り専用の ConfigMap から開いてハッシュを照合した同一ファイルを `/proc/self/fd/N` として渡す。そのため inchiki は起動引数で指定された PE とフォントを先に読み、子プロセスと通信パイプを作る前に close_range を実行する。信頼した起動側から明示的に与えたパスだけを扱う。PE ヘッダーの解析と実行は親子の制限が完了した後。seat と保存先の初期化では、入力ファイルを開く前に余分な FD を閉じる。
 
 [セッション間試験](../tests/tenants) の保存先は自作の一時ボリューム 8 個。ホストは全員が同名と固有名の資源を持った時点で 1 回、全員が参照を試みた後に 1 回、標準入出力で同期する。名前が見えない理由から起動順や閉鎖時刻の影響を除く。保存後は他の ISA の PE からボリュームを開き、同一のファイル名と HKCU キーから前回の値を読み出す。再起動時の入力は訪問番号と識別子 2 字だけ。Linux 上の仮想セッションの境界を測る目的で、実 Windows の共有 HKCU や通常の作業フォルダーには実行しない。
+
+### アドレス待機と 1 回限りの初期化
+
+2026-12-26 に Windows 11 の [API セット](https://learn.microsoft.com/en-us/windows/win32/apiindex/windows-apisets) と [ローダーの処理](https://learn.microsoft.com/en-us/windows/win32/dlls/api-set-loader-operation) を確認。現状は `api-ms-win-core-synch-l1-2-0.dll` の [WaitOnAddress](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress)、[WakeByAddressSingle](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-wakebyaddresssingle)、[WakeByAddressAll](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-wakebyaddressall) を解決する。1、2、4、8 バイトを比較し、一致した場合のみ期限付きまたは無期限で待つ。単独通知は同じプロセス内でそのアドレスに最初に並んだスレッドを再開し、全員通知はアドレスの異なる待機を残す。共有ページでも他のプロセスを起こさない。
+
+[InitOnceExecuteOnce](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initonceexecuteonce) はゲストの関数をスレッドの通常の命令ループで実行する。x64 はシャドウ領域と戻り先、ARM64 は 16 バイト整列した SP と X30 を用意する。初期化中もイベントで待機できる。失敗時はそのスレッドだけに失敗を返し、先頭の 1 スレッドが再試行する。[InitOnceBeginInitialize](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initoncebegininitialize) と [InitOnceComplete](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initoncecomplete) は確認のみ、同期、非同期を区別する。成功したコンテキストを下位 2 ビットを除いて保持する。待機中のオブジェクトの破棄、コールバック中の強制終了・例外巻き戻しは未検証。初期化コールバックの入れ子は各スレッド 8 段まで。
+
+[Armv8-A A64 ISA Overview、2015 年 9 月版](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=21) と LLVM 18.1.3 のアセンブル結果を確認。可変シフトはレジスター幅でシフト量の剰余をとり、算術右シフトは移動後に残った符号ビットを上位に拡張する。

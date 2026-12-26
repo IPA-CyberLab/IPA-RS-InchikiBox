@@ -22,6 +22,39 @@ static void one(u64 bits, unsigned n) {
         step_x64();
     CHECK(pc == exe.va + n);
 }
+static void variable_shifts(void) {
+    reg[20] = 1;
+    reg[8] = 56;
+    one(0x9ac82288, 4); // lsl x8,x20,x8 in tests/once
+    CHECK(reg[8] == 1ul << 56);
+    reg[20] = 0x8000000000000000ul;
+    one(0x8b9423e8, 4); // add x8,xzr,x20,asr #8
+    CHECK(reg[8] == 0xff80000000000000ul);
+    for (unsigned bits = 32; bits <= 64; bits *= 2)
+        for (unsigned kind = 0; kind < 4; kind++)
+            for (unsigned amount = 0; amount < bits * 2; amount++)
+                for (unsigned sign = 0; sign < 2; sign++) {
+                    u64 x = 0x2f1404ab19284dc1ul | ((u64)sign << (bits - 1));
+                    u64 value = x & (~0ul >> (64 - bits));
+                    // Independent single-bit steps, including ASR fill and ROR wrap.
+                    for (unsigned i = 0; i < amount % bits; i++) {
+                        u64 low = value & 1;
+                        if (!kind)
+                            value = (value << 1) & (~0ul >> (64 - bits));
+                        else {
+                            value >>= 1;
+                            if (kind == 2)
+                                value |= (u64)sign << (bits - 1);
+                            if (kind == 3)
+                                value |= low << (bits - 1);
+                        }
+                    }
+                    reg[20] = x;
+                    reg[8] = 0xabcde00000000000ul | amount;
+                    one((bits == 64 ? 0x9ac82288u : 0x1ac82288u) | (kind << 10), 4);
+                    CHECK(reg[8] == value && carry && zero);
+                }
+}
 static void bitfields(void) {
     reg[10] = ~0ul;
     reg[19] = 0x80000013;
@@ -252,6 +285,7 @@ void boot(void) {
     zero = carry = 1;
     arm = 1;
     bitfields();
+    variable_shifts();
     reg[30] = 0x140001048;
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.
     CHECK(reg[30] == 0x140001048 && carry && zero);

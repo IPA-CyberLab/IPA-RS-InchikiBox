@@ -260,3 +260,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [7dd3ab0 の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51951784672) は通常試験の後、Pod 用試験器の PE 読み込みに失敗した。入力の FD も早期に閉じていたためである。[再現試験](../tests/isolation) ではパスを削除済みの自作 PE を開いた FD で渡し、修正前のエラー 2 と修正後の出力・終了値 198 を確認した。手元で修正後の Pod 用試験器は 2 列各 44 件を通過した。
 
 手元の `tests/tenants` では [固定した 2 種の PE](../tests/tenant/SHA256SUMS) の 8 セッションが各 2 回、別セッションのファイル・HKCU・イベント・ミューテックス・共有ページ・名前付きパイプの参照でエラー 2 を返し、自分の値だけを読み出した。2 回目は ISA を交換した。これは Linux 内の仮想資源とテスト用保存先の結果であり、実顧客の識別や Pod ごとの通信拒否は未検証。
+
+[7ab58cc の再試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51952126191) で両 Linux の Pod 用試験器とセッション間の参照拒否は成功。手元を含むコンソール 316 件、デスクトップ 30 件と両 OCI を照合した。
+
+### アドレス待機と初期化の再試行
+
+[7fb918c の Windows 補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51952368104) は両 ISA で [16 個の観測値](../tests/once/client.c) が一致した。未開始での確認、競合する非同期完了はともに失敗とエラー 31、失敗したコールバックのエラーは 4312、成功までの呼出回数は 2。手元は最初に InitOnceBeginInitialize で停止。実装後の ARM64 で `lsl x8, x20, x8` の未対応を検出し、[単体試験](../tests/bits.c) でこれと 64 ビット ASR の符号の誤りを再現した。修正後はシフト 4 種 1,536 通りの独立計算に一致し、`tests/initialize` の 16 回すべてで両 ISA の観測値が Windows と一致した。

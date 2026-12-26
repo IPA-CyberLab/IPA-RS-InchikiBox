@@ -146,6 +146,8 @@ static void resume_wait(GuestThread *t, u32 result) {
     t->join = t->waiting_on = t->until = 0;
 }
 #include "localsync.h"
+#include "address.h"
+#include "once.h"
 static void schedule(void) {
     switch_out(&threads[running]);
     yield_thread = 0;
@@ -177,7 +179,10 @@ static void schedule(void) {
         for (unsigned j = 0; j < count; j++) {
             if (result & (1u << j)) {
                 if (threads[slot[j]].waiting_on == LOCAL_WAIT) {
-                    reacquire_guard(slot[j], 1);
+                    if (address_waits[slot[j]].address)
+                        finish_address_wait(slot[j], 1);
+                    else
+                        reacquire_guard(slot[j], 1);
                     continue;
                 }
                 u32 status = decode(batch.data + 8 * j, 4);

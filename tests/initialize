@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+(cd tests/once && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    raw=build/initialization-$guest.bin
+    timeout 8 build/inchiki "tests/once/$guest.exe" >"$raw"
+    [[ $(stat -c%s "$raw") == 64 ]]
+    fields=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+    printf '%s once record=[%s]\n' "$guest" "$fields"
+    [[ $fields == '0 87 0 1460 15 0 31 19 0 31 0 4312 2 16931 0 3' ]]
+done

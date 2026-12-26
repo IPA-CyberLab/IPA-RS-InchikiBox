@@ -2,10 +2,8 @@
 static u64 zr(unsigned i) {
     return i == 31 ? 0 : reg[i];
 }
-static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
-    unsigned kind = (op >> 22) & 3, amount = (op >> 10) & 63, bits = 8 * w;
-    if (amount >= bits || (!rotate && kind == 3))
-        fail("invalid A64 shift", op);
+static u64 shifted_value(u64 v, unsigned w, unsigned kind, unsigned amount) {
+    unsigned bits = 8 * w;
     v &= mask(w);
     if (!amount)
         return v;
@@ -14,8 +12,14 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
     if (kind == 1)
         return v >> amount;
     if (kind == 2)
-        return (sext(v, bits) >> amount) & mask(w);
+        return sext(v >> amount, bits - amount) & mask(w);
     return ((v >> amount) | (v << (bits - amount))) & mask(w);
+}
+static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
+    unsigned kind = (op >> 22) & 3, amount = (op >> 10) & 63;
+    if (amount >= 8 * w || (!rotate && kind == 3))
+        fail("invalid A64 shift", op);
+    return shifted_value(v, w, kind, amount);
 }
 #include "neon.h"
 static void step_arm(void) {
@@ -294,6 +298,8 @@ static void step_arm(void) {
         result = condition((op >> 12) & 15) ? a : b;
     } else if ((op & 0xffe00c00) == 0x1a800400)
         result = condition((op >> 12) & 15) ? a : b + 1;
+    else if ((op & 0x7fe0f000) == 0x1ac02000)
+        result = shifted_value(a, w, (op >> 10) & 3, b & (8 * w - 1));
     else if ((op & 0xffe0fc00) == 0x1ac00800)
         result = (u32)b ? (u32)a / (u32)b : 0;
     else if ((op & 0xffe00000) == 0x1b000000)

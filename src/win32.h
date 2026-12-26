@@ -91,6 +91,17 @@ static void gateway(void) {
     if (!driver_worker)
         last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case AddressCall:
+        reg[0] = address_api(id, a);
+        break;
+    case OnceCall: {
+        u64 gate = pc;
+        u64 value = once_api(id, a);
+        if (threads[running].state == Blocked || pc != gate)
+            return;
+        reg[0] = value;
+        break;
+    }
     case LocalSyncCall:
         reg[0] = local_sync_api(id, a);
         break;

@@ -157,6 +157,7 @@ foreach ($opt in '0','z','file','volume','storage','nls','timezone','paint','tls
                 if ($opt -eq "once") {
                     $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                     Write-Host "$guest once $hash record=[$report]"
+                    if ($report -ne "0 87 0 1460 15 0 31 19 0 31 0 4312 2 16931 0 3") { throw "initialization mismatch" }
                     continue
                 }
                 if ($opt -eq "guard") {

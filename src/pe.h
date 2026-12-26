@@ -29,6 +29,8 @@ static int matches(u64 at, const char *s, int fold) {
 }
 static u8 imports[ApiCount];
 static int owner_of(u64 name) {
+    if (matches(name, "api-ms-win-core-synch-l1-2-0.dll", 1))
+        return Synch2;
     if (matches(name, "ntoskrnl.exe", 1))
         return NtKernel;
     if (matches(name, "ntdll.dll", 1))

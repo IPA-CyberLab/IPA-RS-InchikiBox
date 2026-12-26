@@ -17,6 +17,7 @@ for name in nls timezone tls alloc parallel threads locks unwind pump sync chann
 done
 tests/negative
 tests/handlers
+tests/initialize
 tests/regions
 tests/japanese
 timeout 20 tests/abandon
