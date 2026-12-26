@@ -19,11 +19,11 @@ typedef struct {
 } GuiTimer;
 static GuiTimer timers[TimerLimit];
 static u64 timer_id = 0x5000;
-static int post_to(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp) {
+static int post_at(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 time) {
     MessageQueue *q = &queues[owner];
     if (q->count == QueueLength)
         return error(1816);
-    q->items[q->count++] = (Posted){hwnd, message, wp, lp, uptime_ns() / 1000000};
+    q->items[q->count++] = (Posted){hwnd, message, wp, lp, time};
     GuestThread *target = &threads[owner];
     if (target->state == Blocked &&
         (target->waiting_on == WINDOW_WAIT || target->waiting_on == QUEUE_WAIT)) {
@@ -33,12 +33,12 @@ static int post_to(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp) {
     return 1;
 }
 static int post(u64 hwnd, u32 message, u64 wp, u64 lp) {
-    return post_to(hwnd ? window.owner : running, hwnd, message, wp, lp);
+    return post_at(hwnd ? window.owner : running, hwnd, message, wp, lp, uptime_ns() / 1000000);
 }
 static int post_thread(u32 tid, u32 message, u64 wp, u64 lp) {
     for (unsigned i = 0; i < thread_count; i++)
         if (thread_id(i) == tid && (thread_memory & (1u << i)) && queues[i].active)
-            return post_to(i, 0, message, wp, lp);
+            return post_at(i, 0, message, wp, lp, uptime_ns() / 1000000);
     return error(1444);
 }
 static u64 change_timer(int cancel, const u64 *a) {

@@ -86,7 +86,13 @@ static u64 get_message(const u64 *a, int peek) {
         }
         int owner = window.hwnd && window.owner == running;
         if (owner) {
-            Message request = {.op = Key, .b = peek ? 2 : 1};
+            // The common single-threaded desktop needs only one broker
+            // round trip if no timer can wake it before a key arrives.
+            int direct = !peek && !nesting && !in_callback && thread_memory == (1u << running);
+            for (unsigned i = 0; direct && i < TimerLimit; i++)
+                if (timers[i].id && timers[i].owner == running)
+                    direct = 0;
+            Message request = {.op = Key, .b = peek ? 2 : !direct};
             u64 key = rpc(&request);
             if (request.a == 0x307) {
                 call_window(0x307, 0, 0);
@@ -95,7 +101,7 @@ static u64 get_message(const u64 *a, int peek) {
                 continue;
             }
             if (key) {
-                if (!post(window.hwnd, WmKeyDown, ime_virtual_key(key), 1))
+                if (!post_at(running, window.hwnd, WmKeyDown, ime_virtual_key(key), 1, request.c))
                     fail("keyboard queue full", q->count);
                 continue;
             }

@@ -122,7 +122,6 @@ static void restrict_syscalls(void) {
         call(DataSync, out, 0, 0) != -1)
         fail("seccomp self-test", worker);
 }
-#include "display.h"
 static u64 session_start;
 static u64 monotonic(void) {
     long t[2];
@@ -130,6 +129,7 @@ static u64 monotonic(void) {
         fail("clock", 0);
     return t[0] * 1000000000ul + t[1];
 }
+#include "display.h"
 static void respond(Channel *c) {
     if (!packet(Write, c->reply[1], &c->pending, 1))
         fail("IPC reply", 0);
@@ -359,7 +359,9 @@ static _Noreturn void broker(void) {
                     c->pending.a = 0x307;
                     respond(c);
                 } else if (key_count[i]) {
-                    c->pending.value = keys[i][key_head[i]++ % QueueLength];
+                    unsigned k = key_head[i]++ % QueueLength;
+                    c->pending.value = keys[i][k];
+                    c->pending.c = key_time[i][k];
                     key_count[i]--;
                     respond(c);
                 } else if (c->pending.b)

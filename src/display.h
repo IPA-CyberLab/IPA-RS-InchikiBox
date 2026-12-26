@@ -5,6 +5,7 @@ static u8 screen[Height][Clients * Width][3];
 #include "bitmap.h"
 static u8 visible[Height][Clients * Width][3];
 static u8 keys[Clients][QueueLength];
+static u32 key_time[Clients][QueueLength];
 static unsigned key_head[Clients], key_count[Clients];
 static void draw(unsigned owner, Message *msg) {
     if (msg->op == PaintText || msg->op == MeasureText) {
@@ -65,5 +66,7 @@ static void read_key(void) {
     unsigned slot = record[0];
     if (slot >= Clients || !record[1] || key_count[slot] >= QueueLength)
         fail("invalid or full key queue", slot);
-    keys[slot][(key_head[slot] + key_count[slot]++) % QueueLength] = record[1];
+    unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
+    keys[slot][index] = record[1];
+    key_time[slot][index] = (monotonic() - session_start) / 1000000;
 }
