@@ -221,8 +221,18 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
     PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
     if (!valid_box(box))
         return error(87);
-    if (((u32)a[3] & ~(ChildStyle | VisibleStyle | DisabledStyle)) ||
-        ((u32)a[0] & ~SkipParentNotice))
+    u32 allowed = ChildStyle | VisibleStyle | DisabledStyle | GroupStyle | TabStyle;
+    if (klass->kind == ButtonClass) {
+        allowed |= 0x400f;
+        if ((a[3] & 15) == 8 || (a[3] & 15) > 9)
+            return error(50);
+    } else if (klass->kind == StaticClass) {
+        allowed |= 0x31f;
+        unsigned type = a[3] & 31;
+        if (type == 3 || type == 10 || type > 12)
+            return error(50);
+    }
+    if (((u32)a[3] & ~allowed) || ((u32)a[0] & ~SkipParentNotice))
         return error(50);
     GuestWindow *w = new_child(parent, process_id == guest_pid(1));
     if (!w)
@@ -300,6 +310,7 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case WmChanging:
     case WmDestroy:
     case WmParentNotice:
+    case WmCommand:
     case WmMove:
     case WmSize:
     case WmShow:

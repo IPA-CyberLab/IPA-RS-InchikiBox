@@ -129,7 +129,10 @@ static u64 window_property(GuestWindow *w, unsigned id, const u64 *a) {
             return error(1413);
         value = w->proc;
         if (write) {
-            if (!window_callback(a[2]))
+            if (control_procedure(a[2])) {
+                if (w->klass->proc != a[2])
+                    return error(87);
+            } else if (!window_callback(a[2]))
                 return 0;
             w->proc = a[2];
         }

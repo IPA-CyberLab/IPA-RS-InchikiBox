@@ -1,4 +1,5 @@
-// One popup per process, one UI thread. All callbacks execute guest code.
+// One popup per process, one UI thread. The predefined controls are
+// dispatched here, every application callback executes guest code.
 enum {
     WmCreate = 1,
     WmDestroy = 2,
@@ -63,9 +64,12 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
 static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
     return call_guest5(target, first, second, third, fourth, 0);
 }
+static u64 control_proc(GuestWindow *w, u32 message, u64 wp, u64 lp);
 static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
-    if (!w->hwnd || w->owner != running)
+    if (!w || !w->hwnd || w->owner != running)
         return error(1400);
+    if (w->klass->kind && w->proc == w->klass->proc)
+        return control_proc(w, message, wp, lp);
     return call_guest4(w->proc, w->hwnd, message, wp, lp);
 }
 static u64 call_window(u32 message, u64 wp, u64 lp) {
@@ -281,7 +285,9 @@ static CreationFrame creation_frame(const u64 *a, const u16 *title) {
     return (CreationFrame){top, p};
 }
 static u64 window_api(unsigned id, const u64 *a);
+#include "dialog.h"
 #include "childapi.h"
+#include "controls.h"
 static void clear_popup(void) {
     capture_window = 0;
     clipboard_window_gone();
@@ -298,6 +304,8 @@ static u64 create_window(const u64 *a) {
         return error(1407);
     if ((u32)a[3] & ChildStyle)
         return create_child(a, klass);
+    if (klass->kind)
+        return error(50);
     if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
         fail("unsupported popup geometry or style", a[3]);
     unsigned slot = process_id == guest_pid(1);
@@ -366,6 +374,12 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiUnregisterClassW:
         return unregister_class(a[0], a[1]);
     case ApiCallWindowProcW:
+        if (control_procedure(a[0])) {
+            GuestWindow *w = child_by_id(a[1]);
+            if (!w || w->owner != running || w->klass->proc != a[0])
+                return error(87);
+            return control_proc(w, a[2], a[3], a[4]);
+        }
         if (!window_callback(a[0]))
             return 0;
         return call_guest4(a[0], a[1], (u32)a[2], a[3], a[4]);
@@ -395,6 +409,14 @@ static u64 window_api(unsigned id, const u64 *a) {
         return enum_children(a);
     case ApiFindWindowExW:
         return find_child_window(a);
+    case ApiGetNextDlgTabItem:
+    case ApiGetNextDlgGroupItem:
+    case ApiGetDlgItemInt:
+    case ApiSetDlgItemInt:
+    case ApiCheckRadioButton:
+    case ApiIsDlgButtonChecked:
+    case ApiCheckDlgButton:
+        return dialog_api(id, a);
     case ApiGetDlgItem:
     case ApiGetDlgCtrlID:
     case ApiGetDlgItemTextW:
@@ -612,6 +634,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmParentNotice:
         case WmNcCalc:
         case WmChanging:
+        case WmCommand:
         case 10: // WM_ENABLE
         case WmMove:
         case WmSize:

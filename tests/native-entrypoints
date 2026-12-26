@@ -82,6 +82,12 @@ observe verlayout 96
 observe placement 96
 observe windowstate 96
 observe focus 96
+for name in btnclass btntypes btncheck btnstate btnclick btnfocus btnnotify btnkey btnmouse btnstyle btnsub btnradio btnrange btntab btnnext dlgcheck dlgnumber dlgparse; do
+    observe "$name" 96
+done
+for name in btnmeta btnkeyx btncancel btnspace btnreenter btnhit dlgdigits dlgspace dlgextent dlgroute statictext staticmsg statichit staticrect staticnotify; do
+    observe "$name" 96
+done
 for name in areadirty areapaint areaclip areadraw areasync areatwin areamove arearange areapiece; do
     observe "$name" 96
 done

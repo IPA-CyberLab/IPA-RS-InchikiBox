@@ -14,6 +14,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/virtual.h"
 #include "../src/surface.h"
 #include "../src/wintree.h"
+#include "../src/dialogtext.h"
 #define CHECK(c)                                                                                   \
     do {                                                                                           \
         if (!(c))                                                                                  \
@@ -92,6 +93,40 @@ static void slots(void) {
     CHECK(!register_class(addr, 1) && last_error == 87);
 }
 static WindowClass parent_class;
+static void numbers(void) {
+    u16 buf[14] = {0xbeef};
+    buf[13] = 0xdead;
+    for (unsigned i = 0; i < 65536; i++) {
+        const u32 values[] = {i, 0u - i, 0x7fffffffu - i, 0x80000000u + i, 0xffffffffu - i};
+        for (unsigned j = 0; j < 5; j++)
+            for (unsigned sign = 0; sign < 2; sign++) {
+                unsigned n = write_control_number(buf + 1, values[j], sign);
+                CHECK(n && n <= 11 && buf[0] == 0xbeef && buf[13] == 0xdead && !buf[1 + n]);
+                int ok;
+                u32 v = read_control_number(buf + 1, sign, &ok);
+                CHECK(ok && v == (sign && values[j] == 0x80000000u ? 0 : values[j]));
+            }
+    }
+    int ok;
+    CHECK(read_control_number((u16[]){' ', '-', 0xff12, 0x0669, 0}, 1, &ok) == 0u - 29 && ok);
+    CHECK(read_control_number((u16[]){'0', 0x6f9, 0x3007, 'X', 0}, 0, &ok) == 90 && !ok);
+    CHECK(!read_control_number((u16[]){'-', ' ', '3', 0}, 1, &ok) && !ok);
+}
+static void predefined(void) {
+    const char name[] = "bUTTon";
+    for (unsigned i = 0; i < sizeof name; i++)
+        save(STACK + 2 * i, 2, name[i]);
+    WindowClass *c = find_class(STACK, 0);
+    CHECK(c && c->kind == ButtonClass && c == find_class(STACK, exe.va));
+    CHECK(class_by_atom(c->atom) == c && find_class(c->atom, exe.va) == c);
+    CHECK(control_procedure(c->proc) == ButtonClass && !control_procedure(c->proc + 1));
+    CHECK(!control_procedure(0) && !control_procedure(SYSTEM_CURSOR));
+    CHECK(!unregister_class(STACK, exe.va) && last_error == 1411);
+    u64 args[] = {0, (u32)-24, exe.va};
+    CHECK(!class_property(c, ApiSetClassLongPtrW, args) && last_error == 50);
+    CHECK(class_property(c, ApiGetClassLongPtrW, args) == CONTROL_PROC(ButtonClass));
+    CHECK(find_class(STACK, 0) == c);
+}
 static GuestWindow *create(GuestWindow *parent, unsigned slot) {
     GuestWindow *w = new_child(parent, slot);
     CHECK(w && w->parent == parent->hwnd && local_window(w->hwnd) == w);
@@ -155,6 +190,16 @@ static void family(void) {
     CHECK(order_child(last, 0) && child_relation(&window, 5) == last->hwnd &&
           child_relation(last, 2) == ids[0] && child_relation(first, 3) == last->hwnd);
     CHECK(deepest_client(22, 13) == last);
+    last->klass = &system_classes[StaticClass - 1];
+    CHECK(deepest_client(22, 13) == child_by_id(ids[ChildDepth]));
+    CHECK(child_point(&window, 6ul << 32, 0) == last->hwnd);
+    last->style |= 0x100;
+    CHECK(deepest_client(22, 13) == last);
+    last->klass = &system_classes[ButtonClass - 1];
+    last->style = ChildStyle | 7;
+    CHECK(deepest_client(22, 13) == child_by_id(ids[ChildDepth]));
+    last->style = ChildStyle;
+    last->klass = &parent_class;
     CHECK(order_child(last, ids[0]) && child_relation(first, 2) == last->hwnd);
     CHECK(order_child(last, 1) && child_relation(first, 1) == last->hwnd);
     first = child_by_id(ids[ChildDepth - 1]);
@@ -176,6 +221,8 @@ static void family(void) {
 void boot(void) {
     offsets();
     slots();
+    predefined();
+    numbers();
     family();
     quit(0);
 }

@@ -8,6 +8,8 @@ enum {
     VisibleStyle = 0x10000000,
     DisabledStyle = 0x08000000,
     SkipParentNotice = 4,
+    TabStyle = 0x10000,
+    GroupStyle = 0x20000,
     WmParentNotice = 0x210
 };
 typedef struct {
@@ -19,6 +21,8 @@ typedef struct {
     u8 extra[WindowExtraLimit];
     PopupBox box;
     int moving, disabled;
+    unsigned button_state;
+    int pressing, clicking;
     int active, front;
     u64 focused;
     u16 title[64];
@@ -165,7 +169,7 @@ static GuestWindow *child_control(u64 parent, u32 id) {
     }
     return 0;
 }
-static u64 child_point(GuestWindow *parent, u64 coords, u32 flags) {
+static u64 child_at(GuestWindow *parent, u64 coords, u32 flags, int input) {
     int x = (int)coords, y = (int)(coords >> 32);
     if ((u32)x >= parent->box.w || (u32)y >= parent->box.h)
         return 0;
@@ -176,10 +180,18 @@ static u64 child_point(GuestWindow *parent, u64 coords, u32 flags) {
         if (c->unlinked || c->parent != parent->hwnd || ((flags & 1) && !c->shown) ||
             ((flags & 2) && c->disabled) || ((flags & 4) && (c->extended & 0x20)))
             continue;
+        // ChildWindowFromPoint includes transparent controls. Dispatch
+        // searches behind static labels and group boxes in this thread.
+        if (input && ((c->klass->kind == StaticClass && !(c->style & 0x100)) ||
+                      (c->klass->kind == ButtonClass && (c->style & 15) == 7)))
+            continue;
         if ((u32)x - (u32)c->box.x < c->box.w && (u32)y - (u32)c->box.y < c->box.h)
             return c->hwnd;
     }
     return parent->hwnd;
+}
+static u64 child_point(GuestWindow *parent, u64 coords, u32 flags) {
+    return child_at(parent, coords, flags, 0);
 }
 // Snapshot identities in pre-order. A callback may add, reorder or remove
 // windows. Never hold a slot pointer across the callback.
@@ -247,7 +259,7 @@ static GuestWindow *deepest_client(int x, int y) {
     while (child_count) {
         x -= w->box.x;
         y -= w->box.y;
-        u64 id = child_point(w, (u32)x | ((u64)(u32)y << 32), 3);
+        u64 id = child_at(w, (u32)x | ((u64)(u32)y << 32), 3, 1);
         if (!id || id == w->hwnd)
             break;
         w = child_by_id(id);

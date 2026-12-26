@@ -2,15 +2,41 @@
 // A registered procedure changes the initial procedure of future windows.
 // Individual windows keep their own procedure and their own extra bytes.
 enum { ClassLimit = 32, ClassExtraLimit = 256, WindowExtraLimit = 256 };
+enum { AppClass, ButtonClass, StaticClass };
 typedef struct {
     u64 instance, proc;
-    u32 style, atom, windows;
+    u32 style, atom, windows, kind;
     unsigned class_bytes, window_bytes;
     u16 name[64];
     u8 extra[ClassExtraLimit];
 } WindowClass;
 static WindowClass window_classes[ClassLimit];
 static unsigned next_class_atom = 0xc001;
+// These identities are guest-only. The saved procedure token can be passed
+// to CallWindowProcW on a control of the same class. It is not executable.
+#define CONTROL_PROC(kind) (LANGUAGE_GATE + GateStride * (kind))
+#define SYSTEM_CURSOR (CONTROL_PROC(StaticClass + 1))
+static WindowClass system_classes[] = {{.kind = ButtonClass,
+                                        .instance = SYSTEM_START + User32 * SystemSpan,
+                                        .style = 0x8b,
+                                        .window_bytes = 8,
+                                        .name = {'B', 'u', 't', 't', 'o', 'n'},
+                                        .atom = 0xb001,
+                                        .proc = CONTROL_PROC(ButtonClass)},
+                                       {.kind = StaticClass,
+                                        .instance = SYSTEM_START + User32 * SystemSpan,
+                                        .style = 0x88,
+                                        .window_bytes = 8,
+                                        .name = {'S', 't', 'a', 't', 'i', 'c'},
+                                        .atom = 0xb002,
+                                        .proc = CONTROL_PROC(StaticClass)}};
+enum { SystemClassCount = sizeof system_classes / sizeof system_classes[0] };
+static int control_procedure(u64 proc) {
+    for (unsigned i = 0; i < SystemClassCount; i++)
+        if (proc == system_classes[i].proc)
+            return system_classes[i].kind;
+    return AppClass;
+}
 
 static int class_name(u16 *s, u64 ptr) {
     if (ptr < 65536)
@@ -37,12 +63,15 @@ static WindowClass *class_by_atom(u64 atom) {
     for (unsigned i = 0; i < ClassLimit; i++)
         if (window_classes[i].atom == atom)
             return window_classes + i;
+    for (unsigned i = 0; i < SystemClassCount; i++)
+        if (system_classes[i].atom == atom)
+            return system_classes + i;
     return 0;
 }
 static WindowClass *find_class(u64 name, u64 instance) {
     if (name < 65536) {
         WindowClass *c = class_by_atom(name);
-        return c && c->instance == instance ? c : 0;
+        return c && (c->kind || c->instance == instance) ? c : 0;
     }
     u16 key[64];
     if (!class_name(key, name))
@@ -52,6 +81,9 @@ static WindowClass *find_class(u64 name, u64 instance) {
         if (c->atom && c->instance == instance && class_equals(key, c->name))
             return c;
     }
+    for (unsigned i = 0; i < SystemClassCount; i++)
+        if (class_equals(key, system_classes[i].name))
+            return system_classes + i;
     return 0;
 }
 static int window_callback(u64 proc) {
@@ -104,7 +136,7 @@ static u64 register_class(u64 addr, int extended) {
 }
 static u64 unregister_class(u64 name, u64 instance) {
     WindowClass *c = find_class(name, instance);
-    if (!c)
+    if (!c || c->kind)
         return error(name && name < 65536 && !class_by_atom(name) ? 6 : 1411);
     if (c->windows)
         return error(1412);
@@ -126,7 +158,9 @@ static u64 class_info(const u64 *args, int extended) {
     encode(dst + 8, 8, c->proc);
     encode(dst + 16, 4, c->class_bytes);
     encode(dst + 20, 4, c->window_bytes);
-    encode(dst + 24, 8, c->instance);
+    encode(dst + 24, 8, c->kind ? (args[0] == c->instance ? 0 : args[0]) : c->instance);
+    if (c->kind)
+        encode(dst + 40, 8, SYSTEM_CURSOR);
     encode(dst + 64, 8, args[1]);
     return c->atom;
 }
@@ -142,6 +176,8 @@ static u64 extra_value(u8 *bytes, unsigned length, unsigned offset, unsigned wid
 }
 static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
     int write = id == ApiSetClassLongW || id == ApiSetClassLongPtrW;
+    if (c->kind && write)
+        return error(50);
     int wide = id == ApiGetClassLongPtrW || id == ApiSetClassLongPtrW;
     int key = a[1];
     if (key >= 0)
@@ -149,7 +185,9 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
     u64 value;
     switch (key) {
     case -26:
-        value = c->style;
+        // GCL_STYLE exposes CS_GLOBALCLASS on predefined classes.
+        // GetClassInfo(Ex)W returns their public style without that bit.
+        value = c->style | (c->kind ? 0x4000 : 0);
         if (write) {
             if ((u32)a[2] & ~3u)
                 return error(50);
@@ -192,7 +230,7 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
             return error(1413);
         if (write)
             return error(50);
-        value = key == -16 ? c->instance : 0;
+        value = key == -16 ? c->instance : key == -12 && c->kind ? SYSTEM_CURSOR : 0;
         break;
     default:
         return error(1413);

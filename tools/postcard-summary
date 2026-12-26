@@ -1,0 +1,32 @@
+#!/bin/bash
+# Contrast the two ways of publishing the same sequence of verified scenes.
+set -euo pipefail
+export LC_ALL=C
+dir=${1:-docs}
+[[ -s $dir/postcard-local.tsv && -s $dir/postcard-ci.tsv ]]
+tools/verify-records "$dir" >&2
+awk -F'\t' '
+function pair(col,    a,b){
+    a=value[key,"individual",col]
+    b=value[key,"grouped",col]
+    return a=="" && b=="" ? "" : a " / " b
+}
+FNR==1 {source++; next}
+{
+    key=source $2 $3
+    if(!(key in title)){
+        order[++rows]=key
+        title[key]=(source==1?"手元":"CI") " " ($2=="aarch64"?"ARM64":"x86-64") " | " ($3=="aarch64"?"ARM64":"x64")
+    }
+    value[key,$6,8]=$8
+    value[key,$6,9]=$9
+    value[key,$6,10]=sprintf("%.2f",$10/1000000)
+    value[key,$6,11]=sprintf("%.2f",$11/1000)
+    value[key,$6,12]=$12
+}
+END{
+    for(row=1;row<=rows;row++){
+        key=order[row]
+        printf "| %s | %s | %s | %s | %s | %s |\n",title[key],pair(8),pair(9),pair(10),pair(11),pair(12)
+    }
+}' "$dir/postcard-local.tsv" "$dir/postcard-ci.tsv"
