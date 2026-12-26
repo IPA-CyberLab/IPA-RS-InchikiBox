@@ -42,6 +42,7 @@ chmod 640 "$volume"
 reject 'private owned' --state "$volume" "$pe"
 chmod 600 "$volume"
 : >"$tmp/small"
+chmod 600 "$tmp/small"
 reject 'state length' --state "$tmp/small" "$pe"
 cp "$volume" "$tmp/broken"
 printf X | dd of="$tmp/broken" bs=1 count=1 conv=notrunc status=none
