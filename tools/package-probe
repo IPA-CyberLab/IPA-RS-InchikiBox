@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+(cd tests/folio && sha256sum -c SHA256SUMS)
+mkdir -p build/package
+for arch in x86_64 aarch64; do
+    printf 'static const B %s[] = {\n' "$arch"
+    od -An -v -tu1 "tests/folio/$arch.exe" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'
+    printf '};\n'
+done >build/package/payload.h
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/package/$arch
+    [[ ! -e $out.exe ]]
+    llvm-dlltool -m "$m" -d tests/package/kernel32.def -l "$out.lib"
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -Ibuild/package -c tests/package/setup.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/package && sha256sum *.exe >SHA256SUMS)
+cmp tests/package/SHA256SUMS build/package/SHA256SUMS

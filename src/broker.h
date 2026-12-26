@@ -32,34 +32,34 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
         return 0;
-    if (long_transfer(m->op)) {
-        int data = reply ? m->op == ReadLarge : m->op == WriteLarge;
+    if (long_transfer(m->op) || m->op == ReadImage) {
+        int data = reply ? (m->op == ReadLarge || m->op == ReadImage) : m->op == WriteLarge;
         return m->n <= VolumeBytes && (!data || exact(op, fd, transfer_bytes, m->n));
     }
     if (m->n > FileBytes)
         return 0;
-    int payload = reply ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
-                           m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
-                           m->op == PipePeek || m->op == ReadImage || m->op == NextIrp ||
-                           m->op == DeviceControl || m->op == CommandLine || m->op == AcquireView ||
-                           m->op == WaitBatch || m->op == Input || m->op == ReadDisk ||
-                           m->op == ClipRead || m->op == ReadAtDisk || m->op == QueryValue ||
-                           m->op == ScQuery || m->op == ScControl || m->op == ScName)
-                        : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
-                           m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
-                           m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
-                           m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
-                           m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
-                           m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
-                           m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen ||
-                           m->op == ScRegister || m->op == ScReport ||
-                           (m->op >= CreateKey && m->op <= FlushKey) ||
-                           (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
-                           m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
-                           m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
-                           (m->op >= OpenEvent && m->op <= FindSemaphore) ||
-                           m->op == CreateSection || m->op == FindSection || m->op == FinishView ||
-                           m->op == BeginWait || m->op == SignalWait);
+    int payload =
+        reply
+            ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+               m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
+               m->op == PipePeek || m->op == NextIrp || m->op == DeviceControl ||
+               m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
+               m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
+               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+            : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+               m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
+               m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
+               m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
+               m->op == CompleteIrp || m->op == DeviceControl || m->op == Launch ||
+               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
+               (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
+               m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
+               m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
+               (m->op >= OpenEvent && m->op <= FindSemaphore) || m->op == CreateSection ||
+               m->op == FindSection || m->op == FinishView || m->op == BeginWait ||
+               m->op == SignalWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
 static void say(const char *s) {
@@ -263,6 +263,10 @@ static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
+    // The one-shot pinned image has a separate VolumeBytes upper bound.
+    // Do not spend user I/O credit on loading the executable.
+    if (m->op == ReadImage)
+        cost = 1;
     // Pixel transfers have their own bounded payload. Count 256-byte blocks
     // as well as calls, independently of existing text and file accounting.
     if (m->op == BlitRead || m->op == BlitWrite)
@@ -435,6 +439,15 @@ static _Noreturn void broker(void) {
         state_open(state_path, 0);
     restrict_syscalls();
     state_load();
+    // Validate and pin the complete set before waking either worker. A child
+    // installed by its parent is authorized later, at CreateProcess time.
+    for (unsigned i = 0; i < clients; i++) {
+        if (approved[i].reference && !(child_mode && i)) {
+            u32 error = pin_image(i);
+            if (error)
+                fail("installed PE unavailable or not approved", error);
+        }
+    }
     validate_font();
     if (device_mode)
         bus.deadline = monotonic() + 4000000000ul;

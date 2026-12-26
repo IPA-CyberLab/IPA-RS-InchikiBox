@@ -203,7 +203,11 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 2026-12-26 確認。Windows 11 26H2 向けに [CreateFileW の CREATE_NEW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) と [RegCreateKeyExW の disposition](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw) を使う。[セットアップ](../tests/installer/manage.c) 自身が埋め込み PE を書き、HKCU に日本語の文字列と起動回数を作成し、CreateProcessW を呼ぶ。既存のキーを上書きしない。初回起動に失敗すると作成したファイルとキーを削除する。[削除用 PE](../tools/installer-probe) は題名と全バイトを照合した後で削除する。合否判定は自作の定型手順に限る。電源断をまたぐトランザクション、MSI、インストーラーの権限昇格や再起動要求、署名と発行元の検証は未対応。
 
-`--volume-child` はセッション内で新しい PE を実行するとき、`--installed` は保存後に再起動するときに使う。運用側の指定した承認用 PE と仮想ファイルの名前・サイズ・全バイトが一致するまで起動しない。起動時に渡す承認用 PE は信頼できる配布元で別途管理する必要がある。仲介側は実行中の仮想ファイルの書き換え・削除を禁止し、対象プロセスのパイプへ 1 回だけその内容を返す。実行側は受け取ったバイトを通常のローダーで検査する。現在は試験用ファイルの制限で最大 4,096 バイト。試験で生成する viewer.exe は 2,048 バイト。
+`--volume-child` はセッション内で新しい PE を実行するとき、`--installed` は保存後に再起動するときに使う。運用側の指定した承認用 PE と仮想ファイルの名前・サイズ・全バイトが一致するまで起動しない。起動時に渡す承認用 PE は信頼できる配布元で別途管理する必要がある。仲介側は実行中の仮想ファイルの書き換え・削除を禁止し、対象プロセスのパイプへ 1 回だけその内容を返す。実行側は受け取ったバイトを通常のローダーで検査する。上限は他のファイルを含めセッション合計 64 KiB。起動時の単発の読み出しは通常の入出力枠から独立させる。試験で生成する viewer.exe は 2,048 バイト。
+
+[文机のインストーラー](../tests/package/setup.c) は 14,336 バイトの x64 版と 14,848 バイトの ARM64 版を保存し、各ファイルを FlushFileBuffers で確定する。2 個目の作成に失敗した場合は 1 個目も削除する。削除時は 2 個とも一括で照合してから削除を始める。途中で強制終了した場合や外部からの競合で片方だけ残る場合がある。Windows での照合は専用の一時ディレクトリに限る。
+
+`--installed --desktop-wide` は仲介プロセスで両ファイルを照合し、両方が確定してから最初の実行を許可する。単一の仮想ファイルを両側に二重に指定することは未対応。[改変試験](../tests/install-folio) は保存済み PE の末尾 1 バイトを変え、正常な CRC を再計算しても両側で起動を拒否することを確認する。実行中に削除や上書きを拒否しても、ホストの管理者が参照用ファイルと保存領域の両方を改変すれば防げない。
 
 x64 版の起動で停止した `SHL EDI,2` を [単体試験](../tests/bits.c) に追加した。[Intel SDM Vol. 2 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) のシフト・回転命令を参照し、即値、CL、1 の形式を検証した。複数ビットのオーバーフローフラグなど仕様上未定義の値は比較対象から外す。
 

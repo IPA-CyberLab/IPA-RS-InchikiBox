@@ -34,15 +34,17 @@ static int disk_open(MemoryFile *file) {
 }
 // An operator-selected PE is the authorization for one virtual executable.
 // A valid state checksum alone is insufficient to authorize execution.
-static struct {
-    unsigned owner, bytes, consumed;
+typedef struct {
+    unsigned bytes, consumed;
     const u8 *reference;
     Name name;
-} approved;
+} Approval;
+static Approval approved[Clients];
 static u32 pin_image(unsigned owner) {
-    if (approved.owner != owner + 1 || approved.consumed)
+    Approval *image = approved + owner;
+    if (!image->reference || image->consumed)
         return 5;
-    MemoryFile *f = find_disk(&approved.name);
+    MemoryFile *f = find_disk(&image->name);
     if (!f || f->pending || f->directory)
         return 2;
     if (f->image_owner || disk_denies(f, 1) || mapped_file(f, 1))
@@ -53,36 +55,27 @@ static u32 pin_image(unsigned owner) {
             if (h->file == f && (h->rights & 6))
                 return 32;
         }
-    if (!f->length || f->length != approved.bytes || f->length > FileBytes)
+    if (!f->length || f->length != image->bytes || f->length > VolumeBytes)
         return 193;
     for (unsigned j = 0; j < f->length; j++)
-        if (f->bytes[j] != approved.reference[j])
+        if (f->bytes[j] != image->reference[j])
             return 193;
     f->image_owner = owner + 1;
     return 0;
 }
 static void read_image(unsigned owner, Message *m) {
+    Approval *image = approved + owner;
     unsigned capacity = m->n;
     m->n = m->value = 0;
-    if (approved.owner != owner + 1 || approved.consumed) {
+    MemoryFile *f = find_disk(&image->name);
+    if (!image->reference || image->consumed || !f || f->image_owner != owner + 1 ||
+        f->length > capacity || f->length != image->bytes || f->length > VolumeBytes) {
         m->error = 5;
         return;
     }
-    if (!owner) {
-        u32 err = pin_image(owner);
-        if (err) {
-            m->error = err;
-            return;
-        }
-    }
-    MemoryFile *f = find_disk(&approved.name);
-    if (!f || f->image_owner != owner + 1 || f->length > capacity || f->length != approved.bytes) {
-        m->error = 5;
-        return;
-    }
-    approved.consumed = 1;
+    image->consumed = 1;
     m->n = f->length;
-    memcpy(m->data, f->bytes, m->n);
+    memcpy(transfer_bytes, f->bytes, m->n);
     m->value = 1;
 }
 static void remove_disk(MemoryFile *file) {

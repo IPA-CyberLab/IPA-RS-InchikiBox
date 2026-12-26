@@ -95,7 +95,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
             if (h && (h->flags & Inheritable) && !shareable_handle(h))
                 return 50;
         }
-    if (approved.owner == 2) {
+    if (approved[1].reference) {
         u32 status = pin_image(1);
         if (status)
             return status;

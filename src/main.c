@@ -77,21 +77,20 @@ static int same_option(const char *a, const char *b) {
 }
 static void select_volume_image(Blob *blob, unsigned slot) {
     GuestImage *image = image_paths + slot;
-    if (!blob->used || blob->used > FileBytes ||
-        !parse_units(&approved.name, (const u8 *)(image->path + image->name),
+    if (!blob->used || blob->used > VolumeBytes ||
+        !parse_units(&approved[slot].name, (const u8 *)(image->path + image->name),
                      2 * (image->length - image->name), 1))
         fail("unsupported installed PE length or name", blob->used);
-    approved.reference = blob->data;
-    approved.bytes = blob->used;
+    approved[slot].reference = blob->data;
+    approved[slot].bytes = blob->used;
 }
 static void receive_volume_image(Blob *blob) {
-    static u8 content[FileBytes];
-    Message m = {.op = ReadImage, .n = FileBytes};
-    if (!rpc(&m) || !m.n || m.n != approved.bytes)
+    // The operator copy is only a reference. In this private worker reuse
+    // its storage for the complete file received from the session broker.
+    Message m = {.op = ReadImage, .n = blob->used};
+    if (!rpc(&m) || !m.n || m.n != blob->used)
         fail("installed PE unavailable or not approved", m.error);
-    memcpy(content, m.data, m.n);
-    blob->data = content;
-    blob->used = m.n;
+    memcpy(blob->data, transfer_bytes, m.n);
 }
 void boot(long *args) {
     if (!prepare_process())
@@ -124,20 +123,21 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
-    if (count == 2 && same_option((char *)files[0], "--installed")) {
+    int installed = count >= 2 && same_option((char *)files[0], "--installed");
+    if (installed) {
         if (!state_path)
             fail("installed PE requires --state", 0);
-        approved.owner = 1;
         files++;
         count--;
     }
-    if (count == 3 && same_option((char *)files[0], "--volume-child"))
-        approved.owner = 2;
-    child_mode = approved.owner == 2 || (count == 3 && same_option((char *)files[0], "--child"));
+    int volume_child = count == 3 && same_option((char *)files[0], "--volume-child");
+    child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));
     device_mode = count == 3 && same_option((char *)files[0], "--device");
     row_stream = count == 3 && same_option((char *)files[0], "--desktop-rows");
     wide_screen = row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
+    if (installed && !desktop && count != 1)
+        fail("--installed needs one PE or a desktop", count);
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
     service_mode = (count == 3 || count == 4) && same_option((char *)files[0], "--service");
@@ -153,7 +153,8 @@ void boot(long *args) {
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
              "{a.exe [lib.dll ...] | --installed a.exe | "
-             "--session|--child|[--interactive] --desktop[-wide]|--volume-child a.exe b.exe | "
+             "--session|--child|[--interactive] [--installed] --desktop[-wide]|--volume-child "
+             "a.exe b.exe | "
              "--device a.exe d.sys | --service [NAME] a.exe b.exe}",
              0);
     set_image_path(0, (const char *)files[pair ? 1 : 0]);
@@ -168,8 +169,10 @@ void boot(long *args) {
         set_image_path(i + 1, (const char *)path);
         read_blob(&dependencies[i], &libraries[i], path);
     }
-    if (approved.owner)
-        select_volume_image(approved.owner == 1 ? &program : dependencies, approved.owner - 1);
+    if (installed)
+        select_volume_image(&program, 0);
+    if (volume_child || (installed && desktop))
+        select_volume_image(dependencies, 1);
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
     pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE + PixelBytes);
@@ -187,7 +190,7 @@ void boot(long *args) {
     process_id = guest_pid(slot);
     if (slot)
         exe.bytes = libraries[0].bytes;
-    if (approved.owner == slot + 1)
+    if (approved[slot].reference)
         receive_volume_image(slot ? dependencies : &program);
     load_set(slot ? dependencies : &program);
     if (driver_worker)

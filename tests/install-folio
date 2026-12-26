@@ -1,0 +1,84 @@
+#!/bin/bash
+# Exercise both installation orders and ensure a modified saved executable
+# cannot make even the other pane start with a valid approval file.
+set -euo pipefail
+tools/preflight build/inchiki build/seat build/dirunit
+(cd tests/package && sha256sum -c SHA256SUMS)
+(cd tests/folio && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+invoke() {
+    local expected=$1 code=0
+    shift
+    timeout 8 build/inchiki --state "$volume" "$@" </dev/null >"$tmp/out" 2>"$tmp/err" || code=$?
+    if [[ $code != "$expected" || -s $tmp/out ]]; then
+        echo "package $* expected=$expected got=$code" >&2
+        cat "$tmp/err" >&2
+        exit 1
+    fi
+    if [[ $expected == 255 ]]; then
+        grep -Fq 'installed PE unavailable or not approved' "$tmp/err"
+    else
+        [[ ! -s $tmp/err ]]
+    fi
+}
+# Inspect independently of the loader. Match the latest committed slot to
+# both original executable files including all padding and section tails.
+verify() {
+    local slot=0 a b pos units flag count name size
+    a=$(od -An -j8 -N8 -tu8 "$volume")
+    b=$(od -An -j131080 -N8 -tu8 "$volume")
+    if (( b > a )); then slot=131072; fi
+    count=$(od -An -j$((slot+24)) -N4 -tu4 "$volume")
+    ((count == $#))
+    pos=$((slot+32))
+    for name in "$@"; do
+        units=$(od -An -j"$pos" -N2 -tu2 "$volume")
+        flag=$(od -An -j$((pos+2)) -N2 -tu2 "$volume")
+        size=$(od -An -j$((pos+4)) -N4 -tu4 "$volume")
+        ((units == ${#name} && flag == 0x6000 && size == $(stat -c%s "tests/folio/$name") ))
+        for ((i=0; i<units; i++)); do printf '%s\0' "${name:i:1}"; done |
+            cmp -n "$((units*2))" -i "$((pos+8)):0" "$volume" -
+        pos=$((pos+8+units*2+24))
+        cmp -n "$((size))" -i "$pos:0" "$volume" "tests/folio/$name"
+        pos=$((pos+size))
+    done
+    ((pos == slot + $(od -An -j$((slot+16)) -N4 -tu4 "$volume")))
+}
+for arch in x86_64 aarch64; do
+    setup=tests/package/$arch.exe
+    volume=$tmp/partial-$arch
+    build/dirunit P "$volume"
+    invoke 80 "$setup"
+    invoke 255 --installed tests/folio/x86_64.exe
+    grep -Fq 0x0000000000000002 "$tmp/err"
+    invoke 255 --installed tests/folio/aarch64.exe
+    grep -Fq 0x00000000000000c1 "$tmp/err"
+    volume=$tmp/$arch
+    build/inchiki --create-state "$volume"
+    invoke 9 --args --unknown "$setup"
+    invoke 5 --args --remove "$setup"
+    invoke 0 "$setup"
+    invoke 80 "$setup"
+    verify x86_64.exe aarch64.exe
+    invoke 255 --installed --desktop-wide tests/folio/{x86_64,x86_64}.exe
+    grep -Fq 0x0000000000000020 "$tmp/err"
+    # A reference with the wrong bytes also fails even when the name matches.
+    invoke 255 --installed --desktop-wide tests/folio/x86_64.exe tests/package/aarch64.exe
+    grep -Fq 0x00000000000000c1 "$tmp/err"
+    build/dirunit T "$volume"
+    invoke 255 --installed --desktop-wide tests/folio/{x86_64,aarch64}.exe
+    grep -Fq 0x00000000000000c1 "$tmp/err"
+    invoke 255 --installed --desktop-wide tests/folio/{aarch64,x86_64}.exe
+    grep -Fq 0x00000000000000c1 "$tmp/err"
+    invoke 5 --args --remove "$setup"
+    build/dirunit T "$volume"
+    verify x86_64.exe aarch64.exe
+    invoke 0 --args --remove "$setup"
+    invoke 5 --args --remove "$setup"
+    verify
+    echo "package $arch rollback, two PE hashes, tamper refusal and removal passed"
+done
+if build/seat --installed --wide serve "$tmp" build/inchiki tests/folio/{x86_64,aarch64}.exe \
+        </dev/null >"$tmp/out" 2>"$tmp/err"; then exit 1; fi
+grep -Fq 'usage:' "$tmp/err"

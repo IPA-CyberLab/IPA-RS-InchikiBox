@@ -19,13 +19,13 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','bigfile','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
+foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','timezone','package','bigfile','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','timezone','bigfile','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','timezone','package','bigfile','ntfile','ntsync','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -70,6 +70,11 @@ foreach ($opt in '0','z','wd0','wd1','wd2','env0','env1','env2','file','volume',
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'package') {
+            & "$PSScriptRoot/package/reference.ps1" -Guest $guest -Executable $path
+            Write-Host "$guest package $hash passed"
+            continue
         }
         if ($opt -eq 'bulk') {
             $p = [Diagnostics.Process]::new()

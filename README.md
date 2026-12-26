@@ -54,6 +54,22 @@ build/seat --wide snapshot "$dir" >build/folio.ppm
 
 上の例で両方の編集を保存して変換を確定したら、`printf '0!\n1!\n' | build/seat --wide terminal "$dir" >/dev/null` の後に `wait "$relay"` で終了します。SSH 転送する場合は `terminal` の代わりに `build/seat --wide web "$dir" 8841` を使います。同一 OS アカウントを共有する顧客同士の隔離は未検証です。試験中は専用のアカウントと無害なデータだけを使ってください。
 
+### 保存先に文机をインストールして使う
+
+上と同じ画面をインストール先から起動できます。`--installed` を付けると、引数の各 PE を照合に使い、保存済みのファイルを読み込みます。2 本の PE を両方確認してから描画が始まります。試験は `tools/host && tools/unit && tests/install-folio && tests/folio-ui installed` で再現できます。
+
+```bash
+dir=$(mktemp -d)
+build/inchiki --create-state "$dir/session.ibs"
+build/inchiki --state "$dir/session.ibs" tests/package/x86_64.exe
+build/seat --wide --interactive --installed serve "$dir" build/inchiki \
+    tests/folio/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/session.ibs" &
+relay=$!
+build/seat --wide terminal "$dir"
+```
+
+保存後は上の例と同じ手順で両方を終了します。再度使うときは `build/seat` から再開します。終了後に `build/inchiki --state "$dir/session.ibs" --args --remove tests/package/aarch64.exe` を実行すると、両ファイルの内容が一致したときだけアプリを削除し、文書を残します。
+
 ### 2 プロセスを同じセッションで実行
 
 ```bash

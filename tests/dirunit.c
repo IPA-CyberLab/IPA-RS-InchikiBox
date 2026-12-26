@@ -79,6 +79,10 @@ static void fixture(char kind, const char *path) {
     state_io(Pwrite, snapshot, SlotBytes, SlotBytes);
     unsigned count = 1, pos = PrefixBytes;
     switch (kind) {
+    case 'P':
+        pos = add_record(pos, u"aarch64.exe", 1);
+        snapshot[pos++] = 17;
+        break;
     case 'v':
         pos = add_record(pos, u"訪問.bin", 1);
         snapshot[pos++] = 17;
@@ -175,11 +179,26 @@ static void verify_notes(const char *path, unsigned round) {
     if (!round)
         note((Name){u"文机\\メモ02.txt"}, second, sizeof second - 2);
 }
+// Change a single trailing byte without invalidating the state checksum.
+// Even padding outside an executable section must be covered by approval.
+static void toggle_padding(const char *path) {
+    static Registry keys;
+    registry = &keys;
+    state_open(path, 0);
+    state_load();
+    MemoryFile *f = find_disk(&(Name){u"aarch64.exe"});
+    CHECK(f && !f->directory && f->length > FileBytes);
+    f->bytes[f->length - 1] ^= 1;
+    state_dirty = 1;
+    state_save();
+}
 void boot(long *args) {
     if (args[0] == 1)
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && *(char *)args[2] == 'T')
+        toggle_padding((const char *)args[3]);
     else if (args[0] == 3 && *(char *)args[2] == 'l')
         verify_notes((const char *)args[3], 3);
     else if (args[0] == 3 && *(char *)args[2] == 'E')

@@ -14,6 +14,7 @@
 | 複数ページの文書 | [C と DEF](../tests/bigfile)、[生成](../tools/bigfile-probe)、LLVM 18.1.3 | MIT。NT ファイル試験と同じ方式で生成、試験ソースと PE を配布する。 |
 | NT ファイル試験 | [独自の C と DEF](../tests/ntfile)、[生成](../tools/ntfile-probe)、同じ LLVM 18.1.3 | MIT。公開された関数名と自作の宣言から import library を作り、生成 PE は kernel32.dll と ntdll.dll のシンボルをインポートする。Microsoft の SDK、ライブラリ、コード、DLL 本体は不使用。参照用 Windows 上でだけシステムの実装を使用。 |
 | 装置・状態値の自作試験 | [client.exe と journal.sys](../tests/device)、[NTSTATUS](../tests/ntstatus)、LLVM 18.1.3 | MIT。自作ソース、構造と DEF のみから生成。ntoskrnl.exe と NTDLL.dll の参照はインポート表内の名前。WDK、SDK、Microsoft の実装・ヘッダー・素材は取り込まない。SYS と装置利用 EXE は Linux 上の仮想装置用、OCI には含めない |
+| 文机のインストーラー | [C と DEF](../tests/package)、[生成](../tools/package-probe)、LLVM 18.1.3 | MIT。上記の自作 PE 2 個をそのままバイト配列に変換し、両 ISA で同じ組を埋め込む。試験用 PE のインポートは kernel32.dll の 9 関数。実装と CRT は外部から取り込まない。 |
 | インストールの試験 | [自作 PE 3 本と埋め込むデータ](../tests/installer)、LLVM 18.1.3 | MIT。viewer.exe は各 ISA で 1 回だけビルドし、同一の全バイトを setup.exe と remove.exe へ配列として埋め込む。od と awk の出力は自作ファイルの整数列のみ。インストーラー用の外部ライブラリなし |
 | OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF 2本（inchiki と seat）、MIT原文、第三者表示、IB16 と OFL 原文、空のマウント先。両CPUでPEは外部の共通成果物 |
 | ホスト | Linux 4.19.0-gvisor、CI 7.0.0-1018-aws / 7.0.0-1020-azure | ホストのユーザー空間境界を利用。Linux本体、gVisorやカーネルコードを配布しない |

@@ -4,7 +4,7 @@
 static u8 volume[VolumeBytes];
 static unsigned volume_used;
 // One lazy BSS buffer per single-threaded process. The broker processes
-// these two synchronous requests completely before reading another pipe.
+// these synchronous requests completely before reading another pipe.
 // No buffer pointer crosses the wire, nor is one saved in a deferred wait.
 static u8 transfer_bytes[VolumeBytes];
 static int long_transfer(u32 op) {

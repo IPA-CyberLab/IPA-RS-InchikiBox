@@ -14,7 +14,11 @@ cleanup() {
 trap cleanup EXIT
 mode=${1:-direct}
 host=$dir
-if [[ $mode == tunnel ]]; then
+options=()
+if [[ $mode == installed ]]; then
+    (cd tests/package && sha256sum -c SHA256SUMS)
+    options=(--installed)
+elif [[ $mode == tunnel ]]; then
     host=$dir/host
     mkdir -m700 "$host"
     mkfifo "$dir/keys" "$dir/pixels"
@@ -26,7 +30,7 @@ declare -A expected
 while read -r digest path; do expected[$path]=$digest; done <tests/folio/frames.sha256
 start() {
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
-    build/seat --wide --interactive --notify serve "$host" build/inchiki "tests/folio/$left.exe" \
+    build/seat --wide --interactive --notify "${options[@]}" serve "$host" build/inchiki "tests/folio/$left.exe" \
         "tests/folio/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
     seat=$!
     local ready
@@ -119,6 +123,9 @@ for left in x86_64 aarch64; do
     if [[ $left == x86_64 ]]; then right=aarch64; fi
     volume="$dir/$left"
     build/inchiki --create-state "$volume"
+    if [[ $mode == installed ]]; then
+        build/inchiki --state "$volume" "tests/package/$left.exe"
+    fi
     start
     expect_frame empty
     text 0 $'東京の予定\n午後三時に出発'
@@ -164,7 +171,13 @@ for left in x86_64 aarch64; do
     click 1 54 131
     expect_frame shared2
     stop
-    build/dirunit "$volume"
+    if [[ $mode == installed ]]; then
+        cp "$volume" "$volume.check"
+        build/inchiki --state "$volume.check" --args --remove "tests/package/$right.exe"
+        build/dirunit "$volume.check"
+    else
+        build/dirunit "$volume"
+    fi
     start
     expect_frame restart
     click 0 38 100
@@ -172,6 +185,9 @@ for left in x86_64 aarch64; do
     click 1 38 130
     expect_frame second
     stop
+    if [[ $mode == installed ]]; then
+        build/inchiki --state "$volume" --args --remove "tests/package/$right.exe"
+    fi
     build/dirunit "$volume"
     echo "folio $mode $left + $right passed (updates, selection, conflict, two documents, restart)"
 done

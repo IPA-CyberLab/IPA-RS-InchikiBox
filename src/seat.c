@@ -8,7 +8,7 @@
 #include "restore.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
-static int interactive;
+static int interactive, installed;
 // Called by a trusted init container on its own emptyDir. Operate only on
 // the subdirectory we just created. Do not repair an existing socket path.
 static _Noreturn void prepare_directory(const char *path) {
@@ -41,7 +41,7 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
-        char *argv[10] = {args[0]};
+        char *argv[11] = {args[0]};
         unsigned at = 1;
         if (interactive)
             argv[at++] = "--interactive";
@@ -53,6 +53,8 @@ static long start(char **args, int *keys, int *pixels) {
             argv[at++] = "--font";
             argv[at++] = args[3];
         }
+        if (installed)
+            argv[at++] = "--installed";
         argv[at++] = wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
@@ -399,6 +401,8 @@ void boot(long *a) {
             wide_screen = 1;
         else if (!notify && equal(argv[1], "--notify"))
             notify = 1;
+        else if (!installed && equal(argv[1], "--installed"))
+            installed = 1;
         else if (!interactive && equal(argv[1], "--interactive"))
             interactive = 1;
         else
@@ -421,9 +425,10 @@ void boot(long *a) {
     int remote = passed == 3 && equal(argv[1], "import");
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
-    if ((!serve && (notify || interactive)) ||
+    if ((installed && (!serve || !state_file)) || (!serve && (notify || interactive)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide] [--notify] [--interactive] serve DIR ./inchiki LEFT.exe "
+        die("usage: seat [--wide] [--notify] [--interactive] [--installed] serve DIR ./inchiki "
+            "LEFT.exe "
             "RIGHT.exe [font.ibf] "
             "[--state FILE] "
             "| seat [--wide] "

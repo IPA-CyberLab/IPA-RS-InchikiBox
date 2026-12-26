@@ -79,8 +79,8 @@ static void file_views(void) {
     object_request(1, &shrink);
     CHECK(shrink.value == ~0ul && shrink.error == 1224);
     release(lookup(0, handle));
-    approved.owner = 2;
-    approved.name = files[1].name;
+    approved[1].reference = files[1].bytes;
+    approved[1].name = files[1].name;
     CHECK(pin_image(1) == 32);
     Message no_share = {.op = OpenDisk, .n = 2, .data = {'f'}, .a = 1, .b = 1, .c = 3};
     object_request(1, &no_share);

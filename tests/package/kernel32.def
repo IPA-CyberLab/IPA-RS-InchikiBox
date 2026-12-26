@@ -1,0 +1,11 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+CreateFileW
+WriteFile
+ReadFile
+CloseHandle
+GetCommandLineW
+DeleteFileW
+FlushFileBuffers
+GetLastError
+ExitProcess

@@ -8,14 +8,13 @@
     } while (0)
 void boot(void) {
     static const u8 known[] = {1, 2, 3};
-    approved.name.ch[0] = 'a';
-    approved.owner = 2;
-    approved.reference = known;
-    approved.bytes = sizeof known;
+    approved[1].name.ch[0] = 'a';
+    approved[1].reference = known;
+    approved[1].bytes = sizeof known;
     CHECK(pin_image(0) == 5 && pin_image(1) == 2);
     file_count = 2;
     files[0].name.ch[0] = 'z';
-    files[1] = (MemoryFile){.name = approved.name};
+    files[1] = (MemoryFile){.name = approved[1].name};
     CHECK(resize_contents(files + 1, 3));
     encode(files[1].bytes, 3, 0x040201);
     CHECK(pin_image(1) == 193);
@@ -39,7 +38,7 @@ void boot(void) {
     CHECK(load.error == 5 && !load.n);
     load = (Message){.op = ReadImage, .n = FileBytes};
     read_image(1, &load);
-    CHECK(load.value && load.n == 3 && load.data[2] == 3);
+    CHECK(load.value && load.n == 3 && transfer_bytes[2] == 3);
     read_image(1, &load);
     CHECK(load.error == 5 && !load.n);
     release_all(1);

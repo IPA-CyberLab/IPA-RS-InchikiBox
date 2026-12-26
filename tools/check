@@ -43,6 +43,7 @@ timeout 60 tests/redirected
 timeout 60 tests/redirected filechild
 timeout 45 tests/devices
 timeout 45 tests/install
+timeout 60 tests/install-folio
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/locks/{x86_64,aarch64}.exe
@@ -66,6 +67,7 @@ timeout 30 tests/reconnect
 timeout 30 tests/browser
 timeout 90 tests/folio-ui
 timeout 90 tests/folio-ui tunnel
+timeout 90 tests/folio-ui installed
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
 timeout 90 tests/sustain
