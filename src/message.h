@@ -3,7 +3,7 @@
 enum { TimerMessage = 0x113, TimerLimit = 16 };
 typedef struct {
     u64 hwnd;
-    u32 message;
+    u32 message, input;
     u64 wp, lp;
     u32 time, point;
 } Posted;
@@ -11,8 +11,10 @@ typedef struct {
     Posted items[QueueLength];
     unsigned count, active;
     u32 last_time, last_point;
+    u8 keys[256];
 } MessageQueue;
 static MessageQueue queues[ThreadLimit];
+#include "keyboard.h"
 typedef struct {
     u64 hwnd, id, proc, interval, due;
     unsigned owner;
@@ -23,7 +25,7 @@ static int post_at(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 ti
     MessageQueue *q = &queues[owner];
     if (q->count == QueueLength)
         return error(1816);
-    q->items[q->count++] = (Posted){hwnd, message, wp, lp, time, q->last_point};
+    q->items[q->count++] = (Posted){hwnd, message, 0, wp, lp, time, q->last_point};
     GuestThread *target = &threads[owner];
     if (target->state == Blocked &&
         (target->waiting_on == WINDOW_WAIT || target->waiting_on == QUEUE_WAIT)) {
@@ -126,6 +128,8 @@ static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
     Posted item = q->items[i];
     write_message(q, item, destination);
     if (remove) {
+        if (item.input)
+            key_transition(q, item.input, item.message == WmKeyUp);
         q->count--;
         memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));
     }

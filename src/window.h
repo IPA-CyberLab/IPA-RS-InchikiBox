@@ -13,6 +13,8 @@ enum {
     WmNcCreate = 129,
     WmNcDestroy = 130,
     WmKeyDown = 256,
+    WmKeyUp = 257,
+    WmWheel = 0x20a,
     Atom = 0xc001
 };
 #include "surface.h"
@@ -135,11 +137,18 @@ static u64 get_message(const u64 *a, int peek) {
                 u64 lp = request.a && message != Character
                              ? ((request.b & 0xffff0000) | ((request.b - client_left()) & 0xffff))
                              : 1;
-                if (message == 0x1f)
+                int stroke = request.a == WmKeyDown || request.a == WmKeyUp;
+                if (stroke)
+                    lp = key_detail(key, message == WmKeyUp);
+                else if (message == WmWheel)
+                    lp = request.b; // WM_MOUSEWHEEL takes screen coordinates.
+                else if (message == 0x1f)
                     lp = 0;
                 if (!post_at(running, window.hwnd, message, wp, lp, request.c))
                     fail("input queue full", q->count);
                 q->items[q->count - 1].point = request.b;
+                if (stroke)
+                    q->items[q->count - 1].input = key;
                 continue;
             }
             // Synthesize WM_PAINT only when no matching posted message or
@@ -248,6 +257,12 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (!post(0, WmQuit, (u32)a[0], 0))
             fail("quit queue full", queues[running].count);
         return 0;
+    case ApiGetKeyState:
+    case ApiGetKeyboardState:
+    case ApiSetKeyboardState:
+    case ApiMapVirtualKeyA:
+    case ApiMapVirtualKeyW:
+        return key_api(id, a);
     case ApiTranslateMessage:
         return translate_message(a[0]);
     case ApiGetMessageTime:
@@ -387,6 +402,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case 0x205:
         case 0x215:
         case WmKeyDown:
+        case WmKeyUp:
+        case WmWheel:
         case Character:
         case ImeStart:
         case ImeEnd:

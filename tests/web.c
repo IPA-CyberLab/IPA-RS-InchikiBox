@@ -53,6 +53,10 @@ static void unit(void) {
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xc0\0\xe5\x65", Events);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xc0\0\0\xd8", Invalid);
     CHECK_HTTP(CONTROL SIZE "6\r\n\r\n\xc0\0\xe5\x65\xc1\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "8\r\n\r\n\xd0\2S\0\x81\x09\x06\x0f", Events);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xd1\4S\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xd1\0\0\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xd1\1X\1", Invalid);
     CHECK_HTTP(CONTROL SIZE "65\r\n\r\n", Invalid);
     CHECK_HTTP(CONTROL SIZE "0\r\n\r\n", Invalid);
     static const u8 valid[] = CONTROL SIZE "6\r\n\r\n\1A\x80\x02\x14\x50";

@@ -80,6 +80,8 @@ static int ime_keystroke(unsigned key) {
 }
 static u64 translate_message(u64 ptr) {
     access_at(ptr, 48, R);
+    if (load(ptr + 8, 4) == WmKeyUp)
+        return 1;
     if (load(ptr + 8, 4) != WmKeyDown)
         return 0;
     u64 hwnd = load(ptr, 8), key = load(ptr + 16, 8), detail = load(ptr + 24, 8);
@@ -92,9 +94,15 @@ static u64 translate_message(u64 ptr) {
         ime.key = 0;
         return ime_keystroke(original);
     }
-    if (key >= 'A' && key <= 'Z')
-        key += 32;
-    else if (key == 0xbd)
+    const u8 *state = queues[running].keys;
+    if (key == 16 || key == 17)
+        return 1;
+    if (key >= 'A' && key <= 'Z') {
+        if (state[17] & 128)
+            key -= 'A' - 1;
+        else if (!((state[16] >> 7) ^ (state[0x14] & 1)))
+            key += 32;
+    } else if (key == 0xbd)
         key = '-';
     else if (key == 0xbc)
         key = ',';

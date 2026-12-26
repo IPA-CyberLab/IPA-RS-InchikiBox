@@ -75,5 +75,28 @@ void boot(void) {
     CHECK(inputs[1][7].position == 257 + (258 << 16) && inputs[1][7].wp == 1);
     queue_input((u8[]){128, 0x53, 0, 0}, 13);
     CHECK(inputs[1][8].message == 0x202 && !buttons);
+    CHECK(!valid_record((u8[]){208, 4, 'A', 0}) && !valid_record((u8[]){209, 1, 'S', 1}));
+    CHECK(!valid_record((u8[]){208, 1, 0, 0}) && !valid_record((u8[]){209, 2, 17, 0}));
+    CHECK(!valid_record((u8[]){208, 0, 255, 0}));
+    key_count[0] = key_count[1] = 0;
+    key_head[0] = QueueLength - 1;
+    queue_input((u8[]){208, 3, 'C', 0}, 14);
+    queue_input((u8[]){129, WheelDown, 100, 55}, 15);
+    queue_input((u8[]){128, WheelUp, 15, 22}, 16);
+    CHECK(key_count[0] == 2 && key_count[1] == 1);
+    static const u8 sequence[] = {17, 16, 'C', 'C', 16, 17};
+    int fresh;
+    for (unsigned i = 0; i < 6; i++) {
+        InputEvent ev = take_input(0, &fresh);
+        CHECK(fresh == !i && ev.message == (i < 3 ? 0x100u : 0x101u) && ev.wp == sequence[i] &&
+              ev.time == 14);
+        CHECK(key_count[0] == (i < 5 ? 2u : 1u));
+    }
+    InputEvent scroll = take_input(1, &fresh);
+    CHECK(fresh && scroll.position == 612 + (55 << 16) && scroll.wp == 0xff880000 &&
+          scroll.message == 0x20a);
+    scroll = take_input(0, &fresh);
+    CHECK(fresh && scroll.position == 15 + (22 << 16) && scroll.wp == 0x780000 && !key_count[0]);
+    CHECK(capture_owner == 2);
     quit(0);
 }

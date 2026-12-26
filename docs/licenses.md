@@ -12,6 +12,7 @@
 | 同期と入出力試験 | [拡張版](../tests/syncex)、[一括入出力](../tests/bulk)、LLVM 18.1.3 | MIT。自作の C とkernel32.dll の API の名前だけの DEF、テスト用の PE を配布する。 |
 | NT と Win32 のマッピング試験 | [C と DEF](../tests/ntviews)、[生成](../tools/ntviews-probe)、LLVM 18.1.3 | MIT。下のページ試験と同じ 2 モジュールの API 名を利用。自作ソース、定義、PE を試験用に配布。 |
 | キーとスキャンコード | [C と DEF](../tests/keymap)、[生成](../tools/keymap-probe)、LLVM 18.1.3 | MIT。自作の C、型と関数名のみ。自作試験 PE のインポートは kernel32.dll と user32.dll。公開された定数と実行観測に基づく。 |
+| 入力の順序 | [独自の C と DEF](../tests/keyevents)、[生成](../tools/keyevents-probe)、LLVM 18.1.3 | MIT。宣言は自作の editor と共有。上記と同じ 2 モジュールのインポートのみ。試験専用の PE を同梱。 |
 | プロセスとシステム情報 | [自作 C と DEF](../tests/platform)、[生成](../tools/platform-probe)、LLVM 18.1.3 | MIT。自作試験と PE を配布。名前と独自の宣言から kernel32.dll と ntdll.dll のインポートを生成。 |
 | NT と Win32 のページ試験 | [独自の C と DEF](../tests/ntmem)、[生成](../tools/ntmem-probe)、LLVM 18.1.3 | MIT。API 名と宣言から kernel32.dll と ntdll.dll のインポートを生成。実装は取り込まず、試験 PE とソースを配布する。 |
 | NT 同期試験 | [C と DEF](../tests/ntsync)、[生成](../tools/ntsync-probe)、LLVM 18.1.3 | MIT。下の NT ファイル試験と同じ独自の宣言とリンク方式。両 PE は試験専用。 |

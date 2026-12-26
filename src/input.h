@@ -1,9 +1,22 @@
 #pragma once
 #include "geometry.h"
 // Key messages retain the original two-byte framing. Each four-byte
-// record is either a pointer event or one committed UTF-16 code unit.
-enum { MovePointer = 1, LeftDown, LeftUp, RightDown, RightUp, CancelPointer };
-enum { TextRecord = 0xc0, TextBatch = 16 };
+// record contains a pointer event, a committed BMP character or a key stroke.
+enum {
+    MovePointer = 1,
+    LeftDown,
+    LeftUp,
+    RightDown,
+    RightUp,
+    CancelPointer,
+    WheelUp = 8,
+    WheelDown
+};
+enum { TextRecord = 0xc0, StrokeRecord = 0xd0, TextBatch = 16, WithShift = 1, WithControl = 2 };
+static int stroke_key(unsigned k) {
+    return (k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || (k >= 0x70 && k <= 0x7b) || k == 8 ||
+           k == 9 || k == 13 || k == 27 || (k >= 32 && k <= 40) || k == 46;
+}
 static int committed_char(u32 cp) {
     return (cp >= 0x20 && cp < 0x7f) || (cp >= 0xa0 && cp < 0xd800) ||
            (cp >= 0xe000 && cp < 0xfffe);
@@ -27,7 +40,11 @@ static int valid_record(const u8 *record) {
         return !!record[1];
     if ((record[0] & 0xfe) == TextRecord)
         return !record[1] && committed_char(record[2] + 256u * record[3]);
-    return (record[0] == 128 || record[0] == 129) && pointer_action(record) >= MovePointer &&
-           pointer_action(record) <= CancelPointer && pointer_x(record) < Width &&
-           pointer_y(record) < Height;
+    if ((record[0] & 0xfe) == StrokeRecord)
+        return !(record[1] & ~(WithControl | WithShift)) && stroke_key(record[2]) && !record[3];
+    unsigned action = pointer_action(record);
+    return (record[0] == 128 || record[0] == 129) &&
+           ((action >= MovePointer && action <= CancelPointer) || action == WheelUp ||
+            action == WheelDown) &&
+           pointer_x(record) < Width && pointer_y(record) < Height;
 }

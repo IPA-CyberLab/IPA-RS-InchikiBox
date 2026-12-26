@@ -22,3 +22,4 @@ observe ntviews 96
 observe ntsync 96
 observe syncex 96
 observe platform 96
+observe keymap 96

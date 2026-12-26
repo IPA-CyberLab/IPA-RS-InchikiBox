@@ -32,6 +32,8 @@ typedef struct {
 static InputEvent inputs[Clients][QueueLength];
 static u32 cursor_position, buttons, capture_owner;
 static unsigned key_head[Clients], key_count[Clients];
+enum { StrokeEvent = 0x10001 };
+static u8 stroke_phase[Clients];
 static void solid_rect(unsigned owner, int left, int top, int right, int bottom, u32 rgb) {
     int masked = 0;
     if (frames->painting[owner]) {
@@ -159,7 +161,10 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", record[0]);
     unsigned slot = record[0] & 1;
     InputEvent e = {.wp = record[1], .time = time};
-    if (record[0] >= TextRecord) {
+    if ((record[0] & 0xfe) == StrokeRecord) {
+        e.message = StrokeEvent;
+        e.wp = record[2] | ((u32)record[1] << 8);
+    } else if ((record[0] & 0xfe) == TextRecord) {
         // The client-side IME already committed this text. Pointer capture
         // cannot redirect it or change its selected keyboard target.
         e.message = 0x102;
@@ -168,7 +173,7 @@ static void queue_input(const u8 *record, u32 time) {
         unsigned action = pointer_action(record);
         if (action != CancelPointer)
             cursor_position = slot * Width + pointer_x(record) + (pointer_y(record) << 16);
-        if (capture_owner)
+        if (capture_owner && action != WheelUp && action != WheelDown)
             slot = capture_owner - 1;
         switch (action) {
         case MovePointer:
@@ -190,12 +195,18 @@ static void queue_input(const u8 *record, u32 time) {
             buttons &= ~2u;
             e.message = 0x205;
             break;
+        case WheelUp:
+        case WheelDown:
+            e.message = 0x20a;
+            break;
         case CancelPointer:
             buttons = 0;
             e.message = 0x1f;
             break;
         }
         e.wp = buttons;
+        if (action == WheelUp || action == WheelDown)
+            e.wp |= (action == WheelUp ? 120u : 0u - 120u) << 16;
     }
     e.position = cursor_position;
     // Only adjacent unconsumed motion can be coalesced, never a click.
@@ -210,6 +221,35 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", slot);
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
     inputs[slot][index] = e;
+}
+// A complete shortcut takes one queue slot and earns one interactive
+// credit. Expand one transition per GetMessage request, allowing posted
+// WM_CHAR messages to precede the next release. No client must stay
+// connected to finish an already accepted key sequence.
+static InputEvent take_input(unsigned slot, int *fresh) {
+    InputEvent e = inputs[slot][key_head[slot] % QueueLength];
+    unsigned step = stroke_phase[slot];
+    *fresh = !step;
+    if (e.message == StrokeEvent) {
+        unsigned mods = e.wp >> 8;
+        u8 keys[3];
+        unsigned count = 0;
+        if (mods & WithControl)
+            keys[count++] = 0x11;
+        if (mods & WithShift)
+            keys[count++] = 0x10;
+        keys[count++] = e.wp;
+        e.message = step < count ? 0x100 : 0x101;
+        e.wp = keys[step < count ? step : 2 * count - 1 - step];
+        if (++step < 2 * count) {
+            stroke_phase[slot] = step;
+            return e;
+        }
+        stroke_phase[slot] = 0;
+    }
+    key_head[slot]++;
+    key_count[slot]--;
+    return e;
 }
 static void read_key(int probe) {
     // Never block the peer on a fragmented header or coordinate pair.

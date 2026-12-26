@@ -57,6 +57,7 @@ timeout 30 tests/deskmail
 timeout 15 tests/render
 timeout 45 tests/notepad
 timeout 45 tests/pointer
+timeout 25 tests/key-input
 timeout 15 tests/updates
 timeout 20 tests/composed
 timeout 20 tests/persistence

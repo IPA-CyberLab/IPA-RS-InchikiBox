@@ -22,6 +22,8 @@ static int scalar_post(unsigned message) {
     switch (message) {
     case 16:    // WM_CLOSE
     case 0x100: // WM_KEYDOWN
+    case 0x101: // WM_KEYUP
+    case 0x20a: // WM_MOUSEWHEEL
     case 0x102: // WM_CHAR
     case 0x200: // WM_MOUSEMOVE
     case 0x201:

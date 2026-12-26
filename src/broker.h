@@ -518,9 +518,9 @@ static _Noreturn void broker(void) {
                     c->pending.a = 0x307;
                     respond(c);
                 } else if (key_count[i]) {
-                    unsigned k = key_head[i]++ % QueueLength;
-                    InputEvent e = inputs[i][k];
-                    if (interactive) {
+                    int fresh;
+                    InputEvent e = take_input(i, &fresh);
+                    if (interactive && fresh) {
                         if (!renew(&c->budget, c->budget.serial + 1, PipeBurst, PipeCredit,
                                    TotalPipe))
                             fail("interactive input allowance", i);
@@ -530,7 +530,6 @@ static _Noreturn void broker(void) {
                     c->pending.value = e.wp;
                     c->pending.b = e.position;
                     c->pending.c = e.time;
-                    key_count[i]--;
                     respond(c);
                 } else if (c->pending.b)
                     respond(c);
