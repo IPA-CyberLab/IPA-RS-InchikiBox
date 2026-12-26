@@ -80,9 +80,10 @@ static int ime_keystroke(unsigned key) {
 }
 static u64 translate_message(u64 ptr) {
     access_at(ptr, 48, R);
-    if (load(ptr + 8, 4) == WmKeyUp)
+    u32 msg = load(ptr + 8, 4);
+    if (msg == WmKeyUp || msg == WmSysKeyUp)
         return 1;
-    if (load(ptr + 8, 4) != WmKeyDown)
+    if (msg != WmKeyDown && msg != WmSysKeyDown)
         return 0;
     u64 hwnd = load(ptr, 8), key = load(ptr + 16, 8), detail = load(ptr + 24, 8);
     if (!hwnd || hwnd != window.hwnd)
@@ -116,7 +117,7 @@ static u64 translate_message(u64 ptr) {
             return 1;
         fail("unmapped virtual key", key);
     }
-    return post(hwnd, Character, key, detail);
+    return post(hwnd, msg == WmSysKeyDown ? WmSysChar : Character, key, detail);
 }
 static u64 ime_api(unsigned id, const u64 *a) {
     if (id == ApiImmGetContext || id == ApiImmReleaseContext || id == ApiImmGetVirtualKey) {

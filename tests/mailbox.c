@@ -107,6 +107,32 @@ static void test_focus_state(u64 first, u64 second) {
     CHECK(!deliver(0, &m) && m.value == second && !m.b);
     m = (Message){.op = ReadGuiThread, .a = 0xfffffff0};
     CHECK(deliver(1, &m) == 1444 && !m.value);
+    m = (Message){.op = PromotePopup, .value = second};
+    CHECK(deliver(0, &m) == 5);
+    popup_disabled[1] = 0;
+    m = (Message){.op = PromotePopup, .value = second};
+    CHECK(deliver(1, &m) == 5 && keyboard_owner == 1);
+    workspace = 1;
+    m = (Message){.op = PromotePopup, .value = second, .a = 1};
+    CHECK(deliver(1, &m) == 5 && keyboard_owner == 1);
+    m = (Message){.op = MovePopup,
+                  .value = second,
+                  .a = pair16(40, 25),
+                  .b = pair16(100, 42),
+                  .c = PopupVisible | RaisePopup | ActivatePopup};
+    CHECK(!deliver(1, &m) && keyboard_owner == 1);
+    button_wait.owner = 2;
+    button_wait.delivered = button_wait.press = 1;
+    button_wait.until = 122999999;
+    m = (Message){.op = PromotePopup, .value = second, .a = 1};
+    CHECK(deliver(1, &m) == 5 && keyboard_owner == 1);
+    button_wait.until = 123000001;
+    m = (Message){.op = PromotePopup, .value = second, .a = 1};
+    CHECK(!deliver(1, &m) && keyboard_owner == 2 && desk[0].deactivate && !button_wait.press);
+    m = (Message){.op = PromotePopup, .value = second, .a = 1};
+    CHECK(deliver(1, &m) == 5);
+    button_done(1);
+    workspace = keyboard_owner = desk[0].deactivate = 0;
     m = (Message){.op = PublishFocus, .a = 0, .value = first};
     CHECK(!deliver(0, &m) && m.value && !m.b);
 }

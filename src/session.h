@@ -125,6 +125,7 @@ enum {
     InspectPopup,
     ReadGuiThread,
     PublishFocus,
+    PromotePopup,
     MovePopup,
     RelatedPopup,
     HitPopup,
@@ -155,6 +156,7 @@ enum {
     WindowLabelBytes = 126,
     WindowPayload = 1024,
     WindowNotice = 0x10000,
+    LostForeground = 0x10002,
     CopyWindowData = 0x4a
 };
 typedef struct {

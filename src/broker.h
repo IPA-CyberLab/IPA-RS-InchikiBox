@@ -515,7 +515,11 @@ static _Noreturn void broker(void) {
                     if (n > 0 && (probe.revents & 1))
                         read_key(1);
                 }
-                if (window_pending(i)) {
+                if (desk[i].deactivate) {
+                    desk[i].deactivate = 0;
+                    c->pending.a = LostForeground;
+                    respond(c);
+                } else if (window_pending(i)) {
                     c->pending.a = WindowNotice;
                     respond(c);
                 } else if (clipboard_pending(i)) {

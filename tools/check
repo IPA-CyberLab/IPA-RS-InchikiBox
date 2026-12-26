@@ -21,6 +21,7 @@ tests/reals
 tests/bitmaps
 tests/native-entrypoints
 timeout 45 tests/focus-queues
+timeout 45 tests/mouse-activation
 tests/versions
 timeout 90 tests/large-files
 timeout 30 tests/stream-io

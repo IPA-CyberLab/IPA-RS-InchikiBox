@@ -8,7 +8,7 @@ static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
 // client may delay desktop input briefly, but cannot stop its peer's RPCs.
 static struct {
     u64 until;
-    unsigned owner, index, delivered;
+    unsigned owner, index, delivered, press;
 } button_wait;
 static int wait_for_button(u64 *limit) {
     if (!button_wait.owner)

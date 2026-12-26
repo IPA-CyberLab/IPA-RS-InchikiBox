@@ -14,6 +14,9 @@ enum {
     WmNcDestroy = 130,
     WmKeyDown = 256,
     WmKeyUp = 257,
+    WmSysKeyDown = 0x104,
+    WmSysKeyUp = 0x105,
+    WmSysChar = 0x106,
     WmWheel = 0x20a,
     Atom = 0xc001
 };
@@ -128,6 +131,10 @@ static u64 get_message(const u64 *a, int peek) {
             if (request.inherit &&
                 !renew(&instructions, request.inherit, StepBurst, StepCredit, TotalSteps))
                 fail("invalid input serial or instruction allowance", request.inherit);
+            if (request.a == LostForeground) {
+                activate_popup(0);
+                continue;
+            }
             if (request.a == WindowNotice) {
                 dispatch_inbox(0);
                 continue;
@@ -140,7 +147,12 @@ static u64 get_message(const u64 *a, int peek) {
             }
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
-                u64 wp = request.a ? key : ime_virtual_key(key);
+                if (workspace && (message == 0x201 || message == 0x204) &&
+                    !mouse_activate(message, request.b))
+                    continue;
+                int system = window.active && !window.focused &&
+                             (message == WmKeyDown || message == WmKeyUp);
+                u64 wp = request.a || system ? key : ime_virtual_key(key);
                 u64 lp = request.a && message != Character
                              ? pair16(request.b - window.box.x, (request.b >> 16) - window.box.y)
                              : 1;
@@ -151,6 +163,8 @@ static u64 get_message(const u64 *a, int peek) {
                     lp = request.b; // WM_MOUSEWHEEL takes screen coordinates.
                 else if (message == 0x1f)
                     lp = 0;
+                if (system)
+                    message = message == WmKeyDown ? WmSysKeyDown : WmSysKeyUp;
                 if (!post_at(running, window.hwnd, message, wp, lp, request.c))
                     fail("input queue full", q->count);
                 q->items[q->count - 1].point = request.b;
@@ -261,6 +275,8 @@ static u64 create_window(const u64 *a) {
 static u64 window_api(unsigned id, const u64 *a) {
     queues[running].active = 1;
     switch (id) {
+    case ApiSetForegroundWindow:
+        return bring_forward(a[0], 0);
     case ApiGetForegroundWindow: {
         Message m = {.op = ReadGuiThread};
         return rpc(&m);
@@ -464,6 +480,13 @@ static u64 window_api(unsigned id, const u64 *a) {
         return popup_property(id, a);
     case ApiDefWindowProcW:
         switch ((u32)a[1]) {
+        case WmMouseActivate:
+            return 1; // MA_ACTIVATE: activate and deliver the button message.
+        case WmNcHitTest:
+            // This virtual desktop supports only client rectangles. A point
+            // outside is HTNOWHERE, including negative screen coordinates.
+            return (u32)((short)a[3] - window.box.x) < window.box.w &&
+                   (u32)((short)(a[3] >> 16) - window.box.y) < window.box.h;
         case WmActivate:
             if ((u16)a[2] && !(a[2] >> 16) && !window.disabled)
                 focus_change(1);
@@ -518,6 +541,12 @@ static u64 window_api(unsigned id, const u64 *a) {
         case 0x204:
         case 0x205:
         case 0x215:
+        case WmSysKeyDown:
+            if (a[2] == 9 || a[2] == 13)
+                fail("system command key", a[2]);
+            return 0;
+        case WmSysChar:
+        case WmSysKeyUp:
         case WmKeyDown:
         case WmKeyUp:
         case WmWheel:

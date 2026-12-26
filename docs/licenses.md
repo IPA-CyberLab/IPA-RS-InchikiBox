@@ -12,6 +12,7 @@
 | 文机の可動ウィンドウ版 | [追加した C と API 名](../tests/panels)、[生成コマンド](../tools/folio-probe) の panels 設定、LLVM 18.1.3 | MIT。ショートカット版に自作のドラッグ処理を追加。画面の背景と影は仲介側の自作コードで描画。4 DLL はインポート名のみで CRT なし。自作の試験用 PE 2 本も配布。 |
 | 入力フォーカスの観測 | [C、DEF](../tests/focus) と [生成コマンド](../tools/focus-probe)、LLVM 18.1.3 | MIT。自作のソース、API 名、CRT なしの試験用 PE 2 本を配布。Windows の部品や素材なし。 |
 | 2 プロセスのフォーカス試験 | [追加の C と API 名](../tests/focuspair)、[生成コマンド](../tools/focus-probe) の pair 設定、LLVM 18.1.3 | MIT。入力フォーカスの観測に独自の同期処理を追加。自作の PE 2 本を試験用に同梱。 |
+| クリックによるアクティブ化 | [C、DEF](../tests/mousefocus) と [生成コマンド](../tools/mousefocus-probe)、LLVM 18.1.3 | MIT。自作コード、宣言、3 モジュールの API 名だけで生成。CRT なしの PE 2 本も試験用に配布。 |
 | デスクトップの操作試験 | [操作用 PE](../tests/postdoc) と [生成コマンド](../tools/postdoc-probe)、LLVM 18.1.3 | MIT。自作の 2 つの DEF からユーザー入力用メッセージとプロセス管理のインポートを作る。Linux と分離 Windows の試験に限定 |
 | 同期と入出力試験 | [拡張版](../tests/syncex)、[一括入出力](../tests/bulk)、LLVM 18.1.3 | MIT。自作の C とkernel32.dll の API の名前だけの DEF、テスト用の PE を配布する。 |
 | NT と Win32 のマッピング試験 | [C と DEF](../tests/ntviews)、[生成](../tools/ntviews-probe)、LLVM 18.1.3 | MIT。下のページ試験と同じ 2 モジュールの API 名を利用。自作ソース、定義、PE を試験用に配布。 |

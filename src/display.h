@@ -220,13 +220,6 @@ static void queue_input(const u8 *record, u32 time) {
         e.wp = buttons;
         if (action == WheelUp || action == WheelDown)
             e.wp |= (action == WheelUp ? 120u : 0u - 120u) << 16;
-        if (workspace && slot < Clients && (action == LeftDown || action == RightDown)) {
-            keyboard_owner = slot + 1;
-            if (popup_top != slot) {
-                popup_top = slot;
-                send_workspace();
-            }
-        }
     }
     if (workspace && (!e.message || e.message == StrokeEvent || e.message == 0x102))
         slot = foreground();
@@ -249,6 +242,7 @@ static void queue_input(const u8 *record, u32 time) {
         button_wait.owner = slot + 1;
         button_wait.index = key_head[slot] + key_count[slot] - 1;
         button_wait.delivered = 0;
+        button_wait.press = e.message == 0x201 || e.message == 0x204;
         button_wait.until = monotonic() + 100000000ul;
     }
 }

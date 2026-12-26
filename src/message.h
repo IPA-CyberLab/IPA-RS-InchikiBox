@@ -129,7 +129,7 @@ static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
     write_message(q, item, destination);
     if (remove) {
         if (item.input)
-            key_transition(q, item.input, item.message == WmKeyUp);
+            key_transition(q, item.input, item.message == WmKeyUp || item.message == WmSysKeyUp);
         q->count--;
         memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));
     }

@@ -6,7 +6,7 @@ typedef struct {
     u8 parameters[16];
 } DeskPost;
 typedef struct {
-    u32 id, thread, class_size, title_size, head, count, focus;
+    u32 id, thread, class_size, title_size, head, count, focus, deactivate;
     u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
     DeskPost posts[PostedLimit];
 } DeskWindow;
@@ -36,7 +36,17 @@ static int scalar_post(unsigned message) {
     }
 }
 static int window_pending(unsigned owner) {
-    return (sent[owner].sender && !sent[owner].issued) || desk[owner].count;
+    return (sent[owner].sender && !sent[owner].issued) || desk[owner].count ||
+           desk[owner].deactivate;
+}
+// Each window procedure executes on its own thread. Notify the previous
+// queue without making the new foreground thread wait for it to pump.
+static void select_foreground(unsigned owner) {
+    unsigned previous = keyboard_owner - 1;
+    if (workspace && previous < Clients && previous != owner && desk[previous].id)
+        desk[previous].deactivate = 1;
+    desk[owner].deactivate = 0;
+    keyboard_owner = owner + 1;
 }
 static void answer_window(unsigned owner, u64 result, u32 error) {
     unsigned source = sent[owner].sender - 1;
@@ -248,13 +258,37 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         return m->op == IdentifyWindow && !m->a ? 0 : 1400;
     DeskWindow *w = desk + target;
     switch (m->op) {
+    case PromotePopup: {
+        if (owner != target)
+            return 5;
+        if (n || m->a > 1)
+            return 87;
+        if (!popup_shown[owner] || popup_disabled[owner])
+            return 5;
+        if (m->a) {
+            // Only an actual, dequeued button press authorizes the switch.
+            if (!workspace || button_wait.owner != owner + 1 || !button_wait.delivered ||
+                !button_wait.press || now >= button_wait.until)
+                return 5;
+            button_wait.press = 0;
+        } else if (keyboard_owner && keyboard_owner != owner + 1)
+            return 5;
+        select_foreground(owner);
+        if (popup_top != owner) {
+            popup_top = owner;
+            if (workspace && presented[owner])
+                send_workspace();
+        }
+        m->value = 1;
+        return 0;
+    }
     case PublishFocus:
         if (owner != target)
             return 5;
         if (n || m->a > 3)
             return 87;
         if ((m->a & 1) && !keyboard_owner && popup_shown[target] && !popup_disabled[target])
-            keyboard_owner = target + 1;
+            select_foreground(target);
         if (!(m->a & 1) && keyboard_owner == target + 1)
             keyboard_owner = 0;
         w->focus = m->a;
@@ -301,8 +335,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         if (!popup_shown[target] || popup_disabled[target]) {
             if (keyboard_owner == target + 1)
                 keyboard_owner = 0;
-        } else if (m->c & ActivatePopup)
-            keyboard_owner = target + 1;
+        } else if ((m->c & ActivatePopup) &&
+                   (!workspace || !keyboard_owner || keyboard_owner == target + 1))
+            select_foreground(target);
         if (workspace && redraw && presented[target])
             send_workspace();
         m->value = 1;
