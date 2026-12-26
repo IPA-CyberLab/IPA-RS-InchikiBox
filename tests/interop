@@ -57,3 +57,18 @@ for arch in x86_64 aarch64; do
     (cd "$tmp" && "$root/build/inchiki" "$root/tests/file/$arch.exe")
     printf sentinel | cmp - "$tmp/data.bin"
 done
+(cd tests/modules && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    path=tests/modules/$arch
+    timeout 7 build/inchiki "$path/client.exe" "$path/ibhelper.dll" >"$tmp/trace"
+    printf 'aAbMiIjTdDeXfFg' | cmp - "$tmp/trace"
+    # A failing DllMain must prevent the EXE's TLS callback and entry point.
+    cp "$path/ibhelper.dll" "$tmp/refused.dll"
+    bytes='\x31\xc0\xc3'
+    if [[ $arch == aarch64 ]]; then bytes='\x00\x00\x80\x52\xc0\x03\x5f\xd6'; fi
+    printf '%b' "$bytes" | dd of="$tmp/refused.dll" bs=1 seek=1024 conv=notrunc status=none
+    rc=0
+    build/inchiki "$path/client.exe" "$tmp/refused.dll" >"$tmp/trace" 2>"$tmp/error" || rc=$?
+    [[ $rc == 255 && $(cat "$tmp/trace") == a ]]
+    grep -Fq 'DllMain refused process attach' "$tmp/error"
+done

@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/modules/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe ]]
+    for src in client helper; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/modules/$src.c -o "$out/$src.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/modules/kernel32.def -l "$out/kernel.lib"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/ibhelper.dll" "$out/helper.obj" "$out/kernel.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" "$out"/{client.obj,ibhelper.lib,kernel.lib}
+done
+(cd build/modules && sha256sum */*.exe */*.dll >SHA256SUMS)
+cmp tests/modules/SHA256SUMS build/modules/SHA256SUMS

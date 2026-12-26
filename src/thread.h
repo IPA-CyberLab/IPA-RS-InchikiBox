@@ -14,12 +14,17 @@ typedef struct {
 static GuestThread threads[ThreadLimit];
 static u32 process_id;
 static unsigned yield_thread, quantum = Quantum;
-static u64 dynamic_mask, callbacks[32], entry;
+typedef struct {
+    u64 target, base;
+    int dll_main;
+} LoaderCall;
+static LoaderCall callbacks[32];
+static u64 dynamic_mask, entry;
 static unsigned attached_count, callback_index, notification_reason = 1;
 static int in_callback;
 static u32 exit_code;
 static u8 tls_template[0x4000];
-static unsigned tls_length;
+static unsigned tls_length, tls_modules, tls_offset[2];
 static u32 thread_id(unsigned i) {
     return process_id * 1024 + 4 + 4 * i;
 }
@@ -31,18 +36,58 @@ static void identity(unsigned index) {
     save(teb + 0x40, 8, process_id);
     save(teb + 0x48, 8, thread_id(index));
     save(teb + 0x60, 8, PEB);
-    if (dir[9]) {
+    if (tls_modules) {
         save(teb + 0x58, 8, teb + 0x3000);
-        save(teb + 0x3000, 8, teb + 0x4000);
+        for (unsigned i = 0; i < tls_modules; i++)
+            save(teb + 0x3000 + 8 * i, 8, teb + 0x4000 + tls_offset[i]);
         if (tls_length)
             memcpy(access_at(teb + 0x4000, tls_length, W), tls_template, tls_length);
     }
 }
-static void image_span(u64 va, u64 length, int mode) {
-    if (va - exe.va >= Capacity || length > Capacity - (va - exe.va))
+static void image_span(u64 base, u64 va, u64 length, int mode) {
+    if (va - base >= Capacity || length > Capacity - (va - base))
         fail("TLS image span", va);
     if (length)
         access_at(va, length, mode);
+}
+static void prepare_module_tls(u64 base, u64 directory, u64 bytes) {
+    if (!directory)
+        return;
+    if (bytes != 40)
+        fail("TLS directory size", bytes);
+    u64 d = base + directory;
+    u64 begin = load(d, 8), end = load(d + 8, 8), index = load(d + 16, 8), list = load(d + 24, 8);
+    u32 zeroes = load(d + 32, 4), flags = load(d + 36, 4);
+    unsigned alignment = flags >> 20;
+    if (end < begin || end - begin > sizeof tls_template ||
+        zeroes > sizeof tls_template - (end - begin) || (flags & ~0xf00000u) || alignment >= 15 ||
+        tls_modules == 2)
+        fail("TLS template", d);
+    unsigned align_mask = alignment ? (1u << (alignment - 1)) - 1 : 15;
+    unsigned offset = (tls_length + align_mask) & ~align_mask;
+    if (offset >= sizeof tls_template || end - begin + zeroes > sizeof tls_template - offset)
+        fail("combined TLS template", d);
+    tls_offset[tls_modules] = offset;
+    tls_length = offset + (end - begin) + zeroes;
+    if (tls_length == offset)
+        tls_length++;
+    if (end != begin) {
+        image_span(base, begin, end - begin, R);
+        memcpy(tls_template + offset, access_at(begin, end - begin, R), end - begin);
+    }
+    image_span(base, index, 4, W);
+    save(index, 4, tls_modules++);
+    if (list)
+        for (;; list += 8) {
+            image_span(base, list, 8, R);
+            u64 target = load(list, 8);
+            if (!target)
+                break;
+            if (attached_count == 32)
+                fail("TLS callback quota", list);
+            image_span(base, target, arm ? 4 : 1, X);
+            callbacks[attached_count++] = (LoaderCall){target, base, 0};
+        }
 }
 static void prepare_thread(void) {
     entry = pc;
@@ -51,36 +96,13 @@ static void prepare_thread(void) {
     save(PEB + 16, 8, exe.va);
     if (arm)
         reg[18] = TEB;
-    if (dir[9]) {
-        if (size[9] != 40)
-            fail("TLS directory size", size[9]);
-        u64 d = exe.va + dir[9];
-        u64 begin = load(d, 8), end = load(d + 8, 8), index = load(d + 16, 8),
-            list = load(d + 24, 8);
-        u32 zeroes = load(d + 32, 4), flags = load(d + 36, 4);
-        if (end < begin || end - begin > sizeof tls_template ||
-            zeroes > sizeof tls_template - (end - begin) || (flags & ~0xf00000u) ||
-            (flags >> 20) == 15)
-            fail("TLS template", d);
-        if (end != begin) {
-            image_span(begin, end - begin, R);
-            tls_length = end - begin;
-            memcpy(tls_template, access_at(begin, tls_length, R), tls_length);
-        }
-        image_span(index, 4, W);
-        save(index, 4, 0);
-        if (list)
-            for (;; list += 8) {
-                image_span(list, 8, R);
-                u64 target = load(list, 8);
-                if (!target)
-                    break;
-                if (attached_count == 32)
-                    fail("TLS callback quota", list);
-                image_span(target, arm ? 4 : 1, X);
-                callbacks[attached_count++] = target;
-            }
+    prepare_module_tls(library.va, dll_tls, dll_tls_bytes);
+    if (dll_entry) {
+        if (attached_count == 32)
+            fail("DLL loader callback quota", dll_entry);
+        callbacks[attached_count++] = (LoaderCall){dll_entry, library.va, 1};
     }
+    prepare_module_tls(exe.va, dir[9], size[9]);
     identity(0);
 }
 static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
@@ -102,9 +124,15 @@ static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
     }
 }
 static void next_startup_call(void) {
+    if (callback_index && callbacks[callback_index - 1].dll_main && notification_reason == 1 &&
+        !(u32)reg[0])
+        fail("DllMain refused process attach", library.va);
     if (callback_index < attached_count) {
         in_callback = 1;
-        setup_call(callbacks[callback_index++], exe.va, notification_reason, TLS_RETURN);
+        LoaderCall call = callbacks[callback_index++];
+        setup_call(call.target, call.base, notification_reason, TLS_RETURN);
+        if (call.dll_main && notification_reason <= 1)
+            reg[arm ? 2 : 8] = PEB; // opaque, non-NULL for static binding and process exit
         return;
     }
     in_callback = 0;
@@ -152,11 +180,6 @@ static void end_thread(u32 status) {
     notify_threads(3);
 }
 static u64 thread_api(unsigned id, u64 key, u64 value) {
-    if (id == ApiGetModuleHandleW) {
-        if (!key)
-            return exe.va;
-        fail("GetModuleHandleW named lookup", key);
-    }
     if (id == ApiGetCurrentThreadId)
         return thread_id(running);
     if (id == ApiGetCurrentProcessId)

@@ -44,6 +44,14 @@ void boot(void) {
     CHECK(reg[13] == 0x37);
     one(0xe988, 2); // mov cl,ch
     CHECK(reg[1] == 0xabcd123456780000ul);
+    reg[2] = 1;
+    one(0xd138, 2); // cmp cl,dl
+    CHECK(!zero && carry && negative && reg[1] == 0xabcd123456780000ul);
+    one(0xd13a, 2); // reversed operand order
+    CHECK(!zero && !carry && !negative && reg[2] == 1);
+    reg[2] = 0;
+    one(0xd138, 2);
+    CHECK(zero && !carry);
     reg[3] = 0x80800;
     one(0x0808c3f766ul, 5); // test bx,0x808
     CHECK(!zero && !carry && !negative && !overflow && reg[3] == 0x80800);

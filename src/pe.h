@@ -42,8 +42,8 @@ static int owner_of(u64 name) {
     return Custom;
 }
 static char dll_name[128], symbols[64][128];
-static u64 functions[64];
-static unsigned exports;
+static u64 functions[64], dll_entry, dll_tls, dll_tls_bytes;
+static unsigned exports, ordinals[64], dll_imported;
 static void symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);
@@ -62,14 +62,18 @@ static void read_exports(void) {
     if (size[0] < 40)
         fail("missing export directory", d);
     symbol(dll_name, rva(d + 12, 4), 1);
-    u64 count = rva(d + 20, 4), table = rva(d + 28, 4);
+    u64 base = rva(d + 16, 4), count = rva(d + 20, 4), table = rva(d + 28, 4);
     exports = rva(d + 24, 4);
     if (!exports || exports > 64 || count != exports || owner_of(rva(d + 12, 4)))
         fail("unsupported DLL exports", exports);
     for (unsigned i = 0; i < exports; i++) {
         u64 ordinal = rva(rva(d + 36, 4) + 2 * i, 2);
-        if (ordinal >= count)
+        if (ordinal >= count || !base || base + ordinal > 65535)
             fail("invalid export ordinal", ordinal);
+        ordinals[i] = base + ordinal;
+        for (unsigned j = 0; j < i; j++)
+            if (ordinals[i] == ordinals[j])
+                fail("duplicate export ordinal", ordinal);
         symbol(symbols[i], rva(rva(d + 32, 4) + 4 * i, 4), 0);
         u64 offset = rva(table + 4 * ordinal, 4);
         if (offset >= Capacity || (offset >= d && offset < d + size[0]))
@@ -97,6 +101,12 @@ static u64 resolve(unsigned module, u64 name) {
     say(" ");
     fail("name RVA", name);
 }
+static u64 by_ordinal(u64 ordinal) {
+    for (unsigned i = 0; i < exports; i++)
+        if (ordinals[i] == ordinal)
+            return functions[i];
+    return 0;
+}
 static void bind_imports(void) {
     if (!size[1] && !size[12])
         return;
@@ -113,6 +123,8 @@ static void bind_imports(void) {
         int module = owner_of(dll);
         if (!module && (!exports || !matches(dll, dll_name, 1)))
             fail("unsupported DLL", dll);
+        if (!module)
+            dll_imported = 1;
         for (unsigned i = 0;; i += 8) {
             u64 slot = iat + 8 * used, name = rva(lookup + i, 8);
             if (slot >= end || name != rva(slot, 8))
@@ -122,6 +134,13 @@ static void bind_imports(void) {
                     fail("empty import descriptor", d);
                 targets[used++] = 0;
                 break;
+            }
+            if (!module && (name >> 63)) {
+                u64 target = by_ordinal(name & ~(1ul << 63));
+                if (!target)
+                    fail("unresolved DLL ordinal", name);
+                targets[used++] = target;
+                continue;
             }
             if (name >= Capacity - 2)
                 fail("ordinal or invalid import", name);
@@ -232,20 +251,29 @@ static void load_pe(Blob *blob, int dll) {
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])
             continue;
-        if (i != 5 && (dll ? i != 0 : (i != 1 && i != 12 && i != 9)))
+        if (i != 1 && i != 5 && i != 9 && i != 12 && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
         access_at(current->va + dir[i], size[i], R);
     }
     relocations(current->va - preferred);
+    bind_imports();
     if (dll) {
-        if (field(o + 16, 4))
-            fail("unsupported DllMain", field(o + 16, 4));
+        u64 address = field(o + 16, 4);
+        if (address) {
+            if (address >= extent || (arm && address % 4))
+                fail("DLL entry outside image or unaligned", address);
+            dll_entry = library.va + address;
+            access_at(dll_entry, arm ? 4 : 1, X);
+        }
+        dll_tls = dir[9];
+        dll_tls_bytes = size[9];
         read_exports();
         return;
     }
-    bind_imports();
+    if (library.va && !dll_imported)
+        fail("supplied DLL is not a dependency", library.va);
     if (field(o + 16, 4) >= extent)
         fail("entry outside image", field(o + 16, 4));
     pc = current->va + field(o + 16, 4);

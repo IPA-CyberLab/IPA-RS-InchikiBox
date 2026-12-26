@@ -153,6 +153,7 @@ static void step_x64(void) {
         case 0x29:
         case 0x2b:
         case 0x31:
+        case 0x38:
         case 0x39:
         case 0x3a:
         case 0x3b:
@@ -194,12 +195,12 @@ static void step_x64(void) {
                    ((op == 0x80 || op == 0x81 || op == 0x83) && ext == 7)))
         fail("invalid x64 LOCK target", op);
     int setcc = (op & ~15u) == 0x190;
-    if (op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a || op == 0xc6 ||
-        op == 0xfe || setcc)
+    if (op == 0x38 || op == 0x3a || op == 0x80 || op == 0x84 || op == 0x88 || op == 0x8a ||
+        op == 0xc6 || op == 0xfe || setcc)
         w = 1;
     if ((w == 1 || op == 0x1b6) && !dst.memory)
         dst.id = byte_reg(dst.id, rex);
-    if (op == 0x3a || op == 0x84 || op == 0x88 || op == 0x8a)
+    if (op == 0x38 || op == 0x3a || op == 0x84 || op == 0x88 || op == 0x8a)
         src = byte_reg(src, rex);
     if (op == 0xff && (ext == 2 || ext == 4))
         w = 8;
@@ -324,6 +325,7 @@ static void step_x64(void) {
         case 0x31:
             kind = 6;
             break;
+        case 0x38:
         case 0x39:
         case 0x3a:
         case 0x3b:

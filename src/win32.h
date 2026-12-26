@@ -89,6 +89,9 @@ static void gateway(void) {
         fail("blocking input with multiple threads", id);
     last_error = load(TEB + 0x68, 4);
     switch (services[id].group) {
+    case ModuleCall:
+        reg[0] = module_api(id, a);
+        break;
     case ScheduleCall:
         reg[0] = schedule_api(id, a);
         break;

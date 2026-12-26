@@ -11,7 +11,8 @@ enum {
     ClipboardCall,
     ImeCall,
     RegistryCall,
-    ScheduleCall
+    ScheduleCall,
+    ModuleCall
 };
 enum {
 #define SERVICE(name, module, count, group) Api##name,

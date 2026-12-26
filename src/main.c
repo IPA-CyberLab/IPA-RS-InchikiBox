@@ -11,6 +11,7 @@
 #include "regapi.h"
 #include "clipapi.h"
 #include "pe.h"
+#include "modules.h"
 #include "flags.h"
 #include "thread.h"
 #include "arm.h"

@@ -19,7 +19,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads') {
+foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','parallel','threads','dll','modules') {
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
     if ($opt -in "file","volume") { $folder = "tests/$opt"
@@ -30,6 +30,13 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
         $name = "$guest.exe"
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
+    if ($opt -in 'dll','modules') {
+        $folder = "tests/$opt"
+        $name = "$guest/client.exe"
+        $lib = if ($opt -eq 'dll') { "$guest/math.dll" } else { "$guest/ibhelper.dll" }
+        $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
+    }
     $path = (Resolve-Path "$folder/$name").Path
     $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
     if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
@@ -40,6 +47,25 @@ foreach ($opt in '0','z','file','volume','nls','tls','gui','alloc','text','paral
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -in 'dll','modules') {
+            $p = [Diagnostics.Process]::new()
+            $p.StartInfo.FileName = $path
+            $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
+            $p.StartInfo.UseShellExecute = $false
+            $p.StartInfo.RedirectStandardOutput = $true
+            try {
+                if (!$p.Start()) { throw 'DLL probe start' }
+                if (!$p.WaitForExit(6000)) { $p.Kill(); throw 'DLL probe timeout' }
+                $trace = $p.StandardOutput.ReadToEnd()
+                Write-Host "$guest $opt exe=$hash lib=$libhash callbacks=[$trace] exit=$($p.ExitCode)"
+                if ($opt -eq 'dll') {
+                    if ($p.ExitCode -ne 98 -or $trace) { throw 'math.dll' }
+                } elseif ($p.ExitCode -ne 0 -or $trace -cne 'aAbMiIjTdDeXfFg') { throw 'loader ordering' }
+            } finally {
+                $p.Dispose()
+            }
+            continue
         }
         if ($opt -in 'nls','tls','gui','alloc','text','parallel','threads') {
             $p = Start-Process -FilePath $path -NoNewWindow -PassThru
