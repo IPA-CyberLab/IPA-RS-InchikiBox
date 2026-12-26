@@ -45,7 +45,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                m->op == PipePeek || m->op == NextIrp || m->op == DeviceControl ||
                m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
                m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
-               m->op == QueryValue || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+               m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
+               m->op == ScQuery || m->op == ScControl || m->op == ScName)
             : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                m->op == SetTimes || m->op == PublishWindow || m->op == SearchWindow ||
                m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||

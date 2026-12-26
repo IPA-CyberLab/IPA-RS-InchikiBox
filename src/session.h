@@ -112,6 +112,11 @@ enum {
     ClipDelivered,
     CreateKey,
     OpenKey,
+    CreateRelativeKey,
+    OpenRelativeKey,
+    DeleteOpenKey,
+    ReadValueInfo,
+    IndexValue,
     DeleteKey,
     CloseKey,
     SetValue,
@@ -224,6 +229,18 @@ static int same_name(const Name *a, const Name *b) {
         if (a->ch[i] != b->ch[i])
             return 0;
         if (!a->ch[i])
+            return 1;
+    }
+    return 0;
+}
+static unsigned fold_ascii_name(unsigned c) {
+    return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+static int name_equal_folded(const Name *x, const Name *y) {
+    for (unsigned i = 0; i < NameUnits; i++) {
+        if (fold_ascii_name(x->ch[i]) != fold_ascii_name(y->ch[i]))
+            return 0;
+        if (!x->ch[i])
             return 1;
     }
     return 0;

@@ -6,14 +6,16 @@ typedef struct {
     u64 string;
     unsigned bytes, flags;
 } ObjectText;
-static u32 object_text(ObjectText *text, u64 obj) {
+static u32 object_root_text(ObjectText *text, u64 obj, u64 *root) {
     if (!obj)
         return NtBadParameter;
     const u8 *p = access_at(obj, 48, R);
     u32 attrs = decode(p + 24, 4);
     if (decode(p, 4) != 48)
         return NtBadParameter;
-    if (decode(p + 8, 8) || decode(p + 32, 8) || decode(p + 40, 8))
+    if (root)
+        *root = decode(p + 8, 8);
+    if ((!root && decode(p + 8, 8)) || decode(p + 32, 8) || decode(p + 40, 8))
         return NtUnsupported;
     text->flags = attrs;
     u64 name = decode(p + 16, 8);
@@ -29,6 +31,9 @@ static u32 object_text(ObjectText *text, u64 obj) {
     text->string = string;
     text->bytes = n;
     return 0;
+}
+static u32 object_text(ObjectText *text, u64 obj) {
+    return object_root_text(text, obj, 0);
 }
 static u32 native_name(Message *m, u64 obj) {
     ObjectText path;

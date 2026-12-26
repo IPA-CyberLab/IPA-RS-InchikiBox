@@ -48,3 +48,7 @@ for guest in x86_64 aarch64; do
     printf 1111 | cmp - build/shrink-"$guest".bin
 done
 observe globalmem 96
+observe ntkeys 96
+observe ntvalues 96
+observe keybounds 96
+observe valueindex 96

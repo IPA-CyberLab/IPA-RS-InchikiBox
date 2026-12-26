@@ -13,8 +13,44 @@ static int reg_name_arg(Message *m, u64 address) {
     }
     return 0;
 }
+static unsigned value_info(Message *m) {
+    unsigned status = rpc(m);
+    if (!status && ((m->b & 1) || m->b >= NameUnits * 2 || m->b > m->n || m->n - m->b > ValueBytes))
+        fail("registry value reply", m->n);
+    return status;
+}
+static u32 reg_enum_value(const u64 *a) {
+    if (!a[2] || !a[3] || a[4] || (a[6] && !a[7]))
+        return 87;
+    unsigned chars = load(a[3], 4);
+    unsigned capacity = a[6] ? load(a[7], 4) : 0;
+    Message m = {.op = IndexValue, .value = a[0], .a = a[1]};
+    u32 status = value_info(&m);
+    if (a[5])
+        save(a[5], 4, status ? 0 : m.a);
+    if (status)
+        return status;
+    unsigned n = m.n - m.b;
+    if (a[7])
+        save(a[7], 4, n);
+    if (chars <= m.b / 2)
+        return 234;
+    u8 *name = access_at(a[2], m.b + 2, W);
+    memcpy(name, m.data, m.b);
+    encode(name + m.b, 2, 0);
+    save(a[3], 4, m.b / 2);
+    if (a[6]) {
+        if (n > capacity)
+            return 234;
+        if (n)
+            memcpy(access_at(a[6], n, W), m.data + m.b, n);
+    }
+    return 0;
+}
 static u32 registry_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
+    if (id == ApiRegEnumValueW)
+        return reg_enum_value(a);
     if (id == ApiRegCloseKey || id == ApiRegFlushKey) {
         m.op = id == ApiRegCloseKey ? CloseKey : FlushKey;
         return rpc(&m);
@@ -63,6 +99,8 @@ static u32 registry_api(unsigned id, const u64 *a) {
         m.c = !!a[4];
         m.a = a[4] ? load(a[5], 4) : 0;
         u32 status = rpc(&m);
+        if (status == 2 && a[3])
+            save(a[3], 4, 0);
         if (status == 0 || status == 234) {
             if (a[3])
                 save(a[3], 4, m.a);

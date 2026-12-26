@@ -295,3 +295,7 @@ tests/runtime-libs
 ### NT の文字列と日本語の変換
 
 `tools/host && tests/native-entrypoints` で NTDLL の文字列と整数、UTF-8 の変換を含む試験を実行します。`for cpu in x86_64 aarch64; do build/inchiki "tests/rtljp/$cpu.exe"; done` で日本語 CP932 を使った割り当てと解放を確認できます。[変換の対象](docs/design.md#nt-の文字列と数値変換) と [比較の結果](docs/results.md#nt-文字列整数utf-8-と日本語)
+
+### レジストリに日本語の値を保存する
+
+`tools/host && tests/native-entrypoints && tests/settings && tests/key-storage` で、別の CPU 用のアプリから設定を開き、更新後に再起動して表記を確認できます。[キーと値の制限](docs/design.md#nt-と-win32-のレジストリ) と [比較結果](docs/results.md#nt-のキーと値の列挙) を参照してください。Windows 参照試験では使い捨てのプロファイルで `-DisposableRegistry` を指定したときに限り、専用の HKCU キーを作成します。

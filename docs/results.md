@@ -548,3 +548,9 @@ CPU は各セッションの表示仲介、OS 仲介と 2 つの実行プロセ�
 [単体試験](../tests/arena.c) は別ヒープからの操作、上限、解放後の再利用、破棄済みヒープ、壊れた整列・使用量の検出と、破棄した領域の読み取り拒否も扱う。
 
 [205b9ea の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51994618076) では [Local と Global の 92 項目](../tests/globalmem) が両補助 Windows と手元の両 PE で一致。固定メモリの LocalUnlock では失敗と最終エラー 158、GlobalUnlock では成功と直前のエラーの維持を観測した。移動可能メモリでは二重ロック、再確保、サイズ 0 への変更、破棄状態からの再確保と解放を検査した。
+
+### NT のキーと値の列挙
+
+[569e71f の補助 Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51995444021) で x64 と ARM64 の 4 組の記録が一致。手元の Linux x86-64 上で両 PE を実行した結果も [キーの寿命 92 項目](../tests/ntkeys)、[情報クラス 93 項目](../tests/ntvalues)、[短い出力先 92 項目](../tests/keybounds)、[値の列挙 87 項目](../tests/valueindex) の計 364 項目が一致した。試験用の HKCU キーが開始前と終了後に存在しないことも確認する。
+
+[保存と再読込](../tests/key-storage) は手元で x64 と ARM64 の書き手・読み手の全 4 組が成功。初回の NT 呼び出しで「設定」に「明朝」を保存。別の起動で名前の大小を変えて Win32 から「書体」に更新。3 回目は元の表記を確認してから削除し、削除後の再起動時と新しいセッションでキーが見つからないことを確認した。

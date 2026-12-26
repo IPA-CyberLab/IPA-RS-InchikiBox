@@ -17,6 +17,7 @@ enum {
     ClipboardCall,
     ImeCall,
     RegistryCall,
+    NativeKeyCall,
     ScheduleCall,
     LocalSyncCall,
     AddressCall,

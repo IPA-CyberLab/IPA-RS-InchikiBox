@@ -12,6 +12,8 @@ static u64 rpc(Message *m) {
         n = WindowLabelBytes;
     if (op == ReceiveWindow)
         n = 16 + WindowPayload;
+    if (op == ReadValueInfo || op == IndexValue)
+        n = ValueBytes + NameUnits * 2;
     if (op == QueryValue)
         n = m->c && m->a < ValueBytes ? m->a : m->c ? ValueBytes : 0;
     m->error = last_error;

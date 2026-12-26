@@ -53,20 +53,6 @@ static void select_service(const char *path) {
     if (!parse_name(&service_image, &alias, 1))
         fail("invalid service image name", 0);
 }
-static int name_equal_folded(const Name *x, const Name *y) {
-    for (unsigned i = 0; i < NameUnits; i++) {
-        unsigned a = x->ch[i], b = y->ch[i];
-        if (a >= 'A' && a <= 'Z')
-            a += 32;
-        if (b >= 'A' && b <= 'Z')
-            b += 32;
-        if (a != b)
-            return 0;
-        if (!a)
-            return 1;
-    }
-    return 0;
-}
 static ScHandle *sc_handle(u64 value) {
     if (value < ScBase || value % 4 || (value - ScBase) / 4 >= scm.count)
         return 0;

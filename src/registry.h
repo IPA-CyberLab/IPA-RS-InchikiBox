@@ -48,21 +48,21 @@ static int registry_name(Name *name, const u8 *p, unsigned bytes, int path) {
         } else if (!((c >= 32 && c <= 126) || (c >= 0x3041 && c <= 0x3096) ||
                      (c >= 0x30a1 && c <= 0x30fe) || (c >= 0x4e00 && c <= 0x9fff)))
             return 0;
-        name->ch[i] = c >= 'A' && c <= 'Z' ? c + 32 : c;
+        name->ch[i] = c;
     }
     name->ch[bytes / 2] = 0;
     return 1;
 }
 static unsigned find_key(const Name *path) {
     for (unsigned i = 1; i <= KeyLimit; i++)
-        if (registry->keys[i].path.ch[0] && same_name(&registry->keys[i].path, path))
+        if (registry->keys[i].path.ch[0] && name_equal_folded(&registry->keys[i].path, path))
             return i;
     return 0;
 }
 static RegistryValue *find_value(unsigned key, const Name *name) {
     for (unsigned i = 0; i < ValueLimit; i++) {
         RegistryValue *v = &registry->values[i];
-        if (v->key == key && same_name(&v->name, name))
+        if (v->key == key && name_equal_folded(&v->name, name))
             return v;
     }
     return 0;
@@ -83,11 +83,26 @@ static void registry_release(unsigned owner) {
 static int subkey(const Name *candidate, const Name *parent) {
     unsigned i = 0;
     while (i < NameUnits && parent->ch[i]) {
-        if (candidate->ch[i] != parent->ch[i])
+        if (fold_ascii_name(candidate->ch[i]) != fold_ascii_name(parent->ch[i]))
             return 0;
         i++;
     }
     return i < NameUnits && candidate->ch[i] == '\\';
+}
+static unsigned remove_key(unsigned key) {
+    RegistryKey *k = &registry->keys[key];
+    for (unsigned i = 1; i <= KeyLimit; i++)
+        if (!registry->keys[i].deleted && subkey(&registry->keys[i].path, &k->path))
+            return 5;
+    if (k->refs)
+        k->deleted = 1;
+    else
+        *k = (RegistryKey){0};
+    for (unsigned i = 0; i < ValueLimit; i++)
+        if (registry->values[i].key == key)
+            registry->values[i].key = 0;
+    state_dirty = 1;
+    return 0;
 }
 static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Message *m) {
     Name path = registry->keys[base.key].path;
@@ -100,25 +115,13 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
         path.ch[prefix + i] = name->ch[i];
     unsigned key = find_key(&path);
     if (key && registry->keys[key].deleted)
-        return 1018;
+        return m->op == OpenRelativeKey ? 2 : 1018;
     if (m->op == DeleteKey) {
         if (!key)
             return 2;
         if (!(base.access & KeyCreate))
             return 5;
-        for (unsigned i = 1; i <= KeyLimit; i++)
-            if (!registry->keys[i].deleted && subkey(&registry->keys[i].path, &path))
-                return 5;
-        RegistryKey *k = &registry->keys[key];
-        if (k->refs)
-            k->deleted = 1;
-        else
-            *k = (RegistryKey){0};
-        for (unsigned i = 0; i < ValueLimit; i++)
-            if (registry->values[i].key == key)
-                registry->values[i].key = 0;
-        state_dirty = 1;
-        return 0;
+        return remove_key(key);
     }
     if (m->a & ~KeyAll)
         return 50;
@@ -126,7 +129,7 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
         return 4;
     m->c = key ? 2 : 1;
     if (!key) {
-        if (m->op != CreateKey)
+        if (m->op != CreateKey && m->op != CreateRelativeKey)
             return 2;
         if (!(base.access & KeyCreate))
             return 5;
@@ -143,6 +146,8 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
                 key = find_key(&path);
                 if (key && registry->keys[key].deleted)
                     return 1018;
+                if (!key && saved && m->op == CreateRelativeKey)
+                    return 3;
                 if (!key && !pass && ++need > free)
                     return 8;
                 if (!key && pass) {
@@ -182,6 +187,40 @@ static int valid_type(unsigned type, unsigned n) {
         return 0;
     }
 }
+// On the wire, return counted UTF-16 followed by the raw value bytes.
+// Only this worker's handle table is used. No host pointer crosses the pipe.
+static unsigned registry_info(unsigned key, const Name *name, Message *m) {
+    RegistryValue *v = 0;
+    if (m->op == ReadValueInfo) {
+        v = find_value(key, name);
+        if (!v)
+            return 2;
+    } else {
+        unsigned index = m->a;
+        for (unsigned i = 0; i < ValueLimit; i++) {
+            if (registry->values[i].key != key)
+                continue;
+            if (index) {
+                index--;
+                continue;
+            }
+            v = &registry->values[i];
+            break;
+        }
+        if (!v)
+            return 259;
+    }
+    _Static_assert(2 * NameUnits + ValueBytes <= FileBytes, "registry name and value reply");
+    m->b = units(&v->name) * 2;
+    for (unsigned i = 0; i < m->b; i += 2) {
+        m->data[i] = v->name.ch[i / 2];
+        m->data[i + 1] = v->name.ch[i / 2] >> 8;
+    }
+    memcpy(m->data + m->b, v->data, v->size);
+    m->n = m->b + v->size;
+    m->a = v->type;
+    return 0;
+}
 static unsigned registry_operation(unsigned owner, Message *m) {
     u64 handle = m->value;
     unsigned n = m->n;
@@ -198,13 +237,24 @@ static unsigned registry_operation(unsigned owner, Message *m) {
             return 0;
         }
         base = *h;
-        if (registry->keys[h->key].deleted)
+        if (registry->keys[h->key].deleted) {
+            if (m->op == DeleteOpenKey && !n && (base.access & 0x10000))
+                return 0;
             return 1018;
+        }
     } else if (m->op == CloseKey)
         return 0; // predefined root is not destroyed
     if (m->op == FlushKey)
         return base.access & KeyQuery ? 0 : 5;
-    int path = m->op == OpenKey || m->op == CreateKey || m->op == DeleteKey;
+    if (m->op == DeleteOpenKey) {
+        if (n || !base.key)
+            return 87;
+        if (!(base.access & 0x10000))
+            return 5;
+        return remove_key(base.key);
+    }
+    int path = m->op == CreateRelativeKey || m->op == OpenRelativeKey || m->op == OpenKey ||
+               m->op == CreateKey || m->op == DeleteKey;
     Name name = {0};
     if (n > FileBytes || m->b > n || (m->op != SetValue && m->b != n) ||
         !registry_name(&name, m->data, m->b, path))
@@ -213,6 +263,13 @@ static unsigned registry_operation(unsigned owner, Message *m) {
         return change_key(owner, base, &name, m);
     if (!base.key)
         return 50;
+    if (m->op == ReadValueInfo || m->op == IndexValue) {
+        if (m->op == IndexValue && n)
+            return 87;
+        if (!(base.access & KeyQuery))
+            return 5;
+        return registry_info(base.key, &name, m);
+    }
     RegistryValue *v = find_value(base.key, &name);
     if (m->op == QueryValue) {
         if (!(base.access & KeyQuery))
@@ -247,8 +304,9 @@ static unsigned registry_operation(unsigned owner, Message *m) {
                 }
         if (!v)
             return 8;
+        if (!v->key)
+            v->name = name;
         v->key = base.key;
-        v->name = name;
         v->type = m->a;
         v->size = n - m->b;
         memcpy(v->data, m->data + m->b, v->size);

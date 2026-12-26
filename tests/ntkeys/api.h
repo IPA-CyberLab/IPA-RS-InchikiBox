@@ -43,6 +43,7 @@ API U NtClose(H);
 #define ROOT ((H)0xffffffff80000001ull)
 #define ALL 0xf003fu
 static const W path[] = L"Software\\InchikiBox-NtKey-7E16";
+#ifndef KEY_SELF
 static H root;
 static U output[96], used;
 static void note(U n) {
@@ -63,3 +64,4 @@ static __declspec(noreturn) void finish(void) {
     ExitProcess(
         WriteFile(GetStdHandle(-11), output, sizeof output, &n, 0) && n == sizeof output ? 0 : 97);
 }
+#endif

@@ -105,6 +105,8 @@ static u32 native_info(int set, const u64 *a) {
 static u32 native_file(unsigned id, const u64 *a) {
     switch (id) {
     case ApiNtClose:
+        if (a[0] - KeyBase < OpenCount * 4)
+            return key_status(registry_api(ApiRegCloseKey, a));
         return invoke(ApiCloseHandle, a[0], 0, 0, 0, 0) ? 0 : native_error(last_error);
     case ApiNtOpenFile:
     case ApiNtCreateFile:

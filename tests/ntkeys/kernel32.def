@@ -5,3 +5,4 @@ WriteFile
 GetLastError
 SetLastError
 ExitProcess
+GetCommandLineW

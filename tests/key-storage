@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+tools/preflight build/inchiki
+(cd tests/keypersist && sha256sum -c SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        state="$tmp/$writer-$reader"
+        build/inchiki --create-state "$state"
+        build/inchiki --state "$state" --args 1 "tests/keypersist/$writer.exe"
+        build/inchiki --state "$state" --args 2 "tests/keypersist/$reader.exe"
+        # A session with a fresh HKCU must have no matching key.
+        status=0
+        build/inchiki --args 2 "tests/keypersist/$writer.exe" || status=$?
+        [[ $status == 15 ]]
+        build/inchiki --state "$state" --args 3 "tests/keypersist/$writer.exe"
+        status=0
+        build/inchiki --state "$state" --args 2 "tests/keypersist/$reader.exe" || status=$?
+        [[ $status == 15 ]]
+        echo "HKCU create=$writer update=$reader delete=$writer passed"
+    done
+done

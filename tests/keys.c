@@ -20,8 +20,51 @@ static unsigned status(unsigned owner, unsigned op, u64 key, const u16 *name) {
     Message m = request(op, key, name);
     return registry_operation(owner, &m);
 }
+static void native_keys(void) {
+    // Two process-local handle tables, one shared session namespace.
+    CHECK(!status(0, CreateKey, USER_HIVE, u"App"));
+    CHECK(status(0, CreateRelativeKey, KeyBase, u"missing\\leaf") == 3);
+    CHECK(status(0, OpenKey, KeyBase, u"missing") == 2);
+    CHECK(!status(0, CreateRelativeKey, KeyBase, u"設定"));
+    u64 child = KeyBase + 4;
+    CHECK(status(0, DeleteOpenKey, KeyBase, u"") == 5);
+    CHECK(status(1, DeleteOpenKey, child, u"") == 6);
+    Message m = request(OpenKey, USER_HIVE, u"app\\設定");
+    m.a = KeyQuery;
+    CHECK(!registry_operation(1, &m));
+    m = request(OpenKey, USER_HIVE, u"app\\設定");
+    m.a = KeySet;
+    CHECK(!registry_operation(1, &m));
+    CHECK(status(1, DeleteOpenKey, KeyBase, u"") == 5);
+    CHECK(status(1, ReadValueInfo, child, u"value") == 5);
+    CHECK(status(1, IndexValue, child, u"") == 5);
+    m = request(SetValue, child, u"Mixed");
+    m.a = 3;
+    m.data[m.n++] = 123;
+    CHECK(!registry_operation(1, &m));
+    m = request(ReadValueInfo, KeyBase, u"MIXED");
+    CHECK(!registry_operation(1, &m) && m.n == 11 && m.b == 10 && m.a == 3 && m.data[0] == 77 &&
+          m.data[2] == 105 && m.data[8] == 100 && m.data[10] == 123);
+    m = request(IndexValue, child, u"");
+    m.a = 1;
+    CHECK(registry_operation(0, &m) == 259 && !m.n);
+    m = request(IndexValue, child, u"");
+    m.a = 0;
+    CHECK(!registry_operation(0, &m) && m.n == 11 && m.data[10] == 123);
+    m = request(IndexValue, child, u"invalid");
+    m.a = 0;
+    CHECK(registry_operation(0, &m) == 87 && !m.n);
+    CHECK(status(1, DeleteOpenKey, child, u"") == 5);
+    CHECK(!status(0, DeleteOpenKey, child, u""));
+    CHECK(status(1, ReadValueInfo, KeyBase, u"Mixed") == 1018);
+    CHECK(!status(1, CloseKey, KeyBase, u""));
+    registry_release(0);
+    registry_release(1);
+    memset(&storage, 0, sizeof storage);
+}
 void boot(void) {
     registry = &storage;
+    native_keys();
     CHECK(status(0, OpenKey, 0xffffffff80000002ul, u"test") == 6);
     CHECK(status(0, OpenKey, USER_HIVE, u"a") == 2);
     CHECK(status(0, CreateKey, USER_HIVE, u"a\\\\b") == 87);
