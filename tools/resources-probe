@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/resources
+[[ ! -e build/resources/app.res ]]
+llvm-rc /no-preprocess /X /C 65001 /FO build/resources/app.res tests/resources/app.rc
+for arch in x86_64 aarch64; do
+    out=build/resources/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/resources/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32; do
+        llvm-dlltool -m "$m" -d "tests/resources/$dll.def" -l "$out-$dll.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-user32.lib" build/resources/app.res
+done
+(cd build/resources && sha256sum *.exe >SHA256SUMS)
+cmp tests/resources/SHA256SUMS build/resources/SHA256SUMS

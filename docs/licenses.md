@@ -62,3 +62,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ## 2026-12-26 Pod 専用試験器
 
 [検査器](../tests/pod.c) は自作 MIT、ビルド専用の LLVM と許諾確認済みのホスト用 OS ツールだけを使う。静的 ELF をサーバーの試験用 OCI にだけ同梱する。固定サイズの公開試験 PE を照合する [SHA-256](../tests/fixture-hash.h) は [FIPS 180-4、2015 年 8 月版](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) の数値定数と計算規則から独自に実装した。ライブラリ、サンプルコード、実装断片の取り込みなし。マニフェストの binaryData は GNU coreutils の base64 で変換した既存の自作 PE。イメージに kubectl、シェル、カーネル、CRI、CNI は含めない。運用者側ツールとクラスタの選定は別途監査する。
+
+## 2026-12-26 試験用リソースの生成
+
+[自作の RC、C、DEF と PE](../tests/resources) は MIT。埋め込む文字列、名前、数値とデータは独自に記述した。[生成スクリプト](../tools/resources-probe) では既に使っている Ubuntu の llvm-18（1:18.1.3-1ubuntu1）中の llvm-rc もビルド専用で使う。上流 LLVM 18.1.3 の [許諾原文](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/LICENSE.TXT) は Apache-2.0 WITH LLVM-exception。[対象ファイル一覧](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/tools/llvm-rc/CMakeLists.txt) と 6 個の C++ 実装の権利表示、Ubuntu 版の原文ハッシュを使用前に照合。手元の amd64 版 llvm-rc の SHA-256 は `66a46a771419740d56b05b5e9cb72e0fc8988eaa7e75db25b48c0baefa339d28`。直接動的依存は libLLVM.so.18.1、libstdc++.so.6、libc.so.6。推移依存を含む一覧は同梱の llvm-dlltool と同じで [台帳](tools.tsv) の範囲内。
+
+`/no-preprocess /X /C 65001` を指定し、外部のインクルードファイル、SDK の定義、OS の素材やテンプレートを利用しない。生成データは 1 個を両 ISA に共用し、リンク後の 7 項目の内容と、インポートが kernel32.dll と user32.dll のみであることを確認した。llvm-rc、ライブラリ、変換途中の .res は配布せず、試験用 PE の .rsrc にツールのコードを含めない。

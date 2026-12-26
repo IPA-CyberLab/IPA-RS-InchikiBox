@@ -1,0 +1,19 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+WriteFile
+ExitProcess
+GetModuleHandleW
+GetLastError
+SetLastError
+FindResourceW
+FindResourceA
+FindResourceExW
+FindResourceExA
+SizeofResource
+LoadResource
+LockResource
+EnumResourceTypesW
+EnumResourceNamesW
+EnumResourceLanguagesW
+VirtualQuery

@@ -11,7 +11,7 @@ for p in clang-18 lld-18 libllvm18 libclang-cpp18 llvm-18; do
     fi
 done
 bins=()
-for tool in clang ld.lld llvm-nm llvm-readelf llvm-dlltool lld-link; do
+for tool in clang ld.lld llvm-nm llvm-readelf llvm-dlltool llvm-rc lld-link; do
     path=$(readlink -f "$(command -v "$tool")")
     [[ $path == "$root"/lib/llvm-18/bin/* ]]
     bins+=("$path")
