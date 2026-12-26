@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+for suite in "$@"; do
+    case "$suite" in
+        pageinfo|dbcs|charstep|mbedge|wcedge|fallback) ;;
+        *) exit 2 ;;
+    esac
+    dest=build/$suite
+    mkdir -p "$dest"
+    for arch in x86_64 aarch64; do
+        out=$dest/$arch
+        [[ ! -e $out.exe ]]
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+            -fno-stack-protector -c "tests/$suite/client.c" -o "$out.obj"
+        m=i386:x86-64
+        if [[ $arch == aarch64 ]]; then m=arm64; fi
+        for dll in kernel32 user32; do
+            llvm-dlltool -m "$m" -d "tests/pageinfo/$dll.def" -l "$out-$dll.lib"
+        done
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+            "$out.obj" "$out-kernel32.lib" "$out-user32.lib"
+    done
+    (cd "$dest" && sha256sum *.exe >SHA256SUMS)
+    cmp "tests/$suite/SHA256SUMS" "$dest/SHA256SUMS"
+done

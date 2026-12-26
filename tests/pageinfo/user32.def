@@ -1,0 +1,8 @@
+LIBRARY USER32.dll
+EXPORTS
+CharNextA
+CharPrevA
+CharNextExA
+CharPrevExA
+CharNextW
+CharPrevW

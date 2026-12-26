@@ -1,0 +1,17 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+GetLastError
+SetLastError
+ExitProcess
+WriteFile
+GetACP
+GetOEMCP
+GetCPInfo
+GetCPInfoExA
+GetCPInfoExW
+IsValidCodePage
+IsDBCSLeadByte
+IsDBCSLeadByteEx
+MultiByteToWideChar
+WideCharToMultiByte

@@ -109,3 +109,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [自作の RC、C、DEF と PE](../tests/resources) は MIT。埋め込む文字列、名前、数値とデータは独自に記述した。[生成スクリプト](../tools/resources-probe) では既に使っている Ubuntu の llvm-18（1:18.1.3-1ubuntu1）中の llvm-rc もビルド専用で使う。上流 LLVM 18.1.3 の [許諾原文](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/LICENSE.TXT) は Apache-2.0 WITH LLVM-exception。[対象ファイル一覧](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/tools/llvm-rc/CMakeLists.txt) と 6 個の C++ 実装の権利表示、Ubuntu 版の原文ハッシュを使用前に照合。手元の amd64 版 llvm-rc の SHA-256 は `66a46a771419740d56b05b5e9cb72e0fc8988eaa7e75db25b48c0baefa339d28`。直接動的依存は libLLVM.so.18.1、libstdc++.so.6、libc.so.6。推移依存を含む一覧は同梱の llvm-dlltool と同じで [台帳](tools.tsv) の範囲内。
 
 `/no-preprocess /X /C 65001` を指定し、外部のインクルードファイル、SDK の定義、OS の素材やテンプレートを利用しない。生成データは 1 個を両 ISA に共用し、リンク後の 7 項目の内容と、インポートが kernel32.dll と user32.dll のみであることを確認した。llvm-rc、ライブラリ、変換途中の .res は配布せず、試験用 PE の .rsrc にツールのコードを含めない。
+
+## 2026-12-26 文字コードの適合試験
+
+[pageinfo](../tests/pageinfo) の自作の型宣言、関数宣言、DEF を dbcs、charstep、mbedge、wcedge、fallback で共用する。全て本体と同じ MIT。自作の短い文字列、エラーコード、書き込み範囲、戻り値を観測する。[生成方法](../tools/charset-probe) は既に確認した LLVM 18.1.3 の clang、llvm-dlltool と lld-link のみ。両 CPU の試験 PE で CRT、SDK、外部ライブラリなし。関数名・インポート表から参照する KERNEL32 と USER32 は比較用 Windows が個別に提供し、Linux では独自実装を使う。Windows のバイナリ、文字表、ラベル、ソースを収集・再配布しない。
