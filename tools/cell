@@ -28,10 +28,10 @@ run() {
 for opt in 0 z; do
     pe=tests/pe/$guest-O$opt.exe
     hash=$(sha256sum "$pe"|cut -d' ' -f1)
-    printf ABC >"$tmp/in"; run
-    printf zzzz >"$tmp/in"; run
-    printf '\0' >"$tmp/in"; run
-    printf '%128s' ''|tr ' ' '\377' >"$tmp/in"; run
+    while read -r vector; do
+        printf "%b" "$(sed 's/../\\x&/g' <<<"$vector")" >"$tmp/in"
+        run
+    done <tests/vectors.hex
     for n in 1 7 15 16 17 33 65 127 128; do
         while :; do
             head -c "$n" /dev/urandom >"$tmp/in"

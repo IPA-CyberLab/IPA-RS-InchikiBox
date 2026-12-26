@@ -31,3 +31,20 @@ jobs:
           done
       - name: Run both PE machines locally
         run: tools/check
+  reference:
+    if: github.event_name == 'push'
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Run matching reference PE only
+        shell: pwsh
+        run: |
+          git init
+          git -c core.autocrlf=false fetch --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'commit mismatch' }
+          ./tests/reference.ps1
