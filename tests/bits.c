@@ -22,6 +22,52 @@ static void one(u64 bits, unsigned n) {
         step_x64();
     CHECK(pc == exe.va + n);
 }
+static void arm_address(void) {
+    one(0x1000008a, 4); // adr x10, .+16 in folio's dispatch table
+    CHECK(reg[10] == exe.va + 16);
+    one(0x70ffffeb, 4);
+    CHECK(reg[11] == exe.va - 1);
+    one(0x1080000c, 4);
+    CHECK(reg[12] == exe.va - 1048576);
+    one(0x707fffed, 4);
+    CHECK(reg[13] == exe.va + 1048575);
+    u64 sp = reg[31];
+    one(0x70fffe1f, 4);
+    CHECK(reg[31] == sp);
+    encode(exe.bytes + 60, 4, 0xb0000009);
+    pc = exe.va + 60;
+    step_arm();
+    CHECK(reg[9] == exe.va + 4096 && pc == exe.va + 64);
+}
+static void bit_test(void) {
+    reg[2] = 0x200007;
+    for (unsigned i = 0; i < 65; i++) {
+        reg[0] = i;
+        one(0xc2a30f, 3); // bt edx,eax in folio's message loop
+        CHECK(carry == ((i % 32) < 3 || (i % 32) == 21));
+        CHECK(reg[2] == 0x200007 && zero);
+    }
+    reg[1] = 63;
+    reg[0] = 1ul << 63;
+    one(0xc8a30f48, 4);
+    CHECK(carry);
+    reg[1] = 17;
+    one(0xcaa30f66, 4);
+    CHECK(carry);
+    reg[0] = STACK + 16;
+    save(STACK + 12, 4, 0x80000000);
+    save(STACK + 16, 4, 0);
+    save(STACK + 20, 4, 2);
+    reg[1] = 0xffffffff;
+    one(0x08a30f, 3);
+    CHECK(carry);
+    reg[1] = 33;
+    one(0x08a30f, 3);
+    CHECK(carry);
+    reg[1] = 1;
+    one(0x08a30f, 3);
+    CHECK(!carry);
+}
 static void literal_loads(void) {
     encode(exe.bytes + 8, 8, 0x8877665544332211ul);
     one(0x58000050, 4); // ldr x16, #8
@@ -35,6 +81,65 @@ static void literal_loads(void) {
     u64 sp = reg[31];
     one(0x5800005f, 4); // ldr xzr, #8
     CHECK(reg[31] == sp);
+}
+static void integer_divide(void) {
+    // Signed label centering in the ARM64 folio. The minimum signed
+    // numerator has no representable positive counterpart on the host.
+    carry = negative = 1;
+    zero = overflow = 0;
+    for (unsigned bits = 32; bits <= 64; bits *= 2) {
+        u64 sign = 1ul << (bits - 1), all = sign | (sign - 1);
+        u32 op = bits == 32 ? 0x1ac90d08 : 0x9ac90d08;
+        reg[8] = (u64)-7;
+        reg[9] = 2 | ~all;
+        one(op, 4); // sdiv w8,w8,w9 / x8,x8,x9
+        CHECK(reg[8] == (all - 2));
+        reg[8] = 7;
+        reg[9] = (u64)-2;
+        one(op, 4);
+        CHECK(reg[8] == all - 2);
+        reg[8] = sign;
+        reg[9] = all;
+        one(op, 4);
+        CHECK(reg[8] == sign);
+        reg[8] = sign;
+        reg[9] = ~all;
+        one(op, 4);
+        CHECK(!reg[8]);
+        reg[8] = ~0ul;
+        one(op ^ 0x400, 4);
+        CHECK(!reg[8]);
+        reg[8] = ~0ul;
+        reg[9] = 3;
+        one(op ^ 0x400, 4);
+        CHECK(reg[8] == all / 3);
+        CHECK(carry && negative && !zero && !overflow);
+    }
+}
+static void multiply_add(void) {
+    // MADD in folio's button loop. Include wrap, aliases, trapped SP
+    // confusion and the corresponding W form before sharing the decoder.
+    u64 sp = reg[31];
+    reg[29] = 0x100000003ul;
+    reg[26] = 24;
+    reg[27] = 0x100000005ul;
+    negative = 1;
+    carry = 1;
+    overflow = zero = 0;
+    one(0x9b1a6fa8, 4); // madd x8,x29,x26,x27
+    CHECK(reg[8] == 0x190000004dul);
+    one(0x9b1aed08, 4); // msub x8,x8,x26,x27
+    CHECK(reg[8] == 0x100000005ul - 0x190000004dul * 24);
+    one(0x9b1a7fbf, 4); // mul xzr,x29,x26
+    CHECK(reg[31] == sp);
+    reg[29] = ~0ul;
+    one(0x9b1a6fa8, 4);
+    CHECK(reg[8] == reg[27] - 24);
+    one(0x1b1a6fa8, 4);
+    CHECK(reg[8] == 0xffffffed);
+    one(0x1b1aefa8, 4);
+    CHECK(reg[8] == 29);
+    CHECK(negative && carry && !overflow && !zero);
 }
 static void variable_shifts(void) {
     reg[20] = 1;
@@ -106,6 +211,8 @@ void boot(void) {
     exe.bytes = code;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
+    zero = carry = 1;
+    bit_test();
     zero = carry = 1;
     reg[0] = 0x123456789abcdef0ul;
     one(0x90, 1); // compiler-inserted nop at a C exception region boundary
@@ -319,12 +426,15 @@ void boot(void) {
     pending_trap = 0;
     zero = carry = 1;
     arm = 1;
+    arm_address();
     bitfields();
     literal_loads();
     variable_shifts();
     reg[30] = 0x140001048;
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.
     CHECK(reg[30] == 0x140001048 && carry && zero);
+    multiply_add();
+    integer_divide();
     // The five low bit-index bits occupy 23:19, never the branch offset.
     for (unsigned bit = 0; bit < 64; bit++)
         for (unsigned nonzero = 0; nonzero < 2; nonzero++)

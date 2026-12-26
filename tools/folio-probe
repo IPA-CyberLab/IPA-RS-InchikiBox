@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+mkdir -p build/folio
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32 gdi32 imm32; do
+        definition="tests/editor/$dll.def"
+        if [[ -f tests/folio/$dll ]]; then
+            cat "$definition" "tests/folio/$dll" >"build/folio/$dll.def"
+            definition="build/folio/$dll.def"
+        fi
+        llvm-dlltool -m "$m" -d "$definition" -l "build/folio/$arch-$dll.lib"
+    done
+    out=build/folio/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc -fno-stack-protector -c tests/folio/folio.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" "$out.obj" build/folio/"$arch"-*.lib
+done
+(cd build/folio && sha256sum *.exe >SHA256SUMS)
+cmp tests/folio/SHA256SUMS build/folio/SHA256SUMS

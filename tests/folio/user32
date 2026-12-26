@@ -1,0 +1,8 @@
+BeginPaint
+EndPaint
+InvalidateRect
+UpdateWindow
+SetCapture
+GetCapture
+ReleaseCapture
+FindWindowW

@@ -148,8 +148,12 @@ static Stream post(const char *name, const char *view, const u8 *events, unsigne
         send_text(s.fd, "\r\n");
     }
     send_text(s.fd, SIZE);
-    CHECK(n < 10);
-    u8 digit = '0' + n;
+    CHECK(n <= 64);
+    if (n >= 10) {
+        u8 tens = '0' + n / 10;
+        CHECK(emit(s.fd, &tens, 1));
+    }
+    u8 digit = '0' + n % 10;
     CHECK(emit(s.fd, &digit, 1));
     send_text(s.fd, "\r\n\r\n");
     for (unsigned i = 0; i < n; i++)
@@ -179,6 +183,41 @@ static void picture(Stream *s, int pressed, unsigned serial) {
     u8 *pixel = frame + 14 + 3 * (73 * 320 + 3);
     CHECK(pixel[0] == (pressed ? 0x22 : 0xef) && pixel[1] == (pressed ? 0x51 : 0xe9));
 }
+// The script advances only after checking the complete reconstructed P6.
+// Control bytes are local to this test pipe and never reach the runtime.
+static _Noreturn void wide_viewer(void) {
+    wide_screen = 1;
+    Stream in = {.fd = 0};
+    receive(&in, (u8 *)key, SecretSize);
+    Stream view = post("updates", 0, 0, 0, 200);
+    unsigned serial = 1;
+    post("events", view_id, (u8[]){129, 0x51, 255, 128}, 4, 400);
+    for (;;) {
+        u8 n;
+        receive(&in, &n, 1);
+        if (n == 0) {
+            pixels(&view, serial++);
+            CHECK(emit(1, frame, FrameSize));
+        } else if (n <= 64) {
+            u8 events[64];
+            receive(&in, events, n);
+            post("events", view_id, events, n, 204);
+        } else {
+            CHECK(n == 254 || n == 255);
+            post("disconnect", view_id, 0, 0, 204);
+            call(Close, view.fd, 0, 0);
+            if (n == 255)
+                quit(0);
+            char old[SecretSize + 1];
+            memcpy(old, view_id, sizeof old);
+            view = post("updates", 0, 0, 0, 200);
+            CHECK(!equal(old, view_id));
+            post("events", old, (u8[]){0, 'A'}, 2, 403);
+            memset(frame, 0xcc, FrameSize);
+            serial = 1;
+        }
+    }
+}
 void boot(long *a) {
     char **argv = (char **)(a + 1);
     if (a[0] == 1) {
@@ -203,6 +242,8 @@ void boot(long *a) {
         }
     }
     directory = argv[1];
+    if (a[0] == 3 && equal(argv[2], "--wide-viewer"))
+        wide_viewer();
     if (a[0] == 3) {
         Stream s = {.fd = named_endpoint(directory, 0, &web_addr)};
         send_text(s.fd, "GET /");

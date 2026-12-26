@@ -12,6 +12,8 @@
   let fields = new DataView(frame.buffer);
   const keys = new Map(Object.entries({
     ' ': 32, Enter: 13, Backspace: 8, Escape: 27, ',': 188, '-': 189, '.': 190,
+    PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38,
+    ArrowRight: 39, ArrowDown: 40, Delete: 46, F9: 120,
     F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119
   }));
   const keyCode = key => /^[a-zA-Z0-9]$/.test(key) ? key.toUpperCase().charCodeAt(0) : keys.get(key);
@@ -47,6 +49,8 @@
       if (serial !== 1) throw new Error('resize');
       width = canvas.width = nextWidth;
       height = canvas.height = format === 2 ? 384 : 96;
+      byId('wide-guide').hidden = format !== 2;
+      byId('compact-guide').hidden = format !== 1;
       picture = context.createImageData(width, height);
       const buffer = new Uint8Array(headerSize + width * height * 3);
       buffer.set(frame.subarray(0, headerSize));

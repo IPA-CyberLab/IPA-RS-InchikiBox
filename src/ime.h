@@ -104,7 +104,7 @@ static u64 translate_message(u64 ptr) {
                key == 32)) {
         // TranslateMessage returns nonzero for WM_KEYDOWN even if this key
         // (for example F2) has no character mapping.
-        if (key >= 0x70 && key <= 0x87)
+        if ((key >= 0x70 && key <= 0x87) || (key >= 0x21 && key <= 0x28) || key == 0x2e)
             return 1;
         fail("unmapped virtual key", key);
     }

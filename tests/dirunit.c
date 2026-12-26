@@ -117,9 +117,28 @@ static void fixture(char kind, const char *path) {
     state_io(Pwrite, snapshot, pos, 0);
     state_sync();
 }
+static void note(Name name, const u16 *expected, unsigned bytes) {
+    const MemoryFile *f = find_disk(&name);
+    CHECK(f && !f->directory && f->length == bytes);
+    for (unsigned i = 0; i < bytes; i++)
+        CHECK(f->bytes[i] == ((const u8 *)expected)[i]);
+}
+static void verify_notes(const char *path) {
+    static const u16 first[] = u"\ufeff東京の予定\r\n後三時に出発日本。";
+    static const u16 second[] = u"\ufeff会議\r\n月曜日";
+    static Registry keys;
+    registry = &keys;
+    state_open(path, 0);
+    state_load();
+    CHECK(file_count == 3 && disk_directory(&(Name){u"文机"}));
+    note((Name){u"文机\\メモ01.txt"}, first, sizeof first - 2);
+    note((Name){u"文机\\メモ02.txt"}, second, sizeof second - 2);
+}
 void boot(long *args) {
     if (args[0] == 1)
         directory_cases();
+    else if (args[0] == 2)
+        verify_notes((const char *)args[2]);
     else if (args[0] == 3)
         fixture(*(char *)args[2], (const char *)args[3]);
     else

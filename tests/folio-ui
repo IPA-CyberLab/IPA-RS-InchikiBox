@@ -1,0 +1,150 @@
+#!/bin/bash
+# Reuse both immutable PEs. The expected images were captured on the direct
+# P6 output, then checked visually and against the saved document contents.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+(cd tests/folio && sha256sum -c SHA256SUMS)
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+mkdir -p build/folio-check
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/folio/frames.sha256
+start() {
+    mkfifo "$dir/stop" "$dir/credentials"
+    build/seat --wide serve "$dir" build/inchiki "tests/folio/$left.exe" \
+        "tests/folio/$right.exe" fonts/IB16.ibf --state "$volume" &
+    seat=$!
+    for _ in {1..200}; do
+        if [[ -S $dir/display ]]; then break; fi
+        sleep .01
+    done
+    [[ -S $dir/display ]]
+    build/seat --wide web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
+    server=$!
+    exec 9>"$dir/stop" 6<"$dir/credentials"
+    unlink "$dir/stop"
+    unlink "$dir/credentials"
+    local origin
+    read -r origin <&6
+    [[ $origin == http://127.0.0.1:8841/ ]]
+    coproc VIEW { exec build/web-test "$dir" --wide-viewer; }
+    viewer=$VIEW_PID
+    exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"
+    dd iflag=fullblock bs=32 count=1 status=none <&6 >&7
+    exec 6<&-
+}
+stop() {
+    printf '\377' >&7
+    wait "$viewer"
+    exec 7>&- 8<&-
+    printf '\n' >&9
+    wait "$server"
+    exec 9>&-
+    printf '\0\033\1\033' | build/seat --wide attach "$dir" >/dev/null
+    wait "$seat"
+    [[ ! -e $dir/display && ! -e $dir/web ]]
+}
+expect_frame() {
+    local path="$left-$1.ppm" actual
+    for _ in {1..32}; do
+        printf '\0' >&7
+        if ! timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"; then
+            break
+        fi
+        [[ $(stat -c%s "$dir/frame") == 1179664 ]]
+        actual=$(sha256sum "$dir/frame")
+        if [[ ${actual%% *} == "${expected[$path]}" ]]; then
+            cp "$dir/frame" "build/folio-check/$path"
+            return
+        fi
+    done
+    echo "$path did not arrive (last=${actual:-none})" >&2
+    exit 1
+}
+send() {
+    local packet
+    printf -v packet '\\%03o' "$#" "$@"
+    printf '%b' "$packet" >&7
+}
+text() {
+    local s=$2 i c
+    local -a bytes=()
+    for ((i=0; i<${#s}; i++)); do
+        printf -v c '%d' "'${s:i:1}"
+        if [[ $c == 10 ]]; then bytes+=("$1" 13)
+        else bytes+=("$((192+$1))" 0 "$((c&255))" "$((c>>8))"); fi
+    done
+    send "${bytes[@]}"
+}
+click() {
+    local id=$((128+$1)) x=$(($2&255)) y=$(($3&255)) high=$((($2>>8)<<4|($3>>8)<<6))
+    send "$id" "$((high|2))" "$x" "$y" "$id" "$((high|3))" "$x" "$y"
+}
+for left in x86_64 aarch64; do
+    right=x86_64
+    if [[ $left == x86_64 ]]; then right=aarch64; fi
+    volume="$dir/$left"
+    build/inchiki --create-state "$volume"
+    start
+    expect_frame empty
+    text 0 $'東京の予定\n午後三時に出発'
+    expect_frame draft
+    send 0 78 0 73 0 72 0 79 0 78 0 32 # NIHON and space
+    expect_frame ime
+    send 0 13
+    expect_frame commit
+    click 0 384 23
+    expect_frame left
+    click 1 67 102
+    expect_frame read
+    send 128 2 166 99 128 1 198 99 128 3 198 99
+    expect_frame mark
+    send 128 82 54 104 # press the copy button at (310,360), disconnect before release
+    expect_frame pressed
+    printf '\376' >&7
+    expect_frame mark
+    click 0 310 360
+    expect_frame copy
+    click 1 408 358
+    expect_frame paste
+    click 1 200 348
+    expect_frame undo
+    send 1 36 1 46 1 37 1 39 1 38 1 40 1 35 193 0 2 48 # home, delete, arrows, end, 。
+    expect_frame change
+    send 1 113
+    expect_frame right
+    text 0 大阪
+    expect_frame old
+    send 0 113
+    expect_frame conflict
+    send 0 114
+    expect_frame warn
+    send 0 114
+    expect_frame reloaded
+    click 0 300 20
+    expect_frame new
+    text 0 $'会議\n月曜日'
+    expect_frame another
+    send 0 113
+    expect_frame saved2
+    click 1 54 131
+    expect_frame shared2
+    stop
+    build/dirunit "$volume"
+    start
+    expect_frame restart
+    click 0 38 100
+    expect_frame again
+    click 1 38 130
+    expect_frame second
+    stop
+    build/dirunit "$volume"
+    echo "folio $left + $right passed (updates, selection, conflict, two documents, restart)"
+done
+(cd build/folio-check && sha256sum -c --quiet ../../tests/folio/frames.sha256)

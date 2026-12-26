@@ -250,7 +250,10 @@ static void step_x64(void) {
             x64_nop(rex);
             return;
         }
-        if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
+        if (word && (second == 0xa3 || second == 0xba)) {
+            word = !(rex & 8);
+            op = 0x100 + second;
+        } else if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
             op = 0x100 + second;
         else {
             sse(second, word ? 0x66 : repne ? 0xf2 : 0xf3, rex);
@@ -270,11 +273,11 @@ static void step_x64(void) {
         }
         return;
     }
-    if (word && (rex & 8 ||
-                 (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 && op != 0x8b &&
-                  op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 && op != 0xd3 &&
-                  op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 && op != 0x99 &&
-                  op != 0x1be && op != 0x1b6 && op != 0x63 && (op < 0xb8 || op > 0xbf))))
+    if (word && (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
+                             op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
+                             op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
+                             op != 0x99 && op != 0x1be && op != 0x1b6 && op != 0x63 &&
+                             op != 0x1a3 && op != 0x1ba && (op < 0xb8 || op > 0xbf))))
         fail("unsupported x64 16-bit instruction", op);
     if (word)
         w = 2;
@@ -377,6 +380,7 @@ static void step_x64(void) {
         case 0xd1:
         case 0xd2:
         case 0xd3:
+        case 0x1a3:
         case 0x1ba:
         case 0xf6:
         case 0xf7:
@@ -427,10 +431,19 @@ static void step_x64(void) {
         rhs = sext(FETCH(1), 8);
     if (op == 0x81 || op == 0x69 || op == 0xc7 || (op == 0xf7 && ext == 0))
         rhs = word ? FETCH(2) : sext(FETCH(4), 32);
-    if (op == 0x1ba && ext == 4)
+    if (op == 0x1ba) {
+        if (ext != 4)
+            fail("unsupported x64 bit operation", ext);
         rhs = FETCH(1);
+    }
     if (dst.rip)
         dst.addr += pc;
+    if (op == 0x1a3 && dst.memory) {
+        // The register names a signed bit offset in a memory bit string.
+        // Select the containing operand before checking guest permissions.
+        u64 offset = sext(rhs & ~(w * 8ul - 1), w * 8);
+        dst.addr += (long)offset / 8;
+    }
     if (setcc) {
         put(dst, w, condition(op & 15));
         return;
@@ -504,7 +517,7 @@ static void step_x64(void) {
             x64_divide(w, ext == 7, lhs);
         return;
     }
-    if (op == 0x1ba && ext == 4) {
+    if (op == 0x1a3 || op == 0x1ba) {
         carry = (lhs >> (rhs & (w * 8 - 1))) & 1;
         return;
     }

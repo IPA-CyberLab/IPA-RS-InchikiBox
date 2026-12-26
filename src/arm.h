@@ -178,9 +178,12 @@ static void step_arm(void) {
         if (((zr(d) >> bit) & 1) == ((op >> 24) & 1))
             pc = here + sext(op >> 5, 14) * 4;
         return;
-    } else if ((op & 0x9f000000) == 0x90000000) {
-        result =
-            (here & ~4095ul) + sext((((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3), 21) * 4096;
+    } else if ((op & 0x1f000000) == 0x10000000) {
+        u64 offset = sext((((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3), 21);
+        // ADR uses the address of this instruction. ADRP uses 4 KiB
+        // pages regardless of the host's translation granule.
+        result = op >> 31 ? (here & ~4095ul) + offset * 4096 : here + offset;
+        w = 8;
     } else if ((op & 0x3f000000) == 0x39000000 || (op & 0x3f204c00) == 0x38204800 ||
                (op & 0x3f200000) == 0x38000000) {
         unsigned bytes = 1u << (op >> 30), kind = (op >> 22) & 3;
@@ -330,9 +333,16 @@ static void step_arm(void) {
         result = condition((op >> 12) & 15) ? a : b + 1;
     else if ((op & 0x7fe0f000) == 0x1ac02000)
         result = shifted_value(a, w, (op >> 10) & 3, b & (8 * w - 1));
-    else if ((op & 0xffe0fc00) == 0x1ac00800)
-        result = (u32)b ? (u32)a / (u32)b : 0;
-    else if ((op & 0xffe00000) == 0x1b000000)
+    else if ((op & 0x7fe0f800) == 0x1ac00800) {
+        // UDIV / SDIV. Work in unsigned magnitudes so MIN / -1 wraps
+        // at guest width without using a trapping host signed divide.
+        u64 sign = op & 0x400 ? 1ul << (w * 8 - 1) : 0;
+        u64 x = (a & sign ? -a : a) & mask(w);
+        u64 y = (b & sign ? -b : b) & mask(w);
+        result = y ? x / y : 0;
+        if ((a ^ b) & sign)
+            result = -result;
+    } else if ((op & 0x7fe00000) == 0x1b000000)
         result = zr(t) + ((op & 32768) ? -a * b : a * b);
     else if ((op & 0xffe0fc00) == 0x9ba07c00)
         result = (u64)(u32)a * (u32)b;

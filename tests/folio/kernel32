@@ -1,0 +1,8 @@
+CreateDirectoryW
+SetCurrentDirectoryW
+GetFileSizeEx
+SetFilePointerEx
+SetEndOfFile
+FindFirstFileW
+FindNextFileW
+FindClose

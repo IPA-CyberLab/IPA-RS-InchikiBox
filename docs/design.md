@@ -402,3 +402,11 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 ### 画面の寸法と書き込み範囲
 
 [寸法](../src/geometry.h)は起動時に 2 通りから固定する。[ブローカー](../src/display.h)は確保だけ行った匿名領域に行間の空きなしで書き込み、表示要求時は送り手の領域だけを公開画面に反映する。更新のビットマップも有効な範囲だけをコピーする。小画面の常駐メモリ増加を抑え、ゲストから任意の画像サイズやストライドを指定できないようにした。矩形の座標は 12 ビットずつにまとめて渡し、領域の種類は上位 16 ビットに置く。ゲストの RECT は各辺 32 ビットのまま。内部形式と[転送プロトコル](remote.md)は本プロジェクト独自。
+
+### 日本語文書と入力
+
+[文机の自作 PE](../tests/folio/folio.c) は Windows 11 の [仮想キー](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes)、[WM_KEYDOWN](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-keydown)、[TranslateMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-translatemessage) に基づいて移動キーと文字入力を分ける。矢印、Page Up/Down、Home、End、Delete では文字を投稿しない。ボタンを押している間はマウスを捕捉し、切断時は押下を取り消す。保存後は別の CPU 用プロセスのウィンドウに WM_APP 範囲のメッセージを送って一覧を再取得する。
+
+[文書の保存](../tests/folio/files.h)では [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) の CREATE_NEW で空き番号を確保する。既存文書は共有モード 0 の OPEN_EXISTING で開き、読み込んだ原本と全バイトが一致する場合だけ先頭に書き戻し、[SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) で末尾をそろえる。更新の途中で電源断が起きた場合のアプリ単位の原子性は未保証。
+
+同じ PE で停止した命令語を [最小試験](../tests/bits.c) に追加した。Arm の [A64 ISA Overview のアドレス計算](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=18) と [整数演算](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=25) を参照。ADR は命令位置からのバイト差、ADRP は 4096 バイト単位。MADD/MSUB と SDIV/UDIV は 32・64 ビットの各幅で処理し、最小負数を −1 で割る場合もホストの符号付き除算を避ける。[Intel SDM 2A 253666-089 の BT](https://cdrdv2-public.intel.com/868140/253666-089-sdm-vol-2a.pdf#page=230) では、レジスター内のビット番号は幅で折り返す。メモリとレジスターの組合せでは符号付きのビット位置からオペランドのアドレスを求めてからアクセス権を確認する。以上の資料は 2026-12-26 確認。

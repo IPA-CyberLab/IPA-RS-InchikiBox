@@ -33,6 +33,23 @@ printf 'exit=%s\n' "$rc"      # 98
 
 `build/inchiki` はこのマシン用の静的ELFへのリンクです。単独実行の引数はEXEと、必要なら明示した同じ ISA の DLL 最大 4 本です。CPU選択はPEヘッダーのMachineで行います。外部サービスへの転送やゲストの再コンパイルはありません。
 
+### 日本語メモ「文机」を左右で操作する
+
+[ブラウザー接続の手順](docs/remote.md) に従い、左に x64、右に ARM64 の [同じアプリ](tests/folio) を起動できます。検証だけなら `tools/host && tools/unit && tests/folio-ui` で左右を入れ替えた 2 配置を実行します。Web 接続で 48 種類の画像を照合し、終了前に保存した 2 文書を再起動後に別々の PE で開きます。次のコマンドは端末内で完結する操作例です。
+
+```bash
+dir=$(mktemp -d)
+build/inchiki --create-state "$dir/session.ibs"
+build/seat --wide serve "$dir" build/inchiki tests/folio/{x86_64,aarch64}.exe \
+    fonts/IB16.ibf --state "$dir/session.ibs" &
+relay=$!
+# 端末で 0:東京の予定 と入力して Enter。続いて 0@ で保存、q で切断。
+build/seat --wide terminal "$dir"
+build/seat --wide snapshot "$dir" >build/folio.ppm
+```
+
+上の例で両方の編集を保存して変換を確定したら、`printf '0!\n1!\n' | build/seat --wide terminal "$dir" >/dev/null` の後に `wait "$relay"` で終了します。SSH 転送する場合は `terminal` の代わりに `build/seat --wide web "$dir" 8841` を使います。同一 OS アカウントを共有する顧客同士の隔離は未検証です。試験中は専用のアカウントと無害なデータだけを使ってください。
+
 ### 2 プロセスを同じセッションで実行
 
 ```bash
