@@ -1,0 +1,35 @@
+# OCI・Kubernetes試験手順
+
+[OCI Image Layout 1.1.0](https://github.com/opencontainers/image-spec/blob/v1.1.0/image-layout.md) を `tools/oci` で `build/oci` に生成する。amd64とarm64は各1レイヤー。ホストのLLVMだけを起動し、異種ELFをビルド時に実行しない。CIではbinfmt_miscが確認できない、またはQEMU等・ELFの有効なハンドラーを検出したら失敗する。手元のgVisorでは登録表が見えず、実行ELF、uname、CPU情報、プロセスマップによる部分確認に限る。
+
+dcaaf30で両Linux CIと手元のindex.jsonのSHA-256は `63f84bb3dba9538a14882d94da6bf7ed6e22d5b3a5bb5171765d6e519310c74c`。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
+
+## 単独プロセスとして試験
+
+専用の空の名前空間に限定し、検証済みイメージをダイジェストで指定する。既存の許可ルールのない、[NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) を実施できるCNIが前提。試験前に別の無害な診断Podで双方向の拒否を確認する。[Restricted相当のPod設定](https://kubernetes.io/docs/concepts/security/pod-security-standards/) を維持する。RuntimeDefaultが追加seccompや必要なsyscallを許可しない環境では停止し、特権化しない。
+
+```bash
+# NS と IMAGE は試験用の名前空間と検証済みの registry/path@sha256:... を指定
+: "${NS:?}" "${IMAGE:?}"
+(cd tests/pe && sha256sum -c SHA256SUMS)
+kubectl -n "$NS" create configmap inchiki-pe --from-file=tests/pe/
+for host in amd64 arm64; do
+  for column in amd64 arm64; do
+    guest=x86_64
+    if [ "$column" = arm64 ]; then guest=aarch64; fi
+    pod=inchiki-$host-$column
+    sed -e "s/HOST/$host/g" -e "s/COLUMN/$column/g" -e "s/GUEST/$guest/g" \
+        -e "s|IMAGE|$IMAGE|g" deploy/probe.yaml | kubectl -n "$NS" apply -f -
+    kubectl -n "$NS" wait --for=condition=Ready "pod/$pod" --timeout=60s
+    printf ABC | kubectl -n "$NS" attach -i "$pod"
+    kubectl -n "$NS" get pod "$pod" -o wide
+    kubectl -n "$NS" get pod "$pod" -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}'
+  done
+done
+```
+
+これは手動スモーク試験の例。端末なしで標準入力を閉じ、出力198と終了値198を別々に見る。Podは非ゼロ終了によりFailedになり得る。attach直後に終了状態が反映されない場合は再取得する。共通[ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/)は読み取り専用、CPUラベルは試験機固定だけに使う。物理機の資産情報とノード・実際のCPUの対応は管理側で検証する。この例はOzのみ。完全なセル試験は各ノードの [tools/cell](../tools/cell) で両設定を実行する。
+
+## 専用CRIの場合
+
+[RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/) はノードに登録したCRIハンドラーを選択する。ここでのELFはコンテナのエントリーポイントで、CRIハンドラーは未実装。登録していないruntimeClassNameは付けない。顧客運用前には顧客別ID、ストレージ、共有メモリ、PID上限、監査、終了時消去とリソース会計を両ホストで検証する。

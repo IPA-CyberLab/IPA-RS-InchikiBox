@@ -1,0 +1,27 @@
+# 依存・配布台帳
+
+2026-12-26確認。両ISA、両最適化、DLL試験、サーバー用OCIで共通。本体の[MIT原文](../LICENSE)は既存のものを保持した。
+
+| 境界 | 版と由来 | 組込み・配布判断 |
+|---|---|---|
+| 本体、試験C、定義ファイル、スクリプト | リポジトリの各コミット、独自実装 | MIT。再配布にLICENSEを含める |
+| Linuxサーバー用静的ELF | 本体のCとLinux開始コード、直接syscall | 外部ランタイム依存0。libc、CRT、libgcc、compiler-rt、システムヘッダーもリンク・取り込みなし |
+| テストEXE、DLL | [sum.c](../tests/sum.c) と [自作DLL](../tests/dll)、LLVM 18.1.3 | MIT。インポート名と表のみを自作DEFから生成。KERNEL32.dllのコード・SDK・純正素材を含まない。Windows側のシステムDLLは参照機が提供 |
+| OCI | OCI Image Spec 1.1.0に沿って生成 | ベースレイヤーなし。静的ELF、MIT原文と空のマウント先だけ。両CPUでPEは外部の共通成果物 |
+| ホスト | Linux 4.19.0-gvisor、CI 7.0.0-1018-aws / 7.0.0-1020-azure | ホストのユーザー空間境界を利用。Linux本体、gVisorやカーネルコードを配布しない |
+| 顧客配布 | なし | リモートクライアントや顧客のアプリ・ドライバーを配布する段階で個別監査 |
+
+## ビルド専用
+
+Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVMツールと関連ライブラリをビルド機内だけで使用。原文は [Clang](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/clang/LICENSE.TXT)、[LLD](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/LICENSE.TXT)、[LLVM](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/LICENSE.TXT)。Apache-2.0 WITH LLVM-exceptionのコンパイル時にオブジェクトへ埋め込まれる部分の例外を確認した。リンカーの生成する表や命令を含め、ツール本体・ソース・サンプルやライブラリをコピーする許可として扱わない。生成PEのセクション、逆アセンブル、インポートを確認し、ハッシュを固定した。配布対象に追加の第三者表示が必要な部品は現時点でない。
+
+[手元のツール台帳](tools.tsv) に生成・検査用ツール、LLVM実行時の動的依存のパッケージ名、由来、版、主な許諾と原文ファイルのSHA-256を記録した。個別の正確な条件は同版のUbuntuパッケージの `/usr/share/doc/<package>/copyright` とそこから参照される許諾文による。GPL等を含むOS提供ツールは別プロセスで使用し、そのバイナリや共有ライブラリを成果物に一切組み込まない。LLVM以外のOS保守・通信・CI基盤全体のSBOMではない。GitHub管理のWindows比較機、PowerShell、Git、ghは比較・管理専用で再配布しない。公開リポジトリのCIは[標準ランナー](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)上で[当該プロジェクトの試験](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features)に限定した。
+
+## 変更時
+
+1. 版、上流原文、由来、任意・推移依存、リンク、生成物、素材、両CPUの配布先と表示義務をレビューする。不明なら採用しない。第三者の条件は書き換えない。
+2. [tools/toolchain](../tools/toolchain) はLLVMのパッケージ原文ハッシュ、パス、版、ELFを検査する。Ubuntu標準位置ではdpkg版も検査。ローカル展開版は信頼済みのUbuntuアーカイブであることを別途確認する。手元ではapt索引のSHA-256で検証して展開した。
+3. [tools/audit](../tools/audit) は説明用Markdownと記録用TSVを除く追跡ファイル一覧・内容を [review.sha256](../review.sha256) と比較し、シンボリックリンク、サブモジュール、未登録変更、未解決ELFシンボル、動的リンク、RWEを拒否する。仮のGitインデックスに未承認ファイルを追加し、失敗を確認済み。承認済みファイルだけを個別に再ハッシュし、台帳と同じレビューで更新する。CIは外部Actionsを使わない。
+4. この検査は許諾の自動判定ではない。台帳とコードを同時改変する攻撃、ビルド機の侵害や外部OSの全更新までは検知できない。マージ前の独立レビューとブランチ保護が必要。
+
+[Microsoft Product Terms](https://www.microsoft.com/licensing/terms/) と対象製品の契約を個別に照合する。顧客が購入済みでも、第三者向けホスティング、マルチテナント利用、遠隔アクセス、アプリやドライバーの複製・再配布、フォントやDRMの権利は未確認。提供可能との判断はしていない。

@@ -1,0 +1,28 @@
+package	source	version	license_summary	debian_copyright_sha256
+libbsd0	libbsd	0.12.1-1build1.1	BSD family (mixed)	978426553ab7b9cfb4503d98e578a77b8c3142c099100aa9791fd21be5a95f97
+libc6	glibc	2.39-0ubuntu8.9	LGPL-2.1+ (mixed)	d3c95b56fa33e28b57860580f0baf4e4f4de2a268a2b80f1d031a5191bade265
+libedit2	libedit	3.1-20230828-1build1	BSD family (mixed)	2b53671050f6319be6fcdcafa434e8ccb8af629359b4afc83185867204f3927d
+libffi8	libffi	3.4.6-1build1	MIT family	737ff68f0eb104d3b0d96b291c3a8f40a775a3ec2b53f9b2e4bcfe3188bde118
+libgcc-s1	gcc-14	14.2.0-4ubuntu2~24.04.1	GPL-3+ WITH GCC-exception-3.1 (mixed)	20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79
+liblzma5	xz-utils	5.6.1+really5.4.5-1ubuntu0.3	public domain (liblzma 5.4)	a2dc8fac0f496e1c58aff67018cf0c6b88336316afa5642f9335b71642e28aa8
+libmd0	libmd	1.1.0-2build1.1	BSD family (mixed)	4365ef6255ad553fce69dd4bc0e093472c5d0e41b8ea493a545cc926ce171aa6
+libstdc++6	gcc-14	14.2.0-4ubuntu2~24.04.1	GPL-3+ WITH GCC-exception-3.1 (mixed)	20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79
+libtinfo6	ncurses	6.4+20240113-1ubuntu2.1	MIT family	7c9d2c8dbee48b6f4bbbffb1f370cc5858de11cc4f5a70c5c622c274917e1c65
+libzstd1	libzstd	1.5.5+dfsg2-2build1.1	BSD-3-Clause OR GPL-2.0	35e85e8e9bbb71492c5f5dddf39ed65b68775a02ad8d710c25d097b497f06c49
+zlib1g	zlib	1:1.3.dfsg-3.1ubuntu2.1	Zlib	9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6
+bash	bash	5.2.21-2ubuntu4	GPL-3+ (mixed)	06319d84c3e5ed096036f6a9310a030c7e84e50dff2b8a6792285c83ec0ada73
+coreutils	coreutils	9.4-3ubuntu6.2	GPL-3+ (mixed)	d23a4fb17c4a2e5bc46dafe9d22192ecf3905473317e17139d210339dcf50fa9
+diffutils	diffutils	1:3.10-1build1	GPL-3+ (mixed)	ac6fcf18142bab7569188ae75b204a9e1c73c050c0f9467adaf080759e516123
+git	git	1:2.43.0-1ubuntu7.3	GPL-2 family (mixed)	e7efbd67e2dac6d950e4607b541778a610561ec77562b8b0a9704a7a3fcbc39c
+grep	grep	3.11-4build1	GPL-3+ (mixed)	42d9b4d610396b1e8d1303dcb9487af3f5a2d2709623cf03a04cf76acdf6c5e3
+sed	sed	4.9-2ubuntu0.24.04.1	GPL-3+ (mixed)	719320e425e8e6da53a55e0fcfa2f2ed9b1332cea16abd65321bd651b2a88568
+tar	tar	1.35+dfsg-3ubuntu0.4	GPL-3+ (mixed)	a0a44d41b2a045eb5946a8952487151cfa6ff0cd080bbf4b2eec220751d23024
+mawk	mawk	1.3.4.20240123-1build1	GPL-2 family (mixed)	f6b94f461b09398ef192207356d89d7bf59833fe03082a14b910b3c740f2a318
+clang-18	llvm-toolchain-18	1:18.1.3-1ubuntu1	Apache-2.0 WITH LLVM-exception (mixed)	dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff
+clang-format-18	llvm-toolchain-18	1:18.1.3-1ubuntu1	Apache-2.0 WITH LLVM-exception (mixed)	dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff
+libclang-cpp18	llvm-toolchain-18	1:18.1.3-1ubuntu1	Apache-2.0 WITH LLVM-exception (mixed)	dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff
+libllvm18	llvm-toolchain-18	1:18.1.3-1ubuntu1	Apache-2.0 WITH LLVM-exception (mixed)	dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff
+lld-18	llvm-toolchain-18	1:18.1.3-1ubuntu1	Apache-2.0 WITH LLVM-exception (mixed)	dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff
+llvm-18	llvm-toolchain-18	1:18.1.3-1ubuntu1	Apache-2.0 WITH LLVM-exception (mixed)	dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff
+libxml2	libxml2	2.9.14+dfsg-1.3ubuntu3	MIT family (mixed)	ee746b96cfa5be73c3ea3e4cfb1285e9b315d4c9267f99b2ee9c5d911d9fe3f4
+libicu74	icu	74.2-1ubuntu3	Unicode/ICU (mixed)	5bbff5f646ce750ac0a347e7f91793279b7422a1119820b5f75d98879c201c68
