@@ -80,3 +80,7 @@ GetNextDlgTabItem
 GetNextDlgGroupItem
 GetDlgItemInt
 SetDlgItemInt
+OpenClipboard
+CloseClipboard
+EmptyClipboard
+IsClipboardFormatAvailable

@@ -14,6 +14,7 @@ for suite in "$@"; do
         btnclass|btntypes|btncheck|btnstate|btnclick|btnfocus|btnnotify|btnkey|btnmouse|btnstyle|btnsub|btnradio|btnrange|btntab|btnnext|dlgcheck|dlgnumber|dlgparse) defs=btnclass ;;
         btnmeta|btnkeyx|btncancel|btnspace|btnreenter|btnhit|dlgdigits|dlgspace|dlgextent|dlgroute|statictext|staticmsg|statichit|staticrect|staticnotify) defs=btnclass ;;
         editmeta|editstyle|editbase|editsels|editlines|editcopy|editbounds|editlimit|editnotify|editorder|editstate|editundo|editmerge|editreplace|editreadonly|editpass|editfilter|editkeys|editwide|editfocus|ctrlstyle) defs=btnclass ;;
+        editclip|editcut|editpaste|editpastekey|editsecret|editclimit|editclog|editcread|editclock|editmargin|editarea|editwhere|editword|editmotion|editquery|editreturn|editsaturate) defs=btnclass ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

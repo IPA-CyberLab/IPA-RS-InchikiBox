@@ -2,7 +2,7 @@
 # Only standalone, single-process fixtures belong here. Their working
 # directories and executable directory must never overlap.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
-      [Parameter(Mandatory)][string]$Locale)
+      [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard)
 $ErrorActionPreference = 'Stop'
 $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $expected = if ($Guest -eq 'x86_64') { 'X64' } else { 'Arm64' }
@@ -27,7 +27,10 @@ $areaProbes = @('areadirty','areapaint','areaclip','areadraw','areasync','areatw
 $bnProbes = @('btnclass','btntypes','btncheck','btnstate','btnclick','btnfocus','btnnotify','btnkey','btnmouse','btnstyle','btnsub','btnradio','btnrange','btntab','btnnext','dlgcheck','dlgnumber','dlgparse')
 $stProbes = @('btnmeta','btnkeyx','btncancel','btnspace','btnreenter','btnhit','dlgdigits','dlgspace','dlgextent','dlgroute','statictext','staticmsg','statichit','staticrect','staticnotify')
 $edProbes = @('editmeta','editstyle','editbase','editsels','editlines','editcopy','editbounds','editlimit','editnotify','editorder','editstate','editundo','editmerge','editreplace','editreadonly','editpass','editfilter','editkeys','editwide','editfocus','ctrlstyle')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes
+$clipEdits = @('editclip','editcut','editpaste','editpastekey','editsecret','editclimit','editclog','editcread','editclock')
+$epProbes = @('editmargin','editarea','editwhere','editword','editmotion','editquery','editreturn','editsaturate')
+if ($DisposableClipboard) { $epProbes += $clipEdits }
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -82,7 +85,7 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $edProbes) { continue }
+                if ($Opt -in $epProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
             } finally {
