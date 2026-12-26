@@ -5,9 +5,11 @@ tools/toolchain
 missing=0
 for suite in "$@"; do
     defs=classes
+    dlls=(kernel32 user32)
     case "$suite" in
         classes|classinfo|classsize|classbytes|classargs|classresize|classexchange|wndextra|subclass|wincreate|classnames) ;;
         childtree|childlife|childtext|childrect|childorder|childenum|childqueue|childlocate|childprop|childabort|childmake) defs=childtree ;;
+        childlinks|childfocus|childblur|childcapture|childshow|childmove|childdirty|childpaint|childclip|childdraw|childsync) defs=childfocus; dlls+=(gdi32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -19,11 +21,13 @@ for suite in "$@"; do
             -fno-stack-protector -c "tests/$suite/client.c" -o "$out.obj"
         m=i386:x86-64
         if [[ $arch == aarch64 ]]; then m=arm64; fi
-        for dll in kernel32 user32; do
+        libs=()
+        for dll in "${dlls[@]}"; do
+            libs+=("$out-$dll.lib")
             llvm-dlltool -m "$m" -d "tests/$defs/$dll.def" -l "$out-$dll.lib"
         done
         lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
-            "$out.obj" "$out-kernel32.lib" "$out-user32.lib"
+            "$out.obj" "${libs[@]}"
     done
     (cd "$dest" && sha256sum *.exe >SHA256SUMS)
     if [[ -f tests/$suite/SHA256SUMS ]]; then
