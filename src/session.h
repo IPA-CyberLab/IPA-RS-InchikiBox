@@ -2,7 +2,7 @@
 // names are Linux descriptors or paths. No guest memory is accessed here.
 enum {
     Clients = 2,
-    FileCount = 8,
+    FileCount = 16,
     FileBytes = 4096,
     NameUnits = 64,
     OpenCount = 64,
@@ -65,6 +65,13 @@ enum {
     DeleteDisk,
     MoveDisk,
     CopyDisk,
+    CreateFolder,
+    RemoveFolder,
+    ChangeFolder,
+    ReadAttributes,
+    ScanFolder,
+    ReadTimes,
+    SetTimes,
     OpenEvent,
     OpenMutex,
     OpenSemaphore,
@@ -143,7 +150,8 @@ typedef struct {
 typedef struct {
     Name name;
     u8 bytes[FileBytes];
-    u32 length, pending, image_owner, revision;
+    u32 length, pending, image_owner, revision, directory;
+    u64 created, accessed, written;
 } MemoryFile;
 typedef struct {
     Name name;
@@ -172,6 +180,8 @@ typedef struct {
     u32 side, flags;
 } Handle;
 static MemoryFile files[FileCount];
+static Name working[Clients];
+static u64 disk_now;
 static int state_dirty;
 static unsigned file_count, opens[Clients];
 static Handle handles[Clients][OpenCount];
@@ -196,6 +206,7 @@ static int same_name(const Name *a, const Name *b) {
     return 0;
 }
 #include "registry.h"
+#include "paths.h"
 // Deliberately limited BMP repertoire. Event names are case sensitive.
 static int parse_units(Name *name, const u8 *data, unsigned bytes, int disk) {
     if (!bytes || bytes >= 2 * NameUnits || bytes % 2)
@@ -260,6 +271,7 @@ static void release(Handle *o) {
         remove_disk(file);
 }
 static void release_all(unsigned owner) {
+    working[owner] = (Name){0};
     for (unsigned i = 0; i < file_count; i++)
         if (files[i].image_owner == owner + 1)
             files[i].image_owner = 0;
@@ -277,8 +289,10 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         return 87;
     if ((mode == 2 || mode == 5) && !(rights & 2))
         return 5;
+    if (!disk_parent_exists(name))
+        return 3;
     unsigned i = 0;
-    while (i < file_count && !same_name(&files[i].name, name))
+    while (i < file_count && !same_disk_name(&files[i].name, name))
         i++;
     int exists = i < file_count;
     if (!exists && (mode == 3 || mode == 5))
@@ -286,7 +300,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     if (i == FileCount)
         return 112;
     MemoryFile *f = &files[i];
-    if (exists && f->pending)
+    if (exists && (f->directory || f->pending))
         return 5;
     if (exists && f->image_owner && (rights & 6))
         return 32;
@@ -304,6 +318,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     if (!exists) {
         memset(f, 0, sizeof *f);
         f->name = *name;
+        f->created = f->written = f->accessed = disk_now;
         file_count++;
         state_dirty = 1;
     }
@@ -311,6 +326,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         if (mapped_file(f, 0))
             return 1224;
         f->length = 0;
+        f->written = disk_now;
         state_dirty = 1;
     }
     if (mode == 2 || mode == 4)
@@ -328,7 +344,8 @@ static void object_open(unsigned owner, Message *msg) {
     u32 err = 0;
     if (msg->inherit > 1)
         err = 87;
-    else if ((disk || msg->n) && !parse_name(&name, msg, disk))
+    else if (disk ? !disk_name(&name, msg->data, msg->n, 0)
+                  : (msg->n && !parse_name(&name, msg, 0)))
         err = 123;
     else if (opens[owner] == OpenCount)
         err = 4;
@@ -385,6 +402,7 @@ static void disk_io(Handle *o, Message *msg) {
         if (pos + n > f->length)
             f->length = pos + n;
         f->revision++;
+        f->accessed = f->written = disk_now;
         state_dirty = 1;
     }
     *o->cursor += n;
@@ -461,6 +479,10 @@ static void object_request(unsigned owner, Message *msg) {
     if (msg->op == OpenDisk || msg->op == CreateSection || msg->op == FindSection ||
         (msg->op >= OpenEvent && msg->op <= FindSemaphore)) {
         object_open(owner, msg);
+        return;
+    }
+    if (msg->op >= CreateFolder && msg->op <= SetTimes) {
+        folder_request(owner, msg);
         return;
     }
     if (msg->op >= AttributesDisk && msg->op <= CopyDisk) {

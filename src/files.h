@@ -1,5 +1,7 @@
+#include "location.h"
+#include "find.h"
 static u64 pipe_rpc(Message *msg);
-static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
+static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
     if (template || (flags & ~128u) || (access & 0x3ffeffffu) || (share & ~7u))
         fail("unsupported CreateFileW options", mode);
@@ -9,7 +11,8 @@ static u64 create_file(u64 path, u32 access, u32 share, u64 security, u32 mode, 
                    .c = mode};
     if (!default_security(security, &msg.inherit))
         return ~0ul;
-    name_argument(&msg, path);
+    if (!file_argument(&msg, path, wide))
+        return ~0ul;
     return rpc(&msg);
 }
 static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
@@ -28,6 +31,27 @@ static int file_io(u64 handle, int reading, u64 buffer, u32 n, u64 count) {
     return ok;
 }
 static u64 disk_api(unsigned id, const u64 *a) {
+    int wide = 0;
+    switch (id) {
+    case ApiGetFileAttributesA:
+        id = ApiGetFileAttributesW;
+        break;
+    case ApiDeleteFileA:
+        id = ApiDeleteFileW;
+        break;
+    case ApiMoveFileA:
+        id = ApiMoveFileW;
+        break;
+    case ApiMoveFileExA:
+        id = ApiMoveFileExW;
+        break;
+    case ApiCopyFileA:
+        id = ApiCopyFileW;
+        break;
+    default:
+        wide = 1;
+        break;
+    }
     Message m = {0};
     if (id == ApiGetFileAttributesW || id == ApiDeleteFileW || id == ApiMoveFileW ||
         id == ApiMoveFileExW || id == ApiCopyFileW) {
@@ -35,12 +59,14 @@ static u64 disk_api(unsigned id, const u64 *a) {
                : id == ApiDeleteFileW      ? DeleteDisk
                : id == ApiCopyFileW        ? CopyDisk
                                            : MoveDisk;
-        name_argument(&m, a[0]);
+        if (!file_argument(&m, a[0], wide))
+            return m.op == AttributesDisk ? 0xffffffffu : 0;
         if (m.op == CopyDisk || m.op == MoveDisk) {
             if (id == ApiMoveFileExW && ((u32)a[2] & ~1u))
                 fail("unsupported MoveFileExW flags", a[2]);
             Message second = {.op = m.op};
-            name_argument(&second, a[1]);
+            if (!file_argument(&second, a[1], wide))
+                return 0;
             m.a = m.n;
             m.b = id == ApiMoveFileW ? 0 : !!(u32)a[2];
             memcpy(m.data + m.n, second.data, second.n);

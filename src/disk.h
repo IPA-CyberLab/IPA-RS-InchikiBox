@@ -1,10 +1,20 @@
-// Flat session volume. The broker only manipulates these objects. Names
+// Private session volume. The broker only manipulates these objects. Names
 // arriving over IPC never become Linux pathnames.
 static MemoryFile *find_disk(const Name *name) {
     for (unsigned i = 0; i < file_count; i++)
-        if (same_name(&files[i].name, name))
+        if (same_disk_name(&files[i].name, name))
             return files + i;
     return 0;
+}
+static int disk_directory(const Name *name) {
+    if (!name->ch[0])
+        return 1;
+    MemoryFile *item = find_disk(name);
+    return item && item->directory && !item->pending;
+}
+static int disk_parent_exists(const Name *name) {
+    Name parent = parent_name(name);
+    return disk_directory(&parent);
 }
 static int disk_denies(MemoryFile *file, unsigned right) {
     if ((!right || (right & 4)) && mapped_file(file, 0))
@@ -33,7 +43,7 @@ static u32 pin_image(unsigned owner) {
     if (approved.owner != owner + 1 || approved.consumed)
         return 5;
     MemoryFile *f = find_disk(&approved.name);
-    if (!f || f->pending)
+    if (!f || f->pending || f->directory)
         return 2;
     if (f->image_owner || disk_denies(f, 1) || mapped_file(f, 1))
         return 32;
@@ -92,25 +102,33 @@ static void remove_disk(MemoryFile *file) {
     memset(last, 0, sizeof *last);
     state_dirty = 1;
 }
+#include "folder.h"
 static u32 disk_path_operation(Message *m) {
     Name from = {0}, to = {0};
     int pair = m->op == MoveDisk || m->op == CopyDisk;
+    if (m->op == AttributesDisk && !m->n) {
+        m->value = 16;
+        return 0;
+    }
     unsigned n = pair ? m->a : m->n;
-    if (n > m->n || m->n > sizeof m->data || !parse_units(&from, m->data, n, 1) ||
-        (pair && !parse_units(&to, m->data + n, m->n - n, 1)))
+    if (n > m->n || m->n > sizeof m->data || !disk_name(&from, m->data, n, 0) ||
+        (pair && !disk_name(&to, m->data + n, m->n - n, 0)))
         return 123;
     if (m->b > 1)
         return 87;
+    if (!disk_parent_exists(&from) || (pair && !disk_parent_exists(&to)))
+        return 3;
     MemoryFile *f = find_disk(&from);
     if (!f)
         return 2;
     if (f->pending)
         return 5;
     if (m->op == AttributesDisk) {
-        // This volume currently stores ordinary archive files only.
-        m->value = 0x20;
+        m->value = f->directory ? 0x10 : 0x20;
         return 0;
     }
+    if (f->directory)
+        return m->op == MoveDisk ? 50 : 5;
     int copy = m->op == CopyDisk;
     if (disk_denies(f, copy ? 1 : 4))
         return 32;
@@ -123,7 +141,7 @@ static u32 disk_path_operation(Message *m) {
     }
     MemoryFile *target = find_disk(&to);
     if (target) {
-        if (target->pending)
+        if (target->pending || target->directory)
             return 5;
         if (copy && m->b)
             return 80;
@@ -140,6 +158,7 @@ static u32 disk_path_operation(Message *m) {
         }
         *target = *f;
         target->image_owner = 0;
+        target->created = target->accessed = disk_now;
         target->name = to;
     } else {
         f->name = to;
@@ -194,6 +213,7 @@ static u32 disk_seek(Handle *h, Message *m) {
         if (result > f->length)
             memset(f->bytes + f->length, 0, result - f->length);
         f->length = result;
+        f->written = disk_now;
         state_dirty = 1;
     }
     m->a = result;

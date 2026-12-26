@@ -77,6 +77,7 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
                 memset(file->bytes + file->length, 0, bytes - file->length);
                 file->length = bytes;
                 file->revision++;
+                file->written = disk_now;
                 state_dirty = 1;
             }
         }
@@ -187,6 +188,7 @@ static int finish_view(unsigned owner, Message *m) {
         memcpy((f ? f->bytes : v->section->bytes) + grant.start + m->a, m->data, m->n);
         if (f) {
             f->revision++;
+            f->written = disk_now;
             state_dirty = 1;
         } else
             v->section->revision++;

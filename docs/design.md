@@ -39,7 +39,7 @@ Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のア�
 
 ## 一時ファイルの追加範囲
 
-[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。パスの階層、特殊デバイス、テンプレート、セキュリティ属性は対象外。上限は8ファイル、各4096バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
+[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。任意の特殊デバイス、テンプレート、独自セキュリティ記述子は対象外。上限はフォルダーとファイル合わせて 16 件、各4096バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
 
 通常はセッション終了時にデータを破棄する。明示的な `--state` では後述の 2 世代を使う。閉鎖だけではデータは消えない。永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
 
@@ -153,7 +153,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 [SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) はハンドル別に 64 ビットの位置を記録する。EOF を超える位置、負の相対シーク、[GetFileSizeEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfilesizeex)、[SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) の結果を別々に検査する。容量超過の書き込みは 112 で失敗し、拡張した隙間はゼロで埋める。未定義の拡張部分から過去のデータが露出しないための選択である。
 
-[DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew) は全プロセスの共有許可を調べる。削除待ち中は既存ハンドルを存続させ、保存世代から外す。最後の参照がなくなると解放し、別のファイルを詰める際はその開かれたハンドルの参照も更新する。[MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) の置換、[CopyFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilew) と通常ファイルの属性・種別を扱う。コピー・移動先が開いている場合は保守的に共有違反。階層、複数ドライブ、ACL、圧縮・暗号化属性、非同期 I/O と NTFS のディスク上の表現は未対応。
+[DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew) は全プロセスの共有許可を調べる。削除待ち中は既存ハンドルを存続させ、保存世代から外す。最後の参照がなくなると解放し、別のファイルを詰める際はその開かれたハンドルの参照も更新する。[MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) の置換、[CopyFileW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilew) と通常ファイルの属性・種別を扱う。コピー・移動先が開いている場合は保守的に共有違反。複数ドライブ、ACL、圧縮・暗号化属性、非同期 I/O と NTFS のディスク上の表現は未対応。
 
 [置換試験](../tests/replacement) は両方向の書き手と読み手で `保存.bin` を更新し、仮想ファイル名が Linux 作業ディレクトリに出ていないことも検査する。Windows 比較機では専用の一時ディレクトリ内だけで実行する。
 
@@ -203,7 +203,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 2026-12-26 確認。Windows 11 26H2 向けに [CreateFileW の CREATE_NEW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) と [RegCreateKeyExW の disposition](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw) を使う。[セットアップ](../tests/installer/manage.c) 自身が埋め込み PE を書き、HKCU に日本語の文字列と起動回数を作成し、CreateProcessW を呼ぶ。既存のキーを上書きしない。初回起動に失敗すると作成したファイルとキーを削除する。[削除用 PE](../tools/installer-probe) は題名と全バイトを照合した後で削除する。合否判定は自作の定型手順に限る。電源断をまたぐトランザクション、MSI、インストーラーの権限昇格や再起動要求、署名と発行元の検証は未対応。
 
-`--volume-child` はセッション内で新しい PE を実行するとき、`--installed` は保存後に再起動するときに使う。運用側の指定した承認用 PE と仮想ファイルの名前・サイズ・全バイトが一致するまで起動しない。起動時に渡す承認用 PE は信頼できる配布元で別途管理する必要がある。仲介側は実行中の仮想ファイルの書き換え・削除を禁止し、対象プロセスのパイプへ 1 回だけその内容を返す。実行側は受け取ったバイトを通常のローダーで検査する。現在はフラットな保存領域の制限で最大 4,096 バイト。試験で生成する viewer.exe は 2,048 バイト。
+`--volume-child` はセッション内で新しい PE を実行するとき、`--installed` は保存後に再起動するときに使う。運用側の指定した承認用 PE と仮想ファイルの名前・サイズ・全バイトが一致するまで起動しない。起動時に渡す承認用 PE は信頼できる配布元で別途管理する必要がある。仲介側は実行中の仮想ファイルの書き換え・削除を禁止し、対象プロセスのパイプへ 1 回だけその内容を返す。実行側は受け取ったバイトを通常のローダーで検査する。現在は試験用ファイルの制限で最大 4,096 バイト。試験で生成する viewer.exe は 2,048 バイト。
 
 x64 版の起動で停止した `SHL EDI,2` を [単体試験](../tests/bits.c) に追加した。[Intel SDM Vol. 2 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) のシフト・回転命令を参照し、即値、CL、1 の形式を検証した。複数ビットのオーバーフローフラグなど仕様上未定義の値は比較対象から外す。
 
@@ -382,3 +382,13 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 初期値には [自作のプロファイル](../src/variables.h) を使う。Linux の環境やホストのパスを読み込まない。名前と値は UTF-16LE で保持し、A 版では CP932 に変換する。環境全体の取得には寿命を独立させた読み取り専用の複製を返す。変更は新しいブロックを検査してから反映する。[プロセス引数](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の非公開部分にある環境ポインターの位置は実験用であり、対象ビルドでの直接参照は未検証。
 
 親の CreateProcessW 呼出時に初期値を確定し、起動保留中も更新しない。明示指定は CREATE_UNICODE_ENVIRONMENT で UTF-16LE、それ以外で CP932。仲介側も [データ長・二重終端・昇順・重複](../src/envblock.h) と起動許可を照合してから引き継ぐ。変数は Linux の起動引数やパス解決に使わない。試験用の上限は環境全体 2,048 バイト、展開後 4,096 UTF-16 単位。比較時の大小文字の同一視は ASCII と全角の英字を扱う。ドライブ固有の =C: 形式、完全な大文字小文字変換、ユーザープロファイルの読込み、両 ISA 間での環境の自動補正は未対応。
+
+### 作業ディレクトリ、ファイル列挙、時刻
+
+対象は Windows 11 日本語版。2026-12-26 に [ファイル名と名前空間](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)、[作業ディレクトリの照会](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcurrentdirectory)・[変更](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setcurrentdirectory)、[GetFullPathNameW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfullpathnamew)、[作成](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createdirectoryw)・[削除](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-removedirectoryw) を確認した。
+
+[パスの解決](../src/location.h) はプロセスごとに行う。作成時の表記を残して ASCII の英字を区別せず検索する。作業領域は `C:\Inchiki` の下に限定し、この範囲の絶対パス、相対名、区切り、ピリオド 1 個と 2 個の要素を扱う。範囲外の親、UNC、別ドライブへの移動は許可しない。パイプと仮想装置は別の名前空間。仲介側は [正規化済みの相対名](../src/paths.h) を改めて検査する。親が存在すること、予約名、重複、他プロセスも含む作業中のディレクトリかどうかを確認する。相対名全体で 63 UTF-16 単位まで。ドライブと共有の完全な意味、再解析ポイント、ディレクトリの改名は未対応。
+
+[FindFirstFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfilew)、[FindNextFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findnextfilew)、[FindClose](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findclose)、[WIN32_FIND_DATAW](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-win32_find_dataw) を参照。[仲介側](../src/folder.h) は対象ディレクトリ直下の一致分だけを最大 4,096 バイトで通知する。[呼出元](../src/find.h) は検索時の複製を最大 8 個保持し、終了時に解放する。列挙順を仮定しない。パターンは * と ?、拡張子の有無を問わない *.* に限定。短い別名、すべての DOS ワイルドカード、別スレッドでの変更中の列挙は未検証。
+
+[GetFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfiletime)・[SetFileTime](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfiletime) は 64 ビットの FILETIME を保持する。作成・書込み・明示設定を扱い、NTFS の更新保留、最終アクセスの遅延、全ビットが 1 の特殊な更新抑制は扱わない。旧保存形式の時刻は未記録なので 0。新形式はファイル長の 0x4000 が時刻あり、0x8000 がディレクトリを示す。パスの後に作成・アクセス・書込み時刻を各 8 バイトで保存する。新しい実装は旧形式を読める。**時刻を記録した保存先は旧実装では開けない**。旧版でも使う保存先は複製してから試す。

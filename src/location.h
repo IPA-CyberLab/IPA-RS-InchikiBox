@@ -1,0 +1,172 @@
+#include "textarg.h"
+// Only this synthetic drive subtree is addressable. Names sent to the broker
+// contain neither the drive nor any "." or ".." components.
+static const u16 volume_root[] = u"C:\\Inchiki";
+enum { RootLength = sizeof volume_root / 2 - 1, PathUnits = RootLength + NameUnits + 2 };
+static Name process_directory;
+static unsigned full_path(const Name *relative, int trailing, u8 *dest) {
+    memcpy(dest, volume_root, RootLength * 2);
+    unsigned n = RootLength;
+    if (relative->ch[0]) {
+        encode(dest + 2 * n++, 2, '\\');
+        unsigned len = units(relative);
+        memcpy(dest + 2 * n, relative->ch, len * 2);
+        n += len;
+    }
+    if (trailing)
+        encode(dest + 2 * n++, 2, '\\');
+    return n;
+}
+typedef struct {
+    Name relative;
+    unsigned required;
+    int trailing;
+} ResolvedPath;
+static int resolve_path(u64 address, int wide, int pattern, ResolvedPath *path) {
+    u8 bytes[2 * 260];
+    unsigned size;
+    if (!guest_text(&address, wide, bytes, sizeof bytes, &size))
+        return 0;
+    if (!size)
+        return error(123);
+    u16 s[260];
+    unsigned n = size / 2;
+    for (unsigned i = 0; i < n; i++) {
+        unsigned c = decode(bytes + 2 * i, 2);
+        s[i] = c == '/' ? '\\' : c;
+    }
+    unsigned start = 0;
+    if (n >= 2 && s[1] == ':') {
+        if (disk_fold(s[0]) != 'c')
+            return error(15);
+        start = 2;
+    }
+    Name result = {0};
+    unsigned need;
+    if (start < n && s[start] == '\\') {
+        if (n - start < RootLength - 2)
+            return error(5);
+        for (unsigned i = 2; i < RootLength; i++)
+            if (disk_fold(s[start + i - 2]) != disk_fold(volume_root[i]))
+                return error(5);
+        need = n - start + 3;
+        start += RootLength - 2;
+        if (start < n && s[start] != '\\')
+            return error(5);
+    } else {
+        result = process_directory;
+        unsigned cwd = RootLength + (result.ch[0] ? 1 + units(&result) : 0);
+        need = cwd + n - start + 2;
+        if (start == n || (start + 1 == n && s[start] == '.'))
+            need = cwd + 1;
+    }
+    while (start < n) {
+        if (s[start] == '\\') {
+            start++;
+            continue;
+        }
+        unsigned end = start;
+        while (end < n && s[end] != '\\')
+            end++;
+        unsigned length = end - start;
+        if (length == 2 && s[start] == '.' && s[start + 1] == '.') {
+            if (!result.ch[0])
+                return error(5);
+            result = parent_name(&result);
+        } else if (length != 1 || s[start] != '.') {
+            if (!disk_component(s + start, length, pattern && end == n))
+                return error(123);
+            unsigned at = units(&result);
+            if (at + !!at + length >= NameUnits)
+                return error(206);
+            if (at)
+                result.ch[at++] = '\\';
+            memcpy(result.ch + at, s + start, length * 2);
+            result.ch[at + length] = 0;
+        }
+        start = end;
+    }
+    path->relative = result;
+    path->required = need;
+    path->trailing = s[n - 1] == '\\';
+    return 1;
+}
+static void put_path(Message *m, const Name *name) {
+    m->n = units(name) * 2;
+    memcpy(m->data, name->ch, m->n);
+}
+static int file_argument(Message *m, u64 address, int wide) {
+    if (m->op == OpenDisk && address) {
+        // Preserve the device namespace for the existing pipe and driver
+        // handlers. Other UNC names cannot enter this branch.
+        u64 tmp = address;
+        unsigned n;
+        if (!guest_text(&tmp, wide, m->data, sizeof m->data, &n))
+            return 0;
+        if (n >= 8 && decode(m->data, 8) == 0x005c002e005c005cul) {
+            if (n >= 2 * NameUnits)
+                return error(206);
+            m->n = n;
+            return 1;
+        }
+    }
+    ResolvedPath path;
+    if (!resolve_path(address, wide, 0, &path))
+        return 0;
+    if (m->op == OpenDisk && (!path.relative.ch[0] || path.trailing))
+        return error(5);
+    put_path(m, &path.relative);
+    return 1;
+}
+static u64 location_api(unsigned id, const u64 *a) {
+    int wide = id == ApiGetCurrentDirectoryW || id == ApiSetCurrentDirectoryW ||
+               id == ApiGetFullPathNameW || id == ApiCreateDirectoryW || id == ApiRemoveDirectoryW;
+    u8 absolute[2 * PathUnits];
+    if (id == ApiGetCurrentDirectoryW || id == ApiGetCurrentDirectoryA)
+        return text_result(absolute, full_path(&process_directory, 0, absolute) * 2, wide, a[1],
+                           a[0], 0);
+    ResolvedPath path;
+    if (!resolve_path(a[0], wide, 0, &path))
+        return 0;
+    if (id == ApiGetFullPathNameW || id == ApiGetFullPathNameA) {
+        unsigned n = full_path(&path.relative, path.trailing, absolute);
+        if (wide && (u32)a[1] < path.required)
+            return path.required;
+        u32 len = wide ? n : ansi_bytes(absolute, 2 * n, 0);
+        if ((u32)a[1] <= len)
+            return len + 1;
+        if (!a[2])
+            return error(87);
+        u64 part = 0;
+        if (a[3]) {
+            access_at(a[3], 8, W);
+            if (!path.trailing) {
+                unsigned i = n;
+                while (i && decode(absolute + 2 * (i - 1), 2) != '\\')
+                    i--;
+                part = a[2] + (wide ? 2 * i : ansi_bytes(absolute, 2 * i, 0));
+            }
+        }
+        u32 result = text_result(absolute, 2 * n, wide, a[2], a[1], 0);
+        if (a[3])
+            save(a[3], 8, part);
+        return result;
+    }
+    Message m = {0};
+    if (id == ApiSetCurrentDirectoryW || id == ApiSetCurrentDirectoryA)
+        m.op = ChangeFolder;
+    else if (id == ApiCreateDirectoryW || id == ApiCreateDirectoryA) {
+        m.op = CreateFolder;
+        if (!default_security(a[1], &m.inherit))
+            return 0;
+    } else if (id == ApiRemoveDirectoryW || id == ApiRemoveDirectoryA)
+        m.op = RemoveFolder;
+    else
+        fail("directory API", id);
+    put_path(&m, &path.relative);
+    if (!rpc(&m))
+        return 0;
+    if (m.op == ChangeFolder)
+        process_directory = path.relative;
+    return 1;
+}

@@ -20,7 +20,7 @@ invoke() {
 }
 verify_payload() {
     # Inspect the newest slot independently. Exactly one UTF-16 filename
-    # and the unmodified viewer are expected in the flat file table.
+    # and the unmodified viewer are expected in the extended file record.
     local slot=0 start length a b
     a=$(od -An -j8 -N8 -tu8 "$volume")
     b=$(od -An -j131080 -N8 -tu8 "$volume")
@@ -28,9 +28,11 @@ verify_payload() {
     (( $(od -An -j$((slot+24)) -N4 -tu4 "$volume") == 1 ))
     start=$(od -An -j$((slot+32)) -N2 -tu2 "$volume")
     length=$(od -An -j$((slot+34)) -N2 -tu2 "$volume")
-    (( start == 10 && length == $(stat -c%s "$dir/viewer.exe") ))
+    (( start == 10 && (length & 0xc000) == 0x4000 ))
+    length=$((length & 0x3fff))
+    (( length == $(stat -c%s "$dir/viewer.exe") ))
     printf "v\0i\0e\0w\0e\0r\0.\0e\0x\0e\0" | cmp -n 20 -i "$((slot+36)):0" "$volume" -
-    cmp -n "$((length))" -i "$((slot+36+2*start)):0" "$volume" "$dir/viewer.exe"
+    cmp -n "$((length))" -i "$((slot+36+2*start+24)):0" "$volume" "$dir/viewer.exe"
 }
 trial() {
     local arch=$1 dir=tests/installer/$1 wrong=tests/installer/$2/viewer.exe volume=$tmp/$1

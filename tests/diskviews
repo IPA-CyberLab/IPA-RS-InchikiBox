@@ -13,9 +13,13 @@ check_volume() {
         slot=131072
     fi
     name=$(od -An -v -tx1 -j "$((slot+32))" -N20 "$volume" | tr -d ' \n')
-    body=$(od -An -v -tx1 -j "$((slot+52))" -N12 "$volume" | tr -d ' \n')
-    mark=$(od -An -v -tx1 -j "$((slot+52+4092))" -N4 "$volume" | tr -d ' \n')
-    [[ $name == 0800001071510c545c4f6d692e00620069006e00 ]]
+    # Three FILETIME fields precede the page bytes in an extended record.
+    for offset in 52 60 68; do
+        (( $(od -An -tu8 -j "$((slot+offset))" -N8 "$volume") > 0 ))
+    done
+    body=$(od -An -v -tx1 -j "$((slot+76))" -N12 "$volume" | tr -d ' \n')
+    mark=$(od -An -v -tx1 -j "$((slot+76+4092))" -N4 "$volume" | tr -d ' \n')
+    [[ $name == 0800005071510c545c4f6d692e00620069006e00 ]]
     [[ $body == "0${visit}000000715108545c4f6d69" && $mark == "0${visit}dec050" ]]
 }
 run_pair() {

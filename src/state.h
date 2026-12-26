@@ -71,6 +71,14 @@ static u32 state_crc(const u8 *p, unsigned n) {
     return ~crc;
 }
 #include "regstate.h"
+// Original records stored the byte count in the low 13 bits. Extended
+// records include three FILETIMEs after the path. A directory has no data.
+enum { StoredTimes = 0x4000, StoredDirectory = 0x8000 };
+_Static_assert(PrefixBytes + FileCount * (28 + 2 * NameUnits + FileBytes) +
+                       KeyLimit * (4 + 2 * NameUnits) +
+                       ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
+                   SlotBytes,
+               "complete private volume fits in either state slot");
 static void state_save(void) {
     if (state_fd < 0 || !state_dirty)
         return;
@@ -90,15 +98,17 @@ static void state_save(void) {
         unsigned n = 0;
         while (n < NameUnits && f->name.ch[n])
             n++;
-        if (!n || n == NameUnits || f->length > FileBytes ||
-            4 + n * 2 + f->length > SlotBytes - used)
+        if (!n || n == NameUnits || f->length > FileBytes || (f->directory && f->length) ||
+            28 + n * 2 + f->length > SlotBytes - used)
             fail("state file size", i);
         encode(p + used, 2, n);
-        encode(p + used + 2, 2, f->length);
+        encode(p + used + 2, 2, f->length | StoredTimes | (f->directory ? StoredDirectory : 0));
         used += 4;
         for (unsigned j = 0; j < n; j++)
             encode(p + used + 2 * j, 2, f->name.ch[j]);
         used += 2 * n;
+        disk_times(p + used, f);
+        used += 24;
         memcpy(p + used, f->bytes, f->length);
         used += f->length;
     }
@@ -159,23 +169,35 @@ static void state_load(void) {
     for (unsigned i = 0; i < file_count; i++) {
         if (used - pos < 4)
             fail("short state file record", i);
-        unsigned n = decode(p + pos, 2) * 2, length = decode(p + pos + 2, 2);
+        unsigned n = decode(p + pos, 2) * 2, flags = decode(p + pos + 2, 2);
+        unsigned length = flags & 0x3fff, extra = (flags & StoredTimes) ? 24 : 0;
         pos += 4;
-        if (n >= NameUnits * 2 || length > FileBytes || n + length > used - pos)
+        if (n >= NameUnits * 2 || length > FileBytes || n + length + extra > used - pos ||
+            ((flags & StoredDirectory) && (length || !extra)))
             fail("invalid state record length", i);
-        Message name = {.n = n};
-        memcpy(name.data, p + pos, n);
         MemoryFile *f = &files[i];
-        if (!parse_name(&f->name, &name, 1))
+        if (!disk_name(&f->name, p + pos, n, 0))
             fail("invalid state name", i);
         for (unsigned j = 0; j < i; j++)
-            if (same_name(&files[j].name, &f->name))
+            if (same_disk_name(&files[j].name, &f->name))
                 fail("duplicate state name", i);
         pos += n;
+        f->directory = !!(flags & StoredDirectory);
+        if (extra) {
+            f->created = decode(p + pos, 8);
+            f->accessed = decode(p + pos + 8, 8);
+            f->written = decode(p + pos + 16, 8);
+            if ((f->created | f->accessed | f->written) >> 63)
+                fail("invalid state file time", i);
+            pos += extra;
+        }
         f->length = length;
         memcpy(f->bytes, p + pos, length);
         pos += length;
     }
+    for (unsigned i = 0; i < file_count; i++)
+        if (!disk_parent_exists(&files[i].name))
+            fail("missing state directory", i);
     pos = reg_load(p, pos, used);
     if (pos != used)
         fail("trailing state data", pos);

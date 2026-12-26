@@ -32,12 +32,14 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)) || m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == ReadCaption || m->op == ReceiveWindow || m->op == PipePeek ||
+        reply ? (m->op == ScanFolder || m->op == ReadAttributes || m->op == ReadTimes ||
+                 m->op == ReadCaption || m->op == ReceiveWindow || m->op == PipePeek ||
                  m->op == ReadImage || m->op == NextIrp || m->op == DeviceControl ||
                  m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
                  m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == QueryValue ||
                  m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : (m->op == PublishWindow || m->op == SearchWindow || m->op == RenameWindow ||
+              : ((m->op >= CreateFolder && m->op <= ScanFolder) || m->op == SetTimes ||
+                 m->op == PublishWindow || m->op == SearchWindow || m->op == RenameWindow ||
                  m->op == SendWindow || m->op == PostWindow || m->op == NewPipe ||
                  m->op == AwaitPipe || m->op == DeviceReady || m->op == CompleteIrp ||
                  m->op == DeviceControl || m->op == Launch || m->op == Output ||
@@ -242,6 +244,12 @@ static void complete_notification(unsigned target) {
     }
     notification.source = notification.target = notification.issued = 0;
 }
+static u64 utc_filetime(void) {
+    long utc[2];
+    if (call(Clock, 0, utc, 0) || utc[0] < -11644473600l)
+        fail("UTC clock", 0);
+    return ((u64)utc[0] + 11644473600ul) * 10000000ul + utc[1] / 100;
+}
 static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
@@ -271,6 +279,9 @@ static void handle_request(unsigned i) {
     }
     if (m->op == AcquireView)
         return;
+    if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
+        m->op == CopyDisk || m->op == CreateSection || (m->op == FinishView && m->n))
+        disk_now = utc_filetime();
     if (m->op == FinishView) {
         if (!finish_view(i, m))
             fail("invalid mapped store", i);
@@ -291,10 +302,9 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == FileTimeNow) {
-        long utc[2];
-        if (m->n || call(Clock, 0, utc, 0) || utc[0] < -11644473600l)
+        if (m->n)
             fail("UTC clock", i);
-        m->value = ((u64)utc[0] + 11644473600ul) * 10000000ul + utc[1] / 100;
+        m->value = utc_filetime();
         respond(c);
         return;
     }
@@ -364,7 +374,7 @@ static void handle_request(unsigned i) {
         object_request(i, m);
         if (((m->op == CloseObject || m->op == FlushDisk) && m->value) ||
             (m->op == FlushSection && m->value && m->c) ||
-            ((m->op >= DeleteDisk && m->op <= CopyDisk) && m->value) ||
+            (((m->op >= DeleteDisk && m->op <= RemoveFolder) || m->op == SetTimes) && m->value) ||
             ((m->op == CloseKey || m->op == FlushKey) && !m->value))
             state_save();
         respond(c);

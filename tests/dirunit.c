@@ -1,0 +1,128 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/broker.h"
+static _Noreturn void fail(const char *what, u64 n) {
+    say(what);
+    hex(n);
+    quit(254);
+}
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+static Message at(unsigned owner, unsigned op, const u16 *path) {
+    Message m = {.op = op, .a = 3, .b = 7, .c = 2};
+    while (*path) {
+        encode(m.data + m.n, 2, *path++);
+        m.n += 2;
+    }
+    object_request(owner, &m);
+    return m;
+}
+static void directory_cases(void) {
+    disk_now = 123456789;
+    const u16 *bad[] = {u"..\\other", u"C:\\host",      u"sub\\..\\other", u"sub\\.",
+                        u"sub\\\\a",  u"\\share",       u"sub\\a/b",       u".\\file",
+                        u"nul.txt",   u"sub\\PRN .txt", u"COM1",           u"x:y",
+                        u"pat*"};
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; i++) {
+        CHECK(at(0, OpenDisk, bad[i]).error == 123);
+        CHECK(at(1, CreateFolder, bad[i]).error == 123);
+    }
+    CHECK(!file_count && !opens[0] && !opens[1]);
+    CHECK(at(0, OpenDisk, u"sub\\test").error == 3);
+    CHECK(at(1, CreateFolder, u"Sub").value);
+    CHECK(at(0, ChangeFolder, u"SUB").value);
+    CHECK(at(1, RemoveFolder, u"sub").error == 32);
+    release_all(0);
+    CHECK(at(1, RemoveFolder, u"sub").value);
+    CHECK(at(0, CreateFolder, u"日本語").value);
+    CHECK(at(0, CreateFolder, u"日本語\\書類").value);
+    CHECK(at(1, RemoveFolder, u"日本語").error == 145);
+    CHECK(at(1, CreateFolder, u"日本語\\書類").error == 183);
+    CHECK(at(1, OpenDisk, u"日本語\\書類").error == 5);
+    CHECK(at(0, OpenDisk, u"日本語\\書類\\Aa.txt").value == FirstFile);
+    CHECK(at(0, CreateFolder, u"日本語\\書類\\aa.TXT").error == 183);
+    CHECK(at(1, OpenDisk, u"日本語\\書類\\aa.txt\\not-a-dir").error == 3);
+    CHECK(at(1, ScanFolder, u"日本語\\*\\*.txt").error == 123);
+    Message m = at(1, ScanFolder, u"日本語\\書類\\*.*");
+    CHECK(m.value && m.n == DirectoryRow * 3 + 2 + 4 + 12);
+    CHECK(decode(m.data, 4) == 16 && decode(m.data + 2 * DirectoryRow + 6, 4) == 32);
+    CHECK(decode(m.data + 2 * DirectoryRow + 10, 8) == disk_now);
+    CHECK(at(1, ScanFolder, u"日本語\\書類\\??.TXT").n == DirectoryRow + 12);
+    CHECK(at(1, ScanFolder, u"日本語\\書類\\*.xxx").error == 2);
+    m = (Message){.op = ReadTimes, .value = FirstFile, .n = 24};
+    object_request(1, &m);
+    CHECK(!m.value && m.error == 6 && !m.n);
+    m = (Message){.op = SetTimes, .value = FirstFile, .n = 24};
+    encode(m.data, 8, 44);
+    encode(m.data + 8, 8, ~0ul);
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 50 && files[2].created == disk_now);
+    CHECK(!disk_match(u"*.*a?", u"abc") && disk_match(u"*a??*", u"文A字c"));
+}
+// Generate a new private fixture with a valid generation and CRC. The old
+// format had no FILETIME fields. The other cases must fail semantic checks.
+static unsigned add_record(unsigned pos, const u16 *name, u16 flags) {
+    unsigned n = 0;
+    while (name[n])
+        n++;
+    encode(snapshot + pos, 2, n);
+    encode(snapshot + pos + 2, 2, flags);
+    memcpy(snapshot + pos + 4, name, 2 * n);
+    return pos + 4 + 2 * n;
+}
+static void fixture(char kind, const char *path) {
+    state_open(path, 1);
+    memcpy(snapshot, state_magic, 8);
+    state_io(Pwrite, snapshot, SlotBytes, SlotBytes);
+    unsigned count = 1, pos = PrefixBytes;
+    switch (kind) {
+    case 'v':
+        pos = add_record(pos, u"訪問.bin", 1);
+        snapshot[pos++] = 17;
+        break;
+    case 'p':
+        pos = add_record(pos, u"missing\\file", 0);
+        break;
+    case 'j':
+        pos = add_record(pos, u"..\\x", 0);
+        break;
+    case 'd':
+        pos = add_record(pos, u"A", 0);
+        pos = add_record(pos, u"a", 0);
+        count++;
+        break;
+    case 't':
+        pos = add_record(pos, u"A", StoredTimes);
+        encode(snapshot + pos + 8, 8, ~0ul);
+        pos += 24;
+        break;
+    case 'n':
+        pos = add_record(pos, u"A", StoredDirectory | StoredTimes | 1);
+        pos += 25;
+        break;
+    case 's':
+        pos = add_record(pos, u"A", StoredTimes);
+        pos += 23;
+        break;
+    default:
+        quit(2);
+    }
+    encode(snapshot + 8, 8, 1);
+    encode(snapshot + 16, 4, pos);
+    encode(snapshot + 24, 4, count);
+    encode(snapshot + 20, 4, state_crc(snapshot, pos));
+    state_io(Pwrite, snapshot, pos, 0);
+    state_sync();
+}
+void boot(long *args) {
+    if (args[0] == 1)
+        directory_cases();
+    else if (args[0] == 3)
+        fixture(*(char *)args[2], (const char *)args[3]);
+    else
+        quit(2);
+    quit(0);
+}

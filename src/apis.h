@@ -23,6 +23,8 @@ enum {
     ClockCall,
     CalendarCall,
     DiskCall,
+    LocationCall,
+    FindCall,
     PipeCall,
     SectionCall,
     ProcessCall,

@@ -104,6 +104,10 @@ foreach ($opt in '0','z','env0','env1','env2','file','volume','storage','pathsiz
                         $raw = $memory.ToArray()
                         $report = (0..15 | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join " "
                         Write-Host "$guest $opt $hash visit=$visit record=[$report]"
+                        $expected = if ($opt -eq "pathsize") { "23 15 7 1 1 23 23 23 15 16 1 0 4 1 12 9" }
+                            elseif ($visit -eq 1) { "1 23 7 3 183 2 32 4 7 16 3 18 2 145 16 0" }
+                            else { "2 23 7 0 0 0 32 4 7 16 3 18 2 145 16 3" }
+                        if ($report -ne $expected) { throw "$opt visit=$visit directory or path length mismatch" }
                     } finally {
                         $p.Dispose()
                         $memory.Dispose()

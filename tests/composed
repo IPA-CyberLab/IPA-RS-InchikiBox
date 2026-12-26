@@ -42,5 +42,6 @@ for left in x86_64 aarch64; do
     exec 6<&- 7>&-
     grep -Fq 'missing IBF1 glyph' "$tmp/errors"
     # The second slot contains the only saved file, 手帳.txt.
-    [[ $(od -An -tx1 -N8 -j$((131072+48)) "$tmp/state" | tr -d ' \n') == 00e051002100e565 ]]
+    (( ($(od -An -tu2 -j$((131072+34)) -N2 "$tmp/state") & 0xc000) == 0x4000 ))
+    [[ $(od -An -tx1 -N8 -j$((131072+48+24)) "$tmp/state" | tr -d ' \n') == 00e051002100e565 ]]
 done

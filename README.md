@@ -216,3 +216,7 @@ build/inchiki tests/modules/aarch64/{visits.exe,relay.dll,ibhelper.dll}
 ### 数値演算とプロセス環境の試験
 
 `tools/host` の後に `tests/reals` を実行すると、スカラー・ベクトル演算、スレッドと例外による丸め設定の変化を Windows の両 ISA の補助観測値と比較します。`tests/varmatrix` は x64 と ARM64 の親子を全 4 組で起動し、環境変数の継承、UTF-16 と ANSI の明示指定を検査します。Linux 側の環境変数はゲストに渡しません。
+
+### 日本語のフォルダーと保存形式
+
+`tools/host && tools/unit && tests/dirwalk` で、フォルダーの作成、コピーと移動、検索、時刻の設定、別の PE からの読み直し、削除を確認できます。ファイルとフォルダーを合わせて 16 件、ファイルごとに 4 KiB が上限です。**時刻を保存したボリュームは旧実装で読めません。** [形式と互換範囲](docs/design.md#作業ディレクトリファイル列挙時刻) を参照してください。

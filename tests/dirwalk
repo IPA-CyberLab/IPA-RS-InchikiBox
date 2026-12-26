@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for group in pathsize folders locations volume; do
+    (cd "tests/$group" && sha256sum -c SHA256SUMS)
+done
+check_record() {
+    local expected=$1
+    shift
+    timeout 7 build/inchiki "$@" >"$tmp/out"
+    [[ $(stat -c%s "$tmp/out") == 64 ]]
+    local fields
+    fields=$(od -An -v -tu4 "$tmp/out" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+    echo "$* record=[$fields]"
+    [[ $fields == "$expected" ]]
+}
+for first in x86_64 aarch64; do
+    check_record '23 15 7 1 1 23 23 23 15 16 1 0 4 1 12 9' "tests/pathsize/$first.exe"
+    status=0
+    timeout 7 build/inchiki "tests/folders/$first.exe" >"$tmp/out" || status=$?
+    [[ $status == 2 && ! -s $tmp/out ]]
+    for second in x86_64 aarch64; do
+        volume=$tmp/$first-$second
+        build/inchiki --create-state "$volume"
+        check_record '1 23 7 3 183 2 32 4 7 16 3 18 2 145 16 0' --state "$volume" "tests/locations/$first.exe"
+        check_record '2 23 7 0 0 0 32 4 7 16 3 18 2 145 16 3' --state "$volume" "tests/locations/$second.exe"
+        check_record '1 23 7 3 183 2 32 4 7 16 3 18 2 145 16 0' --state "$volume" "tests/locations/$first.exe"
+    done
+done
+build/dirunit v "$tmp/legacy"
+for visit in 'x86_64 18' 'aarch64 19'; do
+    read -r arch count <<<"$visit"
+    build/inchiki --state "$tmp/legacy" "tests/volume/$arch.exe" >"$tmp/out"
+    [[ $(stat -c%s "$tmp/out") == 1 && $(od -An -tu1 "$tmp/out" | tr -d ' ') == "$count" ]]
+done
+for bad in p j d t n s; do
+    case $bad in
+        p) expected='missing state directory';;
+        j) expected='invalid state name';;
+        d) expected='duplicate state name';;
+        t) expected='invalid state file time';;
+        n|s) expected='invalid state record length';;
+    esac
+    build/dirunit "$bad" "$tmp/$bad"
+    status=0
+    timeout 7 build/inchiki --state "$tmp/$bad" tests/volume/x86_64.exe >"$tmp/out" 2>"$tmp/err" || status=$?
+    [[ $status == 255 && ! -s $tmp/out ]]
+    grep -F "$expected" "$tmp/err"
+done

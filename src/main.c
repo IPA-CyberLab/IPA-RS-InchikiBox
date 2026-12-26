@@ -159,7 +159,10 @@ void boot(long *args) {
     // Some hosts eagerly populate the ELF's zero-fill segment. Keep these
     // large, optional arenas in untouched private anonymous pages instead.
     pool = reserve(HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE);
-    system_bytes = reserve(SystemSpan * SystemLimit + LoaderSpan);
+    // Append inactive directory cursors to the existing lazy reservation.
+    unsigned system_size = SystemSpan * SystemLimit + LoaderSpan;
+    system_bytes = reserve(system_size + SearchLimit * sizeof *searches);
+    searches = (SearchCursor *)(system_bytes + system_size);
     build_system_image = populate_system;
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;

@@ -120,6 +120,12 @@ static void gateway(void) {
     case SectionCall:
         reg[0] = section_api(id, a);
         break;
+    case LocationCall:
+        reg[0] = location_api(id, a);
+        break;
+    case FindCall:
+        reg[0] = find_api(id, a);
+        break;
     case DiskCall:
         reg[0] = disk_api(id, a);
         break;
@@ -174,8 +180,8 @@ static void gateway(void) {
         reg[0] = registry_api(id, a);
         break;
     case StreamCall:
-        if (id == ApiCreateFileW)
-            reg[0] = create_file(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+        if (id == ApiCreateFileW || id == ApiCreateFileA)
+            reg[0] = create_file(id == ApiCreateFileW, a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
         else {
             u64 result = invoke(id, a[0], a[1], a[2], a[3], a[4]);
             if (threads[running].state == Blocked)
