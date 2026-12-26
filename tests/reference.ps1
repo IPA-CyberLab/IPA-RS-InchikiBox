@@ -9,11 +9,15 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
-foreach ($opt in '0','z') {
+foreach ($opt in '0','z','file') {
+    $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    $path = (Resolve-Path "tests/pe/$name").Path
+    if ($opt -eq "file") { $folder = "tests/file"
+        $name = "$guest.exe"
+    }
+    $path = (Resolve-Path "$folder/$name").Path
     $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ((Get-Content tests/pe/SHA256SUMS) -cnotcontains "$hash  $name") { throw $name }
+    if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$hash  $name") { throw $name }
     $rules = @()
     try {
         foreach ($direction in 'Outbound','Inbound') {
@@ -21,6 +25,20 @@ foreach ($opt in '0','z') {
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'file') {
+            $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-')
+            try {
+                $p = Start-Process -FilePath $path -WorkingDirectory $dir.FullName -NoNewWindow -PassThru
+                if (!$p.WaitForExit(5000)) { $p.Kill(); throw 'timeout' }
+                if ($p.ExitCode -ne 0) { throw "file probe step $($p.ExitCode)" }
+                $data = [IO.File]::ReadAllBytes((Join-Path $dir.FullName 'data.bin'))
+                if ([Convert]::ToHexString($data) -ne '13120C15') { throw 'file data' }
+                Write-Host "$commit $guest file-sharing $hash exit=0"
+            } finally {
+                $dir.Delete($true)
+            }
+            continue
         }
         foreach ($hex in Get-Content tests/vectors.hex) {
             $bytes = [Convert]::FromHexString($hex)

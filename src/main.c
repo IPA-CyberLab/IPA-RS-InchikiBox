@@ -2,6 +2,7 @@
 #include "broker.h"
 #include "memory.h"
 #include "nt.h"
+#include "files.h"
 #include "pe.h"
 #include "flags.h"
 #include "arm.h"

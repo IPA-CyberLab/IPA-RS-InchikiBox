@@ -49,3 +49,11 @@ for arch in aarch64 x86_64; do
     [[ $rc == 255 ]]
     grep -q 'unsupported DLL' "$tmp/error"
 done
+(cd tests/file && sha256sum -c SHA256SUMS)
+# A host file of the same name cannot be opened or modified by this API.
+printf sentinel >"$tmp/data.bin"
+root=$PWD
+for arch in x86_64 aarch64; do
+    (cd "$tmp" && "$root/build/inchiki" "$root/tests/file/$arch.exe")
+    printf sentinel | cmp - "$tmp/data.bin"
+done

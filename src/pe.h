@@ -27,8 +27,8 @@ static int matches(u64 at, const char *s, int fold) {
             return 1;
     }
 }
-static const char *names[] = {"GetStdHandle", "ReadFile",     "WriteFile",   "ExitProcess",
-                              "CloseHandle",  "GetLastError", "SetLastError"};
+static const char *names[] = {"GetStdHandle", "ReadFile",     "WriteFile",    "ExitProcess",
+                              "CloseHandle",  "GetLastError", "SetLastError", "CreateFileW"};
 enum { ApiCount = sizeof names / sizeof *names };
 static unsigned imports;
 static char dll_name[128], symbols[64][128];

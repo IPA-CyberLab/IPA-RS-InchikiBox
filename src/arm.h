@@ -64,10 +64,21 @@ static void step_arm(void) {
         save(addr, 8, zr(d));
         reg[n] = addr;
         return;
-    } else if ((op & 0xffc00000) == 0xa9000000) {
-        u64 addr = reg[n] + 8 * sext(op >> 15, 7);
-        save(addr, 8, zr(d));
-        save(addr + 8, 8, zr(t));
+    } else if ((op & 0x7f800000) == 0x29000000) {
+        u64 addr = reg[n] + w * sext(op >> 15, 7);
+        if (op & (1 << 22)) {
+            if (d == t)
+                fail("A64 pair register overlap", op);
+            u64 lo = load(addr, w), hi = load(addr + w, w);
+            if (d != 31)
+                reg[d] = lo;
+            if (t != 31)
+                reg[t] = hi;
+        } else {
+            access_at(addr, 2 * w, W);
+            save(addr, w, zr(d));
+            save(addr + w, w, zr(t));
+        }
         return;
     } else if ((op & 0x1f800000) == 0x11000000 || (op & 0x1fe0fc00) == 0x0b000000 ||
                (op & 0x9fe0fc00) == 0x8b204000) {

@@ -40,6 +40,15 @@ void boot(void) {
     encode(exe.bytes, 4, 0xf81f0ffe); // str x30,[sp,#-16]!
     step_arm();
     CHECK(reg[31] == STACK + StackSize - 16 && load(reg[31], 8) == reg[30]);
+    pc = exe.va;
+    reg[8] = 0xdeadbeefUL;
+    encode(exe.bytes, 4, 0x290123ff); // stp wzr,w8,[sp,#8]
+    step_arm();
+    CHECK(load(reg[31] + 8, 8) == 0xdeadbeef00000000ul);
+    pc = exe.va;
+    encode(exe.bytes, 4, 0x294127e8); // ldp w8,w9,[sp,#8]
+    step_arm();
+    CHECK(!reg[8] && reg[9] == 0xdeadbeef);
     CHECK(arithmetic(0, 1, 4, 1, 1) == 0xffffffff && !carry && negative);
     CHECK(arithmetic(0x7fffffff, 1, 4, 0, 1) == 0x80000000 && overflow);
     arm = 0;

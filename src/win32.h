@@ -1,5 +1,10 @@
 // Session-local pseudo handles. The broker never receives these values.
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
+    OpenFile *f = find_file(handle);
+    if (api == 4 && f) {
+        f->file = 0;
+        return 1;
+    }
     if (api == 4)
         return close_handle(handle);
     if (api == 5)
@@ -25,6 +30,8 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
         fail("missing byte count", api);
     save(count, 4, 0);
     int reading = api == 1;
+    if (f)
+        return file_io(f, reading, buf, n, count);
     if (!check_stream(handle, reading))
         return 0;
     if (!n)
@@ -54,7 +61,8 @@ static void gateway(void) {
     if (arm) {
         if (reg[31] & 15)
             fail("ARM64 SP alignment", reg[31]);
-        reg[0] = invoke(id, reg[0], reg[1], reg[2], reg[3], reg[4]);
+        reg[0] = id == 7 ? create_file(reg[0], reg[1], reg[2], reg[3], reg[4], reg[5], reg[6])
+                         : invoke(id, reg[0], reg[1], reg[2], reg[3], reg[4]);
         pc = reg[30];
     } else {
         u64 sp = reg[4];
@@ -62,7 +70,9 @@ static void gateway(void) {
             fail("x64 RSP alignment", sp);
         access_at(sp, 40, R);
         u64 fifth = (id == 1 || id == 2) ? load(sp + 40, 8) : 0;
-        reg[0] = invoke(id, reg[1], reg[2], reg[8], reg[9], fifth);
+        reg[0] = id == 7 ? create_file(reg[1], reg[2], reg[8], reg[9], load(sp + 40, 4),
+                                       load(sp + 48, 4), load(sp + 56, 8))
+                         : invoke(id, reg[1], reg[2], reg[8], reg[9], fifth);
         pc = load(sp, 8);
         reg[4] += 8;
     }

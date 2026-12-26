@@ -1,4 +1,4 @@
-// Only three standard objects exist for now. Slots outlive CloseHandle and
+// Three standard stream objects. Slots outlive CloseHandle and
 // are never recycled. Last error belongs to the single guest thread.
 enum { InvalidHandle = 6, AccessDenied = 5, BrokenPipe = 109 };
 typedef struct {
