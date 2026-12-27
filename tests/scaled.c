@@ -9,6 +9,7 @@ static _Noreturn void fail(const char *why, u64 value) {
 #include "../src/memory.h"
 #include "../src/nt.h"
 #include "../src/apis.h"
+#include "../src/nls.h"
 #include "../src/virtual.h"
 #include "../src/surface.h"
 #define CHECK(x)                                                                                   \
