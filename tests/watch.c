@@ -1,0 +1,203 @@
+// Exercise the trusted end of change notifications without the worker's
+// input checks. Both channels deliberately reuse handle and slot numbers.
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/session.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            quit(__LINE__);                                                                        \
+        }                                                                                          \
+    } while (0)
+static Message run(unsigned who, Message m) {
+    object_request(who, &m);
+    return m;
+}
+static void put(Message *m, const u16 *path) {
+    while (*path) {
+        encode(m->data + m->n, 2, *path++);
+        m->n += 2;
+    }
+}
+static Message path(unsigned who, unsigned op, const u16 *file) {
+    Message m = {.op = op};
+    if (op == OpenDisk) {
+        m.a = 1;
+        m.b = 7;
+        m.c = 3 | OverlappedOpen | AcceptDirectory;
+    }
+    put(&m, file);
+    return run(who, m);
+}
+static u32 rename_path(const u16 *old, const u16 *next) {
+    Message m = {.op = MoveDisk};
+    put(&m, old);
+    m.a = m.n;
+    put(&m, next);
+    return run(1, m).error;
+}
+static void close_number(unsigned owner, u32 handle) {
+    CHECK(run(owner, (Message){.op = CloseObject, .value = handle}).value);
+}
+static void add(const u16 *file) {
+    Message m = {.op = OpenDisk, .a = 3, .b = 7, .c = 1};
+    put(&m, file);
+    m = run(1, m);
+    CHECK(!m.error && m.value != ~0ul);
+    close_number(1, m.value);
+    advance_requests();
+}
+static Message request(u32 dir, u32 flags, u32 n) {
+    return (Message){.op = QueueDirectory, .a = 15, .c = flags << WatchShift, .value = dir, .n = n};
+}
+static Message collect(unsigned who) {
+    return run(who, (Message){.op = CollectRequest, .a = 15});
+}
+static void check_one(unsigned who, u32 code, const u16 *text) {
+    Message m = collect(who);
+    CHECK(m.value && !m.b && !m.c && m.n == m.a && m.n >= 12);
+    CHECK(!decode(m.data, 4) && decode(m.data + 4, 4) == code);
+    unsigned n = 0;
+    for (; text[n]; n++)
+        CHECK(decode(m.data + 12 + 2 * n, 2) == text[n]);
+    CHECK(decode(m.data + 8, 4) == 2 * n && m.n == 12 + 2 * n);
+    CHECK(collect(who).error == 87);
+}
+static void test_channel(void) {
+    CHECK(path(1, CreateFolder, u"first").value);
+    CHECK(path(1, CreateFolder, u"appx").value);
+    CHECK(path(1, CreateFolder, u"app").value);
+    u32 a = path(0, OpenDisk, u"app").value;
+    u32 b = path(1, OpenDisk, u"appx").value;
+    CHECK(a == b && a == FirstFile);
+    Message r = request(a, WatchFile, 128);
+    CHECK(run(0, request(a, 0, 10)).error == 87);
+    CHECK(run(0, request(a, WatchFile, FileBytes + 1)).error == 87);
+    CHECK(run(0, request(a, 256, 12)).error == 50);
+    r.completion_event = a;
+    CHECK(run(0, r).error == 6 && !watched);
+    r.completion_event = 0;
+    CHECK(run(0, r).error == 997 && run(0, r).error == 87);
+    CHECK(run(1, r).error == 997);
+    CHECK(path(1, RemoveFolder, u"first").value);
+    CHECK(lookup(0, a)->file == files);
+    CHECK(path(1, CreateFolder, u"app\\inside").value);
+    add(u"app\\inside\\a");
+    CHECK(!pipe_notice(0) && !pipe_notice(1));
+    add(u"appx\\春");
+    CHECK(!pipe_notice(0) && pipe_notice(1) == (1u << 15));
+    CHECK(collect(0).error == 87);
+    check_one(1, ActionAdded, u"春");
+    CHECK(!lookup(0, a)->cursor->completed);
+    CHECK(run(1, (Message){.op = CancelRequests, .value = b, .a = 1u << 15, .c = 1}).error == 1168);
+    CHECK(rename_path(u"app", u"app\\inside\\bad") == 5);
+    CHECK(!rename_path(u"app", u"new"));
+    CHECK(!find_disk(&(Name){u"app\\inside\\a"}) && find_disk(&(Name){u"new\\inside\\a"}));
+    add(u"new\\秋");
+    check_one(0, ActionAdded, u"秋");
+    CHECK(lookup(0, a)->cursor->completed);
+    CHECK(path(1, CreateFolder, u"app").value);
+    add(u"app\\other");
+    CHECK(run(0, r).error == 997);
+    advance_requests();
+    CHECK(!pipe_notice(0) && !pipe_notice(1));
+    close_number(0, a);
+    Message m = collect(0);
+    CHECK(m.value && m.b == 0x10b && !m.n);
+    close_number(1, b);
+    CHECK(!watched && !pipe_notice(0) && !pipe_notice(1));
+}
+static void test_overflow(void) {
+    u32 h = path(0, OpenDisk, u"new").value;
+    Message r = request(h, WatchFile | WatchSubtree, 24);
+    CHECK(run(0, r).error == 997);
+    CHECK(!rename_path(u"new\\秋", u"new\\空"));
+    advance_requests();
+    Message m = collect(0);
+    CHECK(m.value && m.b == 0x10c && !m.n && !m.a);
+    CHECK(path(1, DeleteDisk, u"new\\空").value);
+    CHECK(run(0, r).error == 997);
+    advance_requests();
+    check_one(0, ActionRemoved, u"空");
+    add(u"new\\inside\\冬");
+    r.n = 128;
+    CHECK(run(0, r).error == 997);
+    advance_requests();
+    m = collect(0);
+    CHECK(m.value && m.b == 0x10c && !m.n);
+    // Last close releases the original capacity, including buffered data.
+    close_number(0, h);
+    r.value = path(0, OpenDisk, u"new").value;
+    CHECK(run(0, r).error == 997);
+    CHECK(path(1, DeleteDisk, u"new\\inside\\冬").value);
+    advance_requests();
+    check_one(0, ActionRemoved, u"inside\\冬");
+    close_number(0, r.value);
+}
+static void test_signal(void) {
+    u32 a = path(0, OpenDisk, u"new").value;
+    u32 b = path(1, OpenDisk, u"app").value;
+    Message arm = {.op = ArmChange, .value = a, .a = WatchFile};
+    Message next = {.op = RepeatChange, .value = a};
+    CHECK(run(0, next).error == 6);
+    Handle *h = lookup(0, a);
+    u32 rights = h->granted;
+    h->granted &= ~1u;
+    CHECK(run(0, arm).error == 5 && !watched);
+    h->granted = rights;
+    arm.n = 1;
+    CHECK(run(0, arm).error == 87 && !watched);
+    arm.n = 0;
+    Message peer = {.op = RepeatChange, .value = b};
+    CHECK(run(0, arm).value);
+    CHECK(run(1, (Message){.op = ArmChange, .value = b, .a = WatchFile}).value);
+    CHECK(run(0, arm).error == 50);
+    CHECK(run(0, request(a, WatchFile, 16)).error == 50);
+    CHECK(!h->cursor->completed && !lookup(1, b)->cursor->completed);
+    CHECK(run(0, next).error == 87);
+    add(u"new\\通知");
+    CHECK(h->cursor->completed && !lookup(1, b)->cursor->completed);
+    CHECK(run(1, peer).error == 87 && h->cursor->completed);
+    add(u"new\\次");
+    add(u"new\\さらに");
+    next.b = 1;
+    CHECK(run(0, next).error == 87 && h->cursor->completed);
+    next.b = 0;
+    CHECK(run(0, next).value && h->cursor->completed);
+    CHECK(run(0, next).value && !h->cursor->completed);
+    close_number(0, a);
+    CHECK(run(0, next).error == 6);
+    add(u"app\\後");
+    CHECK(lookup(1, b)->cursor->completed);
+    close_number(1, b);
+    CHECK(!watched);
+}
+static void test_capacity(void) {
+    u32 handles[WatchSlots + 1];
+    for (unsigned i = 0; i <= WatchSlots; i++) {
+        handles[i] = path(0, OpenDisk, u"new").value;
+        Message r = request(handles[i], WatchFile, 128);
+        Message m = run(0, r);
+        if (i == WatchSlots) {
+            CHECK(!m.value && m.error == 8);
+            break;
+        }
+        CHECK(m.error == 997);
+        CHECK(run(0, (Message){.op = CancelRequests, .value = handles[i], .a = 1u << 15, .c = 1})
+                  .value);
+        CHECK(collect(0).b == 0xc0000120u);
+    }
+    close_number(0, handles[0]);
+    CHECK(run(0, request(handles[WatchSlots], WatchFile, 128)).error == 997);
+    release_all(0);
+    CHECK(!watched && !pipe_notice(0) && !pipe_store->active[0]);
+}
+void boot(void) {
+    static PipeStore store;
+    pipe_store = &store;
+    test_channel();
+    test_overflow();
+    test_signal();
+    test_capacity();
+    quit(0);
+}

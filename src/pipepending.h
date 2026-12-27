@@ -17,6 +17,10 @@ static u32 pipe_status(u32 e) {
         return 0xc00000b2u;
     case 536:
         return 0xc00000b3u;
+    case WatchClosed:
+        return 0x10b; // STATUS_NOTIFY_CLEANUP
+    case WatchRescan:
+        return 0x10c; // STATUS_NOTIFY_ENUM_DIR
     case 995:
         return 0xc0000120u;
     default:
@@ -82,7 +86,8 @@ static void end_request(unsigned owner, unsigned index, u32 err) {
     pipe_store->active[owner] &= ~(1u << index);
     pipe_store->ready[owner] |= 1u << index;
 }
-static int cancel_selected(unsigned owner, unsigned mask, const FileCursor *end, unsigned thread) {
+static int cancel_selected(unsigned owner, unsigned mask, const FileCursor *end, unsigned thread,
+                           int closing) {
     mask &= pipe_store->active[owner];
     int cancelled = 0;
     while (mask) {
@@ -91,7 +96,8 @@ static int cancel_selected(unsigned owner, unsigned mask, const FileCursor *end,
         PendingPipe *r = &pipe_store->pending[owner][i];
         mask &= ~(1u << i);
         if ((!end || end == r->endpoint) && (thread == ThreadLimit || thread == r->thread)) {
-            end_request(owner, i, 995);
+            end_request(owner, i,
+                        closing && r->wait.operation.op == QueueDirectory ? WatchClosed : 995);
             cancelled = 1;
         }
     }
@@ -99,11 +105,11 @@ static int cancel_selected(unsigned owner, unsigned mask, const FileCursor *end,
 }
 static void cancel_endpoint(FileCursor *end) {
     for (unsigned p = 0; p < Clients; p++)
-        cancel_selected(p, ~0u, end, ThreadLimit);
+        cancel_selected(p, ~0u, end, ThreadLimit, 1);
 }
 static void pending_retire(unsigned owner, unsigned slot) {
     if (pipe_store)
-        cancel_selected(owner, ~0u, 0, slot);
+        cancel_selected(owner, ~0u, 0, slot, 0);
 }
 static u32 cancel_requests(unsigned owner, Message *m) {
     if (m->n || m->a >> RequestLimit || m->b >= ThreadLimit || m->c > 1)
@@ -111,8 +117,8 @@ static u32 cancel_requests(unsigned owner, Message *m) {
     Handle *h = lookup(owner, m->value);
     if (!h || (!h->pipe && !h->file))
         return 6;
-    int cancelled = pipe_store && h->pipe && h->cursor &&
-                    cancel_selected(owner, m->a, h->cursor, m->c ? ThreadLimit : m->b);
+    int cancelled = pipe_store && h->cursor &&
+                    cancel_selected(owner, m->a, h->cursor, m->c ? ThreadLimit : m->b, 0);
     if (m->c && !cancelled)
         return 1168;
     m->value = 1;
@@ -124,7 +130,7 @@ static void pipe_result(Message *m, PendingPipe *r) {
     m->b = r->status;
     m->c = r->queued_status;
     m->value = 1;
-    m->n = op->op == ReadDisk ? op->n : 0;
+    m->n = op->op == ReadDisk || op->op == QueueDirectory ? op->n : 0;
     if (m->n)
         memcpy(m->data, op->data, m->n);
 }
@@ -167,7 +173,15 @@ static u32 pending_request(unsigned owner, Message *m) {
     if ((pipe_store->ready[owner] | pipe_store->active[owner] | pipe_store->held[owner]) & bit)
         return 87;
     int native = !!(m->c & PipeNative);
-    u32 mode = m->c & ~PipeNative;
+    int directory = m->op == QueueDirectory;
+    u32 watch = directory ? m->c >> WatchShift : 0;
+    int blocking = directory && (m->c & WatchBlocking);
+    u32 mode = (m->c & ~PipeNative) & ~(watch << WatchShift);
+    if (blocking) {
+        if (mode != WatchBlocking || m->completion_event)
+            return 87;
+        mode = 0;
+    }
     if (m->n > FileBytes || (m->op == QueuePipeConnect && (m->n || native)) ||
         m->b >= ThreadLimit || (terminated[owner] & (1u << m->b)) ||
         (mode && mode != DiskWithRoutine && mode != DiskWithContext) ||
@@ -175,11 +189,13 @@ static u32 pending_request(unsigned owner, Message *m) {
          ((!native && m->completion_event) || m->op == QueuePipeConnect)))
         return 87;
     Handle *h = lookup(owner, m->value);
-    if (!h || !h->pipe)
+    if (!h || (directory ? !h->file : !h->pipe))
         return 6;
+    if (directory && native)
+        return 50;
     if (h->pipe == &pipe_store->tombstone)
         return 233;
-    if (!h->cursor || !h->cursor->overlapped)
+    if (!h->cursor || (!!h->cursor->overlapped == !!blocking))
         return 50;
     FileCursor *end = h->cursor;
     if (end->port && (end->port->owner != owner || mode == DiskWithRoutine))
@@ -197,7 +213,8 @@ static u32 pending_request(unsigned owner, Message *m) {
         event = e->sync;
     }
     Message *op = &r->wait.operation;
-    *op = (Message){.op = m->op == QueuePipeRead    ? ReadDisk
+    *op = (Message){.op = directory                 ? QueueDirectory
+                          : m->op == QueuePipeRead  ? ReadDisk
                           : m->op == QueuePipeWrite ? WriteDisk
                                                     : ListenPipe,
                     .value = m->value,
@@ -206,11 +223,21 @@ static u32 pending_request(unsigned owner, Message *m) {
                     .io_context = port ? m->io_context : 0};
     if (op->op == WriteDisk)
         memcpy(op->data, m->data, m->n);
-    r->wait.serial = h->pipe->serial;
-    u32 ms = 0;
-    u32 status = op->op == WriteDisk && prior_write(owner, end, ~0ul)
+    u32 status;
+    if (directory) {
+        status = watch_begin(h, m->n, watch, 0);
+        if (status)
+            return status;
+        // Even a buffered change goes through ordered completion. The
+        // worker publishes the status block before waking event waiters.
+        status = PipeDeferred;
+    } else {
+        r->wait.serial = h->pipe->serial;
+        u32 ms = 0;
+        status = op->op == WriteDisk && prior_write(owner, end, ~0ul)
                      ? PipeDeferred
                      : pipe_step(owner, op, &ms, 0);
+    }
     if (status && status != PipeDeferred)
         return status;
     r->endpoint = end;
@@ -238,6 +265,8 @@ static u32 pending_request(unsigned owner, Message *m) {
 // redirect a request to a new connection, even at the same numeric index.
 static u32 retry_request(unsigned owner, PendingPipe *r) {
     Message *op = &r->wait.operation;
+    if (op->op == QueueDirectory)
+        return watch_collect(r->endpoint, op);
     if (op->op == WriteDisk && prior_write(owner, r->endpoint, r->order))
         return PipeDeferred;
     for (unsigned i = 0; i < opens[owner]; i++) {

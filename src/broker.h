@@ -34,7 +34,7 @@ static int packet(int op, int fd, Message *m, int reply) {
         return 0;
     if (!reply &&
         (m->op == ReadAtDisk || m->op == WriteAtDisk || long_transfer(m->op) ||
-         (m->op >= QueuePipeRead && m->op <= QueuePipeConnect)) &&
+         (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
     if (long_transfer(m->op) || m->op == ReadImage) {
@@ -47,14 +47,15 @@ static int packet(int op, int fd, Message *m, int reply) {
         reply
             ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
-               m->op == PipePeek || m->op == QueuePipeRead || m->op == CollectRequest ||
-               m->op == ReadPort || m->op == NextIrp || m->op == DeviceControl ||
-               m->op == NativeDevice || m->op == CommandLine || m->op == AcquireView ||
-               m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
-               m->op == ReadAtDisk || m->op == QueryValue || m->op == ReadValueInfo ||
-               m->op == IndexValue || m->op == ReadKeyInfo || m->op == IndexKey ||
-               m->op == FileDetails || m->op == PathDetails || m->op == VolumeInfo ||
-               m->op == QueryDirectory || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+               m->op == PipePeek || m->op == QueuePipeRead || m->op == QueueDirectory ||
+               m->op == CollectRequest || m->op == ReadPort || m->op == NextIrp ||
+               m->op == DeviceControl || m->op == NativeDevice || m->op == CommandLine ||
+               m->op == AcquireView || m->op == WaitBatch || m->op == Input || m->op == ReadDisk ||
+               m->op == ClipRead || m->op == ReadAtDisk || m->op == QueryValue ||
+               m->op == ReadValueInfo || m->op == IndexValue || m->op == ReadKeyInfo ||
+               m->op == IndexKey || m->op == FileDetails || m->op == PathDetails ||
+               m->op == VolumeInfo || m->op == QueryDirectory || m->op == ScQuery ||
+               m->op == ScControl || m->op == ScName)
             : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                m->op == SearchWindow || m->op == ChangeDetails || m->op == SetDiskAttributes ||

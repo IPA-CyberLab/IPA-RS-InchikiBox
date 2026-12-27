@@ -44,6 +44,10 @@ static u32 handle_times(unsigned owner, Message *m) {
         if (values[i] >> 63)
             return 87;
     }
+    u32 changed = (values[0] && values[0] != f->created ? WatchCreated : 0) |
+                  (values[1] && values[1] != f->accessed ? WatchAccess : 0) |
+                  (values[2] && values[2] != f->written ? WatchWrite : 0);
+    watch_modified(f, changed);
     if (values[0])
         f->created = values[0];
     if (values[1])
@@ -143,6 +147,7 @@ static u32 change_directory(unsigned owner, Message *m) {
                              .created = disk_now,
                              .accessed = disk_now,
                              .written = disk_now};
+        watch_name(file, ActionAdded);
         state_dirty = 1;
         return 0;
     case RemoveFolder:

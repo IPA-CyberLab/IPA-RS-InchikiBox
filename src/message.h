@@ -11,7 +11,7 @@ typedef struct {
     Posted items[QueueLength];
     unsigned count, active;
     int quit_pending, quit_hint;
-    u32 quit_code;
+    u32 quit_code, wake;
     u32 last_time, last_point, changed, synthetic;
     u8 keys[256];
 } MessageQueue;
@@ -94,8 +94,6 @@ static u64 change_timer(int cancel, const u64 *a) {
     return id;
 }
 static int matches_message(u64 hwnd, u32 msg, const u64 *a) {
-    if (msg == WmQuit)
-        return 1;
     if (a[1] == ~0ul ? hwnd != 0 : a[1] && a[1] != hwnd && !child_of(a[1], hwnd))
         return 0;
     u32 min = a[2], max = a[3];

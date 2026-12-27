@@ -194,6 +194,9 @@ static void switch_in(GuestThread *t) {
         notify_threads(2);
     }
 }
+// Keep the thread asleep in WaitBatch. A directory completion notice
+// resumes it from collect_pending, even with no other local runnable thread.
+#define WATCH_WAIT 0xfffffffffffff005ul
 enum { OverlapPending = 259 };
 typedef struct {
     u64 ov, bytes;
@@ -254,7 +257,8 @@ recheck:
             if (t->waiting_on - PORT_WAIT_BASE < ThreadLimit)
                 batch.c = 1;
             slot[count++] = i;
-            encode(batch.data + batch.n, 8, local ? 0 : t->waiting_on);
+            encode(batch.data + batch.n, 8,
+                   local || t->waiting_on == WATCH_WAIT ? 0 : t->waiting_on);
             encode(batch.data + batch.n + 8, 8, t->until);
             batch.n += 16;
         }

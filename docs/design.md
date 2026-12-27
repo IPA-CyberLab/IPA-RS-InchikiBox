@@ -1006,3 +1006,22 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 - [PeekMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagew) は削除しない場合も既読にする。範囲を絞る場合は QS_ALLPOSTMESSAGE を別に扱う。MWMO_INPUTAVAILABLE は既読を含める。[PostQuitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postquitmessage) の終了要求は別の印を持たせ、通常の投稿を先に処理する。
 - 最大 63 個の待機対象。いずれかを待つ場合、入口で未読の投稿があればイベントも APC も消費しない。全対象を待つ場合はキュー条件がそろうまで [ハンドルの検証](../src/sync.h) だけ行う。休止時は次のタイマーと元の期限の早い方を仲介側に渡し、再呼び出しで期限を延長しない。
 - 8 スレッド、各 64 投稿。生入力、タッチ、ホットキー登録、複数の入力キューの結合、入れ子のブロッキング待機は未対応。未公開フラグ 8 の扱いは補助環境での観測に限る。終了後の QS の残り方、フックを含む優先順位や競合は追加試験が必要。
+
+### 全対象待機の時間切れと終了要求
+
+2026-12-27、Win32 デスクトップ。上の公開仕様で規定されない細部を自作の PE で調べた。
+
+- [入力を含む待機でイベントが未通知](../tests/mzfailed) のとき、時間切れで戻った後に PeekMessage で既読にしても、次の同じ種類の待機で 1 回分の通知が残る。直前に [待機が成功した場合](../tests/mzprior) は残らない。待機用の信号と投稿の既読状態を分ける根拠にした。イベントが同時に来た場合は新着、イベント、待機用に残った信号の順で検査する。
+- 通常の [スレッド投稿で指定した WM_QUIT](../tests/mzthreadget) は番号指定の影響を受けた。PostQuitMessage は [別の投稿が残っている間](../tests/mzquitfilter) に後回しになり、[単独](../tests/mzquitonly) なら番号で絞っても取り出せた。終了要求が重なったときは最後の終了コードを返す。
+- [観測したマスク](../tests/mymask) に基づき、待機側は扱える種類だけを比較する。GetQueueStatus は未知のビットを拒否し、0x4000 では空の結果を許す。Ex の 8 と 16 は空、既読、新着、イベントの観測に限定し、それ以外の効果は未確認。
+
+## ディレクトリ変更通知
+
+2026-12-27、Windows 11 26H2 x64 / ARM64 向け。対象 API は [ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)（2022-09-15）、形式は [FILE_NOTIFY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information)（2024-02-22）と [WDK のアクション番号](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-file_notify_information)。
+
+- [仲介側](../src/directorywatch.h) は専用ボリュームに成功した操作だけを記録する。監視単位は開いたディレクトリ。複製したハンドルは同じ監視、独立したオープンは別の監視。名前とハンドルの再利用、削除に伴う管理表の移動に備え、オープン記述とオブジェクトの識別番号から現在の基点を引く。ホスト上のパスに変換しない。
+- 初回の通知対象とサブツリー指定を保持する。ファイル名、ディレクトリ名、属性、大きさ、時刻の変化に対応する。相対名は終端なし UTF-16LE。名前ごとに 12 バイトのヘッダー、後続レコードがある場合だけ 4 バイト境界を使う。隙間のバイトも初期化する。
+- 同じ親内での改名は旧名と新名を対で渡す。[親が変わる場合](../tests/femovechild) は削除と追加、[置換](../tests/fereplace) は既存名の削除が先になる。[フォルダーの移動](../src/dirmove.h) は移動先、自分の配下、作業ディレクトリ、共有、保留、マップ、配下全体の長さを検査してからまとめて更新する。NT のディレクトリ改名や POSIX の置換オプションは未対応。
+- 1 セッション 16 監視、各 4096 バイトまで。未発行期間は初回の容量、読み取りが待機中ならその受信領域を使う。収まらない場合は一部を返さず、STATUS_NOTIFY_ENUM_DIR と 0 バイトで再列挙を促す。同期要求では発行スレッドだけを止める。非同期要求はパイプと共通の [保留・取消処理](../src/pipepending.h) と [ゲストへの引き渡し](../src/pipeasync.h) でイベント、APC、完了ポートに対応。最後のハンドルを閉じると STATUS_NOTIFY_CLEANUP、明示的な取消は STATUS_CANCELLED。
+- 変更の有無だけを待つ [FindFirstChangeNotificationW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstchangenotificationw) と A 版は、同じ通知元を待機できるハンドルとして開く。[FindNextChangeNotification](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findnextchangenotification) までに起きた追加の変更を保持し、[FindCloseChangeNotification](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findclosechangenotification) で閉じる。詳細は [Microsoft の通知方式の説明](https://learn.microsoft.com/en-us/windows/win32/fileio/obtaining-directory-change-notifications) を参照。
+- セキュリティ記述子、ネットワーク共有、再解析ポイント、監視フック、NTFS 固有の遅延書き込みの時点は未対応。非整列バッファーは公開仕様の ERROR_NOACCESS を返す。比較先の Windows では受付後にも完了しない例があり、既知の差として扱う。

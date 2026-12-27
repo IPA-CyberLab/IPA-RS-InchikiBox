@@ -45,6 +45,10 @@ observe() {
                 report_rgb_difference "$suite" "$guest" "$fields"
                 ;;
         esac
+        if [[ $suite == fdalign || $suite == feunaligned ]]; then
+            expected=expected
+            echo "Known difference $guest $suite: unaligned change buffer rejected with ERROR_NOACCESS"
+        fi
         if [[ $suite == platform ]]; then expected=$guest; fi
         if [[ $suite == renamewin ]]; then expected=strict; fi
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
@@ -175,6 +179,18 @@ for name in mwempty mwpost mwread mwcheck mwflags mwmasks mwboth mwmore mwfilter
     observe "$name" 96
 done
 for name in axall axex axreuse axcancelapc axexapc axreadywarn axportwarn axnopacket axntevent axntcancel axntmany axntfull; do
+    observe "$name" 96
+done
+for name in myquit mydouble myorder myfilter mythread mymanual myempty myinvalid mywait myflags mymask myall myboth myavail mypeek; do
+    observe "$name" 96
+done
+for name in fdadd fddelete fdmove fdcase fdfolder fdfoldmove fddeep fddirect fdleave fdignore fdmore fdsmall fdexact fdcancel fdagain fdclose fdport fdportev fdapc fddup fdtwo fdattr fdsize fdwrite fdhandle fdnomask fdalign fdaccess fdbad; do
+    observe "$name" 96
+done
+for name in mzquitonly mzthreadonly mzthreadget mzquitget mzthreadfilter mzquitfilter mzquitseen mzquitall mzlast mzextras mzold mzprior mzfailed mzpriorboth mzany mzsingle mzagain mzbefore mzmask mzanyafter mzallget mzzero; do
+    observe "$name" 96
+done
+for name in fecase fereplace febatch feoverflow fedirect fechanged fetree femovechild femoveroot feclose feabort feapccancel feapcport fedual fezero feunaligned feclosepending fesync fesyncshort fesyncmove fesyncdir; do
     observe "$name" 96
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do

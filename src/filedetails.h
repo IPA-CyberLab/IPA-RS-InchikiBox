@@ -9,7 +9,10 @@ static u32 change_attrs(MemoryFile *f, unsigned value) {
         return 50;
     if (f->directory)
         return 50;
+    unsigned before = file_flags(f);
     f->attributes = normalized_attrs(value);
+    if (before != file_flags(f))
+        watch_modified(f, WatchAttrs);
     f->changed = disk_now;
     state_dirty = 1;
     return 0;
@@ -94,6 +97,10 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
         if (status)
             return status;
     }
+    u32 changed = (time[0] && time[0] != f->created ? WatchCreated : 0) |
+                  (time[1] && time[1] != f->accessed ? WatchAccess : 0) |
+                  (time[2] && time[2] != f->written ? WatchWrite : 0);
+    watch_modified(f, changed);
     if (time[0])
         f->created = time[0];
     if (time[1])

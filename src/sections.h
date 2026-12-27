@@ -88,6 +88,7 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
                     return 112;
                 file->revision++;
                 file->written = file->changed = disk_now;
+                watch_modified(file, WatchSize | WatchWrite);
                 state_dirty = 1;
             }
         }
@@ -221,6 +222,7 @@ static int finish_view(unsigned owner, Message *m) {
         if (f) {
             f->revision++;
             f->written = f->changed = disk_now;
+            watch_modified(f, WatchWrite);
             state_dirty = 1;
         } else
             v->section->revision++;

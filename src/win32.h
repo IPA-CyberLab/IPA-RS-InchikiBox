@@ -254,7 +254,9 @@ static void gateway(void) {
         break;
     }
     case OverlapCall:
-        if (id == ApiReadFileEx || id == ApiWriteFileEx)
+        if (id == ApiReadDirectoryChangesW)
+            reg[0] = read_changes(a);
+        else if (id == ApiReadFileEx || id == ApiWriteFileEx)
             reg[0] = overlap_transfer(id, a[0], a[1], a[2], 0, a[3], a[4]);
         else
             reg[0] = overlap_result(id, a);

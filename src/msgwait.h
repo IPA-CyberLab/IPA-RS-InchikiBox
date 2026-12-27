@@ -42,7 +42,7 @@ static u32 message_status(unsigned id, const u64 *a) {
     u64 timer = ~0ul;
     if (id == ApiGetQueueStatus || id == ApiGetInputState) {
         u32 mask = a[0];
-        if (id == ApiGetQueueStatus && (mask & ~QsSupported))
+        if (id == ApiGetQueueStatus && (mask & ~(QsSupported | 0x4000)))
             return error(1004);
         u32 present = queue_types(q, session_start + uptime_ns(), &timer);
         if (id == ApiGetInputState)
@@ -57,8 +57,11 @@ static u32 message_status(unsigned id, const u64 *a) {
     u32 ms = simple ? 0xffffffffu : (u32)a[ex ? 2 : 3];
     u32 flags = simple ? 0 : ex ? (u32)a[4] : !!(u32)a[2];
     u32 mask = simple ? QsSupported : (u32)a[ex ? 3 : 4];
-    if (n >= WaitLimit || (flags & ~(MwAll | MwAlertable | MwAvailable | 8)) ||
-        (mask & ~QsSupported)) {
+    // GetQueueStatus validates its mask. The wait APIs instead test
+    // the recognized categories even when extra bits are set. Both
+    // reference hosts also accept Ex option bits 8 and 16 for polling.
+    mask &= QsSupported;
+    if (n >= WaitLimit || (flags & ~(MwAll | MwAlertable | MwAvailable | 8 | 16))) {
         last_error = 87;
         return WaitFailed;
     }
@@ -69,15 +72,24 @@ static u32 message_status(unsigned id, const u64 *a) {
     w->retry = 0;
     // Successful object waits have already consumed the signal. Timer
     // and input wakeups must recheck the queue at the original API gate.
-    if (retry && w->result != WaitTimedOut)
+    if (retry && w->result != WaitTimedOut) {
+        if (all && w->result != WaitFailed && w->result != WaitIoCompletion)
+            q->wake &= ~mask;
         return w->result == WaitIoCompletion ? alert_apc() : w->result;
+    }
     u64 now = session_start + uptime_ns();
     u64 end = retry ? w->end : ms == 0xffffffffu ? ~0ul : now + ms * 1000000ul;
     u32 present = queue_types(q, now, &timer);
-    int ready = !!(mask & ((flags & MwAvailable) ? present : q->changed));
+    u32 matching = mask & ((flags & MwAvailable) ? present : q->changed);
+    // An unsuccessful wait-all can leave the queue's synchronization
+    // event set. An unfiltered peek or GetQueueStatus makes a message
+    // old but does not consume that event. It follows explicit handles
+    // in the wait set, unlike the entry-time check for new messages.
+    int signaled = !!(q->wake & mask);
+    int ready = matching || signaled;
     // A matching new message takes priority over a signaled object
     // or queued APC. Do not consume either on this path.
-    if (ready && (!n || !all))
+    if (matching && (!n || !all))
         return simple ? 1 : n;
     int apc = has_apc(alertable);
     int registered = 0;
@@ -91,13 +103,23 @@ static u32 message_status(unsigned id, const u64 *a) {
         u32 result = try_wait(n, 1, a[1], all, wait_mode, 0);
         if (result == WaitIoCompletion)
             return alert_apc();
-        if (result != WaitTimedOut)
+        if (result != WaitTimedOut) {
+            if (all && result != WaitFailed)
+                q->wake &= ~mask;
             return result;
+        }
         registered = wait_mode == RetainSet;
     } else if (apc)
         return alert_apc();
-    if (now >= end)
+    if (signaled && (!n || !all)) {
+        q->wake &= ~mask;
+        return simple ? 1 : n;
+    }
+    if (now >= end) {
+        if (all)
+            q->wake |= matching;
         return WaitTimedOut;
+    }
     if (nesting || in_callback)
         fail("blocking queue wait in callback", id);
     w->end = end;

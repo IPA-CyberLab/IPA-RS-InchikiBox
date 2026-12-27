@@ -43,6 +43,8 @@ for suite in "$@"; do
         fdadd|fddelete|fdmove|fdcase|fdfolder|fdfoldmove|fddeep|fddirect|fdleave|fdignore|fdmore|fdsmall|fdexact|fdcancel|fdagain|fdclose|fdport|fdportev|fdapc|fddup|fdtwo|fdattr|fdsize|fdwrite|fdhandle|fdnomask|fdalign|fdaccess|fdbad) defs=fdadd; dlls=(kernel32) ;;
         mzquitonly|mzthreadonly|mzthreadget|mzquitget|mzthreadfilter|mzquitfilter|mzquitseen|mzquitall|mzlast|mzextras|mzold|mzprior|mzfailed|mzpriorboth|mzany|mzsingle|mzagain|mzbefore|mzmask|mzanyafter|mzallget|mzzero) defs=mwempty; dlls=(kernel32 user32) ;;
         fecase|fereplace|febatch|feoverflow|fedirect|fechanged|fetree|femovechild|femoveroot|feclose|feabort|feapccancel|feapcport|fedual|fezero|feunaligned|feclosepending|fesync|fesyncshort|fesyncmove|fesyncdir) defs=fdadd; dlls=(kernel32) ;;
+        fwput|fwlisten) defs=fdadd; dlls=(kernel32) ;;
+        fnbasic|fnbuffer|fnmany|fndirs|fntree|fnmask|fnfile|fnattrs|fnsize|fnrename|fnhandle|fndup|fnbad|fnansi|fnclose|fnrenameparent|fnremoved) defs=fnbasic; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

@@ -106,7 +106,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52086988349 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52089233251 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -395,6 +395,8 @@ tests/process-libs
 [絵工房](docs/remote.md#絵工房で小さな-bmp-を作る) は、左右のウィンドウで 16 × 12 画素の絵を描き、送受信して BMP に保存する自作アプリです。`tools/host && tools/unit && tests/stamp-files && tests/folio-ui stamp && tests/stamp-tenants` で [別 CPU 版での再読込と同時利用](docs/results.md#絵工房) を試せます。
 
 [回覧板](docs/remote.md#回覧板で連絡をやり取りする) では、一方が書きかけのときに他方から連絡し、受信の確認を返せます。`tools/host && tools/unit && tests/folio-ui courier && tests/courier-tenants` で [保存と再起動、2 セッションでの同時利用](docs/results.md#回覧板) を検査できます。
+
+[フォルダーの変更通知](docs/design.md#ディレクトリ変更通知) で別プロセスの保存と改名を検出できます。`tools/host && tools/unit && tests/native-entrypoints && tests/watch-pairs` で [Windows との比較と両方向のファイル受け渡し](docs/results.md#メッセージの既読状態と変更通知) を確認できます。
 
 ### 画像処理と整数 SIMD
 

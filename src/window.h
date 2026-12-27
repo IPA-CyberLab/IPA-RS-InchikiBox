@@ -140,6 +140,7 @@ static u64 get_message(const u64 *a, int peek) {
     for (;;) {
         if (clients == 2 && q->count && window.hwnd && running == window.owner && !window.incoming)
             dispatch_inbox(1);
+        q->quit_hint = 0;
         for (unsigned i = 0; i < q->count; i++) {
             Posted *item = q->items + i;
             if (matches_message(item->hwnd, item->message, a))
@@ -147,7 +148,7 @@ static u64 get_message(const u64 *a, int peek) {
         }
         // PostQuitMessage marks the queue. Regular posted messages
         // precede this synthesized WM_QUIT, even across a range filter.
-        if (q->quit_pending) {
+        if (q->quit_pending && !q->count) {
             Posted quit = {.message = WmQuit,
                            .wp = q->quit_code,
                            .time = uptime_ns() / 1000000,
@@ -159,7 +160,6 @@ static u64 get_message(const u64 *a, int peek) {
             }
             return peek;
         }
-        q->quit_hint = 0;
         int owner = window.hwnd && window.owner == running;
         if (owner) {
             // The common single-threaded desktop needs only one broker

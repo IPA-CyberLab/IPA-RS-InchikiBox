@@ -117,9 +117,12 @@ enum {
     QueuePipeRead,
     QueuePipeWrite,
     QueuePipeConnect,
+    QueueDirectory,
     CancelRequests,
     CollectRequest,
     PollRequests,
+    ArmChange,
+    RepeatChange,
     CreateSection,
     FindSection,
     MapSection,
@@ -336,6 +339,7 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 #include "handles.h"
 #include "diropen.h"
 #include "pipes.h"
+#include "directorywatch.h"
 #include "sections.h"
 #include "disk.h"
 enum { Inheritable = 1, ProtectClose = 2 };
@@ -346,9 +350,12 @@ static void pending_retire(unsigned owner, unsigned slot);
 #include "pipepending.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
-    if (o->pipe) {
-        if (o->cursor && o->cursor->refs == 1)
+    if (o->cursor && o->cursor->refs == 1 && (o->pipe || (file && file->directory))) {
+        if (pipe_store)
             cancel_endpoint(o->cursor);
+        watch_end(o->cursor);
+    }
+    if (o->pipe) {
         pipe_close(o);
     }
     if (o->sync)
@@ -410,8 +417,6 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         if (!f->directory && required)
             return 267;
     }
-    if (((exists && f->directory) || required) && (msg->c & OverlappedOpen))
-        return 50;
     if (((exists && f->directory) || required) && (mode == 2 || mode == 5))
         return 5;
     if (!exists && required && !(msg->c & NativeOpen))
@@ -439,10 +444,13 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         f->created = f->written = f->accessed = f->changed = disk_now;
         file_count++;
         state_dirty = 1;
+        watch_name(f, ActionAdded);
     }
     if (mode == 2 || mode == 5) {
         if (mapped_file(f, 0))
             return 1224;
+        if (exists && f->length)
+            watch_modified(f, WatchSize | WatchWrite);
         resize_contents(f, 0);
         f->written = f->changed = disk_now;
         state_dirty = 1;
@@ -549,6 +557,7 @@ static void disk_io(Handle *o, Message *msg) {
         if (n)
             memcpy(buffer, f->bytes + pos, n);
     } else if (n) {
+        unsigned before = f->length;
         if (pos > VolumeBytes || n > VolumeBytes - pos ||
             (pos + n > f->length && !resize_contents(f, pos + n))) {
             msg->error = 112;
@@ -558,6 +567,7 @@ static void disk_io(Handle *o, Message *msg) {
         f->revision++;
         f->accessed = f->written = f->changed = disk_now;
         state_dirty = 1;
+        watch_modified(f, WatchWrite | WatchAccess | (f->length != before ? WatchSize : 0));
     }
     if ((n || seek_read) && !o->cursor->overlapped)
         o->cursor->offset = pos + n;
@@ -673,6 +683,14 @@ static void handle_attributes(unsigned owner, Message *msg) {
     msg->n = 0;
 }
 static void object_request(unsigned owner, Message *msg) {
+    if (msg->op == ArmChange || msg->op == RepeatChange) {
+        u32 status = watch_signal(owner, msg);
+        msg->value = !status;
+        msg->n = 0;
+        if (status)
+            msg->error = status;
+        return;
+    }
     if (msg->op >= QueuePipeRead && msg->op <= PollRequests) {
         u32 status = pending_request(owner, msg);
         if (status) {

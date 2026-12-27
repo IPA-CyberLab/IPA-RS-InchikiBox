@@ -66,7 +66,43 @@ static u64 open_search(unsigned id, const u64 *a) {
     next_search += 4;
     return s->handle;
 }
+// These are waitable directory handles. Search enumerators have a
+// separate, process-local namespace and cannot enter a wait set.
+static u64 open_change(const u64 *a, int wide) {
+    u32 filter = a[2];
+    if (filter & ~WatchMask)
+        return error(87), ~0ul;
+    ResolvedPath path;
+    if (!resolve_path(a[0], wide, 0, &path))
+        return ~0ul;
+    Message open = {.op = OpenDisk,
+                    .a = 1 | ReadMetadata | CanWait,
+                    .b = 7,
+                    .c = 3 | OverlappedOpen | AcceptDirectory | RequireDirectory};
+    put_path(&open, &path.relative);
+    u64 handle = rpc(&open);
+    if (handle == ~0ul)
+        return handle;
+    Message begin = {
+        .op = ArmChange, .value = handle, .a = filter | ((u32)a[1] ? WatchSubtree : 0)};
+    if (!rpc(&begin)) {
+        u32 saved = last_error;
+        Message close = {.op = CloseObject, .value = handle};
+        if (!rpc(&close))
+            fail("change notification rollback", handle);
+        last_error = saved;
+        return ~0ul;
+    }
+    return handle;
+}
 static u64 find_api(unsigned id, const u64 *a) {
+    if (id == ApiFindFirstChangeNotificationW || id == ApiFindFirstChangeNotificationA)
+        return open_change(a, id == ApiFindFirstChangeNotificationW);
+    if (id == ApiFindNextChangeNotification || id == ApiFindCloseChangeNotification) {
+        Message request = {.op = id == ApiFindNextChangeNotification ? RepeatChange : CloseObject,
+                           .value = a[0]};
+        return rpc(&request);
+    }
     if (id == ApiFindFirstFileW || id == ApiFindFirstFileA || id == ApiFindFirstFileExW ||
         id == ApiFindFirstFileExA)
         return open_search(id, a);

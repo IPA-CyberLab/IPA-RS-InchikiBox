@@ -56,14 +56,17 @@ stop() {
     [[ ! -e $dir/display && ! -e $dir/web ]]
 }
 expect_frame() {
-    local path="$left-$1.ppm" actual
+    local path="$left-$1.ppm" actual received rc attempt
     if [[ $layout == --workspace ]]; then path="$mode-$1.ppm"; fi
-    for _ in {1..32}; do
+    for attempt in {1..32}; do
         printf '\0' >&7
-        if ! timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"; then
+        rc=0
+        timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame" || rc=$?
+        received=$(stat -c%s "$dir/frame")
+        if ((rc || received != 1179664)); then
+            echo "$path frame $attempt: read rc=$rc bytes=$received/1179664" >&2
             break
         fi
-        [[ $(stat -c%s "$dir/frame") == 1179664 ]]
         actual=$(sha256sum "$dir/frame")
         if [[ ${actual%% *} == "${expected[$path]}" ]]; then
             cp "$dir/frame" "build/folio-check/$path"

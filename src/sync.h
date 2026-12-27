@@ -163,7 +163,7 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
 static u32 wait_access(const Handle *h) {
     if (!h)
         return 6;
-    if (h->cursor && ((h->file && !h->file->directory) || h->pipe))
+    if (h->cursor && ((h->file && (!h->file->directory || h->cursor->overlapped)) || h->pipe))
         return (h->granted & CanWait) ? 0 : 5;
     if (!h->sync && !h->completion)
         return 6;

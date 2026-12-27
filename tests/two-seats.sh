@@ -39,6 +39,7 @@ deny_other() {
 }
 tenant() {
     trap stop_jobs EXIT
+    trap 'exit 143' TERM HUP INT
     local mode=$1 dir="$base/$1" host="$base/$1" peer="$base/$2" volume="$base/$1.vol"
     local left=$3 right=$4
     exec 4<>"$dir.sync" 5<>"$peer.sync"
@@ -61,8 +62,12 @@ tenant "$first" "$second" x86_64 aarch64 &
 one=$!
 tenant "$second" "$first" aarch64 x86_64 &
 two=$!
-wait "$one"
-wait "$two"
+# Reap both viewers and sessions before removing sockets and volumes,
+# including when just one peer has failed an assertion.
+pair_status=0
+wait "$one" || pair_status=$?
+wait "$two" || pair_status=$?
+if ((pair_status)); then exit "$pair_status"; fi
 if build/dirunit "${first^}" "$base/$second.vol" || build/dirunit "${second^}" "$base/$first.vol"; then
     echo "volume checker failed to distinguish two same-length $suite records" >&2
     exit 1

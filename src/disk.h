@@ -110,7 +110,7 @@ static void read_image(unsigned owner, Message *m) {
     memcpy(transfer_bytes, f->bytes, m->n);
     m->value = 1;
 }
-static void remove_disk(MemoryFile *file) {
+static void detach_disk(MemoryFile *file) {
     resize_contents(file, 0);
     MemoryFile *last = files + (--file_count);
     if (file != last) {
@@ -128,6 +128,10 @@ static void remove_disk(MemoryFile *file) {
     memset(last, 0, sizeof *last);
     state_dirty = 1;
 }
+static void remove_disk(MemoryFile *file) {
+    watch_name(file, ActionRemoved);
+    detach_disk(file);
+}
 #include "folder.h"
 #include "filedetails.h"
 #include "dirlist.h"
@@ -138,13 +142,15 @@ static void unlink_entry(MemoryFile *file) {
         remove_disk(file);
 }
 static void move_entry(MemoryFile *file, const Name *name, MemoryFile *existing) {
+    watch_move(file, name, existing);
     file->name = *name;
     file->changed = disk_now;
     // Compaction can move the source. Do not use its old pointer again.
     if (existing && existing != file)
-        remove_disk(existing);
+        detach_disk(existing);
     state_dirty = 1;
 }
+#include "dirmove.h"
 #include "byname.h"
 static u32 disk_path_operation(Message *m) {
     Name from = {0}, to = {0};
@@ -171,7 +177,7 @@ static u32 disk_path_operation(Message *m) {
         return 0;
     }
     if (f->directory)
-        return m->op == MoveDisk ? 50 : 5;
+        return m->op == MoveDisk ? move_folder(f, &to) : 5;
     int copy = m->op == CopyDisk;
     if (disk_denies(f, copy ? 1 : 4))
         return 32;
@@ -182,6 +188,10 @@ static u32 disk_path_operation(Message *m) {
         return 0;
     }
     MemoryFile *target = find_disk(&to);
+    if (!copy && target == f && !same_name(&f->name, &to)) {
+        move_entry(f, &to, target);
+        return 0;
+    }
     if (target) {
         if (target->pending || target->directory)
             return 5;
@@ -197,6 +207,8 @@ static u32 disk_path_operation(Message *m) {
     if (copy) {
         if (f->length > VolumeBytes - volume_used + (target ? target->length : 0))
             return 112;
+        int creating = !target;
+        unsigned previous_size = target ? target->length : 0;
         u64 identity = target ? target->identity : 0;
         if (!target) {
             if (file_count >= FileCount || last_file_index >= ~1ul)
@@ -215,6 +227,11 @@ static u32 disk_path_operation(Message *m) {
         target->identity = identity;
         target->created = target->accessed = target->changed = disk_now;
         target->name = to;
+        if (creating)
+            watch_name(target, ActionAdded);
+        else
+            watch_modified(target, WatchWrite | WatchAttrs |
+                                       (previous_size != target->length ? WatchSize : 0));
     } else {
         move_entry(f, &to, target);
     }
@@ -269,8 +286,11 @@ static u32 disk_seek(Handle *h, Message *m) {
         result = m->op == ResizeDisk ? ((u64)m->b << 32) | m->a : h->cursor->offset;
         if (result >> 63)
             return 87;
+        unsigned previous = f->length;
         if (result > VolumeBytes || !resize_contents(f, result))
             return 112;
+        if (previous != result)
+            watch_modified(f, WatchSize | WatchWrite);
         f->revision++;
         f->written = f->changed = disk_now;
         state_dirty = 1;

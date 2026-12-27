@@ -262,3 +262,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 終了要求とフォルダー操作の追加比較
 
 2026-12-27。自作 MIT の [退出要求と既読状態](../tests/mzquitonly) 22 組、[通知の残り方](../tests/febatch) と [同期要求](../tests/fesync) を含む 21 組。Ubuntu LLVM 18.1.3 で 86 PE を各 1 回生成し、同組の両 ISA のインポート一致と自作宣言への限定を照合した。KERNEL32 と USER32 だけを参照する CRT なしの試験配布。追加依存なし。
+
+### 変更の通知と別プロセスでの受信
+
+2026-12-27。[ディレクトリ監視](../src/directorywatch.h)、[フォルダー移動](../src/dirmove.h)、[単体試験](../tests/watch.c)、[通知だけを待つ PE](../tests/fnbasic) 17 組と [発行側](../tests/fwput)、[受信側](../tests/fwlisten) は自作 MIT。既存の Ubuntu LLVM 18.1.3 で 19 ソースを ISA ごとに 1 回ずつ変換。38 本すべて CRT なしで KERNEL32 の自作宣言と照合し、各組で ISA をまたいでインポートが一致。試験用 PE はソース配布に含め、追加の外部実装、監視用のホストライブラリ、データの同梱なし。

@@ -9,7 +9,7 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/handletable build/contents build/ntname build/aliases build/nls-test build/locales build/dates build/classunit build/editunit build/listunit build/dirty build/drawlist build/surfaces build/scaled build/compose build/transient build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/packed build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue
+tools/audit build/inchiki build/cpu build/measure build/objects build/handletable build/contents build/ntname build/aliases build/nls-test build/locales build/dates build/classunit build/editunit build/listunit build/dirty build/drawlist build/surfaces build/scaled build/compose build/transient build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/packed build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue build/watch
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
@@ -66,6 +66,7 @@ timeout 60 tests/runtime-libs
 timeout 60 tests/process-libs
 timeout 30 tests/shared
 timeout 30 tests/named
+timeout 40 tests/watch-pairs
 timeout 30 tests/desktop
 timeout 30 tests/repaint
 timeout 30 tests/deskmail
