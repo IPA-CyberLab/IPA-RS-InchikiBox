@@ -363,6 +363,7 @@ static u64 window_api(unsigned id, const u64 *a);
 #include "controls.h"
 #include "dlgkeys.h"
 #include "dlgproc.h"
+#include "windowansi.h"
 static void clear_popup(void) {
     capture_window = 0;
     tracking.hwnd = 0;
@@ -729,6 +730,16 @@ static u64 window_api(unsigned id, const u64 *a) {
             save(a[1], 4, m.b);
         return tid;
     }
+    case ApiGetWindowTextA:
+    case ApiGetWindowTextLengthA:
+    case ApiSetWindowTextA:
+    case ApiGetClassNameA:
+    case ApiRealGetWindowClassA:
+    case ApiGetDlgItemTextA:
+    case ApiSetDlgItemTextA:
+    case ApiSendMessageA:
+    case ApiSendDlgItemMessageA:
+        return window_ansi(id, a);
     case ApiGetWindowTextW:
     case ApiGetWindowTextLengthW:
     case ApiGetClassNameW:

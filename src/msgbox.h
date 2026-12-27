@@ -159,14 +159,23 @@ static int notice_template(Notice *box, DialogTemplate *t) {
     unsigned count = buttons[2] ? 3 : buttons[1] ? 2 : 1, preferred = (box->style >> 8) & 3;
     if (preferred >= count)
         preferred = 0;
+    // Buttons precede the text in the child order. The first static
+    // starts a separate WS_GROUP and is not a keyboard destination.
+    if (t->count > ChildLimit - count)
+        return error(206);
+    memmove(t->children + count, t->children, t->count * sizeof(t->children[0]));
+    t->children[count].style |= GroupStyle;
+    unsigned body_count = t->count;
+    t->count = 0;
     for (unsigned i = 0; i < count; i++) {
         unsigned id = buttons[i];
-        DialogPart *p = notice_child(t, ButtonClass, id, t->root.w - 5 - 67 * (int)(count - i),
-                                     t->root.h - 23, 62, 16);
+        DialogPart *p = notice_child(t, ButtonClass, group ? id : 2,
+                                     t->root.w - 5 - 67 * (int)(count - i), t->root.h - 23, 62, 16);
         p->style |= TabStyle | (i ? 0 : GroupStyle) | (i == preferred ? BtnDefault : BtnPush);
         notice_label(p->title, en ? english[id] : japanese[id]);
         box->choices |= 1u << id;
     }
+    t->count += body_count;
     box->cancel = !group ? 1 : (box->choices & (1u << 2)) ? 2 : 0;
     return 1;
 }
@@ -187,6 +196,10 @@ static u64 message_box(unsigned id, const u64 *a) {
         dialog_state.cancel = box.cancel;
         dialog_state.symbol = box.symbol;
         GuestWindow *initial = child_control(h, dialog_state.default_id);
+        // MB_OK's only control is IDCANCEL even though its default
+        // command and accepted result are IDOK.
+        if (box.choices == (1u << 1))
+            dialog_state.default_id = 1;
         if (initial)
             focus_item(h, initial->hwnd);
         if (own_dialog(h) && request_show(ShowNormal)) {

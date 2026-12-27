@@ -1358,3 +1358,9 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 | セッションの境界 | 別セッションの操作と閲覧が拒否され、接続し直しても両者の選択が独立。「煎茶」「抹茶」を同名の 4 ファイルに保存し、相手側の検査条件では失敗した |
 
 [初回の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52148255298) では Linux の両ジョブが完走。両 Windows は `bxbase` が step 50 で停止した。ボタンの検索を前提にせず、フォーカス、子、ID と通知を列挙して Enter で閉じる [独立した最小試験](../tests/bxinspect/client.c) を追加。両 PE 間で一致していても Windows と一致したとは扱わない。
+
+### ダイアログの照合と日本語の短いバッファ
+
+- [89d9990 の補助 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52145237398) でキーボードによる移動等 77 組、未表示メニューの境界 8 組、ダイアログ初期化等 36 組の両版、計 242 件の SHA-256 と観測記録を確認。両 OS の記録と修正後の手元の両インタープリターが各 96 語で一致した。`tests/native-entrypoints` と `tests/record-reference.ps1` に固定した。
+- [2760673 の再現](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52149409843) では両 Windows とも単独の OK ボタンの子 ID が 2、既定 ID が 1。ボタンを本文より先に生成し、子 ID と終了結果を区別した。`bxbase` は ID 1 の子を要求して自ら終了する元の PE を保存。出力 0 バイト、終了 50 を検査する。このため当時の CI は失敗。子を列挙する試験と他の 27 組は計 56 件のハッシュを確認し、実測値を固定。ID 2 の子を押す試験も追加した。
+- [awjp](../tests/awjp/client.c) は「日本A」を EDIT に設定する。UTF-16 の長さ 3 をそのまま返す初版では領域が足りなかった。x86-64 Linux で修正後の両 PE は長さの見積もり 6、実際の文字列 5 バイト。容量 1〜8 を順に試し、[独立した検査器](../tests/check-ansi) が各バイト、NUL と番兵を照合した。日本語 Windows の実測値は未取得。

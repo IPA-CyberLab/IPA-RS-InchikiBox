@@ -90,8 +90,9 @@ $dgProbes = @('dgbase','dgbaseback','dgcancel','dgcancelback','dgedit','dgeditba
 $geProbes = @('gebase','gebottom','geleft','geright','geempty','genull','gezero','geframe')
 $diProbes = @('dibase','dibaseex','dibasemem','dibasenone','dibasezero','disize','disizeex','disizemem','disizenone','disizezero','didefault','dinext','diselect','diback','diok','dicancel','ditab','difocus','diother','diinit','diinitex','diinitmem','diinitnone','diinitzero','dipost','dipostex','dipostmem','dipostnone','dipostzero','dienter','diesc','diplain','diplainex','diplainmem','diplainnone','diplainzero')
 $dtProbes = @('dtbase','dtrepeat','dtthread','dtmessage','dtseveral','dtrerequest','dtpost','dtbefore','dtseries','dtidle','dtpopup','dtpopmore','dtpopthread','dtpopmsg','dtpopagain','dtpopkey','dtpopidle')
-$bxProbes = @('bxinspect','bxbase','bxok','bxcancel','bxenter','bxabort','bxretry','bxignore','bxyes','bxno','bxstop','bxsave','bxdecline','bxfail','bxattempt','bxcontinue','bxclose','bxcloseok','bxlocked','bxescape','bxtab','bxarrow','bxinfo','bxquestion','bxwarning','bxerror','bxansi','bxexansi','bxmemory')
-$wordProbes = $bxProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$bxProbes = @('bxinspect','bxbase','bxclickok','bxok','bxcancel','bxenter','bxabort','bxretry','bxignore','bxyes','bxno','bxstop','bxsave','bxdecline','bxfail','bxattempt','bxcontinue','bxclose','bxcloseok','bxlocked','bxescape','bxtab','bxarrow','bxinfo','bxquestion','bxwarning','bxerror','bxansi','bxexansi','bxmemory')
+$awProbes = @('awbase','awbasecut','awbaseone','awbasezero','awbaseset','awbasesend','awbaseread','awctrl','awctrlcut','awctrlone','awctrlzero','awctrlset','awctrlsend','awctrlread','awedit','aweditcut','aweditone','aweditzero','aweditset','aweditsend','aweditread','aweditclass','aweditreal','awbtn','awbtncut','awbtnone','awbtnzero','awbtnset','awbtnsend','awbtnread','awbtnclass','awbtnreal','awlabel','awlabelcut','awlabelone','awlabelzero','awlabelset','awlabelsend','awlabelread','awlabelclass','awlabelreal','awitem','awitemset','awitemnone','awitemabsent','awmessage','awmessageset','awmessagenone','awmessageabsent','awclassone','awclasszero','awempty','awnull')
+$wordProbes = $bxProbes + $awProbes + @('awjp') + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -162,6 +163,15 @@ function Invoke-RecordProbe {
                     continue
                 }
                 $count = if ($Opt -eq 'ntfile') { 80 } else { 96 }
+                # Both MB_OK reference systems use control ID 2, not
+                # IDOK. Keep the original guest's failed lookup as-is.
+                if ($Opt -eq 'bxbase') {
+                    if ($p.ExitCode -ne 50 -or $memory.Length -or $dir.GetFileSystemInfos().Count) {
+                        throw "$Opt unexpected result $($p.ExitCode)"
+                    }
+                    Write-Host "$Guest $Opt $Hash no IDOK child, guest check exit=50"
+                    continue
+                }
                 # Record all dialog precondition failures before failing
                 # this group. Never accept an empty or partial record.
                 if ($Opt -in $bxProbes -and $p.ExitCode -ne 0 -and !$memory.Length -and
@@ -188,10 +198,8 @@ function Invoke-RecordProbe {
                     $words[42] = '1'
                     $report = $words -join ' '
                 }
-                if ($Opt -in $dgProbes) { continue }
-                if ($Opt -in $geProbes) { continue }
-                if ($Opt -in $diProbes) { continue }
-                if ($Opt -in $bxProbes) { continue }
+                if ($Opt -eq 'bxclickok') { continue }
+                if ($Opt -in $awProbes -or $Opt -eq 'awjp') { continue }
                 if ($Opt -in $dtProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
@@ -240,6 +248,10 @@ try {
     $registryFixture = 'HKCU:\Software\InchikiBox-NtKey-7E16'
     $boxFailures = [Collections.Generic.List[string]]::new()
     foreach ($opt in $wordProbes) {
+        if ($opt -eq 'awjp' -and ($Locale -ne 'ja-JP' -or (Get-WinSystemLocale).Name -ne 'ja-JP')) {
+            Write-Host "$Guest $opt requires the Japanese reference"
+            continue
+        }
         if ($opt -in $registryProbes -and (Test-Path -LiteralPath $registryFixture)) {
             throw 'Registry probe needs an unused disposable key'
         }

@@ -1247,3 +1247,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 ### 本文とアクセスキー
 
 2026-12-27、Microsoft Learn Win32 の [SS_NOPREFIX](https://learn.microsoft.com/en-us/windows/win32/controls/static-control-styles)、[ボタン](https://learn.microsoft.com/en-us/windows/win32/controls/about-buttons)、[DrawTextW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawtextw) の接頭文字規則を参照。ラベルの元の UTF-16 を保持し、描画時にだけ単独の `&` を除き、`&&` を 1 文字にする。メッセージボックスの本文は SS_NOPREFIX とし、省略もアクセスキーとしての解釈もしない。キーボード操作時の下線の表示切替は残る。
+
+### ANSI 呼出元と Unicode ウィンドウ
+
+2026-12-27 に Microsoft Learn Win32 の [GetWindowTextA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowtexta)、[GetWindowTextLengthA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowtextlengtha)、[SetWindowTextA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowtexta)、[GetDlgItemTextA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdlgitemtexta)、[SetDlgItemTextA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setdlgitemtexta)、[SendMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagea)、[SendDlgItemMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-senddlgitemmessagea) と [RealGetWindowClassA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-realgetwindowclassa) を確認。
+
+- [実装](../src/windowansi.h) は同一スレッドの Unicode 窓に限る。文字列をゲストスタック上の一時領域に変換し、アプリのサブクラス手続きにも UTF-16 で渡す。ゲストへホストのアドレスを渡さない。独自のコールバックが実際に受けた通知、引数、返値、最終エラーも PE 内で観測する。
+- 日本語 ACP 932 の取得長は終端を含まないバイト数。容量不足時は完全な文字だけを書き、終端後の領域を残す。長さの問い合わせは DBCS の余裕を含められるため、UTF-16 単位数の 2 倍を上限の見積もりとした。文字を取り出す追加の `WM_GETTEXT` は通知順を変えるため使わない。英語の補助 OS と日本語の長さは個別に比較する。
+- 変換表は既存の部分集合。ANSI クラス登録、別スレッドの呼出し、任意のシステムメッセージ、4096 を超えるバッファは未対応。記録を取る段階と一致を検査する段階を分ける。

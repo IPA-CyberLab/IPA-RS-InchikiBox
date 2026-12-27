@@ -377,3 +377,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [メッセージボックス試験](../tests/bxbase/api.h) の 28 組 56 PE は自作 MIT の C と DEF を同じ LLVM 18 で生成した。両 ISA の `llvm-readobj --file-headers --coff-imports` を確認し、KERNEL32 と USER32 の計 24 種のみ。DLL 本体や CRT は同梱しない。文字は既存の IB16、[マーク](../src/boxpaint.h) は独自の矩形描画を使い、純正アイコンを含めない。新規の第三者依存はない。
 
 2026-12-27。[確認付き注文票](../tests/formreview) は既存の自作注文票と RC を再利用する MIT の自作 PE。LLVM 18 の既確認ツールで両版を 1 回ずつ生成し `llvm-readobj` でヘッダーとインポートを確認した。KERNEL32、USER32、IMM32、GDI32 の計 43 種。新しい [子窓の観測試験](../tests/bxinspect) は自作 C と DEF、KERNEL32、USER32 の計 20 種。既存のゲストバイナリを変更せず追加。DLL、CRT、画像や外部パッケージの取り込みはない。
+
+2026-12-27。追加の [OK ボタン操作](../tests/bxclickok)、[ANSI 窓](../tests/awbase) 53 組、[日本語 CP932](../tests/awjp) はいずれも自作 MIT の試験用 C と既存または自作の DEF。既確認の LLVM 18 で生成し、両 ISA の PE ヘッダーとインポートを確認。KERNEL32 と USER32 のみ、各 18、25（53 組の和集合）、22 種。変換処理は本体の既存表を再利用。第三者の DLL、CRT、変換表の追加はない。

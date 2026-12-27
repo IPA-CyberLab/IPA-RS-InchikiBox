@@ -88,7 +88,8 @@ static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp) {
             if (choice == 2 && !(wp >> 16))
                 choice = dialog_state.cancel;
             if (!(wp >> 16) && choice <= 11 && (dialog_state.choices & (1u << choice))) {
-                GuestWindow *button = child_control(hwnd, choice);
+                u32 control = dialog_state.choices == (1u << 1) ? 2 : choice;
+                GuestWindow *button = child_control(hwnd, control);
                 if (button && input_enabled(button))
                     end_dialog(hwnd, choice);
             }
