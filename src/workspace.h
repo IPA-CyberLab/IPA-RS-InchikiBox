@@ -6,7 +6,7 @@ static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
 // Finish a button transition or a complete shortcut before hit-testing
 // the next record. WM_LBUTTONDOWN can change capture and a new foreground
 // window can interrupt a partially delivered chord. Each wait is bounded
-// and the broker keeps servicing both workers, including clipboard RPCs.
+// and the broker keeps servicing all workers, including clipboard RPCs.
 static struct {
     u64 until;
     unsigned owner, index, delivered, press;
@@ -30,7 +30,7 @@ static unsigned foreground(void) {
     if (keyboard_owner && popup_shown[keyboard_owner - 1] && !popup_disabled[keyboard_owner - 1])
         return keyboard_owner - 1;
     for (unsigned j = 0; j < Clients; j++) {
-        unsigned i = popup_top ^ j;
+        unsigned i = popup_order[j];
         if (popup_shown[i] && !popup_disabled[i])
             return i;
     }
@@ -43,7 +43,7 @@ static void workspace_setup(void) {
     workspace_pixels = wallpaper + RgbLength;
     // Original blue-green sky and distant ridges, generated once per session.
     for (int y = 0; y < Height; y++)
-        for (int x = 0; x < Clients * Width; x++) {
+        for (int x = 0; x < Tiles * Width; x++) {
             int rise = Height - y, light = (2 * Width - x) * 40 / (2 * Width);
             int r = 20 + rise * 59 / Height + light, g = 47 + rise * 88 / Height + light,
                 b = 69 + rise * 93 / Height + light;
@@ -72,18 +72,44 @@ static void workspace_setup(void) {
             p[2] = b;
         }
 }
+enum { ShadowSide = 10, ShadowTop = 6, ShadowBottom = 14 };
+// Blending two translucent shadows rounds each channel twice. If only
+// shadows meet, draw the left/top one first regardless of startup timing.
+// Never exchange windows where a client's pixels could cover or darken
+// the other body. Hit testing and focus still use the true Z order.
+static int independent_before(PopupBox a, PopupBox b) {
+    if (a.x > b.x || (a.x == b.x && a.y >= b.y))
+        return 0;
+    return a.x + (int)a.w + ShadowSide <= b.x || a.y + (int)a.h + ShadowBottom <= b.y ||
+           b.y + (int)b.h + ShadowBottom <= a.y;
+}
+static unsigned draw_order(unsigned *out) {
+    unsigned count = 0;
+    for (unsigned j = Clients; j; j--) {
+        unsigned owner = popup_order[j - 1];
+        if (!popup_shown[owner] || !presented[owner])
+            continue;
+        unsigned at = count++;
+        while (at && independent_before(popup_boxes[owner], popup_boxes[out[at - 1]])) {
+            out[at] = out[at - 1];
+            at--;
+        }
+        out[at] = owner;
+    }
+    return count;
+}
 static void overlay(u8 *line, int row, unsigned owner) {
-    if (!popup_shown[owner] || !presented[owner])
-        return;
     PopupBox box = popup_boxes[owner];
     int x = box.x, y = box.y, r = x + (int)box.w, b = y + (int)box.h;
-    int left = x > 0 ? x : 0, right = r < Clients * Width ? r : Clients * Width;
+    int left = x > 0 ? x : 0, right = r < Tiles * Width ? r : Tiles * Width;
     int top = y > 0 ? y : 0, bottom = b < Height ? b : Height;
     if (left >= right || top >= bottom)
         return;
     // The shadow belongs to the desktop. Never touch a client's pixel data.
-    int x0 = x > 10 ? x - 10 : 0, x1 = r + 10 < Clients * Width ? r + 10 : Clients * Width;
-    int y0 = y > 6 ? y - 6 : 0, y1 = b + 14 < Height ? b + 14 : Height;
+    int x0 = x > ShadowSide ? x - ShadowSide : 0;
+    int x1 = r + ShadowSide < Tiles * Width ? r + ShadowSide : Tiles * Width;
+    int y0 = y > ShadowTop ? y - ShadowTop : 0;
+    int y1 = b + ShadowBottom < Height ? b + ShadowBottom : Height;
     if (row >= y0 && row < y1) {
         int dy = row < y + 4 ? y + 4 - row : row >= b + 4 ? row - b - 3 : 0;
         for (int col = x0; col < x1; col++) {
@@ -99,13 +125,14 @@ static void overlay(u8 *line, int row, unsigned owner) {
         }
     }
     if (row >= top && row < bottom)
-        memcpy(line + 3 * left, pixel_at(frames->visible, owner * Width + (left - x), row - y),
+        memcpy(line + 3 * left, surface_at(frames->visible, owner, left - x, row - y),
                3 * (right - left));
 }
 static unsigned compose_rows(const u8 *dirty) {
     // One scanline of scratch, regardless of the number of changed pixels.
     // In row mode workspace_pixels also serves as the last transmitted image.
     u8 line[RowWidth * 2];
+    unsigned order[Clients], count = draw_order(order);
     unsigned size = RowHeader;
     for (int y = 0; y < Height; y++) {
         if (dirty && !dirty[y])
@@ -113,8 +140,8 @@ static unsigned compose_rows(const u8 *dirty) {
         u8 *shown = pixel_at(workspace_pixels, 0, y);
         u8 *p = row_stream ? line : shown;
         memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
-        overlay(p, y, popup_top ^ 1);
-        overlay(p, y, popup_top);
+        for (unsigned j = 0; j < count; j++)
+            overlay(p, y, order[j]);
         if (row_stream)
             size += append_row(row_packet + size, y, 2 * RowBlocks, shown, p);
     }
@@ -134,8 +161,8 @@ static unsigned publish_workspace(unsigned owner) {
         if (!initial && !frames->touched[owner][y])
             continue;
         frames->touched[owner][y] = 0;
-        u8 *shown = pixel_at(frames->visible, owner * MaxWidth, y);
-        const u8 *drawn = pixel_at(frames->painted, owner * MaxWidth, y);
+        u8 *shown = surface_at(frames->visible, owner, 0, y);
+        const u8 *drawn = surface_at(frames->painted, owner, 0, y);
         unsigned start = 0;
         while (start < RowWidth && same_block(shown + start, drawn + start))
             start += 16;

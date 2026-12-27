@@ -21,7 +21,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += 'records','stock','countbits','pixelmix','flagstate','flagparts'
-$testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
+$testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
         ./tests/record-reference.ps1 -Guest $guest -Locale $locale -DisposableClipboard:$DisposableClipboard -DisposableRegistry:$DisposableRegistry
@@ -43,7 +43,7 @@ foreach ($opt in $testOrder) {
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
-    if ($opt -in 'nls','rtljp','timezone','package','bigfile','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
+    if ($opt -in 'nls','rtljp','timezone','package','bigfile','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','calendar','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -279,8 +279,9 @@ foreach ($opt in $testOrder) {
             }
             continue
         }
-        if ($opt -in 'ownership','sharing','atomicpair','copydata','diskview') {
+        if ($opt -in 'ownership','sharing','atomicpair','copydata','diskview','quartet') {
             $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-')
+            $members = if ($opt -eq 'quartet') { 4 } else { 2 }
             $visits = if ($opt -eq 'diskview') { 2 } else { 1 }
             try {
                 foreach ($visit in 1..$visits) {
@@ -288,10 +289,11 @@ foreach ($opt in $testOrder) {
                     try {
                         $elapsed = [Diagnostics.Stopwatch]::StartNew()
                         $started = @()
-                        foreach ($slot in 1..2) {
+                        foreach ($slot in 1..$members) {
                             $p = [Diagnostics.Process]::new()
                             $p.StartInfo.FileName = $path
                             $p.StartInfo.WorkingDirectory = $dir.FullName
+                            if ($opt -eq 'quartet') { $p.StartInfo.ArgumentList.Add("${slot}春0") }
                             $p.StartInfo.UseShellExecute = $false
                             $p.StartInfo.RedirectStandardOutput = $true
                             if (!$p.Start()) { throw "$opt start $slot" }
@@ -308,11 +310,13 @@ foreach ($opt in $testOrder) {
                             $codes += $p.ExitCode
                             $trace += $p.StandardOutput.ReadToEnd()
                         }
-                        if (($codes -join ',') -ne '0,0') {
+                        if ($codes.Count -ne $members -or @($codes | Where-Object { $_ -ne 0 }).Count) {
                             throw "$opt visit=$visit start_ms=$($started -join ',') exits=$($codes -join ',') roles=[$trace]"
                         }
                         if ($opt -eq "copydata" -and $trace) { throw "unexpected window output" }
-                        if ($opt -ne "copydata" -and $visit -eq 1 -and $trace -cnotin 'AB','BA') { throw "$opt roles $trace" }
+                        if ($opt -eq 'quartet') {
+                            if ($trace -cne 'ABCD') { throw "$opt roles $trace" }
+                        } elseif ($opt -ne "copydata" -and $visit -eq 1 -and $trace -cnotin 'AB','BA') { throw "$opt roles $trace" }
                         if ($visit -eq 2 -and $trace -cnotin 'CD','DC') { throw "$opt roles $trace" }
                         if ($opt -eq 'diskview') {
                             $bytes = [IO.File]::ReadAllBytes((Join-Path $dir.FullName '共同作業.bin'))

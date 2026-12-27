@@ -1,0 +1,171 @@
+// Exercise broker requests directly, including combinations no well-formed
+// user32 call should issue. The only wire output is the broker's own P6.
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/broker.h"
+static _Noreturn void fail(const char *why, u64 code) {
+    say(why);
+    hex(code);
+    quit(254);
+}
+#define CHECK(expr)                                                                                \
+    do {                                                                                           \
+        if (!(expr))                                                                               \
+            fail(#expr, __LINE__);                                                                 \
+    } while (0)
+static Framebuffer storage;
+static u64 ids[Clients];
+static u64 request(unsigned caller, Message m, unsigned expected) {
+    int deferred;
+    CHECK(desk_request(caller, &m, 100, &deferred) == expected && !deferred);
+    return m.value;
+}
+static void create(unsigned i) {
+    Message m = {.op = PublishWindow, .a = 2, .b = i, .n = 4, .data = {'X', 0, 'a' + i, 0}};
+    ids[i] = request(i, m, 0);
+    CHECK(ids[i] && desk_owner(ids[i]) == i);
+    CHECK(request((i + 1) % Clients, (Message){.op = IdentifyWindow, .value = ids[i]}, 0) ==
+          guest_tid(guest_pid(i), i));
+}
+static Message placement(unsigned i, int x, int y, unsigned flags) {
+    return (Message){
+        .op = MovePopup, .value = ids[i], .a = pair16(x, y), .b = pair16(236, 344), .c = flags};
+}
+static void place(unsigned i, int x, int y, unsigned flags) {
+    Message m = placement(i, x, y, flags);
+    CHECK(!request((i + 1) % Clients, m, 5));
+    CHECK(request(i, m, 0));
+}
+static u64 related(u64 id, unsigned cmd) {
+    return request(2, (Message){.op = RelatedPopup, .a = cmd, .value = id}, 0);
+}
+static u64 hit(int x, int y) {
+    return request(1, (Message){.op = HitPopup, .a = x, .b = y}, 0);
+}
+static void check_order(const char *slots) {
+    unsigned n = 0;
+    while (slots[n])
+        n++;
+    u64 first = n ? ids[slots[0] - '0'] : 0, last = n ? ids[slots[n - 1] - '0'] : 0;
+    CHECK(related(DesktopHandle, 5) == first);
+    for (unsigned i = 0; i < n; i++) {
+        u64 h = ids[slots[i] - '0'];
+        CHECK(related(h, 0) == first && related(h, 1) == last);
+        CHECK(related(h, 2) == (i + 1 < n ? ids[slots[i + 1] - '0'] : 0));
+        CHECK(related(h, 3) == (i ? ids[slots[i - 1] - '0'] : 0));
+    }
+}
+static unsigned color(unsigned i) {
+    return 0x122335 + 0x171513 * i;
+}
+static unsigned pixel(int x, int y) {
+    return decode(pixel_at(workspace_pixels, x, y), 3);
+}
+static void z_order(void) {
+    for (unsigned i = 0; i < Clients; i++) {
+        create(i);
+        place(i, 50, 20, PopupVisible);
+        solid_rect(i, &frames->views[i][0], 0, 0, 236, 344, color(i));
+        publish_workspace(i);
+    }
+    check_order("3210");
+    CHECK(pixel(50, 20) == color(3) && hit(50, 20) == ids[3]);
+    CHECK(hit(285, 363) == ids[3] && hit(286, 363) == DesktopHandle && !hit(-1, 42));
+    place(3, 50, 20, PopupVisible | LowerPopup);
+    check_order("2103");
+    CHECK(hit(100, 100) == ids[2] && pixel(100, 100) == color(2));
+    place(2, 50, 20, PopupVisible | PopupDisabled);
+    CHECK(hit(100, 100) == ids[1] && pixel(100, 100) == color(2));
+    place(2, 50, 20, 0);
+    check_order("2103");
+    CHECK(hit(100, 100) == ids[1] && pixel(100, 100) == color(1));
+    place(0, 50, 20, PopupVisible | RaisePopup | ActivatePopup);
+    CHECK(foreground() == 0);
+    check_order("0213");
+    Message m = {.op = PromotePopup, .value = ids[3], .a = 1};
+    CHECK(!request(3, m, 5));
+    input_wait.owner = 4;
+    input_wait.delivered = input_wait.press = 1;
+    input_wait.until = 101;
+    CHECK(request(3, m, 0) && foreground() == 3 && desk[0].deactivate);
+    CHECK(!request(3, m, 5));
+    check_order("3021");
+    CHECK(pixel(55, 28) == color(3));
+    // Old and foreign handles cannot retire or move a replacement.
+    u64 old = ids[0];
+    m = (Message){.op = RetireWindow, .value = old};
+    CHECK(!request(3, m, 5) && request(0, m, 0));
+    check_order("321");
+    CHECK(!request(0, (Message){.op = RelatedPopup, .value = old}, 1400));
+    create(0);
+    CHECK(old != ids[0] && !request(0, m, 1400));
+    check_order("0321");
+    place(0, 50, 20, PopupVisible);
+    CHECK(!decode(surface_at(frames->visible, 0, 5, 8), 3));
+    CHECK(!decode(surface_at(frames->painted, 0, 5, 8), 3));
+    solid_rect(0, &frames->views[0][0], 0, 0, 236, 344, color(0));
+    publish_workspace(0);
+    CHECK(pixel(55, 28) == color(0));
+}
+static void edges(void) {
+    // Equal local coordinates in both backing planes must remain private.
+    place(0, -235, -343, PopupVisible);
+    place(1, 1023, -343, PopupVisible);
+    place(2, -235, 383, PopupVisible);
+    place(3, 1023, 383, PopupVisible);
+    for (unsigned i = 0; i < 4; i++) {
+        int x = 1023 * (i % 2), y = 383 * (i / 2);
+        CHECK(hit(x, y) == ids[i] && pixel(x, y) == color(i));
+        CHECK(!hit(i % 2 ? 1024 : -1, y));
+        CHECK(!hit(x, i / 2 ? 384 : -1));
+        CHECK(decode(surface_at(frames->visible, i, 20, 20), 3) == color(i));
+    }
+    solid_rect(2, &frames->views[2][0], 235, 0, 236, 1, 0xdeadbe);
+    publish_workspace(3);
+    CHECK(pixel(0, 383) == color(2));
+    publish_workspace(2);
+    CHECK(pixel(0, 383) == 0xdeadbe && pixel(1023, 383) == color(3));
+}
+static u8 reference_screen[LargeFrame];
+static void shadows(void) {
+    // Four independent windows, adjacent shadows. All 24 permutations
+    // must yield identical pixels, including the overlap at x=510..513.
+    for (unsigned i = 0; i < Clients; i++)
+        place(i, 16 + 252 * i, 20, PopupVisible);
+    memcpy(reference_screen, workspace_pixels, RgbLength);
+    unsigned checks = 0;
+    for (unsigned n = 0; n < 256; n++) {
+        unsigned mask = 0;
+        for (unsigned k = 0; k < 4; k++) {
+            unsigned i = (n >> (2 * k)) & 3;
+            mask |= 1u << i;
+            order_popup(i, 1);
+        }
+        if (mask != 15)
+            continue;
+        compose();
+        for (unsigned k = 0; k < RgbLength; k += 16)
+            CHECK(same_block(workspace_pixels + k, reference_screen + k));
+        checks++;
+    }
+    CHECK(checks == 24);
+    // A shadow reaching the *body* of another window is Z dependent.
+    place(1, 257, 20, PopupVisible | RaisePopup);
+    CHECK(pixel(257, 60) == color(1));
+    place(0, 16, 20, PopupVisible | RaisePopup);
+    CHECK(pixel(257, 60) != color(1) && hit(257, 60) == ids[1]);
+}
+void boot(void) {
+    frames = &storage;
+    desktop = wide_screen = workspace = 1;
+    workspace_setup();
+    z_order();
+    edges();
+    shadows();
+    for (unsigned i = 0; i < Clients; i++)
+        retire_window(i, 1);
+    check_order("");
+    CHECK(!keyboard_owner && !capture_owner && foreground() == Clients);
+    CHECK(hit(0, 0) == DesktopHandle && hit(1023, 383) == DesktopHandle);
+    quit(0);
+}

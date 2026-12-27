@@ -32,7 +32,7 @@ static void swap_transient(unsigned owner, TransientSurface *s) {
     u8 line[MaxWidth * 3];
     for (unsigned row = 0; row < b.h; row++) {
         unsigned y = b.y + row;
-        u8 *client = pixel_at(frames->painted, owner * Width + b.x, y);
+        u8 *client = surface_at(frames->painted, owner, b.x, y);
         u8 *overlay = s->pixels + 3 * (y * MaxWidth + b.x);
         memcpy(line, client, 3 * b.w);
         memcpy(client, overlay, 3 * b.w);

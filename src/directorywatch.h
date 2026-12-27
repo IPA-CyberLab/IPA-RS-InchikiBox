@@ -157,7 +157,7 @@ static unsigned file_flags(const MemoryFile *file);
 static void change_details(u8 *p, const MemoryFile *f, const Name *path) {
     Name directory = parent_name(path);
     MemoryFile *parent = directory.ch[0] ? find_disk(&directory) : &volume_root_file;
-    u64 allocation = stream_allocation(f->length, path);
+    u64 allocation = stream_allocation(f, path);
     encode(p + 8, 8, f->created);
     encode(p + 16, 8, f->written);
     encode(p + 24, 8, f->changed);
@@ -175,22 +175,7 @@ static void change_details(u8 *p, const MemoryFile *f, const Name *path) {
 static unsigned notify_name_flags(const Name *path, int moved) {
     if (moved)
         return 0x80;
-    const u16 *s = path->ch + leaf_index(path);
-    unsigned count = 0, dot = 0;
-    for (; *s; s++) {
-        u16 c = *s;
-        if (c == '.') {
-            if (dot || !count)
-                return 1;
-            dot = 1;
-            count = 0;
-            continue;
-        }
-        if (++count > (dot ? 3u : 8u) || c <= 32 || c >= 127 || c == '+' || c == ',' || c == ';' ||
-            c == '=' || c == '[' || c == ']')
-            return 1;
-    }
-    return count ? 3 : 1;
+    return short_ascii_leaf(path->ch + leaf_index(path)) ? 3 : 1;
 }
 static void append_change(DirectoryWatch *w, u32 action, const u16 *text, const MemoryFile *file,
                           const Name *path, int moved) {

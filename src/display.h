@@ -1,4 +1,4 @@
-// Two independent client surfaces. Coordinates and colors are checked in the broker.
+// Per-process surfaces with a separate, fixed two-tile output format.
 enum { QueueLength = 64 };
 #include "region.h"
 #include "raster.h"
@@ -16,9 +16,17 @@ typedef struct {
     PaintArea views[Clients][ChildLimit + 1];
 } Framebuffer;
 static Framebuffer *frames;
-_Static_assert(Clients == 2, "two tiles per frame");
+_Static_assert(Tiles == 2 && Clients == 2 * Tiles, "two pairs of surfaces");
 static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
-    return base + 3 * (y * Clients * Width + x);
+    return base + 3 * (y * Tiles * Width + x);
+}
+// Slots 2 and 3 occupy a second pair of backing planes. Neither pair
+// changes the pitch or dimensions of a published frame. Idle storage
+// stays on untouched anonymous pages.
+static u8 *surface_at(u8 *base, unsigned owner, unsigned x, unsigned y) {
+    unsigned bank = owner / Tiles;
+    return pixel_at(base + bank * (Tiles * MaxHeight * MaxWidth * 3), (owner % Tiles) * Width + x,
+                    y);
 }
 #include "transient.h"
 static PaintArea *display_area(unsigned owner, unsigned view) {
@@ -45,7 +53,7 @@ static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y
     // A read can conservatively mark the row too. A later comparison
     // prevents it from being published as a change.
     frames->touched[owner][y] = 1;
-    return pixel_at(frames->painted, owner * Width + x, y);
+    return surface_at(frames->painted, owner, x, y);
 }
 #include "bitmap.h"
 #include "drawlist.h"
@@ -113,6 +121,8 @@ static void solid_rect(unsigned owner, PaintArea *area, int left, int top, int r
     }
 }
 static void publish_client(unsigned owner) {
+    if (desktop && !workspace && owner >= Tiles)
+        fail("no display tile for window", owner);
     if (row_stream && !workspace) {
         unsigned size =
             pack_rows(row_packet, owner, ++frame_serial, frames->visible, frames->painted);

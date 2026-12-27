@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+suite=kanban
+first=asahi
+second=yuuhi
+first_visit() {
+    barrier P
+    deny_other
+    if [[ $1 == asahi ]]; then
+        edit_board
+    else
+        edit_board 請求の確認 写真の整理 大阪店へ連絡 在庫の点検
+    fi
+    barrier S
+}
+second_visit() {
+    barrier R
+    deny_other
+    postcard_disconnect
+    expect_frame restart
+    barrier F
+}
+source tests/two-seats.sh
+echo 'Two board sessions passed (8 processes, distinct HKCU values, 4 peer denials, reversed restarts)'

@@ -1,0 +1,15 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetCommandLineW
+GetCurrentProcessId
+GetCurrentThreadId
+CreateEventW
+SetEvent
+WaitForMultipleObjects
+CreateFileMappingW
+MapViewOfFile
+UnmapViewOfFile
+CloseHandle
+GetStdHandle
+WriteFile
+ExitProcess

@@ -28,7 +28,7 @@ static void file_snapshot(Message *m, const MemoryFile *f, int details) {
     encode(m->data + 40, 8, f->identity);
     encode(m->data + 48, 8, volume_serial);
     encode(m->data + 56, 8, f->length);
-    encode(m->data + 64, 8, stream_allocation(f->length, &f->name));
+    encode(m->data + 64, 8, stream_allocation(f, &f->name));
     unsigned len = units(&f->name);
     encode(m->data + DetailsName, 2, '\\');
     for (unsigned i = 0; i < len; i++)
@@ -69,7 +69,7 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
             return 87;
         if (!(h->rights & 4))
             return 5;
-        if (f->image_owner || mapped_file(f, 0))
+        if (f->image_owners || mapped_file(f, 0))
             return 32;
         if (f->directory || (m->a && (file_flags(f) & 1)) || f->pending == 1)
             return 5;

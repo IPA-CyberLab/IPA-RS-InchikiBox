@@ -162,34 +162,38 @@ static u32 receive_window(unsigned owner, Message *m) {
     }
     return 0;
 }
-// A session has at most two unowned top-level popups. This does not
-// grant access to the target's window procedure or private user data.
+// Include hidden top-level windows in the relationship query. Absent
+// slots have no HWND and must not interrupt traversal in either direction.
 static u32 related_popup(u64 hwnd, Message *m) {
-    unsigned target = desk_owner(hwnd), top = popup_top;
-    if (!desk[top].id)
-        top ^= 1;
-    unsigned bottom = desk[top ^ 1].id ? top ^ 1 : top;
-    if (hwnd == DesktopHandle) {
-        if (m->a == 5)
-            m->value = desk[top].id;
-        else if (m->a > 6)
-            return 87;
-        return 0;
+    u32 windows[Clients];
+    unsigned n = 0, rank = Clients;
+    for (unsigned i = 0; i < Clients; i++) {
+        u32 id = desk[popup_order[i]].id;
+        if (id) {
+            if (id == hwnd)
+                rank = n;
+            windows[n++] = id;
+        }
     }
-    if (target == Clients)
+    if (hwnd == DesktopHandle) {
+        if (m->a == 5 && n)
+            m->value = windows[0];
+        return m->a > 6 ? 87 : 0;
+    }
+    if (rank == Clients)
         return 1400;
     switch (m->a) {
     case 0:
-        m->value = desk[top].id;
+        m->value = windows[0];
         break;
     case 1:
-        m->value = desk[bottom].id;
+        m->value = windows[n - 1];
         break;
     case 2:
-        m->value = target == top ? desk[target ^ 1].id : 0;
+        m->value = rank + 1 < n ? windows[rank + 1] : 0;
         break;
     case 3:
-        m->value = target == bottom ? desk[target ^ 1].id : 0;
+        m->value = rank ? windows[rank - 1] : 0;
         break;
     case 4:
     case 5:
@@ -215,11 +219,11 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         u32 status = window_labels(owner, m, n);
         if (!status && m->op == PublishWindow) {
             popup_disabled[owner] = hwnd;
-            popup_top = owner;
+            order_popup(owner, 1);
             if (workspace) {
                 for (unsigned y = 0; y < Height; y++) {
-                    memset(pixel_at(frames->painted, owner * Width, y), 0, 3 * Width);
-                    memset(pixel_at(frames->visible, owner * Width, y), 0, 3 * Width);
+                    memset(surface_at(frames->painted, owner, 0, y), 0, 3 * Width);
+                    memset(surface_at(frames->visible, owner, 0, y), 0, 3 * Width);
                 }
             }
         }
@@ -243,9 +247,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         if (n)
             return 87;
         unsigned hit = hit_popup((int)m->a, (int)m->b);
-        m->value = hit < Clients                             ? desk[hit].id
-                   : m->a < Clients * Width && m->b < Height ? DesktopHandle
-                                                             : 0;
+        m->value = hit < Clients                           ? desk[hit].id
+                   : m->a < Tiles * Width && m->b < Height ? DesktopHandle
+                                                           : 0;
         return 0;
     }
     if (m->op == AnswerWindow) {
@@ -276,8 +280,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         } else if (keyboard_owner && keyboard_owner != owner + 1)
             return 5;
         select_foreground(owner);
-        if (popup_top != owner) {
-            popup_top = owner;
+        if (popup_order[0] != owner) {
+            order_popup(owner, 1);
             if (workspace && presented[owner]) {
                 // A click consumes the one-shot grant above. The worker
                 // cannot call SetCapture until this synchronous foreground
@@ -328,9 +332,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 unsigned start = y < prior.h ? prior.w : 0;
                 if (start >= next.w)
                     continue;
-                unsigned left = owner * Width + start;
-                memset(pixel_at(frames->painted, left, y), 0, 3 * (next.w - start));
-                memset(pixel_at(frames->visible, left, y), 0, 3 * (next.w - start));
+                memset(surface_at(frames->painted, owner, start, y), 0, 3 * (next.w - start));
+                memset(surface_at(frames->visible, owner, start, y), 0, 3 * (next.w - start));
             }
             memset(&frames->views[target][0].update, 0, region_bytes());
         }
@@ -339,9 +342,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         popup_shown[target] = m->c & PopupVisible;
         popup_disabled[target] = !!(m->c & PopupDisabled);
         if (m->c & RaisePopup)
-            popup_top = target;
+            order_popup(target, 1);
         if (m->c & LowerPopup)
-            popup_top = target ^ 1;
+            order_popup(target, 0);
         if (!popup_shown[target] || popup_disabled[target]) {
             if (keyboard_owner == target + 1)
                 keyboard_owner = 0;

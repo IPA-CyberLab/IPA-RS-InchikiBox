@@ -1,5 +1,5 @@
 #pragma once
-enum { LibraryLimit = 4 };
+enum { LibraryLimit = 4, ClientLimit = 4 };
 enum {
     Custom,
     Kernel32,

@@ -211,9 +211,9 @@ static void family(void) {
     CHECK(collect_descendants(window.hwnd, list, 0) == ChildLimit);
     for (unsigned i = ChildLimit; i; i--)
         retire_child(child_by_id(list[i - 1]));
-    CHECK(!child_count && !parent_class.windows && !new_child(&window, 2));
-    child_serial = ChildSpan / (2 * ChildLimit) - 1;
-    last = create(&window, 1);
+    CHECK(!child_count && !parent_class.windows && !new_child(&window, Clients));
+    child_serial = ChildSpan / (Clients * ChildLimit) - 1;
+    last = create(&window, Clients - 1);
     CHECK(last->hwnd + ChildLimit == ChildBase + ChildSpan && !new_child(&window, 0) &&
           last_error == 8);
     retire_child(last);

@@ -19,6 +19,7 @@ static unsigned value_info(Message *m) {
         fail("registry value reply", m->n);
     return status;
 }
+#include "getvalue.h"
 static u32 reg_enum_value(const u64 *a) {
     if (!a[2] || !a[3] || a[4] || (a[6] && !a[7]))
         return 87;
@@ -109,6 +110,8 @@ static u32 registry_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
     if (id == ApiRegEnumKeyW || id == ApiRegEnumKeyExW)
         return reg_enum_key(a, id == ApiRegEnumKeyExW);
+    if (id == ApiRegGetValueW)
+        return reg_get_value(a);
     if (id == ApiRegQueryInfoKeyW)
         return reg_query_info(a);
     if (id == ApiRegEnumValueW)
@@ -151,6 +154,19 @@ static u32 registry_api(unsigned id, const u64 *a) {
         m.a = a[3];
         if (bytes)
             memcpy(m.data + m.n, access_at(a[4], bytes, R), bytes);
+        // RegSetValueExW includes one omitted final NUL when it follows
+        // the supplied prefix in the same readable guest range. Native NT
+        // writes are counted exactly and do not pass through this path.
+        if ((m.a == 1 || m.a == 2 || m.a == 7) && bytes && !(bytes & 1) &&
+            decode(m.data + m.n + bytes - 2, 2)) {
+            const u8 *p = resolve_address(a[4], bytes + 2, R, OptionalRead);
+            if (p && !decode(p + bytes, 2)) {
+                if (bytes == ValueBytes)
+                    return 87;
+                encode(m.data + m.n + bytes, 2, 0);
+                bytes += 2;
+            }
+        }
         m.n += bytes;
         return rpc(&m);
     }

@@ -262,7 +262,7 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
     }
     if (((u32)a[3] & ~allowed) || ((u32)a[0] & ~SkipParentNotice))
         return error(50);
-    GuestWindow *w = new_child(parent, process_id == guest_pid(1));
+    GuestWindow *w = new_child(parent, process_slot());
     if (!w)
         return 0;
     initialize_window(w, klass, a, box);

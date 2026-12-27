@@ -35,27 +35,7 @@ invalid "$image" any tray new tray-installed
 invalid "$image" any tray resume tray-setup-aarch64
 invalid "$image" any tray ephemeral tray-setup-arm
 invalid "$image" any tray new tray
-# Only quoted string arrays emitted by this generator are accepted.
-# Never execute the manifest as a shell command.
-read_command() {
-    local field
-    command=()
-    while IFS= read -r field; do
-        case $field in
-            /seat) field=build/seat ;;
-            /inchiki) field=build/inchiki ;;
-            /pe/*|/setup/*|/data/*|/exchange|/exchange/private) field=$dir$field ;;
-            /fonts/IB16.ibf) field=fonts/IB16.ibf ;;
-            /*) exit 1 ;;
-        esac
-        command+=("$field")
-    done < <(awk -v key="$1" '
-        /^    - name: / {on=($3==key)}
-        on && /^      command: / {printing=1}
-        printing {print; if (/\]$/) exit}
-    ' "$dir/pod" | grep -oE '"[^"]+"' | tr -d '"')
-    [[ ${command[0]} == "build/$2" ]]
-}
+source tests/pod-command.sh
 check_pod() {
     local count=4 loads=2
     if [[ $1 == resume ]]; then

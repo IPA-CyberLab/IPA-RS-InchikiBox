@@ -15,7 +15,7 @@ static int valid_box(PopupBox r) {
            r.w <= Width && r.h <= Height;
 }
 static PopupBox default_box(unsigned owner) {
-    return (PopupBox){desktop ? (int)owner * Width : 0, 0, Width, Height};
+    return (PopupBox){desktop ? (int)(owner % Tiles) * Width : 0, 0, Width, Height};
 }
 static PopupBox popup_boxes[Clients];
 static unsigned popup_shown[Clients];
@@ -41,12 +41,30 @@ enum {
     LowerPopup = 8,
     ActivatePopup = 16
 };
-static unsigned popup_disabled[Clients], popup_top;
+static unsigned popup_disabled[Clients];
+// Keep a permutation even for absent windows. Creation promotes the
+// new owner. Raising/lowering one window preserves every other pair.
+static unsigned popup_order[Clients] = {0, 1, 2, 3};
+static void order_popup(unsigned owner, int front) {
+    unsigned rank = 0;
+    while (rank < Clients && popup_order[rank] != owner)
+        rank++;
+    if (rank == Clients)
+        fail("popup outside desktop", owner);
+    if (front) {
+        for (; rank; rank--)
+            popup_order[rank] = popup_order[rank - 1];
+    } else {
+        for (; rank + 1 < Clients; rank++)
+            popup_order[rank] = popup_order[rank + 1];
+    }
+    popup_order[rank] = owner;
+}
 static unsigned hit_popup(int x, int y) {
-    if (x < 0 || y < 0 || x >= Clients * Width || y >= Height)
+    if (x < 0 || y < 0 || x >= Tiles * Width || y >= Height)
         return Clients;
     for (unsigned j = 0; j < Clients; j++) {
-        unsigned i = popup_top ^ j;
+        unsigned i = popup_order[j];
         PopupBox box = popup_boxes[i];
         if (popup_shown[i] && !popup_disabled[i] && (u32)(x - box.x) < box.w &&
             (u32)(y - box.y) < box.h)

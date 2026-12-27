@@ -25,6 +25,11 @@ static const u8 id_marker[8] = {'I', 'B', 'F', 'I', 'L', 'E', 'S', 2};
 static unsigned save_identities(u8 *p, unsigned pos) {
     if (pos > SlotBytes - IdentityHeader)
         fail("state identity header", pos);
+    // A v3 trailer is only needed for nonresident streams small enough
+    // that reconstruction from the current name and length would be wrong.
+    _Static_assert(FileCount < 32, "allocation mask width");
+    unsigned marker = pos, row = 0;
+    u32 mask = 0;
     memcpy(p + pos, id_marker, 8);
     encode(p + pos + 8, 8, volume_serial);
     encode(p + pos + 16, 8, last_file_index);
@@ -36,10 +41,20 @@ static unsigned save_identities(u8 *p, unsigned pos) {
             continue;
         if (pos > SlotBytes - IdentityRow || !f->identity || f->identity > last_file_index)
             fail("state identity row", i);
+        if (!f->directory && f->nonresident && f->length <= resident_limit(&f->name))
+            mask |= 1u << row;
+        row++;
         encode(p + pos, 8, f->identity);
         encode(p + pos + 8, 8, f->changed);
         encode(p + pos + 16, 4, file_flags(f));
         pos += IdentityRow;
+    }
+    if (mask) {
+        if (pos > SlotBytes - 4)
+            fail("state allocation history", pos);
+        p[marker + 7] = 3;
+        encode(p + pos, 4, mask);
+        pos += 4;
     }
     return pos;
 }
@@ -57,8 +72,12 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
     if (pos > used || used - pos < LegacyHeader || decode(p + pos, 7) != decode(id_marker, 7))
         fail("invalid state identity header", pos);
     unsigned version = p[pos + 7], header = version == 1 ? LegacyHeader : IdentityHeader;
-    if ((version != 1 && version != 2) || used - pos != header + file_count * IdentityRow)
+    unsigned trailer = version == 3 ? 4 : 0;
+    if (version < 1 || version > 3 || used - pos != header + file_count * IdentityRow + trailer)
         fail("invalid state identity header", pos);
+    u32 mask = trailer ? decode(p + used - 4, 4) : 0;
+    if (trailer && (!mask || (mask >> file_count)))
+        fail("invalid allocation mask", mask);
     volume_serial = decode(p + pos + 8, 8);
     last_file_index = decode(p + pos + 16, 8);
     if (last_file_index == ~0ul)
@@ -72,6 +91,11 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
     pos += header;
     for (unsigned i = 0; i < file_count; i++, pos += IdentityRow) {
         MemoryFile *f = files + i;
+        if (mask & (1u << i)) {
+            if (f->directory || f->length > resident_limit(&f->name))
+                fail("invalid allocation record", i);
+            f->nonresident = 1;
+        }
         f->identity = decode(p + pos, 8);
         f->changed = decode(p + pos + 8, 8);
         f->attributes = decode(p + pos + 16, 4);

@@ -23,7 +23,7 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
             return 50;
         if (source->pending)
             return DeletePending;
-        if (source->image_owner || mapped_file(source, 0))
+        if (source->image_owners || mapped_file(source, 0))
             return 32;
         if (m->c) {
             // A simple NT name refers to a sibling of the open file.

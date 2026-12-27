@@ -2,6 +2,9 @@
 set -euo pipefail
 tools/preflight build/profile build/seat build/inchiki
 case "${1:-}" in
+    --kanban)
+        tools/preflight build/dirunit
+        (cd tests/kanban && sha256sum -c --quiet SHA256SUMS);;
     --tray)
         tools/preflight build/dirunit
         for app in tray traysetup; do (cd "tests/$app" && sha256sum -c --quiet SHA256SUMS); done;;
@@ -16,6 +19,7 @@ cleanup() {
     for dir in "$tmp/a" "$tmp/b"; do
         if [[ -S $dir/display ]]; then unlink "$dir/display"; fi
         if [[ -f $dir/tray.ibs ]]; then unlink "$dir/tray.ibs"; fi
+        if [[ -f $dir/work.ibs ]]; then unlink "$dir/work.ibs"; fi
         rmdir "$dir"
     done
     rmdir "$tmp"
@@ -27,7 +31,11 @@ printf 'commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\trss_kib\tpss_kib\
 for n in 1 2; do
     dirs=("$tmp/a")
     if [[ $n == 2 ]]; then dirs+=("$tmp/b"); fi
-    if [[ ${1:-} == --tray ]]; then
+    if [[ ${1:-} == --kanban ]]; then
+        for dir in "${dirs[@]}"; do
+            build/inchiki --create-state "$dir/work.ibs"
+        done
+    elif [[ ${1:-} == --tray ]]; then
         for dir in "${dirs[@]}"; do
             build/inchiki --create-state "$dir/tray.ibs"
             build/inchiki --state "$dir/tray.ibs" --args --launch-arm64 \
@@ -36,7 +44,12 @@ for n in 1 2; do
         done
     fi
     timeout 25 build/profile "$@" "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
-    if [[ ${1:-} == --tray ]]; then
+    if [[ ${1:-} == --kanban ]]; then
+        for dir in "${dirs[@]}"; do
+            build/dirunit TimedBoard "$dir/work.ibs"
+            unlink "$dir/work.ibs"
+        done
+    elif [[ ${1:-} == --tray ]]; then
         for dir in "${dirs[@]}"; do
             build/inchiki --state "$dir/tray.ibs" --args --remove tests/traysetup/aarch64.exe
             build/dirunit Returned "$dir/tray.ibs"

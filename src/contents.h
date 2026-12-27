@@ -32,5 +32,7 @@ static int resize_contents(MemoryFile *file, unsigned size) {
         memset(volume + volume_used, 0, old - size);
     file->bytes = size ? start : 0;
     file->length = size;
+    if (size > old && size > resident_limit(&file->name))
+        file->nonresident = 1;
     return 1;
 }

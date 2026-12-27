@@ -18,7 +18,7 @@ static _Noreturn void fail(const char *what, u64 detail) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 static Registry storage;
 static Message request(unsigned op, u64 key, const u16 *name) {
@@ -33,6 +33,30 @@ static Message request(unsigned op, u64 key, const u16 *name) {
 static unsigned status(unsigned owner, unsigned op, u64 key, const u16 *name) {
     Message m = request(op, key, name);
     return registry_operation(owner, &m);
+}
+static void registry_views(void) {
+    Message m = request(CreateKey, USER_HIVE, u"Software\\Classes");
+    m.a |= KeyView64;
+    CHECK(!registry_operation(2, &m));
+    u32 classes = m.a;
+    m = request(CreateKey, classes, u"AppID");
+    m.a |= KeyView32;
+    CHECK(!registry_operation(2, &m));
+    m = request(OpenKey, USER_HIVE, u"software\\classes\\appid");
+    m.a = KeyQuery | KeyView64;
+    CHECK(!registry_operation(3, &m));
+    CHECK(registry->opened[3][0].access == KeyQuery);
+    CHECK(registry->opened[2][1].key == registry->opened[3][0].key);
+    m = request(CreateKey, classes, u"cLsiD\\example");
+    m.a |= KeyView32;
+    CHECK(registry_operation(2, &m) == 50);
+    CHECK(status(2, OpenKey, classes, u"CLSID") == 2);
+    m = request(OpenKey, USER_HIVE, u"Software\\Classes");
+    m.a |= KeyView32 | KeyView64;
+    CHECK(registry_operation(2, &m) == 87);
+    registry_release(2);
+    registry_release(3);
+    memset(&storage, 0, sizeof storage);
 }
 static void key_slots(void) {
     u32 ids[OpenCount];
@@ -179,6 +203,7 @@ void boot(long *args) {
     registry = &storage;
     if (args[0] == 2)
         invalid_snapshot(*(char *)args[2]);
+    registry_views();
     key_slots();
     native_keys();
     key_tree();

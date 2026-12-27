@@ -56,7 +56,7 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
                 return 6;
             file = source->file;
             if (file->directory || file->pending || !(source->rights & 1) ||
-                (m->a == 4 && (!(source->rights & 2) || file->image_owner)))
+                (m->a == 4 && (!(source->rights & 2) || file->image_owners)))
                 return 5;
         }
     } else if (!name->ch[0] || !section_rights(m->a))
@@ -216,7 +216,7 @@ static int finish_view(unsigned owner, Message *m) {
         if (!(v->rights & 2))
             return 0;
         MemoryFile *f = v->section->file;
-        if (f && (f->image_owner || f->pending || f->length < v->length))
+        if (f && (f->image_owners || f->pending || f->length < v->length))
             return 0;
         memcpy((f ? f->bytes : v->section->bytes) + grant.start + m->a, m->data, m->n);
         if (f) {

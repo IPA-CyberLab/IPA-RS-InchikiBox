@@ -128,6 +128,7 @@ static void restrict_syscalls(void) {
     }
     unsigned in = worker ? replies[0] : channels[0].request[0],
              out = worker ? requests[1] : channels[0].reply[1];
+    _Static_assert(Clients == 4, "update per-channel seccomp rules");
     struct filter f[] = {
         {32, 0, 0, 4},
         {21, 1, 0, Audit},
@@ -139,6 +140,10 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, out),
         ALLOW_FD(Read, worker || clients < 2 ? in : (unsigned)channels[1].request[0]),
         ALLOW_FD(Write, worker || clients < 2 ? out : (unsigned)channels[1].reply[1]),
+        ALLOW_FD(Read, worker || clients < 3 ? in : (unsigned)channels[2].request[0]),
+        ALLOW_FD(Write, worker || clients < 3 ? out : (unsigned)channels[2].reply[1]),
+        ALLOW_FD(Read, worker || clients < 4 ? in : (unsigned)channels[3].request[0]),
+        ALLOW_FD(Write, worker || clients < 4 ? out : (unsigned)channels[3].reply[1]),
         {21, 0, 1, worker ? Exit : Poll},
         {6, 0, 0, 0x7fff0000},
         {21, 0, 1, worker ? Exit : Clock},
@@ -165,6 +170,13 @@ static void restrict_syscalls(void) {
         call(Read, 999, 0, 0) != -1 || call(Pread, in, 0, 0) != -1 ||
         call(Pwrite, out, 0, 0) != -1 || call(DataSync, out, 0, 0) != -1)
         fail("seccomp self-test", worker);
+    if (worker)
+        for (unsigned i = 0; i < clients; i++) {
+            if ((channels[i].reply[0] != (int)in && call(Read, channels[i].reply[0], 0, 0) != -1) ||
+                (channels[i].request[1] != (int)out &&
+                 call(Write, channels[i].request[1], 0, 0) != -1))
+                fail("peer pipe not denied", i);
+        }
 }
 static u64 session_start;
 static u64 monotonic(void) {
@@ -549,7 +561,7 @@ static _Noreturn void broker(void) {
     section_store = &store->pages;
     frames = &store->pixels;
     if (desktop)
-        transients = (TransientSurface *)reserve(Clients * sizeof *transients);
+        transients = (TransientSurface *)reserve(clients * sizeof *transients);
     if (workspace)
         workspace_setup();
     if (row_stream)
@@ -739,10 +751,17 @@ static _Noreturn void broker(void) {
     // A peer's nonzero exit status must not mask an execution failure.
     if (worker_failed)
         quit(255);
-    quit(child_mode || result[0] ? result[0] : result[1]);
+    // Preserve command-line order even when another PE exits first.
+    // A launched child reports its exit code to its parent separately.
+    for (unsigned i = 0; i < clients; i++)
+        if (result[i] || child_mode)
+            quit(result[i]);
+    quit(0);
 }
 static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
                         void (*prepare_broker)(void)) {
+    if (!count || count > Clients)
+        fail("invalid process count", count);
     if (!close_extra_files())
         fail("close_range before sandbox", 0);
     // Inherited sockets would bypass a socket-creation ban via read/write.

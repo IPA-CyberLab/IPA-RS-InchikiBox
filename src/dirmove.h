@@ -23,7 +23,7 @@ static u32 move_folder(MemoryFile *source, const Name *dest) {
         MemoryFile *f = files + i;
         if (!at_or_below(&f->name, &old))
             continue;
-        if (f->pending || f->image_owner || mapped_file(f, 0) || disk_denies(f, 4))
+        if (f->pending || f->image_owners || mapped_file(f, 0) || disk_denies(f, 4))
             return 32;
         if (units(&f->name) - prefix + changed >= NameUnits)
             return 206;

@@ -1,7 +1,8 @@
 // The broker derives owner from the requesting pipe. Neither handles nor
 // names are Linux descriptors or paths. No guest memory is accessed here.
+#include "imagecount.h"
 enum {
-    Clients = 2,
+    Clients = ClientLimit,
     FileCount = 16,
     FileBytes = 4096, // inline wire capacity
     SectorBytes = 512,
@@ -219,7 +220,7 @@ typedef struct {
 typedef struct {
     Name name;
     u8 *bytes;
-    u32 length, pending, image_owner, revision, directory;
+    u32 length, pending, image_owners, revision, directory, nonresident;
     u64 created, accessed, written, changed, identity;
     u32 attributes;
 } MemoryFile;
@@ -269,7 +270,6 @@ static u64 volume_serial, last_file_index;
 enum { ReadMetadata = 128, WriteMetadata = 256, DetailsName = 72 };
 static int state_dirty;
 static unsigned file_count, opens[Clients];
-#include "contents.h"
 static Handle handles[Clients][OpenCount];
 static SyncObject objects[SyncCount];
 static unsigned guest_pid(unsigned index) {
@@ -340,6 +340,7 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 #include "handles.h"
 #include "diropen.h"
 #include "allocation.h"
+#include "contents.h"
 #include "pipes.h"
 #include "directorywatch.h"
 #include "sections.h"
@@ -380,8 +381,7 @@ static void release(Handle *o) {
 static void release_all(unsigned owner) {
     working[owner] = (Name){0};
     for (unsigned i = 0; i < file_count; i++)
-        if (files[i].image_owner == owner + 1)
-            files[i].image_owner = 0;
+        files[i].image_owners &= ~(1u << owner);
     registry_release(owner);
     clip_release(owner);
     close_views(owner);
@@ -425,7 +425,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         return 5;
     if (!exists && required && !(msg->c & NativeOpen))
         return 3;
-    if (exists && f->image_owner && (rights & 6))
+    if (exists && f->image_owners && (rights & 6))
         return 32;
     if (exists && mode == 1)
         return 80;

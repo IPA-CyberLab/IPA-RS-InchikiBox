@@ -12,7 +12,7 @@ static unsigned *dynamic_refs(unsigned index) {
     return index ? references + index : &executable_refs;
 }
 static const GuestImage *module_path(unsigned index, GuestImage *scratch) {
-    unsigned slot = process_id == guest_pid(1);
+    unsigned slot = process_slot();
     if (!index)
         return image_paths + slot;
     if (index >= SystemLimit)

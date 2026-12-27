@@ -33,7 +33,7 @@ printf 'exit=%s\n' "$rc"      # 98
 
 `build/inchiki` はこのマシン用の静的ELFへのリンクです。単独実行の引数はEXEと、必要なら明示した同じ ISA の DLL 最大 4 本です。CPU選択はPEヘッダーのMachineで行います。外部サービスへの転送やゲストの再コンパイルはありません。
 
-`--args "引数の文字列"` を PE の前で指定すると、仮想ファイル名の後ろに Windows 用の起動引数を追加できます。複数プロセスのときは先頭の PE が受け取ります。[仕様と上限](docs/design.md)・[日本語の操作例](tests/postdocs)。
+`--args "引数の文字列"` を PE の前で指定すると、仮想ファイル名の後ろに Windows 用の起動引数を追加できます。複数プロセスのときは先頭の PE が受け取ります。各 PE に別々の文字列を渡すには `--process-args 番号 文字列` を使います。番号はコマンドで指定した順に 1 から始まります。[仕様と上限](docs/design.md)・[日本語の操作例](tests/postdocs)。
 
 ### 日本語メモ「文机」を左右で操作する
 
@@ -72,7 +72,21 @@ build/seat --wide terminal "$dir"
 
 保存後は上の例と同じ手順で両方を終了します。再度使うときは `build/seat` から再開します。終了後に `build/inchiki --state "$dir/session.ibs" --args --remove tests/package/aarch64.exe` を実行すると、両ファイルの内容が一致したときだけアプリを削除し、文書を残します。
 
-### 2 プロセスを同じセッションで実行
+### 4 つの窓で仕事を受け渡す
+
+[仕事の流れ](docs/remote.md#仕事の流れ) では「受付」「準備」「確認」「完了」を別プロセスで操作します。同じ x64 版と ARM64 版を各 2 回起動し、日本語のカードを移動します。変更内容はセッション専用の HKCU に保存されます。
+
+```bash
+tools/host && tools/unit
+tests/group
+tests/kanban-ui
+tests/kanban-tenants
+tools/profile --kanban
+```
+
+[4 プロセスの試験](tests/quartet/client.c) は共有メモリ、アトミック更新、イベント待機、個別の起動引数を検査します。[画面の試験](tests/kanban-ui) は 20 種類の画像と 472 バイトの保存内容を照合します。端末を切断したままの待機と、全プロセス終了後の再読込も区別します。 [性能測定](tests/profile.c) はカードを 32 回移し、移動元と移動先の画面更新が揃うまでの時間と、1・2 セッションの CPU・メモリを記録します。
+
+### 同じセッションで 2 本の PE を実行
 
 ```bash
 build/inchiki --session tests/session/x86_64-writer.exe tests/session/aarch64-reader.exe
@@ -106,7 +120,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52093643172 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52096632899 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 

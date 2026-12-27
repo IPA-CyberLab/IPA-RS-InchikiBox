@@ -4,14 +4,17 @@
 typedef struct {
     char *dir;
     int fd;
-    u32 pid[4]; // relay, broker, two interpreters
+    u32 pid[6]; // relay, broker, up to four interpreters
 } Seat;
 typedef struct {
     u64 ticks, rss, pss;
     int measured, rss_ok, pss_ok;
 } Sample;
 enum { Rounds = 128, FolioRounds = 32 };
-static int tray;
+static int tray, kanban;
+static unsigned workers(void) {
+    return kanban ? 4 : 2;
+}
 static Seat seats[2];
 static unsigned count;
 static u64 hz;
@@ -159,7 +162,7 @@ static void usage(Sample *s, u32 pid, int memory) {
 static Sample sample(int memory) {
     Sample s = {.measured = 1, .rss_ok = 1, .pss_ok = 1};
     for (unsigned i = 0; i < count; i++)
-        for (unsigned j = 0; j < 4; j++)
+        for (unsigned j = 0; j < workers() + 2; j++)
             usage(&s, seats[i].pid[j], memory);
     return s;
 }
@@ -210,8 +213,33 @@ static void send_button(Seat *s, unsigned window, int released) {
     if (io(SendTo, s->fd, msg, sizeof msg) != sizeof msg)
         die("pointer event");
 }
+// A board starts empty. After each click the destination must contain
+// the card and all three other processes must paint their empty states.
+static int board_ready(unsigned stage) {
+    static const u32 colors[] = {0x1c4169, 0x7b451e, 0x553e75, 0x135954};
+    const u32 snow = 0xf7f8f5;
+    for (unsigned i = 0; i < 4; i++) {
+        unsigned x = 16 + 252 * i;
+        if (rgb(x + 4, 25) != colors[i] || rgb(x + 13, 90) != (stage == i ? colors[i] : snow) ||
+            rgb(x + 120, 146) != (stage == i ? snow : colors[i]))
+            return 0;
+    }
+    return 1;
+}
+static void board_frame(Seat *s, unsigned stage) {
+    for (unsigned i = 0; i < 64; i++) {
+        receive(s);
+        if (board_ready(stage))
+            return;
+    }
+    die("board did not update");
+}
 static void attach(Seat *s, int first) {
     s->fd = endpoint(s->dir, 0);
+    if (kanban) {
+        board_frame(s, first ? 4 : 2);
+        return;
+    }
     if (tray) {
         tray_frame(s, 0, 0);
         return;
@@ -238,9 +266,25 @@ static void launch(Seat *s, char *dir) {
         if (call(Dup3, ready[1], 1, 0) != 1)
             die("listen descriptor");
         char state[256];
-        char *argv[24] = {"build/seat", "--notify"};
+        char *argv[32] = {"build/seat", "--notify"};
         unsigned n = 2;
-        if (tray) {
+        if (kanban) {
+            static char ids[][2] = {"1", "2", "3", "4"};
+            argv[n++] = "--workspace";
+            argv[n++] = "--interactive";
+            argv[n++] = "--extra-window";
+            argv[n++] = "tests/kanban/x86_64.exe";
+            argv[n++] = "--extra-window";
+            argv[n++] = "tests/kanban/aarch64.exe";
+            for (unsigned i = 0; i < 4; i++) {
+                argv[n++] = "--process-args";
+                argv[n++] = ids[i];
+                argv[n++] = ids[i];
+            }
+            if (length(dir) + sizeof "/work.ibs" > sizeof state)
+                die("state path");
+            append(append(state, dir), "/work.ibs");
+        } else if (tray) {
             argv[n++] = "--workspace";
             argv[n++] = "--interactive";
             argv[n++] = "--installed";
@@ -261,10 +305,14 @@ static void launch(Seat *s, char *dir) {
         argv[n++] = dir;
         argv[n++] = "build/inchiki";
         if (wide_screen) {
-            argv[n++] = tray ? "tests/tray/x86_64.exe" : "tests/folio/x86_64.exe";
-            argv[n++] = tray ? "tests/tray/aarch64.exe" : "tests/folio/aarch64.exe";
+            argv[n++] = kanban ? "tests/kanban/x86_64.exe"
+                        : tray ? "tests/tray/x86_64.exe"
+                               : "tests/folio/x86_64.exe";
+            argv[n++] = kanban ? "tests/kanban/aarch64.exe"
+                        : tray ? "tests/tray/aarch64.exe"
+                               : "tests/folio/aarch64.exe";
             argv[n++] = "fonts/IB16.ibf";
-            if (tray) {
+            if (tray || kanban) {
                 argv[n++] = "--state";
                 argv[n++] = state;
             }
@@ -303,7 +351,7 @@ static void report(const char *phase, u64 elapsed, Sample before, Sample after, 
     char row[320], *p = number(row, count);
     *p++ = '\t';
     if (wide_screen)
-        p = append(p, tray ? "tray-" : "folio-");
+        p = append(p, kanban ? "kanban-" : tray ? "tray-" : "folio-");
     p = append(p, phase);
     *p++ = '\t';
     p = number(p, elapsed);
@@ -370,6 +418,38 @@ static void tray_activity(void) {
     u64 elapsed = time_ns() - t;
     report("interactive", elapsed, before, sample(1), times, count * FolioRounds);
 }
+static void board_activity(void) {
+    // Focus the first entry, commit 文, then press Enter before sampling.
+    u8 add[] = {128, 66, 78, 9, 128, 67, 78, 9, 192, 0, 0x87, 0x65, 0, 13};
+    for (unsigned j = 0; j < count; j++) {
+        if (io(SendTo, seats[j].fd, add, sizeof add) != sizeof add)
+            die("board input");
+        board_frame(seats + j, 0);
+    }
+    static const u8 route[] = {0, 1, 2, 3, 2, 1};
+    u64 times[2 * FolioRounds];
+    Sample before = sample(0);
+    u64 t = time_ns();
+    for (unsigned i = 0; i < FolioRounds; i++) {
+        unsigned from = route[i % sizeof route], to = route[(i + 1) % sizeof route];
+        unsigned x = 16 + 252 * from + (from < to ? 90 : 33);
+        u8 tile = 128 + (x >> 9), flags = (x & 256 ? 16 : 0) | 64;
+        u8 click[] = {tile, flags | 2, x, 48, tile, flags | 3, x, 48};
+        u64 start[2];
+        for (unsigned j = 0; j < count; j++) {
+            start[j] = time_ns();
+            if (io(SendTo, seats[j].fd, click, sizeof click) != sizeof click)
+                die("board click");
+        }
+        for (unsigned k = 0; k < count; k++) {
+            unsigned j = (i + k) % count;
+            board_frame(seats + j, to);
+            times[i * count + j] = time_ns() - start[j];
+        }
+    }
+    u64 elapsed = time_ns() - t;
+    report("interactive", elapsed, before, sample(1), times, count * FolioRounds);
+}
 static void activity(void) {
     unsigned rounds = wide_screen ? FolioRounds : Rounds;
     u64 times[2 * Rounds];
@@ -403,9 +483,10 @@ static void activity(void) {
 }
 void boot(long *a) {
     tray = a[0] > 1 && equal((char *)a[2], "--tray");
-    wide_screen = tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
+    kanban = a[0] > 1 && equal((char *)a[2], "--kanban");
+    wide_screen = kanban || tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
     if (a[0] < 2 + wide_screen || a[0] > 3 + wide_screen)
-        die("profile [--folio|--tray] DIR [DIR]");
+        die("profile [--folio|--tray|--kanban] DIR [DIR]");
     count = a[0] - 1 - wide_screen;
     long *env = a + 2 + a[0];
     while (*env)
@@ -424,11 +505,13 @@ void boot(long *a) {
     for (unsigned i = 0; i < count; i++) {
         u32 *pids = seats[i].pid;
         children(pids[0], pids + 1, 1);
-        children(pids[1], pids + 2, 2);
+        children(pids[1], pids + 2, workers());
     }
     report("startup", elapsed, (Sample){0}, sample(1), 0, 0);
     idle("connected");
-    if (tray)
+    if (kanban)
+        board_activity();
+    else if (tray)
         tray_activity();
     else
         activity();
@@ -444,7 +527,7 @@ void boot(long *a) {
     for (unsigned i = 0; i < count; i++) {
         Seat *s = &seats[i];
         send_key(s, 0, 27);
-        if (!tray)
+        if (!tray && !kanban)
             send_key(s, 1, 27);
         else {
             while (io(Read, s->fd, frame, sizeof frame) > 0) {

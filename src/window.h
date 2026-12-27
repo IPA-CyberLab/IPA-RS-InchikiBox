@@ -138,7 +138,7 @@ static u64 get_message(const u64 *a, int peek) {
         fail("unsupported message filter", a[2]);
     MessageQueue *q = &queues[running];
     for (;;) {
-        if (clients == 2 && q->count && window.hwnd && running == window.owner && !window.incoming)
+        if (clients > 1 && q->count && window.hwnd && running == window.owner && !window.incoming)
             dispatch_inbox(1);
         q->quit_hint = 0;
         for (unsigned i = 0; i < q->count; i++) {
@@ -235,7 +235,7 @@ static u64 get_message(const u64 *a, int peek) {
             return 0;
         if (nesting || in_callback)
             fail("blocking GetMessageW inside callback", running);
-        if (deadline == ~0ul && !(owner && (desktop || clients == 2)) &&
+        if (deadline == ~0ul && !(owner && (desktop || clients > 1)) &&
             thread_memory == (1u << running))
             fail("empty message queue without input", running);
         block_until(owner ? WINDOW_WAIT : QUEUE_WAIT, 0, 0xffffffffu);
@@ -326,7 +326,7 @@ static u64 create_window(const u64 *a) {
         return error(50);
     if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
         fail("unsupported popup geometry or style", a[3]);
-    unsigned slot = process_id == guest_pid(1);
+    unsigned slot = process_slot();
     PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
     if (desktop && !workspace && !box.x && !box.y)
         box.x = default_box(slot).x;
@@ -407,7 +407,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         switch ((int)a[0]) {
         case 0:
         case 78:
-            return Clients * Width;
+            return Tiles * Width;
         case 1:
         case 79:
             return Height;

@@ -1,0 +1,143 @@
+#!/bin/bash
+# Validate the exact emitted argv and exercise new/resumed pods as local
+# processes using the two decoded PEs. Neither kubectl nor a VM is involved.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+plan=tools/desktop-plan
+image=registry.invalid/kanban@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+mkdir "$dir/pe" "$dir/data"
+"$plan" fixtures kanban >"$dir/apps"
+apps=$(awk '$1=="name:"{print $2}' "$dir/apps")
+grep -Fqx 'immutable: true' "$dir/apps"
+[[ $apps == inchiki-kanban-* && $(grep -c '^  .*\.exe: ' "$dir/apps") == 2 ]]
+for arch in x86_64 aarch64; do
+    grep -F "  $arch.exe: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$dir/pe/$arch.exe"
+    cmp "tests/kanban/$arch.exe" "$dir/pe/$arch.exe"
+done
+manifest=$PWD/tests/kanban/SHA256SUMS
+(cd "$dir/pe"; sha256sum -c --quiet "$manifest")
+source tests/pod-command.sh
+for host in x86_64 aarch64 any; do
+    for state in new resume ephemeral; do
+        "$plan" "$image" "$host" cards "$state" kanban >"$dir/pod"
+        case $host in
+            x86_64) grep -Fq 'kubernetes.io/arch: amd64' "$dir/pod" ;;
+            aarch64) grep -Fq 'kubernetes.io/arch: arm64' "$dir/pod" ;;
+            any) if grep -Fq 'kubernetes.io/arch:' "$dir/pod"; then exit 1; fi ;;
+        esac
+        count=3
+        if [[ $state == resume ]]; then
+            count=2
+            if grep -Fq -- '--create-state' "$dir/pod"; then exit 1; fi
+        fi
+        if [[ $state == ephemeral ]]; then
+            if grep -Fq 'claimName:' "$dir/pod"; then exit 1; fi
+        else
+            grep -Fq 'claimName: inchiki-state-cards' "$dir/pod"
+        fi
+        for field in "$image" 'allowPrivilegeEscalation: false' 'drop: ["ALL"]' \
+            'readOnlyRootFilesystem: true' 'limits: {cpu:'; do
+            [[ $(grep -Fc "$field" "$dir/pod") == "$count" ]]
+        done
+        for field in 'hostUsers: false' 'automountServiceAccountToken: false' \
+            'type: RuntimeDefault' 'runAsNonRoot: true' 'applications, mountPath: /pe, readOnly: true' \
+            "name: \"$apps\"" '"/seat", "--workspace", "ready", "/exchange/private"'; do
+            grep -Fq -- "$field" "$dir/pod"
+        done
+        if grep -Eq 'hostNetwork:|hostIPC:|hostPID:|hostPath:|privileged:|ports:|runtimeClassName:|installer' "$dir/pod"; then
+            exit 1
+        fi
+        read_command runtime seat
+        # Host placement must have no effect on either the program or args.
+        printf '%s\0' "${command[@]}" >"$dir/args"
+        if [[ ! -f $dir/first ]]; then cp "$dir/args" "$dir/first"; fi
+        cmp "$dir/first" "$dir/args"
+    done
+done
+
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/kanban/exercise.sh
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/kanban/frames.sha256
+# Raw socket viewer uses the same keystrokes and visual records as the web
+# client. There is no HTTP body length or test-control byte on this pipe.
+send() {
+    local raw
+    printf -v raw '\\%03o' "$@"
+    printf '%b' "$raw" >&7
+}
+expect_frame() {
+    local digest name=kanban-$1.ppm
+    for _ in {1..40}; do
+        digest=$(timeout 6 dd bs=1179664 iflag=fullblock count=1 status=none <&8 | sha256sum)
+        if [[ ${digest%% *} == "${expected[$name]}" ]]; then return; fi
+    done
+    echo "$name not received on the local socket" >&2
+    exit 1
+}
+open_view() {
+    build/seat --workspace attach "$dir/exchange/private" <"$dir/input" >"$dir/output" &
+    viewer=$!
+    exec 7>"$dir/input" 8<"$dir/output"
+}
+close_view() {
+    exec 7>&-
+    cat <&8 >/dev/null
+    wait "$viewer"
+    exec 8<&-
+}
+postcard_disconnect() {
+    close_view
+    build/seat --workspace ready "$dir/exchange/private"
+    open_view
+}
+launch() {
+    local ready
+    "$plan" "$image" any cards "$1" kanban >"$dir/pod"
+    mkdir -m2770 "$dir/exchange"
+    read_command private-socket seat
+    "${command[@]}"
+    if [[ $1 == new ]]; then
+        read_command provision-state inchiki
+        "${command[@]}"
+    fi
+    read_command runtime seat
+    build/seat --notify "${command[@]:1}" >"$dir/start" &
+    pid=$!
+    read -r ready <"$dir/start"
+    [[ $ready == R ]]
+    build/seat --workspace ready "$dir/exchange/private"
+    open_view
+}
+shutdown_board() {
+    send 0 27
+    cat <&8 >/dev/null
+    wait "$viewer"
+    wait "$pid"
+    exec 7>&- 8<&-
+    rmdir "$dir/exchange/private" "$dir/exchange"
+    build/dirunit "$1" "$dir/data/desktop.ibs"
+}
+mkfifo "$dir/input" "$dir/output" "$dir/start"
+launch new
+expect_frame empty
+edit_board
+shutdown_board Board
+launch resume
+expect_frame restart
+reopen_board
+shutdown_board BoardNext
+launch resume
+expect_frame restored
+shutdown_board BoardNext
+echo 'Board plan, four processes from two immutable ConfigMap PEs and two local resumes passed'
+tests/kanban-tenants "$dir/pe"

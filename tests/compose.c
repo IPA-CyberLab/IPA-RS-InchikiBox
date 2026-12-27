@@ -53,8 +53,8 @@ static void layout(void) {
     popup_boxes[0] = (PopupBox){-12, 20, 512, 360};
     popup_boxes[1] = (PopupBox){316, -25, 452, 384};
     popup_shown[0] = popup_shown[1] = 1;
-    popup_top = 1;
-    for (unsigned i = 0; i < Clients; i++)
+    order_popup(1, 1);
+    for (unsigned i = 0; i < Tiles; i++)
         solid_rect(i, &frames->views[i][0], 0, 0, Width, Height, (i + 1) * 0x204080u);
 }
 static void exercise(void) {
@@ -76,7 +76,7 @@ static void exercise(void) {
     // One covered pixel may become visible later without further drawing.
     encode(area_pixel(0, &frames->views[0][0], 450, 45), 3, 0xffffff);
     CHECK(compare(0) == RowHeader);
-    popup_top = 0;
+    order_popup(0, 1);
     compare(Clients);
     CHECK(decode(pixel_at(workspace_pixels, 438, 65), 3) == 0xffffff);
     // An offset child touches source row 29, translated to screen row 49.
@@ -96,12 +96,12 @@ static void exercise(void) {
         if (!(i % 7)) {
             popup_boxes[a].x = (int)(i * 107 % 1700) - 500;
             popup_boxes[a].y = (int)(i * 43 % 970) - 370;
-            popup_top = i >> 1 & 1;
+            order_popup(i >> 1 & 1, 1);
             popup_shown[a] = !!(i % 3);
             compare(Clients);
         }
         // The other half already contains uncommitted client writes.
-        for (unsigned g = 0; g < Clients; g++) {
+        for (unsigned g = 0; g < Tiles; g++) {
             unsigned w = client_width(g), h = client_height(g);
             int y = (i * 153 + g * 17) % h;
             solid_rect(g, &frames->views[g][0], (i * 33 + g) % w, y, w, y + 1 + i % 23,
@@ -113,7 +113,7 @@ static void exercise(void) {
     popup_boxes[1] = (PopupBox){MaxWidth, 0, MaxWidth, MaxHeight};
     popup_shown[0] = popup_shown[1] = 1;
     compare(Clients);
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < Tiles; i++) {
         encode(area_pixel(i, &frames->views[i][0], 0, 0), 3, 0x083221);
         encode(area_pixel(i, &frames->views[i][0], MaxWidth - 1, MaxHeight - 1), 3, 0x533fff);
         compare(i);

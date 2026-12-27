@@ -1051,3 +1051,25 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 [値の変更](../src/registry.h) は型、長さ、全バイトを比較し、同一の再書き込みでは通知しない。キーの作成と削除は親の名前変更の購読に伝わる。直前の通知と再登録の間の変更は 1 回分を保持する。同期と非同期で合計 1 プロセス 32 件。仮想 HKCU のみが対象で、リモートキー、保安記述子・属性の変更、ユーザープロファイルの切り替えは未対応。
 
 [DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle) と [同期オブジェクトの権限](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-object-security-and-access-rights) に従い、同一プロセスのイベント、セマフォ、ミューテックスで明示した権限への縮小を扱う。アクセス再審査がないため権限追加は拒否する。`DUPLICATE_CLOSE_SOURCE` は保護された元ハンドルを残し、通常の元ハンドルは複製失敗時も閉じる。不正な仲介メッセージは処理前に拒否する。複製先に新しい番号を発行する方針を維持し、古い番号での操作は拒否する。
+
+## 同じデスクトップで 4 本の PE を動かす
+
+2026-12-27 確認。対象は日本語版 Windows 11 26H2、26300.10253。公開資料の [デスクトップ](https://learn.microsoft.com/en-us/windows/win32/winstation/desktops)、[ウィンドウと重なり順](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)、[GetWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindow)、[WindowFromPoint](https://learn.microsoft.com/ja-jp/windows/win32/api/winuser/nf-winuser-windowfrompoint) を参照した。窓の個数と画面の幅は別に管理する。`--session` と `--workspace` は 2～4 プロセス、固定配置の `--desktop` 系は 2 プロセス。子プロセス、サービス、デバイス試験はそれぞれ専用の 2 本構成を維持する。
+
+- 各 PE の Machine、[起動引数](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew)、PEB、TEB、アドレス空間はプロセスごとに分ける。仲介側は保管した実行ファイルの全バイトと起動ごとの許可済み PE を比較する。同じファイルを複数から開ける。いずれかの利用者が残る間は上書きや削除を拒否する。ロード対象の DLL を追加指定できるのは先頭 2 本まで。
+- [Linux の seccomp フィルター](https://docs.kernel.org/userspace-api/seccomp_filter.html) と [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) に沿って仲介側のパイプを増やした。各ワーカーは自分の要求と応答にしか読み書きできない。PE 解釈開始前に他のパイプへのアクセス拒否を検査する。Linux の UID、カーネル、運用者、管理端末を含む隔離はこの検査の対象外。
+- [名前付き共有メモリ](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw) と [複数イベントの全待機](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects) を 4 本で試す。各 PE が別の開始ビットを取り、共有の 32 ビット値を 32 回ずつアトミックに更新する。集計と参加者の確認はゲスト内で行う。終了順にかかわらず、CLI は指定順で最初の非ゼロ値を採用する。命令やロードの失敗は 255 を優先する。
+- [合成器](../src/workspace.h) は各窓の作業用と表示用の画像を分け、公開された画素だけを合成する。影だけの重なりは合成順によって 8 ビットの丸めに 1 段階の差が出た。窓本体と相手の影が干渉しない組だけ描画順を位置で決める。ウィンドウ検索、キーボードの移動、クリックの対象は本来の前後関係で判定する。任意個数の親ウィンドウ、混在 ISA の DLL と Windows の対話型ログオンは未実装。
+- [仕事の流れ](../tests/kanban/board.h) はミューテックスを取得して最新の一覧と選択 ID を検査し、移動先に空きがあるときだけ変更する。共有 HKCU の値を保存し、他の窓はキーの通知と [メッセージ待機](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) で更新する。定期的な読み直しは行わない。窓の終了は名前付きイベントで伝える。
+
+## 型付きの値取得とファイル割り当ての履歴
+
+2026-12-27 確認。対象は同じ日本語版 26H2。以下の仕様に記載のない細部は、英語環境で観測した範囲を明記し、日本語版での比較を残す。
+
+[RegGetValueW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-reggetvaluew) の型マスク、文字列終端、失敗時の消去、[環境変数の展開](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-expandenvironmentstringsw) はワーカー内で扱う。サブキーを開けない場合は型と長さを保持し、値照会まで進んだ場合は失敗原因ごとに更新する。環境変数はその PE のものだけを使う。仲介側は相対名を解決してから [WOW64 の共有キーと分離キー](https://learn.microsoft.com/en-us/windows/win32/winprog64/shared-registry-keys) を判定する。HKCU 配下で分離が必要なキーの 32 ビットビューは 50 を返す。WOW64 の実行自体は未実装。
+
+[RegSetValueExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regsetvalueexw) と [NT の値設定](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwsetvaluekey) の差は、[同じ入力を両経路で保存](../tests/gxterm/api.h) して [RegQueryValueExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryvalueexw) で計測した。Win32 で長さに含めなかった直後の NUL が補われる条件を調べる際は、ゲストの同一の読み取り可能範囲でだけ 2 バイト先まで検査する。ガードページを消費せず、共有ビューとドライバー領域は先読みしない。NT 経路は指定長を保存する。
+
+[FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info)、[MFT](https://learn.microsoft.com/en-us/windows/win32/fileio/master-file-table)、[8.3 名の生成](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-rtlgenerate8dot3name)、[SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) を参照した。短いデータがファイルレコード内に収まる上限は公開 API の保証値ではない。新規の非圧縮・無名ストリームについて参照ボリュームで測り、[名前の長さと別名の推定サイズ](../src/allocation.h) から判定する。実際の短縮名検索、衝突、圧縮、代替ストリーム、別のクラスタサイズ、日本語 OEM コードページでの再現は未確認。今回の範囲では常駐時は 8 バイト、外部割り当て後は 4096 バイト単位で報告する。内部の 64 KiB 枠は実データ長で課金する。
+
+一度レコード外へ移ったストリームは縮小後と改名後もその状態を保持する。現行の名前と長さから復元できないときだけ、識別子表 `IBFILES` の版を 3 とし、末尾に 4 バイトのビット列を保存する。削除待ちを除いた保存順で割り当て、空、未使用ビット、フォルダー、既に長さで判定できる行への重複指定は拒否する。旧形式と版 1・2 は引き続き読める。旧バイナリは版 3 を読めない。再現試験には専用ボリュームを使う。

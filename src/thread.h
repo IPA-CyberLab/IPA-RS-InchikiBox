@@ -20,6 +20,14 @@ typedef struct {
 } MessageWait;
 static MessageWait message_waits[ThreadLimit];
 static u32 process_id;
+// The broker gave this worker one immutable PID. Never accept a slot
+// index from an application or infer it from the executable name.
+static unsigned process_slot(void) {
+    unsigned slot = process_id / 4 - 1;
+    if (slot >= Clients || process_id != guest_pid(slot))
+        fail("invalid process slot", process_id);
+    return slot;
+}
 static u32 process_error_mode;
 static u32 service_command;
 static unsigned yield_thread, quantum = Quantum, nesting;

@@ -9,7 +9,7 @@ head -n 12 /proc/cpuinfo
 tools/host
 tools/unit
 tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
-tools/audit build/inchiki build/cpu build/measure build/objects build/handletable build/contents build/ntname build/aliases build/nls-test build/locales build/dates build/classunit build/editunit build/listunit build/dirty build/drawlist build/surfaces build/scaled build/compose build/transient build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/packed build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue build/watch
+tools/audit build/inchiki build/cpu build/measure build/objects build/handletable build/contents build/ntname build/aliases build/nls-test build/locales build/dates build/classunit build/editunit build/listunit build/dirty build/drawlist build/surfaces build/scaled build/compose build/transient build/groupdesk build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/packed build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/pipequeue build/watch build/keywatch
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
 done
@@ -57,6 +57,7 @@ timeout 45 tests/driver-service
 timeout 45 tests/install
 timeout 60 tests/install-folio
 timeout 90 tests/install-tray
+timeout 60 tests/group
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/locks/{x86_64,aarch64}.exe
@@ -104,6 +105,7 @@ timeout 60 tests/shelf-files
 timeout 105 tests/folio-ui shelf
 timeout 90 tests/folio-ui tray
 timeout 90 tests/folio-ui tray-installed
+timeout 140 tests/kanban-ui
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
 timeout 90 tests/sustain
@@ -111,6 +113,7 @@ timeout 60 tests/postdocs
 tools/profile | tee build/profile.tsv
 tools/profile --folio | tee build/folio-profile.tsv
 tools/profile --tray | tee build/tray-profile.tsv
+tools/profile --kanban | tee build/kanban-profile.tsv
 tools/composition-usage | tee build/composition.tsv
 tools/composition-records local "$(git rev-parse HEAD)" build/composition.tsv
 tests/composition-records
@@ -124,3 +127,4 @@ tools/oci
 timeout 90 tests/pod-matrix
 timeout 180 tests/pod-desktop
 timeout 120 tests/pod-tray
+timeout 180 tests/pod-kanban

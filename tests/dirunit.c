@@ -262,6 +262,9 @@ static void fixture(char kind, const char *path) {
         pos = add_record(pos, u"A", StoredTimes);
         pos += 23;
         break;
+    case 'k':
+    case 'w':
+    case 'e':
     case 'r':
     case 'b':
     case 'a':
@@ -272,9 +275,15 @@ static void fixture(char kind, const char *path) {
     case 'g':
         // Legacy v1 or a bad identity field with a valid outer checksum.
         count = 2;
-        pos = add_record(pos, u"A", 0);
+        if (kind == 'e') {
+            pos = add_record(pos, u"A", StoredDirectory | StoredTimes);
+            pos += 24;
+        } else
+            pos = add_record(pos, u"A", 0);
         pos = add_record(pos, u"B", 0);
         memcpy(snapshot + pos, id_marker, 8);
+        if (kind == 'k' || kind == 'w' || kind == 'e')
+            snapshot[pos + 7] = 3;
         encode(snapshot + pos + 8, 8, kind == 'o' ? 0 : 12);
         encode(snapshot + pos + 16, 8, kind == 'h' ? ~0ul : 2);
         if (kind == 'g') {
@@ -286,11 +295,15 @@ static void fixture(char kind, const char *path) {
         }
         for (unsigned i = 0; i < count; i++) {
             encode(snapshot + pos, 8, kind == 'b' ? 1 : kind == 'm' ? 3 : i + 1);
-            encode(snapshot + pos + 16, 4, kind == 'a' ? 16 : 32);
+            encode(snapshot + pos + 16, 4, kind == 'a' || (kind == 'e' && !i) ? 16 : 32);
             pos += IdentityRow;
         }
         if (kind == 'r')
             pos--;
+        if (kind == 'k' || kind == 'w' || kind == 'e') {
+            encode(snapshot + pos, 4, kind == 'k' ? 0 : kind == 'w' ? 4 : 1);
+            pos += 4;
+        }
         break;
     case 'x':
         pos = add_record(pos, u"A", StoredLong | StoredTimes | 1);
@@ -331,6 +344,7 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
 #include "stamp/verify.h"
 #include "courier/verify.h"
 #include "shelf/verify.h"
+#include "kanban/verify.h"
 static void verify_notes(const char *path, unsigned round) {
     static const u16 draft[] = u"\ufeff東京の予定\r\n後三時";
     static const u16 first[] = u"\ufeff東京の予定\r\n後三時に出発日本。";
@@ -480,6 +494,51 @@ static void check_migration(const char *path, int first) {
     if (first)
         state_save();
 }
+// These checks run in three independent native processes. A deleted
+// record between live files must not shift their allocation flags.
+static void history(const char *path, unsigned phase) {
+    static Registry keys;
+    registry = &keys;
+    state_open(path, 0);
+    state_load();
+    if (!phase) {
+        CHECK(file_count == 0);
+        disk_now = 133433000000000000ul;
+        const u16 *names[] = {u"compact", u"skip", u"shrunk", u"large", u"empty"};
+        for (unsigned i = 0; i < 5; i++) {
+            Message m = at(0, OpenDisk, names[i]);
+            CHECK(m.value && !m.error);
+            MemoryFile *f = lookup(0, m.value)->file;
+            CHECK(resize_contents(f, i < 2 ? 1 : 5000));
+            if (i == 2 || i == 4)
+                CHECK(resize_contents(f, i == 2 ? 1 : 0));
+            if (i == 1)
+                f->pending = 1;
+            if (f->length)
+                f->bytes[0] = (u8)(i + 13);
+        }
+        state_save();
+        return;
+    }
+    CHECK(file_count == 4 && last_file_index == 5 && !state_dirty);
+    static const unsigned sizes[] = {1, 1, 5000, 0};
+    static const unsigned after[] = {8, 4096, 8192, 0};
+    for (unsigned i = 0; i < 4; i++) {
+        MemoryFile *f = files + i;
+        CHECK(f->identity == (i ? i + 2 : 1));
+        CHECK(f->length == (phase == 1 ? sizes[i] : 1));
+        CHECK(f->nonresident == !!i);
+        CHECK(stream_allocation(f, &f->name) == (phase == 1 ? after[i] : i ? 4096u : 8u));
+        if (sizes[i])
+            CHECK(f->bytes[0] == (i ? i + 14 : 13));
+        CHECK(resize_contents(f, 1));
+        CHECK(stream_allocation(f, &f->name) == (i ? 4096u : 8u));
+    }
+    if (phase == 1) {
+        state_dirty = 1;
+        state_save();
+    }
+}
 static int argument(const char *s, const char *t) {
     while (*s && *s == *t) {
         s++;
@@ -492,12 +551,27 @@ void boot(long *args) {
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "HistoryStart"))
+        history((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "HistoryNext"))
+        history((const char *)args[3], 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "HistoryRead"))
+        history((const char *)args[3], 2);
     else if (args[0] == 3 && argument((const char *)args[2], "Bitmap"))
         verify_stamps((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "Cobalt"))
         verify_stamps((const char *)args[3], 2);
     else if (args[0] == 3 && argument((const char *)args[2], "ShelfCheck"))
         verify_shelf((const char *)args[3], 0);
+    else if (args[0] == 3 &&
+             (argument((const char *)args[2], "Board") || argument((const char *)args[2], "Asahi")))
+        verify_board((const char *)args[3], 0, 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "Yuuhi"))
+        verify_board((const char *)args[3], 0, 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "BoardNext"))
+        verify_board((const char *)args[3], 1, 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "TimedBoard"))
+        verify_board((const char *)args[3], 2, 0);
     else if (args[0] == 3 && (argument((const char *)args[2], "Shelf") ||
                               argument((const char *)args[2], "Hinoki")))
         verify_shelf((const char *)args[3], 1);

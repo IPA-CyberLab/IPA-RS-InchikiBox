@@ -18,7 +18,7 @@ enum {
 };
 static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
     if (hwnd == DesktopHandle) {
-        *box = (PopupBox){0, 0, Width * Clients, Height};
+        *box = (PopupBox){0, 0, Tiles * Width, Height};
         *visible = PopupVisible;
         return 1;
     }

@@ -28,17 +28,17 @@ static void package_cases(void) {
     last->bytes[2] ^= 1;
     CHECK(pin_image(0) == 193);
     for (unsigned i = offset; i < file_count; i++)
-        CHECK(!files[i].image_owner);
+        CHECK(!files[i].image_owners);
     last->bytes[2] ^= 1;
     Approval saved = approved_libraries[0][3];
     approved_libraries[0][3] = approved_libraries[0][0];
-    CHECK(pin_image(0) == 32 && !files[offset].image_owner);
+    CHECK(pin_image(0) == 32 && !files[offset].image_owners);
     approved_libraries[0][3] = saved;
     CHECK(!pin_image(0));
-    CHECK(last->image_owner == 1 && disk_denies(last, 2) && disk_denies(last, 4));
+    CHECK(last->image_owners == 1 && disk_denies(last, 2) && disk_denies(last, 4));
     CHECK(!disk_denies(last, 1));
     remove_disk(&files[0]);
-    CHECK(files[0].image_owner == 1 && pin_image(0) == 32);
+    CHECK(files[0].image_owners == 1 && pin_image(0) == 32);
     Message m = {.op = ReadImage, .n = 3, .a = ~0u};
     read_image(0, &m);
     CHECK(m.error == 5 && !m.n && !m.value);
@@ -59,7 +59,7 @@ static void package_cases(void) {
     }
     release_all(0);
     for (unsigned i = 0; i < file_count; ++i)
-        CHECK(!files[i].image_owner);
+        CHECK(!files[i].image_owners);
 }
 void boot(void) {
     static const u8 known[] = {1, 2, 3};
@@ -80,14 +80,14 @@ void boot(void) {
     release(lookup(0, open.value));
     CHECK(!pin_image(1));
     remove_disk(&files[0]);
-    CHECK(file_count == 1 && files[0].image_owner == 2);
+    CHECK(file_count == 1 && files[0].image_owners == 2);
     Message remove = {.op = DeleteDisk, .n = 2, .data = {'a'}};
     CHECK(disk_path_operation(&remove) == 32);
     Message write = {.op = OpenDisk, .n = 2, .data = {'a'}, .a = 2, .c = 2};
     object_request(0, &write);
     CHECK(write.error == 32 && files[0].length == 3);
     Message copy = {.op = CopyDisk, .n = 4, .a = 2, .data = {'a', 0, 'b', 0}};
-    CHECK(!disk_path_operation(&copy) && file_count == 2 && !files[1].image_owner);
+    CHECK(!disk_path_operation(&copy) && file_count == 2 && !files[1].image_owners);
     Message load = {.op = ReadImage, .n = FileBytes};
     read_image(0, &load);
     CHECK(load.error == 5 && !load.n);
@@ -96,7 +96,30 @@ void boot(void) {
     CHECK(load.value && load.n == 3 && transfer_bytes[2] == 3);
     read_image(1, &load);
     CHECK(load.error == 5 && !load.n);
+    // Same name and size do not authorize a second process. Its own
+    // complete reference must match before its bit can protect the file.
+    approved[2] = approved[1];
+    approved[2].consumed = 0;
+    approved[2].reference = (const u8[]){1, 2, 4};
+    CHECK(pin_image(2) == 193 && files[0].image_owners == 2);
+    approved[2].reference = known;
+    approved[3] = approved[2];
+    CHECK(!pin_image(2) && !pin_image(3) && files[0].image_owners == 14);
     release_all(1);
+    CHECK(files[0].image_owners == 12 && disk_path_operation(&remove) == 32);
+    CHECK(!approved[2].consumed && !approved[3].consumed);
+    load = (Message){.op = ReadImage, .n = FileBytes};
+    read_image(3, &load);
+    CHECK(load.value && load.n == 3 && transfer_bytes[2] == 3);
+    CHECK(!approved[2].consumed && approved[3].consumed);
+    read_image(3, &load);
+    CHECK(!load.value && load.error == 5);
+    release_all(3);
+    CHECK(files[0].image_owners == 4 && disk_path_operation(&remove) == 32);
+    load = (Message){.op = ReadImage, .n = FileBytes};
+    read_image(2, &load);
+    CHECK(load.value && load.n == 3 && transfer_bytes[2] == 3);
+    release_all(2);
     CHECK(!disk_path_operation(&remove));
     package_cases();
     quit(0);

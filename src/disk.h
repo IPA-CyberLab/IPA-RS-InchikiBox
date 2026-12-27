@@ -19,7 +19,7 @@ static int disk_parent_exists(const Name *name) {
 static int disk_denies(MemoryFile *file, unsigned right) {
     if ((!right || (right & 4)) && mapped_file(file, 0))
         return 1;
-    if (file->image_owner && (!right || (right & 6)))
+    if (file->image_owners && (!right || (right & 6)))
         return 1;
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned j = 0; j < opens[p]; j++) {
@@ -48,13 +48,13 @@ static Approval *image_approval(unsigned owner, unsigned index) {
         return 0;
     return index ? &approved_libraries[owner][index - 1] : approved + owner;
 }
-static u32 validate_image(Approval *image, MemoryFile **selected) {
+static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected) {
     if (!image || !image->reference || image->consumed)
         return 5;
     MemoryFile *f = find_disk(&image->name);
     if (!f || f->pending || f->directory)
         return 2;
-    if (f->image_owner || disk_denies(f, 1) || mapped_file(f, 1))
+    if ((f->image_owners & (1u << owner)) || disk_denies(f, 1) || mapped_file(f, 1))
         return 32;
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned i = 0; i < opens[p]; i++) {
@@ -80,15 +80,17 @@ static u32 pin_image(unsigned owner) {
     if (count > LibraryLimit)
         return 5;
     for (unsigned i = 0; i <= count; i++) {
-        u32 error = validate_image(image_approval(owner, i), &selected[i]);
+        u32 error = validate_image(owner, image_approval(owner, i), &selected[i]);
         if (error)
             return error;
         for (unsigned j = 0; j < i; ++j)
             if (selected[j] == selected[i])
                 return 32;
     }
+    // Several programs may share an installed image. Every set is
+    // independently approved in full before any of its pins become live.
     for (unsigned i = 0; i <= count; i++)
-        selected[i]->image_owner = owner + 1;
+        selected[i]->image_owners |= 1u << owner;
     return 0;
 }
 static void read_image(unsigned owner, Message *m) {
@@ -100,8 +102,8 @@ static void read_image(unsigned owner, Message *m) {
         return;
     }
     MemoryFile *f = find_disk(&image->name);
-    if (!f || f->image_owner != owner + 1 || f->length > capacity || f->length != image->bytes ||
-        f->length > VolumeBytes) {
+    if (!f || !(f->image_owners & (1u << owner)) || f->length > capacity ||
+        f->length != image->bytes || f->length > VolumeBytes) {
         m->error = 5;
         return;
     }
@@ -144,6 +146,8 @@ static void unlink_entry(MemoryFile *file) {
 static void move_entry(MemoryFile *file, const Name *name, MemoryFile *existing) {
     watch_move(file, name, existing);
     file->name = *name;
+    if (file->length > resident_limit(name))
+        file->nonresident = 1;
     file->changed = disk_now;
     // Compaction can move the source. Do not use its old pointer again.
     if (existing && existing != file)
@@ -223,10 +227,11 @@ static u32 disk_path_operation(Message *m) {
         target->bytes = bytes;
         if (f->length)
             memcpy(bytes, f->bytes, f->length);
-        target->image_owner = 0;
+        target->image_owners = 0;
         target->identity = identity;
         target->created = target->accessed = target->changed = disk_now;
         target->name = to;
+        target->nonresident = target->length > resident_limit(&to);
         if (creating)
             watch_name(target, ActionAdded);
         else
@@ -289,6 +294,10 @@ static u32 disk_seek(Handle *h, Message *m) {
         unsigned previous = f->length;
         if (result > VolumeBytes || !resize_contents(f, result))
             return 112;
+        // Extending via SetEndOfFile may spill one eight-byte unit
+        // earlier than extending via a write in the reference records.
+        if (result > previous && result + 8 > resident_limit(&f->name))
+            f->nonresident = 1;
         if (previous != result)
             watch_modified(f, WatchSize | WatchWrite);
         f->revision++;

@@ -11,6 +11,8 @@ enum {
     KeyCreate = 4,
     KeyEnumerate = 8,
     KeyNotify = 16,
+    KeyView64 = 0x100,
+    KeyView32 = 0x200,
     KeyNamesChanged = 1,
     KeyValuesChanged = 4,
     KeySummaryBytes = 28,
@@ -218,6 +220,19 @@ static unsigned remove_key(unsigned key) {
     state_dirty = 1;
     return 0;
 }
+// Shared HKCU keys have a single backing store. Resolve a relative path
+// before deciding whether a 32-bit access would need a separate view.
+static int redirected_key(const Name *path) {
+    static const Name roots[] = {{u"Software\\Classes\\CLSID"},
+                                 {u"Software\\Classes\\DirectShow"},
+                                 {u"Software\\Classes\\Interface"},
+                                 {u"Software\\Classes\\Media Type"},
+                                 {u"Software\\Classes\\MediaFoundation"}};
+    for (unsigned i = 0; i < sizeof roots / sizeof *roots; i++)
+        if (name_equal_folded(path, roots + i) || subkey(path, roots + i))
+            return 1;
+    return 0;
+}
 static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Message *m) {
     Name path = registry->keys[base.key].path;
     unsigned prefix = units(&path), n = units(name);
@@ -237,7 +252,11 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
             return 5;
         return remove_key(key);
     }
-    if (m->a & ~KeyAll)
+    unsigned views = m->a & (KeyView64 | KeyView32);
+    if (views == (KeyView64 | KeyView32))
+        return 87;
+    m->a &= ~(KeyView64 | KeyView32);
+    if ((m->a & ~KeyAll) || (views == KeyView32 && redirected_key(&path)))
         return 50;
     unsigned index = key_slot(owner);
     if (index == OpenCount)

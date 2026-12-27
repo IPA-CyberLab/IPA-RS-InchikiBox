@@ -106,6 +106,11 @@ static void guard(void) {
     CHECK(cpu_access(p + 3, 2, R) && !pending_trap);
     CHECK(query_pages(p, STACK, 48) == 48 && load(STACK + 24, 8) == Page &&
           load(STACK + 36, 4) == 4);
+    CHECK(resolve_address(p + Page - 2, 2, R, OptionalRead));
+    CHECK(!resolve_address(p + Page - 2, 4, R, OptionalRead) && !pending_trap);
+    CHECK(!resolve_address(STACK + StackSize - 2, 4, R, OptionalRead));
+    CHECK(!resolve_address(VIEW_BASE, 2, R, OptionalRead));
+    CHECK(!resolve_address(0xfffffffffffffffeul, 4, R, OptionalRead));
     CHECK(!cpu_access(p + Page - 2, 8, W) && pending_trap == 0x80000001u &&
           access_parameters[0] == 1 && access_parameters[1] == p + Page);
     pending_trap = 0;
@@ -268,6 +273,8 @@ void boot(long *a) {
     u64 first = HEAP(HeapAlloc, h, 0, 64), second = HEAP(HeapAlloc, h, 0, 17),
         third = HEAP(HeapAlloc, h, 0, 19);
     CHECK(first && second && third);
+    CHECK(resolve_address(first, 64, R, OptionalRead));
+    CHECK(!resolve_address(first, 66, R, OptionalRead));
     save(second, 8, 0xdeadbeef);
     CHECK(!HEAP(HeapReAlloc, h, 16, second, 63));
     CHECK(HEAP(HeapSize, h, 0, second) == 17);

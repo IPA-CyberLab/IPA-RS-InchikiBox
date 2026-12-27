@@ -145,7 +145,7 @@ static void test_panels(void) {
     popup_boxes[1] = (PopupBox){320, 200, 460, 240};
     popup_shown[0] = popup_shown[1] = presented[0] = presented[1] = 1;
     popup_disabled[0] = popup_disabled[1] = 0;
-    popup_top = 0;
+    order_popup(0, 1);
     encode(pixel_at(frames->visible, 10, 2), 3, 0x102030);
     encode(pixel_at(frames->visible, 330, 202), 3, 0x123456);
     encode(pixel_at(frames->painted, 330, 202), 3, 0xff0000);
@@ -153,7 +153,7 @@ static void test_panels(void) {
     compose();
     CHECK(decode(workspace_pixels, 3) == 0x102030);
     CHECK(decode(pixel_at(workspace_pixels, 320, 200), 3) == 0x123456);
-    popup_top = 1;
+    order_popup(1, 1);
     compose();
     CHECK(decode(pixel_at(workspace_pixels, 320, 200), 3) == 0x8090ab);
     CHECK(foreground() == 1 && hit_popup(320, 200) == 1);

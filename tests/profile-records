@@ -4,7 +4,7 @@
 set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for name in desktop folio tray; do
+for name in desktop folio tray kanban; do
     records=docs/$name-ci.tsv
     if [[ ! -f $records ]]; then continue; fi
     args=()

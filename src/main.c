@@ -88,11 +88,14 @@ typedef struct {
 } WorkerMemory;
 static u8 *spare_image;
 static long allocate_worker(unsigned slot) {
-    if (clients == 2) {
-        long error = release_program(!slot);
-        if (error)
-            return error;
-    }
+    for (unsigned i = 0; i < clients; i++)
+        if (i != slot) {
+            if (arguments[i].units)
+                memset(&arguments[i], 0, sizeof arguments[i]);
+            long error = release_program(i);
+            if (error)
+                return error;
+        }
     library_count = programs[slot].count;
     if (!library_count)
         dynamic_set = 0;
@@ -129,7 +132,7 @@ void boot(long *args) {
         fail("launch protection (no_new_privs, dump or core)", 0);
     long count = args[0] - 1;
     long *files = args + 2;
-    const char *suffix = 0;
+    const char *suffix[Clients] = {0};
     if (count == 2 && same_option((char *)files[0], "--create-state")) {
         if (!close_extra_files())
             fail("close_range before provisioning", 0);
@@ -165,8 +168,16 @@ void boot(long *args) {
             font_length = font.used;
         } else if (same_option((char *)files[0], "--state") && !state_path) {
             state_path = (const char *)files[1];
-        } else if (same_option((char *)files[0], "--args") && !suffix) {
-            suffix = (const char *)files[1];
+        } else if (same_option((char *)files[0], "--args") && !suffix[0]) {
+            suffix[0] = (const char *)files[1];
+        } else if (count >= 4 && same_option((char *)files[0], "--process-args")) {
+            const char *number = (const char *)files[1];
+            unsigned slot = number[0] - '1';
+            if (slot >= Clients || number[1] || suffix[slot])
+                fail("invalid or repeated process argument index", slot + 1);
+            suffix[slot] = (const char *)files[2];
+            files++;
+            count--;
         } else
             break;
         count -= 2;
@@ -184,8 +195,10 @@ void boot(long *args) {
     int driver_service =
         (count == 3 || count == 4) && same_option((char *)files[0], "--driver-service");
     device_mode = driver_service || (count == 3 && same_option((char *)files[0], "--device"));
-    int composed_rows = count == 3 && same_option((char *)files[0], "--workspace-rows");
-    workspace = composed_rows || (count == 3 && same_option((char *)files[0], "--workspace"));
+    int group = count >= 3 && count <= 1 + Clients;
+    int session = group && same_option((char *)files[0], "--session");
+    int composed_rows = group && same_option((char *)files[0], "--workspace-rows");
+    workspace = composed_rows || (group && same_option((char *)files[0], "--workspace"));
     row_stream = composed_rows || (count == 3 && same_option((char *)files[0], "--desktop-rows"));
     wide_screen =
         workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
@@ -201,22 +214,25 @@ void boot(long *args) {
         count--;
         files++;
     }
-    int pair = desktop || service_mode || child_mode || device_mode ||
-               (count == 3 && same_option((char *)files[0], "--session"));
+    unsigned processes = session || workspace ? (unsigned)count - 1
+                         : desktop || service_mode || child_mode || device_mode ? 2
+                                                                                : 1;
     if (service_mode)
         select_service((const char *)files[2]);
-    if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
+    if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
+             "[--process-args INDEX TEXT] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
              "[--image-dir NAME] [--peer-image-dir NAME] "
              "{a.exe [lib.dll ...] | --installed a.exe | "
-             "--session|--child|[--interactive] [--installed] "
-             "--desktop[-wide]|--workspace|--volume-child "
-             "a.exe b.exe | "
+             "--session a.exe b.exe [c.exe [d.exe]] | "
+             "[--interactive] [--installed] --workspace[-rows] a.exe b.exe [c.exe [d.exe]] | "
+             "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
+             "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
              "--service [NAME] a.exe b.exe}",
              0);
-    if (!pair) {
+    if (processes == 1) {
         if (programs[1].count)
             fail("--peer-dll requires a second executable", 1);
         for (long i = 1; i < count; i++)
@@ -225,6 +241,8 @@ void boot(long *args) {
     if (device_mode && programs[1].count)
         fail("cannot load a user DLL into a driver", 1);
     for (unsigned i = 0; i < Clients; ++i) {
+        if (suffix[i] && (i >= processes || (i && (child_mode || device_mode || service_mode))))
+            fail("no independently launched process for arguments", i + 1);
         int from_volume = i ? volume_child || (installed && desktop) : installed;
         if (programs[i].directory && !from_volume)
             fail("image directory requires an installed program", i);
@@ -233,16 +251,14 @@ void boot(long *args) {
     }
     if (dynamic_set && !programs[0].count && !programs[1].count)
         fail("--dynamic requires a DLL", 0);
-    snapshot_program(0, files[pair ? 1 : 0]);
-    if (pair)
-        snapshot_program(1, files[2]);
-    if (installed)
-        select_volume_program(0);
-    if (volume_child || (installed && desktop))
-        select_volume_program(1);
-    if (suffix)
-        set_arguments(&image_paths[0], suffix);
-    unsigned slot = isolate(pair ? 2 : 1, allocate_worker, prepare_broker_images);
+    for (unsigned i = 0; i < processes; i++) {
+        snapshot_program(i, files[i + (processes > 1)]);
+        if (installed || (i && volume_child))
+            select_volume_program(i);
+        if (suffix[i])
+            set_arguments(i, suffix[i]);
+    }
+    unsigned slot = isolate(processes, allocate_worker, prepare_broker_images);
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);

@@ -50,12 +50,35 @@ static void popup(unsigned owner, unsigned color) {
     draw(owner, &m);
     CHECK(!p->transient && !p->painting && !frames->open_views[owner]);
 }
+static void four_layers(void) {
+    memset(&frame, 0, sizeof frame);
+    for (unsigned i = 0; i < Clients; i++) {
+        presented[i] = 0;
+        popup_boxes[i] = (PopupBox){16 + 252 * i, 20, 236, 344};
+        popup_shown[i] = 1;
+        solid_rect(i, &frames->views[i][0], 0, 0, 236, 344, 0x123400 + i);
+        popup(i, 0x757800 + i);
+    }
+    // A late worker must not swap pixels into the other backing plane.
+    for (unsigned k = 0; k < Clients; k++) {
+        unsigned i = (k + 2) % Clients;
+        display(i);
+        CHECK(!layers[i].view);
+        CHECK(decode(surface_at(frames->visible, i, 10, 6), 3) == 0x757800 + i);
+        CHECK(decode(surface_at(frames->painted, i, 10, 6), 3) == 0x123400 + i);
+        CHECK(decode(pixel_at(workspace_pixels, 26 + 252 * i, 26), 3) == 0x757800 + i);
+    }
+    for (unsigned i = 0; i < Clients; i++) {
+        display(i);
+        CHECK(decode(pixel_at(workspace_pixels, 26 + 252 * i, 26), 3) == 0x123400 + i);
+    }
+}
 static void exercise(void) {
     const unsigned bg = 0x252f65, one = 0x00c4e2, two = 0xbe8292;
     memset(&frame, 0, sizeof frame);
     presented[0] = presented[1] = 0;
-    popup_top = 1;
-    for (unsigned id = 0; id < Clients; id++) {
+    order_popup(1, 1);
+    for (unsigned id = 0; id < Tiles; id++) {
         popup_boxes[id] = (PopupBox){id * Width, 0, Width, Height};
         popup_shown[id] = 1;
         solid_rect(id, &frames->views[id][0], 0, 0, Width, Height, bg);
@@ -121,5 +144,7 @@ void boot(void) {
     workspace_setup();
     for (row_stream = 0; row_stream <= 1; row_stream++)
         exercise();
+    for (row_stream = 0; row_stream <= 1; row_stream++)
+        four_layers();
     quit(0);
 }

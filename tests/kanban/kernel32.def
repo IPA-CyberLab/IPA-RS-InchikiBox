@@ -1,0 +1,11 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetModuleHandleW
+GetCommandLineW
+ExitProcess
+CreateMutexW
+ReleaseMutex
+CreateEventW
+SetEvent
+WaitForSingleObject
+CloseHandle

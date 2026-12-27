@@ -37,6 +37,12 @@ deny_other() {
     IFS= read -t 8 -r -N1 ack <&8
     [[ $ack == R ]]
 }
+visit() {
+    if [[ $suite == kanban ]]; then
+        if [[ $left == x86_64 ]]; then layout_board forward; else layout_board reverse; fi
+    fi
+    start "$peer"
+}
 tenant() {
     trap stop_jobs EXIT
     trap 'exit 143' TERM HUP INT
@@ -44,7 +50,7 @@ tenant() {
     local left=$3 right=$4
     exec 4<>"$dir.sync" 5<>"$peer.sync"
     build/inchiki --create-state "$volume"
-    start "$peer"
+    visit
     expect_frame empty
     first_visit "$mode"
     stop
@@ -52,7 +58,7 @@ tenant() {
     # Reverse process order on the next visit, keeping both seats live.
     left=$4
     right=$3
-    start "$peer"
+    visit
     expect_frame restart
     second_visit "$mode"
     stop

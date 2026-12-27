@@ -14,6 +14,9 @@ static char *dll_files[2][LibraryLimit];
 static char *image_dirs[2];
 static unsigned dll_count[2];
 static int allow_dynamic;
+static char *extra[ClientLimit - 2], *suffix[ClientLimit];
+static unsigned extra_count;
+_Static_assert(ClientLimit == 4, "single-digit launch indices");
 // Called by a trusted init container on its own emptyDir. Operate only on
 // the subdirectory we just created. Do not repair an existing socket path.
 static _Noreturn void prepare_directory(const char *path) {
@@ -46,9 +49,9 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
-        // Include two optional virtual directories, all flag/path pairs
-        // for DLLs and the final NULL even when every option is present.
-        char *argv[16 + 4 * LibraryLimit] = {args[0]};
+        // Include the terminator, two legacy DLL sets, per-program
+        // option triples and all paths. No shell interprets these bytes.
+        char *argv[16 + 4 * LibraryLimit + 4 * ClientLimit] = {args[0]};
         unsigned at = 1;
         if (interactive)
             argv[at++] = "--interactive";
@@ -70,13 +73,22 @@ static long start(char **args, int *keys, int *pixels) {
                 argv[at++] = dll_files[slot][i];
             }
         }
+        static const char ids[ClientLimit][2] = {"1", "2", "3", "4"};
+        for (unsigned i = 0; i < 2 + extra_count; i++)
+            if (suffix[i]) {
+                argv[at++] = "--process-args";
+                argv[at++] = (char *)ids[i];
+                argv[at++] = suffix[i];
+            }
         if (allow_dynamic)
             argv[at++] = "--dynamic";
         if (installed)
             argv[at++] = "--installed";
         argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
-        argv[at] = args[2];
+        argv[at++] = args[2];
+        for (unsigned i = 0; i < extra_count; i++)
+            argv[at++] = extra[i];
         char *env[] = {0};
         call(Exec, argv[0], argv, env);
         die("exec desktop");
@@ -465,8 +477,21 @@ void boot(long *a) {
             installed = 1;
         else if (!allow_dynamic && equal(argv[1], "--dynamic"))
             allow_dynamic = 1;
-        else if (argc > 2 &&
-                 (equal(argv[1], "--image-dir") || equal(argv[1], "--peer-image-dir"))) {
+        else if (argc > 2 && equal(argv[1], "--extra-window")) {
+            if (extra_count == ClientLimit - 2)
+                die("workspace process limit");
+            extra[extra_count++] = argv[2];
+            argc--;
+            argv++;
+        } else if (argc > 3 && equal(argv[1], "--process-args")) {
+            unsigned i = argv[2][0] - '1';
+            if (i >= ClientLimit || argv[2][1] || suffix[i])
+                die("invalid or repeated process argument index");
+            suffix[i] = argv[3];
+            argc -= 2;
+            argv += 2;
+        } else if (argc > 2 &&
+                   (equal(argv[1], "--image-dir") || equal(argv[1], "--peer-image-dir"))) {
             unsigned slot = equal(argv[1], "--peer-image-dir");
             if (image_dirs[slot])
                 die("duplicate image directory");
@@ -503,6 +528,11 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     int libraries = dll_count[0] || dll_count[1];
+    if (extra_count && (!workspace || !serve))
+        die("extra windows require a served workspace");
+    for (unsigned i = 0; i < ClientLimit; i++)
+        if (suffix[i] && (!serve || i >= 2 + extra_count))
+            die("argument index has no process");
     for (unsigned i = 0; i < 2; ++i)
         if ((image_dirs[i] && !installed) || (installed && dll_count[i] && !image_dirs[i]))
             die("installed DLLs require an image directory for their process");
@@ -510,6 +540,7 @@ void boot(long *a) {
         (!serve && (notify || interactive || libraries)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
         die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--installed] "
+            "[--extra-window FILE ...] [--process-args INDEX TEXT] "
             "[--image-dir NAME] [--peer-image-dir NAME] "
             "[--dll FILE ...] [--peer-dll FILE ...] [--dynamic] serve DIR "
             "./inchiki "

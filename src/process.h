@@ -7,12 +7,18 @@
 _Static_assert(EnvBytes + 2 * CommandUnits <= Page, "private ANSI command line");
 _Static_assert(IMAGE_PATH + ImageUnits * 2 <= ARGUMENTS, "image path capacity");
 _Static_assert(ARGUMENTS + CommandUnits * 2 == MAIN_TEB + 0x3000, "avoid TLS vector");
-// Only the first program receives this explicit, UTF-8 encoded suffix.
-// Quoting within the suffix belongs to the Windows caller. Never include
-// host flags, ELF paths or argv from the other process in this buffer.
-static u16 initial_line[CommandUnits];
-static unsigned initial_units;
-static void set_arguments(const GuestImage *image, const char *suffix) {
+// Each pre-approved process has its own optional UTF-8 suffix. Quoting
+// inside the suffix belongs to the Windows caller. Only the selected
+// worker's line is copied to its PEB and ANSI / Unicode command lines.
+typedef struct {
+    u16 line[CommandUnits];
+    unsigned units;
+} InitialArguments;
+static InitialArguments arguments[Clients];
+static void set_arguments(unsigned slot, const char *suffix) {
+    const GuestImage *image = image_paths + slot;
+    u16 *initial_line = arguments[slot].line;
+    unsigned initial_units = 0;
     if (image->length + 3u >= CommandUnits)
         fail("initial image path length", image->length);
     initial_line[initial_units++] = '"';
@@ -35,6 +41,7 @@ static void set_arguments(const GuestImage *image, const char *suffix) {
         suffix += used;
         left -= used;
     }
+    arguments[slot].units = initial_units;
 }
 static void set_image_path(GuestImage *image, unsigned slot, const char *path) {
     const char *base = path;
@@ -92,10 +99,10 @@ static void prepare_parameters(unsigned slot) {
         install_environment(m.data + cmd, m.n - cmd - dir);
     } else {
         install_environment(0, 0);
-        int supplied = !slot && initial_units;
+        const InitialArguments *arg = arguments + slot;
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS,
-                       (const u8 *)(supplied ? initial_line : image->path),
-                       2 * (supplied ? initial_units : image->length));
+                       (const u8 *)(arg->units ? arg->line : image->path),
+                       2 * (arg->units ? arg->units : image->length));
     }
     unsigned length = load(PROCESS_PARAMETERS + 112, 2);
     u8 *ansi = access_at(ANSI_ARGUMENTS, CommandUnits * 2, W);

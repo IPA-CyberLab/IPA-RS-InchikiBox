@@ -74,7 +74,7 @@ static void directory_record(u8 *row, unsigned kind, unsigned header, const Cand
         disk_times(row + 8, f);
         encode(row + 32, 8, f->changed);
         encode(row + 40, 8, f->length);
-        encode(row + 48, 8, stream_allocation(f->length, &f->name));
+        encode(row + 48, 8, stream_allocation(f, &f->name));
         encode(row + 56, 4, file_flags(f));
         encode(row + 60, 4, bytes);
         if (kind == 37 || kind == 38 || kind == 60)

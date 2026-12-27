@@ -1,0 +1,69 @@
+#!/bin/bash
+# Each executable writes a single atomic record or one role byte. Scheduling
+# may change their order, so check the complete multiset and total length.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki build/seat
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+(cd tests/quartet; sha256sum -c SHA256SUMS)
+suites=(hdwait hdpost hdparent hdsemall)
+programs=()
+for i in 0 1 2 3; do
+    arch=x86_64
+    if ((i%2)); then arch=aarch64; fi
+    name=${suites[i]}
+    (cd "tests/$name"; sha256sum -c --quiet SHA256SUMS)
+    programs+=("tests/$name/$arch.exe")
+    cat "tests/$name/observed.txt" >>"$work/expected"
+    if ((i)); then
+        timeout 12 build/inchiki --session "${programs[@]}" >"$work/all"
+        [[ $(stat -c%s "$work/all") == $((384*(i+1))) ]]
+        od -tu4 -An -v -w384 "$work/all" | awk '{$1=$1;print}' | sort >"$work/got"
+        sort "$work/expected" | diff -u - "$work/got"
+    fi
+done
+
+x=tests/quartet/x86_64.exe
+a=tests/quartet/aarch64.exe
+run_group() {
+    local output=$1 expected=$2 status=0
+    shift 2
+    timeout 12 build/inchiki "$@" >"$work/$output" || status=$?
+    [[ $status == "$expected" && $(stat -c%s "$work/$output") == 4 ]]
+    [[ $(fold -w1 <"$work/$output" | sort | tr -d '\n') == ABCD ]]
+}
+# Distinct tags, identical mapping and event names. Role, ISA and launch
+# order vary independently. All four wait together after atomic updates.
+run_group spring 0 --args 1春0 --process-args 2 2春0 --process-args 3 3春0 --process-args 4 4春0 \
+    --session "$x" "$a" "$x" "$a" &
+other=$!
+run_group fall 0 --process-args 4 1秋0 --process-args 2 3秋0 --process-args 1 4秋0 --process-args 3 2秋0 \
+    --session "$a" "$x" "$a" "$x"
+wait "$other"
+# The first nonzero exit in command-line order wins, even for a late slot.
+run_group third 6 --args 2夏0 --process-args 2 4夏0 --process-args 3 3夏6 --process-args 4 1夏8 \
+    --session "$x" "$x" "$x" "$x"
+run_group fourth 7 --args 3冬0 --process-args 2 2冬0 --process-args 3 4冬0 --process-args 4 1冬7 \
+    --session "$a" "$a" "$a" "$a"
+
+deny() {
+    local reason=$1 rc=0
+    shift
+    timeout 6 "$@" >"$work/out" 2>"$work/error" || rc=$?
+    [[ $rc != 0 && $rc != 124 && ! -s $work/out ]]
+    grep -qF "$reason" "$work/error"
+}
+for index in 0 5 12 ''; do
+    deny 'process argument index' build/inchiki --process-args "$index" x --session "$x" "$a"
+done
+deny 'process argument index' build/inchiki --args x --process-args 1 y "$x"
+deny 'no independently launched process' build/inchiki --process-args 4 z --session "$x" "$x" "$a"
+deny 'no independently launched process' build/inchiki --process-args 2 z --child "$x" "$a"
+deny 'usage: inchiki' build/inchiki --session "$a" "$x" "$a" "$x" "$a"
+deny 'usage: inchiki' build/inchiki --desktop "$a" "$x" "$a"
+deny 'workspace process limit' build/seat --workspace --extra-window "$x" --extra-window "$a" \
+    --extra-window "$a" ready "$work"
+deny 'extra windows require' build/seat --extra-window "$x" ready "$work"
+deny 'process argument index' build/seat --process-args 3 x --process-args 3 y ready "$work"
+echo '2/3/4 workers, concurrent shared pages, atomic barrier, arguments and exit order passed'

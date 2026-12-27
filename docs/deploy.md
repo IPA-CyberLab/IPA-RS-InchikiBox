@@ -4,7 +4,7 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
-46f497f では手元と両 CI の `index.json` の SHA-256 が `7371ae1ececc6911792be90bbf020e485cda0662ab9372e8fc8bd26987f23934` で一致した。試験版は `ee6d5468cb83cf406224313db737ce2ce5657e1aa27637cc40165a0690c96176` だった。
+bd00f0e では手元と両 CI の `index.json` の SHA-256 が `2cebbd511914095029b2cf27d1163ebc371d3278cc040d46a4a9442c90f44edf` で一致した。試験版は `37e2dc23ab11957068e6259138533190cf53c4e1d04a126b17ae4b074fd7b7a1` だった。
 
 ## 専用の試験用イメージ
 
@@ -163,3 +163,15 @@ tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" resume tray-installed >build/t
 ### 共有書庫の試験用 Pod 定義
 
 `tools/desktop-plan fixtures shelf` で同じ ConfigMap に両 CPU 用の PE を入れる。専用の試験用名前空間とボリュームで `tools/desktop-plan "$image" any shelf-001 new shelf` を使用し、再起動時には `new` を `resume` にする。単独プロセス版の設定で、CPU を固定しない。`tests/pod-desktop` は ConfigMap から復元した 2 本のバイト列を照合し、それらを使って同時操作を検査する。このローカル検査ではクラスターに接続しない。
+
+### 仕事の流れを 4 プロセスで起動する
+
+```bash
+tools/desktop-plan fixtures kanban >build/kanban-config.yaml
+tools/desktop-plan "$IMAGE" any cards ephemeral kanban >build/kanban-pod.yaml
+tests/pod-kanban
+```
+
+`image` は上記手順の 2 CPU 対応 OCI インデックスのダイジェストで固定します。アプリは読み取り専用の共通 ConfigMap に各版 1 本ずつ置きます。`any`、`x86_64`、`aarch64` で同じ 4 本の起動引数を使います。1 Pod に 1 セッションです。`new` と `resume` は同じセッション専用の PVC を使います。初期化済みのボリュームへの再開では作成コマンドを除きます。
+
+[自動試験](../tests/pod-kanban) は 3 通りの CPU 指定と 3 通りの保存設定を検査します。生成した引数配列のパスをローカル用に読み替え、同じ PE で保存、再読込、変更、再度の読込を検査します。続いて 2 セッションを同時に起動します。通常のコンテナ内のプロセス構成を対象にしており、専用 CRI ハンドラー、実際のノード配置、CNI、CSI、カーネル側の制限はこの試験では未検証です。

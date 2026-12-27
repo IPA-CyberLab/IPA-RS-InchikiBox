@@ -93,12 +93,20 @@ static u8 *memory_exception(u32 code, u64 addr, int mode) {
     pending_trap = code;
     return 0;
 }
+// A Win32 string setter can conditionally include a trailing terminator.
+// Its optional lookahead is restricted to one readable private span and
+// must never consume a guard page, acquire a view or inject a CPU fault.
+enum { OptionalRead = 2 };
 static u8 *address_fault(const char *reason, u64 addr, int mode, int cpu) {
+    if (cpu == OptionalRead)
+        return 0;
     if (!cpu || (!handler_count && !top_filter && !has_scopes))
         fail(reason, addr);
     return memory_exception(GuestAccess, addr, mode);
 }
 static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
+    if (cpu == OptionalRead && mode != R)
+        fail("optional memory access mode", mode);
     if (exclusive_bytes && (mode & W) && n && addr < reservation + exclusive_bytes &&
         (addr >= reservation || reservation - addr < n))
         exclusive_bytes = 0;
@@ -141,6 +149,8 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - VIRTUAL_BASE;
     if (off < VirtualBytes) {
         if (!virtual_access(off, n, mode)) {
+            if (cpu == OptionalRead)
+                return 0;
             // The longest CPU operand spans at most two guest pages.
             unsigned i = off / Page;
             if (cpu && (virtual_mode(virtual_pages[i].protect) & mode) == (unsigned)mode) {
@@ -157,6 +167,8 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         }
         return private_bytes + off;
     }
+    if (cpu == OptionalRead && (addr - VIEW_BASE < VIEW_SPAN || addr - DRIVER_POOL < 0x4000))
+        return 0;
     if (addr - DIB_BASE < DIB_RANGE) {
         u8 *bits = dib_range(addr, n, mode);
         return bits ? bits : address_fault("DIB page bounds", addr, mode, cpu);
@@ -171,7 +183,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (addr - DRIVER_POOL < 0x4000 && driver_access)
         return driver_access(addr, n, mode);
     Module *region = module_at(addr);
-    if (!region)
+    if (!region || (cpu == OptionalRead && !region->bytes))
         return address_fault("guest address", addr, mode, cpu);
     off = addr - region->va;
     unsigned limit = region->va >= SYSTEM_START ? SystemSpan : Capacity;

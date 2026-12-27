@@ -375,3 +375,31 @@ build/seat --workspace web "$dir" 8841
 この試験 PE のキー割り当ては Ctrl+S で別名保存、Ctrl+Shift+S で保存。F5 は再読込、Ctrl+N は新規。編集中の再読込と新規はもう一度同じ操作をすると編集を破棄する。Esc は未保存の入力を破棄する。閲覧中の文書に外部の更新があれば、一覧だけを自動更新するので、本文は再読込で確認する。
 
 書庫と保管済は各 6 件。文書名はかな、漢字の一部、英数字、ハイフン、下線の 8 文字まで。本文は改行を含まない基本多言語面の 13 文字まで。`共有書庫` とその下の `保管` フォルダーで、接頭辞 `文-` と拡張子 `.txt` を付けた UTF-16LE のファイルを使う。既存の任意ファイルの取り込みや定期バックアップは未対応。
+
+## 仕事の流れ
+
+[この試験アプリ](../tests/kanban/client.c) では、同じセッションに x64 版と ARM64 版を交互に並べます。用意するファイルは [2 本](../tests/kanban/SHA256SUMS) です。画面は 1024×384 で、1 つの窓は 236×344 です。ブラウザーの接続と認証は冒頭の手順に従います。
+
+```bash
+tools/host
+(cd tests/kanban && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/work.ibs"
+build/seat --workspace --interactive \
+  --extra-window tests/kanban/x86_64.exe --extra-window tests/kanban/aarch64.exe \
+  --process-args 1 1 --process-args 2 2 --process-args 3 3 --process-args 4 4 \
+  serve "$dir" build/inchiki tests/kanban/{x86_64,aarch64}.exe \
+  fonts/IB16.ibf --state "$dir/work.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 「受付」の入力欄に「伝票の確認」と入力して Enter を押します。「急ぎ」で優先度を変え、「送る」で隣に渡します。
+2. 「準備」でカードを選び、「送る」を押します。次に「確認」で「送る」を押すと「完了」に届きます。「戻す」で 1 工程戻せます。
+3. 「準備」の入力欄で「東京店へ連絡」を入力し、追加する前にブラウザーを切断します。同じセッションに接続すると入力途中の文字が残ります。
+4. 確定したカードを保存したまま終えるには Esc を押します。中継を終了して `wait "$relay"` で終了を確認します。同じ `dir` で `build/seat` から再開すると、確定した一覧と優先度が戻ります。未確定の入力と選択位置はプロセス終了で消えます。
+
+各工程は 4 件、1 件は基本多言語面の 8 文字までです。↑↓ で行を選び、Ctrl+→ で次、Ctrl+← で前、Ctrl+U で「急ぎ」を切り替えます。削除は同じ項目で「削除」「確定」の順、または Ctrl+D を 2 回押します。入力欄横の「英字」でゲストのかな入力を切り替えます。
+
+`--process-args` の最初の数字は起動順、続く文字列は PE 自身が解釈する引数です。`serve` に渡す 2 本の後ろに `--extra-window` の指定順で追加します。起動順と役割をまとめて反転する [テスト](../tests/kanban/exercise.sh) で、窓の位置が起動順に依存しないことを確認できます。

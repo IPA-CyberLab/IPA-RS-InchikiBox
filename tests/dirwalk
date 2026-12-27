@@ -38,7 +38,11 @@ done
 build/dirunit g "$tmp/version1"
 build/dirunit G "$tmp/version1"
 build/dirunit H "$tmp/version1"
-for bad in p j d t n s x i u z q r b a m o h y; do
+build/inchiki --create-state "$tmp/history"
+for phase in HistoryStart HistoryNext HistoryRead; do
+    build/dirunit "$phase" "$tmp/history"
+done
+for bad in p j d t n s x i u z q r b a m o h y k w e; do
     case $bad in
         p) expected='missing state directory';;
         j) expected='invalid state name';;
@@ -49,6 +53,8 @@ for bad in p j d t n s x i u z q r b a m o h y; do
         i) expected='invalid inline length';;
         z) expected='noncanonical extended record';;
         q) expected='state volume quota';;
+        k|w) expected='invalid allocation mask';;
+        e) expected='invalid allocation record';;
         r) expected='invalid state identity header';;
         b) expected='duplicate state identity';;
         a) expected='invalid state file attributes';;
