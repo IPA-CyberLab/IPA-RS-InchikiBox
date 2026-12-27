@@ -186,10 +186,11 @@ typedef struct {
     u64 value;
     u32 a, b, c, error;
     union {
-        u32 inherit;     // Open operations
-        u32 view;        // Display operations, zero for the root window
-        u32 offset_high; // NativeDevice read or write
-        u32 requestor;   // NextIrp reply
+        u32 inherit;          // Open operations
+        u32 view;             // Display operations, zero for the root window
+        u32 offset_high;      // NativeDevice read or write
+        u32 requestor;        // NextIrp reply
+        u32 completion_event; // Disk transfer, issuing client's handle table
     };
     u8 data[FileBytes];
 } Message;
@@ -225,7 +226,7 @@ typedef struct {
 } DirectoryCursor;
 typedef struct {
     u64 offset;
-    unsigned refs;
+    unsigned refs, overlapped, completed;
     DirectoryCursor scan;
 } FileCursor;
 typedef struct {
@@ -354,7 +355,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     // Only data read/write and DELETE participate in file sharing.
     u32 rights = (msg->a & 3) | ((msg->a & 0x10000) ? 4 : 0), share = msg->b, mode = msg->c & 7;
     unsigned required = msg->c & RequireDirectory;
-    if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen)) ||
+    if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen | OverlappedOpen)) ||
         (required && !(msg->c & AcceptDirectory)))
         return 87;
     if ((msg->a & ~0x13019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
@@ -379,6 +380,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         if (!f->directory && required)
             return 267;
     }
+    if (((exists && f->directory) || required) && (msg->c & OverlappedOpen))
+        return 50;
     if (((exists && f->directory) || required) && (mode == 2 || mode == 5))
         return 5;
     if (!exists && required && !(msg->c & NativeOpen))
@@ -446,7 +449,7 @@ static void object_open(unsigned owner, Message *msg) {
             if (!err)
                 err = open_disk(o, &name, msg);
             if (!err) {
-                *cursor = (FileCursor){.refs = 1};
+                *cursor = (FileCursor){.refs = 1, .overlapped = !!(msg->c & OverlappedOpen)};
                 o->cursor = cursor;
             }
         } else if (msg->op == CreateSection || msg->op == FindSection)
@@ -486,6 +489,10 @@ static void disk_io(Handle *o, Message *msg) {
         msg->error = 5;
         return;
     }
+    if (o->cursor->overlapped && (msg->op == ReadDisk || msg->op == WriteDisk || !msg->c)) {
+        msg->error = 87;
+        return;
+    }
     MemoryFile *f = o->file;
     u64 pos = o->cursor->offset;
     // Resolve both explicit and end-relative offsets in this request.
@@ -521,10 +528,28 @@ static void disk_io(Handle *o, Message *msg) {
         f->accessed = f->written = f->changed = disk_now;
         state_dirty = 1;
     }
-    if (n)
+    if (n && !o->cursor->overlapped)
         o->cursor->offset = pos + n;
+    o->cursor->completed = 1;
     msg->n = n;
     msg->value = 1;
+}
+// File contents, cursor and signal become visible at one broker turn.
+// The event is a handle, never an address. Validate it before changing data.
+static void disk_request(unsigned owner, Handle *o, Message *msg) {
+    SyncObject *event = 0;
+    if (msg->completion_event) {
+        Handle *h = lookup(owner, msg->completion_event);
+        if (!h || !h->sync || h->sync->kind != OpenEvent || !(h->rights & CanChange)) {
+            msg->error = h && h->sync && h->sync->kind == OpenEvent ? 5 : 6;
+            msg->value = msg->n = 0;
+            return;
+        }
+        event = h->sync;
+    }
+    disk_io(o, msg);
+    if (msg->value && event)
+        event->signaled = 1;
 }
 enum { Inheritable = 1, ProtectClose = 2 };
 static int shareable_handle(const Handle *o) {
@@ -636,7 +661,7 @@ static void object_request(unsigned owner, Message *msg) {
     }
     if (msg->op == ReadDisk || msg->op == WriteDisk || msg->op == ReadAtDisk ||
         msg->op == WriteAtDisk || long_transfer(msg->op)) {
-        disk_io(o, msg);
+        disk_request(owner, o, msg);
         return;
     }
     msg->value = 0;

@@ -3,7 +3,7 @@
 // contents or arguments to the broker or another guest process.
 enum { ApcLimit = 64, ApcDepth = 8 };
 typedef struct {
-    u64 target, parameter;
+    u64 target, parameter, second, third;
 } UserApc;
 typedef struct {
     UserApc pending[ApcLimit];
@@ -20,6 +20,19 @@ static u32 alert_apc(void) {
     apcs[running].deliver = 1;
     return WaitIoCompletion;
 }
+// The interpreter cannot switch guest threads during a disk RPC. Reserve
+// queue capacity before changing file contents, then append without yielding.
+static int apc_space(const ApcQueue *q, u64 target) {
+    if (q->count == ApcLimit)
+        return error(8);
+    if (!target || (arm && (target & 3)))
+        return error(87);
+    return 1;
+}
+static void append_apc(ApcQueue *q, UserApc item) {
+    q->pending[(q->head + q->count) % ApcLimit] = item;
+    q->count++;
+}
 static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
     GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
     if (!t)
@@ -28,12 +41,9 @@ static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
         return error(31);
     unsigned slot = t - threads;
     ApcQueue *q = &apcs[slot];
-    if (q->count == ApcLimit)
-        return error(8);
-    if (!target || (arm && (target & 3)))
-        return error(87);
-    q->pending[(q->head + q->count) % ApcLimit] = (UserApc){target, cookie};
-    q->count++;
+    if (!apc_space(q, target))
+        return 0;
+    append_apc(q, (UserApc){.target = target, .parameter = cookie});
     if (t->state == Blocked && t->alertable) {
         if (t->waiting_on) {
             if (t->waiting_on != WAIT_SET_BASE + slot)

@@ -13,7 +13,7 @@ static u32 disk_access(u32 access) {
 }
 static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
-    if (template || (flags & ~0x02000080u) || (access & ~0xc0010183u) || (share & ~7u))
+    if (template || (flags & ~0x42000080u) || (access & ~0xc0010183u) || (share & ~7u))
         fail("unsupported CreateFileW options", mode);
     if (mode < 1 || mode > 5)
         return error(87), ~0ul;
@@ -21,13 +21,15 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         .op = OpenDisk, .a = disk_access(access) | ReadMetadata | 0x100000, .b = share, .c = mode};
     if (flags & 0x02000000u)
         msg.c |= AcceptDirectory;
+    if (flags & 0x40000000u)
+        msg.c |= OverlappedOpen;
     if (!default_security(security, &msg.inherit))
         return ~0ul;
     if (!file_argument(&msg, path, wide))
         return ~0ul;
     // Pipes use their own two-direction access mask. The device IRP also needs the full mask.
     if (msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) {
-        if (access & ~0xc0000003u)
+        if ((msg.c & OverlappedOpen) || (access & ~0xc0000003u))
             return error(50), ~0ul;
         if (pipe_path(&msg))
             msg.a &= 3;

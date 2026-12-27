@@ -1,4 +1,5 @@
 #include "pipeapi.h"
+#include "overlapped.h"
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
     if (api == ApiCloseHandle && thread_handle_range(handle))
         return close_thread(handle);
@@ -30,7 +31,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
         return 1;
     }
     if (overlapped)
-        fail("unsupported OVERLAPPED", overlapped);
+        return overlap_transfer(api, handle, buf, n, count, overlapped, 0);
     if (!count)
         fail("missing byte count", api);
     save(count, 4, 0);
@@ -243,6 +244,12 @@ static void gateway(void) {
         last_error = previous;
         break;
     }
+    case OverlapCall:
+        if (id == ApiReadFileEx || id == ApiWriteFileEx)
+            reg[0] = overlap_transfer(id, a[0], a[1], a[2], 0, a[3], a[4]);
+        else
+            reg[0] = overlap_result(a);
+        break;
     case StreamCall:
         if (id == ApiCreateFileW || id == ApiCreateFileA)
             reg[0] = create_file(id == ApiCreateFileW, a[0], a[1], a[2], a[3], a[4], a[5], a[6]);

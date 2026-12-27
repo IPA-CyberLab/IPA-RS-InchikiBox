@@ -150,6 +150,9 @@ done
 for name in apcqueue apcwait apcmany apcsignal apcnested apcthread apcwake apcdrop apcnt apclive apcexit apcrepeat; do
     observe "$name" 96
 done
+for name in exwrite exevent expair exchain exthreads exresult exsync excursor exerrors exlarge exdup exnotify; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

@@ -130,6 +130,15 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
     }
     m->value = 1;
 }
+static u32 wait_access(const Handle *h) {
+    if (!h)
+        return 6;
+    if (h->file && h->cursor && !h->file->directory)
+        return (h->granted & CanWait) ? 0 : 5;
+    if (!h->sync && !h->completion)
+        return 6;
+    return (h->rights & CanWait) ? 0 : 5;
+}
 // Validate every handle before changing any object. In particular, an
 // unsuccessful wait-all must not consume even a single auto-reset event.
 static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interrupted) {
@@ -148,16 +157,14 @@ static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interru
             ready = terminated[owner] & (1u << (id - ThreadToken));
         } else {
             Handle *h = lookup(owner, id);
-            if (!h || (!h->sync && !h->completion)) {
-                *error = 6;
-                return WaitFailed;
-            }
-            if (!(h->rights & CanWait)) {
-                *error = 5;
+            u32 err = wait_access(h);
+            if (err) {
+                *error = err;
                 return WaitFailed;
             }
             SyncObject *o = list[i] = h->sync;
-            ready = h->completion          ? h->completion->done
+            ready = h->file                ? h->cursor->completed
+                    : h->completion        ? h->completion->done
                     : o->kind == OpenMutex ? (!o->holder || o->holder == holder)
                                            : o->signaled;
         }
@@ -205,11 +212,9 @@ static u32 signal_before_wait(unsigned owner, unsigned slot, u64 signal, u32 tar
     if (!from || !from->sync)
         return 6;
     if (target - ThreadToken >= ThreadLimit) {
-        Handle *to = lookup(owner, target);
-        if (!to || (!to->sync && !to->completion))
-            return 6;
-        if (!(to->rights & CanWait))
-            return 5;
+        u32 err = wait_access(lookup(owner, target));
+        if (err)
+            return err;
     }
     unsigned kind = from->sync->kind;
     Message change = {.op = kind == OpenSemaphore ? PostSemaphore

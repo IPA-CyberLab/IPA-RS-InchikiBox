@@ -62,10 +62,15 @@ static void apc_stack(void) {
         vectors[2][6] = 38;
         fpu = (FloatState){0};
         negative = zero = carry = overflow = auxiliary = parity = 0;
-        CHECK(queue_apc(exe.va + 4, ~1ul, cookie - 1));
+        u64 block = 0x1234567800000120ul;
+        CHECK(apc_space(q, exe.va + 4));
+        append_apc(q, (UserApc){exe.va + 4, 38, 16513, block});
         reg[0] = alert_apc();
         start_apc();
         CHECK(q->depth == 2 && pc == exe.va + 4 && reg[arm ? 31 : 4] < first_sp);
+        CHECK((arm ? reg[0] : reg[1]) == 38);
+        CHECK((arm ? reg[1] : reg[2]) == 16513);
+        CHECK((arm ? reg[2] : reg[8]) == block);
         reg[10] = 83;
         vectors[2][6] = 77;
         if (!arm)

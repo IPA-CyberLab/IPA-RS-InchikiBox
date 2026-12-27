@@ -49,6 +49,74 @@ static void metadata_access(void) {
     object_request(0, &m);
     CHECK(m.value && file_count == initial);
 }
+static void disk_notifications(void) {
+    unsigned initial = file_count;
+    Message file = open_msg(OpenDisk);
+    file.data[0] = 'q';
+    file.c = OverlappedOpen | 1;
+    file.a = CanWait | 3;
+    object_request(0, &file);
+    Handle *h = lookup(0, file.value);
+    CHECK(h && h->cursor->overlapped && !h->cursor->completed);
+    Message copy = {.op = CopyHandle, .value = file.value};
+    object_request(0, &copy);
+    CHECK(lookup(0, copy.value)->cursor == h->cursor);
+    Message poll = {.op = BeginWait, .n = 4};
+    encode(poll.data, 4, copy.value);
+    Message wait = poll;
+    object_request(0, &wait);
+    CHECK(wait.value == WaitTimedOut);
+    Message normal = {.op = WriteDisk, .value = copy.value, .n = 1, .data = {'1'}};
+    object_request(0, &normal);
+    CHECK(normal.error == 87 && !normal.n && !normal.value && !h->file->length);
+    Message other = {.op = OpenEvent};
+    object_request(1, &other);
+    SyncObject *peer = lookup(1, other.value)->sync;
+    CHECK(!peer->signaled);
+    Message denied = {.op = OpenEvent, .value = SyncAccess | CanWait};
+    object_request(0, &denied);
+    Message dst = {.op = OpenEvent};
+    object_request(0, &dst);
+    SyncObject *event = lookup(0, dst.value)->sync;
+    CHECK(!event->signaled);
+    Message put = {.op = WriteAtDisk,
+                   .value = copy.value,
+                   .c = 1,
+                   .a = 3,
+                   .n = 1,
+                   .data = {'Q'},
+                   .completion_event = dst.value};
+    Message m = put;
+    m.completion_event = file.value;
+    object_request(0, &m);
+    CHECK(m.error == 6 && !m.value && !m.n && !h->file->length);
+    m = put;
+    m.completion_event = denied.value;
+    object_request(0, &m);
+    CHECK(m.error == 5 && !m.value && !m.n && !h->file->length);
+    m = put;
+    m.completion_event = other.value;
+    CHECK(!lookup(0, other.value) || !lookup(0, other.value)->sync);
+    object_request(0, &m);
+    CHECK(m.error == 6 && !m.value && !m.n && !h->file->length && !peer->signaled);
+    m = put;
+    m.a = VolumeBytes;
+    object_request(0, &m);
+    CHECK(!m.value && m.error == 112 && !event->signaled && !h->cursor->completed);
+    object_request(0, &put);
+    CHECK(put.value && put.n == 1 && h->file->length == 4 && h->file->bytes[3] == 'Q');
+    CHECK(!h->cursor->offset && h->cursor->completed && event->signaled && !peer->signaled);
+    for (unsigned i = 0; i < 2; i++) {
+        wait = poll;
+        object_request(0, &wait);
+        CHECK(!wait.value && !wait.error);
+    }
+    release_all(0);
+    release_all(1);
+    m = (Message){.op = DeleteDisk, .n = 2, .data = {'q'}};
+    object_request(0, &m);
+    CHECK(m.value && file_count == initial);
+}
 void boot(void) {
     u8 buf[] = {1, 2, 3, 4, 5};
     memmove(buf + 1, buf, 4);
@@ -281,5 +349,6 @@ void boot(void) {
     CHECK(signal.value && !try_set(0, 1, &both.error) && !lookup(0, dst.value)->sync->signaled);
     release_all(0);
     metadata_access();
+    disk_notifications();
     quit(0);
 }

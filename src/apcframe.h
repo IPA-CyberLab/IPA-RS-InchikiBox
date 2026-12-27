@@ -27,11 +27,15 @@ static void start_apc(void) {
     exclusive_bytes = 0;
     if (arm) {
         reg[0] = item.parameter;
+        reg[1] = item.second;
+        reg[2] = item.third;
         reg[30] = APC_RETURN;
         reg[31] = sp;
         frame->return_sp = sp;
     } else {
         reg[1] = item.parameter;
+        reg[2] = item.second;
+        reg[8] = item.third;
         reg[4] = sp - 40;
         save(reg[4], 8, APC_RETURN);
         frame->return_sp = sp - 32;
