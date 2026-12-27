@@ -468,7 +468,7 @@ DLL を提示した順と実行時の通知順を分離した。[2 本の DLL �
 Windows 11 26H2 の 64 ビット向けに 2026-12-26 に確認した公開仕様に基づく。[OBJECT_ATTRIBUTES](https://learn.microsoft.com/en-us/windows/win32/api/ntdef/ns-ntdef-_object_attributes) と [UNICODE_STRING](https://learn.microsoft.com/en-us/windows/win32/api/ntdef/ns-ntdef-_unicode_string) を両 ABI とも 48、16 バイトとして読み取る。`\??\C:\Inchiki\` の下の絶対名または同一プロセスのディレクトリハンドルからの相対名、明示した大文字小文字無視、既定のセキュリティだけを受け付ける。末尾の NUL を探さず、偶数のバイト長、上限、名前空間を検査し、仲介側でも構成要素を検査する。`..` や Linux のパスへの展開は許可しない。
 
 - [NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile)、[NtOpenFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntopenfile) の非警告同期 I/O を対象とし、既存の共有検査、ハンドル表、[NtClose](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntclose) に接続する。FILE_SUPERSEDE、EA、独自 ACL、追記専用アクセスは未対応。
-- [NtReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntreadfile)、[NtWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntwritefile) の位置は、既存のカーソル、明示値、末尾への書き込みを区別する。位置決定と転送を 1 回の要求にまとめ、複製ハンドルとカーソルを共有する。保留、APC、イベント、非同期完了、NT 経由のパイプは未対応。
+- [NtReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntreadfile)、[NtWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntwritefile) の位置は、既存のカーソル、明示値、末尾への書き込みを区別する。位置決定と転送を 1 回の要求にまとめ、複製ハンドルとカーソルを共有する。通常ファイルのイベントとユーザー APC は下記の非同期オープンに対応する。保留のまま返す転送と NT 経由のパイプは未対応。
 - [NtQueryInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntqueryinformationfile)、[NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile) の [クラス](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ne-wdm-_file_information_class) 5、6、7、8、9、34、35、59 の照会、4、14 の照会・変更、13、20 の変更を扱う。末尾の変更はカーソルを変えない。[標準情報](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_standard_information) の割当量は仮想ボリュームの 4096 バイト単位で切り上げる。ハードリンクは未実装。[フラッシュ](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwflushbuffersfile) では永続化指定時に仲介側が状態を保存する。
 - 実装は [src/nativefile.h](../src/nativefile.h) と [src/ntname.h](../src/ntname.h)。[NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) と [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) を返し、Win32 の LastError を維持する。`tools/host && tests/native-entrypoints` で両 PE を照合できる。NT システムコール番号の直接実行、対象版の失敗時の全副作用とファイルシステム固有の挙動は未検証。
 
@@ -505,6 +505,14 @@ Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.micros
 - [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile) と [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile) のイベントは、自プロセスの有効な変更可能イベントを仲介側で照合してからデータに触れる。成功時はイベントに通知し、発行元ワーカーが 32 バイト構造体の先頭に状態と実バイト数を書く。ゲストアドレスをホストのポインターに変換して仲介要求に渡す経路はない。
 - [ReadFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfileex) と [WriteFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefileex) は `hEvent` を参照せず、[完了関数](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/nc-minwinbase-lpoverlapped_completion_routine) に渡すエラー、実バイト数、構造体アドレスを発行スレッドのキューに置く。入力バッファー、実行先とキューの空きを先に検査する。x64 は RCX、RDX、R8、ARM64 は X0、X1、X2。末尾からの読み取りでの完了エラー 38 と、書込み権の不足での発行エラー 5 を分けた。
 - [GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) と [拡張版](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) は完了時に構造体から状態を取り出す。[仮想ディスクの転送](../src/overlapped.h) は呼び出し中に完了できる。未完了のまま戻る転送、未完了での待機、キャンセル競合、完了ポート、非同期のディレクトリ、装置とパイプは未実装。未完了を示す構造体を待機なしで照会すると 996、待機が必要な場合は 50 とする。
+
+### NT のオープンと I/O 通知
+
+2026-12-27、Windows 11 26H2 の x64 と ARM64 向け。[NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile)、[FILE_MODE_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_mode_information)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) と自作 PE を根拠に実装した。
+
+- [オープン](../src/nativefile.h) では同期指定がない場合、通常ファイルの明示位置による転送を認める。同期非通知モードの指定は 32。モード照会はクラス 16、位置はクラス 14 で区別。同期指定のないオープンではデータの転送権とハンドル自体を待機する権限を独立に扱う。
+- NT の通知先にはコンテキスト、状態ブロックのアドレスと予約引数を渡す。Win32 の完了関数とは引数の意味が異なる。非同期ハンドルでイベントを明示した場合はイベントを通知する。イベントを省略した場合はファイル自体を待機できる。
+- 同期アラート可能モード、非同期の装置とディレクトリ、ファイルロック用キーは未対応。
 
 ## 4 KiB を超える文書
 

@@ -42,8 +42,9 @@ $gnProbes = @('ghb412','ghb411','ghb410','ghb37','ghb59','ghb89','ghb79','ghb46'
 $gtProbes = @('ghc313','ghc416','ghc517','ghc518','ghcnear','ghcabove','ghcfar','ghcside','ghcring','ghcother','ghcblue','ghcgreen','ghcedge','ghcleft','ghcupper','ghclower')
 $apProbes = @('apcqueue','apcwait','apcmany','apcsignal','apcnested','apcthread','apcwake','apcdrop','apcnt','apclive','apcexit','apcrepeat')
 $exProbes = @('exwrite','exevent','expair','exchain','exthreads','exresult','exsync','excursor','exerrors','exlarge','exdup','exnotify')
-$ioProbes = @('ioevent','iohandle','ioapc','ioalert','ioeof','iontoff','iomode','iocreate','ioreopen','iopair','ioend','iosend','iopoll','iobad','iosync','iozero')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes
+$ioProbes = @('ioalign','iostate','ioevent','iohandle','ioapc','ioalert','ioeof','iontoff','iomode','iocreate','ioreopen','iopair','ioend','iosend','iopoll','iobad','iosync','iozero')
+$qcProbes = @('qcpost','qcempty','qcbatch','qccycle','qcalert','qcthread','qcsecond','qccopy','qcevent','qcfile','qcrebind','qcsync','qccall','qczero','qceof','qcmode','qcnosig','qcdenied','qclarge','qcpair')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -118,6 +119,7 @@ function Invoke-RecordProbe {
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
                 if ($Opt -in $ioProbes) { continue }
+                if ($Opt -in $qcProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on

@@ -15,6 +15,7 @@ static unsigned file_query_size(unsigned kind) {
         return 8;
     case 7:
     case 8:
+    case 16:
         return 4;
     case 34:
         return 56;
@@ -65,6 +66,9 @@ static u32 encode_disk_info(const Message *m, unsigned kind, u64 output, u32 cap
     case 9: // Counted, volume-relative UTF-16 without a terminator.
         size = 4 + relative_name(m, data + 4);
         encode(data, 4, size - 4);
+        break;
+    case 16: // Mode (including FILE_SYNCHRONOUS_IO_NONALERT)
+        encode(data, 4, m->c);
         break;
     case 34: // NetworkOpen
         memcpy(data, m->data, 32);

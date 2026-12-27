@@ -48,13 +48,17 @@ static inline U awaited(U status, H event) {
     record_io(status);
     return status;
 }
-static inline void notified(H token, Io *result, U reserved) {
+#ifdef IO_COMPLETION_ALIGNMENT
+__attribute__((aligned(IO_COMPLETION_ALIGNMENT)))
+#endif
+static inline void
+notified(H token, Io *result, U reserved) {
     note(GetCurrentThreadId() == issuer);
     note(token == &stamp);
     note(result == &io);
     note(reserved);
-    note(result->status);
-    note((U)result->count);
+    note(io.status);
+    note((U)io.count);
     calls++;
 }
 static inline H manual(void) {

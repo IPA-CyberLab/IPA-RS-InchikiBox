@@ -4,6 +4,7 @@ set -euo pipefail
 tools/toolchain
 missing=0
 for suite in "$@"; do
+    extra=()
     defs=classes
     dlls=(kernel32 user32)
     case "$suite" in
@@ -27,7 +28,9 @@ for suite in "$@"; do
         ghb412|ghb411|ghb410|ghb37|ghb59|ghb89|ghb79|ghb46|ghb38|ghb413|ghbend|ghbhalf|ghbsource|ghbbox|ghbsame|ghbmain|ghbanti|ghblow|ghbboard|ghbvalue) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
         apcqueue|apcwait|apcmany|apcsignal|apcnested|apcthread|apcwake|apcdrop|apcnt|apclive|apcexit|apcrepeat) defs=apcqueue; dlls=(kernel32 ntdll) ;;
         exwrite|exevent|expair|exchain|exthreads|exresult|exsync|excursor|exerrors|exlarge|exdup|exnotify) defs=exwrite; dlls=(kernel32) ;;
-        ioevent|iohandle|ioapc|ioalert|ioeof|iontoff|iomode|iocreate|ioreopen|iopair|ioend|iosend|iopoll|iobad|iosync|iozero) defs=ioevent; dlls=(kernel32 ntdll) ;;
+        ioevent|iohandle|iontoff|iomode|ioreopen|ioend|iosend|iopoll|iobad|iozero|iostate) defs=ioevent; dlls=(kernel32 ntdll) ;;
+        ioapc|ioalert|ioeof|iocreate|iopair|iosync|ioalign) defs=ioevent; dlls=(kernel32 ntdll); extra=(-DIO_COMPLETION_ALIGNMENT=16) ;;
+        qcpost|qcempty|qcbatch|qccycle|qcalert|qcthread|qcsecond|qccopy|qcevent|qcfile|qcrebind|qcsync|qccall|qczero|qceof|qcmode|qcnosig|qcdenied|qclarge|qcpair) defs=qcpost; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -36,7 +39,7 @@ for suite in "$@"; do
         out=$dest/$arch
         [[ ! -e $out.exe ]]
         clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
-            -fno-stack-protector -c "tests/$suite/client.c" -o "$out.obj"
+            -fno-stack-protector "${extra[@]}" -c "tests/$suite/client.c" -o "$out.obj"
         m=i386:x86-64
         if [[ $arch == aarch64 ]]; then m=arm64; fi
         libs=()

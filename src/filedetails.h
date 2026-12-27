@@ -56,6 +56,7 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
             return 5;
         // Group times and attributes in the same order as FILE_BASIC_INFO.
         m->b = h->granted;
+        m->c = h->cursor->overlapped ? 0 : 32;
         file_snapshot(m, f, m->a);
         return 0;
     }

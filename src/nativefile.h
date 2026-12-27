@@ -1,4 +1,4 @@
-// User-mode ntdll entry points for synchronous files in the session volume.
+// User-mode ntdll entry points for ordinary files in the session volume.
 // Marshal guest LLP64 offsets, never host pointers. Keep LastError separate
 // from NTSTATUS, even when the shared broker uses a Win32 error internally.
 #include "ntname.h"
@@ -90,10 +90,10 @@ static u32 native_open(int create, const u64 *a) {
         return NtBadParameter;
     if (((options & 65) == 65) || ((options & 1) && disposition > 3))
         return NtBadParameter;
-    if (!disposition || !(options & 32) || (options & ~0x61u) ||
+    if (!disposition || (options & ~0x61u) ||
         (create && (a[4] || ((u32)a[5] & ~0x80u) || a[9] || (u32)a[10])))
         return NtUnsupported;
-    if (!(access & 0xc0100000u))
+    if ((options & 32) && !(access & 0xc0100000u))
         return NtBadParameter;
     if ((access & ~0xc013019fu) || ((access & 4) && !(access & 0x40000002u)))
         return NtUnsupported;
@@ -101,6 +101,8 @@ static u32 native_open(int create, const u64 *a) {
     static const u8 modes[] = {0, 3, 1, 4, 5, 2};
     Message m = {.op = OpenDisk, .a = disk_access(access), .b = share, .c = modes[disposition]};
     m.c |= NativeOpen;
+    if (!(options & 32))
+        m.c |= OverlappedOpen;
     if (!(options & 64))
         m.c |= AcceptDirectory;
     if (options & 1)
@@ -109,7 +111,7 @@ static u32 native_open(int create, const u64 *a) {
     if (status)
         return status;
     if (m.op == NativeDeviceOpen) {
-        if (disposition != 1 || (options & 1))
+        if (disposition != 1 || (options & 1) || !(options & 32))
             return NtUnsupported;
         m.c = options;
     }
@@ -124,8 +126,10 @@ static u32 native_open(int create, const u64 *a) {
     return native_result(a[3], 0, changed ? 3 : created ? 2 : 1);
 }
 static u32 native_transfer(int read, const u64 *a) {
-    if (a[1] || a[2] || a[3] || a[8])
+    if ((!a[2] && a[3]) || a[8])
         return NtUnsupported;
+    if (a[1] && !object_number(a[1]))
+        return NtBadHandle;
     u32 length = a[6];
     if (!a[4] || (!a[5] && length))
         return NtFault;
@@ -135,10 +139,16 @@ static u32 native_transfer(int read, const u64 *a) {
         return NtBadParameter;
     if (!read && length > VolumeBytes)
         return NtFull;
+    if (a[2]) {
+        if (!apc_space(&apcs[running], a[2]))
+            return native_error(last_error);
+        access_at(a[2], arm ? 4 : 1, X);
+    }
     u32 n = length > VolumeBytes ? VolumeBytes : length;
     Message m = {.op = read ? ReadAtDisk : WriteAtDisk,
                  .value = a[0],
                  .n = n,
+                 .completion_event = a[1],
                  .a = offset,
                  .b = offset >> 32,
                  .c = offset == ~1ul   ? 0
@@ -146,9 +156,13 @@ static u32 native_transfer(int read, const u64 *a) {
                                        : 1};
     if (!disk_transfer(&m, a[5], read, 1))
         return native_error(m.error);
-    if (read && length && !m.n)
-        return native_result(a[4], NtEof, 0);
-    return native_result(a[4], 0, m.n);
+    u32 status = read && length && !m.n ? NtEof : 0;
+    native_result(a[4], status, m.n);
+    // PIO_APC_ROUTINE takes context, IO_STATUS_BLOCK pointer and a
+    // reserved argument. Win32's completion routine has a different ABI.
+    if (a[2])
+        append_apc(&apcs[running], (UserApc){a[2], a[3], a[4], 0});
+    return status;
 }
 static u32 native_info(int set, const u64 *a) {
     if (set && ((u32)a[4] == 10 || (u32)a[4] == 65)) {

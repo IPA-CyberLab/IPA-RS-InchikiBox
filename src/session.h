@@ -530,7 +530,9 @@ static void disk_io(Handle *o, Message *msg) {
     }
     if (n && !o->cursor->overlapped)
         o->cursor->offset = pos + n;
-    o->cursor->completed = 1;
+    // An explicit event on an asynchronous open carries the notification
+    // in place of the file object's signal.
+    o->cursor->completed = !msg->completion_event || !o->cursor->overlapped;
     msg->n = n;
     msg->value = 1;
 }

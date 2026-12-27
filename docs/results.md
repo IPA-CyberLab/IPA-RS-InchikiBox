@@ -1045,3 +1045,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - [イベントと結果取得](../tests/exresult)、[同期ハンドルの明示位置](../tests/exsync)、[追記と上書き](../tests/excursor)、[複製を使って元のハンドルを閉じる](../tests/exdup)、[ファイル自体の連続待機](../tests/exnotify) を確認。複製で位置を 12 に設定し、5 から 3 バイト書いても非同期では位置 12、長さ 8 だった。
 - [読み取り専用と末尾](../tests/exerrors) では書き込み拒否で完了関数を呼ばず、読み取り時の EOF は発行元にエラー 38 と実長 0 を通知した。初版は両方を発行失敗にしており、記録の差から修正。[大きな転送](../tests/exlarge) は 16,513 バイトを全数検査し、読み戻した合計は 2,105,284。
 - `tools/host && tools/unit && build/objects && build/localwait && tests/native-entrypoints` で再現。[仲介の単体試験](../tests/objects.c) は許可のないイベント、別のプロセスだけにある通知先、容量超過によってデータや通知状態が変わらないことを確認する。実装範囲は [設計](design.md#通常ファイルの完了通知) を参照。
+
+## NT のファイル通知
+
+[af63480 の Windows x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52081746468/job/161039933445) で `ioapc` が 0xc0000005 で停止。手元の Linux では実装前にイベントと完了関数、非同期モードを使う 6 組が PE の検査で停止し、試作実装では同じ異常終了を再現しなかった。元の [x64 PE とハッシュ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/tree/af63480/tests/ioapc) は履歴に残した。
+
+- 旧 x64 PE の関数開始位置は RVA 0x12e1。[試験の引数](../tests/ioevent/api.h) は所有しているオブジェクトと照合し、受け取ったアドレスは逆参照しない。[単一書き込み](../tests/ioalign) に縮小した比較を加え、関数を 16 バイト境界に配置した構成を両 ISA で各 1 回生成。Windows がこの整列を必須とするか、停止原因が整列に限られるかは未確定。
+- [イベントを指定](../tests/ioevent) したときのファイル待機は 258、[省略](../tests/iohandle) したときは 0。最初の実装では両方 0 だったため、ファイルの状態を分離し [仲介の回帰試験](../tests/objects.c) を追加。

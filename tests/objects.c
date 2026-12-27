@@ -105,7 +105,13 @@ static void disk_notifications(void) {
     CHECK(!m.value && m.error == 112 && !event->signaled && !h->cursor->completed);
     object_request(0, &put);
     CHECK(put.value && put.n == 1 && h->file->length == 4 && h->file->bytes[3] == 'Q');
-    CHECK(!h->cursor->offset && h->cursor->completed && event->signaled && !peer->signaled);
+    CHECK(!h->cursor->offset && !h->cursor->completed && event->signaled && !peer->signaled);
+    wait = poll;
+    object_request(0, &wait);
+    CHECK(wait.value == WaitTimedOut);
+    m = (Message){.op = ReadAtDisk, .value = file.value, .c = 1, .a = 3, .n = 1};
+    object_request(0, &m);
+    CHECK(m.value && m.n == 1 && m.data[0] == 'Q' && h->cursor->completed);
     for (unsigned i = 0; i < 2; i++) {
         wait = poll;
         object_request(0, &wait);
