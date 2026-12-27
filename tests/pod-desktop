@@ -70,6 +70,8 @@ invalid "$plan" fixtures ../panels
 invalid "$plan" fixtures ../choices
 invalid "$plan" fixtures ../postcard
 invalid "$plan" fixtures ../form
+invalid "$plan" fixtures ../dispatch
+invalid "$plan" "$image" any guest-007 new dispatch installed
 invalid "$plan" "$image" x86_64 guest-007 new form installed
 invalid "$plan" "$image" any guest-007 new postcard installed
 invalid "$plan" "$image" any guest-007 new choices installed
@@ -278,3 +280,5 @@ build/dirunit Empty "$dir/other.ibs"
 echo 'Japanese postcard draft from the two unmodified ConfigMap guests passed'
 window_plan form
 tests/form-tenants "$dir/pe"
+window_plan dispatch
+tests/dispatch-tenants "$dir/pe"

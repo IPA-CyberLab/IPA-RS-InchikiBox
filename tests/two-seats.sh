@@ -1,0 +1,70 @@
+# Shared lifecycle for two sessions with identical PE images, window classes,
+# file names and HTTP origins. A barrier fails if either session misses a phase.
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+[[ $# -le 1 ]]
+program=${1:-tests/$suite}
+manifest=$PWD/tests/$suite/SHA256SUMS
+(cd "$program" && sha256sum -c --quiet "$manifest")
+checks=tests/$suite/tenants.sha256
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <"$checks"
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/$suite/exercise.sh
+layout=--workspace
+options=()
+base=$(mktemp -d)
+stop_jobs() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
+}
+trap 'stop_jobs; rm -rf "$base"' EXIT
+mkdir -p build/folio-check
+mkdir -m700 "$base/$first" "$base/$second"
+mkfifo "$base/$first.sync" "$base/$second.sync"
+barrier() {
+    local phase
+    printf %s "$1" >&5
+    if ! IFS= read -t 30 -r -N1 phase <&4 || [[ $phase != "$1" ]]; then
+        echo "$mode did not meet its peer at $1" >&2
+        exit 1
+    fi
+}
+deny_other() {
+    local ack
+    printf '\375' >&7
+    IFS= read -t 8 -r -N1 ack <&8
+    [[ $ack == R ]]
+}
+tenant() {
+    trap stop_jobs EXIT
+    local mode=$1 dir="$base/$1" host="$base/$1" peer="$base/$2" volume="$base/$1.vol"
+    local left=$3 right=$4
+    exec 4<>"$dir.sync" 5<>"$peer.sync"
+    build/inchiki --create-state "$volume"
+    start "$peer"
+    expect_frame empty
+    first_visit "$mode"
+    stop
+    build/dirunit "${mode^}" "$volume"
+    # Reverse process order on the next visit, keeping both seats live.
+    left=$4
+    right=$3
+    start "$peer"
+    expect_frame restart
+    second_visit "$mode"
+    stop
+    build/dirunit "${mode^}" "$volume"
+}
+tenant "$first" "$second" x86_64 aarch64 &
+one=$!
+tenant "$second" "$first" aarch64 x86_64 &
+two=$!
+wait "$one"
+wait "$two"
+if build/dirunit "${first^}" "$base/$second.vol" || build/dirunit "${second^}" "$base/$first.vol"; then
+    echo "volume checker failed to distinguish two same-length $suite records" >&2
+    exit 1
+fi
+(cd build/folio-check && sha256sum -c --quiet "../../$checks")

@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+suite=dispatch
+first=seaside
+second=hillside
+# Two different routes share names and record lengths. Select while both
+# peers have a drop list open, then exchange the routes on each desktop.
+choose_routes() {
+    dispatch_click 238 115 cities
+    gesture 1 113 "$1"
+    expect_frame hover
+    barrier H
+    deny_other
+    postcard_disconnect
+    expect_frame reconnect
+    barrier D
+    dispatch_click 113 "$1" left
+    control 0 S
+    expect_frame saved
+    dispatch_click 420 284 sent
+    dispatch_click 719 114 other
+    dispatch_click 616 "$2" right
+    dispatch_click 821 284 stored
+    dispatch_click 923 283 reply
+    barrier S
+}
+second_visit() {
+    barrier R
+    deny_other
+    dispatch_click 421 284 resend
+    dispatch_click 923 283 received
+    barrier F
+}
+first_visit() {
+    if [[ $1 == seaside ]]; then
+        choose_routes 160 226
+    else
+        choose_routes 205 249
+    fi
+}
+source tests/two-seats.sh
+echo 'Two simultaneous shipping sessions passed (open lists, two denied credentials per session, four files, reverse restart, round trips)'

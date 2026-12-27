@@ -336,6 +336,17 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 16 || round == 17) {
+        static const u16 coast[][16] = {u"\ufeff横浜・通常便・小箱・指定なし",
+                                        u"\ufeff大阪・通常便・小箱・指定なし"};
+        static const u16 hill[][16] = {u"\ufeff京都・通常便・小箱・指定なし",
+                                       u"\ufeff神戸・通常便・小箱・指定なし"};
+        const u16(*slips)[16] = round == 16 ? coast : hill;
+        CHECK(file_count == 2);
+        note((Name){u"東京店配送票.txt"}, slips[0], sizeof coast[0] - 2);
+        note((Name){u"大阪店配送票.txt"}, slips[1], sizeof coast[0] - 2);
+        return;
+    }
     if (round == 15) {
         static const u16 tokyo[] = u"\ufeff名古屋・速達便・中箱・午前中";
         static const u16 osaka[] = u"\ufeff札幌・冷蔵便・大箱・18～20時";
@@ -466,11 +477,22 @@ static void check_migration(const char *path, int first) {
     if (first)
         state_save();
 }
+static int argument(const char *s, const char *t) {
+    while (*s && *s == *t) {
+        s++;
+        t++;
+    }
+    return *s == *t;
+}
 void boot(long *args) {
     if (args[0] == 1)
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "Seaside"))
+        verify_notes((const char *)args[3], 16);
+    else if (args[0] == 3 && argument((const char *)args[2], "Hillside"))
+        verify_notes((const char *)args[3], 17);
     else if (args[0] == 3 && (*(char *)args[2] == 'G' || *(char *)args[2] == 'H'))
         check_migration((const char *)args[3], *(char *)args[2] == 'G');
     else if (args[0] == 3 &&

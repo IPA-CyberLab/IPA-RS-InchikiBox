@@ -34,7 +34,8 @@ $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempt
 $lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbroute')
 $lyProbes = @('lbcompare','lbcache','lbreserve','lbgrowth','lberrors','lbtexterr','lbrecterr','lbexplicit')
 $cbProbes = @('cbmeta','cbstyle','cbbase','cbtext','cblabel','cbdata','cbselect','cbinsert','cbdelete','cbclear','cbsearch','cbsort','cberrors','cbsize','cbview','cbstorage','cbheight','cbextended','cbkeys','cbchars','cbfocus','cbnotify','cbshow','cbnav','cbreturn','cbescape','cbwheel','cbreenter','cbmouse','cbwidth')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch') + $lyProbes + $cbProbes
+$gdProbes = @('gdiscale','gdiorigin','gdilarge','gdisqueeze','gdifold','gdimirror','gdicrop','gdiinplace','gdirop','gdihalf','gdizero','gditrans','gditmask','gditrans24','gdialpha','gdipixel','gdifade','gdiarea','gdiblend24','gdibadblend','gdiacolor','gdigrad','gditriangle','gdigclip')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch') + $lyProbes + $cbProbes + $gdProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -98,6 +99,7 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -in $gdProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on

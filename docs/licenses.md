@@ -196,3 +196,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 画素行の演算
 
 2026-12-27。MIT の [自作 C](../tests/pixelmix/client.c)、既存の [自作 DEF](../tests/kernel32.def)、[スカラー検査](../tests/pixelmix/expected.awk)、独自の境界値と試験用の画素値を使用。[生成手順](../tools/pixelmix-probe) は確認済みの LLVM 18.1.3 の最適化と Windows 既定の ISA を使用する。SDK、CRT、外部の SIMD ヘッダーや画像素材を取り込まない。PE は比較試験用に配布し、OCI に含めない。
+
+2026-12-27。[配送手配を 2 セッションで実行する検査](../tests/dispatch-tenants) と [共通の起動処理](../tests/two-seats.sh) は自作 MIT。従来のホスト側の Bash、検査用 ELF と描画結果のハッシュを使う。Kubernetes の設定を生成する際も [両 PE](../tests/dispatch/SHA256SUMS) は変更せず試験用の ConfigMap のみに含める。追加の素材・実行依存はない。
+
+### 画像の拡大縮小、透明色、合成とグラデーション
+
+2026-12-27。24 組 48 本は [自作の C と宣言](../tests/gdiscale) と [既存の関数名](../tests/raster/kernel32.def) から [tools/class-probe](../tools/class-probe) で生成した。LLVM 18.1.3 で CRT なし、MSIMG32・GDI32・KERNEL32 の関数名のうち使用するものだけを import する。各 PE のインポートを自作 DEF と照合した。参照用 OS の標準 DLL は比較機だけで使用する。提供環境に取り込むソース、試験用 PE、試験の画素と色指定は自作 MIT、ヘッダー・ライブラリ・外部の画像素材の追加はない。PE は OCI に同梱しない。

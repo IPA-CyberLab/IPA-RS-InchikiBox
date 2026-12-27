@@ -20,6 +20,7 @@ for suite in "$@"; do
         lbcursor|lbpos|lbdelpos|lbkeyboard|lbmultikey|lbextkey|lbmulticlick|lbextclick|lbcancel|lbspace|lbwheel|lbvertical|lbcharcmd|lbroute|lbquery|lballoc|lbstep|lbout|lbedges|lbtrack|lbcharplain) defs=btnclass ;;
         lbcompare|lbcache|lbreserve|lbgrowth|lberrors|lbtexterr|lbrecterr|lbexplicit) defs=btnclass ;;
         cbmeta|cbstyle|cbbase|cbtext|cblabel|cbdata|cbselect|cbinsert|cbdelete|cbclear|cbsearch|cbsort|cberrors|cbsize|cbview|cbstorage|cbheight|cbextended|cbkeys|cbchars|cbfocus|cbnotify|cbshow|cbnav|cbreturn|cbescape|cbwheel|cbreenter|cbmouse|cbwidth) defs=btnclass ;;
+        gdiscale|gdiorigin|gdilarge|gdisqueeze|gdifold|gdimirror|gdicrop|gdiinplace|gdirop|gdihalf|gdizero|gditrans|gditmask|gditrans24|gdialpha|gdipixel|gdifade|gdiarea|gdiblend24|gdibadblend|gdiacolor|gdigrad|gditriangle|gdigclip) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -34,7 +35,9 @@ for suite in "$@"; do
         libs=()
         for dll in "${dlls[@]}"; do
             libs+=("$out-$dll.lib")
-            llvm-dlltool -m "$m" -d "tests/$defs/$dll.def" -l "$out-$dll.lib"
+            owner=$defs
+            if [[ $defs == gdiscale && $dll == kernel32 ]]; then owner=raster; fi
+            llvm-dlltool -m "$m" -d "tests/$owner/$dll.def" -l "$out-$dll.lib"
         done
         lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
             "$out.obj" "${libs[@]}"

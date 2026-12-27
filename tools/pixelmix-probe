@@ -12,6 +12,7 @@ for arch in x86_64 aarch64; do
     llvm-dlltool -m "$m" -d tests/kernel32.def -l "$out/$arch.lib"
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
         /out:"$out/$arch.exe" "$out/$arch.obj" "$out/$arch.lib"
+    chmod 644 "$out/$arch.exe"
 done
 (cd "$out" && sha256sum *.exe >SHA256SUMS)
 cmp tests/pixelmix/SHA256SUMS "$out/SHA256SUMS"

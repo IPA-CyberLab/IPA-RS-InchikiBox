@@ -1,0 +1,17 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+DeleteDC
+SelectObject
+CreateDIBSection
+DeleteObject
+GetPixel
+GdiFlush
+GetStretchBltMode
+SetStretchBltMode
+SetBrushOrgEx
+GetBrushOrgEx
+StretchBlt
+GdiAlphaBlend
+GdiTransparentBlt
+GdiGradientFill

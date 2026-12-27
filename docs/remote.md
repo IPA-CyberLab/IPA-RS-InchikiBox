@@ -305,3 +305,5 @@ build/seat --workspace web "$dir" 8841
 4. 一覧を開いているときは Esc で閉じます。一覧が閉じた状態で Esc を押すと両方のアプリを終了します。端末の `web` を Enter で終了し、`wait "$relay"` で回収します。同じ `dir` で `serve` と `web` をもう一度起動すると店舗ごとに保存した配送票が開きます。
 
 自動試験は `tools/host && tools/unit && tests/dispatch-files && tests/folio-ui dispatch` で実行します。双方が受信した画面は `build/folio-check/dispatch-reply.ppm` にあります。
+
+`tools/host && tools/unit && tests/dispatch-tenants` では 2 セッションで同名の 2 店舗を開きます。[別の配送先と接続情報を取り違えないかの検査](results.md#配送先を別セッションで同時に選択) と [Kubernetes 用の生成手順](deploy.md#注文票とことづて) があります。
