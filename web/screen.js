@@ -149,7 +149,7 @@
       if (!/^[0-9a-f]{32}$/.test(s.view)) return;
       s.floating = response.headers.get('X-Seat-Layout') === 'workspace';
       byId('slot-controls').hidden = s.floating;
-      byId('focus-guide').hidden = !s.floating;
+      byId('window-controls').hidden = !s.floating;
       target(slot);
       failure = '表示を開始できません。デスクトップの起動と他の接続を確認してください。';
       const reader = response.body.getReader();
@@ -265,6 +265,17 @@
       canvas.focus();
     });
   }
+  function switchWindow(direction) {
+    if (!session?.floating || pointer || composing) return;
+    // Return to the whole desktop so the selected window cannot be
+    // obscured by a half-screen zoom on the viewer.
+    zoom('both');
+    send([224, direction, 0, 0]);
+    canvas.focus({ preventScroll: true });
+  }
+  for (const button of document.querySelectorAll('[data-step]')) {
+    button.addEventListener('click', () => switchWindow(Number(button.dataset.step)));
+  }
   for (const button of document.querySelectorAll('[data-key]')) {
     button.addEventListener('click', () => { send([slot, Number(button.dataset.key)]); canvas.focus(); });
   }
@@ -301,12 +312,20 @@
     canvas.focus();
   });
   canvas.addEventListener('keydown', e => {
-    if (e.metaKey || e.altKey || e.isComposing) return;
+    if (e.metaKey || e.isComposing) return;
+    if (e.altKey) {
+      if (session?.floating && !e.ctrlKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+        e.preventDefault();
+        if (!e.repeat) switchWindow(e.key === 'PageDown' ? 1 : 2);
+      }
+      return;
+    }
     const key = keyCode(e.key);
     if (!key) return;
     if (e.ctrlKey || e.shiftKey) {
       const edges = key === 35 || key === 36;
-      if (e.ctrlKey && !edges && (e.shiftKey || !'ACNSVXZ'.includes(String.fromCharCode(key)))) return;
+      const workKey = session?.floating && (key === 37 || key === 39 || key === 68 || key === 85);
+      if (e.ctrlKey && !edges && (e.shiftKey || (!workKey && !'ACNSVXZ'.includes(String.fromCharCode(key))))) return;
       if (e.shiftKey && !(key >= 33 && key <= 40) && !(key >= 65 && key <= 90)) return;
       e.preventDefault();
       send([208 + slot, (e.ctrlKey ? 2 : 0) | (e.shiftKey ? 1 : 0), key, 0]);

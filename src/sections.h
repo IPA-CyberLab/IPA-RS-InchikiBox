@@ -81,6 +81,9 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
                 bytes = file->length;
             if (!bytes)
                 return 1006;
+            // Section handles still describe a single bounded view.
+            if (bytes > ViewStep)
+                return 8;
             if (bytes > file->length) {
                 if (m->a != 4)
                     return 5;

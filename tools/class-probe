@@ -64,6 +64,9 @@ for suite in "$@"; do
         zgroup) defs=zgroup; dlls=(kernel32 user32) ;;
         rvbase|rvborder|rvlarge|rvresident|rvgrowth|rvshrink|rvtwo|rvlimit|rvpair|rvhold|rvsqueeze|rvntbase|rvntborder|rvntlarge|rvntresident|rvntgrowth|rvntshrink|rvnttwo|rvntlimit|rvntpair|rvnthold|rvntsqueeze) defs=rvbase; dlls=(kernel32 ntdll) ;;
         rwbase|rwsmall|rwbig|rwsteps|rwrandom|rwset|rwswap|rwpeer|rwshift|rwappend|rwsecond|rwoffset|rwjump|rwlength|rwhold|rwshrink|rwvacate|rwlong|rwkeep|rwnext|rwequal|rwthin|rwmiddle|rwlast) defs=rvbase; dlls=(kernel32 ntdll) ;;
+        wpbase|wpinfo|wpchild|wpdetail|wpdescend|wpdeep|wphidden|wpdisabled|wpinvalid|wpbadinfo|wpbounds|wpsizes|wpodd|wpmore|wpparent|wprelative|wpset|wprestore|wpshow|wpvisible|wpflags|wpminpos|wpignored|wpwrong) defs=wpbase; dlls=(kernel32 user32) ;;
+        capvol) defs=capvol; dlls=(kernel32 ntdll) ;;
+        wqbase|wqnormal|wqinactive|wqmini|wqsmall|wqminactive|wqminno|wqminhidden|wqrepeat|wqrestore|wqclose|wqopen|wqopenagain|wqhide|wqforce|wqdefault|wqmax|wqmaxmini|wqmaxhide|wqshowlog|wqhidlog|wqminlog|wqrestlog|wqresizelog|wqmaxlog|wqiconlog|wqopenlog|wqcloselog) defs=wqbase; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

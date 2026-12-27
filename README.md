@@ -124,7 +124,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52096632899 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52103723936 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -425,3 +425,5 @@ tests/process-libs
 [レジストリの変更通知](docs/design.md#レジストリの変更通知と複製したイベント) を使って別プロセスが書いた値を読めます。`tools/host && tools/unit && tests/native-entrypoints && tests/watch-pairs registry` で [日本語のキー、同期と非同期の待機、起動順を入れ替えた受け渡し](docs/results.md#仮想-hkcu-とディレクトリの変更通知) を検査します。
 
 [個別の DLL とインストール先](docs/design.md#同じ保存先を使う複数のプロセスと窓の検索) は `--process-dll 3 FILE`、`--process-image-dir 3 NAME` のように起動順で指定します。`tools/host && tools/unit && tests/process-libs && tests/installed-group` で、3・4 番目の DLL ロード、重なった窓を順に閉じる操作とファイル照合の失敗を確認できます。
+
+[重なった窓の選択](docs/remote.md#隠れた窓を前に出す) は Alt + PageUp・PageDown または画面のボタンで行います。`tools/host && tests/kanban-ui installed && tests/capacity` で、インストール後の切替と再接続、両 ISA による 64 KiB～1 MiB の保存先の読み書きを確認できます。

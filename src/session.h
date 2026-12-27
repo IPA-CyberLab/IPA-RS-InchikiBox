@@ -1,6 +1,8 @@
 // The broker derives owner from the requesting pipe. Neither handles nor
 // names are Linux descriptors or paths. No guest memory is accessed here.
 #include "imagecount.h"
+#include "volumesize.h"
+static unsigned volume_capacity = BaseVolume;
 enum {
     Clients = ClientLimit,
     FileCount = 16,
@@ -8,7 +10,7 @@ enum {
     SectorBytes = 512,
     SectorsPerCluster = 8,
     ClusterBytes = SectorBytes * SectorsPerCluster,
-    VolumeBytes = 64 * 1024,
+    VolumeBytes = BaseVolume, // upper bound of a single transfer
     NameUnits = 64,
     OpenCount = 64,
     FirstFile = 16,
@@ -196,6 +198,7 @@ enum {
     WindowPayload = 1024,
     WindowNotice = 0x10000,
     LostForeground = 0x10002,
+    GainedForeground = 0x10003,
     CopyWindowData = 0x4a
 };
 typedef struct {
@@ -224,7 +227,7 @@ typedef struct {
     u32 length, pending, image_owners, revision, directory, nonresident;
     // The last open handle releases explicit reservations and any
     // speculative growth observed by file information queries.
-    u32 reservation, growth, written_open;
+    u32 reservation, growth;
     u64 created, accessed, written, changed, identity;
     u32 attributes;
 } MemoryFile;
@@ -253,6 +256,9 @@ typedef struct {
     struct IoPort *port;
     u64 port_key;
     u32 port_id;
+    // Shared by duplicated handles. A separate open learns its own
+    // sequence of extending writes, even on the same data stream.
+    u32 extensions;
     DirectoryCursor scan;
 } FileCursor;
 typedef struct {
@@ -379,9 +385,8 @@ static void release(Handle *o) {
     if (o->cursor && !--o->cursor->refs && o->cursor->port)
         release_port(o->cursor->port);
     *o = (Handle){0};
-    if (file && (file->reservation || file->written_open) && !open_file_handles(file)) {
-        file->reservation = file->growth = file->written_open = 0;
-    }
+    if (file && (file->reservation || file->growth) && !open_file_handles(file))
+        file->reservation = file->growth = 0;
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
 }
@@ -461,7 +466,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         if (mapped_file(f, 0))
             return 1224;
         int truncated = exists && f->length;
-        f->reservation = f->growth = f->written_open = 0;
+        f->reservation = f->growth = 0;
         resize_contents(f, 0);
         f->written = f->changed = disk_now;
         if (truncated)
@@ -571,18 +576,16 @@ static void disk_io(Handle *o, Message *msg) {
             memcpy(buffer, f->bytes + pos, n);
     } else if (n) {
         unsigned before = f->length;
-        unsigned previous_allocation = f->nonresident && f->written_open && pos + n > before
-                                           ? stream_allocation(f, &f->name)
-                                           : 0;
-        int subsequent = f->nonresident && f->written_open;
-        if (pos > VolumeBytes || n > VolumeBytes - pos ||
+        int external = f->nonresident;
+        unsigned previous_allocation = pos + n > before ? stream_allocation(f, &f->name) : 0;
+        if (pos > volume_capacity || n > volume_capacity - pos ||
             (pos + n > f->length && !resize_contents(f, pos + n))) {
             msg->error = 112;
             return;
         }
-        if (subsequent && f->length > before && f->length > previous_allocation)
-            record_growth(f, previous_allocation);
-        f->written_open = 1;
+        if (f->nonresident && (external || !before) && f->length > before &&
+            f->length > previous_allocation)
+            record_growth(f, o->cursor, previous_allocation);
         memcpy(f->bytes + pos, buffer, n);
         f->revision++;
         f->accessed = f->written = f->changed = disk_now;

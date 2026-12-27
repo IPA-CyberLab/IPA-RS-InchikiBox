@@ -74,7 +74,11 @@
           <button data-slot="0" aria-pressed="true">左</button>
           <button data-slot="1" aria-pressed="false">右</button>
         </div>
-        <span id="focus-guide" hidden>クリックした窓に入力します。見出しをドラッグして移動、右クリックで元の位置に戻せます。</span>
+        <div id="window-controls" class="group" aria-label="窓の切り替え" role="group" hidden>
+          <button data-step="2" aria-keyshortcuts="Alt+PageUp" title="Alt + PageUp">前の窓</button>
+          <button data-step="1" aria-keyshortcuts="Alt+PageDown" title="Alt + PageDown">次の窓</button>
+          <span>重なった窓も起動順に選べます。</span>
+        </div>
         <div class="group" aria-label="日本語入力" role="group">
           <button data-key="117">ひらがな</button>
           <button data-key="118">カタカナ</button>

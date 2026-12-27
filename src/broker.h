@@ -566,6 +566,8 @@ static _Noreturn void broker(void) {
         workspace_setup();
     if (row_stream)
         row_packet = reserve(workspace ? ScreenLimit : RowLimit);
+    if (volume_capacity > BaseVolume)
+        volume = reserve(volume_capacity);
     initial_volume();
     if (state_path)
         state_open(state_path, 0);

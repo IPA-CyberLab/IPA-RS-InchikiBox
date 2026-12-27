@@ -24,7 +24,7 @@ report_rgb_difference() {
 }
 observe() {
     local suite=$1 count=$2 raw guest fields expected
-    local -a options=()
+    local -a options=("${@:3}")
     if [[ $suite == editwhere ]]; then options=(--font fonts/IB16.ibf); fi
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
@@ -234,6 +234,15 @@ for name in ryresize ryresizeagain ryshrink ryshrinkagain ryback rybackagain rya
 done
 for name in rsend rsonce rssame rsgrow rsreset rstrunc rszero rssmaller rsshortend rsshortonce rsshortsame rsshortgrow rsshortreset rsshorttrunc rsshortzero rsshortsmaller rswideend rswideonce rswidesame rswidegrow rslongend rslongonce rslongsame rslonggrow rslongreset rslongtrunc rslongzero rslongsmaller; do
     observe "$name" 96
+done
+for name in ruzero rublank rutiny ruresident ruonce rupage runext rutwo ruthird rubyte rusmall rushrink rualigned ruextra ruflush rureopen ruclose rurepeat ruextend rureset rucut runew ruappend ruappendpage ruappendlarge ruskip ruhole ruholepage; do
+    observe "$name" 96
+done
+for name in rvbase rvborder rvlarge rvresident rvgrowth rvshrink rvtwo rvlimit rvpair rvhold rvsqueeze rvntbase rvntborder rvntlarge rvntresident rvntgrowth rvntshrink rvnttwo rvntlimit rvntpair rvnthold rvntsqueeze; do
+    observe "$name" 96
+done
+for name in rwbase rwsmall rwbig rwsteps rwrandom rwset rwswap rwpeer rwshift rwappend rwsecond rwoffset rwjump rwlength rwhold rwshrink rwvacate rwlong rwkeep rwnext rwequal rwthin rwmiddle rwlast; do
+    observe "$name" 96 --volume-kib 128
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96

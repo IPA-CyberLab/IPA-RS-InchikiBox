@@ -10,6 +10,7 @@ typedef struct {
 typedef struct {
     const char *origin;
     char code[SecretSize + 1], view[SecretSize + 1];
+    int floating;
 } Access;
 typedef struct {
     unsigned route;
@@ -60,10 +61,10 @@ static unsigned route(Slice s) {
             return i;
     return Invalid;
 }
-static int valid_events(Slice body) {
+static int valid_events(Slice body, int floating) {
     for (unsigned i = 0; i < body.n;) {
         unsigned n = input_size(body.p[i]);
-        if (n > body.n - i || !valid_record(body.p + i))
+        if (n > body.n - i || !valid_layout_record(body.p + i, floating))
             return 0;
         i += n;
     }
@@ -146,7 +147,7 @@ static unsigned parse_http(Slice data, const Access *auth, Request *out) {
     if ((kind == Events) != !!count)
         return Invalid;
     out->body = (Slice){data.p + at, count};
-    if (kind == Events && !valid_events(out->body))
+    if (kind == Events && !valid_events(out->body, auth->floating))
         return Invalid;
     out->route = kind;
     return kind;

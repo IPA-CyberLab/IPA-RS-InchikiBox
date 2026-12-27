@@ -20,6 +20,7 @@ typedef struct {
     unsigned extra_bytes;
     u8 extra[WindowExtraLimit];
     PopupBox box;
+    u32 min_x, min_y, max_x, max_y;
     int moving, disabled;
     unsigned button_state;
     int pressing, clicking;

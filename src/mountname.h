@@ -2,7 +2,7 @@ static int volume_query(Message *m) {
     m->op = VolumeInfo;
     if (!rpc(m))
         return 0;
-    if (m->n != 16 || m->b != VolumeBytes || m->a > m->b)
+    if (m->n != 16 || m->b != volume_capacity || m->a > m->b)
         fail("volume information", m->n);
     return 1;
 }

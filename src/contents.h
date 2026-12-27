@@ -1,7 +1,8 @@
 // File metadata stays at a stable address across changes to its contents.
 // The broker serializes edits. No worker or view retains a pointer into the
 // byte pool across an edit. Empty files occupy no space.
-static u8 volume[VolumeBytes];
+static u8 default_volume[BaseVolume];
+static u8 *volume = default_volume;
 static unsigned volume_used;
 // The packed pool contains only logical bytes. An explicit reservation
 // holds capacity for this stream without making zero-filled data readable.
@@ -14,15 +15,20 @@ static unsigned committed_except(const MemoryFile *except) {
     }
     return bytes;
 }
-// Approximate NTFS write-ahead allocation for a second extending write.
-// The extra space is a hint, returned on final close. It must never make
-// a later write fail for quota or inflate the persisted file contents.
-static void record_growth(MemoryFile *file, unsigned previous) {
-    unsigned required = rounded_stream(&file->name, file->length, 1);
-    unsigned unit = ClusterBytes * 2;
-    unsigned estimate = (2 * required - previous + unit - 1) & ~(unit - 1);
-    unsigned available = VolumeBytes - committed_except(file);
-    file->growth = estimate <= available ? estimate : 0;
+// Model successive extensions past the current allocation in clusters.
+// The private file cursor remembers the number of allocation changes.
+// Extra space is a transient hint, not a guaranteed reservation. Drop
+// the hint if this session cannot accommodate the predicted extent.
+static void record_growth(MemoryFile *file, FileCursor *cursor, unsigned previous) {
+    unsigned required = rounded_stream(&file->name, file->length, 1) / ClusterBytes;
+    unsigned old = previous / ClusterBytes;
+    unsigned quantum = 1u << cursor->extensions;
+    if (cursor->extensions < 8)
+        cursor->extensions++;
+    unsigned clusters = (old + quantum - 1) / quantum + (required - old);
+    unsigned estimate = clusters * quantum * ClusterBytes;
+    unsigned available = volume_capacity - committed_except(file);
+    file->growth = estimate > required * ClusterBytes && estimate <= available ? estimate : 0;
 }
 // One lazy BSS buffer per single-threaded process. The broker processes
 // these synchronous requests completely before reading another pipe.
@@ -35,7 +41,7 @@ static int resize_contents(MemoryFile *file, unsigned size) {
     unsigned old = file->length;
     if (old == size)
         return 1;
-    if (size > old && size > VolumeBytes - committed_except(file))
+    if (size > old && size > volume_capacity - committed_except(file))
         return 0;
     u8 *start = old ? file->bytes : volume + volume_used;
     u8 *tail = start + old;

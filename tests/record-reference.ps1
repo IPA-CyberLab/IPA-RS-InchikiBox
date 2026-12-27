@@ -69,7 +69,9 @@ $rsProbes = @('rsend','rsonce','rssame','rsgrow','rsreset','rstrunc','rszero','r
 $ruProbes = @('ruzero','rublank','rutiny','ruresident','ruonce','rupage','runext','rutwo','ruthird','rubyte','rusmall','rushrink','rualigned','ruextra','ruflush','rureopen','ruclose','rurepeat','ruextend','rureset','rucut','runew','ruappend','ruappendpage','ruappendlarge','ruskip','ruhole','ruholepage')
 $rvProbes = @('rvbase','rvborder','rvlarge','rvresident','rvgrowth','rvshrink','rvtwo','rvlimit','rvpair','rvhold','rvsqueeze','rvntbase','rvntborder','rvntlarge','rvntresident','rvntgrowth','rvntshrink','rvnttwo','rvntlimit','rvntpair','rvnthold','rvntsqueeze')
 $rwProbes = @('rwbase','rwsmall','rwbig','rwsteps','rwrandom','rwset','rwswap','rwpeer','rwshift','rwappend','rwsecond','rwoffset','rwjump','rwlength','rwhold','rwshrink','rwvacate','rwlong','rwkeep','rwnext','rwequal','rwthin','rwmiddle','rwlast')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes
+$wpProbes = @('wpbase','wpinfo','wpchild','wpdetail','wpdescend','wpdeep','wphidden','wpdisabled','wpinvalid','wpbadinfo','wpbounds','wpsizes','wpodd','wpmore','wpparent','wprelative','wpset','wprestore','wpshow','wpvisible','wpflags','wpminpos','wpignored','wpwrong')
+$wqProbes = @('wqbase','wqnormal','wqinactive','wqmini','wqsmall','wqminactive','wqminno','wqminhidden','wqrepeat','wqrestore','wqclose','wqopen','wqopenagain','wqhide','wqforce','wqdefault','wqmax','wqmaxmini','wqmaxhide','wqshowlog','wqhidlog','wqminlog','wqrestlog','wqresizelog','wqmaxlog','wqiconlog','wqopenlog','wqcloselog')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -145,9 +147,8 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $ruProbes) { continue }
-                if ($Opt -in $rvProbes) { continue }
-                if ($Opt -in $rwProbes) { continue }
+                if ($Opt -in $wpProbes) { continue }
+                if ($Opt -in $wqProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

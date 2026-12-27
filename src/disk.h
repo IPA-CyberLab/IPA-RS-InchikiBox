@@ -221,7 +221,7 @@ static u32 disk_path_operation(Message *m) {
             return 32;
     }
     if (copy) {
-        if (f->length > VolumeBytes - committed_except(target))
+        if (f->length > volume_capacity - committed_except(target))
             return 112;
         int creating = !target;
         unsigned previous_size = target ? target->length : 0;
@@ -239,7 +239,7 @@ static u32 disk_path_operation(Message *m) {
         target->bytes = bytes;
         if (f->length)
             memcpy(bytes, f->bytes, f->length);
-        target->reservation = target->growth = target->written_open = 0;
+        target->reservation = target->growth = 0;
         target->image_owners = 0;
         target->identity = identity;
         target->created = target->accessed = target->changed = disk_now;
@@ -275,13 +275,13 @@ static u32 allocate_disk(Handle *h, u64 size) {
         return 87;
     if (mapped_file(f, 0))
         return 1224;
-    if (size > VolumeBytes)
+    if (size > volume_capacity)
         return 112;
     // The observed file system rounds before comparing with EOF.
     // Growing an allocation explicitly can spill a resident stream.
     int spill = f->nonresident || size > stream_allocation(f, &f->name);
     unsigned reserved = rounded_stream(&f->name, size, spill);
-    if (reserved > VolumeBytes - committed_except(f))
+    if (reserved > volume_capacity - committed_except(f))
         return 112;
     unsigned old = f->length;
     if (reserved < old && !resize_contents(f, reserved))
@@ -342,14 +342,15 @@ static u32 disk_seek(Handle *h, Message *m) {
         if (result >> 63)
             return 87;
         unsigned previous = f->length;
-        if (result > VolumeBytes || !resize_contents(f, result))
+        if (result > volume_capacity || !resize_contents(f, result))
             return 112;
         // Extending via SetEndOfFile may spill one eight-byte unit
         // earlier than extending via a write in the reference records.
         if (result > previous && result + 8 > resident_limit(&f->name))
             f->nonresident = 1;
-        if (previous > result)
-            f->reservation = f->growth = 0;
+        // The explicit EOF supersedes the reservation, even if the
+        // logical length is unchanged or grows into a reserved cluster.
+        f->reservation = f->growth = 0;
         if (previous != result)
             watch_modified(f, WatchSize | WatchWrite);
         f->revision++;

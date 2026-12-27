@@ -32,9 +32,11 @@ source tests/kanban/exercise.sh
 open_board() {
     layout_board "$1"
     if ((installed)); then
-        build/inchiki --state "$volume" "tests/deskpack/$left.exe"
-        build/inchiki --state "$volume" --args --verify "tests/deskpack/$right.exe"
-        options+=(--installed)
+        window_step=1
+        if [[ $1 == reverse ]]; then window_step=2; fi
+        build/inchiki "${budget[@]}" --state "$volume" "tests/deskpack/$left.exe"
+        build/inchiki "${budget[@]}" --state "$volume" --args --verify "tests/deskpack/$right.exe"
+        options+=(--installed "${budget[@]}")
         for index in 1 2 3 4; do options+=(--process-image-dir "$index" 仕事の流れ); done
     fi
     start
@@ -44,15 +46,17 @@ close_board() {
     if ((installed)); then
         # Remove from the real volume. The next launch must reinstall the
         # executables while keeping only user data from this session.
-        build/inchiki --state "$volume" --args --remove "tests/deskpack/$right.exe"
+        build/inchiki "${budget[@]}" --state "$volume" --args --remove "tests/deskpack/$right.exe"
     fi
-    build/dirunit "$1" "$volume"
+    build/dirunit "${budget[@]}" "$1" "$volume"
 }
 for order in forward reverse; do
     other=forward
     if [[ $order == forward ]]; then other=reverse; fi
     volume=$dir/$order
-    build/inchiki --create-state "$volume"
+    budget=()
+    if ((installed)) && [[ $order == reverse ]]; then budget=(--volume-kib 1024); fi
+    build/inchiki "${budget[@]}" --create-state "$volume"
     open_board "$order"
     expect_frame empty
     edit_board

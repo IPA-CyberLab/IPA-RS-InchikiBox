@@ -114,6 +114,9 @@ static u64 popup_query(unsigned id, const u64 *a) {
         fail("unknown popup query", id);
     }
 }
+static u32 current_style(const GuestWindow *w) {
+    return w->style | (w->disabled ? DisabledStyle : 0) | (w->shown ? VisibleStyle : 0);
+}
 static u64 window_property(GuestWindow *w, unsigned id, const u64 *a) {
     int write = id == ApiSetWindowLongPtrW || id == ApiSetWindowLongW;
     int wide = id == ApiGetWindowLongPtrW || id == ApiSetWindowLongPtrW;
@@ -155,7 +158,7 @@ static u64 window_property(GuestWindow *w, unsigned id, const u64 *a) {
         value = w->extended;
         break;
     case -16:
-        value = w->style | (w->disabled ? DisabledStyle : 0) | (w->shown ? VisibleStyle : 0);
+        value = current_style(w);
         break;
     case -21:
         value = w->user_data;

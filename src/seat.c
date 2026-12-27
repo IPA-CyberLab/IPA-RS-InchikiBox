@@ -7,8 +7,9 @@
 #include "rows.h"
 #include "restore.h"
 #include "imagecount.h"
+#include "volumesize.h"
 static u8 *latest, *incoming, *sending;
-static char *state_file;
+static char *state_file, *volume_kib;
 static int interactive, installed, workspace;
 static char *dll_files[ClientLimit][LibraryLimit];
 static char *image_dirs[ClientLimit];
@@ -51,8 +52,12 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop stdio");
         // Fixed options plus one path and up to 2 + LibraryLimit triples
         // per client. Include the terminator and never invoke a shell.
-        char *argv[12 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
+        char *argv[14 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
         unsigned at = 1;
+        if (volume_kib) {
+            argv[at++] = "--volume-kib";
+            argv[at++] = volume_kib;
+        }
         if (interactive)
             argv[at++] = "--interactive";
         if (state_file) {
@@ -208,7 +213,7 @@ static _Noreturn void relay(int listener, char **args) {
             if (n <= 0)
                 detach = n != -11;
             else if ((partial += n) == input_size(key[0])) {
-                if (!valid_record(key))
+                if (!valid_layout_record(key, workspace))
                     detach = 1;
                 else {
                     memcpy(outgoing, key, partial);
@@ -455,7 +460,7 @@ static _Noreturn void viewer(int fd, int ascii, int once, int packed_output) {
             }
             key[nkey++] = c;
             if (nkey == input_size(key[0])) {
-                if (!valid_record(key) || io(SendTo, fd, key, nkey) != nkey)
+                if (!valid_layout_record(key, workspace) || io(SendTo, fd, key, nkey) != nkey)
                     die("input record");
                 nkey = ascii ? 1 : 0;
             }
@@ -478,7 +483,13 @@ void boot(long *a) {
             installed = 1;
         else if (!allow_dynamic && equal(argv[1], "--dynamic"))
             allow_dynamic = 1;
-        else if (argc > 2 && equal(argv[1], "--extra-window")) {
+        else if (argc > 2 && equal(argv[1], "--volume-kib")) {
+            if (volume_kib || !volume_size_option(argv[2]))
+                die("invalid volume size");
+            volume_kib = argv[2];
+            argc--;
+            argv++;
+        } else if (argc > 2 && equal(argv[1], "--extra-window")) {
             if (extra_count == ClientLimit - 2)
                 die("workspace process limit");
             extra[extra_count++] = argv[2];
@@ -551,9 +562,10 @@ void boot(long *a) {
             die("installed DLLs require an image directory for their process");
     }
     if ((installed && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
-        (!serve && (notify || interactive || libraries)) ||
+        (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--installed] "
+        die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--volume-kib N] "
+            "[--installed] "
             "[--extra-window FILE ...] [--process-args INDEX TEXT] "
             "[--image-dir NAME] [--peer-image-dir NAME] "
             "[--process-image-dir INDEX NAME] [--process-dll INDEX FILE ...] "

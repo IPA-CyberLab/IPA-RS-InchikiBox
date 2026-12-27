@@ -21,6 +21,15 @@ add_card() {
     text 1 "$2"
     send 0 13
 }
+advance_lane() {
+    if [[ -n ${window_step:-} ]]; then
+        # With reverse launch slots the previous window is the next
+        # logical lane. Select and transfer in the same HTTP batch.
+        send 224 "$window_step" 0 0 208 2 39 0
+    else
+        board_click "$1" 90 284
+    fi
+}
 edit_board() {
     add_card 0 "${1:-伝票の確認}"
     expect_frame add
@@ -30,7 +39,7 @@ edit_board() {
     expect_frame transfer
     add_card 0 "${2:-書類の整理}"
     expect_frame second
-    board_click 1 90 284
+    advance_lane 1
     expect_frame check
     # Keep an uncommitted edit in a different lane through reconnect.
     board_click 1 53 245
@@ -38,7 +47,7 @@ edit_board() {
     expect_frame draft
     postcard_disconnect
     expect_frame draft
-    board_click 2 90 284
+    advance_lane 2
     expect_frame done
     board_click 1 198 245
     expect_frame three
@@ -52,9 +61,15 @@ edit_board() {
     expect_frame lanes
 }
 reopen_board() {
-    board_click 2 196 284
-    expect_frame confirm
-    board_click 2 196 284
+    if [[ -n ${window_step:-} ]]; then
+        send 224 "$window_step" 0 0 224 "$window_step" 0 0 208 2 68 0
+        expect_frame confirm
+        control 0 D
+    else
+        board_click 2 196 284
+        expect_frame confirm
+        board_click 2 196 284
+    fi
     expect_frame removed
     board_click 1 33 284
     expect_frame earlier

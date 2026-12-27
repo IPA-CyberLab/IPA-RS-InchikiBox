@@ -548,6 +548,18 @@ static int argument(const char *s, const char *t) {
     return *s == *t;
 }
 void boot(long *args) {
+    long normalized[4];
+    if (args[0] == 5 && argument((const char *)args[2], "--volume-kib")) {
+        volume_capacity = volume_size_option((const char *)args[3]);
+        CHECK(volume_capacity);
+        if (volume_capacity > BaseVolume)
+            volume = reserve(volume_capacity);
+        normalized[0] = 3;
+        normalized[1] = args[1];
+        normalized[2] = args[4];
+        normalized[3] = args[5];
+        args = normalized;
+    }
     if (args[0] == 1)
         directory_cases();
     else if (args[0] == 2)

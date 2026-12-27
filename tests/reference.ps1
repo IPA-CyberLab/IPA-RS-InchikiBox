@@ -318,7 +318,7 @@ foreach ($opt in $testOrder) {
                         if ($opt -eq 'quartet') {
                             if ($trace -cne 'ABCD') { throw "$opt roles $trace" }
                         } elseif ($opt -eq 'zgroup') {
-                            if ($trace -cnotmatch '^[ABCD?-]{42}$') { throw "$opt order $trace" }
+                            if ($trace -cne 'BBDBDAC-CA--BDAC-CA--DCDDACB--AB-DACB--AB-') { throw "$opt order $trace" }
                         } elseif ($opt -ne "copydata" -and $visit -eq 1 -and $trace -cnotin 'AB','BA') { throw "$opt roles $trace" }
                         if ($visit -eq 2 -and $trace -cnotin 'CD','DC') { throw "$opt roles $trace" }
                         if ($opt -eq 'diskview') {

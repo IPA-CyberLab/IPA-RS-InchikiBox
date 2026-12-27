@@ -259,6 +259,7 @@ static _Noreturn void web(const char *path, const char *port) {
         die("local port must be 1024..65535");
     memcpy(origin + length(origin), port, n + 1);
     auth.origin = origin;
+    auth.floating = workspace;
     int listener = named_endpoint(path, 1, &web_addr);
     if (call(ChdirFd, bound, 0, 0))
         die("web directory");

@@ -107,6 +107,71 @@ static void z_order(void) {
     publish_workspace(0);
     CHECK(pixel(55, 28) == color(0));
 }
+static void step_window(unsigned action, unsigned expected) {
+    unsigned prior = keyboard_owner - 1;
+    queue_input((u8[]){SwitchRecord, action, 0, 0}, 41);
+    CHECK(foreground() == expected && popup_order[0] == expected);
+    CHECK(input_wait.owner == expected + 1 && !input_wait.press && !input_wait.delivered);
+    CHECK(input_types(expected) & QsSend);
+    CHECK(key_count[expected] == 1 && desk[prior].deactivate && !desk[expected].deactivate);
+    CHECK(pixel(100, 80) == color(expected) && hit(100, 80) == ids[expected]);
+    int fresh;
+    InputEvent e = take_input(expected, &fresh);
+    CHECK(fresh && e.message == GainedForeground && e.wp == ids[expected] && e.time == 41);
+    CHECK(input_wait.delivered && !input_wait.press);
+    // A real selection cannot authorize a forged WM_MOUSEACTIVATE path.
+    Message click = {.op = PromotePopup, .a = 1, .value = ids[expected]};
+    CHECK(!request(expected, click, 5));
+    CHECK(!request(prior, (Message){.op = PromotePopup, .value = ids[prior]}, 5));
+    input_done(expected);
+    CHECK(!input_wait.owner);
+    queue_input((u8[]){0, 'A' + expected}, 42);
+    CHECK(key_count[expected] == 1);
+    e = take_input(expected, &fresh);
+    CHECK(fresh && !e.message && e.wp == 'A' + expected);
+}
+static void switching(void) {
+    input_wait.owner = 0;
+    for (unsigned i = 0; i < Clients; i++)
+        place(i, 50, 20, PopupVisible);
+    select_foreground(3);
+    step_window(SwitchNext, 0);
+    step_window(SwitchNext, 1);
+    step_window(SwitchNext, 2);
+    step_window(SwitchNext, 3);
+    step_window(SwitchPrevious, 2);
+    step_window(SwitchPrevious, 1);
+    place(0, 50, 20, 0);
+    place(3, 50, 20, PopupVisible | PopupDisabled);
+    step_window(SwitchPrevious, 2);
+    // Do not disturb a drag. This includes the interval between a button
+    // transition and receipt of the client's SetCapture request.
+    buttons = 1;
+    queue_input((u8[]){SwitchRecord, SwitchNext, 0, 0}, 43);
+    buttons = 0;
+    capture_owner = 3;
+    queue_input((u8[]){SwitchRecord, SwitchNext, 0, 0}, 44);
+    capture_owner = 0;
+    CHECK(foreground() == 2 && !input_wait.owner && !key_count[1]);
+    step_window(SwitchNext, 1);
+    place(2, 50, 20, 0);
+    queue_input((u8[]){SwitchRecord, SwitchNext, 0, 0}, 45);
+    CHECK(foreground() == 1 && !input_wait.owner && !key_count[1]);
+    place(2, 50, 20, PopupVisible);
+    queue_input((u8[]){SwitchRecord, SwitchNext, 0, 0}, 46);
+    CHECK(key_count[2] == 1 && input_wait.owner == 3);
+    retire_window(2, 1);
+    CHECK(!key_count[2] && !input_wait.owner);
+    select_foreground(1);
+    create(2);
+    CHECK(!desk[2].deactivate && !presented[2]);
+    place(2, 50, 20, PopupVisible);
+    queue_input((u8[]){SwitchRecord, SwitchNext, 0, 0}, 47);
+    CHECK(foreground() == 1 && !input_wait.owner && !key_count[2]);
+    solid_rect(2, &frames->views[2][0], 0, 0, 236, 344, color(2));
+    publish_workspace(2);
+    step_window(SwitchNext, 2);
+}
 static void edges(void) {
     // Equal local coordinates in both backing planes must remain private.
     place(0, -235, -343, PopupVisible);
@@ -160,6 +225,7 @@ void boot(void) {
     desktop = wide_screen = workspace = 1;
     workspace_setup();
     z_order();
+    switching();
     edges();
     shadows();
     for (unsigned i = 0; i < Clients; i++)

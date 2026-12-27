@@ -116,18 +116,30 @@ static u64 gui_thread(unsigned id, u64 out) {
     return 1;
 }
 enum { WmMouseActivate = 0x21, WmNcHitTest = 0x84 };
-static int bring_forward(u64 hwnd, int click) {
-    if (!hwnd || hwnd != window.hwnd || running != window.owner)
-        return error(1400);
-    Message m = {.op = PromotePopup, .a = click, .value = hwnd};
-    if (!rpc(&m))
-        return 0;
+static void foreground_activation(int click) {
     if (!window.active)
         activate_popup(click ? 2 : 1);
     else if (!window.front) {
         window.front = 1;
         call_window(WmNcActivate, 1, 0);
     }
+}
+// A selection may have gone stale while the thread was not pumping.
+// Never use an old notification to ask the broker to change the order.
+static void receive_selection(u64 hwnd) {
+    if (workspace && hwnd && window.hwnd == hwnd && window.shown && !window.disabled) {
+        Message m = {.op = ReadGuiThread};
+        if (rpc(&m) == hwnd)
+            foreground_activation(0);
+    }
+}
+static int bring_forward(u64 hwnd, int click) {
+    if (!hwnd || hwnd != window.hwnd || running != window.owner)
+        return error(1400);
+    Message m = {.op = PromotePopup, .a = click, .value = hwnd};
+    if (!rpc(&m))
+        return 0;
+    foreground_activation(click);
     return window.hwnd == hwnd && window.active && window.front;
 }
 // Defer hit activation until WM_MOUSEACTIVATE has decided both activation

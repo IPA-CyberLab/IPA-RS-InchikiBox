@@ -50,6 +50,31 @@ static void select_foreground(unsigned owner) {
     desk[owner].deactivate = 0;
     keyboard_owner = owner + 1;
 }
+// Handle a trusted viewer operation separately from all guest requests.
+// Traverse stable launch slots, since bringing each selected window to
+// the top would make a traversal of the Z order alternate between two.
+// A pointer drag must finish or be cancelled before the switch.
+static unsigned switch_workspace(unsigned action, u32 *hwnd) {
+    if (!workspace || buttons || capture_owner || input_wait.owner)
+        return Clients;
+    unsigned current = foreground();
+    if (current == Clients)
+        return Clients;
+    for (unsigned step = 1; step < Clients; ++step) {
+        unsigned offset = action == SwitchNext ? step : Clients - step;
+        unsigned i = (current + offset) % Clients;
+        if (!desk[i].id || !popup_shown[i] || popup_disabled[i] || !presented[i])
+            continue;
+        *hwnd = desk[i].id;
+        select_foreground(i);
+        if (popup_order[0] != i) {
+            order_popup(i, 1);
+            send_workspace();
+        }
+        return i;
+    }
+    return Clients;
+}
 static void answer_window(unsigned owner, u64 result, u32 error) {
     unsigned source = sent[owner].sender - 1;
     if (source >= Clients || channels[source].pending.op != SendWindow)

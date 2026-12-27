@@ -1,0 +1,4 @@
+#include "../wqbase/api.h"
+void start(void) {
+    series(3, 0, 8);
+}

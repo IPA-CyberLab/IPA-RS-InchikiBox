@@ -47,6 +47,7 @@ typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va, entry, dir[16], size[16];
     u32 functions_rva, function_count, extent, handler_slot;
+    u16 subsystem_version;
     unsigned dependencies[LibraryLimit], dependency_count, system_mask;
 } Module;
 static Module exe, libraries[LibraryLimit], *current = &exe;

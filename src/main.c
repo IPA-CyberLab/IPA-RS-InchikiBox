@@ -133,6 +133,12 @@ void boot(long *args) {
     long count = args[0] - 1;
     long *files = args + 2;
     const char *suffix[Clients] = {0};
+    if (count && same_option((char *)files[0], "--volume-kib")) {
+        if (count < 3 || !(volume_capacity = volume_size_option((char *)files[1])))
+            fail("expected volume size in KiB (64, 128, 256, 512, 1024)", 0);
+        files += 2;
+        count -= 2;
+    }
     if (count == 2 && same_option((char *)files[0], "--create-state")) {
         if (!close_extra_files())
             fail("close_range before provisioning", 0);
@@ -233,7 +239,8 @@ void boot(long *args) {
     if (service_mode)
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
-        fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
+        fail("usage: inchiki [--volume-kib N] --create-state FILE | [--volume-kib N] [--state "
+             "FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

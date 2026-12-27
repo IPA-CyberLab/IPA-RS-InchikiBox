@@ -1,0 +1,61 @@
+#!/bin/bash
+# The operator selects the virtual disk budget, independently of the
+# program, guest CPU, contents of the state file and per-message limits.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki build/seat
+(cd tests/capvol && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+reject() {
+    local expected=$1 rc=0
+    shift
+    timeout 8 "$@" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc != 255 || -s $dir/out ]] || ! grep -Fq -- "$expected" "$dir/err"; then
+        echo "unexpected result $rc for $*" >&2
+        cat "$dir/err" >&2
+        exit 1
+    fi
+}
+for value in '' 0 -1 '+128' ' 128' 0128 96 129 128k 1025 2048 9999999999999999999; do
+    reject 'expected volume size' build/inchiki --volume-kib "$value" --create-state "$dir/new"
+    [[ ! -e $dir/new ]]
+done
+for i in 0 1 2 3 4; do
+    kib=$((64 << i))
+    run=(build/inchiki --volume-kib "$kib")
+    for cpu in x86_64 aarch64; do
+        other=x86_64
+        if [[ $cpu == x86_64 ]]; then other=aarch64; fi
+        path="$dir/$cpu-$kib"
+        if [[ $i == 0 && $cpu == aarch64 ]]; then
+            build/inchiki --create-state "$path"
+        else
+            "${run[@]}" --create-state "$path"
+        fi
+        [[ $(stat -c%s "$path") == $((2048 * (kib + 64))) ]]
+        for visit in A B C; do
+            guest=$cpu
+            if [[ $visit == B ]]; then guest=$other; fi
+            timeout 10 "${run[@]}" --state "$path" --args "$i$visit" "tests/capvol/$guest.exe" \
+                </dev/null >"$dir/out"
+            [[ ! -s $dir/out ]]
+            if [[ $visit == A ]]; then
+                cp "$path" "$dir/copy"
+                wrong=$((64 << ((i + 1) % 5)))
+                reject 'state length' build/inchiki --volume-kib "$wrong" --state "$path" \
+                    --args "$i$visit" "tests/capvol/$guest.exe"
+                cmp "$path" "$dir/copy"
+            fi
+        done
+    done
+    echo "$kib KiB: both guest orders, full file, close, shrink, copy, zeroed tail and mismatched volume passed"
+done
+# Make the host length look plausible without changing the original tag.
+# Reject the copy before starting any PE, even when it is the right size.
+cp "$dir/copy" "$dir/truncated"
+truncate -s 262144 "$dir/truncated"
+reject 'state signature or version' build/inchiki --state "$dir/truncated" tests/capvol/x86_64.exe
+cp "$dir/aarch64-64" "$dir/padded"
+truncate -s 393216 "$dir/padded"
+reject 'state signature or version' build/inchiki --volume-kib 128 --state "$dir/padded" tests/capvol/aarch64.exe

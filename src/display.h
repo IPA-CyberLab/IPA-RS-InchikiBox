@@ -76,7 +76,7 @@ static u32 input_class(u32 message) {
         return QsMove;
     if (message >= 0x201 && message <= 0x20e)
         return QsButton;
-    if (message == 0x1f)
+    if (message == 0x1f || message == GainedForeground)
         return QsSend;
     return QsKey;
 }
@@ -226,12 +226,18 @@ static void replay(unsigned owner, Message *list) {
     list->value = list->a;
     list->n = 0;
 }
+static unsigned switch_workspace(unsigned action, u32 *hwnd);
 static void queue_input(const u8 *record, u32 time) {
-    if (!valid_record(record))
+    if (!valid_layout_record(record, workspace))
         fail("invalid or full key queue", record[0]);
     unsigned slot = record[0] & 1;
     InputEvent e = {.wp = record[1], .time = time};
-    if ((record[0] & 0xfe) == StrokeRecord) {
+    if (record[0] == SwitchRecord) {
+        slot = switch_workspace(record[1], &e.wp);
+        if (slot == Clients)
+            return;
+        e.message = GainedForeground;
+    } else if ((record[0] & 0xfe) == StrokeRecord) {
         e.message = StrokeEvent;
         e.wp = record[2] | ((u32)record[1] << 8);
     } else if ((record[0] & 0xfe) == TextRecord) {
@@ -299,7 +305,7 @@ static void queue_input(const u8 *record, u32 time) {
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
     inputs[slot][index] = e;
     if (workspace && ((e.message >= 0x201 && e.message <= 0x205) || e.message == 0x1f ||
-                      e.message == StrokeEvent)) {
+                      e.message == StrokeEvent || e.message == GainedForeground)) {
         input_wait.owner = slot + 1;
         input_wait.index = key_head[slot] + key_count[slot] - 1;
         input_wait.delivered = 0;

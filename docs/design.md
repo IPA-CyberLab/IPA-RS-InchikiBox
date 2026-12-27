@@ -1094,3 +1094,15 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 Windows x64 の参照記録では、割り当てを小さくする際に記録内のデータは 8 バイト、外に出たデータは 4,096 バイトへ切り上げてから既存の EOF と比較した。指定 1、元の長さ 5,000 なら EOF が 4,096 になる。既存の割り当てを明示的に増やす場合は空ファイルでもクラスタ単位に変わる。余分な確保はほかのハンドルが生きている間は見え、最後のクローズで解放する。保存先に残すのは論理データと従来の非常駐属性だけ。
 
 複数回の書き込みによる追加の確保量は [再書き込み](../tests/ruzero/api.h) の実測から近似した。観測用の予測値は論理データや明示的な予約と分ける。実ボリュームの断片化、ディスクキャッシュ、全書き込み列の再現は未確認。[追加の比較](../tests/rwbase/api.h) でハンドルの交代、間隔を空けた追記、明示的な確保と EOF の再指定を調べる。こうした実測は日本語版の規範値として固定しない。
+
+### 連続書き込みと保存容量
+
+[追加試験](../tests/rwbase/api.h) から、別に開いたハンドルでは書き込みによる拡張回数を引き継がず、複製したハンドルは同じ履歴を使うと判断した。現在の割り当てを超える書き込みに対してだけ、直前のクラスタ数を `2^k` 個単位に丸め上げ、不足クラスタ数の `2^k` 倍を足す。`k` は同じオープンで過去に拡張した回数を 8 で打ち切った値。これは観測範囲内の近似であり NTFS の保証ではない。`SetEndOfFile` では同じ長さの指定でも余分な拡張を解放する。64 KiB の既定値では [間隔を空けた追記](../tests/rwjump) の確保量 96 KiB を再現できず、24 組の比較では 128 KiB を明示する。
+
+`--volume-kib` は起動者が指定する。既定の 64 KiB と 16 ファイルの制限を維持し、128・256・512・1,024 KiB では仲介プロセスだけが追加領域を確保する。状態ファイルは各スロットを容量 + 64 KiB とし、2 個を交互に使う。署名の末尾 1～5 とファイル長の双方を検査する。既定の形式は従来のまま。別容量への移行は未実装。1 回の転送、実行イメージ、共有ビューの上限は各 64 KiB に据え置く。より大きなファイル全体のマッピングはエラーとする。`tests/capacity` は全設定で満杯、別 ISA からの再読込、縮小、複製、再拡張時のゼロ埋め、容量の誤指定と切り詰めを検査する。
+
+### 重なった窓の選択と配置情報
+
+Microsoft Learn の Win32 デスクトップ API（Winuser.h、2026-12-27 参照）にある [WM_ACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-activate)、[WM_NCACTIVATE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-ncactivate)、[SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) を参照した。操作中の接続からのみ前後への切替を受け付け、セッション内で表示中、有効かつ描画済みの窓を起動順で選ぶ。別セッションの HWND を指定する経路はない。前の窓に非アクティブ化、新しい窓に前面化を通知し、処理時の仲介側の状態を再確認する。クリックによるアプリへの前面化許可は付与しない。複数入力キュー間の通知時刻や Windows シェルの選択順は未照合。
+
+[GetWindowInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowinfo)、[GetWindowPlacement](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowplacement)、[SetWindowPlacement](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowplacement)、[IsIconic](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isiconic)、[IsZoomed](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-iszoomed) の一部を実装した。Win64 の 60・44 バイトを個別に検査し、枠なしの自プロセス窓で通常配置を扱う。作業領域と画面の原点は同じ。再入時に入力を書き換えられてもよいようコールバックの前に配置をコピーする。別プロセスの窓、最大化・最小化への遷移は未対応。[配置と属性 24 組](../tests/wpbase/api.h) と [表示状態と通知順 28 組](../tests/wqbase/api.h) の Windows 側の記録を分ける。

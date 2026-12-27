@@ -177,6 +177,10 @@ static u64 get_message(const u64 *a, int peek) {
             if (request.inherit &&
                 !renew(&instructions, request.inherit, StepBurst, StepCredit, TotalSteps))
                 fail("invalid input serial or instruction allowance", request.inherit);
+            if (request.a == GainedForeground) {
+                receive_selection(key);
+                continue;
+            }
             if (request.a == LostForeground) {
                 activate_popup(0);
                 continue;
@@ -305,6 +309,7 @@ static CreationFrame creation_frame(const u64 *a, const u16 *title) {
 static u64 window_api(unsigned id, const u64 *a);
 #include "dialog.h"
 #include "childapi.h"
+#include "windowinfo.h"
 #include "controls.h"
 static void clear_popup(void) {
     capture_window = 0;
@@ -419,6 +424,12 @@ static u64 window_api(unsigned id, const u64 *a) {
         default:
             fail("unsupported system metric", a[0]);
         }
+    case ApiGetWindowInfo:
+    case ApiGetWindowPlacement:
+    case ApiSetWindowPlacement:
+    case ApiIsIconic:
+    case ApiIsZoomed:
+        return window_information(id, a);
     case ApiGetDesktopWindow:
         return DesktopHandle;
     case ApiIsChild:

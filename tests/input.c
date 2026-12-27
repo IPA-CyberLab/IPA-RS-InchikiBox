@@ -13,6 +13,14 @@ static _Noreturn void fail(const char *s, u64 value) {
     } while (0)
 void boot(void) {
     CHECK(input_size(0) == 2 && input_size(129) == 4);
+    CHECK(input_size(SwitchRecord) == 4);
+    CHECK(valid_layout_record((u8[]){SwitchRecord, SwitchNext, 0, 0}, 1));
+    CHECK(valid_layout_record((u8[]){SwitchRecord, SwitchPrevious, 0, 0}, 1));
+    CHECK(!valid_layout_record((u8[]){SwitchRecord, SwitchNext, 0, 0}, 0));
+    CHECK(!valid_record((u8[]){SwitchRecord, 0, 0, 0}));
+    CHECK(!valid_record((u8[]){SwitchRecord, 3, 0, 0}));
+    CHECK(!valid_record((u8[]){SwitchRecord, SwitchNext, 1, 0}));
+    CHECK(!valid_record((u8[]){SwitchRecord, SwitchNext, 0, 1}));
     CHECK(!valid_record((u8[]){2, 'X'}) && !valid_record((u8[]){1, 0}));
     CHECK(!valid_record((u8[]){130, 1, 0, 0}) && !valid_record((u8[]){129, 7, 0, 0}));
     CHECK(!valid_record((u8[]){128, 1, 160, 1}) && !valid_record((u8[]){129, 1, 0, 96}));

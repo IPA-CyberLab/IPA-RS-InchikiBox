@@ -9,16 +9,24 @@ enum {
     FileLock = Audit == 0xc000003e ? 73 : 32,
     Owner = Audit == 0xc000003e ? 107 : 175,
     StateNoFollow = Audit == 0xc000003e ? 0x20000 : 0x8000,
-    SlotBytes = 128 * 1024,
-    StateBytes = SlotBytes * 2,
+    StateOverhead = 64 * 1024,
     PrefixBytes = 32
 };
-static const u8 state_magic[8] = {'I', 'B', 'S', 'T', 'A', 'T', 'E', 1};
+// The two slots have identical capacity. The original 128 KiB slots
+// and signature are unchanged for the default 64 KiB data quota.
+#define SlotBytes (volume_capacity + StateOverhead)
+#define StateBytes (SlotBytes * 2u)
+static u8 state_magic[8] = {'I', 'B', 'S', 'T', 'A', 'T', 'E', 1};
 static const char *state_path;
 static int state_fd = -1;
 static u8 *snapshot;
 static u64 generation;
 static void state_open(const char *path, int create) {
+    // Bind both slot signatures to the launcher's choice, including
+    // when a larger file has been truncated or zero-padded.
+    state_magic[7] = 1;
+    for (unsigned n = BaseVolume; n < volume_capacity; n *= 2)
+        state_magic[7]++;
     // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
     int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
     long fd = sys(OpenAt, -100, (long)path, flags, 0600, 0);
@@ -77,10 +85,10 @@ static u32 state_crc(const u8 *p, unsigned n) {
 // Old readers reject that flag as a size exceeding the former capacity.
 enum { StoredLong = 0x2000, StoredTimes = 0x4000, StoredDirectory = 0x8000 };
 _Static_assert(PrefixBytes + IdentityHeader + 4 + FileCount * (32 + IdentityRow + 2 * NameUnits) +
-                       VolumeBytes + KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
+                       KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
-                   SlotBytes,
-               "complete private volume fits in either state slot");
+                   StateOverhead,
+               "metadata fits in either state slot");
 static void state_save(void) {
     if (state_fd < 0 || !state_dirty)
         return;
@@ -101,7 +109,7 @@ static void state_save(void) {
         while (n < NameUnits && f->name.ch[n])
             n++;
         unsigned extended = f->length > FileBytes;
-        if (!n || n == NameUnits || f->length > VolumeBytes || (f->directory && f->length) ||
+        if (!n || n == NameUnits || f->length > volume_capacity || (f->directory && f->length) ||
             28 + 4 * extended + n * 2 + f->length > SlotBytes - used)
             fail("state file size", i);
         encode(p + used, 2, n);
@@ -193,7 +201,7 @@ static void state_load(void) {
                 fail("noncanonical extended record", i);
         } else if (length > FileBytes)
             fail("invalid inline length", i);
-        if (n >= NameUnits * 2 || length > VolumeBytes || n + length + extra > used - pos ||
+        if (n >= NameUnits * 2 || length > volume_capacity || n + length + extra > used - pos ||
             ((flags & StoredDirectory) && (length || !extra)))
             fail("invalid state record length", i);
         MemoryFile *f = &files[i];
