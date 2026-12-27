@@ -1,6 +1,7 @@
 #include "vector.h"
 #include "ssefloat.h"
 #include "sseint.h"
+#include "ssse3.h"
 // Mandatory prefixes have already been consumed. Unsupported encodings
 // must be rejected before reading any guest operands.
 static void sse(unsigned op, unsigned prefix, unsigned rex) {
@@ -15,7 +16,8 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     unsigned kind = 0, width = 1;
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
     int high = 0, unpack = 0, mask = 0;
-    enum { Basic, Narrow, Product, Shift } special = Basic;
+    unsigned third = 0;
+    enum { Basic, Narrow, Product, Shift, Supplemental } special = Basic;
     if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
         width = prefix ? 8 : 4;
         shuffle = op == 0xc6;
@@ -28,6 +30,14 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
         store_v = !load_v;
     } else if (prefix == 0x66) {
         switch (op) {
+        case 0x38:
+        case 0x3a:
+            third = FETCH(1);
+            if (!ssse3_opcode(op, third))
+                fail("unsupported x64 SIMD opcode", (op << 8) | third);
+            special = Supplemental;
+            shuffle = op == 0x3a;
+            break;
         case 0x6f:
             load_v = 1;
             break;
@@ -186,7 +196,9 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     u8 *v = other.memory ? cpu_access(other.addr, 16, store_v ? W : R) : vectors[other.id];
     if (!v)
         return;
-    if (special == Shift)
+    if (special == Supplemental)
+        ssse3(xmm, v, third, order);
+    else if (special == Shift)
         sse_shift(xmm, 1u << (op & 3), ((op >> 4) - 12) * 2, decode(v, 8));
     else if (special == Product)
         sse_product(xmm, v, op);

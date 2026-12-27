@@ -73,17 +73,18 @@ IFS= read -r line <&5
 [[ $line == 'HTTP/1.1 403 '* ]]
 exec 5>&-
 source tests/remote-helper.sh
+mode=$first
 if [[ ${1:-} == --browser ]]; then
     set +x
     source tests/browser-client.sh
     compare_browser
+    echo "Page verified 7 canvas frames, field clearing, reconnect and cross-ISA pointer selection"
     stop_desktop
 else
     declare -A expected
     while read -r digest path; do expected[$path]=$digest; done <"tests/$second/frames.sha256"
     mkdir -p build/folio-check
     left=x86_64
-    mode=$first
     coproc VIEW { exec build/web-test "$port" "$viewer_kind" 3>&- 9>&- 6<&-; }
     viewer=$VIEW_PID
     exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"

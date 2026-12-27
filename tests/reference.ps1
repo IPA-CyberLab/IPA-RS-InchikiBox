@@ -23,7 +23,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
     throw 'Windows Firewall must be enabled'
 }
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'records','stock','countbits','pixelmix','flagstate','flagparts'
+$testOrder += 'records','stock','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -39,7 +39,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'countbits','pixelmix','flagstate','flagparts') {
+    if ($opt -in 'countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -150,13 +150,15 @@ foreach ($opt in $testOrder) {
             Write-Host "$guest $opt $hash two threads, 2048 results in $parts runs passed"
             continue
         }
-        if ($opt -in 'bulk','countbits','pixelmix') {
-            if ($opt -in 'countbits','pixelmix') {
+        if ($opt -in 'bulk','countbits','pixelmix','lanes') {
+            if ($opt -in 'countbits','pixelmix','lanes') {
                 $vectors = Get-Content "$folder/vectors.txt"
                 $bytes = [Convert]::FromHexString($vectors[0])
                 $answer = [Convert]::FromHexString($vectors[1])
                 if ($opt -eq 'pixelmix') {
                     if ($bytes.Length -ne 771 -or $answer.Length -ne 2313) { throw 'pixelmix vectors' }
+                } elseif ($opt -eq 'lanes') {
+                    if ($bytes.Length -ne 256 -or $answer.Length -ne 2944) { throw 'lanes vectors' }
                 } elseif ($bytes.Length -ne 128 -or $answer.Length -ne 512) {
                     throw 'countbits vectors'
                 }

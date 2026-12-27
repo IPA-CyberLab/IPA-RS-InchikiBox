@@ -69,7 +69,10 @@ for arch in x86_64 aarch64; do
         change 1024 "\x66\x66\x2e\x0f\x1f\xc8" "unsupported extended nop"
         change 1024 "\x0f\xae\x15\0\0\0\0\0\0\0\0" "unsupported MXCSR control" # unmask traps
         change 1024 "\xcc" "unhandled guest exception" # INT3
-        change 1024 "\x66\x0f\x38\x00\xc0" "unsupported x64" # pshufb
+        change 1024 "\x66\x0f\x38\x17\x00" "unsupported x64 SIMD opcode" # PTEST
+        change 1024 "\x66\x0f\x3a\x10\x00" "unsupported x64 SIMD opcode"
+        change 1024 "\x66\x0f\x38\x00\x05\x01\x00\x00\x00" "unaligned x64 SIMD"
+        change 1024 "\xf0\x66\x0f\x38\x00\xc0" "unsupported x64 LOCK extension"
         change 1024 "\xf0\xff\xc1" "invalid x64 LOCK target" # register
         change 1024 "\xf0\x49\x0f\xc7\xc8" "invalid x64 LOCK target"
         change 1024 "\x48\x0f\xc7\x30" "unsupported x64 0F C7 operand"

@@ -1315,3 +1315,13 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 [Microsoft のキューの説明](https://devblogs.microsoft.com/oldnewthing/20051104-33/?p=33453)、[PeekMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagew)、[PostThreadMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postthreadmessagew) を 2026-12-27 に確認。終了要求のフラグと、キューに登録したメッセージ番号 18 を区別する。時刻の相互関係は [補助 Windows x64 の実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52164604323/job/161305220937) が根拠。対象ビルドの保証にはしない。
 
 `PostQuitMessage` から合成したときは毎回の照会時に `MSG.time` を設定し、キューが持つ前回の時刻は維持する。`PostThreadMessageW` で登録したときは登録時の時刻を再利用し、`GetMessageTime` もその時刻になる。A/W、取り出す API、投稿方法の [8 組](../tests/qtbase/api.h) では 40 ms 間隔の比較を含む 96 語すべてを照合する。待ちを入れない従来の 24 組では、最後の WM_CHAR と合成された WM_QUIT が同じ刻みに入る場合がある。Linux 側も生の値を記録してこの一致関係 1 ビット以外の違いを認めない。
+
+### 16 バイトの選択・水平演算と丸め
+
+2026-12-27 に [Intel SDM 093 Volume 2B](https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf) の PABSB/W/D、PALIGNR、PHADD、PHSUB、PMADDUBSW、PMULHRSW、PSHUFB、PSIGN、[Arm A64 DDI 0602](https://developer.arm.com/documentation/ddi0602/latest/) と [Arm Neon Intrinsics Reference 2026Q1](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の整数ベクトルを確認した。
+
+- [x64](../src/ssse3.h) は SSSE3 の XMM 形式 16 種。`66 0F 38` と `66 0F 3A` の第 3 バイトを実効アドレス計算に先立って検査する。PALIGNR の RIP 相対参照は即値の後を基準にする。MMX、VEX と EVEX の形式は含めない。
+- [ARM64](../src/neonpairs.h) は隣り合う整数の加算と大小選択、拡張加算と累積、ゼロとの比較、絶対値と符号反転、飽和する上位積に対応。入力と出力が同一レジスターでも未処理の入力を壊さない。半幅の出力では上半分を 0 にする。
+- 符号付き 16 ビットの最小値どうしの積で PMULHRSW は `0x8000`、SQRDMULH は `0x7fff` になり、後者は FPSR.QC を設定する。両命令を別々に [単体検査](../tests/lanes/unit.h) する。[ARM64 版の試験プログラム](../tests/lanes/aarch64.s) はこの差をゲスト命令で補正して両 PE の計算結果を揃える。
+
+[試験用 PE](../tests/lanes) は各 32 バイトの 8 組を受け取り、各組に 23 通りの処理を適用する。未対応時の最初の停止は `5197908a` 相当で、x64 が RVA `0x1149` の `66 0f 38 00 d1`、ARM64 が RVA `0x1148` の `4e61bc02`。どちらも終了 255。`tools/host && tools/unit && tests/pixels && tests/negative` で両 PE を試す。固定 1 入力とビルド後の乱数 16 入力を [独立した AWK の計算](../tests/lanes/expected.awk) と照合する。Windows 比較用には同じ PE と固定入力を使う。CPU の違いを置換する処理をランタイムの外に設けていない。

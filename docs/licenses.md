@@ -412,3 +412,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [161 の原文](https://github.com/mozilla-firefox/firefox/tree/FIREFOX_161_0_RELEASE/toolkit/content/licenses) と [162 の原文](https://github.com/mozilla-firefox/firefox/tree/FIREFOX_162_0_RELEASE/toolkit/content/licenses) は両方とも Git ツリー `8a10a871a774b35535df013f0f2339de5dd87fb0`。許諾文の 70 件の blob 識別子を照合。ソースの [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/)、[実行形式の利用条件](https://www.mozilla.org/en-US/about/legal/terms/firefox/)、[同梱ライブラリの表示](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_162_0_RELEASE/toolkit/content/licenses/lgpl.html) は本体の MIT とは別に扱う。ブラウザー自身が利用する LGPL の共有物などもある。既設の閲覧製品を別プロセスで操作するだけで、これらのコード、プロファイル、ロゴ、素材、生成物は一切取り込まず、リンク、改変、複製配布もしない。結果として得るのは自作描画の一致判定と数値だけ。製品全体やそのオプションの組み込み許可を意味しない。
 
 [比較先の確認](../tools/client-basis) で取得元イメージ、ソース版とリビジョン、パッケージの許諾表示、実体、libxul、直接の NEEDED 名を照合する。未登録のイメージではブラウザーの試験を未検証と表示して起動しない。登録済みでいずれかが変われば CI を失敗させる。これは比較対象の識別用で、外部の OS 全体や動的にロードされる任意の部品まで同一であることの証明には使えない。
+
+### 整数 SIMD の追加試験
+
+2026-12-27。[自作 C と両 ISA のアセンブリ](../tests/lanes) から [既確認の Ubuntu LLVM 18.1.3](../tools/lanes-probe) で PE を生成した。両 ISA の既定の Windows ABI を使い、CRT、外部インクルード、intrinsics ヘッダー、初期化コード、既成のベクトル処理は使わない。[既存の自作 DEF](../tests/kernel32.def) から生成したインポート表は GetStdHandle、ReadFile、WriteFile、ExitProcess だけで、両 PE の実体を確認した。ソース、固定値、PE、スカラー検査と命令実装は MIT。PE は適合試験の配布物に含み、提供用 OCI と閲覧側には入れない。新規の第三者依存はない。

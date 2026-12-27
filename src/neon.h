@@ -1,5 +1,6 @@
 #include "vector.h"
 #include "neonint.h"
+#include "neonpairs.h"
 // A four-register LD/ST may access 64 bytes. Validate the full range
 // before the first store. Shared mappings still grant at most 32 bytes
 // at a time, with no atomicity promised between fragments.
@@ -194,7 +195,8 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
     if (neon_high(op, d, n, m) || neon_shift(op, d, n, bytes) || neon_packed(op, d, n, m, bytes) ||
         neon_product(op, d, n, m) || neon_permute(op, d, n, m, bytes) ||
-        neon_lane(op, d, n, m, bytes))
+        neon_lane(op, d, n, m, bytes) || neon_pairwise(op, d, n, m, bytes) ||
+        neon_signed_unary(op, d, n, bytes) || neon_double_high(op, d, n, m, bytes))
         return 1;
     if ((op & 0xbffffc00u) == 0x0e205800u) { // CNT
         for (unsigned i = 0; i < 16; i++)

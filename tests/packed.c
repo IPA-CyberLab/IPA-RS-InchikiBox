@@ -37,6 +37,7 @@ static void amd(u64 value, unsigned len) {
     arm = 0;
     instruction(value, len);
 }
+#include "lanes/unit.h"
 static void bit_selection(void) {
     // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
     encode(vectors[1], 8, 0x00000000fffffffful);
@@ -412,6 +413,26 @@ static void single_structures(void) {
 }
 static void denied(char test) {
     switch (test) {
+    case 'i':
+        rejected = 0x0ee2bc20; // ADDP.1D
+        a64(rejected);
+        break;
+    case 'u':
+        rejected = 0x4ee02820; // SADDLP with 64-bit source
+        a64(rejected);
+        break;
+    case 'o':
+        rejected = 0x4e22b420; // SQDMULH.16B
+        a64(rejected);
+        break;
+    case 'e':
+        rejected = 0x0ee0b820; // ABS.1D
+        a64(rejected);
+        break;
+    case 'f':
+        rejected = 0x38ff;
+        amd(0x00ff380f66ul, 5); // must fail before touching [rax]
+        break;
     case 'b':
         rejected = 0x0d014000; // no writeback but Rm is nonzero
         a64(rejected);
@@ -496,5 +517,8 @@ void boot(long *args) {
     high_halves();
     all_pairs();
     extra();
+    supplemental_vectors();
+    arm_pairwise();
+    arm_signs();
     quit(0);
 }
