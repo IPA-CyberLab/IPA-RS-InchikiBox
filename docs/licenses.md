@@ -220,3 +220,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。[市松模様の隣接色・境界と倍率](../tests/ghcnear/cells.h) を変更する自作試験 16 組 32 本。従来と同じ LLVM 18.1.3、自作 MIT の C と DEF。両 ISA のインポート名を自作定義と照合し、KERNEL32・GDI32 の範囲で CRT なし。追加の外部素材なし。
 
 2026-12-27。[HALFTONE](../src/halftone.h)、[交互に現れる 2 色の判定](../src/descreen.h)、[異なる方向の拡大縮小](../src/mixedscale.h)、[描画の単体試験](../tests/scaled.c) は公開 API と自作画像の観測から自作した MIT の C。数学ライブラリや外部の画像処理コードは使わない。`observed.txt` は自作 PE で採取した色、状態、戻り値等の数値、`expected.txt` は手元の同じ検査項目。絵工房の [セッション試験](../tests/stamp-tenants)、[ファイル検査](../tests/stamp/verify.h)、画面のハッシュ値と操作手順は自作。ホスト側の試験専用で、配布用 OCI に含めない。既存のフォントと実行環境の条件に変更なし。
+
+### スレッドごとの非同期プロシージャ呼び出し
+
+2026-12-27。[自作の宣言と C](../tests/apcqueue) と [従来のビルド手順](../tools/class-probe) で 12 組 24 本の署名なし検査用 PE を生成。LLVM 18.1.3、CRT なし。両 ISA のインポートを全件照合し、自作した KERNEL32 と ntdll の DEF 内の関数だけであることを確認。各プロセスの作成したスレッドと非公開のイベントを使用。テストソース、PE、比較用の数値は本体と同じ MIT。追加の外部部品、OCI への同梱なし。
