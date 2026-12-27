@@ -1424,3 +1424,13 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 | ARM64 | `000000042b0c1000` | 10 MHz | 10 MHz |
 
 `bits`、`systems`、`dates`、`atomic` の単体試験と `tests/negative` が通った。ARM64 の物理ホスト試験と日本語版 Windows 11 の比較は未検証。
+
+### 補助参照機の制限時間と DLL の確認
+
+[077553cb の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52172515505/job/161330724649) は 55 分で打ち切られた。セッション 1 組の終了値 0,0 までを記録し、後続のパイプ、双方向通信、クリップボード、インストール、レジストリ比較は未完了とした。完了済みの時差 6 種と API セット 4 種は、両 ISA で該当する各 PE の SHA-256 を確認し、各 96 語が [同じ実行の x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52172515505/job/161330724971) と一致した。
+
+[1f2afdc0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52177433859) の両 Linux VM は 2 形式の遅延読み込み試験に合格した。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52177433859/job/161346706330) の 2 EXE と DLL の SHA-256 を照合し、呼び出し順と終了値が手元の x64 と一致した。
+
+### 仮想ボリュームの一時ファイル
+
+手元の Linux x86-64 で `tools/host && tests/native-entrypoints --temporary`。3 種 × 両 ISA は追加前の未解決インポートで 255、追加後は同じ PE が終了 0。各 384 バイトを独立に予測した値と照合した。`tests/varmatrix`、`tests/workdirs`、`tests/native-entrypoints --contracts`、`build/envunit` も成功。Windows 側は空の専用ディレクトリで初回の観測を行い、件数、ゲスト内の検査と作業ファイルが残らないことを確認する。Linux の予測値を Windows の実測値に数えない。

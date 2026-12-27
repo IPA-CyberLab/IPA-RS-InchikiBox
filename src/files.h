@@ -2,16 +2,6 @@
 #include "find.h"
 static u64 pipe_rpc(Message *msg);
 static int overlapped_pipes;
-// Expand the two supported generic masks before the broker checks file
-// sharing. Synchronous Win32 opens also request attributes and SYNCHRONIZE.
-static u32 disk_access(u32 access) {
-    u32 result = access & 0x3fffffffu;
-    if (access & 0x80000000u)
-        result |= 0x120089;
-    if (access & 0x40000000u)
-        result |= 0x120116;
-    return result;
-}
 static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
     if (template || (flags & ~0x42000080u) || (access & ~0xc0010183u) || (share & ~7u))

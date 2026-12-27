@@ -51,6 +51,9 @@ observe() {
                 ;;
         esac
         expected=observed
+        # Keep the independently predicted temporary-file records separate
+        # until the first two Windows runs have been compared.
+        case $suite in tempdir|tempnames|tempcreate) expected=expected ;; esac
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
@@ -104,9 +107,13 @@ observe() {
 }
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
-if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --contracts ]]; }; then
-    echo 'usage: tests/native-entrypoints [--contracts]' >&2
+if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --contracts && $1 != --temporary ]]; }; then
+    echo 'usage: tests/native-entrypoints [--contracts|--temporary]' >&2
     exit 2
+fi
+if [[ ${1:-} != --contracts ]]; then
+    for name in tempdir tempnames tempcreate; do observe "$name" 96; done
+    if [[ ${1:-} == --temporary ]]; then exit 0; fi
 fi
 for name in tzseason tzdates tzprofile tzex tzpacific tzoptions ascore asfiles asload asname; do
     observe "$name" 96

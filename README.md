@@ -394,6 +394,10 @@ tests/process-libs
 
 `tools/host && tests/native-entrypoints && tests/negative` で、[同じ 7 件のリソースを持つ PE](tests/resources) を検査します。数値と名前での検索、言語別の取得、文字列の切り詰め、列挙の中断、壊れたテーブルを扱います。[実装範囲](docs/design.md#pe-に含まれるリソース)
 
+### ゲストの一時ファイル
+
+`tools/host && tests/native-entrypoints --temporary` は、環境変数からの保存先選択、日本語名、ファイルを作らない名前の指定、自動作成と削除を検査します。既定の保存先はゲストの `C:\Inchiki\` です。Linux の一時ディレクトリには接続しません。[範囲と制限](docs/design.md#ゲスト内の一時パスとファイル)
+
 ### CPU 機能とカウンター
 
 `tools/host && tests/cpu-features` は同じ [試験 PE](tests/cpucaps) を 2 回ずつ実行します。Windows から見える機能、経過時間、API と命令の関係を検査します。ホストの CPU 型番や実クロックはゲストに渡しません。[実装範囲](docs/design.md#ゲストの-cpu-機能と時刻命令)

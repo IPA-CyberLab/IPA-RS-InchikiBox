@@ -113,6 +113,7 @@ for suite in "$@"; do
         ascore) defs=ascore; dlls=(env files process error string profile event handle heap info zone) ;;
         asfiles) defs=ascore; dlls=(env files process handle kernel32) ;;
         asload|asname) defs=asload; dlls=(kernel32) ;;
+        tempdir|tempnames|tempcreate) defs=tempdir; dlls=(kernel32) ;;
         tzpacific|tzoptions) defs=tzseason; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac

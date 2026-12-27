@@ -38,6 +38,7 @@ enum {
     DiskCall,
     VolumeCall,
     LocationCall,
+    TemporaryCall,
     FindCall,
     PipeCall,
     SectionCall,

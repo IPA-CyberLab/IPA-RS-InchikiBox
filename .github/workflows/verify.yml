@@ -52,9 +52,9 @@ jobs:
           fi
   reference:
     if: github.event_name == 'push'
-    # At ae9b299 the ARM comparison took nearly 30 min. Allow for more
-    # fixtures while retaining per-executable timeouts and firewall checks.
-    timeout-minutes: 55
+    # The ARM job at 077553cb reached 55 min after the record probes.
+    # Preserve every per-process timeout and per-launch firewall check.
+    timeout-minutes: ${{ matrix.runner == 'windows-11-arm' && 90 || 55 }}
     strategy:
       fail-fast: false
       matrix:

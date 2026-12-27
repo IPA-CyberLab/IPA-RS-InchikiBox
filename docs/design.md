@@ -1155,7 +1155,7 @@ Microsoft Learn の Win32 デスクトップ API（Winuser.h、2026-12-27 参照
 
 前面切替と窓操作は、先行する WM_ACTIVATE を受けた窓がゲスト側で描画してから次の入力取得に戻るまで時間が掛かる。4 件を同時に受けた試験では、旧来の 100 ms が先に切れて同じ窓へ重複配送された。各コマンドは対象のキューで消費後、次の入力取得で待機を解除する。ビューアーの切替と窓操作に限って上限を 2 秒にし、停止したアプリがデスクトップを無期限に塞がないようにした。待機中も他のプロセス、描画、IPC は処理する。マウス押下が前面変更を許す期限は引き続き 100 ms で、ビューアーのコマンドはこの権限を発生させない。
 
-参照用 Windows 11 ARM64 の 1 ジョブが約 30 分に達したため、試験追加に合わせて参照ジョブ全体の上限を 55 分に変更した。PE ごとのタイムアウト、ファイアウォールの有効性確認、開いたファイルの再照合は維持する。
+参照用 Windows 11 ARM64 の [077553cb](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52172515505/job/161330724649) が 55 分で打ち切られたため、ARM64 の [ジョブの制限時間](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes) を 90 分に設定した。x64 は 55 分。PE ごとのタイムアウト、ファイアウォールの有効性確認、開いたファイルの再照合は維持する。
 
 ### タイトルのメニューと入力の取り消し
 
@@ -1381,3 +1381,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [x64](../src/x64.h) は RDTSC と RDTSCP の出力を EDX と EAX に分け、後者の ECX には単一 CPU の補助値 0 を返す。[ARM64](../src/arm.h) は CNTVCT_EL0 と CNTFRQ_EL0 を読み出す。ISB SY の時点で次の命令は未取得。すべて命令順に実行する。
 - [QPC](../src/clock.h) と同じセッション起点の単調時計を 10 MHz に換算する。時刻の取得は既存の上限付き通信を介して行う。実時間は待機やホスト負荷で変動する。物理 CPU のサイクル数、命令タイミングやサイドチャネルに対する保護を保証しない。
 - [単体試験](../tests/cpucaps/unit.h) は上位ビットの消去、フラグ、下位 32 ビットの桁上がり、命令の末尾での実行権限エラーと副作用、XZR と SP を検査する。[両 ISA の PE](../tests/cpucaps/client.c) は 0〜63 の機能ビット、QPC 周波数、ARM の周波数（x64 は 0）を各 16 桁の 16 進で出力する。Windows では実機や VM 由来の差を許し、照会結果の関係とカウンターの前進を照合する。Linux の両 ISA では仮想 CPU の値を全桁照合する。
+
+### ゲスト内の一時パスとファイル
+
+2026-12-27、Windows 11 26H2 向け。[GetTempPathW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppathw)、[GetTempPath2W](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w)、[GetTempFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettempfilenamew) と [ANSI 版](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettempfilenamea) に基づく。
+
+- [保存先](../src/temporary.h) はゲストの TMP、TEMP、USERPROFILE を順に調べる。一般ユーザーの DOS パスに限定し、相対名はゲストの現在位置から解決する。問い合わせでディレクトリを作らない。3 変数がない場合の表示は `C:\Windows\` で、そこへの書き込みは許可しない。SYSTEM の SystemTemp、他ドライブ、UNC、任意の長いパスは未対応。物理ホストの環境変数や作業領域は参照しない。
+- 0 以外の番号は低 16 ビットを名前に使い、ファイルを作らない。0 はゲストの時刻をもとに選び、仲介側が CREATE_NEW の共有規則と容量上限を適用する。空のファイルを閉じてから返す。衝突時は番号を増やし、65535 の次は 1。各ファイルには長い名前と別名があるため、競合による無限の再試行を避けて 2 × 16 + 1 回で打ち切る。機密性や乱数の用途には使わない。
+- [試験](../tests/tempdir/unit.h) は仮想時刻を固定し、2 クライアントを順に呼んで衝突、番号の折り返し、閉鎖、容量超過を確認する。日本語の CP932 バイト数、名前の入出力の重なり、越境と無効な接頭辞も検査する。ゲスト側の一時ファイルは通常のファイルと同じく、アプリが削除するまで残る。永続領域を指定したセッションでは次回起動時にも残り得る。

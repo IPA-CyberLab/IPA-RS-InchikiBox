@@ -119,6 +119,16 @@ static void put_path(Message *m, const Name *name) {
     m->n = units(name) * 2;
     memcpy(m->data, name->ch, m->n);
 }
+// Expand the two supported generic masks before the broker checks file
+// sharing. Synchronous Win32 opens also request attributes and SYNCHRONIZE.
+static u32 disk_access(u32 access) {
+    u32 result = access & 0x3fffffffu;
+    if (access & 0x80000000u)
+        result |= 0x120089;
+    if (access & 0x40000000u)
+        result |= 0x120116;
+    return result;
+}
 static int file_argument(Message *m, u64 address, int wide) {
     if (m->op == OpenDisk && address) {
         // Preserve the device namespace for the existing pipe and driver

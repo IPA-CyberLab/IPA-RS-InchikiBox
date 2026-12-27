@@ -28,6 +28,7 @@ static _Noreturn void fail(const char *what, u64 n) {
         memcpy(access_at(VALUE, sizeof(value), W), value, sizeof(value));                          \
         CHECK(ENV(SetEnvironmentVariableW, NAME, VALUE));                                          \
     } while (0)
+#include "tempdir/unit.h"
 void boot(void) {
     static u8 data[HeapBytes];
     pool = data;
@@ -78,5 +79,6 @@ void boot(void) {
         CHECK(ENV(GetEnvironmentVariableW, NAME, OUTPUT, 8) == 5);
         CHECK(load(OUTPUT + 2, 2) == (arm ? 'R' : 'M'));
     }
+    test_temporary();
     quit(0);
 }

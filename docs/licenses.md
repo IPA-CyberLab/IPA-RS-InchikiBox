@@ -440,3 +440,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### CPU 機能照会と汎用タイマー
 
 2026-12-27。[試験 C、DEF、命令の単体試験](../tests/cpucaps) と CPU・API の処理は自作 MIT。命令名と機能番号は [公開資料](design.md#ゲストの-cpu-機能と時刻命令) から確認した。確認済みの Ubuntu LLVM 18.1.3（1ubuntu1）で [各 ISA に 1 本](../tools/cpucaps-probe) を生成し、リポジトリとソース配布物に含める。インラインアセンブリも自作。既存の生成方法と同じく、KERNEL32 は宣言をもとにしたインポートのみ。外部のソース、CPU 照会ライブラリ、SDK、CRT、ビルド用バイナリを取り込まない。
+
+### 仮想ボリュームの一時ファイル
+
+2026-12-27。[tempdir](../tests/tempdir)、[tempnames](../tests/tempnames)、[tempcreate](../tests/tempcreate) の C、DEF、入力、検査と実装は自作 MIT。既存の自作試験ヘッダーと [生成スクリプト](../tools/class-probe) を使い、確認済みの Ubuntu LLVM 18.1.3（1ubuntu1）で各 2 PE を生成した。再現は空の生成先で `tools/class-probe tempdir tempnames tempcreate` を 1 回。KERNEL32 の名前によるインポートだけで、外部 SDK、CRT、実 DLL や素材を追加していない。試験用 PE はリポジトリとソース配布物に含み、サーバーの実行ファイルには結合しない。
