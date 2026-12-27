@@ -1,0 +1,36 @@
+#!/bin/bash
+# Build each guest once and compare its digest with the reviewed fixture.
+set -euo pipefail
+tools/toolchain
+dir=build/stamp
+mkdir -p "$dir"
+for arch in x86_64 aarch64; do
+    out=$dir/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    libraries=()
+    for dll in kernel32 user32 gdi32 msimg32; do
+        def=$dir/$dll.def
+        if [[ $dll == msimg32 ]]; then
+            cp tests/gdiscale/msimg32.def "$def"
+        else
+            cp tests/editor/"$dll".def "$def"
+            for source in folio form dispatch; do
+                if [[ -f tests/$source/$dll ]]; then cat tests/$source/"$dll" >>"$def"; fi
+            done
+            if [[ $dll == gdi32 ]]; then
+                tail -n +3 tests/gdiscale/gdi32.def | grep -Fvx -f "$def" >"$def.extra"
+                cat "$def.extra" >>"$def"
+            fi
+        fi
+        llvm-dlltool -m "$m" -d "$def" -l "$out-$dll.lib"
+        libraries+=("$out-$dll.lib")
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/stamp/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "${libraries[@]}"
+done
+(cd "$dir" && sha256sum *.exe >SHA256SUMS)
+cmp tests/stamp/SHA256SUMS "$dir/SHA256SUMS"

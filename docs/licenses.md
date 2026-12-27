@@ -206,3 +206,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 同日、HALFTONE の画素位置・色・縮小率・境界の比較用に [単一列の色を変える処理](../tests/gdihaxis/pattern.h) 等 20 組 40 本を追加した。上記と同じ自作宣言とツールチェーンを使い、両 ISA の全 import を KERNEL32・GDI32 の自作 DEF と照合した。すべて自作 MIT で、配布範囲も上記と同じ。
 
 2026-12-27。縦横の各方向の色の寄与と、24 bpp・32 bpp で同じ図柄を描く場合の [自作試験](../tests/ghcolumn/probe.h) 20 組 40 本。入力の DIB も読み直して変更がないかを調べる。上記と同じ LLVM 18.1.3、CRT なし。KERNEL32・GDI32 の関数名と自作 DEF を両 ISA で照合。追加の配布物はこの MIT の検査用 PE と自作ソースだけで、本体と OCI の依存関係に変更はない。
+
+### 絵工房
+
+2026-12-27。[絵工房](../tests/stamp/client.c) の山と電車、画面、文言、BMP の読み書き、送受信と Windows 比較用検査器は自作 MIT。[ビルド](../tools/stamp-probe) には上記の LLVM 18.1.3 と既存の自作宣言・DEF を使う。両 ISA とも CRT なし。全 import を KERNEL32、USER32、GDI32、MSIMG32 の自作 DEF と照合した。x64 の画面を手前にするための SetForegroundWindow だけが x64 専用。ライブラリ本体、OS のヘッダー、画像素材は取り込まない。PE は検査用の共通成果物で、通常版 OCI と試験版 OCI のどちらにも入れない。

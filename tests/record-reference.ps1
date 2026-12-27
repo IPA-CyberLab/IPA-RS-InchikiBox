@@ -37,7 +37,7 @@ $cbProbes = @('cbmeta','cbstyle','cbbase','cbtext','cblabel','cbdata','cbselect'
 $gdProbes = @('gdiscale','gdiorigin','gdilarge','gdisqueeze','gdifold','gdimirror','gdicrop','gdiinplace','gdirop','gdihalf','gdizero','gditrans','gditmask','gditrans24','gdialpha','gdipixel','gdifade','gdiarea','gdiblend24','gdibadblend','gdiacolor','gdigrad','gditriangle','gdigclip')
 $ghProbes = @('gdihaxis','gdihwider','gdihnarrow','gdihlevels','gdihup','gdihdown','gdihmid','gdihthin','gdihred','gdihbasis','gdihcross','gdihone','gdihsmall','gdihplain','gdihexact','gdihstep','gdih24','gdihshift','gdihflip','gdihedge')
 $gyProbes = @('ghcolumn','ghrow','ghlevel','ghpair','ghfaint','ghsingle','ghtwice','ghcombo','ghwide','ghmixed','ghmirror','ghscale','ghline','ghpale','ghslope','ghsolid','ghblank','ghfull','ghsplit','ghpartial')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -158,7 +158,7 @@ try {
             if ((Get-FileHash -InputStream $guard -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) {
                 throw "$opt staging mismatch"
             }
-            if ($opt -in 'tray','traysetup','dispatch') {
+            if ($opt -in 'tray','traysetup','dispatch','stamp') {
                 & "$PSScriptRoot/$opt/reference.ps1" -Guest $Guest -Program $path -Digest $hash -Block $rules.Name
             } else {
                 Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
