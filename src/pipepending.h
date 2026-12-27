@@ -41,6 +41,8 @@ static void publish_pipe(PendingPipe *r, u32 err, int pending) {
         port->reserved--;
         if (pending || err || !(end->modes & FileSkipPacket)) {
             u32 binding = 0, native_slot = 0;
+            if (!pending && err == 234)
+                r->queued_status = DiskPortWarning;
             if (pending && !op->completion_event) {
                 end->completed = 0;
                 r->queued_status = DiskWaitStatus;

@@ -128,6 +128,7 @@ static int clear_pointer(int notify) {
 static int release_pointer(void) {
     return clear_pointer(1);
 }
+#include "msgwait.h"
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
         last_error = 1400;
@@ -144,6 +145,21 @@ static u64 get_message(const u64 *a, int peek) {
             if (matches_message(item->hwnd, item->message, a))
                 return remove_message(i, a[0], peek, !peek || (a[4] & 1));
         }
+        // PostQuitMessage marks the queue. Regular posted messages
+        // precede this synthesized WM_QUIT, even across a range filter.
+        if (q->quit_pending) {
+            Posted quit = {.message = WmQuit,
+                           .wp = q->quit_code,
+                           .time = uptime_ns() / 1000000,
+                           .point = q->last_point};
+            write_message(q, quit, a[0]);
+            if (!peek || (a[4] & 1)) {
+                q->quit_pending = 0;
+                q->quit_hint = 1;
+            }
+            return peek;
+        }
+        q->quit_hint = 0;
         int owner = window.hwnd && window.owner == running;
         if (owner) {
             // The common single-threaded desktop needs only one broker
@@ -193,7 +209,8 @@ static u64 get_message(const u64 *a, int peek) {
                     lp = 0;
                 if (system)
                     message = message == WmKeyDown ? WmSysKeyDown : WmSysKeyUp;
-                if (!post_at(running, recipient->hwnd, message, wp, lp, request.c))
+                if (!enqueue_message(running, recipient->hwnd, message, wp, lp, request.c,
+                                     input_class(message)))
                     fail("input queue full", q->count);
                 q->items[q->count - 1].point = request.b;
                 if (stroke)
@@ -459,8 +476,9 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiMapWindowPoints:
         return map_points(a[0], a[1], a[2], a[3], 0);
     case ApiPostQuitMessage:
-        if (!post(0, WmQuit, (u32)a[0], 0))
-            fail("quit queue full", queues[running].count);
+        queues[running].quit_pending = 1;
+        queues[running].quit_code = a[0];
+        queues[running].changed |= QsPosted;
         return 0;
     case ApiGetKeyState:
     case ApiGetKeyboardState:
@@ -488,9 +506,19 @@ static u64 window_api(unsigned id, const u64 *a) {
         return window.hwnd && running == window.owner ? capture_window : 0;
     case ApiReleaseCapture:
         return release_pointer();
+    case ApiGetInputState:
+    case ApiGetQueueStatus:
+    case ApiWaitMessage:
+    case ApiMsgWaitForMultipleObjects:
+    case ApiMsgWaitForMultipleObjectsEx:
+        return message_status(id, a);
     case ApiPeekMessageW:
-    case ApiGetMessageW:
-        return get_message(a, id == ApiPeekMessageW);
+    case ApiGetMessageW: {
+        u64 result = get_message(a, id == ApiPeekMessageW);
+        if (threads[running].state != Blocked && result != WaitFailed)
+            message_seen(a);
+        return result;
+    }
     case ApiPostThreadMessageW:
         return post_thread(a[0], a[1], a[2], a[3]);
     case ApiFindWindowW:

@@ -329,3 +329,25 @@ build/seat --workspace web "$dir" 8841
 4. ブラウザーを閉じ、同じセッションに再接続する。Esc で両ウィンドウを閉じてから Web の中継を終了し、`wait "$relay"` で終了状態を確認する。もう一度、同じ `dir` を使って上の `serve`、`relay=$!`、`web` の 3 行を実行する。両店で個別の保存内容が戻り、受信箱と取り消し履歴は空になる。
 
 `tools/unit && tests/stamp-files && tests/folio-ui stamp` で再現する。各店のファイルをそのまま Windows の別アプリで開く試験や、任意の BMP の持ち込みには対応していない。
+
+## 回覧板で連絡をやり取りする
+
+自作 [回覧板](../tests/courier) を専用のセッションで起動する。中継とブラウザーの接続方法はこの文書の冒頭を参照。認証情報を共有しない。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+echo "$dir"
+build/inchiki --create-state "$dir/board.ibs"
+build/seat --workspace --interactive serve "$dir" build/inchiki \
+  tests/courier/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/board.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 東京店の下書き欄に「明日の打ち合わせ」と入力し、Ctrl+S で保存する。大阪店に「午前十時です」と入力しておく。各欄は改行なしの BMP 文字 20 字まで。
+2. 東京店で「送信」を押すか Ctrl+Enter を使う。大阪店の下書きを残したまま受信欄に新着が出る。ブラウザーを閉じてつなぎ直すと同じ画面に戻る。
+3. 大阪店の「確認」を押す。東京店の送信欄が「確認済」に変わる。大阪店から返信して東京店で確認する。
+4. Esc で終了し、中継を停止して `wait "$relay"` で終了状態を確認する。同じディレクトリで `serve` から再実行すると、各店の最後の送受信、確認番号、下書きが戻る。
+
+各店は一時ファイルに書き、フラッシュ後に `MoveFileExW` で置き換える。2 店間の更新は一括で確定しない。片方の異常終了時の再送や履歴、故障時の永続性は未対応。`tools/desktop-plan fixtures courier` で 2 本をまとめた ConfigMap を生成できる。

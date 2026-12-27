@@ -329,6 +329,7 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
         CHECK(f->bytes[i] == ((const u8 *)expected)[i]);
 }
 #include "stamp/verify.h"
+#include "courier/verify.h"
 static void verify_notes(const char *path, unsigned round) {
     static const u16 draft[] = u"\ufeff東京の予定\r\n後三時";
     static const u16 first[] = u"\ufeff東京の予定\r\n後三時に出発日本。";
@@ -494,6 +495,13 @@ void boot(long *args) {
         verify_stamps((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "Cobalt"))
         verify_stamps((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "Kaede"))
+        verify_notices((const char *)args[3], 2);
+    else if (args[0] == 3 && (argument((const char *)args[2], "Courier") ||
+                              argument((const char *)args[2], "Sakura")))
+        verify_notices((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "CourierNext"))
+        verify_notices((const char *)args[3], 1);
     else if (args[0] == 3 && (argument((const char *)args[2], "Stamps") ||
                               argument((const char *)args[2], "Ochre")))
         verify_stamps((const char *)args[3], 1);

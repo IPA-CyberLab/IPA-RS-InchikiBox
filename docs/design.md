@@ -997,3 +997,12 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 ### 絵工房のファイル形式と送信
 
 2026-12-27、Windows 11 26H2 の Win32 デスクトップ向け。[CreateDIBSection](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection) で上から下へ並ぶ 32 bpp の画像を 2 枚作り、直接アクセスの前に GdiFlush を呼ぶ。保存時には [BITMAPFILEHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapfileheader) と [BITMAPINFOHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfoheader) を合わせた 54 バイトのヘッダーに、下から上へ並ぶ BGR の 48 バイトを 12 行続ける。色は 24 ビットで、背景を透過するのは画面上の見本だけ。[WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) も同じ 630 バイトを渡す。受信側は送信元の HWND、種別、長さとヘッダーを確認し、同期呼び出しが戻るまでに自分の受信欄へ複写する。編集欄への反映と保存は別操作とした。保存ファイル形式をこの自作仕様に固定し、検査のため 631 バイトまで読む。
+
+## メッセージとハンドルの同時待機
+
+2026-12-27 確認。Windows 11 26H2 x64 / ARM64 の Win32 デスクトップ向け。判断の根拠は [MsgWaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjects)、[Ex 版](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex)、[WaitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-waitmessage) と自作の観測 PE。
+
+- [ゲスト側](../src/msgwait.h) で、スレッドごとの投稿、タイマー、描画要求と、[仲介側](../src/broker.h) に残る入力の種類を合わせる。[GetQueueStatus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getqueuestatus) の上位語は現在の種類、下位語は前回の確認以降の変化。[GetInputState](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getinputstate) はキーとボタンを調べる。確認だけでは入力を取り出さず、実行命令数の割当も増やさない。
+- [PeekMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagew) は削除しない場合も既読にする。範囲を絞る場合は QS_ALLPOSTMESSAGE を別に扱う。MWMO_INPUTAVAILABLE は既読を含める。[PostQuitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postquitmessage) の終了要求は別の印を持たせ、通常の投稿を先に処理する。
+- 最大 63 個の待機対象。いずれかを待つ場合、入口で未読の投稿があればイベントも APC も消費しない。全対象を待つ場合はキュー条件がそろうまで [ハンドルの検証](../src/sync.h) だけ行う。休止時は次のタイマーと元の期限の早い方を仲介側に渡し、再呼び出しで期限を延長しない。
+- 8 スレッド、各 64 投稿。生入力、タッチ、ホットキー登録、複数の入力キューの結合、入れ子のブロッキング待機は未対応。未公開フラグ 8 の扱いは補助環境での観測に限る。終了後の QS の残り方、フックを含む優先順位や競合は追加試験が必要。

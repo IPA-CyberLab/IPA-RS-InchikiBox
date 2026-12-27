@@ -9,12 +9,12 @@ static AsyncRequest async_requests[RequestLimit];
 static u32 pending_io;
 static void publish_async(const AsyncRequest *r, Message *m) {
     if (m->a > r->length || m->n != (r->op == QueuePipeRead ? m->a : 0) ||
-        (m->c && m->c != DiskWaitStatus))
+        (m->c && m->c != DiskWaitStatus && m->c != DiskPortWarning))
         fail("bad async reply", m->a);
     if (m->n)
         copy_buffer(r->buffer, m->data, m->n, W);
     // As with file I/O the packet can own the final status until dequeue.
-    if (!m->c) {
+    if (m->c != DiskWaitStatus) {
         save(r->block + 8, 8, m->a);
         save(r->block, r->native ? 4 : 8, m->b);
     }
@@ -104,7 +104,10 @@ static u32 issue_pipe(AsyncRequest r, u64 handle, u64 event, int context, u32 *b
     publish_async(&r, &m);
     *bytes = m.a;
     *status = m.b;
-    return 0;
+    // With an IOCP the Win32 caller sees ERROR_IO_PENDING even if a
+    // short message read has already published the warning and packet.
+    // Nothing is retained in pending_io. NT returns the warning directly.
+    return !r.native && m.c == DiskPortWarning ? 997 : 0;
 }
 static int submit_async(u32 op, u64 handle, u64 buf, u32 length, u64 count, u64 ov, u64 fn) {
     u64 tag = fn ? 0 : load(ov + 24, 8);

@@ -221,9 +221,12 @@ static void resume_wait(GuestThread *t, u32 result) {
         *w = (ResultWait){0};
     }
     // A message wait retries the API gate with its original arguments.
-    if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
-        t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit &&
-        t->waiting_on - PORT_WAIT_BASE >= ThreadLimit)
+    if (message_wait_id(t->waiting_on)) {
+        message_waits[slot].retry = 1;
+        message_waits[slot].result = result;
+    } else if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
+               t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit &&
+               t->waiting_on - PORT_WAIT_BASE >= ThreadLimit)
         t->regs[0] = result;
     t->join = t->waiting_on = t->until = t->native_wait = t->alertable = 0;
 }

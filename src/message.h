@@ -5,12 +5,14 @@ typedef struct {
     u64 hwnd;
     u32 message, input;
     u64 wp, lp;
-    u32 time, point;
+    u32 time, point, kind;
 } Posted;
 typedef struct {
     Posted items[QueueLength];
     unsigned count, active;
-    u32 last_time, last_point;
+    int quit_pending, quit_hint;
+    u32 quit_code;
+    u32 last_time, last_point, changed, synthetic;
     u8 keys[256];
 } MessageQueue;
 static MessageQueue queues[ThreadLimit];
@@ -21,18 +23,26 @@ typedef struct {
 } GuiTimer;
 static GuiTimer timers[TimerLimit];
 static u64 timer_id = 0x5000;
-static int post_at(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 time) {
+static int enqueue_message(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 time,
+                           u32 kind) {
     MessageQueue *q = &queues[owner];
     if (q->count == QueueLength)
         return error(1816);
-    q->items[q->count++] = (Posted){hwnd, message, 0, wp, lp, time, q->last_point};
+    q->items[q->count++] = (Posted){hwnd, message, 0, wp, lp, time, q->last_point, kind};
+    q->changed |= kind;
     GuestThread *target = &threads[owner];
+    if (target->state == Blocked && message_wait_id(target->waiting_on) &&
+        (message_waits[owner].interest & kind))
+        interrupt_message(owner, WaitTimedOut);
     if (target->state == Blocked &&
         (target->waiting_on == WINDOW_WAIT || target->waiting_on == QUEUE_WAIT)) {
         resume_wait(target, 0);
         yield_thread = 1;
     }
     return 1;
+}
+static int post_at(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp, u32 time) {
+    return enqueue_message(owner, hwnd, message, wp, lp, time, QsPosted);
 }
 static int post(u64 hwnd, u32 message, u64 wp, u64 lp) {
     return post_at(hwnd ? window.owner : running, hwnd, message, wp, lp, uptime_ns() / 1000000);
@@ -105,7 +115,8 @@ static u64 message_timer(const u64 *a) {
     if (now < next->due)
         return session_start + next->due;
     // WM_TIMER is low priority. A slow reader never builds up a backlog.
-    if (!post(next->hwnd, TimerMessage, next->id, next->proc))
+    if (!enqueue_message(running, next->hwnd, TimerMessage, next->id, next->proc, now / 1000000,
+                         QsTimer))
         fail("timer queue full", running);
     next->due = now + next->interval;
     return 0;

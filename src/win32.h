@@ -280,7 +280,7 @@ static void gateway(void) {
         break;
     case WindowCall: {
         u64 result = window_api(id, a);
-        if (id == ApiGetMessageW && threads[running].state == Blocked)
+        if (threads[running].state == Blocked)
             return;
         reg[0] = result;
         break;

@@ -171,6 +171,12 @@ done
 for name in anwait ansend anread ancancel analert anmsg ancontext anport annoctx anerror anpartial anoffset anlisten anapcevent; do
     observe "$name" 96
 done
+for name in mwempty mwpost mwread mwcheck mwflags mwmasks mwboth mwmore mwfilter mwlegacy mwget mwinput mwclass mwquit mwthread mwwait mwtimer mwevents mwsignal mwwrong mwall mwalllate mwrelease mwtimeout mwapc mwapclate mwbad mwcount mwpipe; do
+    observe "$name" 96
+done
+for name in axall axex axreuse axcancelapc axexapc axreadywarn axportwarn axnopacket axntevent axntcancel axntmany axntfull; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

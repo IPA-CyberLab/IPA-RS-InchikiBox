@@ -198,6 +198,15 @@ static struct {
 static int clipboard_pending(unsigned owner) {
     return notification.target == owner + 1 && !notification.issued;
 }
+static u32 input_types(unsigned owner) {
+    u32 mask = desk[owner].count ? QsPosted : 0;
+    if (desk[owner].deactivate || (sent[owner].sender && !sent[owner].issued) ||
+        clipboard_pending(owner))
+        mask |= QsSend;
+    for (unsigned j = 0; j < key_count[owner]; j++)
+        mask |= input_class(inputs[owner][(key_head[owner] + j) % QueueLength].message);
+    return mask;
+}
 // One IPC channel per PE. The interpreter sends the event handles and
 // absolute deadlines of all its sleeping threads in a single request.
 static void service_waiters(unsigned owner, u64 *limit, int *input) {
@@ -237,6 +246,33 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
                 awake |= 1u << (j / 16);
             else if (until < *limit)
                 *limit = until;
+            continue;
+        }
+        if (message_wait_id(id)) {
+            unsigned flags = id - MSG_WAIT_BASE;
+            unsigned slot = flags & 7;
+            unsigned mask = flags >> MsgShift;
+            if (mask & ~QsSupported)
+                fail("invalid message wait mask", mask);
+            u32 status = WaitTimedOut, error = 0;
+            unsigned match = mask && (input_types(owner) & mask &
+                                      ((flags & MsgAvailable) ? ~0u : input_changes[owner]));
+            // A posted wakeup wins over an auto-reset object, just as
+            // on initial entry. Wait-all never registers both together.
+            if (!match && (flags & MsgObjects))
+                status = try_set(owner, slot, &error);
+            if (status != WaitTimedOut || match || now >= until) {
+                if (flags & MsgObjects)
+                    wait_sets[owner][slot].n = 0;
+                awake |= 1u << (j / 16);
+                encode(replies + j / 2, 4, status);
+                encode(replies + j / 2 + 4, 4, error);
+            } else {
+                if (desktop && (mask & (QsHardware | QsSend)))
+                    *input = owner;
+                if (until < *limit)
+                    *limit = until;
+            }
             continue;
         }
         if (id == QUEUE_WAIT || id == WINDOW_WAIT) {
@@ -399,7 +435,7 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == Key) {
-        if (m->n || m->b > 2 || m->inherit)
+        if (m->n || m->b > 3 || m->inherit)
             fail("invalid message wait", i);
         input_done(i);
         m->a = 0;
@@ -412,6 +448,7 @@ static void handle_request(unsigned i) {
         else {
             notification.source = i + 1;
             notification.target = clip.owner;
+            input_changes[clip.owner - 1] |= QsSend;
             notification.issued = 0;
             return;
         }
@@ -573,7 +610,7 @@ static _Noreturn void broker(void) {
             if (c->pending.op == WaitBatch)
                 service_waiters(i, &limit, &input);
             if (c->pending.op == Key) {
-                if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i) &&
+                if (c->pending.b >= 2 && desktop && !key_count[i] && !clipboard_pending(i) &&
                     !window_pending(i) && !defer_input(&limit)) {
                     struct pollfd probe = {0, 1, 0};
                     long zero[2] = {0, 0};
@@ -583,20 +620,32 @@ static _Noreturn void broker(void) {
                     if (n > 0 && (probe.revents & 1))
                         read_key(1);
                 }
-                if (desk[i].deactivate) {
+                if (c->pending.b == 3) {
+                    // Inspect only. GetMessage/PeekMessage take the input.
+                    c->pending.value = input_types(i);
+                    c->pending.a = input_changes[i] & c->pending.value;
+                    input_changes[i] = 0;
+                    respond(c);
+                } else if (desk[i].deactivate) {
+                    input_changes[i] &= ~QsSend;
                     desk[i].deactivate = 0;
                     c->pending.a = LostForeground;
                     respond(c);
                 } else if (window_pending(i)) {
+                    input_changes[i] &= ~((sent[i].sender && !sent[i].issued) ? QsSend : QsPosted);
                     c->pending.a = WindowNotice;
                     respond(c);
                 } else if (clipboard_pending(i)) {
                     notification.issued = 1;
+                    input_changes[i] &= ~QsSend;
                     c->pending.a = 0x307;
                     respond(c);
                 } else if (key_count[i]) {
                     int fresh;
                     InputEvent e = take_input(i, &fresh);
+                    input_changes[i] &= ~input_class(e.message);
+                    if (stroke_phase[i])
+                        input_changes[i] |= QsKey;
                     if (interactive && fresh) {
                         if (!renew(&c->budget, c->budget.serial + 1, PipeBurst, PipeCredit,
                                    TotalPipe))

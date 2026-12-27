@@ -60,6 +60,18 @@ static u32 cursor_position, buttons, capture_owner;
 static unsigned key_head[Clients], key_count[Clients];
 enum { StrokeEvent = 0x10001 };
 static u8 stroke_phase[Clients];
+// Events still resident in the broker must be observable by a wait
+// without removing them, granting input credit or moving keyboard focus.
+static u32 input_changes[Clients];
+static u32 input_class(u32 message) {
+    if (message == 0x200)
+        return QsMove;
+    if (message >= 0x201 && message <= 0x20e)
+        return QsButton;
+    if (message == 0x1f)
+        return QsSend;
+    return QsKey;
+}
 static void solid_rect(unsigned owner, PaintArea *area, int left, int top, int right, int bottom,
                        u32 rgb) {
     int masked = 0;
@@ -264,6 +276,7 @@ static void queue_input(const u8 *record, u32 time) {
         return;
     e.position = cursor_position;
     // Only adjacent unconsumed motion can be coalesced, never a click.
+    input_changes[slot] |= input_class(e.message);
     if (e.message == 0x200 && key_count[slot]) {
         unsigned last = (key_head[slot] + key_count[slot] - 1) % QueueLength;
         if (inputs[slot][last].message == 0x200) {

@@ -97,6 +97,7 @@ timeout 45 tests/dispatch-files
 timeout 90 tests/folio-ui dispatch
 timeout 45 tests/stamp-files
 timeout 100 tests/folio-ui stamp
+timeout 100 tests/folio-ui courier
 timeout 90 tests/folio-ui tray
 timeout 90 tests/folio-ui tray-installed
 timeout 30 tests/tunnel

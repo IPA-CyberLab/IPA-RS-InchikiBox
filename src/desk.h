@@ -43,8 +43,10 @@ static int window_pending(unsigned owner) {
 // queue without making the new foreground thread wait for it to pump.
 static void select_foreground(unsigned owner) {
     unsigned previous = keyboard_owner - 1;
-    if (workspace && previous < Clients && previous != owner && desk[previous].id)
+    if (workspace && previous < Clients && previous != owner && desk[previous].id) {
         desk[previous].deactivate = 1;
+        input_changes[previous] |= QsSend;
+    }
     desk[owner].deactivate = 0;
     keyboard_owner = owner + 1;
 }
@@ -407,6 +409,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 return 1816;
             DeskPost *p = &w->posts[(w->head + w->count) % PostedLimit];
             w->count++;
+            input_changes[target] |= QsPosted;
             p->code = m->a;
             p->time = (now - session_start) / 1000000;
             memcpy(p->parameters, m->data, 16);
@@ -415,6 +418,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         }
         if (sent[target].sender || sent[owner].sender)
             return 1131;
+        input_changes[target] |= QsSend;
         sent[target].sender = owner + 1;
         sent[target].deadline = now + 5000000000ul;
         m->n = n;

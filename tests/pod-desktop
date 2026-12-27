@@ -72,6 +72,8 @@ invalid "$plan" fixtures ../postcard
 invalid "$plan" fixtures ../form
 invalid "$plan" fixtures ../dispatch
 invalid "$plan" fixtures ../stamp
+invalid "$plan" fixtures ../courier
+invalid "$plan" "$image" any guest-007 new courier installed
 invalid "$plan" "$image" any guest-007 new dispatch installed
 invalid "$plan" "$image" x86_64 guest-007 new form installed
 invalid "$plan" "$image" any guest-007 new postcard installed
@@ -285,3 +287,5 @@ window_plan dispatch
 tests/dispatch-tenants "$dir/pe"
 window_plan stamp
 tests/stamp-tenants "$dir/pe"
+window_plan courier
+tests/courier-tenants "$dir/pe"

@@ -11,6 +11,14 @@ typedef struct {
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
+// A message wake may be only a hint. Keep the original deadline across
+// gate retries, with no saved pointers into a guest array of handles.
+typedef struct {
+    u64 end;
+    u32 interest, result;
+    int retry;
+} MessageWait;
+static MessageWait message_waits[ThreadLimit];
 static u32 process_id;
 static u32 process_error_mode;
 static u32 service_command;

@@ -200,9 +200,50 @@ static void test_panels(void) {
     for (unsigned i = 0; i < RgbLength; i++)
         CHECK(workspace_pixels[i] == wallpaper[i]);
 }
+// Drive the actual batched waits without a display or a wall-clock race.
+static Message poll_queue(u32 mask, u32 flags) {
+    Channel *ch = channels;
+    ch->pending = (Message){.op = WaitBatch, .n = 16, .a = 1};
+    encode(ch->pending.data, 8, MSG_WAIT_BASE | ((u64)mask << MsgShift) | flags | 7);
+    encode(ch->pending.data + 8, 8, ~0ul);
+    u64 limit = ~0ul;
+    int input = -1;
+    service_waiters(0, &limit, &input);
+    Message m;
+    CHECK(packet(Read, ch->reply[0], &m, 1) && m.op == WaitBatch && m.n == 8 && !m.error);
+    return m;
+}
+static void queue_wakes(void) {
+    inputs[1][0].message = 0x201;
+    key_count[1] = 1;
+    input_changes[1] = QsButton;
+    CHECK(input_types(1) == QsButton && !poll_queue(QsButton, MsgAvailable).value);
+    inputs[0][0].message = 0x200;
+    key_count[0] = 1;
+    input_changes[0] = QsMove;
+    CHECK(!poll_queue(QsKey | QsButton, 0).value);
+    CHECK(poll_queue(QsMove, 0).value == 1 && key_count[0] == 1 && !key_head[0]);
+    input_changes[0] = 0;
+    CHECK(!poll_queue(QsMove, 0).value);
+    CHECK(poll_queue(QsMove, MsgAvailable).value == 1);
+    Message h = {.op = OpenEvent, .a = 0, .b = 1, .c = 2};
+    object_request(0, &h);
+    CHECK(h.value && lookup(0, h.value)->sync->signaled);
+    wait_sets[0][7] = (WaitSet){.n = 1, .handles = {h.value}};
+    Message r = poll_queue(QsMove, MsgAvailable | MsgObjects);
+    CHECK(r.value == 1 && decode(r.data, 4) == WaitTimedOut);
+    CHECK(!wait_sets[0][7].n && lookup(0, h.value)->sync->signaled);
+    wait_sets[0][7] = (WaitSet){.n = 1, .handles = {h.value}};
+    r = poll_queue(QsKey, MsgAvailable | MsgObjects);
+    CHECK(r.value == 1 && !decode(r.data, 8) && !lookup(0, h.value)->sync->signaled);
+    CHECK(key_count[0] == 1 && key_count[1] == 1 && input_changes[1] == QsButton);
+    release_all(0);
+    key_count[0] = key_count[1] = input_changes[1] = 0;
+}
 void boot(void) {
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
+    queue_wakes();
     Message m = {.op = PublishWindow, .a = 2, .n = 1};
     CHECK(deliver(0, &m) == 87);
     m = (Message){.op = PublishWindow, .a = 0, .n = 2};

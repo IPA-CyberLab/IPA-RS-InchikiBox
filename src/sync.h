@@ -8,9 +8,37 @@ enum {
     WaitTimedOut = 258,
     RetainSet = 1,
     InterruptSet = 2,
+    ValidateSet = 4,
     WaitFailed = 0xffffffffu,
     ThreadToken = 0x80000000u
 };
+// Low three bits are a thread slot. Only queue interests are transmitted;
+// all handles are validated in BeginWait and stay inside this channel.
+enum {
+    QsKey = 1,
+    QsMove = 2,
+    QsButton = 4,
+    QsPost = 8,
+    QsTimer = 16,
+    QsPaint = 32,
+    QsSend = 64,
+    QsHotkey = 128,
+    QsAllPost = 256,
+    QsPosted = QsPost | QsAllPost,
+    QsHardware = QsKey | QsMove | QsButton,
+    QsSupported = 0x1dff,
+    MsgObjects = 8,
+    MsgAvailable = 16,
+    MsgShift = 5,
+    MwAll = 1,
+    MwAlertable = 2,
+    MwAvailable = 4
+};
+_Static_assert(ThreadLimit == 8, "queue wait slot");
+#define MSG_WAIT_BASE 0xfffffffff3000000ul
+static int message_wait_id(u64 id) {
+    return id - MSG_WAIT_BASE < (0x2000ul << MsgShift);
+}
 #define WAIT_SET_BASE 0xfffffffff0000000ul
 typedef struct {
     unsigned n, all;
@@ -183,8 +211,10 @@ static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interru
     // A pending APC can interrupt a valid alertable wait even when an
     // object is ready. Handle errors precede delivery. Do not acquire a
     // mutex or consume an event/semaphore on this path.
-    if (interrupted)
+    if (interrupted & InterruptSet)
         return WaitIoCompletion;
+    if (interrupted & ValidateSet)
+        return WaitTimedOut; // the caller is still waiting for a queue condition
     if (selected == WaitLimit || (set->all && !all_ready))
         return WaitTimedOut;
     unsigned abandoned = 0;
@@ -255,7 +285,7 @@ static void sync_control(unsigned owner, Message *m) {
         return;
     }
     if (!bytes || bytes % 4 || bytes > WaitLimit * 4 || m->b > 1 ||
-        (m->c & ~(RetainSet | InterruptSet))) {
+        ((m->c & ~(RetainSet | InterruptSet)) && (m->op != BeginWait || m->c != ValidateSet))) {
         m->error = 87;
         return;
     }
@@ -275,7 +305,7 @@ static void sync_control(unsigned owner, Message *m) {
     set->all = !!m->b;
     for (unsigned i = 0; i < set->n; i++)
         set->handles[i] = decode(m->data + 4 * i, 4);
-    m->value = evaluate_set(owner, slot, &m->error, m->c & InterruptSet);
+    m->value = evaluate_set(owner, slot, &m->error, m->c & (InterruptSet | ValidateSet));
     if (m->value != WaitTimedOut || !(m->c & RetainSet))
         set->n = 0;
 }

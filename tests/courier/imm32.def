@@ -1,0 +1,6 @@
+LIBRARY IMM32.dll
+EXPORTS
+ImmGetContext
+ImmReleaseContext
+ImmGetOpenStatus
+ImmSetOpenStatus

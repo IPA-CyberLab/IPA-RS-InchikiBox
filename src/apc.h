@@ -33,10 +33,25 @@ static void append_apc(ApcQueue *q, UserApc item) {
     q->pending[(q->head + q->count) % ApcLimit] = item;
     q->count++;
 }
+static void interrupt_message(unsigned slot, u32 status) {
+    GuestThread *t = &threads[slot];
+    if (t->waiting_on & MsgObjects) {
+        Message m = {.op = CancelObjectWait, .a = slot};
+        if (rpc(&m))
+            fail("message wait cancellation", slot);
+    }
+    resume_wait(t, status);
+    yield_thread = 1;
+}
 static void wake_apc(unsigned slot) {
     GuestThread *t = &threads[slot];
     ApcQueue *q = &apcs[slot];
     if (t->state == Blocked && t->alertable) {
+        if (message_wait_id(t->waiting_on)) {
+            // Let the gate unwind before dispatching the completion.
+            interrupt_message(slot, WaitIoCompletion);
+            return;
+        }
         if (t->waiting_on == PORT_WAIT_BASE + slot) {
             // Let the retried gate deliver the failure and dispatch the APC.
             Message m = {.op = InterruptPort, .a = slot};

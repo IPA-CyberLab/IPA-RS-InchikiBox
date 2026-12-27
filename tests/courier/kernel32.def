@@ -1,0 +1,19 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetModuleHandleW
+ExitProcess
+CreateFileW
+CreateNamedPipeW
+ConnectNamedPipe
+CancelIoEx
+CreateEventW
+SetEvent
+WaitForSingleObject
+GetOverlappedResult
+GetLastError
+ReadFile
+WriteFile
+FlushFileBuffers
+GetFileSizeEx
+CloseHandle
+MoveFileExW

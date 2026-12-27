@@ -12,7 +12,8 @@ enum {
     DiskWithContext = 4,
     DiskWithRoutine = 8,
     DiskWaitStatus = 16,
-    PipeNative = 32
+    PipeNative = 32,
+    DiskPortWarning = 64
 };
 #define PORT_WAIT_BASE 0xfffffffff2000000ul
 _Static_assert(PortEntrySize *PortPackets <= FileBytes, "port reply fits one message");

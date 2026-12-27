@@ -172,6 +172,20 @@ void boot(void) {
     cancel = (Message){.op = CancelObjectWait, .a = 1};
     object_request(0, &cancel);
     CHECK(!cancel.value && !wait_sets[0][1].n && e->signaled);
+    // MsgWaitForMultipleObjects(Ex) with wait-all and no matching
+    // input validates the array but must leave auto-reset events alone.
+    Message probe = {.op = BeginWait, .n = 4, .a = 1, .b = 1, .c = ValidateSet};
+    encode(probe.data, 4, event.value);
+    object_request(0, &probe);
+    CHECK(probe.value == WaitTimedOut && !probe.error && !wait_sets[0][1].n && e->signaled);
+    probe = (Message){.op = BeginWait, .n = 8, .a = 1, .b = 1, .c = ValidateSet};
+    encode(probe.data, 4, event.value);
+    object_request(0, &probe);
+    CHECK(probe.value == WaitFailed && probe.error == 6 && !wait_sets[0][1].n && e->signaled);
+    probe = (Message){.op = BeginWait, .n = 4, .a = 1, .b = 1, .c = ValidateSet | RetainSet};
+    encode(probe.data, 4, event.value);
+    object_request(0, &probe);
+    CHECK(probe.value == WaitFailed && probe.error == 87 && !wait_sets[0][1].n && e->signaled);
     Message interrupt = {.op = BeginWait, .n = 4, .a = 1, .c = InterruptSet};
     encode(interrupt.data, 4, event.value);
     object_request(0, &interrupt);

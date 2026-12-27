@@ -26,12 +26,13 @@ checks=tests/folio/frames.sha256
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == tray || $mode == dispatch || $mode == stamp ]]; then
+elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == tray || $mode == dispatch || $mode == stamp || $mode == courier ]]; then
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
     (cd "$program" && sha256sum -c SHA256SUMS)
     source tests/panels/exercise.sh
+    if [[ $mode == courier ]]; then source tests/courier/exercise.sh; fi
     if [[ $mode == stamp ]]; then source tests/stamp/exercise.sh; fi
     if [[ $mode == dispatch ]]; then source tests/dispatch/exercise.sh; fi
     if [[ $mode == tray ]]; then source tests/tray/exercise.sh; fi
@@ -117,6 +118,18 @@ for left in x86_64 aarch64; do
         stop
         inspect_tray Archive
         echo "tray installed=$tray_installed $left + $right passed (two DLLs, lists, drag, IPC, move, reconnect, reopen)"
+        continue
+    fi
+    if [[ $mode == courier ]]; then
+        edit_courier
+        stop
+        build/dirunit Courier "$volume"
+        start
+        expect_frame restart
+        resume_courier
+        stop
+        build/dirunit CourierNext "$volume"
+        echo "courier $left + $right passed (pipe, drafts, disconnect, receipts, restart, Ctrl+Enter)"
         continue
     fi
     if [[ $mode == stamp ]]; then
