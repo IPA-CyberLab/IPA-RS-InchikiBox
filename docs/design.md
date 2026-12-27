@@ -1335,3 +1335,12 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [形式試験](../tests/state-scope) で全 5 容量、旧形式、世代混在、末尾の詰め物、CRC と両 PE を検査する。[同時利用試験](../tests/tenants) はイベント、ミューテックス、パイプ、共有領域、ファイル、HKCU で同じ名前を使う 8 セッションを 2 回実行する。2 回目は ISA を交換。別の顧客またはセッションの保存先を渡す 32 回の拒否とファイルのハッシュも確認する。
 
 公開ラベルと CRC は本人確認や署名の役目を持たない。ストレージを任意に書き換えられる相手、正しいラベルを自分で指定できる相手、同じラベルの古い保存先の再投入は防げない。信頼する管理側で認証、認可、ラベルの一意な払い出し、世代管理と保管時の保護を行う必要がある。
+
+### 日本時間と夏時間の比較条件
+
+2026-12-27、Microsoft Learn の [Windows 11 の既定タイムゾーン](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/default-time-zones?view=windows-11) では JP が `Tokyo Standard Time`、UTC+09:00。[TIME_ZONE_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/ns-timezoneapi-time_zone_information) と [動的な形式](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/ns-timezoneapi-dynamic_time_zone_information) を独自に宣言した。バイアスは現地時刻に加算して UTC にする分数。比較機のホスト設定は変更しない。
+
+- [tzseason](../tests/tzseason/client.c) は北半球、南半球、月の最終日曜、30 分の差を含む 30 件。[tzdates](../tests/tzdates/client.c) は単年の指定、標準時の加算、最終水曜、うるう日、改元時刻など 26 件。いずれも [UTC から現地時刻](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-systemtimetotzspecificlocaltime) と [逆方向](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-tzspecificlocaltimetosystemtime) を試す。
+- [tzprofile](../tests/tzprofile/client.c) は [現在の規則](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-gettimezoneinformation)、[動的な情報](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-getdynamictimezoneinformation)、[年指定](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-gettimezoneinformationforyear) を別々に呼び出す。比較環境に依存する現在の時差は各 API 間の整合性を比較する。東京を指定した規則は時差自体を調べる。
+- [tzex](../tests/tzex/client.c) は [Ex の順方向](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-systemtimetotzspecificlocaltimeex) と [逆方向](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-tzspecificlocaltimetosystemtimeex) について、時計が戻る重複区間と進む欠落区間を別に扱う。逆方向の欠落区間で通常版と Ex の資料に違いがあるため、同一視しない。
+- `eecd70f7` では両 ISA で規則付きの変換がエラー 50。取得 API と Ex はインポート時に拒否された。参照側は失敗時のエラー、出力先の状態、観測数を記録する。レコードの大きさを確認しただけでは一致と数えない。

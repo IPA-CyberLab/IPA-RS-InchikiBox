@@ -105,7 +105,8 @@ $cqProbes = @('cqbase','cqaqwaa','cqaqawa','cqaqwwa','cqaqaaw','cqaqwaw','cqaqaw
 $ctProbes = @('ctabase','ctaagetter','ctawsetter','ctawgetter','ctwasetter','ctwagetter','ctwwsetter','ctwwgetter')
 $rkProbes = @('rkjzeroa','rkjzerob','rkjtinya','rkjtinyb','rkjbasea','rkjbaseb','rkjneara','rkjnearb','rkjstarta','rkjstartb','rkjleada','rkjleadb','rkjhigha','rkjhighb','rkjedgea','rkjedgeb','rkjplusa','rkjplusb','rkjoutera','rkjouterb','rkjpasta','rkjpastb','rkjfara','rkjfarb','rkdzeroa','rkdzerob','rkdtinya','rkdtinyb','rkdbasea','rkdbaseb','rkdneara','rkdnearb','rkdstarta','rkdstartb','rkdleada','rkdleadb','rkdhigha','rkdhighb','rkdedgea','rkdedgeb','rkdplusa','rkdplusb','rkdoutera','rkdouterb','rkdpasta','rkdpastb','rkdfara','rkdfarb')
 $qtProbes = @('qtbase','qtasynthpeek','qtapostget','qtapostpeek','qtwsynthget','qtwsynthpeek','qtwpostget','qtwpostpeek')
-$wordProbes = @('volnames','cqjp') + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$tzProbes = @('tzseason','tzdates','tzprofile','tzex')
+$wordProbes = @('volnames','cqjp') + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -257,6 +258,18 @@ function Invoke-RecordProbe {
                         throw 'Unexpected alternate names or FindExInfoBasic output'
                     }
                     Write-Host "$Guest long names only = $($storage.LongOnly)"
+                    continue
+                }
+                if ($Opt -in $tzProbes) {
+                    # Capture both native systems before classifying edge cases.
+                    # Each successful sample has three fields. A failed conversion
+                    # reports zero, the OS error and the output guard instead.
+                    $used = @{ tzseason = 90; tzdates = 78; tzprofile = 23; tzex = 69 }
+                    $last = [BitConverter]::ToUInt32($raw,380)
+                    if ($last -ne $used[$Opt]) { throw "$Opt count $last" }
+                    for ($i = $last; $i -lt 95; ++$i) {
+                        if ([BitConverter]::ToUInt32($raw,4*$i)) { throw "$Opt extra field $i" }
+                    }
                     continue
                 }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }

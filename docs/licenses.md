@@ -420,3 +420,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 保存先の識別とセッション単位の配置
 
 2026-12-27。`src/statescope.h` と保存形式、`tools/tenant-plan`、`tests/state-scope`、`tests/pod-scope` の原文と試験は本体の MIT。既存の自作テンプレート、Bash と標準のホスト用検査コマンドを使用し、追加のライブラリ、ツール、生成コードや素材を取り込まない。ラベル検査を含む両 ISA のサーバー側静的 ELF を既存の OCI に収録する。Kubernetes v1.38 の公開 API を参照して独自に YAML を出力する。クラスタ、CNI、CSI やそのクライアントを同梱しない。顧客配布物の変更なし。
+
+### 時差と日付変更の比較試験
+
+2026-12-27。[日時と規則の型、手続き宣言](../tests/tzseason/api.h)、[インポート宣言](../tests/tzseason/kernel32.def)、`tzseason`、`tzdates`、`tzprofile`、`tzex` の入力と検査処理は自作 MIT。Microsoft の公開 API を参照し、Windows SDK、レジストリの抽出物、タイムゾーンデータファイルや外部ライブラリは使用しない。上記と同じ Ubuntu LLVM 18.1.3、`tools/class-probe tzseason tzdates tzprofile tzex` で設定ごとに 1 回生成。全 8 PE で `llvm-readobj --coff-imports --file-headers` を確認し、インポートは自作 DEF で指定した KERNEL32 の関数のみ。CRT、DLL 本体なし。既存 LLVM の生成物に関する扱いを適用し、テスト専用にソース、PE と SHA-256 を保存。配信用 OCI と顧客のデスクトップにテストを追加しない。

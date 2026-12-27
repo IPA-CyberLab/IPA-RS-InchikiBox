@@ -109,6 +109,7 @@ for suite in "$@"; do
         rjjzero) defs=rvbase; dlls=(kernel32 ntdll) ;;
         cqjp) defs=cqbase; dlls=(kernel32 user32) ;;
         qtbase|qtasynthpeek|qtapostget|qtapostpeek|qtwsynthget|qtwsynthpeek|qtwpostget|qtwpostpeek) defs=qtbase; dlls=(kernel32 user32) ;;
+        tzseason|tzdates|tzprofile|tzex) defs=tzseason; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
