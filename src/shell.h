@@ -129,12 +129,14 @@ static u32 shell_create(int wide, const u64 *a) {
     return shell_tree(&path.relative, 0);
 }
 static u32 folder_result(const ShellFolder *folder, u32 flags, u64 token, int known) {
-    if (!folder || flags & ~(FolderCreate | FolderNoVerify | FolderDefault | FolderNoAlias))
+    if (!folder)
+        return known ? 0x80070002u : ShellArgument;
+    if (flags & ~(FolderCreate | FolderNoVerify | FolderDefault | FolderNoAlias))
         return ShellArgument;
     if (token)
         return 0x80070006u;
     if (!folder->bytes)
-        return known ? ShellFailure : ShellArgument;
+        return ShellFailure;
     if (folder->legacy == 0x24 || folder->legacy == 0x25)
         return 0;
     if ((flags & FolderNoVerify) && !(flags & FolderCreate))
@@ -154,6 +156,8 @@ static u32 shell_api(unsigned id, const u64 *a) {
             return ShellArgument;
         const ShellFolder *folder = shell_known(a[0]);
         save(a[3], 8, 0);
+        if (!a[0])
+            return ShellArgument;
         u32 hr = folder_result(folder, (u32)a[1], a[2], 1);
         if (hr)
             return hr;
@@ -172,7 +176,7 @@ static u32 shell_api(unsigned id, const u64 *a) {
     u64 out = special ? a[1] : a[4];
     if (!out)
         return special ? 0 : ShellArgument;
-    save(out, wide ? 2 : 1, 0);
+    // Failed CSIDL queries leave the output string intact.
     u32 code = special ? (u32)a[2] : (u32)a[1];
     u32 flags = code & ~0xffu;
     if (special && (u32)a[3])

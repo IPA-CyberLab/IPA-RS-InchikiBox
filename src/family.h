@@ -1,4 +1,5 @@
 #include "envblock.h"
+#include "startwire.h"
 // An application may start only the second PE selected by the operator.
 // No guest-supplied path reaches a host filesystem or command interpreter.
 enum {
@@ -23,8 +24,8 @@ static struct {
     Completion process, primary;
     unsigned created, started, reported, bytes;
     u32 standard[3], error_mode;
-    unsigned environment_size, directory_size;
-    u8 command[2 * (CommandUnits + NameUnits) + EnvBytes];
+    unsigned environment_size, directory_size, startup_size;
+    u8 command[2 * (CommandUnits + NameUnits) + EnvBytes + StartBytes];
 } child;
 static unsigned fold_path(unsigned c) {
     return c >= 'A' && c <= 'Z' ? c + 32 : c;
@@ -51,7 +52,8 @@ static u32 completion_handle(Completion *object, unsigned index) {
 static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths) {
     if (!child_mode || owner || child.created)
         return 5;
-    if (bytes > FileBytes || m->c == 2 || m->c > 3 || opens[1] || (m->inherit & ~ErrorModeMask))
+    if (bytes > FileBytes || (m->c & 3) == 2 || m->c > 7 || opens[1] ||
+        (m->inherit & ~ErrorModeMask))
         return 87;
     u32 redirect[3] = {0};
     if (m->c & 2) {
@@ -67,6 +69,13 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
                 return 5;
             redirect[i] = number;
         }
+    }
+    unsigned startup = 0;
+    if (m->c & StartExtra) {
+        startup = start_bytes(m->data, bytes);
+        if (!startup)
+            return 87;
+        bytes -= startup;
     }
     unsigned dir_bytes = lengths >> 32, variables = lengths;
     Name directory = {0};
@@ -103,6 +112,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
     child.created = 1;
     working[1] = directory;
     child.directory_size = dir_bytes;
+    child.startup_size = startup;
     child.error_mode = m->inherit;
     if (m->c & 1) {
         // Numeric handles are stable in the child. No OS descriptors cross
@@ -119,7 +129,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
     memcpy(child.standard, redirect, sizeof redirect);
     child.bytes = bytes - m->a;
     child.environment_size = variables;
-    memcpy(child.command, m->data + m->a, child.bytes + variables + dir_bytes);
+    memcpy(child.command, m->data + m->a, child.bytes + variables + dir_bytes + startup);
     unsigned suspended = m->b;
     m->a = completion_handle(&child.process, process);
     m->b = completion_handle(&child.primary, thread);
@@ -138,16 +148,17 @@ static u32 process_request(unsigned owner, Message *m) {
     if (!child_mode || !child.created)
         return 6;
     if (m->op == CommandLine) {
-        if (!owner || !child.started ||
-            bytes < child.bytes + child.environment_size + child.directory_size)
+        unsigned total =
+            child.bytes + child.environment_size + child.directory_size + child.startup_size;
+        if (!owner || !child.started || bytes < total)
             return 87;
-        m->n = child.bytes + child.environment_size + child.directory_size;
+        m->n = total;
         m->a = child.standard[0];
         m->b = child.standard[1];
         m->c = child.standard[2];
         m->inherit = child.error_mode;
         memcpy(m->data, child.command, m->n);
-        m->value = child.bytes | (u64)child.directory_size << 32;
+        m->value = child.bytes | (u64)child.directory_size << 32 | (u64)child.startup_size << 48;
         return 0;
     }
     if (bytes)

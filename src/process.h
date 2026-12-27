@@ -75,6 +75,7 @@ static void process_string(u64 descriptor, u64 address, const u8 *bytes, unsigne
     memcpy(access_at(address, n + 2, W), bytes, n);
     save(address + n, 2, 0);
 }
+#include "startup.h"
 static void prepare_parameters(unsigned slot) {
     GuestImage *image = image_paths + slot;
     save(PEB + 32, 8, PROCESS_PARAMETERS);
@@ -82,7 +83,10 @@ static void prepare_parameters(unsigned slot) {
     if (slot && child_mode) {
         Message m = {.op = CommandLine, .n = sizeof child.command};
         u64 lengths = rpc(&m);
-        unsigned cmd = lengths, dir = lengths >> 32;
+        unsigned cmd = lengths, dir = (u16)(lengths >> 32), extra = lengths >> 48;
+        if (extra > m.n || extra > StartBytes)
+            fail("child startup length", extra);
+        m.n -= extra;
         if (!cmd || cmd > m.n || cmd >= CommandUnits * 2 || cmd % 2 || dir > m.n - cmd)
             fail("child command line", m.n);
         if (dir && !disk_name(&process_directory, m.data + m.n - dir, dir, 0))
@@ -97,8 +101,10 @@ static void prepare_parameters(unsigned slot) {
         }
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS, m.data, cmd);
         install_environment(m.data + cmd, m.n - cmd - dir);
+        prepare_startup(image, m.data + m.n, extra, !!m.a);
     } else {
         install_environment(0, 0);
+        prepare_startup(image, 0, 0, 0);
         const InitialArguments *arg = arguments + slot;
         process_string(PROCESS_PARAMETERS + 112, ARGUMENTS,
                        (const u8 *)(arg->units ? arg->line : image->path),
@@ -132,13 +138,13 @@ static u64 create_process(const u64 *a, int wide) {
         return error(50);
     const u8 *startup = access_at(a[8], 104, R);
     u32 flags = decode(startup + 60, 4);
-    if (flags & ~0x100u)
+    if (flags & ~(StartStandard | StartShow))
         return error(50);
-    unsigned redirect = !!flags, inherit = !!(u32)a[4];
+    unsigned redirect = !!(flags & StartStandard), inherit = !!(u32)a[4];
     if (redirect && !inherit)
         return error(87);
     for (unsigned i = 8; i < (redirect ? 80 : 104); i++)
-        if ((i < 60 || i >= 64) && startup[i])
+        if ((i < 16 || (i >= 32 && i < 60) || i >= 66) && startup[i])
             return error(50);
     u8 *output = access_at(a[9], 24, W);
     Message m = {.op = Launch,
@@ -165,6 +171,8 @@ static u64 create_process(const u64 *a, int wide) {
     memcpy(m.data + m.n, directory.ch, dir_bytes);
     m.n += dir_bytes;
     m.value |= (u64)dir_bytes << 32;
+    if (!append_startup(&m, startup, wide, flags))
+        return 0;
     if (redirect) {
         memcpy(m.data + m.n, startup + 80, 24);
         m.n += 24;
@@ -231,6 +239,8 @@ static u64 process_api(unsigned id, const u64 *a) {
         save(a[3], 8, m.value);
         return 1;
     }
+    if (id == ApiGetStartupInfoW || id == ApiGetStartupInfoA)
+        return get_startup(a[0], id == ApiGetStartupInfoW);
     if (id == ApiCreateProcessW || id == ApiCreateProcessA)
         return create_process(a, id == ApiCreateProcessW);
     if (id == ApiGetCommandLineA)

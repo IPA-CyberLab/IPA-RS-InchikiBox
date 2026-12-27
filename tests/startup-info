@@ -1,0 +1,32 @@
+#!/bin/bash
+# Reuse the exact reference PE. Canonical guest basenames let a parent
+# select its own image while the operator chooses the child's ISA.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+for suite in startinfo startwide startansi startdesk; do
+    base=tests/$suite
+    (cd "$base" && sha256sum -c --quiet SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        mkdir -p "$dir/$guest"
+        cp "$base/$guest.exe" "$dir/$guest/entry.exe"
+        cmp "$base/$guest.exe" "$dir/$guest/entry.exe"
+    done
+    for parent in x86_64 aarch64; do
+        for child in x86_64 aarch64; do
+            args=("$dir/$parent/entry.exe")
+            if [[ $suite == startinfo ]]; then
+                [[ $parent == "$child" ]] || continue
+            else
+                args=(--child "${args[@]}" "$dir/$child/entry.exe")
+            fi
+            timeout 9 build/inchiki "${args[@]}" >"$dir/raw"
+            [[ $(stat -c%s "$dir/raw") == 384 ]]
+            fields=$(od -An -tu4 -v "$dir/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+            echo "$parent -> $child $suite record=[$fields]"
+            grep -Fxq "$fields" "$base/expected.txt"
+        done
+    done
+done

@@ -1072,7 +1072,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(50);
         return toggle_icon(id == ApiOpenIcon);
     case ApiShowWindow:
-        return show_popup(a[1]);
+        return show_popup(initial_show(a[1]));
     case ApiDestroyWindow:
         if (window.destroying || active_destruction)
             return error(170);

@@ -23,13 +23,16 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
     }
     if (api == ApiGetStdHandle || api == ApiSetStdHandle) {
         u32 index = (u32)-10 - (u32)handle;
-        if (index > 2)
-            fail("unsupported standard handle", handle);
+        if (index > 2) {
+            error(InvalidHandle);
+            return api == ApiGetStdHandle ? ~(u64)0 : 0;
+        }
         if (api == ApiGetStdHandle)
             return standard[index];
         // SetStdHandle stores the raw value. ReadFile and WriteFile perform
         // the access checks when a stream is actually used.
         standard[index] = buf;
+        save(PROCESS_PARAMETERS + 32 + index * 8, 8, buf);
         return 1;
     }
     if (overlapped)

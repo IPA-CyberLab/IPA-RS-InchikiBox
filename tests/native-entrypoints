@@ -51,16 +51,13 @@ observe() {
                 ;;
         esac
         expected=observed
-        # Keep first observations separate from Linux expectations.
+        # The isolated workstation model has a fixed CPU. On Windows
+        # an empty TMP can modify a byte beyond GetTempPathA's extent.
         case $suite in
-            taskmem|shellpath|shellbad|shelltree|shellset) expected=expected ;;
-            argvfirst|argvquoted|argvslash|argvenv) expected=expected ;;
-            winnameedge|winfqdn|temppad|topoedge|topolocal) expected=expected ;;
-            winprofile|winphysical)
-                # Preserve the measured and predicted values while checking
-                # the size returned for short ANSI and fully-qualified names.
+            topolocal|tempempty) expected=expected ;;
+            temppad)
                 expected=expected
-                echo "Known name sizing difference $guest $suite" ;;
+                echo "Known empty TMP one-byte output difference $guest $suite" ;;
         esac
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
@@ -141,7 +138,7 @@ if [[ ${1:-} == --profile || $# == 0 ]]; then
     if [[ ${1:-} == --profile ]]; then exit 0; fi
 fi
 if [[ ${1:-} != --contracts ]]; then
-    for name in tempdir tempnames tempcreate tempwide temprange temppad; do observe "$name" 96; done
+    for name in tempdir tempnames tempcreate tempwide temprange temppad tempempty; do observe "$name" 96; done
     if [[ ${1:-} == --temporary ]]; then exit 0; fi
 fi
 for name in tzseason tzdates tzprofile tzex tzpacific tzoptions ascore asfiles asload asname; do

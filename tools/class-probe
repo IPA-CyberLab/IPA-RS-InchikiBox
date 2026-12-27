@@ -120,8 +120,10 @@ for suite in "$@"; do
         topocpu|topolegacy|toponuma|topolocal|topoedge) defs=topocpu; dlls=(kernel32) ;;
         windirs|winphysical|winfqdn) defs=windirs; dlls=(kernel32) ;;
         winprofile|winlabels|winnameedge) defs=windirs; dlls=(kernel32 advapi32) ;;
-        tempdir|tempnames|tempcreate|tempwide|temprange|temppad) defs=tempdir; dlls=(kernel32) ;;
+        tempdir|tempnames|tempcreate|tempwide|temprange|temppad|tempempty) defs=tempdir; dlls=(kernel32) ;;
         tzpacific|tzoptions) defs=tzseason; dlls=(kernel32) ;;
+        startinfo) defs=startinfo; dlls=(kernel32) ;;
+        startwide|startansi|startdesk) defs=startinfo ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

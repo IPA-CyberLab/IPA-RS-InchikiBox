@@ -1477,3 +1477,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 ### 既知フォルダーの識別子とファイルを開く試験
 
 [フォルダー試験](../tests/shellset/client.c) でビデオの識別子の転記違いを再現した。修正前は両 ISA の 10 件目で `0x80070057`、修正後は 20 件の識別子と旧 API の関係を手元で検証した。公開表と 21 件（仮想のコンピューターを含む）を照合した。ほかに `tests/negative`、`tests/isolation`、`tests/varmatrix`、`tests/chains`、`tests/delay-imports`、`tests/runtime-libs`、`tests/process-libs`、両ホスト向けビルドと ELF 監査を実施。実行は手元の Linux x86-64 が対象。
+
+### 起動情報と Windows x64 の境界値の再試験
+
+- [f80aa60f の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52187128267/job/161378020277) は 26100.34034、en-US。フォルダー、起動引数、名前、一時ディレクトリ、論理 CPU を調べる 24 本の SHA-256 と各 96 語を照合した。引用符とバックスラッシュの解釈は 4 本とも一致。ANSI ログイン名の不足時の長さ、完全修飾名の区切り分、論理名と物理名で異なる最終エラー、無効な CPU 関係の出力長、シェルの失敗時のバッファーを修正した。
+- 手元の x86-64 Linux（gVisor）で修正後に両形式を実行し、23 本は記録と一致。残る [temppad](../tests/temppad/client.c) は空の TMP と容量 1 の A 版の 2 語（先頭とその直後の番兵）だけが異なる。[Windows の記録](../tests/temppad/observed.txt) と [許容するゲスト側の出力](../tests/temppad/expected.txt) を別々に検査する。追加試験 [tempempty](../tests/tempempty/client.c) は余裕を持たせた配列を使い、未設定のバイト値を記録しない。
+- [tests/startup-info](../tests/startup-info) は単体 2 件と 3 種類の親子を各 4 通り、計 14 件。すべて手元で成功。開始前に親が変更したタイトルと表示指定、起動時のハンドル、表示状態の順序を確認した。親子の異種 ISA 実行は Linux の試験。参照用の Windows は同じ形式の自身だけを起動し、Linux 専用の startdesk は使わない。起動情報の参照値との一致は別に判定する。
+- [仲介の直接試験](../tests/child.c) では不正な長さ、終端、デスクトップ名、表示指定、ハンドル継承条件など 12 例で子の作成前に拒否した。正規のデータを受理した後も、応答が 1 バイト不足した要求は失敗した。これはプロセス生成経路の試験であり、顧客間の総合的な隔離試験は未完了。

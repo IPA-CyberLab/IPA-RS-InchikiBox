@@ -412,6 +412,10 @@ tools/class-probe taskmem shellpath shellbad shelltree shellset shellstart shell
 tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge winfqdn temppad topoedge
 ```
 
+### 親から子への起動情報
+
+`tools/host && tests/startup-info` は、起動時のタイトル、表示指定、標準入出力を検査します。起動元と子の実行形式を入れ替え、[事前指定した 1 本の子](docs/design.md#親から子への起動情報) に同じ PE を使います。対話用デスクトップや新しいコンソールの作成は含みません。空のビルド先での PE 再生成は `tools/class-probe startinfo startwide startansi startdesk tempempty` です。
+
 ### 仮想コンピューター名と論理 CPU
 
 `tools/host` の後に `tests/guest-profile` を実行すると、同じ保存先の再開、異なる保存先、両形式の同時実行を確認できます。`tests/native-entrypoints --profile` は利用者名、コンピューター名、Windows フォルダーを、`tests/native-entrypoints --topology` は CPU とキャッシュの列挙、NUMA ノード、親和性マスクを検査します。実行器はホストと独立した 1 CPU を返します。名前は認証情報に使えません。

@@ -815,4 +815,6 @@ SERVICE(SHGetSpecialFolderPathA, Shell32, 4, ShellCall)
 SERVICE(SHGetSpecialFolderPathW, Shell32, 4, ShellCall)
 SERVICE(SHCreateDirectoryExA, Shell32, 3, ShellCall)
 SERVICE(SHCreateDirectoryExW, Shell32, 3, ShellCall)
+SERVICE(GetStartupInfoW, Kernel32, 1, ProcessCall)
+SERVICE(GetStartupInfoA, Kernel32, 1, ProcessCall)
 #undef SERVICE

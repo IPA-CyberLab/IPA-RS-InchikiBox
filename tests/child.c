@@ -29,6 +29,63 @@ static Message redirect(u64 in, u64 out, u64 err) {
     m.n += 24;
     return m;
 }
+static void malformed_startup(u64 in, u64 out, u64 err) {
+    // Reuse three approved handles. No partial copy or worker wake-up
+    // may occur on a truncated, forged or cross-desktop startup tail.
+    const u16 payload[] = {'X', 0, 'A', 'B', 0, 4, 6, 1};
+    for (unsigned i = 0; i < 12; i++) {
+        Message m = redirect(in, out, err);
+        u8 *p = m.data + m.n - 24;
+        memmove(p + sizeof payload, p, 24);
+        memcpy(p, payload, sizeof payload);
+        m.c |= StartExtra;
+        m.n += sizeof payload;
+        if (i) {
+            encode(p + 10, 2, 0);
+            encode(p + 12, 2, 10);
+            encode(p + 2, 2, 'Y');
+        }
+        switch (i) {
+        case 0:
+            break; // desktop X
+        case 1:
+            encode(p + 14, 2, 10);
+            break;
+        case 2:
+            encode(p + 14, 2, 12);
+            break;
+        case 3:
+            encode(p + 12, 2, 9);
+            break;
+        case 4:
+            encode(p + 12, 2, 306);
+            break;
+        case 5:
+            encode(p + 8, 2, 'C');
+            break;
+        case 6:
+            encode(p + 4, 2, 0);
+            break;
+        case 7:
+            encode(p + 10, 2, 0xffff);
+            break;
+        case 8:
+            encode(p + 12, 2, 28);
+            break;
+        case 9:
+            m.c |= 8;
+            break;
+        case 10:
+            m.c &= ~1u;
+            break;
+        case 11:
+            m.n = 25;
+            memmove(m.data + 1, p + sizeof payload, 24);
+            break;
+        }
+        CHECK(process_request(0, &m) == 87 && !child.created && !opens[1]);
+    }
+}
 static Message object(u32 op, u64 h, u32 mask, u32 flags) {
     Message m = {.op = op, .value = h, .a = mask, .b = flags};
     object_request(0, &m);
@@ -92,6 +149,7 @@ void boot(void) {
     CHECK(object(HandleAttributes, err, 2, 2).a == 3 && object(CloseObject, err, 0, 0).error == 6);
     CHECK(object(HandleAttributes, err, 2, 0).a == 1);
     NamedPipe *rx = lookup(0, in)->pipe, *tx = lookup(0, out)->pipe;
+    malformed_startup(in, out, err);
     m = redirect(4, out, err);
     CHECK(process_request(0, &m) == 6);
     m = redirect(in | (1ul << 32), out, err);
@@ -138,6 +196,12 @@ void boot(void) {
     encode(m.data + m.n - 24, 2, 'D');
     m.n += 2;
     m.value |= 2ul << 32;
+    const u16 launch_info[] = {0x65e5, 0x672c, 0, 0, 6, 5};
+    u8 *info = m.data + m.n - 24;
+    memmove(info + sizeof launch_info, info, 24);
+    memcpy(info, launch_info, sizeof launch_info);
+    m.n += sizeof launch_info;
+    m.c |= StartExtra;
     m.inherit = 0x8003;
     CHECK(!process_request(0, &m) && child.created && !child.started);
     Message remove = (Message){.op = RemoveFolder, .n = 2, .data = {'d', 0}};
@@ -160,12 +224,14 @@ void boot(void) {
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(1, &m) == 5);
     child.started = 1;
-    m = (Message){.op = CommandLine, .n = 9};
+    m = (Message){.op = CommandLine, .n = 10 + sizeof launch_info - 1};
     CHECK(process_request(1, &m) == 87 && !m.n && !m.value);
     m = (Message){.op = CommandLine, .n = 32};
     CHECK(process_request(0, &m) == 87);
     m = (Message){.op = CommandLine, .n = 32};
-    CHECK(!process_request(1, &m) && m.n == 10 && m.value == (2ul << 32 | 4) &&
+    CHECK(!process_request(1, &m) && m.n == 10 + sizeof launch_info &&
+          m.value == (sizeof launch_info << 48 | 2ul << 32 | 4) &&
+          decode(m.data + 10, 8) == 0x672c65e5 && decode(m.data + 18, 4) == 0x50006 &&
           decode(m.data + 8, 2) == 'D' && !decode(m.data + 4, 4) &&
           decode(m.data, 4) == 0x672c65e5);
     CHECK(m.a == in && m.b == out && m.c == err && m.inherit == 0x8003);

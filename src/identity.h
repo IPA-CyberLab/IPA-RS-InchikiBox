@@ -42,14 +42,19 @@ static u64 identity_api(unsigned id, const u64 *a) {
     station_name(station);
     const u16 *name = user ? GUEST_LOGIN : station;
     unsigned length = user ? sizeof GUEST_LOGIN / 2 - 1 : (format & 3) == 2 ? 0 : StationLength;
-    if (capacity <= length) {
-        save(size, 4, length + 1);
+    // The W FQDN size query reserves a dot even without a DNS suffix.
+    // The A user-name retry size reserves two bytes per UTF-16 unit,
+    // but an exact fit for the encoded label succeeds.
+    unsigned needed = length + 1 + (wide && extended && (format & 3) == 3);
+    if (capacity < needed) {
+        save(size, 4, user && !wide ? 2 * needed : needed);
         return error(user ? 122 : extended ? 234 : 111);
     }
     text_result((const u8 *)name, length * 2, wide, output, capacity, 0);
     // On the observed non-clustered workstation a successful NetBIOS
-    // lookup leaves ERROR_ENVVAR_NOT_FOUND. Do not set it on the Ex APIs.
-    if (!user && !extended)
+    // or logical DNS lookup leaves ERROR_ENVVAR_NOT_FOUND. Physical
+    // variants preserve the incoming last-error value.
+    if (!user && format < 4)
         last_error = 203;
     save(size, 4, length + user);
     return 1;

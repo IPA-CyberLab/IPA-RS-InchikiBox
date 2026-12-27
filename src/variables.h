@@ -45,7 +45,8 @@ static void install_environment(const u8 *block, unsigned bytes) {
 // Snapshot before CreateProcessW, including for CREATE_SUSPENDED. The child
 // never shares the parent's environment page, even when inheriting handles.
 static int launch_environment(Message *m, u64 source, int wide) {
-    _Static_assert(2 * (CommandUnits + ImageUnits + NameUnits) + EnvBytes + 24 <= FileBytes,
+    _Static_assert(2 * (CommandUnits + ImageUnits + NameUnits) + EnvBytes + StartBytes + 24 <=
+                       FileBytes,
                    "child parameters");
     u8 *out = m->data + m->n;
     unsigned n = 0;

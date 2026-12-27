@@ -17,8 +17,12 @@ static u32 temp_directory(int wide, u32 capacity, u64 destination) {
             continue;
         // An explicitly empty value stops the search. The wide query
         // returns 1 without overwriting even the first code unit.
-        if (hit.next - hit.separator == 4)
+        if (hit.next - hit.separator == 4) {
+            // Never touch a second byte unless the caller supplied it.
+            if (!wide && capacity >= 2 && destination)
+                save(destination, 2, '\\');
             return 1;
+        }
         ResolvedPath path;
         if (!resolve_counted(var_page + hit.separator + 2, hit.next - hit.separator - 4, 0, &path))
             return 0;
@@ -43,10 +47,11 @@ static u32 temp_directory(int wide, u32 capacity, u64 destination) {
     }
     if (wide && destination && capacity > bytes / 2 + 1) {
         // A larger UTF-16 buffer is padded, unlike the ANSI wrapper.
-        // Only touch the supported MAX_PATH + terminator range.
-        unsigned units = capacity > 261 ? 261 : capacity;
-        u8 *p = access_at(destination, 2 * units, W);
-        memset(p + bytes, 0, 2 * units - bytes);
+        // Validate the full range before touching any byte. The path
+        // length limit does not limit the caller's output buffer.
+        u64 size = 2ul * capacity;
+        u8 *p = access_at(destination, size, W);
+        memset(p + bytes, 0, size - bytes);
     }
     return text_result(text, bytes, wide, destination, capacity, 0);
 }

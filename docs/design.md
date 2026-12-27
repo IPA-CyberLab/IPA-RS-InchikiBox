@@ -1443,3 +1443,12 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 
 - 任意の引数文字列を解析する上限は終端込み 32,767 コード単位とした。実際のプロセス起動に渡す領域の上限は従来の 512。引数数の出力が元の文字列と重なる場合にも入力を先に取り込む。
 - 3 個以上の引用符と先頭引数の細部は、[自作の入力](../tests/argvquoted/client.c) を用い、参照機の各文字列と区切り位置で照合する。実機のパスや実引数は参照ログに出さない。CRT の引数処理やコマンドシェルの展開、ファイル関連付けの実行は対象外。
+
+### 親から子への起動情報
+
+2026-12-27 確認。対象は日本語版 Windows 11 26H2 の AMD64 と ARM64。Microsoft の [STARTUPINFOW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfow)、[STARTUPINFOA](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/ns-processthreadsapi-startupinfoa)、[GetStartupInfoW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getstartupinfow) を基に、104 バイトを明示的な位置と幅で読み書きする。ホストの構造体を共有しない。
+
+- [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) と [CreateProcessA](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa) の文字列は起動時に複製する。[仲介側](../src/startwire.h) は長さ、終端、デスクトップ名、表示指定を独立して検査してから、継承を許可したゲストハンドルだけを渡す。既存の 4,096 バイトの通信枠に収めるため、タイトルは終端込み 152、デスクトップ名は同 16 コード単位。上限を超えたら切り詰めずに拒否する。
+- [子の起動情報](../src/startup.h) は専用の書込み可能なゲスト領域を用い、標準入出力には [GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle) と [SetStdHandle](https://learn.microsoft.com/en-us/windows/console/setstdhandle) が使う番号を返す。入出力時に権限を再検査する。仮想 WinSta0 の Default 以外には接続しない。
+- [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) は親の STARTF_USESHOWWINDOW をトップレベル窓の初回と SW_SHOWDEFAULT で解釈する。位置、寸法、追加属性、別デスクトップ、新コンソール、別のユーザーやトークンの指定は対象外。既存の非対話プロセスへ明示タイトルを渡す [試験](../tests/startinfo/pair.h) は、文書上は NULL を要求する条件での挙動観測も含む。コンソールのタイトルバーを再現した証明には使わない。
+- 空の TMP に対する [GetTempPathA](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppatha) は、引数で指定された範囲だけを変更する。比較用 Windows が番兵を書き換えても同じ越境を実装しない。W 版は出力範囲全体を検査し、パス長の上限と出力先容量を区別する。
