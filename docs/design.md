@@ -920,3 +920,27 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 - [x64](../src/sseint.h) の最初の停止は RVA 0x1139 の PMINUB。その後 0x12f4 の PACKUSWB、0x155a の PMADDWD、0x15af の PSRLD を [命令単体で再現](../tests/packed.c) した。PMADDWD の -32768 同士の積を 2 つ足すと結果は 0x80000000。シフトの可変カウントは下位 64 ビット全体を読む。即値形式は ModR/M のレジスター指定だけを許す。
 - [ARM64](../src/neonint.h) の最初の停止は RVA 0x1114 の UMIN。0x1268 の TBL、0x141c の UMULL2、0x1458 の USRA、0x1524 の RADDHN を順に再現した。表は最長 4 レジスターで v31 の次は v0。表外の添字では TBL は 0 を書き、TBX は元の値を残す。幅を広げる演算では上位側の入力を選択できる。縮小時は出力の上位側へ書く場合に限り下位側を保存する。
 - 対応は従来の SSE2 と Advanced SIMD の一部。未実装の形式は命令と位置を診断して停止する。AVX、SVE、全命令の例外順序、実機間の性能比較は未検証。
+
+## 画像を拡大縮小して重ねる
+
+2026-12-27、Windows 11 26H2 の Win32 デスクトップ x64、ARM64 向け。座標・引数・効果は [StretchBlt](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchblt)、[SetStretchBltMode](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setstretchbltmode)、[GetStretchBltMode](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getstretchbltmode)、[SetBrushOrgEx](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setbrushorgex)、[GetBrushOrgEx](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getbrushorgex) に従う。倍率の端数、DIB の予約バイト、エラー値は自作の比較 PE で調べた。試験機は英語版 2 種であり、対象版との照合は残る。
+
+- [転送](../src/scale.h) は符号付き 32 ビット座標を 64 ビットに広げ、負の寸法で軸を反転する。通常は出力画素の中心から入力位置を求め、縮小時の BLACKONWHITE と WHITEONBLACK は前回の位置から取りこぼす画素を含めて AND、OR する。反転なしで幅・高さの差がともに 1 以内のときは左上が基準。余った最終列、最終行、隅の順に延長する。DIB が同一なら先の転送の結果が後の読み出しに影響する。大きさの差がそれ以上なら入力を退避する。
+- [透明色](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-transparentblt) と [GDI 版](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gditransparentblt) は COLORREF と BGR を区別する。資料には 32 bpp のアルファがコピーされるとある。今回の [BI_RGB の比較](../tests/gditrans/client.c) では透明色の画素は転送先が保持され、書き込む画素は上位 8 ビットが 0 になった。この観測を他の画像形式に一般化しない。
+- [AlphaBlend](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-alphablend) と [GdiAlphaBlend](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gdialphablend) は [BLENDFUNCTION](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-blendfunction) の 4 バイトを値渡しで受ける。一定の不透明度だけを使う場合は加算後に丸める。画素別アルファでは乗算済みの RGB と転送先の寄与をそれぞれ丸め、和を 255 に制限する。同一面の重なる領域、負の寸法、画素別指定の 24 bpp 入力を拒否する。
+- [GradientFill](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gradientfill)、[GdiGradientFill](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gdigradientfill) の [頂点](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-trivertex) と索引はすべて検証してから描画する。[長方形](../src/gradient.h) は 16 ビットの成分を整数ステップで補間する。透明度合成は行わない。32 bpp の上位バイトには長方形で観測された補間値を保存する。三角形は頂点の回る向きを揃え、上と左の辺を含めて面積比で補間する。
+- [作業領域](../src/rasterarea.h) は同一ワーカーの既存の画素領域 2 MiB の空き部分だけを使う。DIB の公開先、予約ページ、同時に使う別の退避領域とは重ねない。API 処理は同期的に完了し、作業中にゲストを呼ばない。画面の場合は未送信分を先に描き、画面を所有する仲介プロセスが DC の可視領域と更新範囲を確認する。座標を子窓から画面に変換するのも仲介側。別の窓の画素やアドレスを指定する通信項目は設けない。
+- 一度に扱うメッシュ、頂点は各 256 件まで。単色ビットマップを使う拡大縮小や、未実装のモードでの転送にはエラーを返す。画素の処理量は走査前に実行枠から引き、容量不足や計算量超過は描画前に拒否する。多色ブラシ、パレット、論理座標変換、ICC、プリンタは未検証。
+
+### HALFTONE の比較範囲
+
+[Win32 の指定](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setstretchbltmode) だけでは縮小時の各色の丸めや境界処理を一意に決められない。2026-12-27 に自作 PE で [比較した値](results.md#画像の転送と補間) から、次の計算を選んだ。係数や明度判定はこの実装の近似。Windows 内部の計算方法は未確認。
+
+1. [入力範囲](../src/halftone.h) は軸ごとに整数で表す。各出力画素の端までの累積被覆率を 65536 段階で切り捨て、隣との差を重みにする。画素ごとに丸めてから重みを足すと、単色でも合計値がずれる。面積が減らない場合は点で標本化する。
+2. 両軸を縮める場合、[交互に現れる 2 色](../src/descreen.h) を検出し、連続した市松模様の平均と、斜線の端での明るい側の補正を分ける。元の画素だけから周囲の配置を判定し、補正した画素は入力に書き戻さない。横方向を先に平均して丸め、縦の平均は小数部を残して上下左右から輪郭を補正する。片軸だけの縮小ではその軸の両隣を使う。
+3. [片軸を伸ばし他方を縮める](../src/mixedscale.h) 場合で面積が減るときは、縮小、輪郭補正、拡大、平滑化の順に処理する。伸ばした軸に沿う線の寄与を、距離に応じて指数を変える関数で近似する。係数の計算も固定小数点。片側 1024 画素を超える範囲や、転送全体の計算量が上限を超える場合は ERROR_NOT_ENOUGH_MEMORY で中止する。
+4. 部分描画の境界を画像の端として扱うと、再描画で継ぎ目ができる。必要な範囲だけ元画像の周囲を読み、転送先を確実に書き換える SRCCOPY では読み戻しを省く。透明色や転送元の欠けで古い画素を残す場合は保持する。[単体試験](../tests/scaled.c) では分割描画と一括描画、上下左右の反転、2048 画素の走査線、転送数、描画対象外の領域を照合する。
+
+### 絵工房のファイル形式と送信
+
+2026-12-27、Windows 11 26H2 の Win32 デスクトップ向け。[CreateDIBSection](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection) で上から下へ並ぶ 32 bpp の画像を 2 枚作り、直接アクセスの前に GdiFlush を呼ぶ。保存時には [BITMAPFILEHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapfileheader) と [BITMAPINFOHEADER](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapinfoheader) を合わせた 54 バイトのヘッダーに、下から上へ並ぶ BGR の 48 バイトを 12 行続ける。色は 24 ビットで、背景を透過するのは画面上の見本だけ。[WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) も同じ 630 バイトを渡す。受信側は送信元の HWND、種別、長さとヘッダーを確認し、同期呼び出しが戻るまでに自分の受信欄へ複写する。編集欄への反映と保存は別操作とした。保存ファイル形式をこの自作仕様に固定し、検査のため 631 バイトまで読む。

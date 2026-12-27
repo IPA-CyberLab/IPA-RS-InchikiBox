@@ -307,3 +307,25 @@ build/seat --workspace web "$dir" 8841
 自動試験は `tools/host && tools/unit && tests/dispatch-files && tests/folio-ui dispatch` で実行します。双方が受信した画面は `build/folio-check/dispatch-reply.ppm` にあります。
 
 `tools/host && tools/unit && tests/dispatch-tenants` では 2 セッションで同名の 2 店舗を開きます。[別の配送先と接続情報を取り違えないかの検査](results.md#配送先を別セッションで同時に選択) と [Kubernetes 用の生成手順](deploy.md#注文票とことづて) があります。
+
+## 絵工房で小さな BMP を作る
+
+[東京店の x64 と大阪店の ARM64](../tests/stamp) を一緒に起動する。空の専用ディレクトリを作り、最初の端末で次を実行する。呼び出し元の端末に表示される認証情報は共有しない。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+echo "$dir"
+build/inchiki --create-state "$dir/atelier.ibs"
+build/seat --workspace --interactive serve "$dir" build/inchiki \
+  tests/stamp/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/atelier.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 東京店の色見本で黄色を選び、左上のマスをいくつか塗る。左端のクリーム色は仕上がり表示では透明になる。押したまま移動すると、受け取った各点が塗られる。速いドラッグで移動イベントがまとまると間のマスが抜けることがある。連続した線を補間する機能はない。
+2. 「戻す」または Ctrl+Z で直前の操作を 1 回取り消す。「保存」または Ctrl+S で店名ごとの `絵.bmp` を保存する。保存時は編集枠やプレビューの背景は入らない。
+3. 「送信」で大阪店に届ける。大阪店はプレビューを確認してから「取り込む」を押す。色を加え、保存して送信すると東京店にも届く。受信しただけでは編集内容は変わらない。
+4. ブラウザーを閉じ、同じセッションに再接続する。Esc で両ウィンドウを閉じてから Web の中継を終了し、`wait "$relay"` で終了状態を確認する。もう一度、同じ `dir` を使って上の `serve`、`relay=$!`、`web` の 3 行を実行する。両店で個別の保存内容が戻り、受信箱と取り消し履歴は空になる。
+
+`tools/unit && tests/stamp-files && tests/folio-ui stamp` で再現する。各店のファイルをそのまま Windows の別アプリで開く試験や、任意の BMP の持ち込みには対応していない。

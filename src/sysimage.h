@@ -1,11 +1,11 @@
 // The image is an original PE view of our own service table, exposed only
 // as guest memory. There is no host code pointer or native executable page.
 static const char *const module_names[SystemLimit] = {
-    [Kernel32] = "kernel32.dll",  [User32] = "user32.dll",
-    [Gdi32] = "gdi32.dll",        [Imm32] = "imm32.dll",
-    [Advapi32] = "advapi32.dll",  [Ntdll] = "ntdll.dll",
-    [NtKernel] = "ntoskrnl.exe",  [Synch2] = "api-ms-win-core-synch-l1-2-0.dll",
-    [FileVersion] = "version.dll"};
+    [Kernel32] = "kernel32.dll",   [User32] = "user32.dll",
+    [Gdi32] = "gdi32.dll",         [Imm32] = "imm32.dll",
+    [Advapi32] = "advapi32.dll",   [Ntdll] = "ntdll.dll",
+    [NtKernel] = "ntoskrnl.exe",   [Synch2] = "api-ms-win-core-synch-l1-2-0.dll",
+    [FileVersion] = "version.dll", [Msimg32] = "msimg32.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))

@@ -1,5 +1,7 @@
 #include "gdiobjects.h"
 #include "dibdraw.h"
+#include "scale.h"
+#include "gradient.h"
 static u64 graphics_api(unsigned id, const u64 *a) {
     retire_contexts();
     // A drawing operation may modify DIB bytes without going through
@@ -52,6 +54,10 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return remove_gdi(a[0]);
     }
     if (!dc) {
+        if (id == ApiGetStretchBltMode)
+            return 0;
+        if (id == ApiGetBrushOrgEx)
+            return error(87);
         if (id == ApiGetPixel || id == ApiSetPixel || id == ApiGetTextColor ||
             id == ApiGetBkColor || id == ApiSetTextColor || id == ApiSetBkColor)
             return 0xffffffffu;
@@ -110,6 +116,38 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         return brush_area(dc, x, y, (int)decode(p + 8, 4) - x, (int)decode(p + 12, 4) - y,
                           brush_by_id(a[2]));
     }
+    case ApiGetStretchBltMode:
+        return dc->stretch;
+    case ApiSetStretchBltMode: {
+        unsigned old = dc->stretch;
+        dc->stretch = (u32)a[1];
+        return old;
+    }
+    case ApiGetBrushOrgEx:
+    case ApiSetBrushOrgEx: {
+        int setting = id == ApiSetBrushOrgEx;
+        u64 p = a[setting ? 3 : 1];
+        if (p) {
+            u8 *point = access_at(p, 8, W);
+            encode(point, 4, dc->brush_x);
+            encode(point + 4, 4, dc->brush_y);
+        } else if (!setting)
+            return error(87);
+        if (setting) {
+            dc->brush_x = a[1];
+            dc->brush_y = a[2];
+        }
+        return 1;
+    }
+    case ApiGdiGradientFill:
+    case ApiGradientFill:
+        return draw_gradient(dc, a);
+    case ApiStretchBlt:
+    case ApiAlphaBlend:
+    case ApiGdiAlphaBlend:
+    case ApiTransparentBlt:
+    case ApiGdiTransparentBlt:
+        return scaled_transfer(id, dc, a);
     case ApiPatBlt:
     case ApiBitBlt:
         return transfer_dc(dc, a, id == ApiPatBlt);

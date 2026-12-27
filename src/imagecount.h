@@ -11,5 +11,6 @@ enum {
     NtKernel,
     Synch2,
     FileVersion,
+    Msimg32,
     SystemLimit
 };

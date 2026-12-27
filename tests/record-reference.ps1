@@ -114,12 +114,6 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $gtProbes) { continue }
-                if ($Opt -in $gnProbes) { continue }
-                if ($Opt -in $gzProbes) { continue }
-                if ($Opt -in $gyProbes) { continue }
-                if ($Opt -in $ghProbes) { continue }
-                if ($Opt -in $gdProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on

@@ -106,7 +106,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52069078437 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52071463897 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -308,6 +308,8 @@ tests/process-libs
 
 `tools/host && tests/bitmaps` で両 ISA の自作 PE を実行します。Windows 補助機の [64 項目の記録](tests/raster/observed.txt) と、メモリ DC の選択、DIB の上下方向、重なる領域のコピー、画素の論理演算、削除の結果を照合します。PE の生成元は [tests/raster](tests/raster) と `tools/raster-probe` です。[範囲と制約](docs/design.md#画面外のビットマップ) も参照してください。
 
+`tools/host && tools/unit && tests/native-entrypoints` は拡大縮小、透明色、アルファ合成、グラデーションを含む [自作 PE の 120 組](docs/results.md#画像の転送と補間) も比較します。Windows 補助機の記録と 115 組で一致し、HALFTONE の 5 組では各 1 画素の差を記録しています。
+
 ### Kubernetes で同じデスクトップを試す
 
 [Pod の起動、操作と保存先の再利用](docs/deploy.md#同じ-pod-で-2-種類の-pe-を操作する)を参照。`tools/desktop-plan` は 2 本の PE を共通の ConfigMap として用意し、専用のセッション用に Pod 定義を出力する。実クラスタでの検証と利用者認証は未実施。管理者による自作 PE の試験に限る。
@@ -375,6 +377,8 @@ tests/process-libs
 `tools/profile --tray` は、インストール済みの仕分け箱で同じ文書を 16 往復させます。1 セッションと 2 セッションの起動、接続待機、操作、切断待機、再接続を別々に記録します。事前に `tools/host && tools/unit` を実行してください。[ハンドルの寿命](docs/design.md#閉じたハンドルと開いたままのオブジェクト) も反復して検査します。
 
 [配送手配](docs/remote.md#配送手配で一覧から選ぶ) では COMBOBOX の 4 項目を選び、日本語の配送票を相互に送れます。`tools/host && tools/unit && tests/native-entrypoints && tests/dispatch-files && tests/folio-ui dispatch` で、標準コントロール、別 CPU 版での再読込、一覧表示中の再接続と再起動を確認します。[実装範囲](docs/design.md#選択式コンボボックスと一時表示) と [比較結果](docs/results.md#配送手配と選択式コンボボックス)。
+
+[絵工房](docs/remote.md#絵工房で小さな-bmp-を作る) は、左右のウィンドウで 16 × 12 画素の絵を描き、送受信して BMP に保存する自作アプリです。`tools/host && tools/unit && tests/stamp-files && tests/folio-ui stamp && tests/stamp-tenants` で [別 CPU 版での再読込と同時利用](docs/results.md#絵工房) を試せます。
 
 ### 画像処理と整数 SIMD
 

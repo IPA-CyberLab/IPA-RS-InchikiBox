@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+suite=stamp
+first=ochre
+second=cobalt
+first_visit() {
+    local a=195 b=664
+    if [[ $1 == cobalt ]]; then a=291; b=755; fi
+    stamp_click "$a" 299 color
+    stamp_click 92 92 sun
+    barrier P
+    deny_other
+    control 0 S
+    expect_frame saved
+    stamp_click 268 334 sent
+    postcard_disconnect
+    expect_frame reconnect
+    barrier D
+    stamp_click 909 334 imported
+    stamp_click "$b" 299 other
+    stamp_click 564 92 corner
+    stamp_click 670 334 stored
+    stamp_click 769 334 reply
+    barrier S
+}
+second_visit() {
+    barrier R
+    deny_other
+    resume_stamps
+    barrier F
+}
+source tests/two-seats.sh
+echo 'Two simultaneous bitmap sessions passed (4 BMPs, 2 palettes, 2 peer denials each, restart with reversed launch order)'

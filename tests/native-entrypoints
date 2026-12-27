@@ -2,6 +2,26 @@
 set -euo pipefail
 export LC_ALL=C
 tools/preflight build/inchiki
+report_rgb_difference() {
+    local -a reference actual
+    local idx value channel delta count=0
+    read -r -a reference <"tests/$1/observed.txt"
+    read -r -a actual <<<"$3"
+    [[ ${#reference[@]} == 96 && ${#actual[@]} == 96 ]]
+    for idx in "${!reference[@]}"; do
+        value=${reference[idx]}
+        if [[ $value == "${actual[idx]}" ]]; then continue; fi
+        (( idx < reference[95] && value <= 0xffffff && actual[idx] <= 0xffffff ))
+        for channel in 0 8 16; do
+            delta=$(( ((value >> channel) & 255) - ((actual[idx] >> channel) & 255) ))
+            (( delta >= -1 && delta <= 1 ))
+        done
+        printf 'Known HALFTONE difference %s %s index=%d Windows=%06x Linux=%06x\n' \
+            "$1" "$2" "$idx" "$value" "${actual[idx]}"
+        count=$((count+1))
+    done
+    [[ $count == 1 ]]
+}
 observe() {
     local suite=$1 count=$2 raw guest fields expected
     local -a options=()
@@ -17,6 +37,14 @@ observe() {
         # LCID 0x1000 resolved to the current locale on the auxiliary OS.
         if [[ $suite == lcnames ]]; then expected=japanese; fi
         if [[ $suite == handlelife || $suite == keylife ]]; then expected=expected; fi
+        # One different RGB triplet per image. Keep both exact records
+        # under review. A change to either side requires a new comparison.
+        case $suite in
+            gha49|ghb411|ghbboard|ghc313|ghc517)
+                expected=expected
+                report_rgb_difference "$suite" "$guest" "$fields"
+                ;;
+        esac
         if [[ $suite == platform ]]; then expected=$guest; fi
         if [[ $suite == renamewin ]]; then expected=strict; fi
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
@@ -99,6 +127,24 @@ for name in editclip editcut editpaste editpastekey editsecret editclimit editcl
     observe "$name" 96
 done
 for name in cbmeta cbstyle cbbase cbtext cblabel cbdata cbselect cbinsert cbdelete cbclear cbsearch cbsort cberrors cbsize cbview cbstorage cbheight cbextended cbkeys cbchars cbfocus cbnotify cbshow cbnav cbreturn cbescape cbwheel cbreenter cbmouse cbwidth; do
+    observe "$name" 96
+done
+for name in gdiscale gdiorigin gdilarge gdisqueeze gdifold gdimirror gdicrop gdiinplace gdirop gdihalf gdizero gditrans gditmask gditrans24 gdialpha gdipixel gdifade gdiarea gdiblend24 gdibadblend gdiacolor gdigrad gditriangle gdigclip; do
+    observe "$name" 96
+done
+for name in gdihaxis gdihwider gdihnarrow gdihlevels gdihup gdihdown gdihmid gdihthin gdihred gdihbasis gdihcross gdihone gdihsmall gdihplain gdihexact gdihstep gdih24 gdihshift gdihflip gdihedge; do
+    observe "$name" 96
+done
+for name in ghcolumn ghrow ghlevel ghpair ghfaint ghsingle ghtwice ghcombo ghwide ghmixed ghmirror ghscale ghline ghpale ghslope ghsolid ghblank ghfull ghsplit ghpartial; do
+    observe "$name" 96
+done
+for name in gha23 gha34 gha56 gha68 gha78 gha810 gha710 gha47 gha49 gha36 gha69 gha58 ghshiftx ghshifty ghwhite ghleft ghtop ghright ghcorner ghaxis; do
+    observe "$name" 96
+done
+for name in ghb412 ghb411 ghb410 ghb37 ghb59 ghb89 ghb79 ghb46 ghb38 ghb413 ghbend ghbhalf ghbsource ghbbox ghbsame ghbmain ghbanti ghblow ghbboard ghbvalue; do
+    observe "$name" 96
+done
+for name in ghc313 ghc416 ghc517 ghc518 ghcnear ghcabove ghcfar ghcside ghcring ghcother ghcblue ghcgreen ghcedge ghcleft ghcupper ghclower; do
     observe "$name" 96
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do

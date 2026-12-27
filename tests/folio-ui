@@ -26,12 +26,13 @@ checks=tests/folio/frames.sha256
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == tray || $mode == dispatch ]]; then
+elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == tray || $mode == dispatch || $mode == stamp ]]; then
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
     (cd "$program" && sha256sum -c SHA256SUMS)
     source tests/panels/exercise.sh
+    if [[ $mode == stamp ]]; then source tests/stamp/exercise.sh; fi
     if [[ $mode == dispatch ]]; then source tests/dispatch/exercise.sh; fi
     if [[ $mode == tray ]]; then source tests/tray/exercise.sh; fi
     if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
@@ -116,6 +117,18 @@ for left in x86_64 aarch64; do
         stop
         inspect_tray Archive
         echo "tray installed=$tray_installed $left + $right passed (two DLLs, lists, drag, IPC, move, reconnect, reopen)"
+        continue
+    fi
+    if [[ $mode == stamp ]]; then
+        edit_stamps
+        stop
+        build/dirunit Stamps "$volume"
+        start
+        expect_frame restart
+        resume_stamps
+        stop
+        build/dirunit Stamps "$volume"
+        echo "stamp $left + $right passed (paint, undo, transparent preview, send, import, reconnect, reopen)"
         continue
     fi
     if [[ $mode == dispatch ]]; then

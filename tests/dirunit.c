@@ -328,6 +328,7 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
     for (unsigned i = 0; i < bytes; i++)
         CHECK(f->bytes[i] == ((const u8 *)expected)[i]);
 }
+#include "stamp/verify.h"
 static void verify_notes(const char *path, unsigned round) {
     static const u16 draft[] = u"\ufeff東京の予定\r\n後三時";
     static const u16 first[] = u"\ufeff東京の予定\r\n後三時に出発日本。";
@@ -489,6 +490,13 @@ void boot(long *args) {
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "Bitmap"))
+        verify_stamps((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "Cobalt"))
+        verify_stamps((const char *)args[3], 2);
+    else if (args[0] == 3 && (argument((const char *)args[2], "Stamps") ||
+                              argument((const char *)args[2], "Ochre")))
+        verify_stamps((const char *)args[3], 1);
     else if (args[0] == 3 && argument((const char *)args[2], "Seaside"))
         verify_notes((const char *)args[3], 16);
     else if (args[0] == 3 && argument((const char *)args[2], "Hillside"))

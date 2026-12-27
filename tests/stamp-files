@@ -1,0 +1,20 @@
+#!/bin/bash
+# Write once via the bitmap editor, reopen in a new process
+# and verify the persisted BGR pixels outside both interpreters.
+set -euo pipefail
+tools/preflight build/inchiki build/dirunit
+(cd tests/stamp && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        volume=$dir/$writer-$reader
+        build/inchiki --create-state "$volume"
+        timeout 8 build/inchiki --state "$volume" --args --check "tests/stamp/$writer.exe"
+        build/dirunit Bitmap "$volume"
+        timeout 8 build/inchiki --state "$volume" --args --reopen "tests/stamp/$reader.exe"
+        build/dirunit Bitmap "$volume"
+        echo "stamp $writer -> $reader 630-byte BMP verified"
+        unlink "$volume"
+    done
+done
+rmdir "$dir"

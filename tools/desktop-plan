@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|dispatch|tray] | package|tray-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|dispatch|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|dispatch|stamp|tray] | package|tray-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|dispatch|stamp|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -53,10 +53,10 @@ CLAIM
 fi
 program=folio
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in panels|choices|postcard|form|dispatch|tray) program=$2 ;; *) usage ;; esac
+    case "$2" in panels|choices|postcard|form|dispatch|stamp|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
-        panels|choices|postcard|form|dispatch) program=$5 ;;
+        panels|choices|postcard|form|dispatch|stamp) program=$5 ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
     esac
 fi

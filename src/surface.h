@@ -12,7 +12,8 @@ enum {
 };
 typedef struct {
     u64 id, clip;
-    u32 foreground, background, mode;
+    u32 foreground, background, mode, stretch;
+    int brush_x, brush_y;
     u64 brush;
     Surface *bitmap;
     unsigned owner, screen, width, height, restricted;
@@ -50,6 +51,7 @@ static void init_dc(ContextDC *dc, unsigned w, unsigned h) {
                       .clip = full_clip(w, h),
                       .background = 0xffffff,
                       .mode = 2,
+                      .stretch = 1,
                       .brush = WhiteBrush};
 }
 static const ColorBrush *brush_by_id(u64 id) {
@@ -65,6 +67,27 @@ static Surface *surface_by_id(u64 id) {
         if (bitmaps[i].id == id)
             return bitmaps + i;
     return 0;
+}
+// Find an unused byte range at or beyond *base. Guest-visible bitmaps
+// start on pages. Short-lived transfers use private gaps in this same
+// pool, without allocating a guest handle or expanding the mapping.
+static int pixel_range(unsigned *base, unsigned length) {
+    unsigned offset = *base;
+    for (;;) {
+        if (length > PixelBytes || offset > PixelBytes - length)
+            return 0;
+        unsigned end = offset;
+        for (unsigned i = 0; i < BitmapCount; i++) {
+            const Surface *b = bitmaps + i;
+            if (b->id && b->offset < offset + length && b->offset + b->committed > end)
+                end = b->offset + b->committed;
+        }
+        if (end == offset) {
+            *base = offset;
+            return 1;
+        }
+        offset = end;
+    }
 }
 // First-fit over a fixed page budget. Host offsets and guest address
 // slots are independent. A reused allocation is always cleared in full.
@@ -84,19 +107,8 @@ static Surface *allocate_bitmap(unsigned w, unsigned h, unsigned bits, int dib, 
         }
     if (slot == BitmapCount)
         return 0;
-    for (;;) {
-        if (offset > PixelBytes - length)
-            return 0;
-        unsigned end = offset;
-        for (unsigned i = 0; i < BitmapCount; i++) {
-            const Surface *b = bitmaps + i;
-            if (b->id && b->offset < offset + length && b->offset + b->committed > end)
-                end = b->offset + b->committed;
-        }
-        if (end == offset)
-            break;
-        offset = end;
-    }
+    if (!pixel_range(&offset, length))
+        return 0;
     memset(pixel_pool + offset, 0, length);
     Surface *b = bitmaps + slot;
     *b = (Surface){.id = gdi_id(ObjBitmap),

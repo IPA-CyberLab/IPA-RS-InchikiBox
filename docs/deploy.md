@@ -4,7 +4,7 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
-4d211d3 では手元と両 CI の `index.json` の SHA-256 が `1b326c641323ab9df6a144f4989d1dcfda29bbf53346421e9ea0a348841ff4b3` で一致した。試験版は `a507c5dddfea6df9bd36ee07bcb5baf32aa777b01412e19fa64c6f15bcc8e72a` だった。
+38f823c では手元と両 CI の `index.json` の SHA-256 が `ff9b896d8af6c9a96783c00482c5cce9b27a2ef66a6e10b237248487893e5264` で一致した。試験版は `b2b4f0b777ec08575bc6ce6b933b3bef95f4499f4536b118a30006e081fd4919` だった。
 
 ## 専用の試験用イメージ
 
@@ -130,9 +130,9 @@ Pod 作成後は [遠隔操作手順](remote.md#2-本のパイプで離れた表
 
 `tools/desktop-plan fixtures choices` と `tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" ephemeral choices` を組み合わせる。[共通 PE](../tests/choices/SHA256SUMS) の入った変更不可の ConfigMap を使い、両 CPU とも同じファイルで起動する。前述の作成手順中の `panels` をすべて `choices` に変更し、照合先を `tests/choices` とする。`new` と `resume` でも同じ指定が可能。試験用インストーラーはこの組に対応していない。[操作例](remote.md#文節ごとに変換候補を選ぶ) と同じく管理端末は `--workspace` で接続する。実クラスタは未検証。
 
-### 注文票とことづて
+### 注文票、ことづて、配送手配と絵工房
 
-2026-12-27、上記と同じ Kubernetes v1.38 core/v1 と [変更不可の ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/#immutable-configmaps) を使用。`APP=form` が注文票、`APP=postcard` がことづて、`APP=dispatch` が [配送手配](remote.md#配送手配で一覧から選ぶ)。いずれも両 ISA の PE を同じ ConfigMap で渡す。各セッションに一意な `SESSION` と専用の保存先を割り当て、`--workspace` で接続する。
+2026-12-27、上記と同じ Kubernetes v1.38 core/v1 と [変更不可の ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/#immutable-configmaps) を使用。`APP=form` が注文票、`APP=postcard` がことづて、`APP=dispatch` が [配送手配](remote.md#配送手配で一覧から選ぶ)、`APP=stamp` が [絵工房](remote.md#絵工房で小さな-bmp-を作る)。いずれも両 ISA の PE を同じ ConfigMap で渡す。各セッションに一意な `SESSION` と専用の保存先を割り当て、`--workspace` で接続する。
 
 ```bash
 APP=form
@@ -140,7 +140,7 @@ tools/desktop-plan fixtures "$APP" >"build/$APP-config.yaml"
 tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" ephemeral "$APP" >"build/$APP-pod.yaml"
 ```
 
-[ローカル試験](../tests/pod-desktop) では 3 アプリ × 3 通りの CPU 指定 × 3 通りの保存指定で、従来の Pod と同じ隔離設定を照合する。ConfigMap から復元したファイルを原本と比較し、ことづてで日本語の変換と確定、[注文票](results.md#注文票を別セッションで同時使用) と [配送手配](results.md#配送先を別セッションで同時に選択) で各 2 セッションの同時試験を行った。保存後の再開には `ephemeral` の位置に、新規の専用 PVC と `new`、次回は同じセッションの PVC と `resume` を指定する。クラスタへの投入は未実施。
+[ローカル試験](../tests/pod-desktop) では 4 アプリ × 3 通りの CPU 指定 × 3 通りの保存指定で、従来の Pod と同じ隔離設定を照合する。ConfigMap から復元したファイルを原本と比較し、ことづてで日本語の変換と確定、[注文票](results.md#注文票を別セッションで同時使用)、[配送手配](results.md#配送先を別セッションで同時に選択)、[絵工房](results.md#絵工房) で各 2 セッションの同時試験を行った。保存後の再開には `ephemeral` の位置に、新規の専用 PVC と `new`、次回は同じセッションの PVC と `resume` を指定する。クラスタへの投入は未実施。
 
 ### DLL と仕分け箱を同じボリュームで使う
 

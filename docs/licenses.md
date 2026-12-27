@@ -205,6 +205,8 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 
 同日、HALFTONE の画素位置・色・縮小率・境界の比較用に [単一列の色を変える処理](../tests/gdihaxis/pattern.h) 等 20 組 40 本を追加した。上記と同じ自作宣言とツールチェーンを使い、両 ISA の全 import を KERNEL32・GDI32 の自作 DEF と照合した。すべて自作 MIT で、配布範囲も上記と同じ。
 
+2026-12-27。[描画キュー](../src/drawbatch.h)、[作業範囲](../src/rasterarea.h)、[拡大縮小と合成](../src/scale.h)、[メッシュ](../src/gradient.h)、[単体試験](../tests/scaled.c) は既存の自作コードの分割と独自実装で MIT。本体は両 CPU のサーバー側 ELF に静的に含める。MSIMG32 は自作の転送先を列挙する論理モジュール。外部 DLL や素材は配布しない。単体試験は検査用の Linux ELF のみに含める。
+
 2026-12-27。縦横の各方向の色の寄与と、24 bpp・32 bpp で同じ図柄を描く場合の [自作試験](../tests/ghcolumn/probe.h) 20 組 40 本。入力の DIB も読み直して変更がないかを調べる。上記と同じ LLVM 18.1.3、CRT なし。KERNEL32・GDI32 の関数名と自作 DEF を両 ISA で照合。追加の配布物はこの MIT の検査用 PE と自作ソースだけで、本体と OCI の依存関係に変更はない。
 
 ### 絵工房
@@ -216,3 +218,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。高倍率、境界、斜線と格子を [位置と前景色を変えて比較](../tests/ghbmain/pattern.h) する自作 PE 20 組 40 本。既存の LLVM 18.1.3 と自作宣言で CRT なし。KERNEL32・GDI32 のみを参照することを全 PE で自作 DEF と照合した。素材追加なし、検査用ソースと PE は自作 MIT。
 
 2026-12-27。[市松模様の隣接色・境界と倍率](../tests/ghcnear/cells.h) を変更する自作試験 16 組 32 本。従来と同じ LLVM 18.1.3、自作 MIT の C と DEF。両 ISA のインポート名を自作定義と照合し、KERNEL32・GDI32 の範囲で CRT なし。追加の外部素材なし。
+
+2026-12-27。[HALFTONE](../src/halftone.h)、[交互に現れる 2 色の判定](../src/descreen.h)、[異なる方向の拡大縮小](../src/mixedscale.h)、[描画の単体試験](../tests/scaled.c) は公開 API と自作画像の観測から自作した MIT の C。数学ライブラリや外部の画像処理コードは使わない。`observed.txt` は自作 PE で採取した色、状態、戻り値等の数値、`expected.txt` は手元の同じ検査項目。絵工房の [セッション試験](../tests/stamp-tenants)、[ファイル検査](../tests/stamp/verify.h)、画面のハッシュ値と操作手順は自作。ホスト側の試験専用で、配布用 OCI に含めない。既存のフォントと実行環境の条件に変更なし。
