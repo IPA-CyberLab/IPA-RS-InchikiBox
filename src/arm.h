@@ -112,7 +112,25 @@ static void step_arm(void) {
         if (neon(op, d, n, m))
             return;
     }
-    if ((op & 0x7c000000) == 0x14000000) {
+    if ((op & 0x7fffe000u) == 0x5ac00000) {
+        unsigned kind = (op >> 10) & 7;
+        if (!kind)
+            result = w == 8 ? __builtin_bitreverse64(a) : __builtin_bitreverse32((u32)a);
+        else if (kind == 1) {
+            const u64 low = 0x00ff00ff00ff00fful;
+            result = ((a & low) << 8) | ((a >> 8) & low);
+        } else if (kind == 2)
+            result = __builtin_bswap32((u32)a) | ((u64)__builtin_bswap32(a >> 32) << 32);
+        else if (kind == 3 && w == 8)
+            result = __builtin_bswap64(a);
+        else if (kind == 4)
+            result = leading_zeros(a, w);
+        else if (kind == 5) {
+            // CLS excludes the sign bit itself.
+            result = leading_zeros(a & (1ul << (8 * w - 1)) ? ~a : a, w) - 1;
+        } else
+            fail("unsupported A64 one-source instruction", op);
+    } else if ((op & 0x7c000000) == 0x14000000) {
         if (op >> 31)
             reg[30] = pc;
         pc = here + sext(op, 26) * 4;

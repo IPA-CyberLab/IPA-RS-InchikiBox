@@ -93,6 +93,24 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned q = (op >> 30) & 1, bytes = q ? 16 : 8;
     if (neon_lane(op, d, n, m, bytes))
         return 1;
+    if ((op & 0xbffffc00u) == 0x0e205800u) { // CNT
+        for (unsigned i = 0; i < 16; i++)
+            vectors[d][i] = i < bytes ? __builtin_popcount(vectors[n][i]) : 0;
+        return 1;
+    }
+    if ((op & 0x9f3ffc00u) == 0x0e303800u) { // SADDLV, UADDLV
+        unsigned width = 1u << ((op >> 22) & 3);
+        if (width == 8 || (width == 4 && !q))
+            fail("reserved SIMD widening reduction width", op);
+        u64 result = 0;
+        for (unsigned i = 0; i < bytes; i += width) {
+            u64 x = decode(vectors[n] + i, width);
+            result += op & (1u << 29) ? x : sext(x, 8 * width);
+        }
+        encode(vectors[d], 8, result & mask(2 * width));
+        encode(vectors[d] + 8, 8, 0);
+        return 1;
+    }
     if ((op & 0x9f20cc00u) == 0x0e200000u) {
         neon_widen(op, d, n, m);
         return 1;

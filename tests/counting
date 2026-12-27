@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/countbits && sha256sum -c --quiet SHA256SUMS)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mapfile -t vector <tests/countbits/vectors.txt
+[[ ${#vector[@]} == 2 && ${vector[0]} =~ ^[0-9a-f]{256}$ && ${vector[1]} =~ ^[0-9a-f]{1024}$ ]]
+for run in {0..8}; do
+    if ((run)); then
+        head -c128 /dev/urandom >"$tmp/input"
+    else
+        printf '%b' "$(sed -n '1s/../\\x&/gp' tests/countbits/vectors.txt)" >"$tmp/input"
+    fi
+    expected=$(od -An -v -tu1 "$tmp/input" | awk -f tests/countbits/expected.awk)
+    if ((!run)); then [[ $expected == "${vector[1]}" ]]; fi
+    for guest in x86_64 aarch64; do
+        timeout 6 build/inchiki "tests/countbits/$guest.exe" <"$tmp/input" >"$tmp/output"
+        actual=$(od -An -v -tx1 "$tmp/output" | tr -d ' \n')
+        if [[ $actual != "$expected" ]]; then
+            echo "$guest countbits mismatch run $run" >&2
+            od -An -v -tx1 "$tmp/input" >&2
+            echo "expected=$expected received=$actual" >&2
+            exit 1
+        fi
+    done
+done
+echo 'Bit counts and reversed bits and bytes passed for 144 inputs per ISA'

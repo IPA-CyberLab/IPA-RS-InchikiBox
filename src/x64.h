@@ -233,6 +233,39 @@ static void x64_cmpxchg_pair(Operand dst, unsigned ext, unsigned width) {
         setreg(2, width, high);
     }
 }
+static void x64_scan(unsigned opcode, unsigned rex, unsigned width, int count) {
+    unsigned byte = FETCH(1), target = ((byte >> 3) & 7) + 2 * (rex & 4);
+    Operand source = {0};
+    modrm(byte, rex, &source);
+    if (pending_trap)
+        return;
+    u64 x;
+    if (source.memory) {
+        const u8 *p = cpu_access(source.addr + (source.rip ? pc : 0), width, R);
+        if (!p)
+            return;
+        x = decode(p, width);
+    } else
+        x = getreg(source.id, width);
+    unsigned result;
+    if (opcode == 0xb8) { // POPCNT
+        result = __builtin_popcountll(x);
+        zero = !x;
+        carry = negative = overflow = parity = 0;
+    } else if (count) { // TZCNT, LZCNT
+        result = opcode == 0xbd ? leading_zeros(x, width)
+                 : x            ? (unsigned)__builtin_ctzll(x)
+                                : 8 * width;
+        carry = !x;
+        zero = !result;
+    } else { // BSF, BSR
+        zero = !x;
+        if (!x)
+            return; // destination undefined, retain its previous contents
+        result = opcode == 0xbd ? 63 - __builtin_clzll(x) : __builtin_ctzll(x);
+    }
+    setreg(target, width, result);
+}
 static void step_x64(void) {
     unsigned op = FETCH(1), rex = 0;
     if (op == 0xcc) {
@@ -248,6 +281,10 @@ static void step_x64(void) {
     int word = op == 0x66;
     if (word)
         op = FETCH(1);
+    if (word && !locked && !gs && !rep && !repne && op == 0xf3) {
+        rep = 1;
+        op = FETCH(1);
+    }
     if (word && !gs && !locked && !rep && !repne && op == 0xf0) {
         locked = 1; // 66 F0 and F0 66 are both used for word operations.
         op = FETCH(1);
@@ -296,13 +333,19 @@ static void step_x64(void) {
         }
         return;
     }
-    if ((rep || repne) && (op != 0x0f || word || gs))
+    if ((rep || repne) && (op != 0x0f || (word && repne) || gs))
         fail("unsupported x64 REP opcode", op);
     if (!gs && (word || rep || repne) && op == 0x0f) {
         unsigned second = FETCH(1);
         int exchange = second == 0xb1 || second == 0xc1;
         if (locked && !bit_string(0x100 + second) && !exchange)
             fail("unsupported x64 LOCK extension", second);
+        if (!repne && ((second == 0xb8 && rep) || second == 0xbc || second == 0xbd)) {
+            x64_scan(second, rex, word && !(rex & 8) ? 2 : w, rep);
+            return;
+        }
+        if (word && rep)
+            fail("unsupported x64 word REP extension", second);
         if (word && second == 0x1f) {
             x64_nop(rex);
             return;
@@ -390,6 +433,15 @@ static void step_x64(void) {
         op = 256 + FETCH(1);
     if (locked && op >= 256 && op != 0x1c7 && !x64_exchange(op) && !bit_string(op))
         fail("unsupported x64 LOCK extension", op);
+    if (op == 0x1bc || op == 0x1bd) {
+        x64_scan(op - 256, rex, w, 0);
+        return;
+    }
+    if ((op & ~7u) == 0x1c8) {
+        unsigned r = (op & 7) + 8 * (rex & 1);
+        reg[r] = w == 8 ? __builtin_bswap64(reg[r]) : __builtin_bswap32((u32)reg[r]);
+        return;
+    }
     if (op == 0x11f) {
         x64_nop(rex);
         return;

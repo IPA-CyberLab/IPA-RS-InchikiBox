@@ -147,3 +147,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [注文票](../tests/form) は C、構造体・関数宣言、リンク用の関数名、図形描画、試験テキストを自作した MIT の試験用アプリ。[生成手順](../tools/form-probe) は前述の Ubuntu LLVM 18.1.3、同じ 4 モジュールの名前だけを使用。CRT や OS 由来のコード、アイコンや画像は PE に含めない。画像比較には既存の IB16 を使い、リポジトリには画面の SHA-256 を記録する。
 
 [在庫数と親子プロセス](../tests/stock) は MIT の自作 C、関数宣言、インポート用の名前を [Ubuntu LLVM 18.1.3 で生成](../tools/stock-probe) した。x64 と ARM64 各 1 本の EXE と DLL がリポジトリの試験専用。`llvm-readobj --coff-imports --coff-exports` で EXE の参照が KERNEL32 と自作 IBStock に限られ、DLL には外部インポートがないことを両 ISA で確認。CRT、SDK、Windows 配布ファイルは含まない。本体の OCI に同梱しない。Linux v6.8 から参照したのは公開システムコールの番号と意味で、ヘッダーやコードの取り込みはない。
+
+[ビット数と並び替え](../tests/countbits) は自作 C、既存の自作 KERNEL32 関数名、検査用の自作 awk とテキスト。MIT、試験専用、[生成](../tools/count-probe) は Ubuntu LLVM 18.1.3 で 2 PE 各 1 回。`llvm-readobj` と `llvm-objdump` でビット演算が命令列に展開され、外部参照は標準入出力と終了の 4 API だけであることを確認。組み込み関数のライブラリ、CRT、外部ヘッダーの取り込みはない。

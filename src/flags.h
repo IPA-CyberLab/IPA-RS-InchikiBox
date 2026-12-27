@@ -2,6 +2,12 @@ static int zero, carry, negative, overflow, parity;
 static u64 mask(unsigned bytes) {
     return ~0ul >> (64 - 8 * bytes);
 }
+// C's count-leading-zeros builtin is undefined at zero. Both guest
+// architectures specify the operand width in that case.
+static unsigned leading_zeros(u64 value, unsigned bytes) {
+    value &= mask(bytes);
+    return value ? __builtin_clzll(value) - (64 - 8 * bytes) : 8 * bytes;
+}
 // CF means borrow on x86, C means no borrow on ARM.
 static u64 arithmetic(u64 a, u64 b, unsigned bytes, int sub, int set) {
     u64 m = mask(bytes), sign = (m >> 1) + 1;

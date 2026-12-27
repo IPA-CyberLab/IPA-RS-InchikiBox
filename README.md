@@ -292,6 +292,8 @@ tests/process-libs
 
 ### 数値演算とプロセス環境の試験
 
+`tests/counting` は [両 ISA のビット操作](docs/design.md#ビット位置個数と並び替え) を固定値とビルド後の乱数で検査します。
+
 `tools/host` の後に `tests/reals` を実行すると、スカラー・ベクトル演算、スレッドと例外による丸め設定の変化を Windows の両 ISA の補助観測値と比較します。`tests/varmatrix` は x64 と ARM64 の親子を全 4 組で起動し、環境変数の継承、UTF-16 と ANSI の明示指定を検査します。Linux 側の環境変数はゲストに渡しません。
 
 ### 日本語のフォルダーと保存形式

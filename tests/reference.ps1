@@ -20,7 +20,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
     throw 'Windows Firewall must be enabled'
 }
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'records','stock'
+$testOrder += 'records','stock','countbits'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -36,6 +36,10 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
+    if ($opt -eq 'countbits') {
+        $folder = 'tests/countbits'
+        $name = "$guest.exe"
+    }
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -125,7 +129,17 @@ foreach ($opt in $testOrder) {
             Write-Host "$guest package $hash passed"
             continue
         }
-        if ($opt -eq 'bulk') {
+        if ($opt -in 'bulk','countbits') {
+            if ($opt -eq 'countbits') {
+                $vectors = Get-Content "$folder/vectors.txt"
+                $bytes = [Convert]::FromHexString($vectors[0])
+                $answer = [Convert]::FromHexString($vectors[1])
+                if ($bytes.Length -ne 128 -or $answer.Length -ne 512) { throw 'countbits vectors' }
+            } else {
+                $bytes = [byte[]]::new(8450)
+                [Random]::Shared.NextBytes($bytes)
+                $answer = $bytes
+            }
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.UseShellExecute = $false
@@ -133,32 +147,30 @@ foreach ($opt in $testOrder) {
             $p.StartInfo.RedirectStandardOutput = $true
             $memory = [IO.MemoryStream]::new()
             try {
-                if (!$p.Start()) { throw 'bulk start' }
+                if (!$p.Start()) { throw "$opt start" }
                 $read = $p.StandardOutput.BaseStream.CopyToAsync($memory)
-                $bytes = [byte[]]::new(8450)
-                [Random]::Shared.NextBytes($bytes)
                 $inputPipe = $p.StandardInput.BaseStream
                 $inputPipe.WriteByte($bytes[0])
                 # Drain the single-byte buffer before using the bulk async
                 # path on this non-seekable pipe.
                 $inputPipe.Flush()
                 $write = $inputPipe.WriteAsync($bytes, 1, $bytes.Length - 1)
-                if (!$write.Wait(5000)) { throw 'bulk input timeout' }
+                if (!$write.Wait(5000)) { throw "$opt input timeout" }
                 $inputPipe.Flush()
                 $inputPipe.Close()
-                if (!$p.WaitForExit(5000) -or !$read.Wait(5000)) { throw 'bulk output timeout' }
+                if (!$p.WaitForExit(5000) -or !$read.Wait(5000)) { throw "$opt output timeout" }
                 $received = $memory.ToArray()
-                if ($p.ExitCode -ne 0 -or $bytes.Length -ne $received.Length) {
-                    throw "bulk step $($p.ExitCode) expected=$($bytes.Length) length=$($received.Length)"
+                if ($p.ExitCode -ne 0 -or $answer.Length -ne $received.Length) {
+                    throw "$opt step $($p.ExitCode) expected=$($answer.Length) length=$($received.Length)"
                 }
-                for ($index = 0; $index -lt $bytes.Length; $index++) {
-                    if ($bytes[$index] -ne $received[$index]) {
+                for ($index = 0; $index -lt $answer.Length; $index++) {
+                    if ($answer[$index] -ne $received[$index]) {
                         $lo = [Math]::Max(0,$index - 4)
-                        $hi = [Math]::Min($bytes.Length - 1,$index + 4)
-                        throw "bulk mismatch at $index window=$lo..$hi input=$($bytes[$lo..$hi]) output=$($received[$lo..$hi])"
+                        $hi = [Math]::Min($answer.Length - 1,$index + 4)
+                        throw "$opt mismatch at $index window=$lo..$hi expected=$($answer[$lo..$hi]) output=$($received[$lo..$hi])"
                     }
                 }
-                Write-Host "$guest bulk $hash output of 257 and 8193 bytes matched"
+                Write-Host "$guest $opt $hash output of $($answer.Length) bytes matched exit=$($p.ExitCode)"
             } finally {
                 if ($p.Id -and !$p.HasExited) { $p.Kill() }
                 $p.Dispose()
