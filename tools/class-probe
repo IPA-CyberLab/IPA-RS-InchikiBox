@@ -33,6 +33,9 @@ for suite in "$@"; do
         qcpost|qcempty|qcbatch|qccycle|qcalert|qcthread|qcsecond|qccopy|qcevent|qcfile|qcrebind|qcsync|qccall|qczero|qceof|qcmode|qcnosig|qcdenied|qclarge|qcpair) defs=qcpost; dlls=(kernel32) ;;
         aqopen|aqearly|aqread|aqready|aqboth|aqmsg|aqsplit|aqcancel|aqall|aqglobal|aqthread|aqcancelopen|aqeof|aqtime|aqworker|aqex|aqdup|aqfile|aqport|aqportcancel|aqportopen|aqreconnect) defs=aqopen; dlls=(kernel32) ;;
         qdzero|qdwake|qdrelay|qdeofbatch|qdmanual|qdduplex) defs=qcpost; dlls=(kernel32) ;;
+        asrequest|asreply) defs=aqopen; dlls=(kernel32) ;;
+        arcancel|arorder|armsg|arpartial|arportevent|arportbit|arready|arskip|arskipwait|arportmsg|arportall|ardup|ardied|arreset|arlisten|arnosignal|ardefer) defs=aqopen; dlls=(kernel32) ;;
+        anwait|ansend|anread|ancancel|analert|anmsg|ancontext|anport|annoctx|anerror|anpartial|anoffset|anlisten|anapcevent) defs=anwait; dlls=(kernel32 ntdll) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

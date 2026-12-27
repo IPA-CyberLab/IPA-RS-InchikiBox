@@ -235,6 +235,9 @@ static void schedule(void) {
     switch_out(&threads[running]);
     yield_thread = 0;
     quantum = Quantum;
+recheck:
+    if (io_notices && collect_notices)
+        collect_notices(0);
     Message batch = {.op = WaitBatch};
     unsigned slot[ThreadLimit];
     unsigned count = 0;
@@ -259,6 +262,10 @@ static void schedule(void) {
     }
     if (count) {
         u64 result = rpc(&batch);
+        if (batch.c == PipeDeferred && batch.notices && collect_notices) {
+            collect_notices(0);
+            goto recheck;
+        }
         if (batch.a)
             service_command = batch.a;
         if (result >> count || batch.n != count * 8)

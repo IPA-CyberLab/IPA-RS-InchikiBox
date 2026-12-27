@@ -1,12 +1,15 @@
 // Marshal bounded values only. The broker associates the request with
 // the process by its dedicated pipe, never by a guest-supplied PID.
+static u32 io_notices;
+static void (*collect_notices)(int poll);
 static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
     if (op == VolumeInfo)
         n = 16;
     if (op == FileDetails || op == PathDetails)
         n = DetailsName + NameUnits * 2;
-    if (op == ScanFolder || op == QueryDirectory)
+    // A submitted read already paid for the maximum possible reply.
+    if (op == ScanFolder || op == QueryDirectory || op == CollectRequest)
         n = FileBytes;
     if (op == ReadAttributes)
         n = DiskStatBytes;
@@ -26,6 +29,9 @@ static u64 rpc(Message *m) {
     if (!packet(Write, requests[1], m, 0) || !packet(Read, replies[0], m, 1) || m->op != op ||
         m->n > n)
         fail("IPC transport", op);
+    if (m->notices >> RequestLimit || (m->notices & (m->notices - 1)))
+        fail("invalid completion mask", m->notices);
+    io_notices |= m->notices;
     last_error = m->error;
     return m->value;
 }

@@ -4,6 +4,7 @@
 enum {
     PipeLimit = 8,
     PipeMessages = 64,
+    RequestLimit = 16,
     PipeListening = 1,
     PipeConnected,
     PipeClosing,
@@ -34,8 +35,19 @@ typedef struct {
     u32 serial, done;
 } PipeWait;
 typedef struct {
+    PipeWait wait;
+    FileCursor *endpoint;
+    SyncObject *event;
+    struct IoPort *destination;
+    u64 order;
+    u32 thread, status, queued_status;
+} PendingPipe;
+typedef struct {
     NamedPipe instances[PipeLimit], tombstone;
     PipeWait waits[Clients][ThreadLimit];
+    PendingPipe pending[Clients][RequestLimit];
+    u32 active[Clients], ready[Clients];
+    u64 sequence;
 } PipeStore;
 static PipeStore *pipe_store;
 
@@ -110,7 +122,7 @@ static u32 create_pipe(unsigned owner, Message *m) {
         return 123;
     if (!direction || !m->c || m->c > 255 || ((m->b & PipeReadMessage) && !(type & PipeMessage)))
         return 87;
-    if ((m->a & ~0x80003u) || (m->b & ~15u) || (u32)m->value > FileBytes ||
+    if ((m->a & ~0x40080003u) || (m->b & ~15u) || (u32)m->value > FileBytes ||
         (m->value >> 32) > FileBytes)
         return 50;
     unsigned index = free_slot(owner, OpenCount);
@@ -137,6 +149,12 @@ static u32 create_pipe(unsigned owner, Message *m) {
     if (!slot)
         return 8;
     Handle *o = &handles[owner][index];
+    int async = !!(m->a & 0x40000000u);
+    FileCursor *cursor = async ? free_cursor() : 0;
+    if (async && (!cursor || m->inherit))
+        return m->inherit ? 50 : 4;
+    if (async)
+        *cursor = (FileCursor){.refs = 1, .overlapped = 1};
     *slot = (NamedPipe){.name = name,
                         .refs = {1, 0},
                         .pid = {guest_pid(owner), 0},
@@ -147,7 +165,11 @@ static u32 create_pipe(unsigned owner, Message *m) {
                         .max = m->c,
                         .timeout = timeout,
                         .state = PipeListening};
-    *o = (Handle){.pipe = slot, .rights = direction, .flags = m->inherit};
+    *o = (Handle){.pipe = slot,
+                  .rights = direction,
+                  .flags = m->inherit,
+                  .cursor = cursor,
+                  .granted = 0x100000};
     m->value = issue_handle(owner, index);
     m->n = 0;
     return 0;
@@ -157,7 +179,7 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
     if (!pipe_name(m, &name, 0))
         return 123;
     int wait = m->op == AwaitPipe;
-    if (!wait && (m->c != 3 || m->b || !m->a || m->a > 3))
+    if (!wait && ((m->c & ~OverlappedOpen) != 3 || m->b || !m->a || m->a > 3))
         return 87;
     unsigned timeout = 0;
     for (unsigned i = 0; i < PipeLimit; i++) {
@@ -178,7 +200,18 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
         if (index == OpenCount)
             return 4;
         Handle *o = &handles[owner][index];
-        *o = (Handle){.pipe = p, .rights = m->a, .side = 1, .flags = m->inherit};
+        int async = !!(m->c & OverlappedOpen);
+        FileCursor *cursor = async ? free_cursor() : 0;
+        if (async && (!cursor || m->inherit))
+            return m->inherit ? 50 : 4;
+        if (async)
+            *cursor = (FileCursor){.refs = 1, .overlapped = 1};
+        *o = (Handle){.pipe = p,
+                      .rights = m->a,
+                      .side = 1,
+                      .flags = m->inherit,
+                      .cursor = cursor,
+                      .granted = 0x100000};
         p->refs[1] = 1;
         p->mode[1] = 0;
         p->pid[1] = guest_pid(owner);
@@ -390,9 +423,14 @@ static int pipe_request(unsigned owner, Message *m) {
     int transfer =
         m->op == ReadDisk || m->op == WriteDisk || m->op == FlushDisk || m->op == TypeDisk;
     if (!(m->op >= NewPipe && m->op <= PipePeer) &&
-        !(m->op == OpenDisk && !m->value && m->c <= 5 && pipe_path(m)) &&
+        !(m->op == OpenDisk && !m->value && (m->c & ~OverlappedOpen) <= 5 && pipe_path(m)) &&
         !(transfer && o && o->pipe))
         return 0;
+    if (o && o->pipe && o->cursor &&
+        (m->op == ReadDisk || m->op == WriteDisk || m->op == ListenPipe)) {
+        pipe_failure(m, 87);
+        return 1;
+    }
     if (m->inherit > 1 || m->n > FileBytes || (async && (!wait || wait->operation.op))) {
         pipe_failure(m, 87);
         return 1;

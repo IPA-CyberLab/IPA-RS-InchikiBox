@@ -225,11 +225,20 @@ x64 版の起動で停止した `SHL EDI,2` を [単体試験](../tests/bits.c) 
 
 [GetNamedPipeInfo](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-getnamedpipeinfo) の flags には型と端のほか、ローカル限定ビット 8 が残った。[Windows の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/51940685096) で確認したため、初期の見込みを修正した。[クライアント](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeclientprocessid) と [サーバー](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeserverprocessid) の ID は接続したワーカーのゲスト PID に基づく。同じプロセス内で双方のハンドルを作る場合もある。
 
-1 つの仲介プロセスで 8 インスタンス、各方向に 4096 バイト、64 メッセージを上限とする。容量指定は通知用のヒントとして保持する。読み取り待ち、満杯の書き込み、フラッシュ、接続と空きの待機は、要求をゲストスレッドごとに仲介側に保持してスケジューラーで待つ。一度完了した結果を同じスレッドが回収する。短い読み取りでは受信したバイト数と ERROR_MORE_DATA を同時に返す。指定容量を超える書き込み、リモート接続、セキュリティ記述子、非同期 OVERLAPPED、なりすましと実際の Windows ACL は未対応。制限付きの動作を無制限のパイプとみなさない。
+1 つの仲介プロセスで 8 インスタンス、各方向に 4096 バイト、64 メッセージを上限とする。容量指定は通知用のヒントとして保持する。読み取り待ち、満杯の書き込み、フラッシュ、接続と空きの待機は、要求をゲストスレッドごとに仲介側に保持してスケジューラーで待つ。一度完了した結果を同じスレッドが回収する。短い読み取りでは受信したバイト数と ERROR_MORE_DATA を同時に返す。指定容量を超える書き込み、リモート接続、セキュリティ記述子、なりすましと実際の Windows ACL は未対応。制限付きの動作を無制限のパイプとみなさない。
 
 [CreatePipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createpipe) の継承なし・既定セキュリティでは、検索できる名前を付けずに読み出し用と書き込み用の 2 ハンドルを同時確保する。書き込み側を閉じた後も残りのバイトを読み出せる。空になった後の読み取りは失敗し 109 と 0 バイトを返す。[GetNamedPipeHandleStateW](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-getnamedpipehandlestatew) は読み取り・待機モードとインスタンス数を返し、ユーザー名やネットワーク固有の欄は 50 で拒否する。
 
 ARM64 版で停止した USHLL と直後の XTN を [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) の A64 レーン構成と LLVM 18.1.3 のエンコード出力に照らして実装した。符号の有無、上半分からの拡張、上半分への縮小、入出力の同一レジスターを [命令試験](../tests/parallel.c) で検査する。
+
+### 非同期の名前付きパイプ
+
+2026-12-27、Windows 11 26H2 の x64・ARM64 が対象。Microsoft の [パイプの同期と非同期](https://learn.microsoft.com/en-us/windows/win32/ipc/synchronous-and-overlapped-input-and-output)、[接続](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-connectnamedpipe)、[切断](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-disconnectnamedpipe) と [NTSTATUS の定義](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) を参照した。
+
+- サーバーとクライアントは別々に非同期を指定する。複製は端点と完了ポートの関連付けを共有する。非同期の端点のプロセス間継承はエラー 50。非同期で開いた端点には転送ごとに個別の `OVERLAPPED` が必要。処理中の構造体とバッファーはアプリが有効に保つ。
+- [仲介プロセス](../src/pipepending.h) は要求を 1 プロセス 16 件、1 件 4096 バイトに制限する。待ちが必要なら発行を受理して 997 を返す。接続世代、端点、スレッド、イベントへの参照を保持し、完了ポートの空きは受理前に確保する。書き込み内容は受理時にコピー。転送量は発行時に上限まで計上するので、回収時には呼び出しだけを計上する。
+- [ゲスト側](../src/pipeasync.h) がバッファーと完了関数のゲスト仮想アドレスを保持し、完了順に結果を受け取る。イベントの消費前に読み取りデータを反映する。戻り後のバイト数出力引数には書かない。完了関数を使う場合は発行元スレッドの APC 枠を保持する。保留のままループする PE には最大 4096 命令ごとに確認を入れ、待機中は仲介側から起こす。
+- [CancelIo](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelio) は呼出スレッドの要求、[CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex) は同じプロセスの指定要求または全件を対象にする。要求が見つからない拡張版は 1168。受理した取り消しは 995 として完了する。実際の装置で取り消しと転送が競合するタイミング、共有 ACL、遠隔の名前空間には未対応。
 
 ### 標準入出力を親から子へ渡す
 
@@ -504,7 +513,7 @@ Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.micros
 - [オープン単位](../src/session.h) に `FILE_FLAG_OVERLAPPED`、共有位置と完了状態を持つ。複製・継承で共有する。明示位置から転送し、[SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) で設定した位置は非同期ハンドルなら維持する。上下とも全ビット 1 の書き込みは仲介側で末尾位置の確定と転送を続けて行う。
 - [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile) と [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile) のイベントは、自プロセスの有効な変更可能イベントを仲介側で照合してからデータに触れる。成功時はイベントに通知し、発行元ワーカーが 32 バイト構造体の先頭に状態と実バイト数を書く。ゲストアドレスをホストのポインターに変換して仲介要求に渡す経路はない。
 - [ReadFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfileex) と [WriteFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefileex) は `hEvent` を参照せず、[完了関数](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/nc-minwinbase-lpoverlapped_completion_routine) に渡すエラー、実バイト数、構造体アドレスを発行スレッドのキューに置く。入力バッファー、実行先とキューの空きを先に検査する。x64 は RCX、RDX、R8、ARM64 は X0、X1、X2。末尾からの読み取りでの完了エラー 38 と、書込み権の不足での発行エラー 5 を分けた。
-- [GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) と [拡張版](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) は完了時に構造体から状態を取り出す。[仮想ディスクの転送](../src/overlapped.h) は呼び出し中に完了できる。未完了を示す構造体を待機なしで照会すると 996、有限の待機で時間切れになると 258。通常の待機と通知を許す待機の両方で、ゲストスレッドごとに転送量の出力先を保持する。キャンセル競合、非同期のディレクトリ、装置とパイプは未実装。
+- [GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) と [拡張版](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) は完了時に構造体から状態を取り出す。[仮想ディスクの転送](../src/overlapped.h) は呼び出し中に完了できる。未完了を示す構造体を待機なしで照会すると 996、有限の待機で時間切れになると 258。通常の待機と通知を許す待機の両方で、ゲストスレッドごとに転送量の出力先を保持する。通常ファイルのキャンセル競合、非同期のディレクトリと装置は未実装。
 
 ### NT のオープンと I/O 通知
 

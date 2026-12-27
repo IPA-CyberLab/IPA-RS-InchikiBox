@@ -159,6 +159,12 @@ done
 for name in qcpost qcempty qcbatch qccycle qcalert qcthread qcsecond qccopy qcevent qcfile qcrebind qcsync qccall qczero qceof qcmode qcnosig qcdenied qclarge qcpair; do
     observe "$name" 96
 done
+for name in aqopen aqearly aqread aqready aqboth aqmsg aqsplit aqcancel aqall aqglobal aqthread aqcancelopen aqeof aqtime aqworker aqex aqdup aqfile aqport aqportcancel aqportopen aqreconnect; do
+    observe "$name" 96
+done
+for name in qdzero qdwake qdrelay qdeofbatch qdmanual qdduplex; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

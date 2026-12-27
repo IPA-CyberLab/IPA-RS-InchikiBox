@@ -21,6 +21,14 @@ static int overlap_transfer(unsigned id, u64 h, u64 buf, u32 length, u64 count, 
         return 0;
     if (callback)
         access_at(fn, arm ? 4 : 1, X);
+    if (overlapped_pipes) {
+        Message kind = {.op = TypeDisk, .value = h};
+        if (!rpc(&kind))
+            return 0;
+        if (kind.a == 3)
+            return submit_async(reading ? QueuePipeRead : QueuePipeWrite, h, buf, length, count, ov,
+                                fn);
+    }
     if (!reading && length > VolumeBytes)
         return error(112);
     Message m = {.op = reading ? ReadAtDisk : WriteAtDisk,
@@ -59,6 +67,8 @@ static int overlap_result(unsigned id, const u64 *a) {
     access_at(a[1], 16, R);
     access_at(a[2], 4, W);
     int extended = id == ApiGetOverlappedResultEx;
+    if (pending_io && load(a[1], 4) == OverlapPending)
+        collect_pending(1);
     if (load(a[1], 4) == OverlapPending) {
         if (!(u32)a[3])
             return error(996);
@@ -78,6 +88,8 @@ static int overlap_result(unsigned id, const u64 *a) {
             return block_until(WAIT_SET_BASE + running, 0, extended ? (u32)a[3] : 0xffffffffu);
         }
     }
+    if (io_notices)
+        collect_pending(0);
     u32 err = result_status(a[1], a[2]);
     if (err || extended)
         last_error = err;

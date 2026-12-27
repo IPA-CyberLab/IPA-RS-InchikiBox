@@ -12,6 +12,8 @@ static u64 pipe_rpc(Message *m) {
 }
 static u64 pipe_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
+    if (id == ApiCancelIo || id == ApiCancelIoEx)
+        return cancel_async(a[0], id == ApiCancelIoEx, id == ApiCancelIoEx ? a[1] : 0);
     if (id == ApiCreatePipe) {
         if (!a[0] || !a[1] || a[0] == a[1])
             return error(87);
@@ -31,6 +33,8 @@ static u64 pipe_api(unsigned id, const u64 *a) {
     if (id == ApiCreateNamedPipeW) {
         if (!default_security(a[7], &m.inherit))
             return ~0ul;
+        if ((u32)a[1] & 0x40000000u)
+            overlapped_pipes = 1;
         m.op = NewPipe;
         name_argument(&m, a[0]);
         encode(m.data + m.n, 4, a[6]);
@@ -49,8 +53,11 @@ static u64 pipe_api(unsigned id, const u64 *a) {
         return pipe_rpc(&m);
     }
     if (id == ApiConnectNamedPipe) {
-        if (a[1])
-            return error(50);
+        if (a[1]) {
+            access_at(a[1], 32, R);
+            access_at(a[1], 16, W);
+            return submit_async(QueuePipeConnect, a[0], 0, 0, 0, a[1], 0);
+        }
         m.op = ListenPipe;
         return pipe_rpc(&m);
     }

@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-for suite in pipes pipeinfo duplex; do
+tools/preflight build/inchiki
+for suite in pipes pipeinfo duplex asrequest asreply; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
 done
 pids=()
@@ -24,3 +25,24 @@ for server in x86_64 aarch64; do
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 echo 'Four message-pipe pairs passed'
+# Exercise asynchronous I/O with distinct four-byte inputs on the same
+# pipe and event names. Each request must reach exactly its own peer.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pids=()
+for server in x86_64 aarch64; do
+    for client in x86_64 aarch64; do
+        slot=${#pids[@]}
+        printf '%04d' "$((1000 + slot))" > "$work/$slot.in"
+        timeout 10 build/inchiki --session "tests/asrequest/$server.exe" "tests/asreply/$client.exe" \
+            < "$work/$slot.in" > "$work/$slot.out" &
+        pids+=("$!")
+    done
+done
+failed=0
+for slot in "${!pids[@]}"; do
+    wait "${pids[$slot]}" || failed=1
+    cmp "$work/$slot.in" "$work/$slot.out" || failed=1
+done
+[[ $failed == 0 ]]
+echo 'Four concurrent async pairs passed (32 port requests and APC replies each)'

@@ -22,6 +22,7 @@ static unsigned holder_id(unsigned owner, unsigned thread) {
     return owner * ThreadLimit + thread + 1;
 }
 static void retire_thread(unsigned owner, unsigned thread) {
+    pending_retire(owner, thread);
     port_retire(owner, thread);
     terminated[owner] |= 1u << thread;
     wait_sets[owner][thread].n = 0;
@@ -134,7 +135,7 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
 static u32 wait_access(const Handle *h) {
     if (!h)
         return 6;
-    if (h->file && h->cursor && !h->file->directory)
+    if (h->cursor && ((h->file && !h->file->directory) || h->pipe))
         return (h->granted & CanWait) ? 0 : 5;
     if (!h->sync && !h->completion)
         return 6;
@@ -164,7 +165,7 @@ static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interru
                 return WaitFailed;
             }
             SyncObject *o = list[i] = h->sync;
-            ready = h->file                ? h->cursor->completed
+            ready = h->cursor              ? h->cursor->completed
                     : h->completion        ? h->completion->done
                     : o->kind == OpenMutex ? (!o->holder || o->holder == holder)
                                            : o->signaled;

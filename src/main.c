@@ -259,6 +259,7 @@ void boot(long *args) {
     invoke_library = call_guest4;
     init_loader_list(system_bytes + SystemSpan * SystemLimit);
     prepare_parameters(slot);
+    collect_notices = collect_pending;
     prepare_thread();
     next_startup_call();
     for (;;) {
@@ -298,6 +299,9 @@ static void instruction(void) {
         if (transfer_view.slot)
             end_access();
     }
+    if ((io_notices || (pending_io && !(instructions.left & 4095))) &&
+        threads[running].state != Blocked)
+        collect_pending(!io_notices);
     if (pending_trap) {
         u32 code = pending_trap;
         pending_trap = 0;

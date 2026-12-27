@@ -8,6 +8,20 @@ static u32 dos_status(u32 status) {
         return 1460;
     case 0x00000103:
         return 997;
+    case 0x80000005:
+        return 234;
+    case 0xc000014b:
+        return 109;
+    case 0xc00000b0:
+        return 233;
+    case 0xc00000b1:
+        return 232;
+    case 0xc00000b2:
+        return 535;
+    case 0xc00000b3:
+        return 536;
+    case 0xc0000120:
+        return 995;
     case 0xc0000004:
         return 24;
     case 0xc0000005:

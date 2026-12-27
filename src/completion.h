@@ -21,7 +21,7 @@ typedef struct {
     u64 binding;
 } PortEntry;
 typedef struct IoPort {
-    unsigned owner, refs, limit, head, count;
+    unsigned owner, refs, limit, head, count, reserved;
     PortEntry queue[PortPackets];
 } IoPort;
 typedef struct {
@@ -51,7 +51,7 @@ static u32 create_port(unsigned owner, Message *m, u64 existing) {
     FileCursor *cursor = 0;
     if (m->port_file) {
         Handle *file = lookup(owner, m->port_file);
-        if (!file || !file->cursor || !file->file)
+        if (!file || !file->cursor || (!file->file && !file->pipe))
             return 6;
         cursor = file->cursor;
         if (!cursor->overlapped || cursor->port)
@@ -242,7 +242,7 @@ static u32 port_request(unsigned owner, Message *m) {
             return 87;
         if (!h || !h->port)
             return 6;
-        if (h->port->count == PortPackets)
+        if (h->port->count + h->port->reserved == PortPackets)
             return 8;
         push_packet(h->port, (PortEntry){decode(m->data, 8), decode(m->data + 8, 8), 0, m->a, 0});
     } else if (m->op == SetPortModes) {

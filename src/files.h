@@ -1,6 +1,7 @@
 #include "location.h"
 #include "find.h"
 static u64 pipe_rpc(Message *msg);
+static int overlapped_pipes;
 // Expand the two supported generic masks before the broker checks file
 // sharing. Synchronous Win32 opens also request attributes and SYNCHRONIZE.
 static u32 disk_access(u32 access) {
@@ -29,10 +30,14 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         return ~0ul;
     // Pipes use their own two-direction access mask. The device IRP also needs the full mask.
     if (msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) {
-        if ((msg.c & OverlappedOpen) || (access & ~0xc0000003u))
+        if (access & ~0xc0000003u)
             return error(50), ~0ul;
-        if (pipe_path(&msg))
+        if (pipe_path(&msg)) {
             msg.a &= 3;
+            if (msg.c & OverlappedOpen)
+                overlapped_pipes = 1;
+        } else if (msg.c & OverlappedOpen)
+            return error(50), ~0ul;
     }
     return rpc(&msg);
 }

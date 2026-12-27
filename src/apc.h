@@ -7,7 +7,7 @@ typedef struct {
 } UserApc;
 typedef struct {
     UserApc pending[ApcLimit];
-    unsigned head, count, deliver, depth;
+    unsigned head, count, deliver, depth, reserved;
 } ApcQueue;
 static ApcQueue apcs[ThreadLimit];
 static void resume_wait(GuestThread *thread, u32 status);
@@ -23,7 +23,7 @@ static u32 alert_apc(void) {
 // The interpreter cannot switch guest threads during a disk RPC. Reserve
 // queue capacity before changing file contents, then append without yielding.
 static int apc_space(const ApcQueue *q, u64 target) {
-    if (q->count == ApcLimit)
+    if (q->count + q->reserved >= ApcLimit)
         return error(8);
     if (!target || (arm && (target & 3)))
         return error(87);
@@ -33,17 +33,9 @@ static void append_apc(ApcQueue *q, UserApc item) {
     q->pending[(q->head + q->count) % ApcLimit] = item;
     q->count++;
 }
-static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
-    GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
-    if (!t)
-        return error(6);
-    if (t->state == Terminated)
-        return error(31);
-    unsigned slot = t - threads;
+static void wake_apc(unsigned slot) {
+    GuestThread *t = &threads[slot];
     ApcQueue *q = &apcs[slot];
-    if (!apc_space(q, target))
-        return 0;
-    append_apc(q, (UserApc){.target = target, .parameter = cookie});
     if (t->state == Blocked && t->alertable) {
         if (t->waiting_on == PORT_WAIT_BASE + slot) {
             // Let the retried gate deliver the failure and dispatch the APC.
@@ -52,7 +44,7 @@ static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
                 fail("APC port interruption", slot);
             resume_wait(t, 0);
             yield_thread = 1;
-            return 1;
+            return;
         }
         if (t->waiting_on) {
             if (t->waiting_on != WAIT_SET_BASE + slot)
@@ -65,5 +57,18 @@ static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
         q->deliver = 1;
         yield_thread = 1;
     }
+}
+static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
+    GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
+    if (!t)
+        return error(6);
+    if (t->state == Terminated)
+        return error(31);
+    unsigned slot = t - threads;
+    ApcQueue *q = &apcs[slot];
+    if (!apc_space(q, target))
+        return 0;
+    append_apc(q, (UserApc){.target = target, .parameter = cookie});
+    wake_apc(slot);
     return 1;
 }

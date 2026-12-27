@@ -24,6 +24,7 @@ static Message run(unsigned owner, Message m) {
 static Message cmd(unsigned owner, u32 op, u32 h, u32 n) {
     return run(owner, (Message){.op = op, .value = h, .n = n});
 }
+#include "pendingpipe.h"
 void boot(void) {
     static PipeStore store;
     pipe_store = &store;
@@ -85,5 +86,7 @@ void boot(void) {
     CHECK(cmd(0, CloseObject, server, 0).value);
     CHECK(run(1, named(OpenDisk)).error == 2);
     CHECK(pipe_resume(1, 0, 0) == -1);
+    pending_pipe_tests();
+    pending_write_tests();
     quit(0);
 }

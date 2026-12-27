@@ -114,6 +114,12 @@ enum {
     ReadPort,
     InterruptPort,
     SetPortModes,
+    QueuePipeRead,
+    QueuePipeWrite,
+    QueuePipeConnect,
+    CancelRequests,
+    CollectRequest,
+    PollRequests,
     CreateSection,
     FindSection,
     MapSection,
@@ -196,10 +202,11 @@ typedef struct {
         u32 offset_high;      // NativeDevice read or write
         u32 requestor;        // NextIrp reply
         u32 port_file;        // File handle for port association
-        u32 completion_event; // Disk transfer, issuing client's handle table
+        u32 completion_event; // Transfer, issuing client's handle table
     };
+    u32 notices; // First completed slot, one bit, set by the broker
     u8 data[FileBytes];
-    u64 io_context; // Optional 8-byte field, only sent for positioned transfers.
+    u64 io_context; // Optional 8-byte field, positioned or pipe I/O with a context.
 } Message;
 #include "clipboard.h"
 typedef struct {
@@ -326,18 +333,23 @@ static int parse_name(Name *name, const Message *msg, int disk) {
     return parse_units(name, msg->data, msg->n, disk);
 }
 #include "handles.h"
+#include "diropen.h"
 #include "pipes.h"
 #include "sections.h"
-#include "diropen.h"
 #include "disk.h"
 enum { Inheritable = 1, ProtectClose = 2 };
 static void port_retire(unsigned owner, unsigned slot);
+static void pending_retire(unsigned owner, unsigned slot);
 #include "sync.h"
 #include "completion.h"
+#include "pipepending.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
-    if (o->pipe)
+    if (o->pipe) {
+        if (o->cursor && o->cursor->refs == 1)
+            cancel_endpoint(o->cursor);
         pipe_close(o);
+    }
     if (o->sync)
         o->sync->refs--;
     if (o->section) {
@@ -363,6 +375,8 @@ static void release_all(unsigned owner) {
     close_views(owner);
     for (unsigned i = 0; i < ThreadLimit; i++)
         retire_thread(owner, i);
+    if (pipe_store)
+        pipe_store->ready[owner] = 0;
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }
@@ -588,7 +602,7 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
         u64 pos = ((u64)msg->b << 32) | msg->a;
         post = reading && requested && pos >= o->file->length;
     }
-    if (post && port->count == PortPackets) {
+    if (post && port->count + port->reserved == PortPackets) {
         msg->error = 8;
         msg->value = msg->n = 0;
         return;
@@ -607,8 +621,8 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
         event->signaled = 1;
 }
 static int shareable_handle(const Handle *o) {
-    return (o->file && !o->cursor->port) || o->sync || o->section ||
-           (o->pipe && o->pipe != &pipe_store->tombstone);
+    return (o->file && o->cursor && !o->cursor->port) || o->sync || o->section ||
+           (o->pipe && !o->cursor && o->pipe != &pipe_store->tombstone);
 }
 // The volume tracks live file references by scanning both handle tables.
 // Other object types count their references explicitly.
@@ -637,7 +651,8 @@ static void handle_attributes(unsigned owner, Message *msg) {
         msg->error = 87;
     else if (msg->op == CopyHandle) {
         unsigned index = free_slot(owner, OpenCount);
-        if (msg->a > 1 || (!shareable_handle(o) && (msg->a || (!o->file && !o->port))))
+        int local = o->port || (o->cursor && (!o->pipe || o->pipe != &pipe_store->tombstone));
+        if (msg->a > 1 || (!shareable_handle(o) && (msg->a || !local)))
             msg->error = 50;
         else if (index == OpenCount)
             msg->error = 4;
@@ -657,6 +672,14 @@ static void handle_attributes(unsigned owner, Message *msg) {
     msg->n = 0;
 }
 static void object_request(unsigned owner, Message *msg) {
+    if (msg->op >= QueuePipeRead && msg->op <= PollRequests) {
+        u32 status = pending_request(owner, msg);
+        if (status) {
+            msg->error = status;
+            msg->value = msg->n = 0;
+        }
+        return;
+    }
     if (msg->op >= CreatePort && msg->op <= SetPortModes) {
         u32 status = port_request(owner, msg);
         if (status)

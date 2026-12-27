@@ -46,7 +46,9 @@ $ioProbes = @('ioalign','iostate','ioevent','iohandle','ioapc','ioalert','ioeof'
 $qcProbes = @('qcpost','qcempty','qcbatch','qccycle','qcalert','qcthread','qcsecond','qccopy','qcevent','qcfile','qcrebind','qcsync','qccall','qceof','qcmode','qcnosig','qcdenied','qclarge','qcpair')
 $aqProbes = @('aqopen','aqearly','aqread','aqready','aqboth','aqmsg','aqsplit','aqcancel','aqall','aqglobal','aqthread','aqcancelopen','aqeof','aqtime','aqworker','aqex','aqdup','aqfile','aqport','aqportcancel','aqportopen','aqreconnect')
 $qdProbes = @('qdzero','qdwake','qdrelay','qdeofbatch','qdmanual','qdduplex')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes
+$arProbes = @('arcancel','arorder','armsg','arpartial','arportevent','arportbit','arready','arskip','arskipwait','arportmsg','arportall','ardup','ardied','arreset','arlisten','arnosignal','ardefer')
+$anProbes = @('anwait','ansend','anread','ancancel','analert','anmsg','ancontext','anport','annoctx','anerror','anpartial','anoffset','anlisten','anapcevent')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -120,8 +122,8 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $aqProbes) { continue }
-                if ($Opt -in $qdProbes) { continue }
+                if ($Opt -in $arProbes) { continue }
+                if ($Opt -in $anProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

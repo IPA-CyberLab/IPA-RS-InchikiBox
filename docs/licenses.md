@@ -242,3 +242,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 完了ポートの仲介と非同期のパイプ試験
 
 2026-12-27。[完了ポート](../src/completion.h)、[待機とデータ転記](../src/portapi.h)、[試験](../tests/completion.h) は自作 MIT。新たなライブラリやサーバー側の素材なし。[完了の追加試験](../tests/qdzero) 6 組と [名前付きパイプ](../tests/aqopen) 22 組は KERNEL32 の自作宣言を使用し、LLVM 18.1.3 で 56 本の検査 PE を生成した。両 ISA で DLL 名と関数を照合し CRT 参照なし。名前付きパイプは自分の PID を含むローカル名に限定し、既存の同名インスタンスを再利用しない。公開コードおよび検査 PE は MIT のまま。
+
+### パイプの保留と取り消し
+
+2026-12-27。[ゲスト側](../src/pipeasync.h)、[仲介側](../src/pipepending.h)、[単体試験](../tests/pendingpipe.h) は自作 MIT。追加依存なし。[自作 PE 間の通信](../tests/asrequest) 2 組、[取り消しなどの観測](../tests/arcancel) 17 組、[NT からの読み書き](../tests/anwait) 14 組は既存の LLVM 18.1.3 を使い、各ソースを各 ISA に 1 回ずつ変換。66 本の CRT なし PE が参照する DLL と関数は自作の宣言と照合し、KERNEL32 と ntdll のみ。テスト用バイナリを MIT でソース配布に含める。Windows のライブラリ、ヘッダー、アイコンや実行コードの取り込みはない。

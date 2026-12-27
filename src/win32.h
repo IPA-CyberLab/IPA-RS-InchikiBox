@@ -1,3 +1,4 @@
+#include "pipeasync.h"
 #include "pipeapi.h"
 #include "overlapped.h"
 #include "portapi.h"
