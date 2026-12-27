@@ -3,6 +3,7 @@
 set -euo pipefail
 tools/preflight build/inchiki
 (cd tests/driversvc && sha256sum -c SHA256SUMS)
+(cd tests/driverlife && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 pids=()
@@ -21,6 +22,10 @@ for arch in x86_64 aarch64; do
             rc=0
             run Other || rc=$?
             [[ $rc == 3 && ! -s $out ]]
+            app=tests/driverlife/$arch.exe
+            run IBoxTest-F64A19D5
+            printf RSRS | cmp - "$out"
+            echo "driver lifecycle controller=$arch driver=$driver: 160 opens and duplicates, restart and stale rejection passed"
             echo "driver service controller=$arch driver=$driver passed"
         ) &
         pids+=("$!")

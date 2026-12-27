@@ -2,6 +2,9 @@
 set -euo pipefail
 tools/preflight build/profile build/seat build/inchiki
 case "${1:-}" in
+    --tray)
+        tools/preflight build/dirunit
+        for app in tray traysetup; do (cd "tests/$app" && sha256sum -c --quiet SHA256SUMS); done;;
     --folio) (cd tests/folio && sha256sum -c --quiet SHA256SUMS);;
     '') (cd tests/gui && sha256sum -c --quiet SHA256SUMS);;
     *) exit 2;;
@@ -12,6 +15,7 @@ mkdir -m700 "$tmp/a" "$tmp/b"
 cleanup() {
     for dir in "$tmp/a" "$tmp/b"; do
         if [[ -S $dir/display ]]; then unlink "$dir/display"; fi
+        if [[ -f $dir/tray.ibs ]]; then unlink "$dir/tray.ibs"; fi
         rmdir "$dir"
     done
     rmdir "$tmp"
@@ -23,5 +27,20 @@ printf 'commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\trss_kib\tpss_kib\
 for n in 1 2; do
     dirs=("$tmp/a")
     if [[ $n == 2 ]]; then dirs+=("$tmp/b"); fi
+    if [[ ${1:-} == --tray ]]; then
+        for dir in "${dirs[@]}"; do
+            build/inchiki --create-state "$dir/tray.ibs"
+            build/inchiki --state "$dir/tray.ibs" --args --launch-arm64 \
+                --peer-image-dir 仕分けARM --peer-dll tests/tray/aarch64/IBCatalog.dll \
+                --volume-child tests/traysetup/x86_64.exe tests/tray/aarch64.exe
+        done
+    fi
     timeout 25 build/profile "$@" "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
+    if [[ ${1:-} == --tray ]]; then
+        for dir in "${dirs[@]}"; do
+            build/inchiki --state "$dir/tray.ibs" --args --remove tests/traysetup/aarch64.exe
+            build/dirunit Returned "$dir/tray.ibs"
+            unlink "$dir/tray.ibs"
+        done
+    fi
 done

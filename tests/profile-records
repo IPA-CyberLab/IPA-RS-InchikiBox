@@ -1,0 +1,24 @@
+#!/bin/bash
+# Exercise the CI log parser against the archived records. The second
+# column in the fake job prefix is a step label only, never input data.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for name in desktop folio tray; do
+    records=docs/$name-ci.tsv
+    if [[ ! -f $records ]]; then continue; fi
+    args=()
+    if [[ $name != desktop ]]; then args+=("--$name"); fi
+    sed 's/^/job\tstep\tUTC /' "$records" >"$tmp/log"
+    tools/profile-log "${args[@]}" <"$tmp/log" | cmp "$records" -
+    head -n-1 "$tmp/log" >"$tmp/short"
+    cat "$tmp/log" "$tmp/log" >"$tmp/duplicate"
+    sed '0,/interactive/s/interactive/unknown/' "$tmp/log" >"$tmp/phase"
+    awk 'BEGIN{OFS=FS="\t"}$6~/interactive$/{$12=0}1' "$tmp/log" >"$tmp/input"
+    for bad in short duplicate phase input; do
+        if tools/profile-log "${args[@]}" <"$tmp/$bad" > /dev/null; then
+            echo "accepted $bad $name measurements" >&2
+            exit 1
+        fi
+    done
+done

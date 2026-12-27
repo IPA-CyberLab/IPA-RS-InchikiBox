@@ -218,7 +218,7 @@ static void gateway(void) {
         break;
     case ScheduleCall:
         if ((id == ApiGetThreadId || id == ApiGetExitCodeThread || id == ApiResumeThread) &&
-            a[0] >= FirstFile && a[0] < FirstFile + 4 * OpenCount)
+            object_number(a[0]))
             reg[0] = process_api(id, a);
         else
             reg[0] = schedule_api(id, a);

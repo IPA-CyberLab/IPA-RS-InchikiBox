@@ -11,7 +11,41 @@ static _Noreturn void fail(const char *s, u64 value) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static void dispatch_budget(void) {
+    Allowance limit = {.left = IrpHeader + Chunk};
+    CHECK(!debit_irp(&limit, Chunk + 1) && !debit_irp(&limit, ~0u) && !limit.spent);
+    CHECK(debit_irp(&limit, Chunk) && !limit.left && limit.spent == IrpHeader + Chunk);
+    CHECK(!debit_irp(&limit, 0));
+    limit = (Allowance){.left = IrpHeader + 1};
+    CHECK(!debit_irp(&limit, 2) && debit_irp(&limit, 0) && limit.left == 1);
+    // Ask through the real broker channel. Rechecking a pending request
+    // must not debit, and a completed reply must not be delivered twice.
+    Channel *driver = &channels[1];
+    CHECK(!call(Pipe2, driver->reply, 0, 0));
+    device_mode = bus.ready = 1;
+    for (unsigned n = 0; n <= Chunk; n += 4) {
+        driver->budget = (Allowance){.left = 1 + IrpHeader + n};
+        driver->pending = (Message){.op = NextIrp, .n = IrpHeader + Chunk};
+        handle_request(1);
+        CHECK(driver->budget.spent == 1);
+        issue_irp();
+        CHECK(driver->budget.spent == 1);
+        queue_irp(IrpWrite, n, 0, 0);
+        issue_irp();
+        CHECK(!driver->budget.left && driver->budget.spent == 1 + IrpHeader + n && bus.sent);
+        issue_irp();
+        Message packet_data;
+        CHECK(packet(Read, driver->reply[0], &packet_data, 1) && packet_data.n == IrpHeader + n);
+        bus.busy = 0;
+    }
+    call(Close, driver->reply[0], 0, 0);
+    call(Close, driver->reply[1], 0, 0);
+    *driver = (Channel){0};
+    memset(&bus, 0, sizeof bus);
+    device_mode = 0;
+}
 void boot(void) {
+    dispatch_budget();
     // The device has one open file object. Aliases have independent
     // attributes and share the same IRP queue and byte position.
     u64 h = add_device_handle(0);
@@ -30,9 +64,24 @@ void boot(void) {
     info = (Message){.op = HandleAttributes, .value = alias, .a = 2};
     device_attributes(&info);
     CHECK(info.value == 1 && !info.a && !drop_device_handle(alias) && !bus.refs);
-    bus.opened = OpenCount;
-    CHECK(!add_device_handle(0) && !bus.refs);
+    u32 numbers[OpenCount];
+    for (unsigned i = 0; i < OpenCount; i++) {
+        numbers[i] = add_device_handle(0);
+        CHECK(numbers[i] && numbers[i] != h && numbers[i] != alias);
+    }
+    CHECK(!add_device_handle(0) && bus.refs == OpenCount);
+    for (unsigned i = 0; i < OpenCount; i++)
+        CHECK(!drop_device_handle(numbers[i]));
+    CHECK(!bus.refs);
+    for (unsigned i = 0; i < 512; i++) {
+        u64 id = add_device_handle(0);
+        CHECK(id >= DeviceTags && !device_handle(h) && !device_handle(alias) &&
+              !device_handle(numbers[0]));
+        CHECK(device_handle(id) && !device_handle(id + (1ul << 32)) && !drop_device_handle(id));
+    }
+    // Independent session for the dispatch tests below.
     bus.opened = 0;
+    memset(device_tags, 0, sizeof device_tags);
     bus.name.ch[0] = 'x';
     bus.type = 0x8021;
     Message m = {.op = OpenDisk,

@@ -23,6 +23,7 @@ typedef struct {
 } ScHandle;
 static struct {
     ScHandle handles[OpenCount];
+    u32 tags[OpenCount];
     unsigned count, refs;
     Name name;
     unsigned installed, deleted, released, connected, registered, control, issued;
@@ -59,17 +60,25 @@ static void select_service(const char *path) {
         fail("invalid service image name", 0);
 }
 static ScHandle *sc_handle(u64 value) {
-    if (value < ScBase || value % 4 || (value - ScBase) / 4 >= scm.count)
+    unsigned i = number_index(value, ScBase, ServiceTags);
+    if (i >= scm.count || tagged_number(i, ScBase, scm.tags) != value)
         return 0;
-    ScHandle *h = &scm.handles[(value - ScBase) / 4];
+    ScHandle *h = &scm.handles[i];
     return h->kind ? h : 0;
 }
-static u64 sc_assign(unsigned kind, unsigned access) {
-    unsigned i = scm.count++;
+static unsigned sc_slot(void) {
+    if (scm.count < OpenCount)
+        return scm.count;
+    for (unsigned i = 0; i < OpenCount; i++)
+        if (!scm.handles[i].kind && can_reuse(scm.tags[i], ServiceTags))
+            return i;
+    return OpenCount;
+}
+static u64 sc_assign(unsigned i, unsigned kind, unsigned access) {
     scm.handles[i] = (ScHandle){access, kind};
     if (kind == 2)
         scm.refs++;
-    return ScBase + 4 * i;
+    return issue_number(i, ScBase, ServiceTags, &scm.count, scm.tags);
 }
 static void sc_retire(void) {
     if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped)
@@ -161,9 +170,10 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
     if (m->op == ScManager) {
         if (m->a & ~3u)
             return 5;
-        if (scm.count == OpenCount)
+        unsigned slot = sc_slot();
+        if (slot == OpenCount)
             return 4;
-        m->value = sc_assign(1, m->a | 1);
+        m->value = sc_assign(slot, 1, m->a | 1);
         return 0;
     }
     ScHandle *h = sc_handle(m->value);
@@ -184,7 +194,8 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
             return 5;
         if (m->a & ~0x100b4u)
             return 5;
-        if (scm.count == OpenCount)
+        unsigned slot = sc_slot();
+        if (slot == OpenCount)
             return 4;
         if (!m->b || m->b > n)
             return 87;
@@ -214,7 +225,7 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
             return 1060;
         else if (scm.deleted)
             return 1072;
-        m->value = sc_assign(2, m->a);
+        m->value = sc_assign(slot, 2, m->a);
         return 0;
     }
     if (h->kind != 2)

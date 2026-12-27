@@ -223,19 +223,22 @@ typedef struct {
     Name pattern, after;
 } DirectoryCursor;
 typedef struct {
+    u64 offset;
+    unsigned refs;
+    DirectoryCursor scan;
+} FileCursor;
+typedef struct {
     MemoryFile *file;
-    DirectoryCursor *directory;
+    FileCursor *cursor;
     SyncObject *sync;
     Section *section;
     Completion *completion;
     struct NamedPipe *pipe;
-    u64 *cursor;
     u32 rights, share, granted;
     u32 side, flags;
 } Handle;
 static MemoryFile files[FileCount];
 static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
-static DirectoryCursor scans[Clients][OpenCount];
 static Name working[Clients];
 static u64 disk_now;
 static u64 volume_serial, last_file_index;
@@ -244,9 +247,6 @@ static int state_dirty;
 static unsigned file_count, opens[Clients];
 #include "contents.h"
 static Handle handles[Clients][OpenCount];
-// One position per open, not per file or handle. Slots are never recycled
-// during the session, even after the process that opened the file exits.
-static u64 positions[Clients][OpenCount];
 static SyncObject objects[SyncCount];
 static unsigned guest_pid(unsigned index) {
     return (index + 1) * 4;
@@ -276,6 +276,7 @@ static int name_equal_folded(const Name *x, const Name *y) {
     }
     return 0;
 }
+#include "handleid.h"
 #include "registry.h"
 #include "paths.h"
 // Deliberately limited BMP repertoire. Event names are case sensitive.
@@ -312,12 +313,7 @@ static int parse_units(Name *name, const u8 *data, unsigned bytes, int disk) {
 static int parse_name(Name *name, const Message *msg, int disk) {
     return parse_units(name, msg->data, msg->n, disk);
 }
-static Handle *lookup(unsigned owner, u64 h) {
-    if (h < FirstFile || h % 4 || (h - FirstFile) / 4 >= opens[owner])
-        return 0;
-    Handle *o = &handles[owner][(h - FirstFile) / 4];
-    return o->file || o->sync || o->section || o->completion || o->pipe ? o : 0;
-}
+#include "handles.h"
 #include "pipes.h"
 #include "sections.h"
 #include "diropen.h"
@@ -334,12 +330,9 @@ static void release(Handle *o) {
             o->section->name.ch[0] = 0;
         drop_section(o->section);
     }
-    o->section = 0;
-    o->completion = 0;
-    o->file = 0;
-    o->cursor = 0;
-    o->directory = 0;
-    o->sync = 0;
+    if (o->cursor)
+        o->cursor->refs--;
+    *o = (Handle){0};
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
 }
@@ -432,6 +425,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
 static void object_open(unsigned owner, Message *msg) {
     Name name = {0};
     int disk = msg->op == OpenDisk;
+    unsigned index = free_slot(owner, OpenCount);
     u64 backing = msg->value;
     msg->value = disk ? ~0ul : 0;
     u32 err = 0;
@@ -441,18 +435,18 @@ static void object_open(unsigned owner, Message *msg) {
                      !disk_name(&name, msg->data, msg->n, 0))
                   : (msg->n && !parse_name(&name, msg, 0)))
         err = 123;
-    else if (opens[owner] == OpenCount)
+    else if (index == OpenCount)
         err = 4;
     else {
-        Handle *o = &handles[owner][opens[owner]];
+        Handle *o = &handles[owner][index];
         if (disk) {
-            err = relative_file(owner, &name, backing);
+            FileCursor *cursor = free_cursor();
+            err = cursor ? relative_file(owner, &name, backing) : 4;
             if (!err)
                 err = open_disk(o, &name, msg);
             if (!err) {
-                o->cursor = &positions[owner][opens[owner]];
-                if (o->file->directory)
-                    o->directory = &scans[owner][opens[owner]];
+                *cursor = (FileCursor){.refs = 1};
+                o->cursor = cursor;
             }
         } else if (msg->op == CreateSection || msg->op == FindSection)
             err = open_section(owner, o, &name, msg, backing);
@@ -466,7 +460,7 @@ static void object_open(unsigned owner, Message *msg) {
     if (err)
         msg->error = err;
     else
-        msg->value = FirstFile + 4 * opens[owner]++;
+        msg->value = issue_handle(owner, index);
     msg->n = 0;
 }
 static void disk_io(Handle *o, Message *msg) {
@@ -492,7 +486,7 @@ static void disk_io(Handle *o, Message *msg) {
         return;
     }
     MemoryFile *f = o->file;
-    u64 pos = *o->cursor;
+    u64 pos = o->cursor->offset;
     // Resolve both explicit and end-relative offsets in this request.
     // A duplicate handle or inherited cursor must not observe a separate seek.
     if (msg->op == ReadAtDisk || msg->op == WriteAtDisk || large) {
@@ -527,7 +521,7 @@ static void disk_io(Handle *o, Message *msg) {
         state_dirty = 1;
     }
     if (n)
-        *o->cursor = pos + n;
+        o->cursor->offset = pos + n;
     msg->n = n;
     msg->value = 1;
 }
@@ -540,6 +534,8 @@ static int shareable_handle(const Handle *o) {
 static void share_handle(Handle *dst, const Handle *source, unsigned flags) {
     *dst = *source;
     dst->flags = flags;
+    if (source->cursor)
+        source->cursor->refs++;
     if (source->pipe)
         source->pipe->refs[source->side]++;
     if (source->section) {
@@ -557,14 +553,14 @@ static void handle_attributes(unsigned owner, Message *msg) {
     else if (msg->n)
         msg->error = 87;
     else if (msg->op == CopyHandle) {
+        unsigned index = free_slot(owner, OpenCount);
         if (msg->a > 1 || !shareable_handle(o))
             msg->error = 50;
-        else if (opens[owner] == OpenCount)
+        else if (index == OpenCount)
             msg->error = 4;
         else {
-            unsigned index = opens[owner]++;
             share_handle(&handles[owner][index], o, msg->a);
-            msg->value = FirstFile + 4 * index;
+            msg->value = issue_handle(owner, index);
         }
     } else if (msg->a & ~(Inheritable | ProtectClose))
         msg->error = 87;

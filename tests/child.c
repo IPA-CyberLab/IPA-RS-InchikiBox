@@ -70,9 +70,12 @@ void boot(void) {
     m = launch();
     m.data[2] = m.data[3] = 0;
     CHECK(process_request(0, &m) == 87 && !opens[0] && !child.created);
+    for (unsigned i = 0; i < OpenCount - 1; i++)
+        handles[0][i].completion = &child.primary;
     opens[0] = OpenCount - 1;
     m = launch();
     CHECK(process_request(0, &m) == 4 && !child.created && opens[0] == OpenCount - 1);
+    memset(handles[0], 0, sizeof handles[0]);
     opens[0] = 0;
     // A forged packet must not give the child any capabilities. Leave
     // holes for the parent's write and read ends in the child table.

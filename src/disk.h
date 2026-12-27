@@ -243,7 +243,7 @@ static u32 disk_seek(Handle *h, Message *m) {
         m->c = !!f->pending;
         result = f->length;
     } else if (m->op == CursorDisk)
-        result = *h->cursor;
+        result = h->cursor->offset;
     else if (m->op == SizeDisk)
         result = f->length;
     else if (m->op == TypeDisk)
@@ -253,20 +253,20 @@ static u32 disk_seek(Handle *h, Message *m) {
             return 5;
         if (m->c > 2)
             return 87;
-        u64 base = m->c == 2 ? f->length : m->c == 1 ? *h->cursor : 0;
+        u64 base = m->c == 2 ? f->length : m->c == 1 ? h->cursor->offset : 0;
         u64 shift = ((u64)m->b << 32) | m->a;
         if (m->c && (shift >> 63) && 0ul - shift > base)
             return 131;
         result = base + shift;
         if (result >> 63)
             return 87;
-        *h->cursor = result;
+        h->cursor->offset = result;
     } else {
         if (!(h->rights & 2))
             return 5;
         if (mapped_file(f, 0))
             return 1224;
-        result = m->op == ResizeDisk ? ((u64)m->b << 32) | m->a : *h->cursor;
+        result = m->op == ResizeDisk ? ((u64)m->b << 32) | m->a : h->cursor->offset;
         if (result >> 63)
             return 87;
         if (result > VolumeBytes || !resize_contents(f, result))

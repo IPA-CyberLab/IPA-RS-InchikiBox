@@ -11,6 +11,7 @@ typedef struct {
     int measured, rss_ok, pss_ok;
 } Sample;
 enum { Rounds = 128, FolioRounds = 32 };
+static int tray;
 static Seat seats[2];
 static unsigned count;
 static u64 hz;
@@ -172,10 +173,30 @@ static void receive(Seat *s) {
     }
     validate(frame);
 }
-static u32 pixel(unsigned window) {
-    unsigned x = wide_screen ? 278 : 80, y = wide_screen ? 12 : 45;
-    const u8 *p = frame + PpmHeader + 3 * (2 * Width * y + Width * window + x);
+static u32 rgb(unsigned x, unsigned y) {
+    const u8 *p = frame + PpmHeader + 3 * (2 * Width * y + x);
     return (p[0] << 16) | (p[1] << 8) | p[2];
+}
+static u32 pixel(unsigned window) {
+    return rgb(Width * window + (wide_screen ? 278 : 80), wide_screen ? 12 : 45);
+}
+// Inspect both title bars and the first digits of the two lists. Row one
+// of the inbox alternates between 01 and 02. The archive alternates between
+// an empty list and 01. A blank or partially painted frame must not count.
+static int tray_ready(unsigned filed) {
+    const u32 ink = 0x1f2936, white = 0xffffff;
+    return rgb(25, 24) == 0x12483f && rgb(529, 24) == 0x39375c && rgb(259, 125) == white &&
+           rgb(763, 125) == white && rgb(47, 123) == ink && rgb(55, 124) == (filed ? ink : white) &&
+           rgb(59, 124) == (filed ? white : ink) && rgb(551, 123) == (filed ? ink : white) &&
+           rgb(563, 124) == (filed ? ink : white);
+}
+static void tray_frame(Seat *s, unsigned filed, int selection) {
+    for (unsigned i = 0; i < 32; i++) {
+        receive(s);
+        if (selection ? rgb(259 + 504 * filed, 125) == 0x155486 : tray_ready(filed))
+            return;
+    }
+    die("document lists did not update");
 }
 static void send_key(Seat *s, unsigned window, u8 key) {
     u8 msg[2] = {window, key};
@@ -191,6 +212,10 @@ static void send_button(Seat *s, unsigned window, int released) {
 }
 static void attach(Seat *s, int first) {
     s->fd = endpoint(s->dir, 0);
+    if (tray) {
+        tray_frame(s, 0, 0);
+        return;
+    }
     receive(s);
     if (first && (!pixel(0) || !pixel(1)))
         receive(s);
@@ -212,17 +237,37 @@ static void launch(Seat *s, char *dir) {
             die("relay parent death signal");
         if (call(Dup3, ready[1], 1, 0) != 1)
             die("listen descriptor");
-        char *argv[10] = {"build/seat", "--notify"};
+        char state[256];
+        char *argv[24] = {"build/seat", "--notify"};
         unsigned n = 2;
-        if (wide_screen)
+        if (tray) {
+            argv[n++] = "--workspace";
+            argv[n++] = "--interactive";
+            argv[n++] = "--installed";
+            argv[n++] = "--image-dir";
+            argv[n++] = "仕分け64";
+            argv[n++] = "--dll";
+            argv[n++] = "tests/tray/x86_64/IBCatalog.dll";
+            argv[n++] = "--peer-image-dir";
+            argv[n++] = "仕分けARM";
+            argv[n++] = "--peer-dll";
+            argv[n++] = "tests/tray/aarch64/IBCatalog.dll";
+            if (length(dir) + sizeof "/tray.ibs" > sizeof state)
+                die("directory too long");
+            append(append(state, dir), "/tray.ibs");
+        } else if (wide_screen)
             argv[n++] = "--wide";
         argv[n++] = "serve";
         argv[n++] = dir;
         argv[n++] = "build/inchiki";
         if (wide_screen) {
-            argv[n++] = "tests/folio/x86_64.exe";
-            argv[n++] = "tests/folio/aarch64.exe";
+            argv[n++] = tray ? "tests/tray/x86_64.exe" : "tests/folio/x86_64.exe";
+            argv[n++] = tray ? "tests/tray/aarch64.exe" : "tests/folio/aarch64.exe";
             argv[n++] = "fonts/IB16.ibf";
+            if (tray) {
+                argv[n++] = "--state";
+                argv[n++] = state;
+            }
         } else {
             argv[n++] = "tests/gui/x86_64-interactive.exe";
             argv[n++] = "tests/gui/aarch64-interactive.exe";
@@ -258,7 +303,7 @@ static void report(const char *phase, u64 elapsed, Sample before, Sample after, 
     char row[320], *p = number(row, count);
     *p++ = '\t';
     if (wide_screen)
-        p = append(p, "folio-");
+        p = append(p, tray ? "tray-" : "folio-");
     p = append(p, phase);
     *p++ = '\t';
     p = number(p, elapsed);
@@ -296,6 +341,35 @@ static void idle(const char *phase) {
     u64 elapsed = time_ns() - t;
     report(phase, elapsed, before, sample(1), 0, 0);
 }
+// Select the first document, wait for its highlight, then time Enter
+// through repaint by *both* processes. Include selection in the CPU sample.
+static void tray_activity(void) {
+    u64 times[2 * FolioRounds];
+    Sample before = sample(0);
+    u64 t = time_ns();
+    for (unsigned i = 0; i < FolioRounds; i++) {
+        unsigned filed = i & 1;
+        u8 target = 128 + filed;
+        u8 click[] = {target, 2, 100, 129, target, 3, 100, 129};
+        for (unsigned j = 0; j < count; j++)
+            if (io(SendTo, seats[j].fd, click, sizeof click) != sizeof click)
+                die("document selection");
+        for (unsigned j = 0; j < count; j++)
+            tray_frame(seats + j, filed, 1);
+        u64 start[2];
+        for (unsigned j = 0; j < count; j++) {
+            start[j] = time_ns();
+            send_key(seats + j, filed, 13);
+        }
+        for (unsigned k = 0; k < count; k++) {
+            unsigned j = (i + k) % count;
+            tray_frame(seats + j, !filed, 0);
+            times[i * count + j] = time_ns() - start[j];
+        }
+    }
+    u64 elapsed = time_ns() - t;
+    report("interactive", elapsed, before, sample(1), times, count * FolioRounds);
+}
 static void activity(void) {
     unsigned rounds = wide_screen ? FolioRounds : Rounds;
     u64 times[2 * Rounds];
@@ -328,9 +402,10 @@ static void activity(void) {
     report("interactive", elapsed, before, sample(1), times, count * rounds);
 }
 void boot(long *a) {
-    wide_screen = a[0] > 1 && equal((char *)a[2], "--folio");
+    tray = a[0] > 1 && equal((char *)a[2], "--tray");
+    wide_screen = tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
     if (a[0] < 2 + wide_screen || a[0] > 3 + wide_screen)
-        die("profile [--folio] DIR [DIR]");
+        die("profile [--folio|--tray] DIR [DIR]");
     count = a[0] - 1 - wide_screen;
     long *env = a + 2 + a[0];
     while (*env)
@@ -353,7 +428,10 @@ void boot(long *a) {
     }
     report("startup", elapsed, (Sample){0}, sample(1), 0, 0);
     idle("connected");
-    activity();
+    if (tray)
+        tray_activity();
+    else
+        activity();
     for (unsigned i = 0; i < count; i++)
         call(Close, seats[i].fd, 0, 0);
     idle("disconnected");
@@ -366,7 +444,12 @@ void boot(long *a) {
     for (unsigned i = 0; i < count; i++) {
         Seat *s = &seats[i];
         send_key(s, 0, 27);
-        send_key(s, 1, 27);
+        if (!tray)
+            send_key(s, 1, 27);
+        else {
+            while (io(Read, s->fd, frame, sizeof frame) > 0) {
+            }
+        }
         int status = 0;
         if (call(Wait4, s->pid[0], &status, 0) != s->pid[0] || status)
             die("relay exit");

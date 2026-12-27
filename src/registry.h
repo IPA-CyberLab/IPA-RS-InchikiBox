@@ -34,8 +34,20 @@ typedef struct {
     RegistryValue values[ValueLimit];
     KeyHandle opened[Clients][OpenCount];
     unsigned count[Clients];
+    u32 tags[Clients][OpenCount];
 } Registry;
 static Registry *registry;
+static int key_number(u64 h) {
+    return number_index(h, KeyBase, KeyTags) < OpenCount;
+}
+static unsigned key_slot(unsigned owner) {
+    if (registry->count[owner] < OpenCount)
+        return registry->count[owner];
+    for (unsigned i = 0; i < OpenCount; i++)
+        if (!registry->opened[owner][i].key && can_reuse(registry->tags[owner][i], KeyTags))
+            return i;
+    return OpenCount;
+}
 static unsigned units(const Name *n) {
     unsigned j = 0;
     while (j < NameUnits && n->ch[j])
@@ -215,7 +227,8 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
     }
     if (m->a & ~KeyAll)
         return 50;
-    if (registry->count[owner] == OpenCount)
+    unsigned index = key_slot(owner);
+    if (index == OpenCount)
         return 4;
     m->c = key ? 2 : 1;
     if (!key) {
@@ -254,10 +267,9 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
             }
         }
     }
-    unsigned index = registry->count[owner]++;
     registry->opened[owner][index] = (KeyHandle){key, m->a};
     registry->keys[key].refs++;
-    m->a = KeyBase + 4 * index;
+    m->a = issue_number(index, KeyBase, KeyTags, &registry->count[owner], registry->tags[owner]);
     return 0;
 }
 static int valid_type(unsigned type, unsigned n) {
@@ -319,9 +331,11 @@ static unsigned registry_operation(unsigned owner, Message *m) {
     m->n = 0;
     KeyHandle base = {0, KeyAll};
     if (handle != USER_HIVE && handle != (u32)USER_HIVE) {
-        if (handle < KeyBase || handle % 4 || (handle - KeyBase) / 4 >= registry->count[owner])
+        unsigned i = number_index(handle, KeyBase, KeyTags);
+        if (i >= registry->count[owner] ||
+            tagged_number(i, KeyBase, registry->tags[owner]) != handle)
             return 6;
-        KeyHandle *h = &registry->opened[owner][(handle - KeyBase) / 4];
+        KeyHandle *h = &registry->opened[owner][i];
         if (!h->key)
             return 6;
         if (m->op == CloseKey) {

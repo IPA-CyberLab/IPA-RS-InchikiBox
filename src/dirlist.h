@@ -95,9 +95,9 @@ static u32 enumerate_directory(unsigned owner, Message *m, unsigned n) {
         return 0xc0000008u;
     if (!(h->rights & 1))
         return 0xc0000022u;
-    DirectoryCursor *c = h->directory;
-    if (!c || !h->file->directory)
+    if (!h->cursor || !h->file->directory)
         return 0xc000000du;
+    DirectoryCursor *c = &h->cursor->scan;
     int first = !c->pattern.ch[0];
     // A supplied expression takes effect at a restart. Otherwise the
     // previous pattern remains active across queries and duplicates.

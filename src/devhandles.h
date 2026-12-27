@@ -1,21 +1,33 @@
 // A single exclusive FILE_OBJECT can have several references within the
 // client. IDs are never reused. Closing one alias does not cancel another.
 enum { DeviceLive = 4 };
+// Counts and tags outlive one initialization of the virtual driver.
+static u32 device_tags[OpenCount];
+static unsigned device_slot(void) {
+    if (bus.opened < OpenCount)
+        return bus.opened;
+    for (unsigned i = 0; i < OpenCount; i++)
+        if (!bus.flags[i] && can_reuse(device_tags[i], DeviceTags))
+            return i;
+    return OpenCount;
+}
 static int device_range(u64 h) {
-    return h >= DeviceBase + 4 && h <= DeviceBase + 4 * OpenCount && !(h & 3);
+    return number_index(h, DeviceBase + 4, DeviceTags) < OpenCount;
 }
 static u8 *device_handle(u64 h) {
-    if (!device_range(h))
+    unsigned i = number_index(h, DeviceBase + 4, DeviceTags);
+    if (i >= bus.opened || tagged_number(i, DeviceBase + 4, device_tags) != h)
         return 0;
-    u8 *entry = &bus.flags[(h - DeviceBase) / 4 - 1];
+    u8 *entry = &bus.flags[i];
     return *entry & DeviceLive ? entry : 0;
 }
 static u64 add_device_handle(unsigned flags) {
-    if (bus.opened >= OpenCount || flags > Inheritable)
+    unsigned i = device_slot();
+    if (i == OpenCount || flags > Inheritable)
         return 0;
-    bus.flags[bus.opened] = DeviceLive | flags;
+    bus.flags[i] = DeviceLive | flags;
     bus.refs++;
-    return DeviceBase + 4 * ++bus.opened;
+    return issue_number(i, DeviceBase + 4, DeviceTags, &bus.opened, device_tags);
 }
 static unsigned drop_device_handle(u64 h) {
     u8 *entry = device_handle(h);

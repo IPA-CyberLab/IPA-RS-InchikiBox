@@ -44,10 +44,9 @@ static void start_child(void) {
         fail("child start", 1);
     child.started = 1;
 }
-static u32 completion_handle(Completion *object) {
-    unsigned index = opens[0]++;
+static u32 completion_handle(Completion *object, unsigned index) {
     handles[0][index] = (Handle){.completion = object, .rights = CanWait};
-    return FirstFile + index * 4;
+    return issue_handle(0, index);
 }
 static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths) {
     if (!child_mode || owner || child.created)
@@ -87,11 +86,12 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
             return 87;
     if (!disk_directory(&directory))
         return 267;
-    if (opens[0] > OpenCount - 2)
+    unsigned process = free_slot(0, OpenCount), thread = free_slot(0, process);
+    if (process == OpenCount || thread == OpenCount)
         return 4;
     if (m->c & 1)
         for (unsigned i = 0; i < opens[0]; i++) {
-            Handle *h = lookup(0, FirstFile + i * 4);
+            Handle *h = lookup(0, handle_number(0, i));
             if (h && (h->flags & Inheritable) && !shareable_handle(h))
                 return 50;
         }
@@ -108,9 +108,10 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
         // Numeric handles are stable in the child. No OS descriptors cross
         // this boundary. Validation is complete before the first copy.
         for (unsigned i = 0; i < opens[0]; i++) {
-            Handle *h = lookup(0, FirstFile + i * 4);
+            Handle *h = lookup(0, handle_number(0, i));
             if (h && (h->flags & Inheritable)) {
                 share_handle(&handles[1][i], h, h->flags);
+                handle_tags[1][i] = handle_tags[0][i];
                 opens[1] = i + 1;
             }
         }
@@ -120,8 +121,8 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
     child.environment_size = variables;
     memcpy(child.command, m->data + m->a, child.bytes + variables + dir_bytes);
     unsigned suspended = m->b;
-    m->a = completion_handle(&child.process);
-    m->b = completion_handle(&child.primary);
+    m->a = completion_handle(&child.process, process);
+    m->b = completion_handle(&child.primary, thread);
     m->c = guest_pid(1);
     m->value = guest_tid(m->c, 0);
     if (!suspended)

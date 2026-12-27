@@ -34,6 +34,38 @@ static unsigned status(unsigned owner, unsigned op, u64 key, const u16 *name) {
     Message m = request(op, key, name);
     return registry_operation(owner, &m);
 }
+static void key_slots(void) {
+    u32 ids[OpenCount];
+    for (unsigned i = 0; i < OpenCount; i++) {
+        Message m = request(i ? OpenKey : CreateKey, USER_HIVE, u"反復");
+        CHECK(!registry_operation(0, &m) && m.a == KeyBase + i * 4);
+        ids[i] = m.a;
+    }
+    // Capacity is checked before creating any ancestor.
+    CHECK(status(0, CreateKey, USER_HIVE, u"未作成\\葉") == 4);
+    CHECK(status(1, OpenKey, USER_HIVE, u"未作成") == 2);
+    unsigned key = registry->opened[0][0].key;
+    CHECK(registry->keys[key].refs == OpenCount);
+    u64 old = ids[6];
+    for (unsigned i = 0; i < 512; i++) {
+        CHECK(!status(0, CloseKey, old, u""));
+        CHECK(status(0, CloseKey, old, u"") == 6);
+        Message m = request(OpenKey, USER_HIVE, u"反復");
+        m.a = i % 2 ? KeyQuery : KeySet;
+        CHECK(!registry_operation(0, &m) && m.a >= KeyTags && m.a != old);
+        CHECK(status(0, CloseKey, old, u"") == 6 && status(1, CloseKey, m.a, u"") == 6);
+        CHECK(status(0, CloseKey, (1ul << 32) | m.a, u"") == 6 && !key_number(m.a + 1));
+        CHECK(!key_number(ReusedBase) && !key_number(ServiceTags) && !key_number(DeviceTags));
+        CHECK(status(0, QueryValue, m.a, u"x") == (i % 2 ? 2u : 5u));
+        old = m.a;
+    }
+    CHECK(registry->keys[key].refs == OpenCount);
+    CHECK(!status(0, DeleteKey, USER_HIVE, u"反復"));
+    CHECK(status(0, ReadKeyInfo, old, u"") == 1018);
+    registry_release(0);
+    CHECK(!registry->keys[key].refs && !registry->keys[key].path.ch[0]);
+    memset(&storage, 0, sizeof storage);
+}
 static void native_keys(void) {
     // Two process-local handle tables, one shared session namespace.
     CHECK(!status(0, CreateKey, USER_HIVE, u"App"));
@@ -147,6 +179,7 @@ void boot(long *args) {
     registry = &storage;
     if (args[0] == 2)
         invalid_snapshot(*(char *)args[2]);
+    key_slots();
     native_keys();
     key_tree();
     CHECK(status(0, OpenKey, 0xffffffff80000002ul, u"test") == 6);

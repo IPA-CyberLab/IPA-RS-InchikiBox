@@ -113,10 +113,10 @@ void boot(void) {
     CHECK(copy && copy != opened && copy->cursor == opened->cursor);
     Message seek = {.op = SeekDisk, .a = 7, .b = 1};
     disk_position(opened, &seek);
-    CHECK(seek.value && seek.a == 7 && seek.b == 1 && *opened->cursor == 0x100000007ul);
+    CHECK(seek.value && seek.a == 7 && seek.b == 1 && opened->cursor->offset == 0x100000007ul);
     release(opened);
     opened = copy;
-    CHECK(!*independent->cursor && *copy->cursor == 0x100000007ul);
+    CHECK(!independent->cursor->offset && copy->cursor->offset == 0x100000007ul);
     Message beyond = {.op = ReadDisk, .n = 1};
     disk_io(opened, &beyond);
     CHECK(beyond.value && !beyond.n);
@@ -128,27 +128,27 @@ void boot(void) {
     CHECK(!end.value && end.error == 112 && !opened->file->length);
     Message at = {.op = WriteAtDisk, .value = alias.value, .a = 2, .c = 1, .n = 1, .data = {81}};
     object_request(1, &at);
-    CHECK(at.value && at.n == 1 && *copy->cursor == 3 && !*independent->cursor);
+    CHECK(at.value && at.n == 1 && copy->cursor->offset == 3 && !independent->cursor->offset);
     at = (Message){.op = WriteAtDisk, .value = second.value, .c = 2, .n = 1, .data = {82}};
     object_request(1, &at);
-    CHECK(at.value && *copy->cursor == 3 && *independent->cursor == 4);
+    CHECK(at.value && copy->cursor->offset == 3 && independent->cursor->offset == 4);
     at = (Message){.op = ReadAtDisk, .value = alias.value, .c = 1, .n = 8};
     object_request(1, &at);
-    CHECK(at.value && at.n == 4 && *copy->cursor == 4 && decode(at.data, 4) == 0x52510000);
+    CHECK(at.value && at.n == 4 && copy->cursor->offset == 4 && decode(at.data, 4) == 0x52510000);
     for (unsigned i = 0; i < 3; i++) {
         at = (Message){.op = ReadAtDisk, .value = alias.value, .b = ~0u, .c = i + 1, .n = 3};
         object_request(1, &at);
-        CHECK(!at.value && at.error == 87 && !at.n && *copy->cursor == 4);
+        CHECK(!at.value && at.error == 87 && !at.n && copy->cursor->offset == 4);
     }
     at = (Message){.op = WriteAtDisk, .value = alias.value, .a = VolumeBytes, .c = 1, .n = 1};
     object_request(1, &at);
-    CHECK(!at.value && at.error == 112 && *copy->cursor == 4 && opened->file->length == 4);
+    CHECK(!at.value && at.error == 112 && copy->cursor->offset == 4 && opened->file->length == 4);
     at = (Message){.op = ResizeDisk, .value = alias.value, .a = 1};
     object_request(1, &at);
-    CHECK(at.value && opened->file->length == 1 && *copy->cursor == 4);
+    CHECK(at.value && opened->file->length == 1 && copy->cursor->offset == 4);
     at = (Message){.op = ResizeDisk, .value = alias.value, .a = 4};
     object_request(1, &at);
-    CHECK(at.value && !decode(opened->file->bytes, 4) && *independent->cursor == 4);
+    CHECK(at.value && !decode(opened->file->bytes, 4) && independent->cursor->offset == 4);
     Message pending = open_msg(OpenDisk);
     pending.data[0] = 'b';
     pending.b = 7;

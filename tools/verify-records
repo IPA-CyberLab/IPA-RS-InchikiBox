@@ -22,6 +22,11 @@ else
         files+=("$dir"/{folio-local,folio-ci}.tsv)
         target+=(-v extended=1)
     fi
+    if [[ -e $dir/tray-local.tsv || -e $dir/tray-ci.tsv ]]; then
+        files+=("$dir"/{tray-local,tray-ci}.tsv)
+        target+=(-v tray=1)
+        for suite in tray traysetup; do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
+    fi
 fi
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)
 awk -F'\t' "${target[@]}" '
@@ -47,7 +52,9 @@ FNR==1 || !src {
     if (expected && ($1!=expected || $2!=host || $3!=guest)) bad("cell identity")
     if (src==1) local=$2
     if (src>=4) {
-        if (src>=6 && !sub(/^folio-/,"",$4)) bad("folio phase")
+        if (src>=8) {
+            if (!sub(/^tray-/,"",$4)) bad("tray phase")
+        } else if (src>=6 && !sub(/^folio-/,"",$4)) bad("folio phase")
         if (NF!=13 || (src%2==0 && $2!=local) || $3!~/^[12]$/ ||
             $4!~/^(startup|connected|interactive|disconnected|reconnect)$/ ||
             seen[src,$2,$3,$4]++ || !uint($5) || $5<=0 || !uint($7) || $7<=0 ||
@@ -57,6 +64,14 @@ FNR==1 || !src {
             if ($10!=$3*(src>=6?32:128) || !uint($11) || !uint($12) || !uint($13) ||
                 $11<1 || $12<$11 || $13<$12 || $13>$5) bad("latency")
         } else if ($10!="" || $11!="" || $12!="" || $13!="") bad("unexpected timings")
+        if ($4=="startup") {
+            if (phase[src]==1) bad("unfinished session")
+            phase[src]=1
+            session[src]=$2 SUBSEP $3
+        } else {
+            if (!phase[src] || session[src]!=$2 SUBSEP $3) bad("profile order")
+            if ($4=="reconnect") phase[src]=0
+        }
         total[src]++
         next
     }
@@ -93,15 +108,16 @@ END {
         print commit, host, guest, total[1], "trials checked"
         exit
     }
-    if (src!=(extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
+    if (src!=(tray?9:extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
         total[3]!=artifacts*13 || total[4]!=10 || total[5]!=20 ||
-        (extended && (total[6]!=10 || total[7]!=20))) bad("incomplete console/desktop records")
+        (extended && (total[6]!=10 || total[7]!=20)) ||
+        (tray && (!extended || total[8]!=10 || total[9]!=20))) bad("incomplete console/desktop records")
     for (name in hash) {
         split(name,v,"-")
         if (entries[1,local,name]!=22 || entries[2,"x86_64",name]!=22 ||
             entries[2,"aarch64",name]!=22 || entries[3,v[1],name]!=13) bad("matrix coverage")
     }
-    print commit, total[1]+total[2]+total[3], "console and", (extended?60:30), "desktop measurements checked"
+    print commit, total[1]+total[2]+total[3], "console and", (tray?90:extended?60:30), "desktop measurements checked"
 }
 ' "$manifest" tests/vectors.hex "${files[@]}"
 if [[ $dir != --cell && ($dir == docs || -e $dir/nls-local.tsv || -e $dir/nls-ci.tsv) ]]; then

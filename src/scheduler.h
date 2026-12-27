@@ -79,7 +79,7 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int keep, u64 sig
         GuestThread *thread = thread_object(h);
         if (thread)
             h = ThreadToken + (thread - threads);
-        else if (h < FirstFile || h >= FirstFile + 4 * OpenCount || (h & 3)) {
+        else if (!object_number(h)) {
             last_error = 6;
             return WaitFailed;
         }

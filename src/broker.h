@@ -283,8 +283,14 @@ static void handle_request(unsigned i) {
         cost = 1 + (m->n + 255) / 256;
     if (workspace && (m->op == MovePopup || m->op == Present))
         cost += 256;
-    if (!m->op || m->op > Key || !debit(&c->budget, cost))
+    // The receive buffer size is not a payload. Debit the offsets and
+    // actual data separately at dispatch, before sending them to the SYS.
+    if (device_mode && i == 1 && m->op == NextIrp && m->n == IrpHeader + Chunk)
+        cost = 1;
+    if (!m->op || m->op > Key)
         fail("IPC request", m->op);
+    if (!debit(&c->budget, cost))
+        fail("IPC request budget exhausted for operation", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
     if (device_mode && i == 1 && m->op != Diagnostic) {

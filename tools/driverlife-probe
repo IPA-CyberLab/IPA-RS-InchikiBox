@@ -1,0 +1,21 @@
+#!/bin/bash
+# Only compile the user-mode controller. The driver's bytes are shared
+# with the original restart test and checked again just before running.
+set -euo pipefail
+tools/toolchain
+dest=build/driverlife
+mkdir -p "$dest"
+for arch in x86_64 aarch64; do
+    out=$dest/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/driverlife/controller.c -o "$out.obj"
+    llvm-dlltool -m "$m" -d tests/buffered/kernel32.def -l "$out-kernel32.lib"
+    llvm-dlltool -m "$m" -d tests/services/advapi32.def -l "$out-advapi32.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-advapi32.lib"
+done
+(cd "$dest" && sha256sum *.exe >SHA256SUMS)
+cmp tests/driverlife/SHA256SUMS "$dest/SHA256SUMS"

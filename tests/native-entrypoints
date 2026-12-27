@@ -16,12 +16,14 @@ observe() {
         expected=observed
         # LCID 0x1000 resolved to the current locale on the auxiliary OS.
         if [[ $suite == lcnames ]]; then expected=japanese; fi
+        if [[ $suite == handlelife || $suite == keylife ]]; then expected=expected; fi
         if [[ $suite == platform ]]; then expected=$guest; fi
         if [[ $suite == renamewin ]]; then expected=strict; fi
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
     done
 }
 observe ntfile 80
+observe handlelife 96
 observe handleinfo 96
 observe infobounds 96
 observe infowrite 96
@@ -151,6 +153,7 @@ observe keybounds 96
 observe valueindex 96
 observe keylayout 96
 observe keylengths 96
+observe keylife 96
 observe keyorder 96
 observe subkeys 96
 observe keypeaks 96

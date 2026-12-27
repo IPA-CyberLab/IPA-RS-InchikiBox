@@ -98,7 +98,7 @@ static u32 check_open(Message *m) {
         return 87;
     if (bus.refs)
         return 5;
-    if (bus.opened == OpenCount)
+    if (device_slot() == OpenCount)
         return 4;
     return 0;
 }
@@ -209,10 +209,15 @@ static int device_user(Channel *c) {
     respond(c);
     return 1;
 }
+static int debit_irp(Allowance *budget, unsigned input) {
+    return input <= Chunk && debit(budget, IrpHeader + input);
+}
 static void issue_irp(void) {
     Channel *driver = channels + 1;
     if (!bus.busy || bus.sent || driver->pending.op != NextIrp)
         return;
+    if (!debit_irp(&driver->budget, bus.input))
+        fail("driver IRP dispatch budget or length", bus.input);
     Message *m = &driver->pending;
     m->value = bus.major;
     m->a = bus.access;

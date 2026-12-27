@@ -39,7 +39,7 @@ Linux [seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html) のア�
 
 ## 一時ファイルの追加範囲
 
-[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。任意の特殊デバイス、テンプレート、独自セキュリティ記述子は対象外。上限はフォルダーとファイル合わせて 16 件、合計 65,536 バイト、各プロセスでイベントと合わせて延べ64オープン。ハンドルを再利用しない。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
+[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) のうち、セッションのメモリ上の作業ディレクトリで、ASCII、仮名、漢字の一部を含む63コード単位以内の相対名、GENERIC_READ・WRITE と DELETE、共有の読み書きと削除、生成方法 1〜5、通常属性、同期アクセスを扱う。UTF-16LEで受け取り英字の大小を区別しない。任意の特殊デバイス、テンプレート、独自セキュリティ記述子は対象外。上限はフォルダーとファイル合わせて 16 件、合計 65,536 バイト、各プロセスでイベント等と合わせて同時に 64 ハンドル。閉じた枠に異なる番号を割り当てる。新しい要求のアクセス権と既存の共有許可、既存のアクセス権と新しい共有許可の両方を切り詰め前に照合する。共有違反はINVALID_HANDLE_VALUEとエラー32を返す。
 
 通常はセッション終了時にデータを破棄する。明示的な `--state` では後述の 2 世代を使う。閉鎖だけではデータは消えない。永続化には、顧客IDとセッションを検証する仲介側のオブジェクト管理が別途必要になる。
 
@@ -695,7 +695,7 @@ Windows 11 26H2 の両 ABI 向けに 2026-12-26 に WDK の [IRP](https://learn.
 
 - [NtDeviceIoControlFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntdeviceiocontrolfile) は要求がドライバーまで到達する前の失敗と、ドライバーが完了させた IRP のエラーを分ける。仲介側が拒否したら IO_STATUS_BLOCK を変えず、完了時にはドライバー固有の NTSTATUS と実際の転送量を返す。Win32 では既知のエラーを変換する。[転送方式](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwdeviceiocontrolfile) と権限は仲介側で再検査する。
 - [読み取り](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile) と [書き込み](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile) の位置は明示した 64 ビット値または共通の現在位置。成功時に転送済みバイト数だけ進める。従来の Win32 呼び出しと共有する。NtFlushBuffersFile と FlushFileBuffers は書き込み権限がある場合に [IRP_MJ_FLUSH_BUFFERS](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mj-flush-buffers) を発行する。末尾追記、イベント、APC、非同期の完了は未対応。
-- [同一プロセス内の複製](../src/devhandles.h) ではオープンを共有し、閉鎖保護はハンドルごとに管理する。上限はセッション開始から 64 個で番号を再利用しない。継承ビットは保持するが、装置モードでの子プロセス起動は未対応。最後のハンドルを閉じた時点またはプロセス終了時に一度だけ [CLEANUP](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mj-cleanup) と CLOSE を送る。アプリから両要求を直接選ぶことはできない。
+- [同一プロセス内の複製](../src/devhandles.h) ではオープンを共有し、閉鎖保護はハンドルごとに管理する。同時に 64 個まで開ける。閉じた枠は別の番号で使用する。継承ビットは保持するが、装置モードでの子プロセス起動は未対応。最後のハンドルを閉じた時点またはプロセス終了時に一度だけ [CLEANUP](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mj-cleanup) と CLOSE を送る。アプリから両要求を直接選ぶことはできない。
 
 ### 名前付きの仮想装置を NT から開く
 
@@ -882,3 +882,13 @@ Windows 11 26H2 向け、2026-12-27 確認。[検索順](https://learn.microsoft
 - 各プロセス専用の要求路で 0 は EXE、1～4 は DLL を表し、受領はそれぞれ 1 回に限る。実行に使うバイトは保存先から渡す。欠損時は終了し、照合用の原本から補わない。`--dynamic` 指定時にも初期化前に一式を固定し、プロセス終了時に解除する。この照合の前提は原本と選択者の信頼性であり、署名、PE の正当性やホスト側での改変までは保証しない。
 
 [自作セットアップ](../tests/traysetup/setup.c) は [CreateDirectoryW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createdirectoryw) で「仕分け64」と「仕分けARM」を作る。[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) の CREATE_NEW で各 EXE と IBCatalog.dll を展開し、[書き出し](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers) を確認する。起動指定時には絶対パスで子を起動し、子が「受信」と「保管」と文書 8 件を準備する。子の作成に失敗した場合は今回作成したファイルとディレクトリを戻す。起動後に子が失敗した場合は利用中のファイルを残す。明示的な削除は 4 本をすべて比較してから実行し、最後に [ディレクトリを削除](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-removedirectoryw) する。削除途中の電源断からの復旧は未実装。
+
+## 閉じたハンドルと開いたままのオブジェクト
+
+Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle)、[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle)、[継承](https://learn.microsoft.com/en-us/windows/win32/procthread/inheritance) と [NtQueryDirectoryFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntquerydirectoryfile) を確認。文書一覧を何度も開くと、閉じた参照にも 64 個の上限を適用していたため、空きがあっても失敗した。
+
+- [共通の番号規則](../src/handleid.h) は同時に使える枠を各表 64 個に保つ。未使用の枠から順に使い、使用済みの枠は閉じたときだけ再割り当てする。32 ビット正数のうち下位 2 ビットを 0 にして、種類、世代と添字を照合する。再割り当ては 1 枠につき最大 262,144 回で、その後は枠を退役させる。プロセスは要求の届いたパイプで決める。Windows の具体的な番号や再利用順を推定したものではない。
+- [ファイルと同期オブジェクト等](../src/handles.h) は複製、待機、子への継承に対応する。継承対象には同じ番号、権限と参照を渡す。開き直したファイルの位置は 0。複製・継承した参照同士は元の位置と列挙カーソルを共有し、最後の参照が閉じるまで別のオープンに割り当てない。パイプと子の作成には、空いた 2 枠を先に探す。隣接は不要で、足りないときは片方も消費しない。
+- [レジストリ](../src/registry.h) は [RegCloseKey](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regclosekey) と [RegOpenKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw) を参照。NT の親キー、照会と終了も同じ表で検査する。[サービス](../src/scm.h) は [CloseServiceHandle](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-closeservicehandle) と [DeleteService](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-deleteservice) に従い、管理用の参照と個別のサービス参照を区別する。削除待ちはサービス停止後かつ参照がなくなった時点で処理する。
+- [仮想装置](../src/devhandles.h) は同じ仲介プロセス内のドライバー再起動にまたがって番号の世代を保持する。[IRP_MJ_CLOSE](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mj-close) を参照。複製を残して元の番号を閉じた段階ではまだ使用中として扱う。
+- [ドライバーの次の要求](../src/devbus.h) を待つパケットでは、受信容量 272 は転送量を示さない。SYS 専用の経路で正しい容量の要求に限り要求時に 1、送出前に位置情報 16 バイトと実際の入力長 0～256 バイトを計上する。完了時の要求と返送データの計上は別に行う。転送上限、命令上限、期限を変更しない。

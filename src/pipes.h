@@ -44,13 +44,13 @@ static PipeStore *pipe_store;
 static u32 anonymous_pipe(unsigned owner, Message *m) {
     if (m->n || m->a > FileBytes)
         return 50;
-    if (opens[owner] > OpenCount - 2)
+    unsigned reader = free_slot(owner, OpenCount), writer = free_slot(owner, reader);
+    if (reader == OpenCount || writer == OpenCount)
         return 4;
     for (unsigned i = 0; i < PipeLimit; i++) {
         NamedPipe *p = pipe_store->instances + i;
         if (p->state)
             continue;
-        Handle *h = &handles[owner][opens[owner]];
         *p = (NamedPipe){.refs = {1, 1},
                          .pid = {guest_pid(owner), guest_pid(owner)},
                          .out = {0, m->a ? m->a : FileBytes},
@@ -58,11 +58,10 @@ static u32 anonymous_pipe(unsigned owner, Message *m) {
                          .max = 1,
                          .state = PipeConnected,
                          .serial = 1};
-        h[0] = (Handle){.pipe = p, .rights = 1, .flags = m->inherit};
-        h[1] = (Handle){.pipe = p, .rights = 2, .side = 1, .flags = m->inherit};
-        m->a = FirstFile + 4 * opens[owner];
-        m->b = m->a + 4;
-        opens[owner] += 2;
+        handles[owner][reader] = (Handle){.pipe = p, .rights = 1, .flags = m->inherit};
+        handles[owner][writer] = (Handle){.pipe = p, .rights = 2, .side = 1, .flags = m->inherit};
+        m->a = issue_handle(owner, reader);
+        m->b = issue_handle(owner, writer);
         m->value = 1;
         return 0;
     }
@@ -114,7 +113,8 @@ static u32 create_pipe(unsigned owner, Message *m) {
     if ((m->a & ~0x80003u) || (m->b & ~15u) || (u32)m->value > FileBytes ||
         (m->value >> 32) > FileBytes)
         return 50;
-    if (opens[owner] == OpenCount)
+    unsigned index = free_slot(owner, OpenCount);
+    if (index == OpenCount)
         return 4;
     u32 timeout = decode(m->data + m->n - 4, 4);
     if (!timeout)
@@ -136,7 +136,7 @@ static u32 create_pipe(unsigned owner, Message *m) {
         return 231;
     if (!slot)
         return 8;
-    Handle *o = &handles[owner][opens[owner]];
+    Handle *o = &handles[owner][index];
     *slot = (NamedPipe){.name = name,
                         .refs = {1, 0},
                         .pid = {guest_pid(owner), 0},
@@ -148,7 +148,7 @@ static u32 create_pipe(unsigned owner, Message *m) {
                         .timeout = timeout,
                         .state = PipeListening};
     *o = (Handle){.pipe = slot, .rights = direction, .flags = m->inherit};
-    m->value = FirstFile + 4 * opens[owner]++;
+    m->value = issue_handle(owner, index);
     m->n = 0;
     return 0;
 }
@@ -174,16 +174,17 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
         }
         if (((m->a & 1) && !(p->direction & 2)) || ((m->a & 2) && !(p->direction & 1)))
             return 5;
-        if (opens[owner] == OpenCount)
+        unsigned index = free_slot(owner, OpenCount);
+        if (index == OpenCount)
             return 4;
-        Handle *o = &handles[owner][opens[owner]];
+        Handle *o = &handles[owner][index];
         *o = (Handle){.pipe = p, .rights = m->a, .side = 1, .flags = m->inherit};
         p->refs[1] = 1;
         p->mode[1] = 0;
         p->pid[1] = guest_pid(owner);
         p->serial++;
         p->state = PipeConnected;
-        m->value = FirstFile + 4 * opens[owner]++;
+        m->value = issue_handle(owner, index);
         m->n = 0;
         return 0;
     }

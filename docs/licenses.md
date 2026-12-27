@@ -173,3 +173,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### HKCU の繰り返し試験
 
 2026-12-27 確認。[keylife](../tests/keylife) は自作の MIT の C と既存の [NT 試験宣言と DEF](../tests/ntkeys) を使用。確認済みの LLVM 18.1.3 で `tools/key-probe keylife` により各 ISA に 1 本を生成。KERNEL32 の 3 関数、NTDLL の 4 関数、ADVAPI32 の 5 関数のみをインポートすることを照合。CRT や第三者の DLL を含まない。配布範囲はソースリポジトリと試験環境。
+
+### 仮想デバイスの連続開閉
+
+2026-12-27 確認。[driverlife](../tests/driverlife) は自作 C と既存の [仮想装置](../tests/buffered)・[サービス](../tests/services) の宣言、DEF を利用。確認済みの LLVM 18.1.3 で `tools/driverlife-probe` により x64、ARM64 の各制御用 PE を 1 本ずつ生成。KERNEL32 の 11 関数と ADVAPI32 の 6 関数のみをインポートすることを照合した。既存の [自作 SYS](../tests/driversvc) を同一バイトで使用する。各ファイルは MIT。リポジトリと Linux の隔離された試験環境のみに含め、ホストへのドライバー登録や Windows での実行は行わない。

@@ -23,7 +23,7 @@ static u32 key_open(unsigned id, const u64 *a) {
         return status;
     if (!root)
         return NtUnsupported;
-    if (root - KeyBase >= OpenCount * 4)
+    if (!key_number(root))
         return NtBadHandle;
     if (text.flags != 64)
         return NtUnsupported;
@@ -142,7 +142,7 @@ static u32 native_key(unsigned id, const u64 *a) {
     if (id == ApiNtOpenKey || id == ApiNtOpenKeyEx || id == ApiNtCreateKey)
         return key_open(id, a);
     Message m = {.value = a[0]};
-    if (a[0] - KeyBase >= OpenCount * 4)
+    if (!key_number(a[0]))
         return NtBadHandle;
     if (id == ApiNtQueryKey || id == ApiNtEnumerateKey)
         return describe_key(a, id == ApiNtEnumerateKey);

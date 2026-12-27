@@ -28,6 +28,42 @@ static Message make(u64 manager, const u16 *alias, unsigned access) {
     }
     return m;
 }
+static void repeated(u64 manager, u64 original) {
+    // Leave open service and manager handles in place during reuse.
+    u64 old = 0;
+    for (unsigned i = 0; i < 512; i++) {
+        Message m = make(manager, u"", 4);
+        m.op = ScOpen;
+        CHECK(!issue(&m) && scm.refs == 2);
+        u64 handle = m.value;
+        CHECK(handle != original && handle != old && !sc_handle(old));
+        CHECK(!sc_handle((1ul << 32) | handle) && !sc_handle(handle + 1) && !sc_handle(KeyTags));
+        if (i >= OpenCount)
+            CHECK(handle >= ServiceTags);
+        m = (Message){.op = ScClose, .value = old};
+        CHECK(issue(&m) == 6 && scm.refs == 2);
+        m = (Message){.op = ScDelete, .value = handle};
+        CHECK(issue(&m) == 5 && !scm.deleted);
+        m = (Message){.op = ScClose, .value = handle};
+        CHECK(!issue(&m) && !sc_handle(handle) && scm.refs == 1);
+        old = handle;
+    }
+    u64 extra[OpenCount - 3];
+    for (unsigned i = 0; i < OpenCount - 3; i++) {
+        Message m = {.op = ScManager, .a = 1};
+        CHECK(!issue(&m));
+        extra[i] = m.value;
+    }
+    Message m = {.op = ScManager, .a = 1};
+    CHECK(issue(&m) == 4);
+    m = make(manager, u"", 4);
+    m.op = ScOpen;
+    CHECK(issue(&m) == 4 && scm.refs == 1);
+    for (unsigned i = 0; i < OpenCount - 3; i++) {
+        m = (Message){.op = ScClose, .value = extra[i]};
+        CHECK(!issue(&m));
+    }
+}
 void boot(void) {
     select_service("/pe/selected.exe");
     Message m = {.op = ScManager, .a = 1};
@@ -45,6 +81,7 @@ void boot(void) {
     m = make(admin, u"SELECTED.EXE", 0x10034);
     CHECK(!issue(&m) && scm.refs == 1 && scm.installed && scm.status[1] == 1);
     u64 full = m.value;
+    repeated(admin, full);
     m = make(admin, u"selected.exe", 4);
     CHECK(issue(&m) == 1073);
     m = make(limited, u"", 4);
