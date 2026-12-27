@@ -31,8 +31,8 @@ $clipEdits = @('editclip','editcut','editpaste','editpastekey','editsecret','edi
 $epProbes = @('editmargin','editarea','editwhere','editword','editmotion','editquery','editreturn','editsaturate')
 if ($DisposableClipboard) { $epProbes += $clipEdits }
 $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempty','lbclear','lbfind','lbtext','lbsort','lbview','lbrect','lbpoint','lbheight','lbscroll','lbsel','lbmultiple','lbrange','lbextended','lbanchor','lbkeys','lbchars','lbfocus','lbnotify','lbmouse','lbreenter','lbnone')
-$lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharcmd','lbitemcmd','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes
+$lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbitemcmd')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd')
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -72,6 +72,15 @@ function Invoke-RecordProbe {
                     throw "$Opt timeout"
                 }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
+                # The original WM_CHARTOITEM probe required a callback
+                # for a string-backed list. It fails its own precondition.
+                if ($Opt -eq 'lbcharcmd') {
+                    if ($p.ExitCode -ne 4 -or $memory.Length -or $dir.GetFileSystemInfos().Count) {
+                        throw "$Opt unexpected result $($p.ExitCode)"
+                    }
+                    Write-Host "$Guest $Opt $Hash known invalid precondition exit=4"
+                    continue
+                }
                 if ($Opt -eq 'infoheld') {
                     $value = [Text.Encoding]::ASCII.GetString($memory.ToArray())
                     if ($p.ExitCode -ne 0 -or $value -cne "$visit") { throw "infoheld visit=$visit step=$($p.ExitCode)" }

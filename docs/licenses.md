@@ -157,3 +157,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [LISTBOX の比較](../tests/lbmeta) は 2026-12-27 に自作の C、既存の自作 USER32・KERNEL32 の DEF と [生成手順](../tools/class-probe) から 28 組 56 本を作成した。MIT、試験専用、Ubuntu LLVM 18.1.3。各 PE のインポートを確認し、上記 2 モジュール以外の参照、CRT や外部のコード・フォント・画像を含まない。Windows の観測値は実行した自作プログラムがメッセージに対して得た数値で、外部のファイルを取り込まない。
 
 [カーソルと通知の追加試験](../tests/lbcursor) は同条件で自作した 20 組 40 本。自作の定義、LLVM 18.1.3 と生成手順を再利用し、実際の PE のインポートは同じ 2 モジュールに限定した。Windows のコントロールは比較用 Windows 自身が提供する。
+
+[文字列リストでの文字入力](../tests/lbcharplain) も同じ生成方法の自作 MIT の 2 本。実際の PE の参照先は USER32、KERNEL32 のみ。先の [lbcharcmd](../tests/lbcharcmd) は試験の前提が成立しないため、元のファイルを保持し、通常終了の件数から除外する。
