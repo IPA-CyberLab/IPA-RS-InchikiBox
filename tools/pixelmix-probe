@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+out=build/pixelmix
+mkdir -p build
+mkdir "$out"
+for arch in x86_64 aarch64; do
+    m=arm64
+    if [[ $arch == x86_64 ]]; then m=i386:x86-64; fi
+    clang --target="$arch-windows-msvc" -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -fno-unroll-loops -c tests/pixelmix/client.c -o "$out/$arch.obj"
+    llvm-dlltool -m "$m" -d tests/kernel32.def -l "$out/$arch.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
+        /out:"$out/$arch.exe" "$out/$arch.obj" "$out/$arch.lib"
+done
+(cd "$out" && sha256sum *.exe >SHA256SUMS)
+cmp tests/pixelmix/SHA256SUMS "$out/SHA256SUMS"

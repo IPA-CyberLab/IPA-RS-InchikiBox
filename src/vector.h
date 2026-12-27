@@ -1,4 +1,5 @@
 #pragma once
+#include "packed.h"
 // All lanes are little endian, including when a source aliases the destination.
 enum {
     VectorAdd,

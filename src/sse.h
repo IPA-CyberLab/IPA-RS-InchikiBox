@@ -1,5 +1,6 @@
 #include "vector.h"
 #include "ssefloat.h"
+#include "sseint.h"
 // Mandatory prefixes have already been consumed. Unsupported encodings
 // must be rejected before reading any guest operands.
 static void sse(unsigned op, unsigned prefix, unsigned rex) {
@@ -10,9 +11,11 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     if (prefix == 0x66 &&
         (op == 0x10 || op == 0x11 || op == 0x28 || op == 0x29 || (op >= 0x54 && op <= 0x57)))
         prefix = 0;
+    PackedSse packed = prefix == 0x66 ? packed_sse[op] : (PackedSse){0};
     unsigned kind = 0, width = 1;
     int load_v = 0, store_v = 0, aligned = 1, scalar = 0, shuffle = 0;
     int high = 0, unpack = 0, mask = 0;
+    enum { Basic, Narrow, Product, Shift } special = Basic;
     if ((!prefix || prefix == 0x66) && (op == 0xc6 || op == 0x50 || op == 0x14 || op == 0x15)) {
         width = prefix ? 8 : 4;
         shuffle = op == 0xc6;
@@ -35,12 +38,45 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
         case 0x7e:
             scalar = 1;
             break;
+        case 0x71:
+        case 0x72:
+        case 0x73: {
+            unsigned byte = FETCH(1);
+            if (byte < 0xc0)
+                fail("x64 immediate packed shift requires register", byte);
+            unsigned id = (byte & 7) + 8 * (rex & 1);
+            unsigned count = FETCH(1);
+            sse_shift(vectors[id], 1u << (op & 3), byte >> 3 & 7, count);
+            return;
+        }
+        case 0xd1:
+        case 0xd2:
+        case 0xd3:
+        case 0xe1:
+        case 0xe2:
+        case 0xf1:
+        case 0xf2:
+        case 0xf3:
+            special = Shift;
+            break;
         case 0x70:
             shuffle = 1;
             width = 4;
             break;
         case 0xd7:
             mask = 1;
+            break;
+        case 0x63:
+        case 0x67:
+        case 0x6b:
+            special = Narrow;
+            break;
+        case 0xe4:
+        case 0xe5:
+        case 0xf4:
+        case 0xf5:
+        case 0xf6:
+            special = Product;
             break;
         case 0x60:
         case 0x61:
@@ -87,7 +123,8 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
             kind = VectorAndNot;
             break;
         default:
-            fail("unsupported x64 SSE2", op);
+            if (!packed.operation)
+                fail("unsupported x64 SSE2", op);
         }
     } else if (!prefix) {
         switch (op) {
@@ -149,7 +186,15 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     u8 *v = other.memory ? cpu_access(other.addr, 16, store_v ? W : R) : vectors[other.id];
     if (!v)
         return;
-    if (mask) {
+    if (special == Shift)
+        sse_shift(xmm, 1u << (op & 3), ((op >> 4) - 12) * 2, decode(v, 8));
+    else if (special == Product)
+        sse_product(xmm, v, op);
+    else if (special == Narrow)
+        sse_pack(xmm, v, op);
+    else if (packed.operation) {
+        packed_lanes(xmm, xmm, v, packed.width, 16, packed.operation, packed.unsign);
+    } else if (mask) {
         u32 bits = 0;
         for (unsigned i = 0; i < 16 / width; i++)
             bits |= (v[(i + 1) * width - 1] >> 7) << i;

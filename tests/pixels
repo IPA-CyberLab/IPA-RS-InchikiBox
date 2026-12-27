@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/pixelmix && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+clean() {
+    for f in input expected result; do
+        if [[ -f $dir/$f ]]; then unlink "$dir/$f"; fi
+    done
+    rmdir "$dir"
+}
+trap clean EXIT
+mapfile -t samples <tests/pixelmix/vectors.txt
+[[ ${#samples[@]} == 2 && ${samples[0]} =~ ^[0-9a-f]{1542}$ && ${samples[1]} =~ ^[0-9a-f]{4626}$ ]]
+for run in {0..8}; do
+    if ((run)); then
+        head -c771 /dev/urandom >"$dir/input"
+    else
+        printf '%b' "$(sed -n '1s/../\\x&/gp' tests/pixelmix/vectors.txt)" >"$dir/input"
+    fi
+    od -An -v -tu1 "$dir/input" | awk -f tests/pixelmix/expected.awk >"$dir/expected"
+    if ((!run)); then grep -Fxq "${samples[1]}" "$dir/expected"; fi
+    for guest in x86_64 aarch64; do
+        if ! timeout 6 build/inchiki "tests/pixelmix/$guest.exe" <"$dir/input" >"$dir/result" ||
+            ! od -An -v -tx1 "$dir/result" | tr -d ' \n' | grep -Fxf "$dir/expected" >/dev/null; then
+            echo "$guest pixelmix failed in run $run. Input follows in hex." >&2
+            od -An -v -tx1 "$dir/input" >&2
+            exit 1
+        fi
+    done
+done
+echo "Pixel filters verified 9 x 257 x 9 bytes per PE against a scalar reference"

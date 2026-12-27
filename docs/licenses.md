@@ -192,3 +192,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。自作 MIT の [配送手配](../tests/dispatch) と [生成手順](../tools/dispatch-probe) は注文票の宣言と既存の自作 DEF を再利用し、GetCommandLineW の名前を追加。審査済みの LLVM 18.1.3 で CRT なしの PE 2 本を生成。両方とも import は KERNEL32、USER32、GDI32 の関数名だけ。窓の図柄と試験用の選択肢・架空の料金表は自作。Windows 側では同じ EXE を試験用の引数で使用。PowerShell と .NET は参照機上の検査に限り、配布物には入れない。配布は試験ソースと PE、本体の OCI にゲストは含めない。
 
 [一時表示](../src/transient.h)、[単体試験](../tests/transient.c) と画面照合は自作 MIT。既存の描画、試験方法と審査済みのフォントを使用し、画面の検査値は自作プログラムを本ランタイムで実行して算出した。第三者の追加部品はない。
+
+### 画素行の演算
+
+2026-12-27。MIT の [自作 C](../tests/pixelmix/client.c)、既存の [自作 DEF](../tests/kernel32.def)、[スカラー検査](../tests/pixelmix/expected.awk)、独自の境界値と試験用の画素値を使用。[生成手順](../tools/pixelmix-probe) は確認済みの LLVM 18.1.3 の最適化と Windows 既定の ISA を使用する。SDK、CRT、外部の SIMD ヘッダーや画像素材を取り込まない。PE は比較試験用に配布し、OCI に含めない。

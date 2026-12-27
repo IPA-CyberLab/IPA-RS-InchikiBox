@@ -909,3 +909,14 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 - 一覧を子の領域外に表示するため、[描画側](../src/comboview.h) と入力側が同じ親のクライアント座標で上開き・下開きを決める。仲介側はパイプで所有者を決め、[一時表示](../src/transient.h) を各プロセス 1 枚に制限する。検査した矩形を消去し、確定する間だけ元の画像と交換する。元の画像を戻した行は次の更新対象にする。確定中にゲストを呼び出さない。デスクトップで 2 枚合わせ最大 1,179,648 バイトの画素領域を予約し、要求時に処理面積も課金する。[単体試験](../tests/transient.c) は互いに未確定の描画、裏での更新、画面端、不正な矩形、前回の残像を検査する。
 
 編集式・常時展開式、オーナー描画、別の窓にはみ出す一覧、個別の ComboLBox ハンドル、テーマや DPI による寸法の違い、支援技術は未対応。拡張 UI やポインター操作の全通知順序は未照合。
+
+### 画素演算の整数 SIMD
+
+2026-12-27。参照は [Intel SDM Vol.2 版 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)、[Arm A64 DDI0602](https://developer.arm.com/documentation/ddi0602/latest/)、[Arm Neon Intrinsics Reference 2026Q1 ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html)。命令語は LLVM 18.1.3 の llvm-mc と自作 PE の llvm-objdump で確認した。
+
+[最適化したゲスト](../tests/pixelmix/client.c) は 257 画素の濃淡 2 列と不透明度を標準入力から受け取る。最小、最大、四捨五入した平均、飽和加算と減算、絶対差、閾値選択、不透明度の合成、輝度の 9 列を出力する。行頭は 1 バイトずつずれ、端の画素はスカラー処理になる。合成ではゲスト側の乗算とシフトによる 255 除算を、[ホスト側の直接の除算](../tests/pixelmix/expected.awk) と比較する。
+
+- [共通の演算](../src/packed.h) は符号付き比較、飽和、積和を符号なしのホスト整数で処理し、飽和の有無を返す。ARM64 では FPSR.QC に累積し、SSE2 では変更しない。入力と宛先が重なる場合、並べ替えや幅の変換では変更前の全入力を使う。シフト幅が要素幅以上のときはホストの未定義動作を避ける。
+- [x64](../src/sseint.h) の最初の停止は RVA 0x1139 の PMINUB。その後 0x12f4 の PACKUSWB、0x155a の PMADDWD、0x15af の PSRLD を [命令単体で再現](../tests/packed.c) した。PMADDWD の -32768 同士の積を 2 つ足すと結果は 0x80000000。シフトの可変カウントは下位 64 ビット全体を読む。即値形式は ModR/M のレジスター指定だけを許す。
+- [ARM64](../src/neonint.h) の最初の停止は RVA 0x1114 の UMIN。0x1268 の TBL、0x141c の UMULL2、0x1458 の USRA、0x1524 の RADDHN を順に再現した。表は最長 4 レジスターで v31 の次は v0。表外の添字では TBL は 0 を書き、TBX は元の値を残す。幅を広げる演算では上位側の入力を選択できる。縮小時は出力の上位側へ書く場合に限り下位側を保存する。
+- 対応は従来の SSE2 と Advanced SIMD の一部。未実装の形式は命令と位置を診断して停止する。AVX、SVE、全命令の例外順序、実機間の性能比較は未検証。

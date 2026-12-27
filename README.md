@@ -375,3 +375,7 @@ tests/process-libs
 `tools/profile --tray` は、インストール済みの仕分け箱で同じ文書を 16 往復させます。1 セッションと 2 セッションの起動、接続待機、操作、切断待機、再接続を別々に記録します。事前に `tools/host && tools/unit` を実行してください。[ハンドルの寿命](docs/design.md#閉じたハンドルと開いたままのオブジェクト) も反復して検査します。
 
 [配送手配](docs/remote.md#配送手配で一覧から選ぶ) では COMBOBOX の 4 項目を選び、日本語の配送票を相互に送れます。`tools/host && tools/unit && tests/native-entrypoints && tests/dispatch-files && tests/folio-ui dispatch` で、標準コントロール、別 CPU 版での再読込、一覧表示中の再接続と再起動を確認します。[実装範囲](docs/design.md#選択式コンボボックスと一時表示) と [比較結果](docs/results.md#配送手配と選択式コンボボックス)。
+
+### 画像処理と整数 SIMD
+
+`tools/host && tools/unit && tests/pixels` で、両 CPU 用の [画像処理 PE](tests/pixelmix) を実行します。257 画素、9 種類の演算を行い、固定入力と実行時に生成した 8 組の入力を別の計算と照合します。[停止した命令と修正](docs/design.md#画素演算の整数-simd)。

@@ -967,4 +967,8 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 | 同時利用 | 同一セッションの別プロセス間で `WM_COPYDATA` を双方向に使用。受信しても保存元の選択が変化しない |
 | 顧客間の隔離 | この試験の 2 店舗は同じ顧客として扱う。異なる顧客の安全性は未検証 |
 
-[Windows 補助環境での配送票](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52068214955) は画面外で保存と再読込を比較する。Windows のピクセル、ネットワーク越しの実操作、対象の日本語版 26H2 との一致は未検証。
+[初回の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52068214955) では Windows ARM64 ジョブが中断された。[4d211d3 の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52069078437) で 4 ジョブが成功。Ubuntu 24.04 x86-64 と ARM64 の VM でもそれぞれ上表の試験に成功した。Windows Server 2025 26100.34034 x64 と Windows 11 25H2 26200.10251 ARM64 では同じ PE を対応する ISA で使用し、画面外で保存と再読込に成功した。4 回の実行はいずれも終了 0、980 円、30 バイト。Windows のピクセル、ネットワーク越しの実操作、対象の日本語版 26H2 との一致は未検証。
+
+### 画素行と飽和演算
+
+手元の x86-64 Linux で `tools/host && tools/unit && tests/pixels` の対象を個別に実行。[固定 PE](../tests/pixelmix/SHA256SUMS) の実行は両 ISA ともインタープリター、固定 1 組とビルド後に生成した 8 組で終了 0。出力は各回 2,313 バイト、各 PE 合計 20,817 バイトがスカラー計算と一致。単体試験は 8 ビットの全 65,536 組について両 ISA の符号付き・なし飽和加減算、平均、最小、最大、符号付き比較、および ARM64 の符号付き・なしの絶対差を照合した。予約形式等 6 件では対応する診断値を確認した。
