@@ -153,3 +153,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [状態フラグ](../tests/flagstate) は自作 C、Windows x64・ARM64 の自作アセンブリ、KERNEL32 の関数名から [生成](../tools/flag-probe)。MIT、Ubuntu LLVM 18.1.3、試験用 PE は `tools/flag-probe full` と `tools/flag-probe grouped` で各 ISA あたり各 1 本。前者はスレッドと終了の 5 API、後者は GetCommandLineW を加えた 6 API だけをインポートし、ツールのランタイムコードをリンクしない。OCI と顧客配布物には含めない。
 
 [転送と再開](../tests/transfer) の C、DEF、両 ISA のアセンブリと [生成手順](../tools/transfer-probe) は自作 MIT。2026-12-27、上記 Ubuntu LLVM 18.1.3 で各 1 PE を生成。`llvm-readobj --coff-imports` で自作 DEF の KERNEL32 10 関数のみ、`llvm-objdump -d` で転送と例外処理の命令を確認。既存の自作例外レコード宣言を利用し、外部ヘッダー、CRT、組み込み関数のライブラリは含めていない。リポジトリ内の試験専用で、OCI と顧客配布の対象外。
+
+[LISTBOX の比較](../tests/lbmeta) は 2026-12-27 に自作の C、既存の自作 USER32・KERNEL32 の DEF と [生成手順](../tools/class-probe) から 28 組 56 本を作成した。MIT、試験専用、Ubuntu LLVM 18.1.3。各 PE のインポートを確認し、上記 2 モジュール以外の参照、CRT や外部のコード・フォント・画像を含まない。Windows の観測値は実行した自作プログラムがメッセージに対して得た数値で、外部のファイルを取り込まない。
