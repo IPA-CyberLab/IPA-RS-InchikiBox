@@ -98,7 +98,8 @@ $awProbes = @('awbase','awbasecut','awbaseone','awbasezero','awbaseset','awbases
 $txProbes = @('txbase','txline','txsingle','txnarrow','txexplicit','txcr','txlf','txcrlf','txtail','txempty','txzero','txnone','txblank','txmulti','txprefix','txdouble','txend','txhide','txunder','txliteral','txwrap','txwords','txkeep','txsinglewrap','txmargin','txcenter','txbottom','txtabs','txtabsize','txstop','txunclip','txedit','txleft','txmiddle','txright','txclear','txclip','txclipr','txclipfree','txwide')
 $teProbes = @('txedges')
 $caProbes = @('cabase','caext','caatom','cawide','cawideatom','caunicode','cafromatom','canative','canull','caempty','caaaall','caaashort','caaaone','caaazero','caaawrite','caaasend','caaasendw','caawall','caawshort','caawone','caawzero','caawwrite','caawsend','caawsendw','cawaall','cawashort','cawaone','cawazero','cawawrite','cawasend','cawasendw','cainfo','cainfoex','cainfoatom','cainfow','caslots')
-$wordProbes = $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$csProbes = @('cswindowaa','cswindowaw','cswindowwa','cswindowww','csshortaa','csshortaw','csshortwa','csshortww','csclassaa','csclassaw','csclasswa','csclassww','csfetchaa','csfetchaw','csfetchwa','csfetchww','csgetclsaa','csgetclsaw','csgetclswa','csgetclsww')
+$wordProbes = @('volnames') + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -229,8 +230,20 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -in $teProbes) { continue }
-                if ($Opt -in $caProbes) { continue }
+                if ($Opt -eq 'volnames') {
+                    # Select a single volume policy before examining any
+                    # change notifications or allocation measurements.
+                    if ($report -ceq (Get-Content "$Folder/expected.txt")) {
+                        $storage.LongOnly = $true
+                    } elseif ($report -ceq (Get-Content "$Folder/aliases.txt")) {
+                        $storage.LongOnly = $false
+                    } else {
+                        throw 'Unexpected alternate names or FindExInfoBasic output'
+                    }
+                    Write-Host "$Guest long names only = $($storage.LongOnly)"
+                    continue
+                }
+                if ($Opt -in $csProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -267,10 +280,17 @@ function Invoke-RecordProbe {
                     [BitConverter]::ToUInt32($raw,116) -eq 0x12345678) {
                     $basis = 'preserved'
                 }
-                if ($Opt -eq 'fxfull' -and [BitConverter]::ToUInt32($raw,84) -eq 0) {
-                    $basis = 'unspecified'
+                if ($Opt -eq 'renameroot' -and $serverSystem -and
+                    [BitConverter]::ToUInt32($raw,108) -eq 0x12345678) {
+                    $basis = 'preserved'
                 }
-                if ($report -cne (Get-Content "$Folder/$basis.txt")) {
+                if ($storage.LongOnly -and $longTraces.ContainsKey($Opt)) {
+                    $basis = 'long-names'
+                    $expectedRecord = $longTraces[$Opt]
+                } else {
+                    $expectedRecord = Get-Content "$Folder/$basis.txt"
+                }
+                if ($report -cne $expectedRecord) {
                     Write-Warning "$Guest $Opt result mismatch ($basis)"
                     $recordFailures.Add($Opt)
                 }
@@ -289,6 +309,19 @@ function Invoke-RecordProbe {
 $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
 if ($profiles.Count -ne 3 -or ($profiles | Where-Object Enabled -ne True)) {
     throw 'Windows Firewall must be enabled'
+}
+$storage = @{ LongOnly = $null }
+$longTraces = @{}
+foreach ($entry in Get-Content "$PSScriptRoot/long-names.tsv") {
+    $item = $entry.Split([char]9)
+    if ($item.Count -ne 2 -or $item[0] -notin $wordProbes -or
+        $longTraces.ContainsKey($item[0]) -or $item[1] -cnotmatch '^\d+( \d+){95}$') {
+        throw 'Invalid volume trace'
+    }
+    $longTraces[$item[0]] = $item[1]
+}
+if ($longTraces.Count -ne 134 -or $wordProbes[0] -ne 'volnames') {
+    throw 'Missing volume traces or detection probe'
 }
 $stage = [IO.Directory]::CreateTempSubdirectory('inchiki-record-')
 $path = Join-Path $stage.FullName 'record.exe'

@@ -1379,3 +1379,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - 同じジョブの補助 Windows 2 台から、[配置 40 組](../tests/txbase/api.h) と [属性失敗](../tests/ntattr) の両 ISA の SHA-256 と各 96 語を確認。明示長 0 と空の終端文字列の違い、末尾の改行、下端と一致する行、最終エラーを修正。手元の両命令解釈で配置 38 組が一致した。`txwrap` と `txwords` は単語境界の右端の比較が異なるので、両方の完全な記録を残した。[同じ字形を繰り返す試験](../tests/txedges) で字幅の影響を分ける。
 - 属性取得の失敗 3 件では、両 Windows とも BASIC の先頭 36 バイトだけが 0 になり、後続 8 バイトと FULL の全域は番兵値のままだった。手元では BASIC も変化しない。[名前変更](../tests/ntrename) の同名衝突では返却値は共通だが、Server x64 だけが IO_STATUS_BLOCK の 2 欄を保存した。[ディレクトリ通知](../tests/fxfull) の FileNameFlags は ARM64 の作業領域で 0 を観測。従来の記録も残し、レコード単位で比較する。OS、ファイルシステム、ドライブ間の差は切り分け中で、CPU 差とは断定しない。
 - [ANSI クラス](../tests/cabase/api.h) は作成通知、クラス・タイトルの検索、文字数、短いバッファ、API の混在を自作の非表示窓で検査する。日本語の [クラスとタイトル](../tests/cajp) は CP932 の実バイト、UTF-16、WM_CHAR の順序を [独立に確認](../tests/check-ansi-class) した。日本語 Windows 11 での一致は未検証。
+
+### 作業ディレクトリのボリュームと ANSI の再比較
+
+- [b2e7c27f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124) で Linux の x86-64 と ARM64 の両 VM が全試験に合格した。補助 Windows Server 2025 x64 の比較は NTFS の作業先で 134 件に差があり失敗。関連する 138 件は別々にハッシュと 96 語を確認した。
+- [試験用の短い別名のない設定](../tests/long-names) では、名前と割り当てに関係する [134 件の観測](../tests/long-names.tsv) のうち 129 件を手元の x86-64 で両 ISA とも再現した。`rwbase`、`rwsteps`、`rwrandom`、`rwpeer`、`rwsecond` は全ハンドルを閉じる前の割り当て量に差が残る。[Linux の全欄](../tests/long-names-linux.tsv) も別に固定した。ファイル長や書き込み位置、開き直した後のサイズには差がない。再現は `tools/host && tests/long-names`。
+- 残りの 4 件のうち `ntattr` と `ntpath` は不足パスで BASIC の先頭 36 バイトをクリアして両 ISA で一致。`ntrename` と `renameroot` は Server で IO_STATUS_BLOCK が維持された。過去の Windows 11 の値は別に残した。
+- 同じ補助 x64 で ANSI クラス 36 組と `txedges` の SHA-256 と記録を確認。修正後の手元の 2 ISA が各 37 組で一致。折り返し位置の空白が収まる場合は幅に加え、収まらない場合は除く。`txwrap`、`txwords` は異なる字形を含む長さの比較が引き続き異なる。

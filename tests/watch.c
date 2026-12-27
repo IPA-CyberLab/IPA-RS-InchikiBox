@@ -259,7 +259,26 @@ static void test_capacity(void) {
     release_all(0);
     CHECK(!watched && !pipe_notice(0) && !pipe_store->active[0]);
 }
+static void test_name_storage(void) {
+    const Name short_name = {.ch = {'a', '.', 't', 'x', 't'}};
+    const Name long_name = {
+        .ch = {'D', 'i', 'r', '\\', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'}};
+    CHECK(notify_name_flags(&short_name, 0) == 3 && notify_name_flags(&long_name, 0) == 1);
+    unsigned with_alias = resident_limit(&long_name);
+    unsigned short_limit = resident_limit(&short_name);
+    long_names_only = 1;
+    CHECK(resident_limit(&short_name) == short_limit);
+    CHECK(resident_limit(&long_name) == 728 && with_alias < 728);
+    CHECK(notify_name_flags(&short_name, 0) == 0 && notify_name_flags(&long_name, 0) == 0);
+    CHECK(notify_name_flags(&long_name, 1) == 0x80);
+    CHECK(rounded_stream(&long_name, 727, 0) == 728);
+    CHECK(rounded_stream(&long_name, 729, 0) == ClusterBytes);
+    CHECK(rounded_stream(&long_name, 1, 1) == ClusterBytes);
+    long_names_only = 0;
+    CHECK(resident_limit(&long_name) == with_alias);
+}
 void boot(void) {
+    test_name_storage();
     static PipeStore store;
     pipe_store = &store;
     test_channel();

@@ -44,7 +44,7 @@ static unsigned alias_units(const u16 *s) {
 static unsigned resident_limit(const Name *path) {
     unsigned start = leaf_index(path), characters = units(path) - start;
     unsigned resident = 744 - (characters / 4) * 8;
-    if (characters && !short_ascii_leaf(path->ch + start))
+    if (!long_names_only && characters && !short_ascii_leaf(path->ch + start))
         resident -= 96 + (alias_units(path->ch + start) / 4) * 8;
     return resident;
 }

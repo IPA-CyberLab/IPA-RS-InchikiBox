@@ -124,7 +124,8 @@ static int window_callback(u64 proc) {
     access_at(proc, arm ? 4 : 1, X);
     return 1;
 }
-static u64 register_class(u64 addr, int extended) {
+#include "windowproc.h"
+static u64 register_class(u64 addr, int extended, unsigned ansi) {
     if (!addr)
         return error(87);
     u8 raw[80];
@@ -160,8 +161,13 @@ static u64 register_class(u64 addr, int extended) {
     }
     if (!spot || next_class_atom > 65535)
         return error(8);
-    if (!window_callback(candidate.proc))
+    WindowProcedure first;
+    if (!resolve_procedure(candidate.proc, ansi, &first))
         return 0;
+    if (control_procedure(first.address))
+        return error(50);
+    candidate.proc = first.address;
+    candidate.ansi = first.ansi;
     candidate.menu = decode(raw + 56, 8);
     if (candidate.menu > 65535) {
         u16 text[ClassMenuBytes / 2] = {0};
@@ -188,19 +194,22 @@ static u64 unregister_class(u64 name, u64 instance) {
     memset(c, 0, sizeof *c);
     return 1;
 }
-static u64 class_info(const u64 *args, int extended) {
+static u64 class_info(const u64 *args, int extended, unsigned ansi) {
     WindowClass *c = find_class(args[1], args[0]);
     if (!c)
         return error(args[1] && args[1] < 65536 && !class_by_atom(args[1]) ? 6 : 1411);
     if (!args[2])
         return error(87);
+    u64 proc = visible_procedure(c->proc, c->ansi, ansi);
+    if (!proc)
+        return 0;
     u32 n = extended ? 80 : 72;
     u8 *dst = access_at(args[2], n, W);
     // cbSize belongs to the caller and stays intact even when it differs
     // from the structure size. The output must still fit the entire ABI.
     memset(dst + (extended ? 4 : 0), 0, n - (extended ? 4 : 0));
     encode(dst + (extended ? 4 : 0), 4, c->style);
-    encode(dst + 8, 8, c->proc);
+    encode(dst + 8, 8, proc);
     encode(dst + 16, 4, c->class_bytes);
     encode(dst + 20, 4, c->window_bytes);
     encode(dst + 24, 8, c->kind ? (args[0] == c->instance ? 0 : args[0]) : c->instance);
@@ -220,7 +229,7 @@ static u64 extra_value(u8 *bytes, unsigned length, unsigned offset, unsigned wid
         encode(bytes + offset, width, value);
     return previous;
 }
-static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
+static u64 class_property(WindowClass *c, unsigned id, const u64 *a, unsigned ansi) {
     int write = id == ApiSetClassLongW || id == ApiSetClassLongPtrW;
     if (c->kind && write)
         return error(50);
@@ -243,11 +252,15 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
     case -24:
         if (!wide)
             return error(1413);
-        value = c->proc;
-        if (write) {
-            if (!window_callback(a[2]))
+        value = visible_procedure(c->proc, c->ansi, ansi);
+        if (write && value) {
+            WindowProcedure next;
+            if (!resolve_procedure(a[2], ansi, &next))
                 return 0;
-            c->proc = a[2];
+            if (control_procedure(next.address))
+                return error(50);
+            c->proc = next.address;
+            c->ansi = next.ansi;
         }
         break;
     case -18:

@@ -62,7 +62,9 @@ observe() {
         esac
         # LCID 0x1000 resolved to the current locale on the auxiliary OS.
         if [[ $suite == lcnames ]]; then expected=japanese; fi
-        if [[ $suite == ntattr || $suite == handlelife || $suite == keylife ]]; then expected=expected; fi
+        if [[ $suite == ntpath ]]; then expected=cleared; fi
+        if [[ $suite == volnames ]]; then expected=expected; fi
+        if [[ $suite == handlelife || $suite == keylife ]]; then expected=expected; fi
         # One different RGB triplet per image. Keep both exact records
         # under review. A change to either side requires a new comparison.
         case $suite in
@@ -315,9 +317,13 @@ done
 for name in txbase txline txsingle txnarrow txexplicit txcr txlf txcrlf txtail txempty txzero txnone txblank txmulti txprefix txdouble txend txhide txunder txliteral txwrap txwords txkeep txsinglewrap txmargin txcenter txbottom txtabs txtabsize txstop txunclip txedit txleft txmiddle txright txclear txclip txclipr txclipfree txwide; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
+for name in txedges cabase caext caatom cawide cawideatom caunicode cafromatom canative canull caempty caaaall caaashort caaaone caaazero caaawrite caaasend caaasendw caawall caawshort caawone caawzero caawwrite caawsend caawsendw cawaall cawashort cawaone cawazero cawawrite cawasend cawasendw cainfo cainfoex cainfoatom cainfow caslots; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+observe volnames 96 --long-names-only
 # Exercise the new PE pairs while collecting the native reference records.
 # No Windows equivalence is inferred from these two interpreter runs.
-for name in awjp cajp txjp txedges cabase caext caatom cawide cawideatom caunicode cafromatom canative canull caempty caaaall caaashort caaaone caaazero caaawrite caaasend caaasendw caawall caawshort caawone caawzero caawwrite caawsend caawsendw cawaall cawashort cawaone cawazero cawawrite cawasend cawasendw cainfo cainfoex cainfoatom cainfow caslots; do
+for name in awjp cajp txjp cswindowaa cswindowaw cswindowwa cswindowww csshortaa csshortaw csshortwa csshortww csclassaa csclassaw csclasswa csclassww csfetchaa csfetchaw csfetchwa csfetchww csgetclsaa csgetclsaw csgetclswa csgetclsww; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"

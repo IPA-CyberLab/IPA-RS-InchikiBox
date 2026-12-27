@@ -3,6 +3,9 @@
 #include "imagecount.h"
 #include "volumesize.h"
 static unsigned volume_capacity = BaseVolume;
+// Some NTFS data volumes omit the DOS name record. This setting belongs
+// to the virtual volume and is inherited by every process in the session.
+static int long_names_only;
 enum {
     Clients = ClientLimit,
     FileCount = 16,
@@ -166,6 +169,7 @@ enum {
     InspectPopup,
     ReadGuiThread,
     PublishFocus,
+    PublishEncoding,
     PromotePopup,
     MovePopup,
     SavePlacement,

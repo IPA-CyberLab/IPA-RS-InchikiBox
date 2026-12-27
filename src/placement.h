@@ -160,7 +160,7 @@ static u64 popup_query(unsigned id, const u64 *a) {
 static u32 current_style(const GuestWindow *w) {
     return w->style | (w->disabled ? DisabledStyle : 0) | (w->shown ? VisibleStyle : 0);
 }
-static u64 window_property(GuestWindow *w, unsigned id, const u64 *a) {
+static u64 window_property(GuestWindow *w, unsigned id, const u64 *a, unsigned ansi) {
     int write = id == ApiSetWindowLongPtrW || id == ApiSetWindowLongW;
     int wide = id == ApiGetWindowLongPtrW || id == ApiSetWindowLongPtrW;
     int key = (int)a[1];
@@ -182,14 +182,20 @@ static u64 window_property(GuestWindow *w, unsigned id, const u64 *a) {
     case -4:
         if (!wide)
             return error(1413);
-        value = w->proc;
-        if (write) {
-            if (control_procedure(a[2])) {
-                if (w->klass->proc != a[2])
-                    return error(87);
-            } else if (!window_callback(a[2]))
+        value = visible_procedure(w->proc, w->ansi, ansi);
+        if (write && value) {
+            WindowProcedure next;
+            if (!resolve_procedure(a[2], ansi, &next))
                 return 0;
-            w->proc = a[2];
+            if (control_procedure(next.address) && w->klass->proc != next.address)
+                return error(87);
+            if (w == &window && next.ansi != w->ansi) {
+                Message req = {.op = PublishEncoding, .value = w->hwnd, .a = next.ansi};
+                if (!rpc(&req))
+                    return 0;
+            }
+            w->proc = next.address;
+            w->ansi = next.ansi;
         }
         break;
     case -6:

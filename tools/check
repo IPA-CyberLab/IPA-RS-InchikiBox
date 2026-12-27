@@ -28,6 +28,7 @@ tests/handlers
 tests/reals
 tests/bitmaps
 tests/native-entrypoints
+tests/long-names
 timeout 45 tests/focus-queues
 timeout 45 tests/mouse-activation
 tests/versions

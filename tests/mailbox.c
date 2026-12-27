@@ -327,6 +327,16 @@ void boot(void) {
     m = (Message){.op = IdentifyWindow, .value = receiver};
     CHECK(!deliver(0, &m) && m.value == guest_tid(guest_pid(1), 1) && m.b == guest_pid(1));
     CHECK(m.c == 1);
+    m = (Message){.op = PublishEncoding, .value = receiver};
+    CHECK(deliver(0, &m) == 5 && desk[1].ansi);
+    m = (Message){.op = PublishEncoding, .value = receiver, .a = 2};
+    CHECK(deliver(1, &m) == 87 && desk[1].ansi);
+    m = (Message){.op = PublishEncoding, .value = receiver, .n = 1};
+    CHECK(deliver(1, &m) == 87 && desk[1].ansi);
+    m = (Message){.op = PublishEncoding, .value = receiver};
+    CHECK(!deliver(1, &m) && m.value == 1);
+    m = (Message){.op = IdentifyWindow, .value = receiver, .c = 1};
+    CHECK(!deliver(0, &m) && !m.c);
     m = (Message){.op = IdentifyWindow, .value = sender, .c = 1};
     CHECK(!deliver(1, &m) && !m.c && m.b == guest_pid(0));
     m = (Message){.op = ReadCaption, .value = receiver};

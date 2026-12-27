@@ -383,3 +383,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。[文字の配置・表示](../tests/txbase/api.h) は 40 組の通常試験と [日本語 1 組](../tests/txjp)。自作 MIT の C、.def、既存の自作 DIB 試験、同じ LLVM 18 のビルド専用ツールを使用。両 ISA のインポートを照合し、通常の和集合は KERNEL32、USER32、GDI32 の 24 種、日本語は同じ 3 DLL の 19 種。画素比較はメモリ DC 内で完結し、純正フォント、描画ビットマップ、DLL、CRT の取り込みなし。[属性失敗](../tests/ntattr) の自作 PE は KERNEL32 と ntdll の 13 種。文字の配置、送信の分割、PowerShell の一時領域設定は独自実装。外部依存の変更なし。
 
 2026-12-27。[ANSI クラス](../tests/cabase) 36 組と [CP932 の試験](../tests/cajp) 1 組は独自の MIT の C、DEF と既確認の LLVM 18 を利用。両 ISA のインポートは KERNEL32 と USER32 の範囲で、通常分の和集合 42 種、日本語 23 種。[折り返しと下端](../tests/txedges) は同じツールと自作の描画試験を使い、KERNEL32、USER32、GDI32 の 12 種。新しい配布部品はない。`observed.txt` 等は自作 PE が出力した数値のみ。
+
+2026-12-27。[以前の窓関数を呼び出す試験](../tests/cswindowaa/api.h) 20 組は自作の C と既存の自作 DEF。KERNEL32、USER32 の 29 種を確認。[別名試験](../tests/volnames/client.c) は自作の C と DEF で KERNEL32 の 9 種。いずれも既確認の LLVM 18 による CRT なしの 2 種の PE を照合した。記録表は自作 PE の数値で、実行時にランタイムは読まない。手続き変換とボリュームの実装は自作 MIT。依存の追加・変更なし。

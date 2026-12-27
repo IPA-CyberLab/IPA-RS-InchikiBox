@@ -175,6 +175,8 @@ static void change_details(u8 *p, const MemoryFile *f, const Name *path) {
 static unsigned notify_name_flags(const Name *path, int moved) {
     if (moved)
         return 0x80;
+    if (long_names_only)
+        return 0;
     return short_ascii_leaf(path->ch + leaf_index(path)) ? 3 : 1;
 }
 static void append_change(DirectoryWatch *w, u32 action, const u16 *text, const MemoryFile *file,

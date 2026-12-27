@@ -85,19 +85,24 @@ static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth)
 }
 static u64 control_proc(GuestWindow *w, u32 message, u64 wp, u64 lp);
 static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp);
-static u64 raw_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
+// A saved procedure must not temporarily replace the active one: a
+// nested SendMessage is dispatched to the current subclass.
+static u64 invoke_procedure(GuestWindow *w, u64 proc, u32 message, u64 wp, u64 lp) {
     if (!w || !w->hwnd || w->owner != running)
         return error(1400);
-    if (w->klass->kind == DialogClass && w->proc == w->klass->proc)
+    if (w->klass->kind == DialogClass && proc == w->klass->proc)
         return dialog_proc(w->hwnd, message, wp, lp);
-    if (w->klass->kind && w->proc == w->klass->proc)
+    if (w->klass->kind && proc == w->klass->proc)
         return control_proc(w, message, wp, lp);
-    return call_guest4(w->proc, w->hwnd, message, wp, lp);
+    return call_guest4(proc, w->hwnd, message, wp, lp);
 }
-static u64 to_ansi_proc(GuestWindow *w, u32 message, u64 wp, u64 lp);
+static u64 raw_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
+    return invoke_procedure(w, w ? w->proc : 0, message, wp, lp);
+}
+static u64 to_ansi_proc(GuestWindow *w, u64 proc, u32 message, u64 wp, u64 lp);
 static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
     if (w && w->ansi && w->hwnd && w->owner == running)
-        return to_ansi_proc(w, message, wp, lp);
+        return to_ansi_proc(w, w->proc, message, wp, lp);
     return raw_target(w, message, wp, lp);
 }
 static u64 call_window(u32 message, u64 wp, u64 lp) {
@@ -530,29 +535,15 @@ static u64 window_api(unsigned id, const u64 *a) {
         return property_ansi(ApiSetClassLongW, a);
     case ApiRegisterClassW:
     case ApiRegisterClassExW:
-        return register_class(a[0], id == ApiRegisterClassExW);
+        return register_class(a[0], id == ApiRegisterClassExW, 0);
     case ApiGetClassInfoW:
     case ApiGetClassInfoExW:
-        return class_info(a, id == ApiGetClassInfoExW);
+        return class_info(a, id == ApiGetClassInfoExW, 0);
     case ApiUnregisterClassW:
         return unregister_class(a[0], a[1]);
     case ApiCallWindowProcA:
-        if (control_procedure(a[0]))
-            return error(50);
-        // A previously returned application procedure in the same encoding.
-        // Fall through.
     case ApiCallWindowProcW:
-        if (a[0] == CONTROL_PROC(DialogClass))
-            return dialog_proc(a[1], a[2], a[3], a[4]);
-        if (control_procedure(a[0])) {
-            GuestWindow *w = child_by_id(a[1]);
-            if (!w || w->owner != running || w->klass->proc != a[0])
-                return error(87);
-            return control_proc(w, a[2], a[3], a[4]);
-        }
-        if (!window_callback(a[0]))
-            return 0;
-        return call_guest4(a[0], a[1], (u32)a[2], a[3], a[4]);
+        return call_previous(a, id == ApiCallWindowProcA);
     case ApiCreateWindowExW:
         return create_window(a, 0);
     case ApiGetDialogBaseUnits:
@@ -784,6 +775,9 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiSendDlgItemMessageA:
         return window_ansi(id, a);
     case ApiGetWindowTextW:
+        if ((int)a[2] <= 0)
+            return 0;
+        return query_label(id, a);
     case ApiGetWindowTextLengthW:
     case ApiGetClassNameW:
         return query_label(id, a);
@@ -833,12 +827,12 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetClassLongPtrW:
     case ApiSetClassLongW:
     case ApiSetClassLongPtrW:
-        return class_property(w->klass, id, a);
+        return class_property(w->klass, id, a, 0);
     case ApiGetWindowLongPtrW:
     case ApiSetWindowLongPtrW:
     case ApiGetWindowLongW:
     case ApiSetWindowLongW:
-        return window_property(w, id, a);
+        return window_property(w, id, a, 0);
     }
     if (id == ApiSetCapture)
         return take_pointer(w);

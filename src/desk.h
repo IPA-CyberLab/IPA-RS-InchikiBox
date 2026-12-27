@@ -415,6 +415,14 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         m->value = 1;
         return 0;
     }
+    case PublishEncoding:
+        if (owner != target)
+            return 5;
+        if (n || m->a > 1)
+            return 87;
+        w->ansi = m->a;
+        m->value = 1;
+        return 0;
     case PublishFocus: {
         unsigned before = keyboard_owner;
         if (owner != target)

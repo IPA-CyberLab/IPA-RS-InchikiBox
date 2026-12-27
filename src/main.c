@@ -210,6 +210,11 @@ void boot(long *args) {
             files++;
             count--;
             continue;
+        } else if (same_option((char *)files[0], "--long-names-only") && !long_names_only) {
+            long_names_only = 1;
+            files++;
+            count--;
+            continue;
         } else if (same_option((char *)files[0], "--no-foreground") && !no_foreground) {
             no_foreground = 1;
             files++;
@@ -271,6 +276,8 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    if (long_names_only && state_path)
+        fail("--long-names-only requires a transient volume", 0);
     int installed = count >= 2 && same_option((char *)files[0], "--installed");
     if (installed) {
         if (!state_path)
@@ -310,7 +317,7 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki [--volume-kib N] --create-state FILE | [--volume-kib N] [--monitor "
-             "WxH [--work-area WxH]] [--no-foreground] [--state "
+             "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
              "FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "

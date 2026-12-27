@@ -75,8 +75,14 @@ static u32 native_attributes(unsigned id, const u64 *a) {
             return NtFault;
         access_at(a[1], size, W);
     }
-    if (!rpc(&m))
+    if (!rpc(&m)) {
+        // Both workspace volumes cleared the four times and attributes
+        // on a missing name/path. The padding, following bytes and the
+        // different FILE_NETWORK_OPEN_INFORMATION output stay intact.
+        if (id == ApiNtQueryAttributesFile && (m.error == 2 || m.error == 3))
+            memset(access_at(a[1], 36, W), 0, 36);
         return native_error(m.error);
+    }
     if (!remove && encode_disk_info(&m, kind, a[1], size, &written))
         fail("attribute record size", written);
     return 0;

@@ -101,6 +101,8 @@ for suite in "$@"; do
         txjp|txbase|txline|txsingle|txnarrow|txexplicit|txcr|txlf|txcrlf|txtail|txempty|txzero|txnone|txblank|txmulti|txprefix|txdouble|txend|txhide|txunder|txliteral|txwrap|txwords|txkeep|txsinglewrap|txmargin|txcenter|txbottom|txtabs|txtabsize|txstop|txunclip|txedit|txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide) defs=txbase; dlls=(kernel32 user32 gdi32) ;;
         txedges) defs=txbase; dlls=(kernel32 user32 gdi32) ;;
         cajp|cabase|caext|caatom|cawide|cawideatom|caunicode|cafromatom|canative|canull|caempty|caaaall|caaashort|caaaone|caaazero|caaawrite|caaasend|caaasendw|caawall|caawshort|caawone|caawzero|caawwrite|caawsend|caawsendw|cawaall|cawashort|cawaone|cawazero|cawawrite|cawasend|cawasendw|cainfo|cainfoex|cainfoatom|cainfow|caslots) defs=cabase; dlls=(kernel32 user32) ;;
+        volnames) defs=volnames; dlls=(kernel32) ;;
+        cswindowaa|cswindowaw|cswindowwa|cswindowww|csshortaa|csshortaw|csshortwa|csshortww|csclassaa|csclassaw|csclasswa|csclassww|csfetchaa|csfetchaw|csfetchwa|csfetchww|csgetclsaa|csgetclsaw|csgetclswa|csgetclsww) defs=cabase; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

@@ -1,0 +1,50 @@
+#!/bin/bash
+# Reuse the exact same fixtures on a transient volume without DOS aliases.
+# lab is the full native trace. The five secondary traces preserve the
+# current allocation discrepancy, never a change in data length or position.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+declare -A linux_results=() seen=()
+while IFS=$'\t' read -r suite fields; do
+    [[ $suite =~ ^rw[a-z]+$ && ! -v linux_results[$suite] ]]
+    linux_results[$suite]=$fields
+done <tests/long-names-linux.tsv
+[[ ${#linux_results[@]} == 5 ]]
+while IFS=$'\t' read -r suite lab; do
+    [[ $suite =~ ^[a-z][a-z0-9]+$ && ! -v seen[$suite] ]]
+    seen[$suite]=1
+    read -r -a words <<<"$lab"
+    [[ ${#words[@]} == 96 ]]
+    expected=$lab
+    if [[ -v linux_results[$suite] ]]; then
+        expected=${linux_results[$suite]}
+        read -r -a current <<<"$expected"
+        [[ ${#current[@]} == 96 && $lab != "$expected" ]]
+        for i in "${!words[@]}"; do
+            if [[ ${words[i]} == "${current[i]}" ]]; then continue; fi
+            # 12 writes (writer and peer), then the surviving handle.
+            # After both close the reopened stream must match exactly.
+            (( i <= 72 && (i % 6 == 0 || i % 6 == 2) ))
+            for size in "${words[i]}" "${current[i]}"; do
+                (( size >= words[i+1] && size % 4096 == 0 ))
+            done
+        done
+        echo "Known difference $suite allocation before last close"
+        unset 'linux_results[$suite]'
+    fi
+    (cd "tests/$suite" && sha256sum --quiet -c SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        result=build/$suite-$guest-long.bin
+        timeout 6 build/inchiki --long-names-only "tests/$suite/$guest.exe" >"$result"
+        [[ $(stat -c%s "$result") == 384 ]]
+        actual=$(od -An -v -tu4 "$result" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+        if [[ $actual != "$expected" ]]; then
+            echo "$guest $suite long-names-only record=[$actual]" >&2
+            exit 1
+        fi
+    done
+done <tests/long-names.tsv
+[[ ${#seen[@]} == 134 && ${#linux_results[@]} == 0 ]]
+echo '134 name and allocation records checked on both guest ISAs'

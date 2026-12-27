@@ -45,21 +45,38 @@ static int creation_strings(u64 from, u64 to, int narrow) {
 }
 // Dispatch calls whose input is UTF-16 to a RegisterClassA procedure.
 // Calls from ANSI entry points that already have bytes bypass this bridge.
-static u64 to_ansi_proc(GuestWindow *w, u32 msg, u64 wp, u64 lp) {
+static u64 to_ansi_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
     u64 *sp = reg + (arm ? 31 : 4), top = *sp, temp;
-    if (msg == WmGetText) {
-        if (!(u32)wp || !lp)
-            return raw_target(w, msg, wp, lp);
-        if ((u32)wp > WindowTextLimit)
-            return error(122);
-        unsigned capacity = wp;
+    if (msg == WmGetText || msg == WmTextLength) {
+        // A Unicode length request runs a separate read, with the
+        // reported byte count plus a terminator. For a real read, allow
+        // two bytes per UTF-16 word and cap the translated result.
+        int length = msg == WmTextLength;
+        unsigned limit = wp;
+        unsigned capacity;
+        if (length) {
+            u64 handle = w->hwnd;
+            u64 bytes = invoke_procedure(w, proc, msg, wp, lp);
+            if (!bytes || w->hwnd != handle)
+                return 0;
+            if (bytes >= WindowTextLimit)
+                return error(122);
+            capacity = bytes + 1;
+            limit = bytes;
+        } else {
+            if (!limit || !lp)
+                return invoke_procedure(w, proc, msg, wp, lp);
+            if (limit > WindowTextLimit)
+                return error(122);
+            capacity = limit * 2;
+        }
         temp = scratch_below(top, capacity);
         if (!temp)
             return 0;
         u8 *raw = access_at(temp, capacity, R | W);
         memset(raw, 0, capacity);
         *sp = temp;
-        u64 count = raw_target(w, msg, capacity, temp);
+        u64 count = invoke_procedure(w, proc, WmGetText, capacity, temp);
         *sp = top;
         if (count >= capacity)
             return error(13);
@@ -70,11 +87,19 @@ static u64 to_ansi_proc(GuestWindow *w, u32 msg, u64 wp, u64 lp) {
             u32 c = decode_sjis(raw + i, count - i, &used);
             if (c > 0xffff)
                 return error(1113);
-            encode(decoded + 2 * n++, 2, c);
+            if (n < limit)
+                encode(decoded + 2 * n, 2, c);
+            n++;
             i += used;
         }
-        encode(decoded + 2 * n, 2, 0);
-        memcpy(access_at(lp, 2 * n + 2, W), decoded, 2 * n + 2);
+        if (!length) {
+            // A short Unicode buffer can receive a prefix without a
+            // terminator. The result counts all translated units.
+            unsigned words = n < limit ? n : limit;
+            if (n < limit)
+                encode(decoded + 2 * words++, 2, 0);
+            memcpy(access_at(lp, 2 * words, W), decoded, 2 * words);
+        }
         return n;
     }
     if ((msg == WmNcCreate || msg == WmCreate) && lp) {
@@ -97,17 +122,64 @@ static u64 to_ansi_proc(GuestWindow *w, u32 msg, u64 wp, u64 lp) {
             return error(1113);
         u64 h = w->hwnd;
         if (n == 2) {
-            raw_target(w, msg, bytes[0], lp);
+            invoke_procedure(w, proc, msg, bytes[0], lp);
             if (w->hwnd != h)
                 return 0;
         }
-        return raw_target(w, msg, bytes[n - 1], lp);
+        return invoke_procedure(w, proc, msg, bytes[n - 1], lp);
     } else
-        return raw_target(w, msg, wp, lp);
+        return invoke_procedure(w, proc, msg, wp, lp);
     *sp = temp;
-    u64 result = raw_target(w, msg, wp, temp);
+    u64 result = invoke_procedure(w, proc, msg, wp, temp);
     *sp = top;
     return result;
+}
+static u64 to_wide_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
+    if (msg == WmSetText)
+        return set_ansi_window(w, lp, proc);
+    if (msg == WmGetText)
+        return read_ansi_window(w->hwnd, lp, wp, ReadCaptionText, proc);
+    if (msg == WmTextLength)
+        return ansi_text_capacity(w->hwnd, proc);
+    if ((msg == WmNcCreate || msg == WmCreate) && lp) {
+        u64 *sp = reg + (arm ? 31 : 4), top = *sp;
+        u64 p = scratch_below(top, 336);
+        if (!p || !creation_strings(lp, p, 0))
+            return 0;
+        *sp = p;
+        u64 result = invoke_procedure(w, proc, msg, wp, p);
+        *sp = top;
+        return result;
+    }
+    if (msg == 0x102 || msg == WmSysChar) {
+        // A DBCS character can arrive in two separate calls. Do not
+        // substitute text until we can retain and validate both bytes.
+        if (wp > 255)
+            return error(50);
+        u8 byte = wp;
+        unsigned used;
+        u32 scalar = decode_sjis(&byte, 1, &used);
+        if (scalar > 0xffff)
+            return error(1113);
+        wp = scalar;
+    }
+    return invoke_procedure(w, proc, msg, wp, lp);
+}
+static u64 call_previous(const u64 *a, unsigned ansi) {
+    WindowProcedure target;
+    if (!resolve_procedure(a[0], ansi, &target))
+        return 0;
+    int system = control_procedure(target.address);
+    if (!system && target.ansi == ansi)
+        return call_guest4(target.address, a[1], (u32)a[2], a[3], a[4]);
+    GuestWindow *w = local_window(a[1]);
+    if (!w || w->owner != running || (system && w->klass->proc != target.address))
+        return error(87);
+    if (target.ansi == ansi)
+        return invoke_procedure(w, target.address, a[2], a[3], a[4]);
+    if (target.ansi)
+        return to_ansi_proc(w, target.address, a[2], a[3], a[4]);
+    return to_wide_proc(w, target.address, a[2], a[3], a[4]);
 }
 static u64 default_ansi(const u64 *a) {
     GuestWindow *w = local_window(a[0]);
@@ -169,10 +241,7 @@ static u64 class_ansi(unsigned id, const u64 *a) {
             return 0;
         encode(raw + 64, 8, name);
         memcpy(access_at(p, n, W), raw, n);
-        u64 atom = register_class(p, extended);
-        if (atom)
-            class_by_atom(atom)->ansi = 1;
-        return atom;
+        return register_class(p, extended, 1);
     }
     case ApiUnregisterClassA:
         return widen_label(a[0], p, &name, 1) ? unregister_class(name, a[1]) : 0;
@@ -183,7 +252,7 @@ static u64 class_ansi(unsigned id, const u64 *a) {
         WindowClass *c = find_class(name, a[0]);
         if (c && c->menu > 65535)
             return error(50);
-        u64 result = class_info((u64[]){a[0], name, a[2]}, id == ApiGetClassInfoExA);
+        u64 result = class_info((u64[]){a[0], name, a[2]}, id == ApiGetClassInfoExA, 1);
         if (result)
             save(a[2] + 64, 8, a[1]);
         return result;
@@ -211,18 +280,21 @@ static u64 class_ansi(unsigned id, const u64 *a) {
     }
     return error(50);
 }
-// Scalar class and window fields have identical ABI layouts. Changing
-// the procedure's character set requires a CallWindowProc conversion
-// token. Do not expose a procedure with the wrong calling convention.
+// Both entry points share the same byte offsets and size checks.
+// Only procedures and pointer-valued menu names need conversion.
 static u64 property_ansi(unsigned id, const u64 *a) {
     GuestWindow *w = local_window(a[0]);
-    if (w) {
-        if ((id == ApiGetClassLongPtrW || id == ApiSetClassLongPtrW) &&
-            (((int)a[1] == -24 && !w->klass->ansi) || ((int)a[1] == -8 && w->klass->menu > 65535)))
+    if (!w)
+        return error(1400);
+    switch (id) {
+    case ApiGetClassLongPtrW:
+    case ApiSetClassLongPtrW:
+    case ApiGetClassLongW:
+    case ApiSetClassLongW:
+        if ((int)a[1] == -8 && w->klass->menu > 65535)
             return error(50);
-        if ((id == ApiGetWindowLongPtrW || id == ApiSetWindowLongPtrW) && (int)a[1] == -4 &&
-            !w->ansi)
-            return error(50);
+        return class_property(w->klass, id, a, 1);
+    default:
+        return window_property(w, id, a, 1);
     }
-    return window_api(id, a);
 }

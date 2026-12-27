@@ -24,7 +24,7 @@ static unsigned encode_window_label(const u8 *text, unsigned units, u8 *dest, un
     dest[out] = 0;
     return out;
 }
-static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int op) {
+static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int op, u64 proc) {
     // WM_GETTEXT can run arbitrary guest callbacks. Pass only a bounded
     // scratch address on the calling guest thread's stack.
     if (capacity > WindowTextLimit)
@@ -43,8 +43,9 @@ static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int op) {
     u64 buffer = *sp = (top - bytes) & ~15ul;
     u8 *wide = access_at(buffer, bytes, W | R);
     memset(wide, 0, bytes);
-    u64 copied = query_label(op == ReadClassText ? ApiGetClassNameW : ApiGetWindowTextW,
-                             (u64[]){hwnd, buffer, (u32)capacity});
+    u64 copied = proc ? invoke_procedure(local_window(hwnd), proc, WmGetText, capacity, buffer)
+                      : query_label(op == ReadClassText ? ApiGetClassNameW : ApiGetWindowTextW,
+                                    (u64[]){hwnd, buffer, (u32)capacity});
     u64 result = 0;
     if (copied >= (u32)capacity)
         error(13);
@@ -58,11 +59,11 @@ static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int op) {
     *sp = top;
     return result;
 }
-static u64 set_ansi_window(GuestWindow *w, u64 input) {
+static u64 set_ansi_window(GuestWindow *w, u64 input, u64 proc) {
     if (!w || w->owner != running)
         return error(50);
     if (!input)
-        return call_target(w, WmSetText, 0, 0);
+        return invoke_procedure(w, proc, WmSetText, 0, 0);
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
     u8 text[WindowTextLimit * 2];
     unsigned n;
@@ -73,20 +74,21 @@ static u64 set_ansi_window(GuestWindow *w, u64 input) {
     encode(text + n, 2, 0);
     u64 buffer = *sp = (top - n - 2) & ~15ul;
     memcpy(access_at(buffer, n + 2, W), text, n + 2);
-    u64 result = call_target(w, WmSetText, 0, buffer);
+    u64 result = invoke_procedure(w, proc, WmSetText, 0, buffer);
     *sp = top;
     return result;
 }
 // The Unicode subclass observes WM_GETTEXTLENGTH followed by WM_GETTEXT
 // with room for the reported number of UTF-16 units and a terminator.
 // Count bytes after the second callback, since its text may have changed.
-static u64 ansi_text_capacity(u64 hwnd) {
-    u64 units = query_label(ApiGetWindowTextLengthW, (u64[]){hwnd});
+static u64 ansi_text_capacity(u64 hwnd, u64 proc) {
+    u64 units = proc ? invoke_procedure(local_window(hwnd), proc, WmTextLength, 0, 0)
+                     : query_label(ApiGetWindowTextLengthW, (u64[]){hwnd});
     if (!units)
         return 0;
     if (units >= WindowTextLimit)
         return error(122);
-    return read_ansi_window(hwnd, 0, units + 1, MeasureCaptionText);
+    return read_ansi_window(hwnd, 0, units + 1, MeasureCaptionText, proc);
 }
 static u64 window_ansi(unsigned id, const u64 *a) {
     u64 hwnd = a[0];
@@ -105,7 +107,7 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         a++;
     }
     if (id == ApiGetClassNameA || id == ApiRealGetWindowClassA)
-        return read_ansi_window(hwnd, a[1], a[2], ReadClassText);
+        return read_ansi_window(hwnd, a[1], a[2], ReadClassText, 0);
     if (w && w->ansi && w->owner == running) {
         if (id == ApiGetWindowTextLengthA)
             return raw_target(w, WmTextLength, 0, 0);
@@ -116,22 +118,22 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         return raw_target(w, a[1], a[2], a[3]);
     }
     if (id == ApiGetWindowTextLengthA)
-        return ansi_text_capacity(hwnd);
+        return ansi_text_capacity(hwnd, 0);
     if (id == ApiGetWindowTextA || id == ApiGetDlgItemTextA)
-        return read_ansi_window(hwnd, a[1], a[2], ReadCaptionText);
+        return read_ansi_window(hwnd, a[1], a[2], ReadCaptionText, 0);
     if (id == ApiSetWindowTextA || id == ApiSetDlgItemTextA)
-        return set_ansi_window(w, a[1]);
+        return set_ansi_window(w, a[1], w ? w->proc : 0);
     // SendMessageA and SendDlgItemMessageA. Leave unknown system
     // messages out until their pointer and character semantics are known.
     if (!w || w->owner != running)
         return error(50);
     u32 m = a[1];
     if (m == WmGetText)
-        return read_ansi_window(hwnd, a[3], a[2], ReadCaptionText);
+        return read_ansi_window(hwnd, a[3], a[2], ReadCaptionText, 0);
     if (m == WmSetText)
-        return set_ansi_window(w, a[3]);
+        return set_ansi_window(w, a[3], w ? w->proc : 0);
     if (m == WmTextLength)
-        return ansi_text_capacity(hwnd);
+        return ansi_text_capacity(hwnd, 0);
     if (m == WmCommand || m == WmClose || m == 0 || (m >= BmGetCheck && m <= BmClick) || m >= 0x400)
         return call_target(w, m, a[2], a[3]);
     return error(50);

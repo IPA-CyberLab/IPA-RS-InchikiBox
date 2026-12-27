@@ -1272,3 +1272,19 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [クラスの橋渡し](../src/classansi.h) では、登録時の A/W と作成時の A/W を別に扱う。名前とタイトルの照合は内部で UTF-16 に統一し、作成通知では登録された側の形式でゲストスタックに構造体を作る。整数アトムや作成者の引数は文字列として読まない。スタックを戻すまでにコールバックを終える。
 - [窓の公開](../src/desk.h) では無効状態と文字種に各 1 ビットを割り当てる。仲介側が予約ビットを検査し、他のプロセスから文字種を照会できる。ゲストのアドレスは転送しない。[仲介の単体試験](../tests/mailbox.c) で異常なフラグ、別所有者からの照会、通知の順序を確認する。
 - [サブクラス化と自動変換](https://learn.microsoft.com/en-us/windows/win32/intl/subclassing-and-automatic-message-translation) では、文字種が異なると [CallWindowProc](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-callwindowproca) 専用の値が必要になる。現在は同じ文字種での呼び出しを先に試験。文字種をまたぐプロシージャ交換、文字列メニュー名、標準コントロールへの適用は別の課題。
+
+### A/W の異なる手続きの差し替え
+
+2026-12-27 に Win32 デスクトップの [GetWindowLongPtrW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowlongptrw)、[SetWindowLongPtrA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptra)、[GetClassLongPtrA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclasslongptra)、[CallWindowProcW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-callwindowprocw) を確認。
+
+- 文字種の異なる関数の戻り値は [プロセス内の表](../src/windowproc.h) で解釈する。値はホストアドレスを含まない。再照会時は同じ値を返し、未知の番号、表の枯渇、コントロール種別の違いはエラーにする。最大 128 件。関数復元時にはゲストの実行権を再確認する。
+- [呼び出し](../src/classansi.h) は保存済みの宛先を引数で渡す。転送中の再入で現在の処理関数を失わない。個々の窓への変更だけを仲介側の窓情報に反映する。クラスの変更は以後の窓の初期値に反映する。
+- 補助 Windows Server 2025 の観測では、ANSI 窓への Unicode 長さ照会で WM_GETTEXTLENGTH の後にバイト数 + 1 を指定した WM_GETTEXT が来る。実際の文字取得では UTF-16 の容量の 2 倍のバイトを要求した。短い出力では返却数が書き込めた文字数を超え、終端がない場合もある。出力と直後の番兵を両方検査する。一般アプリでの文字種に依存する全メッセージ、分割された DBCS 入力、異なるスレッドへの転送は未対応。
+
+### ファイル名と割り当てサイズの比較先
+
+2026-12-27 に [ボリュームごとの 8.3 名の設定](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/fsutil-8dot3name)、[WIN32_FIND_DATAW](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-win32_find_dataw)、[ファイル名と名前空間](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file) を確認した。比較中に OS やディスクの設定は変更しない。
+
+- [別名試験](../tests/volnames/client.c) は試験ディレクトリで新たに作った 3 ファイルを、FindFirstFileW と FindFirstFileExW の標準・基本情報で調べ、名前、別名の有無、初期値の残存を記録する。確認したいのは新規ファイルに実際に付いた別名で、レジストリ値やドライブ文字から推定しない。
+- 仮想ボリュームの `--long-names-only` は、短い名前のための領域を使わない場合の小さいファイルの割り当てと、変更通知の名前フラグを選択する。試験用の揮発ボリュームに適用する。保存形式にこの設定がないため `--state` との組み合わせは明示的に拒否する。従来モードも別名を置く場合のサイズの推定までで、実際の DOS 名の生成と衝突解決は今後の課題。
+- [比較スクリプト](../tests/record-reference.ps1) は初回に別名の有無を観測して、対象 134 件を同一の条件で検査する。Linux は新旧両方の条件を実行する。比較先の差を 1 欄ずつ許容せず 96 語単位で照合する。別名の有無が連続書き込みの先読み確保の違いまで説明するかは未確定。

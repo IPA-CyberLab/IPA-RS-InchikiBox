@@ -53,26 +53,26 @@ static void slots(void) {
     save(addr + 24, 8, exe.va);
     save(addr + 64, 8, name);
     save(name, 2, 0x3042);
-    CHECK(!register_class(addr, 1) && last_error == 8);
+    CHECK(!register_class(addr, 1, 0) && last_error == 8);
     save(addr + 16, 4, ClassExtraLimit);
     save(addr + 4, 4, 0x100);
-    CHECK(!register_class(addr, 1) && last_error == 50);
+    CHECK(!register_class(addr, 1, 0) && last_error == 50);
     save(addr + 4, 4, 0);
     arm = 1;
     save(addr + 8, 8, exe.va + 2);
-    CHECK(!register_class(addr, 1) && last_error == 87);
+    CHECK(!register_class(addr, 1, 0) && last_error == 87);
     save(addr + 8, 8, exe.va);
     save(addr + 56, 8, name);
     u64 ids[ClassLimit];
     for (unsigned i = 0; i < ClassLimit; i++) {
         save(name, 2, 0x3042 + i);
-        ids[i] = register_class(addr, 1);
+        ids[i] = register_class(addr, 1, 0);
         CHECK(ids[i] && find_class(name, exe.va) == class_by_atom(ids[i]));
-        CHECK(!register_class(addr, 1) && last_error == 1410);
+        CHECK(!register_class(addr, 1, 0) && last_error == 1410);
         CHECK(!find_class(ids[i], exe.va + Page));
     }
     save(name, 2, 'a');
-    CHECK(!register_class(addr, 1) && last_error == 8);
+    CHECK(!register_class(addr, 1, 0) && last_error == 8);
     for (unsigned i = 0; i < ClassLimit; i++) {
         WindowClass *c = class_by_atom(ids[i]);
         CHECK(c && c->name[0] == 0x3042 + i);
@@ -88,18 +88,18 @@ static void slots(void) {
         CHECK(!class_by_atom(ids[i]) && !load(copy, 2));
     }
     save(addr + 56, 8, 123);
-    u64 atom = register_class(addr, 1);
+    u64 atom = register_class(addr, 1, 0);
     CHECK(atom && !class_by_atom(ids[0]));
     save(name, 2, 'A');
     CHECK(find_class(name, exe.va) == class_by_atom(atom));
     u64 out = addr - 80;
     save(out, 4, 72);
-    CHECK(class_info((u64[]){exe.va, name, out}, 1));
+    CHECK(class_info((u64[]){exe.va, name, out}, 1, 0));
     CHECK(load(out + 56, 8) == 123);
     CHECK(load(out, 4) == 72 && load(out + 64, 8) == name && load(out + 72, 8) == 0);
     CHECK(unregister_class(name, exe.va));
     memset(access_at(name, 128, W), 1, 128);
-    CHECK(!register_class(addr, 1) && last_error == 87);
+    CHECK(!register_class(addr, 1, 0) && last_error == 87);
 }
 static WindowClass parent_class;
 static void numbers(void) {
@@ -132,8 +132,8 @@ static void predefined(void) {
     CHECK(!control_procedure(0) && !control_procedure(SYSTEM_CURSOR));
     CHECK(!unregister_class(STACK, exe.va) && last_error == 1411);
     u64 args[] = {0, (u32)-24, exe.va};
-    CHECK(!class_property(c, ApiSetClassLongPtrW, args) && last_error == 50);
-    CHECK(class_property(c, ApiGetClassLongPtrW, args) == CONTROL_PROC(ButtonClass));
+    CHECK(!class_property(c, ApiSetClassLongPtrW, args, 0) && last_error == 50);
+    CHECK(class_property(c, ApiGetClassLongPtrW, args, 0) == CONTROL_PROC(ButtonClass));
     CHECK(find_class(STACK, 0) == c);
 }
 static GuestWindow *create(GuestWindow *parent, unsigned slot) {
@@ -285,6 +285,38 @@ static void prefixes(void) {
         button.title[i] = i < 63 ? 'a' : '&';
     CHECK(control_label_bytes(&button, bytes) == 126);
 }
+static void procedure_keys(void) {
+    WindowClass c = {.proc = exe.va};
+    u64 args[3] = {0, (u32)-24, exe.va + 4};
+    WindowProcedure p;
+    CHECK(!procedure_count);
+    u64 key = class_property(&c, ApiGetClassLongPtrW, args, 1);
+    CHECK(key != c.proc && key && procedure_count == 1);
+    CHECK(key == class_property(&c, ApiGetClassLongPtrW, args, 1));
+    CHECK(resolve_procedure(key, 1, &p) && p.address == c.proc && !p.ansi);
+    CHECK(!resolve_procedure(key + 1, 1, &p) && last_error == 87);
+    CHECK(!resolve_procedure(~0ul, 0, &p) && last_error == 87);
+    CHECK(!resolve_procedure(0, 0, &p) && last_error == 87);
+    CHECK(class_property(&c, ApiSetClassLongPtrW, args, 1) == key);
+    CHECK(c.ansi && c.proc == exe.va + 4);
+    args[2] = key;
+    CHECK(class_property(&c, ApiSetClassLongPtrW, args, 1) == exe.va + 4);
+    CHECK(!c.ansi && c.proc == exe.va);
+    // A procedure of a predefined control cannot become an arbitrary
+    // application class callback, including through a saved identity.
+    args[2] = visible_procedure(CONTROL_PROC(EditClass), 0, 1);
+    CHECK(!class_property(&c, ApiSetClassLongPtrW, args, 0) && last_error == 50);
+    CHECK(!c.ansi && c.proc == exe.va);
+    for (unsigned i = 2; i < ProcedureLimit; i++)
+        CHECK(visible_procedure(exe.va + 4 * i, 0, 1) == PROCEDURE_KEY + i);
+    CHECK(procedure_count == ProcedureLimit);
+    c.proc = exe.va + 4;
+    args[2] = exe.va;
+    CHECK(!class_property(&c, ApiSetClassLongPtrW, args, 1) && last_error == 8);
+    CHECK(!c.ansi && c.proc == exe.va + 4);
+    CHECK(visible_procedure(exe.va, 0, 1) == key);
+    CHECK(visible_procedure(c.proc, 0, 0) == c.proc);
+}
 void boot(void) {
     prefixes();
     dialog_bounds();
@@ -293,5 +325,6 @@ void boot(void) {
     predefined();
     numbers();
     family();
+    procedure_keys();
     quit(0);
 }
