@@ -123,7 +123,9 @@ static u64 new_dc(GuestWindow *w, int kind) {
 // Keep the root HWND, not a pointer into a potentially reused child slot.
 static unsigned repaint_depth;
 static u64 pending_display;
+static void draw_transient(void);
 static void present_display(void) {
+    draw_transient();
     Message m = {.op = Present};
     rpc(&m);
 }

@@ -6,8 +6,9 @@ typedef struct {
     int painting, x, y;
     unsigned w, h;
     u64 bounds, visible;
+    u8 *transient;
 } PaintArea;
-enum { RetainDirty = 1, DirectDC = 2 };
+enum { RetainDirty = 1, DirectDC = 2, TransientDC = 3 };
 static u64 pack_region(unsigned l, unsigned t, unsigned r, unsigned b) {
     return l | (t << 12) | ((u64)r << 24) | ((u64)b << 36);
 }

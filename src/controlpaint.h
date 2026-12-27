@@ -92,6 +92,7 @@ static void paint_static(GuestWindow *c) {
 }
 #include "editview.h"
 #include "listview.h"
+#include "comboview.h"
 static u64 control_paint(GuestWindow *c) {
     if (!c->update || start_paint(c, 0) < 0)
         return 0;
@@ -99,6 +100,8 @@ static u64 control_paint(GuestWindow *c) {
         paint_button(c);
     else if (c->klass->kind == EditClass)
         paint_edit(c);
+    else if (c->klass->kind == ComboClass)
+        paint_combo(c);
     else if (c->klass->kind == ListClass)
         paint_list(c);
     else

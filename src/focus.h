@@ -166,14 +166,24 @@ static int notify_press(GuestWindow *target, u32 button, u32 point) {
     }
     return 1;
 }
+static GuestWindow *combo_target(u32 message, u32 point);
 static GuestWindow *target_input(u32 message, u32 point) {
     int click = message == 0x201 || message == 0x204;
-    if (message == 0x1f)
-        return capture_window ? local_window(capture_window) : &window;
+    if (message == 0x1f) {
+        if (capture_window)
+            return local_window(capture_window);
+        GuestWindow *open = combo_target(message, point);
+        return open ? open : &window;
+    }
     if (message < 0x200 || message == WmWheel)
         return window.focused ? local_window(window.focused) : &window;
     if (capture_window)
         return local_window(capture_window);
+    GuestWindow *menu = combo_target(message, point);
+    if (menu)
+        return menu;
+    if (!window.hwnd)
+        return 0;
     GuestWindow *target = deepest_client(point & 65535, point >> 16);
     u64 hwnd = target->hwnd;
     if (!click)

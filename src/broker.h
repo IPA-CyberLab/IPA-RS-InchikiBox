@@ -281,6 +281,10 @@ static void handle_request(unsigned i) {
     // as well as calls, independently of existing text and file accounting.
     if (m->op == BlitRead || m->op == BlitWrite)
         cost = 1 + (m->n + 255) / 256;
+    // Charge the temporary clear and the two swaps before accepting it.
+    // A validated rectangle can only become smaller after clipping.
+    if (m->op == StartClip && (m->a & 3) == TransientDC)
+        cost += 1 + ((m->a >> 4 & 4095) * (m->a >> 16)) / 256;
     if (workspace && (m->op == MovePopup || m->op == Present))
         cost += 256;
     // The receive buffer size is not a payload. Debit the offsets and
@@ -466,6 +470,8 @@ static _Noreturn void broker(void) {
     pipe_store = &store->streams;
     section_store = &store->pages;
     frames = &store->pixels;
+    if (desktop)
+        transients = (TransientSurface *)reserve(Clients * sizeof *transients);
     if (workspace)
         workspace_setup();
     if (row_stream)

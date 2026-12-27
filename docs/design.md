@@ -898,3 +898,14 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 [描画時の座標変換](../src/display.h) を終えてアクセスした行を所有者ごとに記録する。子ウィンドウの原点、クリッピング、上下の重なりを考慮する前の座標で範囲を決めると更新を取り落とす。読み取りも含めて印を付け、確定時に 16 バイトずつ従前の画像と比較する。実際に変わった行だけを確定し、画面上の行に直して [合成](../src/workspace.h) する。隠れた部分も確定画像に残す。初回、移動、表示の切替、Z 順の変更は影を含む全画面を作り直す。差分が空の場合も応答の連番を進める。
 
 [差分試験](../tests/compose.c) は別に保持した全行を毎回合成して確定画像・画面・差分復元結果を照合する。両プロセスが描画中の状態、同じ値の上書き、子の 1 行、画面外、最終画素を含む。全画面の PPM と行単位の送信をそれぞれ検査する。`tools/composition-usage` では同じ ELF で全行確定・全行合成と部分確定・部分合成を比較し、1 回 512 フレームを 3 組実行する。どちらも出力は同じ差分形式とし、比較対象は送信量を保ったまま削減できる処理時間。画面への出力を含むホスト単体の合成試験で、ゲスト命令、ブラウザーや回線は計測に含めない。
+
+### 選択式コンボボックスと一時表示
+
+2026-12-27 確認。Win32 の [スタイル](https://learn.microsoft.com/en-us/windows/win32/controls/combo-box-styles)、[項目の追加](https://learn.microsoft.com/en-us/windows/win32/controls/cb-addstring)、[項目のデータ](https://learn.microsoft.com/en-us/windows/win32/controls/cb-setitemdata)、[一覧の幅](https://learn.microsoft.com/en-us/windows/win32/controls/cb-setdroppedwidth)、[表示範囲](https://learn.microsoft.com/en-us/windows/win32/controls/cb-getdroppedcontrolrect) を参照。対象は日本語版 Windows 11 26H2。以下の版依存の観測は [補助環境](results.md#配送手配と選択式コンボボックス) に限る。
+
+- [COMBOBOX](../src/combobox.h) の `CBS_DROPDOWNLIST` を扱う。閉じた欄と一覧の高さ、幅、選択、先頭行、ホイールの端数を個別に保持。固定行高の LISTBOX と文字列・64 ビットの項目データの格納を共用する。上限は 512 行、UTF-16 で合計 49,152 符号単位、1 件 32,767 符号単位。自動整列は大文字小文字を区別しない英数字の比較に限定する。日本語の照合順序が必要な整列はエラーにする。
+- [CB_SETITEMHEIGHT](https://learn.microsoft.com/en-us/windows/win32/controls/cb-setitemheight) の説明には選択欄を指定する値として 1 がある。両補助環境の [実測](../tests/cbsize/client.c) では `WPARAM` の全 64 ビットが 1 のとき選択欄を変更する。1 と [ゼロ拡張した 0xffffffff](../tests/cbheight/client.c) は行の指定となった。[文字列の取得](../tests/cbtext) は終端分を確保して書き込み、切り詰め時の戻り値とバッファの実際の内容を別々に比較する。
+- [CB_SETCURSEL](https://learn.microsoft.com/en-us/windows/win32/controls/cb-setcursel) での選択は親に通知しない。[入力](../src/comboinput.h) では閉じたときの矢印による選択で [CBN_SELENDOK](https://learn.microsoft.com/en-us/windows/win32/controls/cbn-selendok)、[CBN_SELCHANGE](https://learn.microsoft.com/en-us/windows/win32/controls/cbn-selchange) の順に送る。開いた状態の矢印による選択では変更を通知し、Enter で確定、Esc で取消の通知を送って [CBN_CLOSEUP](https://learn.microsoft.com/en-us/windows/win32/controls/cbn-closeup) を送る。フォーカス喪失時の順序と、同期通知の途中で親が選択・削除・全消去する場合も試験する。
+- 一覧を子の領域外に表示するため、[描画側](../src/comboview.h) と入力側が同じ親のクライアント座標で上開き・下開きを決める。仲介側はパイプで所有者を決め、[一時表示](../src/transient.h) を各プロセス 1 枚に制限する。検査した矩形を消去し、確定する間だけ元の画像と交換する。元の画像を戻した行は次の更新対象にする。確定中にゲストを呼び出さない。デスクトップで 2 枚合わせ最大 1,179,648 バイトの画素領域を予約し、要求時に処理面積も課金する。[単体試験](../tests/transient.c) は互いに未確定の描画、裏での更新、画面端、不正な矩形、前回の残像を検査する。
+
+編集式・常時展開式、オーナー描画、別の窓にはみ出す一覧、個別の ComboLBox ハンドル、テーマや DPI による寸法の違い、支援技術は未対応。拡張 UI やポインター操作の全通知順序は未照合。

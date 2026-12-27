@@ -1,0 +1,20 @@
+#!/bin/bash
+# Write once via the real control notifications, reopen in a new process
+# and verify the persisted Japanese labels outside both interpreters.
+set -euo pipefail
+tools/preflight build/inchiki build/dirunit
+(cd tests/dispatch && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        volume=$dir/$writer-$reader
+        build/inchiki --create-state "$volume"
+        timeout 8 build/inchiki --state "$volume" --args --check "tests/dispatch/$writer.exe"
+        build/dirunit Dispatch "$volume"
+        timeout 8 build/inchiki --state "$volume" --args --reopen "tests/dispatch/$reader.exe"
+        build/dirunit Dispatch "$volume"
+        echo "dispatch $writer -> $reader quote 980 and UTF-16LE slip verified"
+        unlink "$volume"
+    done
+done
+rmdir "$dir"

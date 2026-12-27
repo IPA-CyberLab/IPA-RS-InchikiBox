@@ -44,11 +44,21 @@ static int list_error(u32 code) {
     last_error = code;
     return -1;
 }
+static ComboData *combo_data(GuestWindow *c) {
+    return &control_storage->slots[c - children].combo;
+}
 static ListData *list_data(GuestWindow *c) {
+    if (c->klass->kind == ComboClass)
+        return &combo_data(c)->list;
     return &control_storage->slots[c - children].list;
 }
 static int multi_list(GuestWindow *c) {
-    return !!(c->style & (LMulti | LExtended));
+    return c->klass->kind == ListClass && (c->style & (LMulti | LExtended));
+}
+static int list_display_rows(GuestWindow *c) {
+    if (c->klass->kind == ComboClass)
+        return combo_rows(combo_data(c));
+    return list_rows(list_data(c), c->box.h);
 }
 static void list_change(GuestWindow *c) {
     if (!(c->style & LNoRedraw))
@@ -57,6 +67,11 @@ static void list_change(GuestWindow *c) {
 static void list_event(GuestWindow *c, unsigned code) {
     // Focus notification is independent of LBS_NOTIFY and can arrive in
     // the middle of DestroyWindow, before the sender has been retired.
+    if (c->klass->kind == ComboClass) {
+        if (code == (unsigned)-2)
+            control_event(c, -1);
+        return;
+    }
     if (code == LbnFocus || code == LbnBlur) {
         GuestWindow *parent = local_window(c->parent);
         if (parent && !parent->destroying)
@@ -116,7 +131,7 @@ static int list_set_current(GuestWindow *c, int index) {
         b->caret = 0;
     if (index >= 0) {
         b->caret = index;
-        list_reveal(b, list_rows(b, c->box.h), index);
+        list_reveal(b, list_display_rows(c), index);
     }
     list_change(c);
     return index;
@@ -132,7 +147,16 @@ static u64 list_strings(GuestWindow *c, u32 m, int index, u64 ptr) {
             list_event(c, -2);
             return -2;
         }
-        if (c->style & LSort) {
+        if (c->klass->kind == ComboClass && (c->style & (ComboUpper | ComboLower))) {
+            for (unsigned i = 0; i < length; ++i) {
+                int value = nls_case(key[i], !!(c->style & ComboLower));
+                if (value < 0)
+                    return list_error(50);
+                control_storage->work[i] = value;
+            }
+        }
+        int sorted = c->style & (c->klass->kind == ComboClass ? ComboSort : LSort);
+        if (sorted) {
             // Only the tested case-insensitive alphanumeric ordering is
             // available. Do not silently substitute code-unit order for NLS.
             for (unsigned i = 0; i < length; ++i) {
@@ -143,7 +167,7 @@ static u64 list_strings(GuestWindow *c, u32 m, int index, u64 ptr) {
             }
         }
         if (m == LbAdd)
-            index = c->style & LSort ? list_sorted(b, key, length) : -1;
+            index = sorted ? list_sorted(b, key, length) : -1;
         int result = list_insert(b, index, key, length);
         if (result >= 0)
             list_change(c);
@@ -266,7 +290,7 @@ static u64 list_bounds(GuestWindow *c, int index, u64 ptr) {
 #include "listinput.h"
 static u64 list_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     ListData *b = list_data(c);
-    int at = (int)w, rows = list_rows(b, c->box.h);
+    int at = (int)w, rows = list_display_rows(c);
     int multiple = multi_list(c);
     switch (m) {
     case LbCount:
@@ -329,7 +353,12 @@ static u64 list_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case LbDelete: {
         int count = list_delete(b, at);
         if (count >= 0) {
-            if (count < rows)
+            if (c->klass->kind == ComboClass) {
+                // A hidden drop list retains its origin until the top
+                // item itself no longer has a valid index.
+                if (b->top >= count)
+                    list_scroll(b, rows, b->top);
+            } else if (count < rows)
                 b->top = 0;
             else if (b->top >= count)
                 b->top = count - 1;

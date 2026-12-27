@@ -25,11 +25,13 @@ typedef struct {
     EditVersion versions[2];
 } EditLine;
 #include "listbuffer.h"
+#include "combobuffer.h"
 // A live child owns exactly one kind of buffer. Reuse the per-slot
 // reservation for other built-in controls without increasing its size.
 typedef union {
     EditLine edit;
     ListData list;
+    ComboData combo;
 } ControlBuffer;
 _Static_assert(sizeof(ControlBuffer) == sizeof(EditLine), "control reservation");
 typedef struct {

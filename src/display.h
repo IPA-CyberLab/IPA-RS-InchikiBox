@@ -20,6 +20,7 @@ _Static_assert(Clients == 2, "two tiles per frame");
 static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
     return base + 3 * (y * Clients * Width + x);
 }
+#include "transient.h"
 static PaintArea *display_area(unsigned owner, unsigned view) {
     if (owner >= Clients || view > ChildLimit)
         fail("invalid display view", view);
@@ -38,6 +39,8 @@ static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y
     }
     if (x >= client_width(owner) || y >= client_height(owner))
         fail("display coordinate outside client", owner);
+    if (p->transient)
+        return p->transient + 3 * (y * MaxWidth + x);
     // All client drawing passes through this validated, translated row.
     // A read can conservatively mark the row too. A later comparison
     // prevents it from being published as a change.
@@ -97,6 +100,30 @@ static void solid_rect(unsigned owner, PaintArea *area, int left, int top, int r
                 encode(p, 3, rgb);
     }
 }
+static void publish_client(unsigned owner) {
+    if (row_stream && !workspace) {
+        unsigned size =
+            pack_rows(row_packet, owner, ++frame_serial, frames->visible, frames->painted);
+        if (!exact(Write, 1, row_packet, size))
+            fail("display update", owner);
+        return;
+    }
+    if (desktop) {
+        // Do not publish a partially painted peer when this window
+        // releases its DC. GetPixel still sees the caller's own writes.
+        if (workspace) {
+            output_workspace(publish_workspace(owner));
+            return;
+        }
+        for (unsigned y = 0; y < Height; y++)
+            memcpy(pixel_at(frames->visible, owner * Width, y),
+                   pixel_at(frames->painted, owner * Width, y), 3 * Width);
+        if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
+            !exact(Write, 1, frames->visible, RgbLength))
+            fail("display stream", owner);
+    }
+    return;
+}
 static void draw(unsigned owner, Message *msg) {
     PaintArea *area = display_area(owner, msg->view);
     if (msg->view && !area->painting && msg->op != AddUpdate && msg->op != SubtractUpdate &&
@@ -113,7 +140,8 @@ static void draw(unsigned owner, Message *msg) {
         return;
     }
     if (msg->op == StartClip) {
-        if (!clip_begin(owner, area, msg))
+        int temporary = (msg->a & 3) == TransientDC;
+        if (!(temporary ? start_transient(owner, area, msg) : clip_begin(owner, area, msg)))
             fail("invalid paint clip", msg->view);
         frames->open_views[owner] |= 1ul << msg->view;
         return;
@@ -123,6 +151,7 @@ static void draw(unsigned owner, Message *msg) {
             fail("inactive paint clip", owner);
         frames->open_views[owner] &= ~(1ul << msg->view);
         area->painting = 0;
+        area->transient = 0;
         msg->value = 1;
         return;
     }
@@ -131,27 +160,18 @@ static void draw(unsigned owner, Message *msg) {
         return;
     }
     if (msg->op == Present) {
-        if (row_stream && !workspace) {
-            unsigned size =
-                pack_rows(row_packet, owner, ++frame_serial, frames->visible, frames->painted);
-            if (!exact(Write, 1, row_packet, size))
-                fail("display update", owner);
-            return;
-        }
-        if (desktop) {
-            // Do not publish a partially painted peer when this window
-            // releases its DC. GetPixel still sees the caller's own writes.
-            if (workspace) {
-                output_workspace(publish_workspace(owner));
-                return;
-            }
-            for (unsigned y = 0; y < Height; y++)
-                memcpy(pixel_at(frames->visible, owner * Width, y),
-                       pixel_at(frames->painted, owner * Width, y), 3 * Width);
-            if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
-                !exact(Write, 1, frames->visible, RgbLength))
-                fail("display stream", owner);
-        }
+        TransientSurface *layer = transients ? &transients[owner] : 0;
+        if (layer && layer->view) {
+            if (display_area(owner, layer->view)->painting ||
+                (unsigned)layer->box.x + layer->box.w > client_width(owner) ||
+                (unsigned)layer->box.y + layer->box.h > client_height(owner))
+                fail("unfinished or displaced overlay", owner);
+            swap_transient(owner, layer);
+            publish_client(owner);
+            swap_transient(owner, layer);
+            layer->view = 0;
+        } else
+            publish_client(owner);
         return;
     }
     int left = (int)msg->a, top = (int)msg->b;

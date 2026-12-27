@@ -106,7 +106,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52043655510 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52067153152 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -373,3 +373,5 @@ tests/process-libs
 [仕分け箱をインストールして再開](docs/remote.md#インストールした仕分け箱を再開する) する例もあります。`tools/host && tools/unit && tests/install-tray && tests/folio-ui tray-installed` で、自作セットアップ、両 CPU 向けの EXE と DLL の照合、文書の移動、再起動とアプリ削除後の文書を検査できます。[Pod 定義を生成する手順](docs/deploy.md#dll-と仕分け箱を同じボリュームで使う)。
 
 `tools/profile --tray` は、インストール済みの仕分け箱で同じ文書を 16 往復させます。1 セッションと 2 セッションの起動、接続待機、操作、切断待機、再接続を別々に記録します。事前に `tools/host && tools/unit` を実行してください。[ハンドルの寿命](docs/design.md#閉じたハンドルと開いたままのオブジェクト) も反復して検査します。
+
+[配送手配](docs/remote.md#配送手配で一覧から選ぶ) では COMBOBOX の 4 項目を選び、日本語の配送票を相互に送れます。`tools/host && tools/unit && tests/native-entrypoints && tests/dispatch-files && tests/folio-ui dispatch` で、標準コントロール、別 CPU 版での再読込、一覧表示中の再接続と再起動を確認します。[実装範囲](docs/design.md#選択式コンボボックスと一時表示) と [比較結果](docs/results.md#配送手配と選択式コンボボックス)。

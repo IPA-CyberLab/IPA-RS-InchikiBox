@@ -219,6 +219,13 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
     if (parent->owner != running)
         return error(5);
     PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
+    // For dropdowns cy includes the hidden menu. Only the closed
+    // selection field participates in child layout and hit testing.
+    if (klass->kind == ComboClass) {
+        if (!box.h || box.h > MaxHeight)
+            return error(87);
+        box.h = ComboFieldHeight + ComboBorder;
+    }
     if (!valid_box(box))
         return error(87);
     u32 allowed = ChildStyle | VisibleStyle | DisabledStyle | GroupStyle | TabStyle;
@@ -237,6 +244,14 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         allowed |= 3 | EUpper | ELower | EPassword | EAutoH | EKeepSelection | EReadOnly | ENumber;
         if ((a[3] & 3) == 3 || (a[3] & (EUpper | ELower)) == (EUpper | ELower))
             return error(50);
+    } else if (klass->kind == ComboClass) {
+        if (!control_storage)
+            return error(8);
+        if ((a[3] & 3) != ComboDropList ||
+            (a[3] & (ComboUpper | ComboLower)) == (ComboUpper | ComboLower))
+            return error(50);
+        allowed |= ComboDropList | ComboSort | ComboStrings | ComboFreeHeight | ComboUpper |
+                   ComboLower | 0x40 | 0x80 | 0x800 | 0x1000 | 0x100000 | 0x200000 | 0x800000;
     } else if (klass->kind == ListClass) {
         if (!control_storage)
             return error(8);
@@ -252,7 +267,12 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         return 0;
     initialize_window(w, klass, a, box);
     w->unlinked = 1;
-    if (klass->kind == EditClass) {
+    if (klass->kind == ComboClass) {
+        // Scrolling and the border belong to the associated drop list.
+        w->style = (w->style | ComboStrings) & ~0xb00000u;
+        combo_initialize(&control_storage->slots[w - children].combo, (unsigned)a[7]);
+        w->title[0] = 0;
+    } else if (klass->kind == EditClass) {
         // The edit buffer is independent of the short caption kept for
         // child lookup. WM_CREATE receives the original, untruncated text.
         edit_initialize(&control_storage->slots[w - children].edit, w->style);

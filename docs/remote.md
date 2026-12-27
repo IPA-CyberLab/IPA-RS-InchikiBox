@@ -283,3 +283,25 @@ wait "$relay"
 ```
 
 終了後に `build/inchiki --state "$dir/tray.ibs" --args --verify tests/traysetup/aarch64.exe` で検査できます。削除するときは `--verify` を `--remove` に替えます。文書はボリュームに残ります。
+
+### 配送手配で一覧から選ぶ
+
+[起動](#起動) の手順 1 で次のコマンドを使い、手順 2 と 3 で接続します。2 店舗は同じセッション内でやりとりします。すべて架空の料金です。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/shipping.ibs"
+build/seat --workspace --interactive serve "$dir" build/inchiki \
+  tests/dispatch/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/shipping.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 左の東京店で配送先を「名古屋」にします。一覧で選ぶ前に一度切断して再接続すると、選択途中から操作を続けられます。
+2. Tab で次の欄へ進み、F4 で一覧を開きます。矢印キーと Enter で「速達便」を選び、箱を「中箱」、時間を「午前中」にします。合計は 980 円です。Ctrl+S で保存して「送信」を押します。
+3. 右の大阪店では「札幌」「冷蔵便」「大箱」「18～20時」を選び、「保存」「送信」を順に押します。反対側に届いた選択内容を確認します。受信しても自分の選択は変わりません。
+4. 一覧を開いているときは Esc で閉じます。一覧が閉じた状態で Esc を押すと両方のアプリを終了します。端末の `web` を Enter で終了し、`wait "$relay"` で回収します。同じ `dir` で `serve` と `web` をもう一度起動すると店舗ごとに保存した配送票が開きます。
+
+自動試験は `tools/host && tools/unit && tests/dispatch-files && tests/folio-ui dispatch` で実行します。双方が受信した画面は `build/folio-check/dispatch-reply.ppm` にあります。

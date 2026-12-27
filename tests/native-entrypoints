@@ -98,6 +98,9 @@ done
 for name in editclip editcut editpaste editpastekey editsecret editclimit editclog editcread editclock editmargin editarea editwhere editword editmotion editquery editreturn editsaturate; do
     observe "$name" 96
 done
+for name in cbmeta cbstyle cbbase cbtext cblabel cbdata cbselect cbinsert cbdelete cbclear cbsearch cbsort cberrors cbsize cbview cbstorage cbheight cbextended cbkeys cbchars cbfocus cbnotify cbshow cbnav cbreturn cbescape cbwheel cbreenter cbmouse cbwidth; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

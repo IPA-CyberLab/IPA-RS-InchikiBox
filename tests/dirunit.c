@@ -336,6 +336,20 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 15) {
+        static const u16 tokyo[] = u"\ufeff名古屋・速達便・中箱・午前中";
+        static const u16 osaka[] = u"\ufeff札幌・冷蔵便・大箱・18～20時";
+        CHECK(file_count == 2);
+        note((Name){u"東京店配送票.txt"}, tokyo, sizeof tokyo - 2);
+        note((Name){u"大阪店配送票.txt"}, osaka, sizeof osaka - 2);
+        return;
+    }
+    if (round == 14) {
+        static const u16 slip[] = u"\ufeff名古屋・速達便・中箱・午前中";
+        CHECK(file_count == 1);
+        note((Name){u"配送見本.txt"}, slip, sizeof slip - 2);
+        return;
+    }
     if (round >= 10 && round <= 13) {
         // Compare the serialized volume independently of both DLLs.
         CHECK(file_count == 10 && disk_directory(&(Name){u"受信"}) &&
@@ -464,6 +478,10 @@ void boot(long *args) {
         bundle_file((const char *)args[2], (const char *)args[3]);
     else if (args[0] == 3 && *(char *)args[2] == 'l')
         verify_notes((const char *)args[3], 3);
+    else if (args[0] == 3 && *(char *)args[2] == 'Q')
+        verify_notes((const char *)args[3], 15);
+    else if (args[0] == 3 && *(char *)args[2] == 'D')
+        verify_notes((const char *)args[3], 14);
     else if (args[0] == 3 && *(char *)args[2] == 'C')
         verify_notes((const char *)args[3], 6);
     else if (args[0] == 3 && *(char *)args[2] == 'F')
