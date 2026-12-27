@@ -34,7 +34,7 @@ $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempt
 $lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbroute')
 $lyProbes = @('lbcompare','lbcache','lbreserve','lbgrowth','lberrors','lbtexterr','lbrecterr','lbexplicit')
 $cbProbes = @('cbmeta','cbstyle','cbbase','cbtext','cblabel','cbdata','cbselect','cbinsert','cbdelete','cbclear','cbsearch','cbsort','cberrors','cbsize','cbview','cbstorage','cbheight','cbextended','cbkeys','cbchars','cbfocus','cbnotify','cbshow','cbnav','cbreturn','cbescape','cbwheel','cbreenter','cbmouse','cbwidth')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup') + $lyProbes + $cbProbes
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch') + $lyProbes + $cbProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -98,7 +98,6 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $cbProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on
@@ -143,7 +142,7 @@ try {
             if ((Get-FileHash -InputStream $guard -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) {
                 throw "$opt staging mismatch"
             }
-            if ($opt -in 'tray','traysetup') {
+            if ($opt -in 'tray','traysetup','dispatch') {
                 & "$PSScriptRoot/$opt/reference.ps1" -Guest $Guest -Program $path -Digest $hash -Block $rules.Name
             } else {
                 Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
