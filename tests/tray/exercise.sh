@@ -29,3 +29,30 @@ exercise_tray() {
     send 1 116 # F5 with a selection
     expect_frame reloaded
 }
+setup_tray() {
+    options=(--dll "tests/tray/$left/IBCatalog.dll" --peer-dll "tests/tray/$right/IBCatalog.dll")
+    if (( tray_installed )); then
+        (cd tests/traysetup && sha256sum -c SHA256SUMS)
+        local -A folder=([x86_64]=仕分け64 [aarch64]=仕分けARM)
+        local -A launch=([x86_64]=--launch-x64 [aarch64]=--launch-arm64)
+        build/inchiki --state "$volume" --args "${launch[$right]}" \
+            --peer-image-dir "${folder[$right]}" --peer-dll "tests/tray/$right/IBCatalog.dll" \
+            --volume-child "tests/traysetup/$left.exe" "tests/tray/$right.exe"
+        options+=(--installed --image-dir "${folder[$left]}" --peer-image-dir "${folder[$right]}")
+    else
+        build/inchiki --state "$volume" --dll "tests/tray/$left/IBCatalog.dll" \
+            --args --prepare "tests/tray/$left.exe"
+    fi
+    inspect_tray Returned
+}
+inspect_tray() {
+    if (( tray_installed )); then
+        # Uninstall from a separate snapshot to verify both the image
+        # identities and all surviving documents after every shutdown.
+        cp "$volume" "$volume.check"
+        build/inchiki --state "$volume.check" --args --remove "tests/traysetup/$right.exe"
+        build/dirunit "$1" "$volume.check"
+    else
+        build/dirunit "$1" "$volume"
+    fi
+}

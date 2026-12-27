@@ -75,23 +75,6 @@ static int same_option(const char *a, const char *b) {
     }
     return *a == *b;
 }
-static void select_volume_image(Blob *blob, unsigned slot) {
-    GuestImage *image = image_paths + slot;
-    if (!blob->used || blob->used > VolumeBytes ||
-        !parse_units(&approved[slot].name, (const u8 *)(image->path + image->name),
-                     2 * (image->length - image->name), 1))
-        fail("unsupported installed PE length or name", blob->used);
-    approved[slot].reference = blob->data;
-    approved[slot].bytes = blob->used;
-}
-static void receive_volume_image(Blob *blob) {
-    // The operator copy is only a reference. In this private worker reuse
-    // its storage for the complete file received from the session broker.
-    Message m = {.op = ReadImage, .n = blob->used};
-    if (!rpc(&m) || !m.n || m.n != blob->used)
-        fail("installed PE unavailable or not approved", m.error);
-    memcpy(blob->data, transfer_bytes, m.n);
-}
 #include "images.h"
 // This function runs after cloning, with the inherited resource limits,
 // before seccomp. Map only the private arenas this worker can address.
@@ -106,7 +89,7 @@ typedef struct {
 static u8 *spare_image;
 static long allocate_worker(unsigned slot) {
     if (clients == 2) {
-        long error = release_program(!slot, 0);
+        long error = release_program(!slot);
         if (error)
             return error;
     }
@@ -171,6 +154,10 @@ void boot(long *args) {
             approve_library(0, files[1]);
         else if (same_option((char *)files[0], "--peer-dll"))
             approve_library(1, files[1]);
+        else if (same_option((char *)files[0], "--image-dir") && !programs[0].directory)
+            programs[0].directory = (const char *)files[1];
+        else if (same_option((char *)files[0], "--peer-image-dir") && !programs[1].directory)
+            programs[1].directory = (const char *)files[1];
         else if (same_option((char *)files[0], "--font") && !font_data) {
             Blob font = {0};
             read_blob(&font, 0, files[1]);
@@ -221,6 +208,7 @@ void boot(long *args) {
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
+             "[--image-dir NAME] [--peer-image-dir NAME] "
              "{a.exe [lib.dll ...] | --installed a.exe | "
              "--session|--child|[--interactive] [--installed] "
              "--desktop[-wide]|--workspace|--volume-child "
@@ -236,26 +224,34 @@ void boot(long *args) {
     }
     if (device_mode && programs[1].count)
         fail("cannot load a user DLL into a driver", 1);
-    if ((installed && programs[0].count) || ((volume_child || installed) && programs[1].count))
-        fail("installed image has no approved DLL set in the volume", 0);
+    for (unsigned i = 0; i < Clients; ++i) {
+        int from_volume = i ? volume_child || (installed && desktop) : installed;
+        if (programs[i].directory && !from_volume)
+            fail("image directory requires an installed program", i);
+        if (from_volume && programs[i].count && !programs[i].directory)
+            fail("installed image has no approved DLL set without an image directory", i);
+    }
     if (dynamic_set && !programs[0].count && !programs[1].count)
         fail("--dynamic requires a DLL", 0);
     snapshot_program(0, files[pair ? 1 : 0]);
-    if (suffix)
-        set_arguments(&image_paths[0], suffix);
     if (pair)
         snapshot_program(1, files[2]);
     if (installed)
-        select_volume_image(&programs[0].image, 0);
+        select_volume_program(0);
     if (volume_child || (installed && desktop))
-        select_volume_image(&programs[1].image, 1);
+        select_volume_program(1);
+    if (suffix)
+        set_arguments(&image_paths[0], suffix);
     unsigned slot = isolate(pair ? 2 : 1, allocate_worker, prepare_broker_images);
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);
     ImageSet *set = programs + slot;
-    if (approved[slot].reference)
-        receive_volume_image(&set->image);
+    if (approved[slot].reference) {
+        receive_volume_image(&set->image, 0);
+        for (unsigned i = 0; i < set->count; ++i)
+            receive_volume_image(&set->dlls[i], i + 1);
+    }
     load_set(&set->image, set->dlls);
     if (driver_worker)
         run_driver(spare_image);

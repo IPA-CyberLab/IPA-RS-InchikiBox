@@ -6,6 +6,61 @@
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static void package_cases(void) {
+    static const u8 data[5][3] = {{0x4d, 0x5a, 5}, {5, 6, 7}, {8, 9, 10}, {1, 1, 1}, {1, 2, 1}};
+    _Static_assert(LibraryLimit == 4, "exercise every library slot");
+    approved_library_count[0] = LibraryLimit;
+    CHECK(pin_image(Clients) == 5 && !image_approval(Clients, 0));
+    for (unsigned i = 0; i <= LibraryLimit; ++i) {
+        Approval *a = i ? &approved_libraries[0][i - 1] : &approved[0];
+        *a = (Approval){.name = {u"App\\a"}, .reference = data[i], .bytes = 3};
+        a->name.ch[4] += i;
+        MemoryFile *file = &files[file_count++];
+        *file = (MemoryFile){.name = a->name};
+        CHECK(resize_contents(file, 3));
+        memcpy(file->bytes, data[i], 3);
+    }
+    // Compaction moves the final image to a different slot. Checks may
+    // never depend on a MemoryFile address retained across requests.
+    unsigned offset = file_count - LibraryLimit - 1;
+    CHECK(offset);
+    MemoryFile *last = files + file_count - 1;
+    last->bytes[2] ^= 1;
+    CHECK(pin_image(0) == 193);
+    for (unsigned i = offset; i < file_count; i++)
+        CHECK(!files[i].image_owner);
+    last->bytes[2] ^= 1;
+    Approval saved = approved_libraries[0][3];
+    approved_libraries[0][3] = approved_libraries[0][0];
+    CHECK(pin_image(0) == 32 && !files[offset].image_owner);
+    approved_libraries[0][3] = saved;
+    CHECK(!pin_image(0));
+    CHECK(last->image_owner == 1 && disk_denies(last, 2) && disk_denies(last, 4));
+    CHECK(!disk_denies(last, 1));
+    remove_disk(&files[0]);
+    CHECK(files[0].image_owner == 1 && pin_image(0) == 32);
+    Message m = {.op = ReadImage, .n = 3, .a = ~0u};
+    read_image(0, &m);
+    CHECK(m.error == 5 && !m.n && !m.value);
+    m = (Message){.op = ReadImage, .n = 3, .a = LibraryLimit};
+    read_image(1, &m);
+    CHECK(m.error == 5 && !m.n && !m.value);
+    m = (Message){.op = ReadImage, .n = 2, .a = LibraryLimit};
+    read_image(0, &m);
+    CHECK(m.error == 5 && !m.n && !m.value);
+    for (unsigned i = LibraryLimit + 1; i--;) {
+        m = (Message){.op = ReadImage, .n = 3, .a = i};
+        read_image(0, &m);
+        CHECK(!m.error && m.n == 3 && m.value);
+        for (unsigned j = 0; j < 3; ++j)
+            CHECK(transfer_bytes[j] == data[i][j]);
+        read_image(0, &m);
+        CHECK(m.error == 5 && !m.n && !m.value);
+    }
+    release_all(0);
+    for (unsigned i = 0; i < file_count; ++i)
+        CHECK(!files[i].image_owner);
+}
 void boot(void) {
     static const u8 known[] = {1, 2, 3};
     approved[1].name.ch[0] = 'a';
@@ -43,5 +98,6 @@ void boot(void) {
     CHECK(load.error == 5 && !load.n);
     release_all(1);
     CHECK(!disk_path_operation(&remove));
+    package_cases();
     quit(0);
 }

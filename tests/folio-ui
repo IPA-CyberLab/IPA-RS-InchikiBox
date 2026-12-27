@@ -13,6 +13,11 @@ cleanup() {
 }
 trap cleanup EXIT
 mode=${1:-direct}
+tray_installed=0
+if [[ $mode == tray-installed ]]; then
+    tray_installed=1
+    mode=tray
+fi
 program=tests/folio
 host=$dir
 options=()
@@ -95,24 +100,21 @@ for left in x86_64 aarch64; do
         build/inchiki --state "$volume" "tests/package/$left.exe"
     fi
     if [[ $mode == tray ]]; then
-        options=(--dll "tests/tray/$left/IBCatalog.dll" --peer-dll "tests/tray/$right/IBCatalog.dll")
-        build/inchiki --state "$volume" --dll "tests/tray/$left/IBCatalog.dll" \
-            --args --prepare "tests/tray/$left.exe"
-        build/dirunit Returned "$volume"
+        setup_tray
     fi
     start
     expect_frame empty
     if [[ $mode == tray ]]; then
         exercise_tray
         stop
-        build/dirunit Archive "$volume"
+        inspect_tray Archive
         start
         expect_frame restart
         tray_click 100 129 incoming
         tray_click 632 156 saved
         stop
-        build/dirunit Archive "$volume"
-        echo "tray $left + $right passed (two DLLs, lists, drag, IPC, move, reconnect, reopen)"
+        inspect_tray Archive
+        echo "tray installed=$tray_installed $left + $right passed (two DLLs, lists, drag, IPC, move, reconnect, reopen)"
         continue
     fi
     if [[ $mode == form ]]; then

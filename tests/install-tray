@@ -1,0 +1,110 @@
+#!/bin/bash
+# Verify every byte of all four installed files, including DLL padding.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/dirunit build/seat
+for d in tests/tray tests/traysetup; do (cd "$d" && sha256sum -c SHA256SUMS); done
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+declare -A folder=([x86_64]=仕分け64 [aarch64]=仕分けARM)
+declare -A launch=([x86_64]=--launch-x64 [aarch64]=--launch-arm64)
+images=(tests/tray/x86_64.exe tests/tray/x86_64/IBCatalog.dll
+        tests/tray/aarch64.exe tests/tray/aarch64/IBCatalog.dll)
+invoke() {
+    local expected=$1 status=0
+    shift
+    timeout 8 build/inchiki --state "$volume" "$@" </dev/null >"$tmp/stdout" 2>"$tmp/stderr" || status=$?
+    if (( status != expected )) || [[ -s $tmp/stdout ]]; then
+        printf 'expected %s, got %s, args %s\n' "$expected" "$status" "$*" >&2
+        cat "$tmp/stderr" >&2
+        exit 1
+    fi
+    if (( expected != 255 )); then [[ ! -s $tmp/stderr ]]; fi
+}
+reject() {
+    local expected=$1
+    shift
+    cp "$volume" "$tmp/before"
+    invoke 255 "$@"
+    grep -Fq "$expected" "$tmp/stderr"
+    cmp "$volume" "$tmp/before"
+}
+verify() {
+    local i
+    for i in 0 1 2 3; do
+        build/dirunit "B$i" "$volume" | cmp - "${images[i]}"
+    done
+}
+single() {
+    local arch=$1
+    invoke 0 --args "$2" --image-dir "${folder[$arch]}" --dll "tests/tray/$arch/IBCatalog.dll" \
+        --installed "tests/tray/$arch.exe"
+}
+for first in x86_64 aarch64; do
+    setup=tests/traysetup/$first.exe
+    volume=$tmp/rollback-$first
+    build/inchiki --create-state "$volume"
+    invoke 9 --args --bad "$setup"
+    invoke 5 --args --remove "$setup"
+    # The child was approved with the opposite DLL. CreateProcessW must
+    # fail before its code is entered and setup must undo its own writes.
+    other=x86_64
+    if [[ $first == x86_64 ]]; then other=aarch64; fi
+    invoke 12 --args "${launch[$first]}" --peer-image-dir "${folder[$first]}" \
+        --peer-dll "tests/tray/$other/IBCatalog.dll" --volume-child "$setup" "tests/tray/$first.exe"
+    build/dirunit Zero "$volume"
+    for second in "$first" "$other"; do
+        volume=$tmp/$first-$second
+        build/inchiki --create-state "$volume"
+        invoke 0 --args "${launch[$second]}" --peer-image-dir "${folder[$second]}" \
+            --peer-dll "tests/tray/$second/IBCatalog.dll" --volume-child "$setup" "tests/tray/$second.exe"
+        invoke 183 "$setup"
+        verify
+        invoke 0 --args --verify "tests/traysetup/$other.exe"
+        single "$first" --check
+        single "$second" --return
+        # Removing the application must not delete any documents.
+        invoke 0 --args --remove "tests/traysetup/$other.exe"
+        build/dirunit Returned "$volume"
+        reject 'installed PE unavailable or not approved' --image-dir "${folder[$first]}" \
+            --dll "tests/tray/$first/IBCatalog.dll" --installed "tests/tray/$first.exe"
+        echo "installed tray parent=$first child=$second launch, move, restore and removal passed"
+    done
+done
+volume=$tmp/tamper
+build/inchiki --create-state "$volume"
+invoke 0 tests/traysetup/x86_64.exe
+verify
+pair() {
+    local a=$1 b=$2
+    reject 'installed PE unavailable or not approved' --image-dir "${folder[$a]}" \
+        --peer-image-dir "${folder[$b]}" --dll "tests/tray/$a/IBCatalog.dll" \
+        --peer-dll "tests/tray/$b/IBCatalog.dll" --installed --workspace \
+        "tests/tray/$a.exe" "tests/tray/$b.exe"
+    grep -Fq 0x00000000000000c1 "$tmp/stderr"
+}
+for i in 0 1 2 3; do
+    build/dirunit "T$i" "$volume"
+    pair x86_64 aarch64
+    pair aarch64 x86_64
+    invoke 5 --args --remove tests/traysetup/aarch64.exe
+    build/dirunit "T$i" "$volume"
+    verify
+done
+for bad in '' '..' 'A\B' '/tmp' 'NUL' 'C:' '仕分け64.' '仕分け64 '; do
+    reject 'invalid installed image directory' --image-dir "$bad" --installed tests/tray/x86_64.exe
+done
+reject 'installed image path too long' --image-dir "$(printf '%060d' 0)" --installed tests/tray/x86_64.exe
+reject 'image directory requires an installed program' --image-dir foo tests/tray/x86_64.exe
+reject 'installed PE unavailable or not approved' --image-dir 仕分け64 \
+    --dll tests/tray/x86_64/IBCatalog.dll --dll tests/tray/x86_64/IBCatalog.dll \
+    --installed tests/tray/x86_64.exe
+grep -Fq 0x0000000000000020 "$tmp/stderr"
+reject 'installed PE unavailable or not approved' --image-dir 仕分け64 \
+    --dll tests/tray/aarch64/IBCatalog.dll --installed tests/tray/x86_64.exe
+grep -Fq 0x00000000000000c1 "$tmp/stderr"
+# There is no fallback to unapproved modules in the installation folder.
+reject 'unsupported DLL' --image-dir 仕分け64 --installed tests/tray/x86_64.exe
+invoke 0 --args --remove tests/traysetup/x86_64.exe
+build/dirunit Zero "$volume"
+echo 'installed images checked byte for byte, tamper refusal in both orders passed'

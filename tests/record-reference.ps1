@@ -1,6 +1,6 @@
 # Called by tests/reference.ps1 on an isolated Windows comparison host.
-# Only single-process fixtures belong here. Their working
-# directories and executable directory must never overlap.
+# Keep fixture and scratch directories separate. A probe starting a child
+# must stage it and block both firewall paths in its own reference script.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
       [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard)
 $ErrorActionPreference = 'Stop'

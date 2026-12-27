@@ -4,6 +4,7 @@
 typedef struct {
     Blob image, dlls[LibraryLimit];
     long paths[LibraryLimit];
+    const char *directory;
     unsigned count;
 } ImageSet;
 static ImageSet programs[Clients];
@@ -23,6 +24,64 @@ static void snapshot_program(unsigned slot, long path) {
         read_blob(&set->dlls[i], 1, set->paths[i]);
     }
 }
+static void approve_volume_file(Approval *file, const Blob *blob, GuestImage *image,
+                                const Name *folder) {
+    unsigned prefix = units(folder);
+    unsigned leaf = image->length - image->name;
+    if (!blob->used || blob->used > VolumeBytes ||
+        !parse_units(&file->name, (const u8 *)(image->path + image->name), 2 * leaf, 1))
+        fail("unsupported installed PE length or name", blob->used);
+    if (prefix) {
+        if (prefix + 1 + leaf >= NameUnits || image->length + prefix + 1 >= ImageUnits)
+            fail("installed image path too long", prefix + 1 + leaf);
+        // Make GetModuleFileNameW, command line, PEB and the broker's pin
+        // agree on one guest path. Never copy a host directory into it.
+        u16 *base = image->path + image->name;
+        memmove(base + prefix + 1, base, 2 * (leaf + 1));
+        memcpy(base, folder->ch, 2 * prefix);
+        base[prefix] = '\\';
+        image->name += prefix + 1;
+        image->length += prefix + 1;
+        if (!disk_name(&file->name, (const u8 *)base, 2 * (prefix + 1 + leaf), 0))
+            fail("invalid installed image path", leaf);
+    }
+    file->reference = blob->data;
+    file->bytes = blob->used;
+}
+static void select_volume_program(unsigned slot) {
+    ImageSet *set = programs + slot;
+    Name folder = {0};
+    if (set->directory) {
+        const char *s = set->directory;
+        unsigned n = 0, left = 0;
+        while (s[left])
+            left++;
+        while (left) {
+            unsigned used;
+            u32 cp = decode_utf8((const u8 *)s, left, &used);
+            if (cp > 0xffff || !cp || n >= NameUnits - 1)
+                fail("invalid installed image directory", slot);
+            folder.ch[n++] = cp;
+            s += used;
+            left -= used;
+        }
+        if (!disk_component(folder.ch, n, 0))
+            fail("invalid installed image directory", slot);
+    }
+    approve_volume_file(&approved[slot], &set->image, &image_paths[slot], &folder);
+    approved_library_count[slot] = set->count;
+    for (unsigned i = 0; i < set->count; ++i)
+        approve_volume_file(&approved_libraries[slot][i], &set->dlls[i], &library_paths[slot][i],
+                            &folder);
+}
+static void receive_volume_image(Blob *blob, unsigned index) {
+    // The operator copy is only a reference. In this private worker reuse
+    // its storage for the complete file received from the session broker.
+    Message m = {.op = ReadImage, .a = index, .n = blob->used};
+    if (!rpc(&m) || !m.n || m.n != blob->used)
+        fail("installed PE unavailable or not approved", m.error);
+    memcpy(blob->data, transfer_bytes, m.n);
+}
 // Each input came from its own anonymous mapping of file size + 1.
 // munmap rounds up to the host page boundary, including on 64-KiB hosts.
 static long release_input(Blob *file) {
@@ -31,22 +90,25 @@ static long release_input(Blob *file) {
         *file = (Blob){0};
     return -rc;
 }
-static long release_program(unsigned slot, int keep_reference) {
+static long release_program(unsigned slot) {
     ImageSet *set = programs + slot;
-    long error = keep_reference ? 0 : release_input(&set->image);
+    long error = release_input(&set->image);
     for (unsigned i = 0; !error && i < set->count; i++)
         error = release_input(&set->dlls[i]);
     if (!error) {
         set->count = 0;
-        if (!keep_reference)
-            approved[slot].reference = 0;
+        approved[slot].reference = 0;
+        approved_library_count[slot] = 0;
+        memset(approved_libraries[slot], 0, sizeof approved_libraries[slot]);
     }
     return error;
 }
 static void prepare_broker_images(void) {
     // Retain only the reference bytes needed to pin an installed image.
     for (unsigned i = 0; i < clients; i++) {
-        long error = release_program(i, approved[i].reference != 0);
+        if (approved[i].reference)
+            continue;
+        long error = release_program(i);
         if (error)
             fail("broker input unmap", error);
     }

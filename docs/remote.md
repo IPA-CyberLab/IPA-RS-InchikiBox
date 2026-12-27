@@ -256,3 +256,30 @@ build/seat --workspace web "$dir" 8841
 4. Esc で両方を閉じ、端末で Enter、`wait "$relay"` の順で終了します。再開後に左で 02、右で 03 を開くと、左に「営業部」、右に「広報室」が表示されます。
 
 [アプリ](../tests/tray/client.c) は [専用 DLL](../tests/tray/catalog.c) が列挙する固定の 8 文書のみを扱います。複数選択の移動は各ファイル単位で、失敗した場合は一覧を読み直し、未移動がある旨を表示します。
+
+### インストールした仕分け箱を再開する
+
+次の例では x64 のセットアップが ARM64 の子を起動します。両方の EXE と DLL はセッションに保存します。毎回、同じ 4 ファイルを照合用に指定してください。[照合の範囲と制限](design.md#保存先に置いた-dll-の照合)。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+build/inchiki --create-state "$dir/tray.ibs"
+build/inchiki --state "$dir/tray.ibs" --args --launch-arm64 \
+  --peer-image-dir 仕分けARM --peer-dll tests/tray/aarch64/IBCatalog.dll \
+  --volume-child tests/traysetup/x86_64.exe tests/tray/aarch64.exe
+```
+
+同じ端末で次を実行し、表示されたローカルの URL を開きます。文書を選んで移動する操作は上記と同じです。Esc で両方を閉じ、端末で Enter を押します。再開時にはこのブロックだけを再実行します。
+
+```bash
+build/seat --workspace --interactive --installed \
+  --image-dir 仕分け64 --dll tests/tray/x86_64/IBCatalog.dll \
+  --peer-image-dir 仕分けARM --peer-dll tests/tray/aarch64/IBCatalog.dll \
+  serve "$dir" build/inchiki tests/tray/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/tray.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+wait "$relay"
+```
+
+終了後に `build/inchiki --state "$dir/tray.ibs" --args --verify tests/traysetup/aarch64.exe` で検査できます。削除するときは `--verify` を `--remove` に替えます。文書はボリュームに残ります。

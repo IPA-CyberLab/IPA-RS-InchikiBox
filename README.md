@@ -106,7 +106,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 52035994257 --log | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `gh run view 52040453092 --log | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -369,3 +369,5 @@ tests/process-libs
 [注文票](docs/remote.md#注文票で標準コントロールを操作する) では x64 と ARM64 の 2 プロセスが同じデスクトップで標準の EDIT、BUTTON、STATIC を使います。`tools/host && tools/unit && tests/folio-ui form` で入力、確定、選択、コピー、送受信、保存と再起動を両方の起動順で確認できます。再起動後の画面は `build/folio-check/form-again.ppm` です。
 
 [仕分け箱](docs/remote.md#仕分け箱で文書を移動する) は標準 LISTBOX から複数の日本語文書を選び、自作 DLL で受信と保管を行き来させる例です。`tools/host && tools/unit && tests/tray-files && tests/folio-ui tray` で個別起動、同時操作、再接続、再起動後の 8 件の内容を確認できます。両方のプロセスが保存先を表示する画面は `build/folio-check/tray-saved.ppm` です。[リストの対応範囲](docs/design.md#文字列の一覧と選択) と [比較結果](docs/results.md#仕分け箱とリストの比較)。
+
+[仕分け箱をインストールして再開](docs/remote.md#インストールした仕分け箱を再開する) する例もあります。`tools/host && tools/unit && tests/install-tray && tests/folio-ui tray-installed` で、自作セットアップ、両 CPU 向けの EXE と DLL の照合、文書の移動、再起動とアプリ削除後の文書を検査できます。[Pod 定義を生成する手順](docs/deploy.md#dll-と仕分け箱を同じボリュームで使う)。

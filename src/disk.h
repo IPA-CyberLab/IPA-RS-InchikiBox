@@ -32,17 +32,24 @@ static int disk_denies(MemoryFile *file, unsigned right) {
 static int disk_open(MemoryFile *file) {
     return disk_denies(file, 0);
 }
-// An operator-selected PE is the authorization for one virtual executable.
-// A valid state checksum alone is insufficient to authorize execution.
+#include "imagecount.h"
+// Each operator-selected PE authorizes one file for one worker. A valid
+// state checksum alone is insufficient to authorize execution.
 typedef struct {
     unsigned bytes, consumed;
     const u8 *reference;
     Name name;
 } Approval;
 static Approval approved[Clients];
-static u32 pin_image(unsigned owner) {
-    Approval *image = approved + owner;
-    if (!image->reference || image->consumed)
+static Approval approved_libraries[Clients][LibraryLimit];
+static unsigned approved_library_count[Clients];
+static Approval *image_approval(unsigned owner, unsigned index) {
+    if (owner >= Clients || index > approved_library_count[owner] || index > LibraryLimit)
+        return 0;
+    return index ? &approved_libraries[owner][index - 1] : approved + owner;
+}
+static u32 validate_image(Approval *image, MemoryFile **selected) {
+    if (!image || !image->reference || image->consumed)
         return 5;
     MemoryFile *f = find_disk(&image->name);
     if (!f || f->pending || f->directory)
@@ -60,16 +67,41 @@ static u32 pin_image(unsigned owner) {
     for (unsigned j = 0; j < f->length; j++)
         if (f->bytes[j] != image->reference[j])
             return 193;
-    f->image_owner = owner + 1;
+    *selected = f;
+    return 0;
+}
+static u32 pin_image(unsigned owner) {
+    // A failed CreateProcess may be retried. Do not leave a partial
+    // reservation if one of the DLLs was missing, modified or busy.
+    MemoryFile *selected[1 + LibraryLimit];
+    if (owner >= Clients)
+        return 5;
+    unsigned count = approved_library_count[owner];
+    if (count > LibraryLimit)
+        return 5;
+    for (unsigned i = 0; i <= count; i++) {
+        u32 error = validate_image(image_approval(owner, i), &selected[i]);
+        if (error)
+            return error;
+        for (unsigned j = 0; j < i; ++j)
+            if (selected[j] == selected[i])
+                return 32;
+    }
+    for (unsigned i = 0; i <= count; i++)
+        selected[i]->image_owner = owner + 1;
     return 0;
 }
 static void read_image(unsigned owner, Message *m) {
-    Approval *image = approved + owner;
+    Approval *image = image_approval(owner, m->a);
     unsigned capacity = m->n;
     m->n = m->value = 0;
+    if (!image || !image->reference || image->consumed) {
+        m->error = 5;
+        return;
+    }
     MemoryFile *f = find_disk(&image->name);
-    if (!image->reference || image->consumed || !f || f->image_owner != owner + 1 ||
-        f->length > capacity || f->length != image->bytes || f->length > VolumeBytes) {
+    if (!f || f->image_owner != owner + 1 || f->length > capacity || f->length != image->bytes ||
+        f->length > VolumeBytes) {
         m->error = 5;
         return;
     }

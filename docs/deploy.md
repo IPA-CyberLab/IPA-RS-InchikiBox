@@ -4,7 +4,7 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
-f70cf05 では手元と両 CI の `index.json` の SHA-256 が `b2423089fa8bd5769470fea2c76dea77dc3d2a7af835e91bf7e0fad8be14d5c6` で一致した。試験版は `313b6bda824f08d6f2246330ca72e624ddaeeae9f08a44d12226eff07d3cc1ea` だった。
+d58ba7a では手元と両 CI の `index.json` の SHA-256 が `8e0f3c25c0c13794bcd7c817632d53a8eeaf1ae45400b6e69fd14c2fbebd868b` で一致した。試験版は `a7c03f383f8d0fc8ac9373d57dd29c111baeac330985523381167ecec2313233` だった。
 
 ## 専用の試験用イメージ
 
@@ -141,3 +141,21 @@ tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" ephemeral "$APP" >"build/$APP-
 ```
 
 [ローカル試験](../tests/pod-desktop) では 2 アプリ × 3 通りの CPU 指定 × 3 通りの保存指定で、従来の Pod と同じ隔離設定を照合する。ConfigMap から復元したファイルを原本と比較し、ことづてで日本語の変換と確定、注文票で 2 セッションの [同時試験](results.md#注文票を別セッションで同時使用) を行った。クラスタへの投入は未実施。
+
+### DLL と仕分け箱を同じボリュームで使う
+
+Kubernetes v1.38、core/v1、2026-12-27 確認。[ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/)、[初期化コンテナ](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/)、[Pod の実行制限](https://kubernetes.io/docs/concepts/security/pod-security-standards/) を参照。上記と同じ `IMAGE`、`MACHINE`、`SESSION` と新規の専用 PVC を使う。`SETUP` は `x86_64` または `aarch64`。新規と再開の Pod は同時に作らない。
+
+```bash
+tools/desktop-plan fixtures tray >build/tray-config.yaml
+SETUP=x86_64
+tools/desktop-plan tray-package "$SETUP" >build/tray-package.yaml
+tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" new "tray-setup-$SETUP" >build/tray-pod.yaml
+tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" resume tray-installed >build/tray-resume.yaml
+```
+
+- 変更不可の ConfigMap を照合用 4 ファイルとセットアップ用に分ける。`items` で `x86_64.dll` と `aarch64.dll` をそれぞれ `x86_64/IBCatalog.dll` と `aarch64/IBCatalog.dll` として読み取り専用で配置する。実行中のセッションで ConfigMap を差し替えない。
+- 初回は初期化コンテナが指定のセットアップから反対の ISA の子を起動する。ゲストの組み合わせはノードの CPU に依存しない。使い切りの試験は `new` を `ephemeral` に変更する。
+- 再開時には同じ ReadWriteOncePod の保存先を使い、ソケット用のディレクトリだけを準備する。セットアップは不要。両方のアプリを保存先から起動するため、初回と同じ照合用 ConfigMap が必要になる。
+
+[試験](../tests/pod-tray) は `tools/host && tools/unit && tools/oci && tests/pod-tray` で実行する。生成した初回・再開コマンドのパスをローカルの一時ディレクトリに置き換え、実行ファイルと文書を検査する。クラスタの admission、ストレージ、ネットワーク制御の動作は未検証。

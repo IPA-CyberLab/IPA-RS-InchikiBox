@@ -11,6 +11,7 @@ static u8 *latest, *incoming, *sending;
 static char *state_file;
 static int interactive, installed, workspace;
 static char *dll_files[2][LibraryLimit];
+static char *image_dirs[2];
 static unsigned dll_count[2];
 static int allow_dynamic;
 // Called by a trusted init container on its own emptyDir. Operate only on
@@ -45,8 +46,9 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
-        // Fixed options, at most four flag/path pairs per process, NULL.
-        char *argv[12 + 4 * LibraryLimit] = {args[0]};
+        // Include two optional virtual directories, all flag/path pairs
+        // for DLLs and the final NULL even when every option is present.
+        char *argv[16 + 4 * LibraryLimit] = {args[0]};
         unsigned at = 1;
         if (interactive)
             argv[at++] = "--interactive";
@@ -58,15 +60,20 @@ static long start(char **args, int *keys, int *pixels) {
             argv[at++] = "--font";
             argv[at++] = args[3];
         }
-        if (installed)
-            argv[at++] = "--installed";
-        for (unsigned slot = 0; slot < 2; slot++)
+        for (unsigned slot = 0; slot < 2; slot++) {
+            if (image_dirs[slot]) {
+                argv[at++] = slot ? "--peer-image-dir" : "--image-dir";
+                argv[at++] = image_dirs[slot];
+            }
             for (unsigned i = 0; i < dll_count[slot]; i++) {
                 argv[at++] = slot ? "--peer-dll" : "--dll";
                 argv[at++] = dll_files[slot][i];
             }
+        }
         if (allow_dynamic)
             argv[at++] = "--dynamic";
+        if (installed)
+            argv[at++] = "--installed";
         argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
@@ -458,7 +465,15 @@ void boot(long *a) {
             installed = 1;
         else if (!allow_dynamic && equal(argv[1], "--dynamic"))
             allow_dynamic = 1;
-        else if (argc > 2 && (equal(argv[1], "--dll") || equal(argv[1], "--peer-dll"))) {
+        else if (argc > 2 &&
+                 (equal(argv[1], "--image-dir") || equal(argv[1], "--peer-image-dir"))) {
+            unsigned slot = equal(argv[1], "--peer-image-dir");
+            if (image_dirs[slot])
+                die("duplicate image directory");
+            image_dirs[slot] = argv[2];
+            argc--;
+            argv++;
+        } else if (argc > 2 && (equal(argv[1], "--dll") || equal(argv[1], "--peer-dll"))) {
             unsigned slot = equal(argv[1], "--peer-dll") ? 1 : 0;
             if (dll_count[slot] == LibraryLimit)
                 die("DLL limit per process");
@@ -488,10 +503,14 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     int libraries = dll_count[0] || dll_count[1];
-    if ((installed && (!serve || !state_file || libraries)) || (allow_dynamic && !libraries) ||
+    for (unsigned i = 0; i < 2; ++i)
+        if ((image_dirs[i] && !installed) || (installed && dll_count[i] && !image_dirs[i]))
+            die("installed DLLs require an image directory for their process");
+    if ((installed && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
         (!serve && (notify || interactive || libraries)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
         die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--installed] "
+            "[--image-dir NAME] [--peer-image-dir NAME] "
             "[--dll FILE ...] [--peer-dll FILE ...] [--dynamic] serve DIR "
             "./inchiki "
             "LEFT.exe "

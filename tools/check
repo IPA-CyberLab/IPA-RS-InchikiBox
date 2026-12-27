@@ -53,6 +53,7 @@ timeout 45 tests/devices
 timeout 45 tests/driver-service
 timeout 45 tests/install
 timeout 60 tests/install-folio
+timeout 90 tests/install-tray
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/locks/{x86_64,aarch64}.exe
@@ -90,6 +91,7 @@ timeout 90 tests/folio-ui postcard
 timeout 90 tests/folio-ui form
 timeout 50 tests/tray-files
 timeout 90 tests/folio-ui tray
+timeout 90 tests/folio-ui tray-installed
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
 timeout 90 tests/sustain
@@ -105,3 +107,4 @@ timeout 50 tests/tenants
 tools/oci
 timeout 90 tests/pod-matrix
 timeout 180 tests/pod-desktop
+timeout 120 tests/pod-tray

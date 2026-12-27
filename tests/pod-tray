@@ -1,0 +1,171 @@
+#!/bin/bash
+# Run the exact application configuration locally, with all absolute
+# container paths remapped to a private test directory. No cluster access.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+plan=tools/desktop-plan
+image=registry.invalid/tray@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+mkdir -p "$dir/pe/"{x86_64,aarch64} "$dir/setup" "$dir/data"
+"$plan" fixtures tray >"$dir/apps"
+grep -Fqx 'immutable: true' "$dir/apps"
+apps=$(awk '$1=="name:"{print $2}' "$dir/apps")
+[[ $apps == inchiki-tray-* ]]
+for cpu in x86_64 aarch64; do
+    for ext in exe dll; do
+        path=$cpu.exe
+        if [[ $ext == dll ]]; then path=$cpu/IBCatalog.dll; fi
+        grep -F "  $cpu.$ext: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$dir/pe/$path"
+        cmp "tests/tray/$path" "$dir/pe/$path"
+    done
+done
+invalid() {
+    if "$plan" "$@" >"$dir/rejected" 2>&1; then echo "accepted invalid plan $*"; exit 1; fi
+}
+invalid fixtures ../tray
+invalid tray-package arm
+invalid "$image" any tray new tray-installed
+invalid "$image" any tray resume tray-setup-aarch64
+invalid "$image" any tray ephemeral tray-setup-arm
+invalid "$image" any tray new tray
+# Only quoted string arrays emitted by this generator are accepted.
+# Never execute the manifest as a shell command.
+read_command() {
+    local field
+    command=()
+    while IFS= read -r field; do
+        case $field in
+            /seat) field=build/seat ;;
+            /inchiki) field=build/inchiki ;;
+            /pe/*|/setup/*|/data/*|/exchange|/exchange/private) field=$dir$field ;;
+            /fonts/IB16.ibf) field=fonts/IB16.ibf ;;
+            /*) exit 1 ;;
+        esac
+        command+=("$field")
+    done < <(awk -v key="$1" '
+        /^    - name: / {on=($3==key)}
+        on && /^      command: / {printing=1}
+        printing {print; if (/\]$/) exit}
+    ' "$dir/pod" | grep -oE '"[^"]+"' | tr -d '"')
+    [[ ${command[0]} == "build/$2" ]]
+}
+check_pod() {
+    local count=4 loads=2
+    if [[ $1 == resume ]]; then
+        count=2
+        loads=1
+        if grep -Eq -- 'installer|--create-state|provision-state|/setup|--volume-child' "$dir/pod"; then exit 1; fi
+    else
+        grep -Fqx "        name: \"$installer\"" "$dir/pod"
+        [[ $(grep -c 'installer, mountPath: /setup, readOnly: true' "$dir/pod") == 1 ]]
+        grep -Fq "\"--volume-child\", \"/setup/setup.exe\", \"/pe/$child.exe\"" "$dir/pod"
+        [[ $(awk '/^    - name: / && !seen {print $3} /^  containers:/ {seen=1}' "$dir/pod") == \
+             $'private-socket\nprovision-state\ninstall-tray' ]]
+    fi
+    if [[ $1 == ephemeral ]]; then
+        if grep -q 'claimName:' "$dir/pod"; then exit 1; fi
+    else
+        grep -Fq 'claimName: inchiki-state-tray' "$dir/pod"
+    fi
+    for field in "$image" 'readOnlyRootFilesystem: true' 'drop: ["ALL"]' \
+            'allowPrivilegeEscalation: false' 'limits: {cpu:'; do
+        [[ $(grep -Fc "$field" "$dir/pod") == "$count" ]]
+    done
+    for field in 'automountServiceAccountToken: false' 'hostUsers: false' 'runAsNonRoot: true' \
+            'type: RuntimeDefault' '"--workspace", "--interactive", "--installed"' \
+            '"--image-dir", "仕分け64"' '"--peer-image-dir", "仕分けARM"'; do
+        grep -Fq -- "$field" "$dir/pod"
+    done
+    grep -Fqx "        name: \"$apps\"" "$dir/pod"
+    [[ $(grep -Fc 'applications, mountPath: /pe, readOnly: true' "$dir/pod") == "$loads" ]]
+    for cpu in x86_64 aarch64; do
+        grep -Fq "{key: $cpu.dll, path: $cpu/IBCatalog.dll}" "$dir/pod"
+        grep -Fq "{key: $cpu.exe, path: $cpu.exe}" "$dir/pod"
+    done
+    if grep -Eq 'hostNetwork:|hostIPC:|hostPID:|hostPath:|privileged:|ports:|runtimeClassName:' "$dir/pod"; then exit 1; fi
+}
+screen() {
+    local want digest
+    want=$(awk -v name="tray-$1.ppm" '$2==name {print $1}' tests/tray/frames.sha256)
+    for _ in {1..25}; do
+        digest=$(timeout 5 dd bs=1179664 iflag=fullblock count=1 status=none <&8 | sha256sum)
+        if [[ ${digest%% *} == "$want" ]]; then return; fi
+    done
+    echo "tray frame $1 missing" >&2
+    exit 1
+}
+run_plan() {
+    local ready pid viewer
+    mkdir -m2770 "$dir/exchange"
+    read_command private-socket seat
+    "${command[@]}"
+    if [[ $1 == new ]]; then
+        read_command provision-state inchiki
+        "${command[@]}"
+        read_command install-tray inchiki
+        "${command[@]}"
+    fi
+    mkfifo "$dir/start"
+    read_command runtime seat
+    build/seat --notify "${command[@]:1}" >"$dir/start" &
+    pid=$!
+    read -r ready <"$dir/start"
+    unlink "$dir/start"
+    [[ $ready == R ]]
+    build/seat --workspace ready "$dir/exchange/private"
+    coproc TRAY { exec build/seat --workspace attach "$dir/exchange/private"; }
+    viewer=$TRAY_PID
+    exec 7>&"${TRAY[1]}" 8<&"${TRAY[0]}"
+    screen empty
+    printf '\200\002\144\201\200\003\144\201' >&7 # first row
+    screen first
+    if [[ $1 == resume ]]; then
+        printf '\000\043' >&7 # End
+        screen end
+        printf '\320\001\046\000' >&7 # Shift+Up
+        screen pair
+        printf '\000\r' >&7
+        screen stored
+    fi
+    printf '\000\033' >&7
+    cat <&8 >/dev/null
+    wait "$viewer"
+    wait "$pid"
+    exec 7>&- 8<&-
+    rmdir "$dir/exchange/private" "$dir/exchange"
+}
+for guest in x86_64 aarch64; do
+    child=x86_64
+    if [[ $guest == x86_64 ]]; then child=aarch64; fi
+    "$plan" tray-package "$guest" >"$dir/package"
+    grep -Fqx 'immutable: true' "$dir/package"
+    installer=$(awk '$1=="name:"{print $2}' "$dir/package")
+    grep -F '  setup.exe: ' "$dir/package" | cut -d'"' -f2 | base64 -d >"$dir/setup/setup.exe"
+    cmp "$dir/setup/setup.exe" "tests/traysetup/$guest.exe"
+    for placement in x86_64 aarch64 any; do
+        for mode in ephemeral new resume; do
+            type=tray-setup-$guest
+            if [[ $mode == resume ]]; then type=tray-installed; fi
+            "$plan" "$image" "$placement" tray "$mode" "$type" >"$dir/pod"
+            check_pod "$mode"
+            case $placement in
+                any)
+                    if grep -q 'kubernetes.io/arch:' "$dir/pod"; then exit 1; fi
+                    if [[ $mode != ephemeral ]]; then run_plan "$mode"; fi ;;
+                x86_64) grep -Fqx '    kubernetes.io/arch: amd64' "$dir/pod";;
+                aarch64) grep -Fqx '    kubernetes.io/arch: arm64' "$dir/pod";;
+            esac
+        done
+    done
+    build/inchiki --state "$dir/data/desktop.ibs" --args --remove "$dir/setup/setup.exe"
+    build/dirunit LastPair "$dir/data/desktop.ibs"
+    unlink "$dir/data/desktop.ibs"
+    echo "tray plan $guest setup, $child child, both lists after restart and document move passed"
+done

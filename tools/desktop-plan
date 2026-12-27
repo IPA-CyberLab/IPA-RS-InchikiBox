@@ -3,20 +3,22 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form] | package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|setup-x86_64|setup-aarch64|installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|tray] | package|tray-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
     [[ $1 =~ ^[a-z0-9]([a-z0-9-]{0,29}[a-z0-9])?$ ]] || usage
 }
 package() {
+    local directory=tests/package
     case $1 in x86_64|aarch64) ;; *) usage ;; esac
-    (cd tests/package && sha256sum -c --quiet SHA256SUMS)
-    setup=tests/package/$1.exe
+    if [[ ${2:-} == tray-package ]]; then directory=tests/traysetup; fi
+    (cd "$directory" && sha256sum -c --quiet SHA256SUMS)
+    setup=$directory/$1.exe
     installer=inchiki-setup-$(sha256sum "$setup" | cut -c1-24)
 }
-if [[ $# == 2 && $1 == package ]]; then
-    package "$2"
+if [[ $# == 2 && ( $1 == package || $1 == tray-package ) ]]; then
+    package "$2" "$1"
     cat <<CONFIG
 apiVersion: v1
 kind: ConfigMap
@@ -51,9 +53,12 @@ CLAIM
 fi
 program=folio
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in panels|choices|postcard|form) program=$2 ;; *) usage ;; esac
+    case "$2" in panels|choices|postcard|form|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
-    case "$5" in panels|choices|postcard|form) program=$5 ;; esac
+    case "$5" in
+        panels|choices|postcard|form) program=$5 ;;
+        tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
+    esac
 fi
 (cd "tests/$program" && sha256sum -c --quiet SHA256SUMS)
 hash=$(sha256sum "tests/$program/SHA256SUMS" | cut -c1-24)
@@ -72,11 +77,31 @@ CONFIG
         base64 -w0 "$f"
         printf '"\n'
     done
+    if [[ $program == tray ]]; then
+        for target in aarch64 x86_64; do
+            printf '  %s.dll: "' "$target"
+            base64 -w0 "tests/tray/$target/IBCatalog.dll"
+            printf '"\n'
+        done
+    fi
     exit
 fi
 [[ $# == 4 || $# == 5 ]] || usage
 installer=
 installed=0
+child=
+if [[ $program == tray ]]; then
+    installed=1
+    if [[ $5 == tray-installed ]]; then
+        [[ $4 == resume ]] || usage
+    else
+        [[ $4 != resume ]] || usage
+        package "${5#tray-setup-}" tray-package
+        # Test both translation directions regardless of node placement.
+        child=x86_64
+        if [[ $5 == tray-setup-x86_64 ]]; then child=aarch64; fi
+    fi
+fi
 if [[ $# == 5 && $program == folio ]]; then
     installed=1
     case $5 in
@@ -98,13 +123,46 @@ case $2 in
     *) usage ;;
 esac
 case $4 in ephemeral|new|resume) ;; *) usage ;; esac
-awk -v program="$program" -v mode="$4" -v package="$installer" -v installed="$installed" '
+awk -v program="$program" -v mode="$4" -v package="$installer" -v installed="$installed" -v child="$child" '
     /- name: provision-state$/ && mode=="resume" {skip=1}
     /^    - name: install-folio$/ && package=="" {skip=1}
     /^    - name: installer$/ && package=="" {skip=1}
     /^  containers:|^    - name: documents$/ {skip=0}
     !skip {
         if(program!="folio") gsub(/--wide/, "--workspace")
+        if(program=="tray") {
+            sub(/name: install-folio$/, "name: install-tray")
+            if(/command: .*"\/pe\/setup.exe"/) {
+                arm = (child == "aarch64")
+                print "      command: [\"/inchiki\", \"--state\", \"/data/desktop.ibs\","
+                print "                \"--args\", \"" (arm ? "--launch-arm64" : "--launch-x64") "\","
+                print "                \"--peer-image-dir\", \"" (arm ? "仕分けARM" : "仕分け64") "\","
+                print "                \"--peer-dll\", \"/pe/" child "/IBCatalog.dll\","
+                print "                \"--volume-child\", \"/setup/setup.exe\", \"/pe/" child ".exe\"]"
+                next
+            }
+            if(/name: installer, mountPath: \/pe,/) {
+                print "        - {name: installer, mountPath: /setup, readOnly: true}"
+                print "        - {name: applications, mountPath: /pe, readOnly: true}"
+                next
+            }
+            if(/"--interactive", "serve"/) {
+                print "      command: [\"/seat\", \"--workspace\", \"--interactive\", \"--installed\","
+                print "                \"--image-dir\", \"仕分け64\", \"--dll\", \"/pe/x86_64/IBCatalog.dll\","
+                print "                \"--peer-image-dir\", \"仕分けARM\", \"--peer-dll\", \"/pe/aarch64/IBCatalog.dll\","
+                print "                \"serve\", \"/exchange/private\","
+                next
+            }
+            if(/name: "FIXTURES"/) {
+                print
+                print "        items:"
+                print "          - {key: x86_64.exe, path: x86_64.exe}"
+                print "          - {key: aarch64.exe, path: aarch64.exe}"
+                print "          - {key: x86_64.dll, path: x86_64/IBCatalog.dll}"
+                print "          - {key: aarch64.dll, path: aarch64/IBCatalog.dll}"
+                next
+            }
+        }
         if(installed && /"--interactive", "serve"/)
             sub(/"serve"/, "\"--installed\", \"serve\"")
         if(mode!="ephemeral" && /^      emptyDir: \{sizeLimit: 1Mi\}$/)

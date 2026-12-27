@@ -336,11 +336,11 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
-    if (round >= 10 && round <= 12) {
+    if (round >= 10 && round <= 13) {
         // Compare the serialized volume independently of both DLLs.
         CHECK(file_count == 10 && disk_directory(&(Name){u"受信"}) &&
               disk_directory(&(Name){u"保管"}));
-        unsigned filed = round == 10 ? 0xc5 : round == 11 ? 0x44 : 0;
+        unsigned filed = round == 10 ? 0xc5 : round == 11 ? 0x44 : round == 13 ? 0xc0 : 0;
 #define TICKET(id, path, body)                                                                     \
     note((filed & (1u << ((id) - 1))) ? (Name){u"保管\\" path u".txt"}                             \
                                       : (Name){u"受信\\" path u".txt"},                            \
@@ -412,13 +412,28 @@ static void verify_notes(const char *path, unsigned round) {
 }
 // Change a single trailing byte without invalidating the state checksum.
 // Even padding outside an executable section must be covered by approval.
-static void toggle_padding(const char *path) {
+static void bundle_file(const char *mode, const char *path) {
     static Registry keys;
+    static const Name items[] = {{u"仕分け64\\x86_64.exe"},
+                                 {u"仕分け64\\IBCatalog.dll"},
+                                 {u"仕分けARM\\aarch64.exe"},
+                                 {u"仕分けARM\\IBCatalog.dll"}};
     registry = &keys;
     state_open(path, 0);
     state_load();
-    MemoryFile *f = find_disk(&(Name){u"aarch64.exe"});
-    CHECK(f && !f->directory && f->length > FileBytes);
+    if (mode[0] == 'Z') {
+        CHECK(!file_count);
+        return;
+    }
+    unsigned i = mode[1] - '0';
+    MemoryFile *f = find_disk(i < 4 ? &items[i] : &(Name){u"aarch64.exe"});
+    CHECK(f && !f->directory && f->length >= FileBytes);
+    if (mode[0] == 'B') {
+        CHECK(i < 4 && (file_count == 6 || file_count == 16));
+        CHECK(disk_directory(&(Name){u"仕分け64"}) && disk_directory(&(Name){u"仕分けARM"}));
+        CHECK(exact(Write, 1, f->bytes, f->length));
+        return;
+    }
     f->bytes[f->length - 1] ^= 1;
     state_dirty = 1;
     state_save();
@@ -444,8 +459,9 @@ void boot(long *args) {
         verify_notes((const char *)args[2], 0);
     else if (args[0] == 3 && (*(char *)args[2] == 'G' || *(char *)args[2] == 'H'))
         check_migration((const char *)args[3], *(char *)args[2] == 'G');
-    else if (args[0] == 3 && *(char *)args[2] == 'T')
-        toggle_padding((const char *)args[3]);
+    else if (args[0] == 3 &&
+             (*(char *)args[2] == 'T' || *(char *)args[2] == 'B' || *(char *)args[2] == 'Z'))
+        bundle_file((const char *)args[2], (const char *)args[3]);
     else if (args[0] == 3 && *(char *)args[2] == 'l')
         verify_notes((const char *)args[3], 3);
     else if (args[0] == 3 && *(char *)args[2] == 'C')
@@ -462,6 +478,8 @@ void boot(long *args) {
         verify_notes((const char *)args[3], 11);
     else if (args[0] == 3 && *(char *)args[2] == 'R')
         verify_notes((const char *)args[3], 12);
+    else if (args[0] == 3 && *(char *)args[2] == 'L')
+        verify_notes((const char *)args[3], 13);
     else if (args[0] == 3 && *(char *)args[2] == 'W')
         verify_notes((const char *)args[3], 5);
     else if (args[0] == 3 && *(char *)args[2] == 'E')
