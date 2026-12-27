@@ -31,7 +31,7 @@ $clipEdits = @('editclip','editcut','editpaste','editpastekey','editsecret','edi
 $epProbes = @('editmargin','editarea','editwhere','editword','editmotion','editquery','editreturn','editsaturate')
 if ($DisposableClipboard) { $epProbes += $clipEdits }
 $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempty','lbclear','lbfind','lbtext','lbsort','lbview','lbrect','lbpoint','lbheight','lbscroll','lbsel','lbmultiple','lbrange','lbextended','lbanchor','lbkeys','lbchars','lbfocus','lbnotify','lbmouse','lbreenter','lbnone')
-$lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbitemcmd')
+$lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbroute')
 $wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd')
 
 function Confirm-RecordBlock {

@@ -159,3 +159,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [カーソルと通知の追加試験](../tests/lbcursor) は同条件で自作した 20 組 40 本。自作の定義、LLVM 18.1.3 と生成手順を再利用し、実際の PE のインポートは同じ 2 モジュールに限定した。Windows のコントロールは比較用 Windows 自身が提供する。
 
 [文字列リストでの文字入力](../tests/lbcharplain) も同じ生成方法の自作 MIT の 2 本。実際の PE の参照先は USER32、KERNEL32 のみ。先の [lbcharcmd](../tests/lbcharcmd) は試験の前提が成立しないため、元のファイルを保持し、通常終了の件数から除外する。
+
+[仮想キーの親通知](../tests/lbroute) は自作 MIT、同じ手順で 2 本を生成し、参照先が KERNEL32 と USER32 のみであることを検査した。範囲外の戻り値などを含んだ旧試験 lbitemcmd は [両 Windows で異常終了](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52038289206) したため、実行対象と配布物から取り下げた。lbcharcmd のビルド入力として共有したヘッダーだけを残した。
