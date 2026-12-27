@@ -1,0 +1,25 @@
+#!/bin/bash
+# Local build paths are an operator preference, not guest isolation.
+set -euo pipefail
+source tools/workspace-env
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+[[ $work == "$PWD/build/tmp/"* ]]
+mkdir -p "$work/test tree/tools" "$work/test tree/src" "$work/unused"
+cp tools/workspace-env "$work/test tree/tools/"
+touch "$work/test tree/src/main.c"
+(
+    cd "$work/test tree"
+    for f in build build/tmp build/cache; do
+        ln -s "$work/unused" "$f"
+        if source tools/workspace-env 2>/dev/null; then exit 1; fi
+        [[ -L $f && ! -e $work/unused/tmp && ! -e $work/unused/cache ]]
+        unlink "$f"
+        mkdir -p build
+    done
+    source tools/workspace-env
+    [[ $TMPDIR == "$PWD/build/tmp" && $TEMP == "$TMPDIR" && $TMP == "$TMPDIR" ]]
+    [[ $XDG_CACHE_HOME == "$PWD/build/cache" && $GH_CACHE_DIR == "$XDG_CACHE_HOME/gh" ]]
+    temp=$(mktemp)
+    [[ $temp == "$TMPDIR/"* ]]
+)

@@ -12,8 +12,11 @@ Ubuntu 24.04のx86-64またはAArch64を使います。ビルド機には同デ�
 
 ```bash
 export PATH=/usr/lib/llvm-18/bin:$PATH
+source tools/workspace-env
 tools/check
 ```
+
+一時ファイルとキャッシュは作業ツリーの `build/tmp`、`build/cache` を使います。`tools/check` 自体も [同じ設定](tools/workspace-env) を読み込みます。個別に試験を実行するときも、リポジトリのルートで `source tools/workspace-env` を先に実行してください。
 
 このコマンドはソース、ライセンスとELF、命令とハンドルの単体試験、両ゲスト、破損データ、IPC、DLL、並行利用、OCI生成を検査します。ネットワーク接続は不要です。CLI単体なら以下で再現できます。正常でもゲストの終了値が非ゼロになるため、シェルの `errexit` に注意してください。
 
@@ -80,6 +83,8 @@ build/seat --wide terminal "$dir"
 
 [交換カード](docs/remote.md#交換カード) は x64 版と ARM64 版で手紙を書き、保存、送信、読み直しができる小さな自作アプリです。窓の上の「表示」から色や重要印を選び、「送る」を押すと相手の窓にも届きます。`tests/indexcards-ui` は再起動時に両方の CPU の担当を入れ替えて、保存した 2 通を読み直します。
 
+[ショートカット版](docs/remote.md#キーと右クリックで手紙を送る) では Ctrl+S で保存、Ctrl+R で読み直し、F5 で送信、F6 で取り込みができます。右クリック版では本文の入力欄の外を右クリックすると色と重要印を選べます。自動試験は `tests/indexcards-ui resources` と `tests/indexcards-ui popup` です。
+
 ### 4 つの窓で仕事を受け渡す
 
 [仕事の流れ](docs/remote.md#仕事の流れ) では「受付」「準備」「確認」「完了」を別プロセスで操作します。同じ x64 版と ARM64 版を各 2 回起動し、日本語のカードを移動します。変更内容はセッション専用の HKCU に保存されます。
@@ -132,7 +137,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52119409404 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52124441614 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 

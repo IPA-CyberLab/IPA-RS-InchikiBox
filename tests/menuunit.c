@@ -46,9 +46,9 @@ static void short_inputs(const u8 *data, unsigned length, unsigned max_padding, 
     }
     u64 handle = parse_menu((MenuStream){.data = data, .length = length});
     AppMenu *m = app_menu(handle);
-    CHECK(m && m->count == 1 && m->context == (extended ? 347u : 0u));
+    CHECK(m && m->count == 1 && !m->context);
     AppItem *p = m->item;
-    CHECK(p->length == 2 && decode(p->text, 2) == 'A' && p->code == (extended ? 42u : 0u));
+    CHECK(p->length == 2 && decode(p->text, 2) == 'A' && p->code == (extended ? 42u : (u32)p->sub));
     AppMenu *child = app_menu(p->sub);
     CHECK(child && child->parent == handle && child->count == 1 && child->popup);
     CHECK(child->context == (extended ? 77u : 0u));

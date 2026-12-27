@@ -52,7 +52,11 @@ static void render(H h) {
             label(dc, 34, y + 43, letter.text, 0x223d48);
         else
             label(dc, 34, y + 43, L"受信待ち", 0x708488);
+#ifdef CARD_CONTEXT
+        label(dc, 18, r.bottom - 25, L"F2 色と印   F3 編集   F5 送る   F6 取り込む", 0x4b686c);
+#else
         label(dc, 18, r.bottom - 25, L"F10  メニュー    Esc  終了", 0x4b686c);
+#endif
     }
     CHECK(EndPaint(h, &paint), 51);
 }

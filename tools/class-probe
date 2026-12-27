@@ -1,6 +1,7 @@
 #!/bin/bash
 # Produce immutable CRT-free Windows observation fixtures, once per target.
 set -euo pipefail
+source tools/workspace-env
 tools/toolchain
 missing=0
 menu_bundle=()
@@ -85,6 +86,10 @@ for suite in "$@"; do
         nybase|nyleft|nydown|nywide|nyhigh|nyshort|nytiny|nyodd|nylower|nybare|nytool|nyedge|nydialog|nyraised) defs=ncbase; dlls=(kernel32 user32) ;;
         mrbase|mrload1|mrload2|mrload3|mrload4|mrload5|mrload6|mrload7|mrload8|mrload9|mrload10|mrload11|mrsub0|mrsub7|mrsub9|mrdeep|mrrepeat0|mrrepeat7|mrrepeat9|mrclass0|mrclass1|mrclass2|mrclass3|mrkeys0|mrkeys1|mrkeys2|mrkeys3|mrkeys4|mrkeys5|mrkeys6|mrkeys7|mrkeys8|mrkeys9|mrcount0|mrcount1|mrcount3|mrsendopen|mrsendsave|mrsendassigned|mrsenddisabled|mrsendicon|mrsendheld|mrsendchange|mrsendlast|mrsendnested|mrsendprint|mrsendrelease|mrsendother|mrsendmore|mrsendletter|mrsendletteralt|mrsendlatin|mrsendnull|mrsendheldplain|mrsendascii|mrsendupper|mrsenddup|mrsendsys|mrsendsysdown|mrsendalt|mrsendchar|mrsendnamed|mrsendmissing|mrsendsmall) defs=mrbase; dlls=(kernel32 user32) ;;
         mbbase|mbitem1|mbitem2|mbitem3|mbmode1|mbmode2|mbmode3|mbmode4|mbmode5|mbsub|mbinfo0|mbinfo1|mbinfo2|mbinfo3|mbinfo4|mbinfosys|mbinfoobj|mbinfosize|mbmove11|mbmove10|mbmove81|mbmove80) defs=mbbase; dlls=(kernel32 user32) ;;
+        cardkeys) defs=cardkeys; dlls=(kernel32 user32 gdi32) ;;
+        mgbase|mghits10|mghits01|mghits30|mghits40|mghits32|mghits42|mghits02|mgrect00|mgrect10|mgrect01|mgrect30|mgrect40|mgrect32|mgrect42|mgrect02|mgpopup0|mgpopup1) defs=mgbase; dlls=(kernel32 user32) ;;
+        tkbase|tkesc|tkstop|tkinit|tkenter|tkpick|tksend|tknest|tkdeep|tkgray|tkquiet|tksilent|tkcancel|tkkey|tkalign|tkmid) defs=tkbase; dlls=(kernel32 user32) ;;
+        cardpopup) defs=cardpopup; dlls=(kernel32 user32 gdi32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -97,6 +102,10 @@ for suite in "$@"; do
             llvm-rc /no-preprocess /X /C 65001 /FO "${menu_bundle[0]}" tests/mrbase/app.rc
         fi
         assets=("${menu_bundle[@]}")
+    elif [[ $defs == cardkeys || $defs == cardpopup ]]; then
+        assets=("$dest/app.res")
+        [[ ! -e ${assets[0]} ]]
+        llvm-rc /no-preprocess /X /C 65001 /FO "${assets[0]}" tests/cardkeys/app.rc
     fi
     for arch in x86_64 aarch64; do
         out=$dest/$arch

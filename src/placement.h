@@ -347,7 +347,7 @@ static int move_window(GuestWindow *w, unsigned id, const u64 *a) {
     w->moving = 0;
     if (!w->parent && ok && direct && (u32)a[5] && w->hwnd == a[0])
         deliver_paints(w);
-    if (!w->parent && w->active && ok && direct && !(u32)a[5])
+    if (!w->parent && w->active && ok && direct)
         last_error = 0;
     return ok;
 }

@@ -84,7 +84,9 @@ $msProbes = @('msbase','mspopup','msflag0','msflag1','msflag2','msflag3','msflag
 $nyProbes = @('nybase','nyleft','nydown','nywide','nyhigh','nyshort','nytiny','nyodd','nylower','nybare','nytool','nyedge','nydialog','nyraised')
 $mrProbes = @('mrbase','mrload1','mrload2','mrload3','mrload4','mrload5','mrload6','mrload7','mrload8','mrload9','mrload10','mrload11','mrsub0','mrsub7','mrsub9','mrdeep','mrrepeat0','mrrepeat7','mrrepeat9','mrclass0','mrclass1','mrclass2','mrclass3','mrkeys0','mrkeys1','mrkeys2','mrkeys3','mrkeys4','mrkeys5','mrkeys6','mrkeys7','mrkeys8','mrkeys9','mrcount0','mrcount1','mrcount3','mrsendopen','mrsendsave','mrsendassigned','mrsenddisabled','mrsendicon','mrsendheld','mrsendchange','mrsendlast','mrsendnested','mrsendprint','mrsendrelease','mrsendother','mrsendmore','mrsendletter','mrsendletteralt','mrsendlatin','mrsendnull','mrsendheldplain','mrsendascii','mrsendupper','mrsenddup','mrsendsys','mrsendsysdown','mrsendalt','mrsendchar','mrsendnamed','mrsendmissing','mrsendsmall')
 $mbProbes = @('mbbase','mbitem1','mbitem2','mbitem3','mbmode1','mbmode2','mbmode3','mbmode4','mbmode5','mbsub','mbinfo0','mbinfo1','mbinfo2','mbinfo3','mbinfo4','mbinfosys','mbinfoobj','mbinfosize','mbmove11','mbmove10','mbmove81','mbmove80')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes
+$mgProbes = @('mgbase','mghits10','mghits01','mghits30','mghits40','mghits32','mghits42','mghits02','mgrect00','mgrect10','mgrect01','mgrect30','mgrect40','mgrect32','mgrect42','mgrect02','mgpopup0','mgpopup1')
+$tkProbes = @('tkbase','tkesc','tkstop','tkinit','tkenter','tkpick','tksend','tknest','tkdeep','tkgray','tkquiet','tksilent','tkcancel','tkkey','tkalign','tkmid')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -160,9 +162,21 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $nyProbes) { continue }
-                if ($Opt -in $mrProbes) { continue }
-                if ($Opt -in $mbProbes) { continue }
+                # Keep the raw report in the log. Atom allocation and
+                # submenu handle values depend on the desktop session.
+                if ($Opt -in @('mrclass0','mrclass1','mrclass2','mrclass3')) {
+                    $words = $report.Split(' ')
+                    if ([uint32]$words[0] -lt 49152 -or [uint32]$words[0] -gt 65535) { throw "$Opt atom" }
+                    $words[0] = '1'
+                    $report = $words -join ' '
+                } elseif ($Opt -in @('mrbase','mrload3','mrload4','mrload7','mrload8','mrload11')) {
+                    $words = $report.Split(' ')
+                    if ([uint32]$words[42] -le 65535 -or [uint32]$words[42] -ge 4294967295) { throw "$Opt menu" }
+                    $words[42] = '1'
+                    $report = $words -join ' '
+                }
+                if ($Opt -in $mgProbes) { continue }
+                if ($Opt -in $tkProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

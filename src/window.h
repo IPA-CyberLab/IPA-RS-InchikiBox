@@ -145,6 +145,34 @@ static int release_pointer(void) {
 #include "frameinput.h"
 #include "menuevent.h"
 #include "barevent.h"
+// Normal and modal loops must renew the same allowance and service
+// foreground, cross-process and clipboard requests in the same order.
+static int consume_notice(Message *request, u64 *key) {
+    *key = rpc(request);
+    if (request->inherit &&
+        !renew(&instructions, request->inherit, StepBurst, StepCredit, TotalSteps))
+        fail("invalid input serial or instruction allowance", request->inherit);
+    if (request->a == GainedForeground || request->a == ViewerCommand) {
+        receive_selection(*key, request->a == ViewerCommand ? request->b : 0);
+        return 1;
+    }
+    if (request->a == LostForeground) {
+        activate_popup(0);
+        return 1;
+    }
+    if (request->a == WindowNotice) {
+        dispatch_inbox(0);
+        return 1;
+    }
+    if (request->a == 0x307) {
+        call_window(0x307, 0, 0);
+        Message done = {.op = ClipDelivered};
+        rpc(&done);
+        return 1;
+    }
+    return 0;
+}
+#include "trackpopup.h"
 #include "msgwait.h"
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
@@ -190,28 +218,9 @@ static u64 get_message(const u64 *a, int peek) {
                 if (timers[i].id && timers[i].owner == running)
                     direct = 0;
             Message request = {.op = Key, .b = peek || paint ? 2 : !direct};
-            u64 key = rpc(&request);
-            if (request.inherit &&
-                !renew(&instructions, request.inherit, StepBurst, StepCredit, TotalSteps))
-                fail("invalid input serial or instruction allowance", request.inherit);
-            if (request.a == GainedForeground || request.a == ViewerCommand) {
-                receive_selection(key, request.a == ViewerCommand ? request.b : 0);
+            u64 key;
+            if (consume_notice(&request, &key))
                 continue;
-            }
-            if (request.a == LostForeground) {
-                activate_popup(0);
-                continue;
-            }
-            if (request.a == WindowNotice) {
-                dispatch_inbox(0);
-                continue;
-            }
-            if (request.a == 0x307) {
-                call_window(0x307, 0, 0);
-                Message done = {.op = ClipDelivered};
-                rpc(&done);
-                continue;
-            }
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
                 if (bar_event(message, key, request.b) ||
@@ -377,9 +386,19 @@ static u64 create_window(const u64 *a) {
     if (from_class) {
         memcpy(creation, a, sizeof creation);
         creation[9] = load_menu_resource(klass->instance, klass->menu, 1);
-        if (!creation[9])
-            return 0;
+        if (!creation[9]) {
+            // An absent class resource leaves the window without a menu.
+            // Never hide invalid templates or resource exhaustion.
+            if (last_error < 1812 || last_error > 1815)
+                return 0;
+            from_class = 0;
+        }
         a = creation;
+    }
+    if (klass->menu) {
+        // The first callback may read the thread error from the TEB.
+        last_error = 0;
+        save(TEB + 0x68, 4, last_error);
     }
     initialize_window(&window, klass, a, box);
     window.hwnd = publish_window(a[2]);
@@ -495,6 +514,11 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(87);
         return LogicalDpi;
     }
+    case ApiEndMenu:
+        return finish_popup_tracking();
+    case ApiTrackPopupMenu:
+    case ApiTrackPopupMenuEx:
+        return track_popup(id, a);
     case ApiGetMenuItemRect:
     case ApiGetMenuBarInfo:
     case ApiMenuItemFromPoint:

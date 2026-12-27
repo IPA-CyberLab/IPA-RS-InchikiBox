@@ -400,6 +400,74 @@ static void application_menu(void) {
     CHECK(!request(0, drop, 87));
     drop.a = 1;
     CHECK(request(0, drop, 0) && dropped.owner == 1 && pixel(130, 78) != color(3));
+    // Each child must be opened from its selected, enabled popup. A
+    // bad intermediate row cannot replace the last complete snapshot.
+    CHECK(dropped.path.count == 1);
+    Message hint = {.op = SetMenuPanel,
+                    .value = ids[0],
+                    .a = 1,
+                    .b = 1,
+                    .n = 11,
+                    .data = {1, 0, 4, 'A', 0, '\t', 0, 'A', 0, 'A', 0}};
+    // Accelerator hints require both label and shortcut, exactly one
+    // separator, and a popup. Rejected packets leave the display intact.
+    for (unsigned i = 3; i <= 9; i += 2) {
+        malformed = hint;
+        malformed.data[i] = '\t';
+        if (i != 5)
+            CHECK(!request(0, malformed, 87));
+    }
+    malformed = hint;
+    malformed.op = SetWindowBar;
+    malformed.b = 0;
+    CHECK(!request(0, malformed, 87));
+    CHECK(request(0, hint, 0));
+    const MenuLabel *row = dropped.path.panes[0].labels.items;
+    CHECK(row->hint == 2 && row->hint_width == 16 && !row->units[1] && row->units[2] == 'A');
+    Message deep = {.op = SetMenuPanel, .value = ids[0], .a = 1, .b = 1, .c = DropDepth - 1};
+    for (unsigned i = 0; i < DropDepth; i++) {
+        if (i)
+            deep.data[deep.n++] = 1;
+        deep.data[deep.n++] = 1;
+        deep.data[deep.n++] = i + 1 < DropDepth ? LabelSub : 0;
+        deep.data[deep.n++] = 1;
+        deep.data[deep.n++] = 'A';
+        deep.data[deep.n++] = 0;
+    }
+    CHECK(request(0, deep, 0) && dropped.path.count == DropDepth);
+    deep.data[deep.n++] = 0;
+    CHECK(!request(0, deep, 87) && dropped.path.count == DropDepth);
+    CHECK(request(0, drop, 0) && dropped.path.count == 1);
+    Message chain = {
+        .op = SetMenuPanel,
+        .value = ids[0],
+        .a = 1,
+        .b = 1,
+        .c = 2,
+        .n = 17,
+        .data = {1, LabelSub, 1, 'A', 0, 1, 1, LabelSub, 1, 'A', 0, 1, 1, 0, 1, 'A', 0}};
+    for (unsigned short_n = 0; short_n < chain.n; short_n++) {
+        malformed = chain;
+        malformed.n = short_n;
+        CHECK(!request(0, malformed, 87) && dropped.path.count == 1);
+    }
+    malformed = chain;
+    malformed.c = DropDepth;
+    CHECK(!request(0, malformed, 87) && dropped.path.count == 1);
+    malformed = chain;
+    malformed.data[5] = 0;
+    CHECK(!request(0, malformed, 87));
+    malformed.data[5] = 2;
+    CHECK(!request(0, malformed, 87));
+    malformed = chain;
+    malformed.data[7] |= LabelDisabled;
+    CHECK(!request(0, malformed, 87));
+    malformed.data[7] = 0;
+    CHECK(!request(0, malformed, 87));
+    CHECK(!request(1, chain, 5));
+    CHECK(request(0, chain, 0) && dropped.path.count == 3);
+    CHECK(dropped.path.panes[2].box.x == dropped.path.panes[1].box.x + 135);
+    CHECK(pixel(410, 78) != color(3));
     CHECK(!request(0, (Message){.op = SetWindowMenu, .value = ids[0], .a = MenuMask, .c = 1}, 5));
     CHECK(!request(1, (Message){.op = SetMenuPanel, .value = ids[0]}, 5));
     CHECK(request(0, (Message){.op = SetMenuPanel, .value = ids[0]}, 0));
@@ -407,6 +475,38 @@ static void application_menu(void) {
     // Shrinking then removing the menu must not expose old pixels.
     CHECK(request(0, (Message){.op = SetWindowBar, .value = ids[0]}, 0));
     CHECK(!window_bars[0].count && popup_client(0).y == 56 && !pixel(128, 291));
+    // A context panel has no bar. It still requires exclusive pointer
+    // capture, keyboard ownership and a valid, completely decoded anchor.
+    Message pop = {.op = SetMenuPanel,
+                   .value = ids[0],
+                   .a = ContextPanel,
+                   .b = 1,
+                   .n = 10,
+                   .data = {200, 0, 144, 0, DropRight | DropBottom, 1, 0, 1, 'A', 0}};
+    CHECK(!request(1, pop, 5));
+    capture_owner = 0;
+    CHECK(!request(0, pop, 5));
+    capture_owner = 1;
+    for (unsigned size = 0; size < pop.n; size++) {
+        malformed = pop;
+        malformed.n = size;
+        CHECK(!request(0, malformed, 87) && !dropped.owner);
+    }
+    malformed = pop;
+    malformed.data[4] |= DropCenter;
+    CHECK(!request(0, malformed, 87) && !dropped.owner);
+    malformed.data[4] = 128;
+    CHECK(!request(0, malformed, 87) && !dropped.owner);
+    CHECK(request(0, pop, 0) && bar_visible(0));
+    const PopupBox *rect = &dropped.path.panes[0].box;
+    CHECK(rect->x == 62 && rect->y == 109 && rect->w == 138 && rect->h == 35);
+    pop.data[4] = DropCenter | DropMiddle;
+    CHECK(request(0, pop, 0) && rect->x == 131 && rect->y == 127);
+    pop.data[0] = pop.data[1] = pop.data[2] = pop.data[3] = 255;
+    CHECK(request(0, pop, 0) && rect->x == 0 && rect->y == 0);
+    pop.data[1] = pop.data[3] = 127;
+    CHECK(request(0, pop, 0) && rect->x + rect->w == Tiles * Width && rect->y + rect->h == Height);
+    CHECK(request(0, (Message){.op = SetMenuPanel, .value = ids[0]}, 0) && !dropped.owner);
 }
 static void framed(void) {
     FrameStyle style = frame_style(StandardWindow, 0);

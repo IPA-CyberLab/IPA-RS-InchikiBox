@@ -1,0 +1,19 @@
+# Source from the repository root. Use a short path for the session's
+# Unix sockets. Leave other checkouts and system temporary storage alone.
+inchiki_workspace_env() {
+    local root path
+    root=$(pwd -P) || return 1
+    [[ -f $root/tools/workspace-env && -f $root/src/main.c ]] || return 1
+    for path in "$root/build" "$root/build/tmp" "$root/build/cache"; do
+        if [[ -L $path || ( -e $path && ! -d $path ) ]]; then
+            printf 'Expected a workspace directory at %s\n' "$path" >&2
+            return 1
+        fi
+        if [[ ! -d $path ]]; then
+            mkdir -m 700 -p -- "$path" || return 1
+        fi
+    done
+    export TMPDIR="$root/build/tmp" TMP="$root/build/tmp" TEMP="$root/build/tmp"
+    export XDG_CACHE_HOME="$root/build/cache" GH_CACHE_DIR="$root/build/cache/gh"
+}
+inchiki_workspace_env

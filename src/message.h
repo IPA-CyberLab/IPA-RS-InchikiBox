@@ -132,15 +132,18 @@ static void write_message(MessageQueue *q, Posted item, u64 destination) {
     q->last_time = item.time;
     q->last_point = item.point;
 }
+static void dequeue_item(MessageQueue *q, unsigned i) {
+    Posted item = q->items[i];
+    if (item.input)
+        key_transition(q, item.input, item.message == WmKeyUp || item.message == WmSysKeyUp);
+    q->count--;
+    memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));
+}
 static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
     MessageQueue *q = &queues[running];
     Posted item = q->items[i];
     write_message(q, item, destination);
-    if (remove) {
-        if (item.input)
-            key_transition(q, item.input, item.message == WmKeyUp || item.message == WmSysKeyUp);
-        q->count--;
-        memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));
-    }
+    if (remove)
+        dequeue_item(q, i);
     return peek || item.message != WmQuit;
 }

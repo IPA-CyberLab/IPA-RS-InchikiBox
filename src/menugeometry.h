@@ -2,9 +2,31 @@
 // pointers nor guest-selected coordinates are sent to the compositor.
 static PopupBox bar_bounds(PopupBox client) {
     unsigned height = menu_height(LogicalDpi);
-    return (PopupBox){client.x, client.y - (int)height, client.w, height};
+    return (PopupBox){client.x, client.y - (int)height, client.w, height - 1};
+}
+// Unattached bars are measured at the owner's non-client origin. The
+// final divider belongs to HTMENU but is outside all item rectangles.
+static int detached_bounds(AppMenu *m, u32 index, PopupBox *box) {
+    Message msg = {0};
+    MenuLabels labels;
+    if (!pack_labels(&msg, m) || !unpack_labels(&labels, msg.data, msg.n))
+        return 0;
+    if (!m->measured) {
+        m->measured = 1;
+        last_error = 0;
+    }
+    FrameStyle frame = guest_frame(&window);
+    frame.bar = 1;
+    *box = bar_bounds(client_box(window.outer, frame));
+    for (unsigned i = 0; i < index; i++)
+        box->x += labels.items[i].width;
+    box->w = labels.items[index].width;
+    return 1;
 }
 static int app_item_bounds(u64 token, u32 index, PopupBox *box) {
+    AppMenu *m = app_menu(token);
+    if (!m || index >= m->count)
+        return 0;
     if (token == window.control) {
         if (index >= current_bar.count)
             return 0;
@@ -14,11 +36,21 @@ static int app_item_bounds(u64 token, u32 index, PopupBox *box) {
         box->w = current_bar.items[index].width;
         return 1;
     }
-    if (token != bar_session.sub || index >= bar_session.choices.count || !bar_session.index ||
-        bar_session.index > current_bar.count)
+    if (!m->popup)
+        return detached_bounds(m, index, box);
+    unsigned depth = 0;
+    while (depth < bar_session.depth && bar_session.panes[depth].token != token)
+        depth++;
+    if (depth == bar_session.depth || depth >= bar_session.drawn.count) {
+        // An unopened drop has not laid out any rows.
+        *box = (PopupBox){window.box.x, window.box.y, 0, 0};
+        return 1;
+    }
+    MenuPane *pane = bar_session.drawn.panes + depth;
+    if (index >= pane->labels.count)
         return 0;
-    MenuLabels *labels = &bar_session.choices;
-    *box = bar_drop_bounds(&current_bar, bar_session.index, labels, window.box);
+    MenuLabels *labels = &pane->labels;
+    *box = pane->box;
     box->x++;
     box->w -= 2;
     box->y += 5;
@@ -41,8 +73,8 @@ static u64 bar_information(u64 hwnd, int object, u32 which, u64 address) {
         if (!which)
             rect = bar_bounds(window.box);
         else if (!app_item_bounds(token, which - 1, &rect))
-            return error(87);
-        if (bar_session.hwnd == hwnd)
+            return 0;
+        if (bar_session.hwnd == hwnd && bar_session.index != ContextPanel)
             focused = which == bar_session.index ? 3 : 1;
     } else if (object == -1) { // OBJID_SYSMENU
         FrameStyle f = guest_frame(&window);
@@ -57,7 +89,7 @@ static u64 bar_information(u64 hwnd, int object, u32 which, u64 address) {
         if (menu_input.hwnd == hwnd)
             focused = 3;
     } else
-        return error(87);
+        return 0;
     u8 *p = access_at(address, 48, W);
     write_box(address + 4, rect);
     encode(p + 24, 8, token);
@@ -77,8 +109,12 @@ static u64 menu_geometry(unsigned id, const u64 *a) {
         return menu_fail(failure, InvalidMenu);
     if (id == ApiGetMenuItemRect) {
         PopupBox box;
-        if (!a[3] || (u32)a[2] >= m->count)
+        if (!a[3])
             return error(87);
+        if ((!a[0] && !m->popup) || (u32)a[2] >= m->count) {
+            write_box(a[3], (PopupBox){0});
+            return 0;
+        }
         if (!app_item_bounds(a[1], a[2], &box))
             return 0;
         write_box(a[3], box);

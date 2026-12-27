@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|sticky|kanban|tray] | package|tray-package|kanban-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -54,10 +54,10 @@ CLAIM
 fi
 program=folio
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
+    case "$2" in panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
-        panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|sticky|kanban) program=$5 ;;
+        panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
         kanban-installed|kanban-setup-x86_64|kanban-setup-aarch64) program=kanban ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
     esac
@@ -142,7 +142,7 @@ awk -v program="$program" -v mode="$4" -v package="$installer" -v installed="$in
     !skip {
         if(program!="folio") gsub(/--wide/, "--workspace")
         if(program=="kanban") sub(/name: install-folio$/, "name: install-kanban")
-        pair=(program=="almanac" || program=="indexcards")
+        pair=(program=="almanac" || program=="indexcards" || program=="cardkeys" || program=="cardpopup")
         quartet=(program=="kanban" || program=="sticky")
         if((pair || quartet) && /"--interactive", "serve"/) {
             print "      command: [\"/seat\", \"--workspace\", \"--interactive\","

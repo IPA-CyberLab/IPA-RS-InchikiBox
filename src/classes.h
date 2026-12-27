@@ -268,10 +268,10 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
             return error(1413);
         if (write)
             return error(50);
-        value = key == -16              ? c->instance
-                : key == -8             ? c->menu
-                : key == -12 && c->kind ? SYSTEM_CURSOR
-                                        : 0;
+        value = key == -16                     ? c->instance
+                : key == -8 && c->menu > 65535 ? c->menu
+                : key == -12 && c->kind        ? SYSTEM_CURSOR
+                                               : 0;
         break;
     default:
         return error(1413);

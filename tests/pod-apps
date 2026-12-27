@@ -60,7 +60,7 @@ validate() {
         done
     done
 }
-for project in almanac indexcards sticky; do
+for project in almanac indexcards cardkeys cardpopup sticky; do
     validate
     source "tests/$project/exercise.sh"
     expected=()
@@ -68,7 +68,7 @@ for project in almanac indexcards sticky; do
     launch new
     case $project in
         almanac) menu_actions ;;
-        indexcards) exchange_cards ;;
+        indexcards|cardkeys|cardpopup) exchange_cards ;;
         sticky)
             next=1 previous=2
             expect_frame empty
@@ -79,7 +79,7 @@ for project in almanac indexcards sticky; do
     launch resume
     case $project in
         almanac) expect_frame start ;;
-        indexcards) expect_frame restart ;;
+        indexcards|cardkeys|cardpopup) expect_frame restart ;;
         sticky) expect_frame restored ;;
     esac
     close_workspace

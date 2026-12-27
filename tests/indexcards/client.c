@@ -2,6 +2,9 @@
 #include "store.h"
 #include "actions.h"
 #include "draw.h"
+#ifdef CARD_CONTEXT
+#include "../cardpopup/context.h"
+#endif
 static Word root(H h, U msg, Word w, Word l) {
     if (msg == 36) {
         int *p = (int *)l;
@@ -23,6 +26,16 @@ static Word root(H h, U msg, Word w, Word l) {
         PostQuitMessage(0);
         return 0;
     }
+#ifdef CARD_RESOURCES
+    if (live && inside)
+        check_tracking(msg, (H)w, l);
+#endif
+#ifdef CARD_CONTEXT
+    if (live && (msg == 0x205 || msg == ColorDrop || msg == EditDrop)) {
+        context_card(h, msg, l);
+        return 0;
+    }
+#endif
     if (live && msg == 0x211) {
         CHECK(!inside, 69);
         inside = 1;
@@ -71,13 +84,21 @@ static void create(void) {
     c.instance = GetModuleHandleW(0);
     c.proc = root;
     c.name = class_name;
+#ifdef CARD_RESOURCES
+    c.menu = (const W *)150;
+#endif
     CHECK(RegisterClassW(&c), 75);
     closing = CreateEventW(0, 1, 0, L"交換カードの終了");
     CHECK(closing, 76);
+#ifndef CARD_RESOURCES
     make_menus();
+#endif
     status = L"準備中";
     main_window = CreateWindowExW(0, c.name, names[self], 0x00cf0000, self ? 525 : 17, 20, 482, 344,
                                   0, bar, c.instance, 0);
+#ifdef CARD_RESOURCES
+    open_resources(c.instance);
+#endif
     CHECK(main_window && GetMenu(main_window) == bar && GetSubMenu(bar, 1) == edit_menu, 77);
     Rect r;
     CHECK(GetClientRect(main_window, &r) && r.right >= 444 && r.bottom >= 244, 78);
@@ -90,6 +111,10 @@ static void create(void) {
     live = 1;
     ShowWindow(main_window, 8);
     CHECK(UpdateWindow(main_window), 80);
+#ifdef CARD_RESOURCES
+    for (U i = 0; i < 5; ++i)
+        check_item(i);
+#endif
     if (!self) {
         CHECK(SetForegroundWindow(main_window), 81);
         SetFocus(edit);
@@ -118,11 +143,24 @@ void start(void) {
                 SendMessageW(main_window, 16, 0, 0);
                 break;
             }
+#ifdef CARD_RESOURCES
+#ifdef CARD_CONTEXT
+            if (msg.msg == 256 && (msg.wp == 113 || msg.wp == 114)) {
+                SendMessageW(main_window, msg.wp == 113 ? ColorDrop : EditDrop, 0, 0);
+                continue;
+            }
+#endif
+            if (TranslateAcceleratorW(main_window, shortcuts, &msg))
+                continue;
+#endif
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
     CHECK(!IsMenu(bar) && !IsMenu(file_menu) && !IsMenu(edit_menu) && !IsMenu(view_menu), 85);
+#ifdef CARD_RESOURCES
+    CHECK(DestroyAcceleratorTable(shortcuts), 96);
+#endif
     CHECK(CloseHandle(closing), 86);
     ExitProcess(0);
 }

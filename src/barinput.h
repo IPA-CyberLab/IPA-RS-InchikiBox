@@ -10,10 +10,14 @@ static int pack_labels(Message *msg, const AppMenu *m) {
     _Static_assert(1 + BarEntries * (2 + 2 * LabelUnits) <= FileBytes, "menu wire payload");
     if (m->count > BarEntries)
         return error(8);
-    msg->data[0] = m->count;
-    unsigned off = 1;
+    unsigned off = msg->n;
+    if (off >= FileBytes)
+        return error(8);
+    msg->data[off++] = m->count;
     for (unsigned i = 0; i < m->count; i++) {
         const AppItem *p = m->item + i;
+        if (off > FileBytes - 2)
+            return error(8);
         msg->data[off++] = ((p->state & MenuDim) ? LabelDisabled : 0) |
                            ((p->state & MenuChecked) ? LabelChecked : 0) | (p->sub ? LabelSub : 0) |
                            ((p->kind & MenuSeparator) ? LabelDivider : 0) |
@@ -22,7 +26,7 @@ static int pack_labels(Message *msg, const AppMenu *m) {
         unsigned len = off++;
         for (unsigned j = 0; j < p->length; j += 2) {
             u16 c = decode(p->text + j, 2);
-            if (c == '\t')
+            if (c == '\t' && !m->popup)
                 break;
             if (c == '&' && j + 2 < p->length) {
                 j += 2;
@@ -30,6 +34,8 @@ static int pack_labels(Message *msg, const AppMenu *m) {
             }
             if ((off - len - 1) / 2 >= LabelUnits)
                 return error(206);
+            if (off > FileBytes - 2)
+                return error(8);
             encode(msg->data + off, 2, c);
             off += 2;
         }
@@ -39,11 +45,16 @@ static int pack_labels(Message *msg, const AppMenu *m) {
     return 1;
 }
 static MenuLabels current_bar;
+typedef struct {
+    u64 token;
+    unsigned selected;
+} TrackedPane;
 static struct {
-    u64 hwnd, handle, sub;
-    unsigned index, selected, down, opening;
-    u32 cycle;
-    MenuLabels choices;
+    u64 hwnd, handle, pressed;
+    unsigned index, depth, down, opening;
+    u32 cycle, anchor, flags;
+    TrackedPane panes[DropDepth];
+    MenuPath drawn;
 } bar_session;
 static u64 end_bar(int execute);
 
@@ -58,6 +69,8 @@ static int publish_bar(u64 handle) {
     }
     if (!rpc(&msg))
         return 0;
+    if (handle)
+        app_menu(handle)->measured = 1;
     current_bar = next;
     window.control = handle;
     window.box = drawable_box(&window, window.outer);

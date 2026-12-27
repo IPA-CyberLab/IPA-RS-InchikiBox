@@ -2,13 +2,14 @@
 // frame. A drop-down additionally requires pointer and keyboard capture.
 static MenuLabels window_bars[Clients];
 static struct {
-    unsigned owner, index, selected;
-    MenuLabels choices;
+    unsigned owner, index;
+    MenuPath path;
 } dropped;
 static int bar_visible(unsigned owner) {
     return dropped.owner == owner + 1 && keyboard_owner == owner + 1 &&
            capture_owner == owner + 1 && popup_shown[owner] && !popup_disabled[owner] &&
-           dropped.index && dropped.index <= window_bars[owner].count;
+           (dropped.index == ContextPanel ||
+            (dropped.index && dropped.index <= window_bars[owner].count));
 }
 static void draw_bar(u8 *line, int row, unsigned owner, PopupBox client) {
     int h = menu_height(LogicalDpi), dy = row - client.y + h;
@@ -35,18 +36,14 @@ static void draw_bar(u8 *line, int row, unsigned owner, PopupBox client) {
         x = right;
     }
 }
-static void draw_drop(u8 *line, int row) {
-    if (!dropped.owner || !dropped.choices.count || !bar_visible(dropped.owner - 1) || !font_data)
-        return;
-    unsigned owner = dropped.owner - 1;
-    PopupBox box =
-        bar_drop_bounds(window_bars + owner, dropped.index, &dropped.choices, popup_client(owner));
+static void draw_pane(u8 *line, int row, const MenuPane *pane, int opens_left) {
+    PopupBox box = pane->box;
     if ((unsigned)(row - box.y) >= box.h)
         return;
     int left = box.x, end = left + (int)box.w, dy = 0;
-    unsigned choice = drop_index(&dropped.choices, box, left, row, &dy);
-    int active = choice && choice == dropped.selected;
-    const MenuLabel *label = choice ? dropped.choices.items + choice - 1 : 0;
+    unsigned choice = drop_index(&pane->labels, box, left, row, &dy);
+    int active = choice && choice == pane->selected;
+    const MenuLabel *label = choice ? pane->labels.items + choice - 1 : 0;
     unsigned flags = label ? label->flags : 0;
     u32 ink = flags & LabelDisabled ? 0x7c8e98 : active ? 0xffffff : 0x163f4b;
     for (int x = left; x < end; x++) {
@@ -63,14 +60,32 @@ static void draw_drop(u8 *line, int row) {
                     : (a >= -4 && a <= -1 && b == a + 4) || (a >= -1 && a <= 5 && b == 2 - a))
                 fill = ink;
         }
-        if ((flags & LabelSub) && x >= end - 14 && x <= end - 10 &&
-            (dy == 12 + (end - 10 - x) || dy == 12 - (end - 10 - x)))
-            fill = ink;
+        if ((flags & LabelSub) && x >= end - 14 && x <= end - 10) {
+            int dx = active && opens_left ? x - (end - 14) : end - 10 - x;
+            if (dy == 12 + dx || dy == 12 - dx)
+                fill = ink;
+        }
         title_pixel(line, x, edge ? 0x315865 : fill);
     }
     if (label && !(flags & LabelDivider)) {
-        menu_line_text(line, left + 31, end - 20, dy - 4, label->units, ink);
+        int text_end = end - 20;
+        if (label->hint) {
+            int x = text_end - (int)label->hint_width;
+            menu_line_text(line, x, text_end, dy - 4, label->units + label->hint,
+                           active ? ink : 0x647a87);
+            text_end = x - 12;
+        }
+        menu_line_text(line, left + 31, text_end, dy - 4, label->units, ink);
         if (flags & LabelDefault)
-            menu_line_text(line, left + 32, end - 20, dy - 4, label->units, ink);
+            menu_line_text(line, left + 32, text_end, dy - 4, label->units, ink);
+    }
+}
+static void draw_drop(u8 *line, int row) {
+    if (!dropped.owner || !bar_visible(dropped.owner - 1) || !font_data)
+        return;
+    for (unsigned i = 0; i < dropped.path.count; i++) {
+        const MenuPane *pane = dropped.path.panes + i;
+        int left = i + 1 < dropped.path.count && pane[1].box.x < pane->box.x;
+        draw_pane(line, row, pane, left);
     }
 }

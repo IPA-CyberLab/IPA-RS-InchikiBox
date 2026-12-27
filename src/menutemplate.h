@@ -77,6 +77,10 @@ static int template_items(MenuStream *s, AppMenu *m) {
                 return 0;
             AppMenu *child = app_menu(p->sub);
             child->parent = m->handle;
+            // Standard templates omit the popup ID. GetMenuItemInfo
+            // exposes the low word pair of the submenu handle instead.
+            if (!s->extended)
+                p->code = (u32)p->sub;
             if ((s->extended && !template_value(s, 4, &child->context)) ||
                 !template_items(s, child))
                 return 0;
@@ -106,7 +110,8 @@ static u64 parse_menu(MenuStream s) {
     if (!token)
         return 0;
     AppMenu *bar = app_menu(token);
-    bar->context = context;
+    // The root MENUEX help ID is not exposed by GetMenuContextHelpId.
+    // Keep the per-popup help IDs read in template_items.
     if (template_items(&s, bar))
         return token;
     free_menu_tree(bar);

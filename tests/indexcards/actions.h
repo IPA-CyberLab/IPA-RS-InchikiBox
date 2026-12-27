@@ -1,3 +1,6 @@
+#ifdef CARD_RESOURCES
+#include "../cardkeys/resources.h"
+#else
 static void make_menus(void) {
     bar = CreateMenu();
     file_menu = CreatePopupMenu();
@@ -33,6 +36,7 @@ static void make_menus(void) {
     info.style = 0x08000000;
     CHECK(SetMenuInfo(edit_menu, &info), 57);
 }
+#endif
 static void init_popup(H m) {
     if (m == file_menu) {
         CHECK(EnableMenuItem(m, ReadCard, exists ? 0 : 1) != -1, 58);

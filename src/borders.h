@@ -194,7 +194,8 @@ static int title_hit(FrameStyle f, Insets pad, int zoom, int w, int x, int y) {
             if (right >= span + width + 2 && right < span + 2 * width + 2)
                 return HitMinimum;
         }
-        if (!tool && x - edge < (int)menu_height(LogicalDpi) - 1)
+        if (!(f.extended & (ToolWindow | ModalBorder)) &&
+            x - edge < (int)menu_height(LogicalDpi) - 1)
             return HitSystem;
     }
     if (!(f.style & SizingBorder) || zoom)
@@ -239,9 +240,17 @@ static int frame_hit(FrameStyle f, PopupBox box, int zoom, int x, int y) {
     if (inside)
         return HitClient;
     if (!(f.style & SizingBorder)) {
-        if (pad.caption && y >= h - edge) {
+        if (pad.caption) {
             int rim = SizeFrame - 1;
-            return y > h - rim || x < rim || x > w - rim ? HitBorder : HitClient;
+            if (y > h - rim || x < rim || x > w - rim)
+                return HitBorder;
+            // Fixed frames have an inner side band below the caption.
+            // Observed at 96 dpi, independent of window size and position.
+            int gap = (f.extended & ToolWindow) ? 1 : 4 * (int)pad.caption;
+            int narrow = (f.extended & ToolWindow) ? edge + 1 : edge - 1;
+            if (y >= h - edge ||
+                (y >= edge + (int)pad.caption + gap && (x < narrow || x > w - narrow)))
+                return HitClient;
         }
         return HitBorder;
     }

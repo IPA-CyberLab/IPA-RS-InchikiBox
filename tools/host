@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tools/toolchain
 mkdir -p build/fonts
 (cd fonts && sha256sum -c --quiet SHA256SUMS)

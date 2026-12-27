@@ -1,24 +1,23 @@
 // Track one menu on the owning UI thread. All values surviving an
 // application callback are handles, indices or immutable copies.
 enum { WmMenuCommand = 0x126, WmBarCommand = 0x111, NotifyByPosition = 0x08000000 };
-static int bar_alive(u32 cycle) {
-    return cycle && cycle == bar_session.cycle && window.hwnd == bar_session.hwnd &&
-           window.control == bar_session.handle && window.hwnd == capture_window &&
-           !window.disabled && window.front && window.active && app_menu(window.control);
+enum { TrackRightButton = 2, TrackNoNotify = 0x80, TrackReturn = 0x100, TrackNoAnimation = 0x4000 };
+static struct {
+    int active, cancel, failed;
+    u32 result;
+} popup_loop;
+static u32 new_menu_cycle(void) {
+    static u32 serial;
+    if (!++serial)
+        ++serial;
+    return serial;
 }
-static int draw_choices(void) {
-    Message req = {.op = SetMenuPanel,
-                   .value = window.hwnd,
-                   .a = bar_session.index,
-                   .b = bar_session.selected};
-    MenuLabels *choices = &bar_session.choices;
-    choices->count = 0;
-    if (bar_session.sub) {
-        AppMenu *menu = app_menu(bar_session.sub);
-        if (!menu || !pack_labels(&req, menu) || !unpack_labels(choices, req.data, req.n))
-            return 0;
-    }
-    return !!rpc(&req);
+static int bar_alive(u32 cycle) {
+    int popup = bar_session.index == ContextPanel;
+    return cycle && cycle == bar_session.cycle && window.hwnd == bar_session.hwnd &&
+           (popup ? !popup_loop.cancel : window.control == bar_session.handle) &&
+           window.hwnd == capture_window && !window.disabled && window.front && window.active &&
+           app_menu(bar_session.handle);
 }
 static int menu_shortcut(const AppItem *p, u32 key) {
     if (key >= 'a' && key <= 'z')
@@ -43,32 +42,111 @@ static AppItem *command_at(u64 token, unsigned pos) {
 static int selectable(const AppItem *p) {
     return p && !(p->kind & MenuSeparator) && !(p->state & MenuDim);
 }
+static int retain_bar(u32 cycle) {
+    if (bar_alive(cycle))
+        return 1;
+    if (cycle && cycle == bar_session.cycle)
+        end_bar(0);
+    return 0;
+}
+static u64 pane_token(unsigned depth) {
+    return depth ? bar_session.panes[depth - 1].token : bar_session.handle;
+}
+static unsigned pane_selection(unsigned depth) {
+    return depth ? bar_session.panes[depth - 1].selected : bar_session.index;
+}
+static int linked_path(u64 bar, unsigned index, const TrackedPane *panes, unsigned depth) {
+    unsigned start = 0;
+    if (index == ContextPanel) {
+        if (!depth || panes[0].token != bar || !app_menu(bar))
+            return 0;
+        start++;
+        index = panes[0].selected;
+    }
+    for (unsigned i = start; i < depth; i++) {
+        AppItem *p = command_at(bar, index);
+        AppMenu *sub = app_menu(panes[i].token);
+        if (!selectable(p) || p->sub != panes[i].token || !sub || sub->parent != bar)
+            return 0;
+        bar = panes[i].token;
+        index = panes[i].selected;
+    }
+    return 1;
+}
+static int draw_choices(void) {
+    unsigned depth = bar_session.depth;
+    if (!linked_path(bar_session.handle, bar_session.index, bar_session.panes, depth))
+        return error(InvalidMenu);
+    Message req = {.op = SetMenuPanel,
+                   .value = window.hwnd,
+                   .a = bar_session.index,
+                   .b = depth ? bar_session.panes[0].selected : 0,
+                   .c = depth ? depth - 1 : 0};
+    if (req.a == ContextPanel) {
+        encode(req.data, 4, bar_session.anchor);
+        req.data[4] = bar_session.flags & DropAlign;
+        req.n = DropAnchorBytes;
+    }
+    for (unsigned i = 0; i < depth; i++) {
+        if (i) {
+            if (req.n == FileBytes)
+                return error(8);
+            req.data[req.n++] = bar_session.panes[i].selected;
+        }
+        AppMenu *m = app_menu(bar_session.panes[i].token);
+        if (!m || !pack_labels(&req, m))
+            return 0;
+    }
+    if (!unpack_path(&bar_session.drawn, &current_bar, window.box, req.a, req.b, req.c, req.data,
+                     req.n))
+        return error(50);
+    if (!desktop && req.a == ContextPanel)
+        return 1; // No visual surface. Only the owner's message queue is available.
+    return !!rpc(&req);
+}
 static u64 end_bar(int execute) {
-    u64 hwnd = bar_session.hwnd, bar = bar_session.handle, sub = bar_session.sub;
-    u64 token = sub ? sub : bar;
-    unsigned pos = sub ? bar_session.selected : bar_session.index;
+    u64 hwnd = bar_session.hwnd, bar = bar_session.handle;
+    unsigned depth = bar_session.depth, index = bar_session.index;
+    int context = index == ContextPanel;
+    u32 flags = bar_session.flags;
+    u64 token = pane_token(depth);
+    unsigned pos = pane_selection(depth);
     AppItem *p = command_at(token, pos);
     u32 code = p ? p->code : 0;
     execute = execute && selectable(p) && !p->sub;
+    TrackedPane panes[DropDepth];
+    memcpy(panes, bar_session.panes, depth * sizeof *panes);
     memset(&bar_session, 0, sizeof bar_session);
     if (!hwnd || hwnd != window.hwnd)
         return 0;
     Message req = {.op = SetMenuPanel, .value = hwnd};
-    int hidden = rpc(&req) != 0;
+    int hidden = (context && !desktop) || rpc(&req) != 0;
+    if (context && !hidden)
+        popup_loop.failed = 1;
     if (capture_window == hwnd)
         release_pointer();
     if (window.hwnd != hwnd || bar_session.hwnd || window.destroying)
         return 0;
-    call_window(WmMenuSelect, 0xffff0000u, 0);
-    if (sub && window.hwnd == hwnd && !bar_session.hwnd && app_menu(sub))
-        call_window(WmUninitMenuPopup, sub, 0);
-    if (window.hwnd == hwnd && !bar_session.hwnd)
-        call_window(WmExitMenuLoop, 0, 0);
-    if (hidden && execute && window.hwnd == hwnd && !bar_session.hwnd && window.control == bar &&
-        !window.disabled && window.front && window.active) {
+    if (!(flags & TrackNoNotify)) {
+        call_window(WmMenuSelect, 0xffff0000u, 0);
+        for (unsigned i = depth; i && window.hwnd == hwnd && !bar_session.hwnd; i--)
+            if (app_menu(panes[i - 1].token))
+                call_window(WmUninitMenuPopup, panes[i - 1].token, 0);
+        if (window.hwnd == hwnd && !bar_session.hwnd)
+            call_window(WmExitMenuLoop, context, 0);
+    }
+    // The application may have edited or detached any ancestor during
+    // the uninitialization messages. Do not dispatch through stale links.
+    if (hidden && execute && window.hwnd == hwnd && !bar_session.hwnd &&
+        (context ? !popup_loop.cancel : window.control == bar) && !window.disabled &&
+        window.front && window.active && linked_path(bar, index, panes, depth)) {
         p = command_at(token, pos);
         AppMenu *menu = app_menu(token);
-        if (menu && selectable(p) && p->code == code && !p->sub && (!sub || menu->parent == bar)) {
+        if (menu && selectable(p) && p->code == code && !p->sub) {
+            if (flags & TrackReturn) {
+                popup_loop.result = code;
+                return 0;
+            }
             if (menu->style & NotifyByPosition)
                 return post(hwnd, WmMenuCommand, pos - 1, token);
             return post(hwnd, WmBarCommand, code & 0xffffu, 0);
@@ -77,15 +155,18 @@ static u64 end_bar(int execute) {
     return 0;
 }
 static void publish_choice(u32 cycle) {
-    u64 token = bar_session.sub ? bar_session.sub : bar_session.handle;
-    unsigned pos = bar_session.sub ? bar_session.selected : bar_session.index;
+    u64 token = pane_token(bar_session.depth);
+    unsigned pos = pane_selection(bar_session.depth);
     AppItem *p = command_at(token, pos);
-    if (p) {
+    if (p && !(bar_session.flags & TrackNoNotify)) {
         u32 flags = p->state | p->kind | 0x80u | (p->sub ? MenuPopup : 0);
         call_window(WmMenuSelect, pair16(p->sub ? pos - 1 : p->code, flags), token);
     }
-    if (bar_session.cycle == cycle && (!bar_alive(cycle) || !draw_choices()))
+    if (retain_bar(cycle) && !draw_choices()) {
+        if (bar_session.index == ContextPanel)
+            popup_loop.failed = 1;
         end_bar(0);
+    }
 }
 static unsigned step_menu(u64 token, unsigned current, int direction) {
     AppMenu *m = app_menu(token);
@@ -101,40 +182,65 @@ static unsigned step_menu(u64 token, unsigned current, int direction) {
     }
     return 0;
 }
+// Reduce one open path at a time. An application callback can start
+// its own loop, in which case the old cycle cannot make any more changes.
+static int unwind_panes(u32 cycle, unsigned depth) {
+    while (bar_session.depth > depth) {
+        u64 token = pane_token(bar_session.depth);
+        bar_session.depth--;
+        if (!(bar_session.flags & TrackNoNotify) && app_menu(token))
+            call_window(WmUninitMenuPopup, token, 0);
+        if (!retain_bar(cycle))
+            return 0;
+    }
+    if (!linked_path(bar_session.handle, bar_session.index, bar_session.panes, depth)) {
+        end_bar(0);
+        return 0;
+    }
+    return 1;
+}
+static void expand_pane(u32 cycle, int direction) {
+    unsigned depth = bar_session.depth;
+    unsigned pos = pane_selection(depth);
+    u64 parent = pane_token(depth);
+    AppItem *p = command_at(parent, pos);
+    if (!selectable(p) || !p->sub) {
+        publish_choice(cycle);
+        return;
+    }
+    if (depth == DropDepth) {
+        end_bar(0);
+        error(8);
+        return;
+    }
+    u64 child = p->sub;
+    if (!(bar_session.flags & TrackNoNotify))
+        call_window(WmInitMenuPopup, child, pos - 1);
+    if (!retain_bar(cycle))
+        return;
+    p = command_at(parent, pos);
+    if (bar_session.depth != depth || !selectable(p) || p->sub != child || !app_menu(child)) {
+        end_bar(0);
+        return;
+    }
+    bar_session.panes[depth] = (TrackedPane){child, direction ? step_menu(child, 0, direction) : 0};
+    bar_session.depth++;
+    publish_choice(cycle);
+}
 static void select_header(unsigned index, int open, int direction) {
     u32 cycle = bar_session.cycle;
-    u64 bar = bar_session.handle, sub = bar_session.sub;
-    if (!index || !bar_alive(cycle))
+    if (!index || !retain_bar(cycle) || !unwind_panes(cycle, 0))
         return;
-    if (sub) {
-        bar_session.sub = 0;
-        bar_session.selected = 0;
-        if (app_menu(sub))
-            call_window(WmUninitMenuPopup, sub, 0);
-        if (!bar_alive(cycle))
-            return;
-    }
-    AppItem *p = command_at(bar, index);
+    AppItem *p = command_at(bar_session.handle, index);
     if (!p || (p->kind & MenuSeparator)) {
         end_bar(0);
         return;
     }
     bar_session.index = index;
-    if (open && selectable(p) && p->sub) {
-        sub = p->sub;
-        call_window(WmInitMenuPopup, sub, index - 1);
-        if (!bar_alive(cycle))
-            return;
-        p = command_at(bar, index);
-        if (!selectable(p) || p->sub != sub) {
-            end_bar(0);
-            return;
-        }
-        bar_session.sub = sub;
-        if (direction)
-            bar_session.selected = step_menu(sub, 0, direction);
-    }
-    publish_choice(cycle);
+    if (open)
+        expand_pane(cycle, direction);
+    else
+        publish_choice(cycle);
 }
 static unsigned find_shortcut(u64 token, u32 key) {
     AppMenu *menu = app_menu(token);
@@ -146,9 +252,9 @@ static unsigned find_shortcut(u64 token, u32 key) {
 }
 static u64 open_bar(int keyboard, u32 point) {
     u64 hwnd = window.hwnd, token = window.control;
-    if (!workspace || !hwnd || !token || window.disabled || !window.active || !window.front ||
-        !window.shown || (window.style & MinimizedStyle) || window.destroying || capture_window ||
-        menu_input.hwnd || tracking.hwnd || bar_session.hwnd)
+    if (!workspace || !hwnd || !token || popup_loop.active || window.disabled || !window.active ||
+        !window.front || !window.shown || (window.style & MinimizedStyle) || window.destroying ||
+        capture_window || menu_input.hwnd || tracking.hwnd || bar_session.hwnd)
         return error(50);
     unsigned index = keyboard ? (point ? find_shortcut(token, point) : step_menu(token, 0, 1))
                               : (unsigned)bar_index(&current_bar, window.box, (short)point,
@@ -158,10 +264,7 @@ static u64 open_bar(int keyboard, u32 point) {
     take_pointer(&window);
     if (window.hwnd != hwnd || window.control != token || capture_window != hwnd)
         return 0;
-    static u32 next_cycle;
-    if (!++next_cycle)
-        ++next_cycle;
-    u32 cycle = next_cycle;
+    u32 cycle = new_menu_cycle();
     bar_session.hwnd = hwnd;
     bar_session.handle = token;
     bar_session.cycle = cycle;
@@ -174,47 +277,59 @@ static u64 open_bar(int keyboard, u32 point) {
     if (!publish_bar(token))
         return end_bar(0);
     select_header(index, !keyboard || point, keyboard ? 1 : 0);
-    if (bar_alive(cycle) && keyboard && point && !bar_session.sub)
+    if (bar_alive(cycle) && keyboard && point && !bar_session.depth)
         return end_bar(1);
     return 0;
 }
+static void activate_choice(u32 cycle) {
+    unsigned depth = bar_session.depth;
+    AppItem *p = command_at(pane_token(depth), pane_selection(depth));
+    if (!selectable(p))
+        return;
+    if (p->sub)
+        expand_pane(cycle, 1);
+    else
+        end_bar(1);
+}
 static void bar_key(u32 key) {
     u32 cycle = bar_session.cycle;
-    unsigned index = bar_session.index;
-    u64 sub = bar_session.sub, bar = bar_session.handle;
-    if (key == 27 && sub) {
-        select_header(index, 0, 0);
+    unsigned index = bar_session.index, depth = bar_session.depth;
+    u64 bar = bar_session.handle, token = pane_token(depth);
+    unsigned row = pane_selection(depth);
+    AppItem *p = command_at(token, row);
+    if ((key == 27 && depth > (unsigned)(index == ContextPanel)) || (key == 37 && depth > 1)) {
+        if (unwind_panes(cycle, depth - 1))
+            publish_choice(cycle);
     } else if (key == 27 || key == 121)
         end_bar(0);
+    else if (key == 39 && depth && selectable(p) && p->sub)
+        expand_pane(cycle, 1);
     else if (key == 37 || key == 39) {
-        select_header(step_menu(bar, index, key == 37 ? -1 : 1), sub != 0, 1);
+        if (index != ContextPanel)
+            select_header(step_menu(bar, index, key == 37 ? -1 : 1), depth != 0, 1);
     } else if (key == 38 || key == 40) {
         int dir = key == 38 ? -1 : 1;
-        if (!sub)
+        if (!depth)
             select_header(index, 1, dir);
         else {
-            bar_session.selected = step_menu(sub, bar_session.selected, dir);
+            bar_session.panes[depth - 1].selected = step_menu(token, row, dir);
             publish_choice(cycle);
         }
-    } else if (key == 13 || key == 32) {
-        AppItem *p = command_at(sub ? sub : bar, sub ? bar_session.selected : index);
-        if (!sub && selectable(p) && p->sub)
-            select_header(index, 1, 1);
-        else if (selectable(p))
-            end_bar(1);
-    } else {
-        unsigned hit = find_shortcut(sub ? sub : bar, key);
+    } else if (key == 13 || key == 32)
+        activate_choice(cycle);
+    else {
+        unsigned hit = find_shortcut(token, key);
         if (!hit)
             return;
-        if (sub) {
-            bar_session.selected = hit;
+        if (depth) {
+            bar_session.panes[depth - 1].selected = hit;
             publish_choice(cycle);
-            if (bar_alive(cycle))
-                end_bar(1);
+            if (retain_bar(cycle))
+                activate_choice(cycle);
         } else {
             select_header(hit, 1, 1);
-            if (bar_alive(cycle) && !bar_session.sub)
-                end_bar(1);
+            if (bar_alive(cycle) && !bar_session.depth)
+                activate_choice(cycle);
         }
     }
 }
@@ -233,42 +348,73 @@ static int bar_event(u32 message, u32 key, u32 point) {
     if (message < 0x200 || message > 0x205)
         return 1;
     int x = (short)point, y = (short)(point >> 16);
-    unsigned index = bar_index(&current_bar, window.box, x, y);
     int pressed = message == 0x201 || message == 0x204,
         released = message == 0x202 || message == 0x205;
+    unsigned row = 0, depth = bar_session.drawn.count;
+    // The last opened pane is in front even when fitting on screen has
+    // forced it to the left, on top of another ancestor or the bar.
+    for (; depth; depth--) {
+        const MenuPane *pane = bar_session.drawn.panes + depth - 1;
+        PopupBox box = pane->box;
+        if ((u32)x - (u32)box.x < box.w && (u32)y - (u32)box.y < box.h) {
+            row = drop_index(&pane->labels, box, x, y, 0);
+            if (row && pane->labels.items[row - 1].flags & LabelDivider)
+                row = 0;
+            break;
+        }
+    }
+    int context = bar_session.index == ContextPanel;
+    if (context && !(bar_session.flags & TrackRightButton) &&
+        (message == 0x204 || message == 0x205))
+        return 1;
+    unsigned index = depth || context ? 0 : bar_index(&current_bar, window.box, x, y);
     if (index) {
-        if (index != bar_session.index || (pressed && !bar_session.sub))
+        if (index != bar_session.index || (pressed && !bar_session.depth))
             select_header(index, 1, 0);
-        else if (pressed && bar_session.sub) {
+        else if (pressed && bar_session.depth) {
             end_bar(0);
             return 1;
         }
         if (bar_alive(cycle) && released) {
             bar_session.opening = 0;
-            if (!bar_session.sub)
+            if (!bar_session.depth)
                 end_bar(1);
         }
         return 1;
     }
-    unsigned row = 0;
-    if (bar_session.sub) {
-        const MenuLabels *menu = &bar_session.choices;
-        PopupBox box = bar_drop_bounds(&current_bar, bar_session.index, menu, window.box);
-        row = drop_index(menu, box, x, y, 0);
-        if (row && (menu->items[row - 1].flags & LabelDivider))
-            row = 0;
-    }
-    if (pressed && !row) {
-        end_bar(0);
+    if (!depth) {
+        if (pressed || released)
+            end_bar(0);
         return 1;
     }
-    if (pressed)
-        bar_session.down = row;
-    if (row != bar_session.selected) {
-        bar_session.selected = row;
-        publish_choice(cycle);
+    if (depth > bar_session.depth)
+        return 1;
+    if (depth < bar_session.depth && row == pane_selection(depth)) {
+        if (released)
+            bar_session.opening = 0;
+        return 1;
     }
-    if (released && bar_alive(cycle))
-        end_bar(row && (bar_session.opening || bar_session.down == row));
+    if (!unwind_panes(cycle, depth))
+        return 1;
+    u64 token = pane_token(depth);
+    if (pressed) {
+        bar_session.pressed = token;
+        bar_session.down = row;
+    }
+    if (row != pane_selection(depth)) {
+        bar_session.panes[depth - 1].selected = row;
+        publish_choice(cycle);
+        if (!retain_bar(cycle))
+            return 1;
+    }
+    AppItem *p = command_at(token, row);
+    if (selectable(p) && p->sub) {
+        expand_pane(cycle, 0);
+        if (bar_alive(cycle) && released)
+            bar_session.opening = 0;
+    } else if (released && selectable(p))
+        end_bar(bar_session.opening || (bar_session.pressed == token && bar_session.down == row));
+    else if (released)
+        bar_session.opening = 0;
     return 1;
 }

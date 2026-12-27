@@ -26,7 +26,7 @@ typedef struct {
 typedef struct {
     u64 handle, parent, data;
     u32 style, height, context, count;
-    int popup, retired;
+    int popup, retired, measured;
     AppItem item[AppRows];
 } AppMenu;
 static AppMenu app_menus[AppMenus];

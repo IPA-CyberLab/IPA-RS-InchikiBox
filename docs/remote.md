@@ -519,3 +519,27 @@ build/seat --workspace web "$dir" 8841
 1 通は BMP の文字 25 個までです。保存先には `海の手紙.dat` と `山の手紙.dat` があり、本文、色、重要印を 1 通 64 バイトで記録します。[保存処理](../tests/indexcards/store.h) は一時ファイルに書き、フラッシュして閉じ、置換に成功してから相手に `WM_APP+6` を送ります。相手は自身のファイルハンドルで読み直します。通知の送信成功は相手の受信確認を意味しません。
 
 `tools/host && tools/unit && tests/indexcards-ui` は [24 場面の画面](../tests/indexcards/frames.sha256) を照合します。先に起動する PE と「海」の担当を独立に選んだ 4 通りで、切断時のメニュー解除、クリップボード経由の貼り付け、返信、保存先を引き継ぐ再起動までを試します。
+
+### キーと右クリックで手紙を送る
+
+上の起動例にある 2 か所の `tests/indexcards` を、ショートカット版では `tests/cardkeys`、右クリック版では `tests/cardpopup` に置き換えます。どちらも同じ 2 本の PE を両ホストで使います。新しい保存先で始める場合は [作業ディレクトリの設定](../tools/workspace-env) を読み込んでから `mktemp -d` でディレクトリを作ります。
+
+| 操作 | キー |
+|---|---|
+| 保存、最後の保存内容を読む | Ctrl+S、Ctrl+R。保存前は読み直せません |
+| 色を選ぶ | F10、V、C、P の順に押し、小豆は A、青緑は B |
+| 重要印を切り替える | F4 |
+| 保存して相手に送る、届いた文面を下書きにする | F5、F6 |
+| 右クリック版で色と印を選ぶ | 入力欄の外を右クリック、または F2。上下と Enter でも選択できます |
+| 右クリック版で本文を選択 | F3、A の順に押します |
+
+画面にフォーカスを移して操作します。ブラウザーや OS がキーを受け取る場合はメニューバーから選択できます。右端の窓から階層を開くと、子メニューは空きがある左側へ開きます。Esc はメニューを取り消します。メニューがないときの Esc はセッションを閉じるので、先に保存してください。
+
+```bash
+source tools/workspace-env
+tools/host && tools/unit
+tests/indexcards-ui resources
+tests/indexcards-ui popup
+```
+
+前者は [22 場面](../tests/cardkeys/frames.sha256)、後者は [19 場面](../tests/cardpopup/frames.sha256) を照合します。対応する画面は `build/folio-check` の PPM です。

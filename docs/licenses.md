@@ -346,3 +346,16 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 | [メニュー座標と窓移動](../tests/mbbase/api.h) | 22 | 44 | KERNEL32、USER32 の 27 |
 
 [日本語メニューとキー](../tests/mrbase/app.rc) は自作。`/no-preprocess /X /C 65001` を使い、Windows SDK、標準のアイコンやメニュー、言語パックを取り込まない。生成した RES を同じビルド内の両 ISA で共有し、各 PE のインポートを llvm-readobj で検査して DEF と照合した。コンパイラー生成の ARM64 ST1 は自作プログラムの機械語。命令の動作を独自実装した。第三者の CPU 実装、リンク対象、配布素材に追加はない。既存の IB16 と OFL の配布条件を継続する。
+
+### 階層メニューと右クリック
+
+2026-12-27。すべて本プロジェクトで新規に記述した MIT の C、ヘッダー、DEF、RC、シェルとブラウザーコード。使用した LLVM は上記の Ubuntu 18.1.3 系ビルド専用環境。同一リビジョンの各試験を [class-probe](../tools/class-probe) で ISA ごとに 1 回生成し、両 ISA のインポートを照合した。CRT、Windows SDK のヘッダー、既存の DLL や画像を取り込まない。ショートカット版と右クリック版は同じ自作 [日本語リソース](../tests/cardkeys/app.rc) を使う。その他の追加試験は資源なし。外部依存の追加・更新なし。
+
+| 自作の対象 | 組数 | PE 数 | 参照する DLL 名と異なるインポートの合計 |
+|---|---:|---:|---|
+| [ショートカット版](../tests/cardkeys) | 1 | 2 | KERNEL32、USER32、GDI32 の 57 |
+| [右クリック版](../tests/cardpopup) | 1 | 2 | KERNEL32、USER32、GDI32 の 60 |
+| [未表示時の座標と項目 ID](../tests/mgbase/api.h) | 18 | 36 | KERNEL32、USER32 の 26 |
+| [ポップアップの通知](../tests/tkbase/api.h) | 16 | 32 | KERNEL32、USER32 の 23 |
+
+生成した PE はリポジトリの試験用。交換カードは指定されたときだけサーバーの ConfigMap にも入る。ブラウザーに渡す操作用コードは MIT の自作部分。取り込み、参照、生成に第三者の新規コードや素材は使わない。

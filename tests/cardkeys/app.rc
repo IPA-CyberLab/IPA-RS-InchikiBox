@@ -1,0 +1,42 @@
+LANGUAGE 17, 1
+150 MENU
+BEGIN
+    POPUP "文書(&F)"
+    BEGIN
+        MENUITEM "保存(&S)\tCtrl+S", 101
+        MENUITEM "読み直す(&R)\tCtrl+R", 102
+        MENUITEM SEPARATOR
+        MENUITEM "終了(&X)", 103
+    END
+    POPUP "編集(&E)"
+    BEGIN
+        MENUITEM "すべて選択(&A)", 201
+        MENUITEM "コピー(&C)", 202
+        MENUITEM "貼り付け(&P)", 203
+        MENUITEM "元に戻す(&U)", 204
+        MENUITEM "消去(&L)", 205
+    END
+    POPUP "表示(&V)"
+    BEGIN
+        POPUP "カード(&C)"
+        BEGIN
+            POPUP "色と印(&P)"
+            BEGIN
+                MENUITEM "青緑(&B)", 301
+                MENUITEM "小豆(&A)", 302
+                MENUITEM SEPARATOR
+                MENUITEM "重要(&I)\tF4", 303
+            END
+        END
+    END
+    MENUITEM "送る(&D)", 401
+    MENUITEM "取り込む(&T)", 402, GRAYED
+END
+CARDKEYS ACCELERATORS
+BEGIN
+    "S", 101, VIRTKEY, CONTROL
+    "R", 102, VIRTKEY, CONTROL
+    0x73, 303, VIRTKEY
+    0x74, 401, VIRTKEY
+    0x75, 402, VIRTKEY
+END

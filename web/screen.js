@@ -326,7 +326,7 @@
     if (!key) return;
     if (e.ctrlKey || e.shiftKey) {
       const edges = key === 35 || key === 36;
-      const workKey = session?.floating && (key === 37 || key === 39 || key === 68 || key === 85);
+      const workKey = session?.floating && (key === 37 || key === 39 || key === 68 || key === 82 || key === 85);
       if (e.ctrlKey && !edges && (e.shiftKey || (!workKey && !'ACNSVXZ'.includes(String.fromCharCode(key))))) return;
       if (e.shiftKey && !(key >= 33 && key <= 40) && !(key >= 65 && key <= 90)) return;
       e.preventDefault();

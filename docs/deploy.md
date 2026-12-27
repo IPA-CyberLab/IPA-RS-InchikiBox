@@ -4,7 +4,7 @@
 
 1d0df0b で両 Linux CI の index.json は `1c45c0930a8555b163c7fd08c64a62828e6836fafbc2c49f271b2a670a077593`、手元は `34bbd4dfe7c93fd6563d90aec7de9481847ce9f7ea32c8c061f70c6c7081113a` だった。手元の同一レイヤーからファイルを取り出し、fonts 内を名前順に固め直すと両 CPU とも CI レイヤーと一致した。そのため tar の順序を固定し、配布ファイルを展開して順序と内容を照合する検査を加えた。レジストリへの送信、クラスタへの適用は行っていない。レジストリで変換された場合は実際のインデックスダイジェストと各レイヤーを再確認する。
 
-c7485c3 では手元と両 CI の `index.json` の SHA-256 が `65c1a72520e1216f7772e141dc4173c053994a38a4f4b66c90eb37afbf3cab26` で一致した。試験版は `f36a0a3cd6cfa4f71859de0876afd30cce5fb2624c5736118165440c9faa6841` だった。
+f80dace では手元と両 CI の `index.json` の SHA-256 が `2b91e642b6528fe420773826bb0ea5307fc85c1a74419b572b143a757fb46bd3` で一致した。試験版は `ad17575dc43baafc4dba30232377da01294b68e8bb76e0d92b4087bcba671487` だった。
 
 ## 専用の試験用イメージ
 
@@ -201,6 +201,6 @@ tools/desktop-plan fixtures indexcards >cards-apps.yaml
 tools/desktop-plan "$IMAGE" any cards-demo ephemeral indexcards >cards-pod.yaml
 ```
 
-`almanac` は予定表、`sticky` は 4 枚の付箋になる。両方のコマンドで同じ名前を指定する。どの CPU に配置しても ConfigMap の 2 本のハッシュと役割は共通。試験先を固定する場合だけ `any` を `x86_64` または `aarch64` に変える。再起動試験では名前空間ごとに専用の [ReadWriteOncePod の保存先](../tools/desktop-plan) を用意し、最初は `new`、前の Pod の終了とデタッチを確認した後は同じセッション名と `resume` を使う。接続とネットワーク制限は既述の手順に従う。
+`cardkeys` はショートカット版、`cardpopup` は右クリック版の交換カード。`almanac` は予定表、`sticky` は 4 枚の付箋になる。両方のコマンドで同じ名前を指定する。どの CPU に配置しても ConfigMap の 2 本のハッシュと役割は共通。試験先を固定する場合だけ `any` を `x86_64` または `aarch64` に変える。再起動試験では名前空間ごとに専用の [ReadWriteOncePod の保存先](../tools/desktop-plan) を用意し、最初は `new`、前の Pod の終了とデタッチを確認した後は同じセッション名と `resume` を使う。接続とネットワーク制限は既述の手順に従う。
 
 `tests/pod-apps` は ConfigMap から実際の PE を復号してハッシュを確認し、生成したコマンドから実行ファイルの絶対パスとマウント先を手元の試験ディレクトリに置き換える。初期化、ソケットの準備、操作、保存先を引き継いだ起動をローカルプロセスで試す。実クラスタ上の CNI、CSI、ユーザー名前空間、秘密情報、認証と顧客間の隔離はここでは確認できない。

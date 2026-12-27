@@ -534,28 +534,25 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     case SetMenuPanel: {
         if (owner != target)
             return 5;
-        if (m->c || (!m->a && (n || m->b)) || m->a > window_bars[owner].count)
+        int context = m->a == ContextPanel;
+        if (n > sizeof m->data || (!m->a && (n || m->b || m->c)) ||
+            (!context && m->a > window_bars[owner].count))
             return 87;
         if (m->a) {
-            if (!workspace || !font_data || !popup_shown[owner] || !popup_styles[owner].bar ||
-                popup_disabled[owner] || keyboard_owner != owner + 1 ||
-                capture_owner != owner + 1 || (shown_menu.owner == owner + 1))
+            if (!workspace || !font_data || !popup_shown[owner] ||
+                (!context && !popup_styles[owner].bar) || popup_disabled[owner] ||
+                keyboard_owner != owner + 1 || capture_owner != owner + 1 ||
+                (shown_menu.owner == owner + 1))
                 return 5;
-            MenuLabels choices = {0};
-            const MenuLabels *bar = window_bars + owner;
-            unsigned flags = bar->items[m->a - 1].flags;
-            if ((flags & LabelDivider) ||
-                (n && (!(flags & LabelSub) || (flags & LabelDisabled) ||
-                       !unpack_labels(&choices, m->data, n))) ||
-                m->b > choices.count || (m->b && (choices.items[m->b - 1].flags & LabelDivider)))
-                return 87;
-            PopupBox r = bar_drop_bounds(bar, m->a, &choices, popup_client(owner));
-            if (r.h > Height || r.w > Tiles * Width)
+            MenuPath checked = {0};
+            if (!unpack_path(&checked, window_bars + owner, popup_client(owner), m->a, m->b, m->c,
+                             m->data, n))
                 return 87;
             dropped.owner = owner + 1;
             dropped.index = m->a;
-            dropped.selected = m->b;
-            dropped.choices = choices;
+            dropped.path.count = checked.count;
+            for (unsigned j = 0; j < checked.count; j++)
+                dropped.path.panes[j] = checked.panes[j];
         } else if (dropped.owner == owner + 1)
             dropped.owner = 0;
         if (workspace && popup_shown[owner] && presented[owner])

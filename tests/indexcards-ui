@@ -2,8 +2,16 @@
 # Exchange saved documents, reassign each role to the other PE and reload.
 set -euo pipefail
 export LC_ALL=C.UTF-8
-[[ $# == 0 ]]
-program=tests/indexcards
+if [[ $# == 0 ]]; then
+    mode=indexcards
+elif [[ $# == 1 && $1 == resources ]]; then
+    mode=cardkeys
+elif [[ $# == 1 && $1 == popup ]]; then
+    mode=cardpopup
+else
+    exit 2
+fi
+program=tests/$mode
 (cd "$program"; sha256sum -c SHA256SUMS)
 tools/preflight build/inchiki build/seat build/web-test
 dir=$(mktemp -d)
@@ -13,7 +21,6 @@ cleanup() {
     rm -rf "$dir"
 }
 trap cleanup EXIT
-mode=indexcards
 host=$dir
 layout=--workspace
 mkdir -p build/folio-check
@@ -21,7 +28,7 @@ declare -A expected
 while read -r digest path; do expected[$path]=$digest; done <"$program/frames.sha256"
 source tests/remote-helper.sh
 source tests/panels/exercise.sh
-source tests/indexcards/exercise.sh
+source "$program/exercise.sh"
 for order in forward reverse cross swap; do
     volume=$dir/$order
     build/inchiki --create-state "$volume"
@@ -37,5 +44,5 @@ for order in forward reverse cross swap; do
     open_desktop_pair "$resume"
     expect_frame restart
     stop
-    echo "indexcards $order, resumed $resume with both roles on opposite PEs"
+    echo "$mode $order, resumed $resume with both roles on opposite PEs"
 done

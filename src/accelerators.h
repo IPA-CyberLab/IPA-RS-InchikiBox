@@ -5,36 +5,42 @@ static AppItem *accelerator_item(u64 bar, unsigned command, AppMenu **owner) {
     *owner = app_menu(bar);
     return *owner ? locate_command(owner, command, 0) : 0;
 }
-static int init_accel_menu(u64 hwnd, u64 bar, u32 code) {
-    // A callback can destroy the HWND, replace its menu or change the
-    // command's state. Never retain an item pointer across a callback.
+static void menu_accelerator(u64 hwnd, u64 bar, u32 code) {
+    // Windows initializes the top-level drop even for a command in a
+    // grandchild. A menu callback may change the tree or destroy the HWND.
     call_window(WmInitMenu, bar, 0);
     AppMenu *m;
     if (window.hwnd != hwnd || !accelerator_item(bar, code, &m))
-        return 0;
-    if (m->parent) {
-        AppMenu *parent = app_menu(m->parent);
-        if (!parent)
-            return 0;
+        return;
+    u64 popup = 0;
+    while (m->parent) {
+        popup = m->handle;
+        m = app_menu(m->parent);
+        if (!m)
+            return;
+    }
+    if (popup) {
         unsigned i = 0;
-        while (i < parent->count && parent->item[i].sub != m->handle)
+        while (i < m->count && m->item[i].sub != popup)
             i++;
-        if (i == parent->count)
-            return 0;
-        call_window(WmInitMenuPopup, m->handle, i);
+        if (m->handle != bar || i == m->count)
+            return;
+        call_window(WmInitMenuPopup, popup, i);
     }
     AppItem *item = accelerator_item(bar, code, &m);
-    return window.hwnd == hwnd && item && !(item->state & MenuDim) && !window.disabled &&
-           !(window.style & MinimizedStyle);
+    if (window.hwnd == hwnd && item && !(item->state & MenuDim) && !window.disabled &&
+        !capture_window && !(window.style & MinimizedStyle))
+        call_window(WmCommand, 0x10000u | code, 0);
+    if (popup && window.hwnd == hwnd && app_menu(popup))
+        call_window(WmUninitMenuPopup, popup, 0);
 }
 static void invoke_accel(u64 hwnd, unsigned command) {
     u64 bar = window.control;
     AppMenu *owner;
     AppItem *item = accelerator_item(bar, command, &owner);
     if (item) {
-        if (window.disabled || capture_window || (window.style & MinimizedStyle) ||
-            !init_accel_menu(hwnd, bar, command))
-            return;
+        menu_accelerator(hwnd, bar, command);
+        return;
     } else if ((command & 0xf000) == 0xf000 && (window.style & SystemMenu)) {
         u64 system = menu_token(hwnd, 0);
         if (system && menu_find(&window_menu, command, 0)) {
@@ -103,8 +109,9 @@ static u64 accelerator_api(unsigned id, const u64 *a) {
     if (translate)
         return translate_key(a[0], t, a[2], id == ApiTranslateAcceleratorA);
     if (id == ApiDestroyAcceleratorTable) {
-        if (!--t->references)
-            memset(t, 0, sizeof *t);
+        if (--t->references)
+            return 0;
+        memset(t, 0, sizeof *t);
         return 1;
     }
     return copy_table(t, a[1], (int)a[2], id == ApiCopyAcceleratorTableA);

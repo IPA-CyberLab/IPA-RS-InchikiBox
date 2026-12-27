@@ -33,6 +33,22 @@ observe() {
         [[ $(stat -c%s "$raw") == $((count*4)) ]]
         fields=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         printf '%s %s record=[%s]\n' "$guest" "$suite" "$fields"
+        # Query returns a class atom or the low DWORD of a process-local
+        # HMENU. Keep the raw record above. Compare presence and range.
+        case $suite in
+            mrclass[0-3]|mrbase|mrload[3478]|mrload11)
+                local -a words
+                read -r -a words <<<"$fields"
+                if [[ $suite == mrclass* ]]; then
+                    (( words[0] >= 0xc000 && words[0] <= 0xffff ))
+                    words[0]=1
+                else
+                    (( words[42] > 0xffff && words[42] < 0xffffffff ))
+                    words[42]=1
+                fi
+                fields="${words[*]}"
+                ;;
+        esac
         expected=observed
         # LCID 0x1000 resolved to the current locale on the auxiliary OS.
         if [[ $suite == lcnames ]]; then expected=japanese; fi
@@ -46,9 +62,9 @@ observe() {
                 ;;
         esac
         case $suite in
-            nxfixed2|nxfixed3|nxfixed4|nxpanel2)
+            mbsub)
                 expected=expected
-                echo "Known difference $guest $suite: fixed frame side strip below the caption"
+                echo "Known difference $guest $suite: unopened menu hit codes"
                 ;;
             hdclose|hdtransfer|hdinvalid)
                 expected=expected
@@ -280,9 +296,18 @@ done
 for name in sybase sycaption syfixed sypopup sytool symenu symini symaxi syinitbase syinitfixed syinittool syinitmenu syinitmini syinitmaxi syshow00 syshow01 syshow30 syshow31 syshow70 syshow71 sylife0 sylife1 sychangeclose sydelclose syremoveclose sychangemove sydelmove sychangemin sydelmin sychangepos sydelpos sychangesep sydelsep syremovesep sychangeout sydelout sydefclose sydefmove sydefnone sydefpos sydefsep sydefout syinfo080 syinfo072 syinfo076 syinfo180 syinfo172 syinfo176; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
+for name in nybase nyleft nydown nywide nyhigh nyshort nytiny nyodd nylower nybare nytool nyedge nydialog nyraised; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in mrbase mrload1 mrload2 mrload3 mrload4 mrload5 mrload6 mrload7 mrload8 mrload9 mrload10 mrload11 mrsub0 mrsub7 mrsub9 mrdeep mrrepeat0 mrrepeat7 mrrepeat9 mrclass0 mrclass1 mrclass2 mrclass3 mrkeys0 mrkeys1 mrkeys2 mrkeys3 mrkeys4 mrkeys5 mrkeys6 mrkeys7 mrkeys8 mrkeys9 mrcount0 mrcount1 mrcount3 mrsendopen mrsendsave mrsendassigned mrsenddisabled mrsendicon mrsendheld mrsendchange mrsendlast mrsendnested mrsendprint mrsendrelease mrsendother mrsendmore mrsendletter mrsendletteralt mrsendlatin mrsendnull mrsendheldplain mrsendascii mrsendupper mrsenddup mrsendsys mrsendsysdown mrsendalt mrsendchar mrsendnamed mrsendmissing mrsendsmall; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in mbbase mbitem1 mbitem2 mbitem3 mbmode1 mbmode2 mbmode3 mbmode4 mbmode5 mbsub mbinfo0 mbinfo1 mbinfo2 mbinfo3 mbinfo4 mbinfosys mbinfoobj mbinfosize mbmove11 mbmove10 mbmove81 mbmove80; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
 # Exercise the new PE pairs while collecting the native reference records.
 # No Windows equivalence is inferred from these two interpreter runs.
-for name in nybase nyleft nydown nywide nyhigh nyshort nytiny nyodd nylower nybare nytool nyedge nydialog nyraised mrbase mrload1 mrload2 mrload3 mrload4 mrload5 mrload6 mrload7 mrload8 mrload9 mrload10 mrload11 mrsub0 mrsub7 mrsub9 mrdeep mrrepeat0 mrrepeat7 mrrepeat9 mrclass0 mrclass1 mrclass2 mrclass3 mrkeys0 mrkeys1 mrkeys2 mrkeys3 mrkeys4 mrkeys5 mrkeys6 mrkeys7 mrkeys8 mrkeys9 mrcount0 mrcount1 mrcount3 mrsendopen mrsendsave mrsendassigned mrsenddisabled mrsendicon mrsendheld mrsendchange mrsendlast mrsendnested mrsendprint mrsendrelease mrsendother mrsendmore mrsendletter mrsendletteralt mrsendlatin mrsendnull mrsendheldplain mrsendascii mrsendupper mrsenddup mrsendsys mrsendsysdown mrsendalt mrsendchar mrsendnamed mrsendmissing mrsendsmall mbbase mbitem1 mbitem2 mbitem3 mbmode1 mbmode2 mbmode3 mbmode4 mbmode5 mbsub mbinfo0 mbinfo1 mbinfo2 mbinfo3 mbinfo4 mbinfosys mbinfoobj mbinfosize mbmove11 mbmove10 mbmove81 mbmove80; do
+for name in mgbase mghits10 mghits01 mghits30 mghits40 mghits32 mghits42 mghits02 mgrect00 mgrect10 mgrect01 mgrect30 mgrect40 mgrect32 mgrect42 mgrect02 mgpopup0 mgpopup1 tkbase tkesc tkstop tkinit tkenter tkpick tksend tknest tkdeep tkgray tkquiet tksilent tkcancel tkkey tkalign tkmid; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"

@@ -43,6 +43,7 @@ condition=ok tools/ci-log 123 >"$tmp/good"
 [[ $(wc -l <"$tmp/good") == 4 ]]
 grep -q $'^reference (windows-11-arm)\t2\t2026-.*\taarch64$' "$tmp/good"
 for reason in missing duplicate unknown mixed failed empty unavailable wrong; do
-    if condition=$reason tools/ci-log 123 >"$tmp/output"; then exit 1; fi
+    if condition=$reason tools/ci-log 123 >"$tmp/output" 2>"$tmp/error"; then exit 1; fi
     test ! -s "$tmp/output"
+    test ! -s "$tmp/error"
 done
