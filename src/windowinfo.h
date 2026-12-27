@@ -1,5 +1,5 @@
 // Win64 WINDOWINFO and WINDOWPLACEMENT contain only 32- or 16-bit fields.
-// The desktop uses frameless windows and shares its origin with the work area.
+// Desktop and work area share an origin. A client may start inside its outer frame.
 enum { InfoBytes = 60, PlacementBytes = 44, SetMinimum = 1, RestoreMaximized = 2 };
 static u32 placement_state(u32 style) {
     return style & MinimizedStyle ? 2 : style & MaximizedStyle ? 3 : 1;
@@ -16,12 +16,11 @@ static int snapshot_popup(u64 hwnd, WindowSnapshot *out) {
     if (req.n != PopupInfoBytes || !unpack_placement(req.data, &out->saved))
         fail("invalid popup placement response", hwnd);
     out->box = popup_box(req.a, req.b);
-    // WS_POPUP | WS_CLIPSIBLINGS is the only supported top-level style.
-    out->style = 0x84000000u | (req.c & PopupVisible ? VisibleStyle : 0) |
-                 (req.c & PopupDisabled ? DisabledStyle : 0) |
-                 (req.c & PopupIconic ? MinimizedStyle : 0) |
-                 (req.c & PopupZoomed ? MaximizedStyle : 0);
-    out->extended = 0;
+    out->style =
+        (u32)decode(req.data + SavedBytes + 8, 4) | (req.c & PopupVisible ? VisibleStyle : 0) |
+        (req.c & PopupDisabled ? DisabledStyle : 0) | (req.c & PopupIconic ? MinimizedStyle : 0) |
+        (req.c & PopupZoomed ? MaximizedStyle : 0);
+    out->extended = decode(req.data + SavedBytes + 12, 4);
     out->stamp = decode(req.data + SavedBytes, 4);
     out->status = decode(req.data + SavedBytes + 4, 4);
     return 1;
@@ -36,6 +35,9 @@ static int read_window_info(const WindowSnapshot *w, u64 out) {
     PopupBox box = w->box;
     u8 *p = access_at(out, InfoBytes, W);
     write_box(out + 4, box);
+    FrameStyle frame = {w->style, w->extended};
+    if (!(w->style & (ChildStyle | MinimizedStyle)))
+        box = client_box(box, frame);
     if (w->style & MinimizedStyle)
         box.w = box.h = 0;
     write_box(out + 20, box);
@@ -45,7 +47,9 @@ static int read_window_info(const WindowSnapshot *w, u64 out) {
     u32 visible = w->style & VisibleStyle ? (w->style & ChildStyle ? 0x800u : 0x20000800u) : 0;
     encode(p + 40, 4, w->extended | visible | (w->saved.forced_hidden ? 0x20000000u : 0));
     encode(p + 44, 4, w->status);
-    encode(p + 48, 8, 0);
+    unsigned edge = w->style & ChildStyle ? 0 : frame_insets(frame).edge;
+    encode(p + 48, 4, edge);
+    encode(p + 52, 4, edge);
     encode(p + 56, 4, w->stamp);
     return 1;
 }
@@ -81,7 +85,7 @@ static int set_placement(GuestWindow *w, u64 addr) {
         return error(50);
     u32 x = decode(p + 28, 4), y = decode(p + 32, 4);
     PopupBox box = {(int)x, (int)y, decode(p + 36, 4) - x, decode(p + 40, 4) - y};
-    if (!valid_box(box))
+    if (!(w->parent ? valid_box(box) : valid_outer(box, guest_frame(w))))
         return error(87);
     if (busy_display(w))
         return error(170);
@@ -131,9 +135,9 @@ static u64 window_information(unsigned id, const u64 *a) {
     WindowSnapshot info;
     if (id == ApiGetWindowInfo || id == ApiGetWindowPlacement) {
         if (w) {
-            info = (WindowSnapshot){w->box,      w->saved,  current_style(w),
-                                    w->extended, w->active, creator_stamp(w)};
-            if (id == ApiGetWindowInfo)
+            info = (WindowSnapshot){window_extent(w), w->saved,  current_style(w),
+                                    w->extended,      w->active, creator_stamp(w)};
+            if (id == ApiGetWindowInfo && w->parent)
                 screen_box(w, &info.box);
         } else if (a[0] == DesktopHandle)
             return error(50);

@@ -162,7 +162,15 @@ static void initialize_window(GuestWindow *w, WindowClass *klass, const u64 *a, 
     w->disabled = !!(a[3] & DisabledStyle);
     w->extended = a[0];
     w->control = a[9];
-    w->style = w->parent ? (u32)a[3] & ~(DisabledStyle | VisibleStyle) : 0x84000000u;
+    w->outer = box;
+    if (w->parent) {
+        w->style = (u32)a[3] & ~(DisabledStyle | VisibleStyle);
+    } else {
+        FrameStyle frame = frame_style(a[3], a[0]);
+        w->style = frame.style;
+        w->extended = frame.extended;
+        w->box = client_box(box, frame);
+    }
 }
 static int show_child(GuestWindow *c, unsigned command) {
     if (command != 0 && command != 1 && command != 5 && command != 8)

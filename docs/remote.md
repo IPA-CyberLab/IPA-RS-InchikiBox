@@ -460,3 +460,25 @@ build/seat --workspace web "$dir" 8841
 各付箋は 4 行、1 行につき基本多言語面の文字を 11 文字まで入力できます。Enter と Tab で次の行、Shift + Tab で前の行に移動します。「保存」または Ctrl + S で、付箋ごとに一時ファイルを書き終えてから保存先を置き換えます。Ctrl + D で重要印、Ctrl + N で「重ねる」と「並べる」を切り替えます。重ねたまま Alt + PageDown で次の窓、Alt + PageUp で前の窓に移れます。変更の途中で切断してもセッションが生きていれば編集を続けられます。Esc で全付箋を閉じると未保存分を破棄します。中継の終了後に `wait "$relay"` を実行し、次回は同じ `dir` で `build/seat` から再開します。
 
 最大化すると「内容の確認」が右に現れます。行をクリックすると左の入力欄に移ります。Ctrl + N では最小化した付箋も戻して一緒に配置します。`tests/sticky-ui` は実際の中継と HTTP 接続で 19 種の画像を照合します。ブラウザーの DOM とクライアント OS のキー処理は別途確認が必要です。
+
+### 冬の予定表
+
+[自作の予定表](../tests/almanac/client.c) は 2026 年 12 月と 2027 年 1 月を並べます。各月は独立した Win64 プロセスです。日付をクリックするとその月の選択が変わり、もう一方に件数を送り、両方の下端で合計を更新します。選択はメモリ内だけに保持します。
+
+```bash
+tools/host
+(cd tests/almanac && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/calendar.ibs"
+build/seat --workspace --interactive \
+  --process-args 1 1 --process-args 2 2 \
+  serve "$dir" build/inchiki tests/almanac/{x86_64,aarch64}.exe \
+  fonts/IB16.ibf --state "$dir/calendar.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+このページの冒頭と同様、ループバック限定のビューアーを使います。タイトルをドラッグして窓を移動し、外周の 4 辺と四隅をドラッグしてサイズを変更できます。最小サイズはアプリ指定の 316×292 です。タイトル右側のボタンで最小化、最大化、復元、終了を行います。最小化した窓はビューアーで次の窓に切り替えて復元できます。ドラッグ中に切断すると直前の配置に戻ります。Esc か閉じるボタンで両方とも終了します。
+
+`tools/host && tools/unit && tests/almanac-ui` で起動順と担当月を別々に入れ替え、4 通りで画面を照合できます。`tests/almanac/frames.sha256` の 18 枚はこの実装の表示回帰用です。Windows の画素一致は別途比較が必要です。

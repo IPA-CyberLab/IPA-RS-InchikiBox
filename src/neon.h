@@ -332,6 +332,30 @@ static int neon(u32 op, unsigned d, unsigned n, unsigned m) {
     case 0x0ea01c00:
         lanes(vectors[d], vectors[n], vectors[m], 1, bytes, VectorOr);
         return 1;
+    case 0x2e601c00:   // BSL
+    case 0x2ea01c00:   // BIT
+    case 0x2ee01c00:   // BIF
+    case 0x0ee01c00: { // ORN
+        // D can be a source, a mask, or either explicit operand.
+        // Read all three lane values before replacing any of them.
+        for (unsigned i = 0; i < bytes; i += 8) {
+            u64 old = decode(vectors[d] + i, 8), x = decode(vectors[n] + i, 8),
+                y = decode(vectors[m] + i, 8);
+            u64 result;
+            if (!(op & (1u << 29)))
+                result = x | ~y;
+            else if (!(op & (1u << 23)))
+                result = (old & x) | (~old & y);
+            else if (op & (1u << 22))
+                result = (y & old) | (~y & x);
+            else
+                result = (y & x) | (~y & old);
+            encode(vectors[d] + i, 8, result);
+        }
+        if (!q)
+            encode(vectors[d] + 8, 8, 0);
+        return 1;
+    }
     case 0x2e201c00:
         lanes(vectors[d], vectors[n], vectors[m], 1, bytes, VectorXor);
         return 1;

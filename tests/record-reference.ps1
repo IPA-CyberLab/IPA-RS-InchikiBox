@@ -76,7 +76,10 @@ $wrProbes = @('wrbase','wrinactive','wractive','wrdeactivate','wrmin','wrminacti
 $wmProbes = @('wmarea','wmenum','wmclip','wmstop','wmpoint0','wmpoint1','wmpoint2','wmpoint3','wmbounds0','wmbounds1','wmbounds2','wmbounds3','wmview0','wmview1','wmview2','wmview3','wmbase','wmwrong','wmwide','wmansi','wmshort','wmother','wmzero','wmlarge','wmcross','wmnarrow')
 $dzProbes = @('dzbase','dzmetricplain','dzmetric0','dzmetric48','dzmetric72','dzmetric96','dzmetric110','dzmetric120','dzmetric144','dzmetric168','dzmetric192','dzmetric240','dzmetric288','dzmetric384','dzrect0dplain','dzrect0dlegacy','dzrect1dlegacy','dzrect2dlegacy','dzrect3dlegacy','dzrect0d0','dzrect1d0','dzrect2d0','dzrect3d0','dzrect0d96','dzrect1d96','dzrect2d96','dzrect3d96','dzrect0d120','dzrect1d120','dzrect2d120','dzrect3d120','dzrect0d144','dzrect1d144','dzrect2d144','dzrect3d144','dzrect0d192','dzrect1d192','dzrect2d192','dzrect3d192')
 $wyProbes = @('wybase','wyzero','wyzoom','wycycle','wyrepeat','wykeep','wyfrommin','wyfrommax','wylow','wyactive','wyhidden','wyskip','wyclose','wycancel')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes
+$ncProbes = @('ncbase','ncover','ncresizable','ncfixed','nctitle','ncborder','ncbox','nccontrol','ncvisible','ncpopup','ncbar','ncthick','nccaption','ncpopmenu','ncpopthick','ncdialog','ncnormaltool','ncedged','ncraised','ncsheet','ncstat','ncsmalltitle','ncmax','ncicon','ncstart','nchitmain','nchitmax','ncmsgmain1','ncmsgmain2','ncmsgmain3','nchittitle','ncmsgtitle1','ncmsgtitle2','ncmsgtitle3','nchitfixed','ncmsgfixed1','ncmsgfixed2','ncmsgfixed3','nchitraw','ncmsgraw1','ncmsgraw2','ncmsgraw3','nchittool','ncmsgtool1','ncmsgtool2','ncmsgtool3','ncmovemain','nctinymain','ncmovetitle','nctinytitle','ncmovepop','nctinypop')
+$dmProbes = @('dmbase','dmstep58','dmstep68','dmstep78','dmstep88','dmstep98','dmstep108','dmstep118','dmstep128','dmstep138','dmstep148','dmstep158','dmstep168','dmstep178','dmstep188','dmstep198','dmstep208','dmstep218','dmstep228','dmstep238','dmstep248','dmstep258','dmstep268','dmstep278','dmstep288','dmstep298','dmstep308','dmstep318','dmstep328','dmstep338','dmstep348','dmstep358','dmstep368','dmstep378','dmfirst0','dmfirst4','dmfirst28','dmfirst30','dmfirst31','dmfirst71','dmedge96','dmedge110','dmedge144')
+$syProbes = @('sybase','sycaption','syfixed','sypopup','sytool','symenu','symini','symaxi','syinitbase','syinitfixed','syinittool','syinitmenu','syinitmini','syinitmaxi','syshow00','syshow01','syshow30','syshow31','syshow70','syshow71','sylife0','sylife1','sychangeclose','sydelclose','syremoveclose','sychangemove','sydelmove','sychangemin','sydelmin','sychangepos','sydelpos','sychangesep','sydelsep','syremovesep','sychangeout','sydelout','sydefclose','sydefmove','sydefnone','sydefpos','sydefsep','sydefout','syinfo080','syinfo072','syinfo076','syinfo180','syinfo172','syinfo176')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -152,8 +155,9 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $dzProbes) { continue }
-                if ($Opt -in $wyProbes) { continue }
+                if ($Opt -in $ncProbes) { continue }
+                if ($Opt -in $dmProbes) { continue }
+                if ($Opt -in $syProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -169,7 +173,8 @@ function Invoke-RecordProbe {
                 # The Server desktop also allowed the test popup to enter
                 # the foreground. Preserve both complete observations.
                 if ($serverSystem -and $Opt -in @('lbspace','wqclose','wqhide','wqmaxlog','wqcloselog',
-                    'wractive','wrdeactivate','wrminactive','wropen','wrclose','wrcloseactive','wrhideclose','wrforceactive','wrrestore','wrmax','wrmaxmin','wrmaxinactive','wrmaxhide','wrrepeat','wrnormal','wrpshow','wrpmin','wrpicon','wrpmax','wrpback','wrpflag','wrphide','wrpzoom','wrpopen','wrmaxinfo','wrmaxcustom','wrmaxold')) {
+                    'wractive','wrdeactivate','wrminactive','wropen','wrclose','wrcloseactive','wrhideclose','wrforceactive','wrrestore','wrmax','wrmaxmin','wrmaxinactive','wrmaxhide','wrrepeat','wrnormal','wrpshow','wrpmin','wrpicon','wrpmax','wrpback','wrpflag','wrphide','wrpzoom','wrpopen','wrmaxinfo','wrmaxcustom','wrmaxold',
+                    'dzmetric48','dzmetric72','dzmetric110','wybase','wyzero','wyzoom','wycycle','wykeep','wyfrommin','wyfrommax','wylow','wyactive','wyhidden','wyskip')) {
                     $basis = 'server'
                 }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }

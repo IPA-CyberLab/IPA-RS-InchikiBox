@@ -1,0 +1,4 @@
+#include "../ncbase/api.h"
+void start(void) {
+    resize_frame(Caption, 0, 45, 30);
+}

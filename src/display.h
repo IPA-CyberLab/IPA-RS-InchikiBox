@@ -133,9 +133,9 @@ static u8 stroke_phase[Clients];
 // without removing them, granting input credit or moving keyboard focus.
 static u32 input_changes[Clients];
 static u32 input_class(u32 message) {
-    if (message == 0x200)
+    if (message == 0x200 || message == 0xa0)
         return QsMove;
-    if (message >= 0x201 && message <= 0x20e)
+    if ((message >= 0x201 && message <= 0x20e) || (message >= 0xa1 && message <= 0xa9))
         return QsButton;
     if (message == 0x1f || message == GainedForeground || message == ViewerCommand)
         return QsSend;
@@ -373,7 +373,12 @@ static void queue_input(const u8 *record, u32 time) {
         input_wait.index = key_head[slot] + key_count[slot] - 1;
         input_wait.delivered = 0;
         input_wait.press = e.message == 0x201 || e.message == 0x204;
-        input_wait.until = monotonic() + 100000000ul;
+        // A viewer action may first have to wait for WM_ACTIVATE in
+        // the newly selected process. Cap the wait at two seconds to
+        // keep an unresponsive app from blocking the desktop. No
+        // click grant is involved. Presses retain the short deadline.
+        int command = e.message == ViewerCommand || e.message == GainedForeground;
+        input_wait.until = monotonic() + (command ? 2000000000ul : 100000000ul);
     }
 }
 // A complete shortcut takes one queue slot and earns one interactive

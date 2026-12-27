@@ -41,6 +41,14 @@ static int window_pending(unsigned owner) {
     return (sent[owner].sender && !sent[owner].issued) || desk[owner].count ||
            desk[owner].deactivate || desk[owner].activate;
 }
+static int title_visible(unsigned owner) {
+    return workspace && owner < Clients && popup_shown[owner] && presented[owner] &&
+           has_caption(popup_styles[owner].style);
+}
+static int caption_switch(unsigned target) {
+    return keyboard_owner != target + 1 &&
+           (title_visible(keyboard_owner - 1) || title_visible(target));
+}
 // Each window procedure executes on its own thread. Notify the previous
 // queue without making the new foreground thread wait for it to pump.
 static void select_foreground(unsigned owner) {
@@ -87,11 +95,12 @@ static unsigned switch_workspace(unsigned action, u32 *hwnd) {
         if (!desk[i].id || popup_disabled[i] || (!parked && (!popup_shown[i] || !presented[i])))
             continue;
         *hwnd = desk[i].id;
+        int repaint = caption_switch(i) || popup_order[0] != i;
         select_foreground(i);
-        if (popup_order[0] != i) {
+        if (popup_order[0] != i)
             order_popup(i, 1);
+        if (repaint)
             send_workspace();
-        }
         return i;
     }
     return Clients;
@@ -128,6 +137,8 @@ static void retire_window(unsigned owner, int exiting) {
     if (SeparatePlanes)
         frames->stride[owner] = 0;
     popup_state[owner] = 0;
+    popup_styles[owner] = (FrameStyle){0};
+    titles[owner].count = 0;
     if (frames) {
         for (unsigned i = 0; i <= ChildLimit; i++) {
             PaintArea *p = &frames->views[owner][i];
@@ -159,7 +170,7 @@ static int label_equal(const u8 *a, unsigned n, const u8 *b, unsigned size) {
     }
     return 1;
 }
-static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after) {
+static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, FrameStyle frame) {
     if (n % 2 || m->a % 2 || m->a > n || m->a > WindowLabelBytes || n - m->a > WindowLabelBytes)
         return 87;
     unsigned title = n - m->a;
@@ -170,9 +181,10 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after) {
         if (window_serial >= 0x4000)
             return 8;
         PopupBox box = m->inherit ? popup_box(m->c, m->inherit) : default_box(owner);
-        if (!allowed_box(owner, box))
+        if (!accepts_outer(owner, box, frame))
             return 87;
         popup_boxes[owner] = box;
+        popup_styles[owner] = frame;
         w->id = 0x10001 + 4 * window_serial + owner;
         window_serial++;
         w->thread = guest_tid(guest_pid(owner), m->b);
@@ -281,24 +293,29 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     m->value = m->n = 0;
     *defer = 0;
     if (m->op == PublishWindow || m->op == SearchWindow) {
-        // The trailing DWORD holds the class atom and creator version.
+        // Class atom, creator version and immutable styles follow the labels.
+        FrameStyle frame = {0};
         u32 stamp = 0;
         if (m->op == PublishWindow) {
-            if (hwnd > 1 || n < 4 || n > sizeof(m->data))
+            if (hwnd > 1 || n < WindowClassBytes || n > sizeof(m->data))
                 return 87;
-            n -= 4;
+            n -= WindowClassBytes;
             stamp = decode(m->data + n, 4);
+            frame = (FrameStyle){decode(m->data + n + 4, 4), decode(m->data + n + 8, 4)};
+            if (!accepts_frame(frame))
+                return 87;
             if (!(u16)stamp || (stamp >> 16) > 0x500)
                 return 87;
         }
-        u32 status = window_labels(owner, m, n, hwnd);
+        u32 status = window_labels(owner, m, n, hwnd, frame);
         if (!status && m->op == PublishWindow) {
             desk[owner].class_stamp = stamp;
+            caption_text(owner, desk[owner].title, desk[owner].title_size);
             desk[owner].saved = initial_placement(popup_boxes[owner]);
             popup_disabled[owner] = hwnd;
             order_popup(owner, 1);
             if (SeparatePlanes)
-                new_surface(owner, popup_boxes[owner]);
+                new_surface(owner, popup_client(owner));
         }
         return status;
     }
@@ -352,9 +369,11 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             input_wait.press = 0;
         } else if (keyboard_owner && keyboard_owner != owner + 1)
             return 5;
+        int repaint = caption_switch(owner) || popup_order[0] != owner;
         select_foreground(owner);
-        if (popup_order[0] != owner) {
+        if (popup_order[0] != owner)
             order_popup(owner, 1);
+        if (repaint) {
             if (workspace && presented[owner]) {
                 // A click consumes the one-shot grant above. The worker
                 // cannot call SetCapture until this synchronous foreground
@@ -369,7 +388,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         m->value = 1;
         return 0;
     }
-    case PublishFocus:
+    case PublishFocus: {
+        unsigned before = keyboard_owner;
         if (owner != target)
             return 5;
         if (n || m->a > 3)
@@ -381,18 +401,24 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         w->focus = m->a;
         m->b = keyboard_owner == target + 1;
         m->value = 1;
+        if (before != keyboard_owner && title_visible(target))
+            send_workspace();
         return 0;
+    }
     case InspectPopup:
-        if (n || m->a > 1)
+        if (n || m->a > 2)
             return 87;
-        if (m->a) {
+        if (m->a == 1) {
             pack_placement(m->data, w->saved);
             encode(m->data + SavedBytes, 4, w->class_stamp);
             encode(m->data + SavedBytes + 4, 4, w->focus & 1);
+            encode(m->data + SavedBytes + 8, 4, popup_styles[target].style);
+            encode(m->data + SavedBytes + 12, 4, popup_styles[target].extended);
             m->n = PopupInfoBytes;
         }
-        m->a = pair16(popup_boxes[target].x, popup_boxes[target].y);
-        m->b = pair16(popup_boxes[target].w, popup_boxes[target].h);
+        PopupBox inspect = m->a == 2 ? popup_client(target) : popup_boxes[target];
+        m->a = pair16(inspect.x, inspect.y);
+        m->b = pair16(inspect.w, inspect.h);
         m->c = popup_state[target] | (popup_disabled[target] << 1);
         m->value = 1;
         return 0;
@@ -401,7 +427,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 5;
         SavedPlacement updated;
         if (n != SavedBytes || !unpack_placement(m->data, &updated) ||
-            !allowed_box(owner, updated.normal_box))
+            !accepts_outer(owner, updated.normal_box, popup_styles[owner]))
             return 87;
         if (!(popup_state[target] & (PopupIconic | PopupZoomed)))
             updated.normal_box = popup_boxes[owner];
@@ -416,13 +442,17 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         unsigned state = m->c & (PopupIconic | PopupZoomed);
         SavedPlacement updated = w->saved;
         if (n && (n != SavedBytes || !unpack_placement(m->data, &updated) ||
-                  !allowed_box(owner, updated.normal_box)))
+                  !accepts_outer(owner, updated.normal_box, popup_styles[owner])))
             return 87;
         if (m->c > 127 || state == (PopupIconic | PopupZoomed) ||
             (m->c & RaisePopup && m->c & LowerPopup) || (state && !SeparatePlanes) ||
-            (state == PopupIconic ? !is_parked(next) : !allowed_box(owner, next)))
+            (state == PopupIconic ? !is_parked(next)
+                                  : !accepts_outer(owner, next, popup_styles[owner])))
             return 87;
-        PopupBox prior = popup_boxes[target];
+        PopupBox outer = next;
+        PopupBox prior = popup_client(target);
+        if (state != PopupIconic)
+            next = client_box(outer, popup_styles[target]);
         if (prior.w != next.w || prior.h != next.h) {
             if (!frames || frames->views[target][0].painting || frames->open_views[target])
                 return 170;
@@ -441,9 +471,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         }
         int redraw = popup_shown[target] || (m->c & PopupVisible);
         if (!state)
-            updated.normal_box = next;
+            updated.normal_box = outer;
         w->saved = updated;
-        popup_boxes[target] = next;
+        popup_boxes[target] = outer;
         // An iconic window still has WS_VISIBLE but occupies no part
         // of the desktop. Never send physical input to its parked box.
         popup_state[target] = state | (m->c & PopupVisible);
@@ -495,6 +525,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 87;
         memcpy(w->title, m->data, n);
         w->title_size = n;
+        caption_text(owner, w->title, n);
+        if (title_visible(owner))
+            send_workspace();
         m->value = 1;
         return 0;
     case RetireWindow:

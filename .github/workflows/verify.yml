@@ -33,9 +33,9 @@ jobs:
         run: tools/check
   reference:
     if: github.event_name == 'push'
-    # At ddc76b6 the ARM comparison took 24 min 15 s. Allow for more
+    # At ae9b299 the ARM comparison took nearly 30 min. Allow for more
     # fixtures while retaining per-executable timeouts and firewall checks.
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:

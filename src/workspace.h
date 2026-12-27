@@ -12,16 +12,19 @@ static struct {
     u64 until;
     unsigned owner, index, delivered, press;
 } input_wait;
-static int defer_input(u64 *limit) {
+static int defer_input_at(u64 now, u64 *limit) {
     if (!input_wait.owner)
         return 0;
-    if (monotonic() >= input_wait.until) {
+    if (now >= input_wait.until) {
         input_wait.owner = 0;
         return 0;
     }
     if (input_wait.until < *limit)
         *limit = input_wait.until;
     return 1;
+}
+static int defer_input(u64 *limit) {
+    return input_wait.owner && defer_input_at(monotonic(), limit);
 }
 static void input_done(unsigned slot) {
     if (input_wait.owner == slot + 1 && input_wait.delivered)
@@ -99,6 +102,7 @@ static unsigned draw_order(unsigned *out) {
     }
     return count;
 }
+#include "titlebar.h"
 static void overlay(u8 *line, int row, unsigned owner) {
     PopupBox box = popup_boxes[owner];
     int x = box.x, y = box.y, r = x + (int)box.w, b = y + (int)box.h;
@@ -125,8 +129,20 @@ static void overlay(u8 *line, int row, unsigned owner) {
                 p[i] = (p[i] * light) >> 8;
         }
     }
-    if (row >= top && row < bottom)
-        memcpy(line + 3 * left, surface_at(frames->visible, owner, left - x, row - y),
+    if (row < top || row >= bottom)
+        return;
+    if (framed_style(popup_styles[owner]))
+        decorate(line, row, owner, left, right);
+    PopupBox client = popup_client(owner);
+    if ((unsigned)(row - client.y) >= client.h)
+        return;
+    int end = client.x + (int)client.w;
+    if (left < client.x)
+        left = client.x;
+    if (right > end)
+        right = end;
+    if (left < right)
+        memcpy(line + 3 * left, surface_at(frames->visible, owner, left - client.x, row - client.y),
                3 * (right - left));
 }
 static unsigned compose_rows(const u8 *dirty) {
@@ -156,7 +172,7 @@ static unsigned compose(void) {
 // content-only change can affect only the translated client scanlines.
 static unsigned publish_workspace(unsigned owner) {
     u8 dirty[MaxHeight] = {0};
-    PopupBox box = popup_boxes[owner];
+    PopupBox box = popup_client(owner);
     int initial = !presented[owner];
     unsigned bytes = surface_stride(owner);
     for (unsigned y = 0; y < MaxHeight; y++) {

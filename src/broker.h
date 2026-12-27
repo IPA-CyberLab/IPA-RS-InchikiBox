@@ -374,7 +374,11 @@ static void handle_request(unsigned i) {
     // A validated rectangle can only become smaller after clipping.
     if (m->op == StartClip && (m->a & 3) == TransientDC)
         cost += 1 + ((m->a >> 4 & 4095) * (m->a >> 16)) / 256;
-    if (workspace && (m->op == MovePopup || m->op == Present))
+    // An activation or caption change can also cause a complete
+    // composite, even if the application never presents new pixels.
+    if (workspace &&
+        (m->op == MovePopup || m->op == Present || m->op == PromotePopup || m->op == RetireWindow ||
+         ((m->op == RenameWindow || m->op == PublishFocus) && has_caption(popup_styles[i].style))))
         cost += 256;
     // The receive buffer size is not a payload. Debit the offsets and
     // actual data separately at dispatch, before sending them to the SYS.

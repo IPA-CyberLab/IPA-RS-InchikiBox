@@ -318,3 +318,16 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。[付箋](../tests/sticky) と [画面端の描画](../tests/edgeview) は自作 MIT で各 2 PE。KERNEL32、USER32、GDI32 の各 46・24 関数を確認した。[表示状態の追加観測](../tests/wrbase/api.h) は 35 組 70 PE、[モニター照会](../tests/wmarea/api.h) は 26 組 52 PE で、KERNEL32、USER32 の各 23・22 関数を確認した。全構成について両 ISA のインポートを自作 DEF と照合した。確認済み Ubuntu LLVM 18.1.3 と `tools/class-probe` の `-Oz -ffreestanding -nostdinc`、`/nodefaultlib` で 1 回ずつ生成し、ハッシュを保存した。既存の自作ヘッダーと C ソースのみで、追加のライブラリ、SDK、CRT、Windows 由来の部品は使用していない。配布範囲は開発・試験用。付箋の表示には既存の OFL フォントをホストから指定する。顧客向け配布物や OCI に新しい部品は含めない。
 
 2026-12-27。[窓の照会](../tests/viewpeer/client.c) は 2 PE・27 関数、[DPI と窓枠](../tests/dzbase/api.h) は 39 組 78 PE・19 関数、[システムコマンド](../tests/wybase/api.h) は 14 組 28 PE・21 関数。いずれも KERNEL32 と USER32 のみをインポートする。[拡大表示を加えた付箋](../tests/sticky/draw.h) は 2 PE・46 関数で GDI32 も使用。自作 MIT の C と DEF を前項と同じ Ubuntu LLVM 18.1.3 の構成で各 1 回生成。両 ISA の実際のインポート一覧と自作の宣言を照合し、同じ版の PE を両ホストに渡す。新しい外部ソース、ライブラリ、画像、生成テンプレートはない。開発と比較試験のみで OCI と顧客向けの配布対象外。
+
+### 枠付きの窓、予定表、メニューの照会
+
+2026-12-27。すべて独自の C、宣言、DEF と試験手順。プロジェクト本体と同じ MIT でソース及び試験用 PE を配布する。既確認の Ubuntu LLVM 18.1.3-1ubuntu1 のみで `tools/class-probe` を使い、`-Oz -ffreestanding -nostdinc`、`/nodefaultlib /timestamp:0` と自作のインポート定義で各 ISA につき一度生成した。各ディレクトリの SHA-256、llvm-readobj によるインポート一覧、両 ISA の差分と DEF の範囲を照合した。
+
+| 自作試験 | 組数 | PE 本数 | 宣言した DLL から実際に使う関数の種類 |
+|---|---:|---:|---|
+| [外枠](../tests/ncbase/api.h) | 52 | 104 | KERNEL32、USER32 の 22 |
+| [DPI の幅と丸め](../tests/dmbase/api.h) | 43 | 86 | KERNEL32、USER32 の 8 |
+| [メニュー構造](../tests/sybase/api.h) | 48 | 96 | KERNEL32、USER32 の 27 |
+| [冬の予定表](../tests/almanac/client.c) | 1 | 2 | KERNEL32、USER32、GDI32 の 34 |
+
+生成物には Windows の DLL 本体、SDK ヘッダー、CRT、メニュー文字列や画像など Windows から取り出した資源を含めない。メニュー試験の出力は自作窓に対する数値、論理値、エラーのみ。枠と記号は自作の描画コード、文字は既確認の IB16 と OFL 表示を利用する。試験用 PE は提供用のランタイム OCI に組み込まない。参照した仕様や命令記述のコードは転記していない。ランタイムの新規依存はない。

@@ -19,12 +19,6 @@ static PopupBox default_box(unsigned owner) {
 }
 static PopupBox popup_boxes[Clients];
 static unsigned popup_shown[Clients];
-static unsigned client_width(unsigned owner) {
-    return popup_boxes[owner].w ? popup_boxes[owner].w : Width;
-}
-static unsigned client_height(unsigned owner) {
-    return popup_boxes[owner].h ? popup_boxes[owner].h : Height;
-}
 static int allowed_box(unsigned owner, PopupBox box) {
     if (!valid_box(box))
         return 0;
@@ -46,7 +40,21 @@ enum {
     IconWidth = 160,
     IconHeight = 28
 };
+#include "borders.h"
 static unsigned popup_disabled[Clients], popup_state[Clients];
+static FrameStyle popup_styles[Clients];
+static PopupBox popup_client(unsigned owner) {
+    PopupBox box = popup_boxes[owner];
+    if (popup_state[owner] & PopupIconic)
+        return box; // parked surfaces are inaccessible to physical input
+    return client_box(box, popup_styles[owner]);
+}
+static unsigned client_width(unsigned owner) {
+    return popup_boxes[owner].w ? popup_client(owner).w : Width;
+}
+static unsigned client_height(unsigned owner) {
+    return popup_boxes[owner].h ? popup_client(owner).h : Height;
+}
 static int is_parked(PopupBox box) {
     return box.x == Parked && box.y == Parked && box.w == IconWidth && box.h == IconHeight;
 }
@@ -57,7 +65,7 @@ typedef struct {
     u32 min_x, min_y, max_x, max_y;
     int restore_maximized, forced_hidden;
 } SavedPlacement;
-enum { SavedBytes = 28, PopupInfoBytes = SavedBytes + 8 };
+enum { SavedBytes = 28, PopupInfoBytes = SavedBytes + 16, WindowClassBytes = 12 };
 static SavedPlacement initial_placement(PopupBox normal) {
     return (SavedPlacement){normal, ~0u, ~0u, ~0u, ~0u, 0, 0};
 }
@@ -73,7 +81,7 @@ static void pack_placement(u8 *p, SavedPlacement a) {
 static int unpack_placement(const u8 *p, SavedPlacement *out) {
     PopupBox box = popup_box(decode(p, 4), decode(p + 4, 4));
     u32 flags = decode(p + 24, 4);
-    if (!valid_box(box) || flags > 3)
+    if (!box.w || !box.h || flags > 3)
         return 0;
     *out = (SavedPlacement){
         box,       decode(p + 8, 4), decode(p + 12, 4), decode(p + 16, 4), decode(p + 20, 4),

@@ -72,6 +72,10 @@ build/seat --wide terminal "$dir"
 
 保存後は上の例と同じ手順で両方を終了します。再度使うときは `build/seat` から再開します。終了後に `build/inchiki --state "$dir/session.ibs" --args --remove tests/package/aarch64.exe` を実行すると、両ファイルの内容が一致したときだけアプリを削除し、文書を残します。
 
+### タイトルバーのある予定表を操作する
+
+[冬の予定表](docs/remote.md#冬の予定表) は 2 本の Win64 PE で 2 か月分の日付を選び、画面下に選択日数の合計を表示します。窓の移動、8 方向のサイズ変更、最大化、最小化、復元、ドラッグ中の切断を `tools/host && tools/unit && tests/almanac-ui` で検査できます。
+
 ### 4 つの窓で仕事を受け渡す
 
 [仕事の流れ](docs/remote.md#仕事の流れ) では「受付」「準備」「確認」「完了」を別プロセスで操作します。同じ x64 版と ARM64 版を各 2 回起動し、日本語のカードを移動します。変更内容はセッション専用の HKCU に保存されます。
@@ -124,7 +128,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52107920420 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52111161112 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 

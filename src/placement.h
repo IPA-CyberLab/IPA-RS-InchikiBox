@@ -1,4 +1,4 @@
-// Frameless top-level popups. Screen positions are signed, but arithmetic
+// Top-level windows. Screen positions are signed, but arithmetic
 // on POINT fields must wrap at 32 bits on both guest architectures.
 enum {
     WmMove = 3,
@@ -17,14 +17,14 @@ enum {
     NoClientSize = 0x800,
     NoClientMove = 0x1000
 };
-static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
+static int inspect_box(u64 hwnd, PopupBox *box, unsigned *visible, int client) {
     if (hwnd == DesktopHandle) {
         *box = (PopupBox){0, 0, ScreenWidth, ScreenHeight};
         *visible = PopupVisible;
         return 1;
     }
     if (hwnd && hwnd == window.hwnd) {
-        *box = window.box;
+        *box = client ? window.box : window.outer;
         *visible = window.shown | (window.disabled << 1) |
                    (window.style & MinimizedStyle ? PopupIconic : 0) |
                    (window.style & MaximizedStyle ? PopupZoomed : 0);
@@ -35,12 +35,15 @@ static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
         *visible = screen_box(child, box) | (child->disabled << 1);
         return 1;
     }
-    Message req = {.op = InspectPopup, .value = hwnd};
+    Message req = {.op = InspectPopup, .value = hwnd, .a = client ? 2 : 0};
     if (!rpc(&req))
         return 0;
     *box = popup_box(req.a, req.b);
     *visible = req.c;
     return 1;
+}
+static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
+    return inspect_box(hwnd, box, visible, 0);
 }
 static int publish_saved(void) {
     Message req = {.op = SavePlacement, .value = window.hwnd, .n = SavedBytes};
@@ -61,7 +64,8 @@ static int commit_box(PopupBox box, int shown, unsigned order) {
         return 0;
     if (!(window.style & (MaximizedStyle | MinimizedStyle)))
         window.saved.normal_box = box;
-    window.box = box;
+    window.outer = box;
+    window.box = drawable_box(&window, box);
     window.shown = shown;
     return 1;
 }
@@ -80,8 +84,10 @@ static void notify_box(unsigned order, int restoring) {
             focus_change(0);
         else if (restoring && active && !window.focused)
             focus_change(1);
-    } else if ((!shown || parked) && window.active && (window.front || (shown && parked)))
+    } else if ((!shown || parked) && window.active && window.front)
         activate_popup(0);
+    // A background thread can retain its own active window through
+    // minimization even though the client area loses keyboard focus.
     else if ((!shown || parked) && window.focused)
         focus_change(0);
 }
@@ -102,8 +108,8 @@ static void write_box(u64 addr, PopupBox box) {
 static u64 map_points(u64 source, u64 dest, u64 addr, u32 count, int boolean) {
     unsigned shown;
     PopupBox from = {0}, to = {0};
-    if ((source && !inspect_popup(source, &from, &shown)) ||
-        (dest && !inspect_popup(dest, &to, &shown)))
+    if ((source && !inspect_box(source, &from, &shown, 1)) ||
+        (dest && !inspect_box(dest, &to, &shown, 1)))
         return 0;
     if (!addr || !count || count > 4096)
         return error(87);
@@ -118,7 +124,7 @@ static u64 map_points(u64 source, u64 dest, u64 addr, u32 count, int boolean) {
 static u64 popup_query(unsigned id, const u64 *a) {
     PopupBox box;
     unsigned shown;
-    if (!inspect_popup(a[0], &box, &shown))
+    if (!inspect_box(a[0], &box, &shown, id == ApiGetClientRect))
         return 0;
     switch (id) {
     case ApiGetClientRect:
@@ -238,7 +244,7 @@ static void write_position(u64 hwnd, u64 addr, u64 after, PopupBox box, unsigned
 }
 static int adjust_position(GuestWindow *w, u64 after, PopupBox desired, u32 flags) {
     u64 hwnd = w->hwnd;
-    PopupBox old = w->box;
+    PopupBox old = window_extent(w);
     const u32 supported =
         NoSize | NoMove | NoOrder | NoDraw | NoActivate | NoOwnerOrder | NoChanging;
     if ((flags & ~supported) || (!(flags & NoOrder) && after > 1 && !w->parent))
@@ -266,7 +272,7 @@ static int adjust_position(GuestWindow *w, u64 after, PopupBox desired, u32 flag
         desired.x = old.x;
         desired.y = old.y;
     }
-    if (!valid_box(desired))
+    if (!(w->parent ? valid_box(desired) : valid_outer(desired, guest_frame(w))))
         return error(87);
     if (old.w == desired.w && old.h == desired.h)
         flags |= NoSize | NoClientSize;
@@ -285,9 +291,9 @@ static int adjust_position(GuestWindow *w, u64 after, PopupBox desired, u32 flag
     if (!(flags & NoSize)) {
         write_box(calc, desired);
         write_box(calc + 16, old);
-        write_box(calc + 32, old);
+        write_box(calc + 32, w->box);
         save(calc + 48, 8, pos);
-        if (call_target(w, WmNcCalc, 1, calc) || !is_client_box(calc, desired))
+        if (call_target(w, WmNcCalc, 1, calc) || !is_client_box(calc, drawable_box(w, desired)))
             return error(50);
         if (w->hwnd != hwnd)
             return error(1400);

@@ -1,4 +1,4 @@
-// One popup per process, one UI thread. The predefined controls are
+// One top-level window per process, one UI thread. The predefined controls are
 // dispatched here, every application callback executes guest code.
 enum {
     WmCreate = 1,
@@ -12,6 +12,12 @@ enum {
     WmErase = 20,
     WmShow = 24,
     WmSystemCommand = 0x112,
+    WmEnterSizeMove = 0x231,
+    WmExitSizeMove = 0x232,
+    WmMoving = 0x216,
+    WmSizing = 0x214,
+    SystemSize = 0xf000,
+    SystemMove = 0xf010,
     SystemMinimize = 0xf020,
     SystemMaximize = 0xf030,
     SystemClose = 0xf060,
@@ -134,6 +140,7 @@ static int clear_pointer(int notify) {
 static int release_pointer(void) {
     return clear_pointer(1);
 }
+#include "frameinput.h"
 #include "msgwait.h"
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
@@ -203,7 +210,8 @@ static u64 get_message(const u64 *a, int peek) {
             }
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
-                GuestWindow *recipient = target_input(message, request.b);
+                int outside = 0;
+                GuestWindow *recipient = target_input(message, request.b, &outside);
                 if (!recipient || !recipient->hwnd)
                     continue;
                 int system = window.active && !window.focused &&
@@ -219,6 +227,11 @@ static u64 get_message(const u64 *a, int peek) {
                     lp = 0;
                 if (system)
                     message = message == WmKeyDown ? WmSysKeyDown : WmSysKeyUp;
+                if (outside) {
+                    wp = outside;
+                    lp = request.b;
+                    message = 0xa0 + (message - 0x200); // WM_NCMOUSEMOVE and NC button messages
+                }
                 if (!enqueue_message(running, recipient->hwnd, message, wp, lp, request.c,
                                      input_class(message)))
                     fail("input queue full", q->count);
@@ -320,6 +333,7 @@ static u64 window_api(unsigned id, const u64 *a);
 #include "controls.h"
 static void clear_popup(void) {
     capture_window = 0;
+    tracking.hwnd = 0;
     clipboard_window_gone();
     cancel_messages(window.hwnd);
     window.ime_refs = 0;
@@ -336,13 +350,14 @@ static u64 create_window(const u64 *a) {
         return create_child(a, klass);
     if (klass->kind)
         return error(50);
-    if (window.hwnd || a[8] || a[9] || (u32)a[0] || ((u32)a[3] & ~0x0c000000u) != 0x80000000)
+    FrameStyle style = frame_style(a[3], a[0]);
+    if (window.hwnd || a[8] || a[9] || !accepts_frame(style))
         fail("unsupported popup geometry or style", a[3]);
     unsigned slot = process_slot();
     PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
     if (desktop && !workspace && !box.x && !box.y)
         box.x = default_box(slot).x;
-    if (!allowed_box(slot, box))
+    if (!accepts_outer(slot, box, style))
         return error(87);
     initialize_window(&window, klass, a, box);
     window.hwnd = publish_window(a[2]);
@@ -364,7 +379,7 @@ static u64 create_window(const u64 *a) {
     } else if (window.hwnd == handle) {
         u64 rect = p - 16;
         write_box(rect, box);
-        if (call_window(WmNcCalc, 0, rect) || !is_client_box(rect, box))
+        if (call_window(WmNcCalc, 0, rect) || !is_client_box(rect, window.box))
             fail("unsupported initial nonclient area", handle);
     }
     if (window.hwnd == handle) {
@@ -377,6 +392,8 @@ static u64 create_window(const u64 *a) {
         call_window(WmSize, 0, pair16(window.box.w, window.box.h));
     if (window.hwnd == handle)
         call_window(WmMove, 0, pair16(window.box.x, window.box.y));
+    if (window.hwnd == handle && (a[3] & VisibleStyle))
+        request_show(ShowCurrent);
     return window.hwnd == handle ? handle : 0;
 }
 static u64 window_api(unsigned id, const u64 *a) {
@@ -429,10 +446,18 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetDpiForWindow: {
         PopupBox box;
         unsigned flags;
-        return inspect_popup(a[0], &box, &flags) ? LogicalDpi : 0;
+        if (!inspect_popup(a[0], &box, &flags))
+            return error(87);
+        return LogicalDpi;
     }
     case ApiGetSystemMetrics:
-        return system_metric((int)a[0]);
+        return system_metric((int)a[0], LogicalDpi);
+    case ApiGetSystemMetricsForDpi:
+        return system_metric((int)a[0], (u32)a[1]);
+    case ApiAdjustWindowRect:
+    case ApiAdjustWindowRectEx:
+    case ApiAdjustWindowRectExForDpi:
+        return adjust_window_rect(id, a);
     case ApiGetWindowInfo:
     case ApiGetWindowPlacement:
     case ApiSetWindowPlacement:
@@ -646,7 +671,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(1400);
         if (previous != disabled) {
             window.disabled = disabled;
-            if (!submit_box(window.box, window.shown, 0)) {
+            if (!submit_box(window.outer, window.shown, 0)) {
                 window.disabled = previous;
                 return 0;
             }
@@ -665,10 +690,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmMouseActivate:
             return 1; // MA_ACTIVATE: activate and deliver the button message.
         case WmNcHitTest:
-            // This virtual desktop supports only client rectangles. A point
-            // outside is HTNOWHERE, including negative screen coordinates.
-            return (u32)((short)a[3] - window.box.x) < window.box.w &&
-                   (u32)((short)(a[3] >> 16) - window.box.y) < window.box.h;
+            return frame_hit(guest_frame(&window), window.outer, !!(window.style & MaximizedStyle),
+                             (short)a[3], (short)(a[3] >> 16));
         case WmActivate:
             if ((u16)a[2] && !(a[2] >> 16) && !window.disabled)
                 focus_change(1);
@@ -678,8 +701,18 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmKillFocus:
         case WmSetFocus:
             return 0;
+        case 0xa0:
+        case 0xa2:
+        case 0xa4:
+        case 0xa5:
+            return 0;
+        case 0xa1:
+            return frame_press(a[2], a[3]);
         case WmSystemCommand:
             switch ((u32)a[2] & 0xfff0) {
+            case SystemMove:
+            case SystemSize:
+                return track_command(a[2], a[3]);
             case SystemMinimize:
                 request_show(Minimize);
                 break;
@@ -691,6 +724,8 @@ static u64 window_api(unsigned id, const u64 *a) {
                 break;
             case SystemClose:
                 call_window(WmClose, 0, 0);
+                if (window.hwnd != a[0])
+                    return error(1400);
                 break;
             default:
                 return error(50);
@@ -698,8 +733,19 @@ static u64 window_api(unsigned id, const u64 *a) {
             return 0;
         case WmChanged:
             return position_changed(&window, a[3]);
+        case WmNcCalc: {
+            if (!a[3])
+                return error(87);
+            u32 x = load(a[3], 4), y = load(a[3] + 4, 4);
+            PopupBox proposed = {(int)x, (int)y, load(a[3] + 8, 4) - x, load(a[3] + 12, 4) - y};
+            write_box(a[3], drawable_box(&window, proposed));
+            return 0;
+        }
+        case WmEnterSizeMove:
+        case WmExitSizeMove:
+        case WmMoving:
+        case WmSizing:
         case WmParentNotice:
-        case WmNcCalc:
         case WmChanging:
         case WmMinMaxInfo:
         case WmCommand:
@@ -731,15 +777,23 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmErase:
             return 0; // only classes without a background brush are accepted
         case 0x1f:    // WM_CANCELMODE
+            if (tracking.hwnd)
+                return finish_tracking(1, 0);
             if (capture_window)
                 release_pointer();
             return 0;
         case 0x200:
-        case 0x201:
         case 0x202:
+            if (tracking.hwnd)
+                return track_pointer(a[1], a[3]);
+            return 0;
+        case 0x215:
+            if (tracking.hwnd)
+                return finish_tracking(1, 0);
+            return 0;
+        case 0x201:
         case 0x204:
         case 0x205:
-        case 0x215:
             return 0;
         case 0x2e: // WM_VKEYTOITEM
         case 0x2f: // WM_CHARTOITEM

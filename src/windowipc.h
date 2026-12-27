@@ -1,5 +1,7 @@
 // Marshal UTF-16 code units explicitly. Pointers in COPYDATASTRUCT refer
 // exclusively to the caller's address space and never cross the pipe.
+_Static_assert(2 * WindowLabelBytes + WindowClassBytes <= sizeof(((Message *)0)->data),
+               "both UTF-16 labels and the immutable window description must fit");
 static unsigned put_label(u8 *out, const u16 *s) {
     unsigned n = 0;
     while (n < WindowLabelBytes && s[n / 2]) {
@@ -15,13 +17,15 @@ static u64 publish_window(u64 title) {
     Message m = {.op = PublishWindow,
                  .value = window.disabled,
                  .b = running,
-                 .c = pair16(window.box.x, window.box.y),
-                 .inherit = pair16(window.box.w, window.box.h)};
+                 .c = pair16(window.outer.x, window.outer.y),
+                 .inherit = pair16(window.outer.w, window.outer.h)};
     wide_name(window.title, title);
     m.a = put_label(m.data, window.klass->name);
     m.n = m.a + put_label(m.data + m.a, window.title);
     encode(m.data + m.n, 4, creator_stamp(&window));
-    m.n += 4;
+    encode(m.data + m.n + 4, 4, window.style);
+    encode(m.data + m.n + 8, 4, window.extended);
+    m.n += WindowClassBytes;
     return rpc(&m);
 }
 static void forget_window(void) {

@@ -159,15 +159,15 @@ static int bring_forward(u64 hwnd, int click) {
 }
 // Defer hit activation until WM_MOUSEACTIVATE has decided both activation
 // and whether the initiating button press should be put in the queue.
-static int mouse_activate(GuestWindow *w, u32 message, u32 point) {
+static int mouse_activate(GuestWindow *w, u32 message, u32 point, int known_hit) {
     u64 target = w->hwnd;
     u64 h = window.hwnd;
     if (window.active && window.front)
         return 1;
-    int hit = call_target(w, WmNcHitTest, 0, point);
+    int hit = known_hit ? known_hit : (int)call_target(w, WmNcHitTest, 0, point);
     if (window.hwnd != h || w->hwnd != target)
         return 0;
-    if (hit != 1)
+    if (hit != HitClient && !known_hit)
         fail("unsupported non-client hit", hit);
     u32 decision = call_target(w, WmMouseActivate, h, pair16(hit, message));
     if (window.hwnd != h || w->hwnd != target)
@@ -194,7 +194,7 @@ static int notify_press(GuestWindow *target, u32 button, u32 point) {
     return 1;
 }
 static GuestWindow *combo_target(u32 message, u32 point);
-static GuestWindow *target_input(u32 message, u32 point) {
+static GuestWindow *target_input(u32 message, u32 point, int *outside) {
     int click = message == 0x201 || message == 0x204;
     if (message == 0x1f) {
         if (capture_window)
@@ -211,13 +211,24 @@ static GuestWindow *target_input(u32 message, u32 point) {
         return menu;
     if (!window.hwnd)
         return 0;
+    int hit = 0;
     GuestWindow *target = deepest_client(point & 65535, point >> 16);
+    if (target == &window && framed_style(guest_frame(&window))) {
+        u64 owner = window.hwnd;
+        hit = call_window(WmNcHitTest, 0, point);
+        if (owner != window.hwnd || hit == HitNowhere)
+            return 0;
+        if (hit < HitClient || hit > HitClose)
+            fail("unsupported frame hit", hit);
+        if (hit != HitClient)
+            *outside = hit;
+    }
     u64 hwnd = target->hwnd;
     if (!click)
         return target;
     if (target->parent && !notify_press(target, message, point))
         return 0;
-    if (workspace && !mouse_activate(target, message, point))
+    if (workspace && !mouse_activate(target, message, point, hit))
         return 0;
     if (target->hwnd != hwnd || !input_enabled(target))
         return 0;

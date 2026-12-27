@@ -21,8 +21,11 @@ static u64 request(unsigned caller, Message m, unsigned expected) {
     return m.value;
 }
 static void create(unsigned i) {
-    Message m = {
-        .op = PublishWindow, .a = 2, .b = i, .n = 8, .data = {'X', 0, 'a' + i, 0, 1, 0xc0, 0, 5}};
+    Message m = {.op = PublishWindow,
+                 .a = 2,
+                 .b = i,
+                 .n = 16,
+                 .data = {'X', 0, 'a' + i, 0, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
     ids[i] = request(i, m, 0);
     CHECK(ids[i] && desk_owner(ids[i]) == i);
     CHECK(request((i + 1) % Clients, (Message){.op = IdentifyWindow, .value = ids[i]}, 0) ==
@@ -174,6 +177,7 @@ static void switching(void) {
     step_window(SwitchNext, 2);
 }
 static void viewer_command(unsigned action, unsigned slot) {
+    u64 start = monotonic();
     queue_input((u8[]){SwitchRecord, action, 0, 0}, 48);
     if (slot == Clients) {
         CHECK(!input_wait.owner);
@@ -183,12 +187,20 @@ static void viewer_command(unsigned action, unsigned slot) {
     }
     CHECK(input_wait.owner == slot + 1 && !input_wait.press && !input_wait.delivered);
     CHECK(key_count[slot] == 1 && (input_types(slot) & QsSend));
+    // Reproduce a slow WM_ACTIVATE while four minimizations arrive in
+    // one batch. A second action must not be routed to the same popup.
+    u64 limit = ~0ul;
+    CHECK(defer_input_at(start + 170000000ul, &limit) && limit == input_wait.until);
+    CHECK(limit <= monotonic() + 2000000000ul && !input_wait.press);
+    CHECK(!request(slot, (Message){.op = PromotePopup, .a = 1, .value = ids[slot]}, 5));
     int fresh;
     InputEvent e = take_input(slot, &fresh);
     CHECK(e.message == ViewerCommand && e.wp == ids[slot] && e.position == action && fresh);
     CHECK(input_wait.delivered && !input_wait.press);
     CHECK(!request(slot, (Message){.op = PromotePopup, .a = 1, .value = ids[slot]}, 5));
+    CHECK(defer_input_at(start + 170000000ul, &limit));
     input_done(slot);
+    CHECK(!defer_input_at(start + 170000000ul, &limit));
 }
 static void minimize_all(void) {
     Message m = {.op = MovePopup,
@@ -219,6 +231,10 @@ static void minimize_all(void) {
             CHECK(keyboard_owner == i && desk[i - 1].activate && !desk[i - 1].deactivate);
     }
     CHECK(!keyboard_owner && foreground() == Clients);
+    u64 limit = ~0ul;
+    input_wait.owner = 1;
+    input_wait.until = 49;
+    CHECK(!defer_input_at(49, &limit) && !input_wait.owner);
     viewer_command(RequestMinimize, Clients);
     viewer_command(RequestMaximize, Clients);
     // Exclude hidden and disabled windows, even if still iconic.
@@ -332,6 +348,65 @@ static void spans(void) {
         CHECK(decode(surface_at(frames->visible, other, 0, 0), 3) == saved);
     }
 }
+// A broker must verify dimensions, styles, title and owner even if a
+// worker skips every check in USER. Use an empty caption (no font needed).
+static void framed(void) {
+    FrameStyle style = frame_style(StandardWindow, 0);
+    Message open = {.op = PublishWindow,
+                    .a = 2,
+                    .n = WindowClassBytes + 2,
+                    .data = {'Q', 0, 1, 0xc0, 0, 5},
+                    .c = pair16(120, 25),
+                    .inherit = pair16(320, 275)};
+    CHECK(!request(0, open, 87));
+    encode(open.data + 6, 4, style.style | 0x40000000); // WS_CHILD is local
+    CHECK(!request(0, open, 87));
+    encode(open.data + 6, 4, style.style);
+    encode(open.data + 10, 4, 0x80000); // unsupported layered style
+    CHECK(!request(0, open, 87));
+    encode(open.data + 10, 4, style.extended);
+    Message malformed = open;
+    malformed.n -= 8;
+    CHECK(!request(0, malformed, 87));
+    malformed = open;
+    malformed.inherit = pair16(320, 39);
+    CHECK(!request(0, malformed, 87));
+    malformed.inherit = pair16(1041, 400);
+    CHECK(!request(0, malformed, 87));
+    ids[0] = request(0, open, 0);
+    CHECK(ids[0]);
+    CHECK(!request(1, (Message){.op = RenameWindow, .value = ids[0]}, 5));
+    CHECK(!request(0, (Message){.op = RenameWindow, .value = ids[0], .n = 1}, 87));
+    Message pos = placement(0, 120, 25, PopupVisible);
+    pos.b = open.inherit;
+    CHECK(request(0, pos, 0));
+    PopupBox r = popup_client(0);
+    CHECK(r.x == 128 && r.y == 56 && r.w == 304 && r.h == 236);
+    solid_rect(0, &frames->views[0][0], 0, 0, 1024, 384, color(3));
+    publish_workspace(0);
+    CHECK(pixel(128, 56) == color(3) && pixel(431, 291) == color(3));
+    CHECK(pixel(127, 56) != color(3) && pixel(128, 55) != color(3) && pixel(432, 56) != color(3));
+    CHECK(hit(120, 25) == ids[0] && hit(125, 27) == ids[0] && hit(119, 25) == DesktopHandle);
+    unsigned inactive = pixel(157, 40);
+    CHECK(request(0, (Message){.op = PromotePopup, .value = ids[0]}, 0));
+    CHECK(pixel(157, 40) != inactive && pixel(128, 56) == color(3));
+    // No forged extent may reach adjacent storage.
+    pos.b = pair16(1041, 400);
+    CHECK(!request(0, pos, 87));
+    pos.b = pair16(1040, 424);
+    CHECK(!request(0, pos, 87));
+    pos.b = pair16(16, 200);
+    CHECK(!request(0, pos, 87));
+    pos.b = pair16(1040, 400);
+    pos.a = pair16(-8, -8);
+    pos.c |= PopupZoomed;
+    CHECK(request(0, pos, 0));
+    r = popup_client(0);
+    CHECK(!r.x && r.y == 23 && r.w == 1024 && r.h == 361);
+    CHECK(pixel(0, 23) == color(3) && pixel(0, 22) != color(3) && !pixel(1023, 383));
+    retire_window(0, 1);
+    CHECK(!keyboard_owner && !presented[0] && !titles[0].count && !popup_styles[0].style);
+}
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
@@ -347,5 +422,6 @@ void boot(void) {
     check_order("");
     CHECK(!keyboard_owner && !capture_owner && foreground() == Clients);
     CHECK(hit(0, 0) == DesktopHandle && hit(1023, 383) == DesktopHandle);
+    framed();
     quit(0);
 }

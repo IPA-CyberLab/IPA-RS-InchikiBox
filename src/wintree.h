@@ -21,7 +21,7 @@ typedef struct {
     WindowClass *klass;
     unsigned extra_bytes;
     u8 extra[WindowExtraLimit];
-    PopupBox box;
+    PopupBox box, outer;
     SavedPlacement saved;
     int minimized_active;
     int moving, disabled;
@@ -37,6 +37,15 @@ typedef struct {
     u64 update;
 } GuestWindow;
 static GuestWindow window, children[ChildLimit];
+static FrameStyle guest_frame(const GuestWindow *w) {
+    return (FrameStyle){w->style & ~(MinimizedStyle | MaximizedStyle), w->extended};
+}
+static PopupBox window_extent(const GuestWindow *w) {
+    return w->parent ? w->box : w->outer;
+}
+static PopupBox drawable_box(const GuestWindow *w, PopupBox outer) {
+    return w->parent || (w->style & MinimizedStyle) ? outer : client_box(outer, guest_frame(w));
+}
 // Each list of siblings is the same-parent subsequence of child_order.
 // Reuse storage, but never a handle. A delayed callback can only identify
 // the instance from which it originated.

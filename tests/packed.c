@@ -36,6 +36,47 @@ static void amd(u64 value, unsigned len) {
     arm = 0;
     instruction(value, len);
 }
+static void bit_selection(void) {
+    // 14000114c in nchitmain/aarch64.exe: BSL v1.8b,v2.8b,v3.8b.
+    encode(vectors[1], 8, 0x00000000fffffffful);
+    encode(vectors[1] + 8, 8, ~0ul);
+    encode(vectors[2], 8, 0x1020304050607080ul);
+    encode(vectors[3], 8, 0x0123456789abcdeful);
+    a64(0x2e631c41);
+    CHECK(decode(vectors[1], 8) == 0x0123456750607080ul && !decode(vectors[1] + 8, 8));
+    const u32 enc[] = {0x2e601c00, 0x2ea01c00, 0x2ee01c00, 0x0ee01c00};
+    // Check each bit independently, including every equality between
+    // the three register numbers. Distinct bytes rule out lane mixing.
+    for (unsigned q = 0; q < 2; q++)
+        for (unsigned op = 0; op < 4; op++)
+            for (unsigned n = 1; n <= 2; n++)
+                for (unsigned m = 1; m <= 3; m++)
+                    for (unsigned seed = 0; seed < 256; seed++) {
+                        u8 before[4][16] = {0};
+                        for (unsigned k = 1; k <= 3; k++)
+                            for (unsigned i = 0; i < 16; i++)
+                                vectors[k][i] = before[k][i] =
+                                    (seed * (2 * k + 1)) ^ (i * 29 + k * 83);
+                        set_arm_nzcv(seed << 28);
+                        fpu.fpsr = 0x8000001;
+                        a64(enc[op] | (q << 30) | (m << 16) | (n << 5) | 1);
+                        CHECK(arm_nzcv() == (seed << 28) && fpu.fpsr == 0x8000001);
+                        for (unsigned i = 0; i < 16; i++) {
+                            unsigned wanted = 0;
+                            if (q || i < 8)
+                                for (unsigned b = 1; b <= 128; b *= 2) {
+                                    unsigned a = before[1][i] & b, x = before[n][i] & b,
+                                             y = before[m][i] & b;
+                                    wanted |= op == 0   ? (a ? x : y)
+                                              : op == 1 ? (y ? x : a)
+                                              : op == 2 ? (y ? a : x)
+                                                        : (x || !y ? b : 0);
+                                }
+                            CHECK(vectors[1][i] == wanted && vectors[2][i] == before[2][i] &&
+                                  vectors[3][i] == before[3][i]);
+                        }
+                    }
+}
 static void narrow_and_table(void) {
     // 1400012f4: packuswb %xmm4,%xmm6. Both inputs are signed words.
     static const int input[] = {-32768, -1, 0, 1, 254, 255, 256, 32767};
@@ -348,6 +389,7 @@ void boot(long *args) {
         denied(*(char *)args[2]);
     minima(0);
     minima(1);
+    bit_selection();
     narrow_and_table();
     products();
     shifts();

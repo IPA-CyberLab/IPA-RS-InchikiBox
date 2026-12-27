@@ -17,8 +17,11 @@ static u32 deliver(unsigned caller, Message *m) {
     return desk_request(caller, m, 123000000, &deferred);
 }
 static u64 announce(unsigned i) {
-    Message m = {
-        .op = PublishWindow, .a = 2, .b = 1, .n = 8, .data = {'A', 0, 0xe5, 0x65, 1, 0xc0, 0, 5}};
+    Message m = {.op = PublishWindow,
+                 .a = 2,
+                 .b = 1,
+                 .n = 16,
+                 .data = {'A', 0, 0xe5, 0x65, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
     CHECK(!deliver(i, &m) && !deferred && m.value);
     return m.value;
 }
@@ -57,7 +60,7 @@ static void saved_positions(u64 target) {
     m = read;
     CHECK(!deliver(1, &m) && unpack_placement(m.data, &p) && p.max_x == 9 && p.max_y == 14);
     m = read;
-    m.a = 2;
+    m.a = 3;
     CHECK(deliver(1, &m) == 87);
 }
 static void test_geometry(u64 sender, u64 receiver) {
@@ -288,12 +291,17 @@ void boot(void) {
     CHECK(deliver(0, &m) == 87);
     m = (Message){.op = PublishWindow, .a = 128, .n = 128};
     CHECK(deliver(0, &m) == 87);
-    m = (Message){.op = PublishWindow, .a = 2, .n = 6, .data = {'A', 0, 1, 0xc0, 1, 5}};
-    CHECK(deliver(0, &m) == 87);
-    m = (Message){.op = PublishWindow, .a = 2, .n = 6, .data = {'A', 0, 0, 0, 0, 5}};
+    m = (Message){
+        .op = PublishWindow, .a = 2, .n = 14, .data = {'A', 0, 1, 0xc0, 1, 5, 0, 0, 0, 0x84}};
     CHECK(deliver(0, &m) == 87);
     m = (Message){
-        .op = PublishWindow, .a = 2, .n = 6, .b = ThreadLimit, .data = {'A', 0, 1, 0xc0, 0, 5}};
+        .op = PublishWindow, .a = 2, .n = 14, .data = {'A', 0, 0, 0, 0, 5, 0, 0, 0, 0x84}};
+    CHECK(deliver(0, &m) == 87);
+    m = (Message){.op = PublishWindow,
+                  .a = 2,
+                  .n = 14,
+                  .b = ThreadLimit,
+                  .data = {'A', 0, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
     CHECK(deliver(0, &m) == 87);
     u64 sender = announce(0), receiver = announce(1);
     CHECK(sender != receiver);

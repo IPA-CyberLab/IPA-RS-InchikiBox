@@ -1,4 +1,4 @@
-// State transitions for unowned, frameless popups on a single display.
+// State transitions for unowned top-level windows on a single display.
 // The client and the broker both validate the new dimensions. The guest
 // cannot use a writable WINDOWPOS to select a different window or surface.
 enum {
@@ -34,29 +34,40 @@ static int show_position(u64 hwnd, u64 pos, PopupBox box, unsigned flags) {
         return error(50);
     return 1;
 }
-static int maximum_rect(u64 hwnd, u64 p, PopupBox *result) {
+static int size_limits(u64 hwnd, u64 p) {
     // Win64 MINMAXINFO is a sequence of five signed POINT structures.
     u8 *data = access_at(p, 40, W);
     memset(data, 0, 40);
     encode(data, 4, IconWidth);
     encode(data + 4, 4, IconHeight);
-    encode(data + 8, 4, SurfaceWidth);
-    encode(data + 12, 4, ScreenHeight);
+    FrameStyle frame = guest_frame(&window);
+    int regular = !(frame.style & StylePopup);
+    int outer = regular ? frame_insets(frame).edge : 0;
+    encode(data + 8, 4, regular ? WorkWidth + 2 * outer : SurfaceWidth);
+    encode(data + 12, 4, regular ? WorkHeight + 2 * outer : ScreenHeight);
+    encode(data + 16, 4, -outer);
+    encode(data + 20, 4, -outer);
     if (window.saved.max_x != ~0u || window.saved.max_y != ~0u) {
         encode(data + 16, 4, window.saved.max_x);
         encode(data + 20, 4, window.saved.max_y);
     }
     // A frameless popup has different tracking limits from a captioned window.
-    encode(data + 24, 4, 2);
-    encode(data + 28, 4, 2);
+    encode(data + 24, 4, regular ? 136 : 2);
+    encode(data + 28, 4, regular ? 39 : 2);
     encode(data + 32, 4, SurfaceWidth + TrackMargin);
     encode(data + 36, 4, ScreenHeight + TrackMargin);
     call_window(WmMinMaxInfo, 0, p);
     if (window.hwnd != hwnd)
         return error(1400);
+    return 1;
+}
+static int maximum_rect(u64 hwnd, u64 p, PopupBox *result) {
+    if (!size_limits(hwnd, p))
+        return 0;
+    FrameStyle frame = guest_frame(&window);
     *result =
         (PopupBox){(int)load(p + 16, 4), (int)load(p + 20, 4), load(p + 8, 4), load(p + 12, 4)};
-    if (!valid_box(*result))
+    if (!valid_outer(*result, frame))
         return error(87);
     return 1;
 }
@@ -88,7 +99,7 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int 
     int minimized = state == MinimizedStyle;
     int inactive = cmd == Minimize || cmd == ShowMinNoActive || cmd == ShowNoActivate;
     int activation = !inactive && !window.active;
-    PopupBox before = window.box;
+    PopupBox before = window.outer;
     PopupBox normal = prior ? window.saved.normal_box : before;
     PopupBox next = normal;
     if (minimized)
@@ -110,9 +121,9 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int 
     u64 calc = pos - 56;
     write_box(calc, next);
     write_box(calc + 16, before);
-    write_box(calc + 32, before);
+    write_box(calc + 32, window.box);
     save(calc + 48, 8, pos);
-    if (call_window(WmNcCalc, 1, calc) || !is_client_box(calc, next)) {
+    if (call_window(WmNcCalc, 1, calc) || !is_client_box(calc, drawable_box(&window, next))) {
         error(50);
         goto rejected;
     }
@@ -177,7 +188,7 @@ static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
     call_window(WmShow, shown, 0);
     if (window.hwnd != hwnd)
         return error(1400);
-    PopupBox box = window.box;
+    PopupBox box = window.outer;
     unsigned flags = NoMove | NoSize | (shown ? ShowFlag : HideFlag);
     if (inactive)
         flags |= NoActivate | NoOrder;
