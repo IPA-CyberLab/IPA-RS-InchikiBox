@@ -244,6 +244,12 @@ done
 for name in rwbase rwsmall rwbig rwsteps rwrandom rwset rwswap rwpeer rwshift rwappend rwsecond rwoffset rwjump rwlength rwhold rwshrink rwvacate rwlong rwkeep rwnext rwequal rwthin rwmiddle rwlast; do
     observe "$name" 96 --volume-kib 128
 done
+for name in wpbase wpinfo wpchild wpdetail wpdescend wpdeep wphidden wpdisabled wpinvalid wpbadinfo wpbounds wpsizes wpodd wpmore wpparent wprelative wpset wprestore wpshow wpvisible wpflags wpminpos wpignored wpwrong; do
+    observe "$name" 96
+done
+for name in wqbase wqnormal wqinactive wqmini wqsmall wqminactive wqminno wqminhidden wqrepeat wqrestore wqclose wqopen wqopenagain wqhide wqforce wqdefault wqmax wqmaxmini wqmaxhide wqshowlog wqhidlog wqminlog wqrestlog wqresizelog wqmaxlog wqiconlog wqopenlog wqcloselog; do
+    observe "$name" 96 --monitor 1024x768
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

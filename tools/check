@@ -110,6 +110,8 @@ timeout 90 tests/folio-ui tray
 timeout 90 tests/folio-ui tray-installed
 timeout 140 tests/kanban-ui
 timeout 165 tests/kanban-ui installed
+timeout 150 tests/sticky-ui
+timeout 80 tests/monitor
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
 timeout 90 tests/sustain

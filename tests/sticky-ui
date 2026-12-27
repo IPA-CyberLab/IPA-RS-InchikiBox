@@ -1,0 +1,46 @@
+#!/bin/bash
+# All four processes occupy the same coordinates during part of the
+# exercise. Verify their displayed state and the independent files.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+[[ $# == 0 ]]
+program=tests/sticky
+(cd "$program"; sha256sum -c SHA256SUMS)
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+mode=sticky
+host=$dir
+layout=--workspace
+mkdir -p build/folio-check
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <"$program/frames.sha256"
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/sticky/exercise.sh
+for order in forward reverse; do
+    other=forward
+    if [[ $order == forward ]]; then other=reverse; fi
+    volume=$dir/$order
+    build/inchiki --create-state "$volume"
+    open_notes "$order"
+    expect_frame empty
+    compose_notes
+    stop
+    build/dirunit Sticky "$volume"
+    open_notes "$other"
+    expect_frame restored
+    edit_notes
+    stop
+    build/dirunit StickyNext "$volume"
+    open_notes "$order"
+    expect_frame restart
+    stop
+    build/dirunit StickyNext "$volume"
+    echo "sticky $order: overlap, foreground edit, reconnect, unstack, four files, discard and reopen passed"
+done

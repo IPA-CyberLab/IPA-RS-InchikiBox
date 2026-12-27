@@ -104,6 +104,17 @@ static void retire_window(unsigned owner, int exiting) {
         if (redraw)
             send_workspace();
     }
+    if (SeparatePlanes)
+        frames->stride[owner] = 0;
+    popup_state[owner] = 0;
+    if (frames) {
+        for (unsigned i = 0; i <= ChildLimit; i++) {
+            PaintArea *p = &frames->views[owner][i];
+            replace_region(&p->update, 0);
+            if (!p->painting)
+                replace_region(&p->clip, 0);
+        }
+    }
     popup_boxes[owner] = (PopupBox){0};
     memset(desk + owner, 0, sizeof *desk);
 }
@@ -255,12 +266,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         if (!status && m->op == PublishWindow) {
             popup_disabled[owner] = hwnd;
             order_popup(owner, 1);
-            if (workspace) {
-                for (unsigned y = 0; y < Height; y++) {
-                    memset(surface_at(frames->painted, owner, 0, y), 0, 3 * Width);
-                    memset(surface_at(frames->visible, owner, 0, y), 0, 3 * Width);
-                }
-            }
+            if (SeparatePlanes)
+                new_surface(owner, popup_boxes[owner]);
         }
         return status;
     }
@@ -282,9 +289,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         if (n)
             return 87;
         unsigned hit = hit_popup((int)m->a, (int)m->b);
-        m->value = hit < Clients                           ? desk[hit].id
-                   : m->a < Tiles * Width && m->b < Height ? DesktopHandle
-                                                           : 0;
+        m->value = hit < Clients                                                   ? desk[hit].id
+                   : m->a < (unsigned)ScreenWidth && m->b < (unsigned)ScreenHeight ? DesktopHandle
+                                                                                   : 0;
         return 0;
     }
     if (m->op == AnswerWindow) {
@@ -349,32 +356,41 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 87;
         m->a = pair16(popup_boxes[target].x, popup_boxes[target].y);
         m->b = pair16(popup_boxes[target].w, popup_boxes[target].h);
-        m->c = popup_shown[target] | (popup_disabled[target] << 1);
+        m->c = popup_state[target] | (popup_disabled[target] << 1);
         m->value = 1;
         return 0;
     case MovePopup: {
         if (owner != target)
             return 5;
         PopupBox next = popup_box(m->a, m->b);
-        if (n || m->c > 31 || (m->c & RaisePopup && m->c & LowerPopup) || !allowed_box(owner, next))
+        unsigned state = m->c & (PopupIconic | PopupZoomed);
+        if (n || m->c > 127 || state == (PopupIconic | PopupZoomed) ||
+            (m->c & RaisePopup && m->c & LowerPopup) || (state && !SeparatePlanes) ||
+            (state == PopupIconic ? !is_parked(next) : !allowed_box(owner, next)))
             return 87;
         PopupBox prior = popup_boxes[target];
         if (prior.w != next.w || prior.h != next.h) {
             if (!frames || frames->views[target][0].painting || frames->open_views[target])
                 return 170;
+            if (SeparatePlanes)
+                repack_surface(owner, prior, next);
             // Never reveal pixels left over from a former, larger extent.
             for (unsigned y = 0; y < next.h; y++) {
                 unsigned start = y < prior.h ? prior.w : 0;
                 if (start >= next.w)
                     continue;
                 memset(surface_at(frames->painted, owner, start, y), 0, 3 * (next.w - start));
-                memset(surface_at(frames->visible, owner, start, y), 0, 3 * (next.w - start));
+                if (!headless)
+                    memset(surface_at(frames->visible, owner, start, y), 0, 3 * (next.w - start));
             }
-            memset(&frames->views[target][0].update, 0, region_bytes());
+            replace_region(&frames->views[target][0].update, 0);
         }
         int redraw = popup_shown[target] || (m->c & PopupVisible);
         popup_boxes[target] = next;
-        popup_shown[target] = m->c & PopupVisible;
+        // An iconic window still has WS_VISIBLE but occupies no part
+        // of the desktop. Never send physical input to its parked box.
+        popup_state[target] = state | (m->c & PopupVisible);
+        popup_shown[target] = (m->c & PopupVisible) && state != PopupIconic;
         popup_disabled[target] = !!(m->c & PopupDisabled);
         if (m->c & RaisePopup)
             order_popup(target, 1);

@@ -6,6 +6,8 @@ enum {
     ChildSpan = 0x04000000,
     ChildStyle = 0x40000000,
     VisibleStyle = 0x10000000,
+    MinimizedStyle = 0x20000000,
+    MaximizedStyle = 0x01000000,
     DisabledStyle = 0x08000000,
     SkipParentNotice = 4,
     TabStyle = 0x10000,
@@ -19,7 +21,8 @@ typedef struct {
     WindowClass *klass;
     unsigned extra_bytes;
     u8 extra[WindowExtraLimit];
-    PopupBox box;
+    PopupBox box, normal_box;
+    int restore_maximized, minimized_active, forced_hidden;
     u32 min_x, min_y, max_x, max_y;
     int moving, disabled;
     unsigned button_state;
@@ -240,7 +243,7 @@ static int client_clip(GuestWindow *w, ClientRect *region, int monitor) {
         if (!w)
             fail("missing clip ancestor", 0);
     }
-    return !monitor || intersect_client(region, -x, -y, Tiles * Width - x, Height - y);
+    return !monitor || intersect_client(region, -x, -y, ScreenWidth - x, ScreenHeight - y);
 }
 static int busy_display(GuestWindow *w) {
     if (w->dc.id)

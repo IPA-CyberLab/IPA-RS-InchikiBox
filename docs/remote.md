@@ -435,3 +435,24 @@ build/seat --workspace web "$dir" 8841
 `--workspace` の「次の窓」「前の窓」または Alt + PageDown・PageUp で、完全に重なった窓にも移れます。順序は起動順です。拡大していた場合は全体表示に戻ります。文字の変換中、ドラッグ中、キーの自動反復時はキーボードから切り替えません。固定区画ではこの操作を使えません。
 
 新しく 1 MiB の保存先を作る例は `build/inchiki --volume-kib 1024 --create-state "$dir/work.ibs"` です。以後も同じ容量を `build/inchiki --volume-kib 1024 --state ...`、`build/seat --workspace --volume-kib 1024 --interactive --installed ... serve ...` のように指定してください。閲覧側の `web` には不要です。既定は 64 KiB です。既存の保存先に違う設定を与えても容量は変わりません。
+
+### 机の付箋
+
+[付箋アプリ](../tests/sticky/client.c) を起動順に x64、ARM64、x64、ARM64 で開く例です。手元の試験用で、操作方法と閲覧側の資格情報の扱いは上記と同じです。
+
+```bash
+tools/host
+(cd tests/sticky && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/notes.ibs"
+build/seat --workspace --interactive \
+  --extra-window tests/sticky/x86_64.exe --extra-window tests/sticky/aarch64.exe \
+  --process-args 1 1 --process-args 2 2 --process-args 3 3 --process-args 4 4 \
+  serve "$dir" build/inchiki tests/sticky/{x86_64,aarch64}.exe \
+  fonts/IB16.ibf --state "$dir/notes.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+各付箋は 4 行、1 行につき基本多言語面の文字を 11 文字まで入力できます。Enter と Tab で次の行、Shift + Tab で前の行に移動します。「保存」または Ctrl + S で、付箋ごとに一時ファイルを書き終えてから保存先を置き換えます。Ctrl + D で重要印、Ctrl + N で「重ねる」と「並べる」を切り替えます。重ねたまま Alt + PageDown で次の窓、Alt + PageUp で前の窓に移れます。変更の途中で切断してもセッションが生きていれば編集を続けられます。Esc で全付箋を閉じると未保存分を破棄します。中継の終了後に `wait "$relay"` を実行し、次回は同じ `dir` で `build/seat` から再開します。

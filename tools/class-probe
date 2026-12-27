@@ -67,6 +67,10 @@ for suite in "$@"; do
         wpbase|wpinfo|wpchild|wpdetail|wpdescend|wpdeep|wphidden|wpdisabled|wpinvalid|wpbadinfo|wpbounds|wpsizes|wpodd|wpmore|wpparent|wprelative|wpset|wprestore|wpshow|wpvisible|wpflags|wpminpos|wpignored|wpwrong) defs=wpbase; dlls=(kernel32 user32) ;;
         capvol) defs=capvol; dlls=(kernel32 ntdll) ;;
         wqbase|wqnormal|wqinactive|wqmini|wqsmall|wqminactive|wqminno|wqminhidden|wqrepeat|wqrestore|wqclose|wqopen|wqopenagain|wqhide|wqforce|wqdefault|wqmax|wqmaxmini|wqmaxhide|wqshowlog|wqhidlog|wqminlog|wqrestlog|wqresizelog|wqmaxlog|wqiconlog|wqopenlog|wqcloselog) defs=wqbase; dlls=(kernel32 user32) ;;
+        sticky) defs=sticky; dlls=(kernel32 user32 gdi32) ;;
+        wrbase|wrinactive|wractive|wrdeactivate|wrmin|wrminactive|wricon|wropen|wrclose|wrcloseactive|wrhide|wrhideclose|wrforce|wrforceactive|wrrestore|wrmax|wrmaxmin|wrmaxinactive|wrmaxhide|wrrepeat|wrnormal|wrpshow|wrpmin|wrpicon|wrpmax|wrpback|wrpflag|wrphide|wrpzoom|wrpopen|wrpchild|wrmaxinfo|wrmaxcustom|wrmaxold|wrmetric) defs=wrbase; dlls=(kernel32 user32) ;;
+        wmarea|wmenum|wmclip|wmstop|wmpoint0|wmpoint1|wmpoint2|wmpoint3|wmbounds0|wmbounds1|wmbounds2|wmbounds3|wmview0|wmview1|wmview2|wmview3|wmbase|wmwrong|wmwide|wmansi|wmshort|wmother|wmzero|wmlarge|wmcross|wmnarrow) defs=wmarea; dlls=(kernel32 user32) ;;
+        edgeview) defs=edgeview; dlls=(kernel32 user32 gdi32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

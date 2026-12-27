@@ -3,6 +3,7 @@
 enum {
     WmMove = 3,
     WmSize = 5,
+    WmMinMaxInfo = 36,
     WmChanging = 0x46,
     WmChanged = 0x47,
     WmNcCalc = 0x83,
@@ -18,7 +19,7 @@ enum {
 };
 static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
     if (hwnd == DesktopHandle) {
-        *box = (PopupBox){0, 0, Tiles * Width, Height};
+        *box = (PopupBox){0, 0, ScreenWidth, ScreenHeight};
         *visible = PopupVisible;
         return 1;
     }
@@ -44,16 +45,19 @@ static int submit_box(PopupBox box, int shown, unsigned order) {
                    .value = window.hwnd,
                    .a = pair16(box.x, box.y),
                    .b = pair16(box.w, box.h),
-                   .c = shown | (window.disabled << 1) | order};
+                   .c = shown | (window.disabled << 1) | order |
+                        ((window.style & MinimizedStyle) ? PopupIconic : 0) |
+                        ((window.style & MaximizedStyle) ? PopupZoomed : 0)};
     if (!rpc(&req))
         return 0;
     window.box = box;
     window.shown = shown;
-    if (!shown && window.active && window.front)
+    int parked = !!(window.style & MinimizedStyle);
+    if ((!shown || parked) && window.active && (window.front || parked))
         activate_popup(0);
-    else if (!shown && window.focused)
+    else if ((!shown || parked) && window.focused)
         focus_change(0);
-    else if (shown && (order & ActivatePopup) && !window.disabled)
+    else if (shown && !parked && (order & ActivatePopup) && !window.disabled)
         activate_popup(1);
     return 1;
 }
@@ -181,7 +185,11 @@ static u64 position_changed(GuestWindow *w, u64 p) {
     if (!(flags & NoClientMove))
         call_target(w, WmMove, 0, pair16(box.x, box.y));
     if (w->hwnd == hwnd && !(flags & NoClientSize))
-        call_target(w, WmSize, 0, pair16(box.w, box.h));
+        call_target(w, WmSize,
+                    w->style & MinimizedStyle   ? 1
+                    : w->style & MaximizedStyle ? 2
+                                                : 0,
+                    w->style & MinimizedStyle ? 0 : pair16(box.w, box.h));
     return 0;
 }
 static void write_position(u64 hwnd, u64 addr, u64 after, PopupBox box, unsigned flags) {
@@ -293,44 +301,4 @@ static int move_window(GuestWindow *w, unsigned id, const u64 *a) {
         deliver_paints(w);
     return ok;
 }
-// WM_SHOWWINDOW observes the previous visibility. Repeating SW_SHOWNA
-// still sends WM_SHOWWINDOW and WM_WINDOWPOSCHANGING, but no change event.
-static int show_popup(u32 command) {
-    if (command != 0 && command != 5 && command != 1 && command != 8)
-        fail("ShowWindow command", command);
-    int old = window.shown, shown = !!command;
-    if (!shown && !old)
-        return old;
-    if (window.owner != running)
-        return error(5);
-    if (window.moving)
-        return error(170);
-    window.moving = 1;
-    u64 hwnd = window.hwnd;
-    call_window(WmShow, shown, 0);
-    if (hwnd == window.hwnd) {
-        PopupBox box = window.box;
-        unsigned flags = NoMove | NoSize | (shown ? 0x40u : 0x80u);
-        if (!shown || command == 8)
-            flags |= NoActivate | NoOrder;
-        u64 pos = (reg[arm ? 31 : 4] - 40) & ~7ul;
-        write_position(window.hwnd, pos, 0, box, flags);
-        call_window(WmChanging, 0, pos);
-        if (load(pos, 8) != hwnd || load(pos + 32, 4) != flags)
-            fail("unsupported change during ShowWindow", hwnd);
-        if (window.hwnd == hwnd && old != shown) {
-            if (!submit_box(box, shown, shown && command != 8 ? RaisePopup | ActivatePopup : 0)) {
-                window.moving = 0;
-                return 0;
-            }
-            if (shown)
-                expose_window(&window);
-            write_position(window.hwnd, pos, 0, box, flags | NoClientSize | NoClientMove);
-            call_window(WmChanged, 0, pos);
-            if (shown && window.hwnd == hwnd)
-                erase_now(&window);
-        }
-    }
-    window.moving = 0;
-    return old;
-}
+#include "show.h"

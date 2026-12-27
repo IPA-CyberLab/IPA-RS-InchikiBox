@@ -29,7 +29,7 @@ static void denied(Message m) {
     CHECK(!layers[0].view && !frames->views[0][m.view].painting);
 }
 static unsigned pixel(u8 *base, unsigned owner, unsigned x, unsigned y) {
-    return decode(pixel_at(base, owner * Width + x, y), 3);
+    return decode(surface_at(base, owner, x, y), 3);
 }
 static void display(unsigned owner) {
     Message m = {.op = Present};
@@ -98,16 +98,16 @@ static void exercise(void) {
     CHECK(pixel(frames->visible, 1, 57, 37) == two);
     CHECK(pixel(frames->painted, 0, 10, 6) == 0x505a64);
     if (workspace)
-        CHECK(pixel(workspace_pixels, 0, 10, 6) == one);
+        CHECK(decode(pixel_at(workspace_pixels, 10, 6), 3) == one);
     display(0);
     CHECK(pixel(frames->visible, 0, 10, 6) == 0x505a64 && pixel(frames->visible, 0, 57, 37) == bg);
     if (workspace)
-        CHECK(pixel(workspace_pixels, 0, 10, 6) == 0x505a64);
+        CHECK(decode(pixel_at(workspace_pixels, 10, 6), 3) == 0x505a64);
     CHECK(pixel(frames->visible, 1, 10, 6) == two);
     display(1);
     CHECK(pixel(frames->visible, 1, 10, 6) == bg);
     // An unpainted second surface cannot read back old content.
-    CHECK(decode(layers[0].pixels + 3 * (6 * MaxWidth + 10), 3) == one);
+    CHECK(decode(layers[0].pixels + 3 * (6 * OverlayStride + 10), 3) == one);
     Message m = begin(-1, 0, 12, 7);
     m.value = pack_region(1, 0, 12, 7);
     draw(0, &m);

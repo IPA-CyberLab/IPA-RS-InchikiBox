@@ -1,4 +1,18 @@
 # Shared workspace, viewer and input lifecycle for the local UI tests.
+# A process's role and seat in the broker deliberately change independently.
+# Each placement uses the same two PEs twice. Keep their actual ISA visible.
+layout_quartet() {
+    if [[ $1 == forward ]]; then
+        left=x86_64
+        right=aarch64
+        options=(--process-args 1 1 --process-args 2 2 --process-args 3 3 --process-args 4 4)
+    else
+        left=aarch64
+        right=x86_64
+        options=(--process-args 1 4 --process-args 2 3 --process-args 3 2 --process-args 4 1)
+    fi
+    options+=(--extra-window "$program/$left.exe" --extra-window "$program/$right.exe")
+}
 start() {
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
     build/seat "$layout" --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \

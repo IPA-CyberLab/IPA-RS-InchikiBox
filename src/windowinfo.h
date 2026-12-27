@@ -1,43 +1,45 @@
 // Win64 WINDOWINFO and WINDOWPLACEMENT contain only 32- or 16-bit fields.
 // The desktop uses frameless windows and shares its origin with the work area.
-enum {
-    InfoBytes = 60,
-    PlacementBytes = 44,
-    MinimizedStyle = 0x20000000,
-    MaximizedStyle = 0x01000000,
-    SetMinimum = 1,
-    RestoreMaximized = 2
-};
+enum { InfoBytes = 60, PlacementBytes = 44, SetMinimum = 1, RestoreMaximized = 2 };
 static u32 placement_state(u32 style) {
     return style & MinimizedStyle ? 2 : style & MaximizedStyle ? 3 : 1;
 }
 static int read_window_info(GuestWindow *w, u64 out) {
-    if (!out || load(out, 4) != InfoBytes)
+    if (!out)
         return error(87);
+    // Both reference sizes and malformed sizes have fixed-size output.
+    // The caller's cbSize remains untouched, even when it is wrong.
+    if (load(out, 4) != InfoBytes)
+        last_error = 87;
     PopupBox box;
     screen_box(w, &box);
     u8 *p = access_at(out, InfoBytes, W);
     write_box(out + 4, box);
     write_box(out + 20, box);
     encode(p + 36, 4, current_style(w));
-    encode(p + 40, 4, w->extended);
+    // GetWindowInfo exposes extra bits for a shown window, including
+    // a shown child of a hidden parent. Keep the creation flags separate.
+    u32 visible = w->shown ? (w->parent ? 0x800u : 0x20000800u) : 0;
+    encode(p + 40, 4, w->extended | visible | (w->forced_hidden ? 0x20000000u : 0));
     encode(p + 44, 4, w->active && w->front);
     encode(p + 48, 8, 0);
     encode(p + 56, 2, w->klass->atom);
-    encode(p + 58, 2, exe.subsystem_version);
+    // Win64 PE images tested with a 6.0 subsystem report creator 5.0.
+    encode(p + 58, 2, exe.subsystem_version > 0x500 ? 0x500 : exe.subsystem_version);
     return 1;
 }
 static int read_placement(GuestWindow *w, u64 out) {
-    if (!out || load(out, 4) != PlacementBytes)
+    if (!out)
         return error(87);
     u8 *p = access_at(out, PlacementBytes, W);
-    encode(p + 4, 4, 0);
+    encode(p, 4, PlacementBytes);
+    encode(p + 4, 4, w->restore_maximized ? RestoreMaximized : 0);
     encode(p + 8, 4, placement_state(current_style(w)));
     encode(p + 12, 4, w->min_x);
     encode(p + 16, 4, w->min_y);
     encode(p + 20, 4, w->max_x);
     encode(p + 24, 4, w->max_y);
-    write_box(out + 28, w->box);
+    write_box(out + 28, w->style & (MinimizedStyle | MaximizedStyle) ? w->normal_box : w->box);
     return 1;
 }
 static int set_placement(GuestWindow *w, u64 addr) {
@@ -45,6 +47,8 @@ static int set_placement(GuestWindow *w, u64 addr) {
         return error(87);
     if (w->owner != running)
         return error(5);
+    if (w->style & StateStyles)
+        return error(50);
     if (w->moving || w->destroying || active_destruction)
         return error(170);
     // Copy first. The window procedure can change the caller's input
@@ -66,16 +70,15 @@ static int set_placement(GuestWindow *w, u64 addr) {
     w->moving = 0;
     if (!ok)
         return 0;
-    if (flags & SetMinimum) {
-        w->min_x = decode(p + 12, 4);
-        w->min_y = decode(p + 16, 4);
-    }
+    w->min_x = decode(p + 12, 4);
+    w->min_y = decode(p + 16, 4);
     w->max_x = decode(p + 20, 4);
     w->max_y = decode(p + 24, 4);
     if (w->parent)
         show_child(w, show);
-    else
+    else {
         show_popup(show);
+    }
     if (w->hwnd != hwnd)
         return error(1400);
     return w->shown == !!show;
@@ -87,6 +90,8 @@ static u64 window_information(unsigned id, const u64 *a) {
         unsigned flags;
         if (!inspect_popup(a[0], &box, &flags))
             return 0;
+        if (id == ApiIsIconic || id == ApiIsZoomed)
+            return !!(flags & (id == ApiIsIconic ? PopupIconic : PopupZoomed));
         return error(50);
     }
     switch (id) {

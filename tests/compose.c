@@ -26,12 +26,16 @@ static int same_rgb(const u8 *a, const u8 *b) {
 static unsigned compare(unsigned owner) {
     if (owner < Clients) {
         for (unsigned y = 0; y < Height; y++)
-            memcpy(pixel_at(reference, owner * Width, y),
-                   pixel_at(frames->painted, owner * Width, y), RowWidth);
+            memcpy(pixel_at(reference, owner * Width, y), surface_at(frames->painted, owner, 0, y),
+                   RowWidth);
     }
     unsigned n = owner < Clients ? publish_workspace(owner) : compose();
     CHECK(n <= ScreenLimit);
-    CHECK(same_rgb(frames->visible, reference));
+    for (unsigned i = 0; i < Tiles; i++)
+        for (unsigned y = 0; y < Height; y++)
+            for (unsigned byte = 0; byte < RowWidth; byte += 16)
+                CHECK(same_block(surface_at(frames->visible, i, 0, y) + byte,
+                                 pixel_at(reference, i * Width, y) + byte));
     if (row_stream) {
         finish_rows(row_packet, n, ++sequence, ScreenRows);
         CHECK(apply_rows(replayed, row_packet, n, sequence, 1));
@@ -138,8 +142,8 @@ static void benchmark(int rows) {
             n = publish_workspace(owner);
         else {
             for (unsigned j = 0; j < Height; j++)
-                memcpy(pixel_at(frames->visible, owner * Width, j),
-                       pixel_at(frames->painted, owner * Width, j), RowWidth);
+                memcpy(surface_at(frames->visible, owner, 0, j),
+                       surface_at(frames->painted, owner, 0, j), RowWidth);
             presented[owner] = 1;
             n = compose();
         }

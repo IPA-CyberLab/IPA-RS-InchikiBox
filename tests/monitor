@@ -1,0 +1,46 @@
+#!/bin/bash
+# A single immutable copy of each executable, different display geometry.
+# Each process paints an independent color and waits for every peer.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/edgeview; sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+first=tests/edgeview/x86_64.exe
+second=tests/edgeview/aarch64.exe
+run() {
+    timeout 12 build/inchiki "$@" </dev/null >"$dir/out"
+    [[ ! -s $dir/out ]]
+}
+deny() {
+    local msg=$1 rc=0
+    shift
+    timeout 8 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/error" || rc=$?
+    [[ $rc == 255 && ! -s $dir/out ]] && grep -Fq "$msg" "$dir/error"
+}
+for size in 0x0 159x1080 160x95 1921x1080 1920x1081 0x400x300 ' 800x600' \
+            640X480 0640x480 +500x500 1280x 1080x0800 1080x720x1 999999999999x9999; do
+    deny 'expected monitor size' --monitor "$size" "$first"
+done
+deny 'expected monitor size' --monitor 320x240 --monitor 320x240 "$first"
+deny 'requires headless' --monitor 320x240 --workspace "$first" "$second"
+deny 'shared pixel budget' --monitor 1920x1080 --session "$first" "$second"
+deny 'shared pixel budget' --monitor 1920x820 --session "$first" "$second"
+deny 'shared pixel budget' --monitor 1025x768 --session "$first" "$second" "$first" "$second"
+for order in forward reverse; do
+    for size in 160x96 161x97 509x384 1024x768 1366x768 1920x1080; do
+        run --monitor "$size" "$first"
+    done
+    for size in 161x97 1025x767 1920x819; do
+        run --monitor "$size" --process-args 1 21 --process-args 2 22 --session "$first" "$second"
+    done
+    for size in 801x600 1024x768; do
+        run --monitor "$size" --process-args 1 41 --process-args 2 42 \
+            --process-args 3 43 --process-args 4 44 --session "$first" "$second" "$second" "$first"
+    done
+    echo "monitor $order: 6 single, 3 pairs and 2 quartets, GDI edges and restore passed"
+    temp=$first
+    first=$second
+    second=$temp
+done

@@ -353,6 +353,29 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 18 || round == 19) {
+        // Four independent files. Check the layout and UTF-16 padding
+        // without including any guest headers or relying on its reader.
+        static const u16 lines[4][4][12] = {
+            {u"便せんと切手", u"青い封筒"},
+            {u"明日１０時に電話"},
+            {u"午後に図書館へ", u"予約の本を返す"},
+            {u"雨の日は早めに"}
+        };
+        CHECK(file_count == 4);
+        for (unsigned i = 0; i < 4; i++) {
+            Name name = {u"付箋１.dat"};
+            name.ch[2] += i;
+            const MemoryFile *f = find_disk(&name);
+            CHECK(f && !f->directory && f->length == 104);
+            CHECK(decode(f->bytes, 4) == 0x314e4249);
+            CHECK(decode(f->bytes + 4, 4) == (i == 1 || (i == 2 && round == 19)));
+            for (unsigned row = 0; row < 4; row++)
+                for (unsigned col = 0; col < 12; col++)
+                    CHECK(decode(f->bytes + 8 + 24 * row + 2 * col, 2) == lines[i][row][col]);
+        }
+        return;
+    }
     if (round == 16 || round == 17) {
         static const u16 coast[][16] = {u"\ufeff横浜・通常便・小箱・指定なし",
                                         u"\ufeff大阪・通常便・小箱・指定なし"};
@@ -585,6 +608,10 @@ void boot(long *args) {
         verify_stamps((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "Cobalt"))
         verify_stamps((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "Sticky"))
+        verify_notes((const char *)args[3], 18);
+    else if (args[0] == 3 && argument((const char *)args[2], "StickyNext"))
+        verify_notes((const char *)args[3], 19);
     else if (args[0] == 3 && argument((const char *)args[2], "ShelfCheck"))
         verify_shelf((const char *)args[3], 0);
     else if (args[0] == 3 &&

@@ -10,6 +10,38 @@ static Message open_msg(u32 op) {
     return (Message){.op = op, .n = 2, .a = 2, .b = 0, .c = 2, .data = {'a', 0}};
 }
 #include "completion.h"
+static void unicode_events(void) {
+    static const u16 label[] = u"描画１回１";
+    Message create = {.op = OpenEvent, .a = 1, .n = sizeof label - 2};
+    memcpy(create.data, label, create.n);
+    object_request(0, &create);
+    CHECK(create.value && !create.error);
+    SyncObject *first = lookup(0, create.value)->sync;
+    Message copy = {.op = OpenEvent, .a = 1, .n = sizeof label - 2};
+    memcpy(copy.data, label, copy.n);
+    object_request(1, &copy);
+    CHECK(copy.error == 183 && lookup(1, copy.value)->sync == first);
+    Message other = {.op = OpenEvent, .a = 1, .n = sizeof label - 2};
+    memcpy(other.data, label, other.n);
+    encode(other.data + 4, 2, '1');
+    object_request(1, &other);
+    CHECK(!other.error && other.value && lookup(1, other.value)->sync != first);
+    Name parsed;
+    Message part = {.n = 4};
+    encode(part.data, 2, 0xd83d);
+    encode(part.data + 2, 2, 0xddd2);
+    CHECK(parse_sync_name(&parsed, &part));
+    const u16 invalid[][2] = {{'a', '\\'},      {'a', '/'},     {'A', 0},     {'a', 0xd800},
+                              {0xd800, 0xd800}, {0xdc00, 0x30}, {0xd800, 'a'}};
+    for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; i++) {
+        part = (Message){.op = OpenEvent, .n = 4};
+        memcpy(part.data, invalid[i], 4);
+        object_request(0, &part);
+        CHECK(!part.value && part.error == 123);
+    }
+    release_all(0);
+    release_all(1);
+}
 static void metadata_access(void) {
     Message bad = open_msg(OpenDisk);
     unsigned initial = file_count;
@@ -369,6 +401,7 @@ void boot(void) {
     object_request(0, &signal);
     CHECK(signal.value && !try_set(0, 1, &both.error) && !lookup(0, dst.value)->sync->signaled);
     release_all(0);
+    unicode_events();
     metadata_access();
     disk_notifications();
     port_tests();

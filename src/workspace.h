@@ -157,6 +157,7 @@ static unsigned publish_workspace(unsigned owner) {
     u8 dirty[MaxHeight] = {0};
     PopupBox box = popup_boxes[owner];
     int initial = !presented[owner];
+    unsigned bytes = surface_stride(owner);
     for (unsigned y = 0; y < MaxHeight; y++) {
         if (!initial && !frames->touched[owner][y])
             continue;
@@ -164,11 +165,11 @@ static unsigned publish_workspace(unsigned owner) {
         u8 *shown = surface_at(frames->visible, owner, 0, y);
         const u8 *drawn = surface_at(frames->painted, owner, 0, y);
         unsigned start = 0;
-        while (start < RowWidth && same_block(shown + start, drawn + start))
+        while (start < bytes && same_block(shown + start, drawn + start))
             start += 16;
-        if (start == RowWidth)
+        if (start == bytes)
             continue;
-        memcpy(shown + start, drawn + start, RowWidth - start);
+        memcpy(shown + start, drawn + start, bytes - start);
         int screen = box.y + (int)y;
         if (popup_shown[owner] && y < box.h && screen >= 0 && screen < MaxHeight)
             dirty[screen] = 1;

@@ -3,30 +3,91 @@ enum { QueueLength = 64 };
 #include "region.h"
 #include "raster.h"
 #include "rows.h"
-static int desktop, workspace;
+static int desktop;
 #include "box.h"
 #include "paintarea.h"
 static int row_stream;
 static u8 *row_packet;
 static u32 frame_serial;
+enum { PlaneBytes = MaxHeight * MaxSurfaceWidth * 3 };
 typedef struct {
-    u8 painted[MaxHeight * Clients * MaxWidth * 3], visible[MaxHeight * Clients * MaxWidth * 3];
-    u8 touched[Clients][MaxHeight];
+    // A headless client never publishes pixels, so it needs only a
+    // drawing surface. All such surfaces share the same fixed byte cap.
+    union {
+        struct {
+            u8 painted[Clients * PlaneBytes], visible[Clients * PlaneBytes];
+        };
+        u8 offscreen[2 * Clients * PlaneBytes];
+    };
+    unsigned stride[Clients];
+    RegionPool regions;
+    u8 touched[Clients][MaxMonitorHeight];
     u64 open_views[Clients];
     PaintArea views[Clients][ChildLimit + 1];
 } Framebuffer;
 static Framebuffer *frames;
+static RegionPool *region_pool(void) {
+    return &frames->regions;
+}
 _Static_assert(Tiles == 2 && Clients == 2 * Tiles, "two pairs of surfaces");
 static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
     return base + 3 * (y * Tiles * Width + x);
 }
-// Slots 2 and 3 occupy a second pair of backing planes. Neither pair
-// changes the pitch or dimensions of a published frame. Idle storage
-// stays on untouched anonymous pages.
+// A workspace gives each owner its own plane. Pack small popups tightly
+// to keep unused pages cold. Fixed desktops retain the wire layout.
+static unsigned surface_stride(unsigned owner) {
+    return frames->stride[owner] ? frames->stride[owner] : (unsigned)Width * 3;
+}
+static unsigned offscreen_bytes(void) {
+    // Independent of the wire format and of launcher initialization order.
+    return ((ScreenWidth + 31) & ~31) * 3 * ScreenHeight;
+}
+static u8 *plane_at(u8 *base, unsigned owner) {
+    if (owner >= Clients)
+        fail("invalid plane owner", owner);
+    if (headless) {
+        unsigned bytes = offscreen_bytes();
+        if (bytes > sizeof frames->offscreen / (owner + 1))
+            fail("offscreen plane exceeds pixel budget", owner);
+        return frames->offscreen + owner * bytes;
+    }
+    return base + owner * PlaneBytes;
+}
 static u8 *surface_at(u8 *base, unsigned owner, unsigned x, unsigned y) {
+    if (SeparatePlanes)
+        return plane_at(base, owner) + surface_stride(owner) * y + 3 * x;
     unsigned bank = owner / Tiles;
     return pixel_at(base + bank * (Tiles * MaxHeight * MaxWidth * 3), (owner % Tiles) * Width + x,
                     y);
+}
+static unsigned packed_stride(unsigned width) {
+    return 3 * ((width + 31) & ~31u);
+}
+static void new_surface(unsigned owner, PopupBox box) {
+    frames->stride[owner] = packed_stride(box.w);
+    unsigned bytes = frames->stride[owner] * box.h;
+    memset(plane_at(frames->painted, owner), 0, bytes);
+    if (!headless)
+        memset(plane_at(frames->visible, owner), 0, bytes);
+    memset(frames->touched[owner], 0, ScreenHeight);
+}
+// Copy the overlap only. Expanding rows are visited bottom up, contracting
+// rows top down. The caller clears every newly exposed pixel afterwards.
+static void repack_surface(unsigned owner, PopupBox old, PopupBox next) {
+    unsigned from = surface_stride(owner), to = packed_stride(next.w);
+    if (from == to)
+        return;
+    unsigned rows = old.h < next.h ? old.h : next.h;
+    unsigned bytes = 3 * (old.w < next.w ? old.w : next.w);
+    u8 *drawn = plane_at(frames->painted, owner);
+    u8 *shown = plane_at(frames->visible, owner);
+    for (unsigned i = 0; i < rows; i++) {
+        unsigned y = to > from ? rows - 1 - i : i;
+        memmove(drawn + y * to, drawn + y * from, bytes);
+        if (!headless)
+            memmove(shown + y * to, shown + y * from, bytes);
+    }
+    frames->stride[owner] = to;
 }
 #include "transient.h"
 static PaintArea *display_area(unsigned owner, unsigned view) {
@@ -48,7 +109,7 @@ static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y
     if (x >= client_width(owner) || y >= client_height(owner))
         fail("display coordinate outside client", owner);
     if (p->transient)
-        return p->transient + 3 * (y * MaxWidth + x);
+        return p->transient + 3 * (y * OverlayStride + x);
     // All client drawing passes through this validated, translated row.
     // A read can conservatively mark the row too. A later comparison
     // prevents it from being published as a change.
@@ -172,6 +233,7 @@ static void draw(unsigned owner, Message *msg) {
         if (!area->painting)
             fail("inactive paint clip", owner);
         frames->open_views[owner] &= ~(1ul << msg->view);
+        replace_region(&area->clip, 0);
         area->painting = 0;
         area->transient = 0;
         msg->value = 1;

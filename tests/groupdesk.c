@@ -220,6 +220,45 @@ static void shadows(void) {
     place(0, 16, 20, PopupVisible | RaisePopup);
     CHECK(pixel(257, 60) != color(1) && hit(257, 60) == ids[1]);
 }
+// Give every client the full monitor in turn. A resize can occur
+// between drawing and publication. The two versions must stay distinct
+// across both directions of the overlapping in-place row copy.
+static void spans(void) {
+    for (unsigned i = 0; i < Clients; i++) {
+        Message m = {.op = MovePopup,
+                     .value = ids[i],
+                     .b = pair16(1024, 384),
+                     .c = PopupVisible | RaisePopup};
+        CHECK(surface_stride(i) == 3 * 256);
+        unsigned other = (i + 1) % Clients;
+        u64 saved = decode(surface_at(frames->visible, other, 0, 0), 3);
+        unsigned old = decode(surface_at(frames->visible, i, 18, 300), 3);
+        unsigned ink = 0x55ddef + i;
+        solid_rect(i, &frames->views[i][0], 18, 300, 19, 301, ink);
+        CHECK(!request(other, m, 5));
+        frames->open_views[i] = 1;
+        CHECK(!request(i, m, 170));
+        frames->open_views[i] = 0;
+        CHECK(request(i, m, 0));
+        CHECK(pixel(18, 300) == old && surface_stride(i) == 3072);
+        CHECK(!pixel(236, 300) && !pixel(1023, 383) && hit(1023, 383) == ids[i]);
+        solid_rect(i, &frames->views[i][0], 511, 0, 1024, 384, 0xdeadfe);
+        publish_workspace(i);
+        CHECK(pixel(18, 300) == ink && pixel(511, 0) == 0xdeadfe && pixel(1023, 383) == 0xdeadfe);
+        CHECK(pixel(512, 300) == 0xdeadfe && !pixel(510, 300));
+        m.b = pair16(1025, 384);
+        CHECK(!request(i, m, 87) && surface_stride(i) == 3072);
+        m.b = pair16(513, 301);
+        CHECK(request(i, m, 0) && surface_stride(i) == 3 * 544);
+        CHECK(pixel(18, 300) == ink && pixel(512, 300) == 0xdeadfe);
+        m.b = pair16(1024, 384);
+        CHECK(request(i, m, 0));
+        CHECK(pixel(512, 300) == 0xdeadfe && !pixel(513, 300) && !pixel(512, 301));
+        m.b = pair16(236, 344);
+        CHECK(request(i, m, 0) && pixel(18, 300) == ink);
+        CHECK(decode(surface_at(frames->visible, other, 0, 0), 3) == saved);
+    }
+}
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
@@ -228,6 +267,7 @@ void boot(void) {
     switching();
     edges();
     shadows();
+    spans();
     for (unsigned i = 0; i < Clients; i++)
         retire_window(i, 1);
     check_order("");

@@ -71,7 +71,9 @@ $rvProbes = @('rvbase','rvborder','rvlarge','rvresident','rvgrowth','rvshrink','
 $rwProbes = @('rwbase','rwsmall','rwbig','rwsteps','rwrandom','rwset','rwswap','rwpeer','rwshift','rwappend','rwsecond','rwoffset','rwjump','rwlength','rwhold','rwshrink','rwvacate','rwlong','rwkeep','rwnext','rwequal','rwthin','rwmiddle','rwlast')
 $wpProbes = @('wpbase','wpinfo','wpchild','wpdetail','wpdescend','wpdeep','wphidden','wpdisabled','wpinvalid','wpbadinfo','wpbounds','wpsizes','wpodd','wpmore','wpparent','wprelative','wpset','wprestore','wpshow','wpvisible','wpflags','wpminpos','wpignored','wpwrong')
 $wqProbes = @('wqbase','wqnormal','wqinactive','wqmini','wqsmall','wqminactive','wqminno','wqminhidden','wqrepeat','wqrestore','wqclose','wqopen','wqopenagain','wqhide','wqforce','wqdefault','wqmax','wqmaxmini','wqmaxhide','wqshowlog','wqhidlog','wqminlog','wqrestlog','wqresizelog','wqmaxlog','wqiconlog','wqopenlog','wqcloselog')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes
+$wrProbes = @('wrbase','wrinactive','wractive','wrdeactivate','wrmin','wrminactive','wricon','wropen','wrclose','wrcloseactive','wrhide','wrhideclose','wrforce','wrforceactive','wrrestore','wrmax','wrmaxmin','wrmaxinactive','wrmaxhide','wrrepeat','wrnormal','wrpshow','wrpmin','wrpicon','wrpmax','wrpback','wrpflag','wrphide','wrpzoom','wrpopen','wrpchild','wrmaxinfo','wrmaxcustom','wrmaxold','wrmetric')
+$wmProbes = @('wmarea','wmenum','wmclip','wmstop','wmpoint0','wmpoint1','wmpoint2','wmpoint3','wmbounds0','wmbounds1','wmbounds2','wmbounds3','wmview0','wmview1','wmview2','wmview3','wmbase','wmwrong','wmwide','wmansi','wmshort','wmother','wmzero','wmlarge','wmcross','wmnarrow')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -147,8 +149,8 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $wpProbes) { continue }
-                if ($Opt -in $wqProbes) { continue }
+                if ($Opt -in $wrProbes) { continue }
+                if ($Opt -in $wmProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -159,7 +161,10 @@ function Invoke-RecordProbe {
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on
                 # Server 2025. Do not silently accept either event stream.
-                if ($Opt -eq 'lbspace' -and (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) {
+                # Server and client also differed in the last error after
+                # minimizing and in a flag reported when restoring size.
+                if ($Opt -in @('lbspace','wqclose','wqhide','wqmaxlog','wqcloselog') -and
+                    (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) {
                     $basis = 'server'
                 }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }

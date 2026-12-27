@@ -18,7 +18,8 @@ static int within_region(u64 box, unsigned x, unsigned y) {
 }
 static int valid_area(int x, int y, unsigned w, unsigned h, u64 visible, unsigned width,
                       unsigned height) {
-    if (!w || w > Width || !h || h > Height || (visible & ~RegionMask))
+    if (!w || w > (unsigned)SurfaceWidth || !h || h > (unsigned)ScreenHeight ||
+        (visible & ~RegionMask))
         return 0;
     if (!visible)
         return 1;
@@ -30,10 +31,10 @@ static int valid_area(int x, int y, unsigned w, unsigned h, u64 visible, unsigne
 static void intersect_area(Region *region, u64 box) {
     int l = box & 4095, t = box >> 12 & 4095;
     int r = box >> 24 & 4095, b = box >> 36 & 4095;
-    change_region(region, 0, 0, Width, t, 0);
-    change_region(region, 0, b, Width, Height, 0);
+    change_region(region, 0, 0, SurfaceWidth, t, 0);
+    change_region(region, 0, b, SurfaceWidth, ScreenHeight, 0);
     change_region(region, 0, t, l, b, 0);
-    change_region(region, r, t, Width, b, 0);
+    change_region(region, r, t, SurfaceWidth, b, 0);
 }
 // A child may be partially outside any ancestor, or entirely invisible.
 // Both GetDC and BeginPaint get the same outer limit. Only BeginPaint
@@ -66,12 +67,12 @@ static int clip_begin(unsigned owner, PaintArea *p, Message *m) {
     if (kind == DirectDC) {
         p->bounds = p->visible | ((p->visible ? 2ul : 1ul) << 48);
     } else {
-        memcpy(&p->clip, &p->update, region_bytes());
+        replace_region(&p->clip, &p->update);
         if (cropped)
             intersect_area(&p->clip, p->visible);
         p->bounds = describe_region(&p->clip);
         if (kind != RetainDirty)
-            memset(&p->update, 0, region_bytes());
+            replace_region(&p->update, 0);
     }
     m->value = p->bounds;
     return 1;
@@ -82,7 +83,7 @@ static int adjust_region(unsigned owner, PaintArea *area, Message *msg) {
     if (msg->view) {
         width = msg->value >> 32 & 65535;
         height = msg->value >> 48;
-        if (!width || width > Width || !height || height > Height)
+        if (!width || width > (unsigned)SurfaceWidth || !height || height > (unsigned)ScreenHeight)
             return 0;
     }
     if (right > (int)width)

@@ -30,7 +30,7 @@ source tests/remote-helper.sh
 source tests/panels/exercise.sh
 source tests/kanban/exercise.sh
 open_board() {
-    layout_board "$1"
+    layout_quartet "$1"
     if ((installed)); then
         window_step=1
         if [[ $1 == reverse ]]; then window_step=2; fi

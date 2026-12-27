@@ -146,10 +146,10 @@ static void test_panels(void) {
     popup_shown[0] = popup_shown[1] = presented[0] = presented[1] = 1;
     popup_disabled[0] = popup_disabled[1] = 0;
     order_popup(0, 1);
-    encode(pixel_at(frames->visible, 10, 2), 3, 0x102030);
-    encode(pixel_at(frames->visible, 330, 202), 3, 0x123456);
-    encode(pixel_at(frames->painted, 330, 202), 3, 0xff0000);
-    encode(pixel_at(frames->visible, Width, 0), 3, 0x8090ab);
+    encode(surface_at(frames->visible, 0, 10, 2), 3, 0x102030);
+    encode(surface_at(frames->visible, 0, 330, 202), 3, 0x123456);
+    encode(surface_at(frames->painted, 0, 330, 202), 3, 0xff0000);
+    encode(surface_at(frames->visible, 1, 0, 0), 3, 0x8090ab);
     compose();
     CHECK(decode(workspace_pixels, 3) == 0x102030);
     CHECK(decode(pixel_at(workspace_pixels, 320, 200), 3) == 0x123456);

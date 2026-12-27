@@ -310,6 +310,7 @@ static u64 window_api(unsigned id, const u64 *a);
 #include "dialog.h"
 #include "childapi.h"
 #include "windowinfo.h"
+#include "monitor.h"
 #include "controls.h"
 static void clear_popup(void) {
     capture_window = 0;
@@ -408,17 +409,30 @@ static u64 window_api(unsigned id, const u64 *a) {
         return call_guest4(a[0], a[1], (u32)a[2], a[3], a[4]);
     case ApiCreateWindowExW:
         return create_window(a);
+    case ApiMonitorFromPoint:
+    case ApiMonitorFromRect:
+    case ApiMonitorFromWindow:
+    case ApiGetMonitorInfoA:
+    case ApiGetMonitorInfoW:
+    case ApiEnumDisplayMonitors:
+    case ApiSystemParametersInfoW:
+        return monitor_api(id, a);
     case ApiGetSystemMetrics:
         switch ((int)a[0]) {
         case 0:
         case 78:
-            return Tiles * Width;
+            return ScreenWidth;
         case 1:
         case 79:
-            return Height;
+            return ScreenHeight;
         case 76:
         case 77:
             return 0; // primary monitor at the origin
+        case 57:
+            return IconWidth;
+        case 58:
+            return IconHeight;
+        case 81: // all monitors have the same pixel format
         case 80:
             return 1; // one virtual display
         default:
@@ -674,6 +688,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmParentNotice:
         case WmNcCalc:
         case WmChanging:
+        case WmMinMaxInfo:
         case WmCommand:
         case 10: // WM_ENABLE
         case WmMove:
@@ -737,6 +752,11 @@ static u64 window_api(unsigned id, const u64 *a) {
         default:
             fail("unsupported default window message", a[1]);
         }
+    case ApiOpenIcon:
+    case ApiCloseWindow:
+        if (w->parent)
+            return error(50);
+        return toggle_icon(id == ApiOpenIcon);
     case ApiShowWindow:
         return show_popup(a[1]);
     case ApiDestroyWindow:

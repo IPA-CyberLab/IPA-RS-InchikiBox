@@ -39,7 +39,7 @@ deny_other() {
 }
 visit() {
     if [[ $suite == kanban ]]; then
-        if [[ $left == x86_64 ]]; then layout_board forward; else layout_board reverse; fi
+        if [[ $left == x86_64 ]]; then layout_quartet forward; else layout_quartet reverse; fi
     fi
     start "$peer"
 }

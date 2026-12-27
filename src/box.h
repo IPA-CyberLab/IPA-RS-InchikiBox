@@ -1,5 +1,5 @@
 // The broker owns screen coordinates. A local copy is used by callbacks
-// between position notifications. Dimensions never exceed an owner's slot.
+// between position notifications. A floating window may span the desktop.
 typedef struct {
     int x, y;
     unsigned w, h;
@@ -12,7 +12,7 @@ static PopupBox popup_box(u32 position, u32 size) {
 }
 static int valid_box(PopupBox r) {
     return r.x >= -16384 && r.x <= 16383 && r.y >= -16384 && r.y <= 16383 && r.w && r.h &&
-           r.w <= Width && r.h <= Height;
+           r.w <= (unsigned)SurfaceWidth && r.h <= (unsigned)ScreenHeight;
 }
 static PopupBox default_box(unsigned owner) {
     return (PopupBox){desktop ? (int)(owner % Tiles) * Width : 0, 0, Width, Height};
@@ -39,9 +39,17 @@ enum {
     PopupDisabled = 2,
     RaisePopup = 4,
     LowerPopup = 8,
-    ActivatePopup = 16
+    ActivatePopup = 16,
+    PopupIconic = 32,
+    PopupZoomed = 64,
+    Parked = -32000,
+    IconWidth = 160,
+    IconHeight = 28
 };
-static unsigned popup_disabled[Clients];
+static unsigned popup_disabled[Clients], popup_state[Clients];
+static int is_parked(PopupBox box) {
+    return box.x == Parked && box.y == Parked && box.w == IconWidth && box.h == IconHeight;
+}
 // Keep a permutation even for absent windows. Creation promotes the
 // new owner. Raising/lowering one window preserves every other pair.
 static unsigned popup_order[Clients] = {0, 1, 2, 3};
@@ -61,7 +69,7 @@ static void order_popup(unsigned owner, int front) {
     popup_order[rank] = owner;
 }
 static unsigned hit_popup(int x, int y) {
-    if (x < 0 || y < 0 || x >= Tiles * Width || y >= Height)
+    if (x < 0 || y < 0 || x >= ScreenWidth || y >= ScreenHeight)
         return Clients;
     for (unsigned j = 0; j < Clients; j++) {
         unsigned i = popup_order[j];

@@ -1,0 +1,214 @@
+// State transitions for unowned, frameless popups on a single display.
+// The client and the broker both validate the new dimensions. The guest
+// cannot use a writable WINDOWPOS to select a different window or surface.
+enum {
+    Hide = 0,
+    ShowNormal = 1,
+    ShowMinimized = 2,
+    ShowMaximized = 3,
+    ShowNoActivate = 4,
+    ShowCurrent = 5,
+    Minimize = 6,
+    ShowMinNoActive = 7,
+    ShowNA = 8,
+    RestorePopup = 9,
+    ShowDefault = 10,
+    ForceMinimize = 11,
+    StateStyles = MinimizedStyle | MaximizedStyle,
+    FrameChanged = 0x20,
+    ShowFlag = 0x40,
+    HideFlag = 0x80,
+    NoCopy = 0x100,
+    StateChange = 0x8000,
+    ShownChange = 0x10000000,
+    HiddenChange = 0x20000000
+};
+static int show_position(u64 hwnd, u64 pos, PopupBox box, unsigned flags) {
+    write_position(hwnd, pos, 0, box, flags);
+    call_window(WmChanging, 0, pos);
+    if (window.hwnd != hwnd)
+        return error(1400);
+    if (load(pos, 8) != hwnd || load(pos + 8, 8) || load(pos + 32, 4) != flags ||
+        (int)load(pos + 16, 4) != box.x || (int)load(pos + 20, 4) != box.y ||
+        load(pos + 24, 4) != box.w || load(pos + 28, 4) != box.h)
+        return error(50);
+    return 1;
+}
+static int maximum_rect(u64 hwnd, u64 p, PopupBox *result) {
+    // Win64 MINMAXINFO is a sequence of five signed POINT structures.
+    u8 *data = access_at(p, 40, W);
+    memset(data, 0, 40);
+    encode(data + 8, 4, SurfaceWidth);
+    encode(data + 12, 4, ScreenHeight);
+    encode(data + 24, 4, 1);
+    encode(data + 28, 4, 1);
+    encode(data + 32, 4, SurfaceWidth);
+    encode(data + 36, 4, ScreenHeight);
+    call_window(WmMinMaxInfo, 0, p);
+    if (window.hwnd != hwnd)
+        return error(1400);
+    *result =
+        (PopupBox){(int)load(p + 16, 4), (int)load(p + 20, 4), load(p + 8, 4), load(p + 12, 4)};
+    if (!valid_box(*result))
+        return error(87);
+    return 1;
+}
+static unsigned desired_state(unsigned cmd, unsigned current) {
+    switch (cmd) {
+    case ShowMinimized:
+    case Minimize:
+    case ShowMinNoActive:
+        return MinimizedStyle;
+    case ShowMaximized:
+        return MaximizedStyle;
+    case RestorePopup:
+        return current == MinimizedStyle && window.restore_maximized ? MaximizedStyle : 0;
+    case ShowNormal:
+    case ShowNoActivate:
+    case ShowDefault:
+        return 0;
+    default:
+        return current;
+    }
+}
+static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos) {
+    if (!SeparatePlanes)
+        return error(50);
+    if (busy_display(&window))
+        return error(170);
+    unsigned prior_style = window.style;
+    unsigned prior = prior_style & StateStyles;
+    int minimized = state == MinimizedStyle;
+    int inactive = cmd == Minimize || cmd == ShowMinNoActive || cmd == ShowNoActivate;
+    int activation = !inactive && !window.active;
+    PopupBox before = window.box;
+    PopupBox normal = prior ? window.normal_box : before;
+    PopupBox next = normal;
+    if (minimized)
+        next = (PopupBox){Parked, Parked, IconWidth, IconHeight};
+    else if (state == MaximizedStyle && !maximum_rect(hwnd, pos, &next))
+        return 0;
+    unsigned flags = StateChange | FrameChanged;
+    if (minimized || prior == MinimizedStyle)
+        flags |= NoCopy;
+    if (inactive)
+        flags |= NoActivate;
+    if (minimized || !window.shown)
+        flags |= ShowFlag;
+    // WM_WINDOWPOSCHANGING already sees the proposed style. Roll it
+    // back if the callback or broker rejects the proposed placement.
+    window.style = (prior_style & ~StateStyles) | state;
+    if (!show_position(hwnd, pos, next, flags))
+        goto rejected;
+    u64 calc = pos - 56;
+    write_box(calc, next);
+    write_box(calc + 16, before);
+    write_box(calc + 32, before);
+    save(calc + 48, 8, pos);
+    if (call_window(WmNcCalc, 1, calc) || !is_client_box(calc, next)) {
+        error(50);
+        goto rejected;
+    }
+    if (window.hwnd != hwnd)
+        return error(1400);
+    if (activation && !show_position(hwnd, pos, next, NoMove | NoSize))
+        goto rejected;
+    if (busy_display(&window)) {
+        error(170);
+        goto rejected;
+    }
+    unsigned order = inactive ? 0 : minimized ? LowerPopup : RaisePopup | ActivatePopup;
+    if (!submit_box(next, 1, order))
+        goto rejected;
+    if (window.hwnd != hwnd)
+        return error(1400);
+    window.normal_box = normal;
+    window.minimized_active = minimized && !inactive;
+    window.forced_hidden = 0;
+    window.restore_maximized = state == MaximizedStyle || (minimized && prior == MaximizedStyle);
+    if (minimized)
+        window.min_x = window.min_y = Parked;
+    window.update = window.erase = 0;
+    if (!minimized)
+        expose_window(&window);
+    flags &= ~ShowFlag;
+    if (!inactive && (minimized || (state == MaximizedStyle && prior != MinimizedStyle)))
+        flags |= NoOrder;
+    write_position(hwnd, pos, 0, next, flags);
+    call_window(WmChanged, 0, pos);
+    if (!minimized && window.hwnd == hwnd)
+        erase_now(&window);
+    last_error = 0;
+    return 1;
+rejected:
+    if (window.hwnd == hwnd)
+        window.style = prior_style;
+    return 0;
+}
+static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
+    int was = window.shown, active = window.active;
+    // On a window owned by the calling thread the observed force
+    // operation hides the popup. Cross-thread force is unsupported.
+    int shown = cmd != Hide && cmd != ForceMinimize;
+    if (!shown && !was)
+        return 1;
+    if (was && shown && cmd != ShowNA && cmd != ShowNoActivate)
+        return 1;
+    int inactive = !shown || cmd == ShowNA || cmd == ShowNoActivate;
+    call_window(WmShow, shown, 0);
+    if (window.hwnd != hwnd)
+        return error(1400);
+    PopupBox box = window.box;
+    unsigned flags = NoMove | NoSize | (shown ? ShowFlag : HideFlag);
+    if (inactive)
+        flags |= NoActivate | NoOrder;
+    if (!show_position(hwnd, pos, box, flags))
+        return 0;
+    if (was != shown) {
+        if (!submit_box(box, shown, inactive ? 0 : RaisePopup | ActivatePopup))
+            return 0;
+        if (window.hwnd != hwnd)
+            return error(1400);
+        if (shown && !(window.style & MinimizedStyle))
+            expose_window(&window);
+        flags |= NoClientSize | NoClientMove | (shown ? ShownChange : HiddenChange);
+        write_position(hwnd, pos, 0, box, flags);
+        call_window(WmChanged, 0, pos);
+        if (shown && !(window.style & MinimizedStyle) && window.hwnd == hwnd)
+            erase_now(&window);
+    }
+    if ((shown && cmd != ShowNoActivate) || (!shown && (active || window.minimized_active)))
+        last_error = 0;
+    if (window.hwnd == hwnd)
+        window.forced_hidden = cmd == ForceMinimize;
+    return 1;
+}
+static int request_show(u32 command) {
+    if (command > ForceMinimize)
+        return error(50);
+    if (window.owner != running)
+        return error(5);
+    if (window.moving || window.destroying || active_destruction)
+        return error(170);
+    unsigned prior = window.style & StateStyles;
+    unsigned state = desired_state(command, prior);
+    u64 pos = (reg[arm ? 31 : 4] - 40) & ~7ul;
+    window.moving = 1;
+    int ok = state == prior ? change_visibility(window.hwnd, command, pos)
+                            : show_transition(window.hwnd, command, state, pos);
+    window.moving = 0;
+    return ok;
+}
+static int show_popup(u32 command) {
+    // ShowWindow reports the *previous* visible state, not success.
+    // Preserve the nonzero BOOL measured for these Win64 popups.
+    int before = window.shown;
+    return request_show(command) && before ? 0x18 : 0;
+}
+static int toggle_icon(int opening) {
+    if (window.owner != running)
+        return error(5);
+    if (opening && !(window.style & MinimizedStyle))
+        return 1;
+    return request_show(opening ? RestorePopup : ShowMinimized);
+}

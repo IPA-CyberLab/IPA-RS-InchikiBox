@@ -313,7 +313,7 @@ static int name_equal_folded(const Name *x, const Name *y) {
 #include "handleid.h"
 #include "registry.h"
 #include "paths.h"
-// Deliberately limited BMP repertoire. Event names are case sensitive.
+// Deliberately limited BMP repertoire for path-like and device names.
 static int parse_units(Name *name, const u8 *data, unsigned bytes, int disk) {
     if (!bytes || bytes >= 2 * NameUnits || bytes % 2)
         return 0;
@@ -482,6 +482,24 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     o->share = share;
     return 0;
 }
+// Win32 events, mutexes, semaphores and sections share a session-local,
+// case-sensitive namespace. These names never enter a path parser. The
+// worker has already interpreted Local\\; validate each component again.
+static int parse_sync_name(Name *name, const Message *msg) {
+    if (!msg->n || (msg->n & 1) || msg->n >= 2 * NameUnits)
+        return 0;
+    unsigned n = msg->n / 2;
+    int pair = 0;
+    for (unsigned i = 0; i < n; i++) {
+        unsigned c = decode(msg->data + 2 * i, 2);
+        if (c < 0x20 || c == '\\' || c == '/' || pair != (c >= 0xdc00 && c <= 0xdfff))
+            return 0;
+        pair = c >= 0xd800 && c < 0xdc00;
+        name->ch[i] = c;
+    }
+    name->ch[n] = 0;
+    return !pair;
+}
 static void object_open(unsigned owner, Message *msg) {
     Name name = {0};
     int disk = msg->op == OpenDisk;
@@ -493,7 +511,7 @@ static void object_open(unsigned owner, Message *msg) {
         err = 87;
     else if (disk ? ((msg->n || !(msg->c & AcceptDirectory)) &&
                      !disk_name(&name, msg->data, msg->n, 0))
-                  : (msg->n && !parse_name(&name, msg, 0)))
+                  : (msg->n && !parse_sync_name(&name, msg)))
         err = 123;
     else if (index == OpenCount)
         err = 4;
