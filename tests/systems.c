@@ -43,11 +43,10 @@ static void check_table(unsigned index) {
     CHECK(load(STACK + 8, 8) == base && load(STACK + 40, 4) == ImageState);
     CHECK(!m->bytes);
     for (unsigned i = 0; i < ApiCount; i++)
-        if (services[i].module == index) {
-            imports[i] = 1;
-            pc = service_address(i);
+        if (module_exports(index, i)) {
+            pc = bind_service(index, i);
             CHECK(direct_service() && pc == GATE + i * GateStride);
-            pc = service_address(i) + 1;
+            pc = bind_service(index, i) + 1;
             CHECK(!direct_service());
         }
     CHECK(load(base, 2) == 0x5a4d);
@@ -61,7 +60,7 @@ static void check_table(unsigned index) {
     u64 ordinals = base + load(dir + 36, 4);
     unsigned expected = 0;
     for (unsigned i = 0; i < ApiCount; i++)
-        expected += services[i].module == index;
+        expected += module_exports(index, i);
     CHECK(count && count == expected && load(dir + 20, 4) == count);
     unsigned previous = 0;
     for (unsigned i = 0; i < count; i++) {
@@ -125,6 +124,54 @@ static void check_list(unsigned expected) {
     CHECK(INSPECT(EnumProcessModules, ~0ul, output, 8, size));
     CHECK(load(output, 8) == exe.va && load(size, 4) == expected * 8);
 }
+// The fixture for lifetimes starts with only the classic modules loaded.
+// Exercise a *non-pinned* second exporter of the same service here.
+static void contract_lifetime(void) {
+    const char *bad[] = {
+        "api-ms-win-core-file-l1-1-1.dll", "api-ms-win-core-file-l1-1-0.dll.dll",
+        "api-ms-win-core-file-l1-1-0.",    "api-ms-win-core-file-l1-1-0.d",
+        "api-ms-win-core-file-l1-1-0.dl",  "api-ms-win-core-file-l1-1-0.dll/other.dll",
+        "ext-ms-win-core-file-l1-1-0.dll"};
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        unsigned n = 0;
+        do {
+            stack[n] = bad[i][n];
+        } while (bad[i][n++]);
+        CHECK(!API(LoadLibraryExA, STACK, 0, 0x800) && last_error == 126);
+    }
+    check_list(3);
+    static const char file[] = "API-ms-win-core-file-l1-1-0";
+    static const u16 env[] = u"api-ms-win-core-processenvironment-l1-1-0.DLL";
+    static const char process[] = "api-ms-win-core-processthreads-l1-1-0.dll";
+    static const char routine[] = "WriteFile";
+    u64 name = STACK + 512, symbol = STACK + 1024;
+    memcpy(stack + 512, file, sizeof file);
+    CHECK(!API(GetModuleHandleA, name) && last_error == 126);
+    u64 h = API(LoadLibraryExA, name, 0, 0x800);
+    CHECK(h && h == systems[KernelBase].va && references[KernelBase] == 1);
+    CHECK(API(GetModuleHandleA, name) == h && references[KernelBase] == 1);
+    memcpy(stack + 512, env, sizeof env);
+    CHECK(API(LoadLibraryW, name) == h && references[KernelBase] == 2);
+    check_list(4);
+    memcpy(stack + 512, process, sizeof process);
+    CHECK(API(GetModuleHandleA, name) == systems[Kernel32].va);
+    memcpy(stack + 1024, routine, sizeof routine);
+    u64 first = API(GetProcAddress, h, symbol);
+    u64 other = API(GetProcAddress, systems[Kernel32].va, symbol);
+    CHECK(first && other && first != other);
+    CHECK(imports[ApiWriteFile] == ((1u << KernelBase) | (1u << Kernel32)));
+    CHECK(API(FreeLibrary, h) && references[KernelBase] == 1);
+    pc = first;
+    CHECK(direct_service() && pc == GATE + GateStride * ApiWriteFile);
+    CHECK(API(FreeLibrary, h) && !references[KernelBase] && !module_at(first));
+    CHECK(imports[ApiWriteFile] == 1u << Kernel32);
+    pc = first;
+    CHECK(!direct_service());
+    pc = other;
+    CHECK(direct_service() && pc == GATE + GateStride * ApiWriteFile);
+    CHECK(!API(FreeLibrary, h) && last_error == 6);
+    check_list(3);
+}
 static void lifetimes(void) {
     // ANSI APIs on the Japanese profile use CP932 with two-byte characters.
     image_paths[0] = (GuestImage){
@@ -135,7 +182,7 @@ static void lifetimes(void) {
     link_system(Kernel32, 1);
     loaded_count = 0;
     init_loader_list(list_memory);
-    check_list(3);
+    contract_lifetime();
     CHECK(API(GetModuleFileNameA, 0, STACK, 24) == 11);
     CHECK(load(STACK + 3, 4) == 0x7b96fa93u);
     CHECK(API(GetModuleHandleA, STACK) == exe.va);

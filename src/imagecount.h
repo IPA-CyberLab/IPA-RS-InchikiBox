@@ -9,7 +9,7 @@ enum {
     Advapi32,
     Ntdll,
     NtKernel,
-    Synch2,
+    KernelBase,
     FileVersion,
     Msimg32,
     SystemLimit

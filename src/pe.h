@@ -26,8 +26,10 @@ static int matches(u64 at, const char *s, int fold) {
             return 1;
     }
 }
-static u8 imports[ApiCount];
-#include "sysimage.h"
+// Preserve each module's binding when another guest module exporting the
+// same service is unloaded. Module zero is the application, never a gate.
+_Static_assert(SystemLimit <= 16, "service module mask");
+static u16 imports[ApiCount];
 static unsigned symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);
@@ -41,15 +43,14 @@ static unsigned symbol(char *out, u64 offset, int fold) {
     }
     fail("long export name", offset);
 }
+#include "sysimage.h"
 #include "exports.h"
 #include "rsrc.h"
 static u64 resolve(unsigned module, ExportTable *app, u64 name) {
     if (module) {
         for (unsigned i = 0; i < ApiCount; i++)
-            if (module == services[i].module && matches(name, services[i].name, 0)) {
-                imports[i] = 1;
-                return service_address(i);
-            }
+            if (module_exports(module, i) && matches(name, services[i].name, 0))
+                return bind_service(module, i);
     } else {
         for (unsigned i = 0; i < app->count; i++)
             if (app->slots[i].name[0] && matches(name, app->slots[i].name, 0))
@@ -266,8 +267,10 @@ static void map_pe(Blob *blob, unsigned dll) {
 }
 static void load_set(Blob *main_image, Blob *dependencies) {
     map_pe(main_image, 0);
-    if (!driver_worker)
+    if (!driver_worker) {
         link_system(Ntdll, 1);
+        link_system(KernelBase, 1);
+    }
     for (unsigned i = 0; i < library_count; i++)
         map_pe(dependencies + i, i + 1);
     for (unsigned i = 0; i < library_count; i++)

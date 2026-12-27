@@ -18,6 +18,15 @@ change() {
     reject "$3"
 }
 for arch in x86_64 aarch64; do
+    pe=tests/ascore/$arch.exe
+    (cd tests/ascore && sha256sum --quiet -c SHA256SUMS)
+    entry=$(LC_ALL=C grep -aobF 'api-ms-win-core-file-l1-1-0.dll' "$pe" | cut -d: -f1)
+    [[ $entry =~ ^[0-9]+$ ]]
+    change "$entry" 'api-ms-win-core-file-l1-1-9.dll' 'unsupported API set api-ms-win-core-file-l1-1-9.dll'
+    change "$entry" 'ext-ms-win-core-file-l1-1-0.dll' 'unsupported API set ext-ms-win-core-file-l1-1-0.dll'
+    entry=$(LC_ALL=C grep -aobF 'GetCurrentProcessId' "$pe" | cut -d: -f1)
+    [[ $entry =~ ^[0-9]+$ ]]
+    change "$entry" 'getCurrentProcessId' 'unsupported import getCurrentProcessId'
     pe=tests/pe/$arch-Oz.exe
     head -c 48 "$pe" >"$bad"; reject truncated
     change 0 'ZZ' signature

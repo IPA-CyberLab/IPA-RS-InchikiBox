@@ -1,15 +1,27 @@
 // The image is an original PE view of our own service table, exposed only
 // as guest memory. There is no host code pointer or native executable page.
+#include "contract.h"
 static const char *const module_names[SystemLimit] = {
-    [Kernel32] = "kernel32.dll",   [User32] = "user32.dll",
-    [Gdi32] = "gdi32.dll",         [Imm32] = "imm32.dll",
-    [Advapi32] = "advapi32.dll",   [Ntdll] = "ntdll.dll",
-    [NtKernel] = "ntoskrnl.exe",   [Synch2] = "api-ms-win-core-synch-l1-2-0.dll",
-    [FileVersion] = "version.dll", [Msimg32] = "msimg32.dll"};
+    [Kernel32] = "kernel32.dll", [User32] = "user32.dll",         [Gdi32] = "gdi32.dll",
+    [Imm32] = "imm32.dll",       [Advapi32] = "advapi32.dll",     [Ntdll] = "ntdll.dll",
+    [NtKernel] = "ntoskrnl.exe", [KernelBase] = "kernelbase.dll", [FileVersion] = "version.dll",
+    [Msimg32] = "msimg32.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))
             return i;
+    char text[128];
+    unsigned n = symbol(text, name, 1);
+    if (n >= 4 && contract_prefix(text[0], text[1], text[2], text[3])) {
+        int module = contract_owner(text);
+        if (module < 0) {
+            say("unsupported API set ");
+            say(text);
+            say(" ");
+            fail("contract RVA", name);
+        }
+        return module;
+    }
     return Custom;
 }
 static u8 *system_bytes;
@@ -17,8 +29,12 @@ static unsigned permanent[SystemLimit], references[SystemLimit];
 _Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
 static void enable_exports(unsigned module, int enabled) {
     for (unsigned i = 0; i < ApiCount; i++)
-        if (services[i].module == module)
-            imports[i] = enabled;
+        if (module_exports(module, i)) {
+            if (enabled)
+                imports[i] |= 1u << module;
+            else
+                imports[i] &= ~(1u << module);
+        }
 }
 static void link_system(unsigned module, int pinned) {
     if (!module || module >= SystemLimit || module == NtKernel || driver_worker)
@@ -34,10 +50,13 @@ static void link_system(unsigned module, int pinned) {
     }
     permanent[module] |= pinned;
 }
-static u64 service_address(unsigned id) {
-    if (services[id].module == NtKernel)
+static u64 bind_service(unsigned module, unsigned id) {
+    if (id >= ApiCount || module >= SystemLimit || !module_exports(module, id))
+        fail("invalid service export", id);
+    imports[id] |= 1u << module;
+    if (module == NtKernel)
         return GATE + id * GateStride;
-    return systems[services[id].module].va + SystemText + id * GateStride;
+    return systems[module].va + SystemText + id * GateStride;
 }
 // For ordinary import calls avoid touching all the metadata pages. Once the
 // guest inspects this module, execute the actual read-only guest stub.
@@ -50,7 +69,7 @@ static int direct_service(void) {
     if (m->bytes || offset >= ApiCount * GateStride || offset % GateStride)
         return 0;
     unsigned id = offset / GateStride;
-    if (services[id].module != module || !imports[id])
+    if (!(imports[id] & (1u << module)))
         return 0;
     if (arm)
         reg[16] = GATE + id * GateStride;
@@ -116,7 +135,7 @@ static void populate_system(unsigned module) {
     // table has its own lexicographic order, as required by PE/COFF.
     unsigned ids[ApiCount], order[ApiCount], count = 0;
     for (unsigned i = 0; i < ApiCount; i++)
-        if (services[i].module == module) {
+        if (module_exports(module, i)) {
             unsigned j = count;
             while (j && earlier_symbol(i, ids[order[j - 1]])) {
                 order[j] = order[j - 1];

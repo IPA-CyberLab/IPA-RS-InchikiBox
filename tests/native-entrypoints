@@ -102,6 +102,16 @@ observe() {
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
     done
 }
+# The Windows records retain unsuccessful conversions and output guards.
+# Allow quick reproduction of just these imports on either physical host.
+if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --contracts ]]; }; then
+    echo 'usage: tests/native-entrypoints [--contracts]' >&2
+    exit 2
+fi
+for name in tzseason tzdates tzprofile tzex tzpacific tzoptions ascore asfiles asload asname; do
+    observe "$name" 96
+done
+if (( $# == 1 )); then exit 0; fi
 observe ntfile 80
 observe handlelife 96
 observe handleinfo 96
@@ -342,11 +352,6 @@ done
 # WM_QUIT and a synthesized WM_QUIT have different clock semantics.
 for name in qtbase qtasynthpeek qtapostget qtapostpeek qtwsynthget qtwsynthpeek qtwpostget qtwpostpeek; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
-done
-# The Windows wire record retains both unsuccessful conversions and all
-# output guards. Compare the identical buffer on both interpreter paths.
-for name in tzseason tzdates tzprofile tzex; do
-    observe "$name" 96
 done
 # Collect native Japanese records separately.
 for name in awjp cajp txjp cqjp; do

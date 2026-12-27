@@ -1,51 +1,85 @@
 // All zone rules and SYSTEMTIME fields come through the Windows ABI. Never
 // consult /etc/localtime, the host process timezone, or guest-named files.
 enum { ZoneBytes = 172, DynamicBytes = 432, ZoneKey = 172, ZoneDisabled = 428 };
-static const u16 tokyo_key[] = u"Tokyo Standard Time";
+typedef struct {
+    const u16 *key, *winter, *summer;
+    int bias;
+    unsigned since;
+    Civil start[2];
+} ZoneDefinition;
+// Only supported guest profiles are described here, not an installed-zone
+// enumeration. For Pacific time retain the 2007 rule used by this target.
+static const ZoneDefinition tokyo = {.key = u"Tokyo Standard Time",
+                                     .winter = u"東京 (標準時)",
+                                     .summer = u"東京 (夏時間)",
+                                     .bias = -540,
+                                     .since = 1601};
+static const ZoneDefinition pacific = {u"Pacific Standard Time",
+                                       u"太平洋標準時",
+                                       u"太平洋夏時間",
+                                       480,
+                                       2007,
+                                       {{0, 11, 0, 1, 2, 0, 0, 0}, {0, 3, 0, 2, 2, 0, 0, 0}}};
 static void zone_string(u8 *field, const u16 *text) {
     for (unsigned i = 0; text[i]; ++i)
         encode(field + 2 * i, 2, text[i]);
 }
-static void write_tokyo(u64 destination, int dynamic) {
+static void write_zone(u64 destination, const ZoneDefinition *definition, int dynamic) {
     unsigned size = dynamic ? DynamicBytes : ZoneBytes;
     u8 *out = access_at(destination, size, W);
     memset(out, 0, size);
-    encode(out, 4, (u32)-540);
-    zone_string(out + 4, u"東京 (標準時)");
-    zone_string(out + 88, u"東京 (夏時間)");
-    // Exposed by GetTimeZoneInformationForYear, ignored for conversions
-    // when neither date has a month. Keep these two facts separate.
+    encode(out, 4, (u32)definition->bias);
+    zone_string(out + 4, definition->winter);
+    write_civil(destination + 68, definition->start[0]);
+    zone_string(out + 88, definition->summer);
+    write_civil(destination + 152, definition->start[1]);
+    // Exposed even with zero transition dates. The conversion ignores
+    // this bias in that case.
     encode(out + 168, 4, (u32)-60);
     if (dynamic)
-        zone_string(out + ZoneKey, tokyo_key);
+        zone_string(out + ZoneKey, definition->key);
 }
-static int tokyo_name(const u8 *p) {
-    for (unsigned i = 0; i < sizeof tokyo_key / sizeof *tokyo_key; ++i) {
-        unsigned a = decode(p + ZoneKey + i * 2, 2), b = tokyo_key[i];
-        if (a >= 'A' && a <= 'Z')
-            a += 'a' - 'A';
-        if (b >= 'A' && b <= 'Z')
-            b += 'a' - 'A';
-        if (a != b)
+static unsigned zone_upper(unsigned c) {
+    return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+}
+static int zone_key_matches(const u8 *p, const u16 *key) {
+    for (unsigned i = 0; i < 128; ++i) {
+        if (zone_upper(decode(p + ZoneKey + i * 2, 2)) != zone_upper(key[i]))
             return 0;
+        if (!key[i])
+            return 1;
     }
-    return 1;
+    return 0;
+}
+static const ZoneDefinition *named_zone(u64 source, unsigned year) {
+    if (!source)
+        return &tokyo;
+    // Resolve the supplied key for the requested year. The cached bias
+    // and disabled flag are not substitutes for a missing key.
+    const u8 *p = access_at(source, DynamicBytes, R);
+    if (zone_key_matches(p, tokyo.key))
+        return &tokyo;
+    if (year >= pacific.since && zone_key_matches(p, pacific.key))
+        return &pacific;
+    error(decode(p + ZoneKey, 2) ? 50 : 2);
+    return 0;
 }
 static u64 zone_query(unsigned id, const u64 *a) {
     if (id == ApiGetTimeZoneInformationForYear) {
         unsigned year = (u16)a[0];
         if (!a[2] || year < 1601 || year > 30827)
             return error(87);
-        if (a[1] && !tokyo_name(access_at(a[1], DynamicBytes, R)))
-            return error(50);
-        write_tokyo(a[2], 0);
+        const ZoneDefinition *zone = named_zone(a[1], year);
+        if (!zone)
+            return 0;
+        write_zone(a[2], zone, 0);
         return 1;
     }
     if (!a[0]) {
         error(87);
         return 0xffffffffu;
     }
-    write_tokyo(a[0], id == ApiGetDynamicTimeZoneInformation);
+    write_zone(a[0], &tokyo, id == ApiGetDynamicTimeZoneInformation);
     // With no transition dates the current zone has TIME_ZONE_ID_UNKNOWN.
     return 0;
 }
@@ -69,19 +103,22 @@ static int zone_valid_rule(Civil d) {
         return valid_date(d);
     return d.weekday <= 6 && d.day && d.day <= 5;
 }
-static int zone_rules(ZoneRules *z, u64 source, int dynamic) {
+static int zone_rules(ZoneRules *z, u64 source, int dynamic, unsigned year) {
     z->seasonal = 0;
-    z->minutes[0] = -540;
-    if (!source)
+    if (dynamic || !source) {
+        const ZoneDefinition *zone = named_zone(source, year);
+        if (!zone)
+            return 0;
+        z->minutes[0] = zone->bias;
+        if (zone->start[0].month) {
+            z->minutes[1] = zone->bias - 60;
+            z->start[0] = zone->start[0];
+            z->start[1] = zone->start[1];
+            z->seasonal = 1;
+        }
         return 1;
-    const u8 *p = access_at(source, dynamic ? DynamicBytes : ZoneBytes, R);
-    if (dynamic && !p[ZoneDisabled]) {
-        if (!decode(p + ZoneKey, 2))
-            return error(2);
-        if (tokyo_name(p))
-            return 1;
-        return error(50);
     }
+    const u8 *p = access_at(source, ZoneBytes, R);
     long base = (int)decode(p, 4);
     if (base < -1440 || base > 1440)
         return error(87);
@@ -145,9 +182,9 @@ static u64 translate_zone(unsigned id, const u64 *a) {
     if (!a[1] || !a[2])
         return error(87);
     ZoneRules z;
-    if (!zone_rules(&z, a[0], extended))
-        return 0;
     Civil d = read_civil(a[1]);
+    if (!zone_rules(&z, a[0], extended, d.year))
+        return 0;
     if (!valid_date(d) || !valid_time(d))
         return error(87);
     long value = zone_millis(d);

@@ -77,6 +77,21 @@ static int by_module_name(u64 address, int wide, int loading, int system_only) {
     unsigned n;
     if (!module_name(address, wide, name, &n))
         return -1;
+    if (n >= 4 && contract_prefix(name[0], name[1], name[2], name[3])) {
+        char key[128];
+        if (n >= sizeof key)
+            return -1;
+        for (unsigned j = 0; j < n; ++j) {
+            if (name[j] > 127)
+                return -1;
+            key[j] = name[j];
+        }
+        key[n] = 0;
+        int host = contract_owner(key);
+        if (host < 0 || (!loading && !systems[host].va))
+            return -1;
+        return host;
+    }
     for (unsigned i = loading ? 1 : 0; i < SystemLimit + (system_only ? 0 : library_count); i++) {
         if (i == NtKernel || (!loading && !module_image(i)->va))
             continue;
@@ -147,13 +162,11 @@ static u64 proc_address(unsigned index, u64 value) {
     if (index && index != NtKernel) {
         unsigned ordinal = 0;
         for (unsigned i = 0; i < ApiCount; i++) {
-            if (services[i].module != index)
+            if (!module_exports(index, i))
                 continue;
             ordinal++;
-            if (value < 65536 ? ordinal == value : same_ascii(services[i].name, name)) {
-                imports[i] = 1;
-                return service_address(i);
-            }
+            if (value < 65536 ? ordinal == value : same_ascii(services[i].name, name))
+                return bind_service(index, i);
         }
     }
     return error(127);

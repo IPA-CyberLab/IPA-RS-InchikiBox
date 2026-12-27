@@ -262,18 +262,6 @@ function Invoke-RecordProbe {
                     Write-Host "$Guest long names only = $($storage.LongOnly)"
                     continue
                 }
-                if ($Opt -in $asProbes -or $Opt -in $zxProbes) {
-                    # Verify the frame as we collect the first native results.
-                    # A partial record must not pass as an observation.
-                    $used = @{ ascore = 23; asfiles = 15; asload = 91; asname = 16
-                               tzpacific = 89; tzoptions = 78 }
-                    $last = [BitConverter]::ToUInt32($raw,380)
-                    if ($last -ne $used[$Opt]) { throw "$Opt count $last" }
-                    for ($i = $last; $i -lt 95; ++$i) {
-                        if ([BitConverter]::ToUInt32($raw,4*$i)) { throw "$Opt extra field $i" }
-                    }
-                    continue
-                }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

@@ -428,3 +428,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### API セットの名前と時刻の追加観測
 
 2026-12-27。`ascore`、`asfiles`、`asload`、`asname`、`tzpacific`、`tzoptions` の C、DEF、日時の入力、ローダーと時刻の検証は自作 MIT。[公開されている契約名](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis) と関数名を選び、自作宣言のみから `tools/class-probe` と既存 LLVM 18.1.3 で生成した。全 12 PE で `llvm-readobj` のヘッダー、インポートと両 ISA の関数名を照合。`ascore` は API セット 11 種のみ、`asfiles` は 4 種と KERNEL32、残りは KERNEL32 のみ。CRT、Windows 側のライブラリ、ローダーのスキーマ、タイムゾーンデータを含まない。元の LLVM の生成物条件を適用する。試験用ソースとバイナリだけをリポジトリに置き、OCI や顧客への配布物には含めない。`observed.txt` は自作試験の数値出力。
+
+[契約名の解決](../src/contract.h) と [タイムゾーン変換](../src/timezones.h) も本体の MIT。照会対象を自ら選び、公開された関数名、時差の規則、上記の比較試験の結果から作成した。両ホストの本体に静的に含める。外部の名前解決器、タイムゾーンデータベースや追加依存なし。

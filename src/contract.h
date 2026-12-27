@@ -1,0 +1,120 @@
+// The contract decides which guest module to load, not which host file to
+// open. Keep the version as part of the key. The optional suffix is matched
+// separately so an unrecognized revision cannot select a nearby one.
+static const struct {
+    const char *name;
+    unsigned host;
+} contracts[] = {
+    {"api-ms-win-core-processenvironment-l1-1-0", KernelBase},
+    {"api-ms-win-core-file-l1-1-0", KernelBase},
+    {"api-ms-win-core-processthreads-l1-1-0", Kernel32},
+    {"api-ms-win-core-errorhandling-l1-1-0", KernelBase},
+    {"api-ms-win-core-string-l1-1-0", KernelBase},
+    {"api-ms-win-core-profile-l1-1-0", KernelBase},
+    {"api-ms-win-core-synch-l1-1-0", KernelBase},
+    {"api-ms-win-core-synch-l1-2-0", KernelBase},
+    {"api-ms-win-core-handle-l1-1-0", KernelBase},
+    {"api-ms-win-core-heap-l1-1-0", KernelBase},
+    {"api-ms-win-core-sysinfo-l1-1-0", KernelBase},
+    {"api-ms-win-core-timezone-l1-1-0", KernelBase},
+    {"api-ms-win-core-libraryloader-l1-2-0", KernelBase},
+};
+static unsigned contract_lower(unsigned c) {
+    return c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : c;
+}
+static int contract_prefix(unsigned a, unsigned b, unsigned c, unsigned d) {
+    if (d != '-')
+        return 0;
+    a = contract_lower(a);
+    b = contract_lower(b);
+    c = contract_lower(c);
+    return (a == 'a' && b == 'p' && c == 'i') || (a == 'e' && b == 'x' && c == 't');
+}
+static int contract_owner(const char *name) {
+    for (unsigned i = 0; i < sizeof contracts / sizeof *contracts; ++i) {
+        const char *p = contracts[i].name;
+        unsigned j = 0;
+        while (p[j] && contract_lower((u8)name[j]) == (u8)p[j])
+            ++j;
+        if (!p[j] && (!name[j] || (name[j] == '.' && contract_lower((u8)name[j + 1]) == 'd' &&
+                                   contract_lower((u8)name[j + 2]) == 'l' &&
+                                   contract_lower((u8)name[j + 3]) == 'l' && !name[j + 4])))
+            return contracts[i].host;
+    }
+    return -1;
+}
+// One implementation can have entry points in two guest module images.
+// Only explicitly selected, implemented functions are also exposed through
+// the new host. No guest address or name is ever a host function pointer.
+static int module_exports(unsigned module, unsigned id) {
+    if (services[id].module == module)
+        return 1;
+    if (module != KernelBase || services[id].module != Kernel32)
+        return 0;
+    switch (id) {
+    case ApiGetStdHandle:
+    case ApiGetCommandLineW:
+    case ApiGetEnvironmentVariableW:
+    case ApiSetEnvironmentVariableW:
+    case ApiGetEnvironmentStringsW:
+    case ApiFreeEnvironmentStringsW:
+    case ApiReadFile:
+    case ApiWriteFile:
+    case ApiReadFileEx:
+    case ApiWriteFileEx:
+    case ApiGetFileSizeEx:
+    case ApiGetFileType:
+    case ApiSetFilePointerEx:
+    case ApiSetEndOfFile:
+    case ApiDeleteFileW:
+    case ApiGetCurrentProcess:
+    case ApiGetCurrentThread:
+    case ApiGetCurrentProcessId:
+    case ApiGetCurrentThreadId:
+    case ApiGetThreadId:
+    case ApiExitProcess:
+    case ApiExitThread:
+    case ApiGetExitCodeProcess:
+    case ApiGetLastError:
+    case ApiSetLastError:
+    case ApiMultiByteToWideChar:
+    case ApiWideCharToMultiByte:
+    case ApiQueryPerformanceCounter:
+    case ApiQueryPerformanceFrequency:
+    case ApiCloseHandle:
+    case ApiDuplicateHandle:
+    case ApiCreateEventW:
+    case ApiSetEvent:
+    case ApiResetEvent:
+    case ApiWaitForSingleObject:
+    case ApiCreateMutexW:
+    case ApiReleaseMutex:
+    case ApiInitializeCriticalSectionEx:
+    case ApiSleep:
+    case ApiSleepEx:
+    case ApiGetProcessHeap:
+    case ApiHeapAlloc:
+    case ApiHeapFree:
+    case ApiHeapReAlloc:
+    case ApiHeapSize:
+    case ApiGetSystemTime:
+    case ApiGetSystemInfo:
+    case ApiGetLocalTime:
+    case ApiGetTickCount64:
+    case ApiGetSystemTimeAsFileTime:
+    case ApiFileTimeToSystemTime:
+    case ApiSystemTimeToFileTime:
+    case ApiGetTimeZoneInformation:
+    case ApiGetTimeZoneInformationForYear:
+    case ApiGetDynamicTimeZoneInformation:
+    case ApiSystemTimeToTzSpecificLocalTime:
+    case ApiTzSpecificLocalTimeToSystemTime:
+    case ApiSystemTimeToTzSpecificLocalTimeEx:
+    case ApiTzSpecificLocalTimeToSystemTimeEx:
+    case ApiGetProcAddress:
+    case ApiGetModuleFileNameW:
+    case ApiFreeLibrary:
+        return 1;
+    }
+    return 0;
+}

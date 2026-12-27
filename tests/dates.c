@@ -117,11 +117,17 @@ static void zones(void) {
     CHECK(!TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && last_error == 2 &&
           read_civil(q).hour == 6);
     save(p + ZoneDisabled, 1, 1);
+    CHECK(!TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && last_error == 2);
+    const u16 key[] = u"Pacific Standard Time";
+    memcpy(access_at(p + 172, sizeof key, W), key, sizeof key);
+    CHECK(!TIME(GetTimeZoneInformationForYear, 2006, p, q) && last_error == 50);
+    CHECK(TIME(GetTimeZoneInformationForYear, 2007, p, q));
+    CHECK(load(q, 4) == 480 && load(q + 70, 2) == 11 && load(q + 154, 2) == 3);
     CHECK(TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q));
-    CHECK(read_civil(q).hour == 7 && read_civil(q).minute == 30 && read_civil(q).ms == 55);
+    CHECK(read_civil(q).hour == 10 && read_civil(q).minute == 30 && read_civil(q).ms == 55);
     write_civil(STACK, (Civil){2024, 11, 0, 3, 1, 30, 0, 55});
     CHECK(TIME(TzSpecificLocalTimeToSystemTime, p, STACK, q) && read_civil(q).hour == 5);
-    CHECK(TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && read_civil(q).hour == 5);
+    CHECK(TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && read_civil(q).hour == 8);
     save(p + 152 + 6, 2, 6); // week number outside 1..5
     save(q, 4, 41);
     CHECK(!TIME(SystemTimeToTzSpecificLocalTime, p, STACK, q) && last_error == 87 &&
