@@ -91,6 +91,7 @@ static void paint_static(GuestWindow *c) {
                   c->disabled ? 0x968e85 : 0x36291f);
 }
 #include "editview.h"
+#include "listview.h"
 static u64 control_paint(GuestWindow *c) {
     if (!c->update || start_paint(c, 0) < 0)
         return 0;
@@ -98,6 +99,8 @@ static u64 control_paint(GuestWindow *c) {
         paint_button(c);
     else if (c->klass->kind == EditClass)
         paint_edit(c);
+    else if (c->klass->kind == ListClass)
+        paint_list(c);
     else
         paint_static(c);
     close_dc(c, 1);

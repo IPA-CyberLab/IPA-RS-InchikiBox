@@ -857,3 +857,18 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 - [x64](../src/x64.h) は MOVS、STOS、LODS、CMPS、SCAS の 1・2・4・8 バイト形式と、REP、REPE、REPNE の組み合わせを実装。既定の 64 ビットアドレスに限定。RCX がゼロの反復はメモリに触らない。1 要素ずつ実行枠を消費し、続きは同じ PC で再開する。転送できた要素だけ DF に従って RSI や RDI を進める。繰り返す比較でアクセス違反が発生したときに開始時のフラグを保つため、比較結果のフラグは最後に反映する。
 - [ARM64](../src/neon.h) は Advanced SIMD の LD1〜LD4 と ST1〜ST4 の複数構造体形式を実装。順次配置と交互配置、レジスターの 31 から 0 への折り返し、64 ビット幅での上位消去を検査する。後置加算は全体が成功してから行う。単一レーン形式と複製ロードは対象外。
 - [メモリ検証](../src/memory.h) では最大 64 バイトの全域にアクセス権を要求。共有ビューの仲介は 1 回 32 バイト以内を維持し、複数区間全体の原子性は保証しない。MOVS と CMPS は 2 つの共有ビューを同時に保持せず、読み取り後に最初の区間を返す。SIMD の書き込みがビュー端を越える場合は最初の区間から保存しない。実 CPU で起こり得る途中までの書き込みとメモリ順序の全パターンは未検証。
+
+## 文字列の一覧と選択
+
+2026-12-27 確認、Windows 11 26H2 の Win32 デスクトップを対象とする。[LISTBOX](https://learn.microsoft.com/en-us/windows/win32/controls/about-list-boxes)、[スタイル](https://learn.microsoft.com/en-us/windows/win32/controls/list-box-styles)、[メモリ予約](https://learn.microsoft.com/en-us/windows/win32/controls/lb-initstorage)、[項目の値](https://learn.microsoft.com/en-us/windows/win32/controls/lb-setitemdata)、[選択範囲](https://learn.microsoft.com/en-us/windows/win32/controls/lb-selitemrangeex)、[位置指定](https://learn.microsoft.com/en-us/windows/win32/controls/lb-itemfrompoint)、[Windows エラー番号](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1300-1699-) と独自の Windows 試験を使用。
+
+- [記憶領域](../src/listbuffer.h) は固定行高・単一列、512 項目、終端込み計 49,152 符号単位、1 件の本文は最大 32,767 符号単位。EDIT と同じ予約域を共用し、未使用の項目は触らない。文字列を内部に複製し、項目データは解釈せず 64 ビットのまま保持する。削除時は文字列と添字を詰め直す。予約を超えて追加すると 32 件ずつ拡大し、上限を超える予約は LB_ERRSPACE。容量と境界は [単体試験](../tests/listunit.c) でも検査する。
+- [メッセージ](../src/listbox.h) は単一・単純複数・拡張選択を区別し、選択、フォーカスを示す行、選択開始行、表示開始行を独立に管理する。空の領域、表示外、挿入・削除とリセットも比較した。[前方一致](https://learn.microsoft.com/en-us/windows/win32/controls/lb-findstring) と完全一致では、扱える文字の大文字小文字を区別しない。整列は ASCII 英数字だけに限定し、未対応の文字はエラー 50。日本語の照合順や正規化の完全な一致は未検証。
+- [キーとポインター](../src/listinput.h) は [仮想キーの親通知](https://learn.microsoft.com/en-us/windows/win32/controls/wm-vkeytoitem) の戻り値で既定処理、親側の処理、行指定を区別する。[文字の親通知](https://learn.microsoft.com/en-us/windows/win32/controls/wm-chartoitem) は文字列なしのオーナードローが対象。通常の文字列リストで文字検索は自分で行う。[選択変更](https://learn.microsoft.com/en-us/windows/win32/controls/lbn-selchange) の途中に親が項目を削除したり、子を破棄したりする再入も検査する。
+- [描画](../src/listview.h) は自作の色・枠と IB16 で行う。実装していないオーナードロー、複数列、スクロールバー付きの作成等は失敗する。複合キー、項目間の自動スクロール、連続文字検索の時間制御と Windows テーマの一致は残る。
+
+### 文書一覧を使う DLL と乗算
+
+[仕分け箱](../tests/tray) は専用 DLL の `FindFirstFileW`、`FindNextFileW`、`ReadFile`、`MoveFileW` でセッションの文書を扱う。移動後の `PostMessageW` は相手に再読込を知らせ、相手は自分の DLL でファイルを開き直す。相手のポインターを渡さない。起動時と再開時に EXE ごとの DLL を承認する。
+
+ARM64 版 DLL の `ListFiles` で停止した `9bad4ec0` を [命令試験](../tests/bits.c) に追加した。[Armv8-A A64 ISA Overview 2015 年版 p.25](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=25) と LLVM 18.1.3 の命令語を 2026-12-27 に照合。UMADDL、UMSUBL、SMADDL、SMSUBL と別名命令では乗数と被乗数の下位 32 ビットを符号またはゼロ拡張し、64 ビットの積を X レジスターの値に加減する。NZCV を変更しない。

@@ -118,20 +118,19 @@ static u64 edit_layout(GuestWindow *c, u32 m, u32 w, u32 l) {
         x += (int)edit_width(v->value + e->origin, w - e->origin, e->password, ~0u);
     return pair16(x, c->box.h > 16 ? (c->box.h - 16) / 2 : 0);
 }
-static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
-                    int selected) {
+static int control_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
+                       int selected, unsigned mask) {
     if (!n || x >= (int)c->box.w)
         return x;
-    EditLine *e = edit_line(c);
     Message m = {.op = PaintText, .a = x, .b = y, .c = color, .value = 1ul << 32};
     int start = x;
     while (n && x < (int)c->box.w) {
-        EditGlyph g = edit_glyph(s, n, e->password);
+        EditGlyph g = edit_glyph(s, n, mask);
         s += g.count;
         n -= g.count;
-        unsigned chars = e->password ? 1 : g.count;
+        unsigned chars = mask ? 1 : g.count;
         if (m.n + chars * 2 > TextUnits * 2)
-            fail("EDIT line layout", m.n);
+            fail("control line layout", m.n);
         for (unsigned j = 0; j < chars; j++) {
             encode(m.data + m.n, 2, g.pair[j]);
             m.n += 2;
@@ -142,6 +141,10 @@ static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsi
         control_fill(c, start, y - 1, x - start, 18, 0x854313);
     record_draw(&c->dc, &m);
     return x;
+}
+static int edit_run(GuestWindow *c, const u16 *s, unsigned n, int x, int y, unsigned color,
+                    int selected) {
+    return control_run(c, s, n, x, y, color, selected, edit_line(c)->password);
 }
 static void paint_edit(GuestWindow *c) {
     EditLine *e = edit_line(c);

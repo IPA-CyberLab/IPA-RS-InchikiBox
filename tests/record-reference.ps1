@@ -97,9 +97,12 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $lxProbes) { continue }
-                if ($Opt -in $lyProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
+                # Window destruction delivered an extra LBN_KILLFOCUS on
+                # Server 2025. Do not silently accept either event stream.
+                if ($Opt -eq 'lbspace' -and (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) {
+                    $basis = 'server'
+                }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
             } finally {
                 $p.Dispose()

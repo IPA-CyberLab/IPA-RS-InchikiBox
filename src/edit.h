@@ -44,7 +44,7 @@ enum {
     EnMaxText = 0x501
 };
 static EditLine *edit_line(GuestWindow *c) {
-    return &edit_storage->lines[c - children];
+    return &control_storage->slots[c - children].edit;
 }
 static void edit_changed(GuestWindow *c) {
     u64 h = c->hwnd, parent = c->parent;
@@ -69,7 +69,7 @@ static unsigned edit_load(u64 ptr) {
         u16 ch = load(ptr + i * 2, 2);
         if (!ch)
             return i;
-        edit_storage->work[i] = ch;
+        control_storage->work[i] = ch;
     }
     return EditCapacity + 1;
 }
@@ -108,9 +108,9 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
             int value = nls_case(text[i], (c->style & ELower) != 0);
             if (value < 0)
                 return error(50);
-            edit_storage->work[i] = value;
+            control_storage->work[i] = value;
         }
-        text = edit_storage->work;
+        text = control_storage->work;
     }
     edit_write(e, op, undo, start, end, text, count);
     if (op == ESet)
@@ -133,7 +133,7 @@ static int edit_from_guest(GuestWindow *c, u64 ptr, int set, int undo) {
         last_error = 0;
         save(TEB + 0x68, 4, last_error);
     }
-    return edit_replace(c, set ? ESet : EReplace, undo, edit_storage->work, n);
+    return edit_replace(c, set ? ESet : EReplace, undo, control_storage->work, n);
 }
 static int undo_request(GuestWindow *c) {
     EditLine *e = edit_line(c);
@@ -253,7 +253,7 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case 0x1f:
         return edit_pointer(c, m, w, l);
     case WmNcCreate:
-        return !!edit_storage;
+        return !!control_storage;
     case WmCreate:
         return edit_from_guest(c, load(l + 56, 8), 1, 0) ? 0 : ~0ul;
     case WmNcDestroy:

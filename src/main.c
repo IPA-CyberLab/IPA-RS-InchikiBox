@@ -134,11 +134,11 @@ static long allocate_worker(unsigned slot) {
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
     pixel_pool = extra_stack + (ThreadLimit - 1) * STRIDE;
-    // Only touched pages need backing. Under stricter limits, let EDIT
+    // Only touched pages need backing. Under stricter limits, let control
     // creation report ERROR_NOT_ENOUGH_MEMORY independently of other APIs.
-    long p = sys(Map, 0, sizeof(EditStorage), 3, 0x22, -1);
+    long p = sys(Map, 0, sizeof(ControlStorage), 3, 0x22, -1);
     if (p > 0)
-        edit_storage = (EditStorage *)p;
+        control_storage = (ControlStorage *)p;
     return 0;
 }
 void boot(long *args) {

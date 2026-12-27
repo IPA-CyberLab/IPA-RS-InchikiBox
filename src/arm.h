@@ -339,9 +339,12 @@ static void step_arm(void) {
             result = -result;
     } else if ((op & 0x7fe00000) == 0x1b000000)
         result = zr(t) + ((op & 32768) ? -a * b : a * b);
-    else if ((op & 0xffe0fc00) == 0x9ba07c00)
-        result = (u64)(u32)a * (u32)b;
-    else if ((op & 0x1f800000) == 0x13000000) {
+    else if ((op & 0xff600000) == 0x9b200000) {
+        // [SU]M{ADD,SUB}L. Only the multiplicands are W registers.
+        // Unsigned arithmetic implements the full 64-bit modular result.
+        u64 product = op & (1u << 23) ? (u64)(u32)a * (u32)b : sext(a, 32) * sext(b, 32);
+        result = (op & 32768) ? zr(t) - product : zr(t) + product;
+    } else if ((op & 0x1f800000) == 0x13000000) {
         // SBFM, BFM and UBFM. A wrapping field takes the low source
         // bits and deposits them above a gap in the destination.
         unsigned r = (op >> 16) & 63, s = (op >> 10) & 63, bits = w * 8;

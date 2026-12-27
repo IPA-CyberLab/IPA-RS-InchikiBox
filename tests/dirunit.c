@@ -336,6 +336,26 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round >= 10 && round <= 12) {
+        // Compare the serialized volume independently of both DLLs.
+        CHECK(file_count == 10 && disk_directory(&(Name){u"受信"}) &&
+              disk_directory(&(Name){u"保管"}));
+        unsigned filed = round == 10 ? 0xc5 : round == 11 ? 0x44 : 0;
+#define TICKET(id, path, body)                                                                     \
+    note((filed & (1u << ((id) - 1))) ? (Name){u"保管\\" path u".txt"}                             \
+                                      : (Name){u"受信\\" path u".txt"},                            \
+         u"\ufeff" body, sizeof(u"\ufeff" body) - 2)
+        TICKET(1, u"01　会場予約", u"企画部\r\n多目的室　午前");
+        TICKET(2, u"02　納品確認", u"営業部\r\n試作品　十二点");
+        TICKET(3, u"03　撮影依頼", u"広報室\r\n庭園の写真");
+        TICKET(4, u"04　交通費精算", u"経理部\r\n大阪出張　往復");
+        TICKET(5, u"05　備品発注", u"総務課\r\n封筒と便箋");
+        TICKET(6, u"06　図面の確認", u"設計室\r\n展示台の寸法");
+        TICKET(7, u"07　展示計画", u"企画部\r\n春の企画展");
+        TICKET(8, u"08　校正依頼", u"編集部\r\n図録の初稿");
+#undef TICKET
+        return;
+    }
     if (round == 8 || round == 9) {
         static const u16 sencha[] = u"\ufeff店頭・通常 01 煎茶";
         static const u16 matcha[] = u"\ufeff店頭・通常 01 抹茶";
@@ -436,6 +456,12 @@ void boot(long *args) {
         verify_notes((const char *)args[3], 8);
     else if (args[0] == 3 && *(char *)args[2] == 'M')
         verify_notes((const char *)args[3], 9);
+    else if (args[0] == 3 && *(char *)args[2] == 'A')
+        verify_notes((const char *)args[3], 10);
+    else if (args[0] == 3 && *(char *)args[2] == 'I')
+        verify_notes((const char *)args[3], 11);
+    else if (args[0] == 3 && *(char *)args[2] == 'R')
+        verify_notes((const char *)args[3], 12);
     else if (args[0] == 3 && *(char *)args[2] == 'W')
         verify_notes((const char *)args[3], 5);
     else if (args[0] == 3 && *(char *)args[2] == 'E')

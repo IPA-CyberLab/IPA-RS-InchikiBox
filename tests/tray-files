@@ -1,0 +1,25 @@
+#!/bin/bash
+# All phases are separate guest invocations against the same private volume.
+set -euo pipefail
+tools/preflight build/inchiki build/dirunit
+(cd tests/tray; sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+phase() {
+    local arch=$1 arg=$2
+    timeout 8 build/inchiki --state "$volume" --dll "tests/tray/$arch/IBCatalog.dll" \
+        --args "$arg" "tests/tray/$arch.exe"
+}
+for first in x86_64 aarch64; do
+    for second in x86_64 aarch64; do
+        volume=$dir/$first-$second
+        build/inchiki --create-state "$volume"
+        phase "$first" --prepare
+        build/dirunit Returned "$volume"
+        phase "$second" --check
+        build/dirunit Inspected "$volume"
+        phase "$first" --return
+        build/dirunit Returned "$volume"
+        echo "tray $first -> $second -> $first passed"
+    done
+done

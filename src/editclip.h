@@ -43,11 +43,11 @@ static int edit_paste(GuestWindow *c) {
                 u16 ch = little16(msg.data + 2 * count);
                 if (!ch || ch == 13)
                     break;
-                edit_storage->work[count++] = ch;
+                control_storage->work[count++] = ch;
             }
         }
     }
     // On the reference desktops an absent or busy clipboard still
     // replaces a selection with empty text. The edit is undoable.
-    return edit_replace(c, EReplace, 1, edit_storage->work, count);
+    return edit_replace(c, EReplace, 1, control_storage->work, count);
 }

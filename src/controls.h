@@ -238,6 +238,7 @@ static u64 button_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     return child_default(c, (u64[]){h, m, w, l});
 }
 #include "edit.h"
+#include "listbox.h"
 #include "controlpaint.h"
 static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
     if (m == 0x31)
@@ -265,6 +266,8 @@ static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
     }
     if (w->klass->kind == EditClass && m != 10)
         return edit_proc(w, m, wp, lp);
+    if (w->klass->kind == ListClass && m != 10 && m != WmSetText)
+        return list_proc(w, m, wp, lp);
     if (m == WmSetText || m == 10) {
         u64 id = w->hwnd;
         u64 result = child_default(w, (u64[]){id, m, wp, lp});

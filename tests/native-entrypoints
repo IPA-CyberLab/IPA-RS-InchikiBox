@@ -96,6 +96,25 @@ done
 for name in editclip editcut editpaste editpastekey editsecret editclimit editclog editcread editclock editmargin editarea editwhere editword editmotion editquery editreturn editsaturate; do
     observe "$name" 96
 done
+for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
+    observe "$name" 96
+done
+# Windows 11 observed an implicit close without a final LBN_KILLFOCUS.
+# Check explicit focus loss independently in lbexplicit.
+observe lbspace 96
+(cd tests/lbcharcmd && sha256sum -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    rc=0
+    timeout 6 build/inchiki "tests/lbcharcmd/$guest.exe" >"build/lbcharcmd-$guest.bin" || rc=$?
+    [[ $rc == 4 && ! -s build/lbcharcmd-$guest.bin ]]
+    echo "$guest lbcharcmd known invalid precondition exit=$rc"
+done
+for name in lbcursor lbpos lbdelpos lbkeyboard lbmultikey lbextkey lbmulticlick lbextclick lbcancel lbwheel lbvertical lbcharplain lbquery lballoc lbstep lbout lbedges lbtrack lbroute; do
+    observe "$name" 96
+done
+for name in lbcompare lbcache lbreserve lbgrowth lberrors lbtexterr lbrecterr lbexplicit; do
+    observe "$name" 96
+done
 for name in areadirty areapaint areaclip areadraw areasync areatwin areamove arearange areapiece; do
     observe "$name" 96
 done

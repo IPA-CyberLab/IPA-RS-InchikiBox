@@ -231,3 +231,28 @@ build/seat --workspace web "$dir" 8841
 品名は BMP の文字で最大 18 符号単位、個数は 1～99。実データを扱う注文システムではありません。自動試験は `tools/host && tools/unit && tests/folio-ui form` で実行し、再起動後に両方向へ送った画面を `build/folio-check/form-again.ppm` に保存します。
 
 `tools/host && tools/unit && tests/form-tenants` で 2 つの注文票のセッションを同時に試せます。双方で同じアプリを操作し、コピーした品名、伝票の送受信、再起動後の内容が独立していることと、相手の資格情報で操作できないことを検査します。[試験範囲と結果](results.md#注文票を別セッションで同時使用)
+
+### 仕分け箱で文書を移動する
+
+[起動](#起動) の手順 1 で次を使います。初回に `--prepare` で 8 件の UTF-16LE 文書を作ります。既存の保存先で再開するときは `dir` に前回のディレクトリを指定し、`build/seat` の行から実行してください。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/tray.ibs"
+build/inchiki --state "$dir/tray.ibs" --dll tests/tray/x86_64/IBCatalog.dll \
+  --args --prepare tests/tray/x86_64.exe
+build/seat --workspace --interactive --dll tests/tray/x86_64/IBCatalog.dll \
+  --peer-dll tests/tray/aarch64/IBCatalog.dll serve "$dir" build/inchiki \
+  tests/tray/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/tray.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 接続後、左の「受信」で文書を選ぶと、ファイルから読み込んだ担当と内容が表示されます。End、Shift+↑ で 07 と 08 を選んで Enter を押します。
+2. 右の「保管済み」に移動した 07 を選びます。いったん切断し、同じセッションに接続して内容を確認します。
+3. 左の先頭から 3 件目までドラッグして「保管する」を押します。右の 02 を選んで「受信に戻す」を押します。再読込はボタンと F5 で行えます。
+4. Esc で両方を閉じ、端末で Enter、`wait "$relay"` の順で終了します。再開後に左で 02、右で 03 を開くと、左に「営業部」、右に「広報室」が表示されます。
+
+[アプリ](../tests/tray/client.c) は [専用 DLL](../tests/tray/catalog.c) が列挙する固定の 8 文書のみを扱います。複数選択の移動は各ファイル単位で、失敗した場合は一覧を読み直し、未移動がある旨を表示します。

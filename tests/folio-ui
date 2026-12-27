@@ -21,12 +21,13 @@ checks=tests/folio/frames.sha256
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form ]]; then
+elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == tray ]]; then
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
     (cd "$program" && sha256sum -c SHA256SUMS)
     source tests/panels/exercise.sh
+    if [[ $mode == tray ]]; then source tests/tray/exercise.sh; fi
     if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
     if [[ $mode == postcard ]]; then source tests/postcard/exercise.sh; fi
     if [[ $mode == form ]]; then
@@ -93,8 +94,27 @@ for left in x86_64 aarch64; do
     if [[ $mode == installed ]]; then
         build/inchiki --state "$volume" "tests/package/$left.exe"
     fi
+    if [[ $mode == tray ]]; then
+        options=(--dll "tests/tray/$left/IBCatalog.dll" --peer-dll "tests/tray/$right/IBCatalog.dll")
+        build/inchiki --state "$volume" --dll "tests/tray/$left/IBCatalog.dll" \
+            --args --prepare "tests/tray/$left.exe"
+        build/dirunit Returned "$volume"
+    fi
     start
     expect_frame empty
+    if [[ $mode == tray ]]; then
+        exercise_tray
+        stop
+        build/dirunit Archive "$volume"
+        start
+        expect_frame restart
+        tray_click 100 129 incoming
+        tray_click 632 156 saved
+        stop
+        build/dirunit Archive "$volume"
+        echo "tray $left + $right passed (two DLLs, lists, drag, IPC, move, reconnect, reopen)"
+        continue
+    fi
     if [[ $mode == form ]]; then
         exercise_form
         stop

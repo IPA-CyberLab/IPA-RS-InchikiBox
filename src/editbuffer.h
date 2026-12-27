@@ -24,11 +24,19 @@ typedef struct {
     int modified, history, dragging;
     EditVersion versions[2];
 } EditLine;
+#include "listbuffer.h"
+// A live child owns exactly one kind of buffer. Reuse the per-slot
+// reservation for other built-in controls without increasing its size.
+typedef union {
+    EditLine edit;
+    ListData list;
+} ControlBuffer;
+_Static_assert(sizeof(ControlBuffer) == sizeof(EditLine), "control reservation");
 typedef struct {
-    EditLine lines[ChildLimit];
+    ControlBuffer slots[ChildLimit];
     u16 work[EditCapacity + 1];
-} EditStorage;
-static EditStorage *edit_storage;
+} ControlStorage;
+static ControlStorage *control_storage;
 static EditVersion *edit_version(EditLine *e) {
     return &e->versions[e->current];
 }

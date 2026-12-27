@@ -674,6 +674,9 @@ static u64 window_api(unsigned id, const u64 *a) {
         case 0x205:
         case 0x215:
             return 0;
+        case 0x2e: // WM_VKEYTOITEM
+        case 0x2f: // WM_CHARTOITEM
+            return -1;
         case WmSysKeyDown:
             if (a[2] == 9 || a[2] == 13)
                 fail("system command key", a[2]);

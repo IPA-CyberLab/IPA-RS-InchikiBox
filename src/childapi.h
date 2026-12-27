@@ -232,11 +232,18 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         if (type == 3 || type == 10 || type > 12)
             return error(50);
     } else if (klass->kind == EditClass) {
-        if (!edit_storage)
+        if (!control_storage)
             return error(8);
         allowed |= 3 | EUpper | ELower | EPassword | EAutoH | EKeepSelection | EReadOnly | ENumber;
         if ((a[3] & 3) == 3 || (a[3] & (EUpper | ELower)) == (EUpper | ELower))
             return error(50);
+    } else if (klass->kind == ListClass) {
+        if (!control_storage)
+            return error(8);
+        allowed |= LNotify | LSort | LNoRedraw | LMulti | LStrings | LFreeHeight | LExtended |
+                   LNoSel | LWantKeys;
+        if (!(a[3] & LFreeHeight) && box.h >= ListDefaultHeight)
+            box.h -= box.h % ListDefaultHeight;
     }
     if (((u32)a[3] & ~allowed) || ((u32)a[0] & ~SkipParentNotice))
         return error(50);
@@ -248,14 +255,17 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
     if (klass->kind == EditClass) {
         // The edit buffer is independent of the short caption kept for
         // child lookup. WM_CREATE receives the original, untruncated text.
-        edit_initialize(&edit_storage->lines[w - children], w->style);
+        edit_initialize(&control_storage->slots[w - children].edit, w->style);
         for (unsigned i = 0; i < 63 && a[2]; i++) {
             w->title[i] = load(a[2] + 2 * i, 2);
             if (!w->title[i])
                 break;
         }
-    } else
+    } else {
+        if (klass->kind == ListClass)
+            list_initialize(&control_storage->slots[w - children].list);
         wide_name(w->title, a[2]);
+    }
     klass->windows++;
     u64 handle = w->hwnd;
     CreationFrame frame = creation_frame(a, w->title);
@@ -346,6 +356,9 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case ImeNotify:
     case Character:
         return 0;
+    case 0x2e:
+    case 0x2f:
+        return -1;
     case 0x1f:
         if (capture_window == c->hwnd)
             release_pointer();

@@ -25,6 +25,38 @@ static void one(u64 bits, unsigned n) {
 #include "countbits/unit.h"
 #include "flagstate/unit.h"
 #include "transfer/unit.h"
+static void multiply_long(void) {
+    // Catalog.ListFiles in the archive desktop calculates a Ticket address.
+    // Ignore upper halves of the inputs, retain the full accumulator.
+    u64 sp = reg[31];
+    reg[22] = 0x56789abcfffffffeul;
+    reg[13] = 0x9988776600000003ul;
+    reg[19] = 0xffffffff0000000bul;
+    zero = overflow = 1;
+    negative = carry = 0;
+    one(0x9bad4ec0, 4); // umaddl x0,w22,w13,x19
+    CHECK(reg[0] == 0x200000005ul);
+    one(0x9bad7ec0, 4); // umull
+    CHECK(reg[0] == 0x2fffffffaul);
+    one(0x9badfec0, 4); // umnegl
+    CHECK(reg[0] == 0xfffffffd00000006ul);
+    one(0x9b2d4ec0, 4); // smaddl
+    CHECK(reg[0] == 0xffffffff00000005ul);
+    one(0x9b2dfec0, 4); // smnegl
+    CHECK(reg[0] == 6);
+    one(0x9bad4edf, 4); // umaddl xzr,w22,w13,x19
+    CHECK(reg[31] == sp);
+    one(0x9b2dcfe0, 4); // smsubl x0,wzr,w13,x19
+    CHECK(reg[0] == reg[19]);
+    one(0x9badced6, 4); // umsubl x22,w22,w13,x19
+    CHECK(reg[22] == 0xfffffffc00000011ul);
+    reg[22] = 0x80000000;
+    one(0x9b367ec0, 4); // smull x0,w22,w22
+    CHECK(reg[0] == 0x4000000000000000ul);
+    one(0x9b2db6cd, 4); // smsubl x13,w22,w13,x13
+    CHECK(reg[13] == 0x9988776780000003ul);
+    CHECK(!negative && !carry && overflow && zero);
+}
 static void arm_address(void) {
     one(0x1000008a, 4); // adr x10, .+16 in folio's dispatch table
     CHECK(reg[10] == exe.va + 16);
@@ -507,6 +539,7 @@ void boot(void) {
     one(0xd50320ff, 4); // XPACLRI is a HINT without FEAT_PAuth.
     CHECK(reg[30] == 0x140001048 && carry && zero);
     multiply_add();
+    multiply_long();
     integer_divide();
     // The five low bit-index bits occupy 23:19, never the branch offset.
     for (unsigned bit = 0; bit < 64; bit++)
