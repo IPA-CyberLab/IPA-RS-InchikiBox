@@ -62,6 +62,7 @@ for suite in "$@"; do
         rsend|rsonce|rssame|rsgrow|rsreset|rstrunc|rszero|rssmaller|rsshortend|rsshortonce|rsshortsame|rsshortgrow|rsshortreset|rsshorttrunc|rsshortzero|rsshortsmaller|rswideend|rswideonce|rswidesame|rswidegrow|rslongend|rslongonce|rslongsame|rslonggrow|rslongreset|rslongtrunc|rslongzero|rslongsmaller) defs=ryresize; dlls=(kernel32) ;;
         ruzero|rublank|rutiny|ruresident|ruonce|rupage|runext|rutwo|ruthird|rubyte|rusmall|rushrink|rualigned|ruextra|ruflush|rureopen|ruclose|rurepeat|ruextend|rureset|rucut|runew|ruappend|ruappendpage|ruappendlarge|ruskip|ruhole|ruholepage) defs=ryresize; dlls=(kernel32) ;;
         zgroup) defs=zgroup; dlls=(kernel32 user32) ;;
+        rvbase|rvborder|rvlarge|rvresident|rvgrowth|rvshrink|rvtwo|rvlimit|rvpair|rvhold|rvsqueeze|rvntbase|rvntborder|rvntlarge|rvntresident|rvntgrowth|rvntshrink|rvnttwo|rvntlimit|rvntpair|rvnthold|rvntsqueeze) defs=rvbase; dlls=(kernel32 ntdll) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

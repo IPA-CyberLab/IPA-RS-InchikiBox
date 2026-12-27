@@ -302,3 +302,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 窓の順序と再書き込みの試験
 
 2026-12-27。自作 MIT の [窓の検索](../tests/zgroup) 2 PE と [再書き込み時の割り当て](../tests/ruzero) 28 組 56 PE を追加。確認済みの Ubuntu LLVM 18.1.3、独自宣言と DEF、`tools/class-probe` の `-Oz -ffreestanding -nostdinc`、`/nodefaultlib` を使用。自作の C ヘッダーだけを取り込み、両形式のインポートが一致し、各 21 種（KERNEL32、USER32）と 12 種（KERNEL32）が指定した関数に限られることを確認した。各版と SHA-256 は試験ディレクトリに保管。実行時や顧客向けイメージに試験 DLL や比較用の Windows ファイルを加えていない。比較用の仕分け箱の EXE・DLL は既存の同じ PE を再利用した。
+
+### ファイル割り当ての指定
+
+2026-12-27。自作 MIT の [事前確保、縮小、権限と寿命](../tests/rvbase/api.h) 22 組、44 PE。前項と同じ Ubuntu LLVM 18.1.3 と `tools/class-probe` を使用した。自作 C・DEF と `-ffreestanding -nostdinc /nodefaultlib` により CRT・SDK を使わず、取り込みは自作ヘッダーのみ。両 CPU でインポートが一致し、16 種すべてが KERNEL32・NTDLL 用に宣言した関数であることを確認。版、ハッシュ、公開範囲は試験ソースと同じ。Windows 純正 DLL は配布しない。
