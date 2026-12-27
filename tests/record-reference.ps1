@@ -36,7 +36,8 @@ $lyProbes = @('lbcompare','lbcache','lbreserve','lbgrowth','lberrors','lbtexterr
 $cbProbes = @('cbmeta','cbstyle','cbbase','cbtext','cblabel','cbdata','cbselect','cbinsert','cbdelete','cbclear','cbsearch','cbsort','cberrors','cbsize','cbview','cbstorage','cbheight','cbextended','cbkeys','cbchars','cbfocus','cbnotify','cbshow','cbnav','cbreturn','cbescape','cbwheel','cbreenter','cbmouse','cbwidth')
 $gdProbes = @('gdiscale','gdiorigin','gdilarge','gdisqueeze','gdifold','gdimirror','gdicrop','gdiinplace','gdirop','gdihalf','gdizero','gditrans','gditmask','gditrans24','gdialpha','gdipixel','gdifade','gdiarea','gdiblend24','gdibadblend','gdiacolor','gdigrad','gditriangle','gdigclip')
 $ghProbes = @('gdihaxis','gdihwider','gdihnarrow','gdihlevels','gdihup','gdihdown','gdihmid','gdihthin','gdihred','gdihbasis','gdihcross','gdihone','gdihsmall','gdihplain','gdihexact','gdihstep','gdih24','gdihshift','gdihflip','gdihedge')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch') + $lyProbes + $cbProbes + $gdProbes + $ghProbes
+$gyProbes = @('ghcolumn','ghrow','ghlevel','ghpair','ghfaint','ghsingle','ghtwice','ghcombo','ghwide','ghmixed','ghmirror','ghscale','ghline','ghpale','ghslope','ghsolid','ghblank','ghfull','ghsplit','ghpartial')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -110,6 +111,7 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -in $gyProbes) { continue }
                 if ($Opt -in $ghProbes) { continue }
                 if ($Opt -in $gdProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
