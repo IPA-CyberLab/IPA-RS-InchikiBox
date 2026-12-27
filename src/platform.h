@@ -9,6 +9,7 @@ static u32 guest_machine(void) {
 static u64 guest_affinity(void) {
     return (1ul << GuestCpus) - 1;
 }
+#include "topology.h"
 static void system_info(u64 out) {
     u8 *p = access_at(out, 48, W);
     memset(p, 0, 48);
@@ -53,6 +54,17 @@ static u32 query_self(const u64 *a) {
 }
 static u64 platform_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiGetLogicalProcessorInformation:
+    case ApiGetLogicalProcessorInformationEx:
+    case ApiGetProcessGroupAffinity:
+    case ApiGetThreadGroupAffinity:
+    case ApiGetNumaHighestNodeNumber:
+    case ApiGetNumaNodeProcessorMask:
+    case ApiGetNumaNodeProcessorMaskEx:
+    case ApiGetNumaNodeProcessorMask2:
+    case ApiGetNumaProcessorNode:
+    case ApiGetNumaProcessorNodeEx:
+        return topology_api(id, a);
     case ApiNtQueryInformationProcess:
         return query_self(a);
     case ApiIsProcessorFeaturePresent:

@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+GetLastError
+SetLastError
+WriteFile
+ExitProcess
+GetModuleHandleW
+GetProcAddress
+GetLogicalProcessorInformationEx
+GetLogicalProcessorInformation
+GetCurrentProcessorNumberEx
+GetActiveProcessorCount
+GetActiveProcessorGroupCount
+GetProcessGroupAffinity
+GetThreadGroupAffinity
+GetNumaHighestNodeNumber
+GetNumaProcessorNode
+GetNumaProcessorNodeEx
+GetNumaNodeProcessorMask
+GetNumaNodeProcessorMaskEx

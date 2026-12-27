@@ -2,6 +2,15 @@
 // Guest CPU capabilities are independent of the ELF host. Expose only
 // selected execution paths. In particular there is no AVX or XSAVE state.
 enum { GuestFrequency = 10000000 };
+// Model the guest's advertised geometry. No host cache is queried.
+// Win32 uses 2=data, 1=instruction, 0=unified. The number of sets is
+// shared with x64 CPUID so that both enumeration interfaces agree.
+typedef struct {
+    unsigned level, kind, ways, sets;
+} ProcessorCache;
+enum { GuestLineBytes = 64 };
+static const ProcessorCache processor_caches[] = {{1, 2, 8, 64}, {1, 1, 8, 64}, {2, 0, 8, 512}};
+enum { GuestCacheCount = sizeof processor_caches / sizeof processor_caches[0] };
 static u64 (*read_guest_ticks)(void);
 static u64 cpu_ticks(void) {
     if (!read_guest_ticks)

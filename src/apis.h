@@ -39,6 +39,7 @@ enum {
     VolumeCall,
     LocationCall,
     TemporaryCall,
+    IdentityCall,
     FindCall,
     PipeCall,
     SectionCall,

@@ -1,16 +1,18 @@
+#include "guestnames.h"
 #include "textarg.h"
 _Static_assert(EnvBytes <= Page, "process variables must fit their own guest page");
 // This is a synthetic, process-private profile. Linux environ is never read.
-#define PROFILE_ENV(ISA)                                                                           \
-    u"OS=Windows_NT\0Path=C:\\Inchiki\0PROCESSOR_ARCHITECTURE=" ISA u"\0SystemDrive=C:"            \
-    u"\0SystemRoot=C:"                                                                             \
-    u"\\Windows\0TEMP=C:"                                                                          \
-    u"\\Inchiki\0TMP=C:"                                                                           \
-    u"\\Inchiki\0USERPROFILE=C:"                                                                   \
-    u"\\Inchiki\0windir=C:"                                                                        \
-    u"\\Windows\0"
+// clang-format off
+#define PROFILE_ENV(ISA) \
+    u"COMPUTERNAME=" STATION_TEMPLATE u"\0OS=Windows_NT\0Path=C:\\Inchiki\0" \
+    u"PROCESSOR_ARCHITECTURE=" ISA u"\0SystemDrive=C:\0SystemRoot=" GUEST_WINDOWS u"\0" \
+    u"TEMP=C:\\Inchiki\0TMP=C:\\Inchiki\0USERDOMAIN=" STATION_TEMPLATE u"\0" \
+    u"USERNAME=" GUEST_LOGIN u"\0USERPROFILE=C:\\Inchiki\0windir=" GUEST_WINDOWS u"\0"
+// clang-format on
+static int env_find(const u8 *name, unsigned bytes, Variable *r);
 static void install_environment(const u8 *block, unsigned bytes) {
-    if (!block) {
+    int defaults = !block;
+    if (defaults) {
         static const u16 amd[] = PROFILE_ENV(u"AMD64"), a64[] = PROFILE_ENV(u"ARM64");
         block = (const u8 *)(arm ? a64 : amd);
         bytes = arm ? sizeof a64 : sizeof amd;
@@ -19,6 +21,23 @@ static void install_environment(const u8 *block, unsigned bytes) {
         fail("invalid initial environment", bytes);
     memcpy(var_page, block, bytes);
     var_size = bytes;
+    if (defaults) {
+        // Do not inject variables into a supplied or inherited environment.
+        u16 label[StationLength + 1];
+        station_name(label);
+        static const struct {
+            const u16 *key;
+            unsigned bytes;
+        } vars[] = {{u"COMPUTERNAME", sizeof u"COMPUTERNAME" - 2},
+                    {u"USERDOMAIN", sizeof u"USERDOMAIN" - 2}};
+        for (unsigned i = 0; i < sizeof vars / sizeof vars[0]; ++i) {
+            Variable hit;
+            if (!env_find((const u8 *)vars[i].key, vars[i].bytes, &hit) ||
+                hit.next - hit.separator != sizeof label + 2)
+                fail("station environment", i);
+            memcpy(var_page + hit.separator + 2, label, sizeof label);
+        }
+    }
     save(PROCESS_PARAMETERS + 128, 8, VARIABLES);
 }
 #undef PROFILE_ENV

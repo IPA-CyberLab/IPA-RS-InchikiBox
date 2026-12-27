@@ -1,3 +1,4 @@
+#include "guestnames.h"
 // Work with virtual paths only. Index zero is the current executable, then
 // our system modules, then the application's explicitly approved DLLs.
 static unsigned executable_refs;
@@ -17,7 +18,7 @@ static const GuestImage *module_path(unsigned index, GuestImage *scratch) {
         return image_paths + slot;
     if (index >= SystemLimit)
         return library_paths[slot] + (index - SystemLimit);
-    const char prefix[] = "C:\\Windows\\System32\\";
+    const u16 prefix[] = GUEST_SYSTEM u"\\";
     unsigned pos = 0;
     for (; prefix[pos]; pos++)
         scratch->path[pos] = prefix[pos];

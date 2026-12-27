@@ -595,10 +595,18 @@ static _Noreturn void broker(void) {
     validate_font();
     if (device_mode && !service_mode)
         bus.deadline = monotonic() + 4000000000ul;
-    for (unsigned i = 0; i < clients; i++)
-        if (!((service_mode || child_mode) && i == 1) && !(device_mode && !service_mode && !i) &&
-            !exact(Write, channels[i].reply[1], "!", 1))
+    // The volume is selected after fork. Publish its public serial with
+    // the existing start byte. Deferred workers still wait for a decision
+    // from the process, driver or service controller.
+    u8 greeting[9];
+    encode(greeting, 8, volume_serial);
+    greeting[8] = '!';
+    for (unsigned i = 0; i < clients; ++i) {
+        int deferred =
+            ((service_mode || child_mode) && i == 1) || (device_mode && !service_mode && !i);
+        if (!exact(Write, channels[i].reply[1], greeting, deferred ? 8 : 9))
             quit(255);
+    }
     struct pollfd {
         int fd;
         u16 events, revents;
@@ -832,12 +840,14 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             call(Close, fd, 0, 0);
         long allocation_error = allocate_worker ? allocate_worker(i) : 0;
         restrict_syscalls();
-        char ready;
-        if (!exact(Read, replies[0], &ready, 1))
+        u8 greeting[9];
+        if (!exact(Read, replies[0], greeting, sizeof greeting))
             quit(255);
+        volume_serial = decode(greeting, 8);
+        u8 ready = greeting[8];
         if (ready == '-' && (service_mode || child_mode) && i == 1)
             quit(0);
-        if (ready != '!')
+        if (ready != '!' || !(u32)volume_serial)
             fail("broker handshake", 0);
         // Consume the start signal before reporting a worker failure. Otherwise
         // the parent may write to a closed pipe and lose the diagnostic.

@@ -1,0 +1,23 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+GetLastError
+SetLastError
+WriteFile
+ExitProcess
+GetSystemDirectoryA
+GetSystemDirectoryW
+GetWindowsDirectoryA
+GetWindowsDirectoryW
+GetSystemWindowsDirectoryA
+GetSystemWindowsDirectoryW
+GetModuleHandleW
+GetModuleFileNameW
+LoadLibraryExW
+FreeLibrary
+SetEnvironmentVariableW
+GetEnvironmentVariableW
+GetComputerNameW
+GetComputerNameA
+GetComputerNameExW
+GetComputerNameExA

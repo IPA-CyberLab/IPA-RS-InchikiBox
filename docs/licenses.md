@@ -452,3 +452,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### プロセス終了通知の対照試験
 
 2026-12-27。自作 MIT の [endnotify](../tests/endnotify) と既存の自作ヘッダー、DEF を使用。[生成手順](../tools/end-probe) は監査済み Ubuntu LLVM 18.1.3 (1ubuntu1) の clang、llvm-dlltool、lld-link のみ。両 ISA の PE には CRT と外部オブジェクトを加えず、実行ファイルはテスト自身の IBEnd.dll と KERNEL32.dll、DLL は KERNEL32.dll のみをインポートする。自作 PE 4 個と SHA-256 はソース・試験用。提供イメージの同梱物、ホストのリンク対象、生成コードの条件は従来どおり。
+
+### ワークステーション名、フォルダー、論理 CPU の試験
+
+2026-12-27。実装、資料の解釈、[名前と環境](../tests/windirs)、[一時名の追加事例](../tests/temprange)、[論理 CPU](../tests/topocpu) の C、DEF と検査は自作 MIT。依存の追加・更新はない。既存の [生成ツール](../tools/class-probe) と Ubuntu LLVM 18.1.3 (1ubuntu1) を使い、10 種 × 2 ISA の試験 PE は CRT、外部 SDK、外部ライブラリや素材なし。自作 DEF の KERNEL32.dll、ユーザー名照会用 ADVAPI32.dll のインポートだけを記録する。CPUID の短いインライン命令も自作。試験 PE はソースと検証用に配布し、提供用 OCI には追加しない。参照機の名前、利用者名、パス文字列、物理 CPU マスクを比較値に保存しない。

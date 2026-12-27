@@ -5,7 +5,7 @@ static u64 rpc(Message *request) {
     if (request->op == OpenDisk) {
         ++temp_opens;
         CHECK(request->c == 1 && !request->b && !request->inherit);
-    } else {
+    } else if (request->op != AttributesDisk) {
         CHECK(request->op == CloseObject);
         ++temp_closes;
     }
@@ -38,7 +38,7 @@ static void test_temporary(void) {
     SET(NAME, u".");
     SET(VALUE, u"abcde");
     last_error = 321;
-    CHECK(TEMPFILE(0, OUTPUT) == 65535);
+    CHECK(TEMPFILE(0, OUTPUT) == 65535 && !last_error);
     CHECK(file_count == 1 && same_disk_name(&files[0].name, &(Name){u"abcFFFF.tmp"}));
     CHECK(!disk_open(&files[0]) && !files[0].length);
     temp_worker = 1;
@@ -46,6 +46,13 @@ static void test_temporary(void) {
     CHECK(file_count == 2 && same_disk_name(&files[1].name, &(Name){u"abc1.tmp"}));
     CHECK(!disk_open(&files[1]) && !files[1].length);
     CHECK(temp_opens == 3 && temp_closes == 2);
+    SET(NAME, u"abc1.tmp");
+    CHECK(!TEMPFILE(1, OUTPUT) && last_error == 267);
+    SET(NAME, u"missing");
+    CHECK(!TEMPFILE(0, OUTPUT) && last_error == 267);
+    SET(NAME, u".");
+    last_error = 4321;
+    CHECK(TEMPFILE(0x12340002, OUTPUT) == 2 && last_error == 4321);
     // A preselected ID only formats the name. Include an aliased output.
     CHECK(TEMPFILE(1, NAME) == 1 && load(NAME, 4) == 0x005c002e);
     CHECK(!TEMPFILE(1, 0) && last_error == 87);

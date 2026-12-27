@@ -1450,3 +1450,12 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 [1f2afdc0 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52177433859) で、Windows 11 ARM64 25H2 26200.10251 の client.exe は `shAn`、終了 54 だった。修正前の 41 を要求した CI は失敗として残す。Windows Server 2025 x64 26100.34034 の client.exe は終了 0。両参照機の replay.exe は `shAnrconnnhnD-hAnrconnnhnDe`、終了 0。ログの EXE と DLL の SHA-256 を [保存値](../tests/delay/SHA256SUMS) と照合した。
 
 手元の Linux x86-64 で `tools/host && tests/delay-imports && tests/chains` を実行。終了中に値を上書きしない変更後は、元の 2 種類の PE が両 ISA で上記と一致した。別の [最小試験](../tests/endnotify) は両 ISA で通知 `amd`、修正前 83、修正後 71。実機の Linux ARM64、日本語版 26H2 の結果は未検証。
+
+### 名前、CPU 構成と一時ファイルの追加試験
+
+2026-12-27、手元は Linux x86-64 上の gVisor。追加の比較値は基準表の 88 入力と別に集計する。
+
+- [54ab71b0 の参照ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52180496088) で tempdir、tempnames、tempcreate の各 PE の SHA-256 を照合した。Windows Server 2025 x64 26100.34034 と Windows 11 ARM64 25H2 26200.10251 の 3 組各 96 語は完全一致。この 3 組を比較用に保存し、修正後は手元の両 ISA が全語一致。Windows ARM64 ジョブはこの後の遅延呼び出しの旧終了値 41 を要求して失敗した。観測した 54 は上記の再入の修正で扱う。
+- 同じ参照ログの CPU 機能のビット列は x64 が `100005f310e2774c`、ARM64 が `039af804eb8c1004`。QPC はどちらも 10 MHz、ARM64 の汎用タイマーは 1 GHz。実行器のプロファイルとの差を維持する。参照ハードウェアと同じ拡張をすべて実装したとは判断しない。
+- 手元で `tests/native-entrypoints --profile` は 3 種、`--temporary` は 5 種、`--topology` は 4 種、`--contracts` は 10 種。両 ISA で計 44 回を検査した。うち追加の 2 種の一時名、名前の 3 種、CPU の 3 種は新規の期待値として扱い、topolocal は仮想構成だけで使う。`tests/guest-profile` では異なる保存先、再起動、偽の親環境、同じデスクトップでの 2 プロセスの順序交換を確認した。
+- `tests/state-scope`、`tests/isolation`、`tests/delay-imports`、`tests/varmatrix`、`tests/cpu-features`、systems、envunit、bits も合格。ARM64 向け ELF は手元ではクロスビルドと監査のみ。対象の日本語版 26H2 と物理ノードは未検証。

@@ -71,6 +71,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "nativesync.h"
 #include "platform.h"
 #include "temporary.h"
+#include "identity.h"
 #include "resources.h"
 #include "version.h"
 #include "osversion.h"
@@ -155,6 +156,9 @@ static void gateway(void) {
         break;
     case SectionCall:
         reg[0] = section_api(id, a);
+        break;
+    case IdentityCall:
+        reg[0] = identity_api(id, a);
         break;
     case TemporaryCall:
         reg[0] = temporary_api(id, a);

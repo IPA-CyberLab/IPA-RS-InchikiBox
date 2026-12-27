@@ -394,6 +394,17 @@ tests/process-libs
 
 `tools/host && tests/native-entrypoints && tests/negative` で、[同じ 7 件のリソースを持つ PE](tests/resources) を検査します。数値と名前での検索、言語別の取得、文字列の切り詰め、列挙の中断、壊れたテーブルを扱います。[実装範囲](docs/design.md#pe-に含まれるリソース)
 
+### 仮想コンピューター名と論理 CPU
+
+`tools/host` の後に `tests/guest-profile` を実行すると、同じ保存先の再開、異なる保存先、両形式の同時実行を確認できます。`tests/native-entrypoints --profile` は利用者名、コンピューター名、Windows フォルダーを、`tests/native-entrypoints --topology` は CPU とキャッシュの列挙、NUMA ノード、親和性マスクを検査します。実行器はホストと独立した 1 CPU を返します。名前は認証情報に使えません。
+
+試験 PE を空のビルド先で再現する場合は、[既存のコンパイラーの版](docs/licenses.md) を使い、次の各コマンドを 1 回実行してください。両 Linux ホストでの実行には同じ保存済みの PE を使います。
+
+```bash
+tools/end-probe
+tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tempcreate tempwide temprange topocpu topolegacy toponuma topolocal
+```
+
 ### ゲストの一時ファイル
 
 `tools/host && tests/native-entrypoints --temporary` は、環境変数からの保存先選択、日本語名、ファイルを作らない名前の指定、自動作成と削除を検査します。既定の保存先はゲストの `C:\Inchiki\` です。Linux の一時ディレクトリには接続しません。[範囲と制限](docs/design.md#ゲスト内の一時パスとファイル)

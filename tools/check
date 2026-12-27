@@ -30,6 +30,7 @@ tests/handlers
 tests/reals
 tests/bitmaps
 tests/native-entrypoints
+timeout 45 tests/guest-profile
 tests/long-names
 timeout 45 tests/focus-queues
 timeout 45 tests/mouse-activation

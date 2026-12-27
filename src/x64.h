@@ -24,6 +24,17 @@ static void x64_cpuid(void) {
     case 2:
         a = 1; // One query, no cache descriptors.
         break;
+    case 4: {
+        u32 index = reg[1];
+        if (index < GuestCacheCount) {
+            ProcessorCache cache = processor_caches[index];
+            // One package, no SMT, one physical partition per cache.
+            a = 3 - cache.kind | (cache.level << 5) | (1u << 8);
+            b = (GuestLineBytes - 1) | ((cache.ways - 1) << 22);
+            c = cache.sets - 1;
+        }
+        break;
+    }
     case 0x80000000u:
         a = 0x80000008u;
         break;

@@ -1,0 +1,32 @@
+#!/bin/bash
+# Only winlabels prints the synthetic label. Never launch it on a Windows host.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/winlabels && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+x=tests/winlabels/x86_64.exe
+a=tests/winlabels/aarch64.exe
+for owner in tea mint; do
+    scope=(--state-scope "$owner/desk")
+    timeout 6 build/inchiki "${scope[@]}" --create-state "$dir/$owner"
+    run=(timeout 6 build/inchiki "${scope[@]}" --state "$dir/$owner")
+    for guest in x86_64 aarch64; do
+        env COMPUTERNAME=Foreign USERDOMAIN=Elsewhere USERNAME=Outside \
+            "${run[@]}" "tests/winlabels/$guest.exe" >"$dir/$owner-$guest"
+        [[ $(stat -c%s "$dir/$owner-$guest") == 384 ]]
+    done
+    cmp "$dir/$owner-x86_64" "$dir/$owner-aarch64"
+    cat "$dir/$owner-x86_64" "$dir/$owner-aarch64" >"$dir/pair"
+    "${run[@]}" --session "$x" "$a" >"$dir/outputs"
+    cmp "$dir/pair" "$dir/outputs"
+    "${run[@]}" --session "$a" "$x" >"$dir/outputs"
+    cmp "$dir/pair" "$dir/outputs"
+done
+if cmp -s "$dir/tea-x86_64" "$dir/mint-x86_64"; then
+    echo 'unexpected virtual computer name collision' >&2
+    exit 1
+fi
+echo 'guest labels agree on restart and in both session orders, separate volumes differ'

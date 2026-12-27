@@ -108,8 +108,10 @@ $qtProbes = @('qtbase','qtasynthpeek','qtapostget','qtapostpeek','qtwsynthget','
 $tzProbes = @('tzseason','tzdates','tzprofile','tzex')
 $asProbes = @('ascore','asfiles','asload','asname')
 $zxProbes = @('tzpacific','tzoptions')
-$tempProbes = @('tempdir','tempnames','tempcreate')
-$wordProbes = @('volnames','cqjp') + $tempProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$tempProbes = @('tempdir','tempnames','tempcreate','tempwide','temprange')
+$topologyProbes = @('topocpu','topolegacy','toponuma')
+$whoProbes = @('windirs','winprofile','winphysical')
+$wordProbes = @('volnames','cqjp') + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -202,21 +204,16 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                # First observations only. Check the extent, independent
-                # side effects and the probe's own guards before retaining
-                # the record. Linux output is not used as a Windows oracle.
-                if ($Opt -in $tempProbes) {
+                # Keep first observations independent from Linux outputs.
+                # These probes verify their own prerequisites. Do not print
+                # any names or environment values on the Windows reference.
+                if ($Opt -in $whoProbes -or $Opt -in $topologyProbes -or $Opt -in 'tempwide','temprange') {
                     $fields = $report.Split(' ')
-                    $extent = @{tempdir=86; tempnames=95; tempcreate=35}
+                    $extent = @{windirs=76; winprofile=42; winphysical=72; tempwide=88; temprange=46;
+                                topocpu=80; topolegacy=20; toponuma=47}
+                    # The newer node-mask function is queried dynamically.
+                    if ($Opt -eq 'toponuma' -and $fields[39] -eq '0') { $extent[$Opt] = 40 }
                     if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    if ($Opt -eq 'tempcreate') {
-                        foreach ($i in 0,4,8,10,12,16,18,19,21,23,27,29) {
-                            if ($fields[$i] -ne '1') { throw "$Opt create/close/delete $i" }
-                        }
-                        foreach ($i in 6,7,25,26,33) {
-                            if ($fields[$i] -ne '0') { throw "$Opt size or missing path $i" }
-                        }
-                    }
                     Write-Host "$Guest $Opt initial Windows observation"
                     continue
                 }

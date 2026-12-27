@@ -1407,3 +1407,23 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 2026-12-27、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess)、[DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain)、[GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) を確認した。プロセス終了時の DLL 通知と終了値の観測を区別する。通知中にさらに終了が要求された場合の優先順位は仕様だけでは断定できない。
 
 [自作 DLL と最小の呼び出し側](../tests/endnotify) では、最初の要求で値 71 を保存し、終了中に DLL が 83 を要求しても最初の値を返す。通知列の先頭には戻らない。既存の遅延ロード試験で観測した挙動を [終了処理](../src/thread.h) に反映した。通常の FreeLibrary、ロード失敗、スレッド終了、異常終了の経路は区別する。これはローダーロック中の再入をアプリに推奨するものではない。複数 DLL での残りの通知、他スレッドが保有するロック、日本語版 26H2 での結果は未検証。
+
+### ステーション名と Windows のフォルダー
+
+2026-12-27、Windows 11 26H2 の日本語版を目標とする。今回の選択は単独ワークステーション 1 台、ローカルの一般利用者 1 名。API ごとの単位と終端の扱いは [GetComputerNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getcomputernamew)、[GetComputerNameExA](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getcomputernameexa)、[COMPUTER_NAME_FORMAT](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ne-sysinfoapi-computer_name_format)、[GetUserNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getusernamew) を参照した。
+
+- [仲介側](../src/broker.h) が検査済みボリュームの公開番号を起動時に渡す。開始可否の 1 バイトと同時に送り、遅延起動では許可が届くまで待つ。名前は `IB-` と番号の下位 48 ビットの大文字 16 進表記。ボリュームの複製や偶然の一致があり得るため認証・権限判定には使わない。Linux の名前、パス、顧客ラベル、ユーザー ID は材料にしない。
+- [名前の照会](../src/identity.h) はログイン名 `Guest`、DNS サフィックスなし、物理名と論理名が同一の構成。COMPUTERNAME、USERDOMAIN、USERNAME は既定の環境にのみ設定し、[子に渡すブロック](../src/variables.h) はそのまま使う。変数を編集してもログイン名やシステムフォルダーは変えない。実際の認証、偽装、ドメイン参加、クラスタリングは未対応。
+- [GetWindowsDirectoryW](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getwindowsdirectoryw)、[GetSystemWindowsDirectoryW](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemwindowsdirectoryw)、[GetSystemDirectoryW](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemdirectoryw) を [モジュール名](../src/modules.h) と揃えた。表示は `C:\Windows` と `C:\Windows\System32`。これだけで仮想ボリューム外のファイルを開く権限や、純正の DLL は与えない。A/W の変換はゲストのコードページを使う。
+
+### 一時ファイル名と短いバッファー
+
+[自作の参照試験](../tests/tempdir/client.c) の結果から、GetTempPath2 の成功後の最終エラー、空の TMP、W 版で末尾の区切りだけが収まらない場合を区別した。GetTempFileName の指定番号と返り値は下位 16 ビット。指定した保存先は読み取り専用の属性照会で検査し、存在しないディレクトリは ERROR_DIRECTORY。自動作成時は [仲介側](../src/disk.h) が親ディレクトリと衝突を改めて調べる。存在確認だけで作成を許可しない。Linux の一時ディレクトリは利用しない。
+
+### 論理プロセッサーの列挙
+
+2026-12-27。現行の実行器が 1 プロセスのゲストスレッドを順に実行するため、[仮想構成](../src/topology.h) は 1 グループ、1 NUMA ノード、1 パッケージ、1 コア、論理 CPU 0 とした。マスクは 1。L1 は命令とデータ各 32 KiB、L2 は共用 256 KiB、いずれも 8 ウェイ、64 バイトのライン。これらはゲストの設定値であり、物理ホストの測定値やキャッシュ遅延のモデルではない。
+
+- [GetLogicalProcessorInformation](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformation) には [32 バイトのレコード](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-system_logical_processor_information)、[Ex 版](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex) には [可変長のレコード](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-system_logical_processor_information_ex) を構築する。Windows の [プロセッサー](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-processor_relationship)、[NUMA](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-numa_node_relationship)、[グループ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-group_relationship)、[キャッシュ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-cache_relationship) の配置に従う。構造体のアラインメントをホスト任せにしない。
+- [GetNumaProcessorNodeEx](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnumaprocessornodeex)、[GetNumaNodeProcessorMask2](https://learn.microsoft.com/en-us/windows/win32/api/systemtopologyapi/nf-systemtopologyapi-getnumanodeprocessormask2)、[GetProcessGroupAffinity](https://learn.microsoft.com/en-us/windows/win32/api/processtopologyapi/nf-processtopologyapi-getprocessgroupaffinity)、[GetThreadGroupAffinity](https://learn.microsoft.com/en-us/windows/win32/api/processtopologyapi/nf-processtopologyapi-getthreadgroupaffinity) を照合。無効なプロセッサーに対するノード番号は旧 API が 255、Ex 版が 65535。現プロセスと自身のスレッドが対象。他プロセスの親和性、設定変更やホットプラグは未対応。
+- [Intel SDM 第 1 巻 093 版、21 章](https://cdrdv2-public.intel.com/929351/253665-093-sdm-vol-1.pdf) の CPUID.04H と [第 2A 巻 093 版](https://cdrdv2-public.intel.com/929353/253666-093-sdm-vol-2a.pdf) を参照。[プロファイル](../src/processor.h) を Win32 と x64 CPUID で共有する。ホストの CPUID は実行しない。参照機では CPU 数の固定値を要求せず、選んだ CPU が各マスクの範囲に入ることを検査する。アプリが利用可能な ISA 拡張は別の試験で扱う。
