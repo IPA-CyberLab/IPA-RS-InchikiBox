@@ -161,3 +161,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [文字列リストでの文字入力](../tests/lbcharplain) も同じ生成方法の自作 MIT の 2 本。実際の PE の参照先は USER32、KERNEL32 のみ。先の [lbcharcmd](../tests/lbcharcmd) は試験の前提が成立しないため、元のファイルを保持し、通常終了の件数から除外する。
 
 [仮想キーの親通知](../tests/lbroute) は自作 MIT、同じ手順で 2 本を生成し、参照先が KERNEL32 と USER32 のみであることを検査した。範囲外の戻り値などを含んだ旧試験 lbitemcmd は [両 Windows で異常終了](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52038289206) したため、実行対象と配布物から取り下げた。lbcharcmd のビルド入力として共有したヘッダーだけを残した。
+
+[仕分け箱](../tests/tray) は本体と同じ MIT の自作 C、ヘッダーとモジュール定義、試験データ。EXE は自作 IBCatalog.dll と KERNEL32、USER32、GDI32 の名前のみを参照し、DLL の参照先は KERNEL32 のみ。[生成手順](../tools/tray-probe) は上記の審査済み LLVM 18.1.3 だけを使用し、CRT、SDK、OS の部品、既成の画像や埋め込みデータを含めていない。4 本はリポジトリと比較試験用。フォルダーの図も自作の矩形で構成し、IB16 は別に供給する。[リストの領域確保・比較・エラー試験](../tests/lbcompare) も同じ由来の自作 MIT 8 組 16 本。[class-probe](../tools/class-probe) で生成し、参照先は KERNEL32 と USER32 だけであることを確認した。

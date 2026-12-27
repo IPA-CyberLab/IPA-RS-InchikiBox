@@ -1,5 +1,5 @@
 # Called by tests/reference.ps1 on an isolated Windows comparison host.
-# Only standalone, single-process fixtures belong here. Their working
+# Only single-process fixtures belong here. Their working
 # directories and executable directory must never overlap.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
       [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard)
@@ -32,7 +32,8 @@ $epProbes = @('editmargin','editarea','editwhere','editword','editmotion','editq
 if ($DisposableClipboard) { $epProbes += $clipEdits }
 $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempty','lbclear','lbfind','lbtext','lbsort','lbview','lbrect','lbpoint','lbheight','lbscroll','lbsel','lbmultiple','lbrange','lbextended','lbanchor','lbkeys','lbchars','lbfocus','lbnotify','lbmouse','lbreenter','lbnone')
 $lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbroute')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd')
+$lyProbes = @('lbcompare','lbcache','lbreserve','lbgrowth','lberrors','lbtexterr','lbrecterr','lbexplicit')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray') + $lyProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -97,6 +98,7 @@ function Invoke-RecordProbe {
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
                 if ($Opt -in $lxProbes) { continue }
+                if ($Opt -in $lyProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
             } finally {
@@ -135,7 +137,11 @@ try {
             if ((Get-FileHash -InputStream $guard -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) {
                 throw "$opt staging mismatch"
             }
-            Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
+            if ($opt -eq 'tray') {
+                & "$PSScriptRoot/tray/reference.ps1" -Guest $Guest -Program $path -Digest $hash -Block $rules.Name
+            } else {
+                Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
+            }
         } finally {
             $guard.Dispose()
         }

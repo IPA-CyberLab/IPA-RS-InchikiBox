@@ -1,0 +1,34 @@
+#!/bin/bash
+# Build and publish each EXE and DLL exactly once for the two targets.
+set -euo pipefail
+tools/toolchain
+out=build/tray
+mkdir -p build
+mkdir "$out"
+for dll in kernel32 user32 gdi32; do
+    def=$out/$dll.def
+    cp tests/editor/"$dll".def "$def"
+    if [[ -f tests/folio/$dll ]]; then cat tests/folio/"$dll" >>"$def"; fi
+    if [[ -f tests/form/$dll ]]; then cat tests/form/"$dll" >>"$def"; fi
+done
+printf 'GetCommandLineW\nMoveFileW\n' >> "$out/kernel32.def"
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]];then m=arm64; fi
+    dest=$out/$arch
+    mkdir "$dest"
+    for dll in kernel32 user32 gdi32; do
+        llvm-dlltool -m "$m" -d "$out/$dll.def" -l "$dest/$dll.lib"
+    done
+    for file in catalog client; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc \
+            -fno-stack-protector -Wall -Wextra -Werror \
+            -c "tests/tray/$file.c" -o "$dest/$file.obj"
+    done
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 \
+        /out:"$dest/IBCatalog.dll" "$dest/catalog.obj" "$dest/kernel32.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 \
+        /out:"$out/$arch.exe" "$dest/client.obj" "$dest"/*.lib
+done
+(cd "$out" && sha256sum *.exe */IBCatalog.dll >SHA256SUMS)
+cmp tests/tray/SHA256SUMS "$out/SHA256SUMS"
