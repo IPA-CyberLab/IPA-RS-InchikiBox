@@ -1,15 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 tools/toolchain
-mkdir -p build/filechild
+probe=${1:-filechild}
+case $probe in filechild|handlelife) ;; *) exit 2;; esac
+mkdir -p build/"$probe"
 for arch in x86_64 aarch64; do
-    out=build/filechild/$arch
+    out=build/"$probe"/$arch
     [[ ! -e $out.exe ]]
-    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/filechild/client.c -o "$out.obj"
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c tests/"$probe"/client.c -o "$out.obj"
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
-    llvm-dlltool -m "$m" -d tests/filechild/kernel32.def -l "$out.lib"
+    llvm-dlltool -m "$m" -d tests/"$probe"/kernel32.def -l "$out.lib"
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" "$out.obj" "$out.lib"
 done
-(cd build/filechild && sha256sum *.exe >SHA256SUMS)
-cmp tests/filechild/SHA256SUMS build/filechild/SHA256SUMS
+(cd build/"$probe" && sha256sum *.exe >SHA256SUMS)
+cmp tests/"$probe"/SHA256SUMS build/"$probe"/SHA256SUMS

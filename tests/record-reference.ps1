@@ -16,7 +16,7 @@ $fileProbes = @(
     'dirhandle','ntrelative','ntpath','ntremove','ntrename','renameroot','renameleaf','renamevalid',
     'renamewin','scanex','scanstep','scanreset','ntaccess','inforights','handleinfo','infobounds',
     'infowrite','infomove','infodelete','fsspace','fswire','fsbounds','fsnames',
-    'fsansi','fsroots','fspaths','finalpath','finalmodes','fsmount','fsdevice','fschar','fstail'
+    'fsansi','fsroots','fspaths','finalpath','finalmodes','fsmount','fsdevice','fschar','fstail','handlelife'
 )
 $nlsProbes = @('pageinfo','dbcs','charstep','mbedge','wcedge','fallback','pageorder','widewalk','sjisstrict','utfchars','defchars','nlsflags')
 $localeProbes = @('localeid','lcnames','lcwire','lctext','lcnumber','lcformat','lcansi','lcwidth','lckana','lcvoice','lccase','lcbounds','lcbytes','ordinals','ordfind','pagememory','lcside','lctype','lcneutral','lccomb','lcflags','nlsload','lctag')
@@ -98,6 +98,7 @@ function Invoke-RecordProbe {
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
+                if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on
                 # Server 2025. Do not silently accept either event stream.
                 if ($Opt -eq 'lbspace' -and (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) {
