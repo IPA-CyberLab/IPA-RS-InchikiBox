@@ -1,0 +1,9 @@
+RegisterClassA
+CreateWindowExA
+DefWindowProcA
+IsWindowUnicode
+FindWindowA
+SendMessageA
+PostMessageA
+GetMessageA
+DispatchMessageA

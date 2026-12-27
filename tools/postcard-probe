@@ -1,8 +1,11 @@
 #!/bin/bash
 # The application and all its window procedures are built for Windows.
 set -euo pipefail
+source tools/workspace-env
 tools/toolchain
-dest=build/postcard
+suite=${1:-postcard}
+[[ $# -le 1 && ( $suite == postcard || $suite == post932 ) ]]
+dest=build/$suite
 mkdir -p "$dest"
 for arch in x86_64 aarch64; do
     m=i386:x86-64
@@ -14,12 +17,13 @@ for arch in x86_64 aarch64; do
         cp tests/editor/"$dll".def "$def"
         if [[ -f tests/folio/$dll ]]; then cat tests/folio/"$dll" >>"$def"; fi
         if [[ -f tests/postcard/$dll ]]; then cat tests/postcard/"$dll" >>"$def"; fi
+        if [[ $suite == post932 && -f tests/post932/$dll ]]; then cat tests/post932/"$dll" >>"$def"; fi
         llvm-dlltool -m "$m" -d "$def" -l "$out-$dll.lib"
     done
     clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
-        -fno-stack-protector -c tests/postcard/client.c -o "$out.obj"
+        -fno-stack-protector -c "tests/$suite/client.c" -o "$out.obj"
     lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" \
         "$out.obj" "$out"-*.lib
 done
 (cd "$dest" && sha256sum *.exe >SHA256SUMS)
-cmp tests/postcard/SHA256SUMS "$dest/SHA256SUMS"
+cmp "tests/$suite/SHA256SUMS" "$dest/SHA256SUMS"

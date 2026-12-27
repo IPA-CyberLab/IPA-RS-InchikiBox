@@ -76,6 +76,7 @@ static void child_notice(GuestWindow *c, unsigned event) {
         call_target(parent, WmParentNotice, pair16(event, c->control), c->hwnd);
 }
 static void cancel_messages(u64 hwnd) {
+    cancel_partial_chars(hwnd);
     for (unsigned i = 0; i < TimerLimit; i++)
         if (timers[i].hwnd == hwnd)
             timers[i].id = 0;

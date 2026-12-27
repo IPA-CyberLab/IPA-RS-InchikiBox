@@ -100,6 +100,10 @@ timeout 90 tests/folio-ui shortcuts
 timeout 90 tests/folio-ui panels
 timeout 90 tests/folio-ui choices
 timeout 90 tests/folio-ui postcard
+timeout 105 tests/folio-ui post932
+for first in x86_64 aarch64; do
+    timeout 90 tests/postcard-stream build/inchiki "$first" post932 post932
+done
 timeout 90 tests/folio-ui form
 timeout 120 tests/folio-ui formnav
 timeout 120 tests/folio-ui formdlg

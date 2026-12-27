@@ -82,7 +82,7 @@ static u64 run_modal_dialog(u64 hwnd, u64 msg) {
     while (modal_alive(hwnd)) {
         // PM_REMOVE keeps the import gate intact. Only the synchronous
         // broker wait may block while this C frame owns the modal loop.
-        if (!get_message(args, 1, hwnd)) {
+        if (!get_message(args, 1, hwnd, 0)) {
             if (modal_alive(hwnd))
                 cause = 50;
             break;
@@ -96,7 +96,7 @@ static u64 run_modal_dialog(u64 hwnd, u64 msg) {
         }
         if (modal_alive(hwnd) && !navigate_message(hwnd, msg)) {
             translate_message(msg);
-            dispatch_message(msg);
+            dispatch_message(msg, 0);
         }
     }
     u64 result = dialog_state.result;

@@ -115,7 +115,7 @@ static u64 to_ansi_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
         if (!temp)
             return 0;
         encode_window_label(text, n / 2, access_at(temp, n + 1, W), n + 1);
-    } else if (msg == 0x102 || msg == WmSysChar) {
+    } else if (character_message(msg)) {
         u8 bytes[2];
         unsigned n = encode_sjis((u16)wp, bytes);
         if (!n)
@@ -134,7 +134,7 @@ static u64 to_ansi_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
     *sp = top;
     return result;
 }
-static u64 to_wide_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
+static u64 to_wide_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp, unsigned path) {
     if (msg == WmSetText)
         return set_ansi_window(w, lp, proc);
     if (msg == WmGetText)
@@ -151,18 +151,8 @@ static u64 to_wide_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp) {
         *sp = top;
         return result;
     }
-    if (msg == 0x102 || msg == WmSysChar) {
-        // A DBCS character can arrive in two separate calls. Do not
-        // substitute text until we can retain and validate both bytes.
-        if (wp > 255)
-            return error(50);
-        u8 byte = wp;
-        unsigned used;
-        u32 scalar = decode_sjis(&byte, 1, &used);
-        if (scalar > 0xffff)
-            return error(1113);
-        wp = scalar;
-    }
+    if (ansi_character(path, w->hwnd, proc, msg, &wp) != CharComplete)
+        return 0;
     return invoke_procedure(w, proc, msg, wp, lp);
 }
 static u64 call_previous(const u64 *a, unsigned ansi) {
@@ -179,7 +169,7 @@ static u64 call_previous(const u64 *a, unsigned ansi) {
         return invoke_procedure(w, target.address, a[2], a[3], a[4]);
     if (target.ansi)
         return to_ansi_proc(w, target.address, a[2], a[3], a[4]);
-    return to_wide_proc(w, target.address, a[2], a[3], a[4]);
+    return to_wide_proc(w, target.address, a[2], a[3], a[4], CharPrevious);
 }
 static u64 default_ansi(const u64 *a) {
     GuestWindow *w = local_window(a[0]);

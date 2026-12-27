@@ -23,3 +23,13 @@ touch "$work/test tree/src/main.c"
     temp=$(mktemp)
     [[ $temp == "$TMPDIR/"* ]]
 )
+# Examples should also work when copied into a new shell, block by block.
+awk '
+    /^```/ { ready = 0; next }
+    /^source tools\/workspace-env \|\| exit 1$/ { ready = 1 }
+    /^[^#]*\$\(mktemp/ && !ready {
+        print FILENAME ":" FNR ": missing workspace environment" > "/dev/stderr"
+        failed = 1
+    }
+    END { exit failed }
+' README.md docs/remote.md

@@ -103,6 +103,11 @@ for suite in "$@"; do
         cajp|cabase|caext|caatom|cawide|cawideatom|caunicode|cafromatom|canative|canull|caempty|caaaall|caaashort|caaaone|caaazero|caaawrite|caaasend|caaasendw|caawall|caawshort|caawone|caawzero|caawwrite|caawsend|caawsendw|cawaall|cawashort|cawaone|cawazero|cawawrite|cawasend|cawasendw|cainfo|cainfoex|cainfoatom|cainfow|caslots) defs=cabase; dlls=(kernel32 user32) ;;
         volnames) defs=volnames; dlls=(kernel32) ;;
         cswindowaa|cswindowaw|cswindowwa|cswindowww|csshortaa|csshortaw|csshortwa|csshortww|csclassaa|csclassaw|csclasswa|csclassww|csfetchaa|csfetchaw|csfetchwa|csfetchww|csgetclsaa|csgetclsaw|csgetclswa|csgetclsww) defs=cabase; dlls=(kernel32 user32) ;;
+        cqbase|cqaqwaa|cqaqawa|cqaqwwa|cqaqaaw|cqaqwaw|cqaqaww|cqaqwww|cqataaa|cqatwaa|cqatawa|cqatwwa|cqwqaaa|cqwqwaa|cqwqawa|cqwqwwa|cqwqaaw|cqwqwaw|cqwqaww|cqwqwww|cqwtaaa|cqwtwaa|cqwtawa|cqwtwwa) defs=cqbase; dlls=(kernel32 user32) ;;
+        ctabase|ctaagetter|ctawsetter|ctawgetter|ctwasetter|ctwagetter|ctwwsetter|ctwwgetter) defs=cabase; dlls=(kernel32 user32) ;;
+        rkjzeroa|rkjzerob|rkjtinya|rkjtinyb|rkjbasea|rkjbaseb|rkjneara|rkjnearb|rkjstarta|rkjstartb|rkjleada|rkjleadb|rkjhigha|rkjhighb|rkjedgea|rkjedgeb|rkjplusa|rkjplusb|rkjoutera|rkjouterb|rkjpasta|rkjpastb|rkjfara|rkjfarb|rkdzeroa|rkdzerob|rkdtinya|rkdtinyb|rkdbasea|rkdbaseb|rkdneara|rkdnearb|rkdstarta|rkdstartb|rkdleada|rkdleadb|rkdhigha|rkdhighb|rkdedgea|rkdedgeb|rkdplusa|rkdplusb|rkdoutera|rkdouterb|rkdpasta|rkdpastb|rkdfara|rkdfarb) defs=rvbase; dlls=(kernel32 ntdll) ;;
+        rjjzero) defs=rvbase; dlls=(kernel32 ntdll) ;;
+        cqjp) defs=cqbase; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

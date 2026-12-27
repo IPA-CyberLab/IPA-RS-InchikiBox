@@ -29,7 +29,6 @@ enum {
     WmKeyUp = 257,
     WmSysKeyDown = 0x104,
     WmSysKeyUp = 0x105,
-    WmSysChar = 0x106,
     WmWheel = 0x20a
 };
 #include "surface.h"
@@ -116,6 +115,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
     }
     fail("window string too long", ptr);
 }
+#include "ansiqueue.h"
 #include "message.h"
 #include "windowipc.h"
 #include "paint.h"
@@ -196,7 +196,7 @@ static int consume_notice(Message *request, u64 *key) {
 #include "trackpopup.h"
 #include "msgwait.h"
 static int modal_alive(u64 hwnd);
-static u64 get_message(const u64 *a, int peek, u64 modal) {
+static u64 get_message(const u64 *a, int peek, u64 modal, int ansi) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
         last_error = 1400;
         return peek ? 0 : 0xffffffffu;
@@ -215,7 +215,7 @@ static u64 get_message(const u64 *a, int peek, u64 modal) {
         for (unsigned i = 0; i < q->count; i++) {
             Posted *item = q->items + i;
             if (matches_message(item->hwnd, item->message, a))
-                return remove_message(i, a[0], peek, !peek || (a[4] & 1));
+                return remove_message(i, a[0], peek, !peek || (a[4] & 1), ansi);
         }
         // PostQuitMessage marks the queue. Regular posted messages
         // precede this synthesized WM_QUIT, even across a range filter.
@@ -308,7 +308,8 @@ static u64 get_message(const u64 *a, int peek, u64 modal) {
         return 0;
     }
 }
-static u64 dispatch_message(u64 ptr) {
+static u64 to_wide_proc(GuestWindow *w, u64 proc, u32 msg, u64 wp, u64 lp, unsigned path);
+static u64 dispatch_message(u64 ptr, int ansi) {
     access_at(ptr, 48, R);
     u64 handle = load(ptr, 8), wp = load(ptr + 16, 8), lp = load(ptr + 24, 8);
     u32 msg = load(ptr + 8, 4);
@@ -322,7 +323,9 @@ static u64 dispatch_message(u64 ptr) {
     if (!w || w->owner != running)
         return error(1400);
     repaint_depth++;
-    u64 result = call_target(w, msg, wp, lp);
+    u64 result = !ansi     ? call_target(w, msg, wp, lp)
+                 : w->ansi ? raw_target(w, msg, wp, lp)
+                           : to_wide_proc(w, w->proc, msg, wp, lp, CharDispatch);
     finish_display();
     return result;
 }
@@ -722,12 +725,27 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiMsgWaitForMultipleObjects:
     case ApiMsgWaitForMultipleObjectsEx:
         return message_status(id, a);
+    case ApiPeekMessageA:
+    case ApiGetMessageA:
     case ApiPeekMessageW:
     case ApiGetMessageW: {
-        u64 result = get_message(a, id == ApiPeekMessageW, 0);
+        int peek = id == ApiPeekMessageA || id == ApiPeekMessageW;
+        int ansi = id == ApiPeekMessageA || id == ApiGetMessageA;
+        u64 result = get_message(a, peek, 0, ansi);
         if (threads[running].state != Blocked && result != WaitFailed)
             message_seen(a);
         return result;
+    }
+    case ApiPostThreadMessageA:
+    case ApiPostMessageA: {
+        int thread = id == ApiPostThreadMessageA;
+        if ((u32)a[1] == CopyWindowData)
+            return error(1159);
+        u64 next[4] = {a[0], a[1], a[2], a[3]};
+        int status = ansi_character(thread ? CharThreadPost : CharPost, a[0], 0, a[1], next + 2);
+        if (status != CharComplete)
+            return status == CharPending;
+        return window_api(thread ? ApiPostThreadMessageW : ApiPostMessageW, next);
     }
     case ApiPostThreadMessageW:
         return post_thread(a[0], a[1], a[2], a[3]);
@@ -807,8 +825,9 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiSetTimer:
     case ApiKillTimer:
         return change_timer(id == ApiKillTimer, a);
+    case ApiDispatchMessageA:
     case ApiDispatchMessageW:
-        return dispatch_message(a[0]);
+        return dispatch_message(a[0], id == ApiDispatchMessageA);
     }
     GuestWindow *w = local_window(a[0]);
     if (!w)

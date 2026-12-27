@@ -1287,4 +1287,13 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 
 - [別名試験](../tests/volnames/client.c) は試験ディレクトリで新たに作った 3 ファイルを、FindFirstFileW と FindFirstFileExW の標準・基本情報で調べ、名前、別名の有無、初期値の残存を記録する。確認したいのは新規ファイルに実際に付いた別名で、レジストリ値やドライブ文字から推定しない。
 - 仮想ボリュームの `--long-names-only` は、短い名前のための領域を使わない場合の小さいファイルの割り当てと、変更通知の名前フラグを選択する。試験用の揮発ボリュームに適用する。保存形式にこの設定がないため `--state` との組み合わせは明示的に拒否する。従来モードも別名を置く場合のサイズの推定までで、実際の DOS 名の生成と衝突解決は今後の課題。
-- [比較スクリプト](../tests/record-reference.ps1) は初回に別名の有無を観測して、対象 134 件を同一の条件で検査する。Linux は新旧両方の条件を実行する。比較先の差を 1 欄ずつ許容せず 96 語単位で照合する。別名の有無が連続書き込みの先読み確保の違いまで説明するかは未確定。
+- [比較スクリプト](../tests/record-reference.ps1) は初回に別名の有無を観測して、対象 135 件を同一の条件で検査する。Linux は新旧両方の条件を実行する。比較先の差を 1 欄ずつ許容せず 96 語単位で照合する。別名の有無が連続書き込みの先読み確保の違いまで説明するかは未確定。
+- 書き込みで常駐データが初めて 1 クラスターを超えた場合、既存データの移動に使った先頭 1 クラスターからの拡張として記録する。空のファイルへの書き込みと、既に確保済みの範囲内の更新は別に扱う。クラスターを余分に確保する量はこの試験環境での推定であり、NTFS の保証ではない。補助の Windows Server で別の値を観測した 5 件は、最後に閉じる前の割り当て欄だけが変化していることを検査した上で [全記録](../tests/growth-server.tsv) を比較する。Windows 11 と Linux にこの判定は適用しない。
+
+### ANSI のメッセージキューと 2 バイトの文字
+
+2026-12-27 に日本語版 Windows 11 26H2 向けの公開契約を確認。[PostMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagea) と [PostThreadMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postthreadmessagea) は受信側のキューに登録する。同期呼び出しの [SendMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagea) からは分ける。[GetMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagea) の待機と終了、[PeekMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagea) の取り出さない照会、[DispatchMessageA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dispatchmessagea) の配送は W 版と同じキューを使う。
+
+- [WM_CHAR](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char) と [文字の自動変換](https://learn.microsoft.com/en-us/windows/win32/intl/automatic-message-translation) を基に、内部の文字を UTF-16 にそろえた。A 版が先頭バイトを取り出した時だけ残りを同じ項目に保持する。照会だけなら次の入力に進まない。途中で W 版に切り替えた場合は未対応としてエラー 1113 を返し、残りを捨てない。
+- 入力の途中状態はスレッドと呼び出し経路ごとに保持する。送り先、関数、メッセージが変わった時は混ぜない。これらの境界条件は [単体試験](../tests/classunit.c) と [CP932 の PE](../tests/cqjp) で検査する。日本語版 Windows で 2 バイトの途中状態をまだ比較していない。UTF-8 の ANSI コードページも対象外。
+- [WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) は同期呼び出しでセッション内に限り仲介する。受信側にゲストのアドレスを直接渡さず内容をコピーする。自作の「ことづて」は本文の符号化を明示し、ANSI の送り手でも封筒内部の UTF-16 を変換しない。

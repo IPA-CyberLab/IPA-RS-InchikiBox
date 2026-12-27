@@ -99,7 +99,10 @@ $txProbes = @('txbase','txline','txsingle','txnarrow','txexplicit','txcr','txlf'
 $teProbes = @('txedges')
 $caProbes = @('cabase','caext','caatom','cawide','cawideatom','caunicode','cafromatom','canative','canull','caempty','caaaall','caaashort','caaaone','caaazero','caaawrite','caaasend','caaasendw','caawall','caawshort','caawone','caawzero','caawwrite','caawsend','caawsendw','cawaall','cawashort','cawaone','cawazero','cawawrite','cawasend','cawasendw','cainfo','cainfoex','cainfoatom','cainfow','caslots')
 $csProbes = @('cswindowaa','cswindowaw','cswindowwa','cswindowww','csshortaa','csshortaw','csshortwa','csshortww','csclassaa','csclassaw','csclasswa','csclassww','csfetchaa','csfetchaw','csfetchwa','csfetchww','csgetclsaa','csgetclsaw','csgetclswa','csgetclsww')
-$wordProbes = @('volnames') + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$cqProbes = @('cqbase','cqaqwaa','cqaqawa','cqaqwwa','cqaqaaw','cqaqwaw','cqaqaww','cqaqwww','cqataaa','cqatwaa','cqatawa','cqatwwa','cqwqaaa','cqwqwaa','cqwqawa','cqwqwwa','cqwqaaw','cqwqwaw','cqwqaww','cqwqwww','cqwtaaa','cqwtwaa','cqwtawa','cqwtwwa')
+$ctProbes = @('ctabase','ctaagetter','ctawsetter','ctawgetter','ctwasetter','ctwagetter','ctwwsetter','ctwwgetter')
+$rkProbes = @('rkjzeroa','rkjzerob','rkjtinya','rkjtinyb','rkjbasea','rkjbaseb','rkjneara','rkjnearb','rkjstarta','rkjstartb','rkjleada','rkjleadb','rkjhigha','rkjhighb','rkjedgea','rkjedgeb','rkjplusa','rkjplusb','rkjoutera','rkjouterb','rkjpasta','rkjpastb','rkjfara','rkjfarb','rkdzeroa','rkdzerob','rkdtinya','rkdtinyb','rkdbasea','rkdbaseb','rkdneara','rkdnearb','rkdstarta','rkdstartb','rkdleada','rkdleadb','rkdhigha','rkdhighb','rkdedgea','rkdedgeb','rkdplusa','rkdplusb','rkdoutera','rkdouterb','rkdpasta','rkdpastb','rkdfara','rkdfarb')
+$wordProbes = @('volnames','cqjp') + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -230,6 +233,16 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
+                if ($Opt -eq 'cqjp') {
+                    $words = $report.Split(' ')
+                    # Keep every queue observation until a Japanese target
+                    # is available. Check that both pairs reached the W proc.
+                    if (($words[0..5] -join ' ') -ne '1 258 26085 1 258 26412' -or
+                        [uint32]$words[95] -lt 6 -or [uint32]$words[95] -gt 95) {
+                        throw "$Opt CP932 byte pairs"
+                    }
+                    continue
+                }
                 if ($Opt -eq 'volnames') {
                     # Select a single volume policy before examining any
                     # change notifications or allocation measurements.
@@ -244,6 +257,9 @@ function Invoke-RecordProbe {
                     continue
                 }
                 if ($Opt -in $csProbes) { continue }
+                if ($Opt -in $cqProbes) { continue }
+                if ($Opt -in $ctProbes) { continue }
+                if ($Opt -in $rkProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -290,6 +306,13 @@ function Invoke-RecordProbe {
                 } else {
                     $expectedRecord = Get-Content "$Folder/$basis.txt"
                 }
+                # Some Server volumes returned smaller allocations before
+                # the final close. Match only complete, recorded variants.
+                if ($storage.LongOnly -and $serverSystem -and $serverGrowth.ContainsKey($Opt) -and
+                    $report -ceq $serverGrowth[$Opt]) {
+                    Write-Host "$Guest $Opt matches alternate Server allocation trace"
+                    continue
+                }
                 if ($report -cne $expectedRecord) {
                     Write-Warning "$Guest $Opt result mismatch ($basis)"
                     $recordFailures.Add($Opt)
@@ -320,9 +343,19 @@ foreach ($entry in Get-Content "$PSScriptRoot/long-names.tsv") {
     }
     $longTraces[$item[0]] = $item[1]
 }
-if ($longTraces.Count -ne 134 -or $wordProbes[0] -ne 'volnames') {
+if ($longTraces.Count -ne 135 -or $wordProbes[0] -ne 'volnames') {
     throw 'Missing volume traces or detection probe'
 }
+$serverGrowth = @{}
+foreach ($entry in Get-Content "$PSScriptRoot/growth-server.tsv") {
+    $item = $entry.Split([char]9)
+    if ($item.Count -ne 2 -or $item[0] -notin $rwProbes -or !$longTraces.ContainsKey($item[0]) -or
+        $serverGrowth.ContainsKey($item[0]) -or $item[1] -cnotmatch '^\d+( \d+){95}$') {
+        throw 'Invalid Server allocation trace'
+    }
+    $serverGrowth[$item[0]] = $item[1]
+}
+if ($serverGrowth.Count -ne 5) { throw 'Missing Server allocation traces' }
 $stage = [IO.Directory]::CreateTempSubdirectory('inchiki-record-')
 $path = Join-Path $stage.FullName 'record.exe'
 $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($stage.FullName))
@@ -336,7 +369,7 @@ try {
     $registryFixture = 'HKCU:\Software\InchikiBox-NtKey-7E16'
     $boxFailures = [Collections.Generic.List[string]]::new()
     foreach ($opt in $wordProbes) {
-        if ($opt -in @('awjp','txjp','cajp') -and ($Locale -ne 'ja-JP' -or (Get-WinSystemLocale).Name -ne 'ja-JP')) {
+        if ($opt -in @('awjp','txjp','cajp','cqjp') -and ($Locale -ne 'ja-JP' -or (Get-WinSystemLocale).Name -ne 'ja-JP')) {
             Write-Host "$Guest $opt requires the Japanese reference"
             continue
         }

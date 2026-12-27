@@ -1383,6 +1383,12 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 ### 作業ディレクトリのボリュームと ANSI の再比較
 
 - [b2e7c27f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124) で Linux の x86-64 と ARM64 の両 VM が全試験に合格した。補助 Windows Server 2025 x64 の比較は NTFS の作業先で 134 件に差があり失敗。関連する 138 件は別々にハッシュと 96 語を確認した。
-- [試験用の短い別名のない設定](../tests/long-names) では、名前と割り当てに関係する [134 件の観測](../tests/long-names.tsv) のうち 129 件を手元の x86-64 で両 ISA とも再現した。`rwbase`、`rwsteps`、`rwrandom`、`rwpeer`、`rwsecond` は全ハンドルを閉じる前の割り当て量に差が残る。[Linux の全欄](../tests/long-names-linux.tsv) も別に固定した。ファイル長や書き込み位置、開き直した後のサイズには差がない。再現は `tools/host && tests/long-names`。
+- [試験用の短い別名のない設定](../tests/long-names) では、名前と割り当てに関係する [134 件の観測](../tests/long-names.tsv) のうち 129 件を手元の x86-64 で両 ISA とも再現した。`rwbase`、`rwsteps`、`rwrandom`、`rwpeer`、`rwsecond` は全ハンドルを閉じる前の割り当て量に差が残る。[Linux の全欄](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/c0536efd/tests/long-names-linux.tsv) も別に固定した。ファイル長や書き込み位置、開き直した後のサイズには差がない。再現は `tools/host && tests/long-names`。
 - 残りの 4 件のうち `ntattr` と `ntpath` は不足パスで BASIC の先頭 36 バイトをクリアして両 ISA で一致。`ntrename` と `renameroot` は Server で IO_STATUS_BLOCK が維持された。過去の Windows 11 の値は別に残した。
 - 同じ補助 x64 で ANSI クラス 36 組と `txedges` の SHA-256 と記録を確認。修正後の手元の 2 ISA が各 37 組で一致。折り返し位置の空白が収まる場合は幅に加え、収まらない場合は除く。`txwrap`、`txwords` は異なる字形を含む長さの比較が引き続き異なる。
+
+### キューの変換と割り当ての再測定
+
+- [前回の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124/job/161275505876) の Windows 11 ARM64 英語環境を基準に、元の 134 件に `rwswap` を追加した。各 PE の SHA-256 と [135 件の全記録](../tests/long-names.tsv) を照合済み。手元の x86-64 では修正後、両 ISA の全件で 96 語が一致した。6 行で通信回数の上限に達する試験は両 ISA で診断と終了 255 を確認。通常の測定は 3 行ずつに分けた。
+- [Server の 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124/job/161275506139) では 4 件、[2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52157475496/job/161282392126) では別の 1 件が上の 135 件と異なった。いずれも閉じる前の余分な確保量だけで、長さと位置、開き直した後の確保量は一致した。
+- [ことづて](remote.md#片方のことづてで-cp932-を使う) は同一セッション内の自作アプリ 2 本で実測した。手元の x86-64 で CP932 と Unicode の組み合わせを左右入れ替え、両方 CP932 の場合を含め、各々を PE の順序を変えて計 6 通り実行した。送受信、履歴、操作の取り消しなど各 19 画面のハッシュが一致。実ブラウザー、物理ホスト、日本語版 Windows 11、顧客間の隔離はこの合格に含めていない。

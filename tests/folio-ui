@@ -32,7 +32,7 @@ fi
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == formreview || $mode == tray || $mode == dispatch || $mode == stamp || $mode == courier || $mode == shelf ]]; then
+elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == post932 || $mode == form || $mode == formreview || $mode == tray || $mode == dispatch || $mode == stamp || $mode == courier || $mode == shelf ]]; then
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
@@ -45,7 +45,11 @@ elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == for
     if [[ $mode == dispatch ]]; then source tests/dispatch/exercise.sh; fi
     if [[ $mode == tray ]]; then source tests/tray/exercise.sh; fi
     if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
-    if [[ $mode == postcard ]]; then source tests/postcard/exercise.sh; fi
+    if [[ $mode == post932 ]]; then
+        checks=tests/postcard/frames.sha256
+        (cd tests/postcard && sha256sum --quiet -c SHA256SUMS)
+    fi
+    if [[ $mode == postcard || $mode == post932 ]]; then source tests/postcard/exercise.sh; fi
     if [[ $mode == formreview ]]; then source tests/formreview/exercise.sh; fi
     if [[ $mode == form ]]; then
         source tests/form/exercise.sh
@@ -200,10 +204,10 @@ for left in x86_64 aarch64; do
         echo "${program##*/} $left + $right passed (EDIT, IME, buttons, tab, clipboard, reconnect, save, reopen, COPYDATA)"
         continue
     fi
-    if [[ $mode == postcard ]]; then
+    if [[ $mode == postcard || $mode == post932 ]]; then
         exercise_postcard
         stop
-        echo "postcard $left + $right passed (nested input, capture, IME, COPYDATA, history)"
+        echo "$mode $left + postcard $right passed (nested input, capture, IME, COPYDATA, history)"
         continue
     fi
     if [[ $mode == choices ]]; then

@@ -123,6 +123,8 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         return read_ansi_window(hwnd, a[1], a[2], ReadCaptionText, 0);
     if (id == ApiSetWindowTextA || id == ApiSetDlgItemTextA)
         return set_ansi_window(w, a[1], w ? w->proc : 0);
+    if (!w && id == ApiSendMessageA && ((u32)a[1] == CopyWindowData || (u32)a[1] >= 0x400))
+        return send_window(a, 0);
     // SendMessageA and SendDlgItemMessageA. Leave unknown system
     // messages out until their pointer and character semantics are known.
     if (!w || w->owner != running)
@@ -134,7 +136,10 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         return set_ansi_window(w, a[3], w ? w->proc : 0);
     if (m == WmTextLength)
         return ansi_text_capacity(hwnd, 0);
-    if (m == WmCommand || m == WmClose || m == 0 || (m >= BmGetCheck && m <= BmClick) || m >= 0x400)
+    if (character_message(m))
+        return to_wide_proc(w, w->proc, m, a[2], a[3], CharSend);
+    if (m == CopyWindowData || m == WmCommand || m == WmClose || m == 0 ||
+        (m >= BmGetCheck && m <= BmClick) || m >= 0x400)
         return call_target(w, m, a[2], a[3]);
     return error(50);
 }

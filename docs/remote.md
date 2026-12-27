@@ -7,6 +7,7 @@
 1. サーバーでリポジトリのルートに移り、ビルド済みなら `tools/host` を省いて以下を実行します。表示されたディレクトリの絶対パスを控えてください。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -17,10 +18,10 @@ relay=$!
 build/seat web "$dir" 8841
 ```
 
-2. 手元の PC の別の端末で、`/tmp/実際のディレクトリ` を控えたパス、`test-host` を接続先に置き換えます。SSH の [ローカルポートからリモートソケットへの転送](https://man.openbsd.org/ssh.1#L) が利用できる環境が必要です。使用中のポートは避け、変更する場合は両コマンドでそろえます。
+2. 手元の PC の別の端末で、`/workspace/repo/build/tmp/実際のディレクトリ` を控えたパス、`test-host` を接続先に置き換えます。SSH の [ローカルポートからリモートソケットへの転送](https://man.openbsd.org/ssh.1#L) が利用できる環境が必要です。使用中のポートは避け、変更する場合は両コマンドでそろえます。
 
 ```bash
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8841:/tmp/実際のディレクトリ/web test-host
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8841:/workspace/repo/build/tmp/実際のディレクトリ/web test-host
 ```
 
 3. 専用のブラウザープロファイルで `http://127.0.0.1:8841/` を開き、サーバーに表示された 32 桁の接続コードを入力します。端末の出力はログへ保存せず、他人に渡さないでください。接続コードは URL、Cookie、Web Storage には保存しません。外部インターフェースへの公開や、転送元の共有は不可です。
@@ -98,6 +99,7 @@ Linux の管理端末で動く `seat import` は、標準入力から上記の I
 [Pod を開始](deploy.md#同じ-pod-で-2-種類の-pe-を操作する)し、ほかの端末を切断してから、管理端末の Bash で次のように接続します。`NS` と `pod` は起動に使ったものです。権限を確認した管理者が [kubectl exec v1.38](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/) を使用します。TTY を付けたり標準エラーを混ぜたりしないでください。
 
 ```bash
+source tools/workspace-env || exit 1
 set -euo pipefail
 umask 077
 dir=$(mktemp -d)
@@ -147,6 +149,7 @@ build/seat --wide web "$dir" 8841
 [起動](#起動) の手順 1 で次を使います。手順 2 と 3 は同じです。`serve` と `web` の両方に `--workspace` を指定します。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -192,6 +195,7 @@ build/seat --workspace web "$dir" 8841
 [起動](#起動) の手順 1 を次のコマンドに替え、同じ手順で接続します。左右のプロセスは同じセッションに属します。両方の窓を操作できる一人用の試験です。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -206,14 +210,22 @@ build/seat --workspace web "$dir" 8841
 3. 右から返信します。変換中の文字がないときは Enter でも送信できます。2 通届いたら、左の入力欄にフォーカスを置いてホイールで前の 1 通と最新の 1 通を切り替えます。
 4. Esc で両方を閉じます。本文は各 22 文字までで、サロゲートを含む短文には対応していません。切断中は同じプロセスが保持し、プロセス終了時に履歴は消えます。
 
-`tools/host && tests/folio-ui postcard` で HTTP とローカルソケットを通した入力、再接続、画像の一致を再試験できます。
+`tools/host && tools/unit && tests/folio-ui postcard` で HTTP とローカルソケットを通した入力、再接続、画像の一致を再試験できます。
+
+### 片方の「ことづて」で CP932 を使う
+
+上の `tests/postcard/{x86_64,aarch64}.exe` を `tests/post932/x86_64.exe tests/postcard/aarch64.exe` に替えます。反対の組み合わせは `tests/post932/aarch64.exe tests/postcard/x86_64.exe` です。どちらも同じ Linux ホストで動かします。
+
+[CP932 版](../tests/post932/bridge.h) では親ウィンドウの作成、メッセージループ、文字の計測と描画に ANSI API を使います。子の入力欄と、両プロセス間で取り決めた本文データは UTF-16 です。両者の受け渡しを確かめるため、変換候補の確定後と返信後に左右の表示を比較します。履歴の永続化はありません。
+
+`tools/host && tools/unit && tests/folio-ui post932` は 2 配置で再接続を含む 19 画面ずつを検査します。両方 CP932 の試験は `tests/postcard-stream build/inchiki x86_64 post932 post932`。どちらも同梱済みの自作 PE を使い、再生成しません。実ブラウザーの挙動は別に確認します。
 
 ### 注文票で標準コントロールを操作する
 
 [起動](#起動) の手順 1 で次のコマンドを使います。手順 2 と 3 は同じです。Ubuntu で 1 セッションを起動し、1 人で [東京店と大阪店](../tests/form/client.c) を操作します。
 
 ```bash
-source tools/workspace-env
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -255,6 +267,7 @@ build/seat --workspace web "$dir" 8841
 [起動](#起動) の手順 1 で次を使います。初回に `--prepare` で 8 件の UTF-16LE 文書を作ります。既存の保存先で再開するときは `dir` に前回のディレクトリを指定し、`build/seat` の行から実行してください。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -280,6 +293,7 @@ build/seat --workspace web "$dir" 8841
 次の例では x64 のセットアップが ARM64 の子を起動します。両方の EXE と DLL はセッションに保存します。毎回、同じ 4 ファイルを照合用に指定してください。[照合の範囲と制限](design.md#保存先に置いた-dll-の照合)。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 build/inchiki --create-state "$dir/tray.ibs"
@@ -307,6 +321,7 @@ wait "$relay"
 [起動](#起動) の手順 1 で次のコマンドを使い、手順 2 と 3 で接続します。2 店舗は同じセッション内でやりとりします。すべて架空の料金です。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -331,6 +346,7 @@ build/seat --workspace web "$dir" 8841
 [東京店の x64 と大阪店の ARM64](../tests/stamp) を一緒に起動する。空の専用ディレクトリを作り、最初の端末で次を実行する。呼び出し元の端末に表示される認証情報は共有しない。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 echo "$dir"
@@ -353,6 +369,7 @@ build/seat --workspace web "$dir" 8841
 自作 [回覧板](../tests/courier) を専用のセッションで起動する。中継とブラウザーの接続方法はこの文書の冒頭を参照。認証情報を共有しない。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 echo "$dir"
@@ -375,6 +392,7 @@ build/seat --workspace web "$dir" 8841
 [共有書庫](../tests/shelf) は東京店と大阪店が専用ボリューム上の同じ文書を開く。接続と認証の手順は冒頭と同じ。両店は一人の利用者のセッション内にある。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 dir=$(mktemp -d)
 echo "$dir"
@@ -399,6 +417,7 @@ build/seat --workspace web "$dir" 8841
 [この試験アプリ](../tests/kanban/client.c) では、同じセッションに x64 版と ARM64 版を交互に並べます。用意するファイルは [2 本](../tests/kanban/SHA256SUMS) です。画面は 1024×384 で、1 つの窓は 236×344 です。ブラウザーの接続と認証は冒頭の手順に従います。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 (cd tests/kanban && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)
@@ -427,6 +446,7 @@ build/seat --workspace web "$dir" 8841
 空の専用ボリュームで [試験用インストーラー](../tests/deskpack/setup.c) を実行します。次の例では x64 版で作成し、ARM64 版で全ファイルを検査します。CPU の組み合わせを逆にしても同じ配置です。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 for suite in deskpack kanban; do (cd "tests/$suite" && sha256sum -c SHA256SUMS); done
 dir=$(mktemp -d)
@@ -461,6 +481,7 @@ build/seat --workspace web "$dir" 8841
 [付箋アプリ](../tests/sticky/client.c) を起動順に x64、ARM64、x64、ARM64 で開く例です。手元の試験用で、操作方法と閲覧側の資格情報の扱いは上記と同じです。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 (cd tests/sticky && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)
@@ -484,6 +505,7 @@ build/seat --workspace web "$dir" 8841
 [自作の予定表](../tests/almanac/client.c) は 2026 年 12 月と 2027 年 1 月を並べます。各月は独立した Win64 プロセスです。日付をクリックするとその月の選択が変わり、もう一方に件数を送り、両方の下端で合計を更新します。選択はメモリ内だけに保持します。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 (cd tests/almanac && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)
@@ -514,6 +536,7 @@ build/seat --workspace web "$dir" 8841
 [交換カード](../tests/indexcards/client.c) は、同じセッションの 2 つの窓で日本語をやりとりする自作の Win64 アプリです。各窓のメニューや入力欄はそれぞれの PE が作ります。顧客間の共有や接続の試験は含みません。
 
 ```bash
+source tools/workspace-env || exit 1
 tools/host
 (cd tests/indexcards && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)

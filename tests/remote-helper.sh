@@ -27,9 +27,11 @@ open_desktop_pair() {
     start
 }
 start() {
+    local second_program=$program
+    if [[ $mode == post932 ]]; then second_program=tests/postcard; fi
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
     build/seat "$layout" --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \
-        "$program/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
+        "$second_program/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
     seat=$!
     local ready
     read -r ready <"$dir/ready"
@@ -85,6 +87,8 @@ stop() {
 expect_frame() {
     local path="$left-$1.ppm" actual received rc attempt
     if [[ $layout == --workspace ]]; then path="$mode-$1.ppm"; fi
+    local reference=$path
+    if [[ $mode == post932 ]]; then reference="postcard-$1.ppm"; fi
     for attempt in {1..32}; do
         printf '\0' >&7
         rc=0
@@ -95,7 +99,7 @@ expect_frame() {
             break
         fi
         actual=$(sha256sum "$dir/frame")
-        if [[ ${actual%% *} == "${expected[$path]}" ]]; then
+        if [[ ${actual%% *} == "${expected[$reference]}" ]]; then
             cp "$dir/frame" "build/folio-check/$path"
             return
         fi

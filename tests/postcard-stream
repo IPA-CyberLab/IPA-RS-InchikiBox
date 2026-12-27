@@ -6,13 +6,19 @@ source tools/workspace-env
 export LC_ALL=C.UTF-8
 runner=$1
 left=$2
+(( $# >= 2 && $# <= 4 ))
+first=${3:-postcard}
+last=${4:-postcard}
+for suite in "$first" "$last"; do
+    [[ $suite == postcard || $suite == post932 ]]
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
 case "$left" in
     x86_64) right=aarch64 ;;
     aarch64) right=x86_64 ;;
     *) exit 2 ;;
 esac
 tools/preflight build/measure "$runner"
-(cd tests/postcard && sha256sum -c --quiet SHA256SUMS)
 (cd fonts && sha256sum -c --quiet SHA256SUMS)
 source tests/panels/exercise.sh
 source tests/postcard/exercise.sh
@@ -54,7 +60,7 @@ text() {
 }
 postcard_disconnect() { gesture 6 0 0; }
 coproc FLOW { exec timeout 80 build/measure "$runner" --interactive --font fonts/IB16.ibf \
-    --workspace "tests/postcard/$left.exe" "tests/postcard/$right.exe" 2>"$dir/stat"; }
+    --workspace "tests/$first/$left.exe" "tests/$last/$right.exe" 2>"$dir/stat"; }
 host=$FLOW_PID
 exec 7>&"${FLOW[1]}" 8<&"${FLOW[0]}"
 expect_frame empty

@@ -11,6 +11,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/apis.h"
 #include "../src/nls.h"
 #include "../src/classes.h"
+#include "../src/ansiqueue.h"
 #include "../src/virtual.h"
 #include "../src/surface.h"
 #include "../src/wintree.h"
@@ -317,7 +318,64 @@ static void procedure_keys(void) {
     CHECK(visible_procedure(exe.va, 0, 1) == key);
     CHECK(visible_procedure(c.proc, 0, 0) == c.proc);
 }
+static void partial_characters(void) {
+    unsigned leads = 0;
+    for (unsigned b = 0; b < 256; b++) {
+        u64 byte = b;
+        int status = ansi_character(CharSend, 1, 2, 0x102, &byte);
+        if ((b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xfc)) {
+            leads++;
+            CHECK(status == CharPending);
+            byte = 0x7f; // invalid trail for every lead
+            CHECK(ansi_character(CharSend, 1, 2, 0x102, &byte) == CharError && last_error == 1113);
+        } else {
+            CHECK(status == CharComplete);
+            u32 trail = 0;
+            CHECK(inspect_character(1, &byte, &trail) && byte == b && !trail);
+        }
+    }
+    CHECK(leads == 60);
+    for (running = 0; running < ThreadLimit; running++)
+        for (unsigned path = 0; path < CharPathCount; path++) {
+            u64 byte = 0x93;
+            CHECK(ansi_character(path, 1, 2, 0x102, &byte) == CharPending);
+            byte = 0x11223344;
+            CHECK(ansi_character(path, 5, 0, 0x410, &byte) == CharComplete && byte == 0x11223344);
+        }
+    while (running) {
+        running--;
+        for (unsigned p = CharPathCount; p; p--) {
+            u64 byte = 0xfa;
+            CHECK(ansi_character(p - 1, 1, 2, 0x102, &byte) == CharComplete && byte == 0x65e5);
+        }
+    }
+    for (unsigned i = 0; i < 3; i++) {
+        u64 byte = 0x96;
+        CHECK(ansi_character(CharDispatch, 1, 2, 0x102, &byte) == CharPending);
+        byte = 0x7b;
+        CHECK(ansi_character(CharDispatch, 1 + (i == 0), 2 + (i == 1), i == 2 ? WmSysChar : 0x102,
+                             &byte) == CharError &&
+              last_error == 1113);
+    }
+    u64 byte = 0x96;
+    CHECK(ansi_character(CharPost, 1, 2, 0x102, &byte) == CharPending);
+    CHECK(ansi_character(CharThreadPost, 1, 0, 0x102, &byte) == CharPending);
+    cancel_partial_chars(1);
+    byte = 0x7b;
+    CHECK(ansi_character(CharPost, 1, 2, 0x102, &byte) == CharComplete && byte == 0x7b);
+    CHECK(ansi_character(CharThreadPost, 1, 0, 0x102, &byte) == CharComplete && byte == 0x672c);
+    u32 trail = 0;
+    CHECK(inspect_character(1, &byte, &trail) && byte == 0x96 && trail == 0x7b);
+    CHECK(!inspect_character(0, &byte, &trail) && last_error == 1113 && trail == 0x7b);
+    CHECK(inspect_character(1, &byte, &trail) && byte == 0x7b && !trail);
+    byte = 0xd800;
+    CHECK(!inspect_character(1, &byte, &trail) && last_error == 1113);
+    byte = 0x10041;
+    CHECK(!inspect_character(1, &byte, &trail) && last_error == 1113);
+    CHECK(ansi_character(CharSend, 1, 2, 0x102, &byte) == CharError && last_error == 50);
+}
 void boot(void) {
+    partial_characters();
     prefixes();
     dialog_bounds();
     offsets();

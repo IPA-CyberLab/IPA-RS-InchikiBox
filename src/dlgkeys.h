@@ -244,7 +244,7 @@ static u64 navigate_message(u64 parent, u64 ptr) {
     // application must not translate or dispatch a consumed message twice.
     if (load(ptr, 8) == hwnd && dialog_member(parent, hwnd)) {
         translate_message(ptr);
-        dispatch_message(ptr);
+        dispatch_message(ptr, 0);
     }
     return 1;
 }

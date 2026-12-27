@@ -2,6 +2,18 @@
 // field all run as normal Windows window procedures.
 #include "../editor/windows.h"
 #include "controls.h"
+#ifdef CP932_POSTCARD
+#include "../post932/bridge.h"
+#else
+#define FIND_RECIPIENT() FindWindowW(REMOTE, 0)
+#define SEND_LETTER SendMessageW
+#define POST_CLOSE PostMessageW
+#define DEFAULT_ROOT DefWindowProcW
+#define READ_NEXT GetMessageW
+#define DISPATCH_NEXT DispatchMessageW
+#define DRAW_LABEL TextOutW
+#define MEASURE_LABEL GetTextExtentPoint32W
+#endif
 static H compose, edit, incoming, erase, mode, send;
 static W draft[Limit + 1], preview[Limit + 1], received[Limit + 1], previous[Limit + 1];
 static U composing, entered, last_size, history, sent, open, parent_press, panel_press;
@@ -29,17 +41,17 @@ static void set_mode(int on) {
 static void deliver(void) {
     if (!entered || composing)
         return;
-    H peer = FindWindowW(REMOTE, 0);
+    H peer = FIND_RECIPIENT();
     if (!peer) {
         sent = 2;
     } else {
         Envelope letter = {Channel, entered * 2, draft};
-        sent = SendMessageW(peer, 0x4a, (Word)window, (Word)&letter) == entered ? 1 : 2;
+        sent = SEND_LETTER(peer, 0x4a, (Word)window, (Word)&letter) == entered ? 1 : 2;
     }
     redraw(send);
 }
 static Word receive(H sender, const Envelope *e) {
-    if (sender != FindWindowW(REMOTE, 0) || e->channel != Channel || !e->length ||
+    if (sender != FIND_RECIPIENT() || e->channel != Channel || !e->length ||
         e->length > Limit * 2 || (e->length & 1))
         return 0;
     U size = e->length / 2;
@@ -100,9 +112,9 @@ static void command(H button, U id) {
 }
 static void request_close(void) {
     closing = 1;
-    H peer = FindWindowW(REMOTE, 0);
+    H peer = FIND_RECIPIENT();
     if (peer)
-        CHECK(PostMessageW(peer, 16, 0, 0), 19);
+        CHECK(POST_CLOSE(peer, 16, 0, 0), 19);
     CHECK(DestroyWindow(window), 20);
 }
 static void verify_point(H h, Word l) {
@@ -243,7 +255,7 @@ static Word root_proc(H h, U msg, Word w, Word l) {
         PostQuitMessage(0);
         return 0;
     }
-    return DefWindowProcW(h, msg, w, l);
+    return DEFAULT_ROOT(h, msg, w, l);
 }
 #include "paint.h"
 static H child(H parent, U id, const W *text, int x, int y, int width, int height) {
@@ -256,13 +268,21 @@ void start(void) {
     instance = GetModuleHandleW(0);
     static Class c;
     c.instance = instance;
+#ifdef CP932_POSTCARD
+    register_root(root_proc);
+#else
     c.name = LOCAL;
     c.proc = root_proc;
     CHECK(RegisterClassW(&c), 1);
+#endif
     c.name = ChildName;
     c.proc = child_proc;
     CHECK(RegisterClassW(&c), 2);
+#ifdef CP932_POSTCARD
+    window = create_root();
+#else
     window = CreateWindowExW(0, LOCAL, LOCAL, 0x80000000, Origin, 28, 464, 328, 0, 0, instance, 0);
+#endif
     CHECK(window, 3);
     compose = child(window, Compose, L"作成", 20, 66, 424, 104);
     edit = child(compose, Text, L"本文", 12, 36, 400, 54);
@@ -270,6 +290,9 @@ void start(void) {
     mode = child(window, Mode, L"入力切替", 126, 178, 134, 36);
     send = child(window, Send, L"送信", 268, 178, 176, 36);
     incoming = child(window, Receive, L"受信", 20, 226, 424, 82);
+#ifdef CP932_POSTCARD
+    CHECK(IsWindowUnicode(edit), 55);
+#endif
     set_mode(1);
     ShowWindow(window, 8);
     CHECK(UpdateWindow(window), 4);
@@ -278,9 +301,9 @@ void start(void) {
 #endif
     Message m;
     int ok;
-    while ((ok = GetMessageW(&m, 0, 0, 0)) > 0) {
+    while ((ok = READ_NEXT(&m, 0, 0, 0)) > 0) {
         TranslateMessage(&m);
-        DispatchMessageW(&m);
+        DISPATCH_NEXT(&m);
     }
     ExitProcess(ok == 0 ? 0 : 6);
 }

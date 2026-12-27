@@ -385,3 +385,11 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。[ANSI クラス](../tests/cabase) 36 組と [CP932 の試験](../tests/cajp) 1 組は独自の MIT の C、DEF と既確認の LLVM 18 を利用。両 ISA のインポートは KERNEL32 と USER32 の範囲で、通常分の和集合 42 種、日本語 23 種。[折り返しと下端](../tests/txedges) は同じツールと自作の描画試験を使い、KERNEL32、USER32、GDI32 の 12 種。新しい配布部品はない。`observed.txt` 等は自作 PE が出力した数値のみ。
 
 2026-12-27。[以前の窓関数を呼び出す試験](../tests/cswindowaa/api.h) 20 組は自作の C と既存の自作 DEF。KERNEL32、USER32 の 29 種を確認。[別名試験](../tests/volnames/client.c) は自作の C と DEF で KERNEL32 の 9 種。いずれも既確認の LLVM 18 による CRT なしの 2 種の PE を照合した。記録表は自作 PE の数値で、実行時にランタイムは読まない。手続き変換とボリュームの実装は自作 MIT。依存の追加・変更なし。
+
+### ANSI のメッセージ配送とファイル拡張の境界
+
+2026-12-27。以下はいずれも MIT の自作 C と自作の定義ファイルを既確認の LLVM 18 でビルドした CRT なしの試験用 PE。x64 と ARM64 のヘッダー、インポートとハッシュを検査した。インポート先は実行時に本プロジェクトの実装へ解決する。純正 DLL、CRT、第三者のソース、追加の素材は含まない。両 ISA の実行用イメージの依存に変更はない。
+
+- [メッセージキュー](../tests/cqbase) 24 組、[CP932](../tests/cqjp) 1 組、[保存した窓関数の同一性](../tests/ctabase) 8 組。KERNEL32、USER32 の合計は各群で 28、17、24 種。
+- [割り当ての境界](../tests/rjjzero/api.h) 48 組と上限試験 1 組。既存のビルド規則と同じ DEF からリンクし、実際のインポートは KERNEL32 の 9 種。
+- [ことづて CP932 版](../tests/post932) は既存の自作アプリを共用。KERNEL32、USER32、GDI32、IMM32 の x64 版 52 種、ARM64 版 51 種。最初に窓を前面へ出す x64 版だけが SetForegroundWindow を参照する。フォントは既存の IB16 と表示条件を継続使用する。

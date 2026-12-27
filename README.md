@@ -47,6 +47,7 @@ printf 'exit=%s\n' "$rc"      # 98
 [ブラウザー接続の手順](docs/remote.md) に従い、左に x64、右に ARM64 の [同じアプリ](tests/folio) を起動できます。検証だけなら `tools/host && tools/unit && tests/folio-ui` で左右を入れ替えた 2 配置を実行します。Web 接続で 48 種類の画像を照合し、終了前に保存した 2 文書を再起動後に別々の PE で開きます。次のコマンドは端末内で完結する操作例です。
 
 ```bash
+source tools/workspace-env || exit 1
 dir=$(mktemp -d)
 build/inchiki --create-state "$dir/session.ibs"
 build/seat --wide --interactive serve "$dir" build/inchiki tests/folio/{x86_64,aarch64}.exe \
@@ -66,6 +67,7 @@ Ctrl+S で保存し、Shift+矢印で選択する場合は、上の `tests/folio
 上と同じ画面をインストール先から起動できます。`--installed` を付けると、引数の各 PE を照合に使い、保存済みのファイルを読み込みます。2 本の PE を両方確認してから描画が始まります。試験は `tools/host && tools/unit && tests/install-folio && tests/folio-ui installed` で再現できます。
 
 ```bash
+source tools/workspace-env || exit 1
 dir=$(mktemp -d)
 build/inchiki --create-state "$dir/session.ibs"
 build/inchiki --state "$dir/session.ibs" tests/package/x86_64.exe
@@ -146,6 +148,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 Linux の管理者が制御している同じ UID のテスト端末 2 個を使います。最初の端末で表示の仲介プロセスを起動し、表示されたディレクトリ名を控えます。
 
 ```bash
+source tools/workspace-env || exit 1
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
 build/seat serve "$dir" build/inchiki tests/gui/x86_64-interactive.exe tests/gui/aarch64-interactive.exe
@@ -203,6 +206,7 @@ build/seat serve "$dir" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB
 ### 終了後にファイルを読み戻す
 
 ```bash
+source tools/workspace-env || exit 1
 dir=$(mktemp -d)
 build/inchiki --create-state "$dir/session.ibs"
 build/seat serve "$dir" build/inchiki tests/editor/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/session.ibs"
@@ -267,6 +271,7 @@ build/inchiki --driver-service IBoxTest-F64A19D5 \
 `tests/install` で 2 組の独立した保存先を使った試験ができます。手作業では、次の例の `--installed` が 2 回目の起動を表す終了コード 42 を返します。指定した承認用 PE と一致した場合だけ、保存先の PE を読み込んで実行します。
 
 ```bash
+source tools/workspace-env || exit 1
 dir=$(mktemp -d)
 pkg=tests/installer/aarch64
 build/inchiki --create-state "$dir/state"

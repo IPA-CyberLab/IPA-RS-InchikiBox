@@ -25,11 +25,11 @@ static U length(const W *text) {
 static void put(H dc, int x, int y, const W *text, U color) {
     U n = length(text);
     if (n)
-        CHECK(SetTextColor(dc, rgb(color)) != ~0u && TextOutW(dc, x, y, text, n), 36);
+        CHECK(SetTextColor(dc, rgb(color)) != ~0u && DRAW_LABEL(dc, x, y, text, n), 36);
 }
 static int width(H dc, const W *text) {
     Size size;
-    CHECK(GetTextExtentPoint32W(dc, text, length(text), &size), 37);
+    CHECK(MEASURE_LABEL(dc, text, length(text), &size), 37);
     return size.x;
 }
 static void envelope(H dc, int x, int y, U base, U flap) {

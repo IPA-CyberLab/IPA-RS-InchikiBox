@@ -5,7 +5,7 @@ typedef struct {
     u64 hwnd;
     u32 message, input;
     u64 wp, lp;
-    u32 time, point, kind;
+    u32 time, point, kind, trail;
 } Posted;
 typedef struct {
     Posted items[QueueLength];
@@ -28,7 +28,7 @@ static int enqueue_message(unsigned owner, u64 hwnd, u32 message, u64 wp, u64 lp
     MessageQueue *q = &queues[owner];
     if (q->count == QueueLength)
         return error(1816);
-    q->items[q->count++] = (Posted){hwnd, message, 0, wp, lp, time, q->last_point, kind};
+    q->items[q->count++] = (Posted){hwnd, message, 0, wp, lp, time, q->last_point, kind, 0};
     q->changed |= kind;
     GuestThread *target = &threads[owner];
     if (target->state == Blocked && message_wait_id(target->waiting_on) &&
@@ -139,11 +139,17 @@ static void dequeue_item(MessageQueue *q, unsigned i) {
     q->count--;
     memmove(q->items + i, q->items + i + 1, (q->count - i) * sizeof(item));
 }
-static u64 remove_message(unsigned i, u64 destination, int peek, int remove) {
+static u64 remove_message(unsigned i, u64 destination, int peek, int remove, int ansi) {
     MessageQueue *q = &queues[running];
     Posted item = q->items[i];
+    if (character_message(item.message) && !inspect_character(ansi, &item.wp, &item.trail))
+        return peek ? 0 : WaitFailed;
     write_message(q, item, destination);
-    if (remove)
-        dequeue_item(q, i);
+    if (remove) {
+        if (item.trail)
+            q->items[i].trail = item.trail;
+        else
+            dequeue_item(q, i);
+    }
     return peek || item.message != WmQuit;
 }

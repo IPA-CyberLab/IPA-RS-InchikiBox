@@ -610,8 +610,11 @@ static void disk_io(Handle *o, Message *msg) {
             msg->error = 112;
             return;
         }
-        if (f->nonresident && (external || !before) && f->length > before &&
-            f->length > previous_allocation)
+        // Moving existing resident bytes into the first cluster consumes
+        // that cluster. A write beyond it also extends the new stream.
+        if (!external && before && f->nonresident)
+            previous_allocation = ClusterBytes;
+        if (f->nonresident && f->length > before && f->length > previous_allocation)
             record_growth(f, o->cursor, previous_allocation);
         memcpy(f->bytes + pos, buffer, n);
         f->revision++;
