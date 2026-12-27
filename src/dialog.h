@@ -2,6 +2,7 @@
 // destroy an item and replace it in the same slot: snapshot only the HWND.
 enum {
     WmCode = 0x87,
+    RadioCode = 64,
     WmCommand = 0x111,
     BmGetCheck = 0xf0,
     BmSetCheck,

@@ -90,7 +90,8 @@ $dgProbes = @('dgbase','dgbaseback','dgcancel','dgcancelback','dgedit','dgeditba
 $geProbes = @('gebase','gebottom','geleft','geright','geempty','genull','gezero','geframe')
 $diProbes = @('dibase','dibaseex','dibasemem','dibasenone','dibasezero','disize','disizeex','disizemem','disizenone','disizezero','didefault','dinext','diselect','diback','diok','dicancel','ditab','difocus','diother','diinit','diinitex','diinitmem','diinitnone','diinitzero','dipost','dipostex','dipostmem','dipostnone','dipostzero','dienter','diesc','diplain','diplainex','diplainmem','diplainnone','diplainzero')
 $dtProbes = @('dtbase','dtrepeat','dtthread','dtmessage','dtseveral','dtrerequest','dtpost','dtbefore','dtseries','dtidle','dtpopup','dtpopmore','dtpopthread','dtpopmsg','dtpopagain','dtpopkey','dtpopidle')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$bxProbes = @('bxbase','bxok','bxcancel','bxenter','bxabort','bxretry','bxignore','bxyes','bxno','bxstop','bxsave','bxdecline','bxfail','bxattempt','bxcontinue','bxclose','bxcloseok','bxlocked','bxescape','bxtab','bxarrow','bxinfo','bxquestion','bxwarning','bxerror','bxansi','bxexansi','bxmemory')
+$wordProbes = $bxProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -182,6 +183,7 @@ function Invoke-RecordProbe {
                 if ($Opt -in $dgProbes) { continue }
                 if ($Opt -in $geProbes) { continue }
                 if ($Opt -in $diProbes) { continue }
+                if ($Opt -in $bxProbes) { continue }
                 if ($Opt -in $dtProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either

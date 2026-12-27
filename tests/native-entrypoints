@@ -25,6 +25,7 @@ report_rgb_difference() {
 observe() {
     local suite=$1 count=$2 raw guest fields expected
     local -a options=("${@:3}")
+    if [[ $suite == bx* ]]; then options+=(--font fonts/IB16.ibf); fi
     if [[ $suite == editwhere ]]; then options=(--font fonts/IB16.ibf); fi
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
@@ -303,11 +304,13 @@ for name in mbbase mbitem1 mbitem2 mbitem3 mbmode1 mbmode2 mbmode3 mbmode4 mbmod
 done
 # Exercise the new PE pairs while collecting the native reference records.
 # No Windows equivalence is inferred from these two interpreter runs.
-for name in dgbase dgbaseback dgcancel dgcancelback dgedit dgeditback dgtoggle dgtoggleback dgradio dgradioback dgsecond dgsecondback dgcustom dgcustomback dgroot dgrootback dgokgo dgokesc dgcancelgo dgcancelesc dgtogglego dgtoggleesc dgradiogo dgradioesc dgeditgo dgeditesc dgrootgo dgrootesc dgradioleft dgeditleft dgradioup dgeditup dgradioright dgeditright dgradiodown dgeditdown dgprev dgnext dgnodflt dgnonego dgtell dglockok dglockcancel dgskip dgmisplaced dgmisdirect dgthread dgansi dgspace dgtext dgdrop dgextra dgarrow dgtabchar dgcr dgquit dgsmall dgkana dgkeyup dgsys dglabel dgmark dgapply dgrad dgunknown dgapp dgwantstab dgwantsgo dgwantsesc dgwantsdown dgwantsmessage dgwantsdestroy dgfall dgalt dgmatch dgself dgother gebase gebottom geleft geright geempty genull gezero geframe dibase dibaseex dibasemem dibasenone dibasezero disize disizeex disizemem disizenone disizezero didefault dinext diselect diback diok dicancel ditab difocus diother diinit diinitex diinitmem diinitnone diinitzero dipost dipostex dipostmem dipostnone dipostzero dienter diesc diplain diplainex diplainmem diplainnone diplainzero dtbase dtrepeat dtthread dtmessage dtseveral dtrerequest dtpost dtbefore dtseries dtidle dtpopup dtpopmore dtpopthread dtpopmsg dtpopagain dtpopkey dtpopidle; do
+for name in dgbase dgbaseback dgcancel dgcancelback dgedit dgeditback dgtoggle dgtoggleback dgradio dgradioback dgsecond dgsecondback dgcustom dgcustomback dgroot dgrootback dgokgo dgokesc dgcancelgo dgcancelesc dgtogglego dgtoggleesc dgradiogo dgradioesc dgeditgo dgeditesc dgrootgo dgrootesc dgradioleft dgeditleft dgradioup dgeditup dgradioright dgeditright dgradiodown dgeditdown dgprev dgnext dgnodflt dgnonego dgtell dglockok dglockcancel dgskip dgmisplaced dgmisdirect dgthread dgansi dgspace dgtext dgdrop dgextra dgarrow dgtabchar dgcr dgquit dgsmall dgkana dgkeyup dgsys dglabel dgmark dgapply dgrad dgunknown dgapp dgwantstab dgwantsgo dgwantsesc dgwantsdown dgwantsmessage dgwantsdestroy dgfall dgalt dgmatch dgself dgother gebase gebottom geleft geright geempty genull gezero geframe dibase dibaseex dibasemem dibasenone dibasezero disize disizeex disizemem disizenone disizezero didefault dinext diselect diback diok dicancel ditab difocus diother diinit diinitex diinitmem diinitnone diinitzero dipost dipostex dipostmem dipostnone dipostzero dienter diesc diplain diplainex diplainmem diplainnone diplainzero dtbase dtrepeat dtthread dtmessage dtseveral dtrerequest dtpost dtbefore dtseries dtidle dtpopup dtpopmore dtpopthread dtpopmsg dtpopagain dtpopkey dtpopidle bxbase bxok bxcancel bxenter bxabort bxretry bxignore bxyes bxno bxstop bxsave bxdecline bxfail bxattempt bxcontinue bxclose bxcloseok bxlocked bxescape bxtab bxarrow bxinfo bxquestion bxwarning bxerror bxansi bxexansi bxmemory; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"
-        timeout 6 build/inchiki --monitor 1024x768 --work-area 1024x720 "tests/$name/$guest.exe" >"$raw"
+        display=(--monitor 1024x768 --work-area 1024x720)
+        if [[ $name == bx* ]]; then display+=(--font fonts/IB16.ibf); fi
+        timeout 6 build/inchiki "${display[@]}" "tests/$name/$guest.exe" >"$raw"
         [[ $(stat -c%s "$raw") == 384 ]]
         used=$(od -An -j380 -N4 -tu4 "$raw")
         (( used > 0 && used <= 95 ))

@@ -211,8 +211,16 @@ static u64 enumerate_resources(Module *m, const u64 *a, unsigned level, int wide
 }
 #include "menuassets.h"
 #include "dlgassets.h"
+#include "msgbox.h"
 static u64 resource_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiMessageBoxA:
+    case ApiMessageBoxW:
+    case ApiMessageBoxExA:
+    case ApiMessageBoxExW:
+    case ApiMessageBoxIndirectA:
+    case ApiMessageBoxIndirectW:
+        return message_box(id,a);
     case ApiCreateDialogParamW:
     case ApiCreateDialogIndirectParamW:
     case ApiDialogBoxParamW:

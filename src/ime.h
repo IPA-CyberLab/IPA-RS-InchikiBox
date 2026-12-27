@@ -187,8 +187,13 @@ static u64 post_translation(u64 hwnd, u32 msg, u64 key, u64 detail) {
 static u64 translate_message(u64 ptr) {
     access_at(ptr, 48, R);
     u32 msg = load(ptr + 8, 4);
-    if (msg == WmKeyUp || msg == WmSysKeyUp)
-        return 1;
+    if (msg == WmKeyUp || msg == WmSysKeyUp) {
+        // The transition bit distinguishes a release. A synthesized
+        // message can carry a make code even with a WM_KEYUP id.
+        if (load(ptr + 24, 4) & 0x80000000u)
+            return 1;
+        msg = msg == WmKeyUp ? WmKeyDown : WmSysKeyDown;
+    }
     if (msg != WmKeyDown && msg != WmSysKeyDown)
         return 0;
     u64 hwnd = load(ptr, 8), key = load(ptr + 16, 8), detail = load(ptr + 24, 8);

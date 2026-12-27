@@ -1234,3 +1234,12 @@ Microsoft Learn Win32 の [IsDialogMessageW](https://learn.microsoft.com/en-us/w
 2026-12-27 に Microsoft Learn Win32 の [SetTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer)、[WM_TIMER](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-timer) を確認。単一ゲストスレッドがメニューやダイアログの関数内で待つ場合、通常のスケジューラーへ戻るとその呼び出しの途中の状態を失う。このため [モーダル待機](../src/modalwait.h) では入力と最も早いタイマーの絶対期限を一つの既存の WaitBatch 要求で待つ。ゲストのアドレスは渡さない。通知で起きたときは再度キューと取消状態を確認する。タイマーによるコールバックのアドレスは実行時にもゲストの実行権限を検査する。
 
 [17 組の自作 PE](../tests/dtbase/api.h) は窓とスレッド、繰り返し、同じ番号の再設定、コールバック、メッセージによる通知、先行する投稿、EndMenu、EndDialog を分けて検査する。`tools/modal-usage` は起動と終了を含む 250 ms 待機を、経過時間、最大 RSS と CPU 時間に分けて出力する。操作中や切断後のセッション全体の値とは別に記録する。
+
+### フォーカスとメッセージボックス
+
+Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次資料に書かれていない通知の順番や丸めは、版を識別した自作 PE の観測結果として扱う。
+
+- [WM_NEXTDLGCTL](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-nextdlgctl)、[DM_GETDEFID](https://learn.microsoft.com/en-us/windows/win32/dlgbox/dm-getdefid)、[BM_CLICK](https://learn.microsoft.com/en-us/windows/win32/controls/bm-click) を基に、移動先の選択、フォーカス移動、既定ボタンの表示変更、コマンド通知を分けた。サブクラスが子を破棄することがあるので、通知後は元の HWND から引き直す。アクセスキーは同じグループと全体を巡り、重複時の即時実行を避ける。現状の大文字小文字変換は ASCII のみ。
+- [WM_INITDIALOG](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-initdialog) の初期項目、[DS_3DLOOK](https://learn.microsoft.com/en-us/windows/win32/dlgbox/dialog-box-styles)、[MapDialogRect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapdialogrect) の負の座標を比較。後者は資料の MulDiv 相当の表記と異なり、現在の補助環境で 8×16 の単位に対して (−3,−7) が (−5,−13) となった。テンプレート配置とは計算を分けた。フォントや DPI の異なる条件では要再検証。
+- [MessageBoxW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxw)、[MessageBoxA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxa)、[MessageBoxExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxexw)、[MessageBoxIndirectW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxindirectw)、[MSGBOXPARAMSW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-msgboxparamsw) を参照。[実装](../src/msgbox.h) は対象ボタンの HWND を生成し、実際の通知で完了する。A 版の入力は CP932。ボタンの言語は既定で日本語、明示指定で日本語と英語に対応。表示用に `--font fonts/IB16.ibf` を指定する。
+- 本文は最大 511 UTF-16 単位、タイトルは 63 単位まで。本文を改行と字幅で複数の STATIC に分けるため、長文の子構成、読み上げ、見た目は未一致。連続表示や所有者付き、ユーザー定義アイコン、ヘルプ、前面固定、システム全体のモーダル操作等は未検証または非対応。サポート範囲を超えた呼び出しを保留扱いで成功させない。

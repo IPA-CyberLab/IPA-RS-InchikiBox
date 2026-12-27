@@ -74,6 +74,12 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
     nesting--;
     return result;
 }
+// An application callback may make an import call, which reads the
+// interrupted thread's LastErrorValue directly from its TEB.
+static void ui_thread_error(u32 code) {
+    last_error = code;
+    save(TEB + 0x68, 4, code);
+}
 static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth) {
     return call_guest5(target, first, second, third, fourth, 0);
 }
@@ -409,8 +415,7 @@ static u64 create_window(const u64 *a, int from_dialog) {
     }
     if (klass->menu) {
         // The first callback may read the thread error from the TEB.
-        last_error = 0;
-        save(TEB + 0x68, 4, last_error);
+        ui_thread_error(0);
     }
     initialize_window(&window, klass, a, box);
     window.hwnd = publish_window(a[2]);

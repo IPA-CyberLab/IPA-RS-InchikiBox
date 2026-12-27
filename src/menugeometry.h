@@ -129,7 +129,7 @@ static u64 menu_geometry(unsigned id, const u64 *a) {
         // With no displayed popup the owner's zero-height list has
         // scroll hit regions on either side of its client origin.
         PopupBox r = window.outer;
-        if (a[0] && r.w > 6 && r.h > 6 && (u32)x - (u32)r.x - 3 < r.w - 6 &&
+        if (m->count && a[0] && r.w > 6 && r.h > 6 && (u32)x - (u32)r.x - 3 < r.w - 6 &&
             (u32)y - (u32)r.y - 3 < r.h - 6)
             return y < window.box.y ? (u32)-3 : (u32)-4;
         return ~0u;

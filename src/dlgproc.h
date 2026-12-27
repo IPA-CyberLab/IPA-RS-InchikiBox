@@ -1,11 +1,13 @@
 // One dialog may occupy the process's one top-level window. A callback
 // receives only guest values, including the three pointer-sized DWLP slots.
+#include "boxpaint.h"
 enum { WmInitDialog = 0x110, WmNextControl = 0x28, SetDefaultID = 0x401 };
 enum { DialogBaseX = 8, DialogBaseY = 16 };
 static struct {
     u64 hwnd, result;
     u32 default_id;
     int modal, ending;
+    u32 choices, cancel, symbol;
 } dialog_state;
 static int own_dialog(u64 hwnd) {
     return hwnd && hwnd == window.hwnd && window.owner == running &&
@@ -27,8 +29,13 @@ static int map_dialog_rect(u64 hwnd, u64 address) {
     if (!address)
         return error(87);
     u8 *p = access_at(address, 16, R | W);
-    for (unsigned i = 0; i < 4; i++)
-        encode(p + 4 * i, 4, dialog_pixel((int)decode(p + 4 * i, 4), i & 1));
+    for (unsigned i = 0; i < 4; i++) {
+        // MapDialogRect adds half a unit before truncation, including
+        // for negative coordinates. Use a signed wide intermediate.
+        long scaled = (long)(int)decode(p + 4 * i, 4) * (i & 1 ? DialogBaseY : DialogBaseX);
+        long unit = i & 1 ? 8 : 4;
+        encode(p + 4 * i, 4, (scaled + unit / 2) / unit);
+    }
     return 1;
 }
 static int end_dialog(u64 hwnd, u64 result) {
@@ -75,6 +82,28 @@ static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp) {
         if (handled)
             return decode(extra, 8);
     }
+    if (dialog_state.hwnd == hwnd && dialog_state.choices) {
+        if (msg == WmCommand) {
+            u32 choice = (u16)wp;
+            if (choice == 2 && !(wp >> 16))
+                choice = dialog_state.cancel;
+            if (!(wp >> 16) && choice <= 11 && (dialog_state.choices & (1u << choice))) {
+                GuestWindow *button = child_control(hwnd, choice);
+                if (button && input_enabled(button))
+                    end_dialog(hwnd, choice);
+            }
+            return 0;
+        }
+        if (msg == WmClose) {
+            if (dialog_state.cancel)
+                post(hwnd, WmCommand, dialog_state.cancel, 0);
+            return 0;
+        }
+        if (msg == WmPaint) {
+            notice_paint(dialog_state.symbol);
+            return 0;
+        }
+    }
     switch (msg) {
     case WmInitDialog:
         return 1;
@@ -96,7 +125,7 @@ static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp) {
         GuestWindow *c = dialog_member(hwnd, window.focused);
         if (own_dialog(hwnd))
             dialog_highlight(hwnd, dialog_push(c) ? c->control : dialog_state.default_id);
-        return 0;
+        return 1;
     }
     case WmClose: {
         GuestWindow *cancel = child_control(hwnd, 2);

@@ -373,3 +373,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [ダイアログ用の自作試験](../tests/dibase) は 36 組 72 PE、KERNEL32 と USER32 の 33 種のインポートを使用する。[モードレスの注文票](../tests/formdlg) は x64 が 45、ARM64 が 44、[モーダルの注文票](../tests/formmodal) は 42 と 41。注文票は従来の 4 DLL 名を使う。全て上記と同版の [ツール確認](../tools/toolchain) を経て生成する。図形、文言、構成と関数名は自作。llvm-rc に渡す [確認用](../tests/dibase/app.rc) と [注文票用](../tests/formdlg/app.rc) の RC は数値と文字列のみで、プリプロセッサと既定インクルードを無効にしている。組み込む .res は自作のテンプレートのバイト列。PE には SDK、CRT、Windows 資産を含まない。注文票の表示にはランタイムが既存の IB16 を別に読み、サーバー配布には従来の OFL 表示を保つ。
 
 [タイマーの試験](../tests/dtbase) は自作 C、既存の自作 API 宣言、.def を使う MIT の試験用コード。17 組 34 PE、両 ISA 合計で KERNEL32 と USER32 の 20 種の関数を参照する。同じ Ubuntu LLVM 18.1.3（1ubuntu1）で生成し、既定ライブラリなしのインポートを検査した。測定は既存の自作 Linux 用測定器。記述子の処理は Linux の既存 syscall を使い、ホストのパッケージやサーバー、クライアントへの新たな同梱物はない。
+
+[メッセージボックス試験](../tests/bxbase/api.h) の 28 組 56 PE は自作 MIT の C と DEF を同じ LLVM 18 で生成した。両 ISA の `llvm-readobj --file-headers --coff-imports` を確認し、KERNEL32 と USER32 の計 24 種のみ。DLL 本体や CRT は同梱しない。文字は既存の IB16、[マーク](../src/boxpaint.h) は独自の矩形描画を使い、純正アイコンを含めない。新規の第三者依存はない。

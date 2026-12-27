@@ -1,7 +1,13 @@
 // DLGTEMPLATE and DLGTEMPLATEEX contain no host pointers. Decode and
 // copy every string before creating a window or calling guest code.
 #include "uiwords.h"
-enum { DialogMaxBytes = 64 * 1024, DsAbsolute = 1, DsModalFrame = 0x80, DsCenter = 0x800 };
+enum {
+    DialogMaxBytes = 64 * 1024,
+    DsAbsolute = 1,
+    Ds3dLook = 4,
+    DsModalFrame = 0x80,
+    DsCenter = 0x800
+};
 typedef struct {
     u32 style, extended, id;
     int x, y, w, h;
@@ -90,7 +96,7 @@ static int parse_dialog(UiStream r, DialogTemplate *out) {
         return 0;
     if (count > ChildLimit)
         return error(8);
-    if (menu || klass || (p->style & 0xffffu & ~(DsAbsolute | DsModalFrame | DsCenter)))
+    if (menu || klass || (p->style & 0xffffu & ~(DsAbsolute | Ds3dLook | DsModalFrame | DsCenter)))
         return error(50);
     if (!dialog_string(&r, p->title))
         return 0;

@@ -1,0 +1,21 @@
+LIBRARY USER32.dll
+EXPORTS
+GetActiveWindow
+GetClassNameW
+GetDlgCtrlID
+GetDlgItem
+GetFocus
+GetWindowTextW
+GetWindowThreadProcessId
+IsWindow
+IsWindowVisible
+KillTimer
+MessageBoxA
+MessageBoxExA
+MessageBoxExW
+MessageBoxIndirectA
+MessageBoxIndirectW
+MessageBoxW
+PostMessageW
+SendMessageW
+SetTimer

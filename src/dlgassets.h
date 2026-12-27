@@ -43,7 +43,8 @@ static u64 build_dialog(const DialogTemplate *box, u64 instance, u64 buffer) {
     if (!hwnd)
         return 0;
     dialog_state.hwnd = hwnd;
-    window.style |= box->root.style & 0xffffu;
+    window.style |= (box->root.style & 0xffffu) | Ds3dLook;
+    dialog_state.default_id = 1; // IDOK until a default push button is created.
     window.extended |= 0x10000u; // WS_EX_CONTROLPARENT
     for (unsigned i = 0; i < box->count; i++) {
         const DialogPart *p = box->children + i;
@@ -73,12 +74,7 @@ static u64 build_dialog(const DialogTemplate *box, u64 instance, u64 buffer) {
     return hwnd;
 }
 static u64 first_dialog_tab(u64 hwnd) {
-    for (unsigned i = 0; i < child_count; i++) {
-        GuestWindow *c = ordered_child(i);
-        if (c->parent == hwnd && c->shown && !c->disabled && (c->style & TabStyle))
-            return c->hwnd;
-    }
-    return 0;
+    return next_dialog(local_window(hwnd), 0, 0, 0);
 }
 static u64 run_modal_dialog(u64 hwnd, u64 msg) {
     u32 cause = 0;

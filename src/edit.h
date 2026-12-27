@@ -130,8 +130,7 @@ static int edit_from_guest(GuestWindow *c, u64 ptr, int set, int undo) {
     if (ptr) {
         // Nested parent calls reload the thread's error value from the
         // guest TEB. Make this transition visible before EN_UPDATE.
-        last_error = 0;
-        save(TEB + 0x68, 4, last_error);
+        ui_thread_error(0);
     }
     return edit_replace(c, set ? ESet : EReplace, undo, control_storage->work, n);
 }
@@ -209,11 +208,15 @@ static void edit_key(GuestWindow *c, u32 key) {
         dest = edit_next(v, dest);
         break;
     case 46:
+        if (e->first != e->last || e->last < v->length)
+            ui_thread_error(0);
         edit_delete(c, 0, 0);
         return;
     default:
         return;
     }
+    if (dest != e->caret)
+        ui_thread_error(0);
     edit_move(c, dest, (queues[running].keys[16] & 128) != 0);
 }
 static int edit_char(GuestWindow *c, u16 ch) {
@@ -233,10 +236,14 @@ static int edit_char(GuestWindow *c, u16 ch) {
     }
     if (ch == 26)
         return undo_request(c);
-    if (ch < 30)
+    if (ch < 30) {
+        if (ch == 9 || ch == 13 || ch == 27)
+            error(50); // system beep unavailable
         return 1;
+    }
     if ((c->style & ENumber) && !(ch >= '0' && ch <= '9') && !(ch >= 0xff10 && ch <= 0xff19))
         return 1;
+    ui_thread_error(0);
     return edit_replace(c, EType, 1, &ch, 1);
 }
 static u64 edit_pointer(GuestWindow *c, u32 m, u64 w, u64 l);

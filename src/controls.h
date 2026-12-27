@@ -67,11 +67,21 @@ static void select_button(GuestWindow *c) {
         call_target(c, BmSetCheck, value, 0);
     } else if (type == BtnAutoRadio) {
         DialogOrder d = dialog_order(c->parent, hwnd, 1);
+        u64 parent = c->parent;
         for (unsigned i = 0; i < d.count; i++) {
-            GuestWindow *b = child_by_id(d.list[i]);
-            if (b && b->klass->kind == ButtonClass && radio_button(button_kind(b)) &&
-                (b == c || (b->shown && !b->disabled)))
-                call_target(b, BmSetCheck, b == c, 0);
+            // The selected button comes first. A subclass may change
+            // its group or destroy a control during WM_GETDLGCODE.
+            u64 target = d.list[(d.pos + d.count - 1 + i) % d.count];
+            GuestWindow *b = child_by_id(target);
+            if (!b || b->destroying || b->parent != parent ||
+                (b != c && (!b->shown || b->disabled)))
+                continue;
+            u32 flags = call_target(b, WmCode, 0, 0);
+            if (c->hwnd != hwnd)
+                return;
+            b = child_by_id(target);
+            if (b && !b->destroying && b->parent == parent && (flags & RadioCode))
+                call_target(b, BmSetCheck, target == hwnd, 0);
             if (c->hwnd != hwnd)
                 return;
         }
@@ -136,7 +146,7 @@ static u64 button_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
             return 0x100;
         return 0x2000 | (type == BtnPush      ? 0x20
                          : type == BtnDefault ? 0x10
-                         : radio_button(type) ? 0x40
+                         : radio_button(type) ? RadioCode
                                               : 0);
     case BmGetCheck:
         return c->button_state & BtnMask;
@@ -176,6 +186,11 @@ static u64 button_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
         return 0;
     case WmSetFocus:
         set_button(c, BtnFocus, BtnFocus);
+        if (radio_button(type) && !(c->button_state & BtnMask) && !c->pressing) {
+            control_event(c, 0);
+            if (c->hwnd != h)
+                return 0;
+        }
         if (c->style & BtnNotify)
             control_event(c, 6);
         return 0;
