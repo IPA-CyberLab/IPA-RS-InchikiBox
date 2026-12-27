@@ -2,7 +2,7 @@
 # Keep fixture and scratch directories separate. A probe starting a child
 # must stage it and block both firewall paths in its own reference script.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
-      [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard)
+      [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard, [switch]$DisposableRegistry)
 $ErrorActionPreference = 'Stop'
 $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $expected = if ($Guest -eq 'x86_64') { 'X64' } else { 'Arm64' }
@@ -56,7 +56,9 @@ $mzProbes = @('mzquitonly','mzthreadonly','mzthreadget','mzquitget','mzthreadfil
 $feProbes = @('fecase','fereplace','febatch','feoverflow','fedirect','fechanged','fetree','femovechild','femoveroot','feclose','feabort','feapccancel','feapcport','fedual','fezero','feunaligned','feclosepending','fesync','fesyncshort','fesyncmove','fesyncdir')
 $fnProbes = @('fnbasic','fnbuffer','fnmany','fndirs','fntree','fnmask','fnfile','fnattrs','fnsize','fnrename','fnhandle','fndup','fnbad','fnansi','fnclose','fnrenameparent','fnremoved')
 $fxProbes = @('fxadd','fxclassic','fxfull','fxdos','fxlong','fxzero','fxclass','fxshort','fxexact','fxunder','fxdel','fxcreate','fxrmdir','fxmove','fxrename','fxdeep','fxcross','fxattrs','fxsize','fxdata','fxreplace','fxdirpair','fxapc','fxport','fxabort','fxremoved','fxdisarm','fxrepeat','fxmulti')
+$rnProbes = @('rnvalue','rnrepeat','rnerase','rnfirst','rnname','rnchild','rntree','rndeeper','rnprefix','rnnone','rnbits','rnfilter','rnreadonly','rnright','rnclosed','rnclose','rnkeygone','rnshared','rntwo','rnchanged','rnlater','rnthread','rnagnostic','rnsync','rnsyncev','rninvalid','rnalias','rnaccess','rnnt')
 $wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes
+if ($DisposableRegistry) { $wordProbes += $rnProbes }
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -132,6 +134,7 @@ function Invoke-RecordProbe {
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
                 if ($Opt -in $fnProbes) { continue }
                 if ($Opt -in $fxProbes) { continue }
+                if ($Opt -in $rnProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -169,7 +172,11 @@ try {
     foreach ($direction in 'Outbound','Inbound') {
         $rules += New-NetFirewallRule -DisplayName "Inchiki record $direction" -Direction $direction -Program $path -Action Block -Profile Any
     }
+    $registryFixture = 'HKCU:\Software\InchikiBox-NtKey-7E16'
     foreach ($opt in $wordProbes) {
+        if ($opt -in $rnProbes -and (Test-Path -LiteralPath $registryFixture)) {
+            throw 'Registry notification probe needs an unused disposable key'
+        }
         $folder = "tests/$opt"
         $name = "$Guest.exe"
         $file = (Resolve-Path "$folder/$name").Path
@@ -186,6 +193,9 @@ try {
                 & "$PSScriptRoot/$opt/reference.ps1" -Guest $Guest -Program $path -Digest $hash -Block $rules.Name
             } else {
                 Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
+                if ($opt -in $rnProbes -and (Test-Path -LiteralPath $registryFixture)) {
+                    throw "$opt registry fixture remaining"
+                }
             }
         } finally {
             $guard.Dispose()

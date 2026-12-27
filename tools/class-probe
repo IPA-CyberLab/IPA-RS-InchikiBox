@@ -47,6 +47,7 @@ for suite in "$@"; do
         fnbasic|fnbuffer|fnmany|fndirs|fntree|fnmask|fnfile|fnattrs|fnsize|fnrename|fnhandle|fndup|fnbad|fnansi|fnclose|fnrenameparent|fnremoved) defs=fnbasic; dlls=(kernel32) ;;
         shelf) defs=shelf; dlls=(kernel32 user32 gdi32 imm32) ;;
         fxadd|fxclassic|fxfull|fxdos|fxlong|fxzero|fxclass|fxshort|fxexact|fxunder|fxdel|fxcreate|fxrmdir|fxmove|fxrename|fxdeep|fxcross|fxattrs|fxsize|fxdata|fxreplace|fxdirpair|fxapc|fxport|fxabort|fxremoved|fxdisarm|fxrepeat|fxmulti) defs=fxadd; dlls=(kernel32) ;;
+        rnvalue|rnrepeat|rnerase|rnfirst|rnname|rnchild|rntree|rndeeper|rnprefix|rnnone|rnbits|rnfilter|rnreadonly|rnright|rnclosed|rnclose|rnkeygone|rnshared|rntwo|rnchanged|rnlater|rnthread|rnagnostic|rnsync|rnsyncev|rninvalid|rnalias|rnaccess|rnnt) defs=rnvalue; dlls=(kernel32 advapi32 ntdll) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
