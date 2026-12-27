@@ -1434,3 +1434,13 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 ### 仮想ボリュームの一時ファイル
 
 手元の Linux x86-64 で `tools/host && tests/native-entrypoints --temporary`。3 種 × 両 ISA は追加前の未解決インポートで 255、追加後は同じ PE が終了 0。各 384 バイトを独立に予測した値と照合した。`tests/varmatrix`、`tests/workdirs`、`tests/native-entrypoints --contracts`、`build/envunit` も成功。Windows 側は空の専用ディレクトリで初回の観測を行い、件数、ゲスト内の検査と作業ファイルが残らないことを確認する。Linux の予測値を Windows の実測値に数えない。
+
+### 保存ファイルの別名と通信方向
+
+手元の Linux x86-64 で [権限検査](design.md#ファイルと通信路の権限検査) を実行。保存先と 3 標準ストリームの兼用を両 PE・両保存形式の計 12 件で拒否し、試験前後の SHA-256 が一致した。ラベル付き保存先で途中のリンクを介した作成と再開を拒否し、正しい相対・絶対パスを受理した。試験用ファイルとパイプを開いたまま実行する 18 通りの Linux フィルター試験にも合格した。
+
+8 セッションの 2 回の起動と 32 件の誤割り当て拒否、生成した Pod コマンドによるインストール、日本語文書の保存、2 件の取り違え拒否と再開も手元で確認。実クラスターの隔離試験は未実施。ARM64 Linux 向けの試験 ELF とランタイムはクロスビルドと監査のみ。
+
+### CPU プロファイルの補助比較
+
+[a10d59e8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52178441384) の両 Linux VM は上記 2 組の CPU 機能とクロック値をそれぞれ 2 回検査して合格。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52178441384/job/161349924859) で同じ x64 PE を実行した結果は、機能ビット `100005f310e2774c`、QPC は 10 MHz、終了値 0。照会したビット列には実装範囲による相違がある。比較機の全機能を実装済みとは扱わない。

@@ -10,7 +10,7 @@ dir=$(mktemp -d)
 cleanup() {
     local file
     for file in "$dir"/*; do
-        if [[ -f $file ]]; then unlink "$file"; fi
+        if [[ -f $file || -L $file ]]; then unlink "$file"; fi
     done
     rmdir "$dir"
 }
@@ -46,6 +46,39 @@ build/inchiki --create-state "$dir/legacy"
 build/inchiki --state-scope "$scope" --create-state "$dir/tea"
 build/inchiki --state-scope teashop/desk2 --create-state "$dir/two"
 (cd "$dir" && sha256sum legacy tea two >hashes)
+# Use this script only with the harness's own freshly provisioned files.
+# A duplicate file description is a valid regular stream before the guard.
+for guest in x86_64 aarch64; do
+    pe=tests/pe/$guest-Oz.exe
+    for file in legacy tea; do
+        options=()
+        if [[ $file == tea ]]; then options=(--state-scope "$scope"); fi
+        run=(timeout 6 build/inchiki "${options[@]}" --state "$dir/$file" "$pe")
+        rc=0
+        "${run[@]}" <"$dir/$file" >"$dir/output" 2>"$dir/error" || rc=$?
+        [[ $rc == 255 && ! -s $dir/output ]]
+        grep -q 'state file aliases standard stream' "$dir/error"
+        rc=0
+        printf ABC | "${run[@]}" >>"$dir/$file" 2>"$dir/error" || rc=$?
+        [[ $rc == 255 ]]
+        grep -q 'state file aliases standard stream' "$dir/error"
+        rc=0
+        printf ABC | "${run[@]}" >"$dir/output" 2>>"$dir/$file" || rc=$?
+        [[ $rc == 255 && ! -s $dir/output ]]
+    done
+done
+(cd "$dir" && sha256sum -c --quiet hashes)
+# Scoped loads and creates cannot traverse a redirected parent directory.
+ln -s . "$dir/redirected"
+denied 'open state' --state-scope "$scope" --state "$dir/redirected/tea" tests/pe/aarch64-Oz.exe
+denied 'cannot create new state' --state-scope "$scope" --create-state "$dir/redirected/other"
+[[ ! -e $dir/other ]]
+unlink "$dir/redirected"
+base=${dir##*/}
+denied 'open state' --state-scope "$scope" --state "$dir/../$base/tea" tests/pe/x86_64-Oz.exe
+run_sum x86_64 --state-scope "$scope" --state "$dir//./tea"
+run_sum aarch64 --state-scope "$scope" --state "./${dir#"$PWD"/}/tea"
+echo 'state aliases, redirected parents, relative and absolute paths checked'
 for guest in x86_64 aarch64; do
     pe=tests/pe/$guest-Oz.exe
     run_sum "$guest" --state "$dir/legacy"

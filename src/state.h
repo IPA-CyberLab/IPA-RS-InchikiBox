@@ -44,6 +44,69 @@ static const char *state_path;
 static int state_fd = -1;
 static u8 *snapshot;
 static u64 generation;
+// Keep parent resolution inside the launcher's chosen directory chain.
+// Only the trusted launch path is used. No component comes from guest I/O.
+// Legacy volumes keep their existing handling of intermediate symlinks.
+static long open_state_fd(const char *path, int flags) {
+    if (!state_scope[0])
+        return sys(OpenAt, -100, (long)path, flags, 0600, 0);
+    enum { StateDirectory = Audit == 0xc000003e ? 0x10000 : 0x4000 };
+    const int search = 0x200000 | 0x80000 | StateNoFollow | StateDirectory;
+    int base = -100;
+    if (*path == '/') {
+        base = call(OpenAt, -100, "/", search);
+        if (base < 3)
+            return base;
+    }
+    long result = -22;
+    unsigned at = 0;
+    while (at < 4096) {
+        while (at < 4096 && path[at] == '/')
+            at++;
+        char component[256];
+        unsigned length = 0;
+        while (at < 4096 && path[at] && path[at] != '/') {
+            if (length == sizeof component - 1)
+                goto finish;
+            component[length++] = path[at++];
+        }
+        if (!length || at == 4096 || (length == 2 && component[0] == '.' && component[1] == '.'))
+            break;
+        component[length] = 0;
+        if (!path[at]) {
+            result = sys(OpenAt, base, (long)component, flags, 0600, 0);
+            break;
+        }
+        if (length == 1 && component[0] == '.')
+            continue;
+        long next = call(OpenAt, base, component, search);
+        if (next < 3) {
+            result = next;
+            break;
+        }
+        if (base >= 3 && call(Close, base, 0, 0))
+            fail("close state directory", 0);
+        base = next;
+    }
+finish:
+    if (base >= 3 && call(Close, base, 0, 0))
+        fail("close state directory", 0);
+    return result;
+}
+// The same file can be opened twice with different descriptor numbers.
+// Compare st_dev and st_ino on the open files, not textual host paths.
+static void reject_state_stdio(const u8 *state) {
+    for (int fd = 2; fd >= 0; --fd) {
+        u8 stream[256];
+        if (call(StatFd, fd, stream, 0))
+            quit(255);
+        if (decode(stream, 8) != decode(state, 8) || decode(stream + 8, 8) != decode(state + 8, 8))
+            continue;
+        if (fd == 2)
+            quit(255); // Even a diagnostic would write into the volume.
+        fail("state file aliases standard stream", fd);
+    }
+}
 static void state_open(const char *path, int create) {
     // Bind both slot signatures to the launcher's choice, including
     // when a larger file has been truncated or zero-padded.
@@ -54,12 +117,16 @@ static void state_open(const char *path, int create) {
         state_magic[7] |= 0x80;
     // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
     int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
-    long fd = sys(OpenAt, -100, (long)path, flags, 0600, 0);
+    long fd = open_state_fd(path, flags);
     if (fd < 3)
         fail(create ? "cannot create new state" : "open state", -fd);
     u8 st[256];
     unsigned mode = Audit == 0xc000003e ? 24 : 16;
-    if (call(StatFd, fd, st, 0) || decode(st + mode, 4) != 0100600 ||
+    if (call(StatFd, fd, st, 0))
+        fail("inspect state file", 0);
+    if (!create)
+        reject_state_stdio(st);
+    if (decode(st + mode, 4) != 0100600 ||
         decode(st + (mode == 24 ? 28 : 24), 4) != (u64)call(Owner, 0, 0, 0) ||
         decode(st + (mode == 24 ? 16 : 20), mode == 24 ? 8 : 4) != 1)
         fail("need a private owned regular state file (0600, one link)", 0);

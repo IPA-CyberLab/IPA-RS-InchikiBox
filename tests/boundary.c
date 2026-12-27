@@ -1,5 +1,5 @@
-// Test only our own descriptors, our PID with signal 0, and invalid IDs.
-// No external service, host file, peer process or network is accessed.
+// Touch only private test descriptors and members of this test process
+// family. Signal 0 only checks permissions and delivers no signal.
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/broker.h"
@@ -97,7 +97,11 @@ static void grants(void) {
     CHECK(!debit(&a, 16) && debit(&a, 15) && !renew(&a, 2, PipeBurst, PipeCredit, TotalPipe));
     interactive = 0;
 }
-void boot(void) {
+#include "boundary-fds.h"
+void boot(u64 *args) {
+    if (args[0] == 2)
+        live_descriptors((const char *)args[2]);
+    CHECK(args[0] == 1);
     grants();
     int fds[2];
     sockets(fds);
