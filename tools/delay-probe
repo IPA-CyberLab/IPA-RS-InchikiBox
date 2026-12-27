@@ -1,0 +1,28 @@
+#!/bin/bash
+# Produce each linked image only once. The compiler, linker and import
+# libraries are build-side tools. No external helper library is used.
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    dir=build/delay/$arch
+    mkdir -p "$dir"
+    [[ ! -e $dir/client.exe && ! -e $dir/replay.exe && ! -e $dir/IBNotes.dll ]]
+    for source in client replay notes; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding \
+            -nostdinc -fno-stack-protector -c "tests/delay/$source.c" -o "$dir/$source.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/delay/kernel32.def -l "$dir/kernel32.lib"
+    llvm-dlltool -m "$m" -d tests/ascore/string.def -l "$dir/string.lib"
+    lld-link /nodefaultlib /timestamp:0 /dll /entry:DllMain /def:tests/delay/notes.def \
+        /out:"$dir/IBNotes.dll" "$dir"/{notes.obj,kernel32.lib}
+    for app in client replay; do
+        lld-link /nodefaultlib /timestamp:0 /entry:start /subsystem:console \
+            /delayload:IBNotes.dll /delayload:api-ms-win-core-string-l1-1-0.dll \
+            /out:"$dir/$app.exe" "$dir"/{$app.obj,IBNotes.lib,string.lib,kernel32.lib}
+    done
+done
+(cd build/delay && sha256sum */client.exe */replay.exe */IBNotes.dll >SHA256SUMS)
+cmp tests/delay/SHA256SUMS build/delay/SHA256SUMS

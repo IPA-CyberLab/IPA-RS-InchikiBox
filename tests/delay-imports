@@ -1,0 +1,101 @@
+#!/bin/bash
+# Unmodified images first, then one invalid field per private copy.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/delay && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+reject() {
+    local want=$1 rc=0
+    shift
+    timeout 5 build/inchiki --dynamic "$@" >"$dir/out" 2>"$dir/error" || rc=$?
+    if [[ $rc != 255 || -s "$dir/out" ]] || ! grep -Fq "$want" "$dir/error"; then
+        echo "delay test expected [$want], got $rc" >&2
+        cat "$dir/error" >&2
+        exit 1
+    fi
+}
+change() {
+    local at=$1 value=$2
+    cp "$exe" "$dir/bad.exe"
+    printf '%b' "$value" | dd of="$dir/bad.exe" bs=1 seek="$at" conv=notrunc status=none
+    reject "$3" "$dir/bad.exe" "$dll"
+}
+for arch in x86_64 aarch64; do
+    exe=tests/delay/$arch/replay.exe
+    dll=tests/delay/$arch/IBNotes.dll
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    # h helper opens a module, A attach, n named resolution, o ordinal,
+    # r repeat hit, c saved thunk checked, D detach. Two calls to the first export share a slot.
+    timeout 6 build/inchiki --dynamic "$exe" "$dll" >"$dir/out"
+    printf 'shAnrconnnhnD-hAnrconnnhnDe' | cmp - "$dir/out"
+    rc=0
+    timeout 6 build/inchiki "$exe" >"$dir/out" 2>"$dir/error" || rc=$?
+    [[ $rc == 53 && ! -s $dir/error ]]
+    printf 'sh' | cmp - "$dir/out"
+    reject 'DLL Machine mismatch' "$exe" "tests/delay/$other/IBNotes.dll"
+    # The first helper assumes the compiler will reload the IAT on each
+    # call. ARM64 keeps the original thunk in x19 and intentionally exposes
+    # that faulty assumption. Retain the exact original images.
+    exe=tests/delay/$arch/client.exe
+    rc=0
+    timeout 6 build/inchiki --dynamic "$exe" "$dll" >"$dir/out" 2>"$dir/error" || rc=$?
+    [[ ! -s $dir/error ]]
+    if [[ $arch == x86_64 ]]; then
+        [[ $rc == 0 ]]
+        printf 'shAnronnnhnD-hAnronnnhnDe' | cmp - "$dir/out"
+    else
+        [[ $rc == 41 ]]
+        printf 'shAn' | cmp - "$dir/out"
+    fi
+    # In both fixtures .rdata starts at file 0xc00 and .data at 0x1000.
+    if [[ $arch == x86_64 ]]; then
+        desc=$((0xc4c)) names=$((0xcb0)) label=$((0xd34))
+    else
+        desc=$((0xc14)) names=$((0xc78)) label=$((0xcfc))
+    fi
+    change 360 '\x09' 'delay descriptor layout'
+    change 364 '\x41\0\0\0' 'delay descriptor layout'
+    change "$desc" '\0' 'delay descriptor must use RVAs'
+    change "$((desc+4))" '\0\0\0\0' 'delay region outside image'
+    change "$((desc+4))" '\0\x30\0\0' 'delay region permissions'
+    change "$((desc+8))" '\x01' 'delay field alignment'
+    change "$((desc+12))" '\0\x20\0\0' 'delay region permissions'
+    change "$((desc+16))" '\0\x30\0\0' 'delay region permissions'
+    change "$((desc+20))" '\x01' 'unsupported delay binding'
+    change "$((desc+24))" '\x01' 'unsupported delay binding'
+    change "$((desc+28))" '\x01' 'unsupported delay binding'
+    change "$((desc+40))" '\0' 'overlapping delay fields'
+    change "$((desc+64))" '\x01' 'delay descriptor terminator'
+    change "$label" '/' 'delay DLL path'
+    change "$names" '\0\0\0\0\0\0\0\0' 'delay table terminator'
+    change "$names" '\x01\x20\0\0\0\0\0\0' 'unaligned delay hint'
+    if [[ $arch == x86_64 ]]; then
+        change "$names" '\x4c\x20\0\0\0\0\0\0' 'delay field overlaps PE directory'
+        change "$((desc+4))" '\xe0\x20\0\0' 'overlapping delay fields'
+    else
+        change "$names" '\x14\x20\0\0\0\0\0\0' 'delay field overlaps PE directory'
+        change "$((desc+4))" '\xa8\x20\0\0' 'overlapping delay fields'
+    fi
+    change "$((names+16))" '\0\0' 'invalid delay ordinal'
+    change "$((names+18))" '\x01' 'invalid delay ordinal'
+    change "$((names+24))" '\0\0\0\0\x01\0\0\0' 'delay region outside image'
+    change 4096 '\x01' 'nonempty delay module handle'
+    change 4112 '\0\x30' 'delay region permissions'
+    change 4152 '\x01' 'delay table terminator'
+    if [[ $arch == aarch64 ]]; then
+        change 4112 '\x01' 'unaligned ARM64 delay thunk'
+    fi
+    for label in KERNEL32.GetCurrentProcessId api-ms-win-core-errorhandling-l1-1-0.SetLastError; do
+        at=$(grep -aobF "$label" "$dll" | cut -d: -f1)
+        [[ $at =~ ^[0-9]+$ ]]
+        cp "$dll" "$dir/IBNotes.dll"
+        prefix=${label%%.*}
+        printf 'x' | dd of="$dir/IBNotes.dll" bs=1 seek="$((at+${#prefix}+1))" conv=notrunc status=none
+        reject 'unsupported forwarded import' "$exe" "$dir/IBNotes.dll"
+    done
+    echo "$arch delay imports checked on first use, reuse, missing module, unload, reload and rejection"
+done

@@ -1,0 +1,7 @@
+LIBRARY IBNotes.dll
+EXPORTS
+Store @1
+Mix @2
+ReadBack @17 NONAME
+ProcessNumber=KERNEL32.GetCurrentProcessId @18
+RememberError=api-ms-win-core-errorhandling-l1-1-0.SetLastError @19

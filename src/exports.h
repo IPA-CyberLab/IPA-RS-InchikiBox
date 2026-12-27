@@ -109,6 +109,18 @@ static void read_exports(unsigned index) {
 }
 // Forwarding is limited to the approved images in the same worker. Even
 // indirect references must resolve before any guest loader callback runs.
+static unsigned forward_host(const char *name, unsigned n) {
+    if (n >= 4 && contract_prefix(name[0], name[1], name[2], name[3])) {
+        int found = contract_owner(name);
+        if (found < 0)
+            fail("unsupported forwarded API set", n);
+        return found;
+    }
+    for (unsigned i = 1; i < SystemLimit; ++i)
+        if (dll_matches(module_names[i], name, 1))
+            return i;
+    return Custom;
+}
 static u64 follow_export(unsigned index, Export *e) {
     if (e->address)
         return e->address;
@@ -126,12 +138,29 @@ static u64 follow_export(unsigned index, Export *e) {
     if (!n || !e->forward[n] || !e->forward[n + 1])
         fail("malformed forwarded export", index);
     module[n] = 0;
+    const char *name = e->forward + n + 1;
+    unsigned host = forward_host(module, n);
+    if (host) {
+        if (host == NtKernel || driver_worker || *name == '#')
+            fail("unsupported system forwarder", index);
+        for (unsigned i = 0; i < ApiCount; ++i) {
+            if (!module_exports(host, i) || !same_ascii(name, services[i].name))
+                continue;
+            link_system(host, !dynamic_set);
+            libraries[index].system_mask |= 1u << host;
+            e->visiting = 0;
+            return e->address = bind_service(host, i);
+        }
+        say("unsupported forwarded import ");
+        say(name);
+        say(" ");
+        fail("DLL index", index);
+    }
     unsigned target = find_dll(module, 1);
     if (target == LibraryLimit)
         fail("unsupported forwarded DLL", index);
     if (index != target)
         add_dependency(&libraries[index], target);
-    const char *name = e->forward + n + 1;
     Export *destination;
     if (*name == '#') {
         unsigned ordinal = 0;

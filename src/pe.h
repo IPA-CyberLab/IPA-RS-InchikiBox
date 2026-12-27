@@ -44,6 +44,7 @@ static unsigned symbol(char *out, u64 offset, int fold) {
     fail("long export name", offset);
 }
 #include "sysimage.h"
+#include "delay.h"
 #include "exports.h"
 #include "rsrc.h"
 static u64 resolve(unsigned module, ExportTable *app, u64 name) {
@@ -248,13 +249,14 @@ static void map_pe(Blob *blob, unsigned dll) {
         if (!dir[i] && !size[i])
             continue;
         if (i != 1 && (i != 2 || driver_worker) && i != 3 && i != 5 && (i != 9 || driver_worker) &&
-            i != 12 && (!dll || i != 0))
+            i != 12 && (i != 13 || driver_worker) && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
         access_at(current->va + dir[i], size[i], R);
     }
     relocations(current->va - preferred);
+    validate_delay_imports(headers);
     u64 address = field(o + 16, 4);
     if (address || !dll) {
         if (address >= extent || (arm && address % 4))

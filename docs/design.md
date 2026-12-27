@@ -5,7 +5,7 @@
 ## 境界
 
 1. **ビルド**。Cのfreestanding構成を選択した。Rustのno_stdでも構成できるが、コンパイラ組込み関数とターゲット別配布部品の監査が増える。Goの標準構成ではGCとランタイムも配布範囲になる。Cはメモリ安全性を保証しないので、ゲストアドレスから直接ホストポインターを作らず、アクセスを検査し、プロセスとシステムコールも制限する。
-2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。再配置表と DYNAMIC_BASE を持つ場合は希望ベースから 2 MiB 刻みで空きを探し、ABSOLUTE・DIR64 の順序・重複・境界を検査してから差分を適用する。決定的な試験配置であり ASLR の保証はない。最大15インポート記述子。同一 ISA の自作 DLL 最大 4 本を受け付け、名前と序数、依存先への転送と DLL 間の連鎖を検査する。[一部の API セット](#api-セット経由のインポート) に対応した。署名、遅延ロード等の非対応形式は拒否。一般のPE検証器ではない。
+2. **ローダー**。[PE/COFF、PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)の限定プロファイル。ファイル・イメージ各2 MiB以下、4 KiBの仮想ページ、512バイトのファイル整列、昇順のセクションと読取可能なページ、W+X拒否。再配置表と DYNAMIC_BASE を持つ場合は希望ベースから 2 MiB 刻みで空きを探し、ABSOLUTE・DIR64 の順序・重複・境界を検査してから差分を適用する。決定的な試験配置であり ASLR の保証はない。最大15インポート記述子。同一 ISA の自作 DLL 最大 4 本を受け付け、名前と序数、依存先への転送と DLL 間の連鎖を検査する。[一部の API セット](#api-セット経由のインポート) に対応した。[遅延ロード](#初回呼び出しでの-dll-の読み込み) は RVA 形式の一部に対応。署名等の非対応形式は拒否。一般のPE検証器ではない。
 3. **ABI**。[MSVC 17系 x64](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)の整数引数はRCX/RDX/R8/R9と戻り先・32バイトのシャドウ領域後の第5〜13引数。[Windows ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)ではX0〜X7とスタック上の残りの引数、リンクレジスターX30と16バイト整列のSP。仮想スタックは64 KiB。DWORDは32ビット、アドレスは64ビットのリトルエンディアン。Linuxのsyscall ABIと分離した。可変引数、浮動小数点引数の API 仲介、完全なPEB/TEB、スタック伸長は未対応。限定した静的関数表と仮想巻き戻しの範囲は後述。
 4. **CPU**。[Intel SDM Vol. 2、Intel 64](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) と [Arm DDI0602 A64](https://developer.arm.com/documentation/ddi0602/latest/) の整数命令の一部。x64はModR/M、SIB、RIP相対を解釈し、ARM64はSPとZRを区別する。減算の借りとCフラグの向きが逆。ホストのページサイズをゲストのページサイズに使わない。コードは非実行データとして読み、JITキャッシュを持たない。スレッド切り替えを含むメモリ操作と整数 SIMD の試験を行う。コード変更後の再取得と例外の一部を試験する。複数コアの弱いメモリ順序、4/16/64 KiBホストでの実機試験は未検証。
 5. **Win32とNTオブジェクト**。プロセスごとの標準ストリーム3個、閉鎖済みハンドル検出、スレッドごとの最終エラー。IATはホスト関数ポインターを持たず、解決済みのゲストゲートだけを許可する。[GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle)、[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) は同期I/Oと終了に限定。1要求最大256バイトに分割し、読取側のパイプ終端でFALSE、転送数0、エラー109。試験PEはReadFile失敗を終端として扱うため、他の読取エラーの識別は範囲外。[CloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-closehandle)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror)、SetLastErrorの最小実装もある。ブローカー側で管理するファイルと匿名パイプの複製・継承を試験する。全ハンドル種別とエラー経路の一致は未検証。Linux終了値は下位8ビット。診断の255は一般のゲスト終了値と衝突しうるため標準エラーも記録する。
@@ -346,7 +346,7 @@ Pod 試験器は、読み取り専用の ConfigMap から開いてハッシュ�
 
 2026-12-26 に [PE32+ エクスポート表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only)、[MSVC 17 系の EXPORTS](https://learn.microsoft.com/en-us/cpp/build/reference/exports?view=msvc-170)、[ロード時の結合](https://learn.microsoft.com/en-us/windows/win32/dlls/load-time-dynamic-linking)、[DLL の探索順](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order) を確認。単独 EXE に同一 ISA の自作 DLL を 4 本まで明示できる。各イメージの再配置、例外関数表、メモリ属性を個別に検査し、エクスポート表にあるモジュール名を識別に使う。名前は ASCII、1 表 64 序数まで。転送先は明示した DLL の関数名または `#序数` のみ。参照する DLL の重複、空き序数への参照、転送の循環、依存関係の循環、無関係な DLL は実行前に拒否する。ホストの PATH、カレントディレクトリ、ゲスト指定の外部ファイルは探索しない。
 
-DLL を提示した順と実行時の通知順を分離した。[2 本の DLL と EXE の試験](../tests/chain) では、プロセス開始時は依存先から初期化し、新規スレッド開始では参照元から通知した。終了時はどちらもプロセスの初期化順を逆にたどった。各モジュールでは TLS コールバックが DllMain に先行し、EXE の TLS 通知は最後だった。補助環境のこの依存関係での観測に基づく。複数の分岐・合流がある場合の順序、遅延ロード、データのエクスポート、複数の別名、実行中に別ファイルを初めてロードする処理、失敗時の他モジュールの後始末は未確認または未対応。
+DLL を提示した順と実行時の通知順を分離した。[2 本の DLL と EXE の試験](../tests/chain) では、プロセス開始時は依存先から初期化し、新規スレッド開始では参照元から通知した。終了時はどちらもプロセスの初期化順を逆にたどった。各モジュールでは TLS コールバックが DllMain に先行し、EXE の TLS 通知は最後だった。補助環境のこの依存関係での観測に基づく。複数の分岐・合流がある場合の順序、データのエクスポートと複数の別名は未確認または未対応。追加の DLL と初期化失敗は [動的読み込み](#実行中の-dll-の読み込みと解放) を参照。
 
 ### システムモジュールの検索とエクスポート
 
@@ -590,7 +590,7 @@ Windows 11 26H2 向けに 2026-12-26 に確認。[NtAllocateVirtualMemory](https
 - ローダーが[全候補](../src/pe.h)の命令セット、ディレクトリ、再配置、依存先、エクスポートの転送、循環、TLS とコールバック先をゲスト起動前に検査する。未使用の候補も検査失敗で起動を止める。読み込み時は指定済みの仮想名だけを検索する。Linux のディレクトリ、PATH、ネットワーク、追加のファイル記述子にはアクセスしない。
 - [動的な読み込み](../src/dynamic.h)では依存元と依存先を公開してから、依存先の順に TLS の通知と DllMain を呼ぶ。動的な初期化と解放時の予約引数は NULL。初期化失敗時は失敗したモジュールを含めて逆順に通知して解放し、1114 を返す。明示的な参照、固定指定、静的リンクされた DLL とそれらの依存先は保持する。解放時はアドレス、PEB の一覧、TLS スロット、ARM64 の排他予約と組み込み API の参照状態を更新する。
 - 3 DLL 分の領域を追加予約すると、手元で 32 MiB の制限に達した。上限を保ち、[既存の領域](../src/thread.h)のゲストから見えない部分に書き込み可能かつ全ゼロでないページのみ退避する。再読込時にこれを復元し、初期値ゼロのページは消去する。DLL 1 本の SizeOfImage と退避ページの合計は最大 2 MiB。領域を超えるものは診断して拒否する。
-- 対象は単一 EXE と最大 4 本の同一 ISA の自作 DLL。実行中のロードの重複、別の参照元が残る場合、DLL が明示的に初期化を拒否する場合を試験した。ローダー通知中の再帰的な読み込み・解放、遅延インポートのディレクトリ、任意の探索パス、依存の循環、FreeLibraryAndExitThread は未対応。
+- 対象は単一 EXE と最大 4 本の同一 ISA の自作 DLL。実行中のロードの重複、別の参照元が残る場合、DLL が明示的に初期化を拒否する場合を試験した。ローダー通知中の再帰的な読み込み・解放、遅延ロードの事前バインド、任意の探索パス、依存の循環、FreeLibraryAndExitThread は未対応。
 
 ## PE に含まれるリソース
 
@@ -1362,3 +1362,12 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 [参照結果](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52172515505/job/161330724971) に合わせ、[13 種の契約](../src/contract.h) のうち `processthreads-l1-1-0` は `kernel32.dll`、残る 12 種は `kernelbase.dll` に結び付ける。モジュールは同じゲスト内の仮想イメージで、Linux のパスやホストの DLL は使わない。契約名の大文字小文字と末尾の `.dll` は吸収し、関数名は区別する。対象外の契約名はアプリの DLL として探し直さない。
 
 [ローダー](../src/pe.h) は API ごとにエントリを公開したモジュールのビットを保持する。メタデータを読み込む前の直接呼び出しにも該当モジュールのビットが必要。エクスポート表、アドレス逆引き、参照カウント、動的な取得も同じモジュールを使う。[単体試験](../tests/systems.c) では両 ISA について別名で 2 回取得し、片方のモジュールから最後の参照を解放しても別モジュールの `WriteFile` が残ることを検査する。ユーザーモードの通常起動では `kernelbase.dll` を常駐させる。未掲載の API セット、親モジュールによって異なる転送、全ビルドに対する名前や序数の同一性は保証しない。
+
+### 初回呼び出しでの DLL の読み込み
+
+2026-12-27、Windows 11 26H2 の PE32+ 向け。[遅延インポート記述子](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#delay-load-import-tables-image-only)、[MSVC 17.0 の遅延リンク](https://learn.microsoft.com/en-us/cpp/build/reference/linker-support-for-delay-loaded-dlls?view=msvc-170) と [ヘルパーの呼出規約](https://learn.microsoft.com/en-us/cpp/build/reference/understanding-the-helper-function?view=msvc-170) を参照した。
+
+- [ローダー](../src/delay.h) は再配置後、実行前にディレクトリ 13 の RVA 形式を検査する。最大 15 記述子、終端を含む計 512 スロット。DLL 名、名前と序数、各表の終端、一致するスロット数、領域の重複、読取専用の名前表、書込可能なアドレス表、初期の呼び出し先が同じ PE 内の実行ページであることを確認する。ARM64 では命令境界も検査する。ドライバー、事前バインド、時刻印、専用の復元表は対象外。
+- 読み込み時に遅延スロットを書き換えない。[自作 PE](../tests/delay/replay.c) がリンカーの中継コードとヘルパーを実行する。初回にモジュールと関数を探し、次回のために関数ポインターを保存する。ゲスト自身が元のポインターに戻して DLL を解放する。保存済みの中継先と更新後の関数をそれぞれ呼び、重複解決と引数の破損を検査する。複数スレッドによる初回解決の競合は未検証。
+- [LoadLibraryExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw) のアプリ配置先検索 0x200 と System32 検索 0x800、その併用に対応する。候補は実行前に許可した自作 DLL と内部モジュールに限る。0x200 の候補はゲスト上の EXE の親フォルダーを照合する。自作 DLL から仮想システム DLL や既知の API セットへの関数転送は関数名を照合し、参照先を DLL ごとに記録する。システム関数への序数転送、未知のバージョン、カーネルへの転送を拒否する。
+- [最初の試験](../tests/delay/client.c) は、2 回目の呼び出しで必ずアドレス表を読み直すと仮定していた。x64 は再読込し、ARM64 は最初の中継先を x19 に残した。ARM64 では再解決時に試験自身が終了値 54 を要求し、終了通知で DLL が 41 を要求した。元の PE をそのまま残し、保存済みポインターを明示的に呼ぶ別の試験を追加した。[試験スクリプト](../tests/delay-imports) は両者を区別し、候補なし、別 ISA、破損した表と未対応の転送先も検査する。

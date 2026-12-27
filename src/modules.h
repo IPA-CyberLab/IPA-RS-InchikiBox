@@ -70,7 +70,16 @@ static int module_name(u64 address, int wide, u16 *name, unsigned *n) {
     }
     return 0;
 }
-static int by_module_name(u64 address, int wide, int loading, int system_only) {
+static int application_folder(const GuestImage *library) {
+    const GuestImage *process = image_paths + process_slot();
+    if (library->name != process->name)
+        return 0;
+    for (unsigned i = 0; i < process->name; ++i)
+        if (fold_path(process->path[i]) != fold_path(library->path[i]))
+            return 0;
+    return 1;
+}
+static int by_module_name(u64 address, int wide, int loading, unsigned search) {
     if (!address)
         return loading ? -1 : 0;
     u16 name[ImageUnits];
@@ -92,11 +101,18 @@ static int by_module_name(u64 address, int wide, int loading, int system_only) {
             return -1;
         return host;
     }
+    int system_only = search == 0x800;
     for (unsigned i = loading ? 1 : 0; i < SystemLimit + (system_only ? 0 : library_count); i++) {
         if (i == NtKernel || (!loading && !module_image(i)->va))
             continue;
         GuestImage scratch;
         const GuestImage *path = module_path(i, &scratch);
+        if (search & 0x200) {
+            if (i >= SystemLimit && !application_folder(path))
+                continue;
+            if (i < SystemLimit && search == 0x200 && !systems[i].va)
+                continue;
+        }
         if (path_matches(path, name, n, path->name) || path_matches(path, name, n, 0))
             return i;
     }
@@ -206,10 +222,10 @@ static u64 module_api(unsigned id, const u64 *a) {
     u32 flags = get_ex ? a[0] : 0;
     if (get_ex && (!a[2] || flags > 7 || (flags & 3) == 3))
         return error(87);
-    if (load_ex && (a[1] || ((u32)a[2] & ~0x800u)))
+    if (load_ex && (a[1] || ((u32)a[2] & ~0xa00u)))
         return error(a[1] ? 87 : 50);
     int index = flags & 4 ? by_module_address(a[1], 0)
-                          : by_module_name(a[get_ex], wide, loading, load_ex && (u32)a[2]);
+                          : by_module_name(a[get_ex], wide, loading, load_ex ? (u32)a[2] : 0);
     if (index < 0) {
         if (get_ex)
             save(a[2], 8, 0);

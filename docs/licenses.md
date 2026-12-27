@@ -430,3 +430,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。`ascore`、`asfiles`、`asload`、`asname`、`tzpacific`、`tzoptions` の C、DEF、日時の入力、ローダーと時刻の検証は自作 MIT。[公開されている契約名](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis) と関数名を選び、自作宣言のみから `tools/class-probe` と既存 LLVM 18.1.3 で生成した。全 12 PE で `llvm-readobj` のヘッダー、インポートと両 ISA の関数名を照合。`ascore` は API セット 11 種のみ、`asfiles` は 4 種と KERNEL32、残りは KERNEL32 のみ。CRT、Windows 側のライブラリ、ローダーのスキーマ、タイムゾーンデータを含まない。元の LLVM の生成物条件を適用する。試験用ソースとバイナリだけをリポジトリに置き、OCI や顧客への配布物には含めない。`observed.txt` は自作試験の数値出力。
 
 [契約名の解決](../src/contract.h) と [タイムゾーン変換](../src/timezones.h) も本体の MIT。照会対象を自ら選び、公開された関数名、時差の規則、上記の比較試験の結果から作成した。両ホストの本体に静的に含める。外部の名前解決器、タイムゾーンデータベースや追加依存なし。
+
+### 遅延読み込みの試験用 PE
+
+2026-12-27。自作の [C、DEF、試験用 EXE と DLL](../tests/delay) は各 ISA に 2 EXE と 1 DLL。[生成手順](../tools/delay-probe) は確認済みの Ubuntu LLVM 18.1.3（1ubuntu1）をビルド時のみ使用。既存の [文字列用 DEF](../tests/ascore/string.def) と上記 DEF から作るインポートライブラリはビルド内に限る。自作のヘルパーとランタイムの実装は MIT。Windows SDK、delayimp.lib、CRT、Windows 由来の DLL、ビルドツールを同梱しない。
+
+`/delayload` はリンカーが x64 と ARM64 の呼び出しを中継する短い命令列を EXE に生成するため、[LLD 18.1.3 の COFF/DLL.cpp](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/COFF/DLL.cpp)、[COFF/Writer.cpp](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/COFF/Writer.cpp) と [同版の許諾原文](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/LICENSE.TXT) を確認した。これらの断片の由来は LLVM プロジェクト、Apache-2.0 WITH LLVM-exception。自作コードをコンパイルした結果、オブジェクト形式に埋め込まれる部分には同例外があり、4(a)、4(b)、4(d) の条件が免除される。対象はリポジトリとソース配布物の試験 PE で、サーバー側の ELF にこの中継コードは入らない。LLVM のソースを取り込んでいない。新規リンク依存と追加の顧客配布物はない。
