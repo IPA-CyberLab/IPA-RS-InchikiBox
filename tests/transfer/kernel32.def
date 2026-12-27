@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+AddVectoredExceptionHandler
+RemoveVectoredExceptionHandler
+ExitProcess
+VirtualAlloc
+VirtualFree
+VirtualProtect
+CloseHandle
+CreateFileMappingW
+MapViewOfFile
+UnmapViewOfFile

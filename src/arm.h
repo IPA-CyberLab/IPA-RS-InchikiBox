@@ -89,6 +89,10 @@ static void step_arm(void) {
     }
     if (arm_atomic(op, d, n, m, t))
         return;
+    if ((op & 0xbf200000u) == 0x0c000000u) {
+        neon_structures(op, d, n, m);
+        return;
+    }
     if ((op & 0x3e000000) == 0x2c000000) {
         // SIMD pair. S/D loads clear the rest of each vector. For STNP
         // and LDNP the cache hint has no effect on the interpreter.

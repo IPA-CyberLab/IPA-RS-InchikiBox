@@ -251,6 +251,7 @@ void boot(long *args) {
         select_volume_image(&programs[1].image, 1);
     unsigned slot = isolate(pair ? 2 : 1, allocate_worker, prepare_broker_images);
     view_access = section_access;
+    view_end = end_access;
     process_id = guest_pid(slot);
     ImageSet *set = programs + slot;
     if (approved[slot].reference)

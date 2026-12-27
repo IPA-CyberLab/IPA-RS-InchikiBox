@@ -849,3 +849,11 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 - x64 の PUSHFQ、POPFQ と 16 ビット形式、LAHF、SAHF、CLC、STC、CMC、CLD、STD を実装。ユーザーモードで IF と IOPL は変更させない。未対応の TF、NT、AC、ID の設定は診断して停止。スタック参照に失敗した命令は RSP とフラグを維持する。
 - ARM64 で NZCV の読み書き、ADC、ADCS、SBC、SBCS と CSEL、CSINC、CSINV、CSNEG の W・X 形式を実装。条件が成立したときは変形前の第 1 オペランドを使う。
 - スレッド別に AF と DF を保存し、[CONTEXT の記録](../src/context.h) と [例外復帰](../src/exception.h) に同じ定義を使用する。[実際の命令列](../tests/flagstate) は各スレッドで異なるフラグを設定し、状態を読む前に 1,040 命令を実行する。切り替え間隔は 512 命令。外部 API を呼んだ後のフラグ保持は仮定しない。
+
+## 反復命令と複数レジスターの転送
+
+2026-12-27 確認。[Intel SDM 093 Vol.2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)、090 版の [REP、REPE](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=1851) と [REPNE](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=1853)、Armv8-A の [A64 DDI0602](https://developer.arm.com/documentation/ddi0602/latest/) と [Arm Neon Intrinsics Reference ad4d77f](https://arm-software.github.io/acle/neon_intrinsics/advsimd.html) を使用。命令のバイト列は LLVM 18.1.3 の `llvm-mc -show-encoding` と照合した。
+
+- [x64](../src/x64.h) は MOVS、STOS、LODS、CMPS、SCAS の 1・2・4・8 バイト形式と、REP、REPE、REPNE の組み合わせを実装。既定の 64 ビットアドレスに限定。RCX がゼロの反復はメモリに触らない。1 要素ずつ実行枠を消費し、続きは同じ PC で再開する。転送できた要素だけ DF に従って RSI や RDI を進める。繰り返す比較でアクセス違反が発生したときに開始時のフラグを保つため、比較結果のフラグは最後に反映する。
+- [ARM64](../src/neon.h) は Advanced SIMD の LD1〜LD4 と ST1〜ST4 の複数構造体形式を実装。順次配置と交互配置、レジスターの 31 から 0 への折り返し、64 ビット幅での上位消去を検査する。後置加算は全体が成功してから行う。単一レーン形式と複製ロードは対象外。
+- [メモリ検証](../src/memory.h) では最大 64 バイトの全域にアクセス権を要求。共有ビューの仲介は 1 回 32 バイト以内を維持し、複数区間全体の原子性は保証しない。MOVS と CMPS は 2 つの共有ビューを同時に保持せず、読み取り後に最初の区間を返す。SIMD の書き込みがビュー端を越える場合は最初の区間から保存しない。実 CPU で起こり得る途中までの書き込みとメモリ順序の全パターンは未検証。

@@ -1,4 +1,64 @@
 #include "vector.h"
+// A four-register LD/ST may access 64 bytes. Validate the full range
+// before the first store. Shared mappings still grant at most 32 bytes
+// at a time, with no atomicity promised between fragments.
+static int structure_bytes(u8 *data, u64 addr, unsigned length, int mode) {
+    if (!length || length > 64)
+        fail("A64 structure length", length);
+    int shared = addr - VIEW_BASE < VIEW_SPAN && view_access;
+    if (shared && !permitted_view(addr, length, mode)) {
+        address_fault("mapped view access", addr, mode, 1);
+        return 0;
+    }
+    while (length) {
+        unsigned n = shared && length > ViewTransfer ? ViewTransfer : length;
+        u8 *p = resolve_address(addr, n, mode, 1);
+        if (!p)
+            return 0;
+        if (mode == R)
+            move_vector(data, p, n);
+        else
+            move_vector(p, data, n);
+        length -= n;
+        if (length) {
+            view_end();
+            addr += n;
+            data += n;
+        }
+    }
+    return 1;
+}
+static void neon_structures(u32 op, unsigned d, unsigned n, unsigned m) {
+    unsigned kind = (op >> 12) & 15, width = 1u << ((op >> 10) & 3);
+    unsigned bytes = op & (1u << 30) ? 16 : 8;
+    int post = op & (1u << 23), read = op & (1u << 22);
+    int interleaved = kind == 8 || kind == 4 || kind == 0;
+    static const u8 counts[16] = {4, 0, 4, 0, 3, 0, 3, 1, 2, 0, 2};
+    unsigned count = counts[kind], total = bytes * count;
+    if (!count || (!post && m) || (interleaved && width == bytes))
+        fail("reserved A64 multiple structure", op);
+    if (n == 31 && (reg[n] & 15))
+        fail("unaligned A64 SP", reg[n]);
+    u8 data[64];
+    if (read && !structure_bytes(data, reg[n], total, R))
+        return;
+    for (unsigned i = 0; i < count; i++) {
+        u8 *v = vectors[(d + i) & 31];
+        for (unsigned j = 0; j < bytes; j += width) {
+            unsigned index = interleaved ? j * count + i * width : bytes * i + j;
+            if (read)
+                move_vector(v + j, data + index, width);
+            else
+                move_vector(data + index, v + j, width);
+        }
+        if (read && bytes == 8)
+            encode(v + 8, 8, 0);
+    }
+    if (!read && !structure_bytes(data, reg[n], total, W))
+        return;
+    if (post)
+        reg[n] += m == 31 ? total : reg[m];
+}
 // Integer modified immediate encodings. The three high bits of imm8 live
 // above cmode. In the .2D / D form each bit expands into an entire byte.
 static int modified_immediate(u32 op, unsigned d, unsigned bytes) {

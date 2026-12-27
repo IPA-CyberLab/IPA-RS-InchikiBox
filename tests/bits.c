@@ -24,6 +24,7 @@ static void one(u64 bits, unsigned n) {
 }
 #include "countbits/unit.h"
 #include "flagstate/unit.h"
+#include "transfer/unit.h"
 static void arm_address(void) {
     one(0x1000008a, 4); // adr x10, .+16 in folio's dispatch table
     CHECK(reg[10] == exe.va + 16);
@@ -555,5 +556,7 @@ void boot(void) {
     arm = 0;
     counting();
     flag_instructions();
+    string_transfer();
+    structure_transfer();
     quit(0);
 }

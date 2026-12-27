@@ -184,6 +184,7 @@ void boot(void) {
     static SectionStore pages;
     section_store = &pages;
     view_access = section_access;
+    view_end = end_access;
     Message open = {.op = CreateSection, .a = 4, .b = 4096, .n = 2, .data = {'z', 0}};
     object_request(0, &open);
     CHECK(open.value == FirstFile);
@@ -250,6 +251,30 @@ void boot(void) {
     CHECK(decode(s->bytes + 4064, 8) == 1 && decode(s->bytes + 4088, 8) == 3);
     one(0xad4317e4, 4);
     CHECK(decode(vectors[4], 8) == 1 && decode(vectors[5] + 8, 8) == 3);
+    // No partial commit if the full 64-byte store would cross the view.
+    reg[0] = base + 4056;
+    handler_count = 1;
+    one(0x4c9f201f, 4);
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 1 && reg[0] == base + 4056);
+    CHECK(s->bytes[4056] == 1 && decode(s->bytes + 4064, 8) == 1);
+    handler_count = pending_trap = 0;
+    for (unsigned i = 0; i < 64; ++i)
+        vectors[(31 + i / 16) & 31][i % 16] = i + 1;
+    reg[0] = base + 4032;
+    one(0x4c9f201f, 4);
+    CHECK(reg[0] == base + 4096);
+    for (unsigned i = 0; i < 64; ++i)
+        CHECK(s->bytes[4032 + i] == i + 1);
+    arm = 0;
+    reg[6] = base + 4095;
+    reg[7] = base + 3;
+    reg[1] = 1;
+    one(0xa4f3, 2);
+    CHECK(!reg[1] && s->bytes[3] == 64);
+    reg[6] = base + 3;
+    reg[7] = base + 4095;
+    one(0xa6, 1);
+    CHECK(zero && !carry);
     Message oversized = {.value = map.value, .n = 33};
     CHECK(!acquire_view(1, &oversized, 1));
     // Release while holding a grant. No old view may outlive its owner.

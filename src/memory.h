@@ -29,6 +29,15 @@ typedef struct {
 } GuestView;
 static GuestView mappings[ViewCount];
 static u8 *(*view_access)(u64, u64, int);
+static void (*view_end)(void);
+static int permitted_view(u64 addr, u64 n, int mode) {
+    u64 delta = addr - VIEW_BASE;
+    if (delta >= VIEW_SPAN)
+        return 0;
+    GuestView *v = &mappings[delta / ViewStep];
+    unsigned start = delta % ViewStep;
+    return (v->rights & mode) == (unsigned)mode && start < v->length && n <= v->length - start;
+}
 #include "arena.h"
 static u8 environment[0x8000];
 static unsigned running, thread_count = 1, thread_memory = 1;
@@ -153,13 +162,10 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         return bits ? bits : address_fault("DIB page bounds", addr, mode, cpu);
     }
     if (addr - VIEW_BASE < VIEW_SPAN && view_access) {
-        if (cpu) {
-            u64 delta = addr - VIEW_BASE;
-            GuestView *v = &mappings[delta / ViewStep];
-            unsigned start = delta % ViewStep;
-            if ((v->rights & mode) != (unsigned)mode || start >= v->length || n > v->length - start)
-                return address_fault("mapped view access", addr, mode, cpu);
-        }
+        if (cpu && !view_end)
+            fail("missing mapped view release", addr);
+        if (cpu && !permitted_view(addr, n, mode))
+            return address_fault("mapped view access", addr, mode, cpu);
         return view_access(addr, n, mode);
     }
     if (addr - DRIVER_POOL < 0x4000 && driver_access)

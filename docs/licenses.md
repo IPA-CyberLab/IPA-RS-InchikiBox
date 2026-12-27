@@ -151,3 +151,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [ビット数と並び替え](../tests/countbits) は自作 C、既存の自作 KERNEL32 関数名、検査用の自作 awk とテキスト。MIT、試験専用、[生成](../tools/count-probe) は Ubuntu LLVM 18.1.3 で 2 PE 各 1 回。`llvm-readobj` と `llvm-objdump` でビット演算が命令列に展開され、外部参照は標準入出力と終了の 4 API だけであることを確認。組み込み関数のライブラリ、CRT、外部ヘッダーの取り込みはない。
 
 [状態フラグ](../tests/flagstate) は自作 C、Windows x64・ARM64 の自作アセンブリ、KERNEL32 の関数名から [生成](../tools/flag-probe)。MIT、Ubuntu LLVM 18.1.3、試験用 PE は `tools/flag-probe full` と `tools/flag-probe grouped` で各 ISA あたり各 1 本。前者はスレッドと終了の 5 API、後者は GetCommandLineW を加えた 6 API だけをインポートし、ツールのランタイムコードをリンクしない。OCI と顧客配布物には含めない。
+
+[転送と再開](../tests/transfer) の C、DEF、両 ISA のアセンブリと [生成手順](../tools/transfer-probe) は自作 MIT。2026-12-27、上記 Ubuntu LLVM 18.1.3 で各 1 PE を生成。`llvm-readobj --coff-imports` で自作 DEF の KERNEL32 10 関数のみ、`llvm-objdump -d` で転送と例外処理の命令を確認。既存の自作例外レコード宣言を利用し、外部ヘッダー、CRT、組み込み関数のライブラリは含めていない。リポジトリ内の試験専用で、OCI と顧客配布の対象外。

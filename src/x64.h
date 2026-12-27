@@ -257,7 +257,53 @@ static void x64_scan(unsigned opcode, unsigned rex, unsigned width, int count) {
     }
     setreg(target, width, result);
 }
+// Retire one string element per instruction debit. Re-fetch the prefixes
+// after a scheduler handoff, including when RCX is much larger than a slice.
+static void x64_string(u64 start, unsigned op, unsigned width, int rep, int repne) {
+    unsigned kind = op & ~1u;
+    int compare = kind == 0xa6 || kind == 0xae;
+    int source = kind == 0xa4 || kind == 0xa6 || kind == 0xac;
+    int destination = kind != 0xac;
+    int repeat = rep || repne;
+    if (repne && !compare)
+        fail("unsupported x64 REPNE string", op);
+    if (repeat && !reg[1])
+        return;
+    u64 x = getreg(0, width), y = 0;
+    if (source) {
+        const u8 *p = cpu_access(reg[6], width, R);
+        if (!p)
+            return;
+        x = decode(p, width);
+        // MOVS and CMPS have separate, non-atomic memory operands. Release
+        // the first broker grant before requesting a possibly unrelated view.
+        if (destination && reg[6] - VIEW_BASE < VIEW_SPAN && reg[7] - VIEW_BASE < VIEW_SPAN)
+            view_end();
+    }
+    if (destination) {
+        u8 *p = cpu_access(reg[7], width, compare ? R : W);
+        if (!p)
+            return;
+        if (compare)
+            y = decode(p, width);
+        else
+            encode(p, width, x);
+    } else
+        setreg(0, width, x);
+    u64 step = direction_flag ? -(u64)width : width;
+    if (source)
+        reg[6] += step;
+    if (destination)
+        reg[7] += step;
+    // REPE/REPNE restore entry flags if an element faults. Publish the
+    // comparison only when the instruction has actually finished.
+    if (repeat && --reg[1] && (!compare || (rep ? x == y : x != y)))
+        pc = start;
+    else if (compare)
+        arithmetic(x, y, width, 1, 1);
+}
 static void step_x64(void) {
+    u64 start_pc = pc;
     unsigned op = FETCH(1), rex = 0;
     if (op == 0xcc) {
         pending_trap = GuestBreakpoint;
@@ -272,8 +318,9 @@ static void step_x64(void) {
     int word = op == 0x66;
     if (word)
         op = FETCH(1);
-    if (word && !locked && !gs && !rep && !repne && op == 0xf3) {
-        rep = 1;
+    if (word && !locked && !gs && !rep && !repne && (op == 0xf3 || op == 0xf2)) {
+        rep = op == 0xf3;
+        repne = op == 0xf2;
         op = FETCH(1);
     }
     if (word && !gs && !locked && !rep && !repne && op == 0xf0) {
@@ -313,6 +360,11 @@ static void step_x64(void) {
         (gs || (!alu_store && op != 0x0f && op != 0x80 && op != 0x81 && op != 0x83 && op != 0x86 &&
                 op != 0x87 && op != 0xf6 && op != 0xf7 && op != 0xfe && op != 0xff)))
         fail("unsupported x64 LOCK opcode", op);
+    if (!gs && ((op >= 0xa4 && op <= 0xa7) || (op >= 0xaa && op <= 0xaf))) {
+        unsigned width = !(op & 1) ? 1 : word && !(rex & 8) ? 2 : w;
+        x64_string(start_pc, op, width, rep, repne);
+        return;
+    }
     if (rep && op == 0x90 && !word && !gs && !rex)
         return; // PAUSE
     if (!rep && !repne && !gs && op >= 0x90 && op <= 0x97) {
