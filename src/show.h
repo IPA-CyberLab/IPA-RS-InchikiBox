@@ -41,10 +41,12 @@ static int size_limits(u64 hwnd, u64 p) {
     encode(data, 4, IconWidth);
     encode(data + 4, 4, IconHeight);
     FrameStyle frame = guest_frame(&window);
-    int regular = !(frame.style & StylePopup);
-    int outer = regular ? frame_insets(frame).edge : 0;
-    encode(data + 8, 4, regular ? WorkWidth + 2 * outer : SurfaceWidth);
-    encode(data + 12, 4, regular ? WorkHeight + 2 * outer : ScreenHeight);
+    int regular = has_caption(frame.style);
+    int outer = frame_insets(frame).edge;
+    // The callback sees the whole monitor. Work area reduction, when
+    // applicable, happens only after the application returns.
+    encode(data + 8, 4, SurfaceWidth + 2 * outer);
+    encode(data + 12, 4, ScreenHeight + 2 * outer);
     encode(data + 16, 4, -outer);
     encode(data + 20, 4, -outer);
     if (window.saved.max_x != ~0u || window.saved.max_y != ~0u) {
@@ -52,8 +54,9 @@ static int size_limits(u64 hwnd, u64 p) {
         encode(data + 20, 4, window.saved.max_y);
     }
     // A frameless popup has different tracking limits from a captioned window.
-    encode(data + 24, 4, regular ? 136 : 2);
-    encode(data + 28, 4, regular ? 39 : 2);
+    int tool = frame.extended & ToolWindow;
+    encode(data + 24, 4, tool ? 2 * outer : regular ? 136 : 2);
+    encode(data + 28, 4, tool ? 2 * outer : regular ? 39 : 2);
     encode(data + 32, 4, SurfaceWidth + TrackMargin);
     encode(data + 36, 4, ScreenHeight + TrackMargin);
     call_window(WmMinMaxInfo, 0, p);
@@ -61,12 +64,51 @@ static int size_limits(u64 hwnd, u64 p) {
         return error(1400);
     return 1;
 }
+static u32 track_size(u32 value, int min, int max) {
+    if ((int)value < min && min > 0)
+        value = min;
+    if ((int)value > max && max > 0)
+        value = max;
+    return value;
+}
+static int constrain_size(u64 hwnd, PopupBox *box) {
+    if (window.style & StylePopup)
+        return 1;
+    u64 p = (reg[arm ? 31 : 4] - 40) & ~7ul;
+    if (!size_limits(hwnd, p))
+        return 0;
+    box->w = track_size(box->w, (int)load(p + 24, 4), (int)load(p + 32, 4));
+    box->h = track_size(box->h, (int)load(p + 28, 4), (int)load(p + 36, 4));
+    return 1;
+}
+// DefWindowProc is responsible for clamping writable WINDOWPOS fields.
+// A procedure which intercepts the message can apply its own constraints.
+static u64 changing_window(u64 addr) {
+    if (!addr || load(addr, 8) != window.hwnd)
+        return error(87);
+    u32 flags = load(addr + 32, 4);
+    if ((flags & NoSize) || (window.style & (StylePopup | MinimizedStyle)))
+        return 0;
+    PopupBox box = {0, 0, load(addr + 24, 4), load(addr + 28, 4)};
+    if (!constrain_size(window.hwnd, &box))
+        return 0;
+    save(addr + 24, 4, box.w);
+    save(addr + 28, 4, box.h);
+    return 0;
+}
 static int maximum_rect(u64 hwnd, u64 p, PopupBox *result) {
     if (!size_limits(hwnd, p))
         return 0;
     FrameStyle frame = guest_frame(&window);
     *result =
         (PopupBox){(int)load(p + 16, 4), (int)load(p + 20, 4), load(p + 8, 4), load(p + 12, 4)};
+    if ((frame.style & MaximizeBox) && !(frame.extended & ToolWindow)) {
+        unsigned pad = 2 * frame_insets(frame).edge;
+        if (result->w == SurfaceWidth + pad)
+            result->w = WorkWidth + pad;
+        if (result->h == ScreenHeight + pad)
+            result->h = WorkHeight + pad;
+    }
     if (!valid_outer(*result, frame))
         return error(87);
     return 1;
@@ -139,8 +181,10 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int 
     SavedPlacement previous = window.saved;
     window.saved.normal_box = normal;
     if (state == MaximizedStyle) {
-        window.saved.max_x = next.x || next.y ? next.x : -1;
-        window.saved.max_y = next.x || next.y ? next.y : -1;
+        int origin = -(int)frame_insets(guest_frame(&window)).edge;
+        int standard = next.x == origin && next.y == origin;
+        window.saved.max_x = standard ? -1 : next.x;
+        window.saved.max_y = standard ? -1 : next.y;
     }
     window.saved.forced_hidden = 0;
     window.saved.restore_maximized =
@@ -191,7 +235,7 @@ static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
     PopupBox box = window.outer;
     unsigned flags = NoMove | NoSize | (shown ? ShowFlag : HideFlag);
     if (inactive)
-        flags |= NoActivate | NoOrder;
+        flags |= NoActivate | (cmd == ShowNA ? 0 : NoOrder);
     if (!show_position(hwnd, pos, box, flags))
         return 0;
     if (was != shown) {
@@ -207,7 +251,9 @@ static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
             return error(1400);
         if (shown && !(window.style & MinimizedStyle))
             expose_window(&window);
-        flags |= NoClientSize | NoClientMove | (shown ? ShownChange : HiddenChange);
+        flags |= NoClientSize | NoClientMove;
+        if (!(window.extended & ToolWindow))
+            flags |= shown ? ShownChange : HiddenChange;
         write_position(hwnd, pos, 0, box, flags);
         call_window(WmChanged, 0, pos);
         if (shown && !(window.style & MinimizedStyle) && window.hwnd == hwnd)

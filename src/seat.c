@@ -252,6 +252,12 @@ static _Noreturn void relay(int listener, char **args) {
                 outgoing[2] = outgoing[3] = 0;
                 queued = 4;
                 held = 0;
+            } else if (workspace) {
+                // The guest may still be tracking a menu after button-up.
+                outgoing[0] = SwitchRecord;
+                outgoing[1] = CancelTracking;
+                outgoing[2] = outgoing[3] = 0;
+                queued = 4;
             }
             call(Close, client, 0, 0);
             client = -1;

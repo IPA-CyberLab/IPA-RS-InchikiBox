@@ -328,6 +328,8 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 | [外枠](../tests/ncbase/api.h) | 52 | 104 | KERNEL32、USER32 の 22 |
 | [DPI の幅と丸め](../tests/dmbase/api.h) | 43 | 86 | KERNEL32、USER32 の 8 |
 | [メニュー構造](../tests/sybase/api.h) | 48 | 96 | KERNEL32、USER32 の 27 |
+| [枠の境界とアプリ指定の寸法](../tests/nxbase/api.h) | 53 | 106 | KERNEL32、USER32 の 16 |
+| [自作メニューの寿命と操作](../tests/msbase/api.h) | 58 | 116 | KERNEL32、USER32 の 40 |
 | [冬の予定表](../tests/almanac/client.c) | 1 | 2 | KERNEL32、USER32、GDI32 の 34 |
 
 生成物には Windows の DLL 本体、SDK ヘッダー、CRT、メニュー文字列や画像など Windows から取り出した資源を含めない。メニュー試験の出力は自作窓に対する数値、論理値、エラーのみ。枠と記号は自作の描画コード、文字は既確認の IB16 と OFL 表示を利用する。試験用 PE は提供用のランタイム OCI に組み込まない。参照した仕様や命令記述のコードは転記していない。ランタイムの新規依存はない。

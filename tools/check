@@ -112,6 +112,7 @@ timeout 140 tests/kanban-ui
 timeout 165 tests/kanban-ui installed
 timeout 150 tests/sticky-ui
 timeout 180 tests/almanac-ui
+timeout 180 tests/almanac-ui menu
 timeout 80 tests/monitor
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream

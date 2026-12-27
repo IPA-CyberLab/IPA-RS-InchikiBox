@@ -66,6 +66,10 @@ static int valid_events(Slice body, int floating) {
         unsigned n = input_size(body.p[i]);
         if (n > body.n - i || !valid_layout_record(body.p + i, floating))
             return 0;
+        // The relay emits this record after losing a viewer. A browser
+        // may request a menu, but cannot synthesize a relay disconnect.
+        if (body.p[i] == SwitchRecord && body.p[i + 1] == CancelTracking)
+            return 0;
         i += n;
     }
     return body.n != 0;

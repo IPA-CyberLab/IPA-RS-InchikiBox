@@ -18,13 +18,13 @@ void boot(void) {
     CHECK(valid_layout_record((u8[]){SwitchRecord, SwitchPrevious, 0, 0}, 1));
     CHECK(!valid_layout_record((u8[]){SwitchRecord, SwitchNext, 0, 0}, 0));
     CHECK(!valid_record((u8[]){SwitchRecord, 0, 0, 0}));
-    for (unsigned command = RequestMinimize; command <= RequestRestore; command++) {
+    for (unsigned command = RequestMinimize; command <= CancelTracking; command++) {
         u8 record[] = {SwitchRecord, command, 0, 0};
         CHECK(valid_layout_record(record, 1) && !valid_layout_record(record, 0));
         record[2] = 1;
         CHECK(!valid_record(record));
     }
-    CHECK(!valid_record((u8[]){SwitchRecord, 6, 0, 0}));
+    CHECK(!valid_record((u8[]){SwitchRecord, 8, 0, 0}));
     CHECK(!valid_record((u8[]){SwitchRecord, SwitchNext, 1, 0}));
     CHECK(!valid_record((u8[]){SwitchRecord, SwitchNext, 0, 1}));
     CHECK(!valid_record((u8[]){2, 'X'}) && !valid_record((u8[]){1, 0}));

@@ -138,7 +138,8 @@ static void receive_selection(u64 hwnd, unsigned action) {
     if (window.hwnd != hwnd || !window.shown || window.disabled)
         return;
     if (action || parked) {
-        unsigned command = action == RequestMinimize   ? SystemMinimize
+        unsigned command = action == RequestMenu       ? SystemKeyMenu
+                           : action == RequestMinimize ? SystemMinimize
                            : action == RequestMaximize ? SystemMaximize
                                                        : SystemRestore;
         // Let the owning application handle WM_SYSCOMMAND. A callback

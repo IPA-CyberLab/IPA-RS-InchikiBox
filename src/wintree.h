@@ -23,7 +23,7 @@ typedef struct {
     u8 extra[WindowExtraLimit];
     PopupBox box, outer;
     SavedPlacement saved;
-    int minimized_active;
+    int minimized_active, initial_layout;
     int moving, disabled;
     unsigned button_state;
     int pressing, clicking;

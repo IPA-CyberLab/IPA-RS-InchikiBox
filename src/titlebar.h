@@ -5,6 +5,7 @@ typedef struct {
     unsigned count;
 } TitleRun;
 static TitleRun titles[Clients];
+static unsigned close_dimmed[Clients];
 static void caption_text(unsigned owner, const u8 *s, unsigned n) {
     TitleRun *run = titles + owner;
     run->count = 0;
@@ -66,14 +67,17 @@ static void decorate(u8 *line, int row, unsigned owner, int left, int right) {
         u32 color = border ? (active ? 0x0f3948 : 0x5f7886) : bar;
         if (on_title && inside) {
             int which = (last - 1 - x) / span;
-            if (which < count) {
+            if (which < count &&
+                (last - 1 - x) % span < span - ((f.extended & ToolWindow) ? 0 : 4)) {
                 int dx = x - (last - which * span - span / 2);
                 int dy = title_y - (int)pad.caption / 2;
                 int button = button_code(which);
-                if (button == HitClose && active)
+                int enabled =
+                    button_enabled(f, button) && !(button == HitClose && close_dimmed[owner]);
+                if (button == HitClose && active && enabled)
                     color = 0xa94233;
                 if (title_symbol(button, dx, dy, zoom))
-                    color = button_enabled(f, button) ? text : 0x88979f;
+                    color = enabled ? text : 0x88979f;
             } else if ((f.style & SystemMenu) && !(f.extended & ToolWindow) && x - first < 20) {
                 int dx = x - first - 5, dy = title_y - (int)pad.caption / 2;
                 if (dx >= 0 && dx < 12 && dy >= -6 && dy < 6)

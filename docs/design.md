@@ -1152,3 +1152,17 @@ Microsoft Learn の Win32 デスクトップ API（Winuser.h、2026-12-27 参照
 前面切替と窓操作は、先行する WM_ACTIVATE を受けた窓がゲスト側で描画してから次の入力取得に戻るまで時間が掛かる。4 件を同時に受けた試験では、旧来の 100 ms が先に切れて同じ窓へ重複配送された。各コマンドは対象のキューで消費後、次の入力取得で待機を解除する。ビューアーの切替と窓操作に限って上限を 2 秒にし、停止したアプリがデスクトップを無期限に塞がないようにした。待機中も他のプロセス、描画、IPC は処理する。マウス押下が前面変更を許す期限は引き続き 100 ms で、ビューアーのコマンドはこの権限を発生させない。
 
 参照用 Windows 11 ARM64 の 1 ジョブが約 30 分に達したため、試験追加に合わせて参照ジョブ全体の上限を 55 分に変更した。PE ごとのタイムアウト、ファイアウォールの有効性確認、開いたファイルの再照合は維持する。
+
+### タイトルのメニューと入力の取り消し
+
+2026-12-27 に Microsoft Learn の Win32 デスクトップ版を確認した。[GetSystemMenu](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmenu) で自プロセスの最上位窓に項目を複製し、戻したときと破棄時に従来の HMENU を失効させる。[GetMenuItemID](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenuitemid)、[GetMenuState](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenustate)、[GetMenuItemInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenuiteminfow) はコマンドと位置を区別する。Win64 の [MENUITEMINFOW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-menuiteminfow) は 72 バイトと 80 バイトのレイアウトを個別に検査する。定義済みの HBMMENU_POPUP 値は数値として扱う。
+
+- [EnableMenuItem](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enablemenuitem)、[DeleteMenu](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-deletemenu)、[RemoveMenu](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-removemenu) と [SetMenuDefaultItem](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setmenudefaultitem) は所有側の項目を更新する。[DrawMenuBar](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawmenubar) で閉じるボタンの表示も反映する。存在しない項目への戻り値と最終エラーは個別に [自作 PE](../tests/sybase/api.h) で比較する。
+- タイトルの右クリックから [WM_CONTEXTMENU](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-contextmenu)、左端やキーボードから [WM_SYSCOMMAND](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-syscommand) を窓手続きに渡す。[追跡中](../src/menuevent.h) は [WM_INITMENUPOPUP](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-initmenupopup)、[WM_MENUSELECT](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-menuselect)、[WM_UNINITMENUPOPUP](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-uninitmenupopup) 等の呼び出し後にも、窓とメニューの寿命を再検査する。既存の単一 UI スレッドの入力待ちで処理する。同期モーダルループ、再入時の全順序、標準メニューの文言の一致は未検証。
+- [仲介](../src/desk.h) は要求元の窓が最前面で、キーボードとマウスの入力先を所有する場合だけ、同じ作業領域内に [項目](../src/menuview.h) を表示する。7 個の標準項目の有無、無効状態と選択番号を検査し、座標を画面内に制限する。ゲストのアドレスを仲介側で参照しない。ボタンを放した後もメニューは残り得るため、切断時には押下の解除と別に追跡の取り消しを届ける。
+
+### アプリによるサイズ制約とメトリックの丸め
+
+- [WM_WINDOWPOSCHANGING](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-windowposchanging) の既定処理と作成時に、同じ [MINMAXINFO](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-minmaxinfo) を使用する。Microsoft Learn の Win32 版を 2026-12-27 に確認。通常窓は作成時の WM_NCCREATE より前にサイズ制約を問い合わせる。最初の WM_SIZE と WM_MOVE を送る時期はポップアップと区別する。最小高と外枠の高さが同じ窓には、描画可能な行がない。データの幅と座標を検査し、0 行の領域を許容する。
+- 最大化寸法のコールバックにはモニター全体に外枠を足した値を渡し、戻り値とスタイルから作業領域への調整を判定する。[比較用の窓](../tests/ncbase/api.h) の位置、サイズ、通知列、タイトルと枠の当たり判定を別々に検査する。描画ボタンの間はキャプションとして扱う。ツール窓、固定枠、最大化中では同じ相対座標でも返る値が異なる。装飾の全座標の一致は未確認。
+- [48～387 DPI の連続試験](../tests/dmbase/api.h) で [小さいアイコン](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmetrics) は通常アイコンを整数化してから幅と高さを半分にすることを確認。カーソルは 32、48、64、96、128 画素を使い分ける。最小幅は左右の枠にタイトル寸法と文字送りを足して算出する。補助参照機の文字送りとチェック記号の高さは、9 ポイント相当の整数画素高で共有できた。6～48 画素の寸法のみを [metrics.h](../src/metrics.h) に保持し、文字の形やフォント本体を含めない。テーマや表示言語を変えた場合の寸法は未検証。

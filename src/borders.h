@@ -55,6 +55,8 @@ static FrameStyle frame_style(u32 style, u32 ex) {
         style |= StyleCaption;
     if ((style & (SizingBorder | DialogBorder)) || (ex & ModalBorder))
         ex |= WindowEdge;
+    else
+        ex &= ~WindowEdge;
     return (FrameStyle){style, ex};
 }
 // The title, padding, resize frame and menu bar have independent rounding
@@ -80,11 +82,14 @@ static Insets scaled_insets(FrameStyle f, unsigned dpi) {
     unsigned edge = 0;
     if (caption || (f.style & SizingBorder)) {
         edge = border_pixels(dpi);
-        if ((!(f.style & StyleCaption) && !(f.extended & ModalBorder)) ||
-            (f.extended & StaticEdge && !(f.extended & ModalBorder)))
-            edge--;
+        if (!(f.extended & ModalBorder)) {
+            if (!(f.style & StyleCaption))
+                edge--;
+            if (f.extended & StaticEdge)
+                edge--;
+        }
     } else if (f.extended & StaticEdge && !(f.extended & ModalBorder))
-        edge = 1;
+        edge = (f.style & StyleCaption) ? 2 : 1;
     else if ((f.style & DialogBorder) || (f.extended & ModalBorder))
         edge = 3;
     else if (f.style & StyleBorder)
@@ -109,7 +114,14 @@ static int valid_outer(PopupBox outer, FrameStyle f) {
         return valid_box(outer);
     if (outer.x < -16384 || outer.x > 16383 || outer.y < -16384 || outer.y > 16383)
         return 0;
-    return valid_box(client_box(outer, f));
+    // A caption can consume the entire height. Retain a valid row
+    // stride, while exposing no rows to the drawing operations.
+    PopupBox client = client_box(outer, f);
+    if (!outer.h)
+        return 0;
+    if (!client.h)
+        client.h = 1;
+    return valid_box(client);
 }
 static int accepts_outer(unsigned owner, PopupBox outer, FrameStyle f) {
     return framed_style(f) ? SeparatePlanes && valid_outer(outer, f) : allowed_box(owner, outer);
@@ -140,7 +152,7 @@ static int title_count(FrameStyle f) {
     return f.style & (MinimizeBox | MaximizeBox) ? 3 : 1;
 }
 static int title_span(FrameStyle f) {
-    return f.extended & ToolWindow ? 26 : 46;
+    return f.extended & ToolWindow ? 22 : 36;
 }
 static int button_code(int index) {
     return index == 0 ? HitClose : index == 1 ? HitMaximum : HitMinimum;
@@ -159,31 +171,52 @@ static int frame_hit(FrameStyle f, PopupBox box, int zoom, int x, int y) {
     y -= box.y;
     Insets pad = frame_insets(f);
     int w = (int)box.w, h = (int)box.h, edge = pad.edge;
-    int l = x < edge, r = x >= w - edge, t = y < edge, b = y >= h - edge;
-    if (l || r || t || b) {
-        if (zoom || !(f.style & SizingBorder))
-            return HitBorder;
-        int corner = edge + SizeFrame + 8;
-        if (t || b) {
-            if (x < corner)
-                return t ? HitTopLeft : HitBottomLeft;
-            if (x >= w - corner)
-                return t ? HitTopRight : HitBottomRight;
-            return t ? HitTop : HitBottom;
+    int sizing = !!(f.style & SizingBorder), tool = !!(f.extended & ToolWindow);
+    int corner = edge + SizeFrame + 8, side = x < edge || x >= w - edge;
+    // The title's buttons and icon own their individual hit rectangles.
+    // The intervening spaces remain part of the caption.
+    if (pad.caption && y < edge + (int)pad.caption) {
+        if (!side && y >= edge) {
+            int from_right = w - edge - 1 - x;
+            int span = title_span(f);
+            int button = from_right / span;
+            if (button < title_count(f) && from_right % span < span - (tool ? 0 : 4))
+                return button_code(button);
+            if ((f.style & SystemMenu) && !tool && x < edge + 20)
+                return HitSystem;
         }
-        if (y < corner)
-            return l ? HitTopLeft : HitTopRight;
-        if (y >= h - corner)
-            return l ? HitBottomLeft : HitBottomRight;
-        return l ? HitLeft : HitRight;
-    }
-    if (y < edge + (int)pad.caption) {
-        int button = (w - edge - 1 - x) / title_span(f);
-        if (button < title_count(f))
-            return button_code(button);
-        if ((f.style & SystemMenu) && !(f.extended & ToolWindow) && x < edge + 20)
-            return HitSystem;
+        if (!sizing || zoom)
+            return HitTitle;
+        if (tool && y >= 2 && x >= 2 && x < w - 2)
+            return HitTitle;
+        if (y <= edge || (tool && side && y < corner - 4)) {
+            if (x < corner)
+                return HitTopLeft;
+            if (x >= w - corner)
+                return HitTopRight;
+            return HitTop;
+        }
+        if (side)
+            return x < edge ? HitLeft : HitRight;
         return HitTitle;
     }
+    if (!sizing) {
+        if (pad.caption && y >= h - edge)
+            return y >= h - 3 ? HitBorder : HitClient;
+        return side || y < edge || y >= h - edge ? HitBorder : HitClient;
+    }
+    int top = y < edge, bottom = y >= h - edge;
+    if (top || bottom) {
+        // Side strips extend into the inner part of the bottom corners.
+        if (side && bottom && y < h - SizeFrame)
+            return x < edge ? HitLeft : HitRight;
+        if (x < corner)
+            return top ? HitTopLeft : HitBottomLeft;
+        if (x >= w - corner)
+            return top ? HitTopRight : HitBottomRight;
+        return top ? HitTop : HitBottom;
+    }
+    if (side)
+        return x < edge ? HitLeft : HitRight;
     return HitClient;
 }

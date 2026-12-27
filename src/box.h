@@ -41,6 +41,7 @@ enum {
     IconHeight = 28
 };
 #include "borders.h"
+#include "menushape.h"
 static unsigned popup_disabled[Clients], popup_state[Clients];
 static FrameStyle popup_styles[Clients];
 static PopupBox popup_client(unsigned owner) {

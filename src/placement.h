@@ -221,6 +221,15 @@ static u64 position_changed(GuestWindow *w, u64 p) {
     u64 hwnd = w->hwnd;
     u32 flags = load(p + 32, 4);
     PopupBox box = w->box;
+    if (w->shown && w->style & (MinimizedStyle | MaximizedStyle))
+        w->initial_layout = 0;
+    if (w->initial_layout && w->shown) {
+        w->initial_layout = 0;
+        call_target(w, WmSize, 0, pair16(box.w, box.h));
+        if (w->hwnd == hwnd)
+            call_target(w, WmMove, 0, pair16(box.x, box.y));
+        return 0;
+    }
     if (!(flags & NoClientMove))
         call_target(w, WmMove, 0, pair16(box.x, box.y));
     if (w->hwnd == hwnd && !(flags & NoClientSize))

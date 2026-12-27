@@ -30,11 +30,11 @@ act_on_months() {
     expect_frame smaller
     # The close gesture never finishes over the close button.
     gesture 2 544 52 1 504 110 3 504 110
-    gesture 2 497 52 3 497 52
+    gesture 2 515 52 3 515 52
     expect_frame larger
-    gesture 2 952 10 3 952 10
+    gesture 2 970 10 3 970 10
     expect_frame smaller
-    gesture 2 453 52 3 453 52
+    gesture 2 479 52 3 479 52
     expect_frame parked
     send 224 1 0 0
     expect_frame smaller
@@ -63,4 +63,53 @@ EDGES
     expect_frame resizing
     gesture 6 0 0
     expect_frame smaller
+}
+menu_actions() {
+    expect_frame start
+    # Open by icon. The release at the icon keeps the menu open.
+    gesture 2 41 38 3 41 38
+    expect_frame menu
+    gesture 1 113 177
+    expect_frame maximize
+    gesture 2 113 177 3 113 177
+    expect_frame fullscreen
+    send 224 6 0 0
+    expect_frame zoommenu
+    send 0 82
+    expect_frame start
+    # The right button is already up when the connection is lost.
+    gesture 4 173 37 5 173 37
+    expect_frame context
+    postcard_disconnect
+    expect_frame start
+    # Select Move with Down, then use the keyboard for movement,
+    # resizing, cancellation, minimization and restoration.
+    send 224 6 0 0 0 40
+    expect_frame keymenu
+    send 0 13 0 39 0 39 0 40 0 13
+    expect_frame shifted
+    send 224 6 0 0 0 83 0 39 0 39 0 13
+    expect_frame wider
+    # Select the right edge, then the top-right corner. Horizontal and
+    # vertical reversal restore both dimensions even before cancellation.
+    send 224 6 0 0 0 83 0 39 0 38
+    expect_frame corner
+    send 0 37 0 40
+    expect_frame insize
+    send 0 39 0 38
+    expect_frame corner
+    send 0 27
+    expect_frame wider
+    send 224 6 0 0 0 77 0 37 0 38
+    expect_frame inmove
+    send 0 27
+    expect_frame wider
+    send 224 6 0 0 0 78
+    expect_frame onlyjanuary
+    send 224 1 0 0
+    expect_frame wider
+    send 224 6 0 0
+    expect_frame menuagain
+    send 0 27
+    expect_frame wider
 }

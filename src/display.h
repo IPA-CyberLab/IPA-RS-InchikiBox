@@ -294,7 +294,16 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", record[0]);
     unsigned slot = record[0] & 1;
     InputEvent e = {.wp = record[1], .time = time};
-    if (record[0] == SwitchRecord) {
+    if (record[0] == SwitchRecord && record[1] == CancelTracking) {
+        // Menus and keyboard sizing can outlive the initiating click.
+        // On detach, address only a currently captured window in this
+        // workspace. With no capture, never synthesize an application key.
+        if (!workspace || buttons || !capture_owner)
+            return;
+        slot = capture_owner - 1;
+        e.message = 0x1f;
+        e.wp = 0;
+    } else if (record[0] == SwitchRecord) {
         slot = switch_workspace(record[1], &e.wp);
         if (slot == Clients)
             return;

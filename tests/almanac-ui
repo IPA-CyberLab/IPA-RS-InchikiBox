@@ -2,7 +2,9 @@
 # Exercise both PEs as framed applications at both Z orders.
 set -euo pipefail
 export LC_ALL=C.UTF-8
-[[ $# == 0 ]]
+action=act_on_months
+if [[ $# == 1 && $1 == menu ]];then action=menu_actions
+else [[ $# == 0 ]]; fi
 program=tests/almanac
 (cd "$program"; sha256sum -c SHA256SUMS)
 tools/preflight build/inchiki build/seat build/web-test
@@ -26,7 +28,7 @@ for order in forward reverse cross swap; do
     volume=$dir/$order
     build/inchiki --create-state "$volume"
     open_months "$order"
-    act_on_months
+    "$action"
     stop
-    echo "almanac $order: two framed Win64 processes, capture, resize, placement, reconnect and shared counts passed"
+    echo "almanac $order $action passed"
 done

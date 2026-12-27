@@ -213,8 +213,17 @@ static void minimize_all(void) {
     buttons = 1;
     viewer_command(RequestMinimize, Clients);
     buttons = 0;
+    u8 detached[] = {SwitchRecord, CancelTracking, 0, 0};
+    queue_input(detached, 0);
+    CHECK(!input_wait.owner);
     capture_owner = 1;
     viewer_command(RequestMaximize, Clients);
+    queue_input(detached, 0);
+    CHECK(input_wait.owner == 1 && !input_wait.press && key_count[0] == 1);
+    int fresh;
+    InputEvent cancel = take_input(0, &fresh);
+    CHECK(fresh && cancel.message == 0x1f && !cancel.wp);
+    input_done(0);
     capture_owner = 0;
     viewer_command(RequestMaximize, Clients - 1);
     for (unsigned k = Clients; k; --k) {
@@ -369,7 +378,7 @@ static void framed(void) {
     malformed.n -= 8;
     CHECK(!request(0, malformed, 87));
     malformed = open;
-    malformed.inherit = pair16(320, 39);
+    malformed.inherit = pair16(320, 0);
     CHECK(!request(0, malformed, 87));
     malformed.inherit = pair16(1041, 400);
     CHECK(!request(0, malformed, 87));
@@ -390,6 +399,34 @@ static void framed(void) {
     unsigned inactive = pixel(157, 40);
     CHECK(request(0, (Message){.op = PromotePopup, .value = ids[0]}, 0));
     CHECK(pixel(157, 40) != inactive && pixel(128, 56) == color(3));
+    // The broker, not a window procedure, authorizes a menu over other views.
+    Message panel = {
+        .op = SetWindowMenu, .value = ids[0], .a = MenuMask, .b = pair16(32767, 32767), .c = 1};
+    static const u8 tiny[8 + FontRecord] = {'I', 'B', 'F', '1', 1, 0, 0, 0, 'A', 0, 0, 0, 8};
+    font_data = tiny;
+    font_length = sizeof tiny;
+    validate_font();
+    CHECK(!request(1, panel, 5) && !request(0, panel, 5));
+    capture_owner = 1;
+    panel.a |= 1u << 19;
+    CHECK(!request(0, panel, 87));
+    panel.a = 1u | 2u << 8;
+    CHECK(!request(0, panel, 87));
+    panel.a = MenuMask | (DividerRow + 1) << 16;
+    CHECK(!request(0, panel, 87) && !shown_menu.owner);
+    panel.a = MenuMask | (CloseRow + 1) << 16;
+    CHECK(request(0, panel, 0) && shown_menu.owner == 1);
+    PopupBox bounds = shown_menu.panel.rect;
+    CHECK(bounds.x + bounds.w == Tiles * Width && bounds.y + bounds.h == Height);
+    CHECK(menu_row(&shown_menu.panel, bounds.x + 1, Height - MenuPadding - 1, 0) == CloseRow + 1);
+    panel.c = 0;
+    CHECK(!request(0, panel, 87) && !request(1, panel, 5));
+    panel.a = MenuMask;
+    panel.b = 0;
+    CHECK(request(0, panel, 0) && !shown_menu.owner && pixel(128, 56) == color(3));
+    capture_owner = 0;
+    font_data = 0;
+    font_length = 0;
     // No forged extent may reach adjacent storage.
     pos.b = pair16(1041, 400);
     CHECK(!request(0, pos, 87));

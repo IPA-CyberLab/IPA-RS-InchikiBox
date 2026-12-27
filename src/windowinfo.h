@@ -47,6 +47,8 @@ static int read_window_info(const WindowSnapshot *w, u64 out) {
     u32 visible = w->style & VisibleStyle ? (w->style & ChildStyle ? 0x800u : 0x20000800u) : 0;
     encode(p + 40, 4, w->extended | visible | (w->saved.forced_hidden ? 0x20000000u : 0));
     encode(p + 44, 4, w->status);
+    // WINDOWINFO.cxWindowBorders excludes the sunken client edge.
+    frame.extended &= ~ClientEdge;
     unsigned edge = w->style & ChildStyle ? 0 : frame_insets(frame).edge;
     encode(p + 48, 4, edge);
     encode(p + 52, 4, edge);

@@ -60,6 +60,7 @@ static void unit(void) {
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xd1\1X\1", Invalid);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\1\0\0", Invalid);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\4\0\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\6\0\0", Invalid);
     access.floating = 1;
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\1\0\0", Events);
     CHECK_HTTP(CONTROL SIZE "6\r\n\r\n\xe0\2\0\0\0X", Events);
@@ -67,7 +68,9 @@ static void unit(void) {
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\3\0\0", Events);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\4\0\0", Events);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\5\0\0", Events);
-    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\6\0\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\6\0\0", Events);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\7\0\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\x08\0\0", Invalid);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe1\1\0\0", Invalid);
     CHECK_HTTP("POST /events HTTP/1.1\r\n" COMMON AUTH SIZE "4\r\n\r\n\xe0\2\0\0", Denied);
     access.floating = 0;

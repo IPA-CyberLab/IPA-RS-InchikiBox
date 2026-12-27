@@ -4,6 +4,7 @@ typedef struct {
     u64 hwnd;
     PopupBox initial;
     int hit, x, y;
+    int keyboard, pointer_x, pointer_y;
     int min_w, min_h, max_w, max_h;
 } FrameDrag;
 static FrameDrag tracking;
@@ -39,7 +40,8 @@ static u64 finish_tracking(int cancel, u32 point) {
         FrameStyle f = guest_frame(&window);
         int zoom = !!(window.style & MaximizedStyle);
         int hit = frame_hit(f, window.outer, zoom, (short)point, (short)(point >> 16));
-        if (hit == previous.hit && button_enabled(f, hit)) {
+        if (hit == previous.hit && button_enabled(f, hit) &&
+            (hit != HitClose || authorized_command(SystemClose))) {
             unsigned cmd = hit == HitClose     ? SystemClose
                            : hit == HitMinimum ? SystemMinimize
                            : zoom              ? SystemRestore
@@ -91,7 +93,17 @@ static u64 track_command(u32 command, u32 point) {
         return begin_tracking(HitTitle, point);
     if ((command & 0xfff0) == SystemSize && edge >= 1 && edge <= 8)
         return begin_tracking(HitLeft + edge - 1, point);
-    fail("unsupported keyboard move or size command", command);
+    if (!edge && !tracking.hwnd) {
+        int resize = (command & 0xfff0) == SystemSize;
+        begin_tracking(resize ? HitBottomRight : HitTitle, point);
+        if (tracking.hwnd) {
+            tracking.keyboard = resize ? 2 : 1;
+            tracking.pointer_x = tracking.x;
+            tracking.pointer_y = tracking.y;
+        }
+        return 0;
+    }
+    return error(50);
 }
 static u64 frame_press(unsigned hit, u32 point) {
     if (hit == HitTitle)
@@ -101,7 +113,7 @@ static u64 frame_press(unsigned hit, u32 point) {
     if (button_enabled(guest_frame(&window), hit))
         return begin_tracking(hit, point);
     if (hit == HitSystem)
-        fail("system menu unavailable", hit);
+        return call_window(WmSystemCommand, SystemMouseMenu | HitSystem, point);
     return 0;
 }
 static PopupBox drag_box(FrameDrag d, int x, int y) {
@@ -152,4 +164,42 @@ static u64 track_pointer(unsigned message, u32 local) {
     if (!valid_outer(next, guest_frame(&window)) || !drag_window(d.hwnd, next))
         return finish_tracking(1, 0);
     return 0;
+}
+static int drag_keys(unsigned message, u32 key) {
+    if (!tracking.hwnd)
+        return 0;
+    if (message == WmKeyDown && key == 27) {
+        finish_tracking(1, 0);
+        return 1;
+    }
+    if (!tracking.keyboard)
+        return 0;
+    if (message == 0x201 || (message == WmKeyDown && key == 13)) {
+        finish_tracking(0, 0);
+        return 1;
+    }
+    if (message != WmKeyDown)
+        return 0;
+    if (key < 37 || key > 40)
+        return 1;
+    if (tracking.keyboard == 2) {
+        static const int direction[] = {HitLeft, HitTop, HitRight, HitBottom};
+        tracking.hit = direction[key - 37];
+        tracking.keyboard = 3;
+    } else if (tracking.keyboard == 3) {
+        // Once an edge is selected, the first key on the other axis
+        // selects a corner. Reversing direction then shrinks that edge.
+        int hit = tracking.hit;
+        if ((hit == HitLeft || hit == HitRight) && (key == 38 || key == 40))
+            tracking.hit = (key == 38 ? HitTopLeft : HitBottomLeft) + (hit == HitRight);
+        if ((hit == HitTop || hit == HitBottom) && (key == 37 || key == 39))
+            tracking.hit = (hit == HitTop ? HitTopLeft : HitBottomLeft) + (key == 39);
+    }
+    int dx = key == 37 ? -8 : key == 39 ? 8 : 0;
+    int dy = key == 38 ? -8 : key == 40 ? 8 : 0;
+    tracking.pointer_x = drag_bound(tracking.pointer_x + dx, -16384, 16383);
+    tracking.pointer_y = drag_bound(tracking.pointer_y + dy, -16384, 16383);
+    track_pointer(0x200,
+                  pair16(tracking.pointer_x - window.box.x, tracking.pointer_y - window.box.y));
+    return 1;
 }

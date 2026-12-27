@@ -173,6 +173,7 @@ enum {
     HitPopup,
     ReadCaption,
     RenameWindow,
+    SetWindowMenu,
     SendWindow,
     PostWindow,
     ReceiveWindow,

@@ -74,6 +74,8 @@ static unsigned switch_workspace(unsigned action, u32 *hwnd) {
     if (action >= RequestMinimize && current < Clients) {
         if (!presented[current] || !desk[current].id)
             return Clients;
+        if (action == RequestMenu && !(popup_styles[current].style & SystemMenu))
+            return Clients;
         *hwnd = desk[current].id;
         if (keyboard_owner != current + 1)
             select_foreground(current);
@@ -138,7 +140,9 @@ static void retire_window(unsigned owner, int exiting) {
         frames->stride[owner] = 0;
     popup_state[owner] = 0;
     popup_styles[owner] = (FrameStyle){0};
-    titles[owner].count = 0;
+    titles[owner].count = close_dimmed[owner] = 0;
+    if (shown_menu.owner == owner + 1)
+        shown_menu.owner = 0;
     if (frames) {
         for (unsigned i = 0; i <= ChildLimit; i++) {
             PaintArea *p = &frames->views[owner][i];
@@ -518,6 +522,30 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         memcpy(m->data, m->a ? w->class_name : w->title, m->n);
         m->value = 1;
         return 0;
+    case SetWindowMenu: {
+        if (owner != target)
+            return 5;
+        if (n || m->c > 1 || m->a & ~0x77f7fu || (!m->c && (m->b || (m->a >> 16))))
+            return 87;
+        unsigned mask = m->a & MenuMask, disabled = m->a >> 8 & MenuMask, sel = m->a >> 16;
+        if ((disabled & ~mask) || (sel && (!(mask & (1u << (sel - 1))) || sel == DividerRow + 1)))
+            return 87;
+        if (m->c) {
+            if (!workspace || !font_data || !title_visible(owner) || !mask ||
+                !(popup_styles[owner].style & SystemMenu) || popup_disabled[owner] ||
+                keyboard_owner != owner + 1 || capture_owner != owner + 1)
+                return 5;
+            PopupBox bounds = menu_bounds(mask, (short)m->b, (short)(m->b >> 16));
+            shown_menu.panel = (MenuPanel){bounds, mask, disabled, sel};
+            shown_menu.owner = owner + 1;
+        } else if (shown_menu.owner == owner + 1)
+            shown_menu.owner = 0;
+        close_dimmed[owner] = !((mask & ~disabled) & (1u << CloseRow));
+        if (title_visible(owner))
+            send_workspace();
+        m->value = 1;
+        return 0;
+    }
     case RenameWindow:
         if (owner != target)
             return 5;

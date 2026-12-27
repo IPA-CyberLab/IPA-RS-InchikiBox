@@ -103,6 +103,7 @@ static unsigned draw_order(unsigned *out) {
     return count;
 }
 #include "titlebar.h"
+#include "menuview.h"
 static void overlay(u8 *line, int row, unsigned owner) {
     PopupBox box = popup_boxes[owner];
     int x = box.x, y = box.y, r = x + (int)box.w, b = y + (int)box.h;
@@ -159,6 +160,7 @@ static unsigned compose_rows(const u8 *dirty) {
         memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
         for (unsigned j = 0; j < count; j++)
             overlay(p, y, order[j]);
+        menu_overlay(p, y);
         if (row_stream)
             size += append_row(row_packet + size, y, 2 * RowBlocks, shown, p);
     }

@@ -1,27 +1,30 @@
 // Metrics for a single virtual monitor, a 96-DPI unaware process and
 // explicit-DPI queries. Do not expose Linux display or window settings.
-static int metrics_ready, caption_ready;
+static int metrics_ready;
+static unsigned caption_dpi;
 static void start_metrics(void) {
     if (!metrics_ready) {
         metrics_ready = 1;
         last_error = 0;
     }
 }
-// Non-client text sizes depend on the installed theme and available
-// resources. Calibrate the width inside the sizing edges, the menu
-// check glyph and the chosen cursor separately from scaled lengths.
+// Equal font heights share one pair of metrics. Record widths and menu
+// check heights, never system glyphs. The 9-point reference face rounds
+// to whole pixels before measuring, independently of the sizing edge.
 typedef struct {
-    u16 dpi, text_span, check, cursor;
-} ThemeSize;
-static ThemeSize theme_at(unsigned dpi) {
-    static const ThemeSize sizes[] = {{48, 60, 7, 32},    {72, 92, 11, 32},   {96, 120, 15, 32},
-                                      {110, 136, 19, 32}, {120, 148, 19, 32}, {144, 176, 25, 48},
-                                      {168, 208, 29, 48}, {192, 232, 31, 64}, {240, 292, 41, 64},
-                                      {288, 348, 47, 96}, {384, 464, 65, 128}};
-    for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; ++i)
-        if (sizes[i].dpi == dpi)
-            return sizes[i];
-    fail("unsupported theme metric DPI", dpi);
+    u8 advance, check;
+} ThemeGlyph;
+static ThemeGlyph theme_glyph(unsigned dpi) {
+    static const ThemeGlyph glyphs[] = {
+        {4, 7},   {5, 9},   {6, 11},  {6, 11},  {7, 11},  {7, 13},  {8, 15},  {8, 17},  {9, 19},
+        {9, 19},  {10, 21}, {10, 23}, {11, 25}, {12, 25}, {12, 27}, {13, 29}, {13, 29}, {14, 31},
+        {14, 31}, {15, 35}, {15, 35}, {16, 37}, {16, 37}, {17, 39}, {18, 41}, {18, 41}, {19, 45},
+        {19, 45}, {20, 45}, {20, 47}, {21, 47}, {22, 49}, {22, 51}, {23, 51}, {23, 53}, {24, 55},
+        {24, 57}, {25, 59}, {25, 59}, {26, 61}, {26, 61}, {27, 61}, {28, 65}};
+    unsigned height = metric_px(12, dpi);
+    if (height < 6 || height - 6 >= sizeof glyphs / sizeof glyphs[0])
+        fail("unsupported nonclient font height", height);
+    return glyphs[height - 6];
 }
 static u64 system_metric(int index, unsigned dpi) {
     if (!dpi)
@@ -57,18 +60,22 @@ static u64 system_metric(int index, unsigned dpi) {
         return metric_px(32, dpi);
     case 13:
     case 14:
-        return theme_at(dpi).cursor;
+        // Choose the largest supported cursor at or below the requested
+        // scale, falling back to the normal size at low DPI.
+        if (dpi > 387)
+            fail("unsupported cursor DPI", dpi);
+        return dpi >= 384 ? 128 : dpi >= 288 ? 96 : dpi >= 192 ? 64 : dpi >= 144 ? 48 : 32;
     case 15:
         return menu_height(dpi);
     case 28:
     case 34:
-        return theme_at(dpi).text_span + 2 * border_pixels(dpi);
+        return 4 * (title_height(dpi) - 1 + theme_glyph(dpi).advance) + 2 * border_pixels(dpi);
     case 29:
     case 35:
         return title_height(dpi) + 2 * border_pixels(dpi);
     case 30:
-        if (!caption_ready) {
-            caption_ready = 1;
+        if (caption_dpi != dpi) {
+            caption_dpi = dpi;
             last_error = 0;
         }
         return ((title_height(dpi) - 1) * 28 + 8) / 17;
@@ -87,7 +94,7 @@ static u64 system_metric(int index, unsigned dpi) {
         return IconHeight;
     case 49:
     case 50:
-        return metric_px(16, dpi);
+        return metric_px(32, dpi) / 2;
     case 54:
         return metric_px(19, dpi);
     case 55:
@@ -102,7 +109,7 @@ static u64 system_metric(int index, unsigned dpi) {
         return WorkHeight + 2 * TotalFrame;
     case 71:
     case 72:
-        return theme_at(dpi).check;
+        return theme_glyph(dpi).check;
     case 76:
     case 77:
         return 0;

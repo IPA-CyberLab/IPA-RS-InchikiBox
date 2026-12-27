@@ -21,6 +21,7 @@ enum {
     SystemMinimize = 0xf020,
     SystemMaximize = 0xf030,
     SystemClose = 0xf060,
+    SystemKeyMenu = 0xf100,
     SystemRestore = 0xf120,
     WmNcCreate = 129,
     WmNcDestroy = 130,
@@ -140,7 +141,9 @@ static int clear_pointer(int notify) {
 static int release_pointer(void) {
     return clear_pointer(1);
 }
+#include "menuapi.h"
 #include "frameinput.h"
+#include "menuevent.h"
 #include "msgwait.h"
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
@@ -210,6 +213,8 @@ static u64 get_message(const u64 *a, int peek) {
             }
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
+                if (menu_input_event(message, key, request.b) || drag_keys(message, key))
+                    continue;
                 int outside = 0;
                 GuestWindow *recipient = target_input(message, request.b, &outside);
                 if (!recipient || !recipient->hwnd)
@@ -334,6 +339,8 @@ static u64 window_api(unsigned id, const u64 *a);
 static void clear_popup(void) {
     capture_window = 0;
     tracking.hwnd = 0;
+    menu_input.hwnd = 0;
+    discard_menu();
     clipboard_window_gone();
     cancel_messages(window.hwnd);
     window.ime_refs = 0;
@@ -367,6 +374,20 @@ static u64 create_window(const u64 *a) {
     u64 handle = window.hwnd;
     CreationFrame frame = creation_frame(a, window.title);
     u64 p = frame.data;
+    window.initial_layout = !(style.style & StylePopup);
+    if (window.initial_layout) {
+        if (!constrain_size(handle, &box)) {
+            reg[arm ? 31 : 4] = frame.top;
+            return 0;
+        }
+        if (box.w != window.outer.w || box.h != window.outer.h) {
+            if (!accepts_outer(slot, box, style) || !commit_box(box, 0, 0)) {
+                clear_popup();
+                reg[arm ? 31 : 4] = frame.top;
+                return error(87);
+            }
+        }
+    }
     if (!call_window(WmNcCreate, 0, p)) {
         if (window.hwnd == handle) {
             window.destroying = 1;
@@ -388,9 +409,9 @@ static u64 create_window(const u64 *a) {
             window_api(ApiDestroyWindow, (u64[]){handle});
     }
     reg[arm ? 31 : 4] = frame.top;
-    if (window.hwnd == handle)
+    if (window.hwnd == handle && !window.initial_layout)
         call_window(WmSize, 0, pair16(window.box.w, window.box.h));
-    if (window.hwnd == handle)
+    if (window.hwnd == handle && !window.initial_layout)
         call_window(WmMove, 0, pair16(window.box.x, window.box.y));
     if (window.hwnd == handle && (a[3] & VisibleStyle))
         request_show(ShowCurrent);
@@ -450,6 +471,21 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(87);
         return LogicalDpi;
     }
+    case ApiGetSystemMenu:
+    case ApiGetMenu:
+    case ApiIsMenu:
+    case ApiGetMenuItemCount:
+    case ApiGetMenuItemID:
+    case ApiGetMenuState:
+    case ApiGetSubMenu:
+    case ApiGetMenuDefaultItem:
+    case ApiSetMenuDefaultItem:
+    case ApiEnableMenuItem:
+    case ApiDeleteMenu:
+    case ApiRemoveMenu:
+    case ApiDrawMenuBar:
+    case ApiGetMenuItemInfoW:
+        return menu_api(id, a);
     case ApiGetSystemMetrics:
         return system_metric((int)a[0], LogicalDpi);
     case ApiGetSystemMetricsForDpi:
@@ -704,12 +740,29 @@ static u64 window_api(unsigned id, const u64 *a) {
         case 0xa0:
         case 0xa2:
         case 0xa4:
+            return 0;
         case 0xa5:
+            if (a[2] == HitSystem || a[2] == HitTitle)
+                return call_window(WmContextMenu, window.hwnd, a[3]);
+            return 0;
+        case WmContextMenu:
+            if (a[2] == window.hwnd && (window.style & SystemMenu))
+                return call_window(WmSystemCommand, SystemMouseMenu, a[3]);
+            return 0;
+        case WmInitMenuPopup:
+        case WmInitMenu:
+        case WmUninitMenuPopup:
+        case WmMenuSelect:
+        case WmEnterMenuLoop:
+        case WmExitMenuLoop:
             return 0;
         case 0xa1:
             return frame_press(a[2], a[3]);
         case WmSystemCommand:
             switch ((u32)a[2] & 0xfff0) {
+            case SystemMouseMenu:
+            case SystemKeyMenu:
+                return open_menu((a[2] & 0xfff0) == SystemKeyMenu, a[3], (a[2] & 15) == HitSystem);
             case SystemMove:
             case SystemSize:
                 return track_command(a[2], a[3]);
@@ -745,8 +798,10 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmExitSizeMove:
         case WmMoving:
         case WmSizing:
-        case WmParentNotice:
+            return 0;
         case WmChanging:
+            return changing_window(a[3]);
+        case WmParentNotice:
         case WmMinMaxInfo:
         case WmCommand:
         case 10: // WM_ENABLE
@@ -777,6 +832,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmErase:
             return 0; // only classes without a background brush are accepted
         case 0x1f:    // WM_CANCELMODE
+            if (menu_input.hwnd)
+                return finish_menu(0, 0);
             if (tracking.hwnd)
                 return finish_tracking(1, 0);
             if (capture_window)
@@ -788,6 +845,8 @@ static u64 window_api(unsigned id, const u64 *a) {
                 return track_pointer(a[1], a[3]);
             return 0;
         case 0x215:
+            if (menu_input.hwnd)
+                return finish_menu(0, 0);
             if (tracking.hwnd)
                 return finish_tracking(1, 0);
             return 0;

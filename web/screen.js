@@ -314,9 +314,11 @@
   canvas.addEventListener('keydown', e => {
     if (e.metaKey || e.isComposing) return;
     if (e.altKey) {
-      if (session?.floating && !e.ctrlKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+      if (!session?.floating || e.ctrlKey || e.shiftKey) return;
+      const action = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? 2 : e.key === ' ' ? 6 : 0;
+      if (action) {
         e.preventDefault();
-        if (!e.repeat) requestWindowAction(e.key === 'PageDown' ? 1 : 2);
+        if (!e.repeat) requestWindowAction(action);
       }
       return;
     }

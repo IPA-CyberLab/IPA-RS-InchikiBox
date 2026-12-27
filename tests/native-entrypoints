@@ -260,7 +260,7 @@ for name in wrbase wrinactive wractive wrdeactivate wrmin wrminactive wricon wro
 done
 # These initial non-client observations check cross-ISA agreement.
 # Compare with the native Windows records separately before freezing them.
-for name in ncbase ncover ncresizable ncfixed nctitle ncborder ncbox nccontrol ncvisible ncpopup ncbar ncthick nccaption ncpopmenu ncpopthick ncdialog ncnormaltool ncedged ncraised ncsheet ncstat ncsmalltitle ncmax ncicon ncstart nchitmain nchitmax ncmsgmain1 ncmsgmain2 ncmsgmain3 nchittitle ncmsgtitle1 ncmsgtitle2 ncmsgtitle3 nchitfixed ncmsgfixed1 ncmsgfixed2 ncmsgfixed3 nchitraw ncmsgraw1 ncmsgraw2 ncmsgraw3 nchittool ncmsgtool1 ncmsgtool2 ncmsgtool3 ncmovemain nctinymain ncmovetitle nctinytitle ncmovepop nctinypop; do
+for name in nxbase nxover1 nxover2 nxover3 nxover4 nxlimitover0 nxlimitover1 nxlimitover2 nxlimitover3 nxlimitover4 nxlimitover7 nxlimitover9 nxmax0 nxmax1 nxmax2 nxmax3 nxmax4 nxfixed0 nxfixed1 nxfixed2 nxfixed3 nxfixed4 nxlimitfixed0 nxlimitfixed3 nxlimitfixed4 nxtool0 nxtool1 nxtool2 nxtool3 nxtool4 nxlimittool0 nxlimittool3 nxlimittool4 nxpanel0 nxpanel2 nxlimitpanel0 nxlimitpanel3 nxlimitpanel4 nxborder0 nxborder2 nxedge0 nxedge2 nxlimitedge0 nxmini0 nxmini1 nxlimitmini0 nxmaxi0 nxmaxi1 nxthick0 nxthick2 nxlimitthick0 nxnocap0 nxnocap1; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"
@@ -276,6 +276,15 @@ for name in dzbase dzmetricplain dzmetric0 dzmetric48 dzmetric72 dzmetric96 dzme
 done
 for name in wybase wyzero wyzoom wycycle wyrepeat wykeep wyfrommin wyfrommax wylow wyactive wyhidden wyskip wyclose wycancel; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720 --no-foreground
+done
+for name in ncbase ncover ncresizable ncfixed nctitle ncborder ncbox nccontrol ncvisible ncpopup ncbar ncthick nccaption ncpopmenu ncpopthick ncdialog ncnormaltool ncedged ncraised ncsheet ncstat ncsmalltitle ncmax ncicon ncstart nchitmain nchitmax ncmsgmain1 ncmsgmain2 ncmsgmain3 nchittitle ncmsgtitle1 ncmsgtitle2 ncmsgtitle3 nchitfixed ncmsgfixed1 ncmsgfixed2 ncmsgfixed3 nchitraw ncmsgraw1 ncmsgraw2 ncmsgraw3 nchittool ncmsgtool1 ncmsgtool2 ncmsgtool3 ncmovemain nctinymain ncmovetitle nctinytitle ncmovepop nctinypop; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in dmbase dmstep58 dmstep68 dmstep78 dmstep88 dmstep98 dmstep108 dmstep118 dmstep128 dmstep138 dmstep148 dmstep158 dmstep168 dmstep178 dmstep188 dmstep198 dmstep208 dmstep218 dmstep228 dmstep238 dmstep248 dmstep258 dmstep268 dmstep278 dmstep288 dmstep298 dmstep308 dmstep318 dmstep328 dmstep338 dmstep348 dmstep358 dmstep368 dmstep378 dmfirst0 dmfirst4 dmfirst28 dmfirst30 dmfirst31 dmfirst71 dmedge96 dmedge110 dmedge144; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in sybase sycaption syfixed sypopup sytool symenu symini symaxi syinitbase syinitfixed syinittool syinitmenu syinitmini syinitmaxi syshow00 syshow01 syshow30 syshow31 syshow70 syshow71 sylife0 sylife1 sychangeclose sydelclose syremoveclose sychangemove sydelmove sychangemin sydelmin sychangepos sydelpos sychangesep sydelsep syremovesep sychangeout sydelout sydefclose sydefmove sydefnone sydefpos sydefsep sydefout syinfo080 syinfo072 syinfo076 syinfo180 syinfo172 syinfo176; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96

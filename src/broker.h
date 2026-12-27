@@ -378,6 +378,7 @@ static void handle_request(unsigned i) {
     // composite, even if the application never presents new pixels.
     if (workspace &&
         (m->op == MovePopup || m->op == Present || m->op == PromotePopup || m->op == RetireWindow ||
+         m->op == SetWindowMenu ||
          ((m->op == RenameWindow || m->op == PublishFocus) && has_caption(popup_styles[i].style))))
         cost += 256;
     // The receive buffer size is not a payload. Debit the offsets and
