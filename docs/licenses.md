@@ -258,3 +258,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### ディレクトリ変更通知の試験
 
 2026-12-27。[テスト用の宣言](../tests/fdadd/api.h) と 29 組の試験ソースは自作 MIT。[ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw) と [通知レイアウト](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information) は仕様を参照。既存の Ubuntu LLVM 18.1.3 で各ソースと ISA につき 1 回生成し、58 本とも自作の KERNEL32 宣言内で両 ISA のインポートが一致。CRT、SDK 由来の実装、第三者のコードや配布物の追加なし。ソースと併せて試験配布に含める。
+
+### 終了要求とフォルダー操作の追加比較
+
+2026-12-27。自作 MIT の [退出要求と既読状態](../tests/mzquitonly) 22 組、[通知の残り方](../tests/febatch) と [同期要求](../tests/fesync) を含む 21 組。Ubuntu LLVM 18.1.3 で 86 PE を各 1 回生成し、同組の両 ISA のインポート一致と自作宣言への限定を照合した。KERNEL32 と USER32 だけを参照する CRT なしの試験配布。追加依存なし。
