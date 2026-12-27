@@ -200,7 +200,7 @@ static u64 class_info(const u64 *args, int extended, unsigned ansi) {
         return error(args[1] && args[1] < 65536 && !class_by_atom(args[1]) ? 6 : 1411);
     if (!args[2])
         return error(87);
-    u64 proc = visible_procedure(c->proc, c->ansi, ansi);
+    u64 proc = visible_procedure(c->proc, c->ansi, ansi, ClassDescription);
     if (!proc)
         return 0;
     u32 n = extended ? 80 : 72;
@@ -252,15 +252,21 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a, unsigned an
     case -24:
         if (!wide)
             return error(1413);
-        value = visible_procedure(c->proc, c->ansi, ansi);
-        if (write && value) {
+        if (!write)
+            return visible_procedure(c->proc, c->ansi, ansi, ClassQuery);
+        {
             WindowProcedure next;
             if (!resolve_procedure(a[2], ansi, &next))
                 return 0;
             if (control_procedure(next.address))
                 return error(50);
+            value = visible_procedure(c->proc, c->ansi, ansi, ClassUpdate);
+            if (!value)
+                return 0;
             c->proc = next.address;
-            c->ansi = next.ansi;
+            // SetClassLongPtr selects the encoding of the new class
+            // entry. Existing windows keep their own procedure.
+            c->ansi = ansi;
         }
         break;
     case -18:

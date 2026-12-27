@@ -1392,3 +1392,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - [前回の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124/job/161275505876) の Windows 11 ARM64 英語環境を基準に、元の 134 件に `rwswap` を追加した。各 PE の SHA-256 と [135 件の全記録](../tests/long-names.tsv) を照合済み。手元の x86-64 では修正後、両 ISA の全件で 96 語が一致した。6 行で通信回数の上限に達する試験は両 ISA で診断と終了 255 を確認。通常の測定は 3 行ずつに分けた。
 - [Server の 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124/job/161275506139) では 4 件、[2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52157475496/job/161282392126) では別の 1 件が上の 135 件と異なった。いずれも閉じる前の余分な確保量だけで、長さと位置、開き直した後の確保量は一致した。
 - [ことづて](remote.md#片方のことづてで-cp932-を使う) は同一セッション内の自作アプリ 2 本で実測した。手元の x86-64 で CP932 と Unicode の組み合わせを左右入れ替え、両方 CP932 の場合を含め、各々を PE の順序を変えて計 6 通り実行した。送受信、履歴、操作の取り消しなど各 19 画面のハッシュが一致。実ブラウザー、物理ホスト、日本語版 Windows 11、顧客間の隔離はこの合格に含めていない。
+
+### 25a54fdb と切断時の回帰試験
+
+- [実行 52159976618](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52159976618) の Linux ARM64 VM は全試験に合格した。x64 VM も最初の 2 セルは各 88 件が一致したが、Pod 定義を手元で再現する試験の中で注文票の片方が再起動時の同期点 R に着かず失敗。これは Kubernetes クラスター上の成績に含めない。
+- [最小試験](../tests/seatinput.c) は修正前に終了 32、修正後に終了 0。手元の x86-64 で `tests/form-tenants` を 3 回実行し、二つのセッションが 4 ファイルを保存して逆順に起動し、相互の資格情報を拒否した。`tests/reconnect`、`tests/tunnel` も通過した。元の停止と同じ切断順だったかは CI ログからは特定できない。
+- [補助 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52159976618/job/161290411637) と [補助 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52159976618/job/161290412046) は開いている間の割り当て量が異なり失敗。別々に SHA-256 と 96 語を検証した 100 組はクラス更新 28、メッセージキュー 24、ファイルの拡張 48。修正後のクラス更新 28 組は手元の両 ISA と両 Windows で一致。キューは 20 組で一致し、4 組は終了通知の時刻の一致判定だけが異なった。
+- `tools/host && tests/long-names` は 135 件と 48 件 × 2 設定の 231 件を各 ISA で照合し、通信量上限の対照試験も合格。実ブラウザーの前段の `tools/unit && tests/browser-bridge` は 12 応答と Host の拒否、19 画面を再接続を含めて検査した。

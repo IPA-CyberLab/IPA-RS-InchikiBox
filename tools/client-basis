@@ -1,0 +1,26 @@
+#!/bin/bash
+# Inventory an optional, independently installed comparison browser.
+# This step neither installs nor invokes a browser or a driver.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+pkg=/usr/lib/firefox
+if [[ ! -r $pkg/application.ini || ! -r /usr/share/doc/firefox/copyright ]]; then
+    echo 'Firefox comparison client not present'
+    exit 0
+fi
+printf 'Client inventory only, runner %s %s\n' "${ImageOS:-local}" "${ImageVersion:-unknown}"
+dpkg-query -W -f='${Package} ${Version} ${Architecture} ${source:Package} ${source:Version}\n' firefox
+grep -E '^(Version|BuildID|SourceRepository|SourceStamp)=' "$pkg/application.ini"
+if [[ -r /etc/apt/apt-sources.txt ]]; then
+    grep -i mozillateam /etc/apt/apt-sources.txt || true
+fi
+for file in "$pkg"/{firefox,firefox-bin,libxul.so} /usr/share/doc/firefox/copyright; do
+    if [[ -f $file ]]; then sha256sum "$file"; fi
+done
+# Only inspect ELF metadata. Don't run an unreviewed binary to list its DSOs.
+for file in "$pkg"/{firefox,firefox-bin,libxul.so}; do
+    if [[ -f $file && $(od -An -tx1 -N4 "$file" | tr -d ' ') == 7f454c46 ]]; then
+        llvm-readelf --dynamic "$file" | awk '/NEEDED/{print $NF}'
+    fi
+done | sort -u

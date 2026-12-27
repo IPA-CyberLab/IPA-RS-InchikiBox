@@ -108,6 +108,7 @@ for suite in "$@"; do
         rkjzeroa|rkjzerob|rkjtinya|rkjtinyb|rkjbasea|rkjbaseb|rkjneara|rkjnearb|rkjstarta|rkjstartb|rkjleada|rkjleadb|rkjhigha|rkjhighb|rkjedgea|rkjedgeb|rkjplusa|rkjplusb|rkjoutera|rkjouterb|rkjpasta|rkjpastb|rkjfara|rkjfarb|rkdzeroa|rkdzerob|rkdtinya|rkdtinyb|rkdbasea|rkdbaseb|rkdneara|rkdnearb|rkdstarta|rkdstartb|rkdleada|rkdleadb|rkdhigha|rkdhighb|rkdedgea|rkdedgeb|rkdplusa|rkdplusb|rkdoutera|rkdouterb|rkdpasta|rkdpastb|rkdfara|rkdfarb) defs=rvbase; dlls=(kernel32 ntdll) ;;
         rjjzero) defs=rvbase; dlls=(kernel32 ntdll) ;;
         cqjp) defs=cqbase; dlls=(kernel32 user32) ;;
+        qtbase|qtasynthpeek|qtapostget|qtapostpeek|qtwsynthget|qtwsynthpeek|qtwpostget|qtwpostpeek) defs=qtbase; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

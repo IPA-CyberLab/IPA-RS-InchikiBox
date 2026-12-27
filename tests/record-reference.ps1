@@ -2,9 +2,11 @@
 # Keep fixture and scratch directories separate. A probe starting a child
 # must stage it and block both firewall paths in its own reference script.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
-      [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard, [switch]$DisposableRegistry)
+      [Parameter(Mandatory)][string]$Locale, [switch]$DisposableClipboard, [switch]$DisposableRegistry,
+      [switch]$Auxiliary)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/workspace.ps1"
+. "$PSScriptRoot/growth.ps1"
 $inchikiPriorTemp = Enter-InchikiWorkspace
 try {
 $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
@@ -102,7 +104,8 @@ $csProbes = @('cswindowaa','cswindowaw','cswindowwa','cswindowww','csshortaa','c
 $cqProbes = @('cqbase','cqaqwaa','cqaqawa','cqaqwwa','cqaqaaw','cqaqwaw','cqaqaww','cqaqwww','cqataaa','cqatwaa','cqatawa','cqatwwa','cqwqaaa','cqwqwaa','cqwqawa','cqwqwwa','cqwqaaw','cqwqwaw','cqwqaww','cqwqwww','cqwtaaa','cqwtwaa','cqwtawa','cqwtwwa')
 $ctProbes = @('ctabase','ctaagetter','ctawsetter','ctawgetter','ctwasetter','ctwagetter','ctwwsetter','ctwwgetter')
 $rkProbes = @('rkjzeroa','rkjzerob','rkjtinya','rkjtinyb','rkjbasea','rkjbaseb','rkjneara','rkjnearb','rkjstarta','rkjstartb','rkjleada','rkjleadb','rkjhigha','rkjhighb','rkjedgea','rkjedgeb','rkjplusa','rkjplusb','rkjoutera','rkjouterb','rkjpasta','rkjpastb','rkjfara','rkjfarb','rkdzeroa','rkdzerob','rkdtinya','rkdtinyb','rkdbasea','rkdbaseb','rkdneara','rkdnearb','rkdstarta','rkdstartb','rkdleada','rkdleadb','rkdhigha','rkdhighb','rkdedgea','rkdedgeb','rkdplusa','rkdplusb','rkdoutera','rkdouterb','rkdpasta','rkdpastb','rkdfara','rkdfarb')
-$wordProbes = @('volnames','cqjp') + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$qtProbes = @('qtbase','qtasynthpeek','qtapostget','qtapostpeek','qtwsynthget','qtwsynthpeek','qtwpostget','qtwpostpeek')
+$wordProbes = @('volnames','cqjp') + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -256,10 +259,15 @@ function Invoke-RecordProbe {
                     Write-Host "$Guest long names only = $($storage.LongOnly)"
                     continue
                 }
-                if ($Opt -in $csProbes) { continue }
-                if ($Opt -in $cqProbes) { continue }
-                if ($Opt -in $ctProbes) { continue }
-                if ($Opt -in $rkProbes) { continue }
+                if ($Opt -in $qtProbes) {
+                    $words = $report.Split(' ')
+                    if ($words[95] -ne '27' -or $words[26] -ne '1') { throw "$Opt count or removal" }
+                    foreach ($at in 2,10,18) {
+                        if ($words[$at] -ne '18' -or $words[$at+1] -ne '43' -or
+                            $words[$at+2] -ne '1') { throw "$Opt WM_QUIT at $at" }
+                    }
+                    continue
+                }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -300,20 +308,36 @@ function Invoke-RecordProbe {
                     [BitConverter]::ToUInt32($raw,108) -eq 0x12345678) {
                     $basis = 'preserved'
                 }
-                if ($storage.LongOnly -and $longTraces.ContainsKey($Opt)) {
+                if (!$storage.LongOnly -and $clusterAliases.ContainsKey($Opt)) {
+                    $basis = 'cluster-aliases'
+                    $expectedRecord = $clusterAliases[$Opt]
+                } elseif ($storage.LongOnly -and $longTraces.ContainsKey($Opt)) {
                     $basis = 'long-names'
                     $expectedRecord = $longTraces[$Opt]
                 } else {
                     $expectedRecord = Get-Content "$Folder/$basis.txt"
                 }
-                # Some Server volumes returned smaller allocations before
-                # the final close. Match only complete, recorded variants.
-                if ($storage.LongOnly -and $serverSystem -and $serverGrowth.ContainsKey($Opt) -and
-                    $report -ceq $serverGrowth[$Opt]) {
-                    Write-Host "$Guest $Opt matches alternate Server allocation trace"
-                    continue
-                }
                 if ($report -cne $expectedRecord) {
+                    # A synthesized WM_QUIT can span a timer tick after
+                    # the last ordinary message. Preserve the raw record
+                    # and allow only that one boolean in auxiliary runs.
+                    if ($Auxiliary -and $Opt -in $cqProbes) {
+                        $elapsed = $expectedRecord.Split(' ')
+                        if ($elapsed[53] -ne '18' -or $elapsed[58] -ne '1' -or
+                            $elapsed[95] -ne '59') { throw 'Invalid WM_QUIT control' }
+                        $elapsed[58] = '0'
+                        if ($report -ceq ($elapsed -join ' ')) {
+                            Write-Warning "$Guest $Opt WM_QUIT time differed from GetMessageTime"
+                            continue
+                        }
+                    }
+                    if ($Auxiliary -and $volume.DriveFormat -eq 'NTFS' -and
+                        ($Opt -in $ruProbes -or $Opt -in $rwProbes -or $Opt -in $rkProbes) -and
+                        (Test-InchikiGrowth $Opt $expectedRecord $report)) {
+                        Write-Warning "$Guest $Opt allocation differed before last close ($basis)"
+                        $variableGrowth.Add($Opt)
+                        continue
+                    }
                     Write-Warning "$Guest $Opt result mismatch ($basis)"
                     $recordFailures.Add($Opt)
                 }
@@ -346,16 +370,20 @@ foreach ($entry in Get-Content "$PSScriptRoot/long-names.tsv") {
 if ($longTraces.Count -ne 135 -or $wordProbes[0] -ne 'volnames') {
     throw 'Missing volume traces or detection probe'
 }
-$serverGrowth = @{}
-foreach ($entry in Get-Content "$PSScriptRoot/growth-server.tsv") {
+$clusterAliases = @{}
+foreach ($entry in Get-Content "$PSScriptRoot/cluster-volumes.tsv") {
     $item = $entry.Split([char]9)
-    if ($item.Count -ne 2 -or $item[0] -notin $rwProbes -or !$longTraces.ContainsKey($item[0]) -or
-        $serverGrowth.ContainsKey($item[0]) -or $item[1] -cnotmatch '^\d+( \d+){95}$') {
-        throw 'Invalid Server allocation trace'
+    if ($item.Count -ne 3 -or $item[0] -notin $rkProbes -or $longTraces.ContainsKey($item[0]) -or
+        $item[1] -cnotmatch '^[0-9]+( [0-9]+){95}$' -or
+        ($item[2] -ne '=' -and $item[2] -cnotmatch '^[0-9]+( [0-9]+){95}$')) {
+        throw 'Invalid cluster trace'
     }
-    $serverGrowth[$item[0]] = $item[1]
+    $longTraces[$item[0]] = $item[1]
+    $clusterAliases[$item[0]] = if ($item[2] -eq '=') { $item[1] } else { $item[2] }
 }
-if ($serverGrowth.Count -ne 5) { throw 'Missing Server allocation traces' }
+if ($clusterAliases.Count -ne 48 -or $rkProbes.Count -ne 48) { throw 'Missing cluster traces' }
+Confirm-InchikiGrowthSamples $longTraces
+$variableGrowth = [Collections.Generic.List[string]]::new()
 $stage = [IO.Directory]::CreateTempSubdirectory('inchiki-record-')
 $path = Join-Path $stage.FullName 'record.exe'
 $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($stage.FullName))
@@ -403,6 +431,9 @@ try {
         if ($opt -eq $bxProbes[-1] -and $boxFailures.Count) {
             throw ("Dialog observation failed for " + ($boxFailures -join ', '))
         }
+    }
+    if ($variableGrowth.Count) {
+        Write-Host ("Auxiliary allocation differences: " + ($variableGrowth -join ', '))
     }
     if ($recordFailures.Count) {
         throw ("Windows record mismatch in " + ($recordFailures -join ', '))

@@ -1,48 +1,55 @@
 #!/bin/bash
 # Reuse the same fixtures on a transient volume without DOS aliases.
-# Linux must match all 96 words from the auxiliary Windows 11 volume.
+# Linux must still match the complete deterministic trace for each policy.
 set -euo pipefail
 export LC_ALL=C
 source tools/workspace-env
 tools/preflight build/inchiki
-declare -A server=() seen=()
-while IFS=$'\t' read -r suite fields; do
-    [[ $suite =~ ^rw[a-z]+$ && ! -v server[$suite] ]]
-    server[$suite]=$fields
-done <tests/growth-server.tsv
-[[ ${#server[@]} == 5 ]]
-while IFS=$'\t' read -r suite expected; do
-    [[ $suite =~ ^[a-z][a-z0-9]+$ && ! -v seen[$suite] ]]
-    seen[$suite]=1
+declare -A seen=()
+check_record() {
+    local suite=$1 expected=$2 policy=$3 guest result actual
+    local -a words flags=()
     read -r -a words <<<"$expected"
     [[ ${#words[@]} == 96 ]]
-    if [[ -v server[$suite] ]]; then
-        read -r -a other <<<"${server[$suite]}"
-        [[ ${#other[@]} == 96 && ${server[$suite]} != "$expected" ]]
-        # Only allocation fields for 12 writes (writer and peer) and
-        # the surviving handle can vary. Reopen must match exactly.
-        for i in "${!words[@]}"; do
-            if [[ ${words[i]} == "${other[i]}" ]]; then continue; fi
-            (( i <= 72 && (i % 6 == 0 || i % 6 == 2) ))
-            for size in "${words[i]}" "${other[i]}"; do
-                (( size >= words[i+1] && size % 4096 == 0 ))
-            done
-        done
-        unset 'server[$suite]'
-    fi
+    if [[ $policy == long ]]; then flags=(--long-names-only); fi
     (cd "tests/$suite" && sha256sum --quiet -c SHA256SUMS)
     for guest in x86_64 aarch64; do
-        result=build/$suite-$guest-long.bin
-        timeout 6 build/inchiki --long-names-only "tests/$suite/$guest.exe" >"$result"
+        result=build/$suite-$guest-$policy.bin
+        timeout 6 build/inchiki "${flags[@]}" "tests/$suite/$guest.exe" >"$result"
         [[ $(stat -c%s "$result") == 384 ]]
         actual=$(od -An -v -tu4 "$result" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         if [[ $actual != "$expected" ]]; then
-            echo "$guest $suite long-names-only record=[$actual]" >&2
+            echo "$guest $suite $policy record=[$actual]" >&2
             exit 1
         fi
     done
+}
+while IFS=$'\t' read -r suite expected; do
+    [[ $suite =~ ^[a-z][a-z0-9]+$ && ! -v seen[$suite] ]]
+    seen[$suite]=$expected
+    check_record "$suite" "$expected" long
 done <tests/long-names.tsv
-[[ ${#seen[@]} == 135 && ${#server[@]} == 0 ]]
+[[ ${#seen[@]} == 135 ]]
+while IFS=$'\t' read -r suite long aliases; do
+    [[ $suite =~ ^rk[jd][a-z]+[ab]$ && ! -v seen[$suite] ]]
+    if [[ $aliases == = ]]; then aliases=$long; fi
+    seen[$suite]=$long
+    check_record "$suite" "$long" long
+    check_record "$suite" "$aliases" aliases
+done <tests/cluster-volumes.tsv
+[[ ${#seen[@]} == 183 ]]
+# Retain the Windows observations and verify their identities. Windows
+# separately tests each full trace plus one-field corruptions in growth.ps1.
+samples=0
+while IFS=$'\t' read -r job isa suite digest record; do
+    [[ $job =~ ^[0-9]+$ && $isa =~ ^(x86_64|aarch64)$ && $suite =~ ^r[kuw][a-z]+$ ]]
+    grep -Fxq "$digest  $isa.exe" "tests/$suite/SHA256SUMS"
+    reference=${seen[$suite]:-}
+    if [[ -z $reference ]]; then reference=$(<"tests/$suite/observed.txt"); fi
+    [[ $record != "$reference" && $record =~ ^[0-9]+(\ [0-9]+){95}$ ]]
+    ((samples+=1))
+done <tests/growth-samples.tsv
+((samples == 27))
 # The original six-row probe overran its IPC budget. The rk fixtures
 # split it into two. Keep the original as a negative quota control.
 (cd tests/rjjzero && sha256sum --quiet -c SHA256SUMS)
@@ -54,4 +61,4 @@ for guest in x86_64 aarch64; do
     [[ $rc == 255 && ! -s $result.out ]]
     grep -Fxq 'inchiki: IPC request budget exhausted for operation 0x0000000000000035' "$result.err"
 done
-echo '135 name and allocation records and quota control checked on both guest ISAs'
+echo '135 volume records, 48 cluster boundaries on both policies and quota control passed on both guest ISAs'

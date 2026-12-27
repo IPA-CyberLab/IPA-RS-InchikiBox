@@ -393,3 +393,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 - [メッセージキュー](../tests/cqbase) 24 組、[CP932](../tests/cqjp) 1 組、[保存した窓関数の同一性](../tests/ctabase) 8 組。KERNEL32、USER32 の合計は各群で 28、17、24 種。
 - [割り当ての境界](../tests/rjjzero/api.h) 48 組と上限試験 1 組。既存のビルド規則と同じ DEF からリンクし、実際のインポートは KERNEL32 の 9 種。
 - [ことづて CP932 版](../tests/post932) は既存の自作アプリを共用。KERNEL32、USER32、GDI32、IMM32 の x64 版 52 種、ARM64 版 51 種。最初に窓を前面へ出す x64 版だけが SetForegroundWindow を参照する。フォントは既存の IB16 と表示条件を継続使用する。
+
+### キュー時刻と試験用のローカル転送
+
+2026-12-27。[終了通知の 8 組](../tests/qtbase/api.h) は自作の C、既存の自作 DEF に Sleep を加えた試験用 PE。既確認の LLVM 18 で生成し、両 ISA とも KERNEL32、USER32 合計 20 種の範囲でインポートを確認。静的な [転送試験用 ELF](../tests/browser-link.c)、[切断試験](../tests/seatinput.c)、[比較処理](../tests/growth.ps1) は自作 MIT。転送器は検査用ワークステーション専用であり OCI、ブラウザーへの配信物、ランタイムには含めない。
+
+[比較先の確認](../tools/client-basis) は既設のパッケージ情報と原文のハッシュを読む。ブラウザーやドライバーの導入、実行、配布を行わない。GitHub の [Ubuntu 24.04 イメージ](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md) は Firefox 161.0 を記載し、[構築元](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/scripts/build/install-firefox.sh) は Mozilla Team の PPA を示す。[Firefox の権利説明](https://www.mozilla.org/en-US/about/legal/terms/firefox/) と [MPL 2.0 原文](https://www.mozilla.org/en-US/MPL/2.0/) を確認済み。環境ごとの実際の版と由来は別に照合する。

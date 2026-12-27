@@ -3,6 +3,7 @@
 #include "seat_io.h"
 #include "harden.h"
 #include "input.h"
+#include "seatinput.h"
 #include "utf8.h"
 #include "rows.h"
 #include "restore.h"
@@ -153,10 +154,10 @@ static _Noreturn void relay(int listener, char **args) {
     u64 mask = 1u << (13 - 1);
     if (sys(BlockSignals, 0, (long)&mask, 0, sizeof mask, 0))
         die("signal mask");
-    u8 key[4], outgoing[4];
+    ViewerInput state = {0};
+    u8 outgoing[4];
     unsigned queued = 0;
-    unsigned held = 0, last_slot = 0;
-    unsigned fill = 0, offset = FrameSize, partial = 0, dirty = 0, have = 0;
+    unsigned fill = 0, offset = FrameSize, dirty = 0, have = 0;
     unsigned expected = header;
     u32 serial = 1;
     if (wide_screen)
@@ -206,52 +207,14 @@ static _Noreturn void relay(int listener, char **args) {
                 expected = header;
             }
         }
-        int detach = 0;
-        if (p[2].ready & Input) {
-            unsigned need = partial ? input_size(key[0]) : 2;
-            long n = io(Read, client, key + partial, need - partial);
-            if (n <= 0)
-                detach = n != -11;
-            else if ((partial += n) == input_size(key[0])) {
-                if (!valid_layout_record(key, workspace))
-                    detach = 1;
-                else {
-                    memcpy(outgoing, key, partial);
-                    queued = partial;
-                }
-                if (!detach && partial == 4 && key[0] < TextRecord) {
-                    if (!held)
-                        last_slot = key[0];
-                    if (pointer_action(key) == LeftDown)
-                        held |= 1;
-                    if (pointer_action(key) == LeftUp)
-                        held &= ~1u;
-                    if (pointer_action(key) == RightDown)
-                        held |= 2;
-                    if (pointer_action(key) == RightUp)
-                        held &= ~2u;
-                    if (pointer_action(key) == CancelPointer)
-                        held = 0;
-                }
-                partial = 0;
-            }
-        } else if (p[2].ready & ~Output)
-            detach = 1;
-        // Deliver complete key records buffered before a disconnect first.
-        if (!detach && !(p[2].ready & Input) && (p[2].ready & Output)) {
-            long n = io(SendTo, client, sending + offset, FrameSize - offset);
-            if (n > 0)
-                offset += n;
-            else
-                detach = n != -11;
-        }
+        int detach = p[2].ready && detach_viewer(client, p[2].ready, sending, &offset, workspace,
+                                                 &state, outgoing, &queued);
         if (detach) {
-            if (held) {
-                outgoing[0] = last_slot;
+            if (state.held) {
+                outgoing[0] = state.last_slot;
                 outgoing[1] = CancelPointer;
                 outgoing[2] = outgoing[3] = 0;
                 queued = 4;
-                held = 0;
             } else if (workspace) {
                 // The guest may still be tracking a menu after button-up.
                 outgoing[0] = SwitchRecord;
@@ -261,7 +224,7 @@ static _Noreturn void relay(int listener, char **args) {
             }
             call(Close, client, 0, 0);
             client = -1;
-            partial = 0;
+            state = (ViewerInput){0};
             offset = FrameSize;
         }
         if (p[3].ready) {

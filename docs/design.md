@@ -1288,7 +1288,7 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [別名試験](../tests/volnames/client.c) は試験ディレクトリで新たに作った 3 ファイルを、FindFirstFileW と FindFirstFileExW の標準・基本情報で調べ、名前、別名の有無、初期値の残存を記録する。確認したいのは新規ファイルに実際に付いた別名で、レジストリ値やドライブ文字から推定しない。
 - 仮想ボリュームの `--long-names-only` は、短い名前のための領域を使わない場合の小さいファイルの割り当てと、変更通知の名前フラグを選択する。試験用の揮発ボリュームに適用する。保存形式にこの設定がないため `--state` との組み合わせは明示的に拒否する。従来モードも別名を置く場合のサイズの推定までで、実際の DOS 名の生成と衝突解決は今後の課題。
 - [比較スクリプト](../tests/record-reference.ps1) は初回に別名の有無を観測して、対象 135 件を同一の条件で検査する。Linux は新旧両方の条件を実行する。比較先の差を 1 欄ずつ許容せず 96 語単位で照合する。別名の有無が連続書き込みの先読み確保の違いまで説明するかは未確定。
-- 書き込みで常駐データが初めて 1 クラスターを超えた場合、既存データの移動に使った先頭 1 クラスターからの拡張として記録する。空のファイルへの書き込みと、既に確保済みの範囲内の更新は別に扱う。クラスターを余分に確保する量はこの試験環境での推定であり、NTFS の保証ではない。補助の Windows Server で別の値を観測した 5 件は、最後に閉じる前の割り当て欄だけが変化していることを検査した上で [全記録](../tests/growth-server.tsv) を比較する。Windows 11 と Linux にこの判定は適用しない。
+- 書き込みで常駐データが初めて 1 クラスターを超えた場合、既存データの移動に使った先頭 1 クラスターからの拡張として記録する。空のファイルへの書き込みと、既に確保済みの範囲内の更新は別に扱う。クラスターを余分に確保する量はこの試験環境での推定であり、NTFS の保証ではない。補助 Windows 11、Server の両方で確保量の変動を確認した。下記のモデルで差分の性質を区別する。
 
 ### ANSI のメッセージキューと 2 バイトの文字
 
@@ -1297,3 +1297,15 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [WM_CHAR](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-char) と [文字の自動変換](https://learn.microsoft.com/en-us/windows/win32/intl/automatic-message-translation) を基に、内部の文字を UTF-16 にそろえた。A 版が先頭バイトを取り出した時だけ残りを同じ項目に保持する。照会だけなら次の入力に進まない。途中で W 版に切り替えた場合は未対応としてエラー 1113 を返し、残りを捨てない。
 - 入力の途中状態はスレッドと呼び出し経路ごとに保持する。送り先、関数、メッセージが変わった時は混ぜない。これらの境界条件は [単体試験](../tests/classunit.c) と [CP932 の PE](../tests/cqjp) で検査する。日本語版 Windows で 2 バイトの途中状態をまだ比較していない。UTF-8 の ANSI コードページも対象外。
 - [WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) は同期呼び出しでセッション内に限り仲介する。受信側にゲストのアドレスを直接渡さず内容をコピーする。自作の「ことづて」は本文の符号化を明示し、ANSI の送り手でも封筒内部の UTF-16 を変換しない。
+
+### 切断時の入力とクラスの置き換え
+
+- [端末が切断する瞬間の再現](../tests/seatinput.c) は、送信可能を確認した後、相手が完全な入力 2 件と未完の 1 件を送って閉じ、こちらが最初の表示を送ろうとする順序を固定する。送信が失敗しても、別方向に入力が残る。[中継](../src/seatinput.h) は検証できた入力を 1 件ずつ渡してから、未完の入力を破棄して捕捉を取り消す。ポーリングを繰り返して時刻の偶然の一致を待つ必要はない。
+- 2026-12-27 に Windows 11 26H2 向け [GetClassLongPtrW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclasslongptrw)、[GetClassInfoW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclassinfow)、[SetClassLongPtrA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclasslongptra)、[SetClassLongPtrW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclasslongptrw)、[CallWindowProcW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-callwindowprocw) を確認。異なる文字表現を跨ぐ関数の識別値は、取得した API により同一性の結果が異なる。[実測用 PE](../tests/ctabase/api.h) は生のアドレスを記録せず、一致関係と呼び出し結果を比較する。置き換えたクラスには設定側の文字表現を用い、既存窓の関数は維持する。識別値の数値自体を Windows の契約には含めない。
+- [GetMessageTime](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagetime)、[MSG](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-msg)、[PostQuitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postquitmessage) と [WM_QUIT](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-quit) を確認。[8 組の試験](../tests/qtbase/api.h) は直前の通常メッセージ、終了要求、照会、取り出しの間に Sleep を挟む。時刻そのものは固定せず、どの時刻同士が等しいかを記録する。補助機では従来の 24 組のうち終了時刻の一致を表す 1 ビットだけに時間差の記録を分ける。対象の日本語環境は完全な記録を照合する。
+
+### 開いている間の確保量の変動
+
+[全記録](../tests/growth-samples.tsv) は Windows 補助機のジョブ番号、機種、試験名、SHA-256 と 96 語。Linux は [従来 135 件](../tests/long-names.tsv) と [追加 48 件](../tests/cluster-volumes.tsv) を決まった値と比較する。追加分の後者の欄は別名ありの設定で、等号は同じ値を表す。追加分は両 Linux ゲスト ISA の一致を確認したローカル期待値で、Windows と比較したのは別名のない環境だけ。
+
+[補助比較の実装](../tests/growth.ps1) は、書き込みのたびにそれまでの確保量から予測した値か、必要数までの確保かを一連の記録として検査する。確保範囲内の書き込みで変動を許さない。別ハンドルでの同時観測、フラッシュ後、最後に開き直した時点も検査する。試験で当てはまった拡張単位は最大 16 クラスターであり、NTFS の仕様値とみなさない。観測された変動の分類は `-SmokeOnly` で対象と一致しない補助 NTFS のみに適用し、差を警告して記録する。日本語版 Windows 11 26H2 での一致と、空き容量に応じた余分な領域の割り当て方針は未検証。

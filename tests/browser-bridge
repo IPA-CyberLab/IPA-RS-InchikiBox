@@ -1,0 +1,80 @@
+#!/bin/bash
+# Isolated test workstation only. Forward a disposable session with the
+# same two PEs as the Unix socket tests. Never forward a real session.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+source tools/workspace-env
+tools/preflight build/browser-link build/seat build/inchiki build/web-test
+for suite in post932 postcard; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
+(cd fonts && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    wait || true
+    rm -rf -- "$dir"
+}
+trap cleanup EXIT
+mkfifo "$dir/in" "$dir/port" "$dir/auth" "$dir/done" "$dir/ready"
+build/seat --workspace --interactive --notify serve "$dir" build/inchiki \
+    tests/post932/x86_64.exe tests/postcard/aarch64.exe fonts/IB16.ibf >"$dir/ready" &
+seat=$!
+read -r ready <"$dir/ready"
+[[ $ready == R && -S $dir/display ]]
+build/browser-link --test-client "$dir" <"$dir/in" >"$dir/port" &
+relay=$!
+exec 3>"$dir/in"
+read -r port <"$dir/port"
+[[ $port -ge 1024 && $port -le 65535 ]]
+build/seat --workspace web "$dir" "$port" <"$dir/done" >"$dir/auth" 3>&- &
+server=$!
+exec 9>"$dir/done" 6<"$dir/auth"
+read -r origin <&6
+[[ $origin == "http://127.0.0.1:$port/" ]]
+probe() {
+    exec 5<>"/dev/tcp/127.0.0.1/$port"
+    printf 'GET /%s HTTP/1.1\r\nHost: 127.0.0.1:%s\r\nConnection: close\r\n\r\n' "$1" "$port" >&5
+    local line
+    IFS= read -r line <&5
+    [[ $line == $'HTTP/1.1 200 OK\r' ]]
+    while IFS= read -r line <&5; do [[ $line == $'\r' ]] && break; done
+    cmp - "$2" <&5
+    exec 5>&-
+}
+for pass in 1 2 3; do
+    probe '' web/index.html
+    probe screen.js web/screen.js &
+    js=$!
+    probe screen.css web/screen.css &
+    css=$!
+    probe LICENSE LICENSE
+    wait "$js"
+    wait "$css"
+done
+exec 5<>"/dev/tcp/127.0.0.1/$port"
+printf 'GET / HTTP/1.1\r\nHost: wrong\r\n\r\n' >&5
+IFS= read -r line <&5
+[[ $line == 'HTTP/1.1 403 '* ]]
+exec 5>&-
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/postcard/exercise.sh
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/postcard/frames.sha256
+mkdir -p build/folio-check
+layout=--workspace
+left=x86_64
+mode=post932
+coproc VIEW { exec build/web-test "$port" --test-loop-viewer 3>&- 9>&- 6<&-; }
+viewer=$VIEW_PID
+exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"
+dd iflag=fullblock bs=32 count=1 status=none <&6 >&7
+exec 6<&-
+expect_frame empty
+exercise_postcard
+stop
+printf '\n' >&3
+wait "$relay"
+echo 'Loopback test link verified 12 responses, wrong Host rejection and 19 screens with reconnect'

@@ -156,12 +156,34 @@ static void reply(Stream *s, unsigned status, char *view) {
     } else
         CHECK(!id);
 }
+// This path only exercises the isolated test link. No address besides
+// 127.0.0.1 can be supplied. The production viewer uses a Unix socket.
+static unsigned loop_port;
+static int connect_web(void) {
+    if (!loop_port)
+        return named_endpoint(directory, 0, &web_addr);
+    struct {
+        u16 family, port;
+        u8 ip[4], zero[8];
+    } loop = {2, (loop_port >> 8) | (loop_port << 8), {127, 0, 0, 1}, {0}};
+    int fd = call(Socket, 2, 1 | Cloexec, 0);
+    CHECK(fd >= 3 && !call(Connect, fd, &loop, sizeof loop));
+    return fd;
+}
 static Stream post(const char *name, const char *view, const u8 *events, unsigned n,
                    unsigned status) {
-    Stream s = {.fd = named_endpoint(directory, 0, &web_addr)};
+    Stream s = {.fd = connect_web()};
     send_text(s.fd, "POST /");
     send_text(s.fd, name);
-    send_text(s.fd, " HTTP/1.1\r\n" COMMON "Authorization: Bearer ");
+    if (loop_port) {
+        send_text(s.fd, " HTTP/1.1\r\nHost: 127.0.0.1:");
+        send_text(s.fd, directory);
+        send_text(s.fd, "\r\nOrigin: http://127.0.0.1:");
+        send_text(s.fd, directory);
+        send_text(s.fd, "\r\n" TYPE);
+    } else
+        send_text(s.fd, " HTTP/1.1\r\n" COMMON);
+    send_text(s.fd, "Authorization: Bearer ");
     CHECK(emit(s.fd, key, SecretSize));
     send_text(s.fd, "\r\n");
     if (view) {
@@ -279,6 +301,12 @@ void boot(long *a) {
         }
     }
     directory = argv[1];
+    if (a[0] == 3 && equal(argv[2], "--test-loop-viewer")) {
+        CHECK(bounded_decimal((Slice){(u8 *)directory, length(directory)}, 65535, &loop_port) &&
+              loop_port >= 1024);
+        floating = 1;
+        wide_viewer(0);
+    }
     if ((a[0] == 3 || a[0] == 4) &&
         (equal(argv[2], "--wide-viewer") || equal(argv[2], "--workspace-viewer"))) {
         floating = equal(argv[2], "--workspace-viewer");

@@ -584,3 +584,7 @@ tests/indexcards-ui popup
 ```
 
 前者は [22 場面](../tests/cardkeys/frames.sha256)、後者は [19 場面](../tests/cardpopup/frames.sha256) を照合します。対応する画面は `build/folio-check` の PPM です。
+
+### 転送経路の単体確認
+
+外部ユーザーのいない専用の Linux 試験機で `tools/host && tools/unit && timeout 90 tests/browser-bridge` を実行します。入力は試験用の「ことづて」だけです。試験用の転送器は [IPv4 ループバック](https://man7.org/linux/man-pages/man7/ip.7.html) の空きポートを使い、専用ディレクトリの `web` に接続します。接続コードはパイプで渡します。別の Host を拒否し、配信したファイル、ユーザー入力後の 19 画面、切断と再接続を比較します。既存のセッションや共用サーバーに試験用の転送器をつないではいけません。手元のブラウザーで実際に試すときは冒頭の SSH 手順を使います。

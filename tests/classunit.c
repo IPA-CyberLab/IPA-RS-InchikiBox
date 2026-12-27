@@ -298,25 +298,33 @@ static void procedure_keys(void) {
     CHECK(!resolve_procedure(key + 1, 1, &p) && last_error == 87);
     CHECK(!resolve_procedure(~0ul, 0, &p) && last_error == 87);
     CHECK(!resolve_procedure(0, 0, &p) && last_error == 87);
-    CHECK(class_property(&c, ApiSetClassLongPtrW, args, 1) == key);
+    u64 window_key = visible_procedure(exe.va, 0, 1, WindowQuery);
+    u64 description = visible_procedure(exe.va, 0, 1, ClassDescription);
+    CHECK(window_key != key && description != key && window_key != description);
+    u64 replaced = class_property(&c, ApiSetClassLongPtrW, args, 1);
+    CHECK(replaced && replaced != key && replaced != description && replaced != window_key);
+    CHECK(resolve_procedure(replaced, 1, &p) && p.address == exe.va && !p.ansi);
     CHECK(c.ansi && c.proc == exe.va + 4);
     args[2] = key;
     CHECK(class_property(&c, ApiSetClassLongPtrW, args, 1) == exe.va + 4);
-    CHECK(!c.ansi && c.proc == exe.va);
+    CHECK(c.ansi && c.proc == exe.va);
+    CHECK(class_property(&c, ApiGetClassLongPtrW, args, 1) == exe.va);
     // A procedure of a predefined control cannot become an arbitrary
     // application class callback, including through a saved identity.
-    args[2] = visible_procedure(CONTROL_PROC(EditClass), 0, 1);
+    args[2] = visible_procedure(CONTROL_PROC(EditClass), 0, 1, WindowQuery);
     CHECK(!class_property(&c, ApiSetClassLongPtrW, args, 0) && last_error == 50);
-    CHECK(!c.ansi && c.proc == exe.va);
-    for (unsigned i = 2; i < ProcedureLimit; i++)
-        CHECK(visible_procedure(exe.va + 4 * i, 0, 1) == PROCEDURE_KEY + i);
+    CHECK(c.ansi && c.proc == exe.va);
+    c.ansi = 0;
+    CHECK(procedure_count == 5);
+    for (unsigned i = procedure_count; i < ProcedureLimit; i++)
+        CHECK(visible_procedure(exe.va + 4 * i, 0, 1, WindowQuery) == PROCEDURE_KEY + i);
     CHECK(procedure_count == ProcedureLimit);
     c.proc = exe.va + 4;
     args[2] = exe.va;
     CHECK(!class_property(&c, ApiSetClassLongPtrW, args, 1) && last_error == 8);
     CHECK(!c.ansi && c.proc == exe.va + 4);
-    CHECK(visible_procedure(exe.va, 0, 1) == key);
-    CHECK(visible_procedure(c.proc, 0, 0) == c.proc);
+    CHECK(visible_procedure(exe.va, 0, 1, ClassQuery) == key);
+    CHECK(visible_procedure(c.proc, 0, 0, WindowQuery) == c.proc);
 }
 static void partial_characters(void) {
     unsigned leads = 0;

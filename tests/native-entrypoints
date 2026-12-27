@@ -321,14 +321,15 @@ for name in txedges cabase caext caatom cawide cawideatom caunicode cafromatom c
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 observe volnames 96 --long-names-only
-# Exercise the new PE pairs while collecting the native reference records.
-# No Windows equivalence is inferred from these two interpreter runs.
-for name in awjp cajp txjp cqjp cqbase cqaqwaa cqaqawa cqaqwwa cqaqaaw cqaqwaw cqaqaww cqaqwww cqataaa cqatwaa cqatawa cqatwwa cqwqaaa cqwqwaa cqwqawa cqwqwwa cqwqaaw cqwqwaw cqwqaww cqwqwww cqwtaaa cqwtwaa cqwtawa cqwtwwa ctabase ctaagetter ctawsetter ctawgetter ctwasetter ctwagetter ctwwsetter ctwwgetter rkjzeroa rkjzerob rkjtinya rkjtinyb rkjbasea rkjbaseb rkjneara rkjnearb rkjstarta rkjstartb rkjleada rkjleadb rkjhigha rkjhighb rkjedgea rkjedgeb rkjplusa rkjplusb rkjoutera rkjouterb rkjpasta rkjpastb rkjfara rkjfarb rkdzeroa rkdzerob rkdtinya rkdtinyb rkdbasea rkdbaseb rkdneara rkdnearb rkdstarta rkdstartb rkdleada rkdleadb rkdhigha rkdhighb rkdedgea rkdedgeb rkdplusa rkdplusb rkdoutera rkdouterb rkdpasta rkdpastb rkdfara rkdfarb cswindowaa cswindowaw cswindowwa cswindowww csshortaa csshortaw csshortwa csshortww csclassaa csclassaw csclasswa csclassww csfetchaa csfetchaw csfetchwa csfetchww csgetclsaa csgetclsaw csgetclswa csgetclsww; do
+for name in cqbase cqaqwaa cqaqawa cqaqwwa cqaqaaw cqaqwaw cqaqaww cqaqwww cqataaa cqatwaa cqatawa cqatwwa cqwqaaa cqwqwaa cqwqawa cqwqwwa cqwqaaw cqwqwaw cqwqaww cqwqwww cqwtaaa cqwtwaa cqwtawa cqwtwwa; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+# Collect native Japanese and WM_QUIT timing records separately.
+for name in awjp cajp txjp cqjp qtbase qtasynthpeek qtapostget qtapostpeek qtwsynthget qtwsynthpeek qtwpostget qtwpostpeek; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"
         display=(--monitor 1024x768 --work-area 1024x720)
-        if [[ $name == rk* ]]; then display+=(--long-names-only); fi
         if [[ $name == tx* ]]; then display+=(--font fonts/IB16.ibf); fi
         timeout 6 build/inchiki "${display[@]}" "tests/$name/$guest.exe" >"$raw"
         [[ $(stat -c%s "$raw") == 384 ]]
@@ -363,6 +364,12 @@ for name in awbase awbasecut awbaseone awbasezero awbaseset awbasesend awbaserea
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 for name in dtbase dtrepeat dtthread dtmessage dtseveral dtrerequest dtpost dtbefore dtseries dtidle dtpopup dtpopmore dtpopthread dtpopmsg dtpopagain dtpopkey dtpopidle; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in cswindowaa cswindowaw cswindowwa cswindowww csshortaa csshortaw csshortwa csshortww csclassaa csclassaw csclasswa csclassww csfetchaa csfetchaw csfetchwa csfetchww csgetclsaa csgetclsaw csgetclswa csgetclsww; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in ctabase ctaagetter ctawsetter ctawgetter ctwasetter ctwagetter ctwwsetter ctwwgetter; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do

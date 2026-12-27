@@ -182,13 +182,17 @@ static u64 window_property(GuestWindow *w, unsigned id, const u64 *a, unsigned a
     case -4:
         if (!wide)
             return error(1413);
-        value = visible_procedure(w->proc, w->ansi, ansi);
-        if (write && value) {
+        if (!write)
+            return visible_procedure(w->proc, w->ansi, ansi, WindowQuery);
+        {
             WindowProcedure next;
             if (!resolve_procedure(a[2], ansi, &next))
                 return 0;
             if (control_procedure(next.address) && w->klass->proc != next.address)
                 return error(87);
+            value = visible_procedure(w->proc, w->ansi, ansi, WindowQuery);
+            if (!value)
+                return 0;
             if (w == &window && next.ansi != w->ansi) {
                 Message req = {.op = PublishEncoding, .value = w->hwnd, .a = next.ansi};
                 if (!rpc(&req))
