@@ -33,7 +33,7 @@ if ($DisposableClipboard) { $epProbes += $clipEdits }
 $lbProbes = @('lbmeta','lbstyle','lbbase','lbdata','lbinsert','lbdelete','lbempty','lbclear','lbfind','lbtext','lbsort','lbview','lbrect','lbpoint','lbheight','lbscroll','lbsel','lbmultiple','lbrange','lbextended','lbanchor','lbkeys','lbchars','lbfocus','lbnotify','lbmouse','lbreenter','lbnone')
 $lxProbes = @('lbcursor','lbpos','lbdelpos','lbkeyboard','lbmultikey','lbextkey','lbmulticlick','lbextclick','lbcancel','lbspace','lbwheel','lbvertical','lbcharplain','lbquery','lballoc','lbstep','lbout','lbedges','lbtrack','lbroute')
 $lyProbes = @('lbcompare','lbcache','lbreserve','lbgrowth','lberrors','lbtexterr','lbrecterr','lbexplicit')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray') + $lyProbes
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup') + $lyProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -140,8 +140,8 @@ try {
             if ((Get-FileHash -InputStream $guard -Algorithm SHA256).Hash.ToLowerInvariant() -cne $hash) {
                 throw "$opt staging mismatch"
             }
-            if ($opt -eq 'tray') {
-                & "$PSScriptRoot/tray/reference.ps1" -Guest $Guest -Program $path -Digest $hash -Block $rules.Name
+            if ($opt -in 'tray','traysetup') {
+                & "$PSScriptRoot/$opt/reference.ps1" -Guest $Guest -Program $path -Digest $hash -Block $rules.Name
             } else {
                 Invoke-RecordProbe -Opt $opt -Path $path -Hash $hash -Folder $folder
             }

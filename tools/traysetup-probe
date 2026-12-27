@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+tools/toolchain
+(cd tests/tray && sha256sum -c SHA256SUMS)
+mkdir -p build
+out=build/traysetup
+mkdir "$out"
+cp tests/package/kernel32.def "$out/kernel32.def"
+printf '%s\n' CreateDirectoryW RemoveDirectoryW GetFullPathNameW CreateProcessW \
+    GetExitCodeProcess WaitForSingleObject >>"$out/kernel32.def"
+emit_file() {
+    printf 'static const B %s[] = {\n' "$1"
+    od -An -v -tu1 "$2" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'
+    printf '};\n'
+}
+for arch in x86_64 aarch64; do
+    emit_file "$arch" "tests/tray/$arch.exe"
+    emit_file "${arch}_dll" "tests/tray/$arch/IBCatalog.dll"
+done >"$out/payload.h"
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    dst=$out/$arch
+    llvm-dlltool -m "$m" -d "$out/kernel32.def" -l "$dst.lib"
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -I"$out" -c tests/traysetup/setup.c -o "$dst.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$dst.exe" "$dst.obj" "$dst.lib"
+done
+(cd "$out" && sha256sum *.exe >SHA256SUMS)
+cmp tests/traysetup/SHA256SUMS "$out/SHA256SUMS"
