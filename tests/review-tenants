@@ -1,0 +1,58 @@
+#!/bin/bash
+# The same titles, button IDs and order names exist in each desktop.
+# Keep one Yes button selected while the other tenant cancels and retries.
+set -euo pipefail
+suite=formreview
+first=sencha
+second=matcha
+first_visit() {
+    local product=煎茶
+    if [[ $1 == matcha ]]; then product=抹茶; fi
+    gesture 2 126 123 3 126 123
+    text 1 "$product"
+    expect_frame entry
+    control 0 S
+    expect_frame prompt
+    barrier P
+    deny_other
+    barrier D
+    if [[ $1 == matcha ]]; then
+        send 1 27
+        expect_frame cancelled
+        gesture 2 323 202 3 323 202
+        expect_frame prompt
+    else
+        send 0 9
+        expect_frame selected
+    fi
+    barrier A
+    postcard_disconnect
+    if [[ $1 == matcha ]]; then
+        expect_frame prompt
+        send 0 9
+        expect_frame selected
+    else
+        expect_frame selected
+    fi
+    send 1 13
+    expect_frame accepted
+    gesture 2 577 123 3 577 123
+    text 0 "$product"
+    expect_frame east
+    gesture 2 823 205 3 823 205
+    expect_frame eastask
+    gesture 2 371 250 3 371 250
+    expect_frame eastsave
+    barrier S
+}
+second_visit() {
+    barrier R
+    deny_other
+    gesture 2 419 211 3 419 211
+    expect_frame resent
+    gesture 2 924 201 3 924 201
+    expect_frame returned
+    barrier F
+}
+source tests/two-seats.sh
+echo 'Two simultaneous confirmations passed (independent selection, cancel, reconnect, consent, four saved orders, IPC)'

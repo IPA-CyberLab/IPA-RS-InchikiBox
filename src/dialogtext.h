@@ -1,3 +1,23 @@
+// Keep the original control text for GetWindowText and mnemonic lookup.
+// For painting, a single '&' introduces a key and '&&' draws one '&'.
+enum { StaticNoPrefix = 0x80 };
+static int control_has_prefix(const GuestWindow *c) {
+    return c->klass->kind == ButtonClass ||
+           (c->klass->kind == StaticClass && !(c->style & StaticNoPrefix));
+}
+static unsigned control_label_bytes(const GuestWindow *c, u8 *dest) {
+    int prefix = control_has_prefix(c);
+    unsigned n = 0;
+    for (unsigned i = 0; i < 64 && c->title[i]; i++) {
+        if (prefix && c->title[i] == '&') {
+            if (++i == 64 || !c->title[i])
+                break;
+        }
+        encode(dest + n, 2, c->title[i]);
+        n += 2;
+    }
+    return n;
+}
 // Unsigned arithmetic keeps both limits of the signed Windows INT range
 // representable, and track partial conversions separately.
 static u32 read_control_number(const u16 *s, int sign, int *ok) {

@@ -32,7 +32,7 @@ fi
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == tray || $mode == dispatch || $mode == stamp || $mode == courier || $mode == shelf ]]; then
+elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form || $mode == formreview || $mode == tray || $mode == dispatch || $mode == stamp || $mode == courier || $mode == shelf ]]; then
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
@@ -46,6 +46,7 @@ elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == for
     if [[ $mode == tray ]]; then source tests/tray/exercise.sh; fi
     if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
     if [[ $mode == postcard ]]; then source tests/postcard/exercise.sh; fi
+    if [[ $mode == formreview ]]; then source tests/formreview/exercise.sh; fi
     if [[ $mode == form ]]; then
         source tests/form/exercise.sh
         (cd tests/modules && sha256sum -c --quiet SHA256SUMS)
@@ -174,6 +175,11 @@ for left in x86_64 aarch64; do
         stop
         build/dirunit Quotes "$volume"
         echo "dispatch $left + $right passed (two menus, hover, reconnect, keyboard, save, IPC, reopen)"
+        continue
+    fi
+    if [[ $mode == formreview ]]; then
+        exercise_review
+        echo "formreview $left + $right passed (cancel, accept, decline, reconnect, persisted files, COPYDATA)"
         continue
     fi
     if [[ $mode == form ]]; then

@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Fetch exact public tree
         run: |
+          export TMPDIR="$GITHUB_WORKSPACE/build/tmp"
+          mkdir -p "$TMPDIR"
           git init
           git fetch --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
@@ -45,6 +47,8 @@ jobs:
       - name: Run matching reference PE only
         shell: pwsh
         run: |
+          $scratch = [IO.Directory]::CreateDirectory((Join-Path $env:GITHUB_WORKSPACE 'build/tmp'))
+          $env:TMP = $env:TEMP = $env:TMPDIR = $scratch.FullName
           git init
           git -c core.autocrlf=false fetch --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
           git -c core.autocrlf=false checkout --detach FETCH_HEAD

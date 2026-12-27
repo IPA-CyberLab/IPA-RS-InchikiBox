@@ -139,6 +139,8 @@ static u32 fold_dialog_key(u32 ch) {
     return ch >= 'a' && ch <= 'z' ? ch - 32 : ch;
 }
 static int mnemonic_at(const GuestWindow *w, u32 key) {
+    if (w->klass->kind == StaticClass && !control_has_prefix(w))
+        return 0;
     for (unsigned i = 0; i + 1 < 64 && w->title[i]; i++) {
         if (w->title[i] != '&')
             continue;

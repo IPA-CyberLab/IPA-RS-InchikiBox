@@ -1343,3 +1343,18 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - [89d9990 の Windows x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52145237398/job/161243229423) と [8debbc7 のタイマー比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52146425214/job/161247026258) は Windows Server 2025、26100.34034、en-US。自作 PE の記録を手元の Linux x86-64 で修正後に照合。キー操作 77、ダイアログ 36、メニュー 8、タイマー 17 組の値が両 PE で一致した。ボタンと編集欄など既存の 71 組も両 PE で再確認した。対象の日本語版 Windows 11 は未検証。
 - [250 ms 待ちの計測行](modal-usage.tsv) は 8debbc7 での 1 回ずつの測定。待機の前後にプロセスの準備と終了が含まれる。時間の保証や顧客数の見積もりには使えない。
 - [確認画面 28 組](../tests/bxbase/api.h) は手元で両 PE の 96 語を照合した。自分の UI スレッドのタイマーから PID、クラス、表題を検査し、その窓の操作だけを行う。ボタンの有無、可視性、ラベルの有無、フォーカス、既定 ID、戻り値、終了後の HWND を記録する。補助 Windows との比較は別に行う。
+
+### 保存確認を含む注文票
+
+2026-12-27、手元の Linux x86-64、同一セッション内で AMD64 と ARM64 の PE をそれぞれ解釈実行。再現は `source tools/workspace-env` の後に `tools/host && tools/unit && tests/folio-ui formreview && tests/review-tenants`。注文票から確認画面に遷移する 2 段階の操作で、親子の最上位窓を同時表示する試験は残る。
+
+| 項目 | 観測 |
+|---|---|
+| 起動 | 起動順を入れ替えても東京店と大阪店の窓を同じ位置に表示 |
+| 操作 | Ctrl+S、Tab、Enter、Esc、マウス、確認中の切断と再接続。15 種の画像を照合 |
+| 保存と再読込 | キャンセルなら入力を維持し、終了後のファイルは 0 件。「はい」なら 2 件を独立した検査器で照合。「いいえ」なら「玄米茶」への変更を破棄 |
+| 再起動 | 両方の注文を読み戻し、WM_COPYDATA で往復。再度の起動でも同じデータ |
+| 同時利用 | セッション 2、各 2 PE。片方が「はい」に移動したまま他方はキャンセルと再確認 |
+| セッションの境界 | 別セッションの操作と閲覧が拒否され、接続し直しても両者の選択が独立。「煎茶」「抹茶」を同名の 4 ファイルに保存し、相手側の検査条件では失敗した |
+
+[初回の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52148255298) では Linux の両ジョブが完走。両 Windows は `bxbase` が step 50 で停止した。ボタンの検索を前提にせず、フォーカス、子、ID と通知を列挙して Enter で閉じる [独立した最小試験](../tests/bxinspect/client.c) を追加。両 PE 間で一致していても Windows と一致したとは扱わない。

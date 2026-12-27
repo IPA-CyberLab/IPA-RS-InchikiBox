@@ -9,6 +9,9 @@ API int MoveWindow(H, int, int, int, int, int);
 #ifdef MODAL_FORM
 #include "../formmodal/keys.h"
 #endif
+#ifdef REVIEW_FORM
+#include "../formreview/review.h"
+#endif
 static void align_item(U id, int x, int y, int w, int h) {
     CHECK(MoveWindow(GetDlgItem(window, id), x, y, w, h, 0), 40 + id);
 }
@@ -32,6 +35,9 @@ static void prepare(H h) {
     SendMessageW(product, LimitText, Limit, 0);
     SendMessageW(quantity, LimitText, 2, 0);
     open_order();
+#ifdef REVIEW_FORM
+    resume_order();
+#endif
 }
 static Word dialog(H h, U m, Word w, Word l) {
     switch (m) {
@@ -50,6 +56,12 @@ static Word dialog(H h, U m, Word w, Word l) {
         return 0;
     case 0x111:
 #ifdef MODAL_FORM
+#ifdef REVIEW_FORM
+        if (live && w == Save && l && (H)l == GetDlgItem(h, Save)) {
+            propose(h);
+            return 1;
+        }
+#endif
         if (w == 2) { // IDCANCEL from Escape.
             H peer = other_branch();
             if (peer)
@@ -89,8 +101,12 @@ static Word dialog(H h, U m, Word w, Word l) {
 void start(void) {
     instance = GetModuleHandleW(0);
 #ifdef MODAL_FORM
+#ifdef REVIEW_FORM
+    review_orders(dialog);
+#else
     Word result = DialogBoxParamW(instance, (const W *)101, 0, dialog, (Word)instance);
     ExitProcess(result == CLOSED ? 0 : 8);
+#endif
 #else
     H h = CreateDialogParamW(instance, (const W *)101, 0, dialog, (Word)instance);
     CHECK(h && h == window, 1);

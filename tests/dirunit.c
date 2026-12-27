@@ -353,6 +353,10 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 20) {
+        CHECK(file_count == 0 && !state_dirty);
+        return;
+    }
     if (round == 18 || round == 19) {
         // Four independent files. Check the layout and UTF-16 padding
         // without including any guest headers or relying on its reader.
@@ -600,6 +604,8 @@ void boot(long *args) {
         deskpack((const char *)args[2], (const char *)args[3]);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryStart"))
         history((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "EmptyOrders"))
+        verify_notes((const char *)args[3], 20);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryNext"))
         history((const char *)args[3], 1);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryRead"))

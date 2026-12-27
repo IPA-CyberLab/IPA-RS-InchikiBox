@@ -90,7 +90,7 @@ $dgProbes = @('dgbase','dgbaseback','dgcancel','dgcancelback','dgedit','dgeditba
 $geProbes = @('gebase','gebottom','geleft','geright','geempty','genull','gezero','geframe')
 $diProbes = @('dibase','dibaseex','dibasemem','dibasenone','dibasezero','disize','disizeex','disizemem','disizenone','disizezero','didefault','dinext','diselect','diback','diok','dicancel','ditab','difocus','diother','diinit','diinitex','diinitmem','diinitnone','diinitzero','dipost','dipostex','dipostmem','dipostnone','dipostzero','dienter','diesc','diplain','diplainex','diplainmem','diplainnone','diplainzero')
 $dtProbes = @('dtbase','dtrepeat','dtthread','dtmessage','dtseveral','dtrerequest','dtpost','dtbefore','dtseries','dtidle','dtpopup','dtpopmore','dtpopthread','dtpopmsg','dtpopagain','dtpopkey','dtpopidle')
-$bxProbes = @('bxbase','bxok','bxcancel','bxenter','bxabort','bxretry','bxignore','bxyes','bxno','bxstop','bxsave','bxdecline','bxfail','bxattempt','bxcontinue','bxclose','bxcloseok','bxlocked','bxescape','bxtab','bxarrow','bxinfo','bxquestion','bxwarning','bxerror','bxansi','bxexansi','bxmemory')
+$bxProbes = @('bxinspect','bxbase','bxok','bxcancel','bxenter','bxabort','bxretry','bxignore','bxyes','bxno','bxstop','bxsave','bxdecline','bxfail','bxattempt','bxcontinue','bxclose','bxcloseok','bxlocked','bxescape','bxtab','bxarrow','bxinfo','bxquestion','bxwarning','bxerror','bxansi','bxexansi','bxmemory')
 $wordProbes = $bxProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
@@ -162,6 +162,14 @@ function Invoke-RecordProbe {
                     continue
                 }
                 $count = if ($Opt -eq 'ntfile') { 80 } else { 96 }
+                # Record all dialog precondition failures before failing
+                # this group. Never accept an empty or partial record.
+                if ($Opt -in $bxProbes -and $p.ExitCode -ne 0 -and !$memory.Length -and
+                    !$dir.GetFileSystemInfos().Count) {
+                    $boxFailures.Add("$Opt step $($p.ExitCode)")
+                    Write-Warning "$Guest $Opt $Hash step $($p.ExitCode)"
+                    continue
+                }
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne 4*$count) { throw "$Opt step $($p.ExitCode)" }
                 $raw = $memory.ToArray()
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
@@ -230,6 +238,7 @@ try {
         $rules += New-NetFirewallRule -DisplayName "Inchiki record $direction" -Direction $direction -Program $path -Action Block -Profile Any
     }
     $registryFixture = 'HKCU:\Software\InchikiBox-NtKey-7E16'
+    $boxFailures = [Collections.Generic.List[string]]::new()
     foreach ($opt in $wordProbes) {
         if ($opt -in $registryProbes -and (Test-Path -LiteralPath $registryFixture)) {
             throw 'Registry probe needs an unused disposable key'
@@ -258,6 +267,9 @@ try {
             $guard.Dispose()
         }
         [IO.File]::Delete($path)
+        if ($opt -eq $bxProbes[-1] -and $boxFailures.Count) {
+            throw ("Dialog observation failed for " + ($boxFailures -join ', '))
+        }
     }
 } finally {
     try {

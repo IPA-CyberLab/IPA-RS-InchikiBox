@@ -18,8 +18,7 @@ static void control_box(GuestWindow *c, int x, int y, int width, int height, u32
 }
 static void control_label(GuestWindow *c, int x, int y, int align, u32 color) {
     Message m = {.op = PaintText, .b = y, .c = color, .value = 1ul << 32};
-    for (unsigned i = 0; i < 64 && c->title[i]; i++, m.n += 2)
-        encode(m.data + m.n, 2, c->title[i]);
+    m.n = control_label_bytes(c, m.data);
     if (!m.n)
         return;
     unsigned width;

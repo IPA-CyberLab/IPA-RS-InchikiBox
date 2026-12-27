@@ -241,7 +241,7 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
         if ((a[3] & 15) == 8 || (a[3] & 15) > 9)
             return error(50);
     } else if (klass->kind == StaticClass) {
-        allowed |= 0x31f;
+        allowed |= 0x31f | StaticNoPrefix;
         unsigned type = a[3] & 31;
         if (type == 3 || type == 10 || type > 12)
             return error(50);

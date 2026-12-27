@@ -267,7 +267,26 @@ static void dialog_bounds(void) {
     CHECK(!parse_dialog((UiStream){.base = 3, .length = 64}, &box) && last_error == 87);
     CHECK(!parse_dialog((UiStream){.base = 4, .length = 64}, &box) && last_error == 998);
 }
+static void prefixes(void) {
+    GuestWindow button = {.klass = system_classes + ButtonClass - 1, .title = u"はい(&Y) && &茶"};
+    static const u16 shown[] = u"はい(Y) & 茶";
+    u8 bytes[128];
+    CHECK(control_label_bytes(&button, bytes) == sizeof shown - 2);
+    for (unsigned i = 0; i < sizeof shown / 2 - 1; i++)
+        CHECK(decode(bytes + 2 * i, 2) == shown[i]);
+    CHECK(button.title[3] == '&');
+    button.klass = system_classes + StaticClass - 1;
+    CHECK(control_label_bytes(&button, bytes) == sizeof shown - 2);
+    button.style = StaticNoPrefix;
+    CHECK(control_label_bytes(&button, bytes) == sizeof u"はい(&Y) && &茶" - 2);
+    CHECK(decode(bytes + 6, 2) == '&');
+    button.style = 0;
+    for (unsigned i = 0; i < 64; i++)
+        button.title[i] = i < 63 ? 'a' : '&';
+    CHECK(control_label_bytes(&button, bytes) == 126);
+}
 void boot(void) {
+    prefixes();
     dialog_bounds();
     offsets();
     slots();

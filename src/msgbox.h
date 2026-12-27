@@ -112,6 +112,7 @@ static int notice_body(DialogTemplate *t, const u16 *text, int symbol) {
         if (t->count >= ChildLimit - 3)
             return error(206);
         DialogPart *p = notice_child(t, StaticClass, 0xffff, x, 14 + 11 * (int)t->count, width, 10);
+        p->style |= StaticNoPrefix;
         unsigned n = 0, pixels = 0;
         while (*text && *text != '\r' && *text != '\n') {
             unsigned used;

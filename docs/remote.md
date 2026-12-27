@@ -233,13 +233,18 @@ build/seat --workspace web "$dir" 8841
 
 [キーボード操作を USER32 に任せる版](../tests/formnav) も試せます。上の `tests/form` を `tests/formnav` に替えます。Tab、矢印、Enter、Esc を処理する `IsDialogMessageW` がメッセージを消費したら、アプリ側で二度目の配送をしません。自動試験は `tools/host && tools/unit && tests/folio-ui formnav` で、元の版と同じ画像と保存データを検査します。
 
-[PE のダイアログ定義を使う版](../tests/formdlg/app.rc) は窓の中に編集欄 2 個、ボタン 9 個、表示欄 4 個を作ります。上の 2 ファイルのパスをまとめて次のいずれかに替えて起動します。3 版は同じ保存形式で、対向の店の窓を検索して注文を渡します。左右に同じ版を指定してください。
+[PE のダイアログ定義を使う版](../tests/formdlg/app.rc) は窓の中に編集欄 2 個、ボタン 9 個、表示欄 4 個を作ります。上の 2 ファイルのパスをまとめて次のいずれかに替えて起動します。4 版は同じ保存形式で、対向の店の窓を検索して注文を渡します。左右に同じ版を指定してください。
 
 | パス | メッセージ処理 | 動作確認 |
 |---|---|---|
 | `tests/formnav/{x86_64,aarch64}.exe` | アプリが窓を作り、キー処理を USER32 に依頼 | `tests/folio-ui formnav` |
 | `tests/formdlg/{x86_64,aarch64}.exe` | CreateDialogParamW で窓を作り、アプリが入力を取得 | `tests/folio-ui formdlg` |
 | `tests/formmodal/{x86_64,aarch64}.exe` | DialogBoxParamW が入力を取得。Esc で両店舗が EndDialog を呼ぶ | `tests/folio-ui formmodal` |
+| `tests/formreview/{x86_64,aarch64}.exe` | 保存前に MessageBoxW で選択。キャンセルすると注文票の編集に戻る | `tests/folio-ui formreview` |
+
+[保存確認版](../tests/formreview/review.h) は品名を入力して Ctrl+S または「保存」を押すと、店舗名と内容を表示します。最初は「キャンセル」が選択されています。「はい」でファイルを更新し、「いいえ」で今回の変更を破棄します。Esc は確認中なら編集に戻り、注文票の画面なら両店舗を閉じます。アプリは注文票と確認画面を順番に開きます。別の窓を所有したままのモーダル表示は未対応です。
+
+`tests/review-tenants` は 2 セッションで「煎茶」と「抹茶」を別々に注文し、片方の選択を保持したままもう一方でキャンセルします。別セッションの接続情報で操作できないこと、切断と再接続、独立した 4 ファイルへの保存、起動順を変えた復元と送受信を確認します。
 
 `tools/host && tools/unit && tests/form-tenants` で 2 つの注文票のセッションを同時に試せます。双方で同じアプリを操作し、コピーした品名、伝票の送受信、再起動後の内容が独立していることと、相手の資格情報で操作できないことを検査します。[試験範囲と結果](results.md#注文票を別セッションで同時使用)
 

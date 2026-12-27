@@ -4,11 +4,11 @@ set -euo pipefail
 source tools/workspace-env
 tools/toolchain
 name=${1:-form}
-[[ $# -le 1 && ( $name == form || $name == formnav || $name == formdlg || $name == formmodal ) ]] || exit 2
+[[ $# -le 1 && ( $name == form || $name == formnav || $name == formdlg || $name == formmodal || $name == formreview ) ]] || exit 2
 dest=build/$name
 mkdir -p "$dest"
 assets=()
-if [[ $name == formdlg || $name == formmodal ]]; then
+if [[ $name == formdlg || $name == formmodal || $name == formreview ]]; then
     assets=("$dest/app.res")
     [[ ! -e $dest/app.res ]]
     llvm-rc /no-preprocess /X /C 65001 /FO "$dest/app.res" tests/formdlg/app.rc
@@ -25,10 +25,11 @@ for arch in x86_64 aarch64; do
         if [[ -f tests/form/$dll ]]; then cat tests/form/"$dll" >>"$def"; fi
         if [[ $name != form && $dll == user32 ]]; then
             echo IsDialogMessageW >>"$def"
-            if [[ $name == formdlg || $name == formmodal ]]; then
+            if [[ $name == formdlg || $name == formmodal || $name == formreview ]]; then
                 printf '%s\n' SetWindowLongPtrW MoveWindow >>"$def"
-                if [[ $name == formmodal ]]; then
+                if [[ $name == formmodal || $name == formreview ]]; then
                     printf '%s\n' DialogBoxParamW EndDialog CallWindowProcW GetDlgCtrlID >>"$def"
+                    if [[ $name == formreview ]]; then echo MessageBoxW >>"$def"; fi
                 else
                     echo CreateDialogParamW >>"$def"
                 fi

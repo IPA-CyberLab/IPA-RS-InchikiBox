@@ -419,6 +419,8 @@ tests/process-libs
 
 [注文票のダイアログ版](docs/remote.md#注文票で標準コントロールを操作する) では、キー処理を USER32 に任せる版、PE の定義から窓を作る版、入力待ちもランタイムに任せるモーダル版を比較できます。`tests/folio-ui formmodal` は日本語入力から再起動後の注文の送受信までを両方の起動順で検査します。
 
+[保存確認版](tests/formreview) は「はい」「いいえ」「キャンセル」を選べます。`tests/folio-ui formreview` でキーボードとポインターを使った操作、`tests/review-tenants` で 2 セッションの同時操作を確認できます。
+
 [仕分け箱](docs/remote.md#仕分け箱で文書を移動する) は標準 LISTBOX から複数の日本語文書を選び、自作 DLL で受信と保管を行き来させる例です。`tools/host && tools/unit && tests/tray-files && tests/folio-ui tray` で個別起動、同時操作、再接続、再起動後の 8 件の内容を確認できます。両方のプロセスが保存先を表示する画面は `build/folio-check/tray-saved.ppm` です。[リストの対応範囲](docs/design.md#文字列の一覧と選択) と [比較結果](docs/results.md#仕分け箱とリストの比較)。
 
 [仕分け箱をインストールして再開](docs/remote.md#インストールした仕分け箱を再開する) する例もあります。`tools/host && tools/unit && tests/install-tray && tests/folio-ui tray-installed` で、自作セットアップ、両 CPU 向けの EXE と DLL の照合、文書の移動、再起動とアプリ削除後の文書を検査できます。[Pod 定義を生成する手順](docs/deploy.md#dll-と仕分け箱を同じボリュームで使う)。

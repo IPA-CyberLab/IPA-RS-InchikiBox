@@ -375,3 +375,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [タイマーの試験](../tests/dtbase) は自作 C、既存の自作 API 宣言、.def を使う MIT の試験用コード。17 組 34 PE、両 ISA 合計で KERNEL32 と USER32 の 20 種の関数を参照する。同じ Ubuntu LLVM 18.1.3（1ubuntu1）で生成し、既定ライブラリなしのインポートを検査した。測定は既存の自作 Linux 用測定器。記述子の処理は Linux の既存 syscall を使い、ホストのパッケージやサーバー、クライアントへの新たな同梱物はない。
 
 [メッセージボックス試験](../tests/bxbase/api.h) の 28 組 56 PE は自作 MIT の C と DEF を同じ LLVM 18 で生成した。両 ISA の `llvm-readobj --file-headers --coff-imports` を確認し、KERNEL32 と USER32 の計 24 種のみ。DLL 本体や CRT は同梱しない。文字は既存の IB16、[マーク](../src/boxpaint.h) は独自の矩形描画を使い、純正アイコンを含めない。新規の第三者依存はない。
+
+2026-12-27。[確認付き注文票](../tests/formreview) は既存の自作注文票と RC を再利用する MIT の自作 PE。LLVM 18 の既確認ツールで両版を 1 回ずつ生成し `llvm-readobj` でヘッダーとインポートを確認した。KERNEL32、USER32、IMM32、GDI32 の計 43 種。新しい [子窓の観測試験](../tests/bxinspect) は自作 C と DEF、KERNEL32、USER32 の計 20 種。既存のゲストバイナリを変更せず追加。DLL、CRT、画像や外部パッケージの取り込みはない。

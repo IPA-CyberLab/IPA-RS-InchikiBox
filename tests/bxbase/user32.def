@@ -19,3 +19,5 @@ MessageBoxW
 PostMessageW
 SendMessageW
 SetTimer
+GetWindow
+IsChild
