@@ -169,3 +169,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### ハンドルの繰り返し試験
 
 2026-12-27 確認。[handlelife](../tests/handlelife) は本体と同じ MIT の自作 C、既存の [宣言](../tests/pipes/base.h) と公開関数名の DEF を使用する。確認済みの Ubuntu LLVM 18.1.3 で `tools/filechild-probe handlelife` を使用。両 ISA の PE は KERNEL32.dll の 15 関数だけをインポートすることを検査した。CRT、SDK ヘッダー、第三者のリンク用コードを含まない。比較用の両 PE はリポジトリと試験環境に限定し、提供用 OCI に追加しない。
+
+### HKCU の繰り返し試験
+
+2026-12-27 確認。[keylife](../tests/keylife) は自作の MIT の C と既存の [NT 試験宣言と DEF](../tests/ntkeys) を使用。確認済みの LLVM 18.1.3 で `tools/key-probe keylife` により各 ISA に 1 本を生成。KERNEL32 の 3 関数、NTDLL の 4 関数、ADVAPI32 の 5 関数のみをインポートすることを照合。CRT や第三者の DLL を含まない。配布範囲はソースリポジトリと試験環境。
