@@ -504,7 +504,7 @@ Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.micros
 - [オープン単位](../src/session.h) に `FILE_FLAG_OVERLAPPED`、共有位置と完了状態を持つ。複製・継承で共有する。明示位置から転送し、[SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) で設定した位置は非同期ハンドルなら維持する。上下とも全ビット 1 の書き込みは仲介側で末尾位置の確定と転送を続けて行う。
 - [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile) と [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile) のイベントは、自プロセスの有効な変更可能イベントを仲介側で照合してからデータに触れる。成功時はイベントに通知し、発行元ワーカーが 32 バイト構造体の先頭に状態と実バイト数を書く。ゲストアドレスをホストのポインターに変換して仲介要求に渡す経路はない。
 - [ReadFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfileex) と [WriteFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefileex) は `hEvent` を参照せず、[完了関数](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/nc-minwinbase-lpoverlapped_completion_routine) に渡すエラー、実バイト数、構造体アドレスを発行スレッドのキューに置く。入力バッファー、実行先とキューの空きを先に検査する。x64 は RCX、RDX、R8、ARM64 は X0、X1、X2。末尾からの読み取りでの完了エラー 38 と、書込み権の不足での発行エラー 5 を分けた。
-- [GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) と [拡張版](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) は完了時に構造体から状態を取り出す。[仮想ディスクの転送](../src/overlapped.h) は呼び出し中に完了できる。未完了のまま戻る転送、未完了での待機、キャンセル競合、完了ポート、非同期のディレクトリ、装置とパイプは未実装。未完了を示す構造体を待機なしで照会すると 996、待機が必要な場合は 50 とする。
+- [GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult) と [拡張版](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresultex) は完了時に構造体から状態を取り出す。[仮想ディスクの転送](../src/overlapped.h) は呼び出し中に完了できる。未完了を示す構造体を待機なしで照会すると 996、有限の待機で時間切れになると 258。通常の待機と通知を許す待機の両方で、ゲストスレッドごとに転送量の出力先を保持する。キャンセル競合、非同期のディレクトリ、装置とパイプは未実装。
 
 ### NT のオープンと I/O 通知
 
@@ -513,6 +513,15 @@ Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.micros
 - [オープン](../src/nativefile.h) では同期指定がない場合、通常ファイルの明示位置による転送を認める。同期非通知モードの指定は 32。モード照会はクラス 16、位置はクラス 14 で区別。同期指定のないオープンではデータの転送権とハンドル自体を待機する権限を独立に扱う。
 - NT の通知先にはコンテキスト、状態ブロックのアドレスと予約引数を渡す。Win32 の完了関数とは引数の意味が異なる。非同期ハンドルでイベントを明示した場合はイベントを通知する。イベントを省略した場合はファイル自体を待機できる。
 - 同期アラート可能モード、非同期の装置とディレクトリ、ファイルロック用キーは未対応。
+
+### I/O 完了ポート
+
+2026-12-27、Windows 11 26H2 x64 と ARM64。Microsoft の [完了ポートの処理順と参照](https://learn.microsoft.com/en-us/windows/win32/fileio/i-o-completion-ports)、[作成と関連付け](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-createiocompletionport)、[手動の送信](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-postqueuedcompletionstatus) を参照。
+
+- [仲介側](../src/completion.h) はプロセスごとに 16 ポート、各 64 件を上限にする。送られた順に取り出し、待機者を選ぶときは直近で待ち始めたスレッドを優先する。空きが必要な場合はファイル変更前に確かめる。ポートの参照は自身のハンドルと関連付けたオープンが持つ。複製したファイルハンドルは関連付けも共有する。別プロセスとの共有に使うハンドルには関連付けない。
+- ポートが同時に起こせるスレッド数は、当該ポートを使っている実行可能スレッドから計算し、引数 0 ではゲストの CPU 数 1 を採る。待機の解除時に結果を予約しておき、復帰したスレッドが受け取る。ホストのスケジューラーや実機の割り込み時刻は再現しない。
+- [単一](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus)、[複数](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatusex) の取り出しを区別。[OVERLAPPED_ENTRY](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-overlapped_entry) は両方で 32 バイト。アプリが手動送信したコンテキストは、ポインターの値に関わらずデータとして転記する。仮想ディスクが受理した保留中の読み取りには、取り出し時にだけ状態を書き戻す。ファイルの再利用による誤通知を避けるため、関連付けに連番を設けた。
+- [通知モード](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) は即時成功のパケット抑制、ファイル自体の通知抑制を別々に記録。明示イベントの下位ビットによる抑制も区別する。完了関数とポートを同じファイルで併用する要求はエラー 87。初回実装のディスクでは、明示イベントを使わず完了ポートを使う Win32 の読み取りに保留を使う。転送対象のメモリは完了まで有効であることを前提とする。
 
 ## 4 KiB を超える文書
 

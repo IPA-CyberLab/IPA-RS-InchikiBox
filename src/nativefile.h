@@ -126,7 +126,7 @@ static u32 native_open(int create, const u64 *a) {
     return native_result(a[3], 0, changed ? 3 : created ? 2 : 1);
 }
 static u32 native_transfer(int read, const u64 *a) {
-    if ((!a[2] && a[3]) || a[8])
+    if (a[8])
         return NtUnsupported;
     if (a[1] && !object_number(a[1]))
         return NtBadHandle;
@@ -154,6 +154,12 @@ static u32 native_transfer(int read, const u64 *a) {
                  .c = offset == ~1ul   ? 0
                       : offset == ~0ul ? 2
                                        : 1};
+    if (a[2])
+        m.c |= DiskWithRoutine;
+    else if (a[3]) {
+        m.c |= DiskWithContext;
+        m.io_context = a[3];
+    }
     if (!disk_transfer(&m, a[5], read, 1))
         return native_error(m.error);
     u32 status = read && length && !m.n ? NtEof : 0;

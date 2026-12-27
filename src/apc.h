@@ -45,6 +45,15 @@ static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
         return 0;
     append_apc(q, (UserApc){.target = target, .parameter = cookie});
     if (t->state == Blocked && t->alertable) {
+        if (t->waiting_on == PORT_WAIT_BASE + slot) {
+            // Let the retried gate deliver the failure and dispatch the APC.
+            Message m = {.op = InterruptPort, .a = slot};
+            if (!rpc(&m))
+                fail("APC port interruption", slot);
+            resume_wait(t, 0);
+            yield_thread = 1;
+            return 1;
+        }
         if (t->waiting_on) {
             if (t->waiting_on != WAIT_SET_BASE + slot)
                 fail("unexpected alertable wait", t->waiting_on);

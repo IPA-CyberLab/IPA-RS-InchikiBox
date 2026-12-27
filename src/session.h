@@ -109,6 +109,11 @@ enum {
     BeginWait,
     SignalWait,
     CancelObjectWait,
+    CreatePort,
+    PostPort,
+    ReadPort,
+    InterruptPort,
+    SetPortModes,
     CreateSection,
     FindSection,
     MapSection,
@@ -190,9 +195,11 @@ typedef struct {
         u32 view;             // Display operations, zero for the root window
         u32 offset_high;      // NativeDevice read or write
         u32 requestor;        // NextIrp reply
+        u32 port_file;        // File handle for port association
         u32 completion_event; // Disk transfer, issuing client's handle table
     };
     u8 data[FileBytes];
+    u64 io_context; // Optional 8-byte field, only sent for positioned transfers.
 } Message;
 #include "clipboard.h"
 typedef struct {
@@ -226,7 +233,9 @@ typedef struct {
 } DirectoryCursor;
 typedef struct {
     u64 offset;
-    unsigned refs, overlapped, completed;
+    unsigned refs, overlapped, completed, modes;
+    struct IoPort *port;
+    u64 port_key, port_id;
     DirectoryCursor scan;
 } FileCursor;
 typedef struct {
@@ -235,6 +244,7 @@ typedef struct {
     SyncObject *sync;
     Section *section;
     Completion *completion;
+    struct IoPort *port;
     struct NamedPipe *pipe;
     u32 rights, share, granted;
     u32 side, flags;
@@ -320,7 +330,10 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 #include "sections.h"
 #include "diropen.h"
 #include "disk.h"
+enum { Inheritable = 1, ProtectClose = 2 };
+static void port_retire(unsigned owner, unsigned slot);
 #include "sync.h"
+#include "completion.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
     if (o->pipe)
@@ -332,8 +345,10 @@ static void release(Handle *o) {
             o->section->name.ch[0] = 0;
         drop_section(o->section);
     }
-    if (o->cursor)
-        o->cursor->refs--;
+    if (o->port)
+        release_port(o->port);
+    if (o->cursor && !--o->cursor->refs && o->cursor->port)
+        release_port(o->cursor->port);
     *o = (Handle){0};
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
@@ -511,6 +526,7 @@ static void disk_io(Handle *o, Message *msg) {
             return;
         }
     }
+    int seek_read = reading && n && msg->c == 1 && msg->op != ReadDisk;
     if (reading) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
@@ -528,11 +544,12 @@ static void disk_io(Handle *o, Message *msg) {
         f->accessed = f->written = f->changed = disk_now;
         state_dirty = 1;
     }
-    if (n && !o->cursor->overlapped)
+    if ((n || seek_read) && !o->cursor->overlapped)
         o->cursor->offset = pos + n;
     // An explicit event on an asynchronous open carries the notification
     // in place of the file object's signal.
-    o->cursor->completed = !msg->completion_event || !o->cursor->overlapped;
+    o->cursor->completed =
+        !(o->cursor->modes & FileSkipSignal) && (!msg->completion_event || !o->cursor->overlapped);
     msg->n = n;
     msg->value = 1;
 }
@@ -549,19 +566,57 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
         }
         event = h->sync;
     }
+    FileCursor *cursor = o ? o->cursor : 0;
+    IoPort *port = cursor ? cursor->port : 0;
+    unsigned requested = msg->n;
+    int reading = msg->op == ReadAtDisk || msg->op == ReadLarge;
+    // On ordinary short ReadDisk/WriteDisk requests c is the thread slot.
+    unsigned mode = msg->op == ReadDisk || msg->op == WriteDisk ? 0 : msg->c & ~DiskPositionMask;
+    int delay = mode == (DiskWithContext | DiskWaitStatus) && reading && !event;
+    if (delay)
+        mode = DiskWithContext;
+    if ((mode && mode != DiskWithContext && mode != DiskWithRoutine) ||
+        (port && (port->owner != owner || mode == DiskWithRoutine))) {
+        msg->error = 87;
+        msg->value = msg->n = 0;
+        return;
+    }
+    msg->c &= DiskPositionMask;
+    int post = port && mode == DiskWithContext;
+    if (post && (cursor->modes & FileSkipPacket)) {
+        // Only an EOF completion can fail after admission on this disk.
+        u64 pos = ((u64)msg->b << 32) | msg->a;
+        post = reading && requested && pos >= o->file->length;
+    }
+    if (post && port->count == PortPackets) {
+        msg->error = 8;
+        msg->value = msg->n = 0;
+        return;
+    }
     disk_io(o, msg);
+    if (msg->value && post) {
+        u32 status = reading && requested && !msg->n ? 0xc0000011u : 0;
+        if (delay) {
+            msg->c = DiskWaitStatus;
+            cursor->completed = 0;
+        }
+        push_packet(port, (PortEntry){cursor->port_key, msg->io_context, status, msg->n,
+                                      delay ? cursor->port_id : 0});
+    }
     if (msg->value && event)
         event->signaled = 1;
 }
-enum { Inheritable = 1, ProtectClose = 2 };
 static int shareable_handle(const Handle *o) {
-    return o->file || o->sync || o->section || (o->pipe && o->pipe != &pipe_store->tombstone);
+    return (o->file && !o->cursor->port) || o->sync || o->section ||
+           (o->pipe && o->pipe != &pipe_store->tombstone);
 }
 // The volume tracks live file references by scanning both handle tables.
 // Other object types count their references explicitly.
 static void share_handle(Handle *dst, const Handle *source, unsigned flags) {
     *dst = *source;
     dst->flags = flags;
+    if (source->port)
+        source->port->refs++;
     if (source->cursor)
         source->cursor->refs++;
     if (source->pipe)
@@ -582,7 +637,7 @@ static void handle_attributes(unsigned owner, Message *msg) {
         msg->error = 87;
     else if (msg->op == CopyHandle) {
         unsigned index = free_slot(owner, OpenCount);
-        if (msg->a > 1 || !shareable_handle(o))
+        if (msg->a > 1 || (!shareable_handle(o) && (msg->a || (!o->file && !o->port))))
             msg->error = 50;
         else if (index == OpenCount)
             msg->error = 4;
@@ -602,6 +657,12 @@ static void handle_attributes(unsigned owner, Message *msg) {
     msg->n = 0;
 }
 static void object_request(unsigned owner, Message *msg) {
+    if (msg->op >= CreatePort && msg->op <= SetPortModes) {
+        u32 status = port_request(owner, msg);
+        if (status)
+            msg->error = status;
+        return;
+    }
     if (msg->op == HandleAttributes || msg->op == CopyHandle) {
         handle_attributes(owner, msg);
         return;

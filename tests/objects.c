@@ -4,11 +4,12 @@
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 254);                                                              \
     } while (0)
 static Message open_msg(u32 op) {
     return (Message){.op = op, .n = 2, .a = 2, .b = 0, .c = 2, .data = {'a', 0}};
 }
+#include "completion.h"
 static void metadata_access(void) {
     Message bad = open_msg(OpenDisk);
     unsigned initial = file_count;
@@ -356,5 +357,6 @@ void boot(void) {
     release_all(0);
     metadata_access();
     disk_notifications();
+    port_tests();
     quit(0);
 }

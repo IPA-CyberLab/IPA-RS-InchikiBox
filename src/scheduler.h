@@ -194,13 +194,36 @@ static void switch_in(GuestThread *t) {
         notify_threads(2);
     }
 }
+enum { OverlapPending = 259 };
+typedef struct {
+    u64 ov, bytes;
+    int extended;
+} ResultWait;
+static ResultWait result_waits[ThreadLimit];
+static u32 result_status(u64 ov, u64 bytes) {
+    u32 status = load(ov, 4);
+    if (status == OverlapPending)
+        return 996;
+    save(bytes, 4, load(ov + 8, 4));
+    return status >> 31 ? dos_status(status) : 0;
+}
 static void resume_wait(GuestThread *t, u32 result) {
     t->state = Runnable;
     if (!t->waiting_on && !t->join && result == WaitTimedOut)
         result = 0; // SleepEx or NtDelayExecution
+    unsigned slot = t - threads;
+    ResultWait *w = &result_waits[slot];
+    if (w->ov) {
+        u32 err = result ? result : result_status(w->ov, w->bytes);
+        if (result != WaitFailed && (err || w->extended))
+            save(TEB_AT(slot) + 0x68, 4, err);
+        result = !err;
+        *w = (ResultWait){0};
+    }
     // A message wait retries the API gate with its original arguments.
     if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
-        t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit)
+        t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit &&
+        t->waiting_on - PORT_WAIT_BASE >= ThreadLimit)
         t->regs[0] = result;
     t->join = t->waiting_on = t->until = t->native_wait = t->alertable = 0;
 }
@@ -222,13 +245,17 @@ static void schedule(void) {
         // A process-local waiter needs the broker only for its deadline.
         int local = t->waiting_on == LOCAL_WAIT;
         if (t->state == Blocked && ((!t->join && !local) || t->until != ~0ul)) {
+            if (t->waiting_on - PORT_WAIT_BASE < ThreadLimit)
+                batch.c = 1;
             slot[count++] = i;
             encode(batch.data + batch.n, 8, local ? 0 : t->waiting_on);
             encode(batch.data + batch.n + 8, 8, t->until);
             batch.n += 16;
         }
-        if (t->state == Runnable)
+        if (t->state == Runnable) {
             batch.a = 1; // nonblocking poll when another thread can run
+            batch.b |= 1u << i;
+        }
     }
     if (count) {
         u64 result = rpc(&batch);

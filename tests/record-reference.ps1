@@ -43,8 +43,10 @@ $gtProbes = @('ghc313','ghc416','ghc517','ghc518','ghcnear','ghcabove','ghcfar',
 $apProbes = @('apcqueue','apcwait','apcmany','apcsignal','apcnested','apcthread','apcwake','apcdrop','apcnt','apclive','apcexit','apcrepeat')
 $exProbes = @('exwrite','exevent','expair','exchain','exthreads','exresult','exsync','excursor','exerrors','exlarge','exdup','exnotify')
 $ioProbes = @('ioalign','iostate','ioevent','iohandle','ioapc','ioalert','ioeof','iontoff','iomode','iocreate','ioreopen','iopair','ioend','iosend','iopoll','iobad','iosync','iozero')
-$qcProbes = @('qcpost','qcempty','qcbatch','qccycle','qcalert','qcthread','qcsecond','qccopy','qcevent','qcfile','qcrebind','qcsync','qccall','qczero','qceof','qcmode','qcnosig','qcdenied','qclarge','qcpair')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes
+$qcProbes = @('qcpost','qcempty','qcbatch','qccycle','qcalert','qcthread','qcsecond','qccopy','qcevent','qcfile','qcrebind','qcsync','qccall','qceof','qcmode','qcnosig','qcdenied','qclarge','qcpair')
+$aqProbes = @('aqopen','aqearly','aqread','aqready','aqboth','aqmsg','aqsplit','aqcancel','aqall','aqglobal','aqthread','aqcancelopen','aqeof','aqtime','aqworker','aqex','aqdup','aqfile','aqport','aqportcancel','aqportopen','aqreconnect')
+$qdProbes = @('qdzero','qdwake','qdrelay','qdeofbatch','qdmanual','qdduplex')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -118,9 +120,15 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $ioProbes) { continue }
-                if ($Opt -in $qcProbes) { continue }
+                if ($Opt -in $aqProbes) { continue }
+                if ($Opt -in $qdProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
+                # Before the first transfer a newly opened file was either
+                # signaled or nonsignaled. Compare the whole 96-word trace.
+                if ($Opt -eq 'iostate' -and [BitConverter]::ToUInt32($raw,0) -eq 0) {
+                    $basis = 'signaled'
+                    Write-Host "$Guest iostate initial file was signaled"
+                }
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
                 # Window destruction delivered an extra LBN_KILLFOCUS on
                 # Server 2025. Do not silently accept either event stream.

@@ -1052,3 +1052,14 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 - 旧 x64 PE の関数開始位置は RVA 0x12e1。[試験の引数](../tests/ioevent/api.h) は所有しているオブジェクトと照合し、受け取ったアドレスは逆参照しない。[単一書き込み](../tests/ioalign) に縮小した比較を加え、関数を 16 バイト境界に配置した構成を両 ISA で各 1 回生成。Windows がこの整列を必須とするか、停止原因が整列に限られるかは未確定。
 - [イベントを指定](../tests/ioevent) したときのファイル待機は 258、[省略](../tests/iohandle) したときは 0。最初の実装では両方 0 だったため、ファイルの状態を分離し [仲介の回帰試験](../tests/objects.c) を追加。
+
+[9e6fee3 の再試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52082397488/job/161042003908) では、x64 でも単一書き込みと完了関数の引数が確認でき、NT 関連 18 組が完走。手元の Linux では同期ファイルで EOF に届いた際の位置と、拡張結果取得の最終エラーを修正し、両 ISA で各 96 語が合った。[同じコミットの Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52082397488/job/161042003996) は 17 組一致。[iostate](../tests/iostate) の初回転送前だけ 0 を観測し、x64 の 258 と異なった。最初の待機以外の 95 語は共通で、Windows 側は観測した 2 種の完全な記録だけを受け付ける。手元は 258 に固定して試験。CPU 固有の差とは断定できない。
+
+## I/O 完了ポート
+
+2026-12-27、手元の Linux x86-64 で両 ISA の [最小試験](../tests/qcpost) が `CreateIoCompletionPort` の未対応で終了 255 になることを確認してから実装した。[Windows x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52082397488/job/161042003908) の 20 組各 96 語に対し、初版で 4 組の差を検出。無効なハンドルでの一括取得件数、コールバックの併用拒否、EOF とゼロバイトの保留を修正し両 ISA で全 20 組一致。
+
+- [手動送信](../tests/qcpost)、[一括取得](../tests/qcbatch)、[作成と閉鎖の繰り返し](../tests/qccycle)、[APC](../tests/qcalert)、[異なるスレッド](../tests/qcthread) を分離。識別子の上位 32 ビット、通知が届く順序、待機が時間切れになった場合を含めた。
+- [ハンドル複製](../tests/qccopy)、[下位ビット](../tests/qcevent)、[関連付けの拒否](../tests/qcrebind)、[通知の抑制](../tests/qcnosig)、[12,521 バイトの照合](../tests/qclarge)、[二つのオープン](../tests/qcpair) は通常の仮想ファイルを使用。[仲介の単体試験](../tests/completion.h) で待機順、同時実行数、権限、キュー容量、古いファイルへの完了を個別に検査する。
+- [Windows 11 ARM64 の初回](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52082397488/job/161042003996) では最初の 13 組が一致し、次の [qczero](../tests/qczero) が 5 秒で時間切れ。この PE は先に結果を無期限待機し、後から同じスレッドでキューを取り出すため、初期返却が保留なら進まない可能性がある。実際に停止した命令は未確定。この記録は Linux の回帰試験に残し、両 Windows の通常試験には [先に取り出す](../tests/qdzero) と [別のスレッドが取り出す](../tests/qdrelay) を追加した。初回の未実行分を成功数に加えていない。
+- `tools/host && tools/unit && tests/native-entrypoints` で Linux の回帰試験を実施。Windows は一時ディレクトリと送受信遮断規則を使用する `tests/reference.ps1` から実行する。

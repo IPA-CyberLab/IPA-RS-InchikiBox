@@ -153,6 +153,12 @@ done
 for name in exwrite exevent expair exchain exthreads exresult exsync excursor exerrors exlarge exdup exnotify; do
     observe "$name" 96
 done
+for name in ioalign iostate ioevent iohandle ioapc ioalert ioeof iontoff iomode iocreate ioreopen iopair ioend iosend iopoll iobad iosync iozero; do
+    observe "$name" 96
+done
+for name in qcpost qcempty qcbatch qccycle qcalert qcthread qcsecond qccopy qcevent qcfile qcrebind qcsync qccall qczero qceof qcmode qcnosig qcdenied qclarge qcpair; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

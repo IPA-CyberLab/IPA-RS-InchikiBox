@@ -31,6 +31,8 @@ for suite in "$@"; do
         ioevent|iohandle|iontoff|iomode|ioreopen|ioend|iosend|iopoll|iobad|iozero|iostate) defs=ioevent; dlls=(kernel32 ntdll) ;;
         ioapc|ioalert|ioeof|iocreate|iopair|iosync|ioalign) defs=ioevent; dlls=(kernel32 ntdll); extra=(-DIO_COMPLETION_ALIGNMENT=16) ;;
         qcpost|qcempty|qcbatch|qccycle|qcalert|qcthread|qcsecond|qccopy|qcevent|qcfile|qcrebind|qcsync|qccall|qczero|qceof|qcmode|qcnosig|qcdenied|qclarge|qcpair) defs=qcpost; dlls=(kernel32) ;;
+        aqopen|aqearly|aqread|aqready|aqboth|aqmsg|aqsplit|aqcancel|aqall|aqglobal|aqthread|aqcancelopen|aqeof|aqtime|aqworker|aqex|aqdup|aqfile|aqport|aqportcancel|aqportopen|aqreconnect) defs=aqopen; dlls=(kernel32) ;;
+        qdzero|qdwake|qdrelay|qdeofbatch|qdmanual|qdduplex) defs=qcpost; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

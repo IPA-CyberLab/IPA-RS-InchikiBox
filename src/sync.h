@@ -22,6 +22,7 @@ static unsigned holder_id(unsigned owner, unsigned thread) {
     return owner * ThreadLimit + thread + 1;
 }
 static void retire_thread(unsigned owner, unsigned thread) {
+    port_retire(owner, thread);
     terminated[owner] |= 1u << thread;
     wait_sets[owner][thread].n = 0;
     for (unsigned i = 0; i < SyncCount; i++) {

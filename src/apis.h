@@ -3,6 +3,7 @@
 enum {
     StreamCall,
     OverlapCall,
+    PortCall,
     NativeIoCall,
     NativeTextCall,
     NativeSyncCall,

@@ -320,6 +320,8 @@ tests/process-libs
 
 [通常ファイルの完了通知](docs/design.md#通常ファイルの完了通知) は、明示位置の転送、イベント、発行スレッドの完了関数、結果の取得を扱います。[試験の記録](docs/results.md#通常ファイルの完了通知) にはアクセス拒否とファイル末尾の違いも含めました。
 
+[I/O 完了ポート](docs/design.md#io-完了ポート) では、別スレッドでの受信、複数件の取り出しと通知の抑制を試せます。`tools/host && tools/unit && tests/native-entrypoints` で [通知順とファイルの寿命](docs/results.md#io-完了ポート) まで確認できます。
+
 ### NT のファイル・同期と複数ページの文書
 
 `tools/host && tools/unit` の後で `tests/native-entrypoints`、`tests/stream-io`、`tests/large-files` を実行します。Win32 と NT の同じハンドルへの操作、大きな標準入出力、CPU の異なる PE での再読込を検査します。[4 KiB を超える文書の形式と上限](docs/design.md#4-kib-を超える文書)を確認してください。大きなファイルを含む状態は旧版では読み込めません。

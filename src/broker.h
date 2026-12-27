@@ -32,6 +32,9 @@ static int exact(int op, int fd, void *data, unsigned n) {
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
         return 0;
+    if (!reply && (m->op == ReadAtDisk || m->op == WriteAtDisk || long_transfer(m->op)) &&
+        (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
+        return 0;
     if (long_transfer(m->op) || m->op == ReadImage) {
         int data = reply ? (m->op == ReadLarge || m->op == ReadImage) : m->op == WriteLarge;
         return m->n <= VolumeBytes && (!data || exact(op, fd, transfer_bytes, m->n));
@@ -42,24 +45,25 @@ static int packet(int op, int fd, Message *m, int reply) {
         reply
             ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                m->op == ReadTimes || m->op == ReadCaption || m->op == ReceiveWindow ||
-               m->op == PipePeek || m->op == NextIrp || m->op == DeviceControl ||
-               m->op == NativeDevice || m->op == CommandLine || m->op == AcquireView ||
-               m->op == WaitBatch || m->op == Input || m->op == ReadDisk || m->op == ClipRead ||
-               m->op == ReadAtDisk || m->op == QueryValue || m->op == ReadValueInfo ||
-               m->op == IndexValue || m->op == ReadKeyInfo || m->op == IndexKey ||
-               m->op == FileDetails || m->op == PathDetails || m->op == VolumeInfo ||
-               m->op == QueryDirectory || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+               m->op == PipePeek || m->op == ReadPort || m->op == NextIrp ||
+               m->op == DeviceControl || m->op == NativeDevice || m->op == CommandLine ||
+               m->op == AcquireView || m->op == WaitBatch || m->op == Input || m->op == ReadDisk ||
+               m->op == ClipRead || m->op == ReadAtDisk || m->op == QueryValue ||
+               m->op == ReadValueInfo || m->op == IndexValue || m->op == ReadKeyInfo ||
+               m->op == IndexKey || m->op == FileDetails || m->op == PathDetails ||
+               m->op == VolumeInfo || m->op == QueryDirectory || m->op == ScQuery ||
+               m->op == ScControl || m->op == ScName)
             : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                m->op == SearchWindow || m->op == ChangeDetails || m->op == SetDiskAttributes ||
                m->op == QueryDirectory || (m->op >= PathDetails && m->op <= UnlinkDisk) ||
                m->op == RenameWindow || m->op == SendWindow || m->op == PostWindow ||
-               m->op == NewPipe || m->op == AwaitPipe || m->op == DeviceReady ||
-               m->op == NativeDeviceOpen || m->op == CompleteIrp || m->op == DeviceControl ||
-               m->op == NativeDevice || m->op == Launch || m->op == Output ||
-               m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
-               m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
-               (m->op >= CreateKey && m->op <= FlushKey) ||
+               m->op == NewPipe || m->op == PostPort || m->op == AwaitPipe ||
+               m->op == DeviceReady || m->op == NativeDeviceOpen || m->op == CompleteIrp ||
+               m->op == DeviceControl || m->op == NativeDevice || m->op == Launch ||
+               m->op == Output || m->op == ErrorOutput || m->op == Diagnostic ||
+               m->op == WaitBatch || m->op == ScCreate || m->op == ScOpen || m->op == ScRegister ||
+               m->op == ScReport || (m->op >= CreateKey && m->op <= FlushKey) ||
                (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||
                m->op == RenderList || m->op == MeasureText || m->op == ClipPut ||
                m->op == WriteDisk || m->op == WriteAtDisk || m->op == OpenDisk ||
@@ -196,8 +200,20 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     u32 awake = 0;
     u8 replies[ThreadLimit * 8] = {0};
     unsigned command = 0;
+    if (m->c)
+        assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id - PORT_WAIT_BASE < ThreadLimit) {
+            int ready = port_resume(owner, id - PORT_WAIT_BASE, now >= until);
+            if (ready < 0)
+                fail("no pending port operation", id);
+            if (ready)
+                awake |= 1u << (j / 16);
+            else if (until < *limit)
+                *limit = until;
+            continue;
+        }
         if (id - PIPE_WAIT_BASE < ThreadLimit) {
             int ready = pipe_resume(owner, id - PIPE_WAIT_BASE, now >= until);
             if (ready < 0)
@@ -362,7 +378,8 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == WaitBatch) {
-        if (!m->n || m->n > ThreadLimit * 16 || m->n % 16 || m->a > 1)
+        if (!m->n || m->n > ThreadLimit * 16 || m->n % 16 || m->a > 1 || m->b >> ThreadLimit ||
+            m->c > 1)
             fail("invalid thread wait packet", i);
         return;
     }

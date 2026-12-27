@@ -238,3 +238,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### NT 完了関数の配置と I/O 完了ポートの試験
 
 2026-12-27。[NT 完了関数](../tests/ioevent/api.h) を使う 6 組に `IO_COMPLETION_ALIGNMENT=16` の構成を追加し、同じ条件で [1 回の呼出し](../tests/ioalign) を検査する。引数と所有する構造体のアドレスを比較し、構造体は自分の変数から読む。[イベントとファイル](../tests/iostate) と [完了ポート](../tests/qcpost) 20 組も自作。既存 LLVM 18.1.3 のみで各 PE を作成し、自作 DEF から参照可能な DLL 名と関数名を対にして両 ISA のインポートと照合。CRT、第三者コード、配布ツールの追加なし。
+
+### 完了ポートの仲介と非同期のパイプ試験
+
+2026-12-27。[完了ポート](../src/completion.h)、[待機とデータ転記](../src/portapi.h)、[試験](../tests/completion.h) は自作 MIT。新たなライブラリやサーバー側の素材なし。[完了の追加試験](../tests/qdzero) 6 組と [名前付きパイプ](../tests/aqopen) 22 組は KERNEL32 の自作宣言を使用し、LLVM 18.1.3 で 56 本の検査 PE を生成した。両 ISA で DLL 名と関数を照合し CRT 参照なし。名前付きパイプは自分の PID を含むローカル名に限定し、既存の同名インスタンスを再利用しない。公開コードおよび検査 PE は MIT のまま。

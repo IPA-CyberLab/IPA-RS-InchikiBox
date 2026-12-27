@@ -1,5 +1,6 @@
 #include "pipeapi.h"
 #include "overlapped.h"
+#include "portapi.h"
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
     if (api == ApiCloseHandle && thread_handle_range(handle))
         return close_thread(handle);
@@ -244,11 +245,18 @@ static void gateway(void) {
         last_error = previous;
         break;
     }
+    case PortCall: {
+        u64 result = port_api(id, a);
+        if (threads[running].state == Blocked)
+            return;
+        reg[0] = result;
+        break;
+    }
     case OverlapCall:
         if (id == ApiReadFileEx || id == ApiWriteFileEx)
             reg[0] = overlap_transfer(id, a[0], a[1], a[2], 0, a[3], a[4]);
         else
-            reg[0] = overlap_result(a);
+            reg[0] = overlap_result(id, a);
         break;
     case StreamCall:
         if (id == ApiCreateFileW || id == ApiCreateFileA)

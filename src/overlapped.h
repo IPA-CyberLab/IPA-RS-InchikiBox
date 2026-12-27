@@ -1,7 +1,6 @@
 // Both supported PEs have the 32-byte LLP64 OVERLAPPED layout. The
 // in-memory disk can complete an operation during the call. A completion
 // routine is still deferred until an alertable wait by the issuing thread.
-enum { OverlapPending = 259 };
 static int overlap_transfer(unsigned id, u64 h, u64 buf, u32 length, u64 count, u64 ov, u64 fn) {
     int reading = id == ApiReadFile || id == ApiReadFileEx;
     int callback = id == ApiReadFileEx || id == ApiWriteFileEx;
@@ -14,7 +13,8 @@ static int overlap_transfer(unsigned id, u64 h, u64 buf, u32 length, u64 count, 
     if (!object_number(h))
         return error(6);
     u64 pos = load(ov + 16, 8);
-    u64 event = callback ? 0 : (load(ov + 24, 8) & ~1ul);
+    u64 tag = callback ? 0 : load(ov + 24, 8);
+    u64 event = tag & ~1ul;
     if (event && !object_number(event))
         return error(6);
     if (callback && !apc_space(&apcs[running], fn))
@@ -29,10 +29,18 @@ static int overlap_transfer(unsigned id, u64 h, u64 buf, u32 length, u64 count, 
                  .a = pos,
                  .b = pos >> 32,
                  .c = pos == ~0ul && !reading ? 2 : 1,
-                 .completion_event = event};
-    save(ov, 8, OverlapPending);
+                 .completion_event = event,
+                 .io_context = ov};
+    if (callback)
+        m.c |= DiskWithRoutine;
+    else if (!(tag & 1))
+        m.c |= DiskWithContext | (reading && !event ? DiskWaitStatus : 0);
+    if (!callback)
+        save(ov, 8, OverlapPending);
     if (!disk_transfer(&m, buf, reading, 1))
         return 0;
+    if (m.c == DiskWaitStatus)
+        return error(997);
     u32 status = reading && length && !m.n ? NtEof : 0;
     save(ov + 8, 8, m.n);
     save(ov, 8, status);
@@ -45,20 +53,33 @@ static int overlap_transfer(unsigned id, u64 h, u64 buf, u32 length, u64 count, 
         return error(dos_status(status));
     return 1;
 }
-static int overlap_result(const u64 *a) {
+static int overlap_result(unsigned id, const u64 *a) {
     if (!a[1] || !a[2])
         return error(87);
     access_at(a[1], 16, R);
-    u32 status = load(a[1], 4);
-    if (status == OverlapPending) {
-        // No disk request remains outstanding after a successful RPC.
-        // Never manufacture completion for a still-pending status block.
+    access_at(a[2], 4, W);
+    int extended = id == ApiGetOverlappedResultEx;
+    if (load(a[1], 4) == OverlapPending) {
         if (!(u32)a[3])
             return error(996);
-        return error(50);
+        u64 event = load(a[1] + 24, 8) & ~1ul;
+        int alertable = extended && (u32)a[4];
+        if (nesting || in_callback)
+            fail("blocking result query inside notification", id);
+        u32 r = try_wait(1, 0, event ? event : a[0], 0,
+                         has_apc(alertable) ? InterruptSet : RetainSet, 0);
+        if (r == WaitFailed)
+            return 0;
+        if (r == WaitIoCompletion)
+            return error(alert_apc());
+        if (r == WaitTimedOut) {
+            result_waits[running] = (ResultWait){a[1], a[2], extended};
+            threads[running].alertable = alertable;
+            return block_until(WAIT_SET_BASE + running, 0, extended ? (u32)a[3] : 0xffffffffu);
+        }
     }
-    save(a[2], 4, load(a[1] + 8, 4));
-    if (status >> 31)
-        return error(dos_status(status));
-    return 1;
+    u32 err = result_status(a[1], a[2]);
+    if (err || extended)
+        last_error = err;
+    return !err;
 }
