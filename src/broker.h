@@ -355,7 +355,7 @@ static void handle_request(unsigned i) {
     if (m->op == Key) {
         if (m->n || m->b > 2 || m->inherit)
             fail("invalid message wait", i);
-        button_done(i);
+        input_done(i);
         m->a = 0;
         m->value = 0;
         return;
@@ -523,7 +523,7 @@ static _Noreturn void broker(void) {
                 service_waiters(i, &limit, &input);
             if (c->pending.op == Key) {
                 if (c->pending.b == 2 && desktop && !key_count[i] && !clipboard_pending(i) &&
-                    !window_pending(i) && !wait_for_button(&limit)) {
+                    !window_pending(i) && !defer_input(&limit)) {
                     struct pollfd probe = {0, 1, 0};
                     long zero[2] = {0, 0};
                     long n = call(Poll, &probe, 1, zero);
@@ -574,7 +574,7 @@ static _Noreturn void broker(void) {
             if (grant.deadline < limit)
                 limit = grant.deadline;
         }
-        if (input >= 0 && wait_for_button(&limit))
+        if (input >= 0 && defer_input(&limit))
             input = -1;
         p[clients] = (struct pollfd){input < 0 ? -1 : 0, 1, 0};
         long ts[2], *timeout = 0;

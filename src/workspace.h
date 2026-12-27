@@ -3,27 +3,28 @@
 static u8 *wallpaper, *workspace_pixels;
 static unsigned presented[Clients];
 static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
-// Finish routing a button transition before hit-testing the next record.
-// In particular, clients can call SetCapture from WM_LBUTTONDOWN. A stalled
-// client may delay desktop input briefly, but cannot stop its peer's RPCs.
+// Finish a button transition or a complete shortcut before hit-testing
+// the next record. WM_LBUTTONDOWN can change capture and a new foreground
+// window can interrupt a partially delivered chord. Each wait is bounded
+// and the broker keeps servicing both workers, including clipboard RPCs.
 static struct {
     u64 until;
     unsigned owner, index, delivered, press;
-} button_wait;
-static int wait_for_button(u64 *limit) {
-    if (!button_wait.owner)
+} input_wait;
+static int defer_input(u64 *limit) {
+    if (!input_wait.owner)
         return 0;
-    if (monotonic() >= button_wait.until) {
-        button_wait.owner = 0;
+    if (monotonic() >= input_wait.until) {
+        input_wait.owner = 0;
         return 0;
     }
-    if (button_wait.until < *limit)
-        *limit = button_wait.until;
+    if (input_wait.until < *limit)
+        *limit = input_wait.until;
     return 1;
 }
-static void button_done(unsigned slot) {
-    if (button_wait.owner == slot + 1 && button_wait.delivered)
-        button_wait.owner = 0;
+static void input_done(unsigned slot) {
+    if (input_wait.owner == slot + 1 && input_wait.delivered)
+        input_wait.owner = 0;
 }
 static unsigned foreground(void) {
     if (keyboard_owner && popup_shown[keyboard_owner - 1] && !popup_disabled[keyboard_owner - 1])

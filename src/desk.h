@@ -71,8 +71,8 @@ static void retire_window(unsigned owner, int exiting) {
     if (workspace) {
         if (capture_owner == owner + 1)
             capture_owner = buttons = 0;
-        if (button_wait.owner == owner + 1)
-            button_wait.owner = 0;
+        if (input_wait.owner == owner + 1)
+            input_wait.owner = 0;
         key_count[owner] = key_head[owner] = stroke_phase[owner] = 0;
         if (redraw)
             send_workspace();
@@ -267,10 +267,10 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 5;
         if (m->a) {
             // Only an actual, dequeued button press authorizes the switch.
-            if (!workspace || button_wait.owner != owner + 1 || !button_wait.delivered ||
-                !button_wait.press || now >= button_wait.until)
+            if (!workspace || input_wait.owner != owner + 1 || !input_wait.delivered ||
+                !input_wait.press || now >= input_wait.until)
                 return 5;
-            button_wait.press = 0;
+            input_wait.press = 0;
         } else if (keyboard_owner && keyboard_owner != owner + 1)
             return 5;
         select_foreground(owner);
@@ -284,7 +284,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 u64 start = m->a ? monotonic() : 0;
                 send_workspace();
                 if (m->a)
-                    button_wait.until += monotonic() - start;
+                    input_wait.until += monotonic() - start;
             }
         }
         m->value = 1;

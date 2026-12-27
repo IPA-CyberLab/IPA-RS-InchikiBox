@@ -251,12 +251,13 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", slot);
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
     inputs[slot][index] = e;
-    if (workspace && ((e.message >= 0x201 && e.message <= 0x205) || e.message == 0x1f)) {
-        button_wait.owner = slot + 1;
-        button_wait.index = key_head[slot] + key_count[slot] - 1;
-        button_wait.delivered = 0;
-        button_wait.press = e.message == 0x201 || e.message == 0x204;
-        button_wait.until = monotonic() + 100000000ul;
+    if (workspace && ((e.message >= 0x201 && e.message <= 0x205) || e.message == 0x1f ||
+                      e.message == StrokeEvent)) {
+        input_wait.owner = slot + 1;
+        input_wait.index = key_head[slot] + key_count[slot] - 1;
+        input_wait.delivered = 0;
+        input_wait.press = e.message == 0x201 || e.message == 0x204;
+        input_wait.until = monotonic() + 100000000ul;
     }
 }
 // A complete shortcut takes one queue slot and earns one interactive
@@ -284,8 +285,8 @@ static InputEvent take_input(unsigned slot, int *fresh) {
         }
         stroke_phase[slot] = 0;
     }
-    if (button_wait.owner == slot + 1 && button_wait.index == key_head[slot])
-        button_wait.delivered = 1;
+    if (input_wait.owner == slot + 1 && input_wait.index == key_head[slot])
+        input_wait.delivered = 1;
     key_head[slot]++;
     key_count[slot]--;
     return e;

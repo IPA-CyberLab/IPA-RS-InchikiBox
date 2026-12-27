@@ -123,17 +123,17 @@ static void test_focus_state(u64 first, u64 second) {
                   .b = pair16(100, 42),
                   .c = PopupVisible | RaisePopup | ActivatePopup};
     CHECK(!deliver(1, &m) && keyboard_owner == 1);
-    button_wait.owner = 2;
-    button_wait.delivered = button_wait.press = 1;
-    button_wait.until = 122999999;
+    input_wait.owner = 2;
+    input_wait.delivered = input_wait.press = 1;
+    input_wait.until = 122999999;
     m = (Message){.op = PromotePopup, .value = second, .a = 1};
     CHECK(deliver(1, &m) == 5 && keyboard_owner == 1);
-    button_wait.until = 123000001;
+    input_wait.until = 123000001;
     m = (Message){.op = PromotePopup, .value = second, .a = 1};
-    CHECK(!deliver(1, &m) && keyboard_owner == 2 && desk[0].deactivate && !button_wait.press);
+    CHECK(!deliver(1, &m) && keyboard_owner == 2 && desk[0].deactivate && !input_wait.press);
     m = (Message){.op = PromotePopup, .value = second, .a = 1};
     CHECK(deliver(1, &m) == 5);
-    button_done(1);
+    input_done(1);
     workspace = keyboard_owner = desk[0].deactivate = 0;
     m = (Message){.op = PublishFocus, .a = 0, .value = first};
     CHECK(!deliver(0, &m) && m.value && !m.b);
@@ -157,26 +157,42 @@ static void test_panels(void) {
     compose();
     CHECK(decode(pixel_at(workspace_pixels, 320, 200), 3) == 0x8090ab);
     CHECK(foreground() == 1 && hit_popup(320, 200) == 1);
-    queue_input((u8[]){0, 'B'}, 123);
-    queue_input((u8[]){128, 2 | 16, 64, 200}, 124);
+    // A click on the other window may already be waiting in the input
+    // pipe. It must not break Ctrl+C between key down and key up.
     u64 limit = ~0ul;
     int fresh;
-    CHECK(wait_for_button(&limit) && limit == button_wait.until);
+    queue_input((u8[]){StrokeRecord, WithControl, 'C', 0}, 122);
+    CHECK(defer_input(&limit) && !input_wait.press && input_wait.owner == 2);
+    for (unsigned i = 0; i < 4; i++) {
+        InputEvent key = take_input(1, &fresh);
+        CHECK(fresh == !i && key.wp == (i == 1 || i == 2 ? 'C' : 0x11));
+        CHECK(key.message == (i < 2 ? 0x100 : 0x101));
+        CHECK(input_wait.delivered == (i == 3) && !input_wait.press);
+        input_done(0);
+        CHECK(defer_input(&limit));
+        input_done(1);
+        CHECK(!!input_wait.owner == (i != 3));
+    }
+    CHECK(!defer_input(&limit) && !stroke_phase[1] && !key_count[1]);
+    limit = ~0ul;
+    queue_input((u8[]){0, 'B'}, 123);
+    queue_input((u8[]){128, 2 | 16, 64, 200}, 124);
+    CHECK(defer_input(&limit) && limit == input_wait.until);
     CHECK(take_input(1, &fresh).wp == 'B' && fresh);
-    button_done(1);
-    CHECK(button_wait.owner == 2 && !button_wait.delivered);
-    CHECK(take_input(1, &fresh).message == 0x201 && button_wait.delivered);
-    button_done(0);
-    CHECK(button_wait.owner == 2);
+    input_done(1);
+    CHECK(input_wait.owner == 2 && !input_wait.delivered);
+    CHECK(take_input(1, &fresh).message == 0x201 && input_wait.delivered);
+    input_done(0);
+    CHECK(input_wait.owner == 2);
     Message capture = {.op = PointerState, .a = 1};
     pointer_request(1, &capture);
-    button_done(1);
-    CHECK(!wait_for_button(&limit) && capture_owner == 2);
+    input_done(1);
+    CHECK(!defer_input(&limit) && capture_owner == 2);
     queue_input((u8[]){128, 1, 20, 10}, 125);
     CHECK(!key_count[0] && take_input(1, &fresh).position == pair16(20, 10));
     queue_input((u8[]){128, 3, 20, 10}, 126);
-    button_wait.until = 1;
-    CHECK(!wait_for_button(&limit) && !button_wait.owner);
+    input_wait.until = 1;
+    CHECK(!defer_input(&limit) && !input_wait.owner);
     popup_shown[1] = 0;
     popup_boxes[0] = (PopupBox){16383, -16384, 1, 1};
     compose();
