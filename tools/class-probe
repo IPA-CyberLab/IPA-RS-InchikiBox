@@ -22,6 +22,7 @@ for suite in "$@"; do
         cbmeta|cbstyle|cbbase|cbtext|cblabel|cbdata|cbselect|cbinsert|cbdelete|cbclear|cbsearch|cbsort|cberrors|cbsize|cbview|cbstorage|cbheight|cbextended|cbkeys|cbchars|cbfocus|cbnotify|cbshow|cbnav|cbreturn|cbescape|cbwheel|cbreenter|cbmouse|cbwidth) defs=btnclass ;;
         gdiscale|gdiorigin|gdilarge|gdisqueeze|gdifold|gdimirror|gdicrop|gdiinplace|gdirop|gdihalf|gdizero|gditrans|gditmask|gditrans24|gdialpha|gdipixel|gdifade|gdiarea|gdiblend24|gdibadblend|gdiacolor|gdigrad|gditriangle|gdigclip|gdihaxis|gdihwider|gdihnarrow|gdihlevels|gdihup|gdihdown|gdihmid|gdihthin|gdihred|gdihbasis|gdihcross|gdihone|gdihsmall|gdihplain|gdihexact|gdihstep|gdih24|gdihshift|gdihflip|gdihedge) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
         ghcolumn|ghrow|ghlevel|ghpair|ghfaint|ghsingle|ghtwice|ghcombo|ghwide|ghmixed|ghmirror|ghscale|ghline|ghpale|ghslope|ghsolid|ghblank|ghfull|ghsplit|ghpartial) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
+        gha23|gha34|gha56|gha68|gha78|gha810|gha710|gha47|gha49|gha36|gha69|gha58|ghshiftx|ghshifty|ghwhite|ghleft|ghtop|ghright|ghcorner|ghaxis) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

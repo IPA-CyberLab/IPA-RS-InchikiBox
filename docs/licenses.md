@@ -210,3 +210,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 絵工房
 
 2026-12-27。[絵工房](../tests/stamp/client.c) の山と電車、画面、文言、BMP の読み書き、送受信と Windows 比較用検査器は自作 MIT。[ビルド](../tools/stamp-probe) には上記の LLVM 18.1.3 と既存の自作宣言・DEF を使う。両 ISA とも CRT なし。全 import を KERNEL32、USER32、GDI32、MSIMG32 の自作 DEF と照合した。x64 の画面を手前にするための SetForegroundWindow だけが x64 専用。ライブラリ本体、OS のヘッダー、画像素材は取り込まない。PE は検査用の共通成果物で、通常版 OCI と試験版 OCI のどちらにも入れない。
+
+2026-12-27。[異なる倍率](../tests/gha23) と [2 色の位置・画面境界](../tests/ghshiftx/pair.h) の観測に自作 PE 20 組 40 本を追加。従来の自作宣言、LLVM 18.1.3 と自作 DEF を使い、両 ISA の import が KERNEL32、GDI32 の既存関数のみであることを確認。CRT・追加素材なし、自作 MIT で検査用ソースと PE のみ配布する。
