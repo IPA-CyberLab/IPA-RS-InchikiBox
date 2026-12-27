@@ -63,8 +63,15 @@ static void init_loader_list(u8 *storage) {
         add_loaded(SystemLimit + load_order[i]);
 }
 static u64 inspect_module(unsigned id, const u64 *a) {
-    if (a[0] != ~0ul)
+    if (a[0] != ~0ul) {
+        // A NULL module selects the pre-approved child's executable.
+        // The parent cannot read or enumerate the child's address space.
+        if (!a[1] && (id == ApiK32GetModuleFileNameExW || id == ApiK32GetModuleFileNameExA)) {
+            const GuestImage *image = process_image_path(a[0]);
+            return image ? copy_image_name(image, a + 1, id == ApiK32GetModuleFileNameExW, 0) : 0;
+        }
         return error(6);
+    }
     if (id == ApiK32EnumProcessModules || id == ApiK32EnumProcessModulesEx) {
         u32 flags = id == ApiK32EnumProcessModulesEx ? a[4] : 0;
         if (flags > 3 || !a[3] || (!a[1] && (u32)a[2]))

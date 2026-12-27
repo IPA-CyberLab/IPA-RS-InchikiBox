@@ -1484,3 +1484,13 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - 手元の x86-64 Linux（gVisor）で修正後に両形式を実行し、23 本は記録と一致。残る [temppad](../tests/temppad/client.c) は空の TMP と容量 1 の A 版の 2 語（先頭とその直後の番兵）だけが異なる。[Windows の記録](../tests/temppad/observed.txt) と [許容するゲスト側の出力](../tests/temppad/expected.txt) を別々に検査する。追加試験 [tempempty](../tests/tempempty/client.c) は余裕を持たせた配列を使い、未設定のバイト値を記録しない。
 - [tests/startup-info](../tests/startup-info) は単体 2 件と 3 種類の親子を各 4 通り、計 14 件。すべて手元で成功。開始前に親が変更したタイトルと表示指定、起動時のハンドル、表示状態の順序を確認した。親子の異種 ISA 実行は Linux の試験。参照用の Windows は同じ形式の自身だけを起動し、Linux 専用の startdesk は使わない。起動情報の参照値との一致は別に判定する。
 - [仲介の直接試験](../tests/child.c) では不正な長さ、終端、デスクトップ名、表示指定、ハンドル継承条件など 12 例で子の作成前に拒否した。正規のデータを受理した後も、応答が 1 バイト不足した要求は失敗した。これはプロセス生成経路の試験であり、顧客間の総合的な隔離試験は未完了。
+
+### プロセス情報の試験
+
+2026-12-27。手元の Linux x86-64（gVisor）で [自プロセスの 5 本](../tests/imgpath)、[仮想ボリュームの日本語名](../tests/imglocal)、[親子の照会](../tests/imgchild) の計 16 ケースを実行した。各形式で同じファイルを親と子の両方に使い、4 組を通した。子に対する検査は作成直後、終了後、ハンドルを閉じた後で分けた。スレッドは終了した時点ではハンドルが残り、CloseHandle した時点で 1 個減る。レジストリキー、ファイル、検索カーソルと合わせて初期値へ戻ることを確認した。
+
+初稿は 95 語の出力枠に 100 語を記録しようとして両 ISA で試験器が終了 100。容量を検査する [80 語](../tests/imgsizes/client.c) と引数の不正を検査する [50 語](../tests/imgerrors/client.c) に分け、以後は各版の SHA-256 を固定した。Windows 初回観測は出力の長さと終了値を独立に確認する。Linux の値との一致は別に評価する。
+
+### 起動情報の初回の Windows 参照
+
+[4b4e888b の 26100.34034 x64 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52189360140/job/161385172124) で、[単体](../tests/startinfo/observed.txt)、[W の親子](../tests/startwide/observed.txt)、[A の親子](../tests/startansi/observed.txt)、[空の TMP](../tests/tempempty/observed.txt) のハッシュを照合した。予約領域の有無、標準入力を変更した後の A 版、ポップアップの初回表示、W から ANSI への日本語変換に差を検出した。空の TMP では容量 1 のときに直後の番兵が変わり、容量 2 と 8 でも先頭が区切り文字ではなかった。未確認のバイト値は出力しない。比較は各出力の長さの検査と分ける。[Linux の両ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52189360140) は各々起動情報 14 件とコンソール 176 件を通過した。

@@ -128,17 +128,24 @@ static int by_module_address(u64 address, int exact_base) {
             return i;
     return -1;
 }
-static u64 module_filename(const u64 *a, int wide, int basename) {
-    int index = a[0] ? by_module_address(a[0], 1) : 0;
-    if (index < 0)
-        return error(126);
+// Process metadata is scoped to the worker or the one process it launched.
+// Do not open procfs or use names, PIDs or object counts from Linux.
+static const GuestImage *process_image_path(u64 handle) {
+    if (handle == ~0ul)
+        return image_paths + process_slot();
+    Message m = {.op = ProcessInfo, .a = QueryProcessId, .value = handle};
+    if (!rpc(&m))
+        return 0;
+    if (!child_mode || process_slot() || m.b != guest_pid(1))
+        fail("invalid process query reply", m.b);
+    return image_paths + 1;
+}
+static u64 copy_image_name(const GuestImage *image, const u64 *a, int wide, int basename) {
     u32 capacity = a[2];
     if (!capacity)
         return error(122);
     if (!a[1])
         return error(87);
-    GuestImage scratch;
-    const GuestImage *image = module_path(index, &scratch);
     unsigned start = basename ? image->name : 0;
     unsigned length = image->length - start, unit = wide ? 2 : 1;
     u8 ansi[2 * ImageUnits];
@@ -160,6 +167,13 @@ static u64 module_filename(const u64 *a, int wide, int basename) {
         return capacity;
     }
     return n;
+}
+static u64 module_filename(const u64 *a, int wide, int basename) {
+    int index = a[0] ? by_module_address(a[0], 1) : 0;
+    if (index < 0)
+        return error(126);
+    GuestImage scratch;
+    return copy_image_name(module_path(index, &scratch), a, wide, basename);
 }
 static u64 proc_address(unsigned index, u64 value) {
     char name[128];

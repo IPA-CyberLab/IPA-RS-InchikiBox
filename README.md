@@ -416,6 +416,10 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 `tools/host && tests/startup-info` は、起動時のタイトル、表示指定、標準入出力を検査します。起動元と子の実行形式を入れ替え、[事前指定した 1 本の子](docs/design.md#親から子への起動情報) に同じ PE を使います。対話用デスクトップや新しいコンソールの作成は含みません。空のビルド先での PE 再生成は `tools/class-probe startinfo startwide startansi startdesk tempempty` です。
 
+### プロセス情報
+
+`tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgchild imglocal` です。
+
 ### 仮想コンピューター名と論理 CPU
 
 `tools/host` の後に `tests/guest-profile` を実行すると、同じ保存先の再開、異なる保存先、両形式の同時実行を確認できます。`tests/native-entrypoints --profile` は利用者名、コンピューター名、Windows フォルダーを、`tests/native-entrypoints --topology` は CPU とキャッシュの列挙、NUMA ノード、親和性マスクを検査します。実行器はホストと独立した 1 CPU を返します。名前は認証情報に使えません。

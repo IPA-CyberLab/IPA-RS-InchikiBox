@@ -204,7 +204,9 @@ static void map_pe(Blob *blob, unsigned dll) {
         field(h + 20, 2) != 240 || field(o, 2) != 0x20b ||
         (!driver_worker && !dll && subsystem != 3 && subsystem != 2) || field(o + 108, 4) != 16)
         fail("expected PE32+ executable", o);
-    current->subsystem_version = ((field(o + 48, 2) & 255) << 8) | (field(o + 50, 2) & 255);
+    u32 major = field(o + 48, 2), minor = field(o + 50, 2);
+    current->required_version = (major << 16) | minor;
+    current->subsystem_version = ((major & 255) << 8) | (minor & 255);
     u64 preferred = field(o + 24, 8);
     int movable = !!field(o + 112 + 5 * 8, 4);
     if (movable && (field(h + 22, 2) & 1))

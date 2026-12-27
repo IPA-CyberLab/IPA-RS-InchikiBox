@@ -6,21 +6,29 @@ source tools/workspace-env
 tools/preflight build/inchiki
 dir=$(mktemp -d)
 trap 'find "$dir" -depth -delete' EXIT
-for suite in startinfo startwide startansi startdesk; do
+(( $# <= 1 )) || exit 2
+case ${1:-} in
+    '') suites=(startinfo startwide startansi startdesk) ;;
+    --images) suites=(imgchild imglocal) ;;
+    *) exit 2 ;;
+esac
+for suite in "${suites[@]}"; do
+    exe=entry.exe
+    if [[ $suite == imglocal ]]; then exe=日本.exe; fi
     base=tests/$suite
     (cd "$base" && sha256sum -c --quiet SHA256SUMS)
     for guest in x86_64 aarch64; do
         mkdir -p "$dir/$guest"
-        cp "$base/$guest.exe" "$dir/$guest/entry.exe"
-        cmp "$base/$guest.exe" "$dir/$guest/entry.exe"
+        cp "$base/$guest.exe" "$dir/$guest/$exe"
+        cmp "$base/$guest.exe" "$dir/$guest/$exe"
     done
     for parent in x86_64 aarch64; do
         for child in x86_64 aarch64; do
-            args=("$dir/$parent/entry.exe")
-            if [[ $suite == startinfo ]]; then
+            args=("$dir/$parent/$exe")
+            if [[ $suite == startinfo || $suite == imglocal ]]; then
                 [[ $parent == "$child" ]] || continue
             else
-                args=(--child "${args[@]}" "$dir/$child/entry.exe")
+                args=(--child "${args[@]}" "$dir/$child/$exe")
             fi
             timeout 9 build/inchiki "${args[@]}" >"$dir/raw"
             [[ $(stat -c%s "$dir/raw") == 384 ]]

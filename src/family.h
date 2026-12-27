@@ -11,7 +11,8 @@ enum {
     QueryThreadProcess,
     QueryProcessExit,
     QueryThreadExit,
-    ResumePrimary
+    ResumePrimary,
+    QueryProcessHandles
 };
 typedef struct {
     u16 path[ImageUnits];
@@ -139,12 +140,28 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
         start_child();
     return 0;
 }
+static unsigned broker_handle_count(unsigned owner) {
+    unsigned total = 0;
+    for (unsigned i = 0; i < opens[owner]; ++i)
+        total += handle_live(&handles[owner][i]);
+    if (registry)
+        for (unsigned i = 0; i < registry->count[owner]; ++i)
+            total += registry->opened[owner][i].key != 0;
+    return total;
+}
 static u32 process_request(unsigned owner, Message *m) {
     unsigned bytes = m->n;
     u64 handle = m->value;
     m->n = m->value = 0;
     if (m->op == Launch)
         return launch_child(owner, m, bytes, handle);
+    if (m->op == ProcessInfo && m->a == QueryProcessHandles && handle == ~0ul) {
+        if (owner >= Clients || bytes)
+            return 87;
+        m->b = broker_handle_count(owner);
+        m->value = 1;
+        return 0;
+    }
     if (!child_mode || !child.created)
         return 6;
     if (m->op == CommandLine) {
@@ -174,7 +191,7 @@ static u32 process_request(unsigned owner, Message *m) {
     if (owner || m->op != ProcessInfo)
         return 6;
     Handle *h = lookup(0, handle);
-    int process = m->a == QueryProcessId || m->a == QueryProcessExit;
+    int process = m->a == QueryProcessId || m->a == QueryProcessExit || m->a == QueryProcessHandles;
     if (!h || h->completion != (process ? &child.process : &child.primary))
         return 6;
     switch (m->a) {
@@ -184,6 +201,16 @@ static u32 process_request(unsigned owner, Message *m) {
         break;
     case QueryThreadId:
         m->b = guest_tid(guest_pid(1), 0);
+        break;
+    case QueryProcessHandles:
+        // After resume the active child may have additional private
+        // thread and search handles. Do not report a partial count.
+        if (child.process.done)
+            m->b = 0;
+        else if (child.started)
+            return 50;
+        else
+            m->b = broker_handle_count(1) + (child.standard[0] ? 0 : 3);
         break;
     case QueryProcessExit:
     case QueryThreadExit:

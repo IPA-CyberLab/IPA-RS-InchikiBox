@@ -185,7 +185,19 @@ static u64 create_process(const u64 *a, int wide) {
     encode(output + 20, 4, m.value);
     return 1;
 }
+#include "imagequery.h"
 static u64 process_api(unsigned id, const u64 *a) {
+    if (id == ApiGetProcessHandleCount)
+        return process_handle_count(a);
+    if (id == ApiGetProcessVersion) {
+        u32 pid = a[0];
+        if (pid && pid != process_id)
+            return error(87);
+        return exe.required_version;
+    }
+    if (id == ApiQueryFullProcessImageNameW || id == ApiQueryFullProcessImageNameA ||
+        id == ApiK32GetProcessImageFileNameW || id == ApiK32GetProcessImageFileNameA)
+        return image_name(id, a);
     if (id == ApiGetErrorMode)
         return process_error_mode;
     if (id == ApiSetErrorMode) {

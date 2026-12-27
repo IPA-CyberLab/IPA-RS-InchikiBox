@@ -51,7 +51,7 @@ static u8 *extra_stack;
 typedef struct {
     u8 *bytes, modes[Capacity / Page];
     u64 va, entry, dir[16], size[16];
-    u32 functions_rva, function_count, extent, handler_slot;
+    u32 functions_rva, function_count, extent, handler_slot, required_version;
     u16 subsystem_version;
     unsigned dependencies[LibraryLimit], dependency_count, system_mask;
 } Module;

@@ -217,6 +217,16 @@ void boot(void) {
     CHECK(m.c == guest_pid(1) && m.value == guest_tid(m.c, 0));
     m = launch();
     CHECK(process_request(0, &m) == 5);
+    m = (Message){.op = ProcessInfo, .value = thread, .a = QueryProcessHandles};
+    CHECK(process_request(0, &m) == 6 && !m.value);
+    m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessHandles};
+    CHECK(process_request(1, &m) == 6 && !m.value);
+    m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessHandles};
+    CHECK(!process_request(0, &m) && m.b == 5);
+    m = (Message){.op = ProcessInfo, .value = ~0ul, .a = QueryProcessHandles};
+    CHECK(!process_request(1, &m) && m.b == 5);
+    m = (Message){.op = ProcessInfo, .value = ~0ul, .a = QueryProcessHandles, .n = 2};
+    CHECK(process_request(1, &m) == 87 && !m.value);
     m = (Message){.op = ProcessInfo, .value = process, .a = QueryThreadExit};
     CHECK(process_request(0, &m) == 6);
     m = (Message){.op = ProcessInfo, .value = thread, .a = QueryThreadExit};
@@ -224,6 +234,8 @@ void boot(void) {
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(1, &m) == 5);
     child.started = 1;
+    m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessHandles};
+    CHECK(process_request(0, &m) == 50 && !m.value);
     m = (Message){.op = CommandLine, .n = 10 + sizeof launch_info - 1};
     CHECK(process_request(1, &m) == 87 && !m.n && !m.value);
     m = (Message){.op = CommandLine, .n = 32};
@@ -243,6 +255,8 @@ void boot(void) {
     CHECK(!process_request(0, &m) && m.b == 259);
     child.primary = (Completion){.done = 1, .status = 27};
     child_disconnect(1, 0x20);
+    m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessHandles};
+    CHECK(!process_request(0, &m) && !m.b);
     m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessExit};
     CHECK(!process_request(0, &m) && m.b == 0xabcdef20);
     m = (Message){.op = ProcessInfo, .value = thread, .a = QueryThreadExit};

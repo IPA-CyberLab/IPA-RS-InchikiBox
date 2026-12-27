@@ -1452,3 +1452,12 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [子の起動情報](../src/startup.h) は専用の書込み可能なゲスト領域を用い、標準入出力には [GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle) と [SetStdHandle](https://learn.microsoft.com/en-us/windows/console/setstdhandle) が使う番号を返す。入出力時に権限を再検査する。仮想 WinSta0 の Default 以外には接続しない。
 - [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) は親の STARTF_USESHOWWINDOW をトップレベル窓の初回と SW_SHOWDEFAULT で解釈する。位置、寸法、追加属性、別デスクトップ、新コンソール、別のユーザーやトークンの指定は対象外。既存の非対話プロセスへ明示タイトルを渡す [試験](../tests/startinfo/pair.h) は、文書上は NULL を要求する条件での挙動観測も含む。コンソールのタイトルバーを再現した証明には使わない。
 - 空の TMP に対する [GetTempPathA](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppatha) は、引数で指定された範囲だけを変更する。比較用 Windows が番兵を書き換えても同じ越境を実装しない。W 版は出力範囲全体を検査し、パス長の上限と出力先容量を区別する。
+
+### プロセスの実行ファイル名、要求バージョン、ハンドル数
+
+2026-12-27 に Microsoft Learn の Win32 公開資料を確認した。対象は日本語版 Windows 11 26H2、AMD64 と ARM64。KERNEL32 が公開する PSAPI バージョン 2 以降の K32 名を使う。
+
+- [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamea) は成功時に終端を除く長さを返す。PROCESS_NAME_NATIVE と [K32GetProcessImageFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessimagefilenamew)・[A 版](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessimagefilenamea) は仮想ボリュームの NT デバイス名を使う。ホストのパスや PID は参照しない。
+- [K32GetModuleFileNameExW](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexw) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexa) の子に対する照会はモジュール指定が NULL の場合に限定。仲介側で子のプロセスハンドルを検証して、起動時に承認した実行ファイルの仮想名を参照する。他プロセスのメモリーや DLL リストを読まない。
+- [GetProcessVersion](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessversion) は自プロセスのみ。PE32+ の MajorSubsystemVersion と MinorSubsystemVersion を 16 ビットずつ保持する。ウィンドウ互換用の 8 ビットずつの値と分ける。
+- [GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount) は当該プロセスに属する公開済みハンドルを数える。レジストリと、ファイルや同期オブジェクトの表は仲介側で数え、標準ストリーム、検索カーソル、スレッドは実行側で加算する。子については再開前と終了後に対応する。実行中は実行側の個数を取得できないためエラー 50 とする。仮想オブジェクトの個数と実 Windows の内部オブジェクト総数が一致するとは限らない。
