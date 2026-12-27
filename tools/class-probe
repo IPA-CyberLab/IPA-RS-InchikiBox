@@ -40,6 +40,7 @@ for suite in "$@"; do
         mwempty|mwpost|mwread|mwcheck|mwflags|mwmasks|mwboth|mwmore|mwfilter|mwlegacy|mwget|mwinput|mwclass|mwquit|mwthread|mwwait|mwtimer|mwevents|mwsignal|mwwrong|mwall|mwalllate|mwrelease|mwtimeout|mwapc|mwapclate|mwbad|mwcount|mwpipe) defs=mwempty; dlls=(kernel32 user32) ;;
         courier) defs=courier; dlls=(kernel32 user32 gdi32 imm32) ;;
         myquit|mydouble|myorder|myfilter|mythread|mymanual|myempty|myinvalid|mywait|myflags|mymask|myall|myboth|myavail|mypeek) defs=mwempty; dlls=(kernel32 user32) ;;
+        fdadd|fddelete|fdmove|fdcase|fdfolder|fdfoldmove|fddeep|fddirect|fdleave|fdignore|fdmore|fdsmall|fdexact|fdcancel|fdagain|fdclose|fdport|fdportev|fdapc|fddup|fdtwo|fdattr|fdsize|fdwrite|fdhandle|fdnomask|fdalign|fdaccess|fdbad) defs=fdadd; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

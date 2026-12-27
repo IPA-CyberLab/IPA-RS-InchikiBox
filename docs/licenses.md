@@ -254,3 +254,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### メッセージ待機と回覧板
 
 2026-12-27。[待機処理](../src/msgwait.h)、[追加の境界試験](../tests/myquit) 15 組と [回覧板](../tests/courier) は本体と同じ自作 MIT。既存の Ubuntu LLVM 18.1.3 で各ソースを ISA ごとに 1 回ずつ生成。32 本は CRT なし。インポートと自作の宣言を照合し、境界試験は KERNEL32、USER32、回覧板ではこれに GDI32、IMM32 を加えた範囲。回覧板は x64 側がパイプを作り ARM64 側が開くため両者の関数集合に差がある。PE は試験配布に含み、サーバーへの導入時は別途 ConfigMap で渡す。画面は既存の表示用フォントと自作の線・塗りで構成。追加の第三者依存、SDK のソース断片、Microsoft の配布物なし。
+
+### ディレクトリ変更通知の試験
+
+2026-12-27。[テスト用の宣言](../tests/fdadd/api.h) と 29 組の試験ソースは自作 MIT。[ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw) と [通知レイアウト](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_information) は仕様を参照。既存の Ubuntu LLVM 18.1.3 で各ソースと ISA につき 1 回生成し、58 本とも自作の KERNEL32 宣言内で両 ISA のインポートが一致。CRT、SDK 由来の実装、第三者のコードや配布物の追加なし。ソースと併せて試験配布に含める。
