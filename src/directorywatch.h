@@ -195,6 +195,16 @@ static void watch_change(u32 filters, u32 action, const Name *old, const Name *n
 static void watch_name(const MemoryFile *f, unsigned action) {
     watch_change(f->directory ? WatchDir : WatchFile, action, &f->name, 0);
 }
+// Removal of the watch root wakes a signal-only subscriber even if the
+// requested filter would ignore directory names. Its open handle keeps
+// the actual directory object alive until the final close.
+static void watch_retiring(const MemoryFile *f) {
+    for (u32 mask = watched; mask; mask &= mask - 1) {
+        DirectoryWatch *w = watches + __builtin_ctz(mask);
+        if (w->signal_only && w->identity == f->identity)
+            w->endpoint->completed = 1;
+    }
+}
 static void advance_requests(void);
 // Resolve an already waiting read at the boundary between distinct
 // notifications. Buffered notifications may still share the next read.

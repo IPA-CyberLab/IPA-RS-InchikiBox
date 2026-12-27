@@ -1,0 +1,19 @@
+#!/bin/bash
+# Store a document, try a conflicting create, replace it with identical bytes,
+# archive, recover and reopen. Repeat with the other unmodified guest.
+set -euo pipefail
+tools/preflight build/inchiki build/dirunit
+(cd tests/shelf && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        volume=$dir/$writer-$reader
+        build/inchiki --create-state "$volume"
+        timeout 10 build/inchiki --state "$volume" --args --write "tests/shelf/$writer.exe"
+        build/dirunit ShelfCheck "$volume"
+        timeout 10 build/inchiki --state "$volume" --args --read "tests/shelf/$reader.exe"
+        build/dirunit ShelfCheck "$volume"
+        echo "shared shelf $writer -> $reader passed (collision, same-content replacement, archive, restore)"
+    done
+done

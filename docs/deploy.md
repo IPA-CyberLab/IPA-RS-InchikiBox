@@ -159,3 +159,7 @@ tools/desktop-plan "$IMAGE" "$MACHINE" "$SESSION" resume tray-installed >build/t
 - 再開時には同じ ReadWriteOncePod の保存先を使い、ソケット用のディレクトリだけを準備する。セットアップは不要。両方のアプリを保存先から起動するため、初回と同じ照合用 ConfigMap が必要になる。
 
 [試験](../tests/pod-tray) は `tools/host && tools/unit && tools/oci && tests/pod-tray` で実行する。生成した初回・再開コマンドのパスをローカルの一時ディレクトリに置き換え、実行ファイルと文書を検査する。クラスタの admission、ストレージ、ネットワーク制御の動作は未検証。
+
+### 共有書庫の試験用 Pod 定義
+
+`tools/desktop-plan fixtures shelf` で同じ ConfigMap に両 CPU 用の PE を入れる。専用の試験用名前空間とボリュームで `tools/desktop-plan "$image" any shelf-001 new shelf` を使用し、再起動時には `new` を `resume` にする。単独プロセス版の設定で、CPU を固定しない。`tests/pod-desktop` は ConfigMap から復元した 2 本のバイト列を照合し、それらを使って同時操作を検査する。このローカル検査ではクラスターに接続しない。

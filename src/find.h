@@ -69,6 +69,7 @@ static u64 open_search(unsigned id, const u64 *a) {
 // These are waitable directory handles. Search enumerators have a
 // separate, process-local namespace and cannot enter a wait set.
 static u64 open_change(const u64 *a, int wide) {
+    u32 previous = last_error;
     u32 filter = a[2];
     if (filter & ~WatchMask)
         return error(87), ~0ul;
@@ -93,6 +94,9 @@ static u64 open_change(const u64 *a, int wide) {
         last_error = saved;
         return ~0ul;
     }
+    // Opening the directory is internal. The last-error value from
+    // before FindFirstChangeNotification survives a successful call.
+    last_error = previous;
     return handle;
 }
 static u64 find_api(unsigned id, const u64 *a) {

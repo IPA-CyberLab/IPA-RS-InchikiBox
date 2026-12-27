@@ -169,9 +169,10 @@ static u32 change_directory(unsigned owner, Message *m) {
         }
         if (disk_denies(file, 4))
             return 32;
-        if (disk_open(file))
+        if (disk_open(file)) {
             file->pending = state_dirty = 1;
-        else
+            watch_retiring(file);
+        } else
             remove_disk(file);
         return 0;
     default:

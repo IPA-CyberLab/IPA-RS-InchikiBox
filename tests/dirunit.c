@@ -330,6 +330,7 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
 }
 #include "stamp/verify.h"
 #include "courier/verify.h"
+#include "shelf/verify.h"
 static void verify_notes(const char *path, unsigned round) {
     static const u16 draft[] = u"\ufeff東京の予定\r\n後三時";
     static const u16 first[] = u"\ufeff東京の予定\r\n後三時に出発日本。";
@@ -495,6 +496,15 @@ void boot(long *args) {
         verify_stamps((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "Cobalt"))
         verify_stamps((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "ShelfCheck"))
+        verify_shelf((const char *)args[3], 0);
+    else if (args[0] == 3 && (argument((const char *)args[2], "Shelf") ||
+                              argument((const char *)args[2], "Hinoki")))
+        verify_shelf((const char *)args[3], 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "ShelfNext"))
+        verify_shelf((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "Shirakaba"))
+        verify_shelf((const char *)args[3], 3);
     else if (args[0] == 3 && argument((const char *)args[2], "Kaede"))
         verify_notices((const char *)args[3], 2);
     else if (args[0] == 3 && (argument((const char *)args[2], "Courier") ||

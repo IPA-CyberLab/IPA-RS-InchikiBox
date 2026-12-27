@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+suite=shelf
+first=hinoki
+second=shirakaba
+first_visit() {
+    barrier P
+    deny_other
+    if [[ $1 == hinoki ]]; then
+        edit_shelf
+    else
+        edit_shelf 今週の報告 午後四時から 午前九時から
+    fi
+    barrier S
+}
+second_visit() {
+    barrier R
+    deny_other
+    postcard_disconnect
+    expect_frame restart
+    barrier F
+}
+source tests/two-seats.sh
+echo 'Two simultaneous shared shelves passed (4 watchers, same names, 4 peer denials, 4 texts, restart)'

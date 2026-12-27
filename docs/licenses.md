@@ -266,3 +266,11 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 変更の通知と別プロセスでの受信
 
 2026-12-27。[ディレクトリ監視](../src/directorywatch.h)、[フォルダー移動](../src/dirmove.h)、[単体試験](../tests/watch.c)、[通知だけを待つ PE](../tests/fnbasic) 17 組と [発行側](../tests/fwput)、[受信側](../tests/fwlisten) は自作 MIT。既存の Ubuntu LLVM 18.1.3 で 19 ソースを ISA ごとに 1 回ずつ変換。38 本すべて CRT なしで KERNEL32 の自作宣言と照合し、各組で ISA をまたいでインポートが一致。試験用 PE はソース配布に含め、追加の外部実装、監視用のホストライブラリ、データの同梱なし。
+
+### 共有書庫の実行ファイル
+
+2026-12-27。自作 MIT の [文書編集](../tests/shelf/client.c)、[画面描画](../tests/shelf/paint.h)、[保存](../tests/shelf/storage.h)、[検査処理](../tests/shelf/verify.h) と定義ファイル。既に確認した Ubuntu LLVM 18.1.3 をビルド専用に使用。[x64 と ARM64](../tests/shelf/SHA256SUMS) を各 1 回生成。CRT、SDK、純正の DLL、外部のライブラリや素材を追加せず。インポート 56 種を自作定義の関数名と照合した。東京店だけが初期フォーカスに SetForegroundWindow を使う。両 PE は試験用のリポジトリと明示的に生成する専用 ConfigMap に含まれる。サーバー側 OCI と閲覧側に PE を同梱しない。
+
+### 拡張された変更通知の観測
+
+2026-12-27。自作 MIT の [検査コードと定義](../tests/fxadd) を使う 29 組（拡張形式のほか、従来形式と削除時の対照試験を含む）。確認済みの Ubuntu LLVM 18.1.3 で両 CPU 用に各 1 回生成し、58 PE のインポート 27 種を自作 KERNEL32 定義と照合。従来と同じ試験用配布範囲。新しい依存、SDK ヘッダー、CRT、DLL の取り込みなし。

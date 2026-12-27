@@ -171,6 +171,14 @@ static void test_signal(void) {
     CHECK(lookup(1, b)->cursor->completed);
     close_number(1, b);
     CHECK(!watched);
+    CHECK(path(0, CreateFolder, u"empty").value);
+    a = path(0, OpenDisk, u"empty").value;
+    CHECK(run(0, (Message){.op = ArmChange, .value = a, .a = WatchFile}).value);
+    CHECK(!lookup(0, a)->cursor->completed);
+    CHECK(path(1, RemoveFolder, u"empty").value);
+    CHECK(lookup(0, a)->cursor->completed && lookup(0, a)->file->pending);
+    close_number(0, a);
+    CHECK(!watched && !find_disk(&(Name){u"empty"}));
 }
 static void test_capacity(void) {
     u32 handles[WatchSlots + 1];

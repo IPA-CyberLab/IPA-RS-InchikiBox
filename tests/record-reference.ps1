@@ -55,7 +55,8 @@ $fdProbes = @('fdadd','fddelete','fdmove','fdcase','fdfolder','fdfoldmove','fdde
 $mzProbes = @('mzquitonly','mzthreadonly','mzthreadget','mzquitget','mzthreadfilter','mzquitfilter','mzquitseen','mzquitall','mzlast','mzextras','mzold','mzprior','mzfailed','mzpriorboth','mzany','mzsingle','mzagain','mzbefore','mzmask','mzanyafter','mzallget','mzzero')
 $feProbes = @('fecase','fereplace','febatch','feoverflow','fedirect','fechanged','fetree','femovechild','femoveroot','feclose','feabort','feapccancel','feapcport','fedual','fezero','feunaligned','feclosepending','fesync','fesyncshort','fesyncmove','fesyncdir')
 $fnProbes = @('fnbasic','fnbuffer','fnmany','fndirs','fntree','fnmask','fnfile','fnattrs','fnsize','fnrename','fnhandle','fndup','fnbad','fnansi','fnclose','fnrenameparent','fnremoved')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes
+$fxProbes = @('fxadd','fxclassic','fxfull','fxdos','fxlong','fxzero','fxclass','fxshort','fxexact','fxunder','fxdel','fxcreate','fxrmdir','fxmove','fxrename','fxdeep','fxcross','fxattrs','fxsize','fxdata','fxreplace','fxdirpair','fxapc','fxport','fxabort','fxremoved','fxdisarm','fxrepeat','fxmulti')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -130,6 +131,7 @@ function Invoke-RecordProbe {
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
                 if ($Opt -in $fnProbes) { continue }
+                if ($Opt -in $fxProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

@@ -1,0 +1,26 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetModuleHandleW
+ExitProcess
+CreateMutexW
+ReleaseMutex
+CreateEventW
+SetEvent
+WaitForSingleObject
+CreateFileW
+GetFileInformationByHandle
+GetLastError
+CreateDirectoryW
+ReadFile
+WriteFile
+FlushFileBuffers
+CloseHandle
+DeleteFileW
+MoveFileExW
+FindFirstFileW
+FindNextFileW
+FindClose
+FindFirstChangeNotificationW
+FindNextChangeNotification
+FindCloseChangeNotification
+GetCommandLineW

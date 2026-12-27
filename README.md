@@ -398,6 +398,8 @@ tests/process-libs
 
 [フォルダーの変更通知](docs/design.md#ディレクトリ変更通知) で別プロセスの保存と改名を検出できます。`tools/host && tools/unit && tests/native-entrypoints && tests/watch-pairs` で [Windows との比較と両方向のファイル受け渡し](docs/results.md#メッセージの既読状態と変更通知) を確認できます。
 
+[共有書庫](docs/remote.md#共有書庫で同じ文書を開く) では x64 と ARM64 のウィンドウで同じ文書を開けます。`tools/host && tools/unit && tests/shelf-files && tests/folio-ui shelf && tests/shelf-tenants` で [競合、改名、保管と復元](docs/results.md#共有書庫) を確認できます。`build/folio-check/shelf-refused.ppm` は編集中の内容が残ったまま上書きを拒否した場面です。
+
 ### 画像処理と整数 SIMD
 
 `tools/host && tools/unit && tests/pixels` で、両 CPU 用の [画像処理 PE](tests/pixelmix) を実行します。257 画素、9 種類の演算を行い、固定入力と実行時に生成した 8 組の入力を別の計算と照合します。[停止した命令と修正](docs/design.md#画素演算の整数-simd)。

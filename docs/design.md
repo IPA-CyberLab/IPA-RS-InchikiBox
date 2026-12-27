@@ -1025,3 +1025,11 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 - 1 セッション 16 監視、各 4096 バイトまで。未発行期間は初回の容量、読み取りが待機中ならその受信領域を使う。収まらない場合は一部を返さず、STATUS_NOTIFY_ENUM_DIR と 0 バイトで再列挙を促す。同期要求では発行スレッドだけを止める。非同期要求はパイプと共通の [保留・取消処理](../src/pipepending.h) と [ゲストへの引き渡し](../src/pipeasync.h) でイベント、APC、完了ポートに対応。最後のハンドルを閉じると STATUS_NOTIFY_CLEANUP、明示的な取消は STATUS_CANCELLED。
 - 変更の有無だけを待つ [FindFirstChangeNotificationW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstchangenotificationw) と A 版は、同じ通知元を待機できるハンドルとして開く。[FindNextChangeNotification](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findnextchangenotification) までに起きた追加の変更を保持し、[FindCloseChangeNotification](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findclosechangenotification) で閉じる。詳細は [Microsoft の通知方式の説明](https://learn.microsoft.com/en-us/windows/win32/fileio/obtaining-directory-change-notifications) を参照。
 - セキュリティ記述子、ネットワーク共有、再解析ポイント、監視フック、NTFS 固有の遅延書き込みの時点は未対応。非整列バッファーは公開仕様の ERROR_NOACCESS を返す。比較先の Windows では受付後にも完了しない例があり、既知の差として扱う。
+
+### 変更通知を使った共同編集
+
+[共有書庫の 2 プロセス](../tests/shelf/client.c) が、同じ仮想ディレクトリを独立して監視する。Windows 11 向けの [通知の取得手順](https://learn.microsoft.com/en-us/windows/win32/fileio/obtaining-directory-change-notifications) と [再設定](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findnextchangenotification) に沿い、列挙前に監視を開始する。各プロセスは終了イベント、変更、GUI の入力を同じ待機で扱う。通知の受信後も、再設定してから列挙する。表示は件数と一覧を更新し、編集中の名前と本文を保持する。ポーリングや相手に再読込を指示するメッセージは使わない。
+
+この [保存処理](../tests/shelf/actions.h) は両店で同じ [名前付きミューテックス](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw) を使う。ウィンドウプロシージャを抜けてから待機する。取得後に [ボリュームとファイルの識別番号](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information) および元の本文を比較する。初回は一時ファイルを排他作成し、書き込み、フラッシュ、クローズ後に [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) で公開する。置換を許すのは照合した元文書の更新時だけ。成功後は再読込で内容を点検する。協調しない外部ライター、ファイル識別番号の再利用、異常終了時の一時ファイルの回収、電源断の一貫性は未検証。資料確認 2026-12-27。
+
+`FindFirstChangeNotification` からの復帰に際し、成功時には内部のオープンが変更した最終エラーを呼び出し前の値に戻す。[監視対象自体の削除](../tests/fnremoved) ではディレクトリの実体を最終クローズまで保持しつつ、削除が受け付けられた時点で監視ハンドルを通知状態にする。

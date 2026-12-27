@@ -1113,3 +1113,17 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 [1 バイトずれ](../tests/fdalign) と [2 バイトずれ](../tests/feunaligned) の受信先では、両 Windows は呼び出し成功の後にイベント待機が時間切れとなり、取り消しも 1168 で失敗した。ここでは [公開仕様](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw) に従い 998 で拒否する。比較値 observed.txt と実装の期待値 expected.txt を別々に検査する。
 
 `tools/host && tools/unit && tests/native-entrypoints && tests/watch-pairs` で再現する。[書き手](../tests/fwput) と [読み手](../tests/fwlisten) は各 CPU 版の組み合わせ 4 通りを同時に実行。両方向の起動順で 12 回ずつ、合計 96 回作成、改名、再読込、削除した。8 セッション分の未知入力 768 バイトと受信内容が一致した。別名の一時ファイルからの移動を使う。通知の分離は [専用試験](../tests/watch.c) で同じハンドル番号とバッファー番号を持つ発行元間でも検査する。物理 ARM64、最新版日本語 Windows、実クラスターは未検証。
+
+### 共有書庫
+
+手元の Linux x86-64 で `tools/host && tools/unit && tests/shelf-files && tests/folio-ui shelf && tests/shelf-tenants` を実行。同じ [自作 PE 2 本](../tests/shelf/SHA256SUMS) を使用した。
+
+| 観点 | 試験で確認した結果 |
+|---|---|
+| 起動と操作 | 両起動順で [各 20 画面](../tests/shelf/frames.sha256) が一致。東京店の保存後、大阪店の一覧が自動更新された |
+| 保存と再読込 | 4 通りの書き手と読み手で、同名の作成拒否、同一内容の置換検知、別ディレクトリへの移動、元の名前での再読込に成功 |
+| 同時編集 | 競合した本文 2 件を保持。一方は上書きを拒否してから別名で保存し、改名して保管した |
+| 再接続と再起動 | 競合中の切断と再接続後も下書きを維持。再起動後に他方の保管済み文書を戻し、反対の PE から開いた。保存された [パスと全バイト](../tests/shelf/verify.h) を別の読み手で検査 |
+| セッション間 | 2 セッション同時、同一のミューテックス名、イベント名、文書名で各 [15 画面](../tests/shelf/tenants.sha256) を照合。接続情報の取り違えを 4 回拒否し、異なる本文 4 件を検査。両者のボリュームを交換した検査は失敗 |
+
+[操作手順](remote.md#共有書庫で同じ文書を開く)。元の同一バイナリでの商用アプリ実行、実機と対象 Windows 上の一致、複数顧客の完全な隔離は未検証。
