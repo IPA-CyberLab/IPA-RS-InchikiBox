@@ -87,3 +87,32 @@ reject 'too many DLLs' "${dlls[@]}" --peer-dll ignored --session a b
 reject 'requires a second executable' --peer-dll ignored a
 reject 'installed image has no approved DLL set' --state unused --dll ignored --installed a
 reject 'cannot load a user DLL into a driver' --peer-dll ignored --device a b
+# Dynamic loads must work when neither of the first two processes has a
+# library. The two silent clients check their own TLS, handles and mappings.
+(cd tests/threads && sha256sum -c --quiet SHA256SUMS)
+for a in x86_64 aarch64; do
+    b=x86_64
+    if [[ $a == x86_64 ]]; then b=aarch64; fi
+    quiet=("tests/threads/$a.exe" "tests/lifetime/$b.exe")
+    third=(--process-dll 3 "tests/modules/$a/ibhelper.dll" --process-dll 3 "tests/modules/$a/relay.dll"
+           --process-dll 3 "tests/dynamic/$a/IBPage.dll" --process-dll 3 "tests/dynamic/$a/IBInk.dll")
+    fourth=(--process-dll 4 "tests/dynamic/$b/IBPage.dll" --process-dll 4 "tests/dynamic/$b/IBInk.dll"
+            --process-dll 4 "tests/dynamic/$b/IBRefuse.dll" --process-dll 4 "tests/modules/$b/ibhelper.dll")
+    timeout 10 build/inchiki --dynamic "${third[@]}" "${fourth[@]}" --session "${quiet[@]}" \
+        "tests/modules/$a/visits.exe" "tests/dynamic/$b/client.exe" >"$dir/out"
+    interleaves "$visits" "$dynamic"
+    timeout 10 build/inchiki --process-dll 3 "tests/modules/$b/ibhelper.dll" --session \
+        "${quiet[@]}" "tests/modules/$b/client.exe" >"$dir/out"
+    printf '%s' "$basic" | cmp - "$dir/out"
+    # Never let the fourth process resolve a symbol from a sibling's copy.
+    reject 'unsupported DLL' --process-dll 3 "tests/dll/$b/math.dll" --session \
+        "${quiet[@]}" "tests/dll/$b/client.exe" "tests/dll/$b/client.exe"
+    reject 'DLL Machine mismatch' --process-dll 4 "tests/dll/$a/math.dll" --process-dll 3 "tests/dll/$b/math.dll" \
+        --session "${quiet[@]}" "tests/dll/$b/client.exe" "tests/dll/$b/client.exe"
+    reject 'too many DLLs' "${fourth[@]}" --process-dll 4 ignored --session a b c d
+    echo "each later process loaded its own libraries ($a, $b)"
+done
+reject 'no process for image options' --process-dll 4 ignored --session a b c
+reject 'no process for image options' --process-image-dir 3 files --state unused --installed --session a b
+reject 'duplicate image directory' --peer-image-dir a --process-image-dir 2 b --session a b
+reject 'invalid process argument index' --process-dll 00 ignored --session a b

@@ -48,13 +48,18 @@ static Approval *image_approval(unsigned owner, unsigned index) {
         return 0;
     return index ? &approved_libraries[owner][index - 1] : approved + owner;
 }
+// The fixed panes and child launchers require distinct installed files.
+// Only independently configured groups can share a read-only image.
+static int share_installed;
 static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected) {
     if (!image || !image->reference || image->consumed)
         return 5;
     MemoryFile *f = find_disk(&image->name);
     if (!f || f->pending || f->directory)
         return 2;
-    if ((f->image_owners & (1u << owner)) || disk_denies(f, 1) || mapped_file(f, 1))
+    if (f->image_owners && (!share_installed || (f->image_owners & (1u << owner))))
+        return 32;
+    if (disk_denies(f, 1) || mapped_file(f, 1))
         return 32;
     for (unsigned p = 0; p < Clients; p++)
         for (unsigned i = 0; i < opens[p]; i++) {

@@ -298,3 +298,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 仕事の流れ、共有メモリと追加のストリーム試験
 
 2026-12-27。自作 MIT の [仕事の流れ](../tests/kanban) と [4 プロセスの同期](../tests/quartet) 各 2 PE では、それぞれ 46 種、13 種のインポートを確認した。[拡張方法別の割り当て](../tests/rsend) 28 組 56 PE も自作で、12 種を確認した。Ubuntu LLVM 18.1.3 の確認済みツールによる各 ISA 1 回の生成で、両版のインポートを自作 DEF と照合した。追加依存、SDK、CRT、Windows 由来の部品はない。成果物は試験用。デスクトップ試験では 2 本の PE を ConfigMap で配り、OCI 内の既存 OFL フォントを使う。フォントの許諾文と表示は変更していない。
+
+### 窓の順序と再書き込みの試験
+
+2026-12-27。自作 MIT の [窓の検索](../tests/zgroup) 2 PE と [再書き込み時の割り当て](../tests/ruzero) 28 組 56 PE を追加。確認済みの Ubuntu LLVM 18.1.3、独自宣言と DEF、`tools/class-probe` の `-Oz -ffreestanding -nostdinc`、`/nodefaultlib` を使用。自作の C ヘッダーだけを取り込み、両形式のインポートが一致し、各 21 種（KERNEL32、USER32）と 12 種（KERNEL32）が指定した関数に限られることを確認した。各版と SHA-256 は試験ディレクトリに保管。実行時や顧客向けイメージに試験 DLL や比較用の Windows ファイルを加えていない。比較用の仕分け箱の EXE・DLL は既存の同じ PE を再利用した。

@@ -28,8 +28,8 @@ static void forget_window(void) {
     window.hwnd = 0;
     window.active = window.focused = window.front = 0;
 }
-static u64 find_window(u64 name, u64 title) {
-    Message m = {.op = SearchWindow, .c = !!name + 2 * !!title};
+static u64 find_window(u64 after, u64 name, u64 title) {
+    Message m = {.op = SearchWindow, .value = after, .c = !!name + 2 * !!title};
     u16 s[64];
     if (name) {
         if (name < 65536) {

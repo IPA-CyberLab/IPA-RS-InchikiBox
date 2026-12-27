@@ -1,0 +1,102 @@
+#!/bin/bash
+# Use the same installed archive EXE and DLL three times. Only the inbox
+# requests foreground on startup. Each ESC closes exactly the intended
+# selection without forwarding input to another copy underneath.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/dirunit build/web-test
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+mode=overlap
+program=tests/tray
+host=$dir
+layout=--workspace
+tray_installed=1
+mkdir -p build/folio-check
+(cd "$program" && sha256sum -c --quiet SHA256SUMS)
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <"$program/overlap.sha256"
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/tray/exercise.sh
+for left in x86_64 aarch64; do
+    right=x86_64
+    if [[ $left == x86_64 ]]; then right=aarch64; fi
+    volume=$dir/$left
+    build/inchiki --create-state "$volume"
+    setup_tray
+    options+=(--extra-window "$program/aarch64.exe" --extra-window "$program/aarch64.exe"
+              --process-image-dir 3 仕分けARM --process-image-dir 4 仕分けARM
+              --process-dll 4 "$program/aarch64/IBCatalog.dll"
+              --process-dll 3 "$program/aarch64/IBCatalog.dll")
+    start
+    expect_frame blank
+    tray_click 100 129 selected
+    send 0 27
+    expect_frame duo
+    tray_click 743 317 updated
+    send 0 27
+    expect_frame solo
+    stop
+    inspect_tray Returned
+    echo "1 inbox and 3 archives ($left first) shared images"
+done
+(cd build/folio-check && sha256sum -c --quiet ../../tests/tray/overlap.sha256)
+
+# A fourth copy with the wrong approval file must fail before ANY guest
+# runs, even when the previous three approvals all matched the saved bytes.
+cp "$volume" "$dir/before"
+options=()
+copies=()
+for index in 1 2 3 4; do
+    arch=aarch64
+    if [[ $index == 4 ]]; then arch=x86_64; fi
+    options+=(--process-image-dir "$index" 仕分けARM --process-dll "$index" "$program/$arch/IBCatalog.dll")
+    copies+=("$program/aarch64.exe")
+done
+for group in --session --workspace; do
+    status=0
+    timeout 7 build/inchiki --state "$volume" "${options[@]}" --installed "$group" "${copies[@]}" \
+        </dev/null >"$dir/out" 2>"$dir/error" || status=$?
+    [[ $status == 255 && ! -s $dir/out ]]
+    grep -Fq 'installed PE unavailable or not approved' "$dir/error"
+    grep -Fq '0x00000000000000c1' "$dir/error"
+    cmp "$volume" "$dir/before"
+done
+
+# Reproduce two inboxes competing for foreground. Both windows show
+# without activation before asking to promote. The second request must
+# fail. The tray PE reports this via ExitProcess(13). Observe the shadow at
+# the left edge first darken from two windows then return to a single one.
+app=tests/tray/x86_64.exe
+dll=tests/tray/x86_64/IBCatalog.dll
+coproc DUEL {
+    exec build/inchiki --state "$volume" --font fonts/IB16.ibf \
+        --process-image-dir 1 仕分け64 --process-dll 1 "$dll" \
+        --process-image-dir 2 仕分け64 --process-dll 2 "$dll" \
+        --installed --workspace "$app" "$app"
+}
+host_pid=$DUEL_PID
+exec 7>&"${DUEL[1]}" 8<&"${DUEL[0]}"
+state=0
+for _ in {1..32}; do
+    timeout 4 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"
+    [[ $(stat -c%s "$dir/frame") == 1179664 ]]
+    shadow=$(od -An -tx1 -j$((16+3*(100*1024+23))) -N3 "$dir/frame" | tr -d ' \n')
+    if [[ $shadow == 122632 ]]; then state=1; fi
+    if [[ $state == 1 && $shadow == 214458 ]]; then state=2; break; fi
+done
+[[ $state == 2 ]]
+printf '\0\033' >&7
+cat <&8 >/dev/null
+status=0
+wait "$host_pid" || status=$?
+exec 7>&- 8<&-
+[[ $status == 13 ]]
+inspect_tray Returned
+echo "fourth DLL mismatch and duplicate foreground request rejected"

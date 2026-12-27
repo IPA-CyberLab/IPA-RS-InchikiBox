@@ -16,11 +16,8 @@ static u64 enum_children(const u64 *a) {
     return 1;
 }
 static u64 find_child_window(const u64 *a) {
-    if (!a[0] || a[0] == DesktopHandle) {
-        if (a[1])
-            return error(50);
-        return find_window(a[2], a[3]);
-    }
+    if (!a[0] || a[0] == DesktopHandle)
+        return find_window(a[1], a[2], a[3]);
     if (!local_window(a[0]))
         return error(1400);
     unsigned start = 0;

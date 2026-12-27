@@ -66,7 +66,8 @@ $rzProbes = @('rzshortone','rzshorttwo','rzshortthree','rzshortfour','rzshortmix
 $gxProbes = @('gxterm','gxnext','gxnul','gxzero','gxone','gxstring','gxmulti','gxmlong','gxmzero','gxmmore','gxmfirst','gxexterm','gxexnext','gxexnul','gxbin','gxnone')
 $ryProbes = @('ryresize','ryresizeagain','ryshrink','ryshrinkagain','ryback','rybackagain','ryadjust','ryadjustagain','ryshortresize','ryshortresizeagain','ryshortshrink','ryshortshrinkagain','ryshortback','ryshortbackagain','ryshortadjust','ryshortadjustagain','rylongresize','rylongresizeagain','rylongshrink','rylongshrinkagain','rylongback','rylongbackagain','rylongadjust','rylongadjustagain','ryrename609','ryrename629','ryrename645','ryrename701','ryoriginal609','ryoriginal629','ryoriginal645','ryoriginal701','ryextra609','ryextra629','ryextra645','ryextra701','rytwo','ryascii','ryspaces','ryext','ryblank','ryescape','rylongext','ryfirst','rymid','ryw','rydot','rybase')
 $rsProbes = @('rsend','rsonce','rssame','rsgrow','rsreset','rstrunc','rszero','rssmaller','rsshortend','rsshortonce','rsshortsame','rsshortgrow','rsshortreset','rsshorttrunc','rsshortzero','rsshortsmaller','rswideend','rswideonce','rswidesame','rswidegrow','rslongend','rslongonce','rslongsame','rslonggrow','rslongreset','rslongtrunc','rslongzero','rslongsmaller')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes
+$ruProbes = @('ruzero','rublank','rutiny','ruresident','ruonce','rupage','runext','rutwo','ruthird','rubyte','rusmall','rushrink','rualigned','ruextra','ruflush','rureopen','ruclose','rurepeat','ruextend','rureset','rucut','runew','ruappend','ruappendpage','ruappendlarge','ruskip','ruhole','ruholepage')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -143,6 +144,7 @@ function Invoke-RecordProbe {
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
                 if ($Opt -in $rsProbes) { continue }
+                if ($Opt -in $ruProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

@@ -522,7 +522,7 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiPostThreadMessageW:
         return post_thread(a[0], a[1], a[2], a[3]);
     case ApiFindWindowW:
-        return find_window(a[0], a[1]);
+        return find_window(0, a[0], a[1]);
     case ApiInSendMessageEx:
         if (a[0])
             return error(87);

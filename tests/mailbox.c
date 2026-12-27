@@ -258,7 +258,13 @@ void boot(void) {
     test_order(sender, receiver);
     test_focus_state(sender, receiver);
     m = (Message){.op = SearchWindow, .a = 2, .c = 3, .n = 4, .data = {'a', 0, 0xe5, 0x65}};
-    CHECK(!deliver(1, &m) && m.value == sender);
+    CHECK(!deliver(1, &m) && m.value == receiver);
+    m = (Message){.op = SearchWindow, .value = receiver, .c = 1, .a = 2, .n = 2, .data = {'A', 0}};
+    CHECK(!deliver(0, &m) && m.value == sender);
+    m = (Message){.op = SearchWindow, .value = sender};
+    CHECK(!deliver(1, &m) && !m.value);
+    m = (Message){.op = SearchWindow, .value = (1ull << 32) | receiver};
+    CHECK(deliver(0, &m) == 1400 && !m.value);
     m = (Message){.op = IdentifyWindow, .value = receiver};
     CHECK(!deliver(0, &m) && m.value == guest_tid(guest_pid(1), 1) && m.b == guest_pid(1));
     m = (Message){.op = ReadCaption, .value = receiver};
@@ -332,6 +338,8 @@ void boot(void) {
     CHECK(packet(Read, source->reply[0], &m, 1) && m.op == SendWindow && !m.value &&
           m.error == 1400);
     CHECK(announce(1) != receiver);
+    m = (Message){.op = SearchWindow, .value = receiver};
+    CHECK(deliver(0, &m) == 1400 && !m.value);
     m = (Message){.op = ReadCaption, .value = receiver};
     CHECK(deliver(0, &m) == 1400);
     test_panels();

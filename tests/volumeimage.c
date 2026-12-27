@@ -100,6 +100,8 @@ void boot(void) {
     // complete reference must match before its bit can protect the file.
     approved[2] = approved[1];
     approved[2].consumed = 0;
+    CHECK(!share_installed && pin_image(2) == 32 && files[0].image_owners == 2);
+    share_installed = 1;
     approved[2].reference = (const u8[]){1, 2, 4};
     CHECK(pin_image(2) == 193 && files[0].image_owners == 2);
     approved[2].reference = known;

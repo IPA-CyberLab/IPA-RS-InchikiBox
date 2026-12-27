@@ -47,6 +47,18 @@ run_group third 6 --args 2夏0 --process-args 2 4夏0 --process-args 3 3夏6 --p
 run_group fourth 7 --args 3冬0 --process-args 2 2冬0 --process-args 3 4冬0 --process-args 4 1冬7 \
     --session "$a" "$a" "$a" "$a"
 
+# Hidden, identically named top-level windows. Each execution moves
+# B to the bottom after bringing C, A, D and B to the top in that order.
+(cd tests/zgroup && sha256sum -c --quiet SHA256SUMS)
+for first in x86_64 aarch64; do
+    for second in x86_64 aarch64; do
+        timeout 12 build/inchiki --process-args 1 1 --process-args 2 2 --process-args 3 3 \
+            --process-args 4 4 --session "tests/zgroup/$first.exe" "tests/zgroup/$second.exe" \
+            "tests/zgroup/$first.exe" "tests/zgroup/$second.exe" >"$work/zorder"
+        printf '%s' 'BBDBDAC-CA--BDAC-CA--DCDDACB--AB-DACB--AB-' | cmp - "$work/zorder"
+    done
+done
+
 deny() {
     local reason=$1 rc=0
     shift
@@ -66,4 +78,13 @@ deny 'workspace process limit' build/seat --workspace --extra-window "$x" --extr
     --extra-window "$a" ready "$work"
 deny 'extra windows require' build/seat --extra-window "$x" ready "$work"
 deny 'process argument index' build/seat --process-args 3 x --process-args 3 y ready "$work"
+for index in 0 5 10 ''; do
+    deny 'invalid process image index' build/seat --process-dll "$index" no ready "$work"
+    deny 'invalid process image index' build/seat --process-image-dir "$index" folder ready "$work"
+done
+deny 'duplicate image directory' build/seat --process-image-dir 1 folder --image-dir duplicate ready "$work"
+deny 'no process for image options' build/seat --workspace --extra-window "$a" --process-dll 4 no \
+    serve "$work" build/inchiki "$x" "$a"
+deny 'DLL limit per process' build/seat --process-dll 3 a --process-dll 3 b --process-dll 3 c \
+    --process-dll 3 d --process-dll 3 e ready "$work"
 echo '2/3/4 workers, concurrent shared pages, atomic barrier, arguments and exit order passed'

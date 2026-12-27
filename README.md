@@ -419,3 +419,5 @@ tests/process-libs
 `tools/host && tools/unit && tests/pixels` で、両 CPU 用の [画像処理 PE](tests/pixelmix) を実行します。257 画素、9 種類の演算を行い、固定入力と実行時に生成した 8 組の入力を別の計算と照合します。[停止した命令と修正](docs/design.md#画素演算の整数-simd)。
 
 [レジストリの変更通知](docs/design.md#レジストリの変更通知と複製したイベント) を使って別プロセスが書いた値を読めます。`tools/host && tools/unit && tests/native-entrypoints && tests/watch-pairs registry` で [日本語のキー、同期と非同期の待機、起動順を入れ替えた受け渡し](docs/results.md#仮想-hkcu-とディレクトリの変更通知) を検査します。
+
+[個別の DLL とインストール先](docs/design.md#同じ保存先を使う複数のプロセスと窓の検索) は `--process-dll 3 FILE`、`--process-image-dir 3 NAME` のように起動順で指定します。`tools/host && tools/unit && tests/process-libs && tests/installed-group` で、3・4 番目の DLL ロード、重なった窓を順に閉じる操作とファイル照合の失敗を確認できます。

@@ -60,6 +60,8 @@ for suite in "$@"; do
         ryresize|ryresizeagain|ryshrink|ryshrinkagain|ryback|rybackagain|ryadjust|ryadjustagain|ryshortresize|ryshortresizeagain|ryshortshrink|ryshortshrinkagain|ryshortback|ryshortbackagain|ryshortadjust|ryshortadjustagain|rylongresize|rylongresizeagain|rylongshrink|rylongshrinkagain|rylongback|rylongbackagain|rylongadjust|rylongadjustagain|ryrename609|ryrename629|ryrename645|ryrename701|ryoriginal609|ryoriginal629|ryoriginal645|ryoriginal701|ryextra609|ryextra629|ryextra645|ryextra701|rytwo|ryascii|ryspaces|ryext|ryblank|ryescape|rylongext|ryfirst|rymid|ryw|rydot|rybase) defs=ryresize; dlls=(kernel32) ;;
         quartet) defs=quartet; dlls=(kernel32) ;;
         rsend|rsonce|rssame|rsgrow|rsreset|rstrunc|rszero|rssmaller|rsshortend|rsshortonce|rsshortsame|rsshortgrow|rsshortreset|rsshorttrunc|rsshortzero|rsshortsmaller|rswideend|rswideonce|rswidesame|rswidegrow|rslongend|rslongonce|rslongsame|rslonggrow|rslongreset|rslongtrunc|rslongzero|rslongsmaller) defs=ryresize; dlls=(kernel32) ;;
+        ruzero|rublank|rutiny|ruresident|ruonce|rupage|runext|rutwo|ruthird|rubyte|rusmall|rushrink|rualigned|ruextra|ruflush|rureopen|ruclose|rurepeat|ruextend|rureset|rucut|runew|ruappend|ruappendpage|ruappendlarge|ruskip|ruhole|ruholepage) defs=ryresize; dlls=(kernel32) ;;
+        zgroup) defs=zgroup; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

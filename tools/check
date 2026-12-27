@@ -57,6 +57,7 @@ timeout 45 tests/driver-service
 timeout 45 tests/install
 timeout 60 tests/install-folio
 timeout 90 tests/install-tray
+timeout 120 tests/installed-group
 timeout 60 tests/group
 timeout 10 build/inchiki --session tests/pump/{x86_64,aarch64}.exe
 timeout 10 build/inchiki --session tests/threads/{x86_64,aarch64}.exe

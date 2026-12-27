@@ -1155,3 +1155,13 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 [最初の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52096632899) と [追加の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52097738354) は Windows Server 2025 x64 26100.34034 と Windows 11 ARM64 26200.10251 の en-US。型付きレジストリ読み取り 37＋29 組とファイル割り当て・通知 41＋40 組は両参照記録と手元の両 PE の 96 ワードを比較した。収集時点のコミットと互換処理の追加時点は異なる。新しい検査は `tests/native-entrypoints` と `tests/record-reference.ps1` に含めた。版固有の差、顧客間の隔離全体、商用提供可否は判定していない。
 
 [Win32 と NT の書き込み・割り当ての追加比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52099429798) でも同じ 2 環境を使った。レジストリ 16 組、ファイル 48 組では各 96 ワードが両 Windows と実装更新後の手元 Linux の両 PE で一致した。文字列の終端、指定したバイト数、同じファイルを短くした後と再度開いた後の違いを含む。さらに境界付近の再設定を比較する 28 組は観測値の収集中。
+
+### インストール済みファイルの共有と重なった窓
+
+2026-12-27、手元の x86-64 Linux 上。`tools/host && tools/unit && tests/group && tests/process-libs && tests/install-folio && tests/installed-group` で確認する。
+
+- [a453a0f の両 Linux ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52102033824) は固定 2 画面の重複ファイル拒否で停止。共有する範囲を修正し、手元で同じ試験に合格した。両 CI の合格記録には含めない。
+- 3・4 番目のプロセスで別々の DLL をロードし、コールバック列を比較した。別プロセスにある同名 DLL、Machine の相違、4 番目だけのファイル不一致は拒否した。
+- 左に受信 1 窓、右に重なった保管 3 窓を表示し、選択、最初の 2 窓の終了、残った保管窓での再読込と独立した表示を両起動順で照合した。画像は [5 枚の SHA-256](../tests/tray/overlap.sha256) を使用。受信 2 窓の前面競合は終了コード 13 まで確認した。
+- [4 窓の検索](../tests/zgroup) は各位置に同一 ISA または交互の ISA を割り当て、42 件ずつ記録した。起動順で検索し続けていた問題を修正。参照 Windows での照合は別途行う。
+- [長さの境界](../tests/rsend) 28 組のうち、長さ 0 にしてから書く 3 組でファイルを閉じる前の割り当てに x64 参照環境との差があった。追加試験の初版は 96 語目の件数欄またはプロセスの IPC 上限に達したため集計から除外。新しい試験は 1 ファイルごとに 2 ハンドルで比較し、上限を変えずに 1 プロセスの記録を 60 または 84 語に抑えた。

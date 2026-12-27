@@ -1073,3 +1073,12 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info)、[MFT](https://learn.microsoft.com/en-us/windows/win32/fileio/master-file-table)、[8.3 名の生成](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-rtlgenerate8dot3name)、[SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) を参照した。短いデータがファイルレコード内に収まる上限は公開 API の保証値ではない。新規の非圧縮・無名ストリームについて参照ボリュームで測り、[名前の長さと別名の推定サイズ](../src/allocation.h) から判定する。実際の短縮名検索、衝突、圧縮、代替ストリーム、別のクラスタサイズ、日本語 OEM コードページでの再現は未確認。今回の範囲では常駐時は 8 バイト、外部割り当て後は 4096 バイト単位で報告する。内部の 64 KiB 枠は実データ長で課金する。
 
 一度レコード外へ移ったストリームは縮小後と改名後もその状態を保持する。現行の名前と長さから復元できないときだけ、識別子表 `IBFILES` の版を 3 とし、末尾に 4 バイトのビット列を保存する。削除待ちを除いた保存順で割り当て、空、未使用ビット、フォルダー、既に長さで判定できる行への重複指定は拒否する。旧形式と版 1・2 は引き続き読める。旧バイナリは版 3 を読めない。再現試験には専用ボリュームを使う。
+
+## 同じ保存先を使う複数のプロセスと窓の検索
+
+2026-12-27 確認。対象は日本語版 Windows 11 26H2、26300.10253。[DLL の探索順序](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order) にはアプリケーションの場所とロード済みモジュールが関係する。ここでは各プロセスに指定された名前と内容だけを許可する。システム全体の探索規則、SxS、パッケージ依存グラフには未対応。
+
+- `--process-dll N FILE`、`--process-image-dir N NAME` と `--process-args N TEXT` の N は 1～4 の起動順。従来の `--dll`、`--peer-dll` は 1、2 の指定と同じ枠を使う。各 4 DLL まで。別の窓のライブラリは同名・同一 ISA でも解決に使わない。`--dynamic` は許可された DLL があるプロセスだけに有効。
+- インストール済みの `--session` と `--workspace[-rows]` では、同じ EXE や DLL を複数のプロセスが同時に参照できる。各プロセスに対して全バイトを個別に照合し、全組が一致した後で実行を開始する。最後の参照が消えるまで置換・書き込み・削除を拒否する。単一プロセス内での重複、固定 2 画面や親子起動で既に使用中のファイルは従来通り拒否する。
+- [FindWindowW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindoww) と [FindWindowExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw) のルート検索は、非表示の窓を含めて前から順に行う。[SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) が変更した順序を使い、クラス・タイトルで絞る前に直前の窓を探す。破棄済みの HWND は拒否する。1 プロセス 1 トップレベル窓、文字の大小の同一視は ASCII の範囲。メッセージ専用窓の検索や任意の窓の直後への挿入には未対応。
+- [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) の要求は拒否され得る。仕分け箱の受信側は失敗時に 13 で終了する。2 個同時に開くと一方が終了する例を [試験](../tests/installed-group) に残した。この制限を緩めず、共存試験は受信 1、保管 3 で行う。

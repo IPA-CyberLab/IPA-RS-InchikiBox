@@ -170,12 +170,24 @@ void boot(long *args) {
             state_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--args") && !suffix[0]) {
             suffix[0] = (const char *)files[1];
-        } else if (count >= 4 && same_option((char *)files[0], "--process-args")) {
+        } else if (count >= 4 && (same_option((char *)files[0], "--process-args") ||
+                                  same_option((char *)files[0], "--process-image-dir") ||
+                                  same_option((char *)files[0], "--process-dll"))) {
             const char *number = (const char *)files[1];
             unsigned slot = number[0] - '1';
-            if (slot >= Clients || number[1] || suffix[slot])
-                fail("invalid or repeated process argument index", slot + 1);
-            suffix[slot] = (const char *)files[2];
+            if (slot >= Clients || number[1])
+                fail("invalid process argument index", slot + 1);
+            if (same_option((char *)files[0], "--process-dll"))
+                approve_library(slot, files[2]);
+            else if (same_option((char *)files[0], "--process-image-dir")) {
+                if (programs[slot].directory)
+                    fail("duplicate image directory", slot + 1);
+                programs[slot].directory = (const char *)files[2];
+            } else {
+                if (suffix[slot])
+                    fail("repeated process argument index", slot + 1);
+                suffix[slot] = (const char *)files[2];
+            }
             files++;
             count--;
         } else
@@ -203,8 +215,9 @@ void boot(long *args) {
     wide_screen =
         workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
-    if (installed && !desktop && count != 1)
-        fail("--installed needs one PE or a desktop", count);
+    share_installed = installed && (workspace || session);
+    if (installed && !desktop && !session && count != 1)
+        fail("--installed needs one PE, a session or a desktop", count);
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
     service_mode = driver_service ||
@@ -221,7 +234,8 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
-             "[--process-args INDEX TEXT] "
+             "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
+             "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
              "[--image-dir NAME] [--peer-image-dir NAME] "
              "{a.exe [lib.dll ...] | --installed a.exe | "
@@ -240,16 +254,20 @@ void boot(long *args) {
     }
     if (device_mode && programs[1].count)
         fail("cannot load a user DLL into a driver", 1);
+    unsigned total_libraries = 0;
     for (unsigned i = 0; i < Clients; ++i) {
+        if ((programs[i].directory || programs[i].count) && i >= processes)
+            fail("no process for image options", i + 1);
+        total_libraries += programs[i].count;
         if (suffix[i] && (i >= processes || (i && (child_mode || device_mode || service_mode))))
             fail("no independently launched process for arguments", i + 1);
-        int from_volume = i ? volume_child || (installed && desktop) : installed;
+        int from_volume = installed || (i && volume_child);
         if (programs[i].directory && !from_volume)
             fail("image directory requires an installed program", i);
         if (from_volume && programs[i].count && !programs[i].directory)
             fail("installed image has no approved DLL set without an image directory", i);
     }
-    if (dynamic_set && !programs[0].count && !programs[1].count)
+    if (dynamic_set && !total_libraries)
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
         snapshot_program(i, files[i + (processes > 1)]);

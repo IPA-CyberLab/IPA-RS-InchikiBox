@@ -102,7 +102,7 @@ static int label_equal(const u8 *a, unsigned n, const u8 *b, unsigned size) {
     }
     return 1;
 }
-static u32 window_labels(unsigned owner, Message *m, unsigned n) {
+static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after) {
     if (n % 2 || m->a % 2 || m->a > n || m->a > WindowLabelBytes || n - m->a > WindowLabelBytes)
         return 87;
     unsigned title = n - m->a;
@@ -128,8 +128,18 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n) {
     }
     if (m->c & ~3u)
         return 87;
-    for (unsigned i = 0; i < Clients; i++) {
-        DeskWindow *w = desk + i;
+    // The anchor is a window on this desktop, even when its class or
+    // title differs from the filter. Hidden popups participate in order.
+    unsigned rank = 0;
+    if (after) {
+        while (rank < Clients && desk[popup_order[rank]].id != after)
+            rank++;
+        if (rank == Clients)
+            return 1400;
+        rank++;
+    }
+    for (; rank < Clients; rank++) {
+        DeskWindow *w = desk + popup_order[rank];
         if (!w->id)
             continue;
         if ((m->c & 1) && !label_equal(m->data, m->a, w->class_name, w->class_size))
@@ -216,7 +226,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     if (m->op == PublishWindow || m->op == SearchWindow) {
         if (m->op == PublishWindow && hwnd > 1)
             return 87;
-        u32 status = window_labels(owner, m, n);
+        u32 status = window_labels(owner, m, n, hwnd);
         if (!status && m->op == PublishWindow) {
             popup_disabled[owner] = hwnd;
             order_popup(owner, 1);

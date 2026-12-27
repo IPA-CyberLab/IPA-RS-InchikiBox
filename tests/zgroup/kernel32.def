@@ -1,0 +1,15 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetCommandLineW
+GetModuleHandleW
+GetStdHandle
+WriteFile
+CreateEventW
+SetEvent
+WaitForMultipleObjects
+WaitForSingleObject
+CreateFileMappingW
+MapViewOfFile
+UnmapViewOfFile
+CloseHandle
+ExitProcess
