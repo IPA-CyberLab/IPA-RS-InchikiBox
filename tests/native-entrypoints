@@ -45,6 +45,12 @@ observe() {
                 report_rgb_difference "$suite" "$guest" "$fields"
                 ;;
         esac
+        case $suite in
+            hdclose|hdtransfer|hdinvalid)
+                expected=expected
+                echo "Known difference $guest $suite: handle number reuse or undocumented duplication option"
+                ;;
+        esac
         if [[ $suite == fdalign || $suite == feunaligned ]]; then
             expected=expected
             echo "Known difference $guest $suite: unaligned change buffer rejected with ERROR_NOACCESS"
@@ -200,6 +206,12 @@ for name in rnvalue rnrepeat rnerase rnfirst rnname rnchild rntree rndeeper rnpr
     observe "$name" 96
 done
 for name in fxadd fxclassic fxfull fxdos fxlong fxzero fxclass fxshort fxexact fxunder fxdel fxcreate fxrmdir fxmove fxrename fxdeep fxcross fxattrs fxsize fxdata fxreplace fxdirpair fxapc fxport fxabort fxremoved fxdisarm fxrepeat fxmulti; do
+    observe "$name" 96
+done
+for name in fyshort fylow fynumeric fycaps fynolow fyspace fymulti fyupper fydash fyunder fyplus fydot fyclass fyrevert fyfull fynarrow fysizes fymedium fylong fylarge fygone fydel83 fymove83 fychange fychange83 fyitem fyfolder fyredraw fynested; do
+    observe "$name" 96
+done
+for name in hdwait hdset hdevent hdzero hdequal hdclose hdtransfer hdparent hdprotected hdinvalid hdsem hdpost hdsemall hdmutex hdown; do
     observe "$name" 96
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do

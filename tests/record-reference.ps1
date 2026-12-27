@@ -61,8 +61,10 @@ $fyProbes = @('fyshort','fylow','fynumeric','fycaps','fynolow','fyspace','fymult
 $hdProbes = @('hdwait','hdset','hdevent','hdzero','hdequal','hdclose','hdtransfer','hdparent','hdprotected','hdinvalid','hdsem','hdpost','hdsemall','hdmutex','hdown')
 $gvProbes = @('gvword','gvquad','gvnone','gvblob0','gvblob1','gvblob3','gvblob4','gvblob5','gvblob7','gvblob8','gvblob9','gvsmall','gvmissing','gvnames','gvsubkey','gvaccess','gvflags','gvoutputs','gvempty','gvterminator','gvsingle','gvuntermed','gvnull','gvmulti','gvlist','gvtrunc','gvlistzero','gvonezero','gvstype','gvmtype','gvexpand','gvfilter','gvcapacity','gvexpanded','gvunknown','gvexpandend','gvexpandnul')
 $fzProbes = @('fzwide1','fzwide2','fzwide3','fzwide4','fzwide5','fzwide6','fzwide7','fzwide8','fzwide9','fzwide10','fzwide11','fzwide12','fzwide13','fzwide15','fzwide16','fzwide19','fzwide24','fzwide31','fzwide42','fzwide51','fzascii','fzbase','fzext','fzupper','fzdotted','fzfmtlead','fzfmttilde','fzfmtpunct','fzfmtend','fzfmtcomma','fzfmtequals','fzfmtbracket','fzfmtsemi','fzfmtlong','fzfmtunicode','fzfmtplain','fzdeepalias','fzdeepchild','fzdeeplong','fzsend','fzarrive')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes
-$registryProbes = $rnProbes + $gvProbes
+$gwProbes = @('gwoutputs','gwclear','gwdenied','gwmissing','gwwrong','gwmasks','gwsubkey','gwblob','gwsz','gwempty','gwterm','gwonly','gwnull','gwlist','gwsingle','gwfew','gwlistzero','gwonezero','gwlittle','gwdouble','gwfits','gwraw','gwgrow','gwabsent','gwexpandend','gwexpandnul','gwplain','gwexpandzero','gwshorten')
+$rzProbes = @('rzshortone','rzshorttwo','rzshortthree','rzshortfour','rzshortmix','rzshorteight','rzshortnone','rzshorta','rzshortb','rzshortfull','rzshorteighta','rzshortcash','rzshorttilde','rzextra','rzplus','rzspace','rzdash','rzdotted','rzshort','rzjp','rzb','rzsmall','rzlarge','rzlong','rznotime','rzdot','rzdottwo','rzdota','rzlongext','rzcaps','rzlongbase','rzquestion','rzfour','rzjpfolder','rzmixed','rza1','rzzero','rzcaption','rzsam','rzquoted')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes
+$registryProbes = $rnProbes + $gvProbes + $gwProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
 function Confirm-RecordBlock {
@@ -137,10 +139,10 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $fyProbes) { continue }
-                if ($Opt -in $hdProbes) { continue }
                 if ($Opt -in $gvProbes) { continue }
                 if ($Opt -in $fzProbes) { continue }
+                if ($Opt -in $gwProbes) { continue }
+                if ($Opt -in $rzProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
