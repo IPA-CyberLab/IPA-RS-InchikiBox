@@ -81,17 +81,8 @@ static u64 x64_alu(unsigned kind, u64 lhs, u64 rhs, unsigned w) {
     case 6:
         return arithmetic(kind == 1 ? lhs | rhs : kind == 4 ? lhs & rhs : lhs ^ rhs, 0, w, 0, 1);
     case 2:
-    case 3: {
-        int incoming = carry, sub = kind == 3;
-        lhs &= mask(w);
-        rhs &= mask(w);
-        u64 result = arithmetic(lhs, rhs + incoming, w, sub, 1);
-        carry = sub ? (lhs < rhs || (incoming && lhs == rhs))
-                    : (result < lhs || (incoming && result == lhs));
-        u64 sign = 1ul << (8 * w - 1);
-        overflow = !!((lhs ^ result) & (sub ? lhs ^ rhs : ~(lhs ^ rhs)) & sign);
-        return result;
-    }
+    case 3:
+        return with_carry(lhs, rhs, w, kind == 3, 1);
     default:
         fail("unsupported x64 ALU", kind);
     }
@@ -251,7 +242,7 @@ static void x64_scan(unsigned opcode, unsigned rex, unsigned width, int count) {
     if (opcode == 0xb8) { // POPCNT
         result = __builtin_popcountll(x);
         zero = !x;
-        carry = negative = overflow = parity = 0;
+        carry = negative = overflow = parity = auxiliary = 0;
     } else if (count) { // TZCNT, LZCNT
         result = opcode == 0xbd ? leading_zeros(x, width)
                  : x            ? (unsigned)__builtin_ctzll(x)
@@ -362,6 +353,43 @@ static void step_x64(void) {
     }
     if (gs && op != 0x8b && op != 0x89)
         fail("unsupported x64 GS operation", op);
+    if (op == 0x9c || op == 0x9d) {
+        unsigned width = word ? 2 : 8;
+        if (op == 0x9c) {
+            u8 *p = cpu_access(reg[4] - width, width, W);
+            if (p) {
+                encode(p, width, x64_status());
+                reg[4] -= width;
+            }
+        } else {
+            const u8 *p = cpu_access(reg[4], width, R);
+            if (!p)
+                return;
+            u32 bits = decode(p, width);
+            // CPL 3 cannot change IOPL or IF. TF, NT, AC and ID require
+            // unsupported trap, alignment or processor state.
+            if (bits & 0x244100u)
+                fail("unsupported x64 POPF control", bits);
+            set_x64_status(bits);
+            reg[4] += width;
+        }
+        return;
+    }
+    if (op == 0x9e || op == 0x9f) {
+        if (op == 0x9e)
+            set_x64_status((x64_status() & ~255u) | getreg(16, 1));
+        else
+            setreg(16, 1, x64_status());
+        return;
+    }
+    if (op == 0xf5 || op == 0xf8 || op == 0xf9) {
+        carry = op == 0xf5 ? !carry : op & 1;
+        return;
+    }
+    if (op == 0xfc || op == 0xfd) {
+        direction_flag = op & 1;
+        return;
+    }
     if (op == 0x6a || op == 0x68) {
         unsigned width = word ? 2 : 8;
         unsigned bytes = op == 0x6a ? 1 : word ? 2 : 4;

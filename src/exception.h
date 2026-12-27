@@ -84,20 +84,13 @@ static void continue_guest(const u8 *ctx) {
         set_fpsr(decode(ctx + 788, 4));
         if (nzcv & 0x0fffffff)
             fail("unsupported ARM64 state", nzcv);
-        negative = !!(nzcv & (1u << 31));
-        zero = !!(nzcv & (1u << 30));
-        carry = !!(nzcv & (1u << 29));
-        overflow = !!(nzcv & (1u << 28));
+        set_arm_nzcv(nzcv);
     } else {
         unsigned bits = decode(ctx + 68, 4);
-        if ((bits & ~0x8c5u) != 0x202 || decode(ctx + 52, 4) != decode(ctx + 280, 4))
+        if ((bits & ~X64Changeable) != 0x202 || decode(ctx + 52, 4) != decode(ctx + 280, 4))
             fail("unsupported x64 exception flags or MXCSR", bits);
         set_mxcsr(decode(ctx + 52, 4));
-        carry = bits & 1;
-        parity = !!(bits & 4);
-        zero = !!(bits & 64);
-        negative = !!(bits & 128);
-        overflow = !!(bits & 2048);
+        set_x64_status(bits);
     }
     exclusive_bytes = 0;
 }

@@ -28,17 +28,14 @@ static void capture_context(u8 *out, u64 ip, u64 sp) {
         encode(out, 4, 0x400007);
         encode(out + 784, 4, fpu.fpcr);
         encode(out + 788, 4, fpu.fpsr);
-        encode(out + 4, 4,
-               ((u32)negative << 31) | ((u32)zero << 30) | ((u32)carry << 29) |
-                   ((u32)overflow << 28));
+        encode(out + 4, 4, arm_nzcv());
     } else {
         encode(out + 48, 4, 0x10000b);
         encode(out + 52, 4, fpu.mxcsr);
         encode(out + 56, 2, 0x33);
         for (unsigned i = 58; i < 68; i += 2)
             encode(out + i, 2, i == 62 ? 0x53 : 0x2b);
-        encode(out + 68, 4,
-               0x202 | carry | (parity << 2) | (zero << 6) | (negative << 7) | (overflow << 11));
+        encode(out + 68, 4, x64_status());
         encode(out + 256, 2, 0x27f);
         encode(out + 280, 4, fpu.mxcsr);
     }

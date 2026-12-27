@@ -75,6 +75,8 @@ for arch in x86_64 aarch64; do
         change 1024 "\xf0\x0f\xbd\x00" "unsupported x64 LOCK extension"
         change 1024 "\xf3\x66\x0f\x1f\xc0" "unsupported x64 word REP extension"
         change 1024 "\x0f\xb8\xc1" "unsupported x64 instruction" # POPCNT requires F3
+        change 1024 "\x68\x00\x01\x00\x00\x9d" "unsupported x64 POPF control" # TF
+        change 1024 "\xf0\x9d" "unsupported x64 LOCK opcode"
         change 1024 "\xf0\x0f\xa3\x00" "invalid x64 LOCK target" # bt has no store
         change 1024 "\xf0\x66\x0f\xba\x20\x01" "invalid x64 LOCK target"
         change 1024 "\x0f\xba\xd8\x00" "unsupported x64 bit operation"

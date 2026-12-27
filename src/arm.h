@@ -44,6 +44,15 @@ static void step_arm(void) {
     int sp = 0;
     if ((op & 0x7e000000) == 0x1e000000 && arm_float(op, d, n, m))
         return;
+    if ((op & 0xffffffe0u) == 0xd53b4200) { // MRS Xt,NZCV
+        if (d != 31)
+            reg[d] = arm_nzcv();
+        return;
+    }
+    if ((op & 0xffffffe0u) == 0xd51b4200) { // MSR NZCV,Xt
+        set_arm_nzcv(zr(d));
+        return;
+    }
     if ((op & 0xffffffc0) == 0xd53b4400) {
         if (d != 31)
             reg[d] = op & 32 ? fpu.fpsr : fpu.fpcr;
@@ -304,11 +313,16 @@ static void step_arm(void) {
             overflow = op & 1;
         }
         return;
-    } else if ((op & 0x7fe00c00) == 0x1a800000) {
+    } else if ((op & 0x1fe0fc00) == 0x1a000000) {
+        result = with_carry(a, b, w, (op >> 30) & 1, (op >> 29) & 1);
+    } else if ((op & 0x3fe00800) == 0x1a800000) {
+        // CSEL / CSINC / CSINV / CSNEG. Only the false input is transformed.
+        if (op & (1u << 30))
+            b = ~b;
+        if (op & (1u << 10))
+            b++;
         result = condition((op >> 12) & 15) ? a : b;
-    } else if ((op & 0xffe00c00) == 0x1a800400)
-        result = condition((op >> 12) & 15) ? a : b + 1;
-    else if ((op & 0x7fe0f000) == 0x1ac02000)
+    } else if ((op & 0x7fe0f000) == 0x1ac02000)
         result = shifted_value(a, w, (op >> 10) & 3, b & (8 * w - 1));
     else if ((op & 0x7fe0f800) == 0x1ac00800) {
         // UDIV / SDIV. Work in unsigned magnitudes so MIN / -1 wraps

@@ -64,11 +64,36 @@ static u64 call_guest4(u64 target, u64 info, u64 b, u64 c, u64 d) {
     CHECK(code == 2 && target == exe.va + 4);
     return -1;
 }
+static void status_context(void) {
+    static u8 ctx[X64ContextBytes];
+    u64 sp = STACK + StackSize;
+    set_x64_status(0xed7);
+    capture_context(ctx, exe.va, sp);
+    CHECK(decode(ctx + 68, 4) == 0xed7);
+    set_x64_status(0);
+    continue_guest(ctx);
+    CHECK(carry && auxiliary && direction_flag && zero && negative && overflow && parity);
+    encode(ctx + 68, 4, 0x202);
+    continue_guest(ctx);
+    CHECK(x64_status() == 0x202 && !auxiliary && !direction_flag);
+    arm = 1;
+    for (unsigned value = 0; value < 16; value++) {
+        set_arm_nzcv(value << 28);
+        capture_context(ctx, exe.va, sp);
+        CHECK(decode(ctx + 4, 4) == value << 28);
+        set_arm_nzcv(~(value << 28));
+        continue_guest(ctx);
+        CHECK(arm_nzcv() == value << 28);
+    }
+    arm = 0;
+    set_x64_status(0);
+}
 void boot(void) {
     static u8 code[Page];
     exe.bytes = code;
     exe.va = 0x10000;
     exe.modes[0] = R | X;
+    status_context();
     u64 leaf = STACK + StackSize - 40;
     save(leaf, 8, 0);
     CHECK(!exception_api(ApiSetUnhandledExceptionFilter, (u64[]){exe.va + 20}));

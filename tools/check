@@ -17,6 +17,7 @@ for name in nls rtljp timezone tls alloc parallel threads resolver loaded locks 
 done
 tests/negative
 tests/counting
+tests/condition-flags
 timeout 120 tests/sum-range
 tests/handlers
 tests/reals

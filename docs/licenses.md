@@ -149,3 +149,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [在庫数と親子プロセス](../tests/stock) は MIT の自作 C、関数宣言、インポート用の名前を [Ubuntu LLVM 18.1.3 で生成](../tools/stock-probe) した。x64 と ARM64 各 1 本の EXE と DLL がリポジトリの試験専用。`llvm-readobj --coff-imports --coff-exports` で EXE の参照が KERNEL32 と自作 IBStock に限られ、DLL には外部インポートがないことを両 ISA で確認。CRT、SDK、Windows 配布ファイルは含まない。本体の OCI に同梱しない。Linux v6.8 から参照したのは公開システムコールの番号と意味で、ヘッダーやコードの取り込みはない。
 
 [ビット数と並び替え](../tests/countbits) は自作 C、既存の自作 KERNEL32 関数名、検査用の自作 awk とテキスト。MIT、試験専用、[生成](../tools/count-probe) は Ubuntu LLVM 18.1.3 で 2 PE 各 1 回。`llvm-readobj` と `llvm-objdump` でビット演算が命令列に展開され、外部参照は標準入出力と終了の 4 API だけであることを確認。組み込み関数のライブラリ、CRT、外部ヘッダーの取り込みはない。
+
+[状態フラグ](../tests/flagstate) は自作 C、Windows x64・ARM64 の自作アセンブリ、KERNEL32 の関数名から [生成](../tools/flag-probe)。MIT、Ubuntu LLVM 18.1.3、試験用 PE は `tools/flag-probe full` と `tools/flag-probe grouped` で各 ISA あたり各 1 本。前者はスレッドと終了の 5 API、後者は GetCommandLineW を加えた 6 API だけをインポートし、ツールのランタイムコードをリンクしない。OCI と顧客配布物には含めない。

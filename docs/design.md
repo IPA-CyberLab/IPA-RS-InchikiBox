@@ -840,3 +840,12 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 - [x64](../src/x64.h) は BSF、BSR、POPCNT、LZCNT、TZCNT の 16、32、64 ビットのレジスターとメモリ、BSWAP の 32、64 ビットを実装。入力ゼロで BSF と BSR は ZF を立て、値が未定義の宛先は維持する。LZCNT と TZCNT は入力ゼロのとき幅を返して CF を立て、出力ゼロのとき ZF を立てる。試験 PE には POPCNT、LZCNT と BMI1 の TZCNT を要求する。これらの拡張を持たない参照機での別解釈は対象外。
 - [A64](../src/arm.h) は W と X の CLZ、CLS、RBIT、REV、REV16 と X の REV32 を実装。入力ゼロで C の未定義演算に到達しない。[Advanced SIMD](../src/neon.h) は CNT、UADDLV、SADDLV を実装。集計後に宛先の残りを消去し、ソースと同じレジスターも処理する。予約幅は診断で停止する。
 - コンパイラーが出力した `popcnt r11,r10` と `clz x12,x11` で実行停止を再現し、[そのままの機械語](../tests/countbits/unit.h) を単体試験に追加した。ビット境界、ゼロ入力、フラグ、PC 相対参照、ページ末尾を越える読み取りの失敗、XZR、符号付き集計も検査する。
+
+## 演算フラグと Windows の実行状態
+
+2026-12-27、Windows 11 26H2 向け。[Intel 64 SDM 093](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) の Vol.1・2、[RFLAGS の転送](https://cdrdv2-public.intel.com/843827/253665-sdm-vol-1-dec-24.pdf#page=197)、[Armv8-A A64 ISA Overview 2015 年版](https://developer.arm.com/-/media/Files/pdf/graphics-and-multimedia/ARMv8_InstructionSetOverview.pdf#page=28)、[A64 条件付き選択](https://developer.arm.com/community/arm-community-blogs/b/architectures-and-processors-blog/posts/the-a64-isa-and-compilers)、Microsoft の [x64 CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context) と [ARM64_NT_CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-arm64_nt_context) を参照。ゲストの命令とフラグをホストの状態から独立に保持する。
+
+- 桁上がりを含む加算と借りを含む減算を [共通処理](../src/flags.h) とした。減算の借りは x64 で CF、ARM64 で C の反転。入力を加えた右辺が幅を越えても桁上がりと符号付きオーバーフローを区別する。AF は下位 4 ビットの桁上がり・借りを表す。
+- x64 の PUSHFQ、POPFQ と 16 ビット形式、LAHF、SAHF、CLC、STC、CMC、CLD、STD を実装。ユーザーモードで IF と IOPL は変更させない。未対応の TF、NT、AC、ID の設定は診断して停止。スタック参照に失敗した命令は RSP とフラグを維持する。
+- ARM64 で NZCV の読み書き、ADC、ADCS、SBC、SBCS と CSEL、CSINC、CSINV、CSNEG の W・X 形式を実装。条件が成立したときは変形前の第 1 オペランドを使う。
+- スレッド別に AF と DF を保存し、[CONTEXT の記録](../src/context.h) と [例外復帰](../src/exception.h) に同じ定義を使用する。[実際の命令列](../tests/flagstate) は各スレッドで異なるフラグを設定し、状態を読む前に 1,040 命令を実行する。切り替え間隔は 512 命令。外部 API を呼んだ後のフラグ保持は仮定しない。

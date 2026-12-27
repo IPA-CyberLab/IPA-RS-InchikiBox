@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in flagstate flagparts;do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for arch in x86_64 aarch64; do
+    # The full Windows check exceeds the noninteractive instruction
+    # budget. Preserve the same limit and check all cases in eight groups.
+    rc=0
+    timeout 8 build/inchiki "tests/flagstate/$arch.exe" >"$tmp/full" 2>"$tmp/error" || rc=$?
+    [[ $rc == 255 && ! -s $tmp/full ]]
+    grep -Fq 'instruction limit' "$tmp/error" || { cat "$tmp/error"; exit 1; }
+    for group in {0..7}; do
+        r=0
+        timeout 8 build/inchiki --args "$group" "tests/flagparts/$arch.exe" >"$tmp/out" || r=$?
+        if [[ $r != 0 || -s $tmp/out ]]; then
+            echo "$arch group $group status $r" >&2
+            exit 1
+        fi
+    done
+    rc=0
+    timeout 8 build/inchiki --args 8 "tests/flagparts/$arch.exe" || rc=$?
+    [[ $rc == 5 ]]
+    echo "$arch two-thread condition flags, 2048 results in eight groups passed; full check stopped at instruction limit"
+done

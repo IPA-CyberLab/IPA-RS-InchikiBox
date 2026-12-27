@@ -23,6 +23,7 @@ static void one(u64 bits, unsigned n) {
     CHECK(pc == exe.va + n);
 }
 #include "countbits/unit.h"
+#include "flagstate/unit.h"
 static void arm_address(void) {
     one(0x1000008a, 4); // adr x10, .+16 in folio's dispatch table
     CHECK(reg[10] == exe.va + 16);
@@ -553,5 +554,6 @@ void boot(void) {
     CHECK(reg[9] == 19);
     arm = 0;
     counting();
+    flag_instructions();
     quit(0);
 }

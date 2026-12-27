@@ -81,7 +81,7 @@ static void sse_float(unsigned op, unsigned prefix, unsigned rex) {
     }
     if (flag_compare) {
         unsigned order = fp_compare(w, decode(xmm, w), decode(v, w), op == 0x2f);
-        overflow = negative = 0;
+        overflow = negative = auxiliary = 0;
         parity = order == FpUnordered;
         zero = parity || order == FpEqual;
         carry = parity || order == FpLess;

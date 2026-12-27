@@ -154,6 +154,8 @@ static void switch_out(GuestThread *t) {
     t->n = negative;
     t->v = overflow;
     t->p = parity;
+    t->af = auxiliary;
+    t->df = direction_flag;
 }
 static void switch_in(GuestThread *t) {
     memcpy(reg, t->regs, sizeof reg);
@@ -165,6 +167,8 @@ static void switch_in(GuestThread *t) {
     negative = t->n;
     overflow = t->v;
     parity = t->p;
+    auxiliary = t->af;
+    direction_flag = t->df;
     last_error = load(TEB + 0x68, 4);
     if (!t->started) {
         t->started = 1;

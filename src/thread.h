@@ -7,7 +7,7 @@ typedef struct {
     u64 regs[32], ip, start, parameter, second, waiting_on, until;
     u8 simd[32][16];
     FloatState floating;
-    int z, c, n, v, p, started, open;
+    int z, c, n, v, p, af, df, started, open;
     u32 state, status, join, error_mode, native_wait;
 } GuestThread;
 static GuestThread threads[ThreadLimit];

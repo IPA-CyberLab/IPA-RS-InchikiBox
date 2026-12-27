@@ -20,7 +20,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
     throw 'Windows Firewall must be enabled'
 }
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'records','stock','countbits'
+$testOrder += 'records','stock','countbits','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -36,8 +36,8 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -eq 'countbits') {
-        $folder = 'tests/countbits'
+    if ($opt -in 'countbits','flagstate','flagparts') {
+        $folder = "tests/$opt"
         $name = "$guest.exe"
     }
     if ($opt -in "file","volume","storage","pathsize","locations","folders") { $folder = "tests/$opt"
@@ -127,6 +127,24 @@ foreach ($opt in $testOrder) {
         if ($opt -eq 'package') {
             & "$PSScriptRoot/package/reference.ps1" -Guest $guest -Executable $path
             Write-Host "$guest package $hash passed"
+            continue
+        }
+        if ($opt -in 'flagstate','flagparts') {
+            $parts = if ($opt -eq 'flagstate') { 1 } else { 8 }
+            for ($part = 0; $part -lt $parts; $part++) {
+                $p = [Diagnostics.Process]::new()
+                $p.StartInfo.FileName = $path
+                $p.StartInfo.UseShellExecute = $false
+                if ($parts -gt 1) { $p.StartInfo.Arguments = "$part" }
+                try {
+                    if (!$p.Start()) { throw "$opt start" }
+                    if (!$p.WaitForExit(6000)) { $p.Kill(); throw "$opt timeout" }
+                    if ($p.ExitCode -ne 0) { throw "$opt part $part step $($p.ExitCode)" }
+                } finally {
+                    $p.Dispose()
+                }
+            }
+            Write-Host "$guest $opt $hash two threads, 2048 results in $parts runs passed"
             continue
         }
         if ($opt -in 'bulk','countbits') {
