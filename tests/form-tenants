@@ -1,0 +1,90 @@
+#!/bin/bash
+# Two independently managed sessions use identical EXEs, window classes,
+# order file names and HTTP origins. No credentials enter a command line.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+[[ $# -le 1 ]]
+program=${1:-tests/form}
+manifest=$PWD/tests/form/SHA256SUMS
+(cd "$program" && sha256sum -c --quiet "$manifest")
+checks=tests/form/tenants.sha256
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <"$checks"
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/form/exercise.sh
+layout=--workspace
+options=()
+base=$(mktemp -d)
+stop_jobs() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
+}
+trap 'stop_jobs; rm -rf "$base"' EXIT
+mkdir -p build/folio-check
+mkdir -m700 "$base/sencha" "$base/matcha"
+mkfifo "$base/sencha.sync" "$base/matcha.sync"
+barrier() {
+    local phase
+    printf %s "$1" >&5
+    if ! IFS= read -t 30 -r -N1 phase <&4 || [[ $phase != "$1" ]]; then
+        echo "$mode did not meet its peer at $1" >&2
+        exit 1
+    fi
+}
+deny_other() {
+    local ack
+    printf '\375' >&7
+    IFS= read -t 8 -r -N1 ack <&8
+    [[ $ack == R ]]
+}
+tenant() {
+    trap stop_jobs EXIT
+    local mode=$1 dir="$base/$1" host="$base/$1" peer="$base/$2" volume="$base/$1.vol"
+    local product=$3 left=$4 right=$5
+    exec 4<>"$dir.sync" 5<>"$peer.sync"
+    build/inchiki --create-state "$volume"
+    start "$peer"
+    expect_frame empty
+    press_form 113 122 focus
+    text 1 "$product"
+    expect_frame title
+    press_form 85 207 copy
+    # Both distinct clipboards must be populated before either paste.
+    barrier C
+    deny_other
+    barrier D
+    press_form 638 121 right
+    control 0 V
+    expect_frame paste
+    press_form 830 209 save
+    press_form 927 211 sent
+    press_form 333 207 saved
+    barrier S
+    stop
+    build/dirunit "${mode^}" "$volume"
+    # Reverse process order on the next visit, keeping both seats live.
+    left=$5
+    right=$4
+    start "$peer"
+    expect_frame restart
+    barrier R
+    deny_other
+    press_form 428 210 resend
+    barrier F
+    stop
+    build/dirunit "${mode^}" "$volume"
+}
+tenant sencha matcha 煎茶 x86_64 aarch64 &
+one=$!
+tenant matcha sencha 抹茶 aarch64 x86_64 &
+two=$!
+wait "$one"
+wait "$two"
+if build/dirunit Sencha "$base/matcha.vol" || build/dirunit Matcha "$base/sencha.vol"; then
+    echo 'the volume checker failed to distinguish two same-length orders' >&2
+    exit 1
+fi
+(cd build/folio-check && sha256sum -c --quiet "../../$checks")
+echo 'Two simultaneous workspaces: clipboard, window messages, four files, reverse restart and cross-session HTTP denials passed'

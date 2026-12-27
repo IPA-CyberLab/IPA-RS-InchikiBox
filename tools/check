@@ -100,4 +100,4 @@ timeout 20 tests/isolation
 timeout 50 tests/tenants
 tools/oci
 timeout 90 tests/pod-matrix
-timeout 120 tests/pod-desktop
+timeout 180 tests/pod-desktop

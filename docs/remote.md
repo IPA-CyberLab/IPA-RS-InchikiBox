@@ -229,3 +229,5 @@ build/seat --workspace web "$dir" 8841
 4. 変換していない状態で Esc を押すと両方の窓が閉じます。端末の `web` を Enter で終了し、`wait "$relay"` で回収します。保存後は同じ `dir` で `serve` と `web` のみ再実行します。下書きが開き、受信欄は空から始まります。
 
 品名は BMP の文字で最大 18 符号単位、個数は 1～99。実データを扱う注文システムではありません。自動試験は `tools/host && tools/unit && tests/folio-ui form` で実行し、再起動後に両方向へ送った画面を `build/folio-check/form-again.ppm` に保存します。
+
+`tools/host && tools/unit && tests/form-tenants` で 2 つの注文票のセッションを同時に試せます。双方で同じアプリを操作し、コピーした品名、伝票の送受信、再起動後の内容が独立していることと、相手の資格情報で操作できないことを検査します。[試験範囲と結果](results.md#注文票を別セッションで同時使用)

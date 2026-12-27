@@ -1,0 +1,100 @@
+# Shared workspace, viewer and input lifecycle for the local UI tests.
+start() {
+    mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
+    build/seat "$layout" --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \
+        "$program/$right.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
+    seat=$!
+    local ready
+    read -r ready <"$dir/ready"
+    unlink "$dir/ready"
+    [[ $ready == R && -S $host/display ]]
+    if [[ $mode == tunnel ]]; then
+        build/seat "$layout" export "$host" <"$dir/keys" >"$dir/pixels" &
+        exporter=$!
+        build/seat "$layout" import "$dir" >"$dir/keys" <"$dir/pixels" &
+        importer=$!
+        ready=
+        for _ in {1..200}; do
+            if [[ -S $dir/display ]] && build/seat "$layout" ready "$dir" 2>/dev/null; then
+                ready=R
+                break
+            fi
+            sleep 0.01
+        done
+        [[ $ready == R ]]
+    fi
+    build/seat "$layout" web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
+    server=$!
+    exec 9>"$dir/stop" 6<"$dir/credentials"
+    unlink "$dir/stop"
+    unlink "$dir/credentials"
+    local origin
+    read -r origin <&6
+    [[ $origin == http://127.0.0.1:8841/ ]]
+    coproc VIEW { exec build/web-test "$dir" "$layout-viewer" "$@"; }
+    viewer=$VIEW_PID
+    exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"
+    dd iflag=fullblock bs=32 count=1 status=none <&6 >&7
+    exec 6<&-
+}
+stop() {
+    printf '\377' >&7
+    wait "$viewer"
+    exec 7>&- 8<&-
+    printf '\n' >&9
+    wait "$server"
+    exec 9>&-
+    local close='\0\033\1\033'
+    if [[ $layout == --workspace ]]; then close='\0\033'; fi
+    printf '%b' "$close" | build/seat "$layout" attach "$dir" >/dev/null
+    wait "$seat"
+    if [[ $mode == tunnel ]]; then
+        wait "$exporter"
+        wait "$importer"
+        [[ ! -e $host/display ]]
+    fi
+    [[ ! -e $dir/display && ! -e $dir/web ]]
+}
+expect_frame() {
+    local path="$left-$1.ppm" actual
+    if [[ $layout == --workspace ]]; then path="$mode-$1.ppm"; fi
+    for _ in {1..32}; do
+        printf '\0' >&7
+        if ! timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame"; then
+            break
+        fi
+        [[ $(stat -c%s "$dir/frame") == 1179664 ]]
+        actual=$(sha256sum "$dir/frame")
+        if [[ ${actual%% *} == "${expected[$path]}" ]]; then
+            cp "$dir/frame" "build/folio-check/$path"
+            return
+        fi
+    done
+    echo "$path did not arrive (last=${actual:-none})" >&2
+    exit 1
+}
+postcard_disconnect() { printf '\376' >&7; }
+send() {
+    local packet
+    printf -v packet '\\%03o' "$#" "$@"
+    printf '%b' "$packet" >&7
+}
+text() {
+    local s=$2 i c
+    local -a bytes=()
+    for ((i=0; i<${#s}; i++)); do
+        printf -v c '%d' "'${s:i:1}"
+        if [[ $c == 10 ]]; then bytes+=("$1" 13)
+        else bytes+=("$((192+$1))" 0 "$((c&255))" "$((c>>8))"); fi
+    done
+    send "${bytes[@]}"
+}
+click() {
+    local id=$((128+$1)) x=$(($2&255)) y=$(($3&255)) high=$((($2>>8)<<4|($3>>8)<<6))
+    send "$id" "$((high|2))" "$x" "$y" "$id" "$((high|3))" "$x" "$y"
+}
+control() {
+    local vk
+    printf -v vk '%d' "'$2"
+    send "$((208+$1))" 2 "$vk" 0
+}

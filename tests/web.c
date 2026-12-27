@@ -191,7 +191,7 @@ static void picture(Stream *s, int pressed, unsigned serial) {
 }
 // The script advances only after checking the complete reconstructed P6.
 // Control bytes are local to this test pipe and never reach the runtime.
-static _Noreturn void wide_viewer(void) {
+static _Noreturn void wide_viewer(const char *other) {
     wide_screen = 1;
     Stream in = {.fd = 0};
     receive(&in, (u8 *)key, SecretSize);
@@ -208,6 +208,17 @@ static _Noreturn void wide_viewer(void) {
             u8 events[64];
             receive(&in, events, n);
             post("events", view_id, events, n, 204);
+        } else if (n == 253 && other) {
+            // Keep the real credentials and live view, changing only
+            // which session's Unix socket receives these requests.
+            const char *own = directory;
+            directory = other;
+            post("watch", 0, 0, 0, 403);
+            post("updates", 0, 0, 0, 403);
+            post("events", view_id, (u8[]){0, 27}, 2, 403);
+            post("disconnect", view_id, 0, 0, 403);
+            directory = own;
+            CHECK(emit(1, "R", 1));
         } else {
             CHECK(n == 254 || n == 255);
             post("disconnect", view_id, 0, 0, 204);
@@ -248,9 +259,10 @@ void boot(long *a) {
         }
     }
     directory = argv[1];
-    if (a[0] == 3 && (equal(argv[2], "--wide-viewer") || equal(argv[2], "--workspace-viewer"))) {
+    if ((a[0] == 3 || a[0] == 4) &&
+        (equal(argv[2], "--wide-viewer") || equal(argv[2], "--workspace-viewer"))) {
         floating = equal(argv[2], "--workspace-viewer");
-        wide_viewer();
+        wide_viewer(a[0] == 4 ? argv[3] : 0);
     }
     if (a[0] == 3) {
         Stream s = {.fd = named_endpoint(directory, 0, &web_addr)};

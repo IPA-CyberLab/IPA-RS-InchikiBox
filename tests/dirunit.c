@@ -336,6 +336,16 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 8 || round == 9) {
+        static const u16 sencha[] = u"\ufeff店頭・通常 01 煎茶";
+        static const u16 matcha[] = u"\ufeff店頭・通常 01 抹茶";
+        _Static_assert(sizeof sencha == sizeof matcha, "same record size");
+        const u16 *order = round == 8 ? sencha : matcha;
+        CHECK(file_count == 2);
+        note((Name){u"東京店注文票.txt"}, order, sizeof sencha - 2);
+        note((Name){u"大阪店注文票.txt"}, order, sizeof sencha - 2);
+        return;
+    }
     if (round == 7) {
         static const u16 tokyo[] = u"\ufeff配送・至急 04 日本茶";
         static const u16 osaka[] = u"\ufeff店頭・通常 12 日本茶と紅茶";
@@ -422,6 +432,10 @@ void boot(long *args) {
         verify_notes((const char *)args[3], 6);
     else if (args[0] == 3 && *(char *)args[2] == 'F')
         verify_notes((const char *)args[3], 7);
+    else if (args[0] == 3 && *(char *)args[2] == 'S')
+        verify_notes((const char *)args[3], 8);
+    else if (args[0] == 3 && *(char *)args[2] == 'M')
+        verify_notes((const char *)args[3], 9);
     else if (args[0] == 3 && *(char *)args[2] == 'W')
         verify_notes((const char *)args[3], 5);
     else if (args[0] == 3 && *(char *)args[2] == 'E')
