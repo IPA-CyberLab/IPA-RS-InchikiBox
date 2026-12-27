@@ -56,7 +56,7 @@ function Confirm-RecordBlock {
 }
 
 function Invoke-RecordProbe {
-    param([string]$Opt, [string]$Path, [string]$Hash, [string]$Folder)
+    param([string]$Opt, [string]$Path, [string]$Hash, [string]$Folder, [int]$Attempt = 1)
     $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-folders-')
     try {
         $visits = if ($Opt -eq 'infoheld') { 2 } else { 1 }
@@ -76,6 +76,16 @@ function Invoke-RecordProbe {
                     throw "$Opt timeout"
                 }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
+                # editclip/api.h reserves 20 for OpenClipboard in empty().
+                # The disposable desktop clipboard can be briefly owned by
+                # another process. Retry only this setup/cleanup condition.
+                if ($Opt -in $clipEdits -and $p.ExitCode -eq 20 -and $Attempt -lt 3 -and
+                    !$memory.Length -and !$dir.GetFileSystemInfos().Count) {
+                    Write-Warning "$Guest $Opt $Hash clipboard unavailable, attempt=$Attempt exit=20"
+                    Start-Sleep -Milliseconds (120 * $Attempt)
+                    Invoke-RecordProbe -Opt $Opt -Path $Path -Hash $Hash -Folder $Folder -Attempt ($Attempt + 1)
+                    return
+                }
                 # The original WM_CHARTOITEM probe required a callback
                 # for a string-backed list. It fails its own precondition.
                 if ($Opt -eq 'lbcharcmd') {
