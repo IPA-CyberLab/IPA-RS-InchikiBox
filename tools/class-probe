@@ -94,6 +94,7 @@ for suite in "$@"; do
         dgbase|dgbaseback|dgcancel|dgcancelback|dgedit|dgeditback|dgtoggle|dgtoggleback|dgradio|dgradioback|dgsecond|dgsecondback|dgcustom|dgcustomback|dgroot|dgrootback|dgokgo|dgokesc|dgcancelgo|dgcancelesc|dgtogglego|dgtoggleesc|dgradiogo|dgradioesc|dgeditgo|dgeditesc|dgrootgo|dgrootesc|dgradioleft|dgeditleft|dgradioup|dgeditup|dgradioright|dgeditright|dgradiodown|dgeditdown|dgprev|dgnext|dgnodflt|dgnonego|dgtell|dglockok|dglockcancel|dgskip|dgmisplaced|dgmisdirect|dgthread|dgansi|dgspace|dgtext|dgdrop|dgextra|dgarrow|dgtabchar|dgcr|dgquit|dgsmall|dgkana|dgkeyup|dgsys|dglabel|dgmark|dgapply|dgrad|dgunknown|dgapp|dgwantstab|dgwantsgo|dgwantsesc|dgwantsdown|dgwantsmessage|dgwantsdestroy|dgfall|dgalt|dgmatch|dgself|dgother) defs=dgbase; dlls=(kernel32 user32) ;;
         gebase|gebottom|geleft|geright|geempty|genull|gezero|geframe) defs=mgbase; dlls=(kernel32 user32) ;;
         dibase|dibaseex|dibasemem|dibasenone|dibasezero|disize|disizeex|disizemem|disizenone|disizezero|didefault|dinext|diselect|diback|diok|dicancel|ditab|difocus|diother|diinit|diinitex|diinitmem|diinitnone|diinitzero|dipost|dipostex|dipostmem|dipostnone|dipostzero|dienter|diesc|diplain|diplainex|diplainmem|diplainnone|diplainzero) defs=dibase; dlls=(kernel32 user32) ;;
+        dtbase|dtrepeat|dtthread|dtmessage|dtseveral|dtrerequest|dtpost|dtbefore|dtseries|dtidle|dtpopup|dtpopmore|dtpopthread|dtpopmsg|dtpopagain|dtpopkey|dtpopidle) defs=dtbase; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

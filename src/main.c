@@ -45,8 +45,34 @@ static _Noreturn void fail(const char *s, u64 x) {
     say("\n");
     quit(255);
 }
+// A launcher may pin an input before replacing or removing its path.
+// Reopening through procfs can resolve a replacement on shared mounts.
+// Return 0 only for ordinary paths. A bad descriptor is a hard error.
+static int pinned_input(const char *name) {
+    static const char prefix[] = "/proc/self/fd/";
+    for (unsigned i = 0; i < sizeof prefix - 1; i++)
+        if (*name++ != prefix[i])
+            return 0;
+    if (*name == '0')
+        return -1;
+    unsigned n = 0;
+    while (*name) {
+        unsigned digit = (u8)*name++ - '0';
+        if (digit > 9 || n > (0x7fffffffu - digit) / 10)
+            return -1;
+        n = n * 10 + digit;
+    }
+    if (n < 3)
+        return -1;
+    enum { Fcntl = Audit == 0xc000003e ? 72 : 25, GetFlags = 3, PathOnly = 0x200000 };
+    long flags = call(Fcntl, n, GetFlags, 0);
+    if (flags < 0)
+        return (int)flags;
+    return flags & (PathOnly | 3) ? -13 : (int)n;
+}
 static void read_blob(Blob *blob, int pe, long path) {
-    long fd = call(OpenAt, -100, path, 0x800); // O_NONBLOCK until regular file checked
+    int inherited = pinned_input((const char *)path);
+    long fd = inherited ? inherited : call(OpenAt, -100, path, 0x800);
     if (fd < 3)
         fail(pe ? "open PE" : "open font", -fd);
     u8 stat[256];
@@ -57,14 +83,22 @@ static void read_blob(Blob *blob, int pe, long path) {
         fail(pe ? "PE too large" : "font too large", length);
     blob->data = reserve(length + 1);
     while (blob->used < length + 1) {
-        long n = transfer(Read, fd, blob->data + blob->used, length + 1 - blob->used);
+        // Use positional reads on a borrowed handle. The launcher can
+        // intentionally supply the same verified PE more than once.
+        long n = inherited ? sys(Pread, fd, (long)(blob->data + blob->used),
+                                 length + 1 - blob->used, blob->used, 0)
+                           : transfer(Read, fd, blob->data + blob->used, length + 1 - blob->used);
+        if (n == -4)
+            continue;
         if (n < 0)
             fail(pe ? "read PE" : "read font", -n);
         if (!n)
             break;
         blob->used += n;
     }
-    call(Close, fd, 0, 0);
+    if (!inherited)
+        call(Close, fd, 0, 0);
+    // close_extra_files closes all inherited descriptors before clone.
     if (blob->used != length)
         fail("file changed size while reading", blob->used);
 }

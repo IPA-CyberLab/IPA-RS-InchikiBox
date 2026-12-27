@@ -34,6 +34,20 @@ static int popup_posted(u64 hwnd) {
             popup_loop.cancel = 1;
             return 1;
         }
+        if (m == TimerMessage && item.kind == QsTimer) {
+            // Only an actual generated WM_TIMER reaches a TIMERPROC.
+            dequeue_item(q, i);
+            q->last_time = item.time;
+            q->last_point = item.point;
+            if (item.lp)
+                timer_callback(item.hwnd, item.wp, item.lp);
+            else if (item.hwnd) {
+                GuestWindow *w = local_window(item.hwnd);
+                if (w && w->owner == running)
+                    call_target(w, TimerMessage, item.wp, 0);
+            }
+            return 1;
+        }
         if (item.hwnd != hwnd)
             continue;
         if (m != WmKeyDown && m != WmKeyUp && m != WmSysKeyDown && m != WmSysKeyUp &&
@@ -59,14 +73,6 @@ static int popup_posted(u64 hwnd) {
         return 1;
     }
     return 0;
-}
-static int popup_can_wait(void) {
-    if (!workspace || thread_memory != (1u << running))
-        return 0;
-    for (unsigned i = 0; i < TimerLimit; i++)
-        if (timers[i].id && timers[i].owner == running)
-            return 0;
-    return 1;
 }
 static u64 track_popup(unsigned id, const u64 *a) {
     int extended = id == ApiTrackPopupMenuEx;
@@ -129,15 +135,20 @@ static u64 track_popup(unsigned id, const u64 *a) {
     while (retain_bar(cycle)) {
         if (popup_posted(hwnd))
             continue;
-        if (!popup_can_wait()) {
+        u64 deadline = message_timer((u64[]){0, 0, 0, 0});
+        if (!deadline)
+            continue;
+        if (thread_memory != (1u << running) || (!workspace && deadline == ~0ul)) {
             // Don't hang a headless caller or block another guest thread.
             popup_loop.failed = 1;
             end_bar(0);
             break;
         }
-        Message request = {.op = Key};
+        Message request = {.op = Key, .b = deadline == ~0ul ? 0 : 2};
         u64 key;
         if (!consume_notice(&request, &key) && bar_alive(cycle)) {
+            if (!key && !request.a && modal_wait(deadline))
+                continue;
             if (request.a == WmKeyDown || request.a == WmKeyUp)
                 key_transition(queues + running, key, request.a == WmKeyUp);
             bar_event(request.a ? request.a : WmKeyDown, key, request.b);

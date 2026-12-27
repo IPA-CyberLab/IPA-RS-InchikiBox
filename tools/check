@@ -137,6 +137,7 @@ tools/nls-usage | tee build/nls-usage.tsv
 tests/nls-records
 tools/postcard-usage | tee build/postcard-usage.tsv
 tools/postcard-records local "$(git rev-parse HEAD)" build/postcard-usage.tsv
+tools/modal-usage | tee build/modal-usage.tsv
 timeout 20 tests/isolation
 timeout 50 tests/tenants
 for version in formnav formdlg formmodal; do

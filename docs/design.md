@@ -1201,7 +1201,7 @@ Microsoft Learn の Win32 デスクトップ API（Winuser.h、2026-12-27 参照
 - [WM_ENTERMENULOOP](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-entermenuloop)、[WM_INITMENUPOPUP](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-initmenupopup)、[WM_MENUSELECT](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-menuselect)、[WM_UNINITMENUPOPUP](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-uninitmenupopup)、[WM_EXITMENULOOP](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-exitmenuloop) の順と引数は別に観測する。通常のキューと同じ仲介経路で操作量の上限、他の窓からの送信、前面切替、クリップボード通知を処理する。WM_QUIT と無関係な投稿を消費しない。画面のない試験はアプリ自身が投稿した入力とコールバックの範囲だけを進める。
 - 2 つの英語版 Windows で [通知を観測](../tests/tkbase/api.h) した。初期化中の EndMenu は初期化通知を終えてから閉じ、WM_UNINITMENUPOPUP の後で選択解除の WM_MENUSELECT を送る。TPM_NONOTIFY でも選択通知が届く。投稿した英字の仮想キーは文字に変換してキューの末尾に置くため、先に投稿済みの Escape で閉じた場合は選択されない。
 - [GetMenuItemRect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenuitemrect)、[GetMenuBarInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenubarinfo)、[MenuItemFromPoint](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-menuitemfrompoint) はウィンドウと項目の境界を別に持つ。96 DPI の観測でメニューの最終 1 行は区切り線。表示中の項目の高さとメニュー全体の領域を分ける。
-- 現在の対話待ちは単一スレッド、タイマーなしの前面窓に限る。再帰的な追跡、除外矩形、複数モニター、OS のテーマによる寸法、未表示のポップアップの全境界は未対応。既に選択中の別のアプリの入力や任意の HWND の操作は許可しない。
+- 現在の対話待ちは単一スレッドの前面窓に限る。再帰的な追跡、除外矩形、複数モニター、OS のテーマによる寸法、未表示のポップアップの全境界は未対応。既に選択中の別のアプリの入力や任意の HWND の操作は許可しない。
 
 ### キーボードによるダイアログ操作
 
@@ -1219,4 +1219,18 @@ Microsoft Learn Win32 の [IsDialogMessageW](https://learn.microsoft.com/en-us/w
 - [システムクラス](https://learn.microsoft.com/en-us/windows/win32/winmsg/about-window-classes) `#32770` に [ダイアログプロシージャ](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nc-winuser-dlgproc) を結び、コントロールを作成してから [WM_INITDIALOG](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-initdialog) を送る。最初の有効なタブ項目と初期化引数を渡す。[DWLP_MSGRESULT、DWLP_DLGPROC、DWLP_USER](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongptrw) は 64 ビットで保持する。プロシージャのアドレスを部分的に書き換える操作は拒否する。
 - [既定処理](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-defdlgprocw) は [既定ボタン変更](https://learn.microsoft.com/en-us/windows/win32/dlgbox/dm-setdefid) と [項目移動](https://learn.microsoft.com/en-us/windows/win32/dlgbox/wm-nextdlgctl) を扱う。[単位](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdialogbaseunits) と [矩形変換](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-mapdialogrect) は現行の描画環境で半角 8 × 高さ 16 の論理ピクセルを使う。日本語版 Windows のシステムフォント寸法は未検証。
 - [DialogBoxParamW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dialogboxparamw) と [DialogBoxIndirectParamW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-dialogboxindirectparamw) は同じ生成処理の後に [メッセージループ](../src/dlgassets.h) を持つ。入力待ちでは通常の窓と同じ仲介経路を使う。[EndDialog](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enddialog) は終了要求と INT_PTR の値を記録し、現在のコールバックから戻ってから窓を破棄する。WM_QUIT は外側のループに残す。
-- 当面は 1 プロセスの最上位窓 1 個と既定クラスの子に限定する。所有者を持つ別窓、内側に開くモーダル窓、独自クラスとフォント、スクロールバー、ヘルプ ID、メニューや追加データを含むダイアログには未対応。入力が尽きた場合に同期的に待てるのはタイマーのない単一スレッドのデスクトップ。条件を外れるとエラーになる。
+- 当面は 1 プロセスの最上位窓 1 個と既定クラスの子に限定する。所有者を持つ別窓、内側に開くモーダル窓、独自クラスとフォント、スクロールバー、ヘルプ ID、メニューや追加データを含むダイアログには未対応。入力待ちでは別スレッドの実行を妨げる組み合わせをエラーにする。
+
+### 一時ファイルの寿命と起動時の記述子
+
+2026-12-27 に Linux man-pages の [proc_pid_fd(5)](https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html)、[F_GETFL(2)](https://man7.org/linux/man-pages/man2/F_GETFL.2const.html)、[pread(2)](https://man7.org/linux/man-pages/man2/pread.2.html)、[unlink(2)](https://man7.org/linux/man-pages/man2/unlink.2.html)、[close_range(2)](https://man7.org/linux/man-pages/man2/close_range.2.html) を確認。ローカルの v9fs では、開いたファイルを削除すると `/proc/self/fd/19` の再オープンが ENOENT となり、同名の別ファイルを作るとそちらを読んだ。読み取り専用の ConfigMap からファイルを固定する目的に合わない。
+
+[起動処理](../src/main.c) はこの形式の引数を、3 以上の正規の十進番号かつ読み取り専用で O_PATH ではない継承済みの入力に限定する。通常ファイルの種別とサイズを確認し、先頭から pread で読む。ゲスト実行前に全ての追加記述子を破棄する処理、ワーカーと仲介の syscall 許可リストは変えていない。同じ inode の内容を外部から書き換えられる状態での不変性は保証しない。試験器は引き続き読み取り専用の入力を前提にする。
+
+[隔離試験](../tests/isolation) は両 ISA で同じ記述子を 2 回使い、パスの置換、起動側のオフセット、書き込み可能な記述子、標準入出力や桁あふれの拒否を調べる。削除に先立ち試験用の記述子を閉じる。作業用ディレクトリは [リポジトリ内に限定](../tools/workspace-env) する。
+
+### モーダルループ内のタイマー
+
+2026-12-27 に Microsoft Learn Win32 の [SetTimer](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer)、[WM_TIMER](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-timer) を確認。単一ゲストスレッドがメニューやダイアログの関数内で待つ場合、通常のスケジューラーへ戻るとその呼び出しの途中の状態を失う。このため [モーダル待機](../src/modalwait.h) では入力と最も早いタイマーの絶対期限を一つの既存の WaitBatch 要求で待つ。ゲストのアドレスは渡さない。通知で起きたときは再度キューと取消状態を確認する。タイマーによるコールバックのアドレスは実行時にもゲストの実行権限を検査する。
+
+[17 組の自作 PE](../tests/dtbase/api.h) は窓とスレッド、繰り返し、同じ番号の再設定、コールバック、メッセージによる通知、先行する投稿、EndMenu、EndDialog を分けて検査する。`tools/modal-usage` は起動と終了を含む 250 ms 待機を、経過時間、最大 RSS と CPU 時間に分けて出力する。操作中や切断後のセッション全体の値とは別に記録する。

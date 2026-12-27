@@ -1,0 +1,38 @@
+#!/bin/bash
+# Measure a complete process, including a single 250 ms wait for a
+# thread timer. The clock readings do not influence the PE or its result.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/measure build/inchiki
+ref=$(git rev-parse HEAD)
+host=$(uname -m)
+bin=$(sha256sum build/inchiki | cut -d' ' -f1)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+printf 'commit\thost\tguest\tsuite\tpe_sha256\telf_sha256\telapsed_ns\tmaxrss_kib\tcpu_us\n'
+for name in dtidle dtpopidle; do
+    (cd "tests/$name" && sha256sum -c --quiet SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        pe="tests/$name/$guest.exe"
+        timeout 8 build/measure build/inchiki --monitor 1024x768 --work-area 1024x720 "$pe" \
+            >"$work/output" 2>"$work/time" || { cat "$work/time" >&2; exit 1; }
+        read -r elapsed rss cpu <"$work/time"
+        [[ $elapsed =~ ^[0-9]+$ && $rss =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ ]]
+        ((elapsed >= 250000000))
+        [[ $(stat -c%s "$work/output") == 384 ]]
+        mapfile -t fields < <(od -v -An -tu4 -w4 "$work/output" | tr -d ' ')
+        if [[ $name == dtidle ]]; then
+            expected=(1 0 275 1 "$((0x46740008))" 1)
+        else
+            expected=(1 0 275 0)
+        fi
+        [[ ${fields[95]} == "${#expected[@]}" ]]
+        for ((i=0; i<95; i++)); do
+            [[ ${fields[i]} == "${expected[i]:-0}" ]]
+        done
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+            "$ref" "$host" "$guest" "$name" "$(sha256sum "$pe" | cut -d' ' -f1)" \
+            "$bin" "$elapsed" "$rss" "$cpu"
+    done
+done

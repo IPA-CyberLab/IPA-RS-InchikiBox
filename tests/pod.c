@@ -221,7 +221,7 @@ void boot(long *stack) {
         checksum(data, n, digests[opt]);
         if (!same(digests[opt], hashes[column + opt]))
             error("fixture SHA-256 mismatch");
-        // Reopen the same inode for every trial on a read-only ConfigMap.
+        // Keep the verified descriptor open. The runtime reads at offset zero.
         *decimal(append(path[opt], "/proc/self/fd/"), pe) = 0;
     }
     metadata();

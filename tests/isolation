@@ -2,7 +2,13 @@
 set -euo pipefail
 source tools/workspace-env
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+cleanup() {
+    # Close the files before removing their directory. A shared
+    # filesystem may retain a temporary name until the last close.
+    exec 19<&- 20<&- 999>&-
+    rm -rf -- "$tmp"
+}
+trap cleanup EXIT
 # A decoy descriptor outside the broker protocol remains inaccessible.
 exec 999>"$tmp/decoy"
 pids=()
@@ -21,11 +27,32 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 [[ ! -s $tmp/decoy ]]
 # A pinned PE is an explicit input from the launcher. The launcher may
 # already have unlinked the path after opening and verifying its contents.
-cp tests/pe/aarch64-Oz.exe "$tmp/pinned"
-exec 19<"$tmp/pinned"
-unlink "$tmp/pinned"
-rc=0
-printf ABC | build/inchiki /proc/self/fd/19 >"$tmp/result" || rc=$?
-[[ $rc == 198 ]]
-printf 198 | cmp - "$tmp/result"
-exec 19<&-
+for arch in aarch64 x86_64; do
+    pe="tests/pe/$arch-Oz.exe"
+    cp "$pe" "$tmp/pinned"
+    exec 19<"$tmp/pinned"
+    head -c 2 <&19 >"$tmp/magic"
+    printf MZ | cmp - "$tmp/magic"
+    unlink "$tmp/pinned"
+    for attempt in 1 2; do
+        if ((attempt == 2)); then printf "changed path" >"$tmp/pinned"; fi
+        rc=0
+        printf ABC | build/inchiki /proc/self/fd/19 >"$tmp/result" || rc=$?
+        [[ $rc == 198 ]]
+        printf 198 | cmp - "$tmp/result"
+    done
+    # Positional reads must preserve the offset held by the launcher.
+    tail -c +3 "$pe" >"$tmp/tail"
+    cmp "$tmp/tail" - <&19
+    # Only canonical integer identifiers of read-only files qualify.
+    # Also reject descriptors with valid PE data but write access.
+    cp "$pe" "$tmp/writable"
+    exec 20<>"$tmp/writable"
+    for bad in 0 1 2 019 19x 4294967315 20; do
+        rc=0
+        printf ABC | build/inchiki "/proc/self/fd/$bad" >"$tmp/result" 2>"$tmp/error" || rc=$?
+        [[ $rc == 255 && ! -s $tmp/result ]]
+        grep -q 'open PE' "$tmp/error"
+    done
+    exec 19<&- 20<&-
+done

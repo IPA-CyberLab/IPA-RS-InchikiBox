@@ -175,6 +175,7 @@ static int consume_notice(Message *request, u64 *key) {
     }
     return 0;
 }
+#include "modalwait.h"
 #include "trackpopup.h"
 #include "msgwait.h"
 static int modal_alive(u64 hwnd);
@@ -276,7 +277,7 @@ static u64 get_message(const u64 *a, int peek, u64 modal) {
             }
         }
         u64 deadline = message_timer(a);
-        if (!deadline)
+        if (!deadline || (modal && modal_alive(modal) && modal_wait(deadline)))
             continue;
         if (peek)
             return 0;
@@ -295,8 +296,7 @@ static u64 dispatch_message(u64 ptr) {
     u64 handle = load(ptr, 8), wp = load(ptr + 16, 8), lp = load(ptr + 24, 8);
     u32 msg = load(ptr + 8, 4);
     if (msg == TimerMessage && lp) {
-        access_at(lp, arm ? 4 : 1, X);
-        call_guest4(lp, handle, msg, wp, (u32)(uptime_ns() / 1000000));
+        timer_callback(handle, wp, lp);
         return 0;
     }
     if (!handle)
