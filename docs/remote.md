@@ -588,3 +588,14 @@ tests/indexcards-ui popup
 ### 転送経路の単体確認
 
 外部ユーザーのいない専用の Linux 試験機で `tools/host && tools/unit && timeout 90 tests/browser-bridge` を実行します。入力は試験用の「ことづて」だけです。試験用の転送器は [IPv4 ループバック](https://man7.org/linux/man-pages/man7/ip.7.html) の空きポートを使い、専用ディレクトリの `web` に接続します。接続コードはパイプで渡します。別の Host を拒否し、配信したファイル、ユーザー入力後の 19 画面、切断と再接続を比較します。既存のセッションや共用サーバーに試験用の転送器をつないではいけません。手元のブラウザーで実際に試すときは冒頭の SSH 手順を使います。
+
+### 実ページの表示と日本語メモの交換
+
+専用の試験端末で `tools/host && tools/unit && tests/client-check` を実行します。`timeout 90 tests/browser-bridge --folio` では自作のビューアーで、左の x64 版に「東京の予定」と「午後三時に出発」を入力し、ローマ字を「日本」に変換して保存します。切断して再接続し、右の ARM64 版で左の文書を読みます。再接続前後を含む 7 回の画面照合と、プロセス終了後の UTF-16LE のファイル検査を行います。
+
+[照合済みの比較用イメージ](licenses.md#閲覧側の比較機と配布の範囲) で `timeout 120 tests/browser-bridge --browser` を実行すると、実際に配信する HTML、CSS と JavaScript をブラウザーで開きます。接続コードは専用プロセスのパイプから読みます。スクリプトが同じフォームに日本語を入力し、キーボードイベントを発生させ、実際の画面上の座標に対してマウス操作を送ります。手元の OS の日本語 IME、自宅からのネットワーク、実モニターの色や表示速度は試験に含みません。
+
+- [ページ操作](../tests/browser-page.js) では画面バッファーの RGB を [自作参照画像の SHA-256](../tests/folio/frames.sha256) と比較し、切断後に入力欄と画面が消去されたことも確かめます。参照画像は同じ自作アプリを使った直接描画の結果です。
+- ローカル転送用の TCP ポートとブラウザー操作用のポートを一時的に使います。他の利用者のいるホスト、本番の接続コード、既存の利用者プロファイルでは実施しません。専用 VM 内のループバックで運用し、終了時に作業用プロファイルを削除します。提供時の `seat web` は引き続き私有ディレクトリの Unix ソケットだけを使います。
+- [Marionette のプロトコル](https://firefox-source-docs.mozilla.org/remote/marionette/Protocol.html) と [ポート設定](https://firefox-source-docs.mozilla.org/remote/marionette/Prefs.html)、[WebDriver](https://www.w3.org/TR/webdriver2/)、[Canvas](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) と [digest](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest) を 2026-12-27 に確認。操作側の権限をブラウザー内部の特権領域に切り替えません。
+- [Landlock ABI 4](https://docs.kernel.org/userspace-api/landlock.html) 以降で、試験ごとの作業ディレクトリと `/dev/null` の外への書き込み用オープン等を制限し、TCP の許可ポートを指定します。ポート指定は宛先 IP の制約にはなりません。追加の seccomp で IP データグラムソケット生成を拒否します。読み取り全般や全ホスト通信を遮断する仕組みではありません。ゲストのネットワーク拒否は別途ランタイム内で適用します。

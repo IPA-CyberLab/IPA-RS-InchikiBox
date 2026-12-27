@@ -36,7 +36,20 @@ jobs:
       - name: Verify isolated browser transport and inventory the comparison client
         run: |
           timeout 90 tests/browser-bridge
+          timeout 90 tests/browser-bridge --folio
           tools/client-basis
+      - name: Compare the real web page on the recorded disposable runner
+        if: github.event_name == 'push'
+        run: |
+          rc=0
+          tools/client-basis --verify || rc=$?
+          if [[ $rc == 77 ]]; then
+            echo 'Browser comparison unverified on this image'
+          elif [[ $rc != 0 ]]; then
+            exit "$rc"
+          else
+            timeout 120 tests/browser-bridge --browser
+          fi
   reference:
     if: github.event_name == 'push'
     # At ae9b299 the ARM comparison took nearly 30 min. Allow for more

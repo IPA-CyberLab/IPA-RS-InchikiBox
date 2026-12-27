@@ -1,0 +1,33 @@
+#!/bin/bash
+# Exercise framing without a browser or TCP listener. No credential is used.
+set -euo pipefail
+source tools/workspace-env
+source tests/browser-wire.sh
+export LC_ALL=C
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+for invalid in '12:no' '0:' '03:abc' '999999:' '12q:abcdefghijkl' '1234567:' '-1:x'; do
+    printf %s "$invalid" >"$dir/wire"
+    if receive_frame 5<"$dir/wire"; then exit 1; fi
+done
+printf '3:日4:null' >"$dir/wire"
+exec 5<"$dir/wire"
+receive_frame
+[[ $reply == 日 ]]
+receive_frame
+[[ $reply == null ]]
+exec 5<&-
+prepare_page
+[[ $page == *東京の予定* && $page != *$'\n'* && $hashes == *'"read":'* ]]
+policy=$PWD/build/client-policy
+tools/preflight "$policy"
+mkdir -m700 "$dir/client"
+touch "$dir/sentinel" "$dir/client/private"
+rc=0
+(cd "$dir/client" && "$policy" --verify 41000 42000) || rc=$?
+if (( rc == 77 )); then
+    echo 'Landlock ABI 4 unavailable. Comparison browser cannot run here.'
+    exit 0
+fi
+[[ $rc == 0 ]]
+echo 'Client denied sibling writes, UDP, and TCP outside the designated ports'

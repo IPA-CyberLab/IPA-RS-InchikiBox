@@ -259,15 +259,6 @@ function Invoke-RecordProbe {
                     Write-Host "$Guest long names only = $($storage.LongOnly)"
                     continue
                 }
-                if ($Opt -in $qtProbes) {
-                    $words = $report.Split(' ')
-                    if ($words[95] -ne '27' -or $words[26] -ne '1') { throw "$Opt count or removal" }
-                    foreach ($at in 2,10,18) {
-                        if ($words[$at] -ne '18' -or $words[$at+1] -ne '43' -or
-                            $words[$at+2] -ne '1') { throw "$Opt WM_QUIT at $at" }
-                    }
-                    continue
-                }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

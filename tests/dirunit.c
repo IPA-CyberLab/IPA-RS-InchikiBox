@@ -353,6 +353,12 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 21) {
+        static const u16 text[] = u"\ufeff東京の予定\r\n午後三時に出発日本";
+        CHECK(file_count == 2 && disk_directory(&(Name){u"文机"}));
+        note((Name){u"文机\\メモ01.txt"}, text, sizeof text - 2);
+        return;
+    }
     if (round == 20) {
         CHECK(file_count == 0 && !state_dirty);
         return;
@@ -604,6 +610,8 @@ void boot(long *args) {
         deskpack((const char *)args[2], (const char *)args[3]);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryStart"))
         history((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "ViewerNote"))
+        verify_notes((const char *)args[3], 21);
     else if (args[0] == 3 && argument((const char *)args[2], "EmptyOrders"))
         verify_notes((const char *)args[3], 20);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryNext"))

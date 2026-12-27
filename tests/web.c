@@ -301,10 +301,10 @@ void boot(long *a) {
         }
     }
     directory = argv[1];
-    if (a[0] == 3 && equal(argv[2], "--test-loop-viewer")) {
+    if (a[0] == 3 && (equal(argv[2], "--test-loop-viewer") || equal(argv[2], "--test-loop-wide"))) {
         CHECK(bounded_decimal((Slice){(u8 *)directory, length(directory)}, 65535, &loop_port) &&
               loop_port >= 1024);
-        floating = 1;
+        floating = equal(argv[2], "--test-loop-viewer");
         wide_viewer(0);
     }
     if ((a[0] == 3 || a[0] == 4) &&

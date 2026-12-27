@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 tools/toolchain
 mkdir -p build
-for name in cpu objects handletable contents ntname aliases nls locales dates classunit menuunit editunit listunit dirty drawlist surfaces scaled compose transient groupdesk rows restore mailbox localwait systems boundary typing measure profile arena envunit dirunit kana bits ieee floatops keys parallel packed atomic scm frames vectored mapping child irp volumeimage input web browser-link seatinput pipequeue watch keywatch; do
+for name in cpu objects handletable contents ntname aliases nls locales dates classunit menuunit editunit listunit dirty drawlist surfaces scaled compose transient groupdesk rows restore mailbox localwait systems boundary typing measure profile arena envunit dirunit kana bits ieee floatops keys parallel packed atomic scm frames vectored mapping child irp volumeimage input web browser-link client-policy seatinput pipequeue watch keywatch; do
     out=build/$name
     if [[ $name == nls ]]; then out=build/nls-test; fi
     if [[ $name == parallel ]]; then out=build/lanes; fi

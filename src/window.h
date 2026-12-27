@@ -224,7 +224,10 @@ static u64 get_message(const u64 *a, int peek, u64 modal, int ansi) {
                            .wp = q->quit_code,
                            .time = uptime_ns() / 1000000,
                            .point = q->last_point};
-            write_message(q, quit, a[0]);
+            // The virtual WM_QUIT has a fresh MSG.time on every peek.
+            // It does not replace the last queued message's timestamp.
+            // An explicit PostThreadMessage(WM_QUIT) does, via remove_message.
+            encode_message(quit, a[0]);
             if (!peek || (a[4] & 1)) {
                 q->quit_pending = 0;
                 q->quit_hint = 1;

@@ -399,3 +399,16 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。[終了通知の 8 組](../tests/qtbase/api.h) は自作の C、既存の自作 DEF に Sleep を加えた試験用 PE。既確認の LLVM 18 で生成し、両 ISA とも KERNEL32、USER32 合計 20 種の範囲でインポートを確認。静的な [転送試験用 ELF](../tests/browser-link.c)、[切断試験](../tests/seatinput.c)、[比較処理](../tests/growth.ps1) は自作 MIT。転送器は検査用ワークステーション専用であり OCI、ブラウザーへの配信物、ランタイムには含めない。
 
 [比較先の確認](../tools/client-basis) は既設のパッケージ情報と原文のハッシュを読む。ブラウザーやドライバーの導入、実行、配布を行わない。GitHub の [Ubuntu 24.04 イメージ](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md) は Firefox 161.0 を記載し、[構築元](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/scripts/build/install-firefox.sh) は Mozilla Team の PPA を示す。[Firefox の権利説明](https://www.mozilla.org/en-US/about/legal/terms/firefox/) と [MPL 2.0 原文](https://www.mozilla.org/en-US/MPL/2.0/) を確認済み。環境ごとの実際の版と由来は別に照合する。
+
+### 閲覧側の比較機と配布の範囲
+
+2026-12-27。[自作の比較用起動処理](../tests/client-policy.c)、[通信処理](../tests/browser-wire.sh)、[操作と画素照合](../tests/browser-page.js) は MIT。起動処理は本体と同じ LLVM 18 で両 Linux 用の外部ライブラリを使わない静的 ELF にする。いずれも試験ソースとして公開し、OCI、ゲスト PE、ブラウザーへ通常配信するファイルには加えない。実行に新たなパッケージ、ドライバー、ライブラリの導入はない。
+
+| 外部の比較先 | パッケージと収録元 | 観測・照合 |
+|---|---|---|
+| [Ubuntu 24.04 x86-64](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/scripts/build/install-firefox.sh) | Mozilla Team PPA の firefox `161.0+build1-0ubuntu0.24.04.1~mt1`、[上流の版](https://archive.mozilla.org/pub/firefox/releases/161.0/source/) | [取得した値](../tests/client-x86_64.txt)、[観測ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52164604323/job/161305221169) |
+| [Ubuntu 24.04 ARM64](https://github.com/actions/runner-images/blob/ubuntu24-arm64/20261213.212/images/ubuntu/scripts/build/install-firefox.sh) | Mozilla Team PPA の firefox `162.0+build1-0ubuntu0.24.04.1~mt1`、[上流の版](https://archive.mozilla.org/pub/firefox/releases/162.0/source/) | [取得した値](../tests/client-aarch64.txt)、[観測ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52164604323/job/161305220851) |
+
+[161 の原文](https://github.com/mozilla-firefox/firefox/tree/FIREFOX_161_0_RELEASE/toolkit/content/licenses) と [162 の原文](https://github.com/mozilla-firefox/firefox/tree/FIREFOX_162_0_RELEASE/toolkit/content/licenses) は両方とも Git ツリー `8a10a871a774b35535df013f0f2339de5dd87fb0`。許諾文の 70 件の blob 識別子を照合。ソースの [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/)、[実行形式の利用条件](https://www.mozilla.org/en-US/about/legal/terms/firefox/)、[同梱ライブラリの表示](https://github.com/mozilla-firefox/firefox/blob/FIREFOX_162_0_RELEASE/toolkit/content/licenses/lgpl.html) は本体の MIT とは別に扱う。ブラウザー自身が利用する LGPL の共有物などもある。既設の閲覧製品を別プロセスで操作するだけで、これらのコード、プロファイル、ロゴ、素材、生成物は一切取り込まず、リンク、改変、複製配布もしない。結果として得るのは自作描画の一致判定と数値だけ。製品全体やそのオプションの組み込み許可を意味しない。
+
+[比較先の確認](../tools/client-basis) で取得元イメージ、ソース版とリビジョン、パッケージの許諾表示、実体、libxul、直接の NEEDED 名を照合する。未登録のイメージではブラウザーの試験を未検証と表示して起動しない。登録済みでいずれかが変われば CI を失敗させる。これは比較対象の識別用で、外部の OS 全体や動的にロードされる任意の部品まで同一であることの証明には使えない。

@@ -1309,3 +1309,9 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 [全記録](../tests/growth-samples.tsv) は Windows 補助機のジョブ番号、機種、試験名、SHA-256 と 96 語。Linux は [従来 135 件](../tests/long-names.tsv) と [追加 48 件](../tests/cluster-volumes.tsv) を決まった値と比較する。追加分の後者の欄は別名ありの設定で、等号は同じ値を表す。追加分は両 Linux ゲスト ISA の一致を確認したローカル期待値で、Windows と比較したのは別名のない環境だけ。
 
 [補助比較の実装](../tests/growth.ps1) は、書き込みのたびにそれまでの確保量から予測した値か、必要数までの確保かを一連の記録として検査する。確保範囲内の書き込みで変動を許さない。別ハンドルでの同時観測、フラッシュ後、最後に開き直した時点も検査する。試験で当てはまった拡張単位は最大 16 クラスターであり、NTFS の仕様値とみなさない。観測された変動の分類は `-SmokeOnly` で対象と一致しない補助 NTFS のみに適用し、差を警告して記録する。日本語版 Windows 11 26H2 での一致と、空き容量に応じた余分な領域の割り当て方針は未検証。
+
+### WM_QUIT の配送と直近のメッセージ時刻
+
+[Microsoft のキューの説明](https://devblogs.microsoft.com/oldnewthing/20051104-33/?p=33453)、[PeekMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-peekmessagew)、[PostThreadMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postthreadmessagew) を 2026-12-27 に確認。終了要求のフラグと、キューに登録したメッセージ番号 18 を区別する。時刻の相互関係は [補助 Windows x64 の実測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52164604323/job/161305220937) が根拠。対象ビルドの保証にはしない。
+
+`PostQuitMessage` から合成したときは毎回の照会時に `MSG.time` を設定し、キューが持つ前回の時刻は維持する。`PostThreadMessageW` で登録したときは登録時の時刻を再利用し、`GetMessageTime` もその時刻になる。A/W、取り出す API、投稿方法の [8 組](../tests/qtbase/api.h) では 40 ms 間隔の比較を含む 96 語すべてを照合する。待ちを入れない従来の 24 組では、最後の WM_CHAR と合成された WM_QUIT が同じ刻みに入る場合がある。Linux 側も生の値を記録してこの一致関係 1 ビット以外の違いを認めない。

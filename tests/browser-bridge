@@ -5,7 +5,19 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 source tools/workspace-env
 tools/preflight build/browser-link build/seat build/inchiki build/web-test
-for suite in post932 postcard; do
+layout=--workspace
+viewer_kind=--test-loop-viewer
+first=post932 second=postcard
+case ${1:-} in
+    '') ;;
+    --folio|--browser)
+        layout=--wide
+        viewer_kind=--test-loop-wide
+        first=folio second=folio
+        tools/preflight build/dirunit ;;
+    *) exit 2 ;;
+esac
+for suite in "$first" "$second"; do
     (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
 done
 (cd fonts && sha256sum -c --quiet SHA256SUMS)
@@ -18,8 +30,10 @@ cleanup() {
 }
 trap cleanup EXIT
 mkfifo "$dir/in" "$dir/port" "$dir/auth" "$dir/done" "$dir/ready"
-build/seat --workspace --interactive --notify serve "$dir" build/inchiki \
-    tests/post932/x86_64.exe tests/postcard/aarch64.exe fonts/IB16.ibf >"$dir/ready" &
+volume="$dir/session.ibs"
+build/inchiki --create-state "$volume"
+build/seat "$layout" --interactive --notify serve "$dir" build/inchiki \
+    "tests/$first/x86_64.exe" "tests/$second/aarch64.exe" fonts/IB16.ibf --state "$volume" >"$dir/ready" &
 seat=$!
 read -r ready <"$dir/ready"
 [[ $ready == R && -S $dir/display ]]
@@ -28,7 +42,7 @@ relay=$!
 exec 3>"$dir/in"
 read -r port <"$dir/port"
 [[ $port -ge 1024 && $port -le 65535 ]]
-build/seat --workspace web "$dir" "$port" <"$dir/done" >"$dir/auth" 3>&- &
+build/seat "$layout" web "$dir" "$port" <"$dir/done" >"$dir/auth" 3>&- &
 server=$!
 exec 9>"$dir/done" 6<"$dir/auth"
 read -r origin <&6
@@ -59,22 +73,52 @@ IFS= read -r line <&5
 [[ $line == 'HTTP/1.1 403 '* ]]
 exec 5>&-
 source tests/remote-helper.sh
-source tests/panels/exercise.sh
-source tests/postcard/exercise.sh
-declare -A expected
-while read -r digest path; do expected[$path]=$digest; done <tests/postcard/frames.sha256
-mkdir -p build/folio-check
-layout=--workspace
-left=x86_64
-mode=post932
-coproc VIEW { exec build/web-test "$port" --test-loop-viewer 3>&- 9>&- 6<&-; }
-viewer=$VIEW_PID
-exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"
-dd iflag=fullblock bs=32 count=1 status=none <&6 >&7
-exec 6<&-
-expect_frame empty
-exercise_postcard
-stop
+if [[ ${1:-} == --browser ]]; then
+    set +x
+    source tests/browser-client.sh
+    compare_browser
+    stop_desktop
+else
+    declare -A expected
+    while read -r digest path; do expected[$path]=$digest; done <"tests/$second/frames.sha256"
+    mkdir -p build/folio-check
+    left=x86_64
+    mode=$first
+    coproc VIEW { exec build/web-test "$port" "$viewer_kind" 3>&- 9>&- 6<&-; }
+    viewer=$VIEW_PID
+    exec 7>&"${VIEW[1]}" 8<&"${VIEW[0]}"
+    dd iflag=fullblock bs=32 count=1 status=none <&6 >&7
+    exec 6<&-
+    expect_frame empty
+    if [[ $first == post932 ]]; then
+        source tests/panels/exercise.sh
+        source tests/postcard/exercise.sh
+        exercise_postcard
+    else
+        # Repeat browser-page.js through an independent native viewer.
+        # This path exercises the transport only.
+        text 0 東京の予定
+        send 0 13
+        text 0 午後三時に出発
+        expect_frame draft
+        send 0 78 0 73 0 72 0 79 0 78 0 32
+        expect_frame ime
+        send 0 13
+        expect_frame commit
+        send 0 113
+        expect_frame left
+        printf '\376' >&7
+        expect_frame left
+        click 1 67 102
+        expect_frame read
+    fi
+    stop
+fi
 printf '\n' >&3
 wait "$relay"
-echo 'Loopback test link verified 12 responses, wrong Host rejection and 19 screens with reconnect'
+if [[ $first == folio ]]; then
+    build/dirunit ViewerNote "$volume"
+    echo "Loopback $1 verified 7 frames, disconnect, rejoin, cross-ISA read and UTF-16LE file"
+else
+    echo 'Loopback test link verified 12 responses, wrong Host rejection and 19 screens with reconnect'
+fi

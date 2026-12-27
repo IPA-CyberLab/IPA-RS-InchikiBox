@@ -4,6 +4,25 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
+# The inventory is also the input to the optional comparison. An unlisted
+# runner stays inventory-only. Any change inside an identified runner
+# blocks execution, even if the package still advertises the same version.
+if [[ ${1:-} == --verify ]]; then
+    file=tests/client-$(uname -m).txt
+    [[ -r $file ]] || exit 77
+    IFS= read -r expected <"$file"
+    if [[ "Client inventory only, runner ${ImageOS:-local} ${ImageVersion:-unknown}" != "$expected" ]]; then
+        echo 'No approved comparison browser for this runner'
+        exit 77
+    fi
+    inventory=$(tools/client-basis)
+    if ! cmp -s "$file" - <<<"$inventory"; then
+        echo 'Unexpected client package, provenance, binary, license or shared library list' >&2
+        exit 1
+    fi
+    exit 0
+fi
+[[ $# == 0 ]] || exit 2
 pkg=/usr/lib/firefox
 if [[ ! -r $pkg/application.ini || ! -r /usr/share/doc/firefox/copyright ]]; then
     echo 'Firefox comparison client not present'

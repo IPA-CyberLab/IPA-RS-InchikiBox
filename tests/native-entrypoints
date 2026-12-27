@@ -85,6 +85,20 @@ observe() {
         fi
         if [[ $suite == platform ]]; then expected=$guest; fi
         if [[ $suite == renamewin ]]; then expected=strict; fi
+        # cq takes no sleep between WM_CHAR and a virtual WM_QUIT.
+        # Allow those two to share a tick or cross exactly this boundary.
+        if [[ $suite == cq* ]]; then
+            local -a clock_record
+            read -r -a clock_record <"tests/$suite/$expected.txt"
+            [[ ${#clock_record[@]} == 96 && ${clock_record[53]} == 18 &&
+               ${clock_record[58]} == 1 && ${clock_record[95]} == 59 ]]
+            if [[ $fields != "${clock_record[*]}" ]]; then
+                clock_record[58]=0
+                [[ $fields == "${clock_record[*]}" ]]
+                echo "$guest $suite virtual WM_QUIT crossed a tick"
+                continue
+            fi
+        fi
         grep -Fqx "$fields" "tests/$suite/$expected.txt"
     done
 }
@@ -324,8 +338,13 @@ observe volnames 96 --long-names-only
 for name in cqbase cqaqwaa cqaqawa cqaqwwa cqaqaaw cqaqwaw cqaqaww cqaqwww cqataaa cqatwaa cqatawa cqatwwa cqwqaaa cqwqwaa cqwqawa cqwqwwa cqwqaaw cqwqwaw cqwqaww cqwqwww cqwtaaa cqwtwaa cqwtawa cqwtwwa; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
-# Collect native Japanese and WM_QUIT timing records separately.
-for name in awjp cajp txjp cqjp qtbase qtasynthpeek qtapostget qtapostpeek qtwsynthget qtwsynthpeek qtwpostget qtwpostpeek; do
+# Compare all 96 fields including elapsed ticks. An explicitly posted
+# WM_QUIT and a synthesized WM_QUIT have different clock semantics.
+for name in qtbase qtasynthpeek qtapostget qtapostpeek qtwsynthget qtwsynthpeek qtwpostget qtwpostpeek; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+# Collect native Japanese records separately.
+for name in awjp cajp txjp cqjp; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"

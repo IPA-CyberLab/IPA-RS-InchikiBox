@@ -70,6 +70,9 @@ stop() {
     printf '\377' >&7
     wait "$viewer"
     exec 7>&- 8<&-
+    stop_desktop
+}
+stop_desktop() {
     printf '\n' >&9
     wait "$server"
     exec 9>&-

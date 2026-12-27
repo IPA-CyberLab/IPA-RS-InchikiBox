@@ -119,7 +119,7 @@ static u64 message_timer(const u64 *a) {
     next->due = now + next->interval;
     return 0;
 }
-static void write_message(MessageQueue *q, Posted item, u64 destination) {
+static void encode_message(Posted item, u64 destination) {
     u8 *out = access_at(destination, 48, W);
     memset(out, 0, 48);
     encode(out, 8, item.hwnd);
@@ -129,6 +129,9 @@ static void write_message(MessageQueue *q, Posted item, u64 destination) {
     encode(out + 32, 4, item.time);
     encode(out + 36, 4, item.point & 0xffff);
     encode(out + 40, 4, item.point >> 16);
+}
+static void write_message(MessageQueue *q, Posted item, u64 destination) {
+    encode_message(item, destination);
     q->last_time = item.time;
     q->last_point = item.point;
 }
