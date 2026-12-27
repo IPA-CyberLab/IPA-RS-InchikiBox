@@ -2,6 +2,9 @@
 # Keep the working directory separate from the application and its DLL.
 param([string]$Guest, [string]$Program, [string]$Digest, [string[]]$Block)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-tray-')
 . "$PSScriptRoot/documents.ps1"
 try {
@@ -37,4 +40,7 @@ try {
     [IO.File]::Delete($dll)
 } finally {
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

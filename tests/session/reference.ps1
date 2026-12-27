@@ -3,6 +3,9 @@ param([Parameter(Mandatory)][string]$Guest, [ValidateSet("session","clip","regis
 $folderName = if ($Suite -eq 'regstate') { 'registry' } else { $Suite }
 $folder = Join-Path "$PSScriptRoot/.." $folderName
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $key = 'HKCU:\Software\InchikiBox-F64A19D5'
 if ($folderName -eq 'registry' -and (Test-Path -LiteralPath $key)) {
     throw 'Existing registry fixture. Use a fresh profile.'
@@ -68,4 +71,7 @@ try {
         [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('Software\InchikiBox-F64A19D5', $false)
     }
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

@@ -3,6 +3,9 @@
 # before setup creates the application directory and starts the child.
 param([string]$Guest, [string]$Program, [string]$Digest, [string[]]$Block)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 . "$PSScriptRoot/../tray/documents.ps1"
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-tray-setup-')
 $names = @{ x86_64 = '仕分け64'; aarch64 = '仕分けARM' }
@@ -68,4 +71,7 @@ try {
 } finally {
     try { $dir.Delete($true) }
     finally { foreach ($r in $childRules) { Remove-NetFirewallRule -Name $r.Name } }
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

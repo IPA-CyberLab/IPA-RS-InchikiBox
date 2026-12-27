@@ -3,6 +3,9 @@
 # the exact same firewall rules.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $key = 'HKCU:\Software\InchikiBox-Setup-56EF4'
 if (Test-Path -LiteralPath $key) { throw 'Setup fixture already exists' }
 $hashes = Get-Content "$PSScriptRoot/SHA256SUMS"
@@ -51,4 +54,7 @@ try {
         [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('Software\InchikiBox-Setup-56EF4', $false)
     }
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

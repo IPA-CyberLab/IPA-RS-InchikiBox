@@ -22,7 +22,12 @@ static inline int same_block(const u8 *a, const u8 *b) {
     __builtin_memcpy(y, b, 16);
     return ((x[0] ^ y[0]) | (x[1] ^ y[1])) == 0;
 }
-static inline unsigned append_row(u8 *to, unsigned y, unsigned blocks, u8 *shown, const u8 *drawn) {
+typedef struct {
+    u16 y;
+    u8 lo, hi;
+} RowSpan;
+static inline unsigned update_row(RowSpan *span, unsigned y, unsigned blocks, u8 *shown,
+                                  const u8 *drawn) {
     unsigned lo = 0, hi = blocks;
     while (lo < hi && same_block(drawn + lo * 16, shown + lo * 16))
         lo++;
@@ -30,13 +35,24 @@ static inline unsigned append_row(u8 *to, unsigned y, unsigned blocks, u8 *shown
         return 0;
     while (hi > lo + 1 && same_block(drawn + (hi - 1) * 16, shown + (hi - 1) * 16))
         hi--;
-    encode(to, 2, y);
-    to[2] = lo;
-    to[3] = hi;
+    *span = (RowSpan){y, lo, hi};
     unsigned length = (hi - lo) * 16;
-    memcpy(to + 4, drawn + lo * 16, length);
     memcpy(shown + lo * 16, drawn + lo * 16, length);
     return length + 4;
+}
+static inline unsigned serialize_row(u8 *to, RowSpan span, const u8 *shown) {
+    encode(to, 2, span.y);
+    to[2] = span.lo;
+    to[3] = span.hi;
+    unsigned length = (span.hi - span.lo) * 16;
+    memcpy(to + 4, shown + span.lo * 16, length);
+    return length + 4;
+}
+static inline unsigned append_row(u8 *to, unsigned y, unsigned blocks, u8 *shown, const u8 *drawn) {
+    RowSpan span;
+    if (!update_row(&span, y, blocks, shown, drawn))
+        return 0;
+    return serialize_row(to, span, shown);
 }
 static inline unsigned finish_rows(u8 *wire, unsigned n, u32 serial, unsigned pane) {
     encode(wire, 4, RowMagic);

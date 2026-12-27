@@ -1,0 +1,17 @@
+LIBRARY GDI32.dll
+EXPORTS
+CreateCompatibleDC
+CreateDIBSection
+SelectObject
+DeleteDC
+DeleteObject
+GdiFlush
+SetBkMode
+SetTextColor
+SetBkColor
+GetTextExtentPoint32W
+GetTextExtentPoint32A
+TextOutA
+TextOutW
+GetTextMetricsW
+GetTextMetricsA

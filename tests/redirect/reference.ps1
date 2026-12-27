@@ -3,6 +3,9 @@
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest,
       [ValidateSet('redirect','filechild')][string]$Suite='redirect')
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
@@ -60,4 +63,7 @@ try {
 } finally {
     foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

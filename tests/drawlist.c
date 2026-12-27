@@ -98,6 +98,54 @@ static void exercise(unsigned owner) {
             CHECK(!decode(pixel_at(frames->visible, owner * Width + x, y), 3));
         }
 }
+// The letter occupies columns 0 and 1. The text clip removes
+// column 0. A second clip excludes the right half of the text and
+// part of the background. Neither clip changes the sibling surface.
+static void bounded(unsigned owner) {
+    memset(frames, 0, sizeof *frames);
+    PaintArea *a = &frames->views[owner][0];
+    a->painting = 1;
+    a->w = Width;
+    a->h = Height;
+    change_region(&a->clip, 0, 0, 9, 2, 1);
+    a->bounds = describe_region(&a->clip);
+    item = (Message){.op = BoundedText,
+                     .a = 1,
+                     .c = 0xabcdef,
+                     .value = (2ul << 32) | 0x314253,
+                     .n = 4 + TextClipBytes,
+                     .data = {'A', 0, 'A', 0, 1, 0, 0, 0, 12, 0, 3, 0}};
+    list = (Message){0};
+    CHECK(append_draw(&list, &item));
+    unsigned length = list.n;
+    for (unsigned n = 0; n < length; n++) {
+        list.n = n;
+        CHECK(!draw_cost(&list));
+    }
+    list.n = length;
+    u8 *tail = list.data + DrawHeader + 4;
+    for (unsigned i = 0; i < 4; i++) {
+        unsigned value = little16(tail + 2 * i);
+        encode(tail + 2 * i, 2, i < 2 ? 0xffff : 0);
+        CHECK(!draw_cost(&list));
+        encode(tail + 2 * i, 2, value);
+    }
+    for (unsigned n = 0; n <= TextClipBytes; n++) {
+        list.n = DrawHeader + n;
+        encode(list.data + 2, 2, n);
+        CHECK(!draw_cost(&list));
+    }
+    list.n = length;
+    encode(list.data + 2, 2, item.n);
+    CHECK(draw_cost(&list) == item.n + 1);
+    replay(owner, &list);
+    for (unsigned y = 0; y < 16; y++)
+        for (unsigned x = 0; x < 18; x++) {
+            u32 want = x == 2 && !y ? 0xabcdef : x >= 2 && x < 9 && y < 2 ? 0x314253 : 0;
+            CHECK(decode(pixel_at(frames->painted, owner * Width + x, y), 3) == want);
+            CHECK(!decode(pixel_at(frames->painted, (owner ^ 1) * Width + x, y), 3));
+        }
+}
 static void raster(unsigned owner) {
     memset(frames, 0, sizeof *frames);
     Message blt = {.op = BlitWrite,
@@ -237,6 +285,8 @@ void boot(void) {
     for (wide_screen = 0; wide_screen <= 1; wide_screen++) {
         exercise(0);
         exercise(1);
+        bounded(0);
+        bounded(1);
         raster(0);
         raster(1);
         subviews(0);

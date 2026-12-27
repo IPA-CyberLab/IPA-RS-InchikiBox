@@ -98,6 +98,7 @@ for suite in "$@"; do
         bxclickok|bxinspect|bxbase|bxok|bxcancel|bxenter|bxabort|bxretry|bxignore|bxyes|bxno|bxstop|bxsave|bxdecline|bxfail|bxattempt|bxcontinue|bxclose|bxcloseok|bxlocked|bxescape|bxtab|bxarrow|bxinfo|bxquestion|bxwarning|bxerror|bxansi|bxexansi|bxmemory) defs=bxbase ;;
         awjp) defs=awjp ;;
         awbase|awbasecut|awbaseone|awbasezero|awbaseset|awbasesend|awbaseread|awctrl|awctrlcut|awctrlone|awctrlzero|awctrlset|awctrlsend|awctrlread|awedit|aweditcut|aweditone|aweditzero|aweditset|aweditsend|aweditread|aweditclass|aweditreal|awbtn|awbtncut|awbtnone|awbtnzero|awbtnset|awbtnsend|awbtnread|awbtnclass|awbtnreal|awlabel|awlabelcut|awlabelone|awlabelzero|awlabelset|awlabelsend|awlabelread|awlabelclass|awlabelreal|awitem|awitemset|awitemnone|awitemabsent|awmessage|awmessageset|awmessagenone|awmessageabsent|awclassone|awclasszero|awempty|awnull) defs=awbase ;;
+        txjp|txbase|txline|txsingle|txnarrow|txexplicit|txcr|txlf|txcrlf|txtail|txempty|txzero|txnone|txblank|txmulti|txprefix|txdouble|txend|txhide|txunder|txliteral|txwrap|txwords|txkeep|txsinglewrap|txmargin|txcenter|txbottom|txtabs|txtabsize|txstop|txunclip|txedit|txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide) defs=txbase; dlls=(kernel32 user32 gdi32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

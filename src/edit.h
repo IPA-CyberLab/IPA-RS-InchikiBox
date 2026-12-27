@@ -127,7 +127,7 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
 }
 static int edit_from_guest(GuestWindow *c, u64 ptr, int set, int undo) {
     unsigned n = edit_load(ptr);
-    if (ptr) {
+    if (n) {
         // Nested parent calls reload the thread's error value from the
         // guest TEB. Make this transition visible before EN_UPDATE.
         ui_thread_error(0);

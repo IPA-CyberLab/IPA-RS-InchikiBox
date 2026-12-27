@@ -1,6 +1,7 @@
 // All currently registered window procedures are Unicode. ANSI callers
 // see Windows-31J bytes, including the output count and buffer bound.
 enum { WindowTextLimit = 4096 };
+enum { ReadCaptionText, ReadClassText, MeasureCaptionText };
 static unsigned encode_window_label(const u8 *text, unsigned units, u8 *dest, unsigned size) {
     if (!size)
         return 0;
@@ -23,26 +24,32 @@ static unsigned encode_window_label(const u8 *text, unsigned units, u8 *dest, un
     dest[out] = 0;
     return out;
 }
-static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int name) {
+static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int op) {
     // WM_GETTEXT can run arbitrary guest callbacks. Pass only a bounded
     // scratch address on the calling guest thread's stack.
     if (capacity > WindowTextLimit)
         return error(122);
     if (capacity <= 0)
-        return name ? error(122) : 0;
-    if (!out)
+        return 0;
+    if (!out && op != MeasureCaptionText)
         return error(87);
+    if (op == ReadClassText && capacity == 1 && local_window(hwnd)) {
+        save(out, 1, 0);
+        return 0;
+    }
     u64 *sp = reg + (arm ? 31 : 4), top = *sp, bytes = 2u * capacity;
     if (top < STACK_AT(running) + bytes + 1024 || top > STACK_AT(running) + StackSize)
         return error(1001);
     u64 buffer = *sp = (top - bytes) & ~15ul;
     u8 *wide = access_at(buffer, bytes, W | R);
     memset(wide, 0, bytes);
-    u64 copied = query_label(name ? ApiGetClassNameW : ApiGetWindowTextW,
+    u64 copied = query_label(op == ReadClassText ? ApiGetClassNameW : ApiGetWindowTextW,
                              (u64[]){hwnd, buffer, (u32)capacity});
     u64 result = 0;
     if (copied >= (u32)capacity)
         error(13);
+    else if (op == MeasureCaptionText)
+        result = ansi_bytes(wide, 2 * copied, 0);
     else {
         u8 converted[WindowTextLimit];
         result = encode_window_label(wide, copied, converted, capacity);
@@ -70,14 +77,16 @@ static u64 set_ansi_window(GuestWindow *w, u64 input) {
     *sp = top;
     return result;
 }
-// Unicode WNDPROCs report UTF-16 units. A Windows-31J caller may need
-// two bytes per unit. Do not request the text just to count it, since
-// the application can observe or override WM_GETTEXT separately.
+// The Unicode subclass observes WM_GETTEXTLENGTH followed by WM_GETTEXT
+// with room for the reported number of UTF-16 units and a terminator.
+// Count bytes after the second callback, since its text may have changed.
 static u64 ansi_text_capacity(u64 hwnd) {
     u64 units = query_label(ApiGetWindowTextLengthW, (u64[]){hwnd});
-    if (units > 0x3ffffffful)
-        return error(534);
-    return units * 2;
+    if (!units)
+        return 0;
+    if (units >= WindowTextLimit)
+        return error(122);
+    return read_ansi_window(hwnd, 0, units + 1, MeasureCaptionText);
 }
 static u64 window_ansi(unsigned id, const u64 *a) {
     u64 hwnd = a[0];
@@ -96,11 +105,11 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         a++;
     }
     if (id == ApiGetClassNameA || id == ApiRealGetWindowClassA)
-        return read_ansi_window(hwnd, a[1], a[2], 1);
+        return read_ansi_window(hwnd, a[1], a[2], ReadClassText);
     if (id == ApiGetWindowTextLengthA)
         return ansi_text_capacity(hwnd);
     if (id == ApiGetWindowTextA || id == ApiGetDlgItemTextA)
-        return read_ansi_window(hwnd, a[1], a[2], 0);
+        return read_ansi_window(hwnd, a[1], a[2], ReadCaptionText);
     if (id == ApiSetWindowTextA || id == ApiSetDlgItemTextA)
         return set_ansi_window(w, a[1]);
     // SendMessageA and SendDlgItemMessageA. Leave unknown system
@@ -109,7 +118,7 @@ static u64 window_ansi(unsigned id, const u64 *a) {
         return error(50);
     u32 m = a[1];
     if (m == WmGetText)
-        return read_ansi_window(hwnd, a[3], a[2], 0);
+        return read_ansi_window(hwnd, a[3], a[2], ReadCaptionText);
     if (m == WmSetText)
         return set_ansi_window(w, a[3]);
     if (m == WmTextLength)

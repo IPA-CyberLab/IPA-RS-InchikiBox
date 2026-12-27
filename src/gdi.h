@@ -1,5 +1,7 @@
 #include "gdiobjects.h"
+#include "gditext.h"
 #include "dibdraw.h"
+#include "drawtext.h"
 #include "scale.h"
 #include "gradient.h"
 static u64 graphics_api(unsigned id, const u64 *a) {
@@ -74,9 +76,21 @@ static u64 graphics_api(unsigned id, const u64 *a) {
         if ((u32)a[1] == ObjBitmap && !dc->screen)
             return dc_bitmap(dc);
         return error(50);
+    case ApiTextOutA:
     case ApiTextOutW:
+    case ApiGetTextExtentPoint32A:
     case ApiGetTextExtentPoint32W:
-        return dc_text(dc, a, id == ApiTextOutW);
+        return dc_text(dc, a, id == ApiTextOutW || id == ApiTextOutA,
+                       id == ApiTextOutW || id == ApiGetTextExtentPoint32W);
+    case ApiGetTextMetricsA:
+    case ApiGetTextMetricsW:
+        return bitmap_metrics(a[1], id == ApiGetTextMetricsW);
+    case ApiDrawTextA:
+    case ApiDrawTextW:
+    case ApiDrawTextExA:
+    case ApiDrawTextExW:
+        return formatted_text(dc, a, id == ApiDrawTextW || id == ApiDrawTextExW,
+                              id == ApiDrawTextExW || id == ApiDrawTextExA);
     case ApiSetBkMode:
     case ApiGetBkMode: {
         unsigned old = dc->mode;

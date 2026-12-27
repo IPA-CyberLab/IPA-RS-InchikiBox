@@ -2,6 +2,9 @@
 # Only the package runs here. Both installed files are data for comparison.
 param([string]$Guest, [string]$Executable)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-package-')
 function Invoke-PackageProbe([int]$Expected, [string]$Option = '') {
     $p = [Diagnostics.Process]::new()
@@ -51,4 +54,7 @@ try {
     Write-Host "$Guest package rollback, two PE hashes, tamper refusal and removal passed"
 } finally {
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

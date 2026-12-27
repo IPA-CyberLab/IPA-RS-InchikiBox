@@ -1,6 +1,10 @@
 // IBF1 is a non-executable bitmap resource. The desktop broker validates
 // the whole fixed-width index before consuming any request.
 enum { FontRecord = 38, TextUnits = 256 };
+// Private RenderList record, outside the top-level request namespace.
+// Its 4 unsigned offsets are relative to the text origin and can
+// further restrict the active paint clip, never replace it.
+enum { BoundedText = 0x1001, TextClipBytes = 8 };
 static const u8 *font_data;
 static u64 font_length;
 static u32 little16(const u8 *p) {
@@ -8,6 +12,11 @@ static u32 little16(const u8 *p) {
 }
 static u32 little32(const u8 *p) {
     return little16(p) | (little16(p + 2) << 16);
+}
+static int valid_text_clip(const u8 *p) {
+    unsigned left = little16(p), top = little16(p + 2);
+    unsigned right = little16(p + 4), bottom = little16(p + 6);
+    return left < right && right <= TextUnits * 16 && top < bottom && bottom <= 16;
 }
 static void validate_font(void) {
     if (!font_data)
@@ -81,6 +90,19 @@ typedef void (*PlacePixel)(void *arg, unsigned x, unsigned y, u32 color);
 static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixel put, void *arg) {
     const u8 *sequence[TextUnits];
     unsigned width;
+    unsigned left = 0, top = 0, right = TextUnits * 16, bottom = 16;
+    if (msg->op == BoundedText) {
+        if (msg->n <= TextClipBytes || msg->n > TextClipBytes + TextUnits * 2)
+            fail("bounded text size", msg->n);
+        msg->n -= TextClipBytes;
+        const u8 *p = msg->data + msg->n;
+        if (!valid_text_clip(p))
+            fail("bad text clip", msg->n);
+        left = little16(p);
+        top = little16(p + 2);
+        right = little16(p + 4);
+        bottom = little16(p + 6);
+    }
     unsigned count = layout_string(msg, sequence, &width);
     if (msg->op == MeasureText) {
         msg->value = width | (16ul << 32);
@@ -90,14 +112,17 @@ static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixe
     unsigned mode = msg->value >> 32;
     if (mode != 1 && mode != 2)
         fail("invalid GDI background mode", mode);
-    for (unsigned i = 0; i < count; i++) {
+    unsigned offset = 0;
+    for (unsigned i = 0; i < count && offset < right; i++) {
         const u8 *g = sequence[i];
         unsigned advance = little16(g + 4);
-        for (unsigned row = 0; row < 16; row++) {
+        unsigned begin = left > offset ? left - offset : 0;
+        unsigned end = right - offset < advance ? right - offset : advance;
+        for (unsigned row = top; row < bottom; row++) {
             if (y + row < 0 || y + row >= h)
                 continue;
             unsigned bits = little16(g + 6 + row * 2);
-            for (unsigned col = 0; col < advance; col++) {
+            for (unsigned col = begin; col < end; col++) {
                 if (x + col < 0 || x + col >= w)
                     continue;
                 int ink = (bits >> col) & 1;
@@ -107,6 +132,7 @@ static inline void raster_string(Message *msg, unsigned w, unsigned h, PlacePixe
                 put(arg, x + col, y + row, rgb);
             }
         }
+        offset += advance;
         x += advance;
     }
     msg->value = 1;

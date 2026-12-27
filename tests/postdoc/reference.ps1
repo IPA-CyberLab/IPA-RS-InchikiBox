@@ -1,6 +1,9 @@
 # Called only from reference.ps1 after the OS, architecture and firewall checks.
 param([Parameter(Mandatory)][ValidateSet('x86_64','aarch64')][string]$Guest)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $rules = @()
 $paths = @{}
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-notes-')
@@ -58,4 +61,7 @@ try {
 } finally {
     foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

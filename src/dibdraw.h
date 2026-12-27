@@ -39,31 +39,36 @@ static int dc_visible(ContextDC *dc, u32 x, u32 y) {
 static void surface_ink(void *arg, unsigned x, unsigned y, u32 rgb) {
     put_raw(arg, x, y, reverse_rgb(rgb));
 }
-static u64 dc_text(ContextDC *dc, const u64 *a, int output) {
-    u32 n = a[output ? 4 : 2];
-    if (n > TextUnits)
+static u64 dc_text_run(ContextDC *dc, Message *m) {
+    if (dc->screen)
+        return record_draw(dc, m);
+    Surface *b = dc->bitmap;
+    if (!b)
+        return error(50);
+    raster_string(m, b->width, b->height, surface_ink, b);
+    return m->value;
+}
+static u64 dc_text(ContextDC *dc, const u64 *a, int output, int wide) {
+    int length = a[output ? 4 : 2];
+    if (length < 0 || (!output && !a[3]))
         return error(87);
     Message m = {.op = output ? PaintText : MeasureText,
                  .a = a[1],
                  .b = a[2],
                  .c = dc->foreground,
                  .value = dc->background | ((u64)dc->mode << 32),
-                 .n = 2 * n};
-    if (m.n)
-        memcpy(m.data, access_at(a[output ? 3 : 1], m.n, R), m.n);
-    if (output && !dc->screen) {
-        Surface *b = dc->bitmap;
-        if (!b)
-            return error(50);
-        raster_string(&m, b->width, b->height, surface_ink, b);
-        return m.value;
-    }
-    // IBF1 was validated before the broker handshake.
+                 .n = 0};
+    unsigned n;
+    if (!text_units(a[output ? 3 : 1], length, wide, m.data, &n, 0))
+        return 0;
+    m.n = 2 * n;
+    if (!font_data)
+        return error(50);
+    if (output)
+        return dc_text_run(dc, &m);
     unsigned advance;
     layout_string(&m, 0, &advance);
-    if (output)
-        return record_draw(dc, &m);
-    save(a[3], 8, advance | (16ul << 32));
+    save(a[3], 8, advance | (n ? (16ul << 32) : 0));
     return 1;
 }
 static int brush_area(ContextDC *dc, long x, long y, long w, long h, const ColorBrush *brush) {

@@ -16,7 +16,48 @@ static _Noreturn void fail(const char *reason, u64 detail) {
 static Framebuffer desktop_frames;
 static u8 reference[LargeFrame], replayed[LargeFrame], full[LargeFrame];
 static u8 packet_bytes[ScreenLimit];
-static unsigned sequence;
+static unsigned sequence, received, calls, fail_call;
+static int collect_rows(u8 *data, unsigned count) {
+    CHECK(count && count <= WorkspaceChunk && count <= ScreenLimit - received);
+    if (++calls == fail_call)
+        return 0;
+    memcpy(packet_bytes + received, data, count);
+    received += count;
+    return 1;
+}
+static void chunks(void) {
+    // A full-screen change must cross several chunk boundaries. Validate
+    // byte-for-byte identity with the original contiguous wire format.
+    unsigned n = RowHeader;
+    changed_count = MaxHeight;
+    for (unsigned y = 0; y < MaxHeight; y++) {
+        changed_rows[y] = (RowSpan){y, 0, 2 * RowBlocks};
+        u8 *line = pixel_at(workspace_pixels, 0, y);
+        for (unsigned i = 0; i < RowWidth * 2; i++)
+            line[i] = (u8)(y + i * 17);
+        n += 4 + RowWidth * 2;
+    }
+    CHECK(n == ScreenLimit);
+    fail_call = 3;
+    CHECK(!stream_workspace(n, 15, collect_rows) && calls == 3);
+    received = calls = fail_call = 0;
+    CHECK(stream_workspace(n, 15, collect_rows) && calls > 3 && received == n);
+    CHECK(row_length(packet_bytes, 15, 1) == n);
+    for (unsigned y = 0; y < MaxHeight; y++) {
+        const u8 *entry = packet_bytes + RowHeader + y * (4 + RowWidth * 2);
+        CHECK(decode(entry, 2) == y && entry[2] == 0 && entry[3] == 2 * RowBlocks);
+        for (unsigned i = 0; i < RowWidth * 2; i++)
+            CHECK(entry[4 + i] == (u8)(y + i * 17));
+    }
+    CHECK(apply_rows(replayed, packet_bytes, n, 15, 1));
+    for (unsigned i = 0; i < RgbLength; i++)
+        CHECK(replayed[i] == workspace_pixels[i]);
+    received = calls = changed_count = 0;
+    CHECK(stream_workspace(RowHeader, 16, collect_rows) && calls == 1 && received == RowHeader);
+    CHECK(apply_rows(replayed, packet_bytes, received, 16, 1));
+    memset(replayed, 0, sizeof replayed);
+    memset(workspace_pixels, 0, RgbLength);
+}
 static int same_rgb(const u8 *a, const u8 *b) {
     for (unsigned i = 0; i < RgbLength; i += 16)
         if (!same_block(a + i, b + i))
@@ -37,7 +78,8 @@ static unsigned compare(unsigned owner) {
                 CHECK(same_block(surface_at(frames->visible, i, 0, y) + byte,
                                  pixel_at(reference, i * Width, y) + byte));
     if (row_stream) {
-        finish_rows(row_packet, n, ++sequence, ScreenRows);
+        received = calls = 0;
+        CHECK(stream_workspace(n, ++sequence, collect_rows) && received == n);
         CHECK(apply_rows(replayed, row_packet, n, sequence, 1));
         CHECK(same_rgb(replayed, workspace_pixels));
     }
@@ -148,8 +190,7 @@ static void benchmark(int rows) {
             n = compose();
         }
         CHECK(n <= ScreenLimit);
-        finish_rows(row_packet, n, ++sequence, ScreenRows);
-        CHECK(exact(Write, 1, row_packet, n));
+        CHECK(stream_workspace(n, ++sequence, write_screen_rows));
     }
 }
 void boot(long *args) {
@@ -166,6 +207,7 @@ void boot(long *args) {
     }
     if (args[0] != 1)
         quit(2);
+    chunks();
     exercise();
     row_stream = 1;
     exercise();

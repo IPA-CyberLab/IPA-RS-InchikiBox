@@ -1,7 +1,7 @@
 // Private serialization of an ordered list of immutable drawing commands.
 // No handles, addresses, pointers into guest memory or per-packet owner.
 enum { DrawHeader = 24, DrawCount = 96 };
-_Static_assert(DrawHeader + TextUnits * 2 <= FileBytes, "one string fits");
+_Static_assert(DrawHeader + TextUnits * 2 + TextClipBytes <= FileBytes, "one string fits");
 static int append_draw(Message *list, const Message *m) {
     if (list->n > FileBytes - DrawHeader || list->a >= DrawCount ||
         m->n > FileBytes - DrawHeader - list->n)
@@ -36,9 +36,11 @@ static unsigned draw_cost(const Message *list) {
         if (op == Rectangle) {
             if (n || p[19])
                 return 0;
-        } else if (op == PaintText) {
+        } else if (op == PaintText || op == BoundedText) {
             u32 mode = little32(p + 20);
-            if (n > 2 * TextUnits || n % 2 || p[15] || p[19] || (mode != 1 && mode != 2))
+            unsigned tail = op == BoundedText ? TextClipBytes : 0;
+            if ((tail && n <= tail) || n > 2 * TextUnits + tail || n % 2 || p[15] || p[19] ||
+                (mode != 1 && mode != 2) || (tail && !valid_text_clip(p + DrawHeader + n - tail)))
                 return 0;
         } else
             return 0;

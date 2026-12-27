@@ -1,6 +1,9 @@
 # The caller pins this native PE and blocks both network directions.
 param([string]$Guest, [string]$Program, [string]$Digest, [string[]]$Block)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-stamp-')
 try {
     $file = Join-Path $dir.FullName '絵見本.bmp'
@@ -54,4 +57,7 @@ try {
     }
 } finally {
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

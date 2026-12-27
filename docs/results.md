@@ -1363,4 +1363,12 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 - [89d9990 の補助 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52145237398) でキーボードによる移動等 77 組、未表示メニューの境界 8 組、ダイアログ初期化等 36 組の両版、計 242 件の SHA-256 と観測記録を確認。両 OS の記録と修正後の手元の両インタープリターが各 96 語で一致した。`tests/native-entrypoints` と `tests/record-reference.ps1` に固定した。
 - [2760673 の再現](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52149409843) では両 Windows とも単独の OK ボタンの子 ID が 2、既定 ID が 1。ボタンを本文より先に生成し、子 ID と終了結果を区別した。`bxbase` は ID 1 の子を要求して自ら終了する元の PE を保存。出力 0 バイト、終了 50 を検査する。このため当時の CI は失敗。子を列挙する試験と他の 27 組は計 56 件のハッシュを確認し、実測値を固定。ID 2 の子を押す試験も追加した。
-- [awjp](../tests/awjp/client.c) は「日本A」を EDIT に設定する。UTF-16 の長さ 3 をそのまま返す初版では領域が足りなかった。x86-64 Linux で修正後の両 PE は長さの見積もり 6、実際の文字列 5 バイト。容量 1〜8 を順に試し、[独立した検査器](../tests/check-ansi) が各バイト、NUL と番兵を照合した。日本語 Windows の実測値は未取得。
+- [awjp](../tests/awjp/client.c) は「日本A」を EDIT に設定する。UTF-16 の長さ 3 をそのまま返す初版では領域が足りなかった。x86-64 Linux で初回の修正後は長さの見積もり 6、実際の文字列 5 バイト。さらに通知を補正し、両 PE とも実際の長さ 5 を返した。容量 1〜8 を順に試し、[独立した検査器](../tests/check-ansi) が各バイト、NUL と番兵を照合した。日本語 Windows の実測値は未取得。
+
+### 属性エラー、文字の計測と行差分
+
+- [8debbc7](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52146425214) の GitHub 4 ジョブは成功。タイマー 17 組の両版について SHA-256 と各 96 語を確認し、Linux の両インタープリターと一致した値を回帰試験に追加。手元ではインストール済み作業一覧の逆順起動でメモリ確保に失敗したため、このコミットの一括成功には数えない。
+- [4a7af23](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52151071026) の Linux 2 ジョブは成功。補助 Windows 両方で OK ボタン操作と ANSI 53 組、計 108 件のハッシュと記録を確認した。長さを調べる通知順、短いクラス名のエラー、空の EDIT の最終エラーを修正後、両 PE と一致した。
+- 同じ Windows ジョブで `ntpath` の 9 語に差。作業ディレクトリ移動後、存在しない対象等 3 件で [NtQueryAttributesFile](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntqueryattributesfile) が失敗すると、対象領域がゼロになった。[従来の記録](../tests/ntpath/observed.txt) と [今回の記録](../tests/ntpath/cleared.txt) の全 96 語を分けて保持する。原因は未確定。ランタイムは元の番兵を保つ。両 API の全出力バイトと直後 4 バイトを測る [最小試験](../tests/ntattr/client.c) を追加した。
+- 文字配置 40 組のうち画素比較の 8 組が試作時に 100 万命令を超えた。非圧縮 32 ビット DIB を DWORD 単位で直接比較する試験に更新し、上限は変更せず両 ISA とも完走。`tests/check-draw` で文字矩形外の全画素を含む結果を検査。日本語の `txjp` は「日本A」の幅 40、高さ 16、処理量 5 バイトと 3 UTF-16 単位。両 PE で A/W の画素が一致。日本語 Windows は未検証。
+- `tests/kanban-ui installed` の逆順は単独でも再現した。差分送信を変更後、手元で順方向と逆方向の 4 プロセス、編集、切断・復帰、保存と 2 回の再起動が成功。`tests/compose.c` は送信中の失敗、空フレーム、全 384 行の各バイト、再構成を照合する。

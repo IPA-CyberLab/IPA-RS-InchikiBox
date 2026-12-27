@@ -105,8 +105,12 @@ static _Noreturn void fail(const char *s, u64 x);
 // touched pages need backing. No mapped file can change underneath the loader.
 static u8 *reserve(u64 n) {
     long p = sys(Map, 0, n, 3, 0x22, -1);
-    if (p <= 0)
+    if (p <= 0) {
+        say("inchiki: requested private bytes ");
+        hex(n);
+        say("\n");
         fail("anonymous mapping", -p);
+    }
     return (u8 *)p;
 }
 static u64 utc_filetime(void) {
@@ -570,8 +574,8 @@ static _Noreturn void broker(void) {
         transients = (TransientSurface *)reserve(clients * sizeof *transients);
     if (workspace)
         workspace_setup();
-    if (row_stream)
-        row_packet = reserve(workspace ? ScreenLimit : RowLimit);
+    if (row_stream && !workspace)
+        row_packet = reserve(RowLimit);
     if (volume_capacity > BaseVolume)
         volume = reserve(volume_capacity);
     initial_volume();

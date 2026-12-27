@@ -149,7 +149,13 @@ static void overlay(u8 *line, int row, unsigned owner) {
         memcpy(line + 3 * left, surface_at(frames->visible, owner, left - client.x, row - client.y),
                3 * (right - left));
 }
+// The compositor already owns the exact pixels sent in the next frame.
+// Keep only their ranges until synchronous output. Never sample a worker's
+// unfinished surface here, even when another window overlaps the changed row.
+static RowSpan changed_rows[MaxHeight];
+static unsigned changed_count;
 static unsigned compose_rows(const u8 *dirty) {
+    changed_count = 0;
     // One scanline of scratch, regardless of the number of changed pixels.
     // In row mode workspace_pixels also serves as the last transmitted image.
     u8 line[RowWidth * 2];
@@ -165,8 +171,11 @@ static unsigned compose_rows(const u8 *dirty) {
             overlay(p, y, order[j]);
         draw_drop(p, y);
         menu_overlay(p, y);
-        if (row_stream)
-            size += append_row(row_packet + size, y, 2 * RowBlocks, shown, p);
+        if (row_stream) {
+            unsigned bytes = update_row(changed_rows + changed_count, y, 2 * RowBlocks, shown, p);
+            size += bytes;
+            changed_count += bytes != 0;
+        }
     }
     return size;
 }
@@ -200,10 +209,36 @@ static unsigned publish_workspace(unsigned owner) {
     presented[owner] = 1;
     return initial ? compose() : compose_rows(dirty);
 }
+// The single writer emits one length-prefixed packet. The reader still
+// validates all rows before applying any part of it. A short write stops
+// the session. Eight rows of scratch suffice even on a full refresh.
+enum { WorkspaceChunk = RowHeader + 8 * (4 + RowWidth * 2) };
+typedef int (*RowSink)(u8 *, unsigned);
+static int stream_workspace(unsigned size, u32 serial, RowSink emit) {
+    if (size < RowHeader || size > ScreenLimit)
+        return 0;
+    u8 wire[WorkspaceChunk];
+    finish_rows(wire, size, serial, ScreenRows);
+    unsigned pending = RowHeader, total = 0;
+    for (unsigned i = 0; i < changed_count; i++) {
+        RowSpan span = changed_rows[i];
+        unsigned length = 4 + 16u * (span.hi - span.lo);
+        if (pending + length > sizeof wire) {
+            if (!emit(wire, pending))
+                return 0;
+            total += pending;
+            pending = 0;
+        }
+        pending += serialize_row(wire + pending, span, pixel_at(workspace_pixels, 0, span.y));
+    }
+    return total + pending == size && emit(wire, pending);
+}
+static int write_screen_rows(u8 *bytes, unsigned length) {
+    return exact(Write, 1, bytes, length);
+}
 static void output_workspace(unsigned size) {
     if (row_stream) {
-        finish_rows(row_packet, size, ++frame_serial, ScreenRows);
-        if (!exact(Write, 1, row_packet, size))
+        if (!stream_workspace(size, ++frame_serial, write_screen_rows))
             fail("workspace update", frame_serial);
         return;
     }

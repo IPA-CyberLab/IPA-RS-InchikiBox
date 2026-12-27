@@ -2,6 +2,9 @@
 # copied payload is checked as data and is never executed by this script.
 param([string]$Guest, [string]$Program, [string]$Digest, [string[]]$Block)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/../workspace.ps1"
+$inchikiPriorTemp = Enter-InchikiWorkspace
+try {
 $dir = [IO.Directory]::CreateTempSubdirectory('inchiki-deskpack-')
 function Invoke-Deskpack {
     param([int]$Expected, [string]$Mode = '')
@@ -49,4 +52,7 @@ try {
     Write-Host "$Guest deskpack $Digest ten payload files, duplicate, verification and removal passed"
 } finally {
     $dir.Delete($true)
+}
+} finally {
+    Exit-InchikiWorkspace $inchikiPriorTemp
 }

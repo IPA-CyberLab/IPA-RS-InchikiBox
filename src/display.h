@@ -239,7 +239,7 @@ static void draw(unsigned owner, Message *msg) {
         msg->value = 1;
         return;
     }
-    if (msg->op == PaintText || msg->op == MeasureText) {
+    if (msg->op == PaintText || msg->op == MeasureText || msg->op == BoundedText) {
         draw_string(owner, area, msg);
         return;
     }
