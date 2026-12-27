@@ -5,6 +5,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/delay && sha256sum -c --quiet SHA256SUMS)
+(cd tests/endnotify && sha256sum -c --quiet SHA256SUMS)
 dir=$(mktemp -d)
 trap 'find "$dir" -depth -delete' EXIT
 reject() {
@@ -24,6 +25,12 @@ change() {
     reject "$3" "$dir/bad.exe" "$dll"
 }
 for arch in x86_64 aarch64; do
+    # A statically loaded DLL tries to replace the pending exit status.
+    rc=0
+    timeout 6 build/inchiki tests/endnotify/"$arch"/{client.exe,IBEnd.dll} \
+        >"$dir/out" 2>"$dir/error" || rc=$?
+    [[ $rc == 71 && ! -s $dir/error ]]
+    printf 'amd' | cmp - "$dir/out"
     exe=tests/delay/$arch/replay.exe
     dll=tests/delay/$arch/IBNotes.dll
     other=x86_64
@@ -48,7 +55,7 @@ for arch in x86_64 aarch64; do
         [[ $rc == 0 ]]
         printf 'shAnronnnhnD-hAnronnnhnDe' | cmp - "$dir/out"
     else
-        [[ $rc == 41 ]]
+        [[ $rc == 54 ]]
         printf 'shAn' | cmp - "$dir/out"
     fi
     # In both fixtures .rdata starts at file 0xc00 and .data at 0x1000.

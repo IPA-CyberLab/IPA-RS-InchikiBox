@@ -448,3 +448,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 保存ファイルと通信権限の検査
 
 2026-12-27。Linux v6.12 の公開ユーザー ABI で [x86-64 の stat](https://github.com/torvalds/linux/blob/v6.12/arch/x86/include/uapi/asm/stat.h)、[汎用 stat](https://github.com/torvalds/linux/blob/v6.12/include/uapi/asm-generic/stat.h)、[ARM64 のフラグ](https://github.com/torvalds/linux/blob/v6.12/arch/arm64/include/uapi/asm/fcntl.h)、[汎用フラグ](https://github.com/torvalds/linux/blob/v6.12/include/uapi/asm-generic/fcntl.h) を確認した。参照したのは ABI の数値とフィールド配置。実装と試験は自作 MIT。カーネルのコードやヘッダーを取り込まず、ホストのシステムコールを使う。新しい配布依存、ゲスト PE、同梱ツールはない。
+
+### プロセス終了通知の対照試験
+
+2026-12-27。自作 MIT の [endnotify](../tests/endnotify) と既存の自作ヘッダー、DEF を使用。[生成手順](../tools/end-probe) は監査済み Ubuntu LLVM 18.1.3 (1ubuntu1) の clang、llvm-dlltool、lld-link のみ。両 ISA の PE には CRT と外部オブジェクトを加えず、実行ファイルはテスト自身の IBEnd.dll と KERNEL32.dll、DLL は KERNEL32.dll のみをインポートする。自作 PE 4 個と SHA-256 はソース・試験用。提供イメージの同梱物、ホストのリンク対象、生成コードの条件は従来どおり。

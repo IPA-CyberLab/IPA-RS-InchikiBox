@@ -285,6 +285,10 @@ static void notify_threads(unsigned reason) {
     next_startup_call();
 }
 static void exit_process(u32 status) {
+    // A nested ExitProcess in DLL_PROCESS_DETACH cannot replace the
+    // exit status already chosen by the process. Do not restart the list.
+    if (in_callback && notification_reason == 0)
+        finish_process(exit_code);
     if (in_callback || !attached_count)
         finish_process(status);
     exit_code = status;

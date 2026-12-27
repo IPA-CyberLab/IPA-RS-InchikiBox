@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    dir=build/endnotify/$arch
+    mkdir -p "$dir"
+    [[ ! -e $dir/client.exe && ! -e $dir/IBEnd.dll ]]
+    for part in end client; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding \
+            -nostdinc -fno-stack-protector -c "tests/endnotify/$part.c" -o "$dir/$part.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/delay/kernel32.def -l "$dir/kernel32.lib"
+    lld-link /nodefaultlib /timestamp:0 /dll /entry:DllMain /def:tests/endnotify/end.def \
+        /out:"$dir/IBEnd.dll" "$dir"/{end.obj,kernel32.lib}
+    lld-link /nodefaultlib /timestamp:0 /entry:start /subsystem:console \
+        /out:"$dir/client.exe" "$dir"/{client.obj,IBEnd.lib,kernel32.lib}
+done
+(cd build/endnotify && sha256sum */client.exe */IBEnd.dll >SHA256SUMS)
+cmp tests/endnotify/SHA256SUMS build/endnotify/SHA256SUMS

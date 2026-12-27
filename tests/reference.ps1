@@ -23,7 +23,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
     throw 'Windows Firewall must be enabled'
 }
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'cpucaps','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -61,6 +61,13 @@ foreach ($opt in $testOrder) {
     if ($opt -eq 'launch') {
         $folder = 'tests/launch'
         $name = "$guest/family.exe"
+    }
+    if ($opt -eq 'endnotify') {
+        $folder = 'tests/endnotify'
+        $name = "$guest/client.exe"
+        $lib = "$guest/IBEnd.dll"
+        $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
     if ($opt -in 'delayreplay','delay') {
         $folder = 'tests/delay'
@@ -532,7 +539,7 @@ foreach ($opt in $testOrder) {
             }
             continue
         }
-        if ($opt -in 'dll','modules','chain','visits','dynamic','stock','delayreplay','delay') {
+        if ($opt -in 'dll','modules','chain','visits','dynamic','stock','endnotify','delayreplay','delay') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
@@ -547,12 +554,14 @@ foreach ($opt in $testOrder) {
                     if ($p.ExitCode -ne 98 -or $trace) { throw 'math.dll' }
                 } elseif ($opt -eq 'stock') {
                     if ($p.ExitCode -ne 0 -or $trace) { throw "stock DLL step $($p.ExitCode)" }
+                } elseif ($opt -eq 'endnotify') {
+                    if ($p.ExitCode -ne 71 -or $trace -cne 'amd') { throw 'nested process termination' }
                 } elseif ($opt -eq 'delayreplay') {
                     if ($p.ExitCode -ne 0 -or $trace -cne 'shAnrconnnhnD-hAnrconnnhnDe') { throw 'saved delay thunk' }
                 } elseif ($opt -eq 'delay') {
                     if ($guest -eq 'x86_64') {
                         if ($p.ExitCode -ne 0 -or $trace -cne 'shAnronnnhnD-hAnronnnhnDe') { throw 'delay load' }
-                    } elseif ($p.ExitCode -ne 41 -or $trace -cne 'shAn') { throw 'repeated ARM64 delay thunk' }
+                    } elseif ($p.ExitCode -ne 54 -or $trace -cne 'shAn') { throw 'repeated ARM64 delay thunk' }
                 } elseif ($opt -eq 'dynamic') {
                     if ($p.ExitCode -ne 0 -or $trace -cne 'cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh') { throw "dynamic DLL step $($p.ExitCode)" }
                 } elseif ($opt -eq 'chain') {

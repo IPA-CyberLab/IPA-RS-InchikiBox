@@ -1444,3 +1444,9 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 ### CPU プロファイルの補助比較
 
 [a10d59e8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52178441384) の両 Linux VM は上記 2 組の CPU 機能とクロック値をそれぞれ 2 回検査して合格。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52178441384/job/161349924859) で同じ x64 PE を実行した結果は、機能ビット `100005f310e2774c`、QPC は 10 MHz、終了値 0。照会したビット列には実装範囲による相違がある。比較機の全機能を実装済みとは扱わない。
+
+### 遅延呼出しとプロセス終了値の再検証
+
+[1f2afdc0 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52177433859) で、Windows 11 ARM64 25H2 26200.10251 の client.exe は `shAn`、終了 54 だった。修正前の 41 を要求した CI は失敗として残す。Windows Server 2025 x64 26100.34034 の client.exe は終了 0。両参照機の replay.exe は `shAnrconnnhnD-hAnrconnnhnDe`、終了 0。ログの EXE と DLL の SHA-256 を [保存値](../tests/delay/SHA256SUMS) と照合した。
+
+手元の Linux x86-64 で `tools/host && tests/delay-imports && tests/chains` を実行。終了中に値を上書きしない変更後は、元の 2 種類の PE が両 ISA で上記と一致した。別の [最小試験](../tests/endnotify) は両 ISA で通知 `amd`、修正前 83、修正後 71。実機の Linux ARM64、日本語版 26H2 の結果は未検証。

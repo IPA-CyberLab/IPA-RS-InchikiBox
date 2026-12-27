@@ -1401,3 +1401,9 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - 試験中にだけ比較用の記述子を残す。通常のランタイムは [close_range](https://man7.org/linux/man-pages/man2/close_range.2.html) を使い、子の生成後に仲介側で保存先を開く。試験が扱う共有メモリは自作ファイルの MAP_SHARED で、既にマップしたメモリの取り消し、実 Pod の名前空間、SysV 共有メモリの実体や CNI の通信遮断はこの試験の対象外。
 
 [保存先のオープン](../src/state.h) はファイルのデバイス番号と inode 番号を標準入力、出力、エラーのものと比較する。同じファイルなら読み込み前に終了する。標準エラーが対象なら診断の書き込みも避けて終了値 255 を返す。シェル自身が行うリダイレクト時の切り詰めは防げない。ラベル付きの保存先は [openat](https://man7.org/linux/man-pages/man2/open.2.html) で親を一段ずつ固定し、各段に O_PATH、O_DIRECTORY、O_NOFOLLOW を使う。親への移動、シンボリックリンクを拒否し、最後のファイルの所有者、モード、リンク数、排他、両世代の照合を維持する。旧形式は従来どおり最後の成分でシンボリックリンクを拒否する。マウントの管理、ボリュームの認可とラベル再利用の防止は引き続き管理側の責務となる。
+
+### 終了通知での再入
+
+2026-12-27、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess)、[DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain)、[GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) を確認した。プロセス終了時の DLL 通知と終了値の観測を区別する。通知中にさらに終了が要求された場合の優先順位は仕様だけでは断定できない。
+
+[自作 DLL と最小の呼び出し側](../tests/endnotify) では、最初の要求で値 71 を保存し、終了中に DLL が 83 を要求しても最初の値を返す。通知列の先頭には戻らない。既存の遅延ロード試験で観測した挙動を [終了処理](../src/thread.h) に反映した。通常の FreeLibrary、ロード失敗、スレッド終了、異常終了の経路は区別する。これはローダーロック中の再入をアプリに推奨するものではない。複数 DLL での残りの通知、他スレッドが保有するロック、日本語版 26H2 での結果は未検証。
