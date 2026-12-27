@@ -265,16 +265,16 @@
       canvas.focus();
     });
   }
-  function switchWindow(direction) {
+  function requestWindowAction(action) {
     if (!session?.floating || pointer || composing) return;
     // Return to the whole desktop so the selected window cannot be
     // obscured by a half-screen zoom on the viewer.
     zoom('both');
-    send([224, direction, 0, 0]);
+    send([224, action, 0, 0]);
     canvas.focus({ preventScroll: true });
   }
   for (const button of document.querySelectorAll('[data-step]')) {
-    button.addEventListener('click', () => switchWindow(Number(button.dataset.step)));
+    button.addEventListener('click', () => requestWindowAction(Number(button.dataset.step)));
   }
   for (const button of document.querySelectorAll('[data-key]')) {
     button.addEventListener('click', () => { send([slot, Number(button.dataset.key)]); canvas.focus(); });
@@ -316,7 +316,7 @@
     if (e.altKey) {
       if (session?.floating && !e.ctrlKey && !e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
         e.preventDefault();
-        if (!e.repeat) switchWindow(e.key === 'PageDown' ? 1 : 2);
+        if (!e.repeat) requestWindowAction(e.key === 'PageDown' ? 1 : 2);
       }
       return;
     }

@@ -21,9 +21,9 @@ typedef struct {
     WindowClass *klass;
     unsigned extra_bytes;
     u8 extra[WindowExtraLimit];
-    PopupBox box, normal_box;
-    int restore_maximized, minimized_active, forced_hidden;
-    u32 min_x, min_y, max_x, max_y;
+    PopupBox box;
+    SavedPlacement saved;
+    int minimized_active;
     int moving, disabled;
     unsigned button_state;
     int pressing, clicking;

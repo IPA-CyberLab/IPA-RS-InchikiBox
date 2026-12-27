@@ -124,7 +124,7 @@ printf '%b' "$(sed 's/../\\x&/g' <<<"$input_hex")" | build/inchiki tests/pe/x86_
 - 版情報用の生成順は `tools/fileversion-probe`、`tools/versionbounds-probe`、`tools/versionedge-probe`、`tools/versionbytes-probe` です。後の 3 本は最初のビルドの `.res` を再利用します。OS の版は `tools/osversion-probe` で ISA ごとに同じオブジェクトから宣言の有無を変えた 2 構成を作ります。続けて `tools/vercheck-probe`、`tools/vermasks-probe`、`tools/verorder-probe`、`tools/vercondition-probe`、`tools/verlayout-probe` でサイズと比較条件を調べます。検査は `tests/versions` と `tests/native-entrypoints` です。
 - `-ffreestanding -nostdinc`、`/nodefaultlib`、明示したエントリ、タイムスタンプ0を使用。自作の [定義ファイル](tests/kernel32.def) からリンク専用のインポートライブラリを一時生成します。Windows SDK、CRT、純正DLLのコピーは不要です。
 - 正規の比較専用Windowsで、対応CPU上のPowerShell 7から `./tests/reference.ps1` を実行します。使い捨て環境でのプログラム別遮断規則の作成権限が必要です。設定に失敗したら停止し、作成した規則だけを後処理で削除します。版・UI・カルチャ・システムロケールが違うと中断します。GitHub Actions では push 時に分離した 2 ジョブで `-SmokeOnly` を明示します。これは対象外の版での補助確認です。
-- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52105443776 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
+- 外部接続を使うのはソース取得や完了済みログの収集などの管理作業です。例として `tools/ci-log 52107920420 | tools/compare --archived build/report` で共通入力の結果を照合できます。ログの保持期間後も [保存済みTSV](docs/results.md) で確認できます。
 
 ### 端末から操作し、いったん切断する
 
@@ -428,4 +428,4 @@ tests/process-libs
 
 [重なった窓の選択](docs/remote.md#隠れた窓を前に出す) は Alt + PageUp・PageDown または画面のボタンで行います。`tools/host && tests/kanban-ui installed && tests/capacity` で、インストール後の切替と再接続、両 ISA による 64 KiB～1 MiB の保存先の読み書きを確認できます。
 
-[机の付箋](docs/remote.md#机の付箋) は 4 枚を重ねて切り替え、付箋ごとに日本語のメモを保存できます。`tools/host && tools/unit && tests/sticky-ui && tests/monitor` で再現できます。後半の [仮想画面の試験](docs/design.md#仮想画面と描画メモリ) は配信を伴わず、最大 1,920×1,080 で描画の境界と窓の復元を検査します。
+[机の付箋](docs/remote.md#机の付箋) は 4 枚を重ねて切り替え、最大化して内容を確認し、付箋ごとに日本語のメモを保存できます。`tools/host && tools/unit && tests/sticky-ui && tests/monitor` で再現できます。後半の [仮想画面の試験](docs/design.md#仮想画面と描画メモリ) は配信を伴わず、最大 1,920×1,080 で描画の境界と窓の復元を検査します。

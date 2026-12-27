@@ -16,7 +16,14 @@ enum {
 enum { TextRecord = 0xc0, StrokeRecord = 0xd0, TextBatch = 16, WithShift = 1, WithControl = 2 };
 // This request has no target handle or coordinates. Only the broker can
 // choose an eligible top-level window of this particular session.
-enum { SwitchRecord = 0xe0, SwitchNext = 1, SwitchPrevious = 2 };
+enum {
+    SwitchRecord = 0xe0,
+    SwitchNext = 1,
+    SwitchPrevious = 2,
+    RequestMinimize = 3,
+    RequestMaximize = 4,
+    RequestRestore = 5
+};
 static int stroke_key(unsigned k) {
     return (k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || (k >= 0x70 && k <= 0x7b) || k == 8 ||
            k == 9 || k == 13 || k == 27 || (k >= 32 && k <= 40) || k == 46;
@@ -43,7 +50,7 @@ static int valid_record(const u8 *record) {
     if (record[0] < 2)
         return !!record[1];
     if (record[0] == SwitchRecord)
-        return (record[1] == SwitchNext || record[1] == SwitchPrevious) && !record[2] && !record[3];
+        return record[1] >= SwitchNext && record[1] <= RequestRestore && !record[2] && !record[3];
     if ((record[0] & 0xfe) == TextRecord)
         return !record[1] && committed_char(record[2] + 256u * record[3]);
     if ((record[0] & 0xfe) == StrokeRecord)

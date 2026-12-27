@@ -250,6 +250,14 @@ done
 for name in wqbase wqnormal wqinactive wqmini wqsmall wqminactive wqminno wqminhidden wqrepeat wqrestore wqclose wqopen wqopenagain wqhide wqforce wqdefault wqmax wqmaxmini wqmaxhide wqshowlog wqhidlog wqminlog wqrestlog wqresizelog wqmaxlog wqiconlog wqopenlog wqcloselog; do
     observe "$name" 96 --monitor 1024x768
 done
+for name in wmarea wmenum wmclip wmstop wmpoint0 wmpoint1 wmpoint2 wmpoint3 wmbounds0 wmbounds1 wmbounds2 wmbounds3 wmview0 wmview1 wmview2 wmview3 wmbase wmwrong wmwide wmansi wmshort wmother wmzero wmlarge wmcross wmnarrow; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+# On the Windows 11 comparison desktop a probe could activate its
+# own window, but it never owned the desktop foreground.
+for name in wrbase wrinactive wractive wrdeactivate wrmin wrminactive wricon wropen wrclose wrcloseactive wrhide wrhideclose wrforce wrforceactive wrrestore wrmax wrmaxmin wrmaxinactive wrmaxhide wrrepeat wrnormal wrpshow wrpmin wrpicon wrpmax wrpback wrpflag wrphide wrpzoom wrpopen wrpchild wrmaxinfo wrmaxcustom wrmaxold wrmetric; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720 --no-foreground
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

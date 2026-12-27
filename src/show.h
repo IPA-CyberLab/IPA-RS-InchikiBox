@@ -38,12 +38,19 @@ static int maximum_rect(u64 hwnd, u64 p, PopupBox *result) {
     // Win64 MINMAXINFO is a sequence of five signed POINT structures.
     u8 *data = access_at(p, 40, W);
     memset(data, 0, 40);
+    encode(data, 4, IconWidth);
+    encode(data + 4, 4, IconHeight);
     encode(data + 8, 4, SurfaceWidth);
     encode(data + 12, 4, ScreenHeight);
-    encode(data + 24, 4, 1);
-    encode(data + 28, 4, 1);
-    encode(data + 32, 4, SurfaceWidth);
-    encode(data + 36, 4, ScreenHeight);
+    if (window.saved.max_x != ~0u || window.saved.max_y != ~0u) {
+        encode(data + 16, 4, window.saved.max_x);
+        encode(data + 20, 4, window.saved.max_y);
+    }
+    // A frameless popup has different tracking limits from a captioned window.
+    encode(data + 24, 4, 2);
+    encode(data + 28, 4, 2);
+    encode(data + 32, 4, SurfaceWidth + TrackMargin);
+    encode(data + 36, 4, ScreenHeight + TrackMargin);
     call_window(WmMinMaxInfo, 0, p);
     if (window.hwnd != hwnd)
         return error(1400);
@@ -62,7 +69,7 @@ static unsigned desired_state(unsigned cmd, unsigned current) {
     case ShowMaximized:
         return MaximizedStyle;
     case RestorePopup:
-        return current == MinimizedStyle && window.restore_maximized ? MaximizedStyle : 0;
+        return current == MinimizedStyle && window.saved.restore_maximized ? MaximizedStyle : 0;
     case ShowNormal:
     case ShowNoActivate:
     case ShowDefault:
@@ -71,7 +78,7 @@ static unsigned desired_state(unsigned cmd, unsigned current) {
         return current;
     }
 }
-static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos) {
+static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int prefer_zoom) {
     if (!SeparatePlanes)
         return error(50);
     if (busy_display(&window))
@@ -82,7 +89,7 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos) {
     int inactive = cmd == Minimize || cmd == ShowMinNoActive || cmd == ShowNoActivate;
     int activation = !inactive && !window.active;
     PopupBox before = window.box;
-    PopupBox normal = prior ? window.normal_box : before;
+    PopupBox normal = prior ? window.saved.normal_box : before;
     PopupBox next = normal;
     if (minimized)
         next = (PopupBox){Parked, Parked, IconWidth, IconHeight};
@@ -117,18 +124,27 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos) {
         error(170);
         goto rejected;
     }
-    unsigned order = inactive ? 0 : minimized ? LowerPopup : RaisePopup | ActivatePopup;
-    if (!submit_box(next, 1, order))
+    unsigned order = inactive ? 0 : (minimized ? LowerPopup : RaisePopup) | ActivatePopup;
+    SavedPlacement previous = window.saved;
+    window.saved.normal_box = normal;
+    if (state == MaximizedStyle) {
+        window.saved.max_x = next.x || next.y ? next.x : -1;
+        window.saved.max_y = next.x || next.y ? next.y : -1;
+    }
+    window.saved.forced_hidden = 0;
+    window.saved.restore_maximized =
+        state == MaximizedStyle || (minimized && (prior == MaximizedStyle || prefer_zoom));
+    if (minimized)
+        window.saved.min_x = window.saved.min_y = Parked;
+    if (!commit_box(next, 1, order)) {
+        window.saved = previous;
         goto rejected;
+    }
+    window.minimized_active = minimized && !inactive;
+    window.update = window.erase = 0;
+    notify_box(order, prior == MinimizedStyle);
     if (window.hwnd != hwnd)
         return error(1400);
-    window.normal_box = normal;
-    window.minimized_active = minimized && !inactive;
-    window.forced_hidden = 0;
-    window.restore_maximized = state == MaximizedStyle || (minimized && prior == MaximizedStyle);
-    if (minimized)
-        window.min_x = window.min_y = Parked;
-    window.update = window.erase = 0;
     if (!minimized)
         expose_window(&window);
     flags &= ~ShowFlag;
@@ -147,6 +163,9 @@ rejected:
 }
 static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
     int was = window.shown, active = window.active;
+    // Forcing a background window to hide can leave the owning
+    // thread's active window and focus unchanged.
+    int keep_focus = cmd == ForceMinimize && active && !window.front;
     // On a window owned by the calling thread the observed force
     // operation hides the popup. Cross-thread force is unsupported.
     int shown = cmd != Hide && cmd != ForceMinimize;
@@ -165,8 +184,14 @@ static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
     if (!show_position(hwnd, pos, box, flags))
         return 0;
     if (was != shown) {
-        if (!submit_box(box, shown, inactive ? 0 : RaisePopup | ActivatePopup))
+        int prior_force = window.saved.forced_hidden;
+        window.saved.forced_hidden = cmd == ForceMinimize;
+        if (!(keep_focus ? commit_box(box, shown, 0)
+                         : submit_box(box, shown, inactive ? 0 : RaisePopup | ActivatePopup))) {
+            if (window.hwnd == hwnd)
+                window.saved.forced_hidden = prior_force;
             return 0;
+        }
         if (window.hwnd != hwnd)
             return error(1400);
         if (shown && !(window.style & MinimizedStyle))
@@ -177,13 +202,14 @@ static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
         if (shown && !(window.style & MinimizedStyle) && window.hwnd == hwnd)
             erase_now(&window);
     }
-    if ((shown && cmd != ShowNoActivate) || (!shown && (active || window.minimized_active)))
+    if ((shown && cmd != ShowNoActivate) ||
+        (!shown && !keep_focus && (active || window.minimized_active)))
         last_error = 0;
     if (window.hwnd == hwnd)
-        window.forced_hidden = cmd == ForceMinimize;
+        window.saved.forced_hidden = cmd == ForceMinimize;
     return 1;
 }
-static int request_show(u32 command) {
+static int request_state(u32 command, int prefer_zoom) {
     if (command > ForceMinimize)
         return error(50);
     if (window.owner != running)
@@ -193,11 +219,17 @@ static int request_show(u32 command) {
     unsigned prior = window.style & StateStyles;
     unsigned state = desired_state(command, prior);
     u64 pos = (reg[arm ? 31 : 4] - 40) & ~7ul;
+    u64 hwnd = window.hwnd;
     window.moving = 1;
     int ok = state == prior ? change_visibility(window.hwnd, command, pos)
-                            : show_transition(window.hwnd, command, state, pos);
+                            : show_transition(window.hwnd, command, state, pos, prefer_zoom);
+    if (window.hwnd != hwnd)
+        return error(1400);
     window.moving = 0;
     return ok;
+}
+static int request_show(u32 command) {
+    return request_state(command, 0);
 }
 static int show_popup(u32 command) {
     // ShowWindow reports the *previous* visible state, not success.

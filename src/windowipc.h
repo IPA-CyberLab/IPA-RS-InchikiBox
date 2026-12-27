@@ -8,6 +8,9 @@ static unsigned put_label(u8 *out, const u16 *s) {
     }
     return n;
 }
+static u32 creator_stamp(const GuestWindow *w) {
+    return pair16(w->klass->atom, exe.subsystem_version > 0x500 ? 0x500 : exe.subsystem_version);
+}
 static u64 publish_window(u64 title) {
     Message m = {.op = PublishWindow,
                  .value = window.disabled,
@@ -17,6 +20,8 @@ static u64 publish_window(u64 title) {
     wide_name(window.title, title);
     m.a = put_label(m.data, window.klass->name);
     m.n = m.a + put_label(m.data + m.a, window.title);
+    encode(m.data + m.n, 4, creator_stamp(&window));
+    m.n += 4;
     return rpc(&m);
 }
 static void forget_window(void) {

@@ -9,6 +9,7 @@ $expected = if ($Guest -eq 'x86_64') { 'X64' } else { 'Arm64' }
 if (!$IsWindows -or $architecture -ne $expected -or $Locale -ne (Get-Culture).Name) {
     throw 'record environment mismatch'
 }
+$serverSystem = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
 # Synchronous file probes use a private working directory, including those
 # that read the same file across launches.
 $fileProbes = @(
@@ -73,7 +74,9 @@ $wpProbes = @('wpbase','wpinfo','wpchild','wpdetail','wpdescend','wpdeep','wphid
 $wqProbes = @('wqbase','wqnormal','wqinactive','wqmini','wqsmall','wqminactive','wqminno','wqminhidden','wqrepeat','wqrestore','wqclose','wqopen','wqopenagain','wqhide','wqforce','wqdefault','wqmax','wqmaxmini','wqmaxhide','wqshowlog','wqhidlog','wqminlog','wqrestlog','wqresizelog','wqmaxlog','wqiconlog','wqopenlog','wqcloselog')
 $wrProbes = @('wrbase','wrinactive','wractive','wrdeactivate','wrmin','wrminactive','wricon','wropen','wrclose','wrcloseactive','wrhide','wrhideclose','wrforce','wrforceactive','wrrestore','wrmax','wrmaxmin','wrmaxinactive','wrmaxhide','wrrepeat','wrnormal','wrpshow','wrpmin','wrpicon','wrpmax','wrpback','wrpflag','wrphide','wrpzoom','wrpopen','wrpchild','wrmaxinfo','wrmaxcustom','wrmaxold','wrmetric')
 $wmProbes = @('wmarea','wmenum','wmclip','wmstop','wmpoint0','wmpoint1','wmpoint2','wmpoint3','wmbounds0','wmbounds1','wmbounds2','wmbounds3','wmview0','wmview1','wmview2','wmview3','wmbase','wmwrong','wmwide','wmansi','wmshort','wmother','wmzero','wmlarge','wmcross','wmnarrow')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes
+$dzProbes = @('dzbase','dzmetricplain','dzmetric0','dzmetric48','dzmetric72','dzmetric96','dzmetric110','dzmetric120','dzmetric144','dzmetric168','dzmetric192','dzmetric240','dzmetric288','dzmetric384','dzrect0dplain','dzrect0dlegacy','dzrect1dlegacy','dzrect2dlegacy','dzrect3dlegacy','dzrect0d0','dzrect1d0','dzrect2d0','dzrect3d0','dzrect0d96','dzrect1d96','dzrect2d96','dzrect3d96','dzrect0d120','dzrect1d120','dzrect2d120','dzrect3d120','dzrect0d144','dzrect1d144','dzrect2d144','dzrect3d144','dzrect0d192','dzrect1d192','dzrect2d192','dzrect3d192')
+$wyProbes = @('wybase','wyzero','wyzoom','wycycle','wyrepeat','wykeep','wyfrommin','wyfrommax','wylow','wyactive','wyhidden','wyskip','wyclose','wycancel')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -149,8 +152,8 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $wrProbes) { continue }
-                if ($Opt -in $wmProbes) { continue }
+                if ($Opt -in $dzProbes) { continue }
+                if ($Opt -in $wyProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -163,8 +166,10 @@ function Invoke-RecordProbe {
                 # Server 2025. Do not silently accept either event stream.
                 # Server and client also differed in the last error after
                 # minimizing and in a flag reported when restoring size.
-                if ($Opt -in @('lbspace','wqclose','wqhide','wqmaxlog','wqcloselog') -and
-                    (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) {
+                # The Server desktop also allowed the test popup to enter
+                # the foreground. Preserve both complete observations.
+                if ($serverSystem -and $Opt -in @('lbspace','wqclose','wqhide','wqmaxlog','wqcloselog',
+                    'wractive','wrdeactivate','wrminactive','wropen','wrclose','wrcloseactive','wrhideclose','wrforceactive','wrrestore','wrmax','wrmaxmin','wrmaxinactive','wrmaxhide','wrrepeat','wrnormal','wrpshow','wrpmin','wrpicon','wrpmax','wrpback','wrpflag','wrphide','wrpzoom','wrpopen','wrmaxinfo','wrmaxcustom','wrmaxold')) {
                     $basis = 'server'
                 }
                 if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }

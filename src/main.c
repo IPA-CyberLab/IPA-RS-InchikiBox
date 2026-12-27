@@ -129,7 +129,7 @@ static long allocate_worker(unsigned slot) {
 }
 // A headless session has no viewer to advertise the monitor geometry.
 // The launcher chooses it once. Never accept an extent from a guest.
-static int monitor_extent(const char *s) {
+static int monitor_extent(const char *s, int *width, int *height) {
     unsigned x = 0, y = 0;
     if (*s == '0')
         return 0;
@@ -147,8 +147,8 @@ static int monitor_extent(const char *s) {
     }
     if (*s || x < SmallWidth || y < SmallHeight)
         return 0;
-    virtual_width = x;
-    virtual_height = y;
+    *width = x;
+    *height = y;
     return 1;
 }
 void boot(long *args) {
@@ -176,6 +176,11 @@ void boot(long *args) {
             files++;
             count--;
             continue;
+        } else if (same_option((char *)files[0], "--no-foreground") && !no_foreground) {
+            no_foreground = 1;
+            files++;
+            count--;
+            continue;
         } else if (same_option((char *)files[0], "--dynamic") && !dynamic_set) {
             dynamic_set = 1;
             files++;
@@ -184,8 +189,12 @@ void boot(long *args) {
         } else if (count < 3)
             break;
         else if (same_option((char *)files[0], "--monitor")) {
-            if (virtual_width || !monitor_extent((const char *)files[1]))
+            if (virtual_width ||
+                !monitor_extent((const char *)files[1], &virtual_width, &virtual_height))
                 fail("expected monitor size from 160x96 to 1920x1080", 0);
+        } else if (same_option((char *)files[0], "--work-area")) {
+            if (work_width || !monitor_extent((const char *)files[1], &work_width, &work_height))
+                fail("expected work area from 160x96 to 1920x1080", 0);
         } else if (same_option((char *)files[0], "--dll"))
             approve_library(0, files[1]);
         else if (same_option((char *)files[0], "--peer-dll"))
@@ -267,7 +276,7 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki [--volume-kib N] --create-state FILE | [--volume-kib N] [--monitor "
-             "WxH] [--state "
+             "WxH [--work-area WxH]] [--no-foreground] [--state "
              "FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
@@ -282,8 +291,13 @@ void boot(long *args) {
              "--service [NAME] a.exe b.exe}",
              0);
     headless = !desktop;
+    if (no_foreground && !headless)
+        fail("--no-foreground requires headless execution", 0);
     if (virtual_width && desktop)
         fail("monitor size requires headless execution", 0);
+    if (work_width &&
+        (!virtual_width || work_width > virtual_width || work_height > virtual_height))
+        fail("work area must fit the specified monitor", 0);
     if (headless && (!processes || offscreen_bytes() > sizeof(frames->offscreen) / processes))
         fail("monitor exceeds shared pixel budget", processes);
     if (processes == 1) {

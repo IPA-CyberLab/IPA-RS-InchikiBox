@@ -137,7 +137,7 @@ static u32 input_class(u32 message) {
         return QsMove;
     if (message >= 0x201 && message <= 0x20e)
         return QsButton;
-    if (message == 0x1f || message == GainedForeground)
+    if (message == 0x1f || message == GainedForeground || message == ViewerCommand)
         return QsSend;
     return QsKey;
 }
@@ -298,7 +298,7 @@ static void queue_input(const u8 *record, u32 time) {
         slot = switch_workspace(record[1], &e.wp);
         if (slot == Clients)
             return;
-        e.message = GainedForeground;
+        e.message = record[1] >= RequestMinimize ? ViewerCommand : GainedForeground;
     } else if ((record[0] & 0xfe) == StrokeRecord) {
         e.message = StrokeEvent;
         e.wp = record[2] | ((u32)record[1] << 8);
@@ -352,7 +352,7 @@ static void queue_input(const u8 *record, u32 time) {
         slot = foreground();
     if (slot >= Clients || popup_disabled[slot])
         return;
-    e.position = cursor_position;
+    e.position = e.message == ViewerCommand ? record[1] : cursor_position;
     // Only adjacent unconsumed motion can be coalesced, never a click.
     input_changes[slot] |= input_class(e.message);
     if (e.message == 0x200 && key_count[slot]) {
@@ -366,8 +366,9 @@ static void queue_input(const u8 *record, u32 time) {
         fail("invalid or full key queue", slot);
     unsigned index = (key_head[slot] + key_count[slot]++) % QueueLength;
     inputs[slot][index] = e;
-    if (workspace && ((e.message >= 0x201 && e.message <= 0x205) || e.message == 0x1f ||
-                      e.message == StrokeEvent || e.message == GainedForeground)) {
+    if (workspace &&
+        ((e.message >= 0x201 && e.message <= 0x205) || e.message == 0x1f ||
+         e.message == StrokeEvent || e.message == GainedForeground || e.message == ViewerCommand)) {
         input_wait.owner = slot + 1;
         input_wait.index = key_head[slot] + key_count[slot] - 1;
         input_wait.delivered = 0;

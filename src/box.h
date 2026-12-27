@@ -50,6 +50,36 @@ static unsigned popup_disabled[Clients], popup_state[Clients];
 static int is_parked(PopupBox box) {
     return box.x == Parked && box.y == Parked && box.w == IconWidth && box.h == IconHeight;
 }
+// Fixed-width data shared by the window owner and its broker. No DC,
+// procedure address, or client pointer is needed to inspect a peer.
+typedef struct {
+    PopupBox normal_box;
+    u32 min_x, min_y, max_x, max_y;
+    int restore_maximized, forced_hidden;
+} SavedPlacement;
+enum { SavedBytes = 28, PopupInfoBytes = SavedBytes + 8 };
+static SavedPlacement initial_placement(PopupBox normal) {
+    return (SavedPlacement){normal, ~0u, ~0u, ~0u, ~0u, 0, 0};
+}
+static void pack_placement(u8 *p, SavedPlacement a) {
+    encode(p, 4, pair16(a.normal_box.x, a.normal_box.y));
+    encode(p + 4, 4, pair16(a.normal_box.w, a.normal_box.h));
+    encode(p + 8, 4, a.min_x);
+    encode(p + 12, 4, a.min_y);
+    encode(p + 16, 4, a.max_x);
+    encode(p + 20, 4, a.max_y);
+    encode(p + 24, 4, a.restore_maximized | (a.forced_hidden << 1));
+}
+static int unpack_placement(const u8 *p, SavedPlacement *out) {
+    PopupBox box = popup_box(decode(p, 4), decode(p + 4, 4));
+    u32 flags = decode(p + 24, 4);
+    if (!valid_box(box) || flags > 3)
+        return 0;
+    *out = (SavedPlacement){
+        box,       decode(p + 8, 4), decode(p + 12, 4), decode(p + 16, 4), decode(p + 20, 4),
+        flags & 1, flags >> 1};
+    return 1;
+}
 // Keep a permutation even for absent windows. Creation promotes the
 // new owner. Raising/lowering one window preserves every other pair.
 static unsigned popup_order[Clients] = {0, 1, 2, 3};

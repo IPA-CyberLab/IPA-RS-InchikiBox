@@ -46,3 +46,39 @@ edit_notes() {
     text 0 "仮のメモ"
     expect_frame unsaved
 }
+window_actions() {
+    text 0 "手帳と便せん"
+    send 0 13
+    text 0 "いつもの本屋へ"
+    send 224 4 0 0
+    expect_frame wide
+    gesture 2 852 168 3 852 168
+    text 0 "駅前で待ち合わせ"
+    expect_frame detail
+    postcard_disconnect
+    expect_frame detail
+    send 224 5 0 0
+    expect_frame narrow
+    # Each command is delivered to the next foreground owner, even
+    # when the viewer sends all four in a single batch.
+    send 224 3 0 0 224 3 0 0 224 3 0 0 224 3 0 0
+    expect_frame parked
+    # With no visible window, select the original first note in
+    # either launch order. This must also restore the parked popup.
+    send 224 "$next" 0 0
+    expect_frame single
+    send 224 4 0 0
+    expect_frame detail
+    send 224 3 0 0
+    expect_frame parked
+    if [[ $next == 1 ]]; then
+        send 224 5 0 0
+    else
+        send 224 "$next" 0 0
+    fi
+    expect_frame detail
+    control 0 N
+    expect_frame onetop
+    control 0 N
+    expect_frame narrow
+}

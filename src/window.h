@@ -11,6 +11,11 @@ enum {
     WmQuit = 18,
     WmErase = 20,
     WmShow = 24,
+    WmSystemCommand = 0x112,
+    SystemMinimize = 0xf020,
+    SystemMaximize = 0xf030,
+    SystemClose = 0xf060,
+    SystemRestore = 0xf120,
     WmNcCreate = 129,
     WmNcDestroy = 130,
     WmKeyDown = 256,
@@ -89,6 +94,7 @@ static unsigned wide_name(u16 *s, u64 ptr) {
 #include "paint.h"
 #include "ime.h"
 #include "focus.h"
+#include "metrics.h"
 #include "placement.h"
 // The broker arbitrates capture across processes. The worker can only
 // choose a target in its own thread and reports the precise HWND locally.
@@ -177,8 +183,8 @@ static u64 get_message(const u64 *a, int peek) {
             if (request.inherit &&
                 !renew(&instructions, request.inherit, StepBurst, StepCredit, TotalSteps))
                 fail("invalid input serial or instruction allowance", request.inherit);
-            if (request.a == GainedForeground) {
-                receive_selection(key);
+            if (request.a == GainedForeground || request.a == ViewerCommand) {
+                receive_selection(key, request.a == ViewerCommand ? request.b : 0);
                 continue;
             }
             if (request.a == LostForeground) {
@@ -417,27 +423,16 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiEnumDisplayMonitors:
     case ApiSystemParametersInfoW:
         return monitor_api(id, a);
+    case ApiGetDpiForSystem:
+        // Guests have no DPI awareness override in the current image profile.
+        return LogicalDpi;
+    case ApiGetDpiForWindow: {
+        PopupBox box;
+        unsigned flags;
+        return inspect_popup(a[0], &box, &flags) ? LogicalDpi : 0;
+    }
     case ApiGetSystemMetrics:
-        switch ((int)a[0]) {
-        case 0:
-        case 78:
-            return ScreenWidth;
-        case 1:
-        case 79:
-            return ScreenHeight;
-        case 76:
-        case 77:
-            return 0; // primary monitor at the origin
-        case 57:
-            return IconWidth;
-        case 58:
-            return IconHeight;
-        case 81: // all monitors have the same pixel format
-        case 80:
-            return 1; // one virtual display
-        default:
-            fail("unsupported system metric", a[0]);
-        }
+        return system_metric((int)a[0]);
     case ApiGetWindowInfo:
     case ApiGetWindowPlacement:
     case ApiSetWindowPlacement:
@@ -682,6 +677,24 @@ static u64 window_api(unsigned id, const u64 *a) {
             return 1;
         case WmKillFocus:
         case WmSetFocus:
+            return 0;
+        case WmSystemCommand:
+            switch ((u32)a[2] & 0xfff0) {
+            case SystemMinimize:
+                request_show(Minimize);
+                break;
+            case SystemMaximize:
+                request_show(ShowMaximized);
+                break;
+            case SystemRestore:
+                request_show(RestorePopup);
+                break;
+            case SystemClose:
+                call_window(WmClose, 0, 0);
+                break;
+            default:
+                return error(50);
+            }
             return 0;
         case WmChanged:
             return position_changed(&window, a[3]);

@@ -30,6 +30,10 @@ for order in forward reverse; do
     build/inchiki --create-state "$volume"
     open_notes "$order"
     expect_frame empty
+    window_actions
+    stop
+    open_notes "$order"
+    expect_frame empty
     compose_notes
     stop
     build/dirunit Sticky "$volume"
@@ -42,5 +46,5 @@ for order in forward reverse; do
     expect_frame restart
     stop
     build/dirunit StickyNext "$volume"
-    echo "sticky $order: overlap, foreground edit, reconnect, unstack, four files, discard and reopen passed"
+    echo "sticky $order: window commands, overlap, foreground edit, reconnect, unstack, four files, discard and reopen passed"
 done

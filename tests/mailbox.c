@@ -17,11 +17,49 @@ static u32 deliver(unsigned caller, Message *m) {
     return desk_request(caller, m, 123000000, &deferred);
 }
 static u64 announce(unsigned i) {
-    Message m = {.op = PublishWindow, .a = 2, .b = 1, .n = 4, .data = {'A', 0, 0xe5, 0x65}};
+    Message m = {
+        .op = PublishWindow, .a = 2, .b = 1, .n = 8, .data = {'A', 0, 0xe5, 0x65, 1, 0xc0, 0, 5}};
     CHECK(!deliver(i, &m) && !deferred && m.value);
     return m.value;
 }
 static Framebuffer buffers;
+static void saved_positions(u64 target) {
+    Message read = {.op = InspectPopup, .value = target, .a = 1};
+    Message m = read;
+    CHECK(!deliver(1, &m) && m.n == PopupInfoBytes && decode(m.data + SavedBytes, 4) == 0x0500c001);
+    SavedPlacement p;
+    CHECK(unpack_placement(m.data, &p));
+    CHECK(p.normal_box.w == Width && p.min_x == ~0u && !p.restore_maximized);
+    Message change = {.op = SavePlacement, .value = target, .n = SavedBytes};
+    p.max_x = 9;
+    p.max_y = 14;
+    pack_placement(change.data, p);
+    m = change;
+    CHECK(deliver(1, &m) == 5);
+    m = change;
+    m.n--;
+    CHECK(deliver(0, &m) == 87);
+    m = change;
+    m.data[24] |= 4;
+    CHECK(deliver(0, &m) == 87);
+    m = change;
+    encode(m.data + 4, 4, pair16(65535, 44));
+    CHECK(deliver(0, &m) == 87);
+    m = change;
+    m.op = MovePopup;
+    m.b = pair16(Width, Height);
+    encode(m.data, 4, pair16(Parked, 0));
+    CHECK(deliver(0, &m) == 87);
+    m = read;
+    CHECK(!deliver(1, &m) && unpack_placement(m.data, &p) && p.max_x == ~0u);
+    m = change;
+    CHECK(!deliver(0, &m));
+    m = read;
+    CHECK(!deliver(1, &m) && unpack_placement(m.data, &p) && p.max_x == 9 && p.max_y == 14);
+    m = read;
+    m.a = 2;
+    CHECK(deliver(1, &m) == 87);
+}
 static void test_geometry(u64 sender, u64 receiver) {
     frames = &buffers;
     Message query = {.op = InspectPopup, .value = sender};
@@ -250,10 +288,16 @@ void boot(void) {
     CHECK(deliver(0, &m) == 87);
     m = (Message){.op = PublishWindow, .a = 128, .n = 128};
     CHECK(deliver(0, &m) == 87);
-    m = (Message){.op = PublishWindow, .a = 2, .n = 2, .b = ThreadLimit};
+    m = (Message){.op = PublishWindow, .a = 2, .n = 6, .data = {'A', 0, 1, 0xc0, 1, 5}};
+    CHECK(deliver(0, &m) == 87);
+    m = (Message){.op = PublishWindow, .a = 2, .n = 6, .data = {'A', 0, 0, 0, 0, 5}};
+    CHECK(deliver(0, &m) == 87);
+    m = (Message){
+        .op = PublishWindow, .a = 2, .n = 6, .b = ThreadLimit, .data = {'A', 0, 1, 0xc0, 0, 5}};
     CHECK(deliver(0, &m) == 87);
     u64 sender = announce(0), receiver = announce(1);
     CHECK(sender != receiver);
+    saved_positions(sender);
     test_geometry(sender, receiver);
     test_order(sender, receiver);
     test_focus_state(sender, receiver);

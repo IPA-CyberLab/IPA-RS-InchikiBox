@@ -24,6 +24,12 @@ for size in 0x0 159x1080 160x95 1921x1080 1920x1081 0x400x300 ' 800x600' \
     deny 'expected monitor size' --monitor "$size" "$first"
 done
 deny 'expected monitor size' --monitor 320x240 --monitor 320x240 "$first"
+deny 'expected work area' --monitor 800x600 --work-area 0x480 "$first"
+deny 'expected work area' --monitor 800x600 --work-area 800x600 --work-area 800x552 "$first"
+deny 'work area must fit' --work-area 320x192 "$first"
+deny 'work area must fit' --work-area 1024x768 --monitor 1024x767 "$first"
+deny 'work area must fit' --monitor 1024x768 --work-area 1025x768 "$first"
+deny 'requires headless' --no-foreground --workspace "$first" "$second"
 deny 'requires headless' --monitor 320x240 --workspace "$first" "$second"
 deny 'shared pixel budget' --monitor 1920x1080 --session "$first" "$second"
 deny 'shared pixel budget' --monitor 1920x820 --session "$first" "$second"
@@ -43,4 +49,16 @@ for order in forward reverse; do
     temp=$first
     first=$second
     second=$temp
+done
+(cd tests/viewpeer; sha256sum -c SHA256SUMS)
+for size in 320x192 1024x768; do
+    for first in x86_64 aarch64; do
+        second=x86_64
+        if [[ $first == x86_64 ]]; then second=aarch64; fi
+        for role in 1 2; do
+            run --monitor "$size" --process-args 1 "$role" --process-args 2 "$((3-role))" \
+                --session "tests/viewpeer/$first.exe" "tests/viewpeer/$second.exe"
+        done
+    done
+    echo "viewpeer $size: both launch orders and roles, ten states and denied writes passed"
 done

@@ -59,11 +59,15 @@ static void unit(void) {
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xd1\0\0\0", Invalid);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xd1\1X\1", Invalid);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\1\0\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\4\0\0", Invalid);
     access.floating = 1;
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\1\0\0", Events);
     CHECK_HTTP(CONTROL SIZE "6\r\n\r\n\xe0\2\0\0\0X", Events);
     CHECK_HTTP(CONTROL SIZE "6\r\n\r\n\0X\xe0\1\0\1", Invalid);
-    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\3\0\0", Invalid);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\3\0\0", Events);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\4\0\0", Events);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\5\0\0", Events);
+    CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe0\6\0\0", Invalid);
     CHECK_HTTP(CONTROL SIZE "4\r\n\r\n\xe1\1\0\0", Invalid);
     CHECK_HTTP("POST /events HTTP/1.1\r\n" COMMON AUTH SIZE "4\r\n\r\n\xe0\2\0\0", Denied);
     access.floating = 0;
@@ -226,6 +230,7 @@ static _Noreturn void wide_viewer(const char *other) {
             post("updates", 0, 0, 0, 403);
             post("events", view_id, (u8[]){0, 27}, 2, 403);
             post("events", view_id, (u8[]){SwitchRecord, SwitchNext, 0, 0}, 4, 403);
+            post("events", view_id, (u8[]){SwitchRecord, RequestMinimize, 0, 0}, 4, 403);
             post("disconnect", view_id, 0, 0, 403);
             directory = own;
             CHECK(emit(1, "R", 1));
@@ -241,6 +246,7 @@ static _Noreturn void wide_viewer(const char *other) {
             CHECK(!equal(old, view_id));
             post("events", old, (u8[]){0, 'A'}, 2, 403);
             post("events", old, (u8[]){SwitchRecord, SwitchPrevious, 0, 0}, 4, 403);
+            post("events", old, (u8[]){SwitchRecord, RequestMaximize, 0, 0}, 4, 403);
             memset(frame, 0xcc, FrameSize);
             serial = 1;
         }

@@ -15,6 +15,8 @@ static u64 rpc(Message *m) {
         n = DiskStatBytes;
     if (op == DeviceControl || op == NativeDevice)
         n = m->b;
+    if (op == InspectPopup && m->a == 1)
+        n = PopupInfoBytes;
     if (op == ReadCaption)
         n = WindowLabelBytes;
     if (op == ReceiveWindow)

@@ -2,6 +2,7 @@
 // independent slots even if their screen rectangles overlap completely.
 static u8 *wallpaper, *workspace_pixels;
 static unsigned presented[Clients];
+static int no_foreground;       // non-interactive session, no foreground permission
 static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
 // Finish a button transition or a complete shortcut before hit-testing
 // the next record. WM_LBUTTONDOWN can change capture and a new foreground

@@ -71,6 +71,9 @@ for suite in "$@"; do
         wrbase|wrinactive|wractive|wrdeactivate|wrmin|wrminactive|wricon|wropen|wrclose|wrcloseactive|wrhide|wrhideclose|wrforce|wrforceactive|wrrestore|wrmax|wrmaxmin|wrmaxinactive|wrmaxhide|wrrepeat|wrnormal|wrpshow|wrpmin|wrpicon|wrpmax|wrpback|wrpflag|wrphide|wrpzoom|wrpopen|wrpchild|wrmaxinfo|wrmaxcustom|wrmaxold|wrmetric) defs=wrbase; dlls=(kernel32 user32) ;;
         wmarea|wmenum|wmclip|wmstop|wmpoint0|wmpoint1|wmpoint2|wmpoint3|wmbounds0|wmbounds1|wmbounds2|wmbounds3|wmview0|wmview1|wmview2|wmview3|wmbase|wmwrong|wmwide|wmansi|wmshort|wmother|wmzero|wmlarge|wmcross|wmnarrow) defs=wmarea; dlls=(kernel32 user32) ;;
         edgeview) defs=edgeview; dlls=(kernel32 user32 gdi32) ;;
+        dzbase|dzmetricplain|dzmetric0|dzmetric48|dzmetric72|dzmetric96|dzmetric110|dzmetric120|dzmetric144|dzmetric168|dzmetric192|dzmetric240|dzmetric288|dzmetric384|dzrect0dplain|dzrect0dlegacy|dzrect1dlegacy|dzrect2dlegacy|dzrect3dlegacy|dzrect0d0|dzrect1d0|dzrect2d0|dzrect3d0|dzrect0d96|dzrect1d96|dzrect2d96|dzrect3d96|dzrect0d120|dzrect1d120|dzrect2d120|dzrect3d120|dzrect0d144|dzrect1d144|dzrect2d144|dzrect3d144|dzrect0d192|dzrect1d192|dzrect2d192|dzrect3d192) defs=dzbase; dlls=(kernel32 user32) ;;
+        wybase|wyzero|wyzoom|wycycle|wyrepeat|wykeep|wyfrommin|wyfrommax|wylow|wyactive|wyhidden|wyskip|wyclose|wycancel) defs=wybase; dlls=(kernel32 user32) ;;
+        viewpeer) defs=viewpeer; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

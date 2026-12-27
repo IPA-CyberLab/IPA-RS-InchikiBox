@@ -19,7 +19,9 @@ static void arrange(U mode) {
     Place p;
     p.length = sizeof p;
     CHECK(GetWindowPlacement(sheet, &p), 55);
-    p.show = 8; // SW_SHOWNA. Changing the arrangement must not steal focus.
+    if (p.show == 2 || p.show == 3)
+        ShowWindow(sheet, 4); // Also bring back parked notes without taking focus.
+    p.show = 8;               // SW_SHOWNA. Changing the arrangement must not steal focus.
     p.flags = 0;
     p.normal.x = x_at(mode);
     p.normal.right = p.normal.x + SheetWidth;
@@ -85,6 +87,16 @@ static Word root(H h, U msg, Word w, Word l) {
             SetFocus(fields[row]);
         refresh();
         return result;
+    }
+    if (live && msg == 0x201 && (short)l >= DetailLeft) {
+        Info info;
+        info.length = sizeof info;
+        CHECK(GetWindowInfo(h, &info), 71);
+        int x = (short)l, y = (short)(l >> 16);
+        if (expanded(&info) && x < info.inside.right - info.inside.x - 40 && y >= 73 &&
+            y < 73 + Rows * 42 && (y - 73) % 42 < 32)
+            SetFocus(fields[(y - 73) / 42]);
+        return 0;
     }
     if (live && msg == 0x201 && (short)(l >> 16) >= 247 && (short)(l >> 16) < 279) {
         command((short)l);

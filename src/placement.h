@@ -25,7 +25,9 @@ static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
     }
     if (hwnd && hwnd == window.hwnd) {
         *box = window.box;
-        *visible = window.shown | (window.disabled << 1);
+        *visible = window.shown | (window.disabled << 1) |
+                   (window.style & MinimizedStyle ? PopupIconic : 0) |
+                   (window.style & MaximizedStyle ? PopupZoomed : 0);
         return 1;
     }
     GuestWindow *child = child_by_id(hwnd);
@@ -40,7 +42,12 @@ static int inspect_popup(u64 hwnd, PopupBox *box, unsigned *visible) {
     *visible = req.c;
     return 1;
 }
-static int submit_box(PopupBox box, int shown, unsigned order) {
+static int publish_saved(void) {
+    Message req = {.op = SavePlacement, .value = window.hwnd, .n = SavedBytes};
+    pack_placement(req.data, window.saved);
+    return !!rpc(&req);
+}
+static int commit_box(PopupBox box, int shown, unsigned order) {
     Message req = {.op = MovePopup,
                    .value = window.hwnd,
                    .a = pair16(box.x, box.y),
@@ -48,18 +55,42 @@ static int submit_box(PopupBox box, int shown, unsigned order) {
                    .c = shown | (window.disabled << 1) | order |
                         ((window.style & MinimizedStyle) ? PopupIconic : 0) |
                         ((window.style & MaximizedStyle) ? PopupZoomed : 0)};
+    req.n = SavedBytes;
+    pack_placement(req.data, window.saved);
     if (!rpc(&req))
         return 0;
+    if (!(window.style & (MaximizedStyle | MinimizedStyle)))
+        window.saved.normal_box = box;
     window.box = box;
     window.shown = shown;
+    return 1;
+}
+// The server has accepted the placement. Publish the matching local
+// geometry and show state before entering any application code.
+static void notify_box(unsigned order, int restoring) {
+    int shown = window.shown;
     int parked = !!(window.style & MinimizedStyle);
-    if ((!shown || parked) && window.active && (window.front || parked))
+    if (shown && (order & ActivatePopup) && !window.disabled) {
+        u64 hwnd = window.hwnd;
+        int active = window.active;
+        activate_popup(1);
+        if (window.hwnd != hwnd)
+            return;
+        if (parked && window.focused)
+            focus_change(0);
+        else if (restoring && active && !window.focused)
+            focus_change(1);
+    } else if ((!shown || parked) && window.active && (window.front || (shown && parked)))
         activate_popup(0);
     else if ((!shown || parked) && window.focused)
         focus_change(0);
-    else if (shown && !parked && (order & ActivatePopup) && !window.disabled)
-        activate_popup(1);
-    return 1;
+}
+static int submit_box(PopupBox box, int shown, unsigned order) {
+    u64 hwnd = window.hwnd;
+    if (!commit_box(box, shown, order))
+        return 0;
+    notify_box(order, 0);
+    return window.hwnd == hwnd ? 1 : error(1400);
 }
 static void write_box(u64 addr, PopupBox box) {
     u8 *p = access_at(addr, 16, W);
@@ -92,6 +123,8 @@ static u64 popup_query(unsigned id, const u64 *a) {
     switch (id) {
     case ApiGetClientRect:
         box.x = box.y = 0;
+        if (shown & PopupIconic)
+            box.w = box.h = 0;
         // fall through
     case ApiGetWindowRect:
         if (!a[1])

@@ -168,6 +168,7 @@ enum {
     PublishFocus,
     PromotePopup,
     MovePopup,
+    SavePlacement,
     RelatedPopup,
     HitPopup,
     ReadCaption,
@@ -199,6 +200,7 @@ enum {
     WindowNotice = 0x10000,
     LostForeground = 0x10002,
     GainedForeground = 0x10003,
+    ViewerCommand = 0x10004,
     CopyWindowData = 0x4a
 };
 typedef struct {

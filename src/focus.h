@@ -54,7 +54,7 @@ static void activate_popup(unsigned mode) {
         publish_focus();
         call_window(WmNcActivate, window.front, 0);
         if (hwnd == window.hwnd && window.active)
-            call_window(WmActivate, mode, 0);
+            call_window(WmActivate, mode | ((window.style & MinimizedStyle) ? 0x10000u : 0), 0);
     } else {
         call_window(WmActivate, 0, 0);
         if (hwnd == window.hwnd) {
@@ -126,11 +126,26 @@ static void foreground_activation(int click) {
 }
 // A selection may have gone stale while the thread was not pumping.
 // Never use an old notification to ask the broker to change the order.
-static void receive_selection(u64 hwnd) {
-    if (workspace && hwnd && window.hwnd == hwnd && window.shown && !window.disabled) {
-        Message m = {.op = ReadGuiThread};
-        if (rpc(&m) == hwnd)
-            foreground_activation(0);
+static void receive_selection(u64 hwnd, unsigned action) {
+    if (!workspace || !hwnd || window.hwnd != hwnd || !window.shown || window.disabled)
+        return;
+    Message m = {.op = ReadGuiThread};
+    if (rpc(&m) != hwnd)
+        return;
+    int parked = !!(window.style & MinimizedStyle);
+    if (!parked)
+        foreground_activation(0);
+    if (window.hwnd != hwnd || !window.shown || window.disabled)
+        return;
+    if (action || parked) {
+        unsigned command = action == RequestMinimize   ? SystemMinimize
+                           : action == RequestMaximize ? SystemMaximize
+                                                       : SystemRestore;
+        // Let the owning application handle WM_SYSCOMMAND. A callback
+        // can override it, change the Z order or destroy the popup.
+        call_window(WmSystemCommand, command, 0);
+        if (parked && window.hwnd == hwnd && (window.style & MinimizedStyle))
+            publish_focus();
     }
 }
 static int bring_forward(u64 hwnd, int click) {

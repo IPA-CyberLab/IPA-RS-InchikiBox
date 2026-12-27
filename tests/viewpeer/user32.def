@@ -1,0 +1,21 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassExW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+UnregisterClassW
+GetWindowInfo
+GetWindowPlacement
+SetWindowPlacement
+GetWindowRect
+GetClientRect
+IsWindowVisible
+IsIconic
+IsZoomed
+GetSystemMetrics
+ShowWindow
+FindWindowW
+MonitorFromWindow
+GetDpiForSystem
+GetDpiForWindow

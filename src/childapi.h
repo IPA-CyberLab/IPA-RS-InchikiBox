@@ -156,7 +156,8 @@ static void initialize_window(GuestWindow *w, WindowClass *klass, const u64 *a, 
     w->extra_bytes = klass->window_bytes;
     memset(w->extra, 0, w->extra_bytes);
     w->box = box;
-    w->min_x = w->min_y = w->max_x = w->max_y = ~0u;
+    w->saved = initial_placement(box);
+    w->minimized_active = 0;
     w->user_data = 0;
     w->disabled = !!(a[3] & DisabledStyle);
     w->extended = a[0];

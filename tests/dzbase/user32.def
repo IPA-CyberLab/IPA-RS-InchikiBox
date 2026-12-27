@@ -1,0 +1,15 @@
+LIBRARY USER32.dll
+EXPORTS
+GetDpiForSystem
+GetDpiForWindow
+GetSystemMetrics
+GetSystemMetricsForDpi
+AdjustWindowRect
+AdjustWindowRectEx
+AdjustWindowRectExForDpi
+RegisterClassExW
+CreateWindowExW
+DestroyWindow
+UnregisterClassW
+DefWindowProcW
+GetDesktopWindow

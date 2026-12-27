@@ -16,11 +16,51 @@ static void fill(H dc, Rect r, U rgb) {
 static void text(H dc, int x, int y, const W *s, U rgb) {
     CHECK(SetTextColor(dc, color(rgb)) != ~0u && TextOutW(dc, x, y, s, length(s)), 50);
 }
+enum { DetailLeft = SheetWidth + 40 };
+static int expanded(const Info *info) {
+    return info->inside.right - info->inside.x >= 720 &&
+           info->inside.bottom - info->inside.y >= SheetHeight;
+}
+// Display a wide, lined copy of the four editable rows. Preserve the EDIT
+// controls and their selection when the same popup goes back to the desk.
+static void details(H dc, const Palette *p, const Info *info) {
+    int width = info->inside.right - info->inside.x;
+    int height = info->inside.bottom - info->inside.y;
+    fill(dc, (Rect){0, 0, width, height}, p->ink);
+    fill(dc, (Rect){SheetWidth, 3, width - 3, height - 3}, p->paper);
+    fill(dc, (Rect){SheetWidth, 3, width - 3, 58}, p->tab);
+    text(dc, DetailLeft, 22, L"内容の確認", p->ink);
+    text(dc, width - 266, 22, L"行を選んで左側で編集", p->ink);
+    int right = width - 40;
+    for (U i = 0; i < Rows; ++i) {
+        int y = 73 + 42 * i;
+        W line[Letters + 1], digit[] = L"１";
+        int n = GetWindowTextW(fields[i], line, Letters + 1);
+        CHECK(n >= 0 && n <= Letters, 72);
+        line[n] = 0;
+        digit[0] += i;
+        fill(dc, (Rect){DetailLeft, y, right, y + 32}, 0xffffff);
+        fill(dc, (Rect){DetailLeft, y, DetailLeft + 38, y + 32},
+             active && i == row ? p->ink : p->tab);
+        text(dc, DetailLeft + 11, y + 8, digit, active && i == row ? 0xffffff : p->ink);
+        if (n)
+            text(dc, DetailLeft + 57, y + 8, line, p->ink);
+        fill(dc, (Rect){right - 7, y, right, y + 32}, active && i == row ? p->ink : p->tab);
+    }
+    fill(dc, (Rect){DetailLeft, 247, right, 279}, p->tab);
+    text(dc, DetailLeft + 14, 255, L"Ctrl+D   重要     Ctrl+S   保存", p->ink);
+    text(dc, DetailLeft, 294, L"Ctrl+N   すべての付箋を並べる・重ねる", p->ink);
+}
 static void paint(H h) {
     Paint area;
     H dc = BeginPaint(h, &area);
     const Palette *p = palette + index;
     CHECK(dc && SetBkMode(dc, 1), 51);
+    Info info;
+    info.length = sizeof info;
+    CHECK(GetWindowInfo(h, &info), 73);
+    if (live && expanded(&info))
+        details(dc, p, &info);
     fill(dc, (Rect){0, 0, SheetWidth, SheetHeight}, active ? p->ink : p->tab);
     fill(dc, (Rect){3, 3, 233, 325}, p->paper);
     fill(dc, (Rect){3, 3, 233, 58}, p->tab);

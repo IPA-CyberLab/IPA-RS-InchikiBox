@@ -6,8 +6,10 @@ typedef struct {
     u8 parameters[16];
 } DeskPost;
 typedef struct {
-    u32 id, thread, class_size, title_size, head, count, focus, deactivate;
+    u32 id, thread, class_size, title_size, head, count, focus, deactivate, activate;
     u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
+    u32 class_stamp;
+    SavedPlacement saved;
     DeskPost posts[PostedLimit];
 } DeskWindow;
 static DeskWindow desk[Clients];
@@ -37,17 +39,20 @@ static int scalar_post(unsigned message) {
 }
 static int window_pending(unsigned owner) {
     return (sent[owner].sender && !sent[owner].issued) || desk[owner].count ||
-           desk[owner].deactivate;
+           desk[owner].deactivate || desk[owner].activate;
 }
 // Each window procedure executes on its own thread. Notify the previous
 // queue without making the new foreground thread wait for it to pump.
 static void select_foreground(unsigned owner) {
+    if (no_foreground)
+        return;
     unsigned previous = keyboard_owner - 1;
     if (workspace && previous < Clients && previous != owner && desk[previous].id) {
+        desk[previous].activate = 0;
         desk[previous].deactivate = 1;
         input_changes[previous] |= QsSend;
     }
-    desk[owner].deactivate = 0;
+    desk[owner].deactivate = desk[owner].activate = 0;
     keyboard_owner = owner + 1;
 }
 // Handle a trusted viewer operation separately from all guest requests.
@@ -58,12 +63,28 @@ static unsigned switch_workspace(unsigned action, u32 *hwnd) {
     if (!workspace || buttons || capture_owner || input_wait.owner)
         return Clients;
     unsigned current = foreground();
-    if (current == Clients)
+    if (action >= RequestMinimize && current < Clients) {
+        if (!presented[current] || !desk[current].id)
+            return Clients;
+        *hwnd = desk[current].id;
+        if (keyboard_owner != current + 1)
+            select_foreground(current);
+        return current;
+    }
+    // All windows can be minimized. In that case start at the end or
+    // beginning of the launch list and consider every slot once.
+    if (action >= RequestMinimize && action != RequestRestore)
         return Clients;
-    for (unsigned step = 1; step < Clients; ++step) {
-        unsigned offset = action == SwitchNext ? step : Clients - step;
+    unsigned count = current == Clients ? Clients : Clients - 1;
+    int forward = action != SwitchPrevious;
+    if (current == Clients)
+        current = forward ? Clients - 1 : 0;
+    for (unsigned step = 1; step <= count; ++step) {
+        unsigned offset = forward ? step : Clients - step;
         unsigned i = (current + offset) % Clients;
-        if (!desk[i].id || !popup_shown[i] || popup_disabled[i] || !presented[i])
+        unsigned parked =
+            (popup_state[i] & (PopupIconic | PopupVisible)) == (PopupIconic | PopupVisible);
+        if (!desk[i].id || popup_disabled[i] || (!parked && (!popup_shown[i] || !presented[i])))
             continue;
         *hwnd = desk[i].id;
         select_foreground(i);
@@ -260,10 +281,20 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     m->value = m->n = 0;
     *defer = 0;
     if (m->op == PublishWindow || m->op == SearchWindow) {
-        if (m->op == PublishWindow && hwnd > 1)
-            return 87;
+        // The trailing DWORD holds the class atom and creator version.
+        u32 stamp = 0;
+        if (m->op == PublishWindow) {
+            if (hwnd > 1 || n < 4 || n > sizeof(m->data))
+                return 87;
+            n -= 4;
+            stamp = decode(m->data + n, 4);
+            if (!(u16)stamp || (stamp >> 16) > 0x500)
+                return 87;
+        }
         u32 status = window_labels(owner, m, n, hwnd);
         if (!status && m->op == PublishWindow) {
+            desk[owner].class_stamp = stamp;
+            desk[owner].saved = initial_placement(popup_boxes[owner]);
             popup_disabled[owner] = hwnd;
             order_popup(owner, 1);
             if (SeparatePlanes)
@@ -311,7 +342,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 5;
         if (n || m->a > 1)
             return 87;
-        if (!popup_shown[owner] || popup_disabled[owner])
+        if (no_foreground || !popup_shown[owner] || popup_disabled[owner])
             return 5;
         if (m->a) {
             // Only an actual, dequeued button press authorizes the switch.
@@ -352,19 +383,42 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         m->value = 1;
         return 0;
     case InspectPopup:
-        if (n)
+        if (n || m->a > 1)
             return 87;
+        if (m->a) {
+            pack_placement(m->data, w->saved);
+            encode(m->data + SavedBytes, 4, w->class_stamp);
+            encode(m->data + SavedBytes + 4, 4, w->focus & 1);
+            m->n = PopupInfoBytes;
+        }
         m->a = pair16(popup_boxes[target].x, popup_boxes[target].y);
         m->b = pair16(popup_boxes[target].w, popup_boxes[target].h);
         m->c = popup_state[target] | (popup_disabled[target] << 1);
         m->value = 1;
         return 0;
+    case SavePlacement: {
+        if (owner != target)
+            return 5;
+        SavedPlacement updated;
+        if (n != SavedBytes || !unpack_placement(m->data, &updated) ||
+            !allowed_box(owner, updated.normal_box))
+            return 87;
+        if (!(popup_state[target] & (PopupIconic | PopupZoomed)))
+            updated.normal_box = popup_boxes[owner];
+        w->saved = updated;
+        m->value = 1;
+        return 0;
+    }
     case MovePopup: {
         if (owner != target)
             return 5;
         PopupBox next = popup_box(m->a, m->b);
         unsigned state = m->c & (PopupIconic | PopupZoomed);
-        if (n || m->c > 127 || state == (PopupIconic | PopupZoomed) ||
+        SavedPlacement updated = w->saved;
+        if (n && (n != SavedBytes || !unpack_placement(m->data, &updated) ||
+                  !allowed_box(owner, updated.normal_box)))
+            return 87;
+        if (m->c > 127 || state == (PopupIconic | PopupZoomed) ||
             (m->c & RaisePopup && m->c & LowerPopup) || (state && !SeparatePlanes) ||
             (state == PopupIconic ? !is_parked(next) : !allowed_box(owner, next)))
             return 87;
@@ -386,6 +440,9 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             replace_region(&frames->views[target][0].update, 0);
         }
         int redraw = popup_shown[target] || (m->c & PopupVisible);
+        if (!state)
+            updated.normal_box = next;
+        w->saved = updated;
         popup_boxes[target] = next;
         // An iconic window still has WS_VISIBLE but occupies no part
         // of the desktop. Never send physical input to its parked box.
@@ -396,12 +453,25 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             order_popup(target, 1);
         if (m->c & LowerPopup)
             order_popup(target, 0);
-        if (!popup_shown[target] || popup_disabled[target]) {
-            if (keyboard_owner == target + 1)
-                keyboard_owner = 0;
-        } else if ((m->c & ActivatePopup) &&
-                   (!workspace || !keyboard_owner || keyboard_owner == target + 1))
+        // SW_SHOWMINIMIZED can keep an iconic window active, whereas
+        // SW_MINIMIZE relinquishes activation. Neither receives raw keys.
+        int requested = (m->c & ActivatePopup) && (m->c & PopupVisible) && !popup_disabled[target];
+        if (requested && (!workspace || !keyboard_owner || keyboard_owner == target + 1))
             select_foreground(target);
+        else if (!popup_shown[target] || popup_disabled[target]) {
+            if (keyboard_owner == target + 1) {
+                keyboard_owner = 0;
+                // A minimized foreground window yields to the next
+                // visible popup. This is a notification, not new input.
+                unsigned next_owner = foreground();
+                if (workspace && state == PopupIconic && next_owner < Clients &&
+                    desk[next_owner].id && presented[next_owner]) {
+                    select_foreground(next_owner);
+                    desk[next_owner].activate = 1;
+                    input_changes[next_owner] |= QsSend;
+                }
+            }
+        }
         if (workspace && redraw && presented[target])
             send_workspace();
         m->value = 1;

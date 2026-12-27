@@ -4,6 +4,9 @@
 // Fixed panes share a frame. A floating popup may span both panes. This
 // selection is made at startup, before any region is allocated or used.
 static int workspace, headless, virtual_width, virtual_height;
+static int work_width, work_height;
+#define WorkWidth (work_width ? work_width : ScreenWidth)
+#define WorkHeight (work_height ? work_height : ScreenHeight)
 enum { MaxSurfaceWidth = Tiles * MaxWidth, MaxMonitorWidth = 1920, MaxMonitorHeight = 1080 };
 #define SeparatePlanes (workspace || headless)
 #define ScreenWidth (virtual_width ? virtual_width : Tiles * Width)

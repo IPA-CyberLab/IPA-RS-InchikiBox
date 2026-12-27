@@ -21,7 +21,8 @@ static u64 request(unsigned caller, Message m, unsigned expected) {
     return m.value;
 }
 static void create(unsigned i) {
-    Message m = {.op = PublishWindow, .a = 2, .b = i, .n = 4, .data = {'X', 0, 'a' + i, 0}};
+    Message m = {
+        .op = PublishWindow, .a = 2, .b = i, .n = 8, .data = {'X', 0, 'a' + i, 0, 1, 0xc0, 0, 5}};
     ids[i] = request(i, m, 0);
     CHECK(ids[i] && desk_owner(ids[i]) == i);
     CHECK(request((i + 1) % Clients, (Message){.op = IdentifyWindow, .value = ids[i]}, 0) ==
@@ -172,6 +173,78 @@ static void switching(void) {
     publish_workspace(2);
     step_window(SwitchNext, 2);
 }
+static void viewer_command(unsigned action, unsigned slot) {
+    queue_input((u8[]){SwitchRecord, action, 0, 0}, 48);
+    if (slot == Clients) {
+        CHECK(!input_wait.owner);
+        for (unsigned i = 0; i < Clients; i++)
+            CHECK(!key_count[i]);
+        return;
+    }
+    CHECK(input_wait.owner == slot + 1 && !input_wait.press && !input_wait.delivered);
+    CHECK(key_count[slot] == 1 && (input_types(slot) & QsSend));
+    int fresh;
+    InputEvent e = take_input(slot, &fresh);
+    CHECK(e.message == ViewerCommand && e.wp == ids[slot] && e.position == action && fresh);
+    CHECK(input_wait.delivered && !input_wait.press);
+    CHECK(!request(slot, (Message){.op = PromotePopup, .a = 1, .value = ids[slot]}, 5));
+    input_done(slot);
+}
+static void minimize_all(void) {
+    Message m = {.op = MovePopup,
+                 .a = pair16(Parked, Parked),
+                 .b = pair16(IconWidth, IconHeight),
+                 .c = PopupIconic | PopupVisible};
+    for (unsigned i = 0; i < Clients; ++i)
+        place(i, 50, 20, PopupVisible | RaisePopup);
+    select_foreground(Clients - 1);
+    buttons = 1;
+    viewer_command(RequestMinimize, Clients);
+    buttons = 0;
+    capture_owner = 1;
+    viewer_command(RequestMaximize, Clients);
+    capture_owner = 0;
+    viewer_command(RequestMaximize, Clients - 1);
+    for (unsigned k = Clients; k; --k) {
+        unsigned i = k - 1;
+        CHECK(foreground() == i);
+        viewer_command(RequestMinimize, i);
+        m.value = ids[i];
+        CHECK(!request((i + 1) % Clients, m, 5));
+        CHECK(request(i, m, 0));
+        CHECK(!popup_shown[i] && popup_state[i] == (PopupVisible | PopupIconic));
+        CHECK(hit(80, 40) == (i ? ids[i - 1] : DesktopHandle));
+        CHECK(!request(i, (Message){.op = PromotePopup, .value = ids[i]}, 5));
+        if (i)
+            CHECK(keyboard_owner == i && desk[i - 1].activate && !desk[i - 1].deactivate);
+    }
+    CHECK(!keyboard_owner && foreground() == Clients);
+    viewer_command(RequestMinimize, Clients);
+    viewer_command(RequestMaximize, Clients);
+    // Exclude hidden and disabled windows, even if still iconic.
+    m.value = ids[0];
+    m.c = PopupIconic;
+    CHECK(request(0, m, 0));
+    m.value = ids[1];
+    m.c = PopupIconic | PopupVisible | PopupDisabled;
+    CHECK(request(1, m, 0));
+    viewer_command(RequestRestore, 2);
+    CHECK(keyboard_owner == 3 && request(3, (Message){.op = ReadGuiThread}, 0) == ids[2]);
+    place(2, 50, 20, PopupVisible | RaisePopup | ActivatePopup);
+    CHECK(foreground() == 2 && !desk[2].activate && !desk[2].deactivate);
+    // Coordinates reserved for the shell must agree with the iconic bit.
+    m.c = PopupVisible;
+    CHECK(!request(1, m, 87));
+    m = placement(1, 50, 20, PopupVisible | PopupIconic);
+    CHECK(!request(1, m, 87));
+    m.c |= PopupZoomed;
+    CHECK(!request(1, m, 87));
+    for (unsigned i = 0; i < Clients; i++) {
+        place(i, 50, 20, PopupVisible);
+        solid_rect(i, &frames->views[i][0], 0, 0, 236, 344, color(i));
+        publish_workspace(i);
+    }
+}
 static void edges(void) {
     // Equal local coordinates in both backing planes must remain private.
     place(0, -235, -343, PopupVisible);
@@ -265,6 +338,7 @@ void boot(void) {
     workspace_setup();
     z_order();
     switching();
+    minimize_all();
     edges();
     shadows();
     spans();

@@ -1,0 +1,10 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetModuleHandleW
+GetCommandLineW
+CreateEventW
+SetEvent
+WaitForSingleObject
+CloseHandle
+GetLastError
