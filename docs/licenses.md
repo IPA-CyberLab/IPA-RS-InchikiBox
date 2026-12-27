@@ -155,3 +155,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 [転送と再開](../tests/transfer) の C、DEF、両 ISA のアセンブリと [生成手順](../tools/transfer-probe) は自作 MIT。2026-12-27、上記 Ubuntu LLVM 18.1.3 で各 1 PE を生成。`llvm-readobj --coff-imports` で自作 DEF の KERNEL32 10 関数のみ、`llvm-objdump -d` で転送と例外処理の命令を確認。既存の自作例外レコード宣言を利用し、外部ヘッダー、CRT、組み込み関数のライブラリは含めていない。リポジトリ内の試験専用で、OCI と顧客配布の対象外。
 
 [LISTBOX の比較](../tests/lbmeta) は 2026-12-27 に自作の C、既存の自作 USER32・KERNEL32 の DEF と [生成手順](../tools/class-probe) から 28 組 56 本を作成した。MIT、試験専用、Ubuntu LLVM 18.1.3。各 PE のインポートを確認し、上記 2 モジュール以外の参照、CRT や外部のコード・フォント・画像を含まない。Windows の観測値は実行した自作プログラムがメッセージに対して得た数値で、外部のファイルを取り込まない。
+
+[カーソルと通知の追加試験](../tests/lbcursor) は同条件で自作した 20 組 40 本。自作の定義、LLVM 18.1.3 と生成手順を再利用し、実際の PE のインポートは同じ 2 モジュールに限定した。Windows のコントロールは比較用 Windows 自身が提供する。
