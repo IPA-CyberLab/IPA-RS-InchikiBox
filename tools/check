@@ -22,6 +22,7 @@ for name in nls rtljp timezone tls alloc transfer parallel threads resolver load
 done
 tests/negative
 tests/counting
+tests/cpu-features
 tests/pixels
 tests/condition-flags
 timeout 120 tests/sum-range

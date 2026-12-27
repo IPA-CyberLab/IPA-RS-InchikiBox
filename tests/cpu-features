@@ -1,0 +1,23 @@
+#!/bin/bash
+# Windows can report different optional extensions. The two virtual CPU
+# profiles and the guest timer frequency must be stable on both hosts.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/cpucaps && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+for guest in x86_64 aarch64; do
+    if [[ $guest == x86_64 ]]; then
+        flags=0000000100005744
+        frequency=0000000000000000
+    else
+        flags=000000042b0c1000
+        frequency=0000000000989680
+    fi
+    for repeat in 1 2; do
+        timeout 6 build/inchiki "tests/cpucaps/$guest.exe" </dev/null >"$dir/result"
+        printf '%s0000000000989680%s' "$flags" "$frequency" | cmp - "$dir/result"
+    done
+    echo "$guest cpucaps mask=$flags QPF=10000000 CNTFRQ=$frequency repeated twice"
+done

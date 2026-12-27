@@ -394,6 +394,10 @@ tests/process-libs
 
 `tools/host && tests/native-entrypoints && tests/negative` で、[同じ 7 件のリソースを持つ PE](tests/resources) を検査します。数値と名前での検索、言語別の取得、文字列の切り詰め、列挙の中断、壊れたテーブルを扱います。[実装範囲](docs/design.md#pe-に含まれるリソース)
 
+### CPU 機能とカウンター
+
+`tools/host && tests/cpu-features` は同じ [試験 PE](tests/cpucaps) を 2 回ずつ実行します。Windows から見える機能、経過時間、API と命令の関係を検査します。ホストの CPU 型番や実クロックはゲストに渡しません。[実装範囲](docs/design.md#ゲストの-cpu-機能と時刻命令)
+
 ### 日本語入力と変換の境界
 
 `tools/host && tests/native-entrypoints` は、[文字コード](tests/pageinfo)、[文字移動](tests/charstep)、[短い出力](tests/defchars) など 12 組の共通 PE を両 ISA で照合します。CP932 と UTF-8 に対応し、既定の ANSI と OEM は 932 です。[近似変換、未対応文字、対象範囲](docs/design.md#日本語コードページとカーソル移動) を確認してください。

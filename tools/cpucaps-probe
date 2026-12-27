@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/cpucaps
+for arch in x86_64 aarch64; do
+    out=build/cpucaps/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/cpucaps/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/cpucaps/kernel32.def -l "$out.lib"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
+        /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/cpucaps && sha256sum *.exe >SHA256SUMS)
+cmp tests/cpucaps/SHA256SUMS build/cpucaps/SHA256SUMS

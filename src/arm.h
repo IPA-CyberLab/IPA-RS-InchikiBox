@@ -21,6 +21,7 @@ static u64 arm_shift(u64 v, unsigned w, u32 op, int rotate) {
         fail("invalid A64 shift", op);
     return shifted_value(v, w, kind, amount);
 }
+#include "processor.h"
 #include "neon.h"
 #include "armfloat.h"
 #include "neonfloat.h"
@@ -44,6 +45,15 @@ static void step_arm(void) {
     int sp = 0;
     if ((op & 0x7e000000) == 0x1e000000 && arm_float(op, d, n, m))
         return;
+    if ((op & 0xffffffe0u) == 0xd53be000 || (op & 0xffffffe0u) == 0xd53be040) {
+        // CNTFRQ_EL0 and CNTVCT_EL0 refer to the same virtual clock as QPC.
+        u64 value = op & 64 ? cpu_ticks() : GuestFrequency;
+        if (d != 31)
+            reg[d] = value;
+        return;
+    }
+    if (op == 0xd5033fdfu)
+        return; // ISB SY. The interpreter has no prefetched instructions.
     if ((op & 0xffffffe0u) == 0xd53b4200) { // MRS Xt,NZCV
         if (d != 31)
             reg[d] = arm_nzcv();

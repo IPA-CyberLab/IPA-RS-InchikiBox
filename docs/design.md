@@ -1371,3 +1371,13 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - 読み込み時に遅延スロットを書き換えない。[自作 PE](../tests/delay/replay.c) がリンカーの中継コードとヘルパーを実行する。初回にモジュールと関数を探し、次回のために関数ポインターを保存する。ゲスト自身が元のポインターに戻して DLL を解放する。保存済みの中継先と更新後の関数をそれぞれ呼び、重複解決と引数の破損を検査する。複数スレッドによる初回解決の競合は未検証。
 - [LoadLibraryExW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexw) のアプリ配置先検索 0x200 と System32 検索 0x800、その併用に対応する。候補は実行前に許可した自作 DLL と内部モジュールに限る。0x200 の候補はゲスト上の EXE の親フォルダーを照合する。自作 DLL から仮想システム DLL や既知の API セットへの関数転送は関数名を照合し、参照先を DLL ごとに記録する。システム関数への序数転送、未知のバージョン、カーネルへの転送を拒否する。
 - [最初の試験](../tests/delay/client.c) は、2 回目の呼び出しで必ずアドレス表を読み直すと仮定していた。x64 は再読込し、ARM64 は最初の中継先を x19 に残した。ARM64 では再解決時に試験自身が終了値 54 を要求し、終了通知で DLL が 41 を要求した。元の PE をそのまま残し、保存済みポインターを明示的に呼ぶ別の試験を追加した。[試験スクリプト](../tests/delay-imports) は両者を区別し、候補なし、別 ISA、破損した表と未対応の転送先も検査する。
+
+### ゲストの CPU 機能と時刻命令
+
+2026-12-27。Windows 11 26H2 向けの [IsProcessorFeaturePresent](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) と [高分解能の計時](https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps)、[Intel SDM Vol. 2、資料 789581 の CPUID](https://cdrdv2-public.intel.com/789581/325383-sdm-vol-2abcd.pdf#page=348)、[同資料群 671200 の RDTSC と RDTSCP](https://cdrdv2-public.intel.com/671200/325462-sdm-vol-1-2abcd-3abcd.pdf#page=1778)、[Arm Generic Timer、2019 年](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Generic%20Timer.pdf?revision=c710e7a7-9f52-4901-8c9d-91b19f44f9c7) を参照。
+
+同じ入力バイナリが両ホストで同じ命令経路を選ぶよう、[ゲストの機能表](../src/processor.h) を参照する。CPU 1 個、x64 はファミリー 6。CPUID の識別文字列は本プロジェクト固有。基本葉 7、拡張葉 80000008h までで、未定義の葉は最高基本葉と同じゼロ値を返す。ARM64 は ARMv8、整数除算、浮動小数点、NEON、64 ビットのアトミックなロードとストア、LSE を選択する。SSE や NEON の各系列は実装した命令に限る。AVX、XSAVE 等を選ばず、未実装の命令や不正な接頭辞は診断して停止する。ホスト CPU の命令やシステムレジスターの値を転送しない。
+
+- [x64](../src/x64.h) は RDTSC と RDTSCP の出力を EDX と EAX に分け、後者の ECX には単一 CPU の補助値 0 を返す。[ARM64](../src/arm.h) は CNTVCT_EL0 と CNTFRQ_EL0 を読み出す。ISB SY の時点で次の命令は未取得。すべて命令順に実行する。
+- [QPC](../src/clock.h) と同じセッション起点の単調時計を 10 MHz に換算する。時刻の取得は既存の上限付き通信を介して行う。実時間は待機やホスト負荷で変動する。物理 CPU のサイクル数、命令タイミングやサイドチャネルに対する保護を保証しない。
+- [単体試験](../tests/cpucaps/unit.h) は上位ビットの消去、フラグ、下位 32 ビットの桁上がり、命令の末尾での実行権限エラーと副作用、XZR と SP を検査する。[両 ISA の PE](../tests/cpucaps/client.c) は 0〜63 の機能ビット、QPC 周波数、ARM の周波数（x64 は 0）を各 16 桁の 16 進で出力する。Windows では実機や VM 由来の差を許し、照会結果の関係とカウンターの前進を照合する。Linux の両 ISA では仮想 CPU の値を全桁照合する。

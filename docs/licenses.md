@@ -436,3 +436,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。自作の [C、DEF、試験用 EXE と DLL](../tests/delay) は各 ISA に 2 EXE と 1 DLL。[生成手順](../tools/delay-probe) は確認済みの Ubuntu LLVM 18.1.3（1ubuntu1）をビルド時のみ使用。既存の [文字列用 DEF](../tests/ascore/string.def) と上記 DEF から作るインポートライブラリはビルド内に限る。自作のヘルパーとランタイムの実装は MIT。Windows SDK、delayimp.lib、CRT、Windows 由来の DLL、ビルドツールを同梱しない。
 
 `/delayload` はリンカーが x64 と ARM64 の呼び出しを中継する短い命令列を EXE に生成するため、[LLD 18.1.3 の COFF/DLL.cpp](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/COFF/DLL.cpp)、[COFF/Writer.cpp](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/COFF/Writer.cpp) と [同版の許諾原文](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/lld/LICENSE.TXT) を確認した。これらの断片の由来は LLVM プロジェクト、Apache-2.0 WITH LLVM-exception。自作コードをコンパイルした結果、オブジェクト形式に埋め込まれる部分には同例外があり、4(a)、4(b)、4(d) の条件が免除される。対象はリポジトリとソース配布物の試験 PE で、サーバー側の ELF にこの中継コードは入らない。LLVM のソースを取り込んでいない。新規リンク依存と追加の顧客配布物はない。
+
+### CPU 機能照会と汎用タイマー
+
+2026-12-27。[試験 C、DEF、命令の単体試験](../tests/cpucaps) と CPU・API の処理は自作 MIT。命令名と機能番号は [公開資料](design.md#ゲストの-cpu-機能と時刻命令) から確認した。確認済みの Ubuntu LLVM 18.1.3（1ubuntu1）で [各 ISA に 1 本](../tools/cpucaps-probe) を生成し、リポジトリとソース配布物に含める。インラインアセンブリも自作。既存の生成方法と同じく、KERNEL32 は宣言をもとにしたインポートのみ。外部のソース、CPU 照会ライブラリ、SDK、CRT、ビルド用バイナリを取り込まない。

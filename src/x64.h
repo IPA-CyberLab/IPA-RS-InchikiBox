@@ -1,3 +1,60 @@
+#include "processor.h"
+// Never run CPUID on the physical host. Leaf 7 is the highest basic
+// leaf and reports no optional extensions for all subleaf indices.
+// Unsupported leaves and inputs above the advertised maxima thus read zero.
+static void x64_cpuid(void) {
+    u32 leaf = reg[0], a = 0, b = 0, c = 0, d = 0;
+    switch (leaf) {
+    case 0: {
+        static const u8 vendor[12] = "InchikiBoxVM";
+        a = 7;
+        b = decode(vendor, 4);
+        d = decode(vendor + 4, 4);
+        c = decode(vendor + 8, 4);
+        break;
+    }
+    case 1:
+        a = 6u << 8; // Family 6 matches GetSystemInfo.
+        b = 1u << 16;
+        c = (processor_feature(PfCx16) << 13) | (1u << 23); // POPCNT
+        d = (processor_feature(PfTsc) << 4) | (processor_feature(PfPae) << 6) |
+            (processor_feature(PfCx8) << 8) | (1u << 15) | // CMOV
+            (processor_feature(PfSse) << 25) | (processor_feature(PfSse2) << 26);
+        break;
+    case 2:
+        a = 1; // One query, no cache descriptors.
+        break;
+    case 0x80000000u:
+        a = 0x80000008u;
+        break;
+    case 0x80000001u:
+        c = 1; // LAHF and SAHF in 64-bit mode
+        d = (processor_feature(PfNx) << 20) | (processor_feature(PfRdtscp) << 27) | (1u << 29);
+        break;
+    case 0x80000002u:
+    case 0x80000003u:
+    case 0x80000004u: {
+        static const u8 brand[48] = "InchikiBox x64 Interpreter";
+        const u8 *part = brand + 16 * (leaf - 0x80000002u);
+        a = decode(part, 4);
+        b = decode(part + 4, 4);
+        c = decode(part + 8, 4);
+        d = decode(part + 12, 4);
+        break;
+    }
+    case 0x80000007u:
+        d = processor_feature(PfTsc) << 8; // invariant rate
+        break;
+    case 0x80000008u:
+        a = (48u << 8) | 36u;
+        break;
+    }
+    // Writes to the four 32-bit destinations zero-extend into the GPRs.
+    reg[0] = a;
+    reg[3] = b;
+    reg[1] = c;
+    reg[2] = d;
+}
 // An instruction may straddle a page boundary. Fetch only bytes actually
 // used by its encoding, and stop the decoder before using a missing byte.
 #define FETCH(size)                                                                                \
@@ -513,6 +570,23 @@ static void step_x64(void) {
         op = 256 + FETCH(1);
     if (locked && op >= 256 && op != 0x1c7 && !x64_exchange(op) && !bit_string(op))
         fail("unsupported x64 LOCK extension", op);
+    if (op == 0x1a2) {
+        x64_cpuid();
+        return;
+    }
+    if (op == 0x131 || op == 0x101) {
+        if (op == 0x101) {
+            unsigned third = FETCH(1);
+            if (third != 0xf9)
+                fail("unsupported x64 0F 01 opcode", third);
+        }
+        u64 ticks = cpu_ticks();
+        reg[0] = (u32)ticks;
+        reg[2] = ticks >> 32;
+        if (op == 0x101)
+            reg[1] = 0; // RDTSCP returns the sole virtual processor's TSC_AUX.
+        return;
+    }
     if (op == 0x1bc || op == 0x1bd) {
         x64_scan(op - 256, rex, w, 0);
         return;

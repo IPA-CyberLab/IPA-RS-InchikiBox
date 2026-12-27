@@ -1,6 +1,7 @@
 // The interpreter schedules one guest CPU per process. Expose its guest
 // machine and guest address ranges, never the Linux host topology or PID.
 // Both supported profiles run their PE32+ directly in the guest namespace.
+#include "processor.h"
 enum { GuestCpus = 1, GuestGroups = 1, ProcessMachineType = 9 };
 static u32 guest_machine(void) {
     return arm ? 0xaa64 : 0x8664;
@@ -54,6 +55,8 @@ static u64 platform_api(unsigned id, const u64 *a) {
     switch (id) {
     case ApiNtQueryInformationProcess:
         return query_self(a);
+    case ApiIsProcessorFeaturePresent:
+        return processor_feature((u32)a[0]);
     case ApiGetSystemInfo:
     case ApiGetNativeSystemInfo:
         system_info(a[0]);

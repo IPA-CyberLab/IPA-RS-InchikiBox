@@ -1,7 +1,11 @@
+#include "processor.h"
 // All monotonic clocks within this virtual session use a common epoch.
 static u64 uptime_ns(void) {
     Message now = {.op = Timestamp};
     return rpc(&now) - session_start;
+}
+static u64 performance_ticks(void) {
+    return uptime_ns() / (1000000000u / GuestFrequency);
 }
 #include "civil.h"
 static u64 wall_ticks(int local) {
@@ -19,7 +23,7 @@ static u64 clock_api(unsigned id, const u64 *a) {
         return id == ApiGetTickCount ? (u32)elapsed : elapsed;
     }
     if (id == ApiQueryPerformanceCounter || id == ApiQueryPerformanceFrequency) {
-        save(destination, 8, id == ApiQueryPerformanceFrequency ? 10000000 : uptime_ns() / 100);
+        save(destination, 8, id == ApiQueryPerformanceFrequency ? GuestFrequency : performance_ticks());
         return 1;
     }
     if (id == ApiGetSystemTimeAsFileTime || id == ApiGetSystemTimePreciseAsFileTime) {

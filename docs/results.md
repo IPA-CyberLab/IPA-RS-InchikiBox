@@ -1411,3 +1411,16 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 ### 遅延読み込みの初回試験
 
 手元の Linux x86-64（gVisor）で `tools/host && tests/delay-imports` を実行した。両 ISA とも [replay.exe](../tests/delay/replay.c) は `shAnrconnnhnD-hAnrconnnhnDe` を出力して 0、DLL を渡さないと `sh` を出力して 53。初期の [client.exe](../tests/delay/client.c) は x64 で `shAnronnnhnD-hAnronnnhnDe` と 0、ARM64 で `shAn` と 41。後者は試験ヘルパー自身の前提が崩れる例として記録した。両 ISA の不正な表、異種 DLL、未実装の関数への転送を起動前に拒否した。`tests/runtime-libs`、`tests/chains` と内部モジュールの単体試験も合格。`tools/host aarch64` と ELF の監査はビルドのみ。基準表のコンソール試験とは別に集計する。
+
+### 時刻命令と API の照合
+
+[70d6892d の Linux 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52175971898) と同コミットの手元の x86-64 のコンソール記録を再計算した。各環境で AMD64・ARM64 が各 88 件、合計 528 件の SHA-256、標準出力、終了値が一致した。ベアメタルは未検証。
+
+時刻命令を追加した作業ツリーでは、手元の Linux x86-64 で `tools/host && tests/cpu-features` を確認した。両 PE は追加前に IsProcessorFeaturePresent の解決で 255。追加後は 2 回とも終了値 0 で [SHA-256](../tests/cpucaps/SHA256SUMS) は不変。以下は仮想 CPU の値である。
+
+| PE | 調べた 64 機能のビット列（16 進） | QPC の周波数 | ARM 汎用タイマーの周波数 |
+|---|---|---:|---:|
+| AMD64 | `0000000100005744` | 10 MHz | 対象外 |
+| ARM64 | `000000042b0c1000` | 10 MHz | 10 MHz |
+
+`bits`、`systems`、`dates`、`atomic` の単体試験と `tests/negative` が通った。ARM64 の物理ホスト試験と日本語版 Windows 11 の比較は未検証。

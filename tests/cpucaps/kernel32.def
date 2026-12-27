@@ -1,0 +1,11 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+IsProcessorFeaturePresent
+QueryPerformanceCounter
+QueryPerformanceFrequency
+Sleep
+SetLastError
+GetLastError
+GetStdHandle
+WriteFile
+ExitProcess

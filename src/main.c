@@ -383,6 +383,7 @@ void boot(long *args) {
             set_arguments(i, suffix[i]);
     }
     unsigned slot = isolate(processes, allocate_worker, prepare_broker_images);
+    read_guest_ticks = performance_ticks;
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);

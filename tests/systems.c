@@ -217,6 +217,13 @@ static void system_profile(void) {
     child_mode = 1;
     u64 parent = guest_pid(0);
     u32 native = arm ? 0xaa64 : 0x8664;
+    last_error = 321;
+    CHECK(PLATFORM(IsProcessorFeaturePresent, 12) == 1);
+    CHECK(PLATFORM(IsProcessorFeaturePresent, 10) == (u64)!arm);
+    CHECK(PLATFORM(IsProcessorFeaturePresent, 29) == (u64)arm);
+    CHECK(!PLATFORM(IsProcessorFeaturePresent, 39));
+    CHECK(!PLATFORM(IsProcessorFeaturePresent, 0xffffffff));
+    CHECK(PLATFORM(IsProcessorFeaturePresent, 0xaabbccdd0000000cul) == 1 && last_error == 321);
     for (unsigned i = 0; i < ThreadLimit; i++) {
         running = i;
         CHECK(PLATFORM(GetCurrentThread, 0) == ~1ul);

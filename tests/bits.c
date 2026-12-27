@@ -22,6 +22,7 @@ static void one(u64 bits, unsigned n) {
         step_x64();
     CHECK(pc == exe.va + n);
 }
+#include "cpucaps/unit.h"
 #include "countbits/unit.h"
 #include "flagstate/unit.h"
 #include "transfer/unit.h"
@@ -591,5 +592,6 @@ void boot(void) {
     flag_instructions();
     string_transfer();
     structure_transfer();
+    processor_instructions();
     quit(0);
 }
