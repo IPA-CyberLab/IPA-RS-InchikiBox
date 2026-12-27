@@ -214,3 +214,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。[異なる倍率](../tests/gha23) と [2 色の位置・画面境界](../tests/ghshiftx/pair.h) の観測に自作 PE 20 組 40 本を追加。従来の自作宣言、LLVM 18.1.3 と自作 DEF を使い、両 ISA の import が KERNEL32、GDI32 の既存関数のみであることを確認。CRT・追加素材なし、自作 MIT で検査用ソースと PE のみ配布する。
 
 2026-12-27。高倍率、境界、斜線と格子を [位置と前景色を変えて比較](../tests/ghbmain/pattern.h) する自作 PE 20 組 40 本。既存の LLVM 18.1.3 と自作宣言で CRT なし。KERNEL32・GDI32 のみを参照することを全 PE で自作 DEF と照合した。素材追加なし、検査用ソースと PE は自作 MIT。
+
+2026-12-27。[市松模様の隣接色・境界と倍率](../tests/ghcnear/cells.h) を変更する自作試験 16 組 32 本。従来と同じ LLVM 18.1.3、自作 MIT の C と DEF。両 ISA のインポート名を自作定義と照合し、KERNEL32・GDI32 の範囲で CRT なし。追加の外部素材なし。

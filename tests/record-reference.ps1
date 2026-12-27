@@ -39,7 +39,8 @@ $ghProbes = @('gdihaxis','gdihwider','gdihnarrow','gdihlevels','gdihup','gdihdow
 $gyProbes = @('ghcolumn','ghrow','ghlevel','ghpair','ghfaint','ghsingle','ghtwice','ghcombo','ghwide','ghmixed','ghmirror','ghscale','ghline','ghpale','ghslope','ghsolid','ghblank','ghfull','ghsplit','ghpartial')
 $gzProbes = @('gha23','gha34','gha56','gha68','gha78','gha810','gha710','gha47','gha49','gha36','gha69','gha58','ghshiftx','ghshifty','ghwhite','ghleft','ghtop','ghright','ghcorner','ghaxis')
 $gnProbes = @('ghb412','ghb411','ghb410','ghb37','ghb59','ghb89','ghb79','ghb46','ghb38','ghb413','ghbend','ghbhalf','ghbsource','ghbbox','ghbsame','ghbmain','ghbanti','ghblow','ghbboard','ghbvalue')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes
+$gtProbes = @('ghc313','ghc416','ghc517','ghc518','ghcnear','ghcabove','ghcfar','ghcside','ghcring','ghcother','ghcblue','ghcgreen','ghcedge','ghcleft','ghcupper','ghclower')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -113,6 +114,7 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -in $gtProbes) { continue }
                 if ($Opt -in $gnProbes) { continue }
                 if ($Opt -in $gzProbes) { continue }
                 if ($Opt -in $gyProbes) { continue }
