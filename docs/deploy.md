@@ -175,3 +175,19 @@ tests/pod-kanban
 `image` は上記手順の 2 CPU 対応 OCI インデックスのダイジェストで固定します。アプリは読み取り専用の共通 ConfigMap に各版 1 本ずつ置きます。`any`、`x86_64`、`aarch64` で同じ 4 本の起動引数を使います。1 Pod に 1 セッションです。`new` と `resume` は同じセッション専用の PVC を使います。初期化済みのボリュームへの再開では作成コマンドを除きます。
 
 [自動試験](../tests/pod-kanban) は 3 通りの CPU 指定と 3 通りの保存設定を検査します。生成した引数配列のパスをローカル用に読み替え、同じ PE で保存、再読込、変更、再度の読込を検査します。続いて 2 セッションを同時に起動します。通常のコンテナ内のプロセス構成を対象にしており、専用 CRI ハンドラー、実際のノード配置、CNI、CSI、カーネル側の制限はこの試験では未検証です。
+
+#### アプリを配置してから 4 窓を起動する
+
+```bash
+tools/desktop-plan fixtures kanban >build/kanban-config.yaml
+tools/desktop-plan kanban-package aarch64 >build/kanban-setup.yaml
+tools/desktop-plan claim cards "$STORAGECLASS" >build/cards-claim.yaml
+tools/desktop-plan "$IMAGE" any cards new kanban-setup-aarch64 >build/cards-first.yaml
+tools/desktop-plan "$IMAGE" any cards resume kanban-installed >build/cards-next.yaml
+tests/pod-kanban x86_64
+tests/pod-kanban aarch64
+```
+
+`kanban-package` の CPU と `kanban-setup-` の接尾辞を両方 `x86_64` にしても同じファイルを配置します。CPU はインストーラーの命令セットを選びます。ノードは `any` で固定しません。初回はボリューム作成後に `install-kanban` が専用の変更不可 ConfigMap からインストーラーを実行します。実行コンテナは検査用 PE 2 本を読み取り専用でマウントします。全 4 プロセスの `--process-image-dir` は「仕事の流れ」です。
+
+初回用と再開用の Pod は同時に適用しません。終了確認後に同じ PVC を再開用 Pod だけに渡します。再開用にはインストーラーのマウントも作成コマンドもありません。初回の `kanban-installed` や再開時の `kanban-setup-*` は生成時点で拒否します。検証スクリプトは両方の ConfigMap を復号し、生成した各引数列で 3 回起動して、毎回保存先の複製からアプリを削除してカードだけを検査します。実クラスターとストレージ障害からの復旧は未検証です。

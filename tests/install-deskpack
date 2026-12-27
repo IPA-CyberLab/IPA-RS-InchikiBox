@@ -1,0 +1,108 @@
+#!/bin/bash
+# Each installer must work with the other ISA's verifier/uninstaller.
+# Compare each persisted file independently, then use only approved
+# copies returned by the broker to run the four-process sessions.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/dirunit
+for suite in deskpack kanban zgroup quartet modules; do
+    (cd "tests/$suite"; sha256sum -c --quiet SHA256SUMS)
+done
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+items=(tests/{kanban,zgroup,quartet}/{x86_64,aarch64}.exe
+       tests/modules/{x86_64,aarch64}/{client.exe,ibhelper.dll})
+invoke() {
+    local expected=$1 status=0
+    shift
+    timeout 15 build/inchiki --state "$volume" "$@" </dev/null >"$work/out" 2>"$work/err" || status=$?
+    if [[ $status != "$expected" || ( $expected != 255 && -s $work/err ) ]]; then
+        cat "$work/err" >&2
+        echo "expected $expected, got $status for $*" >&2
+        exit 1
+    fi
+}
+setup() {
+    invoke "$1" "${@:3}" "tests/deskpack/$2.exe"
+    [[ ! -s $work/out ]]
+}
+verify() {
+    for index in "${!items[@]}"; do
+        build/dirunit "p$index" "$volume" | cmp - "${items[index]}"
+    done
+}
+run_suites() {
+    local -a flags=() command=() folders=() dlls=() clients=()
+    local i cpu folder
+    for i in 1 2 3 4; do
+        cpu=$first
+        if ((i%2==0)); then cpu=$second; fi
+        folder=部品64
+        if [[ $cpu == aarch64 ]]; then folder=部品ARM; fi
+        flags+=(--process-image-dir "$i" 四人組 --process-args "$i" "${i}春0")
+        command+=(--process-image-dir "$i" 窓順 --process-args "$i" "$i")
+        folders+=(--process-image-dir "$i" "$folder")
+        dlls+=(--process-dll "$i" "tests/modules/$cpu/ibhelper.dll")
+        clients+=("tests/modules/$cpu/client.exe")
+    done
+    invoke 0 "${flags[@]}" --installed --session tests/quartet/{"$first","$second","$first","$second"}.exe
+    [[ $(stat -c%s "$work/out") == 4 && $(fold -w1 <"$work/out" | sort | tr -d '\n') == ABCD ]]
+    invoke 0 "${command[@]}" --installed --session tests/zgroup/{"$first","$second","$first","$second"}.exe
+    printf '%s' 'BBDBDAC-CA--BDAC-CA--DCDDACB--AB-DACB--AB-' | cmp - "$work/out"
+    # Every symbol in this trace is unique. A valid interleaving of four
+    # instances never has more successors than predecessors at any prefix.
+    invoke 0 "${folders[@]}" "${dlls[@]}" --installed --session "${clients[@]}"
+    local callbacks=aAbMiIjTdDeXfFg
+    [[ $(stat -c%s "$work/out") == $((4*${#callbacks})) ]]
+    LC_ALL=C awk -v expected="$callbacks" '
+        { for (i=1;i<=length();i++) {
+            step=index(expected,substr($0,i,1))
+            if (!step || ++n[step]>4 || (step>1 && n[step]>n[step-1])) bad=1
+        }}
+        END {exit bad || NR!=1 || n[length(expected)]!=4}' "$work/out"
+}
+for first in x86_64 aarch64; do
+    second=x86_64
+    if [[ $first == x86_64 ]]; then second=aarch64; fi
+    volume=$work/$first
+    build/inchiki --create-state "$volume"
+    setup 9 "$first" --args --unknown
+    setup 5 "$second" --args --verify
+    setup 0 "$first"
+    setup 183 "$second"
+    setup 0 "$second" --args --verify
+    verify
+    run_suites
+    verify
+    setup 0 "$second" --args --remove
+    build/dirunit Z "$volume"
+    volume=$work/$first-fit
+    build/inchiki --create-state "$volume"
+    build/dirunit PackFit "$volume"
+    setup 0 "$first"
+    setup 0 "$second" --args --verify
+    setup 0 "$second" --args --remove
+    build/dirunit PackKept "$volume"
+    volume=$work/$first-short
+    build/inchiki --create-state "$volume"
+    build/dirunit PackShort "$volume"
+    setup 3 "$first"
+    build/dirunit PackRolledBack "$volume"
+    echo "deskpack $first: exact capacity, one-byte shortage and rollback passed"
+    echo "deskpack $first to $second: exact files, shared memory, ordered windows, DLL callbacks and removal passed"
+done
+
+volume=$work/modified
+build/inchiki --create-state "$volume"
+setup 0 x86_64
+for i in 0 3 7 9; do
+    build/dirunit "x$i" "$volume"
+    cp "$volume" "$work/damaged"
+    setup 5 aarch64 --args --verify
+    setup 5 aarch64 --args --remove
+    cmp "$volume" "$work/damaged"
+    build/dirunit "x$i" "$volume"
+done
+verify
+setup 0 aarch64 --args --remove
+build/dirunit Z "$volume"

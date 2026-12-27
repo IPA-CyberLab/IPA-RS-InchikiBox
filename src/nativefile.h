@@ -194,10 +194,10 @@ static u32 native_info(int set, const u64 *a) {
     u32 kind = a[4], cap = a[3],
         size = kind == 14     ? 8
                : !set && kind ? file_query_size(kind)
-               : set          ? kind == 20   ? 8
-                                : kind == 4  ? 40
-                                : kind == 13 ? 1
-                                             : 0
+               : set          ? (kind == 19 || kind == 20) ? 8
+                                : kind == 4                ? 40
+                                : kind == 13               ? 1
+                                                           : 0
                               : 0;
     if (!size)
         return NtUnsupported;

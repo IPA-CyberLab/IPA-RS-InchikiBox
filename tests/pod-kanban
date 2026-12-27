@@ -25,9 +25,37 @@ done
 manifest=$PWD/tests/kanban/SHA256SUMS
 (cd "$dir/pe"; sha256sum -c --quiet "$manifest")
 source tests/pod-command.sh
+setup_arch=${1:-}
+if [[ -n $setup_arch ]]; then
+    [[ $# == 1 && ( $setup_arch == x86_64 || $setup_arch == aarch64 ) ]]
+    "$plan" kanban-package "$setup_arch" >"$dir/package"
+    grep -Fqx 'immutable: true' "$dir/package"
+    installer=$(awk '$1=="name:"{print $2}' "$dir/package")
+    [[ $installer == inchiki-setup-* && $(grep -c '^  .*\.exe: ' "$dir/package") == 1 ]]
+    grep -F '  setup.exe: ' "$dir/package" | cut -d'"' -f2 | base64 -d >"$dir/pe/setup.exe"
+    cmp "tests/deskpack/$setup_arch.exe" "$dir/pe/setup.exe"
+    # Init and runtime mount different read-only ConfigMaps at /pe.
+    mv "$dir/pe/setup.exe" "$dir/setup.exe"
+    for invalid in 'new kanban-installed' 'ephemeral kanban-installed' \
+                   "resume kanban-setup-$setup_arch" 'new kanban-setup-other'; do
+        rc=0
+        "$plan" "$image" any cards $invalid >"$dir/fail" 2>/dev/null || rc=$?
+        [[ $rc == 2 && ! -s $dir/fail ]]
+    done
+else
+    [[ $# == 0 ]]
+fi
+select_plan() {
+    variant=kanban
+    if [[ -n $setup_arch ]]; then
+        variant=kanban-setup-$setup_arch
+        if [[ $2 == resume ]]; then variant=kanban-installed; fi
+    fi
+    "$plan" "$image" "$1" cards "$2" "$variant" >"$dir/pod"
+}
 for host in x86_64 aarch64 any; do
     for state in new resume ephemeral; do
-        "$plan" "$image" "$host" cards "$state" kanban >"$dir/pod"
+        select_plan "$host" "$state"
         case $host in
             x86_64) grep -Fq 'kubernetes.io/arch: amd64' "$dir/pod" ;;
             aarch64) grep -Fq 'kubernetes.io/arch: arm64' "$dir/pod" ;;
@@ -38,6 +66,21 @@ for host in x86_64 aarch64 any; do
             count=2
             if grep -Fq -- '--create-state' "$dir/pod"; then exit 1; fi
         fi
+        if [[ -n $setup_arch ]]; then
+            grep -Fq -- '"--installed",' "$dir/pod"
+            for index in 1 2 3 4; do
+                grep -Fq -- "\"--process-image-dir\", \"$index\", \"仕事の流れ\"" "$dir/pod"
+            done
+        elif grep -Eq -- '--installed|--process-image-dir' "$dir/pod"; then exit 1; fi
+        if [[ -n $setup_arch && $state != resume ]]; then
+            count=4
+            grep -Fqx "        name: \"$installer\"" "$dir/pod"
+            [[ $(grep -Fc 'installer, mountPath: /pe, readOnly: true' "$dir/pod") == 1 ]]
+            [[ $(awk '/^    - name: / && !seen {print $3} /^  containers:/ {seen=1}' "$dir/pod") == \
+                 $'private-socket\nprovision-state\ninstall-kanban' ]]
+            read_command install-kanban inchiki
+            [[ ${#command[@]} == 4 && ${command[3]} == "$dir/pe/setup.exe" ]]
+        elif grep -Eq 'installer|install-kanban|setup\.exe' "$dir/pod"; then exit 1; fi
         if [[ $state == ephemeral ]]; then
             if grep -Fq 'claimName:' "$dir/pod"; then exit 1; fi
         else
@@ -52,7 +95,7 @@ for host in x86_64 aarch64 any; do
             "name: \"$apps\"" '"/seat", "--workspace", "ready", "/exchange/private"'; do
             grep -Fq -- "$field" "$dir/pod"
         done
-        if grep -Eq 'hostNetwork:|hostIPC:|hostPID:|hostPath:|privileged:|ports:|runtimeClassName:|installer' "$dir/pod"; then
+        if grep -Eq 'hostNetwork:|hostIPC:|hostPID:|hostPath:|privileged:|ports:|runtimeClassName:' "$dir/pod"; then
             exit 1
         fi
         read_command runtime seat
@@ -102,13 +145,19 @@ postcard_disconnect() {
 }
 launch() {
     local ready
-    "$plan" "$image" any cards "$1" kanban >"$dir/pod"
+    select_plan any "$1"
     mkdir -m2770 "$dir/exchange"
     read_command private-socket seat
     "${command[@]}"
     if [[ $1 == new ]]; then
         read_command provision-state inchiki
         "${command[@]}"
+        if [[ -n $setup_arch ]]; then
+            read_command install-kanban inchiki
+            mv "$dir/setup.exe" "$dir/pe/setup.exe"
+            "${command[@]}"
+            unlink "$dir/pe/setup.exe"
+        fi
     fi
     read_command runtime seat
     build/seat --notify "${command[@]:1}" >"$dir/start" &
@@ -125,7 +174,14 @@ shutdown_board() {
     wait "$pid"
     exec 7>&- 8<&-
     rmdir "$dir/exchange/private" "$dir/exchange"
-    build/dirunit "$1" "$dir/data/desktop.ibs"
+    local state=$dir/data/desktop.ibs
+    if [[ -n $setup_arch ]]; then
+        # Check user data independently, leaving the actual volume intact.
+        cp "$state" "$dir/inspection"
+        state=$dir/inspection
+        build/inchiki --state "$state" --args --remove "tests/deskpack/$setup_arch.exe"
+    fi
+    build/dirunit "$1" "$state"
 }
 mkfifo "$dir/input" "$dir/output" "$dir/start"
 launch new
@@ -139,5 +195,5 @@ shutdown_board BoardNext
 launch resume
 expect_frame restored
 shutdown_board BoardNext
-echo 'Board plan, four processes from two immutable ConfigMap PEs and two local resumes passed'
-tests/kanban-tenants "$dir/pe"
+echo "Board plan, four processes, two local resumes, installer=${setup_arch:-none} passed"
+if [[ -z $setup_arch ]]; then tests/kanban-tenants "$dir/pe"; fi

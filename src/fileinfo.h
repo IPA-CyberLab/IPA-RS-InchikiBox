@@ -114,13 +114,13 @@ static u32 set_disk_info(u64 handle, unsigned kind, u64 input, u32 size) {
             return 24;
         m.op = MarkDeletion;
         m.a = !!load(input, 1);
-    } else if (kind == 20) {
+    } else if (kind == 19 || kind == 20) {
         if (size < 8)
             return 24;
         u64 length = load(input, 8);
         if (length >> 63)
             return 87;
-        m.op = ResizeDisk;
+        m.op = kind == 19 ? AllocateDisk : ResizeDisk;
         m.a = length;
         m.b = length >> 32;
     } else
@@ -161,7 +161,11 @@ static u32 handle_info(unsigned id, const u64 *a) {
         }
         status = query_disk_info(a[0], kind, a[2], a[3], &written);
     } else if (id == ApiSetFileInformationByHandle) {
-        unsigned mode = a[1], kind = mode == 0 ? 4 : mode == 4 ? 13 : mode == 6 ? 20 : 0;
+        unsigned mode = a[1], kind = mode == 0   ? 4
+                                     : mode == 4 ? 13
+                                     : mode == 5 ? 19
+                                     : mode == 6 ? 20
+                                                 : 0;
         if (!a[2])
             return error(87);
         status =

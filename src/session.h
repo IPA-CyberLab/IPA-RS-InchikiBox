@@ -73,6 +73,7 @@ enum {
     SizeDisk,
     EndDisk,
     ResizeDisk,
+    AllocateDisk,
     DescribeDisk,
     CursorDisk,
     TypeDisk,
@@ -221,6 +222,9 @@ typedef struct {
     Name name;
     u8 *bytes;
     u32 length, pending, image_owners, revision, directory, nonresident;
+    // The last open handle releases explicit reservations and any
+    // speculative growth observed by file information queries.
+    u32 reservation, growth, written_open;
     u64 created, accessed, written, changed, identity;
     u32 attributes;
 } MemoryFile;
@@ -375,6 +379,9 @@ static void release(Handle *o) {
     if (o->cursor && !--o->cursor->refs && o->cursor->port)
         release_port(o->cursor->port);
     *o = (Handle){0};
+    if (file && (file->reservation || file->written_open) && !open_file_handles(file)) {
+        file->reservation = file->growth = file->written_open = 0;
+    }
     if (file && file->pending && !disk_open(file))
         remove_disk(file);
 }
@@ -454,6 +461,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         if (mapped_file(f, 0))
             return 1224;
         int truncated = exists && f->length;
+        f->reservation = f->growth = f->written_open = 0;
         resize_contents(f, 0);
         f->written = f->changed = disk_now;
         if (truncated)
@@ -563,11 +571,18 @@ static void disk_io(Handle *o, Message *msg) {
             memcpy(buffer, f->bytes + pos, n);
     } else if (n) {
         unsigned before = f->length;
+        unsigned previous_allocation = f->nonresident && f->written_open && pos + n > before
+                                           ? stream_allocation(f, &f->name)
+                                           : 0;
+        int subsequent = f->nonresident && f->written_open;
         if (pos > VolumeBytes || n > VolumeBytes - pos ||
             (pos + n > f->length && !resize_contents(f, pos + n))) {
             msg->error = 112;
             return;
         }
+        if (subsequent && f->length > before && f->length > previous_allocation)
+            record_growth(f, previous_allocation);
+        f->written_open = 1;
         memcpy(f->bytes + pos, buffer, n);
         f->revision++;
         f->accessed = f->written = f->changed = disk_now;

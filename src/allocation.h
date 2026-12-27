@@ -51,8 +51,13 @@ static unsigned resident_limit(const Name *path) {
 // The reference filesystem keeps a nonresident data attribute even after
 // a shrink to zero. The virtual byte pool still charges only logical bytes.
 // Use the prospective name during rename notifications.
-static u64 stream_allocation(const MemoryFile *file, const Name *path) {
-    u64 bytes = file->length;
-    u64 alignment = file->nonresident || bytes > resident_limit(path) ? ClusterBytes : 8;
+static u64 rounded_stream(const Name *path, u64 bytes, int nonresident) {
+    u64 alignment = nonresident || bytes > resident_limit(path) ? ClusterBytes : 8;
     return (bytes + alignment - 1) & ~(alignment - 1);
+}
+static u64 stream_allocation(const MemoryFile *file, const Name *path) {
+    u64 bytes = file->length > file->reservation ? file->length : file->reservation;
+    if (file->growth > bytes)
+        bytes = file->growth;
+    return rounded_stream(path, bytes, file->nonresident);
 }

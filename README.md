@@ -81,10 +81,14 @@ tools/host && tools/unit
 tests/group
 tests/kanban-ui
 tests/kanban-tenants
+tests/install-deskpack
+tests/kanban-ui installed
 tools/profile --kanban
 ```
 
 [4 プロセスの試験](tests/quartet/client.c) は共有メモリ、アトミック更新、イベント待機、個別の起動引数を検査します。[画面の試験](tests/kanban-ui) は 20 種類の画像と 472 バイトの保存内容を照合します。端末を切断したままの待機と、全プロセス終了後の再読込も区別します。 [性能測定](tests/profile.c) はカードを 32 回移し、移動元と移動先の画面更新が揃うまでの時間と、1・2 セッションの CPU・メモリを記録します。
+
+[インストーラーから起動する手順](docs/remote.md#保存先から同じ-4-窓を開く) では、両命令セット用の 8 個の EXE と 2 個の DLL を同じボリュームに配置します。4 窓が同じ 2 個の EXE を共有します。アプリを削除しても保存したカードが残ることを再インストール後に検査します。[Pod の生成とローカル試験](docs/deploy.md#アプリを配置してから-4-窓を起動する) も用意しています。
 
 ### 同じセッションで 2 本の PE を実行
 

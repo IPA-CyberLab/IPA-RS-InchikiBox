@@ -306,3 +306,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### ファイル割り当ての指定
 
 2026-12-27。自作 MIT の [事前確保、縮小、権限と寿命](../tests/rvbase/api.h) 22 組、44 PE。前項と同じ Ubuntu LLVM 18.1.3 と `tools/class-probe` を使用した。自作 C・DEF と `-ffreestanding -nostdinc /nodefaultlib` により CRT・SDK を使わず、取り込みは自作ヘッダーのみ。両 CPU でインポートが一致し、16 種すべてが KERNEL32・NTDLL 用に宣言した関数であることを確認。版、ハッシュ、公開範囲は試験ソースと同じ。Windows 純正 DLL は配布しない。
+
+### デスクトップの一括配置と連続した書き込み
+
+2026-12-27。[一括配置用の自作 C](../tests/deskpack/setup.c) と [生成手順](../tools/deskpack-probe) は MIT。既存の自作 `kanban`、`quartet`、`zgroup` の各 2 EXE と `modules` の 2 EXE・2 DLL を SHA-256 検査後にバイト配列として取り込む。各ファイル由来のコード、データは従来の許諾通りで合計 50,688 バイト。両方のインストーラー内にそれぞれの原本がちょうど 1 個含まれ、インポートは自作 DEF の KERNEL32 の 11 関数に限られることを確認した。生成物は [2 個のハッシュ](../tests/deskpack/SHA256SUMS) で管理する。試験配布では別個の ConfigMap が配置先。OCI に組み込まない。
+
+[連続書き込みと確保量の試験](../tests/rwbase/api.h) 24 組、48 PE は自作 MIT。両版の 15 種のインポートと KERNEL32・NTDLL 用の宣言を照合済み。上記の 2 種類はともに確認済みの Ubuntu LLVM 18.1.3、`-Oz -ffreestanding -nostdinc`、`/nodefaultlib` で各構成を 1 回ずつ生成した。SDK、CRT、抽出した Windows のファイル、追加のリンク依存はない。試験・開発用で顧客向け配布は行わない。

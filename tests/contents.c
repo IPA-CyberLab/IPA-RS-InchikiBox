@@ -106,8 +106,82 @@ static void quota_suite(void) {
     CHECK(read.value && read.n == 1 && transfer_bytes[0] == 0x78 && transfer_bytes[1] == 0xa5);
     release_all(0);
 }
+static Message disk_size(unsigned owner, u64 handle, unsigned op, u64 size) {
+    Message m = {.op = op, .a = size, .b = size >> 32, .value = handle};
+    object_request(owner, &m);
+    return m;
+}
+static void reservation_suite(void) {
+    while (file_count)
+        remove_disk(files);
+    Message create = {.op = OpenDisk, .n = 2, .data = {'p'}, .a = 3, .b = 7, .c = 1};
+    object_request(0, &create);
+    u64 h = create.value;
+    Handle *writer = lookup(0, h);
+    CHECK(writer && writer->file && writer->cursor);
+    MemoryFile *f = writer->file;
+    Message peer = {.op = OpenDisk, .n = 2, .data = {'p'}, .a = 1, .b = 7, .c = 3};
+    object_request(1, &peer);
+    CHECK(lookup(1, peer.value) && lookup(1, peer.value)->file == f);
+    CHECK(disk_size(1, peer.value, AllocateDisk, 10).error == 5);
+    CHECK(disk_size(0, h, AllocateDisk, 1ull << 63).error == 87);
+    CHECK(disk_size(0, h, AllocateDisk, 1ull << 32).error == 112);
+    CHECK(!f->reservation && !volume_used && !committed_except(0));
+    CHECK(disk_size(0, h, AllocateDisk, VolumeBytes).value);
+    CHECK(!volume_used && committed_except(0) == VolumeBytes && !f->length && !f->bytes);
+    Message read = {.op = ReadDisk, .n = 7, .value = peer.value};
+    object_request(1, &read);
+    CHECK(read.value && !read.n && !writer->cursor->offset);
+    Message b = {.op = OpenDisk, .n = 2, .data = {'q'}, .a = 3, .b = 7, .c = 1};
+    object_request(0, &b);
+    CHECK(lookup(0, b.value));
+    CHECK(disk_size(0, b.value, AllocateDisk, ClusterBytes).error == 112);
+    CHECK(disk_size(0, b.value, ResizeDisk, 1).error == 112);
+    Message put = {.op = WriteDisk, .n = 3, .value = h, .data = {7, 8, 9}};
+    object_request(0, &put);
+    CHECK(put.value && put.n == 3 && writer->cursor->offset == 3 && volume_used == 3);
+    CHECK(committed_except(0) == VolumeBytes);
+    Message cp = {.op = CopyDisk, .n = 4, .a = 2, .data = {'p', 0, 'c', 0}};
+    CHECK(disk_path_operation(&cp) == 112 && file_count == 2);
+    CHECK(disk_size(0, h, AllocateDisk, ClusterBytes).value);
+    CHECK(!disk_path_operation(&cp) && file_count == 3 && !files[2].reservation);
+    CHECK(files[2].bytes[2] == 9 && committed_except(0) == ClusterBytes + 3);
+    // The failed request must not alter file position, data or reservation.
+    CHECK(disk_size(0, h, AllocateDisk, VolumeBytes).error == 112);
+    CHECK(writer->cursor->offset == 3 && f->length == 3 && f->bytes[2] == 9);
+    CHECK(committed_except(0) == ClusterBytes + 3);
+    CHECK(disk_size(0, h, AllocateDisk, 1).value);
+    CHECK(f->length == 3 && f->bytes[2] == 9 && writer->cursor->offset == 3);
+    CHECK(disk_size(0, h, ResizeDisk, 1).value);
+    CHECK(f->length == 1 && f->bytes[0] == 7 && writer->cursor->offset == 3);
+    CHECK(disk_size(0, h, ResizeDisk, 3).value);
+    CHECK(f->bytes[0] == 7 && !f->bytes[1] && !f->bytes[2]);
+    // Requesting one byte on a nonresident stream cuts it back to
+    // one cluster. Both handles retain their independent positions.
+    CHECK(disk_size(0, h, ResizeDisk, 5000).value);
+    CHECK(disk_size(0, h, SeekDisk, 5000).value);
+    CHECK(disk_size(1, peer.value, SeekDisk, 4837).value);
+    f->bytes[ClusterBytes - 1] = 53;
+    f->bytes[ClusterBytes] = 54;
+    CHECK(disk_size(0, h, AllocateDisk, 1).value);
+    CHECK(f->length == ClusterBytes && f->bytes[ClusterBytes - 1] == 53);
+    CHECK(writer->cursor->offset == 5000 && lookup(1, peer.value)->cursor->offset == 4837);
+    CHECK(disk_size(0, h, ResizeDisk, 5000).value && !f->bytes[ClusterBytes]);
+    CHECK(disk_size(0, h, AllocateDisk, 0).value && !f->length && !f->reservation);
+    CHECK(disk_size(0, h, ResizeDisk, 3).value);
+    CHECK(!f->bytes[0] && !f->bytes[1] && !f->bytes[2]);
+    CHECK(disk_size(0, h, AllocateDisk, 2 * ClusterBytes).value);
+    release_all(0);
+    CHECK(f->reservation == 2 * ClusterBytes && committed_except(0) == 2 * ClusterBytes + 3);
+    release_all(1);
+    CHECK(!f->reservation && committed_except(0) == volume_used && volume_used == 6);
+    while (file_count)
+        remove_disk(files);
+    CHECK(!volume_used);
+}
 void boot(void) {
     resize_suite();
     quota_suite();
+    reservation_suite();
     quit(0);
 }

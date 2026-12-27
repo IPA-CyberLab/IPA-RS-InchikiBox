@@ -232,6 +232,9 @@ done
 for name in ryresize ryresizeagain ryshrink ryshrinkagain ryback rybackagain ryadjust ryadjustagain ryshortresize ryshortresizeagain ryshortshrink ryshortshrinkagain ryshortback ryshortbackagain ryshortadjust ryshortadjustagain rylongresize rylongresizeagain rylongshrink rylongshrinkagain rylongback rylongbackagain rylongadjust rylongadjustagain ryrename609 ryrename629 ryrename645 ryrename701 ryoriginal609 ryoriginal629 ryoriginal645 ryoriginal701 ryextra609 ryextra629 ryextra645 ryextra701 rytwo ryascii ryspaces ryext ryblank ryescape rylongext ryfirst rymid ryw rydot rybase; do
     observe "$name" 96
 done
+for name in rsend rsonce rssame rsgrow rsreset rstrunc rszero rssmaller rsshortend rsshortonce rsshortsame rsshortgrow rsshortreset rsshorttrunc rsshortzero rsshortsmaller rswideend rswideonce rswidesame rswidegrow rslongend rslongonce rslongsame rslonggrow rslongreset rslongtrunc rslongzero rslongsmaller; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

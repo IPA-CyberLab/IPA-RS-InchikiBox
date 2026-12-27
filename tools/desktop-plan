@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|dispatch|stamp|courier|shelf|kanban|tray] | package|tray-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|dispatch|stamp|courier|shelf|kanban|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [panels|choices|postcard|form|dispatch|stamp|courier|shelf|kanban|tray] | package|tray-package|kanban-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [panels|choices|postcard|form|dispatch|stamp|courier|shelf|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -13,11 +13,12 @@ package() {
     local directory=tests/package
     case $1 in x86_64|aarch64) ;; *) usage ;; esac
     if [[ ${2:-} == tray-package ]]; then directory=tests/traysetup; fi
+    if [[ ${2:-} == kanban-package ]]; then directory=tests/deskpack; fi
     (cd "$directory" && sha256sum -c --quiet SHA256SUMS)
     setup=$directory/$1.exe
     installer=inchiki-setup-$(sha256sum "$setup" | cut -c1-24)
 }
-if [[ $# == 2 && ( $1 == package || $1 == tray-package ) ]]; then
+if [[ $# == 2 && ( $1 == package || $1 == tray-package || $1 == kanban-package ) ]]; then
     package "$2" "$1"
     cat <<CONFIG
 apiVersion: v1
@@ -57,6 +58,7 @@ if [[ $# == 2 && $1 == fixtures ]]; then
 elif [[ $# == 5 ]]; then
     case "$5" in
         panels|choices|postcard|form|dispatch|stamp|courier|shelf|kanban) program=$5 ;;
+        kanban-installed|kanban-setup-x86_64|kanban-setup-aarch64) program=kanban ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
     esac
 fi
@@ -90,6 +92,15 @@ fi
 installer=
 installed=0
 child=
+if [[ $program == kanban && $5 != kanban ]]; then
+    installed=1
+    if [[ $5 == kanban-installed ]]; then
+        [[ $4 == resume ]] || usage
+    else
+        [[ $4 != resume ]] || usage
+        package "${5#kanban-setup-}" kanban-package
+    fi
+fi
 if [[ $program == tray ]]; then
     installed=1
     if [[ $5 == tray-installed ]]; then
@@ -130,10 +141,16 @@ awk -v program="$program" -v mode="$4" -v package="$installer" -v installed="$in
     /^  containers:|^    - name: documents$/ {skip=0}
     !skip {
         if(program!="folio") gsub(/--wide/, "--workspace")
+        if(program=="kanban") sub(/name: install-folio$/, "name: install-kanban")
         if(program=="kanban" && /"--interactive", "serve"/) {
             print "      command: [\"/seat\", \"--workspace\", \"--interactive\","
             print "                \"--extra-window\", \"/pe/x86_64.exe\","
             print "                \"--extra-window\", \"/pe/aarch64.exe\","
+            if(installed) {
+                print "                \"--installed\","
+                for(i=1;i<=4;i++)
+                    print "                \"--process-image-dir\", \"" i "\", \"仕事の流れ\","
+            }
             for(i=1;i<=4;i++) print "                \"--process-args\", \"" i "\", \"" i "\","
             print "                \"serve\", \"/exchange/private\","
             next

@@ -452,6 +452,7 @@ static void verify_notes(const char *path, unsigned round) {
     if (!round)
         note((Name){u"文机\\メモ02.txt"}, second, sizeof second - 2);
 }
+#include "deskpack/check.h"
 // Change a single trailing byte without invalidating the state checksum.
 // Even padding outside an executable section must be covered by approval.
 static void bundle_file(const char *mode, const char *path) {
@@ -551,6 +552,17 @@ void boot(long *args) {
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "PackFit"))
+        deskpack_space((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "PackShort"))
+        deskpack_space((const char *)args[3], 1);
+    else if (args[0] == 3 && argument((const char *)args[2], "PackKept"))
+        deskpack_space((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "PackRolledBack"))
+        deskpack_space((const char *)args[3], 3);
+    else if (args[0] == 3 && (*(char *)args[2] == 'p' || *(char *)args[2] == 'x') &&
+             ((char *)args[2])[1])
+        deskpack((const char *)args[2], (const char *)args[3]);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryStart"))
         history((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "HistoryNext"))

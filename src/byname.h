@@ -106,7 +106,7 @@ static void volume_info(unsigned owner, Message *m) {
     m->n = 16;
     encode(m->data, 8, volume_serial);
     encode(m->data + 8, 8, volume_root_file.created);
-    m->a = volume_used;
+    m->a = committed_except(0);
     m->b = VolumeBytes;
     m->value = 1;
 }

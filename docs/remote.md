@@ -403,3 +403,29 @@ build/seat --workspace web "$dir" 8841
 各工程は 4 件、1 件は基本多言語面の 8 文字までです。↑↓ で行を選び、Ctrl+→ で次、Ctrl+← で前、Ctrl+U で「急ぎ」を切り替えます。削除は同じ項目で「削除」「確定」の順、または Ctrl+D を 2 回押します。入力欄横の「英字」でゲストのかな入力を切り替えます。
 
 `--process-args` の最初の数字は起動順、続く文字列は PE 自身が解釈する引数です。`serve` に渡す 2 本の後ろに `--extra-window` の指定順で追加します。起動順と役割をまとめて反転する [テスト](../tests/kanban/exercise.sh) で、窓の位置が起動順に依存しないことを確認できます。
+
+#### 保存先から同じ 4 窓を開く
+
+空の専用ボリュームで [試験用インストーラー](../tests/deskpack/setup.c) を実行します。次の例では x64 版で作成し、ARM64 版で全ファイルを検査します。CPU の組み合わせを逆にしても同じ配置です。
+
+```bash
+tools/host
+for suite in deskpack kanban; do (cd "tests/$suite" && sha256sum -c SHA256SUMS); done
+dir=$(mktemp -d)
+build/inchiki --create-state "$dir/work.ibs"
+build/inchiki --state "$dir/work.ibs" tests/deskpack/x86_64.exe
+build/inchiki --state "$dir/work.ibs" --args --verify tests/deskpack/aarch64.exe
+build/seat --workspace --interactive --installed \
+  --extra-window tests/kanban/x86_64.exe --extra-window tests/kanban/aarch64.exe \
+  --process-image-dir 1 仕事の流れ --process-image-dir 2 仕事の流れ \
+  --process-image-dir 3 仕事の流れ --process-image-dir 4 仕事の流れ \
+  --process-args 1 1 --process-args 2 2 --process-args 3 3 --process-args 4 4 \
+  serve "$dir" build/inchiki tests/kanban/{x86_64,aarch64}.exe \
+  fonts/IB16.ibf --state "$dir/work.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+上と同じ手順で終了し、次回は同じ `dir` で `build/seat` 以降を実行します。`--installed` では全プロセスについて保存された PE を引数の承認用ファイルと 1 バイトずつ照合します。別の保存先の PE や別の窓の DLL を自動で検索することはありません。
+
+停止後に `build/inchiki --state "$dir/work.ibs" --args --remove tests/deskpack/aarch64.exe` を実行すると、インストーラー自身が 10 ファイルを確認してから削除します。確定済みのカードは HKCU に残ります。再インストールには元のボリュームを使い、`--create-state` を省きます。専用の 5 ディレクトリはアプリ用です。検査後に削除操作の途中で失敗した場合の原子的な復旧には未対応です。

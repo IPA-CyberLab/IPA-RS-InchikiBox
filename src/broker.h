@@ -409,12 +409,12 @@ static void handle_request(unsigned i) {
     if (m->op == AcquireView)
         return;
     if (m->op == OpenDisk || m->op == WriteDisk || m->op == EndDisk || m->op == CreateFolder ||
-        m->op == WriteAtDisk || m->op == WriteLarge || m->op == ResizeDisk || m->op == CopyDisk ||
-        m->op == CreateKey || m->op == CreateRelativeKey || m->op == DeleteKey ||
-        m->op == DeleteOpenKey || m->op == SetValue || m->op == DeleteValue || m->op == MoveDisk ||
-        m->op == SetTimes || m->op == ChangeDetails || m->op == SetDiskAttributes ||
-        m->op == MarkDeletion || m->op == RenameDisk || m->op == CreateSection ||
-        (m->op == FinishView && m->n))
+        m->op == WriteAtDisk || m->op == WriteLarge || m->op == ResizeDisk ||
+        m->op == AllocateDisk || m->op == CopyDisk || m->op == CreateKey ||
+        m->op == CreateRelativeKey || m->op == DeleteKey || m->op == DeleteOpenKey ||
+        m->op == SetValue || m->op == DeleteValue || m->op == MoveDisk || m->op == SetTimes ||
+        m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == MarkDeletion ||
+        m->op == RenameDisk || m->op == CreateSection || (m->op == FinishView && m->n))
         disk_now = utc_filetime();
     if (m->op == FinishView) {
         if (!finish_view(i, m))

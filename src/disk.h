@@ -29,6 +29,13 @@ static int disk_denies(MemoryFile *file, unsigned right) {
         }
     return 0;
 }
+static int open_file_handles(const MemoryFile *file) {
+    for (unsigned p = 0; p < Clients; p++)
+        for (unsigned j = 0; j < opens[p]; j++)
+            if (handles[p][j].file == file)
+                return 1;
+    return 0;
+}
 static int disk_open(MemoryFile *file) {
     return disk_denies(file, 0);
 }
@@ -214,7 +221,7 @@ static u32 disk_path_operation(Message *m) {
             return 32;
     }
     if (copy) {
-        if (f->length > VolumeBytes - volume_used + (target ? target->length : 0))
+        if (f->length > VolumeBytes - committed_except(target))
             return 112;
         int creating = !target;
         unsigned previous_size = target ? target->length : 0;
@@ -232,6 +239,7 @@ static u32 disk_path_operation(Message *m) {
         target->bytes = bytes;
         if (f->length)
             memcpy(bytes, f->bytes, f->length);
+        target->reservation = target->growth = target->written_open = 0;
         target->image_owners = 0;
         target->identity = identity;
         target->created = target->accessed = target->changed = disk_now;
@@ -257,12 +265,49 @@ static void disk_names(Message *m) {
         m->error = status;
     }
 }
+static u32 allocate_disk(Handle *h, u64 size) {
+    MemoryFile *f = h->file;
+    if (!(h->rights & 2))
+        return 5;
+    if (f->directory)
+        return 1;
+    if (size >> 63)
+        return 87;
+    if (mapped_file(f, 0))
+        return 1224;
+    if (size > VolumeBytes)
+        return 112;
+    // The observed file system rounds before comparing with EOF.
+    // Growing an allocation explicitly can spill a resident stream.
+    int spill = f->nonresident || size > stream_allocation(f, &f->name);
+    unsigned reserved = rounded_stream(&f->name, size, spill);
+    if (reserved > VolumeBytes - committed_except(f))
+        return 112;
+    unsigned old = f->length;
+    if (reserved < old && !resize_contents(f, reserved))
+        return 112;
+    f->reservation = reserved;
+    f->growth = 0;
+    if (spill && !f->nonresident) {
+        f->nonresident = 1;
+        state_dirty = 1;
+    }
+    if (reserved < old) {
+        watch_modified(f, WatchSize | WatchWrite);
+        f->revision++;
+        f->written = f->changed = disk_now;
+        state_dirty = 1;
+    }
+    return 0;
+}
 static u32 disk_seek(Handle *h, Message *m) {
     if (!h || !h->file)
         return 6;
     MemoryFile *f = h->file;
     if (m->n)
         return 87;
+    if (m->op == AllocateDisk)
+        return allocate_disk(h, ((u64)m->b << 32) | m->a);
     if (f->directory && (m->op == SeekDisk || m->op == EndDisk || m->op == ResizeDisk))
         return 1;
     u64 result;
@@ -303,6 +348,8 @@ static u32 disk_seek(Handle *h, Message *m) {
         // earlier than extending via a write in the reference records.
         if (result > previous && result + 8 > resident_limit(&f->name))
             f->nonresident = 1;
+        if (previous > result)
+            f->reservation = f->growth = 0;
         if (previous != result)
             watch_modified(f, WatchSize | WatchWrite);
         f->revision++;

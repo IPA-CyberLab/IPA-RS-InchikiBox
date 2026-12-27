@@ -3,6 +3,13 @@
 # same roles on different worker slots to catch implicit slot assumptions.
 set -euo pipefail
 export LC_ALL=C.UTF-8
+installed=0
+if [[ ${1:-} == installed ]]; then
+    installed=1
+    (cd tests/deskpack && sha256sum -c --quiet SHA256SUMS)
+    shift
+fi
+[[ $# == 0 ]]
 program=tests/kanban
 (cd "$program"; sha256sum -c SHA256SUMS)
 tools/preflight build/inchiki build/seat build/web-test build/dirunit
@@ -22,27 +29,40 @@ while read -r digest path; do expected[$path]=$digest; done <"$program/frames.sh
 source tests/remote-helper.sh
 source tests/panels/exercise.sh
 source tests/kanban/exercise.sh
+open_board() {
+    layout_board "$1"
+    if ((installed)); then
+        build/inchiki --state "$volume" "tests/deskpack/$left.exe"
+        build/inchiki --state "$volume" --args --verify "tests/deskpack/$right.exe"
+        options+=(--installed)
+        for index in 1 2 3 4; do options+=(--process-image-dir "$index" 仕事の流れ); done
+    fi
+    start
+}
+close_board() {
+    stop
+    if ((installed)); then
+        # Remove from the real volume. The next launch must reinstall the
+        # executables while keeping only user data from this session.
+        build/inchiki --state "$volume" --args --remove "tests/deskpack/$right.exe"
+    fi
+    build/dirunit "$1" "$volume"
+}
 for order in forward reverse; do
     other=forward
     if [[ $order == forward ]]; then other=reverse; fi
     volume=$dir/$order
     build/inchiki --create-state "$volume"
-    layout_board "$order"
-    start
+    open_board "$order"
     expect_frame empty
     edit_board
-    stop
-    build/dirunit Board "$volume"
-    layout_board "$other"
-    start
+    close_board Board
+    open_board "$other"
     expect_frame restart
     reopen_board
-    stop
-    build/dirunit BoardNext "$volume"
-    layout_board "$order"
-    start
+    close_board BoardNext
+    open_board "$order"
     expect_frame restored
-    stop
-    build/dirunit BoardNext "$volume"
-    echo "kanban $order: shared work, reconnect, reopen, edit and second restart passed"
+    close_board BoardNext
+    echo "kanban $order installed=$installed: shared work, reconnect, reopen, edit and second restart passed"
 done

@@ -1086,3 +1086,11 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 ### ファイルの事前確保
 
 2026-12-27 確認。[Win32 の FILE_ALLOCATION_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_allocation_info) と [NT の FILE_ALLOCATION_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_allocation_information) は容量をバイト単位で指定する。[SetFileInformationByHandle](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle) のクラス 5 と [NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile) のクラス 19 を別に呼ぶ。指定が EOF より小さい場合の切り詰めと、EOF より大きい場合に末尾が伸びないことを基準に、[標準情報](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_file_standard_information)、ファイル位置、別ハンドル、最後のクローズ、再オープン、NT の完了情報とエラーを照合する。容量の丸めやファイルを閉じた後の変化は実測してから決める。
+
+#### 実装と照合範囲
+
+`AllocateDisk` は `ResizeDisk` と同様に対象ハンドル、書き込み権限、ディレクトリ、負の指定、マッピング、容量を仲介側で検査する。割り当てを増やしても EOF は伸びず、未書き込みの内容は読めない。ファイルごとの明示的な確保分には `max(論理長, 予約量)` を課金する。別ファイルへの書き込み・コピーと空き容量の照会に同じ計算を使い、失敗した要求でデータやカーソルを変更しない。
+
+Windows x64 の参照記録では、割り当てを小さくする際に記録内のデータは 8 バイト、外に出たデータは 4,096 バイトへ切り上げてから既存の EOF と比較した。指定 1、元の長さ 5,000 なら EOF が 4,096 になる。既存の割り当てを明示的に増やす場合は空ファイルでもクラスタ単位に変わる。余分な確保はほかのハンドルが生きている間は見え、最後のクローズで解放する。保存先に残すのは論理データと従来の非常駐属性だけ。
+
+複数回の書き込みによる追加の確保量は [再書き込み](../tests/ruzero/api.h) の実測から近似した。観測用の予測値は論理データや明示的な予約と分ける。実ボリュームの断片化、ディスクキャッシュ、全書き込み列の再現は未確認。[追加の比較](../tests/rwbase/api.h) でハンドルの交代、間隔を空けた追記、明示的な確保と EOF の再指定を調べる。こうした実測は日本語版の規範値として固定しない。

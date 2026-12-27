@@ -1,0 +1,37 @@
+#!/bin/bash
+# No recompilation of the payload. Embed the same ten checked files in
+# both installer PEs, then compare to the archived installer digests.
+set -euo pipefail
+tools/toolchain
+for suite in kanban zgroup quartet modules; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
+out=build/deskpack
+mkdir -p build
+mkdir "$out"
+cp tests/package/kernel32.def "$out/kernel32.def"
+printf '%s\n' CreateDirectoryW RemoveDirectoryW >>"$out/kernel32.def"
+emit_payload() {
+    [[ $(stat -c%s "$2") -lt 16384 ]]
+    printf 'static const B %s[] = {\n' "$1"
+    od -An -v -tu1 "$2" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'
+    printf '};\n'
+}
+for arch in x86_64 aarch64; do
+    emit_payload "board_$arch" "tests/kanban/$arch.exe"
+    emit_payload "windows_$arch" "tests/zgroup/$arch.exe"
+    emit_payload "sync_$arch" "tests/quartet/$arch.exe"
+    emit_payload "main_$arch" "tests/modules/$arch/client.exe"
+    emit_payload "helper_$arch" "tests/modules/$arch/ibhelper.dll"
+done >"$out/payload.h"
+for arch in x86_64 aarch64; do
+    machine=i386:x86-64
+    if [[ $arch == aarch64 ]]; then machine=arm64; fi
+    dst=$out/$arch
+    llvm-dlltool -m "$machine" -d "$out/kernel32.def" -l "$dst.lib"
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -I"$out" -c tests/deskpack/setup.c -o "$dst.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$dst.exe" "$dst.obj" "$dst.lib"
+done
+(cd "$out" && sha256sum *.exe >SHA256SUMS)
+cmp tests/deskpack/SHA256SUMS "$out/SHA256SUMS"
