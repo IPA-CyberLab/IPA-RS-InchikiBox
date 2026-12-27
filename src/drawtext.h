@@ -208,6 +208,9 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
     unsigned n;
     if (!text_units(a[1], (int)a[2], wide, raw, &n, offsets))
         return 0;
+    // An explicit count of zero leaves both caller structures alone.
+    if (!(int)a[2])
+        return wide;
     parse_lines(&b, raw, n, offsets);
     if (flags & DtSingle) {
         if (flags & DtMiddle)
@@ -216,10 +219,17 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
             y = b.bottom - 16;
     }
     unsigned limit = 0, drawn = 0;
-    for (unsigned at = 0; at < b.count;) {
+    // CR/LF pairs are already folded. The last hard break starts
+    // one more (empty) line. A soft break does not.
+    int empty = b.count ? b.cells[b.count - 1].scalar == '\n' : !!(flags & DtSingle);
+    for (unsigned at = 0; at < b.count || empty;) {
         if (!(flags & (DtMeasure | DtUnclipped)) &&
-            (y >= b.bottom || ((flags & DtEdit) && y + 16 > b.bottom)))
+            (y > b.bottom || ((flags & DtEdit) && y + 16 > b.bottom)))
             break;
+        if (at == b.count) {
+            y += 16;
+            break;
+        }
         TextLine line = break_line(&b, at);
         if (line.width > limit)
             limit = line.width;
@@ -237,5 +247,7 @@ static u64 formatted_text(ContextDC *dc, const u64 *a, int wide, int extended) {
     }
     if (params)
         save(params + 16, 4, drawn);
-    return (u32)(y - b.top);
+    if (limit)
+        last_error = 0;
+    return !n && !(flags & DtSingle) ? 1 : (u32)(y - b.top);
 }

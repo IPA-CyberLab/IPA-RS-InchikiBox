@@ -30,7 +30,7 @@ typedef struct {
     int active, front;
     u64 focused;
     u16 title[64];
-    unsigned owner, ime_refs;
+    unsigned owner, ime_refs, ansi;
     int shown, destroying, unlinked;
     ContextDC dc;
     int painting, erase, background_due, incoming;

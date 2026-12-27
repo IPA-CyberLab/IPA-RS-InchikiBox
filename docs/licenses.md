@@ -381,3 +381,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-27。追加の [OK ボタン操作](../tests/bxclickok)、[ANSI 窓](../tests/awbase) 53 組、[日本語 CP932](../tests/awjp) はいずれも自作 MIT の試験用 C と既存または自作の DEF。既確認の LLVM 18 で生成し、両 ISA の PE ヘッダーとインポートを確認。KERNEL32 と USER32 のみ、各 18、25（53 組の和集合）、22 種。変換処理は本体の既存表を再利用。第三者の DLL、CRT、変換表の追加はない。
 
 2026-12-27。[文字の配置・表示](../tests/txbase/api.h) は 40 組の通常試験と [日本語 1 組](../tests/txjp)。自作 MIT の C、.def、既存の自作 DIB 試験、同じ LLVM 18 のビルド専用ツールを使用。両 ISA のインポートを照合し、通常の和集合は KERNEL32、USER32、GDI32 の 24 種、日本語は同じ 3 DLL の 19 種。画素比較はメモリ DC 内で完結し、純正フォント、描画ビットマップ、DLL、CRT の取り込みなし。[属性失敗](../tests/ntattr) の自作 PE は KERNEL32 と ntdll の 13 種。文字の配置、送信の分割、PowerShell の一時領域設定は独自実装。外部依存の変更なし。
+
+2026-12-27。[ANSI クラス](../tests/cabase) 36 組と [CP932 の試験](../tests/cajp) 1 組は独自の MIT の C、DEF と既確認の LLVM 18 を利用。両 ISA のインポートは KERNEL32 と USER32 の範囲で、通常分の和集合 42 種、日本語 23 種。[折り返しと下端](../tests/txedges) は同じツールと自作の描画試験を使い、KERNEL32、USER32、GDI32 の 12 種。新しい配布部品はない。`observed.txt` 等は自作 PE が出力した数値のみ。

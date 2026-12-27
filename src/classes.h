@@ -6,7 +6,7 @@ enum { AppClass, ButtonClass, StaticClass, EditClass, ListClass, ComboClass, Dia
 enum { DialogAtom = 0x8002, DialogWindowBytes = 30 };
 typedef struct {
     u64 instance, proc, menu;
-    u32 style, atom, windows, kind;
+    u32 style, atom, windows, kind, ansi;
     unsigned class_bytes, window_bytes;
     u16 name[64];
     u8 extra[ClassExtraLimit];

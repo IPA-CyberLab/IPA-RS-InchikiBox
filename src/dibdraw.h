@@ -63,11 +63,13 @@ static u64 dc_text(ContextDC *dc, const u64 *a, int output, int wide) {
         return 0;
     m.n = 2 * n;
     if (!font_data)
-        return error(50);
+        fail("text needs --font IB16.ibf", m.op);
     if (output)
         return dc_text_run(dc, &m);
     unsigned advance;
     layout_string(&m, 0, &advance);
+    if (n)
+        last_error = 0;
     save(a[3], 8, advance | (n ? (16ul << 32) : 0));
     return 1;
 }

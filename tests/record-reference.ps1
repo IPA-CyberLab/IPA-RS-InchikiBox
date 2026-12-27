@@ -96,7 +96,9 @@ $dtProbes = @('dtbase','dtrepeat','dtthread','dtmessage','dtseveral','dtrereques
 $bxProbes = @('bxinspect','bxbase','bxclickok','bxok','bxcancel','bxenter','bxabort','bxretry','bxignore','bxyes','bxno','bxstop','bxsave','bxdecline','bxfail','bxattempt','bxcontinue','bxclose','bxcloseok','bxlocked','bxescape','bxtab','bxarrow','bxinfo','bxquestion','bxwarning','bxerror','bxansi','bxexansi','bxmemory')
 $awProbes = @('awbase','awbasecut','awbaseone','awbasezero','awbaseset','awbasesend','awbaseread','awctrl','awctrlcut','awctrlone','awctrlzero','awctrlset','awctrlsend','awctrlread','awedit','aweditcut','aweditone','aweditzero','aweditset','aweditsend','aweditread','aweditclass','aweditreal','awbtn','awbtncut','awbtnone','awbtnzero','awbtnset','awbtnsend','awbtnread','awbtnclass','awbtnreal','awlabel','awlabelcut','awlabelone','awlabelzero','awlabelset','awlabelsend','awlabelread','awlabelclass','awlabelreal','awitem','awitemset','awitemnone','awitemabsent','awmessage','awmessageset','awmessagenone','awmessageabsent','awclassone','awclasszero','awempty','awnull')
 $txProbes = @('txbase','txline','txsingle','txnarrow','txexplicit','txcr','txlf','txcrlf','txtail','txempty','txzero','txnone','txblank','txmulti','txprefix','txdouble','txend','txhide','txunder','txliteral','txwrap','txwords','txkeep','txsinglewrap','txmargin','txcenter','txbottom','txtabs','txtabsize','txstop','txunclip','txedit','txleft','txmiddle','txright','txclear','txclip','txclipr','txclipfree','txwide')
-$wordProbes = $txProbes + @('awjp','txjp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
+$teProbes = @('txedges')
+$caProbes = @('cabase','caext','caatom','cawide','cawideatom','caunicode','cafromatom','canative','canull','caempty','caaaall','caaashort','caaaone','caaazero','caaawrite','caaasend','caaasendw','caawall','caawshort','caawone','caawzero','caawwrite','caawsend','caawsendw','cawaall','cawashort','cawaone','cawazero','cawawrite','cawasend','cawasendw','cainfo','cainfoex','cainfoatom','cainfow','caslots')
+$wordProbes = $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -217,8 +219,18 @@ function Invoke-RecordProbe {
                         $bytes[8] -ne '1') { throw "$Opt CP932 rendering" }
                     continue
                 }
-                if ($Opt -eq 'ntattr') { continue }
-                if ($Opt -in $txProbes) { continue }
+                if ($Opt -eq 'cajp') {
+                    $bytes = $report.Split(' ')
+                    if ($bytes[95] -ne '78' -or ($bytes[27..29] -join ' ') -ne '1 1 9' -or
+                        ($bytes[30..39] -join ' ') -ne '147 250 150 123 76 97 98 101 108 0' -or
+                        ($bytes[40..48] -join ' ') -ne '7 26085 26412 76 97 98 101 108 0' -or
+                        ($bytes[52..62] -join ' ') -ne '147 250 150 123 65 0 3 26085 26412 65 0') {
+                        throw "$Opt CP932 class or title"
+                    }
+                    continue
+                }
+                if ($Opt -in $teProbes) { continue }
+                if ($Opt -in $caProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.
@@ -246,7 +258,22 @@ function Invoke-RecordProbe {
                     $basis = 'cleared'
                     Write-Host "$Guest ntpath failed query cleared BASIC fields"
                 }
-                if ($report -cne (Get-Content "$Folder/$basis.txt")) { throw "$Opt result mismatch" }
+                if ($Opt -eq 'ntattr' -and [BitConverter]::ToUInt32($raw,8) -eq 0x55555555) {
+                    $basis = 'expected'
+                }
+                # Server left both IO_STATUS_BLOCK fields untouched on
+                # rename collision. The status return itself still matters.
+                if ($Opt -eq 'ntrename' -and $serverSystem -and
+                    [BitConverter]::ToUInt32($raw,116) -eq 0x12345678) {
+                    $basis = 'preserved'
+                }
+                if ($Opt -eq 'fxfull' -and [BitConverter]::ToUInt32($raw,84) -eq 0) {
+                    $basis = 'unspecified'
+                }
+                if ($report -cne (Get-Content "$Folder/$basis.txt")) {
+                    Write-Warning "$Guest $Opt result mismatch ($basis)"
+                    $recordFailures.Add($Opt)
+                }
             } finally {
                 $p.Dispose()
                 $memory.Dispose()
@@ -265,6 +292,9 @@ if ($profiles.Count -ne 3 -or ($profiles | Where-Object Enabled -ne True)) {
 }
 $stage = [IO.Directory]::CreateTempSubdirectory('inchiki-record-')
 $path = Join-Path $stage.FullName 'record.exe'
+$volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($stage.FullName))
+Write-Host "$Guest reference file system $($volume.DriveFormat)"
+$recordFailures = [Collections.Generic.List[string]]::new()
 $rules = @()
 try {
     foreach ($direction in 'Outbound','Inbound') {
@@ -273,7 +303,7 @@ try {
     $registryFixture = 'HKCU:\Software\InchikiBox-NtKey-7E16'
     $boxFailures = [Collections.Generic.List[string]]::new()
     foreach ($opt in $wordProbes) {
-        if ($opt -in @('awjp','txjp') -and ($Locale -ne 'ja-JP' -or (Get-WinSystemLocale).Name -ne 'ja-JP')) {
+        if ($opt -in @('awjp','txjp','cajp') -and ($Locale -ne 'ja-JP' -or (Get-WinSystemLocale).Name -ne 'ja-JP')) {
             Write-Host "$Guest $opt requires the Japanese reference"
             continue
         }
@@ -307,6 +337,9 @@ try {
         if ($opt -eq $bxProbes[-1] -and $boxFailures.Count) {
             throw ("Dialog observation failed for " + ($boxFailures -join ', '))
         }
+    }
+    if ($recordFailures.Count) {
+        throw ("Windows record mismatch in " + ($recordFailures -join ', '))
     }
 } finally {
     try {

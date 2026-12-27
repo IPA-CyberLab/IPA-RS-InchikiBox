@@ -1,5 +1,5 @@
-// All currently registered window procedures are Unicode. ANSI callers
-// see Windows-31J bytes, including the output count and buffer bound.
+// An ANSI caller sees Windows-31J bytes. For a Unicode window only,
+// translate text, the output count and the buffer bound.
 enum { WindowTextLimit = 4096 };
 enum { ReadCaptionText, ReadClassText, MeasureCaptionText };
 static unsigned encode_window_label(const u8 *text, unsigned units, u8 *dest, unsigned size) {
@@ -106,6 +106,15 @@ static u64 window_ansi(unsigned id, const u64 *a) {
     }
     if (id == ApiGetClassNameA || id == ApiRealGetWindowClassA)
         return read_ansi_window(hwnd, a[1], a[2], ReadClassText);
+    if (w && w->ansi && w->owner == running) {
+        if (id == ApiGetWindowTextLengthA)
+            return raw_target(w, WmTextLength, 0, 0);
+        if (id == ApiGetWindowTextA || id == ApiGetDlgItemTextA)
+            return (int)a[2] > 0 ? raw_target(w, WmGetText, (u32)a[2], a[1]) : 0;
+        if (id == ApiSetWindowTextA || id == ApiSetDlgItemTextA)
+            return raw_target(w, WmSetText, 0, a[1]);
+        return raw_target(w, a[1], a[2], a[3]);
+    }
     if (id == ApiGetWindowTextLengthA)
         return ansi_text_capacity(hwnd);
     if (id == ApiGetWindowTextA || id == ApiGetDlgItemTextA)

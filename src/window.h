@@ -85,7 +85,7 @@ static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth)
 }
 static u64 control_proc(GuestWindow *w, u32 message, u64 wp, u64 lp);
 static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp);
-static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
+static u64 raw_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
     if (!w || !w->hwnd || w->owner != running)
         return error(1400);
     if (w->klass->kind == DialogClass && w->proc == w->klass->proc)
@@ -93,6 +93,12 @@ static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
     if (w->klass->kind && w->proc == w->klass->proc)
         return control_proc(w, message, wp, lp);
     return call_guest4(w->proc, w->hwnd, message, wp, lp);
+}
+static u64 to_ansi_proc(GuestWindow *w, u32 message, u64 wp, u64 lp);
+static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
+    if (w && w->ansi && w->hwnd && w->owner == running)
+        return to_ansi_proc(w, message, wp, lp);
+    return raw_target(w, message, wp, lp);
 }
 static u64 call_window(u32 message, u64 wp, u64 lp) {
     return call_target(&window, message, wp, lp);
@@ -364,6 +370,7 @@ static u64 window_api(unsigned id, const u64 *a);
 #include "dlgkeys.h"
 #include "dlgproc.h"
 #include "windowansi.h"
+#include "classansi.h"
 static void clear_popup(void) {
     capture_window = 0;
     tracking.hwnd = 0;
@@ -494,6 +501,33 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiSetActiveWindow:
     case ApiSetFocus:
         return focus_api(id, a[0]);
+    case ApiRegisterClassA:
+    case ApiRegisterClassExA:
+    case ApiUnregisterClassA:
+    case ApiGetClassInfoA:
+    case ApiGetClassInfoExA:
+    case ApiCreateWindowExA:
+    case ApiFindWindowA:
+    case ApiFindWindowExA:
+        return class_ansi(id, a);
+    case ApiDefWindowProcA:
+        return default_ansi(a);
+    case ApiGetWindowLongPtrA:
+        return property_ansi(ApiGetWindowLongPtrW, a);
+    case ApiGetWindowLongA:
+        return property_ansi(ApiGetWindowLongW, a);
+    case ApiGetClassLongPtrA:
+        return property_ansi(ApiGetClassLongPtrW, a);
+    case ApiGetClassLongA:
+        return property_ansi(ApiGetClassLongW, a);
+    case ApiSetWindowLongPtrA:
+        return property_ansi(ApiSetWindowLongPtrW, a);
+    case ApiSetWindowLongA:
+        return property_ansi(ApiSetWindowLongW, a);
+    case ApiSetClassLongPtrA:
+        return property_ansi(ApiSetClassLongPtrW, a);
+    case ApiSetClassLongA:
+        return property_ansi(ApiSetClassLongW, a);
     case ApiRegisterClassW:
     case ApiRegisterClassExW:
         return register_class(a[0], id == ApiRegisterClassExW);
@@ -502,6 +536,11 @@ static u64 window_api(unsigned id, const u64 *a) {
         return class_info(a, id == ApiGetClassInfoExW);
     case ApiUnregisterClassW:
         return unregister_class(a[0], a[1]);
+    case ApiCallWindowProcA:
+        if (control_procedure(a[0]))
+            return error(50);
+        // A previously returned application procedure in the same encoding.
+        // Fall through.
     case ApiCallWindowProcW:
         if (a[0] == CONTROL_PROC(DialogClass))
             return dialog_proc(a[1], a[2], a[3], a[4]);
@@ -714,6 +753,8 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiGetWindowThreadProcessId: {
         GuestWindow *w = local_window(a[0]);
         if (w) {
+            if (id == ApiIsWindowUnicode)
+                return !w->ansi;
             if (id != ApiGetWindowThreadProcessId)
                 return 1;
             if (a[1])
@@ -724,6 +765,8 @@ static u64 window_api(unsigned id, const u64 *a) {
             return 1;
         Message m = {.op = IdentifyWindow, .value = a[0], .a = id != ApiIsWindow};
         u64 tid = rpc(&m);
+        if (id == ApiIsWindowUnicode)
+            return tid && !m.c;
         if (id != ApiGetWindowThreadProcessId)
             return !!tid;
         if (tid && a[1])

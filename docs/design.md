@@ -1264,3 +1264,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - 画面用 DC と DIB で同じ字形を使う。描画の境界が字形を横切る時だけ、相対座標 4 個を含む私用命令にする。[仲介側](../src/drawlist.h) でサイズと各辺を検査し、従来の所有者と描画領域をさらに制限する。外部からの単独要求にこの命令番号は使えない。`DT_NOCLIP` でも画面側の制限は解除しない。
 - 作業一覧のインストール版で、1 MiB の保存領域、4 プロセス、全画面の行差分を組み合わせると 32 MiB の仮想アドレス上限で予約に失敗した。上限を保ち、[画面合成](../src/workspace.h) の確定画素を送信用にも使う。以前の 1,181,200 バイトの予約を変更行 384 × 4 バイトと最大 24,624 バイトの送信領域に変更。1 フレームを 1 人の書き手で同期送信し、受信側は全行を検査してから反映する。2 画面固定の別形式は従来どおり。
 - Windows の比較では手動の単体起動も [作業ディレクトリ設定](../tests/workspace.ps1) を使う。子プロセス用の TEMP、TMP、TMPDIR を作業ツリー内に向け、ジャンクション等を拒否し、終了時に環境を戻す。
+
+### ANSI クラスとウィンドウの作成
+
+2026-12-27 に Microsoft Learn の Win32 デスクトップ版 [クラス登録](https://learn.microsoft.com/en-us/windows/win32/intl/registering-window-classes)、[RegisterClassExA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerclassexa)、[GetClassInfoA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclassinfoa)、[CreateWindowExA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createwindowexa)、[CREATESTRUCTA](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-createstructa)、[自動変換](https://learn.microsoft.com/en-us/windows/win32/intl/automatic-message-translation)、[IsWindowUnicode](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-iswindowunicode) を確認。対象は日本語版 Windows 11、64 ビットの通常 PE。
+
+- [クラスの橋渡し](../src/classansi.h) では、登録時の A/W と作成時の A/W を別に扱う。名前とタイトルの照合は内部で UTF-16 に統一し、作成通知では登録された側の形式でゲストスタックに構造体を作る。整数アトムや作成者の引数は文字列として読まない。スタックを戻すまでにコールバックを終える。
+- [窓の公開](../src/desk.h) では無効状態と文字種に各 1 ビットを割り当てる。仲介側が予約ビットを検査し、他のプロセスから文字種を照会できる。ゲストのアドレスは転送しない。[仲介の単体試験](../tests/mailbox.c) で異常なフラグ、別所有者からの照会、通知の順序を確認する。
+- [サブクラス化と自動変換](https://learn.microsoft.com/en-us/windows/win32/intl/subclassing-and-automatic-message-translation) では、文字種が異なると [CallWindowProc](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-callwindowproca) 専用の値が必要になる。現在は同じ文字種での呼び出しを先に試験。文字種をまたぐプロシージャ交換、文字列メニュー名、標準コントロールへの適用は別の課題。

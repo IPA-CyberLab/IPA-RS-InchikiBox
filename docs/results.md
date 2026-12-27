@@ -1372,3 +1372,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - 同じ Windows ジョブで `ntpath` の 9 語に差。作業ディレクトリ移動後、存在しない対象等 3 件で [NtQueryAttributesFile](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntqueryattributesfile) が失敗すると、対象領域がゼロになった。[従来の記録](../tests/ntpath/observed.txt) と [今回の記録](../tests/ntpath/cleared.txt) の全 96 語を分けて保持する。原因は未確定。ランタイムは元の番兵を保つ。両 API の全出力バイトと直後 4 バイトを測る [最小試験](../tests/ntattr/client.c) を追加した。
 - 文字配置 40 組のうち画素比較の 8 組が試作時に 100 万命令を超えた。非圧縮 32 ビット DIB を DWORD 単位で直接比較する試験に更新し、上限は変更せず両 ISA とも完走。`tests/check-draw` で文字矩形外の全画素を含む結果を検査。日本語の `txjp` は「日本A」の幅 40、高さ 16、処理量 5 バイトと 3 UTF-16 単位。両 PE で A/W の画素が一致。日本語 Windows は未検証。
 - `tests/kanban-ui installed` の逆順は単独でも再現した。差分送信を変更後、手元で順方向と逆方向の 4 プロセス、編集、切断・復帰、保存と 2 回の再起動が成功。`tests/compose.c` は送信中の失敗、空フレーム、全 384 行の各バイト、再構成を照合する。
+
+### 空文字、矩形の下端、ファイル失敗時の出力
+
+- [dfe202bc の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52153922807) は 4 ジョブとも失敗。Linux の両 VM でフォント未指定時の診断が消えた。手元で再現し、診断を戻して [描画の正負両試験](../tests/render) に合格した。
+- 同じジョブの補助 Windows 2 台から、[配置 40 組](../tests/txbase/api.h) と [属性失敗](../tests/ntattr) の両 ISA の SHA-256 と各 96 語を確認。明示長 0 と空の終端文字列の違い、末尾の改行、下端と一致する行、最終エラーを修正。手元の両命令解釈で配置 38 組が一致した。`txwrap` と `txwords` は単語境界の右端の比較が異なるので、両方の完全な記録を残した。[同じ字形を繰り返す試験](../tests/txedges) で字幅の影響を分ける。
+- 属性取得の失敗 3 件では、両 Windows とも BASIC の先頭 36 バイトだけが 0 になり、後続 8 バイトと FULL の全域は番兵値のままだった。手元では BASIC も変化しない。[名前変更](../tests/ntrename) の同名衝突では返却値は共通だが、Server x64 だけが IO_STATUS_BLOCK の 2 欄を保存した。[ディレクトリ通知](../tests/fxfull) の FileNameFlags は ARM64 の作業領域で 0 を観測。従来の記録も残し、レコード単位で比較する。OS、ファイルシステム、ドライブ間の差は切り分け中で、CPU 差とは断定しない。
+- [ANSI クラス](../tests/cabase/api.h) は作成通知、クラス・タイトルの検索、文字数、短いバッファ、API の混在を自作の非表示窓で検査する。日本語の [クラスとタイトル](../tests/cajp) は CP932 の実バイト、UTF-16、WM_CHAR の順序を [独立に確認](../tests/check-ansi-class) した。日本語 Windows 11 での一致は未検証。

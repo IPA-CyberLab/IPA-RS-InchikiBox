@@ -15,7 +15,7 @@ static u32 creator_stamp(const GuestWindow *w) {
 }
 static u64 publish_window(u64 title) {
     Message m = {.op = PublishWindow,
-                 .value = window.disabled,
+                 .value = window.disabled | (window.ansi << 1),
                  .b = running,
                  .c = pair16(window.outer.x, window.outer.y),
                  .inherit = pair16(window.outer.w, window.outer.h)};

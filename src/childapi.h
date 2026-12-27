@@ -152,6 +152,7 @@ static void initialize_window(GuestWindow *w, WindowClass *klass, const u64 *a, 
     w->moving = w->background_due = w->erase = 0;
     w->klass = klass;
     w->proc = klass->proc;
+    w->ansi = klass->ansi;
     w->instance = a[10];
     w->extra_bytes = klass->window_bytes;
     memset(w->extra, 0, w->extra_bytes);

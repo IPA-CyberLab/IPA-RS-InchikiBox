@@ -18,6 +18,7 @@ static u32 deliver(unsigned caller, Message *m) {
 }
 static u64 announce(unsigned i) {
     Message m = {.op = PublishWindow,
+                 .value = i == 1 ? 2 : 0,
                  .a = 2,
                  .b = 1,
                  .n = 16,
@@ -303,6 +304,12 @@ void boot(void) {
                   .b = ThreadLimit,
                   .data = {'A', 0, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
     CHECK(deliver(0, &m) == 87);
+    m = (Message){.op = PublishWindow,
+                  .a = 2,
+                  .n = 14,
+                  .value = 4,
+                  .data = {'A', 0, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
+    CHECK(deliver(0, &m) == 87 && !desk[0].id);
     u64 sender = announce(0), receiver = announce(1);
     CHECK(sender != receiver);
     saved_positions(sender);
@@ -319,6 +326,9 @@ void boot(void) {
     CHECK(deliver(0, &m) == 1400 && !m.value);
     m = (Message){.op = IdentifyWindow, .value = receiver};
     CHECK(!deliver(0, &m) && m.value == guest_tid(guest_pid(1), 1) && m.b == guest_pid(1));
+    CHECK(m.c == 1);
+    m = (Message){.op = IdentifyWindow, .value = sender, .c = 1};
+    CHECK(!deliver(1, &m) && !m.c && m.b == guest_pid(0));
     m = (Message){.op = ReadCaption, .value = receiver};
     CHECK(!deliver(0, &m) && m.n == 2 && decode(m.data, 2) == 0x65e5);
     for (unsigned op = RetireWindow; op <= ReceiveWindow; op++)

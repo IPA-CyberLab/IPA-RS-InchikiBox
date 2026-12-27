@@ -8,7 +8,7 @@ typedef struct {
 typedef struct {
     u32 id, thread, class_size, title_size, head, count, focus, deactivate, activate;
     u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
-    u32 class_stamp;
+    u32 class_stamp, ansi;
     SavedPlacement saved;
     DeskPost posts[PostedLimit];
 } DeskWindow;
@@ -323,7 +323,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         FrameStyle frame = {0};
         u32 stamp = 0;
         if (m->op == PublishWindow) {
-            if (hwnd > 1 || n < WindowClassBytes || n > sizeof(m->data))
+            if (hwnd > 3 || n < WindowClassBytes || n > sizeof(m->data))
                 return 87;
             n -= WindowClassBytes;
             stamp = decode(m->data + n, 4);
@@ -338,7 +338,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             desk[owner].class_stamp = stamp;
             caption_text(owner, desk[owner].title, desk[owner].title_size);
             desk[owner].saved = initial_placement(popup_boxes[owner]);
-            popup_disabled[owner] = hwnd;
+            popup_disabled[owner] = hwnd & 1u;
+            desk[owner].ansi = hwnd >> 1;
             order_popup(owner, 1);
             if (SeparatePlanes)
                 new_surface(owner, popup_client(owner));
@@ -522,6 +523,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     }
     case IdentifyWindow:
         m->value = w->thread;
+        m->c = w->ansi;
         m->b = guest_pid(target);
         return 0;
     case ReadCaption:
