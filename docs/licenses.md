@@ -202,3 +202,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 画像の拡大縮小、透明色、合成とグラデーション
 
 2026-12-27。24 組 48 本は [自作の C と宣言](../tests/gdiscale) と [既存の関数名](../tests/raster/kernel32.def) から [tools/class-probe](../tools/class-probe) で生成した。LLVM 18.1.3 で CRT なし、MSIMG32・GDI32・KERNEL32 の関数名のうち使用するものだけを import する。各 PE のインポートを自作 DEF と照合した。参照用 OS の標準 DLL は比較機だけで使用する。提供環境に取り込むソース、試験用 PE、試験の画素と色指定は自作 MIT、ヘッダー・ライブラリ・外部の画像素材の追加はない。PE は OCI に同梱しない。
+
+同日、HALFTONE の画素位置・色・縮小率・境界の比較用に [単一列の色を変える処理](../tests/gdihaxis/pattern.h) 等 20 組 40 本を追加した。上記と同じ自作宣言とツールチェーンを使い、両 ISA の全 import を KERNEL32・GDI32 の自作 DEF と照合した。すべて自作 MIT で、配布範囲も上記と同じ。
