@@ -207,3 +207,25 @@ build/seat --workspace web "$dir" 8841
 4. Esc で両方を閉じます。本文は各 22 文字までで、サロゲートを含む短文には対応していません。切断中は同じプロセスが保持し、プロセス終了時に履歴は消えます。
 
 `tools/host && tests/folio-ui postcard` で HTTP とローカルソケットを通した入力、再接続、画像の一致を再試験できます。
+
+### 注文票で標準コントロールを操作する
+
+[起動](#起動) の手順 1 で次のコマンドを使います。手順 2 と 3 は同じです。Ubuntu で 1 セッションを起動し、1 人で [東京店と大阪店](../tests/form/client.c) を操作します。
+
+```bash
+tools/host
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/orders.ibs"
+build/seat --workspace --interactive serve "$dir" build/inchiki \
+  tests/form/{x86_64,aarch64}.exe fonts/IB16.ibf --state "$dir/orders.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+1. 左が東京店の x64 版、右が大阪店の ARM64 版です。東京店で品名をクリックし `nihon` をキー入力して空白、Enter の順で「日本」を確定します。「茶」はビューアーから確定文字として送信できます。
+2. Tab で個数に移り、`4` を入力します。もう一度 Tab を押して右矢印で「配送」を選び、「至急」にチェックを入れます。「保存」または Ctrl+S で東京店の下書きを保存し、「送信」で大阪店へ渡します。
+3. 左で「コピー」、右の品名をクリックして「貼り付け」を使います。文字を選択していない場合、このアプリのコピーボタンは品名全体を選択します。個数を `12` にし、大阪店でも「保存」「送信」を試します。右の下書きと左の下書きは別ファイルです。
+4. 変換していない状態で Esc を押すと両方の窓が閉じます。端末の `web` を Enter で終了し、`wait "$relay"` で回収します。保存後は同じ `dir` で `serve` と `web` のみ再実行します。下書きが開き、受信欄は空から始まります。
+
+品名は BMP の文字で最大 18 符号単位、個数は 1～99。実データを扱う注文システムではありません。自動試験は `tools/host && tools/unit && tests/folio-ui form` で実行し、再起動後に両方向へ送った画面を `build/folio-check/form-again.ppm` に保存します。

@@ -336,6 +336,14 @@ static void verify_notes(const char *path, unsigned round) {
     registry = &keys;
     state_open(path, 0);
     state_load();
+    if (round == 7) {
+        static const u16 tokyo[] = u"\ufeff配送・至急 04 日本茶";
+        static const u16 osaka[] = u"\ufeff店頭・通常 12 日本茶と紅茶";
+        CHECK(file_count == 2);
+        note((Name){u"東京店注文票.txt"}, tokyo, sizeof tokyo - 2);
+        note((Name){u"大阪店注文票.txt"}, osaka, sizeof osaka - 2);
+        return;
+    }
     if (round == 6) {
         static const u16 text[] = u"\ufeffキョウはてんき";
         CHECK(file_count == 2 && disk_directory(&(Name){u"文机"}));
@@ -412,6 +420,8 @@ void boot(long *args) {
         verify_notes((const char *)args[3], 3);
     else if (args[0] == 3 && *(char *)args[2] == 'C')
         verify_notes((const char *)args[3], 6);
+    else if (args[0] == 3 && *(char *)args[2] == 'F')
+        verify_notes((const char *)args[3], 7);
     else if (args[0] == 3 && *(char *)args[2] == 'W')
         verify_notes((const char *)args[3], 5);
     else if (args[0] == 3 && *(char *)args[2] == 'E')

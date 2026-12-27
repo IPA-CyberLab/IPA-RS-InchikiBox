@@ -1,0 +1,16 @@
+SetFocus
+GetFocus
+GetDlgItem
+SendMessageW
+SetForegroundWindow
+SetWindowTextW
+GetDlgItemTextW
+SetDlgItemTextW
+CheckDlgButton
+CheckRadioButton
+IsDlgButtonChecked
+GetDlgItemInt
+SetDlgItemInt
+GetNextDlgTabItem
+GetNextDlgGroupItem
+GetKeyState

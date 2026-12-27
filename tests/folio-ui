@@ -21,7 +21,7 @@ checks=tests/folio/frames.sha256
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
-elif [[ $mode == panels || $mode == choices || $mode == postcard ]]; then
+elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == form ]]; then
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
@@ -29,6 +29,7 @@ elif [[ $mode == panels || $mode == choices || $mode == postcard ]]; then
     source tests/panels/exercise.sh
     if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
     if [[ $mode == postcard ]]; then source tests/postcard/exercise.sh; fi
+    if [[ $mode == form ]]; then source tests/form/exercise.sh; fi
 elif [[ $mode == installed ]]; then
     (cd tests/package && sha256sum -c SHA256SUMS)
     options=(--installed)
@@ -189,6 +190,19 @@ for left in x86_64 aarch64; do
     fi
     start
     expect_frame empty
+    if [[ $mode == form ]]; then
+        exercise_form
+        stop
+        build/dirunit Form "$volume"
+        start
+        expect_frame restart
+        press_form 428 210 resend
+        press_form 920 210 again
+        stop
+        build/dirunit Form "$volume"
+        echo "form $left + $right passed (EDIT, IME, buttons, tab, clipboard, reconnect, save, reopen, COPYDATA)"
+        continue
+    fi
     if [[ $mode == postcard ]]; then
         exercise_postcard
         stop

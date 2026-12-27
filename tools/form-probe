@@ -1,0 +1,25 @@
+#!/bin/bash
+# Keep the application separate from the host and all checkers.
+set -euo pipefail
+tools/toolchain
+dest=build/form
+mkdir -p "$dest"
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=$dest/$arch
+    [[ ! -e $out.exe ]]
+    for dll in kernel32 user32 gdi32 imm32; do
+        def=$dest/$dll.def
+        cp tests/editor/"$dll".def "$def"
+        if [[ -f tests/folio/$dll ]]; then cat tests/folio/"$dll" >>"$def"; fi
+        if [[ -f tests/form/$dll ]]; then cat tests/form/"$dll" >>"$def"; fi
+        llvm-dlltool -m "$m" -d "$def" -l "$out-$dll.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/form/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out"-*.lib
+done
+(cd "$dest" && sha256sum *.exe >SHA256SUMS)
+cmp tests/form/SHA256SUMS "$dest/SHA256SUMS"

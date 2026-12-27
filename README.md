@@ -349,3 +349,5 @@ tests/runtime-libs
 上と同じ `tools/host && tests/native-entrypoints` で [標準ボタン](tests/btnclass)、[クリック中のメッセージ](tests/btnsub)、[ラジオボタン](tests/btnradio)、[ラベルの通知](tests/staticnotify)、[移動順](tests/btntab)、[日本語を含む整数](tests/dlgdigits) を試せます。試験の大半は画面外に窓を置き、API の値や通知を比較します。[対象範囲](docs/design.md#標準ボタンとラベル) と [比較結果](docs/results.md#ボタンとラベルの通知) を参照してください。
 
 同じコマンドで [単一行 EDIT](tests/editmeta) の文字入力、選択、取消、読み取り専用、パスワードと [クリップボード](tests/editclip) を比較します。Windows 側は使い捨ての参照環境で `-DisposableClipboard` を指定した場合に限り、クリップボードを書き換える試験も実行します。[範囲と上限](docs/design.md#単一行の入力欄) を参照してください。
+
+[注文票](docs/remote.md#注文票で標準コントロールを操作する) では x64 と ARM64 の 2 プロセスが同じデスクトップで標準の EDIT、BUTTON、STATIC を使います。`tools/host && tools/unit && tests/folio-ui form` で入力、確定、選択、コピー、送受信、保存と再起動を両方の起動順で確認できます。再起動後の画面は `build/folio-check/form-again.ppm` です。
