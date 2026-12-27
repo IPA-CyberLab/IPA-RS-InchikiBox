@@ -177,3 +177,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 仮想デバイスの連続開閉
 
 2026-12-27 確認。[driverlife](../tests/driverlife) は自作 C と既存の [仮想装置](../tests/buffered)・[サービス](../tests/services) の宣言、DEF を利用。確認済みの LLVM 18.1.3 で `tools/driverlife-probe` により x64、ARM64 の各制御用 PE を 1 本ずつ生成。KERNEL32 の 11 関数と ADVAPI32 の 6 関数のみをインポートすることを照合した。既存の [自作 SYS](../tests/driversvc) を同一バイトで使用する。各ファイルは MIT。リポジトリと Linux の隔離された試験環境のみに含め、ホストへのドライバー登録や Windows での実行は行わない。
+
+### 選択式コンボボックスの比較
+
+2026-12-27。30 組 60 本を [自作の試験と宣言](../tests/cbmeta)、[既存の自作 DEF](../tests/btnclass) から [tools/class-probe](../tools/class-probe) と上記の LLVM 18.1.3 で生成した。全 EXE の import は KERNEL32 と USER32 の名前のみ。試験 PE、試験コードと観測用スクリプトは本体と同じ MIT。Windows のコード、CRT、フォント、SDK のヘッダーや import library は取り込まない。配布は比較試験用で、ランタイムの OCI には含めない。

@@ -1,0 +1,41 @@
+#include "api.h"
+void start(void) {
+    H p = open_view(basic);
+    ClassEx k = {.size = sizeof k};
+    U atom = GetClassInfoExW(0, L"COMBOBOX", &k);
+    note(!!atom);
+    note(k.style);
+    note(k.classBytes);
+    note(k.windowBytes);
+    note(!!k.proc);
+    note(!k.cursor);
+    note(!k.icon);
+    note(!k.background);
+    note(!k.instance);
+    H c = combo(p, 10, 0);
+    note(atom == GetClassLongW(c, -32));
+    note(GetClassLongPtrW(c, ClassProc) == (Word)k.proc);
+    W name[16];
+    note(GetClassNameW(c, name, 16));
+    note(equal(name, L"ComboBox"));
+    note(RealGetWindowClassW(c, name, 16));
+    note(equal(name, L"ComboBox"));
+    note(!!IsWindowUnicode(c));
+    note(FindWindowExW(p, 0, L"COMBOBOX", L"初期") == c);
+    note(!!GetClassLongPtrW(c, -16));
+    note(!!GetClassLongPtrW(c, -12));
+    note(!!GetClassLongPtrW(c, -10));
+    note(GetClassLongW(c, -26));
+    note(GetWindowTextLengthW(c));
+    note(GetWindowTextW(c, name, 16));
+    note(equal(name, L"初期"));
+    note(!!SetWindowTextW(c, L"試験"));
+    note(GetWindowTextLengthW(c));
+    note(GetWindowTextW(c, name, 16));
+    note(equal(name, L"試験"));
+    note(msg(c, 0x31, 0) == 0);
+    note(msg(c, DlgCode, 0));
+    note(msg(c, GetHeight, 0) > 0);
+    snapshot(c);
+    finish_tree(p);
+}
