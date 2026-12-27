@@ -89,6 +89,10 @@ static void step_arm(void) {
     }
     if (arm_atomic(op, d, n, m, t))
         return;
+    if ((op & 0xbf000000u) == 0x0d000000u) {
+        neon_single(op, d, n, m);
+        return;
+    }
     if ((op & 0xbf200000u) == 0x0c000000u) {
         neon_structures(op, d, n, m);
         return;

@@ -4,10 +4,7 @@
 enum {
     InvalidMenu = 1401,
     ItemNotFound = 1456,
-    MenuDefault = 0x1000,
-    MenuSeparator = 0x800,
     MenuPosition = 0x400,
-    MenuDim = 3,
     MenuCount = 7,
     WmInitMenu = 0x116,
     WmInitMenuPopup = 0x117,
@@ -23,7 +20,7 @@ typedef struct {
 } SystemItem;
 typedef struct {
     u64 hwnd, handle;
-    unsigned count;
+    unsigned count, context;
     SystemItem items[MenuCount];
 } WindowMenu;
 static WindowMenu window_menu;
@@ -34,7 +31,7 @@ static struct {
     MenuPanel panel;
     unsigned opening, down;
 } menu_input;
-static unsigned menu_serial;
+#include "menuobjects.h"
 static void discard_menu(void) {
     memset(&window_menu, 0, sizeof window_menu);
 }
@@ -167,8 +164,15 @@ static int get_system_item(SystemItem *item, u64 addr) {
         encode(p + 72, 8, item_symbol(item->code));
     return 1;
 }
+#include "appmenu.h"
+#include "barinput.h"
+#include "menugeometry.h"
 static u64 menu_api(unsigned id, const u64 *a) {
     u64 handle = a[0];
+    if (id == ApiCreateMenu || id == ApiCreatePopupMenu)
+        return create_app_menu(id == ApiCreatePopupMenu);
+    if (id == ApiSetMenu)
+        return set_app_bar(a[0], a[1]);
     if (id == ApiGetSystemMenu)
         return menu_token(handle, (u32)a[1]);
     if (id == ApiGetMenu || id == ApiDrawMenuBar) {
@@ -177,19 +181,34 @@ static u64 menu_api(unsigned id, const u64 *a) {
             return error(1400);
         if (owner->parent)
             return error(50);
-        // Creation currently rejects explicit menu bars and class menus.
         if (id == ApiGetMenu)
+            return owner->control;
+        if (owner->control && !publish_bar(owner->control))
             return 0;
         if (!publish_title_state())
             return 0;
-        last_error = 0;
+        if (!owner->control || !has_caption(owner->style))
+            last_error = 0;
         return 1;
     }
+    AppMenu *app = app_menu(handle);
+    if (id == ApiGetMenuContextHelpId || id == ApiSetMenuContextHelpId) {
+        WindowMenu *system = find_menu(handle);
+        if (!app && !system)
+            return error(InvalidMenu);
+        u32 *context = app ? &app->context : &system->context;
+        if (id == ApiGetMenuContextHelpId)
+            return *context;
+        *context = a[1];
+        return 1;
+    }
+    if (app)
+        return app_menu_api(app, id, a);
     WindowMenu *m = find_menu(handle);
     if (id == ApiIsMenu)
         return m ? 1 : error(InvalidMenu);
     int minus = id == ApiGetMenuItemID || id == ApiGetMenuState || id == ApiGetMenuDefaultItem ||
-                id == ApiGetMenuItemCount || id == ApiEnableMenuItem;
+                id == ApiGetMenuItemCount || id == ApiEnableMenuItem || id == ApiCheckMenuItem;
     if (!m)
         return menu_fail(minus ? ~0u : 0, InvalidMenu);
     if (id == ApiGetMenuItemCount)
@@ -242,7 +261,7 @@ static u64 menu_api(unsigned id, const u64 *a) {
         m->count--;
         return 1;
     default:
-        fail("unknown system menu operation", id);
+        return menu_fail(minus ? ~0u : 0, 50);
     }
 }
 

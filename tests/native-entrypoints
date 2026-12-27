@@ -46,6 +46,10 @@ observe() {
                 ;;
         esac
         case $suite in
+            nxfixed2|nxfixed3|nxfixed4|nxpanel2)
+                expected=expected
+                echo "Known difference $guest $suite: fixed frame side strip below the caption"
+                ;;
             hdclose|hdtransfer|hdinvalid)
                 expected=expected
                 echo "Known difference $guest $suite: handle number reuse or undocumented duplication option"
@@ -258,18 +262,8 @@ done
 for name in wrbase wrinactive wractive wrdeactivate wrmin wrminactive wricon wropen wrclose wrcloseactive wrhide wrhideclose wrforce wrforceactive wrrestore wrmax wrmaxmin wrmaxinactive wrmaxhide wrrepeat wrnormal wrpshow wrpmin wrpicon wrpmax wrpback wrpflag wrphide wrpzoom wrpopen wrpchild wrmaxinfo wrmaxcustom wrmaxold wrmetric; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720 --no-foreground
 done
-# These initial non-client observations check cross-ISA agreement.
-# Compare with the native Windows records separately before freezing them.
-for name in nxbase nxover1 nxover2 nxover3 nxover4 nxlimitover0 nxlimitover1 nxlimitover2 nxlimitover3 nxlimitover4 nxlimitover7 nxlimitover9 nxmax0 nxmax1 nxmax2 nxmax3 nxmax4 nxfixed0 nxfixed1 nxfixed2 nxfixed3 nxfixed4 nxlimitfixed0 nxlimitfixed3 nxlimitfixed4 nxtool0 nxtool1 nxtool2 nxtool3 nxtool4 nxlimittool0 nxlimittool3 nxlimittool4 nxpanel0 nxpanel2 nxlimitpanel0 nxlimitpanel3 nxlimitpanel4 nxborder0 nxborder2 nxedge0 nxedge2 nxlimitedge0 nxmini0 nxmini1 nxlimitmini0 nxmaxi0 nxmaxi1 nxthick0 nxthick2 nxlimitthick0 nxnocap0 nxnocap1; do
-    (cd "tests/$name" && sha256sum -c SHA256SUMS)
-    for guest in x86_64 aarch64; do
-        raw="build/$name-$guest.bin"
-        timeout 6 build/inchiki --monitor 1024x768 --work-area 1024x720 "tests/$name/$guest.exe" >"$raw"
-        [[ $(stat -c%s "$raw") == 384 ]]
-        used=$(od -An -j380 -N4 -tu4 "$raw")
-        (( used > 0 && used <= 95 ))
-    done
-    cmp "build/$name-x86_64.bin" "build/$name-aarch64.bin"
+for name in nxbase nxover1 nxover2 nxover3 nxover4 nxlimitover0 nxlimitover1 nxlimitover2 nxlimitover3 nxlimitover4 nxlimitover7 nxlimitover9 nxmax0 nxmax1 nxmax2 nxmax3 nxmax4 nxfixed0 nxfixed1 nxfixed2 nxfixed3 nxfixed4 nxlimitfixed0 nxlimitfixed3 nxlimitfixed4 nxtool0 nxtool1 nxtool2 nxtool3 nxtool4 nxlimittool0 nxlimittool3 nxlimittool4 nxpanel0 nxpanel2 nxlimitpanel0 nxlimitpanel3 nxlimitpanel4 nxborder0 nxborder2 nxedge0 nxedge2 nxlimitedge0 nxmini0 nxmini1 nxlimitmini0 nxmaxi0 nxmaxi1 nxthick0 nxthick2 nxlimitthick0 nxnocap0 nxnocap1 msbase mspopup msflag0 msflag1 msflag2 msflag3 msflag4 msflag5 msflag6 msstr0 msstr1 msstr2 msstr3 msget0 msget1 msget2 msget3 msget4 msget5 msget6 msget7 msins0 msins1 msins2 msins3 msins4 msmod0 msmod1 msmod2 msmod3 msmod4 mschk0 mschk1 mschk2 mschk3 mschk4 mschk5 mstree0 mstree1 mstree2 mstree3 mstree4 msitem0 msitem1 msitem2 msitem3 msitem4 msitem5 msitem6 msitem7 msinfo0 msinfo1 msinfo2 msinfo3 msbar0 msbar1 msbar2 msbar3; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 for name in dzbase dzmetricplain dzmetric0 dzmetric48 dzmetric72 dzmetric96 dzmetric110 dzmetric120 dzmetric144 dzmetric168 dzmetric192 dzmetric240 dzmetric288 dzmetric384 dzrect0dplain dzrect0dlegacy dzrect1dlegacy dzrect2dlegacy dzrect3dlegacy dzrect0d0 dzrect1d0 dzrect2d0 dzrect3d0 dzrect0d96 dzrect1d96 dzrect2d96 dzrect3d96 dzrect0d120 dzrect1d120 dzrect2d120 dzrect3d120 dzrect0d144 dzrect1d144 dzrect2d144 dzrect3d144 dzrect0d192 dzrect1d192 dzrect2d192 dzrect3d192; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
@@ -285,6 +279,19 @@ for name in dmbase dmstep58 dmstep68 dmstep78 dmstep88 dmstep98 dmstep108 dmstep
 done
 for name in sybase sycaption syfixed sypopup sytool symenu symini symaxi syinitbase syinitfixed syinittool syinitmenu syinitmini syinitmaxi syshow00 syshow01 syshow30 syshow31 syshow70 syshow71 sylife0 sylife1 sychangeclose sydelclose syremoveclose sychangemove sydelmove sychangemin sydelmin sychangepos sydelpos sychangesep sydelsep syremovesep sychangeout sydelout sydefclose sydefmove sydefnone sydefpos sydefsep sydefout syinfo080 syinfo072 syinfo076 syinfo180 syinfo172 syinfo176; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+# Exercise the new PE pairs while collecting the native reference records.
+# No Windows equivalence is inferred from these two interpreter runs.
+for name in nybase nyleft nydown nywide nyhigh nyshort nytiny nyodd nylower nybare nytool nyedge nydialog nyraised mrbase mrload1 mrload2 mrload3 mrload4 mrload5 mrload6 mrload7 mrload8 mrload9 mrload10 mrload11 mrsub0 mrsub7 mrsub9 mrdeep mrrepeat0 mrrepeat7 mrrepeat9 mrclass0 mrclass1 mrclass2 mrclass3 mrkeys0 mrkeys1 mrkeys2 mrkeys3 mrkeys4 mrkeys5 mrkeys6 mrkeys7 mrkeys8 mrkeys9 mrcount0 mrcount1 mrcount3 mrsendopen mrsendsave mrsendassigned mrsenddisabled mrsendicon mrsendheld mrsendchange mrsendlast mrsendnested mrsendprint mrsendrelease mrsendother mrsendmore mrsendletter mrsendletteralt mrsendlatin mrsendnull mrsendheldplain mrsendascii mrsendupper mrsenddup mrsendsys mrsendsysdown mrsendalt mrsendchar mrsendnamed mrsendmissing mrsendsmall mbbase mbitem1 mbitem2 mbitem3 mbmode1 mbmode2 mbmode3 mbmode4 mbmode5 mbsub mbinfo0 mbinfo1 mbinfo2 mbinfo3 mbinfo4 mbinfosys mbinfoobj mbinfosize mbmove11 mbmove10 mbmove81 mbmove80; do
+    (cd "tests/$name" && sha256sum -c SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        raw="build/$name-$guest.bin"
+        timeout 6 build/inchiki --monitor 1024x768 --work-area 1024x720 "tests/$name/$guest.exe" >"$raw"
+        [[ $(stat -c%s "$raw") == 384 ]]
+        used=$(od -An -j380 -N4 -tu4 "$raw")
+        (( used > 0 && used <= 95 ))
+    done
+    cmp "build/$name-x86_64.bin" "build/$name-aarch64.bin"
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96

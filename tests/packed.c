@@ -1,6 +1,7 @@
 // Packed integer instructions emitted for tests/pixelmix. Exercise the CPU
 // decoders directly, without relying on the image or import tables.
 #include "../src/linux.h"
+#include "../src/bytes.h"
 static u64 rejected = ~0ul;
 static _Noreturn void fail(const char *s, u64 value) {
     if (value == rejected && rejected != ~0ul)
@@ -331,8 +332,106 @@ static void extra(void) {
     pending_trap = 0;
     handler_count = 0;
 }
+static void single_structures(void) {
+    // mbbase at RVA 1390: ST1 {V0.S}[1], [X13]. Just four bytes move,
+    // even though V0 is 128 bits wide. The destination may be unaligned.
+    memset(stack, 0xac, 128);
+    for (unsigned i = 0; i < 16; i++)
+        vectors[0][i] = 0x40 + i;
+    reg[13] = STACK + 13;
+    a64(0x0d0091a0);
+    CHECK(reg[13] == STACK + 13);
+    for (unsigned i = 0; i < 32; i++)
+        CHECK(stack[i] == (i >= 13 && i < 17 ? 0x44 + i - 13 : 0xac));
+    // LD1 {V6.D}[1], [X15], #8. The low half must survive.
+    memset(vectors[6], 0x55, 16);
+    reg[15] = STACK + 12;
+    a64(0x4ddf85e6);
+    CHECK(reg[15] == STACK + 20 && decode(vectors[6], 8) == 0x5555555555555555ul);
+    CHECK(decode(vectors[6] + 8, 8) == decode(stack + 12, 8));
+    // LD2 {V31.H, V0.H}[7], [X7], X8. Register wrap and independent stride.
+    reg[7] = STACK + 13;
+    reg[8] = 53;
+    memset(vectors[31], 0xdf, 16);
+    a64(0x4de858ff);
+    CHECK(reg[7] == STACK + 66 && reg[8] == 53);
+    CHECK(decode(vectors[31] + 14, 2) == 0x4544 && decode(vectors[0] + 14, 2) == 0x4746);
+    CHECK(vectors[31][13] == 0xdf && vectors[0][13] == 0x4d);
+    // ST3 {V2.B - V4.B}[13], [X9], #3.
+    reg[9] = STACK + 32;
+    for (unsigned i = 0; i < 3; i++)
+        vectors[2 + i][13] = 0x51 + i;
+    a64(0x4d9f3522);
+    CHECK(reg[9] == STACK + 35 && decode(stack + 32, 4) == 0xac535251);
+    // ST4 and LD4R wrap at V31, with an explicitly aligned SP.
+    for (unsigned i = 0; i < 4; i++)
+        encode(vectors[(31 + i) & 31], 8, 0x17 + i);
+    reg[31] = STACK + 64;
+    a64(0x0dbfa7ff);
+    CHECK(reg[31] == STACK + 96);
+    reg[3] = STACK + 64;
+    a64(0x4dffec60);
+    CHECK(reg[3] == STACK + 96);
+    for (unsigned i = 0; i < 4; i++)
+        CHECK(decode(vectors[i], 8) == 0x17 + i && decode(vectors[i] + 8, 8) == 0x17 + i);
+    // Replication into a 64-bit result clears the high 64 bits.
+    reg[5] = STACK + 13;
+    a64(0x0d40c0a0);
+    CHECK(decode(vectors[0], 8) == 0x4444444444444444ul && !decode(vectors[0] + 8, 8));
+    reg[1] = STACK + 13;
+    a64(0x0ddfe43f);
+    CHECK(reg[1] == STACK + 19);
+    for (unsigned i = 0; i < 3; i++) {
+        u8 *v = vectors[(31 + i) & 31];
+        CHECK(!decode(v + 8, 8));
+        for (unsigned j = 0; j < 8; j += 2)
+            CHECK(decode(v + j, 2) == decode(stack + 13 + 2 * i, 2));
+    }
+    // A failed access must not write back the base, clobber any lane
+    // or store the prefix that would have been within bounds.
+    handler_count = 1;
+    reg[0] = STACK + StackSize - 15;
+    for (unsigned i = 0; i < 4; i++)
+        encode(vectors[(30 + i) & 31] + 8, 4, 0x2000 + i);
+    pc = exe.va;
+    encode(exe.bytes, 4, 0x4dffa01e); // LD4 {V30.S - V1.S}[2],[X0],#16
+    step_arm();
+    CHECK(pending_trap == GuestAccess && reg[0] == STACK + StackSize - 15);
+    for (unsigned i = 0; i < 4; i++)
+        CHECK(decode(vectors[(30 + i) & 31] + 8, 4) == 0x2000 + i);
+    pending_trap = 0;
+    reg[9] = STACK + StackSize - 2;
+    save(reg[9], 2, 0x5555);
+    pc = exe.va;
+    encode(exe.bytes, 4, 0x4d9f3522);
+    step_arm();
+    CHECK(pending_trap == GuestAccess && load(reg[9], 2) == 0x5555 &&
+          reg[9] == STACK + StackSize - 2);
+    pending_trap = handler_count = 0;
+    reg[31] = STACK + StackSize;
+}
 static void denied(char test) {
     switch (test) {
+    case 'b':
+        rejected = 0x0d014000; // no writeback but Rm is nonzero
+        a64(rejected);
+        break;
+    case 'h':
+        rejected = 0x0d004400; // H with odd size field
+        a64(rejected);
+        break;
+    case 'd':
+        rejected = 0x4d009400; // D with S=1
+        a64(rejected);
+        break;
+    case 'v':
+        rejected = 0x4d00c000; // no store-replicate encoding
+        a64(rejected);
+        break;
+    case 'l':
+        rejected = 0x0d40d000; // load and replicate with S=1
+        a64(rejected);
+        break;
     case 'q':
         rejected = 0x0ee20c20;
         a64(rejected);
@@ -389,6 +488,7 @@ void boot(long *args) {
         denied(*(char *)args[2]);
     minima(0);
     minima(1);
+    single_structures();
     bit_selection();
     narrow_and_table();
     products();

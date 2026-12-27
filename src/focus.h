@@ -144,7 +144,7 @@ static void receive_selection(u64 hwnd, unsigned action) {
                                                        : SystemRestore;
         // Let the owning application handle WM_SYSCOMMAND. A callback
         // can override it, change the Z order or destroy the popup.
-        call_window(WmSystemCommand, command, 0);
+        call_window(WmSystemCommand, command, action == RequestMenu ? 32 : 0);
         if (parked && window.hwnd == hwnd && (window.style & MinimizedStyle))
             publish_focus();
     }

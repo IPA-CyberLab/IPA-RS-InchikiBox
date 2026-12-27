@@ -61,6 +61,7 @@ static void slots(void) {
     save(addr + 8, 8, exe.va + 2);
     CHECK(!register_class(addr, 1) && last_error == 87);
     save(addr + 8, 8, exe.va);
+    save(addr + 56, 8, name);
     u64 ids[ClassLimit];
     for (unsigned i = 0; i < ClassLimit; i++) {
         save(name, 2, 0x3042 + i);
@@ -74,12 +75,18 @@ static void slots(void) {
     for (unsigned i = 0; i < ClassLimit; i++) {
         WindowClass *c = class_by_atom(ids[i]);
         CHECK(c && c->name[0] == 0x3042 + i);
+        CHECK(c->menu != name && load(c->menu, 2) == 0x3042 + i && load(c->menu + 2, 2) == 0);
+        handler_count = 1;
+        CHECK(!cpu_access(c->menu, 2, W) && pending_trap == GuestAccess);
+        handler_count = pending_trap = 0;
+        u64 copy = c->menu;
         c->windows++;
         CHECK(!unregister_class(ids[i], exe.va) && last_error == 1412);
         c->windows--;
         CHECK(unregister_class(ids[i], exe.va));
-        CHECK(!class_by_atom(ids[i]));
+        CHECK(!class_by_atom(ids[i]) && !load(copy, 2));
     }
+    save(addr + 56, 8, 123);
     u64 atom = register_class(addr, 1);
     CHECK(atom && !class_by_atom(ids[0]));
     save(name, 2, 'A');
@@ -87,6 +94,7 @@ static void slots(void) {
     u64 out = addr - 80;
     save(out, 4, 72);
     CHECK(class_info((u64[]){exe.va, name, out}, 1));
+    CHECK(load(out + 56, 8) == 123);
     CHECK(load(out, 4) == 72 && load(out + 64, 8) == name && load(out + 72, 8) == 0);
     CHECK(unregister_class(name, exe.va));
     memset(access_at(name, 128, W), 1, 128);

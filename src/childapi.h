@@ -169,7 +169,7 @@ static void initialize_window(GuestWindow *w, WindowClass *klass, const u64 *a, 
         FrameStyle frame = frame_style(a[3], a[0]);
         w->style = frame.style;
         w->extended = frame.extended;
-        w->box = client_box(box, frame);
+        w->box = client_box(box, guest_frame(w));
     }
 }
 static int show_child(GuestWindow *c, unsigned command) {

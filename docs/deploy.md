@@ -191,3 +191,16 @@ tests/pod-kanban aarch64
 `kanban-package` の CPU と `kanban-setup-` の接尾辞を両方 `x86_64` にしても同じファイルを配置します。CPU はインストーラーの命令セットを選びます。ノードは `any` で固定しません。初回はボリューム作成後に `install-kanban` が専用の変更不可 ConfigMap からインストーラーを実行します。実行コンテナは検査用 PE 2 本を読み取り専用でマウントします。全 4 プロセスの `--process-image-dir` は「仕事の流れ」です。
 
 初回用と再開用の Pod は同時に適用しません。終了確認後に同じ PVC を再開用 Pod だけに渡します。再開用にはインストーラーのマウントも作成コマンドもありません。初回の `kanban-installed` や再開時の `kanban-setup-*` は生成時点で拒否します。検証スクリプトは両方の ConfigMap を復号し、生成した各引数列で 3 回起動して、毎回保存先の複製からアプリを削除してカードだけを検査します。実クラスターとストレージ障害からの復旧は未検証です。
+
+### 同じ PE を使う交換カード、予定表、付箋
+
+上記の `IMAGE` と専用の試験用名前空間を用意した環境向け。次の例は定義だけを出力する。外部公開、特権の追加、CRI ハンドラーの登録は行わない。
+
+```bash
+tools/desktop-plan fixtures indexcards >cards-apps.yaml
+tools/desktop-plan "$IMAGE" any cards-demo ephemeral indexcards >cards-pod.yaml
+```
+
+`almanac` は予定表、`sticky` は 4 枚の付箋になる。両方のコマンドで同じ名前を指定する。どの CPU に配置しても ConfigMap の 2 本のハッシュと役割は共通。試験先を固定する場合だけ `any` を `x86_64` または `aarch64` に変える。再起動試験では名前空間ごとに専用の [ReadWriteOncePod の保存先](../tools/desktop-plan) を用意し、最初は `new`、前の Pod の終了とデタッチを確認した後は同じセッション名と `resume` を使う。接続とネットワーク制限は既述の手順に従う。
+
+`tests/pod-apps` は ConfigMap から実際の PE を復号してハッシュを確認し、生成したコマンドから実行ファイルの絶対パスとマウント先を手元の試験ディレクトリに置き換える。初期化、ソケットの準備、操作、保存先を引き継いだ起動をローカルプロセスで試す。実クラスタ上の CNI、CSI、ユーザー名前空間、秘密情報、認証と顧客間の隔離はここでは確認できない。

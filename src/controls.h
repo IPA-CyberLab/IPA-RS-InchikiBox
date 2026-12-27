@@ -242,6 +242,8 @@ static u64 button_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
 #include "combobox.h"
 #include "controlpaint.h"
 static u64 control_proc(GuestWindow *w, u32 m, u64 wp, u64 lp) {
+    if ((m == WmKeyDown || m == WmSysKeyDown) && wp == 121 && window.control)
+        return call_window(WmSystemCommand, SystemKeyMenu, 0);
     if (m == 0x31)
         return 0; // WM_GETFONT, the built-in system font has no HFONT.
     if (m == 0x30) {

@@ -23,15 +23,26 @@ enum {
     ShownChange = 0x10000000,
     HiddenChange = 0x20000000
 };
-static int show_position(u64 hwnd, u64 pos, PopupBox box, unsigned flags) {
+static int show_position(u64 hwnd, u64 pos, PopupBox *proposed, unsigned flags) {
+    PopupBox box = *proposed;
     write_position(hwnd, pos, 0, box, flags);
     call_window(WmChanging, 0, pos);
     if (window.hwnd != hwnd)
         return error(1400);
     if (load(pos, 8) != hwnd || load(pos + 8, 8) || load(pos + 32, 4) != flags ||
-        (int)load(pos + 16, 4) != box.x || (int)load(pos + 20, 4) != box.y ||
-        load(pos + 24, 4) != box.w || load(pos + 28, 4) != box.h)
+        (int)load(pos + 16, 4) != box.x || (int)load(pos + 20, 4) != box.y)
         return error(50);
+    // DefWindowProc and the application can change the tracking size
+    // before WM_NCCALCSIZE. Recheck the entire proposed outer rectangle.
+    box.w = load(pos + 24, 4);
+    box.h = load(pos + 28, 4);
+    if (box.w != proposed->w || box.h != proposed->h) {
+        if ((flags & NoSize) || (window.style & MinimizedStyle))
+            return error(50);
+        if (!valid_outer(box, guest_frame(&window)))
+            return error(87);
+        *proposed = box;
+    }
     return 1;
 }
 static int size_limits(u64 hwnd, u64 p) {
@@ -42,7 +53,7 @@ static int size_limits(u64 hwnd, u64 p) {
     encode(data + 4, 4, IconHeight);
     FrameStyle frame = guest_frame(&window);
     int regular = has_caption(frame.style);
-    int outer = frame_insets(frame).edge;
+    int outer = outside_frame(frame).edge;
     // The callback sees the whole monitor. Work area reduction, when
     // applicable, happens only after the application returns.
     encode(data + 8, 4, SurfaceWidth + 2 * outer);
@@ -72,7 +83,7 @@ static u32 track_size(u32 value, int min, int max) {
     return value;
 }
 static int constrain_size(u64 hwnd, PopupBox *box) {
-    if (window.style & StylePopup)
+    if ((window.style & (StylePopup | SizingBorder)) == StylePopup)
         return 1;
     u64 p = (reg[arm ? 31 : 4] - 40) & ~7ul;
     if (!size_limits(hwnd, p))
@@ -87,11 +98,17 @@ static u64 changing_window(u64 addr) {
     if (!addr || load(addr, 8) != window.hwnd)
         return error(87);
     u32 flags = load(addr + 32, 4);
-    if ((flags & NoSize) || (window.style & (StylePopup | MinimizedStyle)))
+    if ((flags & NoSize) || (window.style & MinimizedStyle))
         return 0;
     PopupBox box = {0, 0, load(addr + 24, 4), load(addr + 28, 4)};
     if (!constrain_size(window.hwnd, &box))
         return 0;
+    if (has_caption(window.style) && (window.extended & ToolWindow)) {
+        Insets pad = outside_frame(guest_frame(&window));
+        unsigned height = 2 * pad.edge + pad.caption;
+        if (box.h < height)
+            box.h = height;
+    }
     save(addr + 24, 4, box.w);
     save(addr + 28, 4, box.h);
     return 0;
@@ -103,7 +120,7 @@ static int maximum_rect(u64 hwnd, u64 p, PopupBox *result) {
     *result =
         (PopupBox){(int)load(p + 16, 4), (int)load(p + 20, 4), load(p + 8, 4), load(p + 12, 4)};
     if ((frame.style & MaximizeBox) && !(frame.extended & ToolWindow)) {
-        unsigned pad = 2 * frame_insets(frame).edge;
+        unsigned pad = 2 * outside_frame(frame).edge;
         if (result->w == SurfaceWidth + pad)
             result->w = WorkWidth + pad;
         if (result->h == ScreenHeight + pad)
@@ -158,7 +175,7 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int 
     // WM_WINDOWPOSCHANGING already sees the proposed style. Roll it
     // back if the callback or broker rejects the proposed placement.
     window.style = (prior_style & ~StateStyles) | state;
-    if (!show_position(hwnd, pos, next, flags))
+    if (!show_position(hwnd, pos, &next, flags))
         goto rejected;
     u64 calc = pos - 56;
     write_box(calc, next);
@@ -171,7 +188,7 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int 
     }
     if (window.hwnd != hwnd)
         return error(1400);
-    if (activation && !show_position(hwnd, pos, next, NoMove | NoSize))
+    if (activation && !show_position(hwnd, pos, &next, NoMove | NoSize))
         goto rejected;
     if (busy_display(&window)) {
         error(170);
@@ -181,7 +198,7 @@ static int show_transition(u64 hwnd, unsigned cmd, unsigned state, u64 pos, int 
     SavedPlacement previous = window.saved;
     window.saved.normal_box = normal;
     if (state == MaximizedStyle) {
-        int origin = -(int)frame_insets(guest_frame(&window)).edge;
+        int origin = -(int)outside_frame(guest_frame(&window)).edge;
         int standard = next.x == origin && next.y == origin;
         window.saved.max_x = standard ? -1 : next.x;
         window.saved.max_y = standard ? -1 : next.y;
@@ -236,7 +253,7 @@ static int change_visibility(u64 hwnd, unsigned cmd, u64 pos) {
     unsigned flags = NoMove | NoSize | (shown ? ShowFlag : HideFlag);
     if (inactive)
         flags |= NoActivate | (cmd == ShowNA ? 0 : NoOrder);
-    if (!show_position(hwnd, pos, box, flags))
+    if (!show_position(hwnd, pos, &box, flags))
         return 0;
     if (was != shown) {
         int prior_force = window.saved.forced_hidden;

@@ -359,6 +359,55 @@ static void spans(void) {
 }
 // A broker must verify dimensions, styles, title and owner even if a
 // worker skips every check in USER. Use an empty caption (no font needed).
+static void application_menu(void) {
+    Message bar = {
+        .op = SetWindowBar, .value = ids[0], .a = 1, .n = 5, .data = {1, LabelSub, 1, 'A', 0}};
+    CHECK(!request(1, bar, 5));
+    Message malformed = bar;
+    malformed.n--;
+    CHECK(!request(0, malformed, 87));
+    malformed = bar;
+    malformed.data[4] = 0xd8;
+    CHECK(!request(0, malformed, 87));
+    malformed = bar;
+    malformed.data[1] = 0x80;
+    CHECK(!request(0, malformed, 87));
+    malformed = bar;
+    malformed.data[2] = LabelUnits + 1;
+    CHECK(!request(0, malformed, 87));
+    frames->open_views[0] = 1;
+    CHECK(!request(0, bar, 170) && !popup_styles[0].bar);
+    frames->open_views[0] = 0;
+    CHECK(request(0, bar, 0) && popup_styles[0].bar);
+    PopupBox r = popup_client(0);
+    CHECK(r.y == 76 && r.h == 216 && pixel(128, 76) == color(3));
+    CHECK(pixel(128, 75) != color(3));
+    CHECK(frame_hit(popup_styles[0], popup_boxes[0], 0, 138, 63) == HitMenu);
+    Message drop = {.op = SetMenuPanel,
+                    .value = ids[0],
+                    .a = 1,
+                    .b = 1,
+                    .n = 7,
+                    .data = {2, LabelChecked, 1, 'A', 0, LabelDivider, 0}};
+    CHECK(!request(1, drop, 5));
+    capture_owner = 0;
+    CHECK(!request(0, drop, 5));
+    capture_owner = 1;
+    drop.b = 2;
+    CHECK(!request(0, drop, 87));
+    drop.b = 1;
+    drop.a = 2;
+    CHECK(!request(0, drop, 87));
+    drop.a = 1;
+    CHECK(request(0, drop, 0) && dropped.owner == 1 && pixel(130, 78) != color(3));
+    CHECK(!request(0, (Message){.op = SetWindowMenu, .value = ids[0], .a = MenuMask, .c = 1}, 5));
+    CHECK(!request(1, (Message){.op = SetMenuPanel, .value = ids[0]}, 5));
+    CHECK(request(0, (Message){.op = SetMenuPanel, .value = ids[0]}, 0));
+    CHECK(!dropped.owner && pixel(130, 78) == color(3));
+    // Shrinking then removing the menu must not expose old pixels.
+    CHECK(request(0, (Message){.op = SetWindowBar, .value = ids[0]}, 0));
+    CHECK(!window_bars[0].count && popup_client(0).y == 56 && !pixel(128, 291));
+}
 static void framed(void) {
     FrameStyle style = frame_style(StandardWindow, 0);
     Message open = {.op = PublishWindow,
@@ -399,7 +448,7 @@ static void framed(void) {
     unsigned inactive = pixel(157, 40);
     CHECK(request(0, (Message){.op = PromotePopup, .value = ids[0]}, 0));
     CHECK(pixel(157, 40) != inactive && pixel(128, 56) == color(3));
-    // The broker, not a window procedure, authorizes a menu over other views.
+    // The broker authorizes a menu over other views.
     Message panel = {
         .op = SetWindowMenu, .value = ids[0], .a = MenuMask, .b = pair16(32767, 32767), .c = 1};
     static const u8 tiny[8 + FontRecord] = {'I', 'B', 'F', '1', 1, 0, 0, 0, 'A', 0, 0, 0, 8};
@@ -424,6 +473,7 @@ static void framed(void) {
     panel.a = MenuMask;
     panel.b = 0;
     CHECK(request(0, panel, 0) && !shown_menu.owner && pixel(128, 56) == color(3));
+    application_menu();
     capture_owner = 0;
     font_data = 0;
     font_length = 0;

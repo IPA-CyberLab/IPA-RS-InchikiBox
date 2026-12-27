@@ -13,7 +13,7 @@
   const keys = new Map(Object.entries({
     ' ': 32, Enter: 13, Backspace: 8, Escape: 27, ',': 188, '-': 189, '.': 190,
     PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38,
-    ArrowRight: 39, ArrowDown: 40, Delete: 46, F9: 120,
+    ArrowRight: 39, ArrowDown: 40, Delete: 46, F9: 120, F10: 121,
     F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119
   }));
   const keyCode = key => /^[a-zA-Z0-9]$/.test(key) ? key.toUpperCase().charCodeAt(0) : keys.get(key);

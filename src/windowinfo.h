@@ -7,7 +7,7 @@ static u32 placement_state(u32 style) {
 typedef struct {
     PopupBox box;
     SavedPlacement saved;
-    u32 style, extended, status, stamp;
+    u32 style, extended, status, stamp, bar;
 } WindowSnapshot;
 static int snapshot_popup(u64 hwnd, WindowSnapshot *out) {
     Message req = {.op = InspectPopup, .value = hwnd, .a = 1};
@@ -15,6 +15,7 @@ static int snapshot_popup(u64 hwnd, WindowSnapshot *out) {
         return 0;
     if (req.n != PopupInfoBytes || !unpack_placement(req.data, &out->saved))
         fail("invalid popup placement response", hwnd);
+    out->bar = !!(req.c & PopupBar);
     out->box = popup_box(req.a, req.b);
     out->style =
         (u32)decode(req.data + SavedBytes + 8, 4) | (req.c & PopupVisible ? VisibleStyle : 0) |
@@ -35,7 +36,7 @@ static int read_window_info(const WindowSnapshot *w, u64 out) {
     PopupBox box = w->box;
     u8 *p = access_at(out, InfoBytes, W);
     write_box(out + 4, box);
-    FrameStyle frame = {w->style, w->extended};
+    FrameStyle frame = {w->style, w->extended, w->bar};
     if (!(w->style & (ChildStyle | MinimizedStyle)))
         box = client_box(box, frame);
     if (w->style & MinimizedStyle)
@@ -137,8 +138,9 @@ static u64 window_information(unsigned id, const u64 *a) {
     WindowSnapshot info;
     if (id == ApiGetWindowInfo || id == ApiGetWindowPlacement) {
         if (w) {
-            info = (WindowSnapshot){window_extent(w), w->saved,  current_style(w),
-                                    w->extended,      w->active, creator_stamp(w)};
+            info = (WindowSnapshot){
+                window_extent(w), w->saved,         current_style(w),          w->extended,
+                w->active,        creator_stamp(w), !w->parent && !!w->control};
             if (id == ApiGetWindowInfo && w->parent)
                 screen_box(w, &info.box);
         } else if (a[0] == DesktopHandle)

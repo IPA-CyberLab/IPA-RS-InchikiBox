@@ -209,7 +209,26 @@ static u64 enumerate_resources(Module *m, const u64 *a, unsigned level, int wide
     }
     return 1;
 }
+#include "menuassets.h"
 static u64 resource_api(unsigned id, const u64 *a) {
+    switch (id) {
+    case ApiLoadMenuW:
+    case ApiLoadMenuA:
+        return load_menu_resource(a[0], a[1], id == ApiLoadMenuW);
+    case ApiLoadMenuIndirectW:
+    case ApiLoadMenuIndirectA:
+        return parse_menu((MenuStream){.base = a[0], .length = IndirectMenuBytes});
+    case ApiLoadAcceleratorsW:
+    case ApiLoadAcceleratorsA:
+    case ApiCopyAcceleratorTableW:
+    case ApiCopyAcceleratorTableA:
+    case ApiCreateAcceleratorTableW:
+    case ApiCreateAcceleratorTableA:
+    case ApiDestroyAcceleratorTable:
+    case ApiTranslateAcceleratorW:
+    case ApiTranslateAcceleratorA:
+        return accelerator_api(id, a);
+    }
     int lock = id == ApiLockResource;
     int index = lock || a[0] ? by_module_address(a[0], !lock) : 0;
     if (index < 0)

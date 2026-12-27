@@ -144,6 +144,7 @@ static int release_pointer(void) {
 #include "menuapi.h"
 #include "frameinput.h"
 #include "menuevent.h"
+#include "barevent.h"
 #include "msgwait.h"
 static u64 get_message(const u64 *a, int peek) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
@@ -213,7 +214,8 @@ static u64 get_message(const u64 *a, int peek) {
             }
             if (key || request.a) {
                 unsigned message = request.a ? request.a : WmKeyDown;
-                if (menu_input_event(message, key, request.b) || drag_keys(message, key))
+                if (bar_event(message, key, request.b) ||
+                    menu_input_event(message, key, request.b) || drag_keys(message, key))
                     continue;
                 int outside = 0;
                 GuestWindow *recipient = target_input(message, request.b, &outside);
@@ -341,6 +343,7 @@ static void clear_popup(void) {
     tracking.hwnd = 0;
     menu_input.hwnd = 0;
     discard_menu();
+    release_app_bar();
     clipboard_window_gone();
     cancel_messages(window.hwnd);
     window.ime_refs = 0;
@@ -349,6 +352,7 @@ static void clear_popup(void) {
     window.shown = window.dc.id = window.destroying = 0;
     forget_window();
 }
+static u64 load_menu_resource(u64 instance, u64 name, int wide);
 static u64 create_window(const u64 *a) {
     WindowClass *klass = find_class(a[1], a[10] ? a[10] : exe.va);
     if (!klass)
@@ -358,7 +362,9 @@ static u64 create_window(const u64 *a) {
     if (klass->kind)
         return error(50);
     FrameStyle style = frame_style(a[3], a[0]);
-    if (window.hwnd || a[8] || a[9] || !accepts_frame(style))
+    if (a[9] && !attachable_bar(a[9]))
+        return 0;
+    if (window.hwnd || a[8] || !accepts_frame(style))
         fail("unsupported popup geometry or style", a[3]);
     unsigned slot = process_slot();
     PopupBox box = {(int)a[4], (int)a[5], a[6], a[7]};
@@ -366,16 +372,34 @@ static u64 create_window(const u64 *a) {
         box.x = default_box(slot).x;
     if (!accepts_outer(slot, box, style))
         return error(87);
+    u64 creation[12];
+    int from_class = !a[9] && klass->menu;
+    if (from_class) {
+        memcpy(creation, a, sizeof creation);
+        creation[9] = load_menu_resource(klass->instance, klass->menu, 1);
+        if (!creation[9])
+            return 0;
+        a = creation;
+    }
     initialize_window(&window, klass, a, box);
     window.hwnd = publish_window(a[2]);
-    if (!window.hwnd)
+    if (!window.hwnd) {
+        if (from_class)
+            free_menu_tree(app_menu(a[9]));
         return 0;
+    }
     klass->windows++;
     u64 handle = window.hwnd;
+    if (a[9] && !publish_bar(a[9])) {
+        if (!from_class)
+            window.control = 0;
+        clear_popup();
+        return 0;
+    }
     CreationFrame frame = creation_frame(a, window.title);
     u64 p = frame.data;
     window.initial_layout = !(style.style & StylePopup);
-    if (window.initial_layout) {
+    if (window.initial_layout || (style.style & SizingBorder)) {
         if (!constrain_size(handle, &box)) {
             reg[arm ? 31 : 4] = frame.top;
             return 0;
@@ -471,6 +495,26 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(87);
         return LogicalDpi;
     }
+    case ApiGetMenuItemRect:
+    case ApiGetMenuBarInfo:
+    case ApiMenuItemFromPoint:
+        return menu_geometry(id, a);
+    case ApiCreateMenu:
+    case ApiCreatePopupMenu:
+    case ApiDestroyMenu:
+    case ApiAppendMenuW:
+    case ApiInsertMenuW:
+    case ApiModifyMenuW:
+    case ApiCheckMenuItem:
+    case ApiCheckMenuRadioItem:
+    case ApiGetMenuStringW:
+    case ApiInsertMenuItemW:
+    case ApiSetMenuItemInfoW:
+    case ApiGetMenuContextHelpId:
+    case ApiSetMenuContextHelpId:
+    case ApiGetMenuInfo:
+    case ApiSetMenuInfo:
+    case ApiSetMenu:
     case ApiGetSystemMenu:
     case ApiGetMenu:
     case ApiIsMenu:
@@ -749,6 +793,7 @@ static u64 window_api(unsigned id, const u64 *a) {
             if (a[2] == window.hwnd && (window.style & SystemMenu))
                 return call_window(WmSystemCommand, SystemMouseMenu, a[3]);
             return 0;
+        case WmMenuCommand:
         case WmInitMenuPopup:
         case WmInitMenu:
         case WmUninitMenuPopup:
@@ -757,11 +802,17 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmExitMenuLoop:
             return 0;
         case 0xa1:
+            if (a[2] == HitMenu)
+                return call_window(WmSystemCommand, SystemMouseMenu | HitMenu, a[3]);
             return frame_press(a[2], a[3]);
         case WmSystemCommand:
             switch ((u32)a[2] & 0xfff0) {
             case SystemMouseMenu:
             case SystemKeyMenu:
+                if (window.control &&
+                    (((a[2] & 0xfff0) == SystemKeyMenu && a[3] != 32) ||
+                     ((a[2] & 0xfff0) == SystemMouseMenu && (a[2] & 15) == HitMenu)))
+                    return open_bar((a[2] & 0xfff0) == SystemKeyMenu, a[3]);
                 return open_menu((a[2] & 0xfff0) == SystemKeyMenu, a[3], (a[2] & 15) == HitSystem);
             case SystemMove:
             case SystemSize:
@@ -832,6 +883,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmErase:
             return 0; // only classes without a background brush are accepted
         case 0x1f:    // WM_CANCELMODE
+            if (bar_session.hwnd)
+                return end_bar(0);
             if (menu_input.hwnd)
                 return finish_menu(0, 0);
             if (tracking.hwnd)
@@ -845,6 +898,8 @@ static u64 window_api(unsigned id, const u64 *a) {
                 return track_pointer(a[1], a[3]);
             return 0;
         case 0x215:
+            if (bar_session.hwnd)
+                return end_bar(0);
             if (menu_input.hwnd)
                 return finish_menu(0, 0);
             if (tracking.hwnd)
@@ -858,12 +913,17 @@ static u64 window_api(unsigned id, const u64 *a) {
         case 0x2f: // WM_CHARTOITEM
             return -1;
         case WmSysKeyDown:
+            if (a[2] == 121 && window.control)
+                return call_window(WmSystemCommand, SystemKeyMenu, 0);
             if (a[2] == 9 || a[2] == 13)
                 fail("system command key", a[2]);
             return 0;
+        case WmKeyDown:
+            if (a[2] == 121 && window.control)
+                return call_window(WmSystemCommand, SystemKeyMenu, 0);
+            return 0;
         case WmSysChar:
         case WmSysKeyUp:
-        case WmKeyDown:
         case WmKeyUp:
         case WmWheel:
         case Character:
@@ -908,6 +968,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         call_window(WmNcDestroy, 0, 0);
         active_destruction = 0;
         clear_popup();
+        last_error = 0;
         return 1;
     default:
         fail("unsupported USER32/GDI32 operation", id);

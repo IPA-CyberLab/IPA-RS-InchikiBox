@@ -17,6 +17,10 @@ static unsigned incoming_length;
 #define STATIC_TLS (TEB + 0x4000ul)
 #define LOADER_DATA (STACK + 0x30000ul)
 #define VARIABLES (STACK + 0x40000ul)
+// WNDCLASS menu names are accessible to the caller of GetClassInfo.
+// Keep a copy on a read-only guest page, isolated from the class records.
+#define CLASS_MENUS (STACK + 0x50000ul)
+static u8 *class_menu_page;
 static u8 var_page[Page];
 static unsigned var_size;
 enum { LoaderSpan = 3 * Page };
@@ -126,6 +130,9 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - VARIABLES;
     if (var_size && !(mode & X) && off < Page && n <= Page - off)
         return var_page + off;
+    off = addr - CLASS_MENUS;
+    if (class_menu_page && mode == R && off < Page && n <= Page - off)
+        return class_menu_page + off;
     off = addr - AUX_STACK;
     if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
         unsigned index = off / STRIDE + 1;

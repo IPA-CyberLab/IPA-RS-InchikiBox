@@ -29,6 +29,46 @@ static int structure_bytes(u8 *data, u64 addr, unsigned length, int mode) {
     }
     return 1;
 }
+// LD1..4 / ST1..4 (single structure) and LD1R..4R. Q:S:size
+// selects a byte offset in each vector for a lane access. Q instead
+// sets the vector length when replicating across all lanes.
+static void neon_single(u32 op, unsigned d, unsigned n, unsigned m) {
+    unsigned q = (op >> 30) & 1, s = (op >> 12) & 1, size = (op >> 10) & 3;
+    unsigned scale = (op >> 14) & 3, count = 1 + ((op >> 21) & 1) + ((op >> 12) & 2);
+    int post = op & (1u << 23), read = op & (1u << 22), replicate = scale == 3;
+    unsigned offset = 8 * q + 4 * s + size;
+    if ((!post && m) || (scale == 1 && (size & 1)) || (scale == 2 && ((size & 2) || (size && s))) ||
+        (replicate && (!read || s)))
+        fail("reserved A64 single structure", op);
+    if (replicate)
+        scale = size;
+    else if (scale == 2 && size == 1) {
+        scale = 3;
+        offset = 8 * q;
+    }
+    if (n == 31 && (reg[n] & 15))
+        fail("unaligned A64 SP", reg[n]);
+    unsigned width = 1u << scale, total = count * width;
+    u8 data[32];
+    if (read && !structure_bytes(data, reg[n], total, R))
+        return;
+    for (unsigned i = 0; i < count; i++) {
+        u8 *v = vectors[(d + i) & 31], *element = data + i * width;
+        if (replicate) {
+            for (unsigned j = 0; j < (q ? 16u : 8u); j += width)
+                move_vector(v + j, element, width);
+            if (!q)
+                encode(v + 8, 8, 0);
+        } else if (read)
+            move_vector(v + offset, element, width);
+        else
+            move_vector(element, v + offset, width);
+    }
+    if (!read && !structure_bytes(data, reg[n], total, W))
+        return;
+    if (post)
+        reg[n] += m == 31 ? total : reg[m];
+}
 static void neon_structures(u32 op, unsigned d, unsigned n, unsigned m) {
     unsigned kind = (op >> 12) & 15, width = 1u << ((op >> 10) & 3);
     unsigned bytes = op & (1u << 30) ? 16 : 8;

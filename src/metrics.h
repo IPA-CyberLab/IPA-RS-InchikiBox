@@ -129,7 +129,7 @@ static int adjust_window_rect(unsigned id, const u64 *a) {
     if (dpi > 65535)
         return error(50);
     start_metrics();
-    FrameStyle style = {(u32)a[1], id == ApiAdjustWindowRect ? 0 : (u32)a[3]};
+    FrameStyle style = {(u32)a[1], id == ApiAdjustWindowRect ? 0 : (u32)a[3], 0};
     Insets pad = scaled_insets(style, dpi);
     unsigned top = pad.edge + pad.caption + ((u32)a[2] ? menu_height(dpi) : 0);
     u8 *p = access_at(a[0], 16, R | W);

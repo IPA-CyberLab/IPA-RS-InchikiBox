@@ -174,6 +174,8 @@ enum {
     ReadCaption,
     RenameWindow,
     SetWindowMenu,
+    SetWindowBar,
+    SetMenuPanel,
     SendWindow,
     PostWindow,
     ReceiveWindow,

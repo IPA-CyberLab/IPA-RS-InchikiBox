@@ -38,7 +38,8 @@ typedef struct {
 } GuestWindow;
 static GuestWindow window, children[ChildLimit];
 static FrameStyle guest_frame(const GuestWindow *w) {
-    return (FrameStyle){w->style & ~(MinimizedStyle | MaximizedStyle), w->extended};
+    return (FrameStyle){w->style & ~(MinimizedStyle | MaximizedStyle), w->extended,
+                        !w->parent && !!w->control};
 }
 static PopupBox window_extent(const GuestWindow *w) {
     return w->parent ? w->box : w->outer;

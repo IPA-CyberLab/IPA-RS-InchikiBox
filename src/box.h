@@ -36,12 +36,14 @@ enum {
     ActivatePopup = 16,
     PopupIconic = 32,
     PopupZoomed = 64,
+    PopupBar = 128,
     Parked = -32000,
     IconWidth = 160,
     IconHeight = 28
 };
 #include "borders.h"
 #include "menushape.h"
+#include "menulabels.h"
 static unsigned popup_disabled[Clients], popup_state[Clients];
 static FrameStyle popup_styles[Clients];
 static PopupBox popup_client(unsigned owner) {

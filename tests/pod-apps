@@ -1,0 +1,88 @@
+#!/bin/bash
+# Validate the roles of each top-level window from the emitted command.
+# Decode the immutable application ConfigMap and use those exact bytes.
+set -euo pipefail
+export LC_ALL=C.UTF-8
+[[ $# == 0 ]]
+tools/preflight build/inchiki build/seat build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+plan=tools/desktop-plan
+image=registry.invalid/apps@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+source tests/pod-command.sh
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+source tests/pod-workspace.sh
+declare -A expected
+mkdir "$dir/pe" "$dir/data"
+mkfifo "$dir/input" "$dir/output" "$dir/start"
+select_plan() {
+    "$plan" "$image" "$1" home "$2" "$project" >"$dir/pod"
+}
+validate() {
+    local apps arch mode guest
+    "$plan" fixtures "$project" >"$dir/apps"
+    grep -Fqx 'immutable: true' "$dir/apps"
+    apps=$(awk '$1=="name:"{print $2}' "$dir/apps")
+    [[ $apps == inchiki-"$project"-* && $(grep -c '^  .*\.exe: ' "$dir/apps") == 2 ]]
+    for guest in x86_64 aarch64; do
+        grep -F "  $guest.exe: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$dir/pe/$guest.exe"
+        cmp "tests/$project/$guest.exe" "$dir/pe/$guest.exe"
+    done
+    local manifest=$PWD/tests/$project/SHA256SUMS
+    (cd "$dir/pe"; sha256sum -c --quiet "$manifest")
+    local -a args=(build/seat --workspace --interactive)
+    if [[ $project == sticky ]]; then
+        args+=(--extra-window "$dir/pe/x86_64.exe" --extra-window "$dir/pe/aarch64.exe")
+    fi
+    args+=(--process-args 1 1 --process-args 2 2)
+    if [[ $project == sticky ]]; then args+=(--process-args 3 3 --process-args 4 4); fi
+    args+=(serve "$dir/exchange/private" build/inchiki "$dir/pe/x86_64.exe" "$dir/pe/aarch64.exe"
+           fonts/IB16.ibf --state "$dir/data/desktop.ibs")
+    for arch in any x86_64 aarch64; do
+        for mode in ephemeral new resume; do
+            select_plan "$arch" "$mode"
+            read_command runtime seat
+            cmp <(printf '%s\0' "${args[@]}") <(printf '%s\0' "${command[@]}")
+            # Compare the rest of the manifest to the baseline, including
+            # the security context, probes, resource limits and volumes.
+            strip_runtime() {
+                sed -e '/^      command: \["\/seat", ".*"--interactive",/,/desktop.ibs"\]/d' \
+                    -e 's/--wide/--workspace/g' -e 's/name: "inchiki-[a-z]*-[a-f0-9]*"/name: "apps"/'
+            }
+            grep -Fqx "        name: \"$apps\"" "$dir/pod"
+            "$plan" "$image" "$arch" home "$mode" | strip_runtime | cmp - <(strip_runtime <"$dir/pod")
+        done
+    done
+}
+for project in almanac indexcards sticky; do
+    validate
+    source "tests/$project/exercise.sh"
+    expected=()
+    while read -r digest path; do expected[$path]=$digest; done <"tests/$project/frames.sha256"
+    launch new
+    case $project in
+        almanac) menu_actions ;;
+        indexcards) exchange_cards ;;
+        sticky)
+            next=1 previous=2
+            expect_frame empty
+            compose_notes ;;
+    esac
+    close_workspace
+    if [[ $project == sticky ]]; then build/dirunit Sticky "$dir/data/desktop.ibs"; fi
+    launch resume
+    case $project in
+        almanac) expect_frame start ;;
+        indexcards) expect_frame restart ;;
+        sticky) expect_frame restored ;;
+    esac
+    close_workspace
+    unlink "$dir/data/desktop.ibs"
+    echo "$project ConfigMap, launch and resume passed locally"
+done

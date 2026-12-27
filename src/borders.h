@@ -30,6 +30,7 @@ enum {
 };
 typedef struct {
     u32 style, extended;
+    unsigned bar;
 } FrameStyle;
 typedef struct {
     unsigned edge, caption;
@@ -38,7 +39,7 @@ static int has_caption(u32 style) {
     return (style & StyleCaption) == StyleCaption;
 }
 static int framed_style(FrameStyle f) {
-    return (f.style & (StyleCaption | SizingBorder)) ||
+    return f.bar || (f.style & (StyleCaption | SizingBorder)) ||
            (f.extended & (ModalBorder | WindowEdge | ClientEdge | StaticEdge));
 }
 static int accepts_frame(FrameStyle f) {
@@ -57,7 +58,7 @@ static FrameStyle frame_style(u32 style, u32 ex) {
         ex |= WindowEdge;
     else
         ex &= ~WindowEdge;
-    return (FrameStyle){style, ex};
+    return (FrameStyle){style, ex, 0};
 }
 // The title, padding, resize frame and menu bar have independent rounding
 // and minimum sizes. Only use positive inputs already bounded by the caller.
@@ -101,13 +102,25 @@ static Insets scaled_insets(FrameStyle f, unsigned dpi) {
 static Insets frame_insets(FrameStyle f) {
     return scaled_insets(f, LogicalDpi);
 }
+// WS_EX_CLIENTEDGE takes space inside the non-client frame. It never
+// changes maximized placement, the caption or the sizing grips.
+static Insets outside_frame(FrameStyle f) {
+    f.extended &= ~ClientEdge;
+    return frame_insets(f);
+}
 static PopupBox inset_box(PopupBox outer, Insets pad) {
     unsigned dx = 2 * pad.edge, dy = dx + pad.caption;
     return (PopupBox){(int)((u32)outer.x + pad.edge), (int)((u32)outer.y + pad.edge + pad.caption),
                       outer.w > dx ? outer.w - dx : 0, outer.h > dy ? outer.h - dy : 0};
 }
 static PopupBox client_box(PopupBox outer, FrameStyle f) {
-    return inset_box(outer, frame_insets(f));
+    Insets inset = outside_frame(f);
+    if (f.bar)
+        inset.caption += menu_height(LogicalDpi);
+    PopupBox inner = inset_box(outer, inset);
+    if ((f.extended & ClientEdge) && inner.w >= 4 && inner.h >= 4)
+        inner = inset_box(inner, (Insets){2, 0});
+    return inner;
 }
 static int valid_outer(PopupBox outer, FrameStyle f) {
     if (!framed_style(f))
@@ -131,6 +144,7 @@ enum {
     HitClient = 1,
     HitTitle = 2,
     HitSystem = 3,
+    HitMenu = 5,
     HitMinimum = 8,
     HitMaximum = 9,
     HitLeft = 10,
@@ -164,59 +178,97 @@ static int button_enabled(FrameStyle f, int hit) {
         return !!(f.style & MaximizeBox);
     return (hit == HitClose && (f.style & SystemMenu));
 }
+// The classic hit rectangles returned by DefWindowProc are independent
+// of the broker's artwork. Their end coordinates are exclusive.
+static int title_hit(FrameStyle f, Insets pad, int zoom, int w, int x, int y) {
+    int edge = pad.edge, height = pad.caption - 1;
+    int tool = !!(f.extended & ToolWindow), count = title_count(f);
+    if (count && y >= edge && y < edge + height && x >= edge && x < w - edge) {
+        int right = w - edge - x, span = title_span(f);
+        if (right < span)
+            return HitClose;
+        if (count == 3) {
+            int width = span - 3;
+            if (right < span + width)
+                return HitMaximum;
+            if (right >= span + width + 2 && right < span + 2 * width + 2)
+                return HitMinimum;
+        }
+        if (!tool && x - edge < (int)menu_height(LogicalDpi) - 1)
+            return HitSystem;
+    }
+    if (!(f.style & SizingBorder) || zoom)
+        return HitTitle;
+    int strip = edge, corner = edge + height / 2;
+    if (tool) {
+        int rim = SizeFrame - 1;
+        corner -= SizeFrame;
+        if (y < rim)
+            return x < corner ? HitTopLeft : x > w - corner ? HitTopRight : HitTop;
+        strip = edge - y > rim ? edge - y : rim;
+        if (x < strip || x >= w - strip) {
+            if (y < corner + 2)
+                return x < strip ? HitTopLeft : HitTopRight;
+            return x < strip ? HitLeft : HitRight;
+        }
+    } else {
+        if (y <= edge)
+            return x < corner ? HitTopLeft : x > w - corner ? HitTopRight : HitTop;
+        if (y == edge + height)
+            return x < corner ? HitLeft : x > w - corner ? HitRight : HitTitle;
+        if (x < strip || x >= w - strip)
+            return x < strip ? HitLeft : HitRight;
+    }
+    return HitTitle;
+}
 static int frame_hit(FrameStyle f, PopupBox box, int zoom, int x, int y) {
     if ((u32)x - (u32)box.x >= box.w || (u32)y - (u32)box.y >= box.h)
         return HitNowhere;
+    PopupBox client = client_box(box, f);
+    int inside = (u32)x - (u32)client.x < client.w && (u32)y - (u32)client.y < client.h;
     x -= box.x;
     y -= box.y;
-    Insets pad = frame_insets(f);
+    Insets pad = outside_frame(f);
     int w = (int)box.w, h = (int)box.h, edge = pad.edge;
-    int sizing = !!(f.style & SizingBorder), tool = !!(f.extended & ToolWindow);
-    int corner = edge + SizeFrame + 8, side = x < edge || x >= w - edge;
-    // The title's buttons and icon own their individual hit rectangles.
-    // The intervening spaces remain part of the caption.
-    if (pad.caption && y < edge + (int)pad.caption) {
-        if (!side && y >= edge) {
-            int from_right = w - edge - 1 - x;
-            int span = title_span(f);
-            int button = from_right / span;
-            if (button < title_count(f) && from_right % span < span - (tool ? 0 : 4))
-                return button_code(button);
-            if ((f.style & SystemMenu) && !tool && x < edge + 20)
-                return HitSystem;
+    int side = x < edge || x >= w - edge;
+    if (pad.caption && y < edge + (int)pad.caption)
+        return title_hit(f, pad, zoom, w, x, y);
+    if (f.bar && !side && y >= edge && y < h - edge &&
+        y < edge + (int)(pad.caption + menu_height(LogicalDpi)))
+        return HitMenu;
+    if (inside)
+        return HitClient;
+    if (!(f.style & SizingBorder)) {
+        if (pad.caption && y >= h - edge) {
+            int rim = SizeFrame - 1;
+            return y > h - rim || x < rim || x > w - rim ? HitBorder : HitClient;
         }
-        if (!sizing || zoom)
-            return HitTitle;
-        if (tool && y >= 2 && x >= 2 && x < w - 2)
-            return HitTitle;
-        if (y <= edge || (tool && side && y < corner - 4)) {
-            if (x < corner)
-                return HitTopLeft;
-            if (x >= w - corner)
-                return HitTopRight;
-            return HitTop;
-        }
+        return HitBorder;
+    }
+    if (!pad.caption) {
+        int corner = edge + (int)title_height(LogicalDpi) - 1;
+        int top = y < corner, bottom = y >= h - corner;
         if (side)
-            return x < edge ? HitLeft : HitRight;
-        return HitTitle;
-    }
-    if (!sizing) {
-        if (pad.caption && y >= h - edge)
-            return y >= h - 3 ? HitBorder : HitClient;
-        return side || y < edge || y >= h - edge ? HitBorder : HitClient;
-    }
-    int top = y < edge, bottom = y >= h - edge;
-    if (top || bottom) {
-        // Side strips extend into the inner part of the bottom corners.
-        if (side && bottom && y < h - SizeFrame)
-            return x < edge ? HitLeft : HitRight;
-        if (x < corner)
-            return top ? HitTopLeft : HitBottomLeft;
-        if (x >= w - corner)
-            return top ? HitTopRight : HitBottomRight;
-        return top ? HitTop : HitBottom;
+            return x < edge ? (top      ? HitTopLeft
+                               : bottom ? HitBottomLeft
+                                        : HitLeft)
+                            : (top      ? HitTopRight
+                               : bottom ? HitBottomRight
+                                        : HitRight);
+        if (y < edge || y >= h - edge) {
+            if (x < corner)
+                return y < edge ? HitTopLeft : HitBottomLeft;
+            if (x >= w - corner)
+                return y < edge ? HitTopRight : HitBottomRight;
+            return y < edge ? HitTop : HitBottom;
+        }
+    } else if (y >= h - edge) {
+        int corner = edge + (int)pad.caption / 2 - 1;
+        if (y == h - edge && (x <= edge || x >= w - edge))
+            return x <= edge ? HitLeft : HitRight;
+        return x < corner ? HitBottomLeft : x > w - corner ? HitBottomRight : HitBottom;
     }
     if (side)
         return x < edge ? HitLeft : HitRight;
-    return HitClient;
+    return HitBorder;
 }

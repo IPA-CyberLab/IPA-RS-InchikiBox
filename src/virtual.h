@@ -177,6 +177,8 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         consider_range(&q, LOADER_DATA, LoaderSpan, 4, PrivateState);
     if (var_size)
         consider_range(&q, VARIABLES, Page, 4, PrivateState);
+    if (class_menu_page)
+        consider_range(&q, CLASS_MENUS, Page, 2, PrivateState);
     consider_range(&q, HEAP_BASE, HeapBytes, 4, PrivateState);
     if (incoming_bytes)
         consider_range(&q, WINDOW_INPUT, Page, 2, PrivateState);

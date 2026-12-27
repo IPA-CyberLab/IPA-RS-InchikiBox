@@ -140,6 +140,9 @@ static void retire_window(unsigned owner, int exiting) {
         frames->stride[owner] = 0;
     popup_state[owner] = 0;
     popup_styles[owner] = (FrameStyle){0};
+    memset(window_bars + owner, 0, sizeof *window_bars);
+    if (dropped.owner == owner + 1)
+        dropped.owner = 0;
     titles[owner].count = close_dimmed[owner] = 0;
     if (shown_menu.owner == owner + 1)
         shown_menu.owner = 0;
@@ -289,6 +292,25 @@ static u32 related_popup(u64 hwnd, Message *m) {
     }
     return 0;
 }
+static int resize_client(unsigned owner, PopupBox prior, PopupBox next) {
+    if (prior.w != next.w || prior.h != next.h) {
+        if (!frames || frames->views[owner][0].painting || frames->open_views[owner])
+            return 0;
+        if (SeparatePlanes)
+            repack_surface(owner, prior, next);
+        // Never reveal pixels left over from a former, larger extent.
+        for (unsigned y = 0; y < next.h; y++) {
+            unsigned start = y < prior.h ? prior.w : 0;
+            if (start >= next.w)
+                continue;
+            memset(surface_at(frames->painted, owner, start, y), 0, 3 * (next.w - start));
+            if (!headless)
+                memset(surface_at(frames->visible, owner, start, y), 0, 3 * (next.w - start));
+        }
+        replace_region(&frames->views[owner][0].update, 0);
+    }
+    return 1;
+}
 // A synchronous sender's packet remains private in its channel until
 // completion. The poll loop never reads a second request on that pipe.
 static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
@@ -305,7 +327,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 return 87;
             n -= WindowClassBytes;
             stamp = decode(m->data + n, 4);
-            frame = (FrameStyle){decode(m->data + n + 4, 4), decode(m->data + n + 8, 4)};
+            frame = (FrameStyle){decode(m->data + n + 4, 4), decode(m->data + n + 8, 4), 0};
             if (!accepts_frame(frame))
                 return 87;
             if (!(u16)stamp || (stamp >> 16) > 0x500)
@@ -423,7 +445,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         PopupBox inspect = m->a == 2 ? popup_client(target) : popup_boxes[target];
         m->a = pair16(inspect.x, inspect.y);
         m->b = pair16(inspect.w, inspect.h);
-        m->c = popup_state[target] | (popup_disabled[target] << 1);
+        m->c = popup_state[target] | (popup_disabled[target] << 1) |
+               (popup_styles[target].bar ? PopupBar : 0);
         m->value = 1;
         return 0;
     case SavePlacement: {
@@ -457,22 +480,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         PopupBox prior = popup_client(target);
         if (state != PopupIconic)
             next = client_box(outer, popup_styles[target]);
-        if (prior.w != next.w || prior.h != next.h) {
-            if (!frames || frames->views[target][0].painting || frames->open_views[target])
-                return 170;
-            if (SeparatePlanes)
-                repack_surface(owner, prior, next);
-            // Never reveal pixels left over from a former, larger extent.
-            for (unsigned y = 0; y < next.h; y++) {
-                unsigned start = y < prior.h ? prior.w : 0;
-                if (start >= next.w)
-                    continue;
-                memset(surface_at(frames->painted, owner, start, y), 0, 3 * (next.w - start));
-                if (!headless)
-                    memset(surface_at(frames->visible, owner, start, y), 0, 3 * (next.w - start));
-            }
-            replace_region(&frames->views[target][0].update, 0);
-        }
+        if (!resize_client(owner, prior, next))
+            return 170;
         int redraw = popup_shown[target] || (m->c & PopupVisible);
         if (!state)
             updated.normal_box = outer;
@@ -522,6 +531,66 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         memcpy(m->data, m->a ? w->class_name : w->title, m->n);
         m->value = 1;
         return 0;
+    case SetMenuPanel: {
+        if (owner != target)
+            return 5;
+        if (m->c || (!m->a && (n || m->b)) || m->a > window_bars[owner].count)
+            return 87;
+        if (m->a) {
+            if (!workspace || !font_data || !popup_shown[owner] || !popup_styles[owner].bar ||
+                popup_disabled[owner] || keyboard_owner != owner + 1 ||
+                capture_owner != owner + 1 || (shown_menu.owner == owner + 1))
+                return 5;
+            MenuLabels choices = {0};
+            const MenuLabels *bar = window_bars + owner;
+            unsigned flags = bar->items[m->a - 1].flags;
+            if ((flags & LabelDivider) ||
+                (n && (!(flags & LabelSub) || (flags & LabelDisabled) ||
+                       !unpack_labels(&choices, m->data, n))) ||
+                m->b > choices.count || (m->b && (choices.items[m->b - 1].flags & LabelDivider)))
+                return 87;
+            PopupBox r = bar_drop_bounds(bar, m->a, &choices, popup_client(owner));
+            if (r.h > Height || r.w > Tiles * Width)
+                return 87;
+            dropped.owner = owner + 1;
+            dropped.index = m->a;
+            dropped.selected = m->b;
+            dropped.choices = choices;
+        } else if (dropped.owner == owner + 1)
+            dropped.owner = 0;
+        if (workspace && popup_shown[owner] && presented[owner])
+            send_workspace();
+        m->value = 1;
+        return 0;
+    }
+    case SetWindowBar: {
+        if (owner != target)
+            return 5;
+        if (m->a > 1 || m->b || m->c || (!m->a && n))
+            return 87;
+        if (workspace && m->a && !font_data)
+            return 50;
+        FrameStyle frame = popup_styles[target];
+        frame.bar = m->a;
+        if (!accepts_outer(target, w->saved.normal_box, frame) ||
+            (!(popup_state[target] & PopupIconic) &&
+             !accepts_outer(target, popup_boxes[target], frame)))
+            return 87;
+        MenuLabels bar = {0};
+        if (m->a && !unpack_labels(&bar, m->data, n))
+            return 87;
+        if (!(popup_state[target] & PopupIconic) &&
+            !resize_client(target, popup_client(target), client_box(popup_boxes[target], frame)))
+            return 170;
+        popup_styles[target] = frame;
+        window_bars[target] = bar;
+        if (dropped.owner == owner + 1)
+            dropped.owner = 0;
+        if (workspace && popup_shown[target] && presented[target])
+            send_workspace();
+        m->value = 1;
+        return 0;
+    }
     case SetWindowMenu: {
         if (owner != target)
             return 5;
@@ -532,8 +601,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 87;
         if (m->c) {
             if (!workspace || !font_data || !title_visible(owner) || !mask ||
-                !(popup_styles[owner].style & SystemMenu) || popup_disabled[owner] ||
-                keyboard_owner != owner + 1 || capture_owner != owner + 1)
+                dropped.owner == owner + 1 || !(popup_styles[owner].style & SystemMenu) ||
+                popup_disabled[owner] || keyboard_owner != owner + 1 || capture_owner != owner + 1)
                 return 5;
             PopupBox bounds = menu_bounds(mask, (short)m->b, (short)(m->b >> 16));
             shown_menu.panel = (MenuPanel){bounds, mask, disabled, sel};

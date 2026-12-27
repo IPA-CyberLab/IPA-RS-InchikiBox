@@ -13,6 +13,19 @@ layout_quartet() {
     fi
     options+=(--extra-window "$program/$left.exe" --extra-window "$program/$right.exe")
 }
+# Vary which ISA owns each role independently of the order of startup.
+open_desktop_pair() {
+    case $1 in
+        forward|swap) left=x86_64 right=aarch64 ;;
+        reverse|cross) left=aarch64 right=x86_64 ;;
+        *) return 2 ;;
+    esac
+    case $1 in
+        forward|cross) options=(--process-args 1 1 --process-args 2 2) ;;
+        reverse|swap) options=(--process-args 1 2 --process-args 2 1) ;;
+    esac
+    start
+}
 start() {
     mkfifo "$dir/stop" "$dir/credentials" "$dir/ready"
     build/seat "$layout" --interactive --notify "${options[@]}" serve "$host" build/inchiki "$program/$left.exe" \

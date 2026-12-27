@@ -1,15 +1,3 @@
-open_months() {
-    case $1 in
-        forward|swap) left=x86_64 right=aarch64 ;;
-        reverse|cross) left=aarch64 right=x86_64 ;;
-        *) return 2 ;;
-    esac
-    case $1 in
-        forward|cross) options=(--process-args 1 1 --process-args 2 2) ;;
-        reverse|swap) options=(--process-args 1 2 --process-args 2 1) ;;
-    esac
-    start
-}
 act_on_months() {
     expect_frame start
     gesture 2 198 137 3 198 137

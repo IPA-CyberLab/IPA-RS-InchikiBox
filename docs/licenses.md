@@ -333,3 +333,16 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 | [冬の予定表](../tests/almanac/client.c) | 1 | 2 | KERNEL32、USER32、GDI32 の 34 |
 
 生成物には Windows の DLL 本体、SDK ヘッダー、CRT、メニュー文字列や画像など Windows から取り出した資源を含めない。メニュー試験の出力は自作窓に対する数値、論理値、エラーのみ。枠と記号は自作の描画コード、文字は既確認の IB16 と OFL 表示を利用する。試験用 PE は提供用のランタイム OCI に組み込まない。参照した仕様や命令記述のコードは転記していない。ランタイムの新規依存はない。
+
+### 交換カード、メニュー資源、キー表
+
+2026-12-27。すべて自作 MIT の C、DEF、RC、試験手順。生成は [既確認のビルド専用 Ubuntu LLVM 18.1.3-1ubuntu1](../tools/toolchain) と [共通のビルド手順](../tools/class-probe)。リソース用の llvm-rc も同じビルド専用パッケージに含まれる。ソース、試験用のゲスト PE と観測値を配布し、ホストのビルドツールと中間の OBJ、LIB、RES は配布しない。
+
+| 試験 | 組数 | PE 本数 | 両 ISA で確認したインポートの種類 |
+|---|---:|---:|---|
+| [交換カード](../tests/indexcards/client.c) | 1 | 2 | KERNEL32、USER32、GDI32 の 54 |
+| [固定枠の位置と寸法](../tests/nybase/api.h) | 14 | 28 | KERNEL32、USER32 の 12 |
+| [メニュー資源とキーの配信](../tests/mrbase/api.h) | 64 | 128 | KERNEL32、USER32 の 48 |
+| [メニュー座標と窓移動](../tests/mbbase/api.h) | 22 | 44 | KERNEL32、USER32 の 27 |
+
+[日本語メニューとキー](../tests/mrbase/app.rc) は自作。`/no-preprocess /X /C 65001` を使い、Windows SDK、標準のアイコンやメニュー、言語パックを取り込まない。生成した RES を同じビルド内の両 ISA で共有し、各 PE のインポートを llvm-readobj で検査して DEF と照合した。コンパイラー生成の ARM64 ST1 は自作プログラムの機械語。命令の動作を独自実装した。第三者の CPU 実装、リンク対象、配布素材に追加はない。既存の IB16 と OFL の配布条件を継続する。

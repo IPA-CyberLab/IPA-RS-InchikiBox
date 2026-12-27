@@ -27,7 +27,7 @@ source tests/almanac/exercise.sh
 for order in forward reverse cross swap; do
     volume=$dir/$order
     build/inchiki --create-state "$volume"
-    open_months "$order"
+    open_desktop_pair "$order"
     "$action"
     stop
     echo "almanac $order $action passed"

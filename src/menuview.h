@@ -15,7 +15,7 @@ static void menu_line_text(u8 *line, int x, int end, int y, const u16 *s, u32 co
             break;
         unsigned row = little16(g + 6 + 2 * y);
         for (int j = 0; j < w; j++)
-            if (row & (1u << j))
+            if ((unsigned)(x + j) < Tiles * Width && (row & (1u << j)))
                 title_pixel(line, x + j, color);
         x += w;
     }

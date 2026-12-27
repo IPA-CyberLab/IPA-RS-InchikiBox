@@ -4,13 +4,16 @@
 enum { ClassLimit = 32, ClassExtraLimit = 256, WindowExtraLimit = 256 };
 enum { AppClass, ButtonClass, StaticClass, EditClass, ListClass, ComboClass };
 typedef struct {
-    u64 instance, proc;
+    u64 instance, proc, menu;
     u32 style, atom, windows, kind;
     unsigned class_bytes, window_bytes;
     u16 name[64];
     u8 extra[ClassExtraLimit];
 } WindowClass;
 static WindowClass window_classes[ClassLimit];
+enum { ClassMenuBytes = 128 };
+_Static_assert(ClassMenuBytes *ClassLimit == Page, "one page for copied menu names");
+static u8 class_menu_storage[Page];
 static unsigned next_class_atom = 0xc001;
 // These identities are guest-only. The saved procedure token can be passed
 // to CallWindowProcW on a control of the same class. It is not executable.
@@ -134,7 +137,7 @@ static u64 register_class(u64 addr, int extended) {
     if (candidate.class_bytes > ClassExtraLimit || candidate.window_bytes > WindowExtraLimit)
         return error(8);
     if (candidate.style & ~3u || decode(raw + 32, 8) || decode(raw + 40, 8) ||
-        decode(raw + 48, 8) || decode(raw + 56, 8) || (extended && decode(raw + 72, 8)))
+        decode(raw + 48, 8) || (extended && decode(raw + 72, 8)))
         return error(50);
     if (!class_name(candidate.name, decode(raw + 64, 8)))
         return error(87);
@@ -151,6 +154,17 @@ static u64 register_class(u64 addr, int extended) {
         return error(8);
     if (!window_callback(candidate.proc))
         return 0;
+    candidate.menu = decode(raw + 56, 8);
+    if (candidate.menu > 65535) {
+        u16 text[ClassMenuBytes / 2] = {0};
+        if (!class_name(text, candidate.menu))
+            return error(87);
+        unsigned offset = (spot - window_classes) * ClassMenuBytes;
+        class_menu_page = class_menu_storage;
+        for (unsigned i = 0; i < ClassMenuBytes / 2; i++)
+            encode(class_menu_page + offset + 2 * i, 2, text[i]);
+        candidate.menu = CLASS_MENUS + offset;
+    }
     candidate.atom = next_class_atom++;
     *spot = candidate;
     return spot->atom;
@@ -161,6 +175,8 @@ static u64 unregister_class(u64 name, u64 instance) {
         return error(name && name < 65536 && !class_by_atom(name) ? 6 : 1411);
     if (c->windows)
         return error(1412);
+    if (c->menu > 65535)
+        memset(class_menu_page + (c->menu - CLASS_MENUS), 0, ClassMenuBytes);
     memset(c, 0, sizeof *c);
     return 1;
 }
@@ -182,6 +198,7 @@ static u64 class_info(const u64 *args, int extended) {
     encode(dst + 24, 8, c->kind ? (args[0] == c->instance ? 0 : args[0]) : c->instance);
     if (c->kind)
         encode(dst + 40, 8, SYSTEM_CURSOR);
+    encode(dst + 56, 8, c->menu);
     encode(dst + 64, 8, args[1]);
     return c->atom;
 }
@@ -251,7 +268,10 @@ static u64 class_property(WindowClass *c, unsigned id, const u64 *a) {
             return error(1413);
         if (write)
             return error(50);
-        value = key == -16 ? c->instance : key == -12 && c->kind ? SYSTEM_CURSOR : 0;
+        value = key == -16              ? c->instance
+                : key == -8             ? c->menu
+                : key == -12 && c->kind ? SYSTEM_CURSOR
+                                        : 0;
         break;
     default:
         return error(1413);

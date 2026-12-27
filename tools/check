@@ -113,6 +113,7 @@ timeout 165 tests/kanban-ui installed
 timeout 150 tests/sticky-ui
 timeout 180 tests/almanac-ui
 timeout 180 tests/almanac-ui menu
+timeout 240 tests/indexcards-ui
 timeout 80 tests/monitor
 timeout 30 tests/tunnel
 timeout 20 tests/rowstream
@@ -134,6 +135,7 @@ timeout 50 tests/tenants
 tools/oci
 timeout 90 tests/pod-matrix
 timeout 180 tests/pod-desktop
+timeout 180 tests/pod-apps
 timeout 120 tests/pod-tray
 timeout 180 tests/pod-kanban
 timeout 180 tests/pod-kanban x86_64
