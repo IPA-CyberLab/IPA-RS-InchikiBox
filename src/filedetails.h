@@ -11,9 +11,9 @@ static u32 change_attrs(MemoryFile *f, unsigned value) {
         return 50;
     unsigned before = file_flags(f);
     f->attributes = normalized_attrs(value);
+    f->changed = disk_now;
     if (before != file_flags(f))
         watch_modified(f, WatchAttrs);
-    f->changed = disk_now;
     state_dirty = 1;
     return 0;
 }
@@ -28,6 +28,7 @@ static void file_snapshot(Message *m, const MemoryFile *f, int details) {
     encode(m->data + 40, 8, f->identity);
     encode(m->data + 48, 8, volume_serial);
     encode(m->data + 56, 8, f->length);
+    encode(m->data + 64, 8, stream_allocation(f->length, &f->name));
     unsigned len = units(&f->name);
     encode(m->data + DetailsName, 2, '\\');
     for (unsigned i = 0; i < len; i++)

@@ -44,6 +44,8 @@ static void device_attributes(Message *m) {
         m->error = 6;
     else if (m->n || (m->op == CopyHandle ? m->a > 1 : !!(m->a & ~(ProtectClose | Inheritable))))
         m->error = 87;
+    else if (m->op == CopyHandle && m->c)
+        m->error = 50;
     else if (m->op == CopyHandle) {
         m->value = add_device_handle(m->a);
         if (!m->value)

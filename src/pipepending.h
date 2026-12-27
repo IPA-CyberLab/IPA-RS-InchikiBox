@@ -19,6 +19,8 @@ static u32 pipe_status(u32 e) {
         return 0xc00000b3u;
     case WatchClosed:
         return 0x10b; // STATUS_NOTIFY_CLEANUP
+    case DeletePending:
+        return 0xc0000056u;
     case WatchRescan:
         return 0x10c; // STATUS_NOTIFY_ENUM_DIR
     case 995:

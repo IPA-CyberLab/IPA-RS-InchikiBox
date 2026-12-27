@@ -10,6 +10,9 @@ enum {
     KeySet = 2,
     KeyCreate = 4,
     KeyEnumerate = 8,
+    KeyNotify = 16,
+    KeyNamesChanged = 1,
+    KeyValuesChanged = 4,
     KeySummaryBytes = 28,
     KeyAll = 0xf003f
 };
@@ -26,7 +29,7 @@ typedef struct {
     u8 data[ValueBytes];
 } RegistryValue;
 typedef struct {
-    unsigned key, access;
+    unsigned key, access, filter;
 } KeyHandle;
 typedef struct {
     // Index zero is the virtual hive, used only as a parent.
@@ -37,6 +40,11 @@ typedef struct {
     u32 tags[Clients][OpenCount];
 } Registry;
 static Registry *registry;
+static void key_retire(unsigned owner, unsigned thread);
+static void key_closed(KeyHandle *h);
+static void key_departure(unsigned owner);
+static void key_changed(const RegistryKey *k, u32 reason);
+static u32 key_subscribe(unsigned owner, KeyHandle *h, const Message *m);
 static int key_number(u64 h) {
     return number_index(h, KeyBase, KeyTags) < OpenCount;
 }
@@ -86,6 +94,7 @@ static RegistryValue *find_value(unsigned key, const Name *name) {
 }
 static void close_key(KeyHandle *h) {
     if (h->key) {
+        key_closed(h);
         RegistryKey *k = &registry->keys[h->key];
         if (!--k->refs && k->deleted)
             *k = (RegistryKey){0};
@@ -96,6 +105,7 @@ static void registry_release(unsigned owner) {
     if (registry)
         for (unsigned i = 0; i < registry->count[owner]; i++)
             close_key(&registry->opened[owner][i]);
+    key_departure(owner);
 }
 static int subkey(const Name *candidate, const Name *parent) {
     unsigned i = 0;
@@ -193,6 +203,8 @@ static unsigned remove_key(unsigned key) {
         if (!registry->keys[i].deleted && subkey(&registry->keys[i].path, &k->path))
             return 5;
     RegistryKey *parent = key_parent(&k->path);
+    key_changed(k, 0);
+    key_changed(parent, KeyNamesChanged);
     parent->written = disk_now;
     if (!--parent->children)
         parent->max_child = 0;
@@ -260,14 +272,16 @@ static unsigned change_key(unsigned owner, KeyHandle base, const Name *name, Mes
                         return 8;
                     registry->keys[key].path = path;
                     registry->keys[key].written = disk_now;
-                    add_child_key(&path)->written = disk_now;
+                    RegistryKey *parent = add_child_key(&path);
+                    parent->written = disk_now;
+                    key_changed(parent, KeyNamesChanged);
                     state_dirty = 1;
                 }
                 path.ch[j] = saved;
             }
         }
     }
-    registry->opened[owner][index] = (KeyHandle){key, m->a};
+    registry->opened[owner][index] = (KeyHandle){key, m->a, 0};
     registry->keys[key].refs++;
     m->a = issue_number(index, KeyBase, KeyTags, &registry->count[owner], registry->tags[owner]);
     return 0;
@@ -329,7 +343,8 @@ static unsigned registry_operation(unsigned owner, Message *m) {
     u64 handle = m->value;
     unsigned n = m->n;
     m->n = 0;
-    KeyHandle base = {0, KeyAll};
+    KeyHandle base = {0, KeyAll, 0};
+    KeyHandle *opened = 0;
     if (handle != USER_HIVE && handle != (u32)USER_HIVE) {
         unsigned i = number_index(handle, KeyBase, KeyTags);
         if (i >= registry->count[owner] ||
@@ -342,6 +357,7 @@ static unsigned registry_operation(unsigned owner, Message *m) {
             close_key(h);
             return 0;
         }
+        opened = h;
         base = *h;
         if (registry->keys[h->key].deleted) {
             if (m->op == DeleteOpenKey && !n && (base.access & 0x10000))
@@ -350,6 +366,8 @@ static unsigned registry_operation(unsigned owner, Message *m) {
         }
     } else if (m->op == CloseKey)
         return 0; // predefined root is not destroyed
+    if (m->op == WatchKey)
+        return n ? 87 : key_subscribe(owner, opened, m);
     if (m->op == FlushKey)
         return base.access & KeyQuery ? 0 : 5;
     if (m->op == ReadKeyInfo || m->op == IndexKey) {
@@ -428,6 +446,15 @@ static unsigned registry_operation(unsigned owner, Message *m) {
                 }
         if (!v)
             return 8;
+        if (v->key && v->type == m->a && v->size == n - m->b) {
+            unsigned i = 0;
+            while (i < v->size && v->data[i] == m->data[m->b + i])
+                i++;
+            // Rewriting the same value has no externally observable
+            // mutation, including no LAST_SET notification.
+            if (i == v->size)
+                return 0;
+        }
         int created = !v->key;
         if (created)
             v->name = name;
@@ -439,6 +466,7 @@ static unsigned registry_operation(unsigned owner, Message *m) {
     } else
         return 50;
     registry->keys[base.key].written = disk_now;
+    key_changed(&registry->keys[base.key], KeyValuesChanged);
     state_dirty = 1;
     return 0;
 }

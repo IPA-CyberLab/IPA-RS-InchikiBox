@@ -196,6 +196,12 @@ done
 for name in fnbasic fnbuffer fnmany fndirs fntree fnmask fnfile fnattrs fnsize fnrename fnhandle fndup fnbad fnansi fnclose fnrenameparent fnremoved; do
     observe "$name" 96
 done
+for name in rnvalue rnrepeat rnerase rnfirst rnname rnchild rntree rndeeper rnprefix rnnone rnbits rnfilter rnreadonly rnright rnclosed rnclose rnkeygone rnshared rntwo rnchanged rnlater rnthread rnagnostic rnsync rnsyncev rninvalid rnalias rnaccess rnnt; do
+    observe "$name" 96
+done
+for name in fxadd fxclassic fxfull fxdos fxlong fxzero fxclass fxshort fxexact fxunder fxdel fxcreate fxrmdir fxmove fxrename fxdeep fxcross fxattrs fxsize fxdata fxreplace fxdirpair fxapc fxport fxabort fxremoved fxdisarm fxrepeat fxmulti; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

@@ -67,6 +67,7 @@ timeout 60 tests/process-libs
 timeout 30 tests/shared
 timeout 30 tests/named
 timeout 40 tests/watch-pairs
+timeout 40 tests/watch-pairs registry
 timeout 30 tests/desktop
 timeout 30 tests/repaint
 timeout 30 tests/deskmail

@@ -6,7 +6,7 @@
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x)) {                                                                                \
-            quit(__LINE__);                                                                        \
+            quit(__LINE__ % 255 + 1);                                                              \
         }                                                                                          \
     } while (0)
 static Message run(unsigned who, Message m) {
@@ -180,6 +180,65 @@ static void test_signal(void) {
     close_number(0, a);
     CHECK(!watched && !find_disk(&(Name){u"empty"}));
 }
+static void test_extended(void) {
+    u32 dir = path(0, OpenDisk, u"app").value;
+    CHECK(run(0, request(dir, WatchFile | WatchFormat, 256)).error == 87);
+    CHECK(run(0, request(dir, WatchExtended, 256)).error == 87 && !watched);
+    Message r = request(dir, WatchFile | WatchExtended, 512);
+    CHECK(run(0, r).error == 997);
+    u64 root = lookup(0, dir)->file->identity;
+    add(u"app\\春");
+    u64 id = find_disk(&(Name){u"app\\春"})->identity;
+    CHECK(id && root && id != root);
+    Message m = collect(0);
+    CHECK(m.n == 86 && !m.b && decode(m.data + 4, 4) == ActionAdded);
+    CHECK(decode(m.data + 64, 8) == id && decode(m.data + 72, 8) == root);
+    CHECK(decode(m.data + 80, 4) == 2 && decode(m.data + 84, 2) == u'春');
+    // Keep the rename in the queue through deletion and replacement. The
+    // records still describe the first file and have zeroed DWORD padding.
+    CHECK(!rename_path(u"app\\春", u"app\\夏"));
+    CHECK(path(1, DeleteDisk, u"app\\夏").value);
+    add(u"app\\夏");
+    CHECK(find_disk(&(Name){u"app\\夏"})->identity != id);
+    CHECK(run(0, r).error == 997);
+    advance_requests();
+    m = collect(0);
+    CHECK(!m.b && m.n == 350);
+    u64 next = find_disk(&(Name){u"app\\夏"})->identity;
+    const u32 actions[] = {ActionBefore, ActionAfter, ActionRemoved, ActionAdded};
+    for (unsigned i = 0; i < 4; i++) {
+        const u8 *p = m.data + 88 * i;
+        CHECK(decode(p, 4) == (i == 3 ? 0 : 88) && decode(p + 4, 4) == actions[i]);
+        CHECK(decode(p + 64, 8) == (i == 3 ? next : id) && decode(p + 72, 8) == root);
+        CHECK(decode(p + 80, 4) == 2 && decode(p + 84, 2) == (i ? u'夏' : u'春'));
+        CHECK(i == 3 || !decode(p + 86, 2));
+    }
+    r.n = 174;
+    CHECK(run(0, r).error == 997);
+    CHECK(!rename_path(u"app\\夏", u"app\\秋"));
+    advance_requests();
+    m = collect(0);
+    CHECK(find_disk(&(Name){u"app\\秋"})->identity == next);
+    CHECK(m.n == 174 && !m.b && decode(m.data, 4) == 88 && !decode(m.data + 86, 2));
+    for (unsigned i = 0; i < 2; i++) {
+        const u8 *p = m.data + 88 * i;
+        CHECK(decode(p + 4, 4) == ActionBefore + i);
+        CHECK(!decode(p + 40, 8) && !decode(p + 48, 8) && !decode(p + 60, 4));
+        CHECK(decode(p + 64, 8) == next && decode(p + 72, 8) == root);
+        CHECK(decode(p + 80, 4) == 2 && decode(p + 84, 2) == (i ? u'秋' : u'夏'));
+    }
+    close_number(0, dir);
+    CHECK(path(1, DeleteDisk, u"app\\秋").value && !watched);
+    CHECK(path(0, CreateFolder, u"short").value);
+    r.value = path(0, OpenDisk, u"short").value;
+    CHECK(run(0, r).error == 997 && path(1, RemoveFolder, u"short").value);
+    advance_requests();
+    m = collect(0);
+    CHECK(m.value && m.b == 0xc0000056u && !m.n);
+    CHECK(run(0, r).error == 5);
+    close_number(0, r.value);
+    CHECK(!watched);
+}
 static void test_capacity(void) {
     u32 handles[WatchSlots + 1];
     for (unsigned i = 0; i <= WatchSlots; i++) {
@@ -206,6 +265,7 @@ void boot(void) {
     test_channel();
     test_overflow();
     test_signal();
+    test_extended();
     test_capacity();
     quit(0);
 }

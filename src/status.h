@@ -47,6 +47,7 @@ static u32 dos_status(u32 status) {
         return 38;
     case 0xc000001f:
     case 0xc0000022:
+    case 0xc0000056:
         return 5;
     case 0xc0000023:
         return 122;

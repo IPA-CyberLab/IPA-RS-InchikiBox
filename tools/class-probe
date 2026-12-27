@@ -51,6 +51,8 @@ for suite in "$@"; do
         kwput|kwread) defs=kwread; dlls=(kernel32 advapi32) ;;
         fyshort|fylow|fynumeric|fycaps|fynolow|fyspace|fymulti|fyupper|fydash|fyunder|fyplus|fydot|fyclass|fyrevert|fyfull|fynarrow|fysizes|fymedium|fylong|fylarge|fygone|fydel83|fymove83|fychange|fychange83|fyitem|fyfolder|fyredraw|fynested) defs=fyshort; dlls=(kernel32) ;;
         hdwait|hdset|hdevent|hdzero|hdequal|hdclose|hdtransfer|hdparent|hdprotected|hdinvalid|hdsem|hdpost|hdsemall|hdmutex|hdown) defs=hdwait; dlls=(kernel32) ;;
+        gvword|gvquad|gvnone|gvblob0|gvblob1|gvblob3|gvblob4|gvblob5|gvblob7|gvblob8|gvblob9|gvsmall|gvmissing|gvnames|gvsubkey|gvaccess|gvflags|gvoutputs|gvempty|gvterminator|gvsingle|gvuntermed|gvnull|gvmulti|gvlist|gvtrunc|gvlistzero|gvonezero|gvstype|gvmtype|gvexpand|gvfilter|gvcapacity|gvexpanded|gvunknown|gvexpandend|gvexpandnul) defs=gvword; dlls=(kernel32 advapi32) ;;
+        fzwide1|fzwide2|fzwide3|fzwide4|fzwide5|fzwide6|fzwide7|fzwide8|fzwide9|fzwide10|fzwide11|fzwide12|fzwide13|fzwide15|fzwide16|fzwide19|fzwide24|fzwide31|fzwide42|fzwide51|fzascii|fzbase|fzext|fzupper|fzdotted|fzfmtlead|fzfmttilde|fzfmtpunct|fzfmtend|fzfmtcomma|fzfmtequals|fzfmtbracket|fzfmtsemi|fzfmtlong|fzfmtunicode|fzfmtplain|fzdeepalias|fzdeepchild|fzdeeplong|fzsend|fzarrive) defs=fyshort; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

@@ -229,6 +229,14 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id - KEY_WAIT_BASE < ThreadLimit) {
+            int ready = key_resume(owner, id - KEY_WAIT_BASE);
+            if (ready < 0)
+                fail("no pending registry notification", id);
+            if (ready)
+                awake |= 1u << (j / 16);
+            continue;
+        }
         if (id - PORT_WAIT_BASE < ThreadLimit) {
             int ready = port_resume(owner, id - PORT_WAIT_BASE, now >= until);
             if (ready < 0)

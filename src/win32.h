@@ -227,7 +227,25 @@ static void gateway(void) {
             reg[0] = schedule_api(id, a);
         break;
     case RegistryCall:
-        reg[0] = registry_api(id, a);
+        if (id == ApiRegNotifyChangeKeyValue) {
+            int asynchronous = !!(u32)a[4];
+            if (!asynchronous && (in_callback || nesting))
+                fail("blocking registry notification inside callback", running);
+            if (asynchronous && a[3] > 0xfffffffful) {
+                reg[0] = 6;
+                break;
+            }
+            Message request = {.op = WatchKey,
+                               .value = a[0],
+                               .a = a[2],
+                               .b = (!!(u32)a[1]) | (asynchronous ? 2u : 0),
+                               .c = running,
+                               .completion_event = asynchronous ? a[3] : 0};
+            reg[0] = rpc(&request);
+            if (!reg[0] && !asynchronous)
+                reg[0] = block_until(KEY_WAIT_BASE + running, 0, 0xffffffffu);
+        } else
+            reg[0] = registry_api(id, a);
         break;
     case NativeKeyCall:
     case NativeViewCall:
@@ -254,8 +272,8 @@ static void gateway(void) {
         break;
     }
     case OverlapCall:
-        if (id == ApiReadDirectoryChangesW)
-            reg[0] = read_changes(a);
+        if (id == ApiReadDirectoryChangesW || id == ApiReadDirectoryChangesExW)
+            reg[0] = read_changes(a, id == ApiReadDirectoryChangesExW ? (u32)a[8] : 1);
         else if (id == ApiReadFileEx || id == ApiWriteFileEx)
             reg[0] = overlap_transfer(id, a[0], a[1], a[2], 0, a[3], a[4]);
         else

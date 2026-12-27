@@ -115,8 +115,12 @@ static u32 set_variable(const u8 *key, unsigned bytes, int wide, u64 value) {
     var_size = n;
     return 1;
 }
-static u32 expand_variables(const u8 *text, unsigned bytes, int wide, u64 output, u32 capacity) {
-    u8 expanded[4 * EnvBytes];
+// Expansion is shared by the environment and REG_EXPAND_SZ. Keep it
+// separate from copying to guest memory and from Win32 last-error policy.
+enum { ExpandedBytes = 4 * EnvBytes };
+static u32 expand_text(const u8 *text, unsigned bytes, u8 *expanded, unsigned *written) {
+    if ((bytes & 1) || !valid_environment(var_page, var_size))
+        return 13;
     unsigned n = 0;
     for (unsigned i = 0; i < bytes;) {
         const u8 *source = text + i;
@@ -135,13 +139,20 @@ static u32 expand_variables(const u8 *text, unsigned bytes, int wide, u64 output
                 i = end;
             }
         }
-        if (length > sizeof expanded - n)
-            return error(206);
+        if (length > ExpandedBytes - n)
+            return 206;
         memcpy(expanded + n, source, length);
         n += length;
         i += 2;
     }
-    return text_result(expanded, n, wide, output, capacity, 1);
+    *written = n;
+    return 0;
+}
+static u32 expand_variables(const u8 *text, unsigned bytes, int wide, u64 output, u32 capacity) {
+    u8 expanded[ExpandedBytes];
+    unsigned n;
+    u32 status = expand_text(text, bytes, expanded, &n);
+    return status ? error(status) : text_result(expanded, n, wide, output, capacity, 1);
 }
 static u64 environment_api(unsigned id, const u64 *a) {
     if (id == ApiFreeEnvironmentStringsW) {

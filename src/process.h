@@ -205,12 +205,20 @@ static u64 process_api(unsigned id, const u64 *a) {
         return 1;
     }
     if (id == ApiDuplicateHandle) {
-        if (a[0] != ~0ul || a[2] != ~0ul || (u32)a[6] != 2)
+        if (a[0] != ~0ul || a[2] != ~0ul)
             return error(50);
+        if ((u32)a[6] & ~3u)
+            return error(87);
         if (!a[3])
             return error(87);
         access_at(a[3], 8, W);
         Message m = {.op = CopyHandle, .value = a[1], .a = !!(u32)a[5]};
+        if (!((u32)a[6] & 2)) {
+            m.b = a[4];
+            m.c = CopyRights; // Explicit access, including zero.
+        }
+        if ((u32)a[6] & 1)
+            m.c |= CopyAndClose;
         if (!rpc(&m))
             return 0;
         save(a[3], 8, m.value);

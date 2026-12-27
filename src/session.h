@@ -153,6 +153,7 @@ enum {
     SetValue,
     QueryValue,
     DeleteValue,
+    WatchKey,
     FlushKey,
     PublishWindow,
     RetireWindow,
@@ -265,7 +266,7 @@ static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
 static Name working[Clients];
 static u64 disk_now;
 static u64 volume_serial, last_file_index;
-enum { ReadMetadata = 128, WriteMetadata = 256, DetailsName = 64 };
+enum { ReadMetadata = 128, WriteMetadata = 256, DetailsName = 72 };
 static int state_dirty;
 static unsigned file_count, opens[Clients];
 #include "contents.h"
@@ -338,14 +339,17 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 }
 #include "handles.h"
 #include "diropen.h"
+#include "allocation.h"
 #include "pipes.h"
 #include "directorywatch.h"
 #include "sections.h"
 #include "disk.h"
 enum { Inheritable = 1, ProtectClose = 2 };
+enum { CopyRights = 1, CopyAndClose = 2 };
 static void port_retire(unsigned owner, unsigned slot);
 static void pending_retire(unsigned owner, unsigned slot);
 #include "sync.h"
+#include "keywatch.h"
 #include "completion.h"
 #include "pipepending.h"
 static void release(Handle *o) {
@@ -449,10 +453,11 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     if (mode == 2 || mode == 5) {
         if (mapped_file(f, 0))
             return 1224;
-        if (exists && f->length)
-            watch_modified(f, WatchSize | WatchWrite);
+        int truncated = exists && f->length;
         resize_contents(f, 0);
         f->written = f->changed = disk_now;
+        if (truncated)
+            watch_modified(f, WatchSize | WatchWrite);
         state_dirty = 1;
     }
     msg->error = 0;
@@ -663,13 +668,25 @@ static void handle_attributes(unsigned owner, Message *msg) {
     else if (msg->op == CopyHandle) {
         unsigned index = free_slot(owner, OpenCount);
         int local = o->port || (o->cursor && (!o->pipe || o->pipe != &pipe_store->tombstone));
-        if (msg->a > 1 || (!shareable_handle(o) && (msg->a || !local)))
+        if (msg->a > 1 || (msg->c & ~(CopyRights | CopyAndClose)) ||
+            (!shareable_handle(o) && (msg->a || !local)) || (msg->c && !o->sync))
             msg->error = 50;
-        else if (index == OpenCount)
-            msg->error = 4;
         else {
-            share_handle(&handles[owner][index], o, msg->a);
-            msg->value = issue_handle(owner, index);
+            if ((msg->c & CopyRights) && (msg->b & ~o->rights))
+                // No discretionary access check exists to grant new rights.
+                msg->error = 5;
+            else if (index == OpenCount)
+                msg->error = 4;
+            else {
+                share_handle(&handles[owner][index], o, msg->a);
+                if (msg->c & CopyRights)
+                    handles[owner][index].rights = msg->b;
+                msg->value = issue_handle(owner, index);
+            }
+            // The close is part of the same broker transaction. It also
+            // applies when duplication ran out of handles or access failed.
+            if ((msg->c & CopyAndClose) && !(o->flags & ProtectClose))
+                release(o);
         }
     } else if (msg->a & ~(Inheritable | ProtectClose))
         msg->error = 87;

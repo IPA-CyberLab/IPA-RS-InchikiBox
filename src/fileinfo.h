@@ -30,8 +30,7 @@ static u32 encode_disk_info(const Message *m, unsigned kind, u64 output, u32 cap
     unsigned size = file_query_size(kind);
     if (m->n < DetailsName + 2 || (m->n & 1) || m->n > DetailsName + NameUnits * 2)
         fail("file information length", m->n);
-    u64 length = decode(m->data + 56, 8),
-        allocation = (length + ClusterBytes - 1) & ~(ClusterBytes - 1ul);
+    u64 length = decode(m->data + 56, 8), allocation = decode(m->data + 64, 8);
     u32 links = !m->data[36];
     u8 data[4 + 2 * PathUnits] = {0};
     switch (kind) {

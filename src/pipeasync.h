@@ -143,9 +143,11 @@ static int submit_async(u32 op, u64 handle, u64 buf, u32 length, u64 count, u64 
         save(count, 4, bytes);
     return 1;
 }
-static int read_changes(const u64 *a) {
+static int read_changes(const u64 *a, u32 format) {
     u32 length = a[2], filter = a[4];
     u64 ov = a[6], fn = a[7];
+    if (!format || format > 3)
+        return error(87);
     if (a[1] & 3)
         return error(998);
     if (ov) {
@@ -172,6 +174,10 @@ static int read_changes(const u64 *a) {
     u32 saved = last_error, bytes = 0, status = 0;
     AsyncRequest r = {ov, a[1], fn, ov ? ov : a[5], length, running, QueueDirectory, 0};
     u32 options = filter | ((u32)a[3] ? WatchSubtree : 0);
+    if (format == 2)
+        options |= WatchExtended;
+    if (format == 3)
+        options |= WatchFull;
     u32 err = issue_async(r, a[0], tag & ~1ul, ov && !(tag & 1), options, &bytes, &status);
     if (err && err != 997)
         return error(err);

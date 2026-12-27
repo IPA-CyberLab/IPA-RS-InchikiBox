@@ -109,10 +109,67 @@ static void inherited(void) {
     for (unsigned i = 0; i < Clients * OpenCount; i++)
         CHECK(!positions[i].refs);
 }
+static void restricted(void) {
+    const u32 kinds[] = {OpenEvent, OpenSemaphore, OpenMutex};
+    for (unsigned i = 0; i < 3; i++) {
+        u32 kind = kinds[i];
+        u32 h = run(0, (Message){.op = kind, .b = kind == OpenSemaphore ? 1 : 0}).value;
+        CHECK(h && lookup(0, h) && lookup(0, h)->sync);
+        SyncObject *o = lookup(0, h)->sync;
+        Message copy = {.op = CopyHandle, .value = h, .c = CopyRights, .b = CanWait};
+        u32 limited = run(0, copy).value;
+        CHECK(limited && o->refs == 2 && !wait_access(lookup(0, limited)));
+        if (kind != OpenMutex) {
+            Message signal = {
+                .op = kind == OpenEvent ? Signal : PostSemaphore, .a = 1, .value = limited};
+            CHECK(run(0, signal).error == 5 && !o->signaled);
+            signal.value = h;
+            CHECK(run(0, signal).value && o->signaled);
+        }
+        copy.value = limited;
+        copy.b = kind == OpenMutex ? 1 : CanChange;
+        CHECK(run(0, copy).error == 5 && o->refs == 2);
+        copy.b = 0;
+        u32 empty = run(0, copy).value;
+        CHECK(empty && wait_access(lookup(0, empty)) == 5 && o->refs == 3);
+        copy.c = 4;
+        CHECK(run(0, copy).error == 50 && o->refs == 3);
+        copy.value = h;
+        copy.c = CopyAndClose | CopyRights;
+        copy.b = CanWait;
+        u32 transferred = run(0, copy).value;
+        CHECK(transferred && transferred != h && !lookup(0, h) && o->refs == 3);
+        CHECK(lookup(0, transferred)->rights == CanWait && run(0, copy).error == 6);
+        copy.value = empty;
+        CHECK(run(0, copy).error == 5 && !lookup(0, empty) && o->refs == 2);
+        close_ok(0, transferred);
+        CHECK(o->refs == 1);
+        close_ok(0, limited);
+        CHECK(!o->refs);
+    }
+}
+static void full_transfer(void) {
+    u32 h = run(0, (Message){.op = OpenEvent}).value;
+    SyncObject *o = lookup(0, h)->sync;
+    // table() permanently retired slot zero with a final generation tag.
+    CHECK(!can_reuse(handle_tags[0][0], ReusedBase));
+    unsigned limit = OpenCount - 1;
+    for (unsigned i = 1; i < limit; i++)
+        CHECK(run(0, (Message){.op = CopyHandle, .value = h}).value);
+    CHECK(o->refs == limit);
+    Message x = {.op = CopyHandle, .value = h, .c = CopyAndClose};
+    CHECK(run(0, x).error == 4 && o->refs == limit - 1 && !lookup(0, h));
+    u32 other = run(0, (Message){.op = OpenEvent}).value;
+    CHECK(other && other != h && run(0, x).error == 6 && lookup(0, other));
+    release_all(0);
+    CHECK(!o->refs);
+}
 void boot(void) {
     static PipeStore store;
     pipe_store = &store;
     table();
     inherited();
+    restricted();
+    full_transfer();
     quit(0);
 }

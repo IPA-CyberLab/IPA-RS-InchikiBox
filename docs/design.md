@@ -1033,3 +1033,21 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 この [保存処理](../tests/shelf/actions.h) は両店で同じ [名前付きミューテックス](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw) を使う。ウィンドウプロシージャを抜けてから待機する。取得後に [ボリュームとファイルの識別番号](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information) および元の本文を比較する。初回は一時ファイルを排他作成し、書き込み、フラッシュ、クローズ後に [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) で公開する。置換を許すのは照合した元文書の更新時だけ。成功後は再読込で内容を点検する。協調しない外部ライター、ファイル識別番号の再利用、異常終了時の一時ファイルの回収、電源断の一貫性は未検証。資料確認 2026-12-27。
 
 `FindFirstChangeNotification` からの復帰に際し、成功時には内部のオープンが変更した最終エラーを呼び出し前の値に戻す。[監視対象自体の削除](../tests/fnremoved) ではディレクトリの実体を最終クローズまで保持しつつ、削除が受け付けられた時点で監視ハンドルを通知状態にする。
+
+### 詳細なディレクトリ通知
+
+2026-12-27、対象は日本語版 Windows 11 26H2。Microsoft の [ReadDirectoryChangesExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesexw)（2022-09-15、Windows 10 1709 以後、NTFS）、[情報クラス](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-read_directory_notify_information_class)、[拡張形式](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-file_notify_extended_information)、[完全形式](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-file_notify_full_information)（2024-02-22、Windows 11 22H2 以後）に基づく。
+
+- 同じディレクトリを開き直すまで、初回の形式、選択条件、サブツリー指定を保持。[通知時](../src/directorywatch.h) に名前、時刻、サイズ、属性、ファイルと親の識別子を記録する。未受信の間に削除や同名の再作成があっても識別子を取り違えない。名前はクラス 1 でオフセット 12、2 と 3 で 84。次のレコードは 4 バイト境界に置く。対象の削除が保留になると、進行中の詳細通知は `STATUS_DELETE_PENDING` で完了する。
+- クラス 3 では [MS-FSCC の短い名前](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/18e63b13-ba43-4f5f-a5b7-11e871b71f14) と試験に基づき、末尾の名前が ASCII の 8.3 形式を兼ねる場合に DOS ビットを付ける。移動時の `0x80` は補助環境での観測値で、公開仕様に意味の定義を見いだしていない。短縮別名の生成や再解析ポイントの解決は未実装。
+- [FILE_STANDARD_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_standard_info) と [NTFS 3 の MFT](https://learn.microsoft.com/en-us/windows/win32/devnotes/master-file-table) を参照。新規ファイルで得た [割り当ての観測値](../tests/fymedium) から、小さいデータの 8 バイト境界とクラスタ単位の切り替えを [共通処理](../src/allocation.h) に置く。実際の内部ストレージはセッション専用のバイト列。実ボリュームの MFT は読み書きせず、圧縮・スパース、属性構成、縮小や改名の履歴、クラスタサイズが異なるボリュームには未対応。
+
+## レジストリの変更通知と複製したイベント
+
+2026-12-27、日本語版 Windows 11 26H2 向けに [RegNotifyChangeKeyValue](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regnotifychangekeyvalue)、[キーのアクセス権](https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-key-security-and-access-rights)、[RegCloseKey](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regclosekey) を参照。
+
+[仲介プロセス](../src/keywatch.h) はゲストポインターを保持せず、キーのオープンごとに初回の条件と未受信の変化を保持する。`KEY_NOTIFY` のないキーと変更権限のないイベントを拒否する。登録中のイベントを番号から引き直すと、閉じて番号を再利用した場合に通知先が変わる。そのため通知完了までオブジェクトを参照する。同期登録は発行スレッドの待機を解く。非同期登録はスレッド終了で通知され、`REG_NOTIFY_THREAD_AGNOSTIC` の場合だけ登録を残す。
+
+[値の変更](../src/registry.h) は型、長さ、全バイトを比較し、同一の再書き込みでは通知しない。キーの作成と削除は親の名前変更の購読に伝わる。直前の通知と再登録の間の変更は 1 回分を保持する。同期と非同期で合計 1 プロセス 32 件。仮想 HKCU のみが対象で、リモートキー、保安記述子・属性の変更、ユーザープロファイルの切り替えは未対応。
+
+[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle) と [同期オブジェクトの権限](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-object-security-and-access-rights) に従い、同一プロセスのイベント、セマフォ、ミューテックスで明示した権限への縮小を扱う。アクセス再審査がないため権限追加は拒否する。`DUPLICATE_CLOSE_SOURCE` は保護された元ハンドルを残し、通常の元ハンドルは複製失敗時も閉じる。不正な仲介メッセージは処理前に拒否する。複製先に新しい番号を発行する方針を維持し、古い番号での操作は拒否する。
