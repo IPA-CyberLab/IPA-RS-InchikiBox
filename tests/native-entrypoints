@@ -193,6 +193,9 @@ done
 for name in fecase fereplace febatch feoverflow fedirect fechanged fetree femovechild femoveroot feclose feabort feapccancel feapcport fedual fezero feunaligned feclosepending fesync fesyncshort fesyncmove fesyncdir; do
     observe "$name" 96
 done
+for name in fnbasic fnbuffer fnmany fndirs fntree fnmask fnfile fnattrs fnsize fnrename fnhandle fndup fnbad fnansi fnclose fnrenameparent fnremoved; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

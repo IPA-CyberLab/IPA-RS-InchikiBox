@@ -57,7 +57,9 @@ $feProbes = @('fecase','fereplace','febatch','feoverflow','fedirect','fechanged'
 $fnProbes = @('fnbasic','fnbuffer','fnmany','fndirs','fntree','fnmask','fnfile','fnattrs','fnsize','fnrename','fnhandle','fndup','fnbad','fnansi','fnclose','fnrenameparent','fnremoved')
 $fxProbes = @('fxadd','fxclassic','fxfull','fxdos','fxlong','fxzero','fxclass','fxshort','fxexact','fxunder','fxdel','fxcreate','fxrmdir','fxmove','fxrename','fxdeep','fxcross','fxattrs','fxsize','fxdata','fxreplace','fxdirpair','fxapc','fxport','fxabort','fxremoved','fxdisarm','fxrepeat','fxmulti')
 $rnProbes = @('rnvalue','rnrepeat','rnerase','rnfirst','rnname','rnchild','rntree','rndeeper','rnprefix','rnnone','rnbits','rnfilter','rnreadonly','rnright','rnclosed','rnclose','rnkeygone','rnshared','rntwo','rnchanged','rnlater','rnthread','rnagnostic','rnsync','rnsyncev','rninvalid','rnalias','rnaccess','rnnt')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes
+$fyProbes = @('fyshort','fylow','fynumeric','fycaps','fynolow','fyspace','fymulti','fyupper','fydash','fyunder','fyplus','fydot','fyclass','fyrevert','fyfull','fynarrow','fysizes','fymedium','fylong','fylarge','fygone','fydel83','fymove83','fychange','fychange83','fyitem','fyfolder','fyredraw','fynested')
+$hdProbes = @('hdwait','hdset','hdevent','hdzero','hdequal','hdclose','hdtransfer','hdparent','hdprotected','hdinvalid','hdsem','hdpost','hdsemall','hdmutex','hdown')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes
 if ($DisposableRegistry) { $wordProbes += $rnProbes }
 
 function Confirm-RecordBlock {
@@ -132,9 +134,10 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $fnProbes) { continue }
                 if ($Opt -in $fxProbes) { continue }
                 if ($Opt -in $rnProbes) { continue }
+                if ($Opt -in $fyProbes) { continue }
+                if ($Opt -in $hdProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

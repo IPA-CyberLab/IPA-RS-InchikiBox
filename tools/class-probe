@@ -48,6 +48,9 @@ for suite in "$@"; do
         shelf) defs=shelf; dlls=(kernel32 user32 gdi32 imm32) ;;
         fxadd|fxclassic|fxfull|fxdos|fxlong|fxzero|fxclass|fxshort|fxexact|fxunder|fxdel|fxcreate|fxrmdir|fxmove|fxrename|fxdeep|fxcross|fxattrs|fxsize|fxdata|fxreplace|fxdirpair|fxapc|fxport|fxabort|fxremoved|fxdisarm|fxrepeat|fxmulti) defs=fxadd; dlls=(kernel32) ;;
         rnvalue|rnrepeat|rnerase|rnfirst|rnname|rnchild|rntree|rndeeper|rnprefix|rnnone|rnbits|rnfilter|rnreadonly|rnright|rnclosed|rnclose|rnkeygone|rnshared|rntwo|rnchanged|rnlater|rnthread|rnagnostic|rnsync|rnsyncev|rninvalid|rnalias|rnaccess|rnnt) defs=rnvalue; dlls=(kernel32 advapi32 ntdll) ;;
+        kwput|kwread) defs=kwread; dlls=(kernel32 advapi32) ;;
+        fyshort|fylow|fynumeric|fycaps|fynolow|fyspace|fymulti|fyupper|fydash|fyunder|fyplus|fydot|fyclass|fyrevert|fyfull|fynarrow|fysizes|fymedium|fylong|fylarge|fygone|fydel83|fymove83|fychange|fychange83|fyitem|fyfolder|fyredraw|fynested) defs=fyshort; dlls=(kernel32) ;;
+        hdwait|hdset|hdevent|hdzero|hdequal|hdclose|hdtransfer|hdparent|hdprotected|hdinvalid|hdsem|hdpost|hdsemall|hdmutex|hdown) defs=hdwait; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

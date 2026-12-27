@@ -1,0 +1,19 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetStdHandle
+WriteFile
+GetLastError
+SetLastError
+ExitProcess
+GetCommandLineW
+CreateEventW
+ResetEvent
+SetEvent
+CreateThread
+SleepEx
+WaitForSingleObject
+CloseHandle
+DuplicateHandle
+GetCurrentProcess
+GetExitCodeThread
+ReadFile
