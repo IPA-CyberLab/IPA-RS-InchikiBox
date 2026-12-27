@@ -62,6 +62,80 @@ static void pictures(void) {
     CHECK(calendar_api(ApiGetLocaleInfoEx, (u64[]){format, 0x5c, out, 32}) == 11);
     CHECK(load(out + 6, 8) == 0x006e00610070004aul);
 }
+static void transitions(void) {
+    // Expect all 168,000 relative-date combinations over one Gregorian
+    // cycle. Walk actual weekdays without reusing zone_transition's formula.
+    unsigned day = 6; // Saturday, 2000-01-01
+    for (unsigned year = 2000; year < 2400; ++year)
+        for (unsigned month = 1; month <= 12; ++month) {
+            unsigned count[7] = {0}, nth[7][5];
+            for (unsigned d = 1; d <= month_days(year, month); ++d) {
+                nth[day][count[day]++] = d;
+                day = (day + 1) % 7;
+            }
+            for (unsigned w = 0; w < 7; ++w)
+                for (unsigned k = 0; k < 5; ++k) {
+                    Civil r = {0, month, w, k + 1, 23, 11, 42, 570};
+                    Civil q = zone_transition(r, year);
+                    CHECK(q.year == year && q.month == month && q.weekday == w);
+                    CHECK(q.day == nth[w][k < count[w] ? k : count[w] - 1]);
+                    CHECK(q.hour == 23 && q.minute == 11 && q.second == 42 && q.ms == 570);
+                }
+        }
+    CHECK(day == 6);
+}
+static void zones(void) {
+    const u64 p = STACK + 2048, q = p + 512;
+    save(p + 432, 4, 0x11aa2200);
+    save(q + 172, 4, 0xff556600);
+    CHECK(TIME(GetDynamicTimeZoneInformation, p) == 0);
+    CHECK(load(p + 432, 4) == 0x11aa2200);
+    CHECK((int)load(p + 168, 4) == -60);
+    CHECK((int)load(p, 4) == -540 && load(p + 4, 2) == 0x6771 && load(p + 6, 2) == 0x4eac);
+    CHECK(!load(p + 70, 2) && !load(p + 154, 2) && !load(p + 428, 1));
+    CHECK(load(p + 172, 2) == 'T' && load(p + 210, 2) == 0);
+    CHECK(TIME(GetTimeZoneInformation, q) == 0 && load(q + 172, 4) == 0xff556600);
+    save(p + 172, 2, 't');
+    CHECK(TIME(GetTimeZoneInformationForYear, 2026, p, q));
+    for (unsigned i = 0; i < ZoneBytes; ++i)
+        CHECK(load(q + i, 1) == load(p + i, 1));
+    save(p + 172, 2, 'Z');
+    save(q, 4, 42);
+    CHECK(!TIME(GetTimeZoneInformationForYear, 2026, p, q) && last_error == 50 && load(q, 4) == 42);
+    CHECK(!TIME(GetTimeZoneInformationForYear, 1600, 0, q) && last_error == 87);
+    CHECK(TIME(GetTimeZoneInformation, 0) == 0xffffffffu && last_error == 87);
+    write_civil(STACK, (Civil){2024, 3, 0, 10, 2, 30, 0, 55});
+    CHECK(!TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && last_error == 50 &&
+          load(q, 4) == 42);
+    memset(access_at(p, DynamicBytes, W), 0, DynamicBytes);
+    save(p, 4, 300);
+    write_civil(p + 68, (Civil){0, 11, 0, 1, 2, 0, 0, 0});
+    write_civil(p + 152, (Civil){0, 3, 0, 2, 2, 0, 0, 0});
+    save(p + 168, 4, (u32)-60);
+    CHECK(TIME(TzSpecificLocalTimeToSystemTime, p, STACK, q));
+    CHECK(read_civil(q).hour == 6 && read_civil(q).minute == 30 && read_civil(q).ms == 55);
+    CHECK(!TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && last_error == 2 &&
+          read_civil(q).hour == 6);
+    save(p + ZoneDisabled, 1, 1);
+    CHECK(TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q));
+    CHECK(read_civil(q).hour == 7 && read_civil(q).minute == 30 && read_civil(q).ms == 55);
+    write_civil(STACK, (Civil){2024, 11, 0, 3, 1, 30, 0, 55});
+    CHECK(TIME(TzSpecificLocalTimeToSystemTime, p, STACK, q) && read_civil(q).hour == 5);
+    CHECK(TIME(TzSpecificLocalTimeToSystemTimeEx, p, STACK, q) && read_civil(q).hour == 5);
+    save(p + 152 + 6, 2, 6); // week number outside 1..5
+    save(q, 4, 41);
+    CHECK(!TIME(SystemTimeToTzSpecificLocalTime, p, STACK, q) && last_error == 87 &&
+          load(q, 4) == 41);
+    save(p + 152 + 6, 2, 1);
+    save(p + 68 + 4, 2, 7);
+    CHECK(!TIME(SystemTimeToTzSpecificLocalTime, p, STACK, q) && last_error == 87);
+    save(p + 68 + 4, 2, 1);
+    save(p + 84, 4, 0x7fffffffu);
+    CHECK(!TIME(TzSpecificLocalTimeToSystemTime, p, STACK, q) && last_error == 87);
+    write_civil(STACK, (Civil){1601, 1, 1, 1, 8, 59, 59, 999});
+    CHECK(!TIME(TzSpecificLocalTimeToSystemTimeEx, 0, STACK, q) && last_error == 87 &&
+          load(q, 4) == 41);
+}
 void boot(void) {
     // Advance by one calendar day without using the conversion routines.
     static const unsigned lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
@@ -112,6 +186,8 @@ void boot(void) {
     save(STACK + 64 + 70, 2, 10);
     CHECK(!TIME(SystemTimeToTzSpecificLocalTime, STACK + 64, STACK, STACK + 16) &&
           last_error == 50);
+    transitions();
+    zones();
     pictures();
     quit(0);
 }

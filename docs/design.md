@@ -1344,3 +1344,17 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [tzprofile](../tests/tzprofile/client.c) は [現在の規則](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-gettimezoneinformation)、[動的な情報](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-getdynamictimezoneinformation)、[年指定](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-gettimezoneinformationforyear) を別々に呼び出す。比較環境に依存する現在の時差は各 API 間の整合性を比較する。東京を指定した規則は時差自体を調べる。
 - [tzex](../tests/tzex/client.c) は [Ex の順方向](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-systemtimetotzspecificlocaltimeex) と [逆方向](https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-tzspecificlocaltimetosystemtimeex) について、時計が戻る重複区間と進む欠落区間を別に扱う。逆方向の欠落区間で通常版と Ex の資料に違いがあるため、同一視しない。
 - `eecd70f7` では両 ISA で規則付きの変換がエラー 50。取得 API と Ex はインポート時に拒否された。参照側は失敗時のエラー、出力先の状態、観測数を記録する。レコードの大きさを確認しただけでは一致と数えない。
+
+[変換処理](../src/timezones.h) は欠落した時刻で通常版は夏時間、Ex は標準時を候補にし、重複時刻は夏時間を選ぶ。UTC 方向には標準・夏時間の 2 候補を実際に規則へ戻し、両方有効・片方だけ有効・両方無効を区別する。逆方向には前のオフセットで各切り替え時刻を UTC に直して直近の変更を選ぶ。年またぎに備え前年と翌年も調べる。相対日付は [暦の単体試験](../tests/dates.c) で 2000〜2399 年を順に走査し、12 か月 × 7 曜日 × 5 指定 × 400 年を照合する。
+
+[補助 Windows x64 の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52170068945/job/161322866519) では、年指定の東京は両切替月が 0、DaylightBias は -60。日付がないため変換では加算しない。動的な指定で空のキーを渡した 20 回はエラー 2 で出力を変更しなかった。通常版で明示した規則と違い、Ex にそのまま適用できなかった。`observed.txt` は参照機の 96 ワードの出力で、手元の両 PE は各 4 種で全ワード一致。日本語の表示名、対象ビルドでの結果は未検証。ホストのタイムゾーンデータは読まない。
+
+[実在のキーでの比較](../tests/tzpacific/client.c) には米国の Pacific Standard Time を用いる。[Microsoft の Windows 11 一覧](https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/default-time-zones?view=windows-11) と [NIST の 2007 年からの切替規則](https://www.nist.gov/pml/time-and-frequency-division/popular-links/daylight-saving-time-dst) を参照。日本語プロファイルの既定は東京のまま。他地域の歴史的な変更、表示名やキーの指定と無効化フラグの組み合わせは [別の観測](../tests/tzoptions/client.c) が必要。
+
+### API セット経由のインポート
+
+2026-12-27。[Windows API セット](https://learn.microsoft.com/en-us/windows/win32/apiindex/windows-apisets) と [ローダーの処理](https://learn.microsoft.com/en-us/windows/win32/apiindex/api-set-loader-operation) に従い、契約名と実装 DLL を分けて試験する。[Microsoft の関数表](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis) の 10.0.10240、14393、16299、17763 の記載を確認した。同じ関数でも契約名の版が変わるため、名前の前方一致はしない。Windows ファイルやマッピング表の抽出は行わない。
+
+- [ascore](../tests/ascore/client.c) は 11 種の契約だけを指定する。イベントの自動リセット、CP932 の往復、ヒープ、時刻と標準出力を使う。[asfiles](../tests/asfiles/client.c) は自分で作成した一時的な日本語名のファイルに対し、通常の KERNEL32 と契約側の関数を組み合わせる。
+- [asload](../tests/asload/client.c) は 13 種について `LoadLibraryExW` と [GetModuleHandleW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandlew)、[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) を観測する。[asname](../tests/asname/client.c) は拡張子と大文字小文字、モジュールの実体名、ポインターからの照会、別名で取得した参照の解放後の呼び出しを試す。
+- 対応前の両 ISA は `ascore` と `asfiles` を DLL の解決時に拒否し、`asload` と `asname` はロード失敗でそれぞれ終了値 22、21 だった。静的な取り込みと動的な照会は別々に評価する。

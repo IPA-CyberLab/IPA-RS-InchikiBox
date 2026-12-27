@@ -110,6 +110,10 @@ for suite in "$@"; do
         cqjp) defs=cqbase; dlls=(kernel32 user32) ;;
         qtbase|qtasynthpeek|qtapostget|qtapostpeek|qtwsynthget|qtwsynthpeek|qtwpostget|qtwpostpeek) defs=qtbase; dlls=(kernel32 user32) ;;
         tzseason|tzdates|tzprofile|tzex) defs=tzseason; dlls=(kernel32) ;;
+        ascore) defs=ascore; dlls=(env files process error string profile event handle heap info zone) ;;
+        asfiles) defs=ascore; dlls=(env files process handle kernel32) ;;
+        asload|asname) defs=asload; dlls=(kernel32) ;;
+        tzpacific|tzoptions) defs=tzseason; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

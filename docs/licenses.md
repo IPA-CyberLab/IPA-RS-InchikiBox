@@ -424,3 +424,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 時差と日付変更の比較試験
 
 2026-12-27。[日時と規則の型、手続き宣言](../tests/tzseason/api.h)、[インポート宣言](../tests/tzseason/kernel32.def)、`tzseason`、`tzdates`、`tzprofile`、`tzex` の入力と検査処理は自作 MIT。Microsoft の公開 API を参照し、Windows SDK、レジストリの抽出物、タイムゾーンデータファイルや外部ライブラリは使用しない。上記と同じ Ubuntu LLVM 18.1.3、`tools/class-probe tzseason tzdates tzprofile tzex` で設定ごとに 1 回生成。全 8 PE で `llvm-readobj --coff-imports --file-headers` を確認し、インポートは自作 DEF で指定した KERNEL32 の関数のみ。CRT、DLL 本体なし。既存 LLVM の生成物に関する扱いを適用し、テスト専用にソース、PE と SHA-256 を保存。配信用 OCI と顧客のデスクトップにテストを追加しない。
+
+### API セットの名前と時刻の追加観測
+
+2026-12-27。`ascore`、`asfiles`、`asload`、`asname`、`tzpacific`、`tzoptions` の C、DEF、日時の入力、ローダーと時刻の検証は自作 MIT。[公開されている契約名](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis) と関数名を選び、自作宣言のみから `tools/class-probe` と既存 LLVM 18.1.3 で生成した。全 12 PE で `llvm-readobj` のヘッダー、インポートと両 ISA の関数名を照合。`ascore` は API セット 11 種のみ、`asfiles` は 4 種と KERNEL32、残りは KERNEL32 のみ。CRT、Windows 側のライブラリ、ローダーのスキーマ、タイムゾーンデータを含まない。元の LLVM の生成物条件を適用する。試験用ソースとバイナリだけをリポジトリに置き、OCI や顧客への配布物には含めない。`observed.txt` は自作試験の数値出力。

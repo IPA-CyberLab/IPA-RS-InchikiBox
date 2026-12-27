@@ -106,7 +106,9 @@ $ctProbes = @('ctabase','ctaagetter','ctawsetter','ctawgetter','ctwasetter','ctw
 $rkProbes = @('rkjzeroa','rkjzerob','rkjtinya','rkjtinyb','rkjbasea','rkjbaseb','rkjneara','rkjnearb','rkjstarta','rkjstartb','rkjleada','rkjleadb','rkjhigha','rkjhighb','rkjedgea','rkjedgeb','rkjplusa','rkjplusb','rkjoutera','rkjouterb','rkjpasta','rkjpastb','rkjfara','rkjfarb','rkdzeroa','rkdzerob','rkdtinya','rkdtinyb','rkdbasea','rkdbaseb','rkdneara','rkdnearb','rkdstarta','rkdstartb','rkdleada','rkdleadb','rkdhigha','rkdhighb','rkdedgea','rkdedgeb','rkdplusa','rkdplusb','rkdoutera','rkdouterb','rkdpasta','rkdpastb','rkdfara','rkdfarb')
 $qtProbes = @('qtbase','qtasynthpeek','qtapostget','qtapostpeek','qtwsynthget','qtwsynthpeek','qtwpostget','qtwpostpeek')
 $tzProbes = @('tzseason','tzdates','tzprofile','tzex')
-$wordProbes = @('volnames','cqjp') + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes
+$asProbes = @('ascore','asfiles','asload','asname')
+$zxProbes = @('tzpacific','tzoptions')
+$wordProbes = @('volnames','cqjp') + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -260,11 +262,11 @@ function Invoke-RecordProbe {
                     Write-Host "$Guest long names only = $($storage.LongOnly)"
                     continue
                 }
-                if ($Opt -in $tzProbes) {
-                    # Capture both native systems before classifying edge cases.
-                    # Each successful sample has three fields. A failed conversion
-                    # reports zero, the OS error and the output guard instead.
-                    $used = @{ tzseason = 90; tzdates = 78; tzprofile = 23; tzex = 69 }
+                if ($Opt -in $asProbes -or $Opt -in $zxProbes) {
+                    # Verify the frame as we collect the first native results.
+                    # A partial record must not pass as an observation.
+                    $used = @{ ascore = 23; asfiles = 15; asload = 91; asname = 16
+                               tzpacific = 89; tzoptions = 78 }
                     $last = [BitConverter]::ToUInt32($raw,380)
                     if ($last -ne $used[$Opt]) { throw "$Opt count $last" }
                     for ($i = $last; $i -lt 95; ++$i) {

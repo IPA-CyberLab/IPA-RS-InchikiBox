@@ -11,28 +11,7 @@ static u64 wall_ticks(int local) {
         fail("system clock out of range", utc);
     return utc + (local ? JST_OFFSET : 0);
 }
-static u64 translate_zone(unsigned id, const u64 *a) {
-    // Windows expresses the bias as minutes to add to local time to get UTC.
-    long bias = -540;
-    if (a[0]) {
-        const u8 *z = access_at(a[0], 172, R);
-        if (decode(z + 70, 2) || decode(z + 154, 2))
-            return error(50); // Transition rules require a daylight calendar.
-        bias = (int)decode(z, 4);
-        if (bias < -1440 || bias > 1440)
-            return error(87);
-    }
-    Civil d = read_civil(a[1]);
-    if (!valid_date(d) || !valid_time(d))
-        return error(87);
-    if (id == ApiSystemTimeToTzSpecificLocalTime)
-        bias = -bias;
-    u64 ticks = file_ticks(d) + (u64)bias * 60 * TICKS_PER_SECOND;
-    if (ticks >> 63)
-        return error(87);
-    write_civil(a[2], civil_time(ticks));
-    return 1;
-}
+#include "timezones.h"
 static u64 clock_api(unsigned id, const u64 *a) {
     u64 destination = a[0];
     if (id == ApiGetTickCount || id == ApiGetTickCount64) {
@@ -51,7 +30,11 @@ static u64 clock_api(unsigned id, const u64 *a) {
         write_civil(destination, civil_time(wall_ticks(id == ApiGetLocalTime)));
         return 0;
     }
-    if (id == ApiSystemTimeToTzSpecificLocalTime || id == ApiTzSpecificLocalTimeToSystemTime)
+    if (id == ApiGetTimeZoneInformation || id == ApiGetDynamicTimeZoneInformation ||
+        id == ApiGetTimeZoneInformationForYear)
+        return zone_query(id, a);
+    if (id == ApiSystemTimeToTzSpecificLocalTime || id == ApiTzSpecificLocalTimeToSystemTime ||
+        id == ApiSystemTimeToTzSpecificLocalTimeEx || id == ApiTzSpecificLocalTimeToSystemTimeEx)
         return translate_zone(id, a);
     if (id == ApiSystemTimeToFileTime) {
         Civil d = read_civil(a[0]);

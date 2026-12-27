@@ -343,6 +343,11 @@ done
 for name in qtbase qtasynthpeek qtapostget qtapostpeek qtwsynthget qtwsynthpeek qtwpostget qtwpostpeek; do
     observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
+# The Windows wire record retains both unsuccessful conversions and all
+# output guards. Compare the identical buffer on both interpreter paths.
+for name in tzseason tzdates tzprofile tzex; do
+    observe "$name" 96
+done
 # Collect native Japanese records separately.
 for name in awjp cajp txjp cqjp; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
