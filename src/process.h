@@ -36,7 +36,7 @@ static void set_arguments(const GuestImage *image, const char *suffix) {
         left -= used;
     }
 }
-static void set_image_path(unsigned slot, const char *path) {
+static void set_image_path(GuestImage *image, unsigned slot, const char *path) {
     const char *base = path;
     for (const char *p = path; *p; p++)
         if (*p == '/')
@@ -44,7 +44,6 @@ static void set_image_path(unsigned slot, const char *path) {
     unsigned left = 0;
     while (base[left])
         left++;
-    GuestImage *image = image_paths + slot;
     const char prefix[] = "C:\\Inchiki\\";
     for (unsigned i = 0; i < sizeof prefix - 1; i++)
         image->path[image->length++] = prefix[i];

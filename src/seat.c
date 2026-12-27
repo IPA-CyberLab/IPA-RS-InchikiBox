@@ -6,9 +6,13 @@
 #include "utf8.h"
 #include "rows.h"
 #include "restore.h"
+#include "imagecount.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file;
 static int interactive, installed, workspace;
+static char *dll_files[2][LibraryLimit];
+static unsigned dll_count[2];
+static int allow_dynamic;
 // Called by a trusted init container on its own emptyDir. Operate only on
 // the subdirectory we just created. Do not repair an existing socket path.
 static _Noreturn void prepare_directory(const char *path) {
@@ -41,7 +45,8 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
             die("desktop stdio");
-        char *argv[11] = {args[0]};
+        // Fixed options, at most four flag/path pairs per process, NULL.
+        char *argv[12 + 4 * LibraryLimit] = {args[0]};
         unsigned at = 1;
         if (interactive)
             argv[at++] = "--interactive";
@@ -55,6 +60,13 @@ static long start(char **args, int *keys, int *pixels) {
         }
         if (installed)
             argv[at++] = "--installed";
+        for (unsigned slot = 0; slot < 2; slot++)
+            for (unsigned i = 0; i < dll_count[slot]; i++) {
+                argv[at++] = slot ? "--peer-dll" : "--dll";
+                argv[at++] = dll_files[slot][i];
+            }
+        if (allow_dynamic)
+            argv[at++] = "--dynamic";
         argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
         argv[at++] = args[1];
         argv[at] = args[2];
@@ -444,7 +456,16 @@ void boot(long *a) {
             notify = 1;
         else if (!installed && equal(argv[1], "--installed"))
             installed = 1;
-        else if (!interactive && equal(argv[1], "--interactive"))
+        else if (!allow_dynamic && equal(argv[1], "--dynamic"))
+            allow_dynamic = 1;
+        else if (argc > 2 && (equal(argv[1], "--dll") || equal(argv[1], "--peer-dll"))) {
+            unsigned slot = equal(argv[1], "--peer-dll") ? 1 : 0;
+            if (dll_count[slot] == LibraryLimit)
+                die("DLL limit per process");
+            dll_files[slot][dll_count[slot]++] = argv[2];
+            argc--;
+            argv++;
+        } else if (!interactive && equal(argv[1], "--interactive"))
             interactive = 1;
         else
             break;
@@ -466,9 +487,12 @@ void boot(long *a) {
     int remote = passed == 3 && equal(argv[1], "import");
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
-    if ((installed && (!serve || !state_file)) || (!serve && (notify || interactive)) ||
+    int libraries = dll_count[0] || dll_count[1];
+    if ((installed && (!serve || !state_file || libraries)) || (allow_dynamic && !libraries) ||
+        (!serve && (notify || interactive || libraries)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--installed] serve DIR "
+        die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--installed] "
+            "[--dll FILE ...] [--peer-dll FILE ...] [--dynamic] serve DIR "
             "./inchiki "
             "LEFT.exe "
             "RIGHT.exe [font.ibf] "

@@ -2,7 +2,6 @@ typedef struct {
     u8 *data;
     u64 used;
 } Blob;
-static Blob program, dependencies[LibraryLimit];
 static u8 *file;
 static u64 length;
 static u64 field(u64 pos, unsigned bytes) {
@@ -264,7 +263,7 @@ static void map_pe(Blob *blob, unsigned dll) {
     if (dll)
         read_exports(dll - 1);
 }
-static void load_set(Blob *main_image) {
+static void load_set(Blob *main_image, Blob *dependencies) {
     map_pe(main_image, 0);
     if (!driver_worker)
         link_system(Ntdll, 1);

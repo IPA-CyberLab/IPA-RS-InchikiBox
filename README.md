@@ -280,6 +280,16 @@ build/inchiki --dynamic tests/dynamic/aarch64/{client.exe,IBInk.dll,IBPage.dll,I
 tests/runtime-libs
 ```
 
+親子や同時起動するアプリには個別の DLL を指定できます。`--dll` は先の EXE、`--peer-dll` は後の EXE に各 4 本まで指定します。`--session`、`--child`、デスクトップ、サービスと `seat ... serve` で使えます。各 EXE と対応する DLL の ISA をそろえてください。[在庫の試験](tests/stock) は同名の DLL を親子がそれぞれ読み込み、親の在庫数と子の終了値を検査します。
+
+```bash
+build/inchiki --dll tests/stock/x86_64/IBStock.dll --peer-dll tests/stock/aarch64/IBStock.dll \
+  --child tests/stock/x86_64/depot.exe tests/stock/aarch64/depot.exe
+build/inchiki --dll tests/modules/x86_64/ibhelper.dll --peer-dll tests/modules/aarch64/ibhelper.dll \
+  --session tests/modules/x86_64/client.exe tests/modules/aarch64/client.exe
+tests/process-libs
+```
+
 ### 数値演算とプロセス環境の試験
 
 `tools/host` の後に `tests/reals` を実行すると、スカラー・ベクトル演算、スレッドと例外による丸め設定の変化を Windows の両 ISA の補助観測値と比較します。`tests/varmatrix` は x64 と ARM64 の親子を全 4 組で起動し、環境変数の継承、UTF-16 と ANSI の明示指定を検査します。Linux 側の環境変数はゲストに渡しません。

@@ -23,6 +23,7 @@ enum {
     Audit = 0xc000003e,
     Limit = 302,
     Map = 9,
+    UnmapHost = 11,
     Clock = 228,
     Poll = 271
 };
@@ -51,6 +52,7 @@ enum {
     Audit = 0xc00000b7,
     Limit = 261,
     Map = 222,
+    UnmapHost = 215,
     Clock = 113,
     Poll = 73
 };

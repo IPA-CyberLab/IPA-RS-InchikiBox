@@ -57,6 +57,7 @@ timeout 10 build/inchiki --session tests/locks/{x86_64,aarch64}.exe
 timeout 20 tests/interop
 timeout 30 tests/chains
 timeout 60 tests/runtime-libs
+timeout 60 tests/process-libs
 timeout 30 tests/shared
 timeout 30 tests/named
 timeout 30 tests/desktop

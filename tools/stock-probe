@@ -1,0 +1,21 @@
+#!/bin/bash
+# Build once on the fixture producer. Other machines only verify hashes.
+set -euo pipefail
+tools/toolchain
+[[ ! -e build/stock ]]
+for arch in x86_64 aarch64; do
+    out=build/stock/$arch
+    mkdir -p "$out"
+    for src in client stock; do
+        clang --target="$arch-windows-msvc" -Wall -Wextra -Werror -Oz -ffreestanding \
+            -nostdinc -fno-stack-protector -c "tests/stock/$src.c" -o "$out/$src.obj"
+    done
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/stock/kernel32.def -l "$out/kernel.lib"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/IBStock.dll" "$out/stock.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 \
+        /out:"$out/depot.exe" "$out"/{client.obj,IBStock.lib,kernel.lib}
+done
+(cd build/stock && sha256sum */depot.exe */IBStock.dll >SHA256SUMS)
+cmp tests/stock/SHA256SUMS build/stock/SHA256SUMS

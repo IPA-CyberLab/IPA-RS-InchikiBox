@@ -29,7 +29,10 @@ elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == for
     source tests/panels/exercise.sh
     if [[ $mode == choices ]]; then source tests/choices/exercise.sh; fi
     if [[ $mode == postcard ]]; then source tests/postcard/exercise.sh; fi
-    if [[ $mode == form ]]; then source tests/form/exercise.sh; fi
+    if [[ $mode == form ]]; then
+        source tests/form/exercise.sh
+        (cd tests/modules && sha256sum -c --quiet SHA256SUMS)
+    fi
 elif [[ $mode == installed ]]; then
     (cd tests/package && sha256sum -c SHA256SUMS)
     options=(--installed)
@@ -194,7 +197,12 @@ for left in x86_64 aarch64; do
         exercise_form
         stop
         build/dirunit Form "$volume"
+        # Verify seat forwards both approved paths and --dynamic. The
+        # unused DLLs have callbacks which must not write into the display.
+        options=(--dynamic --dll "tests/modules/$left/ibhelper.dll"
+                 --peer-dll "tests/modules/$right/ibhelper.dll")
         start
+        options=()
         expect_frame restart
         press_form 428 210 resend
         press_form 920 210 again

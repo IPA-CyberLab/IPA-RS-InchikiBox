@@ -216,7 +216,7 @@ static void diamond(void) {
     tables = test_tables;
     library_count = 4;
     for (unsigned i = 0; i < library_count; i++) {
-        image_paths[i + 1] = (GuestImage){
+        library_paths[0][i] = (GuestImage){
             .path = {'C', ':', '\\', 'a' + i, '.', 'd', 'l', 'l'}, .name = 3, .length = 8};
         Module *m = libraries + i;
         tables[i].deferred_base = 0x400000ul + Capacity * i;

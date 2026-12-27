@@ -12,10 +12,11 @@ static unsigned *dynamic_refs(unsigned index) {
     return index ? references + index : &executable_refs;
 }
 static const GuestImage *module_path(unsigned index, GuestImage *scratch) {
+    unsigned slot = process_id == guest_pid(1);
     if (!index)
-        return image_paths + (process_id == guest_pid(1));
+        return image_paths + slot;
     if (index >= SystemLimit)
-        return image_paths + (index - SystemLimit + 1);
+        return library_paths[slot] + (index - SystemLimit);
     const char prefix[] = "C:\\Windows\\System32\\";
     unsigned pos = 0;
     for (; prefix[pos]; pos++)

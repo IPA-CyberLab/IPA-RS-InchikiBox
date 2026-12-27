@@ -1,0 +1,89 @@
+#!/bin/bash
+# Each trace comes from callbacks on the matching Windows reference.
+# A scheduler can interleave the two byte streams at any byte boundary.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/modules && for f in SHA256SUMS CHAIN.sha256 VISITS.sha256; do sha256sum -c --quiet "$f"; done)
+for suite in dll dynamic launch lifetime stock; do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+basic='aAbMiIjTdDeXfFg'
+visits='aAbBcVjJiIk1eEdDlXjJiIk1eEdDlYgGfFh'
+dynamic='cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh'
+interleaves() {
+    [[ $(stat -c%s "$dir/out") == $((${#1}+${#2})) ]] || return 1
+    awk -v a="$1" -v b="$2" '
+        NR == 1 {
+            # ok[i,j] consumes a prefix of length i+j from this one trace.
+            ok[0,0] = 1
+            for (i=0;i<=length(a);i++) {
+                for (j=0;j<=length(b);j++) {
+                    c=substr($0,i+j,1)
+                    if (i && ok[i-1,j] && c==substr(a,i,1)) ok[i,j]=1
+                    if (j && ok[i,j-1] && c==substr(b,j,1)) ok[i,j]=1
+                }
+            }
+        }
+        END {exit !(NR==1 && ok[length(a),length(b)])}' "$dir/out"
+}
+# Test repeated ambiguous letters, an impossible order and a missing event.
+printf 'aabbac' >"$dir/out"
+interleaves 'aba' 'abc'
+if interleaves 'aab' 'cab' || interleaves 'aba' 'ac'; then exit 1; fi
+reject() {
+    local expected=$1 rc=0
+    shift
+    timeout 6 build/inchiki "$@" >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 255 && ! -s $dir/out ]]
+    grep -Fq "$expected" "$dir/err" || { cat "$dir/err" >&2; exit 1; }
+}
+for a in x86_64 aarch64; do
+    for b in x86_64 aarch64; do
+        left=tests/modules/$a
+        right=tests/modules/$b
+        libs=(--dll "$left/ibhelper.dll" --peer-dll "$right/ibhelper.dll")
+        timeout 6 build/inchiki "${libs[@]}" --session "$left/client.exe" "$right/client.exe" >"$dir/out"
+        interleaves "$basic" "$basic"
+        both=("${libs[@]}" --peer-dll "$right/relay.dll" --dll "$left/relay.dll")
+        timeout 6 build/inchiki "${both[@]}" --session "$left/visits.exe" "$right/visits.exe" >"$dir/out"
+        interleaves "$visits" "$visits"
+        # All four accepted libraries on each side. Unused libraries must
+        # remain dormant. Both sets include different copies of IBInk.
+        dlls=(--dll "$left/ibhelper.dll" --dll "$left/relay.dll"
+              --dll "tests/dynamic/$a/IBPage.dll" --dll "tests/dynamic/$a/IBInk.dll"
+              --peer-dll "tests/dynamic/$b/IBPage.dll" --peer-dll "tests/dynamic/$b/IBInk.dll"
+              --peer-dll "tests/dynamic/$b/IBRefuse.dll" --peer-dll "$right/ibhelper.dll")
+        timeout 6 build/inchiki --dynamic "${dlls[@]}" --session \
+            "$left/visits.exe" "tests/dynamic/$b/client.exe" >"$dir/out"
+        interleaves "$visits" "$dynamic"
+        # The second EXE must remain available by its own basename even
+        # though the first EXE also has a library at index 0.
+        timeout 6 build/inchiki --dynamic "${libs[@]}" --child \
+            "tests/launch/$a/family.exe" "tests/launch/$b/family.exe" >"$dir/out"
+        [[ ! -s $dir/out ]]
+        # CreateProcessW loads another executable with the same basename
+        # and another copy of IBStock. Both access the DLL by path and name.
+        stock=(--dll "tests/stock/$a/IBStock.dll" --peer-dll "tests/stock/$b/IBStock.dll"
+               --child "tests/stock/$a/depot.exe" "tests/stock/$b/depot.exe")
+        timeout 6 build/inchiki "${stock[@]}" >"$dir/out"
+        [[ ! -s $dir/out ]]
+        timeout 6 build/inchiki --dynamic "${stock[@]}" >"$dir/out"
+        [[ ! -s $dir/out ]]
+        other=x86_64
+        if [[ $b == x86_64 ]]; then other=aarch64; fi
+        reject 'DLL Machine mismatch' --peer-dll "tests/dll/$other/math.dll" \
+            --session "tests/lifetime/$a.exe" "tests/dll/$b/client.exe"
+        # The second process cannot resolve an import from the first
+        # process even when their ISA and DLL basename are identical.
+        reject 'unsupported DLL' --dll "tests/dll/$a/math.dll" --session \
+            "tests/dll/$a/client.exe" "tests/dll/$b/client.exe"
+        reject 'unsupported DLL' --dll "tests/stock/$a/IBStock.dll" --child \
+            "tests/stock/$a/depot.exe" "tests/stock/$b/depot.exe"
+        echo "independent approved DLLs $a + $b passed"
+    done
+done
+reject 'too many DLLs' "${dlls[@]}" --peer-dll ignored --session a b
+reject 'requires a second executable' --peer-dll ignored a
+reject 'installed image has no approved DLL set' --state unused --dll ignored --installed a
+reject 'cannot load a user DLL into a driver' --peer-dll ignored --device a b

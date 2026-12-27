@@ -34,7 +34,7 @@
 #include "win32.h"
 
 static _Noreturn void fail(const char *s, u64 x) {
-    say("inchiki: ");
+    diagnostic("inchiki: ", 1);
     say(s);
     say(" ");
     hex(x);
@@ -92,6 +92,7 @@ static void receive_volume_image(Blob *blob) {
         fail("installed PE unavailable or not approved", m.error);
     memcpy(blob->data, transfer_bytes, m.n);
 }
+#include "images.h"
 // This function runs after cloning, with the inherited resource limits,
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
@@ -104,6 +105,14 @@ typedef struct {
 } WorkerMemory;
 static u8 *spare_image;
 static long allocate_worker(unsigned slot) {
+    if (clients == 2) {
+        long error = release_program(!slot, 0);
+        if (error)
+            return error;
+    }
+    library_count = programs[slot].count;
+    if (!library_count)
+        dynamic_set = 0;
     driver_worker = device_mode && slot;
     unsigned count = 1 + library_count + driver_worker;
     long core = sys(Map, 0, sizeof(WorkerMemory) + count * Capacity, 3, 0x22, -1);
@@ -143,13 +152,26 @@ void boot(long *args) {
             fail("close_range before provisioning", 0);
         create_state((const char *)files[1]);
     }
-    while (count >= 3) {
+    if (!cap_resource(9, 32ul << 20))
+        fail("input memory limit", 0);
+    while (count >= 2) {
         if (same_option((char *)files[0], "--interactive") && !interactive) {
             interactive = 1;
             files++;
             count--;
             continue;
-        } else if (same_option((char *)files[0], "--font") && !font_data) {
+        } else if (same_option((char *)files[0], "--dynamic") && !dynamic_set) {
+            dynamic_set = 1;
+            files++;
+            count--;
+            continue;
+        } else if (count < 3)
+            break;
+        else if (same_option((char *)files[0], "--dll"))
+            approve_library(0, files[1]);
+        else if (same_option((char *)files[0], "--peer-dll"))
+            approve_library(1, files[1]);
+        else if (same_option((char *)files[0], "--font") && !font_data) {
             Blob font = {0};
             read_blob(&font, 0, files[1]);
             font_data = font.data;
@@ -162,13 +184,6 @@ void boot(long *args) {
             break;
         count -= 2;
         files += 2;
-    }
-    dynamic_set = count >= 3 && same_option((char *)files[0], "--dynamic");
-    if (dynamic_set) {
-        count--;
-        files++;
-        if (((char *)files[0])[0] == '-')
-            fail("--dynamic requires an EXE followed by DLLs", 0);
     }
     int installed = count >= 2 && same_option((char *)files[0], "--installed");
     if (installed) {
@@ -205,33 +220,42 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (!pair && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki --create-state FILE | [--state FILE] [--font font.ibf] [--args TEXT] "
-             "{[--dynamic] a.exe [lib.dll ...] | --installed a.exe | "
+             "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
+             "{a.exe [lib.dll ...] | --installed a.exe | "
              "--session|--child|[--interactive] [--installed] "
              "--desktop[-wide]|--workspace|--volume-child "
              "a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
              "--service [NAME] a.exe b.exe}",
              0);
-    set_image_path(0, (const char *)files[pair ? 1 : 0]);
+    if (!pair) {
+        if (programs[1].count)
+            fail("--peer-dll requires a second executable", 1);
+        for (long i = 1; i < count; i++)
+            approve_library(0, files[i]);
+    }
+    if (device_mode && programs[1].count)
+        fail("cannot load a user DLL into a driver", 1);
+    if ((installed && programs[0].count) || ((volume_child || installed) && programs[1].count))
+        fail("installed image has no approved DLL set in the volume", 0);
+    if (dynamic_set && !programs[0].count && !programs[1].count)
+        fail("--dynamic requires a DLL", 0);
+    snapshot_program(0, files[pair ? 1 : 0]);
     if (suffix)
         set_arguments(&image_paths[0], suffix);
-    read_blob(&program, 1, files[pair ? 1 : 0]);
-    library_count = pair ? 0 : count - 1;
-    for (unsigned i = 0; i < (pair ? 1 : library_count); i++) {
-        long path = files[pair ? 2 : i + 1];
-        set_image_path(i + 1, (const char *)path);
-        read_blob(&dependencies[i], 1, path);
-    }
+    if (pair)
+        snapshot_program(1, files[2]);
     if (installed)
-        select_volume_image(&program, 0);
+        select_volume_image(&programs[0].image, 0);
     if (volume_child || (installed && desktop))
-        select_volume_image(dependencies, 1);
-    unsigned slot = isolate(pair ? 2 : 1, allocate_worker);
+        select_volume_image(&programs[1].image, 1);
+    unsigned slot = isolate(pair ? 2 : 1, allocate_worker, prepare_broker_images);
     view_access = section_access;
     process_id = guest_pid(slot);
+    ImageSet *set = programs + slot;
     if (approved[slot].reference)
-        receive_volume_image(slot ? dependencies : &program);
-    load_set(slot ? dependencies : &program);
+        receive_volume_image(&set->image);
+    load_set(&set->image, set->dlls);
     if (driver_worker)
         run_driver(spare_image);
     detect_compatibility();

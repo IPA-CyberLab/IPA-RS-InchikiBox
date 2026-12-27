@@ -17,7 +17,7 @@ typedef struct {
     unsigned name, length;
 } GuestImage;
 #include "imagecount.h"
-static GuestImage image_paths[LibraryLimit + 1];
+static GuestImage image_paths[Clients], library_paths[Clients][LibraryLimit];
 static int child_mode;
 static struct {
     Completion process, primary;

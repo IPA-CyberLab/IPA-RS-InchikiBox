@@ -20,7 +20,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
     throw 'Windows Firewall must be enabled'
 }
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'records'
+$testOrder += 'records','stock'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -54,6 +54,13 @@ foreach ($opt in $testOrder) {
     if ($opt -eq 'launch') {
         $folder = 'tests/launch'
         $name = "$guest/family.exe"
+    }
+    if ($opt -eq 'stock') {
+        $folder = 'tests/stock'
+        $name = "$guest/depot.exe"
+        $lib = "$guest/IBStock.dll"
+        $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
     if ($opt -in 'osclassic','oscurrent') {
@@ -450,7 +457,7 @@ foreach ($opt in $testOrder) {
             }
             continue
         }
-        if ($opt -in 'dll','modules','chain','visits','dynamic') {
+        if ($opt -in 'dll','modules','chain','visits','dynamic','stock') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
@@ -463,6 +470,8 @@ foreach ($opt in $testOrder) {
                 Write-Host "$guest $opt exe=$hash lib=$libhash callbacks=[$trace] exit=$($p.ExitCode)"
                 if ($opt -eq 'dll') {
                     if ($p.ExitCode -ne 98 -or $trace) { throw 'math.dll' }
+                } elseif ($opt -eq 'stock') {
+                    if ($p.ExitCode -ne 0 -or $trace) { throw "stock DLL step $($p.ExitCode)" }
                 } elseif ($opt -eq 'dynamic') {
                     if ($p.ExitCode -ne 0 -or $trace -cne 'cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh') { throw "dynamic DLL step $($p.ExitCode)" }
                 } elseif ($opt -eq 'chain') {

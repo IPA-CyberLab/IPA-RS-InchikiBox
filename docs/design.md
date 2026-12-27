@@ -823,3 +823,12 @@ Windows 11 26H2 x64 / ARM64 を想定し、2026-12-26 に確認した。`--drive
 [実行側](../src/main.c) と [仲介側](../src/broker.h) のアドレス空間上限はそれぞれ 32 MiB。起動元が指定したさらに低い上限も維持する。4 本の DLL と EXE の展開先を分離前に確保していたため、子窓の描画領域を増やした後、仲介側が自分の領域を確保できないケースを手元で再現した。
 
 実行側だけが使う展開先、ヒープ、スタック、システムイメージと検索カーソルはプロセス分離後にまとめて予約する。入力欄は履歴と作業用領域を含め約 4.1 MiB の匿名領域を別に予約し、必要なページだけ使う。この予約だけが失敗した場合は入力欄の生成時にエラー 8 を返す。必須領域の確保失敗は仲介側の起動通知を消費してから報告し、パイプ切断で診断が失われるのを防ぐ。PE ヘッダーの解析とゲスト実行は従来どおりシステムコール制限の有効化後に行う。
+
+## プロセスごとの DLL
+
+2026-12-27 確認、Windows 11 26H2 向け。[DLL のアドレス空間](https://learn.microsoft.com/en-us/windows/win32/dlls/about-dynamic-link-libraries)、[初期化と解放](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-entry-point-function)、[Windows の検索順](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order) を参照。同じファイル名でも実行プロセスごとにコード、可変データ、参照数、TLS、モジュール一覧とパスを持つ。Windows の検索順全体の再現は未完。試験アプリが参照できる自作 DLL は運用者がプロセスごとに選んだ最大 4 本に限定する。
+
+- [入力の割り当て](../src/images.h) で先に 32 MiB のアドレス空間上限を適用し、EXE と DLL を別々の無名マッピングに読み込む。既存の低い上限は維持する。Linux の [子プロセスのメモリ継承](https://man7.org/linux/man-pages/man2/fork.2.html) と [munmap の範囲](https://man7.org/linux/man-pages/man2/munmap.2.html) に従い、各実行プロセスはもう片方の入力領域を解放。仲介側にはインストール済み EXE の照合に必要な原本だけを残す。`munmap` の番号は Linux v6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entry/syscalls/syscall_64.tbl) と [arm64 が採用する汎用定義](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/unistd.h) で確認。隔離後に解放や再マップを試みても拒否する。
+- PE ヘッダーの解釈は seccomp 適用後に開始。`--dll` は先の EXE、`--peer-dll` は後の EXE のみに許可。`--dynamic` は両方の候補に適用し、起動時に到達しない DLL の初期化を遅らせる。インストール済み EXE と SYS へ外から DLL を追加する操作は拒否する。1 プロセスに別 ISA の DLL を加えると Machine 不一致で停止する。ARM64EC、ARM64X の混在規約は未実装。
+- [GetModuleFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew) と [GetModuleHandleW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandlew) は呼び出し元の EXE と DLL を参照。[CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) の対象は指定済みの子 EXE と照合する。DLL 一覧に同名の別実体があっても優先順位に影響しない。
+- [ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) の終了値は親が [GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) で読む。ランタイムの実行失敗は別の診断フラグで知らせる。片側のロードに失敗した場合、他方の終了値が非ゼロでも CLI は診断付きで 255 を返す。

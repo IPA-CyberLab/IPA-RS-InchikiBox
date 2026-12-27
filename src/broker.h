@@ -68,7 +68,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                m->op == SignalWait);
     return !payload || exact(op, fd, m->data, m->n);
 }
-static void say(const char *s) {
+static int worker_failed;
+static void diagnostic(const char *s, int fatal) {
     unsigned n = 0;
     while (n < Chunk && s[n])
         n++;
@@ -76,11 +77,14 @@ static void say(const char *s) {
         exact(Write, 2, (void *)s, n);
         return;
     }
-    Message msg = {.op = Diagnostic, .n = n};
+    Message msg = {.op = Diagnostic, .n = n, .a = fatal};
     for (unsigned i = 0; i < n; i++)
         msg.data[i] = s[i];
     if (!packet(Write, requests[1], &msg, 0))
         quit(255);
+}
+static void say(const char *s) {
+    diagnostic(s, 0);
 }
 static void hex(u64 x) {
     char buf[19] = "0x0000000000000000";
@@ -149,10 +153,10 @@ static void restrict_syscalls(void) {
     if (call(Prctl, 38, 1, 0) || call(Prctl, 22, 2, &prog))
         fail("seccomp setup", worker);
     if (sys(Map, 0, 4096, 3, 0x22, -1) != -1 || call(Socket, 2, 1, 0) != -1 ||
-        call(OpenAt, -100, "/", 0) != -1 || call(Clone, -1, 0, 0) != -1 ||
-        call(Write, 999, 0, 0) != -1 || call(Read, 999, 0, 0) != -1 ||
-        call(Pread, in, 0, 0) != -1 || call(Pwrite, out, 0, 0) != -1 ||
-        call(DataSync, out, 0, 0) != -1)
+        call(UnmapHost, 0, 0, 0) != -1 || call(OpenAt, -100, "/", 0) != -1 ||
+        call(Clone, -1, 0, 0) != -1 || call(Write, 999, 0, 0) != -1 ||
+        call(Read, 999, 0, 0) != -1 || call(Pread, in, 0, 0) != -1 ||
+        call(Pwrite, out, 0, 0) != -1 || call(DataSync, out, 0, 0) != -1)
         fail("seccomp self-test", worker);
 }
 static u64 session_start;
@@ -422,6 +426,9 @@ static void handle_request(unsigned i) {
     if (!m->n || m->n > FileBytes || (m->op == Diagnostic && m->n > Chunk))
         fail("IPC length", m->n);
     if (m->op == Diagnostic) {
+        if (m->a > 1)
+            fail("invalid diagnostic class", m->a);
+        worker_failed |= m->a;
         if (!exact(Write, 2, m->data, m->n))
             quit(255);
         m->op = 0;
@@ -626,9 +633,14 @@ static _Noreturn void broker(void) {
             }
     }
     state_save();
+    // A loader or interpreter error is distinct from ExitProcess(255).
+    // A peer's nonzero exit status must not mask an execution failure.
+    if (worker_failed)
+        quit(255);
     quit(child_mode || result[0] ? result[0] : result[1]);
 }
-static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned)) {
+static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
+                        void (*prepare_broker)(void)) {
     if (!close_extra_files())
         fail("close_range before sandbox", 0);
     // Inherited sockets would bypass a socket-creation ban via read/write.
@@ -694,5 +706,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned)) {
             fail("worker mapping", allocation_error);
         return i;
     }
+    if (prepare_broker)
+        prepare_broker();
     broker();
 }

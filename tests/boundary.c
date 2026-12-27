@@ -39,7 +39,7 @@ static _Noreturn void locked(int mode) {
     if (mode == 2) {
         CHECK(!call(DuplicateCall, pair[0], 0, 0));
         rejecting = 1;
-        isolate(1, 0);
+        isolate(1, 0, 0);
         quit(253);
     }
     worker = mode;
@@ -58,6 +58,7 @@ static _Noreturn void locked(int mode) {
     CHECK(call(DuplicateCall, pair[0], 15, 0) == -1);
     CHECK(call(ConnectCall, -1, 0, 0) == -1);
     CHECK(call(Socket, 1, 1, 0) == -1);
+    CHECK(call(UnmapHost, 0, 0, 0) == -1);
     CHECK(call(Socket, 10, 1, 0) == -1);
     CHECK(call(MemFileCall, 0, 0, 0) == -1);
     CHECK(call(ShmCall, 0, 0, 0) == -1);
