@@ -111,7 +111,7 @@ Linux 6.8 の [x86-64](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entr
 
 プロセス内で初期スレッドを含む最大 8 スレッドに 64 KiB ずつのスタックを割り当て、512 命令ごと、明示的な譲渡、同期・終了時に切り替える。x64 の GS、ARM64 の X18、整数、フラグ、SIMD、TLS、最後のエラーをスレッド別に扱う。切り替え時は ARM64 の排他予約を破棄する。PE の静的 TLS は各スレッドで初期化し、[ロード時通知](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain) の実行中は切り替えない。スレッド ID はセッション内で割り当て、終了を待つハンドルは明示クローズまで維持する。
 
-アクティブなスレッドがない場合、ブローカーがイベントと絶対期限をまとめて待つ。実行可能なスレッドがあれば待たず、準備のできた全スレッドを通知する。自動リセットは一つの待ちだけで消費する。ゲストは Linux の時刻取得、待機、スレッド生成のシステムコールを発行できない。ホスト上での真の並列実行、優先度、APC、スタック拡張、複数スレッドが生きている場合の標準入力待ち、DLL 通知内の同期は未対応。既存の CPU 時間と命令数上限は全スレッドの合計に適用する。
+アクティブなスレッドがない場合、ブローカーがイベントと絶対期限をまとめて待つ。実行可能なスレッドがあれば待たず、準備のできた全スレッドを通知する。自動リセットは一つの待ちだけで消費する。ゲストは Linux の時刻取得、待機、スレッド生成のシステムコールを発行できない。ホスト上での真の並列実行、優先度、スタック拡張、複数スレッドが生きている場合の標準入力待ち、DLL 通知内の同期は未対応。既存の CPU 時間と命令数上限は全スレッドの合計に適用する。
 
 ## DLL と EXE のロード時通知
 
@@ -161,7 +161,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 [WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects) と [同期オブジェクトの権限表](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-object-security-and-access-rights) を参照した。各セッション内でイベント、ミューテックス、セマフォの計 32 個を同じ名前空間に置き、生成・再オープンを区別する。待機 1 回につき 1〜64 ハンドル。全ハンドルの種別と権限の検査後、単一の仲介プロセス内で状態を確認する。いずれかを待つ場合は最初の成立位置、全部を待つ場合は全成立の時だけ資源を取得する。待機中の重複ハンドル、全待機で同じ同期対象を指す複数ハンドルは拒否する。終了したスレッドは明示的な通知で待機可能になる。
 
-[ミューテックス](https://learn.microsoft.com/en-us/windows/win32/sync/mutex-objects) はスレッドごとの再帰取得と解放、所有者の終了に伴う放棄を実装。[ReleaseSemaphore](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesemaphore) は以前の個数を返し、上限超過時には状態を変更しない。名前は大文字小文字を区別し、セッションをまたがない。グローバル名前空間、セキュリティ記述子、継承、待機順の公平性、APC は未対応。
+[ミューテックス](https://learn.microsoft.com/en-us/windows/win32/sync/mutex-objects) はスレッドごとの再帰取得と解放、所有者の終了に伴う放棄を実装。[ReleaseSemaphore](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesemaphore) は以前の個数を返し、上限超過時には状態を変更しない。名前は大文字小文字を区別し、セッションをまたがない。グローバル名前空間、セキュリティ記述子、継承、待機順の公平性は未対応。
 
 [単一 PE](../tests/sync) は権限、タイムアウト、放棄、イベントの消費とスレッド終了を検査する。[2 プロセス](../tests/ownership) は先に作成した側に初期所有権を与え、他方がその終了を待つ。[tests/abandon](../tests/abandon) は同じ名前でゲストの組み合わせ 4 通りを別セッションに並べ、各組の出力順を照合する。
 
@@ -478,14 +478,24 @@ Windows 11 26H2 の 64 ビット向けに 2026-12-26 に確認した公開仕様
 
 Windows 11 26H2 の両 64 ビット ABI に対して 2026-12-26 に確認。ユーザーモードの [NtWaitForSingleObject](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntwaitforsingleobject) と [NtQuerySystemTime](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysystemtime) は 2024-02-22 版。ほかのエントリーは公開仕様にある [イベント種別](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-keinitializeevent)、[通知前の状態](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-kesetevent)、[セマフォ上限](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasesemaphore)、[複数待機](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-kewaitformultipleobjects)、[遅延](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-kedelayexecutionthread) と自作 PE による観測を組み合わせた。カーネルの Ke 関数を実行したという意味はない。
 
-- 100 ns 単位の符号付き値を受け、負は相対、正は UTC の絶対時刻、ゼロは即時、待機の省略値は無期限として扱う。単調時計の期限に一度だけ変換し、ほかのスレッドが動いた後も同じ期限を使う。待機開始後の壁時計の補正、APC、警告可能待機は未対応。
+- 100 ns 単位の符号付き値を受け、負は相対、正は UTC の絶対時刻、ゼロは即時、待機の省略値は無期限として扱う。単調時計の期限に一度だけ変換し、ほかのスレッドが動いた後も同じ期限を使う。待機開始後の壁時計の補正は未対応。
 - 期限到達は、オブジェクト待ちなら STATUS_TIMEOUT、NtDelayExecution なら成功。RtlNtStatusToDosError による STATUS_TIMEOUT の変換結果 1460 は、待機関数の戻り値 258 と区別する。ブロック後に失敗した場合も NTSTATUS を返し、LastError を書き換えない。
 
 ### 名前付き同期と権限
 
 Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventa)、[CreateEventExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventexw)、[CreateMutexExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexexw)、[CreateSemaphoreExW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createsemaphoreexw) 等の A/W で同じ名前表を使用する。ANSI 名は CP932、比較は大文字小文字を区別する。無指定か [Local\ 接頭辞](https://learn.microsoft.com/en-us/windows/win32/termserv/kernel-object-namespaces) のある短い名前をセッション内で扱う。Global\、独自 ACL、別セッションへのアクセスは未対応。既存の同名オブジェクトでは初期状態を変更しない。拡張版の要求権限はハンドルごとに保持する。
 
-[SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait) はイベントの通知、セマフォ 1 個の解放、ミューテックス所有権の解放を扱う。仲介側は待機先を先に検査して同じ要求で通知と待機開始を扱う。Windows 全体での不可分性や FIFO 順を仮定しない。[SleepEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepex)、[複数待機の拡張版](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex) とも非警告待機だけを扱う。
+[SignalObjectAndWait](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-signalobjectandwait) はイベントの通知、セマフォ 1 個の解放、ミューテックス所有権の解放を扱う。仲介側は待機先を先に検査して同じ要求で通知と待機開始を扱う。Windows 全体での不可分性や FIFO 順を仮定しない。[SleepEx](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleepex)、[複数待機の拡張版](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjectsex) では通常の待機と APC を受け取れる待機を区別する。
+
+### 同一プロセス内のユーザー APC
+
+2026-12-27、対象は Windows 11 26H2 x64 と ARM64。[非同期プロシージャ呼び出し](https://learn.microsoft.com/en-us/windows/win32/sync/asynchronous-procedure-calls)、[QueueUserAPC](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-queueuserapc)、[PAPCFUNC](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nc-winnt-papcfunc) に従い、スレッドごとに通常のユーザー APC を登録順に渡す。ワーカー内では 1 本につき保留 64 件、実行中の入れ子 8 段まで。キューが満杯のときはエラー 8 を返す。過剰な再帰、実行不可のアドレス、不正な戻り先やスタックは診断して停止する。
+
+- [登録](../src/apc.h) で認めるのは [現在のスレッド](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthread) と同じワーカーの有効なスレッドハンドル。開始前の通知はローダー通知後、スレッド本体の先頭命令より前に処理する。スレッド終了時は残りを破棄する。Windows 側の比較 PE でも自分のプロセスで作成したスレッドだけを使う。
+- [単一待機](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobjectex)、複数待機、通知と待機、SleepEx で通知を許すと、保留中の APC が WAIT_IO_COMPLETION を返す契機になる。[待機集合](../src/sync.h) はハンドルと権限を先に検査する。通知と待機を同時に要求したときは通知を行い、待機先の自動リセットイベントやセマフォは消費しない。待機中に届く場合は仲介側の同じ通信路とスレッド番号にある登録だけを解除する。仲介側にはアドレスや引数を渡さない。
+- [ゲストの呼び出し](../src/apcframe.h) はレジスターと浮動小数点状態をワーカー内に保存し、x64 では RCX と 32 バイトのホーム領域、ARM64 では X0 と X30 を使う。ハンドラーを通常の命令ループで動かすため、ハンドラー内でも別スレッドの動作を待てる。再び通知を許す待機に入った場合は入れ子で処理する。ゲストコードが設定した最終エラーは同じスレッドに残る。
+- [NtWaitForSingleObject](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntwaitforsingleobject) と同様に、[NT の待機](../src/nativesync.h) で APC を処理した場合は [STATUS_USER_APC](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/waits-and-apcs) を返す。時間ゼロで処理を譲るときは [SwitchToThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-switchtothread) も含め、同じワーカーの別スレッドが実際に選ばれたかを調べる。NT のゼロ遅延で相手がいない場合は [STATUS_NO_YIELD_PERFORMED](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) を返す。ホストや他セッションの実行状況は見せない。
+- 特別なユーザー APC、カーネル APC、他プロセスへの登録、ローダー通知内で待つ動作、優先度を考慮したランダムな割り込みタイミングは対象外。比較は [独立した試験の順序と戻り値](../tests/apcqueue) に限定する。
 
 ## 4 KiB を超える文書
 

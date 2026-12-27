@@ -300,6 +300,8 @@ static void gateway(void) {
         pc = load(sp, 8);
         reg[4] += 8;
     }
+    if (apcs[running].deliver)
+        start_apc();
     if (id == ApiStartServiceCtrlDispatcherW && reg[0]) {
         dispatcher.return_pc = pc;
         pc = DISPATCH_GATE;

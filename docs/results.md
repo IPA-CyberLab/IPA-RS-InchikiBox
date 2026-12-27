@@ -1027,3 +1027,12 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 | [横 5 → 17](../tests/ghc517) | 17 | 636f78 | 636f79 |
 
 [Windows 側](../tests/record-reference.ps1) は `observed.txt` を照合する。[Linux 側](../tests/native-entrypoints) は上記 5 組で差を表示して `expected.txt` も完全一致で照合する。それ以外は同じ `observed.txt` を使う。差のある組は互換性の合格数に含めない。被覆率を最も近い値にすると他の図柄にも差が出る。次に分けて確かめる点は、縦方向の平均値の精度と、拡大方向の重みを丸める位置。
+
+## スレッドごとの通知
+
+2026-12-27。手元の Linux x86-64 で両 ISA の [自作 PE](../tests/apcqueue) を各 1 本ずつ、全 12 組で試験。変更前は QueueUserAPC の名前 RVA 0x2122 で両方が停止した。[1548069 の Windows 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52079233783) の x64 と ARM64 の 96 ワードの記録が全組で一致し、手元でも両 PE が同じ値を返した。Windows は Server 2025 x64 と 11 25H2 ARM64 の en-US。日本語版 26H2 の比較は残る。
+
+- [現在のスレッド](../tests/apcqueue) は 64 ビット引数、最終エラー、非通知の待機中に保留する動作を照合。[再入](../tests/apcnested)、[256 回の連続処理](../tests/apcrepeat) は別途確認した。
+- [単一](../tests/apcwait)、[複数](../tests/apcmany)、[通知と待機](../tests/apcsignal) は戻り値 192 と、待機先をその後に取得できるかまで比較した。[NT 側](../tests/apcnt) ではゼロ遅延の最初の戻り値が 0 と 0x40000024 で相違。実際に実行を譲れたかを記録して解消した。ホストのスケジューラーが別のスレッドを選べる条件での再現性は未確定。
+- [起動前](../tests/apcthread)、[待機中に届く 7 経路](../tests/apcwake)、[処理中に別スレッドを待つ場合](../tests/apclive)、[終了時の破棄](../tests/apcdrop)、[通知からの終了](../tests/apcexit) を検査。相手が動けないときに処理を進めるため、通知は通常のゲスト命令ループで実行する。
+- `tools/host && tools/unit && build/objects && build/localwait && tests/native-entrypoints` で再現。[仲介側](../tests/objects.c) は別プロセスからの待機解除、範囲外の番号、不正なデータ長を拒否。[ワーカー側](../tests/localwait.c) はキュー上限、引数、スタック、SIMD、フラグ、浮動小数点状態と、他スレッドの有無による実行権の移動を確認する。

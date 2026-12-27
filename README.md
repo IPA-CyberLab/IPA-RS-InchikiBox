@@ -314,6 +314,10 @@ tests/process-libs
 
 [Pod の起動、操作と保存先の再利用](docs/deploy.md#同じ-pod-で-2-種類の-pe-を操作する)を参照。`tools/desktop-plan` は 2 本の PE を共通の ConfigMap として用意し、専用のセッション用に Pod 定義を出力する。実クラスタでの検証と利用者認証は未実施。管理者による自作 PE の試験に限る。
 
+### スレッドに通知を届ける
+
+[通常のユーザー APC](docs/design.md#同一プロセス内のユーザー-apc) を同じ PE のスレッド間で使えます。`tools/host && tools/unit && tests/native-entrypoints` で [登録順、イベントとの順序、通知中の待機と終了](docs/results.md#スレッドごとの通知) を確認します。ホストや他プロセスのスレッドは対象外です。
+
 ### NT のファイル・同期と複数ページの文書
 
 `tools/host && tools/unit` の後で `tests/native-entrypoints`、`tests/stream-io`、`tests/large-files` を実行します。Win32 と NT の同じハンドルへの操作、大きな標準入出力、CPU の異なる PE での再読込を検査します。[4 KiB を超える文書の形式と上限](docs/design.md#4-kib-を超える文書)を確認してください。大きなファイルを含む状態は旧版では読み込めません。

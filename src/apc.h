@@ -1,0 +1,50 @@
+// A queue belongs to one local interpreter thread. A guest address is
+// never a Linux function pointer. Do not publish callback targets, stack
+// contents or arguments to the broker or another guest process.
+enum { ApcLimit = 64, ApcDepth = 8 };
+typedef struct {
+    u64 target, parameter;
+} UserApc;
+typedef struct {
+    UserApc pending[ApcLimit];
+    unsigned head, count, deliver, depth;
+} ApcQueue;
+static ApcQueue apcs[ThreadLimit];
+static void resume_wait(GuestThread *thread, u32 status);
+static int has_apc(int alertable) {
+    return alertable && apcs[running].count;
+}
+static u32 alert_apc(void) {
+    if (in_callback)
+        fail("APC during loader notification", pc);
+    apcs[running].deliver = 1;
+    return WaitIoCompletion;
+}
+static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
+    GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
+    if (!t)
+        return error(6);
+    if (t->state == Terminated)
+        return error(31);
+    unsigned slot = t - threads;
+    ApcQueue *q = &apcs[slot];
+    if (q->count == ApcLimit)
+        return error(8);
+    if (!target || (arm && (target & 3)))
+        return error(87);
+    q->pending[(q->head + q->count) % ApcLimit] = (UserApc){target, cookie};
+    q->count++;
+    if (t->state == Blocked && t->alertable) {
+        if (t->waiting_on) {
+            if (t->waiting_on != WAIT_SET_BASE + slot)
+                fail("unexpected alertable wait", t->waiting_on);
+            Message m = {.op = CancelObjectWait, .a = slot};
+            if (rpc(&m))
+                fail("APC wait cancellation", slot);
+        }
+        resume_wait(t, WaitIoCompletion);
+        q->deliver = 1;
+        yield_thread = 1;
+    }
+    return 1;
+}

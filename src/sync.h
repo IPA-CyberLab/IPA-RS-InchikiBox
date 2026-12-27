@@ -4,7 +4,10 @@
 enum {
     CanWait = 0x100000,
     CanChange = 2,
+    WaitIoCompletion = 192,
     WaitTimedOut = 258,
+    RetainSet = 1,
+    InterruptSet = 2,
     WaitFailed = 0xffffffffu,
     ThreadToken = 0x80000000u
 };
@@ -129,7 +132,7 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
 }
 // Validate every handle before changing any object. In particular, an
 // unsuccessful wait-all must not consume even a single auto-reset event.
-static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
+static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interrupted) {
     WaitSet *set = &wait_sets[owner][thread];
     if (!set->n || set->n > WaitLimit) {
         *error = 87;
@@ -168,6 +171,11 @@ static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
         if (!ready)
             all_ready = 0;
     }
+    // A pending APC can interrupt a valid alertable wait even when an
+    // object is ready. Handle errors precede delivery. Do not acquire a
+    // mutex or consume an event/semaphore on this path.
+    if (interrupted)
+        return WaitIoCompletion;
     if (selected == WaitLimit || (set->all && !all_ready))
         return WaitTimedOut;
     unsigned abandoned = 0;
@@ -186,6 +194,9 @@ static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
             o->signaled--;
     }
     return (abandoned ? 128 : 0) + (set->all ? 0 : selected);
+}
+static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
+    return evaluate_set(owner, thread, error, 0);
 }
 // Validate the wait handle before publishing a signal. Never use try_set
 // as a validation probe, since it consumes available synchronization state.
@@ -224,7 +235,20 @@ static void sync_control(unsigned owner, Message *m) {
         m->value = 0;
         return;
     }
-    if (!bytes || bytes % 4 || bytes > WaitLimit * 4) {
+    if (m->op == CancelObjectWait) {
+        // The worker can only cancel its own registrations. There are
+        // no host thread handles or process IDs in this message.
+        WaitSet *set = &wait_sets[owner][slot];
+        if (bytes || m->b || m->c || signal || !set->n) {
+            m->error = 87;
+            return;
+        }
+        set->n = 0;
+        m->value = 0;
+        return;
+    }
+    if (!bytes || bytes % 4 || bytes > WaitLimit * 4 || m->b > 1 ||
+        (m->c & ~(RetainSet | InterruptSet))) {
         m->error = 87;
         return;
     }
@@ -244,7 +268,7 @@ static void sync_control(unsigned owner, Message *m) {
     set->all = !!m->b;
     for (unsigned i = 0; i < set->n; i++)
         set->handles[i] = decode(m->data + 4 * i, 4);
-    m->value = try_set(owner, slot, &m->error);
-    if (m->value != WaitTimedOut || !m->c)
+    m->value = evaluate_set(owner, slot, &m->error, m->c & InterruptSet);
+    if (m->value != WaitTimedOut || !(m->c & RetainSet))
         set->n = 0;
 }

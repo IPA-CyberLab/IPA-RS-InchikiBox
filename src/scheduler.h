@@ -61,7 +61,7 @@ static u64 block_until(u64 event, unsigned join, u32 milliseconds) {
     }
     return block_deadline(event, join, end, 0);
 }
-static u64 try_wait(u32 count, int many, u64 handles, int all, int keep, u64 signal) {
+static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 signal) {
     if (!count || count > WaitLimit) {
         last_error = 87;
         return WaitFailed;
@@ -73,10 +73,10 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int keep, u64 sig
                  .n = count * 4,
                  .a = running,
                  .b = all,
-                 .c = keep};
+                 .c = flags};
     for (unsigned i = 0; i < count; i++) {
         u64 h = many ? load(handles + 8 * i, 8) : handles;
-        GuestThread *thread = thread_object(h);
+        GuestThread *thread = h == ~1ul ? threads + running : thread_object(h);
         if (thread)
             h = ThreadToken + (thread - threads);
         else if (!object_number(h)) {
@@ -95,29 +95,48 @@ static u64 wait_objects(unsigned id, const u64 *a) {
         last_error = 6;
         return WaitFailed;
     }
-    if ((id == ApiWaitForSingleObjectEx && (u32)a[2]) ||
-        (id == ApiWaitForMultipleObjectsEx && (u32)a[4]) || (signal && (u32)a[3])) {
-        last_error = 50;
-        return WaitFailed;
-    }
-    if (nesting && ms)
+    int alertable = (id == ApiWaitForSingleObjectEx && (u32)a[2]) ||
+                    (id == ApiWaitForMultipleObjectsEx && (u32)a[4]) || (signal && (u32)a[3]);
+    if (nesting && ms && !has_apc(alertable))
         fail("blocking wait inside guest callback", id);
+    int flags = has_apc(alertable) ? InterruptSet : ms ? RetainSet : 0;
     u64 result =
-        try_wait(count, many, a[many || signal], many && (u32)a[2], !!ms, signal ? a[0] : 0);
+        try_wait(count, many, a[many || signal], many && (u32)a[2], flags, signal ? a[0] : 0);
+    if (result == WaitIoCompletion)
+        return alert_apc();
     if (signal && result != WaitFailed && thread_count > 1)
         yield_thread = 1;
-    return result == WaitTimedOut && ms ? block_until(WAIT_SET_BASE + running, 0, ms) : result;
+    if (result != WaitTimedOut || !ms)
+        return result;
+    threads[running].alertable = alertable;
+    return block_until(WAIT_SET_BASE + running, 0, ms);
+}
+enum { ReportSwitch = 1, ReportNtYield = 2 };
+// WaitBatch can wake another thread. Only the final scheduler choice
+// determines the result, after the calling convention has unwound.
+static u32 request_yield(unsigned report) {
+    if (!nesting && !in_callback) {
+        threads[running].report_yield = report;
+        yield_thread = 1;
+    }
+    return report == ReportNtYield ? NtNoYield : 0;
 }
 static u64 schedule_api(unsigned id, const u64 *a) {
+    if (id == ApiSwitchToThread)
+        return request_yield(ReportSwitch);
+    if (id == ApiQueueUserAPC)
+        return queue_apc(a[0], a[1], a[2]);
     if (id == ApiCreateThread)
         return create_thread(a);
     if (id == ApiSleep || id == ApiSleepEx) {
-        if (id == ApiSleepEx && (u32)a[1])
-            fail("alertable SleepEx", id);
+        int alertable = id == ApiSleepEx && (u32)a[1];
+        if (has_apc(alertable))
+            return alert_apc();
         if (!(u32)a[0]) {
             yield_thread = 1;
             return 0;
         }
+        threads[running].alertable = alertable;
         return block_until(0, 0, a[0]);
     }
     GuestThread *t = (a[0] == ~1ul && (id == ApiGetThreadId || id == ApiGetExitCodeThread))
@@ -183,8 +202,9 @@ static void resume_wait(GuestThread *t, u32 result) {
     if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
         t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit)
         t->regs[0] = result;
-    t->join = t->waiting_on = t->until = t->native_wait = 0;
+    t->join = t->waiting_on = t->until = t->native_wait = t->alertable = 0;
 }
+#include "apcframe.h"
 #include "localsync.h"
 #include "address.h"
 #include "once.h"
@@ -240,10 +260,18 @@ static void schedule(void) {
     for (unsigned i = 1; i <= thread_count; i++) {
         unsigned next = (running + i) % thread_count;
         if (threads[next].state == Runnable) {
+            GuestThread *previous = &threads[running];
+            if (previous->report_yield) {
+                if (next != running)
+                    previous->regs[0] = previous->report_yield == ReportSwitch;
+                previous->report_yield = 0;
+            }
             if (next != running)
                 exclusive_bytes = 0;
             running = next;
             switch_in(&threads[next]);
+            if (apcs[next].deliver)
+                start_apc();
             return;
         }
     }

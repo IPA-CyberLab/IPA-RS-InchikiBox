@@ -276,6 +276,8 @@ static void instruction(void) {
     fault_pc = pc;
     if (pc == TLS_RETURN && in_callback)
         next_startup_call();
+    else if (pc == APC_RETURN)
+        finish_apc();
     else if (pc == ONCE_RETURN)
         finish_once_callback();
     else if (pc == LANGUAGE_GATE)

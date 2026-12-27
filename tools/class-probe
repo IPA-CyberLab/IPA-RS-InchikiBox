@@ -26,6 +26,7 @@ for suite in "$@"; do
         ghc313|ghc416|ghc517|ghc518|ghcnear|ghcabove|ghcfar|ghcside|ghcring|ghcother|ghcblue|ghcgreen|ghcedge|ghcleft|ghcupper|ghclower) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
         ghb412|ghb411|ghb410|ghb37|ghb59|ghb89|ghb79|ghb46|ghb38|ghb413|ghbend|ghbhalf|ghbsource|ghbbox|ghbsame|ghbmain|ghbanti|ghblow|ghbboard|ghbvalue) defs=gdiscale; dlls=(kernel32 gdi32 msimg32) ;;
         apcqueue|apcwait|apcmany|apcsignal|apcnested|apcthread|apcwake|apcdrop|apcnt|apclive|apcexit|apcrepeat) defs=apcqueue; dlls=(kernel32 ntdll) ;;
+        exwrite|exevent|expair|exchain|exthreads|exresult|exsync|excursor|exerrors|exlarge|exdup|exnotify) defs=exwrite; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

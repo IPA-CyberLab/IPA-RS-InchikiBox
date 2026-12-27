@@ -8,7 +8,7 @@ typedef struct {
     u8 simd[32][16];
     FloatState floating;
     int z, c, n, v, p, af, df, started, open;
-    u32 state, status, join, error_mode, native_wait;
+    u32 state, status, join, error_mode, native_wait, alertable, report_yield;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
 static u32 process_id;
@@ -221,6 +221,9 @@ static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
         save(reg[4], 8, return_to);
     }
 }
+static GuestThread *thread_object(u64 handle);
+#include "apc.h"
+static void start_apc(void);
 static void next_startup_call(void) {
     unsigned *order = callback_map[notification_reason];
     if (callback_index && callbacks[order[callback_index - 1]].dll_main &&
@@ -244,6 +247,8 @@ static void next_startup_call(void) {
         return;
     case 2:
         setup_call(t->start, t->parameter, t->second, THREAD_RETURN);
+        if (apcs[running].count)
+            start_apc();
         return;
     case 3: {
         Message retired = {.op = RetireThread, .a = running, .b = t->status};
@@ -279,6 +284,7 @@ static void end_thread(u32 status) {
         exit_process(status);
         return;
     }
+    apcs[running].count = apcs[running].deliver = apcs[running].depth = 0;
     threads[running].status = status;
     notify_threads(3);
 }

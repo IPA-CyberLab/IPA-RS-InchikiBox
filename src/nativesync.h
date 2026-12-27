@@ -1,10 +1,7 @@
 // NT timeouts are signed counts of 100 ns. Positive values are UTC
 // FILETIMEs, negative ones are relative. Record the monotonic deadline
 // once, not after every scheduling quantum.
-static u64 native_deadline(u64 ptr) {
-    if (!ptr)
-        return ~0ul;
-    u64 ticks = load(ptr, 8);
+static u64 native_deadline(u64 ticks) {
     if (!ticks)
         return 0;
     if (ticks >> 63)
@@ -21,28 +18,38 @@ static u64 native_deadline(u64 ptr) {
 }
 static u32 native_wait(unsigned id, const u64 *a) {
     int many = id == ApiNtWaitForMultipleObjects, delay = id == ApiNtDelayExecution;
-    if ((u8)a[delay ? 0 : many ? 3 : 1])
-        return NtUnsupported;
+    int alertable = !!(u8)a[delay ? 0 : many ? 3 : 1];
     if (many && (u32)a[2] > 1)
         return NtBadParameter;
     u64 ptr = a[delay ? 1 : many ? 4 : 2];
     if (delay && !ptr)
         return NtFault;
-    u64 end = native_deadline(ptr);
+    u64 ticks = ptr ? load(ptr, 8) : 0;
+    u64 end = ptr ? native_deadline(ticks) : ~0ul;
     if (end && nesting)
         fail("blocking NT wait inside guest callback", id);
     if (delay) {
+        if (has_apc(alertable))
+            return alert_apc();
         if (!end) {
+            if (!ticks)
+                return request_yield(ReportNtYield);
             yield_thread = 1;
             return 0;
         }
+        threads[running].alertable = alertable;
         return block_deadline(0, 0, end, 1);
     }
-    u64 result = try_wait(many ? (u32)a[0] : 1, many, a[many], many && !(u32)a[2], !!end, 0);
+    int flags = has_apc(alertable) ? InterruptSet : end ? RetainSet : 0;
+    u64 result = try_wait(many ? (u32)a[0] : 1, many, a[many], many && !(u32)a[2], flags, 0);
+    if (result == WaitIoCompletion)
+        return alert_apc();
     if (result == WaitFailed)
         return native_error(last_error);
-    if (result == WaitTimedOut && end)
+    if (result == WaitTimedOut && end) {
+        threads[running].alertable = alertable;
         return block_deadline(WAIT_SET_BASE + running, 0, end, 1);
+    }
     return result;
 }
 static u32 native_sync(unsigned id, const u64 *a) {

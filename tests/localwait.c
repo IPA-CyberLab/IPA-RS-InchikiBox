@@ -20,10 +20,105 @@ static _Noreturn void fail(const char *s, u64 n) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            fail("local wait line", __LINE__);                                                     \
     } while (0)
 #define SYNC(f, ...) local_sync_api(Api##f, (u64[]){__VA_ARGS__, 0, 0, 0})
 static u8 stacks[3 * STRIDE];
+// The program counter and all scalar, SIMD and FP state survive APC
+// dispatch, even when a handler enters a second alertable wait.
+static void apc_stack(void) {
+    static u8 code[Page];
+    exe.bytes = code;
+    exe.va = 0x10000;
+    exe.modes[0] = R | X;
+    ApcQueue *q = &apcs[0];
+    u64 cookie = 0x55667788654321ul;
+    for (unsigned a = 0; a < 2; a++) {
+        arm = a;
+        u64 top = STACK + StackSize;
+        reg[arm ? 31 : 4] = top;
+        pc = exe.va + 100;
+        fpu = (FloatState){0x1f80, 0x800000, 0x8000000};
+        reg[0] = WaitIoCompletion;
+        reg[10] = 42;
+        vectors[2][6] = 99;
+        auxiliary = parity = negative = zero = carry = overflow = 1;
+        CHECK(!queue_apc(0, ~1ul, 0) && last_error == 87);
+        CHECK(!queue_apc(exe.va, 0, 0) && last_error == 6);
+        CHECK(!queue_apc(exe.va, ThreadHandle + 4, 0) && last_error == 6);
+        if (arm)
+            CHECK(!queue_apc(exe.va + 1, ~1ul, 0) && last_error == 87);
+        CHECK(queue_apc(exe.va, ~1ul, cookie));
+        CHECK(!has_apc(0) && has_apc(1) && !q->deliver);
+        CHECK(alert_apc() == WaitIoCompletion && q->deliver);
+        start_apc();
+        CHECK(q->depth == 1 && !q->count && !q->deliver && pc == exe.va);
+        CHECK((arm ? reg[0] : reg[1]) == cookie);
+        CHECK(arm ? (reg[30] == APC_RETURN && !(reg[31] & 15))
+                  : (load(reg[4], 8) == APC_RETURN && (reg[4] & 15) == 8));
+        u64 first_sp = reg[arm ? 31 : 4];
+        pc = exe.va + 104;
+        reg[10] = 51;
+        vectors[2][6] = 38;
+        fpu = (FloatState){0};
+        negative = zero = carry = overflow = auxiliary = parity = 0;
+        CHECK(queue_apc(exe.va + 4, ~1ul, cookie - 1));
+        reg[0] = alert_apc();
+        start_apc();
+        CHECK(q->depth == 2 && pc == exe.va + 4 && reg[arm ? 31 : 4] < first_sp);
+        reg[10] = 83;
+        vectors[2][6] = 77;
+        if (!arm)
+            reg[4] += 8;
+        finish_apc();
+        CHECK(q->depth == 1 && reg[10] == 51 && vectors[2][6] == 38);
+        CHECK(pc == exe.va + 104 && reg[arm ? 31 : 4] == first_sp);
+        if (!arm)
+            reg[4] += 8;
+        finish_apc();
+        CHECK(!q->depth && !q->deliver && pc == exe.va + 100 && reg[arm ? 31 : 4] == top);
+        CHECK(reg[0] == WaitIoCompletion && reg[10] == 42 && vectors[2][6] == 99);
+        CHECK(fpu.mxcsr == 0x1f80 && fpu.fpcr == 0x800000 && fpu.fpsr == 0x8000000);
+        CHECK(negative && zero && carry && overflow && auxiliary && parity);
+        for (unsigned i = 0; i < ApcLimit; i++)
+            CHECK(queue_apc(exe.va, ~1ul, i));
+        CHECK(!queue_apc(exe.va, ~1ul, 77) && last_error == 8);
+        reg[0] = alert_apc();
+        start_apc();
+        for (unsigned i = 0; i < ApcLimit; i++) {
+            CHECK(q->depth == 1 && q->count == ApcLimit - i - 1);
+            CHECK(reg[arm ? 0 : 1] == i && !q->deliver);
+            if (!arm)
+                reg[4] += 8;
+            finish_apc();
+        }
+        CHECK(!q->deliver && !q->depth && !q->count);
+    }
+    arm = 0;
+}
+// Exercise an actual scheduling decision in both directions. Do not
+// rely on the host scheduler to report whether another thread ran.
+static void yield_results(void) {
+    thread_count = 2;
+    threads[0].started = threads[1].started = 1;
+    threads[1].state = Suspended;
+    reg[0] = request_yield(ReportNtYield);
+    schedule();
+    CHECK(running == 0 && reg[0] == NtNoYield);
+    threads[1].state = Runnable;
+    reg[0] = request_yield(ReportNtYield);
+    schedule();
+    CHECK(running == 1 && threads[0].regs[0] == 0);
+    reg[0] = schedule_api(ApiSwitchToThread, 0);
+    schedule();
+    CHECK(running == 0 && threads[1].regs[0] == 1);
+    threads[1].state = Terminated;
+    reg[0] = schedule_api(ApiSwitchToThread, 0);
+    schedule();
+    CHECK(running == 0 && !reg[0]);
+    threads[1] = (GuestThread){0};
+    thread_count = 4;
+}
 static void wait_words(void) {
     u64 a = STACK + 3200, b = a + 8, args[] = {a, b, 8, 0xffffffffu};
     save(a, 8, 0xff00000000000001ul);
@@ -75,6 +170,8 @@ void boot(void) {
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;
+    apc_stack();
+    yield_results();
     u64 cs = STACK + 128, cv = STACK + 168, rw = STACK + 176;
     CHECK(!SYNC(InitializeCriticalSectionEx, cs, 4, 2) && last_error == 87);
     CHECK(SYNC(InitializeCriticalSectionEx, cs, 16, 0));

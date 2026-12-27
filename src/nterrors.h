@@ -3,6 +3,7 @@
 // Status values returned by the supported native paths. A failed broker
 // request has a Win32 error, even for a user-mode ntdll caller.
 enum {
+    NtNoYield = 0x40000024u,
     NtBadHandle = 0xc0000008u,
     NtBadParameter = 0xc000000du,
     NtFault = 0xc0000005u,
