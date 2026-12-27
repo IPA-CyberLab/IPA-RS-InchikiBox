@@ -2,6 +2,7 @@
 # Sweep every prefix of one post-build input through both optimized loops.
 # A single hex argument replays the seed from the log on another host.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)

@@ -1,6 +1,7 @@
 #!/bin/bash
 # All phases are separate guest invocations against the same private volume.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/dirunit
 (cd tests/tray; sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)

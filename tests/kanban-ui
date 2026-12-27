@@ -2,6 +2,7 @@
 # Check each complete desktop as the web client sees it. Repeat with the
 # same roles on different worker slots to catch implicit slot assumptions.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 installed=0
 if [[ ${1:-} == installed ]]; then

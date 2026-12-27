@@ -62,10 +62,6 @@ observe() {
                 ;;
         esac
         case $suite in
-            mbsub)
-                expected=expected
-                echo "Known difference $guest $suite: unopened menu hit codes"
-                ;;
             hdclose|hdtransfer|hdinvalid)
                 expected=expected
                 echo "Known difference $guest $suite: handle number reuse or undocumented duplication option"
@@ -307,7 +303,7 @@ for name in mbbase mbitem1 mbitem2 mbitem3 mbmode1 mbmode2 mbmode3 mbmode4 mbmod
 done
 # Exercise the new PE pairs while collecting the native reference records.
 # No Windows equivalence is inferred from these two interpreter runs.
-for name in mgbase mghits10 mghits01 mghits30 mghits40 mghits32 mghits42 mghits02 mgrect00 mgrect10 mgrect01 mgrect30 mgrect40 mgrect32 mgrect42 mgrect02 mgpopup0 mgpopup1 tkbase tkesc tkstop tkinit tkenter tkpick tksend tknest tkdeep tkgray tkquiet tksilent tkcancel tkkey tkalign tkmid; do
+for name in dgbase dgbaseback dgcancel dgcancelback dgedit dgeditback dgtoggle dgtoggleback dgradio dgradioback dgsecond dgsecondback dgcustom dgcustomback dgroot dgrootback dgokgo dgokesc dgcancelgo dgcancelesc dgtogglego dgtoggleesc dgradiogo dgradioesc dgeditgo dgeditesc dgrootgo dgrootesc dgradioleft dgeditleft dgradioup dgeditup dgradioright dgeditright dgradiodown dgeditdown dgprev dgnext dgnodflt dgnonego dgtell dglockok dglockcancel dgskip dgmisplaced dgmisdirect dgthread dgansi dgspace dgtext dgdrop dgextra dgarrow dgtabchar dgcr dgquit dgsmall dgkana dgkeyup dgsys dglabel dgmark dgapply dgrad dgunknown dgapp dgwantstab dgwantsgo dgwantsesc dgwantsdown dgwantsmessage dgwantsdestroy dgfall dgalt dgmatch dgself dgother gebase gebottom geleft geright geempty genull gezero geframe dibase dibaseex dibasemem dibasenone dibasezero disize disizeex disizemem disizenone disizezero didefault dinext diselect diback diok dicancel ditab difocus diother diinit diinitex diinitmem diinitnone diinitzero dipost dipostex dipostmem dipostnone dipostzero dienter diesc diplain diplainex diplainmem diplainnone diplainzero; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         raw="build/$name-$guest.bin"
@@ -317,6 +313,12 @@ for name in mgbase mghits10 mghits01 mghits30 mghits40 mghits32 mghits42 mghits0
         (( used > 0 && used <= 95 ))
     done
     cmp "build/$name-x86_64.bin" "build/$name-aarch64.bin"
+done
+for name in mgbase mghits10 mghits01 mghits30 mghits40 mghits32 mghits42 mghits02 mgrect00 mgrect10 mgrect01 mgrect30 mgrect40 mgrect32 mgrect42 mgrect02 mgpopup0 mgpopup1; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
+done
+for name in tkbase tkesc tkstop tkinit tkenter tkpick tksend tknest tkdeep tkgray tkquiet tksilent tkcancel tkkey tkalign tkmid; do
+    observe "$name" 96 --monitor 1024x768 --work-area 1024x720
 done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96

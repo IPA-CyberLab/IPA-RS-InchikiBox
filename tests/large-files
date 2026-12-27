@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/dirunit
 (cd tests/bigfile && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)

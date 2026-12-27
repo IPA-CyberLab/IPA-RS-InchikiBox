@@ -5,6 +5,7 @@ source tools/workspace-env
 tools/toolchain
 missing=0
 menu_bundle=()
+dialog_bundle=()
 for suite in "$@"; do
     extra=()
     defs=classes
@@ -90,6 +91,9 @@ for suite in "$@"; do
         mgbase|mghits10|mghits01|mghits30|mghits40|mghits32|mghits42|mghits02|mgrect00|mgrect10|mgrect01|mgrect30|mgrect40|mgrect32|mgrect42|mgrect02|mgpopup0|mgpopup1) defs=mgbase; dlls=(kernel32 user32) ;;
         tkbase|tkesc|tkstop|tkinit|tkenter|tkpick|tksend|tknest|tkdeep|tkgray|tkquiet|tksilent|tkcancel|tkkey|tkalign|tkmid) defs=tkbase; dlls=(kernel32 user32) ;;
         cardpopup) defs=cardpopup; dlls=(kernel32 user32 gdi32) ;;
+        dgbase|dgbaseback|dgcancel|dgcancelback|dgedit|dgeditback|dgtoggle|dgtoggleback|dgradio|dgradioback|dgsecond|dgsecondback|dgcustom|dgcustomback|dgroot|dgrootback|dgokgo|dgokesc|dgcancelgo|dgcancelesc|dgtogglego|dgtoggleesc|dgradiogo|dgradioesc|dgeditgo|dgeditesc|dgrootgo|dgrootesc|dgradioleft|dgeditleft|dgradioup|dgeditup|dgradioright|dgeditright|dgradiodown|dgeditdown|dgprev|dgnext|dgnodflt|dgnonego|dgtell|dglockok|dglockcancel|dgskip|dgmisplaced|dgmisdirect|dgthread|dgansi|dgspace|dgtext|dgdrop|dgextra|dgarrow|dgtabchar|dgcr|dgquit|dgsmall|dgkana|dgkeyup|dgsys|dglabel|dgmark|dgapply|dgrad|dgunknown|dgapp|dgwantstab|dgwantsgo|dgwantsesc|dgwantsdown|dgwantsmessage|dgwantsdestroy|dgfall|dgalt|dgmatch|dgself|dgother) defs=dgbase; dlls=(kernel32 user32) ;;
+        gebase|gebottom|geleft|geright|geempty|genull|gezero|geframe) defs=mgbase; dlls=(kernel32 user32) ;;
+        dibase|dibaseex|dibasemem|dibasenone|dibasezero|disize|disizeex|disizemem|disizenone|disizezero|didefault|dinext|diselect|diback|diok|dicancel|ditab|difocus|diother|diinit|diinitex|diinitmem|diinitnone|diinitzero|dipost|dipostex|dipostmem|dipostnone|dipostzero|dienter|diesc|diplain|diplainex|diplainmem|diplainnone|diplainzero) defs=dibase; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite
@@ -102,6 +106,13 @@ for suite in "$@"; do
             llvm-rc /no-preprocess /X /C 65001 /FO "${menu_bundle[0]}" tests/mrbase/app.rc
         fi
         assets=("${menu_bundle[@]}")
+    elif [[ $defs == dibase ]]; then
+        if (( ! ${#dialog_bundle[@]} )); then
+            dialog_bundle=("$dest/app.res")
+            [[ ! -e ${dialog_bundle[0]} ]]
+            llvm-rc /no-preprocess /X /C 65001 /FO "${dialog_bundle[0]}" tests/dibase/app.rc
+        fi
+        assets=("${dialog_bundle[@]}")
     elif [[ $defs == cardkeys || $defs == cardpopup ]]; then
         assets=("$dest/app.res")
         [[ ! -e ${assets[0]} ]]

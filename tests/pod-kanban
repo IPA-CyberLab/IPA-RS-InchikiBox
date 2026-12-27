@@ -2,6 +2,7 @@
 # Validate the exact emitted argv and exercise new/resumed pods as local
 # processes using the two decoded PEs. Neither kubectl nor a VM is involved.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/seat build/dirunit
 dir=$(mktemp -d)

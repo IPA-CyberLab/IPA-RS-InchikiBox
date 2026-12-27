@@ -27,6 +27,6 @@ static u64 load_menu_resource(u64 instance, u64 name, int wide) {
     UiResource r;
     if (!ui_resource(instance, name, wide, MenuResource, &r))
         return 0;
-    return parse_menu((MenuStream){.data = r.data, .length = r.size});
+    return parse_menu((UiStream){.data = r.data, .length = r.size});
 }
 #include "accelerators.h"

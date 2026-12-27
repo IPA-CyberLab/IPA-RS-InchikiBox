@@ -86,7 +86,10 @@ $mrProbes = @('mrbase','mrload1','mrload2','mrload3','mrload4','mrload5','mrload
 $mbProbes = @('mbbase','mbitem1','mbitem2','mbitem3','mbmode1','mbmode2','mbmode3','mbmode4','mbmode5','mbsub','mbinfo0','mbinfo1','mbinfo2','mbinfo3','mbinfo4','mbinfosys','mbinfoobj','mbinfosize','mbmove11','mbmove10','mbmove81','mbmove80')
 $mgProbes = @('mgbase','mghits10','mghits01','mghits30','mghits40','mghits32','mghits42','mghits02','mgrect00','mgrect10','mgrect01','mgrect30','mgrect40','mgrect32','mgrect42','mgrect02','mgpopup0','mgpopup1')
 $tkProbes = @('tkbase','tkesc','tkstop','tkinit','tkenter','tkpick','tksend','tknest','tkdeep','tkgray','tkquiet','tksilent','tkcancel','tkkey','tkalign','tkmid')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes
+$dgProbes = @('dgbase','dgbaseback','dgcancel','dgcancelback','dgedit','dgeditback','dgtoggle','dgtoggleback','dgradio','dgradioback','dgsecond','dgsecondback','dgcustom','dgcustomback','dgroot','dgrootback','dgokgo','dgokesc','dgcancelgo','dgcancelesc','dgtogglego','dgtoggleesc','dgradiogo','dgradioesc','dgeditgo','dgeditesc','dgrootgo','dgrootesc','dgradioleft','dgeditleft','dgradioup','dgeditup','dgradioright','dgeditright','dgradiodown','dgeditdown','dgprev','dgnext','dgnodflt','dgnonego','dgtell','dglockok','dglockcancel','dgskip','dgmisplaced','dgmisdirect','dgthread','dgansi','dgspace','dgtext','dgdrop','dgextra','dgarrow','dgtabchar','dgcr','dgquit','dgsmall','dgkana','dgkeyup','dgsys','dglabel','dgmark','dgapply','dgrad','dgunknown','dgapp','dgwantstab','dgwantsgo','dgwantsesc','dgwantsdown','dgwantsmessage','dgwantsdestroy','dgfall','dgalt','dgmatch','dgself','dgother')
+$geProbes = @('gebase','gebottom','geleft','geright','geempty','genull','gezero','geframe')
+$diProbes = @('dibase','dibaseex','dibasemem','dibasenone','dibasezero','disize','disizeex','disizemem','disizenone','disizezero','didefault','dinext','diselect','diback','diok','dicancel','ditab','difocus','diother','diinit','diinitex','diinitmem','diinitnone','diinitzero','dipost','dipostex','dipostmem','dipostnone','dipostzero','dienter','diesc','diplain','diplainex','diplainmem','diplainnone','diplainzero')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -175,8 +178,9 @@ function Invoke-RecordProbe {
                     $words[42] = '1'
                     $report = $words -join ' '
                 }
-                if ($Opt -in $mgProbes) { continue }
-                if ($Opt -in $tkProbes) { continue }
+                if ($Opt -in $dgProbes) { continue }
+                if ($Opt -in $geProbes) { continue }
+                if ($Opt -in $diProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

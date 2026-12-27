@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/pixelmix && sha256sum -c --quiet SHA256SUMS)

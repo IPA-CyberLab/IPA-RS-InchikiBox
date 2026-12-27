@@ -1,6 +1,7 @@
 #!/bin/bash
 # Verify every byte of all four installed files, including DLL padding.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/dirunit build/seat
 for d in tests/tray tests/traysetup; do (cd "$d" && sha256sum -c SHA256SUMS); done

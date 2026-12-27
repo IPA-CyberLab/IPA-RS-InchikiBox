@@ -1,6 +1,7 @@
 #!/bin/bash
 # Store only self-made fixtures and measure bytes at the administrator's pipe.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/seat
 (cd tests/gui && sha256sum -c --quiet SHA256SUMS)
 tmp=$(mktemp -d)

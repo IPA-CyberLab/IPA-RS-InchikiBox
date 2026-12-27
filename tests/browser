@@ -2,6 +2,7 @@
 # Local AF_UNIX transport only. No TCP listener, tunnel, credentials or
 # browser installation required for the protocol regression.
 set -euo pipefail
+source tools/workspace-env
 dir=$(mktemp -d)
 cleanup() {
     local pid

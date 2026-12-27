@@ -1,6 +1,7 @@
 #!/bin/bash
 # The tested parent copies raw bytes, the selected child interprets them.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 suite=${1:-redirect}
 [[ $suite == redirect || $suite == filechild ]]

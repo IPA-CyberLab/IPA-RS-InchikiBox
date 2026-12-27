@@ -2,6 +2,7 @@
 # Store a document, try a conflicting create, replace it with identical bytes,
 # archive, recover and reopen. Repeat with the other unmodified guest.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/dirunit
 (cd tests/shelf && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)

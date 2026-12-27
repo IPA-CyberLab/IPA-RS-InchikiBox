@@ -2,6 +2,7 @@
 # Read the uncompressed broker stream directly. The driver verifies every
 # named scene and includes all otherwise hidden intermediate frames.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 runner=$1
 left=$2

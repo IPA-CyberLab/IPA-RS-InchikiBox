@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki
 for suite in pipes pipeinfo duplex asrequest asreply; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)

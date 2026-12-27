@@ -2,6 +2,7 @@
 # Direct WM_CHAR input. An unavailable glyph must keep the original UTF-16
 # in a file, even after the session is restarted on the other guest ISA.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 (cd tests/buttons && sha256sum -c --quiet SHA256SUMS)
 (cd fonts && sha256sum -c --quiet SHA256SUMS)

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tmp=$(mktemp -d)
 first=$tmp/a
 second=$tmp/b

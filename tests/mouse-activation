@@ -2,6 +2,7 @@
 # Authenticate the guest fixtures, then synchronize only on the guest's
 # pixel markers and the real exit status of the two workers.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/mousefocus && sha256sum -c SHA256SUMS)

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 (cd tests/storage && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

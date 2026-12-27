@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 (cd fonts && sha256sum -c SHA256SUMS)
 (cd tests/text && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)

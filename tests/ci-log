@@ -1,6 +1,7 @@
 #!/bin/bash
 # Exercise the CLI adapter entirely offline, including incomplete runs.
 set -euo pipefail
+source tools/workspace-env
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat >"$tmp/gh" <<'SCRIPT'

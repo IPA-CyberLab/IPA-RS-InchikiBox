@@ -2,6 +2,7 @@
 # All four processes occupy the same coordinates during part of the
 # exercise. Verify their displayed state and the independent files.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 [[ $# == 0 ]]
 program=tests/sticky

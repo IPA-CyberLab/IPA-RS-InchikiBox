@@ -2,6 +2,7 @@
 # One volume, two independent invocations. The first process stores its ID
 # in the guest file. The second checks both formats then deletes the file.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki
 (cd tests/infoheld && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)

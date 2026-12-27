@@ -14,6 +14,9 @@ static u64 finish_popup_tracking(void) {
             finish_menu(0, 0);
             return 1;
         }
+        // The request is idempotent on the owning UI thread. There is
+        // no pending cancellation to apply to the next tracking loop.
+        return !popup_loop.active;
     }
     return 0;
 }
@@ -39,6 +42,16 @@ static int popup_posted(u64 hwnd) {
         dequeue_item(q, i);
         q->last_time = item.time;
         q->last_point = item.point;
+        // A posted virtual letter is translated to a character at
+        // the tail, after other keys already waiting in the queue.
+        if ((m == WmKeyDown || m == WmSysKeyDown) &&
+            ((item.wp >= 'A' && item.wp <= 'Z') || (item.wp >= '0' && item.wp <= '9'))) {
+            if (!post_translation(hwnd, m, item.wp, item.lp)) {
+                popup_loop.failed = 1816;
+                popup_loop.cancel = 1;
+            }
+            return 1;
+        }
         u32 pt = item.lp;
         if (m >= 0x200 && m <= 0x205)
             pt = pair16(window.box.x + (short)pt, window.box.y + (short)(pt >> 16));
@@ -88,6 +101,9 @@ static u64 track_popup(unsigned id, const u64 *a) {
     u32 cycle = new_menu_cycle();
     memset(&popup_loop, 0, sizeof popup_loop);
     popup_loop.active = 1;
+    // EndMenu from an initialization callback requests cancellation
+    // when initialization has completed. Destruction still aborts it.
+    popup_loop.initializing = 1;
     bar_session.hwnd = hwnd;
     bar_session.handle = token;
     bar_session.index = ContextPanel;
@@ -105,6 +121,7 @@ static u64 track_popup(unsigned id, const u64 *a) {
         if (!(flags & TrackNoNotify))
             call_window(WmInitMenuPopup, token, 0);
     }
+    popup_loop.initializing = 0;
     if (retain_bar(cycle) && !draw_choices()) {
         popup_loop.failed = 1;
         end_bar(0);
@@ -128,6 +145,7 @@ static u64 track_popup(unsigned id, const u64 *a) {
     }
     popup_loop.active = 0;
     if (popup_loop.failed)
-        return error(50);
+        return error(popup_loop.failed == 1 ? 50 : popup_loop.failed);
+    last_error = 0;
     return flags & TrackReturn ? popup_loop.result : 1;
 }

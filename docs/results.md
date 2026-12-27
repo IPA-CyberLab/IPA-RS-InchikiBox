@@ -1296,7 +1296,7 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 クラス ATOM の 4 組と標準テンプレートの子 HMENU の 6 組は、実行ごとに値が変わるため、生の値をログに残し、該当する 1 欄の範囲を検査して正規化した。別の試験 `mgpopup0` と `mgpopup1` では同じプロセス内で子の実ハンドルと項目 ID の等価性を直接調べる。
 
-`mbsub` の未表示の子メニューでは、ゼロ面積の矩形と呼出しの成否が一致した。MenuItemFromPoint で Windows は位置により −3、−4 を返し、実装は −1 を返す。[Windows の記録](../tests/mbsub/observed.txt) と [現状の記録](../tests/mbsub/expected.txt) を分けて残す。位置だけを変えた [追加の試験](../tests/mgbase/api.h) で境界を絞る。
+`mbsub` の未表示の子メニューで初回は MenuItemFromPoint が −1 を返し、Windows の −3、−4 と食い違った。[追加の試験](../tests/mgbase/api.h) で所有窓の座標とクライアント領域の原点を切り分けた。修正後は両 PE が [Windows の記録](../tests/mbsub/observed.txt) に一致し、差を許容する分岐を削除した。
 
 ### ショートカットとポップアップを使う手紙
 
@@ -1311,4 +1311,22 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 | 同時利用 | x64 と ARM64 の 2 プロセスを 1 セッションに置き、F5 と F6 で連携 |
 | 顧客間の隔離 | この画面試験では未検証。窓の所有権、捕捉、破損したデータ、8 段の上限は [仲介側の単体試験](../tests/groupdesk.c) で別に検査 |
 
-`tests/pod-apps` は予定表、交換カード 3 版、付箋の 5 種で ConfigMap のハッシュ、新規起動と保存後の再開を手元で確認した。[ポップアップの自作 PE 16 組](../tests/tkbase/api.h) と [座標の 18 組](../tests/mgbase/api.h) は両ゲスト ISA 間で出力を照合する。Windows との一致率は参照記録を検査後に集計する。
+`tests/pod-apps` は予定表、交換カード 3 版、付箋の 5 種で ConfigMap のハッシュ、新規起動と保存後の再開を手元で確認した。[ポップアップの自作 PE 16 組](../tests/tkbase/api.h) と [座標の 18 組](../tests/mgbase/api.h) は [f904961 の実行ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52140207152) から 96 語の記録を取り出した。Windows 11 ARM64 25H2 26200.10251 と Windows Server 2025 x64 26100.34034（ともに en-US）で 34 組すべてが同じだった。修正後の手元の実行でも双方の PE がこの記録に一致した。次回から Windows 側と Linux 側で同じ値を検査する。
+
+### 同じ注文票で窓とメッセージ処理を比較
+
+2026-12-27、手元の Linux x86-64 で最適化した自作インタープリターを使用。`tools/host && tools/unit` の後、次の 4 つを同じシェルから個別に実行できる。各試験で x64 先行、ARM64 先行の両方を実行し、[共通の 37 枚の SHA-256](../tests/form/frames.sha256) と再起動前後の保存内容を検査した。
+
+| コマンド | 窓と入力を処理する経路 | x64 先行 | ARM64 先行 |
+|---|---|---|---|
+| `tests/folio-ui form` | アプリが窓を作り、キーを判定 | 37/37 | 37/37 |
+| `tests/folio-ui formnav` | アプリが窓を作り、IsDialogMessageW がキーを判定 | 37/37 | 37/37 |
+| `tests/folio-ui formdlg` | PE 内の DIALOGEX から生成し、アプリがメッセージを取得 | 37/37 | 37/37 |
+| `tests/folio-ui formmodal` | PE 内の同じ定義から生成し、DialogBoxParamW がメッセージを取得 | 37/37 | 37/37 |
+
+- 起動時は両方の窓と編集欄を確認。モーダル版には GetMessageW、DispatchMessageW、IsDialogMessageW のインポートがない。入力待ちと二つの窓の連携はランタイムが実行する。
+- 操作は「日本」の変換、数量の変更、Tab と矢印による選択、Ctrl+S、クリップボード、取り消しを含む。選択中に接続を切り、再接続後も同じ選択が残ることを確認した。
+- 保存と再読込はボリュームの内容を窓とは別に検査。再起動後は東京店と大阪店の下書きをそれぞれ復元し、両店舗から再送した。WM_COPYDATA の処理結果はダイアログの結果欄を通じて送信元へ戻る。
+- 同時利用は同じセッションの 2 プロセス。物理 ARM64 ノード、対象の日本語版 Windows 11 での操作は未検証。画面の比較対象は従来の自作アプリの描画記録。
+- セッション間の分離は [専用試験](../tests/two-seats.sh) で別に検査した。4 版とも 2 セッションに各 2 プロセスを置き、異なる品名のコピーと貼り付け、注文の送受信、4 ファイルの内容、起動順を入れ替えた再開、相手の接続情報に対する拒否を確認した。顧客が任意のバイナリを投入できる条件での隔離と物理クラスタでの検証は残る。
+- [キー処理の 77 組](../tests/dgbase/api.h)、[ダイアログの 36 組](../tests/dibase/api.h)、[メニュー端の 8 組](../tests/gebase/api.h) は手元で 96 語の記録を両 PE 間で照合した。WM_GETDLGCODE を受け取った一般の窓で止まっていたため、通常の窓の既定処理とコントロール固有の処理を分けた。

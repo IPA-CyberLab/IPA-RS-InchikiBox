@@ -213,6 +213,7 @@ build/seat --workspace web "$dir" 8841
 [起動](#起動) の手順 1 で次のコマンドを使います。手順 2 と 3 は同じです。Ubuntu で 1 セッションを起動し、1 人で [東京店と大阪店](../tests/form/client.c) を操作します。
 
 ```bash
+source tools/workspace-env
 tools/host
 dir=$(mktemp -d)
 printf '%s\n' "$dir"
@@ -230,7 +231,19 @@ build/seat --workspace web "$dir" 8841
 
 品名は BMP の文字で最大 18 符号単位、個数は 1～99。実データを扱う注文システムではありません。自動試験は `tools/host && tools/unit && tests/folio-ui form` で実行し、再起動後に両方向へ送った画面を `build/folio-check/form-again.ppm` に保存します。
 
+[キーボード操作を USER32 に任せる版](../tests/formnav) も試せます。上の `tests/form` を `tests/formnav` に替えます。Tab、矢印、Enter、Esc を処理する `IsDialogMessageW` がメッセージを消費したら、アプリ側で二度目の配送をしません。自動試験は `tools/host && tools/unit && tests/folio-ui formnav` で、元の版と同じ画像と保存データを検査します。
+
+[PE のダイアログ定義を使う版](../tests/formdlg/app.rc) は窓の中に編集欄 2 個、ボタン 9 個、表示欄 4 個を作ります。上の 2 ファイルのパスをまとめて次のいずれかに替えて起動します。3 版は同じ保存形式で、対向の店の窓を検索して注文を渡します。左右に同じ版を指定してください。
+
+| パス | メッセージ処理 | 動作確認 |
+|---|---|---|
+| `tests/formnav/{x86_64,aarch64}.exe` | アプリが窓を作り、キー処理を USER32 に依頼 | `tests/folio-ui formnav` |
+| `tests/formdlg/{x86_64,aarch64}.exe` | CreateDialogParamW で窓を作り、アプリが入力を取得 | `tests/folio-ui formdlg` |
+| `tests/formmodal/{x86_64,aarch64}.exe` | DialogBoxParamW が入力を取得。Esc で両店舗が EndDialog を呼ぶ | `tests/folio-ui formmodal` |
+
 `tools/host && tools/unit && tests/form-tenants` で 2 つの注文票のセッションを同時に試せます。双方で同じアプリを操作し、コピーした品名、伝票の送受信、再起動後の内容が独立していることと、相手の資格情報で操作できないことを検査します。[試験範囲と結果](results.md#注文票を別セッションで同時使用)
+
+同じ試験を別の版で走らせる場合は `tests/form-tenants tests/formnav`、`tests/form-tenants tests/formdlg`、`tests/form-tenants tests/formmodal` のいずれかを使います。許可した各版のハッシュ一覧をリポジトリから読み、別ディレクトリに置いた PE を渡す場合は従来版の一覧を維持します。
 
 ### 仕分け箱で文書を移動する
 

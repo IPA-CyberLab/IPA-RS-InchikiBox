@@ -1,6 +1,7 @@
 #!/bin/bash
 # Validate the plan and run its programs locally. Does not create a Pod.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki build/seat build/dirunit
 dir=$(mktemp -d)

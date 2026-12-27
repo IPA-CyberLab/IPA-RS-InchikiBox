@@ -2,7 +2,8 @@
 // A registered procedure changes the initial procedure of future windows.
 // Individual windows keep their own procedure and their own extra bytes.
 enum { ClassLimit = 32, ClassExtraLimit = 256, WindowExtraLimit = 256 };
-enum { AppClass, ButtonClass, StaticClass, EditClass, ListClass, ComboClass };
+enum { AppClass, ButtonClass, StaticClass, EditClass, ListClass, ComboClass, DialogClass };
+enum { DialogAtom = 0x8002, DialogWindowBytes = 30 };
 typedef struct {
     u64 instance, proc, menu;
     u32 style, atom, windows, kind;
@@ -18,7 +19,7 @@ static unsigned next_class_atom = 0xc001;
 // These identities are guest-only. The saved procedure token can be passed
 // to CallWindowProcW on a control of the same class. It is not executable.
 #define CONTROL_PROC(kind) (LANGUAGE_GATE + GateStride * (kind))
-#define SYSTEM_CURSOR (CONTROL_PROC(ComboClass + 1))
+#define SYSTEM_CURSOR (CONTROL_PROC(DialogClass + 1))
 static WindowClass system_classes[] = {{.kind = ButtonClass,
                                         .instance = SYSTEM_START + User32 * SystemSpan,
                                         .style = 0x8b,
@@ -53,7 +54,14 @@ static WindowClass system_classes[] = {{.kind = ButtonClass,
                                         .window_bytes = 8,
                                         .name = {'C', 'o', 'm', 'b', 'o', 'B', 'o', 'x'},
                                         .atom = 0xb005,
-                                        .proc = CONTROL_PROC(ComboClass)}};
+                                        .proc = CONTROL_PROC(ComboClass)},
+                                       {.kind = DialogClass,
+                                        .instance = SYSTEM_START + User32 * SystemSpan,
+                                        .style = 0x808,
+                                        .window_bytes = DialogWindowBytes,
+                                        .name = {'#', '3', '2', '7', '7', '0'},
+                                        .atom = DialogAtom,
+                                        .proc = CONTROL_PROC(DialogClass)}};
 enum { SystemClassCount = sizeof system_classes / sizeof system_classes[0] };
 static int control_procedure(u64 proc) {
     for (unsigned i = 0; i < SystemClassCount; i++)

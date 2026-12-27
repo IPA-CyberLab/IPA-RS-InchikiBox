@@ -1,6 +1,7 @@
 #!/bin/bash
 # Exchange saved documents, reassign each role to the other PE and reload.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 if [[ $# == 0 ]]; then
     mode=indexcards

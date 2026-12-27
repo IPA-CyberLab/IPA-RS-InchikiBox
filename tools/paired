@@ -2,6 +2,7 @@
 # Compare two independently built, reviewed trees with identical PE bytes.
 # Alternate launch order to reduce effects of short load or cache changes.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 before=${1:?use tools/paired BEFORE_DIR AFTER_DIR from the newer tree}
 after=${2:?second verified checkout required}

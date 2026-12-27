@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 for suite in flagstate flagparts;do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done

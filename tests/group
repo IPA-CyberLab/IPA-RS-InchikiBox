@@ -2,6 +2,7 @@
 # Each executable writes a single atomic record or one role byte. Scheduling
 # may change their order, so check the complete multiset and total length.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki build/seat
 work=$(mktemp -d)

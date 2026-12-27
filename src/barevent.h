@@ -3,7 +3,7 @@
 enum { WmMenuCommand = 0x126, WmBarCommand = 0x111, NotifyByPosition = 0x08000000 };
 enum { TrackRightButton = 2, TrackNoNotify = 0x80, TrackReturn = 0x100, TrackNoAnimation = 0x4000 };
 static struct {
-    int active, cancel, failed;
+    int active, initializing, cancel, failed;
     u32 result;
 } popup_loop;
 static u32 new_menu_cycle(void) {
@@ -15,7 +15,8 @@ static u32 new_menu_cycle(void) {
 static int bar_alive(u32 cycle) {
     int popup = bar_session.index == ContextPanel;
     return cycle && cycle == bar_session.cycle && window.hwnd == bar_session.hwnd &&
-           (popup ? !popup_loop.cancel : window.control == bar_session.handle) &&
+           (popup ? popup_loop.initializing || !popup_loop.cancel
+                  : window.control == bar_session.handle) &&
            window.hwnd == capture_window && !window.disabled && window.front && window.active &&
            app_menu(bar_session.handle);
 }
@@ -128,13 +129,15 @@ static u64 end_bar(int execute) {
     if (window.hwnd != hwnd || bar_session.hwnd || window.destroying)
         return 0;
     if (!(flags & TrackNoNotify)) {
-        call_window(WmMenuSelect, 0xffff0000u, 0);
         for (unsigned i = depth; i && window.hwnd == hwnd && !bar_session.hwnd; i--)
             if (app_menu(panes[i - 1].token))
                 call_window(WmUninitMenuPopup, panes[i - 1].token, 0);
-        if (window.hwnd == hwnd && !bar_session.hwnd)
-            call_window(WmExitMenuLoop, context, 0);
     }
+    // WM_MENUSELECT is sent even for TPM_NONOTIFY.
+    if (window.hwnd == hwnd && !bar_session.hwnd)
+        call_window(WmMenuSelect, 0xffff0000u, 0);
+    if (!(flags & TrackNoNotify) && window.hwnd == hwnd && !bar_session.hwnd)
+        call_window(WmExitMenuLoop, context, 0);
     // The application may have edited or detached any ancestor during
     // the uninitialization messages. Do not dispatch through stale links.
     if (hidden && execute && window.hwnd == hwnd && !bar_session.hwnd &&
@@ -147,9 +150,11 @@ static u64 end_bar(int execute) {
                 popup_loop.result = code;
                 return 0;
             }
-            if (menu->style & NotifyByPosition)
-                return post(hwnd, WmMenuCommand, pos - 1, token);
-            return post(hwnd, WmBarCommand, code & 0xffffu, 0);
+            int ok = menu->style & NotifyByPosition ? post(hwnd, WmMenuCommand, pos - 1, token)
+                                                    : post(hwnd, WmBarCommand, code & 0xffffu, 0);
+            if (context && !ok)
+                popup_loop.failed = 1816;
+            return ok;
         }
     }
     return 0;
@@ -158,7 +163,7 @@ static void publish_choice(u32 cycle) {
     u64 token = pane_token(bar_session.depth);
     unsigned pos = pane_selection(bar_session.depth);
     AppItem *p = command_at(token, pos);
-    if (p && !(bar_session.flags & TrackNoNotify)) {
+    if (p) {
         u32 flags = p->state | p->kind | 0x80u | (p->sub ? MenuPopup : 0);
         call_window(WmMenuSelect, pair16(p->sub ? pos - 1 : p->code, flags), token);
     }

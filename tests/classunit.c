@@ -15,6 +15,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/surface.h"
 #include "../src/wintree.h"
 #include "../src/dialogtext.h"
+#include "../src/dlgtemplate.h"
 #define CHECK(c)                                                                                   \
     do {                                                                                           \
         if (!(c))                                                                                  \
@@ -226,7 +227,48 @@ static void family(void) {
           last_error == 8);
     retire_child(last);
 }
+// Malformed pointers and truncated templates never leave this process.
+static void dialog_bounds(void) {
+    // Ordinal EDIT and string BUTTON. The first record follows a padding word.
+    u16 words[] = {0x80, 0x80c8, 0,   0,      2,   -4,     8,   120, 84, 0,  0,  'X',
+                   0,    0,      0,   0x5001, 0,   0,      2,   3,   70, 14, 12, 0xffff,
+                   0x81, 'A',    0,   0,      1,   0x5001, 0,   0,   9,  30, 70, 18,
+                   31,   'B',    'u', 't',    't', 'o',    'n', 0,   0,  0};
+    DialogTemplate box;
+    UiStream input = {.data = (const u8 *)words};
+    for (; input.length < sizeof words; input.length++)
+        CHECK(!parse_dialog(input, &box) && last_error == 13);
+    CHECK(parse_dialog(input, &box) && box.count == 2 && box.root.x == -4 &&
+          box.root.title[0] == 'X');
+    CHECK(box.children[0].klass->kind == EditClass && box.children[1].klass->kind == ButtonClass);
+    CHECK(box.children[0].id == 12 && box.children[1].id == 31 &&
+          box.children[1].style == 0x50010001);
+    words[4] = ChildLimit + 1;
+    CHECK(!parse_dialog(input, &box) && last_error == 8);
+    words[4] = 2;
+    words[0] = 0x40;
+    CHECK(!parse_dialog(input, &box) && last_error == 50);
+    words[0] = 0;
+    words[24] = 0x84;
+    CHECK(!parse_dialog(input, &box) && last_error == 1407);
+    words[24] = 0x81;
+    words[27] = 1;
+    CHECK(!parse_dialog(input, &box) && last_error == 50);
+    u16 ex[] = {1, 0xffff, 0, 0, 0, 0,      0, 0x80c8, 1,  0,  4, 100, 60,     0,    0, 0,
+                0, 0,      0, 0, 0, 0x5001, 2, 3,      60, 14, 1, 7,   0xffff, 0x82, 0, 0};
+    input = (UiStream){.data = (const u8 *)ex};
+    for (; input.length < sizeof ex; input.length++)
+        CHECK(!parse_dialog(input, &box) && last_error == 13);
+    CHECK(parse_dialog(input, &box) && box.count == 1 && box.children[0].id == 0x70001);
+    CHECK(box.children[0].klass->kind == StaticClass);
+    ex[0] = 2;
+    CHECK(!parse_dialog(input, &box) && last_error == 13);
+    CHECK(!parse_dialog((UiStream){.base = ~3ul, .length = 64}, &box) && last_error == 87);
+    CHECK(!parse_dialog((UiStream){.base = 3, .length = 64}, &box) && last_error == 87);
+    CHECK(!parse_dialog((UiStream){.base = 4, .length = 64}, &box) && last_error == 998);
+}
 void boot(void) {
+    dialog_bounds();
     offsets();
     slots();
     predefined();

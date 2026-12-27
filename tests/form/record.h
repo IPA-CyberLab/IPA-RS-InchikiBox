@@ -62,15 +62,22 @@ static const W *restore(void) {
     CHECK(CheckDlgButton(window, Urgent, s[4] == L'至'), 27);
     return L"保存した注文票を読み込みました";
 }
+static H other_branch(void) {
+#ifdef FORM_DIALOG
+    return FindWindowW(L"#32770", PEER);
+#else
+    return FindWindowW(PEER, 0);
+#endif
+}
 static int transmit(Ticket *t, U bytes) {
-    H peer = FindWindowW(PEER, 0);
+    H peer = other_branch();
     if (!peer)
         return 0;
     Envelope e = {Channel, bytes, t->units};
     return SendMessageW(peer, 0x4a, (Word)window, (Word)&e) == bytes;
 }
 static Word receive(H sender, const Envelope *m) {
-    if (!sender || sender != FindWindowW(PEER, 0) || m->channel != Channel || (m->length & 1) ||
+    if (!sender || sender != other_branch() || m->channel != Channel || (m->length & 1) ||
         !valid(m->text, m->length / 2))
         return 0;
     W line[Header + Limit + 1];

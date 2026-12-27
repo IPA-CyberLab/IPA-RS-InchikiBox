@@ -78,9 +78,12 @@ static u64 call_guest4(u64 target, u64 first, u64 second, u64 third, u64 fourth)
     return call_guest5(target, first, second, third, fourth, 0);
 }
 static u64 control_proc(GuestWindow *w, u32 message, u64 wp, u64 lp);
+static u64 dialog_proc(u64 hwnd, u32 msg, u64 wp, u64 lp);
 static u64 call_target(GuestWindow *w, u32 message, u64 wp, u64 lp) {
     if (!w || !w->hwnd || w->owner != running)
         return error(1400);
+    if (w->klass->kind == DialogClass && w->proc == w->klass->proc)
+        return dialog_proc(w->hwnd, message, wp, lp);
     if (w->klass->kind && w->proc == w->klass->proc)
         return control_proc(w, message, wp, lp);
     return call_guest4(w->proc, w->hwnd, message, wp, lp);
@@ -174,7 +177,8 @@ static int consume_notice(Message *request, u64 *key) {
 }
 #include "trackpopup.h"
 #include "msgwait.h"
-static u64 get_message(const u64 *a, int peek) {
+static int modal_alive(u64 hwnd);
+static u64 get_message(const u64 *a, int peek, u64 modal) {
     if (a[1] && a[1] != ~0ul && (!local_window(a[1]) || running != window.owner)) {
         last_error = 1400;
         return peek ? 0 : 0xffffffffu;
@@ -185,6 +189,10 @@ static u64 get_message(const u64 *a, int peek) {
     for (;;) {
         if (clients > 1 && q->count && window.hwnd && running == window.owner && !window.incoming)
             dispatch_inbox(1);
+        // An incoming callback can end the dialog or close the window.
+        // Leave subsequent posted messages to the caller's own loop.
+        if (modal && !modal_alive(modal))
+            return 0;
         q->quit_hint = 0;
         for (unsigned i = 0; i < q->count; i++) {
             Posted *item = q->items + i;
@@ -212,12 +220,12 @@ static u64 get_message(const u64 *a, int peek) {
             u64 paint = pending_paint();
             if (paint && !matches_message(paint, WmPaint, a))
                 paint = 0;
-            int direct =
-                !peek && !paint && !nesting && !in_callback && thread_memory == (1u << running);
+            int direct = (!peek || (modal && workspace)) && !paint && !nesting && !in_callback &&
+                         thread_memory == (1u << running);
             for (unsigned i = 0; direct && i < TimerLimit; i++)
                 if (timers[i].id && timers[i].owner == running)
                     direct = 0;
-            Message request = {.op = Key, .b = peek || paint ? 2 : !direct};
+            Message request = {.op = Key, .b = direct ? 0 : peek || paint ? 2 : 1};
             u64 key;
             if (consume_notice(&request, &key))
                 continue;
@@ -347,6 +355,8 @@ static u64 window_api(unsigned id, const u64 *a);
 #include "windowinfo.h"
 #include "monitor.h"
 #include "controls.h"
+#include "dlgkeys.h"
+#include "dlgproc.h"
 static void clear_popup(void) {
     capture_window = 0;
     tracking.hwnd = 0;
@@ -362,13 +372,15 @@ static void clear_popup(void) {
     forget_window();
 }
 static u64 load_menu_resource(u64 instance, u64 name, int wide);
-static u64 create_window(const u64 *a) {
+static u64 create_window(const u64 *a, int from_dialog) {
     WindowClass *klass = find_class(a[1], a[10] ? a[10] : exe.va);
     if (!klass)
         return error(1407);
+    if (from_dialog != (klass->kind == DialogClass))
+        return error(50);
     if ((u32)a[3] & ChildStyle)
         return create_child(a, klass);
-    if (klass->kind)
+    if (klass->kind && !from_dialog)
         return error(50);
     FrameStyle style = frame_style(a[3], a[0]);
     if (a[9] && !attachable_bar(a[9]))
@@ -485,6 +497,8 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiUnregisterClassW:
         return unregister_class(a[0], a[1]);
     case ApiCallWindowProcW:
+        if (a[0] == CONTROL_PROC(DialogClass))
+            return dialog_proc(a[1], a[2], a[3], a[4]);
         if (control_procedure(a[0])) {
             GuestWindow *w = child_by_id(a[1]);
             if (!w || w->owner != running || w->klass->proc != a[0])
@@ -495,7 +509,15 @@ static u64 window_api(unsigned id, const u64 *a) {
             return 0;
         return call_guest4(a[0], a[1], (u32)a[2], a[3], a[4]);
     case ApiCreateWindowExW:
-        return create_window(a);
+        return create_window(a, 0);
+    case ApiGetDialogBaseUnits:
+        return pair16(DialogBaseX, DialogBaseY);
+    case ApiMapDialogRect:
+        return map_dialog_rect(a[0], a[1]);
+    case ApiDefDlgProcW:
+        return dialog_proc(a[0], a[1], a[2], a[3]);
+    case ApiEndDialog:
+        return end_dialog(a[0], a[1]);
     case ApiMonitorFromPoint:
     case ApiMonitorFromRect:
     case ApiMonitorFromWindow:
@@ -635,6 +657,9 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiMapVirtualKeyA:
     case ApiMapVirtualKeyW:
         return key_api(id, a);
+    case ApiIsDialogMessageW:
+    case ApiIsDialogMessageA:
+        return dialog_message(a[0], a[1], id == ApiIsDialogMessageA);
     case ApiTranslateMessage:
         return translate_message(a[0]);
     case ApiGetMessageTime:
@@ -663,7 +688,7 @@ static u64 window_api(unsigned id, const u64 *a) {
         return message_status(id, a);
     case ApiPeekMessageW:
     case ApiGetMessageW: {
-        u64 result = get_message(a, id == ApiPeekMessageW);
+        u64 result = get_message(a, id == ApiPeekMessageW, 0);
         if (threads[running].state != Blocked && result != WaitFailed)
             message_seen(a);
         return result;
@@ -876,6 +901,8 @@ static u64 window_api(unsigned id, const u64 *a) {
             return 0;
         case WmChanging:
             return changing_window(a[3]);
+        case WmCode:       // No DLGC flags on an ordinary window.
+        case GetDefaultID: // A regular DefWindowProc has no default button ID.
         case WmParentNotice:
         case WmMinMaxInfo:
         case WmCommand:
@@ -960,6 +987,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         case WmDestroy:
             return 0;
         default:
+            if ((u32)a[1] >= 0x8000 && (u32)a[1] < 0xc000)
+                return 0;
             fail("unsupported default window message", a[1]);
         }
     case ApiOpenIcon:

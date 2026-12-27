@@ -23,6 +23,12 @@ static int detached_bounds(AppMenu *m, u32 index, PopupBox *box) {
     box->w = labels.items[index].width;
     return 1;
 }
+static MenuPane *laid_out_popup(u64 token) {
+    for (unsigned i = 0; i < bar_session.depth && i < bar_session.drawn.count; i++)
+        if (bar_session.panes[i].token == token)
+            return bar_session.drawn.panes + i;
+    return 0;
+}
 static int app_item_bounds(u64 token, u32 index, PopupBox *box) {
     AppMenu *m = app_menu(token);
     if (!m || index >= m->count)
@@ -38,15 +44,12 @@ static int app_item_bounds(u64 token, u32 index, PopupBox *box) {
     }
     if (!m->popup)
         return detached_bounds(m, index, box);
-    unsigned depth = 0;
-    while (depth < bar_session.depth && bar_session.panes[depth].token != token)
-        depth++;
-    if (depth == bar_session.depth || depth >= bar_session.drawn.count) {
+    MenuPane *pane = laid_out_popup(token);
+    if (!pane) {
         // An unopened drop has not laid out any rows.
         *box = (PopupBox){window.box.x, window.box.y, 0, 0};
         return 1;
     }
-    MenuPane *pane = bar_session.drawn.panes + depth;
     if (index >= pane->labels.count)
         return 0;
     MenuLabels *labels = &pane->labels;
@@ -111,7 +114,7 @@ static u64 menu_geometry(unsigned id, const u64 *a) {
         PopupBox box;
         if (!a[3])
             return error(87);
-        if ((!a[0] && !m->popup) || (u32)a[2] >= m->count) {
+        if ((!a[0] && !laid_out_popup(a[1])) || (u32)a[2] >= m->count) {
             write_box(a[3], (PopupBox){0});
             return 0;
         }
@@ -122,6 +125,15 @@ static u64 menu_geometry(unsigned id, const u64 *a) {
     }
     // Win64 passes POINT by value as two adjacent signed 32-bit fields.
     int x = (int)a[2], y = (int)(a[2] >> 32);
+    if (m->popup && !laid_out_popup(a[1])) {
+        // With no displayed popup the owner's zero-height list has
+        // scroll hit regions on either side of its client origin.
+        PopupBox r = window.outer;
+        if (a[0] && r.w > 6 && r.h > 6 && (u32)x - (u32)r.x - 3 < r.w - 6 &&
+            (u32)y - (u32)r.y - 3 < r.h - 6)
+            return y < window.box.y ? (u32)-3 : (u32)-4;
+        return ~0u;
+    }
     for (unsigned i = 0; i < m->count; i++) {
         PopupBox item;
         if (app_item_bounds(a[1], i, &item) && (u32)x - (u32)item.x < item.w &&

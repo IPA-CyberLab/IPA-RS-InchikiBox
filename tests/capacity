@@ -2,6 +2,7 @@
 # The operator selects the virtual disk budget, independently of the
 # program, guest CPU, contents of the state file and per-message limits.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki build/seat
 (cd tests/capvol && sha256sum -c --quiet SHA256SUMS)

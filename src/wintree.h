@@ -38,8 +38,13 @@ typedef struct {
 } GuestWindow;
 static GuestWindow window, children[ChildLimit];
 static FrameStyle guest_frame(const GuestWindow *w) {
-    return (FrameStyle){w->style & ~(MinimizedStyle | MaximizedStyle), w->extended,
-                        !w->parent && !!w->control};
+    // Dialog-specific style flags do not belong on the frame wire.
+    u32 style = w->style & ~(MinimizedStyle | MaximizedStyle), extended = w->extended;
+    if (w->klass && w->klass->kind == DialogClass) {
+        style &= ~65535u;
+        extended &= ~0x10000u;
+    }
+    return (FrameStyle){style, extended, !w->parent && !!w->control};
 }
 static PopupBox window_extent(const GuestWindow *w) {
     return w->parent ? w->box : w->outer;

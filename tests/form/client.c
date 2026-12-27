@@ -1,63 +1,11 @@
 // Two independent branches exchange orders. Each keeps its own draft.
-#include "api.h"
-static H instance, window, product, quantity;
-static int live;
-#include "paint.h"
-#include "record.h"
-static void status(const W *s) {
-    if (live)
-        CHECK(SetDlgItemTextW(window, Status, s), 10);
-}
-static void set_mode(void) {
-    H im = ImmGetContext(product);
-    int use = !!IsDlgButtonChecked(window, Kana);
-    CHECK(im && ImmSetOpenStatus(im, use), 11);
-    CHECK(!!ImmGetOpenStatus(im) == use && ImmReleaseContext(product, im), 12);
-}
-static void command(U id, U code, H source) {
-    if (!live || !source || GetDlgItem(window, id) != source)
-        return;
-    if (id == Product || id == Quantity) {
-        if (code == 0x300)
-            status(L"編集中");
-        return;
-    }
-    if (code)
-        return;
-    if (id == Kana) {
-        set_mode();
-        SetFocus(product);
-    } else if (id == Collect || id == Deliver || id == Urgent) {
-        status(L"編集中");
-    } else if (id == Copy || id == Paste || id == Undo) {
-        SetFocus(product);
-        if (id == Copy) {
-            U range = SendMessageW(product, 0xb0, 0, 0);
-            if ((W)range == (range >> 16))
-                SendMessageW(product, Select, 0, -1);
-            Word bytes = SendMessageW(product, 0x301, 0, 0);
-            status(bytes ? L"品名をコピーしました" : L"コピーできません");
-        } else if (id == Paste) {
-            SendMessageW(product, 0x302, 0, 0);
-        } else {
-            if (SendMessageW(product, 0xc6, 0, 0))
-                SendMessageW(product, 0xc7, 0, 0);
-            else
-                status(L"取り消す入力がありません");
-        }
-    } else if (id == Send || id == Save) {
-        Ticket t;
-        U bytes = capture(&t);
-        if (!bytes)
-            status(L"品名と個数（1～99）を確認してください");
-        else if (id == Save)
-            status(save(&t, bytes) ? L"注文票を保存しました" : L"保存に失敗しました");
-        else
-            status(transmit(&t, bytes) ? OTHER L"に送信しました" : L"送信先が見つかりません");
-    }
-}
+#include "order.h"
 static Word root(H h, U m, Word w, Word l) {
     switch (m) {
+#ifdef DIALOG_KEYS
+    case 0x400: // DM_GETDEFID
+        return 0x534b0000 | Send;
+#endif
     case 0x111:
         command((W)w, (W)(w >> 16), (H)l);
         return 0;
@@ -106,25 +54,21 @@ static void controls(void) {
     button(Send, L"送信", Tab | 1, 344, 162, 100, 34);
     child(Status, L"STATIC", L"", 0x200, 20, 201, 424, 30);
     child(Result, L"STATIC", L"まだ届いていません", 0x200, 20, 274, 424, 26);
-    CHECK(SetDlgItemInt(window, Quantity, 1, 0) &&
-              CheckRadioButton(window, Collect, Deliver, Collect),
-          4);
-    CHECK(CheckDlgButton(window, Kana, 1), 5);
-    set_mode();
-    const W *result = restore();
-    live = 1;
-    status(result);
+    open_order();
 }
 static int shortcut(const Message *m) {
     if (m->msg != 256)
         return 0;
+#ifndef DIALOG_KEYS
     H focus = GetFocus();
+#endif
     if (m->wp == 27) {
-        H peer = FindWindowW(PEER, 0);
+        H peer = other_branch();
         if (peer)
             CHECK(PostMessageW(peer, 16, 0, 0), 15);
         live = 0;
         CHECK(DestroyWindow(window), 16);
+#ifndef DIALOG_KEYS
     } else if (m->wp == 9) {
         H next = GetNextDlgTabItem(window, focus == window ? 0 : focus, GetKeyState(16) < 0);
         if (next) {
@@ -141,6 +85,7 @@ static int shortcut(const Message *m) {
         }
     } else if (m->wp == 13) {
         SendMessageW(GetDlgItem(window, Send), Click, 0, 0);
+#endif
     } else if (m->wp == 'S' && GetKeyState(17) < 0) {
         SendMessageW(GetDlgItem(window, Save), Click, 0, 0);
     } else
@@ -168,6 +113,10 @@ void start(void) {
     while ((ok = GetMessageW(&m, 0, 0, 0)) > 0) {
         if (shortcut(&m))
             continue;
+#ifdef DIALOG_KEYS
+        if (IsDialogMessageW(window, &m))
+            continue;
+#endif
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }

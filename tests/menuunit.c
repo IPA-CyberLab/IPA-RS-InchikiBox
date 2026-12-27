@@ -29,7 +29,7 @@ static void empty_tree(void) {
 }
 static void invalid(const u8 *data, unsigned length, u32 code) {
     last_error = 0;
-    CHECK(!parse_menu((MenuStream){.data = data, .length = length}) && last_error == code);
+    CHECK(!parse_menu((UiStream){.data = data, .length = length}) && last_error == code);
     empty_tree();
 }
 static void short_inputs(const u8 *data, unsigned length, unsigned max_padding, int extended) {
@@ -40,11 +40,11 @@ static void short_inputs(const u8 *data, unsigned length, unsigned max_padding, 
         u64 base = STACK + StackSize - size;
         if (size)
             memcpy(access_at(base, size, W), data, size);
-        CHECK(!parse_menu((MenuStream){.base = base, .length = 256 * 1024}) && last_error == 998);
+        CHECK(!parse_menu((UiStream){.base = base, .length = 256 * 1024}) && last_error == 998);
         CHECK(!pending_trap);
         empty_tree();
     }
-    u64 handle = parse_menu((MenuStream){.data = data, .length = length});
+    u64 handle = parse_menu((UiStream){.data = data, .length = length});
     AppMenu *m = app_menu(handle);
     CHECK(m && m->count == 1 && !m->context);
     AppItem *p = m->item;
@@ -67,7 +67,7 @@ static void templates(void) {
     const u32 headers[] = {2, 0x10000, 0x20001, 0xffff0001, 0xfffe0000};
     for (unsigned i = 0; i < sizeof headers / sizeof *headers; i++)
         invalid((const u8 *)&headers[i], 4, i ? 13 : 50);
-    CHECK(!parse_menu((MenuStream){.base = ~0ul - 1, .length = 20}) && last_error == 87);
+    CHECK(!parse_menu((UiStream){.base = ~0ul - 1, .length = 20}) && last_error == 87);
     // Unsupported types, invalid submenus, exhausted slots and oversized labels.
     u8 scratch[512] = {0};
     encode(scratch + 4, 2, 4);
@@ -83,7 +83,7 @@ static void templates(void) {
     memset(scratch + 8, 1, AppLabelBytes + 2);
     invalid(scratch, sizeof scratch, 206);
     memset(scratch + 8 + AppLabelBytes, 0, 2);
-    AppMenu *m = app_menu(parse_menu((MenuStream){.data = scratch, .length = sizeof scratch}));
+    AppMenu *m = app_menu(parse_menu((UiStream){.data = scratch, .length = sizeof scratch}));
     CHECK(m && m->item->length == AppLabelBytes);
     free_menu_tree(m);
     empty_tree();

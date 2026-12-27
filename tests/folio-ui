@@ -2,6 +2,7 @@
 # Reuse both immutable PEs. The expected images were captured on the direct
 # P6 output, then checked visually and against the saved document contents.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 (cd tests/folio && sha256sum -c SHA256SUMS)
 tools/preflight build/inchiki build/seat build/web-test build/dirunit
@@ -23,6 +24,11 @@ host=$dir
 options=()
 layout=--wide
 checks=tests/folio/frames.sha256
+form_variant=
+if [[ $mode == formnav || $mode == formdlg || $mode == formmodal ]]; then
+    form_variant=$mode
+    mode=form
+fi
 if [[ $mode == shortcuts ]]; then
     program=tests/shortcuts
     (cd "$program" && sha256sum -c SHA256SUMS)
@@ -30,6 +36,7 @@ elif [[ $mode == panels || $mode == choices || $mode == postcard || $mode == for
     program=tests/$mode
     layout=--workspace
     checks=$program/frames.sha256
+    if [[ -n $form_variant ]]; then program=tests/$form_variant; fi
     (cd "$program" && sha256sum -c SHA256SUMS)
     source tests/panels/exercise.sh
     if [[ $mode == courier ]]; then source tests/courier/exercise.sh; fi
@@ -184,7 +191,7 @@ for left in x86_64 aarch64; do
         press_form 920 210 again
         stop
         build/dirunit Form "$volume"
-        echo "form $left + $right passed (EDIT, IME, buttons, tab, clipboard, reconnect, save, reopen, COPYDATA)"
+        echo "${program##*/} $left + $right passed (EDIT, IME, buttons, tab, clipboard, reconnect, save, reopen, COPYDATA)"
         continue
     fi
     if [[ $mode == postcard ]]; then

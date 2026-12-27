@@ -10,12 +10,12 @@ cp tools/workspace-env "$work/test tree/tools/"
 touch "$work/test tree/src/main.c"
 (
     cd "$work/test tree"
-    for f in build build/tmp build/cache; do
+    for f in build build/tmp build/cache build/cache/gh; do
         ln -s "$work/unused" "$f"
         if source tools/workspace-env 2>/dev/null; then exit 1; fi
         [[ -L $f && ! -e $work/unused/tmp && ! -e $work/unused/cache ]]
         unlink "$f"
-        mkdir -p build
+        mkdir -p "$f"
     done
     source tools/workspace-env
     [[ $TMPDIR == "$PWD/build/tmp" && $TEMP == "$TMPDIR" && $TMP == "$TMPDIR" ]]

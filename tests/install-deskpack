@@ -3,6 +3,7 @@
 # Compare each persisted file independently, then use only approved
 # copies returned by the broker to run the four-process sessions.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/dirunit
 for suite in deskpack kanban zgroup quartet modules; do

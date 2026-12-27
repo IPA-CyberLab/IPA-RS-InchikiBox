@@ -2,6 +2,7 @@
 # Write once via the bitmap editor, reopen in a new process
 # and verify the persisted BGR pixels outside both interpreters.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/dirunit
 (cd tests/stamp && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)

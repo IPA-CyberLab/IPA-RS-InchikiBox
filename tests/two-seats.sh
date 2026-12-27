@@ -1,10 +1,19 @@
 # Shared lifecycle for two sessions with identical PE images, window classes,
 # file names and HTTP origins. A barrier fails if either session misses a phase.
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/seat build/web-test build/dirunit
 [[ $# -le 1 ]]
 program=${1:-tests/$suite}
-manifest=$PWD/tests/$suite/SHA256SUMS
+# Form variants share the same pixels and volume checks. Pin every
+# staged pair to the original suite unless using a known local variant.
+fixture=tests/$suite
+if [[ $suite == form ]]; then
+    case $program in
+        tests/formnav|tests/formdlg|tests/formmodal) fixture=$program ;;
+    esac
+fi
+manifest=$PWD/$fixture/SHA256SUMS
 (cd "$program" && sha256sum -c --quiet "$manifest")
 checks=tests/$suite/tenants.sha256
 declare -A expected

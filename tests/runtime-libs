@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki
 (cd tests/dynamic && sha256sum -c SHA256SUMS)
 (cd tests/modules && sha256sum -c SHA256SUMS && sha256sum -c CHAIN.sha256 && sha256sum -c VISITS.sha256)

@@ -8,6 +8,8 @@ Linux上でWindows PE32+の一部を実行するMITライセンスの実験で�
 
 ## 最短の再現手順
 
+リポジトリのルートで `source tools/workspace-env` を実行すると、このシェルの一時ファイルとビルド用キャッシュを `build/tmp` と `build/cache` に置けます。テスト用の作業場所を指定する設定です。ゲストの隔離は別に検査します。
+
 Ubuntu 24.04のx86-64またはAArch64を使います。ビルド機には同ディストリビューションの `clang-18`、`lld-18`、`llvm-18` と関連ライブラリの版 `1:18.1.3-1ubuntu1` が必要です。Git、Bash、GNUの基本コマンドも使用します。変更前に[依存台帳](docs/licenses.md)を確認してください。rootや特権コンテナは不要です。
 
 ```bash
@@ -414,6 +416,8 @@ tests/process-libs
 同じコマンドで [単一行 EDIT](tests/editmeta) の文字入力、選択、取消、読み取り専用、パスワードと [クリップボード](tests/editclip) を比較します。Windows 側は使い捨ての参照環境で `-DisposableClipboard` を指定した場合に限り、クリップボードを書き換える試験も実行します。[範囲と上限](docs/design.md#単一行の入力欄) を参照してください。
 
 [注文票](docs/remote.md#注文票で標準コントロールを操作する) では x64 と ARM64 の 2 プロセスが同じデスクトップで標準の EDIT、BUTTON、STATIC を使います。`tools/host && tools/unit && tests/folio-ui form` で入力、確定、選択、コピー、送受信、保存と再起動を両方の起動順で確認できます。再起動後の画面は `build/folio-check/form-again.ppm` です。
+
+[注文票のダイアログ版](docs/remote.md#注文票で標準コントロールを操作する) では、キー処理を USER32 に任せる版、PE の定義から窓を作る版、入力待ちもランタイムに任せるモーダル版を比較できます。`tests/folio-ui formmodal` は日本語入力から再起動後の注文の送受信までを両方の起動順で検査します。
 
 [仕分け箱](docs/remote.md#仕分け箱で文書を移動する) は標準 LISTBOX から複数の日本語文書を選び、自作 DLL で受信と保管を行き来させる例です。`tools/host && tools/unit && tests/tray-files && tests/folio-ui tray` で個別起動、同時操作、再接続、再起動後の 8 件の内容を確認できます。両方のプロセスが保存先を表示する画面は `build/folio-check/tray-saved.ppm` です。[リストの対応範囲](docs/design.md#文字列の一覧と選択) と [比較結果](docs/results.md#仕分け箱とリストの比較)。
 

@@ -2,6 +2,7 @@
 # Exercise the CI log parser against the archived records. The second
 # column in the fake job prefix is a step label only, never input data.
 set -euo pipefail
+source tools/workspace-env
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for name in desktop folio tray kanban; do

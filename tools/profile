@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/profile build/seat build/inchiki
 case "${1:-}" in
     --kanban)

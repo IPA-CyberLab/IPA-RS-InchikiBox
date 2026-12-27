@@ -2,6 +2,7 @@
 # Validate the roles of each top-level window from the emitted command.
 # Decode the immutable application ConfigMap and use those exact bytes.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 [[ $# == 0 ]]
 tools/preflight build/inchiki build/seat build/dirunit

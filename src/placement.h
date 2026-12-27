@@ -164,6 +164,15 @@ static u64 window_property(GuestWindow *w, unsigned id, const u64 *a) {
     int write = id == ApiSetWindowLongPtrW || id == ApiSetWindowLongW;
     int wide = id == ApiGetWindowLongPtrW || id == ApiSetWindowLongPtrW;
     int key = (int)a[1];
+    if (write && w->klass->kind == DialogClass && key >= 0 && key < 16 &&
+        (unsigned)key + (wide ? 8 : 4) > 8) {
+        // Never let a partial or unaligned write install an unchecked
+        // DLGPROC, even if it starts in the result slot.
+        if (key != 8 || !wide)
+            return error(1413);
+        if (a[2] && !window_callback(a[2]))
+            return 0;
+    }
     if (key >= 0)
         return extra_value(w->extra, w->extra_bytes, key, wide ? 8 : 4, write, a[2]);
     if (write && key != -21 && key != -4 && key != -12)

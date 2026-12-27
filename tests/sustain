@@ -1,6 +1,7 @@
 #!/bin/bash
 # One external input is not a grant for an unbounded session.
 set -euo pipefail
+source tools/workspace-env
 dir=$(mktemp -d)
 cleanup() {
     if [[ -n ${DESKTOP_PID:-} ]]; then kill "$DESKTOP_PID" 2>/dev/null || :; fi

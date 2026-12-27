@@ -2,6 +2,7 @@
 # Write once via the real control notifications, reopen in a new process
 # and verify the persisted Japanese labels outside both interpreters.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/dirunit
 (cd tests/dispatch && sha256sum -c SHA256SUMS)
 dir=$(mktemp -d)

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 testcase=${1:-ownership}
 [[ $testcase == ownership || $testcase == sharing || $testcase == atomicpair ]]
 (cd "tests/$testcase" && sha256sum -c SHA256SUMS)

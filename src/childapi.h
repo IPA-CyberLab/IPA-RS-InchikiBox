@@ -324,6 +324,9 @@ static u64 create_child(const u64 *a, WindowClass *klass) {
 }
 static u64 child_default(GuestWindow *c, const u64 *a) {
     switch ((u32)a[1]) {
+    case WmSysKeyDown:
+    case WmSysKeyUp:
+    case WmSysChar:
     case WmMouseActivate:
     case WmWheel:
         return call_target(local_window(c->parent), a[1], a[2], a[3]);
@@ -362,6 +365,7 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
     case WmNcCalc:
     case WmChanging:
     case WmDestroy:
+    case WmCode: // No control-specific key policy in DefWindowProc.
     case WmParentNotice:
     case WmCommand:
     case WmMove:
@@ -391,6 +395,10 @@ static u64 child_default(GuestWindow *c, const u64 *a) {
             release_pointer();
         return 0;
     default:
+        // WM_APP through 0xbfff are private to the application. An
+        // unhandled message here has no system-defined default action.
+        if ((u32)a[1] >= 0x8000 && (u32)a[1] < 0xc000)
+            return 0;
         fail("unsupported default child message", a[1]);
     }
 }

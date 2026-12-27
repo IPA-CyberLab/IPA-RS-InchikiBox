@@ -1,6 +1,7 @@
 #!/bin/bash
 # Use the two private workers only. Never install these images on Windows.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki
 (cd tests/driversvc && sha256sum -c SHA256SUMS)
 (cd tests/driverlife && sha256sum -c SHA256SUMS)

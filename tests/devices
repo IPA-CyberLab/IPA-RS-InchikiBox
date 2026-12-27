@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 (cd tests/device && sha256sum -c SHA256SUMS)
 (cd tests/buffered && sha256sum -c SHA256SUMS)
 (cd tests/ntdevice && sha256sum -c SHA256SUMS)

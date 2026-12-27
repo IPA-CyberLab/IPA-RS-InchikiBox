@@ -2,6 +2,7 @@
 # Each trace comes from callbacks on the matching Windows reference.
 # A scheduler can interleave the two byte streams at any byte boundary.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/modules && for f in SHA256SUMS CHAIN.sha256 VISITS.sha256; do sha256sum -c --quiet "$f"; done)

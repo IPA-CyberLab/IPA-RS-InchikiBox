@@ -1,24 +1,8 @@
 // RT_MENU uses UTF-16 in both variants. Never cast the variable-length
 // template to a host struct. Resource templates are confined to one
 // validated data entry, indirect templates to readable guest memory.
-typedef struct {
-    const u8 *data;
-    u64 base;
-    u32 pos, length;
-    int extended;
-} MenuStream;
-static int template_value(MenuStream *s, unsigned bytes, u32 *value) {
-    if (s->pos > s->length || bytes > s->length - s->pos)
-        return error(13);
-    const u8 *p =
-        s->data ? s->data + s->pos : resolve_address(s->base + s->pos, bytes, R, OptionalRead);
-    if (!p)
-        return error(998);
-    *value = decode(p, bytes);
-    s->pos += bytes;
-    return 1;
-}
-static int template_label(MenuStream *s, AppItem *item) {
+#include "uiwords.h"
+static int template_label(UiStream *s, AppItem *item) {
     for (;;) {
         u32 unit;
         if (!template_value(s, 2, &unit))
@@ -31,7 +15,7 @@ static int template_label(MenuStream *s, AppItem *item) {
         item->length += 2;
     }
 }
-static int template_items(MenuStream *s, AppMenu *m) {
+static int template_items(UiStream *s, AppMenu *m) {
     // Each recursion consumes a distinct slot before descent. Items
     // are attached immediately so rollback can reclaim a partial tree.
     for (;;) {
@@ -89,7 +73,7 @@ static int template_items(MenuStream *s, AppMenu *m) {
             return 1;
     }
 }
-static u64 parse_menu(MenuStream s) {
+static u64 parse_menu(UiStream s) {
     if (!s.data && (!s.base || s.base > ~0ul - s.length))
         return error(87);
     u32 version, offset, context = 0;

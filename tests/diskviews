@@ -1,6 +1,7 @@
 #!/bin/bash
 # Compare the actual committed slot independently of the next guest read.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 (cd tests/diskview && sha256sum -c SHA256SUMS)
 root=$PWD

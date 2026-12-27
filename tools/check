@@ -100,6 +100,9 @@ timeout 90 tests/folio-ui panels
 timeout 90 tests/folio-ui choices
 timeout 90 tests/folio-ui postcard
 timeout 90 tests/folio-ui form
+timeout 120 tests/folio-ui formnav
+timeout 120 tests/folio-ui formdlg
+timeout 120 tests/folio-ui formmodal
 timeout 50 tests/tray-files
 timeout 45 tests/dispatch-files
 timeout 90 tests/folio-ui dispatch
@@ -136,6 +139,9 @@ tools/postcard-usage | tee build/postcard-usage.tsv
 tools/postcard-records local "$(git rev-parse HEAD)" build/postcard-usage.tsv
 timeout 20 tests/isolation
 timeout 50 tests/tenants
+for version in formnav formdlg formmodal; do
+    timeout 90 tests/form-tenants "tests/$version"
+done
 tools/oci
 timeout 90 tests/pod-matrix
 timeout 180 tests/pod-desktop

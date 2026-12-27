@@ -210,14 +210,20 @@ static u64 enumerate_resources(Module *m, const u64 *a, unsigned level, int wide
     return 1;
 }
 #include "menuassets.h"
+#include "dlgassets.h"
 static u64 resource_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiCreateDialogParamW:
+    case ApiCreateDialogIndirectParamW:
+    case ApiDialogBoxParamW:
+    case ApiDialogBoxIndirectParamW:
+        return load_dialog(id, a);
     case ApiLoadMenuW:
     case ApiLoadMenuA:
         return load_menu_resource(a[0], a[1], id == ApiLoadMenuW);
     case ApiLoadMenuIndirectW:
     case ApiLoadMenuIndirectA:
-        return parse_menu((MenuStream){.base = a[0], .length = IndirectMenuBytes});
+        return parse_menu((UiStream){.base = a[0], .length = IndirectMenuBytes});
     case ApiLoadAcceleratorsW:
     case ApiLoadAcceleratorsA:
     case ApiCopyAcceleratorTableW:

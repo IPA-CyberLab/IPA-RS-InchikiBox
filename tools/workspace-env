@@ -4,7 +4,7 @@ inchiki_workspace_env() {
     local root path
     root=$(pwd -P) || return 1
     [[ -f $root/tools/workspace-env && -f $root/src/main.c ]] || return 1
-    for path in "$root/build" "$root/build/tmp" "$root/build/cache"; do
+    for path in "$root/build" "$root/build/tmp" "$root/build/cache" "$root/build/cache/gh"; do
         if [[ -L $path || ( -e $path && ! -d $path ) ]]; then
             printf 'Expected a workspace directory at %s\n' "$path" >&2
             return 1

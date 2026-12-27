@@ -1,9 +1,18 @@
 #!/bin/bash
 # Keep the application separate from the host and all checkers.
 set -euo pipefail
+source tools/workspace-env
 tools/toolchain
-dest=build/form
+name=${1:-form}
+[[ $# -le 1 && ( $name == form || $name == formnav || $name == formdlg || $name == formmodal ) ]] || exit 2
+dest=build/$name
 mkdir -p "$dest"
+assets=()
+if [[ $name == formdlg || $name == formmodal ]]; then
+    assets=("$dest/app.res")
+    [[ ! -e $dest/app.res ]]
+    llvm-rc /no-preprocess /X /C 65001 /FO "$dest/app.res" tests/formdlg/app.rc
+fi
 for arch in x86_64 aarch64; do
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
@@ -14,12 +23,23 @@ for arch in x86_64 aarch64; do
         cp tests/editor/"$dll".def "$def"
         if [[ -f tests/folio/$dll ]]; then cat tests/folio/"$dll" >>"$def"; fi
         if [[ -f tests/form/$dll ]]; then cat tests/form/"$dll" >>"$def"; fi
+        if [[ $name != form && $dll == user32 ]]; then
+            echo IsDialogMessageW >>"$def"
+            if [[ $name == formdlg || $name == formmodal ]]; then
+                printf '%s\n' SetWindowLongPtrW MoveWindow >>"$def"
+                if [[ $name == formmodal ]]; then
+                    printf '%s\n' DialogBoxParamW EndDialog CallWindowProcW GetDlgCtrlID >>"$def"
+                else
+                    echo CreateDialogParamW >>"$def"
+                fi
+            fi
+        fi
         llvm-dlltool -m "$m" -d "$def" -l "$out-$dll.lib"
     done
     clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
-        -fno-stack-protector -c tests/form/client.c -o "$out.obj"
+        -fno-stack-protector -c "tests/$name/client.c" -o "$out.obj"
     lld-link /nodefaultlib /entry:start /subsystem:windows /timestamp:0 /out:"$out.exe" \
-        "$out.obj" "$out"-*.lib
+        "$out.obj" "$out"-*.lib "${assets[@]}"
 done
 (cd "$dest" && sha256sum *.exe >SHA256SUMS)
-cmp tests/form/SHA256SUMS "$dest/SHA256SUMS"
+cmp "tests/$name/SHA256SUMS" "$dest/SHA256SUMS"

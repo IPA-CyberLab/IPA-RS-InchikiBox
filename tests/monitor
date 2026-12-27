@@ -2,6 +2,7 @@
 # A single immutable copy of each executable, different display geometry.
 # Each process paints an independent color and waits for every peer.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/edgeview; sha256sum -c SHA256SUMS)

@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 (cd tests/modules && for f in SHA256SUMS CHAIN.sha256 VISITS.sha256; do sha256sum -c "$f"; done)
 tmp=$(mktemp -d)

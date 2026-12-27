@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+source tools/workspace-env
 (cd tests/bulk && sha256sum -c SHA256SUMS)
 tools/preflight build/inchiki
 tmp=$(mktemp -d)

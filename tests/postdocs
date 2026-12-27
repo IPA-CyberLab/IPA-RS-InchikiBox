@@ -1,6 +1,7 @@
 #!/bin/bash
 # Exercise the same control PE as the isolated Windows comparison.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/dirunit
 (cd tests/postdoc && sha256sum -c SHA256SUMS)
 (cd tests/folio && sha256sum -c SHA256SUMS)

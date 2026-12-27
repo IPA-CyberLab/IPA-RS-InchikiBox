@@ -2,6 +2,7 @@
 # Exercise both installation orders and ensure a modified saved executable
 # cannot make even the other pane start with a valid approval file.
 set -euo pipefail
+source tools/workspace-env
 tools/preflight build/inchiki build/seat build/dirunit
 (cd tests/package && sha256sum -c SHA256SUMS)
 (cd tests/folio && sha256sum -c SHA256SUMS)

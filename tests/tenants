@@ -2,6 +2,7 @@
 # All eight processes keep the same common resources live. R and K are
 # barriers, so the negative name lookups cannot pass just from early exit.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C
 (cd tests/tenant && sha256sum -c SHA256SUMS)
 tmp=$(mktemp -d)

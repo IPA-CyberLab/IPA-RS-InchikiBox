@@ -159,26 +159,7 @@ static int ime_keystroke(unsigned key) {
     kana_phrase(&ime.composition, ime.roman, ime.raw, ime.variant == 1 || key == 0x76, ime.variant);
     return ime_update(&old);
 }
-static u64 translate_message(u64 ptr) {
-    access_at(ptr, 48, R);
-    u32 msg = load(ptr + 8, 4);
-    if (msg == WmKeyUp || msg == WmSysKeyUp)
-        return 1;
-    if (msg != WmKeyDown && msg != WmSysKeyDown)
-        return 0;
-    u64 hwnd = load(ptr, 8), key = load(ptr + 16, 8), detail = load(ptr + 24, 8);
-    if (!local_window(hwnd))
-        return error(1400);
-    if (key == VirtualProcessKey) {
-        if (hwnd != ime.key_window || (ime.raw && hwnd != ime_window()))
-            return error(87);
-        if (!ime.key || !ime.open)
-            return error(87);
-        ime.target = hwnd;
-        unsigned original = ime.key;
-        ime.key = 0;
-        return ime_keystroke(original);
-    }
+static u64 post_translation(u64 hwnd, u32 msg, u64 key, u64 detail) {
     const u8 *state = queues[running].keys;
     if (key == 16 || key == 17)
         return 1;
@@ -202,6 +183,28 @@ static u64 translate_message(u64 ptr) {
         fail("unmapped virtual key", key);
     }
     return post(hwnd, msg == WmSysKeyDown ? WmSysChar : Character, key, detail);
+}
+static u64 translate_message(u64 ptr) {
+    access_at(ptr, 48, R);
+    u32 msg = load(ptr + 8, 4);
+    if (msg == WmKeyUp || msg == WmSysKeyUp)
+        return 1;
+    if (msg != WmKeyDown && msg != WmSysKeyDown)
+        return 0;
+    u64 hwnd = load(ptr, 8), key = load(ptr + 16, 8), detail = load(ptr + 24, 8);
+    if (!local_window(hwnd))
+        return error(1400);
+    if (key == VirtualProcessKey) {
+        if (hwnd != ime.key_window || (ime.raw && hwnd != ime_window()))
+            return error(87);
+        if (!ime.key || !ime.open)
+            return error(87);
+        ime.target = hwnd;
+        unsigned original = ime.key;
+        ime.key = 0;
+        return ime_keystroke(original);
+    }
+    return post_translation(hwnd, msg, key, detail);
 }
 static u64 ime_api(unsigned id, const u64 *a) {
     if (id == ApiImmGetContext || id == ApiImmReleaseContext || id == ApiImmGetVirtualKey) {

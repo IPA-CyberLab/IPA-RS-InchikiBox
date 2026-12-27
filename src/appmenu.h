@@ -161,12 +161,12 @@ static int write_app_item(AppMenu *m, unsigned id, const u64 *a) {
             next.sub = old->sub;
         }
         next.kind = flags & MenuSeparator;
+        next.code = value;
         if (flags & MenuPopup) {
             next.sub = value;
             if (!value)
                 return error(InvalidMenu);
-        } else
-            next.code = value;
+        }
         if (!text && !(flags & MenuPopup))
             next.kind |= MenuSeparator;
         if (!(next.kind & MenuSeparator) && !set_app_label(&next, text))

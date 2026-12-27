@@ -3,6 +3,7 @@
 # requests foreground on startup. Each ESC closes exactly the intended
 # selection without forwarding input to another copy underneath.
 set -euo pipefail
+source tools/workspace-env
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/seat build/dirunit build/web-test
 dir=$(mktemp -d)
