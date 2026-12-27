@@ -151,3 +151,49 @@ static void pending_write_tests(void) {
     CHECK(m.n == FileBytes && m.data[FileBytes - 1] == 'd');
     CHECK(cmd(0, CloseObject, server, 0).value && cmd(1, CloseObject, peer, 0).value);
 }
+// A native context is an opaque application value. Keep the status block
+// in the worker, pinning its slot even after the data has been collected.
+static void native_packet_tests(void) {
+    Message m = named(NewPipe);
+    m.a |= 0x40000000u;
+    u64 server = run(0, m).value;
+    u64 peer = run(1, named(OpenDisk)).value;
+    CHECK(lookup(0, server) && lookup(1, peer));
+    u64 port = run(0, (Message){.op = CreatePort, .port_file = server, .a = 91}).value;
+    CHECK(port && lookup(0, port)->port);
+    Message read = {.op = QueuePipeRead,
+                    .value = server,
+                    .n = 2,
+                    .a = 15,
+                    .io_context = 0xfedcba9876543210ul,
+                    .c = DiskWithContext | PipeNative};
+    CHECK(run(0, read).error == 997 && cmd(1, WriteDisk, peer, 1).value);
+    advance_requests();
+    CHECK(pipe_store->held[0] == 0x8000 && pipe_notice(0) == 0x8000);
+    m = collect_pipe(0, 15);
+    CHECK(m.value && m.c == DiskWaitStatus && m.a == 1 && m.n == 1 && !m.b);
+    CHECK(!pipe_notice(0) && run(0, read).error == 87);
+    Message pop = {.op = ReadPort, .n = PortEntrySize, .value = port};
+    CHECK(run(1, pop).error == 6 && pipe_store->held[0] == 0x8000);
+    m = run(0, pop);
+    CHECK(m.value && m.n == PortEntrySize && !pipe_store->held[0]);
+    CHECK(decode(m.data, 8) == 91 && decode(m.data + 8, 8) == read.io_context);
+    CHECK(decode(m.data + 24, 4) == 1 && decode(m.data + 28, 4) == 17);
+    // Assignment to a blocked consumer cannot release the slot until
+    // delivery. A thread that terminates instead drops its reservation.
+    CHECK(run(0, read).error == 997);
+    pop.c = RetainSet;
+    pop.a = 3;
+    CHECK(run(0, pop).c == PortDeferred);
+    CHECK(cmd(1, WriteDisk, peer, 1).value);
+    advance_requests();
+    CHECK(collect_pipe(0, 15).value);
+    assign_packets(0, 0);
+    CHECK(port_resume(0, 3, 0) == 1 && pipe_store->held[0] == 0x8000);
+    retire_thread(0, 3);
+    CHECK(!pipe_store->held[0] && run(0, read).error == 997);
+    CHECK(cmd(0, CloseObject, server, 0).value && pipe_store->held[0] == 0x8000);
+    CHECK(collect_pipe(0, 15).b == 0xc0000120u);
+    CHECK(cmd(0, CloseObject, port, 0).value && !pipe_store->held[0]);
+    CHECK(cmd(1, CloseObject, peer, 0).value);
+}

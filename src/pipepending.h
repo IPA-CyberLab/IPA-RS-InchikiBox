@@ -40,14 +40,17 @@ static void publish_pipe(PendingPipe *r, u32 err, int pending) {
     if (port) {
         port->reserved--;
         if (pending || err || !(end->modes & FileSkipPacket)) {
-            u64 binding = 0;
+            u32 binding = 0, native_slot = 0;
             if (pending && !op->completion_event) {
                 end->completed = 0;
                 r->queued_status = DiskWaitStatus;
                 binding = end->port_id;
+                native_slot = r->native_slot;
+                if (native_slot)
+                    pipe_store->held[port->owner] |= 1u << (native_slot - 1);
             }
-            push_packet(port,
-                        (PortEntry){end->port_key, op->io_context, r->status, op->n, binding});
+            push_packet(port, (PortEntry){end->port_key, op->io_context, r->status, op->n, binding,
+                                          native_slot});
         }
         r->destination = 0;
     }
@@ -55,11 +58,12 @@ static void publish_pipe(PendingPipe *r, u32 err, int pending) {
 // Slot numbers are reused. Deliver in completion order even if a newer
 // operation occupies the lowest free slot. For active slots order means
 // admission order. Once ready, the operation keeps its completion order.
-static unsigned oldest_request(unsigned owner, unsigned mask) {
+static unsigned ordered_request(unsigned owner, unsigned mask, int newest) {
     unsigned best = __builtin_ctz(mask);
     while ((mask &= mask - 1)) {
         unsigned i = __builtin_ctz(mask);
-        if (pipe_store->pending[owner][i].order < pipe_store->pending[owner][best].order)
+        u64 a = pipe_store->pending[owner][i].order, b = pipe_store->pending[owner][best].order;
+        if (newest ? a > b : a < b)
             best = i;
     }
     return best;
@@ -67,7 +71,7 @@ static unsigned oldest_request(unsigned owner, unsigned mask) {
 static unsigned pipe_notice(unsigned owner) {
     if (!pipe_store || !pipe_store->ready[owner])
         return 0;
-    return 1u << oldest_request(owner, pipe_store->ready[owner]);
+    return 1u << ordered_request(owner, pipe_store->ready[owner], 0);
 }
 static void end_request(unsigned owner, unsigned index, u32 err) {
     PendingPipe *r = &pipe_store->pending[owner][index];
@@ -80,7 +84,8 @@ static int cancel_selected(unsigned owner, unsigned mask, const FileCursor *end,
     mask &= pipe_store->active[owner];
     int cancelled = 0;
     while (mask) {
-        unsigned i = oldest_request(owner, mask);
+        // The two-request CancelIo probe delivered the last issued packet first.
+        unsigned i = ordered_request(owner, mask, 1);
         PendingPipe *r = &pipe_store->pending[owner][i];
         mask &= ~(1u << i);
         if ((!end || end == r->endpoint) && (thread == ThreadLimit || thread == r->thread)) {
@@ -157,12 +162,15 @@ static u32 pending_request(unsigned owner, Message *m) {
         pipe_result(m, r);
         return 0;
     }
-    if ((pipe_store->ready[owner] | pipe_store->active[owner]) & bit)
+    if ((pipe_store->ready[owner] | pipe_store->active[owner] | pipe_store->held[owner]) & bit)
         return 87;
-    if (m->n > FileBytes || (m->op == QueuePipeConnect && m->n) || m->b >= ThreadLimit ||
-        (terminated[owner] & (1u << m->b)) ||
-        (m->c && m->c != DiskWithRoutine && m->c != DiskWithContext) ||
-        (m->c == DiskWithRoutine && (m->completion_event || m->op == QueuePipeConnect)))
+    int native = !!(m->c & PipeNative);
+    u32 mode = m->c & ~PipeNative;
+    if (m->n > FileBytes || (m->op == QueuePipeConnect && (m->n || native)) ||
+        m->b >= ThreadLimit || (terminated[owner] & (1u << m->b)) ||
+        (mode && mode != DiskWithRoutine && mode != DiskWithContext) ||
+        (mode == DiskWithRoutine &&
+         ((!native && m->completion_event) || m->op == QueuePipeConnect)))
         return 87;
     Handle *h = lookup(owner, m->value);
     if (!h || !h->pipe)
@@ -172,9 +180,9 @@ static u32 pending_request(unsigned owner, Message *m) {
     if (!h->cursor || !h->cursor->overlapped)
         return 50;
     FileCursor *end = h->cursor;
-    if (end->port && (end->port->owner != owner || m->c == DiskWithRoutine))
+    if (end->port && (end->port->owner != owner || mode == DiskWithRoutine))
         return 87;
-    IoPort *port = m->c == DiskWithContext ? end->port : 0;
+    IoPort *port = mode == DiskWithContext ? end->port : 0;
     if (port && port->count + port->reserved >= PortPackets)
         return 8;
     SyncObject *event = 0;
@@ -206,6 +214,7 @@ static u32 pending_request(unsigned owner, Message *m) {
     r->endpoint = end;
     r->event = event;
     r->thread = m->b;
+    r->native_slot = native ? i + 1 : 0;
     r->destination = port;
     r->order = ++pipe_store->sequence;
     if (port)

@@ -11,14 +11,15 @@ enum {
     DiskPositionMask = 3,
     DiskWithContext = 4,
     DiskWithRoutine = 8,
-    DiskWaitStatus = 16
+    DiskWaitStatus = 16,
+    PipeNative = 32
 };
 #define PORT_WAIT_BASE 0xfffffffff2000000ul
 _Static_assert(PortEntrySize *PortPackets <= FileBytes, "port reply fits one message");
 typedef struct {
     u64 key, context;
     u32 status, bytes;
-    u64 binding;
+    u32 binding, native_slot; // 1+slot only for deferred NT pipe status
 } PortEntry;
 typedef struct IoPort {
     unsigned owner, refs, limit, head, count, reserved;
@@ -34,6 +35,11 @@ static IoPort ports[Clients][PortSlots];
 static IoPort *port_users[Clients][ThreadLimit];
 static PortWait port_waits[Clients][ThreadLimit];
 static u64 port_order;
+static u32 binding_serial;
+static void drop_packet(unsigned owner, const PortEntry *entry) {
+    if (entry->native_slot)
+        pipe_store->held[owner] &= ~(1u << (entry->native_slot - 1));
+}
 
 static void release_port(IoPort *p) {
     if (--p->refs)
@@ -41,11 +47,17 @@ static void release_port(IoPort *p) {
     for (unsigned i = 0; i < ThreadLimit; i++)
         if (port_users[p->owner][i] == p)
             port_users[p->owner][i] = 0;
+    for (unsigned i = 0; i < p->count; i++)
+        drop_packet(p->owner, &p->queue[(p->head + i) % PortPackets]);
     p->count = p->head = 0;
 }
 static void port_retire(unsigned owner, unsigned slot) {
     port_users[owner][slot] = 0;
-    port_waits[owner][slot].handle = 0;
+    PortWait *w = &port_waits[owner][slot];
+    if (w->handle)
+        for (unsigned i = 0; i < w->count; i++)
+            drop_packet(owner, &w->entries[i]);
+    w->handle = 0;
 }
 static u32 create_port(unsigned owner, Message *m, u64 existing) {
     FileCursor *cursor = 0;
@@ -53,6 +65,8 @@ static u32 create_port(unsigned owner, Message *m, u64 existing) {
         Handle *file = lookup(owner, m->port_file);
         if (!file || !file->cursor || (!file->file && !file->pipe))
             return 6;
+        if (binding_serial == ~0u)
+            return 8;
         cursor = file->cursor;
         if (!cursor->overlapped || cursor->port)
             return 87;
@@ -92,7 +106,7 @@ static u32 create_port(unsigned owner, Message *m, u64 existing) {
     }
     if (cursor) {
         cursor->port = p;
-        cursor->port_id = ++port_order;
+        cursor->port_id = ++binding_serial;
         cursor->port_key = ((u64)m->b << 32) | m->a;
         p->refs++;
     }
@@ -119,7 +133,8 @@ static void port_reply(unsigned owner, Message *m, const PortEntry *entries, uns
         encode(line + 16, 8, entries[i].status);
         encode(line + 24, 4, entries[i].bytes);
         // Internal wire flag. Never publish it as OVERLAPPED_ENTRY padding.
-        encode(line + 28, 4, !!entries[i].binding);
+        encode(line + 28, 4, entries[i].binding ? 1 + entries[i].native_slot : 0);
+        drop_packet(owner, &entries[i]);
         if (entries[i].binding) {
             // The original file may have closed while this packet waited.
             // Never signal a new file reusing the same slot or handle.
@@ -244,7 +259,8 @@ static u32 port_request(unsigned owner, Message *m) {
             return 6;
         if (h->port->count + h->port->reserved == PortPackets)
             return 8;
-        push_packet(h->port, (PortEntry){decode(m->data, 8), decode(m->data + 8, 8), 0, m->a, 0});
+        push_packet(h->port,
+                    (PortEntry){decode(m->data, 8), decode(m->data + 8, 8), 0, m->a, 0, 0});
     } else if (m->op == SetPortModes) {
         if (n || m->a & ~(FileSkipPacket | FileSkipSignal))
             return 87;

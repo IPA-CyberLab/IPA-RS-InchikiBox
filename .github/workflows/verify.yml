@@ -33,7 +33,9 @@ jobs:
         run: tools/check
   reference:
     if: github.event_name == 'push'
-    timeout-minutes: 15
+    # The ARM reference passed in 12 min before the extra I/O and queue cases.
+    # Keep the per-executable timeout and active firewall checks on every run.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

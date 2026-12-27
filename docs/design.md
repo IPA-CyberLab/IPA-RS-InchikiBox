@@ -532,6 +532,14 @@ Windows 11 26H2 向け、2026-12-26 確認。[CreateEventA](https://learn.micros
 - [単一](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus)、[複数](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatusex) の取り出しを区別。[OVERLAPPED_ENTRY](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-overlapped_entry) は両方で 32 バイト。アプリが手動送信したコンテキストは、ポインターの値に関わらずデータとして転記する。仮想ディスクが受理した保留中の読み取りには、取り出し時にだけ状態を書き戻す。ファイルの再利用による誤通知を避けるため、関連付けに連番を設けた。
 - [通知モード](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) は即時成功のパケット抑制、ファイル自体の通知抑制を別々に記録。明示イベントの下位ビットによる抑制も区別する。完了関数とポートを同じファイルで併用する要求はエラー 87。初回実装のディスクでは、明示イベントを使わず完了ポートを使う Win32 の読み取りに保留を使う。転送対象のメモリは完了まで有効であることを前提とする。
 
+### パイプでの NT の完了通知
+
+2026-12-27、Windows 11 26H2 の x64・ARM64 向け。[NtReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntreadfile)、[NtWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntwritefile)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block)、[NTSTATUS の重大度](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/using-ntstatus-values) と [完了関数](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/nc-minwinbase-lpoverlapped_completion_routine) を参照。
+
+- Win32 で非同期オープンしたローカルのパイプに NT の転送も受け付ける。NT の保留時は 259 を返し、受理時には状態ブロックを変更しない。完了時は下位 4 バイトの状態と 8 バイト目からの転送量を記録し、間の 4 バイトは保持する。Win32 の `OVERLAPPED` の操作とは書き込む範囲が異なる。
+- [ゲスト側](../src/pipeasync.h) に状態ブロックと完了関数を置く。ポートで取り出すまで公開を遅らせる要求には、[仲介側](../src/completion.h) が要求番号を予約し、取り出し、キュー破棄、待機者の終了時に解放する。パケットのアプリ指定値はアドレスとして解釈しない。手動投稿と NT の通知を区別する内部情報は PE に転記しない。
+- 短いメッセージ読み取りでは `STATUS_BUFFER_OVERFLOW` と転送長を保存する。Win32 の完了関数に渡す警告はエラー 0、結果照会では 234。同期したパイプの NT 転送、NT からのパイプ作成、すべての取り消し競合の再現は今後の課題。取り消しパケットの順番は観測した範囲だけに基づく。
+
 ## 4 KiB を超える文書
 
 2026-12-26、Windows 11 26H2 の 64 ビット向け。[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[SetFilePointerEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfilepointerex) と [SetEndOfFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setendoffile) を基に実装した。ファイルを合計 64 KiB の領域に並べる。伸縮時は先に空き容量を検査し、成功時に後続データを移動する。ファイルを指すハンドルとセクションから毎回最新の格納位置を参照する。解放部分は消去し、末尾を越えた位置までの隙間はゼロにする。

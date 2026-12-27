@@ -175,7 +175,10 @@ static u64 monotonic(void) {
 #include "display.h"
 static void respond(Channel *c) {
     advance_requests();
-    c->pending.notices = pipe_notice(c - channels);
+    unsigned owner = c - channels;
+    c->pending.notices = pipe_notice(owner);
+    if (pipe_store)
+        c->pending.notices |= pipe_store->held[owner] << RequestLimit;
     if (!packet(Write, c->reply[1], &c->pending, 1))
         fail("IPC reply", 0);
     c->pending.op = 0;

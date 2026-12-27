@@ -48,7 +48,9 @@ $aqProbes = @('aqopen','aqearly','aqread','aqready','aqboth','aqmsg','aqsplit','
 $qdProbes = @('qdzero','qdwake','qdrelay','qdeofbatch','qdmanual','qdduplex')
 $arProbes = @('arcancel','arorder','armsg','arpartial','arportevent','arportbit','arready','arskip','arskipwait','arportmsg','arportall','ardup','ardied','arreset','arlisten','arnosignal','ardefer')
 $anProbes = @('anwait','ansend','anread','ancancel','analert','anmsg','ancontext','anport','annoctx','anerror','anpartial','anoffset','anlisten','anapcevent')
-$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes
+$axProbes = @('axall','axex','axreuse','axcancelapc','axexapc','axreadywarn','axportwarn','axnopacket','axntevent','axntcancel','axntmany','axntfull')
+$mwProbes = @('mwempty','mwpost','mwread','mwcheck','mwflags','mwmasks','mwboth','mwmore','mwfilter','mwlegacy','mwget','mwinput','mwclass','mwquit','mwthread','mwwait','mwtimer','mwevents','mwsignal','mwwrong','mwall','mwalllate','mwrelease','mwtimeout','mwapc','mwapclate','mwbad','mwcount','mwpipe')
+$wordProbes = $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes
 
 function Confirm-RecordBlock {
     param([string]$Path, [string[]]$RuleNames)
@@ -122,8 +124,8 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
-                if ($Opt -in $arProbes) { continue }
-                if ($Opt -in $anProbes) { continue }
+                if ($Opt -in $axProbes) { continue }
+                if ($Opt -in $mwProbes) { continue }
                 $basis = if ($Opt -eq 'lcnames' -and $Locale -eq 'ja-JP') { 'japanese' } else { 'observed' }
                 # Before the first transfer a newly opened file was either
                 # signaled or nonsignaled. Compare the whole 96-word trace.

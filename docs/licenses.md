@@ -246,3 +246,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### パイプの保留と取り消し
 
 2026-12-27。[ゲスト側](../src/pipeasync.h)、[仲介側](../src/pipepending.h)、[単体試験](../tests/pendingpipe.h) は自作 MIT。追加依存なし。[自作 PE 間の通信](../tests/asrequest) 2 組、[取り消しなどの観測](../tests/arcancel) 17 組、[NT からの読み書き](../tests/anwait) 14 組は既存の LLVM 18.1.3 を使い、各ソースを各 ISA に 1 回ずつ変換。66 本の CRT なし PE が参照する DLL と関数は自作の宣言と照合し、KERNEL32 と ntdll のみ。テスト用バイナリを MIT でソース配布に含める。Windows のライブラリ、ヘッダー、アイコンや実行コードの取り込みはない。
+
+### NT の通知とメッセージ待機の試験
+
+2026-12-27。自作の [状態とコンテキストの分離](../src/portapi.h)、[通知順の追加試験](../tests/axall) 12 組と [メッセージ待機の試験](../tests/mwempty) 29 組は MIT。既存の LLVM 18.1.3 で両 ISA 用を各 1 回生成。各組で DLL 名とインポートを比較した。82 本とも CRT は参照せず、自作宣言の KERNEL32、ntdll、USER32 の範囲内。Windows 配布ファイルやコールバックのサンプルコードは未使用。サーバー配布物に新規の第三者部品なし。

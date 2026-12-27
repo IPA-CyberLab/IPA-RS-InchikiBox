@@ -36,6 +36,8 @@ for suite in "$@"; do
         asrequest|asreply) defs=aqopen; dlls=(kernel32) ;;
         arcancel|arorder|armsg|arpartial|arportevent|arportbit|arready|arskip|arskipwait|arportmsg|arportall|ardup|ardied|arreset|arlisten|arnosignal|ardefer) defs=aqopen; dlls=(kernel32) ;;
         anwait|ansend|anread|ancancel|analert|anmsg|ancontext|anport|annoctx|anerror|anpartial|anoffset|anlisten|anapcevent) defs=anwait; dlls=(kernel32 ntdll) ;;
+        axall|axex|axreuse|axcancelapc|axexapc|axreadywarn|axportwarn|axnopacket|axntevent|axntcancel|axntmany|axntfull) defs=anwait; dlls=(kernel32 ntdll) ;;
+        mwempty|mwpost|mwread|mwcheck|mwflags|mwmasks|mwboth|mwmore|mwfilter|mwlegacy|mwget|mwinput|mwclass|mwquit|mwthread|mwwait|mwtimer|mwevents|mwsignal|mwwrong|mwall|mwalllate|mwrelease|mwtimeout|mwapc|mwapclate|mwbad|mwcount|mwpipe) defs=mwempty; dlls=(kernel32 user32) ;;
         *) exit 2 ;;
     esac
     dest=build/$suite

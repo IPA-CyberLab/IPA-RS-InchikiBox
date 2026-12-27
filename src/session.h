@@ -204,7 +204,7 @@ typedef struct {
         u32 port_file;        // File handle for port association
         u32 completion_event; // Transfer, issuing client's handle table
     };
-    u32 notices; // First completed slot, one bit, set by the broker
+    u32 notices; // Completion bit and slots held for a later dequeue
     u8 data[FileBytes];
     u64 io_context; // Optional 8-byte field, positioned or pipe I/O with a context.
 } Message;
@@ -242,7 +242,8 @@ typedef struct {
     u64 offset;
     unsigned refs, overlapped, completed, modes;
     struct IoPort *port;
-    u64 port_key, port_id;
+    u64 port_key;
+    u32 port_id;
     DirectoryCursor scan;
 } FileCursor;
 typedef struct {
@@ -615,7 +616,7 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
             cursor->completed = 0;
         }
         push_packet(port, (PortEntry){cursor->port_key, msg->io_context, status, msg->n,
-                                      delay ? cursor->port_id : 0});
+                                      delay ? cursor->port_id : 0, 0});
     }
     if (msg->value && event)
         event->signaled = 1;

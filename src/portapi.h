@@ -63,16 +63,29 @@ static u64 port_api(unsigned id, const u64 *a) {
     }
     if (!m.n || m.n % PortEntrySize || m.n > capacity * PortEntrySize)
         fail("invalid completion count", m.n);
+    // The RPC itself can have returned the first notice of a pipe read.
+    // Publish bytes before the status, including in this immediate path.
+    if (io_notices)
+        collect_pending(0);
     for (unsigned off = 0; off < m.n; off += PortEntrySize) {
         const u8 *entry = m.data + off;
-        if (decode(entry + 28, 4)) {
-            // Only a deferred file transfer marks a status block for
-            // publication. A user-posted context is completely opaque.
-            u64 ov = decode(entry + 8, 8);
-            access_at(ov, 16, W);
-            save(ov + 8, 8, decode(entry + 24, 4));
-            save(ov, 8, decode(entry + 16, 4));
+        unsigned source = decode(entry + 28, 4);
+        if (!source)
+            continue; // user-posted contexts are always opaque
+        u64 token = decode(entry + 8, 8);
+        u64 block = token;
+        if (source > 1) {
+            unsigned slot = source - 2;
+            if (slot >= RequestLimit)
+                fail("invalid NT completion slot", slot);
+            const AsyncRequest *r = &async_requests[slot];
+            if (!r->native || r->routine || r->context != token || (pending_io & (1u << slot)))
+                fail("unexpected NT pipe packet", slot);
+            block = r->block;
         }
+        access_at(block, 16, W);
+        save(block + 8, 8, decode(entry + 24, 4));
+        save(block, source == 1 ? 8 : 4, decode(entry + 16, 4));
     }
     if (batch) {
         for (unsigned off = 0; off < m.n; off += PortEntrySize)

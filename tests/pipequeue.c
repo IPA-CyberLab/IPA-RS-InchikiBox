@@ -88,5 +88,6 @@ void boot(void) {
     CHECK(pipe_resume(1, 0, 0) == -1);
     pending_pipe_tests();
     pending_write_tests();
+    native_packet_tests();
     quit(0);
 }

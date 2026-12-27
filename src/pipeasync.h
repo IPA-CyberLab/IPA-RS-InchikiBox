@@ -1,8 +1,9 @@
 // An outstanding request holds only guest virtual addresses. An issuer's
 // byte-count argument is valid for the duration of the call, never later.
 typedef struct {
-    u64 overlapped, buffer, routine;
+    u64 block, buffer, routine, context;
     u32 length, thread, op;
+    int native;
 } AsyncRequest;
 static AsyncRequest async_requests[RequestLimit];
 static u32 pending_io;
@@ -14,12 +15,19 @@ static void publish_async(const AsyncRequest *r, Message *m) {
         copy_buffer(r->buffer, m->data, m->n, W);
     // As with file I/O the packet can own the final status until dequeue.
     if (!m->c) {
-        save(r->overlapped + 8, 8, m->a);
-        save(r->overlapped, 8, m->b);
+        save(r->block + 8, 8, m->a);
+        save(r->block, r->native ? 4 : 8, m->b);
     }
     if (r->routine && threads[r->thread].state != Terminated) {
         ApcQueue *q = &apcs[r->thread];
-        append_apc(q, (UserApc){r->routine, dos_status(m->b), m->a, r->overlapped});
+        if (r->native)
+            append_apc(q, (UserApc){r->routine, r->context, r->block, 0});
+        else {
+            // A warning such as STATUS_BUFFER_OVERFLOW remains visible in
+            // the status block but the completion routine gets ERROR_SUCCESS.
+            u32 err = m->b >> 30 == 3 ? dos_status(m->b) : 0;
+            append_apc(q, (UserApc){r->routine, err, m->a, r->block});
+        }
         wake_apc(r->thread);
     }
 }
@@ -47,63 +55,102 @@ static void collect_pending(int poll) {
     }
     last_error = saved;
 }
-static int submit_async(u32 op, u64 handle, u64 buf, u32 length, u64 count, u64 ov, u64 fn) {
-    u64 tag = fn ? 0 : load(ov + 24, 8);
-    u64 event = tag & ~1ul;
+// Report admission separately from completion. A partial message read is
+// accepted, has a byte count and can still report a warning to its caller.
+static u32 issue_pipe(AsyncRequest r, u64 handle, u64 event, int context, u32 *bytes, u32 *status) {
     if (!object_number(handle) || (event && !object_number(event)))
-        return error(6);
-    if (length > FileBytes)
-        return error(50);
+        return 6;
+    if (r.length > FileBytes)
+        return 50;
     unsigned slot = RequestLimit;
     for (unsigned i = 0; i < RequestLimit; i++) {
-        if (pending_io & (1u << i)) {
-            if (async_requests[i].overlapped == ov)
-                return error(87);
+        if ((pending_io | port_held) & (1u << i)) {
+            if (async_requests[i].block == r.block)
+                return 87;
         } else if (slot == RequestLimit)
             slot = i;
     }
     if (slot == RequestLimit)
-        return error(8);
-    io_buffer(buf, length, op == QueuePipeRead ? W : R);
-    Message m = {.op = op,
+        return 8;
+    io_buffer(r.buffer, r.length, r.op == QueuePipeRead ? W : R);
+    Message m = {.op = r.op,
                  .value = handle,
-                 .n = length,
+                 .n = r.length,
                  .a = slot,
                  .b = running,
-                 .c = fn          ? DiskWithRoutine
-                      : (tag & 1) ? 0
-                                  : DiskWithContext,
+                 .c = r.routine ? DiskWithRoutine
+                      : context ? DiskWithContext
+                                : 0,
                  .completion_event = event,
-                 .io_context = ov};
-    if (op == QueuePipeWrite)
-        copy_buffer(buf, m.data, length, R);
-    u32 saved = last_error;
-    if (!fn)
-        save(ov, 8, OverlapPending);
-    AsyncRequest r = {ov, buf, fn, length, running, op};
+                 .io_context = r.context};
+    if (r.native)
+        m.c |= PipeNative;
+    if (r.op == QueuePipeWrite)
+        copy_buffer(r.buffer, m.data, r.length, R);
+    if (!r.native && !r.routine)
+        save(r.block, 8, OverlapPending);
     if (!rpc(&m)) {
-        if (m.error != 997)
-            return 0;
-        pending_io |= 1u << slot;
-        async_requests[slot] = r;
-        if (!fn)
-            return 0;
-        save(ov, 8, OverlapPending);
-        apcs[running].reserved++;
+        if (m.error == 997) {
+            pending_io |= 1u << slot;
+            async_requests[slot] = r;
+            if (r.routine) {
+                apcs[running].reserved++;
+                if (!r.native)
+                    save(r.block, 8, OverlapPending);
+            }
+        }
+        return m.error;
+    }
+    publish_async(&r, &m);
+    *bytes = m.a;
+    *status = m.b;
+    return 0;
+}
+static int submit_async(u32 op, u64 handle, u64 buf, u32 length, u64 count, u64 ov, u64 fn) {
+    u64 tag = fn ? 0 : load(ov + 24, 8);
+    u32 saved = last_error, bytes = 0, status = 0;
+    AsyncRequest r = {ov, buf, fn, ov, length, running, op, 0};
+    u32 err = issue_pipe(r, handle, tag & ~1ul, !(tag & 1), &bytes, &status);
+    if (err) {
+        if (!fn || err != 997)
+            return error(err);
         last_error = saved;
         return 1;
     }
-    publish_async(&r, &m);
+    if (!fn && status)
+        return error(dos_status(status));
     if (count)
-        save(count, 4, m.a);
-    if (!fn && m.b)
-        return error(dos_status(m.b));
+        save(count, 4, bytes);
     return 1;
+}
+static u32 native_pipe(int reading, const u64 *a) {
+    // An NT completion context is independent of the IO_STATUS_BLOCK.
+    // With no context and no APC no completion packet is requested.
+    AsyncRequest r = {
+        a[4], a[5], a[2], a[3], a[6], running, reading ? QueuePipeRead : QueuePipeWrite, 1};
+    u32 bytes = 0, status = 0;
+    u32 err = issue_pipe(r, a[0], a[1], !!a[3], &bytes, &status);
+    switch (err) {
+    case 0:
+        return status;
+    case 997:
+        return OverlapPending;
+    case 109:
+    case 232:
+    case 233:
+    case 234:
+    case 535:
+    case 536:
+    case 995:
+        return pipe_status(err);
+    default:
+        return native_error(err);
+    }
 }
 static int cancel_async(u64 handle, int extended, u64 ov) {
     unsigned mask = 0;
     for (unsigned i = 0; i < RequestLimit; i++)
-        if ((pending_io & (1u << i)) && (!ov || async_requests[i].overlapped == ov))
+        if ((pending_io & (1u << i)) && (!ov || async_requests[i].block == ov))
             mask |= 1u << i;
     Message m = {.op = CancelRequests, .value = handle, .a = mask, .b = running, .c = extended};
     return rpc(&m);

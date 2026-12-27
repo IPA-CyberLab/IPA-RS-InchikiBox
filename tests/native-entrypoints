@@ -165,6 +165,12 @@ done
 for name in qdzero qdwake qdrelay qdeofbatch qdmanual qdduplex; do
     observe "$name" 96
 done
+for name in arcancel arorder armsg arpartial arportevent arportbit arready arskip arskipwait arportmsg arportall ardup ardied arreset arlisten arnosignal ardefer; do
+    observe "$name" 96
+done
+for name in anwait ansend anread ancancel analert anmsg ancontext anport annoctx anerror anpartial anoffset anlisten anapcevent; do
+    observe "$name" 96
+done
 for name in lbmeta lbstyle lbbase lbdata lbinsert lbdelete lbempty lbclear lbfind lbtext lbsort lbview lbrect lbpoint lbheight lbscroll lbsel lbmultiple lbrange lbextended lbanchor lbkeys lbchars lbfocus lbnotify lbmouse lbreenter lbnone; do
     observe "$name" 96
 done

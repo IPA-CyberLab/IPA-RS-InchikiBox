@@ -1,4 +1,4 @@
-// User-mode ntdll entry points for ordinary files in the session volume.
+// User-mode ntdll entry points for files and local pipe transfers.
 // Marshal guest LLP64 offsets, never host pointers. Keep LastError separate
 // from NTSTATUS, even when the shared broker uses a Win32 error internally.
 #include "ntname.h"
@@ -143,6 +143,13 @@ static u32 native_transfer(int read, const u64 *a) {
         if (!apc_space(&apcs[running], a[2]))
             return native_error(last_error);
         access_at(a[2], arm ? 4 : 1, X);
+    }
+    if (overlapped_pipes) {
+        Message kind = {.op = TypeDisk, .value = a[0]};
+        if (!rpc(&kind))
+            return native_error(kind.error);
+        if (kind.a == 3)
+            return native_pipe(read, a);
     }
     u32 n = length > VolumeBytes ? VolumeBytes : length;
     Message m = {.op = read ? ReadAtDisk : WriteAtDisk,

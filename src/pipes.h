@@ -15,6 +15,10 @@ enum {
     PipeLocal = 8,
     PipeDeferred = 0x70697065
 };
+// The lower half of a broker notice selects the next result to collect.
+// The upper half pins NT requests whose status will be written on dequeue.
+_Static_assert(RequestLimit == 16, "notice layout");
+enum { RequestMask = (1u << RequestLimit) - 1 };
 #define PIPE_WAIT_BASE 0xfffffffff1000000ul
 typedef struct {
     u8 data[FileBytes];
@@ -40,13 +44,13 @@ typedef struct {
     SyncObject *event;
     struct IoPort *destination;
     u64 order;
-    u32 thread, status, queued_status;
+    u32 thread, status, queued_status, native_slot;
 } PendingPipe;
 typedef struct {
     NamedPipe instances[PipeLimit], tombstone;
     PipeWait waits[Clients][ThreadLimit];
     PendingPipe pending[Clients][RequestLimit];
-    u32 active[Clients], ready[Clients];
+    u32 active[Clients], ready[Clients], held[Clients];
     u64 sequence;
 } PipeStore;
 static PipeStore *pipe_store;
