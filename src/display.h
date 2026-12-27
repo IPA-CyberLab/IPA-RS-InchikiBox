@@ -11,6 +11,7 @@ static u8 *row_packet;
 static u32 frame_serial;
 typedef struct {
     u8 painted[MaxHeight * Clients * MaxWidth * 3], visible[MaxHeight * Clients * MaxWidth * 3];
+    u8 touched[Clients][MaxHeight];
     u64 open_views[Clients];
     PaintArea views[Clients][ChildLimit + 1];
 } Framebuffer;
@@ -37,6 +38,10 @@ static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y
     }
     if (x >= client_width(owner) || y >= client_height(owner))
         fail("display coordinate outside client", owner);
+    // All client drawing passes through this validated, translated row.
+    // A read can conservatively mark the row too. A later comparison
+    // prevents it from being published as a change.
+    frames->touched[owner][y] = 1;
     return pixel_at(frames->painted, owner * Width + x, y);
 }
 #include "bitmap.h"
@@ -136,14 +141,13 @@ static void draw(unsigned owner, Message *msg) {
         if (desktop) {
             // Do not publish a partially painted peer when this window
             // releases its DC. GetPixel still sees the caller's own writes.
+            if (workspace) {
+                output_workspace(publish_workspace(owner));
+                return;
+            }
             for (unsigned y = 0; y < Height; y++)
                 memcpy(pixel_at(frames->visible, owner * Width, y),
                        pixel_at(frames->painted, owner * Width, y), 3 * Width);
-            if (workspace) {
-                presented[owner] = 1;
-                send_workspace();
-                return;
-            }
             if (!exact(Write, 1, (void *)ppm_header(), PpmHeader) ||
                 !exact(Write, 1, frames->visible, RgbLength))
                 fail("display stream", owner);

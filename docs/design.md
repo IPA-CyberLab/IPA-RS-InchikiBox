@@ -892,3 +892,9 @@ Windows 11 26H2、x64 と ARM64 向け。2026-12-27 に [CloseHandle](https://le
 - [レジストリ](../src/registry.h) は [RegCloseKey](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regclosekey) と [RegOpenKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regopenkeyexw) を参照。NT の親キー、照会と終了も同じ表で検査する。[サービス](../src/scm.h) は [CloseServiceHandle](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-closeservicehandle) と [DeleteService](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-deleteservice) に従い、管理用の参照と個別のサービス参照を区別する。削除待ちはサービス停止後かつ参照がなくなった時点で処理する。
 - [仮想装置](../src/devhandles.h) は同じ仲介プロセス内のドライバー再起動にまたがって番号の世代を保持する。[IRP_MJ_CLOSE](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/irp-mj-close) を参照。複製を残して元の番号を閉じた段階ではまだ使用中として扱う。
 - [ドライバーの次の要求](../src/devbus.h) を待つパケットでは、受信容量 272 は転送量を示さない。SYS 専用の経路で正しい容量の要求に限り要求時に 1、送出前に位置情報 16 バイトと実際の入力長 0～256 バイトを計上する。完了時の要求と返送データの計上は別に行う。転送上限、命令上限、期限を変更しない。
+
+### 部分的な再描画と送信
+
+[描画時の座標変換](../src/display.h) を終えてアクセスした行を所有者ごとに記録する。子ウィンドウの原点、クリッピング、上下の重なりを考慮する前の座標で範囲を決めると更新を取り落とす。読み取りも含めて印を付け、確定時に 16 バイトずつ従前の画像と比較する。実際に変わった行だけを確定し、画面上の行に直して [合成](../src/workspace.h) する。隠れた部分も確定画像に残す。初回、移動、表示の切替、Z 順の変更は影を含む全画面を作り直す。差分が空の場合も応答の連番を進める。
+
+[差分試験](../tests/compose.c) は別に保持した全行を毎回合成して確定画像・画面・差分復元結果を照合する。両プロセスが描画中の状態、同じ値の上書き、子の 1 行、画面外、最終画素を含む。全画面の PPM と行単位の送信をそれぞれ検査する。`tools/composition-usage` では同じ ELF で全行確定・全行合成と部分確定・部分合成を比較し、1 回 512 フレームを 3 組実行する。どちらも出力は同じ差分形式とし、比較対象は送信量を保ったまま削減できる処理時間。画面への出力を含むホスト単体の合成試験で、ゲスト命令、ブラウザーや回線は計測に含めない。

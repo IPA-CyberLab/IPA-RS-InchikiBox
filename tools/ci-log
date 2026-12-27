@@ -1,0 +1,29 @@
+#!/bin/bash
+# Download only the completed verification jobs. Some GitHub CLI versions
+# can report success with empty output when a run has only per-job logs.
+set -euo pipefail
+export LC_ALL=C
+[[ $# == 1 && $1 =~ ^[1-9][0-9]*$ ]] || { echo 'usage: tools/ci-log RUN' >&2; exit 2; }
+base=repos/IPA-CyberLab/IPA-RS-InchikiBox/actions
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+gh api "$base/runs/$1/jobs" --jq '.jobs[] | [.id,.name,.head_sha,.conclusion,.workflow_name] | @tsv' >"$tmp/jobs"
+ref=
+declare -A seen
+while IFS=$'\t' read -r id name commit result workflow; do
+    [[ $workflow == verify && $result == success && $id =~ ^[1-9][0-9]*$ &&
+        $commit =~ ^[0-9a-f]{40}$ && ( -z $ref || $ref == "$commit" ) ]]
+    case "$name" in
+        "local (ubuntu-24.04, x86_64)"|"local (ubuntu-24.04-arm, aarch64)"|\
+        "reference (windows-2025)"|"reference (windows-11-arm)") ;;
+        *) exit 1 ;;
+    esac
+    [[ ! -v "seen[$name]" ]]
+    seen["$name"]=$id
+    ref=$commit
+    gh api "$base/jobs/$id/logs" >"$tmp/job"
+    grep -Fq "$commit"$'\t' "$tmp/job"
+    awk -v job="$name" -v id="$id" '{sub(/\r$/,""); print job "\t" id "\t" $0}' "$tmp/job" >>"$tmp/all"
+done <"$tmp/jobs"
+[[ ${#seen[@]} == 4 ]]
+cat "$tmp/all"

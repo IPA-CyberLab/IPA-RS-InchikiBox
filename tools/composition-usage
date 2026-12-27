@@ -1,0 +1,29 @@
+#!/bin/bash
+# Same executable, input and output bytes. Only change the published rows.
+set -euo pipefail
+export LC_ALL=C
+tools/preflight build/measure build/compose
+host=$(uname -m)
+ref=$(git rev-parse HEAD)
+elf=$(sha256sum build/compose | cut -d' ' -f1)
+tmp=$(mktemp -d build/composition.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+tools/composition-records --header
+for trial in 1 2 3; do
+    modes=(full rows)
+    if [[ $trial == 2 ]]; then modes=(rows full); fi
+    for mode in "${modes[@]}"; do
+        timeout 15 build/measure build/compose "${mode:0:1}" >"$tmp/output" 2>"$tmp/time"
+        read -r elapsed rss cpu <"$tmp/time"
+        if [[ $rss == 0 ]]; then rss=; fi
+        if [[ -e $tmp/reference ]]; then
+            cmp "$tmp/reference" "$tmp/output"
+        else
+            mv "$tmp/output" "$tmp/reference"
+        fi
+        stream=$(sha256sum "$tmp/reference" | cut -d' ' -f1)
+        length=$(stat -c %s "$tmp/reference")
+        printf '%s\t%s\tcompose-%s\t%s\t%d\t512\t%d\t%s\t%d\t%d\t%s\n' \
+            "$ref" "$host" "$mode" "$elf" "$trial" "$length" "$stream" "$elapsed" "$cpu" "$rss"
+    done
+done

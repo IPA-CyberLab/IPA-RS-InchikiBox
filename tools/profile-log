@@ -1,5 +1,5 @@
 #!/bin/bash
-# Extract complete desktop measurements from "gh run view RUN --log".
+# Extract complete desktop measurements from tools/ci-log RUN.
 set -euo pipefail
 case "${1:-}" in
     '') prefix=; rounds=128;;

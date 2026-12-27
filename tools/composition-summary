@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+dir=${1:-docs}
+[[ -s $dir/composition-local.tsv && -s $dir/composition-ci.tsv ]]
+tools/verify-records "$dir" >&2
+awk -F'\t' '
+function median(a,b,c) {
+    if(a>b) return median(b,a,c)
+    if(b>c) return median(a,c,b)
+    return b
+}
+function cell(mode,col,scale,  v,a,b,c) {
+    a=data[id,mode,1,col]
+    b=data[id,mode,2,col]
+    c=data[id,mode,3,col]
+    if(a=="" || b=="" || c=="")return ""
+    v=median(a+0,b+0,c+0)
+    return sprintf(col==11?"%d":"%.2f",v/scale)
+}
+function pair(col,scale,  a,b) {
+    a=cell("compose-full",col,scale)
+    b=cell("compose-rows",col,scale)
+    return a=="" || b=="" ? "" : a " / " b
+}
+FNR==1 {source++; next}
+{
+    id=source $2
+    if(!seen[id]++) {
+        order[++n]=id
+        label[id]=(source==1?"手元 ":"CI ") $2
+    }
+    for(i=9;i<=11;i++)data[id,$3,$5,i]=$i
+}
+END {
+    for(j=1;j<=n;j++) {
+        id=order[j]
+        print "| " label[id] " | " pair(10,1000) " | " pair(9,1000000) " | " pair(11,1) " |"
+    }
+}' "$dir/composition-local.tsv" "$dir/composition-ci.tsv"

@@ -181,3 +181,8 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 選択式コンボボックスの比較
 
 2026-12-27。30 組 60 本を [自作の試験と宣言](../tests/cbmeta)、[既存の自作 DEF](../tests/btnclass) から [tools/class-probe](../tools/class-probe) と上記の LLVM 18.1.3 で生成した。全 EXE の import は KERNEL32 と USER32 の名前のみ。試験 PE、試験コードと観測用スクリプトは本体と同じ MIT。Windows のコード、CRT、フォント、SDK のヘッダーや import library は取り込まない。配布は比較試験用で、ランタイムの OCI には含めない。
+
+### CI ログの回収と描画の計測
+
+- 2026-12-27 に確認した [GitHub CLI](https://github.com/cli/cli/blob/v2.45.0/LICENSE)、手元は Ubuntu の `gh 2.45.0-1ubuntu0.3`。パッケージの `/usr/share/doc/gh/copyright` は SHA-256 `9900637065bd15f281845af2ba5f4fba1509698a0e67f9821ecf5fd8853e915d`、Expat と BSD-3-Clause の表示。既存のホスト管理ツールとして [ジョブ取得 API](https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2022-11-28) を呼ぶ。CLI、内部ライブラリ、生成コードを本体・ゲスト・OCI へ取り込まない。ログ取得はゲスト実行終了後に限り、[CI での検査](../tests/ci-log) は自作の固定入力を使いオフラインで行う。
+- [画面合成の試験](../tests/compose.c) は既存の自作実装と計測器を使用。上記の LLVM 18.1.3 でホスト用の静的 ELF をビルドする。試験用バイナリは OCI に含めない。配布する試験ソース、再生する描画命令、測定用のシェルスクリプトは本体と同じ MIT。

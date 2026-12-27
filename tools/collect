@@ -16,6 +16,8 @@ if [[ -e build/folio-profile.tsv ]] || grep -q $'\tfolio-startup\t' "$work/log";
 fi
 tools/profile-log --tray <"$work/log" >"$work/tray-ci.tsv"
 cp build/tray-profile.tsv "$work/tray-local.tsv"
+cp build/composition.tsv "$work/composition-local.tsv"
+tools/composition-records --logs <"$work/log" >"$work/composition-ci.tsv"
 if [[ -e build/nls-usage.tsv ]]; then
     cp build/nls-usage.tsv "$work/nls-local.tsv"
     tools/nls-records --logs <"$work/log" >"$work/nls-ci.tsv"

@@ -102,12 +102,14 @@ static void overlay(u8 *line, int row, unsigned owner) {
         memcpy(line + 3 * left, pixel_at(frames->visible, owner * Width + (left - x), row - y),
                3 * (right - left));
 }
-static unsigned compose(void) {
+static unsigned compose_rows(const u8 *dirty) {
     // One scanline of scratch, regardless of the number of changed pixels.
     // In row mode workspace_pixels also serves as the last transmitted image.
     u8 line[RowWidth * 2];
     unsigned size = RowHeader;
     for (int y = 0; y < Height; y++) {
+        if (dirty && !dirty[y])
+            continue;
         u8 *shown = pixel_at(workspace_pixels, 0, y);
         u8 *p = row_stream ? line : shown;
         memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
@@ -118,8 +120,36 @@ static unsigned compose(void) {
     }
     return size;
 }
-static void send_workspace(void) {
-    unsigned size = compose();
+static unsigned compose(void) {
+    return compose_rows(0);
+}
+// First display and all geometry, visibility and Z-order changes use a
+// full composition, including shadows and the uncovered wallpaper. A
+// content-only change can affect only the translated client scanlines.
+static unsigned publish_workspace(unsigned owner) {
+    u8 dirty[MaxHeight] = {0};
+    PopupBox box = popup_boxes[owner];
+    int initial = !presented[owner];
+    for (unsigned y = 0; y < MaxHeight; y++) {
+        if (!initial && !frames->touched[owner][y])
+            continue;
+        frames->touched[owner][y] = 0;
+        u8 *shown = pixel_at(frames->visible, owner * MaxWidth, y);
+        const u8 *drawn = pixel_at(frames->painted, owner * MaxWidth, y);
+        unsigned start = 0;
+        while (start < RowWidth && same_block(shown + start, drawn + start))
+            start += 16;
+        if (start == RowWidth)
+            continue;
+        memcpy(shown + start, drawn + start, RowWidth - start);
+        int screen = box.y + (int)y;
+        if (popup_shown[owner] && y < box.h && screen >= 0 && screen < MaxHeight)
+            dirty[screen] = 1;
+    }
+    presented[owner] = 1;
+    return initial ? compose() : compose_rows(dirty);
+}
+static void output_workspace(unsigned size) {
     if (row_stream) {
         finish_rows(row_packet, size, ++frame_serial, ScreenRows);
         if (!exact(Write, 1, row_packet, size))
@@ -130,4 +160,7 @@ static void send_workspace(void) {
         !exact(Write, 1, workspace_pixels, RgbLength))
         fail("workspace stream", frame_serial);
     frame_serial++;
+}
+static void send_workspace(void) {
+    output_workspace(compose());
 }

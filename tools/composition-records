@@ -1,0 +1,40 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+header=$'commit\thost\tcomposition\telf_sha256\ttrial\tframes\tbytes\tstream_sha256\twall_ns\tcpu_us\tmaxrss_kib'
+if [[ ${1:-} == --header || ${1:-} == --logs ]]; then
+    printf '%s\n' "$header"
+    if [[ $1 == --header ]]; then exit; fi
+    awk -F'\t' 'BEGIN {OFS=FS}
+        ($5=="compose-full" || $5=="compose-rows") && $1 ~ /^local \(/ {
+            sub(/^.* /,"",$3)
+            if (NF<12 || NF>13) exit 1
+            print $3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
+        }'
+    exit
+fi
+[[ $# == 3 && ($1 == local || $1 == ci) ]]
+awk -F'\t' -v source="$1" -v expected="$2" -v header="$header" '
+function bad(why) {print FILENAME ":" FNR " " why >"/dev/stderr";failed=1;exit 1}
+function pos(x) {return x ~ /^[1-9][0-9]*$/}
+NR==1 {if($0!=header)bad("header");next}
+{
+    if(NF!=11 || length(expected)!=40 || expected!~/^[0-9a-f]+$/ || $1!=expected ||
+       $2!~/^(aarch64|x86_64)$/ || length($4)!=64 || $4!~/^[0-9a-f]+$/)bad("identity")
+    if(!pos($9) || !pos($10) || ($11!="" && !pos($11)))bad("measurement")
+    if($6!="512" || $7!="20571620" ||
+       $8!="56c539d6807043f4ab3f42c6c8b0b1cd40a4219da963b92c809008a73722f76c")bad("stream")
+    n=++seen[$2]
+    if(n==1)count++
+    if(n>6 || !pos($5) || $5!=int((n+1)/2) ||
+       $3!=(n==1 || n==4 || n==5?"compose-full":"compose-rows"))bad("order")
+    if(n>1 && elf[$2]!=$4)bad("ELF changed")
+    elf[$2]=$4
+}
+END {
+    if(failed)exit 1
+    if(count!=(source=="local"?1:2))bad("missing host")
+    for(cpu in seen)if(seen[cpu]!=6)bad("missing trial")
+    if(count==2 && elf["aarch64"]==elf["x86_64"])bad("same ELF")
+    print expected,source,count*6,"composition measurements checked"
+}' "$3"

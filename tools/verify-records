@@ -132,3 +132,9 @@ if [[ $dir != --cell && ( -e $dir/postcard-local.tsv || -e $dir/postcard-ci.tsv 
         tools/postcard-records "$label" "$ref" "$dir/postcard-$label.tsv"
     done
 fi
+if [[ $dir != --cell && ( -e $dir/composition-local.tsv || -e $dir/composition-ci.tsv ) ]]; then
+    ref=$(sed -n '2p' "$dir/local.tsv" | cut -f1)
+    for label in local ci; do
+        tools/composition-records "$label" "$ref" "$dir/composition-$label.tsv"
+    done
+fi

@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+t=$(mktemp -d build/records.XXXXXX)
+trap 'rm -rf "$t"' EXIT
+file=build/composition.tsv
+ref=$(git rev-parse HEAD)
+# Verify log parsing including runners that do not report peak RSS.
+awk -F'\t' 'BEGIN {OFS=FS}
+NR>1 {print "local (ubuntu, x86_64)","check","timestamp " $0}' "$file" |
+    tools/composition-records --logs >"$t/actual"
+cmp "$file" "$t/actual"
+reject() {
+    awk -F'\t' 'BEGIN {OFS=FS}NR==2{if(!col)next; $col=v}1' \
+        col="$1" v="$2" "$file" >"$t/corrupt"
+    if tools/composition-records local "$ref" "$t/corrupt" &>/dev/null; then
+        echo "accepted invalid composition field $1" >&2
+        exit 1
+    fi
+}
+reject 0 ""
+reject 3 compose-rows
+reject 4 "$(printf '%064d' 0)"
+reject 5 2
+reject 6 511
+reject 7 20571621
+reject 8 "$(printf '%064d' 0)"
+reject 10 0
+reject 11 -1

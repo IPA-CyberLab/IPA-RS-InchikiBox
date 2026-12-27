@@ -1,0 +1,169 @@
+// Differential check for the desktop broker. Build the reference surface
+// from each owner's last publication, even when a peer is mid-paint.
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/broker.h"
+static _Noreturn void fail(const char *reason, u64 detail) {
+    say(reason);
+    hex(detail);
+    quit(254);
+}
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(1 + __LINE__ % 253);                                                              \
+    } while (0)
+static Framebuffer desktop_frames;
+static u8 reference[LargeFrame], replayed[LargeFrame], full[LargeFrame];
+static u8 packet_bytes[ScreenLimit];
+static unsigned sequence;
+static int same_rgb(const u8 *a, const u8 *b) {
+    for (unsigned i = 0; i < RgbLength; i += 16)
+        if (!same_block(a + i, b + i))
+            return 0;
+    return 1;
+}
+static unsigned compare(unsigned owner) {
+    if (owner < Clients) {
+        for (unsigned y = 0; y < Height; y++)
+            memcpy(pixel_at(reference, owner * Width, y),
+                   pixel_at(frames->painted, owner * Width, y), RowWidth);
+    }
+    unsigned n = owner < Clients ? publish_workspace(owner) : compose();
+    CHECK(n <= ScreenLimit);
+    CHECK(same_rgb(frames->visible, reference));
+    if (row_stream) {
+        finish_rows(row_packet, n, ++sequence, ScreenRows);
+        CHECK(apply_rows(replayed, row_packet, n, sequence, 1));
+        CHECK(same_rgb(replayed, workspace_pixels));
+    }
+    // Use the same overlay rules but force all rows through the original
+    // composition, including both shadows and the entire wallpaper.
+    int old = row_stream;
+    u8 *saved = workspace_pixels;
+    row_stream = 0;
+    workspace_pixels = full;
+    compose();
+    CHECK(same_rgb(saved, full));
+    workspace_pixels = saved;
+    row_stream = old;
+    return n;
+}
+static void layout(void) {
+    popup_boxes[0] = (PopupBox){-12, 20, 512, 360};
+    popup_boxes[1] = (PopupBox){316, -25, 452, 384};
+    popup_shown[0] = popup_shown[1] = 1;
+    popup_top = 1;
+    for (unsigned i = 0; i < Clients; i++)
+        solid_rect(i, &frames->views[i][0], 0, 0, Width, Height, (i + 1) * 0x204080u);
+}
+static void exercise(void) {
+    memset(frames, 0, sizeof *frames);
+    memset(reference, 0, sizeof reference);
+    memset(replayed, 0, sizeof replayed);
+    memset(workspace_pixels, 0, RgbLength);
+    presented[0] = presented[1] = 0;
+    layout();
+    compare(1);
+    compare(0);
+    CHECK(compare(0) == RowHeader);
+    CHECK(compare(1) == RowHeader);
+    // A read and an identical write do not count as a changed row.
+    u8 *p = area_pixel(0, &frames->views[0][0], 50, 25);
+    CHECK(decode(p, 3) == 0x204080);
+    encode(p, 3, 0x204080);
+    CHECK(compare(0) == RowHeader);
+    // One covered pixel may become visible later without further drawing.
+    encode(area_pixel(0, &frames->views[0][0], 450, 45), 3, 0xffffff);
+    CHECK(compare(0) == RowHeader);
+    popup_top = 0;
+    compare(Clients);
+    CHECK(decode(pixel_at(workspace_pixels, 438, 65), 3) == 0xffffff);
+    // An offset child touches source row 29, translated to screen row 49.
+    PaintArea *sub = &frames->views[0][1];
+    sub->painting = 1;
+    sub->x = 41;
+    sub->y = 22;
+    sub->bounds = pack_region(1, 0, 65, 20) | (2ul << 48);
+    solid_rect(0, sub, 0, 7, 70, 8, 0xffa500);
+    unsigned n = compare(0);
+    if (row_stream) {
+        CHECK(n > RowHeader && decode(row_packet + RowHeader, 2) == 49);
+        CHECK(n == RowHeader + 4 + 16u * (row_packet[RowHeader + 3] - row_packet[RowHeader + 2]));
+    }
+    for (unsigned i = 0; i < 96; i++) {
+        unsigned a = i & 1;
+        if (!(i % 7)) {
+            popup_boxes[a].x = (int)(i * 107 % 1700) - 500;
+            popup_boxes[a].y = (int)(i * 43 % 970) - 370;
+            popup_top = i >> 1 & 1;
+            popup_shown[a] = !!(i % 3);
+            compare(Clients);
+        }
+        // The other half already contains uncommitted client writes.
+        for (unsigned g = 0; g < Clients; g++) {
+            unsigned w = client_width(g), h = client_height(g);
+            int y = (i * 153 + g * 17) % h;
+            solid_rect(g, &frames->views[g][0], (i * 33 + g) % w, y, w, y + 1 + i % 23,
+                       i * 1037 + g);
+        }
+        compare(a);
+    }
+    popup_boxes[0] = (PopupBox){0, 0, MaxWidth, MaxHeight};
+    popup_boxes[1] = (PopupBox){MaxWidth, 0, MaxWidth, MaxHeight};
+    popup_shown[0] = popup_shown[1] = 1;
+    compare(Clients);
+    for (unsigned i = 0; i < Clients; i++) {
+        encode(area_pixel(i, &frames->views[i][0], 0, 0), 3, 0x083221);
+        encode(area_pixel(i, &frames->views[i][0], MaxWidth - 1, MaxHeight - 1), 3, 0x533fff);
+        compare(i);
+    }
+}
+// A separate process per mode makes the CPU and peak RSS comparable.
+// Use the same drawing and wire encoder, including serialization to fd 1.
+static void benchmark(int rows) {
+    row_stream = 1;
+    layout();
+    for (unsigned i = 0; i < 512; i++) {
+        unsigned owner = i & 1;
+        PaintArea *view = &frames->views[owner][0];
+        unsigned y = (i / 2 % 10) * 28 + 32;
+        if (i >= 2) {
+            unsigned previous = ((i / 2 - 1) % 10) * 28 + 32;
+            solid_rect(owner, view, 28, previous, 244, previous + 28, (owner + 1) * 0x204080u);
+        }
+        solid_rect(owner, view, 28, y, 244, y + 28, 0x8f7844u + i * 43);
+        unsigned n;
+        if (rows)
+            n = publish_workspace(owner);
+        else {
+            for (unsigned j = 0; j < Height; j++)
+                memcpy(pixel_at(frames->visible, owner * Width, j),
+                       pixel_at(frames->painted, owner * Width, j), RowWidth);
+            presented[owner] = 1;
+            n = compose();
+        }
+        CHECK(n <= ScreenLimit);
+        finish_rows(row_packet, n, ++sequence, ScreenRows);
+        CHECK(exact(Write, 1, row_packet, n));
+    }
+}
+void boot(long *args) {
+    desktop = wide_screen = workspace = 1;
+    frames = &desktop_frames;
+    workspace_setup();
+    row_packet = packet_bytes;
+    if (args[0] == 2) {
+        const char *opt = (char *)args[2];
+        if (!opt[0] || opt[1] || (opt[0] != 'f' && opt[0] != 'r'))
+            quit(2);
+        benchmark(opt[0] == 'r');
+        quit(0);
+    }
+    if (args[0] != 1)
+        quit(2);
+    exercise();
+    row_stream = 1;
+    exercise();
+    quit(0);
+}

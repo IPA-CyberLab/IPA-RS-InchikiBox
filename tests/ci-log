@@ -1,0 +1,48 @@
+#!/bin/bash
+# Exercise the CLI adapter entirely offline, including incomplete runs.
+set -euo pipefail
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat >"$tmp/gh" <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+hash=0123456789abcdef0123456789abcdef01234567
+[[ $1 == api ]]
+case $2 in
+    */runs/123/jobs)
+        names=('local (ubuntu-24.04, x86_64)' 'reference (windows-11-arm)'
+               'local (ubuntu-24.04-arm, aarch64)' 'reference (windows-2025)')
+        case "$condition" in
+            missing) unset 'names[3]' ;;
+            duplicate) names[3]=${names[1]} ;;
+            unknown) names[3]='local (other)' ;;
+        esac
+        for id in "${!names[@]}"; do
+            status=success
+            if [[ $id == 2 ]]; then
+                if [[ $condition == mixed ]]; then hash=${hash//0/f}; fi
+                if [[ $condition == failed ]]; then status=failure; fi
+            fi
+            printf '%d\t%s\t%s\t%s\tverify\n' "$((id+1))" "${names[id]}" "$hash" "$status"
+        done ;;
+    */jobs/[1234]/logs)
+        if [[ $2 == */4/logs ]]; then
+            case "$condition" in
+                empty) exit 0 ;;
+                unavailable) exit 1 ;;
+                wrong) hash=${hash//0/f} ;;
+            esac
+        fi
+        printf '2026-01-01T00:00:00Z %s\taarch64\r\n' "$hash" ;;
+    *) exit 1 ;;
+esac
+SCRIPT
+chmod +x "$tmp/gh"
+export PATH="$tmp:$PATH"
+condition=ok tools/ci-log 123 >"$tmp/good"
+[[ $(wc -l <"$tmp/good") == 4 ]]
+grep -q $'^reference (windows-11-arm)\t2\t2026-.*\taarch64$' "$tmp/good"
+for reason in missing duplicate unknown mixed failed empty unavailable wrong; do
+    if condition=$reason tools/ci-log 123 >"$tmp/output"; then exit 1; fi
+    test ! -s "$tmp/output"
+done

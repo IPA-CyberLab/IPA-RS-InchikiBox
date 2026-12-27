@@ -1,5 +1,5 @@
 #!/bin/bash
-# Feed a completed four-job "gh run view RUN --log" via stdin.
+# Feed the four completed jobs from tools/ci-log RUN via stdin.
 set -euo pipefail
 manifest=tests/pe/SHA256SUMS
 if [[ ${1:-} == --archived ]]; then manifest=docs/fixtures.sha256; shift; fi
