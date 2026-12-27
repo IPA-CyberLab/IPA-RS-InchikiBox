@@ -204,3 +204,31 @@ tools/desktop-plan "$IMAGE" any cards-demo ephemeral indexcards >cards-pod.yaml
 `cardkeys` はショートカット版、`cardpopup` は右クリック版の交換カード。`almanac` は予定表、`sticky` は 4 枚の付箋になる。両方のコマンドで同じ名前を指定する。どの CPU に配置しても ConfigMap の 2 本のハッシュと役割は共通。試験先を固定する場合だけ `any` を `x86_64` または `aarch64` に変える。再起動試験では名前空間ごとに専用の [ReadWriteOncePod の保存先](../tools/desktop-plan) を用意し、最初は `new`、前の Pod の終了とデタッチを確認した後は同じセッション名と `resume` を使う。接続とネットワーク制限は既述の手順に従う。
 
 `tests/pod-apps` は ConfigMap から実際の PE を復号してハッシュを確認し、生成したコマンドから実行ファイルの絶対パスとマウント先を手元の試験ディレクトリに置き換える。初期化、ソケットの準備、操作、保存先を引き継いだ起動をローカルプロセスで試す。実クラスタ上の CNI、CSI、ユーザー名前空間、秘密情報、認証と顧客間の隔離はここでは確認できない。
+
+## 専用の名前空間と保存先
+
+2026-12-27、Kubernetes v1.38。実験用の管理端末で [tools/tenant-plan](../tools/tenant-plan) を使うと、1 顧客の 1 セッションに 1 名前空間を割り当てられる。Pod は従来どおり通常のコンテナとして起動し、両 ISA の PE を同じデスクトップで扱う。専用 CRI の登録は不要。以下はファイルを生成するだけでクラスタには送信しない。
+
+```bash
+set -euo pipefail
+source tools/workspace-env
+: "${REPOSITORY:?}"
+image=$REPOSITORY@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+plan=(tools/tenant-plan tea desk)
+out=$(mktemp -d)
+"${plan[@]}" namespace >"$out/01-namespace.yaml"
+"${plan[@]}" policy >"$out/02-policy.yaml"
+"${plan[@]}" claim local-csi >"$out/03-claim.yaml"
+"${plan[@]}" fixtures >"$out/04-folio.yaml"
+"${plan[@]}" package aarch64 >"$out/05-setup.yaml"
+"${plan[@]}" pod "$image" any new setup-aarch64 >"$out/06-first.yaml"
+"${plan[@]}" pod "$image" any resume installed >"$out/resume.yaml"
+printf '%s\n' "$out"
+```
+
+1. 管理側で顧客と机を認可し、再利用しないラベルを発行する。各 1〜31 文字。小文字英数字と内部ハイフンを許す。先頭ラベルの長さを含めた名前空間名全体を 63 文字以内に制限する。例は `ib-3-tea-desk`。既存の名前空間への上書きは避け、管理権限を顧客に渡さず、[Pod Security Admission](https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/) を restricted v1.38 で適用する。共有クラスタでの [テナント間分離](https://kubernetes.io/docs/concepts/security/multi-tenancy/) には RBAC、ノードとストレージ側の対策も必要。
+2. 先に [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) と [ResourceQuota](https://kubernetes.io/docs/concepts/policy/resource-quotas/) を作成して有効性を検証する。入出力とも許可ルールなし。別の許可ルールの追加、ノードとの通信や L4 以外まで一律に止める保証はない。CNI の反映と外部遮断を別途検証する。Pod 1 個、CPU 上限計 1、メモリ上限計 128 MiB、PVC 1 個、要求容量計 1 GiB、Service 0 個。Pod の [ユーザー名前空間](https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/) を有効にしたまま使う。
+3. `local-csi` を当該環境で [ReadWriteOncePod](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes) を実施できる CSI の StorageClass に置き換える。新規 PVC と 2 種の ConfigMap を順に作成し、前節の方法で PE を照合してから `06-first.yaml` を使う。保存先の作成、インストール、起動に同じ `--state-scope tea/desk` を渡す。`any` は両 CPU で動かす通常用。実機試験では `x86_64` と `aarch64` にそれぞれ固定する。
+4. 保存して両アプリを終了する。終了済み Pod も `count/pods` に数えるため、旧 Pod の削除とボリュームの解放を確認してから、同じ PVC とアプリを残して `resume.yaml` のみで再開する。`new` は再実行しない。ラベル不一致時は割り当てを調査する。保存先の作り直しや検査の無効化はしない。
+
+[tests/pod-scope](../tests/pod-scope) は YAML の範囲、上限、両 PE とインストーラーを照合し、コマンド配列をローカルで実行する。日本語文書の保存、顧客または机を替えた起動の拒否、保存先の無変更、正しい再開とアンインストール後の文書を調べる。実クラスタでの Admission、クォータ、ネットワーク、CSI、顧客間の隔離と接続認証は未検証。[保存先検査の限界](design.md#保存先の取り違え検査) も参照。

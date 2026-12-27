@@ -1,0 +1,92 @@
+#!/bin/bash
+# Offline only. Create a new dedicated namespace, then apply policy before
+# creating the fixtures, a claim or a Pod. Never grant the guest API access.
+set -euo pipefail
+export LC_ALL=C
+usage() {
+    echo 'usage: tools/tenant-plan TENANT SESSION namespace|policy|claim CLASS|fixtures [APP]|package|tray-package|kanban-package ARCH|pod IMAGE ARCH MODE [APP]' >&2
+    exit 2
+}
+[[ $# -ge 3 ]] || usage
+tenant=$1
+desk=$2
+action=$3
+shift 3
+for label in "$tenant" "$desk"; do
+    [[ $label =~ ^[a-z0-9]([a-z0-9-]{0,29}[a-z0-9])?$ ]] || usage
+done
+# Including the first length distinguishes e.g. a-b/c and a/b-c.
+ns="ib-${#tenant}-$tenant-$desk"
+[[ ${#ns} -le 63 ]] || usage
+case $action in
+    namespace)
+        [[ $# == 0 ]] || usage
+        cat <<YAML
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: $ns
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.38
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.38
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.38
+YAML
+        exit ;;
+    policy)
+        [[ $# == 0 ]] || usage
+        sed "/^metadata:$/a\\  namespace: $ns" deploy/deny.yaml
+        cat <<YAML
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: inchiki-session
+  namespace: $ns
+spec:
+  hard:
+    count/pods: "1"
+    limits.cpu: "1"
+    limits.memory: 128Mi
+    persistentvolumeclaims: "1"
+    requests.storage: 1Gi
+    services: "0"
+YAML
+        exit ;;
+    claim)
+        [[ $# == 1 ]] || usage
+        plan=(claim "$desk" "$1") ;;
+    fixtures)
+        [[ $# -le 1 ]] || usage
+        plan=(fixtures "$@") ;;
+    package|tray-package|kanban-package)
+        [[ $# == 1 ]] || usage
+        plan=("$action" "$1") ;;
+    pod)
+        [[ $# == 3 || $# == 4 ]] || usage
+        plan=("$1" "$2" "$desk" "$3" "${@:4}") ;;
+    *) usage ;;
+esac
+# Only transform our own renderer output. Fail closed if the generated
+# command layout changes or a state-using process lacks a binding.
+yaml=$(tools/desktop-plan "${plan[@]}" | awk -v ns="$ns" -v scope="$tenant/$desk" -v action="$action" '
+    /^metadata:$/ {print; print "  namespace: " ns; metadata++; next}
+    /^kind: Pod$/ {pod++}
+    /^      command: / {
+        if (tagged != uses) exit 1
+        if ($0 ~ /"\/inchiki",/ || $0 ~ /"\/seat", "--(wide|workspace)",/) {
+            if (!sub(/", /, "\", \"--state-scope\", \"" scope "\", ")) exit 1
+            tagged++
+        }
+    }
+    /"--state"|"--create-state"/ {uses++}
+    {print}
+    END {
+        if (metadata != 1 || tagged != uses) exit 1
+        if (action == "pod") {if (pod != 1 || !tagged) exit 1}
+        else if (pod || tagged) exit 1
+    }
+')
+printf '%s\n' "$yaml"

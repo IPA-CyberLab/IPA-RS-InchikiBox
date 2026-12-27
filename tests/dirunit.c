@@ -582,11 +582,16 @@ static int argument(const char *s, const char *t) {
 }
 void boot(long *args) {
     long normalized[4];
-    if (args[0] == 5 && argument((const char *)args[2], "--volume-kib")) {
-        volume_capacity = volume_size_option((const char *)args[3]);
-        CHECK(volume_capacity);
-        if (volume_capacity > BaseVolume)
-            volume = reserve(volume_capacity);
+    if (args[0] == 5) {
+        if (argument((const char *)args[2], "--state-scope")) {
+            CHECK(set_state_scope((const char *)args[3]));
+        } else {
+            CHECK(argument((const char *)args[2], "--volume-kib"));
+            volume_capacity = volume_size_option((const char *)args[3]);
+            CHECK(volume_capacity);
+            if (volume_capacity > BaseVolume)
+                volume = reserve(volume_capacity);
+        }
         normalized[0] = 3;
         normalized[1] = args[1];
         normalized[2] = args[4];

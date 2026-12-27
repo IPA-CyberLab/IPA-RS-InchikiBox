@@ -146,6 +146,7 @@ tools/postcard-usage | tee build/postcard-usage.tsv
 tools/postcard-records local "$(git rev-parse HEAD)" build/postcard-usage.tsv
 tools/modal-usage | tee build/modal-usage.tsv
 timeout 20 tests/isolation
+timeout 45 tests/state-scope
 timeout 50 tests/tenants
 timeout 120 tests/review-tenants
 for version in formnav formdlg formmodal; do
@@ -153,6 +154,7 @@ for version in formnav formdlg formmodal; do
 done
 tools/oci
 timeout 90 tests/pod-matrix
+timeout 90 tests/pod-scope
 timeout 180 tests/pod-desktop
 timeout 180 tests/pod-apps
 timeout 120 tests/pod-tray

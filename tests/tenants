@@ -13,7 +13,8 @@ cleanup() {
 trap cleanup EXIT
 names=ABCDEFGHA
 for i in {0..7}; do
-    build/inchiki --create-state "$tmp/$i.volume"
+    scope[i]="group-$((i / 2))/desk-$((i % 2))"
+    build/inchiki --state-scope "${scope[i]}" --create-state "$tmp/$i.volume"
     nonce[i]=$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')
     [[ ${#nonce[i]} == 8 ]]
 done
@@ -36,7 +37,7 @@ for visit in 1 2; do
         exec {w}<>"$base.in" {r}<>"$base.out"
         tx[i]=$w
         rx[i]=$r
-        timeout 20 build/inchiki --state "$tmp/$i.volume" "tests/tenant/$arch.exe" \
+        timeout 20 build/inchiki --state-scope "${scope[i]}" --state "$tmp/$i.volume" "tests/tenant/$arch.exe" \
             <"$base.in" >"$base.out" &
         pid[i]=$!
         printf %s "$visit${names:i:2}" >&"$w"
@@ -52,5 +53,19 @@ for visit in 1 2; do
         [[ $received == "${nonce[i]}" ]]
         exec {w}>&- {r}>&-
     done
+    # Same tenant with a different session, then a second tenant with
+    # the same session. The owner is still the very same Linux UID.
+    (cd "$tmp" && sha256sum *.volume >hashes)
+    for i in {0..7}; do
+        for other in $((i ^ 1)) $((i ^ 2)); do
+            rc=0
+            timeout 5 build/inchiki --state-scope "${scope[i]}" --state "$tmp/$other.volume" \
+                tests/tenant/x86_64.exe </dev/null >"$tmp/denied" 2>"$tmp/error" || rc=$?
+            [[ $rc == 255 && ! -s $tmp/denied ]]
+            grep -Fq 'state scope mismatch' "$tmp/error"
+        done
+    done
+    (cd "$tmp" && sha256sum -c --quiet hashes)
 done
+echo "32 incorrect volume assignments rejected without changing any session"
 echo "Eight separate sessions in two visits: event, mutex, pipe, mapping, file, HKCU and own value after ISA change passed"

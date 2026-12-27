@@ -2,6 +2,7 @@
 // after all clones. Guest paths, object addresses and handles never appear
 // in host system calls. Numbers in this file format are little endian.
 #include "encoding.h"
+#include "statescope.h"
 enum {
     Pread = Audit == 0xc000003e ? 17 : 67,
     Pwrite = Audit == 0xc000003e ? 18 : 68,
@@ -17,6 +18,28 @@ enum {
 #define SlotBytes (volume_capacity + StateOverhead)
 #define StateBytes (SlotBytes * 2u)
 static u8 state_magic[8] = {'I', 'B', 'S', 'T', 'A', 'T', 'E', 1};
+// A tagged image uses a distinct signature and two identical scope
+// records. Reject a wrong assignment before loading any saved object.
+// This protects against volume mix-ups, not a malicious storage provider.
+static u8 state_scope[ScopeBytes];
+static int set_state_scope(const char *scope) {
+    if (state_scope[0] || !valid_scope(scope))
+        return 0;
+    for (unsigned i = 0; scope[i]; i++)
+        state_scope[i] = scope[i];
+    return 1;
+}
+static unsigned state_prefix(void) {
+    return PrefixBytes + (state_scope[0] ? ScopeBytes : 0);
+}
+static void check_scope(const u8 *p, unsigned slot) {
+    if (decode(p, 8) != decode(state_magic, 8))
+        fail("state signature or version", slot);
+    if (state_scope[0])
+        for (unsigned j = 0; j < ScopeBytes; j++)
+            if (p[PrefixBytes + j] != state_scope[j])
+                fail("state scope mismatch", slot);
+}
 static const char *state_path;
 static int state_fd = -1;
 static u8 *snapshot;
@@ -27,6 +50,8 @@ static void state_open(const char *path, int create) {
     state_magic[7] = 1;
     for (unsigned n = BaseVolume; n < volume_capacity; n *= 2)
         state_magic[7]++;
+    if (state_scope[0])
+        state_magic[7] |= 0x80;
     // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
     int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
     long fd = sys(OpenAt, -100, (long)path, flags, 0600, 0);
@@ -84,7 +109,8 @@ static u32 state_crc(const u8 *p, unsigned n) {
 // full 32-bit length between its flags and path, with no inline length.
 // Old readers reject that flag as a size exceeding the former capacity.
 enum { StoredLong = 0x2000, StoredTimes = 0x4000, StoredDirectory = 0x8000 };
-_Static_assert(PrefixBytes + IdentityHeader + 4 + FileCount * (32 + IdentityRow + 2 * NameUnits) +
+_Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 4 +
+                       FileCount * (32 + IdentityRow + 2 * NameUnits) +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    StateOverhead,
@@ -99,7 +125,9 @@ static void state_save(void) {
     encode(p + 8, 8, generation + 1);
     unsigned linked = 0;
     encode(p + 28, 4, 0);
-    unsigned used = PrefixBytes;
+    if (state_scope[0])
+        memcpy(p + PrefixBytes, state_scope, ScopeBytes);
+    unsigned used = state_prefix();
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = &files[i];
         if (f->pending)
@@ -152,6 +180,8 @@ static _Noreturn void create_state(const char *path) {
     initial_volume();
     state_open(path, 1);
     memcpy(snapshot, state_magic, 8);
+    if (state_scope[0])
+        memcpy(snapshot + PrefixBytes, state_scope, ScopeBytes);
     state_io(Pwrite, snapshot, SlotBytes, 0);
     state_io(Pwrite, snapshot, SlotBytes, SlotBytes);
     state_dirty = 1;
@@ -166,9 +196,8 @@ static void state_load(void) {
     u8 *p = snapshot;
     u64 seq[2];
     for (unsigned slot = 0; slot < 2; slot++) {
-        state_io(Pread, p, PrefixBytes, slot * SlotBytes);
-        if (decode(p, 8) != decode(state_magic, 8))
-            fail("state signature or version", slot);
+        state_io(Pread, p, state_prefix(), slot * SlotBytes);
+        check_scope(p, slot);
         seq[slot] = decode(p + 8, 8);
         if (seq[slot] && ((seq[slot] - 1) & 1) != slot)
             fail("state generation", slot);
@@ -178,14 +207,15 @@ static void state_load(void) {
     if (!generation || (seq[!slot] && generation - seq[!slot] != 1))
         fail("inconsistent state generations", generation);
     state_io(Pread, p, SlotBytes, slot * SlotBytes);
+    check_scope(p, slot);
     unsigned used = decode(p + 16, 4);
-    if (used < PrefixBytes || used > SlotBytes || decode(p + 8, 8) != generation ||
+    if (used < state_prefix() || used > SlotBytes || decode(p + 8, 8) != generation ||
         decode(p + 20, 4) != state_crc(p, used))
         fail("damaged state", slot);
     file_count = decode(p + 24, 4);
     if (file_count > FileCount)
         fail("invalid state object count", file_count);
-    unsigned pos = PrefixBytes;
+    unsigned pos = state_prefix();
     for (unsigned i = 0; i < file_count; i++) {
         if (used - pos < 4)
             fail("short state file record", i);

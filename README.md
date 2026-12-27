@@ -356,6 +356,8 @@ tests/process-libs
 
 ### Kubernetes で同じデスクトップを試す
 
+顧客ごとの試験には [専用の名前空間と保存先](docs/deploy.md#専用の名前空間と保存先) を使える。`tools/tenant-plan tea desk` は保存先の作成と再開の両方に `--state-scope tea/desk` を渡し、ラベルの異なる保存先を拒否する。これは割り当て間違いの検査であり、接続認証と認可は未実装。
+
 [Pod の起動、操作と保存先の再利用](docs/deploy.md#同じ-pod-で-2-種類の-pe-を操作する)を参照。`tools/desktop-plan` は 2 本の PE を共通の ConfigMap として用意し、専用のセッション用に Pod 定義を出力する。実クラスタでの検証と利用者認証は未実施。管理者による自作 PE の試験に限る。
 
 ### スレッドに通知を届ける

@@ -1,0 +1,122 @@
+#!/bin/bash
+# Inspect and run the generated command arrays locally. No cluster API calls.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki build/seat build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+source tests/pod-command.sh
+image=registry.invalid/desk@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+plan=(tools/tenant-plan tea desk)
+ns=ib-3-tea-desk
+invalid() {
+    if tools/tenant-plan "$@" >"$dir/unexpected" 2>"$dir/error"; then exit 1; fi
+    [[ ! -s $dir/unexpected && -s $dir/error ]]
+}
+for bad in '' '-dock' 'room-' 'Room' 'a b' 'desk/23' $'desk\nkind: Test' '東京' '01234567890123456789012345678901'; do
+    invalid "$bad" desk namespace
+    invalid tea "$bad" policy
+done
+invalid 0123456789012345678901234567890 0123456789012345678901234567890 namespace
+invalid tea desk claim 'not a class'
+invalid tea desk pod "$image" any resume setup-aarch64
+invalid tea desk pod "$image" x86_64 new installed
+invalid tea desk namespace unexpected
+tools/tenant-plan a-b c namespace | grep -Fx '  name: ib-3-a-b-c'
+tools/tenant-plan a b-c namespace | grep -Fx '  name: ib-1-a-b-c'
+"${plan[@]}" namespace >"$dir/ns"
+grep -Fxq "  name: $ns" "$dir/ns"
+for mode in warn audit enforce; do
+    grep -Fxq "    pod-security.kubernetes.io/$mode: restricted" "$dir/ns"
+    grep -Fxq "    pod-security.kubernetes.io/$mode-version: v1.38" "$dir/ns"
+done
+"${plan[@]}" policy >"$dir/policy"
+[[ $(grep -Fxc "  namespace: $ns" "$dir/policy") == 2 ]]
+sed -e '/^---$/,$d' -e '/^  namespace: /d' "$dir/policy" | cmp - deploy/deny.yaml
+for quota in 'count/pods: "1"' 'services: "0"' 'limits.memory: 128Mi' 'limits.cpu: "1"' \
+    'persistentvolumeclaims: "1"' 'requests.storage: 1Gi'; do
+    grep -Fxq "    $quota" "$dir/policy"
+done
+"${plan[@]}" claim local-csi >"$dir/claim"
+grep -Fxq "  namespace: $ns" "$dir/claim"
+grep -Fxq '  name: inchiki-state-desk' "$dir/claim"
+grep -Fxq '  accessModes: [ReadWriteOncePod]' "$dir/claim"
+verify_plan() {
+    local count=$1
+    shift
+    "${plan[@]}" pod "$image" "$@" >"$dir/pod"
+    grep -Fxq "  namespace: $ns" "$dir/pod"
+    [[ $(grep -Fc '"--state-scope", "tea/desk"' "$dir/pod") == "$count" ]]
+    [[ $(grep -Ec '"--(create-)?state"' "$dir/pod") == "$count" ]]
+    [[ $(grep -Fc '"--state-scope"' "$dir/pod") == "$count" ]]
+    if [[ $2 != ephemeral ]]; then
+        grep -Fq 'claimName: inchiki-state-desk' "$dir/pod"
+    fi
+}
+for host in x86_64 aarch64 any; do
+    verify_plan 2 "$host" ephemeral
+    verify_plan 3 "$host" new setup-x86_64
+    verify_plan 3 "$host" new tray-setup-aarch64
+    verify_plan 3 "$host" new kanban-setup-x86_64
+    verify_plan 1 "$host" resume installed
+done
+mkdir "$dir/data" "$dir/pe" "$dir/exchange"
+decode() {
+    local name=$1 source=$2
+    grep -Fxq "  namespace: $ns" "$dir/apps"
+    grep -F "  $name.exe: " "$dir/apps" | cut -d'"' -f2 | base64 -d >"$dir/pe/$name.exe"
+    cmp "$dir/pe/$name.exe" "$source"
+}
+"${plan[@]}" fixtures >"$dir/apps"
+for arch in x86_64 aarch64; do decode "$arch" "tests/folio/$arch.exe"; done
+"${plan[@]}" package aarch64 >"$dir/apps"
+decode setup tests/package/aarch64.exe
+run_step() {
+    read_command "$@"
+    "${command[@]}"
+}
+private=$dir/exchange/private
+state=$dir/data/desktop.ibs
+visit() {
+    local pid ready
+    read_command runtime seat
+    mkfifo "$dir/start"
+    build/seat --notify "${command[@]:1}" >"$dir/start" &
+    pid=$!
+    read -r ready <"$dir/start"
+    unlink "$dir/start"
+    [[ $ready == R ]]
+    build/seat --wide ready "$private"
+    printf '%s0!\n1!\n' "$1" | build/seat --wide terminal "$private" >/dev/null
+    wait "$pid"
+    rmdir "$private"
+}
+verify_plan 3 any new setup-aarch64
+run_step private-socket seat
+run_step provision-state inchiki
+run_step install-folio inchiki
+visit $'0:東京の予定\n0/\n0:後三時\n0@\n'
+sha256sum "$state" >"$dir/before"
+for owner in honey/desk tea/office; do
+    tools/tenant-plan "${owner%/*}" "${owner#*/}" pod "$image" any resume installed >"$dir/pod"
+    run_step private-socket seat
+    read_command runtime seat
+    rc=0
+    timeout 6 "${command[@]}" >"$dir/leak" 2>"$dir/error" || rc=$?
+    [[ $rc == 255 && ! -s $dir/leak ]]
+    grep -Fq 'state scope mismatch' "$dir/error"
+    sha256sum --quiet -c "$dir/before"
+    rmdir "$private"
+done
+verify_plan 1 any resume installed
+run_step private-socket seat
+visit ''
+build/inchiki --state-scope tea/desk --state "$state" --args --remove "$dir/pe/setup.exe"
+build/dirunit --state-scope tea/desk 1 "$state"
+echo 'Scoped Pod plans verified locally: install, Japanese document, two rejected volume swaps and resume'

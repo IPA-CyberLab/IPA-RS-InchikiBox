@@ -9,8 +9,9 @@
 #include "restore.h"
 #include "imagecount.h"
 #include "volumesize.h"
+#include "statescope.h"
 static u8 *latest, *incoming, *sending;
-static char *state_file, *volume_kib;
+static char *state_file, *volume_kib, *scope;
 static int interactive, installed, workspace;
 static char *dll_files[ClientLimit][LibraryLimit];
 static char *image_dirs[ClientLimit];
@@ -53,11 +54,15 @@ static long start(char **args, int *keys, int *pixels) {
             die("desktop stdio");
         // Fixed options plus one path and up to 2 + LibraryLimit triples
         // per client. Include the terminator and never invoke a shell.
-        char *argv[14 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
+        char *argv[16 + (1 + 3 * (2 + LibraryLimit)) * ClientLimit] = {args[0]};
         unsigned at = 1;
         if (volume_kib) {
             argv[at++] = "--volume-kib";
             argv[at++] = volume_kib;
+        }
+        if (scope) {
+            argv[at++] = "--state-scope";
+            argv[at++] = scope;
         }
         if (interactive)
             argv[at++] = "--interactive";
@@ -452,7 +457,13 @@ void boot(long *a) {
             installed = 1;
         else if (!allow_dynamic && equal(argv[1], "--dynamic"))
             allow_dynamic = 1;
-        else if (argc > 2 && equal(argv[1], "--volume-kib")) {
+        else if (argc > 2 && equal(argv[1], "--state-scope")) {
+            if (scope || !valid_scope(argv[2]))
+                die("expected state scope TENANT/SESSION");
+            scope = argv[2];
+            argc--;
+            argv++;
+        } else if (argc > 2 && equal(argv[1], "--volume-kib")) {
             if (volume_kib || !volume_size_option(argv[2]))
                 die("invalid volume size");
             volume_kib = argv[2];
@@ -530,11 +541,11 @@ void boot(long *a) {
         if ((image_dirs[i] && !installed) || (installed && dll_count[i] && !image_dirs[i]))
             die("installed DLLs require an image directory for their process");
     }
-    if ((installed && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
+    if (((installed || scope) && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
         (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
         die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--volume-kib N] "
-            "[--installed] "
+            "[--state-scope TENANT/SESSION] [--installed] "
             "[--extra-window FILE ...] [--process-args INDEX TEXT] "
             "[--image-dir NAME] [--peer-image-dir NAME] "
             "[--process-image-dir INDEX NAME] [--process-dll INDEX FILE ...] "

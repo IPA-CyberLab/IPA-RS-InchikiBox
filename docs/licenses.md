@@ -416,3 +416,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 整数 SIMD の追加試験
 
 2026-12-27。[自作 C と両 ISA のアセンブリ](../tests/lanes) から [既確認の Ubuntu LLVM 18.1.3](../tools/lanes-probe) で PE を生成した。両 ISA の既定の Windows ABI を使い、CRT、外部インクルード、intrinsics ヘッダー、初期化コード、既成のベクトル処理は使わない。[既存の自作 DEF](../tests/kernel32.def) から生成したインポート表は GetStdHandle、ReadFile、WriteFile、ExitProcess だけで、両 PE の実体を確認した。ソース、固定値、PE、スカラー検査と命令実装は MIT。PE は適合試験の配布物に含み、提供用 OCI と閲覧側には入れない。新規の第三者依存はない。
+
+### 保存先の識別とセッション単位の配置
+
+2026-12-27。`src/statescope.h` と保存形式、`tools/tenant-plan`、`tests/state-scope`、`tests/pod-scope` の原文と試験は本体の MIT。既存の自作テンプレート、Bash と標準のホスト用検査コマンドを使用し、追加のライブラリ、ツール、生成コードや素材を取り込まない。ラベル検査を含む両 ISA のサーバー側静的 ELF を既存の OCI に収録する。Kubernetes v1.38 の公開 API を参照して独自に YAML を出力する。クラスタ、CNI、CSI やそのクライアントを同梱しない。顧客配布物の変更なし。

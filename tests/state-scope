@@ -1,0 +1,82 @@
+#!/bin/bash
+# All paths belong to one trusted test harness with a single effective UID.
+# Deliberately confuse its volume assignments. No other user's data is used.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki build/seat
+(cd tests/pe && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$dir"/*; do
+        if [[ -f $file ]]; then unlink "$file"; fi
+    done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+scope=teashop/desk
+denied() {
+    local why=$1 rc=0
+    shift
+    printf ABC | timeout 6 build/inchiki "$@" >"$dir/output" 2>"$dir/error" || rc=$?
+    if [[ $rc != 255 || -s $dir/output ]] || ! grep -Fq -- "$why" "$dir/error"; then
+        echo "unexpected state result $rc ($why)" >&2
+        cat "$dir/error" >&2
+        exit 1
+    fi
+}
+run_sum() {
+    local guest=$1 rc=0
+    shift
+    printf ABC | timeout 6 build/inchiki "$@" "tests/pe/$guest-Oz.exe" >"$dir/output" || rc=$?
+    [[ $rc == 198 ]]
+    printf 198 | cmp - "$dir/output"
+}
+for bad in '' a a/ /a a//b 'a/.' 'a/../b' a/-b -a/b a-/b a/b- 'a/b c' A/b a/B \
+           a/01234567890123456789012345678901 01234567890123456789012345678901/b; do
+    denied 'expected state scope' --state-scope "$bad" --create-state "$dir/invalid"
+    [[ ! -e $dir/invalid ]]
+done
+denied 'expected state scope' --state-scope "$scope" --state-scope x/y --create-state "$dir/invalid"
+denied 'requires --state' --state-scope "$scope" tests/pe/aarch64-Oz.exe
+if build/seat --state-scope "$scope" ready "$dir" 2>"$dir/error"; then exit 1; fi
+grep -Fq 'usage: seat' "$dir/error"
+build/inchiki --create-state "$dir/legacy"
+build/inchiki --state-scope "$scope" --create-state "$dir/tea"
+build/inchiki --state-scope teashop/desk2 --create-state "$dir/two"
+(cd "$dir" && sha256sum legacy tea two >hashes)
+for guest in x86_64 aarch64; do
+    pe=tests/pe/$guest-Oz.exe
+    run_sum "$guest" --state "$dir/legacy"
+    run_sum "$guest" --state-scope "$scope" --state "$dir/tea"
+    denied 'state signature' --state "$dir/tea" "$pe"
+    denied 'state signature' --state-scope "$scope" --state "$dir/legacy" "$pe"
+    denied 'state scope mismatch' --state-scope bakery/desk --state "$dir/tea" "$pe"
+    denied 'state scope mismatch' --state-scope "$scope" --state "$dir/two" "$pe"
+done
+(cd "$dir" && sha256sum -c --quiet hashes)
+# A newer valid slot must never hide a misassigned other slot. Check also
+# that the full zero-padded label is compared in uncommitted generations.
+for slot in 0 1; do
+    cp "$dir/tea" "$dir/mixed"
+    dd if="$dir/two" of="$dir/mixed" bs=131072 skip=$slot seek=$slot count=1 conv=notrunc status=none
+    denied 'state scope mismatch' --state-scope "$scope" --state "$dir/mixed" tests/pe/x86_64-Oz.exe
+    cp "$dir/tea" "$dir/mixed"
+    printf '\1' | dd of="$dir/mixed" bs=1 seek=$((slot * 131072 + 95)) conv=notrunc status=none
+    denied 'state scope mismatch' --state-scope "$scope" --state "$dir/mixed" tests/pe/aarch64-Oz.exe
+done
+# The binding is part of the checksummed active record. Even changing both
+# tags consistently does not silently repair a damaged checksum.
+cp "$dir/tea" "$dir/mixed"
+for at in 32 131104; do
+    printf b | dd of="$dir/mixed" bs=1 seek="$at" conv=notrunc status=none
+done
+denied 'damaged state' --state-scope beashop/desk --state "$dir/mixed" tests/pe/x86_64-Oz.exe
+max=0123456789012345678901234567890
+for size in 64 128 256 512 1024; do
+    build/inchiki --state-scope "$max/$max" --volume-kib "$size" --create-state "$dir/$size"
+    run_sum aarch64 --volume-kib "$size" --state-scope "$max/$max" --state "$dir/$size"
+    denied 'state scope mismatch' --volume-kib "$size" --state-scope "$max/${max%0}1" --state "$dir/$size" tests/pe/x86_64-Oz.exe
+done
+echo 'State binding checked both generations, both PEs, legacy separation, corrupt tags and five capacities'
