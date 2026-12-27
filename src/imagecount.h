@@ -12,5 +12,7 @@ enum {
     KernelBase,
     FileVersion,
     Msimg32,
+    Shell32,
+    Ole32,
     SystemLimit
 };

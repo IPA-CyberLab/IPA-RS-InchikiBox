@@ -1,0 +1,43 @@
+#!/bin/bash
+# Only our synthetic profile may be modified. Both guests reopen a real
+# broker snapshot. The bytes in the document identify the writing ISA.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in shellstart shellopen; do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+launch() {
+    local expected=$1 rc=0
+    shift
+    timeout 7 build/inchiki --state-scope "$scope" --state "$dir/$first" "$@" \
+        >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc != "$expected" || -s $dir/err ]]; then
+        echo "$first shell, expected $expected observed $rc for $*" >&2
+        cat "$dir/err" >&2
+        exit 1
+    fi
+    if (( expected )); then [[ ! -s $dir/out ]]; fi
+}
+for first in x86_64 aarch64; do
+    other=x86_64
+    if [[ $first == x86_64 ]]; then other=aarch64; fi
+    scope="letters/desk-${first//_/-}"
+    timeout 7 build/inchiki --state-scope "$scope" --create-state "$dir/$first"
+    reader=tests/shellopen/$other.exe
+    launch 1 "$reader"
+    launch 0 "tests/shellstart/$first.exe"
+    [[ $(stat -c%s "$dir/out") == 384 ]]
+    [[ $(od -An -v -tu4 -N4 "$dir/out" | tr -d ' ') == 14 ]]
+    cp "$dir/out" "$dir/created"
+    # A second install must see the existing tree. An unchanged message
+    # from the wrong writer is rejected by the guest, even with equal size.
+    launch 2 "tests/shellstart/$first.exe"
+    launch 6 "tests/shellopen/$first.exe"
+    launch 0 "$reader"
+    cmp "$dir/created" "$dir/out"
+    launch 0 --session "$reader" "$reader"
+    cat "$dir/created" "$dir/created" | cmp - "$dir/out"
+    echo "$first -> $other known profile, Japanese file, reopen and concurrent readers passed"
+done

@@ -1,6 +1,9 @@
 #pragma once
 #define GUEST_WINDOWS u"C:\\Windows"
 #define GUEST_SYSTEM GUEST_WINDOWS u"\\System32"
+#define GUEST_PROFILE u"C:\\Inchiki"
+#define GUEST_APPDATA GUEST_PROFILE u"\\AppData\\Roaming"
+#define GUEST_LOCALAPPDATA GUEST_PROFILE u"\\AppData\\Local"
 #define GUEST_LOGIN u"Guest"
 #define STATION_TEMPLATE u"IB-000000000000"
 enum { StationLength = sizeof STATION_TEMPLATE / 2 - 1 };

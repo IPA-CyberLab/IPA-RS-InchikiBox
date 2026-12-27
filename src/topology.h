@@ -57,8 +57,10 @@ static unsigned logical_record(u8 *out, unsigned relation, unsigned index, int e
 static u32 logical_processors(int extended, const u64 *a) {
     u32 filter = extended ? (u32)a[0] : RelAll;
     u64 address = a[extended], length = a[extended + 1];
-    if ((filter > RelModule && filter != RelAll) || !length)
+    if (!length)
         return error(87);
+    if (filter > RelModule && filter != RelAll)
+        return error(31);
     unsigned capacity = load(length, 4);
     access_at(length, 4, W);
     // A legacy NUMA query and a full-group NUMA query refer to the same

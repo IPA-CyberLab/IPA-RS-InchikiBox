@@ -47,6 +47,10 @@ static u64 identity_api(unsigned id, const u64 *a) {
         return error(user ? 122 : extended ? 234 : 111);
     }
     text_result((const u8 *)name, length * 2, wide, output, capacity, 0);
+    // On the observed non-clustered workstation a successful NetBIOS
+    // lookup leaves ERROR_ENVVAR_NOT_FOUND. Do not set it on the Ex APIs.
+    if (!user && !extended)
+        last_error = 203;
     save(size, 4, length + user);
     return 1;
 }

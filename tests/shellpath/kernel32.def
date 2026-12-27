@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+GetLastError
+SetLastError
+WriteFile
+ExitProcess
+ReadFile
+CreateFileW
+CloseHandle
+GetModuleHandleW
+GetProcAddress
+MultiByteToWideChar
+GetEnvironmentVariableW
+GetCurrentDirectoryW
+GetCurrentDirectoryA
+GetFileAttributesW
+DeleteFileW
+CreateDirectoryW
+RemoveDirectoryW
+RemoveDirectoryA

@@ -18,7 +18,8 @@ enum {
     LocalMovable,
     EnvironmentCopy,
     RtlWideBuffer,
-    RtlByteBuffer
+    RtlByteBuffer,
+    TaskAllocation
 };
 typedef struct {
     u64 handle;

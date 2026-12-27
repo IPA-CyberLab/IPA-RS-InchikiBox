@@ -29,6 +29,8 @@ static _Noreturn void fail(const char *what, u64 n) {
         CHECK(ENV(SetEnvironmentVariableW, NAME, VALUE));                                          \
     } while (0)
 #include "tempdir/unit.h"
+#include "shellpath/unit.h"
+#include "argvfirst/unit.h"
 void boot(void) {
     static u8 data[HeapBytes];
     pool = data;
@@ -79,6 +81,8 @@ void boot(void) {
         CHECK(ENV(GetEnvironmentVariableW, NAME, OUTPUT, 8) == 5);
         CHECK(load(OUTPUT + 2, 2) == (arm ? 'R' : 'M'));
     }
+    test_shell();
+    test_argv();
     test_temporary();
     quit(0);
 }

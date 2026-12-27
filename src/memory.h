@@ -23,7 +23,8 @@ static unsigned incoming_length;
 static u8 *class_menu_page;
 static u8 var_page[Page];
 static unsigned var_size;
-enum { LoaderSpan = 3 * Page };
+enum { LoaderSpan = 4 * Page };
+_Static_assert(LOADER_DATA + LoaderSpan <= VARIABLES, "loader and environment bounds");
 static u8 *loader_bytes;
 static void (*render_loader)(void);
 #include "viewlayout.h"

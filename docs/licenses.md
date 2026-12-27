@@ -456,3 +456,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### ワークステーション名、フォルダー、論理 CPU の試験
 
 2026-12-27。実装、資料の解釈、[名前と環境](../tests/windirs)、[一時名の追加事例](../tests/temprange)、[論理 CPU](../tests/topocpu) の C、DEF と検査は自作 MIT。依存の追加・更新はない。既存の [生成ツール](../tools/class-probe) と Ubuntu LLVM 18.1.3 (1ubuntu1) を使い、10 種 × 2 ISA の試験 PE は CRT、外部 SDK、外部ライブラリや素材なし。自作 DEF の KERNEL32.dll、ユーザー名照会用 ADVAPI32.dll のインポートだけを記録する。CPUID の短いインライン命令も自作。試験 PE はソースと検証用に配布し、提供用 OCI には追加しない。参照機の名前、利用者名、パス文字列、物理 CPU マスクを比較値に保存しない。
+
+### SHELL32、OLE32、Unicode 引数の試験
+
+2026-12-27。既存の監査済み Ubuntu LLVM 18.1.3 (1ubuntu1) と [生成手順](../tools/class-probe) を使用。フォルダー、メモリー、引数、追加の名前・パス・CPU の 16 種 × 2 ISA は自作 C、DEF から各 1 回生成した CRT なしの PE。インポート先はテストごとに KERNEL32、SHELL32、OLE32 または ADVAPI32 の部分集合。これらの名前に対応する配布側のコードは MIT の自作実装で、Windows DLL、SDK ヘッダー、インポートライブラリ、他プロジェクトのパーサーは同梱しない。GUID、CSIDL、フラグは公開仕様のインターフェース数値を確認した。[フォルダー試験](../tests/shellset/client.c) は識別子の文字列表記を自前で解析する。ソース・検証用の成果物と提供イメージの区別は従来どおり。追加の第三者依存はない。

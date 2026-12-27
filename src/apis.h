@@ -40,6 +40,8 @@ enum {
     LocationCall,
     TemporaryCall,
     IdentityCall,
+    ShellCall,
+    TaskCall,
     FindCall,
     PipeCall,
     SectionCall,

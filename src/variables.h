@@ -4,10 +4,11 @@ _Static_assert(EnvBytes <= Page, "process variables must fit their own guest pag
 // This is a synthetic, process-private profile. Linux environ is never read.
 // clang-format off
 #define PROFILE_ENV(ISA) \
-    u"COMPUTERNAME=" STATION_TEMPLATE u"\0OS=Windows_NT\0Path=C:\\Inchiki\0" \
+    u"APPDATA=" GUEST_APPDATA u"\0COMPUTERNAME=" STATION_TEMPLATE u"\0" \
+    u"LOCALAPPDATA=" GUEST_LOCALAPPDATA u"\0OS=Windows_NT\0Path=" GUEST_PROFILE u"\0" \
     u"PROCESSOR_ARCHITECTURE=" ISA u"\0SystemDrive=C:\0SystemRoot=" GUEST_WINDOWS u"\0" \
-    u"TEMP=C:\\Inchiki\0TMP=C:\\Inchiki\0USERDOMAIN=" STATION_TEMPLATE u"\0" \
-    u"USERNAME=" GUEST_LOGIN u"\0USERPROFILE=C:\\Inchiki\0windir=" GUEST_WINDOWS u"\0"
+    u"TEMP=" GUEST_PROFILE u"\0TMP=" GUEST_PROFILE u"\0USERDOMAIN=" STATION_TEMPLATE u"\0" \
+    u"USERNAME=" GUEST_LOGIN u"\0USERPROFILE=" GUEST_PROFILE u"\0windir=" GUEST_WINDOWS u"\0"
 // clang-format on
 static int env_find(const u8 *name, unsigned bytes, Variable *r);
 static void install_environment(const u8 *block, unsigned bytes) {

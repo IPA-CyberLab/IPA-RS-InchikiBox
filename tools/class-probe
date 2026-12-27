@@ -113,10 +113,14 @@ for suite in "$@"; do
         ascore) defs=ascore; dlls=(env files process error string profile event handle heap info zone) ;;
         asfiles) defs=ascore; dlls=(env files process handle kernel32) ;;
         asload|asname) defs=asload; dlls=(kernel32) ;;
-        topocpu|topolegacy|toponuma|topolocal) defs=topocpu; dlls=(kernel32) ;;
-        windirs|winphysical) defs=windirs; dlls=(kernel32) ;;
-        winprofile|winlabels) defs=windirs; dlls=(kernel32 advapi32) ;;
-        tempdir|tempnames|tempcreate|tempwide|temprange) defs=tempdir; dlls=(kernel32) ;;
+        argvfirst|argvquoted|argvslash|argvenv|argvlocal) defs=argvfirst; dlls=(kernel32 shell32) ;;
+        taskmem) defs=shellpath; dlls=(kernel32 ole32) ;;
+        shelltree) defs=shellpath; dlls=(kernel32 shell32) ;;
+        shellpath|shellbad|shellstart|shellopen|shellset) defs=shellpath; dlls=(kernel32 shell32 ole32) ;;
+        topocpu|topolegacy|toponuma|topolocal|topoedge) defs=topocpu; dlls=(kernel32) ;;
+        windirs|winphysical|winfqdn) defs=windirs; dlls=(kernel32) ;;
+        winprofile|winlabels|winnameedge) defs=windirs; dlls=(kernel32 advapi32) ;;
+        tempdir|tempnames|tempcreate|tempwide|temprange|temppad) defs=tempdir; dlls=(kernel32) ;;
         tzpacific|tzoptions) defs=tzseason; dlls=(kernel32) ;;
         *) exit 2 ;;
     esac

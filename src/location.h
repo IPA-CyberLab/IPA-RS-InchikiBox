@@ -1,8 +1,9 @@
+#include "guestnames.h"
 #include "textarg.h"
 #include "mountname.h"
 // Only this synthetic drive subtree is addressable. Names sent to the broker
 // contain neither the drive nor any "." or ".." components.
-static const u16 volume_root[] = u"C:\\Inchiki";
+static const u16 volume_root[] = GUEST_PROFILE;
 enum { RootLength = sizeof volume_root / 2 - 1, PathUnits = RootLength + NameUnits + 2 };
 static Name process_directory;
 static unsigned full_path(const Name *relative, int trailing, u8 *dest) {

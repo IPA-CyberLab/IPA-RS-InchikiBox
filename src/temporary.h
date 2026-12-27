@@ -15,13 +15,10 @@ static u32 temp_directory(int wide, u32 capacity, u64 destination) {
         Variable hit;
         if (!env_find((const u8 *)keys[i], count[i] * 2, &hit))
             continue;
-        if (hit.next - hit.separator == 4) {
-            // An explicitly empty value stops the search.
-            bytes = 2;
-            encode(text, 2, '\\');
-            append = 1;
-            break;
-        }
+        // An explicitly empty value stops the search. The wide query
+        // returns 1 without overwriting even the first code unit.
+        if (hit.next - hit.separator == 4)
+            return 1;
         ResolvedPath path;
         if (!resolve_counted(var_page + hit.separator + 2, hit.next - hit.separator - 4, 0, &path))
             return 0;
@@ -44,6 +41,13 @@ static u32 temp_directory(int wide, u32 capacity, u64 destination) {
             memset(access_at(destination, 2 * capacity, W), 0, 2 * capacity);
         return bytes / 2 + 1;
     }
+    if (wide && destination && capacity > bytes / 2 + 1) {
+        // A larger UTF-16 buffer is padded, unlike the ANSI wrapper.
+        // Only touch the supported MAX_PATH + terminator range.
+        unsigned units = capacity > 261 ? 261 : capacity;
+        u8 *p = access_at(destination, 2 * units, W);
+        memset(p + bytes, 0, 2 * units - bytes);
+    }
     return text_result(text, bytes, wide, destination, capacity, 0);
 }
 static unsigned temp_suffix(u16 *out, unsigned value) {
@@ -57,7 +61,8 @@ static unsigned temp_suffix(u16 *out, unsigned value) {
 }
 static u32 temp_file_name(int wide, const u64 *a) {
     u64 directory = a[0], prefix = a[1], result = a[3];
-    u32 requested = a[2];
+    // The low word selects both the name and the creation mode.
+    u16 requested = (u16)a[2];
     if (!directory || !prefix || !result)
         return error(87);
     // Capture both strings before writing any potentially aliased result.
@@ -87,6 +92,8 @@ static u32 temp_file_name(int wide, const u64 *a) {
         if (flags == 0xffffffffu && last_error != 2 && last_error != 3)
             return 0;
         if (wide) {
+            if (path_bytes > 2 && name[path_bytes / 2 - 1] == '\\')
+                path_bytes -= 2;
             u8 *p = access_at(result, path_bytes + 4, W);
             memcpy(p, name, path_bytes);
             encode(p + path_bytes, 4, 0);
@@ -102,7 +109,7 @@ static u32 temp_file_name(int wide, const u64 *a) {
             return error(123);
         name[n++] = start[i];
     }
-    unsigned id = requested ? (u16)requested : (u16)wall_ticks(0);
+    unsigned id = requested ? requested : (u16)wall_ticks(0);
     if (!requested && !id)
         id = 1;
     // At most one long name and one DOS alias per live file. If peers

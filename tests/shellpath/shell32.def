@@ -1,0 +1,9 @@
+LIBRARY SHELL32.dll
+EXPORTS
+SHGetKnownFolderPath
+SHGetFolderPathA
+SHGetFolderPathW
+SHGetSpecialFolderPathA
+SHGetSpecialFolderPathW
+SHCreateDirectoryExW
+SHCreateDirectoryExA

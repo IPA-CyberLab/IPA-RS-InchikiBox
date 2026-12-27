@@ -53,7 +53,14 @@ observe() {
         expected=observed
         # Keep first observations separate from Linux expectations.
         case $suite in
-            tempwide|temprange|windirs|winprofile|winphysical|topocpu|topolegacy|toponuma|topolocal) expected=expected ;;
+            taskmem|shellpath|shellbad|shelltree|shellset) expected=expected ;;
+            argvfirst|argvquoted|argvslash|argvenv) expected=expected ;;
+            winnameedge|winfqdn|temppad|topoedge|topolocal) expected=expected ;;
+            winprofile|winphysical)
+                # Preserve the measured and predicted values while checking
+                # the size returned for short ANSI and fully-qualified names.
+                expected=expected
+                echo "Known name sizing difference $guest $suite" ;;
         esac
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
@@ -108,20 +115,33 @@ observe() {
 }
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
-if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != --contracts && $1 != --temporary && $1 != --profile && $1 != --topology ]]; }; then
-    echo 'usage: tests/native-entrypoints [--contracts|--temporary|--profile|--topology]' >&2
+usage() {
+    echo 'usage: tests/native-entrypoints [--contracts|--temporary|--profile|--topology|--shell|--arguments]' >&2
     exit 2
+}
+(( $# <= 1 )) || usage
+case ${1:-} in
+    --arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
+    *) usage ;;
+esac
+if [[ ${1:-} == --arguments || $# == 0 ]]; then
+    for name in argvfirst argvquoted argvslash argvenv; do observe "$name" 96; done
+    if [[ ${1:-} == --arguments ]]; then exit 0; fi
+fi
+if [[ ${1:-} == --shell || $# == 0 ]]; then
+    for name in taskmem shellpath shellbad shelltree shellset; do observe "$name" 96; done
+    if [[ ${1:-} == --shell ]]; then exit 0; fi
 fi
 if [[ ${1:-} == --topology || $# == 0 ]]; then
-    for name in topocpu topolegacy toponuma topolocal; do observe "$name" 96; done
+    for name in topocpu topolegacy toponuma topolocal topoedge; do observe "$name" 96; done
     if [[ ${1:-} == --topology ]]; then exit 0; fi
 fi
 if [[ ${1:-} == --profile || $# == 0 ]]; then
-    for name in windirs winprofile winphysical; do observe "$name" 96; done
+    for name in windirs winprofile winphysical winnameedge winfqdn; do observe "$name" 96; done
     if [[ ${1:-} == --profile ]]; then exit 0; fi
 fi
 if [[ ${1:-} != --contracts ]]; then
-    for name in tempdir tempnames tempcreate tempwide temprange; do observe "$name" 96; done
+    for name in tempdir tempnames tempcreate tempwide temprange temppad; do observe "$name" 96; done
     if [[ ${1:-} == --temporary ]]; then exit 0; fi
 fi
 for name in tzseason tzdates tzprofile tzex tzpacific tzoptions ascore asfiles asload asname; do

@@ -1,0 +1,29 @@
+#!/bin/bash
+# Validate per-process argument vectors and verify that every LocalFree
+# returned its block, even after more calls than the descriptor budget.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/argvlocal && sha256sum -c --quiet SHA256SUMS)
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+suffix='"二 人" "" 文\"字 𠮷野'
+for first in x86_64 aarch64; do
+    other=x86_64
+    if [[ $first == x86_64 ]]; then other=aarch64; fi
+    primary=tests/argvlocal/$first.exe
+    secondary=tests/argvlocal/$other.exe
+    timeout 8 build/inchiki --args "$suffix" "$primary" >"$dir/one"
+    [[ $(stat -c%s "$dir/one") == 384 ]]
+    [[ $(od -An -tu4 -N4 "$dir/one" | tr -d ' ') == 1 ]]
+    timeout 10 build/inchiki --args "$suffix" --process-args 2 "$suffix" \
+        --session "$primary" "$secondary" >"$dir/two"
+    cat "$dir/one" "$dir/one" | cmp - "$dir/two"
+    rc=0
+    timeout 8 build/inchiki --args '"二 人" "" 文\"字 𠮷原' "$primary" >"$dir/wrong" || rc=$?
+    [[ $rc == 9 && ! -s $dir/wrong ]]
+    rc=0
+    timeout 8 build/inchiki --args "$suffix" --session "$primary" "$secondary" >"$dir/missing" || rc=$?
+    [[ $rc == 7 ]]
+    echo "$first quoted arguments, independent vectors and missing peer arguments checked"
+done
