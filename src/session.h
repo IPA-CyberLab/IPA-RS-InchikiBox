@@ -47,7 +47,6 @@ enum {
     ScClose,
     ScDelete,
     ScQuery,
-    ScConfig,
     ScStart,
     ScControl,
     ScName,
@@ -225,6 +224,9 @@ enum {
     StageArchive,
     CommitArchive,
     Key,
+    // Keep existing IPC operation numbers stable in quota diagnostics.
+    ScConfig,
+    LastRequest = ScConfig,
     Chunk = 256
 };
 enum {

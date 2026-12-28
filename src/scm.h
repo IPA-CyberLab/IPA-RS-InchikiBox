@@ -200,7 +200,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
     // Ordinary applications see the session's SCM, never the host. The
     // launcher alone can reserve a worker and authorize registration.
     if (!service_mode || boot_service) {
-        if (m->op >= ScName)
+        if (m->op >= ScName && m->op <= ScAcknowledge)
             return 1063;
         if (m->op == ScManager && (m->a & ~1u))
             return 5;

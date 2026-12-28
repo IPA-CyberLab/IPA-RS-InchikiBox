@@ -2007,3 +2007,7 @@ tests/system-services
 `tests/scm.c` には未完のレコード、スコープなし、無効な名前とパス、起動区分、長さ、予約フィールドの破損を検出する試験を追加した。
 
 `2326ce56` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52300244220/job/161745062276) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52300244220/job/161745061671) では、各ホストで自作 MSI からの専用展開 4 組と、大容量の展開・再起動・CRC 検査 4 組が成功した。前のコミットで停止した `tests/dirwalk` の診断も復旧した。Tailscale の私有媒体は CI の対象外。
+
+### 操作番号を変えない IPC の拡張
+
+`65a85f5d` の両 Linux CI は起動表示試験の直後に停止した。手元で `tests/long-names` の末尾だけを再現すると、`rjjzero` の両 PE とも終了 255、出力 0 バイトで、予算超過時の操作番号が `0x35` から `0x36` へ変わっていた。原因は列挙の途中への ScConfig の追加。末尾に追加するよう直し、従来の診断と専用サービスの全 4 組を再確認した。予算と既存の期待値は維持した。

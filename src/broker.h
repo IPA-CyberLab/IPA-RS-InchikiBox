@@ -419,7 +419,7 @@ static void handle_request(unsigned i) {
     // actual data separately at dispatch, before sending them to the SYS.
     if (device_mode && i == 1 && m->op == NextIrp && m->n == IrpHeader + Chunk)
         cost = 1;
-    if (!m->op || m->op > Key)
+    if (!m->op || m->op > LastRequest)
         fail("IPC request", m->op);
     if (!debit(&c->budget, cost))
         fail("IPC request budget exhausted for operation", m->op);
@@ -504,7 +504,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op >= ScManager && m->op <= ScAcknowledge) {
+    if ((m->op >= ScManager && m->op <= ScAcknowledge) || m->op == ScConfig) {
         service_request(i, c);
         return;
     }
