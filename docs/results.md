@@ -2197,3 +2197,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 2026-12-28。`b6cf463f` の補助 CI で [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52336580001/job/161868816444) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52336580001/job/161868817273) の両方が同じ 2 版の PE に成功。[Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52336580001/job/161868816983) で MSI 番号による 6 呼出しは一致。初回費用計算前のパス 267、コンポーネント 1607 と出力引数の保持、CostFinalize 後も CostingComplete が 0 の点を反映した。コンポーネントを選択してもドライブ全体の空き容量評価は完了していない。連続操作したビューで次行が 259、検証が 1627 になった差は、ビューを毎回開き直す `msicursor` と別に追跡する。比較ジョブの通過だけで出力一致と判定しない。
 
 手元は `source tools/workspace-env`、`tools/host`、`tests/runtime-values`、`tests/installer-messages`。Linux x86-64 上で自作の x64 と ARM64 がともに、2 スレッドから登録した 256 件を重複なく回収し、各スレッド内の逆順と最後の空リストを確認。これとは別にリスト一括追加、全件取出し、未整列ヘッダーの停止、実行ファイルとそのデータの所属、ポインター往復を検査した。両 ABI の Windows でのリスト内部値の比較は保留。
+
+### グローバルアトムの共有範囲
+
+2026-12-28。Linux x86-64 で `source tools/workspace-env`、`tools/host`、`tests/atom-tables`。2 セッションに各 2 プロセスを同時起動し、両者の文字列が存在する間に双方向で照会した。各セッション内の x64 と ARM64 が共有名を取得し、相手セッション名とプロセス専用名は取得できず、両方の参照を削除した後に名前が消えた。担当 CPU を入れ替えて同じ結果。仲介側の `handletable` 単体試験で奇数バイト、埋込み NUL、範囲外番号、参照数上限を拒否した。初回は新規 IPC 番号を描画命令に振り分けて停止したため、専用の分岐と同時実行の回帰試験を追加した。
+
+[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52338880891/job/161876736093) で `b18bce72` の `olevalues` が 10 個の番号すべてと一致し、`shortseek` の全フィールドも一致。[Linux 2 環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52338880891) ともに両方の PE を実行した。補助 Windows 11 ARM64 では [先の 64 件](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52332871303/job/161856146065) も確認した。対象の日本語版の結果とは区別する。

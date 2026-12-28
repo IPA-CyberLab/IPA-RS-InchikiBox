@@ -51,6 +51,8 @@ static int packet(int op, int fd, Message *m, int reply) {
     }
     if (m->n > FileBytes)
         return 0;
+    if (m->op == SessionAtom)
+        return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
         reply ? (m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
@@ -480,6 +482,13 @@ static void handle_request(unsigned i) {
         launched[i].primary = (Completion){.done = 1, .status = m->b};
     if (m->op == QueryProduct) {
         product_request(m);
+        respond(c);
+        return;
+    }
+    if (m->op == SessionAtom) {
+        u32 status = atom_operation(m);
+        if (status)
+            m->error = status;
         respond(c);
         return;
     }

@@ -1,0 +1,25 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GlobalAddAtomW
+GlobalAddAtomA
+GlobalFindAtomW
+GlobalFindAtomA
+GlobalGetAtomNameW
+GlobalGetAtomNameA
+GlobalDeleteAtom
+AddAtomW
+AddAtomA
+FindAtomW
+FindAtomA
+GetAtomNameW
+GetAtomNameA
+DeleteAtom
+GetCommandLineW
+CreateEventW
+WaitForSingleObject
+SetEvent
+ReadFile
+CloseHandle

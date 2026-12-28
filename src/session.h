@@ -228,7 +228,8 @@ enum {
     ScConfig,
     QueryProduct,
     SealActionMedia,
-    LastRequest = SealActionMedia,
+    SessionAtom,
+    LastRequest = SessionAtom,
     Chunk = 256
 };
 enum {
@@ -273,6 +274,7 @@ static u32 seek_position(Message *m, u64 base, u64 *position) {
     *position = result;
     return 0;
 }
+#include "atomtable.h"
 #include "clipboard.h"
 typedef struct {
     u16 ch[NameUnits];

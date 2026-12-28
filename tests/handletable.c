@@ -167,7 +167,50 @@ static void full_transfer(void) {
     release_all(0);
     CHECK(!o->refs);
 }
+// Exercise broker validation independent of the worker's API decoder.
+static void atom_checks(void) {
+    Message m = {.op = SessionAtom, .value = 42, .a = AtomAdd, .n = 1};
+    CHECK(atom_operation(&m) == 87 && !m.n && !m.value);
+    m.n = AtomBytes + 2;
+    CHECK(atom_operation(&m) == 87 && !m.n && !m.value);
+    m.n = 4;
+    m.data[0] = 'A';
+    CHECK(atom_operation(&m) == 87 && !m.n && !m.value); // embedded NUL
+    m.n = 2;
+    m.b = 5;
+    CHECK(atom_operation(&m) == 87 && !m.n && !m.value);
+    m.b = 0;
+    m.n = 2;
+    CHECK(!atom_operation(&m) && m.value == AtomFirst);
+    m.a = AtomRead;
+    m.b = AtomFirst + AtomSlots;
+    CHECK(atom_operation(&m) == 6 && !m.n && !m.value);
+    m.b = AtomFirst;
+    m.n = 2;
+    CHECK(atom_operation(&m) == 87 && !m.n && !m.value);
+    CHECK(!atom_operation(&m) && m.n == 2 && decode(m.data, 2) == 'A');
+    m.a = AtomAdd;
+    m.b = 0;
+    strings_by_atom[0].references = ~0u;
+    CHECK(atom_operation(&m) == 8 && !m.value && !m.n);
+    CHECK(strings_by_atom[0].references == ~0u);
+    strings_by_atom[0].references = 1;
+    m.a = AtomErase;
+    m.b = AtomFirst;
+    CHECK(!atom_operation(&m) && !m.n && !strings_by_atom[0].spelling[0]);
+    CHECK(atom_operation(&m) == 6 && !m.value && !m.n);
+    m.a = AtomRead;
+    m.b = AtomFirst - 1;
+    CHECK(!atom_operation(&m) && m.n == 12 && decode(m.data, 2) == '#');
+    m.a = AtomFind;
+    m.b = 0;
+    CHECK(!atom_operation(&m) && m.value == AtomFirst - 1);
+    m.a = AtomAdd;
+    m.b = ~0u;
+    CHECK(atom_operation(&m) == 87 && !m.n && !m.value);
+}
 void boot(void) {
+    atom_checks();
     static PipeStore store;
     pipe_store = &store;
     table();
