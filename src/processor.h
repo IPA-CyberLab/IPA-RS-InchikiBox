@@ -1,7 +1,7 @@
 #pragma once
 // Guest CPU capabilities are independent of the ELF host. Expose only
 // selected execution paths. In particular there is no AVX or XSAVE state.
-enum { GuestFrequency = 10000000 };
+enum { GuestFrequency = 10000000, GuestArmLevel = 8, GuestX64Level = 6 };
 // Model the guest's advertised geometry. No host cache is queried.
 // Win32 uses 2=data, 1=instruction, 0=unified. The number of sets is
 // shared with x64 CPUID so that both enumeration interfaces agree.

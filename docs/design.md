@@ -1834,3 +1834,9 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 - プロセスごとの仮想空間上限 32 MiB を維持した。通常の小さいモジュールは従来どおり 2 MiB の枠を使う。ヘッダー解析前に信頼する起動側から与えられたファイル長で 2 MiB 単位、最大 8 MiB を割り当てる。末尾の初期化領域や動的 DLL 再ロードのための退避も枠内に限る。入力が小さく未初期化領域だけが極端に大きい場合や、合計の制限を超える組み合わせは拒否する。
 - 2 MiB 超の入力は区間の検査後、私有の同じページ内に再配置する。ファイルの並びと仮想区間が両方とも昇順かつ互いに重ならないことを先に検査する。前方に詰める移動から順に、後方へ広げる移動は末尾から行う。元データの残る隙間と未初期化領域を全移動の後でゼロにする。ホスト実行権は付与しない。
 - 異なる長さの仮想区間を扱うので、候補区間の両端だけで衝突を判定しない。大きな候補が既存の小さな割り当てを内包する場合も拒否し、移動できるイメージだけ別の仮想アドレスを調べる。
+
+### MSI の呼び出し元と互換バージョン
+
+2026-12-28。Windows Installer 5.0 の [VersionNT64](https://learn.microsoft.com/en-us/windows/win32/msi/versionnt64)、[WindowsBuild](https://learn.microsoft.com/en-us/windows/win32/msi/windowsbuild)、[ServicePackLevel](https://learn.microsoft.com/en-us/windows/win32/msi/servicepacklevel)、[ServicePackLevelMinor](https://learn.microsoft.com/en-us/windows/win32/msi/servicepacklevelminor)、[MsiNTProductType](https://learn.microsoft.com/en-us/windows/win32/msi/msintproducttype)、[VersionMsi](https://learn.microsoft.com/en-us/windows/win32/msi/versionmsi)、[UILevel](https://learn.microsoft.com/en-us/windows/win32/msi/uilevel) を確認。制限付きセッションで上記の一律 603 と異なる値を観測したため、Win32 とアプリの互換プロファイルを共有する。対応 OS の宣言なしは 6.2。宣言ありは比較結果が揃うまで 6.3 を上限とする。ネイティブ版とレジストリは変更しない。製品種別はクライアント版の 1。UILevel は観測した初期値 3 で、インストーラーの UI 操作は未対応。
+
+[Msix64](https://learn.microsoft.com/en-us/windows/win32/msi/msix64) の仕様は x64 で SYSTEM_INFO のレベルを示す。補助比較で ARM64 でも Msix64 と MsiAMD64 の双方が設定されていた。InchikiBox の両プロファイルではゲストの GetSystemInfo と同じ定数から値を作る。ホストの型番や CI で観測した数値を固定しない。

@@ -6,9 +6,11 @@ mkdir -p build/msiver
 if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi
 cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
 (cd build/msipkg && sha256sum -c --strict --quiet PACKAGES.sha256)
+llvm-rc /no-preprocess /X /C 65001 /FO build/msiver/current.res tests/osversion/compatibility.rc
+llvm-rc /no-preprocess /X /C 65001 /FO build/msiver/eight.res tests/msiver/eight.rc
 for arch in x86_64 aarch64; do
     out=build/msiver/$arch
-    [[ ! -e $out.exe ]]
+    [[ ! -e $out.exe && ! -e $out-current.exe && ! -e $out-eight.exe ]]
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
     for lib in kernel32 msi ole32; do
@@ -18,8 +20,12 @@ for arch in x86_64 aarch64; do
     done
     clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
         -I"build/msipkg/$arch" -c tests/msiver/client.c -o "$out.obj"
-    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
-        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+    link=(lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib")
+    "${link[@]}" /out:"$out.exe"
+    for target in eight current; do
+        "${link[@]}" /out:"$out-$target.exe" "build/msiver/$target.res"
+    done
 done
 (cd build/msiver && sha256sum *.exe >SHA256SUMS)
 cmp tests/msiver/SHA256SUMS build/msiver/SHA256SUMS

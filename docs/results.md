@@ -2106,3 +2106,11 @@ tests/msi-records
 ```
 
 再生成する場合は空のビルド先で `tools/msidll-probe` と `tools/msipair-probe` を各 1 回使う。`tools/author-msi --pair` は二つの生成済み DLL を自作媒体に格納する。通常の試験は記録済みの DLL を使用する。実行スクリプトはハッシュ、コミット、実行方式、時間、CPU、ピーク、標準出力、終了値を記録し、`tools/collect` が両 Linux CI の結果を別ファイルに抽出する。ARM64 ホストへのクロスビルドは実行に含めない。
+
+### MSI から見た OS とプロセッサー
+
+2026-12-28。[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52310686103/job/161780230110) の 26200.10251 と [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52315450341/job/161796428420) の 26100.34034。`tests/msiver` の対応 OS 宣言なしで VersionNT / VersionNT64 はともに 602、WindowsBuild は 9200、SP は 0、MSI は 5.00、UI は 3、条件の判定は真。製品種別は順に 1 と 3、Msix64 / MsiAMD64 は各機で同値の 3460 と 26。Arm64 プロパティは両方とも空だった。指定の日本語版 26H2 は未検証。
+
+`tools/host && tests/install-sequence` で手元の Linux x86-64 から両 ISA の宣言なし、8.1 宣言、現行宣言の計 6 件を検査した。対応 OS の宣言なしは 602 / 9200、宣言ありは暫定 603 / 9600。ビルドは `tools/msiver-probe` が自作ソースを ISA ごとに一度コンパイルし、それぞれの構成で一度ずつリンクする。従来の 2 本の SHA-256 は不変。1.106.6 の MSI 2 種について、実行順の照会 4 件と空の専用領域での通常導入 4 件を再試験した。すべて 28 件処理、36 件スキップ、337 番で 50。第三者の DLL は実行していない。
+
+[44fd2f33 の手元の計測記録](msi-44fd2f33-local.tsv) は自作 MSI を各 3 回。DLL 2 本の導入で x64 は平均 261.2 ms、最大 RSS 21,268 KiB、ARM64 は平均 249.8 ms、最大 RSS 21,692 KiB。起動と終了を含み、専用領域の準備と導入後の再読込は別に行った。

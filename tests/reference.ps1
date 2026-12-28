@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'machinever','msiver','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'machinever','msiver','msieight','msicurrent','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -85,6 +85,10 @@ foreach ($opt in $testOrder) {
         if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
     if ($opt -eq "gui") { $name = "$guest-self.exe" }
+    if ($opt -in 'msieight','msicurrent') {
+        $folder = 'tests/msiver'
+        $name = "$guest-$($opt.Substring(3)).exe"
+    }
     if ($opt -in 'osclassic','oscurrent') {
         $folder = 'tests/osversion'
         $name = "$guest-$($opt.Substring(2)).exe"
@@ -173,7 +177,7 @@ foreach ($opt in $testOrder) {
             } finally { $p.Dispose() }
             continue
         }
-        if ($opt -eq 'msiver') {
+        if ($opt -in 'msiver','msieight','msicurrent') {
             # The fixture creates and removes its own small MSI. The package
             # session is restricted and never calls an installation action.
             $p = [Diagnostics.Process]::new()

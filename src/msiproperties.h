@@ -95,6 +95,44 @@ static int msi_version(MsiText t) {
     return parts == 3 || parts == 4;
 }
 #include "msiproduct.h"
+// Numeric properties use the same decimal representation as record fields.
+static u32 msi_set_unsigned(MsiSession *s, MsiText key, u32 number) {
+    if (number > 0x7fffffff)
+        return MsiInvalid;
+    MsiCell value = {.integer = number};
+    u16 buf[12];
+    unsigned n = msi_text(&value, buf, 12);
+    return msi_assign(s, key, (MsiText){buf, n});
+}
+static u32 msi_environment(MsiSession *s) {
+    // Unmanifested callers see 6.2. The Installer view is capped at
+    // 6.3, independently of the native version exposed by RtlGetVersion.
+    const u32 *v = versions[app_level == LegacyApps ? LegacyApps : Windows81Apps].field;
+    u32 version = v[VerMajor] * 100 + v[VerMinor];
+    u32 level = arm ? GuestArmLevel : GuestX64Level;
+    u32 err = msi_set_unsigned(s, MSI_LITERAL("VersionNT"), version);
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("VersionNT64"), version);
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("WindowsBuild"), v[VerBuild]);
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("ServicePackLevel"), v[VerSPMajor]);
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("ServicePackLevelMinor"), v[VerSPMinor]);
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("MsiNTProductType"), v[VerProduct]);
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("VersionMsi"), MSI_LITERAL("5.00"));
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("UILevel"), MSI_LITERAL("3"));
+    // Both native 64-bit reference processes report their processor
+    // level under both spellings, including Windows 11 on Arm.
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("Msix64"), level);
+    if (!err)
+        err = msi_set_unsigned(s, MSI_LITERAL("MsiAMD64"), level);
+    return err;
+}
 static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
     MsiTable *props = msi_table(db, MSI_LITERAL("Property"));
     if (!props || props->count != 2 || !msi_same(props->columns[0].name, MSI_LITERAL("Property")) ||
@@ -146,13 +184,8 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         err = msi_assign(s, MSI_LITERAL("UserLanguageID"), MSI_LITERAL("1041"));
     if (!err)
         err = msi_assign(s, MSI_LITERAL("SystemLanguageID"), MSI_LITERAL("1041"));
-    // Windows Installer uses a compatibility version even when the
-    // native build and registry report a later version (KB3202260).
-    // Supported templates in this profile are both 64-bit.
     if (!err)
-        err = msi_assign(s, MSI_LITERAL("VersionNT"), MSI_LITERAL("603"));
-    if (!err)
-        err = msi_assign(s, MSI_LITERAL("VersionNT64"), MSI_LITERAL("603"));
+        err = msi_environment(s);
     if (!err && !s->restricted) {
         ProductRecord record;
         u32 status = msi_registered(&record);

@@ -32,6 +32,7 @@
 #include "services.h"
 #include "winsock.h"
 #include "serviceport.h"
+#include "osversion.h"
 #include "installer.h"
 #include "winhttp.h"
 #include "iphelper.h"

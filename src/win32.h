@@ -82,7 +82,6 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "argv.h"
 #include "resources.h"
 #include "version.h"
-#include "osversion.h"
 static void detect_compatibility(void) {
     if (!exe.size[2])
         return;

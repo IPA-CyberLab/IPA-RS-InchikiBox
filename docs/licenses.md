@@ -622,3 +622,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。MSI を再度開く検査 PE は自作 MIT。LLVM 18.1.3、独自の宣言と DEF、CRT なし。試験資材のみ。外部ソース、追加の依存物なし。
 
 2026-12-28。[2 本目の DLL](../tests/msipair/verify.c) と [自作 FAT 生成処理](../tests/msipair/pack.h)、起動側のサイズ検査、PE 再配置、媒体の転送と測定は自作 MIT。[一次資料](design.md#複数の即時実行-dll-と大きなモジュール) に基づく。大きい読み取り専用セクションは独自の配列で、第三者資材を含まない。既存の LLVM 18.1.3 と手書き DEF から生成するテスト DLL に CRT はリンクしない。検査用 MSI はビルド生成物。追加依存なし。
+
+2026-12-28。`tests/msiver` の追加 4 本は同じ自作 C と既存の自作 XML、8.1 用の自作 XML を既確認の LLVM 18.1.3 でリンクした試験用 PE。宣言の識別子は [Microsoft のアプリケーション マニフェスト仕様](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests) に基づく。CRT と OS の資材は含めない。追加した `.rc` と `.xml` は MIT。試験リポジトリのみで、RDP 用キットと OCI イメージの同梱対象外。

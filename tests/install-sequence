@@ -34,8 +34,16 @@ expect() {
 first='MSI action=OnlyIfRequested sequence=337 type=257 status=50 done=4 skipped=0'
 second='MSI action=LaunchConditions sequence=599 type=0 status=1603 done=4 skipped=1'
 for guest in x86_64 aarch64; do
-    timeout 15 build/inchiki "tests/msiver/$guest.exe" >"$work/version"
-    grep -Eq '^VersionNT=603 VersionNT64=603 .* gate=1$' "$work/version"
+    level=6
+    if [[ $guest == aarch64 ]]; then level=8; fi
+    for variant in '' -eight -current; do
+        version=603 build=9600
+        if [[ -z $variant ]]; then version=602 build=9200; fi
+        report="VersionNT=$version VersionNT64=$version WindowsBuild=$build SP=0 MSI=5.00 type=1 UI=3"
+        report+=" x64=$level amd64=$level arm64= gate=1"
+        expect 0 "$report" "tests/msiver/$guest$variant.exe"
+        echo "MSI version guest=$guest$variant $report"
+    done
     readonly_msi=$work/$guest.msi
     files=$work/$guest-files.msi
     broken=$work/$guest-blocked.msi

@@ -21,7 +21,7 @@ static void system_info(u64 out) {
     encode(p + 32, 4, GuestCpus);
     encode(p + 36, 4, arm ? 0 : 8664);
     encode(p + 40, 4, Granularity);
-    encode(p + 44, 2, arm ? 8 : 6);
+    encode(p + 44, 2, arm ? GuestArmLevel : GuestX64Level);
 }
 static u32 query_self(const u64 *a) {
     u32 kind = a[1];
