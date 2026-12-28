@@ -60,7 +60,7 @@ typedef struct {
 static Module exe, libraries[LibraryLimit], *current = &exe;
 static unsigned library_count;
 #define SYSTEM_START (STACK + 0x100000000ul)
-enum { SystemSpan = 65536, SystemText = Page, SystemData = 5 * Page };
+enum { SystemSpan = 65536, SystemText = Page, SystemData = 7 * Page };
 static Module systems[SystemLimit];
 static void (*build_system_image)(unsigned);
 // Preserve the original two-MiB address spacing for small images. A

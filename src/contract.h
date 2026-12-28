@@ -64,6 +64,9 @@ static int module_exports(unsigned module, unsigned id) {
     case ApiWriteFileEx:
     case ApiGetFileSizeEx:
     case ApiGetFileType:
+    case ApiSetFilePointer:
+    case ApiGetShortPathNameW:
+    case ApiGetShortPathNameA:
     case ApiSetFilePointerEx:
     case ApiSetEndOfFile:
     case ApiDeleteFileW:

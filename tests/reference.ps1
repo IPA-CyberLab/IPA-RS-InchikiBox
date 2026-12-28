@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -40,7 +40,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
+    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -177,7 +177,7 @@ foreach ($opt in $testOrder) {
             } finally { $p.Dispose() }
             continue
         }
-        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','msiui','msitext','msiord','msishape','strprofile') {
+        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','msiui','msitext','msiord','msishape','strprofile') {
             # Report bounded comparisons from our fixtures. Package tests
             # create their own MSI and never call an install action.
             $p = [Diagnostics.Process]::new()
@@ -213,6 +213,14 @@ foreach ($opt in $testOrder) {
                     '^bstr=4,8,3 variant=8,16392,21 ids=[0-9]+(?:,[0-9]+){9}$'
                 } elseif ($opt -eq 'shortseek') {
                     '^end=[0-9,]+ neg=[0-9,]+ begin=[0-9,]+ edge=[0-9,]+ over=[0-9,]+ high=[0-9,]+ back=[0-9,]+ invalid=[0-9,]+ absent=[0-9,]+ aliases=[01] need=[0-9,]+$'
+                } elseif ($opt -eq 'syslist') {
+                    '^outside=[0-2] debug=[01] empty=[0-9,]+ one=[0-9,]+ three=[0-9,]+ pop=[0-9,]+ flush=[0-9,]+ last=[0-9,]+$'
+                } elseif ($opt -eq 'listthreads') {
+                    '^slist producers=2 entries=256 remaining=0$'
+                } elseif ($opt -eq 'msicursor') {
+                    '^a=[0-9,]+ b=[0-9,]+ refresh=[0-9,]+ seek=[0-9,]+ miss=[0-9,]+ check=[0-9,]+ duplicate=[0-9,]+ absent=[0-9,]+ fresh=[0-9,]+$'
+                } elseif ($opt -eq 'msiphase') {
+                    '^start=[0-9,]+ init=[0-9,]+ files=[0-9,]+ final=[0-9,]+ other=[0-9,]+ level=[0-9,]+$'
                 } elseif ($opt -eq 'msiord') {
                     '^8=(?:Msi[a-zA-Z0-9]+|none)(?:,[0-9]+=(?:Msi[a-zA-Z0-9]+|none)){28}$'
                 } elseif ($opt -eq 'msitext') {

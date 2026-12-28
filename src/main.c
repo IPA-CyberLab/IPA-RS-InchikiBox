@@ -150,6 +150,9 @@ static void assign_image(Module *m, u8 **next) {
     }
 }
 static long allocate_worker(unsigned slot) {
+    long secret_status = prepare_pointer_mask();
+    if (secret_status)
+        return secret_status;
     for (unsigned i = 0; i < clients; i++)
         if (i != slot) {
             if (arguments[i].units)

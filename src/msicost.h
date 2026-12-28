@@ -67,6 +67,9 @@ static u32 cost_query(unsigned id, const u64 *a) {
     MsiText key = {msi.scratch, length};
     MsiPlan plan = {.session = s, .db = msi_books + s->index};
     if (id == ApiMsiGetComponentStateW) {
+        // A new session has no component selection data yet.
+        if (!s->cost_step)
+            return 1607;
         status = cost_load(&plan);
         if (status)
             return status;
@@ -81,7 +84,7 @@ static u32 cost_query(unsigned id, const u64 *a) {
         return 0;
     }
     if (s->cost_step != CostDone)
-        return 1627;
+        return s->cost_folders ? 1627 : 267; // invalidated or never resolved
     if (msi_same(key, MSI_LITERAL("SourceDir")))
         key = MSI_LITERAL("TARGETDIR");
     MsiText path = msi_cost_path(s, key, id == ApiMsiGetSourcePathW);

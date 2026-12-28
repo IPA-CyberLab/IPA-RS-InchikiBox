@@ -2191,3 +2191,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 2026-12-28。手元の x86-64 Linux で `c0ab13b6` の `tests/appdesk-ui --tall` が 1,114,112 バイトの状態領域予約で ENOMEM。親のスタック上限を 1,536 KiB に下げた再試行は通過。画面の予約を変更後は親の通常設定 8,192 KiB で同じテストと通常版が成功。1024×720 の 4 クライアント用画素配列は計算上 18,284,544 から 17,694,720 バイトに縮小。RSS の差とは区別する。13 行の入力、最大化、保存、再読込と両 ISA を入れ替えた再起動を確認。`tests/monitor` と `compose` の追加試験は 321×97 の端の独立性を含めて成功。
 
 `source tools/workspace-env` と `tools/host` の後、`tests/ole-values`、`tests/file-positions`。自作 PE の x64 と ARM64 で BSTR の埋め込み NUL、奇数長 3、値の深いコピーと参照の保持、540 回の確保・解放、未対応型、異常な長さと解放位置を検査。ファイルは 3 バイトのまま 4 GiB 境界をまたぎ、失敗後の位置、短い名前の長さと同一バッファへの書戻しを検査。Linux ARM64 向けはクロスビルドと静的監査まで。OLEAUT32 の番号と位置変更時のエラー値は Windows 参照待ち。境界試験 `oleguard` は互換環境専用。
+
+### 分離した MSI の状態試験と単方向リスト
+
+2026-12-28。`b6cf463f` の補助 CI で [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52336580001/job/161868816444) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52336580001/job/161868817273) の両方が同じ 2 版の PE に成功。[Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52336580001/job/161868816983) で MSI 番号による 6 呼出しは一致。初回費用計算前のパス 267、コンポーネント 1607 と出力引数の保持、CostFinalize 後も CostingComplete が 0 の点を反映した。コンポーネントを選択してもドライブ全体の空き容量評価は完了していない。連続操作したビューで次行が 259、検証が 1627 になった差は、ビューを毎回開き直す `msicursor` と別に追跡する。比較ジョブの通過だけで出力一致と判定しない。
+
+手元は `source tools/workspace-env`、`tools/host`、`tests/runtime-values`、`tests/installer-messages`。Linux x86-64 上で自作の x64 と ARM64 がともに、2 スレッドから登録した 256 件を重複なく回収し、各スレッド内の逆順と最後の空リストを確認。これとは別にリスト一括追加、全件取出し、未整列ヘッダーの停止、実行ファイルとそのデータの所属、ポインター往復を検査した。両 ABI の Windows でのリスト内部値の比較は保留。

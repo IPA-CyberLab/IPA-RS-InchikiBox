@@ -1,0 +1,13 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+InitializeSListHead
+InterlockedPushEntrySList
+InterlockedPopEntrySList
+QueryDepthSList
+CreateThread
+WaitForSingleObject
+GetExitCodeThread
+CloseHandle

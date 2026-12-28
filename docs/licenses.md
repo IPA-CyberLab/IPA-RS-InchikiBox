@@ -646,3 +646,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/msiord.h`、`src/msiexports.def`、`src/msimodify.h`、`src/msicost.h`、`tests/{msiimport,msiview,msicost,msimodes}` と生成手順は自作 MIT。照合に使ったのは独自 PE の関数同一性、呼出結果、[公開 SDK の列挙値](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/MsiQuery.h)（確認時の blob `1d9180998602fa5769ed36fba8356cc8748ca3e8`）。SDK ヘッダー、DLL、インポートライブラリは取り込まない。既存の Ubuntu LLVM 18.1.3 で自作 .def と自作 MSI を使い、CRT なしで生成。依存と配布範囲の追加なし。
 
 2026-12-28。`src/olevalues.h`、`src/oleexports.def`、`src/sysord.h`、画面・ファイルの変更と `tests/{olevalues,oleguard,shortseek}`、試験用ヘッダーと生成スクリプトは自作 MIT。公開 API の契約と独自の値・関数同一性試験を使用。Ubuntu LLVM 18.1.3 の既存の組合せで自作 .def から直接リンクし、静的 CRT、SDK コード、Windows バイナリを含めていない。新しい第三者依存なし。
+
+2026-12-28。`src/runtimeapi.h`、`tests/{syslist,listthreads,msicursor,msiphase}` と各生成手順は自作 MIT。公開 [winnt.h](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h)（blob `734b9952cf6061ef602d91b9421bccbb2dba8624`）から Win64 のリストヘッダーのフィールド幅を確認。コード、ヘッダーの組込みなし。Ubuntu LLVM 18.1.3 で自作 .def と自作 MSI のみからテスト PE を作成。新規依存なし。

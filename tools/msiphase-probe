@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msiphase
+if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi
+cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
+(cd build/msipkg && sha256sum -c --strict --quiet PACKAGES.sha256)
+for arch in x86_64 aarch64; do
+    out=build/msiphase/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi ole32; do
+        llvm-dlltool -m "$m" -d "tests/msiphase/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -I"build/msipkg/$arch" -c tests/msiphase/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+done
+(cd build/msiphase && sha256sum *.exe >SHA256SUMS)
+cmp tests/msiphase/SHA256SUMS build/msiphase/SHA256SUMS

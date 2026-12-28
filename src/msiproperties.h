@@ -43,7 +43,9 @@ static MsiText msi_cost_path(MsiSession *s, MsiText key, int source) {
 static MsiText msi_get(MsiSession *session, MsiText key) {
     if (session->cost_step) {
         if (msi_same(key, MSI_LITERAL("CostingComplete")))
-            return session->cost_step == CostDone ? MSI_LITERAL("1") : MSI_LITERAL("0");
+            // CostFinalize resolves paths and components. No drive-wide
+            // free space or maintenance costing has been completed.
+            return MSI_LITERAL("0");
         MsiText target = msi_cost_path(session, key, 0);
         if (target.n)
             return target;
