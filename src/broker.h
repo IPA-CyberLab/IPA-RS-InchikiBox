@@ -56,7 +56,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->op == SessionAtom)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
-        reply ? (m->op == ProcessInfo || m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+        reply ? (m->op == ListWindows || m->op == ProcessInfo || m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
@@ -605,7 +605,7 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ClipWindowGone && !notification.issued)
         complete_notification(i);
-    if (m->op >= PublishWindow && m->op <= AnswerWindow) {
+    if (m->op == ListWindows || (m->op >= PublishWindow && m->op <= AnswerWindow)) {
         int defer;
         u32 status = desk_request(i, m, monotonic(), &defer);
         if (status)
@@ -771,9 +771,11 @@ static _Noreturn void broker(void) {
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];
             if (sent[i].deadline) {
-                if (monotonic() >= sent[i].deadline)
+                u64 now = monotonic();
+                expire_window(i, now);
+                if (sent[i].deadline && now >= sent[i].deadline)
                     fail("window reply timeout", i);
-                if (sent[i].deadline < limit)
+                if (sent[i].deadline && sent[i].deadline < limit)
                     limit = sent[i].deadline;
             }
             if (c->pending.op == AcquireView && !grant.owner) {
@@ -846,6 +848,11 @@ static _Noreturn void broker(void) {
             }
             if (c->pending.op == Input)
                 input = i;
+        }
+        // A later channel's deadline can wake an earlier blocked sender.
+        // Build the poll set only after every possible reply in this pass.
+        for (unsigned i = 0; i < clients; i++) {
+            Channel *c = &channels[i];
             p[i] = (struct pollfd){c->pid ? c->request[0] : -1, c->pending.op ? 0 : 1, 0};
         }
         if (grant.owner) {

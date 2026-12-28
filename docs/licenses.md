@@ -676,3 +676,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/netadmin.h`、モジュール登録、`tests/netlocal` は自作 MIT コード。netapi32.dll は互換環境内の論理名で、Windows DLL を取り込まない。従来の Ubuntu LLVM 18.1.3、自作 .def と CRT なしの試験 PE を使用。
 
 2026-12-28。`src/policybroker.h`、`src/lsa.h`、命令拡張、`tests/policyview`、`tests/policyjob` は自作 MIT。公開仕様に従い、既存の Ubuntu LLVM 18.1.3 と自作 .def で生成。第三者ポリシー、SDK、実ユーザー情報の取り込みなし。
+
+2026-12-28。ウィンドウ送信・列挙の追加と `tests/popupview`、`tests/popupwire` は自作 MIT。Win32 公開仕様と既存の LLVM 18.1.3、自作 .def を使用。外部の USER32 やその他の依存を追加していない。

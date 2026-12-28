@@ -1,5 +1,25 @@
+// Callbacks may destroy or reorder windows. Take one bounded snapshot,
+// then check the lifetime of each handle without holding a broker lock.
+static u64 enum_windows(u64 proc, u64 param) {
+    if (!window_callback(proc))
+        return 0;
+    Message m = {.op = ListWindows};
+    if (!rpc(&m))
+        return 0;
+    if (m.n % 4)
+        fail("window list size", m.n);
+    for (unsigned i = 0; i < m.n; i += 4) {
+        u32 hwnd = decode(m.data + i, 4);
+        Message alive = {.op = IdentifyWindow, .value = hwnd};
+        if (rpc(&alive) && !(u32)call_guest4(proc, hwnd, param, 0, 0))
+            return 0;
+    }
+    return 1;
+}
 static u64 enum_children(const u64 *a) {
-    if (!a[0] || a[0] == DesktopHandle)
+    if (!a[0])
+        return enum_windows(a[1], a[2]);
+    if (a[0] == DesktopHandle)
         return error(50);
     if (!local_window(a[0]))
         return error(1400);

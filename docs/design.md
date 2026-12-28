@@ -1992,3 +1992,9 @@ Win64 [SECURITY_DESCRIPTOR](https://learn.microsoft.com/en-us/windows/win32/api/
 ### AMD64 のワード幅の加減算
 
 自作 `policyview` の長さ異常試験で `66 FF 0A` が未対応だった。[AMD64 Volume 3、24594 Rev 3.37](https://docs.amd.com/api/khub/documents/j44LvPXzuuXgM0WyHKQfeQ/content#page=54) の FF /0、/1 を既存の演算処理に接続。16 ビットの INC/DEC に限定し、REX.W 優先、LOCK の有効な対象と読み書き権限の検査は維持する。
+
+### 非表示のウィンドウと送信期限
+
+Windows 11 デスクトップ向け [EnumWindows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumwindows)、[EnumChildWindows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumchildwindows)、[SendMessageTimeoutW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw) の公開 Win32 仕様を 2026-12-28 に参照。列挙時にはブローカーが現在のセッションのトップレベル HWND だけを Z 順で写し、コールバック前に生存を再照会する。子の列挙で親が NULL の場合も同様。コールバックが停止を指定したらその最終エラーを保つ。
+
+同一スレッドでは直接呼び出し、時間制限を適用しない。別プロセスは SMTO_BLOCK 必須、SMTO_ERRORONEXIT を併用可能。WM_NULL、WM_APP から 0xbfff の値、既存の WM_COPYDATA の複製を対象にする。通常の SendMessageW で使う 5 秒の監視上限を超える指定、再入を伴う待機、ハング判定、同一プロセスの別スレッド、一斉送信は未対応。期限切れ時には送信元だけに 1460 を返す。配送後は遅れた応答を一度捨てるまで次の送信を拒否する。成功ビットを LRESULT と別に運び、返却先は送信元の仮想アドレスに限る。

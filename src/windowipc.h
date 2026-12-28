@@ -101,8 +101,15 @@ static u64 set_caption(u64 ptr) {
     memcpy(window.title, title, 2 * (length + 1));
     return 1;
 }
-static u64 send_window(const u64 *a, int async) {
+static u64 send_packet(const u64 *a, int async, int timed) {
     Message m = {.op = async ? PostWindow : SendWindow, .value = a[0], .a = a[1], .n = 16};
+    if (timed) {
+        // The broker cannot dispatch a nested call to the blocked sender.
+        if (!((u32)a[4] & 1) || ((u32)a[4] & ~0x21u) || (u32)a[5] > 5000)
+            return error(50);
+        m.b = (a[4] & 0x20) ? 2 : 1;
+        m.c = a[5];
+    }
     encode(m.data, 8, a[2]);
     if (m.a == CopyWindowData) {
         if (async)
@@ -117,7 +124,17 @@ static u64 send_window(const u64 *a, int async) {
         m.n += n;
     } else
         encode(m.data + 8, 8, a[3]);
-    return rpc(&m);
+    u64 result = rpc(&m);
+    if (!timed)
+        return result;
+    if (!m.inherit)
+        return 0;
+    if (a[6])
+        save(a[6], 8, result);
+    return 1;
+}
+static u64 send_window(const u64 *a, int async) {
+    return send_packet(a, async, 0);
 }
 // Synchronous messages run the window procedure before GetMessage or
 // PeekMessage returns. Posted messages enter the normal filterable queue.

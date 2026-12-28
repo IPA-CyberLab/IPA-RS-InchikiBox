@@ -29,6 +29,8 @@ static u64 rpc(Message *m) {
         n = PopupInfoBytes;
     if (op == ReadCaption)
         n = WindowLabelBytes;
+    if (op == ListWindows)
+        n = 4 * Clients;
     if (op == ReceiveWindow)
         n = 16 + WindowPayload;
     if (op == ReadValueInfo || op == IndexValue)

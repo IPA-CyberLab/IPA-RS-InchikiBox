@@ -2271,3 +2271,9 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 手元 Linux x86-64 で x64 版 `policyview` の `DEC word ptr [rdx]` を `tests/arena.c` に縮小して停止を再現。同じ PE のまま修正後は両 ISA で `mapped=5,6,1313,259`。隣接バイト、上位ビット、CF、OF、AF、PF、SF、ZF、両 LOCK 接頭辞順と書込拒否時の不変性を検証。`tests/child.c` はトークンとポリシーの混同、別プロセスからの解放、権限違反、範囲外を拒否。
 
 `tests/runtime-values` は両 ISA の制御 PE とサービス PE の計 4 通りで、開始前・停止中の変更拒否、途中に未知の権利を含めた場合の不変性、実行中の追加・照会・削除を確認。Windows 比較側はステータス値の変換に限定。ARM64 ホスト用は手元でビルドと静的監査のみ。日本語版 Windows 11、実機は未検証。
+
+### 2026-12-28 列挙と送信の待機
+
+手元の Linux x86-64。`tests/runtime-values` 内の `popupview` は両ゲストで `enum=3 timeout-calls=3 zero=0`。`popupwire` は 2 種の PE の全組合せと受信側の順序を変えた 8 通り。応答のない相手を 20 ms で打ち切り、同じ相手へ再度送って上位 32 ビットを含む結果とゼロの結果を個別に確認。修正前は送信者が先の場合だけ続く呼び出しが失敗した。後のプロセスの期限処理で起きた送信者が待受一覧から抜けたため、一覧の作成を最後に移した。`tests/mailbox.c` では期限直前と期限到達時、処理開始後の遅い返信、再送の混同、二重応答、不正な長さも直接検査。
+
+`905cd12b` は [Linux CI の両 ISA](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52354042237) と補助 Windows Server 2025 x64 の比較ジョブが通過。バッファの再確保は `netlocal` で `preserved=64 sum=7392`。これは上の新規ウィンドウ試験を含まない。物理ホストと目標ビルドでの結果は未検証。

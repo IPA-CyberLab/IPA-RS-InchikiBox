@@ -233,7 +233,8 @@ enum {
     CaptureTasks,
     ReadTasks,
     SecurityPolicy,
-    LastRequest = SecurityPolicy,
+    ListWindows,
+    LastRequest = ListWindows,
     Chunk = 256
 };
 enum {

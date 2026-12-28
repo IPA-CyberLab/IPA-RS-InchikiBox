@@ -638,6 +638,8 @@ static u64 window_api(unsigned id, const u64 *a) {
         return DesktopHandle;
     case ApiIsChild:
         return child_of(a[0], a[1]);
+    case ApiEnumWindows:
+        return enum_windows(a[0], a[1]);
     case ApiEnumChildWindows:
         return enum_children(a);
     case ApiFindWindowExW:
@@ -812,14 +814,31 @@ static u64 window_api(unsigned id, const u64 *a) {
             return error(50);
         return call_target(w, WmSetText, 0, a[1]);
     }
+    case ApiSendMessageTimeoutW:
     case ApiSendMessageW: {
-        GuestWindow *w = local_window(a[0]);
-        if (w) {
-            if (w->owner != running)
+        int timed = id == ApiSendMessageTimeoutW;
+        if (timed) {
+            if ((u32)a[4] & ~0x2bu)
+                return error(87);
+            if ((u32)a[0] == 0xffff)
                 return error(50);
-            return call_target(w, a[1], a[2], a[3]);
+            if (a[6])
+                access_at(a[6], 8, W);
         }
-        return send_window(a, 0);
+        GuestWindow *w = local_window(a[0]);
+        if (!w)
+            return send_packet(a, 0, timed);
+        if (w->owner != running)
+            return error(50);
+        // The timeout is ignored for a direct call on the same queue.
+        u64 result = call_target(w, (u32)a[1], a[2], a[3]);
+        if (!timed)
+            return result;
+        if ((a[4] & 0x20) && !local_window(a[0]))
+            return error(1400);
+        if (a[6])
+            save(a[6], 8, result);
+        return 1;
     }
     case ApiPostMessageW:
         if ((u32)a[1] == CopyWindowData)

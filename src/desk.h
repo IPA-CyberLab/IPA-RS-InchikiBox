@@ -14,7 +14,7 @@ typedef struct {
 } DeskWindow;
 static DeskWindow desk[Clients];
 static struct {
-    unsigned sender, issued;
+    unsigned sender, issued, timed;
     u64 deadline;
 } sent[Clients];
 static unsigned window_serial;
@@ -123,16 +123,32 @@ static void answer_window(unsigned owner, u64 result, u32 error) {
         fail("missing window sender", owner);
     Channel *c = &channels[source];
     c->pending.value = result;
+    c->pending.inherit = !error;
     c->pending.n = 0;
     if (error)
         c->pending.error = error;
     sent[owner].sender = sent[owner].issued = 0;
+    sent[owner].timed = 0;
     sent[owner].deadline = 0;
     respond(c);
 }
+// On timeout the original caller becomes runnable immediately. If the
+// callback has begun, consume its eventual reply before reusing the slot.
+static void abandon_window(unsigned owner, u32 error) {
+    unsigned issued = sent[owner].issued;
+    answer_window(owner, 0, error);
+    sent[owner].issued = issued;
+    input_changes[owner] &= ~QsSend;
+}
+static void expire_window(unsigned owner, u64 now) {
+    if (sent[owner].timed && now >= sent[owner].deadline)
+        abandon_window(owner, 1460);
+}
 static void retire_window(unsigned owner, int exiting) {
-    if (sent[owner].sender && (exiting || !sent[owner].issued))
-        answer_window(owner, 0, 1400);
+    if (sent[owner].sender && (exiting || !sent[owner].issued || sent[owner].timed == 2))
+        abandon_window(owner, 1400);
+    if (exiting)
+        sent[owner].issued = 0;
     int redraw = workspace && popup_shown[owner] && presented[owner];
     popup_shown[owner] = popup_disabled[owner] = presented[owner] = 0;
     if (keyboard_owner == owner + 1) {
@@ -262,17 +278,21 @@ static u32 receive_window(unsigned owner, Message *m) {
 }
 // Include hidden top-level windows in the relationship query. Absent
 // slots have no HWND and must not interrupt traversal in either direction.
-static u32 related_popup(u64 hwnd, Message *m) {
-    u32 windows[Clients];
-    unsigned n = 0, rank = Clients;
+static unsigned snapshot_popups(u32 *windows) {
+    unsigned n = 0;
     for (unsigned i = 0; i < Clients; i++) {
         u32 id = desk[popup_order[i]].id;
-        if (id) {
-            if (id == hwnd)
-                rank = n;
+        if (id)
             windows[n++] = id;
-        }
     }
+    return n;
+}
+static u32 related_popup(u64 hwnd, Message *m) {
+    u32 windows[Clients];
+    unsigned n = snapshot_popups(windows), rank = Clients;
+    for (unsigned i = 0; i < n; i++)
+        if (windows[i] == hwnd)
+            rank = i;
     if (hwnd == DesktopHandle) {
         if (m->a == 5 && n)
             m->value = windows[0];
@@ -330,6 +350,19 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     unsigned n = m->n;
     m->value = m->n = 0;
     *defer = 0;
+    if (m->op == AnswerWindow || m->op == ReceiveWindow || m->op == RetireWindow)
+        expire_window(owner, now);
+    if (m->op == ListWindows) {
+        if (n || hwnd || m->a || m->b || m->c || m->inherit)
+            return 87;
+        u32 windows[Clients];
+        unsigned count = snapshot_popups(windows);
+        for (unsigned i = 0; i < count; i++)
+            encode(m->data + i * 4, 4, windows[i]);
+        m->n = 4 * count;
+        m->value = 1;
+        return 0;
+    }
     if (m->op == PublishWindow || m->op == SearchWindow) {
         // Class atom, creator version and immutable styles follow the labels.
         FrameStyle frame = {0};
@@ -384,7 +417,10 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     if (m->op == AnswerWindow) {
         if (n || !sent[owner].issued)
             return 87;
-        answer_window(owner, hwnd, 0);
+        if (sent[owner].sender)
+            answer_window(owner, hwnd, 0);
+        else
+            sent[owner].issued = 0;
         m->value = 1;
         return 0;
     }
@@ -671,7 +707,8 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         return receive_window(owner, m);
     case PostWindow:
     case SendWindow:
-        if (owner == target)
+        if (owner == target || m->inherit || m->b > 2 || (m->op == PostWindow && m->b) ||
+            (!m->b && m->c) || m->c > 5000)
             return 87;
         if (m->a == CopyWindowData) {
             if (m->op == PostWindow)
@@ -685,7 +722,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             if (m->op == PostWindow && (m->a == 12 || m->a == 13)) // WM_SETTEXT/WM_GETTEXT
                 return 1159;
             int app = m->a >= 0x8000 && m->a <= 0xbfff;
-            if (n != 16 || (!app && !(m->op == PostWindow && scalar_post(m->a))))
+            if (n != 16 || (!app && m->a && !(m->op == PostWindow && scalar_post(m->a))))
                 return 50;
         }
         if (m->op == PostWindow) {
@@ -700,11 +737,15 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             m->value = 1;
             return 0;
         }
-        if (sent[target].sender || sent[owner].sender)
+        expire_window(target, now);
+        if (m->b && !m->c)
+            return 1460;
+        if (sent[target].sender || sent[target].issued || sent[owner].sender)
             return 1131;
         input_changes[target] |= QsSend;
         sent[target].sender = owner + 1;
-        sent[target].deadline = now + 5000000000ul;
+        sent[target].timed = m->b;
+        sent[target].deadline = now + (m->b ? m->c * 1000000ul : 5000000000ul);
         m->n = n;
         *defer = 1;
         return 0;

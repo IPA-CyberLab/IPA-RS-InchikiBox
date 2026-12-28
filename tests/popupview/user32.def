@@ -1,0 +1,9 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+EnumWindows
+EnumChildWindows
+SendMessageTimeoutW
