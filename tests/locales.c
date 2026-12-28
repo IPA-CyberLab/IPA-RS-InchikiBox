@@ -75,7 +75,61 @@ static void longest(void) {
     CHECK(LANGUAGE(FindStringOrdinal, 0x400000, src, n, src + n, n / 2, 0) == n / 2);
     CHECK(LANGUAGE(FindStringOrdinal, 0x800000, src, n, src, n / 2, 0) == n / 2 - 1);
 }
+static void classify(void) {
+    const u64 edge = STACK + StackSize;
+    u64 text = edge - 8, dst = STACK;
+    memcpy(access_at(text, 8, W), u"A\t日", 8);
+    memset(access_at(dst, 10, W), 0xcc, 10);
+    last_error = 75;
+    CHECK(LANGUAGE(lstrlenW, text) == 3);
+    CHECK(LANGUAGE(lstrlenW, 0) == 0);
+    CHECK(LANGUAGE(lstrlenA, text) == 1);
+    CHECK(LANGUAGE(GetStringTypeW, 1, text, -2, dst) == 1 && last_error == 75);
+    CHECK(load(dst, 2) == 0x381 && load(dst + 2, 2) == 0x268);
+    CHECK(load(dst + 4, 2) == 0x300 && load(dst + 6, 2) == 0x220 && load(dst + 8, 2) == 0xcccc);
+    CHECK(LANGUAGE(GetStringTypeExW, 0x411, 4, text, 3, dst));
+    CHECK(load(dst + 4, 2) == 0x8180 && load(dst + 6, 2) == 0x220);
+    CHECK(!LANGUAGE(GetStringTypeW, 1, text, 4, text) && last_error == 87);
+    CHECK(!LANGUAGE(GetStringTypeW, 0, text, 1, dst) && last_error == 1004);
+    CHECK(!LANGUAGE(GetStringTypeW, 2, text, 1, 0) && last_error == 87);
+    save(dst, 8, 0xdeadbeef);
+    save(text + 4, 2, 0x27e8);
+    CHECK(!LANGUAGE(GetStringTypeW, 1, text, 3, dst) && last_error == 50 &&
+          load(dst, 8) == 0xdeadbeef);
+    // The final two code units may be counted without a terminator.
+    save(edge - 4, 4, 0xde00d83d);
+    CHECK(LANGUAGE(GetStringTypeW, 4, edge - 4, 2, dst) && load(dst, 4) == 0x10000800);
+    CHECK(LANGUAGE(GetStringTypeW, 2, text, 2, text + 2));
+    CHECK(load(text + 2, 4) == 0x00090001);
+}
+static void words(void) {
+    u64 a = STACK, b = STACK + 128;
+    memcpy(access_at(a, 10, W), u"Ab0a", 10);
+    memcpy(access_at(b, 10, W), u"aB0A", 10);
+    CHECK((int)LANGUAGE(lstrcmpW, a, b) > 0);
+    CHECK((int)LANGUAGE(lstrcmpW, b, a) < 0);
+    CHECK(LANGUAGE(lstrcmpiW, a, b) == 0);
+    CHECK(LANGUAGE(CompareStringEx, 0, 1, a, -1, b, -1, 0, 0, 0) == 2);
+    CHECK(!LANGUAGE(CompareStringEx, 0, 0, a, -1, b, -1, 0, 1, 0) && last_error == 87);
+    CHECK(!LANGUAGE(CompareStringW, 0x411, 0x80000000, a, -1, b, -1) && last_error == 1004);
+    CHECK(!LANGUAGE(CompareStringW, 0x20000, 1, a, -1, b, -1) && last_error == 87);
+    save(a + 6, 2, '0');
+    CHECK((int)LANGUAGE(lstrcmpW, a, b) < 0);
+    CHECK(LANGUAGE(CompareStringW, 0x411, 1, a, 3, b, 3) == 2);
+    CHECK(LANGUAGE(CompareStringW, 0x411, 1, a, 2, b, 3) == 1);
+    CHECK(LANGUAGE(CompareStringW, 0x411, 1, a, 3, b, 2) == 3);
+    memcpy(access_at(a, 10, W), u"ﾊﾟﾝＡ", 10);
+    memcpy(access_at(b, 8, W), u"ぱんa", 8);
+    CHECK(LANGUAGE(CompareStringW, 0x411, 0x30001, a, -1, b, -1) == 2);
+    CHECK(LANGUAGE(CompareStringW, 0x411, 0x30000, a, -1, b, -1) == 3);
+    memcpy(access_at(a, 6, W), u"東西", 6);
+    memcpy(access_at(b, 6, W), u"東京", 6);
+    CHECK(!LANGUAGE(CompareStringW, 0x411, 0, a, -1, b, -1) && last_error == 50);
+    CHECK(LANGUAGE(CompareStringW, 0x411, 0, a, 1, b, 1) == 2);
+}
 void boot(void) {
+    classify();
+    words();
     names();
     width();
     longest();

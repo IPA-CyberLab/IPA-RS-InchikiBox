@@ -115,6 +115,7 @@ timeout 60 tests/installer-database
 timeout 38 tests/com-apartments
 timeout 60 tests/installer-package
 timeout 60 tests/installer-messages
+timeout 60 tests/character-types
 timeout 90 tests/installer-media
 timeout 90 tests/installer-cabinet
 timeout 90 tests/install-cabinet

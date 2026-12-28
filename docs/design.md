@@ -1880,3 +1880,11 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 2. PE32 の I386 と PE32+ の AMD64、ARM64 でディレクトリの位置とインポート参照幅を区別する。CLR 付きの PE、ARM64EC、ARM64X の専用 Machine、重複セクション、実行セクションを指す宣言、範囲外の参照はこの検査の対象外。I386 をロードする機能はない。形式の検出は Windows のローダーが受理するという判定を兼ねない。
 3. 通常インポートを 128 モジュール、2,048 シンボルまで調べる。システムモジュール名、API セット、名前付きエクスポートの宣言を照合する。番号は名前が解決できるまで未対応に数える。遅延ロードと証明書はディレクトリの長さだけを記録し、署名の検証や動作の保証には使わない。I386 の差分は 64 ビット用に用意した機能名との比較に限る。
 4. `tests/msiord` は [GetModuleHandleW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandlew) と [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) を使う自己完結した試験。参照環境にある MSI の [公開関数](https://learn.microsoft.com/en-us/windows/win32/msi/installer-function-reference) に対し、選んだ番号と名前で取得したアドレスが同一かを判定する。名称が見つからなければ none とする。アドレスを記録せず、番号から得た関数を呼ばない。現在の独自モジュールの宣言順を Windows の番号とは仮定しない。
+
+### 日本語プロファイルの文字種と単語の比較
+
+2026-12-28 に Windows SDK の公開契約を確認。[lstrlenA](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lstrlena) はバイト数、[lstrlenW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lstrlenw) は UTF-16 単位数を終端の手前まで数える。[GetStringTypeW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypew) と [GetStringTypeExW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypeexw) は負の長さなら終端を含める。出力と入力の先頭が同じ場合を拒否し、全要素を検査してから書く。対象は ASCII と仮名、漢字などの部分集合。未確認の範囲で一律に空白や英字を返さない。
+
+[lstrcmpW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lstrcmpw)、[lstrcmpiW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lstrcmpiw)、[CompareStringW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringw)、[CompareStringEx](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringex) では英数字の順と大文字小文字の差を別々に比べる。指定時だけ全半角、仮名の種類、大小を吸収する。異なる漢字の照合順、記号の特殊順、任意の言語の並べ替え表は未実装。判定できない照合は戻り値 0 と最終エラー 50、失敗専用の値を持たない lstrcmp 系は診断停止。Ordinal 比較は独立のまま。
+
+MSI の INFO、USER 通知は処理後に呼び出し元のレコードが変化し得る。`tests/msishape` で同一の自作パッケージを開き、通知先の有無、同じ行の再利用、フィールド番号、固定書式を分けてフィールド 0 と再整形結果、コールバックへの文字列を比べる。Windows 参照機でも製品の導入や外部へのアクセスは行わない。

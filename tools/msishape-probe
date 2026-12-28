@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msishape
+if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi
+cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
+(cd build/msipkg && sha256sum -c --strict --quiet PACKAGES.sha256)
+for arch in x86_64 aarch64; do
+    out=build/msishape/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi ole32; do
+        source=tests/msipkg
+        if [[ $lib == msi ]]; then source=tests/msishape; fi
+        if [[ $lib == kernel32 ]]; then source=tests/msiver; fi
+        llvm-dlltool -m "$m" -d "$source/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -I"build/msipkg/$arch" -c tests/msishape/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+done
+(cd build/msishape && sha256sum *.exe >SHA256SUMS)
+cmp tests/msishape/SHA256SUMS build/msishape/SHA256SUMS

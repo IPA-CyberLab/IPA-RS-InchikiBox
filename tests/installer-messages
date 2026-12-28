@@ -27,3 +27,12 @@ for guest in x86_64 aarch64; do
     cmp "$dir/expected" "$dir/received"
     echo "MSI text guest=$guest $expected"
 done
+(cd tests/msishape && sha256sum --strict --quiet -c SHA256SUMS)
+expected='quiet=0/x_[1]/x_79/ info=1/x_[1]/x_79/x_79 again=1/x_[1]/x_81/x_81 user=1/x_[1]/x_81/x_81 two=1/[2]/42/42 plain=1/x/x/x'
+printf '%s' "$expected" >"$dir/expected"
+for guest in x86_64 aarch64; do
+    timeout 12 build/inchiki "tests/msishape/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+    echo "MSI field zero guest=$guest $expected"
+done

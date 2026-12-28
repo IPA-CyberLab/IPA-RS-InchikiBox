@@ -116,6 +116,8 @@ static union {
 #include "localeid.h"
 #include "ordinal.h"
 #include "width.h"
+#include "chartype.h"
+#include "wordorder.h"
 static u64 language_api(unsigned id, const u64 *args) {
     switch (id) {
     case ApiMultiByteToWideChar:
@@ -146,6 +148,17 @@ static u64 language_api(unsigned id, const u64 *args) {
     case ApiLCMapStringW:
     case ApiLCMapStringA:
         return map_string(id, args);
+    case ApilstrlenA:
+    case ApilstrlenW:
+        return args[0] ? nls_length(args[0], -1, id == ApilstrlenA ? 1 : 2, 0) : 0;
+    case ApiGetStringTypeW:
+    case ApiGetStringTypeExW:
+        return character_types(args + (id == ApiGetStringTypeExW));
+    case ApilstrcmpW:
+    case ApilstrcmpiW:
+    case ApiCompareStringW:
+    case ApiCompareStringEx:
+        return compare_language(id, args);
     case ApiCompareStringOrdinal:
         return ordinal_compare(args);
     case ApiFindStringOrdinal:

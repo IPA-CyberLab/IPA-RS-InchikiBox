@@ -2165,3 +2165,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 2026-12-28。Linux x86-64 で `tools/host && tests/installer-linkage`。自作 MSI 2 版を両 ISA の検査 PE から読み、2,560 バイトの DLL の通常インポート 6 件と約 3.3 MB の DLL の 2 件を取得。名前を 1 文字変えると未対応 1 件。名前への改行混入、指定のない媒体検査、存在しない Binary キーを拒否した。`tests/peinventory.c` は短縮した各長さ、範囲外と重複セクション、PE32 と PE32+ の取り違え、混在形式、CLR、名前と番号の不正値を検査する。32 ビット命令実行の試験には数えない。
 
 [d5858ef2 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52326515520) は Linux x86-64 と AArch64 の両ランナーで `tests/install-start` の 4 組ずつが成功。どちらも自作サービスだけを起動した。ベアメタル確認、第三者プログラムの起動、商用の顧客隔離は未検証。
+
+### 日本語文字列と MSI レコードの再利用
+
+2026-12-28。Ubuntu LLVM 18.1.3。`tools/strprofile-probe` と `tools/msishape-probe` は設定ごとに各 PE を一度生成し、対応する `tests/*/SHA256SUMS` と照合する。再実行には `source tools/workspace-env`、`tools/host`、`tests/character-types`、`tests/installer-messages` を順番に使う。手元の Linux x86-64 で自作インタープリター両方が同じ値を返し、`tests/locales.c` の境界、未対応時の出力保持と比較順の試験も通過。Linux AArch64 版はこの時点でクロスビルドと静的監査まで。
+
+[0d207e4d の Server 2025 x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52327402489/job/161837360121) では `msitext` の初回の整形結果が `item_79`、受信側が `??_79?item_79` になった。次の呼び出しでは整形側にも同様の接頭部が見える。`?` は試験側で伏せた文字。未特定の文字を推定して補わず、フィールド 0 を追加で観測する。日本語版 Windows 11 26H2 実機での一致は未検証。
