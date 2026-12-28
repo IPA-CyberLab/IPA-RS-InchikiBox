@@ -2283,3 +2283,9 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 ともに `log=1231231 miss=2147500037 directory=absent`。176 番指定のインポート、名前との一致、照会成功・失敗・未提供の順で参照数を検証した。`tests/systems.c` では公開番号と実装内部の名前専用スロットを区別し、未知番号と欠番を拒否する。`assocslot` で公開番号に一致する 2 関数は現在 0 件。
 
 [補助 Windows Server 2025 の結果](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52354042237/job/161928775452) で `sdstring` は 39 文字の同じ出力に対し長さを 41 と報告し、手元の 40 と相違。[文字列変換 API](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertsecuritydescriptortostringsecuritydescriptorw) の返す文字数と終端位置の関係を調べるため、`sdlength` を 10 ケース追加。現状は両ゲストで `4,5/4,5/8,9/2,3/3,4/14,15/31,32/39,40/19,20/15,16`。この差は保留。ARM64 ホストはクロスビルド・静的監査のみ。最新の日本語版で未検証。
+
+### 2026-12-28 NetAPI の端末名と参加状態
+
+手元の Linux x86-64 で `tests/runtime-values` を実行。`netstation` の AMD64、ARM64 で `join=0 workstation=0`。非公開の試験モードでは端末名の一致、レベル 101、102 の権限、他ホスト指定、DC 非存在、フラグの競合、異常名、NULL ポインターを確認。Windows 参照用の通常モードはローカル照会の成否のみを出力し、実機名やワークグループ名を記録しない。Linux ARM64 は手元でクロスビルドと監査。日本語版の比較は未検証。
+
+[fcf8e7f6 の Linux 2 ジョブと Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52355455750) で `policyview` は `mapped=5,6,1313,259`。Windows は状態コードだけを比較。実アカウントやポリシーを変更しない。

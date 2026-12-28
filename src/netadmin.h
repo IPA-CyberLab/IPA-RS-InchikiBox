@@ -76,6 +76,7 @@ static u32 net_local(u64 p) {
     station_name(host);
     return account_local(name, bytes / 2, host) ? 0 : 50;
 }
+#include "workstation.h"
 static u32 net_account(u64 p, int group, const GuestAccount **out) {
     if (!p)
         return 87;
@@ -240,6 +241,12 @@ static u64 netadmin_api(unsigned id, const u64 *a) {
     u32 status = net_local(a[0]);
     if (status)
         return status;
+    if (id == ApiNetGetJoinInformation)
+        return net_join(a);
+    if (id == ApiNetWkstaGetInfo)
+        return net_workstation(a);
+    if (id == ApiDsGetDcNameW)
+        return net_controller(a);
     int group = id == ApiNetLocalGroupGetInfo || id == ApiNetLocalGroupGetMembers;
     const GuestAccount *r;
     status = net_account(a[1], group, &r);

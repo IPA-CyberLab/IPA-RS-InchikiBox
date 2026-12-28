@@ -1,0 +1,6 @@
+LIBRARY NETAPI32.dll
+EXPORTS
+NetGetJoinInformation
+NetWkstaGetInfo
+DsGetDcNameW
+NetApiBufferFree

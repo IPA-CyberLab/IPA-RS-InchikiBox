@@ -2004,3 +2004,9 @@ Windows 11 デスクトップ向け [EnumWindows](https://learn.microsoft.com/en
 2026-12-28 閲覧の [IUnknown_QueryService](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-iunknown_queryservice) に基づき SHLWAPI の 176 番と名前を同じ入口にした。Windows 11 Win32 の [IServiceProvider](https://learn.microsoft.com/en-us/windows/win32/api/servprov/nn-servprov-iserviceprovider) と [公開 IID](https://learn.microsoft.com/en-us/dotnet/api/microsoft.visualstudio.ole.interop.iserviceprovider?view=visualstudiosdk-2022) を使用。ゲストスタック上に IID と受け取り先を作り、QueryInterface で得た別のインターフェイスに QueryService を呼ぶ。成否を問わずその参照を 1 回解放し、HRESULT を返す。表と関数アドレスには通常のゲスト読み取り・実行権検査を適用する。ポインターを Linux の関数として扱わない。アパートメント間の転送は未対応。
 
 当初の AssocQueryStringW/A の名前検索に使う 2 スロットは公開番号と確認できず、入口を番号でのインポートや GetProcAddress に開放しない。照合用の自作 PE は [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) の返す値の同一性だけを判定し、取得したアドレスを呼び出さず、内容を読まず、表示もしない。対象は [SHLWAPI](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/) のこの 2 関数と [ADSI](https://learn.microsoft.com/en-us/windows/win32/api/adshlp/) の公開名。比較先 DLL は System32 検索に限定する。
+
+### ワークグループの端末
+
+Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows/win32/api/lmjoin/nf-lmjoin-netgetjoininformation)、[NetWkstaGetInfo](https://learn.microsoft.com/en-us/windows/win32/api/lmwksta/nf-lmwksta-netwkstagetinfo)、[DsGetDcNameW](https://learn.microsoft.com/en-us/windows/win32/api/dsgetdc/nf-dsgetdc-dsgetdcnamew)、[MS-NRPC DsrGetDcNameEx2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nrpc/fb8e1146-a045-4c31-98d1-c68507ad5620) を 2026-12-28 に確認。ローカルの 100/101 は GetComputerNameW と同じ 15 文字の仮想端末名、WORKGROUP とターゲットの版を返す。102 の管理者情報は許可しない。返却バッファーは NetApiBufferFree の対象。
+
+独立した端末には参加ドメイン、信頼関係、DC のキャッシュがない。ロケーターは競合フラグと ASCII ドメインラベルを検査し 1004、1212 と 1355 を区別する。明示したリモート計算機、国際化ドメイン名、実際の Netlogon・LDAP・サイト探索は対象外。ホストのネットワーク問い合わせは発生させない。
