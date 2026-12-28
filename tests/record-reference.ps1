@@ -393,7 +393,7 @@ function Invoke-RecordProbe {
                     }
                     if ($Auxiliary -and $volume.DriveFormat -eq 'NTFS' -and
                         ($Opt -in $ruProbes -or $Opt -in $rwProbes -or $Opt -in $rkProbes) -and
-                        (Test-InchikiGrowth $Opt $expectedRecord $report)) {
+                        (Test-InchikiGrowth $Opt $expectedRecord $report -ServerTrace:($serverSystem -and $Guest -eq 'x86_64'))) {
                         Write-Warning "$Guest $Opt allocation differed before last close ($basis)"
                         $variableGrowth.Add($Opt)
                         continue

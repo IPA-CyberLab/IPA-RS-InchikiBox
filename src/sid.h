@@ -307,7 +307,10 @@ static u64 account_lookup(int by_name, const u64 *a) {
         access_at(a[6], 4, W);
         memcpy(target, by_name ? sid.data : (const u8 *)r->name, output);
         memcpy(scope, domain, 2 * (d + 1));
-        save(a[3], 4, name);
+        // On a successful LookupAccountNameW cbSid remains the caller's
+        // capacity. LookupAccountSidW returns the written character count.
+        if (!by_name)
+            save(a[3], 4, name);
         save(a[5], 4, d);
         save(a[6], 4, r->use);
         return 1;

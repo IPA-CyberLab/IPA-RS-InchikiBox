@@ -2,7 +2,7 @@
 # Compare every non-allocation field, including padding, without rewriting
 # the logged record. The target comparison still requires an exact match.
 function Test-InchikiGrowth {
-    param([string]$Name, [string]$Expected, [string]$Report)
+    param([string]$Name, [string]$Expected, [string]$Report, [switch]$ServerTrace)
     if ($Report -cnotmatch '^[0-9]+( [0-9]+){95}$' -or
         $Expected -cnotmatch '^[0-9]+( [0-9]+){95}$') { return $false }
     [long[]]$values = $Report.Split(' ')
@@ -24,6 +24,18 @@ function Test-InchikiGrowth {
             for ($j = $i; $j -lt $i+10; $j += 2) { $want[$j] = $minimum }
         }
         return ($want -join ' ') -ceq $Report
+    }
+    # One complete additional preallocation sequence on auxiliary x64
+    # Server NTFS. Do not make 23 clusters a general growth prediction.
+    # Both handles and the surviving handle must match the same sequence.
+    if ($ServerTrace -and $Name -ceq 'rwbig' -and $used -eq 46) {
+        [long[]]$alternate = $want.Clone()
+        $clusters = @(2,4,12,12,12,12,23)
+        for ($i = 0; $i -lt $clusters.Count; $i++) {
+            $alternate[6*$i] = $alternate[6*$i+2] = 4096 * $clusters[$i]
+        }
+        $alternate[42] = $alternate[36]
+        if (($alternate -join ' ') -ceq $Report) { return $true }
     }
     $split = $Name -cmatch '^rk[jd][a-z]+[ab]$'
     $reserved = $Name -in 'rwlength','rwhold'
@@ -86,23 +98,28 @@ function Confirm-InchikiGrowthSamples {
         }
         $baseline = if ($Traces.ContainsKey($name)) { $Traces[$name] }
             else { Get-Content "$PSScriptRoot/$name/observed.txt" }
-        if ($baseline -ceq $record -or !(Test-InchikiGrowth $name $baseline $record)) {
+        $serverTrace = $machine -ceq 'x86_64'
+        if ($job -ceq '161909600305' -and (Test-InchikiGrowth $name $baseline $record)) {
+            throw "Server-specific sample accepted without server scope"
+        }
+        if ($baseline -ceq $record -or !(Test-InchikiGrowth $name $baseline $record -ServerTrace:$serverTrace)) {
             throw "Allocation sample rejected $job $name"
         }
         # Corrupt one field at a time: allocation, EOF, peer, after close,
         # padding and count. Never accept a superficially plausible length.
         $words = $record.Split(' ')
         $end = [int]$words[95]
-        foreach ($at in 0,1,2,($end-2),($end-1),94,95) {
+        $checks = if ($name -ceq 'rwbig') { 0..95 } else { 0,1,2,($end-2),($end-1),94,95 }
+        foreach ($at in $checks) {
             $before = $words[$at]
             $words[$at] = [string]([long]$before + 1)
-            if (Test-InchikiGrowth $name $baseline ($words -join ' ')) {
+            if (Test-InchikiGrowth $name $baseline ($words -join ' ') -ServerTrace:$serverTrace) {
                 throw "Invalid allocation sample accepted $job $name field $at"
             }
             $words[$at] = $before
         }
         $samples++
     }
-    if ($samples -ne 27) { throw 'Missing growth samples' }
+    if ($samples -ne 28) { throw 'Missing growth samples' }
     Write-Host "Verified $samples varying allocation traces and negative controls"
 }

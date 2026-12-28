@@ -2247,3 +2247,9 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 `tests/runtime-values` の `trustee` で、手元 Linux x86-64 の両 PE が `count=2 modes=3,1`。元リストを保持して拒否を追加し、再取得した SID・マスク・順番を検査。private では名前解決、既存マスク変更、置換・取消、未知の名前と上限超過の拒否を検査。Linux ARM64 は手元でビルド・監査まで。日本語版 Windows 11 は未検証。
 
 [62cc5b8a の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52347303506) では Linux x86-64 と ARM64 で `sidcheck` の両 PE が同じ値を返した。ホストされたランナーで、物理機の検証とは区別する。
+
+### 2026-12-28 補助 Windows のサイズ・リスト比較
+
+[Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52348460251/job/161909600305) の `tokenview` は手元の両 PE と一致。ジョブ全体は `rwbig` で失敗した。追加の完全な記録と PE ハッシュを `tests/growth-samples.tsv` に保存し、各語を個別に壊した場合を比較側に追加。手元で PowerShell の実行は未検証。手元 x86-64 の `tests/runtime-values` では両 PE で `sidcheck` が `name=72,1` を返す。
+
+[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52340185902/job/161881217701) と [Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52340185902/job/161881217007) で単一追加後の [SLIST](https://learn.microsoft.com/en-us/windows/win32/api/interlockedapi/nf-interlockedapi-interlockedpushentryslist) の第 1 語のビット 16〜47 は 0 と 2。現行実装は共に 1。`syswide` は上位も調べるため、第 1 語を 32 ビットずつ、リンクの下位 4 ビットを別に記録する。手元で両 PE を実行し [一括追加](https://learn.microsoft.com/en-us/windows/win32/api/interlockedapi/nf-interlockedapi-interlockedpushlistslistex)・取り出し・全削除・繰り返し後の深さと順番を確認。構造の予約ビットと版差は未解決。

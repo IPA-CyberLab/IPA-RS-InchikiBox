@@ -1968,3 +1968,9 @@ Win64 [SECURITY_DESCRIPTOR](https://learn.microsoft.com/en-us/windows/win32/api/
 ### 2026-12-28 明示的なアクセス項目
 
 [TRUSTEE_W](https://learn.microsoft.com/en-us/windows/win32/api/accctrl/ns-accctrl-trustee_w) を 32 バイト、[EXPLICIT_ACCESS_W](https://learn.microsoft.com/en-us/windows/win32/api/accctrl/ns-accctrl-explicit_access_w) を 48 バイトとしてゲスト内で構築。SID または仮想アカウントディレクトリの名前を解決する。[SetEntriesInAclW](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setentriesinaclw) は最大 128 件の私有コピー上で[許可・設定・拒否・取消](https://learn.microsoft.com/en-us/windows/win32/api/accctrl/ne-accctrl-access_mode)を適用。新しい拒否を先頭、許可を既存の許可の前に挿入し、古い ACL は保持する。[GetExplicitEntriesFromAclW](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getexplicitentriesfromaclw) は SID と配列をひとまとめにして LocalFree で解放可能にする。監査、複数の受託者、オブジェクト固有 ACE は変換時に捨てずエラーにする。相反する指定や継承の全パターンは未照合。
+
+### 2026-12-28 補助機で得た差の分類
+
+[LookupAccountNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lookupaccountnamew) の cbSid は入力容量であり、不足時に必要長が返る。[Windows Server x64 の照合](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52347303506/job/161905601450) では十分なときに 72 のままだった。成功時に SID の実長 16 に変更していた処理を修正。文字数を返す逆引きは別扱いにする。
+
+[追加観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52348460251/job/161909600305) では `rwbig` の一時割当が従来の予測と異なった。7 回の書き込みで 2、4、12、12、12、12、23 クラスターを両ハンドルで観測し、片方を閉じた段階で 23、開き直すと 14。最終サイズ 57,344 バイトのまま。補助用 Server x64 の NTFS に限定して完全な 96 語を照合し、差を警告して保存する。別の列や部分一致を許さず、対象の日本語版と Linux の合格条件は変更しない。

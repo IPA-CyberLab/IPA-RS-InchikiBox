@@ -668,3 +668,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/acl.h`、`src/security.h`、`tests/sdcheck` および生成手順は自作 MIT。Win32 公開仕様の構造と定数を使用。従来の Ubuntu LLVM 18.1.3 で自作 .def と CRT なしの PE を生成し、外部セキュリティ実装やデータは追加しない。
 
 2026-12-28。`src/trustee.h` と `tests/trustee` は Win32 公開仕様に基づく自作 MIT コード。従来の Ubuntu LLVM 18.1.3 と自作の .def から生成。外部アカウントデータやライブラリの追加なし。
+
+2026-12-28。`tests/syswide` と検査コードは自作 MIT。Ubuntu LLVM 18.1.3 と自作 .def を使用。追加の割当記録は自作 PE の観測値、公開ジョブ番号、PE ハッシュだけで、外部の OS 部品と実データを含まない。
