@@ -1,9 +1,6 @@
 // Current process only. Never follow a LIST_ENTRY or a path supplied by the
 // guest when enumerating modules, loading a library or resolving a symbol.
 enum {
-    LoadedLimit = SystemLimit + LibraryLimit,
-    EntryStride = 768,
-    EntryBase = 256,
     EntryName = 192,
     MemoryList = 32,
     MemoryLinks = 16

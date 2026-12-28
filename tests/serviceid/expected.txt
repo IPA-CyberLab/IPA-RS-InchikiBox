@@ -1,1 +1,1 @@
-log=1231231 miss=2147500033 directory=absent
+log=1231231 miss=2147500033 directory=ADsGetObject

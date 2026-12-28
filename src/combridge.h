@@ -3,6 +3,8 @@
 // Host pointers and reference counts stay private to this worker.
 enum {
     DesktopKind,
+    AdsUserKind,
+    AdsGroupKind,
     ComKinds,
     ComSlotCount = 32,
     ComObjectStart = Page / 2,
@@ -13,13 +15,22 @@ enum {
 _Static_assert(ComKinds *ComSlotCount *GateStride <= Page, "COM stub span");
 _Static_assert(ComKinds *ComSlotCount * 8 <= ComObjectStart, "COM method tables");
 typedef struct {
-    unsigned refs, kind, owner;
+    unsigned refs, kind, owner, principal;
 } ComObject;
 static ComObject com_objects[ComObjectCount];
 static unsigned next_com_object;
+static u32 com_from_win32(u32 e) {
+    return e ? 0x80070000u | (e & 65535) : ComFailed;
+}
 static unsigned com_arity(unsigned method) {
     static const u8 desktop[] = {3, 1, 1, 7, 4, 5, 5, 4, 4, 4, 7, 4, 6};
+    // IUnknown, IDispatch, IADs and the IADsGroup extension. No slot
+    // is exposed on a user for the unsupported IADsUser extension.
+    static const u8 ads[] = {3, 1, 1, 2, 4, 6, 9, 2, 2, 2, 2, 2, 2,
+                             1, 1, 3, 3, 3, 4, 3, 2, 2, 2, 3, 2, 2};
     unsigned slot = method % ComSlotCount, kind = method / ComSlotCount;
+    if ((kind == AdsGroupKind && slot < sizeof ads) || (kind == AdsUserKind && slot < 20))
+        return ads[slot];
     if (kind == DesktopKind && slot < sizeof desktop)
         return desktop[slot];
     return 0;
@@ -41,6 +52,14 @@ static void com_publish(void) {
 }
 static int com_supports(unsigned kind, u64 riid) {
     u64 first = load(riid, 8), last = load(riid + 8, 8);
+    if (kind == AdsUserKind || kind == AdsGroupKind) {
+        if (first == 0x11cefd15fd8256d0ul && last == 0x53759e8c6002c4abul) // IID_IADs
+            return 1;
+        if (first == 0x11cf410f27636b00ul && last == 0x53759e8c6002ffb1ul)
+            return kind == AdsGroupKind;
+        if (first == 0x20400 && last == 0x46000000000000c0ul) // IID_IDispatch
+            return 1;
+    }
     if (last != 0x46000000000000c0ul)
         return 0;
     if (!first) // IID_IUnknown
@@ -59,7 +78,7 @@ static u32 com_offer(unsigned kind, u64 riid, u64 output) {
         if (o->refs)
             continue;
         com_publish();
-        *o = (ComObject){1, kind, running};
+        *o = (ComObject){1, kind, running, 0};
         encode(com_data + ComObjectStart + 8 * k, 8, COM_TABLE + 8 * ComSlotCount * kind);
         save(output, 8, COM_OBJECTS + 8 * k);
         return 0;
@@ -67,6 +86,7 @@ static u32 com_offer(unsigned kind, u64 riid, u64 output) {
     return ComNoMemory;
 }
 static u32 desktop_method(unsigned slot, const u64 *a);
+static u32 ads_method(const ComObject *o, unsigned slot, const u64 *a);
 static u32 com_dispatch(unsigned method, const u64 *a) {
     u64 off = a[0] - COM_OBJECTS;
     unsigned kind = method / ComSlotCount, slot = method % ComSlotCount;
@@ -101,5 +121,7 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
     }
     if (kind == DesktopKind)
         return desktop_method(slot, a);
+    if (kind == AdsUserKind || kind == AdsGroupKind)
+        return ads_method(o, slot, a);
     return ComNotImplemented;
 }

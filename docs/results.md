@@ -2341,3 +2341,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64 で `tests/runtime-values` の `comfolder` を x64 / ARM64 で実行。IUnknown の同一性、7 引数の呼び出し、参照の解放、属性、表示名、大小文字を無視する比較、破損 PIDL、削除済みファイル、UNC の拒否を確認。`tests/systems.c` は生成前のページ、書き込み、データページの実行とコード末尾の越境を拒否した。SHGetDesktopFolder からの取得は成功。直接の CLSID_ShellDesktop 起動は 0x80040154 で未対応。日本語版 Windows 11 26H2 は未検証。
 
 [7060d3f3 の Linux CI 両側](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52364907254) はグループ変更と主スレッドの復帰を含めて成功。[同じ版の補助 Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52364907254/job/161965978100) で `editpaste` の 8 番目の貼り付けだけが空になった。96 ワード中 0 始まりの 43、44、45 が 0。同じ PE ハッシュの先行 3 回はすべて完全一致。手元も両ゲスト各 3 回一致。原因は未確定。結果を `deleted-only.txt` に保存し、使い捨ての補助 Windows に限ってこの全記録と一致した場合だけ既存の `editsecret` と同様に再試行する。最終的に通常の期待値への完全一致が必要。対象版の合格条件は変更していない。
+
+### 2026-12-28 ADSI の呼び出し
+
+作業環境 Linux x86-64 の `tests/runtime-values` で `adscall` と `adsedit` の 4 組が通過。両 PE は 3 番によるインポートを使用。`serviceid` も名前と番号の一致を確認した。9 引数の Invoke、改名後の照会、削除と同名再作成、権限外の変更、仮想端末以外への要求を試した。`tests/systems.c` は全モジュールを一覧に入れ、最後の枠の 259 文字と終端を検査した。Linux ARM64 は手元でクロスビルドと静的検査のみ。Windows の実名簿に対する実行はしていない。
+
+[4619024b の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52365571750/job/161968253609) の `sdlabels` では監査、整合性ラベルの単独および同時指定を確認。数値の権限を含む場合に表示 39、報告 43、NULL DACL は表示 19、報告 20。現時点の出力はそれぞれ 39/41、19/19 で差が残る。

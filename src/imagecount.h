@@ -23,5 +23,6 @@ enum {
     Msi,
     OleAut,
     Netapi32,
+    ActiveDs,
     SystemLimit
 };

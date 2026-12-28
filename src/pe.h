@@ -121,15 +121,17 @@ static void bind_imports(Module *image) {
             }
             if (sparse_exports(module) && (name >> 63)) {
                 if (!(name & 0xffff) || (name & 0x7fffffffffff0000ul))
-                    fail(module == Shlwapi ? "invalid shlwapi.dll ordinal"
-                         : module == Msi   ? "invalid msi.dll ordinal"
-                                           : "invalid oleaut32.dll ordinal",
+                    fail(module == ActiveDs  ? "invalid activeds.dll ordinal"
+                         : module == Shlwapi ? "invalid shlwapi.dll ordinal"
+                         : module == Msi     ? "invalid msi.dll ordinal"
+                                             : "invalid oleaut32.dll ordinal",
                          name);
                 unsigned id = numbered_service(module, name & 0xffff);
                 if (id == ApiCount)
-                    fail(module == Shlwapi ? "unresolved shlwapi.dll ordinal"
-                         : module == Msi   ? "unresolved msi.dll ordinal"
-                                           : "unresolved oleaut32.dll ordinal",
+                    fail(module == ActiveDs  ? "unresolved activeds.dll ordinal"
+                         : module == Shlwapi ? "unresolved shlwapi.dll ordinal"
+                         : module == Msi     ? "unresolved msi.dll ordinal"
+                                             : "unresolved oleaut32.dll ordinal",
                          name & 0xffff);
                 targets[used++] = bind_service(module, id);
                 continue;

@@ -82,6 +82,10 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(OleAut, 8) == ApiVariantInit);
         CHECK(numbered_service(OleAut, 9) == ApiVariantClear);
     }
+    if (index == ActiveDs) {
+        CHECK(numbered_service(ActiveDs, 3) == ApiADsGetObject);
+        CHECK(!API(GetProcAddress, base, 2) && last_error == 127);
+    }
     if (index == Shlwapi) {
         CHECK(numbered_service(Shlwapi, 588) == ApiAssocQueryStringA);
         CHECK(numbered_service(Shlwapi, 591) == ApiAssocQueryStringW);
@@ -553,6 +557,29 @@ static void unequal_image_slots(void) {
     current->room = exe.room = library_count = 0;
     current = &exe;
 }
+static void last_loader_entry(void) {
+    unsigned last = LoadedLimit - 1, slot = LibraryLimit - 1;
+    GuestImage *path = &library_paths[process_slot()][slot];
+    GuestImage original = *path;
+    path->length = ImageUnits - 1;
+    for (unsigned i = 0; i < path->length; i++)
+        path->path[i] = 'A' + i % 26;
+    path->path[path->length] = 0;
+    loader_bytes = list_memory;
+    loaded_count = 0;
+    for (unsigned i = 0; i < LoadedLimit; i++)
+        add_loaded(i);
+    u64 entry = LOADER_DATA + EntryBase + last * EntryStride;
+    CHECK(load(LOADER_DATA + MemoryList + 8, 8) == entry + MemoryLinks);
+    CHECK(load(entry + MemoryLinks, 8) == LOADER_DATA + MemoryList);
+    CHECK(load(entry + 72, 2) == 2 * path->length);
+    u64 string = load(entry + 80, 8);
+    CHECK(string == entry + EntryName && string + 2 * ImageUnits <= LOADER_DATA + LoaderSpan);
+    CHECK(load(string + 2 * (ImageUnits - 2), 2) == path->path[ImageUnits - 2]);
+    CHECK(!load(string + 2 * (ImageUnits - 1), 2));
+    loaded_count = 0;
+    *path = original;
+}
 static void com_access(void) {
     handler_count = 1;
     CHECK(!com_pages);
@@ -592,6 +619,7 @@ void boot(void) {
         memset(imports, 0, sizeof imports);
         lifetimes();
         diamond();
+        last_loader_entry();
         memset(systems, 0, sizeof systems);
         memset(storage, 0, sizeof storage);
         memset(permanent, 0, sizeof permanent);

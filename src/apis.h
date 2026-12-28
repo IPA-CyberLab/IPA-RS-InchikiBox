@@ -60,6 +60,7 @@ enum {
     ShellCall,
     RuntimeCall,
     AutomationCall,
+    DirectoryCall,
     ComFactoryCall,
     ComIdCall,
     TaskCall,

@@ -104,6 +104,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "comfactory.h"
 #include "combridge.h"
 #include "comfolder.h"
+#include "ads.h"
 #include "argv.h"
 #include "resources.h"
 #include "messageformat.h"
@@ -222,6 +223,9 @@ static void gateway(void) {
         break;
     case AutomationCall:
         reg[0] = automation_api(id, a);
+        break;
+    case DirectoryCall:
+        reg[0] = directory_api(id, a);
         break;
     case ComFactoryCall:
         reg[0] = com_factory_api(id, a);

@@ -1,0 +1,5 @@
+LIBRARY OLEAUT32.dll
+EXPORTS
+SysAllocString
+SysFreeString
+VariantClear

@@ -2060,3 +2060,11 @@ COM 初期化済みのゲストスレッドが `CLSCTX_INPROC_SERVER` と `REGCL
 最初のシェルオブジェクト作成時に 4 KiB の読み取り専用ページにゲスト用仮想関数表とインターフェースポインターを置く。別の 4 KiB にその ISA の短い分岐命令を生成して解釈する。ゲストには RX として見え、Linux に実行可能メモリを求めない。スレッド、オブジェクトの種類、参照寿命、スロットと引数数を検査してからメソッドを呼ぶ。解放でゲスト側の仮想関数表ポインターも消す。
 
 自作 PIDL にはセッション内の正規化済みパスを格納する。呼び出し元が書き換えた場合に備え長さ、形式、終端と構成要素を再検査する。属性はブローカーに問い合わせる。名前と PIDL は CoTaskMemFree で解放できる。リモート名、バインドコンテキスト、仮想フォルダーの列挙、別スレッドへの受け渡しと未対応のメソッドはエラーで返す。
+
+### セッション内の ADSI
+
+2026-12-28。Win32 の [ADsGetObject](https://learn.microsoft.com/en-us/windows/win32/api/adshlp/nf-adshlp-adsgetobject)、[WinNT ADsPath](https://learn.microsoft.com/en-us/windows/win32/adsi/winnt-adspath)、[IADs のプロパティと IID](https://learn.microsoft.com/en-us/windows/win32/adsi/iads-property-methods)、[グループの IID](https://learn.microsoft.com/en-us/windows/win32/ad/example-code-for-reading-defaultsecuritydescriptor)、[Get](https://learn.microsoft.com/en-us/windows/win32/api/iads/nf-iads-iads-get)、[IsMember](https://learn.microsoft.com/en-us/windows/win32/api/iads/nf-iads-iadsgroup-ismember)、[Add](https://learn.microsoft.com/en-us/windows/win32/api/iads/nf-iads-iadsgroup-add)、[Remove](https://learn.microsoft.com/en-us/windows/win32/api/iads/nf-iads-iadsgroup-remove)、[Invoke](https://learn.microsoft.com/en-us/windows/win32/api/oaidl/nf-oaidl-idispatch-invoke)、[ADSI エラー](https://learn.microsoft.com/en-us/windows/win32/adsi/generic-adsi-error-codes) を確認した。
+
+`activeds.dll` の 3 番を自作 ADsGetObject に割り当てた。`WinNT://./Guest,user` または仮想端末自身を示す利用者とグループだけを扱う。別端末や LDAP への通信、ホストのディレクトリ検索は行わない。IADs と IADsGroup の一部、BSTR と VARIANT でのプロパティ照会、名前から得た識別子による IDispatch の読み出し、所属変更を実装した。プロパティは名簿の最新値を RID で引き直す。変更は同じブローカーで更新権限と版を検査する。GUID、スキーマ、型ライブラリ、IADsUser の拡張、遅延書き込みと同じアパートメント外の呼び出しは未対応。
+
+追加でローダー一覧が 20992 バイト必要になり、従来の 20480 バイトに対する静的検査でビルドが止まった。登録可能な最大件数、先頭位置と間隔からゲストページ単位で計算する。今は 6 ページを予約する。PEB の他の領域との境界検査も維持した。

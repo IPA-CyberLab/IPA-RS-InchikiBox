@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/adscall
+for arch in x86_64 aarch64; do
+    out=build/adscall/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 advapi32 netapi32 ole32 oleaut32 activeds; do
+        llvm-dlltool -m "$m" -d "tests/adscall/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/adscall/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-advapi32.lib" "$out-netapi32.lib" "$out-ole32.lib" "$out-oleaut32.lib" "$out-activeds.lib"
+done
+(cd build/adscall && sha256sum *.exe >SHA256SUMS)
+cmp tests/adscall/SHA256SUMS build/adscall/SHA256SUMS

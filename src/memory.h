@@ -28,7 +28,15 @@ static int com_pages;
 static u8 com_data[Page], com_code[Page];
 static u8 var_page[Page];
 static unsigned var_size;
-enum { LoaderSpan = 5 * Page };
+#include "imagecount.h"
+// Reserve whole guest pages for all possible list entries. Only visited
+// pages become resident. Keep entry addresses independent of load order.
+enum {
+    LoadedLimit = SystemLimit + LibraryLimit,
+    EntryStride = 768,
+    EntryBase = 256,
+    LoaderSpan = (EntryBase + LoadedLimit * EntryStride + Page - 1) / Page * Page
+};
 _Static_assert(LOADER_DATA + LoaderSpan <= VARIABLES, "loader and environment bounds");
 static u8 *loader_bytes;
 static void (*render_loader)(void);
@@ -52,7 +60,6 @@ static int permitted_view(u64 addr, u64 n, int mode) {
 static u8 environment[0x8000];
 static unsigned running, thread_count = 1, thread_memory = 1;
 static u8 *extra_stack;
-#include "imagecount.h"
 typedef struct {
     u8 *bytes, modes[ImageLimit / Page];
     unsigned room;

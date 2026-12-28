@@ -10,9 +10,6 @@ enum {
     ShellReadonly = 0x40000,
     ShellHidden = 0x80000
 };
-static u32 pidl_failure(u32 e) {
-    return e ? 0x80070000u | (e & 65535) : ComFailed;
-}
 static int pidl_name(u64 p, Name *name) {
     if (!p)
         return 0;
@@ -28,7 +25,7 @@ static u32 pidl_attributes(const Name *name, u32 *flags) {
     put_path(&m, name);
     u32 bits = rpc(&m);
     if (bits == 0xffffffffu)
-        return pidl_failure(last_error);
+        return com_from_win32(last_error);
     *flags = ShellFiles;
     if (bits & 16)
         *flags |= ShellFolderBit | ShellAncestor;
@@ -52,20 +49,20 @@ static u32 desktop_parse(const u64 *a) {
     u64 p = a[3];
     unsigned bytes = 0;
     if (!guest_text(&p, 1, text, sizeof text, &bytes))
-        return pidl_failure(last_error);
+        return com_from_win32(last_error);
     if (bytes >= 4 && decode(text, 2) == '\\' && decode(text + 2, 2) == '\\')
         return ComNotImplemented;
     Name desktop = {u"Desktop"};
     ResolvedPath path;
     if (!resolve_from(text, bytes, 0, &desktop, &path))
-        return pidl_failure(last_error);
+        return com_from_win32(last_error);
     if (!path.relative.ch[0])
         return ComNotImplemented;
     u32 flags = 0, status = pidl_attributes(&path.relative, &flags);
     if (status)
         return status;
     if (path.trailing && !(flags & ShellFolderBit))
-        return pidl_failure(267);
+        return com_from_win32(267);
     unsigned n = units(&path.relative) * 2, cb = PidlHeader + n;
     u64 id = task_alloc(cb + 2);
     if (!id)

@@ -1,10 +1,12 @@
 // Generate both directions from the same reviewed rows. The compiler
 // diagnoses duplicate keys or names. 0 is not a supported ordinal.
 static int sparse_exports(unsigned owner) {
-    return owner == Msi || owner == OleAut || owner == Shlwapi;
+    return owner == Msi || owner == OleAut || owner == Shlwapi || owner == ActiveDs;
 }
 static unsigned service_number(unsigned id) {
     switch (id) {
+    case ApiADsGetObject:
+        return 3;
 #define MSI_EXPORT(number, name)                                                                   \
     case Api##name:                                                                                \
         return number;
@@ -21,6 +23,8 @@ static unsigned service_number(unsigned id) {
     }
 }
 static unsigned numbered_service(unsigned owner, unsigned number) {
+    if (owner == ActiveDs)
+        return number == 3 ? ApiADsGetObject : ApiCount;
     if (owner == Shlwapi) {
         switch (number) {
 #define SHL_EXPORT(number, name)                                                                   \
