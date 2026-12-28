@@ -2,7 +2,7 @@ Windows 標準の「リモート デスクトップ接続」で試す
 
 自作の日本語アプリを開くための検証用ファイルです。
 接続先は 127.0.0.1:13389 です。Linux で接続口を起動してから使います。
-資格情報は不要です。転送先は本人が管理する実験用の Linux だけにします。
+Windows の資格情報は入力しないでください。転送先は本人が管理する実験用の Linux だけにします。
 
 1. Linux 側で tools/rdp-start new を実行します。出力を公開しないでください。
    ソース版では https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/master/docs/rdp.md を参照します。
@@ -34,7 +34,7 @@ ssh.exe -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -L "127.0.0
 Get-Content .\InchikiBox.rdp
 Get-FileHash .\InchikiBox.rdp -Algorithm SHA256
 
-   SHA-256 は df41381ce124cf07be7acd8c1013a44041036242aac6e42fd80882c2d08cb6bb です。
+   SHA-256 は e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60 です。
    値と設定が確認できたら開きます。未署名です。機器やドライブは転送しません。
 
 mstsc.exe .\InchikiBox.rdp
@@ -46,10 +46,11 @@ mstsc.exe .\InchikiBox.rdp
 5. 接続画面で Linux 端末の CODE を半角で手入力し Enter を押します。
    絵工房では色を選び、マスを塗って「保存」「送信」。相手の画面で「取り込む」を押します。
    回覧板では下書きを入力し、Ctrl+Enter で相手の窓に送信します。
+   下の「前の窓」「次の窓」で選択し、最小化、最大化、復元、メニュー表示を試せます。
    窓は Alt+PageUp と Alt+PageDown で切り替えます。予定表は日付をクリックします。
    付箋は Ctrl+S で保存します。仕分け箱は左で文書を選び「保管する」を押します。
    文書一覧では Ctrl+O で文書を開き、Ctrl+A で選択、半角英数字で編集、Ctrl+S で保存します。
    入力欄で半角／全角、nihongo、Space、Enter の順に押すと「日本語」を試せます。
-   切替キーがリモートまで届く場合だけ使えます。もう一度押すと英数へ戻ります。
+   キーがリモートまで届かないときは下の「かな切替」を押します。もう一度押すと英数へ戻ります。
    自動再接続はありません。切断したら同じ転送を維持してファイルを開き直します。
 6. 終了時は保存し、接続を閉じ、Linux で Enter、SSH 転送の PowerShell で Ctrl+C を押します。

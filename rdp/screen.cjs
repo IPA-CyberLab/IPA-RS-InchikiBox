@@ -2,7 +2,8 @@
 // MS-RDPBCGR 2.2.9.1.1.3.1.2 carries bottom-up rectangles with BGR pixels.
 'use strict';
 const {check, bytes, cat, words} = require('./wire.cjs');
-const {shareData, width, height} = require('./protocol.cjs');
+const {buttons} = require('./input.cjs');
+const {shareData, width, height, stripHeight} = require('./protocol.cjs');
 const {encode} = require('./rle.cjs');
 const rowBytes = width * 3, rgbBytes = rowBytes * height;
 
@@ -17,12 +18,12 @@ function mark(rgb, i, filled) {
         rgb.fill(pixel, p, p + 24);
     }
 }
-function loginPage(font, failed, rgb) {
+function canvas(font, rgb) {
     check(font.length >= 8 && font.toString('ascii', 0, 4) === 'IBF1' &&
         font.readUInt32LE(4) * 38 + 8 === font.length, 'bad terminal font');
     function box(x, y, w, h, color) {
-        check(x >= 0 && y >= 0 && w >= 0 && h >= 0 && x + w <= width && y + h <= height,
-            'login page bounds');
+        check(x >= 0 && y >= 0 && w >= 0 && h >= 0 && x + w <= width && (y + h) * rowBytes <= rgb.length,
+            'gateway drawing bounds');
         const pixel = bytes(color >> 16, color >> 8, color);
         for (let j = y; j < y + h; j++) rgb.fill(pixel, j * rowBytes + x * 3, j * rowBytes + (x + w) * 3);
     }
@@ -46,6 +47,10 @@ function loginPage(font, failed, rgb) {
             x += advance * zoom;
         }
     }
+    return {box, label};
+}
+function loginPage(font, failed, rgb) {
+    const {box, label} = canvas(font, rgb);
     const ink = 0x18343a, paper = 0xfffcf4, gold = 0xebb657;
     box(0, 0, width, height, ink);
     box(48, 36, 928, 312, paper);
@@ -95,12 +100,54 @@ class Login {
         return page.rgb;
     }
 }
-function bitmap(rgb, depth, x, y, w, h, scratch) {
+// This is a control strip of the RDP gateway, outside the guest's surface.
+// It becomes interactive only when the authenticated attachment produces
+// an image. No button, even when pressed during a drag, injects a pointer.
+function strip(font, active) {
+    const rgb = Buffer.alloc(stripHeight * rowBytes);
+    const {box, label} = canvas(font, rgb);
+    const ink = 0x142e39, paper = 0xf8f7f0, sea = 0x78dbc4, gold = 0xffcf7c;
+    box(0, 0, width, stripHeight, active ? ink : 0x18343a);
+    if (!active) return rgb;
+    box(0, 0, width, 1, 0x5e7d86);
+    box(20, 13, 20, 16, sea);
+    box(22, 17, 16, 10, ink);
+    box(28, 20, 20, 16, gold);
+    box(30, 24, 16, 10, ink);
+    label(60, 16, 'InchikiBox', paper);
+    for (const {x, w, action, label: text} of buttons) {
+        const bright = action === 25;
+        const bg = bright ? gold : action <= 2 ? 0x16675f : 0x2b4752;
+        const fg = bright ? ink : paper;
+        box(x + 2, 7, w - 4, 34, bg);
+        box(x, 9, w, 30, bg);
+        const left = x + ((w - text.length * 16 - 20) >> 1);
+        label(left + 20, 16, text, fg);
+        const pen = action <= 2 ? 0xbff9eb : bright ? ink : 0xadd8e3;
+        if (action <= 2) {
+            for (let i = -5; i <= 5; i++)
+                box(left + 5 + (action === 1 ? -1 : 1) * (Math.abs(i) - 3), 24 + i, 2, 1, pen);
+        } else if (action === 3) box(left, 28, 12, 2, pen);
+        else if (action === 4) {
+            box(left, 18, 12, 12, pen);
+            box(left + 1, 21, 10, 8, bg);
+        } else if (action === 5) {
+            box(left + 3, 17, 10, 10, pen);
+            box(left + 4, 19, 8, 7, bg);
+            box(left, 20, 10, 10, pen);
+            box(left + 1, 22, 8, 7, bg);
+        } else if (action === 6) {
+            for (let row = 19; row <= 29; row += 5) box(left, row, 12, 2, pen);
+        } else label(left - 1, 16, 'あ', pen);
+    }
+    return rgb;
+}
+function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin) {
     const stride = w * (depth / 8);
     check((depth === 16 || depth === 24) && x >= 0 && y >= 0 && w > 0 && h > 0 &&
-        x + w <= width && y + h <= height && !(stride & 3) && stride * h <= 12288,
+        x + w <= width && (y + h) * rowBytes <= rgb.length && !(stride & 3) && stride * h <= 12288,
         'bitmap extent');
-    const data = Buffer.alloc(stride * h);
+    const data = pixels.subarray(0, stride * h);
     let at = 0;
     for (let row = y + h - 1; row >= y; row--) {
         let i = row * rowBytes + x * 3;
@@ -117,20 +164,28 @@ function bitmap(rgb, depth, x, y, w, h, scratch) {
         }
     }
     const n = scratch ? encode(data, w, depth / 8, scratch) : 0;
-    const rect = words(1, 1, x, y, x + w - 1, y + h - 1, w, h, depth);
+    const rect = words(x, y + origin, x + w - 1, y + origin + h - 1, w, h, depth);
     if (n) {
         // TS_BITMAP_DATA includes the eight bytes of TS_CD_HEADER in
         // bitmapLength. cbScanWidth is expressed in pixels.
-        return shareData(2, cat(rect, words(1, 8 + n, 0, n, w, data.length), scratch.subarray(0, n)));
+        return cat(rect, words(1, 8 + n, 0, n, w, data.length), scratch.subarray(0, n));
     }
-    return shareData(2, cat(rect, words(0, data.length), data));
+    return cat(rect, words(0, data.length), data);
 }
 // Compare groups of four complete scan lines, trimming unchanged 32-pixel
-// columns on both sides. Every packet is independent and
-// fits in a single MCS SendDataIndication even for 24-bit color.
-function* updates(rgb, previous, depth, scratch) {
-    check(rgb.length === rgbBytes && (!previous || previous.length === rgbBytes), 'RGB buffer extent');
-    for (let y = 0; y < height; y += 4) {
+// columns on both sides. Each TS_UPDATE_BITMAP_DATA carries one or more
+// self-contained rectangles, with room for all outer headers under 16 KiB.
+// Never mix frames or retain references to the encoder's staging buffers.
+const maxPayload = 14 * 1024;
+function* updates(rgb, previous, depth, scratch, pixels, origin = 0) {
+    let rects = [], length = 4;
+    function pack() {
+        return shareData(2, cat(words(1, rects.length), ...rects));
+    }
+    const rows = origin === height ? stripHeight : height;
+    check((origin === 0 || origin === height) && rgb.length === rows * rowBytes &&
+        (!previous || previous.length === rgb.length), 'RGB buffer extent');
+    for (let y = 0; y < rows; y += 4) {
         let x = 0, right = width;
         if (previous) {
             const from = y * rowBytes, end = from + 4 * rowBytes;
@@ -143,7 +198,15 @@ function* updates(rgb, previous, depth, scratch) {
             while (x < width && !changed(x)) x += 32;
             while (right > x && !changed(right - 32)) right -= 32;
         }
-        yield bitmap(rgb, depth, x, y, right - x, 4, scratch);
+        const rect = bitmap(rgb, depth, x, y, right - x, 4, scratch, pixels, origin);
+        if (length + rect.length > maxPayload) {
+            yield pack();
+            rects = [];
+            length = 4;
+        }
+        rects.push(rect);
+        length += rect.length;
     }
+    if (rects.length) yield pack();
 }
-module.exports = {Login, updates};
+module.exports = {Login, strip, updates};

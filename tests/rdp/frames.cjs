@@ -174,3 +174,100 @@ assert.deepEqual(other, old);
 assert.equal(pages.pages.length, 3);
 for (const bad of [-1, 33, 0.5]) assert.throws(() => pages.render(bad), /marker count/);
 console.log('RDP login pixels, deletion and stalled output passed');
+
+// A frame may contain both literal and compressed rectangles. Queue every
+// packet before decoding, then overwrite both scratch buffers. A decoder
+// that trusts the rectangle count or borrows either buffer must fail.
+const {updates} = require('../../rdp/screen.cjs');
+const {Display} = require('./client.cjs');
+async function packets() {
+    for (const depth of [16, 24]) {
+        const photo = Buffer.alloc(bytes);
+        for (let y = 0; y < 384; y++) {
+            for (let x = 0; x < 1024; x++) {
+                const pos = (1024 * y + x) * 3;
+                if (y % 52 < 4) { // adjacent pixels must differ even at RGB565
+                    photo[pos] = (x << 3) & 248;
+                    photo[pos + 1] = (x + y) & 252;
+                }
+                photo[pos + 2] = y & 248;
+            }
+        }
+        const work = Buffer.alloc(12288), raw = Buffer.alloc(12288);
+        for (const coding of [work, null]) {
+            const wire = [...updates(photo, null, depth, coding, raw)];
+            assert.ok(wire.every(p => p.length < 16384));
+            const count = wire.length;
+            assert.ok(coding ? count < 20 : count === 96);
+            raw.fill(241);
+            work.fill(254);
+            const screen = new Display({read: () => wire.shift(), readableEnded: true}, depth);
+            await screen.full();
+            assert.equal(wire.length, 0);
+            assert.equal(screen.packets, count);
+            assert.equal(screen.compressed, coding ? 88 : 0);
+            assert.deepEqual(screen.frame.subarray(16), photo);
+            assert.equal([...updates(photo, photo, depth, coding, raw)].length, 0);
+        }
+    }
+    // Exercise a packed run of 96 tiny updates, a replacement frame with
+    // only one changed band, and a spurious trailing byte.
+    const work = Buffer.alloc(12288), raw = Buffer.alloc(12288);
+    const wire = [...updates(first, null, 24, work, raw)];
+    assert.equal(wire.length, 1);
+    const screen = new Display({read: () => wire.shift(), readableEnded: true}, 24);
+    await screen.full();
+    assert.deepEqual(screen.frame.subarray(16), first);
+    wire.push(...updates(changed, first, 24, work, raw));
+    assert.deepEqual(await screen.update(), [{x: 0, y: 0, w: 32, h: 4}]);
+    assert.deepEqual(screen.frame.subarray(16), changed);
+    const lone = Buffer.alloc(4 + 18 + 12);
+    lone[0] = lone[2] = lone[14] = 1;
+    lone[8] = 3;
+    lone[12] = 4;
+    lone[16] = 24;
+    lone[20] = 12;
+    assert.deepEqual(screen.paint(lone), [{x: 0, y: 0, w: 4, h: 1}]);
+    for (const malformed of [Buffer.concat([lone, Buffer.alloc(1)]), lone.subarray(0, -1),
+        lone.subarray(0, 3), Buffer.from([1, 0, 0, 0]), Buffer.from([1, 0, 97, 0])])
+        assert.throws(() => screen.paint(malformed));
+    lone[2] = 2;
+    assert.throws(() => screen.paint(lone));
+}
+packets().then(() => console.log('RDP single, grouped, mixed and truncated rectangles passed'))
+    .catch(error => { console.error(error); process.exitCode = 1; });
+
+// The control strip is never part of the guest coordinate space. A
+// release can invoke an action only if its press was on the same control.
+const sent = [];
+const destination = {unlocked: false, controls: false, write: data => sent.push([...data]),
+    code: () => assert.fail('the strip must not enter a code')};
+const mouse = new Input(0x411, destination);
+function button(x, releaseX = x, releaseY = 408) {
+    mouse.mouse(0x9000, x, 408);
+    mouse.mouse(0x1000, releaseX, releaseY);
+}
+button(950);
+destination.unlocked = true;
+button(950);
+destination.controls = true;
+button(950, 792);
+button(480, 486, 300);
+button(118, 450);
+button(482, 480, 431);
+mouse.mouse(0x1000, 335, 408);
+mouse.mouse(0xa000, 335, 408);
+mouse.mouse(0x2000, 335, 408);
+mouse.mouse(0x0278, 335, 408);
+assert.deepEqual(sent, []);
+for (const x of [223, 322, 450, 557, 689, 806, 924]) button(x);
+assert.deepEqual(sent, [...[2, 1, 3, 4, 5, 6].map(action => [224, action, 0, 0]), [0, 25]]);
+sent.length = 0;
+mouse.mouse(0x9000, 450, 372);
+mouse.mouse(0x0800, 450, 400);
+mouse.mouse(0x1000, 450, 408);
+assert.deepEqual(sent, [[128, 82, 194, 116], [128, 81, 194, 127], [128, 83, 194, 127]]);
+sent.length = 0;
+button(450);
+assert.deepEqual(sent, [[224, 3, 0, 0]]);
+console.log('RDP locked, absent and active strip, button release and cross-boundary drag passed');

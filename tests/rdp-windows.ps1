@@ -35,7 +35,7 @@ try {
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        '5c7b6cb6a8704479634bd546ae9d78f06836b899752820c285553e884900ca05') {
+        '6222d9ddb9896122f198cb214679e92a7444c7edc26c939c510df05301444ba8') {
         throw 'Unexpected test launcher'
     }
     $example = '/home/admin/demo/build/rdp.1234AbCd/rdp'

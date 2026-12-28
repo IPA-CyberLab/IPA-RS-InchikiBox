@@ -18,7 +18,7 @@ function settings(port) {
     check(port > 0 && port < 65536 && Number.isInteger(port), 'local port');
     const source = fs.readFileSync('deploy/InchikiBox.rdp', 'utf8').replace(/\r?\n/g, '\r\n');
     const digest = createHash('sha256').update(source).digest('hex');
-    check(digest === 'df41381ce124cf07be7acd8c1013a44041036242aac6e42fd80882c2d08cb6bb', 'client settings');
+    check(digest === 'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60', 'client settings');
     return source.replace('127.0.0.1:13389', '127.0.0.1:' + port);
 }
 
@@ -43,7 +43,10 @@ async function run(self, mode, maxVersion) {
             readPackets(stream, packet => {
                 const data = new Cursor(packet);
                 data.match(dataHeader);
-                depth = connectInitial(data).depth;
+                const settings = connectInitial(data);
+                depth = settings.depth;
+                if (self || mode === 'schannel')
+                    check(settings.columns === 1024 && settings.rows === 432, 'synthetic client size');
                 status = 'gcc';
                 this.close();
                 return false;
@@ -71,11 +74,11 @@ async function run(self, mode, maxVersion) {
             check(checkFile.startsWith('full address:s:127.0.0.1:49152\r\n') && !checkFile.includes('13389'),
                 'settings override');
             const stream = await open(local, cert, maxVersion);
-            stream.write(initial(24));
+            stream.write(initial(24, 1, 432));
             stream.resume();
         } else {
             port = server.address().port;
-            let args = ['/public', '/w:1024', '/h:384', '/v:127.0.0.1:' + port];
+            let args = ['/public', '/w:1024', '/h:432', '/v:127.0.0.1:' + port];
             if (mode === 'file') {
                 const path = local + '.rdp';
                 fs.writeFileSync(path, settings(port), {flag: 'wx'});
@@ -89,7 +92,7 @@ async function run(self, mode, maxVersion) {
                 child = spawn(process.argv[4], probe, {stdio: ['pipe', 'inherit', 'inherit'], timeout: 18000});
                 child.stdin.on('error', note);
                 child.stdin.end(new X509Certificate(cert).raw.toString('base64') + '\n' +
-                    initial(24).toString('base64') + '\n');
+                    initial(24, 1, 432).toString('base64') + '\n');
             } else {
                 child = spawn(process.argv[3], args, {stdio: 'ignore', timeout: 20000});
             }

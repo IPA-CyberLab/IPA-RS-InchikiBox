@@ -15,6 +15,14 @@ if (!$IsWindows -or $architecture -ne $expected -or $Locale -ne (Get-Culture).Na
     throw 'record environment mismatch'
 }
 $serverSystem = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
+# On this specific auxiliary image, identical PEs returned both complete
+# NTFS rename traces. Never extend this observation to the target build.
+$armRename = $false
+if ($Auxiliary -and !$serverSystem -and $Guest -eq 'aarch64' -and $Locale -eq 'en-US') {
+    $release = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $armRename = $release.DisplayVersion -eq '25H2' -and
+        "$($release.CurrentBuildNumber).$($release.UBR)" -eq '26200.10251'
+}
 # Synchronous file probes use a private working directory, including those
 # that read the same file across launches.
 $fileProbes = @(
@@ -318,15 +326,14 @@ function Invoke-RecordProbe {
                 if ($Opt -eq 'ntattr' -and [BitConverter]::ToUInt32($raw,8) -eq 0x55555555) {
                     $basis = 'expected'
                 }
-                # Server left both IO_STATUS_BLOCK fields untouched on
-                # rename collision. The status return itself still matters.
-                if ($Opt -eq 'ntrename' -and $serverSystem -and
-                    [BitConverter]::ToUInt32($raw,116) -eq 0x12345678) {
-                    $basis = 'preserved'
-                }
-                if ($Opt -eq 'renameroot' -and $serverSystem -and
-                    [BitConverter]::ToUInt32($raw,108) -eq 0x12345678) {
-                    $basis = 'preserved'
+                # Keep the returned status and all side effects in the
+                # comparison, including both recorded IO_STATUS_BLOCK fields.
+                if ($Opt -in @('ntrename','renameroot') -and
+                    ($serverSystem -or ($armRename -and $volume.DriveFormat -eq 'NTFS'))) {
+                    if ($report -ceq (Get-Content "$Folder/preserved.txt")) {
+                        $basis = 'preserved'
+                        Write-Host "$Guest $Opt failed rename preserved IO_STATUS_BLOCK"
+                    }
                 }
                 if (!$storage.LongOnly -and $clusterAliases.ContainsKey($Opt)) {
                     $basis = 'cluster-aliases'

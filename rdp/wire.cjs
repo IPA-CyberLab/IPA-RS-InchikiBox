@@ -136,7 +136,7 @@ function connectInitial(cursor) {
     gcc.match(Buffer.from('Duca', 'ascii'));
     check(gcc.per() === gcc.left, 'client user data size');
     const seen = new Set();
-    let layout, depth;
+    let layout, depth, columns, rows;
     while (gcc.left) {
         const kind = gcc.u16(), n = gcc.u16();
         check(n >= 4 && !seen.has(kind) && seen.size < 32, 'duplicate or invalid client data');
@@ -145,6 +145,8 @@ function connectInitial(cursor) {
         if (kind === 0xc001) {
             check(n >= 216 && body.readUInt32LE(208) === 1, 'client did not confirm TLS');
             check((body.readUInt32LE(0) >>> 16) === 8, 'client RDP version');
+            columns = body.readUInt16LE(4);
+            rows = body.readUInt16LE(6);
             layout = body.readUInt32LE(12);
             const modes = body.readUInt16LE(138);
             const high = body.readUInt16LE(136);
@@ -161,7 +163,7 @@ function connectInitial(cursor) {
         }
     }
     check(seen.has(0xc001) && seen.has(0xc002), 'required client settings');
-    return {layout, depth};
+    return {layout, depth, columns, rows};
 }
 const user = 1001, server = 1002, io = 1003;
 function connectResponse(protocols) {

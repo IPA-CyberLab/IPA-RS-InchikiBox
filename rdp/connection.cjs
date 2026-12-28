@@ -4,9 +4,9 @@
 const {TLSSocket} = require('node:tls');
 const {timingSafeEqual} = require('node:crypto');
 const {check, readPackets, negotiation} = require('./wire.cjs');
-const {Protocol} = require('./protocol.cjs');
+const {Protocol, height} = require('./protocol.cjs');
 const {Input} = require('./input.cjs');
-const {Login, updates} = require('./screen.cjs');
+const {Login, strip, updates} = require('./screen.cjs');
 const {Frames} = require('./frames.cjs');
 
 class Connection {
@@ -94,16 +94,17 @@ class Connection {
         check(this.stream.writableLength < 131072, 'client output limit');
         if (!this.stream.write(packet)) this.blocked = true;
     }
-    ready(depth, layout, compression) {
+    ready(depth, layout, compression, extended) {
         clearTimeout(this.timeout);
         this.timeout = setTimeout(() => this.fail('code timeout'), 120000);
         this.depth = depth;
-        // One scratch space per attached client. Each packet owns a copy
-        // before the generator may encode another rectangle.
+        // Only staging buffers are reused. A queued packet has its own copy.
+        this.pixels = Buffer.alloc(12288);
         this.scratch = compression ? Buffer.alloc(12288) : null;
         this.input = new Input(layout, this);
         this.options.log('TLS ready, waiting for session code (' + depth + ' bits, ' +
-            (compression ? 'RLE' : 'raw') + ')');
+            (compression ? 'RLE' : 'raw') + (extended ? ', 1024x432)' : ', 1024x384)'));
+        if (extended) this.panel = strip(this.options.font, false);
         this.login = new Login(this.options.font);
         this.display(this.login.render(0));
     }
@@ -131,6 +132,10 @@ class Connection {
                 this.input = new Input(this.protocol.layout, this);
                 this.device = this.options.open(rgb => this.guarded(() => {
                     clearTimeout(this.timeout);
+                    if (this.panel && !this.hasGuestFrame) {
+                        this.panel = strip(this.options.font, true);
+                        this.controls = true;
+                    }
                     this.hasGuestFrame = true;
                     this.display(rgb);
                 }), reason => typeof reason === 'string' ? this.fail(reason) : this.close(), frame => frame === this.current ||
@@ -174,6 +179,13 @@ class Connection {
         this.full = true;
         this.flush();
     }
+    *render(force, panel) {
+        yield* updates(this.target, force ? null : this.previous, this.depth, this.scratch, this.pixels);
+        if (panel && (force || panel !== this.shownPanel)) {
+            yield* updates(panel, null, this.depth, this.scratch, this.pixels, height);
+            this.shownPanel = panel;
+        }
+    }
     // At most one sequence in flight and the most recent replacement.
     // Never splice a partial bitmap with the following frame.
     flush() {
@@ -182,7 +194,7 @@ class Connection {
                 if (this.current === this.previous && !this.full) return;
                 this.target = this.current;
                 this.guestBatch = this.hasGuestFrame;
-                this.batch = updates(this.target, this.full ? null : this.previous, this.depth, this.scratch);
+                this.batch = this.render(this.full, this.panel);
                 this.full = false;
             }
             const {value, done} = this.batch.next();

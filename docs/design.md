@@ -1545,3 +1545,9 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 [RLE_BITMAP_STREAM](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/b3b60873-16a8-4cbc-8aaa-5f0a93083280) の単色と生画素列の 2 形式だけを実装した。1 行内で 3 画素以上同じ色が続いた場合にまとめる。前行や他の接続のデータを参照しない。31 と 32、287 と 288 で長さの表現が変わる。圧縮時は [TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) に [TS_CD_HEADER](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/3d1ccc49-51e2-4a2c-b300-3da9fb931d0e) の 8 バイトを含め、全体が元の画素列より短くなる矩形だけに採用する。圧縮用の作業領域は接続当たり 12 KiB で、送信待ちのデータとは分離する。
 
 [独立した復号処理](../tests/rdp/client.cjs) で両色深度を再構成する。[境界試験](../tests/rdp/frames.cjs) は色の長い繰り返し、交互の色、矩形の右端、長さ・切れた命令・短い入力の拒否を含む。製品の接続口にはこの復号処理を配布しない。
+
+### RDP の矩形のまとめ送りと操作欄
+
+2026-12-28、MS-RDPBCGR 63.0。[TS_UPDATE_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/d681bb11-f3b5-4add-b092-19fe7075f9e3) の矩形数と配列を使い、同じフレーム内の矩形を更新データ 14 KiB 以内にまとめる。外側のヘッダーを含めても 16 KiB 未満に収まるようにした実装上の制限。1 回の TLS 書き込みに対応するメモリは、次の矩形の符号化で再利用する領域から分離する。試験では一度すべてを送信待ちにし、作業領域を上書きしてから復号する。
+
+[TS_UD_CS_CORE](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/00f1da4a-ee9c-421a-852f-c19f92343d73) が 1024 × 432 を指定した場合だけ、[TS_BITMAP_CAPABILITYSET](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/76670547-e35c-4b95-a242-5729a21b83f6) にその高さを返す。ほかの要求には従来の 1024 × 384 を返す。任意の寸法への動的変更はしない。ゲストには従来のデスクトップだけを渡し、下 48 行は接続口で合成。認証後に仲介プロセスから最初の画像を受け取るまでボタンは有効にしない。操作欄で押したボタンは同じ場所で離したときだけ機能する。ゲストの中で始めたドラッグは画面下端で離した扱いにする。[仲介プロセスの入力規則](../src/input.h) とウィンドウ選択を共有し、操作欄から HWND、プロセスやパスを指定する経路は設けない。

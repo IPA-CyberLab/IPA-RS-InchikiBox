@@ -44,6 +44,15 @@ async function run(server) {
     const early = await open(socket, cert);
     early.end();
     await closed(early);
+    // A near match or a different width must not select the larger surface.
+    for (const [w, h] of [[1024, 431], [800, 432]]) {
+        const classic = await open(socket, cert);
+        await handshake(classic, 24, false, 1, h, w);
+        const locked = new Display(classic, 24);
+        await locked.full();
+        classic.end();
+        await closed(classic);
+    }
     const bad = await open(socket, cert);
     bad.write(initial(24, 0));
     await closed(bad);
@@ -64,7 +73,9 @@ async function run(server) {
     await display.full();
     const prompt = digest(display.frame);
     assert.ok(display.compressed && display.received < display.rawBytes);
-    console.log('RDP login bitmap payloads, raw=' + display.rawBytes + ' encoded=' + display.received);
+    assert.ok(display.packets < 96);
+    console.log('RDP login bitmap payloads, raw=' + display.rawBytes + ' encoded=' + display.received +
+        ' packets=' + display.packets);
     assert.notEqual(prompt, goldens.initial);
     const busy = net.connect(socket);
     await once(busy, 'connect');
@@ -94,6 +105,7 @@ async function run(server) {
     await resumed.full();
     assert.equal(digest(resumed.frame), prompt);
     assert.equal(resumed.compressed, 0);
+    assert.equal(resumed.packets, 96);
     assert.equal(resumed.received, 96 * (22 + 4 * 1024 * 3));
     resumed.input(...keyboard(secret), scan(28));
     await resumed.expect(goldens.resume);

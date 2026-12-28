@@ -22,6 +22,11 @@ const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
     if (profile === 'calendar') {
+        await expect('fullscreen', ...click(572, 408));
+        await expect('start', ...click(687, 408));
+        await expect('fullscreen', ...click(572, 408));
+        await expect('zoommenu', ...click(802, 408));
+        await expect('start', ...stroke(19));
         await expect('menu', ...click(41, 38));
         await expect('maximize', drag(113, 177));
         await expect('fullscreen', ...click(113, 177));
@@ -40,6 +45,8 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('smaller', ...click(970, 10));
         await expect('parked', ...click(479, 52));
         await expect('smaller', ...alt(...stroke(15)));
+        await expect('parked', ...click(466, 408));
+        await expect('smaller', ...click(338, 408));
     } else if (profile === 'sticky') {
         const next = alt(...stroke(15));
         await expect('first', ...text('便せんと切手'), ...stroke(28), ...text('青い封筒'), ...ctrl(31));
@@ -50,7 +57,7 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('third', ...next, ...text('午後に図書館へ'), ...stroke(28), ...text('予約の本を返す'), ...ctrl(31));
         await expect('fourth', ...next, ...text('雨の日は早めに'), ...ctrl(31));
         await expect('stacked', ...next);
-        await expect('spread', ...alt(...shift(...stroke(15))), ...ctrl(49));
+        await expect('spread', ...click(230, 408), ...ctrl(49));
     } else if (profile === 'stamp') {
         await expect('yellow', ...click(195, 299));
         await expect('sun', press(92, 92));

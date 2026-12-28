@@ -3,7 +3,7 @@
 'use strict';
 const {check, bytes, cat, words, longs, be, Cursor, dataHeader, transport, connectInitial,
     connectResponse, indication, request, user, server, io} = require('./wire.cjs');
-const width = 1024, height = 384, share = 0x10000 + server;
+const width = 1024, height = 384, stripHeight = 48, share = 0x10000 + server;
 function control(type, payload) {
     return indication(cat(words(payload.length + 6, type | 16, server), payload));
 }
@@ -14,7 +14,7 @@ function shareData(type, payload) {
 function capability(type, payload) {
     return cat(words(type, payload.length + 4), payload);
 }
-function demandActive(depth) {
+function demandActive(depth, strip) {
     const order = Buffer.alloc(84);
     order.writeUInt16LE(1, 20);
     order.writeUInt16LE(20, 22);
@@ -24,7 +24,7 @@ function demandActive(depth) {
     input.writeUInt16LE(0x11); // slow-path scan codes and Unicode
     const caps = [
         capability(1, cat(words(4, 7, 0x200, 0, 0, 0, 0, 0, 0), bytes(1, 1))),
-        capability(2, words(depth, 1, 1, 1, width, height, 0, 1, 1, 0, 1, 0)),
+        capability(2, words(depth, 1, 1, 1, width, height + (strip ? stripHeight : 0), 0, 1, 1, 0, 1, 0)),
         capability(3, order),
         capability(8, words(1, 20, 20)),
         capability(13, input),
@@ -97,7 +97,10 @@ class Protocol {
         c.match(dataHeader);
         const send = b => this.sink.send(b);
         if (this.stage === 'connect') {
-            const {layout, depth} = connectInitial(c);
+            const {layout, depth, columns, rows} = connectInitial(c);
+            // Only the 1024 x 432 profile requests the gateway controls.
+            // Never allocate surfaces based on untrusted client dimensions.
+            this.strip = columns === width && rows === height + stripHeight;
             this.depth = depth;
             this.layout = layout;
             this.stage = 'erect';
@@ -142,7 +145,7 @@ class Protocol {
             try { info(data); } finally { data.fill(0); }
             this.stage = 'confirm';
             send(personalTerminal());
-            send(demandActive(this.depth));
+            send(demandActive(this.depth, this.strip));
             return;
         }
         // One MCS request may contain more than one share-control PDU.
@@ -190,7 +193,7 @@ class Protocol {
             if (flags & 2) {
                 this.stage = 'active';
                 this.sink.send(shareData(40, words(0, 0, 3, 4)));
-                this.sink.ready(this.depth, this.layout, this.compress);
+                this.sink.ready(this.depth, this.layout, this.compress, this.strip);
             }
         } else if (this.stage === 'active' && kind === 28) {
             const n = c.u16();
@@ -218,4 +221,4 @@ class Protocol {
         }
     }
 }
-module.exports = {Protocol, shareData, width, height};
+module.exports = {Protocol, shareData, width, height, stripHeight};

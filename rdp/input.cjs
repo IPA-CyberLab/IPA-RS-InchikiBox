@@ -2,7 +2,22 @@
 // Only the foreground owner selected by the broker receives a key.
 'use strict';
 const {bytes, check} = require('./wire.cjs');
-const {width, height} = require('./protocol.cjs');
+const {width, height, stripHeight} = require('./protocol.cjs');
+// These are viewer actions from src/input.h and the existing VK_KANJI
+// shortcut. No action names a process, file, window handle or socket.
+const buttons = [
+    {x: 176, w: 108, action: 2, label: '前の窓'},
+    {x: 290, w: 108, action: 1, label: '次の窓'},
+    {x: 416, w: 100, action: 3, label: '最小化'},
+    {x: 522, w: 100, action: 4, label: '最大化'},
+    {x: 628, w: 114, action: 5, label: '元に戻す'},
+    {x: 748, w: 118, action: 6, label: 'メニュー'},
+    {x: 884, w: 124, action: 25, label: 'かな切替'}
+];
+function controlAt(x, y) {
+    if (y < height + 7 || y >= height + stripHeight - 7) return 0;
+    return buttons.find(b => x >= b.x && x < b.x + b.w)?.action || 0;
+}
 const keys = new Map([[1, 27], [14, 8], [15, 9], [28, 13], [57, 32],
     [71, 36], [72, 38], [73, 33], [75, 37], [77, 39], [79, 35],
     [80, 40], [81, 34], [83, 46], [87, 122], [88, 123]]);
@@ -27,7 +42,8 @@ class Input {
         this.sink = sink;
         this.modifiers = new Set();
         this.caps = this.num = this.imeDown = false;
-        this.wheel = 0;
+        this.wheel = this.held = 0;
+        this.control = null;
     }
     event(kind, flags, a, b) {
         if (kind === 0) {
@@ -113,7 +129,31 @@ class Input {
                 this.sink.code(13);
             return;
         }
-        if (x >= width || y >= height) return;
+        const left = (flags & 0x3600) === 0x1000, down = !!(flags & 0x8000);
+        if (this.control !== null) {
+            // A press owned by the control strip never enters a guest.
+            if (left && !down) {
+                const action = this.control;
+                this.control = null;
+                if (action && action === controlAt(x, y))
+                    this.sink.write(action === 25 ? bytes(0, 25) : bytes(0xe0, action, 0, 0));
+            }
+            return;
+        }
+        if (x >= width) return;
+        if (y >= height) {
+            if (!this.sink.controls || y >= height + stripHeight) return;
+            if (!this.held) {
+                if (left && down) this.control = controlAt(x, y);
+                return;
+            }
+            // A drag started on the desktop. Let its release reach the
+            // original owner at the bottom edge instead of firing a button.
+            y = height - 1;
+        }
+        const mask = flags & 0x3000;
+        if (down) this.held |= mask;
+        else this.held &= ~mask;
         const emit = action => this.sink.write(bytes(128 + (x >> 9),
             action | ((x >> 8 & 1) << 4) | ((y >> 8) << 6), x, y));
         if (flags & 0x200) {
@@ -127,4 +167,4 @@ class Input {
         else if (flags & 0x0800) emit(1);
     }
 }
-module.exports = {Input};
+module.exports = {Input, buttons};

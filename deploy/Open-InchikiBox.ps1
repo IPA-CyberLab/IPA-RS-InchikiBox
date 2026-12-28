@@ -25,7 +25,7 @@ function Assert-InchikiClientFile {
     $file = Get-Item -LiteralPath $connection -Force
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         (Get-FileHash -LiteralPath $connection -Algorithm SHA256).Hash -ne
-        'df41381ce124cf07be7acd8c1013a44041036242aac6e42fd80882c2d08cb6bb') {
+        'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60') {
         throw 'Unexpected RDP client settings.'
     }
 }

@@ -3,10 +3,10 @@
 const fs = require('node:fs');
 const {once} = require('node:events');
 const {spawn, execFileSync} = require('node:child_process');
-const {X509Certificate} = require('node:crypto');
+const {X509Certificate, createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
-const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
+const {open, handshake, keyboard, scan, unicode, pointer, Display, request, data} = require('./client.cjs');
 
 const root = require('node:path').resolve(__dirname, '../..');
 const kit = process.argv[2] === '--kit';
@@ -30,6 +30,18 @@ const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 async function japanese(screen) {
     const stroke = code => [scan(code), scan(code, 0x8000)];
     const confirmed = 'f971d72afbdd57ac21140a5c50fd5a9c7b5f84c1ebc0be66f1339c705463568a';
+    // Before the first EN_CHANGE the status still says 編集できます.
+    // Compose in that pristine document using only the gateway toggle.
+    const toggle = [pointer(0x9000, 942, 408), pointer(0x1000, 942, 408)];
+    screen.input(...ctrl(30), ...toggle, ...[49, 23, 35, 24, 49, 34, 24].flatMap(stroke));
+    await screen.expect('18813d7495af1974522411cb4bf4e4eb384bad97927a5eb34309a20a9a393bcb');
+    screen.input(...stroke(57));
+    await screen.expect('0cf4b3610e7f2fafdda3bc8c469c7f7d7309b9dea5551d87d826e941b2c29858');
+    screen.input(...stroke(28));
+    await screen.expect(confirmed);
+    screen.input(...toggle);
+    // Direct Unicode must match the committed text. The subsequent
+    // composition should keep 編集中 until the document is saved.
     screen.input(...ctrl(30), ...[...'日本語'].map(c => unicode(c.charCodeAt(0))));
     await screen.expect(confirmed);
     screen.input(...ctrl(30), scan(41), scan(41, 0x4000), scan(41, 0x8000),
@@ -63,15 +75,39 @@ async function station(start) {
         assert.ok(!leaf.ca && leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost'));
         stream = await open(socket, cert);
         stream.setTimeout(12000, () => stream.destroy());
-        await handshake(stream, 24);
-        screen = new Display(stream, 24);
+        await handshake(stream, 24, false, 1, 432);
+        screen = new Display(stream, 24, 432);
         await screen.full();
+        const panel = () => createHash('sha256').update(screen.strip).digest('hex');
+        assert.equal(panel(), '0b3da784611701604258cf487b955861baf56074776f22505bc83f6640dcecae');
+        if (profile === 'notes' && !previous) {
+            const blank = Buffer.from(screen.image);
+            // A disabled strip click, suppress-output, refresh request,
+            // then enable output on the entire 1024 x 432 surface.
+            screen.input(pointer(0x9000, 942, 408), pointer(0x1000, 942, 408));
+            const rectangle = Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 255, 3, 175, 1]);
+            stream.write(request(Buffer.concat([data(35, Buffer.alloc(4)),
+                data(33, rectangle), data(35, rectangle)])));
+            await screen.full();
+            assert.deepEqual(screen.image, blank);
+        }
         if (previous) {
             screen.input(...keyboard(previous), scan(28));
             await screen.update();
         }
         screen.input(...keyboard(secret), scan(28));
         await expect(name);
+        const active = '43443583d3c92a39f458a3e7a210783ddd690ea21ded893ef00a41fa0131b1af';
+        for (let i = 0; i < 12 && panel() !== active; i++) await screen.update();
+        assert.equal(panel(), active);
+        if (profile === 'notes' && !previous) {
+            const current = Buffer.from(screen.image);
+            stream.write(request(data(33, Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 255, 3, 175, 1]))));
+            await screen.full();
+            assert.deepEqual(screen.image, current);
+            console.log('RDP 1024x432 locked and active refresh passed');
+        }
+        assert.equal(createHash('sha256').update(screen.frame).digest('hex'), frames[name]);
     }
     async function expect(name, ...input) {
         assert.ok(frames[name], 'missing frame ' + name);

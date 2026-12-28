@@ -1406,6 +1406,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - [b2e7c27f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52155310124) で Linux の x86-64 と ARM64 の両 VM が全試験に合格した。補助 Windows Server 2025 x64 の比較は NTFS の作業先で 134 件に差があり失敗。関連する 138 件は別々にハッシュと 96 語を確認した。
 - [試験用の短い別名のない設定](../tests/long-names) では、名前と割り当てに関係する [134 件の観測](../tests/long-names.tsv) のうち 129 件を手元の x86-64 で両 ISA とも再現した。`rwbase`、`rwsteps`、`rwrandom`、`rwpeer`、`rwsecond` は全ハンドルを閉じる前の割り当て量に差が残る。[Linux の全欄](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/c0536efd/tests/long-names-linux.tsv) も別に固定した。ファイル長や書き込み位置、開き直した後のサイズには差がない。再現は `tools/host && tests/long-names`。
 - 残りの 4 件のうち `ntattr` と `ntpath` は不足パスで BASIC の先頭 36 バイトをクリアして両 ISA で一致。`ntrename` と `renameroot` は Server で IO_STATUS_BLOCK が維持された。過去の Windows 11 の値は別に残した。
+
+[Windows 11 25H2 26200.10251 en-US ARM64 の初回比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963340) で、同じ NTFS と同じ PE に対し [別の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640540) と異なる 2 項目を検出した。[ntrename](../tests/ntrename/preserved.txt) のオフセット 116 と 120、[renameroot](../tests/renameroot/preserved.txt) の 108 と 112 の各 4 バイトだけが 0x12345678 のままだった。返った NTSTATUS は順に 0xC0000035 と 0xC000000D で、残り各 94 ワードに差はない。Server 2025 でも [書き込みあり](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963609) と [保持](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501080933) を観測した。
+
+Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) と [NtSetInformationFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile) の公開資料を 2026-12-28 に確認した。STATUS_PENDING 以外では呼び出しの戻り値を判断に使う。出力の保持条件は特定できていない。上記の補助環境だけで、既存の 96 ワードの記録のどちらかと完全一致するか比較し、保持した場合は明記する。日本語 26H2 と Linux での期待値は変更していない。
 - 同じ補助 x64 で ANSI クラス 36 組と `txedges` の SHA-256 と記録を確認。修正後の手元の 2 ISA が各 37 組で一致。折り返し位置の空白が収まる場合は幅に加え、収まらない場合は除く。`txwrap`、`txwords` は異なる字形を含む長さの比較が引き続き異なる。
 
 ### キューの変換と割り当ての再測定
@@ -1589,7 +1593,7 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 | 項目 | 自作の独立した RDP クライアント → Linux x86-64 | Windows 標準 mstsc |
 |---|---|---|
-| 起動と接続 | TLS 1.2 と 1.3、16 / 24 ビット、コード照合が通過 | 未検証 |
+| 起動と接続 | TLS 1.2 と 1.3、16 / 24 ビット、コード照合が通過 | 補助 Windows では直接起動時に TLS 後に切断。操作画面は未検証 |
 | 操作 | 一覧のクリックと Ctrl+O、別 ISA のメモ帳を開き Ctrl+A と日本語入力 | 未検証 |
 | 切断と再接続 | 再認証の後、下書きの全画素が一致 | 未検証 |
 | 保存と再読込 | Ctrl+S、24 ビットの PPM は `8e3eb31ed7694e450c697f083bee5e9adcfa02014c4036fe9f5858440cae21e7`、16 ビットは RGB565 に変換した期待画面と一致 | 未検証 |
@@ -1621,6 +1625,8 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 [4a965f4e の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501080933) では PowerShell 7.6.11 と .NET 10.0.16 を使い、指定した使い捨て証明書と SAN の検査、Schannel の TLS 1.3 と 1.2、合成した初期設定の送信とサーバー側の解析が両方とも成功。同じジョブの標準 mstsc 10.0.26100.33158 は 2 種の TLS で初期設定の前に切断し、ファイル起動では TCP 接続を観測できなかった。Schannel の比較だけが接続専用の証明書を明示している。証明書を含むクライアント側の判断や切断原因は未確定。転送先確認用の模擬応答試験も通った。
 
+3930ecd9 の [Linux x64 再試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161503338747) はテスト内容に変更を加えず通過。RDP の再接続、別セッションのコードの拒否、配布物の再展開を確認し、手元と両 CI の 3 種の配布物の SHA-256 を照合した。初回だけ状態ファイルの長さが 0 だった原因は未確定。
+
 ### メモ帳の RDP 実測
 
 2026-12-28、3930ecd9。`tools/rdp-profile` と `tests/rdp-records`。Linux の専用試験クライアントからローカルの Unix ソケットを使用。SSH、実ネットワーク、Windows の描画時間は含まない。手元は gVisor 上で他の検証と同時実行した。ホスト環境、実行時の負荷と計測回数が異なるため CPU 間の性能比較には使えない。
@@ -1642,6 +1648,8 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 絵工房は x64 のマウス入力、ドラッグ、取り消し、BMP 保存、ARM64 側への送信と取り込み、追記と返信、再起動後の再送を確認。回覧板では日本語の下書き、名前付きパイプでの送受信、受領確認、返信、再起動後の Ctrl+Enter を確認。両方とも再接続と終了時の保存内容を照合した。回覧板の最初の試験ではフォーカスの変更と画像更新を一対一に対応させていたため、差分のない画面で待ち続けた。直接の表示記録で [cleared と editing](../tests/courier/frames.sha256) の同一性を確認し、続けて文字を入力して反映先を検査するようにした。
 
+[1f51cb7a の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52226943686/job/161505653049) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52226943686/job/161505652767) で、絵工房と回覧板を加えた 6 種の接続試験、両 CPU の ELF 検査と配布物の起動、各 PE のコンソール試験 88 件が通過。3 アーカイブの SHA-256 は手元と両 CI でファイルごとに一致した。[Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52226943686/job/161505653079) でイベントの数値抽出と独立した Schannel 接続の試験が通過。UserInteractive=True、SessionId は 0 以外。標準クライアントの直接接続は TLS 1.2 と TLS 1.3 で切断。設定ファイルからの起動は TCP 接続前にタイムアウトした。ウィンドウの内容は取得していない。
+
 ### ビットマップ圧縮
 
 2026-12-28、手元 Linux x86-64 で `tests/rdp-check` を実行。24 ビットのコード入力画面 1 枚のビットマップ更新データは 1,181,760 バイトから 39,317 バイトに減少した。各矩形の更新種別・個数とビットマップ用のヘッダーを含め、外側の Share Data、MCS、X.224、TPKT、TLS、SSH は除いた。圧縮を受け入れないクライアントにも未圧縮で送り、画素を照合した。[比較用 FreeRDP](rdp-comparison.md) でも文書一覧、文書を開いた画面、編集、保存の 4 枚が一致した。標準 mstsc の描画は未確認。
@@ -1657,6 +1665,21 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 圧縮時の更新データは約 79% 減った一方、同時に CPU tick とローカルの待ち時間が増えた。試験用クライアントの復号も待ち時間に含む。別ジョブで 1 回ずつの比較のため因果を特定できない。SSH 経由の実測はまだない。
 
 接続画面の更新では 32 桁の各印だけを変更し、送信が遅い間も比較中の 2 枚を変更しない。通常表示とエラー表示で 0〜32 桁、計 66 枚の RGB を 4a965f4e の全描画と照合した。通常の連続更新で画面バッファーは 2 枚、異なる 2 枚を送信中に入力を続けても最大 3 枚。確認は `tests/rdp-check` 内の [描画試験](../tests/rdp/frames.cjs)。
+
+### 矩形をまとめて送る試験と画面下部の操作
+
+手元の x86-64 Linux 上で、従来の 1024 × 384 のコード入力画面は 96 個の矩形を 3 回のビットマップ更新にまとめ、更新データは 38,945 バイトになった。非圧縮の場合は従来どおり 96 回。試作時に同じ PE、Node、ローカルソケットと 32 操作を用いた比較では、1 セッション再接続の 3 回の中央値が 518.5 ms から 185.8 ms、2 セッションでは 962.1 ms から 253.4 ms になった。各セッションでの保存表示は試行ごとのばらつきが大きく、CPU の改善は未確定。ほかの試験と同時に実行したため、専用機での再測定が必要。
+
+各 3 回は同じ作業領域の試作版で測定した。手元は gVisor、Linux x86-64。バイト数は RDP 画像更新データ、以下は TLS 再接続からコード入力後のメモ帳表示までの実時間。再現時は 1f51cb7a と操作欄導入版を別のディレクトリに展開し、それぞれ `tools/host && tools/unit && tools/rdp-node fetch` の後、`tools/rdp-profile` の `rdp-reconnect` を照合する。計測クライアントは常に 1024 × 384 を使う。
+
+| 送信方法 | セッション数 | 1 回目 ns | 2 回目 ns | 3 回目 ns |
+|---|---:|---:|---:|---:|
+| 1 矩形ごと | 1 | 538451254 | 518505090 | 501312915 |
+| まとめ送り | 1 | 185779513 | 181919017 | 185856561 |
+| 1 矩形ごと | 2 | 976595034 | 962071011 | 948921662 |
+| まとめ送り | 2 | 253394020 | 244343772 | 283045857 |
+
+[操作試験](../tests/rdp/launch.cjs) は 1024 × 432 で認証前のボタン無効化、出力停止と再表示、最小化、最大化、復元、システムメニュー、窓の切替と日本語の変換に通過。認証後の下 48 行と従来のアプリ部分の画素を分けて検査した。[FreeRDP でも 7 画面を照合](rdp-comparison.md#操作欄と日本語の確認)。手元の検証は Linux コンテナ。物理ホストと標準 mstsc の対話操作は未検証。
 
 ## 関連付けの再照会
 
