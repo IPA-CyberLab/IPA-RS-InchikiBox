@@ -28,6 +28,9 @@ static u32 unknown_service(const u64 *a) {
     u32 status = call_guest4(interface_method(a[0], 0), a[0], temp, temp + 16, 0);
     u64 provider = load(temp + 16, 8);
     *sp = top;
+    // Both reference systems return E_NOTIMPL when QI reports E_NOINTERFACE.
+    if (status == 0x80004002u)
+        return 0x80004001u;
     if ((int)status < 0 || !provider)
         return 0x80004005u; // E_FAIL
     status = call_guest4(interface_method(provider, 3), provider, a[1], a[2], a[3]);

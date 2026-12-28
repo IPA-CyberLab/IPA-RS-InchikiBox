@@ -2289,3 +2289,15 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 手元の Linux x86-64 で `tests/runtime-values` を実行。`netstation` の AMD64、ARM64 で `join=0 workstation=0`。非公開の試験モードでは端末名の一致、レベル 101、102 の権限、他ホスト指定、DC 非存在、フラグの競合、異常名、NULL ポインターを確認。Windows 参照用の通常モードはローカル照会の成否のみを出力し、実機名やワークグループ名を記録しない。Linux ARM64 は手元でクロスビルドと監査。日本語版の比較は未検証。
 
 [fcf8e7f6 の Linux 2 ジョブと Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52355455750) で `policyview` は `mapped=5,6,1313,259`。Windows は状態コードだけを比較。実アカウントやポリシーを変更しない。
+
+### 2026-12-28 ディスク共有と実機差の切り分け
+
+手元 Linux x86-64 で `tests/runtime-values` を実行。x64 / ARM64 の `shareview` と `shareedit` の全 4 組で、サービス起動前・停止中と一般利用者の管理拒否、実行中の追加・コメント変更・削除、UNC からの作成とローカルパスでの共有違反・再読込、同名ディレクトリの差し替え拒否が通過。`tests/child.c` は直接送信した不正な要求も拒否。外部共有や顧客隔離の合格結果には含めない。手元の ARM64 はビルド・監査のみ。
+
+[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52358016137/job/161942420720) と [Windows 11 25H2 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52358016137/job/161942421299) は `4f9ebccd` の `sdlength` で終了値 3。長さの返却値が終端を含むと仮定した検査を変更し、文字列の終端を上限付きで独立に測る。以下はその失敗より前に得た個別の結果。
+
+* `popupview` はどちらも `enum=3 timeout-calls=3 zero=0`。`serviceid` で 3 番と ADsGetObject の一致を確認した。サービスプロバイダーの照会が E_NOINTERFACE を返す場合は両者で 0x80004001。公開文書の E_FAIL と異なり、観測した E_NOTIMPL をこの分岐だけに適用した。
+* [SLIST](https://learn.microsoft.com/en-us/windows/win32/sync/interlocked-singly-linked-lists) の公開操作に伴い、`syswide` で実際に観測した深さ以外の部分は 1 回の追加ごとに x64 では 0x20000 増加、ARM64 では 0 のまま。ホストに依存させず、手元で同じ PE の先頭 64 ビットが一致した。内部表現は公開保証とみなさない。
+* [別の補助 Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52357363603/job/161940197022) は `qdeofbatch` で再試行も即時 EOF。どちらも `immediate.txt` と全フィールド一致を確認。[完了ポートと同期エラー](https://learn.microsoft.com/en-us/windows/win32/fileio/i-o-completion-ports) に従い、補助 x64 Server の NTFS でこの完全一致が 2 回続いた場合は、キュー経由の分岐を未検証と明示する。Linux の固定期待値、対象 Windows、他の結果は従来通り。
+
+`4f9ebccd` の Linux CI は両 ISA で成功。日本語版 Windows 11 26H2 での比較は未検証。

@@ -77,6 +77,7 @@ static u32 net_local(u64 p) {
     return account_local(name, bytes / 2, host) ? 0 : 50;
 }
 #include "workstation.h"
+#include "shareapi.h"
 static u32 net_account(u64 p, int group, const GuestAccount **out) {
     if (!p)
         return 87;
@@ -241,6 +242,8 @@ static u64 netadmin_api(unsigned id, const u64 *a) {
     u32 status = net_local(a[0]);
     if (status)
         return status;
+    if (id >= ApiNetShareAdd && id <= ApiNetShareSetInfo)
+        return net_share(id, a);
     if (id == ApiNetGetJoinInformation)
         return net_join(a);
     if (id == ApiNetWkstaGetInfo)

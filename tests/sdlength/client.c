@@ -10,9 +10,9 @@ static void measure(const W *input, D parts) {
     D cap = 0, n = 0;
     CHECK(ConvertStringSecurityDescriptorToSecurityDescriptorW(input, 1, &sd, 0), 1);
     CHECK(ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, parts, &out, &cap) && out, 2);
-    while (n < cap && out[n])
+    while (n < 192 && out[n])
         ++n;
-    CHECK(n < cap && n < 192, 3);
+    CHECK(n < 192, 3);
     if (pos)
         append("/");
     number(n);

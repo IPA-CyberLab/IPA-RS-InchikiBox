@@ -346,11 +346,16 @@ function Invoke-RecordProbe {
                 }
                 if ($report -cne $expectedRecord) {
                     # A Server NTFS read at EOF may fail immediately instead
-                    # of returning IO_PENDING. Preserve that full observation
-                    # once and require a fresh run with the original queue result.
+                    # of returning IO_PENDING. Record both attempts, including
+                    # whether we actually exercised the asynchronous branch.
                     if ($Auxiliary -and $serverSystem -and $Guest -eq 'x86_64' -and
                         $volume.DriveFormat -eq 'NTFS' -and $Opt -eq 'qdeofbatch' -and
-                        $Attempt -eq 1 -and $report -ceq (Get-Content "$Folder/immediate.txt")) {
+                        $basis -eq 'observed' -and $report -ceq (Get-Content "$Folder/immediate.txt")) {
+                        if ($Attempt -eq 2) {
+                            Write-Warning "$Guest $Opt $Hash immediate EOF twice, queued path unverified on this server"
+                            return
+                        }
+                        if ($Attempt -ne 1) { throw 'Unexpected EOF probe attempt' }
                         Write-Warning "$Guest $Opt $Hash immediate EOF, checking a fresh file"
                         Invoke-RecordProbe -Opt $Opt -Path $Path -Hash $Hash -Folder $Folder -Attempt 2
                         return

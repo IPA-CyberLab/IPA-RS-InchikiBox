@@ -51,7 +51,9 @@ static u64 list_api(unsigned id, const u64 *a) {
         fail("invalid SLIST tail", tail);
     u8 *last = list_node(tail, W);
     encode(last, 8, first);
-    encode(header, 8, word + 65536 + count);
+    // Win64 observations differ by guest ISA, independent of the host.
+    // A batch advances the sequence once, not once per linked node.
+    encode(header, 8, word + (arm ? 0 : 0x20000) + count);
     encode(header + 8, 8, a[1]);
     return first;
 }

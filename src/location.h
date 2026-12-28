@@ -142,6 +142,12 @@ static int file_argument(Message *m, u64 address, int wide) {
         unsigned n;
         if (!guest_text(&tmp, wide, m->data, sizeof m->data, &n))
             return 0;
+        if (local_unc(m->data, n)) {
+            if (n > 520)
+                return error(206);
+            m->n = n;
+            return 1;
+        }
         if (n >= 8 && decode(m->data, 8) == 0x005c002e005c005cul) {
             if (n >= 2 * NameUnits)
                 return error(206);

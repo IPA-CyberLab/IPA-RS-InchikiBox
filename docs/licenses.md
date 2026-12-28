@@ -682,3 +682,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/comguest.h`、SHLWAPI 連携、`serviceid`、`assocslot`、`sdlength` は自作 MIT。既存の Ubuntu LLVM 18.1.3 と公開識別子、自作 .def だけを使用。参照環境の DLL、スタブ、型ライブラリ、第三者コードを取り込んでいない。
 
 2026-12-28。`src/workstation.h` と `tests/netstation` は公開 Win32 / MS-NRPC に基づく自作 MIT。既存の LLVM 18.1.3 と自作 .def を使用。ディレクトリサービスや新規依存を含めない。
+
+2026-12-28。共有名とローカルファイル解決、`shareview`、`shareedit`、`sdlength` 改訂、既存 API の観測差修正は自作 MIT。ビルド専用 LLVM 18.1.3 と自作 .def を使用。外部 SMB 実装、Windows ライブラリ、実際の共有設定を取得・同梱しない。

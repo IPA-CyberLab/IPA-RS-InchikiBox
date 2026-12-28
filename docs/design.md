@@ -2010,3 +2010,11 @@ Windows 11 デスクトップ向け [EnumWindows](https://learn.microsoft.com/en
 Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows/win32/api/lmjoin/nf-lmjoin-netgetjoininformation)、[NetWkstaGetInfo](https://learn.microsoft.com/en-us/windows/win32/api/lmwksta/nf-lmwksta-netwkstagetinfo)、[DsGetDcNameW](https://learn.microsoft.com/en-us/windows/win32/api/dsgetdc/nf-dsgetdc-dsgetdcnamew)、[MS-NRPC DsrGetDcNameEx2](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nrpc/fb8e1146-a045-4c31-98d1-c68507ad5620) を 2026-12-28 に確認。ローカルの 100/101 は GetComputerNameW と同じ 15 文字の仮想端末名、WORKGROUP とターゲットの版を返す。102 の管理者情報は許可しない。返却バッファーは NetApiBufferFree の対象。
 
 独立した端末には参加ドメイン、信頼関係、DC のキャッシュがない。ロケーターは競合フラグと ASCII ドメインラベルを検査し 1004、1212 と 1355 を区別する。明示したリモート計算機、国際化ドメイン名、実際の Netlogon・LDAP・サイト探索は対象外。ホストのネットワーク問い合わせは発生させない。
+
+### セッション内の共有フォルダー
+
+2026-12-28 に [NetShareAdd](https://learn.microsoft.com/en-us/windows/win32/api/lmshare/nf-lmshare-netshareadd)、[NetShareSetInfo](https://learn.microsoft.com/en-us/windows/win32/api/lmshare/nf-lmshare-netsharesetinfo)、[NetShareGetInfo](https://learn.microsoft.com/en-us/windows/win32/api/lmshare/nf-lmshare-netsharegetinfo)、[NetShareDel](https://learn.microsoft.com/en-us/windows/win32/api/lmshare/nf-lmshare-netsharedel)、[SHARE_INFO_502](https://learn.microsoft.com/en-us/windows/win32/api/lmshare/ns-lmshare-share_info_502)、[エラー値](https://learn.microsoft.com/en-us/windows/win32/netmgmt/network-management-error-codes)と [UNC の形式](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file) を確認。Windows 11 の Win32 API のうち、単一の仮想端末と同じブローカーのクライアントに閉じる実験。
+
+通常の一時サービスが実行中に限って共有を作成、変更、削除できる。作成はレベル 2 / 502 のディスク共有、変更はコメント 1004 のみ。管理共有、個別のアクセス制御、パスワード、接続数制限、印刷は拒否。0 / 1 の照会にパスを含めず、2 / 502 は権限を再検査する。8 エントリーを上限にし、空の名前、終端後の非ゼロ、予約名、過長と不正なフィールドをブローカーでも検査する。設定を永続化しない。
+
+`CreateFileW/A` が自端末を指す UNC 名を受け取ると、ブローカーは指定された共有元のパスとファイル ID の一致を検査してから同じ要求の中で通常のファイル処理に渡す。親への移動や再作成された同名ディレクトリへの接続を拒否する。同じローカルファイルと共有モード・データを共有し、別の権限を与えない。外部 SMB、ネットワーク待受、他の UNC ファイル操作は対象外。

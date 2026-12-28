@@ -4,7 +4,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 suites=(syslist netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
-for suite in "${suites[@]}" policyjob popupwire; do
+for suite in "${suites[@]}" policyjob popupwire shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -16,7 +16,11 @@ trap cleanup EXIT
 for guest in x86_64 aarch64; do
     for suite in "${suites[@]}"; do
         pe="tests/$suite/$guest.exe"
-        printf %s "$(cat "tests/$suite/expected.txt")" >"$dir/expected"
+        expected=expected.txt
+        if [[ $guest == aarch64 && ( $suite == syswide || $suite == syslist ) ]]; then
+            expected=aarch64.txt
+        fi
+        printf %s "$(cat "tests/$suite/$expected")" >"$dir/expected"
         timeout 15 build/inchiki "$pe" </dev/null >"$dir/out" 2>"$dir/err"
         [[ ! -s $dir/err ]]
         cmp "$dir/expected" "$dir/out"
@@ -48,6 +52,12 @@ for guest in x86_64 aarch64; do
                 echo "Win64 local policy controller=$guest service=$job add/remove and denial passed"
             done
         fi
+    done
+    for job in x86_64 aarch64; do
+        timeout 18 build/inchiki --service IBoxTest-F64A19D5 \
+            "tests/shareview/$guest.exe" "tests/shareedit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
+        [[ ! -s $dir/out && ! -s $dir/err ]]
+        echo "Win64 local share controller=$guest service=$job exclusive open, stale alias and denial passed"
     done
     rc=0
     timeout 15 build/inchiki --args private "tests/syslist/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?

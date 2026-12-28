@@ -1,0 +1,7 @@
+LIBRARY NETAPI32.dll
+EXPORTS
+NetShareAdd
+NetShareDel
+NetShareGetInfo
+NetShareSetInfo
+NetApiBufferFree

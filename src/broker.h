@@ -53,6 +53,8 @@ static int packet(int op, int fd, Message *m, int reply) {
     }
     if (m->n > FileBytes)
         return 0;
+    if (m->op == ShareCatalog)
+        return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
     if (m->op == SessionAtom)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
@@ -227,6 +229,7 @@ static void respond(Channel *c) {
 #include "family.h"
 #include "tasklist.h"
 #include "policybroker.h"
+#include "sharebroker.h"
 #include "devbus.h"
 #include "desk.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
@@ -482,6 +485,11 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == ShareCatalog) {
+        m->value = share_request(i, m);
+        respond(c);
+        return;
+    }
     if (m->op == SecurityPolicy) {
         m->a = policy_request(i, m);
         respond(c);
@@ -632,6 +640,16 @@ static void handle_request(unsigned i) {
     if (child_mode && i && launched[i].standard[0] &&
         (m->op == Input || m->op == Output || m->op == ErrorOutput))
         fail("child stdio redirected", i);
+    if (m->op == OpenDisk && local_unc(m->data, m->n)) {
+        u32 status = open_unc(m);
+        if (status) {
+            m->error = status;
+            m->value = ~0ul;
+            m->n = 0;
+            respond(c);
+            return;
+        }
+    }
     if (m->op >= OpenDisk) {
         object_request(i, m);
         if (((m->op == CloseObject || m->op == FlushDisk || m->op == CommitDisk) && m->value) ||

@@ -17,6 +17,8 @@ enum {
     ClusterBytes = SectorBytes * SectorsPerCluster,
     VolumeBytes = BaseVolume, // upper bound of a single transfer
     NameUnits = 64,
+    ShareField = NameUnits * 2,
+    ShareBytes = ShareField * 3,
     OpenCount = 64,
     FirstFile = 16,
     SyncCount = 32,
@@ -234,7 +236,8 @@ enum {
     ReadTasks,
     SecurityPolicy,
     ListWindows,
-    LastRequest = ListWindows,
+    ShareCatalog,
+    LastRequest = ShareCatalog,
     Chunk = 256
 };
 enum {

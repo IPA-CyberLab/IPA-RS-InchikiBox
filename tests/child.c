@@ -169,10 +169,45 @@ static void snapshot_child(void) {
     CHECK(object(CopyHandle, handle, 0, 0).error == 50);
     CHECK(object(CloseObject, handle, 0, 0).value == 1);
 }
+static void check_share_boundary(void) {
+    Message request = {.op = ShareCatalog, .a = ShareCreate, .n = ShareBytes, .data = {'X'}};
+    Message m = request;
+    CHECK(share_request(0, &m) == 5 && !m.n);
+    m = request;
+    CHECK(share_request(1, &m) == 5 && !m.n);
+    m = request;
+    m.value = 1;
+    CHECK(share_request(0, &m) == 87 && !m.n);
+    m = request;
+    m.n--;
+    CHECK(share_request(0, &m) == 87 && !m.n);
+    request.a = ShareRead;
+    request.n = ShareField;
+    m = request;
+    CHECK(share_request(0, &m) == MissingShare && !m.n);
+    m = request;
+    m.b = 1;
+    CHECK(share_request(0, &m) == 5 && !m.n);
+    m = request;
+    m.data[ShareField - 1] = 42;
+    CHECK(share_request(0, &m) == 123 && !m.n);
+    m = request;
+    m.data[2] = '$';
+    CHECK(share_request(0, &m) == 123);
+    m = request;
+    m.data[2] = 92;
+    m.data[4] = 'Z';
+    CHECK(share_request(0, &m) == 123);
+    m = request;
+    memset(m.data, 'a', ShareField);
+    CHECK(share_request(0, &m) == 123);
+    CHECK(!share_named(&(Name){u"X"}));
+}
 void boot(void) {
     static PipeStore store;
     pipe_store = &store;
     clients = 2;
+    check_share_boundary();
     image_paths[1] = (GuestImage){.path = {'C', ':', '\\', 'x'}, .name = 3, .length = 4};
     Message m = launch();
     CHECK(process_request(0, &m) == 5);
