@@ -2536,3 +2536,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 |ARM64|33e6e442132fabfc144c1333f9fdb697f8a46e458ed82728b2fa90ec6df84615|27.082352|10956|
 
 `for arch in x86_64 aarch64; do build/measure build/inchiki tests/manyframes/$arch.exe </dev/null; done`。各 1 回の実測。双方とも自作インタープリター。表の最終行の範囲と情報を別々に破損、32768 件ちょうどでの空レコード検査、32769 件の事前拒否を確認。x64 では共有の巻き戻し情報の繰り返しによる処理量超過も拒否。Linux AArch64 用のクロスビルド・監査を実施。実 Windows 比較は別集計。
+
+2026-12-28。Linux x86-64。`source tools/workspace-env && tools/host && tests/runtime-values && tests/negative`。gspreset は従来両 ISA でロード失敗、変更後は双方 `changed=1 checks=2`、終了値 0。Clang が挿入したスタック検査が関数 2 回の復帰で呼ばれた。別の初期値を使った gsother は 255 で明示的に拒否。Linux AArch64 用クロスビルドと監査を実施。自作 PE の Windows 比較では初期値が置換されたかを記録する。

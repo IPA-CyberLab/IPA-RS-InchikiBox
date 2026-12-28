@@ -2232,3 +2232,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。[x64](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170) と [ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) の MSVC 17.0 向けの例外仕様、[RtlLookupFunctionEntry](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtllookupfunctionentry) と [RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind)（2024-02-22）を参照。12 バイトと 8 バイトのレコードを区別し、昇順、重複、コード領域、巻き戻し情報とハンドラーの検査は全件実施する。
 
 以前は 1 モジュール 4096 件。ローダーが 1 ワーカーの EXE と最大 4 DLL の合計を 32768 件まで検査するようにした。復元ステップ、ARM64 のエピローグとそのステップ、SEH のスコープは合計 1048576 まで。同じメタデータを再参照しても処理のたびに加算する。件数分のホスト用配列を作らず、ロード済みの読み取り専用の表を二分探索する。動的な関数表の登録、連結形式など未対応の符号は含まない。
+
+### 初期化済み領域とスタック検査
+
+2026-12-28。[MSVC 17.0 の /GS](https://learn.microsoft.com/en-us/cpp/build/reference/gs-buffer-security-check?view=msvc-170)、[__security_init_cookie](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170)、[IMAGE_LOAD_CONFIG_DIRECTORY64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64) を参照。仕様から読み取れるのは検査と初期化の役割で、任意の非ゼロ初期値を上書きできるとは仮定しない。PE32+ の既定値候補 0x00002b992ddfa232 と別の非ゼロ値を入れた 2 組の自作 PE で参照環境の挙動を比較する。値の扱いはビルドをまたいだ保証を置かない。
+
+ローダーは配置と保護属性を検査済みのスロットでゼロと既定値候補の 2 種類に限り、ワーカー内の当該モジュール専用の乱数に置き換える。どちらの初期値とも一致しないことを確認する。他の初期値は未対応でエントリー到達前に停止する。試験は置換の有無と比較処理を通過した回数だけを出力し、実行中の値を出力しない。
