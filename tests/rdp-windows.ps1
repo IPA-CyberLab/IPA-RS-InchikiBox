@@ -35,12 +35,50 @@ try {
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        '6222d9ddb9896122f198cb214679e92a7444c7edc26c939c510df05301444ba8') {
+        '2892a10f3bef8f074374e6f636c402c655312fab6c1f0e9d6cb2e4f1baa027e1') {
         throw 'Unexpected test launcher'
     }
     $example = '/home/admin/demo/build/rdp.1234AbCd/rdp'
     & $launcher -CheckOnly -Login 'operator@linux.example' -Socket $example
     & $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket ($example.Replace('/rdp.', '/link.'))
+    # Only the validated address can differ. The base file is never edited.
+    & {
+        . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example
+        if ((New-InchikiSessionFile) -cne $file) { throw 'Unexpected default file' }
+        if ((@(Get-InchikiForwardArgs) -join ' ') -cne
+            ('-4 -N -T -F none -p 22 -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes ' +
+             '-o UpdateHostKeys=no -o ExitOnForwardFailure=yes -o ConnectTimeout=15 -L 127.0.0.1:13389:' +
+             $example + ' operator@127.0.0.1')) { throw 'Unexpected default SSH arguments' }
+    }
+    & {
+        . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example -SshPort 2222 -LocalPort 13390
+        if (@(Get-ChildItem -LiteralPath $work -Filter '*.rdp').Count -ne 1) { throw 'CheckOnly wrote a file' }
+        $alternate = New-InchikiSessionFile
+        $other = New-InchikiSessionFile
+        if ($alternate -eq $other -or [IO.Path]::GetDirectoryName($alternate) -cne $work -or
+            [IO.Path]::GetDirectoryName($other) -cne $work -or
+            [IO.Path]::GetFileName($alternate) -cnotmatch '^InchikiBox-13390-[0-9a-f]{32}\.rdp$' -or
+            [IO.File]::ReadAllText($file) -cne $text -or
+            [IO.File]::ReadAllText($alternate) -cne $text.Replace(':13389',':13390') -or
+            [IO.File]::ReadAllText($other) -cne [IO.File]::ReadAllText($alternate)) {
+            throw 'Unexpected alternate port file'
+        }
+        [IO.File]::Delete($alternate)
+        [IO.File]::Delete($other)
+        $opts = @(Get-InchikiForwardArgs)
+        if ($opts[5] -cne '-p' -or $opts[6] -cne '2222' -or
+            $opts[-2] -cne ('127.0.0.1:13390:' + $example) -or $opts[-1] -cne 'operator@127.0.0.1') {
+            throw 'Unexpected non-default port arguments'
+        }
+    }
+    foreach ($invalid in @(@{SshPort=0},@{SshPort=65536},@{LocalPort=1023},@{LocalPort=65536},
+        @{SshPort='22 -v'},@{LocalPort='13390:invalid'})) {
+        $refused = $false
+        try { & $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example @invalid }
+        catch [Management.Automation.ParameterBindingException] { $refused = $true }
+        if (!$refused) { throw 'Expected invalid port rejection' }
+    }
+    Write-Host 'Windows launcher checked alternate session files, both ports and invalid inputs'
     # Exercise the exact launcher probe without creating a listener. Its
     # write consumes the first 19 bytes, then reads the synthetic response.
     & {
@@ -91,11 +129,20 @@ try {
     $ssh = Join-Path ([Environment]::SystemDirectory) 'OpenSSH\ssh.exe'
     if (Test-Path -LiteralPath $ssh -PathType Leaf) {
         $sshVersion = (Get-Item -LiteralPath $ssh).VersionInfo.FileVersion
-        $config = @(& $ssh -G -4 -N -T -F none -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ExitOnForwardFailure=yes -o ConnectTimeout=15 -L "127.0.0.1:13389:$example" 'operator@127.0.0.1' 2>$null)
-        $parsed = ($LASTEXITCODE -eq 0 -and $config -contains ('localforward [127.0.0.1]:13389 ' + $example) -and
-            $config -contains 'exitonforwardfailure yes' -and $config -contains 'forwardagent no' -and
-            $config -contains 'batchmode yes' -and ($config -match '^stricthostkeychecking (true|yes)$').Count -eq 1)
-        Write-Host "Windows SSH version=$sshVersion parsed-local-socket-forward=$parsed network=untested"
+        foreach ($number in 0,1) {
+            & {
+                $remote = @(22,2222)[$number]
+                $local = 13389 + $number
+                . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example -SshPort $remote -LocalPort $local
+                $opts = @(Get-InchikiForwardArgs)
+                $config = @(& $ssh -G @opts 2>$null)
+                $parsed = ($LASTEXITCODE -eq 0 -and $config -contains "port $remote" -and
+                    $config -contains ('localforward [127.0.0.1]:' + $local + ' ' + $example) -and
+                    $config -contains 'exitonforwardfailure yes' -and $config -contains 'forwardagent no' -and
+                    $config -contains 'batchmode yes' -and ($config -match '^stricthostkeychecking (true|yes)$').Count -eq 1)
+                Write-Host "Windows SSH version=$sshVersion parsed-local-socket-forward=$parsed network=untested port-case=$number"
+            }
+        }
     } else {
         Write-Host 'Windows SSH absent, forwarding syntax unverified'
     }
@@ -133,8 +180,40 @@ try {
         }
     } finally { $reader.Dispose() }
     if ($env:NODE_OPTIONS -or $env:NODE_PATH) { throw 'Unexpected Node environment' }
+    function Read-InchikiWindow([int]$ProcessId) {
+        $instance = $null
+        try {
+            $instance = [Diagnostics.Process]::GetProcessById($ProcessId)
+            $instance.Refresh()
+            if ($instance.HasExited) { return 'exited' }
+            if ($instance.MainModule.FileName -ne $client -or $instance.StartTime -lt $start) {
+                return 'unavailable'
+            }
+            if ($instance.MainWindowHandle -eq [IntPtr]::Zero) { return 'no-main' }
+            return 'main'
+        } catch { return 'unavailable' }
+        finally { if ($instance) { $instance.Dispose() } }
+    }
+    # Inspect only the PID provided by this observer, while it is running.
+    # Record the first time each phase/window combination was seen. A
+    # nonzero handle tells us nothing about the contents of a dialog.
+    $seen = @{}
     $start = Get-Date
-    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe'))
+    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe') |
+        ForEach-Object {
+            if ($_ -cmatch '^mstsc sample mode=(public|file) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})
+})
+JS) {
+                $stage = "mode=$($Matches[1]) max=$($Matches[2]) phase=$($Matches[4])"
+                $when = [int]$Matches[5]
+                $state = Read-InchikiWindow ([int]$Matches[3])
+                $key = "$stage window=$state"
+                if (!$seen.ContainsKey($key)) {
+                    $seen[$key] = $true
+                    Write-Host "mstsc sample $key elapsed_ms=$when"
+                }
+            } else { $_ }
+        })
     foreach ($line in $lines) { Write-Host $line }
     if ($LASTEXITCODE) { throw 'Local RDP observer failed' }
     # Use the same restricted diagnostic as the optional -TraceClient.

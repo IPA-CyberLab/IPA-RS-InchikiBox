@@ -22,24 +22,43 @@ function settings(port) {
     return source.replace('127.0.0.1:13389', '127.0.0.1:' + port);
 }
 
+function assertOrder(marks) {
+    const phases = ['tcp', 'x224', 'tls', 'gcc', 'closed'];
+    check(marks.length === phases.length, 'incomplete stage timing');
+    let last = 0;
+    for (const [i, mark] of marks.entries()) {
+        const [phase, time] = mark.split('=');
+        check(phase === phases[i] && /^[0-9]+$/.test(time) && Number(time) >= last, 'stage timing');
+        last = Number(time);
+    }
+}
+
 async function run(self, mode, maxVersion) {
     const {key, cert} = issue();
     const context = tls.createSecureContext({key, cert, minVersion: 'TLSv1.2', maxVersion});
     let requested = 0;
     let status = 'none', security = 'none', depth = 0, failure = 'none', timeLimit = false;
+    let clock, interval, closed = false, stoppedByTest = false;
+    const marks = [];
+    const elapsed = () => Math.round(performance.now() - clock);
+    function mark(phase) {
+        if (phase === 'closed') closed = true;
+        else status = phase;
+        marks.push(phase + '=' + elapsed());
+    }
     const note = e => {
         if (typeof e.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(e.code)) failure = e.code;
     };
     class Observer extends Connection {
         upgrade(payload) {
             super.upgrade(payload);
-            if (this.where === 'TLS') status = 'x224';
+            if (this.where === 'TLS') mark('x224');
         }
         encrypted(stream, protocols) {
             requested = protocols;
             stream.prependListener('error', note);
             security = stream.getProtocol();
-            status = 'tls';
+            mark('tls');
             readPackets(stream, packet => {
                 const data = new Cursor(packet);
                 data.match(dataHeader);
@@ -47,7 +66,7 @@ async function run(self, mode, maxVersion) {
                 depth = settings.depth;
                 if (self || mode === 'schannel')
                     check(settings.columns === 1024 && settings.rows === 432, 'synthetic client size');
-                status = 'gcc';
+                mark('gcc');
                 this.close();
                 return false;
             }, error => this.fail(error.message), true);
@@ -58,13 +77,17 @@ async function run(self, mode, maxVersion) {
     const server = net.createServer({pauseOnConnect: true}, socket => {
         if (attempt) return socket.destroy();
         socket.prependListener('error', note);
-        status = 'tcp';
-        attempt = new Observer(socket, {context, log: msg => console.log('transport ' + msg), closed: finish});
+        mark('tcp');
+        attempt = new Observer(socket, {
+            context, log: msg => console.log('transport ' + msg),
+            closed() { mark('closed'); finish(); }
+        });
     });
     const local = 'build/tmp/rdp-compare-' + process.pid;
     if (self) server.listen({path: local});
     else server.listen({host: '127.0.0.1', port: 0, exclusive: true});
     await once(server, 'listening');
+    clock = performance.now();
     const timer = setTimeout(() => { timeLimit = true; finish(); }, self ? 8000 : 15000);
     let file;
     try {
@@ -95,6 +118,15 @@ async function run(self, mode, maxVersion) {
                     initial(24, 1, 432).toString('base64') + '\n');
             } else {
                 child = spawn(process.argv[3], args, {stdio: 'ignore', timeout: 20000});
+                // The parent checks only the presence of our test process's
+                // main window. Do not read its text, drive it or dismiss it.
+                const sample = () => {
+                    if (child.pid && child.exitCode === null && child.signalCode === null)
+                        console.log('mstsc sample mode=' + mode + ' max=' + maxVersion + ' process=' +
+                            child.pid + ' phase=' + (closed ? 'closed' : status) + ' ms=' + elapsed());
+                };
+                child.once('spawn', sample);
+                interval = setInterval(sample, 400);
             }
             child.once('error', () => { status = 'spawn-error'; finish(); });
             child.once('exit', finish);
@@ -112,14 +144,23 @@ async function run(self, mode, maxVersion) {
                 await Promise.race([ended, new Promise(resolve => { grace = setTimeout(resolve, 2500); })]);
                 clearTimeout(grace);
             }
-            if (child.exitCode === null && child.signalCode === null) child.kill();
+            if (child.exitCode === null && child.signalCode === null) {
+                stoppedByTest = true;
+                child.kill();
+            }
             await ended;
         }
+        clearInterval(interval);
         if (file) fs.unlinkSync(file);
         attempt?.close();
         server.close();
     }
-    if (mode !== 'schannel' && child?.pid) console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
+    if (mode !== 'schannel' && child?.pid)
+        console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
+    const label = self ? 'self' : mode === 'schannel' ? 'Schannel' : 'mstsc';
+    console.log(label + ' elapsed_ms mode=' + mode + ' max=' + maxVersion + ' ' + marks.join(' ') +
+        ' total=' + elapsed() + ' stoppedByTest=' + stoppedByTest);
+    if (self) assertOrder(marks);
     console.log((self ? 'self' : mode === 'schannel' ? 'Schannel' : 'mstsc') + ' transport=' + status + ' security=' + security +
         ' depth=' + depth + ' desktop=untested mode=' + mode + ' max=' + maxVersion +
         ' error=' + failure + ' timeout=' + timeLimit + ' requested=' + requested);

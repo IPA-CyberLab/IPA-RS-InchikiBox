@@ -4,6 +4,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Login,
     [Parameter(Mandatory = $true)][string]$Socket,
+    [ValidateRange(1,65535)][int]$SshPort = 22,
+    [ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [switch]$CheckOnly,
     [switch]$TraceClient
 )
@@ -21,13 +23,45 @@ if ($Socket.Length -gt 107 -or
     throw 'Use the full Linux path printed after RDP.'
 }
 $connection = Join-Path $PSScriptRoot 'InchikiBox.rdp'
-function Assert-InchikiClientFile {
+function Get-InchikiSettings {
     $file = Get-Item -LiteralPath $connection -Force
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        (Get-FileHash -LiteralPath $connection -Algorithm SHA256).Hash -ne
-        'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60') {
-        throw 'Unexpected RDP client settings.'
+        $file.Length -gt 4096) { throw 'Expected a small regular RDP file.' }
+    # Hash and derive from the same bytes even if the path is replaced.
+    $bytes = [IO.File]::ReadAllBytes($connection)
+    $buffer = [IO.MemoryStream]::new($bytes,$false)
+    try {
+        if ((Get-FileHash -InputStream $buffer -Algorithm SHA256).Hash -ne
+            'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60') {
+            throw 'Unexpected RDP client settings.'
+        }
+    } finally { $buffer.Dispose() }
+    $text = [Text.Encoding]::ASCII.GetString($bytes)
+    return $text.Replace('127.0.0.1:13389', "127.0.0.1:$LocalPort")
+}
+function New-InchikiSessionFile {
+    $settings = Get-InchikiSettings
+    if ($LocalPort -eq 13389) { return $connection }
+    # A second session gets its own address. Do not depend on conflicting
+    # /v and file settings or write to a shared temporary directory.
+    $suffix = [Guid]::NewGuid().ToString('N')
+    $path = Join-Path ([IO.Path]::GetDirectoryName($connection)) "InchikiBox-$LocalPort-$suffix.rdp"
+    $data = [Text.Encoding]::ASCII.GetBytes($settings)
+    $stream = [IO.File]::Open($path,'CreateNew','Write','None')
+    try {
+        try { $stream.Write($data,0,$data.Length) } finally { $stream.Dispose() }
+        if ([IO.File]::ReadAllText($path) -cne $settings) { throw 'Session file mismatch.' }
+        return $path
+    } catch {
+        [IO.File]::Delete($path)
+        throw
     }
+}
+function Get-InchikiForwardArgs {
+    $endpoint = '127.0.0.1:' + $LocalPort + ':' + $Socket
+    return @('-4','-N','-T','-F','none','-p',"$SshPort",'-o','BatchMode=yes','-o','ForwardAgent=no',
+        '-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no','-o','ExitOnForwardFailure=yes',
+        '-o','ConnectTimeout=15','-L',$endpoint,$Login)
 }
 # A local SSH listener can exist even if the remote SSH daemon denies
 # direct-streamlocal. Require the exact TLS-required refusal and EOF before
@@ -83,7 +117,7 @@ function Show-InchikiEvents([int]$ClientPid,[datetime]$Since,[string]$Label) {
     } catch { Write-Host "mstsc $Label client event data unavailable" }
     if ($ids.Count) { Write-Host "mstsc $Label client event IDs $($ids -join ',')" }
 }
-Assert-InchikiClientFile
+[void](Get-InchikiSettings)
 if ($CheckOnly) {
     Write-Output 'Checked local RDP file and forwarding arguments. No network access.'
     return
@@ -95,10 +129,8 @@ $mstsc = Join-Path $system 'mstsc.exe'
 if (!(Test-Path -LiteralPath $ssh -PathType Leaf) -or !(Test-Path -LiteralPath $mstsc -PathType Leaf)) {
     throw 'The Windows OpenSSH client and Remote Desktop Connection are required.'
 }
-$endpoint = '127.0.0.1:13389:' + $Socket
-$sshArgs = @('-4','-N','-T','-F','none','-o','BatchMode=yes','-o','ForwardAgent=no',
-    '-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no','-o','ExitOnForwardFailure=yes',
-    '-o','ConnectTimeout=15','-L',$endpoint,$Login)
+$sshArgs = @(Get-InchikiForwardArgs)
+$launch = $null
 $tunnel = $null
 try {
     $tunnel = Start-Process -FilePath $ssh -ArgumentList $sshArgs -PassThru -NoNewWindow
@@ -106,11 +138,11 @@ try {
     $ready = $false
     while ($watch.Elapsed.TotalSeconds -lt 25) {
         if ($tunnel.HasExited) { throw 'SSH failed. Check your known host, key, account and local port.' }
-        $listeners = @(NetTCPIP\Get-NetTCPConnection -State Listen -LocalPort 13389 -ErrorAction SilentlyContinue)
+        $listeners = @(NetTCPIP\Get-NetTCPConnection -State Listen -LocalPort $LocalPort -ErrorAction SilentlyContinue)
         if ($listeners.Count -gt 0) {
             if ($listeners.Count -ne 1 -or $listeners[0].LocalAddress -ne '127.0.0.1' -or
                 $listeners[0].OwningProcess -ne $tunnel.Id) {
-                throw 'Port 13389 is not owned exclusively by this SSH connection.'
+                throw "Port $LocalPort is not owned exclusively by this SSH connection."
             }
             $ready = $true
             break
@@ -121,7 +153,7 @@ try {
     $probe = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
     try {
         $probe.SendTimeout = $probe.ReceiveTimeout = 5000
-        $connect = $probe.ConnectAsync([Net.IPAddress]::Loopback,13389)
+        $connect = $probe.ConnectAsync([Net.IPAddress]::Loopback,$LocalPort)
         if (!$connect.Wait(5000)) { throw 'Forward connection timed out.' }
         Assert-InchikiForward ($probe.GetStream())
     } catch {
@@ -129,11 +161,15 @@ try {
     } finally {
         $probe.Dispose()
     }
-    Assert-InchikiClientFile
+    $launch = New-InchikiSessionFile
     if ($tunnel.HasExited) { throw 'SSH connection ended.' }
     Write-Host 'Check the TLS SHA-256 on the Linux console. Do not type Windows credentials.'
+    Write-Host "Expect 127.0.0.1:$LocalPort in the connection settings."
+    if ($LocalPort -ne 13389) {
+        Write-Host ('Reconnect file while SSH runs: ' + [IO.Path]::GetFileName($launch))
+    }
     $begin = Get-Date
-    $viewer = Start-Process -FilePath $mstsc -PassThru -ArgumentList @(('"' + $connection + '"'), '/public')
+    $viewer = Start-Process -FilePath $mstsc -PassThru -ArgumentList @(('"' + $launch + '"'), '/public')
     try {
         [void](Read-Host 'Keep this window open. After closing Remote Desktop, press Enter to end SSH')
         if ($TraceClient) { Show-InchikiEvents $viewer.Id $begin 'local' }
@@ -141,8 +177,12 @@ try {
         $viewer.Dispose()
     }
 } finally {
-    if ($null -ne $tunnel) {
-        if (!$tunnel.HasExited) { $tunnel.Kill(); [void]$tunnel.WaitForExit(5000) }
-        $tunnel.Dispose()
+    try {
+        if ($null -ne $tunnel) {
+            if (!$tunnel.HasExited) { $tunnel.Kill(); [void]$tunnel.WaitForExit(5000) }
+            $tunnel.Dispose()
+        }
+    } finally {
+        if ($launch -and $launch -ne $connection) { [IO.File]::Delete($launch) }
     }
 }

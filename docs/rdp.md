@@ -52,7 +52,22 @@ Get-Content .\InchikiBox.rdp
 .\Open-InchikiBox.ps1 -Login $Login -Socket $Socket
 ```
 
-[スクリプト](../deploy/Open-InchikiBox.ps1) は `-CheckOnly` 付きでは引数と設定のハッシュを確認するだけです。通常の起動では Windows 標準の OpenSSH を IPv4、既定ポート、個別設定なしで使います。自分が起動した SSH のみが 127.0.0.1 の 13389 番で待ち受けていることを確かめます。さらに資格情報を含まない短い確認要求を転送し、TLS なしの接続を拒否する応答と切断が返ることを検査してから、標準のリモート デスクトップ接続を `/public` で開きます。以下の手順 4、5 で設定と証明書を確認します。切断後は PowerShell で Enter を押すと転送を終了します。スクリプトが許可されないときは実行ポリシーを変更せず、許可された手動操作を使います。
+[スクリプト](../deploy/Open-InchikiBox.ps1) は `-CheckOnly` 付きでは引数と設定のハッシュを確認するだけです。通常の起動では Windows 標準の OpenSSH を IPv4、個別設定なしで使います。自分が起動した SSH だけが 127.0.0.1 の指定ポート（既定は 13389 番）で待ち受けていることを確かめます。さらに資格情報を含まない短い確認要求を転送し、TLS なしの接続を拒否する応答と切断が返ることを検査してから、標準のリモート デスクトップ接続を `/public` で開きます。以下の手順 4、5 で設定と証明書を確認します。切断後は PowerShell で Enter を押すと転送を終了します。スクリプトが許可されないときは実行ポリシーを変更せず、許可された手動操作を使います。
+
+### SSH のポートを変える、または 2 つの画面を開く
+
+SSH が 22 番以外なら、実際の番号を `-SshPort` に指定します。例えば 2222 番であれば、ホスト鍵はそのポートのものを事前に確認してください。Windows の待受番号は `-LocalPort`（1024〜65535）で指定します。SSH 側と Windows 側の番号は別々に選べます。
+
+すでにメモ帳を 13389 番で開いていて、別の Linux 端末で `tools/rdp-start new calendar` を起動した場合、Windows でもう 1 つ PowerShell を開きます。2 つ目の RDP 行に表示されたパスを設定して実行します。SSH が 22 番のときはこの例から `-SshPort 2222` を外します。
+
+```powershell
+$Login = 'user@linux.example'
+$Calendar = '/absolute/path/to/build/rdp.YYYYYYYY/rdp'
+.\Open-InchikiBox.ps1 -CheckOnly -Login $Login -Socket $Calendar -LocalPort 13390 -SshPort 2222
+.\Open-InchikiBox.ps1 -Login $Login -Socket $Calendar -LocalPort 13390 -SshPort 2222
+```
+
+この例では接続先の表示は `127.0.0.1:13390` です。証明書とコードは必ず予定表側の端末と照合します。既定以外の待受番号では、同梱設定を検査してからポート番号だけを変えたファイルを、スクリプトと同じ書き込み可能なフォルダーに作ります。再接続には表示されたそのファイルを使います。転送を終了すると削除されます。異常終了で残ったファイルは次回使わないでください。標準ファイルの内容は変わりません。秘密のコードや SSH の接続先はどちらのファイルにも書き込みません。
 
 ### 手動で起動
 
@@ -73,7 +88,7 @@ Get-FileHash .\InchikiBox.rdp -Algorithm SHA256
 mstsc.exe .\InchikiBox.rdp
 ```
 
-4. この設定ファイルは未署名です。接続先は `127.0.0.1:13389` のみです。クリップボード、ドライブ、プリンター、マイクなどはすべてオフのままにします。見覚えのない要求や資格情報の入力欄が出たら中止します。組織で NLA が必須の場合や未署名ファイルが禁止されている場合は利用できません。ポリシーは変更しません。
+4. 設定ファイルは未署名です。手動の例の接続先は `127.0.0.1:13389` です。スクリプトで別の待受番号を指定したときは、その番号と 127.0.0.1 が表示されていることを確認します。クリップボード、ドライブ、プリンター、マイクなどはすべてオフのままにします。見覚えのない要求や資格情報の入力欄が出たら中止します。組織で NLA が必須の場合や未署名ファイルが禁止されている場合は利用できません。ポリシーは変更しません。
 5. 接続先の証明書は起動ごとに作る自己署名のサーバー証明書です。証明書を表示し、SSH 端末の `TLS SHA-256` と照合します。SHA-256 が表示されない場合、公開証明書だけを **DER エンコードのバイナリ X.509** で保存し、`Get-FileHash .\station.cer -Algorithm SHA256` で確認できます。コロンを除いた 64 桁が一致しない場合、確認できない場合は接続しません。信頼ストアへの追加や警告の恒久的な無効化は不要です。
 6. 日本語の接続画面で `CODE` の 32 桁を半角英数で入力し、Enter を押します。Backspace で 1 桁、Esc で入力全体を消せます。連続 3 回失敗すると該当の受付を終了します。接続開始後の TLS と画面準備、コード入力には各 120 秒の上限があります。
 
@@ -144,6 +159,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 
 2026-12-28 確認。Windows PowerShell 5.1 の [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-5.1) を使い、対象の [ProcessID](https://learn.microsoft.com/en-us/windows/win32/wes/eventschema-execution-systempropertiestype-element) と時刻で絞り込む。Windows の比較では .NET の [UserInteractive](https://learn.microsoft.com/en-us/dotnet/api/system.environment.userinteractive?view=net-10.0) と [SessionId](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.sessionid?view=net-10.0) が 0 かどうかも記録する。ダイアログの内容や人が操作可能な状態かどうかは観測していない。
 
+2026-12-28 確認。ポートの指定は [ssh(1) の -p、-L、-G](https://man.openbsd.org/OpenBSD-7.5/ssh.1) に従います。PowerShell 5.1 の [入力ストリームの SHA-256](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1) と .NET Framework 4.8.1 の [FileMode.CreateNew](https://learn.microsoft.com/en-us/dotnet/api/system.io.filemode?view=netframework-4.8.1) で、検査したバイト列から別の設定を作り、既存のファイルを上書きしません。
+
 ## Windows の比較ジョブ
 
 [Windows TLS の切り分け](../tests/rdp-schannel.ps1) では別プロセスが 127.0.0.1 の使い捨て相手へ X.224、TLS、合成した初期設定の順に送信します。起動元から匿名パイプで渡した公開証明書 1 枚をその接続だけで指定します。OS の信頼ストアと mstsc の設定を変更しません。サーバーの署名、期限、ホスト名とループバック IP、接続先の証明書のバイト列を照合し、証明書検証の例外を成功扱いにしません。結果は `Schannel` として標準クライアントと別に記録します。参照先は .NET 10 の [SslStream](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=net-10.0)、[接続ごとの検査設定](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslclientauthenticationoptions.certificatechainpolicy?view=net-10.0)、[信頼の対象](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.customtruststore?view=net-10.0)、[ホスト名の照合](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate2.matcheshostname?view=net-10.0) です。実際の版を比較時に記録します。
@@ -151,6 +168,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 [専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` で 3 回、接続ごとに別の証明書とポートを使います。直接指定の試験は TLS 上限 1.3 と 1.2 で各 1 回、ファイルの試験は配布用の CRLF ファイルと SHA-256 が一致することを確認してループバックのポートだけを置き換えます。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルの警告で停止した場合も、その警告を許可せず終了します。
 
 接続前に同梱スクリプトの引数と設定の検査を通信なしで試します。[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview) がある場合は [ssh -G の仕様](https://man.openbsd.org/OpenBSD-7.5/ssh.1) を基に、架空のローカル転送設定を読み取れるかを確認します。実際の転送の認可や通信は試しません。接続後は起動した mstsc のプロセス ID と開始時刻で絞り込み、参照可能ならクライアントのイベント番号、226 の前後の状態・事象・エラー番号と 1026 の数値の切断理由だけを追加で記録します。クライアント側が切断した後、イベントの記録のために最大 2.5 秒だけ待ってから比較用プロセスを終了します。証明書の内容、利用者名やイベント本文は収集しません。
+
+接続段階ごとの経過ミリ秒と、試験で起動した標準クライアントの主ウィンドウが見つかったかを記録します。.NET 10 の [Process.Refresh](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.refresh?view=net-10.0) と [MainWindowHandle](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainwindowhandle?view=net-10.0) を参照し、同じ実行ファイルと開始時刻を確かめてから調べます。400 ms ごとの標本であり、短時間だけの表示や隠れた窓は検出できない場合があります。窓の題名、文字列や画像は取得しません。窓を検出してもダイアログの種類や切断の原因は断定できません。
 
 ログの `transport` には、未接続の `none`、TCP のみの `tcp`、X.224 選択の `x224`、TLS 確立の `tls`、クライアント設定の取得まで進んだ `gcc` のいずれかが出ます。証明書の確認待ちなどで止まる可能性があります。いずれも画面表示やキー入力の合格には数えません。
 
