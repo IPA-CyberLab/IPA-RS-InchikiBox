@@ -216,8 +216,9 @@ static u64 sddl_parse(const u64 *a) {
     return 1;
 }
 typedef struct {
-    u16 data[SddlUnits + 1];
-    unsigned n;
+    // Leave space for both ACLs' reported size, including any padding.
+    u16 data[SddlUnits + 1 + 2 * ExplicitLimit];
+    unsigned n, entries;
 } SddlText;
 static int sddl_append(SddlText *out, const char *s) {
     while (*s) {
@@ -274,7 +275,8 @@ static int sddl_emit_mask(SddlText *out, u32 mask, int mandatory) {
     hex[--i] = '0';
     return sddl_append(out, hex + i);
 }
-static u32 sddl_list_text(SddlText *out, const GuestDescriptor *sd, unsigned field) {
+static u32 sddl_list_text(SddlText *out, const GuestDescriptor *sd, unsigned field,
+                          unsigned selected) {
     unsigned bits = sd->control / (field == SdDacl ? 1 : 2);
     if ((bits & 0x1000) && !sddl_append(out, "P"))
         return 50;
@@ -293,6 +295,10 @@ static u32 sddl_list_text(SddlText *out, const GuestDescriptor *sd, unsigned fie
         unsigned kind = ace[0], flags = ace[1], size = decode(ace + 2, 2);
         if ((kind >= 2) != (field == SdSacl) || (kind != 2 && (flags & 0xc0)))
             return 50;
+        if (field == SdSacl && !(selected & (kind == 17 ? 16u : 8u))) {
+            offset += size;
+            continue;
+        }
         const char *prefix = kind == 0 ? "(A;" : kind == 1 ? "(D;" : kind == 2 ? "(AU;" : "(ML;";
         if (kind == 17 && (ace[9] != 1 || decode(ace + 10, 5) || ace[15] != 16))
             return 50;
@@ -301,6 +307,7 @@ static u32 sddl_list_text(SddlText *out, const GuestDescriptor *sd, unsigned fie
             !sddl_append(out, ";;;") || !sddl_sid_text(out, ace + 8, size - 8) ||
             !sddl_append(out, ")"))
             return 50;
+        out->entries++;
         offset += size;
     }
     return 0;
@@ -311,7 +318,7 @@ static u64 sddl_format(const u64 *a) {
     unsigned selected = (u32)a[2];
     if (!a[3] || !selected || security_overlap(a[3], 8, a[4], a[4] ? 4 : 0))
         return error(87);
-    if (selected & ~15u)
+    if (selected & ~31u)
         return error(50);
     GuestDescriptor sd;
     u32 status = sd_parse(a[0], &sd);
@@ -321,7 +328,7 @@ static u64 sddl_format(const u64 *a) {
     static const unsigned fields[] = {SdOwner, SdGroup, SdDacl, SdSacl};
     for (unsigned i = 0; i < SdParts; i++) {
         unsigned field = fields[i];
-        if (!(selected & (1u << i)))
+        if (!(selected & (field == SdSacl ? 24u : (1u << i))))
             continue;
         if (field < SdSacl) {
             if (!sd.length[field])
@@ -335,17 +342,21 @@ static u64 sddl_format(const u64 *a) {
                 continue;
             if (!sddl_append(&out, sddl_sections[field]))
                 return error(50);
-            status = sddl_list_text(&out, &sd, field);
+            status = sddl_list_text(&out, &sd, field, selected);
             if (status)
                 return error(status);
         }
     }
     if (a[4])
         access_at(a[4], 4, W);
-    if (!sid_allocate(out.data, 2 * (out.n + 1), a[3], LocalFixed))
+    // Observed counts can equal the visible length (no ACE) or be
+    // greater than the terminated length. Always allocate the NUL.
+    unsigned reported = out.n + out.entries;
+    unsigned capacity = reported > out.n ? reported : out.n + 1;
+    if (!sid_allocate(out.data, 2 * capacity, a[3], LocalFixed))
         return 0;
     if (a[4])
-        save(a[4], 4, out.n + 1);
+        save(a[4], 4, reported);
     return 1;
 }
 static u64 sddl_api(unsigned id, const u64 *a) {

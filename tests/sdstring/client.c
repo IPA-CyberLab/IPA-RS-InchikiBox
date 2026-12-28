@@ -42,7 +42,7 @@ static void special(void) {
     roundtrip(L"D:", 4);
     roundtrip(L"D:NO_ACCESS_CONTROL", 4);
     roundtrip(L"O:S-1-5-111-222-333G:BUD:PAI(A;CI;FA;;;SY)(A;ID;0x123abc;;;WD)", 7);
-    roundtrip(L"S:AI(AU;SAFA;FR;;;WD)(ML;;NW;;;ME)", 8);
+    roundtrip(L"S:AI(AU;SAFA;FR;;;WD)(ML;;NW;;;ME)", 24);
     void *sd = 0, *p = 0;
     Entry *e = 0;
     D present, def;

@@ -2319,3 +2319,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 同じ PE で 4 組とも通過。制御側で作成、改名、コメント、SID と名前での所属変更、分割列挙、重複・欠落を含む一括要求の無変更、削除後の同名再作成を確認。単体試験で権限外の要求、古い更新番号、範囲外のビット、空き枠、グループ自身を拒否。Linux ARM64 は手元ではクロスビルドと静的検査のみ。参照 Windows の利用者やグループは変更していない。
 
 [7de4c0ea の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52363522733) は両 ISA で `tests/vectored.c` の例外 3 による終了を報告した。変更された初期フレームの戻り先を単体試験だけが 0 のまま合成していた。手元で終了値 3 を再現し、試験で `THREAD_RETURN` を使用した。両 ABI で正しいフレームは最外、戻り先 0 または SP が 16 バイトずれたフレームは不正になることを検査し、終了 0 を確認。実行時の受理条件は変更していない。
+
+### 2026-12-28 SDDL、SHLWAPI、ローカル共有の補助比較
+
+[51a50ea6 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52361277686/job/161953587124) と [fceda8f8 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52362298300/job/161957078918) で `sdlength` は `4,4/4,4/8,8/2,2/3,3/14,15/31,33/39,41/19,19/2,2`。`assocslot` は `wide=591 ansi=588`。変更後は作業環境 Linux x86-64 の x64 / ARM64 で同じ値を確認し、`sdstring` の報告サイズも 41 に一致した。`sdlabels` は 10 例の表示長、報告サイズ、ACE の種類を記録する。対象版 Windows 11 26H2 での一般性は未検証。
+
+[fceda8f8 の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52362298300) では共有を使う 4 組がそれぞれ通過。`7060d3f3` で手元の `tools/unit` 全件も再度成功。物理ホストでの計測とは区別する。

@@ -5,14 +5,6 @@ static int sparse_exports(unsigned owner) {
 }
 static unsigned service_number(unsigned id) {
     switch (id) {
-    // Keep the two original name-only EAT slots. Only ordinal 176 has
-    // been verified and may be imported by number from SHLWAPI.
-    case ApiAssocQueryStringW:
-        return 1;
-    case ApiAssocQueryStringA:
-        return 2;
-    case ApiIUnknown_QueryService:
-        return 176;
 #define MSI_EXPORT(number, name)                                                                   \
     case Api##name:                                                                                \
         return number;
@@ -20,14 +12,26 @@ static unsigned service_number(unsigned id) {
 #define OLE_EXPORT MSI_EXPORT
 #include "oleexports.def"
 #undef OLE_EXPORT
+#define SHL_EXPORT MSI_EXPORT
+#include "shlexports.def"
+#undef SHL_EXPORT
 #undef MSI_EXPORT
     default:
         return 0;
     }
 }
 static unsigned numbered_service(unsigned owner, unsigned number) {
-    if (owner == Shlwapi)
-        return number == 176 ? ApiIUnknown_QueryService : ApiCount;
+    if (owner == Shlwapi) {
+        switch (number) {
+#define SHL_EXPORT(number, name)                                                                   \
+    case number:                                                                                   \
+        return Api##name;
+#include "shlexports.def"
+#undef SHL_EXPORT
+        default:
+            return ApiCount;
+        }
+    }
     if (owner == OleAut) {
         switch (number) {
 #define OLE_EXPORT(number, name)                                                                   \

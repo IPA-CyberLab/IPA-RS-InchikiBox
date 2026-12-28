@@ -688,3 +688,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。名簿、NetUser、PE 初期スレッド復帰、`usercall`、`useredit`、`entryback` は公開資料による自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def で生成。認証ライブラリや第三者のアカウント実装は組み込まない。
 
 2026-12-28。ローカルグループ、`groupcall`、`groupedit` は Win32 公開契約に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def を使用し、SAM や AD の部品と外部ライブラリを取り込まない。
+
+2026-12-28。SDDL 出力、SHLWAPI の公開識別子表、`sdlabels` と改訂版 `sdstring` は自作 MIT。公開仕様と比較試験の数値を使用した。既存の Ubuntu LLVM 18.1.3 と自作 .def 以外の追加依存、Windows 由来のコードやバイナリはない。

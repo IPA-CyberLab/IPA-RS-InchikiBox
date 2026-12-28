@@ -1,1 +1,1 @@
-wide=0 ansi=0
+wide=591 ansi=588

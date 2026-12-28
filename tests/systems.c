@@ -83,6 +83,8 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(OleAut, 9) == ApiVariantClear);
     }
     if (index == Shlwapi) {
+        CHECK(numbered_service(Shlwapi, 588) == ApiAssocQueryStringA);
+        CHECK(numbered_service(Shlwapi, 591) == ApiAssocQueryStringW);
         CHECK(numbered_service(Shlwapi, 176) == ApiIUnknown_QueryService);
         CHECK(!API(GetProcAddress, base, 175) && last_error == 127);
     }
@@ -90,13 +92,7 @@ static void check_table(unsigned index) {
         for (unsigned n = 1; n <= span; n++) {
             unsigned id = numbered_service(index, n);
             u32 address = load(targets + 4 * (n - 1), 4);
-            if (index == Shlwapi && n <= 2) {
-                // The existing name-only export slots are not reviewed
-                // SHLWAPI ordinals. They must not resolve by number.
-                unsigned named = n == 1 ? ApiAssocQueryStringW : ApiAssocQueryStringA;
-                CHECK(id == ApiCount && address == SystemText + named * GateStride);
-                CHECK(!API(GetProcAddress, base, n) && last_error == 127);
-            } else if (id == ApiCount) {
+            if (id == ApiCount) {
                 CHECK(!address);
                 CHECK(!API(GetProcAddress, base, n) && last_error == 127);
             } else {
@@ -113,10 +109,7 @@ static void check_table(unsigned index) {
         CHECK(ordinal < span);
         u64 proc = base + load(targets + 4 * ordinal, 4);
         CHECK(API(GetProcAddress, base, name) == proc);
-        if (index == Shlwapi && ordinal < 2)
-            CHECK(!API(GetProcAddress, base, ordinal + 1) && last_error == 127);
-        else
-            CHECK(API(GetProcAddress, base, ordinal + 1) == proc);
+        CHECK(API(GetProcAddress, base, ordinal + 1) == proc);
         CHECK(proc >= base + SystemText && proc < base + SystemData);
         unsigned id = (proc - base - SystemText) / GateStride;
         CHECK(id < ApiCount && (!i || earlier_symbol(previous, id)));

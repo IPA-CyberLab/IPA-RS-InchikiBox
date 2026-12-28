@@ -2034,3 +2034,9 @@ Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows
 新規グループは利用者と同じ 8 枠を使う。追加レベル 0 / 1、改名 0、コメント変更 1002、削除を実装した。名前は日本語を含む文字種の部分集合で 20 文字まで。空白は内部に限る。所属変更は SID 配列 0、名前配列 3 に対応し、最大 9 件の入力を一括検査する。ブローカーで権限、名簿の更新番号、各ビットの対象と重複を再検査し、全件を一度に変更する。削除した利用者の所属は同じ操作で解除する。組み込みグループ、ログイン済みのトークン、ホストのグループには変更を加えない。
 
 [NetGroupAddUser](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netgroupadduser) と [NetGroupDelUser](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netgroupdeluser) はグローバルグループ用。権限と利用者を検査し、この独立端末では該当グループなしを返す。同名のローカルグループには追加しない。ドメイン参加、グループの入れ子、ログイン時のトークン再構築、永続化と比較機のエラー優先順は未検証。
+
+### SDDL の選択部分と文字数
+
+2026-12-28。Win32 の [文字列変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertsecuritydescriptortostringsecuritydescriptorw)、[SECURITY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-information)、[ACE 文字列](https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-strings) を参照。監査 ACE の指定 8 と必須整合性ラベルの指定 16 を区別し、両方の要求では元の順に出力する。文字列を返す際は必ず NUL を確保し、観測上の報告サイズが大きいときはその分も確保して 0 で埋める。`sdlength` のサンプルでは表示長に出力した ACE ごとに 1 を加えると一致した。すべての権限表現で同じ式が使えるかは `sdlabels` の別試験で追跡する。
+
+[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) で名前と番号が一致することを自作 PE で照合し、SHLWAPI の 176、588、591 を同じ表から双方向に生成した。その他の番号は拒否する。番号は版に依存する可能性がある。
