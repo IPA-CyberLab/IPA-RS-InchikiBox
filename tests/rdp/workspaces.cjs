@@ -1,0 +1,71 @@
+// Reuse the published RGB digests of the broker's direct desktop tests.
+// Every input here travels over RDP. No window handles or seat commands.
+'use strict';
+const {pointer, scan, unicode} = require('./client.cjs');
+
+const profiles = {
+    notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
+    calendar: {suite: 'almanac', first: 'start'},
+    sticky: {suite: 'sticky', owner: 'rdp-sticky', check: 'Sticky', first: 'empty', again: 'restored'},
+    tray: {suite: 'tray', first: 'empty', again: 'restart'}
+};
+const press = (x, y) => pointer(0x9000, x, y);
+const release = (x, y) => pointer(0x1000, x, y);
+const drag = (x, y) => pointer(0x0800, x, y);
+const click = (x, y) => [press(x, y), release(x, y)];
+const stroke = (key, flags = 0) => [scan(key, flags), scan(key, flags | 0x8000)];
+const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
+const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
+const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
+async function exercise(profile, expect, connect, ctrl) {
+    if (profile === 'calendar') {
+        await expect('menu', ...click(41, 38));
+        await expect('maximize', drag(113, 177));
+        await expect('fullscreen', ...click(113, 177));
+        await expect('zoommenu', ...alt(...stroke(57)));
+        await expect('start', ...stroke(19));
+        await expect('context', pointer(0xa000, 173, 37), pointer(0x2000, 173, 37));
+        await connect('start');
+        await expect('december', ...click(198, 137));
+        await expect('january', ...click(883, 137));
+        await expect('overlap', press(656, 38), drag(387, 53), release(387, 53));
+        await expect('shared', ...click(370, 186));
+        await expect('dragging', press(358, 53), drag(140, 1));
+        await connect('shared');
+        await expect('smaller', press(727, 376), drag(512, 228), release(512, 228));
+        await expect('larger', press(544, 52), drag(504, 110), release(504, 110), ...click(515, 52));
+        await expect('smaller', ...click(970, 10));
+        await expect('parked', ...click(479, 52));
+        await expect('smaller', ...alt(...stroke(15)));
+    } else if (profile === 'sticky') {
+        const next = alt(...stroke(15));
+        await expect('first', ...text('便せんと切手'), ...stroke(28), ...text('青い封筒'), ...ctrl(31));
+        await expect('stacked', ...ctrl(49));
+        await expect('hidden', ...next, ...ctrl(32), ...text('明日１０時に電話'));
+        await connect('hidden');
+        await expect('second', ...ctrl(31));
+        await expect('third', ...next, ...text('午後に図書館へ'), ...stroke(28), ...text('予約の本を返す'), ...ctrl(31));
+        await expect('fourth', ...next, ...text('雨の日は早めに'), ...ctrl(31));
+        await expect('stacked', ...next);
+        await expect('spread', ...alt(...shift(...stroke(15))), ...ctrl(49));
+    } else if (profile === 'tray') {
+        await expect('missing', ...click(396, 320));
+        await expect('all', ...click(86, 320));
+        await expect('clear', ...click(156, 320));
+        await expect('first', ...click(100, 129));
+        await expect('end', ...stroke(79, 0x100));
+        await expect('pair', ...shift(...stroke(72, 0x100)));
+        await expect('stored', ...stroke(28));
+        await expect('preview', ...click(655, 129));
+        await connect('preview');
+        await expect('drag', press(123, 128), drag(123, 184));
+        await expect('three', release(123, 184));
+        await expect('batch', ...click(394, 319));
+        await expect('delivery', ...click(655, 156));
+        await expect('returned', ...click(889, 321));
+        await expect('reload', ...click(236, 319));
+        await expect('picked', ...click(118, 185));
+        await expect('reloaded', ...stroke(63));
+    } else throw new Error('unexpected application');
+}
+module.exports = {profiles, exercise};

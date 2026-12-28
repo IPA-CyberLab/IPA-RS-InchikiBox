@@ -132,8 +132,14 @@ static void state_open(const char *path, int create) {
         fail("need a private owned regular state file (0600, one link)", 0);
     if (call(FileLock, fd, 2 | 4, 0))
         fail("state busy or locking unavailable", 0);
-    if (call(StatFd, fd, st, 0) || decode(st + 48, 8) != (create ? 0 : StateBytes))
-        fail("state length", 0);
+    // Read the length under the lock. A failed fstat must not look like
+    // a successful inspection of a zero-byte volume in the diagnostic.
+    long result = call(StatFd, fd, st, 0);
+    if (result)
+        fail("inspect locked state file", -result);
+    u64 length = decode(st + 48, 8);
+    if (length != (create ? 0 : StateBytes))
+        fail(create ? "new state length" : "state length", length);
     state_fd = fd;
     snapshot = reserve(SlotBytes);
 }

@@ -22,7 +22,7 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad)
+suites=(inksetup letterbox inkpad almanac sticky traysetup tray)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
 tmp=$(mktemp -d build/kit.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT
@@ -59,6 +59,12 @@ for arch in x86_64 aarch64; do
     for suite in "${suites[@]}"; do
         mkdir "$dir/tests/$suite"
         install -m600 "tests/$suite"/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/tests/$suite"
+    done
+    # These are the two reviewed, original test DLLs. Each tray PE loads
+    # only its matching ISA. No DLL comes from the operator's installation.
+    for cpu in x86_64 aarch64; do
+        mkdir "$dir/tests/tray/$cpu"
+        install -m600 "tests/tray/$cpu/IBCatalog.dll" "$dir/tests/tray/$cpu"
     done
     for file in inchiki seat; do
         install -m700 "build/$file-$arch" "$dir/build/$file"

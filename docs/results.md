@@ -1582,9 +1582,34 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 [507eea5d、Windows Server 2025 x64 の接続ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678271) では標準の mstsc.exe 10.0.26100.33158 が X.224 で TLS を選択し、TLS 1.3 を確立した。その後、GCC 設定を受ける前に TLS 通信エラーで終了した。[同じコミットの Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678386) は英語版 25H2、26200.10251、mstsc.exe 10.0.26100.8875 で、同じく TLS 1.3 成立後の通信エラーで終わった。原因は未確定。比較先は同じ使い捨て Windows ホストのループバックで、アプリへの接続、証明書警告の操作、日本語版での動作はこの試験の対象外。
 
-[5edd47d8 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52215565949/job/161469251138) でも同じ版の mstsc を使用した。直接指定の 2 回とも TLS 1.3、1.2 は成立し、GCC 設定前に ECONNRESET になった。配布用ファイルの接続ポートだけを置き換えた試験では 15 秒間 TCP 接続がなかった。対話での確認や設定の変更をせず終了し、いずれも画面表示は未検証。
+[5edd47d8 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52215565949/job/161469251138) でも同じ版の mstsc を使用した。直接指定の 2 回とも TLS 1.3、1.2 は成立し、GCC 設定前に ECONNRESET になった。配布用ファイルの接続ポートだけを置き換えた試験では 15 秒間 TCP 接続がなかった。[同じ版の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52215565949/job/161469251193) でも mstsc.exe 10.0.26100.8875 でこの 3 通りの結果が一致した。対話での確認や設定の変更をせず終了し、いずれも画面表示は未検証。
 
 [b2c104d3 の 2 接続試験](../tests/rdp/pair.cjs) は生成した 2 つの Pod 定義の引数を使い、手元の Linux x86-64 コンテナで実施した。両方の接続コードの分離、切断と再認証、2 種類の日本語の保存・再起動、両転送路の削除を確認。Kubernetes の実 Pod、外部 SSH、別 UID の顧客での隔離は未検証。
+
+### 接続経路と入力
+
+[3930ecd9 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640493) では Windows OpenSSH 9.5.6.5 が `-G` でローカルのポートからリモートの Unix ソケットへの指定を受理した。設定ファイルと起動スクリプトの引数検査も通った。SSH 認証と実転送は未検証。mstsc.exe 10.0.26100.33158 は直接指定で TLS 1.3、1.2 とも成立後に ECONNRESET、イベント 226 を確認した。配布ファイルのポートを差し替えた場合は 15 秒以内に TCP 接続がなかった。イベント番号だけでは原因を特定できない。
+
+同じコミットの手元 x86-64 と [Linux ARM64 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640226) で 3 アーカイブの SHA-256 が一致。Linux 両環境でホスト用の配布物を開き、JIS キー列で「にほんご」から「日本語」への変換と確定、保存、再起動、旧コードの拒否を自作 RDP クライアントで検査した。手元の [FreeRDP 3.33.1](rdp-comparison.md) でも文書一覧、開く、下書き、保存の 4 画面が照合用の PPM と全画素一致した。
+
+[Linux x86-64 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640351) の初回は `tests/state-scope` の途中で `state length` により停止し、RDP の工程に到達しなかった。コンソールの 4 セルは各 88 件を別に照合した。手元で同じ版の `tests/state-scope` を 6 回繰り返しても再現しなかった。後続版は検査の失敗と長さの不一致を区別し、ファイルが空のときと 5 バイトのときの拒否を検査する。初回の原因は未特定。
+
+### メモ帳の RDP 実測
+
+2026-12-28、3930ecd9。`tools/rdp-profile` と `tests/rdp-records`。Linux の専用試験クライアントからローカルの Unix ソケットを使用。SSH、実ネットワーク、Windows の描画時間は含まない。手元は gVisor 上で他の検証と同時実行した。ホスト環境、実行時の負荷と計測回数が異なるため CPU 間の性能比較には使えない。
+
+| Linux | 同時数 | 新規起動 ms | 保存 p50 / p95 ms | 再接続 ms | 操作末の RSS 合計 MiB | 500 ms 前後の接続待機 / 切断待機 CPU tick |
+|---|---:|---:|---:|---:|---:|---:|
+| 手元 x86-64 | 1 | 4511 | 113.5 / 202.9 | 614 | 204.5 | 0 / 0 |
+| 手元 x86-64 | 2 | 6071 | 171.1 / 216.3 | 1254 | 409.5 | 0 / 0 |
+| CI ARM64 | 1 | 519 | 11.6 / 13.8 | 91 | 94.6 | 0 / 0 |
+| CI ARM64 | 2 | 637 | 17.0 / 20.8 | 148 | 189.6 | 0 / 0 |
+
+起動からメモ帳の表示まで、再接続は再認証を含む。各セッションで 32 回、日本語の選択置換と保存を送り、期待する表示の全画素を受け取るまでの時間を測定。RSS はセッションごとに 7 プロセスを集計し、共有分を重複して含む。切断中は 6 プロセス。CPU は 100 tick/秒での差分。0 は観測期間中の増分がないことを示す。[手元の生データ](rdp-3930ecd9-local.tsv) と [ARM64 の計測ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640226) を参照。
+
+### 複数のアプリの操作
+
+手元の Linux x86-64 で `tests/rdp-check` の [追加試験](../tests/rdp/workspaces.cjs) が通過。予定表はメニュー、最大化、重なり、移動中に切断して再接続したときの位置復帰、サイズ変更、最小化と窓の切り替え。付箋は 4 プロセスの同時利用、重ねた状態での入力先、未保存時の再接続、保存した 4 ファイルと再起動後の表示。仕分け箱は別 ISA の 2 本の PE それぞれと同じ ISA の自作 DLL、複数選択、仕分け、再接続、移動、再起動を確認。いずれも専用 RDP クライアントから入力し、従来の合成画面の SHA-256 と照合した。別のアプリの保存領域を指定する負の試験では接続コード発行前に拒否した。顧客間の隔離と標準クライアントでの操作は未検証。
 
 ## 関連付けの再照会
 

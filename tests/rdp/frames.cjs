@@ -84,4 +84,13 @@ us.scan(0x8000, 41);
 us.scan(0, 56);
 us.scan(0, 41);
 assert.deepEqual(records, [[0, 25], [0, 25], [192, 0, 96, 0], [0, 25]]);
+records.length = 0;
+us.scan(0, 15);
+us.scan(0, 42);
+us.scan(0, 15);
+us.scan(0x8000, 42);
+for (const code of [73, 81, 82, 83, 57]) us.scan(0x100, code);
+us.scan(0, 29);
+us.scan(0x100, 83); // never reinterpret Ctrl+Alt+Delete as an application shortcut
+assert.deepEqual(records, [1, 2, 1, 2, 1, 6, 6].map(action => [224, action, 0, 0]));
 console.log('RDP raw, repeated, delta, retained, malformed, split updates and IME selectors passed');

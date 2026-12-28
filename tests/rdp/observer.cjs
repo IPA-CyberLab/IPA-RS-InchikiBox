@@ -90,7 +90,15 @@ async function run(self, mode, maxVersion) {
         clearTimeout(timer);
         if (child?.pid && child.exitCode === null && child.signalCode === null) {
             const ended = once(child, 'close');
-            child.kill();
+            // A reset can precede the client's error event. Give the
+            // disposable client a bounded opportunity to finish logging.
+            // No UI is driven and no certificate error is acknowledged.
+            if (!timeLimit && status !== 'spawn-error') {
+                let grace;
+                await Promise.race([ended, new Promise(resolve => { grace = setTimeout(resolve, 2500); })]);
+                clearTimeout(grace);
+            }
+            if (child.exitCode === null && child.signalCode === null) child.kill();
             await ended;
         }
         if (file) fs.unlinkSync(file);

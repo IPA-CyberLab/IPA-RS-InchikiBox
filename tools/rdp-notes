@@ -4,43 +4,39 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 ulimit -c 0
-usage() {
-    echo 'usage: tools/rdp-notes new | tools/rdp-notes resume build/notes.XXXXXXXX' >&2
-    exit 2
-}
-if [[ $# == 1 && $1 == new ]]; then
-    new=1
-elif [[ $# == 2 && $1 == resume && $2 =~ ^build/notes\.[a-zA-Z0-9]{8}$ ]]; then
-    new=0
-    volume=$2
-    [[ -d $volume && ! -L $volume && $(stat -c '%u %a' "$volume") == "$EUID 700" &&
-        -f $volume/session && ! -L $volume/session ]] || usage
-else
-    usage
-fi
 source tools/rdp-host
+inchiki_rdp_choose "$@"
 inchiki_rdp_open
 tools/preflight build/inchiki build/seat
-for suite in inksetup letterbox inkpad; do
-    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+# Keep the existing scope for saved notes. Other applications cannot
+# consume that state even if a directory is renamed to change the profile.
+case "$profile" in
+    notes)    suites=(inksetup letterbox inkpad); owner=rdp ;;
+    calendar) suites=(almanac); owner=rdp-calendar ;;
+    sticky)   suites=(sticky); owner=rdp-sticky ;;
+    tray)     suites=(traysetup tray); owner=rdp-tray ;;
+esac
+for suite in "${suites[@]}"; do
+    (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
 done
-if ((new)); then volume=$(mktemp -d build/notes.XXXXXXXX); fi
-scope="rdp/$(printf '%s' "${volume#build/notes.}" | od -An -v -tx1 | tr -d ' \n')"
+if ((new)); then volume=$(mktemp -d "build/$profile.XXXXXXXX"); fi
+scope="$owner/$(printf '%s' "${volume##*.}" | od -An -v -tx1 | tr -d ' \n')"
 state=(--state-scope "$scope" --state "$volume/session")
-printf 'RESUME tools/rdp-notes resume %s\n' "$volume"
+entry=tools/rdp-notes
+if [[ -f RELEASE.sha256 ]]; then entry=tools/rdp-start; fi
+printf 'RESUME %s resume %s\n' "$entry" "$volume"
 if ((new)); then
     build/inchiki --state-scope "$scope" --create-state "$volume/session" 8<&- </dev/null >/dev/null
-    build/inchiki "${state[@]}" --args --install-x64 tests/inksetup/aarch64.exe 8<&- </dev/null >/dev/null
 fi
-build/inchiki "${state[@]}" --args --check tests/inksetup/x86_64.exe 8<&- </dev/null >/dev/null
 dir=$(mktemp -d build/rdp.XXXXXXXX)
+gateway= relay=
 cleanup() {
     trap - INT TERM HUP
-    if [[ -n ${gateway:-} ]]; then
+    if [[ -n $gateway ]]; then
         kill "$gateway" 2>/dev/null || :
         wait "$gateway" 2>/dev/null || :
     fi
-    if [[ -n ${relay:-} ]]; then
+    if [[ -n $relay ]]; then
         if [[ ! -S $dir/display ]] ||
             ! printf '\0\033' | timeout 8 build/seat --workspace attach "$dir" >/dev/null; then
             kill "$relay" 2>/dev/null || :
@@ -55,11 +51,40 @@ trap 'exit 130' INT TERM HUP
 socket=$(realpath -e "$dir")/rdp
 [[ $socket =~ ^/[a-zA-Z0-9_./-]+$ && ${#socket} -le 107 ]] ||
     { echo 'Use a shorter workspace path with SSH-safe characters' >&2; exit 1; }
-cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
-cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
+options=(--notify --state-scope "$scope" --workspace --interactive)
+run_guest() {
+    build/inchiki "${state[@]}" "$@" 8<&- </dev/null >/dev/null
+}
+case "$profile" in
+    notes)
+        if ((new)); then run_guest --args --install-x64 tests/inksetup/aarch64.exe; fi
+        run_guest --args --check tests/inksetup/x86_64.exe
+        cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
+        cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
+        images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
+        options+=(--defer-child --installed)
+        ;;
+    calendar)
+        images=(tests/almanac/{x86_64,aarch64}.exe)
+        options+=(--process-args 1 1 --process-args 2 2)
+        ;;
+    sticky)
+        images=(tests/sticky/{x86_64,aarch64}.exe)
+        options+=(--extra-window "${images[0]}" --extra-window "${images[1]}"
+            --process-args 1 1 --process-args 2 2 --process-args 3 3 --process-args 4 4)
+        ;;
+    tray)
+        images=(tests/tray/{x86_64,aarch64}.exe)
+        peer=(--peer-image-dir 仕分けARM --peer-dll tests/tray/aarch64/IBCatalog.dll)
+        if ((new)); then
+            run_guest --args --launch-arm64 "${peer[@]}" --volume-child tests/traysetup/x86_64.exe "${images[1]}"
+        fi
+        run_guest --args --verify tests/traysetup/aarch64.exe
+        options+=(--installed --image-dir 仕分け64 --dll tests/tray/x86_64/IBCatalog.dll "${peer[@]}")
+        ;;
+esac
 mkfifo "$dir/ready"
-build/seat --notify --state-scope "$scope" --workspace --interactive --defer-child --installed \
-    serve "$dir" build/inchiki "$dir/Inbox.exe" "$dir/Note Pad.exe" fonts/IB16.ibf \
+build/seat "${options[@]}" serve "$dir" build/inchiki "${images[@]}" fonts/IB16.ibf \
     --state "$volume/session" 8<&- >"$dir/ready" &
 relay=$!
 read -r -t 12 ready <"$dir/ready"

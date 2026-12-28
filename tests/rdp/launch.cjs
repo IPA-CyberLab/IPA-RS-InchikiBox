@@ -9,10 +9,17 @@ const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
 
 const root = require('node:path').resolve(__dirname, '../..');
-const launcher = process.argv[2] === '--kit' ? 'tools/rdp-start' : 'tools/rdp-notes';
+const kit = process.argv[2] === '--kit';
+const launcher = kit ? 'tools/rdp-start' : 'tools/rdp-notes';
+const {profiles, exercise} = require('./workspaces.cjs');
+const profile = process.argv[3] || 'notes';
+assert.ok(Object.hasOwn(profiles, profile));
+const {suite, owner, check, first, again} = profiles[profile];
 const frames = {};
-for (const line of fs.readFileSync(root + '/tests/inkpad/frames.sha256', 'ascii').trim().split('\n')) {
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  inkpad-(\w+)\.ppm$/);
+const path = root + '/tests/' + suite + '/frames.sha256';
+for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
+    const [, hash, app, name] = line.match(/^([a-f0-9]{64})  (\w+)-(\w+)\.ppm$/);
+    assert.equal(app, suite);
     frames[name] = hash;
 }
 let volume, previous, fingerprint;
@@ -36,62 +43,83 @@ async function japanese(screen) {
 }
 
 async function station(start) {
-    const server = spawn(launcher, start ? ['new'] : ['resume', volume],
-        {stdio: ['pipe', 'pipe', 'inherit']});
+    const args = start ? (profile === 'notes' ? ['new'] : ['new', profile]) : ['resume', volume];
+    const server = spawn(launcher, args, {stdio: ['pipe', 'pipe', 'inherit']});
     const done = once(server, 'exit');
-    let session, secret, socket, pin, stream;
-    try {
-        const lines = createInterface({input: server.stdout});
-        for await (const line of lines) {
-            if (line.startsWith('RESUME tools/rdp-notes resume ')) session = line.split(' ')[3];
-            if (line.startsWith('RDP /')) socket = line.slice(4);
-            if (line.startsWith('TLS SHA-256 ')) pin = line.slice(12);
-            if (line.startsWith('CODE ')) { secret = line.slice(5); break; }
-        }
-        assert.ok(/^build\/notes\.[a-zA-Z0-9]{8}$/.test(session));
-        if (start) volume = session;
-        assert.equal(volume, session);
-        assert.ok(/^[a-f0-9]{32}$/.test(secret) && secret !== previous);
-        assert.ok(socket?.startsWith(process.cwd() + '/build/rdp.'));
-        assert.ok(!fs.existsSync(socket.slice(0, -3) + 'transport'));
+    let session, secret, socket, pin, stream, screen;
+    async function disconnect() {
+        const closing = once(stream, 'close');
+        stream.end();
+        stream.resume();
+        await closing;
+    }
+    async function connect(name) {
+        if (stream) await disconnect();
         const cert = fs.readFileSync(socket + '.crt');
         const leaf = new X509Certificate(cert);
         assert.equal(leaf.fingerprint256, pin);
         assert.notEqual(fingerprint, pin);
         assert.ok(!leaf.ca && leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost'));
         stream = await open(socket, cert);
+        stream.setTimeout(12000, () => stream.destroy());
         await handshake(stream, 24);
-        const screen = new Display(stream, 24);
+        screen = new Display(stream, 24);
         await screen.full();
         if (previous) {
             screen.input(...keyboard(previous), scan(28));
             await screen.update();
         }
         screen.input(...keyboard(secret), scan(28));
-        await screen.expect(start ? frames.initial : frames.restart);
-        screen.input(...ctrl(24)); // Ctrl+O
-        await screen.expect(start ? frames.open : frames.again);
-        if (start) {
-            await japanese(screen);
-            screen.input(...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
-            await screen.expect(frames.draft);
-            screen.input(...ctrl(31));
-            await screen.expect(frames.saved);
+        await expect(name);
+    }
+    async function expect(name, ...input) {
+        assert.ok(frames[name], 'missing frame ' + name);
+        if (input.length) screen.input(...input);
+        try { await screen.expect(frames[name]); }
+        catch (error) {
+            console.error('Waiting for ' + suite + ' frame ' + name);
+            throw error;
+        }
+    }
+    try {
+        const lines = createInterface({input: server.stdout});
+        for await (const line of lines) {
+            if (line.startsWith('RESUME ' + launcher + ' resume ')) session = line.split(' ')[3];
+            if (line.startsWith('RDP /')) socket = line.slice(4);
+            if (line.startsWith('TLS SHA-256 ')) pin = line.slice(12);
+            if (line.startsWith('CODE ')) { secret = line.slice(5); break; }
+        }
+        assert.ok(session?.startsWith('build/' + profile + '.'));
+        assert.match(session, /^build\/[a-z]+\.[a-zA-Z0-9]{8}$/);
+        if (start) volume = session;
+        assert.equal(volume, session);
+        assert.ok(/^[a-f0-9]{32}$/.test(secret) && secret !== previous);
+        assert.ok(socket?.startsWith(process.cwd() + '/build/rdp.'));
+        assert.ok(!fs.existsSync(socket.slice(0, -3) + 'transport'));
+        await connect(start ? first : again);
+        if (profile === 'notes') {
+            await expect(start ? 'open' : 'again', ...ctrl(24));
+            if (start) {
+                await japanese(screen);
+                await expect('draft', ...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
+                await expect('saved', ...ctrl(31));
+            }
+        } else if (start) {
+            await exercise(profile, expect, connect, ctrl);
         }
         previous = secret;
         fingerprint = pin;
-        const closing = once(stream, 'close');
-        stream.end();
-        stream.resume();
-        await closing;
+        await disconnect();
         server.stdin.end('\n');
         const [status] = await done;
         assert.equal(status, 0);
         assert.ok(!fs.existsSync(socket.slice(0, -4)));
-        const scope = 'rdp/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
-        execFileSync(root + '/build/dirunit', ['--state-scope', scope, 'InkInstalledEast', volume + '/session']);
-        console.log('CLI ' + (start ? 'installed, opened, edited, saved' :
-            'restarted, rotated certificate and code, refused old code, reopened saved text'));
+        if (check) {
+            const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
+            execFileSync(root + '/build/dirunit', ['--state-scope', scope, check, volume + '/session']);
+        }
+        console.log('RDP ' + profile + (start ? ' operation passed' :
+            ' restart passed, rotated certificate and code, rejected previous code'));
     } finally {
         stream?.destroy();
         if (server.exitCode === null) server.kill();
@@ -102,7 +130,7 @@ process.exitCode = 1;
 (async () => {
     try {
         await station(true);
-        await station(false);
+        if (again) await station(false);
     } finally {
         if (volume) fs.rmSync(volume, {recursive: true});
     }

@@ -81,7 +81,15 @@ class Input {
             return;
         }
         if (alt) {
-            const action = vk === 34 ? 1 : vk === 33 ? 2 : vk === 32 ? 6 : 0;
+            // Remote Desktop can translate its Page Up / Down shortcuts
+            // to Alt+Tab / Alt+Shift+Tab before the scan codes arrive.
+            // Accept either form, but never map Ctrl+Alt+Del to a menu.
+            if (control) return;
+            let action = 0;
+            if (vk === 9) action = shift ? 2 : 1;
+            else if (vk === 33 || (extended && scan === 82)) action = 1;
+            else if (vk === 34) action = 2;
+            else if (vk === 32 || (extended && vk === 46)) action = 6;
             if (action) this.sink.write(bytes(0xe0, action, 0, 0));
             return;
         }

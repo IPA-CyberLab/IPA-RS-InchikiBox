@@ -1,12 +1,25 @@
 # Windows 標準の「リモート デスクトップ接続」で試す
 
-自作の文書一覧とメモ帳を 1024 × 384 の 1 画面で操作する実験です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
+メモ帳、予定表、付箋、仕分け箱を 1024 × 384 の 1 画面で操作する実験です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
 
 ## 配布物から開始
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、両方のアーカイブを展開し、PE とホストの CPU を検査して、手元用の配布物で起動・編集・再読込を確認します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 4 種類の画面を操作します。
+
+## 起動するアプリを選ぶ
+
+Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start` を `tools/rdp-notes` に置き換えます。Windows 用の接続ファイルは共通です。
+
+| Linux で実行するコマンド | 画面 | 操作例 |
+|---|---|---|
+| `tools/rdp-start new` | 文書一覧とメモ帳 | Ctrl+O で開く、Ctrl+S で保存 |
+| `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
+| `tools/rdp-start new sticky` | [4 枚の付箋](remote.md#机の付箋) | 文字を入力、Enter で次の欄、Ctrl+S で保存、Ctrl+N で重ねる |
+| `tools/rdp-start new tray` | [仕分け箱](remote.md) | 左で文書を複数選び「保管する」、右で選び「受信に戻す」 |
+
+起動ごとに保存先を分けます。メモ帳、付箋、仕分け箱は次回も起動時に表示された `RESUME` の後ろを実行して再開できます。予定表は接続を切っても Linux のプロセスが動いている間だけ選択状態を維持します。アプリの選択は Linux 側に限定し、RDP から実行ファイルの指定はできません。
 
 ## Linux 側でソースから開始
 
@@ -68,6 +81,10 @@ mstsc.exe .\InchikiBox.rdp
 - 終了するときは保存してから切断し、Linux の端末で Enter を押します。転送用の SSH も Ctrl+C で閉じます。実験用デスクトップには起動から 900 秒、プロセスごとに CPU 30 秒などの制限があります。秘密鍵はメモリ内で生成し、公開証明書とソケットは終了時に片付け、文書は `build/notes.XXXXXXXX/session` に残します。
 - 保存した領域から起動するには、先ほどの `RESUME` の後ろを実行します。例は `tools/rdp-notes resume build/notes.XXXXXXXX` です。次回のパス、指紋、コードはすべて新しいものを使います。保存前の編集内容はプロセスの終了をまたいで残りません。
 
+### 窓が隠れたとき
+
+リモートの画面にフォーカスを置き、Alt＋PageUp、Alt＋PageDown で順方向、逆方向に選択します。サーバーでは起動順をたどります。予定表の最小化した窓も切り替えると復帰します。標準クライアントが Alt＋Tab、Alt＋Shift＋Tab に変換して渡す場合と、直接ページキーが届く場合を扱います。キーの取り扱いはクライアントと表示モードにも依存します。
+
 ## 実装と試験
 
 ```bash
@@ -84,6 +101,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 
 ## 一次資料
 
+2026-12-28 確認。Windows の [リモート デスクトップのショートカット](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-shortcut-keys) と [MS-RDPBCGR の TS_KEYBOARD_EVENT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/7acaec9f-c8a6-4ee9-87d6-d9b89cf56489) を基に、Alt の組み合わせを内部の切替・メニューイベントへ変換する。入力経路が異なる複数のキーを受理するためで、Windows のタスク切替画面自体との一致は未確認。
+
 2026-12-28 確認。[mstsc の起動引数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc)、[RDP ファイルの設定](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties)、[Windows の警告と発行元](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings)、[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview)、[ssh のローカルポートからリモートソケットへの転送](https://man.openbsd.org/ssh.1)。Windows 11 の更新や管理ポリシーによる表示差を含め、確認した組み合わせだけを [結果](results.md#rdp) に記録します。
 
 2026-12-28 確認。Windows 11 のクライアント用に [Windows PowerShell 5.1 のプロセス起動](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process?view=powershell-5.1)、[ファイルの照合](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1)、[実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) と [NetTCPIP](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection?view=windowsserver2025-ps) を参照。比較用に [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-7.5) を使用。
@@ -92,7 +111,7 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 
 [専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` で 3 回、接続ごとに別の証明書とポートを使います。直接指定の試験は TLS 上限 1.3 と 1.2 で各 1 回、ファイルの試験は配布用の CRLF ファイルと SHA-256 が一致することを確認してループバックのポートだけを置き換えます。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルの警告で停止した場合も、その警告を許可せず終了します。
 
-接続前に同梱スクリプトの引数と設定の検査を通信なしで試します。[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview) がある場合は [ssh -G の仕様](https://man.openbsd.org/OpenBSD-7.5/ssh.1) を基に、架空のローカル転送設定を読み取れるかを確認します。実際の転送の認可や通信は試しません。接続後は起動した mstsc のプロセス ID と開始時刻で絞り込み、参照可能ならクライアントのイベント番号とイベント 1026 の数値の切断理由だけを追加で記録します。証明書の内容、利用者名やイベント本文は収集しません。
+接続前に同梱スクリプトの引数と設定の検査を通信なしで試します。[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview) がある場合は [ssh -G の仕様](https://man.openbsd.org/OpenBSD-7.5/ssh.1) を基に、架空のローカル転送設定を読み取れるかを確認します。実際の転送の認可や通信は試しません。接続後は起動した mstsc のプロセス ID と開始時刻で絞り込み、参照可能ならクライアントのイベント番号、226 の前後の状態・事象・エラー番号と 1026 の数値の切断理由だけを追加で記録します。クライアント側が切断した後、イベントの記録のために最大 2.5 秒だけ待ってから比較用プロセスを終了します。証明書の内容、利用者名やイベント本文は収集しません。
 
 ログの `transport` には、未接続の `none`、TCP のみの `tcp`、X.224 選択の `x224`、TLS 確立の `tls`、クライアント設定の取得まで進んだ `gcc` のいずれかが出ます。証明書の確認待ちなどで止まる可能性があります。いずれも画面表示やキー入力の合格には数えません。
 

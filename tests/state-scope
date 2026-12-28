@@ -27,10 +27,14 @@ denied() {
     fi
 }
 run_sum() {
-    local guest=$1 rc=0
-    shift
+    local guest=$1 rc=0 variant=$2
+    shift 2
     printf ABC | timeout 6 build/inchiki "$@" "tests/pe/$guest-Oz.exe" >"$dir/output" || rc=$?
-    [[ $rc == 198 ]]
+    if [[ $rc != 198 ]]; then
+        printf 'Scoped volume read failed for %s (%s), exit %s\n' "$guest" "$variant" "$rc" >&2
+        stat -c 'Volume length=%s mode=%a links=%h' -- "${!#}" >&2
+        exit 1
+    fi
     printf 198 | cmp - "$dir/output"
 }
 for bad in '' a a/ /a a//b 'a/.' 'a/../b' a/-b -a/b a-/b a/b- 'a/b c' A/b a/B \
@@ -76,13 +80,13 @@ denied 'cannot create new state' --state-scope "$scope" --create-state "$dir/red
 unlink "$dir/redirected"
 base=${dir##*/}
 denied 'open state' --state-scope "$scope" --state "$dir/../$base/tea" tests/pe/x86_64-Oz.exe
-run_sum x86_64 --state-scope "$scope" --state "$dir//./tea"
-run_sum aarch64 --state-scope "$scope" --state "./${dir#"$PWD"/}/tea"
+run_sum x86_64 absolute --state-scope "$scope" --state "$dir//./tea"
+run_sum aarch64 relative --state-scope "$scope" --state "./${dir#"$PWD"/}/tea"
 echo 'state aliases, redirected parents, relative and absolute paths checked'
 for guest in x86_64 aarch64; do
     pe=tests/pe/$guest-Oz.exe
-    run_sum "$guest" --state "$dir/legacy"
-    run_sum "$guest" --state-scope "$scope" --state "$dir/tea"
+    run_sum "$guest" legacy --state "$dir/legacy"
+    run_sum "$guest" scoped --state-scope "$scope" --state "$dir/tea"
     denied 'state signature' --state "$dir/tea" "$pe"
     denied 'state signature' --state-scope "$scope" --state "$dir/legacy" "$pe"
     denied 'state scope mismatch' --state-scope bakery/desk --state "$dir/tea" "$pe"
@@ -109,7 +113,7 @@ denied 'damaged state' --state-scope beashop/desk --state "$dir/mixed" tests/pe/
 max=0123456789012345678901234567890
 for size in 64 128 256 512 1024; do
     build/inchiki --state-scope "$max/$max" --volume-kib "$size" --create-state "$dir/$size"
-    run_sum aarch64 --volume-kib "$size" --state-scope "$max/$max" --state "$dir/$size"
+    run_sum aarch64 capacity-"$size" --volume-kib "$size" --state-scope "$max/$max" --state "$dir/$size"
     denied 'state scope mismatch' --volume-kib "$size" --state-scope "$max/${max%0}1" --state "$dir/$size" tests/pe/x86_64-Oz.exe
 done
 echo 'State binding checked both generations, both PEs, legacy separation, corrupt tags and five capacities'

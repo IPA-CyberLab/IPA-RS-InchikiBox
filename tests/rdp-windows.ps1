@@ -105,7 +105,7 @@ try {
     $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client)
     foreach ($line in $lines) { Write-Host $line }
     if ($LASTEXITCODE) { throw 'Local RDP observer failed' }
-    # Only event IDs and numeric disconnect reasons from our mstsc PIDs.
+    # Only event IDs and allowlisted numeric state changes or reasons from our mstsc PIDs.
     # Never print an event message, client name, user identity or server address.
     foreach ($line in $lines) {
         if ($line -notmatch '^mstsc comparison mode=(\w+) max=([\w.]+) process=(\d+)$') { continue }
@@ -120,11 +120,15 @@ try {
                 if ($event.TimeCreated -lt $start -or $event.ProcessId -ne $clientPid) { continue }
                 $id = [int]$event.Id
                 $ids += $id
-                if ($id -ne 1026) { continue }
+                if ($id -eq 1026) { $names = @('Reason') }
+                elseif ($id -eq 226) { $names = @('PreviousState','NewState','Event','Error Code') }
+                else { continue }
                 $xml = [xml]$event.ToXml()
-                foreach ($item in $xml.SelectNodes("//*[local-name()='Data' and @Name='Reason']")) {
-                    if ($item.InnerText -match '^\d{1,10}$') {
-                        Write-Host "mstsc $label event=1026 reason=$($item.InnerText)"
+                foreach ($item in $xml.SelectNodes("//*[local-name()='Data']")) {
+                    $field = $item.GetAttribute('Name')
+                    if ($field -cin $names -and $item.InnerText -cmatch '\A(?:-?[0-9]{1,10}|0[xX][0-9a-fA-F]{1,8})\z') {
+                        $key = $field.Replace(' ','')
+                        Write-Host "mstsc $label event=$id $key=$($item.InnerText)"
                     }
                 }
             }

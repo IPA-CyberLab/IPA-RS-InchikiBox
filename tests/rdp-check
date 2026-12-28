@@ -13,13 +13,26 @@ for suite in inksetup inkpad letterbox; do
     (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
 done
 dir=$(mktemp -d build/tmp/rdp.XXXXXXXX)
+other=
 finish() {
     local child
     for child in $(jobs -pr); do kill "$child" 2>/dev/null || :; done
     wait || :
+    if [[ -n ${other:-} ]]; then find "$other" -depth -delete; fi
     find "$dir" -depth -delete
 }
 trap finish EXIT
+# A private directory's random suffix is only part of the state scope.
+# Even the same suffix and uid cannot retarget a different application.
+other=$(mktemp -d build/notes.XXXXXXXX)
+id=$(printf '%s' "${other##*.}" | od -An -v -tx1 | tr -d ' \n')
+build/inchiki --state-scope "rdp-tray/$id" --create-state "$other/session"
+cp "$other/session" "$dir/before"
+if timeout 20 tools/rdp-notes resume "$other" </dev/null >"$dir/denied" 2>&1; then exit 1; fi
+grep -Fq 'state scope mismatch' "$dir/denied"
+! grep -q '^CODE ' "$dir/denied" || exit 1
+cmp "$dir/before" "$other/session"
+echo 'RDP rejected a different application scope before publishing a code'
 tools/rdp cert "$dir"
 if tools/rdp cert "$dir" >/dev/null 2>&1; then exit 1; fi
 cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
@@ -41,3 +54,7 @@ build/dirunit --state-scope "$scope" InkInstalledEast "$dir/session"
 echo 'RDP saved UTF-16 document, file association and installed programs verified after exit'
 timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs
+for profile in calendar sticky tray; do
+    timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+        build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs --src "$profile"
+done
