@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msilink
+for arch in x86_64 aarch64; do
+    out=build/msilink/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi ibservice; do
+        source=tests/msilink
+        if [[ $lib == kernel32 ]]; then source=tests/msisetup; fi
+        llvm-dlltool -m "$m" -d "$source/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/msilink/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ibservice.lib"
+done
+(cd build/msilink && sha256sum *.exe >SHA256SUMS)
+cmp tests/msilink/SHA256SUMS build/msilink/SHA256SUMS

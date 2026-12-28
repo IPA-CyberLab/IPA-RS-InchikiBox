@@ -2159,3 +2159,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52324539684/job/161827515782) は `msiui` で 2 回の通知、順序 67、戻り値 1 と 7 が一致。modes は 8200、matched は 0 で、独自実装の 8 と 3 に差がある。追加のビットは [MSIRUNMODE_ZAWENABLED](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetmode)。[オンデマンド導入](https://learn.microsoft.com/en-us/windows/win32/msi/installation-on-demand) はまだ実装していないので対応済みと返さない。
 
 `tests/msitext` は [MsiFormatRecordW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiformatrecordw) の結果と [外部 UI](https://learn.microsoft.com/en-us/windows/win32/api/msi/nc-msi-installui_handlerw) の文字列を同一レコードで比較する。出力は処理結果、呼出回数、整形結果、通知内容の順。自作の短い文面に含まれない文字は伏せ、空白を _、復帰を R、改行を N、タブを T とする。`tests/installer-messages` で手元の両 ISA の 4 件ずつを確認した。
+
+### MSI に含まれる PE の公開ヘッダーの検査
+
+2026-12-28。Linux x86-64 で `tools/host && tests/installer-linkage`。自作 MSI 2 版を両 ISA の検査 PE から読み、2,560 バイトの DLL の通常インポート 6 件と約 3.3 MB の DLL の 2 件を取得。名前を 1 文字変えると未対応 1 件。名前への改行混入、指定のない媒体検査、存在しない Binary キーを拒否した。`tests/peinventory.c` は短縮した各長さ、範囲外と重複セクション、PE32 と PE32+ の取り違え、混在形式、CLR、名前と番号の不正値を検査する。32 ビット命令実行の試験には数えない。
+
+[d5858ef2 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52326515520) は Linux x86-64 と AArch64 の両ランナーで `tests/install-start` の 4 組ずつが成功。どちらも自作サービスだけを起動した。ベアメタル確認、第三者プログラムの起動、商用の顧客隔離は未検証。

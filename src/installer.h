@@ -4,8 +4,11 @@
 #include "msipackage.h"
 #include "msiaction.h"
 #include "msiui.h"
+#include "msilink.h"
 static u64 installer_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiIbInspectMsiBinaryW:
+        return msi_link_inventory(a[0], a[1], a[2], a[3]);
     case ApiMsiSetInternalUI:
         return msi_set_internal(a[0], a[1]);
     case ApiMsiSetExternalUIW:

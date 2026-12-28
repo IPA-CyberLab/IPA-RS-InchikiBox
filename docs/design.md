@@ -1871,3 +1871,12 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 - 仲介側は登録先と実行ファイル名を照合する。圧縮解除後の PE を未公開の保存ページから読み、全バイトの一致とページの整合性を検査した後に、第 3 のプロセスの起動待ちを解除する。配信時にも再検証する。承認用のローカルファイルを代わりに起動する経路は設けない。
 - 専用サービスは SCM 通信、同期、時刻、診断と出力に制限する。MSI、ファイル、レジストリ、通信ポートの直接操作は許さない。サービスがハンドラーを登録して停止を受け付ける稼働状態を通知するまで最大 30 秒待つ。起動前にファイル名やサービス名を公開しない。稼働後に再検査して保存を確定し、要求元に結果を返す。クライアント終了時は依存先のシステムサービスより先に停止する。時間切れや不正な通信はセッションを失敗させる。
 - 起動中にサービスが終了した場合は導入を取り消す。書き込み済みの未公開ページが残る場合がある。同じ専用ボリュームで再試行できるが、顧客の変更時に保存領域を使い回せる根拠にはならない。
+
+### MSI の依存先を実行前に調べる
+
+2026-12-28。[PE 形式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、Windows Installer 5.0 の [Binary 表](https://learn.microsoft.com/en-us/windows/win32/msi/binary-table) と [DLL アクション](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1) を参照。独自の `IBSERVICE.dll!IbInspectMsiBinaryW` は `--check-msi-media` の単独検査でだけ使える。外部データベースのハンドルとキーを指定し、32 KiB のバッファに 12 個の 32 ビット値と未解決の宣言を返す。標準の MSI API には含めない。
+
+1. 1 回の検査で 1 ストリームを選択する。上限は 8 MiB。既存の媒体読み取り枠と 64 KiB の作業域を使い、ディレクトリ、FAT、対象のセクター鎖を検査する。外部のパスへ出力せず、宣言を読むために必要なセクターだけを取得する。DLL ローダーにもプロセス起動にも接続しない。
+2. PE32 の I386 と PE32+ の AMD64、ARM64 でディレクトリの位置とインポート参照幅を区別する。CLR 付きの PE、ARM64EC、ARM64X の専用 Machine、重複セクション、実行セクションを指す宣言、範囲外の参照はこの検査の対象外。I386 をロードする機能はない。形式の検出は Windows のローダーが受理するという判定を兼ねない。
+3. 通常インポートを 128 モジュール、2,048 シンボルまで調べる。システムモジュール名、API セット、名前付きエクスポートの宣言を照合する。番号は名前が解決できるまで未対応に数える。遅延ロードと証明書はディレクトリの長さだけを記録し、署名の検証や動作の保証には使わない。I386 の差分は 64 ビット用に用意した機能名との比較に限る。
+4. `tests/msiord` は [GetModuleHandleW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandlew) と [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) を使う自己完結した試験。参照環境にある MSI の [公開関数](https://learn.microsoft.com/en-us/windows/win32/msi/installer-function-reference) に対し、選んだ番号と名前で取得したアドレスが同一かを判定する。名称が見つからなければ none とする。アドレスを記録せず、番号から得た関数を呼ばない。現在の独自モジュールの宣言順を Windows の番号とは仮定しない。

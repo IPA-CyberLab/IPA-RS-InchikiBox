@@ -1,0 +1,178 @@
+// Read PE32 and PE32+ linkage declarations without mapping an image or changing
+// any loader state. No imports are called. An entry in our export table
+// does not imply full support for all uses of that API.
+enum { LinkSections = 96, LinkWords = 12, LinkBytes = 32768 };
+typedef struct {
+    unsigned machine, length, image, sections, descriptors, symbols, missing, ordinal;
+    unsigned delay, certificate, omitted, used;
+    char names[LinkBytes - LinkWords * 4];
+} LinkInventory;
+typedef struct {
+    unsigned va, extent, offset, size, flags;
+} LinkSection;
+typedef struct {
+    void *source;
+    int (*read)(void *, unsigned, void *, unsigned);
+    int (*known)(const char *, const char *);
+    unsigned count;
+    LinkSection section[LinkSections];
+} LinkInput;
+static int link_fetch(LinkInput *in, u64 rva, void *dest, unsigned size) {
+    for (unsigned i = 0; i < in->count; i++) {
+        const LinkSection *s = in->section + i;
+        if (rva < s->va || rva - s->va >= s->extent)
+            continue;
+        unsigned at = rva - s->va;
+        // This diagnostic accepts import declarations in data sections only.
+        if ((s->flags & 0x20000000u) || at >= s->size || size > s->size - at)
+            return 0;
+        return in->read(in->source, s->offset + at, dest, size);
+    }
+    return 0;
+}
+static int link_word(LinkInput *in, u64 address, char *out, int module) {
+    for (unsigned i = 0; i < 128; i++) {
+        u8 c;
+        if (!link_fetch(in, address + i, &c, 1))
+            return 0;
+        if (!c) {
+            out[i] = 0;
+            return i > 0;
+        }
+        if (module && c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+        if ((c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' &&
+            c != '.' && c != '-' && (module || (c != '?' && c != '@' && c != '$')))
+            return 0;
+        out[i] = c;
+    }
+    return 0;
+}
+static void link_gap(LinkInventory *r, const char *module, const char *symbol) {
+    r->missing++;
+    if (sizeof r->names - r->used < 256) {
+        r->omitted++;
+        return;
+    }
+    while (*module)
+        r->names[r->used++] = *module++;
+    r->names[r->used++] = ' ';
+    while (*symbol)
+        r->names[r->used++] = *symbol++;
+    r->names[r->used++] = '\n';
+}
+static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, unsigned size) {
+    if (!start || !size)
+        return !start && !size;
+    if (start >= r->image || size > r->image - start)
+        return 0;
+    for (unsigned j = 0; j <= 128 && (j + 1) * 20 <= size; j++) {
+        u8 entry[20];
+        if (!link_fetch(in, start + j * 20, entry, 20))
+            return 0;
+        u32 table = decode(entry, 4), name = decode(entry + 12, 4), iat = decode(entry + 16, 4);
+        if (!table && !name && !iat)
+            return !decode(entry + 4, 8) && j;
+        char module[128];
+        if (j == 128 || !name || !iat || !link_word(in, name, module, 1))
+            return 0;
+        if (!table)
+            table = iat;
+        r->descriptors++;
+        unsigned width = r->machine == 0x14c ? 4 : 8;
+        u64 by_number = 1ull << (8 * width - 1);
+        for (unsigned k = 0;; k++) {
+            u8 raw[8];
+            u64 delta = k * width;
+            if (!link_fetch(in, (u64)table + delta, raw, width) ||
+                (u64)iat + delta + width > r->image)
+                return 0;
+            u64 thunk = decode(raw, width);
+            if (!thunk) {
+                if (!k)
+                    return 0;
+                break;
+            }
+            if (++r->symbols > 2048)
+                return 0;
+            if (thunk & by_number) {
+                if (thunk & ~(by_number | 0xffffull))
+                    return 0;
+                r->ordinal++;
+                char text[7] = {0}; // # plus the unsigned 16-bit ordinal
+                unsigned at = sizeof text - 1, number = thunk & 0xffff;
+                do {
+                    text[--at] = '0' + number % 10;
+                    number /= 10;
+                } while (number);
+                text[--at] = '#';
+                link_gap(r, module, text + at);
+            } else {
+                char symbol[128];
+                if (thunk > 0x7fffffffu || !link_fetch(in, thunk, raw, 2) ||
+                    !link_word(in, thunk + 2, symbol, 0))
+                    return 0;
+                if (!in->known(module, symbol))
+                    link_gap(r, module, symbol);
+            }
+        }
+    }
+    return 0;
+}
+static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
+    u8 h[264];
+    if (length < sizeof h || !in->read(in->source, 0, h, 64) || decode(h, 2) != 0x5a4d)
+        return 0;
+    u32 pe = decode(h + 60, 4);
+    if (pe < 64 || pe > length - sizeof h || !in->read(in->source, pe, h, sizeof h) ||
+        decode(h, 4) != 0x4550)
+        return 0;
+    memset(r, 0, sizeof *r);
+    r->machine = decode(h + 4, 2);
+    // An x86 DLL in a 64-bit package still uses the PE32 directory
+    // offsets and four-byte lookup entries. This grants no execution.
+    int x86 = r->machine == 0x14c;
+    unsigned nt = x86 ? 248 : 264;
+    unsigned directories = nt - 16 * 8;
+    if ((!x86 && r->machine != 0x8664 && r->machine != 0xaa64) || decode(h + 20, 2) != nt - 24 ||
+        decode(h + 24, 2) != (x86 ? 0x10bu : 0x20bu) || decode(h + directories - 4, 4) != 16)
+        return 0;
+    // A managed AnyCPU assembly can declare I386 without requiring an
+    // x86 execution engine. Keep CLR images outside this native report.
+    if (decode(h + directories + 14 * 8, 8))
+        return 0;
+    r->length = length;
+    r->sections = in->count = decode(h + 6, 2);
+    r->image = decode(h + 80, 4);
+    r->delay = decode(h + directories + 13 * 8 + 4, 4);
+    r->certificate = decode(h + directories + 4 * 8 + 4, 4);
+    unsigned headers = decode(h + 84, 4);
+    unsigned import_rva = decode(h + directories + 8, 4), bytes = decode(h + directories + 12, 4);
+    if (!in->count || in->count > LinkSections || headers > length || headers > r->image ||
+        (u64)pe + nt + 40 * in->count > headers)
+        return 0;
+    for (unsigned i = 0; i < in->count; i++) {
+        if (!in->read(in->source, pe + nt + i * 40, h, 40))
+            return 0;
+        LinkSection *s = in->section + i;
+        s->va = decode(h + 12, 4);
+        s->size = decode(h + 16, 4);
+        s->offset = decode(h + 20, 4);
+        s->extent = decode(h + 8, 4);
+        if (s->size > s->extent)
+            s->extent = s->size;
+        s->flags = decode(h + 36, 4);
+        if (s->va < headers || s->va > r->image || s->extent > r->image - s->va ||
+            (s->size &&
+             (s->offset < headers || s->offset > length || s->size > length - s->offset)))
+            return 0;
+        for (unsigned j = 0; j < i; j++) {
+            const LinkSection *p = in->section + j;
+            if ((s->va < p->va + p->extent && p->va < s->va + s->extent) ||
+                (s->size && p->size && s->offset < p->offset + p->size &&
+                 p->offset < s->offset + s->size))
+                return 0;
+        }
+    }
+    return link_descriptors(in, r, import_rva, bytes);
+}

@@ -1,0 +1,129 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/encoding.h"
+#include "../src/peinventory.h"
+static _Noreturn void fail(const char *s, u64 value) {
+    (void)s;
+    quit(value);
+}
+#define CHECK(cond)                                                                                \
+    do {                                                                                           \
+        if (!(cond))                                                                               \
+            fail("PE declarations line ", __LINE__);                                               \
+    } while (0)
+static u8 data[1024];
+static unsigned queries;
+static int known(const char *module, const char *name) {
+    CHECK(module[0] == 'a' && module[1] == '.' && name[0] == 'X' && !name[1]);
+    queries++;
+    return 1;
+}
+static int read_at(void *p, unsigned pos, void *dest, unsigned n) {
+    CHECK(p == data && pos <= sizeof data && n <= sizeof data - pos);
+    memcpy(dest, data + pos, n);
+    return 1;
+}
+static void reset(void) {
+    memset(data, 0, sizeof data);
+    encode(data, 2, 0x5a4d);
+    encode(data + 60, 4, 64);
+    u8 *h = data + 64;
+    encode(h, 4, 0x4550);
+    encode(h + 4, 2, 0xaa64);
+    encode(h + 6, 2, 1);
+    encode(h + 20, 2, 240);
+    encode(h + 24, 2, 0x20b);
+    encode(h + 80, 4, 0x2000);
+    encode(h + 84, 4, 512);
+    encode(h + 132, 4, 16);
+    encode(h + 144, 4, 4096);
+    encode(h + 148, 4, 40);
+    h += 264;
+    encode(h + 8, 4, 512);
+    encode(h + 12, 4, 4096);
+    encode(h + 16, 4, 512);
+    encode(h + 20, 4, 512);
+    h = data + 512;
+    encode(h, 4, 4160);
+    encode(h + 12, 4, 4200);
+    encode(h + 16, 4, 4224);
+    encode(h + 64, 8, 4256);
+    encode(h + 72, 8, 0x8000000000000001ull);
+    memcpy(h + 104, "A.dll", 6);
+    memcpy(h + 162, "X", 2);
+}
+static LinkInventory report;
+static int inspect(unsigned n) {
+    LinkInput in = {.source = data, .read = read_at, .known = known};
+    queries = 0;
+    return link_inventory(&in, n, &report);
+}
+void boot(void) {
+    reset();
+    CHECK(inspect(sizeof data) && report.descriptors == 1 && report.sections == 1 &&
+          report.symbols == 2 && report.missing == 1 && report.ordinal == 1 && queries == 1 &&
+          report.used == 9 && report.names[6] == '#' && report.names[7] == '1' &&
+          report.names[8] == '\n');
+    for (unsigned i = 0; i < sizeof data; i++)
+        CHECK(!inspect(i));
+    u8 *meta = data + 64, *sect = meta + 264, *table = data + 512;
+    for (unsigned i = 0; i < 2; i++) {
+        encode(meta + 4, 2, i ? 0xa641 : 0xa64e);
+        CHECK(!inspect(sizeof data));
+    }
+    reset();
+    encode(meta + 4, 2, 0x14c);
+    CHECK(!inspect(sizeof data)); // x86 cannot have a PE32+ header
+    encode(meta + 20, 2, 224);
+    encode(meta + 24, 2, 0x10b);
+    memmove(meta + 116, meta + 132, 132 + 40);
+    encode(table + 68, 4, 0x80000001u);
+    encode(table + 72, 8, 0);
+    CHECK(inspect(sizeof data) && report.machine == 0x14c && queries == 1 && report.symbols == 2 &&
+          report.ordinal == 1 && report.missing == 1);
+    encode(meta + 120 + 14 * 8, 4, 4096);
+    CHECK(!inspect(sizeof data));
+    encode(meta + 120 + 14 * 8, 4, 0);
+    encode(table + 68, 4, 0x80010001u);
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(meta + 4, 2, 0x8664);
+    CHECK(inspect(sizeof data) && report.machine == 0x8664);
+    encode(meta + 6, 2, 2);
+    memcpy(sect + 40, sect, 40);
+    CHECK(!inspect(sizeof data));
+    encode(meta + 80, 4, 0x3000);
+    encode(sect + 52, 4, 8192);
+    CHECK(!inspect(sizeof data)); // disjoint virtual addresses but aliased raw storage
+    reset();
+    encode(sect + 36, 4, 0x20000000);
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(table + 64, 8, 0x8000000000010001ull);
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(table + 64, 8, 0x1000010a0ull);
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(table + 64, 8, 4606);
+    CHECK(!inspect(sizeof data));
+    reset();
+    table[108] = '\n';
+    CHECK(!inspect(sizeof data) && !queries);
+    reset();
+    table[162] = '/';
+    CHECK(!inspect(sizeof data) && !queries);
+    reset();
+    table[24] = 1;
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(table, 4, 0xfffffff8u);
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(meta + 148, 4, 39);
+    CHECK(!inspect(sizeof data));
+    reset();
+    encode(sect + 20, 4, 0xfffffff0u);
+    CHECK(!inspect(sizeof data));
+    quit(0);
+}
