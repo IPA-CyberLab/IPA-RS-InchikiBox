@@ -1,6 +1,5 @@
-// A single demand-start service in a disposable session. The second
-// worker is preallocated by the trusted launcher but does not enter its PE
-// until this broker receives an authorized StartServiceW on the first pipe.
+// The launcher alone selects the service PE for the second worker. It
+// runs only on an authorized start or an explicit automatic-start boot.
 enum {
     ScBase = 0x70000,
     ServiceKernel = 1,
@@ -82,9 +81,16 @@ static u64 sc_assign(unsigned owner, unsigned i, unsigned kind, unsigned access)
         scm.refs++;
     return issue_number(i, ScBase, ServiceTags, &scm.count, scm.tags);
 }
+static int persistent_service, boot_service;
 static void sc_retire(void) {
-    if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped)
+    if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped) {
         scm.installed = scm.deleted = 0;
+        if (persistent_service) {
+            memset(&saved_service, 0, sizeof(saved_service));
+            state_dirty = 1;
+            state_save();
+        }
+    }
 }
 static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
     for (unsigned i = 0; i < 7; i++)
@@ -97,6 +103,8 @@ static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
 }
 static void sc_complete(unsigned failure);
 #include "scgroup.h"
+#include "scconfig.h"
+#include "scboot.h"
 static void sc_status(Message *m, unsigned bytes) {
     const u32 *status = service_group.count ? service_group.entries[service_group.selected].status : scm.status;
     sc_write_status(m, bytes, status);
@@ -105,6 +113,11 @@ static int sc_idle(void) {
     return service_group.count ? group_idle() : scm.status[1] == ServiceStopped;
 }
 static void sc_complete(unsigned failure) {
+    if (boot_service) {
+        if (failure || (boot_phase != BootStarting && boot_phase != BootStopping))
+            fail("automatic service response", failure);
+        return;
+    }
     if (network_services) {
         net_host_ack(failure);
         return;
@@ -186,7 +199,7 @@ static unsigned service_worker(Message *m, unsigned n) {
 static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *defer) {
     // Ordinary applications see the session's SCM, never the host. The
     // launcher alone can reserve a worker and authorize registration.
-    if (!service_mode) {
+    if (!service_mode || boot_service) {
         if (m->op >= ScName)
             return 1063;
         if (m->op == ScManager && (m->a & ~1u))
@@ -217,7 +230,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 6;
         if (m->op == ScCreate && (!service_mode || !(h->access & 2)))
             return 5;
-        if (m->a & ~0x100b4u)
+        if (m->a & (boot_service ? ~5u : ~0x100b5u))
             return 5;
         unsigned slot = sc_slot();
         if (slot == OpenCount)
@@ -229,6 +242,12 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         memcpy(nm.data, m->data, m->b);
         if (!parse_name(&name, &nm, 0))
             return 123;
+        if (m->op == ScOpen && sc_readonly(&name)) {
+            if (m->a & ~(ScQueryAccess | ScQueryStatus))
+                return 5;
+            m->value = sc_assign(owner, slot, ScStored, m->a);
+            return 0;
+        }
         if (service_group.count)
             return m->op == ScOpen ? group_open(owner, slot, &name, m) : 5;
         if (m->op == ScCreate) {
@@ -238,11 +257,9 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
                 return scm.deleted ? 1072 : 1073;
             if (scm.released)
                 return 50;
-            Name alias = {0};
-            nm.n = n - m->b;
-            memcpy(nm.data, m->data + m->b, nm.n);
-            if (!parse_name(&alias, &nm, 1) || !same_name(&alias, &service_image))
-                return 2;
+            unsigned configuration = sc_create_config(m,n,&name);
+            if (configuration)
+                return configuration;
             scm.installed = 1;
             scm.name = name;
             memset(scm.status, 0, sizeof scm.status);
@@ -255,6 +272,10 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         m->value = sc_assign(owner, slot, 2, m->a);
         return 0;
     }
+    if (m->op == ScConfig)
+        return sc_config_reply(h, m, n);
+    if (h->kind == ScStored)
+        return sc_saved_status(h, m, n);
     if (service_group.count && h->kind >= GroupHandle)
         return group_action(h, m, n, defer);
     if (h->kind != 2)
@@ -328,6 +349,10 @@ static void service_request(unsigned owner, Channel *channel) {
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
+    if (boot_service) {
+        sc_boot_exit(i);
+        return;
+    }
     if (network_services) {
         net_host_disconnect(i);
         return;
@@ -341,6 +366,16 @@ static void service_disconnect(unsigned i) {
     if (device_mode && scm.released)
         return; // The device worker has its own cleanup and unload protocol.
     if (!i) {
+        if (persistent_service) {
+            for (unsigned j=0;j<scm.count;j++) {
+                ScHandle *h=scm.handles+j;
+                if (!h->owner && h->kind==2) {
+                    h->kind=0;
+                    scm.refs--;
+                }
+            }
+            sc_retire();
+        }
         if (!scm.released) {
             if (!exact(Write, channels[1].reply[1], "-", 1))
                 fail("cancel unused service worker", 0);

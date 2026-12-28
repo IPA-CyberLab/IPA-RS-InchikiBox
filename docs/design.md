@@ -1761,3 +1761,12 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 - [展開処理](../src/msistage.h) は圧縮された単一媒体の File 行を全件対象とする。Directory の対象名から配置先を組み立て、Component の参照、File 順、CAB のキーと各長さを照合する。機能の選択や機器の操作はない。フォルダーは 16 行以内、所有コンポーネントの検索は 256 行以内。ボリュームの 16 項目の上限は親ディレクトリを含む。
 - 仲介側は 64 KiB の 4 ページまでを一度に受け取る。オフセットと受信長は要求元、番号、進捗、総量を調べて決める。ページ間の予約領域は仲介側が計算した CRC で上書きする。両者の間に共有メモリーを置かない。16 ページごとの書き込みと最後の確定まで公開しない規則は同じ。
 - 通常のボリュームでは従来の不正な拡張レコードを拒否する。大容量形式を指定した場合だけ専用レコードとして検証する。`07e1cf4b` の両 Linux CI で `tests/dirwalk` の x ケースの診断差を発見し、読み取り条件を修正した。
+
+### スコープ付きボリュームのサービス登録
+
+2026-12-28、日本語版 Windows 11 26H2 向け。Microsoft の [サービス情報](https://learn.microsoft.com/en-us/windows/win32/services/database-of-installed-services)、[アクセス権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights)、[CreateServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-createservicew)、[QueryServiceConfigW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfigw)、[構造体](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-query_service_configw)、[DeleteService](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-deleteservice) を参照した。
+
+- `--persistent-service APP.exe SVC.exe` では一つの単独プロセスサービスの名前、表示名、仮想パス、起動区分、エラー処理を [状態ファイル](../src/scstate.h) の世代に保存する。従来の `--service` は起動ごとの設定を保つ。登録できるのは起動元が選んだ PE に限る。停止して最後のハンドルが閉じられたときに削除を確定する。終了時の暗黙のクローズも含む。
+- [照会](../src/scconfig.h) では `SERVICE_QUERY_CONFIG` と `SERVICE_QUERY_STATUS` を区別する。仲介側はオフセットを送り、[ゲスト側](../src/services.h) が Win64 の 64 バイトの構造体と末尾の文字列を呼出元のバッファに収める。短い場合は必要サイズとエラー 122 を返し、構造体を書き換えない。`LocalSystem` はゲストでの既定設定。Linux の権限変更や Windows のトークン実装はない。
+- [自動開始](../src/scboot.h) は `--boot-service APP.exe SVC.exe` で明示する。保存した自動開始設定と起動元が渡す PE 名の一致が必要。サービスのディスパッチャー接続、ハンドラー登録、停止を受理可能な状態 4 の報告まで APP を開始しない。終了時は停止要求、確認応答、状態 1、プロセス終了を確認する。登録や名前の一致だけでホスト上の実行権を付与しない。開始・終了には各 10 秒の上限がある。
+- 既定の照会とシステムサービス併用時の登録情報は読み取り専用。専用の起動モード以外では停止中と応答する。現状はサービス 1 件、通常のエラー処理、手動または自動開始、依存関係とコマンド引数なし。マシン全体のレジストリ、アカウントの認証、遅延開始、障害後の自動再起動、Windows の内部 DB 形式は未実装。

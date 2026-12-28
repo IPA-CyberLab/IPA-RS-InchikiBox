@@ -372,7 +372,11 @@ void boot(long *args) {
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
     else if (network_services)
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc");
-    service_mode = network_services || shared_service || driver_service ||
+    boot_service = count == 3 && same_option((char *)files[0], "--boot-service");
+    persistent_service = boot_service || (count == 3 && same_option((char *)files[0], "--persistent-service"));
+    if (persistent_service && (!state_path || !state_scope[0]))
+        fail("persistent service needs scoped state", 0);
+    service_mode = persistent_service || network_services || shared_service || driver_service ||
                    ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
     if (service_mode && count == 4) {
         if (shared_service)
@@ -405,7 +409,8 @@ void boot(long *args) {
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
-             "--service [NAME] a.exe b.exe | --service-group NAME[,NAME...] a.exe b.exe | "
+             "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service a.exe b.exe | "
+             "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe}",
              0);
     headless = !desktop;

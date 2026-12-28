@@ -47,6 +47,7 @@ enum {
     ScClose,
     ScDelete,
     ScQuery,
+    ScConfig,
     ScStart,
     ScControl,
     ScName,

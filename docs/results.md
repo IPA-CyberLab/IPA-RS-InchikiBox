@@ -1989,3 +1989,21 @@ tests/installer-package
 ### ファイル展開専用の相互運用
 
 2026-12-28、Linux x86-64。`tests/installer-cabinet` で x64 と ARM64 の自作クライアント・サービス全 4 組の展開を実施。読み取り専用の 19 と 11 バイトを再起動後に読めた。従来サービス、保存領域なし、CPU 不一致、再配置は失敗した。自作 MSI の公開表を両 ISA から照会し、`tests/msiplan/expected.txt` と一致した。`tests/install-large` も 4 組成功。公式媒体で行った照会、配置、未登録の確認は [私有媒体の記録](tailscale.md#専用ボリュームへの展開と再読込) に分けた。
+
+### サービスの設定保存と起動順序
+
+2026-12-28、Linux x86-64。`tests/service-persistence` で自作の登録用 PE とサービス PE の全 4 組が成功した。登録後に別 ISA のプロセスから日本語表示名、実行ファイル名、起動区分、停止状態を読んだ。通常起動でディスパッチャーと制御を、自動開始でサービスからの状態 4 の報告後に利用側が動くことを確認した。終了後は停止状態で再度読めた。削除保留と、ハンドルの明示的なクローズまたはプロセス終了による削除も確認した。別スコープ用ボリュームの同名照会は 1060。指定を取り違えた場合は起動を拒否した。物理 ARM64、参照 Windows での同じ登録操作は未検証。Windows 上のシステム SCM にこの登録用 PE を向けない。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/service-persistence
+tests/control
+tests/service-query
+tests/service-group
+tests/system-services
+```
+
+`tests/scm.c` には未完のレコード、スコープなし、無効な名前とパス、起動区分、長さ、予約フィールドの破損を検出する試験を追加した。
+
+`2326ce56` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52300244220/job/161745062276) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52300244220/job/161745061671) では、各ホストで自作 MSI からの専用展開 4 組と、大容量の展開・再起動・CRC 検査 4 組が成功した。前のコミットで停止した `tests/dirwalk` の診断も復旧した。Tailscale の私有媒体は CI の対象外。

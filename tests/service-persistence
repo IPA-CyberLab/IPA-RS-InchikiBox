@@ -1,0 +1,71 @@
+#!/bin/bash
+# Registration, boot and deletion use only our scoped guest SCM. Do not
+# run these controller programs on Windows or an unscoped service manager.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for d in tests/{scsaved,scquery,services} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 value=$2 rc=0
+    shift 2
+    timeout 18 build/inchiki "$@" </dev/null >"$work/actual" || rc=$?
+    printf '%s' "$value" >"$work/expected"
+    cmp "$work/actual" "$work/expected"
+    if [[ $rc != "$code" ]]; then
+        echo "SCM returned $rc, expected $code" >&2
+        exit 1
+    fi
+}
+reject() {
+    local term=$1 rc=0
+    shift
+    timeout 18 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/actual ]]
+    grep -Fq -- "$term" "$work/err"
+}
+volume=$work/first
+a=(--state-scope owner/session --state "$volume")
+b=(--state-scope peer/session --state "$work/second")
+expect 0 '' --state-scope peer/session --create-state "$work/second"
+name=IBoxTest-F64A19D5
+for client in x86_64 aarch64; do
+    reader=x86_64
+    if [[ $client == x86_64 ]]; then reader=aarch64; fi
+    ctl=tests/scsaved/$client.exe
+    ctrl=tests/services/$client/controller.exe
+    query=tests/scquery/$reader.exe
+    for service in x86_64 aarch64; do
+        worker=tests/services/$service/job.exe
+        expect 0 '' --state-scope owner/session --create-state "$volume"
+        reject 'persistent service needs scoped state' --persistent-service "$ctl" "$worker"
+        reject 'automatic service not configured' "${a[@]}" --boot-service "$query" "$worker"
+        expect 0 A "${a[@]}" --args add --persistent-service "$ctl" "$worker"
+        expect 0 Q "${a[@]}" --args check "tests/scsaved/$reader.exe"
+        expect 0 Q "${a[@]}" --args check --system-services "$ctl" "guest/system/$service.exe"
+        expect 0 N "${b[@]}" --args absent "tests/scsaved/$reader.exe"
+        reject 'scope mismatch' --state-scope peer/session --state "$volume" "$ctl"
+        reject 'registered service image does not match launcher' "${a[@]}" --boot-service "$query" "$ctrl"
+        expect 1 "$name state 1"$'\n' "${a[@]}" --args "$name" "$query"
+        expect 0 CDRIPSX "${a[@]}" --persistent-service "$ctrl" "$worker"
+        expect 0 "DR$name state 4"$'\nPSX' "${a[@]}" --args "$name" --boot-service "$query" "$worker"
+        expect 1 "$name state 1"$'\n' "${a[@]}" --args "$name" "$query"
+        verb=delete; mark=D
+        if [[ $client != "$service" ]]; then verb=leave; mark=L; fi
+        expect 0 "$mark" "${a[@]}" --args "$verb" --persistent-service "$ctl" "$worker"
+        expect 0 N "${a[@]}" --args absent "tests/scsaved/$reader.exe"
+        reject 'automatic service not configured' "${a[@]}" --boot-service "$query" "$worker"
+        unlink "$volume"
+        echo "SCM saved client=$client service=$service config, boot, stop, delete and peer passed"
+    done
+done

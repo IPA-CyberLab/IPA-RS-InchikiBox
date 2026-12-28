@@ -207,7 +207,45 @@ static void network_ports(void) {
     memset(&service_group, 0, sizeof service_group);
     service_mode = network_services = 0;
 }
+static void records(void) {
+    u8 buf[ScRecordBytes + IdentityHeader] = {0};
+    const u16 value[] = u"child\\job.exe";
+    saved_service =
+        (ScRecord){.name = {{'A'}}, .display = {{'B', ' ', 'C'}}, .start = 3, .error = 1};
+    memcpy(saved_service.image.ch, value, sizeof(value));
+    state_scope[0] = 'p';
+    unsigned n = save_service_record(buf, 0);
+    unsigned used = n + IdentityHeader;
+    memset(&saved_service, 0, sizeof(saved_service));
+    CHECK(n == ScRecordHeader + 2 + 6 + sizeof(value) - 2);
+    for (unsigned size = 8; size < used; size++)
+        CHECK(scan_service_record(buf, 0, size) == ~0u);
+    CHECK(!saved_service.name.ch[0]);
+    state_scope[0] = 0;
+    CHECK(scan_service_record(buf, 0, used) == ~0u);
+    state_scope[0] = 'p';
+    for (unsigned i = 8; i < ScRecordHeader; i++) {
+        unsigned old = buf[i];
+        buf[i] = 255;
+        CHECK(scan_service_record(buf, 0, used) == ~0u);
+        buf[i] = old;
+    }
+    unsigned path = ScRecordHeader + 8;
+    encode(buf + path, 2, '\\');
+    CHECK(scan_service_record(buf, 0, used) == ~0u);
+    encode(buf + path, 2, 'c');
+    encode(buf + ScRecordHeader + 2, 2, 0xd800);
+    CHECK(scan_service_record(buf, 0, used) == ~0u);
+    encode(buf + ScRecordHeader + 2, 2, 'B');
+    CHECK(!saved_service.name.ch[0]);
+    CHECK(load_service_record(buf, 0, used) == n);
+    CHECK(saved_service.name.ch[0] == 'A' && saved_service.display.ch[1] == ' ' &&
+          saved_service.image.ch[6] == 'j' && saved_service.start == 3);
+    memset(&saved_service, 0, sizeof(saved_service));
+    state_scope[0] = 0;
+}
 void boot(void) {
+    records();
     network_ports();
     ordinary();
     shared();

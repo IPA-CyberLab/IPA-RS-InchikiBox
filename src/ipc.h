@@ -4,6 +4,8 @@ static u32 io_notices, port_held;
 static void (*collect_notices)(int poll);
 static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
+    if (op == ScConfig)
+        n = m->a < FileBytes ? m->a : FileBytes;
     if (op == VolumeInfo)
         n = 16;
     if (op == FileDetails || op == PathDetails)

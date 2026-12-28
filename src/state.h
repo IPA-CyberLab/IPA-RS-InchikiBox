@@ -186,6 +186,7 @@ static u32 state_crc(const u8 *p, unsigned n) {
 }
 #include "regstate.h"
 #include "diskstate.h"
+#include "scstate.h"
 // Preserve existing records up to 4096 bytes. A large file carries its
 // full 32-bit length between its flags and path, with no inline length.
 // Old readers reject that flag as a size exceeding the former capacity.
@@ -195,7 +196,7 @@ enum {
     StoredDirectory = 0x8000,
     StoredArchive = StoredLong | StoredTimes | 1
 };
-_Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 4 +
+_Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 4 + ScRecordBytes +
                        FileCount * (36 + IdentityRow + 2 * NameUnits) +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
@@ -255,6 +256,7 @@ static void state_save(void) {
     }
     encode(p + 24, 4, linked);
     used = reg_save(p, used);
+    used = save_service_record(p, used);
     used = save_identities(p, used);
     encode(p + 16, 4, used);
     encode(p + 20, 4, state_crc(p, used));
@@ -389,6 +391,7 @@ static void state_load(void) {
         if (!disk_parent_exists(&files[i].name))
             fail("missing state directory", i);
     pos = reg_load(p, pos, used);
+    pos = load_service_record(p, pos, used);
     load_identities(p, pos, used);
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = files + i;

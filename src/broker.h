@@ -62,7 +62,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
-                 m->op == ScQuery || m->op == ScControl || m->op == ScName)
+                 m->op == ScConfig || m->op == ScQuery || m->op == ScControl || m->op == ScName)
               : (m->op == NetworkQuery || m->op == DeployFiles || m->op == PrepareArchive ||
                  m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
@@ -654,6 +654,9 @@ static _Noreturn void broker(void) {
         archive_pending = reserve(ArchiveBatch * ArchiveRow);
     restrict_syscalls();
     state_load();
+    sc_restore();
+    if (boot_service)
+        sc_boot_begin();
     dns_seed(&loopback->dns, monotonic());
     // Validate and pin the complete set before waking either worker. A child
     // installed by its parent is authorized later, at CreateProcess time.
@@ -675,7 +678,8 @@ static _Noreturn void broker(void) {
     greeting[8] = '!';
     for (unsigned i = 0; i < clients; ++i) {
         int deferred =
-            network_services || (service_mode && i == 1) || (child_mode && i) || (device_mode && !service_mode && !i);
+            network_services || (boot_service ? i == 0 : service_mode && i == 1) ||
+            (child_mode && i) || (device_mode && !service_mode && !i);
         if (!exact(Write, channels[i].reply[1], greeting, deferred ? 8 : 9))
             quit(255);
     }
@@ -688,6 +692,8 @@ static _Noreturn void broker(void) {
     while (remaining) {
         if (network_services)
             net_host_progress();
+        if (boot_service)
+            sc_boot_progress();
         int input = -1;
         u64 limit = ~0ul;
         if (interactive) {

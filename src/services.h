@@ -65,8 +65,9 @@ static void dispatch_command(void) {
 static u64 create_service(const u64 *a) {
     if (!a[1] || !a[7])
         return error(87);
-    if (a[2] || (u32)a[4] != service_type() || (u32)a[5] != 3 || (u32)a[6] != 1 || a[8] || a[9] ||
-        a[10] || a[11] || a[12])
+    if ((u32)a[4] != service_type() || ((u32)a[5] != 3 && (u32)a[5] != 2) ||
+        (device_mode && (a[2] || (u32)a[5] != 3)) || (u32)a[6] != 1 || a[8] || a[9] || a[10] ||
+        a[11] || a[12])
         return error(50);
     Message msg = {.op = ScCreate, .value = a[0], .a = a[3], .c = a[4]};
     name_argument(&msg, a[1]);
@@ -84,6 +85,15 @@ static u64 create_service(const u64 *a) {
     name_argument(&alias, path);
     memcpy(msg.data + msg.n, alias.data, alias.n);
     msg.n += alias.n;
+    if (!device_mode) {
+        msg.view = (u32)a[5] << 16;
+        if (a[2] && load(a[2], 2)) {
+            name_argument(&alias, a[2]);
+            memcpy(msg.data + msg.n, alias.data, alias.n);
+            msg.n += alias.n;
+            msg.view |= alias.n;
+        }
+    }
     return rpc(&msg);
 }
 static u64 service_api(unsigned id, const u64 *a) {
@@ -114,6 +124,32 @@ static u64 service_api(unsigned id, const u64 *a) {
             return error(50);
         m.op = ScStart;
         return rpc(&m);
+    case ApiQueryServiceConfigW: {
+        if (!a[3] || (!a[1] && (u32)a[2]))
+            return error(87);
+        access_at(a[3], 4, W);
+        m.op = ScConfig;
+        m.a = a[2];
+        if (!rpc(&m)) {
+            if (m.error == 122)
+                save(a[3], 4, m.b);
+            return 0;
+        }
+        if (m.n < 64 || !a[1] || m.n > (u32)a[2])
+            fail("invalid service configuration length", m.n);
+        unsigned fields[] = {16, 24, 40, 48, 56};
+        for (unsigned i = 0; i < sizeof(fields) / sizeof(*fields); i++) {
+            u8 *field = m.data + fields[i];
+            u64 offset = decode(field, 8);
+            if (!offset)
+                continue;
+            if (offset < 64 || (offset & 1) || offset > m.n - 2)
+                fail("invalid service string offset", offset);
+            encode(field, 8, a[1] + offset);
+        }
+        memcpy(access_at(a[1], m.n, W), m.data, m.n);
+        return 1;
+    }
     case ApiQueryServiceStatus:
     case ApiQueryServiceStatusEx:
     case ApiControlService: {
