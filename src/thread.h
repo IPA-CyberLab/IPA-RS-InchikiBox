@@ -11,6 +11,7 @@ typedef struct {
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
     u64 crt_errno;
     u32 com_depth, com_apartment;
+    int priority;
     u32 disable_boost, io_ready, suspensions;
 } GuestThread;
 static GuestThread threads[ThreadLimit];

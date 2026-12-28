@@ -122,7 +122,7 @@ static u64 wait_objects(unsigned id, const u64 *a) {
     threads[running].alertable = alertable;
     return block_until(WAIT_SET_BASE + running, 0, ms);
 }
-enum { ReportSwitch = 1, ReportNtYield = 2 };
+enum { ReportSwitch = 1, ReportNtYield = 2, ReportSleep = 3 };
 // WaitBatch can wake another thread. Only the final scheduler choice
 // determines the result, after the calling convention has unwound.
 static u32 request_yield(unsigned report) {
@@ -133,7 +133,33 @@ static u32 request_yield(unsigned report) {
     return report == ReportNtYield ? NtNoYield : 0;
 }
 #include "threadcontext.h"
+static u64 thread_priority(unsigned id, u64 handle, u32 value) {
+    GuestThread *t = handle == ~1ul ? threads + running : thread_object(handle);
+    if (!t) {
+        error(6);
+        return id == ApiGetThreadPriority ? 0x7fffffffu : 0;
+    }
+    if (id == ApiGetThreadPriority)
+        return (u32)t->priority;
+    if (t->state == Terminated)
+        return error(5);
+    // The two background modes also change I/O and memory scheduling.
+    // Never report that those policies have been applied.
+    if (value == 0x10000 || value == 0x20000)
+        return error(50);
+    int next = (int)value;
+    if (next != -15 && next != 15 && (next < -2 || next > 2))
+        return error(87);
+    if (t->priority != next) {
+        t->priority = next;
+        if (t->state == Runnable && !t->suspensions && !in_callback && !nesting)
+            yield_thread = 1;
+    }
+    return 1;
+}
 static u64 schedule_api(unsigned id, const u64 *a) {
+    if (id == ApiGetThreadPriority || id == ApiSetThreadPriority)
+        return thread_priority(id, a[0], id == ApiSetThreadPriority ? a[1] : 0);
     if (id == ApiSuspendThread || id == ApiResumeThread)
         return suspension_change(id, a[0]);
     if (id == ApiGetThreadContext || id == ApiSetThreadContext)
@@ -148,10 +174,8 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         int alertable = id == ApiSleepEx && (u32)a[1];
         if (has_apc(alertable))
             return alert_apc();
-        if (!(u32)a[0]) {
-            yield_thread = 1;
-            return 0;
-        }
+        if (!(u32)a[0])
+            return request_yield(ReportSleep);
         threads[running].alertable = alertable;
         return block_until(0, 0, a[0]);
     }

@@ -627,6 +627,24 @@ static void check_io_turn(void) {
     threads[2].waiting_on = WATCH_WAIT;
     resume_wait(threads + 2, WaitTimedOut);
     CHECK(!threads[2].io_ready);
+    threads[2].state = Runnable;
+    threads[1].priority = -2;
+    threads[2].priority = 2;
+    CHECK(next_runnable() == 2);
+    threads[2].suspensions = 1;
+    CHECK(next_runnable() == running);
+    threads[2].suspensions = 0;
+    threads[0].priority = 15;
+    CHECK(next_runnable() == running);
+    threads[0].report_yield = ReportSwitch;
+    CHECK(next_runnable() == 2);
+    threads[1].priority = 2;
+    CHECK(next_runnable() == 1);
+    threads[0].report_yield = 0;
+    threads[0].priority = -15;
+    threads[1].state = Blocked;
+    threads[2].state = Suspended;
+    CHECK(next_runnable() == running);
     for (unsigned i = 0; i < 3; i++)
         threads[i].state = Blocked;
     CHECK(next_runnable() == ThreadLimit);

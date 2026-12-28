@@ -2162,3 +2162,9 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 2026-12-28。Win32 [PE 形式のインポート表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) と [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) を参照。InchikiBox 固有の検査関数 `IBSERVICE!IbInspectFile` は単独のゲストが読み取り用に開いた自分の仮想ファイルを対象とする。検査ごとに専用ハンドルを開閉する。同期ファイルの位置は進む。MSI 媒体と同時に使えず、1 プロセスに 1 回。既存のセッション仲介、ファイルアクセス権、通信量制限を通す。ホストファイルを開く処理、ゲストメモリへの実行可能なマッピング、ロード許可を追加しない。
 
 ワーカー内で 4 KiB を 2 ページ保持。インポート検索表と名前を交互に参照すると 1 ページでは同じ箇所を再読して IPC の上限に達した。12 回までの読み取り（最大 48 KiB）で収まらなければ 50。通常の 65536 の通信予算を増やさない。個別ファイルと MSI の Binary ストリームは同一の PE 形式検査と出力形式を使う。対応名の存在、API の全機能、実行可能性は別々に評価する。
+
+### プロセス内スレッドの相対優先度
+
+2026-12-28。Win32 [SetThreadPriority](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadpriority)、[GetThreadPriority](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadpriority)、[スケジューリング優先度](https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities)、[スレッド権限](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights) に基づく。現在の疑似ハンドルと同じプロセスで作成したスレッドのハンドルを扱う。通常優先度クラスの相対値 −15、−2～2、15 を保持する。実行可能な最上位の中で順番を回し、その中で既存の I/O 完了後の優先を適用する。明示的に実行権を譲るときは他に実行可能なスレッドがあればそちらに移る。
+
+対象は 1 プロセスのインタープリター。プロセス間の優先順位、動的な昇格・減衰の精密な再現、リアルタイムクラスは未対応。メモリと I/O も対象になるバックグラウンドモードには 50 を返す。Linux スケジューラーやセッション予算を変更しない。

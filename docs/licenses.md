@@ -730,3 +730,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。RtlUnwindEx 作業領域の修正は自作 MIT。editcread の比較用数値は自作 PE の観測値。追加の第三者依存なし。
 
 2026-12-28。filelink、共有の検査報告部、読み取り制限と回帰試験は自作 MIT。msilink と filelink を既存の LLVM 18.1.3 から CRT なしで生成した。既存の非公開の Windows 1.106.6 媒体は参照宣言の照合のみに用い、第三者の実装、コード断片、実行ファイルと素材をソースや配布物に追加していない。
+
+2026-12-28。スレッド優先度と threadrank は自作 MIT。既存 Ubuntu LLVM 18.1.3 で両 ISA を生成。CRT と新規の第三者依存なし。

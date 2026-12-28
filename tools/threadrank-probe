@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/threadrank
+for arch in x86_64 aarch64; do
+    out=build/threadrank/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32; do
+        llvm-dlltool -m "$m" -d "tests/threadrank/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/threadrank/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib"
+done
+(cd build/threadrank && sha256sum *.exe >SHA256SUMS)
+cmp tests/threadrank/SHA256SUMS build/threadrank/SHA256SUMS

@@ -2453,3 +2453,7 @@ Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 h
 ### 2026-12-28 仮想ボリューム上の PE 読み取り
 
 手元の Linux x86-64。`tools/filelink-probe` の自作 PE は x64 565477a91d6a6a75738e29ab4c543e4ff1d5847a6e10af72b9778752f8b09c2e、ARM64 9a57a1a174f674927c2342e2c447695c916f72122589748cfc65d31a678141df。`tests/install-dependencies` と `tests/install-dependencies --start` で設置した job.exe を両ゲストで読み直す。x64 用 4096 バイト、ARM64 用 4608 バイト。各 11 件の参照に対応名があり、属性だけを許したハンドルは 5。前後のボリューム SHA-256 一致。`tests/installer-cabinet` のテキストは 193。`tests/installer-linkage` と `tests/runtime-values`、peinventory、systems、child、boundary、frames、Linux AArch64 のクロスビルドと監査を実施。対象 Windows の試験は行っていない。
+
+### 2026-12-28 スレッドの優先度
+
+自作 threadrank は x64 f8b1a4c96594f2b6bb6faf3a07c35acc252ea5c7c03d94d5fff6042877da12a2、ARM64 1d5715c8c7ce41d14fe2bd1daa3b2ea8dbfdab1fb13b73bc748ceebae5b8b6ed。手元の Linux x86-64 で両ゲストの `tests/runtime-values` は levels=127 entered=1 exit=73。休止中の 7 段階、親子の分離、復帰した子の自己変更と不正ハンドルを確認。private では未対応の値、バックグラウンドモード、低優先度の子への実行権譲渡も確認し、追加で各 3 回再実行。tls、parallel、threads、locks、sync、lifetime、両 ISA の threads 同時実行、fiber-values、systems、localwait、frames、child、boundary、peinventory が通過。手元の Linux AArch64 はクロスビルドと監査のみ。対象の日本語 Windows 11 は未検証。
