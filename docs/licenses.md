@@ -550,3 +550,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。[自作の照会プログラム](../tests/scquery/query.c)、DEF と仲介側は MIT。従来の確認済み LLVM 18.1.3 のみで CRT をリンクせず、両 CPU 向けに生成した PE はリポジトリの試験用。参照 Windows の部品は配布物に含めない。ランタイムやキットに新たな外部依存はない。
 
 [Windows 版 1.106.6](https://pkgs.tailscale.com/stable/#windows) はゲスト候補。今回は公式文書に基づくサービス状態の照会に限る。Windows GUI とオープンソース部分の扱いが異なり、[利用規約](https://tailscale.com/terms) の 2.1～2.4 に基づく第三者提供の権限、対象版の全構成要素、再配布の条件は未確認。[判断の詳細](tailscale.md) を参照。ダウンロード、組み込み、同梱、顧客提供は行っていない。
+
+### セッション内 UDP
+
+2026-12-28。[自作 Winsock 互換関数](../src/winsock.h)、[仲介側](../src/loopback.h)、[試験用 PE のソース、DEF、バイナリ](../tests/wsa) は MIT。既存の LLVM 18.1.3 を使い、参照機の DLL、ヘッダー、インポートライブラリを持ち込まない。対象の 2 PE は試験用のみ。サーバー側のランタイムは外部の通信ライブラリをリンクせず、WS2_32.dll はゲスト内の自作 API 一覧から構成する。

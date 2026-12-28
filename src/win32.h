@@ -235,6 +235,13 @@ static void gateway(void) {
     case UnwindCall:
         reg[0] = unwind_api(id, a);
         break;
+    case WinsockCall: {
+        u64 result = winsock_api(id, a);
+        if (threads[running].state == Blocked)
+            return;
+        reg[0] = result;
+        break;
+    }
     case ServiceCall:
         reg[0] = service_api(id, a);
         break;

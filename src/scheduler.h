@@ -228,6 +228,7 @@ static void resume_wait(GuestThread *t, u32 result) {
         message_waits[slot].retry = 1;
         message_waits[slot].result = result;
     } else if (t->waiting_on != QUEUE_WAIT && t->waiting_on != WINDOW_WAIT &&
+               t->waiting_on - NET_WAIT_BASE >= ThreadLimit &&
                t->waiting_on - PIPE_WAIT_BASE >= ThreadLimit &&
                t->waiting_on - PORT_WAIT_BASE >= ThreadLimit)
         t->regs[0] = result;

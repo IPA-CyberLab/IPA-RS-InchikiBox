@@ -29,6 +29,7 @@
 #include "gdi.h"
 #include "exception.h"
 #include "services.h"
+#include "winsock.h"
 #include "driver.h"
 #include "rtl.h"
 #include "win32.h"

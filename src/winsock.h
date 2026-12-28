@@ -1,0 +1,163 @@
+// User-mode Winsock 2.x. All guest fields have Windows LLP64 sizes even
+// on hosts where long is 64 bits. Only IP and port use network byte order.
+static unsigned wsa_users;
+static u64 wsa_failure(u32 code) {
+    last_error = code;
+    return ~0ul;
+}
+static u64 wsa_start(unsigned requested, u64 out) {
+    unsigned major = requested & 255, minor = requested >> 8 & 255;
+    if (major < 2)
+        return 10092;
+    if (!out)
+        return NetFault;
+    if (wsa_users == 0xffffffffu)
+        return 10067;
+    u8 *d = access_at(out, 408, W);
+    memset(d, 0, 408);
+    encode(d, 2, major > 2 || minor > 2 ? 0x202 : 2 | minor << 8);
+    encode(d + 2, 2, 0x202);
+    // iMaxSockets, iMaxUdpDg and lpVendorInfo are unused by Winsock 2.
+    const char label[] = "InchikiBox Winsock 2.2";
+    const char status[] = "Running";
+    memcpy(d + 16, label, sizeof label);
+    memcpy(d + 273, status, sizeof status);
+    wsa_users++;
+    return 0;
+}
+static u32 net_address(Message *m, u64 ptr, int bytes) {
+    if (!ptr || bytes < 16)
+        return NetFault;
+    const u8 *p = access_at(ptr, 16, R);
+    if (decode(p, 2) != 2)
+        return NetFamily;
+    m->view = __builtin_bswap32(decode(p + 4, 4));
+    m->b = __builtin_bswap16(decode(p + 2, 2));
+    return 0;
+}
+static int net_can_write(u64 ptr, u64 length) {
+    if (!ptr || !length || (int)load(length, 4) < 16)
+        return 0;
+    access_at(ptr, 16, W);
+    access_at(length, 4, W);
+    return 1;
+}
+static void net_sockaddr(const Message *m, u64 ptr, u64 length) {
+    u8 *p = access_at(ptr, 16, W);
+    encode(p, 2, 2);
+    encode(p + 2, 2, __builtin_bswap16(m->b));
+    encode(p + 4, 4, __builtin_bswap32(m->view));
+    memset(p + 8, 0, 8);
+    save(length, 4, 16);
+}
+static u64 wsa_send(unsigned id, const u64 *a) {
+    if ((int)a[2] < 0 || ((u32)a[2] && !a[1]))
+        return wsa_failure(NetFault);
+    if ((u32)a[2] > FileBytes)
+        return wsa_failure(NetTooBig);
+    Message m = {.op = NetSend, .value = a[0], .n = a[2], .a = a[3]};
+    if (id == Apisendto && a[4]) {
+        u32 code = net_address(&m, a[4], a[5]);
+        if (code)
+            return wsa_failure(code);
+        if (!m.b && !m.view)
+            return wsa_failure(NetInvalid);
+    }
+    if (m.n)
+        memcpy(m.data, access_at(a[1], m.n, R), m.n);
+    return rpc(&m);
+}
+static u64 wsa_receive(unsigned id, const u64 *a) {
+    int source = id == Apirecvfrom && a[4];
+    if ((int)a[2] < 0 || ((u32)a[2] && !a[1]) || (source && !net_can_write(a[4], a[5])))
+        return wsa_failure(NetFault);
+    Message m = {.op = NetReceive, .value = a[0], .a = a[3], .c = running};
+    m.n = (u32)a[2] > FileBytes ? FileBytes : (u32)a[2];
+    if (m.n)
+        access_at(a[1], m.n, W);
+    u64 result = rpc(&m);
+    if (m.c == ~0u) {
+        if (nesting || in_callback)
+            fail("blocking socket in callback", m.op);
+        return block_until(NET_WAIT_BASE + running, 0, 0xffffffffu);
+    }
+    if (result != ~0ul || last_error == NetTooBig) {
+        if (m.n)
+            memcpy(access_at(a[1], m.n, W), m.data, m.n);
+        if (source)
+            net_sockaddr(&m, a[4], a[5]);
+    }
+    return result;
+}
+static u64 winsock_api(unsigned id, const u64 *a) {
+    switch (id) {
+    case ApiWSAGetLastError:
+        return last_error;
+    case ApiWSASetLastError:
+        last_error = a[0];
+        return 0;
+    case ApiWSAStartup:
+        return wsa_start(a[0], a[1]);
+    case Apihtons:
+    case Apintohs:
+        return __builtin_bswap16(a[0]);
+    case Apihtonl:
+    case Apintohl:
+        return __builtin_bswap32(a[0]);
+    }
+    if (!wsa_users)
+        return wsa_failure(NetUninitialized);
+    Message m = {.value = a[0]};
+    switch (id) {
+    case ApiWSACleanup:
+        if (--wsa_users)
+            return 0;
+        m.op = NetCleanup;
+        return rpc(&m);
+    case Apisocket:
+        m.op = NetSocket;
+        m.a = a[0];
+        m.b = a[1];
+        m.c = a[2];
+        return rpc(&m);
+    case Apibind:
+    case Apiconnect: {
+        m.op = id == Apibind ? NetBind : NetConnect;
+        u32 code = net_address(&m, a[1], a[2]);
+        return code ? wsa_failure(code) : rpc(&m);
+    }
+    case Apigetsockname:
+    case Apigetpeername: {
+        if (!net_can_write(a[1], a[2]))
+            return wsa_failure(NetFault);
+        m.op = id == Apigetsockname ? NetLocal : NetPeer;
+        u64 result = rpc(&m);
+        if (!result)
+            net_sockaddr(&m, a[1], a[2]);
+        return result;
+    }
+    case Apiioctlsocket: {
+        if (!a[2])
+            return wsa_failure(NetFault);
+        m.op = NetIoctl;
+        m.a = a[1];
+        if (m.a == NetNonblock)
+            m.b = load(a[2], 4);
+        u64 result = rpc(&m);
+        if (!result && m.a == NetReadSize)
+            save(a[2], 4, m.b);
+        return result;
+    }
+    case Apisend:
+    case Apisendto:
+        return wsa_send(id, a);
+    case Apirecv:
+    case Apirecvfrom:
+        return wsa_receive(id, a);
+    case Apiclosesocket:
+        m.op = NetClose;
+        return rpc(&m);
+    default:
+        fail("Winsock operation", id);
+    }
+}

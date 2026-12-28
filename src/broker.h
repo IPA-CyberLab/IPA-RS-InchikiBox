@@ -44,7 +44,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+        reply ? (m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
@@ -55,7 +55,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
                  m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : (m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+              : (m->op == NetSend || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
                  m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == QueryDirectory ||
@@ -202,6 +202,7 @@ static void respond(Channel *c) {
     c->pending.op = 0;
 }
 #include "scm.h"
+#include "loopback.h"
 #include "family.h"
 #include "devbus.h"
 #include "desk.h"
@@ -246,6 +247,11 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id - NET_WAIT_BASE < ThreadLimit) {
+            if (net_ready(owner, id - NET_WAIT_BASE))
+                awake |= 1u << (j / 16);
+            continue;
+        }
         if (id - KEY_WAIT_BASE < ThreadLimit) {
             int ready = key_resume(owner, id - KEY_WAIT_BASE);
             if (ready < 0)
@@ -441,6 +447,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op >= NetSocket && m->op <= NetClose) {
+        net_request(i, m);
+        respond(c);
+        return;
+    }
     if (m->op >= ScManager && m->op <= ScAcknowledge) {
         service_request(i, c);
         return;
@@ -562,12 +573,14 @@ static _Noreturn void broker(void) {
     struct Storage {
         Registry keys;
         PipeStore streams;
+        NetStore network;
         SectionStore pages;
         Framebuffer pixels;
     };
     struct Storage *store = (struct Storage *)reserve(sizeof *store);
     registry = &store->keys;
     pipe_store = &store->streams;
+    loopback = &store->network;
     section_store = &store->pages;
     frames = &store->pixels;
     if (desktop) {
@@ -762,6 +775,7 @@ static _Noreturn void broker(void) {
                     if (notification.source == i + 1)
                         notification.source = notification.target = notification.issued = 0;
                     service_disconnect(i);
+                    net_release(i);
                     if (capture_owner == i + 1)
                         capture_owner = 0;
                     retire_window(i, 1);

@@ -15,5 +15,6 @@ enum {
     Shell32,
     Ole32,
     Shlwapi,
+    Ws2,
     SystemLimit
 };

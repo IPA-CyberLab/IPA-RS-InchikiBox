@@ -198,6 +198,16 @@ enum {
     MeasureText,
     Pixel,
     Present,
+    NetSocket,
+    NetCleanup,
+    NetBind,
+    NetConnect,
+    NetLocal,
+    NetPeer,
+    NetIoctl,
+    NetSend,
+    NetReceive,
+    NetClose,
     Key,
     Chunk = 256
 };

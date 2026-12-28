@@ -1,0 +1,8 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetCommandLineW
+CreateEventW
+SetEvent
+WaitForSingleObject
+CloseHandle
