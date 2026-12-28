@@ -10,6 +10,11 @@ if [[ $# == 1 && $1 == --cabinet ]]; then
 elif [[ $# == 1 && $1 == --large ]]; then
     suite=msilarge
     flags=(-DWITH_CABINET -DLARGE_CABINET)
+elif [[ $# == 1 && $1 == --pair ]]; then
+    suite=msipair
+    flags=(-DWITH_CABINET -DACTION_DLL -DPAIR_DLL)
+    (cd tests/msidll && sha256sum --strict --quiet -c SHA256SUMS)
+    (cd tests/msipair && sha256sum --strict --quiet -c SHA256SUMS)
 elif [[ $# == 1 && $1 == --objects ]]; then
     suite=msibind
     flags=(-DWITH_CABINET -DACTION_DLL -DMANY_OBJECTS)
@@ -53,7 +58,10 @@ for arch in x86_64 aarch64;do
     out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Files.msi" ]]
-    if [[ $suite == msidll || $suite == msibind ]]; then
+    if [[ $suite == msipair ]]; then
+        cat "tests/msidll/$arch/Actions.dll" "tests/msipair/$arch/Verify.dll" |
+            build/$suite/author "$arch" >"$out/Files.msi"
+    elif [[ $suite == msidll || $suite == msibind ]]; then
         build/$suite/author "$arch" <"tests/msidll/$arch/Actions.dll" >"$out/Files.msi"
     elif [[ $suite == msisvc || $suite == msiproduct ]]; then
         build/$suite/author "$arch" <"tests/services/$arch/job.exe" >"$out/Files.msi"
@@ -63,7 +71,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msibind || $suite == msidll || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msiproduct ]]; then exit 0; fi
+if [[ $suite == msipair || $suite == msibind || $suite == msidll || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msiproduct ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

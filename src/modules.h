@@ -221,7 +221,7 @@ static u64 module_api(unsigned id, const u64 *a) {
             return error(6);
         if (id == ApiGetProcAddress)
             return proc_address(index, a[1]);
-        if (reserved_action_library && index == SystemLimit)
+        if (reserved_action_library && index >= SystemLimit)
             return error(5);
         unsigned *refs = dynamic_refs(index);
         if (in_callback)
@@ -257,7 +257,7 @@ static u64 module_api(unsigned id, const u64 *a) {
         return error(126);
     }
     if (loading || (get_ex && !(flags & 2))) {
-        if (reserved_action_library && index == SystemLimit)
+        if (reserved_action_library && index >= SystemLimit)
             return error(5);
         unsigned *refs = dynamic_refs(index);
         if (in_callback)

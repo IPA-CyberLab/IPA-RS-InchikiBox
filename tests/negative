@@ -127,8 +127,15 @@ rc=0
 timeout 3 build/inchiki "$tmp/nonregular" 2>"$tmp/err" || rc=$?
 [[ $rc == 255 ]]
 grep -q 'need regular PE' "$tmp/err"
-truncate -s 2097153 "$bad"
-reject 'too large'
+# Enlarge an empty file, never the preceding instruction-limit fixture.
+# Exercise the former slot boundary and both sides of the eight-MiB cap.
+truncate -s 0 "$bad"
+for bytes in 2097153 8388608; do
+    truncate -s "$bytes" "$bad"
+    reject 'PE signature'
+done
+truncate -s 8388609 "$bad"
+reject 'PE too large'
 for arch in x86_64 aarch64; do
     pe=tests/tls/$arch.exe
     change 2568 '\x00\x30' 'unsupported relocation'

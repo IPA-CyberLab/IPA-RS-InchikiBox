@@ -85,9 +85,9 @@ static void read_blob(Blob *blob, int pe, long path) {
     if (call(StatFd, fd, stat, 0) || (stat[Audit == 0xc000003e ? 25 : 17] & 0xf0) != 0x80)
         fail(pe ? "need regular PE file" : "need regular font file", fd);
     u64 length = decode(stat + 48, 8);
-    if (length > Capacity)
+    if (length > (pe ? ImageLimit : Capacity))
         fail(pe ? "PE too large" : "font too large", length);
-    blob->data = reserve(length + 1);
+    blob->data = reserve(pe ? input_room(length) : length + 1);
     while (blob->used < length + 1) {
         // Use positional reads on a borrowed handle. The launcher can
         // intentionally supply the same verified PE more than once.
@@ -124,7 +124,7 @@ typedef struct {
     u8 system[SystemSpan * SystemLimit + LoaderSpan];
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
-    _Alignas(Page) u8 images[][Capacity];
+    _Alignas(Page) u8 images[];
 } WorkerMemory;
 static u8 *spare_image;
 // No new mappings are possible after seccomp. Reserve optional arenas
@@ -132,6 +132,21 @@ static u8 *spare_image;
 static void *worker_arena(u64 bytes) {
     long address = sys(Map, 0, bytes, 3, 0x22, -1);
     return address > 0 ? (void *)address : 0;
+}
+// The file snapshots are private anonymous mappings. Large inputs reuse
+// those pages after cloning. Their raw layout is checked inside seccomp.
+static unsigned reserve_image(Module *m, const Blob *b) {
+    m->room = image_room(b->used);
+    if (b->used <= Capacity)
+        return m->room;
+    m->bytes = b->data;
+    return 0;
+}
+static void assign_image(Module *m, u8 **next) {
+    if (!m->bytes) {
+        m->bytes = *next;
+        *next += m->room;
+    }
 }
 static long allocate_worker(unsigned slot) {
     for (unsigned i = 0; i < clients; i++)
@@ -146,18 +161,23 @@ static long allocate_worker(unsigned slot) {
     if (!library_count)
         dynamic_set = 0;
     driver_worker = device_mode && slot;
-    unsigned count = 1 + library_count + driver_worker;
-    long core = sys(Map, 0, sizeof(WorkerMemory) + count * Capacity, 3, 0x22, -1);
+    unsigned bytes = reserve_image(&exe, &programs[slot].image);
+    if (driver_worker)
+        bytes += exe.room;
+    for (unsigned i = 0; i < library_count; i++)
+        bytes += reserve_image(libraries + i, programs[slot].dlls + i);
+    long core = sys(Map, 0, sizeof(WorkerMemory) + bytes, 3, 0x22, -1);
     if (core <= 0)
         return core ? -core : 12;
     WorkerMemory *m = (WorkerMemory *)core;
-    exe.bytes = m->images[0];
+    u8 *next = m->images;
+    assign_image(&exe, &next);
     if (driver_worker)
-        spare_image = m->images[1];
+        spare_image = next;
     if (library_count) {
         tables = m->tables;
         for (unsigned i = 0; i < library_count; i++)
-            libraries[i].bytes = m->images[1 + i];
+            assign_image(libraries + i, &next);
     }
     pool = m->heap;
     system_bytes = m->system;
@@ -169,8 +189,6 @@ static long allocate_worker(unsigned slot) {
     // control or an MSI database must not stop unrelated console programs.
     pixel_pool = worker_arena(PixelBytes);
     control_storage = worker_arena(sizeof(ControlStorage));
-    if (slot == 1 && action_key.ch[0])
-        action_image.data = worker_arena(programs[slot].dlls[0].used + 1);
     msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
     if (media_path && msi_books)
         msi_external = worker_arena(sizeof(*msi_external));
@@ -179,7 +197,7 @@ static long allocate_worker(unsigned slot) {
     int archive_service = archive_capacity && system_services && slot == 1;
     if (archive_service && msi_external)
         install_page = worker_arena(ArchiveBurst * ArchiveRow);
-    if ((check_media || archive_service) && msi_external)
+    if ((check_media || archive_service || (slot == 1 && action_count)) && msi_external)
         install_sweep = worker_arena(sizeof(*install_sweep));
     return 0;
 }
@@ -291,7 +309,7 @@ void boot(long *args) {
             read_blob(&font, 0, files[1]);
             font_data = font.data;
             font_length = font.used;
-        } else if (same_option((char *)files[0], "--msi-action") && !action_key.ch[0]) {
+        } else if (same_option((char *)files[0], "--msi-action")) {
             if (!msi_action_key((const char *)files[1]))
                 fail("invalid MSI action key", 0);
         } else if (same_option((char *)files[0], "--query-msi-media") && !media_path) {
@@ -411,7 +429,7 @@ void boot(long *args) {
         fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--msi-action KEY] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -461,8 +479,8 @@ void boot(long *args) {
         if (from_volume && programs[i].count && !programs[i].directory)
             fail("installed image has no approved DLL set without an image directory", i);
     }
-    if (action_key.ch[0] && (!media_path || !system_services || !dynamic_set || programs[1].count != 1))
-        fail("MSI action requires mounted media, system services and one dynamic peer DLL", 0);
+    if (action_count && (!media_path || !system_services || !dynamic_set || programs[1].count != action_count))
+        fail("MSI action requires mounted media, system services and one dynamic peer DLL per key", 0);
     if (dynamic_set && !total_libraries)
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
@@ -470,6 +488,12 @@ void boot(long *args) {
         if (installed || (i && (volume_child || boot_from_volume)))
             select_volume_program(i);
         set_arguments(i, suffix[i]);
+    }
+    if (action_count) {
+        action_reads = 1;
+        action_credit = 256 * 1024; // bounded FAT and directory overhead
+        for (unsigned i = 0; i < action_count; i++)
+            action_credit += programs[1].dlls[i].used;
     }
     if (defer_child == 2)
         check_child_names(processes);
@@ -484,16 +508,22 @@ void boot(long *args) {
         for (unsigned i = 0; i < set->count; ++i)
             receive_volume_image(&set->dlls[i], i + 1);
     }
-    if (slot == 1 && action_key.ch[0]) {
-        u32 status = msi_action_snapshot(set->dlls);
-        if (status)
-            fail("unapproved MSI action image", status);
-        set->dlls[0] = action_image;
+    if (slot == 1 && action_count) {
+        for (unsigned i = 0; i < action_count; i++) {
+            u32 status = msi_action_snapshot(set->dlls + i, i);
+            if (status)
+                fail("unapproved MSI action image", status);
+        }
+        Message seal = {.op = SealActionMedia};
+        if (rpc(&seal))
+            fail("MSI action read closure", 0);
         reserved_action_library = 1;
     }
     load_set(&set->image, set->dlls);
-    if (reserved_action_library && !tables[0].deferred_base)
-        fail("MSI action cannot be an implicit import", 0);
+    if (reserved_action_library)
+        for (unsigned i = 0; i < library_count; i++)
+            if (!tables[i].deferred_base || libraries[i].dependency_count)
+                fail("MSI action cannot be an implicit import", i);
     if (driver_worker)
         run_driver(spare_image);
     detect_compatibility();

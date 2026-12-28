@@ -227,7 +227,8 @@ enum {
     // Keep existing IPC operation numbers stable in quota diagnostics.
     ScConfig,
     QueryProduct,
-    LastRequest = QueryProduct,
+    SealActionMedia,
+    LastRequest = SealActionMedia,
     Chunk = 256
 };
 enum {

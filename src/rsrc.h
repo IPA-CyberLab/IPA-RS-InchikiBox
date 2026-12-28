@@ -6,7 +6,7 @@ enum { ResourceNodes = 4096, ResourceNameUnits = 127, StringType = 6 };
 typedef struct {
     const u8 *base;
     unsigned rva, size, nodes, metadata_end, data_start;
-    u8 used[Capacity / 32];
+    u8 used[ImageLimit / 32];
 } ResourceCheck;
 static unsigned resource_count(const u8 *table) {
     return decode(table + 12, 2) + decode(table + 14, 2);

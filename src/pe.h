@@ -2,6 +2,18 @@ typedef struct {
     u8 *data;
     u64 used;
 } Blob;
+static unsigned image_room(u64 bytes) {
+    // Never use PE fields for pre-isolation allocation. Larger slots
+    // provide space for alignment, zero sections and DLL reload data.
+    unsigned room = Capacity;
+    while (room < ImageLimit && bytes > room - Capacity / 4)
+        room += Capacity;
+    return room;
+}
+static u64 input_room(u64 bytes) {
+    unsigned room = image_room(bytes);
+    return bytes > Capacity && bytes < room ? room : bytes + 1;
+}
 static u8 *file;
 static u64 length;
 static u64 field(u64 pos, unsigned bytes) {
@@ -11,7 +23,7 @@ static u64 field(u64 pos, unsigned bytes) {
 }
 
 static u64 rva(u64 offset, unsigned bytes) {
-    if (offset >= Capacity)
+    if (offset >= module_room(current) || bytes > module_room(current) - offset)
         fail("invalid RVA", offset);
     return load(current->va + offset, bytes);
 }
@@ -113,7 +125,7 @@ static void bind_imports(Module *image) {
                 targets[used++] = target->address;
                 continue;
             }
-            if (name >= Capacity - 2)
+            if (name >= module_room(current) - 2)
                 fail("ordinal or invalid import", name);
             if (module == Ntdll && matches(name + 2, "__C_specific_handler", 0)) {
                 // Used only by the validated unwind dispatcher. Calling
@@ -163,23 +175,58 @@ static void relocations(u64 delta) {
         d += n;
     }
 }
+static int module_overlap(u64 base, unsigned span) {
+    // An existing small module can lie entirely between the endpoints
+    // of a larger allocation. Check the whole half-open interval.
+    for (unsigned i = 0; i <= library_count; i++) {
+        const Module *m = i ? libraries + i - 1 : &exe;
+        if (m->va && base < m->va + module_room(m) && m->va < base + span)
+            return 1;
+    }
+    return 0;
+}
 static u64 module_base(u64 preferred, int relocatable, int dynamic_base) {
-    if (!preferred || preferred % 65536 || preferred > STACK - Capacity)
+    unsigned room = module_room(current);
+    if (!preferred || preferred % 65536 || preferred > STACK - room)
         fail("image base", preferred);
-    u64 delta = preferred <= STACK - (LibraryLimit * 2 + 3) * Capacity ? Capacity : -(u64)Capacity;
+    // In the smallest step size, even a misaligned maximum slot can
+    // intersect at most ImageLimit / Capacity + 1 candidates.
+    enum { Tries = LibraryLimit * (ImageLimit / Capacity + 1) + 1 };
+    u64 delta = preferred <= STACK - (Tries + 2) * (u64)room ? room : -(u64)room;
     u64 base = preferred + (dynamic_base ? delta : 0);
-    for (unsigned attempt = 0; attempt <= LibraryLimit * 2; attempt++) {
-        // All allocations use the same maximum span. An offset preferred
-        // address may intersect two consecutive candidate ranges.
-        if (!module_at(base) && !module_at(base + Capacity - 1))
+    for (unsigned attempt = 0; attempt < Tries && base && base <= STACK - room; ++attempt) {
+        if (!module_overlap(base, room))
             return base;
         if (!relocatable)
             break;
         base += delta;
-        if (!base || base > STACK - Capacity)
-            break;
     }
     fail("module overlap", preferred);
+}
+typedef struct {
+    unsigned va, raw, bytes;
+} PeSlice;
+// Both the nonempty source intervals and all destinations are disjoint
+// and in ascending order. Move left shifts from the front and right
+// shifts from the back. A left shift cannot overwrite a pending right
+// shift: the latter's entire source ends before its destination ends.
+// Clear alignment and BSS gaps only when no live input remains there.
+static void place_sections(u8 *data, const PeSlice *s, unsigned count, unsigned headers,
+                           unsigned occupied) {
+    for (unsigned i = 0; i < count; i++)
+        if (s[i].bytes && s[i].va < s[i].raw)
+            memmove(data + s[i].va, data + s[i].raw, s[i].bytes);
+    for (unsigned i = count; i-- > 0;)
+        if (s[i].bytes && s[i].va > s[i].raw)
+            memmove(data + s[i].va, data + s[i].raw, s[i].bytes);
+    unsigned at = headers;
+    for (unsigned i = 0; i < count && at < occupied; i++) {
+        unsigned stop = s[i].va < occupied ? s[i].va : occupied;
+        memset(data + at, 0, stop - at);
+        at = s[i].va + s[i].bytes;
+    }
+    if (at < occupied)
+        memset(data + at, 0, occupied - at);
 }
 static void map_pe(Blob *blob, unsigned dll) {
     current = dll ? libraries + dll - 1 : &exe;
@@ -215,12 +262,14 @@ static void map_pe(Blob *blob, unsigned dll) {
         fail("relocations stripped", preferred);
     current->va = module_base(preferred, movable, movable && (field(o + 70, 2) & 64));
     u64 headers = field(o + 60, 4), extent = field(o + 56, 4), section = o + 240;
-    if (!current->va || current->va % 65536 || current->va > STACK - Capacity ||
-        extent > Capacity || field(o + 32, 4) != Page || field(o + 36, 4) != 512 || headers % 512 ||
+    if (!current->va || current->va % 65536 || current->va > STACK - module_room(current) ||
+        extent > module_room(current) || field(o + 32, 4) != Page || field(o + 36, 4) != 512 || headers % 512 ||
         headers > length || headers > extent || headers < section + 40 * count)
         fail("image layout", current->va);
-    for (unsigned i = 0; i < headers; i++)
-        current->bytes[i] = file[i];
+    int in_place = current->bytes == file;
+    PeSlice slices[96];
+    if (!in_place)
+        memcpy(current->bytes, file, headers);
     u64 next = (headers + 4095) & ~4095ul, raw_end = headers;
     for (unsigned i = 0; i < next / Page; i++)
         current->modes[i] = R;
@@ -239,13 +288,17 @@ static void map_pe(Blob *blob, unsigned dll) {
         next = (va + mem + 4095) & ~4095ul;
         for (u64 j = va / Page; j < next / Page; j++)
             current->modes[j] = mode;
-        for (u64 j = 0; j < n; j++)
-            current->bytes[va + j] = file[raw + j];
+        if (in_place)
+            slices[i] = (PeSlice){va, raw, n};
+        else if (n)
+            memcpy(current->bytes + va, file + raw, n);
         if (n)
             raw_end = raw + n;
     }
     if (next != extent)
         fail("SizeOfImage", extent);
+    if (in_place)
+        place_sections(file, slices, count, headers, extent < length ? extent : length);
     current->extent = extent;
     for (unsigned i = 0; i < 16; i++) {
         dir[i] = field(o + 112 + 8 * i, 4);

@@ -620,3 +620,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。媒体の [Binary 表](../src/msibinary.h)、[ストリーム検査](../tests/msibinary/client.c)、[参照寿命とアクション照会](../tests/msibind/client.c) は [一次資料](design.md#msi-の-binary-表と参照の寿命) に基づく自作 MIT。試験用の 6 件のオブジェクトは自作 DLL と短い独自のバイト列。LLVM 18.1.3 はビルド専用、手書きの宣言と DEF、CRT なし。第三者の DLL や画像、静的ライブラリは取り込んでいない。
 
 2026-12-28。MSI を再度開く検査 PE は自作 MIT。LLVM 18.1.3、独自の宣言と DEF、CRT なし。試験資材のみ。外部ソース、追加の依存物なし。
+
+2026-12-28。[2 本目の DLL](../tests/msipair/verify.c) と [自作 FAT 生成処理](../tests/msipair/pack.h)、起動側のサイズ検査、PE 再配置、媒体の転送と測定は自作 MIT。[一次資料](design.md#複数の即時実行-dll-と大きなモジュール) に基づく。大きい読み取り専用セクションは独自の配列で、第三者資材を含まない。既存の LLVM 18.1.3 と手書き DEF から生成するテスト DLL に CRT はリンクしない。検査用 MSI はビルド生成物。追加依存なし。

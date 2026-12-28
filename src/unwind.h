@@ -17,7 +17,7 @@ static void add_restore(UnwindPlan *p, unsigned kind, unsigned first, unsigned s
     p->ops[p->n++] = (RestoreStep){kind, first, second, offset, advance};
 }
 static const u8 *metadata(Module *m, u64 at, u64 n) {
-    if (!n || at >= Capacity || n > Capacity - at)
+    if (!n || at >= module_room(m) || n > module_room(m) - at)
         fail("unwind metadata bounds", at);
     for (unsigned i = at / Page; i <= (at + n - 1) / Page; i++)
         if ((m->modes[i] & (R | W)) != R)
@@ -50,7 +50,7 @@ static void prepare_functions(Module *m, u32 table, u32 bytes) {
     u32 previous = 0;
     for (u32 off = 0; off < bytes; off += stride, row += stride) {
         u32 start = decode(row, 4), end = function_end(m, row);
-        if (start < previous || start >= end || end > Capacity || (arm && start % 4))
+        if (start < previous || start >= end || end > module_room(m) || (arm && start % 4))
             fail("invalid function range", start);
         access_at(m->va + start, end - start, X);
         UnwindPlan plan;

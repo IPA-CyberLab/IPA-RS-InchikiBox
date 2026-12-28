@@ -63,7 +63,17 @@ static void check_package_budget(void) {
     for (unsigned i = 0; i < PackageCalls; i++)
         CHECK(package_budget(0, 1));
     CHECK(package_bytes == PackageCalls && !package_budget(0, 1));
-    package_bytes = package_calls = clients = check_media = 0;
+    package_bytes = package_calls = check_media = 0;
+    action_reads = 1;
+    action_credit = 1024;
+    CHECK(!package_budget(1, 32) && seal_action_media(1) == 5);
+    clients = 2;
+    CHECK(!package_budget(0, 1) && !package_budget(1, 0) && !package_budget(1, 1025));
+    CHECK(!package_bytes && !package_calls && seal_action_media(0) == 5);
+    CHECK(package_budget(1, 768) && !package_budget(1, 257) && action_credit == 256);
+    CHECK(!seal_action_media(1) && !action_reads && !action_credit);
+    CHECK(!package_budget(1, 1) && seal_action_media(1) == 5);
+    package_bytes = package_calls = clients = 0;
 }
 static void product_registration(Message batch) {
     static const ProductRecord sample = {.fields = {{u"{F5AA3150-AD74-4F34-83A6-BAF66C993381}"},

@@ -38,8 +38,24 @@ static int package_credit(unsigned n) {
     package_bytes += n;
     return 1;
 }
+// A launcher-approved, bounded pre-load read phase in worker 1 only.
+// Seal it before PE parsing. No broker message can open this window.
+static unsigned action_credit;
+static int action_reads;
+static u32 seal_action_media(unsigned owner) {
+    if (!action_reads || owner != 1 || clients != 2)
+        return 5;
+    action_reads = 0;
+    action_credit = 0;
+    return 0;
+}
 static int package_budget(unsigned owner, unsigned n) {
-    return check_media && !owner && clients == 1 && package_credit(n);
+    if (check_media && !owner && clients == 1)
+        return package_credit(n);
+    if (!action_reads || owner != 1 || clients != 2 || n > action_credit || !package_credit(n))
+        return 0;
+    action_credit -= n;
+    return 1;
 }
 static void read_media(unsigned owner, Message *m) {
     unsigned n = m->n, request = m->b;

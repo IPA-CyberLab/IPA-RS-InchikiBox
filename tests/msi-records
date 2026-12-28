@@ -1,0 +1,30 @@
+#!/bin/bash
+# Bad counters, hashes, duplicate observations and partial runs must fail.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+f=build/msi-profile.tsv
+tools/msi-records local <"$f" >"$work/ok"
+cmp "$f" "$work/ok"
+reject() {
+    if tools/msi-records local <"$work/bad" >/dev/null; then
+        echo "unexpected MSI profile acceptance ($1)" >&2
+        exit 1
+    fi
+}
+head -n -1 "$f" >"$work/bad"
+reject truncated
+{ cat "$f"; tail -1 "$f"; } >"$work/bad"
+reject duplicate
+for field in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
+    awk -F'\t' -v k="$field" 'BEGIN{OFS=FS} NR==3{$k="bad"} {print}' "$f" >"$work/bad"
+    reject "$field"
+done
+echo 'MSI profile completeness, hashes, result fields and counters checked'

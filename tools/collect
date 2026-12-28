@@ -7,6 +7,10 @@ work=$(mktemp -d build/collect.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 cat >"$work/log"
 tools/compare "$work" <"$work/log"
+if [[ -e build/msi-profile.tsv ]]; then
+    tools/msi-records local <build/msi-profile.tsv >"$work/msi-local.tsv"
+    tools/msi-records ci <"$work/log" >"$work/msi-ci.tsv"
+fi
 tools/profile-log <"$work/log" >"$work/desktop-ci.tsv"
 { cat build/x86_64.tsv; tail -n +2 build/aarch64.tsv; } >"$work/local.tsv"
 cp build/profile.tsv "$work/desktop-local.tsv"

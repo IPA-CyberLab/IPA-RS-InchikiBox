@@ -85,10 +85,10 @@ static void receive_volume_image(Blob *blob, unsigned index) {
         fail("installed PE unavailable or not approved", m.error);
     memcpy(blob->data, transfer_bytes, m.n);
 }
-// Each input came from its own anonymous mapping of file size + 1.
+// Each input came from a separate, length-bounded anonymous mapping.
 // munmap rounds up to the host page boundary, including on 64-KiB hosts.
 static long release_input(Blob *file) {
-    long rc = call(UnmapHost, file->data, file->used + 1, 0);
+    long rc = call(UnmapHost, file->data, input_room(file->used), 0);
     if (!rc)
         *file = (Blob){0};
     return -rc;

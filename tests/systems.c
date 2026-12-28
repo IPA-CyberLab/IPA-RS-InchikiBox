@@ -463,7 +463,59 @@ static void os_api_checks(void) {
     CHECK(OS_API(RtlVerifyVersionInfo, STACK, 55, ge) == NtVersionMismatch);
     app_level = LegacyApps;
 }
+static void section_moves(void) {
+    CHECK(input_room(Capacity) == Capacity + 1);
+    CHECK(input_room(Capacity + 1) == 2 * Capacity);
+    CHECK(input_room(ImageLimit) == ImageLimit + 1);
+    // Compare the overlapping implementation with a separate input and
+    // output oracle. Vary both sets of gaps, including a zero-fill section.
+    for (unsigned pattern = 0; pattern < 65536; pattern++) {
+        u8 actual[80], expected[80] = {0};
+        PeSlice slices[4];
+        for (unsigned j = 0; j < sizeof(actual); j++)
+            actual[j] = j + 1;
+        memcpy(expected, actual, 8);
+        unsigned src = 8, dst = 8;
+        for (unsigned i = 0; i < 4; i++) {
+            unsigned gap = pattern >> (4 * i);
+            src += gap & 3;
+            dst += (gap >> 2) & 3;
+            unsigned n = i == 1 && (pattern & 1) ? 0 : 7;
+            slices[i] = (PeSlice){dst, src, n};
+            memcpy(expected + dst, actual + src, n);
+            src += n;
+            dst += 7;
+        }
+        unsigned occupied = 52 + (pattern & 15);
+        memcpy(expected + occupied, actual + occupied, sizeof(actual) - occupied);
+        place_sections(actual, slices, 4, 8, occupied);
+        for (unsigned j = 0; j < sizeof(actual); j++)
+            CHECK(actual[j] == expected[j]);
+    }
+}
+static void unequal_image_slots(void) {
+    const u64 start = 0x180000000ul;
+    exe.va = start + Capacity;
+    exe.room = Capacity;
+    library_count = 1;
+    current = libraries;
+    current->room = ImageLimit;
+    CHECK(!module_at(start) && !module_at(start + ImageLimit - 1));
+    CHECK(module_overlap(start, ImageLimit));
+    CHECK(!module_overlap(start - Capacity, 2 * Capacity));
+    CHECK(module_base(start, 1, 0) == start + ImageLimit);
+    current->va = start + ImageLimit;
+    CHECK(module_at(current->va + ImageLimit - 1) == current);
+    CHECK(!module_at(current->va + ImageLimit));
+    CHECK(module_overlap(current->va - Capacity, 2 * Capacity));
+    CHECK(!module_overlap(current->va + ImageLimit, Capacity));
+    current->va = exe.va = 0;
+    current->room = exe.room = library_count = 0;
+    current = &exe;
+}
 void boot(void) {
+    section_moves();
+    unequal_image_slots();
     manifests();
     version_layout();
     system_bytes = storage;

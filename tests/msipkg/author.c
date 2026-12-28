@@ -25,7 +25,7 @@ static const char *values[MaxText];
 static u16 references[MaxText];
 static u16 column[4][128];
 static Stream *catalog;
-#ifdef LARGE_CABINET
+#if defined(LARGE_CABINET) || defined(PAIR_DLL)
 static u8 file[4 * 1024 * 1024];
 #else
 static u8 file[16384];
@@ -145,7 +145,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef MANY_OBJECTS
+#ifdef PAIR_DLL
+#define PACKAGE_X64 "{AAFDE701-A631-4F8F-86CB-2AB6C5CD6ECA}"
+#define PACKAGE_A64 "{EFEE11F1-ECA7-43C4-924B-AB8DF7D573C0}"
+#elif defined(MANY_OBJECTS)
 #define PACKAGE_X64 "{50A7757F-41ED-4944-986F-73AAA182960C}"
 #define PACKAGE_A64 "{DFECB7D2-9DF8-49FB-A4C5-19E1D01721FF}"
 #else
@@ -338,8 +341,16 @@ static void rows(int arm) {
         {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
     static const char *const steps[] = {
 #ifdef ACTION_DLL
+#ifdef PAIR_DLL
+        "LaunchConditions",0,"605",
+#else
         "LaunchConditions",0,"600",
+#endif
         "Carry",0,"340",
+#ifdef PAIR_DLL
+        "VerifyStart",0,"599",
+        "VerifyEnd",0,"601",
+#endif
         "CancelAction","ABORT = \"1\"","346",
         "ProbeMachine",0,"337",
 #endif
@@ -425,6 +436,9 @@ static unsigned tree(unsigned low, unsigned high, unsigned depth) {
     encode(p + 72, 4, tree(i + 1, high, depth + 1));
     return i + 1;
 }
+#ifdef PAIR_DLL
+#include "../msipair/pack.h"
+#endif
 static unsigned pack(void) {
     unsigned dirs = (count + 4) / 4, mf = 1 + dirs, first = mf + 1, used = 0;
     u8 *fat = file + 512, *mini = file + (mf + 1) * 512, *data = mini + 512;
@@ -438,7 +452,7 @@ static unsigned pack(void) {
             j--;
         }
         order[j] = i;
-#if defined(LARGE_CABINET) || defined(SERVICE_CABINET)
+#if defined(LARGE_CABINET) || defined(SERVICE_CABINET) || defined(PAIR_DLL)
         if (i + 1 == count)
             continue;
 #endif
@@ -467,7 +481,9 @@ static unsigned pack(void) {
     for (unsigned i = 1; i < first + sectors; i++)
         encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
     unsigned total = first + sectors;
-#if defined(SERVICE_CABINET)
+#if defined(PAIR_DLL)
+    total = action_pack(streams + count - 1, total);
+#elif defined(SERVICE_CABINET)
     total = service_pack(streams + count - 1,total);
 #elif defined(LARGE_CABINET)
     total = big_pack(streams + count - 1, total);
@@ -495,13 +511,22 @@ void boot(u64 *args) {
 #ifdef ACTION_DLL
     Stream *dll = stream("#Binary.GuestActions");
     for (;;) {
+#ifdef PAIR_DLL
+        if (dll->size == 2560)
+            break;
+        long bytes = call(Read, 0, dll->bytes + dll->size, 2560 - dll->size);
+#else
         long bytes = call(Read, 0, dll->bytes + dll->size, sizeof(dll->bytes) - dll->size);
+#endif
         REQUIRE(bytes >= 0);
         if (!bytes)
             break;
         append(dll, bytes);
     }
     REQUIRE(dll->size == 2560);
+#ifdef PAIR_DLL
+    stream("#Binary.Quality");
+#endif
 #ifdef MANY_OBJECTS
     bytes(stream("#Binary.One"), "111", 3);
     bytes(stream("#Binary.Two"), "2222", 4);

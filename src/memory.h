@@ -1,5 +1,6 @@
 // All addresses in the CPU and loader are guest integers.
-enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, StackSize = 65536 };
+enum { R = 1, W = 2, X = 4, Page = 4096, Capacity = 2 * 1024 * 1024, ImageLimit = 4 * Capacity,
+       StackSize = 65536 };
 #define STACK 0x700000000000ul
 #define GATE 0x710000000000ul
 #define DRIVER_POOL 0xffffa00000000000ul
@@ -49,7 +50,8 @@ static unsigned running, thread_count = 1, thread_memory = 1;
 static u8 *extra_stack;
 #include "imagecount.h"
 typedef struct {
-    u8 *bytes, modes[Capacity / Page];
+    u8 *bytes, modes[ImageLimit / Page];
+    unsigned room;
     u64 va, entry, dir[16], size[16];
     u32 functions_rva, function_count, extent, handler_slot, required_version;
     u16 subsystem_version, subsystem, machine;
@@ -61,15 +63,20 @@ static unsigned library_count;
 enum { SystemSpan = 65536, SystemText = Page, SystemData = 5 * Page };
 static Module systems[SystemLimit];
 static void (*build_system_image)(unsigned);
+// Preserve the original two-MiB address spacing for small images. A
+// larger slot belongs to just one approved input in a private worker.
+static unsigned module_room(const Module *m) {
+    return m->room ? m->room : Capacity;
+}
 static Module *module_at(u64 ip) {
     if (ip - SYSTEM_START < SystemSpan * SystemLimit) {
         Module *m = systems + (ip - SYSTEM_START) / SystemSpan;
         return m->va ? m : 0;
     }
-    if (exe.va && ip - exe.va < Capacity)
+    if (exe.va && ip - exe.va < module_room(&exe))
         return &exe;
     for (unsigned i = 0; i < library_count; i++)
-        if (libraries[i].va && ip - libraries[i].va < Capacity)
+        if (libraries[i].va && ip - libraries[i].va < module_room(libraries + i))
             return &libraries[i];
     return 0;
 }
@@ -195,7 +202,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (!region || (cpu == OptionalRead && !region->bytes))
         return address_fault("guest address", addr, mode, cpu);
     off = addr - region->va;
-    unsigned limit = region->va >= SYSTEM_START ? SystemSpan : Capacity;
+    unsigned limit = region->va >= SYSTEM_START ? SystemSpan : module_room(region);
     if (n && n <= limit - off) {
         for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
             if ((region->modes[i] & mode) != mode)

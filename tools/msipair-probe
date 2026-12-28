@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/msipair/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Verify.dll" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for library in kernel32 msi; do
+        llvm-dlltool -m "$m" -d "tests/msidll/$library.def" -l "$out/$library.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/msipair/verify.c -o "$out/actions.obj"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Verify.dll" \
+        "$out/actions.obj" "$out/kernel32.lib" "$out/msi.lib"
+done
+(cd build/msipair && sha256sum */Verify.dll >SHA256SUMS)
+cmp tests/msipair/SHA256SUMS build/msipair/SHA256SUMS

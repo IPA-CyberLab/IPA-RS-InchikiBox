@@ -83,7 +83,8 @@ static void identity(unsigned index) {
     }
 }
 static void image_span(u64 base, u64 va, u64 length, int mode) {
-    if (va - base >= Capacity || length > Capacity - (va - base))
+    Module *m = module_at(base);
+    if (!m || base != m->va || va - base >= m->extent || length > m->extent - (va - base))
         fail("TLS image span", va);
     if (length)
         access_at(va, length, mode);
@@ -189,7 +190,7 @@ static void copy_writable(unsigned index, int restore) {
             i++;
         if (i == Page)
             continue;
-        if (tail >= Capacity / Page)
+        if (tail >= module_room(m) / Page)
             fail("DLL reload data quota", index);
         pristine[page] = tail++;
         memcpy(m->bytes + pristine[page] * Page, p, Page);

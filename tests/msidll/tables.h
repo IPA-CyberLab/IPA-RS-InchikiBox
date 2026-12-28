@@ -1,8 +1,11 @@
 static const Col Binary[] = {{"Name", 0x2d48}, {"Data", 0x0900}};
 static const char *const binaries[] = {
     "GuestActions", "1",
+#ifdef PAIR_DLL
+    "Quality",      "1",
+#endif
 #ifdef MANY_OBJECTS
-    "One", "1", "Two", "1", "Three", "1", "Four", "1", "Five", "1",
+    "One",          "1", "Two", "1", "Three", "1", "Four", "1", "Five", "1",
 #endif
 };
 TABLE(Binary, binaries);
@@ -11,12 +14,23 @@ static const Col CustomAction[] = {{"Action", 0x2d48},
                                    {"Source", 0x1d48},
                                    {"Target", 0x1dff},
                                    {"ExtendedType", 0x1104}};
-static const char *const actions[] = {"ProbeMachine", "257", "GuestActions", "Machine", 0,
-                                      "Carry",        "1",   "GuestActions", "Carry",   0,
-                                      "CancelAction", "1",   "GuestActions", "Cancel",  0};
+static const char *const actions[] = {
+#ifdef PAIR_DLL
+    "VerifyStart",  "257", "Quality",      "Validate", 0,
+    "VerifyEnd",    "1",   "Quality",      "Finish",   0,
+#endif
+    "ProbeMachine", "257", "GuestActions", "Machine",  0,
+    "Carry",        "1",   "GuestActions", "Carry",    0,
+    "CancelAction", "1",   "GuestActions", "Cancel",   0};
 TABLE(CustomAction, actions);
 static const Col LaunchCondition[] = {{"Condition", 0x2dff}, {"Description", 0x0fff}};
+#ifdef PAIR_DLL
+const char *const checks[] = {arm ? "PROBEDCPU = \"ARM64\" AND VERIFIED = \"Y\""
+                                  : "PROBEDCPU = \"AMD64\" AND VERIFIED = \"Y\"",
+                              "Second action result is missing or wrong"};
+#else
 const char *const checks[] = {arm ? "PROBEDCPU = \"ARM64\" AND COPIED = \"Znitial\""
                                   : "PROBEDCPU = \"AMD64\" AND COPIED = \"Znitial\"",
                               "Action result is missing or wrong"};
+#endif
 TABLE(LaunchCondition, checks);

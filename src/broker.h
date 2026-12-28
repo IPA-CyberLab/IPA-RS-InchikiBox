@@ -476,6 +476,12 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == SealActionMedia) {
+        m->value = m->n ? 87 : seal_action_media(i);
+        m->n = 0;
+        respond(c);
+        return;
+    }
     if (m->op == ReadMedia || m->op == ReadPackage) {
         read_media(i, m);
         respond(c);

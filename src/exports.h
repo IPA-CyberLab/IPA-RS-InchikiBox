@@ -11,7 +11,7 @@ typedef struct {
     unsigned first, count, pins, color;
     unsigned fixed;
     u64 deferred_base;
-    u16 pristine[Capacity / Page];
+    u16 pristine[ImageLimit / Page];
     Export slots[ExportLimit];
 } ExportTable;
 static ExportTable *tables;
@@ -87,7 +87,7 @@ static void read_exports(unsigned index) {
             if (offset + symbol(e->forward, offset, 0) >= end)
                 fail("forwarder outside export directory", offset);
         } else {
-            if (offset >= Capacity || (arm && (offset & 3)))
+            if (offset >= module_room(current) || (arm && (offset & 3)))
                 fail("invalid export RVA", offset);
             e->address = current->va + offset;
             access_at(e->address, arm ? 4 : 1, X);

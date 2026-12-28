@@ -1,0 +1,48 @@
+#!/bin/bash
+# Accept an exact set of three launches for each guest and fixture.
+set -euo pipefail
+export LC_ALL=C
+[[ $# == 1 && ( $1 == local || $1 == ci ) ]] || exit 2
+awk -F'\t' -v mode="$1" -v commit="$(git rev-parse HEAD)" -v host="$(uname -m)" '
+function fail() {bad=1; exit 1}
+function positive(v) {return v ~ /^[1-9][0-9]*$/}
+BEGIN {
+  header="commit\thost\tguest\tcategory\tmethod\tmsi\tsha256\tround\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us"
+  print header
+}
+FILENAME!="-" {
+  split(FILENAME,parts,"/")
+  split(substr($0,67),path,"/")
+  if(length(substr($0,1,64))!=64 || path[2]!="Files.msi") fail()
+  expected[parts[2],path[1]]=substr($0,1,64)
+  next
+}
+mode=="local" && FNR==1 {
+  if ($0!=header) fail()
+  next
+}
+mode=="ci" {
+  if ($6!="msi") next
+  job=$1
+  id=$2
+  if (!positive(id)) fail()
+  sub(/^[^\t]*\t[^\t]*\t[^ ]+ /, "")
+}
+{
+  if (NF!=13 || $1!=commit || $2!~/^(x86_64|aarch64)$/ || $3!~/^(x86_64|aarch64)$/ ||
+      $4!="msi" || $5!="interpreter" || $6!~/^(msidll|msipair)$/ ||
+      $7!=expected[$6,$3] || length($7)!=64 || $8!~/^[123]$/ ||
+      $9!="MsiInstallProduct=0" || $10!="0" || !positive($11) ||
+      ($12!="" && !positive($12)) || $13!~/^(0|[1-9][0-9]*)$/ ||
+      ++seen[$2,$3,$6,$8]!=1) fail()
+  if (mode=="ci") {
+    name=$2=="x86_64" ? "local (ubuntu-24.04, x86_64)" : "local (ubuntu-24.04-arm, aarch64)"
+    if (job!=name || (jobid[$2] && jobid[$2]!=id) || (cpu[id] && cpu[id]!=$2)) fail()
+    jobid[$2]=id
+    cpu[id]=$2
+  } else if ($2!=host) fail()
+  rows++
+  print
+}
+END {if (bad || rows!=(mode=="ci"?24:12)) exit 1}
+' tests/{msidll,msipair}/PACKAGES.sha256 -

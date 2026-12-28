@@ -1,0 +1,87 @@
+#!/bin/bash
+# Multiple action DLLs. The last payload fills complete FAT sectors,
+# so changing just the last byte must invalidate the entire approval.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msidll,msipair,msibinary,msisetup,msideflate,msiinstall} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msipair/PACKAGES.sha256 ]]; then tools/author-msi --pair; fi
+cmp tests/msipair/PACKAGES.sha256 build/msipair/PACKAGES.sha256
+(cd build/msipair && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    if [[ $code != "$rc" ]] || ! printf '%s' "$text" | cmp - "$work/actual"; then
+        cat "$work/err" >&2
+        cat "$work/actual" >&2
+        exit 1
+    fi
+}
+unchanged() {
+    [[ "$before" == "$(sha256sum "$volume")" ]]
+    expect 0 '' "${state[@]}" --args empty "tests/msiinstall/$other.exe"
+}
+for guest in x86_64 aarch64; do
+    other=x86_64
+    if [[ $guest == x86_64 ]]; then other=aarch64; fi
+    base=$work/$guest
+    cp "build/msipair/$guest/Files.msi" "$base.msi"
+    {
+        head -c -1 "$base.msi"
+        printf '\125'
+    } >"$base-damaged.msi"
+    chmod 0400 "$base"*.msi
+    volume=$work/volume
+    expect 0 '' --state-scope fixture/pair --create-state "$volume"
+    before=$(sha256sum "$volume")
+    state=(--state-scope fixture/pair --state "$volume")
+    service=(--system-services "tests/msisetup/$guest.exe" "guest/system/$guest.exe")
+    small=(--msi-action GuestActions --peer-dll "tests/msidll/$guest/Actions.dll")
+    large=(--msi-action Quality --peer-dll "tests/msipair/$guest/Verify.dll")
+    size=$(stat -c %s "tests/msipair/$guest/Verify.dll")
+    [[ $size -gt 3145728 ]]
+    expect 0 $'GuestActions\t2560\nQuality\t'"$size"$'\n' --msi-media "$base.msi" "tests/msibinary/$other.exe"
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$base.msi" --dynamic "${small[@]}" "${service[@]}"
+    grep -Fxq 'MSI action=VerifyStart sequence=599 type=257 status=50 done=2 skipped=1' "$work/err"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base.msi" --dynamic "${small[@]}" "${small[@]}" "${service[@]}"
+    grep -Fq 'invalid MSI action key' "$work/err"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base.msi" --dynamic "${small[@]}" --msi-action Quality "${service[@]}"
+    grep -Fq 'one dynamic peer DLL per key' "$work/err"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base.msi" --dynamic \
+        --msi-action Quality --peer-dll "tests/msidll/$guest/Actions.dll" \
+        --msi-action GuestActions --peer-dll "tests/msipair/$guest/Verify.dll" "${service[@]}"
+    grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base-damaged.msi" --dynamic "${small[@]}" "${large[@]}" "${service[@]}"
+    grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
+    unchanged
+    for order in normal reversed; do
+        if [[ $order == normal ]]; then
+            allow=("${small[@]}" "${large[@]}")
+        else
+            expect 0 '' --state-scope fixture/pair --create-state "$volume"
+            allow=("${large[@]}" "${small[@]}")
+        fi
+        expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" --dynamic "${allow[@]}" "${service[@]}"
+        [[ ! -s $work/err ]]
+        expect 0 'desk file version 1second file' "${state[@]}" --args private "tests/msideflate/$other.exe"
+        unlink "$volume"
+        echo "MSI DLL pair $guest second=$size order=$order, reload, last-byte check, permissions and $other readback passed"
+    done
+done
