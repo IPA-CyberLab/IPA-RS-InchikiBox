@@ -2134,3 +2134,9 @@ CUI のハンドラー登録と解除、NULL による Ctrl+C の無視を扱う
 2026-12-28。Microsoft C ランタイム（MSVC 17）の [fwrite](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fwrite?view=msvc-170)、[モードの設定](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/setmode?view=msvc-170)、[fflush](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fflush?view=msvc-170)、[ferror](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/ferror?view=msvc-170)、[clearerr](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/clearerr?view=msvc-170) を参照。
 
 標準出力と標準エラーは同期、バッファリングなし。確保済みの標準ハンドルか仮想ディスク上のファイルにだけ仲介要求を出す。fflush は同じロックで先行出力の完了を待って宛先を確認する。積、ゲスト領域、ハンドル種別を検査し、一度に 2048 バイトまでを変換して送る。テキストの LF 追加分は書けた要素数に含めない。競合時は待機者に所有権を譲り、引数と復帰先を保って同じ API 呼出しを再開。明示的なロックの取得と区別する。CRT からの名前付きパイプ、コンソール画面バッファ、UTF-16 モード、遅延書き出しは未対応。
+
+### Win64 の可変引数と標準ストリーム
+
+2026-12-28、MSVC 17 の [x64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)、[Windows ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)、[va_list](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/va-arg-va-copy-va-end-va-start?view=msvc-170)、[書式指定](https://learn.microsoft.com/en-us/cpp/c-runtime-library/format-specification-syntax-printf-and-wprintf-functions?view=msvc-170)、[書き込み指定の既定値](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/set-printf-count-output?view=msvc-170) を参照した。
+
+fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以降、ARM64 では x2～x7 と SP 以降から書式が必要とする分だけ取得。vfprintf ではゲスト上の va_list を進める。整数、ポインター、文字列、文字、幅と精度を扱い、ワイド文字はプロファイルの CP932 に変換。ホストの printf を呼ばない。書式 4096 バイト未満、最大 128 引数と出力 16384 バイトに制限。浮動小数点、位置指定、ロケールの変更、%n は未対応。未対応指定は出力前に診断する。

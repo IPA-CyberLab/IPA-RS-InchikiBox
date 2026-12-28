@@ -2407,3 +2407,9 @@ Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 h
 手元の Linux x86-64 で `crtwrite` の両ゲストが標準出力 XYab elements=2。仮想ファイルに向けた標準エラーで LF 変換、バイナリの NUL と LF、ロックをまたぐ別スレッドの書き込み、2048 バイトの境界を 2 回通る転送を実施。再度開いて全 4111 バイトを照合。クローズ後と読み取り専用宛てのエラー、桁あふれ、エラー解除も確認。`tests/runtime-values`、systems、child、localwait、boundary、peinventory、Linux AArch64 クロスビルドと監査を通過。実機と対象版の比較は未検証。
 
 別に保存した 079db3a1 相当の Linux x86-64 実行ファイルで `tests/native-entrypoints` を両ゲストについて完走。従来の実行時間枠では途中だったため、外側の制限を 2400 秒に拡大。現在版で再確認する。
+
+### 2026-12-28 可変引数
+
+手元 Linux x86-64 の `tests/runtime-values` で両ゲストの `crtprint` が返す 59 と 31、および全出力を照合。レジスターとスタックにまたがる引数、コンパイラー生成の va_list、符号、16 進と 8 進、可変幅と精度、整数の幅、CP932 のあ、2 バイト文字を途中で切らない精度を確認。%n はどちらも標準出力 0 バイト、指定の診断と終了値 255。systems、child、localwait、boundary、peinventory、Linux AArch64 クロスビルドと監査も通過。
+
+[02bc39c9 の両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52375034461) を確認。[同版の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52375034461/job/162000767865) で待機可能タイマーの通常試験は manual=1 auto=1 period=2 rights=1 cancel=1。対象版 Windows と物理ホストによる判定は保留。

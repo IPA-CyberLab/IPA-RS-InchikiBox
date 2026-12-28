@@ -87,6 +87,7 @@ static u64 crt_initializers(unsigned id, u64 start, u64 end) {
 }
 #include "crtlock.h"
 #include "crtoutput.h"
+#include "crtformat.h"
 static u64 crt_api(unsigned id, const u64 *a) {
     switch (id) {
     case Api__iob_func:
@@ -109,6 +110,9 @@ static u64 crt_api(unsigned id, const u64 *a) {
     case Apiferror:
     case Apiclearerr:
         return crt_error_flag(id, a[0]);
+    case Apifprintf:
+    case Apivfprintf:
+        return crt_print(id, a);
     case Apiabort:
         finish_process(3);
     case Api_errno:

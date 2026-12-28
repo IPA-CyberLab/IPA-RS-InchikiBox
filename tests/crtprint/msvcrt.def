@@ -1,0 +1,6 @@
+LIBRARY MSVCRT.dll
+EXPORTS
+__iob_func
+fprintf
+vfprintf
+fflush
