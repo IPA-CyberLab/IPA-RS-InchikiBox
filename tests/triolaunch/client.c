@@ -135,7 +135,12 @@ void start(void) {
     for (U i = 0; i < count; ++i) {
         U code;
         check(GetExitCodeProcess(all[i], &code) && code == codes[i], 24 + i);
-        check(GetExitCodeThread(peer[i].thread, &code) && code == codes[i], 27 + i);
+        // Distinguish which observation failed without retrying the read.
+        // ExitProcess must have signaled this thread before the process.
+        check(WaitForSingleObject(peer[i].thread, 0) == 0, 40 + i);
+        check(GetExitCodeThread(peer[i].thread, &code), 43 + i);
+        check(code != 259, 46 + i);
+        check(code == codes[i], 27 + i);
         check(CloseHandle(peer[i].thread) && CloseHandle(all[i]), 30);
         peer[i].thread = 0;
         if (policy)

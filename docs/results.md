@@ -1783,3 +1783,9 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 [2 組のアプリ一覧](../tests/pod-appdesk) の試験では手元で Pod 定義のコマンドを実行した。両方で同じイベント名とファイル名を使い、東の計算は 123 + 45 = 168、西の計算は 777 − 10 = 767。直接接続と [自作 RDP](../tests/rdp/pair.cjs) で、2 つの保存領域から 4 本の担当 ISA を入れ替えて再開した。再表示した画素と終了後の UTF-16LE ファイルを別々に照合した。既存の日別メモでも直接接続と RDP の両方で同時実行を再確認した。
 
 [a8ef45db の Linux 試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52244692410) は x86-64 と AArch64 の両ジョブで、2 組のアプリ一覧の起動と保存、再認証、相手のコードと保存領域の拒否、4 本の ISA 反転後の再読込が通った。Pod 定義のコマンドを抽出した実行で、クラスタへの投入と実機上のネットワーク分離は未検証。
+
+## Windows 11 ARM64 補助比較の再現性
+
+2026-12-28、25H2 26200.10251 en-US。[8d2c8fe5 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52240658308/job/161549121820) で [apcnt](../tests/apcnt) の最初の非通知 NtDelayExecution(0) は 0、既存の記録は 0x40000024 だった。残り 95 語は一致した。同じ補助環境での比較では 2 通りの記録を区別して警告し、日本語版と他の機種では既存の照合を保つ。Linux は [実行権を譲れたか](../src/scheduler.h) で分岐し、[単体試験](../tests/localwait.c) は両方を検査する。参考にした [SwitchToThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-switchtothread) は Win32 の関数であり、NT で返る値の根拠はこの実測に限る。
+
+[ae88497e の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52246561622/job/161567861577) で [親と子 3 本](../tests/triolaunch) の終了値 27 を観測した。最初の子プロセスの終了値は一致し、その主スレッドを確認する箇所が不一致だった。旧版では API の失敗と終了値の差を区別できなかった。[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) の順序と [GetExitCodeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodethread) を参照し、子ごとに [待ち時間 0](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) で未通知なら 40～42、取得失敗なら 43～45、259 なら 46～48、その他の不一致なら 27～29 を返す。失敗時に値を取り直さない。手元の Linux x86-64 は `tools/host && tests/launch-set` で親と子の ISA 全 16 通りに合格した。元の終了値 27 の原因は未確定。

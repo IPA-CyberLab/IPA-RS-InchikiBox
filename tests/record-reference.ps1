@@ -353,6 +353,20 @@ function Invoke-RecordProbe {
                         Write-Warning "$Guest $Opt alternate empty TMP ANSI result"
                         continue
                     }
+                    # A zero NT delay can yield even in this one-guest-thread
+                    # probe. Preserve both full observations on this auxiliary
+                    # host. The APC order, consumption and every wait stay exact.
+                    if ($Auxiliary -and !$serverSystem -and $Guest -eq 'aarch64' -and
+                        $Locale -eq 'en-US' -and $Opt -eq 'apcnt' -and $basis -eq 'observed') {
+                        $yielded = $expectedRecord.Split(' ')
+                        if ($yielded.Length -ne 96 -or $yielded[0] -cne '1073741860' -or
+                            $yielded[95] -cne '19') { throw 'Invalid NT delay control' }
+                        $yielded[0] = '0'
+                        if ($report -ceq ($yielded -join ' ')) {
+                            Write-Warning "$Guest $Opt zero NT delay returned STATUS_SUCCESS"
+                            continue
+                        }
+                    }
                     # A synthesized WM_QUIT can span a timer tick after
                     # the last ordinary message. Preserve the raw record
                     # and allow only that one boolean in auxiliary runs.
