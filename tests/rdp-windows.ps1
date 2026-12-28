@@ -195,7 +195,7 @@ try {
     if ($env:NODE_OPTIONS -or $env:NODE_PATH) { throw 'Unexpected Node environment' }
     # A separate consent window can leave MainWindowHandle unchanged.
     # Query only this verified mstsc PID on the disposable comparison host.
-    # Do not ask for names, text, screenshots, child controls or any action.
+    # No response to a security warning can be issued by this observer.
     $uiReady = $false
     try {
         Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -203,6 +203,52 @@ try {
         $uiReady = $null -ne [System.Windows.Automation.AutomationElement]::ProcessIdProperty
     } catch {}
     Write-Host "mstsc window properties available=$uiReady"
+    # Only count exact, fixed English labels on buttons under a verified
+    # top-level window of the test process. Never request title strings,
+    # text, control values, passwords or images. Never invoke an action.
+    function Read-InchikiButtons($Windows, [int]$ProcessId, $Filter) {
+        if ($Windows.Count -eq 0) { return 'buttons=0' }
+        try {
+            $element = [System.Windows.Automation.AutomationElement]
+            $match = [System.Windows.Automation.PropertyCondition]
+            $kind = $match::new($element::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
+            $scope = [System.Windows.Automation.TreeScope]::Descendants
+            $ignoreCase = [System.Windows.Automation.PropertyConditionFlags]::IgnoreCase
+            $button = [System.Windows.Automation.AndCondition]::new(
+                [System.Windows.Automation.Condition[]]@($Filter,$kind))
+            $choices = [ordered]@{
+                certificate='View certificate'
+                yes='Yes'
+                no='No'
+                ok='OK'
+                cancel='Cancel'
+                allow='Allow'
+                connect='Connect'
+                continueButton='Continue'
+                details='Show details'
+                open='Open'
+            }
+            $matched = [ordered]@{}
+            $count = 0
+            foreach ($window in $Windows) {
+                if ($window.GetCurrentPropertyValue($element::ProcessIdProperty,$true) -ne $ProcessId) {
+                    return 'buttons=unavailable'
+                }
+                $count += $window.FindAll($scope,$button).Count
+                if ($count -gt 64) { return 'buttons=limit' }
+                if (!$count) { continue }
+                foreach ($key in $choices.Keys) {
+                    if ($matched.Contains($key)) { continue }
+                    $predicate = $match::new($element::NameProperty,$choices[$key],$ignoreCase)
+                    $condition = [System.Windows.Automation.AndCondition]::new(
+                        [System.Windows.Automation.Condition[]]@($button,$predicate))
+                    if ($null -ne $window.FindFirst($scope,$condition)) { $matched[$key] = 1 }
+                }
+            }
+            $summary = if ($matched.Count) { $matched.Keys -join ',' } else { 'none' }
+            return "buttons=$count fixed=$summary"
+        } catch { return 'buttons=unavailable' }
+    }
     function Read-InchikiWindowCounts([int]$ProcessId) {
         if (!$uiReady) { return 'unavailable' }
         try {
@@ -213,13 +259,14 @@ try {
             $depth = [System.Windows.Automation.TreeScope]::Children
             $items = $element::RootElement.FindAll($depth,$filter)
             if ($items.Count -gt 16) { return 'limit' }
-            $shown = $modal = $blocked = $disabled = 0
+            $shown = $offscreen = $modal = $blocked = $disabled = 0
             foreach ($item in $items) {
                 if ($item.GetCurrentPropertyValue($element::ProcessIdProperty,$true) -ne $ProcessId) {
                     return 'unavailable'
                 }
-                if ([object]::Equals($item.GetCurrentPropertyValue($element::IsOffscreenProperty,$true),$false)) {
-                    $shown++
+                $outside = $item.GetCurrentPropertyValue($element::IsOffscreenProperty,$true)
+                if ($outside -is [bool]) {
+                    if ($outside) { $offscreen++ } else { $shown++ }
                 }
                 if ([object]::Equals($item.GetCurrentPropertyValue($element::IsEnabledProperty,$true),$false)) {
                     $disabled++
@@ -230,7 +277,8 @@ try {
                 if ([object]::Equals($item.GetCurrentPropertyValue($pattern::WindowInteractionStateProperty,$true),
                     $blockedByModal)) { $blocked++ }
             }
-            return "top=$($items.Count) shown=$shown modal=$modal blocked=$blocked disabled=$disabled"
+            $buttons = Read-InchikiButtons $items $ProcessId $filter
+            return "top=$($items.Count) shown=$shown outside=$offscreen modal=$modal blocked=$blocked disabled=$disabled $buttons"
         } catch { return 'unavailable' }
     }
     function Read-InchikiWindow([int]$ProcessId) {
