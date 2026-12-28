@@ -31,7 +31,8 @@ static void handle(H where, U message, Word id, U time) {
     (void)time;
     CHECK(!where && message == Timer && id == alarm && ++tries < 40, 41);
     H h = GetActiveWindow();
-    if (!h)
+    // The modal loop can dispatch a timer while its parent is still hidden.
+    if (!h || !IsWindowVisible(h))
         return;
     U pid = 0;
     W buf[64];

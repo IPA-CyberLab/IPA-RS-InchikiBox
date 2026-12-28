@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/fls && sha256sum --strict --quiet -c SHA256SUMS)
+dir=$(mktemp -d)
+cleanup() {
+    for f in "$dir"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+expected='initial=0 valid=0 return=2 exit=6 all=15 calls=4 caller=9 observed=15 invalid=87,0,87,0,87,0'
+printf '%s' "$expected" >"$dir/expected"
+for guest in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/fls/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+    echo "Fiber local storage guest=$guest $expected"
+done

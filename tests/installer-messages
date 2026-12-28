@@ -36,3 +36,12 @@ for guest in x86_64 aarch64; do
     cmp "$dir/expected" "$dir/received"
     echo "MSI field zero guest=$guest $expected"
 done
+(cd tests/msitag && sha256sum --strict --quiet -c SHA256SUMS)
+expected='int=0 user=0 zero=0 neg=0 num=0 text=0 empty=0'
+printf '%s' "$expected" >"$dir/expected"
+for guest in x86_64 aarch64; do
+    timeout 12 build/inchiki "tests/msitag/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+    echo "MSI info prefix guest=$guest $expected"
+done

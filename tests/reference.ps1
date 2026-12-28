@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'machinever','msiver','msieight','msicurrent','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -40,7 +40,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'machinever','msiver','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
+    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -177,7 +177,7 @@ foreach ($opt in $testOrder) {
             } finally { $p.Dispose() }
             continue
         }
-        if ($opt -in 'msiver','msieight','msicurrent','msiui','msitext','msiord','msishape','strprofile') {
+        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiui','msitext','msiord','msishape','strprofile') {
             # Report bounded comparisons from our fixtures. Package tests
             # create their own MSI and never call an install action.
             $p = [Diagnostics.Process]::new()
@@ -192,14 +192,32 @@ foreach ($opt in $testOrder) {
                 $pattern = if ($opt -eq 'msiui') {
                     '^initial=\d+ previous=\d+ level=\d+ modes=\d+ info=\d+ filtered=\d+ replace=\d+ user=\d+ remove=\d+ quiet=\d+ calls=\d+ matched=\d+ order=\d+ restore=\d+$'
                 } elseif ($opt -eq 'msishape') {
-                    '^quiet=[x0-9_?./[]]+ info=[x0-9_?./[]]+ again=[x0-9_?./[]]+ user=[x0-9_?./[]]+ two=[x0-9_?./[]]+ plain=[x0-9_?./[]]+$'
+                    '^quiet=[x0-9_?./\[\]]+ info=[x0-9_?./\[\]]+ again=[x0-9_?./\[\]]+ user=[x0-9_?./\[\]]+ two=[x0-9_?./\[\]]+ plain=[x0-9_?./\[\]]+$'
                 } elseif ($opt -eq 'strprofile') {
                     '^len=4,4,0,0 cmp=[0-3]{14} c1=[0-9,]+ c4=[0-9,]+ zero=[0-9,]+ bad=[0-9,]+$'
+                } elseif ($opt -eq 'fls') {
+                    '^initial=[0-9]+ valid=[0-9]+ return=[0-9]+ exit=[0-9]+ all=[0-9]+ calls=[0-9]+ caller=[0-9]+ observed=[0-9]+ invalid=[0-9,]+$'
+                } elseif ($opt -eq 'screenio') {
+                    '^cp=[0-9]+,[0-9]+ redirect=[0-9,]+ (?:unavailable=[0-9]+|file=[0-9]+ mode=[0-9]+ cursor=[0-9,]+ row=[0-9,]+ attr=[0-9,]+ lf=[0-9,]+ wrap=[0-9,]+ edge=[0-9]+ jp=[0-9,]+ wide=[0-9,]+ closed=[0-9,]+)$'
+                } elseif ($opt -eq 'msitag') {
+                    '^int=[0-9,]+ user=[0-9,]+ zero=[0-9,]+ neg=[0-9,]+ num=[0-9,]+ text=[0-9,]+ empty=[0-9,]+$'
+                } elseif ($opt -eq 'msislots') {
+                    '^slots=[0-9]+(?:,[0-9]+){63}$'
                 } elseif ($opt -eq 'msiord') {
                     '^8=(?:Msi[a-zA-Z0-9]+|none)(?:,[0-9]+=(?:Msi[a-zA-Z0-9]+|none)){28}$'
                 } elseif ($opt -eq 'msitext') {
                     '^info=[a-z0-9_?NRT.\[\]#/\-]+ user=[a-z0-9_?NRT.\[\]#/\-]+ text=[a-z0-9_?NRT.\[\]#/\-]+ plain=[a-z0-9_?NRT.\[\]#/\-]+$'
                 } else { '^VersionNT=[0-9]+ VersionNT64=[0-9]+ .* gate=1$' }
+                if ($opt -eq 'msishape') {
+                    # Both shapes contain literal brackets. Match the envelope
+                    # independently of which behavior the current OS produced.
+                    $plain = 'quiet=0/x_[1]/x_79/ info=1/x_[1]/x_79/x_79 again=1/x_[1]/x_81/x_81 user=1/x_[1]/x_81/x_81 two=1/[2]/42/42 plain=1/x/x/x'
+                    $prefixed = 'quiet=0/??_[1]?x_[1]/??_79?x_79/ info=1/??_[1]?x_[1]/??_79?x_79/??_79?x_79 again=1/??_[1]???_[1]?x_[1]/??_81???_81?x_81/??_81???_81?x_81 user=1/x_[1]/x_81/x_81 two=1/??_[1]?[2]/??_81?42/??_81?42 plain=1/??_[1]?x/??_81?x/??_81?x'
+                    if ($plain -cnotmatch $pattern -or $prefixed -cnotmatch $pattern -or
+                        ($plain + '!') -cmatch $pattern) {
+                        throw 'MSI record output pattern'
+                    }
+                }
                 if ($p.ExitCode -ne 0 -or $reported -cnotmatch $pattern) {
                     throw 'Installer environment comparison'
                 }

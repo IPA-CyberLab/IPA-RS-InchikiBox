@@ -2171,3 +2171,11 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 2026-12-28。Ubuntu LLVM 18.1.3。`tools/strprofile-probe` と `tools/msishape-probe` は設定ごとに各 PE を一度生成し、対応する `tests/*/SHA256SUMS` と照合する。再実行には `source tools/workspace-env`、`tools/host`、`tests/character-types`、`tests/installer-messages` を順番に使う。手元の Linux x86-64 で自作インタープリター両方が同じ値を返し、`tests/locales.c` の境界、未対応時の出力保持と比較順の試験も通過。Linux AArch64 版はこの時点でクロスビルドと静的監査まで。
 
 [0d207e4d の Server 2025 x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52327402489/job/161837360121) では `msitext` の初回の整形結果が `item_79`、受信側が `??_79?item_79` になった。次の呼び出しでは整形側にも同様の接頭部が見える。`?` は試験側で伏せた文字。未特定の文字を推定して補わず、フィールド 0 を追加で観測する。日本語版 Windows 11 26H2 実機での一致は未検証。
+
+### スレッド終了時の解放と画面の読み戻し
+
+2026-12-28。`source tools/workspace-env`、`tools/host` の後に `tests/fiber-values`、`tests/console-screen`、`tests/installer-messages`、`tests/installer-linkage`。手元の Linux x86-64 で両 ISA の同一テストに成功。`FlsFree`、復帰、`ExitThread` を合わせて 4 値を各 1 回解放、別スレッドと主スレッドの分離を 5 回反復。画面に「日本」を書いた直後の座標は (4,0)、左右の属性は 286、542。`tools/unit` に枯渇、再入、閉鎖済みハンドル、読み書き権限、スクロール、無効な UTF-16 と CP932 を追加。Linux ARM64 バイナリはクロスビルドと監査、実機 4 セルは未検証。
+
+[サーバー x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52330668665/job/161848631110) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52330668665/job/161848630358) で `msiord` の 29 件の名前が一致した。その後 `msishape` の角括弧を正規表現で受け付けられず両ジョブは失敗。検査の誤りを修正し、接頭部の有無と末尾異物を自動試験にした。INFO 通知前後の差は、外部ハンドラーがなくてもフィールド 0 に残る。追加の `msitag` と `msislots` で接頭部の文字と公開関数の番号を分離して調べる。
+
+[別の x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52329524789/job/161844661714) の `bxstop` は存在とラベルのマスクが 196、表示が 0。モーダルループ内のタイマーが親の表示前に動く可能性に備え、親ウィンドウが可視になるまで試験操作を保留する。既存の期待値、時間上限、失敗検査は維持。`tools/class-probe` で `tests/bxbase/api.h` を使う 29 組をそれぞれ 1 回再生成し、ローカルで全 30 組の通常・負例を再確認。

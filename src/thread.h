@@ -296,9 +296,11 @@ static void exit_process(u32 status) {
     exit_code = status;
     notify_threads(0);
 }
+#include "fls.h"
 static void end_thread(u32 status) {
     if (in_callback)
         fail("thread exit inside TLS callback", pc);
+    retire_fiber();
     int others = 0;
     for (unsigned i = 0; i < thread_count; i++)
         others += i != running && threads[i].state != Terminated;
@@ -315,6 +317,8 @@ static u64 thread_api(unsigned id, u64 key, u64 value) {
         return thread_id(running);
     if (id == ApiGetCurrentProcessId)
         return process_id;
+    if (id == ApiFlsAlloc || id == ApiFlsFree || id == ApiFlsSetValue || id == ApiFlsGetValue)
+        return fiber_api(id, key, value);
     if (id == ApiTlsAlloc) {
         for (unsigned i = 0; i < 64; i++)
             if (!(dynamic_mask & (1ul << i))) {

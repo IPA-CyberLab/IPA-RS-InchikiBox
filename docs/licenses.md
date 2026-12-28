@@ -640,3 +640,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`tests/msilink`、`tests/msiord`、`tests/peinventory.c` は自作 MIT の診断と試験。既存の LLVM 18.1.3 と既存のビルドツール、公開 API の独自宣言を使用。参照側の Windows Installer と KERNEL32 は正規 Windows にあるシステム DLL をその場で利用する。診断対象の MSI、DLL、証明書やメモリーイメージは配布しない。アプリの依存関係の検査はそのアプリの利用、ホスティングや再配布の許諾を兼ねない。
 
 2026-12-28。`src/chartype.h`、`src/wordorder.h`、`tests/strprofile`、`tests/msishape` は自作 MIT。公開 Win32 API の定数と独自の範囲判定を使い、Windows の照合表、DLL、ヘッダーを複製しない。既存 LLVM 18.1.3 と自作 DEF、既存の自作 MSI 試料だけで両 PE を生成。ホストのロケールや外部 CRT、追加のリンク先、再配布する第三者素材はない。
+
+2026-12-28。`src/fls.h`、`src/console.h`、`tests/fls`、`tests/screenio`、`tests/msitag`、`tests/msislots`、`tests/bxbase/api.h` と再生成した自作 PE は MIT。既存の自作宣言・定数表、CP932 対応表、試験用パッケージを使用。LLVM 18.1.3 の既存構成、CRT なし、配布物に追加する外部の DLL・フォント・実装や依存はない。番号照合は公開 API 名について同一プロセス内で一致を調べ、アドレスを保存しない。

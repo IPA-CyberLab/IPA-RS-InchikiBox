@@ -171,11 +171,52 @@ static void begin_again(void) {
     CHECK(once_api(ApiInitOnceBeginInitialize, args) && !load(pending, 4) &&
           load(out, 8) == 0x4040);
 }
+static unsigned free_calls, test_slot;
+static u64 slot_callback(u64 target, u64 data, u64 b, u64 c, u64 d) {
+    CHECK(target == exe.va && data && !b && !c && !d);
+    CHECK(!thread_api(ApiFlsFree, test_slot, 0) && last_error == 170);
+    CHECK(!thread_api(ApiFlsSetValue, test_slot, 33) && last_error == 170);
+    free_calls |= (unsigned)data;
+    return 0;
+}
+static void fiber_lifetime(void) {
+    u32 ids[FlsCapacity];
+    invoke_destructor = slot_callback;
+    for (unsigned i = 0; i < FlsCapacity; i++) {
+        ids[i] = thread_api(ApiFlsAlloc, exe.va, 0);
+        CHECK(ids[i] != ~0u && !thread_api(ApiFlsGetValue, ids[i], 0));
+    }
+    CHECK(thread_api(ApiFlsAlloc, 0, 0) == ~0u && last_error == 8);
+    test_slot = ids[0];
+    for (running = 0; running < thread_count; running++)
+        CHECK(thread_api(ApiFlsSetValue, test_slot, 1u << running));
+    running = 1;
+    retire_fiber();
+    CHECK(free_calls == 2 && !thread_api(ApiFlsGetValue, test_slot, 0));
+    CHECK(thread_api(ApiFlsSetValue, test_slot, 0));
+    running = 0;
+    CHECK(thread_api(ApiFlsGetValue, test_slot, 0) == 1);
+    CHECK(thread_api(ApiFlsFree, test_slot, 0) && free_calls == 15);
+    CHECK(!thread_api(ApiFlsFree, test_slot, 0) && last_error == 87);
+    CHECK(!thread_api(ApiFlsSetValue, test_slot, 7) && last_error == 87);
+    CHECK(thread_api(ApiFlsAlloc, 0, 0) == test_slot);
+    for (running = 0; running < thread_count; running++) {
+        CHECK(!thread_api(ApiFlsGetValue, test_slot, 0) && !last_error);
+    }
+    running = 0;
+    for (unsigned i = 0; i < FlsCapacity; i++)
+        CHECK(thread_api(ApiFlsFree, ids[i], 0));
+    arm = 1;
+    CHECK(thread_api(ApiFlsAlloc, exe.va + 1, 0) == ~0u && last_error == 87);
+    arm = 0;
+    invoke_destructor = 0;
+}
 void boot(void) {
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;
     apc_stack();
+    fiber_lifetime();
     yield_results();
     u64 cs = STACK + 128, cv = STACK + 168, rw = STACK + 176;
     CHECK(!SYNC(InitializeCriticalSectionEx, cs, 4, 2) && last_error == 87);

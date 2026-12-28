@@ -2,6 +2,7 @@
 #include "imagecount.h"
 enum {
     StreamCall,
+    ConsoleCall,
     WinsockCall,
     InstallerCall,
     NetworkServiceCall,

@@ -1,8 +1,17 @@
+#include "console.h"
 #include "pipeasync.h"
 #include "pipeapi.h"
 #include "overlapped.h"
 #include "portapi.h"
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
+    if (screen_range(handle)) {
+        if (api == ApiCloseHandle)
+            return screen_close(handle);
+        if (api == ApiWriteFile)
+            return screen_write(handle, buf, n, count, overlapped, 0);
+        if (api == ApiReadFile || api == ApiFlushFileBuffers)
+            return error(InvalidHandle);
+    }
     if (api == ApiCloseHandle && thread_handle_range(handle))
         return close_thread(handle);
     if (api == ApiFlushFileBuffers) {
@@ -205,8 +214,14 @@ static void gateway(void) {
     case VolumeCall:
         reg[0] = volume_api(id, a);
         break;
+    case ConsoleCall:
+        reg[0] = console_api(id, a);
+        break;
     case DiskCall:
-        reg[0] = disk_api(id, a);
+        if (id == ApiGetFileType && screen_range(a[0]))
+            reg[0] = lookup_screen(a[0], 0) ? 2 : 0;
+        else
+            reg[0] = disk_api(id, a);
         break;
     case PipeCall: {
         u64 result = pipe_api(id, a);

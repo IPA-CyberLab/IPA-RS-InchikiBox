@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetLastError
+SetLastError
+GetConsoleOutputCP
+GetConsoleCP
+CreateConsoleScreenBuffer
+GetFileType
+CloseHandle
+GetConsoleMode
+SetConsoleMode
+GetConsoleScreenBufferInfo
+SetConsoleCursorPosition
+SetConsoleTextAttribute
+WriteConsoleW
+WriteConsoleA
+ReadConsoleOutputCharacterW
+ReadConsoleOutputAttribute

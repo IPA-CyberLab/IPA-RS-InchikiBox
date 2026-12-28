@@ -539,6 +539,7 @@ void boot(long *args) {
         run_driver(spare_image);
     detect_compatibility();
     invoke_library = call_guest4;
+    invoke_destructor = call_guest4;
     init_loader_list(system_bytes + SystemSpan * SystemLimit);
     prepare_parameters(slot);
     collect_notices = collect_pending;
