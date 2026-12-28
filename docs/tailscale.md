@@ -566,3 +566,9 @@ done
 | arm64 | TSCA | 3171320 |
 
 最適化なしの試験ビルドは両 MSI ともワーカーがシグナル 9 で終了した。原因は未確定。上限は緩和していない。`tests/installer-signature.ps1` は署名を確認して読み取りロックを維持したまま、対応 CPU の同じ自作 PE を Windows ファイアウォールで個別に遮断し、各行の長さとハッシュも比較する。DLL の個別署名、実行許諾、サービス導入、端末の登録、接続は未確認。この検査で DLL をロードしたり、媒体から取り出して配布したりしない。
+
+### DLL 署名を区別する参照試験
+
+2026-12-28。媒体全体の Authenticode、個別の格納データの同一性、各 DLL の署名は独立に記録する。`tests/installer-signature.ps1` で媒体の照合とロックの後、比較専用の [独立したリーダー](../tests/msidigest/ReadOnlyMsi.cs) から同じ Binary の 1 行を 32749 バイト単位で読み、[.NET 10 の SHA256.HashData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.sha256.hashdata?view=net-10.0) を使用する。自作 PE の値と違えば失敗する。読み出しは 1 本 4 MiB 以下に制限し、ディスクには取り出さない。
+
+[Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) の Content でバイト列の判定も記録する。比較ホストのプロバイダーが形式を扱えない場合もある。`verified=True` は Status が Valid、SignatureType が Authenticode、かつ署名者の証明書がある場合に限定した。この条件に届かない結果は未検証であり、署名が存在しないという結論は出さない。測定した文字列を実行や再配布の許諾に使わない。

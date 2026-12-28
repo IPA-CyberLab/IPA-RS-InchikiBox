@@ -53,6 +53,7 @@ function Test-InchikiBinaryStreams([string]$Machine, [string]$MediaPath) {
                     throw "MSI stream mismatch cpu=$Machine key=$key result=$actual"
                 }
                 Write-Host "MSI Binary cpu=$Machine reader=$hash key=$key size_sha256=$actual dll_executed=False"
+                Test-InchikiComponent $MediaPath $Machine $key $actual
                 if ($env:GITHUB_ACTIONS -eq 'true') {
                     Write-Host "::notice title=MSI Binary::$Machine $key $actual"
                 }

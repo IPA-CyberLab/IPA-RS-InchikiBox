@@ -788,3 +788,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/sha256.h`、`src/bcrypt.h`、`tests/hashbytes.c`、`tests/cng`、対応する生成手順と検査は自作 MIT。FIPS 180-4 の計算式と規定定数、公開 Win64 関数名と ABI を使用。サンプルコード、外部暗号実装、SDK、DLL、CRT を取り込まず、既確認 LLVM 18.1.3 と自作 DEF で両 ISA 用の PE を作成した。`sha256sum` は既存のホスト試験専用。Windows の bcrypt.dll は参照環境内のみ。新しい依存や配布物はない。
 
 2026-12-28。MSI の読み取りと検査用の `msidigest`、PowerShell 7 の比較処理は自作 MIT。既存の自作 DEF と確認済み LLVM 18.1.3 を再利用した。公開する公式媒体の検査値はサイズと SHA-256 のみ。配布対象に外部の DLL、MSI、SDK、ライブラリを追加しない。Windows の MSI、CNG、署名検証、ファイアウォールは比較ホスト上の OS 機能。
+
+2026-12-28。`tests/msidigest/ReadOnlyMsi.cs` と `verify.ps1` は自作 MIT。専用の比較環境の [PowerShell 7.6 Add-Type](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/add-type?view=powershell-7.6)、.NET 10 と Windows 同梱の msi.dll を使用する。宣言は公開 ABI に基づき、[ネイティブ参照先の検索](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.dllimportsearchpath?view=net-10.0) は System32 に限定した。比較用コードのコンパイルは Windows 内のメモリ上のみ。コンパイラ、参照アセンブリ、DLL、顧客バイナリはランタイムに結合せず配布しない。

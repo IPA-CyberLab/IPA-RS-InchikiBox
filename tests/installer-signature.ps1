@@ -6,6 +6,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/workspace.ps1"
 . "$PSScriptRoot/msidigest/compare.ps1"
+. "$PSScriptRoot/msidigest/verify.ps1"
 
 function Copy-InchikiPublicMsi([string]$Name, [IO.Stream]$OutStream, [long]$Bytes) {
     $handler = [Net.Http.HttpClientHandler]::new()
