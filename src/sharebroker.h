@@ -1,6 +1,6 @@
 // A share is a session-local alias, not a listener or a host path.
 // No worker can export a directory on a different broker or volume.
-#include "guestnames.h"
+#include "localunc.h"
 enum {
     ShareCreate = 1,
     ShareRemove,
@@ -99,19 +99,6 @@ static u32 share_request(unsigned owner, Message *m) {
             return 0;
         }
     return 8;
-}
-// Recognize only the session's exact NetBIOS label. Unknown machines,
-// named pipes, devices and extended DOS paths keep their earlier handling.
-static int local_unc(const u8 *p, unsigned bytes) {
-    if (bytes < 2 * (StationLength + 4) || (bytes & 1) || decode(p, 4) != 0x005c005cu ||
-        decode(p + 4 + StationLength * 2, 2) != '\\')
-        return 0;
-    u16 host[StationLength + 1];
-    station_name(host);
-    for (unsigned i = 0; i < StationLength; i++)
-        if (disk_fold(decode(p + 4 + 2 * i, 2)) != disk_fold(host[i]))
-            return 0;
-    return 1;
 }
 // The caller immediately performs ordinary OpenDisk in the same broker
 // turn. An alias never grants access beyond that of the original path.

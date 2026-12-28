@@ -2301,3 +2301,7 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 * [別の補助 Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52357363603/job/161940197022) は `qdeofbatch` で再試行も即時 EOF。どちらも `immediate.txt` と全フィールド一致を確認。[完了ポートと同期エラー](https://learn.microsoft.com/en-us/windows/win32/fileio/i-o-completion-ports) に従い、補助 x64 Server の NTFS でこの完全一致が 2 回続いた場合は、キュー経由の分岐を未検証と明示する。Linux の固定期待値、対象 Windows、他の結果は従来通り。
 
 `4f9ebccd` の Linux CI は両 ISA で成功。日本語版 Windows 11 26H2 での比較は未検証。
+
+### 2026-12-28 パス検査の単体ビルド
+
+[51a50ea6 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52361277686) で `tests/aliases.c` は両 Linux とも `local_unc` の宣言不足でコンパイル停止。ブローカー全体を取り込まずに使えるよう、自作のパス判定だけを共通ヘッダーへ移した。手元で x86-64 は自作単体試験を実行して通過、AArch64 は同じファイルのクロス構文検査を通過。
