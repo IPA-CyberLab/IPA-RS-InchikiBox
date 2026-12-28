@@ -53,8 +53,8 @@ static int msi_stream_busy(unsigned index) {
             return 1;
     for (unsigned i = 0; i < MsiHandles; i++) {
         MsiSelect *v = msi_views + i;
-        if (msi.handles[i].kind == MsiView && v->active && v->binary &&
-            v->stream == source && !v->cursor && v->db == msi_books + MsiBooks)
+        if (msi.handles[i].kind == MsiView && v->active && v->binary && v->stream == source &&
+            !v->cursor && v->db == msi_books + MsiBooks)
             return 1;
     }
     return 0;
@@ -146,6 +146,7 @@ static u32 msi_stream_piece(MsiCatalog *s, unsigned slot, unsigned start, u8 *de
     }
     return 0;
 }
+static u32 msi_record_piece(unsigned slot, unsigned start, u8 *dest, unsigned n);
 static u32 msi_read_stream(MsiObject *o, unsigned field, MsiCell *p, u64 out, u64 count) {
     if (!count || !field || field > o->count)
         return 87;
@@ -170,8 +171,7 @@ static u32 msi_read_stream(MsiObject *o, unsigned field, MsiCell *p, u64 out, u6
             // The file staging area is only used while opening the catalog.
             // Do not expose any partial transfer to the PE on an error.
             u8 *stage = msi_books[MsiBooks].file;
-            u32 err = msi_stream_piece(msi_external, p->stream - MsiLocalStreams - 1, p->position,
-                                       stage, n);
+            u32 err = msi_record_piece(p->stream - MsiLocalStreams - 1, p->position, stage, n);
             if (err)
                 return err;
             memcpy(target, stage, n);

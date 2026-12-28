@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msidigest
+for arch in x86_64 aarch64; do
+    out=build/msidigest/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi bcrypt; do
+        folder=msibinary
+        if [[ $lib == bcrypt ]]; then folder=cng; fi
+        llvm-dlltool -m "$m" -d "tests/$folder/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/msidigest/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-bcrypt.lib"
+done
+(cd build/msidigest && sha256sum *.exe >SHA256SUMS)
+cmp tests/msidigest/SHA256SUMS build/msidigest/SHA256SUMS

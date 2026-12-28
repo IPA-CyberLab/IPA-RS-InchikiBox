@@ -27,7 +27,10 @@ static u32 msi_binary_source(MsiData *db, MsiText key, unsigned *source, unsigne
     status = msi_stream_source(msi_external, encoded, n, source, size);
     if (status)
         return status;
-    return *source ? 0 : MsiInvalid;
+    if (*source <= MsiLocalStreams || *source > MsiLocalStreams + MsiExternalStreams)
+        return MsiInvalid;
+    msi_external->streams[*source - MsiLocalStreams - 1].binary = 1;
+    return 0;
 }
 static u32 msi_binary_row(MsiSelect *v, MsiObject *row, unsigned r) {
     MsiText name = v->db->strings[msi_raw(v->table, r, 0)];

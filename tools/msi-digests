@@ -1,0 +1,42 @@
+#!/bin/bash
+# Private offline comparison for separately acquired, publisher-pinned
+# Windows MSI 1.106.6. No product registration or code from the medium.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+if [[ $# != 1 ]]; then echo "usage: tools/msi-digests private.msi" >&2; exit 2; fi
+media=$1
+[[ -f $media && ! -L $media && $(stat -c '%a %h %u' "$media") == "400 1 $(id -u)" ]]
+tools/preflight build/inchiki
+(cd tests/msidigest && sha256sum -c --strict --quiet SHA256SUMS)
+read -r sum _ < <(sha256sum <"$media")
+case $sum in
+    9b7bef47bc3b6eb717118fc591413321eb0737c59b801c5347ec71dd25cab38b)
+        cpu=amd64
+        wix=Wix4UtilCA_X64 ;;
+    a1eee062b29e7cb4464e212d29aa7f2c7dad526ba2ac710d1d8070515e0b0e99)
+        cpu=arm64
+        wix=Wix4UtilCA_A64 ;;
+    *) echo 'Unexpected media identity' >&2; exit 1 ;;
+esac
+dir=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$dir"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+for key in "$wix" TSCA; do
+    line=$(grep -E "^$cpu $key [1-9][0-9]{0,7} [0-9a-f]{64}$" tests/msidigest/streams.txt)
+    printf '%s' "${line#"$cpu $key "}" >"$dir/expected"
+    for reader in x86_64 aarch64; do
+        timeout 35 build/inchiki --check-msi-media "$media" --args "$key" \
+            "tests/msidigest/$reader.exe" </dev/null >"$dir/actual" 2>"$dir/err" ||
+            { cat "$dir/err" >&2; exit 1; }
+        [[ ! -s $dir/err ]]
+        cmp "$dir/expected" "$dir/actual"
+        echo "MSI Binary reader=$reader $line dll_executed=False"
+    done
+done
+read -r after _ < <(sha256sum <"$media")
+[[ $sum == "$after" ]]

@@ -42,6 +42,24 @@ static int link_stream_read(void *arg, unsigned offset, void *dest, unsigned n) 
         unsigned slot = offset / bytes, local = offset % bytes;
         if (slot >= s->chain->length)
             return 0;
+        // Combine consecutive full sectors in an ordinary record read.
+        // Neither the index nor a caller's untrusted length is a file offset.
+        if (!local && n >= bytes) {
+            u32 first = decode(s->data + slot * 4, 4);
+            if (first >= s->c->sectors)
+                return 0;
+            unsigned span = 1;
+            while (span < n / bytes && span < CfWindow / bytes && slot + span < s->chain->length &&
+                   first + span < s->c->sectors &&
+                   decode(s->data + (slot + span) * 4, 4) == first + span)
+                span++;
+            if (!cf_sweep_get(s, (first + 1) * bytes, p, span * bytes))
+                return 0;
+            p += span * bytes;
+            offset += span * bytes;
+            n -= span * bytes;
+            continue;
+        }
         if (view->cached != slot + 1) {
             u32 sector = decode(s->data + slot * 4, 4);
             if (sector >= s->c->sectors ||
@@ -58,6 +76,37 @@ static int link_stream_read(void *arg, unsigned offset, void *dest, unsigned n) 
         n -= part;
     }
     return 1;
+}
+// One inspection per --check-msi-media process. Bind the shared sector
+// index either to a linkage query or to one verified Binary stream.
+// Other media modes, mini-streams and arbitrary _Streams rows retain
+// their original catalog budget. No additional broker authority.
+static int checked_link;
+static MsiExternalStream *checked_binary;
+static u32 msi_record_piece(unsigned slot, unsigned start, u8 *dest, unsigned n) {
+    if (!msi_external || slot >= MsiExternalStreams)
+        return 6;
+    MsiExternalStream *stream = msi_external->streams + slot;
+    if (!check_media || !stream->binary || stream->size < 4096)
+        return msi_stream_piece(msi_external, slot, start, dest, n);
+    if (clients != 1 || borrowed_package || package_request || checked_link ||
+        (checked_binary && checked_binary != stream))
+        return 5;
+    if (!install_sweep || !stream->units || stream->size > ImageLimit)
+        return 50;
+    if (stream->err)
+        return stream->err;
+    if (!checked_binary) {
+        checked_binary = stream;
+        if (!link_stream_index(stream))
+            return stream->err = msi_media_error(&msi_external->cf);
+    }
+    if (install_sweep->chain != &stream->chain)
+        return 5;
+    LinkSource view = {.stream = stream};
+    if (!link_stream_read(&view, start, dest, n))
+        return stream->err = msi_media_error(&msi_external->cf);
+    return 0;
 }
 static int link_number(const char *dll, unsigned number) {
     for (unsigned i = 1; i < SystemLimit; i++)
@@ -102,7 +151,6 @@ static u32 link_report(u64 out, const LinkInventory *data, u32 capacity) {
     return 0;
 }
 static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
-    static int requested;
     if (!check_media || clients != 1 || !msi_external || borrowed_package || package_request)
         return 5;
     MsiObject *db = msi_lookup(database);
@@ -114,7 +162,7 @@ static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
         return 87;
     if (capacity < LinkBytes)
         return 122;
-    if (requested)
+    if (checked_link || checked_binary)
         return 5;
     unsigned n;
     u32 status = msi_read_text(name, 1, &n);
@@ -134,7 +182,7 @@ static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
     LinkSource view = {.stream = msi_external->streams + (source - MsiLocalStreams - 1)};
     if (view.stream->err || view.stream->size != length)
         return MsiInvalid;
-    requested = 1;
+    checked_link = 1;
     if (!link_stream_index(view.stream))
         return msi_media_error(&msi_external->cf);
     LinkInput input = {.source = &view,

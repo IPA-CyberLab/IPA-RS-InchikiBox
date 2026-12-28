@@ -1,0 +1,72 @@
+#!/bin/bash
+# One checked Binary stream, closed database views, inter-ISA readers and
+# independent byte-for-byte checks against our original fixture sources.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msidigest,msidll,msipair,msiguard}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for spec in msipair:pair msiguard:guarded-action; do
+    d=${spec%:*}
+    if [[ ! -e build/$d/PACKAGES.sha256 ]]; then tools/author-msi "--${spec#*:}"; fi
+    cmp "tests/$d/PACKAGES.sha256" "build/$d/PACKAGES.sha256"
+    (cd "build/$d" && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+dir=$(mktemp -d)
+cleanup() {
+    local path
+    for path in "$dir"/*; do if [[ -f $path ]]; then unlink "$path"; fi; done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+run() {
+    local code=$1 output=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" "tests/msidigest/$guest.exe" </dev/null \
+        >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $code != "$rc" || -s $dir/err ]] || ! printf '%s' "$output" | cmp - "$dir/out"; then
+        cat "$dir/err" >&2
+        echo "msidigest guest=$guest media=$source expected=$code actual=$rc" >&2
+        exit 1
+    fi
+}
+identity() {
+    local digest rest
+    read -r digest rest < <(sha256sum "$1")
+    printf '%s %s' "$(stat -c %s "$1")" "$digest"
+}
+for source in x86_64 aarch64; do
+    pair=$dir/pair-$source.msi
+    guarded=$dir/guarded-$source.msi
+    changed=$dir/changed-$source.msi
+    cp "build/msipair/$source/Files.msi" "$pair"
+    cp "build/msiguard/$source/Files.msi" "$guarded"
+    large="tests/msipair/$source/Verify.dll"
+    for file in "$pair" "$large"; do
+        { head -c -1 "$file"; printf '\125'; } >"$dir/modified"
+        if [[ $file == "$pair" ]]; then
+            mv "$dir/modified" "$changed"
+        else
+            mv "$dir/modified" "$dir/mutant-$source"
+        fi
+    done
+    chmod 0400 "$pair" "$guarded" "$changed"
+    ordinary=$(identity "tests/msidll/$source/Actions.dll")
+    full=$(identity "$large")
+    final=$(identity "$dir/mutant-$source")
+    guard=$(identity "tests/msiguard/$source/Actions.dll")
+    [[ $full != "$final" ]]
+    for guest in x86_64 aarch64; do
+        run 0 "$ordinary" --msi-media "$pair" --args GuestActions
+        # Normal media has no package allowance for a multi-MiB stream.
+        run 23 '' --msi-media "$pair" --args Quality
+        run 0 "$full" --check-msi-media "$pair" --args Quality
+        run 0 "$final" --check-msi-media "$changed" --args Quality
+        run 0 "$guard" --check-msi-media "$guarded" --args 'GuestActions "D:\Package.msi"'
+        run 20 '' --check-msi-media "$pair" --args Missing
+        run 10 '' --check-msi-media "$pair" --args 'Bad/Key'
+        echo "MSI SHA256 media=$source reader=$guest size/hash=$full changed-last-byte=detected"
+    done
+done

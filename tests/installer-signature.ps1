@@ -5,6 +5,7 @@ param([switch]$FetchPublicMedia)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/workspace.ps1"
+. "$PSScriptRoot/msidigest/compare.ps1"
 
 function Copy-InchikiPublicMsi([string]$Name, [IO.Stream]$OutStream, [long]$Bytes) {
     $handler = [Net.Http.HttpClientHandler]::new()
@@ -107,6 +108,7 @@ try {
         if ($env:GITHUB_ACTIONS -eq 'true') {
             Write-Host "::notice title=MSI signature::$cpu 1.106.6 $status $kind cert_sha256=$id timestamp_present=$stamped"
         }
+        Test-InchikiBinaryStreams $cpu $file
     } finally { $locked.Dispose() }
 } finally {
     try { if ($owned) { [IO.File]::Delete($file) } }

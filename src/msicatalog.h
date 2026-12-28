@@ -5,7 +5,7 @@
 // or sector chains after close so a later query can reuse the same entry.
 enum { MsiOpenStreams = 4, MsiExternalStreams = 16 };
 typedef struct {
-    u16 name[31];
+    u16 name[31], binary;
     unsigned units, size, err;
     union {
         CfbChain chain;
