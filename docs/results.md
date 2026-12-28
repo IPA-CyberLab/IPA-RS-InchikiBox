@@ -2548,3 +2548,14 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28。Linux x86-64 で両 CPU 向け `tools/host` を同時に起動した際、共通フォント配置時に一方が File exists で失敗した。各ビルドで workspace の `build/.host.XXXXXXXX` に生成し、同じファイルシステムで完成したファイルごとに置き換えるようにした。ビルド全体を 1 つの不可分な切り替えとしては扱わない。実行中のファイルを再利用して書き込まない。
 
 `source tools/workspace-env; tools/host aarch64 & pid=$!; tools/host x86_64 && wait "$pid" && tools/audit build/{inchiki,seat}-{x86_64,aarch64}`。両方が 0、同じソースの直列ビルドと 4 ELF がバイト一致。フォント、ライセンスと、ホストと同じ ISA だけに作成するリンクも確認した。ARM64 のバイナリ自体はここでは実行していない。
+
+### 大きい EXE と後方の関数
+
+2026-12-28。`tools/host` と `tools/unit` の後に `tests/large-image`。単独は `tools/large-exe tests/largeimage/x86_64.exe` と `tools/large-exe tests/largeimage/aarch64.exe`。各 17960960 バイト、ゼロ領域 32 MiB、初期化済みの大きなセクションを越えた関数を間接呼び出し。共通の標準出力は `dense=17956864 zero=33554432 call=82`、終了 0。下記は開発中の最適化ビルド、Linux x86-64 上で個別に各 1 回の測定。計測器は事前検査を含めず起動から終了までを測る。
+
+|ゲスト|SHA-256|方式|経過 ns|最大 RSS KiB|CPU µs|
+|---|---|---|---:|---:|---:|
+|AMD64|18d27d22d73ea1dcdd12b8fb3bada77a58f2d14c9cf969b4ee114c8241ac17e3|インタープリター|56368508|25956|30000|
+|ARM64|5be7e5657770946166fd6bd6e3c0b2f8a134eb23914356855294db7005babb69|インタープリター|99299707|27432|20000|
+
+通常枠、DLL 枠、20 MiB 超、重複オプション、リソースの過大申告、末尾の実行保護、書き込み可能な実行領域、高い位置の境界違反をそれぞれ検査。Linux AArch64 はこの時点でクロスビルドと静的検査のみ。Windows 参照も未検証。

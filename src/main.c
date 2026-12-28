@@ -77,7 +77,7 @@ static int pinned_input(const char *name) {
         return (int)flags;
     return flags & (PathOnly | 3) ? -13 : (int)n;
 }
-static void read_blob(Blob *blob, int pe, long path) {
+static void read_blob(Blob *blob, int pe, long path, unsigned limit) {
     int inherited = pinned_input((const char *)path);
     long fd = inherited ? inherited : call(OpenAt, -100, path, 0x800);
     if (fd < 3)
@@ -86,7 +86,7 @@ static void read_blob(Blob *blob, int pe, long path) {
     if (call(StatFd, fd, stat, 0) || (stat[Audit == 0xc000003e ? 25 : 17] & 0xf0) != 0x80)
         fail(pe ? "need regular PE file" : "need regular font file", fd);
     u64 length = decode(stat + 48, 8);
-    if (length > (pe ? ImageLimit : Capacity))
+    if (length > limit)
         fail(pe ? "PE too large" : "font too large", length);
     blob->data = reserve(pe ? input_room(length) : length + 1);
     while (blob->used < length + 1) {
@@ -256,6 +256,14 @@ void boot(long *args) {
     const char *suffix[Clients] = {0};
     int size_given = 0, defer_child = 0;
     while (count) {
+        if (same_option((char *)files[0], "--large-exe")) {
+            if (large_exe || count < 2)
+                fail("expected one large executable profile", 0);
+            large_exe = 1;
+            files++;
+            count--;
+            continue;
+        }
         if (same_option((char *)files[0], "--volume-kib")) {
             if (size_given || count < 3 ||
                 !(volume_capacity = volume_size_option((char *)files[1])))
@@ -329,7 +337,7 @@ void boot(long *args) {
             programs[1].directory = (const char *)files[1];
         else if (same_option((char *)files[0], "--font") && !font_data) {
             Blob font = {0};
-            read_blob(&font, 0, files[1]);
+            read_blob(&font, 0, files[1], Capacity);
             font_data = font.data;
             font_length = font.used;
         } else if (same_option((char *)files[0], "--msi-action")) {
@@ -454,7 +462,7 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
-             "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
+             "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
              "FILE] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "

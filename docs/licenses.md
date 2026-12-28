@@ -766,3 +766,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。公開関数の番号指定の測定と DEF は自作 MIT。元の自作 DLL を再利用し、監査済み LLVM 18.1.3 で追加の 2 PE のみを生成した。公式 MSI の照合用 PowerShell スクリプトも自作 MIT。既存の Windows 比較機の PowerShell 7.6、.NET 10、Windows の Authenticode サービスを利用。1.106.6 は依頼対象の検査データで、本体からリンクや呼び出しをせず、再配布物に含めない。信頼ストアの変更も行わない。
 
 2026-12-28。ホスト成果物の配置手順は自作 MIT、既存の Ubuntu の coreutils と Bash を使用。埋め込みコード、配布物とその許諾には変更なし。
+
+2026-12-28。largeimage の C、アセンブリと埋め込み用の数値、試験と起動用スクリプト、ローダー拡張は自作 MIT。既存の自作 DEF と監査済み Ubuntu LLVM 18.1.3 のみで PE を 2 個生成し、適合試験用に同梱。CRT、第三者の素材、公式アプリのコードを含まない。

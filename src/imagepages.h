@@ -2,14 +2,25 @@
 // the dense layout. Guest RVAs never change. The host mapping is fixed
 // before seccomp, and stays within the original per-image allocation.
 #include "zeroregion.h"
-enum { ImageSpanLimit = 64 * 1024 * 1024 };
+enum { ImageSpanLimit = 64 * 1024 * 1024, LargeExeLimit = 20 * 1024 * 1024 };
+// Each worker owns exactly one main image. Do not expand every DLL,
+// service stub, or the arrays used to restore a detached DLL.
+static u8 extra_exe_modes[(LargeExeLimit - ImageLimit) / Page];
+static void set_image_mode(Module *m, unsigned page, unsigned mode) {
+    if (page < sizeof m->modes)
+        m->modes[page] = mode;
+    else if (m == &exe && page < LargeExeLimit / Page)
+        extra_exe_modes[page - sizeof m->modes] = mode;
+    else
+        fail("image protection index", page);
+}
 _Static_assert((unsigned)Page == ZeroPage, "zero region guest page size");
 typedef struct ZeroSection {
     unsigned first, end;                   // omitted virtual interval, aligned to ZeroBlock
     unsigned used, baseline, limit;        // physical byte offsets within the image
     u16 pages[ImageSpanLimit / ZeroBlock]; // first physical page, zero if absent
 } ZeroSection;
-_Static_assert(ImageLimit / Page < 65536, "physical page numbers fit");
+_Static_assert(LargeExeLimit / Page < 65536, "physical page numbers fit");
 static unsigned image_storage(const Module *m) {
     return m->room ? m->room : Capacity;
 }
@@ -31,7 +42,9 @@ static unsigned image_mode(const Module *m, u64 page) {
         else if (page >= z->first / Page)
             return R | W;
     }
-    return page < sizeof m->modes ? m->modes[page] : 0;
+    if (page < sizeof m->modes)
+        return m->modes[page];
+    return m == &exe && page < LargeExeLimit / Page ? extra_exe_modes[page - sizeof m->modes] : 0;
 }
 // A pointer into a loader table must stay inside the dense storage.
 // Reject references into, or spanning, demand-allocated pages.

@@ -1,0 +1,11 @@
+#!/bin/bash
+# Some hosts account the full initial stack against RLIMIT_AS at
+# execve. Reduce only this launcher's ceiling. Never raise a lower one.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+limit=$(ulimit -S -s)
+if [[ $limit == unlimited ]] || ((limit > 2048)); then
+    ulimit -S -s 2048
+fi
+exec build/inchiki --large-exe "$@"

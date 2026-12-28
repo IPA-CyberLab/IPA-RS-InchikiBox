@@ -8,6 +8,7 @@ typedef struct {
     unsigned count;
 } ImageSet;
 static ImageSet programs[Clients];
+static int large_exe;
 
 static void approve_library(unsigned slot, long path) {
     ImageSet *set = programs + slot;
@@ -18,10 +19,13 @@ static void approve_library(unsigned slot, long path) {
 static void snapshot_program(unsigned slot, long path) {
     ImageSet *set = programs + slot;
     set_image_path(&image_paths[slot], slot, (const char *)path);
-    read_blob(&set->image, 1, path);
+    // Only the launcher can opt into larger main images. Drivers and
+    // approved libraries retain their original snapshot bounds.
+    unsigned limit = large_exe && !(device_mode && slot) ? LargeExeLimit : ImageLimit;
+    read_blob(&set->image, 1, path, limit);
     for (unsigned i = 0; i < set->count; i++) {
         set_image_path(&library_paths[slot][i], slot, (const char *)set->paths[i]);
-        read_blob(&set->dlls[i], 1, set->paths[i]);
+        read_blob(&set->dlls[i], 1, set->paths[i], ImageLimit);
     }
 }
 static void approve_volume_file(Approval *file, const Blob *blob, GuestImage *image,

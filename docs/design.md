@@ -2242,3 +2242,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 ### MSI の実行停止理由
 
 2026-12-28。[MSI のエラーコード](https://learn.microsoft.com/en-us/windows/win32/msi/error-codes)、[DLL カスタムアクション](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1) と [Template の対象機種](https://learn.microsoft.com/en-us/windows/win32/msi/template-summary) を参照。ゲストへの状態値を保ち、仲介経由の診断にだけ `reason=` を追加する。パッケージの対象機種と言語を調べる段階、アクションの独立した実行許可、DLL とワーカーの ISA、エントリー、アタッチ等の失敗を分ける。理由はランタイム内の長さ制限付き固定文字列。パス、Source や Target の内容、条件の値、秘密情報は追加しない。
+
+### 大きい EXE の読み込み
+
+2026-12-28。PE32+ の [セクションの長さ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_section_header)、[PE 形式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。通常のファイル上限は 8 MiB。起動側が `--large-exe` を指定した場合に限り、メイン EXE の上限を 20 MiB とする。DLL、ドライバーとリソースディレクトリは引き続き各 8 MiB まで。PE の自己申告値は隔離前の割り当てに使わない。実データは従来と同じ 2 MiB 刻みで確保し、ゼロ領域の遅延割り当て込みの仮想範囲は 64 MiB まで。追加の 4 KiB ページごとの許可情報は主モジュールに限って 3072 バイト増やした。
+
+[Linux man-pages 6.20 の getrlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html) を参照。ワーカーのアドレス空間制限 32 MiB は維持する。この環境では起動時スタック 8 MiB での直接起動はメモリ不足で停止した。`tools/large-exe` は子プロセスの起動時スタックのソフト上限が 2 MiB を超える場合のみ引き下げる。付随 DLL や他の割り当てを含めて上限に収まらなければ失敗する。20 MiB の全プログラムが収まる保証はない。

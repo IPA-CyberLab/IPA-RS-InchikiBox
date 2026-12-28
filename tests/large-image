@@ -1,0 +1,62 @@
+#!/bin/bash
+# The two unmodified PEs are also used by the native Windows comparison.
+set -euo pipefail
+source tools/workspace-env
+(cd tests/largeimage && sha256sum -c --strict --quiet SHA256SUMS)
+tools/preflight build/inchiki build/measure
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+before=$(ulimit -S -s)
+expected='dense=17956864 zero=33554432 call=82'
+printf '%s' "$expected" >"$dir/expected"
+for arch in x86_64 aarch64; do
+    pe="tests/largeimage/$arch.exe"
+    timeout 25 tools/large-exe "$pe" </dev/null >"$dir/out"
+    cmp "$dir/expected" "$dir/out"
+    [[ $(ulimit -S -s) == "$before" ]]
+done
+# Keep the CLI lifetime measurement independent of the helper's preflight.
+limit=$(ulimit -S -s)
+if [[ $limit == unlimited ]] || ((limit > 2048)); then ulimit -S -s 2048; fi
+reject() {
+    local why=$1 rc=0
+    shift
+    timeout 20 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc != 255 || -s $dir/out ]] || ! grep -Fq "$why" "$dir/err"; then
+        cat "$dir/err" >&2
+        echo "Expected $why, got exit $rc" >&2
+        exit 1
+    fi
+}
+change() {
+    cp "$pe" "$dir/invalid.exe"
+    printf '%b' "$2" | dd of="$dir/invalid.exe" bs=1 seek="$1" conv=notrunc status=none
+    reject "$3" --large-exe "$dir/invalid.exe"
+}
+for arch in x86_64 aarch64; do
+    pe="tests/largeimage/$arch.exe"
+    timeout 20 build/measure build/inchiki --large-exe "$pe" </dev/null >"$dir/out" 2>"$dir/usage"
+    cmp "$dir/expected" "$dir/out"
+    read -r elapsed peak cpu <"$dir/usage"
+    [[ $elapsed =~ ^[0-9]+$ && $peak =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ ]]
+    echo "large exe host=$(uname -m) guest=$arch sha256=$(sha256sum <"$pe" |cut -d' ' -f1) method=interpreter exit=0 elapsed_ns=$elapsed peak_kib=$peak cpu_us=$cpu $expected"
+    reject 'PE too large' "$pe"
+    reject 'PE too large' --large-exe "tests/zeroimage/$arch.exe" "$pe"
+    # .payload and the late function have high RVAs even after compaction.
+    change 272 '\0\x40\0\x02\x04\0\x80\0' 'resource directory quota'
+    # Removing X from .zlate is visible to the program's VirtualQuery
+    # before it calls the function. Its own protection assertion exits 20.
+    cp "$pe" "$dir/read-only.exe"
+    printf '\x20\0\0\x40' | dd of="$dir/read-only.exe" bs=1 seek=580 conv=notrunc status=none
+    rc=0
+    timeout 20 build/inchiki --large-exe "$dir/read-only.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 20 && ! -s $dir/out && ! -s $dir/err ]]
+    change 580 '\x20\0\0\xe0' 'section protection'
+    change 160 '\0\x50\0\x03' 'page permission'
+    change 200 '\0\x10\0\x04' 'image layout'
+    change 524 '\0\0\xff\x01' 'section bounds'
+done
+truncate -s $((20*1024*1024+1)) "$dir/huge"
+reject 'PE too large' --large-exe "$dir/huge"
+reject 'expected one large executable profile' --large-exe --large-exe "$pe"
+echo 'Large EXE opt-in, immutable DLL cap, extended permissions and directory limits passed'

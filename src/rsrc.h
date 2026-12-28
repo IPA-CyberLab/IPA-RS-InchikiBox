@@ -116,6 +116,10 @@ static void validate_resources(Module *m) {
     unsigned rva = m->dir[2], size = m->size[2];
     if (!size)
         return;
+    // ResourceCheck.used covers at most ImageLimit bytes regardless
+    // of the size of the executable that contains this directory.
+    if (size > ImageLimit)
+        fail("resource directory quota", size);
     if ((rva & 3) || rva >= m->extent || size > m->extent - rva)
         fail("resource section bounds", rva);
     for (unsigned i = rva / Page; i <= (rva + size - 1) / Page; i++)

@@ -6,7 +6,8 @@ static unsigned image_room(u64 bytes) {
     // Never use PE fields for pre-isolation allocation. Larger slots
     // provide space for alignment, zero sections and DLL reload data.
     unsigned room = Capacity;
-    while (room < ImageLimit && bytes > room - Capacity / 4)
+    unsigned limit = bytes > ImageLimit ? LargeExeLimit : ImageLimit;
+    while (room < limit && bytes > room - Capacity / 4)
         room += Capacity;
     return room;
 }
@@ -356,7 +357,7 @@ static void map_pe(Blob *blob, unsigned dll) {
         memcpy(current->bytes, file, headers);
     u64 next = (headers + 4095) & ~4095ul, raw_end = headers;
     for (unsigned i = 0; i < next / Page; i++)
-        current->modes[i] = R;
+        set_image_mode(current, i, R);
     for (unsigned i = 0; i < count; i++, section += 40) {
         u64 va = field(section + 12, 4), mem = field(section + 8, 4);
         u64 raw = field(section + 20, 4), n = field(section + 16, 4),
@@ -382,7 +383,7 @@ static void map_pe(Blob *blob, unsigned dll) {
         if (stop > image_storage(current) || dest > stop || n > stop - dest)
             fail("section storage bounds", va);
         for (u64 j = dest / Page; j < stop / Page; j++)
-            current->modes[j] = mode;
+            set_image_mode(current, j, mode);
         if (in_place)
             slices[i] = (PeSlice){dest, raw, n};
         else if (n)
