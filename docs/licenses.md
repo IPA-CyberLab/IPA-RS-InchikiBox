@@ -756,3 +756,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。CFG 検査、API への接続、cfguard の関数、初期値、表の宣言は自作 MIT。既存 Ubuntu LLVM 18.1.3 の clang -Xclang -cfguard と lld-link /guard:cf が出力する検査呼び出し、表、再配置を自作 OBJ と PE で確認した。未初期化時は停止する自作処理を使用。CRT、Microsoft の保護ライブラリ、第三者製 DLL、外部の実装断片を取り込んでいない。
 
 2026-12-28。デスクトップの初期スタック設定、既存の自作背景の展開処理と境界試験は自作 MIT。新たな素材、ライブラリ、生成ツールは使用していない。
+
+2026-12-28。manyframes の C、DEF、2 ISA のアセンブリ、関数表、試験、生成手順、読み込み検査は自作 MIT。既存 LLVM 18.1.3 の組み込みアセンブラーで自作の繰り返し指定を展開し、lld-link が RVA を解決した。CRT、他者の例外処理ルーチン、Windows のヘッダーや DLL を取り込まず、2 個の PE は適合試験用。

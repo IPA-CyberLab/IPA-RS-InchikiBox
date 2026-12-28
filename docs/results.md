@@ -2527,3 +2527,12 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28。手元の Linux x86-64。70e4d671 の `tests/kanban-ui installed` はこの環境のシェルのスタック上限 8192 KiB で 2 回、逆配置のスナップショット確保時に ENOMEM。試験の終了値は 141。2048 KiB に絞った再試験は通過した。変更後は `source tools/workspace-env && tools/host && tools/unit && tests/kanban-ui installed && tests/folio-ui tray-installed` の条件でシェルは 8192 KiB のまま。両配置で 4 窓の共有作業、再接続、再オープン、編集、2 回目の再起動、および 2 DLL のトレイ操作を確認。逆配置で 1 MiB のボリュームを扱う仲介プロセスの観測例は VmSize 25,764 KiB、VmRSS 20,008 KiB、スタック上限 2 MiB、仮想アドレス空間上限 32 MiB、Seccomp 2。瞬時値でありピークや顧客間隔離の合格には使わない。AArch64 ホスト用はクロスビルドと監査。
 
 `build/compose` は両サイズの元の全画素ハッシュと、幅 1〜1024 の前後の番兵を検査。`for mode in f r; do build/measure build/compose "$mode" | sha256sum; done` で 512 回分の送信内容が変更前と全 3 回一致した。並行試験中の CPU 時間中央値は全画面 f が 350 → 370 ms、行更新 r が 100 → 140 ms。単純な 1 画素ずつの展開では f が 670 ms だった。負荷変動が大きく、メモリ削減と引き換えの CPU コストは引き続き計測する。
+
+2026-12-28。`source tools/workspace-env && tools/host && tools/unit && tests/runtime-values && tests/negative`。Linux x86-64 で自作 [manyframes](../tests/manyframes) の両 PE が従来は表の長さで 255。変更後は `rows=24576 calls=5 gaps=5 walks=5`、終了値 0。各 ISA の先頭、4095、4096、12288、24575 番を実際に呼び、関数の前後の探索と NOP 位置からのスタック復元、戻り位置を検査した。
+
+|ゲスト PE|SHA-256|経過 ms|最大 RSS KiB|
+|---|---|---:|---:|
+|AMD64|708b6dfdb34ff6024cc51f77b6d7c4fc4c9c7f2ccfe1254b1ab9e5293dad7ce3|30.966222|10488|
+|ARM64|33e6e442132fabfc144c1333f9fdb697f8a46e458ed82728b2fa90ec6df84615|27.082352|10956|
+
+`for arch in x86_64 aarch64; do build/measure build/inchiki tests/manyframes/$arch.exe </dev/null; done`。各 1 回の実測。双方とも自作インタープリター。表の最終行の範囲と情報を別々に破損、32768 件ちょうどでの空レコード検査、32769 件の事前拒否を確認。x64 では共有の巻き戻し情報の繰り返しによる処理量超過も拒否。Linux AArch64 用のクロスビルド・監査を実施。実 Windows 比較は別集計。

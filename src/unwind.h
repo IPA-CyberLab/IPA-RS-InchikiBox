@@ -24,6 +24,17 @@ static const u8 *metadata(Module *m, u64 at, u64 n) {
             fail("unwind metadata protection", at);
     return image_table(m, at, n);
 }
+// All images in one worker share both limits. Entries remain in the
+// read-only guest image. Never size a host allocation from their count.
+enum { FunctionLimit = 32768, ValidationLimit = 1u << 20 };
+typedef struct {
+    unsigned rows, operations;
+} FunctionBudget;
+static void charge_validation(FunctionBudget *budget, unsigned count) {
+    if (count > ValidationLimit - budget->operations)
+        fail("unwind validation budget", count);
+    budget->operations += count;
+}
 #include "unwind64.h"
 #include "unwindarm.h"
 static unsigned function_stride(void) {
@@ -40,12 +51,15 @@ static u32 function_end(Module *m, const u8 *row) {
     return decode(row, 4) + count * 4;
 }
 #include "scopes.h"
-static void prepare_functions(Module *m, u32 table, u32 bytes) {
+static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *budget) {
     if (!bytes)
         return;
     unsigned stride = function_stride();
-    if (table % 4 || bytes % stride || bytes / stride > 4096)
+    if (table % 4 || bytes % stride)
         fail("function table size or alignment", bytes);
+    if (bytes / stride > FunctionLimit - budget->rows)
+        fail("function table record budget", bytes / stride);
+    budget->rows += bytes / stride;
     const u8 *row = metadata(m, table, bytes);
     u32 previous = 0;
     for (u32 off = 0; off < bytes; off += stride, row += stride) {
@@ -55,10 +69,11 @@ static void prepare_functions(Module *m, u32 table, u32 bytes) {
         access_at(m->va + start, end - start, X);
         UnwindPlan plan;
         if (arm)
-            arm_plan(m, row, end - start, 0, &plan, 1);
+            arm_plan(m, row, end - start, 0, &plan, budget);
         else
             x64_plan(m, row, end - start, 0, &plan);
-        validate_scopes(m, row, start, end);
+        charge_validation(budget, plan.n);
+        validate_scopes(m, row, start, end, budget);
         previous = end;
     }
     m->functions_rva = table;

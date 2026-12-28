@@ -135,7 +135,7 @@ static void packed_plan(u32 word, unsigned length, unsigned pos, UnwindPlan *p) 
         p->skip = pos - (length - tail) + (chain == 3);
 }
 static void arm_plan(Module *m, const u8 *row, unsigned bytes, unsigned location, UnwindPlan *p,
-                     int check) {
+                     FunctionBudget *budget) {
     p->body = 0;
     unsigned pos = location / 4, length = bytes / 4;
     u32 word = decode(row + 4, 4);
@@ -181,7 +181,9 @@ static void arm_plan(Module *m, const u8 *row, unsigned bytes, unsigned location
         if (start < previous || start >= length || ep.n >= length - start)
             fail("ARM64 epilogue range", start);
         previous = start + ep.n + 1;
-        if (!check && pos >= start && pos < previous) {
+        if (budget)
+            charge_validation(budget, 1 + ep.n);
+        else if (pos >= start && pos < previous) {
             p->body = 0;
             memcpy(p->ops, ep.ops, ep.n * sizeof(*p->ops));
             p->n = ep.n;

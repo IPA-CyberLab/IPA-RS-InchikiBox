@@ -387,3 +387,48 @@ for arch in x86_64 aarch64; do
     change $((0x691)) '\x35' 'Guard CF taken import count'
     echo "$arch guarded metadata accepted and 15 suppression or layout cases stopped"
 done
+# Metadata is checked before the first call, including the very last row.
+# Directory sizes here refer to the immutable manyframes fixtures only.
+(cd tests/manyframes && sha256sum --quiet --strict -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe=tests/manyframes/$arch.exe
+    if [[ $arch == x86_64 ]]; then
+        change 690676 '\0\x10\0\0' 'invalid function range'
+        change 690684 '\0\x10\0\0' 'x64 unwind version'
+        # All rows share the same xdata. Count the work for each reference
+        # even if the on-disk representation takes very few bytes.
+        cp "$pe" "$bad"
+        { printf '\x01\x04\x30\0'; for ((i=0; i<48; i++)); do printf '\x04\x42'; done; } |
+            dd of="$bad" bs=1 seek=395596 conv=notrunc status=none
+        reject 'unwind validation budget'
+    else
+        change 690680 '\0\x10\0\0' 'invalid function range'
+        change 690684 '\x13' 'ARM64 function link'
+    fi
+    # Enlarge only the last read-only section and directory. At exactly
+    # 32,768 records the first empty row must be examined. One more row
+    # must be rejected before any function is decoded.
+    cp "$pe" "$bad"
+    pdata_patch() {
+        printf '%b' "$2" | dd of="$bad" bs=1 seek="$1" conv=notrunc status=none
+    }
+    if [[ $arch == x86_64 ]]; then
+        truncate -s $((395776 + 0x60200)) "$bad"
+        pdata_patch 200 '\0\x50\x0c'
+        pdata_patch 512 '\x0c\0\x06'
+        pdata_patch 520 '\0\x02\x06'
+        pdata_patch 284 '\0\0\x06'
+        reject 'invalid function range'
+        pdata_patch 284 '\x0c'
+    else
+        truncate -s $((494080 + 0x40200)) "$bad"
+        pdata_patch 200 '\0\xd0\x0b'
+        pdata_patch 512 '\x08\0\x04'
+        pdata_patch 520 '\0\x02\x04'
+        pdata_patch 284 '\0\0\x04'
+        reject 'ARM64 function link'
+        pdata_patch 284 '\x08'
+    fi
+    reject 'function table record budget'
+    echo "$arch late unwind corruption and oversized table rejected"
+done

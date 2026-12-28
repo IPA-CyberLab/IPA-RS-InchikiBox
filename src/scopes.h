@@ -47,7 +47,7 @@ static int c_handler_thunk(Module *m, u32 start) {
     return offset == m->handler_slot && decode(metadata(m, offset, 8), 8) == LANGUAGE_GATE;
 }
 enum { ScopeLimit = 64 };
-static void validate_scopes(Module *m, const u8 *row, u32 start, u32 end) {
+static void validate_scopes(Module *m, const u8 *row, u32 start, u32 end, FunctionBudget *budget) {
     u32 at = handler_rva(m, row);
     if (!at)
         return;
@@ -59,6 +59,7 @@ static void validate_scopes(Module *m, const u8 *row, u32 start, u32 end) {
         fail("SEH scope count", count);
     if (!count)
         return;
+    charge_validation(budget, count);
     const u8 *scope = metadata(m, at + 8, 16 * count);
     for (unsigned i = 0; i < count; i++, scope += 16) {
         u32 begin = decode(scope, 4), limit = decode(scope + 4, 4);

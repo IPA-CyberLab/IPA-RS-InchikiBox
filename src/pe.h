@@ -453,9 +453,10 @@ static void load_set(Blob *main_image, Blob *dependencies) {
     validate_resources(&exe);
     for (unsigned i = 0; i < library_count; i++)
         validate_resources(libraries + i);
-    prepare_functions(&exe, exe.dir[3], exe.size[3]);
+    FunctionBudget budget = {0};
+    prepare_functions(&exe, exe.dir[3], exe.size[3], &budget);
     for (unsigned i = 0; i < library_count; i++)
-        prepare_functions(&libraries[i], libraries[i].dir[3], libraries[i].size[3]);
+        prepare_functions(&libraries[i], libraries[i].dir[3], libraries[i].size[3], &budget);
     check_library_set();
     if (dynamic_set) {
         unsigned required = active_imports();

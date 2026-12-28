@@ -2226,3 +2226,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。Linux man-pages 6.20 の [getrlimit(2)](https://man7.org/linux/man-pages/man2/getrlimit.2.html) と [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html) を確認。実行環境によって初期スタックに予約される仮想領域が異なる。`seat` の子だけ、実行ファイルを切り替える前に 720 行の場合と同じ 2 MiB 以下に制限する。親シェルと、対話仲介側のアドレス空間上限 32 MiB は変更しない。
 
 仲介側が生成する固定背景を両サイズとも行ごとの同色区間で保持する。1024×384 で 1,179,648 バイトから 184,320 バイトへ削減。壁紙の変更には行の区間数と全画素の再確認が必要。展開は 8 画素 24 バイトをまとめ、端の書き込みは同一区間内だけで重ねる。窓から受け取る内容や描画途中の画像は共有しない。
+
+### 大きな静的関数表
+
+2026-12-28。[x64](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170) と [ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) の MSVC 17.0 向けの例外仕様、[RtlLookupFunctionEntry](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtllookupfunctionentry) と [RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind)（2024-02-22）を参照。12 バイトと 8 バイトのレコードを区別し、昇順、重複、コード領域、巻き戻し情報とハンドラーの検査は全件実施する。
+
+以前は 1 モジュール 4096 件。ローダーが 1 ワーカーの EXE と最大 4 DLL の合計を 32768 件まで検査するようにした。復元ステップ、ARM64 のエピローグとそのステップ、SEH のスコープは合計 1048576 まで。同じメタデータを再参照しても処理のたびに加算する。件数分のホスト用配列を作らず、ロード済みの読み取り専用の表を二分探索する。動的な関数表の登録、連結形式など未対応の符号は含まない。
