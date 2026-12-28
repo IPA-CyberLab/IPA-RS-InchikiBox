@@ -1,0 +1,13 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+ConvertStringSecurityDescriptorToSecurityDescriptorW
+ConvertSecurityDescriptorToStringSecurityDescriptorW
+GetSecurityDescriptorControl
+GetSecurityDescriptorDacl
+GetSecurityDescriptorSacl
+GetSecurityDescriptorOwner
+GetSecurityDescriptorGroup
+GetSecurityDescriptorLength
+IsValidSecurityDescriptor
+IsWellKnownSid
+GetAce

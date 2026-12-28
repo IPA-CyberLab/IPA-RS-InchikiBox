@@ -2253,3 +2253,7 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 [Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52348460251/job/161909600305) の `tokenview` は手元の両 PE と一致。ジョブ全体は `rwbig` で失敗した。追加の完全な記録と PE ハッシュを `tests/growth-samples.tsv` に保存し、各語を個別に壊した場合を比較側に追加。手元で PowerShell の実行は未検証。手元 x86-64 の `tests/runtime-values` では両 PE で `sidcheck` が `name=72,1` を返す。
 
 [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52340185902/job/161881217701) と [Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52340185902/job/161881217007) で単一追加後の [SLIST](https://learn.microsoft.com/en-us/windows/win32/api/interlockedapi/nf-interlockedapi-interlockedpushentryslist) の第 1 語のビット 16〜47 は 0 と 2。現行実装は共に 1。`syswide` は上位も調べるため、第 1 語を 32 ビットずつ、リンクの下位 4 ビットを別に記録する。手元で両 PE を実行し [一括追加](https://learn.microsoft.com/en-us/windows/win32/api/interlockedapi/nf-interlockedapi-interlockedpushlistslistex)・取り出し・全削除・繰り返し後の深さと順番を確認。構造の予約ビットと版差は未解決。
+
+### 2026-12-28 SDDL の往復
+
+`tests/runtime-values` の `sdstring` で、手元 Linux x86-64 の両 PE は `bytes=100 text=40 canonical=1`。private では空と NULL の DACL、監査と整合性、個別 SID、16 進マスクの往復、不正入力 11 種の拒否を検証した。Linux ARM64 用は手元で静的ビルド・監査まで。日本語版 Windows 11 は未検証。[直前の記述子試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52349318727)ではホストされた Linux 2 種の各 PE で `acl=2,52 flags=4102 relative=100 absolute=40`。

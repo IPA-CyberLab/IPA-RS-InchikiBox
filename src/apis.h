@@ -49,6 +49,7 @@ enum {
     VolumeCall,
     LocationCall,
     TemporaryCall,
+    SddlCall,
     TrusteeCall,
     SecurityCall,
     TokenCall,

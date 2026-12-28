@@ -670,3 +670,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/trustee.h` と `tests/trustee` は Win32 公開仕様に基づく自作 MIT コード。従来の Ubuntu LLVM 18.1.3 と自作の .def から生成。外部アカウントデータやライブラリの追加なし。
 
 2026-12-28。`tests/syswide` と検査コードは自作 MIT。Ubuntu LLVM 18.1.3 と自作 .def を使用。追加の割当記録は自作 PE の観測値、公開ジョブ番号、PE ハッシュだけで、外部の OS 部品と実データを含まない。
+
+2026-12-28。`src/sddl.h`、`tests/sdstring` は公開仕様に基づく自作 MIT コード。自作 .def から Ubuntu LLVM 18.1.3 で生成。追加のパーサーや外部データ、Windows バイナリを含まない。

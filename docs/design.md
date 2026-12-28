@@ -1974,3 +1974,7 @@ Win64 [SECURITY_DESCRIPTOR](https://learn.microsoft.com/en-us/windows/win32/api/
 [LookupAccountNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lookupaccountnamew) の cbSid は入力容量であり、不足時に必要長が返る。[Windows Server x64 の照合](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52347303506/job/161905601450) では十分なときに 72 のままだった。成功時に SID の実長 16 に変更していた処理を修正。文字数を返す逆引きは別扱いにする。
 
 [追加観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52348460251/job/161909600305) では `rwbig` の一時割当が従来の予測と異なった。7 回の書き込みで 2、4、12、12、12、12、23 クラスターを両ハンドルで観測し、片方を閉じた段階で 23、開き直すと 14。最終サイズ 57,344 バイトのまま。補助用 Server x64 の NTFS に限定して完全な 96 語を照合し、差を警告して保存する。別の列や部分一致を許さず、対象の日本語版と Linux の合格条件は変更しない。
+
+### 2026-12-28 SDDL リビジョン 1
+
+[文字列から記述子へ](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertstringsecuritydescriptortosecuritydescriptorw)の変換では、所有者・グループ・任意と監査のリストを識別し、自己相対形式をゲストに割り当てる。[逆変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertsecuritydescriptortostringsecuritydescriptorw)は選択した情報のみを出力し、両方向とも LocalFree で解放する。[リストの制御フラグ](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-string-format)と [ACE の構成](https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-strings)を独立に検査する。入力は 4,096 UTF-16 コード単位以内、リストごとに最大 128 件、自己相対形式の生成は 16 KiB まで。単純な許可、拒否、監査、整合性ラベルに限定。GUID、条件付き ACE、未知の権限、重複セクションはエラーとし、寛容な設定に置き換えない。表現の正規化とエラー値は Windows の全ケースを照合していない。
