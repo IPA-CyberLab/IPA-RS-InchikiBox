@@ -2209,3 +2209,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 `tools/host && tests/task-snapshots`。手元の Linux x86-64 コンテナで単独では 1 プロセス、異種 PE 同時起動では 2 プロセス。各々のスレッド合計が 1→2→1 と 2→3→2。停止状態で採った一覧をスレッド終了後に読み、古いハンドル、一覧種別、ANSI/Wide 切り替えと独立した走査位置もテストした。両方の ISA を先頭にして合格。`tests/child.c` で未起動の枠の非表示、子の親 PID、他所有者と不正な通知の拒否を確認。Linux ARM64 向けは手元で静的ビルドと監査のみ。実機と日本語 Windows 11 上の比較は未検証。
 
 同じ実行ファイルで既定スタック 8192 KiB のまま `tests/appdesk-ui --tall` と `tests/appdesk-ui` が通った。大きい画面での編集、保存・再読込、最大化、PE の ISA を逆にした再起動を含む。`c0ab13b6` の全 220 工程の再試験にはスタック 1536 KiB を使用。試験はローカルの机であり Tailscale 接続ではない。
+
+### 2026-12-28 検索と費用計算の修正
+
+[比較 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52340185902/job/161881217007) の `ca5c1f24` と同じ自作 `msiview`、`msicursor`、`msiphase` を使用。手元の x86-64 で `tests/installer-database`、`tests/runtime-values` の両ゲストの当該記録が一致した。2 行目の SEEK 後の Fetch は 259。失敗後はレコードが空になり、次は先頭行。検証表なしの VALIDATE/VALIDATE_NEW は 1627 で列エラーなし。別途 `tests/compound.c` で独自の検証表を使い上下限、重複、不足列、未対応のカテゴリを試した。
+
+CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 267。INSTALLLEVEL 変更直後にも既存の計算結果は読める。`tests/installer-messages` の `msicost` の非公開モード用に変更後の値と明示的な再計算、出力先が作成されないことを再検査した。手元では両ゲストとも合格し、Linux ARM64 ランタイムはクロスビルドと監査を実施した。比較先は対象の日本語版 Windows 11 とは区別する。

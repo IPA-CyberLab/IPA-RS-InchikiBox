@@ -16,7 +16,7 @@ static u32 cost_action(MsiPlan *p, unsigned action) {
     if (action != CostStart && s->cost_step + 1 != action)
         return 1627;
     if (action == CostStart)
-        s->cost_step = s->cost_size = s->cost_enabled = 0;
+        s->cost_step = s->cost_size = s->cost_enabled = s->cost_folders = 0;
     u32 status = cost_load(p);
     if (status)
         return status;
@@ -79,14 +79,30 @@ static u32 cost_query(unsigned id, const u64 *a) {
         u8 *current = access_at(a[2], 4, W), *action = access_at(a[3], 4, W);
         // Fresh packages only. Before finalization no component has
         // been selected. A selected local component is INSTALLSTATE_LOCAL.
-        encode(current, 4, 2);
+        encode(current, 4, s->cost_step == CostDone ? 2 : ~0u);
         encode(action, 4, s->cost_step == CostDone && (s->cost_enabled & (1u << index)) ? 3 : ~0u);
         return 0;
     }
-    if (s->cost_step != CostDone)
-        return s->cost_folders ? 1627 : 267; // invalidated or never resolved
     if (msi_same(key, MSI_LITERAL("SourceDir")))
         key = MSI_LITERAL("TARGETDIR");
+    if (s->cost_step != CostDone) {
+        if (!s->cost_step || id != ApiMsiGetSourcePathW)
+            return 267;
+        // The compressed/loose media path is known before there is
+        // a target. Resolve only its own Directory ancestry.
+        status = cost_load(&plan);
+        if (status)
+            return status;
+        unsigned index = msi_find_named(&plan, plan.dirs, key);
+        if (index == plan.dirs->rows)
+            return 267;
+        plan.source_only = 1;
+        if (!msi_folder(&plan, index))
+            return 50;
+        u16 source[PathUnits];
+        unsigned units = full_path(&plan.folders[index].source, 1, (u8 *)source);
+        return msi_copy_text(source, units, 1, a[2], a[3]);
+    }
     MsiText path = msi_cost_path(s, key, id == ApiMsiGetSourcePathW);
     if (!path.n)
         return 267;

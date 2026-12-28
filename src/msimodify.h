@@ -1,5 +1,5 @@
 // Read-only operations on simple, non-binary projections. Refresh and
-// seek replace the caller's record, never a database page or the cursor.
+// seek replace the caller's record without touching a database page.
 typedef struct {
     u32 view, record, row;
 } RecordSource;
@@ -106,18 +106,71 @@ enum {
     ViewUnderflow = 5,
     ViewStringOverflow = 28
 };
+typedef struct {
+    unsigned required;
+    int low, high;
+} ValidationRule;
+// Handle a complete, simple _Validation table. Any category, set or
+// foreign link on a participating column needs additional validation.
+// Do not claim success for only the constraints we happen to recognize.
+static u32 validation_rules(MsiSelect *v, const MsiTable *rules, ValidationRule *out) {
+    const MsiText fields[] = {MSI_LITERAL("Table"),     MSI_LITERAL("Column"),
+                              MSI_LITERAL("Nullable"),  MSI_LITERAL("MinValue"),
+                              MSI_LITERAL("MaxValue"),  MSI_LITERAL("KeyTable"),
+                              MSI_LITERAL("KeyColumn"), MSI_LITERAL("Category"),
+                              MSI_LITERAL("Set"),       MSI_LITERAL("Description")};
+    if (!rules->data || rules->count != 10)
+        return 50;
+    for (unsigned i = 0; i < 10; i++) {
+        const MsiColumn *c = rules->columns + i;
+        int numeric = i == 3 || i == 4 || i == 6;
+        if (!msi_same(c->name, fields[i]) || !!(c->type & MsiStringType) == numeric ||
+            !!(c->type & MsiKey) != (i < 2) || (numeric && c->width != (i == 6 ? 2u : 4u)))
+            return 50;
+    }
+    MsiData *db = v->db;
+    u32 present = 0;
+    for (unsigned row = 0; row < rules->rows; row++) {
+        if (!msi_same(db->strings[msi_raw(rules, row, 0)], v->table->name))
+            continue;
+        int col = msi_column(v->table, db->strings[msi_raw(rules, row, 1)]);
+        if (col < 0 || (present & (1u << col)))
+            return 50;
+        present |= 1u << col;
+        for (unsigned i = 5; i <= 8; i++)
+            if (msi_raw(rules, row, i))
+                return 50;
+        MsiText nullable = db->strings[msi_raw(rules, row, 2)];
+        if (!msi_same(nullable, MSI_LITERAL("Y")) && !msi_same(nullable, MSI_LITERAL("N")))
+            return 50;
+        unsigned min = msi_raw(rules, row, 3), max = msi_raw(rules, row, 4);
+        if ((min || max) && (v->table->columns[col].type & MsiStringType))
+            return 50;
+        ValidationRule *rule = out + col;
+        rule->required = nullable.s[0] == 'N';
+        rule->low = min ? (int)msi_number(min, 4) : -2147483647;
+        rule->high = max ? (int)msi_number(max, 4) : 2147483647;
+        if (rule->low > rule->high)
+            return 50;
+    }
+    return present == (~0u >> (32 - v->count)) ? 0 : 50;
+}
 static u32 view_validate(MsiSelect *v, MsiObject *row, int mode) {
     // No silent omission of constraints from _Validation or missing columns.
     unsigned first;
-    if (v->count != v->table->count || !view_key_layout(v, &first) ||
-        msi_table(v->db, MSI_LITERAL("_Validation")))
+    if (!v->count || v->count != v->table->count || !view_key_layout(v, &first))
+        return 50;
+    ValidationRule constraints[MsiColumns] = {0};
+    const MsiTable *rules = msi_table(v->db, MSI_LITERAL("_Validation"));
+    if (rules && validation_rules(v, rules, constraints))
         return 50;
     u8 pending[MsiColumns] = {0};
     for (unsigned i = 0; i < v->count; i++) {
         MsiCell *p = msi_cell(row->token, i + 1);
         unsigned type = v->table->columns[v->columns[i]].type;
+        const ValidationRule *rule = constraints + v->columns[i];
         if (!p) {
-            if (!(type & MsiOptional))
+            if (!(type & MsiOptional) || rule->required)
                 pending[i] = ViewRequired;
         } else if (p->stream)
             return 50;
@@ -130,6 +183,10 @@ static u32 view_validate(MsiSelect *v, MsiObject *row, int mode) {
             int n = msi_integer(p);
             if ((u32)n == MsiNull)
                 return 50;
+            if (rules && n > rule->high)
+                pending[i] = ViewOverflow;
+            else if (rules && n < rule->low)
+                pending[i] = ViewUnderflow;
             if ((type & 255) == 2) {
                 if (n > 32767)
                     pending[i] = ViewOverflow;
@@ -165,24 +222,44 @@ static u32 view_modify(MsiSelect *v, u32 view, int mode, u32 record) {
         if (!view_key_layout(v, &first))
             return 50;
         unsigned r = view_seek_row(v, row, 1);
-        if (r == v->table->rows)
+        if (r == v->table->rows) {
+            // In the measured Windows engine the record is cleared and
+            // fetching restarts at the first eligible row on a miss.
+            v->cursor = 0;
+            msi_clear(row);
+            record_sources[row - msi.handles] = (RecordSource){0};
             return 1627;
+        }
         u32 status = view_refresh(v, row, r);
-        if (!status)
+        if (!status) {
+            v->cursor = r + 1;
             view_remember(view, row, r);
+        }
         return status;
     }
     if (mode == 9)
+        v->cursor = 0;
+    if (mode == 9 || mode == 8) {
+        RecordSource source = record_sources[row - msi.handles];
+        if (mode == 8 && (source.view != view || source.record != record ||
+                          source.row >= v->table->rows || !sql_matches(v, source.row)))
+            return 1627;
+        // The column schema alone cannot authorize VALIDATE[_NEW].
+        // A database without validation metadata fails the operation.
+        if (!msi_table(v->db, MSI_LITERAL("_Validation")))
+            return 1627;
         return view_validate(v, row, mode);
-    if (mode != 0 && mode != 8)
+    }
+    if (mode != 0)
         return 50;
     RecordSource origin = record_sources[row - msi.handles];
     if (origin.view != view || origin.record != record || origin.row >= v->table->rows ||
         !sql_matches(v, origin.row))
         return 1627;
-    if (mode == 8)
-        return view_validate(v, row, mode);
-    return view_refresh(v, row, origin.row);
+    u32 status = view_refresh(v, row, origin.row);
+    if (!status)
+        v->cursor = origin.row + 1;
+    return status;
 }
 static u32 view_get_error(MsiSelect *v, u64 column, u64 length) {
     if (!length || !column)

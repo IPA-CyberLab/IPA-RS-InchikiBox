@@ -10,7 +10,7 @@ typedef struct {
     MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
     MsiFolder folders[FileCount];
     u16 order[MsiRows];
-    unsigned leading, ordered;
+    unsigned leading, ordered, source_only;
     unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
     u8 content[FileBytes];
     Message batch;
@@ -114,19 +114,21 @@ static int msi_folder(MsiPlan *p, unsigned row) {
     if (!parent) {
         if (!msi_same(id, MSI_LITERAL("TARGETDIR")) || !msi_same(name, MSI_LITERAL("SourceDir")))
             return 0;
-        MsiText root = msi_get(p->session, id);
-        ResolvedPath path;
-        if (!root.n || !resolve_counted((const u8 *)root.s, 2 * root.n, 0, &path))
-            return 0;
+        if (!p->source_only) {
+            MsiText root = msi_get(p->session, id);
+            ResolvedPath path;
+            if (!root.n || !resolve_counted((const u8 *)root.s, 2 * root.n, 0, &path))
+                return 0;
+            d->target = path.relative;
+        }
         if (p->session->index < MsiBooks)
             d->source = parent_name(msi_paths + p->session->index);
         else if (!p->compressed)
             return 0;
-        d->target = path.relative;
     } else {
         unsigned index = msi_row_key(p->dirs, parent);
         if (!msi_folder(p, index) || msi_same(id, MSI_LITERAL("TARGETDIR")) ||
-            msi_get(p->session, id).n)
+            (!p->source_only && msi_get(p->session, id).n))
             return 0;
         d->target = p->folders[index].target;
         d->source = p->folders[index].source;
@@ -137,7 +139,7 @@ static int msi_folder(MsiPlan *p, unsigned row) {
                 source = (MsiText){name.s + i + 1, name.n - i - 1};
                 break;
             }
-        if (!msi_leaf(&d->target, dest, 1) || !msi_leaf(&d->source, source, 1))
+        if ((!p->source_only && !msi_leaf(&d->target, dest, 1)) || !msi_leaf(&d->source, source, 1))
             return 0;
     }
     d->resolved = 1;

@@ -16,7 +16,7 @@ cleanup() {
     rmdir "$dir"
 }
 trap cleanup EXIT
-expected='refresh=0,1 seek=0,1 next=0,1 miss=1627,1 check=0 duplicate=13,4294967294,4,1,1,4,1,0,0,0 missing=13,2,5,3,0,0,0 fresh=0'
+expected='refresh=0,1 seek=0,1 next=259,0 miss=1627,0 check=1627 duplicate=1627,0,0,0,0,0,0,0,0,0 missing=1627,0,0,0,0,0,0 fresh=1627'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do
     timeout 15 build/inchiki "tests/msiview/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"

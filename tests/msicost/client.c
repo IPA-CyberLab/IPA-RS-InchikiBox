@@ -73,7 +73,7 @@ void start(void) {
     if (private_profile()) {
         CHECK(!MsiSetPropertyW(h, L"INSTALLLEVEL", L"0"), 34);
         n = 512;
-        CHECK(MsiGetTargetPathW(h, L"APPDIR", buf, &n) == 1627, 35);
+        CHECK(!MsiGetTargetPathW(h, L"APPDIR", buf, &n) && same(buf, dest), 35);
         CHECK(!MsiDoActionW(h, L"CostInitialize") && !MsiDoActionW(h, L"FileCost"), 36);
         CHECK(MsiDoActionW(h, L"CostFinalize") != 0, 37);
         CHECK(GetFileAttributesW(L"GuestApp") == ~0ul, 38);

@@ -64,9 +64,11 @@ static u32 msi_assign(MsiSession *session, MsiText key, MsiText value) {
     if (value.n && ((!p && session->count == MsiPropertyCount) ||
                     key.n + value.n > MsiPropertyUnits - session->used + prior))
         return 8;
-    // Directory, feature and component conditions can refer to any
-    // property. Invalidate the whole plan on a successful change.
-    session->cost_step = 0;
+    // The last resolved paths and component state remain observable
+    // after ordinary property edits. Changing a directory explicitly
+    // invalidates its dependants. INSTALL always recomputes from scratch.
+    if (msi_cost_path(session, key, 0).n)
+        session->cost_step = 0;
     if (p) {
         unsigned pos = p->offset;
         session->used -= prior;

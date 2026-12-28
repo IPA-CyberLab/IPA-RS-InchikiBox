@@ -69,6 +69,56 @@ static void binary_markers(void) {
     CHECK(!msi_valid_rows(&db, &t));
     memset(&db, 0, sizeof(db));
 }
+// Attach a private column-major validation table to the already
+// verified Metric fixture. No validation row is supplied by the host.
+static void constraint_checks(MsiSelect *v, u32 view, MsiObject *p) {
+    unsigned saved = db.ids;
+    CHECK(db.count < MsiTables && db.ids + 2 < MsiStrings);
+    unsigned yes = db.ids++, no = db.ids++;
+    db.strings[yes] = MSI_LITERAL("Y");
+    db.strings[no] = MSI_LITERAL("N");
+    u8 bytes[4 * 24] = {0};
+    MsiTable *t = db.tables + db.count++;
+    *t = (MsiTable){
+        .name = MSI_LITERAL("_Validation"), .count = 10, .data = bytes, .stride = 24, .keys = 2};
+    const MsiText fields[] = {MSI_LITERAL("Table"),     MSI_LITERAL("Column"),
+                              MSI_LITERAL("Nullable"),  MSI_LITERAL("MinValue"),
+                              MSI_LITERAL("MaxValue"),  MSI_LITERAL("KeyTable"),
+                              MSI_LITERAL("KeyColumn"), MSI_LITERAL("Category"),
+                              MSI_LITERAL("Set"),       MSI_LITERAL("Description")};
+    for (unsigned i = 0; i < 10; i++) {
+        unsigned type = i == 3 || i == 4 ? 4 : i == 6 ? 2 : MsiStringType | 72;
+        t->columns[i] = (MsiColumn){.name = fields[i],
+                                    .type = 0x100 | type |
+                                            (i < 2    ? MsiKey
+                                             : i >= 3 ? MsiOptional
+                                                      : 0),
+                                    .width = type == 4 ? 4 : 2};
+    }
+    CHECK(msi_row_layout(t, sizeof bytes));
+    for (unsigned i = 0; i < 4; i++) {
+        encode(bytes + i * 2, 2, 3); // Metric
+        encode(bytes + 8 + i * 2, 2, 4 + i);
+        encode(bytes + 16 + i * 2, 2, i == 1 || i == 3 ? yes : no);
+    }
+    encode(bytes + t->columns[3].start + 8, 4, 0x80000000u - 10);
+    encode(bytes + t->columns[4].start + 8, 4, 0x80000000u + 20);
+    CHECK(msi_valid_rows(&db, t));
+    CHECK(view_modify(v, view, 8, p->token) == 13 && v->errors[2] == ViewOverflow);
+    CHECK(!msi_put(p, 3, -11, 0, 0) && view_modify(v, view, 8, p->token) == 13 &&
+          v->errors[2] == ViewUnderflow);
+    CHECK(!msi_put(p, 3, -10, 0, 0) && !view_modify(v, view, 8, p->token));
+    CHECK(view_modify(v, view, 9, p->token) == 13 && v->errors[0] == ViewDuplicate);
+    encode(bytes + t->columns[7].start, 2, 3);
+    CHECK(view_modify(v, view, 8, p->token) == 50 && !v->errors[0]);
+    encode(bytes + t->columns[7].start, 2, 0);
+    t->rows = 3;
+    CHECK(view_modify(v, view, 8, p->token) == 50);
+    *t = (MsiTable){0};
+    db.count--;
+    db.strings[yes] = db.strings[no] = (MsiText){0};
+    db.ids = saved;
+}
 static void view_checks(void) {
     MsiSelect v;
     CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT * FROM Metric")) && !sql_execute(&v, 0));
@@ -78,13 +128,14 @@ static void view_checks(void) {
     CHECK(!msi_put_text(p, 1, MSI_LITERAL("alpha")));
     CHECK(!msi_put_text(p, 0, MSI_LITERAL("keep")));
     CHECK(view_modify(&v, view, 0, p->token) == 1627); // never fetched
-    CHECK(!view_modify(&v, view, -1, p->token) && !v.cursor);
+    CHECK(!view_modify(&v, view, -1, p->token) && v.cursor == 1);
     CHECK(msi_integer(msi_cell(p->token, 3)) == 123456);
     CHECK(!msi_put(p, 3, 11, 0, 0));
     CHECK(view_modify(&v, view + 1, 0, p->token) == 1627);
     CHECK(!view_modify(&v, view, 0, p->token) && msi_integer(msi_cell(p->token, 3)) == 123456);
     CHECK(msi_cell(p->token, 0)->length == 4);
-    CHECK(view_modify(&v, view, 9, p->token) == 13);
+    CHECK(view_modify(&v, view, 9, p->token) == 1627 && !v.cursor);
+    CHECK(view_validate(&v, p, 9) == 13);
     save(STACK, 4, 2);
     CHECK(view_get_error(&v, STACK + 8, STACK) == (u32)-2 && load(STACK, 4) == 4);
     save(STACK, 4, 5);
@@ -92,13 +143,21 @@ static void view_checks(void) {
           load(STACK + 8, 8) == 0x0065006d0061004eul && !load(STACK + 16, 2));
     CHECK(!view_get_error(&v, STACK + 8, STACK) && !load(STACK, 4));
     CHECK(!msi_put(p, 2, 32768, 0, 0) && !msi_put(p, 3, MsiNull, 0, 0));
-    CHECK(view_modify(&v, view, 8, p->token) == 13);
+    CHECK(view_modify(&v, view, 8, p->token) == 1627);
+    CHECK(!view_modify(&v, view, 0, p->token));
+    constraint_checks(&v, view, p);
+    CHECK(!msi_put(p, 2, 32768, 0, 0) && !msi_put(p, 3, MsiNull, 0, 0));
+    CHECK(view_validate(&v, p, 8) == 13);
     save(STACK, 4, 32);
     CHECK(view_get_error(&v, STACK + 8, STACK) == ViewOverflow && load(STACK + 8, 2) == 'D');
     save(STACK, 4, 32);
     CHECK(view_get_error(&v, STACK + 8, STACK) == ViewRequired && load(STACK + 8, 2) == 'T');
     CHECK(!msi_put_text(p, 1, MSI_LITERAL("unknown")) &&
           view_modify(&v, view, -1, p->token) == 1627);
+    CHECK(!v.cursor && !msi_cell(p->token, 1) && !msi_cell(p->token, 3));
+    CHECK(view_modify(&v, view, 0, p->token) == 1627);
+    CHECK(!msi_put_text(p, 0, MSI_LITERAL("keep")) && !msi_put_text(p, 1, MSI_LITERAL("alpha")));
+    CHECK(!view_modify(&v, view, -1, p->token));
     CHECK(view_modify(&v, view, 1, p->token) == 50);
     // Saturate the string pool. Restoring the row requires additional
     // units. Keep the prior values, including field zero, on failure.
@@ -117,8 +176,9 @@ static void view_checks(void) {
     CHECK(q && !msi_put_text(q, 2, MSI_LITERAL("alpha")));
     CHECK(view_modify(&v, view, -1, q->token) == 1627);
     CHECK(!msi_put_text(q, 2, MSI_LITERAL("beta")) && !view_modify(&v, view, -1, q->token));
-    CHECK((int)msi_integer(msi_cell(q->token, 1)) == -654321 && !v.cursor);
-    CHECK(view_modify(&v, view, 9, q->token) == 50);
+    CHECK((int)msi_integer(msi_cell(q->token, 1)) == -654321 && v.cursor == 2);
+    CHECK(view_modify(&v, view, 9, q->token) == 1627 && !v.cursor);
+    CHECK(view_validate(&v, q, 9) == 50);
     view_reset(&v, view);
     msi_release(p);
     msi_release(q);
