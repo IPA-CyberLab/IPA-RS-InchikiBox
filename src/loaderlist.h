@@ -67,7 +67,7 @@ static u64 inspect_module(unsigned id, const u64 *a) {
         // A NULL module selects the pre-approved child's executable.
         // The parent cannot read or enumerate the child's address space.
         if (!a[1] && (id == ApiK32GetModuleFileNameExW || id == ApiK32GetModuleFileNameExA)) {
-            const GuestImage *image = process_image_path(a[0]);
+            const GuestImage *image = process_image_path(a[0], 0);
             return image ? copy_image_name(image, a + 1, id == ApiK32GetModuleFileNameExW, 0) : 0;
         }
         return error(6);

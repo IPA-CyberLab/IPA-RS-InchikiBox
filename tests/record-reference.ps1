@@ -111,6 +111,7 @@ $zxProbes = @('tzpacific','tzoptions')
 $tempProbes = @('tempdir','tempnames','tempcreate','tempwide','temprange')
 $showProbes = @('showcon','showgui')
 $binaryProbes = @('binquery','startdetail')
+$executeProbes = @('execwide','execansi','imgpipe')
 $imageProbes = @('imgpath','imgsizes','imgerrors','imgnative','imgcounts','imgchild')
 $startupProbes = @('startinfo','startwide','startansi','tempempty')
 $argumentProbes = @('argvfirst','argvquoted','argvslash','argvenv')
@@ -118,7 +119,7 @@ $layoutProbes = @('winnameedge','winfqdn','temppad','topoedge')
 $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
-$wordProbes = @('volnames','cqjp') + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -216,34 +217,35 @@ function Invoke-RecordProbe {
                 # These probes verify their own prerequisites. Do not print
                 # any names or environment values on the Windows reference.
                 if ($Opt -in $showProbes) {
-                    $fields = $report.Split(' ')
-                    if ($fields[95] -ne '20' -or $fields[0] -ne [string]($visit - 1) -or
-                        $fields[1] -ne '1' -or $fields[2] -ne '1') { throw "$Opt missing startup flags" }
-                    Write-Host "$Guest $Opt visit=$visit initial Windows observation"
+                    $rows = @(Get-Content "$Folder/observed.txt")
+                    if ($rows.Count -ne 8 -or $report -cne $rows[$visit - 1]) {
+                        throw "$Opt visit=$visit startup display mismatch"
+                    }
                     continue
                 }
-                if ($Opt -in $binaryProbes) {
+                if ($Opt -in $executeProbes) {
                     $fields = $report.Split(' ')
-                    $extent = @{binquery=18; startdetail=46}
+                    $extent = @{execwide=9; execansi=9; imgpipe=11}
                     if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    Write-Host "$Guest $Opt initial Windows observation"
-                    continue
-                }
-                if ($Opt -in $imageProbes) {
-                    $fields = $report.Split(' ')
-                    $extent = @{imgpath=50; imgsizes=80; imgerrors=50; imgnative=60; imgcounts=16; imgchild=34}
-                    if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    Write-Host "$Guest $Opt initial Windows observation"
-                    continue
-                }
-                if ($Opt -in $startupProbes) {
-                    $fields = $report.Split(' ')
-                    $extent = @{startinfo=43; startwide=35; startansi=35; tempempty=60}
-                    if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    if ($Opt -ne 'tempempty' -and ($fields[1] -ne '104' -or $fields[6] -ne '104')) {
-                        throw "$Opt unexpected STARTUPINFO size"
+                    if ($Opt -ne 'imgpipe' -and ($fields[5] -ne '0' -or $fields[6] -ne '61')) {
+                        throw "$Opt incomplete child"
                     }
                     Write-Host "$Guest $Opt initial Windows observation"
+                    continue
+                }
+                if ($Opt -eq 'tempempty') {
+                    # A one-byte ANSI destination must never lead the runtime
+                    # to write outside its extent. Retain the Windows sentinel
+                    # results without treating uninitialised data as a string.
+                    $fields = $report.Split(' ')
+                    if ($fields[95] -ne '60') { throw "$Opt incomplete observation" }
+                    foreach ($offset in 0,10,20,30,40,50) {
+                        $last = if ($offset -lt 30) { '305419896' } else { '0' }
+                        if ($fields[$offset] -ne '1' -or $fields[$offset+1] -ne $last -or
+                            $fields[$offset+7] -ne '1' -or $fields[$offset+9] -ne '1') {
+                            throw "$Opt unexpected size or sentinel"
+                        }
+                    }
                     continue
                 }
                 # Keep the raw report in the log. Atom allocation and
@@ -315,6 +317,9 @@ function Invoke-RecordProbe {
                     Write-Host "$Guest iostate initial file was signaled"
                 }
                 if ($Opt -eq 'handlelife') { $basis = 'expected' }
+                if ($Opt -eq 'startwide' -and (Get-WinSystemLocale).TextInfo.ANSICodePage -eq 932) {
+                    $basis = 'expected'
+                }
                 # Window destruction delivered an extra LBN_KILLFOCUS on
                 # Server 2025. Do not silently accept either event stream.
                 # Server and client also differed in the last error after
@@ -357,6 +362,14 @@ function Invoke-RecordProbe {
                     $expectedRecord = Get-Content "$Folder/$basis.txt"
                 }
                 if ($report -cne $expectedRecord) {
+                    # The auxiliary ARM64 guest also emitted a full trace
+                    # with NUL as the first ANSI byte on empty TMP. Keep
+                    # the complete observation rather than masking fields.
+                    if ($Auxiliary -and $Guest -eq 'aarch64' -and $Opt -eq 'temppad' -and
+                        $report -ceq (Get-Content "$Folder/arm-empty.txt")) {
+                        Write-Warning "$Guest $Opt alternate empty TMP ANSI result"
+                        continue
+                    }
                     # A synthesized WM_QUIT can span a timer tick after
                     # the last ordinary message. Preserve the raw record
                     # and allow only that one boolean in auxiliary runs.

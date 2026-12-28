@@ -9,11 +9,15 @@ trap 'find "$dir" -depth -delete' EXIT
 (( $# <= 1 )) || exit 2
 case ${1:-} in
     '') suites=(startinfo startwide startansi startdesk) ;;
+    --execute) suites=(execwide execansi execlocal execplain) ;;
     --images) suites=(imgchild imglocal) ;;
     *) exit 2 ;;
 esac
 for suite in "${suites[@]}"; do
     exe=entry.exe
+    expected=expected
+    if [[ $suite == imgchild || $suite == startinfo || $suite == startansi ]]; then expected=observed; fi
+    if [[ $suite == exec* ]]; then exe='Execute Pair.exe'; fi
     if [[ $suite == imglocal ]]; then exe=日本.exe; fi
     base=tests/$suite
     (cd "$base" && sha256sum -c --quiet SHA256SUMS)
@@ -34,7 +38,7 @@ for suite in "${suites[@]}"; do
             [[ $(stat -c%s "$dir/raw") == 384 ]]
             fields=$(od -An -tu4 -v "$dir/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
             echo "$parent -> $child $suite record=[$fields]"
-            grep -Fxq "$fields" "$base/expected.txt"
+            grep -Fxq "$fields" "$base/$expected.txt"
         done
     done
 done

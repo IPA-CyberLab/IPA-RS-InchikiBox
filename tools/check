@@ -15,6 +15,7 @@ tools/preflight build/cpu build/measure build/inchiki build/seat build/profile
 tools/audit build/inchiki build/cpu build/measure build/objects build/handletable build/contents build/ntname build/aliases build/nls-test build/locales build/dates build/classunit build/menuunit build/editunit build/listunit build/dirty build/drawlist build/surfaces build/scaled build/compose build/transient build/groupdesk build/rows build/restore build/mailbox build/localwait build/systems build/boundary build/typing build/seat build/profile build/arena build/envunit build/dirunit build/kana build/bits build/ieee build/floatops build/keys build/lanes build/packed build/atomic build/scm build/frames build/vectored build/mapping build/child build/irp build/volumeimage build/input build/web-test build/browser-link build/client-policy build/seatinput build/pipequeue build/watch build/keywatch
 for guest in x86_64 aarch64; do
     tools/cell "$(uname -m)" "$guest" | tee "build/$guest.tsv"
+    tools/verify-records --cell "$(uname -m)" "$guest" "build/$guest.tsv"
 done
 for name in nls rtljp timezone tls alloc transfer parallel threads resolver loaded locks unwind pump sync channel lifetime ntstatus; do
     (cd "tests/$name" && sha256sum -c SHA256SUMS)
@@ -34,6 +35,7 @@ timeout 45 tests/guest-profile
 timeout 65 tests/shell-state
 timeout 75 tests/launch-arguments
 timeout 95 tests/startup-info
+timeout 95 tests/startup-info --execute
 timeout 160 tests/startup-display
 tests/long-names
 timeout 45 tests/focus-queues

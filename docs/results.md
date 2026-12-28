@@ -1499,3 +1499,11 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 - 手元の Linux x86-64（gVisor）で [形式判定](../tests/binlocal/client.c) を両 ISA で試した。PE 署名が 4,096 バイト目から始まる ARM64 形式、1 バイト足りないセクション、桁あふれを起こす位置、DLL、共有違反、ARM64EC と ARM64X の Machine 値の拒否を含む。開けなかったファイルに対し無効なハンドルで読み直していたため、失敗時に 6 を返していた。修正後はファイル不在 2、共有違反 32、切り詰め 193。最後にハンドル数が元に戻った。
 - [tests/startup-display](../tests/startup-display) の初回は既定の画面で 240×118 の窓の作成が失敗し試験内の終了 11。PE を変えずに仮想画面を 640×480 とし、各 8 入力、2 サブシステム、親子 4 組の計 64 ケースを通した。Windows では同一 ISA の組だけを比較する。4b4e888b のコンソール用ポップアップの差については、表示の順と A 版の標準入力の変更後の記録が一致した。予約領域の内訳と GUI 用 PE での差は追加観測で調べる。
+
+### 起動方法と初回表示の比較
+
+- [3857306b の補助 Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52190761372/job/161389673012) では、終了済みの子の DOS パスはエラー 31。仲介側で生存状態を区別し、手元の親子 4 組で [34 項目](../tests/imgchild/observed.txt) が一致した。匿名パイプを初めて作った後のハンドル個数の差は、開閉を繰り返す試験に分離した。
+- [74a070dc の同じ参照機](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52191742841/job/161392842273) で GetStartupInfo の予約欄が毎回同じ非 NULL、バイナリ長が 0 だった。自作側は空文字列の領域を返す。内容の同一性は未確認。英語環境の A 版で日本語タイトルのバイト列が CP932 と異なる 1 項目は分けた。初回表示はサブシステムより窓の種類と命令に依存した。修正後は [コンソール](../tests/showcon/observed.txt) と [GUI](../tests/showgui/observed.txt) 各 8 件の記録に手元の全 64 件が一致。
+- 手元の Linux x86-64（gVisor）で、ファイル名に空白を入れた同一 PE が引数の個数で終了 2 となった。起動側が先頭の名前を引用するよう変更し、[親子試験](../tests/startup-info) の `--execute` で 4 本 × 4 組が成功した。A/W のパラメーター、イベント、子の終了値 61 を検査した。権限昇格や未指定の実行先は拒否し、拒否後も一度だけ正規の子を起動できた。
+- [f80aa60f の Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52187128267/job/161378019944) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52187128267/job/161378020277) の追加 24 本中 23 本は記録が一致。TMP が空の GetTempPathA では [ARM64 の先頭が NUL](../tests/temppad/arm-empty.txt) になる例があった。両機の 1 バイト指定で観測した次のバイトへの書込みは実装しない。
+- [74a070dc の Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52191742841/job/161392841939) では x64 の Oz の乱数 1 バイトが固定入力 00 と一致し、22 回中 21 種類だった。出力と終了値は正しい。以後は [単体](../tools/cell) と [Pod 用](../tests/pod.c) の両方で重複を再抽選する。手元で各方式とも 2 列 × 88 件を検証し、合計を保った重複レコードも拒否した。物理ノード上の Pod は未検証。

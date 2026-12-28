@@ -22,7 +22,7 @@ for suite in showcon showgui; do
                 fields=$(od -An -tu4 -v "$dir/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
                 echo "$parent -> $child $suite record=[$fields]"
                 [[ $fields == "$n "* && $fields == *" 20" ]]
-                grep -Fxq "$fields" "$base/expected.txt"
+                grep -Fxq "$fields" "$base/observed.txt"
             done
         done
     done

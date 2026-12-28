@@ -54,6 +54,11 @@ log=build/pod-$host.tsv
 sed '$d' "$log" >"$work/truncated"
 sed 's/\t198\t198\t/\t198\t199\t/' "$log" >"$work/rc"
 sed 's/\t488\t237\t/\t4880\t237\t/' "$log" >"$work/stdout"
+# A second NUL has a correct sum, length and exit status. It is not a new trial.
+awk 'BEGIN {FS=OFS="\t"} $4=="interpreter" && ++i==14 {$7="00"; $8=0; $9=0} {print}' \
+    "$log" >"$work/duplicate"
+if tools/verify-records --cell "$host" "$host" "$work/duplicate" >"$work/check" 2>&1; then exit 1; fi
+grep -Fq 'duplicate input' "$work/check"
 for bad in "$work"/{truncated,rc,stdout} "build/pod-$other.tsv"; do
     if tools/verify-records --cell "$host" "$host" "$bad" >"$work/check" 2>&1; then exit 1; fi
 done

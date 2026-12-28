@@ -124,7 +124,8 @@ for suite in "$@"; do
         tempdir|tempnames|tempcreate|tempwide|temprange|temppad|tempempty) defs=tempdir; dlls=(kernel32) ;;
         tzpacific|tzoptions) defs=tzseason; dlls=(kernel32) ;;
         imglocal) defs=imgpath; dlls=(kernel32 advapi32) ;;
-        imgpath|imgsizes|imgerrors|imgnative|imgcounts|imgchild) defs=imgpath; dlls=(kernel32) ;;
+        imgpath|imgpipe|imgsizes|imgerrors|imgnative|imgcounts|imgchild) defs=imgpath; dlls=(kernel32) ;;
+        execwide|execansi|execlocal|execplain) defs=execwide; dlls=(kernel32 shell32) ;;
         showcon) defs=startinfo ;;
         showgui) defs=startinfo; subsystem=windows ;;
         binquery|binlocal) defs=binquery; dlls=(kernel32) ;;

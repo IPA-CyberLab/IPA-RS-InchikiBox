@@ -196,6 +196,9 @@ static u32 process_request(unsigned owner, Message *m) {
         return 6;
     switch (m->a) {
     case QueryProcessId:
+        m->b = guest_pid(1);
+        m->c = child.process.done;
+        break;
     case QueryThreadProcess:
         m->b = guest_pid(1);
         break;

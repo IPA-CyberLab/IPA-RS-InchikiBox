@@ -4,7 +4,7 @@ static u32 image_name(unsigned id, const u64 *a) {
     unsigned native = query ? (u32)a[1] : 1;
     if (native > 1 || (query && !a[3]))
         return error(87);
-    const GuestImage *image = process_image_path(a[0]);
+    const GuestImage *image = process_image_path(a[0], !native);
     if (!image)
         return 0;
     u64 buffer = a[1 + query];

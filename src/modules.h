@@ -130,7 +130,7 @@ static int by_module_address(u64 address, int exact_base) {
 }
 // Process metadata is scoped to the worker or the one process it launched.
 // Do not open procfs or use names, PIDs or object counts from Linux.
-static const GuestImage *process_image_path(u64 handle) {
+static const GuestImage *process_image_path(u64 handle, int need_dos) {
     if (handle == ~0ul)
         return image_paths + process_slot();
     Message m = {.op = ProcessInfo, .a = QueryProcessId, .value = handle};
@@ -138,6 +138,10 @@ static const GuestImage *process_image_path(u64 handle) {
         return 0;
     if (!child_mode || process_slot() || m.b != guest_pid(1))
         fail("invalid process query reply", m.b);
+    if (need_dos && m.c) {
+        error(31);
+        return 0;
+    }
     return image_paths + 1;
 }
 static u64 copy_image_name(const GuestImage *image, const u64 *a, int wide, int basename) {

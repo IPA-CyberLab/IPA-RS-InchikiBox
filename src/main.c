@@ -379,8 +379,7 @@ void boot(long *args) {
         snapshot_program(i, files[i + (processes > 1)]);
         if (installed || (i && volume_child))
             select_volume_program(i);
-        if (suffix[i])
-            set_arguments(i, suffix[i]);
+        set_arguments(i, suffix[i]);
     }
     unsigned slot = isolate(processes, allocate_worker, prepare_broker_images);
     read_guest_ticks = performance_ticks;

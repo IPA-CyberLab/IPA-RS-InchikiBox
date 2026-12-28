@@ -4,7 +4,9 @@
 #define START_TITLE (START_DATA + 2 * DesktopUnits)
 #define ANSI_DESKTOP (START_TITLE + 2 * TitleUnits)
 #define ANSI_TITLE (ANSI_DESKTOP + 2 * DesktopUnits)
-_Static_assert(ANSI_TITLE + 2 * ImageUnits <= VARIABLES + Page, "startup strings");
+#define START_RESERVED (ANSI_TITLE + 2 * ImageUnits)
+#define ANSI_RESERVED (START_RESERVED + 2)
+_Static_assert(ANSI_RESERVED + 1 <= VARIABLES + Page, "startup strings");
 _Static_assert(TitleUnits <= ImageUnits, "title CP932 capacity");
 
 static struct {
@@ -65,7 +67,7 @@ static void prepare_startup(const GuestImage *image, const u8 *p, unsigned n, in
     startup_info.title = t ? START_TITLE : IMAGE_PATH;
     startup_info.flags = (redirect ? StartStandard : 0) | (show != NoStartShow ? StartShow : 0);
     startup_info.show = show == NoStartShow ? 0 : show;
-    startup_info.first = show != NoStartShow && exe.subsystem == 2;
+    startup_info.first = show != NoStartShow;
     startup_info.ansi_ready = 0;
     for (unsigned i = 0; i < 3; i++)
         save(PROCESS_PARAMETERS + 32 + i * 8, 8, standard[i]);
@@ -73,6 +75,10 @@ static void prepare_startup(const GuestImage *image, const u8 *p, unsigned n, in
     save(PROCESS_PARAMETERS + 168, 4, startup_info.show);
     process_string(PROCESS_PARAMETERS + 176, startup_info.title, title, title_bytes - 2);
     process_string(PROCESS_PARAMETERS + 192, START_DATA, desktop, d - 2);
+    // Both APIs expose a stable non-null lpReserved in the reference.
+    // Keep it private, separate from the optional binary data at offset 72.
+    process_string(PROCESS_PARAMETERS + 208, START_RESERVED, (const u8 *)u"", 0);
+    save(ANSI_RESERVED, 1, 0);
     startup_ansi(ANSI_TITLE, title, title_bytes);
     startup_ansi(ANSI_DESKTOP, desktop, d);
 }
@@ -80,6 +86,7 @@ static u64 get_startup(u64 dest, int wide) {
     u8 *s = access_at(dest, 104, W);
     memset(s, 0, 104);
     encode(s, 4, 104);
+    encode(s + 8, 8, wide ? START_RESERVED : ANSI_RESERVED);
     encode(s + 16, 8, wide ? START_DATA : ANSI_DESKTOP);
     encode(s + 24, 8, wide ? startup_info.title : ANSI_TITLE);
     encode(s + 60, 4, startup_info.flags);
@@ -95,11 +102,4 @@ static u64 get_startup(u64 dest, int wide) {
             encode(s + 80 + i * 8, 8, handles[i]);
     }
     return 0;
-}
-static u32 initial_show(u32 command) {
-    if (startup_info.first || (command == 10 && (startup_info.flags & StartShow))) {
-        startup_info.first = 0;
-        return startup_info.show;
-    }
-    return command;
 }

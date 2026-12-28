@@ -1071,8 +1071,18 @@ static u64 window_api(unsigned id, const u64 *a) {
         if (w->parent)
             return error(50);
         return toggle_icon(id == ApiOpenIcon);
-    case ApiShowWindow:
-        return show_popup(initial_show(a[1]));
+    case ApiShowWindow: {
+        // The initial show option is consumed once. For a popup, an
+        // ordinary show does not use it. SW_SHOWDEFAULT does on either
+        // style, without changing what GetStartupInfo reports.
+        u32 cmd = a[1];
+        int normal = (cmd == ShowNormal || cmd == ShowCurrent) && !(window.style & StylePopup);
+        if (startup_info.first && (normal || cmd == ShowDefault)) {
+            startup_info.first = 0;
+            cmd = startup_info.show;
+        }
+        return show_popup(cmd);
+    }
     case ApiDestroyWindow:
         if (window.destroying || active_destruction)
             return error(170);

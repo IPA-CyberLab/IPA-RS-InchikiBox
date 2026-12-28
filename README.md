@@ -416,9 +416,13 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 `tools/host && tests/startup-info` は、起動時のタイトル、表示指定、標準入出力を検査します。起動元と子の実行形式を入れ替え、[事前指定した 1 本の子](docs/design.md#親から子への起動情報) に同じ PE を使います。対話用デスクトップや新しいコンソールの作成は含みません。空のビルド先での PE 再生成は `tools/class-probe startinfo startwide startansi startdesk tempempty` です。
 
+### シェルから子を起動する
+
+`tools/host && tests/startup-info --execute` で、[ShellExecute と ShellExecuteEx](docs/design.md#シェルからの起動) の W 版と A 版を親子 4 組で試せます。`--child` で事前指定した実行ファイルだけが対象です。空白を含む名前、日本語の引数と作業ディレクトリ、終了待ち、拒否時のハンドル数を検査します。試験 PE の生成は空のビルド先で `tools/class-probe execwide execansi execlocal execplain` を 1 回だけ実行します。
+
 ### プロセス情報
 
-`tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgchild imglocal` です。
+`tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgpipe imgchild imglocal` です。
 
 ### EXE の種類とウィンドウの初回表示
 

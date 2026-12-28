@@ -110,6 +110,21 @@ static void metadata(void) {
 static unsigned nybble(char x) {
     return x <= '9' ? x - '0' : x - 'a' + 10;
 }
+// Each random size occurs only once per PE. Exclude the common vectors
+// of that size as well, including the fixed one-byte NUL.
+static int common_input(const u8 *buf, unsigned n) {
+    for (unsigned j = 0; j < COUNT(vectors); j++) {
+        const char *v = vectors[j];
+        if (length(v) != 2 * n)
+            continue;
+        unsigned i = 0;
+        while (i < n && v[2 * i] == digits[buf[i] >> 4] && v[2 * i + 1] == digits[buf[i] & 15])
+            i++;
+        if (i == n)
+            return 1;
+    }
+    return 0;
+}
 static unsigned trial_data(unsigned trial, u8 *buf) {
     static const u8 sizes[] = {1, 7, 15, 16, 17, 33, 65, 127, 128};
     if (trial < COUNT(vectors)) {
@@ -126,7 +141,7 @@ static unsigned trial_data(unsigned trial, u8 *buf) {
     do {
         if (call(Random, buf, n, 0) != n)
             error("getrandom failed");
-    } while (buf[n - 1] == 10);
+    } while (buf[n - 1] == 10 || common_input(buf, n));
     return n;
 }
 static void trial(const char *runtime, const char *path, const char *guest, unsigned opt,

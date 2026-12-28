@@ -1450,7 +1450,7 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 
 - [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) と [CreateProcessA](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa) の文字列は起動時に複製する。[仲介側](../src/startwire.h) は長さ、終端、デスクトップ名、表示指定を独立して検査してから、継承を許可したゲストハンドルだけを渡す。既存の 4,096 バイトの通信枠に収めるため、タイトルは終端込み 152、デスクトップ名は同 16 コード単位。上限を超えたら切り詰めずに拒否する。
 - [子の起動情報](../src/startup.h) は専用の書込み可能なゲスト領域を用い、標準入出力には [GetStdHandle](https://learn.microsoft.com/en-us/windows/console/getstdhandle) と [SetStdHandle](https://learn.microsoft.com/en-us/windows/console/setstdhandle) が使う番号を返す。入出力時に権限を再検査する。仮想 WinSta0 の Default 以外には接続しない。
-- [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) は親の STARTF_USESHOWWINDOW をトップレベル窓の初回と SW_SHOWDEFAULT で解釈する。位置、寸法、追加属性、別デスクトップ、新コンソール、別のユーザーやトークンの指定は対象外。既存の非対話プロセスへ明示タイトルを渡す [試験](../tests/startinfo/pair.h) は、文書上は NULL を要求する条件での挙動観測も含む。コンソールのタイトルバーを再現した証明には使わない。
+- [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) は親の STARTF_USESHOWWINDOW を一度だけ消費する。通常窓で SW_SHOW または SW_SHOWNORMAL を指定した場合と、どちらの窓でも SW_SHOWDEFAULT を指定した場合が該当する。SW_HIDE には適用しない。起動情報のフラグと値は保持する。位置、寸法、追加属性、別デスクトップ、新コンソール、別のユーザーやトークンの指定は対象外。既存の非対話プロセスへ明示タイトルを渡す [試験](../tests/startinfo/pair.h) は、文書上は NULL を要求する条件での挙動観測も含む。コンソールのタイトルバーを再現した証明には使わない。
 - 空の TMP に対する [GetTempPathA](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppatha) は、引数で指定された範囲だけを変更する。比較用 Windows が番兵を書き換えても同じ越境を実装しない。W 版は出力範囲全体を検査し、パス長の上限と出力先容量を区別する。
 
 ### プロセスの実行ファイル名、要求バージョン、ハンドル数
@@ -1469,3 +1469,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [判定処理](../src/binary.h) はロード済みの絶対名に対してローダーが検証した Machine を使う。他のファイルは既存のセッションのボリュームだけを読み、共有規則に従う。通常の引数経路と同じパス検査を通し、読み取りを最大 4 回に制限する。仲介側に PE の解析を追加しない。
 - DOS ヘッダー、PE 署名、マシンとオプションヘッダーの組み合わせ、セクション表と各範囲を調べる。DLL は 193、対象外のマシンやサブシステムは 50 とする。PE32 の I386 は識別だけに対応する。旧 DOS、NE、POSIX、シンボリックリンクは未実装。判定したファイルに実行権限は与えず、起動時の PE 検証も省略しない。
 - [表示試験](../tests/startdetail/show.h) は、同じソースをサブシステム 2 と 3 でリンクする。ポップアップと通常窓の両方で、SW_SHOW、SW_HIDE、SW_SHOWNORMAL、SW_SHOWDEFAULT を初回に与える。表示前の状態、戻り値、変更後の状態、起動情報を順に記録する。A 版の標準ハンドルは初回照会で保存し、W 版の照会時はその時点の値を返す。
+
+## シェルからの起動
+
+2026-12-28 確認。日本語版 Windows 11 26H2、AMD64 と ARM64 が対象。Microsoft の [ShellExecuteW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutea)、[ShellExecuteExW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecuteexw)、[ExA](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecuteexa) と [SHELLEXECUTEINFOW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shellexecuteinfow)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shellexecuteinfoa) を照合した。
+
+- [実装](../src/execute.h) は所有窓なしの実行ファイルの open に限定する。起動先の引用符と区切りを構築し、引数の引用は呼出元に任せる。空白を含むファイル名は、Linux から最初に起動するときも引数 1 個に保つ。CreateProcess に渡された明示コマンド行は書き換えない。
+- [子の選択](../src/family.h) は実行側と仲介側の両方で照合する。環境、作業ディレクトリ、表示指定は CreateProcess の経路を使う。プロセスハンドルは SEE_MASK_NOCLOSEPROCESS を指定した場合だけ残し、主スレッドのハンドルを閉じる。旧式の 32 超の戻り値をハンドルとして登録しない。
+- 同期起動、エラー UI なし、同じコンソールでの実行に対応する。追加のコンソール、シェル拡張、URL、管理者への昇格、任意のプログラム探索には対応しない。ホストのコマンド実行機能やブラウザーへは渡さない。Windows 比較用 PE は自分自身の絶対パスしか指定せず、A 版は起動前に W 版との往復一致も検査する。拒否動作の試験は Linux 内に限定した。

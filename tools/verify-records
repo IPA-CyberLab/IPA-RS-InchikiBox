@@ -89,6 +89,8 @@ FNR==1 || !src {
     if (NF!=(win?11:12) || g!~/^(x86_64|aarch64)$/ || index(name,g "-O")!=1 ||
         $4!=(win?"reference":"interpreter") || !(name in hash) || hash[name]!=$6) bad("artifact")
     if ($7!~/^[0-9a-f]+$/ || length($7)%2 || length($7)>256 || substr($7,length($7)-1)=="0a") bad("input")
+    # Historical reports predate the redraw rule. Enforce it on every live cell.
+    if (expected && seen[name,"x" $7]++) bad("duplicate input")
     n=++entries[src,$2,name]
     if (n<=nv && "x" fixed[n]!="x" $7) bad("common vector")
     if (n>nv && (win || n>nv+9 || length($7)!=2*sizes[n-nv])) bad("extra vector")

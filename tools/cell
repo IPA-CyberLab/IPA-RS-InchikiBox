@@ -12,9 +12,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf 'commit\thost\tguest\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us\n'
 run() {
-    local sum=0 byte rc=0 hex elapsed rss cpu
+    local sum=0 byte rc=0 elapsed rss cpu
     for byte in $(od -An -v -tu1 "$tmp/in"); do sum=$((sum+byte)); done
-    hex=$(od -An -v -tx1 "$tmp/in"|tr -d ' \n')
     printf %s "$sum" >"$tmp/expected"
     cat "$tmp/in" | timeout 8 build/measure build/inchiki "$pe" >"$tmp/out" 2>"$tmp/stats" || rc=$?
     if ! cmp "$tmp/expected" "$tmp/out" || ((rc!=sum%251)) ||
@@ -29,15 +28,22 @@ run() {
 for opt in 0 z 2 3; do
     pe=tests/pe/$guest-O$opt.exe
     hash=$(sha256sum "$pe"|cut -d' ' -f1)
-    while read -r vector; do
-        printf "%b" "$(sed 's/../\\x&/g' <<<"$vector")" >"$tmp/in"
+    declare -A seen=()
+    while read -r hex; do
+        [[ ! -v seen[$hex] ]]
+        seen[$hex]=1
+        printf "%b" "$(sed 's/../\\x&/g' <<<"$hex")" >"$tmp/in"
         run
     done <tests/vectors.hex
     for n in 1 7 15 16 17 33 65 127 128; do
         while :; do
             head -c "$n" /dev/urandom >"$tmp/in"
-            if [[ $(tail -c1 "$tmp/in"|od -An -tu1) -ne 10 ]]; then break; fi
+            hex=$(od -An -v -tx1 "$tmp/in" | tr -d ' \n')
+            [[ ${#hex} -eq 2*n ]]
+            # A random one-byte sample can be identical to the fixed NUL.
+            if [[ $hex != *0a && ! -v seen[$hex] ]]; then break; fi
         done
+        seen[$hex]=1
         run
     done
 done

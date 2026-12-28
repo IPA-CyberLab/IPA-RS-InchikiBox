@@ -825,4 +825,8 @@ SERVICE(GetProcessVersion, Kernel32, 1, ProcessCall)
 SERVICE(GetProcessHandleCount, Kernel32, 2, ProcessCall)
 SERVICE(GetBinaryTypeW, Kernel32, 2, ProcessCall)
 SERVICE(GetBinaryTypeA, Kernel32, 2, ProcessCall)
+SERVICE(ShellExecuteW, Shell32, 6, ShellCall)
+SERVICE(ShellExecuteA, Shell32, 6, ShellCall)
+SERVICE(ShellExecuteExW, Shell32, 1, ShellCall)
+SERVICE(ShellExecuteExA, Shell32, 1, ShellCall)
 #undef SERVICE

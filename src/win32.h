@@ -77,6 +77,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "identity.h"
 #include "taskmem.h"
 #include "shell.h"
+#include "execute.h"
 #include "argv.h"
 #include "resources.h"
 #include "version.h"
@@ -167,6 +168,11 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiShellExecuteW || id == ApiShellExecuteA || id == ApiShellExecuteExW ||
+            id == ApiShellExecuteExA) {
+            reg[0] = execute_api(id, a);
+            break;
+        }
         reg[0] = id == ApiCommandLineToArgvW
                      ? command_vector(a[0], a[1], image_paths + process_slot())
                      : shell_api(id, a);

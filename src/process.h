@@ -17,6 +17,16 @@ typedef struct {
 static InitialArguments arguments[Clients];
 static void set_arguments(unsigned slot, const char *suffix) {
     const GuestImage *image = image_paths + slot;
+    // Without --args retain the bare path when it already forms one token.
+    // A child created by the guest instead receives its exact command line.
+    if (!suffix) {
+        unsigned i = 0;
+        while (i < image->length && image->path[i] != ' ' && image->path[i] != '\t')
+            ++i;
+        if (i == image->length)
+            return;
+        suffix = "";
+    }
     u16 *initial_line = arguments[slot].line;
     unsigned initial_units = 0;
     if (image->length + 3u >= CommandUnits)
@@ -131,6 +141,31 @@ static unsigned read_argument(u64 p, u8 *out, unsigned capacity, int token, int 
     }
     return quoted ? 0 : n;
 }
+// Share exactly one parameter and handle transfer protocol between
+// CreateProcess and the executable-only ShellExecute path.
+static int finish_launch(Message *m, u64 source, int unicode, u64 cwd, int wide, const u8 *si,
+                         unsigned flags) {
+    if (!launch_environment(m, source, unicode))
+        return 0;
+    Name directory = process_directory;
+    if (cwd) {
+        ResolvedPath path;
+        if (!resolve_path(cwd, wide, 0, &path))
+            return 0;
+        directory = path.relative;
+    }
+    unsigned dir_bytes = units(&directory) * 2;
+    memcpy(m->data + m->n, directory.ch, dir_bytes);
+    m->n += dir_bytes;
+    m->value |= (u64)dir_bytes << 32;
+    if (!append_startup(m, si, wide, flags))
+        return 0;
+    if (flags & StartStandard) {
+        memcpy(m->data + m->n, si + 80, 24);
+        m->n += 24;
+    }
+    return !!rpc(m);
+}
 static u64 create_process(const u64 *a, int wide) {
     if ((!a[0] && !a[1]) || !a[8] || !a[9] || load(a[8], 4) != 104)
         return error(87);
@@ -158,26 +193,7 @@ static u64 create_process(const u64 *a, int wide) {
     if (!command)
         return error(87);
     m.n = m.a + command;
-    if (!launch_environment(&m, a[6], a[5] & 0x400))
-        return 0;
-    Name directory = process_directory;
-    if (a[7]) {
-        ResolvedPath path;
-        if (!resolve_path(a[7], wide, 0, &path))
-            return 0;
-        directory = path.relative;
-    }
-    unsigned dir_bytes = units(&directory) * 2;
-    memcpy(m.data + m.n, directory.ch, dir_bytes);
-    m.n += dir_bytes;
-    m.value |= (u64)dir_bytes << 32;
-    if (!append_startup(&m, startup, wide, flags))
-        return 0;
-    if (redirect) {
-        memcpy(m.data + m.n, startup + 80, 24);
-        m.n += 24;
-    }
-    if (!rpc(&m))
+    if (!finish_launch(&m, a[6], a[5] & 0x400, a[7], wide, startup, flags))
         return 0;
     encode(output, 8, m.a);
     encode(output + 8, 8, m.b);

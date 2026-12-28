@@ -1,0 +1,7 @@
+LIBRARY SHELL32.dll
+EXPORTS
+ShellExecuteW
+ShellExecuteA
+ShellExecuteExW
+ShellExecuteExA
+CommandLineToArgvW
