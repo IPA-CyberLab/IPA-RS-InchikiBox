@@ -242,7 +242,11 @@ enum {
     ShareCatalog,
     IdentityCatalog,
     FileProtection,
-    LastRequest = FileProtection,
+    OpenTimer,
+    FindTimer,
+    ArmTimer,
+    StopTimer,
+    LastRequest = StopTimer,
     Chunk = 256
 };
 enum {
@@ -315,6 +319,7 @@ typedef struct {
     Name name;
     unsigned refs, kind, manual, signaled, maximum;
     unsigned holder, depth, abandoned;
+    u64 due, period;
 } SyncObject;
 #include "viewlayout.h"
 typedef struct {
@@ -461,8 +466,8 @@ static void release(Handle *o) {
     if (o->pipe) {
         pipe_close(o);
     }
-    if (o->sync)
-        o->sync->refs--;
+    if (o->sync && !--o->sync->refs && o->sync->kind == OpenTimer)
+        disarm_waitable(o->sync);
     if (o->section) {
         if (!--o->section->handles)
             o->section->name.ch[0] = 0;
@@ -886,6 +891,7 @@ static void object_request(unsigned owner, Message *msg) {
         return;
     }
     if (msg->op == OpenDisk || msg->op == CreateSection || msg->op == FindSection ||
+        msg->op == OpenTimer || msg->op == FindTimer ||
         (msg->op >= OpenEvent && msg->op <= FindSemaphore)) {
         object_open(owner, msg);
         return;

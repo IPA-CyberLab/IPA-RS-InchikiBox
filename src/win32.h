@@ -1,4 +1,5 @@
 #include "console.h"
+#include "waittimerapi.h"
 #include "consolectrl.h"
 #include "pipeasync.h"
 #include "pipeapi.h"
@@ -510,6 +511,9 @@ static void gateway(void) {
         break;
     case LanguageCall:
         reg[0] = language_api(id, a);
+        break;
+    case TimerCall:
+        reg[0] = waitable_api(id, a);
         break;
     case EventCall:
         if (id == ApiWaitForSingleObject || id == ApiWaitForMultipleObjects ||

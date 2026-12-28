@@ -437,3 +437,5 @@ Windows 版 1.106.6 の Wix4UtilCA を再照合。x64 は 248 件、ARM64 は 23
 2026-12-28。1.106.6 の手順 599 で両媒体の未解決宣言は各 16 件。KERNEL32 は CreateWaitableTimerExW、SetWaitableTimer、SetConsoleCtrlHandler、RaiseFailFastException の 4 件。MSVCRT は 12 件。337 番は未解決 0。スレッド API は自作 PE 内の停止と再開に限定し、第三者 DLL の命令実行や別プロセスの操作は行っていない。
 
 2026-12-28。制御ハンドラーと即時終了の追加後、1.106.6 の手順 337 は両媒体とも未解決宣言なし、599 は各 14 件。KERNEL32 の CreateWaitableTimerExW と SetWaitableTimer、MSVCRT の 12 件が残る。自作コンソールの動作試験と静的照合のみで、インストール成功には含めない。
+
+2026-12-28。待機可能タイマー追加後に 1.106.6 の両媒体を照合。手順 337 の未解決宣言は 0 件、599 は両方とも MSVCRT の 12 件のみ。ARM64 用 MSI の 599 の実体は x86 PE32 であり、宣言照合が成功しても実行対象には追加されない。公式 DLL 実行、サービスの起動と端末の認証は未達。

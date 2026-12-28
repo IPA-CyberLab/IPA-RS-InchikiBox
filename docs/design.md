@@ -2110,3 +2110,9 @@ PROCESS_SET_INFORMATION の取得は自プロセスに限定。ディレクト�
 2026-12-28 確認。Windows Console の [SetConsoleCtrlHandler](https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler)、[GenerateConsoleCtrlEvent](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent)、[HandlerRoutine](https://learn.microsoft.com/en-us/windows/console/handlerroutine)、[Ctrl+C と Ctrl+Break](https://learn.microsoft.com/en-us/windows/console/ctrl-c-and-ctrl-break-signals)、Win32 の [RaiseFailFastException](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-raisefailfastexception) を参照。
 
 CUI のハンドラー登録と解除、NULL による Ctrl+C の無視を扱う。生成先は単一プロセスの専用コンソールのグループ 0 に限定。ゲストの新規スレッドに登録時点のリストを渡し、新しい順に呼び出す。処理済みならそこで終え、未処理なら既定の STATUS_CONTROL_C_EXIT でプロセスを終了する。制御用ゲートでスレッドの状態と復帰時のスタックを検査する。ホストへシグナルは送らない。複数プロセスへの伝播、グループ、親からの無視設定継承、端末の閉鎖やログオフは未実装。即時終了では例外レコードと任意の CONTEXT を検査してハンドラーと DLL 終了通知を経ずに終了する。外部のデバッガと WER サービス、ダンプ生成には対応しない。
+
+### 待機可能タイマー
+
+2026-12-28 に Win32 [タイマーの種類](https://learn.microsoft.com/en-us/windows/win32/sync/waitable-timer-objects)、[作成とフラグ](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)、[権限](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-object-security-and-access-rights)、[設定](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimer)、[取消し](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-cancelwaitabletimer) を参照。
+
+セッション内の名前付き同期オブジェクトと権限検査を共用。仲介側で相対 100 ns 単位または設定時の UTC 絶対時刻を単調時計に換算し、待機中の集合に含まれる次の期限で ppoll を起こす。誰も待っていない周期タイマーは起床せず次回の観測時に進める。周期は初回の位相を保ち、複数回を一つの通知にまとめる。取消しは既に立った通知を消さず、最後の参照が消えれば期限も破棄。スリープ解除の要求は設定成功時にも最後のエラー 50 を返す。高分解能指定も同じ時計で扱い、実機での分解能は未測定。設定後の壁時計の修正、サスペンド、APC、電源要求と非ゼロの遅延許容幅は未対応。

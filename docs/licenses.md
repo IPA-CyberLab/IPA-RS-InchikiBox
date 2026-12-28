@@ -710,3 +710,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。仮想スレッドの制御、`threadstate`、`unwindbuf` は公開 ABI に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作の宣言と .def を使用。Microsoft のヘッダーは定数と構造体の照合のみで、配布物に含めない。
 
 2026-12-28。コンソールの制御処理と `ctrlsignal` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で、例外レコードの初期化は読み取り専用定数とし CRT の補助ルーチンを必要としない。第三者コードの追加なし。
+
+2026-12-28。待機可能タイマーと waitalarm、alarmcall、alarmedit は自作 MIT。既存の Linux 単調時計、ppoll と Ubuntu LLVM 18.1.3 を利用。追加の外部コードや配布物なし。

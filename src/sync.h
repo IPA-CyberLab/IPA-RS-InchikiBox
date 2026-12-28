@@ -46,6 +46,7 @@ typedef struct {
 } WaitSet;
 static WaitSet wait_sets[Clients][ThreadLimit];
 static unsigned terminated[Clients];
+#include "waittimer.h"
 static unsigned holder_id(unsigned owner, unsigned thread) {
     return owner * ThreadLimit + thread + 1;
 }
@@ -67,8 +68,11 @@ static void retire_thread(unsigned owner, unsigned thread) {
 // including an explicit zero access mask.
 #define SyncAccess (1ul << 32)
 static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *m, u64 access) {
-    int existing = m->op >= FindEvent;
-    unsigned kind = existing ? m->op - FindEvent + OpenEvent : m->op;
+    int timer = m->op == OpenTimer || m->op == FindTimer;
+    int existing = timer ? m->op == FindTimer : m->op >= FindEvent;
+    unsigned kind = timer ? OpenTimer : existing ? m->op - FindEvent + OpenEvent : m->op;
+    if (timer && (m->b || m->c || (!existing && (m->a & ~3u))))
+        return 87;
     u32 mask = kind == OpenMutex ? 0x1f0001 : 0x1f0003;
     if (m->c >= ThreadLimit)
         return 87;
@@ -102,7 +106,9 @@ static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *
     if (!free)
         return 8;
     *free = (SyncObject){.name = *name, .kind = kind, .refs = 1};
-    if (kind == OpenEvent) {
+    if (kind == OpenTimer) {
+        free->manual = m->a & 1;
+    } else if (kind == OpenEvent) {
         free->manual = !!m->a;
         free->signaled = !!m->b;
     } else if (kind == OpenSemaphore) {

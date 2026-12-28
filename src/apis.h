@@ -16,6 +16,7 @@ enum {
     NativeSyncCall,
     NativeMemoryCall,
     NativeViewCall,
+    TimerCall,
     EventCall,
     LanguageCall,
     ThreadCall,

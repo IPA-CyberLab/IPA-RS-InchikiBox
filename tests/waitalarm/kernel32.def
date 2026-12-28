@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetLastError
+GetCommandLineW
+CreateWaitableTimerExW
+CreateWaitableTimerExA
+CreateWaitableTimerW
+CreateWaitableTimerA
+OpenWaitableTimerA
+OpenWaitableTimerW
+CancelWaitableTimer
+SetWaitableTimer
+SetWaitableTimerEx
+WaitForSingleObject
+WaitForMultipleObjects
+CreateEventW
+SetEvent
+CloseHandle

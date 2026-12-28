@@ -2383,3 +2383,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64 で `tests/runtime-values` の `ctrlsignal` を両ゲストで実行。登録と解除、別スレッド、Ctrl+C の無視、Ctrl+Break の逆順配信、配信中に解除された関数、処理済みの打ち切り、非対応イベントとグループの拒否を確認。未処理の既定終了は Linux 終了値 58、即時終了は例外指定なしで 2、指定ありで 86。登録済みの例外ハンドラーを経ず、いずれも標準出力と標準エラーは空。これらは終了コード下位 8 ビットの観測。Windows で実行する通常試験は登録と解除に限定。console、localwait、systems、vectored、boundary、child、peinventory を確認。手元の Linux AArch64 はクロスビルドと監査のみ。
 
 [59857fc9 の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371058339) は権限変更、再起動を含め成功。[同版の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371058339/job/161987094005) で `fileacl` の通常試験も手元と一致。対象版 Windows 11 と実機の判定は保留。
+
+### 2026-12-28 プロセス間タイマー
+
+作業環境 Linux x86-64 で `waitalarm` の両ゲストが手動・自動リセット、周期、取消し、待機と変更の権限を確認。`alarmcall` と `alarmedit` のクライアントとサービスの 4 通りで同名タイマーを共有し、最終クローズ後の消滅を確認。`tests/runtime-values`、watch、child、systems、localwait、Linux AArch64 クロスビルドと監査を通過。物理 AArch64 と対象 Windows のこの変更は未検証。
+
+[68ddcaed の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371923380/job/161990059889) で `sdlabels` と `sdrights` の全観測列、`comfolder` と `shellclass` が手元の x64 ゲストと一致。[079db3a1 の同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52372560570/job/161992271743) は `faultmode` の WER 初回取得が 0x80070490、手元は 0。OS 設定による差を含め要確認。

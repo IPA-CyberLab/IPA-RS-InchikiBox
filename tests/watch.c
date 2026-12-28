@@ -331,6 +331,59 @@ static void test_name_storage(void) {
     long_names_only = 0;
     CHECK(resident_limit(&long_name) == with_alias);
 }
+static void test_waitable(void) {
+    CHECK(!armed_timers);
+    Message request = {.op = OpenTimer, .a = 2};
+    put(&request, u"deadline");
+    Message created = run(0, request);
+    CHECK(created.value && !created.error);
+    u64 h = created.value;
+    SyncObject *timer = lookup(0, h)->sync;
+    CHECK(timer && timer->kind == OpenTimer && !timer->manual && !timer->signaled);
+    request.op = FindTimer;
+    request.a = CanWait;
+    Message reader = run(1, request);
+    CHECK(reader.value && !reader.error && lookup(1, reader.value)->sync == timer);
+    Message set = {.op = ArmTimer, .value = h, .a = 3, .b = 0xfffffff6u, .c = ~0u};
+    Message m = set;
+    m.value = reader.value;
+    CHECK(change_waitable(1, &m, 100, 0) == 5 && !armed_timers);
+    m = set;
+    m.n = 1;
+    CHECK(change_waitable(0, &m, 100, 0) == 87 && !armed_timers);
+    m = set;
+    CHECK(!change_waitable(0, &m, 100, 0) && m.value && timer->due == 1100);
+    m = set;
+    m.a = 0x80000000u;
+    CHECK(change_waitable(0, &m, 105, 0) == 87 && timer->due == 1100);
+    m = set;
+    CHECK(change_waitable(0, &m, ~0ul - 10, 0) == 87 && timer->due == 1100);
+    WaitSet *w = &wait_sets[1][0];
+    *w = (WaitSet){.n = 1, .handles = {reader.value}};
+    u64 limit = ~0ul;
+    timer_wait_limit(1, 0, &limit);
+    CHECK(limit == 1100);
+    expire_timers(1099);
+    CHECK(!timer->signaled);
+    expire_timers(1100);
+    CHECK(timer->signaled && timer->due == 3001100);
+    expire_timers(9001245);
+    CHECK(timer->signaled && timer->due == 12001100);
+    u32 status = 0;
+    CHECK(!try_set(1, 0, &status) && !status && !timer->signaled);
+    CHECK(try_set(1, 0, &status) == WaitTimedOut);
+    m = (Message){.op = StopTimer, .value = h};
+    CHECK(!change_waitable(0, &m, 12001101, 0) && timer->signaled && !armed_timers);
+    m = (Message){.op = ArmTimer, .value = h, .b = 3333};
+    CHECK(!change_waitable(0, &m, 13000000, 3332) && !timer->signaled && timer->due == 13000100);
+    *w = (WaitSet){0};
+    close_number(0, h);
+    CHECK(armed_timers && timer->refs == 1);
+    close_number(1, reader.value);
+    CHECK(!armed_timers && !timer->refs);
+    m = set;
+    CHECK(change_waitable(0, &m, 13000000, 0) == 6);
+}
 void boot(void) {
     test_name_storage();
     static PipeStore store;
@@ -341,5 +394,6 @@ void boot(void) {
     test_signal();
     test_extended();
     test_capacity();
+    test_waitable();
     quit(0);
 }

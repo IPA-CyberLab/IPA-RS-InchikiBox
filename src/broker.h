@@ -53,7 +53,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     }
     if (m->n > FileBytes)
         return 0;
-    if (m->op == FileProtection)
+    if (m->op == FileProtection || m->op == OpenTimer || m->op == FindTimer)
         return exact(op, fd, m->data, m->n);
     if (m->op == IdentityCatalog)
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
@@ -263,6 +263,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
     Message *m = &channel->pending;
     u64 now = monotonic();
+    if (armed_timers)
+        expire_timers(now);
     u32 awake = 0;
     u8 replies[ThreadLimit * 8] = {0};
     unsigned command = 0;
@@ -338,6 +340,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
                 encode(replies + j / 2, 4, status);
                 encode(replies + j / 2 + 4, 4, error);
             } else {
+                if (flags & MsgObjects)
+                    timer_wait_limit(owner, slot, limit);
                 if (desktop && (mask & (QsHardware | QsSend)))
                     *input = owner;
                 if (until < *limit)
@@ -377,6 +381,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             if (id - WAIT_SET_BASE >= ThreadLimit)
                 fail("invalid wait slot", id);
             status = try_set(owner, id - WAIT_SET_BASE, &error);
+            if (status == WaitTimedOut)
+                timer_wait_limit(owner, id - WAIT_SET_BASE, limit);
         }
         if (status != WaitTimedOut || now >= until) {
             if (id)
@@ -637,6 +643,22 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == OpenTimer || m->op == FindTimer) {
+        object_request(i, m);
+        respond(c);
+        return;
+    }
+    if (m->op == ArmTimer || m->op == StopTimer) {
+        u64 now = monotonic();
+        u64 utc = m->op == ArmTimer && !(m->c >> 31) ? utc_filetime() : 0;
+        u32 status = change_waitable(i, m, now, utc);
+        if (status)
+            m->error = status;
+        respond(c);
+        return;
+    }
+    if (armed_timers && (m->op == BeginWait || m->op == SignalWait))
+        expire_timers(monotonic());
     if (m->op == FileProtection) {
         if (m->c)
             disk_now = utc_filetime();
