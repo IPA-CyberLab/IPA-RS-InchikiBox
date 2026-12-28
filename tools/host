@@ -2,15 +2,30 @@
 set -euo pipefail
 source tools/workspace-env
 tools/toolchain
-mkdir -p build/fonts
-(cd fonts && sha256sum -c --quiet SHA256SUMS)
-install -m644 fonts/IB16.ibf fonts/OFL.txt build/fonts/
-install -m644 LICENSE THIRD_PARTY_NOTICES build/
 arch=${1:-$(uname -m)}
 case $arch in x86_64|aarch64) ;; *) exit 1;; esac
+# Concurrent native and cross builds share license and font paths.
+# Prepare complete files on this filesystem before replacing any name.
+[[ ! -L build/fonts ]]
+mkdir -p build/fonts
+stage=$(mktemp -d build/.host.XXXXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+(cd fonts && sha256sum -c --quiet SHA256SUMS)
+mkdir "$stage/fonts"
+install -m644 fonts/IB16.ibf fonts/OFL.txt "$stage/fonts/"
+install -m644 LICENSE THIRD_PARTY_NOTICES "$stage/"
 for part in inchiki seat; do
     src=main
     if [[ $part == seat ]]; then src=seat; fi
-    clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "build/$part-$arch"
-    if [[ $arch == "$(uname -m)" ]]; then ln -sf "$part-$arch" "build/$part"; fi
+    clang --target="$arch-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "src/$src.c" -o "$stage/$part-$arch"
+done
+for item in LICENSE THIRD_PARTY_NOTICES fonts/IB16.ibf fonts/OFL.txt; do
+    mv -fT -- "$stage/$item" "build/$item"
+done
+for part in inchiki seat; do
+    mv -fT -- "$stage/$part-$arch" "build/$part-$arch"
+    if [[ $arch == "$(uname -m)" ]]; then
+        ln -s "$part-$arch" "$stage/$part"
+        mv -fT -- "$stage/$part" "build/$part"
+    fi
 done

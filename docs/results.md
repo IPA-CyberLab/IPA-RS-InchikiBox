@@ -2544,3 +2544,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28。e4872d49 の [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52392375351/job/162059906657) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52392375351/job/162059906761) の比較は共に exportpool の 14 で失敗した。72 名前と序数の最初の呼び出しは通過後、存在しない 73 番の戻り値と最終エラーを合わせた検査で停止。gscookie のゼロ初期値も両 Windows で initialized=0 という差を確認した。
 
 [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) の再試験では元の DLL と client.exe をそのまま残す。追加の report.exe は同じ DLL を 2 回ロードし、存在しない名前、73、65535 の順で NULL を検査し、毎回直後の最終エラーを出力。Windows 比較では従来の 14 と独立に、往復で全 144 回の実呼び出し、計 11520 とエラー値の再現性を検査する。`tests/runtime-libs` で変更前の自作ランタイムは両ゲストに対し `miss=127,127,127/127,127,127 exports=72 total=11520`。
+
+2026-12-28。Linux x86-64 で両 CPU 向け `tools/host` を同時に起動した際、共通フォント配置時に一方が File exists で失敗した。各ビルドで workspace の `build/.host.XXXXXXXX` に生成し、同じファイルシステムで完成したファイルごとに置き換えるようにした。ビルド全体を 1 つの不可分な切り替えとしては扱わない。実行中のファイルを再利用して書き込まない。
+
+`source tools/workspace-env; tools/host aarch64 & pid=$!; tools/host x86_64 && wait "$pid" && tools/audit build/{inchiki,seat}-{x86_64,aarch64}`。両方が 0、同じソースの直列ビルドと 4 ELF がバイト一致。フォント、ライセンスと、ホストと同じ ISA だけに作成するリンクも確認した。ARM64 のバイナリ自体はここでは実行していない。
