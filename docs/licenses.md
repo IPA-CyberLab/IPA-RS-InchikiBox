@@ -634,3 +634,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`tests/msiui` と `tools/msiui-probe` は自作 MIT。自作の MSI、C、DLL 宣言を既に確認した LLVM 18.1.3、Bash と GNU coreutils で処理する。両 CPU の PE は試験専用で CRT、Microsoft のヘッダー、外部のオブジェクトは含まない。参照機では同機の Windows Installer に動的に接続する。製品イメージに Windows の部品を移さない。
 
 2026-12-28。`tests/msistart` は MIT の自作 C、既存の自作 ServiceMain、独自の宣言から作る。サービス制御表の試験データは Windows Installer の公開形式に従った。`tools/author-msi --start-service` と `tools/msistart-probe` は確認済み LLVM 18.1.3 と既存のビルド用ツールのみ使用。生成した PE と MSI は試験専用。Tailscale のファイルや DLL の断片は収録しない。
+
+2026-12-28。`tools/author-msi --flow` は既存の自作 DLL、サービス、制御表を一つの試験媒体にする。`tools/msitext-probe` は自作の宣言と C を使用する。いずれも本体と同じ MIT で、監査済みの LLVM 18.1.3 を使用し、第三者の部品は追加していない。生成した MSI と PE は試験専用。

@@ -18,3 +18,12 @@ for guest in x86_64 aarch64; do
     cmp "$dir/expected" "$dir/received"
     echo "MSI notifications guest=$guest $expected"
 done
+(cd tests/msitext && sha256sum --strict --quiet -c SHA256SUMS)
+expected='info=1/1/item_79/item_79 user=1/1/item_81/item_81 text=1/1/item_item/item_item plain=1/1/item/item'
+printf '%s' "$expected" >"$dir/expected"
+for guest in x86_64 aarch64; do
+    timeout 12 build/inchiki "tests/msitext/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+    echo "MSI text guest=$guest $expected"
+done

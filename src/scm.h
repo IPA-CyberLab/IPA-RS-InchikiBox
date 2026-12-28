@@ -32,7 +32,6 @@ typedef struct {
     u64 deadline;
 } ScManagerState;
 static ScManagerState scm, installing;
-static int start_installed;
 static void install_disconnect(unsigned owner);
 static int install_worker(unsigned owner) {
     return start_installed && owner == 2;

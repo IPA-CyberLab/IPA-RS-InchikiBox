@@ -130,6 +130,7 @@ timeout 150 tests/install-dll
 timeout 150 tests/install-binary
 timeout 180 tests/install-pair
 timeout 180 tests/install-dependencies
+timeout 180 tests/install-dependencies --start
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv
 tests/msi-records
 timeout 120 tests/system-services

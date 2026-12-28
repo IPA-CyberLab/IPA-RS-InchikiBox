@@ -2145,3 +2145,17 @@ tests/msi-records
 D はディスパッチャー開始、R は稼働報告直前。L はクライアントが導入成功後に両サービスの稼働、異なる PID、停止権限の拒否を確認した時点。P は停止処理、S は停止報告直前、X はディスパッチャー終了。いずれもゲストが出力し、終了値 0。新しいプロセスからは保存したサービスが停止中と見え、同じ PE の再承認による自動起動時に反対 ISA の PE から状態 4 を取得した。
 
 開始指定なし、未対応の操作、削除の要求、予約ビット、パスの不一致、内容が 1 バイト違う承認ファイルを拒否した。サービスへ渡す名前を変えた場合は D だけを出して稼働前に終了し、クライアントが 1603 を取得。公開済み 2 世代の SHA-256 は不変で、再読込すると両サービス名に 1060、ファイルは存在せず、正しい条件で再試行できた。ARM64 の Linux はこの時点ではクロスビルドと ELF 監査まで。比較用 Windows のサービス登録や実ホストの SCM 変更は行わない。
+
+### 2 本の DLL とサービスの同時検査
+
+2026-12-28。`tools/host && tests/install-dependencies --start`。Linux x86-64 で x64 版と ARM64 版の [自作 MSI](../tests/msiflow/PACKAGES.sha256) を使用。最初は 3 プロセス構成が読み取り終了の検証で停止した。明示起動の場合だけプロセス数を 3 とし、DLL の照合権限はインストーラーに限定した。追加したサービスのプロセスに読み取り権限も終了処理の権限もないことを `tests/deploy.c` で検査した。
+
+両版で 337 番が CPU を確認し、599 番が前提サービスを照会し、イベント 163 で別プロセスのサービスが起動した。導入時の出力は DRLPSX、終了値 0。媒体を外し、反対 ISA のクライアントから再起動後の状態 4 を確認した。最初の DLL のみ許可した 2 件は 50、必要なサービス名を一つずつ変えた 8 件は 1603。全件でボリューム全体の SHA-256 は不変。既存の 2 プロセス版も再試験した。
+
+### MSI の Windows 補助比較
+
+[Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52319436744/job/161810079745) はアプリの宣言なし、8.1、現行の順に 602 / 9200、603 / 9600、1000 / 26200。MsiNTProductType は 1、Msix64 と MsiAMD64 はともに 3460、Arm64 は空。対象ビルドでの値は未検証。
+
+[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52324539684/job/161827515782) は `msiui` で 2 回の通知、順序 67、戻り値 1 と 7 が一致。modes は 8200、matched は 0 で、独自実装の 8 と 3 に差がある。追加のビットは [MSIRUNMODE_ZAWENABLED](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetmode)。[オンデマンド導入](https://learn.microsoft.com/en-us/windows/win32/msi/installation-on-demand) はまだ実装していないので対応済みと返さない。
+
+`tests/msitext` は [MsiFormatRecordW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiformatrecordw) の結果と [外部 UI](https://learn.microsoft.com/en-us/windows/win32/api/msi/nc-msi-installui_handlerw) の文字列を同一レコードで比較する。出力は処理結果、呼出回数、整形結果、通知内容の順。自作の短い文面に含まれない文字は伏せ、空白を _、復帰を R、改行を N、タブを T とする。`tests/installer-messages` で手元の両 ISA の 4 件ずつを確認した。

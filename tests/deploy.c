@@ -73,6 +73,19 @@ static void check_package_budget(void) {
     CHECK(package_budget(1, 768) && !package_budget(1, 257) && action_credit == 256);
     CHECK(!seal_action_media(1) && !action_reads && !action_credit);
     CHECK(!package_budget(1, 1) && seal_action_media(1) == 5);
+    clients = 3;
+    action_reads = 1;
+    action_credit = 64;
+    CHECK(!package_budget(1, 1) && seal_action_media(1) == 5);
+    start_installed = 1;
+    CHECK(!package_budget(0, 1) && !package_budget(2, 1) && seal_action_media(2) == 5);
+    CHECK(package_budget(1, 64) && !action_credit && !package_budget(1, 1));
+    CHECK(!seal_action_media(1) && !action_reads && seal_action_media(1) == 5);
+    action_reads = 1;
+    action_credit = 64;
+    clients = 2;
+    CHECK(!package_budget(1, 1) && seal_action_media(1) == 5);
+    action_reads = action_credit = start_installed = 0;
     package_bytes = package_calls = clients = 0;
 }
 static void product_registration(Message batch) {

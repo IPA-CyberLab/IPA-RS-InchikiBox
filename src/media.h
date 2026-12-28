@@ -41,9 +41,13 @@ static int package_credit(unsigned n) {
 // A launcher-approved, bounded pre-load read phase in worker 1 only.
 // Seal it before PE parsing. No broker message can open this window.
 static unsigned action_credit;
-static int action_reads;
+static int action_reads, start_installed;
+static int action_reader(unsigned owner) {
+    // Slot 2 is an optional deferred service, never an MSI reader.
+    return action_reads && owner == 1 && clients == (start_installed ? 3u : 2u);
+}
 static u32 seal_action_media(unsigned owner) {
-    if (!action_reads || owner != 1 || clients != 2)
+    if (!action_reader(owner))
         return 5;
     action_reads = 0;
     action_credit = 0;
@@ -52,7 +56,7 @@ static u32 seal_action_media(unsigned owner) {
 static int package_budget(unsigned owner, unsigned n) {
     if (check_media && !owner && clients == 1)
         return package_credit(n);
-    if (!action_reads || owner != 1 || clients != 2 || n > action_credit || !package_credit(n))
+    if (!action_reader(owner) || n > action_credit || !package_credit(n))
         return 0;
     action_credit -= n;
     return 1;

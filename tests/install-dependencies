@@ -5,12 +5,20 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msideps,msidll,services,scquery,msisetup,msisize} guest/system; do
+suite=msideps
+flag=--dependencies
+if [[ $# == 1 && $1 == --start ]]; then
+    suite=msiflow
+    flag=--flow
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,msistart} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
-if [[ ! -e build/msideps/PACKAGES.sha256 ]]; then tools/author-msi --dependencies; fi
-cmp tests/msideps/PACKAGES.sha256 build/msideps/PACKAGES.sha256
-(cd build/msideps && sha256sum --strict --quiet -c PACKAGES.sha256)
+if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
+cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
+(cd "build/$suite" && sha256sum --strict --quiet -c PACKAGES.sha256)
 work=$(mktemp -d)
 cleanup() {
     local f
@@ -43,11 +51,14 @@ for cpu in x86_64 aarch64; do
     server=guest/system/$cpu.exe
     job=tests/services/$cpu/job.exe
     msi="$work/$cpu.msi"
-    cp "build/msideps/$cpu/Files.msi" "$msi"
+    cp "build/$suite/$cpu/Files.msi" "$msi"
     chmod 0400 "$msi"
     first=(--dynamic --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll")
     both=("${first[@]}" --msi-action Quality --peer-dll "tests/msideps/$cpu/Check.dll")
     install=(--install-service "$client" "$server")
+    if [[ $suite == msiflow ]]; then
+        install=(--process-image-dir 3 GuestApp --install-start-service "$client" "$server" "$job")
+    fi
     expect 0 '' "${opts[@]}" --create-state "$v"
     before=$(sha256sum "$v")
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$msi" "${first[@]}" "${install[@]}"
@@ -64,7 +75,12 @@ for cpu in x86_64 aarch64; do
         expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "$query"
         expect 11 '' "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
     done
-    expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]}"
+    if [[ $suite == msiflow ]]; then
+        expect 0 'DRLPSX' "${state[@]}" --msi-media "$msi" "${both[@]}" --process-image-dir 3 GuestApp \
+            --install-start-service "tests/msistart/$cpu.exe" "$server" "$job"
+    else
+        expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]}"
+    fi
     [[ ! -s $work/log ]]
     unlink "$msi"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
@@ -73,5 +89,5 @@ for cpu in x86_64 aarch64; do
         --boot-installed-service "$query" "$job"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
     unlink "$v"
-    echo "MSI prerequisites cpu=$cpu four missing services, live status, rollback and boot queried by $other passed"
+    echo "MSI prerequisites cpu=$cpu suite=$suite four missing services, live status, rollback and boot queried by $other passed"
 done
