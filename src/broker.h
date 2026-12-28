@@ -67,7 +67,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
                  m->op == QueryProduct || m->op == ScConfig || m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : (m->op == NetworkQuery || m->op == DeployFiles || m->op == PrepareArchive ||
+              : (m->op == ScConfig || m->op == NetworkQuery || m->op == DeployFiles || m->op == PrepareArchive ||
                  m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||

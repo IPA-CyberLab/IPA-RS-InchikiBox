@@ -305,6 +305,33 @@ static void records(void) {
     CHECK(load_service_record(buf, 0, used) == n);
     CHECK(saved_service.name.ch[0] == 'A' && saved_service.display.ch[1] == ' ' &&
           saved_service.image.ch[6] == 'j' && saved_service.start == 3);
+    // Version 2 extends the service record with one bounded UTF-16
+    // description. Reject truncated, ambiguous or malformed extensions.
+    saved_service.description = (Name){{0x65e5, 0x672c}};
+    n = save_service_record(buf, 0);
+    unsigned old_used = used;
+    used = n + IdentityHeader;
+    CHECK(used == old_used + 8 && buf[7] == 2);
+    saved_service = (ScRecord){0};
+    for (unsigned size = 8; size < used; size++)
+        CHECK(scan_service_record(buf, 0, size) == ~0u);
+    buf[7] = 3;
+    CHECK(scan_service_record(buf, 0, used) == ~0u);
+    buf[7] = 2;
+    for (unsigned len = 0; len < 10; len++) {
+        if (len == 6)
+            continue;
+        encode(buf + ScRecordHeader, 2, len);
+        CHECK(scan_service_record(buf, 0, used) == ~0u);
+    }
+    encode(buf + ScRecordHeader, 2, 6);
+    encode(buf + n - 2, 2, 7);
+    CHECK(scan_service_record(buf, 0, used) == ~0u);
+    encode(buf + n - 2, 2, 0);
+    encode(buf + n - 4, 2, 0xd800);
+    CHECK(scan_service_record(buf, 0, used) == ~0u && !saved_service.name.ch[0]);
+    encode(buf + n - 4, 2, 0x672c);
+    CHECK(load_service_record(buf, 0, used) == n && saved_service.description.ch[1] == 0x672c);
     memset(&saved_service, 0, sizeof(saved_service));
     state_scope[0] = 0;
 }

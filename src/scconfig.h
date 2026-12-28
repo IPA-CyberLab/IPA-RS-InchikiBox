@@ -3,6 +3,61 @@
 // never used for host I/O.
 enum { ScStored = 128, ScQueryAccess = 1, ScQueryStatus = 4 };
 static ScRecord live_config;
+// A description is data only. It never selects a loader, executable,
+// account, command, resource file, dependency or start policy.
+enum { ServiceDescription = 1, ChangeDescription, KeepDescription, ScChangeAccess = 2 };
+static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
+    if (m->b || m->c)
+        return 87;
+    if (m->view == ChangeDescription || m->view == KeepDescription) {
+        if (!(h->access & ScChangeAccess) || h->owner || h->kind != 2 || !service_mode ||
+            service_group.count || device_mode || boot_service || !scm.installed ||
+            !live_config.name.ch[0])
+            return 5;
+        if (scm.deleted)
+            return 1072;
+        if (m->a || (m->view == KeepDescription && n))
+            return 87;
+        if (m->view == ChangeDescription) {
+            Name desc = {0};
+            if (n && !sc_display_name(&desc, m->data, n))
+                return 87;
+            if (!same_name(&desc, &live_config.description)) {
+                live_config.description = desc;
+                if (persistent_service) {
+                    saved_service = live_config;
+                    state_dirty = 1;
+                    state_save();
+                }
+            }
+        }
+        m->value = 1;
+        return 0;
+    }
+    if (m->view != ServiceDescription || n)
+        return 87;
+    if (!(h->access & ScQueryAccess))
+        return 5;
+    const Name *text = 0;
+    if (h->kind == ScStored)
+        text = &saved_service.description;
+    else if (h->kind == 2 && !device_mode)
+        text = &live_config.description;
+    else if (h->kind < GroupHandle || h->kind - GroupHandle >= service_group.count)
+        return 6;
+    unsigned words = text ? units(text) : 0;
+    unsigned bytes = 8 + (words ? 2 * (words + 1) : 0);
+    if (m->a < bytes) {
+        m->b = bytes;
+        return 122;
+    }
+    encode(m->data, 8, words ? 8 : 0);
+    if (words)
+        memcpy(m->data + 8, text->ch, bytes - 8);
+    m->n = bytes;
+    m->value = 1;
+    return 0;
+}
 static void sc_restore(void) {
     if (!saved_service.name.ch[0])
         return;

@@ -132,6 +132,49 @@ static u64 service_api(unsigned id, const u64 *a) {
             return error(50);
         m.op = ScStart;
         return rpc(&m);
+    case ApiChangeServiceConfig2W: {
+        if ((u32)a[1] != 1)
+            return error(50);
+        if (!a[2])
+            return error(87);
+        u64 text = load(a[2], 8);
+        m.op = ScConfig;
+        m.view = text ? ChangeDescription : KeepDescription;
+        if (text) {
+            for (unsigned i = 0;; i++) {
+                u32 ch = load(text + i * 2, 2);
+                if (!ch)
+                    break;
+                if (i >= NameUnits - 1)
+                    return error(87);
+                encode(m.data + m.n, 2, ch);
+                m.n += 2;
+            }
+        }
+        return rpc(&m);
+    }
+    case ApiQueryServiceConfig2W: {
+        if ((u32)a[1] != 1)
+            return error(50);
+        if (!a[4] || (!a[2] && (u32)a[3]))
+            return error(87);
+        access_at(a[4], 4, W);
+        m.op = ScConfig;
+        m.view = ServiceDescription;
+        m.a = (u32)a[3];
+        if (!rpc(&m)) {
+            if (m.error == 122)
+                save(a[4], 4, m.b);
+            return 0;
+        }
+        if (m.n < 8 || m.n > (u32)a[3] || !a[2] || (m.n & 1) || m.n > 8 + 2 * NameUnits ||
+            decode(m.data, 8) != (m.n == 8 ? 0 : 8) || (m.n > 8 && decode(m.data + m.n - 2, 2)))
+            fail("invalid service description", m.n);
+        if (m.n > 8)
+            encode(m.data, 8, a[2] + 8);
+        memcpy(access_at(a[2], m.n, W), m.data, m.n);
+        return 1;
+    }
     case ApiQueryServiceConfigW: {
         if (!a[3] || (!a[1] && (u32)a[2]))
             return error(87);

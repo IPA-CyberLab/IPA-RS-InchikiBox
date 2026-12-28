@@ -1938,3 +1938,9 @@ Win64 の [OpenProcess](https://learn.microsoft.com/en-us/windows/win32/api/proc
 [FormatMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-formatmessagew) と [A](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-formatmessagea) を Windows x64 と ARM64 向けに実装。任意の引数をホスト側の書式関数に渡さず、ゲストの 8 バイト引数配列か可変引数の位置から読む。番号、整数、文字列、幅、符号、置換の抑制と改行の一部に対応。割り当てを指定するとゲストの固定ローカルヒープを使う。中間の文字列はそれぞれ UTF-16 で 4096 単位まで。可変幅、浮動小数、厳密な折り返し、未対応の形式はエラー。
 
 アプリ自身の [メッセージ表](https://learn.microsoft.com/en-us/windows/win32/menurc/messagetable-resource) の ID 1 に対応。[ブロック数](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-message_resource_data)、[範囲](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-message_resource_block)、[長さと形式](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-message_resource_entry) を資源領域内で別途検査する。Windows 部品を必要としないよう、システムエラーの一部に独自の日本語文を用意した。純正日本語版と文言・改行まで一致する保証はない。未登録番号は 317。
+
+### 2026-12-28 サービス説明文の保存
+
+Win64 の [QueryServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w)、[ChangeServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-changeserviceconfig2w) のうち [SERVICE_DESCRIPTIONW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_descriptionw) に対応。ポインターが NULL なら維持し、空文字列で削除する。[照会権と変更権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) は別に判定する。後者は起動時に許可した単独のユーザーモードサービスの制御元に限定。自動起動時の読出し、共有サービス、インストール処理、ドライバーに変更権を渡さない。
+
+説明文は BMP の印字可能な UTF-16 で 63 文字まで。サービスの実行先や引数に使用しない。空なら従来の設定レコードを維持し、説明文がある場合だけ形式 2 を書く。長さは末尾のゼロを含み、走査時に終端、範囲、各文字、後続領域の残量を確認する。旧版では形式 2 の読込は不可。失敗時のサービス再起動、トリガー、遅延起動、SID 設定など他のレベルは未対応。

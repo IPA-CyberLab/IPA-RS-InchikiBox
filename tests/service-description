@@ -1,0 +1,34 @@
+#!/bin/bash
+# The test registers only the supplied PE with the scoped guest SCM.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in services scdescription;do
+    (cd "tests/$suite" && sha256sum --check --strict --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+slot=$dir/session
+cleanup(){
+    if [[ -f $slot ]]; then unlink "$slot";fi
+    rmdir "$dir"
+}
+trap cleanup EXIT
+for writer in x86_64 aarch64;do
+    reader=x86_64
+    if [[ $writer == x86_64 ]];then reader=aarch64;fi
+    for service in x86_64 aarch64;do
+        run=(timeout 15 build/inchiki --state-scope "check/service")
+        job=tests/services/$service/job.exe
+        "${run[@]}" --create-state "$slot" </dev/null
+        run+=(--state "$slot")
+        "${run[@]}" --args add --persistent-service tests/scdescription/"$writer".exe "$job" </dev/null
+        before=$(sha256sum "$slot")
+        "${run[@]}" --args read tests/scdescription/"$reader".exe </dev/null
+        [[ $(sha256sum "$slot") == "$before" ]]
+        "${run[@]}" --args clear --persistent-service tests/scdescription/"$reader".exe "$job" </dev/null
+        [[ $(sha256sum "$slot") != "$before" ]]
+        "${run[@]}" --args empty tests/scdescription/"$writer".exe </dev/null
+        unlink "$slot"
+        echo "Service description writer=$writer PE=$service reader=$reader add, deny, reopen and clear"
+    done
+done

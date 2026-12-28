@@ -241,7 +241,10 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 6;
         if (m->op == ScCreate && (!service_mode || !(h->access & 2)))
             return 5;
-        if (m->a & (boot_service ? ~5u : ~0x100b5u))
+        unsigned allowed = boot_service ? 5u : 0x100b5u;
+        if (!owner && service_mode && !service_group.count && !boot_service && !device_mode)
+            allowed |= ScChangeAccess;
+        if (m->a & ~allowed)
             return 5;
         unsigned slot = sc_slot();
         if (slot == OpenCount)
@@ -286,7 +289,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         return 0;
     }
     if (m->op == ScConfig)
-        return sc_config_reply(h, m, n);
+        return m->view ? sc_extra(h, m, n) : sc_config_reply(h, m, n);
     if (h->kind == ScStored)
         return sc_saved_status(h, m, n);
     if (service_group.count && h->kind >= GroupHandle)
