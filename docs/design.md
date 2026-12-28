@@ -2128,3 +2128,9 @@ CUI のハンドラー登録と解除、NULL による Ctrl+C の無視を扱う
 2026-12-28、[Visual C++ の互換性変更](https://learn.microsoft.com/en-us/cpp/porting/visual-cpp-change-history-2003-2015?view=msvc-170)、[_lock](https://learn.microsoft.com/en-us/cpp/c-runtime-library/lock?view=msvc-170)、[_unlock](https://learn.microsoft.com/en-us/cpp/c-runtime-library/unlock?view=msvc-170)、[_lock_file](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/lock-file?view=msvc-170)、[_fileno](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fileno?view=msvc-170)、[_get_osfhandle](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/get-osfhandle?view=msvc-170) を確認。旧 ABI の仮説として Win64 ストリームの間隔を 48 バイトとし、自作 PE から 2 番目と 3 番目の _fileno を照会する。標準 3 本のみ。ゲスト側に置いた指標やフラグを書き換えても仲介に渡すハンドルは変更できない。初回照会時点の標準ハンドルを保持する。公開構造体全体の再現、再オープン、OS のハンドルのないコンソールは未対応。
 
 旧式の番号付きロックは専用の 1～63 番に限定し、範囲外や再入は診断する。個々の FILE のロックは同一スレッドでの再入を許し、最後に解放した時点で待機者に譲渡。スケジューラーの待機列を使い、プロセス内で完結させる。番号と実際の CRT 内部資源との関連は未検証。
+
+### CRT のバイト出力と再開
+
+2026-12-28。Microsoft C ランタイム（MSVC 17）の [fwrite](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fwrite?view=msvc-170)、[モードの設定](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/setmode?view=msvc-170)、[fflush](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fflush?view=msvc-170)、[ferror](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/ferror?view=msvc-170)、[clearerr](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/clearerr?view=msvc-170) を参照。
+
+標準出力と標準エラーは同期、バッファリングなし。確保済みの標準ハンドルか仮想ディスク上のファイルにだけ仲介要求を出す。fflush は同じロックで先行出力の完了を待って宛先を確認する。積、ゲスト領域、ハンドル種別を検査し、一度に 2048 バイトまでを変換して送る。テキストの LF 追加分は書けた要素数に含めない。競合時は待機者に所有権を譲り、引数と復帰先を保って同じ API 呼出しを再開。明示的なロックの取得と区別する。CRT からの名前付きパイプ、コンソール画面バッファ、UTF-16 モード、遅延書き出しは未対応。

@@ -292,9 +292,13 @@ static void gateway(void) {
     case SecurityCall:
         reg[0] = security_api(id, a);
         break;
-    case CrtCall:
-        reg[0] = crt_api(id, a);
+    case CrtCall: {
+        u64 value = crt_api(id, a);
+        if (crt_reenter[running])
+            return;
+        reg[0] = value;
         break;
+    }
     case TokenCall:
         reg[0] = token_api(id, a);
         break;

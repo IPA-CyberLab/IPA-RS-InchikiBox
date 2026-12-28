@@ -1,0 +1,17 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetCommandLineW
+GetModuleHandleW
+GetProcAddress
+CreateThread
+CreateEventW
+SetEvent
+WaitForSingleObject
+CloseHandle
+ReadFile
+CreateFileW
+DeleteFileW
+SetStdHandle

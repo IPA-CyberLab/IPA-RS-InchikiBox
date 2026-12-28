@@ -10,7 +10,7 @@ typedef struct {
 typedef struct {
     LocalGuard *guard;
     u64 condition, ticket;
-    unsigned shared, expired;
+    unsigned shared, expired, retry;
 } LocalWait;
 static LocalGuard guards[GuardLimit];
 static LocalWait local_waits[ThreadLimit];
@@ -99,7 +99,10 @@ static void grant_lock(LocalGuard *g) {
             return;
         if (w->expired)
             save(TEB_AT(next) + 0x68, 4, TimeoutError);
+        u64 first = threads[next].regs[0];
         resume_wait(&threads[next], !w->expired);
+        if (w->retry)
+            threads[next].regs[0] = first;
         *w = (LocalWait){0};
     }
 }
@@ -122,7 +125,7 @@ static u64 delay_guard(LocalGuard *g, int shared, u64 condition, u32 millisecond
         fail("blocking lock inside callback", g->address);
     if (!condition && (g->writer == running + 1 || (g->readers & (1u << running))))
         fail("recursive SRW lock or upgrade", g->address);
-    local_waits[running] = (LocalWait){g, condition, ++last_ticket, shared, 0};
+    local_waits[running] = (LocalWait){g, condition, ++last_ticket, shared, 0, 0};
     block_until(LOCAL_WAIT, 0, milliseconds);
     if (condition)
         drop_guard(g, shared);

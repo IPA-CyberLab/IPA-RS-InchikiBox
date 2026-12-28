@@ -2401,3 +2401,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 handle=1。番号の異なるロック、別スレッドの待機、ストリームの再入と二度の解放、所有者以外の解放で診断と終了値 255、ゲストが書いた番号でハンドルを選べないことを確認。`tests/runtime-values`、systems、child、localwait、Linux AArch64 クロスビルドと監査を通過。
 
 [21b59883 の両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52373963776) はコンソール制御を含め成功。[補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52373963776/job/161997115220) で ctrlsignal の登録・解除各 1 回を確認。
+
+### 2026-12-28 CRT の書き出し
+
+手元の Linux x86-64 で `crtwrite` の両ゲストが標準出力 XYab elements=2。仮想ファイルに向けた標準エラーで LF 変換、バイナリの NUL と LF、ロックをまたぐ別スレッドの書き込み、2048 バイトの境界を 2 回通る転送を実施。再度開いて全 4111 バイトを照合。クローズ後と読み取り専用宛てのエラー、桁あふれ、エラー解除も確認。`tests/runtime-values`、systems、child、localwait、boundary、peinventory、Linux AArch64 クロスビルドと監査を通過。実機と対象版の比較は未検証。
+
+別に保存した 079db3a1 相当の Linux x86-64 実行ファイルで `tests/native-entrypoints` を両ゲストについて完走。従来の実行時間枠では途中だったため、外側の制限を 2400 秒に拡大。現在版で再確認する。

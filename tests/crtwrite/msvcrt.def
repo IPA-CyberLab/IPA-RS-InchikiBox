@@ -1,0 +1,9 @@
+LIBRARY MSVCRT.dll
+EXPORTS
+__iob_func
+fwrite
+fflush
+ferror
+clearerr
+_setmode
+_errno

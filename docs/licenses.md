@@ -716,3 +716,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。MSVCRT のゲスト用関数、宣言、試験 PE は自作 MIT。Ubuntu LLVM 18.1.3 の llvm-dlltool で自作の .def から生成したインポート用オブジェクトのみ参照。`-fno-builtin` と `/nodefaultlib` で外部の実装や起動コードを取り込まない。Microsoft の DLL、ライブラリ、ヘッダーは配布しない。Windows 補助比較ではその環境にある DLL を用いる。最初の合計計算 PE の CRT 非依存は維持。
 
 2026-12-28。旧 CRT の標準ストリームとロック、crtlock は独自実装 MIT。自作宣言と Ubuntu LLVM 18.1.3 の既存手順のみ。旧 SDK や MSVCRT の実装・ライブラリは取り込まない。
+
+2026-12-28。CRT の書き出しと crtwrite は自作 MIT。既存の Ubuntu LLVM 18.1.3 のみ。外部のバッファリングや変換ライブラリを追加していない。
