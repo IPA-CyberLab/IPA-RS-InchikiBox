@@ -226,6 +226,7 @@ static void respond(Channel *c) {
 #include "deployfiles.h"
 #include "family.h"
 #include "tasklist.h"
+#include "policybroker.h"
 #include "devbus.h"
 #include "desk.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
@@ -478,6 +479,11 @@ static void handle_request(unsigned i) {
         u32 status = process_request(i, m);
         if (status)
             m->error = status;
+        respond(c);
+        return;
+    }
+    if (m->op == SecurityPolicy) {
+        m->a = policy_request(i, m);
         respond(c);
         return;
     }

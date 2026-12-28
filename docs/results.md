@@ -2265,3 +2265,9 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 [dbf7441f の Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52349318727/job/161912557131)で `sdcheck` は `acl=2,52 flags=4102 relative=100 absolute=40`、`tokenview` は `user=valid type=1 world=1 privilege=23`。双方とも手元の自作 PE と一致。
 
 [00d8be02 の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52351626220) は記録を 28 件に増やした後に `tests/long-names` 側に残った 27 件の条件で停止。手元で両 PE の 135 記録と 48 境界の両方式、28 件の試料と上限超過の拒否を再試験して合格。[1638b5c8 の Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52350802402/job/161917651675) では `trustee` が `count=2 modes=3,1`。同じジョブの `qdeofbatch` は [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile) が末尾で直接 38 を返し、[完了ポート](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatusex) は 258 で失敗。補助 Server x64 の NTFS でこの 96 語すべてが一致した場合に限り、新規ファイルで 1 回再試験する。再試験では元の非同期結果との完全一致を必須とし、対象 Windows の判定は変更しない。PowerShell 実行は CI で要確認。
+
+### 2026-12-28 権利とサービスと 16 ビット DEC
+
+手元 Linux x86-64 で x64 版 `policyview` の `DEC word ptr [rdx]` を `tests/arena.c` に縮小して停止を再現。同じ PE のまま修正後は両 ISA で `mapped=5,6,1313,259`。隣接バイト、上位ビット、CF、OF、AF、PF、SF、ZF、両 LOCK 接頭辞順と書込拒否時の不変性を検証。`tests/child.c` はトークンとポリシーの混同、別プロセスからの解放、権限違反、範囲外を拒否。
+
+`tests/runtime-values` は両 ISA の制御 PE とサービス PE の計 4 通りで、開始前・停止中の変更拒否、途中に未知の権利を含めた場合の不変性、実行中の追加・照会・削除を確認。Windows 比較側はステータス値の変換に限定。ARM64 ホスト用は手元でビルドと静的監査のみ。日本語版 Windows 11、実機は未検証。

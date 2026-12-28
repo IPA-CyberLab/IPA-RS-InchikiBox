@@ -90,6 +90,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "trustee.h"
 #include "sddl.h"
 #include "netadmin.h"
+#include "lsa.h"
 #include "taskmem.h"
 #include "olevalues.h"
 #include "runtimeapi.h"
@@ -215,6 +216,9 @@ static void gateway(void) {
         reg[0] = id == ApiCommandLineToArgvW
                      ? command_vector(a[0], a[1], image_paths + process_slot())
                      : shell_api(id, a);
+        break;
+    case PolicyCall:
+        reg[0] = policy_api(id, a);
         break;
     case NetAdminCall:
         reg[0] = netadmin_api(id, a);

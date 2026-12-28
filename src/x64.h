@@ -532,14 +532,16 @@ static void step_x64(void) {
             setreg(0, width, result);
         return;
     }
-    if (word &&
+    // FF /0 and /1 have a 16-bit form. REX.W overrides 66h for
+    // these arithmetic forms. Reject the other FF extensions below.
+    if (word && op != 0xff &&
         (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
                      op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
                      op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
                      op != 0x99 && op != 0x1be && op != 0x1b6 && op != 0x63 && !bit_string(op) &&
                      op != 0x87 && op != 0x1b1 && op != 0x1c1 && (op < 0xb8 || op > 0xbf))))
         fail("unsupported x64 16-bit instruction", op);
-    if (word)
+    if (word && !(rex & 8))
         w = 2;
     if (op == 0x98 || op == 0x99) {
         if (op == 0x98)
@@ -684,6 +686,8 @@ static void step_x64(void) {
         }
     }
     unsigned byte = FETCH(1), ext = (byte >> 3) & 7, src = ext + 2 * (rex & 4);
+    if (word && op == 0xff && ext > 1)
+        fail("unsupported x64 FF word extension", ext);
     Operand dst = {0};
     modrm(byte, rex, &dst);
     if (pending_trap)

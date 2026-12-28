@@ -63,7 +63,7 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
         return process_acquire(owner, m, handle);
     if (m->a == CheckPrimaryToken) {
         Handle *token = lookup(owner, handle);
-        if (!token || !token->token)
+        if (!token || token->security != HandleToken)
             return 6;
         if (!m->b || (m->b & ~(TokenQuery | TokenAdjust)) || m->c)
             return 87;
@@ -131,7 +131,7 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
         unsigned index = free_slot(owner, OpenCount);
         if (index == OpenCount)
             return 4;
-        handles[owner][index] = (Handle){.token = 1, .granted = m->b};
+        handles[owner][index] = (Handle){.security = HandleToken, .granted = m->b};
         m->value = issue_handle(owner, index);
         return 0;
     }

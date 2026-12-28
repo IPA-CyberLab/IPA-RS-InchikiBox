@@ -128,6 +128,50 @@ static void guard(void) {
     handler_count = 0;
     CHECK(free_pages(p, 0, Release));
 }
+// policyview/x64 decrements the counted UTF-16 length with 66 FF 0A.
+// Use an odd address and sentinels so a widened load/store is visible.
+static void word_inc_dec(void) {
+    const u8 code[] = {0x66, 0xff, 0x0a, 0x66, 0xff, 0xc0, 0xf0, 0x66, 0xff,
+                       0x02, 0x66, 0xf0, 0xff, 0x0a, 0x66, 0x48, 0xff, 0xc0};
+    u64 page = allocate_pages(0, Page, Commit, 4), data = allocate_pages(0, Page, Commit, 4);
+    CHECK(page && data);
+    memcpy(access_at(page, sizeof code, W), code, sizeof code);
+    CHECK(protect_pages(page, sizeof code, 32, STACK));
+    arm = 0;
+    reg[2] = data + 1;
+    save(data, 4, 0x5a8000c3);
+    pc = page;
+    set_x64_status(1);
+    step_x64();
+    CHECK(pc == page + 3 && load(data, 4) == 0x5a7fffc3 && carry && overflow && auxiliary &&
+          !negative && !zero && parity);
+    reg[0] = 0x1234fffffffffffful;
+    carry = 0;
+    step_x64();
+    CHECK(pc == page + 6 && reg[0] == 0x1234ffffffff0000ul && zero && parity && !carry &&
+          auxiliary && !negative && !overflow);
+    step_x64();
+    CHECK(pc == page + 10 && load(data, 4) == 0x5a8000c3 && !carry && overflow && negative &&
+          !zero);
+    step_x64();
+    CHECK(pc == page + 14 && load(data, 4) == 0x5a7fffc3 && !carry && overflow && !negative &&
+          !zero);
+    reg[0] = 0xffff;
+    step_x64();
+    CHECK(pc == page + 18 && reg[0] == 0x10000 && !zero && !carry);
+    CHECK(protect_pages(data, Page, 2, STACK));
+    pc = page;
+    handler_count = 1;
+    set_x64_status(0x855);
+    u32 before = x64_status();
+    step_x64();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 1 &&
+          access_parameters[1] == data + 1);
+    CHECK(load(data, 4) == 0x5a7fffc3 && x64_status() == before);
+    handler_count = 0;
+    pending_trap = 0;
+    CHECK(free_pages(data, 0, Release) && free_pages(page, 0, Release));
+}
 // A changed instruction must be seen immediately by both interpreters.
 // Never jump to a host data buffer.
 static void modify(unsigned a64) {
@@ -316,6 +360,7 @@ void boot(long *a) {
     native_pages();
     regions();
     guard();
+    word_inc_dec();
     modify(0);
     modify(1);
     quit(0);

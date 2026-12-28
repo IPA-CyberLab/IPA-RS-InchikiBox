@@ -1982,3 +1982,13 @@ Win64 [SECURITY_DESCRIPTOR](https://learn.microsoft.com/en-us/windows/win32/api/
 ### 2026-12-28 NetAPI のローカル照会
 
 自作の netapi32.dll 用サービス表を追加した。[割り当て](https://learn.microsoft.com/en-us/windows/win32/api/lmapibuf/nf-lmapibuf-netapibufferallocate)・サイズ照会・[再確保](https://learn.microsoft.com/en-us/windows/win32/api/lmapibuf/nf-lmapibuf-netapibufferreallocate)・[解放](https://learn.microsoft.com/en-us/windows/win32/api/lmapibuf/nf-lmapibuf-netapibufferfree)ではゲスト内の領域種別を検査する。[ユーザー情報](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netusergetinfo) はレベル 0、1、10、20、23、[ローカルグループ](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupgetinfo)は 0 と 1 に対応。名前と所属は仮想 Guest のディレクトリとトークンから取得する。[ローカルの所属](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netusergetlocalgroups) は Guests、[グローバルの所属](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netusergetgroups)は現構成では 0 件。[メンバー一覧](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupgetmembers) はレベル 0〜3。ネットワークへの問い合わせ、実パスワード、アカウント作成、権限付与は含まない。
+
+### 2026-12-28 セッション内の LSA ポリシー
+
+[ハンドルを開く](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-lsaopenpolicy)際にローカル名、属性、[要求する権限](https://learn.microsoft.com/en-us/windows/win32/secmgmt/policy-object-access-rights)を検査する。仲介側は送信元ごとのハンドルを検査し、[権利からアカウント](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-lsaenumerateaccountswithuserright)と[アカウントから権利](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-lsaenumerateaccountrights)の両方向に列挙する。返却配列内の文字列や SID は一括で LsaFreeMemory する。処理結果は NTSTATUS で、Win32 エラーへの変換は [LsaNtStatusToWinError](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-lsantstatustowinerror) の明示呼び出しで行う。
+
+[追加](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-lsaaddaccountrights)と[削除](https://learn.microsoft.com/en-us/windows/win32/api/ntsecapi/nf-ntsecapi-lsaremoveaccountrights)は通常の `--service` で明示した一時サービスが実行中の時間に限定。任意のサービス名や SID で権限を得ることはできない。変更はこのセッション内の 9 種の仮想 SID と 22 種の権利の台帳に限る。既発行のアクセストークン、実機、実サービスのログオン許可を変更しない。永続化、ドメイン、複合サービス、インストール中のサービスへの適用は未対応。
+
+### AMD64 のワード幅の加減算
+
+自作 `policyview` の長さ異常試験で `66 FF 0A` が未対応だった。[AMD64 Volume 3、24594 Rev 3.37](https://docs.amd.com/api/khub/documents/j44LvPXzuuXgM0WyHKQfeQ/content#page=54) の FF /0、/1 を既存の演算処理に接続。16 ビットの INC/DEC に限定し、REX.W 優先、LOCK の有効な対象と読み書き権限の検査は維持する。

@@ -100,6 +100,28 @@ static void check_token_boundary(u32 child) {
     CHECK(!process_request(0, &m) && m.value);
     u64 token = m.value;
     CHECK(!object(CopyHandle, token, 1, 0).value);
+    Message policy = {.a = PolicyClose, .value = token};
+    CHECK(policy_request(0, &policy) == PolicyBadHandle && lookup(0, token));
+    policy = (Message){.a = PolicyOpen, .b = PolicyLookup | PolicyCreate};
+    CHECK(policy_request(0, &policy) == PolicyDenied && !policy.value);
+    policy = (Message){.a = PolicyOpen, .b = PolicyLookup | PolicyView};
+    CHECK(!policy_request(0, &policy) && policy.value);
+    u64 lsa = policy.value;
+    CHECK(!object(CloseObject, lsa, 0, 0).value);
+    policy = (Message){.a = PolicyAdd, .value = lsa, .b = 0, .c = 2};
+    u32 original = policy_masks[0];
+    CHECK(policy_request(0, &policy) == PolicyDenied && original == policy_masks[0]);
+    policy = (Message){.a = PolicyListRights, .value = lsa, .b = PolicyUsers};
+    CHECK(policy_request(0, &policy) == PolicyInvalid);
+    policy = (Message){.a = PolicyListAccounts, .value = lsa, .c = 3};
+    CHECK(policy_request(0, &policy) == PolicyInvalid);
+    policy = (Message){.a = PolicyClose, .value = lsa};
+    CHECK(policy_request(1, &policy) == PolicyBadHandle);
+    m = (Message){.op = ProcessInfo, .a = CheckPrimaryToken, .value = lsa, .b = TokenQuery};
+    CHECK(process_request(0, &m) == 6);
+    policy = (Message){.a = PolicyClose, .value = lsa};
+    CHECK(!policy_request(0, &policy) && !lookup(0, lsa));
+
     Message check = {.op = ProcessInfo, .a = CheckPrimaryToken, .value = token, .b = TokenQuery};
     m = check;
     CHECK(process_request(1, &m) == 6 && !m.value);

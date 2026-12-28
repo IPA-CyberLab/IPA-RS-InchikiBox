@@ -1,0 +1,20 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+LsaNtStatusToWinError
+LsaOpenPolicy
+LsaClose
+LsaFreeMemory
+LsaEnumerateAccountsWithUserRight
+LsaEnumerateAccountRights
+LsaAddAccountRights
+LsaRemoveAccountRights
+LsaQueryInformationPolicy
+CreateWellKnownSid
+EqualSid
+IsValidSid
+OpenSCManagerW
+OpenServiceW
+StartServiceW
+ControlService
+QueryServiceStatus
+CloseServiceHandle

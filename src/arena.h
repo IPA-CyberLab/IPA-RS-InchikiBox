@@ -25,7 +25,8 @@ enum {
     AutomationString,
     MsiCallbackText,
     SidAllocation,
-    NetApiAllocation
+    NetApiAllocation,
+    PolicyAllocation
 };
 typedef struct {
     u64 handle;

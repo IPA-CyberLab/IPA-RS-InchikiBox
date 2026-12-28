@@ -232,7 +232,8 @@ enum {
     PublishThread,
     CaptureTasks,
     ReadTasks,
-    LastRequest = ReadTasks,
+    SecurityPolicy,
+    LastRequest = SecurityPolicy,
     Chunk = 256
 };
 enum {
@@ -340,8 +341,9 @@ typedef struct {
     u32 rights, share, granted;
     u32 side, flags;
     TaskCursor tasks;
-    u8 token;
+    u8 security;
 } Handle;
+enum { HandleToken = 1, HandlePolicy = 2 };
 static MemoryFile files[FileCount];
 static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
 static Name working[Clients];
@@ -784,7 +786,7 @@ static void share_handle(Handle *dst, const Handle *source, unsigned flags) {
 static void handle_attributes(unsigned owner, Message *msg) {
     Handle *o = lookup(owner, msg->value);
     msg->value = 0;
-    if (!o)
+    if (!o || o->security == HandlePolicy)
         msg->error = 6;
     else if (msg->n)
         msg->error = 87;
@@ -919,7 +921,7 @@ static void object_request(unsigned owner, Message *msg) {
         else
             msg->value = 1;
     } else if (o && msg->op == CloseObject) {
-        if (o->flags & ProtectClose) {
+        if (o->security == HandlePolicy || (o->flags & ProtectClose)) {
             msg->error = 6;
             return;
         }
