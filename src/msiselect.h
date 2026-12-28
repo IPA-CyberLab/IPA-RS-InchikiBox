@@ -6,6 +6,8 @@ typedef struct {
     MsiTable *table;
     unsigned count, columns[MsiColumns];
     unsigned mode, filter, literal, bound, cursor, active;
+    unsigned binary, name_length, stream, stream_size;
+    u16 stream_name[62];
 } MsiSelect;
 typedef struct {
     const u16 *s;

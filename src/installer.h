@@ -56,14 +56,19 @@ static u32 installer_api(unsigned id, const u64 *a) {
             return MsiNull;
         return 6;
     }
-    const MsiCell *p = msi_cell(handle, index);
+    MsiCell *p = msi_cell(handle, index);
     switch (id) {
     case ApiMsiRecordGetFieldCount:
         return o->count;
     case ApiMsiRecordIsNull:
         return !p;
     case ApiMsiRecordDataSize:
-        return p ? (p->length ? p->length : 4) : 0;
+        return p ? (p->stream ? p->size : p->length ? p->length : 4) : 0;
+    case ApiMsiRecordReadStream:
+        return msi_read_stream(o, index, p, a[2], a[3]);
+    case ApiMsiRecordSetStreamW:
+    case ApiMsiRecordSetStreamA:
+        return msi_set_stream(o, index, p, a[2], id == ApiMsiRecordSetStreamW);
     case ApiMsiRecordSetInteger:
         return msi_put(o, index, a[2], 0, 0);
     case ApiMsiRecordGetInteger:
@@ -78,6 +83,8 @@ static u32 installer_api(unsigned id, const u64 *a) {
     }
     case ApiMsiRecordGetStringA:
     case ApiMsiRecordGetStringW: {
+        if (p && p->stream)
+            return 50;
         unsigned n = msi_text(p, msi.scratch, MsiStringMax);
         if (n > MsiStringMax)
             return 8;

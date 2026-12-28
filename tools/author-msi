@@ -2,21 +2,29 @@
 set -euo pipefail
 source tools/workspace-env
 tools/toolchain
-mkdir -p build/msipkg
+suite=msipkg
+flags=()
+if [[ $# == 1 && $1 == --cabinet ]]; then
+    suite=msicab
+    flags=(-DWITH_CABINET)
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+mkdir -p "build/$suite"
 clang -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
-    -fno-stack-protector -static -fuse-ld=lld tests/msipkg/author.c -o build/msipkg/author
-tools/preflight build/msipkg/author
-tools/audit build/msipkg/author
+    -fno-stack-protector -static -fuse-ld=lld "${flags[@]}" tests/msipkg/author.c -o build/$suite/author
+tools/preflight build/$suite/author
+tools/audit build/$suite/author
 for arch in x86_64 aarch64;do
-    out=build/msipkg/$arch
+    out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Files.msi" ]]
-    build/msipkg/author "$arch" >"$out/Files.msi"
+    build/$suite/author "$arch" >"$out/Files.msi"
 done
-(cd build/msipkg && sha256sum */Files.msi >PACKAGES.sha256)
-cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
+(cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
+cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
 for arch in x86_64 aarch64; do
-    out=build/msipkg/$arch
+    out=build/$suite/$arch
     {
         printf 'static const unsigned char package[] = {\n'
         od -An -v -tu1 "$out/Files.msi" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'

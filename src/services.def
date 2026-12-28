@@ -949,4 +949,7 @@ SERVICE(MsiInstallProductW, Msi, 2, InstallerCall)
 SERVICE(MsiInstallProductA, Msi, 2, InstallerCall)
 SERVICE(MsiDoActionW, Msi, 2, InstallerCall)
 SERVICE(MsiDoActionA, Msi, 2, InstallerCall)
+SERVICE(MsiRecordReadStream, Msi, 4, InstallerCall)
+SERVICE(MsiRecordSetStreamW, Msi, 3, InstallerCall)
+SERVICE(MsiRecordSetStreamA, Msi, 3, InstallerCall)
 #undef SERVICE

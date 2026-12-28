@@ -1713,3 +1713,11 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 - [_Tables](https://learn.microsoft.com/en-us/windows/win32/msi/-tables-table) と [_Columns](https://learn.microsoft.com/en-us/windows/win32/msi/-columns-table) から列の順序、型、幅、キーを確定する。[Upgrade](https://learn.microsoft.com/en-us/windows/win32/msi/upgrade-table) のように複合キーに NULL 許容列がある。必須キー列を 1 つ以上要求し、重複判定は全キー列で行う。オブジェクト型は定義のみ認識し、表の読み出しは 50 とする。
 - `_StringPool` で全長と参照範囲を検査し、`_StringData` の通常セクタ列を末尾まで検査する。文字列の内容は名前と対象の表から参照された分だけ読み出す。重複 ID、列の制約違反、誤った終端、範囲外の文字列を拒否する。文字列 ID は 2 バイト、4,096 枠、テーブル 64 件、1 表は 32 列・512 行まで。参照していないテーブルのデータと圧縮ペイロードには触れない。
 - [Property](https://learn.microsoft.com/en-us/windows/win32/msi/property-table) の SQL でリテラルを比較するときは、その表の文字列を取得後に ID を確定する。表は全行の制約が通ってからビューに公開する。ステージング中に失敗した場合は同じエラーを返し続ける。媒体からの通常セッション、書き込み、実行アクションはこの経路では未対応。
+
+### 埋め込みストリームと CAB
+
+2026-12-28。[仮想表 _Streams](https://learn.microsoft.com/en-us/windows/win32/msi/-streams-table) の Name に完全一致するリテラルまたはパラメーターを渡し、Data、Name の射影を取得する。[ストリーム処理](../src/msistream.h) はフィールドごとに [サイズ](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecorddatasize) と現在位置を管理する。[MsiRecordReadStream](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordreadstream) の NULL 出力は残量だけを返し、通常の読み取りでは実際のバイト数だけ前進する。末尾で 0 バイトを返す。[MsiRecordSetStreamW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordsetstreamw) に NULL パスを指定すると先頭に戻る。ファイル指定では仮想ボリューム内のファイルを 8 KiB まで複製する。
+
+ワーカーごとにローカルと外部媒体で各 4 ストリームまで。通常のレコード読み取りは 1 回 32 KiB、外部媒体への累積予算は他の照会と共通。DB、パラメーターレコード、ビューを閉じても既に取得済みの行は有効。書き戻し、列挙、外部媒体へのパス連結はサポートしない。
+
+[自作の圧縮媒体](../tests/msicab/content.h) は [MS-CAB v20110304](https://download.microsoft.com/download/4/D/A/4DA14F27-B4EF-4170-A6E6-5B1EF85B1BAA/%5BMS-CAB%5D.pdf) の形式 1.3。2 つのテキストを [順序と File キー](https://learn.microsoft.com/en-us/windows/win32/msi/ordering-file-sequence-numbers-in-a-cabinet-file-table-and-media-table) に合わせ、[MS-MCI](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-mci/3048c471-f739-4d30-bcb3-a962cfe84a69) の CK と [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html) の固定符号で格納する。`tools/msicab-probe` は `tools/author-msi --cabinet` の結果を使う。非圧縮用と異なるパッケージ ID とハッシュである。

@@ -63,7 +63,10 @@ static Stream *stream(const char *label) {
         while (*label)
             s->name[s->units++] = *label++;
     } else {
-        s->name[s->units++] = 0x4840;
+        if (*label == '#')
+            label++;
+        else
+            s->name[s->units++] = 0x4840;
         while (*label) {
             unsigned a = alphabet(*label++);
             s->name[s->units++] = *label ? 0x3800 + a + 64 * alphabet(*label++) : 0x4800 + a;
@@ -100,6 +103,12 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
     } else
         number(s, 4, val);
 }
+#ifdef WITH_CABINET
+#include "../msicab/content.h"
+#else
+#define FIXTURE_WORD 8
+#define FIXTURE_CABINET 0
+#endif
 static void summary(int arm) {
     Stream *s = stream("\005SummaryInformation");
     append(s, 56 + 9 * 8);
@@ -116,7 +125,7 @@ static void summary(int arm) {
     prop(s, 7, 30, 0, arm ? "Arm64;1041" : "x64;1041");
     prop(s, 9, 30, 0, arm ? PACKAGE_A64 : PACKAGE_X64);
     prop(s, 14, 3, 500, 0);
-    prop(s, 15, 3, 8, 0);
+    prop(s, 15, 3, FIXTURE_WORD, 0);
     prop(s, 19, 3, 2, 0);
     encode(s->bytes + 48, 4, s->size - 48);
 }
@@ -211,7 +220,7 @@ static void rows(int arm) {
     static const Col Media[] = {{"DiskId", 0x2502},      {"LastSequence", 0x0502},
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
                                 {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
-    static const char *const media[] = {"1", "2", 0, 0, 0, 0};
+    static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
     TABLE(Media, media);
     static const Col InstallExecuteSequence[] = {
         {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
@@ -322,6 +331,9 @@ void boot(u64 *args) {
     rows(arm);
     schema();
     summary(arm);
+#ifdef WITH_CABINET
+    make_cabinet();
+#endif
     unsigned n = pack();
     REQUIRE(call(Write, 1, file, n) == n);
     quit(0);

@@ -596,3 +596,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28、[読み取り専用媒体](../src/media.h)、[複合ファイルの部分読み込み](../src/cfbcursor.h)、[Windows 用の照会 PE](../tests/msimedia) と [試験データ](../tests/range.h) は独自実装 MIT。LLVM 18.1.3 の監査済み設定と手書きの DEF で生成した。Windows-1252 の該当範囲は同じ符号位置への数値変換で、変換表の取り込みはない。公式 MSI 1.106.6 は [ワークスペース内の利用者指定媒体](tailscale.md#導入媒体の確認) として読み取り専用で使用。ビルド、依存、サンプル、Git、OCI、リモート接続用の配布物すべてから除外する。
 
 2026-12-28、[MSI カタログ](../src/msicatalog.h)、[試験 PE](../tests/msicatalog)、[文字列境界試験](../tests/range.h) は自作 MIT。公開された表定義、既存の複合ファイル解析、独自テストに基づく。ツールチェーンと配布範囲の変更なし。新しい依存も第三者コードの取り込みもない。
+
+2026-12-28、[ストリームと仮想表](../src/msistream.h)、[MSZIP データの作成](../tests/msicab/content.h)、[テスト PE](../tests/msicab/client.c) は MIT 自作。[公開形式](design.md#埋め込みストリームと-cab) から実装し、コード例、他者の圧縮ライブラリ、SDK、実製品の CAB やバイト列を使用していない。LLVM 18.1.3 と手書きの DEF は従前どおり。新しい依存なし。

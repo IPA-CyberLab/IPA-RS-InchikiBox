@@ -1955,3 +1955,7 @@ tests/installer-package
 ### 媒体のデータベース照会
 
 2026-12-28。`ea405571` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52287475443/job/161702472377) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52287475443/job/161702472544) で媒体の概要照会 4 組と拒否試験を確認した。追加したカタログ試験は手元で `tests/installer-media` を実行。自作 MSI の 2 ファイル計 30 バイトとサービス表なしを両 PE、両媒体の全 4 組で確認した。`tests/compound.c` に 4 KiB 境界の文字列、未参照の長文、循環、列の不正な参照、NULL を含む複合キー、未対応のオブジェクト列の試験を追加した。[私有媒体の結果](tailscale.md#公式-msi-の製品情報と容量) は自動試験と区別する。
+
+### MSI ストリームの先頭と EOF
+
+2026-12-28、手元の Linux x86-64 で `tests/installer-cabinet` を実行。自作 PE 2 本でレコード生成、仮想ファイルの取り込み、サイズ、分割読み取り、巻き戻し、読み取り終了、フィールド上書きを検査した。さらに 2 種の自作 MSI を各 PE で読んで、131 バイト、1 フォルダー、2 ファイル、MSZIP 1 ブロックを確認した。実 Windows での比較は作業場所に書いた自作 MSI だけを対象とし、製品のインストールは行わない。[公式 MSI での読み取り](tailscale.md#圧縮方式) は別の手動試験。

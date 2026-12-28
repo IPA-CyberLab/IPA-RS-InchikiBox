@@ -3,6 +3,8 @@
 // another record or a stream's lifetime information.
 enum {
     MsiHandles = 64,
+    MsiLocalStreams = 4,
+    MsiStreamBytes = 8192,
     MsiCells = 256,
     MsiStringMax = 4096,
     MsiChars = 32768,
@@ -16,11 +18,13 @@ typedef struct {
 } MsiObject;
 typedef struct {
     u32 record, field, integer, offset, length;
+    u32 stream, size, position;
 } MsiCell;
 static struct {
     u32 issued, used;
     MsiObject handles[MsiHandles];
     MsiCell cells[MsiCells];
+    u8 files[MsiLocalStreams][MsiStreamBytes], in_use[MsiLocalStreams];
     u16 pool[MsiChars], scratch[MsiStringMax];
 } msi;
 static MsiObject *msi_lookup(u32 handle) {
@@ -52,6 +56,11 @@ static MsiCell *msi_cell(u32 record, u32 field) {
     return 0;
 }
 static void msi_remove(MsiCell *p) {
+    if (p->stream && p->stream <= MsiLocalStreams) {
+        unsigned i = p->stream - 1;
+        memset(msi.files[i], 0, p->size);
+        msi.in_use[i] = 0;
+    }
     unsigned n = p->length;
     if (n) {
         unsigned start = p->offset;
@@ -90,7 +99,7 @@ static u32 msi_put(MsiObject *o, u32 index, u32 integer, const u16 *text, unsign
         return 8;
     if (p->record)
         msi_remove(p);
-    *p = (MsiCell){o->token, index, integer, msi.used, n};
+    *p = (MsiCell){o->token, index, integer, msi.used, n, 0, 0, 0};
     if (n) {
         memcpy(msi.pool + msi.used, text, 2 * n);
         msi.used += n;
@@ -119,6 +128,8 @@ static u32 msi_integer(const MsiCell *p) {
 static unsigned msi_text(const MsiCell *p, u16 *dest, unsigned cap) {
     if (!p)
         return 0;
+    if (p->stream)
+        return cap + 1;
     if (p->length) {
         if (p->length <= cap)
             memcpy(dest, msi.pool + p->offset, 2 * p->length);

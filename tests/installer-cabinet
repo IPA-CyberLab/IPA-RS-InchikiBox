@@ -1,0 +1,36 @@
+#!/bin/bash
+# Compare queries on a standalone record, a guest-created database and
+# an immutable medium extracted from the same self-authored Windows PE.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/msicab && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+for arch in x86_64 aarch64; do
+    pe=tests/msicab/$arch.exe
+    timeout 10 build/inchiki "$pe" >"$work/out"
+    [[ ! -s $work/out ]]
+    msi=$work/$arch.msi
+    offset=$(grep -aob $'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' "$pe" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    dd if="$pe" bs=1 skip="$offset" count=6144 status=none >"$msi"
+    chmod 0400 "$msi"
+    digest=$(sha256sum <"$msi" | cut -d' ' -f1)
+    grep -Fxq "$digest  $arch/Files.msi" tests/msicab/PACKAGES.sha256
+    printf '%s' 'bytes=131 folders=1 files=2 first-blocks=1 compression=1 parameter=0' >"$work/expected"
+    for guest in x86_64 aarch64; do
+        timeout 10 build/inchiki --msi-media "$msi" --args private \
+            "tests/msicab/$guest.exe" >"$work/out"
+        cmp "$work/out" "$work/expected"
+        echo "MSI cabinet reader=$guest media=$arch sha256=$digest MSZIP members=2"
+    done
+done

@@ -161,3 +161,17 @@ build/inchiki --msi-media "$MSI" tests/msicatalog/aarch64.exe
 ```
 
 [サービスの配置指定](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table) と [制御指定](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table) の存在を確認した。SCM への登録、ファイル展開、プロセス起動、端末登録は行っていない。仮想ディスク上限 1 MiB を超える製品のため、容量制限付きの永続ストレージと圧縮ソースのストリーム処理が必要。
+
+### 圧縮方式
+
+自作 [msicab PE](../tests/msicab/client.c) が `Media.Cabinet` の名前をパラメーターに束縛し、`_Streams` から CFHEADER と先頭の CFFOLDER を読み取った。内容を展開する前の数値である。2026-12-28、手元の Linux x86-64 で両 PE が同じ値を返した。
+
+| MSI | CAB バイト数 | フォルダー | ファイル | ブロック | 圧縮 |
+|---|---:|---:|---:|---:|---|
+| AMD64 | 36998936 | 1 | 8 | 3149 | MSZIP |
+| ARM64 | 43871696 | 1 | 9 | 3893 | MSZIP |
+
+```sh
+build/inchiki --msi-media "$MSI" --args private tests/msicab/x86_64.exe
+build/inchiki --msi-media "$MSI" --args private tests/msicab/aarch64.exe
+```

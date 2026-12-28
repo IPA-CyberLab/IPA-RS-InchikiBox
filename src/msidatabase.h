@@ -23,7 +23,7 @@ static void msi_close_handle(MsiObject *o) {
     }
     msi_release(o);
 }
-static u32 msi_read_book(MsiData *db, const Name *path) {
+static u32 msi_read_file(const Name *path, u8 *dest, unsigned capacity, unsigned *length) {
     Message m = {.op = OpenDisk, .a = disk_access(0x80000000), .b = 1, .c = 3};
     put_path(&m, path);
     u64 handle = rpc(&m);
@@ -33,7 +33,7 @@ static u32 msi_read_book(MsiData *db, const Name *path) {
     u32 err = 0;
     if (!rpc(&m))
         err = 1619;
-    else if (m.b || m.a > CfbBytes)
+    else if (m.b || m.a > capacity)
         err = 50;
     unsigned size = m.a;
     for (unsigned pos = 0; !err && pos < size;) {
@@ -42,12 +42,19 @@ static u32 msi_read_book(MsiData *db, const Name *path) {
             err = 1619;
             break;
         }
-        memcpy(db->file + pos, m.data, bytes);
+        memcpy(dest + pos, m.data, bytes);
         pos += bytes;
     }
     m = (Message){.op = CloseObject, .value = handle};
     if (!rpc(&m))
         return 1619;
+    if (!err)
+        *length = size;
+    return err;
+}
+static u32 msi_read_book(MsiData *db, const Name *path) {
+    unsigned size;
+    u32 err = msi_read_file(path, db->file, sizeof(db->file), &size);
     if (err)
         return err;
     return msi_parse(db, size) ? 0 : MsiInvalid;
@@ -114,6 +121,7 @@ static u32 msi_primary(MsiTable *t, u64 out) {
             err = msi_put_text(o, key++, t->columns[i].name);
     return msi_record_result(o, err, out);
 }
+#include "msistream.h"
 static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
     if (id == ApiMsiViewClose) {
         v->active = v->cursor = v->bound = 0;
@@ -123,13 +131,15 @@ static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
         MsiObject *arg = msi_lookup(a[1]);
         if ((u32)a[1] && (!arg || arg->kind != MsiRecord))
             return 6;
-        return sql_execute(v, arg);
+        return v->binary ? msi_execute_stream(v, arg) : sql_execute(v, arg);
     }
     int fetch = id == ApiMsiViewFetch;
     u64 out = a[fetch ? 1 : 2];
     if (!out || (!fetch && (u32)a[1] > 1))
         return 87;
     access_at(out, 4, W);
+    if (v->binary)
+        return msi_stream_row(v, fetch, a[1], out);
     if (fetch) {
         if (!v->active)
             return 1627;
@@ -186,9 +196,9 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     if (id != ApiMsiDatabaseOpenViewW && id != ApiMsiDatabaseOpenViewA)
         fail("unsupported MSI database operation", id);
     MsiSelect select;
-    if (!sql_parse(&select, db, text))
+    if (!sql_parse(&select, db, text) && !msi_select_stream(&select, db, text))
         return MsiSyntax;
-    if (o->count == MsiBooks && !select.table->data) {
+    if (!select.binary && o->count == MsiBooks && !select.table->data) {
         status = msi_catalog_load(msi_external, db, select.table);
         if (status)
             return status;
