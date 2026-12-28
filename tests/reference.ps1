@@ -328,7 +328,7 @@ foreach ($opt in $testOrder) {
                 } elseif ($opt -eq 'debugdir') {
                     '^records=1 bytes=36 age=1$'
                 } elseif ($opt -eq 'gscookie') {
-                    '^size=320 flags=0 initialized=[01]$'
+                    '^size=320 flags=0 initialized=0$'
                 } elseif ($opt -eq 'gsunused') {
                     '^size=320 flags=2048 initialized=0$'
                 } elseif ($opt -eq 'cfguard') {
@@ -336,9 +336,9 @@ foreach ($opt in $testOrder) {
                 } elseif ($opt -eq 'manyframes') {
                     '^rows=24576 calls=5 gaps=5 walks=5$'
                 } elseif ($opt -eq 'gspreset') {
-                    '^changed=[01] checks=2$'
+                    '^changed=1 checks=2$'
                 } elseif ($opt -eq 'gsother') {
-                    '^changed=[01] checks=2$'
+                    '^changed=0 checks=2$'
                 } elseif ($opt -eq 'largeimage') {
                     '^dense=17956864 zero=33554432 call=82$'
                 } elseif ($opt -eq 'msiord') {

@@ -21,12 +21,12 @@ static void seed_image_cookie(Module *m, unsigned index, u64 address) {
         fail("security cookie placement", offset);
     config_disjoint(m, offset, 8, 16);
     u8 *target = image_table(m, offset, 8);
-    // This PE32+ sentinel is a pre-initialization value. Never use
-    // either sentinel as the per-image secret or reseed unrelated data.
+    // The PE32+ loader replaces the default guard. The image can own
+    // a previously initialized value or a zero slot for later CRT
+    // startup. Validate placement in every case before inspecting it.
     const u64 preset = 0x00002b992ddfa232ull;
-    u64 initial = decode(target, 8);
-    if (initial && initial != preset)
-        fail("unsupported cookie initializer", index);
+    if (decode(target, 8) != preset)
+        return;
     u64 seed = process_random.cookie[index];
     if (!seed || seed == preset)
         fail("missing worker entropy", index);

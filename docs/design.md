@@ -2248,3 +2248,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。PE32+ の [セクションの長さ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_section_header)、[PE 形式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。通常のファイル上限は 8 MiB。起動側が `--large-exe` を指定した場合に限り、メイン EXE の上限を 20 MiB とする。DLL、ドライバーとリソースディレクトリは引き続き各 8 MiB まで。PE の自己申告値は隔離前の割り当てに使わない。実データは従来と同じ 2 MiB 刻みで確保し、ゼロ領域の遅延割り当て込みの仮想範囲は 64 MiB まで。追加の 4 KiB ページごとの許可情報は主モジュールに限って 3072 バイト増やした。
 
 [Linux man-pages 6.20 の getrlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html) を参照。ワーカーのアドレス空間制限 32 MiB は維持する。この環境では起動時スタック 8 MiB での直接起動はメモリ不足で停止した。`tools/large-exe` は子プロセスの起動時スタックのソフト上限が 2 MiB を超える場合のみ引き下げる。付随 DLL や他の割り当てを含めて上限に収まらなければ失敗する。20 MiB の全プログラムが収まる保証はない。
+
+### PE32+ のスタック検査用初期値の比較
+
+2026-12-28。MSVC 17 の [バッファーの保護](https://learn.microsoft.com/en-us/cpp/build/reference/gs-buffer-security-check?view=msvc-170) と [CRT の初期化](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170) を参照した。CRT のない自作 PE でエントリー時の変化だけを測定し、初期値と OS ローダーの関係は実測を根拠にした。
+
+従来はゼロの格納先も初期化し、既定値以外の非ゼロ値を拒否していた。今回の比較に合わせ、PE32+ 用既定値だけをプロセスごとの乱数で置換する。アドレスの範囲、整列、書き込み可能な保護と他ディレクトリとの重なりは引き続き全件で検査する。ゼロのままの格納先やゲスト指定の値に防御効果を期待しない。独自エントリーで CRT を省いた際の安全な初期化はアプリの責務でもある。ホストの保護やポインター符号化とは独立している。

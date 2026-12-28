@@ -432,10 +432,24 @@ for arch in x86_64 aarch64; do
     reject 'function table record budget'
     echo "$arch late unwind corruption and oversized table rejected"
 done
-# Arbitrary initialized data is outside the supported /GS profile.
-(cd tests/gsother && sha256sum --strict --quiet -c SHA256SUMS)
-for arch in x86_64 aarch64; do
-    cp "tests/gsother/$arch.exe" "$bad"
-    reject 'unsupported cookie initializer'
-    echo "$arch other nonzero cookie initializer rejected"
+# Even an image which supplies its own guard must pass the pointer
+# checks. Clearing the guard trips the in-image check on first use.
+for suite in gsother gspreset; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        pe="tests/$suite/$arch.exe"
+        rdata=1536
+        [[ $arch == aarch64 ]] && rdata=2048
+        slot=$((rdata + 88))
+        data=$((rdata + 1024))
+        [[ $(od -An -tx8 -N8 -j "$slot" "$pe" | xargs) == 0000000140003000 ]]
+        change "$slot" '\x03' 'security cookie placement'
+        change "$slot" '\x00\x20' 'security cookie placement'
+        cp "$pe" "$bad"
+        printf '\0\0\0\0\0\0\0\0' |dd of="$bad" bs=1 seek="$data" conv=notrunc status=none
+        rc=0
+        timeout 5 build/inchiki "$bad" </dev/null >"$tmp/out" 2>"$tmp/err" || rc=$?
+        [[ $rc == 34 && ! -s $tmp/out && ! -s $tmp/err ]]
+        echo "$arch $suite invalid pointer denied and cleared guard trapped by image"
+    done
 done
