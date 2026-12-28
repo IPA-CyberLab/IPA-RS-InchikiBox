@@ -12,6 +12,12 @@ static void verify_appdesk(const char *path, unsigned kind) {
         note(name, expected, sizeof expected - 2);
         return;
     }
+    if (kind == 3 || kind == 4) {
+        const u16 east[] = u"\ufeff東の計算\r\n168\r\n\r\n\r\n\r\n";
+        const u16 west[] = u"\ufeff西の計算\r\n767\r\n\r\n\r\n\r\n";
+        note(name, kind == 3 ? east : west, (kind == 3 ? sizeof east : sizeof west) - 2);
+        return;
+    }
     const MemoryFile *f = find_disk(&name);
     CHECK(f && !f->directory);
     const u16 *prefix = kind == 1 ? u"\ufeff今日の計算\r\n168\r\n" : u"\ufeff再開\r\n168\r\n";

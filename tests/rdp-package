@@ -4,8 +4,10 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 tools/rdp-node verify
-tools/preflight build/dirunit
 tools/rdp-package
+# A previously compiled verifier may not know the current document formats.
+# Always build it from this checkout, outside the release archives.
+tools/unit --dirunit
 release=build/rdp-release
 tmp=$(mktemp -d build/k.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT

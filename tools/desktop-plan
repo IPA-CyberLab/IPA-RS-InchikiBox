@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|desk|desk-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -56,14 +56,14 @@ fi
 program=folio
 reverse=0
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
+    case "$2" in inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
-        diary-reverse) program=diary; reverse=1 ;;
+        diary-reverse|desk-reverse) program=${5%-reverse}; reverse=1 ;;
         inkpad-reverse|inkpad-reverse-setup-x86_64|inkpad-reverse-setup-aarch64|inkpad-reverse-installed)
             program=inkpad; reverse=1 ;;
         inkpad-setup-x86_64|inkpad-setup-aarch64|inkpad-installed) program=inkpad ;;
-        inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
+        inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|desk|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
         kanban-installed|kanban-setup-x86_64|kanban-setup-aarch64) program=kanban ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
     esac
@@ -72,6 +72,7 @@ fi
 case "$program" in
     inkpad) bundle=(letterbox inkpad) ;;
     diary) bundle=(almanac daybook) ;;
+    desk) bundle=(appdesk monthgrid pocketcalc notedesk) ;;
     *) bundle=("$program") ;;
 esac
 for app in "${bundle[@]}"; do (cd "tests/$app" && sha256sum -c --strict --quiet SHA256SUMS); done
@@ -175,6 +176,30 @@ awk -v program="$program" -v reverse="$reverse" -v mode="$4" -v package="$instal
         if(program=="kanban") sub(/name: install-folio$/, "name: install-kanban")
         pair=(program=="almanac" || program=="indexcards" || program=="cardkeys" || program=="cardpopup")
         quartet=(program=="kanban" || program=="sticky")
+        if(program=="desk") {
+            left=(reverse ? "aarch64" : "x86_64")
+            right=(reverse ? "x86_64" : "aarch64")
+            if(/"--interactive", "serve"/) {
+                print "      command: [\"/seat\", \"--workspace\", \"--interactive\", \"--defer-children\","
+                print "                \"--extra-window\", \"/pe/Abacus.exe\","
+                print "                \"--extra-window\", \"/pe/Paper.exe\","
+                print "                \"serve\", \"/exchange/private\","
+                next
+            }
+            if(/"\/inchiki", "\/pe\/x86_64.exe", "\/pe\/aarch64.exe"/) {
+                sub(/x86_64.exe/, "Home.exe")
+                sub(/aarch64.exe/, "Month.exe")
+            }
+            if(/name: "FIXTURES"/) {
+                print
+                print "        items:"
+                print "          - {key: appdesk-" left ".exe, path: Home.exe}"
+                print "          - {key: monthgrid-" right ".exe, path: Month.exe}"
+                print "          - {key: pocketcalc-" left ".exe, path: Abacus.exe}"
+                print "          - {key: notedesk-" right ".exe, path: Paper.exe}"
+                next
+            }
+        }
         if(program=="diary") {
             left=(reverse ? "aarch64" : "x86_64")
             right=(reverse ? "x86_64" : "aarch64")

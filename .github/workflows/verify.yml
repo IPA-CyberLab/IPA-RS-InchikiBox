@@ -40,6 +40,7 @@ jobs:
           timeout 65 tests/rdp-link
           timeout 210 tests/pod-inkpad --rdp --installed
           timeout 180 tests/pod-daybook --rdp
+          timeout 180 tests/pod-appdesk --rdp
           timeout 300 tests/rdp-package
           set -o pipefail
           timeout 240 tools/rdp-profile | tee build/rdp-profile.tsv

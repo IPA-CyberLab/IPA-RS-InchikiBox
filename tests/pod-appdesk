@@ -1,0 +1,70 @@
+#!/bin/bash
+# The manifest selects only the four allowed names from eight immutable
+# PE files. The two users run identical plans with different private data.
+set -euo pipefail
+project=appdesk
+profile=desk
+apps=(appdesk monthgrid pocketcalc notedesk)
+checker=App
+check_application() {
+    local a=$1 b=$2 alias key
+    cmp <(printf '%s\0' build/seat --state-scope "$target/desk" --workspace --interactive \
+        --defer-children --extra-window "$dir/pe/Abacus.exe" --extra-window "$dir/pe/Paper.exe" \
+        serve "$dir/exchange/private" build/inchiki "$dir/pe/Home.exe" "$dir/pe/Month.exe" \
+        fonts/IB16.ibf --state "$dir/data/desktop.ibs") <(printf '%s\0' "${command[@]}")
+    [[ $(grep -cx '        items:' "$dir/pod") == 1 ]]
+    [[ $(grep -c '^          - {key:' "$dir/pod") == 4 ]]
+    sed -nE 's/^          - \{key: ([a-z0-9_-]+\.exe), path: ([A-Za-z]+\.exe)\}$/\1 \2/p' \
+        "$dir/pod" >"$dir/items"
+    cmp "$dir/items" - <<ITEMS
+appdesk-$a.exe Home.exe
+monthgrid-$b.exe Month.exe
+pocketcalc-$a.exe Abacus.exe
+notedesk-$b.exe Paper.exe
+ITEMS
+    # Materialize only the four projected filenames for an actual run.
+    if [[ $arch == any ]]; then
+        while read -r key alias; do cp "$dir/source/$key" "$dir/pe/$alias"; done <"$dir/items"
+        [[ $(find "$dir/pe" -mindepth 1 | wc -l) == 4 ]]
+    fi
+}
+open_note() {
+    local dir=$base/$owner line=東の計算 expression='123+45='
+    if [[ $owner == west ]]; then line=西の計算 expression='777-10='; fi
+    open_view
+    if [[ $phase == new ]]; then
+        expect_frame start
+        send 0 49
+        expect_frame paper
+        text 0 "$line"
+        send 0 13
+        expect_frame "${owner}written"
+        click 0 117 195
+        expect_frame "${owner}calc"
+        text 0 "$expression"
+        control 0 C
+        expect_frame "${owner}copy"
+    else
+        expect_frame restart
+        send 0 49
+        expect_frame "${owner}reopen"
+    fi
+    close_view
+}
+paste_note() {
+    local dir=$base/$owner
+    open_view
+    if [[ $phase == new ]]; then
+        expect_frame "${owner}copy"
+        click 0 117 120
+        expect_frame "${owner}focus"
+        control 0 V
+        control 0 S
+        expect_frame "${owner}saved"
+    else
+        expect_frame "${owner}reopen"
+    fi
+    send 0 27
+    close_view
+}
+source tests/pod-pair.sh

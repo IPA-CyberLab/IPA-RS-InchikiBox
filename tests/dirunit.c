@@ -643,6 +643,10 @@ void boot(long *args) {
         verify_stamps((const char *)args[3], 2);
     else if (args[0] == 3 && argument((const char *)args[2], "AppDesk"))
         verify_appdesk((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "AppEast"))
+        verify_appdesk((const char *)args[3], 3);
+    else if (args[0] == 3 && argument((const char *)args[2], "AppWest"))
+        verify_appdesk((const char *)args[3], 4);
     else if (args[0] == 3 && argument((const char *)args[2], "AppDate"))
         verify_appdesk((const char *)args[3], 1);
     else if (args[0] == 3 && argument((const char *)args[2], "AppResume"))

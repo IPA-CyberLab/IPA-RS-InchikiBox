@@ -29,20 +29,20 @@ const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10
 const click = (x, y) => [pointer(0x9000, x, y), pointer(0x1000, x, y)];
 const stroke = key => [scan(key), scan(key, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
-async function operate(current, expect, connect, ctrl, day) {
-    async function until(name, match, ...input) {
-        const desktop = current();
-        desktop.input(...input);
-        try {
-            for (let n = 0; n < 550; ++n) {
-                await desktop.update();
-                if (match(desktop.frame)) return;
-            }
-        } catch (error) {
-            throw new Error('Waiting for ' + name, {cause: error});
+async function receive(desktop, name, match, ...input) {
+    desktop.input(...input);
+    try {
+        for (let n = 0; n < 550; ++n) {
+            await desktop.update();
+            if (match(desktop.frame)) return;
         }
-        throw new Error('RDP missing ' + name);
+    } catch (error) {
+        throw new Error('Waiting for ' + name, {cause: error});
     }
+    throw new Error('RDP missing ' + name);
+}
+async function operate(current, expect, connect, ctrl, day) {
+    const until = (...args) => receive(current(), ...args);
     const saved = frame => label(frame, 424, 61, '保存しました', 0xc5efde, 0x155650);
     const third = frame => label(frame, 302, 193, day, 0x1f2936, 0xffffff);
     if (day) {
@@ -66,18 +66,7 @@ async function operate(current, expect, connect, ctrl, day) {
     await expect('hidden', ...ctrl(17));
     await expect('again', ...click(117, 119));
     await expect('read', ...stroke(63));
-    // Only a midnight transition during window creation permits two days.
-    const before = today();
-    await until('local calendar', frame => {
-        for (const value of [before, today()]) {
-            if (label(frame, 414, 332, value, 0x723550, 0xf4d5da) &&
-                label(frame, 511, 332, '今日', 0x723550, 0xf4d5da)) {
-                day = value;
-                return true;
-            }
-        }
-        return false;
-    }, ...click(117, 275));
+    day = await calendar(current(), ...click(117, 275));
     await until('copy today', frame =>
         label(frame, 511, 332, '複写しました', 0x723550, 0xf4d5da), ...ctrl(46));
     await expect('leave', ...ctrl(17));
@@ -87,4 +76,20 @@ async function operate(current, expect, connect, ctrl, day) {
     await until('save today', frame => third(frame) && saved(frame), ...ctrl(31));
     return day;
 }
-module.exports = {operate};
+async function calendar(display, ...events) {
+    let day;
+    // Only a midnight transition during window creation permits two days.
+    const before = today();
+    await receive(display, 'local calendar', frame => {
+        for (const value of [before, today()]) {
+            if (label(frame, 414, 332, value, 0x723550, 0xf4d5da) &&
+                label(frame, 511, 332, '今日', 0x723550, 0xf4d5da)) {
+                day = value;
+                return true;
+            }
+        }
+        return false;
+    }, ...events);
+    return day;
+}
+module.exports = {operate, calendar};

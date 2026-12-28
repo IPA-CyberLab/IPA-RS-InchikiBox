@@ -221,6 +221,20 @@ tools/tenant-plan east desk pod "$IMAGE" any resume diary-reverse >build/east-re
 
 `tests/pod-daybook` は 2 組のコマンド、読み取り専用の 4 PE、起動条件、初期化、保存と再開をローカルで確認する。`tools/rdp-node fetch && tests/pod-daybook --rdp` は同じ定義のエクスポートとインポートを並行して接続し、2 組のクライアントで確認する。
 
+### アプリ一覧から起動する机
+
+2026-12-28、Kubernetes v1.38 の [ConfigMap とファイルの対応](https://kubernetes.io/docs/concepts/configuration/configmap/) を参照。以下は既存の手順で専用の名前空間、アクセス制御、通信遮断、[ReadWriteOncePod 対応の CSI ボリューム](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes) を準備する場合の生成例。`IMAGE` は両 CPU 共通のイメージインデックスのダイジェストを含む。生成だけではクラスタへ接続しない。
+
+```bash
+tools/tenant-plan east desk fixtures desk >build/east-apps.yaml
+tools/tenant-plan east desk pod "$IMAGE" any new desk >build/east-new.yaml
+tools/tenant-plan east desk pod "$IMAGE" any resume desk-reverse >build/east-resume.yaml
+```
+
+`desk` の変更不可の ConfigMap は 4 種 × 2 ISA の計 8 本。`items` により、一覧と電卓は x64、予定を調べるカレンダーとメモ帳は ARM64 の合計 4 本を選ぶ。最初に `Home.exe` を起動し、ユーザーが選んだときだけ `Month.exe`、`Abacus.exe`、`Paper.exe` を実行する。`desk-reverse` は同じ ConfigMap からそれぞれ逆の ISA を選ぶ。ホストの選択と独立している。前の Pod が停止してから同じ PVC を再開用 Pod に渡す。`resume` でデータを初期化しない。
+
+[接続口](rdp.md#pod-のデスクトップに接続する) は管理端末で起動する。専用環境では `tools/host && tools/unit --dirunit && tools/oci && tests/pod-appdesk` でローカル試験ができる。続けて `tools/rdp-node fetch && tests/pod-appdesk --rdp` で同じ起動条件に 2 組の RDP クライアントを接続する。API サーバーの受理、NetworkPolicy の実効性、CSI による排他と移設は実クラスタで別に試験する。
+
 ## 専用の名前空間と保存先
 
 2026-12-27、Kubernetes v1.38。実験用の管理端末で [tools/tenant-plan](../tools/tenant-plan) を使うと、1 顧客の 1 セッションに 1 名前空間を割り当てられる。Pod は従来どおり通常のコンテナとして起動し、両 ISA の PE を同じデスクトップで扱う。専用 CRI の登録は不要。以下はファイルを生成するだけでクラスタには送信しない。
