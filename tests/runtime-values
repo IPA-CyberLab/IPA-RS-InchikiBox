@@ -4,7 +4,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 suites=(syslist netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
-for suite in "${suites[@]}" policyjob popupwire shareview shareedit; do
+for suite in "${suites[@]}" policyjob popupwire usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -55,10 +55,23 @@ for guest in x86_64 aarch64; do
     done
     for job in x86_64 aarch64; do
         timeout 18 build/inchiki --service IBoxTest-F64A19D5 \
+            "tests/usercall/$guest.exe" "tests/useredit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
+        [[ ! -s $dir/out && ! -s $dir/err ]]
+        echo "Win64 usercall controller=$guest service=$job disabled identity, rename and SID lifetime passed"
+        timeout 18 build/inchiki --service IBoxTest-F64A19D5 \
             "tests/shareview/$guest.exe" "tests/shareedit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
         [[ ! -s $dir/out && ! -s $dir/err ]]
         echo "Win64 local share controller=$guest service=$job exclusive open, stale alias and denial passed"
     done
+    rc=0
+    timeout 15 build/inchiki "tests/entryback/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 73 && ! -s $dir/out && ! -s $dir/err ]]
+    rc=0
+    timeout 15 build/inchiki --args private "tests/entryback/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 61 && ! -s $dir/err ]]
+    printf %s worker >"$dir/expected"
+    cmp "$dir/expected" "$dir/out"
+    echo "Win64 entryback guest=$guest primary=73 remaining=61 passed"
     rc=0
     timeout 15 build/inchiki --args private "tests/syslist/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
     [[ $rc == 255 && ! -s $dir/out ]]

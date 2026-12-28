@@ -573,9 +573,12 @@ static void instruction(void) {
         fail("direct call to language handler", pc);
     else if (pc == DISPATCH_GATE && dispatcher.active && !running)
         dispatch_command();
-    else if (pc == THREAD_RETURN && running)
-        end_thread(reg[0]);
-    else if (pc - GATE < ApiCount * GateStride || direct_service())
+    else if (pc == THREAD_RETURN) {
+        u64 expected = STACK_AT(running) + StackSize - (arm ? 0 : 32);
+        if (nesting || in_callback || reg[arm ? 31 : 4] != expected)
+            fail("invalid thread return frame", reg[arm ? 31 : 4]);
+        end_thread((u32)reg[0]);
+    } else if (pc - GATE < ApiCount * GateStride || direct_service())
         gateway();
     else {
         executing = 1;

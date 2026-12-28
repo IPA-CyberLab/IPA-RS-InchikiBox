@@ -16,7 +16,7 @@ typedef struct {
     u64 identity;
 } DeskShare;
 static DeskShare private_shares[ShareLimit];
-static int share_field(Name *out, const u8 *p, int comment) {
+static int catalog_field(Name *out, const u8 *p, int comment) {
     unsigned i = 0;
     while (i < NameUnits) {
         u16 c = decode(p + 2 * i, 2);
@@ -45,13 +45,13 @@ static u32 share_request(unsigned owner, Message *m) {
     if (owner >= clients || op < ShareCreate || op > ShareComment || m->inherit || m->value ||
         m->c || (op != ShareRead && m->b) || (op == ShareRead && m->b > 1) ||
         n != (op == ShareCreate    ? ShareBytes
-              : op == ShareComment ? 2 * ShareField
-                                   : ShareField))
+              : op == ShareComment ? 2 * CatalogField
+                                   : CatalogField))
         return 87;
     if ((op != ShareRead || m->b) && !policy_editor(owner))
         return 5;
     DeskShare incoming = {0};
-    if (!share_field(&incoming.name, m->data, 0))
+    if (!catalog_field(&incoming.name, m->data, 0))
         return 123;
     DeskShare *entry = share_named(&incoming.name);
     if (op != ShareCreate && !entry)
@@ -60,9 +60,9 @@ static u32 share_request(unsigned owner, Message *m) {
         // Do not include the private path on a name/comment-only query.
         memset(m->data, 0, ShareBytes);
         memcpy(m->data, entry->name.ch, units(&entry->name) * 2);
-        memcpy(m->data + ShareField, entry->remark.ch, units(&entry->remark) * 2);
+        memcpy(m->data + CatalogField, entry->remark.ch, units(&entry->remark) * 2);
         if (m->b)
-            memcpy(m->data + 2 * ShareField, entry->path.ch, units(&entry->path) * 2);
+            memcpy(m->data + 2 * CatalogField, entry->path.ch, units(&entry->path) * 2);
         m->n = ShareBytes;
         return 0;
     }
@@ -70,7 +70,7 @@ static u32 share_request(unsigned owner, Message *m) {
         *entry = (DeskShare){0};
         return 0;
     }
-    if (!share_field(&incoming.remark, m->data + ShareField, 1))
+    if (!catalog_field(&incoming.remark, m->data + CatalogField, 1))
         return 87;
     if (op == ShareComment) {
         entry->remark = incoming.remark;
@@ -78,13 +78,13 @@ static u32 share_request(unsigned owner, Message *m) {
     }
     if (entry)
         return DuplicateShare;
-    const u8 *path = m->data + 2 * ShareField;
+    const u8 *path = m->data + 2 * CatalogField;
     unsigned len = 0;
-    while (len < ShareField && decode(path + len, 2))
+    while (len < CatalogField && decode(path + len, 2))
         len += 2;
     if (!disk_name(&incoming.path, path, len, 0))
         return 87;
-    for (unsigned i = len; i < ShareField; i++)
+    for (unsigned i = len; i < CatalogField; i++)
         if (path[i])
             return 87;
     MemoryFile *root = find_disk(&incoming.path);
@@ -126,7 +126,7 @@ static u32 open_unc(Message *m) {
     } else {
         if (!disk_name(&child, m->data + end + 2, n - end - 2, 0))
             return 123;
-        if (length + n - end >= ShareField)
+        if (length + n - end >= CatalogField)
             return 206;
     }
     memcpy(m->data, entry->path.ch, length);

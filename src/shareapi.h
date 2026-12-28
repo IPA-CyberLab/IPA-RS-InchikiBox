@@ -1,10 +1,10 @@
 // Only disk trees rooted in a canonical, local guest subdirectory.
 // Unsupported security descriptors must never become an unrestricted share.
-static u32 share_text(u64 p, u8 *field, int optional) {
+static u32 catalog_text(u64 p, u8 *field, int optional) {
     if (!p)
         return optional ? 0 : 87;
     unsigned n;
-    if (!guest_text(&p, 1, field, ShareField - 2, &n))
+    if (!guest_text(&p, 1, field, CatalogField - 2, &n))
         return last_error;
     return n || optional ? 0 : 123;
 }
@@ -31,16 +31,16 @@ static u32 net_share_info(const Message *m, unsigned level, u64 output) {
     if (m->n != ShareBytes)
         return 13;
     Name name = {0}, remark = {0}, path = {0};
-    if (!share_field(&name, m->data, 0) || !share_field(&remark, m->data + ShareField, 1))
+    if (!catalog_field(&name, m->data, 0) || !catalog_field(&remark, m->data + CatalogField, 1))
         return 13;
     NetDraft draft = {.used = level == 0 ? 8 : level == 1 ? 24 : level == 2 ? 56 : 72};
     if (!net_string(&draft, 0, name.ch) || (level && !net_string(&draft, 16, remark.ch)))
         return 8;
     if (level == 2 || level == 502) {
         unsigned size = 0;
-        while (size < ShareField && decode(m->data + 2 * ShareField + size, 2))
+        while (size < CatalogField && decode(m->data + 2 * CatalogField + size, 2))
             size += 2;
-        if (!disk_name(&path, m->data + 2 * ShareField, size, 0))
+        if (!disk_name(&path, m->data + 2 * CatalogField, size, 0))
             return 13;
         u16 full[PathUnits] = {0};
         full_path(&path, 0, (u8 *)full);
@@ -53,7 +53,7 @@ static u32 net_share_info(const Message *m, unsigned level, u64 output) {
 static u32 net_share(unsigned id, const u64 *a) {
     int add = id == ApiNetShareAdd, set = id == ApiNetShareSetInfo;
     unsigned level = (u32)a[add ? 1 : 2];
-    Message m = {.op = ShareCatalog, .n = ShareField};
+    Message m = {.op = ShareCatalog, .n = CatalogField};
     u64 name = a[1], remark = 0;
     if (add || set) {
         u64 info = a[add ? 2 : 3];
@@ -74,7 +74,7 @@ static u32 net_share(unsigned id, const u64 *a) {
                 return 50;
             name = load(info, 8);
             remark = load(info + 16, 8);
-            u32 status = share_root(load(info + 40, 8), m.data + 2 * ShareField);
+            u32 status = share_root(load(info + 40, 8), m.data + 2 * CatalogField);
             if (status)
                 return status;
             m.a = ShareCreate;
@@ -83,10 +83,10 @@ static u32 net_share(unsigned id, const u64 *a) {
             if (level != 1004)
                 return NetLevel;
             m.a = ShareComment;
-            m.n = 2 * ShareField;
+            m.n = 2 * CatalogField;
             remark = load(info, 8);
         }
-        u32 status = share_text(remark, m.data + ShareField, 1);
+        u32 status = catalog_text(remark, m.data + CatalogField, 1);
         if (status)
             return status;
     } else if (id == ApiNetShareGetInfo) {
@@ -103,7 +103,7 @@ static u32 net_share(unsigned id, const u64 *a) {
         m.a = ShareRemove;
     } else
         return 50;
-    u32 status = share_text(name, m.data, 0);
+    u32 status = catalog_text(name, m.data, 0);
     if (status)
         return status;
     status = rpc(&m);

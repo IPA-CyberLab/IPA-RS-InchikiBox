@@ -169,6 +169,29 @@ static void snapshot_child(void) {
     CHECK(object(CopyHandle, handle, 0, 0).error == 50);
     CHECK(object(CloseObject, handle, 0, 0).value == 1);
 }
+static void check_account_boundary(void) {
+    Message request = {
+        .op = IdentityCatalog, .a = UserCreate, .n = 2 * CatalogField, .data = {'T'}, .b = 0x202};
+    Message m = request;
+    CHECK(identity_request(0, &m) == 5 && !m.n);
+    m = request;
+    CHECK(identity_request(1, &m) == 5 && !m.n);
+    m = request;
+    m.value = 1;
+    CHECK(identity_request(1, &m) == 87 && !m.n);
+    m = (Message){.op = IdentityCatalog, .a = DirectoryList, .n = 2};
+    CHECK(identity_request(1, &m) == 87 && !m.n);
+    m = (Message){.op = IdentityCatalog, .a = DirectoryList};
+    CHECK(!identity_request(0, &m) && m.n == DirectoryBytes && m.c == 1);
+    for (unsigned i = 0; i < m.n; i++)
+        CHECK(!m.data[i]);
+    CHECK(!disabled_flags(0x200) && !disabled_flags(0x10202) && disabled_flags(0x222));
+    Name test = {0};
+    CHECK(identity_label(&test, request.data));
+    request.data[CatalogField - 2] = 1;
+    CHECK(!identity_label(&test, request.data));
+    CHECK(next_rid == DirectoryFirstRid);
+}
 static void check_share_boundary(void) {
     Message request = {.op = ShareCatalog, .a = ShareCreate, .n = ShareBytes, .data = {'X'}};
     Message m = request;
@@ -182,14 +205,14 @@ static void check_share_boundary(void) {
     m.n--;
     CHECK(share_request(0, &m) == 87 && !m.n);
     request.a = ShareRead;
-    request.n = ShareField;
+    request.n = CatalogField;
     m = request;
     CHECK(share_request(0, &m) == MissingShare && !m.n);
     m = request;
     m.b = 1;
     CHECK(share_request(0, &m) == 5 && !m.n);
     m = request;
-    m.data[ShareField - 1] = 42;
+    m.data[CatalogField - 1] = 42;
     CHECK(share_request(0, &m) == 123 && !m.n);
     m = request;
     m.data[2] = '$';
@@ -199,7 +222,7 @@ static void check_share_boundary(void) {
     m.data[4] = 'Z';
     CHECK(share_request(0, &m) == 123);
     m = request;
-    memset(m.data, 'a', ShareField);
+    memset(m.data, 'a', CatalogField);
     CHECK(share_request(0, &m) == 123);
     CHECK(!share_named(&(Name){u"X"}));
 }
@@ -208,6 +231,7 @@ void boot(void) {
     pipe_store = &store;
     clients = 2;
     check_share_boundary();
+    check_account_boundary();
     image_paths[1] = (GuestImage){.path = {'C', ':', '\\', 'x'}, .name = 3, .length = 4};
     Message m = launch();
     CHECK(process_request(0, &m) == 5);

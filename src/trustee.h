@@ -45,10 +45,13 @@ static u32 trustee_sid(const u8 *entry, GuestSid *out) {
         return last_error;
     unsigned n = bytes / 2;
     station_name(station);
-    for (unsigned i = 0; i < sizeof account_directory / sizeof *account_directory; i++) {
-        const GuestAccount *r = account_directory + i;
+    account_snapshot();
+    for (unsigned i = 0; i < AllAccounts; i++) {
+        const GuestAccount *r = account_at(i);
+        if (!r)
+            continue;
         if (account_named(r, station, name, n))
-            return sid_known(r->kind, 0, out) ? 0 : 50;
+            return account_sid(r, out) ? 0 : 50;
     }
     return NoSidMapping;
 }

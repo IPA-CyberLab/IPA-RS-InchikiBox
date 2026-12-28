@@ -78,6 +78,7 @@ static u32 net_local(u64 p) {
 }
 #include "workstation.h"
 #include "shareapi.h"
+#include "netuser.h"
 static u32 net_account(u64 p, int group, const GuestAccount **out) {
     if (!p)
         return 87;
@@ -86,8 +87,10 @@ static u32 net_account(u64 p, int group, const GuestAccount **out) {
     if (!guest_text(&p, 1, (u8 *)input, sizeof input, &bytes))
         return last_error;
     station_name(host);
-    for (unsigned i = 0; i < sizeof account_directory / sizeof *account_directory; i++) {
-        const GuestAccount *r = account_directory + i;
+    for (unsigned i = 0; i < AllAccounts; i++) {
+        const GuestAccount *r = account_at(i);
+        if (!r)
+            continue;
         if (r->use == (group ? 4u : 1u) && account_named(r, host, input, bytes / 2)) {
             *out = r;
             return 0;
@@ -97,6 +100,10 @@ static u32 net_account(u64 p, int group, const GuestAccount **out) {
 }
 static u32 net_identity(const GuestAccount *r, int group, unsigned level, u64 ptr) {
     NetDraft draft = {0};
+    const LocalIdentity *entry = account_data(r);
+    const u16 *remark = entry ? entry->remark.ch : u"";
+    const u16 *full = entry ? entry->full.ch : r->name;
+    u32 flags = entry ? entry->flags : 0x200;
     if (!level)
         draft.used = 8;
     else if (group && level == 1)
@@ -115,25 +122,25 @@ static u32 net_identity(const GuestAccount *r, int group, unsigned level, u64 pt
         return 8;
     if (level) {
         if (group) {
-            if (!net_string(&draft, 8, u""))
+            if (!net_string(&draft, 8, remark))
                 return 8;
         } else if (level == 1) {
-            // Guest profile. No password is exposed by NetUserGetInfo.
-            encode(draft.bytes + 20, 4, 0);     // USER_PRIV_GUEST
-            encode(draft.bytes + 40, 4, 0x200); // UF_NORMAL_ACCOUNT
-            if (!net_string(&draft, 24, u"") || !net_string(&draft, 32, u"") ||
+            // Passwords are never present, including on a service query.
+            encode(draft.bytes + 20, 4, entry ? 1 : 0); // USER_PRIV_USER or GUEST
+            encode(draft.bytes + 40, 4, flags);
+            if (!net_string(&draft, 24, u"") || !net_string(&draft, 32, remark) ||
                 !net_string(&draft, 48, u""))
                 return 8;
         } else if (level == 10) {
-            if (!net_string(&draft, 8, u"") || !net_string(&draft, 16, u"") ||
-                !net_string(&draft, 24, r->name))
+            if (!net_string(&draft, 8, remark) || !net_string(&draft, 16, u"") ||
+                !net_string(&draft, 24, full))
                 return 8;
         } else {
-            if (!net_string(&draft, 8, r->name) || !net_string(&draft, 16, u""))
+            if (!net_string(&draft, 8, full) || !net_string(&draft, 16, remark))
                 return 8;
-            encode(draft.bytes + 24, 4, 0x200);
+            encode(draft.bytes + 24, 4, flags);
             GuestSid sid;
-            if (!sid_known(r->kind, 0, &sid))
+            if (!account_sid(r, &sid))
                 return 50;
             if (level == 20)
                 encode(draft.bytes + 28, 4, sid_at(&sid, sid.data[1] - 1));
@@ -175,7 +182,7 @@ static int net_list_build(NetDraft *out, const GuestAccount **items, unsigned co
         const GuestAccount *r = items[i];
         if (members && level != 3) {
             GuestSid sid;
-            if (!sid_known(r->kind, 0, &sid) || !net_part(out, field, sid.data, sid_size(&sid)))
+            if (!account_sid(r, &sid) || !net_part(out, field, sid.data, sid_size(&sid)))
                 return 0;
             if (!level)
                 continue;
@@ -250,6 +257,9 @@ static u64 netadmin_api(unsigned id, const u64 *a) {
         return net_workstation(a);
     if (id == ApiDsGetDcNameW)
         return net_controller(a);
+    if (id == ApiNetUserAdd || id == ApiNetUserDel || id == ApiNetUserSetInfo)
+        return net_user_edit(id, a);
+    account_snapshot();
     int group = id == ApiNetLocalGroupGetInfo || id == ApiNetLocalGroupGetMembers;
     const GuestAccount *r;
     status = net_account(a[1], group, &r);

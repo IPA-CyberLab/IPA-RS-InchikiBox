@@ -2018,3 +2018,11 @@ Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows
 通常の一時サービスが実行中に限って共有を作成、変更、削除できる。作成はレベル 2 / 502 のディスク共有、変更はコメント 1004 のみ。管理共有、個別のアクセス制御、パスワード、接続数制限、印刷は拒否。0 / 1 の照会にパスを含めず、2 / 502 は権限を再検査する。8 エントリーを上限にし、空の名前、終端後の非ゼロ、予約名、過長と不正なフィールドをブローカーでも検査する。設定を永続化しない。
 
 `CreateFileW/A` が自端末を指す UNC 名を受け取ると、ブローカーは指定された共有元のパスとファイル ID の一致を検査してから同じ要求の中で通常のファイル処理に渡す。親への移動や再作成された同名ディレクトリへの接続を拒否する。同じローカルファイルと共有モード・データを共有し、別の権限を与えない。外部 SMB、ネットワーク待受、他の UNC ファイル操作は対象外。
+
+### 無効なローカル利用者と PE の開始関数
+
+2026-12-28 に Win32 の [追加](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netuseradd)、[変更](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netusersetinfo)、[削除](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netuserdel)、[照会](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netusergetinfo)、[USER_INFO_1](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/ns-lmaccess-user_info_1)、[USER_INFO_23](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/ns-lmaccess-user_info_23)、[セキュリティ識別子](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-identifiers) を参照した。
+
+ブローカーに 8 件の名簿を用意した。通常の一時サービスが実行中の間だけ変更できる。レベル 1 の無効な一般利用者を登録でき、変更は 0、1007、1011、1008 に限定する。パスワードと有効化は 50、組み込み名の変更は 5 で拒む。Linux の利用者、認証、トークンは変更しない。各照会は同じ形式のスナップショットから名前と SID を解決する。改名では同じ RID を維持し、削除した RID はこのセッションで再利用しない。永続化、ログイン、再起動をまたぐ RID 一意性は未対応。
+
+`usercall` の戻り先 0 を `entryback` で再現した。[MSVC 17.0 系 /ENTRY](https://learn.microsoft.com/en-us/cpp/build/reference/entry-entry-point-symbol?view=msvc-170)、[ExitThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitthread)、[初期スレッドの復帰](https://devblogs.microsoft.com/oldnewthing/20100827-00/?p=13023) を参照。CRT を持たない開始関数の復帰時に x64 のホーム領域と ARM64 のリンクレジスタを区別し、既定の SP と最外フレームを検査する。主スレッドの終了後も残りのスレッドを駆動する。

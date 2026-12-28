@@ -2305,3 +2305,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 ### 2026-12-28 パス検査の単体ビルド
 
 [51a50ea6 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52361277686) で `tests/aliases.c` は両 Linux とも `local_unc` の宣言不足でコンパイル停止。ブローカー全体を取り込まずに使えるよう、自作のパス判定だけを共通ヘッダーへ移した。手元で x86-64 は自作単体試験を実行して通過、AArch64 は同じファイルのクロス構文検査を通過。
+
+### 2026-12-28 セッション内利用者と主スレッドの復帰
+
+作業環境 Linux x86-64、外部通信を許さない解釈実行。`tests/runtime-values` の `usercall` と `useredit` は制御側とサービス側をそれぞれ x64 / ARM64 とした 4 組で通った。開始前・停止時の変更拒否、日本語名、改名後の SID 一致、削除後の旧 SID 失効、同名での再作成を検査した。Windows の実アカウントに対する書き込み試験は行わない。
+
+`entryback` は変更前に両 ISA でアドレス 0、終了 255。修正後は単独で 73、`--args private` は残ったスレッドが `worker` を出力し 61 で終了した。`tests/handlers`、`tests/negative`、単体試験、TLS・同期・巻き戻しなどの既存 PE も確認。Linux ARM64 は手元ではクロスビルドと静的検査のみ。Windows 11 26H2 日本語実機は未検証。

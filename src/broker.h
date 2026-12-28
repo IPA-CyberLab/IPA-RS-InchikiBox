@@ -53,6 +53,8 @@ static int packet(int op, int fd, Message *m, int reply) {
     }
     if (m->n > FileBytes)
         return 0;
+    if (m->op == IdentityCatalog)
+        return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
         return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
     if (m->op == SessionAtom)
@@ -230,6 +232,7 @@ static void respond(Channel *c) {
 #include "tasklist.h"
 #include "policybroker.h"
 #include "sharebroker.h"
+#include "accountbroker.h"
 #include "devbus.h"
 #include "desk.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
@@ -482,6 +485,11 @@ static void handle_request(unsigned i) {
         u32 status = process_request(i, m);
         if (status)
             m->error = status;
+        respond(c);
+        return;
+    }
+    if (m->op == IdentityCatalog) {
+        m->value = identity_request(i, m);
         respond(c);
         return;
     }

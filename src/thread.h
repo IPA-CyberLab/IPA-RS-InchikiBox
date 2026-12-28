@@ -261,7 +261,8 @@ static void next_startup_call(void) {
     case 0:
         finish_process(exit_code);
     case 1:
-        setup_call(entry, 0, 0, 0);
+        // /ENTRY is a real call even when the executable has no CRT.
+        setup_call(entry, 0, 0, THREAD_RETURN);
         return;
     case 2:
         setup_call(t->start, t->parameter, t->second, THREAD_RETURN);

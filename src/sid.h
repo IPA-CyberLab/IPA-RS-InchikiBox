@@ -207,25 +207,8 @@ static unsigned sid_string(const GuestSid *s, u16 *out) {
     out[n] = 0;
     return n;
 }
-// The account directory is virtual, read-only and tied to this volume.
-// No domain controller, peer machine or Linux account is consulted.
-typedef struct {
-    unsigned kind, use;
-    const u16 *name, *domain;
-} GuestAccount;
-static const GuestAccount account_directory[] = {{39, 1, GUEST_LOGIN, 0},
-                                                 {1, 5, u"Everyone", u""},
-                                                 {11, 5, u"INTERACTIVE", u"NT AUTHORITY"},
-                                                 {12, 5, u"SERVICE", u"NT AUTHORITY"},
-                                                 {13, 5, u"ANONYMOUS LOGON", u"NT AUTHORITY"},
-                                                 {17, 5, u"Authenticated Users", u"NT AUTHORITY"},
-                                                 {22, 5, u"SYSTEM", u"NT AUTHORITY"},
-                                                 {23, 5, u"LOCAL SERVICE", u"NT AUTHORITY"},
-                                                 {24, 5, u"NETWORK SERVICE", u"NT AUTHORITY"},
-                                                 {26, 4, u"Administrators", u"BUILTIN"},
-                                                 {27, 4, u"Users", u"BUILTIN"},
-                                                 {28, 4, u"Guests", u"BUILTIN"},
-                                                 {36, 4, u"Remote Desktop Users", u"BUILTIN"}};
+#include "accountnames.h"
+#include "accountview.h"
 static unsigned account_length(const u16 *p) {
     unsigned n = 0;
     while (p[n])
@@ -282,10 +265,13 @@ static u64 account_lookup(int by_name, const u64 *a) {
         n = bytes / 2;
     } else if (!sid_fetch(a[1], &supplied))
         return error(SidInvalid);
-    for (unsigned i = 0; i < sizeof account_directory / sizeof *account_directory; i++) {
-        const GuestAccount *r = account_directory + i;
+    account_snapshot();
+    for (unsigned i = 0; i < AllAccounts; i++) {
+        const GuestAccount *r = account_at(i);
+        if (!r)
+            continue;
         const u16 *domain = r->domain ? r->domain : station;
-        if (!sid_known(r->kind, 0, &sid))
+        if (!account_sid(r, &sid))
             return error(50);
         if (by_name) {
             if (!account_named(r, station, text, n))

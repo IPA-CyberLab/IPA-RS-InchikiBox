@@ -17,7 +17,7 @@ static int search_frames(u64 info, const u8 *original, int after_call, u32 code)
         if (sp < bottom || sp > top)
             return NoRoot;
         if (!ip || ip == THREAD_RETURN) {
-            if (sp == (arm ? top : top - 32) && ip == (running ? THREAD_RETURN : 0))
+            if (sp == (arm ? top : top - 32) && ip == THREAD_RETURN)
                 return AtRoot;
             return NoRoot;
         }

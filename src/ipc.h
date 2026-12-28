@@ -29,6 +29,8 @@ static u64 rpc(Message *m) {
         n = PopupInfoBytes;
     if (op == ReadCaption)
         n = WindowLabelBytes;
+    if (op == IdentityCatalog)
+        n = DirectoryBytes;
     if (op == ShareCatalog)
         n = ShareBytes;
     if (op == ListWindows)
