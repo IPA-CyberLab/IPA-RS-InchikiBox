@@ -65,6 +65,78 @@ static void check_package_budget(void) {
     CHECK(package_bytes == PackageCalls && !package_budget(0, 1));
     package_bytes = package_calls = clients = check_media = 0;
 }
+static void archive_transactions(void) {
+    CHECK(archive_option("4") == 4 * 1024 * 1024 && archive_option("256") == 256 * 1024 * 1024);
+    CHECK(!archive_option("1024") && !archive_option("08") && !archive_option("4x"));
+    CHECK(archive_deadline(20, 50) == 50 && archive_deadline(20, 9000000020ul) == 5000000020ul);
+    u32 crc = ~0u;
+    for (unsigned i = 0; i < ArchivePage; i++) {
+        archive_scratch[i] = (u8)(13 * i);
+        crc ^= archive_scratch[i];
+        for (unsigned j = 0; j < 8; j++)
+            crc = (crc >> 1) ^ (crc & 1 ? 0xedb88320u : 0);
+    }
+    CHECK(archive_crc(0, archive_scratch) == ~crc);
+    CHECK(archive_crc(1, archive_scratch) != ~crc);
+    volume_serial = 3;
+    CHECK(archive_crc(0, archive_scratch) != ~crc);
+    volume_serial = 0;
+    Message request = {.op = PrepareArchive, .a = 52, .value = 45000};
+    append(&request, 0, u"Docs", 0);
+    unsigned start = request.n;
+    append(&request, 0, u"Docs\\Big", 45000);
+    encode(request.data + start, 2, DeployArchive);
+    CHECK(deploy_volume(&request) == 112);
+    archive_capacity = archive_option("4");
+    // Fake descriptor number only. No complete page or commit is submitted.
+    state_fd = 90;
+    CHECK(!service_read_allowed(0, 52) && !service_read_allowed(1, 51));
+    CHECK(service_read_allowed(1, 52));
+    Message m = request;
+    m.op = DeployFiles;
+    CHECK(deploy_volume(&m) == 87);
+    m = request;
+    m.value = 100;
+    CHECK(deploy_volume(&m) == 87);
+    m = request;
+    m.c = 1;
+    CHECK(archive_request(&m) == 5);
+    m = request;
+    deploy_request(0, &m);
+    CHECK(m.value == 5 && !prepared.a);
+    scm.deadline = 5000000000ul;
+    m = request;
+    deploy_request(1, &m);
+    CHECK(!m.value && prepared.a == 52 && !net_host.installed);
+    CHECK(archive_limit == 30000000000ul && archive_request(&request) == 87);
+    m = batch();
+    deploy_request(1, &m);
+    CHECK(m.value == 87);
+    m = (Message){.op = CommitArchive, .a = 52};
+    CHECK(archive_request(&m) == 87);
+    channels[1].request[0] = 72;
+    m = (Message){.op = StageArchive, .a = 52, .n = 45000};
+    CHECK(!archive_packet(73, &m) && archive_packet(72, &m));
+    m.a = 51;
+    CHECK(!archive_packet(72, &m) && archive_request(&m) == 5);
+    m.a = 52;
+    m.b = 1;
+    CHECK(!archive_packet(72, &m) && archive_request(&m) == 87);
+    m.b = 0;
+    m.n--;
+    CHECK(!archive_packet(72, &m) && archive_request(&m) == 87);
+    m.n++;
+    stage_cost = archive_capacity - 1;
+    CHECK(!archive_packet(72, &m) && archive_request(&m) == 1816);
+    stage_cost = 0;
+    clear_archive();
+    CHECK(!archive_limit && !prepared.a && !archive_packet(72, &m) && archive_request(&m) == 5);
+    CHECK(!archive_used && !net_host.installed);
+    archive_capacity = 0;
+    state_fd = -1;
+    scm.deadline = 0;
+    unchanged();
+}
 void boot(void) {
     check_package_budget();
     clients = 2;
@@ -151,6 +223,7 @@ void boot(void) {
     net_host.active = InstallerPort + 1;
     net_host.claimed = 1;
     service_group.entries[InstallerPort].status[1] = ServiceRunning;
+    archive_transactions();
     m = batch();
     deploy_request(0, &m);
     CHECK(m.value == 5);

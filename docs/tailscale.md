@@ -203,3 +203,7 @@ for guest in x86_64 aarch64; do
     done
 done
 ```
+
+### Windows Installer への導入依頼
+
+2026-12-28、Linux x86-64。`tests/msisetup` から同じ CPU 用の公式 MSI を指定し、`guest/system` の x64 版と ARM64 版それぞれに依頼した。4 通りとも標準出力 `MsiInstallProduct=50`、終了値 1。昇格不要な 8 表のプロファイルに限定しており、媒体の Word Count 2 と 43 表には未対応である。自作の PE と独自の Installer 実装で公開された表を検査した範囲で停止し、製品のコード、カスタムアクション、アダプターは実行していない。顧客用の成果物への取り込みはない。

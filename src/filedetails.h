@@ -45,7 +45,7 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
         MemoryFile *f = find_disk(&path);
         if (!f)
             return 2;
-        if (f->pending)
+        if (f->archive || f->pending)
             return 5;
         return change_attrs(f, m->a);
     }
@@ -64,6 +64,8 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
         file_snapshot(m, f, m->a);
         return 0;
     }
+    if (f->archive)
+        return 5;
     if (m->op == MarkDeletion) {
         if (n || m->a > 1)
             return 87;

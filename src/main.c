@@ -174,7 +174,10 @@ static long allocate_worker(unsigned slot) {
         msi_external = worker_arena(sizeof(*msi_external));
     if (msi_books && ((system_services && slot == 1) || check_media))
         install_cabinet = worker_arena(sizeof(*install_cabinet));
-    if (check_media && msi_external)
+    int archive_service = archive_capacity && system_services && slot == 1;
+    if (archive_service && msi_external)
+        install_page = worker_arena(ArchivePage);
+    if ((check_media || archive_service) && msi_external)
         install_sweep = worker_arena(sizeof(*install_sweep));
     return 0;
 }
@@ -215,6 +218,10 @@ void boot(long *args) {
                 !(volume_capacity = volume_size_option((char *)files[1])))
                 fail("expected volume size in KiB (64, 128, 256, 512, 1024)", 0);
             size_given = 1;
+        } else if (same_option((char *)files[0], "--package-mib")) {
+            if (archive_capacity || count < 3 ||
+                !(archive_capacity = archive_option((const char *)files[1])))
+                fail("expected package MiB (4, 8, 16, 32, 64, 128, 256)", 0);
         } else if (same_option((char *)files[0], "--state-scope")) {
             if (count < 3 || !set_state_scope((const char *)files[1]))
                 fail("expected state scope TENANT/SESSION", 0);
@@ -223,6 +230,8 @@ void boot(long *args) {
         files += 2;
         count -= 2;
     }
+    if (archive_capacity && !state_scope[0])
+        fail("--package-mib needs --state-scope", 0);
     if (count == 2 && same_option((char *)files[0], "--create-state")) {
         if (!close_extra_files())
             fail("close_range before provisioning", 0);
@@ -379,7 +388,7 @@ void boot(long *args) {
     if (service_mode)
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
-        fail("usage: inchiki [--volume-kib N] [--state-scope TENANT/SESSION] --create-state FILE | "
+        fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
              "FILE] [--msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "

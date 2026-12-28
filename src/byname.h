@@ -19,7 +19,7 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
         if (!(h->rights & 4))
             return 5;
         source = h->file;
-        if (source->directory)
+        if (source->archive || source->directory)
             return 50;
         if (source->pending)
             return DeletePending;
@@ -45,7 +45,7 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
         if (target && target != source) {
             if (!m->a)
                 return 183;
-            if (target->directory || (file_flags(target) & 1))
+            if (target->archive || target->directory || (file_flags(target) & 1))
                 return 5;
             if (disk_open(target))
                 return 32;
@@ -63,7 +63,7 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
         return 50;
     if (disk_denies(target, 4))
         return 32;
-    if (file_flags(target) & 1)
+    if (target->archive || (file_flags(target) & 1))
         return CannotDelete;
     unlink_entry(target);
     return 0;

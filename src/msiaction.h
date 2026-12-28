@@ -60,6 +60,13 @@ static u32 msi_run_install(MsiSession *session) {
         return 50;
     if (!msi_file_cost(&plan))
         return 1603;
+    if (plan.compressed && session->index == MsiBooks && plan.bytes > FileBytes) {
+        if (!archive_capacity)
+            return 50;
+        if (plan.bytes > archive_capacity)
+            return 112;
+        plan.archive = 1;
+    }
     if (plan.compressed) {
         u32 status = msi_open_cabinet(&plan);
         if (status)
@@ -67,6 +74,8 @@ static u32 msi_run_install(MsiSession *session) {
     }
     if (!msi_plan_files(&plan))
         return 1603;
+    if (plan.archive)
+        return msi_write_archive(&plan);
     // Preflight has no side effects. At the commit point the broker repeats
     // the size, sharing, identity and capacity checks as one operation.
     Message check = plan.batch;

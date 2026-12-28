@@ -30,23 +30,27 @@ static void open_media(void) {
     media_fd = fd;
     media_length = size;
 }
-static int package_budget(unsigned owner, unsigned n) {
-    if (!check_media || owner || clients != 1 || !n || n > VolumeBytes ||
-        n > PackageBytes - package_bytes || package_calls == PackageCalls)
+static int service_read_allowed(unsigned owner, u32 request);
+static int package_credit(unsigned n) {
+    if (!n || n > VolumeBytes || n > PackageBytes - package_bytes || package_calls == PackageCalls)
         return 0;
     package_calls++;
     package_bytes += n;
     return 1;
 }
+static int package_budget(unsigned owner, unsigned n) {
+    return check_media && !owner && clients == 1 && package_credit(n);
+}
 static void read_media(unsigned owner, Message *m) {
-    unsigned n = m->n;
+    unsigned n = m->n, request = m->b;
     m->value = media_fd < 0 ? 2 : 87;
     m->n = m->b = 0;
     if (media_fd < 0 || !n || m->a > media_length || n > media_length - m->a)
         return;
     u8 *dst = m->data;
     if (m->op == ReadPackage) {
-        if (!package_budget(owner, n)) {
+        if (request ? !(service_read_allowed(owner, request) && package_credit(n))
+                    : !package_budget(owner, n)) {
             m->value = 5;
             return;
         }

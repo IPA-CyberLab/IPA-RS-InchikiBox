@@ -29,6 +29,7 @@ static int exact(int op, int fd, void *data, unsigned n) {
     }
     return 1;
 }
+static int archive_packet(int fd, const Message *m);
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
         return 0;
@@ -37,6 +38,12 @@ static int packet(int op, int fd, Message *m, int reply) {
          (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
+    if (m->op == StageArchive) {
+        if (reply)
+            return !m->n;
+        return m->n <= VolumeBytes && (op != Read || archive_packet(fd, m)) &&
+               exact(op, fd, transfer_bytes, m->n);
+    }
     if (m->op == ReadPackage)
         return m->n <= VolumeBytes && (!reply || exact(op, fd, transfer_bytes, m->n));
     if (long_transfer(m->op) || m->op == ReadImage) {
@@ -57,7 +64,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
                  m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : (m->op == NetworkQuery || m->op == DeployFiles ||
+              : (m->op == NetworkQuery || m->op == DeployFiles || m->op == PrepareArchive ||
                  m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
@@ -392,7 +399,7 @@ static void handle_request(unsigned i) {
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
     // The one-shot pinned image has a separate VolumeBytes upper bound.
     // Do not spend user I/O credit on loading the executable.
-    if (m->op == ReadImage || m->op == ReadPackage)
+    if (m->op == ReadImage || m->op == ReadPackage || m->op == StageArchive)
         cost = 1;
     // Pixel transfers have their own bounded payload. Count 256-byte blocks
     // as well as calls, independently of existing text and file accounting.
@@ -470,7 +477,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == DeployFiles) {
+    if (m->op == DeployFiles || (m->op >= PrepareArchive && m->op <= CommitArchive)) {
         disk_now = utc_filetime();
         deploy_request(i,m);
         respond(c);
@@ -478,6 +485,8 @@ static void handle_request(unsigned i) {
     }
     if (m->op == NetworkReceive || m->op == NetworkComplete) {
         net_host_worker(i, m);
+        if (!net_host.active)
+            clear_archive();
         respond(c);
         return;
     }
@@ -642,6 +651,8 @@ static _Noreturn void broker(void) {
         state_open(state_path, 0);
     if (media_path)
         open_media();
+    if (archive_capacity && media_path && system_services)
+        archive_pending = reserve(ArchiveBatch * ArchiveRow);
     restrict_syscalls();
     state_load();
     dns_seed(&loopback->dns, monotonic());

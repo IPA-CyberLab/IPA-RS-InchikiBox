@@ -10,6 +10,7 @@ enum {
     Clients = ClientLimit,
     FileCount = 16,
     FileBytes = 4096, // inline wire capacity
+    DeployArchive = 0xfffe,
     DeployInline = 0xffff, // an impossible UTF-16 byte length
     SectorBytes = 512,
     SectorsPerCluster = 8,
@@ -219,6 +220,9 @@ enum {
     DeployFiles,
     ReadMedia,
     ReadPackage,
+    PrepareArchive,
+    StageArchive,
+    CommitArchive,
     Key,
     Chunk = 256
 };
@@ -258,9 +262,12 @@ typedef struct {
     // The last open handle releases explicit reservations and any
     // speculative growth observed by file information queries.
     u32 reservation, growth;
+    // Immutable package byte offset plus one. No pointer into the mutable pool.
+    u32 archive;
     u64 created, accessed, written, changed, identity;
     u32 attributes;
 } MemoryFile;
+static u32 (*read_archive)(const MemoryFile *, unsigned, u8 *, unsigned);
 typedef struct {
     Name name;
     unsigned refs, kind, manual, signaled, maximum;
@@ -469,6 +476,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         return 5;
     if (!exists && required && !(msg->c & NativeOpen))
         return 3;
+    if (exists && f->archive && (msg->a & (6 | WriteMetadata | 0x10000 | 0x10)))
+        return 5;
     if (exists && f->image_owners && (rights & 6))
         return 32;
     if (exists && mode == 1)
@@ -622,9 +631,19 @@ static void disk_io(Handle *o, Message *msg) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
         if (n > remaining)
             n = remaining;
-        if (n)
+        if (n && f->archive) {
+            u32 error = read_archive ? read_archive(f, pos, buffer, n) : 5;
+            if (error) {
+                msg->error = error;
+                return;
+            }
+        } else if (n)
             memcpy(buffer, f->bytes + pos, n);
     } else if (n) {
+        if (f->archive) {
+            msg->error = 5;
+            return;
+        }
         unsigned before = f->length;
         int external = f->nonresident;
         unsigned previous_allocation = pos + n > before ? stream_allocation(f, &f->name) : 0;

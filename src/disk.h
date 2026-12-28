@@ -74,7 +74,7 @@ static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected
             if (h->file == f && (h->rights & 6))
                 return 32;
         }
-    if (!f->length || f->length != image->bytes || f->length > VolumeBytes)
+    if (f->archive || !f->length || f->length != image->bytes || f->length > VolumeBytes)
         return 193;
     for (unsigned j = 0; j < f->length; j++)
         if (f->bytes[j] != image->reference[j])
@@ -114,7 +114,7 @@ static void read_image(unsigned owner, Message *m) {
         return;
     }
     MemoryFile *f = find_disk(&image->name);
-    if (!f || !(f->image_owners & (1u << owner)) || f->length > capacity ||
+    if (!f || f->archive || !(f->image_owners & (1u << owner)) || f->length > capacity ||
         f->length != image->bytes || f->length > VolumeBytes) {
         m->error = 5;
         return;
@@ -192,6 +192,8 @@ static u32 disk_path_operation(Message *m) {
         m->value = file_flags(f);
         return 0;
     }
+    if (f->archive)
+        return 5;
     if (f->directory)
         return m->op == MoveDisk ? move_folder(f, &to) : 5;
     int copy = m->op == CopyDisk;
@@ -209,7 +211,7 @@ static u32 disk_path_operation(Message *m) {
         return 0;
     }
     if (target) {
-        if (target->pending || target->directory)
+        if (target->archive || target->pending || target->directory)
             return 5;
         if (copy && m->b)
             return 80;
@@ -306,6 +308,8 @@ static u32 disk_seek(Handle *h, Message *m) {
     MemoryFile *f = h->file;
     if (m->n)
         return 87;
+    if (f->archive && (m->op == AllocateDisk || m->op == EndDisk || m->op == ResizeDisk))
+        return 5;
     if (m->op == AllocateDisk)
         return allocate_disk(h, ((u64)m->b << 32) | m->a);
     if (f->directory && (m->op == SeekDisk || m->op == EndDisk || m->op == ResizeDisk))

@@ -1,0 +1,95 @@
+#!/bin/bash
+# Real cross-process installs on a scoped volume with a package extent.
+# Only our original cabinet is staged. Each volume is used by one pair.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in guest/system tests/{msisetup,msistored,msiinstall}; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msilarge/PACKAGES.sha256 ]]; then tools/author-msi --large; fi
+cmp tests/msilarge/PACKAGES.sha256 build/msilarge/PACKAGES.sha256
+(cd build/msilarge && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do
+        if [[ -f $file || -L $file ]]; then unlink "$file"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+reject() {
+    local term=$1 rc=0
+    shift
+    timeout 12 build/inchiki "$@" >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -Fq -- "$term" "$work/err"
+}
+expect() {
+    local rc=0 code=$1 value=$2
+    shift 2
+    timeout 45 build/inchiki "$@" >"$work/out" || rc=$?
+    printf '%s' "$value" >"$work/expected"
+    cmp "$work/out" "$work/expected"
+    [[ $rc == "$code" ]]
+}
+volume=$work/archive
+for bad in 0 1 3 127 0128 255 257 512 999999999999; do
+    reject 'expected package MiB' --package-mib "$bad" --state-scope test/none --create-state "$volume"
+done
+reject 'needs --state-scope' --package-mib 128 --create-state "$volume"
+[[ ! -e $volume ]]
+for client in x86_64 aarch64; do
+    other=x86_64
+    if [[ $client == x86_64 ]]; then other=aarch64; fi
+    pe=tests/msisetup/$client.exe
+    msi=$work/$client.msi
+    cp "build/msilarge/$client/Files.msi" "$msi"
+    chmod 0400 "$msi"
+    bad=$work/bad-$client.msi
+    cp "$msi" "$bad"
+    chmod 0600 "$bad"
+    offset=$(grep -aob MSCF "$msi" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    size=$(od -An -N4 --endian=little -tu4 -j "$((offset + 8))" "$msi" | tr -d ' ')
+    (( size > 1024*1024 && offset + size <= $(stat -c%s "$msi") ))
+    printf '\0' | dd of="$bad" bs=1 seek="$((offset + size - 1))" conv=notrunc status=none
+    chmod 0400 "$bad"
+    small=(--package-mib 4 --state-scope small/only)
+    timeout 10 build/inchiki "${small[@]}" --create-state "$volume"
+    expect 1 'MsiInstallProduct=112' "${small[@]}" --state "$volume" --msi-media "$msi" \
+        --system-services "$pe" "guest/system/$other.exe"
+    expect 0 '' "${small[@]}" --state "$volume" --args empty "tests/msiinstall/$other.exe"
+    unlink "$volume"
+    for service in x86_64 aarch64; do
+        scope="test/${client//_/}-${service//_/}"
+        opts=(--package-mib 128 --state-scope "$scope")
+        mount=("${opts[@]}" --state "$volume")
+        calls=(--system-services "$pe" "guest/system/$service.exe")
+        timeout 12 build/inchiki "${opts[@]}" --create-state "$volume"
+        [[ $(stat -c '%a %s' "$volume") == "600 134488064" ]]
+        before=$(head -c262144 "$volume" | sha256sum)
+        reject 'scope mismatch' --package-mib 128 --state-scope tenant/other --state "$volume" "$pe"
+        reject 'state length' --package-mib 64 --state-scope "$scope" --state "$volume" "$pe"
+        reject 'state length' --state-scope "$scope" --state "$volume" "$pe"
+        if [[ $service == "$client" ]]; then
+            # All but the last block passed. No new generation may have
+            # been published. A subsequent full retry must still work.
+            expect 1 'MsiInstallProduct=1603' "${mount[@]}" --msi-media "$bad" "${calls[@]}"
+            [[ $(head -c262144 "$volume" | sha256sum) == "$before" ]]
+            expect 0 '' "${mount[@]}" --args empty "tests/msiinstall/$other.exe"
+        fi
+        expect 0 'MsiInstallProduct=0' "${mount[@]}" --msi-media "$msi" "${calls[@]}"
+        [[ $(head -c262144 "$volume" | sha256sum) != "$before" ]]
+        expect 0 'immutable=2 bytes=125829152' "${mount[@]}" "tests/msistored/$other.exe"
+        expect 0 'immutable=2 bytes=125829152' "${mount[@]}" "tests/msistored/$client.exe"
+        expect 1 'MsiInstallProduct=1603' "${mount[@]}" --msi-media "$msi" "${calls[@]}"
+        # Simulate persistent media damage. No bad data may reach ReadFile.
+        printf '\0' | dd of="$volume" bs=1 seek=262144 conv=notrunc status=none
+        expect 0 'CRC=23' "${mount[@]}" --args private "tests/msistored/$other.exe"
+        unlink "$volume"
+        echo "MSI archive client=$client service=$service bytes=125829152 immutable, restart and CRC passed"
+    done
+done

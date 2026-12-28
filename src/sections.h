@@ -77,6 +77,8 @@ static u32 open_section(unsigned owner, Handle *h, const Name *name, Message *m,
             return 8;
         unsigned bytes = m->b;
         if (file) {
+            if (file->archive)
+                return 50;
             if (!bytes)
                 bytes = file->length;
             if (!bytes)

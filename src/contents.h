@@ -7,7 +7,7 @@ static unsigned volume_used;
 // The packed pool contains only logical bytes. An explicit reservation
 // holds capacity for this stream without making zero-filled data readable.
 static unsigned committed_except(const MemoryFile *except) {
-    unsigned bytes = volume_used - (except ? except->length : 0);
+    unsigned bytes = volume_used - (except && !except->archive ? except->length : 0);
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = files + i;
         if (f != except && f->reservation > f->length)
@@ -38,6 +38,8 @@ static int long_transfer(u32 op) {
     return op == ReadLarge || op == WriteLarge;
 }
 static int resize_contents(MemoryFile *file, unsigned size) {
+    if (file->archive)
+        return 0;
     unsigned old = file->length;
     if (old == size)
         return 1;
@@ -49,7 +51,7 @@ static int resize_contents(MemoryFile *file, unsigned size) {
     memmove(start + size, tail, volume + volume_used - tail);
     for (unsigned i = 0; i < file_count; i++) {
         MemoryFile *other = files + i;
-        if (other != file && other->length && other->bytes >= tail)
+        if (other != file && !other->archive && other->length && other->bytes >= tail)
             other->bytes += delta;
     }
     volume_used = volume_used - old + size;

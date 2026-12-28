@@ -1977,3 +1977,11 @@ tests/installer-package
 `999eaa15` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52291706996/job/161716599208) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52291706996/job/161716599165) で圧縮した自作 MSI の配置、壊れた 2 ケースの拒否、再起動の 4 組を確認した。
 
 `a15f69cf` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52293055233/job/161721060417) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52293055233/job/161721060506) でも読み取り専用の自作 MSI から全 4 組のインストールと再読込が成功した。
+
+### 120 MiB の展開、保存、読み取り
+
+2026-12-28、Linux x86-64。`tests/install-large` を実行し、クライアントとサービスが各 2 ISA の全 4 組で自作 MSI の 125,829,152 バイトを配置した。再起動時に媒体を外し、合計 2 ファイルの属性、長さ、先頭、末尾、ページとファイルの境界、EOF を両方の PE から確認した。内容の照合は境界のサンプル。保存後に 1 ページを壊すとエラー 23。破損していないページは引き続き読めた。4 MiB での容量不足、スコープ違い、サイズ違い、上書き、変更、削除、名前変更、複写、マッピングの拒否も確認した。末尾ブロック破損で失敗したときは両メタデータスロットの SHA-256 が変化せず、再起動後に同じボリュームで正常な導入を再試行できた。
+
+初回は 32 KiB 単位の転送で 2 回とも途中でタイムアウトした。64 KiB 転送、16 ページの一括書き込みにした後も 1 回は保存確定後にタイムアウトを報告した。進捗・確定・応答を分けた後の各 1 回の計測は、x64 クライアントと ARM64 サービスで 7.418 秒・11,572 KiB、逆で 5.560 秒・13,296 KiB。`tests/measure.c` による CLI の実時間と最大 RSS で、新規ボリュームの作成を含めない。
+
+`642069d4` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52295090868/job/161727861407) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52295090868/job/161727860713) の双方で同一の自作大容量 MSI と読取 PE の全 4 組について、最後のブロックまでの検査と末尾破損の検出を確認。保存機能の試験とは分けて集計する。

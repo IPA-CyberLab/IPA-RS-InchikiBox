@@ -44,6 +44,7 @@ static const char *state_path;
 static int state_fd = -1;
 static u8 *snapshot;
 static u64 generation;
+#include "pkgstore.h"
 // Keep parent resolution inside the launcher's chosen directory chain.
 // Only the trusted launch path is used. No component comes from guest I/O.
 // Legacy volumes keep their existing handling of intermediate symlinks.
@@ -113,6 +114,14 @@ static void state_open(const char *path, int create) {
         state_magic[7]++;
     if (state_scope[0])
         state_magic[7] |= 0x80;
+    if (archive_capacity) {
+        if (!state_scope[0])
+            fail("package storage requires a scope", 0);
+        state_magic[7] |= 0x40;
+        for (unsigned n = 4 * 1024 * 1024; n < archive_capacity; n *= 2)
+            state_magic[7] += 8;
+        read_archive = archive_read;
+    }
     // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
     int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
     long fd = state_scope[0] ? open_private_fd(path, flags)
@@ -137,7 +146,7 @@ static void state_open(const char *path, int create) {
     if (result)
         fail("inspect locked state file", -result);
     u64 length = decode(st + 48, 8);
-    if (length != (create ? 0 : StateBytes))
+    if (length != (create ? 0 : StateBytes + archive_size()))
         fail(create ? "new state length" : "state length", length);
     state_fd = fd;
     snapshot = reserve(SlotBytes);
@@ -180,9 +189,14 @@ static u32 state_crc(const u8 *p, unsigned n) {
 // Preserve existing records up to 4096 bytes. A large file carries its
 // full 32-bit length between its flags and path, with no inline length.
 // Old readers reject that flag as a size exceeding the former capacity.
-enum { StoredLong = 0x2000, StoredTimes = 0x4000, StoredDirectory = 0x8000 };
+enum {
+    StoredLong = 0x2000,
+    StoredTimes = 0x4000,
+    StoredDirectory = 0x8000,
+    StoredArchive = StoredLong | StoredTimes | 1
+};
 _Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 4 +
-                       FileCount * (32 + IdentityRow + 2 * NameUnits) +
+                       FileCount * (36 + IdentityRow + 2 * NameUnits) +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    StateOverhead,
@@ -208,17 +222,26 @@ static void state_save(void) {
         unsigned n = 0;
         while (n < NameUnits && f->name.ch[n])
             n++;
-        unsigned extended = f->length > FileBytes;
-        if (!n || n == NameUnits || f->length > volume_capacity || (f->directory && f->length) ||
-            28 + 4 * extended + n * 2 + f->length > SlotBytes - used)
+        int archived = !!f->archive;
+        unsigned logical = archived ? 0 : f->length;
+        unsigned extended = archived || f->length > FileBytes;
+        if (archived && (f->directory || f->bytes || !f->length || f->archive - 1 > archive_used ||
+                         f->length > archive_used - (f->archive - 1) || f->attributes != 0x21))
+            fail("invalid package file", i);
+        if (!n || n == NameUnits || logical > volume_capacity || (f->directory && f->length) ||
+            28 + 4 * (extended + archived) + n * 2 + logical > SlotBytes - used)
             fail("state file size", i);
         encode(p + used, 2, n);
-        encode(p + used + 2, 2,
-               (extended ? StoredLong : f->length) | StoredTimes |
-                   (f->directory ? StoredDirectory : 0));
+        unsigned flags = (extended ? StoredLong : f->length) | StoredTimes |
+                         (f->directory ? StoredDirectory : 0);
+        encode(p + used + 2, 2, archived ? StoredArchive : flags);
         used += 4;
         if (extended) {
             encode(p + used, 4, f->length);
+            used += 4;
+        }
+        if (archived) {
+            encode(p + used, 4, f->archive);
             used += 4;
         }
         for (unsigned j = 0; j < n; j++)
@@ -226,9 +249,9 @@ static void state_save(void) {
         used += 2 * n;
         disk_times(p + used, f);
         used += 24;
-        if (f->length)
-            memcpy(p + used, f->bytes, f->length);
-        used += f->length;
+        if (logical)
+            memcpy(p + used, f->bytes, logical);
+        used += logical;
     }
     encode(p + 24, 4, linked);
     used = reg_save(p, used);
@@ -256,6 +279,16 @@ static _Noreturn void create_state(const char *path) {
         memcpy(snapshot + PrefixBytes, state_scope, ScopeBytes);
     state_io(Pwrite, snapshot, SlotBytes, 0);
     state_io(Pwrite, snapshot, SlotBytes, SlotBytes);
+    if (archive_capacity) {
+        // Reserve a logical extent without mapping it or writing zeroes.
+        u8 zero = 0;
+        long n;
+        do {
+            n = sys(Pwrite, state_fd, (long)&zero, 1, StateBytes + archive_size() - 1, 0);
+        } while (n == -4);
+        if (n != 1)
+            fail("provision package extent", -n);
+    }
     state_dirty = 1;
     state_save();
     if (call(Close, state_fd, 0, 0))
@@ -294,7 +327,25 @@ static void state_load(void) {
         unsigned n = decode(p + pos, 2) * 2, flags = decode(p + pos + 2, 2);
         unsigned length = flags & 0x1fff, extra = (flags & StoredTimes) ? 24 : 0;
         pos += 4;
-        if (flags & StoredLong) {
+        unsigned archived = 0, span = 0;
+        if (flags == StoredArchive) {
+            if (!archive_capacity || used - pos < 8)
+                fail("invalid package record", i);
+            span = decode(p + pos, 4);
+            archived = decode(p + pos + 4, 4);
+            pos += 8;
+            if (!archived || !span || archived - 1 >= archive_capacity ||
+                span > archive_capacity - (archived - 1) || span > archive_capacity - archive_used)
+                fail("invalid package extent", i);
+            for (unsigned j = 0; j < i; j++) {
+                const MemoryFile *other = files + j;
+                if (other->archive && other->archive < archived + span &&
+                    archived < other->archive + other->length)
+                    fail("overlapping package extents", i);
+            }
+            archive_used += span;
+            length = 0;
+        } else if (flags & StoredLong) {
             if (flags != (StoredLong | StoredTimes) || used - pos < 4)
                 fail("invalid extended record", i);
             length = decode(p + pos, 4);
@@ -322,6 +373,12 @@ static void state_load(void) {
                 fail("invalid state file time", i);
             pos += extra;
         }
+        if (archived) {
+            f->archive = archived;
+            f->length = span;
+            f->nonresident = 1;
+            continue;
+        }
         if (!resize_contents(f, length))
             fail("state volume quota", i);
         if (length)
@@ -333,4 +390,11 @@ static void state_load(void) {
             fail("missing state directory", i);
     pos = reg_load(p, pos, used);
     load_identities(p, pos, used);
+    for (unsigned i = 0; i < file_count; i++) {
+        const MemoryFile *f = files + i;
+        // Every nonempty extent is disjoint. Its end must lie within
+        // their total length, so the union cannot contain a gap.
+        if (f->archive && (f->archive - 1 + f->length > archive_used || f->attributes != 0x21))
+            fail("invalid package allocation or attributes", i);
+    }
 }

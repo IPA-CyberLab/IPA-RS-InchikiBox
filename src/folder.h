@@ -32,7 +32,7 @@ static u32 handle_times(unsigned owner, Message *m) {
         disk_times(m->data, f);
         return 0;
     }
-    if (f == &volume_root_file || !(h->granted & WriteMetadata))
+    if (f->archive || f == &volume_root_file || !(h->granted & WriteMetadata))
         return 5;
     if (m->n != 24)
         return 87;

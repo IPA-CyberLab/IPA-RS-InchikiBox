@@ -9,7 +9,7 @@ typedef struct {
     MsiData *db;
     MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
     MsiFolder folders[FileCount];
-    unsigned selected, enabled, bytes, compressed;
+    unsigned selected, enabled, bytes, compressed, archive;
     u8 content[FileBytes];
     Message batch;
 } MsiPlan;
@@ -214,7 +214,7 @@ static int msi_file_cost(MsiPlan *p) {
             (flags && flags != (p->compressed ? 16384 : 8192) && (u32)flags != MsiNull) ||
             msi_raw(files, r, 4) || msi_raw(files, r, 5) ||
             msi_row_key(p->components, msi_raw(files, r, 1)) == p->components->rows ||
-            (unsigned)size > LargestVolume - p->bytes)
+            (unsigned)size > 256u * 1024 * 1024 - p->bytes)
             return 0;
         seen |= 1u << seq;
         p->bytes += size;
@@ -236,8 +236,11 @@ static int msi_plan_files(MsiPlan *p) {
         if (row == files->rows)
             return 0;
         unsigned component = msi_row_key(p->components, msi_raw(files, row, 1));
-        if (!(p->enabled & (1u << component)))
+        if (!(p->enabled & (1u << component))) {
+            if (p->archive)
+                return 0;
             continue;
+        }
         unsigned folder = msi_row_key(p->dirs, msi_raw(p->components, component, 2));
         if (!msi_add_target(p, folder))
             return 0;

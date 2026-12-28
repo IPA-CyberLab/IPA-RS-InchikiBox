@@ -4,7 +4,7 @@ static Cabinet *install_cabinet;
 static CfbSweep *install_sweep;
 static u32 msi_package_fetch(void *arg, u32 offset, u8 *out, u32 n) {
     (void)arg;
-    Message m = {.op = ReadPackage, .a = offset, .n = n};
+    Message m = {.op = ReadPackage, .a = offset, .b = package_request, .n = n};
     if (n > VolumeBytes || rpc(&m) || m.n != n)
         return 0;
     memcpy(out, transfer_bytes, n);
@@ -43,7 +43,7 @@ static u32 msi_cabinet_files(MsiPlan *p, int verify) {
     Cabinet *cab = install_cabinet;
     if (!cab)
         return 8;
-    if (!verify && p->bytes > FileBytes)
+    if (!verify && !p->archive && p->bytes > FileBytes)
         return 50;
     MsiText key = msi_field(p, p->media, 0, 3);
     if (key.n < 2 || key.s[0] != '#')
@@ -61,7 +61,7 @@ static u32 msi_cabinet_files(MsiPlan *p, int verify) {
         if (!source)
             return 1603;
         MsiExternalStream *stream = msi_external->streams + (source - MsiLocalStreams - 1);
-        if (verify && size >= 4096) {
+        if ((verify || p->archive) && size >= 4096) {
             if (!install_sweep)
                 return 8;
             if (!cf_sweep_begin(install_sweep, &msi_external->cf, &stream->chain, size,
@@ -96,7 +96,7 @@ static u32 msi_cabinet_files(MsiPlan *p, int verify) {
 }
 static u32 msi_open_cabinet(MsiPlan *p) {
     u32 err = msi_cabinet_files(p, 0);
-    if (err)
+    if (err || p->archive)
         return err;
     return cab_extract(install_cabinet, msi_block, p->content) ? 1603 : 0;
 }
@@ -143,11 +143,64 @@ static u32 msi_verify_cabinet(MsiData *db) {
         return err;
     return err || written != p.bytes ? MsiInvalid : 0;
 }
+// This page belongs to the worker. Media reads and writes share the
+// transport buffer, so never leave a partial page in transfer_bytes.
+static u8 *install_page;
+typedef struct {
+    unsigned offset, total;
+} MsiProgress;
+static u32 msi_archive_block(void *arg, unsigned offset, const u8 *data, unsigned n) {
+    MsiProgress *state = arg;
+    if (offset != state->offset || offset > state->total || n > state->total - offset)
+        return 13;
+    while (n) {
+        unsigned used = state->offset % ArchivePage;
+        unsigned count = n > ArchivePage - used ? ArchivePage - used : n;
+        memcpy(install_page + used, data, count);
+        state->offset += count;
+        data += count;
+        n -= count;
+        used += count;
+        if (used == ArchivePage || state->offset == state->total) {
+            Message m = {
+                .op = StageArchive, .a = package_request, .b = state->offset - used, .n = used};
+            memcpy(transfer_bytes, install_page, used);
+            if (rpc(&m))
+                return 29;
+        }
+    }
+    return 0;
+}
+static u32 msi_write_archive(MsiPlan *plan) {
+    if (!install_page)
+        return 8;
+    Message *m = &plan->batch;
+    m->op = PrepareArchive;
+    m->a = package_request;
+    m->value = plan->bytes;
+    if (rpc(m))
+        return 1603;
+    MsiProgress progress = {.total = plan->bytes};
+    if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
+        progress.offset != plan->bytes)
+        return 1603;
+    Message commit = {.op = CommitArchive, .a = package_request};
+    return rpc(&commit) ? 1603 : 0;
+}
 static int msi_stage_member(MsiPlan *p, const Name *target, unsigned seq) {
     const CabMember *member = install_cabinet->members + seq - 1;
     Message *m = &p->batch;
     u8 *entry = m->data + m->n;
-    if (!msi_stage(p, 0, target, 0) || member->length > FileBytes - m->n)
+    if (!msi_stage(p, 0, target, 0))
+        return 0;
+    if (p->archive) {
+        if (!member->length)
+            return 0;
+        encode(entry, 2, DeployArchive);
+        encode(entry + 4, 4, member->length);
+        return 1;
+    }
+    if (member->length > FileBytes - m->n)
         return 0;
     encode(entry, 2, DeployInline);
     encode(entry + 4, 4, member->length);
