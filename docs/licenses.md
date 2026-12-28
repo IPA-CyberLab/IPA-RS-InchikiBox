@@ -744,3 +744,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。インポートの割当検査は独自実装 MIT。変形試験は既存の自作 msiimport の作業コピーのみを使用。追加依存なし。
 
 2026-12-28。debugdir のローダー、試験、入力は自作 MIT。[PDB 参照名の指定](https://learn.microsoft.com/en-us/cpp/build/reference/pdbaltpath-use-alternate-pdb-path?view=msvc-170) を参照し、既存 Ubuntu LLVM 18.1.3 で生成。各 2560 バイトの PE の CodeView 内に lld-link が付ける 16 バイトの識別子（末尾に LLD PDB.）、Age、固定名 Fixture.pdb を確認。識別情報にはツールのコードが含まれず、PDB 自体は同梱しない。CRT、追加のライブラリ、第三者のシンボルなし。
+
+2026-12-28。拡張インポート範囲の検査は独自実装 MIT。試験は既存の自作 PE の作業コピーのみ。新しい依存なし。
+
+2026-12-28。制御情報の診断と loadmeta の更新は独自実装 MIT。従来の Ubuntu LLVM 18.1.3、既存 DEF を使用した。第三者コード、追加ライブラリ、検査対象の同梱なし。

@@ -92,8 +92,10 @@ for cpu in x86_64 aarch64; do
     report+=" missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
     layout="machine=$machine magic=523 section=4096 raw=512 subsystem=3 flags=33120 directories=4130"
     layout+=" imports=60 iat=104 exception=0 reloc=12 tls=0 config=0 zero=0 dense=20480 issues=0 debug=0"
+    policy="machine=$machine kinds=0 size=0 low=0 high=0 guard=0 functions=0 taken=0 jumps=0 continuations=0 base=0 exports=0 named=0"
     for reader in x86_64 aarch64; do
         expect 1 'inspect=5' "${state[@]}" --args '!GuestApp\job.exe' "tests/filelink/$reader.exe"
+        expect 0 "$policy" "${state[@]}" --args '+@GuestApp\job.exe' "tests/loadmeta/$reader.exe"
         expect 0 "$layout" "${state[@]}" --args '@GuestApp\job.exe' "tests/loadmeta/$reader.exe"
         expect 0 "$report"$'\n' "${state[@]}" --args 'GuestApp\job.exe' "tests/filelink/$reader.exe"
         [[ ! -s $work/log ]]

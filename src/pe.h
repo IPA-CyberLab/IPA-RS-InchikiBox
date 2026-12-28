@@ -78,15 +78,25 @@ static u64 resolve(unsigned module, ExportTable *app, u64 name) {
     say(" ");
     fail("name RVA", name);
 }
+#include "importspan.h"
 static void bind_imports(Module *image) {
     current = image;
     const u64 *dir = image->dir, *size = image->size;
     if (!size[1] && !size[12])
         return;
     u64 d = dir[1], iat = dir[12], end = iat + size[12];
-    if ((size[1] < 40 || size[1] > 320 || size[1] % 20) || size[12] < 16 || size[12] > 4096 ||
-        size[12] % 8 || iat % 8)
+    if (size[1] < 40 || size[1] > ImportLimit || size[12] < 16 || size[12] > 4096 || size[12] % 8 ||
+        iat % 8)
         fail("import directory", d);
+    u64 stop = import_terminator(d, size[1]);
+    ImportSpan span = {.begin = d, .extra = stop + 20, .end = d + size[1]};
+    if (span.extra != span.end) {
+        if (driver_worker)
+            fail("extended driver import directory", d);
+        for (u64 page = d / Page; page <= (span.end - 1) / Page; page++)
+            if (image_mode(image, page) & X)
+                fail("executable import extension", d);
+    }
     // A descriptor supplies its own FirstThunk RVA. Record assignments
     // by address, including each zero terminator. Commit only after
     // proving that every slot is covered once, in any descriptor order.
@@ -95,12 +105,14 @@ static void bind_imports(Module *image) {
             fail("executable IAT", iat);
     u64 targets[512], assigned[8] = {0};
     unsigned used = 0;
-    for (; d < dir[1] + size[1] - 20; d += 20) {
+    for (; d < stop; d += 20) {
         u64 lookup = rva(d, 4), dll = rva(d + 12, 4);
         u64 first = rva(d + 16, 4);
         if (!lookup || rva(d + 4, 8) || first < iat || first >= end || first % 8)
             fail("invalid import descriptor", d);
         int module = owner_of(dll);
+        if (span.extra != span.end)
+            claim_import_name(&span, dll, 0);
         if (driver_worker != (module == NtKernel))
             fail("user/kernel import mismatch", dll);
         if (module && !driver_worker) {
@@ -127,6 +139,10 @@ static void bind_imports(Module *image) {
                 fail("overlapping IAT slot", slot);
             assigned[index / 64] |= mask;
             used++;
+            if (span.extra != span.end) {
+                claim_import(&span, lookup + i, 8);
+                claim_import(&span, slot, 8);
+            }
             u64 name = rva(lookup + i, 8);
             if (name != rva(slot, 8))
                 fail("invalid thunk", slot);
@@ -162,6 +178,8 @@ static void bind_imports(Module *image) {
             }
             if (name >= module_room(current) - 2)
                 fail("ordinal or invalid import", name);
+            if (span.extra != span.end)
+                claim_import_name(&span, name, 2);
             if (module == Ntdll && matches(name + 2, "__C_specific_handler", 0)) {
                 // Used only by the validated unwind dispatcher. Calling
                 // this marker as an ordinary function is not supported.
@@ -174,9 +192,7 @@ static void bind_imports(Module *image) {
             targets[index] = resolve(module, app, name + 2);
         }
     }
-    for (unsigned i = 0; i < 20; i += 4)
-        if (rva(d + i, 4))
-            fail("import terminator", d + i);
+    finish_import_span(&span);
     if (used * 8 != size[12])
         fail("IAT size", size[12]);
     for (unsigned i = 0; i < used; i++)

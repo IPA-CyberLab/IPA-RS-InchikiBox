@@ -86,13 +86,16 @@ static u32 link_report(u64 out, const LinkInventory *data, u32 capacity) {
                          data->descriptors, data->symbols,     data->missing, data->ordinal,
                          data->delay,       data->certificate, data->omitted, data->used};
     _Static_assert(sizeof words == LinkWords * 4, "link inventory wire header");
-    // Preserve the original 32 KiB contract. Only callers requesting
-    // the exact extended size opt in to the 16 new little-endian words.
-    int extended = capacity == LinkBytes + LinkLayoutWords * 4;
+    // Preserve both existing formats. Only the exact longer size
+    // requests the bounded control-metadata reads.
+    int extended = capacity == LinkBytes + LinkLayoutWords * 4 || capacity == LinkPolicyBytes;
     u8 *p = access_at(out, extended ? capacity : sizeof words + data->used, W);
     if (extended)
         for (unsigned i = 0; i < LinkLayoutWords; i++)
             encode(p + LinkBytes + i * 4, 4, data->layout[i]);
+    if (capacity == LinkPolicyBytes)
+        for (unsigned i = 0; i < LinkPolicyWords; i++)
+            encode(p + LinkBytes + (LinkLayoutWords + i) * 4, 4, data->policy[i]);
     for (unsigned i = 0; i < LinkWords; i++)
         encode(p + 4 * i, 4, words[i]);
     memcpy(p + sizeof words, data->names, data->used);
@@ -135,6 +138,7 @@ static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
     if (!link_stream_index(view.stream))
         return msi_media_error(&msi_external->cf);
     LinkInput input = {.source = &view,
+                       .policy = capacity == LinkPolicyBytes,
                        .read = link_stream_read,
                        .known = link_declared,
                        .known_number = link_number};
@@ -161,6 +165,7 @@ static u32 file_link_inventory(u64 handle, u64 out, u32 capacity) {
     requested = 1;
     FileLink view = {.handle = handle, .length = size.a};
     LinkInput input = {.source = &view,
+                       .policy = capacity == LinkPolicyBytes,
                        .read = file_link_read,
                        .known = link_declared,
                        .known_number = link_number};

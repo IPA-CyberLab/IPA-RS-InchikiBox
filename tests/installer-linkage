@@ -38,6 +38,7 @@ for media in x86_64 aarch64; do
     layout="machine=$machine magic=523 section=4096 raw=512 subsystem=2 flags=352"
     first="$layout directories=4099 imports=60 iat=64 exception=0 reloc=0 tls=0 config=0 zero=0 dense=16384 issues=0 debug=0"
     second="$layout directories=4131 imports=40 iat=24 exception=0 reloc=12 tls=0 config=0 zero=33488896 dense=3362816 issues=0 debug=0"
+    policy="machine=$machine kinds=0 size=0 low=0 high=0 guard=0 functions=0 taken=0 jumps=0 continuations=0 base=1"
     offset=$(grep -aobF IsWow64Process2 "$f" | cut -d: -f1)
     [[ $offset =~ ^[0-9]+$ ]]
     missing="$dir/missing-$media"
@@ -59,6 +60,9 @@ for media in x86_64 aarch64; do
             --check-msi-media "$missing" --args GuestActions "$guest"
         expect 1 'inspect=193' --check-msi-media "$invalid" --args GuestActions "$guest"
         metadata="tests/loadmeta/$cpu.exe"
+        expect 0 "$policy exports=3 named=3" --check-msi-media "$f" --args +GuestActions "$metadata"
+        expect 0 "$policy exports=2 named=2" --check-msi-media "$f" --args +Quality "$metadata"
+        expect 1 'inspect=193' --check-msi-media "$invalid" --args +GuestActions "$metadata"
         expect 0 "$first" --check-msi-media "$f" --args GuestActions "$metadata"
         expect 0 "$second" --check-msi-media "$f" --args Quality "$metadata"
         expect 1 'inspect=193' --check-msi-media "$invalid" --args GuestActions "$metadata"
@@ -149,4 +153,58 @@ for cpu in x86_64 aarch64; do
         grep -Fq "$reason" "$dir/err"
     done
     echo "Reordered imports guest=$cpu matched with six damaged variants rejected"
+done
+# Expand our import directory to include the actual ILT, IAT and string
+# records. The final name ends at 0x175 relative to the first descriptor.
+for cpu in x86_64 aarch64; do
+    pe="tests/msiimport/$cpu.exe"
+    desc=$((0x890))
+    if [[ $cpu == aarch64 ]]; then desc=$((0x8a8)); fi
+    dest="$dir/extended-$cpu.exe"
+    alter() {
+        printf '%b' "$2" | dd of="$dest" bs=1 seek="$1" conv=notrunc status=none
+    }
+    for extent in '\x75\x01' '\x78\x01' '\x79\x01' '\xa8\0'; do
+        cp "$pe" "$dest"
+        alter 268 "$extent"
+        expect 0 'record=4109,2,26085,26412' "$dest"
+    done
+    for kind in terminator hole partial name cut excess orphan cross covered; do
+        cp "$pe" "$dest"
+        alter 268 '\x78\x01'
+        case $kind in
+            terminator)
+                alter "$((desc+40))" '\x01'
+                reason='invalid import descriptor' ;;
+            hole)
+                alter "$((desc+60))" '\x41'
+                reason='unclaimed import byte' ;;
+            partial)
+                alter 268 '\x44\0'
+                reason='partial import record' ;;
+            name)
+                alter 268 '\x74\x01'
+                reason='partial import record' ;;
+            cut)
+                alter 268 '\x3b\0'
+                reason='import terminator' ;;
+            excess)
+                alter 268 '\x01\x10'
+                reason='import directory' ;;
+            orphan)
+                alter 268 '\x40\0'
+                reason='empty import extension' ;;
+            cross)
+                alter 268 '\xab\0'
+                reason='partial import record' ;;
+            covered)
+                dd if="$pe" of="$dest" bs=1 count=4 skip="$((desc+16))" seek="$desc" conv=notrunc status=none
+                reason='overlapping import record' ;;
+        esac
+        rc=0
+        timeout 16 build/inchiki "$dest" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+        [[ $rc == 255 && ! -s $dir/out ]]
+        grep -Fq "$reason" "$dir/err"
+    done
+    echo "Import spans guest=$cpu validated four lengths and refused nine damaged directories"
 done

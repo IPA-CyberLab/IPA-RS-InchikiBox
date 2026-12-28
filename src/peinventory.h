@@ -26,11 +26,16 @@ enum {
 };
 enum { LinkNoLookup = 1, LinkBound = 2, LinkIatOrder = 4, LinkIatLength = 8 };
 enum { LinkSections = 96, LinkWords = 12, LinkBytes = 32768 };
+enum {
+    LinkPolicyWords = 12,
+    LinkPolicyBytes = LinkBytes + (LinkLayoutWords + LinkPolicyWords) * 4
+};
 typedef struct {
     unsigned machine, length, image, sections, descriptors, symbols, missing, ordinal;
     unsigned delay, certificate, omitted, used;
     char names[LinkBytes - LinkWords * 4];
     unsigned layout[LinkLayoutWords];
+    unsigned policy[LinkPolicyWords];
 } LinkInventory;
 typedef struct {
     unsigned va, extent, offset, size, flags;
@@ -41,6 +46,7 @@ typedef struct {
     int (*known)(const char *, const char *);
     int (*known_number)(const char *, unsigned);
     unsigned count;
+    int policy;
     LinkSection section[LinkSections];
 } LinkInput;
 static int link_fetch(LinkInput *in, u64 rva, void *dest, unsigned size) {
@@ -163,6 +169,7 @@ static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, uns
     }
     return 0;
 }
+#include "linkpolicy.h"
 static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
     u8 h[264];
     if (length < sizeof h || !in->read(in->source, 0, h, 64) || decode(h, 2) != 0x5a4d)
@@ -191,6 +198,9 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
     r->delay = decode(h + directories + 13 * 8 + 4, 4);
     r->certificate = decode(h + directories + 4 * 8 + 4, 4);
     unsigned headers = decode(h + 84, 4);
+    u64 exports = decode(h + directories, 8);
+    u64 debug = decode(h + directories + 6 * 8, 8);
+    u64 config = decode(h + directories + 10 * 8, 8);
     unsigned *layout = r->layout, iat_rva = decode(h + directories + 12 * 8, 4);
     layout[LinkMagic] = decode(h + 24, 2);
     layout[LinkSectionAlign] = decode(h + 56, 4);
@@ -236,5 +246,7 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
         }
     }
     layout[LinkDense] = r->image - layout[LinkZero];
+    if (in->policy && !link_policy(in, r, exports, debug, config))
+        return 0;
     return link_descriptors(in, r, import_rva, bytes, iat_rva);
 }

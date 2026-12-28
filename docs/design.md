@@ -2196,3 +2196,11 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### PE デバッグ情報の取り扱い
 
 2026-12-28。PE32+ の [Debug Directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#debug-directory-image-only)、[IMAGE_DEBUG_DIRECTORY](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_debug_directory)、[CodeView の RSDS 形式](https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md)、[LLVM COFF の種類番号](https://llvm.org/doxygen/namespacellvm_1_1COFF.html) を確認。読み取り専用でファイルにも存在する範囲に限り、最大 32 件をインプレース移動前に検査する。ゲストに見せる RVA とファイル位置の一致、範囲、ディレクトリ同士とレコード間の重なり、CodeView の形式、Age、終端、REPRO の長さを確認。VC_FEATURE と POGO の内容は不透明なデータとして残す。シンボル名からファイルを開く処理、通信、ホストのデバッガーへの登録はない。未マップの情報、拡張 DLL 特性など未対応の型、ドライバーへの追加は拒否する。
+
+### インポート宣言の範囲と実際の記述子数
+
+2026-12-28。[PE32+ の Import Directory Table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-directory-table) に従い、全フィールドが 0 の 20 バイトを終端として確認する。最大 15 記述子のまま、ディレクトリの長さとして最大 4096 バイトを許す。終端以後は参照先の ILT、IAT、ヒントと関数名、DLL 名が領域に含まれる場合に、完全に収まる各バイトをビット集合に一度ずつ登録。穴の非ゼロ値、部分一致、重複、実行領域、意味のある項目がない拡張は拒否する。共通名領域の再利用やドライバー向け拡張は未対応。
+
+### 保護機能と公開関数の集計
+
+2026-12-28。[IMAGE_LOAD_CONFIG_DIRECTORY32](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory32)、[64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64)、[CFG の PE 仕様](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) を参照。私設の検査 API で容量をちょうど 32880 にした場合のみ、さらに 12 語を返す。デバッグ種別の集合、構造体の Size、先頭からポインター幅ごとに区切った各部分が非ゼロかどうかの 64 ビット、GuardFlags、関数 ID・アドレスを取った IAT・長距離ジャンプ・例外継続の件数、外部公開の基数・スロット数・名前数。型 31 以上はビット 31。PE 内のポインターを追跡せず、クッキー、アドレス、パスを出力しない。従来の 2 形式は追加の読み取りも伴わない。通常のロードや認証判断とは分離した。

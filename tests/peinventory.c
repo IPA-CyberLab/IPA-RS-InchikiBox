@@ -56,10 +56,85 @@ static int known_number(const char *module, unsigned number) {
     return module[0] == 'a' && number == 17;
 }
 static LinkInventory report;
-static int inspect(unsigned n) {
+static int read_report(unsigned n, int extended) {
     LinkInput in = {.source = data, .read = read_at, .known = known, .known_number = known_number};
+    in.policy = extended;
     queries = 0;
     return link_inventory(&in, n, &report);
+}
+static int inspect(unsigned n) {
+    return read_report(n, 0);
+}
+static void check_control_metadata(void) {
+    reset();
+    u8 *h = data + 64, *dirs = h + 136, *d = data + 512, *config = d + 192;
+    encode(dirs + 8, 8, 0);
+    memset(d, 0, 512);
+    encode(dirs, 4, 4096);
+    encode(dirs + 4, 4, 40);
+    encode(d + 16, 4, 17);
+    encode(d + 20, 4, 42);
+    encode(d + 24, 4, 39);
+    encode(dirs + 48, 4, 4160);
+    encode(dirs + 52, 4, 84);
+    encode(d + 64 + 12, 4, 2);
+    encode(d + 64 + 28 + 12, 4, 20);
+    encode(d + 64 + 56 + 12, 4, 42);
+    encode(dirs + 80, 4, 4288);
+    encode(dirs + 84, 4, 320);
+    encode(config, 4, 320);
+    encode(config + 88, 8, ~0ull);
+    encode(config + 112, 8, ~0ull);
+    encode(config + 128, 8, 1);
+    encode(config + 136, 8, 384);
+    encode(config + 144, 4, 0x10000500);
+    encode(config + 168, 8, 73);
+    encode(config + 184, 8, 10);
+    encode(config + 272, 8, 7);
+    encode(config + 319, 1, 1);
+    CHECK(inspect(sizeof data));
+    const unsigned *p = report.policy;
+    for (unsigned i = 0; i < LinkPolicyWords; i++)
+        CHECK(!p[i]);
+    CHECK(read_report(sizeof data, 1));
+    CHECK(p[LinkDebugKinds] == 0x80100004 && p[LinkStructSize] == 320 &&
+          p[LinkFieldsLow] == 0xa74801 && p[LinkFieldsHigh] == 132 &&
+          p[LinkGuardFlags] == 0x10000500 && p[LinkTargets] == 384 && p[LinkAddressTaken] == 73 &&
+          p[LinkLongJumps] == 10 && p[LinkEhTargets] == 7 && p[LinkExportBase] == 17 &&
+          p[LinkExportCount] == 42 && p[LinkNamedExports] == 39);
+    encode(d + 24, 4, 43);
+    CHECK(!read_report(sizeof data, 1));
+    encode(d + 24, 4, 39);
+    encode(dirs + 52, 4, 83);
+    CHECK(!read_report(sizeof data, 1));
+    encode(dirs + 52, 4, 84);
+    encode(config + 136, 8, 0x100000000ull);
+    CHECK(!read_report(sizeof data, 1));
+    encode(config + 136, 8, 384);
+    encode(config, 4, 321);
+    CHECK(!read_report(sizeof data, 1));
+    encode(config, 4, 145);
+    CHECK(!read_report(sizeof data, 1));
+    encode(config, 4, 144);
+    CHECK(read_report(sizeof data, 1) && !p[LinkGuardFlags] && !p[LinkAddressTaken]);
+    encode(dirs + 80, 4, ~0u);
+    CHECK(!read_report(sizeof data, 1) && inspect(sizeof data));
+    encode(dirs + 80, 4, 4288);
+    encode(dirs + 84, 4, 192);
+    memset(config, 0, 320);
+    encode(config, 4, 192);
+    encode(config + 84, 4, 105);
+    encode(config + 88, 4, 0x500);
+    encode(config + 108, 4, 98);
+    encode(config + 116, 4, 5);
+    encode(config + 168, 4, 23);
+    encode(h + 4, 2, 0x14c);
+    encode(h + 20, 2, 224);
+    encode(h + 24, 2, 0x10b);
+    memmove(h + 116, h + 132, 132 + 40);
+    CHECK(read_report(sizeof data, 1));
+    CHECK(p[LinkStructSize] == 192 && p[LinkGuardFlags] == 0x500 && p[LinkTargets] == 105 &&
+          p[LinkAddressTaken] == 98 && p[LinkLongJumps] == 5 && p[LinkEhTargets] == 23);
 }
 // Exercise the real bounded reader with non-adjacent pages. The recurrent
 // thunk/name pattern must fit the existing IPC allowance.
@@ -145,6 +220,7 @@ static void check_layout(void) {
 }
 void boot(void) {
     check_layout();
+    check_control_metadata();
     check_file_reads();
     reset();
     CHECK(inspect(sizeof data) && report.descriptors == 1 && report.sections == 1 &&
