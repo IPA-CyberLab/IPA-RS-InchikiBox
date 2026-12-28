@@ -81,12 +81,18 @@ static int link_declared(const char *dll, const char *name) {
             return 1;
     return 0;
 }
-static u32 link_report(u64 out, const LinkInventory *data) {
+static u32 link_report(u64 out, const LinkInventory *data, u32 capacity) {
     const u32 words[] = {data->machine,     data->length,      data->image,   data->sections,
                          data->descriptors, data->symbols,     data->missing, data->ordinal,
                          data->delay,       data->certificate, data->omitted, data->used};
     _Static_assert(sizeof words == LinkWords * 4, "link inventory wire header");
-    u8 *p = access_at(out, sizeof words + data->used, W);
+    // Preserve the original 32 KiB contract. Only callers requesting
+    // the exact extended size opt in to the 16 new little-endian words.
+    int extended = capacity == LinkBytes + LinkLayoutWords * 4;
+    u8 *p = access_at(out, extended ? capacity : sizeof words + data->used, W);
+    if (extended)
+        for (unsigned i = 0; i < LinkLayoutWords; i++)
+            encode(p + LinkBytes + i * 4, 4, data->layout[i]);
     for (unsigned i = 0; i < LinkWords; i++)
         encode(p + 4 * i, 4, words[i]);
     memcpy(p + sizeof words, data->names, data->used);
@@ -135,7 +141,7 @@ static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
     LinkInventory data;
     if (!link_inventory(&input, length, &data))
         return msi_external->cf.io ? msi_media_error(&msi_external->cf) : 193;
-    return link_report(out, &data);
+    return link_report(out, &data, capacity);
 }
 
 #include "filelink.h"
@@ -161,5 +167,5 @@ static u32 file_link_inventory(u64 handle, u64 out, u32 capacity) {
     LinkInventory data;
     if (!link_inventory(&input, view.length, &data))
         return view.status ? view.status : 193;
-    return link_report(out, &data);
+    return link_report(out, &data, capacity);
 }

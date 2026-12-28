@@ -1,11 +1,36 @@
 // Read PE32 and PE32+ linkage declarations without mapping an image or changing
 // any loader state. No imports are called. An entry in our export table
 // does not imply full support for all uses of that API.
+#include "zeroregion.h"
+// Optional wire suffix. Counts describe declarations, not approval.
+// Absent lookups, nonzero binding fields, IAT gaps and IAT size
+// mismatches are independent of name resolution.
+enum {
+    LinkMagic,
+    LinkSectionAlign,
+    LinkFileAlign,
+    LinkSubsystem,
+    LinkDllFlags,
+    LinkDirs,
+    LinkImportSize,
+    LinkIatSize,
+    LinkExceptionSize,
+    LinkRelocSize,
+    LinkTlsSize,
+    LinkConfigSize,
+    LinkZero,
+    LinkDense,
+    LinkImportFlags,
+    LinkDebugSize,
+    LinkLayoutWords
+};
+enum { LinkNoLookup = 1, LinkBound = 2, LinkIatOrder = 4, LinkIatLength = 8 };
 enum { LinkSections = 96, LinkWords = 12, LinkBytes = 32768 };
 typedef struct {
     unsigned machine, length, image, sections, descriptors, symbols, missing, ordinal;
     unsigned delay, certificate, omitted, used;
     char names[LinkBytes - LinkWords * 4];
+    unsigned layout[LinkLayoutWords];
 } LinkInventory;
 typedef struct {
     unsigned va, extent, offset, size, flags;
@@ -62,9 +87,15 @@ static void link_gap(LinkInventory *r, const char *module, const char *symbol) {
         r->names[r->used++] = *symbol++;
     r->names[r->used++] = '\n';
 }
-static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, unsigned size) {
-    if (!start || !size)
+static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, unsigned size,
+                            unsigned iat_rva) {
+    u64 iat_bytes = 0;
+    unsigned *issues = &r->layout[LinkImportFlags];
+    if (!start || !size) {
+        if (iat_rva || r->layout[LinkIatSize])
+            *issues |= LinkIatLength;
         return !start && !size;
+    }
     if (start >= r->image || size > r->image - start)
         return 0;
     for (unsigned j = 0; j <= 128 && (j + 1) * 20 <= size; j++) {
@@ -72,13 +103,22 @@ static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, uns
         if (!link_fetch(in, start + j * 20, entry, 20))
             return 0;
         u32 table = decode(entry, 4), name = decode(entry + 12, 4), iat = decode(entry + 16, 4);
-        if (!table && !name && !iat)
+        if (!table && !name && !iat) {
+            if (iat_bytes != r->layout[LinkIatSize])
+                *issues |= LinkIatLength;
             return !decode(entry + 4, 8) && j;
+        }
+        if (iat != iat_rva + iat_bytes)
+            *issues |= LinkIatOrder;
+        if (decode(entry + 4, 8))
+            *issues |= LinkBound;
         char module[128];
         if (j == 128 || !name || !iat || !link_word(in, name, module, 1))
             return 0;
-        if (!table)
+        if (!table) {
+            *issues |= LinkNoLookup;
             table = iat;
+        }
         r->descriptors++;
         unsigned width = r->machine == 0x14c ? 4 : 8;
         u64 by_number = 1ull << (8 * width - 1);
@@ -92,6 +132,7 @@ static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, uns
             if (!thunk) {
                 if (!k)
                     return 0;
+                iat_bytes += delta + width;
                 break;
             }
             if (++r->symbols > 2048)
@@ -150,6 +191,19 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
     r->delay = decode(h + directories + 13 * 8 + 4, 4);
     r->certificate = decode(h + directories + 4 * 8 + 4, 4);
     unsigned headers = decode(h + 84, 4);
+    unsigned *layout = r->layout, iat_rva = decode(h + directories + 12 * 8, 4);
+    layout[LinkMagic] = decode(h + 24, 2);
+    layout[LinkSectionAlign] = decode(h + 56, 4);
+    layout[LinkFileAlign] = decode(h + 60, 4);
+    layout[LinkSubsystem] = decode(h + 92, 2);
+    layout[LinkDllFlags] = decode(h + 94, 2);
+    for (unsigned i = 0; i < 16; i++)
+        if (decode(h + directories + 8 * i, 8))
+            layout[LinkDirs] |= 1u << i;
+    const unsigned dirs[] = {1, 12, 3, 5, 9, 10};
+    for (unsigned i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
+        layout[LinkImportSize + i] = decode(h + directories + 8 * dirs[i] + 4, 4);
+    layout[LinkDebugSize] = decode(h + directories + 6 * 8 + 4, 4);
     unsigned import_rva = decode(h + directories + 8, 4), bytes = decode(h + directories + 12, 4);
     if (!in->count || in->count > LinkSections || headers > length || headers > r->image ||
         (u64)pe + nt + 40 * in->count > headers)
@@ -169,6 +223,10 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
             (s->size &&
              (s->offset < headers || s->offset > length || s->size > length - s->offset)))
             return 0;
+        u64 first;
+        unsigned omitted = zero_region(s->va, s->extent, s->size, s->flags, &first);
+        if (omitted > layout[LinkZero])
+            layout[LinkZero] = omitted;
         for (unsigned j = 0; j < i; j++) {
             const LinkSection *p = in->section + j;
             if ((s->va < p->va + p->extent && p->va < s->va + s->extent) ||
@@ -177,5 +235,6 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
                 return 0;
         }
     }
-    return link_descriptors(in, r, import_rva, bytes);
+    layout[LinkDense] = r->image - layout[LinkZero];
+    return link_descriptors(in, r, import_rva, bytes, iat_rva);
 }

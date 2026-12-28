@@ -1,0 +1,4 @@
+LIBRARY IBSERVICE.dll
+EXPORTS
+IbInspectMsiBinaryW
+IbInspectFile

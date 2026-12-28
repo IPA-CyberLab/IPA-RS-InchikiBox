@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msidll,msipair,msilink}; do
+for d in tests/{msidll,msipair,msilink,loadmeta}; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msipair/PACKAGES.sha256 ]]; then tools/author-msi --pair; fi
@@ -35,6 +35,9 @@ for media in x86_64 aarch64; do
     large=$(stat -c%s "tests/msipair/$media/Verify.dll")
     a="machine=$machine bytes=$small image=16384 sections=3 modules=2 imports=6 missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
     b="machine=$machine bytes=$large image=36851712 sections=4 modules=1 imports=2 missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
+    layout="machine=$machine magic=523 section=4096 raw=512 subsystem=2 flags=352"
+    first="$layout directories=4099 imports=60 iat=64 exception=0 reloc=0 tls=0 config=0 zero=0 dense=16384 issues=0 debug=0"
+    second="$layout directories=4131 imports=40 iat=24 exception=0 reloc=12 tls=0 config=0 zero=33488896 dense=3362816 issues=0 debug=0"
     offset=$(grep -aobF IsWow64Process2 "$f" | cut -d: -f1)
     [[ $offset =~ ^[0-9]+$ ]]
     missing="$dir/missing-$media"
@@ -55,6 +58,10 @@ for media in x86_64 aarch64; do
         expect 0 "${a/missing=0/missing=1}"$'\nkernel32.dll XsWow64Process2\n' \
             --check-msi-media "$missing" --args GuestActions "$guest"
         expect 1 'inspect=193' --check-msi-media "$invalid" --args GuestActions "$guest"
+        metadata="tests/loadmeta/$cpu.exe"
+        expect 0 "$first" --check-msi-media "$f" --args GuestActions "$metadata"
+        expect 0 "$second" --check-msi-media "$f" --args Quality "$metadata"
+        expect 1 'inspect=193' --check-msi-media "$invalid" --args GuestActions "$metadata"
         echo "MSI declarations media=$media reader=$cpu small=$small large=$large missing and malformed passed"
     done
 done

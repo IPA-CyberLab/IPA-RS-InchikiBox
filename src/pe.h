@@ -261,13 +261,13 @@ static void plan_zero_section(unsigned index, u64 sections, unsigned count, u64 
     for (unsigned i = 0; i < count; i++) {
         u64 row = sections + 40 * i;
         u64 va = field(row + 12, 4), memory = field(row + 8, 4), raw = field(row + 16, 4);
-        if (memory <= raw + 2 * Page || va < headers || va + memory > extent ||
-            (field(row + 36, 4) & 0xe0000000u) != 0xc0000000u)
+        if (va < headers || va + memory > extent)
             continue;
-        u64 first = (va + raw + Page + ZeroBlock - 1) / ZeroBlock * ZeroBlock;
-        u64 end = (va + memory - Page) / ZeroBlock * ZeroBlock;
-        if (first >= end || extent - (end - first) + ZeroBlock > room)
+        u64 first = 0;
+        unsigned omitted = zero_region(va, memory, raw, field(row + 36, 4), &first);
+        if (!omitted || extent - omitted + ZeroBlock > room)
             continue;
+        u64 end = first + omitted;
         ZeroSection *z = &zero_sections[index];
         *z = (ZeroSection){
             .first = first, .end = end, .limit = room, .used = extent - (end - first)};

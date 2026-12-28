@@ -2184,3 +2184,7 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### ホストの環境変数の寿命
 
 2026-12-28。Linux man-pages 6.20 の [execve](https://man7.org/linux/man-pages/man2/execve.2.html)、[proc_pid_environ](https://man7.org/linux/man-pages/man5/proc_pid_environ.5.html)、[PR_SET_DUMPABLE](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) を確認。静的 ELF の初期スタックに環境変数の文字列も残るため、inchiki と通常の seat ではワーカーを作る前に文字列と envp の各ポインターを volatile 書き込みで消す。argv、auxv とゲスト独自の環境ブロックは維持。専用の RDP 起動経路はホスト側で execve に環境を渡すため別扱いとし、tools/rdp-host で env -i と必要なパスのみを使用する。コマンドラインに秘密を置かない。起動直後の読取、同一 UID の別プロセス、Pod 間の権限や外部からの認証はこの試験の対象外。
+
+### ロード前の PE 宣言の確認
+
+2026-12-28。[PE/COFF の PE32 と PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[IMAGE_OPTIONAL_HEADER64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_optional_header64)、[Load Configuration](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64)、[CFG の PE メタデータ](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) を参照。宣言の一致だけで実行の可否を判定できない。私設の IbInspectMsiBinaryW と IbInspectFile に対し、従来の 32768 バイトの報告を保ち、容量がちょうど 32832 のときだけ末尾に 16 個の 32 ビット値を返す。Magic、セクションとファイルのアラインメント、Subsystem、DllCharacteristics、空でないディレクトリのビット集合、インポート、IAT、例外、再配置、TLS、Load Config の各バイト数、自作ローダーの規則で省ける最大の連続ゼロ領域と残る仮想長、インポート配置の特徴、Debug のバイト数の順。配置フラグは 1 が独立した検索表なし、2 が結合関連欄あり、4 が記述子順と IAT 順の不一致、8 が IAT 長の不一致。結合の承認、署名検証、機能や安全性の判定には使わない。実行セクション内の参照、越境や重なりは引き続き拒否し、既存の読み取り予算と 1 回制限を保持する。

@@ -1,7 +1,9 @@
 // A large zero-filled part of one writable section may be omitted from
 // the dense layout. Guest RVAs never change. The host mapping is fixed
 // before seccomp, and stays within the original per-image allocation.
-enum { ImageSpanLimit = 64 * 1024 * 1024, ZeroBlock = 65536 };
+#include "zeroregion.h"
+enum { ImageSpanLimit = 64 * 1024 * 1024 };
+_Static_assert((unsigned)Page == ZeroPage, "zero region guest page size");
 typedef struct ZeroSection {
     unsigned first, end;                   // omitted virtual interval, aligned to ZeroBlock
     unsigned used, baseline, limit;        // physical byte offsets within the image

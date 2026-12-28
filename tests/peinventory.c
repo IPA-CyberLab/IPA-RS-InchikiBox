@@ -99,7 +99,52 @@ static void check_file_reads(void) {
     f = (FileLink){.length = FileBytes};
     CHECK(!file_link_read(&f, 0, b, 1) && f.status == 5);
 }
+static void check_layout(void) {
+    reset();
+    u8 *h = data + 64, *dir = h + 136, *table = data + 512;
+    CHECK(inspect(sizeof data));
+    const unsigned *p = report.layout;
+    CHECK(p[LinkMagic] == 0x20b && p[LinkDirs] == 2 && p[LinkImportSize] == 40 &&
+          p[LinkIatSize] == 0 && p[LinkDense] == 0x2000 &&
+          p[LinkImportFlags] == (LinkIatOrder | LinkIatLength));
+    encode(h + 56, 4, 4096);
+    encode(h + 60, 4, 512);
+    encode(h + 92, 2, 3);
+    encode(h + 94, 2, 0x4160);
+    encode(dir + 12 * 8, 4, 4224);
+    encode(dir + 12 * 8 + 4, 4, 24);
+    encode(dir + 3 * 8 + 4, 4, 96);
+    encode(dir + 5 * 8 + 4, 4, 128);
+    encode(dir + 6 * 8 + 4, 4, 28);
+    encode(dir + 9 * 8 + 4, 4, 40);
+    encode(dir + 10 * 8 + 4, 4, 320);
+    CHECK(inspect(sizeof data));
+    CHECK(p[LinkSectionAlign] == 4096 && p[LinkFileAlign] == 512 && p[LinkSubsystem] == 3 &&
+          p[LinkDllFlags] == 0x4160 && p[LinkDirs] == 0x166a && p[LinkIatSize] == 24 &&
+          !p[LinkImportFlags] && p[LinkExceptionSize] == 96 && p[LinkRelocSize] == 128 &&
+          p[LinkDebugSize] == 28 && p[LinkTlsSize] == 40 && p[LinkConfigSize] == 320);
+    encode(table + 4, 4, 1);
+    CHECK(inspect(sizeof data) && p[LinkImportFlags] == LinkBound);
+    encode(table + 4, 4, 0);
+    encode(table, 4, 0);
+    memcpy(table + 128, table + 64, 24);
+    CHECK(inspect(sizeof data) && p[LinkImportFlags] == LinkNoLookup);
+    encode(dir + 12 * 8, 4, ~0u);
+    CHECK(inspect(sizeof data) && p[LinkImportFlags] == (LinkNoLookup | LinkIatOrder));
+    reset();
+    encode(h + 80, 4, 0x60000);
+    encode(h + 264 + 8, 4, 0x5f000);
+    encode(h + 264 + 36, 4, 0xc0000040);
+    CHECK(inspect(sizeof data) && p[LinkZero] == 0x40000 && p[LinkDense] == 0x20000);
+    encode(h + 264 + 36, 4, 0xe0000040);
+    CHECK(!inspect(sizeof data)); // executable import storage remains forbidden
+    encode(dir + 8, 8, 0);
+    CHECK(inspect(sizeof data) && !p[LinkZero] && p[LinkDense] == 0x60000);
+    encode(h + 264 + 36, 4, 0x40000040);
+    CHECK(inspect(sizeof data) && !p[LinkZero]);
+}
 void boot(void) {
+    check_layout();
     check_file_reads();
     reset();
     CHECK(inspect(sizeof data) && report.descriptors == 1 && report.sections == 1 &&
@@ -131,6 +176,8 @@ void boot(void) {
     encode(table + 72, 8, 0);
     CHECK(inspect(sizeof data) && report.machine == 0x14c && queries == 1 && report.symbols == 2 &&
           report.ordinal == 1 && report.missing == 1);
+    CHECK(report.layout[LinkMagic] == 0x10b && report.layout[LinkDirs] == 2 &&
+          report.layout[LinkImportSize] == 40);
     encode(meta + 120 + 14 * 8, 4, 4096);
     CHECK(!inspect(sizeof data));
     encode(meta + 120 + 14 * 8, 4, 0);

@@ -481,3 +481,31 @@ done
 2026-12-28。スレッド優先度の追加後、展開済み 1.106.6 の tailscaled.exe と tailscale.exe の未対応の静的インポート名は x64、ARM64 ともに 0 件。両ゲストの検査結果と状態ファイルの前後のハッシュは一致。導入処理は 4 組とも Wix4QueryNativeMachine の手順 337 で 50、再起動後の Tailscale は 1060。第三者 DLL とサービス本体は実行していない。599 の ARM64 媒体内は引き続き x86 PE32、__p__iob が未対応。
 
 2026-12-28。手順 599 で課題となる仮想長に対し、1 か所の大きいゼロ領域を持つ自作 DLL で 36851712 バイトのイメージを検証。公式 DLL のレイアウトや動作は未検証。ファイル長の上限 8 MiB は維持したため、展開済みの tailscaled.exe と tailscale.exe の読み込みは引き続き未対応。実サービスの登録、認証と RDP 接続は未達。
+
+### Tailscale 1.106.6 の PE 配置の前提
+
+2026-12-28。Linux x86-64、下記すべてを自作 loadmeta の AMD64 と ARM64 で解析し、結果が一致。パッケージの署名や実行の適合性は未判定。公式 PE は実行していない。単位はバイト。dense はゼロ領域を最大 1 か所省いたときの仮想長の見積もり。
+
+|媒体|対象|Machine|インポート長|IAT 長|例外|Load Config|dense|
+|---|---|---|---:|---:|---:|---:|---:|
+|amd64|手順 337|AMD64|240|2072|8748|320|438272|
+|arm64|手順 337|ARM64|240|2000|5640|320|434176|
+|amd64|TSCA|AMD64|2568|528|35568|320|3334144|
+|arm64|TSCA|I386|2048|268|0|192|3244032|
+|amd64|tailscaled.exe|AMD64|1464|408|281592|320|26730496|
+|arm64|tailscaled.exe|ARM64|1438|400|0|320|24367104|
+|amd64|tailscale.exe|AMD64|1464|408|173832|320|18055168|
+|arm64|tailscale.exe|ARM64|1438|400|0|320|16375808|
+
+手順 337 の両 DLL は記述子順と IAT 順が異なる。DllCharacteristics は 0x4160、TLS 40、Debug 84。CFG を含む制御情報を検証して実装する必要がある。TSCA と両 EXE では記述子だけの長さを前提にできず、サービスの x64 版には既存の関数表上限を超える例外情報もある。ファイル長、CPU、隔離と権限の制約は別途残る。
+
+```bash
+# 前節の読取専用の媒体と検査用状態を使用する。例は amd64。
+(cd tests/loadmeta && sha256sum -c SHA256SUMS)
+for reader in x86_64 aarch64; do
+    build/inchiki --check-msi-media "$media" --args Wix4UtilCA_X64 "tests/loadmeta/$reader.exe"
+    build/inchiki --check-msi-media "$media" --args TSCA "tests/loadmeta/$reader.exe"
+    build/inchiki --package-mib 128 --state-scope private/amd64 --state "$state" \
+        --args '@PFiles64\Tailscale\tailscaled.exe' "tests/loadmeta/$reader.exe"
+done
+```
