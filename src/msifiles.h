@@ -13,8 +13,9 @@ typedef struct {
     u8 content[FileBytes];
     Message batch;
 } MsiPlan;
-static int msi_columns(MsiTable *t, const char *names, unsigned numeric, unsigned keys) {
-    if (!t || !t->rows || t->rows > FileCount)
+static int msi_columns_limit(MsiTable *t, const char *names, unsigned numeric, unsigned keys,
+                             unsigned limit) {
+    if (!t || !t->rows || t->rows > limit)
         return 0;
     for (unsigned i = 0; i < t->count; i++) {
         MsiText name = t->columns[i].name;
@@ -29,6 +30,9 @@ static int msi_columns(MsiTable *t, const char *names, unsigned numeric, unsigne
             return 0;
     }
     return !*names;
+}
+static int msi_columns(MsiTable *t, const char *names, unsigned numeric, unsigned keys) {
+    return msi_columns_limit(t, names, numeric, keys, FileCount);
 }
 static MsiText msi_field(MsiPlan *p, const MsiTable *t, unsigned r, unsigned col) {
     return p->db->strings[msi_raw(t, r, col)];

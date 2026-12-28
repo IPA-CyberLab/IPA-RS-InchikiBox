@@ -26,14 +26,15 @@ static int msi_file_sequence(MsiPlan *plan) {
     }
     return 1;
 }
-static u32 msi_run_install(MsiSession *session) {
+static u32 msi_plan_platform(MsiPlan *p) {
+    MsiSession *session = p->session;
     if (session->restricted)
         return 5;
     if (!msi_installer_thread())
         return 1601;
-    MsiPlan plan = {.session = session, .db = msi_books + session->index};
-    const MsiInfoField *info = plan.db->summary.field;
-    MsiText platform = package_machine == 0xaa64 ? MSI_LITERAL("Arm64") : MSI_LITERAL("x64");
+    const MsiInfoField *info = p->db->summary.field;
+    MsiText platform = (package_machine & ~StagePackageFiles) == 0xaa64 ? MSI_LITERAL("Arm64")
+                                                                        : MSI_LITERAL("x64");
     MsiText value = info[7].text;
     if (value.n <= platform.n || value.s[platform.n] != ';' ||
         !msi_same((MsiText){value.s, platform.n}, platform))
@@ -42,6 +43,17 @@ static u32 msi_run_install(MsiSession *session) {
     if (!msi_same(language, msi_get(session, MSI_LITERAL("ProductLanguage"))) ||
         (!msi_same(language, MSI_LITERAL("1041")) && !msi_same(language, MSI_LITERAL("1033"))))
         return 1623;
+    return 0;
+}
+#include "msistage.h"
+static u32 msi_run_install(MsiSession *session) {
+    if (package_machine & StagePackageFiles)
+        return 5;
+    MsiPlan plan = {.session = session, .db = msi_books + session->index};
+    u32 platform = msi_plan_platform(&plan);
+    if (platform)
+        return platform;
+    const MsiInfoField *info = plan.db->summary.field;
     // Require a per-user package with an entirely supported action graph.
     plan.compressed = info[15].number == 10;
     if (session->index == MsiBooks) {
@@ -88,13 +100,15 @@ static u32 msi_run_install(MsiSession *session) {
     plan.batch.c = 1;
     return rpc(&plan.batch) ? 1603 : 0;
 }
-static u32 msi_request_install(u64 name, u64 command, int wide) {
+static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
     if (!name)
         return 87;
     if (!system_services || process_id != 4)
         return 1601;
     ResolvedPath source;
     int external = msi_media_name(name, wide);
+    if (stage && (!external || !archive_capacity))
+        return 5;
     if (external
             ? !media_path
             : (!resolve_path(name, wide, 0, &source) || !source.relative.ch[0] || source.trailing))
@@ -125,6 +139,8 @@ static u32 msi_request_install(u64 name, u64 command, int wide) {
         target = folder.relative;
     }
     Message m = {.op = NetworkQuery, .a = InstallerPort, .c = arm ? 0xaa64 : 0x8664};
+    if (stage)
+        m.c |= StagePackageFiles;
     if (external) {
         const u16 path[] = u"D:\\Package.msi";
         m.b = sizeof(path) / sizeof(*path);
@@ -139,10 +155,14 @@ static u32 msi_request_install(u64 name, u64 command, int wide) {
 }
 static u32 msi_action_api(unsigned id, const u64 *a) {
     if (id == ApiMsiInstallProductW || id == ApiMsiInstallProductA)
-        return msi_request_install(a[0], a[1], id == ApiMsiInstallProductW);
+        return msi_request_install(a[0], a[1], id == ApiMsiInstallProductW, 0);
+    if (id == ApiIbStagePackageFilesW)
+        return msi_request_install(a[0], a[1], 1, 1);
     MsiSession *s = msi_session(a[0]);
     if (!s)
         return 6;
+    if (id == ApiIbStageSessionFiles)
+        return msi_stage_sources(s);
     unsigned n;
     u32 err = msi_read_text(a[1], id == ApiMsiDoActionW, &n);
     if (err || !a[1])

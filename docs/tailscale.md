@@ -207,3 +207,46 @@ done
 ### Windows Installer への導入依頼
 
 2026-12-28、Linux x86-64。`tests/msisetup` から同じ CPU 用の公式 MSI を指定し、`guest/system` の x64 版と ARM64 版それぞれに依頼した。4 通りとも標準出力 `MsiInstallProduct=50`、終了値 1。昇格不要な 8 表のプロファイルに限定しており、媒体の Word Count 2 と 43 表には未対応である。自作の PE と独自の Installer 実装で公開された表を検査した範囲で停止し、製品のコード、カスタムアクション、アダプターは実行していない。顧客用の成果物への取り込みはない。
+
+### 専用ボリュームへの展開と再読込
+
+2026-12-28、Linux x86-64、外部通信禁止。公式 MSI は利用者の私有媒体として扱い、展開物もボリュームごとビルド・配布対象から外した。自作のゲスト PE だけを実行した。[独立したファイル展開](design.md#製品のインストールと独立したファイル展開) の結果を示す。
+
+| 1.106.6 媒体 | 要求 PE | サービス PE | 保存したバイト数 | x64 から再読込 | ARM64 から再読込 |
+| --- | --- | --- | ---: | ---: | ---: |
+| AMD64 | x64 | ARM64 | 103,184,332 | 8/8 | 8/8 |
+| ARM64 | ARM64 | x64 | 127,550,652 | 9/9 | 9/9 |
+
+各ファイルを別の起動で開き、属性、File 表と一致する長さ、先頭 1 バイトと末尾 1 バイトの読取件数、EOF を確認した。内容の全バイト比較と Authenticode 検証は未実施。ARM64 版は 1 ページ転送でワーカーが 3 回シグナル 9 で終了した。未確定のファイルは再起動時に見えなかった。CPU 上限を変えずに最大 4 ページ転送と短い一致列のコピーを導入した後、同じ状態ファイルへの再試行が成功した。物理 ARM64 での私有媒体試験は未検証。
+
+両ボリュームで `msiserver` は状態 4、`Tailscale` は `OpenService` エラー 1060。[ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table) に単独プロセス、自動開始、通常のエラー処理の指定があり、[ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table) のイベントは 163。表を読めてもサービスは登録されない。`MsiInstallProductW` は再試験でも全 4 組で 50。管理用イメージの生成、通常の製品導入、サービス起動、アダプター、ログイン、RDP での接続はいずれも未達。
+
+`MSI` は上でハッシュを照合した私有媒体の絶対パス。下記は AMD64 の例。ARM64 の場合は媒体、`machine=arm64`、`client=aarch64`、`server=x86_64` に変更する。既存の保存領域を上書きしない。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/installer-cabinet
+machine=amd64
+client=x86_64
+server=aarch64
+umask 077
+folder=$(mktemp -d)
+v="$folder/$machine.state"
+opts=(--package-mib 128 --state-scope "private/$machine")
+for mode in layout service steps types; do
+    build/inchiki --msi-media "$MSI" --args "$mode" "tests/msiplan/$client.exe"
+done
+build/inchiki "${opts[@]}" --create-state "$v"
+build/inchiki "${opts[@]}" --state "$v" --msi-media "$MSI" \
+    --system-services "tests/msistage/$client.exe" "guest/stage/$server.exe"
+for reader in x86_64 aarch64; do
+    build/inchiki "${opts[@]}" --state "$v" --args 'PFiles64\Tailscale\tailscaled.exe' \
+        "tests/msisize/$reader.exe"
+    printf '\n'
+done
+build/inchiki "${opts[@]}" --state "$v" --args 'msiserver Tailscale' \
+    --system-services "tests/scquery/$client.exe" "guest/stage/$server.exe"
+```
+
+最後の照会の期待終了値は 1。`PFiles64` は MSI の Directory 表から得た仮の配置先であり、実際のプログラムフォルダーや端末登録とは区別する。

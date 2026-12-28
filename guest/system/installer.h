@@ -9,6 +9,9 @@ API D MsiCloseHandle(D);
 API D MsiCreateRecord(D);
 API D MsiRecordSetInteger(D, D, int);
 API int MsiRecordGetInteger(D, D);
+#ifdef WITH_STAGE
+API D IbStageSessionFiles(D);
+#endif
 static int initialized;
 static D start_installer(void) {
     D status = CoInitializeEx(0, 0);
@@ -39,8 +42,14 @@ static D install_request(const Request *r) {
     if (status)
         return status;
     status = MsiSetPropertyW(h, L"TARGETDIR", path + r->argument);
-    if (!status)
-        status = MsiDoActionW(h, L"INSTALL");
+    if (!status) {
+#ifdef WITH_STAGE
+        if (r->flags & 0x10000)
+            status = IbStageSessionFiles(h);
+        else
+#endif
+            status = MsiDoActionW(h, L"INSTALL");
+    }
     D closed = MsiCloseHandle(h);
     return status ? status : closed;
 }

@@ -1,0 +1,22 @@
+@ServiceInstall absent
+@ServiceControl absent
+@Directory
+TARGETDIR		SourceDir
+APPDIR	TARGETDIR	GuestApp:.
+@Component
+Documents	APPDIR	256	First
+@File
+First	Documents	One.txt	19	1
+Second	Documents	Two.txt	11	2
+@InstallExecuteSequence
+800	CostInitialize
+900	FileCost
+1000	CostFinalize
+1400	InstallValidate
+1500	InstallInitialize
+4000	InstallFiles
+6600	InstallFinalize
+@AdminExecuteSequence absent
+@CustomAction absent
+@Feature
+Main	1

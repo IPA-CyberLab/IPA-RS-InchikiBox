@@ -176,7 +176,7 @@ static long allocate_worker(unsigned slot) {
         install_cabinet = worker_arena(sizeof(*install_cabinet));
     int archive_service = archive_capacity && system_services && slot == 1;
     if (archive_service && msi_external)
-        install_page = worker_arena(ArchivePage);
+        install_page = worker_arena(ArchiveBurst * ArchiveRow);
     if ((check_media || archive_service) && msi_external)
         install_sweep = worker_arena(sizeof(*install_sweep));
     return 0;

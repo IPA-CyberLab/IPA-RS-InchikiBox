@@ -952,4 +952,6 @@ SERVICE(MsiDoActionA, Msi, 2, InstallerCall)
 SERVICE(MsiRecordReadStream, Msi, 4, InstallerCall)
 SERVICE(MsiRecordSetStreamW, Msi, 3, InstallerCall)
 SERVICE(MsiRecordSetStreamA, Msi, 3, InstallerCall)
+SERVICE(IbStagePackageFilesW, Ibservice, 2, InstallerCall)
+SERVICE(IbStageSessionFiles, Ibservice, 1, InstallerCall)
 #undef SERVICE

@@ -5,7 +5,9 @@ set -euo pipefail
 export LC_ALL=C
 source tools/workspace-env
 tools/preflight build/inchiki
-(cd tests/msicab && sha256sum --strict --quiet -c SHA256SUMS)
+for d in tests/{msicab,msistage,msiplan,msisize,msisetup} guest/{system,stage}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
 work=$(mktemp -d)
 cleanup() {
     local f
@@ -15,6 +17,14 @@ cleanup() {
     rmdir "$work"
 }
 trap cleanup EXIT
+expect() {
+    local code=$1 value=$2 rc=0
+    shift 2
+    timeout 12 build/inchiki "$@" >"$work/actual" || rc=$?
+    [[ $rc == "$code" ]]
+    printf '%s' "$value" >"$work/value"
+    cmp "$work/actual" "$work/value"
+}
 for arch in x86_64 aarch64; do
     pe=tests/msicab/$arch.exe
     timeout 10 build/inchiki "$pe" >"$work/out"
@@ -34,6 +44,33 @@ for arch in x86_64 aarch64; do
         timeout 10 build/inchiki --check-msi-media "$msi" --args private \
             "tests/msicab/$guest.exe" >"$work/out"
         cmp "$work/out" "$work/expected"
+        # Public table output includes the sequence, LongName/ShortName
+        # pairs and explicit absence of service and custom-action tables.
+        for mode in service layout steps types; do
+            timeout 10 build/inchiki --msi-media "$msi" --args "$mode" \
+                "tests/msiplan/$guest.exe" >"$work/$mode"
+        done
+        cat "$work"/{service,layout,steps,types} >"$work/plan"
+        cmp "$work/plan" tests/msiplan/expected.txt
+        client=tests/msistage/$arch.exe
+        service=guest/stage/$guest.exe
+        expect 1 'IbStagePackageFiles=5' --msi-media "$msi" --system-services "$client" "$service"
+        opts=(--package-mib 4 --state-scope stage/test)
+        state=("${opts[@]}" --state "$work/vol")
+        timeout 10 build/inchiki "${opts[@]}" --create-state "$work/vol"
+        mount=("${state[@]}" --msi-media "$msi" --system-services)
+        # A legacy service must not reinterpret the request as INSTALL.
+        expect 1 'IbStagePackageFiles=5' "${mount[@]}" "$client" "guest/system/$guest.exe"
+        if [[ $guest != "$arch" ]]; then
+            expect 1 'IbStagePackageFiles=1633' "${mount[@]}" "tests/msistage/$guest.exe" "$service"
+        fi
+        expect 11 '' "${state[@]}" --args 'GuestApp\One.txt' "tests/msisize/$guest.exe"
+        expect 0 'IbStagePackageFiles=0' "${mount[@]}" "$client" "$service"
+        expect 0 'bytes=19' "${state[@]}" --args 'GuestApp\One.txt' "tests/msisize/$guest.exe"
+        expect 0 'bytes=11' "${state[@]}" --args 'GuestApp\Two.txt' "tests/msisize/$arch.exe"
+        expect 1 'IbStagePackageFiles=1603' "${mount[@]}" "$client" "$service"
+        unlink "$work/vol"
+        echo "MSI staging client=$arch service=$guest private readonly restart passed"
         echo "MSI cabinet reader=$guest media=$arch sha256=$digest MSZIP members=2"
     done
 done

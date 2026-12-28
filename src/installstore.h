@@ -6,7 +6,7 @@ static unsigned staged, stage_cost;
 static u64 archive_limit;
 static unsigned next_archive_size(void) {
     unsigned n = prepared.value - staged;
-    return n > ArchivePage ? ArchivePage : n;
+    return n > ArchiveChunk ? ArchiveChunk : n;
 }
 // Large-volume requests have a 30-second absolute bound. Only completing a
 // full write batch or the final page earns another five seconds of idle
@@ -18,6 +18,21 @@ static int archive_packet(int fd, const Message *m) {
     return fd == channels[1].request[0] && installer_owner(1, m->a) && prepared.a == m->a &&
            !m->c && m->b == staged && m->n && m->n <= archive_capacity - stage_cost &&
            m->n == next_archive_size();
+}
+// Up to four pages with four reserved bytes between consecutive rows.
+// The broker selects the destination from validated local progress. No
+// worker-supplied offset, padding or CRC is trusted or persisted.
+static int archive_wire(int op, int fd, const Message *m) {
+    if (!m->n || m->n > ArchiveChunk)
+        return 0;
+    unsigned bytes = m->n + (m->n - 1) / ArchivePage * 4;
+    if (op == Write)
+        return install_page && exact(op, fd, install_page, bytes);
+    if (op != Read || !archive_pending || !archive_packet(fd, m) || staged % ArchiveChunk)
+        return 0;
+    unsigned row = staged / ArchivePage % ArchiveBatch;
+    return bytes <= (ArchiveBatch - row) * ArchiveRow &&
+           exact(op, fd, archive_pending + row * ArchiveRow, bytes);
 }
 static void clear_archive(void) {
     memset(&prepared, 0, sizeof(prepared));
@@ -47,11 +62,15 @@ static u32 archive_request(Message *m) {
         if (n > archive_capacity - stage_cost)
             return 1816;
         stage_cost += n;
-        u32 error =
-            archive_write(staged / ArchivePage, transfer_bytes, n, staged + n == prepared.value);
-        if (error)
-            return error;
-        staged += n;
+        while (n) {
+            unsigned bytes = n > ArchivePage ? ArchivePage : n;
+            u32 error =
+                archive_write(staged / ArchivePage, bytes, staged + bytes == prepared.value);
+            if (error)
+                return error;
+            staged += bytes;
+            n -= bytes;
+        }
         if (staged == prepared.value || staged % (ArchivePage * ArchiveBatch) == 0)
             scm.deadline = archive_deadline(monotonic(), archive_limit);
         return 0;

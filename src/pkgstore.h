@@ -4,12 +4,15 @@
 enum {
     ArchivePage = VolumeBytes,
     ArchiveBatch = 16,
+    ArchiveBurst = 4,
+    ArchiveChunk = ArchiveBurst * ArchivePage,
     ArchiveRow = ArchivePage + 4,
     ArchiveReads = (64 * 1024 * 1024) / ArchivePage
 };
 static unsigned archive_capacity, archive_used, archive_visits;
 static u8 archive_scratch[ArchiveRow];
-static u8 *archive_pending;
+_Static_assert(ArchiveBatch % ArchiveBurst == 0, "whole archive frames");
+static u8 *archive_pending, *install_page;
 static unsigned archive_option(const char *s) {
     if (!s || *s < '1' || *s > '9')
         return 0;
@@ -63,13 +66,13 @@ static int archive_transfer(unsigned op, unsigned page, unsigned rows, u8 *data)
     }
     return 1;
 }
-static u32 archive_write(unsigned page, const u8 *bytes, unsigned n, int last) {
+static u32 archive_write(unsigned page, unsigned n, int last) {
     if (!n || n > ArchivePage || archive_used || !archive_pending ||
         page >= archive_capacity / ArchivePage)
         return 87;
     unsigned slot = page % ArchiveBatch;
     u8 *dest = archive_pending + ArchiveRow * slot;
-    memcpy(dest, bytes, n);
+    // The packet was read directly into these rows. Replace all padding and CRCs.
     memset(dest + n, 0, ArchivePage - n);
     encode(dest + ArchivePage, 4, archive_crc(page, dest));
     if ((slot + 1 == ArchiveBatch || last) &&

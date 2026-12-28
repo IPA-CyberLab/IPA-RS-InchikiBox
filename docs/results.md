@@ -1985,3 +1985,7 @@ tests/installer-package
 初回は 32 KiB 単位の転送で 2 回とも途中でタイムアウトした。64 KiB 転送、16 ページの一括書き込みにした後も 1 回は保存確定後にタイムアウトを報告した。進捗・確定・応答を分けた後の各 1 回の計測は、x64 クライアントと ARM64 サービスで 7.418 秒・11,572 KiB、逆で 5.560 秒・13,296 KiB。`tests/measure.c` による CLI の実時間と最大 RSS で、新規ボリュームの作成を含めない。
 
 `642069d4` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52295090868/job/161727861407) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52295090868/job/161727860713) の双方で同一の自作大容量 MSI と読取 PE の全 4 組について、最後のブロックまでの検査と末尾破損の検出を確認。保存機能の試験とは分けて集計する。
+
+### ファイル展開専用の相互運用
+
+2026-12-28、Linux x86-64。`tests/installer-cabinet` で x64 と ARM64 の自作クライアント・サービス全 4 組の展開を実施。読み取り専用の 19 と 11 バイトを再起動後に読めた。従来サービス、保存領域なし、CPU 不一致、再配置は失敗した。自作 MSI の公開表を両 ISA から照会し、`tests/msiplan/expected.txt` と一致した。`tests/install-large` も 4 組成功。公式媒体で行った照会、配置、未登録の確認は [私有媒体の記録](tailscale.md#専用ボリュームへの展開と再読込) に分けた。

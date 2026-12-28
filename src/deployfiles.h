@@ -137,7 +137,9 @@ static void deploy_request(unsigned owner, Message *m) {
     u32 status = 5;
     if (installer_owner(owner, m->a)) {
         if (m->op == DeployFiles) {
-            status = prepared.a ? 87 : deploy_volume(m);
+            status = (channels[0].pending.c & StagePackageFiles) ? 5
+                     : prepared.a                                ? 87
+                                                                 : deploy_volume(m);
             if (!status && m->c)
                 net_host.installed = 1;
         } else

@@ -10,6 +10,7 @@ enum {
     InstallerPort = NetworkPorts,
     SystemPorts,
     ServiceRequestBytes = 272,
+    StagePackageFiles = 0x10000,
     NetStarting = 1,
     NetServing,
     NetDraining,
@@ -109,9 +110,12 @@ static int request_valid(const Message *m) {
         return 1;
     }
     if (m->op == NetworkQuery && m->a == InstallerPort) {
+        unsigned machine = m->c & ~StagePackageFiles;
+        if ((m->c & StagePackageFiles) && (!archive_capacity || !media_path))
+            return 0;
         // Two nonempty terminated UTF-16 strings: package and target directory.
         if (!system_services || m->n > ServiceRequestBytes - 16 || m->n < 8 || (m->n & 1) ||
-            m->b < 2 || m->b > m->n / 2 - 2 || (m->c != 0x8664 && m->c != 0xaa64))
+            m->b < 2 || m->b > m->n / 2 - 2 || (machine != 0x8664 && machine != 0xaa64))
             return 0;
         for (unsigned j = 0; j < m->n / 2; j++)
             if ((!decode(m->data + 2 * j, 2)) != (j + 1 == m->b || j + 1 == m->n / 2))

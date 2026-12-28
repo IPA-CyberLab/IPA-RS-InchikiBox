@@ -4,7 +4,8 @@
 #include "msipackage.h"
 #include "msiaction.h"
 static u32 installer_api(unsigned id, const u64 *a) {
-    if (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA)
+    if ((id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) || id == ApiIbStagePackageFilesW ||
+        id == ApiIbStageSessionFiles)
         return msi_action_api(id, a);
     if (id >= ApiMsiOpenDatabaseW && id <= ApiMsiViewClose)
         return msi_database_api(id, a);

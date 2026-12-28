@@ -108,32 +108,41 @@ static u32 msi_discard(void *arg, unsigned offset, const u8 *data, unsigned n) {
     *total += n;
     return 0;
 }
+static u32 msi_media_members(MsiPlan *plan) {
+    MsiData *db = plan->db;
+    plan->media = msi_table(db, MSI_LITERAL("Media"));
+    plan->files = msi_table(db, MSI_LITERAL("File"));
+    u32 err = msi_catalog_load(msi_external, db, plan->media);
+    if (!err)
+        err = msi_catalog_load(msi_external, db, plan->files);
+    if (err)
+        return err;
+    if (!msi_columns(plan->media, "DiskId LastSequence DiskPrompt Cabinet VolumeLabel Source", 3,
+                     1) ||
+        !msi_columns(plan->files,
+                     "File Component_ FileName FileSize Version Language Attributes Sequence", 0xc8,
+                     1) ||
+        plan->media->rows != 1 || msi_int(plan->media, 0, 0) != 1 ||
+        msi_int(plan->media, 0, 1) != (int)plan->files->rows)
+        return 50;
+    unsigned seen = 0;
+    for (unsigned i = 0; i < plan->files->rows; i++) {
+        unsigned seq = msi_int(plan->files, i, 7), size = msi_int(plan->files, i, 3);
+        if (!seq || seq > plan->files->rows || (seen & (1u << (seq - 1))) ||
+            size > CabLimit - plan->bytes)
+            return MsiInvalid;
+        seen |= 1u << (seq - 1);
+        plan->bytes += size;
+    }
+    return 0;
+}
 // Launch policy for a read-only package check. This is not an installer
 // action and neither registers the product nor runs code from the medium.
 static u32 msi_verify_cabinet(MsiData *db) {
-    MsiPlan p = {.db = db,
-                 .media = msi_table(db, MSI_LITERAL("Media")),
-                 .files = msi_table(db, MSI_LITERAL("File"))};
-    u32 err = msi_catalog_load(msi_external, db, p.media);
-    if (!err)
-        err = msi_catalog_load(msi_external, db, p.files);
+    MsiPlan p = {.db = db};
+    u32 err = msi_media_members(&p);
     if (err)
         return err;
-    if (!msi_columns(p.media, "DiskId LastSequence DiskPrompt Cabinet VolumeLabel Source", 3, 1) ||
-        !msi_columns(p.files,
-                     "File Component_ FileName FileSize Version Language Attributes Sequence", 0xc8,
-                     1) ||
-        p.media->rows != 1 || msi_int(p.media, 0, 0) != 1 ||
-        msi_int(p.media, 0, 1) != (int)p.files->rows)
-        return 50;
-    unsigned seen = 0;
-    for (unsigned i = 0; i < p.files->rows; i++) {
-        unsigned seq = msi_int(p.files, i, 7), size = msi_int(p.files, i, 3);
-        if (!seq || seq > p.files->rows || (seen & (1u << (seq - 1))) || size > CabLimit - p.bytes)
-            return MsiInvalid;
-        seen |= 1u << (seq - 1);
-        p.bytes += size;
-    }
     err = msi_cabinet_files(&p, 1);
     if (err)
         return err == 1603 ? MsiInvalid : err;
@@ -143,9 +152,8 @@ static u32 msi_verify_cabinet(MsiData *db) {
         return err;
     return err || written != p.bytes ? MsiInvalid : 0;
 }
-// This page belongs to the worker. Media reads and writes share the
-// transport buffer, so never leave a partial page in transfer_bytes.
-static u8 *install_page;
+// Keep installer output private and separate from the media read buffer.
+// The four-byte gaps between pages are zero in the anonymous worker arena.
 typedef struct {
     unsigned offset, total;
 } MsiProgress;
@@ -156,15 +164,15 @@ static u32 msi_archive_block(void *arg, unsigned offset, const u8 *data, unsigne
     while (n) {
         unsigned used = state->offset % ArchivePage;
         unsigned count = n > ArchivePage - used ? ArchivePage - used : n;
-        memcpy(install_page + used, data, count);
+        unsigned row = state->offset / ArchivePage % ArchiveBurst;
+        memcpy(install_page + row * ArchiveRow + used, data, count);
         state->offset += count;
         data += count;
         n -= count;
-        used += count;
-        if (used == ArchivePage || state->offset == state->total) {
+        used += count + row * ArchivePage;
+        if (used == ArchiveChunk || state->offset == state->total) {
             Message m = {
                 .op = StageArchive, .a = package_request, .b = state->offset - used, .n = used};
-            memcpy(transfer_bytes, install_page, used);
             if (rpc(&m))
                 return 29;
         }

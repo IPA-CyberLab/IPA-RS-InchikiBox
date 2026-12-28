@@ -1751,3 +1751,13 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 - [仲介処理](../src/installstore.h) は開始時・公開直前に対象パスと全長を再検証し、先頭から順番に完全なページと最後の端数だけを受け取る。累積書き込み上限は選択した容量。出力側は最大 1 MiB 分をまとめる。通常要求は従来どおり 5 秒。大容量転送は 1 MiB または末尾の進捗ごとに無応答 5 秒、要求から最長 30 秒。公開を同期した後、サービスの完了通知を別に 5 秒待つ。プロセスごとの CPU 上限はそのまま。
 - 検査途中で失敗した場合は、書いたページを参照するメタデータが存在しない。後の再試行は領域の先頭から上書きする。末尾まで通った要求に限ってボリュームの次の世代に全ファイルをまとめて登録する。[ページ](../src/pkgstore.h) にはボリュームの識別値と通番を含めた CRC-32 を付け、読み取り時に確認する。事故による破損検出用であり、ストレージ管理者による改変は防げない。
 - 一つの領域には新規の一括導入 1 件まで。保存済みの範囲は重複も隙間も許さない。ゲストは通常の ReadFile とシークで読める。1 セッションのバックエンド読み出しを 64 MiB までとし、通常の IPC 予算も適用する。変更、削除、名前変更、複写、マッピング、PE としての起動は拒否する。空ファイル、更新、アンインストール、複数製品の共存は今後の課題。
+
+### 製品のインストールと独立したファイル展開
+
+2026-12-28、Windows Installer 5.0 の公開仕様を参照。[ADMIN](https://learn.microsoft.com/en-us/windows/win32/msi/admin-action) の [InstallAdminPackage](https://learn.microsoft.com/en-us/windows/win32/msi/installadminpackage-action) はデータベースの複製、概要の更新、埋め込み CAB の除去を伴う。[通常の実行順序](https://learn.microsoft.com/en-us/windows/win32/msi/installexecutesequence-table) には、[サービスの登録](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[開始](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action)、[カスタムアクション](https://learn.microsoft.com/en-us/windows/win32/msi/customaction-table) などがあり得る。単にファイルを得る操作とは結果も権限も異なる。
+
+[専用クライアント](../tests/msistage/client.c) と [専用サービス](../guest/stage/ibservice.def) は私有 API `IbStagePackageFilesW` を使う。通常の `INSTALL` を要求すると従来どおり全体の対応可否を検査する。古いサービスと組み合わせた場合、展開要求から `INSTALL` への移行も禁止する。
+
+- [展開処理](../src/msistage.h) は圧縮された単一媒体の File 行を全件対象とする。Directory の対象名から配置先を組み立て、Component の参照、File 順、CAB のキーと各長さを照合する。機能の選択や機器の操作はない。フォルダーは 16 行以内、所有コンポーネントの検索は 256 行以内。ボリュームの 16 項目の上限は親ディレクトリを含む。
+- 仲介側は 64 KiB の 4 ページまでを一度に受け取る。オフセットと受信長は要求元、番号、進捗、総量を調べて決める。ページ間の予約領域は仲介側が計算した CRC で上書きする。両者の間に共有メモリーを置かない。16 ページごとの書き込みと最後の確定まで公開しない規則は同じ。
+- 通常のボリュームでは従来の不正な拡張レコードを拒否する。大容量形式を指定した場合だけ専用レコードとして検証する。`07e1cf4b` の両 Linux CI で `tests/dirwalk` の x ケースの診断差を発見し、読み取り条件を修正した。

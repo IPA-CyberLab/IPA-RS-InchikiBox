@@ -212,6 +212,14 @@ static int zip_codes(ZipState *z, ZipReader *r, u8 *restrict out, unsigned *prod
         pos += (dist >> 9) + extra;
         if (length > capacity - at || distance > at + z->valid)
             return 0;
+        // A short non-overlapping match fits in a single load/store.
+        // Both spans stay inside this block, even for the last match.
+        // The unused suffix is overwritten before it can become history.
+        if (distance >= 8 && distance <= at && length <= 8 && capacity - at >= 8) {
+            __builtin_memcpy(out + at, out + at - distance, 8);
+            at += length;
+            continue;
+        }
         if (at < distance) {
             unsigned n = distance - at;
             if (n > length)
@@ -225,6 +233,13 @@ static int zip_codes(ZipState *z, ZipReader *r, u8 *restrict out, unsigned *prod
                 memset(out + at, out[at - 1], length);
                 at += length;
             } else {
+                if (distance >= 8) {
+                    while (length >= 8) {
+                        __builtin_memcpy(out + at, out + at - distance, 8);
+                        at += 8;
+                        length -= 8;
+                    }
+                }
                 while (length--) {
                     out[at] = out[at - distance];
                     at++;

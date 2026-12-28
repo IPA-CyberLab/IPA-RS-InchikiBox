@@ -29,7 +29,7 @@ static int exact(int op, int fd, void *data, unsigned n) {
     }
     return 1;
 }
-static int archive_packet(int fd, const Message *m);
+static int archive_wire(int op, int fd, const Message *m);
 static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
         return 0;
@@ -41,8 +41,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->op == StageArchive) {
         if (reply)
             return !m->n;
-        return m->n <= VolumeBytes && (op != Read || archive_packet(fd, m)) &&
-               exact(op, fd, transfer_bytes, m->n);
+        return archive_wire(op,fd,m);
     }
     if (m->op == ReadPackage)
         return m->n <= VolumeBytes && (!reply || exact(op, fd, transfer_bytes, m->n));

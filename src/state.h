@@ -328,8 +328,8 @@ static void state_load(void) {
         unsigned length = flags & 0x1fff, extra = (flags & StoredTimes) ? 24 : 0;
         pos += 4;
         unsigned archived = 0, span = 0;
-        if (flags == StoredArchive) {
-            if (!archive_capacity || used - pos < 8)
+        if (flags == StoredArchive && archive_capacity) {
+            if (used - pos < 8)
                 fail("invalid package record", i);
             span = decode(p + pos, 4);
             archived = decode(p + pos + 4, 4);
