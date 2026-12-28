@@ -66,7 +66,7 @@ function confirm(c, depth) {
     const count = c.u16();
     check(count <= 64, 'capability count');
     c.take(2);
-    let hasBitmap = false, general = false;
+    let hasBitmap = false, general = false, compression = 0;
     for (let i = 0; i < count; i++) {
         const type = c.u16();
         const body = c.take(c.u16() - 4);
@@ -77,10 +77,13 @@ function confirm(c, depth) {
         if (type === 2) {
             check(!hasBitmap && body.length >= 24 && body.readUInt16LE(0) === depth,
                 'requested bitmap depth unavailable');
+            compression = body.readUInt16LE(16);
+            check(compression <= 1, 'invalid bitmap compression capability');
             hasBitmap = true;
         }
     }
     check(hasBitmap && general, 'missing bitmap or general capabilities');
+    return compression === 1;
 }
 class Protocol {
     constructor(protocols, terminal) {
@@ -151,7 +154,7 @@ class Protocol {
             const type = pdu.u16(), sender = pdu.u16();
             check(sender === user, 'unexpected share source');
             if (type === 0x13 && this.stage === 'confirm') {
-                confirm(pdu, this.depth);
+                this.compress = confirm(pdu, this.depth);
                 this.stage = 'sync';
                 send(shareData(31, words(1, user)));
                 send(shareData(20, cat(words(4, 0), longs(0))));
@@ -187,7 +190,7 @@ class Protocol {
             if (flags & 2) {
                 this.stage = 'active';
                 this.sink.send(shareData(40, words(0, 0, 3, 4)));
-                this.sink.ready(this.depth, this.layout);
+                this.sink.ready(this.depth, this.layout, this.compress);
             }
         } else if (this.stage === 'active' && kind === 28) {
             const n = c.u16();

@@ -30,6 +30,12 @@ if [[ -e build/postcard-usage.tsv ]]; then
     cp build/postcard-usage.tsv "$work/postcard-local.tsv"
     tools/postcard-records --logs <"$work/log" >"$work/postcard-ci.tsv"
 fi
+# RDP is an optional operator tool. Only combine its measurements if
+# invoked locally. Never substitute CI figures for absent local data.
+if [[ -e build/rdp-profile.tsv ]]; then
+    tools/rdp-records local <build/rdp-profile.tsv >"$work/rdp-local.tsv"
+    tools/rdp-records ci <"$work/log" >"$work/rdp-ci.tsv"
+fi
 tools/verify-records "$work"
 for layout in oci oci-probe; do
     path=build/$layout/index.json

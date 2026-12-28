@@ -48,7 +48,7 @@ Get-Content .\InchikiBox.rdp
 .\Open-InchikiBox.ps1 -Login $Login -Socket $Socket
 ```
 
-[スクリプト](../deploy/Open-InchikiBox.ps1) は `-CheckOnly` 付きでは引数と設定のハッシュを確認するだけです。通常の起動では Windows 標準の OpenSSH を IPv4、既定ポート、個別設定なしで使います。自分が起動した SSH のみが 127.0.0.1 の 13389 番で待ち受けていることを確かめて、標準のリモート デスクトップ接続を `/public` で開きます。以下の手順 4、5 で設定と証明書を確認します。切断後は PowerShell で Enter を押すと転送を終了します。スクリプトが許可されないときは実行ポリシーを変更せず、許可された手動操作を使います。
+[スクリプト](../deploy/Open-InchikiBox.ps1) は `-CheckOnly` 付きでは引数と設定のハッシュを確認するだけです。通常の起動では Windows 標準の OpenSSH を IPv4、既定ポート、個別設定なしで使います。自分が起動した SSH のみが 127.0.0.1 の 13389 番で待ち受けていることを確かめます。さらに資格情報を含まない短い確認要求を転送し、TLS なしの接続を拒否する応答と切断が返ることを検査してから、標準のリモート デスクトップ接続を `/public` で開きます。以下の手順 4、5 で設定と証明書を確認します。切断後は PowerShell で Enter を押すと転送を終了します。スクリプトが許可されないときは実行ポリシーを変更せず、許可された手動操作を使います。
 
 ### 手動で起動
 
@@ -97,7 +97,9 @@ tools/host && tools/unit && tools/rdp-audit && tools/rdp-node fetch && tests/rdp
 
 RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-records` で実行します。新しい領域を使い、TLS 接続、コード入力、メモ帳を開くところまでを起動に含めます。各組で 2 回の予備保存後、日本語 8 文字の選択置換と保存を 32 回実施します。測定の終点は試験クライアントが、一覧とメモ帳の両方が更新された 1024 × 384 全画素を復元した時点です。ホスト内の Unix ソケットを使い、SSH や実画面の描画時間は含みません。接続・切断それぞれ 500 ms の待機を測ります。`tools/ci-log RUN_ID | tools/rdp-records ci` は完了した両ホストの測定だけを取り出せます。
 
-今は固定画面の 16 / 24 ビット、低速パスの入力、差分描画、出力停止と再表示に対応します。CredSSP、NLA、音声、ファイル、クリップボードや機器の転送、動的解像度、マルチモニター、UDP は未対応です。接続に失敗したら Linux の `RDP` に続く段階とエラーのみを確認し、`CODE` や入力文字列を含む端末全体を公開しないでください。
+今は固定画面の 16 / 24 ビット、低速パスの入力、差分描画、対応クライアントへのビットマップ RLE、出力停止と再表示に対応します。CredSSP、NLA、音声、ファイル、クリップボードや機器の転送、動的解像度、マルチモニター、UDP は未対応です。接続に失敗したら Linux の `RDP` に続く段階とエラーのみを確認し、`CODE` や入力文字列を含む端末全体を公開しないでください。
+
+[手元の記録](rdp-local.tsv) と [両 CPU の CI 記録](rdp-ci.tsv) は同じコミットの計測です。列の順序、セッション数、操作回数、時間の大小関係、プロセス数を `tools/verify-records` で再検査できます。CI ログは `tools/rdp-records ci` に標準入力から渡し、ホストに対応するジョブ名と ID も照合します。手元と同じコミットで新しく測る場合だけ、`build/rdp-profile.tsv` を置いた状態で `tools/collect` を使います。
 
 ## 一次資料
 
@@ -108,6 +110,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 2026-12-28 確認。Windows 11 のクライアント用に [Windows PowerShell 5.1 のプロセス起動](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process?view=powershell-5.1)、[ファイルの照合](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1)、[実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) と [NetTCPIP](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection?view=windowsserver2025-ps) を参照。比較用に [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-7.5) を使用。
 
 ## Windows の比較ジョブ
+
+[Windows TLS の切り分け](../tests/rdp-schannel.ps1) では別プロセスが 127.0.0.1 の使い捨て相手へ X.224、TLS、合成した初期設定の順に送信します。起動元から匿名パイプで渡した公開証明書 1 枚をその接続だけで指定します。OS の信頼ストアと mstsc の設定を変更しません。サーバーの署名、期限、ホスト名とループバック IP、接続先の証明書のバイト列を照合し、証明書検証の例外を成功扱いにしません。結果は `Schannel` として標準クライアントと別に記録します。参照先は .NET 10 の [SslStream](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=net-10.0)、[接続ごとの検査設定](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslclientauthenticationoptions.certificatechainpolicy?view=net-10.0)、[信頼の対象](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.customtruststore?view=net-10.0)、[ホスト名の照合](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate2.matcheshostname?view=net-10.0) です。実際の版を比較時に記録します。
 
 [専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` で 3 回、接続ごとに別の証明書とポートを使います。直接指定の試験は TLS 上限 1.3 と 1.2 で各 1 回、ファイルの試験は配布用の CRLF ファイルと SHA-256 が一致することを確認してループバックのポートだけを置き換えます。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルの警告で停止した場合も、その警告を許可せず終了します。
 

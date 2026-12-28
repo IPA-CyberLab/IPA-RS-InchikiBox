@@ -28,6 +28,25 @@ function Assert-InchikiClientFile {
         throw 'Unexpected RDP client settings.'
     }
 }
+# A local SSH listener can exist even if the remote SSH daemon denies
+# direct-streamlocal. Require the exact TLS-required refusal and EOF before
+# launching mstsc. This probe sends no cookie, name, password or session code.
+function Assert-InchikiForward([IO.Stream]$Wire) {
+    [byte[]]$packet = 3,0,0,19,14,224,0,0,0,0,0,1,0,8,0,0,0,0,0
+    $Wire.Write($packet,0,$packet.Length)
+    $Wire.Flush()
+    $used = 0
+    while ($used -lt $packet.Length) {
+        $n = $Wire.Read($packet,$used,($packet.Length - $used))
+        if (!$n) { throw 'Incomplete RDP refusal.' }
+        $used += $n
+    }
+    $value = [BitConverter]::ToString($packet)
+    if ($value -cne '03-00-00-13-0E-D0-00-00-00-00-00-03-00-08-00-01-00-00-00' -or
+        $Wire.ReadByte() -ne -1) {
+        throw 'TLS-required RDP endpoint expected.'
+    }
+}
 Assert-InchikiClientFile
 if ($CheckOnly) {
     Write-Output 'Checked local RDP file and forwarding arguments. No network access.'
@@ -63,6 +82,17 @@ try {
         Start-Sleep -Milliseconds 200
     }
     if (!$ready) { throw 'SSH did not open the loopback port.' }
+    $probe = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
+    try {
+        $probe.SendTimeout = $probe.ReceiveTimeout = 5000
+        $connect = $probe.ConnectAsync([Net.IPAddress]::Loopback,13389)
+        if (!$connect.Wait(5000)) { throw 'Forward connection timed out.' }
+        Assert-InchikiForward ($probe.GetStream())
+    } catch {
+        throw 'SSH is listening but the RDP check failed. Check the Linux socket, active viewer and SSH forwarding permission.'
+    } finally {
+        $probe.Dispose()
+    }
     Assert-InchikiClientFile
     if ($tunnel.HasExited) { throw 'SSH connection ended.' }
     Write-Host 'Check the TLS SHA-256 on the Linux console. Do not type Windows credentials.'

@@ -94,3 +94,51 @@ us.scan(0, 29);
 us.scan(0x100, 83); // never reinterpret Ctrl+Alt+Delete as an application shortcut
 assert.deepEqual(records, [1, 2, 1, 2, 1, 6, 6].map(action => [224, action, 0, 0]));
 console.log('RDP raw, repeated, delta, retained, malformed, split updates and IME selectors passed');
+
+// Cross-check independent decoding, order lengths and the raw fallback.
+const {encode} = require('../../rdp/rle.cjs');
+const {unpack} = require('./client.cjs');
+const scratch = Buffer.alloc(12288);
+for (const unit of [2, 3]) {
+    const bytes = 1024 * unit;
+    const line = Buffer.alloc(bytes);
+    const pixel = Buffer.from([165, 89, 181].slice(0, unit));
+    for (const run of [1, 2, 3, 30, 31, 32, 33, 286, 287, 288, 289, 1024]) {
+        for (const repeat of [false, true]) {
+            line.fill(0);
+            for (let i = 0; i < run; i++) {
+                pixel.copy(line, unit * i);
+                if (!repeat) line[unit * i] = i % 2;
+            }
+            const n = encode(line, 1024, unit, scratch);
+            if (run === 1024 && !repeat) { assert.equal(n, 0); continue; }
+            assert.ok(n && n + 8 < line.length);
+            const data = scratch.subarray(0, n);
+            assert.deepEqual(unpack(data, 1024, unit), line);
+            const base = repeat && run >= 3 ? 96 : 128;
+            const header = run <= 31 ? [base + run] :
+                run <= 287 ? [base, run - 32] : [base === 96 ? 243 : 244, run & 255, run >>> 8];
+            assert.deepEqual([...data.subarray(0, header.length)], header);
+        }
+    }
+    // Reusing the scratch buffer cannot introduce inactive rows.
+    let seed = 0x16842;
+    for (let w = 4; w <= 1024; w += 4) {
+        const plain = Buffer.alloc(4 * w * unit);
+        for (let i = 0; i < plain.length;) {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            const end = Math.min(i + unit * (1 + (seed >>> 23) % (w % 61 + 1)), plain.length);
+            plain.fill(seed & 255, i, end);
+            i = end;
+        }
+        const n = encode(plain, w, unit, scratch);
+        if (!n) continue;
+        assert.ok(n + 8 < plain.length);
+        assert.deepEqual(unpack(scratch.subarray(0, n), 4 * w, unit), plain);
+    }
+}
+for (const broken of [[0x61], [0xf3, 0, 0], [0x84, 0], [0, 1], [0x60], [0x65, 1, 2]])
+    assert.throws(() => unpack(Buffer.from(broken), 4, 2));
+assert.throws(() => encode(Buffer.alloc(127), 32, 2, scratch), /extent/);
+assert.throws(() => encode(Buffer.alloc(128), 32, 2, Buffer.alloc(127)), /extent/);
+console.log('RDP 16/24-bit raw and RLE bitmaps, 31/32, 287/288 and four-line rectangles passed');

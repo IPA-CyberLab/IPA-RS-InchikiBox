@@ -85,10 +85,13 @@ class Connection {
         check(this.stream.writableLength < 131072, 'client output limit');
         if (!this.stream.write(packet)) this.blocked = true;
     }
-    ready(depth, layout) {
+    ready(depth, layout, compression) {
         clearTimeout(this.timeout);
         this.timeout = setTimeout(() => this.fail('code timeout'), 120000);
         this.depth = depth;
+        // One scratch space per attached client. Each packet owns a copy
+        // before the generator may encode another rectangle.
+        this.scratch = compression ? Buffer.alloc(12288) : null;
         this.input = new Input(layout, this);
         this.options.log('TLS ready, waiting for session code');
         this.display(loginPage(this.options.font, 0));
@@ -164,7 +167,7 @@ class Connection {
             if (!this.batch) {
                 if (this.current === this.previous && !this.full) return;
                 this.target = this.current;
-                this.batch = updates(this.target, this.full ? null : this.previous, this.depth);
+                this.batch = updates(this.target, this.full ? null : this.previous, this.depth, this.scratch);
                 this.full = false;
             }
             const {value, done} = this.batch.next();

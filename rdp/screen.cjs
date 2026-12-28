@@ -1,11 +1,10 @@
-// Server-side RGB display. The station emits complete P6 frames, while
+// Server-side RGB display. The private seat sends RGB deltas, while
 // MS-RDPBCGR 2.2.9.1.1.3.1.2 carries bottom-up rectangles with BGR pixels.
 'use strict';
 const {check, bytes, cat, words} = require('./wire.cjs');
 const {shareData, width, height} = require('./protocol.cjs');
-const header = Buffer.from('P6\n' + width + ' ' + height + '\n255\n', 'ascii');
+const {encode} = require('./rle.cjs');
 const rowBytes = width * 3, rgbBytes = rowBytes * height;
-const frameBytes = rgbBytes + header.length;
 
 // This page belongs to the gateway. It must never contain guest data, a
 // username, an authentication code or the value of a key that was typed.
@@ -66,7 +65,7 @@ function loginPage(font, entered, failed = false) {
         'Backspace で 1 文字戻ります。', failed ? 0xa93d2b : ink);
     return rgb;
 }
-function bitmap(rgb, depth, x, y, w, h) {
+function bitmap(rgb, depth, x, y, w, h, scratch) {
     const stride = w * (depth / 8);
     check((depth === 16 || depth === 24) && x >= 0 && y >= 0 && w > 0 && h > 0 &&
         x + w <= width && y + h <= height && !(stride & 3) && stride * h <= 12288,
@@ -87,12 +86,19 @@ function bitmap(rgb, depth, x, y, w, h) {
             }
         }
     }
-    return shareData(2, cat(words(1, 1, x, y, x + w - 1, y + h - 1, w, h, depth, 0, data.length), data));
+    const n = scratch ? encode(data, w, depth / 8, scratch) : 0;
+    const rect = words(1, 1, x, y, x + w - 1, y + h - 1, w, h, depth);
+    if (n) {
+        // TS_BITMAP_DATA includes the eight bytes of TS_CD_HEADER in
+        // bitmapLength. cbScanWidth is expressed in pixels.
+        return shareData(2, cat(rect, words(1, 8 + n, 0, n, w, data.length), scratch.subarray(0, n)));
+    }
+    return shareData(2, cat(rect, words(0, data.length), data));
 }
 // Compare groups of four complete scan lines, trimming unchanged 32-pixel
-// columns on both sides. Every packet is independent, uncompressed and
+// columns on both sides. Every packet is independent and
 // fits in a single MCS SendDataIndication even for 24-bit color.
-function* updates(rgb, previous, depth) {
+function* updates(rgb, previous, depth, scratch) {
     check(rgb.length === rgbBytes && (!previous || previous.length === rgbBytes), 'RGB buffer extent');
     for (let y = 0; y < height; y += 4) {
         let x = 0, right = width;
@@ -107,7 +113,7 @@ function* updates(rgb, previous, depth) {
             while (x < width && !changed(x)) x += 32;
             while (right > x && !changed(right - 32)) right -= 32;
         }
-        yield bitmap(rgb, depth, x, y, right - x, 4);
+        yield bitmap(rgb, depth, x, y, right - x, 4, scratch);
     }
 }
-module.exports = {header, frameBytes, loginPage, updates};
+module.exports = {loginPage, updates};

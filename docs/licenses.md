@@ -506,7 +506,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 | Linux 上の任意のホストプロセス | [Node.js v24.21.0](https://nodejs.org/dist/v24.21.0/)、[著作権表示・全収録ライセンス](https://github.com/nodejs/node/blob/v24.21.0/LICENSE)、[公開 SHA-256](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt) | 本体は MIT。Linux x64 と arm64 の公式 tar.xz から `bin/node` と改変していない `LICENSE` のみを利用者の作業領域に展開する。別プロセスで JavaScript を実行する。PE、静的 ELF、OCI、ソース配布、Windows の接続ファイルに Node やライブラリーは含めない。 |
 | 同バイナリの暗号・TLS | [OpenSSL 3.5.8 の同梱原文](https://github.com/nodejs/node/blob/v24.21.0/deps/openssl/openssl/LICENSE.txt)、Apache-2.0 | Node に収録済みの `node:crypto` と `node:tls`。暗号ライブラリーは独立してリンク、複製、更新しない。ローカルで生成する鍵と公開証明書にはライブラリーのコードを含めない。 |
 | 同バイナリ内の推移依存と任意機能 | 同じ版の [由来と原文一覧](https://github.com/nodejs/node/blob/v24.21.0/LICENSE) と [deps](https://github.com/nodejs/node/tree/v24.21.0/deps) | V8 13.6.233.17-node.53 (BSD)、libuv 1.52.1 (MIT)、ICU 78.3 (Unicode)、c-ares 1.34.8 (MIT)、zlib 1.3.2.1-motley-8002e91 (zlib)、Brotli 1.2.0 (MIT)、zstd 1.5.7 (BSD 選択可)、SQLite 3.53.4 (public domain) 等は公式配布の版に固定。由来と表示を全件含む原文を両 CPU で照合。ICU の configure に関する Autoconf の表示、開発・試験・生成ツールも区別した。npm、Corepack、外部モジュール、アドオン、生成ツールを導入せず、取り込むコードはない。 |
-| 操作端末 | Windows 11 標準の mstsc、Windows OpenSSH、Linux 側 SSH サーバー。導入済み OS の範囲で使用 | 接続ファイルだけを渡す。Windows の部品、SSH 実装、証明書ストアを配布しない。製品の許諾、ホスティング、利用者の組織ポリシーは別途確認する。 |
+| 操作端末 | Windows 11 標準の mstsc、Windows OpenSSH、Linux 側 SSH サーバー。導入済み OS の範囲で使用 | 接続設定と自作スクリプトを渡す。Windows の部品、SSH 実装、証明書ストアを配布しない。製品の許諾、ホスティング、利用者の組織ポリシーは別途確認する。 |
 
 [取得と照合](../tools/rdp-node) では公式アーカイブと抽出後の実行ファイルを別々に照合。原文 SHA-256 は Node `5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace`、収録 OpenSSL `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`。両 CPU の固定値の由来は SHA 一覧 `f410428039e2c922a14058df067a4482691c9304a5c01a75847f9f3f2d3307f6`。外部パッケージをビルドに足さない。CI の [全体の照合](../tools/audit) に続いて [RDP の照合](../tools/rdp-audit) がモジュールの固定リスト、接続先・転送設定を含む原文と CRLF 配布物のハッシュを検査する。版、配布範囲や組込み方法を変更する前に再審査する。
 
@@ -515,6 +515,8 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。Windows 上の [接続確認](../tests/rdp-windows.ps1) では同じ Node.js v24.21.0 の公式 win-x64、win-arm64 の node.exe を比較専用に使う。上記のライセンス原文と SHA 一覧、適合する Machine を照合し、使用後は作業領域から削除。Windows の正規環境の mstsc.exe は OS にインストールされているものをその場で実行するだけで、版とハッシュを記録する。[Ubuntu の外部比較](rdp-comparison.md) は別の手動試験であり、比較用の第三者バイナリを配布せず、プロジェクトには取り込まない。
 
 [検索順](../tests/findcross/lookup.h)、[容量](../tests/assocsmall/sizing.h)、[未登録拡張子](../tests/assocnone/client.c) の 5 組の PE と DEF の追加は独自 MIT。[生成手順](../tools/class-probe) は既存と同じ LLVM 18.1.3。API 名と自作 C のみを使い、CRT や第三者の断片は追加しない。
+
+[TLS の独立比較](../tests/rdp-schannel.ps1) では、Windows の比較環境に導入済みの PowerShell 7、.NET、Schannel を比較時だけ使い、PowerShell と CLR の版を記録する。2026-12-28 に [PowerShell 7.5](https://github.com/PowerShell/PowerShell/blob/v7.5.0/LICENSE.txt)・[7.6](https://github.com/PowerShell/PowerShell/blob/v7.6.0/LICENSE.txt)、[.NET 9](https://github.com/dotnet/runtime/blob/v9.0.0/LICENSE.TXT)・[10](https://github.com/dotnet/runtime/blob/v10.0.0/LICENSE.TXT) の上流の MIT 原文を確認。Windows の Schannel は比較用 OS の機能。Windows 端末用の起動スクリプトは既設の [TcpClient](https://learn.microsoft.com/en-us/dotnet/api/system.net.sockets.tcpclient?view=netframework-4.8.1) と [NetworkStream](https://learn.microsoft.com/en-us/dotnet/api/system.net.sockets.networkstream.read?view=netframework-4.8.1) を使用。いずれもランタイムに取り込んだり、Microsoft のコードや実行ファイルを再配布したりしない。Windows 版の SSH と mstsc から得た結果はこの比較と分ける。
 
 ### RDP 用アーカイブの配布範囲
 

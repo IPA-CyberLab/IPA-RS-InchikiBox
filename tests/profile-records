@@ -7,12 +7,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for name in desktop folio tray kanban inkpad; do
     records=docs/$name-ci.tsv
-    if [[ $name == inkpad && ! -f $records && -e docs/kanban-ci.tsv ]]; then
-        # Parser fixture only until the first complete measurement archive.
-        # Never export the relabelled sample as a real measurement.
-        records="$tmp/fixture"
-        sed 's/kanban-/inkpad-/g' docs/kanban-ci.tsv >"$records"
-    fi
     if [[ ! -f $records ]]; then continue; fi
     args=()
     if [[ $name != desktop ]]; then args+=("--$name"); fi

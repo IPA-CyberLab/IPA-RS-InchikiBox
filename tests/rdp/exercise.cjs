@@ -7,7 +7,7 @@ const {createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
 const {setTimeout: delay} = require('node:timers/promises');
-const {open, hello, packet, handshake, clientInfo, initial, keyboard, scan, unicode,
+const {open, packet, handshake, clientInfo, initial, keyboard, scan, unicode,
     pointer, Display} = require('./client.cjs');
 
 const dir = process.argv[2], socket = dir + '/rdp';
@@ -35,14 +35,19 @@ async function run(server) {
     assert.equal(fs.lstatSync(socket).mode & 511, 0o600);
     const reject = net.connect(socket);
     await once(reject, 'connect');
-    reject.write(hello(0));
+    // Same short header as the Windows SSH preflight. No user fields.
+    reject.write(Buffer.from('030000130ee000000000000100080000000000', 'hex'));
     const reply = await packet(reject);
+    assert.equal(reply.toString('hex'), '0ed000000000000300080001000000');
     assert.equal(reply[7], 3);
     assert.equal(reply.readUInt32LE(11), 1);
     await closed(reject);
     const bad = await open(socket, cert);
     bad.write(initial(24, 0));
     await closed(bad);
+    const invalid = await open(socket, cert);
+    await assert.rejects(handshake(invalid, 24, false, 2), /closed stream/);
+    await closed(invalid);
     const logon = await open(socket, cert);
     await handshake(logon, 24, true);
     logon.write(clientInfo(true)); // synthetic one-unit field, never a password
@@ -56,6 +61,8 @@ async function run(server) {
     const display = new Display(s, 24);
     await display.full();
     const prompt = digest(display.frame);
+    assert.ok(display.compressed && display.received < display.rawBytes);
+    console.log('RDP login bitmap payloads, raw=' + display.rawBytes + ' encoded=' + display.received);
     assert.notEqual(prompt, goldens.initial);
     const busy = net.connect(socket);
     await once(busy, 'connect');
@@ -80,10 +87,12 @@ async function run(server) {
     s.end();
     await closed(s);
     const again = await open(socket, cert, 'TLSv1.2');
-    await handshake(again, 24);
+    await handshake(again, 24, false, 0);
     const resumed = new Display(again, 24);
     await resumed.full();
     assert.equal(digest(resumed.frame), prompt);
+    assert.equal(resumed.compressed, 0);
+    assert.equal(resumed.received, 96 * (22 + 4 * 1024 * 3));
     resumed.input(...keyboard(secret), scan(28));
     await resumed.expect(goldens.resume);
     resumed.input(...ctrl(31));
@@ -96,6 +105,7 @@ async function run(server) {
     await handshake(low, 16);
     const reduced = new Display(low, 16);
     await reduced.full();
+    assert.ok(reduced.compressed && reduced.received < reduced.rawBytes);
     const expected = Buffer.from(resumed.frame);
     for (let i = 16; i < expected.length; i++) expected[i] &= (i - 16) % 3 === 1 ? 252 : 248;
     reduced.input(...keyboard(secret), scan(28));

@@ -1537,3 +1537,11 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 [フレーム復元](../rdp/frames.cjs) は [既存の出力](../src/updates.h) の 12 バイトヘッダーと、順序、種別、長さ、全画素の過不足を検証する。直前の復元結果、送信中の参照と送信対象を上書きしない。1024 × 384 の RGB 領域を最大 4 枚再利用する。実行形式、パス、描画サイズをゲストから指定できない。アダプターは指定された版の Node を開き、SHA-256、ELF とライセンスを確認した同じファイル記述子から起動する。PE 実行側にはその記述子を渡さない。
 
 [プロファイル](../tests/rdp/profile.cjs) は起動用シェル、アダプター、画面仲介、OS 仲介、ゲスト 2 本、接続中の転送プロセスを集計。`Tgid` を照合して補助スレッドの重複を除く。各区間の末尾で RSS と読める場合だけ PSS を集計し、ピークとは区別する。起動と再接続でプロセス数が変わるため CPU 差分欄は空欄。操作中の `bitmap_bytes` は受け取ったビットマップ更新の本体で、TCP や TLS のバイト数は含まない。
+
+### RDP のビットマップ圧縮
+
+2026-12-28、MS-RDPBCGR 63.0 を参照。送信する 4 行の矩形ごとに 16 ビットの RGB565 または 24 ビットの BGR に変換した後、[クライアント能力](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/76670547-e35c-4b95-a242-5729a21b83f6) を確認して [RLE](../rdp/rle.cjs) を使う。ビットマップ圧縮は PDU 全体の圧縮とは独立。圧縮なしを要求された場合は元のビットマップを送信し、0、1 以外の指定は拒否する。
+
+[RLE_BITMAP_STREAM](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/b3b60873-16a8-4cbc-8aaa-5f0a93083280) の単色と生画素列の 2 形式だけを実装した。1 行内で 3 画素以上同じ色が続いた場合にまとめる。前行や他の接続のデータを参照しない。31 と 32、287 と 288 で長さの表現が変わる。圧縮時は [TS_BITMAP_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/84a3d4d2-5523-4e49-9a48-33952c559485) に [TS_CD_HEADER](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/3d1ccc49-51e2-4a2c-b300-3da9fb931d0e) の 8 バイトを含め、全体が元の画素列より短くなる矩形だけに採用する。圧縮用の作業領域は接続当たり 12 KiB で、送信待ちのデータとは分離する。
+
+[独立した復号処理](../tests/rdp/client.cjs) で両色深度を再構成する。[境界試験](../tests/rdp/frames.cjs) は色の長い繰り返し、交互の色、矩形の右端、長さ・切れた命令・短い入力の拒否を含む。製品の接続口にはこの復号処理を配布しない。

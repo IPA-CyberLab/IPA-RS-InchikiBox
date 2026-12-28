@@ -34,12 +34,38 @@ try {
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        'a5ea52886f6992d76b29300f94678e6eedc38d52df2d09ecd28ff424b57a6d45') {
+        'acd461f6b5b9ade6db60dba1e48216b0b919f49c9c649d7998452b955f70727b') {
         throw 'Unexpected test launcher'
     }
     $example = '/home/admin/demo/build/rdp.1234AbCd/rdp'
     & $launcher -CheckOnly -Login 'operator@linux.example' -Socket $example
     & $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket ($example.Replace('/rdp.', '/link.'))
+    # Exercise the exact launcher probe without creating a listener. Its
+    # write consumes the first 19 bytes, then reads the synthetic response.
+    & {
+        . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example
+        [byte[]]$response = 3,0,0,19,14,208,0,0,0,0,0,3,0,8,0,1,0,0,0
+        foreach ($case in 'valid','empty','short','wrong','trailing') {
+            $test = [IO.MemoryStream]::new()
+            try {
+                $test.SetLength(19)
+                $test.Position = 19
+                if ($case -eq 'short') { $test.Write($response,0,18) }
+                elseif ($case -eq 'wrong') { $test.Write([byte[]]::new(19),0,19) }
+                elseif ($case -ne 'empty') { $test.Write($response,0,19) }
+                if ($case -eq 'trailing') { $test.WriteByte(0) }
+                $test.Position = 0
+                $accepted = $true
+                try { Assert-InchikiForward $test } catch { $accepted = $false }
+                if ($accepted -ne ($case -eq 'valid')) { throw "RDP forward test failed $case" }
+                $request = [BitConverter]::ToString($test.ToArray(),0,19)
+                if ($request -cne '03-00-00-13-0E-E0-00-00-00-00-00-01-00-08-00-00-00-00-00') {
+                    throw 'Unexpected tunnel probe'
+                }
+            } finally { $test.Dispose() }
+        }
+        Write-Host 'Windows SSH tunnel check accepted TLS-required refusal only'
+    }
     function Assert-RejectedLaunch([string]$peer, [string]$endpoint) {
         try { & $launcher -CheckOnly -Login $peer -Socket $endpoint }
         catch { return }
@@ -102,7 +128,7 @@ try {
     } finally { $reader.Dispose() }
     if ($env:NODE_OPTIONS -or $env:NODE_PATH) { throw 'Unexpected Node environment' }
     $start = Get-Date
-    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client)
+    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe'))
     foreach ($line in $lines) { Write-Host $line }
     if ($LASTEXITCODE) { throw 'Local RDP observer failed' }
     # Only event IDs and allowlisted numeric state changes or reasons from our mstsc PIDs.

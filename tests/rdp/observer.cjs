@@ -3,7 +3,7 @@
 // confirmation, request credentials, start a desktop or act on a dialog.
 'use strict';
 const fs = require('node:fs');
-const {createHash} = require('node:crypto');
+const {createHash, X509Certificate} = require('node:crypto');
 const tls = require('node:tls');
 const net = require('node:net');
 const {once} = require('node:events');
@@ -25,6 +25,7 @@ function settings(port) {
 async function run(self, mode, maxVersion) {
     const {key, cert} = issue();
     const context = tls.createSecureContext({key, cert, minVersion: 'TLSv1.2', maxVersion});
+    let requested = 0;
     let status = 'none', security = 'none', depth = 0, failure = 'none', timeLimit = false;
     const note = e => {
         if (typeof e.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(e.code)) failure = e.code;
@@ -34,7 +35,8 @@ async function run(self, mode, maxVersion) {
             super.upgrade(payload);
             if (this.where === 'TLS') status = 'x224';
         }
-        encrypted(stream) {
+        encrypted(stream, protocols) {
+            requested = protocols;
             stream.prependListener('error', note);
             security = stream.getProtocol();
             status = 'tls';
@@ -80,8 +82,17 @@ async function run(self, mode, maxVersion) {
                 file = fs.realpathSync(path);
                 args = [file, '/public'];
             }
-            child = spawn(process.argv[3], args,
-                {stdio: 'ignore', timeout: 20000});
+            if (mode === 'schannel') {
+                const {initial} = require('./client.cjs');
+                const probe = ['-NoProfile', '-NonInteractive', '-File', 'tests/rdp-schannel.ps1',
+                    '-Port', String(port), '-Protocol', maxVersion === 'TLSv1.3' ? 'Tls13' : 'Tls12'];
+                child = spawn(process.argv[4], probe, {stdio: ['pipe', 'inherit', 'inherit'], timeout: 18000});
+                child.stdin.on('error', note);
+                child.stdin.end(new X509Certificate(cert).raw.toString('base64') + '\n' +
+                    initial(24).toString('base64') + '\n');
+            } else {
+                child = spawn(process.argv[3], args, {stdio: 'ignore', timeout: 20000});
+            }
             child.once('error', () => { status = 'spawn-error'; finish(); });
             child.once('exit', finish);
         }
@@ -105,21 +116,27 @@ async function run(self, mode, maxVersion) {
         attempt?.close();
         server.close();
     }
-    if (child?.pid) console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
-    console.log((self ? 'self' : 'mstsc') + ' transport=' + status + ' security=' + security +
+    if (mode !== 'schannel' && child?.pid) console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
+    console.log((self ? 'self' : mode === 'schannel' ? 'Schannel' : 'mstsc') + ' transport=' + status + ' security=' + security +
         ' depth=' + depth + ' desktop=untested mode=' + mode + ' max=' + maxVersion +
-        ' error=' + failure + ' timeout=' + timeLimit);
+        ' error=' + failure + ' timeout=' + timeLimit + ' requested=' + requested);
+    if (mode === 'schannel') return status === 'gcc' && depth === 24 && child.exitCode === 0;
     check(status !== 'spawn-error', 'could not launch mstsc');
     if (self) check(status === 'gcc' && depth === 24 && !fs.existsSync(local), 'transport check');
 }
 const self = process.argv[2] === '--self';
 check((self && process.platform === 'linux' && process.argv.length === 3) ||
-    (process.argv[2] === '--windows' && process.platform === 'win32' && process.argv.length === 4 &&
+    (process.argv[2] === '--windows' && process.platform === 'win32' && process.argv.length === 5 &&
         process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_EVENT_NAME === 'push'),
     'requires an isolated Windows comparison job');
 process.exitCode = 1;
 (async () => {
     await run(self, 'public', 'TLSv1.3');
     await run(self, 'public', 'TLSv1.2');
-    if (!self) await run(false, 'file', 'TLSv1.3');
+    if (!self) {
+        await run(false, 'file', 'TLSv1.3');
+        const v13 = await run(false, 'schannel', 'TLSv1.3');
+        const v12 = await run(false, 'schannel', 'TLSv1.2');
+        check(v13 && v12, 'Windows transport comparison failed');
+    }
 })().then(() => { process.exitCode = 0; }).catch(error => { console.error(error.message); process.exitCode = 1; });

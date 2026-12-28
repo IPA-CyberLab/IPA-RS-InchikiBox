@@ -13,7 +13,7 @@ for script in rdp/*.cjs tests/rdp/*.cjs; do
     awk '
     {
         sub(/require\.main === module/, "")
-        while (match($0, /require\(\047(node:(crypto|tls|fs|net|path|child_process|events|readline|assert\/strict|timers\/promises)|\.\/(connection|protocol|wire|frames|screen|input|client|workspaces|certificate)\.cjs|\.\.\/\.\.\/rdp\/(certificate|wire|frames|input|connection)\.cjs)\047\)/))
+        while (match($0, /require\(\047(node:(crypto|tls|fs|net|path|child_process|events|readline|assert\/strict|timers\/promises)|\.\/(connection|protocol|wire|frames|rle|screen|input|client|workspaces|certificate)\.cjs|\.\.\/\.\.\/rdp\/(certificate|wire|frames|rle|input|connection)\.cjs)\047\)/))
             $0 = substr($0, 1, RSTART - 1) substr($0, RSTART + RLENGTH)
         if ($0 ~ /(^|[^A-Za-z0-9_$])(require|import|eval|dlopen|binding|createRequire|getBuiltinModule)([^A-Za-z0-9_$]|$)/) {
             print FILENAME ":" FNR ": check unreviewed dependency or code loading"
@@ -24,6 +24,6 @@ for script in rdp/*.cjs tests/rdp/*.cjs; do
     ' "$script"
 done
 echo 'a4f9814503169666315b3bc0bcd97204172e5a5752cf570b39efd6148749e097  deploy/InchikiBox.rdp' | sha256sum -c -
-echo 'a5ea52886f6992d76b29300f94678e6eedc38d52df2d09ecd28ff424b57a6d45  deploy/Open-InchikiBox.ps1' | sha256sum -c -
+echo 'acd461f6b5b9ade6db60dba1e48216b0b919f49c9c649d7998452b955f70727b  deploy/Open-InchikiBox.ps1' | sha256sum -c -
 tools/rdp-client
 echo 'df41381ce124cf07be7acd8c1013a44041036242aac6e42fd80882c2d08cb6bb  build/rdp-client/InchikiBox.rdp' | sha256sum -c -

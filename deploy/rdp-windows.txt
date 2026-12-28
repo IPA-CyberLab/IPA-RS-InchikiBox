@@ -19,7 +19,9 @@ $Socket = '/absolute/path/to/build/rdp.XXXXXXXX/rdp'
 
 .\Open-InchikiBox.ps1 -Login $Login -Socket $Socket
 
-   この場合、手順 4 に進みます。スクリプトが許可されない場合はポリシーを変更せず、
+   スクリプトは SSH 転送先が TLS なしの接続を拒否することを確認します。
+   失敗した場合、Linux の RDP 行、接続中の利用者、SSH 転送の許可を確認します。
+   正常に起動した場合、手順 4 に進みます。スクリプトが許可されない場合はポリシーを変更せず、
    手動で次のコマンドを使用します。手動とスクリプトの両方は起動しません。
 
 ssh.exe -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -L "127.0.0.1:13389:$Socket" $Login

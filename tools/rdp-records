@@ -3,33 +3,51 @@
 # absent memory counter or a remote network round trip from a local sample.
 set -euo pipefail
 export LC_ALL=C
-[[ $# == 1 && ( $1 == local || $1 == ci ) ]] || { echo 'usage: tools/rdp-records local|ci' >&2; exit 2; }
 commit= cpu=
-if [[ $1 == local ]]; then commit=$(git rev-parse HEAD); cpu=$(uname -m); fi
+case "$#" in
+    1)
+        case "$1" in
+            local) commit=$(git rev-parse HEAD); cpu=$(uname -m) ;;
+            ci) ;;
+            *) exit 2 ;;
+        esac ;;
+    2)
+        [[ $1 == saved-local || $1 == saved-ci ]] && [[ $2 =~ ^[0-9a-f]{40}$ ]] || exit 2
+        commit=$2 ;;
+    *) echo 'usage: tools/rdp-records local|ci | tools/rdp-records saved-local|saved-ci COMMIT' >&2; exit 2 ;;
+esac
 awk -F'\t' -v mode="$1" -v hash="$commit" -v cpu="$cpu" '
 function positive(v) {return v ~ /^[1-9][0-9]*$/}
 function nonnegative(v) {return v ~ /^(0|[1-9][0-9]*)$/}
 function fail() {bad=1; exit 1}
 BEGIN {
   OFS=FS
-  print "commit","host","sessions","phase","wall_ns","cpu_ticks","hz","processes","rss_kib","pss_kib","inputs","p50_ns","p95_ns","max_ns","bitmap_bytes"
+  header="commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\tprocesses\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns\tbitmap_bytes"
+  print header
+  pair=(mode=="ci" || mode=="saved-ci")
 }
-mode=="local" && NR==1 {
-  if (NF!=15 || $1!="commit" || $4!="phase" || $8!="processes" || $15!="bitmap_bytes") fail()
+mode!="ci" && NR==1 {
+  if ($0!=header) fail()
   next
 }
 mode=="ci" {
   if ($6 !~ /^rdp-/) next
   job=$1
   if (!positive($2)) fail()
+  logid=$2
   sub(/^[^\t]*\t[^\t]*\t[^ ]+ /, "")
 }
 {
   if (NF!=15 || length($1)!=40 || $1!~/^[a-f0-9]+$/ || $2!~/^(x86_64|aarch64)$/ ||
       $3!~/^[12]$/ || $4!~/^rdp-(startup|connected|interactive|disconnected|reconnect)$/) fail()
-  if (!hash) hash=$1
-  if ($1!=hash || (cpu && $2!=cpu)) fail()
+  if (length(hash)==0) hash=$1
+  if (!pair && !cpu) cpu=$2
+  if (("id" $1)!=("id" hash) || (cpu && $2!=cpu)) fail()
   if (mode=="ci" && job!=($2=="x86_64" ? "local (ubuntu-24.04, x86_64)" : "local (ubuntu-24.04-arm, aarch64)")) fail()
+  if (mode=="ci") {
+    if ((run[$2] && run[$2]!=logid) || (jobhost[logid] && jobhost[logid]!=$2)) fail()
+    run[$2]=logid; jobhost[logid]=$2
+  }
   if (++seen[$2,$3,$4]!=1 || !positive($5) || !positive($7) || !positive($8) ||
       $8!=$3*($4=="rdp-disconnected" ? 6 : 7) || ($9!="" && !positive($9)) ||
       ($10!="" && (!positive($10) || $9=="" || $10+0>$9+0))) fail()
@@ -45,4 +63,4 @@ mode=="ci" {
   print
   n++
 }
-END {if(bad || n!=(mode=="ci"?20:10)) exit 1}'
+END {if(bad || n!=(pair?20:10)) exit 1}'

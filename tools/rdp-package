@@ -53,7 +53,7 @@ for arch in x86_64 aarch64; do
     install -m600 deploy/InchikiBox.rdp "$dir/deploy"
     install -m600 build/rdp-client/InchikiBox.rdp "$dir"
     install -m600 fonts/{IB16.ibf,OFL.txt,SHA256SUMS} "$dir/fonts"
-    install -m600 rdp/{certificate,wire,frames,protocol,connection,screen,input,server}.cjs "$dir/rdp"
+    install -m600 rdp/{certificate,wire,frames,protocol,connection,screen,rle,input,server}.cjs "$dir/rdp"
     install -m700 tools/{preflight,workspace-env,rdp,rdp-host,rdp-notes,rdp-client,rdp-node,rdp-link,rdp-start} "$dir/tools"
     git archive "$commit" src | tar -xf - -C "$dir"
     for suite in "${suites[@]}"; do

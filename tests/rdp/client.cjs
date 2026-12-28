@@ -54,9 +54,9 @@ function clientInfo(credential = false) {
     return request(sequence(le(0x40, 0), dwords(0, 0x133 | (credential ? 8 : 0)),
         le(0, 0, credential ? 2 : 0, 0, 0), zeros(4), credential ? le(90) : zeros(0), zeros(6)));
 }
-function active(depth) {
+function active(depth, compression) {
     const general = sequence(le(1, 24, 1, 3, 512), zeros(14));
-    const bitmap = sequence(le(2, 28, depth, 1, 1, 1, 1024, 384, 0, 1, 1, 0, 1, 0));
+    const bitmap = sequence(le(2, 28, depth, 1, 1, 1, 1024, 384, 0, 1, compression, 0, 1, 0));
     const caps = sequence(le(2, 0), general, bitmap);
     return request(share(3, sequence(dwords(0x103ea), le(1002, 4, caps.length),
         Buffer.from('MST\0'), caps)));
@@ -148,7 +148,7 @@ async function open(socket, cert, version = 'TLSv1.3') {
     assert.ok(client.authorized);
     return client;
 }
-async function handshake(s, depth, untilInfo = false) {
+async function handshake(s, depth, untilInfo = false, compression = 1) {
     s.write(initial(depth));
     const reply = await response(s);
     assert.equal(reply.readUInt16BE(), 0x7f66);
@@ -172,7 +172,7 @@ async function handshake(s, depth, untilInfo = false) {
     assert.equal(demand.readUInt16LE(2), 17);
     assert.equal(demand.readUInt32LE(6), 0x103ea);
     assert.equal(demand.readUInt16LE(12) + 22, demand.length);
-    s.write(active(depth));
+    s.write(active(depth, compression));
     await part(s, 31);
     assert.equal((await part(s, 20)).readUInt16LE(), 4);
     s.write(request(sequence(data(31, le(1, 1002)), data(20, le(4, 0, 0, 0)),
@@ -180,12 +180,41 @@ async function handshake(s, depth, untilInfo = false) {
     assert.equal((await part(s, 20)).readUInt16LE(), 2);
     assert.equal((await part(s, 40)).readUInt16LE(4), 3);
 }
+// Test-side decoder for the two supported interleaved bitmap orders.
+// Read the stream sequentially and build a fresh, tightly packed image.
+function unpack(stream, pixels, unit) {
+    const result = Buffer.alloc(pixels * unit);
+    let src = 0, dst = 0;
+    while (src < stream.length) {
+        const tag = stream.readUInt8(src++);
+        let copy, count;
+        if (tag === 243 || tag === 244) {
+            copy = tag === 244;
+            count = stream.readUInt16LE(src);
+            src += 2;
+        } else {
+            assert.ok(tag >= 96 && tag <= 159);
+            copy = tag >= 128;
+            count = tag % 32 || 32 + stream.readUInt8(src++);
+        }
+        const size = count * unit;
+        assert.ok(count > 0 && dst + size <= result.length);
+        const end = src + (copy ? size : unit);
+        assert.ok(end <= stream.length);
+        if (copy) stream.copy(result, dst, src, end);
+        else result.fill(stream.subarray(src, end), dst, dst + size);
+        dst += size;
+        src = end;
+    }
+    assert.equal(dst, result.length);
+    return result;
+}
 class Display {
     constructor(stream, depth) {
         this.stream = stream;
         this.depth = depth;
         this.frame = sequence(Buffer.from('P6\n1024 384\n255\n'), zeros(1024 * 384 * 3));
-        this.received = 0;
+        this.received = this.rawBytes = this.compressed = 0;
     }
     input(...events) {
         this.stream.write(request(data(28, sequence(le(events.length, 0), ...events))));
@@ -200,20 +229,34 @@ class Display {
         assert.equal(right + 1, x + w);
         assert.equal(bottom + 1, y + h);
         assert.equal(depth, this.depth);
-        assert.equal(flags, 0);
-        assert.equal(length, w * h * depth / 8);
+        const original = w * h * depth / 8;
         assert.equal(length + 22, p.length);
-        let at = 22;
+        let raw;
+        if (flags === 1) {
+            assert.ok(length > 8 && length < original);
+            assert.equal(p.readUInt16LE(22), 0);
+            assert.equal(p.readUInt16LE(24), length - 8);
+            assert.equal(p.readUInt16LE(26), w);
+            assert.equal(p.readUInt16LE(28), original);
+            raw = unpack(p.subarray(30), w * h, depth / 8);
+            this.compressed++;
+        } else {
+            assert.equal(flags, 0);
+            assert.equal(length, original);
+            raw = p.subarray(22);
+        }
+        this.rawBytes += 22 + original;
+        let at = 0;
         for (let j = bottom; j >= y; j--) {
             let i = 16 + 3 * (1024 * j + x);
             for (let k = 0; k < w; k++) {
                 if (depth === 24) {
-                    this.frame[i++] = p[at + 2];
-                    this.frame[i++] = p[at + 1];
-                    this.frame[i++] = p[at];
+                    this.frame[i++] = raw[at + 2];
+                    this.frame[i++] = raw[at + 1];
+                    this.frame[i++] = raw[at];
                     at += 3;
                 } else {
-                    const color = p.readUInt16LE(at);
+                    const color = raw.readUInt16LE(at);
                     this.frame[i++] = (color >> 8) & 248;
                     this.frame[i++] = (color >> 3) & 252;
                     this.frame[i++] = (color << 3) & 248;
@@ -237,4 +280,4 @@ class Display {
     }
 }
 module.exports = {open, hello, handshake, initial, packet, request, clientInfo, data, scan, pointer,
-    keyboard, unicode, Display};
+    keyboard, unicode, unpack, Display};
