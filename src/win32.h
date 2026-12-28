@@ -78,6 +78,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "taskmem.h"
 #include "shell.h"
 #include "execute.h"
+#include "assocquery.h"
 #include "argv.h"
 #include "resources.h"
 #include "version.h"
@@ -168,6 +169,10 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiAssocQueryStringW || id == ApiAssocQueryStringA) {
+            reg[0] = assoc_query(a, id == ApiAssocQueryStringW);
+            break;
+        }
         if (id == ApiFindExecutableW || id == ApiFindExecutableA) {
             reg[0] = find_executable(a, id == ApiFindExecutableW);
             break;

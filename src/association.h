@@ -44,17 +44,11 @@ static int class_default(const u8 *part, unsigned n, int command, u8 *text, unsi
     return 1;
 }
 
-static int document_handler(const Name *name) {
-    unsigned length = units(name), dot = length;
-    while (dot && name->ch[dot - 1] != '.' && name->ch[dot - 1] != '\\')
-        --dot;
-    if (!dot || dot == length || name->ch[dot - 1] != '.')
-        return error(NoAssociation);
-    u8 value[ValueBytes];
+// Keep lookup and execution on the same validated command grammar. An
+// informational query never issues a process handle or authorizes a launch.
+static int approved_command(const u8 *id, unsigned id_size, u8 *value, unsigned *size) {
     unsigned bytes;
-    if (!class_default((const u8 *)(name->ch + dot - 1), 2 * (length - dot + 1), 0, value,
-                       &bytes) ||
-        !class_default(value, bytes, 1, value, &bytes))
+    if (!class_default(id, id_size, 1, value, &bytes))
         return 0;
     // The accepted template is exactly "absolute program path" "%1".
     // Compare the full path. Do not parse a shell language, interpolate
@@ -65,9 +59,23 @@ static int document_handler(const Name *name) {
         env_order(value + bytes - tail, tail, (const u8 *)argument, tail))
         return error(50);
     unsigned program = bytes - 2 - tail;
-    if (program != 2 * image_paths[1].length || !child_image(value + 2, program))
+    if (!child_mode || process_slot() || program != 2 * image_paths[1].length ||
+        !child_image(value + 2, program))
         return error(5);
+    *size = bytes;
     return 1;
+}
+static int document_handler(const Name *name) {
+    unsigned length = units(name), dot = length;
+    while (dot && name->ch[dot - 1] != '.' && name->ch[dot - 1] != '\\')
+        --dot;
+    if (!dot || dot == length || name->ch[dot - 1] != '.')
+        return error(NoAssociation);
+    u8 value[ValueBytes];
+    unsigned bytes;
+    return class_default((const u8 *)(name->ch + dot - 1), 2 * (length - dot + 1), 0, value,
+                         &bytes) &&
+           approved_command(value, bytes, value, &bytes);
 }
 
 static int shell_path(const u8 *raw, unsigned bytes, u64 directory, int wide, ResolvedPath *path) {

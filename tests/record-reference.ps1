@@ -111,7 +111,7 @@ $zxProbes = @('tzpacific','tzoptions')
 $tempProbes = @('tempdir','tempnames','tempcreate','tempwide','temprange')
 $showProbes = @('showcon','showgui')
 $binaryProbes = @('binquery','startdetail')
-$executeProbes = @('execwide','execansi','imgpipe','assocfind','assocwa','assocaw','imgorder')
+$executeProbes = @('execwide','execansi','imgpipe','assocfind','assocwa','assocaw','imgorder','assocprobe')
 $imageProbes = @('imgpath','imgsizes','imgerrors','imgnative','imgcounts','imgchild')
 $startupProbes = @('startinfo','startwide','startansi','tempempty')
 $argumentProbes = @('argvfirst','argvquoted','argvslash','argvenv')
@@ -221,6 +221,13 @@ function Invoke-RecordProbe {
                     if ($rows.Count -ne 8 -or $report -cne $rows[$visit - 1]) {
                         throw "$Opt visit=$visit startup display mismatch"
                     }
+                    continue
+                }
+                if ($Opt -eq 'assocprobe') {
+                    # This PE does not set up any Windows file associations.
+                    # Capture size, status, and sentinels without logging strings.
+                    if ($report.Split(' ')[95] -ne '84') { throw "$Opt incomplete size query" }
+                    Write-Host "$Guest $Opt initial Windows observation"
                     continue
                 }
                 if ($Opt -in @('assocfind','assocwa','assocaw','imgorder')) {

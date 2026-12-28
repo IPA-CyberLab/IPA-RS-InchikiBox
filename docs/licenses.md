@@ -488,3 +488,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 文書編集用の Pod 定義と長いパスの比較
 
 2026-12-28。既存の自作 PE を ConfigMap の `binaryData` として試験用のサーバーに渡す。ラベル、コマンド、ファイルの投影と試験スクリプトは本体と同じ MIT。実行イメージの依存に変更なし。`tests/assocwa` と `tests/assocaw` は Windows 上の長いパスを検証できるよう自作コードを改訂し、既存の LLVM 18.1.3 で各版を生成。旧 PE と同じ KERNEL32 と SHELL32 だけをインポートする。
+
+### SHLWAPI の関連付け照会
+
+2026-12-28。API 名、引数、定数は [設計に列挙した公開仕様](design.md#ファイルを開く前の関連付け照会) を参照。PE 上のモジュールの表、ゲストへの書き戻し、登録照会、`tests/assocwide/shlwapi.def` と試験プログラムは自作 MIT。Ubuntu LLVM 18.1.3 でビルドした [比較用](../tests/assocprobe/SHA256SUMS) は KERNEL32 と SHLWAPI、[セッション内試験用](../tests/assocquery/SHA256SUMS) はさらに ADVAPI32 と SHELL32 をインポートする。純正 DLL を含めず、Linux 上では自作の関数を解決する。ARM64 のビルド時にローカル構造体の複製で `memcpy` が未解決になったため、静的な初期値に改訂した。CRT、SDK、追加のライブラリ、外部素材は導入していない。

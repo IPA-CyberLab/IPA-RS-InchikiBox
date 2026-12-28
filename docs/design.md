@@ -1499,3 +1499,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 2026-12-28 確認。[CreatePipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createpipe) と [匿名パイプの操作](https://learn.microsoft.com/en-us/windows/win32/ipc/anonymous-pipe-operations) には名前付きパイプを使った実装の説明がある。初回に増える内部ハンドルの数や種類は公開契約にない。[GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount) の比較結果に基づき、[仮想パイプ表](../src/pipes.h) では最初の生成成功時に限ってプロセスごとの表の参照と空き位置を保持する。これは実際に次の確保に使い、終了時に解放する。端点を継承しても表の参照は継承しない。Windows 内部の部品名や実装は推定しない。
 
 [生成順の試験](../tests/imgorder/client.c) は [CreateNamedPipeW](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createnamedpipew) で外部接続を拒否するサーバー端点だけを作って閉じる。接続要求を待たず、データを送受信しない。試験記録には PID、パイプ名、実際のハンドル値を出力しない。
+
+### ファイルを開く前の関連付け照会
+
+2026-12-28 確認。日本語版 Windows 11 26H2、AMD64 と ARM64 が対象。Microsoft の [AssocQueryStringW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-assocquerystringw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-assocquerystringa)、[ASSOCSTR](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/ne-shlwapi-assocstr)、[ASSOCF](https://learn.microsoft.com/en-us/windows/win32/shell/assocf_str)、[HRESULT](https://learn.microsoft.com/en-us/windows/win32/seccrypto/common-hresult-values) を参照。
+
+- [SHLWAPI の仮想モジュール](../src/sysimage.h) から、要求された文字列の種類に応じて [仮想 HKCU を読み取る](../src/assocquery.h)。ドットから始まる拡張子で、ProgID、文書の表示名、open の登録コマンド、実行ファイルの絶対名を照会する。登録コマンドと実行ファイルには既存の起動許可と同じ制限をかける。照会だけで実行権限やプロセスハンドルを与えない。更新を見落とさないように都度読み直す。
+- `pcchOut` は 32 ビットの文字数。終端を含む W 版の UTF-16 単位数と A 版の CP932 バイト数を区別する。出力先 NULL で S_FALSE、十分な容量で S_OK。現在は容量不足で E_POINTER と必要量を返し、出力を保持する。ASSOCF_NOTRUNCATE の指定の有無や A 版の差は補助 Windows の比較対象とする。未対応の照会種類やフラグは E_NOTIMPL。成功、容量照会、失敗を HRESULT で区別する。
+- 対象外は既定アプリの統合、HKLM、実行ファイル名や URI からの逆引き、間接リソースの表示名、シェル拡張、任意の動詞と未承認アプリ。表示名は ProgID キーの既定の REG_SZ に限定する。[比較用 PE](../tests/assocprobe/client.c) は既存の `.exe` と未登録を想定した拡張子だけを照会する。比較用 Windows で登録内容を変更しない。

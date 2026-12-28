@@ -127,6 +127,7 @@ for suite in "$@"; do
         imgpath|imgpipe|imgorder|imgsizes|imgerrors|imgnative|imgcounts|imgchild) defs=imgpath; dlls=(kernel32) ;;
         letterbox|inkpad) defs=letterbox; dlls=(kernel32 shell32 advapi32 user32 gdi32) ;;
         assocwide|assocansi|assoccheck|assocedit|assocread|assocfind|assocwa|assocaw) defs=assocwide; dlls=(kernel32 shell32 advapi32 user32) ;;
+        assocquery|assocprobe) defs=assocwide; dlls=(kernel32 shell32 advapi32 user32 shlwapi) ;;
         execwide|execansi|execlocal|execplain) defs=execwide; dlls=(kernel32 shell32) ;;
         showcon) defs=startinfo ;;
         showgui) defs=startinfo; subsystem=windows ;;

@@ -14,5 +14,6 @@ enum {
     Msimg32,
     Shell32,
     Ole32,
+    Shlwapi,
     SystemLimit
 };

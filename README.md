@@ -422,7 +422,9 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 ### 文書の関連付けと再起動
 
-`tools/host && tests/associations` は、2 種類の CPU の親子で日本語名の文書を作り、[関連付けたプログラム](docs/design.md#文書の関連付け) の EDIT で追記します。プロセスをすべて終了し、再び同じ保存先で関連付けと本文を読み直します。リモート入力を使わずに再現できます。空のビルド先での試験用 PE の生成は `tools/class-probe assocwide assocansi assocedit assocread assoccheck assocfind assocwa assocaw` です。
+`tools/host && tests/associations` は、2 種類の CPU の親子で日本語名の文書を作り、[関連付けたプログラム](docs/design.md#文書の関連付け) の EDIT で追記します。プロセスをすべて終了し、再び同じ保存先で関連付けと本文を読み直します。リモート入力を使わずに再現できます。空のビルド先での試験用 PE の生成は `tools/class-probe assocwide assocansi assocedit assocread assoccheck assocfind assocwa assocaw assocquery assocprobe` です。
+
+同じ試験で [AssocQueryStringW/A](docs/design.md#ファイルを開く前の関連付け照会) による登録の照会も行います。文書の種類、表示名、起動コマンド、実行ファイル名を調べた後、変更された登録先の拒否と元に戻した後の起動を確認します。
 
 ### 文書一覧からメモ帳を開く
 
