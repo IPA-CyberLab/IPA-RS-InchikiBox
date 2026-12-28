@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/sidcheck
+for arch in x86_64 aarch64; do
+    out=build/sidcheck/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 advapi32; do
+        llvm-dlltool -m "$m" -d "tests/sidcheck/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/sidcheck/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-advapi32.lib"
+done
+(cd build/sidcheck && sha256sum *.exe >SHA256SUMS)
+cmp tests/sidcheck/SHA256SUMS build/sidcheck/SHA256SUMS

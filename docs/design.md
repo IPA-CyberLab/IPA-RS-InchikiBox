@@ -1944,3 +1944,11 @@ Win64 の [OpenProcess](https://learn.microsoft.com/en-us/windows/win32/api/proc
 Win64 の [QueryServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w)、[ChangeServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-changeserviceconfig2w) のうち [SERVICE_DESCRIPTIONW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_descriptionw) に対応。ポインターが NULL なら維持し、空文字列で削除する。[照会権と変更権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) は別に判定する。後者は起動時に許可した単独のユーザーモードサービスの制御元に限定。自動起動時の読出し、共有サービス、インストール処理、ドライバーに変更権を渡さない。
 
 説明文は BMP の印字可能な UTF-16 で 63 文字まで。サービスの実行先や引数に使用しない。空なら従来の設定レコードを維持し、説明文がある場合だけ形式 2 を書く。長さは末尾のゼロを含み、走査時に終端、範囲、各文字、後続領域の残量を確認する。旧版では形式 2 の読込は不可。失敗時のサービス再起動、トリガー、遅延起動、SID 設定など他のレベルは未対応。
+
+### 2026-12-28 仮想アカウントと識別子
+
+Win64 の [SID 構造体](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-sid) の authority はビッグエンディアン、サブオーソリティはリトルエンディアンで最大 15 個。ゲストメモリから独立した最大 68 バイトのコピーで比較・変換する。[既知の識別子](https://learn.microsoft.com/en-us/windows/win32/secauthz/well-known-sids)、[種類](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ne-winnt-well_known_sid_type)、[CreateWellKnownSid](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createwellknownsid) の部分実装。仮想ドメインにはボリュームの公開シリアルを使う。認証、権限の付与、顧客境界の判定には使わない。
+
+[名前からの照会](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lookupaccountnamew) と [逆の照会](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lookupaccountsidw) はゲストの Guest と一部の既知名だけを対象にする。ネットワーク、ホストのユーザー情報、実ドメインにはアクセスしない。全種類の SID、名前のローカライズとドメイン参加は未対応。[文字列変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertstringsidtosidw) は LocalFree、[割当て初期化](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-allocateandinitializesid) は FreeSid で解放する。
+
+[先の比較記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52344703233/job/161896687209) では `processview` の通常優先度判定が 0 だった。CI プロセスの実際の優先度クラスは未確定。通常クラスしか実装していない現状と差があるため、比較には起動元のクラスを含める必要がある。

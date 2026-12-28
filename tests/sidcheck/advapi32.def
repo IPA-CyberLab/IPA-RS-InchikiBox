@@ -1,0 +1,19 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+CreateWellKnownSid
+IsWellKnownSid
+EqualSid
+GetSidLengthRequired
+InitializeSid
+AllocateAndInitializeSid
+FreeSid
+CopySid
+GetLengthSid
+IsValidSid
+GetSidSubAuthority
+GetSidSubAuthorityCount
+GetSidIdentifierAuthority
+ConvertSidToStringSidW
+ConvertStringSidToSidW
+LookupAccountNameW
+LookupAccountSidW
