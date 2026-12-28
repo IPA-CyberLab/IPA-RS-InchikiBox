@@ -4,7 +4,7 @@
 
 ## 配布物から開始
 
-Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側のファイルは Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
+Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
 再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、両方のアーカイブを展開し、PE とホストの CPU を検査して、手元用の配布物で起動・編集・再読込を確認します。
 
@@ -20,6 +20,24 @@ tools/host && tools/rdp-node fetch && tools/rdp-client && tools/rdp-notes new
 端末は開いたままにします。`RESUME` の後ろは同じ文書を再び開くコマンドです。`TLS SHA-256` は証明書の指紋、`RDP` の後ろはソケットの絶対パス、`CODE` はこの起動だけの秘密の接続コードです。ほかの利用者が読めるログ、シェル引数や接続ファイルにコードを書かないでください。
 
 ## Windows 側で接続
+
+どちらの方法でも、自分が管理する SSH サーバーでリモートの Unix ソケットへの転送が許可され、Windows の OpenSSH がこの形式を扱えることが前提です。ローカルポートを開けても転送先が拒否する場合があります。[手元の SSH 試験](rdp-comparison.md) を参照してください。
+
+### 配布物からまとめて起動
+
+64 ビット Windows PowerShell で、展開した `InchikiBox-Windows` に移ります。まず設定と接続先を確認します。次の 2 つの変数を自分の値に置き換えます。SSH の既知ホストと鍵認証は事前に確認してください。
+
+```powershell
+$Login = 'user@linux.example'
+$Socket = '/absolute/path/to/build/rdp.XXXXXXXX/rdp'
+Get-Content .\InchikiBox.rdp
+.\Open-InchikiBox.ps1 -CheckOnly -Login $Login -Socket $Socket
+.\Open-InchikiBox.ps1 -Login $Login -Socket $Socket
+```
+
+[スクリプト](../deploy/Open-InchikiBox.ps1) は `-CheckOnly` 付きでは引数と設定のハッシュを確認するだけです。通常の起動では Windows 標準の OpenSSH を IPv4、既定ポート、個別設定なしで使います。自分が起動した SSH のみが 127.0.0.1 の 13389 番で待ち受けていることを確かめて、標準のリモート デスクトップ接続を `/public` で開きます。以下の手順 4、5 で設定と証明書を確認します。切断後は PowerShell で Enter を押すと転送を終了します。スクリプトが許可されないときは実行ポリシーを変更せず、許可された手動操作を使います。
+
+### 手動で起動
 
 1. 自分が管理する Linux の SSH ホスト鍵を先に確認します。Linux で生成した `build/rdp-client/InchikiBox.rdp` を信頼できる経路で Windows にコピーします。[設定の原文](../deploy/InchikiBox.rdp) と値は同じです。改行は CRLF です。
 2. PowerShell で次の 2 つの値を置き換えて SSH を起動します。リモート側の Unix ソケットへの転送が許可されていることが必要です。ホスト鍵が未登録・不一致の場合や、ポートが使用中の場合はここで止めます。
@@ -44,7 +62,8 @@ mstsc.exe .\InchikiBox.rdp
 
 ## 操作と終了
 
-- 文書一覧の「開く」か Ctrl+O で、左の x64 プロセスから右の ARM64 プロセスを起動します。Ctrl+A で選択して編集し、Ctrl+S で保存します。確認用にはまず半角英数を使ってください。RDP の Unicode 入力と日本語の描画を試験しています。Windows 側の IME の未確定文字や変換候補の転送は未検証です。
+- 文書一覧の「開く」か Ctrl+O で、左の x64 プロセスから右の ARM64 プロセスを起動します。Ctrl+A で選択して編集し、Ctrl+S で保存します。確認用にはまず半角英数を使ってください。RDP の Unicode 入力と日本語の描画を試験しています。
+- リモート側で試しに「日本語」と入れるには、メモ帳の入力欄で Ctrl+A、日本語キーボードの半角／全角、`nihongo`、Space、Enter の順に押します。英語配列の切替は Alt と数字の 1 の左のキーです。もう一度切替キーを押すと英数に戻ります。変換中にオフにすると未確定分が消えます。独自の小さな変換辞書を使います。手元の Windows が切替キーを先に処理する場合や、IME の未確定文字や候補の転送は未検証です。
 - RDP のウィンドウを閉じても Linux のアプリは残ります。SSH 転送を維持したまま同じファイルを開き、同じコードで再接続します。閲覧者は一度に 1 人です。
 - 終了するときは保存してから切断し、Linux の端末で Enter を押します。転送用の SSH も Ctrl+C で閉じます。実験用デスクトップには起動から 900 秒、プロセスごとに CPU 30 秒などの制限があります。秘密鍵はメモリ内で生成し、公開証明書とソケットは終了時に片付け、文書は `build/notes.XXXXXXXX/session` に残します。
 - 保存した領域から起動するには、先ほどの `RESUME` の後ろを実行します。例は `tools/rdp-notes resume build/notes.XXXXXXXX` です。次回のパス、指紋、コードはすべて新しいものを使います。保存前の編集内容はプロセスの終了をまたいで残りません。
@@ -59,15 +78,21 @@ tools/host && tools/unit && tools/rdp-audit && tools/rdp-node fetch && tests/rdp
 
 [自作試験クライアント](../tests/rdp/client.cjs) はサーバーの符号化処理を共有せず、分割されたビットマップを画面に復元し、直接取得した各段階の SHA-256 と照合します。`build/rdp-saved.ppm` には保存直後の画面が残ります。[実際のコマンドの試験](../tests/rdp/launch.cjs) ではプロセスを再起動してファイルの検査も行います。サーバー本体から PE の選択、パス、引数を変更できません。
 
+RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-records` で実行します。新しい領域を使い、TLS 接続、コード入力、メモ帳を開くところまでを起動に含めます。各組で 2 回の予備保存後、日本語 8 文字の選択置換と保存を 32 回実施します。測定の終点は試験クライアントが、一覧とメモ帳の両方が更新された 1024 × 384 全画素を復元した時点です。ホスト内の Unix ソケットを使い、SSH や実画面の描画時間は含みません。接続・切断それぞれ 500 ms の待機を測ります。`tools/ci-log RUN_ID | tools/rdp-records ci` は完了した両ホストの測定だけを取り出せます。
+
 今は固定画面の 16 / 24 ビット、低速パスの入力、差分描画、出力停止と再表示に対応します。CredSSP、NLA、音声、ファイル、クリップボードや機器の転送、動的解像度、マルチモニター、UDP は未対応です。接続に失敗したら Linux の `RDP` に続く段階とエラーのみを確認し、`CODE` や入力文字列を含む端末全体を公開しないでください。
 
 ## 一次資料
 
 2026-12-28 確認。[mstsc の起動引数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc)、[RDP ファイルの設定](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties)、[Windows の警告と発行元](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings)、[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview)、[ssh のローカルポートからリモートソケットへの転送](https://man.openbsd.org/ssh.1)。Windows 11 の更新や管理ポリシーによる表示差を含め、確認した組み合わせだけを [結果](results.md#rdp) に記録します。
 
+2026-12-28 確認。Windows 11 のクライアント用に [Windows PowerShell 5.1 のプロセス起動](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process?view=powershell-5.1)、[ファイルの照合](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1)、[実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) と [NetTCPIP](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection?view=windowsserver2025-ps) を参照。比較用に [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-7.5) を使用。
+
 ## Windows の比較ジョブ
 
 [専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` で 3 回、接続ごとに別の証明書とポートを使います。直接指定の試験は TLS 上限 1.3 と 1.2 で各 1 回、ファイルの試験は配布用の CRLF ファイルと SHA-256 が一致することを確認してループバックのポートだけを置き換えます。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルの警告で停止した場合も、その警告を許可せず終了します。
+
+接続前に同梱スクリプトの引数と設定の検査を通信なしで試します。[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview) がある場合は [ssh -G の仕様](https://man.openbsd.org/OpenBSD-7.5/ssh.1) を基に、架空のローカル転送設定を読み取れるかを確認します。実際の転送の認可や通信は試しません。接続後は起動した mstsc のプロセス ID と開始時刻で絞り込み、参照可能ならクライアントのイベント番号とイベント 1026 の数値の切断理由だけを追加で記録します。証明書の内容、利用者名やイベント本文は収集しません。
 
 ログの `transport` には、未接続の `none`、TCP のみの `tcp`、X.224 選択の `x224`、TLS 確立の `tls`、クライアント設定の取得まで進んだ `gcc` のいずれかが出ます。証明書の確認待ちなどで止まる可能性があります。いずれも画面表示やキー入力の合格には数えません。
 
@@ -93,6 +118,6 @@ tools/host && tools/unit && tools/rdp-audit && tools/rdp-node fetch && tests/rdp
 )
 ```
 
-管理端末に表示されるパスで上記の SSH 転送を行い、同じ `InchikiBox.rdp` を開きます。扱うのは操作イベントと画面だけです。Pod に Node.js、秘密鍵、TCP の待受や Service は追加しません。接続を終えるには保存してから管理端末で Enter を押します。Pod 内のアプリは独立して動き続けます。もう一度つなぐ場合は転送からやり直します。
+SSH サーバーが Unix ソケットへの転送を許可する構成で、管理端末に表示されるパスで上記の SSH 転送を行い、同じ `InchikiBox.rdp` を開きます。扱うのは操作イベントと画面だけです。Pod に Node.js、秘密鍵、TCP の待受や Service は追加しません。接続を終えるには保存してから管理端末で Enter を押します。Pod 内のアプリは独立して動き続けます。もう一度つなぐ場合は転送からやり直します。
 
 `tools/host && tools/unit && tools/oci && tools/rdp-node fetch && tests/rdp-link && tests/pod-inkpad --rdp --installed` で、生成した Pod 定義から 2 組のコマンドをローカル起動します。別セッションのコード拒否、同名文書の個別編集、セッション内のコピー・貼り付け、再接続、アプリの再起動、転送路の片付けを確認します。`kubectl exec`、RBAC、実クラスタでの通信遮断と永続ボリューム隔離は未検証です。

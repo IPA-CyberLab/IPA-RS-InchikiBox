@@ -26,13 +26,14 @@ class Input {
         this.jp = (layout & 0xffff) === 0x411;
         this.sink = sink;
         this.modifiers = new Set();
-        this.caps = this.num = false;
+        this.caps = this.num = this.imeDown = false;
         this.wheel = 0;
     }
     event(kind, flags, a, b) {
         if (kind === 0) {
             this.num = !!(a & 2);
             this.caps = !!(a & 4);
+            this.imeDown = false;
             this.modifiers.clear();
             return;
         }
@@ -58,7 +59,10 @@ class Input {
             else this.modifiers.add(id);
             return;
         }
-        if (release) return;
+        if (release) {
+            if (scan === 41) this.imeDown = false;
+            return;
+        }
         if (scan === 58) { if (!(flags & 0x4000)) this.caps = !this.caps; return; }
         if (scan === 69) { if (!(flags & 0x4000)) this.num = !this.num; return; }
         const held = v => this.modifiers.has(v) || this.modifiers.has(v | 256);
@@ -67,6 +71,13 @@ class Input {
         const vk = pad ? numberPad[scan] + 48 : keys.get(scan);
         if (!this.sink.unlocked) {
             if (vk && !alt && !control) this.sink.code(vk);
+            return;
+        }
+        // JIS Hankaku/Zenkaku, or Alt+grave on a US keyboard. Deliver
+        // one VK_KANJI to the focused session per physical press.
+        if (scan === 41 && !control && !extended && (this.jp || alt)) {
+            if (!this.imeDown) this.sink.write(bytes(0, 0x19));
+            this.imeDown = true;
             return;
         }
         if (alt) {

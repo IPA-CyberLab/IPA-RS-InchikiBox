@@ -68,12 +68,12 @@ function serve(directory, ephemeral) {
         if (current || stopping) return socket.destroy();
         current = new Connection(socket, {
             context, secret, font, log,
-            open(frame, end) {
+            open(frame, end, retained) {
                 const display = fs.lstatSync('display');
                 check(display.dev === source.dev && display.ino === source.ino &&
                     display.uid === source.uid && display.isSocket(), 'display changed');
                 attempts = 3;
-                return seat(executable, frame, end);
+                return seat(executable, frame, end, retained);
             },
             retry() { return --attempts > 0; },
             closed() {

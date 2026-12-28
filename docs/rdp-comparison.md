@@ -65,3 +65,33 @@
 | liblz4-1 | lz4 | 1.9.4-1build1.1 | BSD-2-Clause | `d3be0f43fe14da244f97c451bbae789c0acf868612598a69f5f22a289abeca40` |
 | liblzma5 | xz-utils | 5.6.1+really5.4.5-1ubuntu0.3 | PD ほか | `a2dc8fac0f496e1c58aff67018cf0c6b88336316afa5642f9335b71642e28aa8` |
 | libzstd1 | libzstd | 1.5.5+dfsg2-2build1.1 | BSD-3-Clause | `35e85e8e9bbb71492c5f5dddf39ed65b68775a02ad8d710c25d097b497f06c49` |
+
+## OpenSSH を通した比較
+
+2026-12-28。手元の Linux x86-64 で標準 [OpenSSH portable](https://www.openssh.com/portable.html) 9.6p1 を使用。固定したテスト用ホスト鍵の照合を必須とし、専用鍵だけで認証した。外部の SSH 設定、永続鍵、利用者の証明書は用いていない。サーバーは [sshd -i](https://manpages.ubuntu.com/manpages/noble/man8/sshd.8.html) で試験プロセスの標準入出力だけを使用し、無特権で動かした。シェルのセッション数は 0。転送用のクライアントもループバック限定。
+
+最初の試験では SSH 認証後に direct-streamlocal が拒否された。[OpenSSH 9.6p1 の該当条件](https://github.com/openssh/openssh-portable/blob/V_9_6_P1/serverloop.c#L467-L469) と一致する。別の試験で両端を 127.0.0.1 に限定し、[PermitOpen](https://man.openbsd.org/sshd_config.5) の対象を一時的な 1 ポートだけにして、そこから既存の Unix ソケットに 1 対 1 で中継した。比較クライアントは 127.0.0.1:13389 を通して TLS の公開証明書を照合した。日本語の確定、保存、アプリ再起動、前の接続コードの拒否、保存内容の再確認まで成功。製品の接続口には TCP を追加していない。公式の Unix ソケット直接転送と Windows の GUI での試験は引き続き必要。
+
+Ubuntu 24.04 の署名付き noble と 2026-10-05 の noble-updates から、InRelease、Packages、deb の順に照合した。[sshd](https://snapshot.ubuntu.com/ubuntu/20261006T000000Z/pool/main/o/openssh/openssh-server_9.6p1-3ubuntu13.19_amd64.deb)（openssh 1:9.6p1-3ubuntu13.19、deb `dae4c1ee35cc57555f4e594805845c280350e2d40f0fecf84c6e8bb245848581`、著作権表示は同版の openssh-client を参照）と [libwrap0](https://archive.ubuntu.com/ubuntu/pool/main/t/tcp-wrappers/libwrap0_7.6.q-33_amd64.deb)（tcp-wrappers 7.6.q-33、deb `36118b862539868408ee056411d6e470068d14c46e5296b29bfb744770f5d2ce`、TCP-wrappers ほか、原文 `3433ea51eb4b9272c97d159c5ae5e0d3f592bbf9fc946dac813e1594aa6fa16f`）を表示原文とともに作業領域に展開。ホストにインストールしない。
+
+次はこの試験だけで外部コマンドと動的ローダーが使ったホスト側のパッケージ。試験に関する設定とバイナリをランタイムに結合せず、OCI、クライアント、Linux 用ランタイムに再配布しない。各原文は Ubuntu の `/usr/share/doc/パッケージ名/copyright`。表は使用部分の代表的な許諾を記す。
+
+| パッケージ | ソース | 版 | 使用部分の条件 | 許諾文と著作権表示の SHA-256 |
+|---|---|---|---|---|
+| libaudit1 | audit | 1:3.1.2-2.1build1.1 | LGPL-2.1（libaudit） | `6c7011e93f643b112c4cc3622131e28a30477afad6c4f5efe466b13aa7f603cc` |
+| libc6 | glibc | 2.39-0ubuntu8.9 | LGPL-2.1+ | `d3c95b56fa33e28b57860580f0baf4e4f4de2a268a2b80f1d031a5191bade265` |
+| libcap-ng0 | libcap-ng | 0.8.4-2build2 | LGPL-2.1+ | `567997de097e3738564c90e6fe13343b2daae21a7926d6fb161df41322c1840b` |
+| libcom-err2 | e2fsprogs | 1.47.0-2.4~exp1ubuntu4.1 | e2fsprogs (com_err) | `1ca415a294c0e56958c4f795b3f1f69ea3479bca53d7811f5cdd020a258949db` |
+| libcrypt1 | libxcrypt | 1:4.4.36-4build1 | LGPL-2.1+ ほか | `5a5e7ca0e9f3f9679977e3a3e9ede45ad92885a3297ea78e766979f9866c5a16` |
+| libgssapi-krb5-2 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libk5crypto3 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libkeyutils1 | keyutils | 1.6.3-3build1 | LGPL-2+ | `c62fe37d22203046611112bc10a9e03a39a7f73bec1b061e7c615326166d9ff5` |
+| libkrb5-3 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libkrb5support0 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libpam0g | pam | 1.5.3-5ubuntu5.6 | BSD-3-Clause or GPL | `9596b9028339d66c285422237728d6170e1e29d0b0d9adf0e9f1bda82e2391ce` |
+| libpcre2-8-0 | pcre2 | 10.42-4ubuntu2.1 | BSD-3-Clause ほか | `030511beb4d9d620ad09914c369c36ec0528dcf301d1923cc643c948ee7c6a38` |
+| libselinux1 | libselinux | 3.5-2ubuntu2.1 | Public domain（ライブラリ） | `864f1bb189f609075d580b8c4aada16d85a44546884f1687989e1cacc8c56751` |
+| libssl3t64 | openssl | 3.0.13-0ubuntu3.16 | Apache-2.0 | `6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35` |
+| openssh-client | openssh | 1:9.6p1-3ubuntu13.19 | OpenSSH、BSD の各条項、改変表示等 | `b6be93136b065505bf4fa315914a8c31c2a07865e7b5152dc1cbca324d86c860` |
+| util-linux | util-linux | 2.39.3-9ubuntu6.5 | GPL-2+ ほか（setpriv） | `3492fb92cb56cf517d9a899828b4f989038421a38736e49e5525ffbd33196eab` |
+| zlib1g | zlib | 1:1.3.dfsg-3.1ubuntu2.1 | Zlib | `9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6` |

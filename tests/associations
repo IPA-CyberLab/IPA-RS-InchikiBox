@@ -48,7 +48,7 @@ for parent in x86_64 aarch64; do
                     [[ $(stat -c%s "$dir/probe") == 384 ]]
                     fields=$(od -An -v -tu4 "$dir/probe" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "} END {print ""}')
                     echo "$editor $probe record=[$fields]"
-                    grep -Fxq "$fields" "tests/$probe/expected.txt"
+                    grep -Fxq "$fields" "tests/$probe/observed.txt"
                 done
             fi
             # Identical bytes staged under another name are not the handler.

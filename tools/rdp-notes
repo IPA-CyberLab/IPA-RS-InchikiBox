@@ -18,7 +18,8 @@ elif [[ $# == 2 && $1 == resume && $2 =~ ^build/notes\.[a-zA-Z0-9]{8}$ ]]; then
 else
     usage
 fi
-tools/rdp-node verify
+source tools/rdp-host
+inchiki_rdp_open
 tools/preflight build/inchiki build/seat
 for suite in inksetup letterbox inkpad; do
     (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
@@ -28,10 +29,10 @@ scope="rdp/$(printf '%s' "${volume#build/notes.}" | od -An -v -tx1 | tr -d ' \n'
 state=(--state-scope "$scope" --state "$volume/session")
 printf 'RESUME tools/rdp-notes resume %s\n' "$volume"
 if ((new)); then
-    build/inchiki --state-scope "$scope" --create-state "$volume/session" </dev/null >/dev/null
-    build/inchiki "${state[@]}" --args --install-x64 tests/inksetup/aarch64.exe </dev/null >/dev/null
+    build/inchiki --state-scope "$scope" --create-state "$volume/session" 8<&- </dev/null >/dev/null
+    build/inchiki "${state[@]}" --args --install-x64 tests/inksetup/aarch64.exe 8<&- </dev/null >/dev/null
 fi
-build/inchiki "${state[@]}" --args --check tests/inksetup/x86_64.exe </dev/null >/dev/null
+build/inchiki "${state[@]}" --args --check tests/inksetup/x86_64.exe 8<&- </dev/null >/dev/null
 dir=$(mktemp -d build/rdp.XXXXXXXX)
 cleanup() {
     trap - INT TERM HUP
@@ -59,13 +60,14 @@ cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
 mkfifo "$dir/ready"
 build/seat --notify --state-scope "$scope" --workspace --interactive --defer-child --installed \
     serve "$dir" build/inchiki "$dir/Inbox.exe" "$dir/Note Pad.exe" fonts/IB16.ibf \
-    --state "$volume/session" >"$dir/ready" &
+    --state "$volume/session" 8<&- >"$dir/ready" &
 relay=$!
 read -r -t 12 ready <"$dir/ready"
 [[ $ready == R && -S $dir/display ]]
 exec 9<&0
-tools/rdp ephemeral "$dir" <&9 9<&- &
+inchiki_rdp_serve ephemeral "$dir" <&9 9<&- &
 gateway=$!
+exec 8<&- 9<&-
 rc=0
 wait -n -p ended "$gateway" "$relay" || rc=$?
 if [[ $ended == "$gateway" ]]; then gateway=; else relay=; fi

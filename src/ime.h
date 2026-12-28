@@ -87,6 +87,35 @@ static int ime_end(int commit) {
     post(ime_window(), ImeComposition, 0, commit ? CommitData : 0);
     return post(ime_window(), ImeEnd, 0, 0);
 }
+static void ime_initialize(u64 hwnd) {
+    if (!ime.initialized) {
+        ime.initialized = 1;
+        ime.mode = ModeHiragana;
+    }
+    if (!ime.raw && !ime.key)
+        ime.target = hwnd;
+}
+static int ime_set_open(int next) {
+    if (next == ime.open)
+        return 1;
+    if (!ime_room(1 + (ime.raw ? 2 + ime.visible : 0)))
+        return 0;
+    if (!next && ime.raw && !ime_end(0))
+        return 0;
+    ime.open = next;
+    return ime_notice(ChangedOpen);
+}
+// Only a real input record can request a language change. Keep application
+// messages and translated characters separate from this keyboard action.
+static int ime_toggle_key(u64 hwnd, unsigned key) {
+    enum { ImeOnKey = 0x16, KanjiKey = 0x19, ImeOffKey = 0x1a };
+    if (key != KanjiKey && key != ImeOnKey && key != ImeOffKey)
+        return 0;
+    ime_initialize(hwnd);
+    if (!ime_set_open(key == KanjiKey ? !ime.open : key == ImeOnKey))
+        fail("IME switch failed", last_error);
+    return 1;
+}
 static int ime_update(const KanaPhrase *old) {
     const KanaPhrase *p = &ime.composition;
     unsigned k = 0;
@@ -221,12 +250,7 @@ static u64 ime_api(unsigned id, const u64 *a) {
         if (id == ApiImmGetContext) {
             if (ime.refs == 256)
                 return error(1816);
-            if (!ime.initialized) {
-                ime.initialized = 1;
-                ime.mode = ModeHiragana;
-            }
-            if (!ime.raw && !ime.key)
-                ime.target = w->hwnd;
+            ime_initialize(w->hwnd);
             w->ime_refs++;
             ime.refs++;
             return InputContext;
@@ -243,17 +267,8 @@ static u64 ime_api(unsigned id, const u64 *a) {
                                                                                       : 0;
     }
     switch (id) {
-    case ApiImmSetOpenStatus: {
-        int next = !!(u32)a[1];
-        if (next == ime.open)
-            return 1;
-        if (!ime_room(1 + (ime.raw ? 2 + ime.visible : 0)))
-            return 0;
-        if (!next && ime.raw && !ime_end(0))
-            return 0;
-        ime.open = next;
-        return ime_notice(ChangedOpen);
-    }
+    case ApiImmSetOpenStatus:
+        return ime_set_open(!!(u32)a[1]);
     case ApiImmGetOpenStatus:
         return ime.open;
     case ApiImmGetConversionStatus:

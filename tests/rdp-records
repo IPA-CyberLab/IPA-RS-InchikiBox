@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tmp=$(mktemp -d)
+trap 'find "$tmp" -depth -delete' EXIT
+sample=build/rdp-profile.tsv
+tools/rdp-records local <"$sample" | cmp - "$sample"
+head -n-1 "$sample" >"$tmp/missing"
+cat "$sample" "$sample" >"$tmp/duplicate"
+awk -F'\t' 'BEGIN{OFS=FS}/rdp-interactive/{$13=$12-1}{print}' "$sample" >"$tmp/order"
+awk -F'\t' 'BEGIN{OFS=FS}/rdp-connected/{$8++}{print}' "$sample" >"$tmp/workers"
+awk -F'\t' 'BEGIN{OFS=FS}/rdp-interactive/{$15=""}{print}' "$sample" >"$tmp/bytes"
+for test in missing duplicate order workers bytes; do
+    if tools/rdp-records local <"$tmp/$test" >/dev/null; then exit 1; fi
+done

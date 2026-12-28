@@ -1,0 +1,82 @@
+// Decoder for seat --workspace export (src/updates.h). A complete record
+// covers exactly one RGB24 surface. The display may lag the decoder while
+// TLS waits for the client, so do not reuse either side of an active diff.
+'use strict';
+const {check} = require('./wire.cjs');
+const {width, height} = require('./protocol.cjs');
+const rgbBytes = width * height * 3;
+const prefix = 12;
+class Frames {
+    constructor(retained) {
+        this.retained = retained;
+        this.pool = [];
+        this.serial = 1;
+    }
+    header(buf) {
+        check(buf.length === prefix && buf[0] === 73 && buf[1] === 66 && buf[2] === 2 &&
+            buf[3] <= 2 && (buf[3] !== 2 || this.latest) &&
+            buf.readUInt32LE(8) === this.serial, 'display sequence');
+        const size = buf.readUInt32LE(4);
+        check(!this.size && (buf[3] ? size >= 2 && size < rgbBytes : size === rgbBytes),
+            'display byte count');
+        this.kind = buf[3];
+        this.size = size;
+        return size;
+    }
+    decode(body) {
+        check(this.size && body.length === this.size, 'incomplete display update');
+        let target = this.pool.find(p => p !== this.latest && !this.retained(p));
+        if (!target) {
+            check(this.pool.length < 4, 'display buffer limit');
+            target = Buffer.alloc(rgbBytes);
+            this.pool.push(target);
+        }
+        if (!this.kind) body.copy(target);
+        else {
+            let at = 0, out = 0;
+            while (at < body.length) {
+                check(at + 2 <= body.length, 'missing display tag');
+                const tag = body.readUInt16LE(at);
+                at += 2;
+                const mode = tag >> 14, length = 3 * ((tag & 0x3fff) + 1);
+                const end = out + length;
+                check(end <= rgbBytes, 'display run overflow');
+                switch (mode) {
+                    case 0:
+                        check(at + length <= body.length, 'missing literal pixels');
+                        body.copy(target, out, at, at + length);
+                        at += length;
+                        break;
+                    case 1:
+                        check(at + 3 <= body.length, 'missing repeated pixel');
+                        target.fill(body.subarray(at, at + 3), out, end);
+                        at += 3;
+                        break;
+                    case 2:
+                        check(this.kind === 2, 'missing reference pixels');
+                        this.latest.copy(target, out, out, end);
+                        break;
+                    default:
+                        throw new Error('unknown display tag');
+                }
+                out = end;
+            }
+            check(out === rgbBytes, 'short display');
+        }
+        // No consumer has a reference to target before full validation.
+        this.size = 0;
+        this.serial++;
+        this.latest = target;
+        return target;
+    }
+    read(input) {
+        if (!this.size) {
+            const head = input.read(prefix);
+            if (!head) return;
+            this.header(head);
+        }
+        const body = input.read(this.size);
+        if (body) return this.decode(body);
+    }
+}
+module.exports = {Frames};

@@ -12,5 +12,5 @@ fi
 sha256sum --strict -c --quiet RELEASE.sha256
 [[ $(cat HOST) == "$(uname -m)" ]] || { echo 'Wrong Linux host architecture' >&2; exit 1; }
 tools/preflight build/inchiki build/seat
-tools/rdp-node fetch
+if [[ ! -e build/rdp-node && ! -L build/rdp-node ]]; then tools/rdp-node fetch; fi
 exec tools/rdp-notes "$@"

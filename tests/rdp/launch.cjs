@@ -17,6 +17,24 @@ for (const line of fs.readFileSync(root + '/tests/inkpad/frames.sha256', 'ascii'
 }
 let volume, previous, fingerprint;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
+// The standard Windows client commonly sends scan codes only. Exercise
+// conversion inside the guest's focused EDIT even without Unicode events.
+async function japanese(screen) {
+    const stroke = code => [scan(code), scan(code, 0x8000)];
+    const confirmed = 'f971d72afbdd57ac21140a5c50fd5a9c7b5f84c1ebc0be66f1339c705463568a';
+    screen.input(...ctrl(30), ...[...'日本語'].map(c => unicode(c.charCodeAt(0))));
+    await screen.expect(confirmed);
+    screen.input(...ctrl(30), scan(41), scan(41, 0x4000), scan(41, 0x8000),
+        ...[49, 23, 35, 24, 49, 34, 24].flatMap(stroke)); // nihongo
+    await screen.expect('521c5095de2d1330322ee974560aba1e7af8c95f46a1b79af54af7e48e33789c');
+    screen.input(...stroke(57)); // Space
+    await screen.expect('89d1dc5ccc30b61e909c53a14820a88f8792f6f1c96183d9dc809fd91eec9a41');
+    screen.input(...stroke(28)); // Enter must commit the edit, without saving it.
+    await screen.expect(confirmed);
+    screen.input(...stroke(41));
+    console.log('RDP JIS scan codes composed hiragana, converted and committed the matching Unicode text');
+}
+
 async function station(start) {
     const server = spawn(launcher, start ? ['new'] : ['resume', volume],
         {stdio: ['pipe', 'pipe', 'inherit']});
@@ -54,6 +72,7 @@ async function station(start) {
         screen.input(...ctrl(24)); // Ctrl+O
         await screen.expect(start ? frames.open : frames.again);
         if (start) {
+            await japanese(screen);
             screen.input(...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
             await screen.expect(frames.draft);
             screen.input(...ctrl(31));

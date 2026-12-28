@@ -7,7 +7,10 @@ typedef struct {
 
 // Read the default REG_SZ below HKCU\Software\Classes. Use the ordinary
 // virtual registry access checks. No handles survive this call.
-static int class_default(const u8 *part, unsigned n, int command, u8 *text, unsigned *size) {
+static int class_lookup(const u8 *part, unsigned n, int command, u8 *text, unsigned *size,
+                        int *missing) {
+    if (missing)
+        *missing = 0;
     static const u16 prefix[] = u"Software\\Classes\\", suffix[] = u"\\shell\\open\\command";
     unsigned start = sizeof prefix - 2, end = command ? sizeof suffix - 2 : 0;
     if (!n || (n & 1) || n >= 2 * NameUnits - start - end)
@@ -32,8 +35,13 @@ static int class_default(const u8 *part, unsigned n, int command, u8 *text, unsi
         if (rpc(&close))
             fail("close association key", key);
     }
+    if (status == 2 || status == 3) {
+        if (missing)
+            *missing = 1;
+        return error(NoAssociation);
+    }
     if (status)
-        return error(status == 2 || status == 3 ? NoAssociation : status);
+        return error(status);
     if (m.a != 1 || m.b || (m.n & 1) || m.n < 4 || m.n > ValueBytes || decode(m.data + m.n - 2, 2))
         return error(13);
     for (unsigned i = 0; i + 2 < m.n; i += 2)
@@ -42,6 +50,10 @@ static int class_default(const u8 *part, unsigned n, int command, u8 *text, unsi
     *size = m.n - 2;
     memcpy(text, m.data, *size);
     return 1;
+}
+
+static int class_default(const u8 *part, unsigned n, int command, u8 *text, unsigned *size) {
+    return class_lookup(part, n, command, text, size, 0);
 }
 
 // Keep lookup and execution on the same validated command grammar. An

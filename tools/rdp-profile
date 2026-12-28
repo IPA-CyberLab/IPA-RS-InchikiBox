@@ -1,0 +1,13 @@
+#!/bin/bash
+# Measure the operator's CLI, including TLS, without any external network.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+ulimit -c 0
+[[ $# == 0 ]]
+tools/rdp-node verify
+tools/preflight build/inchiki build/seat build/dirunit
+exec env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TEMP="$TMPDIR" TMP="$TMPDIR" HOME="$TMPDIR" \
+    build/rdp-node/node --no-global-search-paths --no-addons --disable-proto=throw \
+    --disallow-code-generation-from-strings tests/rdp/profile.cjs \
+    "$(git rev-parse HEAD)" "$(uname -m)"

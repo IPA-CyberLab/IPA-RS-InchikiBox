@@ -261,6 +261,8 @@ static u64 get_message(const u64 *a, int peek, u64 modal, int ansi) {
                     continue;
                 int system = window.active && !window.focused &&
                              (message == WmKeyDown || message == WmKeyUp);
+                if (!request.a && !system && ime_toggle_key(recipient->hwnd, key))
+                    continue;
                 u64 wp = request.a || system ? key : ime_virtual_key(recipient->hwnd, key);
                 u64 lp = request.a && message != Character ? local_point(recipient, request.b) : 1;
                 int stroke = request.a == WmKeyDown || request.a == WmKeyUp;

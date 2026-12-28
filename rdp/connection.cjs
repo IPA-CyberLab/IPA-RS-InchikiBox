@@ -6,7 +6,8 @@ const {timingSafeEqual} = require('node:crypto');
 const {check, readPackets, negotiation} = require('./wire.cjs');
 const {Protocol} = require('./protocol.cjs');
 const {Input} = require('./input.cjs');
-const {loginPage, header, frameBytes, updates} = require('./screen.cjs');
+const {loginPage, updates} = require('./screen.cjs');
+const {Frames} = require('./frames.cjs');
 
 class Connection {
     constructor(socket, options) {
@@ -116,7 +117,8 @@ class Connection {
                 this.device = this.options.open(rgb => this.guarded(() => {
                     clearTimeout(this.timeout);
                     this.display(rgb);
-                }), () => this.close());
+                }), reason => typeof reason === 'string' ? this.fail(reason) : this.close(), frame => frame === this.current ||
+                    frame === this.target || frame === this.previous);
                 this.options.log('seat attached');
                 return;
             }
@@ -176,21 +178,22 @@ class Connection {
 
 // Keep the native seat endpoint checks, peer credentials and input
 // validation. This adapter has no pathname input from an RDP connection.
-function seat(executable, onFrame, onEnd) {
+function seat(executable, onFrame, onEnd, retained) {
     const {spawn} = require('node:child_process');
-    const child = spawn(executable, ['--workspace', 'attach', '.'],
+    const child = spawn(executable, ['--workspace', 'export', '.'],
         {stdio: ['pipe', 'pipe', 'inherit'], env: {}});
     let closed = false;
     child.on('error', onEnd);
     child.once('exit', onEnd);
     child.stdin.on('error', onEnd);
     child.stdout.on('error', onEnd);
+    const frames = new Frames(retained);
     child.stdout.on('readable', () => {
-        let packet;
-        while (!closed && (packet = child.stdout.read(frameBytes))) {
-            if (packet.length !== frameBytes || !packet.subarray(0, header.length).equals(header))
-                return onEnd();
-            onFrame(packet.subarray(header.length));
+        let image;
+        try {
+            while (!closed && (image = frames.read(child.stdout))) onFrame(image);
+        } catch (e) {
+            onEnd(e.message);
         }
     });
     return {

@@ -1,0 +1,21 @@
+# Source only from the two host entry points. Hold the file we actually
+# hashed across guest start. Do not give that descriptor to PE workers.
+inchiki_rdp_open() {
+    ulimit -c 0
+    [[ -f build/rdp-node/node && ! -L build/rdp-node/node && -x build/rdp-node/node ]] ||
+        { echo 'Prepare the host interpreter with tools/rdp-node fetch' >&2; return 1; }
+    exec 8<build/rdp-node/node
+    tools/rdp-node verify-open || return 1
+    node=(env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR"
+        /proc/self/fd/8 --no-global-search-paths --no-addons --disable-proto=throw
+        --disallow-code-generation-from-strings --max-old-space-size=48)
+}
+inchiki_rdp_serve() {
+    [[ $1 == serve || $1 == ephemeral ]] || return 1
+    [[ -d $2 && ! -L $2 && $(stat -c '%u %a' -- "$2") == "$EUID 700" ]] || return 1
+    [[ /proc/self/fd/8 -ef build/rdp-node/node && ! -L build/rdp-node/node ]] ||
+        { echo 'RDP interpreter changed before launch' >&2; return 1; }
+    tools/preflight build/seat || return 1
+    (cd fonts && sha256sum --quiet -c SHA256SUMS) || return 1
+    exec "${node[@]}" rdp/server.cjs "$2" "$1"
+}

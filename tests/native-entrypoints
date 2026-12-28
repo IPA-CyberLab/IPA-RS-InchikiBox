@@ -54,7 +54,7 @@ observe() {
         # The isolated workstation model has a fixed CPU. On Windows
         # an empty TMP can modify a byte beyond GetTempPathA's extent.
         case $suite in
-            findfirst|findcross|binlocal|topolocal|tempempty) expected=expected ;;
+            binlocal|topolocal|tempempty) expected=expected ;;
             temppad)
                 expected=expected
                 echo "Known empty TMP one-byte output difference $guest $suite" ;;

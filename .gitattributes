@@ -1,3 +1,4 @@
+deploy/Open-InchikiBox.ps1 text eol=lf
 *.exe binary
 *.dll binary
 *.tsv text eol=lf whitespace=-blank-at-eol

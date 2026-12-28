@@ -223,22 +223,6 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -in @('assocsmall','assocclip','assocnone','findcross','findfirst')) {
-                    # Read-only shell queries. Check completeness on the first
-                    # run. The path itself must still match in every thread.
-                    $fields = $report.Split(' ')
-                    $extent = @{assocsmall=90; assocclip=90; assocnone=84; findcross=28; findfirst=28}
-                    if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    if ($Opt -like 'find*') {
-                        for ($w = 0; $w -lt $extent[$Opt]; $w += 4) {
-                            if ($fields[$w] -ne '1' -or $fields[$w+2] -ne '1' -or $fields[$w+3] -ne '1') {
-                                throw "$Opt changed the executable path"
-                            }
-                        }
-                    }
-                    Write-Host "$Guest $Opt initial Windows observation"
-                    continue
-                }
 
                 # Keep the raw report in the log. Atom allocation and
                 # submenu handle values depend on the desktop session.

@@ -97,6 +97,7 @@ async function run(self, mode, maxVersion) {
         attempt?.close();
         server.close();
     }
+    if (child?.pid) console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
     console.log((self ? 'self' : 'mstsc') + ' transport=' + status + ' security=' + security +
         ' depth=' + depth + ' desktop=untested mode=' + mode + ' max=' + maxVersion +
         ' error=' + failure + ' timeout=' + timeLimit);

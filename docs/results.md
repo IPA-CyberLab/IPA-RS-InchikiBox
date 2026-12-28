@@ -1580,7 +1580,9 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 手元の x86-64 Linux から [独立した FreeRDP 3.33.1](rdp-comparison.md) でも d6a764d9 の接続口を試した。比較専用プロセスがローカルの一時ポートから Unix ソケットへ 1 接続だけを中継し、公開証明書全体の一致を確認。FreeRDP のソフトウェア描画から RGB を取り出し、起動・クリック・日本語編集・Ctrl+S の 4 枚を [期待する PPM](../tests/inkpad/frames.sha256) と全画素照合した。SSH の実通信、Windows 標準クライアントの表示はこの結果に含めていない。
 
-[507eea5d、Windows Server 2025 x64 の接続ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678271) では標準の mstsc.exe 10.0.26100.33158 が X.224 で TLS を選択し、TLS 1.3 を確立した。その後、GCC 設定を受ける前に TLS 通信エラーで終了した。原因は未確定。比較先は同じ使い捨て Windows ホストのループバックで、アプリへの接続、証明書警告の操作、日本語版での動作はこの試験の対象外。
+[507eea5d、Windows Server 2025 x64 の接続ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678271) では標準の mstsc.exe 10.0.26100.33158 が X.224 で TLS を選択し、TLS 1.3 を確立した。その後、GCC 設定を受ける前に TLS 通信エラーで終了した。[同じコミットの Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678386) は英語版 25H2、26200.10251、mstsc.exe 10.0.26100.8875 で、同じく TLS 1.3 成立後の通信エラーで終わった。原因は未確定。比較先は同じ使い捨て Windows ホストのループバックで、アプリへの接続、証明書警告の操作、日本語版での動作はこの試験の対象外。
+
+[5edd47d8 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52215565949/job/161469251138) でも同じ版の mstsc を使用した。直接指定の 2 回とも TLS 1.3、1.2 は成立し、GCC 設定前に ECONNRESET になった。配布用ファイルの接続ポートだけを置き換えた試験では 15 秒間 TCP 接続がなかった。対話での確認や設定の変更をせず終了し、いずれも画面表示は未検証。
 
 [b2c104d3 の 2 接続試験](../tests/rdp/pair.cjs) は生成した 2 つの Pod 定義の引数を使い、手元の Linux x86-64 コンテナで実施した。両方の接続コードの分離、切断と再認証、2 種類の日本語の保存・再起動、両転送路の削除を確認。Kubernetes の実 Pod、外部 SSH、別 UID の顧客での隔離は未検証。
 
@@ -1588,4 +1590,4 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 [Windows の 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52201207603) と [次の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52202604887) で、`assocfind`、`assocwa`、`assocaw`、`imgorder`、`execwide`、`execansi`、`imgcounts`、`imgpipe`、`assocprobe` の各 PE の SHA-256 と 96 ワードを照合し、Windows の x64 と ARM64 で同じ観測値を得た。対象は英語環境の 26100.34034 と 26200.10251。後の比較の初回 x64 ジョブでは別の `editpaste` が失敗した。既存の期待値と PE を保ち、[再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52202604887/job/161452076847) で通った。クリップボードの変動原因は未特定。
 
-手元の両 PE で最初の 4 試験を修正後の実装に対して比較し、96 ワードずつ一致した。`assocprobe` の出力には双方の値を残した。[現在の期待値](../tests/assocprobe/expected.txt) と [Windows での実測](../tests/assocprobe/observed.txt) で短いバッファー、ANSI の長さ問い合わせ、未登録の拡張子に差がある。これを切り分ける専用 PE と、最初に呼び出すスレッドを変えた試験を追加した。
+手元の両 PE で最初の 4 試験は各 96 ワードが一致。最初の assocprobe は短いバッファー、ANSI の長さ問い合わせ、未登録の拡張子で 19 ワードの違いがあった。専用 PE を追加し、[容量](../tests/assocsmall/observed.txt)、[切り詰め](../tests/assocclip/observed.txt)、[未登録](../tests/assocnone/observed.txt)、[元の照会](../tests/assocprobe/observed.txt) を [比較用 x64 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678271) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678386) で観測した。両参照機の `findfirst` と `findcross` も同一の結果で、以後は上記 4 組を含めた 6 組で Windows の全記録と照合する。修正後の手元 x86-64 では、親子 2 ISA ずつの 4 通りで 4 組の全 96 ワードが一致した。CP932 の途中での打切りと、ProgID 以外の短い出力はローカルの適合試験であり、日本語版 Windows で未検証。

@@ -25,6 +25,48 @@ try {
     Write-Host "mstsc host=$native version=$version sha256=$digest"
     $suffix = [Guid]::NewGuid().ToString('N')
     $work = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "rdp-$suffix")).FullName
+    # Check the same CRLF settings and optional launcher as the Windows
+    # package. Never open an SSH connection in a reference Windows job.
+    $file = Join-Path $work 'InchikiBox.rdp'
+    $raw = [IO.File]::ReadAllText((Join-Path $PWD 'deploy/InchikiBox.rdp'))
+    $text = $raw -replace "\r?\n", "`r`n"
+    [IO.File]::WriteAllText($file, $text, [Text.Encoding]::ASCII)
+    $launcher = Join-Path $work 'Open-InchikiBox.ps1'
+    Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
+    if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
+        'a5ea52886f6992d76b29300f94678e6eedc38d52df2d09ecd28ff424b57a6d45') {
+        throw 'Unexpected test launcher'
+    }
+    $example = '/home/admin/demo/build/rdp.1234AbCd/rdp'
+    & $launcher -CheckOnly -Login 'operator@linux.example' -Socket $example
+    & $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket ($example.Replace('/rdp.', '/link.'))
+    function Assert-RejectedLaunch([string]$peer, [string]$endpoint) {
+        try { & $launcher -CheckOnly -Login $peer -Socket $endpoint }
+        catch { return }
+        throw 'Expected invalid connection arguments to be rejected'
+    }
+    Assert-RejectedLaunch '-oBad@host' $example
+    Assert-RejectedLaunch 'name@host user' $example
+    Assert-RejectedLaunch 'name@host' '/dir/../build/rdp.1234AbCd/rdp'
+    Assert-RejectedLaunch 'name@host' ($example + ':22')
+    Assert-RejectedLaunch 'name@host' ('/' + ('x' * 100) + $example)
+    [IO.File]::AppendAllText($file, 'x')
+    Assert-RejectedLaunch 'name@host' $example
+    Remove-Item -LiteralPath $file
+    Write-Host 'Windows launcher path, argument and setting rejection tests passed'
+    # Ask the installed client to parse a synthetic, loopback-only example
+    # with no config and exit (-G). No listener, authentication or DNS.
+    $ssh = Join-Path ([Environment]::SystemDirectory) 'OpenSSH\ssh.exe'
+    if (Test-Path -LiteralPath $ssh -PathType Leaf) {
+        $sshVersion = (Get-Item -LiteralPath $ssh).VersionInfo.FileVersion
+        $config = @(& $ssh -G -4 -N -T -F none -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ExitOnForwardFailure=yes -o ConnectTimeout=15 -L "127.0.0.1:13389:$example" 'operator@127.0.0.1' 2>$null)
+        $parsed = ($LASTEXITCODE -eq 0 -and $config -contains ('localforward [127.0.0.1]:13389 ' + $example) -and
+            $config -contains 'exitonforwardfailure yes' -and $config -contains 'forwardagent no' -and
+            $config -contains 'batchmode yes' -and ($config -match '^stricthostkeychecking (true|yes)$').Count -eq 1)
+        Write-Host "Windows SSH version=$sshVersion parsed-local-socket-forward=$parsed network=untested"
+    } else {
+        Write-Host 'Windows SSH absent, forwarding syntax unverified'
+    }
     $node = Join-Path $work 'node.exe'
     $license = Join-Path $work 'LICENSE'
     switch ($native) {
@@ -59,8 +101,36 @@ try {
         }
     } finally { $reader.Dispose() }
     if ($env:NODE_OPTIONS -or $env:NODE_PATH) { throw 'Unexpected Node environment' }
-    & $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client
+    $start = Get-Date
+    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client)
+    foreach ($line in $lines) { Write-Host $line }
     if ($LASTEXITCODE) { throw 'Local RDP observer failed' }
+    # Only event IDs and numeric disconnect reasons from our mstsc PIDs.
+    # Never print an event message, client name, user identity or server address.
+    foreach ($line in $lines) {
+        if ($line -notmatch '^mstsc comparison mode=(\w+) max=([\w.]+) process=(\d+)$') { continue }
+        $label = "$($Matches[1])/$($Matches[2])"
+        $clientPid = [int]$Matches[3]
+        $channel = 'Microsoft-Windows-TerminalServices-RDPClient/Operational'
+        $filter = "*[System[Execution[@ProcessID=$clientPid]]]"
+        $ids = @()
+        try {
+            $events = @(Get-WinEvent -LogName $channel -FilterXPath $filter -MaxEvents 64 -ErrorAction Stop)
+            foreach ($event in $events) {
+                if ($event.TimeCreated -lt $start -or $event.ProcessId -ne $clientPid) { continue }
+                $id = [int]$event.Id
+                $ids += $id
+                if ($id -ne 1026) { continue }
+                $xml = [xml]$event.ToXml()
+                foreach ($item in $xml.SelectNodes("//*[local-name()='Data' and @Name='Reason']")) {
+                    if ($item.InnerText -match '^\d{1,10}$') {
+                        Write-Host "mstsc $label event=1026 reason=$($item.InnerText)"
+                    }
+                }
+            }
+        } catch { Write-Host "mstsc $label client event data unavailable" }
+        if ($ids.Count) { Write-Host "mstsc $label client event IDs $($ids -join ',')" }
+    }
 } finally {
     if ($work) { Remove-Item -LiteralPath $work -Recurse -Force }
     Exit-InchikiWorkspace $prior

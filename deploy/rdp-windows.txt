@@ -6,11 +6,22 @@ Windows 標準の「リモート デスクトップ接続」で試す
 
 1. Linux 側で tools/rdp-start new を実行します。出力を公開しないでください。
    ソース版では https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/master/docs/rdp.md を参照します。
+   ファイル展開後、接続設定と SHA-256 を手順 3 で先に確認します。
 2. PowerShell で次の 2 つの値を置き換えます。
    ログイン先の SSH ホスト鍵を確認し、Linux の RDP 行の絶対パスを使います。
 
 $Login = 'user@linux.example'
 $Socket = '/absolute/path/to/build/rdp.XXXXXXXX/rdp'
+
+   同梱のスクリプトを実行できる環境では、鍵でログインできることと SSH ホスト鍵を
+   事前に確認し、次のコマンドで SSH 転送と接続を開始できます。
+   64 ビット Windows PowerShell の例です。終了時は接続を閉じてから Enter を押します。
+
+.\Open-InchikiBox.ps1 -Login $Login -Socket $Socket
+
+   この場合、手順 4 に進みます。スクリプトが許可されない場合はポリシーを変更せず、
+   手動で次のコマンドを使用します。手動とスクリプトの両方は起動しません。
+
 ssh.exe -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -L "127.0.0.1:13389:$Socket" $Login
 
 3. 別の PowerShell でこのファイルを展開したフォルダーに移動します。
@@ -29,5 +40,7 @@ mstsc.exe .\InchikiBox.rdp
    証明書の登録や警告の恒久的な無効化、組織のポリシー変更をしないでください。
 5. 接続画面で Linux 端末の CODE を半角で手入力し Enter を押します。
    Ctrl+O で文書を開き、Ctrl+A で選択、半角英数字で編集、Ctrl+S で保存します。
+   入力欄で半角／全角、nihongo、Space、Enter の順に押すと「日本語」を試せます。
+   切替キーがリモートまで届く場合だけ使えます。もう一度押すと英数へ戻ります。
    自動再接続はありません。切断したら同じ転送を維持してファイルを開き直します。
 6. 終了時は保存し、接続を閉じ、Linux で Enter、SSH 転送の PowerShell で Ctrl+C を押します。

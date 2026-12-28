@@ -1505,7 +1505,7 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 2026-12-28 確認。日本語版 Windows 11 26H2、AMD64 と ARM64 が対象。Microsoft の [AssocQueryStringW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-assocquerystringw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-assocquerystringa)、[ASSOCSTR](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/ne-shlwapi-assocstr)、[ASSOCF](https://learn.microsoft.com/en-us/windows/win32/shell/assocf_str)、[HRESULT](https://learn.microsoft.com/en-us/windows/win32/seccrypto/common-hresult-values) を参照。
 
 - [SHLWAPI の仮想モジュール](../src/sysimage.h) から、要求された文字列の種類に応じて [仮想 HKCU を読み取る](../src/assocquery.h)。ドットから始まる拡張子で、ProgID、文書の表示名、open の登録コマンド、実行ファイルの絶対名を照会する。登録コマンドと実行ファイルには既存の起動許可と同じ制限をかける。照会だけで実行権限やプロセスハンドルを与えない。更新を見落とさないように都度読み直す。
-- `pcchOut` は 32 ビットの文字数。終端を含む W 版の UTF-16 単位数と A 版の CP932 バイト数を区別する。出力先 NULL で S_FALSE、十分な容量で S_OK。現在は容量不足で E_POINTER と必要量を返し、出力を保持する。ASSOCF_NOTRUNCATE の指定の有無や A 版の差は補助 Windows の比較対象とする。未対応の照会種類やフラグは E_NOTIMPL。成功、容量照会、失敗を HRESULT で区別する。
+- `pcchOut` は 32 ビット。W 版は終端を含む UTF-16 単位数。短い場合は ASSOCF_NOTRUNCATE で E_POINTER、書けるときは先頭に NUL。それ以外は終端付きの接頭辞と 0x8007007a、容量ゼロでは 0x80070057。A 版は NULL 出力なら UTF-16 の必要単位数の 2 倍、出力ありなら終端を含む実際のバイト数。CP932 の 2 バイト文字を途中で切らない。未登録の正しい拡張子で ProgID を尋ねた場合だけ Unknown を返し、ASSOCF_INIT_IGNOREUNKNOWN 指定時は失敗する。コマンドの検索・実行や不正な登録を成功扱いにしない。
 - 対象外は既定アプリの統合、HKLM、実行ファイル名や URI からの逆引き、間接リソースの表示名、シェル拡張、任意の動詞と未承認アプリ。表示名は ProgID キーの既定の REG_SZ に限定する。[比較用 PE](../tests/assocprobe/client.c) は既存の `.exe` と未登録を想定した拡張子だけを照会する。比較用 Windows で登録内容を変更しない。
 
 ### 一覧とメモ帳の導入と削除
@@ -1522,10 +1522,18 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 
 OSI 下位層から入力と描画までを [専用のプロセス](../rdp/server.cjs) に置いた。メモリーの小さい静的ランタイムや PE に TLS ライブラリーを追加せず、RDP を選んだときだけ費用が発生する。暗号処理には [Node 24 の crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html) と [TLS](https://nodejs.org/docs/latest-v24.x/api/tls.html) を使う。[RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) 4.1、4.2 と [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017) A.2.4 に従い、3 日間有効なループバック専用のサーバー証明書を作る。自前の暗号原語はない。秘密鍵は 0600、認可コードは 128 ビット、比較は固定長。TLS だけでは自己署名証明書を識別できないため、SSH 経由で指紋を別に照合する。
 
-接続コードの一致後にだけローカルの `seat --workspace attach` を開く。アクセス権と所有者を検査したディレクトリーに固定し、切断時にアタッチだけを閉じる。入力は既存の座標、キー、文字列の検査を通す。指定外の仮想チャネル、Windows への自動ログオン、リモートからの起動プログラム指定を許可しない。4 行ごとに差分の横幅を絞り、送信が詰まれば処理中の画面と最新画面だけを保持する。画像圧縮、モニター変更、IME と RDP の相互運用、顧客ごとの認証局の分離、転送を含む性能は独立した課題。実行方法と接続の前提は [手順](rdp.md) に記載した。
+接続コードの一致後にだけローカルの `seat --workspace export` を開く。アクセス権と所有者を検査したディレクトリーに固定し、切断時にアタッチだけを閉じる。入力は既存の座標、キー、文字列の検査を通す。指定外の仮想チャネル、Windows への自動ログオン、リモートからの起動プログラム指定を許可しない。4 行ごとに差分の横幅を絞り、送信が詰まれば処理中の画面と最新画面だけを保持する。画像圧縮、モニター変更、IME と RDP の相互運用、顧客ごとの認証局の分離、転送を含む性能は独立した課題。実行方法と接続の前提は [手順](rdp.md) に記載した。
 
 ## 関連付け検索の初回と再照会
 
 2026-12-28 確認。[FindExecutableW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-findexecutablew) の成功は返り値が 32 より大きいことで判定する。[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror) の成功時の値には一般的な保証がない。2 つの比較環境で同じ PE を反復したところ、既知の実行可能ファイルの直接検索では A/W を切り替えても最初だけ 0、以後は 2 が観測された。検索のたびにパスと許可画像は検証する。成功時の残値だけをプロセス内に記憶する判断は暫定。[スレッドを先に動かす場合](../tests/findfirst) と [後で動かす場合](../tests/findcross) で検証する。
 
 [AssocQueryStringW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-assocquerystringw) と [ASSOCSTR](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/ne-shlwapi-assocstr) の PROGID の場合に、戻り値、必要長と書き込まれた位置を分けて記録する。Windows の関連付けやレジストリを変更せず、既存の .exe と固有の未登録拡張子を対象にした。バッファーを 0、1、2、3、4、6、7、8、10 文字に変え、終端、未変更部分と有効文字をビットで記録する。実パス、プロファイルや任意の文字列は記録しない。
+
+### RDP のかな変換と画面の差分
+
+2026-12-28。Microsoft の [仮想キー](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes) と [日本語 IME の操作](https://support.microsoft.com/ja-jp/windows/hardware/input-devices/microsoft-japanese-ime)、上記の MS-RDPBCGR 2.2.8.1.1.3.1.1.1 を参照。入力変換は [キーボードのスキャンコード](../rdp/input.cjs) と確定済み Unicode を区別。日本語配列 0411 の 0x29 または英語配列の Alt + 0x29 に対し、押下ごとに VK_KANJI を 1 度送る。ログイン中・リピート中は切り替えない。[既定入力コンテキスト](../src/ime.h) で変換し、フォーカス先の EDIT に合成結果を渡す。実際の配列、変換候補と結果、通知順序は対象ビルドで引き続き比較する。
+
+[フレーム復元](../rdp/frames.cjs) は [既存の出力](../src/updates.h) の 12 バイトヘッダーと、順序、種別、長さ、全画素の過不足を検証する。直前の復元結果、送信中の参照と送信対象を上書きしない。1024 × 384 の RGB 領域を最大 4 枚再利用する。実行形式、パス、描画サイズをゲストから指定できない。アダプターは指定された版の Node を開き、SHA-256、ELF とライセンスを確認した同じファイル記述子から起動する。PE 実行側にはその記述子を渡さない。
+
+[プロファイル](../tests/rdp/profile.cjs) は起動用シェル、アダプター、画面仲介、OS 仲介、ゲスト 2 本、接続中の転送プロセスを集計。`Tgid` を照合して補助スレッドの重複を除く。各区間の末尾で RSS と読める場合だけ PSS を集計し、ピークとは区別する。起動と再接続でプロセス数が変わるため CPU 差分欄は空欄。操作中の `bitmap_bytes` は受け取ったビットマップ更新の本体で、TCP や TLS のバイト数は含まない。
