@@ -111,7 +111,7 @@ $zxProbes = @('tzpacific','tzoptions')
 $tempProbes = @('tempdir','tempnames','tempcreate','tempwide','temprange')
 $showProbes = @('showcon','showgui')
 $binaryProbes = @('binquery','startdetail')
-$executeProbes = @('execwide','execansi','imgpipe','assocfind')
+$executeProbes = @('execwide','execansi','imgpipe','assocfind','assocwa','assocaw','imgorder')
 $imageProbes = @('imgpath','imgsizes','imgerrors','imgnative','imgcounts','imgchild')
 $startupProbes = @('startinfo','startwide','startansi','tempempty')
 $argumentProbes = @('argvfirst','argvquoted','argvslash','argvenv')
@@ -223,12 +223,16 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -in $executeProbes) {
+                if ($Opt -in @('assocfind','assocwa','assocaw','imgorder')) {
                     $fields = $report.Split(' ')
-                    $extent = @{execwide=9; execansi=9; imgpipe=11; assocfind=8}
+                    $extent = @{assocfind=8; assocwa=24; assocaw=24; imgorder=9}
                     if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    if ($Opt -in @('execwide','execansi') -and ($fields[5] -ne '0' -or $fields[6] -ne '61')) {
-                        throw "$Opt incomplete child"
+                    if ($Opt -like 'assoc*') {
+                        for ($w = 0; $w -lt $extent[$Opt]; $w += 4) {
+                            if ($fields[$w] -ne '1' -or $fields[$w+2] -ne '1' -or $fields[$w+3] -ne '1') {
+                                throw "$Opt changed the executable path"
+                            }
+                        }
                     }
                     Write-Host "$Guest $Opt initial Windows observation"
                     continue

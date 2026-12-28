@@ -111,6 +111,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
             return status;
     }
     child.created = 1;
+    child_foreground = workspace && keyboard_owner == 1 && !no_foreground;
     working[1] = directory;
     child.directory_size = dir_bytes;
     child.startup_size = startup;
@@ -141,7 +142,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
     return 0;
 }
 static unsigned broker_handle_count(unsigned owner) {
-    unsigned total = 0;
+    unsigned total = pipe_store && pipe_store->anonymous[owner].slots;
     for (unsigned i = 0; i < opens[owner]; ++i)
         total += handle_live(&handles[owner][i]);
     if (registry)

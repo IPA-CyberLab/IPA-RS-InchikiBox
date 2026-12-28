@@ -27,6 +27,7 @@ ResumeThread
 CreateEventW
 DuplicateHandle
 CreatePipe
+CreateNamedPipeW
 CreateThread
 FindFirstFileW
 FindClose

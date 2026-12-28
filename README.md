@@ -422,11 +422,15 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 ### 文書の関連付けと再起動
 
-`tools/host && tests/associations` は、2 種類の CPU の親子で日本語名の文書を作り、[関連付けたプログラム](docs/design.md#文書の関連付け) の EDIT で追記します。プロセスをすべて終了し、再び同じ保存先で関連付けと本文を読み直します。リモート入力を使わずに再現できます。空のビルド先での試験用 PE の生成は `tools/class-probe assocwide assocansi assocedit assocread assoccheck assocfind` です。
+`tools/host && tests/associations` は、2 種類の CPU の親子で日本語名の文書を作り、[関連付けたプログラム](docs/design.md#文書の関連付け) の EDIT で追記します。プロセスをすべて終了し、再び同じ保存先で関連付けと本文を読み直します。リモート入力を使わずに再現できます。空のビルド先での試験用 PE の生成は `tools/class-probe assocwide assocansi assocedit assocread assoccheck assocfind assocwa assocaw` です。
+
+### 文書一覧からメモ帳を開く
+
+`tools/host && tools/unit && tests/inkpad-ui` で、[文書一覧](tests/letterbox) だけを表示してから、関連付けた [メモ帳](tests/inkpad) を同じ画面に起動します。親と子の CPU を入れ替えながら、編集、再接続、保存、全プロセス終了後の読み直しを確認します。空のビルド先での PE 生成は `tools/class-probe letterbox inkpad` です。[手元から操作する手順](docs/remote.md#文書を開いて別のアプリで編集する) もあります。
 
 ### プロセス情報
 
-`tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgpipe imgchild imglocal` です。
+`tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgpipe imgorder imgchild imglocal` です。
 
 ### EXE の種類とウィンドウの初回表示
 

@@ -49,6 +49,14 @@ static int caption_switch(unsigned target) {
     return keyboard_owner != target + 1 &&
            (title_visible(keyboard_owner - 1) || title_visible(target));
 }
+// A foreground process can launch the operator-selected child on its own
+// desktop. An independent application or a later request cannot reuse this
+// permission after input, a change of foreground or a withdrawn parent.
+static int can_activate(unsigned owner) {
+    return !keyboard_owner || keyboard_owner == owner + 1 ||
+           (workspace && child_mode && child.started && child_foreground && keyboard_owner == 1 &&
+            owner == 1);
+}
 // Each window procedure executes on its own thread. Notify the previous
 // queue without making the new foreground thread wait for it to pump.
 static void select_foreground(unsigned owner) {
@@ -61,6 +69,8 @@ static void select_foreground(unsigned owner) {
         input_changes[previous] |= QsSend;
     }
     desk[owner].deactivate = desk[owner].activate = 0;
+    if (keyboard_owner != owner + 1)
+        child_foreground = 0;
     keyboard_owner = owner + 1;
 }
 // Handle a trusted viewer operation separately from all guest requests.
@@ -125,8 +135,10 @@ static void retire_window(unsigned owner, int exiting) {
         answer_window(owner, 0, 1400);
     int redraw = workspace && popup_shown[owner] && presented[owner];
     popup_shown[owner] = popup_disabled[owner] = presented[owner] = 0;
-    if (keyboard_owner == owner + 1)
+    if (keyboard_owner == owner + 1) {
         keyboard_owner = 0;
+        child_foreground = 0;
+    }
     if (workspace) {
         if (capture_owner == owner + 1)
             capture_owner = buttons = 0;
@@ -382,11 +394,15 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
     DeskWindow *w = desk + target;
     switch (m->op) {
     case PromotePopup: {
-        if (owner != target)
+        // Only the foreground launcher can return to its own live child.
+        // A real pointer press is always bound to its original recipient.
+        int peer = owner != target;
+        if (peer && (!workspace || !child_mode || !child.started || owner || target != 1 ||
+                     keyboard_owner != 1 || m->a || buttons || capture_owner || dropped.owner))
             return 5;
         if (n || m->a > 1)
             return 87;
-        if (no_foreground || !popup_shown[owner] || popup_disabled[owner])
+        if (no_foreground || !popup_shown[target] || popup_disabled[target])
             return 5;
         if (m->a) {
             // Only an actual, dequeued button press authorizes the switch.
@@ -394,14 +410,18 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
                 !input_wait.press || now >= input_wait.until)
                 return 5;
             input_wait.press = 0;
-        } else if (keyboard_owner && keyboard_owner != owner + 1)
+        } else if (!can_activate(owner))
             return 5;
-        int repaint = caption_switch(owner) || popup_order[0] != owner;
-        select_foreground(owner);
-        if (popup_order[0] != owner)
-            order_popup(owner, 1);
+        int repaint = caption_switch(target) || popup_order[0] != target;
+        select_foreground(target);
+        if (peer) {
+            w->activate = 1;
+            input_changes[target] |= QsSend;
+        }
+        if (popup_order[0] != target)
+            order_popup(target, 1);
         if (repaint) {
-            if (workspace && presented[owner]) {
+            if (workspace && presented[target]) {
                 // A click consumes the one-shot grant above. The worker
                 // cannot call SetCapture until this synchronous foreground
                 // change returns. Exclude just this broker-side frame from
@@ -431,8 +451,10 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
             return 87;
         if ((m->a & 1) && !keyboard_owner && popup_shown[target] && !popup_disabled[target])
             select_foreground(target);
-        if (!(m->a & 1) && keyboard_owner == target + 1)
+        if (!(m->a & 1) && keyboard_owner == target + 1) {
             keyboard_owner = 0;
+            child_foreground = 0;
+        }
         w->focus = m->a;
         m->b = keyboard_owner == target + 1;
         m->value = 1;
@@ -508,11 +530,12 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         // SW_SHOWMINIMIZED can keep an iconic window active, whereas
         // SW_MINIMIZE relinquishes activation. Neither receives raw keys.
         int requested = (m->c & ActivatePopup) && (m->c & PopupVisible) && !popup_disabled[target];
-        if (requested && (!workspace || !keyboard_owner || keyboard_owner == target + 1))
+        if (requested && (!workspace || can_activate(target)))
             select_foreground(target);
         else if (!popup_shown[target] || popup_disabled[target]) {
             if (keyboard_owner == target + 1) {
                 keyboard_owner = 0;
+                child_foreground = 0;
                 // A minimized foreground window yields to the next
                 // visible popup. This is a notification, not new input.
                 unsigned next_owner = foreground();

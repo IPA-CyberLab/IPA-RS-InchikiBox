@@ -150,11 +150,14 @@ static void receive_selection(u64 hwnd, unsigned action) {
     }
 }
 static int bring_forward(u64 hwnd, int click) {
-    if (!hwnd || hwnd != window.hwnd || running != window.owner)
+    int peer = hwnd != window.hwnd;
+    if (!hwnd || running != window.owner || (peer && (click || !workspace || !child_mode)))
         return error(1400);
     Message m = {.op = PromotePopup, .a = click, .value = hwnd};
     if (!rpc(&m))
         return 0;
+    if (peer)
+        return 1; // Activation is dispatched by the target queue.
     foreground_activation(click);
     return window.hwnd == hwnd && window.active && window.front;
 }

@@ -46,8 +46,16 @@ typedef struct {
     u64 order;
     u32 thread, status, queued_status, native_slot;
 } PendingPipe;
+// Per-process reference to this station's pipe namespace. Acquired on
+// first successful anonymous allocation. It is internal, never inherited,
+// and starting at the last cursor avoids rescanning busy slots each time.
+typedef struct {
+    NamedPipe *slots;
+    unsigned next;
+} PipeDirectory;
 typedef struct {
     NamedPipe instances[PipeLimit], tombstone;
+    PipeDirectory anonymous[Clients];
     PipeWait waits[Clients][ThreadLimit];
     PendingPipe pending[Clients][RequestLimit];
     u32 active[Clients], ready[Clients], held[Clients];
@@ -63,10 +71,15 @@ static u32 anonymous_pipe(unsigned owner, Message *m) {
     unsigned reader = free_slot(owner, OpenCount), writer = free_slot(owner, reader);
     if (reader == OpenCount || writer == OpenCount)
         return 4;
+    PipeDirectory dir = pipe_store->anonymous[owner];
+    if (!dir.slots)
+        dir.slots = pipe_store->instances;
     for (unsigned i = 0; i < PipeLimit; i++) {
-        NamedPipe *p = pipe_store->instances + i;
+        NamedPipe *p = dir.slots + dir.next;
+        dir.next = (dir.next + 1) % PipeLimit;
         if (p->state)
             continue;
+        pipe_store->anonymous[owner] = dir;
         *p = (NamedPipe){.refs = {1, 1},
                          .pid = {guest_pid(owner), guest_pid(owner)},
                          .out = {0, m->a ? m->a : FileBytes},

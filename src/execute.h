@@ -67,8 +67,8 @@ static u32 shell_run(Execute args, int wide, u32 *keep) {
     const GuestImage *image = image_paths + slot;
     Message m = {.op = Launch, .a = 2 * image->length, .inherit = process_error_mode};
     memcpy(m.data, image->path, m.a);
-    // For an executable the caller owns the suffix. Quote the target's
-    // canonical path is quoted. Keep the separator for an empty suffix.
+    // For an executable the caller owns the suffix. The canonical
+    // path is quoted. Keep the separator for an empty suffix.
     u8 *line = m.data + m.a;
     encode(line, 2, '"');
     memcpy(line + 2, image->path, m.a);
@@ -131,5 +131,7 @@ static u64 execute_api(unsigned id, const u64 *a) {
         return legacy;
     save(a[0] + 56, 8, legacy);
     save(a[0] + 104, 8, handle);
+    if (result)
+        last_error = 0;
     return !!result;
 }

@@ -137,8 +137,11 @@ void boot(void) {
     // A forged packet must not give the child any capabilities. Leave
     // holes for the parent's write and read ends in the child table.
     Message a = {.op = AnonymousPipe, .inherit = 1}, b = a;
+    unsigned initial = broker_handle_count(0);
     object_request(0, &a);
+    CHECK(broker_handle_count(0) == initial + 3 && store.anonymous[0].slots == store.instances);
     object_request(0, &b);
+    CHECK(broker_handle_count(0) == initial + 5 && !store.anonymous[1].slots);
     CHECK(a.value && b.value && opens[0] == 4);
     u64 in = a.a, out = b.b;
     CHECK(object(HandleAttributes, a.b, 1, 0).value && object(HandleAttributes, b.a, 1, 0).value);
@@ -187,7 +190,9 @@ void boot(void) {
     encode(m.data + m.n, 2, 'D');
     m.n += 2;
     m.c = 1;
+    workspace = keyboard_owner = 1;
     CHECK(process_request(0, &m) == 267 && !child.created && !opens[1] && signal->refs == 1);
+    CHECK(!child_foreground);
     m = (Message){.op = CreateFolder, .n = 2, .data = {'D', 0}};
     object_request(0, &m);
     CHECK(m.value);
@@ -204,6 +209,7 @@ void boot(void) {
     m.c |= StartExtra;
     m.inherit = 0x8003;
     CHECK(!process_request(0, &m) && child.created && !child.started);
+    CHECK(child_foreground && !can_activate(1)); // still suspended
     Message remove = (Message){.op = RemoveFolder, .n = 2, .data = {'d', 0}};
     object_request(0, &remove);
     CHECK(!remove.value && remove.error == 32);
@@ -234,6 +240,12 @@ void boot(void) {
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(1, &m) == 5);
     child.started = 1;
+    CHECK(can_activate(1));
+    select_foreground(1);
+    CHECK(!child_foreground && keyboard_owner == 2);
+    select_foreground(0);
+    CHECK(!can_activate(1));
+    workspace = keyboard_owner = 0;
     m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessHandles};
     CHECK(process_request(0, &m) == 50 && !m.value);
     m = (Message){.op = CommandLine, .n = 10 + sizeof launch_info - 1};
@@ -265,6 +277,7 @@ void boot(void) {
     CHECK(signal->refs == 1 && page->refs == 1 && page->handles == 1);
     CHECK(!rx->refs[0] && !tx->refs[1] && rx->state == PipeClosing && tx->state == PipeClosing);
     release_all(0);
+    CHECK(!store.anonymous[0].slots && !broker_handle_count(0));
     CHECK(!signal->refs && !page->refs && !page->handles);
     CHECK(!rx->state && !tx->state);
     CHECK(!lookup(0, thread) && !lookup(0, process));

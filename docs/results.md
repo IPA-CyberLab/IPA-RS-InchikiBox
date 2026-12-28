@@ -1513,3 +1513,24 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 - 手元の Linux x86-64（gVisor）で [tests/associations](../tests/associations) の 4 組 × 3 本に成功。新規セッションでは関連付けの照会に失敗し、[親](../tests/assocwide/parent.h) が登録した後は [別 PE](../tests/assocedit/client.c) の EDIT が `日 本 100%&.ibd` を開いて「明日の会議」に「・確認済」を追記した。終了後の再起動でも全 9 文字と実行先が一致した。同じバイト列の EXE を別名で指定した場合は拒否した。入力の自動送信による試験であり、対話操作の評価は別に行う。
 - [拒否試験](../tests/assoccheck/client.c) は親ディレクトリがない場合のエラー 3 と、ファイルだけがない場合の 2 を区別した。初稿はこの違いで終了 1、RegSetValueExW が省略した終端を補うため終了 7。直後を非 NUL にした試験で終端欠落の拒否を確認した。登録先を修正した後の 32 回の検索と起動後のハンドル数も検査した。文書用の作業ディレクトリが相対 EXE 名にも適用される回帰は [既存の W 版](../tests/execlocal/run.h) で再現し、解決基準を分離して 16 件を再検査した。
 - [4b4e888b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52189360140/job/161385172573) と [3857306b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52190761372/job/161389672999) の Windows ARM64 は temppad の x64 記録との不一致で失敗した。空の TMP に対する [追加の観測](../tests/tempempty/arm-empty.txt) も含め、2 回の ARM64 観測は同一。補助 ARM64 環境に限り別の完全な記録とも照合する。日本語版 Windows 11 での結果は未検証。
+
+### 文書一覧と編集用 PE を同じ画面に起動
+
+2026-12-28 UTC。手元の Linux x86-64、gVisor 内のインタープリターで `tests/inkpad-ui` を 2 回実施。単独の再現手順は `tools/host && tools/unit && tests/inkpad-ui`。[文書一覧](../tests/letterbox/SHA256SUMS) と [メモ帳](../tests/inkpad/SHA256SUMS) の名前だけを変えて配置し、毎回バイト列とハッシュを検査した。各回で [11 時点](../tests/inkpad/frames.sha256) のリモート画面全体を照合した。切断前後の画像は同じハッシュになる。
+
+| 項目 | 手元の観測 |
+|---|---|
+| 起動 | x64 の一覧から ARM64 のメモ帳、逆向きは Ctrl+O。開始前の右側に編集窓なし |
+| 操作 | 日本語の確定入力、Ctrl+A、Ctrl+S、マウスでの保存、前面への復帰 |
+| 保存と再読込 | 別プロセスが通知を受信して本文を再読込。「駅前で十時に集合」から「会議は十時に変更」へ更新 |
+| 再接続 | 編集中の切断から保存前の画面に復帰。旧接続の入力は拒否 |
+| 再起動 | 各回に 4 回起動。親と子の ISA を入れ替え、同じ文書、関連付け、保存先を再利用 |
+| 同時利用 | 1 セッションの 2 プロセス。複数顧客によるこの組の同時操作は未検証 |
+| 顧客間の隔離 | この試験では判定しない。実機 Kubernetes と日本語版 Windows 11 26H2 も未検証 |
+
+初回は子の `SetForegroundWindow` が拒否され、終了コード 26。前面の親からの起動許可を仲介し、[中断中の子](../tests/child.c) や [操作後の古い許可](../tests/mailbox.c) を拒否する検査を加えた。試験開始直後の画面は変更があったときだけ送信されるため、一定枚数の到着を前提にしない。
+
+### 起動直後の最終エラー値とパイプのハンドル数
+
+- [c911abf9 の Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52194002153/job/161400093592) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52194002153/job/161400093848) で、ShellExecuteExW/A が成功し子が 61 を返したとき、呼出元の最終エラーは 0。[匿名パイプの試験](../tests/imgpipe/observed.txt) では 3 組の生成、端点ごとの解放、再生成、解放で増分は `3 5 7 6 5 4 3 2 1 3 1`。手元で修正後に両 PE の記録が一致した。新規の名前付きパイプとの生成順の比較は別に扱う。
+- [1b32ce34 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52195692028/job/161405494772) は [自分の EXE を照会](../tests/assocfind/client.c) した後のパスと終端は一致。最終エラーは W 版で 0、続く A 版で 2。手元では両方とも入力値を保持した。文字コードと呼出順の影響を判別するため、[W 版から](../tests/assocwa) と [A 版から](../tests/assocaw) の 6 回ずつを追加した。成功時の値をすべての環境の保証とは扱わない。

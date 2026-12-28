@@ -16,7 +16,8 @@ esac
 for suite in "${suites[@]}"; do
     exe=entry.exe
     expected=expected
-    if [[ $suite == imgchild || $suite == startinfo || $suite == startansi ]]; then expected=observed; fi
+    if [[ $suite == imgchild || $suite == startinfo || $suite == startansi ||
+          $suite == execwide || $suite == execansi ]]; then expected=observed; fi
     if [[ $suite == exec* ]]; then exe='Execute Pair.exe'; fi
     if [[ $suite == imglocal ]]; then exe=日本.exe; fi
     base=tests/$suite

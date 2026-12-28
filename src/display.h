@@ -359,6 +359,8 @@ static void queue_input(const u8 *record, u32 time) {
     }
     if (workspace && (!e.message || e.message == StrokeEvent || e.message == 0x102))
         slot = foreground();
+    if (e.message != 0x200)
+        child_foreground = 0;
     if (slot >= Clients || popup_disabled[slot])
         return;
     e.position = e.message == ViewerCommand ? record[1] : cursor_position;

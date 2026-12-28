@@ -1,0 +1,93 @@
+#!/bin/bash
+# Launch the approved editor from the folder via the session association.
+# Compare complete remote frames. Each new broker reopens the same volume.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+tools/preflight build/inchiki build/seat build/web-test
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+mode=inkpad
+host=$dir
+layout=--workspace
+program=$dir/Apps
+volume=$dir/session
+scope=letters/desk
+mkdir "$program"
+for suite in letterbox inkpad; do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
+left=Inbox
+right='Note Pad'
+options=(--defer-child --state-scope "$scope")
+source tests/remote-helper.sh
+source tests/panels/exercise.sh
+mkdir -p build/folio-check
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/inkpad/frames.sha256
+deny() {
+    local code=$1 message=$2 rc=0
+    shift 2
+    timeout 5 "$@" </dev/null >"$dir/rejected" 2>"$dir/reason" || rc=$?
+    if [[ $rc != "$code" || -s $dir/rejected ]] || ! grep -Fq -- "$message" "$dir/reason"; then
+        cat "$dir/reason" >&2
+        exit 1
+    fi
+}
+# Reject unsupported configurations before opening either image or session.
+deny 255 'two-program workspace' build/inchiki --defer-child --session a.exe b.exe
+deny 255 'two-program workspace' build/inchiki --defer-child --workspace a.exe b.exe c.exe
+deny 255 'no independently launched process' build/inchiki --defer-child --process-args 2 extra --workspace a.exe b.exe
+deny 1 'served pair' build/seat --workspace --defer-child ready "$dir"
+deny 1 'served pair' build/seat --workspace --defer-child --process-args 2 extra serve "$dir" build/inchiki a.exe b.exe
+deny 1 'served pair' build/seat --workspace --defer-child --extra-window c.exe serve "$dir" build/inchiki a.exe b.exe
+launch() {
+    cp "tests/letterbox/$1.exe" "$program/$left.exe"
+    cp "tests/inkpad/$2.exe" "$program/$right.exe"
+    cmp "tests/letterbox/$1.exe" "$program/$left.exe"
+    cmp "tests/inkpad/$2.exe" "$program/$right.exe"
+    start
+    echo "inbox=$1 editor=$2"
+}
+build/inchiki --state-scope "$scope" --create-state "$volume"
+launch x86_64 aarch64
+expect_frame initial
+gesture 2 382 298 3 382 298
+expect_frame open
+control 0 A
+text 0 '駅前で十時に集合'
+expect_frame draft
+postcard_disconnect
+expect_frame resume
+control 0 S
+expect_frame saved
+stop
+launch aarch64 x86_64
+expect_frame restart
+control 0 O
+expect_frame again
+control 0 A
+text 0 '会議は十時に変更'
+expect_frame edit
+gesture 2 891 298 3 891 298
+expect_frame written
+stop
+launch x86_64 aarch64
+expect_frame final
+stop
+# Repeat on the same state. The launcher is initially the only window.
+# After starting the editor, the launcher can give the foreground back
+# to it. The editor must receive Ctrl+S, read the control and report the
+# committed file. Ctrl+S has no action in the launcher.
+launch aarch64 x86_64
+expect_frame final
+control 0 O
+expect_frame reopened
+gesture 2 382 298 3 382 298
+control 0 S
+expect_frame written
+stop
+echo "Associated document opened, edited and reread (two ISA orders, IPC, reconnect, restart)"

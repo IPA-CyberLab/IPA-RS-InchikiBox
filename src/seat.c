@@ -12,7 +12,7 @@
 #include "statescope.h"
 static u8 *latest, *incoming, *sending;
 static char *state_file, *volume_kib, *scope;
-static int interactive, installed, workspace;
+static int interactive, installed, workspace, defer_child;
 static char *dll_files[ClientLimit][LibraryLimit];
 static char *image_dirs[ClientLimit];
 static unsigned dll_count[ClientLimit];
@@ -94,6 +94,8 @@ static long start(char **args, int *keys, int *pixels) {
         }
         if (allow_dynamic)
             argv[at++] = "--dynamic";
+        if (defer_child)
+            argv[at++] = "--defer-child";
         if (installed)
             argv[at++] = "--installed";
         argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
@@ -451,6 +453,8 @@ void boot(long *a) {
             wide_screen = 1;
         else if (!wide_screen && equal(argv[1], "--workspace"))
             workspace = wide_screen = 1;
+        else if (!defer_child && equal(argv[1], "--defer-child"))
+            defer_child = 1;
         else if (!notify && equal(argv[1], "--notify"))
             notify = 1;
         else if (!installed && equal(argv[1], "--installed"))
@@ -529,6 +533,8 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     unsigned libraries = 0;
+    if (defer_child && (!workspace || !serve || extra_count || suffix[1]))
+        die("--defer-child needs a served pair and parent-supplied child arguments");
     if (extra_count && (!workspace || !serve))
         die("extra windows require a served workspace");
     for (unsigned i = 0; i < ClientLimit; i++)
@@ -544,7 +550,8 @@ void boot(long *a) {
     if (((installed || scope) && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
         (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide|--workspace] [--notify] [--interactive] [--volume-kib N] "
+        die("usage: seat [--wide|--workspace [--defer-child]] [--notify] [--interactive] "
+            "[--volume-kib N] "
             "[--state-scope TENANT/SESSION] [--installed] "
             "[--extra-window FILE ...] [--process-args INDEX TEXT] "
             "[--image-dir NAME] [--peer-image-dir NAME] "

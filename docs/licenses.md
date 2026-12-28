@@ -480,3 +480,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 文書の関連付け
 
 2026-12-28。[試験](../tests/assocwide) の W 版、A 版、編集、再読込、拒否、自プロセス照会はすべて自作。既存の Ubuntu LLVM 18.1.3（1:18.1.3-1ubuntu1）で生成した 12 ファイルは KERNEL32、USER32、ADVAPI32、SHELL32 のうち使用分のインポートのみ。ARM64 で初稿が要求した暗黙のコピーは定数の格納場所を変更して回避した。生成物は検証用で、DLL 本体、第三者のコマンド定義、レジストリの実データ、追加の実行時依存は含まない。
+
+### 文書一覧、メモ帳、パイプの試験
+
+2026-12-28。`tests/letterbox` と `tests/inkpad` の日本語本文、レイアウト、図形、Win32 宣言、`tests/assocwa`、`tests/assocaw` と `tests/imgorder` は本体と同じ自作 MIT。既存の Ubuntu LLVM 18.1.3（1:18.1.3-1ubuntu1）で CRT、SDK、既成のインポートライブラリを使わず生成した。インポートは自作定義からの KERNEL32、USER32、GDI32、SHELL32、ADVAPI32 の各サブセット。既存の IB16 の文字をサーバーで描画し、テスト用 PE、参照画像、フォントを顧客向けのアプリとして再配布しない。ソース配布に含むテスト用 PE と、サーバー OCI に含むフォントの扱いは上の台帳どおり。新規外部依存なし。

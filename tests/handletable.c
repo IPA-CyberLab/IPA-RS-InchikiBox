@@ -37,6 +37,7 @@ static void table(void) {
     CHECK(run(0, (Message){.op = CopyHandle, .value = allocated[0]}).error == 4);
     close_ok(0, allocated[2]);
     CHECK(run(0, (Message){.op = AnonymousPipe}).error == 4 && !handle_tags[0][2]);
+    CHECK(!pipe_store->anonymous[0].slots);
     close_ok(0, allocated[31]);
     m = run(0, (Message){.op = AnonymousPipe});
     CHECK(m.value && m.a == ReusedBase + 8 && m.b == ReusedBase + 124);
@@ -46,6 +47,7 @@ static void table(void) {
     CHECK(lookup(0, m.a)->pipe == lookup(0, m.b)->pipe);
     close_ok(0, m.a);
     close_ok(0, m.b);
+    CHECK(pipe_store->anonymous[0].slots && !pipe_store->anonymous[1].slots);
     // Keep a duplicate while the original slot is reused. One cursor
     // belongs to this pair, all independently opened positions start at 0.
     Message dup = run(0, (Message){.op = CopyHandle, .value = allocated[0]});

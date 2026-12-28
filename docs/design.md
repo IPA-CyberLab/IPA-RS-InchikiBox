@@ -1460,7 +1460,7 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamea) は成功時に終端を除く長さを返す。PROCESS_NAME_NATIVE と [K32GetProcessImageFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessimagefilenamew)・[A 版](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessimagefilenamea) は仮想ボリュームの NT デバイス名を使う。ホストのパスや PID は参照しない。
 - [K32GetModuleFileNameExW](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexw) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexa) の子に対する照会はモジュール指定が NULL の場合に限定。仲介側で子のプロセスハンドルを検証して、起動時に承認した実行ファイルの仮想名を参照する。他プロセスのメモリーや DLL リストを読まない。
 - [GetProcessVersion](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessversion) は自プロセスのみ。PE32+ の MajorSubsystemVersion と MinorSubsystemVersion を 16 ビットずつ保持する。ウィンドウ互換用の 8 ビットずつの値と分ける。
-- [GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount) は当該プロセスに属する公開済みハンドルを数える。レジストリと、ファイルや同期オブジェクトの表は仲介側で数え、標準ストリーム、検索カーソル、スレッドは実行側で加算する。子については再開前と終了後に対応する。実行中は実行側の個数を取得できないためエラー 50 とする。仮想オブジェクトの個数と実 Windows の内部オブジェクト総数が一致するとは限らない。
+- [GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount) は当該プロセスに属する公開済みハンドルと初回の匿名パイプ生成時に保持した内部参照を数える。レジストリと、ファイルや同期オブジェクトの表は仲介側で数え、標準ストリーム、検索カーソル、スレッドは実行側で加算する。子については再開前と終了後に対応する。実行中は実行側の個数を取得できないためエラー 50 とする。仮想オブジェクトの個数と実 Windows の内部オブジェクト総数が一致するとは限らない。
 
 ### 実行ファイルの種類を調べる処理
 
@@ -1485,3 +1485,17 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [検索](../src/association.h) は、仮想ドライブ内の通常ファイルについて、仮想 HKCU の `Software\Classes\.拡張子`、続いて `Software\Classes\ProgID\shell\open\command` の既定値を読む。名前や ProgID にキー区切りを許さず、型、長さ、末尾の終端、埋め込まれた NUL を検査する。毎回キーを閉じる。
 - 対象は `"C:\Inchiki\Note Pad.exe" "%1"` のように絶対パスと 1 引数を別々に引用した REG_SZ。登録値から起動文字列を直接作らず、事前選択した実行ファイルの正規名と文書の絶対パスを使って組み立て直す。引数の追加、相対名のプログラム、環境変数展開、任意の関連付けコマンド、機器の指定は許可しない。実行ファイルの明示的な相対名は親の現在位置から解決する。相対名の文書には lpDirectory があればそれを基準とする。
 - [起動許可](../src/family.h) は引き続き仲介側で確認する。FindExecutable は情報照会のみで、返した名前を使って新たな PE を承認できない。HKLM との統合、利用者の既定アプリの選択、DDE、シェル拡張、レジストリとファイルにまたがる一括更新には未対応。試験の登録操作は仮想 HKCU に限定し、比較用 Windows では EXE 自身の照会だけを行う。
+
+### 前面から起動するアプリ
+
+2026-12-28 確認。対象は Windows 11 26H2 の日本語環境。Microsoft の [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)、[SetFocus](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus)、[FindWindowW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindoww)、[WM_COPYDATA](https://learn.microsoft.com/en-us/windows/win32/dataxchg/wm-copydata) を参照した。
+
+- `--defer-child` は 2 本の PE を指定した `--workspace` と `--workspace-rows` だけで使う。2 本目の実行プロセスは待機し、親による起動の検査が完了するまでゲスト命令を実行しない。子の引数を操作端末と親の両方から与えることはできない。通常のワークスペースでは各アプリを従来通り並行起動する。
+- Windows は前面プロセスが起動したアプリにも前面化を認め得る。これを限定して再現した。[仲介側](../src/family.h) で起動成功時に前面の親から子への初回の許可を記録する。子が実行を開始するまで許可を使えない。前面の交代、親の前面解除、新しいキーやボタン操作で取り消す。[画面の管理](../src/desk.h) では、所有者、表示状態、操作可能か、実際の入力先を検査する。前面の親が既に開いている子へ戻す要求には、マウス捕捉中、ボタン押下中、メニュー中の制限も設けた。別セッションや無関係なアプリを前面化できない。Windows のロック時間やデバッガー、AllowSetForegroundWindow は未実装。
+- [編集側](../tests/letterbox/desk.h) は受け取った引数から文書を開き、保存時にファイルを閉じてから別のプロセスへ本文を通知する。一覧は送信窓を調べ、ファイルを開き直して一致したときだけ文字数を返信する。画面の通知で保存に成功したと見なすことはない。これは自作の単一行アプリで、同時編集、途中での強制終了に対する原子的な置換、別の子の再起動は未対応。
+
+### 匿名パイプの初回生成
+
+2026-12-28 確認。[CreatePipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createpipe) と [匿名パイプの操作](https://learn.microsoft.com/en-us/windows/win32/ipc/anonymous-pipe-operations) には名前付きパイプを使った実装の説明がある。初回に増える内部ハンドルの数や種類は公開契約にない。[GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount) の比較結果に基づき、[仮想パイプ表](../src/pipes.h) では最初の生成成功時に限ってプロセスごとの表の参照と空き位置を保持する。これは実際に次の確保に使い、終了時に解放する。端点を継承しても表の参照は継承しない。Windows 内部の部品名や実装は推定しない。
+
+[生成順の試験](../tests/imgorder/client.c) は [CreateNamedPipeW](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-createnamedpipew) で外部接続を拒否するサーバー端点だけを作って閉じる。接続要求を待たず、データを送受信しない。試験記録には PID、パイプ名、実際のハンドル値を出力しない。

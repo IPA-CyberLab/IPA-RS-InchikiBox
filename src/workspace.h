@@ -4,6 +4,9 @@ static u8 *wallpaper, *workspace_pixels;
 static unsigned presented[Clients];
 static int no_foreground;       // non-interactive session, no foreground permission
 static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
+// Only the broker can grant a newly launched child its first activation.
+// This is separate from the short-lived permission for a pointer press.
+static int child_foreground;
 // Finish a button transition or a complete shortcut before hit-testing
 // the next record. WM_LBUTTONDOWN can change capture and a new foreground
 // window can interrupt a partially delivered chord. Each wait is bounded

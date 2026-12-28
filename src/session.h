@@ -408,8 +408,10 @@ static void release_all(unsigned owner) {
     close_views(owner);
     for (unsigned i = 0; i < ThreadLimit; i++)
         retire_thread(owner, i);
-    if (pipe_store)
+    if (pipe_store) {
         pipe_store->ready[owner] = 0;
+        pipe_store->anonymous[owner] = (PipeDirectory){0};
+    }
     for (unsigned i = 0; i < opens[owner]; i++)
         release(&handles[owner][i]);
 }

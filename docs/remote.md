@@ -599,3 +599,28 @@ tests/indexcards-ui popup
 - ローカル転送用の TCP ポートとブラウザー操作用のポートを一時的に使います。他の利用者のいるホスト、本番の接続コード、既存の利用者プロファイルでは実施しません。専用 VM 内のループバックで運用し、終了時に作業用プロファイルを削除します。提供時の `seat web` は引き続き私有ディレクトリの Unix ソケットだけを使います。
 - [Marionette のプロトコル](https://firefox-source-docs.mozilla.org/remote/marionette/Protocol.html) と [ポート設定](https://firefox-source-docs.mozilla.org/remote/marionette/Prefs.html)、[WebDriver](https://www.w3.org/TR/webdriver2/)、[Canvas](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) と [digest](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest) を 2026-12-27 に確認。操作側の権限をブラウザー内部の特権領域に切り替えません。
 - [Landlock ABI 4](https://docs.kernel.org/userspace-api/landlock.html) 以降で、試験ごとの作業ディレクトリと `/dev/null` の外への書き込み用オープン等を制限し、TCP の許可ポートを指定します。ポート指定は宛先 IP の制約にはなりません。追加の seccomp で IP データグラムソケット生成を拒否します。読み取り全般や全ホスト通信を遮断する仕組みではありません。ゲストのネットワーク拒否は別途ランタイム内で適用します。
+
+## 文書を開いて別のアプリで編集する
+
+前述の試験用 Linux アカウントで次のように起動します。新しく作ったディレクトリを 1 台の試験デスクトップ専用にしてください。
+
+```bash
+source tools/workspace-env || exit 1
+tools/host
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+(cd tests/letterbox && sha256sum -c SHA256SUMS) || exit 1
+(cd tests/inkpad && sha256sum -c SHA256SUMS) || exit 1
+cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
+cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
+build/inchiki --state-scope letters/desk --create-state "$dir/desk.ibs" || exit 1
+build/seat --workspace --interactive --defer-child --state-scope letters/desk \
+    serve "$dir" build/inchiki "$dir/Inbox.exe" "$dir/Note Pad.exe" \
+    fonts/IB16.ibf --state "$dir/desk.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+[起動手順の 2 と 3](#起動) のとおりに接続します。「文書を開く」を押すと、右側に別の PE が開きます。本文を選択し、日本語を確定して送信してください。「保存する」で左側のプレビューも変わります。本文は 1 行、1～21 文字の BMP 文字に限定しています。ブラウザーの切断ではセッションが残ります。
+
+終了するときは Esc をゲストへ送り、中継を終了して `wait "$relay"` で確認します。再開には同じ `dir` と `desk.ibs` で `build/seat` からの部分を繰り返します。すべてのプロセスを閉じてから、上記の `cp` 2 行の CPU 名を入れ替えることもできます。起動時のファイル名と保存先の識別子は維持してください。`tests/inkpad-ui` はこれらの操作をローカルの Unix ソケットから行います。

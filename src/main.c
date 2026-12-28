@@ -191,10 +191,11 @@ void boot(long *args) {
     long count = args[0] - 1;
     long *files = args + 2;
     const char *suffix[Clients] = {0};
-    int size_given = 0;
+    int size_given = 0, defer_child = 0;
     while (count) {
         if (same_option((char *)files[0], "--volume-kib")) {
-            if (size_given || count < 3 || !(volume_capacity = volume_size_option((char *)files[1])))
+            if (size_given || count < 3 ||
+                !(volume_capacity = volume_size_option((char *)files[1])))
                 fail("expected volume size in KiB (64, 128, 256, 512, 1024)", 0);
             size_given = 1;
         } else if (same_option((char *)files[0], "--state-scope")) {
@@ -213,6 +214,12 @@ void boot(long *args) {
     if (!cap_resource(9, 32ul << 20))
         fail("input memory limit", 0);
     while (count >= 2) {
+        if (same_option((char *)files[0], "--defer-child") && !defer_child) {
+            defer_child = 1;
+            files++;
+            count--;
+            continue;
+        }
         if (same_option((char *)files[0], "--interactive") && !interactive) {
             interactive = 1;
             files++;
@@ -308,6 +315,11 @@ void boot(long *args) {
     wide_screen =
         workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
+    if (defer_child) {
+        if (!workspace || count != 3)
+            fail("--defer-child needs a two-program workspace", count);
+        child_mode = 1;
+    }
     share_installed = installed && (workspace || session);
     if (installed && !desktop && !session && count != 1)
         fail("--installed needs one PE, a session or a desktop", count);
@@ -337,6 +349,7 @@ void boot(long *args) {
              "{a.exe [lib.dll ...] | --installed a.exe | "
              "--session a.exe b.exe [c.exe [d.exe]] | "
              "[--interactive] [--installed] --workspace[-rows] a.exe b.exe [c.exe [d.exe]] | "
+             "[--interactive] --defer-child [--installed] --workspace[-rows] a.exe b.exe | "
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
