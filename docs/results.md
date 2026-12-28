@@ -2237,3 +2237,7 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 ### 2026-12-28 トークンの照会と変更
 
 手元 Linux x86-64 で `tests/runtime-values` の `tokenview` が x64 と ARM64 の両方で `user=valid type=1 world=1 privilege=23`。Windows 比較側は照会のみ。InchikiBox 限定の private でバッファ不足時に変化なし、照会と変更の分離、無効化・復元・削除、未割当を試験。`tests/child.c` で親子を越えた利用・取得、継承指定の複製、解放後を拒否。ARM64 ホスト用は手元でクロスビルドと静的監査まで。対象 Windows 11 日本語版での照合は未検証。
+
+### 2026-12-28 セキュリティ記述子の往復
+
+手元 Linux x86-64 の `tests/runtime-values` で、自作 `sdcheck` は x64 と ARM64 共に `acl=2,52 flags=4102 relative=100 absolute=40`。拒否と許可の順、削除、再挿入、所有者とグループ、制御ビット、必要長、絶対形式への復元を検査。private では ACL の容量不足、末尾 ACE の切断、過大な SID、ヘッダー内と巻き戻るオフセットを拒否。ARM64 用のホストは手元でクロスビルドと静的監査まで。日本語版 Windows 11 の結果は未検証。

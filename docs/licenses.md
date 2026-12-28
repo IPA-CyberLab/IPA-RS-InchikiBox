@@ -664,3 +664,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/sid.h`、`tests/sidcheck`、生成・検査は公開された定数とデータ配置に基づく自作 MIT コード。Ubuntu LLVM 18.1.3 と従来の自作 .def 手順を使用。アカウントデータ、認証情報、Windows のヘッダーやライブラリを同梱しない。
 
 2026-12-28。`src/token.h` と `tests/tokenview` は公開された Win32 仕様による自作 MIT コード。既存の Ubuntu LLVM 18.1.3 ビルド専用ツール、独自 .def から生成した CRT なしの試験 PE を使用。第三者コードと実アカウント情報の追加なし。
+
+2026-12-28。`src/acl.h`、`src/security.h`、`tests/sdcheck` および生成手順は自作 MIT。Win32 公開仕様の構造と定数を使用。従来の Ubuntu LLVM 18.1.3 で自作 .def と CRT なしの PE を生成し、外部セキュリティ実装やデータは追加しない。

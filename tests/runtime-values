@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-suites=(syslist tokenview listthreads msicursor msiphase messages sidcheck)
+suites=(syslist sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
 for suite in "${suites[@]}"; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
@@ -22,7 +22,7 @@ for guest in x86_64 aarch64; do
         cmp "$dir/expected" "$dir/out"
         echo "Win64 $suite guest=$guest $(cat "$dir/out")"
         case "$suite" in
-            messages|tokenview|sidcheck)
+            messages|tokenview|sdcheck|sidcheck)
                 timeout 15 build/inchiki --args private "$pe" </dev/null >"$dir/out" 2>"$dir/err"
                 [[ ! -s $dir/err ]]
                 cmp "$dir/expected" "$dir/out"
