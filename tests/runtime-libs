@@ -110,6 +110,6 @@ for arch in x86_64 aarch64; do
     root=tests/ordgap/$arch
     timeout 10 build/inchiki --dynamic "$root/client.exe" "$root/IBOrdGap.dll" </dev/null >"$tmp/out" 2>"$tmp/err"
     [[ ! -s $tmp/err ]]
-    printf 'miss=127,87,182,182,0,127/127,87,182,182,0,127' | cmp - "$tmp/out"
+    printf 'miss=127,87,182,182,0,182/127,87,182,182,0,182' | cmp - "$tmp/out"
     echo "Sparse DLL guest=$arch $(cat "$tmp/out")"
 done

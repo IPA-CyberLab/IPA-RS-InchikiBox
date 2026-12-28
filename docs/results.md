@@ -2628,3 +2628,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 [msiguard の DLL](../tests/msiguard/SHA256SUMS) と [対応 MSI](../tests/msiguard/PACKAGES.sha256) で両 ISA とも `MsiInstallProduct=0`、終了 0。反対 ISA で保存内容を再読込。両方のコピーでクッキーをゼロにした試験は DLL 初期化で 1603、許可表を 7 件から 1 件にした試験は間接呼び出し時に `Guard CF target` で終了 255。両方とも保存の変更なし。公式 DLL は実行していない。
 
 [Windows Server 2025、80c558e6](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52404067309/job/162099575469) で前回タイムアウトした lcwidth と同じ SHA-256 が成功した。1025bb73 の Windows 比較は PowerShell の文字列の閉じ忘れと末尾の重複で実行に進まず、27796a3b で修正した。
+
+2026-12-28。[27796a3b の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406423745/job/162107440704) で ordgap は欠番のアドレスが null、エラーが 182 だった。Linux x86-64 の `tools/host && tests/runtime-libs` は AMD64 と ARM64 の双方で `miss=127,87,182,182,0,182/127,87,182,182,0,182`、終了 0。ロードし直した後も同じ結果。[Windows 11 ARM64 25H2、f4829e69](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52402562505/job/162094454976) の ordstatus はシステム 3 DLL の不存在名 127、最大番号 182、0 番 87、serviceimage は `dense=26738688 scratch=262144 workers=117,467`、どちらも終了 0。

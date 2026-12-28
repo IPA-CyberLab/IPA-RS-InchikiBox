@@ -861,7 +861,7 @@ foreach ($opt in $testOrder) {
                     } elseif ($p.ExitCode -ne 54 -or $trace -cne 'shAn') { throw 'repeated ARM64 delay thunk' }
                 } elseif ($opt -eq 'ordgap') {
                     if ($p.ExitCode -ne 0 -or
-                        $trace -cnotmatch '^miss=(127,87,182,182,[012],[0-9]{1,10})/\1$') {
+                        $trace -cne 'miss=127,87,182,182,0,182/127,87,182,182,0,182') {
                         throw "Sparse ordinal comparison $($p.ExitCode)"
                     }
                     if ($env:GITHUB_ACTIONS -eq 'true') {

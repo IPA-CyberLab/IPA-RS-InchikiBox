@@ -200,9 +200,9 @@ static u64 proc_address(unsigned index, u64 value) {
         Export *entry = value < 65536 ? ordinal_export(t, value) : named_export(t, name);
         if (entry && entry->address)
             return entry->address;
-        // Missing exports are reported by key type. Keep a hole inside
-        // the ordinal table distinct from an out-of-range ordinal.
-        return error(value < 65536 && !entry ? 182 : 127);
+        // An empty EAT slot in a PE is also a missing ordinal. Never
+        // substitute the module base for a zero export RVA.
+        return error(value < 65536 ? 182 : 127);
     }
     if (index && index != NtKernel) {
         if (sparse_exports(index) && value < 65536) {
