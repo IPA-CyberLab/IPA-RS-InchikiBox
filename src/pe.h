@@ -22,6 +22,7 @@ static u64 field(u64 pos, unsigned bytes) {
     return decode(file + pos, bytes);
 }
 
+#include "certificate.h"
 static u64 rva(u64 offset, unsigned bytes) {
     if (offset >= module_room(current) || bytes > module_room(current) - offset)
         fail("invalid RVA", offset);
@@ -297,10 +298,16 @@ static void map_pe(Blob *blob, unsigned dll) {
     }
     if (next != extent)
         fail("SizeOfImage", extent);
+    certificate_table(field(o + 112 + 4 * 8, 4), field(o + 116 + 4 * 8, 4), raw_end);
     if (in_place)
         place_sections(file, slices, count, headers, extent < length ? extent : length);
     current->extent = extent;
     for (unsigned i = 0; i < 16; i++) {
+        if (i == 4) {
+            // This loader-side array contains only in-memory directories.
+            dir[i] = size[i] = 0;
+            continue;
+        }
         dir[i] = field(o + 112 + 8 * i, 4);
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])

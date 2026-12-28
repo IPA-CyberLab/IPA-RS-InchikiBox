@@ -2114,3 +2114,9 @@ tests/msi-records
 `tools/host && tests/install-sequence` で手元の Linux x86-64 から両 ISA の宣言なし、8.1 宣言、現行宣言の計 6 件を検査した。対応 OS の宣言なしは 602 / 9200、宣言ありは暫定 603 / 9600。ビルドは `tools/msiver-probe` が自作ソースを ISA ごとに一度コンパイルし、それぞれの構成で一度ずつリンクする。従来の 2 本の SHA-256 は不変。1.106.6 の MSI 2 種について、実行順の照会 4 件と空の専用領域での通常導入 4 件を再試験した。すべて 28 件処理、36 件スキップ、337 番で 50。第三者の DLL は実行していない。
 
 [44fd2f33 の手元の計測記録](msi-44fd2f33-local.tsv) は自作 MSI を各 3 回。DLL 2 本の導入で x64 は平均 261.2 ms、最大 RSS 21,268 KiB、ARM64 は平均 249.8 ms、最大 RSS 21,692 KiB。起動と終了を含み、専用領域の準備と導入後の再読込は別に行った。
+
+### ファイル位置で参照する PE 証明書表
+
+2026-12-28、Linux x86-64。`tools/host && tests/certtable-layout` で x64 と ARM64 の 12,336 バイト、2,109,624 バイトの 4 本が終了値 0 になった。[自作ゲスト](../tests/certtable/client.c) がヘッダーの位置と長さを読み取り、同じ値を RVA とした場所がゼロ初期化のままであることを確認し、書き込みと再読込に成功した。各 ISA でファイルの切詰め、セクションとの重なり、不正な長さ、型、詰め物など 44 件をロード中に拒否し、ドライバーへの付加も拒否した。`tests/negative`、`tests/driver-service`、`tests/delay-imports` と `tests/install-pair` も通過。`tools/host aarch64` はクロスビルド後の ELF 監査のみ。署名者が空の試験用データであり、信頼確認の試験は未実施。
+
+[44fd2f33 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52317622071/job/161803869953) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52317622071/job/161803869810) で `tests/install-pair` を確認。両ゲストの DLL 2 本、通常順と逆順、最終バイトの差、権限、導入後の別 ISA からの読込が通った。物理機の結果は未検証。

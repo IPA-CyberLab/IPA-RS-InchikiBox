@@ -1,0 +1,88 @@
+#!/bin/bash
+# All accepted images were linked and frozen in advance. Damage disposable
+# copies only, and require rejection by the loader before the entry point.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in certtable driversvc; do
+    (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    for f in "$work"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+damage() {
+    printf '%b' "$2" | dd of="$work/test" bs=1 seek="$1" conv=notrunc status=none
+}
+reject() {
+    local code=0
+    timeout 8 build/inchiki "$work/test" >"$work/out" 2>"$work/err" || code=$?
+    if [[ $code != 255 || -s $work/out ]] || ! grep -Fq "$1" "$work/err"; then
+        echo "Expected $1, observed status $code" >&2
+        cat "$work/err" >&2
+        exit 1
+    fi
+    count=$((count+1))
+}
+bad() {
+    cp "$original" "$work/test"
+    damage "$1" "$2"
+    reject "$3"
+}
+for arch in x86_64 aarch64; do
+    count=0
+    for size in small large; do
+        original=tests/certtable/$arch-$size.exe
+        timeout 8 build/inchiki "$original" </dev/null >"$work/out" 2>"$work/err"
+        [[ ! -s $work/out && ! -s $work/err ]]
+        at=12288
+        if [[ $size == large ]]; then at=2109440; fi
+        bad 288 '\0\0\0\0' 'certificate file bounds'
+        bad 288 '\xff\xff\xff\xff' 'certificate file bounds'
+        bad 288 '\x01' 'certificate file bounds'
+        bad 292 '\0\0\0\0' 'certificate file bounds'
+        bad 292 '\x10' 'certificate file bounds'
+        bad "$at" '\0' 'expected one PE certificate'
+        bad "$at" '\x08' 'expected one PE certificate'
+        bad "$at" '\xff\xff\xff\xff' 'expected one PE certificate'
+        bad "$((at+5))" '\x01' 'unsupported WIN_CERTIFICATE'
+        bad "$((at+6))" '\x01' 'unsupported WIN_CERTIFICATE'
+        bad "$((at+8))" '\x31' 'certificate frame'
+        bad "$((at+9))" '\x80' 'certificate length'
+        bad "$((at+9))" '\x85' 'certificate length'
+        bad "$((at+9))" '\x84\xff\xff\xff\xff' 'truncated PE certificate frame'
+        bad "$(( $(stat -c %s "$original") - 1 ))" '\xff' 'certificate padding'
+        head -c -1 "$original" >"$work/test"
+        reject 'certificate file bounds'
+        cp "$original" "$work/test"
+        printf '\0' >>"$work/test"
+        reject 'certificate file bounds'
+    done
+    bad "$((at+10))" '\x00' 'certificate length'
+    bad "$((at+10))" '\x7f' 'noncanonical certificate length'
+    bad "$((at+10))" '\xad' 'truncated PE certificate frame'
+    original=tests/certtable/$arch-small.exe
+    # Keep the end equal to EOF, but overlap the first section.
+    bad 288 '\x00\x02\0\0\x30\x2e\0\0' 'certificate file bounds'
+    bad 12288 '\x2e' 'certificate trailing bytes'
+    bad 12297 '\x09' 'certificate trailing bytes'
+    bad 12308 '\x01' 'unsupported PE certificate content'
+    bad 12309 '\xa1' 'certificate frame'
+    bad 12310 '\x15' 'certificate content bounds'
+    bad 12312 '\x15' 'truncated PE certificate frame'
+    # Drivers continue to reject even a well-formed user-mode envelope.
+    cp "tests/driversvc/$arch/page.sys" "$work/test"
+    damage 288 '\x00\x30\x00\x00\x30\x00\x00\x00'
+    tail -c 48 "$original" | dd of="$work/test" bs=1 seek=12288 conv=notrunc status=none
+    status=0
+    timeout 10 build/inchiki --driver-service IBoxTest-F64A19D5 \
+        "tests/driversvc/$arch/controller.exe" "$work/test" >"$work/out" 2>"$work/err" || status=$?
+    if [[ $status == 0 || $status == 124 ]] || ! grep -Fq 'unsupported driver certificate' "$work/err"; then
+        cat "$work/err" >&2
+        exit 1
+    fi
+    echo "PE certificates guest=$arch mapped headers, zero data, $count corrupt envelopes and driver rejection passed"
+done

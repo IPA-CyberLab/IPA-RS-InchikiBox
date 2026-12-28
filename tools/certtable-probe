@@ -1,0 +1,48 @@
+#!/bin/bash
+# Build non-trusting envelope tests. The synthetic SignedData values have
+# empty signer sets. No keys, certificates or signatures are generated.
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+export LC_ALL=C
+dir=build/certtable
+mkdir -p "$dir"
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/certtable/kernel32.def -l "$dir/$arch.lib"
+    for size in small large; do
+        out="$dir/$arch-$size"
+        [[ ! -e $out.exe ]]
+        offset=12288 bytes=48
+        if [[ $size == large ]]; then offset=2109440 bytes=184; fi
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+            -fno-stack-protector -DOFFSET=$offset -DTABLE=$bytes -c tests/certtable/client.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+            "$out.obj" "$dir/$arch.lib"
+        [[ $(stat -c %s "$out.exe") -le $offset ]]
+        [[ $(od -An -tu4 -j60 -N4 "$out.exe") -eq 120 ]]
+        # The only edit is part of fixture generation, before hashing.
+        # At 120 + 24 + 112 + 4 * 8 the PE stores offset and byte count.
+        if [[ $size == small ]]; then
+            printf '\x00\x30\x00\x00\x30\x00\x00\x00'
+        else
+            printf '\x00\x30\x20\x00\xb8\x00\x00\x00'
+        fi | dd of="$out.exe" bs=1 seek=288 conv=notrunc status=none
+        if [[ $size == small ]]; then
+            printf '\x30\0\0\0\0\x02\x02\0\x30\x23'
+            printf '\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x02\xa0\x16\x30\x14'
+            printf '\x02\x01\x01\x31\0\x30\x0b\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01\x31\0\0\0\0'
+        else
+            printf '\xb7\0\0\0\0\x02\x02\0\x30\x81\xac'
+            printf '\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x02\xa0\x81\x9e\x30\x81\x9b'
+            printf '\x02\x01\x01\x31\0\x30\x81\x91\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01'
+            printf '\xa0\x81\x83\x04\x81\x80'
+            printf '%0128d' 0
+            printf '\x31\0\0'
+        fi | dd of="$out.exe" bs=1 seek="$offset" conv=notrunc status=none
+        [[ $(stat -c %s "$out.exe") -eq offset+bytes ]]
+    done
+done
+(cd "$dir" && sha256sum *.exe >SHA256SUMS)
+cmp tests/certtable/SHA256SUMS "$dir/SHA256SUMS"

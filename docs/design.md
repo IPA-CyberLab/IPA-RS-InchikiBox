@@ -1840,3 +1840,9 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 2026-12-28。Windows Installer 5.0 の [VersionNT64](https://learn.microsoft.com/en-us/windows/win32/msi/versionnt64)、[WindowsBuild](https://learn.microsoft.com/en-us/windows/win32/msi/windowsbuild)、[ServicePackLevel](https://learn.microsoft.com/en-us/windows/win32/msi/servicepacklevel)、[ServicePackLevelMinor](https://learn.microsoft.com/en-us/windows/win32/msi/servicepacklevelminor)、[MsiNTProductType](https://learn.microsoft.com/en-us/windows/win32/msi/msintproducttype)、[VersionMsi](https://learn.microsoft.com/en-us/windows/win32/msi/versionmsi)、[UILevel](https://learn.microsoft.com/en-us/windows/win32/msi/uilevel) を確認。制限付きセッションで上記の一律 603 と異なる値を観測したため、Win32 とアプリの互換プロファイルを共有する。対応 OS の宣言なしは 6.2。宣言ありは比較結果が揃うまで 6.3 を上限とする。ネイティブ版とレジストリは変更しない。製品種別はクライアント版の 1。UILevel は観測した初期値 3 で、インストーラーの UI 操作は未対応。
 
 [Msix64](https://learn.microsoft.com/en-us/windows/win32/msi/msix64) の仕様は x64 で SYSTEM_INFO のレベルを示す。補助比較で ARM64 でも Msix64 と MsiAMD64 の双方が設定されていた。InchikiBox の両プロファイルではゲストの GetSystemInfo と同じ定数から値を作る。ホストの型番や CI で観測した数値を固定しない。
+
+### PE の証明書テーブルと仮想アドレス
+
+2026-12-28。[PE/COFF の属性証明書表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-attribute-certificate-table-image-only) に従い、ディレクトリ 4 の位置をファイル先頭からのバイト数として扱う。大きな入力もセクションを移動する前に検査する。ヘッダーの値はゲストに残す。ローダーの RVA 配列からは除外し、証明書自体はマップしない。ドライバーでは引き続き拒否する。
+
+ユーザーモードで今回扱う範囲は、全セクションより後ろからファイル末尾までの 8 バイト境界、単独の WIN_CERTIFICATE 2.0、種別 2。[RFC 2315 の 7 節](https://www.rfc-editor.org/rfc/rfc2315#section-7) と [RFC 5652 の 5 節](https://www.rfc-editor.org/rfc/rfc5652#section-5) の ContentInfo、SignedData の識別子と外側の長さを検査する。長さは DER の確定長、末尾の埋め草は最大 7 バイトのゼロに限定する。dwLength には埋め草全体を含める形と、埋め草全体を除く形を受け付ける。内部の署名者、証明書チェーン、イメージのダイジェスト、失効は検証しない。署名の有効性を返す API は実装していない。MSI の許可条件や実行可能なゲストの範囲には変更がない。

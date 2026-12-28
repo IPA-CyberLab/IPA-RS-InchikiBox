@@ -23,6 +23,7 @@ for name in nls rtljp timezone tls alloc transfer parallel threads resolver load
     for guest in x86_64 aarch64; do timeout 8 build/inchiki "tests/$name/$guest.exe"; done
 done
 tests/negative
+timeout 150 tests/certtable-layout
 tests/counting
 tests/cpu-features
 tests/pixels
