@@ -29,6 +29,9 @@ static void account_snapshot(void) {
             !identity_label(&r->label, p) || !catalog_field(&r->remark, p + CatalogField, 1) ||
             !catalog_field(&r->full, p + 2 * CatalogField, 1))
             fail("account directory entry", i);
+        if ((r->use == 1 && (!disabled_flags(r->flags) || r->links)) ||
+            (r->use == 4 && (r->flags || (r->links & ~(AliasGuest * 2u - 1)))))
+            fail("account directory attributes", i);
         visible_rows[i] = (GuestAccount){DynamicBase + i, r->use, r->label.ch, 0};
     }
 }

@@ -2311,3 +2311,11 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64、外部通信を許さない解釈実行。`tests/runtime-values` の `usercall` と `useredit` は制御側とサービス側をそれぞれ x64 / ARM64 とした 4 組で通った。開始前・停止時の変更拒否、日本語名、改名後の SID 一致、削除後の旧 SID 失効、同名での再作成を検査した。Windows の実アカウントに対する書き込み試験は行わない。
 
 `entryback` は変更前に両 ISA でアドレス 0、終了 255。修正後は単独で 73、`--args private` は残ったスレッドが `worker` を出力し 61 で終了した。`tests/handlers`、`tests/negative`、単体試験、TLS・同期・巻き戻しなどの既存 PE も確認。Linux ARM64 は手元ではクロスビルドと静的検査のみ。Windows 11 26H2 日本語実機は未検証。
+
+### 2026-12-28 グループ名と所属の一括変更
+
+手元の Linux x86-64 で `tests/runtime-values` の `groupcall` / `groupedit` を解釈実行。最初の 4 組ともサービス側 12、制御側 76 で停止。`Domain Users` をパスと同じ規則で検査していた。`tests/child.c` に空白と予約名の最小例を追加し、名簿の処理だけを修正した。
+
+同じ PE で 4 組とも通過。制御側で作成、改名、コメント、SID と名前での所属変更、分割列挙、重複・欠落を含む一括要求の無変更、削除後の同名再作成を確認。単体試験で権限外の要求、古い更新番号、範囲外のビット、空き枠、グループ自身を拒否。Linux ARM64 は手元ではクロスビルドと静的検査のみ。参照 Windows の利用者やグループは変更していない。
+
+[7de4c0ea の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52363522733) は両 ISA で `tests/vectored.c` の例外 3 による終了を報告した。変更された初期フレームの戻り先を単体試験だけが 0 のまま合成していた。手元で終了値 3 を再現し、試験で `THREAD_RETURN` を使用した。両 ABI で正しいフレームは最外、戻り先 0 または SP が 16 バイトずれたフレームは不正になることを検査し、終了 0 を確認。実行時の受理条件は変更していない。

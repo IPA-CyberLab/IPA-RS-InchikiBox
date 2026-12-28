@@ -4,7 +4,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 suites=(syslist netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
-for suite in "${suites[@]}" policyjob popupwire usercall useredit entryback shareview shareedit; do
+for suite in "${suites[@]}" policyjob popupwire groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -54,6 +54,10 @@ for guest in x86_64 aarch64; do
         fi
     done
     for job in x86_64 aarch64; do
+        timeout 18 build/inchiki --service IBoxTest-F64A19D5 \
+            "tests/groupcall/$guest.exe" "tests/groupedit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
+        [[ ! -s $dir/out && ! -s $dir/err ]]
+        echo "Win64 groupcall controller=$guest service=$job membership batches and SID reuse checks passed"
         timeout 18 build/inchiki --service IBoxTest-F64A19D5 \
             "tests/usercall/$guest.exe" "tests/useredit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
         [[ ! -s $dir/out && ! -s $dir/err ]]

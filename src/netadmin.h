@@ -79,6 +79,7 @@ static u32 net_local(u64 p) {
 #include "workstation.h"
 #include "shareapi.h"
 #include "netuser.h"
+#include "netgroup.h"
 static u32 net_account(u64 p, int group, const GuestAccount **out) {
     if (!p)
         return 87;
@@ -150,9 +151,11 @@ static u32 net_identity(const GuestAccount *r, int group, unsigned level, u64 pt
     }
     return net_emit(&draft, ptr);
 }
-// The directory describes the single interactive identity. Its local
-// and global memberships are selected independently of the Linux user.
+// Virtual aliases are directory data. They never edit an issued token.
 static int net_member(const GuestAccount *user, const GuestAccount *group) {
+    const LocalIdentity *row = account_data(group);
+    if (row)
+        return row->use == 4 && (row->links & alias_bit(user));
     GuestSid sid;
     return user->kind == 39 && sid_known(group->kind, 0, &sid) && token_member(&sid);
 }
@@ -173,8 +176,7 @@ static int net_member_name(NetDraft *out, unsigned field, const GuestAccount *r,
 static int net_list_build(NetDraft *out, const GuestAccount **items, unsigned count, int members,
                           unsigned level) {
     unsigned stride = members ? (level == 1 || level == 2 ? 24 : 8) : (level ? 16 : 8);
-    out->used = stride * count;
-    out->count = 0;
+    *out = (NetDraft){.used = stride * count};
     if (out->used > sizeof out->bytes)
         return 0;
     for (unsigned i = 0; i < count; i++) {
@@ -206,11 +208,11 @@ static u32 net_groups(unsigned id, const GuestAccount *r, const u64 *a) {
     unsigned limit = (u32)a[4 + local];
     if (!ptr || !read || !total)
         return 87;
-    const GuestAccount *results[sizeof account_directory / sizeof *account_directory];
+    const GuestAccount *results[AllAccounts];
     unsigned n = 0;
-    for (unsigned i = 0; i < sizeof account_directory / sizeof *account_directory; i++) {
-        const GuestAccount *other = account_directory + i;
-        if (other->use != (members ? 1u : local ? 4u : 2u))
+    for (unsigned i = 0; i < AllAccounts; i++) {
+        const GuestAccount *other = account_at(i);
+        if (!other || other->use != (members ? 1u : local ? 4u : 2u))
             continue;
         if (members ? net_member(other, r) : net_member(r, other))
             results[n++] = other;
@@ -259,6 +261,8 @@ static u64 netadmin_api(unsigned id, const u64 *a) {
         return net_controller(a);
     if (id == ApiNetUserAdd || id == ApiNetUserDel || id == ApiNetUserSetInfo)
         return net_user_edit(id, a);
+    if (id >= ApiNetLocalGroupAdd && id <= ApiNetGroupDelUser)
+        return net_group_edit(id, a);
     account_snapshot();
     int group = id == ApiNetLocalGroupGetInfo || id == ApiNetLocalGroupGetMembers;
     const GuestAccount *r;

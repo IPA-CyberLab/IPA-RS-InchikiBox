@@ -686,3 +686,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。共有名とローカルファイル解決、`shareview`、`shareedit`、`sdlength` 改訂、既存 API の観測差修正は自作 MIT。ビルド専用 LLVM 18.1.3 と自作 .def を使用。外部 SMB 実装、Windows ライブラリ、実際の共有設定を取得・同梱しない。
 
 2026-12-28。名簿、NetUser、PE 初期スレッド復帰、`usercall`、`useredit`、`entryback` は公開資料による自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def で生成。認証ライブラリや第三者のアカウント実装は組み込まない。
+
+2026-12-28。ローカルグループ、`groupcall`、`groupedit` は Win32 公開契約に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def を使用し、SAM や AD の部品と外部ライブラリを取り込まない。

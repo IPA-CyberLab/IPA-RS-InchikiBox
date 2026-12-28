@@ -191,6 +191,49 @@ static void check_account_boundary(void) {
     request.data[CatalogField - 2] = 1;
     CHECK(!identity_label(&test, request.data));
     CHECK(next_rid == DirectoryFirstRid);
+    Name words = {u"Domain Users"};
+    CHECK(identity_label(&(Name){0}, (const u8 *)words.ch));
+    words.ch[0] = ' ';
+    CHECK(!identity_label(&(Name){0}, (const u8 *)words.ch));
+    words = (Name){u"Remote Desktop Users"};
+    CHECK(identity_label(&(Name){0}, (const u8 *)words.ch) &&
+          reserved_account(&words) == GroupExists);
+    words = (Name){u"Bad."};
+    CHECK(!identity_label(&(Name){0}, (const u8 *)words.ch));
+    // Even a forged request from a running service cannot link a missing
+    // or recycled slot, an alias or an out-of-range bit.
+    service_mode = 1;
+    scm.released = scm.registered = 1;
+    scm.status[1] = ServiceRunning;
+    m = (Message){.op = IdentityCatalog, .a = AliasCreate, .n = 2 * CatalogField, .data = {'A'}};
+    CHECK(!identity_request(1, &m) && directory_revision == 2);
+    request = (Message){.op = IdentityCatalog,
+                        .a = AliasInsert,
+                        .n = CatalogField,
+                        .data = {'A'},
+                        .c = 1,
+                        .b = AliasGuest};
+    m = request;
+    CHECK(identity_request(1, &m) == 1237);
+    request.c = 2;
+    m = request;
+    m.b |= 1;
+    CHECK(identity_request(1, &m) == InvalidMember);
+    m = request;
+    m.b |= 2;
+    CHECK(identity_request(1, &m) == MissingMember);
+    m = request;
+    m.b |= AliasGuest << 1;
+    CHECK(identity_request(1, &m) == 87);
+    m = request;
+    CHECK(identity_request(0, &m) == 5);
+    CHECK(!identities[0].links && directory_revision == 2);
+    m = request;
+    CHECK(!identity_request(1, &m) && identities[0].links == AliasGuest && directory_revision == 3);
+    m = request;
+    m.c = 3;
+    CHECK(identity_request(1, &m) == InAlias && directory_revision == 3);
+    scm.status[1] = scm.released = scm.registered = service_mode = 0;
 }
 static void check_share_boundary(void) {
     Message request = {.op = ShareCatalog, .a = ShareCreate, .n = ShareBytes, .data = {'X'}};

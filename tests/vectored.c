@@ -88,6 +88,20 @@ static void status_context(void) {
     arm = 0;
     set_x64_status(0);
 }
+static void entry_marker(void) {
+    static u8 ctx[X64ContextBytes];
+    for (unsigned isa = 0; isa < 2; isa++) {
+        arm = isa;
+        u64 top = STACK + StackSize - (arm ? 0 : 32);
+        capture_context(ctx, THREAD_RETURN, top);
+        CHECK(search_frames(0, ctx, 0, 3) == AtRoot);
+        capture_context(ctx, 0, top);
+        CHECK(search_frames(0, ctx, 0, 3) == NoRoot);
+        capture_context(ctx, THREAD_RETURN, top - 16);
+        CHECK(search_frames(0, ctx, 0, 3) == NoRoot);
+    }
+    arm = 0;
+}
 void boot(void) {
     static u8 code[Page];
     exe.bytes = code;
@@ -95,7 +109,8 @@ void boot(void) {
     exe.modes[0] = R | X;
     status_context();
     u64 leaf = STACK + StackSize - 40;
-    save(leaf, 8, 0);
+    entry_marker();
+    save(leaf, 8, THREAD_RETURN);
     CHECK(!exception_api(ApiSetUnhandledExceptionFilter, (u64[]){exe.va + 20}));
     u64 cont = exception_api(ApiAddVectoredContinueHandler, (u64[]){0, exe.va + 24});
     CHECK(cont && !remove_handler(cont));

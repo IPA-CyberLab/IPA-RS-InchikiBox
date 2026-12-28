@@ -2026,3 +2026,11 @@ Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows
 ブローカーに 8 件の名簿を用意した。通常の一時サービスが実行中の間だけ変更できる。レベル 1 の無効な一般利用者を登録でき、変更は 0、1007、1011、1008 に限定する。パスワードと有効化は 50、組み込み名の変更は 5 で拒む。Linux の利用者、認証、トークンは変更しない。各照会は同じ形式のスナップショットから名前と SID を解決する。改名では同じ RID を維持し、削除した RID はこのセッションで再利用しない。永続化、ログイン、再起動をまたぐ RID 一意性は未対応。
 
 `usercall` の戻り先 0 を `entryback` で再現した。[MSVC 17.0 系 /ENTRY](https://learn.microsoft.com/en-us/cpp/build/reference/entry-entry-point-symbol?view=msvc-170)、[ExitThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitthread)、[初期スレッドの復帰](https://devblogs.microsoft.com/oldnewthing/20100827-00/?p=13023) を参照。CRT を持たない開始関数の復帰時に x64 のホーム領域と ARM64 のリンクレジスタを区別し、既定の SP と最外フレームを検査する。主スレッドの終了後も残りのスレッドを駆動する。
+
+### セッションのローカルグループ
+
+2026-12-28 に Win32 の [NetLocalGroupAdd](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupadd)、[SetInfo](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupsetinfo)、[Del](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupdel)、[AddMembers](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupaddmembers)、[DelMembers](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupdelmembers)、[GetMembers](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netlocalgroupgetmembers)、[NetUserGetLocalGroups](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netusergetlocalgroups) を参照。
+
+新規グループは利用者と同じ 8 枠を使う。追加レベル 0 / 1、改名 0、コメント変更 1002、削除を実装した。名前は日本語を含む文字種の部分集合で 20 文字まで。空白は内部に限る。所属変更は SID 配列 0、名前配列 3 に対応し、最大 9 件の入力を一括検査する。ブローカーで権限、名簿の更新番号、各ビットの対象と重複を再検査し、全件を一度に変更する。削除した利用者の所属は同じ操作で解除する。組み込みグループ、ログイン済みのトークン、ホストのグループには変更を加えない。
+
+[NetGroupAddUser](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netgroupadduser) と [NetGroupDelUser](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/nf-lmaccess-netgroupdeluser) はグローバルグループ用。権限と利用者を検査し、この独立端末では該当グループなしを返す。同名のローカルグループには追加しない。ドメイン参加、グループの入れ子、ログイン時のトークン再構築、永続化と比較機のエラー優先順は未検証。

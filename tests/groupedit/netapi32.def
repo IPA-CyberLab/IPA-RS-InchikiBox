@@ -1,0 +1,15 @@
+LIBRARY NETAPI32.dll
+EXPORTS
+NetLocalGroupAdd
+NetLocalGroupDel
+NetLocalGroupGetInfo
+NetLocalGroupSetInfo
+NetLocalGroupAddMembers
+NetLocalGroupDelMembers
+NetLocalGroupGetMembers
+NetUserGetLocalGroups
+NetUserAdd
+NetUserDel
+NetGroupAddUser
+NetGroupDelUser
+NetApiBufferFree
