@@ -2565,3 +2565,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28。[8d4ff987 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52397056303/job/162075776793) では `gscookie` のゼロは 0 のまま、`gspreset` の既定値だけ changed=1、`gsother` の別の初期値は changed=0。いずれも終了 0。後二者の検査回数は 2。[e6c55ed8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52396463133/job/162073779519) でも同じ結果。各ジョブの後段に別の比較失敗あり。Linux x86-64 で `tests/runtime-values` を修正後の両ゲストに実施し、同じ三つの結果を確認した。`tests/negative` では後二者のポインター破損時はローダーが停止し、値をゼロにした場合は PE 自身が最初の検査で 34 を返す。
 
 [e6c55ed8 の補助環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52396463133/job/162073779519) では `editpaste` の最初の貼り付けで削除だけが起きた。96 値の添字 1、2、3 が 3、93593、196611 から 0、0、0 に変わった。クリップボードを破棄可能と指定した Server x64 の補助試験だけで、この記録全体と完全一致した場合に既存の再試行を適用する。上限は計 3 回で、合格には元の 96 値すべてが必要。対象の日本語版 Windows と Linux の判定は変更しない。
+
+### 関数名と範囲外番号
+
+[626f5835 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52397741959/job/162078107155) で Server 2025 x64 は `miss=127,182,182/127,182,182 exports=72 total=11520`、終了 0。元の `client.exe` は範囲外の 73 番に 127 を期待する検査で終了 14。これを保管し、`tests/runtime-libs` で両方の観測を厳密に比較する。Linux x86-64 で両 ISA の PE が同一の結果。72、216、256 枠は再読み込みにも成功、257、288 枠は拒否した。`tests/runtime-values` の `ordstatus` はこの時点で両 ISA とも組み込み 3 DLL で 127、127、127。

@@ -67,10 +67,11 @@ done
 for arch in x86_64 aarch64; do
     root=tests/exportpool/$arch
     (cd tests/exportpool && sha256sum -c --quiet REPORT.sha256)
-    timeout 10 build/inchiki --dynamic "$root/report.exe" "$root/IBMany.dll" </dev/null >"$tmp/out" 2>"$tmp/err"
-    [[ ! -s $tmp/err ]]
-    printf 'miss=127,127,127/127,127,127 exports=72 total=11520' | cmp - "$tmp/out"
-    echo "Guest $arch $(cat "$tmp/out")"
+    # Preserve the old PE. Its assertion about a missing ordinal
+    # also stops on Windows. The reporting PE below runs both passes.
+    rc=0
+    timeout 10 build/inchiki --dynamic "$root/client.exe" "$root/IBMany.dll" </dev/null >"$tmp/out" 2>"$tmp/err" || rc=$?
+    [[ $rc == 14 && ! -s $tmp/out && ! -s $tmp/err ]]
     dll=$root/IBMany.dll
     offset=$(LC_ALL=C grep -aobF IBMany.dll "$dll" | cut -d: -f1)
     [[ $offset =~ ^[0-9]+$ ]]
@@ -82,11 +83,12 @@ for arch in x86_64 aarch64; do
     done
     files=("$tmp/many1.dll" "$tmp/many2.dll" "$tmp/many3.dll")
     verify_many() {
-        timeout 10 build/inchiki --dynamic "$root/client.exe" "$@" </dev/null >"$tmp/out" 2>"$tmp/err"
+        timeout 10 build/inchiki --dynamic "$root/report.exe" "$@" </dev/null >"$tmp/out" 2>"$tmp/err"
         [[ ! -s $tmp/err ]]
-        printf 'exports=72 total=11520' | cmp - "$tmp/out"
+        printf 'miss=127,182,182/127,182,182 exports=72 total=11520' | cmp - "$tmp/out"
     }
     verify_many "$dll"
+    echo "Guest $arch $(cat "$tmp/out")"
     verify_many "$tmp/many1.dll" "$tmp/many2.dll" "$dll"
     reject 'combined export quota' --dynamic "$root/client.exe" "$dll" "${files[@]}"
     patch_counts() {

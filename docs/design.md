@@ -2254,3 +2254,7 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。MSVC 17 の [バッファーの保護](https://learn.microsoft.com/en-us/cpp/build/reference/gs-buffer-security-check?view=msvc-170) と [CRT の初期化](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170) を参照した。CRT のない自作 PE でエントリー時の変化だけを測定し、初期値と OS ローダーの関係は実測を根拠にした。
 
 従来はゼロの格納先も初期化し、既定値以外の非ゼロ値を拒否していた。今回の比較に合わせ、PE32+ 用既定値だけをプロセスごとの乱数で置換する。アドレスの範囲、整列、書き込み可能な保護と他ディレクトリとの重なりは引き続き全件で検査する。ゼロのままの格納先やゲスト指定の値に防御効果を期待しない。独自エントリーで CRT を省いた際の安全な初期化はアプリの責務でもある。ホストの保護やポインター符号化とは独立している。
+
+### DLL の名前と番号が見つからない場合
+
+2026-12-28。[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) と [システムエラー 0～499](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) を参照。自作 DLL の範囲外の番号に対する失敗を ERROR_INVALID_ORDINAL（182）とする。名前の検索失敗は引き続き ERROR_PROC_NOT_FOUND（127）。番号表の途中にある空きや組み込みモジュールでの結果をこの測定から推定しない。`ordstatus` は kernel32、ntdll、msi 各モジュールで有効な名前を確認後、存在しない名前、65535、0 について NULL とエラー番号を別に観測する。

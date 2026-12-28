@@ -537,3 +537,7 @@ done
 ファイル長、SHA-256 を先に照合し、書き換えと削除を共有せずにハンドルを維持して [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) で確認する。条件は埋め込み署名、Windows の判定 Valid、署名者名 Tailscale Inc.。[署名証明書の SHA-256](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate.getcerthashstring?view=net-10.0) とタイムスタンプ証明書の有無も記録する。[Windows Installer の署名](https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-windows-installer) の照合は媒体に対するものであり、個々のファイルの認可、ホスティングや再配布の権利は別途必要。インストーラー、DLL、サービスの実行や展開は行わない。
 
 2026-12-28。1.106.6 の Windows CLI 2 種類のファイル長を覆う 17960960 バイトの自作 PE を両 ISA で確認。`--large-exe` は既定無効。サービス EXE は両 ISA ともこの枠を超える。今回はサイズとページ保護の試験で、公式 CLI、サービス、手順 337 の DLL を起動していない。
+
+### AMD64 の MSI 署名結果
+
+2026-12-28。[626f5835 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52397741959/job/162078107155) は Tailscale 1.106.6 AMD64 MSI 171610112 バイト、SHA-256 `9B7BEF47BC3B6EB717118FC591413321EB0737C59B801C5347EC71DD25CAB38B` が指定と一致。Authenticode は Valid、Tailscale Inc.、署名者証明書 SHA-256 `E5A8E8BFF302C4690B693F0D437FBA183FB1ACC49EB00E551DD2705E003949E2`、タイムスタンプ証明書あり。MSI の起動、個々の DLL の実行許可やサービス登録は行っていない。
