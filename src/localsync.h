@@ -5,7 +5,7 @@ enum { GuardLimit = 64, CritBytes = 40, TimeoutError = 1460 };
 typedef struct {
     u64 address;
     unsigned critical, writer, depth, readers;
-    u32 spin;
+    u32 spin, internal;
 } LocalGuard;
 typedef struct {
     LocalGuard *guard;
@@ -49,6 +49,8 @@ static int has_waiters(LocalGuard *g) {
 // Expose no host address. The public structure size and ordinary ownership
 // fields are guest values. The opaque SRW word is zero whenever it is free.
 static void publish_lock(LocalGuard *g) {
+    if (g->internal)
+        return;
     u64 p = g->address;
     if (g->critical) {
         save(p + 8, 4, g->writer ? 0 : 0xffffffffu);

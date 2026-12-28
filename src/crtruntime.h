@@ -85,8 +85,20 @@ static u64 crt_initializers(unsigned id, u64 start, u64 end) {
     }
     return 0;
 }
+#include "crtlock.h"
 static u64 crt_api(unsigned id, const u64 *a) {
     switch (id) {
+    case Api__iob_func:
+        return crt_iob();
+    case Api_fileno:
+        return crt_fileno(a[0]);
+    case Api_get_osfhandle:
+        return crt_oshandle(a[0]);
+    case Api_lock:
+    case Api_unlock:
+    case Api_lock_file:
+    case Api_unlock_file:
+        return crt_lock(id, a[0]);
     case Apiabort:
         finish_process(3);
     case Api_errno:

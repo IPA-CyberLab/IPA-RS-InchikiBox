@@ -2395,3 +2395,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 手元の Linux x86-64 で `tests/runtime-values`。`crtmem` の両ゲストで順序 12、重なりのある移動、拡大と縮小、スレッド別 errno 42 と 73、異常終了値 3。専用試験では初期化途中の失敗、積の桁あふれ、失敗後も読み取れる元の領域、サイズ 0 への縮小を確認。systems、localwait、child、boundary、peinventory と Linux AArch64 クロスビルドおよび監査も通過。
 
 [d00d9f26 の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52373223013/job/161994545903) で `threadstate` は両 Linux CI と同じ nested=2 context=1 waited=1 exit=73。`unwindbuf` は転送に成功したが、作業 CONTEXT に残る関数とスタックのビットは 8 と 8、フラグは 1048591。手元の x64 ゲストは 1 と 1、1048587。残存状態の差は要修正。[4619024b の補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52365571750/job/161968253628) では `sdlabels` の 10 例と `entryback` の終了値 73 と 61 を再確認。対象版と物理ホストの成績には含めない。
+
+### 2026-12-28 標準ストリームの所有権
+
+Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 handle=1。番号の異なるロック、別スレッドの待機、ストリームの再入と二度の解放、所有者以外の解放で診断と終了値 255、ゲストが書いた番号でハンドルを選べないことを確認。`tests/runtime-values`、systems、child、localwait、Linux AArch64 クロスビルドと監査を通過。
+
+[21b59883 の両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52373963776) はコンソール制御を含め成功。[補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52373963776/job/161997115220) で ctrlsignal の登録・解除各 1 回を確認。
