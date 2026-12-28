@@ -1,6 +1,8 @@
 // An entry is indexed by (export ordinal - base). Empty ordinal slots have
 // no target. Symbols belong to a specific DLL, never a flat global namespace.
-enum { ExportLimit = 64 };
+// Divide the original storage across the actual DLLs. Keep the same
+// aggregate ceiling, including unused ordinals and deferred libraries.
+enum { ExportLimit = 64 * LibraryLimit };
 typedef struct {
     char name[128], forward[128];
     u64 address;
@@ -12,9 +14,10 @@ typedef struct {
     unsigned fixed;
     u64 deferred_base;
     u16 pristine[ImageLimit / Page];
-    Export slots[ExportLimit];
+    Export *slots;
 } ExportTable;
 static ExportTable *tables;
+static Export *export_storage;
 static int dynamic_set;
 static unsigned attach_order[LibraryLimit], load_order[LibraryLimit], attached, discovered;
 static int same_ascii(const char *x, const char *y) {
@@ -78,6 +81,12 @@ static void read_exports(unsigned index) {
     if (!t->first || !t->count || t->count > ExportLimit || t->first > 65536u - t->count ||
         named > t->count || !table || (named && (!names || !ordinals)))
         fail("invalid export table", d);
+    unsigned occupied = 0;
+    for (unsigned i = 0; i < index; i++)
+        occupied += tables[i].count;
+    if (t->count > ExportLimit - occupied)
+        fail("combined export quota", occupied + t->count);
+    t->slots = export_storage + occupied;
     for (unsigned i = 0; i < t->count; i++) {
         u64 offset = rva(table + 4 * i, 4);
         if (!offset)

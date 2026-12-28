@@ -61,3 +61,38 @@ for arch in x86_64 aarch64; do
     printf cWh | cmp - "$tmp/out"
     echo "$arch dynamic DLLs, six permutations, TLS and rollback [$expected]"
 done
+# Use copies of the same in-house DLL, changing only their identities
+# and the last copy's public count. Exercise the aggregate slot limit.
+(cd tests/exportpool && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    root=tests/exportpool/$arch
+    dll=$root/IBMany.dll
+    offset=$(LC_ALL=C grep -aobF IBMany.dll "$dll" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    # The named LLD image starts with the 40-byte export directory.
+    [[ $(od -An -tu4 -N8 -j "$((offset-20))" "$dll" | xargs) == '72 72' ]]
+    for n in 1 2 3; do
+        cp "$dll" "$tmp/many$n.dll"
+        printf '%s' "$n" |dd of="$tmp/many$n.dll" bs=1 seek="$((offset+5))" conv=notrunc status=none
+    done
+    files=("$tmp/many1.dll" "$tmp/many2.dll" "$tmp/many3.dll")
+    verify_many() {
+        timeout 10 build/inchiki --dynamic "$root/client.exe" "$@" </dev/null >"$tmp/out" 2>"$tmp/err"
+        [[ ! -s $tmp/err ]]
+        printf 'exports=72 total=11520' | cmp - "$tmp/out"
+    }
+    verify_many "$dll"
+    verify_many "$tmp/many1.dll" "$tmp/many2.dll" "$dll"
+    reject 'combined export quota' --dynamic "$root/client.exe" "$dll" "${files[@]}"
+    patch_counts() {
+        printf '%b' "$1" | dd of="$tmp/many3.dll" bs=1 seek="$((offset-20))" conv=notrunc status=none
+    }
+    patch_counts '\x28\0\0\0\x28\0\0\0'
+    verify_many "${files[@]}" "$dll"
+    verify_many "$dll" "${files[@]}"
+    patch_counts '\x29\0\0\0\x29\0\0\0'
+    reject 'combined export quota' --dynamic "$root/client.exe" "${files[@]}" "$dll"
+    patch_counts '\x01\x01\0\0'
+    reject 'invalid export table' --dynamic "$root/client.exe" "$tmp/many3.dll" "$dll"
+    echo "Named and ordinal exports guest=$arch slots=72,216,256 denied=257,288 reload passed"
+done

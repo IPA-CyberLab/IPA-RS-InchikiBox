@@ -2499,3 +2499,23 @@ msipair の Verify.dll を強化し、従来の 3 MiB を超える実データ�
 2026-12-28。自作 msiimport でディレクトリの長さだけを変えると従来は 255。Linux x86-64 で `source tools/workspace-env && tools/host && tests/installer-linkage`。両 PE で 373、376、377、168 バイトの 4 通りを実行し `record=4109,2,26085,26412`、終了値 0。終端、パディング、参照の途中、未参照、上限、領域の重なりなどを変えた 9 件を各版で拒否。tests/runtime-values、tests/negative、tests/handlers、tests/delay-imports、tests/certtable-layout、tests/install-dll、tests/install-pair、peinventory、systems、frames、child、boundary と Linux AArch64 クロスビルド・監査を実施。
 
 2026-12-28。Linux x86-64 で `source tools/workspace-env && tools/host && tests/installer-linkage && tests/install-dependencies && tests/install-dependencies --start`。自作 DLL 2 種の名前付き関数は 3 と 2、保存したサービスは 0。AMD64 と ARM64 の読取側で一致し、破損時は 193。peinventory で PE32 と PE32+ のオフセット、未要求時の従来動作、サイズと件数の越境、デバッグ種別の上限を検査。Linux AArch64 はクロスビルドと監査。
+
+2026-12-28。Linux x86-64 の変更前は 72 関数の自作 IBMany.dll が両 ISA で invalid export table、終了値 255。変更後は名前と番号から各関数を検索して結果を照合し、解放後に逆順で再度実行。4 モジュールまでの作業コピーで合計 72、216、256 枠が成功。257 と 288、単独で 257 の不正申告を拒否。6 通りの DLL 順、TLS と巻き戻し、tests/installer-linkage、tests/install-pair、単体 5 件、AArch64 ホストのクロスビルドと監査も実施。
+
+```bash
+source tools/workspace-env
+tools/host
+tools/unit
+tests/runtime-libs
+for cpu in x86_64 aarch64; do
+    d="tests/exportpool/$cpu"
+    build/measure build/inchiki --dynamic "$d/client.exe" "$d/IBMany.dll" </dev/null
+done
+```
+
+Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作インタープリターと DLL 1 本を使用。デスクトップや Tailscale 全体の値には換算しない。
+
+|PE|stdout|終了|経過 ns|ピーク RSS KiB|CPU µs|
+|---|---|---:|---:|---:|---:|
+|AMD64|exports=72 total=11520|0|81733175|11400|10000|
+|ARM64|exports=72 total=11520|0|53995439|10964|10000|

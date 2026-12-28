@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/exportpool/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/IBMany.dll && ! -e $out/client.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/dynamic/kernel32.def -l "$out/kernel32.lib"
+    for source in many client; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+            -c "tests/exportpool/$source.c" -o "$out/$source.obj"
+    done
+    lld-link /nodefaultlib /dll /noentry /timestamp:0 /out:"$out/IBMany.dll" "$out/many.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" \
+        "$out/client.obj" "$out/kernel32.lib"
+done
+(cd build/exportpool && sha256sum */IBMany.dll */client.exe >SHA256SUMS)
+cmp tests/exportpool/SHA256SUMS build/exportpool/SHA256SUMS

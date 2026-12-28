@@ -2204,3 +2204,7 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### 保護機能と公開関数の集計
 
 2026-12-28。[IMAGE_LOAD_CONFIG_DIRECTORY32](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory32)、[64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64)、[CFG の PE 仕様](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) を参照。私設の検査 API で容量をちょうど 32880 にした場合のみ、さらに 12 語を返す。デバッグ種別の集合、構造体の Size、先頭からポインター幅ごとに区切った各部分が非ゼロかどうかの 64 ビット、GuardFlags、関数 ID・アドレスを取った IAT・長距離ジャンプ・例外継続の件数、外部公開の基数・スロット数・名前数。型 31 以上はビット 31。PE 内のポインターを追跡せず、クッキー、アドレス、パスを出力しない。従来の 2 形式は追加の読み取りも伴わない。通常のロードや認証判断とは分離した。
+
+### 複数 DLL の公開関数枠
+
+2026-12-28。[PE32+ の Export Address Table と Ordinal Table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#export-address-table) を参照。公開関数の上限は DLL 単位の 64 枠から、ワーカー内の全 DLL 合計 256 枠に配分を変更した。未使用の番号と遅延ロード対象も数える。専用領域は従来と同じ 256 レコード。各 DLL に割り当てる範囲は重ならず、再ロード時も同じ場所を保持する。重複名、存在しない番号、転送循環や別の DLL への誤解決は引き続き検査する。

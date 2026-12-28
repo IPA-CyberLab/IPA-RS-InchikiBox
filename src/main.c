@@ -125,6 +125,7 @@ typedef struct {
     u8 system[SystemStorage + LoaderSpan];
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
+    Export exports[ExportLimit];
     _Alignas(Page) u8 images[];
 } WorkerMemory;
 static u8 *spare_image;
@@ -192,6 +193,7 @@ static long allocate_worker(unsigned slot) {
         spare_image = next;
     if (library_count) {
         tables = m->tables;
+        export_storage = m->exports;
         for (unsigned i = 0; i < library_count; i++)
             assign_image(libraries + i, &next);
     }
