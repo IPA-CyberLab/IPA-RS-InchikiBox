@@ -1877,3 +1877,7 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 ### WinHTTP
 
 手元の Linux x86-64 で [両 PE](../tests/http/SHA256SUMS) が URL の日本語パス、ポート、短い出力バッファー、タイムアウト値を検査。互換環境では追加で古いハンドルと異常引数の拒否、自動検出失敗、プロキシ情報の解放も確認した。`build/httpopts` はメモリー上の仮想設定を 200 回照会、解放し、不正な型と別レジストリへの切り替えを検査した。Windows 側の参考試験には設定の書き込みも自動検出も含めない。
+
+### RDP 接続拒否後の再接続
+
+2026-12-28、Linux x86-64 で [最小の再現試験](../tests/rdp/refusal.cjs) が修正前の 1 本目で接続枠の解放数 0、期待値 1 で失敗。修正後は 12 本を 5 回反復して通過した。`tests/rdp-check` でも操作中の別クライアント、以前の認証コード、暗号化なしの接続が拒否された。これは Windows 標準クライアントとの接続成功を示す試験ではない。

@@ -25,7 +25,10 @@ class Connection {
     upgrade(payload) {
         const {protocols, reply} = negotiation(payload);
         if (!protocols) {
-            this.socket.end(reply);
+            // No TLS or seat can follow this response. Release the single
+            // connection after sending it, even if the rejected peer never
+            // closes its write side. close() also cancels the timer.
+            this.socket.end(reply, () => this.close());
             return;
         }
         this.where = 'TLS';

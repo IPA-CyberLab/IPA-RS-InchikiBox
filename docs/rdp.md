@@ -258,3 +258,11 @@ SSH サーバーが Unix ソケットへの転送を許可する構成で、管�
 RDP 終了後、`RESUME` 行にある保存名を指定して Linux で `tools/rdp-hostname "$volume"` を実行します。`volume` は `build/desk720.XXXXXXXX` などの保存先です。出力は `IB-` と 12 桁の英数字からなる内部名です。ゲストに対する `GetComputerNameW` の結果、環境変数、もう一方の ISA の照会結果を比較します。保存先を開いている間は排他ロックにより照会できません。
 
 この名前を確認しても Tailscale には登録されません。[Windows 版の導入状況](tailscale.md) を参照してください。RDP を SSH 経由で試すときの接続先は転送を開いた手元の `127.0.0.1:13389` です。
+
+### TLS を要求する応答の直後に再接続する
+
+暗号化を提案しない相手には SSL_REQUIRED_BY_SERVER を返す。[以前の ARM64 試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52273624071/job/161656412442) ではその直後の再接続時に書き込みが EPIPE で失敗した。応答を受け取った相手が書き込み側を開いたままだと、サーバーで前の接続が残っていた。
+
+[再現試験](../tests/rdp/refusal.cjs) は相手の送信側を閉じずに 12 本連続で拒否を確認する。拒否の応答を送信し終えた時点で未認証のソケットを破棄し、その接続枠を解放する。暗号化、セッションコード、操作中の二重接続拒否の条件は変えていない。
+
+`tests/rdp-check` に含めた。単体で再現する場合は `source tools/workspace-env`、`tools/rdp-node verify` の後に `build/rdp-node/node --no-addons --no-global-search-paths tests/rdp/refusal.cjs` を実行する。
