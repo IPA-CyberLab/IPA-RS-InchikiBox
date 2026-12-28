@@ -94,4 +94,4 @@ tests/winsock
 
 [WinHTTP の自動検出とプロキシ情報](design.md#winhttp-のセッションとプロキシ) では、現在のセッションに WPAD の検出先がないことを確認する。プロキシ経由の外部接続は未対応。
 
-[Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer` で検証する。msiserver を起動したり、製品のファイルを展開したりする段階には達していない。
+[Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer-records` で検証する。msiserver を起動したり、製品のファイルを展開したりする段階には達していない。
