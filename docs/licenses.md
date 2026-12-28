@@ -692,3 +692,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。SDDL 出力、SHLWAPI の公開識別子表、`sdlabels` と改訂版 `sdstring` は自作 MIT。公開仕様と比較試験の数値を使用した。既存の Ubuntu LLVM 18.1.3 と自作 .def 以外の追加依存、Windows 由来のコードやバイナリはない。
 
 2026-12-28。COM 識別子、仮想レジストリ照会、`classid` は公開仕様と公開識別子による自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def で生成。OLE のバイナリ、レジストリハイブ、SDK のコードは組み込まない。
+
+2026-12-28。クラスファクトリの管理、`factory` の 2 つの仮想関数表と試験クラスは自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def でビルド。外部サーバー、ホスト COM、Windows 固有部品の組み込みはない。

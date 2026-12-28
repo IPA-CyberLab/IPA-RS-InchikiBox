@@ -1,0 +1,8 @@
+LIBRARY OLE32.dll
+EXPORTS
+CoInitializeEx
+CoUninitialize
+CoRegisterClassObject
+CoRevokeClassObject
+CoGetClassObject
+CoCreateInstance

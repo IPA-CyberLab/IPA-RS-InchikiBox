@@ -2331,3 +2331,7 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 手元の Linux x86-64、`tests/runtime-values`。`classid` の x64 / ARM64 で GUID の入出力、38 と 39 文字の境界、NULL、Shell.Application の解決を確認。`--args private` で利用者定義の登録、繰り返し照会、破損値とサブキー指定の拒否を検査した。参照 Windows では登録を書き換えない。手元の Linux ARM64 はクロスビルドと静的検査のみ。
 
 [7de4c0ea の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52363522733/job/161961296494) の `entryback` は単独 73、残ったスレッドは `worker` を出力して 61 で終了した。Windows 11 26H2 日本語の検証は別途必要。
+
+### 2026-12-28 COM のクラスオブジェクト
+
+手元の Linux x86-64 で `tests/runtime-values` の `factory` は x64 と ARM64 の両方で `register=0 made=1 denied=1 refs=1`。登録元の IUnknown と IClassFactory の先頭アドレスが異なる場合、取得、生成、非対応 IID の拒否、取り消し、取り消し後の未登録エラーを確認した。`--args private` で重複登録、集約拒否、解除番号の不一致、COM の入れ子の終了、プロセス外要求の拒否も試した。`tests/associations` はクラス照会の変更後も両 ISA で文書の再読込まで通過。既存の `tests/native-entrypoints` は作業環境で `7de4c0ea` 相当の初期スレッド復帰修正後に全件終了 0。実機 Windows 11 26H2 日本語は未検証。
