@@ -1920,3 +1920,9 @@ MSI の INFO、USER 通知は処理後に呼び出し元のレコードが変化
 ### アトム表
 
 2026-12-28 に [Windows のアトム表](https://learn.microsoft.com/en-us/windows/win32/dataxchg/about-atom-tables)、[GlobalAddAtomW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globaladdatomw)、[GlobalDeleteAtom](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globaldeleteatom)、[GetAtomNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getatomnamew) を確認。ワーカー複製時の空表から、プロセスごとのローカル表と仲介側のセッション単位のグローバル表を独立に更新する。後者を別セッションや Linux と共有しない。各表 64 件、最大 255 UTF-16 単位。ASCII・日本語中心の既存大小変換を利用し、未対応文字ではエラーとする。文字列は最初のつづりを保存し、追加だけが参照数を増やす。整数 1〜49151 は表を消費しない。A 版の出力は CP932 の 2 バイトを分断しない。ウィンドウクラスや登録メッセージに使う表との統合、完全な国際化は残る。仲介側では既存の呼出元・予算・プロファイル検査を通した後、長さ、種類、参照数と添字を再検査する。
+
+### 2026-12-28 セッションのプロセスとスレッド一覧
+
+Windows 11、Win64 の Tool Help 契約を対象に [CreateToolhelp32Snapshot](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-createtoolhelp32snapshot)、[Process32FirstW](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-process32firstw)、[Process32NextW](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-process32nextw)、[PROCESSENTRY32W](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32w)、[Thread32First](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-thread32first)、[THREADENTRY32](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/ns-tlhelp32-threadentry32) を参照。プロセスとスレッドのみの指定では PID 引数を無視する。
+
+仲介側が自分の管轄する PE と生存スレッドだけを採取する。Linux の PID・パス・プロセス表を渡さない。休眠中の起動枠と隔離中のインストール専用プロセス、SYS を除外。起動済みの子には作成元のゲスト PID を返す。各プロセス枠と画像名は再利用されない。ハンドルごとに取得時のビット列と独立した走査位置を保存し、要求元は専用パイプで決定する。追加のスレッドは生成時に同じパイプを使って登録し、終了時に解除する。プロセス識別子以外の情報は自作の既定優先度・ゲスト名・実際のスレッド数に限定する。モジュール・ヒープ一覧、継承・複製は未対応。ANSI 名の表現可能範囲、短い構造体とエラーは比較対象に残す。

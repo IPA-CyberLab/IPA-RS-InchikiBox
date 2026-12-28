@@ -229,7 +229,10 @@ enum {
     QueryProduct,
     SealActionMedia,
     SessionAtom,
-    LastRequest = SessionAtom,
+    PublishThread,
+    CaptureTasks,
+    ReadTasks,
+    LastRequest = ReadTasks,
     Chunk = 256
 };
 enum {
@@ -322,6 +325,10 @@ typedef struct {
     u32 extensions;
     DirectoryCursor scan;
 } FileCursor;
+enum { ListProcesses = 2, ListThreads = 4 };
+typedef struct {
+    u8 kinds, process, thread, masks[Clients];
+} TaskCursor;
 typedef struct {
     MemoryFile *file;
     FileCursor *cursor;
@@ -332,6 +339,7 @@ typedef struct {
     struct NamedPipe *pipe;
     u32 rights, share, granted;
     u32 side, flags;
+    TaskCursor tasks;
 } Handle;
 static MemoryFile files[FileCount];
 static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};

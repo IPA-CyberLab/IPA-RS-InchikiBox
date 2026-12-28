@@ -650,3 +650,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/runtimeapi.h`、`tests/{syslist,listthreads,msicursor,msiphase}` と各生成手順は自作 MIT。公開 [winnt.h](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h)（blob `734b9952cf6061ef602d91b9421bccbb2dba8624`）から Win64 のリストヘッダーのフィールド幅を確認。コード、ヘッダーの組込みなし。Ubuntu LLVM 18.1.3 で自作 .def と自作 MSI のみからテスト PE を作成。新規依存なし。
 
 2026-12-28。`src/{atomapi,atomtable,charcase}.h`、自作 PE `atomname` と `atompeer`、検査と生成手順は MIT。自分たちの大小変換の範囲判定を共通ヘッダーへ移した。Ubuntu LLVM 18.1.3、既存の自作 .def と同じ生成方法。新規第三者コード・素材・リンク依存なし。
+
+2026-12-28。`src/tasklist.h`、`src/toolhelp.h`、`tests/taskview`、`tests/task-snapshots` と関連の仲介・生成・単体試験を独自に実装、MIT。生成 PE は従来と同じ Ubuntu LLVM 18.1.3 と自作の .def。追加の依存・再配布物なし。

@@ -1,0 +1,15 @@
+#!/bin/bash
+set -eu
+source tools/workspace-env
+(cd tests/taskview && sha256sum --check SHA256SUMS)
+for cpu in x86_64 aarch64;do
+    other=x86_64
+    if [[ $cpu == x86_64 ]]; then other=aarch64; fi
+    main=tests/taskview/$cpu.exe
+    actual=$(timeout 12 build/inchiki "$main" </dev/null)
+    [[ $actual == "processes=1 suspended=2 retired=1" ]]
+    actual=$(timeout 12 build/inchiki --args 1 --process-args 2 2 \
+        --session "$main" "tests/taskview/$other.exe" </dev/null)
+    [[ $actual == "processes=2 suspended=3 retired=2" ]]
+    echo "Guest snapshots $cpu with $other, frozen thread counts, names and stale handles"
+done

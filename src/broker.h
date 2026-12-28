@@ -5,6 +5,7 @@
 typedef struct {
     int request[2], reply[2];
     long pid;
+    unsigned thread_mask, thread_total;
     Allowance budget;
     Message pending;
 } Channel;
@@ -54,7 +55,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->op == SessionAtom)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
-        reply ? (m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+        reply ? (m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
@@ -223,6 +224,7 @@ static void respond(Channel *c) {
 #include "networkhost.h"
 #include "deployfiles.h"
 #include "family.h"
+#include "tasklist.h"
 #include "devbus.h"
 #include "desk.h"
 #define QUEUE_WAIT 0xfffffffffffff002ul
@@ -478,8 +480,18 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == RetireThread && child_mode && i && !m->a)
-        launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == PublishThread || m->op == CaptureTasks || m->op == ReadTasks) {
+        u32 status = task_request(i, m);
+        if (status)
+            m->error = status;
+        respond(c);
+        return;
+    }
+    if (m->op == RetireThread && m->a < ThreadLimit) {
+        c->thread_mask &= ~(1u << m->a);
+        if (child_mode && i && !m->a)
+            launched[i].primary = (Completion){.done = 1, .status = m->b};
+    }
     if (m->op == QueryProduct) {
         product_request(m);
         respond(c);
@@ -934,6 +946,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             fail("clone", -pid);
         if (pid) {
             channels[i].pid = pid;
+            channels[i].thread_mask = channels[i].thread_total = 1;
             continue;
         }
         if (!bind_parent(owner) || call(Prctl, 3, 0, 0))

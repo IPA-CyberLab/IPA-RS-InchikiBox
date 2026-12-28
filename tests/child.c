@@ -91,6 +91,42 @@ static Message object(u32 op, u64 h, u32 mask, u32 flags) {
     object_request(0, &m);
     return m;
 }
+// A dormant worker already owns a Linux process, but becomes visible
+// only when its parent creates a guest process. Cross-owner handles fail.
+static void snapshot_child(void) {
+    CHECK(!launched[2].created && launched[3].created && !launched[3].started);
+    channels[2].pid = 301;
+    channels[3].pid = 401;
+    channels[2].thread_mask = channels[3].thread_mask = 1;
+    channels[3].thread_total = 1;
+    Message m = {.op = PublishThread, .a = ThreadLimit};
+    CHECK(task_request(3, &m) == 87 && channels[3].thread_mask == 1);
+    m = (Message){.op = PublishThread, .a = 1};
+    CHECK(!task_request(3, &m) && channels[3].thread_mask == 3);
+    m = (Message){.op = PublishThread, .a = 1};
+    CHECK(task_request(3, &m) == 87 && channels[3].thread_total == 2);
+    m = (Message){.op = CaptureTasks, .a = ListProcesses, .n = 1};
+    CHECK(task_request(0, &m) == 87 && !m.value && !m.n);
+    m = (Message){.op = CaptureTasks, .a = ListProcesses | ListThreads};
+    CHECK(!task_request(0, &m) && m.value);
+    u64 handle = m.value;
+    channels[2].pid = channels[3].pid = 0;
+    m = (Message){.op = ReadTasks, .a = ListProcesses, .b = 1, .value = handle};
+    CHECK(task_request(3, &m) == 6 && !m.n);
+    m = (Message){.op = ReadTasks, .a = ListProcesses, .b = 1, .value = handle};
+    CHECK(!task_request(0, &m) && m.a == guest_pid(3) && m.b == guest_pid(0) && m.c == 2 &&
+          m.n == 2 && decode(m.data, 2) == 'Z');
+    m = (Message){.op = ReadTasks, .a = ListProcesses, .value = handle};
+    CHECK(task_request(0, &m) == 18 && !m.n);
+    m = (Message){.op = ReadTasks, .a = ListThreads, .b = 1, .value = handle};
+    CHECK(!task_request(0, &m) && m.a == guest_tid(guest_pid(3), 0) && m.b == guest_pid(3));
+    m = (Message){.op = ReadTasks, .a = ListThreads, .b = 2, .value = handle};
+    CHECK(task_request(0, &m) == 87);
+    m = (Message){.op = ReadTasks, .a = ListThreads, .value = handle};
+    CHECK(!task_request(0, &m) && m.a == guest_tid(guest_pid(3), 1));
+    CHECK(object(CopyHandle, handle, 0, 0).error == 50);
+    CHECK(object(CloseObject, handle, 0, 0).value == 1);
+}
 void boot(void) {
     static PipeStore store;
     pipe_store = &store;
@@ -293,6 +329,7 @@ void boot(void) {
     m.data[2] = 0x33;
     CHECK(!process_request(0, &m) && m.c == guest_pid(3) && launched[3].created);
     u32 third = m.a, third_thread = m.b;
+    snapshot_child();
     CHECK(child_foreground == 3 && !can_activate(1) && !can_activate(3));
     m = (Message){.op = CommandLine, .n = 32};
     CHECK(process_request(3, &m) == 87 && !m.n);

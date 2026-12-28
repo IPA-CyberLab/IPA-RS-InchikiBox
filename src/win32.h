@@ -87,6 +87,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "taskmem.h"
 #include "olevalues.h"
 #include "runtimeapi.h"
+#include "toolhelp.h"
 #include "atomapi.h"
 #include "shell.h"
 #include "execute.h"
@@ -379,6 +380,9 @@ static void gateway(void) {
                 return;
             reg[0] = result;
         }
+        break;
+    case ToolhelpCall:
+        reg[0] = toolhelp_api(id, a);
         break;
     case AtomCall:
         reg[0] = atom_api(id, a);

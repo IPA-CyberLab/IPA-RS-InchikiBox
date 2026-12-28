@@ -2203,3 +2203,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 2026-12-28。Linux x86-64 で `source tools/workspace-env`、`tools/host`、`tests/atom-tables`。2 セッションに各 2 プロセスを同時起動し、両者の文字列が存在する間に双方向で照会した。各セッション内の x64 と ARM64 が共有名を取得し、相手セッション名とプロセス専用名は取得できず、両方の参照を削除した後に名前が消えた。担当 CPU を入れ替えて同じ結果。仲介側の `handletable` 単体試験で奇数バイト、埋込み NUL、範囲外番号、参照数上限を拒否した。初回は新規 IPC 番号を描画命令に振り分けて停止したため、専用の分岐と同時実行の回帰試験を追加した。
 
 [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52338880891/job/161876736093) で `b18bce72` の `olevalues` が 10 個の番号すべてと一致し、`shortseek` の全フィールドも一致。[Linux 2 環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52338880891) ともに両方の PE を実行した。補助 Windows 11 ARM64 では [先の 64 件](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52332871303/job/161856146065) も確認した。対象の日本語版の結果とは区別する。
+
+### 2026-12-28 Tool Help と画面の再試験
+
+`tools/host && tests/task-snapshots`。手元の Linux x86-64 コンテナで単独では 1 プロセス、異種 PE 同時起動では 2 プロセス。各々のスレッド合計が 1→2→1 と 2→3→2。停止状態で採った一覧をスレッド終了後に読み、古いハンドル、一覧種別、ANSI/Wide 切り替えと独立した走査位置もテストした。両方の ISA を先頭にして合格。`tests/child.c` で未起動の枠の非表示、子の親 PID、他所有者と不正な通知の拒否を確認。Linux ARM64 向けは手元で静的ビルドと監査のみ。実機と日本語 Windows 11 上の比較は未検証。
+
+同じ実行ファイルで既定スタック 8192 KiB のまま `tests/appdesk-ui --tall` と `tests/appdesk-ui` が通った。大きい画面での編集、保存・再読込、最大化、PE の ISA を逆にした再起動を含む。`c0ab13b6` の全 220 工程の再試験にはスタック 1536 KiB を使用。試験はローカルの机であり Tailscale 接続ではない。

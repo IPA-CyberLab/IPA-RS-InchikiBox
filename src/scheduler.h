@@ -26,6 +26,11 @@ static u64 create_thread(const u64 *a) {
     access_at(a[2], arm ? 4 : 1, X);
     if (a[5])
         access_at(a[5], 4, W);
+    if (!install_worker(process_slot()) && !driver_worker) {
+        Message publish = {.op = PublishThread, .a = thread_count};
+        if (!rpc(&publish))
+            return 0;
+    }
     unsigned index = thread_count++;
     thread_memory |= 1u << index;
     GuestThread *t = &threads[index];
