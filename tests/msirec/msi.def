@@ -1,0 +1,16 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiCreateRecord
+MsiRecordGetFieldCount
+MsiRecordIsNull
+MsiRecordDataSize
+MsiRecordSetInteger
+MsiRecordGetInteger
+MsiRecordSetStringW
+MsiRecordGetStringW
+MsiRecordSetStringA
+MsiRecordGetStringA
+MsiFormatRecordW
+MsiFormatRecordA
+MsiCloseHandle
+MsiCloseAllHandles

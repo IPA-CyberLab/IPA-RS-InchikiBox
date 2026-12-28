@@ -30,6 +30,7 @@
 #include "exception.h"
 #include "services.h"
 #include "winsock.h"
+#include "installer.h"
 #include "serviceport.h"
 #include "winhttp.h"
 #include "iphelper.h"

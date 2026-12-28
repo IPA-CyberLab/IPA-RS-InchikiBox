@@ -93,3 +93,5 @@ tests/winsock
 [自作サービス 4 件の同時稼働試験](../tests/service-group) は共有サービスプロセスの動作だけを試す。試験名は S0 から S3 まで。製品の前提サービスの検査結果とは分けている。
 
 [WinHTTP の自動検出とプロキシ情報](design.md#winhttp-のセッションとプロキシ) では、現在のセッションに WPAD の検出先がないことを確認する。プロキシ経由の外部接続は未対応。
+
+[Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer` で検証する。msiserver を起動したり、製品のファイルを展開したりする段階には達していない。

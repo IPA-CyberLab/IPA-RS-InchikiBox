@@ -258,6 +258,9 @@ static void gateway(void) {
         reg[0] = result;
         break;
     }
+    case InstallerCall:
+        reg[0] = installer_api(id, a);
+        break;
     case ServiceCall:
         reg[0] = service_api(id, a);
         break;

@@ -20,5 +20,6 @@ enum {
     Dnsapi,
     Winhttp,
     Ibservice,
+    Msi,
     SystemLimit
 };

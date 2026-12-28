@@ -580,3 +580,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### ネットワークサービスの PE
 
 2026-12-28、[サービスホスト](../guest/network) と [ビルド手順](../tools/network-host) は自作 MIT。[共有プロセス試験](../tests/services/winsvc.h) の自作 ABI 宣言を利用した。両 ISA の PE は監査済み LLVM 18.1.3 で CRT をリンクせず生成。自作 DEF が指定する Windows API 名と、独自の ibservice.dll の受信・応答のシンボルだけをインポートする。純正 DLL、svchost.exe、Tailscale のコードやパッケージは含まない。PE はサーバー側の任意の起動用成果物で、Windows クライアントに送らない。
+
+### Windows Installer レコード
+
+2026-12-28、[互換 API](../src/msirecord.h) と [レコード比較試験](../tests/msirec) は自作 MIT。既存の監査済み LLVM 18.1.3 と手書きの DEF を使用した。実 Windows の MSI.DLL は参照側でシステムが提供するものだけを使い、取得、再配布しない。この比較で製品の登録、インストール、自動更新は行わない。

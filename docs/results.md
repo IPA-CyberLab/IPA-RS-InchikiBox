@@ -1887,3 +1887,7 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 Linux x86-64 の手元環境で [自作のサービスホスト](../guest/network/SHA256SUMS) とクライアントの x64 と ARM64 の全 4 組を同時に実行した。`tests/network-services` を 4 回反復。毎回、4 サービスは実行中、追加の 2 件は未登録。起動後に [DNS](../tests/dns)、[IP Helper](../tests/iphelper)、[名前解決](../tests/wsname)、[WinHTTP](../tests/http) を実行し、利用終了後は全サービスの停止を確認。無関係なホストと通常起動のサービス用 PE を拒否した。初回の 560 回の反復照会が IPC 上限に達したため、上限を保って期限内の正の応答を再利用した。AArch64 版ランタイムは手元でクロスビルドと静的検査まで。
 
 [共有サービス](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52272392276) と [DNSAPI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52271553284) は両 Linux ホストで成功。Windows Server 2025 の x64 では [DNS](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52271553284/job/161649549397) と [WinHTTP](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52273624071/job/161656412646) の共通部分が終了値 0。専用のサービス PE を実 Windows に登録していない。
+
+### MSI レコード
+
+手元 Linux x86-64 の `tests/installer` では [x64 と ARM64 の各 PE](../tests/msirec/SHA256SUMS) で UTF-16、日本語の A 系変換、整数、NULL、番号置換、解放後のハンドル、65535 番目のフィールド、300 回の文字列再割り当てを確認した。AArch64 ホスト向け ELF はクロスビルドと静的検査まで。参照側ではロケールに依存しない部分だけを比較する。

@@ -1,0 +1,76 @@
+#include "msirecord.h"
+static u32 installer_api(unsigned id, const u64 *a) {
+    u32 handle = a[0], index = a[1];
+    MsiObject *o;
+    if (id == ApiMsiCreateRecord) {
+        if (handle > 65535)
+            return 0;
+        o = msi_create(MsiRecord, handle);
+        return o ? o->token : 0;
+    }
+    if (id == ApiMsiCloseAllHandles) {
+        unsigned n = 0;
+        for (unsigned i = 0; i < MsiHandles; i++) {
+            o = msi.handles + i;
+            if (o->token && o->thread == running) {
+                msi_release(o);
+                n++;
+            }
+        }
+        return n;
+    }
+    o = msi_lookup(handle);
+    if (id == ApiMsiCloseHandle) {
+        if (!o || o->thread != running)
+            return 6;
+        msi_release(o);
+        return 0;
+    }
+    if (id == ApiMsiFormatRecordW || id == ApiMsiFormatRecordA) {
+        if (handle)
+            return 6;
+        o = msi_lookup(index);
+        if (!o || o->kind != MsiRecord)
+            return 6;
+        return msi_format(o, id == ApiMsiFormatRecordW, a[2], a[3]);
+    }
+    if (!o || o->kind != MsiRecord) {
+        if (id == ApiMsiRecordGetFieldCount || id == ApiMsiRecordDataSize)
+            return 0;
+        if (id == ApiMsiRecordIsNull)
+            return 1;
+        if (id == ApiMsiRecordGetInteger)
+            return MsiNull;
+        return 6;
+    }
+    const MsiCell *p = msi_cell(handle, index);
+    switch (id) {
+    case ApiMsiRecordGetFieldCount:
+        return o->count;
+    case ApiMsiRecordIsNull:
+        return !p;
+    case ApiMsiRecordDataSize:
+        return p ? (p->length ? p->length : 4) : 0;
+    case ApiMsiRecordSetInteger:
+        return msi_put(o, index, a[2], 0, 0);
+    case ApiMsiRecordGetInteger:
+        return msi_integer(p);
+    case ApiMsiRecordSetStringA:
+    case ApiMsiRecordSetStringW: {
+        if (index > o->count)
+            return 87;
+        unsigned n;
+        u32 code = msi_read_text(a[2], id == ApiMsiRecordSetStringW, &n);
+        return code ? code : msi_put(o, index, MsiNull, msi.scratch, n);
+    }
+    case ApiMsiRecordGetStringA:
+    case ApiMsiRecordGetStringW: {
+        unsigned n = msi_text(p, msi.scratch, MsiStringMax);
+        if (n > MsiStringMax)
+            return 8;
+        return msi_copy_text(msi.scratch, n, id == ApiMsiRecordGetStringW, a[2], a[3]);
+    }
+    default:
+        fail("unsupported Windows Installer call", id);
+    }
+}

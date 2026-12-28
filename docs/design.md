@@ -1654,3 +1654,10 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 - [ゲスト用の内部 DLL](../src/serviceport.h) は自作の受信と完了の 2 操作。サービス側の登録済みハンドルとスレッドを照合する。クライアントの同期照会は 1 件までで、ASCII の名前と固定長の値だけを渡す。応答の番号と範囲を確認する。IPC の上限は他のモードと同じ。アプリ終了時は起動順の逆に停止し、各応答と停止状態の両方を待つ。
 - [コード](../guest/network) は照会に応じて処理し、待ち時間は仲介側でブロックする。ゲストから DNS のレコードと TTL、IPv4 の経路、アダプターの接続状態、WPAD 候補の有無を計算する。サービスが自分の API を呼んだ場合は基礎データを返し、同じキューに再帰しない。ネットワークは同じセッションのループバックに限定する。
 - DNS の正の応答はサービスで最大 8 件、利用側で最大 3 件をキャッシュする。残り時間の端数を考慮し、利用側では 1 秒早く失効させる。明示的なフラグを伴う照会は必ずサービスに渡す。未知のアプリを実行できる隔離保証や DNS の外部送信権限は追加していない。
+
+## Windows Installer のレコード
+
+2026-12-28、Windows 11 26H2 向け。[MsiCreateRecord](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msicreaterecord) の戻り値は両 ISA で 32 ビット。フィールド 0 は [MsiFormatRecordW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiformatrecordw) の書式用で、フィールド数に含めない。インストールハンドルなしの番号による置換を扱う。プロパティ、コンポーネント、ファイルの展開は未実装。
+
+- [整数](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordsetinteger)、[文字列](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordsetstringw)、NULL を区別する。[返却文字数](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordgetstringw) は終端を含めない。A 系は仮想環境の CP932 を使用する。
+- 空フィールドのための領域を先に確保しない。プロセスあたり 64 ハンドル、値のあるフィールド 256 件、文字列は 1 件 4096、全体 32768 UTF-16 コード単位を上限とした。明示的に [ハンドルを閉じる](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiclosehandle) ときは作成したスレッドを照合する。使い終えた番号は再発行しない。
