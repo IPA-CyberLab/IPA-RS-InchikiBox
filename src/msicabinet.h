@@ -185,12 +185,24 @@ static u32 msi_write_archive(MsiPlan *plan) {
     Message *m = &plan->batch;
     m->op = PrepareArchive;
     m->a = package_request;
-    m->value = plan->bytes;
+    unsigned total = plan->bytes + plan->cache_bytes;
+    m->value = total;
     if (rpc(m))
         return 1603;
-    MsiProgress progress = {.total = plan->bytes};
+    MsiProgress progress = {.total = total};
     if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
         progress.offset != plan->bytes)
+        return 1603;
+    if (plan->cache_bytes) {
+        // The CAB dictionary can be reused only after the last output block.
+        unsigned bytes = plan->cache_bytes;
+        u8 *buffer = install_cabinet->buffer;
+        if (bytes > sizeof(install_cabinet->buffer) ||
+            msi_package_fetch(0, 0, buffer, bytes) != bytes ||
+            msi_archive_block(&progress, plan->bytes, buffer, bytes))
+            return 1603;
+    }
+    if (progress.offset != total)
         return 1603;
     Message commit = {.op = CommitArchive, .a = package_request};
     return rpc(&commit) ? 1603 : 0;

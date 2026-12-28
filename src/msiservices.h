@@ -1,3 +1,35 @@
+// Keep the original database as a read-only local source in the same
+// volume generation as its files and service. This profile only handles
+// per-machine products hidden from the interactive Add/Remove list.
+static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
+    if (!p->archive || p->session->index != MsiBooks ||
+        !msi_same(msi_get(p->session, MSI_LITERAL("ARPSYSTEMCOMPONENT")), MSI_LITERAL("1")))
+        return 50;
+    unsigned n = msi_external->cf.size;
+    if (n > ProductCacheLimit || n < 1536 || n % 512)
+        return 50;
+    static const MsiText keys[ProductFields] = {
+        MSI_LITERAL("ProductCode"),    MSI_LITERAL("UpgradeCode"),     {0},
+        MSI_LITERAL("ProductVersion"), MSI_LITERAL("ProductLanguage"), MSI_LITERAL("ProductName"),
+        MSI_LITERAL("Manufacturer")};
+    for (unsigned i = 0; i < ProductFields; i++) {
+        MsiText field =
+            i == ProductPackage ? p->db->summary.field[9].text : msi_get(p->session, keys[i]);
+        if (!field.n || field.n >= NameUnits || (i <= ProductPackage && !msi_guid(field)))
+            return 50;
+        memcpy(record->fields[i].ch, field.s, 2 * field.n);
+    }
+    static const Name directory = {u"Installer"};
+    if (!msi_stage(p, 0, &directory, 0))
+        return 1603;
+    u8 *row = p->batch.data + p->batch.n;
+    if (!msi_stage(p, 0, &product_cache, 0))
+        return 1603;
+    encode(row, 2, DeployArchive);
+    encode(row + 4, 4, n);
+    p->cache_bytes = n;
+    return 0;
+}
 // One declarative InstallServices row, using a component's installed
 // KeyPath. The service's binary is never started during the transaction.
 static int msi_literal_service_name(MsiText s) {
@@ -43,10 +75,17 @@ static u32 msi_install_services(MsiPlan *p) {
     Name image = p->folders[folder].target;
     if (!msi_leaf(&image, msi_field(p, p->files, file, 2), 0))
         return 1603;
+    ProductRecord product = {0};
+    if (p->registration) {
+        u32 error = msi_cache_product(p, &product);
+        if (error)
+            return error;
+    }
+    unsigned extra = p->registration ? ProductBytes : 0;
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
-    if (8 + a + b + c > FileBytes - m->n)
+    if (extra + 8 + a + b + c > FileBytes - m->n)
         return 1603;
     u8 *h = m->data + m->n;
     encode(h, 2, a);
@@ -57,6 +96,10 @@ static u32 msi_install_services(MsiPlan *p) {
     memcpy(h + 8 + a, display.s, b);
     memcpy(h + 8 + a + b, image.ch, c);
     m->service_bytes = 8 + a + b + c;
+    if (extra) {
+        product_encode(h + m->service_bytes, &product);
+        m->service_bytes += extra;
+    }
     m->n += m->service_bytes;
     return 0;
 }

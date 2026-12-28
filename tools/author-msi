@@ -10,6 +10,16 @@ if [[ $# == 1 && $1 == --cabinet ]]; then
 elif [[ $# == 1 && $1 == --large ]]; then
     suite=msilarge
     flags=(-DWITH_CABINET -DLARGE_CABINET)
+elif [[ $# == 1 && $1 == --search-wide ]]; then
+    suite=msiwide
+    flags=(-DWITH_CABINET -DSEARCH_PRODUCT -DWIDE_FLAGS)
+elif [[ $# == 1 && $1 == --search ]]; then
+    suite=msisearch
+    flags=(-DWITH_CABINET -DSEARCH_PRODUCT)
+elif [[ $# == 1 && $1 == --product ]]; then
+    suite=msiproduct
+    flags=(-DWITH_CABINET -DSERVICE_CABINET -DREGISTER_PRODUCT)
+    (cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
 elif [[ $# == 1 && $1 == --service ]]; then
     suite=msisvc
     flags=(-DWITH_CABINET -DSERVICE_CABINET)
@@ -26,7 +36,7 @@ for arch in x86_64 aarch64;do
     out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Files.msi" ]]
-    if [[ $suite == msisvc ]]; then
+    if [[ $suite == msisvc || $suite == msiproduct ]]; then
         build/$suite/author "$arch" <"tests/services/$arch/job.exe" >"$out/Files.msi"
     else
         build/$suite/author "$arch" >"$out/Files.msi"
@@ -34,7 +44,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msilarge || $suite == msisvc ]]; then exit 0; fi
+if [[ $suite == msilarge || $suite == msisearch || $suite == msiwide || $suite == msisvc || $suite == msiproduct ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

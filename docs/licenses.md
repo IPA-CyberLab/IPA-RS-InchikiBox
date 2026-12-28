@@ -608,3 +608,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。大容量用の[保存領域](../src/pkgstore.h)、[サービスとの転送](../src/installstore.h)、[既存の Win32 呼び出しを使う再読込 PE](../tests/msistored/client.c) は MIT 自作。CRC-32 は既存の自前の状態検査と同じ多項式からテーブルを計算する。外部ライブラリ、SDK、既製テーブル、実製品の同梱なし。手書き DEF、LLVM 18.1.3、配布範囲は変更なし。
 
 2026-12-28。専用の展開・設定照会・起動、[サービス用 MSI 生成](../tests/msisvc/content.h)、[ゲストの導入処理](../src/msiservices.h)、[状態の保存](../src/scstate.h)、[照会 PE](../tests/scsaved) はすべて自作 MIT。既存の固定版ツールを継続し、実行時・生成物とも新規の第三者コードはない。生成する MSI に収録するファイルは [既存の自作サービス](../tests/services/job.c) のハッシュを照合した PE のみ。Tailscale のインストーラー、VFS イメージ、文字・画像・ドライバー等はテスト配布物や OCI に含めない。
+
+2026-12-28。製品登録と列挙、検索、[属性幅の異なる自作 MSI](../tests/msisearch/upgrade.h)、表定義・関連製品の検査 PE は自作 MIT。[一次資料](design.md#msi-の製品登録と検索) の仕様から記述した。従来と同じ LLVM 18.1.3 のクロスビルド、手書きの宣言と DEF、CRT なし。自作の job.exe は既存のハッシュを確認してビルド用 MSI に格納する。検査 PE は試験資材、MSI 生成器はビルド専用。外部 MSI とそのキャッシュは配布外。新規の外部ソース、リンク対象、第三者素材なし。

@@ -1,5 +1,6 @@
 #include "msifiles.h"
 #include "msiservices.h"
+#include "msirelated.h"
 // Require the complete supported sequence, in increasing Sequence order.
 // The physical order of database rows is immaterial. There is no dispatch
 // by PackageCode, ProductCode, filename or the contents of a payload.
@@ -8,14 +9,19 @@ static int msi_file_sequence(MsiPlan *plan) {
         MSI_LITERAL("CostInitialize"),    MSI_LITERAL("FileCost"),
         MSI_LITERAL("CostFinalize"),      MSI_LITERAL("InstallValidate"),
         MSI_LITERAL("InstallInitialize"), MSI_LITERAL("InstallFiles"),
-        MSI_LITERAL("InstallServices"),   MSI_LITERAL("InstallFinalize")};
+        MSI_LITERAL("InstallServices"),   MSI_LITERAL("RegisterProduct"),
+        MSI_LITERAL("InstallFinalize")};
     const MsiTable *t = plan->sequence;
-    if (t->rows != sizeof(steps) / sizeof(*steps) - !install_service)
+    for (unsigned i = 0; i < t->rows; i++)
+        if (msi_same(msi_field(plan, t, i, 0), MSI_LITERAL("RegisterProduct")))
+            plan->registration = 1;
+    if ((plan->registration && !install_service) ||
+        t->rows != sizeof(steps) / sizeof(*steps) - !install_service - !plan->registration)
         return 0;
     int previous = 0;
     for (unsigned i = 0; i < t->rows; i++) {
         unsigned r = 0;
-        unsigned index = i + (!install_service && i + 1 == t->rows);
+        unsigned index = i + 1 == t->rows ? sizeof(steps) / sizeof(*steps) - 1 : i;
         while (r < t->rows && !msi_same(msi_field(plan, t, r, 0), steps[index]))
             r++;
         if (r == t->rows)
@@ -76,6 +82,8 @@ static u32 msi_run_install(MsiSession *session) {
     if ((!plan.compressed && info[15].number != 8) || !msi_layout(&plan) ||
         !msi_file_sequence(&plan))
         return 50;
+    if (plan.registration && msi_get(session, MSI_LITERAL("Installed")).n)
+        return 50; // maintenance is a different transaction
     if (!msi_file_cost(&plan))
         return 1603;
     if (plan.compressed && session->index == MsiBooks &&
@@ -179,6 +187,8 @@ static u32 msi_action_api(unsigned id, const u64 *a) {
     u32 err = msi_read_text(a[1], id == ApiMsiDoActionW, &n);
     if (err || !a[1])
         return err ? err : 87;
+    if (msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("FindRelatedProducts")))
+        return msi_related_products(s);
     if (!msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("INSTALL")))
         return 1626;
     return msi_run_install(s);

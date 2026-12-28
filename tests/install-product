@@ -1,0 +1,105 @@
+#!/bin/bash
+# Machine product registration, offline cache, and detection on the next
+# launch. A fresh session and a separate tenant must see no products.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for d in tests/{services,msisetup,msisize,msiproduct,msisearch,msiupgrade,msischema} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for spec in msiproduct:product msisearch:search msiwide:search-wide; do
+    dir=${spec%:*}
+    if [[ ! -e build/$dir/PACKAGES.sha256 ]]; then tools/author-msi "--${spec#*:}"; fi
+    cmp "tests/$dir/PACKAGES.sha256" "build/$dir/PACKAGES.sha256"
+    (cd "build/$dir" && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/actual" || rc=$?
+    printf '%s' "$text" >"$work/expected"
+    cmp "$work/actual" "$work/expected"
+    [[ $code == "$rc" ]]
+}
+opts=(--package-mib 4 --state-scope test/owner)
+state=("${opts[@]}" --state "$work/saved")
+second=(--package-mib 4 --state-scope test/other)
+expect 0 '' "${second[@]}" --create-state "$work/other"
+for arch in x86_64 aarch64; do
+    peer=x86_64
+    label=Arm64
+    if [[ $arch == x86_64 ]]; then peer=aarch64; label=x64; fi
+    media=$work/$arch.msi
+    cp "build/msiproduct/$arch/Files.msi" "$media"
+    chmod 0400 "$media"
+    client="tests/msisetup/$arch.exe"
+    server="guest/system/$peer.exe"
+    install=(--install-service "$client" "$server")
+    expect 0 '' "${opts[@]}" --create-state "$work/saved"
+    expect 0 absent "${state[@]}" "tests/msiproduct/$arch.exe"
+    expect 1 'FindRelatedProducts=1628' "${state[@]}" --query-msi-media "$media" "tests/msisearch/$arch.exe"
+    expect 1 'open=50' "${state[@]}" --msi-media "$media" "tests/msisearch/$arch.exe"
+    before=$(head -c262144 "$work/saved" | sha256sum)
+    # Same-length, invalid UpgradeCode in the private test fixture.
+    sed 's/{79A232F3-/{Z9A232F3-/' "$media" >"$work/invalid"
+    chmod 0400 "$work/invalid"
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$work/invalid" "${install[@]}"
+    unlink "$work/invalid"
+    expect 0 absent "${state[@]}" "tests/msiproduct/$peer.exe"
+    expect 11 '' "${state[@]}" --args 'Installer\Local.msi' "tests/msisize/$peer.exe"
+    [[ $(head -c262144 "$work/saved"|sha256sum) == "$before" ]]
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$media" "${install[@]}"
+    bytes=$(stat -c%s "$media")
+    before=$(head -c262144 "$work/saved"|sha256sum)
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$media" "${install[@]}"
+    # The media is no longer mounted. The local package includes the CAB.
+    unlink "$media"
+    offset=$(stat -c%s "tests/services/$arch/job.exe")
+    cmp -n "$bytes" -i "0:$((262144+offset))" "build/msiproduct/$arch/Files.msi" "$work/saved"
+    expected="$label installed=5 related=1 package=local version=1.2.3 language=1041"
+    for reader in x86_64 aarch64; do
+        check="tests/msiproduct/$reader.exe"
+        search="tests/msisearch/$reader.exe"
+        expect 0 "$expected" "${state[@]}" "$check"
+        expect 0 absent "${second[@]}" --state "$work/other" "$check"
+        expect 0 "bytes=$bytes" "${state[@]}" --args 'Installer\Local.msi' "tests/msisize/$reader.exe"
+        for dir in msisearch msiwide; do
+            width=2
+            if [[ $dir == msiwide ]]; then width=4; fi
+            cp "build/$dir/$reader/Files.msi" "$work/search"
+            chmod 0400 "$work/search"
+            schema=$'keys UpgradeCode VersionMin VersionMax Language Attributes\n'
+            schema+=$'names UpgradeCode VersionMin VersionMax Language Attributes Remove ActionProperty\n'
+            schema+="types s38 S20 S20 S255 i$width S255 s72"$'\n'
+            expect 0 "$schema" --msi-media "$work/search" --args Upgrade "tests/msischema/$reader.exe"
+            build/inchiki --msi-media "$work/search" "tests/msiupgrade/$reader.exe" >"$work/table"
+            [[ $(grep -c '^{' "$work/table") == 9 ]]
+            checkargs=(--query-msi-media "$work/search" --args private "$search")
+            expect 0 'FindRelatedProducts=0 matches=5' "${state[@]}" "${checkargs[@]}"
+            expect 0 'FindRelatedProducts=0 matches=0' "${second[@]}" --state "$work/other" "${checkargs[@]}"
+            if [[ $dir == msiwide ]]; then
+                # The last row has build-range bits 0x302. Unknown high
+                # bits must not be truncated to the narrow representation.
+                sed 's/\x02\x00\x00\x80\x02\x03\x00\x80/\x02\x00\x00\x80\x02\x03\x01\x80/' \
+                    "$work/search" >"$work/high"
+                chmod 0400 "$work/high"
+                expect 1 'FindRelatedProducts=1620' "${state[@]}" --query-msi-media "$work/high" "$search"
+                unlink "$work/high"
+            fi
+            unlink "$work/search"
+        done
+        echo "MSI product media=$arch service=$peer reader=$reader cached=$bytes related 5/9 in both integer widths, other tenant absent"
+    done
+    [[ $(head -c262144 "$work/saved"|sha256sum) == "$before" ]]
+    unlink "$work/saved"
+done

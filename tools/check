@@ -120,6 +120,7 @@ timeout 90 tests/install-media
 timeout 90 tests/check-media
 timeout 300 tests/install-large
 timeout 180 tests/install-service
+timeout 180 tests/install-product
 timeout 120 tests/system-services
 timeout 60 tests/winsock
 timeout 30 tests/reconnect

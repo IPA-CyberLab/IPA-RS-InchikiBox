@@ -4,7 +4,7 @@ enum { MediaMax = 256 * 1024 * 1024 };
 static const char *media_path;
 // Opt-in sequential cabinet verification is bounded independently of the
 // ordinary metadata budget. The broker neither parses nor expands archives.
-static int check_media;
+static int check_media, query_media;
 enum { PackageBytes = 72 * 1024 * 1024, PackageCalls = 8192 };
 static unsigned package_bytes, package_calls;
 static int media_fd = -1;

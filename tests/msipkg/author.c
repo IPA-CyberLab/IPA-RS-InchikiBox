@@ -118,6 +118,20 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define FIXTURE_WORD 8
 #define FIXTURE_CABINET 0
 #endif
+#ifdef SEARCH_PRODUCT
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#ifdef WIDE_FLAGS
+#define PACKAGE_X64 "{EC770342-CAFE-45C2-8B32-12D2F0887FBA}"
+#define PACKAGE_A64 "{CA15B4D0-D16B-409E-9764-41D3723BC008}"
+#define UPGRADE_FLAGS_TYPE 0x2104
+#else
+#define UPGRADE_FLAGS_TYPE 0x2502
+#define PACKAGE_X64 "{9CE8640B-1ABF-4FE6-942B-49D8AEAC0FE8}"
+#define PACKAGE_A64 "{33E1E34D-E9AC-419D-B560-0E355044DAA7}"
+#endif
+#define FAMILY_ID "{79A232F3-EF29-4790-A677-D396FA26CF55}"
+#endif
 static void summary(int arm) {
     Stream *s = stream("\005SummaryInformation");
     append(s, 56 + 9 * 8);
@@ -179,7 +193,16 @@ static void rows(int arm) {
     static const Col Property[] = {{"Property", 0x2d48}, {"Value", 0x0f00}};
     const char *props[] = {
 #ifdef SERVICE_CABINET
+#ifdef REGISTER_PRODUCT
+                           "UpgradeCode","{79A232F3-EF29-4790-A677-D396FA26CF55}",
+                           "ARPSYSTEMCOMPONENT","1",
+#endif
                            "ALLUSERS","1",
+#endif
+#ifdef SEARCH_PRODUCT
+                           "UpgradeCode", FAMILY_ID,
+                           "SecureCustomProperties",
+                           "EARLIER;LATER;ATMIN;ATMAX;NOTJP;NOTEN;JAPAN;OTHER;BOTH",
 #endif
                            "ProductCode",
                            arm ? PRODUCT_A64 : PRODUCT_X64,
@@ -198,6 +221,9 @@ static void rows(int arm) {
                            "Caption",
                            "\x93\xfa\x96\x7b"};
     TABLE(Property, props);
+#ifdef SEARCH_PRODUCT
+#include "../msisearch/upgrade.h"
+#endif
     static const Col Directory[] = {
         {"Directory", 0x2d48}, {"Directory_Parent", 0x1d48}, {"DefaultDir", 0x0fff}};
     static const char *const folders[] = {"TARGETDIR", 0,           "SourceDir",
@@ -259,10 +285,16 @@ static void rows(int arm) {
     static const Col InstallExecuteSequence[] = {
         {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
     static const char *const steps[] = {
+#ifdef SEARCH_PRODUCT
+        "FindRelatedProducts",0,"25",
+#endif
         "CostInitialize",  0, "800",  "FileCost",          0, "900",  "CostFinalize", 0, "1000",
         "InstallValidate", 0, "1400", "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
 #ifdef SERVICE_CABINET
         "InstallServices",0,"5800",
+#ifdef REGISTER_PRODUCT
+        "RegisterProduct",0,"6100",
+#endif
 #endif
         "InstallFinalize", 0, "6600"};
     TABLE(InstallExecuteSequence, steps);

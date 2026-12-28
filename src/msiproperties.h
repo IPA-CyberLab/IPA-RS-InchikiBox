@@ -106,6 +106,7 @@ static int msi_version(MsiText t) {
     }
     return parts == 3 || parts == 4;
 }
+#include "msiproduct.h"
 static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
     MsiTable *props = msi_table(db, MSI_LITERAL("Property"));
     if (!props || props->count != 2 || !msi_same(props->columns[0].name, MSI_LITERAL("Property")) ||
@@ -157,6 +158,15 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         err = msi_assign(s, MSI_LITERAL("UserLanguageID"), MSI_LITERAL("1041"));
     if (!err)
         err = msi_assign(s, MSI_LITERAL("SystemLanguageID"), MSI_LITERAL("1041"));
+    if (!err && !s->restricted) {
+        ProductRecord record;
+        u32 status = msi_registered(&record);
+        if (!status &&
+            msi_product_match(&record, ProductId, msi_get(s, MSI_LITERAL("ProductCode"))))
+            err = msi_assign(s, MSI_LITERAL("Installed"), MSI_LITERAL("1"));
+        else if (status && status != 1605)
+            err = status;
+    }
     return err;
 }
 static int msi_installer_thread(void) {
@@ -199,7 +209,7 @@ static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
     MsiData *db = msi_books + index;
     u32 err = 0;
     if (index == MsiBooks)
-        err = (flags || msi_installer_thread())
+        err = (flags || msi_installer_thread() || query_media)
                   ? msi_catalog_load(msi_external, db, msi_table(db, MSI_LITERAL("Property")))
                   : 50;
     if (!err)

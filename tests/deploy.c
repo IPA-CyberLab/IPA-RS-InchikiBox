@@ -65,6 +65,66 @@ static void check_package_budget(void) {
     CHECK(package_bytes == PackageCalls && !package_budget(0, 1));
     package_bytes = package_calls = clients = check_media = 0;
 }
+static void product_registration(Message batch) {
+    static const ProductRecord sample = {.fields = {{u"{F5AA3150-AD74-4F34-83A6-BAF66C993381}"},
+                                                    {u"{8A916B97-B85F-41EE-8B8F-62EB4EB4D9BB}"},
+                                                    {u"{4E930039-E045-4075-8404-F8B414FBC659}"},
+                                                    {u"255.255.65535.1"},
+                                                    {u"1041"},
+                                                    {u"製品"},
+                                                    {u"発行元"}}};
+    u32 version;
+    CHECK(product_number(sample.fields + ProductVersion, 1, &version) && version == ~0u);
+    CHECK(!product_number(&(Name){u"256.0.1"}, 1, &version));
+    CHECK(!product_number(&(Name){u"2.0.65536"}, 1, &version));
+    CHECK(!product_number(&(Name){u"2..4"}, 1, &version));
+    CHECK(!product_number(&(Name){u"1.1.1.1.1"}, 1, &version));
+    CHECK(!product_number(&(Name){u"1.1"}, 0, &version));
+    Message query = {.op = QueryProduct};
+    product_request(&query);
+    CHECK(query.value == 1605 && !query.n);
+    query.n = 1;
+    product_request(&query);
+    CHECK(query.value == 87 && !query.n);
+    unsigned meta = batch.service_bytes;
+    u8 service[FileBytes];
+    batch.n -= meta;
+    memcpy(service, batch.data + batch.n, meta);
+    append(&batch, 0, u"Installer", 0);
+    unsigned index = batch.n;
+    append(&batch, 0, u"Installer\\Local.msi", 4096);
+    encode(batch.data + index, 2, DeployArchive);
+    batch.value += 4096;
+    memcpy(batch.data + batch.n, service, meta);
+    batch.n += meta;
+    u8 *dst = batch.data + batch.n;
+    batch.n += ProductBytes;
+    batch.service_bytes += ProductBytes;
+    product_encode(dst, &sample);
+    CHECK(deploy_volume(&batch) == 13); // medium length is not set
+    media_length = 4096;
+    CHECK(!deploy_volume(&batch));
+    CHECK(!saved_product.fields[ProductId].ch[0]);
+    dst[0] = '0';
+    CHECK(deploy_volume(&batch) == 13);
+    product_encode(dst, &sample);
+    dst[ProductBytes - 1] = 1;
+    CHECK(deploy_volume(&batch) == 13);
+    product_encode(dst, &sample);
+    dst[2 * NameUnits * ProductVersion] = '9';
+    CHECK(deploy_volume(&batch) == 13);
+    product_encode(dst, &sample);
+    batch.service_bytes--;
+    batch.n--;
+    CHECK(deploy_volume(&batch) == 123);
+    batch.service_bytes++;
+    batch.n++;
+    batch.data[index + 8] = 'Z';
+    CHECK(deploy_volume(&batch) == 3);
+    media_length = 0;
+    unchanged();
+}
+
 static void service_registration(Message good) {
     unsigned start = good.n;
     u8 *p = good.data + start;
@@ -86,6 +146,7 @@ static void service_registration(Message good) {
     media_path = "test";
     CHECK(!deploy_volume(&good));
     CHECK(!saved_service.name.ch[0]);
+    product_registration(good);
     // The broker cannot accept a service pointing outside this batch,
     // an invalid service name, a reserved name or a partial record.
     p[pos + 10] = 'Q';

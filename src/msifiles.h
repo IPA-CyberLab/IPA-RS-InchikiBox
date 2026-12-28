@@ -9,7 +9,7 @@ typedef struct {
     MsiData *db;
     MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
     MsiFolder folders[FileCount];
-    unsigned selected, enabled, bytes, compressed, archive;
+    unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
     u8 content[FileBytes];
     Message batch;
 } MsiPlan;

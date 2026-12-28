@@ -1,0 +1,16 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumProductsW
+MsiEnumProductsA
+MsiEnumRelatedProductsW
+MsiEnumRelatedProductsA
+MsiQueryProductStateW
+MsiQueryProductStateA
+MsiGetProductInfoW
+MsiGetProductInfoA
+MsiOpenDatabaseW
+MsiOpenPackageW
+MsiGetPropertyW
+MsiCloseHandle
+MsiDoActionW
+MsiDoActionA

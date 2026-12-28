@@ -2035,3 +2035,11 @@ tests/install-service
 [自作サービス用 MSI の SHA-256](../tests/msisvc/PACKAGES.sha256) と [PE の SHA-256](../tests/services/SHA256SUMS)。参照 Windows の SCM への導入は行わない。
 
 `c2e23c8e` の IPC 操作番号の修正後、手元の `tests/long-names` も全 135 記録、48 境界例、上限超過試験が両 ISA で成功した。
+
+### Windows Installer 製品の再照会
+
+2026-12-28。Linux x86-64、ゲストは両 ISA ともインタープリター。`tests/install-product` は x64 版の導入を ARM64 のサービスに、ARM64 版の導入を x64 のサービスに依頼する。媒体を外した後の x64 / ARM64 両方の検査 PE から、同じ製品の列挙、状態 5、版 1.2.3、言語 1041、発行者、製品コードとパッケージコード、キャッシュからの再オープンを確認した。自作 MSI は順に 11,264 / 11,776 バイトで、保存したデータを元のファイルと全バイト比較した。
+
+関連製品検索は両列で 16 / 32 ビットの属性それぞれ 9 行中 5 行が一致。版の上下限、4 番目の数値、言語一覧、除外、別ファミリー、既存値への追記、再実行、制限セッションを検査した。別の空の保存領域では製品、関連製品とも 0 件。壊れた GUID を含む導入、再導入、上位ビットの異常を含む検索のいずれも失敗し、保存領域のメタデータは不変。未検証の顧客アプリの隔離と Windows 実機上のシステム変更はこの合否に含めていない。
+
+`tools/host` の後に `tests/install-product` を実行する。未生成の場合、`tools/author-msi --product`、`--search`、`--search-wide` を各 1 回実行し、テスト資材の SHA-256 を照合する。PE はコミット済みの共通ファイルを利用する。再生成を照合する場合は空の build で `tools/msiproduct-probe`、`tools/msisearch-probe`、`tools/msiupgrade-probe`、`tools/msischema-probe` を各 1 回実行する。

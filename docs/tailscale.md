@@ -258,3 +258,18 @@ build/inchiki "${opts[@]}" --state "$v" --args 'msiserver Tailscale' \
 ### 公式媒体に対するサービス導入の再試験
 
 2026-12-28、Linux x86-64。新しい `--install-service` と専用の空の 128 MiB 保存領域で、1.106.6 の各 MSI を同じ ISA の `tests/msisetup` から両 ISA の `guest/system` に依頼した。4 組とも `MsiInstallProduct=50`、終了値 1、保存領域の両メタデータスロットの SHA-256 は不変。展開した私有ファイルは別ボリュームのまま。現状の [サービス導入の範囲](design.md#msi-から単独サービスを導入する場合) は 9 表で、43 表の公式媒体はこの事前検査で止まる。両媒体の InstallExecuteSequence で最小の正の Sequence は 25 の FindRelatedProducts。製品照会、プロパティ処理、前提条件検査、追加のアクション、サービス制御などが残る。通常導入、サービス本体の実行、認証は未達。
+
+### 既存製品の検索
+
+2026-12-28。1.106.6 両媒体の Upgrade 表は 2 行。属性は 32 ビット、比較する版は 1.106.6、言語は 1033。Linux x86-64 で、両 ISA の検査 PE からそれぞれ独立した空のセッションを開いた。`FindRelatedProducts=0 upgrade=0 downgrade=0` を 4 組で確認。戻り値 0 はこの標準アクション単独の結果で、旧版も新版もないことを表している。展開済みファイルを導入済み製品とはみなさない。公式媒体の再配布、同梱、製品コードの実行は行っていない。
+
+```bash
+for reader in x86_64 aarch64; do
+    build/inchiki --msi-media "$MSI" --args Upgrade "tests/msischema/$reader.exe"
+    build/inchiki --msi-media "$MSI" "tests/msiupgrade/$reader.exe"
+    build/inchiki --query-msi-media "$MSI" "tests/msisearch/$reader.exe"
+    printf '\n'
+done
+```
+
+通常の INSTALL は引き続き未対応の表を拒否する。[自作の製品登録](design.md#msi-の製品登録と検索) には、現時点では外部の大容量媒体をそのまま適用できない。続くプロパティ保存、AppSearch、前提条件検査、製品固有の処理は別々に検証する。

@@ -1779,3 +1779,13 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 2. [登録処理](../src/msiservices.h) は選ばれたコンポーネントの KeyPath と File の所有者を照合し、配置先ディレクトリと名前を引く。対象は単独のユーザーモードサービス、自動開始、通常のエラー処理、名前と表示名はリテラル。引数、依存関係、ユーザー指定、パスワード、説明は扱わない。
 3. [仲介側](../src/deployservice.h) は登録済み・予約済みの名前を拒否し、同じ転送に含まれる新規のファイルだけを登録する。一連のファイルと登録行を同じ世代に保存する。通常のファイル展開専用の起動設定で登録はできない。
 4. `--boot-installed-service` は別の明示的な起動。起動元が承認した単一の PE と [登録済みの保存内容](../src/disk.h) のパス、全長、ページ CRC と全バイトを確認する。検査後から送信までの書き換えにも備えて再照合する。保存済みサービス本体は 64 KiB までで、未承認の実行ファイル・DLL、登録だけを根拠にした自動実行、直接の Linux コード実行は許可しない。
+
+### MSI の製品登録と検索
+
+2026-12-28。Windows Installer 5.0 向けの [RegisterProduct](https://learn.microsoft.com/en-us/windows/win32/msi/registerproduct-action)、[UpgradeCode](https://learn.microsoft.com/en-us/windows/win32/msi/upgradecode)、[ARPSYSTEMCOMPONENT](https://learn.microsoft.com/en-us/windows/win32/msi/arpsystemcomponent) を参照した。`--install-service` の限定プロファイルで、InstallServices と InstallFinalize の間に RegisterProduct を持つ、`ALLUSERS=1`、`ARPSYSTEMCOMPONENT=1` の非表示製品を 1 件扱う。再導入、修復、公開用一覧と削除 UI、複数製品、パッチ、ユーザー単位の製品登録には未対応。
+
+ゲスト側で製品、ファミリー、パッケージの GUID と版、言語、表示名、発行者を抽出する。埋め込み CAB を含む原本全体を `C:\Inchiki\Installer\Local.msi` に保存するため、ローカルのデータベースとして再読込可能な 32 KiB までに限定した。サービスの実行ファイル、キャッシュ、製品情報を 1 世代で確定する。仲介側は各フィールドと、今回のバッチで新規作成する読み取り専用キャッシュの長さ、実行ファイルとの区別を再検査する。開いている他のセッションやホストの登録情報を列挙する経路はない。CRC は偶発的な破損の検出用であり、媒体の発行元の認証は別途必要。
+
+[製品一覧](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumproductsw)、[関連製品](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumrelatedproductsw)、[状態](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryproductstatew)、[製品情報](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfow) の A/W 版は自セッションの登録だけを照会する。プロセスを終了しても製品情報を維持し、同じ製品のキャッシュを通常セッションで開くと [Installed](https://learn.microsoft.com/en-us/windows/win32/msi/installed) を設定する。
+
+[FindRelatedProducts](https://learn.microsoft.com/en-us/windows/win32/msi/findrelatedproducts-action) は [Upgrade 表](https://learn.microsoft.com/en-us/windows/win32/msi/upgrade-table)、[版の先頭 3 成分](https://learn.microsoft.com/en-us/windows/win32/msi/productversion)、言語、境界の包含、除外ビット、[SecureCustomProperties](https://learn.microsoft.com/en-us/windows/win32/msi/securecustomproperties) を検査する。16 ビット、32 ビットの両方で未知のフラグを拒否する。全行の検証後に限りセッション内のプロパティを更新する。`--query-msi-media FILE` は 1 本の検査 PE に外部媒体の非制限セッションを許可する。導入用のサービスや追加の書き込み権限は渡さない。`--msi-media` の通常の単独 PE は引き続き制限セッションのみ。ここでの単独アクション試験は製品の導入や旧版削除を伴わない。

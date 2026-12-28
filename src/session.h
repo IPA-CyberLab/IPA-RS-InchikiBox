@@ -226,7 +226,8 @@ enum {
     Key,
     // Keep existing IPC operation numbers stable in quota diagnostics.
     ScConfig,
-    LastRequest = ScConfig,
+    QueryProduct,
+    LastRequest = QueryProduct,
     Chunk = 256
 };
 enum {

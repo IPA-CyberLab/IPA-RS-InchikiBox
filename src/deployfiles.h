@@ -12,6 +12,7 @@ static u32 deploy_volume(const Message *m) {
     if (!!m->service_bytes != !!install_service || m->service_bytes > m->n)
         return 5;
     ScRecord registration = {0};
+    ProductRecord product = {0};
     unsigned bytes_used = m->n - m->service_bytes;
     unsigned stored = 0;
     const MemoryFile *source[FileCount] = {0};
@@ -96,14 +97,16 @@ static u32 deploy_volume(const Message *m) {
     if (!status && (pos != bytes_used || !copies || (archive && stored != m->value)))
         status = 87;
     if (!status && install_service)
-        status = deploy_service(&registration, m, old);
+        status = deploy_service(&registration, &product, m, old);
     if (status || !m->c) {
         memset(files + old, 0, (file_count - old) * sizeof(*files));
         file_count = old;
         return status;
     }
-    if (install_service)
+    if (install_service) {
         saved_service = registration;
+        saved_product = product;
+    }
     // Only appends remain. All space and identities were checked above.
     for (unsigned i = old; i < file_count; i++) {
         MemoryFile *dst = files + i;

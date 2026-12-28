@@ -289,6 +289,9 @@ void boot(long *args) {
             read_blob(&font, 0, files[1]);
             font_data = font.data;
             font_length = font.used;
+        } else if (same_option((char *)files[0], "--query-msi-media") && !media_path) {
+            query_media = 1;
+            media_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--check-msi-media") && !media_path) {
             check_media = 1;
             media_path = (const char *)files[1];
@@ -323,6 +326,8 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    if (query_media && count != 1)
+        fail("--query-msi-media needs one reader PE", count);
     if (check_media && count != 1)
         fail("--check-msi-media needs one reader PE", count);
     if (state_scope[0] && !state_path)
@@ -401,7 +406,7 @@ void boot(long *args) {
         fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

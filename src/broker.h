@@ -62,7 +62,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
-                 m->op == ScConfig || m->op == ScQuery || m->op == ScControl || m->op == ScName)
+                 m->op == QueryProduct || m->op == ScConfig || m->op == ScQuery || m->op == ScControl || m->op == ScName)
               : (m->op == NetworkQuery || m->op == DeployFiles || m->op == PrepareArchive ||
                  m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
@@ -471,6 +471,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == QueryProduct) {
+        product_request(m);
+        respond(c);
+        return;
+    }
     if (m->op == ReadMedia || m->op == ReadPackage) {
         read_media(i, m);
         respond(c);
