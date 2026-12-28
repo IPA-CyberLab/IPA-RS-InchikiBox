@@ -1,8 +1,14 @@
 #include "msirecord.h"
 #include "msidatabase.h"
+#include "msiinfo.h"
+#include "msipackage.h"
 static u32 installer_api(unsigned id, const u64 *a) {
     if (id >= ApiMsiOpenDatabaseW && id <= ApiMsiViewClose)
         return msi_database_api(id, a);
+    if (id >= ApiMsiGetSummaryInformationW && id <= ApiMsiSummaryInfoGetPropertyA)
+        return msi_info_api(id, a);
+    if (id >= ApiMsiOpenPackageW && id <= ApiMsiEvaluateConditionA)
+        return msi_package_api(id, a);
     u32 handle = a[0], index = a[1];
     MsiObject *o;
     if (id == ApiMsiCreateRecord) {
@@ -30,12 +36,13 @@ static u32 installer_api(unsigned id, const u64 *a) {
         return 0;
     }
     if (id == ApiMsiFormatRecordW || id == ApiMsiFormatRecordA) {
-        if (handle)
+        MsiSession *session = msi_session(handle);
+        if (handle && !session)
             return 6;
         o = msi_lookup(index);
         if (!o || o->kind != MsiRecord)
             return 6;
-        return msi_format(o, id == ApiMsiFormatRecordW, a[2], a[3]);
+        return msi_format(session, o, id == ApiMsiFormatRecordW, a[2], a[3]);
     }
     if (!o || o->kind != MsiRecord) {
         if (id == ApiMsiRecordGetFieldCount || id == ApiMsiRecordDataSize)

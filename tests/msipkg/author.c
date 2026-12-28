@@ -1,0 +1,328 @@
+// Build-only Linux tool. Writes an original MSI fixture to stdout.
+// Uses no system installer, C runtime or external format implementation.
+#include "../../src/linux.h"
+#include "../../src/bytes.h"
+#include "../../src/encoding.h"
+#include "values.h"
+#define REQUIRE(x)                                                                                 \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(1);                                                                               \
+    } while (0)
+enum { Sector = 512, MaxStreams = 24, MaxText = 384 };
+typedef struct {
+    unsigned units, size, start;
+    u16 name[32];
+    u8 bytes[2048];
+} Stream;
+static Stream streams[MaxStreams];
+static unsigned count, strings, tables, columns;
+static const char *values[MaxText];
+static u16 references[MaxText];
+static u16 column[4][128];
+static Stream *catalog;
+static u8 file[16384];
+static unsigned length(const char *s) {
+    unsigned n = 0;
+    while (s[n])
+        ++n;
+    return n;
+}
+static int same(const char *a, const char *b) {
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+static unsigned intern(const char *s) {
+    for (unsigned i = 1; i <= strings; i++)
+        if (same(values[i], s)) {
+            references[i]++;
+            return i;
+        }
+    REQUIRE(strings + 1 < MaxText);
+    values[++strings] = s;
+    references[strings] = 1;
+    return strings;
+}
+static unsigned alphabet(char ch) {
+    if (ch >= 'a' && ch <= 'z')
+        return ch - 'a' + 36;
+    if (ch >= 'A' && ch <= 'Z')
+        return ch - 'A' + 10;
+    if (ch >= '0' && ch <= '9')
+        return ch - '0';
+    REQUIRE(ch == '.' || ch == '_');
+    return ch == '.' ? 62 : 63;
+}
+static Stream *stream(const char *label) {
+    REQUIRE(count < MaxStreams && length(label) <= 30);
+    Stream *s = streams + count++;
+    if (*label == 5) {
+        while (*label)
+            s->name[s->units++] = *label++;
+    } else {
+        s->name[s->units++] = 0x4840;
+        while (*label) {
+            unsigned a = alphabet(*label++);
+            s->name[s->units++] = *label ? 0x3800 + a + 64 * alphabet(*label++) : 0x4800 + a;
+        }
+    }
+    return s;
+}
+static unsigned append(Stream *s, unsigned size) {
+    unsigned old = s->size;
+    REQUIRE(size <= sizeof(s->bytes) - old);
+    s->size += size;
+    return old;
+}
+static void number(Stream *s, unsigned width, u32 value) {
+    unsigned at = append(s, width);
+    encode(s->bytes + at, width, value);
+}
+static void bytes(Stream *s, const char *v, unsigned n) {
+    unsigned at = append(s, n);
+    memcpy(s->bytes + at, v, n);
+}
+static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char *v) {
+    unsigned index = decode(s->bytes + 52, 4);
+    REQUIRE(index < 9);
+    encode(s->bytes + 52, 4, index + 1);
+    encode(s->bytes + 56 + 8 * index, 4, id);
+    encode(s->bytes + 60 + 8 * index, 4, s->size - 48);
+    number(s, 4, type);
+    if (type == 30) {
+        unsigned n = length(v) + 1;
+        number(s, 4, n);
+        bytes(s, v, n);
+        append(s, (4 - n % 4) % 4);
+    } else
+        number(s, 4, val);
+}
+static void summary(int arm) {
+    Stream *s = stream("\005SummaryInformation");
+    append(s, 56 + 9 * 8);
+    encode(s->bytes, 2, 0xfffe);
+    encode(s->bytes + 4, 4, 0x2000a);
+    encode(s->bytes + 24, 4, 1);
+    encode(s->bytes + 28, 8, 0x10684ff9f29f85e0ull);
+    encode(s->bytes + 36, 8, 0xd9b3272b000891abull);
+    encode(s->bytes + 44, 4, 48);
+    prop(s, 1, 2, 932, 0);
+    prop(s, 2, 30, 0, "Installation Database");
+    prop(s, 3, 30, 0, PRODUCT_NAME);
+    prop(s, 4, 30, 0, PROVIDER_NAME);
+    prop(s, 7, 30, 0, arm ? "Arm64;1041" : "x64;1041");
+    prop(s, 9, 30, 0, arm ? PACKAGE_A64 : PACKAGE_X64);
+    prop(s, 14, 3, 500, 0);
+    prop(s, 15, 3, 8, 0);
+    prop(s, 19, 3, 2, 0);
+    encode(s->bytes + 48, 4, s->size - 48);
+}
+typedef struct {
+    const char *name;
+    unsigned type;
+} Col;
+static void table(const char *name, const Col *def, unsigned cols, const char *const *rows,
+                  unsigned n) {
+    REQUIRE(cols && n % cols == 0 && columns + cols <= 128);
+    Stream *s = stream(name);
+    number(catalog, 2, intern(name));
+    tables++;
+    for (unsigned k = 0; k < cols; k++) {
+        unsigned type = def[k].type;
+        column[0][columns] = intern(name);
+        column[1][columns] = 0x8001 + k;
+        column[2][columns] = intern(def[k].name);
+        column[3][columns++] = type ^ 0x8000;
+        unsigned width = type & 0x800 ? 2 : type & 255;
+        for (unsigned i = k; i < n; i += cols) {
+            const char *v = rows[i];
+            u32 value = 0;
+            if (!v)
+                REQUIRE(type & 0x1000);
+            else if (type & 0x800)
+                value = intern(v);
+            else {
+                while (*v) {
+                    REQUIRE(*v >= '0' && *v <= '9');
+                    value = 10 * value + (*v++ - '0');
+                }
+                value ^= width == 4 ? 0x80000000u : 0x8000;
+            }
+            number(s, width, value);
+        }
+    }
+}
+#define N(x) (sizeof(x) / sizeof((x)[0]))
+#define TABLE(name, rows) table(#name, name, N(name), rows, N(rows))
+static void rows(int arm) {
+    static const Col Property[] = {{"Property", 0x2d48}, {"Value", 0x0f00}};
+    const char *props[] = {"ProductCode",
+                           arm ? PRODUCT_A64 : PRODUCT_X64,
+                           "ProductLanguage",
+                           "1041",
+                           "ProductVersion",
+                           "1.2.3",
+                           "Manufacturer",
+                           PROVIDER_NAME,
+                           "ProductName",
+                           PRODUCT_NAME,
+                           "INSTALLLEVEL",
+                           "1",
+                           "Mode",
+                           "Offline",
+                           "Caption",
+                           "\x93\xfa\x96\x7b"};
+    TABLE(Property, props);
+    static const Col Directory[] = {
+        {"Directory", 0x2d48}, {"Directory_Parent", 0x1d48}, {"DefaultDir", 0x0fff}};
+    static const char *const folders[] = {"TARGETDIR", 0,           "SourceDir",
+                                          "APPDIR",    "TARGETDIR", "GuestApp:."};
+    TABLE(Directory, folders);
+    static const Col Component[] = {{"Component", 0x2d48},  {"ComponentId", 0x1d26},
+                                    {"Directory_", 0x0d48}, {"Attributes", 0x0502},
+                                    {"Condition", 0x1dff},  {"KeyPath", 0x1d48}};
+    const char *components[] = {"Documents",
+                                arm ? "{2D21CF4E-052B-4D41-88EF-C1F2835A1DE5}"
+                                    : "{166E8884-B96D-4A01-80F2-0EB841CCD024}",
+                                "APPDIR",
+                                "256",
+                                0,
+                                "First"};
+    TABLE(Component, components);
+    static const Col Feature[] = {{"Feature", 0x2d26},    {"Feature_Parent", 0x1d26},
+                                  {"Title", 0x1f40},      {"Description", 0x1fff},
+                                  {"Display", 0x1502},    {"Level", 0x0502},
+                                  {"Directory_", 0x1d48}, {"Attributes", 0x0502}};
+    static const char *const features[] = {"Main", 0, "Documents", 0, "1", "1", "APPDIR", "0"};
+    TABLE(Feature, features);
+    static const Col FeatureComponents[] = {{"Feature_", 0x2d26}, {"Component_", 0x2d48}};
+    static const char *const links[] = {"Main", "Documents"};
+    TABLE(FeatureComponents, links);
+    static const Col File[] = {{"File", 0x2d48},       {"Component_", 0x0d48}, {"FileName", 0x0fff},
+                               {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
+                               {"Attributes", 0x1502}, {"Sequence", 0x0502}};
+    _Static_assert(sizeof(PAYLOAD_A) - 1 == 19 && sizeof(PAYLOAD_B) - 1 == 11, "file lengths");
+    static const char *const files[] = {"First",  "Documents", "One.txt", "19", 0, 0, "0", "1",
+                                        "Second", "Documents", "Two.txt", "11", 0, 0, "0", "2"};
+    TABLE(File, files);
+    static const Col Media[] = {{"DiskId", 0x2502},      {"LastSequence", 0x0502},
+                                {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
+                                {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
+    static const char *const media[] = {"1", "2", 0, 0, 0, 0};
+    TABLE(Media, media);
+    static const Col InstallExecuteSequence[] = {
+        {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
+    static const char *const steps[] = {
+        "CostInitialize",  0, "800",  "FileCost",          0, "900",  "CostFinalize", 0, "1000",
+        "InstallValidate", 0, "1400", "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
+        "InstallFinalize", 0, "6600"};
+    TABLE(InstallExecuteSequence, steps);
+}
+static void schema(void) {
+    Stream *cols = stream("_Columns");
+    for (unsigned k = 0; k < 4; k++)
+        for (unsigned i = 0; i < columns; i++)
+            number(cols, 2, column[k][i]);
+    Stream *pool = stream("_StringPool"), *text = stream("_StringData");
+    number(pool, 4, 932);
+    for (unsigned i = 1; i <= strings; i++) {
+        unsigned n = length(values[i]);
+        number(pool, 2, n);
+        number(pool, 2, references[i]);
+        bytes(text, values[i], n);
+    }
+}
+static unsigned order[MaxStreams];
+static int before(const Stream *a, const Stream *b) {
+    if (a->units != b->units)
+        return a->units < b->units;
+    for (unsigned i = 0; i < a->units; i++)
+        if (a->name[i] != b->name[i])
+            return a->name[i] < b->name[i];
+    quit(1);
+}
+static u8 *entry(unsigned id, const u16 *name, unsigned units, unsigned start, unsigned bytes) {
+    u8 *p = file + 1024 + 128 * id;
+    for (unsigned i = 0; i < units; i++)
+        encode(p + 2 * i, 2, name[i]);
+    encode(p + 64, 2, 2 * (units + 1));
+    p[66] = 2;
+    p[67] = 1;
+    memset(p + 68, 0xff, 12);
+    encode(p + 116, 4, start);
+    encode(p + 120, 4, bytes);
+    return p;
+}
+static unsigned tree(unsigned low, unsigned high, unsigned depth) {
+    if (low == high)
+        return ~0u;
+    unsigned i = (low + high) / 2;
+    Stream *s = streams + order[i];
+    u8 *p = entry(i + 1, s->name, s->units, s->start, s->size);
+    if (depth && (2u << depth) > count + 1)
+        p[67] = 0;
+    encode(p + 68, 4, tree(low, i, depth + 1));
+    encode(p + 72, 4, tree(i + 1, high, depth + 1));
+    return i + 1;
+}
+static unsigned pack(void) {
+    unsigned dirs = (count + 4) / 4, mf = 1 + dirs, first = mf + 1, used = 0;
+    u8 *fat = file + 512, *mini = file + (mf + 1) * 512, *data = mini + 512;
+    memset(fat, 0xff, 512);
+    memset(mini, 0xff, 512);
+    for (unsigned i = 0; i < count; i++) {
+        Stream *s = streams + i;
+        unsigned j = i;
+        while (j && before(s, streams + order[j - 1])) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+        s->start = used;
+        unsigned chunks = (s->size + 63) / 64;
+        REQUIRE(chunks && used + chunks <= 128);
+        memcpy(data + 64 * used, s->bytes, s->size);
+        for (unsigned k = 0; k < chunks; k++, used++)
+            encode(mini + used * 4, 4, k + 1 == chunks ? ~1u : used + 1);
+    }
+    unsigned sectors = (used + 7) / 8;
+    encode(file, 8, 0xe11ab1a1e011cfd0ull);
+    encode(file + 24, 2, 62);
+    encode(file + 26, 2, 3);
+    encode(file + 28, 2, 0xfffe);
+    encode(file + 30, 2, 9);
+    encode(file + 32, 2, 6);
+    encode(file + 44, 4, 1);
+    encode(file + 48, 4, 1);
+    encode(file + 56, 4, 4096);
+    encode(file + 60, 4, mf);
+    encode(file + 64, 4, 1);
+    encode(file + 68, 4, ~1u);
+    memset(file + 80, 0xff, 512 - 80);
+    encode(fat, 4, ~2u);
+    for (unsigned i = 1; i < first + sectors; i++)
+        encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
+    u8 *root = entry(0, u"Root Entry", 10, first, used * 64);
+    root[66] = 5;
+    encode(root + 76, 4, tree(0, count, 0));
+    encode(root + 80, 4, 0xc1084);
+    root[88] = 0xc0;
+    root[95] = 0x46;
+    return (1 + first + sectors) * 512;
+}
+void boot(u64 *args) {
+    REQUIRE(args[0] == 2);
+    const char *name = (const char *)args[2];
+    int arm = same(name, "aarch64");
+    REQUIRE(arm || same(name, "x86_64"));
+    catalog = stream("_Tables");
+    rows(arm);
+    schema();
+    summary(arm);
+    unsigned n = pack();
+    REQUIRE(call(Write, 1, file, n) == n);
+    quit(0);
+}

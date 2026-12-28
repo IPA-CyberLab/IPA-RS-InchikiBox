@@ -1,0 +1,219 @@
+// A package session has its own mutable property set. The original Property
+// table and all queries through database handles remain read-only.
+enum { MsiPropertyCount = 128, MsiPropertyUnits = 8192, MsiPropertyName = 72 };
+typedef struct {
+    unsigned offset, key, length;
+} MsiProperty;
+typedef struct {
+    u32 token, restricted, index, count, used;
+    MsiProperty entries[MsiPropertyCount];
+    u16 text[MsiPropertyUnits];
+} MsiSession;
+static MsiSession msi_sessions[MsiBooks];
+static MsiSession *msi_session(u32 handle) {
+    MsiObject *o = msi_lookup(handle);
+    return o && o->kind == MsiPackage ? msi_sessions + o->count : 0;
+}
+static MsiProperty *msi_find(MsiSession *session, MsiText key) {
+    for (unsigned i = 0; i < session->count; i++) {
+        MsiProperty *p = session->entries + i;
+        if (msi_same(key, (MsiText){session->text + p->offset, p->key}))
+            return p;
+    }
+    return 0;
+}
+static MsiText msi_get(MsiSession *session, MsiText key) {
+    MsiProperty *p = msi_find(session, key);
+    if (!p)
+        return (MsiText){0};
+    return (MsiText){session->text + p->offset + p->key, p->length};
+}
+static int msi_name_char(u16 c, int first) {
+    return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (!first && (c == '.' || (c >= '0' && c <= '9')));
+}
+static int msi_name(MsiText s) {
+    if (!s.n || s.n > MsiPropertyName)
+        return 0;
+    for (unsigned i = 0; i < s.n; i++)
+        if (!msi_name_char(s.s[i], !i))
+            return 0;
+    return 1;
+}
+// Key and value must be external to the compacted session storage.
+static u32 msi_assign(MsiSession *session, MsiText key, MsiText value) {
+    if (!msi_name(key))
+        return 87;
+    MsiProperty *p = msi_find(session, key);
+    unsigned prior = p ? p->key + p->length : 0;
+    if (value.n && ((!p && session->count == MsiPropertyCount) ||
+                    key.n + value.n > MsiPropertyUnits - session->used + prior))
+        return 8;
+    if (p) {
+        unsigned pos = p->offset;
+        session->used -= prior;
+        memmove(session->text + pos, session->text + pos + prior, 2 * (session->used - pos));
+        memset(session->text + session->used, 0, 2 * prior);
+        *p = session->entries[--session->count];
+        for (unsigned i = 0; i < session->count; i++)
+            if (session->entries[i].offset > pos)
+                session->entries[i].offset -= prior;
+    }
+    if (value.n) {
+        p = session->entries + session->count++;
+        *p = (MsiProperty){session->used, key.n, value.n};
+        memcpy(session->text + session->used, key.s, key.n * 2);
+        session->used += key.n;
+        memcpy(session->text + session->used, value.s, value.n * 2);
+        session->used += value.n;
+    }
+    return 0;
+}
+static int msi_guid(MsiText t) {
+    if (t.n != 38 || t.s[0] != '{' || t.s[37] != '}')
+        return 0;
+    for (unsigned i = 1; i < 37; i++) {
+        u16 c = t.s[i];
+        int dash = i == 9 || i == 14 || i == 19 || i == 24;
+        if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')))
+            return 0;
+    }
+    return 1;
+}
+static int msi_decimal(MsiText text, u32 *value) {
+    if (!text.n)
+        return 0;
+    unsigned n = 0;
+    for (unsigned i = 0; i < text.n; i++) {
+        unsigned digit = text.s[i] - '0';
+        if (digit > 9 || n > (~0u - digit) / 10)
+            return 0;
+        n = 10 * n + digit;
+    }
+    *value = n;
+    return 1;
+}
+static int msi_version(MsiText t) {
+    unsigned start = 0, parts = 0;
+    for (unsigned i = 0; i <= t.n; i++) {
+        if (i < t.n && t.s[i] != '.')
+            continue;
+        u32 n;
+        if (!msi_decimal((MsiText){t.s + start, i - start}, &n) || n > (parts < 2 ? 255u : 65535u))
+            return 0;
+        parts++;
+        start = i + 1;
+    }
+    return parts == 3 || parts == 4;
+}
+static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
+    MsiTable *props = msi_table(db, MSI_LITERAL("Property"));
+    if (!props || props->count != 2 || !msi_same(props->columns[0].name, MSI_LITERAL("Property")) ||
+        !msi_same(props->columns[1].name, MSI_LITERAL("Value")) ||
+        !(props->columns[0].type & MsiStringType) || !(props->columns[1].type & MsiStringType) ||
+        !msi_summary(db))
+        return MsiInvalid;
+    const MsiInfoField *fields = db->summary.field;
+    if (!fields[7].text.n || !msi_guid(fields[9].text) || !fields[14].number || !fields[15].type)
+        return MsiInvalid;
+    if (fields[14].number > 500)
+        return 1613;
+    for (unsigned row = 0; row < props->rows; row++) {
+        MsiText key = db->strings[msi_raw(props, row, 0)],
+                value = db->strings[msi_raw(props, row, 1)];
+        if (!value.n || msi_find(s, key))
+            return MsiInvalid;
+        u32 err = msi_assign(s, key, value);
+        if (err)
+            return err;
+    }
+    u32 lang;
+    if (!msi_guid(msi_get(s, MSI_LITERAL("ProductCode"))) ||
+        !msi_get(s, MSI_LITERAL("ProductName")).n || !msi_get(s, MSI_LITERAL("Manufacturer")).n ||
+        !msi_version(msi_get(s, MSI_LITERAL("ProductVersion"))) ||
+        !msi_decimal(msi_get(s, MSI_LITERAL("ProductLanguage")), &lang) || lang > 65535)
+        return MsiInvalid;
+    u16 buf[PathUnits];
+    unsigned n = full_path(path, 0, (u8 *)buf);
+    u32 err = msi_assign(s, MSI_LITERAL("OriginalDatabase"), (MsiText){buf, n});
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("Database"), (MsiText){buf, n});
+    while (n && buf[n - 1] != '\\')
+        --n;
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("SourceDir"), (MsiText){buf, n});
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("ROOTDRIVE"), MSI_LITERAL("C:\\"));
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("WindowsFolder"), MSI_LITERAL("C:\\Windows\\"));
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("UserLanguageID"), MSI_LITERAL("1041"));
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("SystemLanguageID"), MSI_LITERAL("1041"));
+    return err;
+}
+static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
+    if (!path || !out || flags > 1)
+        return 87;
+    access_at(out, 4, W);
+    u32 kind, q;
+    if (!com_apartment(&kind, &q))
+        return 1603;
+    unsigned slot = 0;
+    while (slot < MsiBooks && msi_sessions[slot].token)
+        slot++;
+    if (slot == MsiBooks)
+        return 8;
+    unsigned index;
+    if (load(path, wide ? 2 : 1) == '#') {
+        unsigned n;
+        u32 handle;
+        u32 err = msi_read_text(path + (wide ? 2 : 1), wide, &n);
+        if (err || !msi_decimal((MsiText){msi.scratch, n}, &handle))
+            return 87;
+        MsiObject *db = msi_lookup(handle);
+        if (!db || db->kind != MsiDatabase)
+            return 6;
+        index = db->count;
+        msi_books[index].refs++;
+    } else {
+        u32 err = msi_acquire_book(path, wide, &index);
+        if (err)
+            return err;
+    }
+    MsiSession *s = msi_sessions + slot;
+    s->index = index;
+    s->restricted = flags;
+    u32 err = msi_defaults(s, msi_books + index, msi_paths + index);
+    MsiObject *o = err ? 0 : msi_create(MsiPackage, slot);
+    if (!o) {
+        msi_drop(msi_books + index);
+        memset(s, 0, sizeof(*s));
+        return err ? err : 8;
+    }
+    s->token = o->token;
+    save(out, 4, o->token);
+    return 0;
+}
+static void msi_close_package(unsigned slot) {
+    MsiSession *s = msi_sessions + slot;
+    msi_drop(msi_books + s->index);
+    memset(s, 0, sizeof(*s));
+}
+static u32 msi_property_api(MsiSession *s, unsigned id, const u64 *a) {
+    int wide = id == ApiMsiGetPropertyW || id == ApiMsiSetPropertyW;
+    unsigned n;
+    u32 err = msi_read_text(a[1], wide, &n);
+    if (err || !a[1] || n > MsiPropertyName)
+        return err ? err : 87;
+    MsiText key = {msi.scratch, n};
+    if (id == ApiMsiGetPropertyW || id == ApiMsiGetPropertyA) {
+        MsiText value = msi_get(s, key);
+        return msi_copy_text(value.s, value.n, wide, a[2], a[3]);
+    }
+    u16 name[MsiPropertyName];
+    memcpy(name, key.s, key.n * 2);
+    key.s = name;
+    err = msi_read_text(a[2], wide, &n);
+    return err ? err : msi_assign(s, key, (MsiText){msi.scratch, n});
+}

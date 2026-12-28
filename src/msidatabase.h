@@ -1,14 +1,19 @@
 #include "msistorage.h"
 #include "msiselect.h"
-enum { MsiDatabase = 2, MsiView = 3, MsiBooks = 2 };
+#include "msisummary.h"
+enum { MsiDatabase = 2, MsiView = 3, MsiSummary = 4, MsiPackage = 5, MsiBooks = 2 };
+static Name msi_paths[MsiBooks];
 static MsiData msi_books[MsiBooks];
 static MsiSelect msi_views[MsiHandles];
 static void msi_drop(MsiData *db) {
     if (!--db->refs)
         memset(db, 0, sizeof(*db));
 }
+static void msi_close_package(unsigned slot);
 static void msi_close_handle(MsiObject *o) {
-    if (o->kind == MsiDatabase)
+    if (o->kind == MsiPackage)
+        msi_close_package(o->count);
+    else if (o->kind == MsiDatabase || o->kind == MsiSummary)
         msi_drop(msi_books + o->count);
     else if (o->kind == MsiView) {
         MsiSelect *v = msi_views + (o - msi.handles);
@@ -46,12 +51,9 @@ static u32 msi_read_book(MsiData *db, const Name *path) {
         return err;
     return msi_parse(db, size) ? 0 : MsiInvalid;
 }
-static u32 msi_open_database(u64 name, u64 mode, u64 out, int wide) {
-    if (!name || !out)
+static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
+    if (!name)
         return 87;
-    access_at(out, 4, W);
-    if (mode)
-        return 50;
     ResolvedPath path;
     if (!resolve_path(name, wide, 0, &path) || !path.relative.ch[0] || path.trailing)
         return 1619;
@@ -61,15 +63,34 @@ static u32 msi_open_database(u64 name, u64 mode, u64 out, int wide) {
             continue;
         db->refs = 1;
         u32 err = msi_read_book(db, &path.relative);
-        MsiObject *o = err ? 0 : msi_create(MsiDatabase, i);
-        if (!o) {
+        if (err) {
             msi_drop(db);
-            return err ? err : 8;
+            return err;
         }
-        save(out, 4, o->token);
+        msi_paths[i] = path.relative;
+        *index = i;
         return 0;
     }
     return 8;
+}
+static u32 msi_publish_book(unsigned index, unsigned type, u64 out) {
+    MsiObject *o = msi_create(type, index);
+    if (!o) {
+        msi_drop(msi_books + index);
+        return 8;
+    }
+    save(out, 4, o->token);
+    return 0;
+}
+static u32 msi_open_database(u64 name, u64 mode, u64 out, int wide) {
+    if (!name || !out)
+        return 87;
+    access_at(out, 4, W);
+    if (mode)
+        return 50;
+    unsigned index;
+    u32 err = msi_acquire_book(name, wide, &index);
+    return err ? err : msi_publish_book(index, MsiDatabase, out);
 }
 static u32 msi_record_result(MsiObject *o, u32 status, u64 out) {
     if (status)

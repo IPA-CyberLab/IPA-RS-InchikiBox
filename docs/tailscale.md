@@ -97,3 +97,5 @@ tests/winsock
 [Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer-records` で検証する。msiserver を起動したり、製品のファイルを展開したりする段階には達していない。
 
 [読み取り専用 MSI データベース](design.md#msi-データベースと読み取り専用の照会) では、`tests/installer-database` が自分で作った小さなファイルに対して照会する。32 KiB の上限、実行シーケンス、ファイル展開、サービス登録、仮想ネットワークの問題が残る。Windows 版 Tailscale のパッケージに対して導入または照会した結果はない。
+
+`tests/installer-package` は、[自作パッケージ](design.md#msi-の概要情報プロパティ条件式) のマシン状態に依存しない読み取り専用セッションを使う。実 Windows で製品をインストールする処理は含まない。

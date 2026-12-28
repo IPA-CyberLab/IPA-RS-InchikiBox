@@ -1907,3 +1907,18 @@ tests/installer-database
 ```
 
 `tests/com-apartments` を手元の Linux x86-64 で実施し、[同じソースからビルドした x64 と ARM64 の PE](../tests/aptcom/SHA256SUMS) が各 3 スレッドで終了値 0。初期化前、同じ方式の再初期化、モード不一致、参照回数の解放、暗黙の MTA を調べた。COM 初期化を追加した状態で `tests/network-services` と `tests/installer-database` も再実行して成功。
+
+### MSI パッケージの参照試験
+
+[041c1f02](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52280682506) の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52280682506/job/161679972003) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52280682506/job/161679971537) で `tests/installer-database` の両 PE が通過。Windows Server 2025 x64 26100.34034 en-US でも [同じ x64 版の照会](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52280682506/job/161679971798) が終了値 0。[Windows 11 ARM64 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52276990070/job/161667575186) で MSI レコードの試験は終了値 0。いずれも目標ビルドとは別の環境。
+
+手元の Linux x86-64 で `tests/installer-package` を実行し、各 6144 バイトの自作パッケージについて [両 PE](../tests/msipkg/SHA256SUMS) の通常と追加試験を確認。`[Mode] [1]` の展開で末尾の `]` が残り、両 ISA とも終了値 43 となる不具合を再現した。読み取り位置を修正後、同じ PE で全 4 回が 0。日本語、条件式、概要情報 9 件、セッションごとの値、削除と再設定 192 周を確認した。旧レコード、COM、表照会試験、概要領域の破損試験も通過。ARM64 ホスト用 ELF はビルドと監査まで。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/com-apartments
+tests/installer-package
+```
+
+新しい作業ツリーでの再生成には `tools/msipkg-probe` を 1 回実行する。コミット済みの PE と MSI のダイジェストに合わなければ失敗する。

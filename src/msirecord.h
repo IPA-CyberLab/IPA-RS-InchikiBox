@@ -198,35 +198,3 @@ static u32 msi_copy_text(const u16 *text, unsigned length, int wide, u64 out, u6
     save(size, 4, n);
     return out && n >= capacity && n ? 234 : 0;
 }
-// With no installation handle only numeric record references are expanded.
-// Unsupported property/file/component expansion needs an installation.
-static u32 msi_format(const MsiObject *o, int wide, u64 dest, u64 size) {
-    const MsiCell *format = msi_cell(o->token, 0);
-    if (!format || !format->length)
-        return 50;
-    const u16 *s = msi.pool + format->offset;
-    unsigned n = 0;
-    for (unsigned i = 0; i < format->length;) {
-        if (s[i] == '[' && i + 1 < format->length && s[i + 1] >= '0' && s[i + 1] <= '9') {
-            unsigned j = i + 1, field = 0;
-            while (j < format->length && s[j] >= '0' && s[j] <= '9') {
-                if (field <= 65535)
-                    field = 10 * field + s[j] - '0';
-                j++;
-            }
-            if (j < format->length && s[j] == ']' && field) {
-                unsigned len =
-                    msi_text(msi_cell(o->token, field), msi.scratch + n, MsiStringMax - n);
-                if (len > MsiStringMax - n)
-                    return 8;
-                n += len;
-                i = j + 1;
-                continue;
-            }
-        }
-        if (n == MsiStringMax)
-            return 8;
-        msi.scratch[n++] = s[i++];
-    }
-    return msi_copy_text(msi.scratch, n, wide, dest, size);
-}

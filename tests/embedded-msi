@@ -1,0 +1,10 @@
+#!/bin/bash
+# Compare the authored MSI in each PE to the original per-architecture bytes.
+set -euo pipefail
+export LC_ALL=C
+[[ $# == 2 && ( $1 == aarch64 || $1 == x86_64 ) && -f $2 ]]
+offset=$(grep -aob $'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' "$2" | cut -d: -f1)
+[[ $offset =~ ^[0-9]+$ ]]
+digest=$(dd if="$2" bs=1 skip="$offset" count=6144 status=none | sha256sum | cut -d' ' -f1)
+grep -Fxq "$digest  $1/Files.msi" tests/msipkg/PACKAGES.sha256
+printf 'MSI embedded guest=%s sha256=%s\n' "$1" "$digest"

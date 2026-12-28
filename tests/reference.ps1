@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -40,7 +40,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
+    if ($opt -in 'scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -128,9 +128,10 @@ foreach ($opt in $testOrder) {
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
         }
-        if ($opt -eq 'msidb') {
-            # The PE writes its own two-table CFB file with CREATE_NEW,
-            # queries it read-only, and removes that file. Never install.
+        if ($opt -in 'msidb','msipkg') {
+            # CREATE_NEW and query the guest's own file read-only. For
+            # msipkg, use only a restricted session that ignores machine
+            # state. No installation, sequence execution or registration.
             $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
             $work = New-Item -ItemType Directory -Path $dir -ErrorAction Stop
             $p = Start-Process -FilePath $path -WorkingDirectory $work.FullName -NoNewWindow -PassThru

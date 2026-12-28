@@ -28,6 +28,16 @@ typedef struct {
     MsiColumn columns[MsiColumns];
 } MsiTable;
 typedef struct {
+    unsigned type;
+    u64 number;
+    MsiText text;
+} MsiInfoField;
+typedef struct {
+    unsigned count;
+    MsiInfoField field[20];
+} MsiInfo;
+typedef struct {
+    MsiInfo summary;
     Cfb book;
     u8 file[CfbBytes];
     u16 pool[MsiUnits];

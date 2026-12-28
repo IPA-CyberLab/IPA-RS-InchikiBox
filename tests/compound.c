@@ -11,6 +11,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/nls.h"
 #include "../src/msirecord.h"
 #include "../src/msistorage.h"
+#include "../src/msisummary.h"
 #include "../src/msiselect.h"
 #define B u8
 #define W u16
@@ -87,8 +88,48 @@ static void catalog(void) {
     corrupt(2560 + 384 + 8, 4, 0);       // NULL i4
     corrupt(1024 + 128 + 120, 4, 19);    // partial row
 }
+static void info_set(void) {
+    u8 raw[92] = {0};
+    encode(raw, 2, 0xfffe);
+    encode(raw + 24, 4, 1);
+    encode(raw + 28, 8, 0x10684ff9f29f85e0ull);
+    encode(raw + 36, 8, 0xd9b3272b000891abull);
+    encode(raw + 44, 4, 48);
+    u8 *p = raw + 48;
+    encode(p, 4, 44);
+    encode(p + 4, 4, 2);
+    encode(p + 8, 4, 1);
+    encode(p + 12, 4, 24);
+    encode(p + 16, 4, 7);
+    encode(p + 20, 4, 32);
+    encode(p + 24, 4, 2);
+    encode(p + 28, 4, 932);
+    encode(p + 32, 4, 30);
+    encode(p + 36, 4, 4);
+    memcpy(p + 40, "x64", 4);
+    MsiInfo data = {0};
+    CHECK(msi_info_read(&db, &data, raw, sizeof(raw)) && data.count == 2);
+    CHECK(msi_same(data.field[7].text, MSI_LITERAL("x64")));
+    for (unsigned i = 0; i < sizeof(raw); i++)
+        CHECK(!msi_info_read(&db, &data, raw, i));
+    encode(p + 20, 4, 24);
+    CHECK(!msi_info_read(&db, &data, raw, sizeof(raw))); // overlap
+    encode(p + 20, 4, 32);
+    encode(p + 36, 4, 0xffffffff);
+    CHECK(!msi_info_read(&db, &data, raw, sizeof(raw))); // overflow
+    encode(p + 36, 4, 4);
+    p[43] = 1;
+    CHECK(!msi_info_read(&db, &data, raw, sizeof(raw))); // missing terminator
+    p[43] = 0;
+    p[16] = 1;
+    CHECK(!msi_info_read(&db, &data, raw, sizeof(raw))); // duplicate
+    p[16] = 7;
+    encode(raw + 44, 4, ~0u);
+    CHECK(!msi_info_read(&db, &data, raw, sizeof(raw)));
+}
 void boot(void) {
     catalog();
+    info_set();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = make(sector);
         CHECK(cfb_read(&c, image, length));

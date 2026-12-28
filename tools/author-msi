@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msipkg
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
+    -fno-stack-protector -static -fuse-ld=lld tests/msipkg/author.c -o build/msipkg/author
+tools/preflight build/msipkg/author
+tools/audit build/msipkg/author
+for arch in x86_64 aarch64;do
+    out=build/msipkg/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Files.msi" ]]
+    build/msipkg/author "$arch" >"$out/Files.msi"
+done
+(cd build/msipkg && sha256sum */Files.msi >PACKAGES.sha256)
+cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
+for arch in x86_64 aarch64; do
+    out=build/msipkg/$arch
+    {
+        printf 'static const unsigned char package[] = {\n'
+        od -An -v -tu1 "$out/Files.msi" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'
+        printf '};\n'
+    } >"$out/fixture.h"
+done

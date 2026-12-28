@@ -1,0 +1,13 @@
+#!/bin/bash
+# The default PE entry point uses MSIOPENPACKAGEFLAGS_IGNOREMACHINESTATE.
+# No actions are invoked, even in the additional private checks.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/msipkg && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    tests/embedded-msi "$arch" "tests/msipkg/$arch.exe"
+    timeout 12 build/inchiki "tests/msipkg/$arch.exe"
+    timeout 12 build/inchiki --args private "tests/msipkg/$arch.exe"
+    echo "MSI guest=$arch package, summary, properties, conditions and independent sessions passed"
+done
