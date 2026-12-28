@@ -121,12 +121,10 @@ static int same_option(const char *a, const char *b) {
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
-    u8 heap[HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE];
-    u8 system[SystemStorage + LoaderSpan];
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
     Export exports[ExportLimit];
-    _Alignas(Page) u8 images[];
+    _Alignas(Page) u8 backing[];
 } WorkerMemory;
 static u8 *spare_image;
 // No new mappings are possible after seccomp. Reserve optional arenas
@@ -183,11 +181,26 @@ static long allocate_worker(unsigned slot) {
         bytes += exe.room;
     for (unsigned i = 0; i < library_count; i++)
         bytes += reserve_image(libraries + i, programs[slot].dlls + i);
-    long core = sys(Map, 0, sizeof(WorkerMemory) + bytes, 3, 0x22, -1);
+    // File length is known before isolation. Select one of two fixed
+    // layouts from that length alone. Never consult untrusted PE headers
+    // in order to size the worker. All limits are per process.
+    if (exe.room > FullExeLimit) {
+        heap_capacity = heaps[0].limit = 256 * 1024;
+        private_pages = 256 * 1024 / Page;
+        worker_threads = 3;
+        system_room = 6 * SystemSpan;
+    }
+    u64 arenas = heap_capacity + private_pages * Page + (worker_threads - 1) * STRIDE +
+                 system_room + LoaderSpan;
+    long core = sys(Map, 0, sizeof(WorkerMemory) + arenas + bytes, 3, 0x22, -1);
     if (core <= 0)
         return core ? -core : 12;
     WorkerMemory *m = (WorkerMemory *)core;
-    u8 *next = m->images;
+    pool = m->backing;
+    private_bytes = pool + heap_capacity;
+    extra_stack = private_bytes + private_pages * Page;
+    system_bytes = extra_stack + (worker_threads - 1) * STRIDE;
+    u8 *next = system_bytes + system_room + LoaderSpan;
     assign_image(&exe, &next);
     if (driver_worker)
         spare_image = next;
@@ -197,12 +210,8 @@ static long allocate_worker(unsigned slot) {
         for (unsigned i = 0; i < library_count; i++)
             assign_image(libraries + i, &next);
     }
-    pool = m->heap;
-    system_bytes = m->system;
     searches = m->searches;
     build_system_image = populate_system;
-    private_bytes = pool + HeapBytes;
-    extra_stack = private_bytes + VirtualBytes;
     // Under a lower inherited limit, inability to create a bitmap, a
     // control or an MSI database must not stop unrelated console programs.
     if (!media_path)
@@ -570,7 +579,7 @@ void boot(long *args) {
     detect_compatibility();
     invoke_library = call_guest4;
     invoke_destructor = call_guest4;
-    init_loader_list(system_bytes + SystemStorage);
+    init_loader_list(system_bytes + system_room);
     prepare_parameters(slot);
     collect_notices = collect_pending;
     prepare_thread();

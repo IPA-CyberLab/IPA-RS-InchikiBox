@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
 limit=$(ulimit -S -s)
-if [[ $limit == unlimited ]] || ((limit > 2048)); then
-    ulimit -S -s 2048
+if [[ $limit == unlimited ]] || ((limit > 1024)); then
+    ulimit -S -s 1024
 fi
 exec build/inchiki --large-exe "$@"

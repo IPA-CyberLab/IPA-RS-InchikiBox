@@ -57,6 +57,9 @@ typedef struct {
     u16 owner; // index of first page + 1, zero for a free page
     u16 initial, protect;
 } VirtualPage;
+// Fixed maxima bound the metadata. Large executables can be given
+// smaller backing stores by the launcher before any PE fields are read.
+static unsigned heap_capacity = HeapBytes, private_pages = VirtualPages;
 static VirtualPage virtual_pages[VirtualPages];
 static u8 *private_bytes;
 static unsigned virtual_mode(unsigned protect) {
@@ -74,7 +77,7 @@ static unsigned virtual_mode(unsigned protect) {
     }
 }
 static int virtual_access(u64 off, u64 n, unsigned mode) {
-    if (!n || off >= VirtualBytes || n > VirtualBytes - off)
+    if (!n || off >= private_pages * Page || n > private_pages * Page - off)
         return 0;
     for (unsigned i = off / Page; i <= (off + n - 1) / Page; i++)
         if ((virtual_mode(virtual_pages[i].protect) & mode) != mode)

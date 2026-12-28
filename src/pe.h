@@ -6,7 +6,9 @@ static unsigned image_room(u64 bytes) {
     // Never use PE fields for pre-isolation allocation. Larger slots
     // provide space for alignment, zero sections and DLL reload data.
     unsigned room = Capacity;
-    unsigned limit = bytes > ImageLimit ? LargeExeLimit : ImageLimit;
+    unsigned limit = bytes > FullExeLimit ? LargeExeLimit
+                     : bytes > ImageLimit ? FullExeLimit
+                                          : ImageLimit;
     while (room < limit && bytes > room - Capacity / 4)
         room += Capacity;
     return room;

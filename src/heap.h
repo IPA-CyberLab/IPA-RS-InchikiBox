@@ -34,7 +34,7 @@ static Heap *heap_lookup(u64 handle) {
     return 0;
 }
 static Block *heap_allocate(Heap *h, u64 bytes, unsigned kind, u32 replaced) {
-    if (bytes > HeapBytes || block_count == MaxBlocks)
+    if (bytes > heap_capacity || block_count == MaxBlocks)
         return 0;
     u32 span = rounded(bytes), off = 0;
     if (span > h->limit - h->used + replaced)
@@ -45,7 +45,7 @@ static Block *heap_allocate(Heap *h, u64 bytes, unsigned kind, u32 replaced) {
             break;
         off = blocks[i].offset + blocks[i].span;
     }
-    if (span > HeapBytes - off)
+    if (span > heap_capacity - off)
         return 0;
     u64 handle = HEAP_BASE + off;
     if (kind == GlobalMovable || kind == LocalMovable) {
@@ -80,13 +80,13 @@ static void discard(Block *b) {
     block_count--;
 }
 static u64 resize_heap(Block *b, u64 bytes, u32 flags) {
-    if (bytes > HeapBytes)
+    if (bytes > heap_capacity)
         return 0;
     u32 span = rounded(bytes);
     Heap *h = &heaps[b->heap];
     if (span > h->limit - h->used + b->span)
         return 0;
-    u32 limit = (b + 1 == blocks + block_count) ? HeapBytes : (b + 1)->offset;
+    u32 limit = (b + 1 == blocks + block_count) ? heap_capacity : (b + 1)->offset;
     if (span <= limit - b->offset) {
         if (bytes > b->size)
             memset(pool + b->offset + b->size, 0, bytes - b->size);
@@ -119,9 +119,9 @@ static u64 heap_create(u32 flags, u64 initial, u64 maximum, int native) {
         return native ? 0 : error(50);
     if (maximum && initial > maximum)
         return native ? 0 : error(87);
-    if (initial > HeapBytes || maximum > HeapBytes)
+    if (initial > heap_capacity || maximum > heap_capacity)
         return native ? 0 : error(8);
-    unsigned cap = maximum ? (maximum + Page - 1) & ~(u64)(Page - 1) : HeapBytes;
+    unsigned cap = maximum ? (maximum + Page - 1) & ~(u64)(Page - 1) : heap_capacity;
     for (unsigned i = 1; i < HeapSlots; i++) {
         if (heaps[i].handle)
             continue;
@@ -164,9 +164,9 @@ static int heap_valid(Heap *h, u64 ptr) {
     int seen = !ptr;
     for (unsigned i = 0; i < block_count; i++) {
         Block *b = &blocks[i];
-        if (b->offset < end || b->offset > HeapBytes || (b->offset & 15) || b->size > HeapBytes ||
-            b->span != rounded(b->size) || b->span > HeapBytes - b->offset ||
-            b->heap >= HeapSlots || !heaps[b->heap].handle)
+        if (b->offset < end || b->offset > heap_capacity || (b->offset & 15) ||
+            b->size > heap_capacity || b->span != rounded(b->size) ||
+            b->span > heap_capacity - b->offset || b->heap >= HeapSlots || !heaps[b->heap].handle)
             return 0;
         end = b->offset + b->span;
         if (b->heap != h - heaps)
@@ -316,7 +316,7 @@ static u64 heap_api(unsigned id, const u64 *a) {
     case ApiHeapCreate:
         return heap_create(a[0], a[1], a[2], 0);
     case ApiRtlCreateHeap:
-        if (!(a[0] & 2) || a[1] || a[2] > HeapBytes || a[4] || a[5])
+        if (!(a[0] & 2) || a[1] || a[2] > heap_capacity || a[4] || a[5])
             return 0;
         return heap_create((u32)a[0] & ~2u, a[3], 0, 1);
     case ApiHeapDestroy:

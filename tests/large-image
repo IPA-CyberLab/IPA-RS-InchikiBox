@@ -1,8 +1,9 @@
 #!/bin/bash
-# The two unmodified PEs are also used by the native Windows comparison.
+# The four unmodified PEs are also used by the native Windows comparison.
 set -euo pipefail
 source tools/workspace-env
 (cd tests/largeimage && sha256sum -c --strict --quiet SHA256SUMS)
+(cd tests/serviceimage && sha256sum -c --strict --quiet SHA256SUMS)
 tools/preflight build/inchiki build/measure
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
@@ -17,7 +18,7 @@ for arch in x86_64 aarch64; do
 done
 # Keep the CLI lifetime measurement independent of the helper's preflight.
 limit=$(ulimit -S -s)
-if [[ $limit == unlimited ]] || ((limit > 2048)); then ulimit -S -s 2048; fi
+if [[ $limit == unlimited ]] || ((limit > 1024)); then ulimit -S -s 1024; fi
 reject() {
     local why=$1 rc=0
     shift
@@ -56,7 +57,23 @@ for arch in x86_64 aarch64; do
     change 200 '\0\x10\0\x04' 'image layout'
     change 524 '\0\0\xff\x01' 'section bounds'
 done
-truncate -s $((20*1024*1024+1)) "$dir/huge"
+expected='dense=26738688 scratch=262144 workers=117,467'
+printf '%s' "$expected" >"$dir/expected"
+for arch in x86_64 aarch64; do
+    pe="tests/serviceimage/$arch.exe"
+    # Repeat through the compact path with explicit exhaustion checks.
+    timeout 25 tools/large-exe --args private "$pe" </dev/null >"$dir/out"
+    cmp "$dir/expected" "$dir/out"
+    timeout 25 build/measure build/inchiki --large-exe "$pe" </dev/null >"$dir/out" 2>"$dir/usage"
+    cmp "$dir/expected" "$dir/out"
+    read -r elapsed peak cpu <"$dir/usage"
+    [[ $elapsed =~ ^[0-9]+$ && $peak =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ ]]
+    echo "compact exe host=$(uname -m) guest=$arch sha256=$(sha256sum <"$pe" |cut -d' ' -f1) method=interpreter exit=0 elapsed_ns=$elapsed peak_kib=$peak cpu_us=$cpu $expected"
+    reject 'PE too large' "$pe"
+    reject 'system image storage quota' --large-exe --args quota "$pe"
+    change 580 '\x20\0\0\xe0' 'section protection'
+done
+truncate -s $((26*1024*1024+1)) "$dir/huge"
 reject 'PE too large' --large-exe "$dir/huge"
 reject 'expected one large executable profile' --large-exe --large-exe "$pe"
 echo 'Large EXE opt-in, immutable DLL cap, extended permissions and directory limits passed'

@@ -2245,9 +2245,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 
 ### 大きい EXE の読み込み
 
-2026-12-28。PE32+ の [セクションの長さ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_section_header)、[PE 形式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。通常のファイル上限は 8 MiB。起動側が `--large-exe` を指定した場合に限り、メイン EXE の上限を 20 MiB とする。DLL、ドライバーとリソースディレクトリは引き続き各 8 MiB まで。PE の自己申告値は隔離前の割り当てに使わない。実データは従来と同じ 2 MiB 刻みで確保し、ゼロ領域の遅延割り当て込みの仮想範囲は 64 MiB まで。追加の 4 KiB ページごとの許可情報は主モジュールに限って 3072 バイト増やした。
+2026-12-28。PE32+ の [セクションの長さ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_section_header)、[PE 形式](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を参照。通常のファイル上限は 8 MiB。起動側が `--large-exe` を指定した場合に限り、メイン EXE の上限を 26 MiB とする。DLL、ドライバーとリソースディレクトリは引き続き各 8 MiB まで。PE の自己申告値は隔離前の割り当てに使わない。実データは従来と同じ 2 MiB 刻みで確保し、ゼロ領域の遅延割り当て込みの仮想範囲は 64 MiB まで。追加の 4 KiB ページごとの許可情報は主モジュールに限って 4608 バイト増やした。
 
-[Linux man-pages 6.20 の getrlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html) を参照。ワーカーのアドレス空間制限 32 MiB は維持する。この環境では起動時スタック 8 MiB での直接起動はメモリ不足で停止した。`tools/large-exe` は子プロセスの起動時スタックのソフト上限が 2 MiB を超える場合のみ引き下げる。付随 DLL や他の割り当てを含めて上限に収まらなければ失敗する。20 MiB の全プログラムが収まる保証はない。
+[Linux man-pages 6.20 の getrlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html) を参照。ワーカーのアドレス空間制限 32 MiB は維持する。この環境では起動時スタック 8 MiB での直接起動はメモリ不足で停止した。`tools/large-exe` は子プロセスの起動時スタックのソフト上限が 1 MiB を超える場合のみ引き下げる。付随 DLL や他の割り当てを含めて上限に収まらなければ失敗する。26 MiB の全プログラムが収まる保証はない。
 
 ### PE32+ のスタック検査用初期値の比較
 
@@ -2258,3 +2258,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 ### DLL の名前と番号が見つからない場合
 
 2026-12-28。[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) と [システムエラー 0～499](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) を参照。自作 DLL の範囲外の番号に対する失敗を ERROR_INVALID_ORDINAL（182）とする。名前の検索失敗は引き続き ERROR_PROC_NOT_FOUND（127）。番号表の途中にある空きや組み込みモジュールでの結果をこの測定から推定しない。`ordstatus` は kernel32、ntdll、msi 各モジュールで有効な名前を確認後、存在しない名前、65535、0 について NULL とエラー番号を別に観測する。
+
+### 20 MiB を超える主実行ファイル
+
+2026-12-28。`tools/large-exe` で 20 MiB を超えるときだけ、ワーカー 1 個につきヒープ 256 KiB、通常の仮想割り当て 256 KiB、主スレッドを含む最大 3 スレッド、組み込みシステム DLL の内容を直接読むための 6 個分の保管領域を割り当てる。起動前に得た実ファイル長のみを使って選択する。既定のイメージや 20 MiB 以下は通常の設定を使う。保管領域は最初に参照した DLL ごとに 1 個ずつ使い、ゲストから見たベースアドレスを維持する。7 個目が必要なときは対象を表示して停止する。通常のインポート呼び出しは保管領域を消費しない。
+
+割り当て、解放、再割り当て、保護変更、照会、CPU からの読み書きで同じ限界を使う。領域を使い切っても隣のワーカー用データにアクセスさせない。[HeapAlloc](https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapalloc)、[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)、[VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree)、[CreateThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createthread) を参照。小さい上限と固有の失敗条件の試験は `--args private` を使い Windows 比較から分離した。

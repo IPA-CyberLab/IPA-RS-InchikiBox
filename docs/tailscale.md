@@ -541,3 +541,5 @@ done
 ### AMD64 の MSI 署名結果
 
 2026-12-28。[626f5835 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52397741959/job/162078107155) は Tailscale 1.106.6 AMD64 MSI 171610112 バイト、SHA-256 `9B7BEF47BC3B6EB717118FC591413321EB0737C59B801C5347EC71DD25CAB38B` が指定と一致。Authenticode は Valid、Tailscale Inc.、署名者証明書 SHA-256 `E5A8E8BFF302C4690B693F0D437FBA183FB1ACC49EB00E551DD2705E003949E2`、タイムスタンプ証明書あり。MSI の起動、個々の DLL の実行許可やサービス登録は行っていない。
+
+2026-12-28。1.106.6 のサービス EXE のファイル長は AMD64 26631160 バイト、ARM64 24310264 バイト。`--large-exe` の明示指定で 26 MiB までの主実行ファイルを扱えるようにし、これらを上回る自作 PE でテストした。ヒープと仮想メモリの縮小はアプリ側の制約になる。公式サービスの起動、保存先からの大きなサービスの認可、手順 337 とログインは未確認。

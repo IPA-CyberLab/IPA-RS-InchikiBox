@@ -173,7 +173,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (incoming_bytes && off < incoming_length && n <= incoming_length - off && mode == R)
         return incoming_bytes + off;
     off = addr - HEAP_BASE;
-    if (off < HeapBytes) {
+    if (off < heap_capacity) {
         Block *b = containing(off);
         if (!b || (mode & X) || (b->owned && (mode & W)) || n > b->span - (off - b->offset))
             return address_fault("heap bounds", addr, mode, cpu);

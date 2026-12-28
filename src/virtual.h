@@ -14,14 +14,14 @@ static int allowed_protection(u32 p) {
 }
 static unsigned region_end(unsigned first, int same_protect) {
     unsigned i = first + 1;
-    while (i < VirtualPages && virtual_pages[i].owner == virtual_pages[first].owner &&
+    while (i < private_pages && virtual_pages[i].owner == virtual_pages[first].owner &&
            (!same_protect || virtual_pages[i].protect == virtual_pages[first].protect))
         i++;
     return i;
 }
 static int page_span(u64 addr, u64 bytes, unsigned *begin, unsigned *end) {
     u64 off = addr - VIRTUAL_BASE;
-    if (!bytes || off >= VirtualBytes || bytes > VirtualBytes - off)
+    if (!bytes || off >= private_pages * Page || bytes > private_pages * Page - off)
         return 0;
     *begin = off / Page;
     *end = (off + bytes + Page - 1) / Page;
@@ -30,17 +30,17 @@ static int page_span(u64 addr, u64 bytes, unsigned *begin, unsigned *end) {
 static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
     if (!flags || (flags & ~(Commit | Reserve)) || !bytes || !allowed_protection(protect))
         return error(87);
-    if (bytes > VirtualBytes)
+    if (bytes > private_pages * Page)
         return error(8);
     unsigned first, end;
     if (!addr) {
         flags |= Reserve;
         unsigned pages = (bytes + Page - 1) / Page;
-        for (first = 0; first + pages <= VirtualPages; first += Granularity / Page)
+        for (first = 0; first + pages <= private_pages; first += Granularity / Page)
             if (!virtual_pages[first].owner && region_end(first, 0) >= first + pages)
                 break;
         end = first + pages;
-        if (end > VirtualPages)
+        if (end > private_pages)
             return error(8);
     } else {
         if (!page_span(addr, bytes, &first, &end))
@@ -65,7 +65,7 @@ static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
 }
 static int free_pages(u64 addr, u64 bytes, u32 how) {
     u64 off = addr - VIRTUAL_BASE;
-    if (off >= VirtualBytes)
+    if (off >= private_pages * Page)
         return error(487);
     unsigned first = off / Page, end;
     if ((how != Decommit && how != Release) || (how == Release && bytes))
@@ -144,13 +144,13 @@ static void query_image(Query *q, const Module *m) {
     *q = (Query){q->page, m->va, m->va + end * Page, 128, Commit, protection, ImageState};
 }
 static void query_allocations(Query *q) {
-    if (q->end <= VIRTUAL_BASE || q->page >= VIRTUAL_BASE + VirtualBytes)
+    if (q->end <= VIRTUAL_BASE || q->page >= VIRTUAL_BASE + private_pages * Page)
         return;
     unsigned first = q->page <= VIRTUAL_BASE ? 0 : (q->page - VIRTUAL_BASE) / Page;
     VirtualPage p = virtual_pages[first];
     if (!p.owner || q->page < VIRTUAL_BASE) {
         unsigned next = p.owner ? first : region_end(first, 0);
-        if (next < VirtualPages)
+        if (next < private_pages)
             q->end = VIRTUAL_BASE + next * Page;
         return;
     }
@@ -188,7 +188,7 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         consider_range(&q, COM_TABLE, Page, 2, PrivateState);
         consider_range(&q, COM_CODE, Page, 0x20, PrivateState);
     }
-    consider_range(&q, HEAP_BASE, HeapBytes, 4, PrivateState);
+    consider_range(&q, HEAP_BASE, heap_capacity, 4, PrivateState);
     if (incoming_bytes)
         consider_range(&q, WINDOW_INPUT, Page, 2, PrivateState);
     for (unsigned i = 0; i < ViewCount; i++)

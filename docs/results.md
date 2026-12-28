@@ -2569,3 +2569,25 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 ### 関数名と範囲外番号
 
 [626f5835 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52397741959/job/162078107155) で Server 2025 x64 は `miss=127,182,182/127,182,182 exports=72 total=11520`、終了 0。元の `client.exe` は範囲外の 73 番に 127 を期待する検査で終了 14。これを保管し、`tests/runtime-libs` で両方の観測を厳密に比較する。Linux x86-64 で両 ISA の PE が同一の結果。72、216、256 枠は再読み込みにも成功、257、288 枠は拒否した。`tests/runtime-values` の `ordstatus` はこの時点で両 ISA とも組み込み 3 DLL で 127、127、127。
+
+### 大きい主実行ファイルの両ホスト比較と拡張
+
+2026-12-28。[f5d9fa9c の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52399639115/job/162084507562) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52399639115/job/162084507925) で `tests/large-image` を実行。先の largeimage と同じ 2 本、各列同一 SHA-256、インタープリター、全件 `dense=17956864 zero=33554432 call=82`、終了 0。数値はランナー内の観測で、専用ベアメタルを確認したものではない。
+
+|Linux ランナー|ゲスト|経過 ns|最大 RSS KiB|CPU µs|
+|---|---|---:|---:|---:|
+|x86-64|AMD64|12195282|19008|12259|
+|x86-64|ARM64|11977326|18968|12030|
+|AArch64|AMD64|11097494|18772|11165|
+|AArch64|ARM64|11453958|18756|11504|
+
+[Server 2025 26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52399639115/job/162084507940) でも AMD64 版の出力と終了値が一致。日本語版 Windows 11 は未検証。
+
+`tests/serviceimage` はサービス本体に近いファイル長の自作コンソール PE。サービス登録の試験とは別。大きなセクションより後ろのコードを 2 スレッドで実行し、`dense=26738688 scratch=262144 workers=117,467`、終了 0 を確認した。開発時の Linux x86-64 で `tests/large-image` を実行した 1 回。インタープリター使用。Linux AArch64 はクロスビルド、Windows 参照は未検証。
+
+|ゲスト|ファイル長|SHA-256|経過 ns|最大 RSS KiB|CPU µs|
+|---|---:|---|---:|---:|---:|
+|AMD64|26744320|2b44c2b63d11529426584f2bdb2dd8cf7691f168468af5817216ca8688a766d1|58690484|32548|40000|
+|ARM64|26745344|e4d884b585ff79013243127330d388c67a0a2a40b764f9294a6ec7cf0c57889a|68641175|32440|50000|
+
+`tools/large-exe --args private tests/serviceimage/aarch64.exe` のように実行すると、ヒープ拡張と確保、仮想ページと 4 本目のスレッドが上限を超えて失敗することも照合する。`--args quota` はシステム DLL の保管領域を使い切って終了 255。ホスト側の `tests/arena.c` は縮小した領域の末端への CPU 書き込み、隣のデータの不変性、解放後の再確保でのゼロ初期化を検査した。

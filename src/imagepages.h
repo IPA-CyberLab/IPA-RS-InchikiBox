@@ -2,7 +2,11 @@
 // the dense layout. Guest RVAs never change. The host mapping is fixed
 // before seccomp, and stays within the original per-image allocation.
 #include "zeroregion.h"
-enum { ImageSpanLimit = 64 * 1024 * 1024, LargeExeLimit = 20 * 1024 * 1024 };
+enum {
+    ImageSpanLimit = 64 * 1024 * 1024,
+    FullExeLimit = 20 * 1024 * 1024,
+    LargeExeLimit = 26 * 1024 * 1024
+};
 // Each worker owns exactly one main image. Do not expand every DLL,
 // service stub, or the arrays used to restore a detached DLL.
 static u8 extra_exe_modes[(LargeExeLimit - ImageLimit) / Page];

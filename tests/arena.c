@@ -305,6 +305,46 @@ static void movable_storage(void) {
     CHECK(!HEAP(LocalFree, fixed));
     CHECK(!block_count && !heaps[0].used);
 }
+static void compact(void) {
+    // Put the sub-arenas next to each other and check both boundaries.
+    unsigned size = Granularity * 4;
+    CHECK(!block_count && !heaps[0].used);
+    heap_capacity = heaps[0].limit = size;
+    private_pages = size / Page;
+    private_bytes = pool + size;
+    memset(virtual_pages, 0, sizeof virtual_pages);
+    u64 base = HEAP(HeapAlloc, PROCESS_HEAP, 0, size);
+    CHECK(base == HEAP_BASE);
+    CHECK(!HEAP(HeapAlloc, PROCESS_HEAP, 0, 1));
+    CHECK(!HEAP(HeapReAlloc, PROCESS_HEAP, 0, base, size + 1));
+    save(base + size - 1, 1, 0x53);
+    CHECK(!resolve_address(base + size - 1, 2, R, OptionalRead));
+    CHECK(!resolve_address(base + size, 1, R, OptionalRead));
+    CHECK(query_pages(base, STACK, 48) == 48 && load(STACK + 24, 8) == size);
+    private_bytes[size] = 0x65;
+    u64 start = allocate_pages(0, size, Commit, 4);
+    CHECK(start == VIRTUAL_BASE);
+    CHECK(!allocate_pages(0, 1, Commit, 4) && last_error == 8);
+    CHECK(!allocate_pages(start + size, Page, Reserve, 4) && last_error == 487);
+    CHECK(!protect_pages(start + size - 1, 2, 1, STACK) && last_error == 487);
+    CHECK(!free_pages(start + size, 0, Release) && last_error == 487);
+    CHECK(query_pages(start, STACK, 48) == 48 && load(STACK + 24, 8) == size);
+    CHECK(query_pages(start + size, STACK, 48) == 48 && load(STACK + 32, 4) == FreeState);
+    save(start + size - 1, 1, 0x47);
+    CHECK(!resolve_address(start + size - 1, 2, R, OptionalRead));
+    CHECK(!resolve_address(start + size, 1, R, OptionalRead));
+    handler_count = 1;
+    CHECK(!resolve_address(start + size, 1, W, 1) && pending_trap == GuestAccess &&
+          access_parameters[0] == 1 && access_parameters[1] == start + size);
+    pending_trap = 0;
+    CHECK(!resolve_address(base + size, 1, W, 1) && pending_trap == GuestAccess &&
+          access_parameters[0] == 1 && access_parameters[1] == base + size);
+    pending_trap = handler_count = 0;
+    CHECK(free_pages(start, 0, Release));
+    CHECK(allocate_pages(0, size, Commit, 4) == start && !load(start + size - 1, 1));
+    CHECK(load(base + size - 1, 1) == 0x53 && private_bytes[size] == 0x65);
+    CHECK(free_pages(start, 0, Release) && HEAP(HeapFree, PROCESS_HEAP, 0, base));
+}
 void boot(long *a) {
     static u8 store[HeapBytes + VirtualBytes];
     pool = store;
@@ -363,5 +403,6 @@ void boot(long *a) {
     word_inc_dec();
     modify(0);
     modify(1);
+    compact();
     quit(0);
 }

@@ -48,6 +48,7 @@ static int owner_of(u64 name) {
 enum { SystemStorage = (SystemLimit - 2) * SystemSpan };
 _Static_assert(Custom == 0 && NtKernel > 0 && NtKernel < SystemLimit, "system slots");
 static u8 *system_bytes;
+static unsigned system_room = SystemStorage, system_used;
 static unsigned permanent[SystemLimit], references[SystemLimit];
 _Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
 static void enable_exports(unsigned module, int enabled) {
@@ -131,6 +132,16 @@ static void populate_system(unsigned module) {
     if (!m->va || driver_worker || !system_bytes)
         fail("inactive system image", module);
     unsigned slot = module - 1 - (module > NtKernel);
+    // Most applications only call thunks and never read the export
+    // pages. In compact mode build pages on first read, once per DLL.
+    // The guest module number and virtual address do not change.
+    if (system_room < SystemStorage) {
+        if (m->bytes)
+            return;
+        if (system_used >= system_room / SystemSpan)
+            fail("system image storage quota", module);
+        slot = system_used++;
+    }
     u8 *base = system_bytes + slot * SystemSpan;
     u8 *pe = base + 128, *opt = pe + 24, *dir = base + SystemData;
     encode(base, 2, 0x5a4d);

@@ -16,8 +16,9 @@ static u64 close_thread(u64 h) {
     t->open = 0;
     return 1;
 }
+static unsigned worker_threads = ThreadLimit;
 static u64 prepare_guest_thread(const u64 *a) {
-    if (thread_count == ThreadLimit)
+    if (thread_count >= worker_threads)
         return error(8);
     if (!install_worker(process_slot()) && !driver_worker) {
         Message publish = {.op = PublishThread, .a = thread_count};
@@ -42,7 +43,7 @@ static u64 prepare_guest_thread(const u64 *a) {
 static u64 create_thread(const u64 *a) {
     if (a[0] || a[1] > StackSize || ((u32)a[4] & ~4u))
         return error(50);
-    if (thread_count == ThreadLimit)
+    if (thread_count >= worker_threads)
         return error(8);
     if (arm && a[2] % 4)
         return error(87);

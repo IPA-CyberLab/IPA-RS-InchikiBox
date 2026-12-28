@@ -1,0 +1,21 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetCommandLineW
+GetProcessHeap
+HeapAlloc
+HeapReAlloc
+HeapFree
+VirtualAlloc
+VirtualQuery
+VirtualFree
+CreateThread
+ResumeThread
+WaitForSingleObject
+GetExitCodeThread
+GetLastError
+CloseHandle
+LoadLibraryW
+FreeLibrary
