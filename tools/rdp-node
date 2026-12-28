@@ -1,0 +1,44 @@
+#!/bin/bash
+# Optional host interpreter. Never installed into the server OCI or shipped
+# in a client bundle. Extract only the verified executable and its notices.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+case $(uname -m) in
+    x86_64)
+        arch=x64
+        archive=fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6
+        binary=7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c ;;
+    aarch64)
+        arch=arm64
+        archive=6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2
+        binary=0f8949d1028f6d61506b2d5bc57e7e6fe893d7b1997509b7847294fc9c616584 ;;
+    *) exit 1 ;;
+esac
+license=5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace
+verify() {
+    [[ -d $1 && ! -L $1 && -f $1/LICENSE && ! -L $1/LICENSE && -f $1/node && ! -L $1/node ]]
+    printf '%s  %s\n' "$license" "$1/LICENSE" "$binary" "$1/node" | sha256sum --quiet -c -
+    tools/preflight "$1/node"
+}
+dest=build/rdp-node
+case "$*" in
+    fetch)
+        if [[ ! -e $dest && ! -L $dest ]]; then
+            tmp=$(mktemp -d build/rdp.XXXXXXXX)
+            trap 'find "$tmp" -depth -delete' EXIT
+            name=node-v24.21.0-linux-$arch
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --retry 2 \
+                "https://nodejs.org/dist/v24.21.0/$name.tar.xz" -o "$tmp/dist"
+            echo "$archive  $tmp/dist" | sha256sum --quiet -c -
+            mkdir "$tmp/runtime"
+            tar -xOJf "$tmp/dist" "$name/LICENSE" >"$tmp/runtime/LICENSE"
+            tar -xOJf "$tmp/dist" "$name/bin/node" >"$tmp/runtime/node"
+            verify "$tmp/runtime"
+            chmod 700 "$tmp/runtime/node"
+            mv -T "$tmp/runtime" "$dest"
+        fi ;;
+    verify) ;;
+    *) echo 'usage: tools/rdp-node fetch|verify' >&2; exit 2 ;;
+esac
+verify "$dest"

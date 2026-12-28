@@ -1,0 +1,104 @@
+// A Linux host tool, separate from both the PE runtime and its OCI image.
+// Bind a private Unix socket only. The remote operator owns the SSH tunnel.
+'use strict';
+const fs = require('node:fs');
+const net = require('node:net');
+const tls = require('node:tls');
+const path = require('node:path');
+const {randomBytes, X509Certificate} = require('node:crypto');
+const {check} = require('./wire.cjs');
+const {Connection, seat} = require('./connection.cjs');
+
+function enter(name) {
+    const before = fs.lstatSync(name);
+    const {O_NOFOLLOW, O_RDONLY, O_DIRECTORY} = fs.constants;
+    const fd = fs.openSync(name, O_NOFOLLOW | O_RDONLY | O_DIRECTORY);
+    const actual = fs.fstatSync(fd);
+    check(before.isDirectory() && actual.ino === before.ino && actual.dev === before.dev &&
+        actual.uid === process.geteuid() && (actual.mode & 0o7777) === 0o700,
+        'need an owned private directory (0700)');
+    process.chdir('/proc/self/fd/' + fd);
+    return fd;
+}
+function material(name) {
+    const fd = fs.openSync(name, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const info = fs.fstatSync(fd);
+    check(info.isFile() && info.uid === process.geteuid() && info.size <= 16384 &&
+        info.nlink === 1 && (info.mode & 0o077) === 0, 'insecure TLS file');
+    const data = fs.readFileSync(fd);
+    fs.closeSync(fd);
+    return data;
+}
+function serve(directory) {
+    process.umask(0o077);
+    const executable = path.resolve('build/seat');
+    const font = fs.readFileSync('fonts/IB16.ibf');
+    loginCheck(font);
+    const base = enter(directory);
+    const source = fs.lstatSync('display');
+    check(source.isSocket() && source.uid === process.geteuid(), 'missing private display');
+    check(!fs.existsSync('rdp'), 'existing RDP socket');
+    fs.closeSync(enter('transport'));
+    const cert = material('station.crt'), key = material('station.key');
+    const leaf = new X509Certificate(cert);
+    check(leaf.validFromDate <= new Date() && leaf.validToDate > new Date(), 'certificate date');
+    const context = tls.createSecureContext({cert, key, minVersion: 'TLSv1.2',
+        maxVersion: 'TLSv1.3', honorCipherOrder: true});
+    key.fill(0);
+    process.chdir('/proc/self/fd/' + base);
+    fs.closeSync(base);
+    const secret = Buffer.from(randomBytes(16).toString('hex'), 'ascii');
+    let current = null, attempts = 3, stopping = false;
+    const log = msg => process.stderr.write('RDP ' + msg + '\n');
+    const listener = net.createServer({pauseOnConnect: true}, socket => {
+        if (current || stopping) return socket.destroy();
+        current = new Connection(socket, {
+            context, secret, font, log,
+            open(frame, end) {
+                const display = fs.lstatSync('display');
+                check(display.dev === source.dev && display.ino === source.ino &&
+                    display.uid === source.uid && display.isSocket(), 'display changed');
+                attempts = 3;
+                return seat(executable, frame, end);
+            },
+            retry() { return --attempts > 0; },
+            closed() {
+                current = null;
+                if (!attempts) shutdown(1);
+            }
+        });
+    });
+    function shutdown(status = 0) {
+        if (stopping) return;
+        stopping = true;
+        process.exitCode = status;
+        secret.fill(0);
+        current?.close();
+        listener.close();
+        process.stdin.pause();
+    }
+    listener.on('error', () => { log('cannot listen on private socket'); shutdown(1); });
+    listener.listen({path: 'rdp', backlog: 2}, () => {
+        fs.chmodSync('rdp', 0o600);
+        process.stdout.write('TLS SHA-256 ' + leaf.fingerprint256 + '\n');
+        process.stdout.write('RDP ' + path.join(process.cwd(), 'rdp') + '\n');
+        process.stdout.write('CODE ' + secret.toString('ascii') + '\n');
+        log('Enter で接続口を閉じます。接続コードは共有しないでください。');
+        process.stdin.on('data', () => shutdown());
+        process.stdin.on('end', () => shutdown());
+    });
+    for (const event of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(event, () => shutdown());
+    process.stdout.on('error', () => shutdown(1));
+}
+function loginCheck(font) {
+    const {loginPage} = require('./screen.cjs');
+    loginPage(font, 0);
+    loginPage(font, 0, true);
+}
+try {
+    check(process.argv.length === 3, 'usage: tools/rdp serve DIR');
+    serve(process.argv[2]);
+} catch (error) {
+    process.stderr.write('RDP startup: ' + error.message + '\n');
+    process.exitCode = 1;
+}

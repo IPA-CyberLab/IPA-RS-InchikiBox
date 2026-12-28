@@ -1,0 +1,15 @@
+#!/bin/bash
+# Generate an ASCII CRLF file for mstsc. No private material or credentials.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+[[ $# == 0 ]]
+dir=build/rdp-client
+if [[ ! -e $dir ]]; then mkdir -m 700 "$dir"; fi
+[[ -d $dir && ! -L $dir && $(stat -c '%u %a' "$dir") == "$EUID 700" ]]
+tmp=$(mktemp "$dir/client.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+LC_ALL=C awk '{if ($0 ~ /[^ -~]/ || $0 !~ /^[a-z ]+:[is]:/) exit 1; printf "%s\r\n", $0}' \
+    deploy/InchikiBox.rdp >"$tmp"
+mv -T -- "$tmp" "$dir/InchikiBox.rdp"
+sha256sum "$dir/InchikiBox.rdp"

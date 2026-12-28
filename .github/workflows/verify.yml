@@ -33,6 +33,10 @@ jobs:
           done
       - name: Run both PE machines locally
         run: tools/check
+      - name: Check private RDP transport and application restart
+        run: |
+          timeout 240 tools/rdp-node fetch
+          timeout 180 tests/rdp-check
       - name: Verify isolated browser transport and inventory the comparison client
         run: |
           timeout 90 tests/browser-bridge

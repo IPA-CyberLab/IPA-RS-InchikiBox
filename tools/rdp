@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+umask 077
+[[ $# == 2 && -n $2 && $2 != */ && -d $2 && ! -L $2 && $(stat -c '%u %a' -- "$2") == "$EUID 700" ]] ||
+    { echo 'usage: tools/rdp cert|serve OWNED-0700-DIR' >&2; exit 2; }
+tools/rdp-node verify
+ulimit -c 0
+node=(env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR"
+    build/rdp-node/node --no-global-search-paths --no-addons --disable-proto=throw
+    --disallow-code-generation-from-strings --max-old-space-size=48)
+case "$1" in
+    cert)
+        # Generate the private key in the workstation volume's sibling
+        # directory. No private keys or credentials go in the client file.
+        dir=$(realpath -e -- "$2")
+        [[ $dir == "$PWD"/build/* && ! -e $dir/transport && ! -L $dir/transport ]]
+        tmp=$(mktemp -d "$dir/cert.XXXXXXXX")
+        trap 'if [[ -d $tmp ]]; then find "$tmp" -depth -delete; fi' EXIT
+        "${node[@]}" rdp/certificate.cjs "$tmp"
+        mv -T "$tmp" "$dir/transport"
+        ;;
+    serve)
+        tools/preflight build/seat
+        (cd fonts && sha256sum --quiet -c SHA256SUMS)
+        exec "${node[@]}" rdp/server.cjs "$2"
+        ;;
+    *) exit 2 ;;
+esac

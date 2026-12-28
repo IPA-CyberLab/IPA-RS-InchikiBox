@@ -1,0 +1,73 @@
+#!/bin/bash
+# One private saved volume, one short-lived socket pair, no TCP listener.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+ulimit -c 0
+usage() {
+    echo 'usage: tools/rdp-notes new | tools/rdp-notes resume build/notes.XXXXXXXX' >&2
+    exit 2
+}
+if [[ $# == 1 && $1 == new ]]; then
+    new=1
+elif [[ $# == 2 && $1 == resume && $2 =~ ^build/notes\.[a-zA-Z0-9]{8}$ ]]; then
+    new=0
+    volume=$2
+    [[ -d $volume && ! -L $volume && $(stat -c '%u %a' "$volume") == "$EUID 700" &&
+        -f $volume/session && ! -L $volume/session ]] || usage
+else
+    usage
+fi
+tools/rdp-node verify
+tools/preflight build/inchiki build/seat
+for suite in inksetup letterbox inkpad; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
+if ((new)); then volume=$(mktemp -d build/notes.XXXXXXXX); fi
+scope="rdp/$(printf '%s' "${volume#build/notes.}" | od -An -v -tx1 | tr -d ' \n')"
+state=(--state-scope "$scope" --state "$volume/session")
+printf 'RESUME tools/rdp-notes resume %s\n' "$volume"
+if ((new)); then
+    build/inchiki --state-scope "$scope" --create-state "$volume/session" </dev/null >/dev/null
+    build/inchiki "${state[@]}" --args --install-x64 tests/inksetup/aarch64.exe </dev/null >/dev/null
+fi
+build/inchiki "${state[@]}" --args --check tests/inksetup/x86_64.exe </dev/null >/dev/null
+dir=$(mktemp -d build/rdp.XXXXXXXX)
+cleanup() {
+    trap - INT TERM HUP
+    if [[ -n ${gateway:-} ]]; then
+        kill "$gateway" 2>/dev/null || :
+        wait "$gateway" 2>/dev/null || :
+    fi
+    if [[ -n ${relay:-} ]]; then
+        if [[ ! -S $dir/display ]] ||
+            ! printf '\0\033' | timeout 8 build/seat --workspace attach "$dir" >/dev/null; then
+            kill "$relay" 2>/dev/null || :
+        fi
+        wait "$relay" 2>/dev/null || :
+    fi
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+# SSH must be able to address the socket by its absolute name, too.
+socket=$(realpath -e "$dir")/rdp
+[[ $socket =~ ^/[a-zA-Z0-9_./-]+$ && ${#socket} -le 107 ]] ||
+    { echo 'Use a shorter workspace path with SSH-safe characters' >&2; exit 1; }
+tools/rdp cert "$dir"
+cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
+cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
+mkfifo "$dir/ready"
+build/seat --notify --state-scope "$scope" --workspace --interactive --defer-child --installed \
+    serve "$dir" build/inchiki "$dir/Inbox.exe" "$dir/Note Pad.exe" fonts/IB16.ibf \
+    --state "$volume/session" >"$dir/ready" &
+relay=$!
+read -r -t 12 ready <"$dir/ready"
+[[ $ready == R && -S $dir/display ]]
+exec 9<&0
+tools/rdp serve "$dir" <&9 9<&- &
+gateway=$!
+rc=0
+wait -n -p ended "$gateway" "$relay" || rc=$?
+if [[ $ended == "$gateway" ]]; then gateway=; else relay=; fi
+exit "$rc"

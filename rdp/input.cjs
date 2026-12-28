@@ -1,0 +1,111 @@
+// Convert RDP slow-path events into the existing checked workspace records.
+// Only the foreground owner selected by the broker receives a key.
+'use strict';
+const {bytes, check} = require('./wire.cjs');
+const {width, height} = require('./protocol.cjs');
+const keys = new Map([[1, 27], [14, 8], [15, 9], [28, 13], [57, 32],
+    [71, 36], [72, 38], [73, 33], [75, 37], [77, 39], [79, 35],
+    [80, 40], [81, 34], [83, 46], [87, 122], [88, 123]]);
+for (const [start, row] of [[2, '1234567890'], [16, 'QWERTYUIOP'], [30, 'ASDFGHJKL'], [44, 'ZXCVBNM']])
+    for (let i = 0; i < row.length; i++) keys.set(start + i, row.charCodeAt(i));
+for (let i = 0; i < 10; i++) keys.set(59 + i, 112 + i);
+const punctuation = {
+    12: '-_', 13: '=+', 26: '[{', 27: ']}', 39: ';:', 40: '\'"', 41: '`~',
+    43: '\\|', 51: ',<', 52: '.>', 53: '/?'
+};
+const japanese = {...punctuation, 12: '-=', 13: '^~', 26: '@`', 27: '[{', 39: ';+',
+    40: ':*', 41: '', 43: ']}', 115: '\\_', 125: '\\|'};
+const numberPad = {71: 7, 72: 8, 73: 9, 75: 4, 76: 5, 77: 6, 79: 1, 80: 2, 81: 3, 82: 0};
+function character(point) {
+    check(point >= 32 && point < 127 || point >= 160 && point < 0xd800 ||
+        point >= 0xe000 && point < 0xfffe, 'unsupported Unicode input');
+    return bytes(0xc0, 0, point, point >> 8);
+}
+class Input {
+    constructor(layout, sink) {
+        this.jp = (layout & 0xffff) === 0x411;
+        this.sink = sink;
+        this.modifiers = new Set();
+        this.caps = this.num = false;
+        this.wheel = 0;
+    }
+    event(kind, flags, a, b) {
+        if (kind === 0) {
+            this.num = !!(a & 2);
+            this.caps = !!(a & 4);
+            this.modifiers.clear();
+            return;
+        }
+        if (kind === 2) return; // INPUT_EVENT_UNUSED
+        if (kind === 4) return this.scan(flags, a);
+        if (kind === 5) {
+            if (flags & 0x8000) return;
+            if (!this.sink.unlocked) return this.sink.code(a);
+            if ([8, 9, 13, 27].includes(a)) this.sink.write(bytes(0, a));
+            else this.sink.write(character(a));
+            return;
+        }
+        if (kind === 0x8001) return this.mouse(flags, a, b);
+        throw new Error('unsupported input class');
+    }
+    scan(flags, scan) {
+        const release = !!(flags & 0x8000), extended = !!(flags & 0x100);
+        check(scan < 256, 'invalid scancode');
+        if (flags & 0x200) return; // Pause sequence
+        if ([29, 42, 54, 56].includes(scan)) {
+            const id = scan | (flags & 0x100);
+            if (release) this.modifiers.delete(id);
+            else this.modifiers.add(id);
+            return;
+        }
+        if (release) return;
+        if (scan === 58) { if (!(flags & 0x4000)) this.caps = !this.caps; return; }
+        if (scan === 69) { if (!(flags & 0x4000)) this.num = !this.num; return; }
+        const held = v => this.modifiers.has(v) || this.modifiers.has(v | 256);
+        const control = held(29), shift = held(42) || held(54), alt = held(56);
+        const pad = !extended && this.num && Object.hasOwn(numberPad, scan);
+        const vk = pad ? numberPad[scan] + 48 : keys.get(scan);
+        if (!this.sink.unlocked) {
+            if (vk && !alt && !control) this.sink.code(vk);
+            return;
+        }
+        if (alt) {
+            const action = vk === 34 ? 1 : vk === 33 ? 2 : vk === 32 ? 6 : 0;
+            if (action) this.sink.write(bytes(0xe0, action, 0, 0));
+            return;
+        }
+        if (vk) {
+            if (shift && !pad && !control && scan >= 2 && scan <= 11) {
+                const symbols = this.jp ? '!"#$%&\'()' : '!@#$%^&*()';
+                if (scan - 2 < symbols.length) this.sink.write(character(symbols.charCodeAt(scan - 2)));
+                return;
+            }
+            const upper = vk >= 65 && vk <= 90 && !control ? shift !== this.caps : shift;
+            const mods = (control ? 2 : 0) | (upper ? 1 : 0);
+            this.sink.write(mods ? bytes(0xd0, mods, vk, 0) : bytes(0, vk));
+            return;
+        }
+        const pair = (this.jp ? japanese : punctuation)[scan];
+        if (pair && !control) this.sink.write(character(pair.charCodeAt(shift ? 1 : 0)));
+    }
+    mouse(flags, x, y) {
+        if (!this.sink.unlocked) {
+            if ((flags & 0x9000) === 0x1000 && x >= 780 && x < 924 && y >= 282 && y < 322)
+                this.sink.code(13);
+            return;
+        }
+        if (x >= width || y >= height) return;
+        const emit = action => this.sink.write(bytes(128 + (x >> 9),
+            action | ((x >> 8 & 1) << 4) | ((y >> 8) << 6), x, y));
+        if (flags & 0x200) {
+            this.wheel += (flags & 0x1ff) - (flags & 0x100 ? 512 : 0);
+            while (Math.abs(this.wheel) >= 120) {
+                emit(this.wheel > 0 ? 8 : 9);
+                this.wheel -= Math.sign(this.wheel) * 120;
+            }
+        } else if (flags & 0x1000) emit(flags & 0x8000 ? 2 : 3);
+        else if (flags & 0x2000) emit(flags & 0x8000 ? 4 : 5);
+        else if (flags & 0x0800) emit(1);
+    }
+}
+module.exports = {Input};

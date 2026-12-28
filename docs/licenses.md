@@ -496,3 +496,16 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 文書アプリのインストーラー
 
 2026-12-28。`tests/inksetup`、`tests/inkobstacle`、試験、Pod 生成の追加分は自作 MIT。既存の Ubuntu LLVM 18.1.3（1:18.1.3-1ubuntu1）と既存のビルド用 `od`、`awk` により、[一覧](../tests/letterbox/SHA256SUMS) と [メモ帳](../tests/inkpad/SHA256SUMS) の AMD64、ARM64 の計 4 本を変換せず符号なしバイトの初期値にする。出力の [インストーラー](../tests/inksetup/SHA256SUMS) 各 1 本に 4 本が各 1 回含まれることを確認した。外側の PE のインポートは KERNEL32 と ADVAPI32。[競合試験](../tests/inkobstacle/SHA256SUMS) はさらに SHELL32 を使用。いずれも自作宣言とインポート定義を使用し、SDK、CRT、追加のライブラリや純正素材を含めない。インストーラーは試験用 ConfigMap として渡し、OCI 本体やリモートクライアントには追加しない。競合用 PE は試験だけで使う。
+
+## RDP を選んだ場合のホストとクライアント
+
+2026-12-28 確認。`rdp/*.cjs`、試験クライアント、起動用シェル、`deploy/InchikiBox.rdp` は独自作成の MIT 対象。一次資料は [接続設計](design.md#リモート-デスクトップ接続) を参照。仕様書の本文、サンプル、鍵、証明書や第三者の RDP コードを同梱しない。既存の [フォントと表示](../THIRD_PARTY_NOTICES) の条件を保持する。
+
+| 用途 | 版、原文、取得経路 | 組込みと配布 |
+|---|---|---|
+| Linux 上の任意のホストプロセス | [Node.js v24.21.0](https://nodejs.org/dist/v24.21.0/)、[著作権表示・全収録ライセンス](https://github.com/nodejs/node/blob/v24.21.0/LICENSE)、[公開 SHA-256](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt) | 本体は MIT。Linux x64 と arm64 の公式 tar.xz から `bin/node` と改変していない `LICENSE` のみを利用者の作業領域に展開する。別プロセスで JavaScript を実行する。PE、静的 ELF、OCI、ソース配布、Windows の接続ファイルに Node やライブラリーは含めない。 |
+| 同バイナリの暗号・TLS | [OpenSSL 3.5.8 の同梱原文](https://github.com/nodejs/node/blob/v24.21.0/deps/openssl/openssl/LICENSE.txt)、Apache-2.0 | Node に収録済みの `node:crypto` と `node:tls`。暗号ライブラリーは独立してリンク、複製、更新しない。ローカルで生成する鍵と公開証明書にはライブラリーのコードを含めない。 |
+| 同バイナリ内の推移依存と任意機能 | 同じ版の [由来と原文一覧](https://github.com/nodejs/node/blob/v24.21.0/LICENSE) と [deps](https://github.com/nodejs/node/tree/v24.21.0/deps) | V8 13.6.233.17-node.53 (BSD)、libuv 1.52.1 (MIT)、ICU 78.3 (Unicode)、c-ares 1.34.8 (MIT)、zlib 1.3.2.1-motley-8002e91 (zlib)、Brotli 1.2.0 (MIT)、zstd 1.5.7 (BSD 選択可)、SQLite 3.53.4 (public domain) 等は公式配布の版に固定。由来と表示を全件含む原文を両 CPU で照合。ICU の configure に関する Autoconf の表示、開発・試験・生成ツールも区別した。npm、Corepack、外部モジュール、アドオン、生成ツールを導入せず、取り込むコードはない。 |
+| 操作端末 | Windows 11 標準の mstsc、Windows OpenSSH、Linux 側 SSH サーバー。導入済み OS の範囲で使用 | 接続ファイルだけを渡す。Windows の部品、SSH 実装、証明書ストアを配布しない。製品の許諾、ホスティング、利用者の組織ポリシーは別途確認する。 |
+
+[取得と照合](../tools/rdp-node) では公式アーカイブと抽出後の実行ファイルを別々に照合。原文 SHA-256 は Node `5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace`、収録 OpenSSL `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`。両 CPU の固定値の由来は SHA 一覧 `f410428039e2c922a14058df067a4482691c9304a5c01a75847f9f3f2d3307f6`。外部パッケージをビルドに足さない。CI の [全体の照合](../tools/audit) に続いて [RDP の照合](../tools/rdp-audit) がモジュールの固定リスト、接続先・転送設定を含む原文と CRLF 配布物のハッシュを検査する。版、配布範囲や組込み方法を変更する前に再審査する。

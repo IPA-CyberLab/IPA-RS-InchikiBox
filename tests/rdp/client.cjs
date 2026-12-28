@@ -1,0 +1,240 @@
+// Independent, deliberately small MS-RDPBCGR test peer. It decodes server
+// packets into the same P6 frame format as the unmodified seat viewer.
+'use strict';
+const assert = require('node:assert/strict');
+const net = require('node:net');
+const tls = require('node:tls');
+const {once} = require('node:events');
+const crypto = require('node:crypto');
+
+const u8 = (...values) => Buffer.from(values);
+const sequence = (...values) => Buffer.concat(values);
+const zeros = n => Buffer.alloc(n);
+const le = (...values) => u8(...values.flatMap(n => [n, n >> 8]));
+const dwords = (...values) => le(...values.flatMap(n => [n, n >>> 16]));
+const big = n => u8(n >> 8, n);
+const variable = n => n < 128 ? u8(n) : big(0x8000 + n);
+const ber = (tag, data) => sequence(tag <= 255 ? u8(tag) : big(tag),
+    data.length < 128 ? u8(data.length) : sequence(u8(130), big(data.length)), data);
+const tpkt = data => sequence(u8(3, 0), big(data.length + 4), data);
+const mcs = body => tpkt(sequence(u8(2, 240, 128), body));
+function hello(mask = 11, flags = 0) {
+    const cookie = Buffer.from('Cookie: mstshash=Tester\r\n');
+    const body = sequence(u8(224), zeros(5), cookie, u8(1, flags), le(8), dwords(mask));
+    return tpkt(sequence(u8(body.length), body));
+}
+function initial(depth, proto = 1) {
+    const settings = zeros(216);
+    le(0xc001, 216).copy(settings);
+    dwords(0x80004).copy(settings, 4);
+    le(1024, 384, 0xca01, 0xaa03).copy(settings, 8);
+    dwords(0x411, 26300).copy(settings, 16);
+    dwords(7, 2, 12).copy(settings, 56);
+    le(0xca01, 1).copy(settings, 132);
+    le(depth, 0xf, 1).copy(settings, 140);
+    dwords(proto).copy(settings, 212);
+    const data = sequence(settings, le(0xc002, 12), zeros(8),
+        le(0xc003, 20), dwords(1), Buffer.from('cliprdr\0'), dwords(0x80000000));
+    const userData = sequence(u8(0, 8, 0, 16, 0, 1, 192, 0), Buffer.from('Duca'),
+        variable(data.length), data);
+    const gcc = sequence(u8(0, 5, 0, 20, 124, 0, 1), variable(userData.length), userData);
+    const domain = (...values) => ber(48, sequence(...values.map(n =>
+        ber(2, n <= 127 ? u8(n) : big(n)))));
+    return mcs(ber(0x7f65, sequence(ber(4, u8(1)), ber(4, u8(1)), ber(1, u8(255)),
+        domain(34, 2, 0, 1, 0, 1, 65535, 2), domain(1, 1, 1, 1, 0, 1, 1056, 2),
+        domain(65535, 64535, 65535, 1, 0, 1, 65535, 2), ber(4, gcc))));
+}
+const request = (body, channel = 1003) => mcs(sequence(u8(100, 0, 0), big(channel), u8(112),
+    variable(body.length), body));
+const share = (kind, body) => sequence(le(6 + body.length, kind | 16, 1001), body);
+function data(type, bytes) {
+    return share(7, sequence(dwords(0x103ea), u8(0, 1), le(18 + bytes.length), u8(type, 0, 0, 0), bytes));
+}
+function clientInfo(credential = false) {
+    return request(sequence(le(0x40, 0), dwords(0, 0x133 | (credential ? 8 : 0)),
+        le(0, 0, credential ? 2 : 0, 0, 0), zeros(4), credential ? le(90) : zeros(0), zeros(6)));
+}
+function active(depth) {
+    const general = sequence(le(1, 24, 1, 3, 512), zeros(14));
+    const bitmap = sequence(le(2, 28, depth, 1, 1, 1, 1024, 384, 0, 1, 1, 0, 1, 0));
+    const caps = sequence(le(2, 0), general, bitmap);
+    return request(share(3, sequence(dwords(0x103ea), le(1002, 4, caps.length),
+        Buffer.from('MST\0'), caps)));
+}
+function event(kind, flags, value, other = 0) {
+    return sequence(zeros(4), le(kind, flags, value, other));
+}
+const scan = (code, flags = 0) => event(4, flags, code);
+const unicode = value => event(5, 0, value);
+const pointer = (flags, x, y) => event(0x8001, flags, x, y);
+function keyboard(value) {
+    return [...value].flatMap(c => {
+        const code = '1234567890abcdef'.indexOf(c);
+        assert.ok(code >= 0);
+        const key = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 30, 48, 46, 32, 18, 33][code];
+        return [scan(key), scan(key, 0x8000)];
+    });
+}
+const pending = new WeakMap();
+async function read(stream, n) {
+    let buffer = pending.get(stream) || zeros(0);
+    while (buffer.length < n) {
+        const chunk = stream.read();
+        if (chunk) {
+            buffer = buffer.length ? sequence(buffer, chunk) : chunk;
+        } else {
+            if (stream.destroyed || stream.readableEnded) throw new Error('closed stream');
+            await new Promise((ok, fail) => {
+                const ready = () => { finish(); ok(); };
+                const closed = () => { finish(); fail(new Error('closed stream')); };
+                function finish() {
+                    stream.off('readable', ready);
+                    stream.off('close', closed);
+                    stream.off('end', closed);
+                }
+                stream.once('readable', ready);
+                stream.once('close', closed);
+                stream.once('end', closed);
+            });
+        }
+    }
+    pending.set(stream, buffer.subarray(n));
+    return buffer.subarray(0, n);
+}
+async function packet(s) {
+    const h = await read(s, 4);
+    assert.equal(h.readUInt16BE(), 0x300);
+    return read(s, h.readUInt16BE(2) - 4);
+}
+async function response(s) {
+    const p = await packet(s);
+    assert.equal(p.readUIntBE(0, 3), 0x02f080);
+    return p.subarray(3);
+}
+async function message(s) {
+    const m = await response(s);
+    assert.equal(m[0], 104);
+    assert.equal(m.readUInt16BE(1), 1);
+    assert.equal(m.readUInt16BE(3), 1003);
+    assert.equal(m[5], 112);
+    const long = m[6] & 128;
+    const length = long ? m.readUInt16BE(6) & 32767 : m[6];
+    const body = m.subarray(long ? 8 : 7);
+    assert.equal(body.length, length);
+    return body;
+}
+async function part(s, type) {
+    const p = await message(s);
+    assert.equal(p.readUInt16LE(), p.length);
+    assert.equal(p.readUInt16LE(2), 0x17);
+    assert.equal(p[14], type);
+    assert.equal(p[15], 0);
+    return p.subarray(18);
+}
+async function open(socket, cert, version = 'TLSv1.3') {
+    const raw = net.connect(socket);
+    await once(raw, 'connect');
+    const h = hello();
+    raw.write(h.subarray(0, 2));
+    await new Promise(resolve => setTimeout(resolve, 2));
+    raw.write(h.subarray(2));
+    const reply = await packet(raw);
+    assert.equal(reply[1], 0xd0);
+    assert.equal(reply[7], 2);
+    assert.equal(reply.readUInt32LE(11), 1);
+    const client = tls.connect({socket: raw, ca: cert, servername: 'localhost',
+        minVersion: version, maxVersion: version, rejectUnauthorized: true});
+    await once(client, 'secureConnect');
+    assert.ok(client.authorized);
+    return client;
+}
+async function handshake(s, depth, untilInfo = false) {
+    s.write(initial(depth));
+    const reply = await response(s);
+    assert.equal(reply.readUInt16BE(), 0x7f66);
+    const gcc = reply.indexOf(Buffer.from('McDn')) + 5;
+    assert.ok(gcc >= 5);
+    assert.equal(reply.readUInt32LE(gcc + 8), 11);
+    assert.equal(reply.readUInt16LE(gcc + 16), 1003);
+    assert.equal(reply.readUInt16LE(gcc + 18), 0);
+    assert.deepEqual(reply.subarray(-8), zeros(8));
+    s.write(sequence(mcs(u8(4, 1, 0, 1, 0)), mcs(u8(40))));
+    assert.deepEqual(await response(s), u8(46, 0, 0, 0));
+    for (const channel of [1001, 1003]) {
+        s.write(mcs(sequence(u8(56, 0, 0), big(channel))));
+        assert.deepEqual(await response(s), sequence(u8(62, 0, 0, 0), big(channel), big(channel)));
+    }
+    if (untilInfo) return;
+    s.write(clientInfo());
+    const personal = await message(s);
+    assert.equal(personal.readUInt32LE(8), 7);
+    const demand = await message(s);
+    assert.equal(demand.readUInt16LE(2), 17);
+    assert.equal(demand.readUInt32LE(6), 0x103ea);
+    assert.equal(demand.readUInt16LE(12) + 22, demand.length);
+    s.write(active(depth));
+    await part(s, 31);
+    assert.equal((await part(s, 20)).readUInt16LE(), 4);
+    s.write(request(sequence(data(31, le(1, 1002)), data(20, le(4, 0, 0, 0)),
+        data(20, le(1, 0, 0, 0)), data(39, le(0, 0, 3, 50)))));
+    assert.equal((await part(s, 20)).readUInt16LE(), 2);
+    assert.equal((await part(s, 40)).readUInt16LE(4), 3);
+}
+class Display {
+    constructor(stream, depth) {
+        this.stream = stream;
+        this.depth = depth;
+        this.frame = sequence(Buffer.from('P6\n1024 384\n255\n'), zeros(1024 * 384 * 3));
+        this.received = 0;
+    }
+    input(...events) {
+        this.stream.write(request(data(28, sequence(le(events.length, 0), ...events))));
+    }
+    async update() {
+        const p = await part(this.stream, 2);
+        const [kind, n, x, y, right, bottom, w, h, depth, flags, length] =
+            Array.from({length: 11}, (_, i) => p.readUInt16LE(2 * i));
+        assert.equal(kind, 1);
+        assert.equal(n, 1);
+        assert.ok(right < 1024 && bottom < 384 && h && w);
+        assert.equal(right + 1, x + w);
+        assert.equal(bottom + 1, y + h);
+        assert.equal(depth, this.depth);
+        assert.equal(flags, 0);
+        assert.equal(length, w * h * depth / 8);
+        assert.equal(length + 22, p.length);
+        let at = 22;
+        for (let j = bottom; j >= y; j--) {
+            let i = 16 + 3 * (1024 * j + x);
+            for (let k = 0; k < w; k++) {
+                if (depth === 24) {
+                    this.frame[i++] = p[at + 2];
+                    this.frame[i++] = p[at + 1];
+                    this.frame[i++] = p[at];
+                    at += 3;
+                } else {
+                    const color = p.readUInt16LE(at);
+                    this.frame[i++] = (color >> 8) & 248;
+                    this.frame[i++] = (color >> 3) & 252;
+                    this.frame[i++] = (color << 3) & 248;
+                    at += 2;
+                }
+            }
+        }
+        this.received += p.length;
+        return {x, y, w, h};
+    }
+    async full() {
+        for (let y = 0; y < 384; y += 4)
+            assert.deepEqual(await this.update(), {x: 0, y, w: 1024, h: 4});
+    }
+    async expect(digest) {
+        for (let n = 0; n < 800; n++) {
+            await this.update();
+            if (crypto.createHash('sha256').update(this.frame).digest('hex') === digest) return;
+        }
+        throw new Error('expected fixture screen did not arrive');
+    }
+}
+module.exports = {open, hello, handshake, initial, packet, request, clientInfo, data, scan, pointer,
+    keyboard, unicode, Display};

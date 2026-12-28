@@ -1,0 +1,118 @@
+'use strict';
+const fs = require('node:fs');
+const net = require('node:net');
+const {once} = require('node:events');
+const {spawn, execFileSync} = require('node:child_process');
+const {createHash} = require('node:crypto');
+const {createInterface} = require('node:readline');
+const assert = require('node:assert/strict');
+const {setTimeout: delay} = require('node:timers/promises');
+const {open, hello, packet, handshake, clientInfo, initial, keyboard, scan, unicode,
+    pointer, Display} = require('./client.cjs');
+
+const dir = process.argv[2], socket = dir + '/rdp';
+const cert = fs.readFileSync(dir + '/transport/station.crt');
+const goldens = Object.fromEntries(fs.readFileSync('tests/inkpad/frames.sha256', 'ascii').trim()
+    .split('\n').map(line => {
+        const [, hash, name] = line.match(/^([a-f0-9]{64})  inkpad-(\w+)\.ppm$/);
+        return [name, hash];
+    }));
+const digest = data => createHash('sha256').update(data).digest('hex');
+async function closed(stream) {
+    if (!stream.destroyed) {
+        stream.resume();
+        await once(stream, 'close');
+    }
+    await delay(70);
+}
+async function run(server) {
+    const input = createInterface({input: server.stdout});
+    let secret;
+    for await (const line of input) {
+        if (line.startsWith('CODE ')) { secret = line.slice(5); break; }
+    }
+    assert.ok(/^[a-f0-9]{32}$/.test(secret));
+    assert.equal(fs.lstatSync(socket).mode & 511, 0o600);
+    const reject = net.connect(socket);
+    await once(reject, 'connect');
+    reject.write(hello(0));
+    const reply = await packet(reject);
+    assert.equal(reply[7], 3);
+    assert.equal(reply.readUInt32LE(11), 1);
+    await closed(reject);
+    const bad = await open(socket, cert);
+    bad.write(initial(24, 0));
+    await closed(bad);
+    const logon = await open(socket, cert);
+    await handshake(logon, 24, true);
+    logon.write(clientInfo(true)); // synthetic one-unit field, never a password
+    await closed(logon);
+    console.log('TLS-only, negotiated protocol check and Windows logon rejection passed');
+
+    const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
+    const s = await open(socket, cert);
+    await handshake(s, 24);
+    console.log('RDP demand/confirm, channel joins, synchronization and control passed');
+    const display = new Display(s, 24);
+    await display.full();
+    const prompt = digest(display.frame);
+    assert.notEqual(prompt, goldens.initial);
+    const busy = net.connect(socket);
+    await once(busy, 'connect');
+    await closed(busy);
+    display.input(...keyboard(secret.slice(1)), scan(28));
+    await display.update();
+    // The actual desktop is still available for a local viewer as no
+    // attachment can have been started by an invalid login.
+    const fresh = execFileSync('build/seat', ['--workspace', 'snapshot', dir],
+        {maxBuffer: 2 * 1024 * 1024, timeout: 7000});
+    assert.equal(digest(fresh), goldens.initial);
+    console.log('Wrong code left guest unattached, second RDP client rejected');
+    display.input(...keyboard(secret), scan(28));
+    await display.expect(goldens.initial);
+    display.input(pointer(0x9000, 382, 298), pointer(0x1000, 382, 298));
+    await display.expect(goldens.open);
+    const start = display.received;
+    display.input(...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
+    await display.expect(goldens.draft);
+    console.log('Matched original 24-bit launch, click, Unicode draft, update bytes=' +
+        (display.received - start));
+    s.end();
+    await closed(s);
+    const again = await open(socket, cert, 'TLSv1.2');
+    await handshake(again, 24);
+    const resumed = new Display(again, 24);
+    await resumed.full();
+    assert.equal(digest(resumed.frame), prompt);
+    resumed.input(...keyboard(secret), scan(28));
+    await resumed.expect(goldens.resume);
+    resumed.input(...ctrl(31));
+    await resumed.expect(goldens.saved);
+    fs.writeFileSync('build/rdp-saved.ppm', resumed.frame);
+    console.log('TLS reconnect required code, draft survived, Ctrl+S matched saved frame');
+    again.end();
+    await closed(again);
+    const low = await open(socket, cert);
+    await handshake(low, 16);
+    const reduced = new Display(low, 16);
+    await reduced.full();
+    const expected = Buffer.from(resumed.frame);
+    for (let i = 16; i < expected.length; i++) expected[i] &= (i - 16) % 3 === 1 ? 252 : 248;
+    reduced.input(...keyboard(secret), scan(28));
+    await reduced.expect(digest(expected));
+    console.log('16-bit RGB565 reconnect matched the complete saved desktop');
+    reduced.input(scan(1));
+    await closed(low);
+}
+const child = spawn('tools/rdp', ['serve', dir], {stdio: ['pipe', 'pipe', 'inherit']});
+const exit = once(child, 'exit');
+run(child).then(async () => {
+    child.stdin.end('\n');
+    const [status] = await exit;
+    assert.equal(status, 0);
+    assert.ok(!fs.existsSync(socket));
+}).catch(error => {
+    child.kill();
+    console.error(error);
+    process.exitCode = 1;
+});

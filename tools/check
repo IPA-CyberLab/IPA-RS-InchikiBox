@@ -2,6 +2,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/audit sources
+tools/rdp-audit
 tests/workspace-env
 tools/verify-records
 tests/profile-records

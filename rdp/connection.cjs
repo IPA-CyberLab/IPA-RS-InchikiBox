@@ -1,0 +1,206 @@
+// The only transition that can create an attachment is a successful code
+// comparison inside an encrypted session. No RDP data selects an executable.
+'use strict';
+const {TLSSocket} = require('node:tls');
+const {timingSafeEqual} = require('node:crypto');
+const {check, readPackets, negotiation} = require('./wire.cjs');
+const {Protocol} = require('./protocol.cjs');
+const {Input} = require('./input.cjs');
+const {loginPage, header, frameBytes, updates} = require('./screen.cjs');
+
+class Connection {
+    constructor(socket, options) {
+        this.socket = socket;
+        this.options = options;
+        this.typed = Buffer.alloc(32);
+        this.digits = 0;
+        this.unlocked = this.stopped = this.blocked = this.suppressed = false;
+        this.timeout = setTimeout(() => this.fail('connection timeout'), 15000);
+        this.where = 'negotiation';
+        socket.on('error', () => this.fail('transport error'));
+        socket.once('close', () => this.close());
+        readPackets(socket, payload => this.upgrade(payload), e => this.fail(e.message), true);
+    }
+    upgrade(payload) {
+        const {protocols, reply} = negotiation(payload);
+        if (!protocols) {
+            this.socket.end(reply);
+            return;
+        }
+        this.where = 'TLS';
+        // Allow time for the operator to compare the leaf fingerprint.
+        clearTimeout(this.timeout);
+        this.timeout = setTimeout(() => this.fail('TLS or activation timeout'), 120000);
+        this.socket.write(reply, () => {
+            if (this.stopped) return;
+            const tls = new TLSSocket(this.socket, {
+                isServer: true, secureContext: this.options.context,
+                requestCert: false, allowHalfOpen: false
+            });
+            this.stream = tls;
+            tls.on('error', () => this.fail('TLS transport error'));
+            tls.once('end', () => this.close());
+            tls.once('close', () => this.close());
+            tls.on('drain', () => this.guarded(() => {
+                this.blocked = false;
+                this.flush();
+            }));
+            tls.once('secure', () => this.guarded(() => {
+                check(['TLSv1.2', 'TLSv1.3'].includes(tls.getProtocol()), 'TLS version');
+                this.protocol = new Protocol(protocols, this);
+                readPackets(tls, packet => {
+                    if (this.stopped) return false;
+                    return this.protocol.packet(packet);
+                }, e => this.fail(e.message));
+            }));
+        });
+    }
+    guarded(action) {
+        if (!this.stopped) {
+            try { action(); } catch (e) { this.fail(e.message); }
+        }
+    }
+    fail(message) {
+        if (this.stopped) return;
+        this.options.log((this.protocol?.stage || this.where) + ': ' + message);
+        this.close();
+    }
+    close() {
+        if (this.stopped) return;
+        this.stopped = true;
+        this.typed.fill(0);
+        clearTimeout(this.timeout);
+        clearTimeout(this.timer);
+        this.stream?.destroy();
+        this.socket.destroy();
+        this.device?.close();
+        this.options.closed();
+    }
+    send(packet) {
+        if (this.stopped) return;
+        check(this.stream.writableLength < 131072, 'client output limit');
+        if (!this.stream.write(packet)) this.blocked = true;
+    }
+    ready(depth, layout) {
+        clearTimeout(this.timeout);
+        this.timeout = setTimeout(() => this.fail('code timeout'), 120000);
+        this.depth = depth;
+        this.input = new Input(layout, this);
+        this.options.log('TLS ready, waiting for session code');
+        this.display(loginPage(this.options.font, 0));
+    }
+    event(...args) {
+        if (this.stopped) return;
+        // Bound input volume independently of the client's packet batching.
+        const now = performance.now();
+        if (!this.period || now - this.period >= 1000) {
+            this.period = now;
+            this.events = 0;
+        }
+        check(++this.events <= 2048, 'input rate');
+        this.input.event(...args);
+    }
+    code(cp) {
+        if (cp === 13) {
+            const valid = timingSafeEqual(this.typed, this.options.secret) && this.digits === 32;
+            this.typed.fill(0);
+            this.digits = 0;
+            if (valid) {
+                this.unlocked = true;
+                clearTimeout(this.timeout);
+                this.timeout = setTimeout(() => this.fail('display timeout'), 10000);
+                this.input = new Input(this.protocol.layout, this);
+                this.device = this.options.open(rgb => this.guarded(() => {
+                    clearTimeout(this.timeout);
+                    this.display(rgb);
+                }), () => this.close());
+                this.options.log('seat attached');
+                return;
+            }
+            if (!this.options.retry()) return this.fail('login limit');
+            this.failed = true;
+        } else if (cp === 8 && this.digits) {
+            this.typed[--this.digits] = 0;
+        } else if (cp === 27) {
+            this.typed.fill(0);
+            this.digits = 0;
+        } else {
+            if (cp >= 65 && cp <= 70) cp += 32;
+            if (this.digits === 32 || !(cp >= 48 && cp <= 57 || cp >= 97 && cp <= 102)) return;
+            this.typed[this.digits++] = cp;
+            this.failed = false;
+        }
+        // Coalesce rapid login keystrokes. No input bytes reach a worker.
+        if (!this.timer) this.timer = setTimeout(() => this.guarded(() => {
+            this.timer = null;
+            if (!this.unlocked) this.display(loginPage(this.options.font, this.digits, this.failed));
+        }), 35);
+    }
+    write(record) {
+        check(this.unlocked && this.device, 'locked station');
+        this.device.write(record);
+    }
+    display(rgb) {
+        this.current = rgb;
+        this.flush();
+    }
+    visible(on) {
+        this.suppressed = !on;
+        if (on) this.refresh();
+    }
+    refresh() {
+        this.full = true;
+        this.flush();
+    }
+    // At most one sequence in flight and the most recent replacement.
+    // Never splice a partial bitmap with the following frame.
+    flush() {
+        while (!this.stopped && !this.blocked && !this.suppressed && this.current) {
+            if (!this.batch) {
+                if (this.current === this.previous && !this.full) return;
+                this.target = this.current;
+                this.batch = updates(this.target, this.full ? null : this.previous, this.depth);
+                this.full = false;
+            }
+            const {value, done} = this.batch.next();
+            if (done) {
+                this.previous = this.target;
+                this.batch = null;
+            } else this.send(value);
+        }
+    }
+}
+
+// Keep the native seat endpoint checks, peer credentials and input
+// validation. This adapter has no pathname input from an RDP connection.
+function seat(executable, onFrame, onEnd) {
+    const {spawn} = require('node:child_process');
+    const child = spawn(executable, ['--workspace', 'attach', '.'],
+        {stdio: ['pipe', 'pipe', 'inherit'], env: {}});
+    let closed = false;
+    child.on('error', onEnd);
+    child.once('exit', onEnd);
+    child.stdin.on('error', onEnd);
+    child.stdout.on('error', onEnd);
+    child.stdout.on('readable', () => {
+        let packet;
+        while (!closed && (packet = child.stdout.read(frameBytes))) {
+            if (packet.length !== frameBytes || !packet.subarray(0, header.length).equals(header))
+                return onEnd();
+            onFrame(packet.subarray(header.length));
+        }
+    });
+    return {
+        write(record) {
+            check(!closed && child.stdin.writableLength < 512, 'seat input limit');
+            child.stdin.write(record);
+        },
+        close() {
+            closed = true;
+            child.stdin.end();
+            child.stdout.destroy();
+            if (child.exitCode === null) child.kill();
+        }
+    };
+}
+module.exports = {Connection, seat};

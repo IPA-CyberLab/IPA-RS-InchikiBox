@@ -1,0 +1,28 @@
+#!/bin/bash
+# Run after tools/audit sources has compared the full inventory and hashes.
+# Pinned host, literal CommonJS imports, no add-ons, package tree or installer.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+[[ ! -e rdp/node_modules && ! -e tests/rdp/node_modules ]]
+if find rdp tests/rdp \( -type l -o -type f ! -name '*.cjs' \) -print | grep .; then
+    echo 'Unreviewed files under RDP sources' >&2
+    exit 1
+fi
+for script in rdp/*.cjs tests/rdp/*.cjs; do
+    awk '
+    {
+        sub(/require\.main === module/, "")
+        while (match($0, /require\(\047(node:(crypto|tls|fs|net|path|child_process|events|readline|assert\/strict|timers\/promises)|\.\/(connection|protocol|wire|screen|input|client)\.cjs)\047\)/))
+            $0 = substr($0, 1, RSTART - 1) substr($0, RSTART + RLENGTH)
+        if ($0 ~ /(^|[^A-Za-z0-9_$])(require|import|eval|dlopen|binding|createRequire|getBuiltinModule)([^A-Za-z0-9_$]|$)/) {
+            print FILENAME ":" FNR ": check unreviewed dependency or code loading"
+            bad = 1
+        }
+    }
+    END {exit bad}
+    ' "$script"
+done
+echo 'a4f9814503169666315b3bc0bcd97204172e5a5752cf570b39efd6148749e097  deploy/InchikiBox.rdp' | sha256sum -c -
+tools/rdp-client
+echo 'df41381ce124cf07be7acd8c1013a44041036242aac6e42fd80882c2d08cb6bb  build/rdp-client/InchikiBox.rdp' | sha256sum -c -
