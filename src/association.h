@@ -7,12 +7,20 @@ typedef struct {
 
 // Read the default REG_SZ below HKCU\Software\Classes. Use the ordinary
 // virtual registry access checks. No handles survive this call.
-static int class_lookup(const u8 *part, unsigned n, int command, u8 *text, unsigned *size,
+enum { ClassDefault, ClassCommand, ClassClsid };
+static int class_lookup(const u8 *part, unsigned n, int field, u8 *text, unsigned *size,
                         int *missing) {
     if (missing)
         *missing = 0;
-    static const u16 prefix[] = u"Software\\Classes\\", suffix[] = u"\\shell\\open\\command";
-    unsigned start = sizeof prefix - 2, end = command ? sizeof suffix - 2 : 0;
+    static const u16 prefix[] = u"Software\\Classes\\", command[] = u"\\shell\\open\\command",
+                     clsid[] = u"\\CLSID";
+    if (field < 0 || field > ClassClsid)
+        return error(NoAssociation);
+    const u16 *suffix = field == ClassClsid ? clsid : command;
+    unsigned start = sizeof prefix - 2;
+    unsigned end = field == ClassClsid     ? sizeof clsid - 2
+                   : field == ClassCommand ? sizeof command - 2
+                                           : 0;
     if (!n || (n & 1) || n >= 2 * NameUnits - start - end)
         return error(NoAssociation);
     // Extension and ProgID must each occupy just one registry component.

@@ -1,0 +1,9 @@
+LIBRARY OLE32.dll
+EXPORTS
+CLSIDFromProgID
+CLSIDFromString
+IIDFromString
+StringFromCLSID
+StringFromIID
+StringFromGUID2
+CoTaskMemFree

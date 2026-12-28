@@ -100,6 +100,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "comguest.h"
 #include "execute.h"
 #include "assocquery.h"
+#include "comid.h"
 #include "argv.h"
 #include "resources.h"
 #include "messageformat.h"
@@ -191,6 +192,9 @@ static void gateway(void) {
         break;
     case AutomationCall:
         reg[0] = automation_api(id, a);
+        break;
+    case ComIdCall:
+        reg[0] = com_id_api(id, a);
         break;
     case TaskCall:
         if (id == ApiCoInitialize || id == ApiCoInitializeEx || id == ApiCoUninitialize ||

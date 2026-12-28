@@ -2040,3 +2040,9 @@ Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows
 2026-12-28。Win32 の [文字列変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertsecuritydescriptortostringsecuritydescriptorw)、[SECURITY_INFORMATION](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-information)、[ACE 文字列](https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-strings) を参照。監査 ACE の指定 8 と必須整合性ラベルの指定 16 を区別し、両方の要求では元の順に出力する。文字列を返す際は必ず NUL を確保し、観測上の報告サイズが大きいときはその分も確保して 0 で埋める。`sdlength` のサンプルでは表示長に出力した ACE ごとに 1 を加えると一致した。すべての権限表現で同じ式が使えるかは `sdlabels` の別試験で追跡する。
 
 [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) で名前と番号が一致することを自作 PE で照合し、SHLWAPI の 176、588、591 を同じ表から双方向に生成した。その他の番号は拒否する。番号は版に依存する可能性がある。
+
+### COM のクラス名と識別子
+
+2026-12-28。Win32 の [CLSIDFromProgID](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-clsidfromprogid)、[CLSIDFromString](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-clsidfromstring)、[IIDFromString](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-iidfromstring)、[StringFromGUID2](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-stringfromguid2)、[StringFromCLSID](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-stringfromclsid)、[StringFromIID](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-stringfromiid)、[Shell](https://learn.microsoft.com/en-us/windows/win32/com/shell) を確認した。
+
+識別子の先頭 3 フィールドはリトルエンディアン、末尾 8 バイトは記載順。出力は呼び出し側の領域または CoTaskMemFree 対応領域に置く。ProgID は HKCU 配下の `Software\Classes\<ProgID>\CLSID` の既定値を読み、未登録時だけ既知の Shell.Application を照合する。利用者の文字列でキー階層を変更できない。OLE 1 のサーバー登録は未実装で、未知の ProgID の自動登録は REGDB_E_WRITEREGDB で拒否する。ホストのコマンドや未承認 DLL は選択しない。

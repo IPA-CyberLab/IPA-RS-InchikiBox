@@ -2325,3 +2325,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 [51a50ea6 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52361277686/job/161953587124) と [fceda8f8 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52362298300/job/161957078918) で `sdlength` は `4,4/4,4/8,8/2,2/3,3/14,15/31,33/39,41/19,19/2,2`。`assocslot` は `wide=591 ansi=588`。変更後は作業環境 Linux x86-64 の x64 / ARM64 で同じ値を確認し、`sdstring` の報告サイズも 41 に一致した。`sdlabels` は 10 例の表示長、報告サイズ、ACE の種類を記録する。対象版 Windows 11 26H2 での一般性は未検証。
 
 [fceda8f8 の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52362298300) では共有を使う 4 組がそれぞれ通過。`7060d3f3` で手元の `tools/unit` 全件も再度成功。物理ホストでの計測とは区別する。
+
+### 2026-12-28 クラス名の試験と初期スレッドの補助比較
+
+手元の Linux x86-64、`tests/runtime-values`。`classid` の x64 / ARM64 で GUID の入出力、38 と 39 文字の境界、NULL、Shell.Application の解決を確認。`--args private` で利用者定義の登録、繰り返し照会、破損値とサブキー指定の拒否を検査した。参照 Windows では登録を書き換えない。手元の Linux ARM64 はクロスビルドと静的検査のみ。
+
+[7de4c0ea の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52363522733/job/161961296494) の `entryback` は単独 73、残ったスレッドは `worker` を出力して 61 で終了した。Windows 11 26H2 日本語の検証は別途必要。
