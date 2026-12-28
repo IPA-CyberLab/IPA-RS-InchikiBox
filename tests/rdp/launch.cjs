@@ -33,7 +33,8 @@ async function station(start) {
         assert.equal(volume, session);
         assert.ok(/^[a-f0-9]{32}$/.test(secret) && secret !== previous);
         assert.ok(socket?.startsWith(process.cwd() + '/build/rdp.'));
-        const cert = fs.readFileSync(socket.slice(0, -3) + 'transport/station.crt');
+        assert.ok(!fs.existsSync(socket.slice(0, -3) + 'transport'));
+        const cert = fs.readFileSync(socket + '.crt');
         const leaf = new X509Certificate(cert);
         assert.equal(leaf.fingerprint256, pin);
         assert.notEqual(fingerprint, pin);
@@ -60,6 +61,7 @@ async function station(start) {
         fingerprint = pin;
         const closing = once(stream, 'close');
         stream.end();
+        stream.resume();
         await closing;
         server.stdin.end('\n');
         const [status] = await done;
@@ -75,6 +77,7 @@ async function station(start) {
         await done;
     }
 }
+process.exitCode = 1;
 (async () => {
     try {
         await station(true);
@@ -82,4 +85,4 @@ async function station(start) {
     } finally {
         if (volume) fs.rmSync(volume, {recursive: true});
     }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+})().then(() => { process.exitCode = 0; }).catch(error => { console.error(error); process.exitCode = 1; });

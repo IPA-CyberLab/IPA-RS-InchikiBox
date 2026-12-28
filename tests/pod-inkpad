@@ -2,6 +2,11 @@
 # Reconstruct the projected files and argument arrays from scoped Pod plans.
 # Run only the native host tools and our original, hash-pinned guest PEs.
 set -euo pipefail
+rdp=0
+if [[ $# == 2 && $1 == --rdp && $2 == --installed ]]; then
+    rdp=1
+    shift
+fi
 [[ $# == 0 || ( $# == 1 && $1 == --installed ) ]]
 installed=0
 if [[ $# == 1 ]]; then
@@ -9,6 +14,8 @@ if [[ $# == 1 ]]; then
     (cd tests/inksetup && sha256sum -c --quiet SHA256SUMS)
 fi
 source tools/workspace-env
+umask 077
+if ((rdp)); then tools/rdp-node verify; fi
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/seat build/web-test build/dirunit
 # Leave room for the Unix socket even in a deeply nested checkout.
@@ -149,7 +156,7 @@ step() {
     read_command "$@"
     "${command[@]}"
 }
-# Share only the synchronization pipes. The two HTTP servers deliberately
+# For the web test share only the synchronization pipes. Both HTTP servers deliberately
 # have the same logical origin, different Unix sockets and independent keys.
 exercise() {
     local dir="$root/exchange/private" ready server seat viewer host mode=inkpad
@@ -161,6 +168,26 @@ exercise() {
     unlink "$root/ready"
     [[ $ready == R && -S $dir/display ]]
     build/seat --workspace ready "$dir"
+    if ((rdp)); then
+        # The pod side needs only the original seat exporter. The trusted
+        # administrator owns the two importers and both RDP processes.
+        local link exporter
+        link=$(tools/rdp-link prepare)
+        printf '%s\n' "$link" >"$root/link"
+        build/seat --workspace export "$dir" <"$link/keys" >"$link/pixels" &
+        exporter=$!
+        barrier P
+        if [[ $root == "$base/east" ]]; then
+            timeout 85 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+                build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/pair.cjs "$base" "$1"
+        fi
+        wait "$exporter"
+        wait "$seat"
+        barrier G
+        [[ ! -e $link ]]
+        rmdir "$dir"
+        return
+    fi
     mkfifo "$dir/stop" "$dir/credentials"
     start_viewer "$peer/exchange/private"
     if [[ $1 == new ]]; then
@@ -264,4 +291,4 @@ status=0
 wait "$east" || status=$?
 wait "$west" || status=$?
 if ((status)); then exit "$status"; fi
-echo "Two scoped workspaces (installed=$installed): four PEs, both placements, clipboard, reconnect, peer and volume denials passed"
+echo "Two scoped workspaces (installed=$installed, RDP=$rdp): four PEs, both placements, clipboard, reconnect, peer and volume denials passed"

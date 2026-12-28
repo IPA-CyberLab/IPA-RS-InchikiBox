@@ -1,0 +1,83 @@
+#!/bin/bash
+# Terminate RDP only on a trusted Linux workstation. An administrator separately
+# opens the two private pipes to a validated seat exporter (e.g. kubectl exec).
+# No PE or login data appears in the pipe configuration.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+ulimit -c 0
+usage() {
+    echo 'usage: tools/rdp-link prepare | tools/rdp-link serve build/link.XXXXXXXX' >&2
+    exit 2
+}
+if [[ $# == 1 && $1 == prepare ]]; then
+    tools/rdp-node verify
+    tools/preflight build/seat
+    dir=$(mktemp -d build/link.XXXXXXXX)
+    socket=$(realpath -e "$dir")/rdp
+    if [[ ! $socket =~ ^/[a-zA-Z0-9_./-]+$ || ${#socket} -gt 107 ]]; then
+        rmdir "$dir"
+        echo 'Use a shorter workspace path with SSH-safe characters' >&2
+        exit 1
+    fi
+    mkfifo -m 600 "$dir/keys" "$dir/pixels"
+    # A freshly created FIFO reports nlink 2 on some sandbox filesystems.
+    # Bind each direction to the device, inode and link count at creation.
+    stat -c '%d %i %h' "$dir/keys" "$dir/pixels" >"$dir/endpoints"
+    printf '%s\n' "$dir"
+    exit
+fi
+[[ $# == 2 && $1 == serve && $2 =~ ^build/link\.[a-zA-Z0-9]{8}$ ]] || usage
+dir=$2
+[[ -d $dir && ! -L $dir && $(stat -c '%u %a' "$dir") == "$EUID 700" ]] || usage
+for f in keys pixels; do
+    [[ -p $dir/$f && ! -L $dir/$f && $(stat -c '%u %a' "$dir/$f") == "$EUID 600" ]] || usage
+done
+[[ -f $dir/endpoints && ! -L $dir/endpoints &&
+   $(stat -c '%u %a %h' "$dir/endpoints") == "$EUID 600 1" ]] || usage
+stat -c '%d %i %h' "$dir/keys" "$dir/pixels" | cmp -s "$dir/endpoints" - || usage
+for f in display rdp rdp.crt; do [[ ! -e $dir/$f && ! -L $dir/$f ]] || usage; done
+tools/preflight build/seat
+# Own a single import per directory. Do not recursively remove caller paths.
+mkdir -m 700 "$dir/active"
+cleanup() {
+    local pid
+    trap - INT TERM HUP
+    for pid in "${gateway:-}" "${receiver:-}"; do
+        if [[ -n $pid ]]; then
+            kill "$pid" 2>/dev/null || :
+            wait "$pid" 2>/dev/null || :
+        fi
+    done
+    for f in keys pixels; do
+        if [[ -p $dir/$f && ! -L $dir/$f ]]; then unlink "$dir/$f"; fi
+    done
+    for f in display rdp; do
+        if [[ -S $dir/$f && ! -L $dir/$f ]]; then unlink "$dir/$f"; fi
+    done
+    unlink "$dir/endpoints"
+    rmdir "$dir/active"
+    rmdir "$dir" || echo "残ったファイルを確認してください $dir" >&2
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+build/seat --workspace import "$dir" >"$dir/keys" <"$dir/pixels" &
+receiver=$!
+until_ready=$((SECONDS + 20))
+while :; do
+    if [[ -S $dir/display ]] && timeout 5 build/seat --workspace ready "$dir" 2>/dev/null; then
+        break
+    fi
+    if ! kill -0 "$receiver" 2>/dev/null || ((SECONDS >= until_ready)); then
+        echo 'RDP link did not receive a workspace frame' >&2
+        exit 1
+    fi
+    sleep 0.05
+done
+exec 9<&0
+tools/rdp ephemeral "$dir" <&9 9<&- &
+gateway=$!
+rc=0
+wait -n -p ended "$gateway" "$receiver" || rc=$?
+if [[ $ended == "$gateway" ]]; then gateway=; else receiver=; fi
+exit "$rc"

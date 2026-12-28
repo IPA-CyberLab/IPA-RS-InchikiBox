@@ -11,7 +11,7 @@ typedef struct {
     int measured, rss_ok, pss_ok;
 } Sample;
 enum { Rounds = 128, FolioRounds = 32 };
-static int tray, kanban;
+static int tray, kanban, inkpad;
 static unsigned workers(void) {
     return kanban ? 4 : 2;
 }
@@ -234,8 +234,49 @@ static void board_frame(Seat *s, unsigned stage) {
     }
     die("board did not update");
 }
+// Wait for both the reader's saved text and the editor's new text. The
+// two probe positions distinguish the two messages from the old contents,
+// including the first save. A change in just one process cannot finish it.
+static int note_ready(unsigned west) {
+    u32 paper = 0xffffff, ink = 0x18343a, type = 0x1f2936;
+    return rgb(57, 55) == ink && rgb(561, 55) == 0x00665a && rgb(568, 289) == 0x00665a &&
+           rgb(85, 199) == (west ? ink : paper) && rgb(97, 199) == (west ? paper : ink) &&
+           rgb(591, 175) == (west ? type : paper) && rgb(603, 175) == (west ? paper : type);
+}
+static void note_frame(Seat *s, unsigned west) {
+    for (unsigned i = 0; i < 64; i++) {
+        receive(s);
+        if (note_ready(west))
+            return;
+    }
+    die("document save not painted in both windows");
+}
+static void note_open(Seat *s) {
+    for (unsigned i = 0; i < 16; i++) {
+        receive(s);
+        if (rgb(57, 55) == 0x18343a) {
+            u8 open[] = {0xd0, 2, 'O', 0};
+            if (io(SendTo, s->fd, open, sizeof open) != sizeof open)
+                die("launch document editor");
+            break;
+        }
+    }
+    for (unsigned i = 0; i < 32; i++) {
+        receive(s);
+        if (rgb(57, 55) == 0x18343a && rgb(561, 55) == 0x00665a && rgb(656, 175) == 0x1f2936)
+            return;
+    }
+    die("document editor not ready");
+}
 static void attach(Seat *s, int first) {
     s->fd = endpoint(s->dir, 0);
+    if (inkpad) {
+        if (first)
+            note_open(s);
+        else
+            note_frame(s, s != seats);
+        return;
+    }
     if (kanban) {
         board_frame(s, first ? 4 : 2);
         return;
@@ -265,7 +306,7 @@ static void launch(Seat *s, char *dir) {
             die("relay parent death signal");
         if (call(Dup3, ready[1], 1, 0) != 1)
             die("listen descriptor");
-        char state[256];
+        char state[256], inbox[256], editor[256];
         char *argv[32] = {"build/seat", "--notify"};
         unsigned n = 2;
         if (kanban) {
@@ -284,6 +325,18 @@ static void launch(Seat *s, char *dir) {
             if (length(dir) + sizeof "/work.ibs" > sizeof state)
                 die("state path");
             append(append(state, dir), "/work.ibs");
+        } else if (inkpad) {
+            argv[n++] = "--workspace";
+            argv[n++] = "--interactive";
+            argv[n++] = "--installed";
+            argv[n++] = "--defer-child";
+            argv[n++] = "--state-scope";
+            argv[n++] = s == seats ? "profile/east" : "profile/west";
+            if (length(dir) + sizeof "/Note Pad.exe" > sizeof state)
+                die("state path");
+            append(append(state, dir), "/notes.ibs");
+            append(append(inbox, dir), "/Inbox.exe");
+            append(append(editor, dir), "/Note Pad.exe");
         } else if (tray) {
             argv[n++] = "--workspace";
             argv[n++] = "--interactive";
@@ -305,14 +358,16 @@ static void launch(Seat *s, char *dir) {
         argv[n++] = dir;
         argv[n++] = "build/inchiki";
         if (wide_screen) {
-            argv[n++] = kanban ? "tests/kanban/x86_64.exe"
-                        : tray ? "tests/tray/x86_64.exe"
-                               : "tests/folio/x86_64.exe";
-            argv[n++] = kanban ? "tests/kanban/aarch64.exe"
-                        : tray ? "tests/tray/aarch64.exe"
-                               : "tests/folio/aarch64.exe";
+            argv[n++] = inkpad   ? inbox
+                        : kanban ? "tests/kanban/x86_64.exe"
+                        : tray   ? "tests/tray/x86_64.exe"
+                                 : "tests/folio/x86_64.exe";
+            argv[n++] = inkpad   ? editor
+                        : kanban ? "tests/kanban/aarch64.exe"
+                        : tray   ? "tests/tray/aarch64.exe"
+                                 : "tests/folio/aarch64.exe";
             argv[n++] = "fonts/IB16.ibf";
-            if (tray || kanban) {
+            if (tray || kanban || inkpad) {
                 argv[n++] = "--state";
                 argv[n++] = state;
             }
@@ -351,7 +406,7 @@ static void report(const char *phase, u64 elapsed, Sample before, Sample after, 
     char row[320], *p = number(row, count);
     *p++ = '\t';
     if (wide_screen)
-        p = append(p, kanban ? "kanban-" : tray ? "tray-" : "folio-");
+        p = append(p, inkpad ? "inkpad-" : kanban ? "kanban-" : tray ? "tray-" : "folio-");
     p = append(p, phase);
     *p++ = '\t';
     p = number(p, elapsed);
@@ -412,6 +467,36 @@ static void tray_activity(void) {
         for (unsigned k = 0; k < count; k++) {
             unsigned j = (i + k) % count;
             tray_frame(seats + j, !filed, 0);
+            times[i * count + j] = time_ns() - start[j];
+        }
+    }
+    u64 elapsed = time_ns() - t;
+    report("interactive", elapsed, before, sample(1), times, count * FolioRounds);
+}
+// One latency covers Ctrl+A, eight UTF-16 units, Ctrl+S, the write and
+// the return IPC to the list. Alternate messages to require actual changes.
+static void note_activity(void) {
+    static const unsigned short messages[][9] = {u"駅前で十時に集合", u"会議は十時に変更"};
+    u64 times[2 * FolioRounds];
+    Sample before = sample(0);
+    u64 t = time_ns();
+    for (unsigned i = 0; i < FolioRounds; i++) {
+        u64 start[2];
+        for (unsigned j = 0; j < count; j++) {
+            u8 batch[40] = {0xd0, 2, 'A', 0, [36] = 0xd0, 2, 'S', 0};
+            const unsigned short *text = messages[(i + j + 1) & 1];
+            for (unsigned k = 0; k < 8; k++) {
+                batch[4 + k * 4] = 0xc0;
+                batch[6 + k * 4] = (u8)text[k];
+                batch[7 + k * 4] = (u8)(text[k] >> 8);
+            }
+            start[j] = time_ns();
+            if (io(SendTo, seats[j].fd, batch, sizeof batch) != sizeof batch)
+                die("edit document");
+        }
+        for (unsigned k = 0; k < count; k++) {
+            unsigned j = (i + k) % count;
+            note_frame(seats + j, (i + j + 1) & 1);
             times[i * count + j] = time_ns() - start[j];
         }
     }
@@ -484,9 +569,10 @@ static void activity(void) {
 void boot(long *a) {
     tray = a[0] > 1 && equal((char *)a[2], "--tray");
     kanban = a[0] > 1 && equal((char *)a[2], "--kanban");
-    wide_screen = kanban || tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
+    inkpad = a[0] > 1 && equal((char *)a[2], "--inkpad");
+    wide_screen = inkpad || kanban || tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
     if (a[0] < 2 + wide_screen || a[0] > 3 + wide_screen)
-        die("profile [--folio|--tray|--kanban] DIR [DIR]");
+        die("profile [--folio|--tray|--kanban|--inkpad] DIR [DIR]");
     count = a[0] - 1 - wide_screen;
     long *env = a + 2 + a[0];
     while (*env)
@@ -509,7 +595,9 @@ void boot(long *a) {
     }
     report("startup", elapsed, (Sample){0}, sample(1), 0, 0);
     idle("connected");
-    if (kanban)
+    if (inkpad)
+        note_activity();
+    else if (kanban)
         board_activity();
     else if (tray)
         tray_activity();
@@ -527,7 +615,7 @@ void boot(long *a) {
     for (unsigned i = 0; i < count; i++) {
         Seat *s = &seats[i];
         send_key(s, 0, 27);
-        if (!tray && !kanban)
+        if (!tray && !kanban && !inkpad)
             send_key(s, 1, 27);
         else {
             while (io(Read, s->fd, frame, sizeof frame) > 0) {

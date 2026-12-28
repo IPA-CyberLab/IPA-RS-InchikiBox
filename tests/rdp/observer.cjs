@@ -55,7 +55,7 @@ async function run(self) {
             port = server.address().port;
             child = spawn(process.argv[3], ['/public', '/w:1024', '/h:384', '/v:127.0.0.1:' + port],
                 {stdio: 'ignore', timeout: 20000});
-            child.once('error', () => { process.exitCode = 1; finish(); });
+            child.once('error', () => { status = 'spawn-error'; finish(); });
             child.once('exit', finish);
         }
         await complete;
@@ -67,6 +67,7 @@ async function run(self) {
     }
     console.log((self ? 'self' : 'mstsc') + ' transport=' + status + ' security=' + security +
         ' depth=' + depth + ' desktop=untested');
+    check(status !== 'spawn-error', 'could not launch mstsc');
     if (self) check(status === 'gcc' && depth === 24 && !fs.existsSync(local), 'transport check');
 }
 const self = process.argv[2] === '--self';
@@ -74,4 +75,5 @@ check((self && process.platform === 'linux' && process.argv.length === 3) ||
     (process.argv[2] === '--windows' && process.platform === 'win32' && process.argv.length === 4 &&
         process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_EVENT_NAME === 'push'),
     'requires an isolated Windows comparison job');
-run(self).catch(error => { console.error(error.message); process.exitCode = 1; });
+process.exitCode = 1;
+run(self).then(() => { process.exitCode = 0; }).catch(error => { console.error(error.message); process.exitCode = 1; });

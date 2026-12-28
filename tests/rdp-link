@@ -1,0 +1,48 @@
+#!/bin/bash
+# Corrupt an administrator-created endpoint before any display is published.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+link=$(tools/rdp-link prepare)
+[[ $link =~ ^build/link\.[a-zA-Z0-9]{8}$ ]]
+scratch=$(mktemp -d)
+cleanup() {
+    local job
+    for job in $(jobs -pr); do kill "$job" 2>/dev/null || :; done
+    wait || :
+    if [[ -d $link ]]; then find "$link" -depth -delete; fi
+    find "$scratch" -depth -delete
+}
+trap cleanup EXIT
+reject() {
+    local status=0
+    timeout 4 tools/rdp-link serve "$link" </dev/null >"$scratch/log" 2>&1 || status=$?
+    [[ $status == 2 && ! -e $link/active && ! -e $link/display && ! -e $link/rdp ]]
+    grep -q '^usage: tools/rdp-link' "$scratch/log"
+}
+mv "$link/keys" "$link/original"
+mkfifo "$link/keys"
+reject
+unlink "$link/keys"
+ln -s original "$link/keys"
+reject
+unlink "$link/keys"
+mv "$link/pixels" "$link/keys"
+mv "$link/original" "$link/pixels"
+reject
+mv "$link/keys" "$link/other"
+mv "$link/pixels" "$link/keys"
+mv "$link/other" "$link/pixels"
+chmod 640 "$link/keys"
+reject
+chmod 600 "$link/keys"
+# The importer must reject a truncated display and release both pipes
+# before starting TLS or generating a code.
+printf 'IB\1' <"$link/keys" >"$link/pixels" &
+writer=$!
+status=0
+timeout 12 tools/rdp-link serve "$link" </dev/null >"$scratch/out" 2>"$scratch/err" || status=$?
+[[ $status == 1 && ! -s $scratch/out && ! -e $link ]]
+wait "$writer"
+grep -q 'incomplete remote' "$scratch/err"
+echo 'RDP link rejected replaced, symbolic, swapped or shared pipes and a truncated display'

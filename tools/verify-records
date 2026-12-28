@@ -32,6 +32,11 @@ else
         target+=(-v kanban=1)
         (cd tests/kanban && sha256sum -c --quiet SHA256SUMS)
     fi
+    if [[ -e $dir/inkpad-local.tsv || -e $dir/inkpad-ci.tsv || ! -e $dir/fixtures.sha256 ]]; then
+        files+=("$dir"/{inkpad-local,inkpad-ci}.tsv)
+        target+=(-v inkpad=1)
+        for suite in letterbox inkpad inksetup; do (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS); done
+    fi
 fi
 (cd tests/pe && sha256sum -c --quiet SHA256SUMS)
 awk -F'\t' "${target[@]}" '
@@ -57,7 +62,9 @@ FNR==1 || !src {
     if (expected && ($1!=expected || $2!=host || $3!=guest)) bad("cell identity")
     if (src==1) local=$2
     if (src>=4) {
-        if (src>=10) {
+        if (src>=12) {
+            if (!sub(/^inkpad-/,"",$4)) bad("inkpad phase")
+        } else if (src>=10) {
             if (!sub(/^kanban-/,"",$4)) bad("kanban phase")
         } else if (src>=8) {
             if (!sub(/^tray-/,"",$4)) bad("tray phase")
@@ -117,17 +124,18 @@ END {
         print commit, host, guest, total[1], "trials checked"
         exit
     }
-    if (src!=(kanban?11:tray?9:extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
+    if (src!=(inkpad?13:kanban?11:tray?9:extended?7:5) || total[1]!=artifacts*22 || total[2]!=artifacts*44 ||
         total[3]!=artifacts*13 || total[4]!=10 || total[5]!=20 ||
         (extended && (total[6]!=10 || total[7]!=20)) ||
         (tray && (!extended || total[8]!=10 || total[9]!=20)) ||
-        (kanban && (!tray || total[10]!=10 || total[11]!=20))) bad("incomplete console/desktop records")
+        (kanban && (!tray || total[10]!=10 || total[11]!=20)) ||
+        (inkpad && (!kanban || total[12]!=10 || total[13]!=20))) bad("incomplete console/desktop records")
     for (name in hash) {
         split(name,v,"-")
         if (entries[1,local,name]!=22 || entries[2,"x86_64",name]!=22 ||
             entries[2,"aarch64",name]!=22 || entries[3,v[1],name]!=13) bad("matrix coverage")
     }
-    print commit, total[1]+total[2]+total[3], "console and", (kanban?120:tray?90:extended?60:30), "desktop measurements checked"
+    print commit, total[1]+total[2]+total[3], "console and", (inkpad?150:kanban?120:tray?90:extended?60:30), "desktop measurements checked"
 }
 ' "$manifest" tests/vectors.hex "${files[@]}"
 if [[ $dir != --cell && ($dir == docs || -e $dir/nls-local.tsv || -e $dir/nls-ci.tsv) ]]; then

@@ -106,11 +106,13 @@ async function run(server) {
 }
 const child = spawn('tools/rdp', ['serve', dir], {stdio: ['pipe', 'pipe', 'inherit']});
 const exit = once(child, 'exit');
+process.exitCode = 1;
 run(child).then(async () => {
     child.stdin.end('\n');
     const [status] = await exit;
     assert.equal(status, 0);
     assert.ok(!fs.existsSync(socket));
+    process.exitCode = 0;
 }).catch(error => {
     child.kill();
     console.error(error);

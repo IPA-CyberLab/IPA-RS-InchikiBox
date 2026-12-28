@@ -3,6 +3,9 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/profile build/seat build/inchiki
 case "${1:-}" in
+    --inkpad)
+        tools/preflight build/dirunit
+        for app in letterbox inkpad inksetup; do (cd "tests/$app" && sha256sum -c --quiet SHA256SUMS); done;;
     --kanban)
         tools/preflight build/dirunit
         (cd tests/kanban && sha256sum -c --quiet SHA256SUMS);;
@@ -21,6 +24,9 @@ cleanup() {
         if [[ -S $dir/display ]]; then unlink "$dir/display"; fi
         if [[ -f $dir/tray.ibs ]]; then unlink "$dir/tray.ibs"; fi
         if [[ -f $dir/work.ibs ]]; then unlink "$dir/work.ibs"; fi
+        for file in notes.ibs Inbox.exe 'Note Pad.exe'; do
+            if [[ -f $dir/$file ]]; then unlink "$dir/$file"; fi
+        done
         rmdir "$dir"
     done
     rmdir "$tmp"
@@ -32,7 +38,19 @@ printf 'commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\trss_kib\tpss_kib\
 for n in 1 2; do
     dirs=("$tmp/a")
     if [[ $n == 2 ]]; then dirs+=("$tmp/b"); fi
-    if [[ ${1:-} == --kanban ]]; then
+    if [[ ${1:-} == --inkpad ]]; then
+        for dir in "${dirs[@]}"; do
+            role=--install-x64 left=x86_64 right=aarch64 scope=profile/east
+            if [[ $dir == "$tmp/b" ]]; then
+                role=--install-arm64 left=aarch64 right=x86_64 scope=profile/west
+            fi
+            cp "tests/letterbox/$left.exe" "$dir/Inbox.exe"
+            cp "tests/inkpad/$right.exe" "$dir/Note Pad.exe"
+            build/inchiki --state-scope "$scope" --create-state "$dir/notes.ibs"
+            build/inchiki --state-scope "$scope" --state "$dir/notes.ibs" \
+                --args "$role" "tests/inksetup/$right.exe"
+        done
+    elif [[ ${1:-} == --kanban ]]; then
         for dir in "${dirs[@]}"; do
             build/inchiki --create-state "$dir/work.ibs"
         done
@@ -44,8 +62,17 @@ for n in 1 2; do
                 --volume-child tests/traysetup/x86_64.exe tests/tray/aarch64.exe
         done
     fi
-    timeout 25 build/profile "$@" "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
-    if [[ ${1:-} == --kanban ]]; then
+    limit=25
+    if [[ ${1:-} == --inkpad ]]; then limit=60; fi
+    timeout "$limit" build/profile "$@" "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
+    if [[ ${1:-} == --inkpad ]]; then
+        for dir in "${dirs[@]}"; do
+            scope=profile/east expected=InkInstalledEast
+            if [[ $dir == "$tmp/b" ]]; then scope=profile/west expected=InkInstalledWest; fi
+            build/dirunit --state-scope "$scope" "$expected" "$dir/notes.ibs"
+            unlink "$dir/notes.ibs"
+        done
+    elif [[ ${1:-} == --kanban ]]; then
         for dir in "${dirs[@]}"; do
             build/dirunit TimedBoard "$dir/work.ibs"
             unlink "$dir/work.ibs"

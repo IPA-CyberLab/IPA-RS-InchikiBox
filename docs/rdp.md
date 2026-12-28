@@ -40,7 +40,7 @@ mstsc.exe .\InchikiBox.rdp
 
 - 文書一覧の「開く」か Ctrl+O で、左の x64 プロセスから右の ARM64 プロセスを起動します。Ctrl+A で選択して編集し、Ctrl+S で保存します。確認用にはまず半角英数を使ってください。RDP の Unicode 入力と日本語の描画を試験しています。Windows 側の IME の未確定文字や変換候補の転送は未検証です。
 - RDP のウィンドウを閉じても Linux のアプリは残ります。SSH 転送を維持したまま同じファイルを開き、同じコードで再接続します。閲覧者は一度に 1 人です。
-- 終了するときは保存してから切断し、Linux の端末で Enter を押します。転送用の SSH も Ctrl+C で閉じます。実験用デスクトップには起動から 900 秒、プロセスごとに CPU 30 秒などの制限があります。キーとソケットは終了時に片付け、文書は `build/notes.XXXXXXXX/session` に残します。
+- 終了するときは保存してから切断し、Linux の端末で Enter を押します。転送用の SSH も Ctrl+C で閉じます。実験用デスクトップには起動から 900 秒、プロセスごとに CPU 30 秒などの制限があります。秘密鍵はメモリ内で生成し、公開証明書とソケットは終了時に片付け、文書は `build/notes.XXXXXXXX/session` に残します。
 - 保存した領域から起動するには、先ほどの `RESUME` の後ろを実行します。例は `tools/rdp-notes resume build/notes.XXXXXXXX` です。次回のパス、指紋、コードはすべて新しいものを使います。保存前の編集内容はプロセスの終了をまたいで残りません。
 
 ## 実装と試験
@@ -64,3 +64,29 @@ tools/host && tools/unit && tools/rdp-audit && tools/rdp-node fetch && tests/rdp
 [専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` を一度だけ起動します。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルを開く際の発行元の警告はこの試験では評価できません。
 
 ログの `transport` には、未接続の `none`、TCP のみの `tcp`、X.224 選択の `x224`、TLS 確立の `tls`、クライアント設定の取得まで進んだ `gcc` のいずれかが出ます。証明書の確認待ちなどで止まる可能性があります。いずれも画面表示やキー入力の合格には数えません。
+
+## Pod のデスクトップに接続する
+
+[導入済みのメモ帳を動かす Pod](deploy.md) に対する管理者用の経路です。Pod を操作する権限は管理端末だけに置きます。転送先を間違えないよう、名前空間、Pod 名、Pod の UID と担当セッションを照合します。管理端末も Linux で、SSH 転送の接続先になります。ディレクトリ、SSH アカウントと権限は実験ごとに分けてください。同じアカウントで複数顧客を預かれるかは検証していません。
+
+管理端末で `tools/host && tools/rdp-node fetch && tools/rdp-client` を済ませ、次を Bash で実行します。`NS` と `pod` は確認済みの値に置き換えます。バイナリを運ぶため TTY は割り当てません。
+
+```bash
+(
+    set -eu
+    source tools/workspace-env
+    NS=ib-4-east-desk
+    pod=inchiki-desk
+    link=$(tools/rdp-link prepare)
+    kubectl --cache-dir="$PWD/build/cache/kubectl" -n "$NS" exec -i "$pod" \
+        -c runtime -- /seat --workspace export /exchange/private \
+        <"$link/keys" >"$link/pixels" &
+    tx=$!
+    trap 'kill "$tx" 2>/dev/null || true; wait "$tx" 2>/dev/null || true' EXIT
+    tools/rdp-link serve "$link"
+)
+```
+
+管理端末に表示されるパスで上記の SSH 転送を行い、同じ `InchikiBox.rdp` を開きます。扱うのは操作イベントと画面だけです。Pod に Node.js、秘密鍵、TCP の待受や Service は追加しません。接続を終えるには保存してから管理端末で Enter を押します。Pod 内のアプリは独立して動き続けます。もう一度つなぐ場合は転送からやり直します。
+
+`tools/host && tools/unit && tools/oci && tools/rdp-node fetch && tests/rdp-link && tests/pod-inkpad --rdp --installed` で、生成した Pod 定義から 2 組のコマンドをローカル起動します。別セッションのコード拒否、同名文書の個別編集、セッション内のコピー・貼り付け、再接続、アプリの再起動、転送路の片付けを確認します。`kubectl exec`、RBAC、実クラスタでの通信遮断と永続ボリューム隔離は未検証です。

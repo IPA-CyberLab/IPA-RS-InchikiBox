@@ -54,7 +54,6 @@ trap 'exit 130' INT TERM HUP
 socket=$(realpath -e "$dir")/rdp
 [[ $socket =~ ^/[a-zA-Z0-9_./-]+$ && ${#socket} -le 107 ]] ||
     { echo 'Use a shorter workspace path with SSH-safe characters' >&2; exit 1; }
-tools/rdp cert "$dir"
 cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
 cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
 mkfifo "$dir/ready"
@@ -65,7 +64,7 @@ relay=$!
 read -r -t 12 ready <"$dir/ready"
 [[ $ready == R && -S $dir/display ]]
 exec 9<&0
-tools/rdp serve "$dir" <&9 9<&- &
+tools/rdp ephemeral "$dir" <&9 9<&- &
 gateway=$!
 rc=0
 wait -n -p ended "$gateway" "$relay" || rc=$?

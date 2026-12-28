@@ -105,6 +105,7 @@ tests/kanban-tenants
 tests/install-deskpack
 tests/kanban-ui installed
 tools/profile --kanban
+tools/profile --inkpad
 ```
 
 [4 プロセスの試験](tests/quartet/client.c) は共有メモリ、アトミック更新、イベント待機、個別の起動引数を検査します。[画面の試験](tests/kanban-ui) は 20 種類の画像と 472 バイトの保存内容を照合します。端末を切断したままの待機と、全プロセス終了後の再読込も区別します。 [性能測定](tests/profile.c) はカードを 32 回移し、移動元と移動先の画面更新が揃うまでの時間と、1・2 セッションの CPU・メモリを記録します。
@@ -532,3 +533,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 [重なった窓の選択](docs/remote.md#隠れた窓を前に出す) は Alt + PageUp・PageDown または画面のボタンで行います。`tools/host && tests/kanban-ui installed && tests/capacity` で、インストール後の切替と再接続、両 ISA による 64 KiB～1 MiB の保存先の読み書きを確認できます。
 
 [机の付箋](docs/remote.md#机の付箋) は 4 枚を重ねて切り替え、最大化して内容を確認し、付箋ごとに日本語のメモを保存できます。`tools/host && tools/unit && tests/sticky-ui && tests/monitor` で再現できます。後半の [仮想画面の試験](docs/design.md#仮想画面と描画メモリ) は配信を伴わず、最大 1,920×1,080 で描画の境界と窓の復元を検査します。
+
+`tools/profile --inkpad` はインストール済みの文書一覧とメモ帳を 1 組、2 組で測定します。起動して文書を開き、待機、日本語の選択置換と保存を各組 32 回、切断中の待機、再接続の順に進みます。一覧とメモ帳の両方の更新を検査します。画面の測定点は Linux 内の `seat` で、SSH と RDP クライアントの遅延は含みません。

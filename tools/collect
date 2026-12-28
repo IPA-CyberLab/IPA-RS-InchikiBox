@@ -18,6 +18,8 @@ tools/profile-log --tray <"$work/log" >"$work/tray-ci.tsv"
 cp build/tray-profile.tsv "$work/tray-local.tsv"
 tools/profile-log --kanban <"$work/log" >"$work/kanban-ci.tsv"
 cp build/kanban-profile.tsv "$work/kanban-local.tsv"
+tools/profile-log --inkpad <"$work/log" >"$work/inkpad-ci.tsv"
+cp build/inkpad-profile.tsv "$work/inkpad-local.tsv"
 cp build/composition.tsv "$work/composition-local.tsv"
 tools/composition-records --logs <"$work/log" >"$work/composition-ci.tsv"
 if [[ -e build/nls-usage.tsv ]]; then

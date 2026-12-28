@@ -8,6 +8,7 @@ profiles=("$dir"/{desktop-local,desktop-ci}.tsv)
 if [[ -f $dir/folio-local.tsv ]]; then profiles+=("$dir"/{folio-local,folio-ci}.tsv); fi
 if [[ -f $dir/tray-local.tsv ]]; then profiles+=("$dir"/{tray-local,tray-ci}.tsv); fi
 if [[ -f $dir/kanban-local.tsv ]]; then profiles+=("$dir"/{kanban-local,kanban-ci}.tsv); fi
+if [[ -f $dir/inkpad-local.tsv ]]; then profiles+=("$dir"/{inkpad-local,inkpad-ci}.tsv); fi
 awk -F'\t' '
 function ms(x) { return x=="" ? "" : sprintf("%.3f",x/1000000) }
 FNR==1 {src++; next}
@@ -16,7 +17,7 @@ src<=2 && $5 ~ /-Oz.exe$/ && $7=="414243" {
 }
 src>=3 {
     if (src%2 && FNR==2) print ""
-    sub(/^(folio|tray|kanban)-/,"",$4)
+    sub(/^(folio|tray|kanban|inkpad)-/,"",$4)
     if ($4=="startup") start=ms($5)
     if ($4=="interactive") {
         usage=($8!="" || $9!="") ? $8 " / " $9 : ""

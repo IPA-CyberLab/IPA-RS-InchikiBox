@@ -29,7 +29,7 @@ function material(name) {
     fs.closeSync(fd);
     return data;
 }
-function serve(directory) {
+function serve(directory, ephemeral) {
     process.umask(0o077);
     const executable = path.resolve('build/seat');
     const font = fs.readFileSync('fonts/IB16.ibf');
@@ -38,8 +38,16 @@ function serve(directory) {
     const source = fs.lstatSync('display');
     check(source.isSocket() && source.uid === process.geteuid(), 'missing private display');
     check(!fs.existsSync('rdp'), 'existing RDP socket');
-    fs.closeSync(enter('transport'));
-    const cert = material('station.crt'), key = material('station.key');
+    let cert, key;
+    if (ephemeral) {
+        // Store only the public leaf. The private key never reaches disk.
+        ({cert, key} = require('./certificate.cjs').issue());
+        key = Buffer.from(key);
+    } else {
+        fs.closeSync(enter('transport'));
+        cert = material('station.crt');
+        key = material('station.key');
+    }
     const leaf = new X509Certificate(cert);
     check(leaf.validFromDate <= new Date() && leaf.validToDate > new Date(), 'certificate date');
     const context = tls.createSecureContext({cert, key, minVersion: 'TLSv1.2',
@@ -47,6 +55,12 @@ function serve(directory) {
     key.fill(0);
     process.chdir('/proc/self/fd/' + base);
     fs.closeSync(base);
+    if (ephemeral) {
+        fs.writeFileSync('rdp.crt', cert, {flag: 'wx', mode: 0o600});
+        process.on('exit', () => {
+            try { fs.unlinkSync('rdp.crt'); } catch { process.exitCode = 1; }
+        });
+    }
     const secret = Buffer.from(randomBytes(16).toString('hex'), 'ascii');
     let current = null, attempts = 3, stopping = false;
     const log = msg => process.stderr.write('RDP ' + msg + '\n');
@@ -96,8 +110,9 @@ function loginCheck(font) {
     loginPage(font, 0, true);
 }
 try {
-    check(process.argv.length === 3, 'usage: tools/rdp serve DIR');
-    serve(process.argv[2]);
+    check(process.argv.length === 4 && ['serve', 'ephemeral'].includes(process.argv[3]),
+        'usage: tools/rdp serve|ephemeral DIR');
+    serve(process.argv[2], process.argv[3] === 'ephemeral');
 } catch (error) {
     process.stderr.write('RDP startup: ' + error.message + '\n');
     process.exitCode = 1;
