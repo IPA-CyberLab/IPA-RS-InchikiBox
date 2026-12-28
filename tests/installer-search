@@ -1,0 +1,43 @@
+#!/bin/bash
+# AppSearch is isolated from installation. The machine probe is also
+# suitable for unmodified, read-only use on the Windows reference host.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{machinever,msiapp,msiloc,msisignature,msiupgrade}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiapp/PACKAGES.sha256 ]]; then tools/author-msi --locator; fi
+cmp tests/msiapp/PACKAGES.sha256 build/msiapp/PACKAGES.sha256
+(cd build/msiapp && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/machinever/$arch.exe" </dev/null >"$work/profile"
+    printf '10.0.26300.10253' | cmp - "$work/profile"
+    for media in x86_64 aarch64; do
+        path=$work/locator
+        cp "build/msiapp/$media/Files.msi" "$path"
+        chmod 0400 "$path"
+        inspect=(--msi-media "$path")
+        timeout 10 build/inchiki "${inspect[@]}" "tests/msiloc/$arch.exe" >"$work/keys"
+        [[ $(wc -l <"$work/keys") -eq 10 ]]
+        grep -Fxq $'Major\t2\tSOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\tCurrentMajorVersionNumber\t18' "$work/keys"
+        timeout 10 build/inchiki "${inspect[@]}" "tests/msisignature/$arch.exe" >"$work/dir"
+        printf 'FindDir\tParentDir\t\t\n' | cmp - "$work/dir"
+        timeout 10 build/inchiki "${inspect[@]}" "tests/msiupgrade/$arch.exe" >"$work/actions"
+        grep -Fxq $'FOLDER\tFindDir' "$work/actions"
+        timeout 15 build/inchiki --query-msi-media "$path" --args private "tests/msiapp/$arch.exe" >"$work/status"
+        printf 'AppSearch=0 registry=ok directory=ok rollback=ok' | cmp - "$work/status"
+        unlink "$path"
+        echo "MSI AppSearch reader=$arch media=$media HKLM 10.0.26300.10253, private HKCU, directory and rollback passed"
+    done
+done

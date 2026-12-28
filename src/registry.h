@@ -95,6 +95,10 @@ static RegistryValue *find_value(unsigned key, const Name *name) {
     return 0;
 }
 static void close_key(KeyHandle *h) {
+    if (h->key > KeyLimit) {
+        *h = (KeyHandle){0};
+        return;
+    }
     if (h->key) {
         key_closed(h);
         RegistryKey *k = &registry->keys[h->key];
@@ -186,8 +190,7 @@ static unsigned child_index(unsigned parent, unsigned index) {
 }
 // Little-endian time and counts, then one counted name. All variable
 // lengths here are bytes. Only the Win32 wrapper converts to WCHAR units.
-static void key_summary(unsigned key, Message *m) {
-    RegistryKey *k = &registry->keys[key];
+static void registry_key_summary(const RegistryKey *k, Message *m) {
     encode(m->data, 8, k->written);
     encode(m->data + 8, 4, k->children);
     encode(m->data + 12, 4, 2 * k->max_child);
@@ -326,6 +329,7 @@ static int valid_type(unsigned type, unsigned n) {
 }
 // On the wire, return counted UTF-16 followed by the raw value bytes.
 // Only this worker's handle table is used. No host pointer crosses the pipe.
+static unsigned registry_value_info(const RegistryValue *v, Message *m);
 static unsigned registry_info(unsigned key, const Name *name, Message *m) {
     RegistryValue *v = 0;
     if (m->op == ReadValueInfo) {
@@ -347,6 +351,9 @@ static unsigned registry_info(unsigned key, const Name *name, Message *m) {
         if (!v)
             return 259;
     }
+    return registry_value_info(v, m);
+}
+static unsigned registry_value_info(const RegistryValue *v, Message *m) {
     _Static_assert(2 * NameUnits + ValueBytes <= FileBytes, "registry name and value reply");
     m->b = units(&v->name) * 2;
     for (unsigned i = 0; i < m->b; i += 2) {
@@ -358,12 +365,27 @@ static unsigned registry_info(unsigned key, const Name *name, Message *m) {
     m->a = v->type;
     return 0;
 }
+static unsigned registry_query(const RegistryValue *v, Message *m) {
+    unsigned capacity = m->a;
+    m->a = v->type;
+    m->b = v->size;
+    if (m->c) {
+        if (capacity < v->size)
+            return 234;
+        memcpy(m->data, v->data, v->size);
+        m->n = v->size;
+    }
+    return 0;
+}
+#include "machinereg.h"
 static unsigned registry_operation(unsigned owner, Message *m) {
     u64 handle = m->value;
     unsigned n = m->n;
     m->n = 0;
     KeyHandle base = {0, KeyAll, 0};
     KeyHandle *opened = 0;
+    if (handle == MACHINE_HIVE || handle == (u32)MACHINE_HIVE)
+        return machine_operation(owner, (KeyHandle){MachineBase, KeyAll, 0}, m, n);
     if (handle != USER_HIVE && handle != (u32)USER_HIVE) {
         unsigned i = number_index(handle, KeyBase, KeyTags);
         if (i >= registry->count[owner] ||
@@ -378,6 +400,8 @@ static unsigned registry_operation(unsigned owner, Message *m) {
         }
         opened = h;
         base = *h;
+        if (h->key > KeyLimit)
+            return machine_operation(owner, *h, m, n);
         if (registry->keys[h->key].deleted) {
             if (m->op == DeleteOpenKey && !n && (base.access & 0x10000))
                 return 0;
@@ -401,7 +425,7 @@ static unsigned registry_operation(unsigned owner, Message *m) {
                 return 259;
         } else if (!(base.access & KeyQuery))
             return 5;
-        key_summary(key, m);
+        registry_key_summary(&registry->keys[key], m);
         return 0;
     }
     if (m->op == DeleteOpenKey) {
@@ -434,16 +458,7 @@ static unsigned registry_operation(unsigned owner, Message *m) {
             return 5;
         if (!v)
             return 2;
-        unsigned capacity = m->a;
-        m->a = v->type;
-        m->b = v->size;
-        if (m->c) {
-            if (capacity < v->size)
-                return 234;
-            memcpy(m->data, v->data, v->size);
-            m->n = v->size;
-        }
-        return 0;
+        return registry_query(v, m);
     }
     if (!(base.access & KeySet))
         return 5;

@@ -10,6 +10,9 @@ if [[ $# == 1 && $1 == --cabinet ]]; then
 elif [[ $# == 1 && $1 == --large ]]; then
     suite=msilarge
     flags=(-DWITH_CABINET -DLARGE_CABINET)
+elif [[ $# == 1 && $1 == --locator ]]; then
+    suite=msiapp
+    flags=(-DWITH_CABINET -DLOCATOR_PRODUCT)
 elif [[ $# == 1 && $1 == --search-wide ]]; then
     suite=msiwide
     flags=(-DWITH_CABINET -DSEARCH_PRODUCT -DWIDE_FLAGS)
@@ -44,7 +47,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msilarge || $suite == msisearch || $suite == msiwide || $suite == msisvc || $suite == msiproduct ]]; then exit 0; fi
+if [[ $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiwide || $suite == msisvc || $suite == msiproduct ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

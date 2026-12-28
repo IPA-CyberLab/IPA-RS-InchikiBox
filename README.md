@@ -8,7 +8,7 @@ Linux上でWindows PE32+の一部を実行するMITライセンスの実験で�
 
 **RDP の試験**　[配布物](docs/rdp.md#配布物から開始) は `tools/rdp-start new` で文書一覧、[`tools/rdp-start new desk`](docs/remote.md#アプリ一覧から起動する) でメモ帳・電卓・カレンダー、[`new calendar`、`new diary`、`new sticky`、`new tray`、`new stamp`、`new courier`](docs/rdp.md#起動するアプリを選ぶ) で予定表、[日別メモ](docs/remote.md#予定表と日別メモ)、付箋、仕分け箱、絵工房、回覧板を起動できます。ソース版は Linux で `tools/host && tools/rdp-node fetch && tools/rdp-client && tools/rdp-notes new desk` を実行し、[SSH 転送と証明書の確認](docs/rdp.md) を行います。Windows では標準の「リモート デスクトップ接続」で `InchikiBox.rdp` を開きます。[Windows 側から起動](docs/rdp.md#windows-から-linux-のアプリも起動する) すると、Linux でのアプリの開始、SSH 転送と標準クライアントの起動をまとめて行えます。接続コードは起動した端末に表示します。1024 × 432 の操作欄で窓と日本語入力を切り替えられます。広い画面で 13 行の日本語メモを編集する場合は `.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk720` で `InchikiBox-768.rdp`（1024 × 768）を開きます。標準クライアントでの操作画面到達は未確認です。[クライアント別の確認範囲](docs/results.md#rdp) を参照してください。
 
-[InchikiBox 内への Tailscale 導入状況](docs/tailscale.md) · `--system-services` で自作の Windows サービス 5 件を起動し、小さな自作 MSI を仮想ディスクと読み取り専用媒体の両方から導入できます。`--msi-media` で公式 Tailscale MSI の製品・ファイル・サービス情報を照会できます。`--check-msi-media` では埋め込み CAB を最後まで検査します。私有の保存領域へ公式 x64 版 8 ファイルと ARM64 版 9 ファイルを展開し、再起動後に両 ISA から読み取りました。`--query-msi-media` では公式 MSI の既存製品検索を単独で試験しました。通常の導入、サービス起動、端末登録は未達です。
+[InchikiBox 内への Tailscale 導入状況](docs/tailscale.md) · `--system-services` で自作の Windows サービス 5 件を起動し、小さな自作 MSI を仮想ディスクと読み取り専用媒体の両方から導入できます。`--msi-media` で公式 Tailscale MSI の製品・ファイル・サービス情報を照会できます。`--check-msi-media` では埋め込み CAB を最後まで検査します。私有の保存領域へ公式 x64 版 8 ファイルと ARM64 版 9 ファイルを展開し、再起動後に両 ISA から読み取りました。`--query-msi-media` では公式 MSI の既存製品検索と OS 版の検索を個別に試験しました。通常の導入、サービス起動、端末登録は未達です。
 
 ## 最短の再現手順
 

@@ -1,6 +1,7 @@
 #include "msifiles.h"
 #include "msiservices.h"
 #include "msirelated.h"
+#include "msireglocator.h"
 // Require the complete supported sequence, in increasing Sequence order.
 // The physical order of database rows is immaterial. There is no dispatch
 // by PackageCode, ProductCode, filename or the contents of a payload.
@@ -189,6 +190,8 @@ static u32 msi_action_api(unsigned id, const u64 *a) {
         return err ? err : 87;
     if (msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("FindRelatedProducts")))
         return msi_related_products(s);
+    if (msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("AppSearch")))
+        return msi_app_search(s);
     if (!msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("INSTALL")))
         return 1626;
     return msi_run_install(s);

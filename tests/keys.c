@@ -34,6 +34,64 @@ static unsigned status(unsigned owner, unsigned op, u64 key, const u16 *name) {
     Message m = request(op, key, name);
     return registry_operation(owner, &m);
 }
+static void machine_views(void) {
+    machine_epoch = 713;
+    Message m = request(OpenKey, MACHINE_HIVE, u"Software");
+    m.a = KeyView32 | KeyView64 | KeyQuery;
+    CHECK(registry_operation(1, &m) == 87);
+    m = request(OpenKey, MACHINE_HIVE, u"Software");
+    CHECK(registry_operation(1, &m) == 5); // requests all access
+    CHECK(status(1, CreateKey, MACHINE_HIVE, u"Software\\Test") == 5);
+    CHECK(status(1, DeleteKey, MACHINE_HIVE, u"Software") == 5);
+    CHECK(status(1, CloseKey, MACHINE_HIVE, u"") == 0);
+    for (unsigned i = 0; i < 2; i++) {
+        m = request(OpenKey, (u32)MACHINE_HIVE, u"SOFTWARE\\MicROsoft");
+        m.a = (i ? KeyView32 : KeyView64) | KeyQuery | KeyEnumerate;
+        CHECK(!registry_operation(1, &m));
+        unsigned parent = m.a;
+        CHECK(status(2, OpenKey, parent, u"Windows NT") == 6);
+        m = request(IndexKey, parent, u"");
+        m.a = 0;
+        CHECK(!registry_operation(1, &m) && m.n == KeySummaryBytes + 20 &&
+              decode(m.data, 8) == machine_epoch && decode(m.data + 8, 4) == 1);
+        m = request(OpenKey, parent, u"windows nt\\CURRENTversion");
+        m.a = KeyQuery;
+        CHECK(!registry_operation(1, &m));
+        unsigned id = m.a;
+        CHECK(!status(1, CloseKey, parent, u""));
+        CHECK(status(1, ReadKeyInfo, parent, u"") == 6);
+        CHECK(status(1, WatchKey, id, u"") == 50);
+        CHECK(status(1, SetValue, id, u"CurrentBuildNumber") == 5);
+        CHECK(status(1, DeleteValue, id, u"UBR") == 5);
+        CHECK(status(1, DeleteOpenKey, id, u"") == 5);
+        m = request(ReadKeyInfo, id, u"");
+        CHECK(!registry_operation(1, &m) && decode(m.data + 16, 4) == 5);
+        m = request(QueryValue, id, u"ubr");
+        m.a = 3;
+        m.c = 1;
+        CHECK(registry_operation(1, &m) == 234 && m.a == 4 && m.b == 4 && !m.n);
+        m = request(QueryValue, id, u"UBR");
+        m.a = 4;
+        m.c = 1;
+        CHECK(!registry_operation(1, &m) && m.n == 4 && decode(m.data, 4) == TargetRevision);
+        m = request(ReadValueInfo, id, u"CurrentBuildNumber");
+        CHECK(!registry_operation(1, &m) && m.a == 1 && m.n - m.b == 12);
+        CHECK(decode(m.data + m.b, 2) == '2' && !decode(m.data + m.n - 2, 2));
+        m = request(IndexValue, id, u"");
+        m.a = 0;
+        CHECK(!registry_operation(1, &m) && m.a == 4 && decode(m.data + m.b, 4) == TargetMajor);
+        m = request(IndexValue, id, u"");
+        m.a = VersionEntries;
+        CHECK(registry_operation(1, &m) == 259);
+        CHECK(status(1, QueryValue, id, u"Fake") == 2);
+        CHECK(!status(1, CloseKey, id, u""));
+        CHECK(status(1, QueryValue, id, u"UBR") == 6);
+    }
+    CHECK(!state_dirty && !registry->keys[0].children);
+    CHECK(status(1, OpenKey, USER_HIVE, u"SOFTWARE") == 2);
+    registry_release(1);
+    memset(&storage, 0, sizeof storage);
+}
 static void registry_views(void) {
     Message m = request(CreateKey, USER_HIVE, u"Software\\Classes");
     m.a |= KeyView64;
@@ -203,11 +261,13 @@ void boot(long *args) {
     registry = &storage;
     if (args[0] == 2)
         invalid_snapshot(*(char *)args[2]);
+    machine_views();
     registry_views();
     key_slots();
     native_keys();
     key_tree();
-    CHECK(status(0, OpenKey, 0xffffffff80000002ul, u"test") == 6);
+    CHECK(status(0, OpenKey, MACHINE_HIVE, u"test") == 2);
+    CHECK(status(0, OpenKey, 0xffffffff80000003ul, u"test") == 6);
     CHECK(status(0, OpenKey, USER_HIVE, u"a") == 2);
     CHECK(status(0, CreateKey, USER_HIVE, u"a\\\\b") == 87);
     CHECK(status(0, CreateKey, USER_HIVE, u"設定\\") == 87);

@@ -1,6 +1,7 @@
 // OS version reporting is process-wide. The application manifest controls
 // the Win32 view, not the native NT version or any individual DLL import.
 #include "manifest.h"
+#include "target.h"
 enum {
     VerMinor,
     VerMajor,
@@ -15,9 +16,10 @@ enum {
 typedef struct {
     u32 field[8];
 } OperatingVersion;
-static const OperatingVersion versions[] = {[LegacyApps] = {{2, 6, 9200, 2, 0, 0, 0x100, 1}},
-                                            [Windows81Apps] = {{3, 6, 9600, 2, 0, 0, 0x100, 1}},
-                                            [Windows11Apps] = {{0, 10, 26300, 2, 0, 0, 0x100, 1}}};
+static const OperatingVersion versions[] = {
+    [LegacyApps] = {{2, 6, 9200, 2, 0, 0, 0x100, 1}},
+    [Windows81Apps] = {{3, 6, 9600, 2, 0, 0, 0x100, 1}},
+    [Windows11Apps] = {{TargetMinor, TargetMajor, TargetBuild, 2, 0, 0, 0x100, 1}}};
 static unsigned app_level;
 #define VersionMaskFlag (1ul << 63)
 static u32 ver_offset(unsigned i, int wide) {

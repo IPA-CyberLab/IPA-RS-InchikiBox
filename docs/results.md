@@ -2043,3 +2043,7 @@ tests/install-service
 関連製品検索は両列で 16 / 32 ビットの属性それぞれ 9 行中 5 行が一致。版の上下限、4 番目の数値、言語一覧、除外、別ファミリー、既存値への追記、再実行、制限セッションを検査した。別の空の保存領域では製品、関連製品とも 0 件。壊れた GUID を含む導入、再導入、上位ビットの異常を含む検索のいずれも失敗し、保存領域のメタデータは不変。未検証の顧客アプリの隔離と Windows 実機上のシステム変更はこの合否に含めていない。
 
 `tools/host` の後に `tests/install-product` を実行する。未生成の場合、`tools/author-msi --product`、`--search`、`--search-wide` を各 1 回実行し、テスト資材の SHA-256 を照合する。PE はコミット済みの共通ファイルを利用する。再生成を照合する場合は空の build で `tools/msiproduct-probe`、`tools/msisearch-probe`、`tools/msiupgrade-probe`、`tools/msischema-probe` を各 1 回実行する。
+
+### レジストリからの MSI プロパティ検出
+
+2026-12-28。Linux x86-64 で `tools/host`、`tests/installer-search`。自作検査 PE は両 ISA で `10.0.26300.10253`、自作 MSI と検査 PE の組み合わせ 4 件で `AppSearch=0 registry=ok directory=ok rollback=ok` を確認。ユーザー領域と機器領域の同名キーを混同しないこと、負の整数、先頭の #、日本語、バイナリ、環境変数表現、既定値、値名の置換、フォルダー削除後の検索、未対応値での取り消しを含む。旧ハンドルと変更拒否は `tests/keys.c` で検査する。検査 PE の再生成は `tools/machinever-probe`、`tools/msiapp-probe`、`tools/msiloc-probe`、`tools/msisignature-probe`。自作の媒体は `tools/author-msi --locator` で生成。Windows 補助機の実行と対象ビルド実機での合否を区別する。

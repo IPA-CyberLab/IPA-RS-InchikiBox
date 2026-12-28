@@ -273,3 +273,20 @@ done
 ```
 
 通常の INSTALL は引き続き未対応の表を拒否する。[自作の製品登録](design.md#msi-の製品登録と検索) には、現時点では外部の大容量媒体をそのまま適用できない。続くプロパティ保存、AppSearch、前提条件検査、製品固有の処理は別々に検証する。
+
+### レジストリ検索
+
+2026-12-28。Linux x86-64 で 1.106.6 の公式 2 媒体と両 ISA の自作 PE を組み合わせ、4 件で `AppSearch=0 major=#10 build=26300`。AppSearch 36 行、RegLocator 36 行。うち 1 件は DrLocator で旧フォルダーを参照。Signature は空だった。メジャー版は DWORD、ビルド番号は文字列として処理した。空の保存領域に旧版、管理者ポリシー、Tailscale の設定を事前に書き込んでいない。
+
+```bash
+for reader in x86_64 aarch64; do
+    build/inchiki --msi-media "$MSI" "tests/msiloc/$reader.exe"
+    build/inchiki --msi-media "$MSI" --args private "tests/msiloc/$reader.exe"
+    build/inchiki --msi-media "$MSI" "tests/msisignature/$reader.exe"
+    build/inchiki --msi-media "$MSI" --args private "tests/msisignature/$reader.exe"
+    build/inchiki --query-msi-media "$MSI" "tests/msiapp/$reader.exe"
+    printf '\n'
+done
+```
+
+この試験は AppSearch を個別に呼ぶ。実際の順序にはその前後にプロパティを保存・復元するアクションと、さらに DLL 形式のアクションがある。導入、起動、認証の成功条件とは区別する。

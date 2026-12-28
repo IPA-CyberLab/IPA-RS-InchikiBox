@@ -636,6 +636,7 @@ static _Noreturn void broker(void) {
     };
     struct Storage *store = (struct Storage *)reserve(sizeof *store);
     registry = &store->keys;
+    machine_epoch = utc_filetime();
     pipe_store = &store->streams;
     loopback = &store->network;
     section_store = &store->pages;

@@ -132,6 +132,12 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #endif
 #define FAMILY_ID "{79A232F3-EF29-4790-A677-D396FA26CF55}"
 #endif
+#ifdef LOCATOR_PRODUCT
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#define PACKAGE_X64 "{B852C753-C9BD-4F45-9AF9-55C72F4CE975}"
+#define PACKAGE_A64 "{2621B007-33AA-47FF-8582-131C80027420}"
+#endif
 static void summary(int arm) {
     Stream *s = stream("\005SummaryInformation");
     append(s, 56 + 9 * 8);
@@ -221,6 +227,9 @@ static void rows(int arm) {
                            "Caption",
                            "\x93\xfa\x96\x7b"};
     TABLE(Property, props);
+#ifdef LOCATOR_PRODUCT
+#include "../msiapp/locator.h"
+#endif
 #ifdef SEARCH_PRODUCT
 #include "../msisearch/upgrade.h"
 #endif
@@ -287,6 +296,9 @@ static void rows(int arm) {
     static const char *const steps[] = {
 #ifdef SEARCH_PRODUCT
         "FindRelatedProducts",0,"25",
+#endif
+#ifdef LOCATOR_PRODUCT
+        "AppSearch",0,"300",
 #endif
         "CostInitialize",  0, "800",  "FileCost",          0, "900",  "CostFinalize", 0, "1000",
         "InstallValidate", 0, "1400", "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",

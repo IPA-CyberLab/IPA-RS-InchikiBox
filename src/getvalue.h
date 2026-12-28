@@ -28,6 +28,8 @@ static u32 reg_get_snapshot(const u64 *a, Message *m) {
         Message open = {.op = OpenKey, .value = key, .a = KeyQuery};
         if (a[3] & GetView32)
             open.a |= KeyView32;
+        if (a[3] & GetView64)
+            open.a |= KeyView64;
         if (!reg_name_arg(&open, a[1]))
             return 87;
         u32 status = rpc(&open);
