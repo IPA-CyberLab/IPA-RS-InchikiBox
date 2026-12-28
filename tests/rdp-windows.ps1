@@ -193,6 +193,46 @@ try {
         }
     } finally { $reader.Dispose() }
     if ($env:NODE_OPTIONS -or $env:NODE_PATH) { throw 'Unexpected Node environment' }
+    # A separate consent window can leave MainWindowHandle unchanged.
+    # Query only this verified mstsc PID on the disposable comparison host.
+    # Do not ask for names, text, screenshots, child controls or any action.
+    $uiReady = $false
+    try {
+        Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
+        Add-Type -AssemblyName UIAutomationTypes -ErrorAction Stop
+        $uiReady = $null -ne [System.Windows.Automation.AutomationElement]::ProcessIdProperty
+    } catch {}
+    Write-Host "mstsc window properties available=$uiReady"
+    function Read-InchikiWindowCounts([int]$ProcessId) {
+        if (!$uiReady) { return 'unavailable' }
+        try {
+            $element = [System.Windows.Automation.AutomationElement]
+            $pattern = [System.Windows.Automation.WindowPattern]
+            $blockedByModal = [System.Windows.Automation.WindowInteractionState]::BlockedByModalWindow
+            $filter = [System.Windows.Automation.PropertyCondition]::new($element::ProcessIdProperty,$ProcessId)
+            $depth = [System.Windows.Automation.TreeScope]::Children
+            $items = $element::RootElement.FindAll($depth,$filter)
+            if ($items.Count -gt 16) { return 'limit' }
+            $shown = $modal = $blocked = $disabled = 0
+            foreach ($item in $items) {
+                if ($item.GetCurrentPropertyValue($element::ProcessIdProperty,$true) -ne $ProcessId) {
+                    return 'unavailable'
+                }
+                if ([object]::Equals($item.GetCurrentPropertyValue($element::IsOffscreenProperty,$true),$false)) {
+                    $shown++
+                }
+                if ([object]::Equals($item.GetCurrentPropertyValue($element::IsEnabledProperty,$true),$false)) {
+                    $disabled++
+                }
+                if ([object]::Equals($item.GetCurrentPropertyValue($pattern::IsModalProperty,$true),$true)) {
+                    $modal++
+                }
+                if ([object]::Equals($item.GetCurrentPropertyValue($pattern::WindowInteractionStateProperty,$true),
+                    $blockedByModal)) { $blocked++ }
+            }
+            return "top=$($items.Count) shown=$shown modal=$modal blocked=$blocked disabled=$disabled"
+        } catch { return 'unavailable' }
+    }
     function Read-InchikiWindow([int]$ProcessId) {
         $instance = $null
         try {
@@ -202,8 +242,9 @@ try {
             if ($instance.MainModule.FileName -ne $client -or $instance.StartTime -lt $start) {
                 return 'unavailable'
             }
-            if ($instance.MainWindowHandle -eq [IntPtr]::Zero) { return 'no-main' }
-            return 'main'
+            $main = if ($instance.MainWindowHandle -eq [IntPtr]::Zero) { 'no-main' } else { 'main' }
+            $counts = Read-InchikiWindowCounts $ProcessId
+            return "$main $counts"
         } catch { return 'unavailable' }
         finally { if ($instance) { $instance.Dispose() } }
     }

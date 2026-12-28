@@ -115,7 +115,7 @@ Get-FileHash .\InchikiBox.rdp -Algorithm SHA256
 mstsc.exe .\InchikiBox.rdp
 ```
 
-4. 設定ファイルは未署名です。手動の例の接続先は `127.0.0.1:13389` です。スクリプトで別の待受番号を指定したときは、その番号と 127.0.0.1 が表示されていることを確認します。クリップボード、ドライブ、プリンター、マイクなどはすべてオフのままにします。見覚えのない要求や資格情報の入力欄が出たら中止します。組織で NLA が必須の場合や未署名ファイルが禁止されている場合は利用できません。ポリシーは変更しません。
+4. 設定ファイルは未署名です。[2026 年 4 月の更新以降の警告](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings) は接続先の証明書の確認とは別です。初回の説明やファイルを開くたびの確認が表示されている間は、接続がまだ始まらない場合があります。手動の例の接続先は `127.0.0.1:13389` です。スクリプトで別の待受番号を指定したときは、その番号と 127.0.0.1 が表示されていることを確認します。クリップボード、ドライブ、プリンター、マイクなどはすべてオフのままにします。見覚えのない要求や資格情報の入力欄が出たら中止します。組織で NLA が必須の場合や未署名ファイルが禁止されている場合は利用できません。ポリシーは変更しません。
 5. 接続先の証明書は起動ごとに作る自己署名のサーバー証明書です。証明書を表示し、SSH 端末の `TLS SHA-256` と照合します。SHA-256 が表示されない場合、公開証明書だけを **DER エンコードのバイナリ X.509** で保存し、`Get-FileHash .\station.cer -Algorithm SHA256` で確認できます。コロンを除いた 64 桁が一致しない場合、確認できない場合は接続しません。信頼ストアへの追加や警告の恒久的な無効化は不要です。
 6. 日本語の接続画面で `CODE` の 32 桁を半角英数で入力し、Enter を押します。Backspace で 1 桁、Esc で入力全体を消せます。連続 3 回失敗すると該当の受付を終了します。接続開始後の TLS と画面準備、コード入力には各 120 秒の上限があります。
 
@@ -199,6 +199,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 接続前に同梱スクリプトの引数と設定の検査を通信なしで試します。[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview) がある場合は [ssh -G の仕様](https://man.openbsd.org/OpenBSD-7.5/ssh.1) を基に、架空のローカル転送設定を読み取れるかを確認します。実際の転送の認可や通信は試しません。接続後は起動した mstsc のプロセス ID と開始時刻で絞り込み、参照可能ならクライアントのイベント番号、226 の前後の状態・事象・エラー番号と 1026 の数値の切断理由だけを追加で記録します。クライアント側が切断した後、イベントの記録のために最大 2.5 秒だけ待ってから比較用プロセスを終了します。証明書の内容、利用者名やイベント本文は収集しません。
 
 接続段階ごとの経過ミリ秒と、試験で起動した標準クライアントの主ウィンドウが見つかったかを記録します。.NET 10 の [Process.Refresh](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.refresh?view=net-10.0) と [MainWindowHandle](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainwindowhandle?view=net-10.0) を参照し、同じ実行ファイルと開始時刻を確かめてから調べます。400 ms ごとの標本であり、短時間だけの表示や隠れた窓は検出できない場合があります。窓の題名、文字列や画像は取得しません。窓を検出してもダイアログの種類や切断の原因は断定できません。
+
+2026-12-28 確認。比較機で .NET 10 の UI Automation が使える場合、試験用の [プロセス ID](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.processidproperty?view=windowsdesktop-10.0) でデスクトップ直下だけを [検索](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.findall?view=windowsdesktop-10.0) し、[各状態](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.getcurrentpropertyvalue?view=windowsdesktop-10.0) の数を記録します。top は窓の総数、shown は画面外でない窓、modal は [モーダル](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.windowpattern.ismodalproperty?view=windowsdesktop-10.0)、blocked は [モーダルによる操作待ち](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.windowinteractionstate?view=windowsdesktop-10.0)、disabled は無効な窓です。取得不可、他プロセスの窓、16 個を超える場合は個別の数を報告しません。未対応のプロパティは数えません。試験側が打ち切った場合は終了コードの代わりに stopped を記録します。利用者向けの起動スクリプトにはこの観測機能を含めません。
 
 ログの `transport` には、未接続の `none`、TCP のみの `tcp`、X.224 選択の `x224`、TLS 確立の `tls`、クライアント設定の取得まで進んだ `gcc` のいずれかが出ます。証明書の確認待ちなどで止まる可能性があります。いずれも画面表示やキー入力の合格には数えません。
 

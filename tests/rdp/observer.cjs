@@ -118,8 +118,8 @@ async function run(self, mode, maxVersion) {
                     initial(24, 1, 432).toString('base64') + '\n');
             } else {
                 child = spawn(process.argv[3], args, {stdio: 'ignore', timeout: 20000});
-                // The parent checks only the presence of our test process's
-                // main window. Do not read its text, drive it or dismiss it.
+                // The parent samples window state only for our comparison
+                // process. Do not read text, drive or dismiss any dialogs.
                 const sample = () => {
                     if (child.pid && child.exitCode === null && child.signalCode === null)
                         console.log('mstsc sample mode=' + mode + ' max=' + maxVersion + ' process=' +
@@ -155,8 +155,12 @@ async function run(self, mode, maxVersion) {
         attempt?.close();
         server.close();
     }
-    if (mode !== 'schannel' && child?.pid)
+    if (mode !== 'schannel' && child?.pid) {
+        const result = stoppedByTest ? 'stopped' :
+            Number.isInteger(child.exitCode) ? String(child.exitCode) : 'unavailable';
+        console.log('mstsc completion mode=' + mode + ' max=' + maxVersion + ' exit=' + result);
         console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
+    }
     const label = self ? 'self' : mode === 'schannel' ? 'Schannel' : 'mstsc';
     console.log(label + ' elapsed_ms mode=' + mode + ' max=' + maxVersion + ' ' + marks.join(' ') +
         ' total=' + elapsed() + ' stoppedByTest=' + stoppedByTest);

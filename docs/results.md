@@ -1736,6 +1736,8 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 
 時刻は待ち受け開始からの経過で、クライアントの起動を含む。直接指定はどちらも ECONNRESET で、設定ファイルは試験が 15 秒後に打ち切った。[c29e14a8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52234225235/job/161528733522) でも直接指定は確立から 38 ms、28 ms 後に切断された。400 ms 間隔の標本では直接指定の主ウィンドウだけが観測された。確認ダイアログの内容や原因は不明で、設定の信頼や証明書の承認を自動化していない。Schannel の受信結果は合成データによる比較である。
 
+[28d752ca の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52235293459/job/161532111280) で、起動と再開のコマンド作成、起動情報の読取り、不正入力の拒否を Windows PowerShell 5.1.26100.34029 と PowerShell 7.6.11 で確認。模擬の標準入出力を使った試験で、SSH による Linux への接続と標準クライアントの手動操作は未検証。
+
 ## 関連付けの再照会
 
 [Windows の 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52201207603) と [次の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52202604887) で、`assocfind`、`assocwa`、`assocaw`、`imgorder`、`execwide`、`execansi`、`imgcounts`、`imgpipe`、`assocprobe` の各 PE の SHA-256 と 96 ワードを照合し、Windows の x64 と ARM64 で同じ観測値を得た。対象は英語環境の 26100.34034 と 26200.10251。後の比較の初回 x64 ジョブでは別の `editpaste` が失敗した。既存の期待値と PE を保ち、[再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52202604887/job/161452076847) で通った。クリップボードの変動原因は未特定。
