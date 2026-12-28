@@ -2597,3 +2597,9 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28、手元の Linux x86-64。`source tools/workspace-env && tools/host && tools/unit && tests/install-long`。自作サービスと自作 msiserver はそれぞれ AMD64 と ARM64 を使い、照会はサービスの反対の ISA とした。4 組とも導入時に `VDRLPSX`、終了 0。V は PE 内の離れた位置の値を照合済み、L は 2 件の実行中のサービスに別々の PID があることをゲストから確認済み。停止後の状態は 1、保存先から再起動後の状態は 4、停止と終了を観測した。サービス PE は AMD64 2232320 バイト、ARM64 2232832 バイトで、[PE](../tests/longsvc/SHA256SUMS) と [MSI](../tests/longsvc/PACKAGES.sha256) を固定した。
 
 承認用 EXE の最終 1 バイトだけを変更した場合は導入が 1603、製品のサービスが未登録のまま、既存の発行済み領域も不変。再起動でもエラー 193、ランタイムの終了 255 で保存先の SHA-256 は不変。`tests/volumeimage.c` ではページの途中から始まる 3 部分を使い、承認後の途中と最後の変更、読み出しエラー、要求長、再送、別の所有者を試験した。従来の小さいサービスと 120 MiB の CAB の生成結果は同じハッシュを維持した。Windows でのこの MSI の実行および実際の Pod 間の分離は未検証。
+
+### DLL の検索キーと名前なしの公開
+
+[5ac92927 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52400978257/job/162089080721) では `ordstatus` が組み込み 3 DLL とも不存在名 127、65535 番 182、0 番 87 を記録した。反映後の Linux x86-64 で `tests/runtime-values` により AMD64 と ARM64 の両 PE の出力を確認。`tests/runtime-libs` は自作 DLL の読み直し前後で、ともに 7 番の結果 42、9 番の結果 32、番号 8 の空きは NULL、エラー 127。空きの Windows 比較は未検証。
+
+[同じホストの f4829e69](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52402562505/job/162094455387) で AMD64 の serviceimage は `dense=26738688 scratch=262144 workers=117,467`、終了 0。このジョブは別の `lcwidth` で 5 秒を超えて停止。原因不明。先の 5ac92927 では同じ 96 項目が完了しており、時間制限や期待値を変えていない。[ARM64 Windows 11 25H2 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52396463133/job/162073779654) では gscookie、gspreset、gsother、manyframes の出力が Server x64 と一致。従来の範囲外番号の検査で後段が失敗した版。いずれも英語版の補助比較。

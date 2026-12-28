@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/ordgap/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/IBOrdGap.dll && ! -e $out/client.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/exportpool/report.def -l "$out/kernel32.lib"
+    for source in slots client; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+            -c "tests/ordgap/$source.c" -o "$out/$source.obj"
+    done
+    lld-link /nodefaultlib /dll /noentry /def:tests/ordgap/slots.def /timestamp:0 /out:"$out/IBOrdGap.dll" "$out/slots.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" \
+        "$out/client.obj" "$out/kernel32.lib"
+done
+(cd build/ordgap && sha256sum */IBOrdGap.dll */client.exe >SHA256SUMS)
+cmp tests/ordgap/SHA256SUMS build/ordgap/SHA256SUMS

@@ -184,6 +184,8 @@ static u64 module_filename(const u64 *a, int wide, int basename) {
     return copy_image_name(module_path(index, &scratch), a, wide, basename);
 }
 static u64 proc_address(unsigned index, u64 value) {
+    if (!value)
+        return error(87);
     char name[128];
     if (value >= 65536)
         for (unsigned i = 0;; i++) {
@@ -205,7 +207,14 @@ static u64 proc_address(unsigned index, u64 value) {
     if (index && index != NtKernel) {
         if (sparse_exports(index) && value < 65536) {
             unsigned id = numbered_service(index, value);
-            return id == ApiCount ? error(127) : bind_service(index, id);
+            if (id != ApiCount)
+                return bind_service(index, id);
+            // A hole in a partial table is distinct from an ordinal
+            // above the table. Never turn a hole into callable code.
+            for (unsigned i = 0; i < ApiCount; i++)
+                if (module_exports(index, i) && service_number(i) > value)
+                    return error(127);
+            return error(182);
         }
         unsigned ordinal = 0;
         for (unsigned i = 0; i < ApiCount; i++) {
@@ -216,7 +225,7 @@ static u64 proc_address(unsigned index, u64 value) {
                 return bind_service(index, i);
         }
     }
-    return error(127);
+    return error(value < 65536 ? 182 : 127);
 }
 #include "loaderlist.h"
 #include "dynamic.h"

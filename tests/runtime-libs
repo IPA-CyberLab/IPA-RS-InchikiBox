@@ -103,3 +103,13 @@ for arch in x86_64 aarch64; do
     reject 'invalid export table' --dynamic "$root/client.exe" "$tmp/many3.dll" "$dll"
     echo "Named and ordinal exports guest=$arch slots=72,216,256 denied=257,288 reload passed"
 done
+# A non-one base, a hole and a NONAME export. Only the two valid
+# procedures are called, and the error cases repeat after unloading.
+(cd tests/ordgap && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    root=tests/ordgap/$arch
+    timeout 10 build/inchiki --dynamic "$root/client.exe" "$root/IBOrdGap.dll" </dev/null >"$tmp/out" 2>"$tmp/err"
+    [[ ! -s $tmp/err ]]
+    printf 'miss=127,87,182,182,0,127/127,87,182,182,0,127' | cmp - "$tmp/out"
+    echo "Sparse DLL guest=$arch $(cat "$tmp/out")"
+done

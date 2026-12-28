@@ -130,8 +130,8 @@ static void check_table(unsigned index) {
             step_x64();
         CHECK(pc == GATE + id * GateStride && imports[id]);
     }
-    CHECK(!API(GetProcAddress, base, span + 1) && last_error == 127);
-    CHECK(!API(GetProcAddress, base, 0) && last_error == 127);
+    CHECK(!API(GetProcAddress, base, span + 1) && last_error == 182);
+    CHECK(!API(GetProcAddress, base, 0) && last_error == 87);
     handler_count = 1;
     for (unsigned off = 0; off < SystemSpan; off += Page) {
         CHECK(!cpu_access(base + off, 1, W) && pending_trap == GuestAccess);

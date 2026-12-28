@@ -776,3 +776,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。serviceimage の C、DEF、アセンブリ、試験とメモリ配分は自作 MIT。既存の Ubuntu LLVM 18.1.3 で PE 2 本を生成した。データ領域は自作の数値とゼロ埋めのみ。Windows の DLL は配布物や生成用入力に含めない。
 
 2026-12-28。longsvc、MSI の生成と分割転送の試験は自作 MIT。既存の自作サービス、DEF、MSI 作成器、既存の LLVM 18.1.3 を使用した。PE のデータ領域は自作の数値とゼロ列、MSZIP の格納ブロックと追加 FAT は自作。第三者のサービス、Windows の DLL や圧縮ライブラリを使用していない。
+
+2026-12-28。ordgap の C、DEF、DLL、呼び出し元と試験は自作 MIT。既存の自作 report.def と LLVM 18.1.3 を使用し、CRT と外部ライブラリを含めない。適合試験のため 2 ISA の EXE と DLL を格納した。
