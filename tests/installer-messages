@@ -10,7 +10,7 @@ cleanup() {
     rmdir "$dir"
 }
 trap cleanup EXIT
-expected='initial=1 previous=1 level=2 modes=8 info=1 filtered=0 replace=1 user=7 remove=1 quiet=0 calls=2 matched=3 order=67 restore=2'
+expected='initial=1 previous=1 level=2 modes=8 info=1 filtered=0 replace=1 user=7 remove=1 quiet=0 calls=2 matched=0 order=67 restore=2'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/msiui/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
@@ -19,7 +19,7 @@ for guest in x86_64 aarch64; do
     echo "MSI notifications guest=$guest $expected"
 done
 (cd tests/msitext && sha256sum --strict --quiet -c SHA256SUMS)
-expected='info=1/1/item_79/item_79 user=1/1/item_81/item_81 text=1/1/item_item/item_item plain=1/1/item/item'
+expected='info=1/1/item_79/??_79?item_79 user=1/1/??_81?item_81/??_81?item_81 text=1/1/??_item?item_item/??_item?item_item plain=1/1/item/item'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/msitext/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
@@ -28,7 +28,7 @@ for guest in x86_64 aarch64; do
     echo "MSI text guest=$guest $expected"
 done
 (cd tests/msishape && sha256sum --strict --quiet -c SHA256SUMS)
-expected='quiet=0/x_[1]/x_79/ info=1/x_[1]/x_79/x_79 again=1/x_[1]/x_81/x_81 user=1/x_[1]/x_81/x_81 two=1/[2]/42/42 plain=1/x/x/x'
+expected='quiet=0/??_[1]?x_[1]/??_79?x_79/ info=1/??_[1]?x_[1]/??_79?x_79/??_79?x_79 again=1/??_[1]???_[1]?x_[1]/??_81???_81?x_81/??_81???_81?x_81 user=1/x_[1]/x_81/x_81 two=1/??_[1]?[2]/??_81?42/??_81?42 plain=1/??_[1]?x/??_81?x/??_81?x'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/msishape/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
@@ -37,11 +37,30 @@ for guest in x86_64 aarch64; do
     echo "MSI field zero guest=$guest $expected"
 done
 (cd tests/msitag && sha256sum --strict --quiet -c SHA256SUMS)
-expected='int=0 user=0 zero=0 neg=0 num=0 text=0 empty=0'
+expected='int=0,24773,22577,32,91,49,93,12290 user=0 zero=0 neg=0 num=0,24773,22577,32,91,49,93,12290 text=0 empty=0'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/msitag/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
     [[ ! -s $dir/errors ]]
     cmp "$dir/expected" "$dir/received"
     echo "MSI info prefix guest=$guest $expected"
+done
+(cd tests/msicost && sha256sum --strict --quiet -c SHA256SUMS)
+(cd tests/msimodes && sha256sum --strict --quiet -c SHA256SUMS)
+for guest in x86_64 aarch64; do
+    expected='before=1627 old=0,2,4294967295 init=0 progress=0 files=0 final=0 complete=1 target=0,1 source=0,1 current=0,2,3 unknown=1607,71,72 small=234,1 missing=267'
+    printf '%s' "$expected" >"$dir/expected"
+    for profile in normal private; do
+        args=()
+        if [[ $profile == private ]]; then args=(--args private); fi
+        timeout 12 build/inchiki "${args[@]}" "tests/msicost/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+        [[ ! -s $dir/errors ]]
+        cmp "$dir/expected" "$dir/received"
+        echo "MSI costing guest=$guest $profile $expected"
+    done
+    printf '%s' 'msi flags independent' >"$dir/expected"
+    timeout 12 build/inchiki "tests/msimodes/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+    echo "MSI restart flags guest=$guest session isolation and close passed"
 done

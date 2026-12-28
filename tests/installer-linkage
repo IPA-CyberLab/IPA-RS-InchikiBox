@@ -62,7 +62,8 @@ done
 for cpu in x86_64 aarch64; do
     timeout 16 build/inchiki "tests/msiord/$cpu.exe" </dev/null >"$dir/$cpu.txt" 2>"$dir/err"
     [[ ! -s $dir/err ]]
-    grep -Exq '8=(Msi[a-zA-Z0-9]+|none)(,[0-9]+=(Msi[a-zA-Z0-9]+|none)){28}' "$dir/$cpu.txt"
+    printf '%s' "$(cat tests/msiord/observed.txt)" >"$dir/expected"
+    cmp "$dir/expected" "$dir/$cpu.txt"
     echo "MSI ordinal comparison $cpu $(cat "$dir/$cpu.txt")"
 done
 cmp "$dir/"{x86_64,aarch64}.txt
@@ -70,7 +71,35 @@ cmp "$dir/"{x86_64,aarch64}.txt
 for cpu in x86_64 aarch64; do
     timeout 16 build/inchiki "tests/msislots/$cpu.exe" </dev/null >"$dir/$cpu.txt" 2>"$dir/err"
     [[ ! -s $dir/err ]]
-    grep -Exq 'slots=[0-9]+(,[0-9]+){63}' "$dir/$cpu.txt"
+    printf '%s' "$(cat tests/msislots/observed.txt)" >"$dir/expected"
+    cmp "$dir/expected" "$dir/$cpu.txt"
     echo "MSI named exports $cpu $(cat "$dir/$cpu.txt")"
 done
 cmp "$dir"/{x86_64,aarch64}.txt
+(cd tests/msiimport && sha256sum --strict --quiet -c SHA256SUMS)
+# Six public exports are imported with NONAME in both PEs. Change
+# the matching lookup and address entries of our first thunk together,
+# so the negative tests reach ordinal validation.
+for cpu in x86_64 aarch64; do
+    pe="tests/msiimport/$cpu.exe"
+    expect 0 'record=4109,2,26085,26412' "$pe"
+    mapfile -t slots < <(od -v -An -w8 -tu4 "$pe" | awk '$1==8 && $2==2147483648 {print (NR-1)*8}')
+    [[ ${#slots[@]} == 2 ]]
+    for kind in absent zero reserved; do
+        dest="$dir/$kind-$cpu.exe"
+        cp "$pe" "$dest"
+        case $kind in
+            absent) bytes='\xff\xff'; reason='unresolved msi.dll ordinal' ;;
+            zero) bytes='\x00\x00'; reason='invalid msi.dll ordinal' ;;
+            reserved) bytes='\x08\x00\x01'; reason='invalid msi.dll ordinal' ;;
+        esac
+        for offset in "${slots[@]}"; do
+            printf '%b' "$bytes" | dd of="$dest" bs=1 seek="$offset" conv=notrunc status=none
+        done
+        rc=0
+        timeout 16 build/inchiki "$dest" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+        [[ $rc == 255 && ! -s $dir/out ]]
+        grep -Fq "$reason" "$dir/err"
+    done
+    echo "MSI ordinal imports guest=$cpu record, absent, zero and reserved bits passed"
+done

@@ -2179,3 +2179,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 [サーバー x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52330668665/job/161848631110) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52330668665/job/161848630358) で `msiord` の 29 件の名前が一致した。その後 `msishape` の角括弧を正規表現で受け付けられず両ジョブは失敗。検査の誤りを修正し、接頭部の有無と末尾異物を自動試験にした。INFO 通知前後の差は、外部ハンドラーがなくてもフィールド 0 に残る。追加の `msitag` と `msislots` で接頭部の文字と公開関数の番号を分離して調べる。
 
 [別の x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52329524789/job/161844661714) の `bxstop` は存在とラベルのマスクが 196、表示が 0。モーダルループ内のタイマーが親の表示前に動く可能性に備え、親ウィンドウが可視になるまで試験操作を保留する。既存の期待値、時間上限、失敗検査は維持。`tools/class-probe` で `tests/bxbase/api.h` を使う 29 組をそれぞれ 1 回再生成し、ローカルで全 30 組の通常・負例を再確認。
+
+### Windows Installer の番号による呼出しと読取専用操作
+
+2026-12-28。`source tools/workspace-env`、`tools/host` の後に `tests/installer-linkage`、`tests/installer-database`、`tests/installer-messages`、`tests/character-types`、`tests/console-screen`。Linux x86-64 の隔離プロセスで自作 x64 と ARM64 PE を同じコマンドで実行した。自作 PE は `tests/{msiimport,msiview,msicost,msimodes}/SHA256SUMS` で固定。番号だけの 6 インポートによるレコード結果は両方 `4109,2,26085,26412`。存在しない番号、0、予約ビットは起動前に拒否。ビュー照会、重複、必須列、バッファ不足、費用計算の順序、設定変更後の無効化、セッション間の要求ビット独立性を検査した。再起動要求テストは互換環境だけで実行する。
+
+[自作 PE による 29 番号の照合](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52330668665) は補助 Windows 2 環境で一致。[Server 2025 x64 の追加観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52332871303/job/161856145740) から 64 個の名前の番号、製品言語 1041 の INFO 通知（正の番号でフィールド 0 に `情報 [1]。` が累積）、日本語文字属性、リダイレクト時の WriteConsoleW エラー 1 を確認した。画面 CP は参照先 65001、互換環境 932。MSI モードのマスクは参照先 8200、互換環境 8 で ZAWENABLED に差がある。この Windows ジョブは別の `editsecret` で貼り付けが選択範囲の削除だけに終わり失敗した。使い捨てクリップボードの補助試験だけでその全 96 語を記録後に最大 2 回再試行し、通常の正解との完全一致を求める。原因は未確定。

@@ -12,6 +12,7 @@ enum {
     ClassHex = 128,
     ClassAlpha = 256,
     ClassDefined = 512,
+    KindDiacritic = 2,
     KindSymbol = 8,
     KindKata = 16,
     KindHira = 32,
@@ -27,8 +28,10 @@ static int string_class(u16 c, unsigned type) {
     unsigned one = ClassDefined, two = 1, three = 0;
     if (c < 32 || (c >= 127 && c <= 159)) {
         one |= ClassControl;
-        if (c >= 9 && c <= 13)
+        if (c >= 9 && c <= 13) {
             one |= ClassSpace;
+            three = KindSymbol;
+        }
         if (c == 9)
             one |= ClassBlank;
         if (c == 9 || c == 11 || c == 31)
@@ -40,7 +43,7 @@ static int string_class(u16 c, unsigned type) {
     } else if (c == 32 || c == 0x3000) {
         one |= ClassSpace | ClassBlank;
         two = 10;
-        three = c == 32 ? KindHalf : KindFull;
+        three = c == 32 ? KindHalf | KindSymbol : KindFull;
     } else if (c < 127 || (c >= 0xff01 && c <= 0xff5e)) {
         u16 a = c < 127 ? c : c - 0xfee0;
         three = c < 127 ? KindHalf : KindFull;
@@ -63,25 +66,36 @@ static int string_class(u16 c, unsigned type) {
                 two = 7;
             else
                 two = 11;
-            three |= KindSymbol;
-            if (a == '-' || a == '\'' || a == '=')
+            if (a == '-' || a == '\'')
                 three |= KindLexical;
+            else {
+                three |= KindSymbol;
+                if (a == '\\' || a == '$' || a == '_' || a == '=' || a == '@' || a == '~')
+                    three |= KindLexical;
+            }
         }
     } else if ((c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff)) {
         one |= ClassAlpha;
-        three = KindFull | KindAlpha | KindIdeograph;
+        three = KindAlpha | KindIdeograph;
     } else if ((c >= 0x3041 && c <= 0x3096) || (c >= 0x30a1 && c <= 0x30fa) ||
                (c >= 0xff66 && c <= 0xff9f) || c == 0x3005 || c == 0x30fc ||
                (c >= 0x309d && c <= 0x309f) || (c >= 0x30fd && c <= 0x30ff)) {
         one |= ClassAlpha;
-        three = KindAlpha | (c >= 0xff66 ? KindHalf : KindFull);
-        if (c != 0x3005)
-            three |= c < 0x30a0 ? KindHira : KindKata;
+        three = KindAlpha;
+        if (c == 0x30fc)
+            three |= KindDiacritic | KindHira | KindKata;
+        else if (c >= 0xff66)
+            three |= KindHalf | KindKata;
+        else if (c != 0x3005)
+            three |= c < 0x30a0 ? KindHira : KindFull | KindKata;
+    } else if (c == 0x309b || c == 0x309c) {
+        two = 11;
+        three = KindLexical | KindFull | KindHira | KindKata | KindSymbol | KindDiacritic;
     } else if (c == 0x3001 || c == 0x3002 || (c >= 0x3008 && c <= 0x3011) || c == 0x30fb ||
-               c == 0x309b || c == 0x309c || (c >= 0xff61 && c <= 0xff65)) {
+               (c >= 0xff61 && c <= 0xff65)) {
         one |= ClassPunct;
         two = 11;
-        three = KindSymbol | (c >= 0xff61 ? KindHalf : KindFull);
+        three = c >= 0xff61 ? KindHalf | KindSymbol : KindFull;
     } else if (c >= 0xd800 && c <= 0xdfff) {
         one = 0;
         three = c < 0xdc00 ? KindHigh : KindLow;

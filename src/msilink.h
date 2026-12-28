@@ -59,6 +59,9 @@ static int link_stream_read(void *arg, unsigned offset, void *dest, unsigned n) 
     }
     return 1;
 }
+static int link_number(const char *dll, unsigned number) {
+    return same_ascii(module_names[Msi], dll) && numbered_service(Msi, number) != ApiCount;
+}
 static int link_declared(const char *dll, const char *name) {
     int owner = 0;
     for (unsigned i = 1; i < SystemLimit; i++)
@@ -111,7 +114,10 @@ static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
     requested = 1;
     if (!link_stream_index(view.stream))
         return msi_media_error(&msi_external->cf);
-    LinkInput input = {.source = &view, .read = link_stream_read, .known = link_declared};
+    LinkInput input = {.source = &view,
+                       .read = link_stream_read,
+                       .known = link_declared,
+                       .known_number = link_number};
     LinkInventory data;
     if (!link_inventory(&input, length, &data))
         return msi_external->cf.io ? msi_media_error(&msi_external->cf) : 193;

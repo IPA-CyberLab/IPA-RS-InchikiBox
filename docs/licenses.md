@@ -642,3 +642,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`src/chartype.h`、`src/wordorder.h`、`tests/strprofile`、`tests/msishape` は自作 MIT。公開 Win32 API の定数と独自の範囲判定を使い、Windows の照合表、DLL、ヘッダーを複製しない。既存 LLVM 18.1.3 と自作 DEF、既存の自作 MSI 試料だけで両 PE を生成。ホストのロケールや外部 CRT、追加のリンク先、再配布する第三者素材はない。
 
 2026-12-28。`src/fls.h`、`src/console.h`、`tests/fls`、`tests/screenio`、`tests/msitag`、`tests/msislots`、`tests/bxbase/api.h` と再生成した自作 PE は MIT。既存の自作宣言・定数表、CP932 対応表、試験用パッケージを使用。LLVM 18.1.3 の既存構成、CRT なし、配布物に追加する外部の DLL・フォント・実装や依存はない。番号照合は公開 API 名について同一プロセス内で一致を調べ、アドレスを保存しない。
+
+2026-12-28。`src/msiord.h`、`src/msiexports.def`、`src/msimodify.h`、`src/msicost.h`、`tests/{msiimport,msiview,msicost,msimodes}` と生成手順は自作 MIT。照合に使ったのは独自 PE の関数同一性、呼出結果、[公開 SDK の列挙値](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/MsiQuery.h)（確認時の blob `1d9180998602fa5769ed36fba8356cc8748ca3e8`）。SDK ヘッダー、DLL、インポートライブラリは取り込まない。既存の Ubuntu LLVM 18.1.3 で自作 .def と自作 MSI を使い、CRT なしで生成。依存と配布範囲の追加なし。

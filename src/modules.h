@@ -199,6 +199,10 @@ static u64 proc_address(unsigned index, u64 value) {
         return entry && entry->address ? entry->address : error(127);
     }
     if (index && index != NtKernel) {
+        if (index == Msi && value < 65536) {
+            unsigned id = numbered_service(index, value);
+            return id == ApiCount ? error(127) : bind_service(index, id);
+        }
         unsigned ordinal = 0;
         for (unsigned i = 0; i < ApiCount; i++) {
             if (!module_exports(index, i))

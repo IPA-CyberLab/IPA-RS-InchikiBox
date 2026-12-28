@@ -1,0 +1,8 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiCloseHandle @8 NONAME
+MsiCreateRecord @17 NONAME
+MsiRecordGetInteger @116 NONAME
+MsiRecordGetStringW @118 NONAME
+MsiRecordSetInteger @121 NONAME
+MsiRecordSetStringW @125 NONAME

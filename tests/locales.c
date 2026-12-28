@@ -88,7 +88,7 @@ static void classify(void) {
     CHECK(load(dst, 2) == 0x381 && load(dst + 2, 2) == 0x268);
     CHECK(load(dst + 4, 2) == 0x300 && load(dst + 6, 2) == 0x220 && load(dst + 8, 2) == 0xcccc);
     CHECK(LANGUAGE(GetStringTypeExW, 0x411, 4, text, 3, dst));
-    CHECK(load(dst + 4, 2) == 0x8180 && load(dst + 6, 2) == 0x220);
+    CHECK(load(dst + 4, 2) == 0x8100 && load(dst + 6, 2) == 0x220);
     CHECK(!LANGUAGE(GetStringTypeW, 1, text, 4, text) && last_error == 87);
     CHECK(!LANGUAGE(GetStringTypeW, 0, text, 1, dst) && last_error == 1004);
     CHECK(!LANGUAGE(GetStringTypeW, 2, text, 1, 0) && last_error == 87);

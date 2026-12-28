@@ -119,6 +119,15 @@ static void bind_imports(Module *image) {
                 targets[used++] = 0;
                 break;
             }
+            if (module == Msi && (name >> 63)) {
+                if (!(name & 0xffff) || (name & 0x7fffffffffff0000ul))
+                    fail("invalid msi.dll ordinal", name);
+                unsigned id = numbered_service(module, name & 0xffff);
+                if (id == ApiCount)
+                    fail("unresolved msi.dll ordinal", name & 0xffff);
+                targets[used++] = bind_service(module, id);
+                continue;
+            }
             if (!module && (name >> 63)) {
                 Export *target = ordinal_export(app, name & ~(1ul << 63));
                 if (!target || !target->address)
@@ -264,8 +273,8 @@ static void map_pe(Blob *blob, unsigned dll) {
     current->va = module_base(preferred, movable, movable && (field(o + 70, 2) & 64));
     u64 headers = field(o + 60, 4), extent = field(o + 56, 4), section = o + 240;
     if (!current->va || current->va % 65536 || current->va > STACK - module_room(current) ||
-        extent > module_room(current) || field(o + 32, 4) != Page || field(o + 36, 4) != 512 || headers % 512 ||
-        headers > length || headers > extent || headers < section + 40 * count)
+        extent > module_room(current) || field(o + 32, 4) != Page || field(o + 36, 4) != 512 ||
+        headers % 512 || headers > length || headers > extent || headers < section + 40 * count)
         fail("image layout", current->va);
     int in_place = current->bytes == file;
     PeSlice slices[96];

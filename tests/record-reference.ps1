@@ -345,6 +345,17 @@ function Invoke-RecordProbe {
                     $expectedRecord = Get-Content "$Folder/$basis.txt"
                 }
                 if ($report -cne $expectedRecord) {
+                    # On the disposable Windows desktop we once saw WM_PASTE
+                    # delete the selection without inserting our fixture.
+                    # Retain the trace and require a fresh exact match. No
+                    # alternate result is accepted, even on the last try.
+                    if ($Auxiliary -and $DisposableClipboard -and $Opt -eq 'editsecret' -and
+                        $Attempt -lt 3 -and $report -ceq (Get-Content "$Folder/deleted-only.txt")) {
+                        Write-Warning "$Guest $Opt $Hash paste only deleted selection, attempt=$Attempt"
+                        Start-Sleep -Milliseconds (120 * $Attempt)
+                        Invoke-RecordProbe -Opt $Opt -Path $Path -Hash $Hash -Folder $Folder -Attempt ($Attempt + 1)
+                        return
+                    }
                     # The auxiliary ARM64 guest also emitted a full trace
                     # with NUL as the first ANSI byte on empty TMP. Keep
                     # the complete observation rather than masking fields.

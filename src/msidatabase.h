@@ -123,8 +123,14 @@ static u32 msi_primary(MsiTable *t, u64 out) {
 }
 #include "msistream.h"
 #include "msibinary.h"
+#include "msimodify.h"
 static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
+    if (id == ApiMsiViewModify)
+        return view_modify(v, a[0], a[1], a[2]);
+    if (id == ApiMsiViewGetErrorW)
+        return view_get_error(v, a[1], a[2]);
     if (id == ApiMsiViewClose) {
+        view_reset(v, a[0]);
         v->active = v->cursor = v->bound = 0;
         return 0;
     }
@@ -132,7 +138,10 @@ static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
         MsiObject *arg = msi_lookup(a[1]);
         if ((u32)a[1] && (!arg || arg->kind != MsiRecord))
             return 6;
-        return v->binary ? msi_execute_stream(v, arg) : sql_execute(v, arg);
+        u32 status = v->binary ? msi_execute_stream(v, arg) : sql_execute(v, arg);
+        if (!status)
+            view_reset(v, a[0]);
+        return status;
     }
     int fetch = id == ApiMsiViewFetch;
     u64 out = a[fetch ? 1 : 2];
@@ -161,8 +170,10 @@ static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
         status = msi_binary_row(v, row, v->cursor);
     else
         status = sql_row(v, row, v->cursor);
-    if (fetch && !status)
+    if (fetch && !status) {
+        view_remember(a[0], row, v->cursor);
         v->cursor++;
+    }
     return msi_record_result(row, status, out);
 }
 static u32 msi_database_api(unsigned id, const u64 *a) {
@@ -170,9 +181,9 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
         return msi_open_database(a[0], a[1], a[2], id == ApiMsiOpenDatabaseW);
     MsiObject *o = msi_lookup(a[0]);
     if (id == ApiMsiViewGetColumnInfo || id == ApiMsiViewExecute || id == ApiMsiViewFetch ||
-        id == ApiMsiViewClose) {
+        id == ApiMsiViewClose || id == ApiMsiViewModify || id == ApiMsiViewGetErrorW) {
         if (!o || o->kind != MsiView)
-            return 6;
+            return id == ApiMsiViewGetErrorW ? (u32)-3 : 6;
         return msi_view_api(msi_views + (o - msi.handles), id, a);
     }
     int valid = o && o->kind == MsiDatabase;

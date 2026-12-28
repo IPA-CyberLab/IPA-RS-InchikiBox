@@ -15,13 +15,18 @@ static u64 installer_api(unsigned id, const u64 *a) {
         return msi_set_external(a[0], a[1], a[2]);
     case ApiMsiProcessMessage:
         return msi_notify(a[0], a[1], a[2]);
+    case ApiMsiGetTargetPathW:
+    case ApiMsiGetSourcePathW:
+    case ApiMsiGetComponentStateW:
+        return cost_query(id, a);
+    case ApiMsiSetMode:
+        return msi_set_mode(a[0], a[1], a[2]);
     case ApiMsiGetMode:
         return msi_get_mode(a[0], a[1]);
     }
-    if (borrowed_package &&
-        (id == ApiMsiSequenceW || id == ApiMsiSequenceA ||
-         (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||
-         id == ApiIbStagePackageFilesW || id == ApiIbStageSessionFiles))
+    if (borrowed_package && (id == ApiMsiSequenceW || id == ApiMsiSequenceA ||
+                             (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||
+                             id == ApiIbStagePackageFilesW || id == ApiIbStageSessionFiles))
         return 50;
     if (id == ApiMsiSequenceW || id == ApiMsiSequenceA)
         return msi_sequence_api(id, a);

@@ -65,6 +65,7 @@ static u32 msi_plan_platform(MsiPlan *p) {
     return 0;
 }
 #include "msistage.h"
+#include "msicost.h"
 static u32 msi_run_install(MsiSession *session) {
     if (package_machine & StagePackageFiles)
         return 5;
@@ -78,9 +79,14 @@ static u32 msi_run_install(MsiSession *session) {
     if (install_service && (session->index != MsiBooks || info[15].number != 2 ||
                             !msi_same(msi_get(session, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1"))))
         return 50;
+    if (session->restart_flags)
+        return 50;
+    session->cost_step = 0;
     u32 prefix = msi_execute_actions(&plan, MSI_LITERAL("InstallExecuteSequence"), 1);
     if (prefix)
         return prefix;
+    if (session->restart_flags)
+        return 50;
     plan.compressed = install_service || info[15].number == 10;
     if (session->index == MsiBooks) {
         // The external volume names exactly one MSI. It cannot contain
@@ -208,5 +214,11 @@ static u32 msi_action_api(unsigned id, const u64 *a) {
         return 1626;
     MsiPlan plan = {.session = s, .db = msi_books + s->index};
     unsigned mode = 0;
+    if (msi_same(key, MSI_LITERAL("CostInitialize")))
+        return cost_action(&plan, CostStart);
+    if (msi_same(key, MSI_LITERAL("FileCost")))
+        return cost_action(&plan, CostFiles);
+    if (msi_same(key, MSI_LITERAL("CostFinalize")))
+        return cost_action(&plan, CostDone);
     return msi_session_action(&plan, key, &mode);
 }

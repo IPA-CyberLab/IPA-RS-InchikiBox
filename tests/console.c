@@ -27,7 +27,7 @@ static void lifetimes(void) {
     exe.subsystem = 3;
     CHECK(SCREEN(GetConsoleOutputCP, 0) == 932);
     CHECK(!SCREEN(GetConsoleMode, 8, STACK) && last_error == 6);
-    CHECK(!SCREEN(WriteConsoleW, 8, STACK, 1, STACK + 4, 0) && last_error == 6);
+    CHECK(!SCREEN(WriteConsoleW, 8, STACK, 1, STACK + 4, 0) && last_error == 1);
     CHECK(SCREEN(CreateConsoleScreenBuffer, ScreenRead, 0, 0, 2, 0) == ~0ul && last_error == 87);
     u64 h[ConsoleBuffers];
     for (unsigned i = 0; i < ConsoleBuffers; i++) {

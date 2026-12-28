@@ -61,12 +61,38 @@ static void check_table(unsigned index) {
     unsigned expected = 0;
     for (unsigned i = 0; i < ApiCount; i++)
         expected += module_exports(index, i);
-    CHECK(count && count == expected && load(dir + 20, 4) == count);
+    unsigned span = load(dir + 20, 4);
+    CHECK(count && count == expected && (index == Msi ? span > count : span == count));
+    if (index == Msi) {
+        CHECK(load(dir + 16, 4) == 1);
+        CHECK(count == 70 && span == 232);
+        CHECK(numbered_service(Msi, 143) == ApiMsiSetMode);
+        CHECK(numbered_service(Msi, 8) == ApiMsiCloseHandle);
+        CHECK(numbered_service(Msi, 17) == ApiMsiCreateRecord);
+        CHECK(numbered_service(Msi, 121) == ApiMsiRecordSetInteger);
+        CHECK(numbered_service(Msi, 171) == ApiMsiFormatRecordW);
+        CHECK(numbered_service(Kernel32, 17) == ApiCount);
+        CHECK(parse_export_number("#17") == 17);
+        CHECK(!parse_export_number("#65536") && !parse_export_number("#") &&
+              !parse_export_number("#17A"));
+        for (unsigned n = 1; n <= span; n++) {
+            unsigned id = numbered_service(Msi, n);
+            u32 address = load(targets + 4 * (n - 1), 4);
+            if (id == ApiCount) {
+                CHECK(!address);
+                CHECK(!API(GetProcAddress, base, n) && last_error == 127);
+            } else {
+                CHECK(msi_api_number(id) == n && services[id].module == Msi);
+                CHECK(address == SystemText + id * GateStride);
+                CHECK(API(GetProcAddress, base, n) == base + address);
+            }
+        }
+    }
     unsigned previous = 0;
     for (unsigned i = 0; i < count; i++) {
         u64 name = base + load(names + 4 * i, 4);
         u32 ordinal = load(ordinals + 2 * i, 2);
-        CHECK(ordinal < count);
+        CHECK(ordinal < span);
         u64 proc = base + load(targets + 4 * ordinal, 4);
         CHECK(API(GetProcAddress, base, name) == proc);
         CHECK(API(GetProcAddress, base, ordinal + 1) == proc);
@@ -83,7 +109,7 @@ static void check_table(unsigned index) {
             step_x64();
         CHECK(pc == GATE + id * GateStride && imports[id]);
     }
-    CHECK(!API(GetProcAddress, base, count + 1) && last_error == 127);
+    CHECK(!API(GetProcAddress, base, span + 1) && last_error == 127);
     CHECK(!API(GetProcAddress, base, 0) && last_error == 127);
     handler_count = 1;
     for (unsigned off = 0; off < SystemSpan; off += Page) {

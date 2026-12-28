@@ -10,7 +10,7 @@ cleanup() {
     rmdir "$dir"
 }
 trap cleanup EXIT
-expected='cp=932,932 redirect=0,6,0,6 file=2 mode=3 cursor=1,0 row=68,98,32,67 attr=30,30 lf=1,1 wrap=1,2 edge=75 jp=4,0 wide=286,542,286,542 closed=0,6'
+expected='cp=932,932 redirect=0,6,0,1 file=2 mode=3 cursor=1,0 row=68,98,32,67 attr=30,30 lf=1,1 wrap=1,2 edge=75 jp=4,0 wide=286,542,286,542 closed=0,6'
 printf '%s' "$expected" >"$dir/expected"
 for guest in x86_64 aarch64; do
     timeout 15 build/inchiki "tests/screenio/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"

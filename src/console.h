@@ -163,6 +163,8 @@ static void screen_emit(TextScreen *s, u16 c) {
     screen_put(s, c, screen_width(c));
 }
 static u32 screen_write(u64 handle, u64 buf, u32 n, u64 written, u64 reserved, int wide) {
+    if (slot(handle) >= 0)
+        return error(1); // redirected stream, not a console output buffer
     TextScreen *s = lookup_screen(handle, ScreenWrite);
     if (!s)
         return 0;

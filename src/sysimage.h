@@ -38,6 +38,7 @@ static int owner_of(u64 name) {
     }
     return Custom;
 }
+#include "msiord.h"
 static u8 *system_bytes;
 static unsigned permanent[SystemLimit], references[SystemLimit];
 _Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
@@ -147,9 +148,14 @@ static void populate_system(unsigned module) {
 
     // Ordinals follow declaration order within this module. The name pointer
     // table has its own lexicographic order, as required by PE/COFF.
-    unsigned ids[ApiCount], order[ApiCount], count = 0;
+    unsigned ids[ApiCount], order[ApiCount], count = 0, span = 0;
     for (unsigned i = 0; i < ApiCount; i++)
         if (module_exports(module, i)) {
+            unsigned number = module == Msi ? msi_api_number(i) : count + 1;
+            if (!number)
+                fail("missing MSI export number", i);
+            if (number > span)
+                span = number;
             unsigned j = count;
             while (j && earlier_symbol(i, ids[order[j - 1]])) {
                 order[j] = order[j - 1];
@@ -158,21 +164,26 @@ static void populate_system(unsigned module) {
             ids[count] = i;
             order[j] = count++;
         }
-    unsigned eat = SystemData + 40, names = eat + 4 * count, ords = names + 4 * count;
+    unsigned eat = SystemData + 40, names = eat + 4 * span, ords = names + 4 * count;
     unsigned pos = ords + 2 * count;
+    if (pos >= SystemSpan)
+        fail("system export arrays", module);
+    // Sparse EAT holes must be zero, including on a subsequent load.
+    memset(base + eat, 0, 4 * span);
     encode(dir + 12, 4, pos);
     pos = image_string(base, pos, module_names[module]);
     encode(dir + 16, 4, 1);
-    encode(dir + 20, 4, count);
+    encode(dir + 20, 4, span);
     encode(dir + 24, 4, count);
     encode(dir + 28, 4, eat);
     encode(dir + 32, 4, names);
     encode(dir + 36, 4, ords);
     for (unsigned i = 0; i < count; i++) {
         unsigned id = ids[order[i]], start = SystemText + id * GateStride;
-        encode(base + eat + 4 * order[i], 4, start);
+        unsigned slot = module == Msi ? msi_api_number(id) - 1 : order[i];
+        encode(base + eat + 4 * slot, 4, start);
         encode(base + names + 4 * i, 4, pos);
-        encode(base + ords + 2 * i, 2, order[i]);
+        encode(base + ords + 2 * i, 2, slot);
         pos = image_string(base, pos, services[id].name);
         // ARM64 LDR X16, #8 / BR X16, or AMD64 JMP [RIP+2] / INT3 / INT3.
         encode(base + start, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);

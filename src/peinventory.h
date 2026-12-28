@@ -14,6 +14,7 @@ typedef struct {
     void *source;
     int (*read)(void *, unsigned, void *, unsigned);
     int (*known)(const char *, const char *);
+    int (*known_number)(const char *, unsigned);
     unsigned count;
     LinkSection section[LinkSections];
 } LinkInput;
@@ -96,9 +97,11 @@ static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, uns
             if (++r->symbols > 2048)
                 return 0;
             if (thunk & by_number) {
-                if (thunk & ~(by_number | 0xffffull))
+                if (!(thunk & 0xffff) || (thunk & ~(by_number | 0xffffull)))
                     return 0;
                 r->ordinal++;
+                if (in->known_number && in->known_number(module, thunk & 0xffff))
+                    continue;
                 char text[7] = {0}; // # plus the unsigned 16-bit ordinal
                 unsigned at = sizeof text - 1, number = thunk & 0xffff;
                 do {

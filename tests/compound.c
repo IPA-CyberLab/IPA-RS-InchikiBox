@@ -13,6 +13,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/msistorage.h"
 #include "../src/msisummary.h"
 #include "../src/msiselect.h"
+#include "../src/msimodify.h"
 #define B u8
 #define W u16
 #define D u32
@@ -51,9 +52,13 @@ static void binary_markers(void) {
     // An object column holds a presence marker, not a string ID. In
     // particular, "2" must not pass even though the ID is in range.
     u8 bytes[] = {1, 0, 1, 0};
-    MsiTable t = {.name = MSI_LITERAL("Binary"), .stride = 4, .count = 2, .keys = 1,
-                  .data = bytes, .columns = {{MSI_LITERAL("Name"), 0x2d48, 2, 0},
-                                             {MSI_LITERAL("Data"), 0x0900, 2, 0}}};
+    MsiTable t = {
+        .name = MSI_LITERAL("Binary"),
+        .stride = 4,
+        .count = 2,
+        .keys = 1,
+        .data = bytes,
+        .columns = {{MSI_LITERAL("Name"), 0x2d48, 2, 0}, {MSI_LITERAL("Data"), 0x0900, 2, 0}}};
     db.ids = 3;
     db.strings[1] = MSI_LITERAL("Key");
     db.strings[2] = MSI_LITERAL("Wrong");
@@ -64,12 +69,68 @@ static void binary_markers(void) {
     CHECK(!msi_valid_rows(&db, &t));
     memset(&db, 0, sizeof(db));
 }
+static void view_checks(void) {
+    MsiSelect v;
+    CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT * FROM Metric")) && !sql_execute(&v, 0));
+    MsiObject *p = msi_create(MsiRecord, 4), *f = msi_create(MsiRecord, 1);
+    CHECK(p && f);
+    u32 view = 390;
+    CHECK(!msi_put_text(p, 1, MSI_LITERAL("alpha")));
+    CHECK(!msi_put_text(p, 0, MSI_LITERAL("keep")));
+    CHECK(view_modify(&v, view, 0, p->token) == 1627); // never fetched
+    CHECK(!view_modify(&v, view, -1, p->token) && !v.cursor);
+    CHECK(msi_integer(msi_cell(p->token, 3)) == 123456);
+    CHECK(!msi_put(p, 3, 11, 0, 0));
+    CHECK(view_modify(&v, view + 1, 0, p->token) == 1627);
+    CHECK(!view_modify(&v, view, 0, p->token) && msi_integer(msi_cell(p->token, 3)) == 123456);
+    CHECK(msi_cell(p->token, 0)->length == 4);
+    CHECK(view_modify(&v, view, 9, p->token) == 13);
+    save(STACK, 4, 2);
+    CHECK(view_get_error(&v, STACK + 8, STACK) == (u32)-2 && load(STACK, 4) == 4);
+    save(STACK, 4, 5);
+    CHECK(view_get_error(&v, STACK + 8, STACK) == ViewDuplicate &&
+          load(STACK + 8, 8) == 0x0065006d0061004eul && !load(STACK + 16, 2));
+    CHECK(!view_get_error(&v, STACK + 8, STACK) && !load(STACK, 4));
+    CHECK(!msi_put(p, 2, 32768, 0, 0) && !msi_put(p, 3, MsiNull, 0, 0));
+    CHECK(view_modify(&v, view, 8, p->token) == 13);
+    save(STACK, 4, 32);
+    CHECK(view_get_error(&v, STACK + 8, STACK) == ViewOverflow && load(STACK + 8, 2) == 'D');
+    save(STACK, 4, 32);
+    CHECK(view_get_error(&v, STACK + 8, STACK) == ViewRequired && load(STACK + 8, 2) == 'T');
+    CHECK(!msi_put_text(p, 1, MSI_LITERAL("unknown")) &&
+          view_modify(&v, view, -1, p->token) == 1627);
+    CHECK(view_modify(&v, view, 1, p->token) == 50);
+    // Saturate the string pool. Restoring the row requires additional
+    // units. Keep the prior values, including field zero, on failure.
+    CHECK(!msi_put_text(p, 1, MSI_LITERAL("a")) && !msi_put(p, 4, MsiNull, 0, 0));
+    static u16 full[MsiChars];
+    CHECK(!msi_put(f, 1, MsiNull, full, MsiChars - msi.used) && msi.used == MsiChars);
+    CHECK(view_modify(&v, view, 0, p->token) == 8 && msi_cell(p->token, 1)->length == 1 &&
+          msi_cell(p->token, 0)->length == 4 && msi.used == MsiChars);
+    msi_release(f);
+    CHECK(!view_modify(&v, view, 0, p->token));
+    view_reset(&v, view);
+    CHECK(view_modify(&v, view, 0, p->token) == 1627);
+    CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT Total,Name FROM Metric WHERE Name='beta'")));
+    CHECK(!sql_execute(&v, 0));
+    MsiObject *q = msi_create(MsiRecord, 2);
+    CHECK(q && !msi_put_text(q, 2, MSI_LITERAL("alpha")));
+    CHECK(view_modify(&v, view, -1, q->token) == 1627);
+    CHECK(!msi_put_text(q, 2, MSI_LITERAL("beta")) && !view_modify(&v, view, -1, q->token));
+    CHECK((int)msi_integer(msi_cell(q->token, 1)) == -654321 && !v.cursor);
+    CHECK(view_modify(&v, view, 9, q->token) == 50);
+    view_reset(&v, view);
+    msi_release(p);
+    msi_release(q);
+    CHECK(!msi.used);
+}
 static void catalog(void) {
     binary_markers();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = fresh(sector);
         CHECK(msi_parse(&db, length) && db.count == 2);
         MsiTable *metric = msi_table(&db, MSI_LITERAL("Metric"));
+        view_checks();
         CHECK(metric && metric->rows == 2 && metric->keys == 1 && metric->stride == 10);
         CHECK(!msi_table(&db, MSI_LITERAL("metric")));
         CHECK(msi_same(db.strings[msi_raw(metric, 0, 3)], MSI_LITERAL("日本")));

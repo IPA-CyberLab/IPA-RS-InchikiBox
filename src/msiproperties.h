@@ -1,11 +1,18 @@
 // A package session has its own mutable property set. The original Property
 // table and all queries through database handles remain read-only.
 enum { MsiPropertyCount = 128, MsiPropertyUnits = 8192 };
+enum { CostStart = 1, CostFiles, CostDone };
 typedef struct {
     unsigned offset, key, length;
 } MsiProperty;
 typedef struct {
-    u32 token, restricted, index, count, used;
+    u32 key, target_units, source_units;
+    u16 target[PathUnits], source[PathUnits];
+} MsiDirectoryCost;
+typedef struct {
+    u32 token, restricted, index, count, used, restart_flags;
+    u32 cost_step, cost_size, cost_enabled, cost_folders;
+    MsiDirectoryCost cost_paths[FileCount];
     MsiProperty entries[MsiPropertyCount];
     u16 text[MsiPropertyUnits];
 } MsiSession;
@@ -23,7 +30,24 @@ static MsiProperty *msi_find(MsiSession *session, MsiText key) {
     }
     return 0;
 }
+static MsiText msi_cost_path(MsiSession *s, MsiText key, int source) {
+    if (s->cost_step == CostDone)
+        for (unsigned i = 0; i < s->cost_folders; i++) {
+            const MsiDirectoryCost *p = s->cost_paths + i;
+            if (msi_same(msi_books[s->index].strings[p->key], key))
+                return source ? (MsiText){p->source, p->source_units}
+                              : (MsiText){p->target, p->target_units};
+        }
+    return (MsiText){0};
+}
 static MsiText msi_get(MsiSession *session, MsiText key) {
+    if (session->cost_step) {
+        if (msi_same(key, MSI_LITERAL("CostingComplete")))
+            return session->cost_step == CostDone ? MSI_LITERAL("1") : MSI_LITERAL("0");
+        MsiText target = msi_cost_path(session, key, 0);
+        if (target.n)
+            return target;
+    }
     MsiProperty *p = msi_find(session, key);
     if (!p)
         return (MsiText){0};
@@ -38,6 +62,9 @@ static u32 msi_assign(MsiSession *session, MsiText key, MsiText value) {
     if (value.n && ((!p && session->count == MsiPropertyCount) ||
                     key.n + value.n > MsiPropertyUnits - session->used + prior))
         return 8;
+    // Directory, feature and component conditions can refer to any
+    // property. Invalidate the whole plan on a successful change.
+    session->cost_step = 0;
     if (p) {
         unsigned pos = p->offset;
         session->used -= prior;

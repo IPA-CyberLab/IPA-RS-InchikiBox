@@ -36,6 +36,20 @@ static u32 msi_notify(u32 session, u32 type, u32 record) {
     // dialogs, action scheduling, progress bar or host logging.
     if (category != 3 && category != 4)
         return ~0u;
+    // A positive INFO message number changes field zero itself, even
+    // with a quiet or filtered UI. Reusing a record repeats the prefix.
+    if (category == 4 && (int)msi_integer(msi_cell(record, 1)) > 0) {
+        if (!msi_same(msi_get(s, MSI_LITERAL("ProductLanguage")), MSI_LITERAL("1041")))
+            return ~0u;
+        MsiText prefix = MSI_LITERAL("情報 [1]。");
+        const MsiCell *format = msi_cell(record, 0);
+        if (!format || !format->length || format->length > MsiStringMax - prefix.n)
+            return ~0u;
+        memcpy(msi.scratch, prefix.s, 2 * prefix.n);
+        memcpy(msi.scratch + prefix.n, msi.pool + format->offset, 2 * format->length);
+        if (msi_put(o, 0, MsiNull, msi.scratch, prefix.n + format->length))
+            return ~0u;
+    }
     if (!msi_ui.handler || !(msi_ui.filter & (1u << category)))
         return category == 4 || msi_ui_level == 2 ? 0 : ~0u;
     unsigned n;
@@ -58,6 +72,18 @@ static u32 msi_notify(u32 session, u32 type, u32 record) {
         return ~0u;
     return result;
 }
+// A restart request belongs to this installer session only. A pending
+// request makes installation fail before commit. No host power operations.
+static u32 msi_set_mode(u32 session, u32 mode, int enable) {
+    MsiSession *s = msi_session(session);
+    if (!s)
+        return 6;
+    if (mode != 6 && mode != 7)
+        return 87;
+    u32 bit = 1u << mode;
+    s->restart_flags = (s->restart_flags & ~bit) | (enable ? bit : 0);
+    return 0;
+}
 static u32 msi_get_mode(u32 session, u32 mode) {
     MsiSession *s = msi_session(session);
     if (!s)
@@ -68,6 +94,9 @@ static u32 msi_get_mode(u32 session, u32 mode) {
         return !!msi_get(s, MSI_LITERAL("Installed")).n;
     case 3:
         return !msi_get(s, MSI_LITERAL("DISABLEROLLBACK")).n;
+    case 6:
+    case 7:
+        return !!(s->restart_flags & (1u << mode));
     case 8:
         return !!(summary[15].number & 2);
     case 9:
@@ -75,7 +104,7 @@ static u32 msi_get_mode(u32 session, u32 mode) {
     case 10:
         return !!msi_get(s, MSI_LITERAL("SHORTFILENAMES")).n;
     default:
-        // No administrative, advertised, deferred or reboot phase.
+        // No administrative, advertised, or deferred phase.
         return 0;
     }
 }

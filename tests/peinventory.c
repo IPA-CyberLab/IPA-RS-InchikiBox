@@ -52,9 +52,12 @@ static void reset(void) {
     memcpy(h + 104, "A.dll", 6);
     memcpy(h + 162, "X", 2);
 }
+static int known_number(const char *module, unsigned number) {
+    return module[0] == 'a' && number == 17;
+}
 static LinkInventory report;
 static int inspect(unsigned n) {
-    LinkInput in = {.source = data, .read = read_at, .known = known};
+    LinkInput in = {.source = data, .read = read_at, .known = known, .known_number = known_number};
     queries = 0;
     return link_inventory(&in, n, &report);
 }
@@ -67,6 +70,14 @@ void boot(void) {
     for (unsigned i = 0; i < sizeof data; i++)
         CHECK(!inspect(i));
     u8 *meta = data + 64, *sect = meta + 264, *table = data + 512;
+    encode(table + 72, 8, 0x8000000000000011ull);
+    CHECK(inspect(sizeof data) && report.symbols == 2 && report.ordinal == 1 && !report.missing &&
+          !report.used && queries == 1);
+    encode(table + 72, 8, 0x8000000000000000ull);
+    CHECK(!inspect(sizeof data));
+    encode(table + 72, 8, 0x8000000000010011ull);
+    CHECK(!inspect(sizeof data));
+    reset();
     for (unsigned i = 0; i < 2; i++) {
         encode(meta + 4, 2, i ? 0xa641 : 0xa64e);
         CHECK(!inspect(sizeof data));

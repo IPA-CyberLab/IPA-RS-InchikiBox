@@ -141,10 +141,13 @@ static u64 follow_export(unsigned index, Export *e) {
     const char *name = e->forward + n + 1;
     unsigned host = forward_host(module, n);
     if (host) {
-        if (host == NtKernel || driver_worker || *name == '#')
+        if (host == NtKernel || driver_worker || (*name == '#' && host != Msi))
             fail("unsupported system forwarder", index);
+        unsigned number =
+            *name == '#' ? numbered_service(host, parse_export_number(name)) : ApiCount;
         for (unsigned i = 0; i < ApiCount; ++i) {
-            if (!module_exports(host, i) || !same_ascii(name, services[i].name))
+            if (!module_exports(host, i) ||
+                (*name == '#' ? i != number : !same_ascii(name, services[i].name)))
                 continue;
             link_system(host, !dynamic_set);
             libraries[index].system_mask |= 1u << host;
