@@ -1,0 +1,126 @@
+# Optional operator command. Only for an SSH account which already owns
+# its own unpacked kit. Never expose this admin connection to a tenant.
+[CmdletBinding(DefaultParameterSetName = 'New')]
+param(
+    [Parameter(Mandatory = $true)][string]$Login,
+    [Parameter(Mandatory = $true)][string]$Kit,
+    [Parameter(ParameterSetName = 'New')][string]$Desktop = 'notes',
+    [Parameter(ParameterSetName = 'Continue', Mandatory = $true)][string]$Resume,
+    [ValidateRange(1,65535)][int]$SshPort = 22,
+    [ValidateRange(1024,65535)][int]$LocalPort = 13389,
+    [switch]$CheckOnly,
+    [switch]$TraceClient
+)
+Set-StrictMode -Version 3.0
+$ErrorActionPreference = 'Stop'
+$opener = Join-Path $PSScriptRoot 'Open-InchikiBox.ps1'
+if ((Get-FileHash -Algorithm SHA256 -LiteralPath $opener).Hash -ne
+    '2892a10f3bef8f074374e6f636c402c655312fab6c1f0e9d6cb2e4f1baa027e1') {
+    throw 'Unexpected local launcher.'
+}
+
+# Every variable included in the remote command is a single shell-safe
+# ASCII word. In particular, neither ~ nor a user-supplied command is valid.
+$testSocket = "$Kit/build/rdp.00000000/rdp"
+if ($Kit -cnotmatch '\A(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+\z' -or $testSocket.Length -gt 107) {
+    throw 'Expected a short absolute kit path, with no spaces or shell characters.'
+}
+# Reuse the login, socket and pinned client checks before opening either SSH connection.
+$forward = @{Login=$Login; SshPort=$SshPort; LocalPort=$LocalPort}
+& $opener @forward -CheckOnly -Socket $testSocket | Out-Null
+$apps = @('notes','calendar','diary','sticky','tray','stamp','courier')
+if ($PSCmdlet.ParameterSetName -eq 'Continue') {
+    if ($Resume -cnotmatch '\Abuild/([a-z]+)\.[a-zA-Z0-9]{8}\z' -or $Matches[1] -cnotin $apps) {
+        throw 'Invalid saved desktop. Use the build/ name shown at startup.'
+    }
+    $Desktop = $Matches[1]
+    $selection = @('resume',$Resume)
+} else {
+    if ($Desktop -cnotin $apps) { throw 'Unknown desktop.' }
+    $selection = @('new',$Desktop)
+}
+function Get-InchikiStartArgs {
+    return @('-4','-T','-F','none','-p',"$SshPort",'-o','BatchMode=yes','-o','ForwardAgent=no',
+        '-o','ClearAllForwardings=yes','-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no',
+        '-o','ConnectTimeout=15',$Login,'cd',$Kit,'&&','exec','tools/rdp-start') + $selection
+}
+# Read the four ASCII lines from tools/rdp-start. Never echo arbitrary
+# stdout, pass a code in argv, or store credentials in a file.
+function Read-InchikiStart([IO.Stream]$Stream, [int]$Milliseconds) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $buffer = [byte[]]::new(512)
+    $used = 0
+    try {
+        while ($used -lt $buffer.Length) {
+            $task = $Stream.ReadAsync($buffer,$used,($buffer.Length - $used))
+            $left = $Milliseconds - [int]$watch.ElapsedMilliseconds
+            if ($left -le 0 -or !$task.Wait($left)) { throw 'Linux desktop startup timed out.' }
+            if (!$task.Result) { throw 'Linux desktop exited during startup.' }
+            $used += $task.Result
+            for ($i = 0; $i -lt $used; $i++) {
+                $b = $buffer[$i]
+                if ($b -ne 10 -and ($b -lt 32 -or $b -gt 126)) { throw 'Invalid server message.' }
+            }
+            $lines = [Text.Encoding]::ASCII.GetString($buffer,0,$used).Split([char]10)
+            if ($lines.Length -lt 5) { continue }
+            if ($lines.Length -ne 5 -or $lines[4] -ne '' -or
+                $lines[0] -cnotmatch '\ARESUME tools/rdp-start resume (build/[a-z]+\.[A-Za-z0-9]{8})\z') {
+                throw 'Expected saved desktop name.'
+            }
+            $saved = $Matches[1]
+            if (!$saved.StartsWith("build/$Desktop.",[StringComparison]::Ordinal) -or
+                ($selection[0] -ceq 'resume' -and $saved -cne $selection[1])) {
+                throw 'Unexpected saved desktop.'
+            }
+            if ($lines[1] -cnotmatch '\ATLS SHA-256 (?:[A-F0-9]{2}:){31}[A-F0-9]{2}\z' -or
+                !$lines[2].StartsWith("RDP $Kit/",[StringComparison]::Ordinal) -or
+                $lines[2].Substring(4 + $Kit.Length) -cnotmatch '\A/build/rdp\.[a-zA-Z0-9]{8}/rdp\z' -or
+                $lines[3] -cnotmatch '\ACODE [a-f0-9]{32}\z') {
+                throw 'Unexpected Linux RDP endpoint.'
+            }
+            return @{Session=$saved; Fingerprint=$lines[1]; Socket=$lines[2].Substring(4); Code=$lines[3]}
+        }
+        throw 'Linux desktop response too long.'
+    } finally {
+        [Array]::Clear($buffer,0,$buffer.Length)
+    }
+}
+if ($CheckOnly) {
+    Write-Output 'Checked kit, desktop and local RDP settings. No network access.'
+    return
+}
+if (![Environment]::UserInteractive -or [Console]::IsOutputRedirected -or [Console]::IsInputRedirected) {
+    throw 'Run from a private, interactive PowerShell console.'
+}
+$ssh = Join-Path ([Environment]::SystemDirectory) 'OpenSSH\ssh.exe'
+$server = [Diagnostics.Process]::new()
+$server.StartInfo.FileName = $ssh
+$server.StartInfo.UseShellExecute = $false
+$server.StartInfo.RedirectStandardInput = $true
+$server.StartInfo.RedirectStandardOutput = $true
+$server.StartInfo.Arguments = @(Get-InchikiStartArgs) -join ' '
+$started = $false
+try {
+    $started = $server.Start()
+    if (!$started) { throw 'Could not start Windows OpenSSH.' }
+    $station = Read-InchikiStart $server.StandardOutput.BaseStream 240000
+    if ($server.HasExited) { throw 'Linux desktop is no longer running.' }
+    Write-Host ("To reopen, replace -Desktop with -Resume " + $station.Session)
+    [Console]::WriteLine($station.Fingerprint)
+    [Console]::WriteLine($station.Code)
+    $station.Remove('Code')
+    & $opener @forward -Socket $station.Socket -TraceClient:$TraceClient
+} finally {
+    try {
+        if ($started) {
+            $server.StandardInput.Close()
+            if (!$server.WaitForExit(15000)) {
+                $server.Kill()
+                [void]$server.WaitForExit(5000)
+                Write-Warning 'SSH shutdown timed out. Check the Linux desktop before restarting.'
+            } elseif ($server.ExitCode -ne 0) {
+                Write-Warning 'Linux desktop or SSH command exited with an error.'
+            }
+        }
+    } finally { $server.Dispose() }
+}

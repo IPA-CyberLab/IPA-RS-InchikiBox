@@ -1,0 +1,116 @@
+# Exercise both the administrator command and its parser without networking.
+# The caller supplies an isolated copy of the Windows kit.
+[CmdletBinding()]
+param([Parameter(Mandatory = $true)][string]$Directory, [switch]$TestPipe)
+$ErrorActionPreference = 'Stop'
+$helper = Join-Path $Directory 'Start-InchikiBox.ps1'
+$trialRoot = '/home/admin/kit'
+$baseArgs = @{Login='operator@127.0.0.1'; Kit=$trialRoot; CheckOnly=$true}
+$trialPin = 'TLS SHA-256 ' + ('5A:' * 31) + '5A'
+$trialSocket = "$trialRoot/build/rdp.ab01cDEF/rdp"
+$trialCode = 'CODE ' + ('b' * 32)
+# A redirected console peer exercises the same byte stream and input EOF
+# as SSH. Send only fixed synthetic records, never a network address.
+if ($TestPipe) {
+    $outgoing = [Console]::OpenStandardOutput()
+    foreach ($part in 'RESUME tools/rdp-start resume build/diary.AbCd1234', $trialPin,
+        "RDP $trialSocket", $trialCode) {
+        $bytes = [Text.Encoding]::ASCII.GetBytes($part + [char]10)
+        $outgoing.Write($bytes,0,$bytes.Length)
+        $outgoing.Flush()
+        Start-Sleep -Milliseconds 30
+    }
+    if ([Console]::In.Read() -ne -1) { throw 'Expected input shutdown' }
+    return
+}
+function Get-TrialLines([string]$Name) {
+    return @("RESUME tools/rdp-start resume $Name",$trialPin,"RDP $trialSocket",$trialCode,'') -join ([char]10)
+}
+function Read-TrialLines([string]$Text) {
+    $raw = [Text.Encoding]::ASCII.GetBytes($Text)
+    $pipe = [IO.MemoryStream]::new($raw,$false)
+    try { return Read-InchikiStart $pipe 1500 }
+    finally { $pipe.Dispose() }
+}
+function Assert-TrialRejected([string]$Text) {
+    try { $null = Read-TrialLines $Text }
+    catch {
+        if ($_.Exception.Message.Contains($trialCode)) { throw 'Sensitive output' }
+        return
+    }
+    throw 'Accepted a malformed response'
+}
+function Test-TrialStart {
+    param([string]$App)
+    . $helper @baseArgs -Desktop $App | Out-Null
+    $line = @(Get-InchikiStartArgs) -join ' '
+    $expected = '-4 -T -F none -p 22 -o BatchMode=yes -o ForwardAgent=no -o ClearAllForwardings=yes ' +
+        '-o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=15 ' +
+        "operator@127.0.0.1 cd $trialRoot && exec tools/rdp-start new $App"
+    if ($line -cne $expected) { throw 'Wrong start arguments' }
+    $name = "build/$App.AbCd1234"
+    $received = Read-TrialLines (Get-TrialLines $name)
+    if ($received.Session -cne $name -or $received.Fingerprint -cne $trialPin -or
+        $received.Socket -cne $trialSocket -or $received.Code -cne $trialCode) {
+        throw 'Unexpected session data'
+    }
+}
+foreach ($entry in 'notes','diary','calendar','sticky','tray','stamp','courier') {
+    Test-TrialStart $entry
+}
+& {
+    . $helper @baseArgs -Resume 'build/diary.AbCd1234' -SshPort 2222 -LocalPort 13390 | Out-Null
+    $line = @(Get-InchikiStartArgs) -join ' '
+    if (!$line.StartsWith('-4 -T -F none -p 2222 ') -or
+        !$line.EndsWith("cd $trialRoot && exec tools/rdp-start resume build/diary.AbCd1234") -or
+        $forward.LocalPort -ne 13390) {
+        throw 'Wrong resume arguments'
+    }
+    $child = [Diagnostics.Process]::new()
+    $child.StartInfo.FileName = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    $child.StartInfo.Arguments = '-NoLogo -NoProfile -NonInteractive -File "' + $PSCommandPath + '" -Directory "' +
+        $Directory + '" -TestPipe'
+    $child.StartInfo.UseShellExecute = $false
+    $child.StartInfo.RedirectStandardInput = $true
+    $child.StartInfo.RedirectStandardOutput = $true
+    $running = $false
+    try {
+        $running = $child.Start()
+        if (!$running) { throw 'Offline stream peer could not start' }
+        $data = Read-InchikiStart $child.StandardOutput.BaseStream 20000
+        if ($data.Session -cne 'build/diary.AbCd1234' -or $data.Code -cne $trialCode -or $child.HasExited) {
+            throw 'Offline stream handshake'
+        }
+        $child.StandardInput.Close()
+        if (!$child.WaitForExit(10000) -or $child.ExitCode) { throw 'Offline stream shutdown' }
+    } finally {
+        if ($running -and !$child.HasExited) { $child.Kill() }
+        $child.Dispose()
+    }
+    $good = Get-TrialLines 'build/diary.AbCd1234'
+    if ((Read-TrialLines $good).Code -cne $trialCode) { throw 'Resume response' }
+    Assert-TrialRejected $good.Replace('AbCd1234','AbCd1235')
+    Assert-TrialRejected $good.Replace('diary','notes')
+    Assert-TrialRejected $good.Replace('tools/rdp-start','tools/rdp-notes')
+    Assert-TrialRejected $good.Replace('5A:','AB')
+    Assert-TrialRejected $good.Replace('rdp.ab01cDEF','rdp.abcdefgh/..')
+    Assert-TrialRejected $good.Replace($trialRoot,"$trialRoot-extra")
+    Assert-TrialRejected $good.Replace('/rdp.ab','/link.ab')
+    Assert-TrialRejected $good.Replace('CODE b','CODE z')
+    Assert-TrialRejected $good.TrimEnd()
+    Assert-TrialRejected ($good + 'extra')
+    Assert-TrialRejected ([string][char]0 + $good)
+    Assert-TrialRejected ('x' * 513)
+}
+foreach ($wrong in @(@{Kit='kit'},@{Kit="/a`n/b"},@{Kit='/a;exit'},@{Kit='/a/../b'},@{Kit='/a/./b'},
+    @{Kit='/b//c'},@{Kit='/a $(date)'},@{Kit='/x/*'},@{Kit=('/' + ('a' * 85))},
+    @{Desktop='Tray'},@{Desktop='new diary'},@{Desktop='notes;echo'},@{Desktop='../notes'},
+    @{Resume='build/diary.abcdefgh/'},@{Resume='build/diary.XXXXXX'},@{Resume='/build/tray.12345678'},
+    @{Desktop='notes'; Resume='build/notes.12345678'},@{Login='-v'},@{Login='operator@test|calc'})) {
+    $opts = $baseArgs.Clone()
+    foreach ($key in $wrong.Keys) { $opts[$key] = $wrong[$key] }
+    $refused = $false
+    try { $null = & $helper @opts } catch { $refused = $true }
+    if (!$refused) { throw 'Invalid admin command accepted' }
+}
+Write-Host "Windows RDP operator launch and restart checked offline using $($PSVersionTable.PSVersion)"

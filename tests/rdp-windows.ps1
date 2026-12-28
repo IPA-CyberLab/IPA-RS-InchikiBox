@@ -38,6 +38,19 @@ try {
         '2892a10f3bef8f074374e6f636c402c655312fab6c1f0e9d6cb2e4f1baa027e1') {
         throw 'Unexpected test launcher'
     }
+    $helper = Join-Path $work 'Start-InchikiBox.ps1'
+    Copy-Item -LiteralPath 'deploy/Start-InchikiBox.ps1' -Destination $helper
+    if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ne
+        '4e189efd349d6e50910862c52a55bb3ac001e74890b826ce80240a7ed1301e4c') {
+        throw 'Unexpected administrator command'
+    }
+    $adminTest = Join-Path $PSScriptRoot 'rdp-control.ps1'
+    & $adminTest -Directory $work
+    $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    if (Test-Path -LiteralPath $powershell -PathType Leaf) {
+        & $powershell -NoLogo -NoProfile -NonInteractive -File $adminTest -Directory $work
+        if ($LASTEXITCODE) { throw 'Windows PowerShell command test failed' }
+    } else { Write-Host 'Windows PowerShell absent, legacy engine unverified' }
     $example = '/home/admin/demo/build/rdp.1234AbCd/rdp'
     & $launcher -CheckOnly -Login 'operator@linux.example' -Socket $example
     & $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket ($example.Replace('/rdp.', '/link.'))

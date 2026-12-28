@@ -117,18 +117,25 @@ async function station(start) {
     }
     try {
         const lines = createInterface({input: server.stdout});
+        let messages = 0, size = 0;
         for await (const line of lines) {
+            size += Buffer.byteLength(line) + 1;
+            assert.ok(++messages <= 4 && size <= 512 && /^[ -~]+$/.test(line), 'startup framing');
+            assert.ok(line.startsWith(['RESUME ', 'TLS SHA-256 ', 'RDP ', 'CODE '][messages - 1]),
+                'unexpected startup record');
             if (line.startsWith('RESUME ' + launcher + ' resume ')) session = line.split(' ')[3];
             if (line.startsWith('RDP /')) socket = line.slice(4);
             if (line.startsWith('TLS SHA-256 ')) pin = line.slice(12);
             if (line.startsWith('CODE ')) { secret = line.slice(5); break; }
         }
+        assert.ok(messages === 4 && /^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(pin));
         assert.ok(session?.startsWith('build/' + profile + '.'));
         assert.match(session, /^build\/[a-z]+\.[a-zA-Z0-9]{8}$/);
         if (start) volume = session;
         assert.equal(volume, session);
         assert.ok(/^[a-f0-9]{32}$/.test(secret) && secret !== previous);
         assert.ok(socket?.startsWith(process.cwd() + '/build/rdp.'));
+        assert.ok(/^\/build\/rdp\.[a-zA-Z0-9]{8}\/rdp$/.test(socket.slice(process.cwd().length)));
         assert.ok(!fs.existsSync(socket.slice(0, -3) + 'transport'));
         await connect(start ? first : again);
         if (profile === 'notes') {

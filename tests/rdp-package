@@ -19,7 +19,8 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
     if [[ $suffix == Windows ]]; then
         (cd "$kit" && sha256sum --strict --quiet -c SHA256SUMS)
         cmp deploy/Open-InchikiBox.ps1 "$kit/Open-InchikiBox.ps1"
-        [[ $(find "$kit" -type f | wc -l) == 5 ]]
+        cmp deploy/Start-InchikiBox.ps1 "$kit/Start-InchikiBox.ps1"
+        [[ $(find "$kit" -type f | wc -l) == 6 ]]
         continue
     fi
     arch=${suffix#Linux-}

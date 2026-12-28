@@ -38,9 +38,9 @@ archive() {
 }
 client=InchikiBox-Windows
 mkdir "$tmp/$client"
-install -m600 LICENSE build/rdp-client/InchikiBox.rdp deploy/Open-InchikiBox.ps1 "$tmp/$client"
+install -m600 LICENSE build/rdp-client/InchikiBox.rdp deploy/Open-InchikiBox.ps1 deploy/Start-InchikiBox.ps1 "$tmp/$client"
 install -m600 deploy/rdp-windows.txt "$tmp/$client/README.txt"
-( cd "$tmp/$client" && sha256sum LICENSE README.txt InchikiBox.rdp Open-InchikiBox.ps1 >SHA256SUMS )
+( cd "$tmp/$client" && sha256sum LICENSE README.txt InchikiBox.rdp Open-InchikiBox.ps1 Start-InchikiBox.ps1 >SHA256SUMS )
 archive "$client"
 for arch in x86_64 aarch64; do
     tools/host "$arch"

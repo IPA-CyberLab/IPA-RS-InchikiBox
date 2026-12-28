@@ -41,6 +41,32 @@ tools/host && tools/rdp-node fetch && tools/rdp-client && tools/rdp-notes new
 
 どちらの方法でも、自分が管理する SSH サーバーでリモートの Unix ソケットへの転送が許可され、Windows の OpenSSH がこの形式を扱えることが前提です。ローカルポートを開けても転送先が拒否する場合があります。[手元の SSH 試験](rdp-comparison.md) を参照してください。
 
+### Windows から Linux のアプリも起動する
+
+Linux 用と Windows 用の配布物をそれぞれの端末で検証して展開した後の手順です。Linux の自分専用のディレクトリに書き込める管理者用 SSH アカウントを使います。SSH は既知のホスト鍵と対話不要の鍵認証、リモートコマンド実行と Unix ソケットへの転送が必要です。接続ファイルと秘密のコードを確認できる本人だけの端末で実行してください。管理用の SSH 権限を顧客に渡す運用は対象外です。
+
+64 ビット Windows PowerShell で `InchikiBox-Windows` ディレクトリを開き、2 行の変数を自分の環境に合わせます。下の例では Linux x86-64 の予定表と日別メモが開きます。ARM64 なら展開済みの `InchikiBox-Linux-aarch64` を指定します。
+
+```powershell
+$Login = 'user@linux.example'
+$Kit = '/home/user/InchikiBox-Linux-x86_64'
+Get-Content .\InchikiBox.rdp
+.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop diary
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop diary
+```
+
+- `-CheckOnly` はローカルのファイルと引数を確認します。SSH 接続、Linux での起動、RDP の起動は行いません。
+- `-Kit` は Linux で `pwd -P` が表示する短い絶対パスです。各要素は半角英数字、ハイフン、アンダースコアと先頭以外のピリオドが使えます。シンボリックリンク、空白や `~` を含むパスは使えません。最初の起動時は Linux に Node.js の取得経路が必要です。準備を先に済ませる場合は展開したディレクトリで `tools/rdp-node fetch` を実行します。
+- `-Desktop` を省略するとメモ帳です。[アプリ一覧](#起動するアプリを選ぶ) の `new` に続く名前を選べます。`-SshPort`、`-LocalPort`、`-TraceClient` は下の接続手順と共通です。
+- [起動スクリプト](../deploy/Start-InchikiBox.ps1) は 1 本目の SSH で Linux のアプリを起動し、2 本目で転送を開始します。PowerShell に表示される指紋を [接続時の手順](#配布物からまとめて起動) に従い照合します。コードはリモート画面の日本語の入力欄だけに入れます。警告を無効化したり Windows のパスワードを入力したりしません。
+- 再接続するときは PowerShell をそのままにして同じ接続ファイルを開きます。終了するときはアプリ内で保存し、リモート画面を閉じてから PowerShell で Enter を押します。転送を閉じ、起動中の Linux に標準入力の終了を通知します。次に開くときは表示された保存名で `-Resume` を指定します。
+
+```powershell
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Resume 'build/diary.XXXXXXXX'
+```
+
+すでに Linux の端末で起動しているときは次の `Open-InchikiBox.ps1` を使います。どちらの方法でも標準クライアントで画面に到達するかは未検証です。組織のポリシーでスクリプトが禁止されている場合は、許可された範囲で手動の転送手順を使います。
+
 ### 配布物からまとめて起動
 
 64 ビット Windows PowerShell で、展開した `InchikiBox-Windows` に移ります。まず設定と接続先を確認します。次の 2 つの変数を自分の値に置き換えます。SSH の既知ホストと鍵認証は事前に確認してください。
@@ -155,6 +181,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 2026-12-28 確認。Windows の [リモート デスクトップのショートカット](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-shortcut-keys) と [MS-RDPBCGR の TS_KEYBOARD_EVENT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/7acaec9f-c8a6-4ee9-87d6-d9b89cf56489) を基に、Alt の組み合わせを内部の切替・メニューイベントへ変換する。入力経路が異なる複数のキーを受理するためで、Windows のタスク切替画面自体との一致は未確認。
 
 2026-12-28 確認。[mstsc の起動引数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc)、[RDP ファイルの設定](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties)、[Windows の警告と発行元](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings)、[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview)、[ssh のローカルポートからリモートソケットへの転送](https://man.openbsd.org/ssh.1)。Windows 11 の更新や管理ポリシーによる表示差を含め、確認した組み合わせだけを [結果](results.md#rdp) に記録します。
+
+2026-12-28 確認。管理端末での起動は Windows PowerShell 5.1 と .NET Framework 4.8.1 の [ProcessStartInfo.Arguments](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.arguments?view=netframework-4.8.1)、[標準出力の転送](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.redirectstandardoutput?view=netframework-4.8.1)、[非同期読み取り](https://learn.microsoft.com/en-us/dotnet/api/system.io.stream.readasync?view=netframework-4.8.1)、[標準入力](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.standardinput?view=netframework-4.8.1)、[WaitForExit](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.waitforexit?view=netframework-4.8.1)、OpenBSD 7.4 の [ssh](https://man.openbsd.org/OpenBSD-7.4/ssh.1) と [転送の制限](https://man.openbsd.org/OpenBSD-7.4/ssh_config.5) を参照した。起動側では転送を明示的に無効化し、アプリ名と保存先の選択に限定する。返答の 4 行は長さ、文字、保存名、証明書指紋の形式、ソケットの親パス、コードを照合する。別の SSH 接続で転送を張るため、ソケットを予測して先に待ち受ける必要がない。[オフライン試験](../tests/rdp-control.ps1) は固定した合成データだけで起動、再開、拒否、プロセス境界での受信と入力終了を調べる。
 
 2026-12-28 確認。Windows 11 のクライアント用に [Windows PowerShell 5.1 のプロセス起動](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process?view=powershell-5.1)、[ファイルの照合](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1)、[実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) と [NetTCPIP](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection?view=windowsserver2025-ps) を参照。比較用に [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-7.5) を使用。
 

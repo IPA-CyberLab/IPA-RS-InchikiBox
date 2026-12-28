@@ -520,7 +520,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 
 ### RDP 用アーカイブの配布範囲
 
-2026-12-28。[生成器](../tools/rdp-package) は自作 MIT。Windows 用は CRLF の設定、自作 MIT の任意起動スクリプト、手順、MIT 原文、ハッシュのみ。Windows 11 の PowerShell、任意の診断で使う標準の Get-WinEvent、NetTCPIP、OpenSSH クライアント、mstsc は操作端末の既設品を使う。実行ファイル、モジュールやコード片は取り込まない。Linux 用は上記の自作ランタイムと仲介プロセスの静的 ELF、ソース、自作設定と接続処理、導入・文書一覧・メモ帳・予定表・[日別メモ](../tests/daybook/SHA256SUMS)・付箋・仕分け箱と専用インストーラー・[絵工房](../tests/stamp/SHA256SUMS)・[回覧板](../tests/courier/SHA256SUMS) の既存 PE 各 2 本、[仕分け箱](../tests/tray) の同じ ISA 専用の独自 DLL 2 本、IB16 とその OFL 原文、MIT 原文、第三者表示を同梱する。Node.js、OS、コンパイラ、秘密鍵、利用者のファイルは同梱しない。取得した Node.js のライセンスを `tools/rdp-node` が Linux 上で保持する。
+2026-12-28。[生成器](../tools/rdp-package) は自作 MIT。Windows 用は CRLF の設定、自作 MIT の[管理者用の起動](../deploy/Start-InchikiBox.ps1)と[接続](../deploy/Open-InchikiBox.ps1)の両スクリプト、手順、MIT 原文、ハッシュのみ。Windows 11 の PowerShell、任意の診断で使う標準の Get-WinEvent、NetTCPIP、OpenSSH クライアント、mstsc は操作端末の既設品を使う。Windows PowerShell 5.1 のプロセス制御と .NET Framework 4.8.1 の入出力を使い、コードの動的な生成、モジュールの追加や取得は行わない。実行ファイル、モジュールやコード片は取り込まない。Linux 用は上記の自作ランタイムと仲介プロセスの静的 ELF、ソース、自作設定と接続処理、導入・文書一覧・メモ帳・予定表・[日別メモ](../tests/daybook/SHA256SUMS)・付箋・仕分け箱と専用インストーラー・[絵工房](../tests/stamp/SHA256SUMS)・[回覧板](../tests/courier/SHA256SUMS) の既存 PE 各 2 本、[仕分け箱](../tests/tray) の同じ ISA 専用の独自 DLL 2 本、IB16 とその OFL 原文、MIT 原文、第三者表示を同梱する。Node.js、OS、コンパイラ、秘密鍵、利用者のファイルは同梱しない。取得した Node.js のライセンスを `tools/rdp-node` が Linux 上で保持する。
 
 2026-12-28。日別メモの C、描画、モジュール定義、検査と操作手順は本体と同じ自作 MIT。既存の自作 Win32 宣言を使う。[生成手順](../tools/class-probe) の Ubuntu LLVM 18.1.3、-Oz と /nodefaultlib で、各 ISA に 1 本だけ生成した。llvm-readobj で両方とも KERNEL32、USER32、GDI32 の計 39 インポートであることを確認した。CRT、Windows SDK、第三者コードや追加素材は入れていない。Linux のサーバー用とソース用に収録し、接続端末には配らない。
 
