@@ -2485,3 +2485,5 @@ done
 msipair の Verify.dll を強化し、従来の 3 MiB を超える実データに加えて 32 MiB の配列を置いた。両 ISA ともファイル長 3280384、仮想長 36851712 バイト。各 2 順で同一セッションの 2 回目の DLL に前の変更が残らず、別 ISA から読み戻せた。1 バイトの改変は拒否。追加で 30、31、32 MiB の上限で各 2 版とも導入成功。handlers、delay-imports、certtable-layout、install-dll、install-tenants、7 単体試験、Linux AArch64 のクロスビルドと監査を実施。対象 Windows 日本語版は未検証。
 
 最初の全体ビルドでは bytes.h を使わない CPU 単体の構成で memset が未宣言だった。新規ブロックのゼロ初期化を直接の書き込みに直し、`tools/unit` の全項目、両ゲストで zeroimage と拡張した install-pair、Linux AArch64 クロスビルドの監査を再確認した。
+
+2026-12-28。[Windows 11 ARM64 25H2 での比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52378887028/job/162013954827) を反映。unwinddepth の深さ 0〜4 の出力は ARM64 が `28,541065223/19,541065223/28,541065223/19,541065223/28,541065223`、[Windows x64 補助参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52384205195/job/162032168922) が `28,1048591/19,1048591/28,1048591/19,1048591/28,1048591`。ARM64 の unwindbuf も `resumed=0 function=8 stack=8 result=1 cf=541065223`。いずれも再開したコードが受け取る実際の戻り値とローカル変数を検査。Linux x86-64 で `source tools/workspace-env && tools/host && tests/runtime-values && tests/handlers` を両 PE で実施。Linux AArch64 はこの変更をクロスビルド。対象 26H2 日本語実機は未検証。

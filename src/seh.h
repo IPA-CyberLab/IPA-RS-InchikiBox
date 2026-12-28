@@ -23,16 +23,17 @@ static void transfer_frames(u8 *ctx, const Cleanup *pending, unsigned count, uns
     if (arm)
         encode(ctx, 4, decode(ctx, 4) & ~0x20000000u);
     if (context) {
-        // On x64 the supplied working CONTEXT alternates with a second
+        // The supplied working CONTEXT alternates with a second
         // buffer as the stack is traversed. At even depths the working
         // copy describes the caller of the target. The live transfer
         // must always use the target itself, even if these copies differ.
         u8 *output = access_at(context, context_bytes(), W);
-        memcpy(output, !arm && !(depth & 1) ? caller : ctx, context_bytes());
-        if (!arm) {
-            encode(output + ctx_gpr(0), 8, value);
+        memcpy(output, depth & 1 ? ctx : caller, context_bytes());
+        encode(output + ctx_gpr(0), 8, value);
+        if (arm)
+            encode(output, 4, decode(output, 4) | 0x20000000u); // CONTEXT_UNWOUND_TO_CALL
+        else
             encode(output + 48, 4, decode(output + 48, 4) | 4u); // CONTEXT_SEGMENTS
-        }
     }
     continue_guest(ctx);
 }
