@@ -80,9 +80,9 @@ async function run(server) {
 
     const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
     const s = await open(socket, cert);
-    await handshake(s, 24);
+    await handshake(s, 24, false, 1, 384, 1024, 0x401);
     console.log('RDP demand/confirm, channel joins, synchronization and control passed');
-    const display = new Display(s, 24);
+    const display = new Display(s, 24, 384, false, 0x401);
     await display.full();
     const prompt = digest(display.frame);
     assert.ok(display.compressed && display.received < display.rawBytes);
@@ -119,8 +119,8 @@ async function run(server) {
     s.end();
     await closed(s);
     const again = await open(socket, cert, 'TLSv1.2');
-    await handshake(again, 24, false, 0);
-    const resumed = new Display(again, 24);
+    await handshake(again, 24, false, 0, 384, 1024, 1);
+    const resumed = new Display(again, 24, 384, false, 1);
     await resumed.full();
     assert.equal(digest(resumed.frame), prompt);
     assert.equal(resumed.compressed, 0);
@@ -136,8 +136,8 @@ async function run(server) {
     again.end();
     await closed(again);
     const low = await open(socket, cert);
-    await handshake(low, 16);
-    const reduced = new Display(low, 16);
+    await handshake(low, 16, false, 1, 384, 1024, 0x400);
+    const reduced = new Display(low, 16, 384, false, 0x400);
     await reduced.full();
     assert.ok(reduced.compressed && reduced.received < reduced.rawBytes);
     const expected = Buffer.from(resumed.frame);
@@ -166,6 +166,8 @@ run(child).then(async () => {
     assert.match(diagnostics, /RDP connect: fast-path input before activation/);
     assert.match(diagnostics, /RDP active: unsupported fast-path event/);
     assert.equal((diagnostics.match(/RDP fast-path input received/g) || []).length, 2);
+    assert.equal((diagnostics.match(/RDP fast-path bitmap output selected/g) || []).length, 2);
+    assert.equal((diagnostics.match(/RDP short RLE rectangles selected/g) || []).length, 2);
     assert.equal((diagnostics.match(/RDP seat attached/g) || []).length, 3);
     assert.equal((diagnostics.match(/RDP first desktop update queued/g) || []).length, 3);
     assert.ok(!fs.existsSync(socket));

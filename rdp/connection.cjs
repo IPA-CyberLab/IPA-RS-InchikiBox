@@ -102,16 +102,19 @@ class Connection {
         check(this.stream.writableLength < 131072, 'client output limit');
         if (!this.stream.write(packet)) this.blocked = true;
     }
-    ready(depth, layout, compression, extended) {
+    ready(depth, layout, output, extended) {
+        this.output = output;
         clearTimeout(this.timeout);
         this.timeout = setTimeout(() => this.fail('code timeout'), 120000);
         this.depth = depth;
         // Only staging buffers are reused. A queued packet has its own copy.
         this.pixels = Buffer.alloc(12288);
-        this.scratch = compression ? Buffer.alloc(12288) : null;
+        this.scratch = output.compress ? Buffer.alloc(12288) : null;
         this.input = new Input(layout, this);
         this.options.log('TLS ready, waiting for session code (' + depth + ' bits, ' +
-            (compression ? 'RLE' : 'raw') + (extended ? ', 1024x432)' : ', 1024x384)'));
+            (output.compress ? 'RLE' : 'raw') + (extended ? ', 1024x432)' : ', 1024x384)'));
+        if (output.fast) this.options.log('fast-path bitmap output selected');
+        if (output.compact) this.options.log('short RLE rectangles selected');
         if (extended) this.panel = strip(this.options.font, false);
         this.login = new Login(this.options.font);
         this.display(this.login.render(0));
@@ -188,9 +191,9 @@ class Connection {
         this.flush();
     }
     *render(force, panel) {
-        yield* updates(this.target, force ? null : this.previous, this.depth, this.scratch, this.pixels);
+        yield* updates(this.target, force ? null : this.previous, this.depth, this.scratch, this.pixels, 0, this.output);
         if (panel && (force || panel !== this.shownPanel)) {
-            yield* updates(panel, null, this.depth, this.scratch, this.pixels, height);
+            yield* updates(panel, null, this.depth, this.scratch, this.pixels, height, this.output);
             this.shownPanel = panel;
         }
     }

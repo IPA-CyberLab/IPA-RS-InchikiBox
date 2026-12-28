@@ -14,6 +14,8 @@ function shareData(type, payload) {
 function capability(type, payload) {
     return cat(words(type, payload.length + 4), payload);
 }
+// TS_GENERAL_CAPABILITYSET.extraFlags, negotiated independently.
+const fastOutput = 0x0001, compactBitmap = 0x0400;
 function demandActive(depth, strip) {
     const order = Buffer.alloc(84);
     order.writeUInt16LE(1, 20);
@@ -23,7 +25,7 @@ function demandActive(depth, strip) {
     const input = Buffer.alloc(84);
     input.writeUInt16LE(0x31); // scancodes, Unicode, INPUT_FLAG_FASTPATH_INPUT2
     const caps = [
-        capability(1, cat(words(4, 7, 0x200, 0, 0, 0, 0, 0, 0), bytes(1, 1))),
+        capability(1, cat(words(4, 7, 0x200, 0, 0, fastOutput | compactBitmap, 0, 0, 0), bytes(1, 1))),
         capability(2, words(depth, 1, 1, 1, width, height + (strip ? stripHeight : 0), 0, 1, 1, 0, 1, 0)),
         capability(3, order),
         capability(8, words(1, 20, 20)),
@@ -66,13 +68,13 @@ function confirm(c, depth) {
     const count = c.u16();
     check(count <= 64, 'capability count');
     c.take(2);
-    let hasBitmap = false, general = false, compression = 0;
+    let hasBitmap = false, extra, compression = 0;
     for (let i = 0; i < count; i++) {
         const type = c.u16();
         const body = c.take(c.u16() - 4);
         if (type === 1) {
-            check(!general && body.length >= 20, 'invalid general capabilities');
-            general = true;
+            check(extra === undefined && body.length >= 20, 'invalid general capabilities');
+            extra = body.readUInt16LE(10);
         }
         if (type === 2) {
             check(!hasBitmap && body.length >= 24 && body.readUInt16LE(0) === depth,
@@ -82,8 +84,9 @@ function confirm(c, depth) {
             hasBitmap = true;
         }
     }
-    check(hasBitmap && general, 'missing bitmap or general capabilities');
-    return compression === 1;
+    check(hasBitmap && extra !== undefined, 'missing bitmap or general capabilities');
+    return {compress: compression === 1, fast: !!(extra & fastOutput),
+        compact: compression === 1 && !!(extra & compactBitmap)};
 }
 class Protocol {
     constructor(protocols, terminal) {
@@ -190,7 +193,7 @@ class Protocol {
             const type = pdu.u16(), sender = pdu.u16();
             check(sender === user, 'unexpected share source');
             if (type === 0x13 && this.stage === 'confirm') {
-                this.compress = confirm(pdu, this.depth);
+                this.output = confirm(pdu, this.depth);
                 this.stage = 'sync';
                 send(shareData(31, words(1, user)));
                 send(shareData(20, cat(words(4, 0), longs(0))));
@@ -226,7 +229,7 @@ class Protocol {
             if (flags & 2) {
                 this.stage = 'active';
                 this.sink.send(shareData(40, words(0, 0, 3, 4)));
-                this.sink.ready(this.depth, this.layout, this.compress, this.strip);
+                this.sink.ready(this.depth, this.layout, this.output, this.strip);
             }
         } else if (this.stage === 'active' && kind === 28) {
             const n = c.u16();

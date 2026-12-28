@@ -58,8 +58,9 @@ async function access(desk, i, resume) {
     desk.stream = stream;
     stream.on('error', () => {});
     const height = bar ? 432 : 384;
-    await handshake(stream, 24, false, 1, height);
-    const display = desk.display = new Display(stream, 24, height, apps && i === 0);
+    const extra = apps && i === 0 ? 0x401 : 0;
+    await handshake(stream, 24, false, 1, height, 1024, extra);
+    const display = desk.display = new Display(stream, 24, height, apps && i === 0, extra);
     await display.full();
     if (bar) await display.expectStrip(false);
     const first = bar ? 'start' : 'initial';

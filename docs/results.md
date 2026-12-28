@@ -1781,3 +1781,5 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 手元の配布試験では更新前の `build/dirunit` が新しい日付入りメモを認識できず 165 で終了した。検査プログラムを現行ソースから再生成し、同一ハッシュのアーカイブで再開後の内容まで照合した。以後 `tests/rdp-package` は検査前に `tools/unit --dirunit` を実行する。
 
 [2 組のアプリ一覧](../tests/pod-appdesk) の試験では手元で Pod 定義のコマンドを実行した。両方で同じイベント名とファイル名を使い、東の計算は 123 + 45 = 168、西の計算は 777 − 10 = 767。直接接続と [自作 RDP](../tests/rdp/pair.cjs) で、2 つの保存領域から 4 本の担当 ISA を入れ替えて再開した。再表示した画素と終了後の UTF-16LE ファイルを別々に照合した。既存の日別メモでも直接接続と RDP の両方で同時実行を再確認した。
+
+[a8ef45db の Linux 試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52244692410) は x86-64 と AArch64 の両ジョブで、2 組のアプリ一覧の起動と保存、再認証、相手のコードと保存領域の拒否、4 本の ISA 反転後の再読込が通った。Pod 定義のコマンドを抽出した実行で、クラスタへの投入と実機上のネットワーク分離は未検証。

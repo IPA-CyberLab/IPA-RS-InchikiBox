@@ -142,7 +142,7 @@ function strip(font, active) {
     }
     return rgb;
 }
-function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin) {
+function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, compact) {
     const stride = w * (depth / 8);
     check((depth === 16 || depth === 24) && x >= 0 && y >= 0 && w > 0 && h > 0 &&
         x + w <= width && (y + h) * rowBytes <= rgb.length && !(stride & 3) && stride * h <= 12288,
@@ -166,6 +166,7 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin) {
     const n = scratch ? encode(data, w, depth / 8, scratch) : 0;
     const rect = words(x, y + origin, x + w - 1, y + origin + h - 1, w, h, depth);
     if (n) {
+        if (compact) return cat(rect, words(0x401, n), scratch.subarray(0, n));
         // TS_BITMAP_DATA includes the eight bytes of TS_CD_HEADER in
         // bitmapLength. cbScanWidth is expressed in pixels.
         return cat(rect, words(1, 8 + n, 0, n, w, data.length), scratch.subarray(0, n));
@@ -177,10 +178,17 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin) {
 // self-contained rectangles, with room for all outer headers under 16 KiB.
 // Never mix frames or retain references to the encoder's staging buffers.
 const maxPayload = 14 * 1024;
-function* updates(rgb, previous, depth, scratch, pixels, origin = 0) {
+function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}) {
     let rects = [], length = 4;
     function pack() {
-        return shareData(2, cat(words(1, rects.length), ...rects));
+        const bitmapHeader = words(1, rects.length);
+        if (!output.fast) return shareData(2, cat(bitmapHeader, ...rects));
+        // MS-RDPBCGR 2.2.9.1.2. One complete TS_FP_UPDATE_BITMAP per
+        // TLS payload. Only rectangles may use RLE. No bulk compression,
+        // Standard RDP Security flags or fragmentation headers.
+        const size = length + (length + 5 < 128 ? 5 : 6);
+        const header = size < 128 ? bytes(0, size, 1) : bytes(0, 128 | (size >> 8), size, 1);
+        return cat(header, words(length), bitmapHeader, ...rects);
     }
     const rows = origin === height ? stripHeight : height;
     check((origin === 0 || origin === height) && rgb.length === rows * rowBytes &&
@@ -198,7 +206,7 @@ function* updates(rgb, previous, depth, scratch, pixels, origin = 0) {
             while (x < width && !changed(x)) x += 32;
             while (right > x && !changed(right - 32)) right -= 32;
         }
-        const rect = bitmap(rgb, depth, x, y, right - x, 4, scratch, pixels, origin);
+        const rect = bitmap(rgb, depth, x, y, right - x, 4, scratch, pixels, origin, output.compact);
         if (length + rect.length > maxPayload) {
             yield pack();
             rects = [];

@@ -195,19 +195,23 @@ async function packets() {
         }
         const work = Buffer.alloc(12288), raw = Buffer.alloc(12288);
         for (const coding of [work, null]) {
-            const wire = [...updates(photo, null, depth, coding, raw)];
-            assert.ok(wire.every(p => p.length < 16384));
-            const count = wire.length;
-            assert.ok(coding ? count < 20 : count === 96);
-            raw.fill(241);
-            work.fill(254);
-            const screen = new Display({read: () => wire.shift(), readableEnded: true}, depth);
-            await screen.full();
-            assert.equal(wire.length, 0);
-            assert.equal(screen.packets, count);
-            assert.equal(screen.compressed, coding ? 88 : 0);
-            assert.deepEqual(screen.frame.subarray(16), photo);
-            assert.equal([...updates(photo, photo, depth, coding, raw)].length, 0);
+            for (const extra of [0, 0x400, 1, 0x401]) {
+                const output = {fast: !!(extra & 1), compact: !!(extra & 0x400)};
+                const wire = [...updates(photo, null, depth, coding, raw, 0, output)];
+                assert.ok(wire.every(p => p.length < 16384));
+                const count = wire.length;
+                assert.ok(coding ? count < 20 : count === 96);
+                raw.fill(241);
+                work.fill(254);
+                const stream = {read: () => wire.shift(), readableEnded: true};
+                const screen = new Display(stream, depth, 384, false, extra);
+                await screen.full();
+                assert.equal(wire.length, 0);
+                assert.equal(screen.packets, count);
+                assert.equal(screen.compressed, coding ? 88 : 0);
+                assert.deepEqual(screen.frame.subarray(16), photo);
+                assert.equal([...updates(photo, photo, depth, coding, raw, 0, output)].length, 0);
+            }
         }
     }
     // Exercise a packed run of 96 tiny updates, a replacement frame with
@@ -221,6 +225,31 @@ async function packets() {
     wire.push(...updates(changed, first, 24, work, raw));
     assert.deepEqual(await screen.update(), [{x: 0, y: 0, w: 32, h: 4}]);
     assert.deepEqual(screen.frame.subarray(16), changed);
+    // Compare application bytes including all RDP framing, excluding TLS.
+    // Force the one-byte and two-byte length forms on a private station.
+    const totals = [];
+    for (const extra of [0, 1, 0x400, 0x401]) {
+        const output = {fast: !!(extra & 1), compact: !!(extra & 0x400)};
+        const full = [...updates(first, null, 24, work, raw, 0, output)];
+        const patch = [...updates(changed, first, 24, work, raw, 0, output)];
+        assert.equal(full.length, 1);
+        assert.equal(patch.length, 1);
+        if (output.fast) {
+            assert.ok(full[0][1] & 128);
+            assert.equal(patch[0][1], patch[0].length);
+        }
+        totals.push([full[0].length, patch[0].length]);
+        const stream = {read: () => full.shift() || patch.shift(), readableEnded: true};
+        const display = new Display(stream, 24, 384, false, extra);
+        await display.full();
+        assert.deepEqual(display.frame.subarray(16), first);
+        assert.deepEqual(await display.update(), [{x: 0, y: 0, w: 32, h: 4}]);
+        assert.deepEqual(display.frame.subarray(16), changed);
+    }
+    assert.equal(totals[0][0] - totals[2][0], 8 * 96);
+    assert.equal(totals[1][1] - totals[3][1], 8);
+    assert.ok(totals[3][0] < totals[2][0] && totals[3][1] < totals[2][1]);
+    console.log('RDP output bytes before TLS (full, patch) none/fast/short/both', JSON.stringify(totals));
     const lone = Buffer.alloc(4 + 18 + 12);
     lone[0] = lone[2] = lone[14] = 1;
     lone[8] = 3;

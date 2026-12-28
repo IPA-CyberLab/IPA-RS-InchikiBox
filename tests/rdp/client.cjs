@@ -54,8 +54,8 @@ function clientInfo(credential = false) {
     return request(sequence(le(0x40, 0), dwords(0, 0x133 | (credential ? 8 : 0)),
         le(0, 0, credential ? 2 : 0, 0, 0), zeros(4), credential ? le(90) : zeros(0), zeros(6)));
 }
-function active(depth, compression, rows) {
-    const general = sequence(le(1, 24, 1, 3, 512), zeros(14));
+function active(depth, compression, rows, extra) {
+    const general = sequence(le(1, 24, 1, 3, 512, 0, 0, extra), zeros(8));
     const bitmap = sequence(le(2, 28, depth, 1, 1, 1, 1024, rows, 0, 1, compression, 0, 1, 0));
     const caps = sequence(le(2, 0), general, bitmap);
     return request(share(3, sequence(dwords(0x103ea), le(1002, 4, caps.length),
@@ -167,7 +167,7 @@ async function open(socket, cert, version = 'TLSv1.3') {
     assert.ok(client.authorized);
     return client;
 }
-async function handshake(s, depth, untilInfo = false, compression = 1, rows = 384, width = 1024) {
+async function handshake(s, depth, untilInfo = false, compression = 1, rows = 384, width = 1024, extra = 0) {
     s.write(initial(depth, 1, rows, width));
     const reply = await response(s);
     assert.equal(reply.readUInt16BE(), 0x7f66);
@@ -193,6 +193,8 @@ async function handshake(s, depth, untilInfo = false, compression = 1, rows = 38
     assert.equal(demand.readUInt16LE(12) + 22, demand.length);
     const height = width === 1024 && rows === 432 ? 432 : 384;
     const caps = 18 + demand.readUInt16LE(10);
+    assert.equal(demand.readUInt16LE(caps), 1);
+    assert.equal(demand.readUInt16LE(caps + 14), 0x401);
     const bitmap = caps + demand.readUInt16LE(caps + 2);
     assert.equal(demand.readUInt16LE(bitmap), 2);
     assert.equal(demand.readUInt16LE(bitmap + 12), 1024);
@@ -209,7 +211,7 @@ async function handshake(s, depth, untilInfo = false, compression = 1, rows = 38
         i += length;
     }
     assert.equal(found, 1);
-    s.write(active(depth, compression, height));
+    s.write(active(depth, compression, height, extra));
     await part(s, 31);
     assert.equal((await part(s, 20)).readUInt16LE(), 4);
     s.write(request(sequence(data(31, le(1, 1002)), data(20, le(4, 0, 0, 0)),
@@ -247,8 +249,9 @@ function unpack(stream, pixels, unit) {
     return result;
 }
 class Display {
-    constructor(stream, depth, height = 384, compact = false) {
-        this.compact = compact;
+    constructor(stream, depth, height = 384, fastInput = false, extra = 0) {
+        this.fastInput = fastInput;
+        this.extra = extra;
         this.stream = stream;
         this.depth = depth;
         assert.ok(height === 384 || height === 432);
@@ -259,11 +262,23 @@ class Display {
         this.received = this.rawBytes = this.compressed = this.packets = 0;
     }
     input(...events) {
-        if (this.compact) return this.stream.write(fast(...events));
+        if (this.fastInput) return this.stream.write(fast(...events));
         this.stream.write(request(data(28, sequence(le(events.length, 0), ...events))));
     }
     async update() {
-        return this.paint(await part(this.stream, 2));
+        if (!(this.extra & 1)) return this.paint(await part(this.stream, 2));
+        const h = await read(this.stream, 2);
+        assert.equal(h[0], 0);
+        let size = h[1];
+        if (size & 128) {
+            size = ((size & 127) * 256) + (await read(this.stream, 1))[0] - 3;
+            assert.ok(size + 3 >= 128);
+        } else size -= 2;
+        assert.ok(size >= 7 && size <= 14339);
+        const unit = await read(this.stream, size);
+        assert.equal(unit[0], 1);
+        assert.equal(unit.readUInt16LE(1), size - 3);
+        return this.paint(unit.subarray(3));
     }
     paint(p) {
         assert.ok(p.length >= 4 && p.length <= 14336);
@@ -294,7 +309,13 @@ class Display {
         const original = w * h * depth / 8;
         assert.equal(length + 18, p.length);
         let raw;
-        if (flags === 1) {
+        if (flags === 0x401) {
+            assert.ok(this.extra & 0x400);
+            assert.ok(length && length < original);
+            raw = unpack(p.subarray(18), w * h, depth / 8);
+            this.compressed++;
+        } else if (flags === 1) {
+            assert.equal(this.extra & 0x400, 0);
             assert.ok(length > 8 && length < original);
             assert.equal(p.readUInt16LE(18), 0);
             assert.equal(p.readUInt16LE(20), length - 8);
