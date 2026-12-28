@@ -73,7 +73,7 @@ static void test_channel(void) {
     Message r = request(a, WatchFile, 128);
     CHECK(run(0, request(a, 0, 10)).error == 87);
     CHECK(run(0, request(a, WatchFile, FileBytes + 1)).error == 87);
-    CHECK(run(0, request(a, 256, 12)).error == 50);
+    CHECK(run(0, request(a, 512, 12)).error == 50);
     r.completion_event = a;
     CHECK(run(0, r).error == 6 && !watched);
     r.completion_event = 0;
@@ -106,6 +106,60 @@ static void test_channel(void) {
     CHECK(m.value && m.b == 0x10b && !m.n);
     close_number(1, b);
     CHECK(!watched && !pipe_notice(0) && !pipe_notice(1));
+}
+static void test_security(void) {
+    u32 dir = path(0, OpenDisk, u"new").value;
+    CHECK(run(0, request(dir, WatchSecurity, 128)).error == 997);
+    Message req = {.op = FileProtection, .a = 4, .c = 1};
+    put(&req, u"new\\秋");
+    req.b = req.n;
+    req.n += 8;
+    encode(req.data + req.b, 8, 0x80002);
+    MemoryFile *file = find_disk(&(Name){u"new\\秋"});
+    CHECK(file && !file->acl.control);
+    Message m = req;
+    m.n = FileBytes + 1;
+    CHECK(file_security_request(1, &m) == 87 && !m.n);
+    m = req;
+    m.b = m.n + 2;
+    CHECK(file_security_request(1, &m) == 87 && !m.n);
+    m = req;
+    m.value = dir;
+    CHECK(file_security_request(1, &m) == 87);
+    m = req;
+    m.a = 8;
+    CHECK(file_security_request(1, &m) == 50);
+    m = req;
+    m.data[m.b + 4] = 1;
+    CHECK(file_security_request(1, &m) == 1336);
+    m = req;
+    m.n += 16;
+    encode(m.data + m.b, 8, 0x100180002ul);
+    encode(m.data + m.b + 8, 4, 0x100000);
+    m.data[m.b + 16] = 1;
+    m.data[m.b + 17] = 15; // SID exceeds the ACE, despite a plausible outer size.
+    CHECK(file_security_request(1, &m) == 1336);
+    m = req;
+    m.n += 16;
+    encode(m.data + m.b, 8, 0x100180002ul);
+    encode(m.data + m.b + 8, 4, 0x100002);
+    m.data[m.b + 16] = 1;
+    CHECK(file_security_request(1, &m) == 50);
+    CHECK(!file->acl.control && !pipe_notice(0));
+    m = req;
+    CHECK(!file_security_request(1, &m) && !m.n && file->acl.size == 8);
+    advance_requests();
+    check_one(0, ActionModified, u"秋");
+    CHECK(path(0, OpenDisk, u"new\\秋").error == 5);
+    CHECK(path(1, UnlinkDisk, u"new\\秋").error == 5);
+    CHECK(path(0, DeleteDisk, u"new\\秋").error == 5);
+    CHECK(path(0, ReadAttributes, u"new\\秋").error == 5);
+    CHECK(path(0, PathDetails, u"new\\秋").error == 5);
+    m = req;
+    m.n = m.b;
+    CHECK(!file_security_request(1, &m) && file->acl.control == 4 && !file->acl.size);
+    close_number(0, dir);
+    CHECK(!watched);
 }
 static void test_overflow(void) {
     u32 h = path(0, OpenDisk, u"new").value;
@@ -282,6 +336,7 @@ void boot(void) {
     static PipeStore store;
     pipe_store = &store;
     test_channel();
+    test_security();
     test_overflow();
     test_signal();
     test_extended();

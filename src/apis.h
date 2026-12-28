@@ -53,6 +53,7 @@ enum {
     NetAdminCall,
     SddlCall,
     TrusteeCall,
+    FileSecurityCall,
     SecurityCall,
     TokenCall,
     SidCall,

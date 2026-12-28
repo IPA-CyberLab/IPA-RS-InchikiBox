@@ -45,7 +45,8 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
         if (target && target != source) {
             if (!m->a)
                 return 183;
-            if (target->archive || target->directory || (file_flags(target) & 1))
+            if (target->archive || target->directory || (file_flags(target) & 1) ||
+                !file_permits(target, FileDelete))
                 return 5;
             if (disk_open(target))
                 return 32;
@@ -55,6 +56,8 @@ static u32 path_operation(unsigned owner, Message *m, unsigned n) {
     }
     if (!target)
         return 2;
+    if (!file_permits(target, m->op == PathDetails ? ReadMetadata : FileDelete))
+        return 5;
     if (m->op == PathDetails) {
         file_snapshot(m, target, 1);
         return 0;

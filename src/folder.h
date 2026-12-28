@@ -129,7 +129,7 @@ static u32 change_directory(unsigned owner, Message *m) {
     case ReadAttributes:
         if (!file && path.ch[0])
             return 2;
-        if (file && file->pending)
+        if (file && (file->pending || !file_permits(file, ReadMetadata)))
             return 5;
         disk_attributes(m->data, file);
         m->n = DiskStatBytes;

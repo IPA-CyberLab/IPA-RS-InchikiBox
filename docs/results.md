@@ -2353,3 +2353,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64 で `tests/runtime-values` の両ゲストが `jumpback` で `calls=1 action=4294967295 clean=123 value=1 flags=2 resumed=1`、`legacyjump` で `frame=1` を出力。不正フレームを与えた自作試験は 255 で停止。`tests/handlers`、`tests/negative`、systems、vectored、frames、boundary、child、peinventory を確認。Linux AArch64 は手元ではクロスビルドと監査のみ。対象 Windows は未検証。
 
 [自作 PE の補助 Server 2025 x64 観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52366235533/job/161970515292) に合わせ、不正 IID は CO_E_IIDSTRING、Shell.Application は既知のクラス ID とした。同じ回の `editclog` で最後の貼り付けによる挿入がなく、全 96 値中 0 始まりの 70、71、74、75 がそれぞれ 65537、65、65537、65。先行 3 回と手元の両ゲスト各 3 回は通常値と完全一致。原因未確定。使い捨てクリップボードかつ補助 Windows に限り、この全記録に一致した場合のみ最大計 3 回試す。通常の期待値との完全一致を要求し、対象 Windows の判定は変えない。
+
+### 2026-12-28 ファイルの DACL と再起動
+
+作業環境 Linux x86-64 で `tests/runtime-values` を実行。自作 `fileacl` の x64 / ARM64 が名前とハンドルで取得した記述子の各要素、不在時の 2 を確認。私有ボリュームの追加試験では空のリスト、NULL、拒否と許可の順序、不正なリストでの変更拒否、旧ハンドルからの読み取り、新規書き込み、削除、複製と置換の拒否を確認。補助 Windows に送るのは通常の照会試験だけ。`aclcall` と `acledit` で x64 / ARM64 の組み合わせ 4 通りを実行。別プロセスからの権限変更と旧ハンドルの書き込み、改名とコピー後の独立性、同一スコープで再起動した相手側 ISA での再照会と復旧が成功。`tests/watch.c` では仲介側で不正な要求、切れた SID、未対応 ACE を拒否し、有効な変更でのみ通知。`tests/persistence` と `tests/watch-pairs` も成功。実機と対象 Windows 11 は未検証。
+
+[befce7e8 の Linux CI 両側](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52368566588) で WinNT のプロセス対を確認。[補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52367557404/job/161975046047) の `comfolder` は activate=0、手元は 2147746132。直接のクラス生成が課題として残る。

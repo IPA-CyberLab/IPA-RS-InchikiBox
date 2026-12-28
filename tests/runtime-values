@@ -3,8 +3,8 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-suites=(syslist legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
-for suite in "${suites[@]}" policyjob popupwire adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
+suites=(syslist fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
+for suite in "${suites[@]}" policyjob popupwire aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -32,7 +32,7 @@ for guest in x86_64 aarch64; do
                 [[ $rc == 255 && ! -s $dir/out ]]
                 grep -q '^inchiki: RtlUnwind target frame 0x0000000000000001 ' "$dir/err"
                 ;;
-            messages|comfolder|factory|classid|netstation|serviceid|popupview|policyview|netlocal|sdstring|trustee|tokenview|sdcheck|sidcheck)
+            messages|fileacl|comfolder|factory|classid|netstation|serviceid|popupview|policyview|netlocal|sdstring|trustee|tokenview|sdcheck|sidcheck)
                 timeout 15 build/inchiki --args private "$pe" </dev/null >"$dir/out" 2>"$dir/err"
                 [[ ! -s $dir/err ]]
                 cmp "$dir/expected" "$dir/out"
@@ -60,6 +60,15 @@ for guest in x86_64 aarch64; do
         fi
     done
     for job in x86_64 aarch64; do
+        state="$dir/acl-$guest-$job"
+        timeout 10 build/inchiki --state-scope acme/acl --create-state "$state"
+        timeout 18 build/inchiki --state-scope acme/acl --state "$state" --service IBoxTest-F64A19D5 \
+            "tests/aclcall/$guest.exe" "tests/acledit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
+        [[ ! -s $dir/out && ! -s $dir/err ]]
+        timeout 15 build/inchiki --state-scope acme/acl --state "$state" --args resume \
+            "tests/aclcall/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
+        [[ ! -s $dir/out && ! -s $dir/err ]]
+        echo "Win64 aclcall controller=$guest service=$job access, rename and restart passed"
         timeout 18 build/inchiki --service IBoxTest-F64A19D5 \
             "tests/adscall/$guest.exe" "tests/adsedit/$job.exe" </dev/null >"$dir/out" 2>"$dir/err"
         [[ ! -s $dir/out && ! -s $dir/err ]]

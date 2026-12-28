@@ -197,8 +197,8 @@ enum {
     StoredDirectory = 0x8000,
     StoredArchive = StoredLong | StoredTimes | 1
 };
-_Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 4 + ScRecordBytes + 8 + ProductBytes +
-                       FileCount * (36 + IdentityRow + 2 * NameUnits) +
+_Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 8 + ScRecordBytes + 8 + ProductBytes +
+                       FileCount * (40 + IdentityRow + 2 * NameUnits + FileAclBytes) +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    StateOverhead,

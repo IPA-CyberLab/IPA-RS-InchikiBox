@@ -241,7 +241,8 @@ enum {
     ListWindows,
     ShareCatalog,
     IdentityCatalog,
-    LastRequest = IdentityCatalog,
+    FileProtection,
+    LastRequest = FileProtection,
     Chunk = 256
 };
 enum {
@@ -291,6 +292,11 @@ static u32 seek_position(Message *m, u64 base, u64 *position) {
 typedef struct {
     u16 ch[NameUnits];
 } Name;
+enum { FileAclBytes = 1024 };
+typedef struct {
+    u16 control, size;
+    u8 data[FileAclBytes];
+} FileAcl;
 typedef struct {
     Name name;
     u8 *bytes;
@@ -302,6 +308,7 @@ typedef struct {
     u32 archive;
     u64 created, accessed, written, changed, identity;
     u32 attributes;
+    FileAcl acl;
 } MemoryFile;
 static u32 (*read_archive)(const MemoryFile *, unsigned, u8 *, unsigned);
 typedef struct {
@@ -434,6 +441,7 @@ static int parse_name(Name *name, const Message *msg, int disk) {
 #include "pipes.h"
 #include "directorywatch.h"
 #include "sections.h"
+#include "principal.h"
 #include "disk.h"
 enum { Inheritable = 1, ProtectClose = 2 };
 enum { CopyRights = 1, CopyAndClose = 2 };
@@ -493,7 +501,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     if ((msg->c & ~(7 | AcceptDirectory | RequireDirectory | NativeOpen | OverlappedOpen)) ||
         (required && !(msg->c & AcceptDirectory)))
         return 87;
-    if ((msg->a & ~0x13019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
+    if ((msg->a & ~0x17019fu) || (msg->a & 6) == 4 || share > 7 || mode < 1 || mode > 5)
         return 87;
     if ((mode == 2 || mode == 5) && !(rights & 2))
         return 5;
@@ -519,6 +527,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         return 5;
     if (!exists && required && !(msg->c & NativeOpen))
         return 3;
+    if (exists && !file_permits(f, msg->a))
+        return 5;
     if (exists && f->archive && (msg->a & (6 | WriteMetadata | 0x10000 | 0x10)))
         return 5;
     if (exists && f->image_owners && (rights & 6))

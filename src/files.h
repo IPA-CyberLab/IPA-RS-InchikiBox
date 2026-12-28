@@ -4,7 +4,7 @@ static u64 pipe_rpc(Message *msg);
 static int overlapped_pipes;
 static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
-    if (template || (flags & ~0x42000080u) || (access & ~0xc0010183u) || (share & ~7u))
+    if (template || (flags & ~0x42000080u) || (access & ~0xc0070183u) || (share & ~7u))
         fail("unsupported CreateFileW options", mode);
     if (mode < 1 || mode > 5)
         return error(87), ~0ul;

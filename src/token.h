@@ -1,17 +1,3 @@
-// A process-local, non-elevated primary token. The broker checks all
-// token handles and rights. No guest identifier grants Linux authority.
-static const unsigned token_groups[] = {1, 2, 11, 28, 67};
-enum { Memberships = sizeof token_groups / sizeof token_groups[0] };
-static int token_member(const GuestSid *requested) {
-    GuestSid sid;
-    for (unsigned i = 0; i < Memberships; i++) {
-        if (token_groups[i] == 67)
-            continue; // mandatory label, not a group grant
-        if (sid_known(token_groups[i], 0, &sid) && sid_equal(&sid, requested))
-            return 1;
-    }
-    return 0;
-}
 static int token_access(u64 handle, unsigned rights) {
     Message m = {.op = ProcessInfo, .a = CheckPrimaryToken, .value = handle, .b = rights};
     return rpc(&m) != 0;

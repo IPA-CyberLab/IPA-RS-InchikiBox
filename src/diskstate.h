@@ -29,7 +29,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
     // that reconstruction from the current name and length would be wrong.
     _Static_assert(FileCount < 32, "allocation mask width");
     unsigned marker = pos, row = 0;
-    u32 mask = 0;
+    u32 mask = 0, acl_mask = 0;
     memcpy(p + pos, id_marker, 8);
     encode(p + pos + 8, 8, volume_serial);
     encode(p + pos + 16, 8, last_file_index);
@@ -43,18 +43,41 @@ static unsigned save_identities(u8 *p, unsigned pos) {
             fail("state identity row", i);
         if (!f->directory && f->nonresident && f->length <= resident_limit(&f->name))
             mask |= 1u << row;
+        if (f->acl.control)
+            acl_mask |= 1u << row;
         row++;
         encode(p + pos, 8, f->identity);
         encode(p + pos + 8, 8, f->changed);
         encode(p + pos + 16, 4, file_flags(f));
         pos += IdentityRow;
     }
-    if (mask) {
+    if (mask || acl_mask) {
         if (pos > SlotBytes - 4)
             fail("state allocation history", pos);
         p[marker + 7] = 3;
         encode(p + pos, 4, mask);
         pos += 4;
+    }
+    // A v4 trailer includes the allocation word even when zero, followed
+    // by an ACL bitmap. The row order omits delete-pending objects.
+    if (acl_mask) {
+        p[marker + 7] = 4;
+        if (pos > SlotBytes - 4)
+            fail("state protection mask", pos);
+        encode(p + pos, 4, acl_mask);
+        pos += 4;
+        for (unsigned i = 0; i < file_count; i++) {
+            const MemoryFile *f = files + i;
+            if (f->pending || !f->acl.control)
+                continue;
+            if (f->directory || f->archive || f->acl.size > FileAclBytes ||
+                pos > SlotBytes - 4 - f->acl.size)
+                fail("state file protection", i);
+            encode(p + pos, 2, f->acl.control);
+            encode(p + pos + 2, 2, f->acl.size);
+            memcpy(p + pos + 4, f->acl.data, f->acl.size);
+            pos += 4 + f->acl.size;
+        }
     }
     return pos;
 }
@@ -72,12 +95,38 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
     if (pos > used || used - pos < LegacyHeader || decode(p + pos, 7) != decode(id_marker, 7))
         fail("invalid state identity header", pos);
     unsigned version = p[pos + 7], header = version == 1 ? LegacyHeader : IdentityHeader;
-    unsigned trailer = version == 3 ? 4 : 0;
-    if (version < 1 || version > 3 || used - pos != header + file_count * IdentityRow + trailer)
+    unsigned rows = header + file_count * IdentityRow;
+    unsigned trailer = version == 3 ? 4 : version == 4 ? 8 : 0;
+    if (version < 1 || version > 4 || used - pos < rows + trailer ||
+        (version != 4 && used - pos != rows + trailer))
         fail("invalid state identity header", pos);
-    u32 mask = trailer ? decode(p + used - 4, 4) : 0;
-    if (trailer && (!mask || (mask >> file_count)))
+    u32 mask = trailer ? decode(p + pos + rows, 4) : 0;
+    if ((mask >> file_count) || (version == 3 && !mask))
         fail("invalid allocation mask", mask);
+    if (version == 4) {
+        u32 acl_mask = decode(p + pos + rows + 4, 4);
+        if (!acl_mask || (acl_mask >> file_count))
+            fail("invalid file protection mask", acl_mask);
+        unsigned start = pos + rows + 8;
+        for (unsigned i = 0; i < file_count; i++) {
+            if (!(acl_mask & (1u << i)))
+                continue;
+            MemoryFile *f = files + i;
+            if (f->directory || f->archive || used - start < 4)
+                fail("invalid file protection row", i);
+            FileAcl *acl = &f->acl;
+            acl->control = decode(p + start, 2);
+            acl->size = decode(p + start + 2, 2);
+            start += 4;
+            if ((acl->control & ~FileDaclProtected) != FileDaclPresent ||
+                acl->size > used - start || file_acl_check(p + start, acl->size))
+                fail("invalid saved file DACL", i);
+            memcpy(acl->data, p + start, acl->size);
+            start += acl->size;
+        }
+        if (start != used)
+            fail("invalid file protection trailer", start);
+    }
     volume_serial = decode(p + pos + 8, 8);
     last_file_index = decode(p + pos + 16, 8);
     if (last_file_index == ~0ul)

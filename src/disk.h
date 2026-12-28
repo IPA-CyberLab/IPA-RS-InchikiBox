@@ -16,6 +16,7 @@ static int disk_parent_exists(const Name *name) {
     Name parent = parent_name(name);
     return disk_directory(&parent);
 }
+#include "diskacl.h"
 static int disk_denies(MemoryFile *file, unsigned right) {
     if ((!right || (right & 4)) && mapped_file(file, 0))
         return 1;
@@ -79,6 +80,8 @@ static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected
     MemoryFile *f = find_disk(&image->name);
     if (!f || f->pending || f->directory)
         return 2;
+    if (!file_permits(f, FileRead | FileExecute))
+        return 5;
     if (f->image_owners && (!share_installed || (f->image_owners & (1u << owner))))
         return 32;
     if (disk_denies(f, 1) || mapped_file(f, 1))
@@ -217,6 +220,8 @@ static u32 disk_path_operation(Message *m) {
     if (f->pending)
         return 5;
     if (m->op == AttributesDisk) {
+        if (!file_permits(f, ReadMetadata))
+            return 5;
         m->value = file_flags(f);
         return 0;
     }
@@ -225,6 +230,8 @@ static u32 disk_path_operation(Message *m) {
     if (f->directory)
         return m->op == MoveDisk ? move_folder(f, &to) : 5;
     int copy = m->op == CopyDisk;
+    if (!file_permits(f, copy ? FileRead : FileDelete))
+        return 5;
     if (disk_denies(f, copy ? 1 : 4))
         return 32;
     if (m->op == DeleteDisk) {
@@ -245,6 +252,8 @@ static u32 disk_path_operation(Message *m) {
             return 80;
         if (!copy && !m->b)
             return 183;
+        if (!file_permits(target, copy ? FileWrite | FileWriteDac : FileDelete))
+            return 5;
         if (file_flags(target) & 1)
             return 5;
         if (target == f || disk_open(target))

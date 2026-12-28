@@ -101,7 +101,7 @@ static u32 native_open(int create, const u64 *a) {
         return NtUnsupported;
     if ((options & 32) && !(access & 0xc0100000u))
         return NtBadParameter;
-    if ((access & ~0xc013019fu) || ((access & 4) && !(access & 0x40000002u)))
+    if ((access & ~0xc017019fu) || ((access & 4) && !(access & 0x40000002u)))
         return NtUnsupported;
     // Native FILE_OPEN, CREATE, OPEN_IF, OVERWRITE, OVERWRITE_IF.
     static const u8 modes[] = {0, 3, 1, 4, 5, 2};

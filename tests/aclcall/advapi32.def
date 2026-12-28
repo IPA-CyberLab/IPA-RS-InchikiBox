@@ -1,0 +1,13 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+GetNamedSecurityInfoW
+SetNamedSecurityInfoW
+OpenSCManagerW
+OpenServiceW
+StartServiceW
+QueryServiceStatus
+ControlService
+CloseServiceHandle
+StartServiceCtrlDispatcherW
+RegisterServiceCtrlHandlerExW
+SetServiceStatus

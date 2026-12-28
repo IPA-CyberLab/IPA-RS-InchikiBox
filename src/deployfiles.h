@@ -76,7 +76,7 @@ static u32 deploy_volume(const Message *m) {
             if (!item || item >= files + old)
                 break;
             status = 5;
-            if (item->archive || item->pending || item->directory)
+            if (item->archive || item->pending || item->directory || !file_permits(item, FileRead))
                 break;
             status = 32;
             if (disk_denies(item, 1))

@@ -53,6 +53,8 @@ static int packet(int op, int fd, Message *m, int reply) {
     }
     if (m->n > FileBytes)
         return 0;
+    if (m->op == FileProtection)
+        return exact(op, fd, m->data, m->n);
     if (m->op == IdentityCatalog)
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
@@ -632,6 +634,16 @@ static void handle_request(unsigned i) {
     }
     if (m->op == PointerState) {
         pointer_request(i, m);
+        respond(c);
+        return;
+    }
+    if (m->op == FileProtection) {
+        if (m->c)
+            disk_now = utc_filetime();
+        u32 status = file_security_request(i, m);
+        m->value = status;
+        if (!status && m->c)
+            state_save();
         respond(c);
         return;
     }

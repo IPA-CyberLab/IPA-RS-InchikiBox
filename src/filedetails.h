@@ -45,7 +45,7 @@ static u32 details_operation(unsigned owner, Message *m, unsigned n) {
         MemoryFile *f = find_disk(&path);
         if (!f)
             return 2;
-        if (f->archive || f->pending)
+        if (f->archive || f->pending || !file_permits(f, WriteMetadata))
             return 5;
         return change_attrs(f, m->a);
     }

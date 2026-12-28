@@ -19,7 +19,7 @@ static u64 rpc(Message *m) {
     if (op == FileDetails || op == PathDetails)
         n = DetailsName + NameUnits * 2;
     // A submitted read already paid for the maximum possible reply.
-    if (op == ScanFolder || op == QueryDirectory || op == CollectRequest)
+    if (op == FileProtection || op == ScanFolder || op == QueryDirectory || op == CollectRequest)
         n = FileBytes;
     if (op == ReadAttributes)
         n = DiskStatBytes;

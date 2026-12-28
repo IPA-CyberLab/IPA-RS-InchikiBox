@@ -87,6 +87,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "sid.h"
 #include "token.h"
 #include "security.h"
+#include "namedsecurity.h"
 #include "trustee.h"
 #include "sddl.h"
 #include "netadmin.h"
@@ -281,6 +282,9 @@ static void gateway(void) {
         break;
     case TrusteeCall:
         reg[0] = trustee_api(id, a);
+        break;
+    case FileSecurityCall:
+        reg[0] = file_security_api(id, a);
         break;
     case SecurityCall:
         reg[0] = security_api(id, a);

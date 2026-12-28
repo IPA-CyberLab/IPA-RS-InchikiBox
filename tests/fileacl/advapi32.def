@@ -1,0 +1,17 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+GetNamedSecurityInfoW
+SetNamedSecurityInfoW
+GetSecurityInfo
+SetSecurityInfo
+IsValidSecurityDescriptor
+IsValidSid
+IsValidAcl
+GetSecurityDescriptorControl
+GetSecurityDescriptorOwner
+GetSecurityDescriptorGroup
+GetSecurityDescriptorDacl
+InitializeAcl
+CreateWellKnownSid
+AddAccessAllowedAce
+AddAccessDeniedAce

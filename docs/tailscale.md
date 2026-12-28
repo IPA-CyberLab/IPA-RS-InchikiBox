@@ -425,3 +425,9 @@ OLEAUT32 の候補番号 4 個と `GetShortPathNameW`、`SetFilePointer` を追�
 2026-12-28。ADsGetObject 追加後に 1.106.6 の 337 番に残った宣言は x64 4/248、ARM64 3/239。共通は RtlUnwindEx、GetNamedSecurityInfoW、SetNamedSecurityInfoW。x64 は UnhandledExceptionFilter も必要。599 番は各 22 宣言。公式媒体の照会はインポートの検査に限定した。
 
 2026-12-28。明示的な巻き戻しと最上位フィルターを追加。1.106.6 の宣言照合で 337 番の未解決は x64 2/248、ARM64 2/239 とも GetNamedSecurityInfoW と SetNamedSecurityInfoW。599 番は各 22。第三者 DLL の実行、インストール、サービス起動とログインは未達。
+
+### 2026-12-28 手順 337 の静的照合とインストール再試験
+
+Windows 版 1.106.6 の Wix4UtilCA を再照合。x64 は 248 件、ARM64 は 239 件の通常インポートすべてに宣言上の対応先があり、各 35 件の序数を含む。実行時の動的解決、引数や動作の一致は未確認。599 番の TSCA は引き続き両媒体とも KERNEL32 の 10 件と MSVCRT の 12 件が未解決。ARM64 媒体の TSCA は x86 PE32。
+
+手元の Linux x86-64 で自作 PE から両展開先を読み戻し、8 件 103184332 バイトと 9 件 127550652 バイトを確認。自作クライアントとサービスの 4 通りとも公式 MSI の通常処理は 28 完了、36 スキップの後、337 番の Wix4QueryNativeMachine_X64 または _A64 で 50。事前承認と隔離検証を経た実行用 DLL は渡していない。インポートが解決してもこの条件は変えない。再起動後も msiserver は 4、Tailscale の照会は 1060。端末名、ログインと RDP の接続先は未取得。
