@@ -21,7 +21,8 @@ enum {
     RtlByteBuffer,
     TaskAllocation,
     NetAddressList,
-    DnsRecordList
+    DnsRecordList,
+    MsiCallbackText
 };
 typedef struct {
     u64 handle;

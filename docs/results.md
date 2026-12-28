@@ -2128,3 +2128,7 @@ tests/msi-records
 4 種のサービス名を一つずつ存在しない名前に差し替えると計 8 件とも 1603 で中止。DLL 1 本だけを許可した 2 件は 50 で中止。全件でボリューム全体の SHA-256 は不変、サービスは未登録、配置ファイルもなかった。`tests/scm.c` で他の送信元、期限切れの要求、未受領とコミット後、過大な権限、停止中、別所有者、解放済みハンドルを確認した。再生成時は `tools/msideps-probe` の後に `tools/author-msi --dependencies`。元の service、product、pair、dll の各 MSI を生成済み PE から再構成して従来のハッシュと照合した。
 
 [26e2981f の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52319436744/job/161810080659) で `msiver` は 602 / 9200、`msieight` は 603 / 9600、`msicurrent` は 1000 / 26100。暫定実装との違いを修正し、手元で両方の現行 PE が 1000 / 26300 を得た。指定した日本語版の補助比較は未実施。
+
+### インストーラーからゲストへの通知
+
+2026-12-28。Linux x86-64 で `tools/host && tests/installer-messages`。`tests/msiui` の自作 PE 2 本はいずれも初期レベル 1、非表示にした後の UILevel 2、モードのビット集合 8。INFO と USER のハンドラーはこの順に各 1 回呼ばれ、両方の文字列と 64 ビット引数が一致した。戻り値は 1 と 7。フィルター対象外と登録解除後の戻り値は 0。`tools/msiui-probe` は新しいビルド先でのみ再生成する。Windows 参照試験では同じ PE の観測値を記録し、独自実装の期待値は与えない。ここで試したパッケージは自作で、Tailscale の導入結果は含まない。

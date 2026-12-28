@@ -1,5 +1,5 @@
 // With no installation handle only numeric record references are expanded.
-static u32 msi_format(MsiSession *session, const MsiObject *o, int wide, u64 dest, u64 size) {
+static u32 msi_render(MsiSession *session, const MsiObject *o, unsigned *length) {
     const MsiCell *format = msi_cell(o->token, 0);
     if (!format || !format->length)
         return 50;
@@ -45,5 +45,11 @@ static u32 msi_format(MsiSession *session, const MsiObject *o, int wide, u64 des
             return 8;
         msi.scratch[n++] = s[i++];
     }
-    return msi_copy_text(msi.scratch, n, wide, dest, size);
+    *length = n;
+    return 0;
+}
+static u32 msi_format(MsiSession *session, const MsiObject *o, int wide, u64 dest, u64 size) {
+    unsigned n;
+    u32 status = msi_render(session, o, &n);
+    return status ? status : msi_copy_text(msi.scratch, n, wide, dest, size);
 }

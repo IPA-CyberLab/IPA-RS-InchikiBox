@@ -10,6 +10,7 @@ typedef struct {
     u16 text[MsiPropertyUnits];
 } MsiSession;
 static MsiSession msi_sessions[MsiBooks];
+static u32 msi_ui_level = 1;
 static MsiSession *msi_session(u32 handle) {
     MsiObject *o = msi_lookup(handle);
     return o && o->kind == MsiPackage ? msi_sessions + o->count : 0;
@@ -124,7 +125,7 @@ static u32 msi_environment(MsiSession *s) {
     if (!err)
         err = msi_assign(s, MSI_LITERAL("VersionMsi"), MSI_LITERAL("5.00"));
     if (!err)
-        err = msi_assign(s, MSI_LITERAL("UILevel"), MSI_LITERAL("3"));
+        err = msi_set_unsigned(s, MSI_LITERAL("UILevel"), msi_ui_level == 1 ? 3 : msi_ui_level);
     // Both native 64-bit reference processes report their processor
     // level under both spellings, including Windows 11 on Arm.
     if (!err)

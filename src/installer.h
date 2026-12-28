@@ -3,7 +3,18 @@
 #include "msiinfo.h"
 #include "msipackage.h"
 #include "msiaction.h"
-static u32 installer_api(unsigned id, const u64 *a) {
+#include "msiui.h"
+static u64 installer_api(unsigned id, const u64 *a) {
+    switch (id) {
+    case ApiMsiSetInternalUI:
+        return msi_set_internal(a[0], a[1]);
+    case ApiMsiSetExternalUIW:
+        return msi_set_external(a[0], a[1], a[2]);
+    case ApiMsiProcessMessage:
+        return msi_notify(a[0], a[1], a[2]);
+    case ApiMsiGetMode:
+        return msi_get_mode(a[0], a[1]);
+    }
     if (borrowed_package &&
         (id == ApiMsiSequenceW || id == ApiMsiSequenceA ||
          (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||

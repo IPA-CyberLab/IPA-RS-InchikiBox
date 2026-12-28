@@ -1856,3 +1856,9 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 ### MSI の互換表示の再測定
 
 現行版の宣言を持つクライアントで暫定上限の 603 を超えたため、制限を撤回した。`MsiOpenPackageExW` は呼び出し元のアプリの互換プロファイルから版とビルド番号を得る。現行の PE は 1000 と対象版のビルド、8.1 宣言は 603 と 9600、宣言なしは 602 と 9200。別プロセスの msiserver での値はそのプロセスに基づくため、ネイティブ Windows Installer サービスとの差を引き続き検証する。
+
+### Windows Installer の通知
+
+2026-12-28。Windows Installer 5.0 の [MsiSetInternalUI](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetinternalui)、[MsiSetExternalUIW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluiw)、[MsiProcessMessage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiprocessmessage)、[MsiGetMode](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetmode) を参照した。ゲストごとに UI レベル、フィルター、関数ポインター、64 ビットの文脈を持つ。INFO と USER はレコードから UTF-16 に展開し、対象のゲスト命令列を呼ぶ。文字列は専用の割り当てにコピーし、呼び出し終了時にアドレスから改めて検索して解放する。ホストの画面やログに引数を送らない。
+
+親ウィンドウなしの既定、非表示、簡易レベルに限定。再入、組み込みダイアログ、他の通知種別と別プロセスの DLL からの外部 UI 登録は未対応。実行モードはセッションのプロパティとパッケージの概要情報から求める。管理インストール、遅延処理、再起動段階はまだない。Windows との一致は比較結果ごとに判定する。
