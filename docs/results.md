@@ -2078,3 +2078,7 @@ tests/install-dll
 2026-12-28、Linux x86-64。`tests/install-binary` で x64 / ARM64 の自作 MSI と x64 / ARM64 の自作検査 PE の 4 組が通った。`tools/host` 後に実行する。自作 DLL の埋め込みは `tools/author-msi --dll` と `--objects` で行い、同じ 2,560 バイトの DLL を使う。PE の再生成は空のビルド先で `tools/msibinary-probe` と `tools/msibind-probe` を各 1 回。ハッシュは各試験ディレクトリにある。
 
 初回に 5 件目でエラー 8 となった。再現用の 6 件入り MSI では、4 件を保持中の拒否、レコードを一つ閉じた後の再取得、既存レコードと未取得ビューのデータ維持を試した。別の検査では `Binary` と `_Streams` から同じ自作 DLL を 61 バイトずつ最後まで比較した。存在しないストリーム、不正な主キー、オブジェクト列の不正な値も拒否した。Linux ARM64 のクロスビルドと Windows の実行結果は別扱い。対象 Windows ビルドでの比較は未検証。
+
+2026-12-28、同じ外部媒体を繰り返し開く [小さい再現 PE](../tests/msireopen/client.c) を追加した。Linux x86-64 上の x64 と ARM64 の修正前は `pass=2 index=0 status=1620`。修正後は両方で `opened=18 bytes=7755`、終了 0。各項目の長さと先頭 1 バイトを照合する。再現は `tests/install-binary`。Linux CI では f626746d の自作 DLL 試験が x64 と ARM64 の各ホスト上で両 ISA とも通過した。
+
+Windows Server 2025 x64 の補助参照で 9d352509 の `msiver` は VersionNT と VersionNT64 が 602、WindowsBuild が 9200、MSI は 5.00、gate は 1 だった。実機報告の NT ビルドは 26100.34034。現行の 603 との差を記録し、対象の日本語版 Windows 11 とマニフェストの有無をそろえた比較は保留する。サーバー版の値をクライアント版に一律適用しない。

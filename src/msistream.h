@@ -61,34 +61,45 @@ static int msi_stream_busy(unsigned index) {
 }
 static u32 msi_stream_source(MsiCatalog *s, const u16 *name, unsigned units, unsigned *source,
                              unsigned *size) {
-    MsiExternalStream *stream = 0;
+    MsiExternalStream *stream = 0, *cached = 0;
+    unsigned busy = 0;
     for (unsigned i = 0; i < MsiExternalStreams; i++) {
         MsiExternalStream *candidate = s->streams + i;
         if (!candidate->units) {
             stream = candidate;
             break;
         }
+        int live = msi_stream_busy(i);
+        busy += live;
         if (msi_same((MsiText){candidate->name, candidate->units}, (MsiText){name, units})) {
             if (candidate->err)
                 return candidate->err;
-            *source = MsiLocalStreams + i + 1;
-            *size = candidate->size;
-            return 0;
+            if (live) {
+                *source = MsiLocalStreams + i + 1;
+                *size = candidate->size;
+                return 0;
+            }
+            cached = candidate;
         }
+        // A size-only query for a large stream reserves no FAT sectors.
+        // Never discard a chain that already owns sectors in cf.taken or
+        // cf.minis. Doing so would turn a second open into an alias error.
+        if (!live && !candidate->err && candidate->size >= 4096 && !candidate->chain.used)
+            stream = candidate;
+    }
+    if (cached) {
+        if (busy >= MsiOpenStreams)
+            return 8;
+        *source = MsiLocalStreams + (cached - s->streams) + 1;
+        *size = cached->size;
+        return 0;
     }
     u8 entry[128];
     s->cf.missing = 0;
     if (!cf_entry(&s->cf, name, units, entry))
         return s->cf.missing ? 0 : msi_media_error(&s->cf);
-    if (!stream) {
-        for (unsigned i = 0; i < MsiExternalStreams; i++)
-            if (!msi_stream_busy(i)) {
-                stream = s->streams + i;
-                break;
-            }
-        if (!stream)
-            return 8;
-    }
+    if (!stream || busy >= MsiOpenStreams)
+        return 8;
     u64 bytes = decode(entry + 120, 8);
     if (bytes > s->cf.size)
         return MsiInvalid;

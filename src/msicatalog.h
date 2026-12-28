@@ -1,12 +1,16 @@
 #include "cfbcursor.h"
 // An immutable external MSI has one catalog per worker. Do not read a
 // cabinet or any binary payload to answer a table or property query.
-enum { MsiExternalStreams = 4 };
+// Four independent live streams. Retain checked mini-stream contents
+// or sector chains after close so a later query can reuse the same entry.
+enum { MsiOpenStreams = 4, MsiExternalStreams = 16 };
 typedef struct {
-    CfbChain chain;
     u16 name[31];
     unsigned units, size, err;
-    u8 small[4096];
+    union {
+        CfbChain chain;
+        u8 small[4096];
+    };
 } MsiExternalStream;
 typedef struct {
     CfbCursor cf;

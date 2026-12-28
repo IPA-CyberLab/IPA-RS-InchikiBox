@@ -4,7 +4,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msibinary,msibind,msidll}; do
+for d in tests/{msibinary,msibind,msidll,msireopen}; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 for spec in msidll:dll msibind:objects; do
@@ -42,6 +42,7 @@ for media in x86_64 aarch64; do
         probe=tests/msibinary/$reader.exe
         expect 0 "$dll" "$base-dll.msi" --args private "$probe"
         expect 0 "$dll$all" "$base-many.msi" "$probe"
+        expect 0 'opened=18 bytes=7755' "$base-many.msi" "tests/msireopen/$reader.exe"
         expect 0 "$actions" "$base-many.msi" --args private "tests/msibind/$reader.exe"
         expect 14 'Binary fetch=1620' "$base-missing.msi" "$probe"
         expect 11 'Binary open=1620' "$base-key.msi" "$probe"
