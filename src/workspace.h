@@ -1,26 +1,39 @@
 // Only the broker owns the desktop. Published client images stay in
 // independent slots even if their screen rectangles overlap completely.
-static u8 *wallpaper, *workspace_pixels;
-// Only the taller background needs compression. Cache horizontal runs
-// once. No guest pixel can enter the table or affect its capacity.
+static u8 *workspace_pixels;
+// Cache only horizontal runs of the immutable background at both
+// heights. No guest pixel can enter the table or affect its capacity.
 enum { SkyLimit = 80 };
 typedef struct {
     u16 end;
     u8 r, g, b;
 } SkyRun;
 static SkyRun (*sky)[SkyLimit];
-static void background_row(u8 *p, unsigned y) {
-    if (!tall_screen) {
-        memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
-        return;
+// The two supported hosts are little endian. Store eight RGB pixels
+// with three unaligned-safe writes, keeping each write inside its span.
+static void sky_span(u8 *p, unsigned pixels, const SkyRun *span) {
+    u32 rgb = (u32)span->r | (u32)span->g << 8 | (u32)span->b << 16;
+    if (pixels >= 8) {
+        u64 a = rgb * 0x0001000001000001ull;
+        u64 eight[3] = {a, (a << 8) | (rgb >> 16), (a << 16) | (rgb >> 8)};
+        do {
+            __builtin_memcpy(p, eight, 24);
+            p += 24;
+            pixels -= 8;
+        } while (pixels >= 8);
+        if (pixels)
+            __builtin_memcpy(p - (8 - pixels) * 3, eight, 24);
+    } else {
+        for (; pixels; pixels--, p += 3)
+            __builtin_memcpy(p, &rgb, 3);
     }
+}
+static void background_row(u8 *p, unsigned y) {
     unsigned x = 0;
-    for (const SkyRun *span = sky[y]; x < MaxSurfaceWidth; span++)
-        for (; x < span->end; x++) {
-            *p++ = span->r;
-            *p++ = span->g;
-            *p++ = span->b;
-        }
+    for (const SkyRun *span = sky[y]; x < MaxSurfaceWidth; span++) {
+        sky_span(p + 3 * x, span->end - x, span);
+        x = span->end;
+    }
 }
 static unsigned presented[Clients];
 static int no_foreground;       // non-interactive session, no foreground permission
@@ -67,13 +80,8 @@ static unsigned foreground(void) {
 static void workspace_setup(void) {
     if (!wide_screen)
         fail("workspace display size", Width);
-    if (tall_screen) {
-        sky = (SkyRun(*)[SkyLimit])reserve(TallHeight * sizeof *sky);
-        workspace_pixels = reserve(RgbLength);
-    } else {
-        wallpaper = reserve(RgbLength * 2);
-        workspace_pixels = wallpaper + RgbLength;
-    }
+    sky = (SkyRun(*)[SkyLimit])reserve(Height * sizeof *sky);
+    workspace_pixels = reserve(RgbLength);
     // Original blue-green sky and distant ridges, generated once per session.
     for (int y = 0; y < Height; y++) {
         unsigned count = 0;
@@ -100,21 +108,13 @@ static void workspace_setup(void) {
                     b = 132 - 26 * layer + rise / 12;
                 }
             }
-            if (tall_screen) {
-                SkyRun *row = sky[y];
-                if (count && row[count - 1].r == r && row[count - 1].g == g &&
-                    row[count - 1].b == b)
-                    row[count - 1].end++;
-                else {
-                    if (count == SkyLimit)
-                        fail("wallpaper run limit", y);
-                    row[count++] = (SkyRun){x + 1, r, g, b};
-                }
-            } else {
-                u8 *p = pixel_at(wallpaper, x, y);
-                p[0] = r;
-                p[1] = g;
-                p[2] = b;
+            SkyRun *row = sky[y];
+            if (count && row[count - 1].r == r && row[count - 1].g == g && row[count - 1].b == b)
+                row[count - 1].end++;
+            else {
+                if (count == SkyLimit)
+                    fail("wallpaper run limit", y);
+                row[count++] = (SkyRun){x + 1, r, g, b};
             }
         }
     }

@@ -50,8 +50,9 @@ static long start(char **args, int *keys, int *pixels) {
     if (!pid) {
         bound = -1;
         // Some hosts charge the whole initial stack to RLIMIT_AS at exec.
-        // Leave the address-space ceiling unchanged for the taller broker.
-        if (tall_screen && !cap_resource(3, 2ul << 20))
+        // Four installed windows with a 1 MiB volume also need this
+        // bound at 384 lines. It applies to the child of seat only.
+        if (!cap_resource(3, 2ul << 20))
             die("desktop stack limit");
         if (!bind_parent(owner))
             die("desktop parent");

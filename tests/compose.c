@@ -194,6 +194,38 @@ static void benchmark(int rows) {
         CHECK(stream_workspace(n, ++sequence, write_screen_rows));
     }
 }
+// Cover both partial writes and every overlapping eight-pixel tail.
+// Model a neighboring color on both sides of each unaligned span.
+static void span_edges(void) {
+    const SkyRun span = {0, 0x12, 0xc7, 0x34};
+    const u8 rgb[] = {span.r, span.g, span.b};
+    u8 line[3 * MaxSurfaceWidth + 8];
+    for (unsigned count = 1; count <= MaxSurfaceWidth; count++) {
+        unsigned left = 1 + count % 7;
+        memset(line, 0x7a, sizeof line);
+        sky_span(line + left, count, &span);
+        for (unsigned i = 0; i < sizeof line; i++)
+            CHECK(line[i] == (i >= left && i < left + 3 * count ? rgb[(i - left) % 3] : 0x7a));
+    }
+}
+// Check every reconstructed byte against the fingerprints recorded
+// from the two original backgrounds. No desktop or client input here.
+static void check_background(void) {
+    u8 row[MaxSurfaceWidth * 3];
+    CHECK(Height * sizeof *sky < RgbLength / 6);
+    u64 hash = 14695981039346656037ull;
+    for (unsigned y = 0; y < Height; y++) {
+        unsigned end = 0;
+        for (unsigned i = 0; end < MaxSurfaceWidth; i++) {
+            CHECK(i < SkyLimit && sky[y][i].end > end && sky[y][i].end <= MaxSurfaceWidth);
+            end = sky[y][i].end;
+        }
+        background_row(row, y);
+        for (unsigned i = 0; i < sizeof row; i++)
+            hash = (hash ^ row[i]) * 1099511628211ull;
+    }
+    CHECK(hash == (tall_screen ? 0x8ef1acd2ddec414bull : 0x0cae98da304377e7ull));
+}
 void boot(long *args) {
     desktop = wide_screen = workspace = 1;
     frames = &desktop_frames;
@@ -210,6 +242,8 @@ void boot(long *args) {
     }
     if (args[0] != 1)
         quit(2);
+    span_edges();
+    check_background();
     chunks();
     exercise();
     row_stream = 1;
@@ -219,6 +253,7 @@ void boot(long *args) {
     setup_planes(clients);
     CHECK(frames->pixel_bytes == 2 * Clients * MaxWidth * Tiles * TallHeight * 3);
     workspace_setup();
+    check_background();
     chunks();
     exercise();
     // Keep the lower-right pixel of each maximized client private.

@@ -263,8 +263,12 @@ static void test_panels(void) {
     popup_boxes[0] = (PopupBox){16383, -16384, 1, 1};
     compose();
     CHECK(foreground() == 0);
-    for (unsigned i = 0; i < RgbLength; i++)
-        CHECK(workspace_pixels[i] == wallpaper[i]);
+    u8 row[MaxSurfaceWidth * 3];
+    for (unsigned y = 0; y < Height; y++) {
+        background_row(row, y);
+        for (unsigned i = 0; i < sizeof row; i++)
+            CHECK(workspace_pixels[y * sizeof row + i] == row[i]);
+    }
 }
 // Drive the actual batched waits without a display or a wall-clock race.
 static Message poll_queue(u32 mask, u32 flags) {

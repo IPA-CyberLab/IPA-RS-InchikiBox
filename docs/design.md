@@ -2220,3 +2220,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。[Microsoft の制御フロー保護の PE メタデータ](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata)、[通常の ARM64 の Call checkers](https://learn.microsoft.com/en-us/windows/arm/arm64ec-abi)、[MSVC の /guard:cf](https://learn.microsoft.com/en-us/cpp/build/reference/guard-enable-control-flow-guard?view=msvc-170) を確認。Windows AMD64 は検査関数で RCX、検査と呼び出しを兼ねる関数で RAX を使う。後者は戻りアドレスを残して対象へ移る。通常の ARM64 は X15 を検査して X30 へ戻す。ARM64EC は対象外。検査関数の初期値と格納位置、検査対象の表を確認してからゲストの読取専用領域へ自前の検査処理のアドレスを設定する。Linux のポインターは渡さない。
 
 許可先はロード中のイメージの表で二分探索し、登録された実行アドレスに限定する。システム関数は当該 DLL の結合済みスロットの先頭のみ。関数 ID 表は昇順で最大 4096 件、各 4 または 5 バイト。明示的な FID 抑止を実行時に反映。追加 1 バイトの形式ではアドレスを使用するインポートの表も同じ幅とし、予約ビット、並び、IAT 内の位置、終端、他の制御情報との重複を検査する。エクスポート抑止情報の存在とプロセス全体で抑止を要求するフラグを区別し、後者は未対応として停止する。保護対象の遅延インポート、空でない長距離ジャンプ表、XFG や未知の付加情報も拒否。空の長距離ジャンプ表に対する [STATUS_LONGJUMP](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55) は復帰を許可しない。呼び出し側の計装、受け入れるスタック、対象モジュールとアドレス精度は限定的。任意のコードへの実行許可や顧客間の隔離には使用しない。
+
+### インストール済み 4 窓のアドレス空間
+
+2026-12-28。Linux man-pages 6.20 の [getrlimit(2)](https://man7.org/linux/man-pages/man2/getrlimit.2.html) と [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html) を確認。実行環境によって初期スタックに予約される仮想領域が異なる。`seat` の子だけ、実行ファイルを切り替える前に 720 行の場合と同じ 2 MiB 以下に制限する。親シェルと、対話仲介側のアドレス空間上限 32 MiB は変更しない。
+
+仲介側が生成する固定背景を両サイズとも行ごとの同色区間で保持する。1024×384 で 1,179,648 バイトから 184,320 バイトへ削減。壁紙の変更には行の区間数と全画素の再確認が必要。展開は 8 画素 24 バイトをまとめ、端の書き込みは同一区間内だけで重ねる。窓から受け取る内容や描画途中の画像は共有しない。
