@@ -1,7 +1,7 @@
 // RFC 1951 and MS-MCI. The tree is local to one DEFLATE block, and the
 // 32 KiB history belongs to one cabinet folder. No host library or guest
 // pointer participates. Only complete MSZIP blocks advance the dictionary.
-enum { ZipWindow = 32768, ZipInput = ZipWindow + 12, ZipFast = 9, ZipCodes = 288 };
+enum { ZipWindow = 32768, ZipInput = ZipWindow + 12, ZipFast = 11, ZipCodes = 288 };
 typedef struct {
     u16 quick[1 << ZipFast];
     u16 count[16], first[16], base[16], symbols[ZipCodes];
@@ -16,7 +16,14 @@ typedef struct {
     unsigned left, value, bits, bad;
 } ZipReader;
 static inline void zip_fill(ZipReader *r, unsigned n) {
-    while (r->bits < n && r->left) {
+    // Callers ask for at most 16 bits. A two-byte refill can therefore
+    // leave at most 31 live bits, and never reads across the input end.
+    if (r->bits < n && r->left >= 2) {
+        r->value |= (u32)decode(r->p, 2) << r->bits;
+        r->bits += 16;
+        r->p += 2;
+        r->left -= 2;
+    } else if (r->bits < n && r->left) {
         r->value |= (u32)*r->p++ << r->bits;
         r->bits += 8;
         r->left--;
@@ -72,36 +79,39 @@ static int zip_make(ZipTree *t, const u8 *lengths, unsigned n, int kind) {
         t->symbols[at] = i;
         if (k > ZipFast)
             continue;
-        unsigned prefix = t->first[k] + at - t->base[k], reversed = 0;
-        // Huffman bits arrive MSB-first in an LSB-first bit container.
-        for (unsigned j = 0; j < k; j++)
-            reversed = (reversed << 1) | ((prefix >> j) & 1);
+        unsigned prefix = t->first[k] + at - t->base[k];
+        // Huffman codes are MSB-first inside the LSB-first bit stream.
+        unsigned reversed = __builtin_bitreverse16((u16)prefix) >> (16 - k);
         for (unsigned j = reversed; j < (1u << ZipFast); j += 1u << k)
             t->quick[j] = (k << 9) | i;
     }
     return 1;
 }
+// A token stores the prefix width above the nine-bit symbol. Width zero
+// is invalid. The caller validates the width against the actual input.
+static inline unsigned zip_token(u64 bits, const ZipTree *tree) {
+    unsigned k = tree->quick[bits & ((1u << ZipFast) - 1)];
+    if (k)
+        return k;
+    unsigned all = __builtin_bitreverse16((u16)bits);
+    for (unsigned width = ZipFast + 1; width <= 15; width++) {
+        unsigned delta = (all >> (16 - width)) - tree->first[width];
+        if (delta < tree->count[width])
+            return (width << 9) | tree->symbols[tree->base[width] + delta];
+    }
+    return 511;
+}
 static inline unsigned zip_symbol(ZipReader *r, const ZipTree *t) {
-    zip_fill(r, ZipFast);
-    unsigned x = t->quick[r->value & ((1u << ZipFast) - 1)];
-    if (x && (x >> 9) <= r->bits) {
-        r->bits -= x >> 9;
-        r->value >>= x >> 9;
-        return x & 511;
-    }
     zip_fill(r, 15);
-    unsigned prefix = 0;
-    for (unsigned k = 1; k <= 15 && k <= r->bits; k++) {
-        prefix = (prefix << 1) | ((r->value >> (k - 1)) & 1);
-        unsigned offset = prefix - t->first[k];
-        if (offset < t->count[k]) {
-            r->value >>= k;
-            r->bits -= k;
-            return t->symbols[t->base[k] + offset];
-        }
+    unsigned x = zip_token(r->value, t);
+    unsigned width = x >> 9;
+    if (!width || width > r->bits) {
+        r->bad = 1;
+        return ~0u;
     }
-    r->bad = 1;
-    return ~0u;
+    r->bits -= width;
+    r->value >>= width;
+    return x & 511;
 }
 static int zip_fixed(ZipState *z) {
     u8 lengths[288];
@@ -144,50 +154,69 @@ static int zip_dynamic(ZipState *z, ZipReader *r) {
     return lengths[256] && zip_make(&z->letters, lengths, nl, ZipLiteral) &&
            zip_make(&z->distances, lengths + nl, nd, ZipDistance);
 }
-static int zip_codes(ZipState *z, ZipReader *r, u8 *out, unsigned *produced, unsigned capacity) {
-    unsigned at = *produced;
+// A complete RFC 1951 token pair fits in 15+5+15+13 bits. Use an
+// unaligned little-endian window. Even at a seven bit starting offset,
+// eight bytes suffice. The final short window is never over-read.
+static int zip_codes(ZipState *z, ZipReader *r, u8 *restrict out, unsigned *produced,
+                     unsigned capacity) {
+    static const struct {
+        u16 base, extra;
+    } lengths[29] = {{3, 0},   {4, 0},   {5, 0},   {6, 0},   {7, 0},  {8, 0},  {9, 0},  {10, 0},
+                     {11, 1},  {13, 1},  {15, 1},  {17, 1},  {19, 2}, {23, 2}, {27, 2}, {31, 2},
+                     {35, 3},  {43, 3},  {51, 3},  {59, 3},  {67, 4}, {83, 4}, {99, 4}, {115, 4},
+                     {131, 5}, {163, 5}, {195, 5}, {227, 5}, {258, 0}},
+      distances[30] = {{1, 0},     {2, 0},     {3, 0},     {4, 0},      {5, 1},      {7, 1},
+                       {9, 2},     {13, 2},    {17, 3},    {25, 3},     {33, 4},     {49, 4},
+                       {65, 5},    {97, 5},    {129, 6},   {193, 6},    {257, 7},    {385, 7},
+                       {513, 8},   {769, 8},   {1025, 9},  {1537, 9},   {2049, 10},  {3073, 10},
+                       {4097, 11}, {6145, 11}, {8193, 12}, {12289, 12}, {16385, 13}, {24577, 13}};
+    // Rewind only the bytes held by the reader, including the partial
+    // first byte. On EOB put the remainder back for the next block.
+    if (r->bad)
+        return 0;
+    unsigned back = (r->bits + 7) / 8;
+    unsigned size = r->left + back;
+    const u8 *src = r->p - back;
+    unsigned pos = (-r->bits) & 7, at = *produced;
     for (;;) {
-        unsigned ch = zip_symbol(r, &z->letters);
+        unsigned start = pos >> 3;
+        if (start >= size)
+            return 0;
+        unsigned left = size - start;
+        u64 bits = (left >= 8 ? decode(src + start, 8) : decode(src + start, left)) >> (pos & 7);
+        unsigned code = zip_token(bits, &z->letters);
+        unsigned ch = code & 511;
+        pos += code >> 9;
         if (ch < 256) {
-            if (at == capacity)
+            if (at >= capacity)
                 return 0;
             out[at++] = ch;
             continue;
         }
-        if (ch == 256) {
-            *produced = at;
-            return 1;
-        }
+        if (ch == 256)
+            break;
         if (ch > 285)
             return 0;
-        unsigned index = ch - 257, length;
-        if (index < 8)
-            length = 3 + index;
-        else if (ch == 285)
-            length = 258;
-        else {
-            unsigned extra = index / 4 - 1;
-            length = 3 + ((4 + (index & 3)) << extra) + zip_take(r, extra);
-            if (length > 257)
-                return 0;
-        }
-        unsigned code = zip_symbol(r, &z->distances);
-        if (code >= 30)
+        bits >>= code >> 9;
+        unsigned index = ch - 257;
+        unsigned extra = lengths[index].extra;
+        unsigned length = lengths[index].base + (bits & ((1u << extra) - 1));
+        pos += extra;
+        bits >>= extra;
+        unsigned dist = zip_token(bits, &z->distances);
+        unsigned dc = dist & 511;
+        if (dc >= 30 || (ch == 284 && length == 258))
             return 0;
-        unsigned distance = code + 1;
-        if (code >= 4) {
-            unsigned extra = code / 2 - 1;
-            distance = 1 + ((2 + (code & 1)) << extra) + zip_take(r, extra);
-        }
-        if (r->bad || length > capacity - at || distance > at + z->valid)
+        extra = distances[dc].extra;
+        unsigned distance = distances[dc].base + ((bits >> (dist >> 9)) & ((1u << extra) - 1));
+        pos += (dist >> 9) + extra;
+        if (length > capacity - at || distance > at + z->valid)
             return 0;
-        // A match can start in the prior block, cross over to the current
-        // one, and repeat bytes just written by this same match.
         if (at < distance) {
             unsigned n = distance - at;
             if (n > length)
                 n = length;
-            memcpy(out + at, z->history + z->valid + at - distance, n);
+            memcpy(out + at, z->history + (z->valid - (distance - at)), n);
             at += n;
             length -= n;
         }
@@ -203,6 +232,15 @@ static int zip_codes(ZipState *z, ZipReader *r, u8 *out, unsigned *produced, uns
             }
         }
     }
+    if (pos > size * 8)
+        return 0;
+    *produced = at;
+    unsigned past = (pos + 7) >> 3;
+    r->p = src + past;
+    r->left = size - past;
+    r->bits = (-pos) & 7;
+    r->value = r->bits ? r->p[-1] >> (8 - r->bits) : 0;
+    return 1;
 }
 static int mszip(ZipState *z, const u8 *source, unsigned bytes, u8 *out, unsigned expected) {
     if (bytes < 4 || bytes > ZipInput || expected > ZipWindow || source[0] != 'C' ||

@@ -1,0 +1,62 @@
+#!/bin/bash
+# The ordinary mount reads metadata only. The checking mount rejects a
+# changed byte of the last block before handing a database to the caller.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in tests/{msicatalog,msicab,msisetup} guest/system; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msilarge/PACKAGES.sha256 ]]; then tools/author-msi --large; fi
+cmp tests/msilarge/PACKAGES.sha256 build/msilarge/PACKAGES.sha256
+(cd build/msilarge && sha256sum -c --strict --quiet PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+match() {
+    local rc=0 code=$1 expected=$2
+    shift 2
+    timeout 15 build/inchiki "$@" >"$work/out" || rc=$?
+    printf '%s' "$expected" >"$work/expected"
+    cmp "$work/out" "$work/expected"
+    [[ $rc == "$code" ]]
+}
+dword() {
+    od -An -N4 --endian=little -tu4 -j "$2" "$1" | tr -d ' '
+}
+catalog='product=InchikiBox Files version=1.2.3 language=1041 files=2 bytes=125829152 media=1 service-install=absent service-control=absent'
+for media in x86_64 aarch64; do
+    msi=$work/$media.msi
+    cp "build/msilarge/$media/Files.msi" "$msi"
+    chmod 0400 "$msi"
+    # In this specific test author the cabinet occupies one contiguous
+    # regular extent. It is longer than the random-access prefix.
+    offset=$(grep -aob MSCF "$msi" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    size=$(dword "$msi" "$((offset + 8))")
+    (( size > 1024*1024 && offset + size <= $(stat -c%s "$msi") ))
+    broken=$work/bad-$media.msi
+    cp "$msi" "$broken"
+    chmod 0600 "$broken"
+    printf '\0' | dd of="$broken" bs=1 seek="$((offset + size - 1))" conv=notrunc status=none
+    chmod 0400 "$broken"
+    for reader in x86_64 aarch64; do
+        pe=tests/msicatalog/$reader.exe
+        match 0 "$catalog" --check-msi-media "$msi" "$pe"
+        match 0 "$catalog" --msi-media "$broken" "$pe"
+        match 1 'OpenDatabase error 23' --check-msi-media "$broken" "$pe"
+        echo "MSI verified reader=$reader media=$media bytes=125829152 final-CRC-error=23"
+    done
+    rc=0
+    timeout 12 build/inchiki --check-msi-media "$msi" --system-services \
+        "tests/msisetup/$media.exe" "guest/system/$media.exe" >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -q 'one reader PE' "$work/err"
+done

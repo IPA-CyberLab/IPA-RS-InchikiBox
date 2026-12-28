@@ -127,6 +127,42 @@ static void fixed(void) {
     begin(7);
     rejects(bytes() + 1, 4);
 }
+// Exercise every length/distance symbol pair at the edge of each range.
+// Derive ranges arithmetically instead of reusing the decoder tables.
+static void ranges(void) {
+    for (unsigned a = 0; a < 29; a++) {
+        unsigned le = a < 8 || a == 28 ? 0 : a / 4 - 1;
+        unsigned lb = a < 8 ? a + 3 : a == 28 ? 258 : 3 + ((4 + (a % 4)) << le);
+        unsigned extra = (1u << le) - 1 - (a == 27);
+        unsigned n = lb + extra;
+        for (unsigned b = 0; b < 30; b++) {
+            unsigned de = b < 4 ? 0 : b / 2 - 1;
+            unsigned db = b < 4 ? b + 1 : 1 + ((2 + b % 2) << de);
+            unsigned d = db + (1u << de) - 1;
+            z.valid = ZipWindow;
+            for (unsigned i = 0; i < ZipWindow; i++)
+                z.history[i] = i * 37 + 11;
+            begin(3);
+            unsigned before = (a + b) % 17;
+            for (unsigned i = 0; i < before; i++)
+                letter(172 + i);
+            letter(257 + a);
+            send_bits(extra, le);
+            code(b, 5);
+            send_bits((1u << de) - 1, de);
+            letter(256);
+            decoded[before + n] = 0xb7;
+            CHECK(mszip(&z, wire, bytes(), decoded, before + n));
+            CHECK(decoded[before + n] == 0xb7);
+            for (unsigned i = 0; i < before; i++)
+                CHECK(decoded[i] == 172 + i);
+            for (unsigned i = before; i < before + n; i++) {
+                unsigned value = i < d ? (u8)((ZipWindow + i - d) * 37 + 11) : decoded[i - d];
+                CHECK(decoded[i] == value);
+            }
+        }
+    }
+}
 static void dynamic(void) {
     begin(5);
     send_bits(1, 5);
@@ -243,6 +279,7 @@ void boot(void) {
     cabinets();
     stored();
     fixed();
+    ranges();
     dynamic();
     quit(0);
 }

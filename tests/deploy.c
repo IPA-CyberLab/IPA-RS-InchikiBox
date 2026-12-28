@@ -45,7 +45,28 @@ static void unchanged(void) {
     CHECK(files[0].length == 4 && decode(files[0].bytes, 4) == 0x12345678);
     CHECK(!files[1].name.ch[0] && !files[2].name.ch[0]);
 }
+static void check_package_budget(void) {
+    clients = 1;
+    CHECK(!package_budget(0, 512));
+    check_media = 1;
+    CHECK(!package_budget(0, 0));
+    CHECK(!package_budget(0, VolumeBytes + 1));
+    CHECK(!package_budget(1, VolumeBytes));
+    clients = 2;
+    CHECK(!package_budget(0, VolumeBytes));
+    clients = 1;
+    CHECK(!package_bytes && !package_calls);
+    for (unsigned i = 0; i < PackageBytes / VolumeBytes; i++)
+        CHECK(package_budget(0, VolumeBytes));
+    CHECK(package_bytes == PackageBytes && !package_budget(0, 1));
+    package_bytes = package_calls = 0;
+    for (unsigned i = 0; i < PackageCalls; i++)
+        CHECK(package_budget(0, 1));
+    CHECK(package_bytes == PackageCalls && !package_budget(0, 1));
+    package_bytes = package_calls = clients = check_media = 0;
+}
 void boot(void) {
+    check_package_budget();
     clients = 2;
     disk_now = 1000;
     last_file_index = 9;

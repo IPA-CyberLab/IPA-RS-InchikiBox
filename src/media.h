@@ -2,6 +2,11 @@
 // opens it, after forking. No filename, fd or host mapping crosses IPC.
 enum { MediaMax = 256 * 1024 * 1024 };
 static const char *media_path;
+// Opt-in sequential cabinet verification is bounded independently of the
+// ordinary metadata budget. The broker neither parses nor expands archives.
+static int check_media;
+enum { PackageBytes = 72 * 1024 * 1024, PackageCalls = 8192 };
+static unsigned package_bytes, package_calls;
 static int media_fd = -1;
 static u32 media_length;
 static void open_media(void) {
@@ -25,15 +30,32 @@ static void open_media(void) {
     media_fd = fd;
     media_length = size;
 }
-static void read_media(Message *m) {
+static int package_budget(unsigned owner, unsigned n) {
+    if (!check_media || owner || clients != 1 || !n || n > VolumeBytes ||
+        n > PackageBytes - package_bytes || package_calls == PackageCalls)
+        return 0;
+    package_calls++;
+    package_bytes += n;
+    return 1;
+}
+static void read_media(unsigned owner, Message *m) {
     unsigned n = m->n;
     m->value = media_fd < 0 ? 2 : 87;
     m->n = m->b = 0;
-    if (media_fd < 0 || !n || n > sizeof(m->data) || m->a > media_length || n > media_length - m->a)
+    if (media_fd < 0 || !n || m->a > media_length || n > media_length - m->a)
+        return;
+    u8 *dst = m->data;
+    if (m->op == ReadPackage) {
+        if (!package_budget(owner, n)) {
+            m->value = 5;
+            return;
+        }
+        dst = transfer_bytes;
+    } else if (n > sizeof(m->data))
         return;
     unsigned used = 0;
     while (used < n) {
-        long got = sys(Pread, media_fd, (long)(m->data + used), n - used, m->a + used, 0);
+        long got = sys(Pread, media_fd, (long)(dst + used), n - used, m->a + used, 0);
         if (got == -4)
             continue;
         if (got <= 0) {

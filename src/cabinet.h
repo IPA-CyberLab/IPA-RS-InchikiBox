@@ -127,6 +127,22 @@ static u32 cab_checksum(const u8 *data, unsigned length) {
         tail = (tail << 8) | data[i];
     return check ^ tail;
 }
+// cab_open already buffered this prefix. Serve it once even when the
+// underlying stream is forward-only and fragmented across CFB sectors.
+static u32 cab_read_body(Cabinet *c, unsigned offset, u8 *out, unsigned n) {
+    if (offset > c->size || n > c->size - offset)
+        return CabBad;
+    if (offset < CabHeader) {
+        unsigned copy = CabHeader - offset;
+        if (copy > n)
+            copy = n;
+        memcpy(out, c->head + offset, copy);
+        out += copy;
+        offset += copy;
+        n -= copy;
+    }
+    return n ? c->read(c->source, offset, out, n) : 0;
+}
 static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
     if (!store || !c->read || c->block)
         return CabBad;
@@ -136,7 +152,7 @@ static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
         u8 header[8];
         if (c->position > c->size || c->size - c->position < 8)
             return CabBad;
-        u32 err = c->read(c->source, c->position, header, 8);
+        u32 err = cab_read_body(c, c->position, header, 8);
         if (err)
             return err;
         c->position += 8;
@@ -144,7 +160,7 @@ static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
         if (!n || n > ZipInput || n > c->size - c->position || !raw || raw > ZipWindow ||
             raw > c->unpacked - written)
             return CabBad;
-        err = c->read(c->source, c->position, c->packet, n);
+        err = cab_read_body(c, c->position, c->packet, n);
         if (err)
             return err;
         c->position += n;

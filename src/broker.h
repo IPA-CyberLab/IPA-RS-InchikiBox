@@ -37,6 +37,8 @@ static int packet(int op, int fd, Message *m, int reply) {
          (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
+    if (m->op == ReadPackage)
+        return m->n <= VolumeBytes && (!reply || exact(op, fd, transfer_bytes, m->n));
     if (long_transfer(m->op) || m->op == ReadImage) {
         int data = reply ? (m->op == ReadLarge || m->op == ReadImage) : m->op == WriteLarge;
         return m->n <= VolumeBytes && (!data || exact(op, fd, transfer_bytes, m->n));
@@ -390,7 +392,7 @@ static void handle_request(unsigned i) {
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
     // The one-shot pinned image has a separate VolumeBytes upper bound.
     // Do not spend user I/O credit on loading the executable.
-    if (m->op == ReadImage)
+    if (m->op == ReadImage || m->op == ReadPackage)
         cost = 1;
     // Pixel transfers have their own bounded payload. Count 256-byte blocks
     // as well as calls, independently of existing text and file accounting.
@@ -463,8 +465,8 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
-    if (m->op == ReadMedia) {
-        read_media(m);
+    if (m->op == ReadMedia || m->op == ReadPackage) {
+        read_media(i, m);
         respond(c);
         return;
     }

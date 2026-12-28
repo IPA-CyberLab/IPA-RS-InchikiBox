@@ -31,6 +31,9 @@ for arch in x86_64 aarch64; do
         timeout 10 build/inchiki --msi-media "$msi" --args private \
             "tests/msicab/$guest.exe" >"$work/out"
         cmp "$work/out" "$work/expected"
+        timeout 10 build/inchiki --check-msi-media "$msi" --args private \
+            "tests/msicab/$guest.exe" >"$work/out"
+        cmp "$work/out" "$work/expected"
         echo "MSI cabinet reader=$guest media=$arch sha256=$digest MSZIP members=2"
     done
 done

@@ -7,6 +7,9 @@ flags=()
 if [[ $# == 1 && $1 == --cabinet ]]; then
     suite=msicab
     flags=(-DWITH_CABINET)
+elif [[ $# == 1 && $1 == --large ]]; then
+    suite=msilarge
+    flags=(-DWITH_CABINET -DLARGE_CABINET)
 elif [[ $# != 0 ]]; then
     exit 2
 fi
@@ -23,6 +26,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
+if [[ $suite == msilarge ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

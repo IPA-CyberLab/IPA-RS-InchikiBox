@@ -1,5 +1,18 @@
 #include "cabinet.h"
+#include "cfbsweep.h"
 static Cabinet *install_cabinet;
+static CfbSweep *install_sweep;
+static u32 msi_package_fetch(void *arg, u32 offset, u8 *out, u32 n) {
+    (void)arg;
+    Message m = {.op = ReadPackage, .a = offset, .n = n};
+    if (n > VolumeBytes || rpc(&m) || m.n != n)
+        return 0;
+    memcpy(out, transfer_bytes, n);
+    return m.b;
+}
+static u32 msi_sweep(void *arg, unsigned start, u8 *dest, unsigned n) {
+    return cf_sweep_read(arg, start, dest, n) ? 0 : CabIo;
+}
 static u32 msi_block(void *p, unsigned offset, const u8 *data, unsigned length) {
     if (offset > FileBytes || length > FileBytes - offset)
         return CabBad;
@@ -26,11 +39,11 @@ static u32 msi_vfs_cabinet(Cabinet *cab, Cfb *c, const u16 *encoded, unsigned n)
         return CabBad;
     return cab_open(cab, cab_memory, c->data + item->offset, item->size);
 }
-static u32 msi_open_cabinet(MsiPlan *p) {
+static u32 msi_cabinet_files(MsiPlan *p, int verify) {
     Cabinet *cab = install_cabinet;
     if (!cab)
         return 8;
-    if (p->bytes > FileBytes)
+    if (!verify && p->bytes > FileBytes)
         return 50;
     MsiText key = msi_field(p, p->media, 0, 3);
     if (key.n < 2 || key.s[0] != '#')
@@ -40,7 +53,7 @@ static u32 msi_open_cabinet(MsiPlan *p) {
     if (!n)
         return MsiInvalid;
     u32 code;
-    if (p->session->index == MsiBooks) {
+    if (verify || p->session->index == MsiBooks) {
         unsigned source = 0, size = 0;
         code = msi_stream_source(msi_external, encoded, n, &source, &size);
         if (code)
@@ -48,7 +61,15 @@ static u32 msi_open_cabinet(MsiPlan *p) {
         if (!source)
             return 1603;
         MsiExternalStream *stream = msi_external->streams + (source - MsiLocalStreams - 1);
-        code = cab_open(cab, msi_small_cabinet, stream, size);
+        if (verify && size >= 4096) {
+            if (!install_sweep)
+                return 8;
+            if (!cf_sweep_begin(install_sweep, &msi_external->cf, &stream->chain, size,
+                                msi_package_fetch, 0))
+                return MsiInvalid;
+            code = cab_open(cab, msi_sweep, install_sweep, size);
+        } else
+            code = cab_open(cab, msi_small_cabinet, stream, size);
     } else {
         code = msi_vfs_cabinet(cab, &p->db->book, encoded, n);
     }
@@ -71,7 +92,56 @@ static u32 msi_open_cabinet(MsiPlan *p) {
         if (name[id.n])
             return 1603;
     }
-    return cab_extract(cab, msi_block, p->content) ? 1603 : 0;
+    return 0;
+}
+static u32 msi_open_cabinet(MsiPlan *p) {
+    u32 err = msi_cabinet_files(p, 0);
+    if (err)
+        return err;
+    return cab_extract(install_cabinet, msi_block, p->content) ? 1603 : 0;
+}
+static u32 msi_discard(void *arg, unsigned offset, const u8 *data, unsigned n) {
+    unsigned *total = arg;
+    (void)data;
+    if (offset != *total || n > CabLimit - offset)
+        return CabBad;
+    *total += n;
+    return 0;
+}
+// Launch policy for a read-only package check. This is not an installer
+// action and neither registers the product nor runs code from the medium.
+static u32 msi_verify_cabinet(MsiData *db) {
+    MsiPlan p = {.db = db,
+                 .media = msi_table(db, MSI_LITERAL("Media")),
+                 .files = msi_table(db, MSI_LITERAL("File"))};
+    u32 err = msi_catalog_load(msi_external, db, p.media);
+    if (!err)
+        err = msi_catalog_load(msi_external, db, p.files);
+    if (err)
+        return err;
+    if (!msi_columns(p.media, "DiskId LastSequence DiskPrompt Cabinet VolumeLabel Source", 3, 1) ||
+        !msi_columns(p.files,
+                     "File Component_ FileName FileSize Version Language Attributes Sequence", 0xc8,
+                     1) ||
+        p.media->rows != 1 || msi_int(p.media, 0, 0) != 1 ||
+        msi_int(p.media, 0, 1) != (int)p.files->rows)
+        return 50;
+    unsigned seen = 0;
+    for (unsigned i = 0; i < p.files->rows; i++) {
+        unsigned seq = msi_int(p.files, i, 7), size = msi_int(p.files, i, 3);
+        if (!seq || seq > p.files->rows || (seen & (1u << (seq - 1))) || size > CabLimit - p.bytes)
+            return MsiInvalid;
+        seen |= 1u << (seq - 1);
+        p.bytes += size;
+    }
+    err = msi_cabinet_files(&p, 1);
+    if (err)
+        return err == 1603 ? MsiInvalid : err;
+    unsigned written = 0;
+    err = cab_extract(install_cabinet, msi_discard, &written);
+    if (err == CabCheck || err == CabIo)
+        return err;
+    return err || written != p.bytes ? MsiInvalid : 0;
 }
 static int msi_stage_member(MsiPlan *p, const Name *target, unsigned seq) {
     const CabMember *member = install_cabinet->members + seq - 1;

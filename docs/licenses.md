@@ -602,3 +602,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。[MSZIP](../src/mszip.h)、[CAB](../src/cabinet.h)、[展開と配置](../src/msicabinet.h)、[試験](../tests/msideflate/client.c) は本体と同じ MIT の自作コード。上記の公開形式を参照した。第三者の展開ライブラリ、生成テーブル、圧縮データの取得・組み込みはない。圧縮試験には既存の自作 MSI を再利用した。ビルド用 LLVM 18.1.3、実行時依存、配布範囲の変更なし。
 
 2026-12-28。媒体からのインストールと [MSI 呼び出し用 PE](../tests/msisetup/client.c) は自作 MIT。手書きの宣言と DEF、LLVM 18.1.3 で生成する。試験媒体は自作 MSI のみ。新規依存、実製品の同梱、配布範囲の変更はない。
+
+2026-12-28。[CFB 順次読み取り](../src/cfbsweep.h)、[大容量の自作データ](../tests/msilarge/content.h)、[展開検査](../src/msicabinet.h) は MIT 自作。MS-CFB、MS-CAB、MS-MCI、RFC 1951 の公開仕様を参照した。長さ・距離表は規則から独自に計算。LLVM 18.1.3 のビット反転組み込み関数は同じツールチェーンで命令に展開され、外部の実行時ライブラリ追加なし。実製品の媒体・展開データ・顧客ファイルを試験や配布物に含めない。

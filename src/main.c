@@ -172,8 +172,10 @@ static long allocate_worker(unsigned slot) {
     msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
     if (media_path && msi_books)
         msi_external = worker_arena(sizeof(*msi_external));
-    if (system_services && slot==1 && msi_books)
-        install_cabinet=worker_arena(sizeof(*install_cabinet));
+    if (msi_books && ((system_services && slot == 1) || check_media))
+        install_cabinet = worker_arena(sizeof(*install_cabinet));
+    if (check_media && msi_external)
+        install_sweep = worker_arena(sizeof(*install_sweep));
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.
@@ -278,6 +280,9 @@ void boot(long *args) {
             read_blob(&font, 0, files[1]);
             font_data = font.data;
             font_length = font.used;
+        } else if (same_option((char *)files[0], "--check-msi-media") && !media_path) {
+            check_media = 1;
+            media_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--msi-media") && !media_path) {
             media_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--state") && !state_path) {
@@ -309,6 +314,8 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    if (check_media && count != 1)
+        fail("--check-msi-media needs one reader PE", count);
     if (state_scope[0] && !state_path)
         fail("--state-scope requires --state or --create-state", 0);
     if (long_names_only && state_path)
@@ -375,7 +382,7 @@ void boot(long *args) {
         fail("usage: inchiki [--volume-kib N] [--state-scope TENANT/SESSION] --create-state FILE | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

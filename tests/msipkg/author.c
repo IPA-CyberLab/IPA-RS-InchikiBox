@@ -21,7 +21,11 @@ static const char *values[MaxText];
 static u16 references[MaxText];
 static u16 column[4][128];
 static Stream *catalog;
+#ifdef LARGE_CABINET
+static u8 file[4 * 1024 * 1024];
+#else
 static u8 file[16384];
+#endif
 static unsigned length(const char *s) {
     unsigned n = 0;
     while (s[n])
@@ -105,6 +109,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 }
 #ifdef WITH_CABINET
 #include "../msicab/content.h"
+#ifdef LARGE_CABINET
+#include "../msilarge/content.h"
+#endif
 #else
 #define FIXTURE_WORD 8
 #define FIXTURE_CABINET 0
@@ -213,9 +220,14 @@ static void rows(int arm) {
     static const Col File[] = {{"File", 0x2d48},       {"Component_", 0x0d48}, {"FileName", 0x0fff},
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
+#ifndef LARGE_CABINET
+#define FIRST_LENGTH "19"
+#define SECOND_LENGTH "11"
     _Static_assert(sizeof(PAYLOAD_A) - 1 == 19 && sizeof(PAYLOAD_B) - 1 == 11, "file lengths");
-    static const char *const files[] = {"First",  "Documents", "One.txt", "19", 0, 0, "0", "1",
-                                        "Second", "Documents", "Two.txt", "11", 0, 0, "0", "2"};
+#endif
+    static const char *const files[] = {
+        "First",  "Documents", "One.txt", FIRST_LENGTH,  0, 0, "0", "1",
+        "Second", "Documents", "Two.txt", SECOND_LENGTH, 0, 0, "0", "2"};
     TABLE(File, files);
     static const Col Media[] = {{"DiskId", 0x2502},      {"LastSequence", 0x0502},
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
@@ -290,6 +302,10 @@ static unsigned pack(void) {
             j--;
         }
         order[j] = i;
+#ifdef LARGE_CABINET
+        if (i + 1 == count)
+            continue;
+#endif
         s->start = used;
         unsigned chunks = (s->size + 63) / 64;
         REQUIRE(chunks && used + chunks <= 128);
@@ -314,13 +330,17 @@ static unsigned pack(void) {
     encode(fat, 4, ~2u);
     for (unsigned i = 1; i < first + sectors; i++)
         encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
+    unsigned total = first + sectors;
+#ifdef LARGE_CABINET
+    total = big_pack(streams + count - 1, total);
+#endif
     u8 *root = entry(0, u"Root Entry", 10, first, used * 64);
     root[66] = 5;
     encode(root + 76, 4, tree(0, count, 0));
     encode(root + 80, 4, 0xc1084);
     root[88] = 0xc0;
     root[95] = 0x46;
-    return (1 + first + sectors) * 512;
+    return (1 + total) * 512;
 }
 void boot(u64 *args) {
     REQUIRE(args[0] == 2);

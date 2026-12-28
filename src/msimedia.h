@@ -27,6 +27,7 @@ static int msi_media_root(CfbCursor *cursor) {
            decode(root + 88, 8) == 0x46000000000000c0ull;
 }
 static MsiCatalog *msi_external;
+static u32 msi_verify_cabinet(MsiData *db);
 // Reserve one reference for the read-only medium until worker teardown.
 // All handles and views share checked bytes. Sessions retain private properties.
 static u32 msi_media_acquire(unsigned *index, int schema) {
@@ -48,11 +49,13 @@ static u32 msi_media_acquire(unsigned *index, int schema) {
     }
     if (s->info)
         return s->info;
-    if (schema) {
+    if (schema || check_media) {
         if (s->started == 1) {
             s->started = 2;
             if (!msi_catalog_schema(s, db))
                 s->schema = msi_media_error(c);
+            else if (check_media)
+                s->schema = msi_verify_cabinet(db);
         }
         if (s->schema)
             return s->schema;

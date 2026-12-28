@@ -1969,3 +1969,11 @@ tests/installer-package
 2026-12-28、手元の Linux x86-64 で `tests/install-media` を実行。自作 `tests/msisetup` のクライアントとサービス各 2 ISA の全 4 組で、サービスなし 1601、媒体なし 1619、CPU 不一致 1633、外部ファイルが必要な MSI 50 を検査した。別 ISA から配置先がないことを確認後、正常な圧縮 MSI で 0、上書きで 1603 を確認。再起動後の 2 ファイルと導入前後の MSI の SHA-256 を照合した。ARM64 Linux 用ランタイムはクロスビルドと ELF 検査まで。
 
 先行する `30998aa6` で [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52290222352/job/161711709777) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52290222352/job/161711709871) の両方で CAB のヘッダー検査 4 組が成功した。[Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52290222352/job/161711709363) でも `msicab` が 0 で終了した。`1654d897` の [Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52289212382/job/161708298214) は MSI 試験成功後に `editpastekey` の初回貼り付け結果が一致せず失敗した。後続の成功と区別して残す。
+
+### 末尾までの媒体検査
+
+2026-12-28、手元の Linux x86-64。`tools/author-msi --large` は自作の 125,829,152 バイトのデータを 3,841 ブロックに分ける。2 ファイルの境界はブロックの途中。`tests/check-media` は読取 PE と MSI の各 2 ISA の全 4 組で正常な検査、末尾 1 バイト破損の拒否（23）、同じ媒体のカタログのみの照会、別プロセスからの使用の拒否を確認した。通常、圧縮、大容量の全 6 MSI のハッシュ再現も照合。`tests/compound.c` で 512/4096 バイトの FAT、断片化、循環、異常終端、予約領域との重複、途中での媒体長変更を試した。`tests/mszip.c` は長さ 29 種 × 距離 30 種も確認。`tests/deploy.c` は検査権限とバイト数・回数の上限を試験する。
+
+`999eaa15` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52291706996/job/161716599208) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52291706996/job/161716599165) で圧縮した自作 MSI の配置、壊れた 2 ケースの拒否、再起動の 4 組を確認した。
+
+`a15f69cf` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52293055233/job/161721060417) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52293055233/job/161721060506) でも読み取り専用の自作 MSI から全 4 組のインストールと再読込が成功した。

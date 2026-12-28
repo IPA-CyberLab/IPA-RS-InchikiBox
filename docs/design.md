@@ -1733,3 +1733,12 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 2026-12-28。[MsiInstallProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiinstallproductw) と A 版から `D:\Package.msi` を指定すると、[サービス側のインストーラー](../src/msiaction.h) が起動時に指定した媒体を開く。依頼を処理中のインストーラースレッドだけが媒体の通常セッションを開ける。他のスレッドでは従前どおり参照専用セッションに限定する。媒体上の未圧縮ファイルや隣接パスを開く処理はない。埋め込み CAB と全 8 表の対応範囲を満たす製品だけを扱う。
 
 [Template Summary](https://learn.microsoft.com/en-us/windows/win32/msi/template-summary) の CPU と言語を分けて調べる。現在は要求元 PE の ISA と一致する x64、Arm64 と、ProductLanguage に一致する単一の英語 1033、日本語 1041 に限定する。[実行結果](https://learn.microsoft.com/en-us/windows/win32/msi/error-codes) で CPU 範囲外の 1633 と言語範囲外の 1623 を区別する。Windows on Arm の x64 パッケージや多言語変換を網羅した判定ではない。[Word Count](https://learn.microsoft.com/en-us/windows/win32/msi/word-count-summary) で昇格が不要とされていないもの、未知のアクションや表は 50 で拒否する。
+
+### 大容量の埋め込み CAB の検査
+
+2026-12-28。`--check-msi-media FILE` は 1 本の自作 PE で読み取り専用の MSI を検査するための起動設定。ゲストが最初に概要、DB、パッケージを開くときに適用する。通常の `--msi-media` はメタデータの照会で展開しない。インストールのアクションとは分離した。
+
+- [仲介側](../src/media.h) は既存の読み取り専用 FD だけを使用。通常の照会予算は維持し、検査用の受信は別に最大 64 KiB/回、累計 72 MiB、8,192 回まで。1 要求ごとの IPC 課金もある。媒体外、別プロセス、予算超過は拒否する。
+- [順次読み取り](../src/cfbsweep.h) は [MS-CFB](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) の FAT を 2 セクターだけキャッシュし、連続区間をまとめる。メタデータと同じ占有ビットマップで交差、循環、FAT 自体の割り当て、最終セクターを検査する。ランダムアクセス用の先頭 2,048 セクターの上限は維持する。
+- [検査側](../src/msicabinet.h) は単一 CAB、1 フォルダー、16 行以内の File 表に対応。File キーと順序、サイズ、MS-CAB 1.3 の各チェックサム、最後のブロックまでの復号結果を照合する。展開後 256 MiB まで。全内容をメモリに載せず、検査を通ったブロックも破棄する。圧縮の破損を検出しても発行者の真正性やコードの安全性は判定できない。
+- [MSZIP](../src/mszip.h) では [RFC 1951 3.2.5](https://www.rfc-editor.org/rfc/rfc1951.html#section-3.2.5) の符号長、追加ビット数から、長さと距離の組を最大 48 ビットで読める。末尾は実在するバイトだけ読み、最終ビット位置を検査する。ホスト ISA 固有命令の要件は増やしていない。

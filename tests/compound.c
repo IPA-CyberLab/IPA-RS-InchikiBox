@@ -128,6 +128,7 @@ static void info_set(void) {
     CHECK(!msi_info_read(&db, &data, raw, sizeof(raw)));
 }
 #include "range.h"
+#include "sweep.h"
 void boot(void) {
     catalog();
     info_set();
@@ -137,6 +138,7 @@ void boot(void) {
     composite_keys();
     remote_table();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
+        sweep_test(sector);
         unsigned length = make(sector);
         CHECK(cfb_read(&c, image, length));
         extent = length;

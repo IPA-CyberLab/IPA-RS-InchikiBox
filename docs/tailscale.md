@@ -177,3 +177,29 @@ build/inchiki --msi-media "$MSI" --args private tests/msicab/aarch64.exe
 ```
 
 [自作の小型 MSI](results.md#圧縮-msi-からの作成と再起動) からは Windows Installer サービスで MSZIP を展開し、仮想ディスクに保存できた。Tailscale の CAB はどちらも単一メッセージに収まらない。媒体の先頭を読めたことと、全ファイルが検査・保存できたことを分けて記録する。
+
+### 公式の圧縮データの全件検査
+
+2026-12-28。手元の Linux x86-64 で同じ 1.106.6 の私有媒体から `tests/msicatalog` を各 3 回実行した。検査中は展開ブロックを破棄し、製品コードを実行していない。すべての組で File キー、並び順、長さ、CAB の終端まで確認し、前掲の製品情報を取得した。
+
+| ゲスト PE | MSI | 成功 | 経過時間の範囲（秒） | 計測されたピーク RSS の範囲（KiB） |
+| --- | --- | ---: | ---: | ---: |
+| x64 | AMD64 | 3/3 | 1.469–2.492 | 8776–11020 |
+| ARM64 | AMD64 | 3/3 | 1.631–2.809 | 9508–11172 |
+| x64 | ARM64 | 3/3 | 1.892–3.591 | 8640–10552 |
+| ARM64 | ARM64 | 3/3 | 1.875–3.378 | 10384–11748 |
+
+`tests/measure.c` の実時間と `wait4` の最大 RSS を記録。RSS は同時使用した全プロセスの合計ではない。初期の復号器は計測付きの ARM64 媒体で 2 回失敗し、1 回はシグナル 9 を確認した。ワーカーの CPU 上限は緩めず、符号表と読み出しを変更後に上記を再試験した。物理 ARM64 ホストでの私有媒体の検査、導入、起動、認証、接続は未検証。
+
+```sh
+# 前掲の所有者・モード・ハッシュ確認を行った後の再現例
+source tools/workspace-env
+tools/host
+tools/unit
+tools/preflight build/inchiki build/measure
+for guest in x86_64 aarch64; do
+    for trial in 1 2 3; do
+        timeout 20 build/measure build/inchiki --check-msi-media "$MSI" "tests/msicatalog/$guest.exe" </dev/null
+    done
+done
+```
