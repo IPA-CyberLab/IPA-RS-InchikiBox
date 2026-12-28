@@ -9,7 +9,7 @@ static const char *const module_names[SystemLimit] = {
     [FileVersion] = "version.dll", [Msimg32] = "msimg32.dll",
     [Shell32] = "shell32.dll",     [Ole32] = "ole32.dll",
     [Shlwapi] = "shlwapi.dll",     [Ws2] = "ws2_32.dll",
-    [Iphlpapi] = "iphlpapi.dll"};
+    [Iphlpapi] = "iphlpapi.dll",   [Dnsapi] = "dnsapi.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))

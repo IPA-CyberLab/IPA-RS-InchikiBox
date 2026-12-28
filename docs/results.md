@@ -1863,3 +1863,7 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 ### IP Helper
 
 手元の Linux x86-64 で [両 PE](../tests/iphelper/SHA256SUMS) を各 2 回、`tests/winsock` で実行した。基本のアダプター列挙、IPv4 テーブル、経路、識別子の相互変換と、互換環境専用の短いバッファー、終端直後の番兵、別の GUID、外部経路がない場合の動作に成功した。Windows 側ではホスト名や構成を記録しない。ゲスト側のアドレスを用いて確認する。
+
+### DNS
+
+手元 Linux x86-64 で `tests/winsock` を実行。[両 PE](../tests/dns/SHA256SUMS) で A、PTR、ホスト名、無効な名前、キャッシュだけの検索、ネットワークを必要とする経路のエラー、書き換えられた次レコード、560 回の取得と解放を確認した。[仲介単体](../tests/netloop.c) で別セッションへの漏れ、終端と長さ、有効期限内と期限切れを検査する。外部サーバーとの通信は試験に含めない。

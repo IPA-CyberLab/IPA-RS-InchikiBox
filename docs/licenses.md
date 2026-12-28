@@ -564,3 +564,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### IP Helper
 
 2026-12-28、[互換 API](../src/iphelper.h)、[試験 PE と宣言](../tests/iphelper)、[生成手順](../tools/iphelper-probe) は自作 MIT。[公開仕様](design.md#ip-helper-とセッション内の経路) に基づいており Windows SDK、実在する IPHLPAPI.DLL、Linux のネットワーク管理ライブラリを組み込まない。試験 PE は監査済み LLVM 18.1.3 で生成した。配布するランタイムには自作の実装だけを含める。
+
+### DNSAPI とキャッシュ
+
+2026-12-28、[API](../src/dnsapi.h)、[キャッシュ](../src/dnsbroker.h)、[試験](../tests/dns) は上記の公開仕様に基づく自作 MIT。キャッシュと API は両 CPU のランタイムに組み込む。試験用 DEF と PE は監査済み LLVM 18.1.3 で生成した自作コードのみ。外部のリゾルバーや DNS ライブラリは取り込んでいない。

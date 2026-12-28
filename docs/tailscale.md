@@ -62,3 +62,5 @@ tests/winsock
 [内部名の確認手順](rdp.md#保存したデスクトップのコンピューター名) と Tailnet の端末登録は別に扱う。[Tailscale SSH のサーバー要件](https://tailscale.com/docs/features/tailscale-ssh) は Linux と一部の macOS クライアントで、Windows は対象に含まれない。Windows 側が SSH を受ける構成では、SSH サーバーの導入とアクセス制御も独立した課題になる。
 
 [IP Helper の照会](design.md#ip-helper-とセッション内の経路) も `tests/winsock` で実行する。Windows アプリからセッションのループバックと経路を取得できる。`iphlpapi.dll` の API は `iphlpsvc` の稼働判定に使わない。
+
+[DNS キャッシュ](design.md#セッションの-dns-キャッシュ) のデータは同じセッションのゲストだけで共有する。製品が要求する Windows DNS Client サービスの稼働、外部ドメインの名前解決、MagicDNS は未確認。

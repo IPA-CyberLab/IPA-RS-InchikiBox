@@ -90,8 +90,16 @@ static u32 wsa_addresses(const u64 *a, int wide) {
         if (ip_parse(node, &ip))
             ip_format(canon, ip);
         else {
-            if ((flags & 4) || !ip_local_name(node, canon))
+            Message lookup = {0};
+            if (flags & 4)
                 return wsa_name_error(NetNameMissing);
+            if (!*node)
+                ip_station(canon);
+            else {
+                if (dns_query_local(node, DnsTypeA, 0, &lookup))
+                    return wsa_name_error(NetNameMissing);
+                dns_text(lookup.a, canon);
+            }
             ip = NetLocalAddress;
         }
     }

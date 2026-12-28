@@ -17,5 +17,6 @@ enum {
     Shlwapi,
     Ws2,
     Iphlpapi,
+    Dnsapi,
     SystemLimit
 };

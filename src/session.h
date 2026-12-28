@@ -211,6 +211,7 @@ enum {
     NetSend,
     NetReceive,
     NetClose,
+    ResolveDns,
     Key,
     Chunk = 256
 };

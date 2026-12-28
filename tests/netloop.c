@@ -85,7 +85,46 @@ static void streams_test(void) {
     for (unsigned i = 0; i < NetSlots; ++i)
         CHECK(!loopback->endpoints[i].id);
 }
+static void dns_test(void) {
+    DnsCache active = {0}, idle = {0};
+    const u64 t = 200 * DNS_SECOND;
+    Message query = {.op = ResolveDns, .n = 10, .a = 1, .b = DnsCacheOnly, .data = "LOCALHOST"};
+    dns_seed(&active, t);
+    Message m = query;
+    dns_request(&active, &m, t + DNS_SECOND);
+    CHECK(!m.value && !m.n && m.c == 1 && m.b == 59 && m.a == DnsLocal);
+    m = query;
+    dns_request(&idle, &m, t + DNS_SECOND);
+    CHECK(m.value == DnsNoData && !m.n && !m.a && !m.b && !m.c);
+    m = query;
+    dns_request(&active, &m, t + DnsLife * DNS_SECOND);
+    CHECK(m.value == DnsNoData);
+    m = query;
+    m.b = 0;
+    dns_request(&active, &m, t + DnsLife * DNS_SECOND);
+    CHECK(!m.value && m.b == DnsLife);
+    m = query;
+    dns_request(&active, &m, t + (DnsLife + 4) * DNS_SECOND);
+    CHECK(!m.value && m.b == DnsLife - 4);
+    m = query;
+    m.n = 9;
+    dns_request(&active, &m, t);
+    CHECK(m.value == 123);
+    m = query;
+    m.n = sizeof m.data;
+    dns_request(&active, &m, t);
+    CHECK(m.value == 123);
+    m = query;
+    m.n++;
+    dns_request(&active, &m, t);
+    CHECK(m.value == DnsBadName);
+    m = query;
+    m.b = DnsWire;
+    dns_request(&active, &m, t);
+    CHECK(m.value == DnsOffline);
+}
 void boot(void) {
+    dns_test();
     loopback = &east;
     u64 first = open_dgram(0), second = open_dgram(1);
     Message address = {.op = NetBind, .value = first, .b = 42017, .view = NetLocalAddress};

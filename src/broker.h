@@ -55,7 +55,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
                  m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : (m->op == NetSend || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+              : (m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
                  m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == QueryDirectory ||
@@ -203,6 +203,7 @@ static void respond(Channel *c) {
 }
 #include "scm.h"
 #include "loopback.h"
+#include "dnsbroker.h"
 #include "family.h"
 #include "devbus.h"
 #include "desk.h"
@@ -447,6 +448,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == ResolveDns) {
+        dns_request(&loopback->dns, m, monotonic());
+        respond(c);
+        return;
+    }
     if (m->op >= NetSocket && m->op <= NetClose) {
         net_request(i, m);
         respond(c);
@@ -598,6 +604,7 @@ static _Noreturn void broker(void) {
         state_open(state_path, 0);
     restrict_syscalls();
     state_load();
+    dns_seed(&loopback->dns, monotonic());
     // Validate and pin the complete set before waking either worker. A child
     // installed by its parent is authorized later, at CreateProcess time.
     for (unsigned i = 0; i < clients; i++) {

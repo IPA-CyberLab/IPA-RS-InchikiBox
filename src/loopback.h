@@ -50,6 +50,10 @@ typedef struct {
     u32 op;
 } NetWait;
 typedef struct {
+    u64 until[3];
+} DnsCache;
+typedef struct {
+    DnsCache dns;
     NetEndpoint endpoints[NetSlots];
     u32 next, ephemeral;
     NetWait waiting[Clients][ThreadLimit];

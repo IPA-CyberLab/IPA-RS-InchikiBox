@@ -28,8 +28,8 @@ static int matches(u64 at, const char *s, int fold) {
 }
 // Preserve each module's binding when another guest module exporting the
 // same service is unloaded. Module zero is the application, never a gate.
-_Static_assert(SystemLimit <= 16, "service module mask");
-static u16 imports[ApiCount];
+_Static_assert(SystemLimit <= 32, "service module mask");
+static u32 imports[ApiCount];
 static unsigned symbol(char *out, u64 offset, int fold) {
     for (unsigned i = 0; i < 128; i++) {
         int c = rva(offset + i, 1);
