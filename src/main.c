@@ -578,6 +578,8 @@ void boot(long *args) {
             schedule();
     }
 }
+_Static_assert(COM_GATE + ComKinds * ComSlotCount * GateStride <= GUARD_CHECK,
+               "guard and COM entry points cannot overlap");
 static void instruction(void) {
     if (!debit(&instructions, 1))
         fail("instruction limit", pc);
@@ -592,6 +594,8 @@ static void instruction(void) {
         finish_once_callback();
     else if (pc - COM_GATE < ComKinds * ComSlotCount * GateStride)
         com_gateway();
+    else if (pc == GUARD_CHECK || pc == GUARD_DISPATCH)
+        guard_call();
     else if (pc == LANGUAGE_GATE)
         fail("direct call to language handler", pc);
     else if (pc == DISPATCH_GATE && dispatcher.active && !running)

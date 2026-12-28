@@ -13,6 +13,7 @@ static void config_disjoint(Module *m, u64 offset, unsigned n, unsigned except) 
             fail("load configuration overlap", i);
     }
 }
+#include "guard.h"
 static void seed_image_cookie(Module *m, unsigned index, u64 address) {
     u64 offset = address - m->va;
     if (offset >= m->extent || m->extent - offset < 8 || address % 8 ||
@@ -31,10 +32,12 @@ static void seed_image_cookie(Module *m, unsigned index, u64 address) {
 static void load_config(Module *m, unsigned index, unsigned characteristics, u64 sections,
                         unsigned count) {
     u64 offset = m->dir[10], n = m->size[10];
-    if (characteristics & 0x4000)
-        fail("unsupported Guard CF policy", offset);
-    if (!n)
+    int guarded = !!(characteristics & 0x4000);
+    if (!n) {
+        if (guarded)
+            fail("missing Guard CF policy", offset);
         return;
+    }
     // PE32+ only. Never infer the layout of an unknown version.
     if (n != 320 || offset % 8)
         fail("load configuration layout", n);
@@ -44,12 +47,17 @@ static void load_config(Module *m, unsigned index, unsigned characteristics, u64
     if (decode(config, 4) != n)
         fail("load configuration size", n);
     // TimeDateStamp and the two version numbers do not change policy.
-    // Accept only a security cookie or the explicit UNUSED declaration.
+    // Guarded images also have compiler-generated checker metadata.
     for (unsigned i = 12; i < n; i++)
-        if (config[i] && !(i >= 88 && i < 96) && !(i >= 144 && i < 148))
+        if (config[i] && !(i >= 88 && i < 96) && !(i >= (guarded ? 112u : 144u) && i < 148) &&
+            !(guarded && i >= 160 && i < 176))
             fail("unsupported load configuration field", i);
     u64 cookie = decode(config + 88, 8);
     u32 flags = decode(config + 144, 4);
+    if (guarded) {
+        prepare_guard(m, config, flags, sections, count);
+        flags &= 0x800;
+    }
     if (flags == 0x800 && !cookie)
         return;
     if (flags || !cookie)

@@ -24,7 +24,6 @@ static u64 field(u64 pos, unsigned bytes) {
 
 #include "certificate.h"
 #include "debugdir.h"
-#include "loadconfig.h"
 static u64 rva(u64 offset, unsigned bytes) {
     if (offset >= module_room(current) || bytes > module_room(current) - offset)
         fail("invalid RVA", offset);
@@ -59,6 +58,7 @@ static unsigned symbol(char *out, u64 offset, int fold) {
     fail("long export name", offset);
 }
 #include "sysimage.h"
+#include "loadconfig.h"
 #include "delay.h"
 #include "exports.h"
 #include "rsrc.h"

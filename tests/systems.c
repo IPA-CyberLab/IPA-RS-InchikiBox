@@ -46,6 +46,8 @@ static void check_table(unsigned index) {
     for (unsigned i = 0; i < ApiCount; i++)
         if (module_exports(index, i)) {
             pc = bind_service(index, i);
+            CHECK(allowed_guard_target(pc));
+            CHECK(!allowed_guard_target(pc + 1));
             CHECK(direct_service() && pc == GATE + i * GateStride);
             pc = bind_service(index, i) + 1;
             CHECK(!direct_service());
@@ -697,6 +699,50 @@ static void check_io_turn(void) {
     thread_count = count;
     running = prior;
 }
+static void guard_registers(void) {
+    static u8 image[Page * 3];
+    Module original = exe;
+    u64 base = 0x140000000ull, target = base + 0x1214, caller = base + 0x1100;
+    exe = (Module){.va = base,
+                   .bytes = image,
+                   .extent = sizeof image,
+                   .guard_table = 0x2000,
+                   .guard_count = 3,
+                   .guard_dispatch = !arm};
+    exe.modes[1] = R | X;
+    exe.modes[2] = R;
+    encode(image + 0x2000, 4, 0x1000);
+    encode(image + 0x2004, 4, 0x1110);
+    encode(image + 0x2008, 4, 0x1214);
+    CHECK(allowed_guard_target(base + 0x1000) && allowed_guard_target(base + 0x1110) &&
+          allowed_guard_target(target));
+    CHECK(!allowed_guard_target(target + 1) && !allowed_guard_target(caller) &&
+          !allowed_guard_target(base + 0x2000) && !allowed_guard_target(GUARD_CHECK) &&
+          !allowed_guard_target(GATE));
+    for (unsigned dispatch = 0; dispatch <= !arm; dispatch++) {
+        for (unsigned i = 0; i < 32; i++)
+            reg[i] = 37 + 5 * i;
+        if (arm) {
+            reg[30] = caller;
+            reg[31] = STACK + 256;
+            reg[15] = target;
+        } else {
+            reg[4] = STACK + 264;
+            save(reg[4], 8, caller);
+            reg[dispatch ? 0 : 1] = target;
+        }
+        u64 saved[32];
+        memcpy(saved, reg, sizeof saved);
+        pc = dispatch ? GUARD_DISPATCH : GUARD_CHECK;
+        guard_call();
+        CHECK(pc == (dispatch ? target : caller));
+        for (unsigned i = 0; i < 32; i++)
+            CHECK(reg[i] == saved[i] + (!arm && !dispatch && i == 4 ? 8 : 0));
+    }
+    memset(reg, 0, sizeof reg);
+    pc = 0;
+    exe = original;
+}
 void boot(void) {
     check_io_turn();
     section_moves();
@@ -707,6 +753,7 @@ void boot(void) {
     system_bytes = storage;
     build_system_image = populate_system;
     for (arm = 0; arm <= 1; arm++) {
+        guard_registers();
         com_access();
         system_profile();
         os_api_checks();

@@ -2521,3 +2521,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 |ARM64|exports=72 total=11520|0|53995439|10964|10000|
 
 2026-12-28。`source tools/workspace-env && tools/host && tests/runtime-values && tests/negative`。Linux x86-64 上で gscookie と gsunused の各 2 PE は従来ディレクトリ 10 で停止。変更後にそれぞれ `size=320 flags=0 initialized=1` と `size=320 flags=2048 initialized=0` をゲスト内から確認。配置、宣言の矛盾、未対応フラグや設定、クッキーの格納位置を変えた 18 件と 15 件を各版で拒否。AArch64 向けの Linux ホストをクロスビルド・監査。Windows 用は初期化の有無を記録し、比較未了の段階ではこの 1 項目の一致を合格に含めない。
+
+2026-12-28。`source tools/workspace-env && tools/host && tools/unit && tests/runtime-values && tests/negative`。手元の Linux x86-64 で保護付き自作 cfguard は従来 255。変更後は両 ISA とも `indirect=2 args=8 sum=324`、終了値 0。コンパイラーの生成した検査呼び出しを通してレジスターとスタックの 8 引数を検証。許可先の末尾だけ削除した試験と、表の配置や検査スロットなど各 17 ケースを拒否。作業コピーで 5 バイト形式、GuardFlags 0x10017500、アドレスを使用する IAT 2 件、対応する再配置を構築。通常実行と、個別抑止など 15 ケースの拒否を検査。systems の単体試験で両 ABI のレジスター保持、戻り位置、サービスの途中のアドレスの拒否を確認。Linux AArch64 はクロスビルド・監査。Windows 比較には正常な計装済み原本だけを使用する。

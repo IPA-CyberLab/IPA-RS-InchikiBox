@@ -310,3 +310,80 @@ for suite in gscookie gsunused; do
         echo "$arch $suite invalid load configurations denied"
     done
 done
+# Exercise actual compiler-instrumented calls. Removing the last permitted
+# RVA keeps the rest of the table well formed and must stop the second call.
+(cd tests/cfguard && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe="tests/cfguard/$arch.exe"
+    change 1672 '\x03' 'Guard CF target'
+    change 1672 '\x00' 'Guard CF function count'
+    change 1672 '\x01\x10' 'Guard CF function count'
+    change 1676 '\x01' 'Guard CF function count'
+    change 1681 '\x01' 'Guard CF flags'
+    change 1683 '\xf0' 'Guard CF flags'
+    change 1648 '\x41' 'Guard CF slot placement'
+    change 1648 '\x68\x21' 'Guard CF slot placement'
+    change 1648 '\x00\x20' 'load configuration overlap'
+    change 1664 '\x00\x10' 'load configuration protection'
+    change 1664 '\xff\xff' 'Guard CF metadata bounds'
+    change $((0x767+4)) '\0\x10\0\0' 'Guard CF function table'
+    change $((0x767+4)) '\0\x20\0\0' 'Guard CF function table'
+    change $((0x767+8)) '\xff\xff\xff\xff' 'Guard CF function table'
+    if [[ $arch == x86_64 ]]; then
+        change 1656 '\x40' 'Guard CF check and dispatch'
+        change $((0x740)) '\0\x30' 'Guard CF slot initializer'
+    else
+        change 1656 '\x01' 'Guard CF check and dispatch'
+        change $((0x767+8)) '\x91' 'Guard CF function table'
+    fi
+    change $((0x748)) '\0\x20' 'Guard CF slot initializer'
+    echo "$arch guarded calls denied a removed target and malformed metadata"
+done
+# Move the function table of our own instrumented image to raw padding.
+# Add a fifth byte to each record and two address-taken import entries.
+# Extend the ordinary DIR64 relocation list for the new VA field.
+for arch in x86_64 aarch64; do
+    pe="tests/cfguard/$arch.exe"
+    extended="$tmp/metadata-$arch.exe"
+    cp "$pe" "$extended"
+    cfg_patch() {
+        printf '%b' "$2" | dd of="$extended" bs=1 seek="$1" conv=notrunc status=none
+    }
+    cfg_patch 432 '\x30\x03'
+    cfg_patch $((0x680)) '\0\x23'
+    cfg_patch $((0x690)) '\0\x75\x01\x10'
+    cfg_patch $((0x6a0)) '\x20\x23\0\x40\x01\0\0\0\x02'
+    for i in 0 1 2 3; do
+        dd if="$pe" of="$extended" bs=1 count=4 skip=$((0x767+4*i)) seek=$((0x900+5*i)) conv=notrunc status=none
+    done
+    cfg_patch $((0x920)) '\xc0\x21\0\0\0\xc8\x21\0\0\0'
+    if [[ $arch == x86_64 ]]; then
+        cfg_patch 300 '\x24'
+        cfg_patch 3076 '\x18'
+        cfg_patch 3088 '\xa0\xa0\x40\xa1\x48\xa1\0\0\0\x30\0\0\x0c\0\0\0\0\xa0\x08\xa0'
+    else
+        cfg_patch 300 '\x20'
+        cfg_patch 3076 '\x14'
+        cfg_patch 3086 '\xa0\xa0\x48\xa1\0\0\0\x30\0\0\x0c\0\0\0\x08\xa0\x10\xa0'
+    fi
+    pe=$extended
+    timeout 10 build/inchiki "$pe" </dev/null >"$tmp/out" 2>"$tmp/err" || { cat "$tmp/err" >&2; exit 1; }
+    [[ ! -s $tmp/err ]]
+    printf 'indirect=2 args=8 sum=324' |cmp - "$tmp/out"
+    change $((0x90e)) '\x01' 'Guard CF target'
+    change $((0x913)) '\x01' 'Guard CF target'
+    change $((0x909)) '\x02' 'Guard CF function attributes'
+    change $((0x904)) '\x04' 'Guard CF function attributes'
+    change $((0x6a0)) '\x05' 'Guard CF import metadata overlap'
+    change $((0x6a8)) '\0' 'Guard CF taken import count'
+    change $((0x6a8)) '\x05' 'Guard CF taken import count'
+    change $((0x920)) '\xc1' 'Guard CF taken import entry'
+    change $((0x924)) '\x01' 'Guard CF taken import entry'
+    change $((0x925)) '\xc0' 'Guard CF taken import entry'
+    change $((0x925)) '\xd8' 'Guard CF taken import entry'
+    change $((0x925)) '\xe0' 'Guard CF taken import entry'
+    change $((0x691)) '\xf5' 'Guard CF flags'
+    change $((0x691)) '\x65' 'Guard CF flags'
+    change $((0x691)) '\x35' 'Guard CF taken import count'
+    echo "$arch guarded metadata accepted and 15 suppression or layout cases stopped"
+done

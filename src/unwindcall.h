@@ -41,8 +41,13 @@ static void explicit_unwind(unsigned api, const u64 *a) {
     if (!a[1] || (arm && (a[1] & 3)))
         fail("RtlUnwindEx target alignment", a[1]);
     access_at(a[1], arm ? 4 : 1, X);
-    if (a[2])
+    if (a[2]) {
         check_exception_record(a[2], R | W);
+        Module *target = module_at(a[1]);
+        // Only empty guarded jump tables can currently be loaded.
+        if (target && (target->guard_flags & 0x10000) && load(a[2], 4) == 0x80000026)
+            fail("no Guard CF long jump targets", a[1]);
+    }
     u64 context = 0;
     if (api == ApiRtlUnwindEx) {
         if (a[5])

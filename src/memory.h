@@ -66,6 +66,7 @@ typedef struct {
     unsigned room;
     u64 va, entry, dir[16], size[16];
     u32 functions_rva, function_count, extent, handler_slot, required_version;
+    u32 guard_table, guard_count, guard_dispatch, guard_flags;
     u16 subsystem_version, subsystem, machine;
     unsigned dependencies[LibraryLimit], dependency_count, system_mask;
 } Module;

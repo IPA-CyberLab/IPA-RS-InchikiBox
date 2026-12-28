@@ -752,3 +752,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。公開枠の割当と exportpool の C、試験、ビルドは独自実装 MIT。Ubuntu LLVM 18.1.3 と既存の自作 DEF を使用。DLL は CRT、外部インポートともなし。元の PE と DLL だけを Windows 比較に使い、作業コピーは同梱しない。
 
 2026-12-28。ロード構成、ワーカーの乱数取得と gscookie、gsunused は自作 MIT。既存の Linux getrandom ABI、Ubuntu LLVM 18.1.3 と自作 DEF を利用。CRT のスタートアップやセキュリティ用ランタイムは組み込まない。追加依存なし。
+
+2026-12-28。CFG 検査、API への接続、cfguard の関数、初期値、表の宣言は自作 MIT。既存 Ubuntu LLVM 18.1.3 の clang -Xclang -cfguard と lld-link /guard:cf が出力する検査呼び出し、表、再配置を自作 OBJ と PE で確認した。未初期化時は停止する自作処理を使用。CRT、Microsoft の保護ライブラリ、第三者製 DLL、外部の実装断片を取り込んでいない。
