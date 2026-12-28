@@ -1,0 +1,22 @@
+#!/bin/bash
+# Read offline, after-build binary data in each Win64 guest. The expected
+# bytes come from the host verifier only, without a newline.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/cng && sha256sum -c --strict --quiet SHA256SUMS)
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+for size in 0 1 3 55 56 57 63 64 65 119 120 127 128 129 4095 4096 4097 32768; do
+    head -c "$size" /dev/urandom >"$dir/data"
+    [[ $(wc -c <"$dir/data") == "$size" ]]
+    read -r digest _ < <(sha256sum "$dir/data")
+    printf '%s' "$digest" >"$dir/expected"
+    for guest in x86_64 aarch64; do
+        timeout 15 build/inchiki --args private "tests/cng/$guest.exe" <"$dir/data" \
+            >"$dir/actual" 2>"$dir/err" || { cat "$dir/err" >&2; exit 1; }
+        [[ ! -s $dir/err ]]
+        cmp "$dir/expected" "$dir/actual"
+    done
+done
+echo 'BCrypt SHA256 x86_64+aarch64 streaming, padding, handle lifetime and work limit passed'

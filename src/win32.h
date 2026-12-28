@@ -299,6 +299,9 @@ static void gateway(void) {
         reg[0] = value;
         break;
     }
+    case CngCall:
+        reg[0] = cng_api(id, a);
+        break;
     case TokenCall:
         reg[0] = token_api(id, a);
         break;

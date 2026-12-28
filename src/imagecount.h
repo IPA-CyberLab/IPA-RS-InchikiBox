@@ -28,5 +28,6 @@ enum {
     Netapi32,
     ActiveDs,
     Msvcrt,
+    Bcrypt,
     SystemLimit
 };

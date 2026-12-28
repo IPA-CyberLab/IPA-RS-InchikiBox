@@ -57,6 +57,7 @@ enum {
     FileSecurityCall,
     SecurityCall,
     CrtCall,
+    CngCall,
     TokenCall,
     SidCall,
     IdentityCall,

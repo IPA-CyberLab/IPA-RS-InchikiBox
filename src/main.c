@@ -38,6 +38,7 @@
 #include "iphelper.h"
 #include "driver.h"
 #include "rtl.h"
+#include "bcrypt.h"
 #include "win32.h"
 
 static _Noreturn void fail(const char *s, u64 x) {
