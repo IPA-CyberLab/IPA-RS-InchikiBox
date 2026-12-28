@@ -50,7 +50,7 @@ static unsigned encode_frame(u8 *dst, const u8 *frame, const u8 *previous, u32 s
         encode_records(dst + UpdateHeader, pixels, previous ? previous + PpmHeader : 0);
     dst[0] = 'I';
     dst[1] = 'B';
-    dst[2] = wide_screen ? 2 : 1;
+    dst[2] = FrameVersion;
     dst[3] = !bytes ? RawRgb : previous ? DeltaRgb : FullRgb;
     if (!bytes) {
         memcpy(dst + UpdateHeader, pixels, RgbLength);

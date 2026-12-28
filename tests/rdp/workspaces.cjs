@@ -7,6 +7,8 @@ const profiles = {
     notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
     desk: {suite: 'appdesk', owner: 'rdp-desk', check: 'AppDate', after: 'AppResume',
         first: 'start', again: 'start'},
+    desk720: {suite: 'appdesk', owner: 'rdp-desk720', check: 'DeskTallDate', after: 'DeskTallResume',
+        first: 'start', again: 'start'},
     calendar: {suite: 'almanac', first: 'start'},
     diary: {suite: 'daybook', owner: 'rdp-diary', check: 'Daybook', first: 'start', again: 'start'},
     sticky: {suite: 'sticky', owner: 'rdp-sticky', check: 'Sticky', first: 'empty', again: 'restored'},

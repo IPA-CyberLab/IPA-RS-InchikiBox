@@ -14,12 +14,15 @@ const {issue} = require('../../rdp/certificate.cjs');
 
 // Use the operator's CRLF settings verbatim except for an ephemeral local
 // port assigned to this observer. No client can reach another machine.
-function settings(port) {
+function settings(port, tall) {
     check(port > 0 && port < 65536 && Number.isInteger(port), 'local port');
     const source = fs.readFileSync('deploy/InchikiBox.rdp', 'utf8').replace(/\r?\n/g, '\r\n');
     const digest = createHash('sha256').update(source).digest('hex');
     check(digest === 'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60', 'client settings');
-    return source.replace('127.0.0.1:13389', '127.0.0.1:' + port);
+    const selected = tall ? source.replace('desktopheight:i:432', 'desktopheight:i:768') : source;
+    if (tall) check(createHash('sha256').update(selected).digest('hex') ===
+        '45e552c219851b3c3eac415183af0c711c862d05dcde63f2a4b0cb46fcaad61c', 'tall client settings');
+    return selected.replace('127.0.0.1:13389', '127.0.0.1:' + port);
 }
 
 function assertOrder(marks) {
@@ -34,6 +37,7 @@ function assertOrder(marks) {
 }
 
 async function run(self, mode, maxVersion) {
+    const tall = mode === 'file768' || mode === 'public768';
     const {key, cert} = issue();
     const context = tls.createSecureContext({key, cert, minVersion: 'TLSv1.2', maxVersion});
     let requested = 0;
@@ -65,7 +69,7 @@ async function run(self, mode, maxVersion) {
                 const settings = connectInitial(data);
                 depth = settings.depth;
                 if (self || mode === 'schannel')
-                    check(settings.columns === 1024 && settings.rows === 432, 'synthetic client size');
+                    check(settings.columns === 1024 && settings.rows === (tall ? 768 : 432), 'synthetic client size');
                 mark('gcc');
                 this.close();
                 return false;
@@ -93,18 +97,18 @@ async function run(self, mode, maxVersion) {
     try {
         if (self) {
             const {open, initial} = require('./client.cjs');
-            const checkFile = settings(49152);
+            const checkFile = settings(49152, tall);
             check(checkFile.startsWith('full address:s:127.0.0.1:49152\r\n') && !checkFile.includes('13389'),
                 'settings override');
             const stream = await open(local, cert, maxVersion);
-            stream.write(initial(24, 1, 432));
+            stream.write(initial(24, 1, tall ? 768 : 432));
             stream.resume();
         } else {
             port = server.address().port;
-            let args = ['/public', '/w:1024', '/h:432', '/v:127.0.0.1:' + port];
-            if (mode === 'file') {
+            let args = ['/public', '/w:1024', tall ? '/h:768' : '/h:432', '/v:127.0.0.1:' + port];
+            if (mode === 'file' || mode === 'file768') {
                 const path = local + '.rdp';
-                fs.writeFileSync(path, settings(port), {flag: 'wx'});
+                fs.writeFileSync(path, settings(port, tall), {flag: 'wx'});
                 file = fs.realpathSync(path);
                 args = [file, '/public'];
             }
@@ -181,8 +185,10 @@ process.exitCode = 1;
 (async () => {
     await run(self, 'public', 'TLSv1.3');
     await run(self, 'public', 'TLSv1.2');
+    await run(self, 'public768', 'TLSv1.3');
     if (!self) {
         await run(false, 'file', 'TLSv1.3');
+        await run(false, 'file768', 'TLSv1.3');
         const v13 = await run(false, 'schannel', 'TLSv1.3');
         const v12 = await run(false, 'schannel', 'TLSv1.2');
         check(v13 && v12, 'Windows transport comparison failed');

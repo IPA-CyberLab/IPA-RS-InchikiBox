@@ -3,7 +3,7 @@
 // A transport never negotiates a new geometry or chooses an allocation size.
 // After reconnect the caller resets the expected serial to one.
 static unsigned update_length(const u8 *p, u32 serial) {
-    if (!serial || p[0] != 'I' || p[1] != 'B' || p[2] != (wide_screen ? 2 : 1) || p[3] > DeltaRgb ||
+    if (!serial || p[0] != 'I' || p[1] != 'B' || p[2] != FrameVersion || p[3] > DeltaRgb ||
         (p[3] == DeltaRgb && serial == 1) || decode(p + 8, 4) != serial)
         return 0;
     u32 bytes = decode(p + 4, 4);

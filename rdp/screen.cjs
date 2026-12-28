@@ -3,7 +3,7 @@
 'use strict';
 const {check, bytes, cat, words} = require('./wire.cjs');
 const {buttons} = require('./input.cjs');
-const {shareData, width, height, stripHeight} = require('./protocol.cjs');
+const {shareData, width, height, stripHeight, loginOffset} = require('./protocol.cjs');
 const {encode} = require('./rle.cjs');
 const rowBytes = width * 3, rgbBytes = rowBytes * height;
 
@@ -14,7 +14,7 @@ function mark(rgb, i, filled) {
     const x = 364 + 16 * i + 12 * (i >> 3), color = filled ? sea : empty;
     const pixel = bytes(color >> 16, color >> 8, color);
     for (let y = 223; y < 231; y++) {
-        const p = rowBytes * y + 3 * x;
+        const p = rowBytes * (y + loginOffset) + 3 * x;
         rgb.fill(pixel, p, p + 24);
     }
 }
@@ -50,9 +50,9 @@ function canvas(font, rgb) {
     return {box, label};
 }
 function loginPage(font, failed, rgb) {
-    const {box, label} = canvas(font, rgb);
+    const {box, label} = canvas(font, rgb.subarray(loginOffset * rowBytes));
     const ink = 0x18343a, paper = 0xfffcf4, gold = 0xebb657;
-    box(0, 0, width, height, ink);
+    rgb.fill(bytes(ink >> 16, ink >> 8, ink));
     box(48, 36, 928, 312, paper);
     box(48, 36, 252, 312, sea);
     box(48, 36, 7, 312, gold);
@@ -177,7 +177,7 @@ function bitmap(rgb, depth, x, y, w, h, scratch, pixels, origin, compact) {
 // columns on both sides. Each TS_UPDATE_BITMAP_DATA carries one or more
 // self-contained rectangles, with room for all outer headers under 16 KiB.
 // Never mix frames or retain references to the encoder's staging buffers.
-const maxPayload = 14 * 1024;
+const maxPayload = 14 * 1024, maxRectangles = 96;
 function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}) {
     let rects = [], length = 4;
     function pack() {
@@ -207,7 +207,7 @@ function* updates(rgb, previous, depth, scratch, pixels, origin = 0, output = {}
             while (right > x && !changed(right - 32)) right -= 32;
         }
         const rect = bitmap(rgb, depth, x, y, right - x, 4, scratch, pixels, origin, output.compact);
-        if (length + rect.length > maxPayload) {
+        if (rects.length === maxRectangles || length + rect.length > maxPayload) {
             yield pack();
             rects = [];
             length = 4;

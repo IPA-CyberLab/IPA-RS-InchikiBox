@@ -20,21 +20,30 @@ static void verify_appdesk(const char *path, unsigned kind) {
     }
     const MemoryFile *f = find_disk(&name);
     CHECK(f && !f->directory);
-    const u16 *prefix = kind == 1 ? u"\ufeff今日の計算\r\n168\r\n" : u"\ufeff再開\r\n168\r\n";
+    int tall = kind >= 5;
+    const u16 *prefix = kind == 1 || kind == 5 || kind == 6 ? u"\ufeff今日の計算\r\n168\r\n"
+                                                            : u"\ufeff再開\r\n168\r\n";
     unsigned i = 0;
     while (prefix[i]) {
         CHECK(2 * i + 2 <= f->length && decode(f->bytes + 2 * i, 2) == prefix[i]);
         i++;
     }
-    CHECK(f->length == 2 * (i + 16));
+    const u16 last[] = u"これは最終行です\r\n";
+    unsigned breaks = tall ? 10 : 3;
+    unsigned last_units = tall ? sizeof last / 2 - 1 : 0;
+    CHECK(f->length == 2 * (i + (kind == 5 ? 0 : 10) + breaks * 2 + last_units));
     u8 date[10];
-    for (unsigned j = 0; j < 10; j++, i++) {
+    for (unsigned j = 0; kind != 5 && j < 10; j++, i++) {
         u16 c = decode(f->bytes + 2 * i, 2);
         CHECK(j == 4 || j == 7 ? c == '/' : c >= '0' && c <= '9');
         date[j] = c;
     }
-    for (unsigned j = 0; j < 3; j++, i += 2)
+    for (unsigned j = 0; j < breaks; j++, i += 2)
         CHECK(decode(f->bytes + 2 * i, 4) == 0x000a000d);
+    for (unsigned j = 0; j < last_units; j++, i++)
+        CHECK(decode(f->bytes + 2 * i, 2) == last[j]);
+    if (kind == 5)
+        return;
     // The caller checks these ten bytes against an independent clock.
     CHECK(exact(Write, 1, date, sizeof date));
 }

@@ -111,7 +111,7 @@ static void choose(int which) {
     if (IsZoomed(window))
         ShowWindow(window, 9);
     if (wide(area()))
-        CHECK(SetWindowPos(window, 0, 14, 16, 228, 352, 0x14), 20);
+        CHECK(SetWindowPos(window, 0, 14, tall ? 6 : 16, 228, 352, 0x14), 20);
     if (processes[which]) {
         CHECK(SetEvent(wake[which]), 21);
         return;

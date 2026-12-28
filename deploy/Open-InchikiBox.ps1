@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Socket,
     [ValidateRange(1,65535)][int]$SshPort = 22,
     [ValidateRange(1024,65535)][int]$LocalPort = 13389,
+    [switch]$Tall,
     [switch]$CheckOnly,
     [switch]$TraceClient
 )
@@ -22,7 +23,13 @@ if ($Socket.Length -gt 107 -or
     $Socket -match '/\.{1,2}/') {
     throw 'Use the full Linux path printed after RDP.'
 }
-$connection = Join-Path $PSScriptRoot 'InchikiBox.rdp'
+if ($Tall) {
+    $connection = Join-Path $PSScriptRoot 'InchikiBox-768.rdp'
+    $expectedSettings = '45e552c219851b3c3eac415183af0c711c862d05dcde63f2a4b0cb46fcaad61c'
+} else {
+    $connection = Join-Path $PSScriptRoot 'InchikiBox.rdp'
+    $expectedSettings = 'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60'
+}
 function Get-InchikiSettings {
     $file = Get-Item -LiteralPath $connection -Force
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
@@ -31,8 +38,7 @@ function Get-InchikiSettings {
     $bytes = [IO.File]::ReadAllBytes($connection)
     $buffer = [IO.MemoryStream]::new($bytes,$false)
     try {
-        if ((Get-FileHash -InputStream $buffer -Algorithm SHA256).Hash -ne
-            'e8ef2b243ac383d7e348cf4f9dc42cf91de76cc4dd098d217d429890eca22a60') {
+        if ((Get-FileHash -InputStream $buffer -Algorithm SHA256).Hash -ne $expectedSettings) {
             throw 'Unexpected RDP client settings.'
         }
     } finally { $buffer.Dispose() }
@@ -165,6 +171,7 @@ try {
     if ($tunnel.HasExited) { throw 'SSH connection ended.' }
     Write-Host 'Check the TLS SHA-256 on the Linux console. Do not type Windows credentials.'
     Write-Host "Expect 127.0.0.1:$LocalPort in the connection settings."
+    if ($Tall) { Write-Host 'Remote Desktop size: 1024 x 768.' }
     if ($LocalPort -ne 13389) {
         Write-Host ('Reconnect file while SSH runs: ' + [IO.Path]::GetFileName($launch))
     }

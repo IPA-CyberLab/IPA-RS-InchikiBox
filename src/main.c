@@ -310,8 +310,11 @@ void boot(long *args) {
     device_mode = driver_service || (count == 3 && same_option((char *)files[0], "--device"));
     int group = count >= 3 && count <= 1 + Clients;
     int session = group && same_option((char *)files[0], "--session");
-    int composed_rows = group && same_option((char *)files[0], "--workspace-rows");
-    workspace = composed_rows || (group && same_option((char *)files[0], "--workspace"));
+    int tall_rows = group && same_option((char *)files[0], "--workspace-720-rows");
+    tall_screen = tall_rows || (group && same_option((char *)files[0], "--workspace-720"));
+    int composed_rows = tall_rows || (group && same_option((char *)files[0], "--workspace-rows"));
+    workspace =
+        tall_screen || composed_rows || (group && same_option((char *)files[0], "--workspace"));
     row_stream = composed_rows || (count == 3 && same_option((char *)files[0], "--desktop-rows"));
     wide_screen =
         workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
@@ -351,9 +354,9 @@ void boot(long *args) {
              "[--image-dir NAME] [--peer-image-dir NAME] "
              "{a.exe [lib.dll ...] | --installed a.exe | "
              "--session a.exe b.exe [c.exe [d.exe]] | "
-             "[--interactive] [--installed] --workspace[-rows] a.exe b.exe [c.exe [d.exe]] | "
-             "[--interactive] --defer-child [--installed] --workspace[-rows] a.exe b.exe | "
-             "--defer-children [--installed] --session|--workspace[-rows] a.exe b.exe c.exe "
+             "[--interactive] [--installed] --workspace[-720][-rows] a.exe b.exe [c.exe [d.exe]] | "
+             "[--interactive] --defer-child [--installed] --workspace[-720][-rows] a.exe b.exe | "
+             "--defer-children [--installed] --session|--workspace[-720][-rows] a.exe b.exe c.exe "
              "[d.exe] | "
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "

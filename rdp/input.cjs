@@ -2,7 +2,7 @@
 // Only the foreground owner selected by the broker receives a key.
 'use strict';
 const {bytes, check} = require('./wire.cjs');
-const {width, height, stripHeight} = require('./protocol.cjs');
+const {width, height, stripHeight, loginOffset} = require('./protocol.cjs');
 // These are viewer actions from src/input.h and the existing VK_KANJI
 // shortcut. No action names a process, file, window handle or socket.
 const buttons = [
@@ -125,7 +125,8 @@ class Input {
     }
     mouse(flags, x, y) {
         if (!this.sink.unlocked) {
-            if ((flags & 0x9000) === 0x1000 && x >= 780 && x < 924 && y >= 282 && y < 322)
+            if ((flags & 0x9000) === 0x1000 && x >= 780 && x < 924 &&
+                y >= loginOffset + 282 && y < loginOffset + 322)
                 this.sink.code(13);
             return;
         }

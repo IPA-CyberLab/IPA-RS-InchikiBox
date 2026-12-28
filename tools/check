@@ -143,6 +143,7 @@ timeout 180 tests/almanac-ui
 timeout 180 tests/almanac-ui menu
 timeout 120 tests/daybook-ui
 timeout 150 tests/appdesk-ui
+timeout 130 tests/appdesk-ui --tall
 timeout 240 tests/indexcards-ui
 timeout 240 tests/indexcards-ui resources
 timeout 240 tests/indexcards-ui popup

@@ -1,4 +1,4 @@
-// A five-line Unicode pad. The editable text is always owned by the
+// A five- or thirteen-line Unicode pad. The editable text is always owned by the
 // Windows EDIT controls. Save a UTF-16LE BOM and CRLF after each line.
 #include "../appdesk/api.h"
 enum {
@@ -7,18 +7,22 @@ enum {
     Y = 16,
     Width = 436,
     Height = 352,
-    Count = 5,
+    ShortRows = 5,
+    MaxRows = 13,
     Limit = 22,
     First = 101,
     Save = 1,
     Read,
     Blue = 0x155650
 };
-static W lines[Count][Limit + 1], file_data[1 + Count * (Limit + 2)];
+static W lines[MaxRows][Limit + 1], file_data[1 + MaxRows * (Limit + 2)];
 static const W path[] = L"机のメモ.txt", temporary[] = L"机のメモ.new";
-static H edit[Count];
+static H edit[MaxRows];
 static int loaded, dirty, filling;
-static U row;
+static U row, count;
+static int footer(void) {
+    return 270 + ((int)count - ShortRows) * 42;
+}
 static const W *status;
 static int read_note(void) {
     H file = CreateFileW(path, 0x80000000, 1, 0, 3, 0x80, 0);
@@ -31,9 +35,9 @@ static int read_note(void) {
     if (!CloseHandle(file) || !ok || file_data[0] != 0xfeff)
         return 0;
     // Validate the entire document before replacing any on-screen line.
-    W staged[Count][Limit + 1];
+    W staged[MaxRows][Limit + 1];
     U at = 1;
-    for (U i = 0; i < Count; i++) {
+    for (U i = 0; i < count; i++) {
         U j = 0;
         while (at < used / 2 && file_data[at] != 13) {
             W c = file_data[at++];
@@ -49,7 +53,7 @@ static int read_note(void) {
     }
     if (at != used / 2)
         return 0;
-    for (U i = 0; i < Count; i++)
+    for (U i = 0; i < count; i++)
         for (U j = 0; j <= Limit; j++)
             lines[i][j] = staged[i][j];
     status = L"読込済み";
@@ -58,7 +62,7 @@ static int read_note(void) {
 static int save_note(void) {
     U n = 0;
     file_data[n++] = 0xfeff;
-    for (U i = 0; i < Count; i++) {
+    for (U i = 0; i < count; i++) {
         for (U j = 0; j < Limit && lines[i][j]; j++) {
             W c = lines[i][j];
             if (c < 32 || (c >= 0xd800 && c <= 0xdfff) || c >= 0xfffe)
@@ -83,11 +87,12 @@ static void paint(H dc, Rect r) {
     text(dc, 18, 14, path, 0xfffdf6);
     text(dc, 162, 14, status, 0xc5efde);
     text(dc, r.right - 59, 14, ARCH, 0xc5efde);
-    for (int i = 0; i < Count; i++) {
-        W number[] = {'0' + i + 1, 0};
-        text(dc, 13, 63 + 42 * i, number, Blue);
+    for (U i = 0; i < count; i++) {
+        W number[] = {'1', '0' + (i + 1) % 10, 0};
+        int single = i < 9;
+        text(dc, single ? 13 : 5, 63 + 42 * i, number + single, Blue);
     }
-    int y = 270;
+    int y = footer();
     block(dc, 0, y - 6, r.right, 56, 0xd1f0e0);
     text(dc, 15, y + 12, L"Enter で次の行", Blue);
     block(dc, 165, y, 98, 36, pressed == Read ? 0x75cfaf : 0xfffdf6);
@@ -99,13 +104,13 @@ static void paint(H dc, Rect r) {
         text(dc, 458, 109, L"Ctrl+A   行を選択", Blue);
         text(dc, 458, 151, L"Ctrl+V   日付や答えを貼り付け", Blue);
         text(dc, 458, 193, L"Ctrl+W   この窓を閉じる", Blue);
-        text(dc, 458, 235, L"１行２２文字まで、５行", Blue);
+        text(dc, 458, 235, tall ? L"１行２２文字まで、１３行" : L"１行２２文字まで、５行", Blue);
     }
 }
 static int hit(int x, int y) {
-    if (contains(x, y, 165, 270, 98, 36))
+    if (contains(x, y, 165, footer(), 98, 36))
         return Read;
-    if (contains(x, y, 272, 270, 133, 36))
+    if (contains(x, y, 272, footer(), 133, 36))
         return Save;
     return 0;
 }
@@ -121,7 +126,7 @@ static void choose(int id) {
         status = L"読込失敗";
     else {
         filling = 1;
-        for (U i = 0; i < Count; i++)
+        for (U i = 0; i < count; i++)
             CHECK(SetWindowTextW(edit[i], lines[i]), 30);
         filling = 0;
     }
@@ -133,8 +138,8 @@ static int shortcut(Word key, int ctrl) {
     else if (key == 0x74)
         choose(Read);
     else if (key == 9 || key == 13 || key == 38 || key == 40) {
-        U step = key == 38 || (key == 9 && GetKeyState(16) < 0) ? Count - 1 : 1;
-        SetFocus(edit[(row + step) % Count]);
+        U step = key == 38 || (key == 9 && GetKeyState(16) < 0) ? count - 1 : 1;
+        SetFocus(edit[(row + step) % count]);
     } else
         return 0;
     return 1;
@@ -149,7 +154,7 @@ static int custom(U event, Word w, Word l) {
     if (event != 0x111)
         return 0;
     U i = (W)w - First;
-    if (!filling && i < Count && (H)l == edit[i]) {
+    if (!filling && i < count && (H)l == edit[i]) {
         if ((W)(w >> 16) == 0x100)
             row = i;
         if ((W)(w >> 16) == 0x300) {
@@ -165,11 +170,12 @@ static int custom(U event, Word w, Word l) {
 }
 static void setup(void) {
     if (!loaded) {
+        count = tall ? MaxRows : ShortRows;
         status = L"新しい文書";
         CHECK(read_note(), 32);
         loaded = 1;
     }
-    for (U i = 0; i < Count; i++) {
+    for (U i = 0; i < count; i++) {
         edit[i] = CreateWindowExW(0, L"EDIT", lines[i], 0x50010080, 32, 55 + 42 * i, 372, 31,
                                   window, (H)(Word)(First + i), instance, 0);
         CHECK(edit[i], 33);

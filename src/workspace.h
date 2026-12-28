@@ -1,6 +1,27 @@
 // Only the broker owns the desktop. Published client images stay in
 // independent slots even if their screen rectangles overlap completely.
 static u8 *wallpaper, *workspace_pixels;
+// Only the taller background needs compression. Cache horizontal runs
+// once. No guest pixel can enter the table or affect its capacity.
+enum { SkyLimit = 80 };
+typedef struct {
+    u16 end;
+    u8 r, g, b;
+} SkyRun;
+static SkyRun (*sky)[SkyLimit];
+static void background_row(u8 *p, unsigned y) {
+    if (!tall_screen) {
+        memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
+        return;
+    }
+    unsigned x = 0;
+    for (const SkyRun *span = sky[y]; x < MaxSurfaceWidth; span++)
+        for (; x < span->end; x++) {
+            *p++ = span->r;
+            *p++ = span->g;
+            *p++ = span->b;
+        }
+}
 static unsigned presented[Clients];
 static int no_foreground;       // non-interactive session, no foreground permission
 static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
@@ -46,15 +67,21 @@ static unsigned foreground(void) {
 static void workspace_setup(void) {
     if (!wide_screen)
         fail("workspace display size", Width);
-    wallpaper = reserve(RgbLength * 2);
-    workspace_pixels = wallpaper + RgbLength;
+    if (tall_screen) {
+        sky = (SkyRun(*)[SkyLimit])reserve(TallHeight * sizeof *sky);
+        workspace_pixels = reserve(RgbLength);
+    } else {
+        wallpaper = reserve(RgbLength * 2);
+        workspace_pixels = wallpaper + RgbLength;
+    }
     // Original blue-green sky and distant ridges, generated once per session.
-    for (int y = 0; y < Height; y++)
+    for (int y = 0; y < Height; y++) {
+        unsigned count = 0;
         for (int x = 0; x < Tiles * Width; x++) {
             int rise = Height - y, light = (2 * Width - x) * 40 / (2 * Width);
             int r = 20 + rise * 59 / Height + light, g = 47 + rise * 88 / Height + light,
                 b = 69 + rise * 93 / Height + light;
-            int dx = x - 896, dy = y - 54;
+            int dx = x - 896, dy = y - (tall_screen ? 102 : 54);
             if (dx * dx + dy * dy <= 31 * 31) {
                 r = 252;
                 g = 211;
@@ -67,17 +94,30 @@ static void workspace_setup(void) {
                 int v = (x + 39 * layer) % 660;
                 if (v > 330)
                     v = 660 - v;
-                if (y > 78 + 75 * layer + u / 2 + v / 4) {
+                if (y * MaxHeight > (78 + 75 * layer + u / 2 + v / 4) * Height) {
                     r = 48 - 11 * layer + rise / 24;
                     g = 103 - 22 * layer + rise / 16;
                     b = 132 - 26 * layer + rise / 12;
                 }
             }
-            u8 *p = pixel_at(wallpaper, x, y);
-            p[0] = r;
-            p[1] = g;
-            p[2] = b;
+            if (tall_screen) {
+                SkyRun *row = sky[y];
+                if (count && row[count - 1].r == r && row[count - 1].g == g &&
+                    row[count - 1].b == b)
+                    row[count - 1].end++;
+                else {
+                    if (count == SkyLimit)
+                        fail("wallpaper run limit", y);
+                    row[count++] = (SkyRun){x + 1, r, g, b};
+                }
+            } else {
+                u8 *p = pixel_at(wallpaper, x, y);
+                p[0] = r;
+                p[1] = g;
+                p[2] = b;
+            }
         }
+    }
 }
 enum { ShadowSide = 10, ShadowTop = 6, ShadowBottom = 14 };
 // Blending two translucent shadows rounds each channel twice. If only
@@ -155,7 +195,7 @@ static void overlay(u8 *line, int row, unsigned owner) {
 // The compositor already owns the exact pixels sent in the next frame.
 // Keep only their ranges until synchronous output. Never sample a worker's
 // unfinished surface here, even when another window overlaps the changed row.
-static RowSpan changed_rows[MaxHeight];
+static RowSpan changed_rows[TallHeight];
 static unsigned changed_count;
 static unsigned compose_rows(const u8 *dirty) {
     changed_count = 0;
@@ -169,7 +209,7 @@ static unsigned compose_rows(const u8 *dirty) {
             continue;
         u8 *shown = pixel_at(workspace_pixels, 0, y);
         u8 *p = row_stream ? line : shown;
-        memcpy(p, pixel_at(wallpaper, 0, y), RowWidth * 2);
+        background_row(p, y);
         for (unsigned j = 0; j < count; j++)
             overlay(p, y, order[j]);
         draw_drop(p, y);
@@ -189,11 +229,11 @@ static unsigned compose(void) {
 // full composition, including shadows and the uncovered wallpaper. A
 // content-only change can affect only the translated client scanlines.
 static unsigned publish_workspace(unsigned owner) {
-    u8 dirty[MaxHeight] = {0};
+    u8 dirty[TallHeight] = {0};
     PopupBox box = popup_client(owner);
     int initial = !presented[owner];
     unsigned bytes = surface_stride(owner);
-    for (unsigned y = 0; y < MaxHeight; y++) {
+    for (unsigned y = 0; y < Height; y++) {
         if (!initial && !frames->touched[owner][y])
             continue;
         frames->touched[owner][y] = 0;
@@ -206,7 +246,7 @@ static unsigned publish_workspace(unsigned owner) {
             continue;
         memcpy(shown + start, drawn + start, bytes - start);
         int screen = box.y + (int)y;
-        if (popup_shown[owner] && y < box.h && screen >= 0 && screen < MaxHeight)
+        if (popup_shown[owner] && y < box.h && screen >= 0 && screen < Height)
             dirty[screen] = 1;
     }
     presented[owner] = 1;
@@ -218,10 +258,10 @@ static unsigned publish_workspace(unsigned owner) {
 enum { WorkspaceChunk = RowHeader + 8 * (4 + RowWidth * 2) };
 typedef int (*RowSink)(u8 *, unsigned);
 static int stream_workspace(unsigned size, u32 serial, RowSink emit) {
-    if (size < RowHeader || size > ScreenLimit)
+    if (size < RowHeader || size > ActiveScreenLimit)
         return 0;
     u8 wire[WorkspaceChunk];
-    finish_rows(wire, size, serial, ScreenRows);
+    finish_rows(wire, size, serial, ActiveScreenRows);
     unsigned pending = RowHeader, total = 0;
     for (unsigned i = 0; i < changed_count; i++) {
         RowSpan span = changed_rows[i];

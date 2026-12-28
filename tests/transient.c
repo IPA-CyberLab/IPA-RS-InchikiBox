@@ -14,7 +14,6 @@ static _Noreturn void fail(const char *reason, u64 detail) {
             quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 static Framebuffer frame;
-static TransientSurface layers[Clients];
 static u8 transient_bytes[ScreenLimit];
 static Message begin(int x, int y, unsigned width, unsigned height) {
     return (Message){.op = StartClip,
@@ -26,7 +25,7 @@ static Message begin(int x, int y, unsigned width, unsigned height) {
 }
 static void denied(Message m) {
     CHECK(!start_transient(0, &frames->views[0][m.view], &m));
-    CHECK(!layers[0].view && !frames->views[0][m.view].painting);
+    CHECK(!transients[0].view && !frames->views[0][m.view].painting);
 }
 static unsigned pixel(u8 *base, unsigned owner, unsigned x, unsigned y) {
     return decode(surface_at(base, owner, x, y), 3);
@@ -44,7 +43,7 @@ static void popup(unsigned owner, unsigned color) {
     another.view = 2;
     CHECK(!start_transient(owner, &frames->views[owner][2], &another));
     PaintArea *p = &frames->views[owner][1];
-    CHECK(p->transient == layers[owner].pixels);
+    CHECK(p->transient == transients[owner].pixels);
     solid_rect(owner, p, -7, -5, 64, 63, color);
     m = (Message){.op = StopClip, .view = 1};
     draw(owner, &m);
@@ -63,7 +62,7 @@ static void four_layers(void) {
     for (unsigned k = 0; k < Clients; k++) {
         unsigned i = (k + 2) % Clients;
         display(i);
-        CHECK(!layers[i].view);
+        CHECK(!transients[i].view);
         CHECK(decode(surface_at(frames->visible, i, 10, 6), 3) == 0x757800 + i);
         CHECK(decode(surface_at(frames->painted, i, 10, 6), 3) == 0x123400 + i);
         CHECK(decode(pixel_at(workspace_pixels, 26 + 252 * i, 26), 3) == 0x757800 + i);
@@ -91,7 +90,7 @@ static void exercise(void) {
     solid_rect(0, &frames->views[0][0], 10, 6, 11, 7, 0x505a64);
     display(1);
     CHECK(pixel(frames->visible, 0, 10, 6) == bg && pixel(frames->visible, 1, 10, 6) == two);
-    CHECK(pixel(frames->painted, 1, 10, 6) == bg && layers[0].view == 1 && !layers[1].view);
+    CHECK(pixel(frames->painted, 1, 10, 6) == bg && transients[0].view == 1 && !transients[1].view);
     display(0);
     CHECK(pixel(frames->visible, 0, 10, 6) == one && pixel(frames->visible, 0, 57, 37) == one);
     CHECK(pixel(frames->visible, 0, 58, 37) == bg && pixel(frames->visible, 0, 57, 38) == bg);
@@ -107,7 +106,7 @@ static void exercise(void) {
     display(1);
     CHECK(pixel(frames->visible, 1, 10, 6) == bg);
     // An unpainted second surface cannot read back old content.
-    CHECK(decode(layers[0].pixels + 3 * (6 * OverlayStride + 10), 3) == one);
+    CHECK(decode(transients[0].pixels, 3) == one);
     Message m = begin(-1, 0, 12, 7);
     m.value = pack_region(1, 0, 12, 7);
     draw(0, &m);
@@ -121,7 +120,7 @@ static void exercise(void) {
 }
 void boot(void) {
     frames = &frame;
-    transients = layers;
+    setup_transients(Clients);
     row_packet = transient_bytes;
     wide_screen = 1;
     denied(begin(10, 5, 10, 10));
@@ -146,5 +145,24 @@ void boot(void) {
         exercise();
     for (row_stream = 0; row_stream <= 1; row_stream++)
         four_layers();
+    tall_screen = 1;
+    clients = Clients;
+    setup_planes(clients);
+    setup_transients(clients);
+    workspace_setup();
+    row_stream = 1;
+    popup_boxes[0] = (PopupBox){0, 0, ScreenWidth, ScreenHeight};
+    new_surface(0, popup_boxes[0]);
+    denied(begin(0, 0, 1024, 193));
+    m = begin(0, 528, 1024, 192);
+    draw(0, &m);
+    encode(area_pixel(0, &frames->views[0][1], 1023, 191), 3, 0x1199ee);
+    m = (Message){.op = StopClip, .view = 1};
+    draw(0, &m);
+    display(0);
+    CHECK(pixel(frames->visible, 0, 1023, 719) == 0x1199ee);
+    CHECK(!pixel(frames->painted, 0, 1023, 719));
+    display(0);
+    CHECK(!pixel(frames->visible, 0, 1023, 719));
     quit(0);
 }

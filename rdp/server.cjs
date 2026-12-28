@@ -8,6 +8,8 @@ const path = require('node:path');
 const {randomBytes, X509Certificate} = require('node:crypto');
 const {check} = require('./wire.cjs');
 const {Connection, seat} = require('./connection.cjs');
+const {height} = require('./protocol.cjs');
+const endpoint = height === 720 ? 'display720' : 'display';
 
 function enter(name) {
     const before = fs.lstatSync(name);
@@ -35,7 +37,7 @@ function serve(directory, ephemeral) {
     const font = fs.readFileSync('fonts/IB16.ibf');
     loginCheck(font);
     const base = enter(directory);
-    const source = fs.lstatSync('display');
+    const source = fs.lstatSync(endpoint);
     check(source.isSocket() && source.uid === process.geteuid(), 'missing private display');
     check(!fs.existsSync('rdp'), 'existing RDP socket');
     let cert, key;
@@ -69,7 +71,7 @@ function serve(directory, ephemeral) {
         current = new Connection(socket, {
             context, secret, font, log,
             open(frame, end, retained) {
-                const display = fs.lstatSync('display');
+                const display = fs.lstatSync(endpoint);
                 check(display.dev === source.dev && display.ino === source.ino &&
                     display.uid === source.uid && display.isSocket(), 'display changed');
                 attempts = 3;
@@ -112,9 +114,9 @@ function loginCheck(font) {
     strip(font, true);
 }
 try {
-    check(process.argv.length === 4 && ['serve', 'ephemeral'].includes(process.argv[3]),
+    check(process.argv.length === 4 && ['serve', 'ephemeral', 'ephemeral720'].includes(process.argv[3]),
         'usage: tools/rdp serve|ephemeral DIR');
-    serve(process.argv[2], process.argv[3] === 'ephemeral');
+    serve(process.argv[2], process.argv[3] !== 'serve');
 } catch (error) {
     process.stderr.write('RDP startup: ' + error.message + '\n');
     process.exitCode = 1;

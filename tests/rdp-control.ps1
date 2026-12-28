@@ -48,6 +48,7 @@ function Test-TrialStart {
         '-o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=15 ' +
         "operator@127.0.0.1 cd $trialRoot && exec tools/rdp-start new $App"
     if ($line -cne $expected) { throw 'Wrong start arguments' }
+    if ($forward.Tall -ne ($App -ceq 'desk720')) { throw 'Wrong display choice' }
     $name = "build/$App.AbCd1234"
     $received = Read-TrialLines (Get-TrialLines $name)
     if ($received.Session -cne $name -or $received.Fingerprint -cne $trialPin -or
@@ -55,8 +56,15 @@ function Test-TrialStart {
         throw 'Unexpected session data'
     }
 }
-foreach ($entry in 'notes','desk','diary','calendar','sticky','tray','stamp','courier') {
+foreach ($entry in 'notes','desk','desk720','diary','calendar','sticky','tray','stamp','courier') {
     Test-TrialStart $entry
+}
+& {
+    . $helper @baseArgs -Resume 'build/desk720.AbCd1234' | Out-Null
+    if (!$forward.Tall) { throw 'Wrong display on reopen' }
+    $tallReply = Read-TrialLines (Get-TrialLines 'build/desk720.AbCd1234')
+    if ($tallReply.Session -cne 'build/desk720.AbCd1234') { throw 'Tall session response' }
+    Assert-TrialRejected (Get-TrialLines 'build/desk.AbCd1234')
 }
 & {
     . $helper @baseArgs -Resume 'build/diary.AbCd1234' -SshPort 2222 -LocalPort 13390 | Out-Null
@@ -104,6 +112,7 @@ foreach ($entry in 'notes','desk','diary','calendar','sticky','tray','stamp','co
 }
 foreach ($wrong in @(@{Kit='kit'},@{Kit="/a`n/b"},@{Kit='/a;exit'},@{Kit='/a/../b'},@{Kit='/a/./b'},
     @{Kit='/b//c'},@{Kit='/a $(date)'},@{Kit='/x/*'},@{Kit=('/' + ('a' * 85))},
+    @{Desktop='desk721'},@{Resume='build/desk721.AbCd1234'},@{Desktop='desk720 extra'},
     @{Desktop='Tray'},@{Desktop='new diary'},@{Desktop='notes;echo'},@{Desktop='../notes'},
     @{Resume='build/diary.abcdefgh/'},@{Resume='build/diary.XXXXXX'},@{Resume='/build/tray.12345678'},
     @{Desktop='notes'; Resume='build/notes.12345678'},@{Login='-v'},@{Login='operator@test|calc'})) {

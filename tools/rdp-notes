@@ -10,9 +10,12 @@ inchiki_rdp_open
 tools/preflight build/inchiki build/seat
 # Keep the existing scope for saved notes. Other applications cannot
 # consume that state even if a directory is renamed to change the profile.
+layout=--workspace mode=ephemeral display=display
 case "$profile" in
     notes)    suites=(inksetup letterbox inkpad); owner=rdp ;;
     desk)     suites=(appdesk notedesk pocketcalc monthgrid); owner=rdp-desk ;;
+    desk720)  suites=(appdesk notedesk pocketcalc monthgrid); owner=rdp-desk720
+              layout=--workspace-720 mode=ephemeral720 display=display720 ;;
     calendar) suites=(almanac); owner=rdp-calendar ;;
     diary)    suites=(almanac daybook); owner=rdp-diary ;;
     sticky)   suites=(sticky); owner=rdp-sticky ;;
@@ -45,8 +48,8 @@ cleanup() {
         # When all windows are minimized there is no keyboard target.
         # Ask the broker to restore one of its own windows before Escape.
         # EOF on the viewer only confirms the input was sent.
-        if [[ ! -S $dir/display ]] ||
-            ! printf '\340\005\0\0\0\033' | timeout 6 build/seat --workspace attach "$dir" >/dev/null; then
+        if [[ ! -S $dir/$display ]] ||
+            ! printf '\340\005\0\0\0\033' | timeout 6 build/seat "$layout" attach "$dir" >/dev/null; then
             kill "$relay" 2>/dev/null || :
         fi
         deadline=$((SECONDS + 6))
@@ -70,7 +73,7 @@ trap 'exit 130' INT TERM HUP
 socket=$(realpath -e "$dir")/rdp
 [[ $socket =~ ^/[a-zA-Z0-9_./-]+$ && ${#socket} -le 107 ]] ||
     { echo 'Use a shorter workspace path with SSH-safe characters' >&2; exit 1; }
-options=(--notify --state-scope "$scope" --workspace --interactive)
+options=(--notify --state-scope "$scope" "$layout" --interactive)
 run_guest() {
     build/inchiki "${state[@]}" "$@" 8<&- </dev/null >/dev/null
 }
@@ -83,7 +86,7 @@ case "$profile" in
         images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
         options+=(--defer-child --installed)
         ;;
-    desk)
+    desk|desk720)
         # A fixed local allowlist. Only Home starts immediately. Each
         # program is a byte-for-byte copy of a reviewed Windows PE.
         cp tests/appdesk/x86_64.exe "$dir/Home.exe"
@@ -125,9 +128,9 @@ build/seat "${options[@]}" serve "$dir" build/inchiki "${images[@]}" fonts/IB16.
     --state "$volume/session" 8<&- >"$dir/ready" &
 relay=$!
 read -r -t 12 ready <"$dir/ready"
-[[ $ready == R && -S $dir/display ]]
+[[ $ready == R && -S $dir/$display ]]
 exec 9<&0
-inchiki_rdp_serve ephemeral "$dir" <&9 9<&- &
+inchiki_rdp_serve "$mode" "$dir" <&9 9<&- &
 gateway=$!
 exec 8<&- 9<&-
 rc=0

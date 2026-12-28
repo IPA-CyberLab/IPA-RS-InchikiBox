@@ -13,7 +13,7 @@ class Frames {
         this.serial = 1;
     }
     header(buf) {
-        check(buf.length === prefix && buf[0] === 73 && buf[1] === 66 && buf[2] === 2 &&
+        check(buf.length === prefix && buf[0] === 73 && buf[1] === 66 && buf[2] === (height === 720 ? 3 : 2) &&
             buf[3] <= 2 && (buf[3] !== 2 || this.latest) &&
             buf.readUInt32LE(8) === this.serial, 'display sequence');
         const size = buf.readUInt32LE(4);

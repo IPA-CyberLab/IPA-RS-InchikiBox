@@ -13,17 +13,18 @@ Windows から Linux 側の起動も行う場合
 
 $Login = 'user@linux.example'
 $Kit = '/home/user/InchikiBox-Linux-x86_64'
-Get-Content .\InchikiBox.rdp
-.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop desk
-.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk
+Get-Content .\InchikiBox-768.rdp
+.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop desk720
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk720
 
 $Kit は Linux の展開先で pwd -P が表示する短い絶対パスです。空白は使えません。
 Linux が ARM64 の場合は InchikiBox-Linux-aarch64 の展開先です。
--Desktop には notes、desk、calendar、diary、sticky、tray、stamp、courier を指定できます。
+-Desktop には notes、desk、desk720、calendar、diary、sticky、tray、stamp、courier を指定できます。
 最初は Linux で Node.js の取得と照合を行います。-CheckOnly は通信も起動もしません。
 手順 4 へ進みます。TLS SHA-256 と CODE は PowerShell 側に表示されます。
 保存後、接続を閉じて PowerShell で Enter を押すと、転送とアプリが終了します。
-次回は -Desktop desk を -Resume build/desk.XXXXXXXX に置き換えます。
+desk720 は 1024 × 768、desk は 1024 × 432 です。保存先は別々です。
+次回は -Desktop desk720 を -Resume build/desk720.XXXXXXXX に置き換えます。
 XXXXXXXX は今回表示された保存先の末尾 8 文字を使います。
 
 Linux の端末でアプリを起動する場合
@@ -43,6 +44,9 @@ $Socket = '/absolute/path/to/build/rdp.XXXXXXXX/rdp'
 
 .\Open-InchikiBox.ps1 -Login $Login -Socket $Socket
 
+   Linux で tools/rdp-start new desk720 と指定した場合は -Tall を付けてください。
+   手動の場合、手順 3 のファイル名は InchikiBox-768.rdp に読み替えます。
+   その SHA-256 は 45e552c219851b3c3eac415183af0c711c862d05dcde63f2a4b0cb46fcaad61c です。
    SSH が 22 番以外なら -SshPort 2222 のように、実際の番号を指定します。
    2 つ目のデスクトップを開くときは別の PowerShell を開き、2 つ目のパスを指定して
    -LocalPort 13390 を付けます。この例の接続先表示は 127.0.0.1:13390 です。
@@ -77,9 +81,9 @@ mstsc.exe .\InchikiBox.rdp
    回覧板では下書きを入力し、Ctrl+Enter で相手の窓に送信します。
    下の「前の窓」「次の窓」で選択し、最小化、最大化、復元、メニュー表示を試せます。
    窓は Alt+PageUp と Alt+PageDown で切り替えます。予定表は日付をクリックします。
-   desk では 1 でメモ帳、2 で電卓、3 でカレンダーを開きます。クリックでも選べます。
+   desk720 と desk では 1 でメモ帳、2 で電卓、3 でカレンダーを開きます。クリックでも選べます。
    電卓の答えや日付は Ctrl+C で複写し、左でメモ帳を選んで Ctrl+V で貼り付けます。
-   メモ帳は 5 行、各 22 文字までです。Enter で次の行に移り、Ctrl+S で保存します。
+   desk720 のメモ帳は 13 行、desk は 5 行で、各行 22 文字までです。Enter で次の行に移り、Ctrl+S で保存します。
    道具の窓は Ctrl+W で閉じ、左の一覧から再表示できます。Esc で机全体が終了します。
    diary では「次の窓」を 2 回押すと 12 月のメモが開き、もう 1 回で 1 月に移ります。
    左で日を選ぶか F6 と F7 で前後へ移動します。各月で Ctrl+S を押して保存してください。

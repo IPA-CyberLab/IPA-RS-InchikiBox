@@ -12,9 +12,13 @@ enum {
     RowBlocks = RowWidth / 16,
     RowLimit = RowHeader + MaxHeight * (4 + RowWidth),
     ScreenRows = 2,
-    ScreenLimit = RowHeader + MaxHeight * (4 + RowWidth * 2)
+    ScreenLimit = RowHeader + MaxHeight * (4 + RowWidth * 2),
+    TallRows = 3,
+    TallLimit = RowHeader + TallHeight * (4 + RowWidth * 2)
 };
-_Static_assert(RowBlocks * 2 <= 255 && RowWidth % 16 == 0 && MaxHeight <= 65535, "row bounds");
+#define ActiveScreenLimit (tall_screen ? TallLimit : ScreenLimit)
+#define ActiveScreenRows (tall_screen ? TallRows : ScreenRows)
+_Static_assert(RowBlocks * 2 <= 255 && RowWidth % 16 == 0 && TallHeight <= 65535, "row bounds");
 _Static_assert(RowLimit <= (unsigned)LargeFrame, "packet fits input arena");
 static inline int same_block(const u8 *a, const u8 *b) {
     u64 x[2], y[2];
@@ -72,8 +76,9 @@ static inline unsigned pack_rows(u8 *wire, unsigned pane, u32 serial, u8 *shown,
 // Inspect only the fixed prefix before accepting a payload of bounded size.
 static inline unsigned row_length(const u8 *wire, u32 serial, int screen) {
     unsigned n = decode(wire + 4, 4), pane = decode(wire + 12, 4);
-    if (decode(wire, 4) != RowMagic || n < RowHeader || n > (screen ? ScreenLimit : RowLimit) ||
-        decode(wire + 8, 4) != serial || (screen ? pane != ScreenRows : pane > 1))
+    if (decode(wire, 4) != RowMagic || n < RowHeader ||
+        n > (screen ? ActiveScreenLimit : RowLimit) || decode(wire + 8, 4) != serial ||
+        (screen ? pane != ActiveScreenRows : pane > 1))
         return 0;
     return n;
 }
@@ -89,7 +94,8 @@ static inline int apply_rows(u8 *rgb, const u8 *wire, unsigned bytes, u32 serial
             if (bytes - i < 4)
                 return 0;
             unsigned y = decode(wire + i, 2), lo = wire[i + 2], hi = wire[i + 3];
-            if (y < next || y >= MaxHeight || hi > blocks || lo >= hi)
+            if (y < next || y >= (screen && tall_screen ? TallHeight : MaxHeight) || hi > blocks ||
+                lo >= hi)
                 return 0;
             unsigned length = (hi - lo) * 16;
             if (bytes - i - 4 < length)

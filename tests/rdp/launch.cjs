@@ -16,7 +16,8 @@ const profile = process.argv[3] || 'notes';
 assert.ok(Object.hasOwn(profiles, profile));
 const {suite, owner, check, first, again, after = check} = profiles[profile];
 const frames = {};
-const path = root + '/tests/' + suite + '/frames.sha256';
+const tall = profile === 'desk720';
+const path = root + '/tests/' + suite + (tall ? '/frames720.sha256' : '/frames.sha256');
 for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
     const [, hash, app, name] = line.match(/^([a-f0-9]{64})  (\w+)-(\w+)\.ppm$/);
     assert.equal(app, suite);
@@ -75,8 +76,9 @@ async function station(start) {
         assert.ok(!leaf.ca && leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost'));
         stream = await open(socket, cert);
         stream.setTimeout(12000, () => stream.destroy());
-        await handshake(stream, 24, false, 1, 432);
-        screen = new Display(stream, 24, 432);
+        const rows = tall ? 768 : 432, fast = tall && !previous, flags = fast ? 0x401 : 0;
+        await handshake(stream, 24, false, 1, rows, 1024, flags, rows - 48);
+        screen = new Display(stream, 24, rows, fast, flags);
         await screen.full();
         await screen.expectStrip(false);
         if (profile === 'notes' && !previous) {
@@ -94,7 +96,9 @@ async function station(start) {
             screen.input(...keyboard(previous), scan(28));
             await screen.update();
         }
-        screen.input(...keyboard(secret), scan(28));
+        if (tall) {
+            screen.input(...keyboard(secret), pointer(0x9000, 850, 470), pointer(0x1000, 850, 470));
+        } else screen.input(...keyboard(secret), scan(28));
         await expect(name);
         await screen.expectStrip(true);
         if (profile === 'notes' && !previous) {
@@ -130,7 +134,7 @@ async function station(start) {
         }
         assert.ok(messages === 4 && /^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(pin));
         assert.ok(session?.startsWith('build/' + profile + '.'));
-        assert.match(session, /^build\/[a-z]+\.[a-zA-Z0-9]{8}$/);
+        assert.match(session, /^build\/(?:[a-z]+|desk720)\.[a-zA-Z0-9]{8}$/);
         if (start) volume = session;
         assert.equal(volume, session);
         assert.ok(/^[a-f0-9]{32}$/.test(secret) && secret !== previous);
@@ -145,9 +149,9 @@ async function station(start) {
                 await expect('draft', ...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
                 await expect('saved', ...ctrl(31));
             }
-        } else if (profile === 'desk') {
-            const {operate} = require('./appdesk.cjs');
-            selectedDay = await operate(() => screen, expect, connect, ctrl, selectedDay);
+        } else if (profile === 'desk' || tall) {
+            const {operate, operateTall} = require('./appdesk.cjs');
+            selectedDay = await (tall ? operateTall : operate)(() => screen, expect, connect, ctrl, selectedDay);
         } else if (start) {
             await exercise(profile, expect, connect, ctrl);
         } else {
@@ -164,7 +168,7 @@ async function station(start) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
             const record = execFileSync(root + '/build/dirunit',
                 ['--state-scope', scope, start ? check : after, volume + '/session']);
-            if (profile === 'desk') assert.equal(record.toString('ascii'), selectedDay);
+            if (profile === 'desk' || tall) assert.equal(record.toString('ascii'), selectedDay);
         }
         console.log('RDP ' + profile + (start ? ' operation passed' :
             ' restart passed, rotated certificate and code, rejected previous code'));

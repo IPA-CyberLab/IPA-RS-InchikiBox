@@ -7,7 +7,7 @@
         if (!(x))                                                                                  \
             quit(1 + __LINE__ % 253);                                                              \
     } while (0)
-static u8 packet[LargeFrame], before[LargeFrame], target[LargeFrame], image[LargeFrame];
+static u8 packet[TallFrame], before[TallFrame], target[TallFrame], image[TallFrame];
 static void same(const u8 *a, const u8 *b) {
     for (unsigned i = 0; i < FrameSize; i++)
         CHECK(a[i] == b[i]);
@@ -24,7 +24,14 @@ static void check(void) {
     image[PpmHeader + 42] = 0;
     image[FrameSize - 5] = 0x11;
     unsigned n = encode_frame(packet, image, 0, 1);
-    CHECK(packet[3] == FullRgb && update_length(packet, 1) == n && n < 200);
+    CHECK(packet[2] == (tall_screen ? 3 : wide_screen ? 2 : 1));
+    if (wide_screen) {
+        packet[2] = tall_screen ? 2 : 3;
+        reject(n, 1);
+        packet[2] = tall_screen ? 3 : 2;
+    }
+    CHECK(packet[3] == FullRgb && update_length(packet, 1) == n &&
+          (tall_screen ? n == 255 : n < 200));
     for (unsigned i = 0; i < n; i++) {
         if (i >= UpdateHeader)
             encode(packet + 4, 4, i - UpdateHeader);
@@ -82,6 +89,8 @@ static void check(void) {
 void boot(void) {
     check();
     wide_screen = 1;
+    check();
+    tall_screen = 1;
     check();
     quit(0);
 }

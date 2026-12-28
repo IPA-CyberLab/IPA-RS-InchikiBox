@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C.UTF-8
-[[ $# == 0 ]]
+[[ $# == 0 || ($# == 1 && $1 == --tall) ]]
 tools/preflight build/inchiki build/seat build/web-test build/dirunit
 for suite in appdesk notedesk pocketcalc monthgrid; do
     (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
@@ -27,7 +27,9 @@ right=Month
 mkdir -m 700 "$program"
 mkdir -p build/folio-check
 declare -A expected
-while read -r digest path; do expected[$path]=$digest; done <tests/appdesk/frames.sha256
+basis=frames
+if (($#)); then basis=frames720; fi
+while read -r digest path; do expected[$path]=$digest; done <"tests/appdesk/$basis.sha256"
 source tests/remote-helper.sh
 open_apps() {
     cp "tests/appdesk/$1.exe" "$program/Home.exe"
@@ -37,6 +39,10 @@ open_apps() {
     options=(--defer-children --extra-window "$program/Abacus.exe" --extra-window "$program/Paper.exe")
     start
 }
+if [[ $basis == frames720 ]]; then
+    source tests/appdesk/tall.sh
+    exit 0
+fi
 build/inchiki --create-state "$volume"
 open_apps x86_64 aarch64
 expect_frame start

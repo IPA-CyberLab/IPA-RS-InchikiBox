@@ -26,6 +26,18 @@ typedef struct {
     PaintArea views[Clients][ChildLimit + 1];
 } Framebuffer;
 static Framebuffer *frames;
+// The original four planes fit two full-height popups. Only the additional
+// pair needs extra storage, allocated by the broker before the syscall filter.
+enum { TallPlaneBytes = TallHeight * MaxSurfaceWidth * 3 };
+_Static_assert(Tiles *TallPlaneBytes <= Clients * PlaneBytes, "two tall planes per bank");
+typedef struct {
+    u8 painted[TallPlaneBytes], visible[TallPlaneBytes];
+} TallPair;
+static TallPair *tall_extra;
+static void setup_planes(unsigned count) {
+    if (tall_screen && count > Tiles)
+        tall_extra = (TallPair *)reserve((count - Tiles) * sizeof *tall_extra);
+}
 static RegionPool *region_pool(void) {
     return &frames->regions;
 }
@@ -50,6 +62,14 @@ static u8 *plane_at(u8 *base, unsigned owner) {
         if (bytes > sizeof frames->offscreen / (owner + 1))
             fail("offscreen plane exceeds pixel budget", owner);
         return frames->offscreen + owner * bytes;
+    }
+    if (tall_screen) {
+        if (owner < Tiles)
+            return base + owner * TallPlaneBytes;
+        if (!tall_extra || owner >= clients)
+            fail("missing tall plane", owner);
+        TallPair *pair = tall_extra + owner - Tiles;
+        return base == frames->painted ? pair->painted : pair->visible;
     }
     return base + owner * PlaneBytes;
 }
@@ -109,7 +129,7 @@ static u8 *area_pixel(unsigned owner, const PaintArea *p, unsigned x, unsigned y
     if (x >= client_width(owner) || y >= client_height(owner))
         fail("display coordinate outside client", owner);
     if (p->transient)
-        return p->transient + 3 * (y * OverlayStride + x);
+        return transient_pixel(&transients[owner], x, y);
     // All client drawing passes through this validated, translated row.
     // A read can conservatively mark the row too. A later comparison
     // prevents it from being published as a change.

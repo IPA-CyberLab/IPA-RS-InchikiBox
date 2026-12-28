@@ -651,6 +651,12 @@ void boot(long *args) {
         verify_appdesk((const char *)args[3], 1);
     else if (args[0] == 3 && argument((const char *)args[2], "AppResume"))
         verify_appdesk((const char *)args[3], 2);
+    else if (args[0] == 3 && argument((const char *)args[2], "DeskTall"))
+        verify_appdesk((const char *)args[3], 5);
+    else if (args[0] == 3 && argument((const char *)args[2], "DeskTallDate"))
+        verify_appdesk((const char *)args[3], 6);
+    else if (args[0] == 3 && argument((const char *)args[2], "DeskTallResume"))
+        verify_appdesk((const char *)args[3], 7);
     else if (args[0] == 3 && argument((const char *)args[2], "Daybook"))
         verify_daybooks((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "DaybookEast"))

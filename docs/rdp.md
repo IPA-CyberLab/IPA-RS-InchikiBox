@@ -8,16 +8,17 @@
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 8 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 9 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
-Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start` を `tools/rdp-notes` に置き換えます。Windows 用の接続ファイルは共通です。
+Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start` を `tools/rdp-notes` に置き換えます。`desk720` は `InchikiBox-768.rdp`、ほかは `InchikiBox.rdp` を使います。
 
 | Linux で実行するコマンド | 画面 | 操作例 |
 |---|---|---|
 | `tools/rdp-start new` | 文書一覧とメモ帳 | Ctrl+O で開く、Ctrl+S で保存 |
 | `tools/rdp-start new desk` | [アプリ一覧](remote.md#アプリ一覧から起動する) | 1 メモ帳、2 電卓、3 カレンダー。Ctrl+C と Ctrl+V で転記、Ctrl+S で保存 |
+| `tools/rdp-start new desk720` | 1024 × 768 のアプリ一覧 | 13 行のメモ帳、電卓、カレンダー。保存先は通常の `desk` と別です。 |
 | `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
 | `tools/rdp-start new diary` | [予定表と日別メモ](remote.md#予定表と日別メモ) | 「次の窓」を 2 回、日付を選んで記入。Ctrl+S でその月を保存 |
 | `tools/rdp-start new sticky` | [4 枚の付箋](remote.md#机の付箋) | 文字を入力、Enter で次の欄、Ctrl+S で保存、Ctrl+N で重ねる |
@@ -46,14 +47,14 @@ tools/host && tools/rdp-node fetch && tools/rdp-client && tools/rdp-notes new
 
 Linux 用と Windows 用の配布物をそれぞれの端末で検証して展開した後の手順です。Linux の自分専用のディレクトリに書き込める管理者用 SSH アカウントを使います。SSH は既知のホスト鍵と対話不要の鍵認証、リモートコマンド実行と Unix ソケットへの転送が必要です。接続ファイルと秘密のコードを確認できる本人だけの端末で実行してください。管理用の SSH 権限を顧客に渡す運用は対象外です。
 
-64 ビット Windows PowerShell で `InchikiBox-Windows` ディレクトリを開き、2 行の変数を自分の環境に合わせます。下の例では Linux x86-64 の予定表と日別メモが開きます。ARM64 なら展開済みの `InchikiBox-Linux-aarch64` を指定します。
+64 ビット Windows PowerShell で `InchikiBox-Windows` ディレクトリを開き、2 行の変数を自分の環境に合わせます。下の例では Linux x86-64 の広いアプリ一覧が開きます。ARM64 なら展開済みの `InchikiBox-Linux-aarch64` を指定します。
 
 ```powershell
 $Login = 'user@linux.example'
 $Kit = '/home/user/InchikiBox-Linux-x86_64'
-Get-Content .\InchikiBox.rdp
-.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop desk
-.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk
+Get-Content .\InchikiBox-768.rdp
+.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop desk720
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk720
 ```
 
 - `-CheckOnly` はローカルのファイルと引数を確認します。SSH 接続、Linux での起動、RDP の起動は行いません。
@@ -63,10 +64,10 @@ Get-Content .\InchikiBox.rdp
 - 再接続するときは PowerShell をそのままにして同じ接続ファイルを開きます。終了するときはアプリ内で保存し、リモート画面を閉じてから PowerShell で Enter を押します。転送を閉じ、起動中の Linux に標準入力の終了を通知します。次に開くときは表示された保存名で `-Resume` を指定します。
 
 ```powershell
-.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Resume 'build/desk.XXXXXXXX'
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Resume 'build/desk720.XXXXXXXX'
 ```
 
-すでに Linux の端末で起動しているときは次の `Open-InchikiBox.ps1` を使います。どちらの方法でも標準クライアントで画面に到達するかは未検証です。組織のポリシーでスクリプトが禁止されている場合は、許可された範囲で手動の転送手順を使います。
+すでに Linux の端末で起動しているときは次の `Open-InchikiBox.ps1` を使います。`desk720` で転送だけを始める場合は下の `Open-InchikiBox.ps1` に `-Tall` を追加します。手動で SSH 転送を開始する場合は転送後に `mstsc.exe .\InchikiBox-768.rdp` を実行します。どちらの方法でも標準クライアントで画面に到達するかは未検証です。組織のポリシーでスクリプトが禁止されている場合は、許可された範囲で手動の転送手順を使います。
 
 ### 配布物からまとめて起動
 
@@ -198,7 +199,7 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 
 [Windows TLS の切り分け](../tests/rdp-schannel.ps1) では別プロセスが 127.0.0.1 の使い捨て相手へ X.224、TLS、合成した初期設定の順に送信します。起動元から匿名パイプで渡した公開証明書 1 枚をその接続だけで指定します。OS の信頼ストアと mstsc の設定を変更しません。サーバーの署名、期限、ホスト名とループバック IP、接続先の証明書のバイト列を照合し、証明書検証の例外を成功扱いにしません。結果は `Schannel` として標準クライアントと別に記録します。参照先は .NET 10 の [SslStream](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=net-10.0)、[接続ごとの検査設定](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslclientauthenticationoptions.certificatechainpolicy?view=net-10.0)、[信頼の対象](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.customtruststore?view=net-10.0)、[ホスト名の照合](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate2.matcheshostname?view=net-10.0) です。実際の版を比較時に記録します。
 
-[専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` で 3 回、接続ごとに別の証明書とポートを使います。直接指定の試験は TLS 上限 1.3 と 1.2 で各 1 回、ファイルの試験は配布用の CRLF ファイルと SHA-256 が一致することを確認してループバックのポートだけを置き換えます。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルの警告で停止した場合も、その警告を許可せず終了します。
+[専用の試験](../tests/rdp-windows.ps1) は [使い捨て GitHub ホスト](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) で、インストール済みの `mstsc.exe /public` で 5 回、接続ごとに別の証明書とポートを使います。直接指定の試験は高さ 432 で TLS 上限 1.3 と 1.2 を各 1 回、高さ 768 で上限 1.3 を 1 回実行します。ファイルの試験は両方の高さで上限 1.3 を各 1 回、配布用の CRLF ファイルと SHA-256 が一致することを確認してループバックのポートだけを置き換えます。比較用の相手は 127.0.0.1 の一時ポートに限り、PE 実行機能、デスクトップ、資格情報の受け付けがありません。ダイアログ操作、信頼ストアやポリシーの変更を行いません。ファイルの警告で停止した場合も、その警告を許可せず終了します。
 
 接続前に同梱スクリプトの引数と設定の検査を通信なしで試します。[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview) がある場合は [ssh -G の仕様](https://man.openbsd.org/OpenBSD-7.5/ssh.1) を基に、架空のローカル転送設定を読み取れるかを確認します。実際の転送の認可や通信は試しません。接続後は起動した mstsc のプロセス ID と開始時刻で絞り込み、参照可能ならクライアントのイベント番号、226 の前後の状態・事象・エラー番号と 1026 の数値の切断理由だけを追加で記録します。クライアント側が切断した後、イベントの記録のために最大 2.5 秒だけ待ってから比較用プロセスを終了します。証明書の内容、利用者名やイベント本文は収集しません。
 

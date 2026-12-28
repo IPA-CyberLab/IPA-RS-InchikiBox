@@ -76,14 +76,51 @@ async function operate(current, expect, connect, ctrl, day) {
     await until('save today', frame => third(frame) && saved(frame), ...ctrl(31));
     return day;
 }
+async function operateTall(current, expect, connect, ctrl, day) {
+    const until = (...args) => receive(current(), ...args);
+    const saved = frame => label(frame, 744, 51, '保存しました', 0xc5efde, 0x155650);
+    const document = frame => label(frame, 622, 183, day, 0x1f2936, 0xffffff) &&
+        label(frame, 622, 603, 'これは最終行です', 0x1f2936, 0xffffff);
+    if (day) {
+        await until('13-line note after restart', frame => document(frame) &&
+            label(frame, 744, 51, '読込済み', 0xc5efde, 0x155650), ...stroke(2));
+        await until('updated first line', frame =>
+            label(frame, 622, 99, '再開', 0x1f2936, 0xffffff), ...ctrl(30), ...text('再開'));
+        await until('saved with slow-path input', frame => document(frame) && saved(frame), ...ctrl(31));
+        return day;
+    }
+    await expect('paper', ...click(245, 335));
+    await expect('written', ...text('今日の計算'), ...stroke(28));
+    await expect('calc', ...click(117, 185));
+    await expect('summed', ...text('123+45='));
+    await expect('copied', ...ctrl(46));
+    await expect('return', ...click(117, 114));
+    await expect('paste', ...ctrl(47));
+    await expect('lower', ...click(690, 610), ...text('これは最終行です'));
+    await expect('dirty', ...stroke(63));
+    await expect('saved', ...click(920, 660));
+    await connect('saved');
+    await expect('read', ...stroke(63));
+    await expect('zoom', ...click(565, 741));
+    await expect('restore', ...click(662, 741));
+    day = await calendar(current(), ...click(117, 267));
+    await until('copy today from lower window', frame =>
+        label(frame, 197, 678, '複写しました', 0x723550, 0xf4d5da), ...click(412, 685));
+    await until('paste into third line', document, ...click(117, 114), ...click(663, 195), ...ctrl(47));
+    await until('saved 13 lines', frame => document(frame) && saved(frame), ...click(920, 660));
+    console.log('RDP 1024x768 lower controls, 13-line file, calendar and reconnect passed');
+    return day;
+}
 async function calendar(display, ...events) {
+    const x = display.rows === 768 ? 100 : 414;
+    const y = display.rows === 768 ? 678 : 332;
     let day;
     // Only a midnight transition during window creation permits two days.
     const before = today();
     await receive(display, 'local calendar', frame => {
         for (const value of [before, today()]) {
-            if (label(frame, 414, 332, value, 0x723550, 0xf4d5da) &&
-                label(frame, 511, 332, '今日', 0x723550, 0xf4d5da)) {
+            if (label(frame, x, y, value, 0x723550, 0xf4d5da) &&
+                label(frame, x + 97, y, '今日', 0x723550, 0xf4d5da)) {
                 day = value;
                 return true;
             }
@@ -92,4 +129,4 @@ async function calendar(display, ...events) {
     }, ...events);
     return day;
 }
-module.exports = {operate, calendar};
+module.exports = {operate, operateTall, calendar};

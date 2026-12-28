@@ -39,6 +39,7 @@ API U MsgWaitForMultipleObjectsEx(U, const H *, U, U, U);
 API int PeekMessageW(Message *, H, U, U, U);
 API int IsIconic(H);
 API int IsZoomed(H);
+API int GetSystemMetrics(int);
 API int SetWindowPos(H, H, int, int, int, int, U);
 API int SetWindowTextW(H, const W *);
 API H CreateEventW(H, int, int, const W *);
@@ -72,6 +73,7 @@ static const W *const classes[] = {L"Inchiki.Launchpad", L"Inchiki.Paper", L"Inc
                                    L"Inchiki.Month"};
 static const W *const events[] = {L"机を閉じる", L"メモ帳を開く", L"電卓を開く", L"暦を開く"};
 static H window, instance;
+static int tall;
 static H stop_event;
 static int ready, closing, pressed;
 

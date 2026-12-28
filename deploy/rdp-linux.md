@@ -10,7 +10,9 @@ Windows 側の `Start-InchikiBox.ps1` から SSH で起動する場合は上の�
 
 この例では文書一覧とメモ帳を起動します。画面からアプリを選ぶには `tools/rdp-start new desk` を実行します。番号 1 でメモ帳、2 で電卓、3 でカレンダーを起動できます。閉じた道具の窓も同じボタンで表示できます。メモは Ctrl+S で保存します。Esc でセッション終了です。
 
-ほかの例は `tools/rdp-start new calendar`（冬の予定表）、`tools/rdp-start new diary`（予定表と日別メモ）、`tools/rdp-start new sticky`（4 枚の付箋）、`tools/rdp-start new tray`（仕分け箱）、`tools/rdp-start new stamp`（絵工房）、`tools/rdp-start new courier`（回覧板）のいずれかを実行します。アプリ内の座標は 1024 × 384 で共通です。1024 × 432 の接続設定では認証後に下の操作欄を使えます。どのアプリでも Windows の接続手順は共通です。付箋の保存は Ctrl+S、窓の切り替えは Alt+PageUp / PageDown です。
+広い画面は `tools/rdp-start new desk720` で起動します。アプリ一覧、電卓、カレンダー、13 行のメモ帳を同時に開けます。Windows 側で `-Desktop desk720` を指定すれば 1024 × 768 の接続ファイルを選びます。転送だけを開始する場合は `Open-InchikiBox.ps1` に `-Tall` を付け、手動の場合は `InchikiBox-768.rdp` を開きます。保存先は 5 行の `desk` と別です。
+
+ほかの例は `tools/rdp-start new calendar`（冬の予定表）、`tools/rdp-start new diary`（予定表と日別メモ）、`tools/rdp-start new sticky`（4 枚の付箋）、`tools/rdp-start new tray`（仕分け箱）、`tools/rdp-start new stamp`（絵工房）、`tools/rdp-start new courier`（回覧板）のいずれかを実行します。これらの画面のアプリ部分は 1024 × 384 です。1024 × 432 の接続設定では認証後に下の操作欄を使えます。どのアプリでも Windows の接続手順は共通です。付箋の保存は Ctrl+S、窓の切り替えは Alt+PageUp / PageDown です。
 
 同梱物の検査後、初回だけ公式の Node.js v24.21.0 を取得し、アーカイブ、実行ファイル、ライセンスを照合します。オフラインで起動するには、同じ CPU 向けに接続を切る前に `tools/rdp-node fetch` を済ませます。ゲストは同梱した自作 PE に限ります。
 

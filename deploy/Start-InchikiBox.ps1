@@ -15,7 +15,7 @@ Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $opener = Join-Path $PSScriptRoot 'Open-InchikiBox.ps1'
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $opener).Hash -ne
-    '2892a10f3bef8f074374e6f636c402c655312fab6c1f0e9d6cb2e4f1baa027e1') {
+    'c0fafda2af0a33a218234b5a0104a30408167969bf504430cdeaa5e5981d8a9b') {
     throw 'Unexpected local launcher.'
 }
 
@@ -26,11 +26,9 @@ if ($Kit -cnotmatch '\A(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+\z' -or $testSocket.Len
     throw 'Expected a short absolute kit path, with no spaces or shell characters.'
 }
 # Reuse the login, socket and pinned client checks before opening either SSH connection.
-$forward = @{Login=$Login; SshPort=$SshPort; LocalPort=$LocalPort}
-& $opener @forward -CheckOnly -Socket $testSocket | Out-Null
-$apps = @('notes','desk','calendar','diary','sticky','tray','stamp','courier')
+$apps = @('notes','desk','desk720','calendar','diary','sticky','tray','stamp','courier')
 if ($PSCmdlet.ParameterSetName -eq 'Continue') {
-    if ($Resume -cnotmatch '\Abuild/([a-z]+)\.[a-zA-Z0-9]{8}\z' -or $Matches[1] -cnotin $apps) {
+    if ($Resume -cnotmatch '\Abuild/([a-z]+|desk720)\.[a-zA-Z0-9]{8}\z' -or $Matches[1] -cnotin $apps) {
         throw 'Invalid saved desktop. Use the build/ name shown at startup.'
     }
     $Desktop = $Matches[1]
@@ -39,6 +37,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Continue') {
     if ($Desktop -cnotin $apps) { throw 'Unknown desktop.' }
     $selection = @('new',$Desktop)
 }
+$forward = @{Login=$Login; SshPort=$SshPort; LocalPort=$LocalPort; Tall=($Desktop -ceq 'desk720')}
+& $opener @forward -CheckOnly -Socket $testSocket | Out-Null
 function Get-InchikiStartArgs {
     return @('-4','-T','-F','none','-p',"$SshPort",'-o','BatchMode=yes','-o','ForwardAgent=no',
         '-o','ClearAllForwardings=yes','-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no',
@@ -64,7 +64,7 @@ function Read-InchikiStart([IO.Stream]$Stream, [int]$Milliseconds) {
             $lines = [Text.Encoding]::ASCII.GetString($buffer,0,$used).Split([char]10)
             if ($lines.Length -lt 5) { continue }
             if ($lines.Length -ne 5 -or $lines[4] -ne '' -or
-                $lines[0] -cnotmatch '\ARESUME tools/rdp-start resume (build/[a-z]+\.[A-Za-z0-9]{8})\z') {
+                $lines[0] -cnotmatch '\ARESUME tools/rdp-start resume (build/(?:[a-z]+|desk720)\.[A-Za-z0-9]{8})\z') {
                 throw 'Expected saved desktop name.'
             }
             $saved = $Matches[1]

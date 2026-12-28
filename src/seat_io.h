@@ -46,6 +46,7 @@ typedef struct {
     char path[108];
 } Address;
 static const Address addr = {1, "display"};
+static const Address tall_addr = {1, "display720"};
 static const Address web_addr = {1, "web"};
 static const Address *bound_addr;
 static int bound = -1;
@@ -148,7 +149,7 @@ static int named_endpoint(const char *path, int server, const Address *name) {
     return sock;
 }
 static int endpoint(const char *path, int server) {
-    return named_endpoint(path, server, &addr);
+    return named_endpoint(path, server, tall_screen ? &tall_addr : &addr);
 }
 static void validate(const u8 *frame) {
     for (unsigned i = 0; i < PpmHeader; i++)

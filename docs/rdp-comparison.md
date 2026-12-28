@@ -135,3 +135,11 @@ Ubuntu 24.04 の署名付き noble と 2026-10-05 の noble-updates から、InR
 | 部分更新 | 85 | 58 | 77 | 50 |
 
 自作試験クライアントが最初は機能通知の引数を初期設定側に付けて停止した。Confirm Active を送る関数に直した。直接の画像復号に加え、TLS 接続でログイン、入力、保存、再認証、再開を検査する。
+
+## 広いアプリ一覧と標準クライアントの比較条件（2026-12-28）
+
+`desk720` のアプリ領域は 1024 × 720 です。下の 48 行はランタイム側の操作欄です。[GetSystemMetrics](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getsystemmetrics) の SM_CXSCREEN と SM_CYSCREEN で各 PE が配置を選び、[CreateWindowExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createwindowexw) に渡します。同じ PE を高さ 384 にも使います。[RDP 接続プロパティ](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties) と [mstsc のオプション](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc) の公開版を同日に確認しました。`InchikiBox-768.rdp` は通常版から `desktopheight` だけを変更した CRLF のファイルで、SHA-256 は `45e552c219851b3c3eac415183af0c711c862d05dcde63f2a4b0cb46fcaad61c` です。
+
+高さは起動時に固定します。専用の `display720` ソケット、行差分の形式 3、独立した保存ディレクトリを使います。行差分を一度に 96 矩形まで処理し、全体の変更も複数回に分けて送ります。初回の試験で起動時にスタック全体が仮想メモリへ計上され、32 MiB の上限に達しました。[Linux の資源制限](https://man7.org/linux/man-pages/man2/getrlimit.2.html) に従い、高い画面では子の起動前にスタック上限も 2 MiB 以下にします。追加の窓の描画領域は必要時に割り当て、メニューの一時領域も制限します。
+
+Linux x86-64 上でこのページの比較専用 FreeRDP 3.33.1 に 1024 × 768 を指定し、接続コードの入力画面、窓の切替、メモ帳の最下行、保存、カレンダーを含む 18 画面を照合しました。操作欄を含む画面を試験用クライアントと比較し、アプリ部分は直接の描画結果とも比較しました。`tests/appdesk-ui --tall` は両 ISA の役割を入れ替えて保存、終了、再読込を検査し、`tests/rdp-check` は 16、24 ビットで画面右下までの更新と再接続を試します。`mstsc.exe` の実画面到達は別に判定します。

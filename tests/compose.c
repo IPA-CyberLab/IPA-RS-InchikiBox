@@ -14,11 +14,11 @@ static _Noreturn void fail(const char *reason, u64 detail) {
             quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 static Framebuffer desktop_frames;
-static u8 reference[LargeFrame], replayed[LargeFrame], full[LargeFrame];
-static u8 packet_bytes[ScreenLimit];
+static u8 reference[TallFrame], replayed[TallFrame], full[TallFrame];
+static u8 packet_bytes[TallLimit];
 static unsigned sequence, received, calls, fail_call;
 static int collect_rows(u8 *data, unsigned count) {
-    CHECK(count && count <= WorkspaceChunk && count <= ScreenLimit - received);
+    CHECK(count && count <= WorkspaceChunk && count <= ActiveScreenLimit - received);
     if (++calls == fail_call)
         return 0;
     memcpy(packet_bytes + received, data, count);
@@ -29,21 +29,21 @@ static void chunks(void) {
     // A full-screen change must cross several chunk boundaries. Validate
     // byte-for-byte identity with the original contiguous wire format.
     unsigned n = RowHeader;
-    changed_count = MaxHeight;
-    for (unsigned y = 0; y < MaxHeight; y++) {
+    changed_count = Height;
+    for (unsigned y = 0; y < Height; y++) {
         changed_rows[y] = (RowSpan){y, 0, 2 * RowBlocks};
         u8 *line = pixel_at(workspace_pixels, 0, y);
         for (unsigned i = 0; i < RowWidth * 2; i++)
             line[i] = (u8)(y + i * 17);
         n += 4 + RowWidth * 2;
     }
-    CHECK(n == ScreenLimit);
+    CHECK(n == ActiveScreenLimit);
     fail_call = 3;
     CHECK(!stream_workspace(n, 15, collect_rows) && calls == 3);
     received = calls = fail_call = 0;
     CHECK(stream_workspace(n, 15, collect_rows) && calls > 3 && received == n);
     CHECK(row_length(packet_bytes, 15, 1) == n);
-    for (unsigned y = 0; y < MaxHeight; y++) {
+    for (unsigned y = 0; y < Height; y++) {
         const u8 *entry = packet_bytes + RowHeader + y * (4 + RowWidth * 2);
         CHECK(decode(entry, 2) == y && entry[2] == 0 && entry[3] == 2 * RowBlocks);
         for (unsigned i = 0; i < RowWidth * 2; i++)
@@ -71,7 +71,7 @@ static unsigned compare(unsigned owner) {
                    RowWidth);
     }
     unsigned n = owner < Clients ? publish_workspace(owner) : compose();
-    CHECK(n <= ScreenLimit);
+    CHECK(n <= ActiveScreenLimit);
     for (unsigned i = 0; i < Tiles; i++)
         for (unsigned y = 0; y < Height; y++)
             for (unsigned byte = 0; byte < RowWidth; byte += 16)
@@ -155,13 +155,13 @@ static void exercise(void) {
         }
         compare(a);
     }
-    popup_boxes[0] = (PopupBox){0, 0, MaxWidth, MaxHeight};
-    popup_boxes[1] = (PopupBox){MaxWidth, 0, MaxWidth, MaxHeight};
+    popup_boxes[0] = (PopupBox){0, 0, MaxWidth, Height};
+    popup_boxes[1] = (PopupBox){MaxWidth, 0, MaxWidth, Height};
     popup_shown[0] = popup_shown[1] = 1;
     compare(Clients);
     for (unsigned i = 0; i < Tiles; i++) {
         encode(area_pixel(i, &frames->views[i][0], 0, 0), 3, 0x083221);
-        encode(area_pixel(i, &frames->views[i][0], MaxWidth - 1, MaxHeight - 1), 3, 0x533fff);
+        encode(area_pixel(i, &frames->views[i][0], MaxWidth - 1, Height - 1), 3, 0x533fff);
         compare(i);
     }
 }
@@ -189,7 +189,7 @@ static void benchmark(int rows) {
             presented[owner] = 1;
             n = compose();
         }
-        CHECK(n <= ScreenLimit);
+        CHECK(n <= ActiveScreenLimit);
         CHECK(stream_workspace(n, ++sequence, write_screen_rows));
     }
 }
@@ -211,5 +211,25 @@ void boot(long *args) {
     exercise();
     row_stream = 1;
     exercise();
+    tall_screen = 1;
+    clients = Clients;
+    setup_planes(clients);
+    workspace_setup();
+    chunks();
+    exercise();
+    // Keep the lower-right pixel of each maximized client private.
+    for (unsigned i = 0; i < Clients; i++) {
+        popup_boxes[i] = (PopupBox){0, 0, ScreenWidth, ScreenHeight};
+        new_surface(i, popup_boxes[i]);
+        encode(area_pixel(i, &frames->views[i][0], 1023, 719), 3, 0x123400 + i);
+    }
+    for (unsigned i = 0; i < Clients; i++) {
+        CHECK(decode(surface_at(frames->painted, i, 1023, 719), 3) == 0x123400 + i);
+        CHECK(!decode(surface_at(frames->visible, i, 1023, 719), 3));
+        popup_shown[i] = 1;
+        order_popup(i, 1);
+        publish_workspace(i);
+        CHECK(decode(pixel_at(workspace_pixels, 1023, 719), 3) == 0x123400 + i);
+    }
     quit(0);
 }

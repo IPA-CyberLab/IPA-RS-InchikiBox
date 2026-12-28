@@ -10,6 +10,7 @@ ShowWindow
 IsIconic
 IsZoomed
 SetWindowPos
+GetSystemMetrics
 GetWindowTextW
 SetWindowTextW
 BeginPaint

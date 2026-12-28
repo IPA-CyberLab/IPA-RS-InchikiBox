@@ -167,7 +167,7 @@ async function open(socket, cert, version = 'TLSv1.3') {
     assert.ok(client.authorized);
     return client;
 }
-async function handshake(s, depth, untilInfo = false, compression = 1, rows = 384, width = 1024, extra = 0) {
+async function handshake(s, depth, untilInfo = false, compression = 1, rows = 384, width = 1024, extra = 0, base = 384) {
     s.write(initial(depth, 1, rows, width));
     const reply = await response(s);
     assert.equal(reply.readUInt16BE(), 0x7f66);
@@ -191,7 +191,8 @@ async function handshake(s, depth, untilInfo = false, compression = 1, rows = 38
     assert.equal(demand.readUInt16LE(2), 17);
     assert.equal(demand.readUInt32LE(6), 0x103ea);
     assert.equal(demand.readUInt16LE(12) + 22, demand.length);
-    const height = width === 1024 && rows === 432 ? 432 : 384;
+    assert.ok(base === 384 || base === 720);
+    const height = width === 1024 && rows === base + 48 ? rows : base;
     const caps = 18 + demand.readUInt16LE(10);
     assert.equal(demand.readUInt16LE(caps), 1);
     assert.equal(demand.readUInt16LE(caps + 14), 0x401);
@@ -254,10 +255,11 @@ class Display {
         this.extra = extra;
         this.stream = stream;
         this.depth = depth;
-        assert.ok(height === 384 || height === 432);
+        assert.ok([384, 432, 720, 768].includes(height));
+        const guest = height < 720 ? 384 : 720;
         this.rows = height;
-        this.image = sequence(Buffer.from('P6\n1024 384\n255\n'), zeros(1024 * height * 3));
-        this.frame = this.image.subarray(0, 16 + 1024 * 384 * 3);
+        this.image = sequence(Buffer.from('P6\n1024 ' + guest + '\n255\n'), zeros(1024 * height * 3));
+        this.frame = this.image.subarray(0, 16 + 1024 * guest * 3);
         this.strip = this.image.subarray(this.frame.length);
         this.received = this.rawBytes = this.compressed = this.packets = 0;
     }
@@ -360,7 +362,7 @@ class Display {
         assert.equal(y, this.rows);
     }
     async expectStrip(active) {
-        assert.equal(this.rows, 432);
+        assert.ok(this.rows === 432 || this.rows === 768);
         const hash = () => crypto.createHash('sha256').update(this.strip).digest('hex');
         if (!active) {
             assert.equal(hash(), '0b3da784611701604258cf487b955861baf56074776f22505bc83f6640dcecae');

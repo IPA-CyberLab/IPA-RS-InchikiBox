@@ -114,5 +114,23 @@ void boot(void) {
     }
     CHECK(!row_length(packet, 0, 0) && packet[RowLimit] == 0xa5);
     full_screen();
+    static u8 tall[TallHeight * 2 * RowWidth + 1];
+    u8 one[RowHeader + 20];
+    finish_rows(one, sizeof one, 11, TallRows);
+    encode(one + RowHeader, 2, 719);
+    one[RowHeader + 2] = RowBlocks * 2 - 1;
+    one[RowHeader + 3] = RowBlocks * 2;
+    memset(one + RowHeader + 4, 0x73, 16);
+    CHECK(!apply_rows(tall, one, sizeof one, 11, 1));
+    wide_screen = tall_screen = 1;
+    CHECK(apply_rows(tall, one, sizeof one, 11, 1));
+    CHECK(tall[sizeof tall - 2] == 0x73 && !tall[sizeof tall - 1]);
+    encode(one + RowHeader, 2, 720);
+    CHECK(!apply_rows(tall, one, sizeof one, 11, 1));
+    encode(one + RowHeader, 2, 0);
+    finish_rows(one, sizeof one, 11, ScreenRows);
+    CHECK(!row_length(one, 11, 1));
+    finish_rows(one, TallLimit + 1, 11, TallRows);
+    CHECK(!row_length(one, 11, 1));
     quit(0);
 }

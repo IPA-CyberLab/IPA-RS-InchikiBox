@@ -32,16 +32,19 @@ try {
     $raw = [IO.File]::ReadAllText((Join-Path $PWD 'deploy/InchikiBox.rdp'))
     $text = $raw -replace "\r?\n", "`r`n"
     [IO.File]::WriteAllText($file, $text, [Text.Encoding]::ASCII)
+    $tallFile = Join-Path $work 'InchikiBox-768.rdp'
+    $tallText = $text.Replace('desktopheight:i:432','desktopheight:i:768')
+    [IO.File]::WriteAllText($tallFile, $tallText, [Text.Encoding]::ASCII)
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        '2892a10f3bef8f074374e6f636c402c655312fab6c1f0e9d6cb2e4f1baa027e1') {
+        'c0fafda2af0a33a218234b5a0104a30408167969bf504430cdeaa5e5981d8a9b') {
         throw 'Unexpected test launcher'
     }
     $helper = Join-Path $work 'Start-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Start-InchikiBox.ps1' -Destination $helper
     if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ne
-        '85e5d1d280bf7bcb24c4965235e956d98e0164f61b099b8c2bb1ff1b5c3f2525') {
+        '26cd92c4f0846e0505274f87895ab1ebf506d9d8d03b9c706ba47294b099a9fc') {
         throw 'Unexpected administrator command'
     }
     $adminTest = Join-Path $PSScriptRoot 'rdp-control.ps1'
@@ -65,7 +68,7 @@ try {
     }
     & {
         . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example -SshPort 2222 -LocalPort 13390
-        if (@(Get-ChildItem -LiteralPath $work -Filter '*.rdp').Count -ne 1) { throw 'CheckOnly wrote a file' }
+        if (@(Get-ChildItem -LiteralPath $work -Filter '*.rdp').Count -ne 2) { throw 'CheckOnly wrote a file' }
         $alternate = New-InchikiSessionFile
         $other = New-InchikiSessionFile
         if ($alternate -eq $other -or [IO.Path]::GetDirectoryName($alternate) -cne $work -or
@@ -84,6 +87,25 @@ try {
             throw 'Unexpected non-default port arguments'
         }
     }
+    & {
+        . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example -Tall
+        if ((New-InchikiSessionFile) -cne $tallFile -or (Get-InchikiSettings) -cne $tallText) {
+            throw 'Wrong 1024 by 768 settings'
+        }
+        . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example -Tall -LocalPort 13391
+        $sessionFile = New-InchikiSessionFile
+        try {
+            if ([IO.File]::ReadAllText($sessionFile) -cne $tallText.Replace(':13389',':13391')) {
+                throw 'Wrong large desktop port'
+            }
+        } finally { [IO.File]::Delete($sessionFile) }
+    }
+    [IO.File]::AppendAllText($tallFile, 'x')
+    $rejected = $false
+    try { & $launcher -CheckOnly -Tall -Login 'operator@127.0.0.1' -Socket $example }
+    catch { $rejected = $_.Exception.Message -eq 'Unexpected RDP client settings.' }
+    if (!$rejected) { throw 'Accepted a changed desktop file' }
+    [IO.File]::WriteAllText($tallFile, $tallText, [Text.Encoding]::ASCII)
     foreach ($invalid in @(@{SshPort=0},@{SshPort=65536},@{LocalPort=1023},@{LocalPort=65536},
         @{SshPort='22 -v'},@{LocalPort='13390:invalid'})) {
         $refused = $false
@@ -299,7 +321,7 @@ try {
     # Inspect only the PID provided by this observer, while it is running.
     # Record the first time each phase/window combination was seen. A
     # nonzero handle tells us nothing about the contents of a dialog.
-    $samplePattern = '\Amstsc sample mode=(public|file) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})\z'
+    $samplePattern = '\Amstsc sample mode=(public|file|public768|file768) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})\z'
     if ('mstsc sample mode=file max=TLSv1.3 process=42 phase=none ms=111' -cnotmatch $samplePattern -or
         $Matches[3] -cne '42' -or $Matches[5] -cne '111' -or
         'mstsc sample mode=file max=TLSv1.3 process=42 phase=tls ms=12 extra' -cmatch $samplePattern) {

@@ -570,8 +570,10 @@ static _Noreturn void broker(void) {
     pipe_store = &store->streams;
     section_store = &store->pages;
     frames = &store->pixels;
-    if (desktop)
-        transients = (TransientSurface *)reserve(clients * sizeof *transients);
+    if (desktop) {
+        setup_planes(clients);
+        setup_transients(clients);
+    }
     if (workspace)
         workspace_setup();
     if (row_stream && !workspace)

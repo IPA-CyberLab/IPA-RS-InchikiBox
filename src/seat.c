@@ -49,6 +49,10 @@ static long start(char **args, int *keys, int *pixels) {
         die("clone");
     if (!pid) {
         bound = -1;
+        // Some hosts charge the whole initial stack to RLIMIT_AS at exec.
+        // Leave the address-space ceiling unchanged for the taller broker.
+        if (tall_screen && !cap_resource(3, 2ul << 20))
+            die("desktop stack limit");
         if (!bind_parent(owner))
             die("desktop parent");
         if (call(Dup3, in[0], 0, 0) || call(Dup3, out[1], 1, 0) != 1)
@@ -99,7 +103,10 @@ static long start(char **args, int *keys, int *pixels) {
             argv[at++] = defer_child == 2 ? "--defer-children" : "--defer-child";
         if (installed)
             argv[at++] = "--installed";
-        argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
+        argv[at++] = tall_screen   ? "--workspace-720-rows"
+                     : workspace   ? "--workspace-rows"
+                     : wide_screen ? "--desktop-rows"
+                                   : "--desktop";
         argv[at++] = args[1];
         argv[at++] = args[2];
         for (unsigned i = 0; i < extra_count; i++)
@@ -449,7 +456,7 @@ static _Noreturn void viewer(int fd, int ascii, int once, int packed_output) {
 // interpreter. It is resolved by execve and closed on that same exec.
 static _Noreturn void rdp_host(char *mode, char *dir, char **env) {
     int cert = equal(mode, "cert");
-    if (!cert && !equal(mode, "serve") && !equal(mode, "ephemeral"))
+    if (!cert && !equal(mode, "serve") && !equal(mode, "ephemeral") && !equal(mode, "ephemeral720"))
         die("RDP host mode");
     if (!prepare_process() || call(Umask, 077, 0, 0) < 0 || !local_stream(0) || !local_stream(1) ||
         !local_stream(2))
@@ -484,6 +491,8 @@ void boot(long *a) {
             wide_screen = 1;
         else if (!wide_screen && equal(argv[1], "--workspace"))
             workspace = wide_screen = 1;
+        else if (!wide_screen && equal(argv[1], "--workspace-720"))
+            tall_screen = workspace = wide_screen = 1;
         else if (!defer_child && equal(argv[1], "--defer-child"))
             defer_child = 1;
         else if (!defer_child && equal(argv[1], "--defer-children"))
@@ -561,7 +570,7 @@ void boot(long *a) {
     int once =
         passed == 3 && equal(argv[1], "ready") ? 2 : passed == 3 && equal(argv[1], "snapshot");
     int prepare = passed == 3 && !wide_screen && equal(argv[1], "prepare");
-    int browser = passed == 4 && equal(argv[1], "web");
+    int browser = !tall_screen && passed == 4 && equal(argv[1], "web");
     int remote = passed == 3 && equal(argv[1], "import");
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
@@ -586,7 +595,8 @@ void boot(long *a) {
     if (((installed || scope) && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
         (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide|--workspace [--defer-child|--defer-children]] [--notify] "
+        die("usage: seat [--wide|--workspace|--workspace-720 [--defer-child|--defer-children]] "
+            "[--notify] "
             "[--interactive] "
             "[--volume-kib N] "
             "[--state-scope TENANT/SESSION] [--installed] "
@@ -598,7 +608,7 @@ void boot(long *a) {
             "LEFT.exe "
             "RIGHT.exe [font.ibf] "
             "[--state FILE] "
-            "| seat [--wide|--workspace] "
+            "| seat [--wide|--workspace|--workspace-720] "
             "terminal|ready|snapshot|attach|import|export "
             "DIR | seat [--wide|--workspace] web DIR LOCAL_PORT | seat prepare VOLUME");
     if (!prepare_process() || !close_extra_files() || call(Umask, 077, 0, 0) < 0)
@@ -610,7 +620,8 @@ void boot(long *a) {
     // In web mode, the previous frame and encoded packet are only touched
     // when the client requests a compressed stream.
     unsigned count = serve || browser || remote || packed_output ? 3 : ascii ? 2 : 1;
-    unsigned input_bytes = serve && wide_screen ? (workspace ? ScreenLimit : RowLimit) : FrameSize;
+    unsigned input_bytes =
+        serve && wide_screen ? (workspace ? ActiveScreenLimit : RowLimit) : FrameSize;
     long base = sys(Map, 0, input_bytes + (count - 1) * FrameSize, 3, 0x22, -1);
     if (base <= 0)
         die("frame allocation");

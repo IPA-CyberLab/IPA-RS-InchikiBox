@@ -3,7 +3,10 @@
 'use strict';
 const {check, bytes, cat, words, longs, be, Cursor, dataHeader, transport, connectInitial,
     connectResponse, indication, request, user, server, io} = require('./wire.cjs');
-const width = 1024, height = 384, stripHeight = 48, share = 0x10000 + server;
+// Fixed by the validated local launch mode before accepting any connection.
+// Desktop size from GCC selects only whether to show the control strip.
+const width = 1024, height = process.argv[3] === 'ephemeral720' ? 720 : 384;
+const stripHeight = 48, loginOffset = (height - 384) / 2, share = 0x10000 + server;
 function control(type, payload) {
     return indication(cat(words(payload.length + 6, type | 16, server), payload));
 }
@@ -134,7 +137,7 @@ class Protocol {
         const send = b => this.sink.send(b);
         if (this.stage === 'connect') {
             const {layout, depth, columns, rows} = connectInitial(c);
-            // Only the 1024 x 432 profile requests the gateway controls.
+            // A request for exactly 48 extra rows selects the gateway controls.
             // Never allocate surfaces based on untrusted client dimensions.
             this.strip = columns === width && rows === height + stripHeight;
             this.depth = depth;
@@ -257,4 +260,4 @@ class Protocol {
         }
     }
 }
-module.exports = {Protocol, shareData, width, height, stripHeight};
+module.exports = {Protocol, shareData, width, height, stripHeight, loginOffset};

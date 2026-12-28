@@ -64,7 +64,15 @@ static Word procedure(H h, U event, Word w, Word l) {
 }
 static void display(void) {
     if (!window) {
-        window = CreateWindowExW(0, classes[App], label[App], 0x00cf0000, X, Y, Width, Height, 0, 0,
+        int x = X, y = Y, h = Height;
+        if (tall) {
+            // Reserve the full right column for the longer document.
+            x = App == Paper ? 574 : App == Calculator ? 254 : App == Month ? 78 : X;
+            y = App == Home ? 197 : App == Month ? 362 : 6;
+            if (App == Paper)
+                h = 708;
+        }
+        window = CreateWindowExW(0, classes[App], label[App], 0x00cf0000, x, y, Width, h, 0, 0,
                                  instance, 0);
         CHECK(window, 12);
         setup();
@@ -80,6 +88,7 @@ static void display(void) {
 }
 void start(void) {
     static Class c;
+    tall = GetSystemMetrics(0) >= 1024 && GetSystemMetrics(1) >= 720;
     instance = c.instance = GetModuleHandleW(0);
     c.name = classes[App];
     c.proc = procedure;

@@ -4,7 +4,7 @@
 const {TLSSocket} = require('node:tls');
 const {timingSafeEqual} = require('node:crypto');
 const {check, readPackets, negotiation} = require('./wire.cjs');
-const {Protocol, height} = require('./protocol.cjs');
+const {Protocol, height, stripHeight} = require('./protocol.cjs');
 const {Input} = require('./input.cjs');
 const {Login, strip, updates} = require('./screen.cjs');
 const {Frames} = require('./frames.cjs');
@@ -112,7 +112,7 @@ class Connection {
         this.scratch = output.compress ? Buffer.alloc(12288) : null;
         this.input = new Input(layout, this);
         this.options.log('TLS ready, waiting for session code (' + depth + ' bits, ' +
-            (output.compress ? 'RLE' : 'raw') + (extended ? ', 1024x432)' : ', 1024x384)'));
+            (output.compress ? 'RLE' : 'raw') + ', 1024x' + (height + (extended ? stripHeight : 0)) + ')');
         if (output.fast) this.options.log('fast-path bitmap output selected');
         if (output.compact) this.options.log('short RLE rectangles selected');
         if (extended) this.panel = strip(this.options.font, false);
@@ -226,7 +226,7 @@ class Connection {
 // validation. This adapter has no pathname input from an RDP connection.
 function seat(executable, onFrame, onEnd, retained) {
     const {spawn} = require('node:child_process');
-    const child = spawn(executable, ['--workspace', 'export', '.'],
+    const child = spawn(executable, [height === 720 ? '--workspace-720' : '--workspace', 'export', '.'],
         {stdio: ['pipe', 'pipe', 'inherit'], env: {}});
     let closed = false;
     child.on('error', onEnd);

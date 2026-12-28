@@ -38,9 +38,9 @@ archive() {
 }
 client=InchikiBox-Windows
 mkdir "$tmp/$client"
-install -m600 LICENSE build/rdp-client/InchikiBox.rdp deploy/Open-InchikiBox.ps1 deploy/Start-InchikiBox.ps1 "$tmp/$client"
+install -m600 LICENSE build/rdp-client/{InchikiBox,InchikiBox-768}.rdp deploy/Open-InchikiBox.ps1 deploy/Start-InchikiBox.ps1 "$tmp/$client"
 install -m600 deploy/rdp-windows.txt "$tmp/$client/README.txt"
-( cd "$tmp/$client" && sha256sum LICENSE README.txt InchikiBox.rdp Open-InchikiBox.ps1 Start-InchikiBox.ps1 >SHA256SUMS )
+( cd "$tmp/$client" && sha256sum LICENSE README.txt InchikiBox.rdp InchikiBox-768.rdp Open-InchikiBox.ps1 Start-InchikiBox.ps1 >SHA256SUMS )
 archive "$client"
 for arch in x86_64 aarch64; do
     tools/host "$arch"
@@ -51,7 +51,7 @@ for arch in x86_64 aarch64; do
     install -m600 LICENSE THIRD_PARTY_NOTICES "$dir"
     install -m600 deploy/rdp-linux.md "$dir/README.md"
     install -m600 deploy/InchikiBox.rdp "$dir/deploy"
-    install -m600 build/rdp-client/InchikiBox.rdp "$dir"
+    install -m600 build/rdp-client/{InchikiBox,InchikiBox-768}.rdp "$dir"
     install -m600 fonts/{IB16.ibf,OFL.txt,SHA256SUMS} "$dir/fonts"
     install -m600 rdp/{certificate,wire,frames,protocol,connection,screen,rle,input,server}.cjs "$dir/rdp"
     install -m700 tools/{preflight,workspace-env,rdp,rdp-host,rdp-notes,rdp-client,rdp-node,rdp-link,rdp-start} "$dir/tools"

@@ -78,6 +78,11 @@ void boot(void) {
     CHECK(m.value && m.b == 319 + (95 << 16));
     CHECK(!valid_record((u8[]){128, 0x11, 0, 0}));
     wide_screen = 1;
+    CHECK(!valid_record((u8[]){129, 0x91, 255, 207}));
+    tall_screen = 1;
+    CHECK(valid_record((u8[]){129, 0x91, 255, 207}));
+    CHECK(!valid_record((u8[]){129, 0x91, 255, 208}));
+    tall_screen = 0;
     CHECK(!valid_record((u8[]){129, 0x21, 0, 0}));
     CHECK(!valid_record((u8[]){129, 0x41, 0, 128}));
     CHECK(!valid_record((u8[]){129, 0x57, 255, 127}));
