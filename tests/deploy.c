@@ -33,6 +33,13 @@ static Message batch(void) {
     append(&m, u"A", u"Docs\\First", 4);
     return m;
 }
+static void content(Message *m, const u16 *dest) {
+    unsigned old = m->n;
+    append(m, 0, dest, 4);
+    encode(m->data + old, 2, DeployInline);
+    encode(m->data + m->n, 4, 0x65432100);
+    m->n += 4;
+}
 static void unchanged(void) {
     CHECK(!state_dirty && file_count == 1 && last_file_index == 9 && volume_used == 4);
     CHECK(files[0].length == 4 && decode(files[0].bytes, 4) == 0x12345678);
@@ -79,6 +86,26 @@ void boot(void) {
     CHECK(deploy_volume(&m) == 112);
     unchanged();
     files[0].reservation = 0;
+    m = batch();
+    content(&m, u"Docs\\Third");
+    --m.n;
+    CHECK(deploy_volume(&m) == 87);
+    unchanged();
+    m = batch();
+    content(&m, u"Docs\\FIRST");
+    CHECK(deploy_volume(&m) == 80);
+    unchanged();
+    m = batch();
+    content(&m, u"..\\Third");
+    CHECK(deploy_volume(&m) == 123);
+    unchanged();
+    m = batch();
+    unsigned start = m.n;
+    content(&m, u"Docs\\Third");
+    encode(m.data + start + 4, 4, ~0u);
+    CHECK(deploy_volume(&m) == 87);
+    unchanged();
+    m = batch();
     handles[0][0].file = files;
     opens[0] = 1;
     CHECK(deploy_volume(&m) == 32);
@@ -132,5 +159,11 @@ void boot(void) {
     m = batch();
     deploy_request(1, &m);
     CHECK(m.value == 5 && last_file_index == 12);
+    m = (Message){.op = DeployFiles, .a = 52, .c = 1};
+    content(&m, u"Docs\\Third");
+    CHECK(!deploy_volume(&m) && file_count == 5 && volume_used == 16);
+    memset(m.data, 0, m.n);
+    CHECK(decode(files[4].bytes, 4) == 0x65432100 && files[4].length == 4 && !files[4].directory &&
+          files[4].written == disk_now && files[4].attributes == 0x20);
     quit(0);
 }

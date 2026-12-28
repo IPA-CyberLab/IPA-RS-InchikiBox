@@ -1,0 +1,248 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+#include "../src/encoding.h"
+#include "../src/cabinet.h"
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            quit(__LINE__);                                                                        \
+    } while (0)
+static ZipState z;
+static u8 wire[ZipInput + 1], decoded[ZipWindow + 1], prior[ZipWindow];
+static unsigned bits;
+static void send_bits(unsigned x, unsigned n) {
+    CHECK(bits + n <= 8 * ZipInput);
+    for (unsigned j = 0; j < n; j++) {
+        wire[bits / 8] |= ((x >> j) & 1) << (bits % 8);
+        bits++;
+    }
+}
+static void code(unsigned x, unsigned n) {
+    while (n)
+        send_bits(x >> --n, 1);
+}
+static void letter(unsigned v) {
+    if (v < 144)
+        code(v + 48, 8);
+    else if (v < 256)
+        code(v + 256, 9);
+    else if (v < 280)
+        code(v - 256, 7);
+    else
+        code(v - 88, 8);
+}
+static void begin(unsigned header) {
+    memset(wire, 0, sizeof(wire));
+    wire[0] = 'C';
+    wire[1] = 'K';
+    bits = 16;
+    send_bits(header, 3);
+}
+static unsigned bytes(void) {
+    return (bits + 7) / 8;
+}
+static void rejects(unsigned n, unsigned expected) {
+    unsigned previous = z.valid;
+    memcpy(prior, z.history, previous);
+    decoded[expected] = 0xb7;
+    CHECK(!mszip(&z, wire, n, decoded, expected));
+    CHECK(decoded[expected] == 0xb7 && z.valid == previous);
+    for (unsigned i = 0; i < previous; i++)
+        CHECK(z.history[i] == prior[i]);
+}
+static void stored(void) {
+    z.valid = 0;
+    begin(1);
+    send_bits(0, 5);
+    send_bits(ZipWindow, 16);
+    send_bits(ZipWindow ^ 0xffff, 16);
+    for (unsigned i = 0; i < ZipWindow; i++)
+        send_bits(i, 8);
+    CHECK(mszip(&z, wire, bytes(), decoded, ZipWindow));
+    CHECK(z.valid == ZipWindow);
+    for (unsigned i = 0; i < ZipWindow; i++)
+        CHECK(decoded[i] == (u8)i);
+    wire[5] ^= 1;
+    rejects(bytes(), ZipWindow);
+    wire[5] ^= 1;
+    rejects(bytes() - 1, ZipWindow);
+    rejects(bytes(), ZipWindow - 1);
+    // The very first output is 258 bytes from the far edge of the window.
+    begin(3);
+    letter(285);
+    code(29, 5);
+    send_bits(8191, 13);
+    letter(256);
+    CHECK(mszip(&z, wire, bytes(), decoded, 258) && z.valid == ZipWindow);
+    for (unsigned i = 0; i < 258; i++)
+        CHECK(decoded[i] == (u8)i);
+    CHECK(z.history[0] == 2 && z.history[ZipWindow - 1] == 1);
+    z.valid = ZipWindow - 1;
+    rejects(bytes(), 258);
+}
+static void fixed(void) {
+    z.valid = 0;
+    begin(2);
+    letter('X');
+    letter('Y');
+    letter('Z');
+    letter(256);
+    send_bits(3, 3);
+    letter(258); // Four bytes with distance three.
+    code(2, 5);
+    letter(256);
+    CHECK(mszip(&z, wire, bytes(), decoded, 7));
+    CHECK(z.valid == 7);
+    for (unsigned i = 0; i < 7; i++)
+        CHECK(decoded[i] == 'X' + i % 3);
+    begin(3);
+    letter(269); // 19 + 2 extra = 21, starting two bytes before this block.
+    send_bits(2, 2);
+    code(1, 5);
+    letter(256);
+    CHECK(mszip(&z, wire, bytes(), decoded, 21));
+    for (unsigned i = 0; i < 21; i++)
+        CHECK(decoded[i] == (i % 2 ? 'X' : 'Z'));
+    z.valid = 0;
+    rejects(bytes(), 21);
+    begin(3);
+    for (unsigned i = 0; i < 256; i++)
+        letter(i);
+    letter(256);
+    CHECK(mszip(&z, wire, bytes(), decoded, 256));
+    for (unsigned i = 0; i < 256; i++)
+        CHECK(decoded[i] == i);
+    rejects(bytes(), 255);
+    rejects(bytes(), 257);
+    rejects(bytes() + 1, 256);
+    wire[0] = 0;
+    rejects(bytes(), 256);
+    begin(3);
+    letter(286);
+    rejects(bytes(), 1);
+    begin(3);
+    letter(257);
+    code(30, 5);
+    rejects(bytes(), 3);
+    begin(7);
+    rejects(bytes() + 1, 4);
+}
+static void dynamic(void) {
+    begin(5);
+    send_bits(1, 5);
+    send_bits(0, 5);
+    send_bits(14, 4);
+    // A complete length alphabet for 0, 1, 2 and 18. The literal tree
+    // has A=0, end=10, len3=11. The sole distance symbol is zero.
+    for (unsigned i = 0; i < 18; i++)
+        send_bits(i == 2 || i == 3 || i == 15 || i == 17 ? 2 : 0, 3);
+    code(3, 2);
+    send_bits(65 - 11, 7);
+    code(1, 2);
+    code(3, 2);
+    send_bits(138 - 11, 7);
+    code(3, 2);
+    send_bits(52 - 11, 7);
+    code(2, 2);
+    code(2, 2);
+    code(1, 2);
+    code(0, 1);
+    code(3, 2);
+    code(0, 1);
+    code(2, 2);
+    z.valid = 0;
+    CHECK(mszip(&z, wire, bytes(), decoded, 4));
+    for (unsigned i = 0; i < 4; i++)
+        CHECK(decoded[i] == 'A');
+    for (unsigned i = 0; i < bytes(); i++)
+        rejects(i, 4);
+    rejects(ZipInput + 1, 4);
+    begin(5);
+    send_bits(31, 5);
+    send_bits(0, 9);
+    rejects(bytes(), 4);
+    begin(5);
+    send_bits(0, 14);
+    send_bits(0, 12);
+    rejects(bytes(), 4);
+    // Incomplete and oversubscribed trees.
+    u8 widths[16] = {1, 1, 1};
+    CHECK(!zip_make(&z.letters, widths, 3, ZipLiteral));
+    widths[0] = 2;
+    CHECK(!zip_make(&z.letters, widths, 1, ZipLiteral));
+    // Decode a full-depth 15-bit symbol via the slow path.
+    for (unsigned i = 0; i < 15; i++)
+        widths[i] = i + 1;
+    widths[15] = 15;
+    CHECK(zip_make(&z.letters, widths, 16, ZipLiteral));
+    const u8 all[] = {255, 255};
+    ZipReader r = {.p = all, .left = 2};
+    CHECK(zip_symbol(&r, &z.letters) == 15 && r.bits == 1 && !r.bad);
+}
+static Cabinet folder;
+static u32 receive(void *dest, unsigned offset, const u8 *p, unsigned n) {
+    CHECK(offset + n <= ZipWindow);
+    memcpy((u8 *)dest + offset, p, n);
+    return dest == prior ? 112 : 0;
+}
+static u32 cabinet_test(unsigned bytes) {
+    u32 status = cab_open(&folder, cab_memory, wire, bytes);
+    return status ? status : cab_extract(&folder, receive, decoded);
+}
+static void cabinets(void) {
+    memset(wire, 0, sizeof wire);
+    encode(wire, 4, 0x4643534d);
+    wire[8] = 73;
+    wire[16] = 44;
+    wire[24] = 3;
+    wire[25] = wire[26] = wire[28] = 1;
+    wire[36] = 62;
+    wire[40] = 1;
+    wire[44] = 3;
+    wire[60] = 'A';
+    wire[66] = wire[68] = 3;
+    wire[70] = 1;
+    wire[71] = 2;
+    wire[72] = 3;
+    // Header bytes grouped little-endian, then a three-byte remainder.
+    encode(wire + 62, 4, 0x30003 ^ 0x010203);
+    CHECK(!cabinet_test(73));
+    CHECK(decoded[0] == 1 && decoded[1] == 2 && decoded[2] == 3);
+    CHECK(cab_extract(&folder, receive, decoded) == CabBad);
+    CHECK(!cab_open(&folder, cab_memory, wire, 73));
+    CHECK(cab_extract(&folder, receive, prior) == 112);
+    for (unsigned n = 0; n < 73; n++)
+        CHECK(cabinet_test(n) != 0);
+    wire[72] = 4;
+    CHECK(cabinet_test(73) == CabCheck);
+    wire[72] = 3;
+    wire[60] = '/';
+    CHECK(cabinet_test(73) == CabBad);
+    wire[60] = 'A';
+    wire[30] = 1;
+    CHECK(cabinet_test(73) == CabUnknown);
+    wire[30] = 0;
+    wire[42] = 3;
+    CHECK(cabinet_test(73) == CabUnknown);
+    wire[42] = 0;
+    wire[48] = 1;
+    CHECK(cabinet_test(73) == CabBad);
+    wire[48] = 0;
+    wire[68] = 4;
+    CHECK(cabinet_test(73) == CabBad);
+    wire[68] = 3;
+    wire[8] = 74;
+    CHECK(cabinet_test(74) == CabBad);
+    wire[8] = 73;
+    wire[66] = 0xff;
+    CHECK(cabinet_test(73) == CabBad);
+    wire[66] = 3;
+    CHECK(!cabinet_test(73));
+}
+void boot(void) {
+    cabinets();
+    stored();
+    fixed();
+    dynamic();
+    quit(0);
+}

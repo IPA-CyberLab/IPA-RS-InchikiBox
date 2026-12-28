@@ -1,4 +1,4 @@
-// Narrow per-user installation profile: small uncompressed media,
+// Narrow per-user installation profile: small loose files or an embedded CAB,
 // create-only copies, local features, no scripts or arbitrary actions.
 typedef struct {
     Name target, source;
@@ -9,7 +9,8 @@ typedef struct {
     MsiData *db;
     MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
     MsiFolder folders[FileCount];
-    unsigned selected, enabled, bytes;
+    unsigned selected, enabled, bytes, compressed;
+    u8 content[FileBytes];
     Message batch;
 } MsiPlan;
 static int msi_columns(MsiTable *t, const char *names, unsigned numeric, unsigned keys) {
@@ -200,15 +201,15 @@ static int msi_select_components(MsiPlan *p) {
 static int msi_file_cost(MsiPlan *p) {
     MsiTable *files = p->files, *media = p->media;
     if (media->rows != 1 || msi_int(media, 0, 0) != 1 || msi_int(media, 0, 1) != (int)files->rows ||
-        msi_raw(media, 0, 3) || msi_raw(media, 0, 4) || msi_raw(media, 0, 5))
+        !!msi_raw(media, 0, 3) != !!p->compressed || msi_raw(media, 0, 4) || msi_raw(media, 0, 5))
         return 0;
     unsigned seen = 0;
     for (unsigned r = 0; r < files->rows; r++) {
         int size = msi_int(files, r, 3), seq = msi_int(files, r, 7);
         int flags = msi_int(files, r, 6);
         if (size < 0 || seq < 1 || seq > (int)files->rows || (seen & (1u << seq)) ||
-            (flags && flags != 8192 && (u32)flags != MsiNull) || msi_raw(files, r, 4) ||
-            msi_raw(files, r, 5) ||
+            (flags && flags != (p->compressed ? 16384 : 8192) && (u32)flags != MsiNull) ||
+            msi_raw(files, r, 4) || msi_raw(files, r, 5) ||
             msi_row_key(p->components, msi_raw(files, r, 1)) == p->components->rows ||
             (unsigned)size > LargestVolume - p->bytes)
             return 0;
@@ -217,6 +218,7 @@ static int msi_file_cost(MsiPlan *p) {
     }
     return 1;
 }
+#include "msicabinet.h"
 static int msi_plan_files(MsiPlan *p) {
     for (unsigned d = 0; d < p->dirs->rows; d++)
         if (!msi_folder(p, d))
@@ -238,8 +240,13 @@ static int msi_plan_files(MsiPlan *p) {
             return 0;
         Name source = p->folders[folder].source, target = p->folders[folder].target;
         MsiText name = msi_field(p, files, row, 2);
-        if (!msi_leaf(&source, name, 0) || !msi_leaf(&target, name, 0) ||
-            !msi_stage(p, &source, &target, msi_int(files, row, 3)))
+        if (!msi_leaf(&target, name, 0))
+            return 0;
+        if (p->compressed) {
+            if (!msi_stage_member(p, &target, seq))
+                return 0;
+        } else if (!msi_leaf(&source, name, 0) ||
+                   !msi_stage(p, &source, &target, msi_int(files, row, 3)))
             return 0;
     }
     return p->batch.b > 0;

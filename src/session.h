@@ -10,6 +10,7 @@ enum {
     Clients = ClientLimit,
     FileCount = 16,
     FileBytes = 4096, // inline wire capacity
+    DeployInline = 0xffff, // an impossible UTF-16 byte length
     SectorBytes = 512,
     SectorsPerCluster = 8,
     ClusterBytes = SectorBytes * SectorsPerCluster,

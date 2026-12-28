@@ -598,3 +598,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28、[MSI カタログ](../src/msicatalog.h)、[試験 PE](../tests/msicatalog)、[文字列境界試験](../tests/range.h) は自作 MIT。公開された表定義、既存の複合ファイル解析、独自テストに基づく。ツールチェーンと配布範囲の変更なし。新しい依存も第三者コードの取り込みもない。
 
 2026-12-28、[ストリームと仮想表](../src/msistream.h)、[MSZIP データの作成](../tests/msicab/content.h)、[テスト PE](../tests/msicab/client.c) は MIT 自作。[公開形式](design.md#埋め込みストリームと-cab) から実装し、コード例、他者の圧縮ライブラリ、SDK、実製品の CAB やバイト列を使用していない。LLVM 18.1.3 と手書きの DEF は従前どおり。新しい依存なし。
+
+2026-12-28。[MSZIP](../src/mszip.h)、[CAB](../src/cabinet.h)、[展開と配置](../src/msicabinet.h)、[試験](../tests/msideflate/client.c) は本体と同じ MIT の自作コード。上記の公開形式を参照した。第三者の展開ライブラリ、生成テーブル、圧縮データの取得・組み込みはない。圧縮試験には既存の自作 MSI を再利用した。ビルド用 LLVM 18.1.3、実行時依存、配布範囲の変更なし。

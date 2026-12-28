@@ -1,0 +1,37 @@
+#!/bin/bash
+# Check rollback, embedded MSZIP installation and cross-ISA restart.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in guest/system tests/msideflate; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do
+        if [[ -f $file || -L $file ]]; then unlink "$file"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+printf '%s' 'desk file version 1second file' >"$work/expected"
+for client in x86_64 aarch64; do
+    tests/embedded-msi --cabinet "$client" "tests/msideflate/$client.exe"
+    peer=x86_64
+    if [[ $client == x86_64 ]]; then peer=aarch64; fi
+    for host in x86_64 aarch64; do
+        id=${client//_/}-${host//_/}
+        scope=cab/$id
+        volume=$work/$id
+        timeout 12 build/inchiki --state-scope "$scope" --create-state "$volume"
+        timeout 15 build/inchiki --state-scope "$scope" --state "$volume" \
+            --system-services "tests/msideflate/$client.exe" "guest/system/$host.exe" >"$work/out"
+        cmp "$work/expected" "$work/out"
+        timeout 12 build/inchiki --state-scope "$scope" --state "$volume" \
+            --args private "tests/msideflate/$peer.exe" >"$work/read"
+        cmp "$work/expected" "$work/read"
+        echo "MSI MSZIP client=$client service=$host reopen=$peer corruptions=2 members=2"
+    done
+done

@@ -172,6 +172,8 @@ static long allocate_worker(unsigned slot) {
     msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
     if (media_path && msi_books)
         msi_external = worker_arena(sizeof(*msi_external));
+    if (system_services && slot==1 && msi_books)
+        install_cabinet=worker_arena(sizeof(*install_cabinet));
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.

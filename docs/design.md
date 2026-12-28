@@ -1721,3 +1721,9 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 ワーカーごとにローカルと外部媒体で各 4 ストリームまで。通常のレコード読み取りは 1 回 32 KiB、外部媒体への累積予算は他の照会と共通。DB、パラメーターレコード、ビューを閉じても既に取得済みの行は有効。書き戻し、列挙、外部媒体へのパス連結はサポートしない。
 
 [自作の圧縮媒体](../tests/msicab/content.h) は [MS-CAB v20110304](https://download.microsoft.com/download/4/D/A/4DA14F27-B4EF-4170-A6E6-5B1EF85B1BAA/%5BMS-CAB%5D.pdf) の形式 1.3。2 つのテキストを [順序と File キー](https://learn.microsoft.com/en-us/windows/win32/msi/ordering-file-sequence-numbers-in-a-cabinet-file-table-and-media-table) に合わせ、[MS-MCI](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-mci/3048c471-f739-4d30-bcb3-a962cfe84a69) の CK と [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951.html) の固定符号で格納する。`tools/msicab-probe` は `tools/author-msi --cabinet` の結果を使う。非圧縮用と異なるパッケージ ID とハッシュである。
+
+### 圧縮ファイルの配置
+
+2026-12-28。上記の CAB 1.3、MS-MCI と RFC 1951 に沿って、[復号器](../src/mszip.h) では非圧縮、固定・動的 Huffman、ブロック間の 32 KiB の履歴を扱う。長さ、距離、終端、過剰な符号、残りの入力・出力量を検査する。[CAB リーダー](../src/cabinet.h) は単一フォルダーの非分割形式に限定し、予約領域、各ブロックの範囲、指定されたチェックサムを検査する。チェックサムを提供元の認証には使わない。
+
+[インストーラー](../src/msicabinet.h) は小規模なユーザー単位の圧縮 MSI に対応。`File.Sequence` の順に識別子・件数・長さを完全一致で照合し、出力先は MSI のディレクトリ表とファイル表から決定する。CAB 内の名前はパスとして扱わない。展開用メモリは `--system-services` のサービス側ワーカーだけに確保する。全ブロック検査後に、ディレクトリとファイルを 1 メッセージで仲介プロセスへ渡す。[仲介側](../src/deployfiles.h) が宛先の正規化、長さ、空き容量、権限、既存ファイルとの衝突を再検査し、新規作成だけをまとめて反映する。既存のメッセージサイズに収まらない要求は失敗する。

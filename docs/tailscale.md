@@ -175,3 +175,5 @@ build/inchiki --msi-media "$MSI" tests/msicatalog/aarch64.exe
 build/inchiki --msi-media "$MSI" --args private tests/msicab/x86_64.exe
 build/inchiki --msi-media "$MSI" --args private tests/msicab/aarch64.exe
 ```
+
+[自作の小型 MSI](results.md#圧縮-msi-からの作成と再起動) からは Windows Installer サービスで MSZIP を展開し、仮想ディスクに保存できた。Tailscale の CAB はどちらも単一メッセージに収まらない。媒体の先頭を読めたことと、全ファイルが検査・保存できたことを分けて記録する。

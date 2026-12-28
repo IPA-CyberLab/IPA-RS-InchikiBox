@@ -39,10 +39,19 @@ static u32 msi_run_install(MsiSession *session) {
         package_machine == 0xaa64 ? MSI_LITERAL("Arm64;1041") : MSI_LITERAL("x64;1041");
     if (!msi_same(info[7].text, platform))
         return 1633;
-    // Require uncompressed media and an explicitly non-elevated package.
-    if (info[15].number != 8 || !msi_layout(&plan) || !msi_file_sequence(&plan))
+    // Require a per-user package with an entirely supported action graph.
+    plan.compressed = info[15].number == 10;
+    if ((!plan.compressed && info[15].number != 8) || !msi_layout(&plan) ||
+        !msi_file_sequence(&plan))
         return 50;
-    if (!msi_file_cost(&plan) || !msi_plan_files(&plan))
+    if (!msi_file_cost(&plan))
+        return 1603;
+    if (plan.compressed) {
+        u32 status = msi_open_cabinet(&plan);
+        if (status)
+            return status;
+    }
+    if (!msi_plan_files(&plan))
         return 1603;
     // Preflight has no side effects. At the commit point the broker repeats
     // the size, sharing, identity and capacity checks as one operation.
