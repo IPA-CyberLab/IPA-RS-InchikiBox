@@ -3,7 +3,7 @@
 // authority to open or execute an image survive the broker lifetime.
 typedef struct {
     Name name, display, image;
-    unsigned start, error;
+    unsigned start, error, bound;
 } ScRecord;
 static ScRecord saved_service;
 enum { ScRecordHeader = 20, ScRecordBytes = ScRecordHeader + 6 * NameUnits };
@@ -30,7 +30,7 @@ static unsigned save_service_record(u8 *p, unsigned pos) {
     memcpy(h, sc_marker, 8);
     encode(h + 8, 2, r->start);
     encode(h + 10, 2, r->error);
-    encode(h + 18, 2, 0);
+    encode(h + 18, 2, r->bound);
     pos += ScRecordHeader;
     const Name *field[] = {&r->name, &r->display, &r->image};
     for (unsigned i = 0; i < 3; i++) {
@@ -53,10 +53,11 @@ static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
     const u8 *h = p + pos;
     pos += ScRecordHeader;
     ScRecord r = {.start = decode(h + 8, 2), .error = decode(h + 10, 2)};
+    r.bound = decode(h + 18, 2);
     unsigned n = decode(h + 12, 2), d = decode(h + 14, 2), b = decode(h + 16, 2);
-    if ((r.start != 2 && r.start != 3) || r.error != 1 || decode(h + 18, 2) ||
-        n + d + b > used - pos || !parse_units(&r.name, p + pos, n, 0) ||
-        !sc_display_name(&r.display, p + pos + n, d) ||
+    if ((r.start != 2 && r.start != 3) || r.error != 1 || r.bound > 1 ||
+        (r.bound && (!archive_capacity || r.start != 2)) || n + d + b > used - pos ||
+        !parse_units(&r.name, p + pos, n, 0) || !sc_display_name(&r.display, p + pos + n, d) ||
         !disk_name(&r.image, p + pos + n + d, b, 0) || used - pos - n - d - b < IdentityHeader)
         return ~0u;
     saved_service = r;

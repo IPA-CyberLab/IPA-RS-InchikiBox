@@ -61,7 +61,46 @@ static void package_cases(void) {
     for (unsigned i = 0; i < file_count; ++i)
         CHECK(!files[i].image_owners);
 }
+static u8 immutable[] = {7, 8, 9};
+static u32 fetch_archive(const MemoryFile *f, unsigned at, u8 *dest, unsigned n) {
+    CHECK(f->archive == 1 && !at && n == sizeof(immutable));
+    memcpy(dest, immutable, n);
+    return 0;
+}
+static void installed_service(void) {
+    static const u8 known[] = {7, 8, 9};
+    file_count = 1;
+    Approval a = {.name = {u"GuestApp\\job.exe"}, .reference = known, .bytes = sizeof(known)};
+    approved[0] = approved[1] = a;
+    files[0] = (MemoryFile){.archive = 1, .name = a.name, .length = sizeof(known)};
+    CHECK(pin_image(1) == 193);
+    read_archive = fetch_archive;
+    CHECK(pin_image(1) == 193);
+    boot_from_volume = 1;
+    CHECK(pin_image(0) == 193);
+    immutable[1] = 0;
+    CHECK(pin_image(1) == 193 && !files[0].image_owners);
+    immutable[1] = 8;
+    CHECK(!pin_image(1));
+    // Even if backing bytes change between pin and delivery, no
+    // unapproved image can reach the worker.
+    immutable[2] = 1;
+    Message m = {.op = ReadImage, .n = sizeof(known)};
+    read_image(1, &m);
+    CHECK(!m.n && !m.value && m.error == 193);
+    immutable[2] = 9;
+    m = (Message){.op = ReadImage, .n = sizeof(known)};
+    read_image(1, &m);
+    CHECK(m.n == sizeof(known) && m.value == 1 && transfer_bytes[2] == 9);
+    read_image(1, &m);
+    CHECK(m.error == 5 && !m.n && !m.value);
+    files[0] = (MemoryFile){0};
+    approved[0] = approved[1] = (Approval){0};
+    file_count = boot_from_volume = 0;
+    read_archive = 0;
+}
 void boot(void) {
+    installed_service();
     static const u8 known[] = {1, 2, 3};
     approved[1].name.ch[0] = 'a';
     approved[1].reference = known;

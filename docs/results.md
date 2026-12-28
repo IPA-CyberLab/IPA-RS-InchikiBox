@@ -2011,3 +2011,27 @@ tests/system-services
 ### 操作番号を変えない IPC の拡張
 
 `65a85f5d` の両 Linux CI は起動表示試験の直後に停止した。手元で `tests/long-names` の末尾だけを再現すると、`rjjzero` の両 PE とも終了 255、出力 0 バイトで、予算超過時の操作番号が `0x35` から `0x36` へ変わっていた。原因は列挙の途中への ScConfig の追加。末尾に追加するよう直し、従来の診断と専用サービスの全 4 組を再確認した。予算と既存の期待値は維持した。
+
+### 自作サービスの MSI 導入と保存された PE の実行
+
+2026-12-28、Linux x86-64、外部ネットワーク遮断。`tests/install-service` による実行。要求元と同じ ISA の自作サービス PE を 1 回だけ MSI に収録し、両 ISA のインストーラーに同じ媒体を渡した。照会側はサービスと逆の ISA とした。
+
+| 要求元と保存した PE | ファイル長 | x64 インストーラー | ARM64 インストーラー |
+| --- | ---: | --- | --- |
+| x64 | 4,096 | 成功 | 成功 |
+| ARM64 | 4,608 | 成功 | 成功 |
+
+`MsiInstallProduct=0`、終了値 0。媒体を外し、状態 1 を確認した後に、保存された PE が報告した状態 4、停止処理、終了を確認した。誤った ISA、異なる名前、同一長で変更した参照 PE、保存先の破損を拒否した。圧縮ストリームが壊れた場合はメタデータの SHA-256 が変わらず、サービスもファイルも見えない。処理途中で参照内容が変わる場合は `tests/volumeimage.c` でも検査。非圧縮、小型 CAB、大容量 CAB、サービス CAB の全 4 構成を既知のハッシュと照合した。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/install-service
+# ビルド結果と照合する場合
+(cd build/msisvc && sha256sum -c ../../tests/msisvc/PACKAGES.sha256)
+(cd tests/services && sha256sum -c SHA256SUMS)
+```
+
+[自作サービス用 MSI の SHA-256](../tests/msisvc/PACKAGES.sha256) と [PE の SHA-256](../tests/services/SHA256SUMS)。参照 Windows の SCM への導入は行わない。
+
+`c2e23c8e` の IPC 操作番号の修正後、手元の `tests/long-names` も全 135 記録、48 境界例、上限超過試験が両 ISA で成功した。

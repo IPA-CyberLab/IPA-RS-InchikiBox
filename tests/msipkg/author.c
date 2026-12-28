@@ -107,7 +107,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
     } else
         number(s, 4, val);
 }
-#ifdef WITH_CABINET
+#if defined(SERVICE_CABINET)
+#include "../msisvc/content.h"
+#elif defined(WITH_CABINET)
 #include "../msicab/content.h"
 #ifdef LARGE_CABINET
 #include "../msilarge/content.h"
@@ -175,7 +177,11 @@ static void table(const char *name, const Col *def, unsigned cols, const char *c
 #define TABLE(name, rows) table(#name, name, N(name), rows, N(rows))
 static void rows(int arm) {
     static const Col Property[] = {{"Property", 0x2d48}, {"Value", 0x0f00}};
-    const char *props[] = {"ProductCode",
+    const char *props[] = {
+#ifdef SERVICE_CABINET
+                           "ALLUSERS","1",
+#endif
+                           "ProductCode",
                            arm ? PRODUCT_A64 : PRODUCT_X64,
                            "ProductLanguage",
                            "1041",
@@ -220,6 +226,9 @@ static void rows(int arm) {
     static const Col File[] = {{"File", 0x2d48},       {"Component_", 0x0d48}, {"FileName", 0x0fff},
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
+#ifdef SERVICE_CABINET
+    const char *files[]={"First","Documents","job.exe",read_service(arm),0,0,"0","1"};
+#else
 #ifndef LARGE_CABINET
 #define FIRST_LENGTH "19"
 #define SECOND_LENGTH "11"
@@ -228,17 +237,33 @@ static void rows(int arm) {
     static const char *const files[] = {
         "First",  "Documents", "One.txt", FIRST_LENGTH,  0, 0, "0", "1",
         "Second", "Documents", "Two.txt", SECOND_LENGTH, 0, 0, "0", "2"};
+#endif
     TABLE(File, files);
     static const Col Media[] = {{"DiskId", 0x2502},      {"LastSequence", 0x0502},
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
                                 {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
+#ifdef SERVICE_CABINET
+    static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};
+    static const Col ServiceInstall[]={
+        {"ServiceInstall",0x2d48},{"Name",0x0dff},{"DisplayName",0x1fff},
+        {"ServiceType",0x0104},{"StartType",0x0104},{"ErrorControl",0x0104},
+        {"LoadOrderGroup",0x1dff},{"Dependencies",0x1dff},{"StartName",0x1dff},
+        {"Password",0x1dff},{"Arguments",0x1dff},{"Component_",0x0d48},{"Description",0x1fff}};
+    static const char *const service[]={"Agent","IBoxTest-F64A19D5","InchikiBox Boot Job",
+        "16","2","1",0,0,0,0,0,"Documents",0};
+    TABLE(ServiceInstall, service);
+#else
     static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
+#endif
     TABLE(Media, media);
     static const Col InstallExecuteSequence[] = {
         {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
     static const char *const steps[] = {
         "CostInitialize",  0, "800",  "FileCost",          0, "900",  "CostFinalize", 0, "1000",
         "InstallValidate", 0, "1400", "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
+#ifdef SERVICE_CABINET
+        "InstallServices",0,"5800",
+#endif
         "InstallFinalize", 0, "6600"};
     TABLE(InstallExecuteSequence, steps);
 }
@@ -302,7 +327,7 @@ static unsigned pack(void) {
             j--;
         }
         order[j] = i;
-#ifdef LARGE_CABINET
+#if defined(LARGE_CABINET) || defined(SERVICE_CABINET)
         if (i + 1 == count)
             continue;
 #endif
@@ -331,7 +356,9 @@ static unsigned pack(void) {
     for (unsigned i = 1; i < first + sectors; i++)
         encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
     unsigned total = first + sectors;
-#ifdef LARGE_CABINET
+#if defined(SERVICE_CABINET)
+    total = service_pack(streams + count - 1,total);
+#elif defined(LARGE_CABINET)
     total = big_pack(streams + count - 1, total);
 #endif
     u8 *root = entry(0, u"Root Entry", 10, first, used * 64);

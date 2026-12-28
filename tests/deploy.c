@@ -65,6 +65,58 @@ static void check_package_budget(void) {
     CHECK(package_bytes == PackageCalls && !package_budget(0, 1));
     package_bytes = package_calls = clients = check_media = 0;
 }
+static void service_registration(Message good) {
+    unsigned start = good.n;
+    u8 *p = good.data + start;
+    const u16 key[] = u"Task", display[] = u"私有", path[] = u"Docs\\Big";
+    encode(p, 2, sizeof(key) - 2);
+    encode(p + 2, 2, sizeof(display) - 2);
+    encode(p + 4, 2, sizeof(path) - 2);
+    encode(p + 6, 2, 2);
+    memcpy(p + 8, key, sizeof(key) - 2);
+    memcpy(p + 8 + sizeof(key) - 2, display, sizeof(display) - 2);
+    unsigned pos = 8 + sizeof(key) - 2 + sizeof(display) - 2;
+    memcpy(p + pos, path, sizeof(path) - 2);
+    good.service_bytes = pos + sizeof(path) - 2;
+    good.n += good.service_bytes;
+    CHECK(deploy_volume(&good) == 5);
+    install_service = 1;
+    CHECK(deploy_volume(&good) == 5);
+    state_scope[0] = 's';
+    media_path = "test";
+    CHECK(!deploy_volume(&good));
+    CHECK(!saved_service.name.ch[0]);
+    // The broker cannot accept a service pointing outside this batch,
+    // an invalid service name, a reserved name or a partial record.
+    p[pos + 10] = 'Q';
+    CHECK(deploy_volume(&good) == 2);
+    p[pos + 10] = 'B';
+    p[8] = '/';
+    CHECK(deploy_volume(&good) == 123);
+    p[8] = 'T';
+    p[6] = 1;
+    CHECK(deploy_volume(&good) == 123);
+    p[6] = 2;
+    saved_service.name.ch[0] = 'X';
+    CHECK(deploy_volume(&good) == 1073);
+    saved_service.name.ch[0] = 0;
+    __typeof__(service_group) prior = service_group;
+    configure_group("Task");
+    CHECK(deploy_volume(&good) == 1073);
+    service_group = prior;
+    good.n--;
+    CHECK(deploy_volume(&good) != 0);
+    good.service_bytes = good.n + 1;
+    CHECK(deploy_volume(&good) == 5);
+    good.n = start;
+    good.service_bytes = 0;
+    CHECK(deploy_volume(&good) == 5);
+    CHECK(!saved_service.name.ch[0]);
+    media_path = 0;
+    state_scope[0] = 0;
+    install_service = 0;
+    unchanged();
+}
 static void archive_transactions(void) {
     CHECK(archive_option("4") == 4 * 1024 * 1024 && archive_option("256") == 256 * 1024 * 1024);
     CHECK(!archive_option("1024") && !archive_option("08") && !archive_option("4x"));
@@ -90,6 +142,7 @@ static void archive_transactions(void) {
     archive_capacity = archive_option("4");
     // Fake descriptor number only. No complete page or commit is submitted.
     state_fd = 90;
+    service_registration(request);
     CHECK(!service_read_allowed(0, 52) && !service_read_allowed(1, 51));
     CHECK(service_read_allowed(1, 52));
     Message m = request;

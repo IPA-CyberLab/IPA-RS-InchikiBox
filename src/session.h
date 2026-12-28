@@ -247,6 +247,7 @@ typedef struct {
         u32 view;             // Display operations, zero for the root window
         u32 offset_high;      // NativeDevice read or write
         u32 requestor;        // NextIrp reply
+        u32 service_bytes;    // Installer metadata after the file records
         u32 port_file;        // File handle for port association
         u32 completion_event; // Transfer, issuing client's handle table
     };

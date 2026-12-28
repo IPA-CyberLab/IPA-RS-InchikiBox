@@ -1,0 +1,67 @@
+// Build-only authoring of a compressed, per-machine service fixture.
+// Input is the same hash-pinned job.exe that is tested standalone.
+#undef PRODUCT_NAME
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#undef PRODUCT_X64
+#undef PRODUCT_A64
+#define PRODUCT_NAME "InchikiBox Service"
+#define PRODUCT_X64 "{5F2A90FA-8CDF-47CE-94D8-BB8EE01CAD3C}"
+#define PRODUCT_A64 "{28F22C4B-0BA3-4E74-ACD7-0711D1902A6F}"
+#define PACKAGE_X64 "{FC2598B0-B5F4-4077-96E8-AB52DB357491}"
+#define PACKAGE_A64 "{2668FF94-A5B6-4BBE-823F-FFF7D42338AA}"
+#define FIXTURE_WORD 2
+#define FIXTURE_CABINET "#Job.cab"
+static u8 service_data[6144];
+static unsigned service_bytes;
+static const char *read_service(int arm) {
+    for (;;) {
+        REQUIRE(service_bytes < sizeof(service_data));
+        long n = call(Read, 0, service_data + service_bytes, sizeof(service_data) - service_bytes);
+        REQUIRE(n >= 0);
+        if (!n)
+            break;
+        service_bytes += n;
+    }
+    REQUIRE(service_bytes == (arm ? 4608u : 4096u));
+    return arm ? "4608" : "4096";
+}
+static void make_cabinet(void) {
+    Stream *s = stream(FIXTURE_CABINET);
+    // One folder and one File key. Encode the service as a single
+    // final uncompressed RFC 1951 block inside an MSZIP packet.
+    append(s, 44);
+    u8 *h = s->bytes;
+    encode(h, 4, 0x4643534d);
+    encode(h + 16, 4, 44);
+    h[24] = 3;
+    h[25] = h[26] = h[28] = h[32] = h[40] = h[42] = 1;
+    number(s, 4, service_bytes);
+    number(s, 4, 0);
+    number(s, 2, 0);
+    number(s, 2, 0x5821);
+    number(s, 2, 0);
+    number(s, 2, 0x20);
+    bytes(s, "First", 6);
+    encode(h + 36, 4, s->size);
+    number(s, 4, 0);
+    number(s, 2, service_bytes + 7);
+    number(s, 2, service_bytes);
+    bytes(s, "CK\001", 3);
+    number(s, 2, service_bytes);
+    number(s, 2, service_bytes ^ 0xffffu);
+    encode(h + 8, 4, s->size + service_bytes);
+}
+static unsigned service_pack(Stream *s, unsigned start) {
+    unsigned n = s->size + service_bytes;
+    unsigned last = start + (n + 511) / 512;
+    REQUIRE(n >= 4096 && last <= 128 && (1 + last) * 512 <= sizeof(file));
+    s->start = start;
+    u8 *dest = file + (start + 1) * 512;
+    memcpy(dest, s->bytes, s->size);
+    memcpy(dest + s->size, service_data, service_bytes);
+    s->size = n;
+    for (unsigned i = start; i < last; i++)
+        encode(file + 512 + 4 * i, 4, i + 1 == last ? ~1u : i + 1);
+    return last;
+}

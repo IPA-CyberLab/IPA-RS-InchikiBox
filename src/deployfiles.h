@@ -1,6 +1,7 @@
 // This is a volume operation, not an MSI parser. Only create fresh files
 // from existing session files or a bounded inline payload. A transaction is handled synchronously
 // by one broker, with no guest callback, disk I/O, or wake-up during validation.
+#include "deployservice.h"
 static u32 deploy_volume(const Message *m) {
     if (!m->b || m->b > FileCount || m->n > FileBytes || m->c > 1)
         return 87;
@@ -8,6 +9,10 @@ static u32 deploy_volume(const Message *m) {
     if (archive && (!archive_capacity || state_fd < 0 || archive_used || !m->value ||
                     m->value > archive_capacity))
         return 112;
+    if (!!m->service_bytes != !!install_service || m->service_bytes > m->n)
+        return 5;
+    ScRecord registration = {0};
+    unsigned bytes_used = m->n - m->service_bytes;
     unsigned stored = 0;
     const MemoryFile *source[FileCount] = {0};
     const u8 *payload[FileCount] = {0};
@@ -16,7 +21,7 @@ static u32 deploy_volume(const Message *m) {
     u32 status = 0;
     for (unsigned i = 0; i < m->b; i++) {
         status = 87;
-        if (m->n - pos < 8)
+        if (bytes_used - pos < 8)
             break;
         const u8 *entry = m->data + pos;
         unsigned from = decode(entry, 2), to = decode(entry + 2, 2), bytes = decode(entry + 4, 4);
@@ -26,7 +31,8 @@ static u32 deploy_volume(const Message *m) {
             break;
         unsigned source_bytes = embedded || backed ? 0 : from;
         unsigned names = source_bytes + to;
-        if (names > m->n - pos || (!from && bytes) || (embedded && bytes > m->n - pos - names))
+        if (names > bytes_used - pos || (!from && bytes) ||
+            (embedded && bytes > bytes_used - pos - names))
             break;
         Name dest = {0}, src = {0};
         status = 123;
@@ -87,13 +93,17 @@ static u32 deploy_volume(const Message *m) {
             .name = dest, .directory = !from, .length = bytes, .archive = archive_offset};
         status = 0;
     }
-    if (!status && (pos != m->n || !copies || (archive && stored != m->value)))
+    if (!status && (pos != bytes_used || !copies || (archive && stored != m->value)))
         status = 87;
+    if (!status && install_service)
+        status = deploy_service(&registration, m, old);
     if (status || !m->c) {
         memset(files + old, 0, (file_count - old) * sizeof(*files));
         file_count = old;
         return status;
     }
+    if (install_service)
+        saved_service = registration;
     // Only appends remain. All space and identities were checked above.
     for (unsigned i = old; i < file_count; i++) {
         MemoryFile *dst = files + i;

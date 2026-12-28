@@ -81,7 +81,7 @@ static u64 sc_assign(unsigned owner, unsigned i, unsigned kind, unsigned access)
         scm.refs++;
     return issue_number(i, ScBase, ServiceTags, &scm.count, scm.tags);
 }
-static int persistent_service, boot_service;
+static int persistent_service, boot_service, install_service;
 static void sc_retire(void) {
     if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped) {
         scm.installed = scm.deleted = 0;

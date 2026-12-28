@@ -393,6 +393,11 @@ static void state_load(void) {
     pos = reg_load(p, pos, used);
     pos = load_service_record(p, pos, used);
     load_identities(p, pos, used);
+    if (saved_service.bound) {
+        MemoryFile *service = find_disk(&saved_service.image);
+        if (!service || service->directory || !service->archive)
+            fail("invalid service volume image", 0);
+    }
     for (unsigned i = 0; i < file_count; i++) {
         const MemoryFile *f = files + i;
         // Every nonempty extent is disjoint. Its end must lie within

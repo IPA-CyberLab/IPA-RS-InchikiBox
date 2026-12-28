@@ -57,7 +57,8 @@ static int msi_layout(MsiPlan *p) {
     p->sequence = msi_table(db, MSI_LITERAL("InstallExecuteSequence"));
     // Reject packages with declarative actions we cannot perform. Do not
     // silently install only their files (e.g. if a service is also required).
-    return db->count == 8 && msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) &&
+    return db->count == 8u + !!install_service &&
+           msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) &&
            msi_columns(p->components,
                        "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1) &&
            msi_columns(

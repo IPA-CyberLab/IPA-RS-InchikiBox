@@ -254,3 +254,7 @@ build/inchiki "${opts[@]}" --state "$v" --args 'msiserver Tailscale' \
 ### サービス起動の前提
 
 [自作のサービスによる登録と起動試験](results.md#サービスの設定保存と起動順序) で単独プロセスの自動開始と設定照会を確認した。Tailscale の MSI からの登録と起動は未達。サービス名だけを登録する操作や、自作サービスを Tailscale の名前で起動する操作は行っていない。
+
+### 公式媒体に対するサービス導入の再試験
+
+2026-12-28、Linux x86-64。新しい `--install-service` と専用の空の 128 MiB 保存領域で、1.106.6 の各 MSI を同じ ISA の `tests/msisetup` から両 ISA の `guest/system` に依頼した。4 組とも `MsiInstallProduct=50`、終了値 1、保存領域の両メタデータスロットの SHA-256 は不変。展開した私有ファイルは別ボリュームのまま。現状の [サービス導入の範囲](design.md#msi-から単独サービスを導入する場合) は 9 表で、43 表の公式媒体はこの事前検査で止まる。両媒体の InstallExecuteSequence で最小の正の Sequence は 25 の FindRelatedProducts。製品照会、プロパティ処理、前提条件検査、追加のアクション、サービス制御などが残る。通常導入、サービス本体の実行、認証は未達。

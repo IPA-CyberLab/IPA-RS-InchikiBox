@@ -7,7 +7,10 @@ static void sc_restore(void) {
     if (!saved_service.name.ch[0])
         return;
     if (persistent_service) {
-        if (!name_equal_folded(&saved_service.image, &service_image))
+        if (boot_from_volume != !!saved_service.bound)
+            fail("registered service requires matching storage mode", saved_service.bound);
+        const Name *selected = boot_from_volume ? &approved[1].name : &service_image;
+        if (!name_equal_folded(&saved_service.image, selected))
             fail("registered service image does not match launcher", 0);
         live_config = saved_service;
         scm.name = live_config.name;

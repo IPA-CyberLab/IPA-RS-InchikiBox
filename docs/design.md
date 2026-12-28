@@ -1770,3 +1770,12 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 - [照会](../src/scconfig.h) では `SERVICE_QUERY_CONFIG` と `SERVICE_QUERY_STATUS` を区別する。仲介側はオフセットを送り、[ゲスト側](../src/services.h) が Win64 の 64 バイトの構造体と末尾の文字列を呼出元のバッファに収める。短い場合は必要サイズとエラー 122 を返し、構造体を書き換えない。`LocalSystem` はゲストでの既定設定。Linux の権限変更や Windows のトークン実装はない。
 - [自動開始](../src/scboot.h) は `--boot-service APP.exe SVC.exe` で明示する。保存した自動開始設定と起動元が渡す PE 名の一致が必要。サービスのディスパッチャー接続、ハンドラー登録、停止を受理可能な状態 4 の報告まで APP を開始しない。終了時は停止要求、確認応答、状態 1、プロセス終了を確認する。登録や名前の一致だけでホスト上の実行権を付与しない。開始・終了には各 10 秒の上限がある。
 - 既定の照会とシステムサービス併用時の登録情報は読み取り専用。専用の起動モード以外では停止中と応答する。現状はサービス 1 件、通常のエラー処理、手動または自動開始、依存関係とコマンド引数なし。マシン全体のレジストリ、アカウントの認証、遅延開始、障害後の自動再起動、Windows の内部 DB 形式は未実装。
+
+### MSI から単独サービスを導入する場合
+
+2026-12-28、Windows Installer 5.0 向けの限定機能。[ServiceInstall 表](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table)、[Component 表](https://learn.microsoft.com/en-us/windows/win32/msi/component-table)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) を参照。マシン全体に対する操作は、スコープ付きの大容量保存領域を使い起動元が `--install-service` で明示した要求だけに許可する。Linux ホストのシステムサービスを変更する権限はない。
+
+1. インストーラーは実行順序を先に照合する。既存の 8 表に ServiceInstall を加えた 9 表で、Word Count 2、ALLUSERS 1、InstallFiles と InstallFinalize の間に InstallServices がある場合を扱う。カスタムアクションや開始指示のある別の手順をこの扱いに縮めない。
+2. [登録処理](../src/msiservices.h) は選ばれたコンポーネントの KeyPath と File の所有者を照合し、配置先ディレクトリと名前を引く。対象は単独のユーザーモードサービス、自動開始、通常のエラー処理、名前と表示名はリテラル。引数、依存関係、ユーザー指定、パスワード、説明は扱わない。
+3. [仲介側](../src/deployservice.h) は登録済み・予約済みの名前を拒否し、同じ転送に含まれる新規のファイルだけを登録する。一連のファイルと登録行を同じ世代に保存する。通常のファイル展開専用の起動設定で登録はできない。
+4. `--boot-installed-service` は別の明示的な起動。起動元が承認した単一の PE と [登録済みの保存内容](../src/disk.h) のパス、全長、ページ CRC と全バイトを確認する。検査後から送信までの書き換えにも備えて再照合する。保存済みサービス本体は 64 KiB までで、未承認の実行ファイル・DLL、登録だけを根拠にした自動実行、直接の Linux コード実行は許可しない。

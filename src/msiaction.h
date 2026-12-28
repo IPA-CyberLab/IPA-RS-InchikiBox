@@ -1,4 +1,5 @@
 #include "msifiles.h"
+#include "msiservices.h"
 // Require the complete supported sequence, in increasing Sequence order.
 // The physical order of database rows is immaterial. There is no dispatch
 // by PackageCode, ProductCode, filename or the contents of a payload.
@@ -7,14 +8,15 @@ static int msi_file_sequence(MsiPlan *plan) {
         MSI_LITERAL("CostInitialize"),    MSI_LITERAL("FileCost"),
         MSI_LITERAL("CostFinalize"),      MSI_LITERAL("InstallValidate"),
         MSI_LITERAL("InstallInitialize"), MSI_LITERAL("InstallFiles"),
-        MSI_LITERAL("InstallFinalize")};
+        MSI_LITERAL("InstallServices"),   MSI_LITERAL("InstallFinalize")};
     const MsiTable *t = plan->sequence;
-    if (t->rows != sizeof(steps) / sizeof(*steps))
+    if (t->rows != sizeof(steps) / sizeof(*steps) - !install_service)
         return 0;
     int previous = 0;
     for (unsigned i = 0; i < t->rows; i++) {
         unsigned r = 0;
-        while (r < t->rows && !msi_same(msi_field(plan, t, r, 0), steps[i]))
+        unsigned index = i + (!install_service && i + 1 == t->rows);
+        while (r < t->rows && !msi_same(msi_field(plan, t, r, 0), steps[index]))
             r++;
         if (r == t->rows)
             return 0;
@@ -54,12 +56,16 @@ static u32 msi_run_install(MsiSession *session) {
     if (platform)
         return platform;
     const MsiInfoField *info = plan.db->summary.field;
-    // Require a per-user package with an entirely supported action graph.
-    plan.compressed = info[15].number == 10;
+    // Never omit actions from an unsupported installation. The per-machine
+    // service profile needs both explicit launcher permission and ALLUSERS.
+    if (install_service && (session->index != MsiBooks || info[15].number != 2 ||
+                            !msi_same(msi_get(session, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1"))))
+        return 50;
+    plan.compressed = install_service || info[15].number == 10;
     if (session->index == MsiBooks) {
         // The external volume names exactly one MSI. It cannot contain
         // loose source files or any implicitly resolved sibling paths.
-        if (!plan.compressed || plan.db->count != 8)
+        if (!plan.compressed || plan.db->count != 8u + !!install_service)
             return 50;
         for (unsigned i = 0; i < plan.db->count; i++) {
             u32 status = msi_catalog_load(msi_external, plan.db, plan.db->tables + i);
@@ -72,7 +78,8 @@ static u32 msi_run_install(MsiSession *session) {
         return 50;
     if (!msi_file_cost(&plan))
         return 1603;
-    if (plan.compressed && session->index == MsiBooks && plan.bytes > FileBytes) {
+    if (plan.compressed && session->index == MsiBooks &&
+        (install_service || plan.bytes > FileBytes)) {
         if (!archive_capacity)
             return 50;
         if (plan.bytes > archive_capacity)
@@ -86,6 +93,11 @@ static u32 msi_run_install(MsiSession *session) {
     }
     if (!msi_plan_files(&plan))
         return 1603;
+    if (install_service) {
+        u32 status = msi_install_services(&plan);
+        if (status)
+            return status;
+    }
     if (plan.archive)
         return msi_write_archive(&plan);
     // Preflight has no side effects. At the commit point the broker repeats
@@ -107,7 +119,7 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
         return 1601;
     ResolvedPath source;
     int external = msi_media_name(name, wide);
-    if (stage && (!external || !archive_capacity))
+    if (stage && (!external || !archive_capacity || install_service))
         return 5;
     if (external
             ? !media_path

@@ -365,14 +365,20 @@ void boot(long *args) {
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
     int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
-    system_services = count == 3 && same_option((char *)files[0], "--system-services");
+    install_service = count == 3 && same_option((char *)files[0], "--install-service");
+    if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
+        fail("service installation needs scoped package storage and MSI media", 0);
+    system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
     network_services = system_services ||
                        (count == 3 && same_option((char *)files[0], "--network-services"));
     if (system_services)
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
     else if (network_services)
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc");
-    boot_service = count == 3 && same_option((char *)files[0], "--boot-service");
+    boot_from_volume = count == 3 && same_option((char *)files[0], "--boot-installed-service");
+    if (boot_from_volume && !archive_capacity)
+        fail("installed service needs scoped package storage", 0);
+    boot_service = boot_from_volume || (count == 3 && same_option((char *)files[0], "--boot-service"));
     persistent_service = boot_service || (count == 3 && same_option((char *)files[0], "--persistent-service"));
     if (persistent_service && (!state_path || !state_scope[0]))
         fail("persistent service needs scoped state", 0);
@@ -410,8 +416,9 @@ void boot(long *args) {
              "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service a.exe b.exe | "
+             "--boot-installed-service a.exe b.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
-             "--network-services a.exe host.exe|--system-services a.exe host.exe}",
+             "--network-services a.exe host.exe|--system-services a.exe host.exe|--install-service a.exe host.exe}",
              0);
     headless = !desktop;
     if (no_foreground && !headless)
@@ -438,7 +445,7 @@ void boot(long *args) {
         total_libraries += programs[i].count;
         if (suffix[i] && (i >= processes || (i && (child_mode || device_mode || service_mode))))
             fail("no independently launched process for arguments", i + 1);
-        int from_volume = installed || (i && volume_child);
+        int from_volume = installed || (i && (volume_child || boot_from_volume));
         if (programs[i].directory && !from_volume)
             fail("image directory requires an installed program", i);
         if (from_volume && programs[i].count && !programs[i].directory)
@@ -448,7 +455,7 @@ void boot(long *args) {
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
         snapshot_program(i, files[i + (processes > 1)]);
-        if (installed || (i && volume_child))
+        if (installed || (i && (volume_child || boot_from_volume)))
             select_volume_program(i);
         set_arguments(i, suffix[i]);
     }

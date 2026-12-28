@@ -57,7 +57,22 @@ static Approval *image_approval(unsigned owner, unsigned index) {
 }
 // The fixed panes and child launchers require distinct installed files.
 // Only independently configured groups can share a read-only image.
-static int share_installed;
+static int share_installed, boot_from_volume;
+// Only the single explicitly selected service image may come from the
+// immutable package extent. Compare both before admission and again on
+// delivery. A late backing-store change can never change the code run.
+static u32 approved_archive(unsigned owner, Approval *image, const MemoryFile *f) {
+    if (!boot_from_volume || owner != 1 || image != approved + 1 || !read_archive ||
+        !image->reference || !f->length || f->length != image->bytes || f->length > VolumeBytes)
+        return 193;
+    u32 status = read_archive(f, 0, transfer_bytes, f->length);
+    if (status)
+        return status;
+    for (unsigned i = 0; i < f->length; ++i)
+        if (transfer_bytes[i] != image->reference[i])
+            return 193;
+    return 0;
+}
 static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected) {
     if (!image || !image->reference || image->consumed)
         return 5;
@@ -74,11 +89,17 @@ static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected
             if (h->file == f && (h->rights & 6))
                 return 32;
         }
-    if (f->archive || !f->length || f->length != image->bytes || f->length > VolumeBytes)
-        return 193;
-    for (unsigned j = 0; j < f->length; j++)
-        if (f->bytes[j] != image->reference[j])
+    if (f->archive) {
+        u32 status = approved_archive(owner, image, f);
+        if (status)
+            return status;
+    } else {
+        if (!f->length || f->length != image->bytes || f->length > VolumeBytes)
             return 193;
+        for (unsigned j = 0; j < f->length; j++)
+            if (f->bytes[j] != image->reference[j])
+                return 193;
+    }
     *selected = f;
     return 0;
 }
@@ -114,14 +135,21 @@ static void read_image(unsigned owner, Message *m) {
         return;
     }
     MemoryFile *f = find_disk(&image->name);
-    if (!f || f->archive || !(f->image_owners & (1u << owner)) || f->length > capacity ||
+    if (!f || !(f->image_owners & (1u << owner)) || f->length > capacity ||
         f->length != image->bytes || f->length > VolumeBytes) {
         m->error = 5;
         return;
     }
+    if (f->archive) {
+        u32 status = approved_archive(owner, image, f);
+        if (status) {
+            m->error = status;
+            return;
+        }
+    } else
+        memcpy(transfer_bytes, f->bytes, f->length);
     image->consumed = 1;
     m->n = f->length;
-    memcpy(transfer_bytes, f->bytes, m->n);
     m->value = 1;
 }
 static void detach_disk(MemoryFile *file) {

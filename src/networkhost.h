@@ -111,7 +111,7 @@ static int request_valid(const Message *m) {
     }
     if (m->op == NetworkQuery && m->a == InstallerPort) {
         unsigned machine = m->c & ~StagePackageFiles;
-        if ((m->c & StagePackageFiles) && (!archive_capacity || !media_path))
+        if ((m->c & StagePackageFiles) && (install_service || !archive_capacity || !media_path))
             return 0;
         // Two nonempty terminated UTF-16 strings: package and target directory.
         if (!system_services || m->n > ServiceRequestBytes - 16 || m->n < 8 || (m->n & 1) ||

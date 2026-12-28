@@ -606,3 +606,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。[CFB 順次読み取り](../src/cfbsweep.h)、[大容量の自作データ](../tests/msilarge/content.h)、[展開検査](../src/msicabinet.h) は MIT 自作。MS-CFB、MS-CAB、MS-MCI、RFC 1951 の公開仕様を参照した。長さ・距離表は規則から独自に計算。LLVM 18.1.3 のビット反転組み込み関数は同じツールチェーンで命令に展開され、外部の実行時ライブラリ追加なし。実製品の媒体・展開データ・顧客ファイルを試験や配布物に含めない。
 
 2026-12-28。大容量用の[保存領域](../src/pkgstore.h)、[サービスとの転送](../src/installstore.h)、[既存の Win32 呼び出しを使う再読込 PE](../tests/msistored/client.c) は MIT 自作。CRC-32 は既存の自前の状態検査と同じ多項式からテーブルを計算する。外部ライブラリ、SDK、既製テーブル、実製品の同梱なし。手書き DEF、LLVM 18.1.3、配布範囲は変更なし。
+
+2026-12-28。専用の展開・設定照会・起動、[サービス用 MSI 生成](../tests/msisvc/content.h)、[ゲストの導入処理](../src/msiservices.h)、[状態の保存](../src/scstate.h)、[照会 PE](../tests/scsaved) はすべて自作 MIT。既存の固定版ツールを継続し、実行時・生成物とも新規の第三者コードはない。生成する MSI に収録するファイルは [既存の自作サービス](../tests/services/job.c) のハッシュを照合した PE のみ。Tailscale のインストーラー、VFS イメージ、文字・画像・ドライバー等はテスト配布物や OCI に含めない。

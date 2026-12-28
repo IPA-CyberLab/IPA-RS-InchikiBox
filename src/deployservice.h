@@ -1,0 +1,25 @@
+// Explicit installation mode permits a single service descriptor in
+// the exact same transaction as its immutable executable. No driver,
+// guest-selected host file or script is accepted.
+static u32 deploy_service(ScRecord *r, const Message *m, unsigned old) {
+    unsigned n = m->service_bytes;
+    if (!install_service || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
+        !media_path || state_fd < 0)
+        return 5;
+    if (n < 8 || n > m->n || m->n > FileBytes)
+        return 87;
+    const u8 *p = m->data + m->n - n;
+    unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
+    if (a + b + c + 8 != n || decode(p + 6, 2) != 2 || !parse_units(&r->name, p + 8, a, 0) ||
+        !sc_display_name(&r->display, p + 8 + a, b) || !disk_name(&r->image, p + 8 + a + b, c, 0))
+        return 123;
+    if (saved_service.name.ch[0] || group_index(&r->name) != SharedServices)
+        return 1073;
+    MemoryFile *f = find_disk(&r->image);
+    if (!f || f < files + old || !f->archive || f->directory || !f->length)
+        return 2;
+    r->start = 2;
+    r->error = 1;
+    r->bound = 1;
+    return 0;
+}

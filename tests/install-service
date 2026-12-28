@@ -1,0 +1,98 @@
+#!/bin/bash
+# Install a self-authored automatic service from a cabinet, unmount the
+# MSI, and boot only the byte-for-byte approved guest volume image.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for d in tests/{services,scquery,msisetup,msisize,msistage} guest/{system,stage}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msisvc/PACKAGES.sha256 ]]; then tools/author-msi --service; fi
+cmp tests/msisvc/PACKAGES.sha256 build/msisvc/PACKAGES.sha256
+(cd build/msisvc && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/actual" || rc=$?
+    printf '%s' "$text" >"$work/expected"
+    cmp "$work/actual" "$work/expected"
+    [[ $code == "$rc" ]]
+}
+reject() {
+    local term=$1 rc=0
+    shift
+    timeout 20 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/actual ]]
+    grep -Fq -- "$term" "$work/err"
+}
+name=IBoxTest-F64A19D5
+v=$work/session
+opts=(--package-mib 4 --state-scope test/owner)
+state=("${opts[@]}" --state "$v")
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    job="tests/services/$arch/job.exe"
+    bytes=$(stat -c%s "$job")
+    msi=$work/$arch.msi
+    cp "build/msisvc/$arch/Files.msi" "$msi"
+    # Preserve the catalog but corrupt the first compressed block.
+    broken=$work/bad-$arch.msi
+    cp "$msi" "$broken"
+    chmod 0600 "$broken"
+    start=$(grep -aob MSCF "$broken" | cut -d: -f1)
+    [[ $start =~ ^[0-9]+$ ]]
+    [[ $(dd if="$broken" bs=1 skip="$((start+74))" count=2 status=none) == CK ]]
+    printf '\007' | dd of="$broken" bs=1 seek="$((start+76))" conv=notrunc status=none
+    chmod 0400 "$msi" "$broken"
+    client="tests/msisetup/$arch.exe"
+    # A different file with the same leaf and length cannot approve the image.
+    cp "$job" "$work/job.exe"
+    chmod 0600 "$work/job.exe"
+    printf '\037' | dd of="$work/job.exe" bs=1 seek=1 conv=notrunc status=none
+    for host in x86_64 aarch64; do
+        server=guest/system/$host.exe
+        query=tests/scquery/$other.exe
+        call=(--install-service "$client" "$server")
+        reject 'service installation needs scoped package storage' --msi-media "$msi" "${call[@]}"
+        expect 0 '' "${opts[@]}" --create-state "$v"
+        before=$(head -c262144 "$v"|sha256sum)
+        expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$msi" \
+            --system-services "$client" "$server"
+        expect 1 'IbStagePackageFiles=5' "${state[@]}" --msi-media "$msi" \
+            --install-service "tests/msistage/$arch.exe" "guest/stage/$host.exe"
+        expect 1 'MsiInstallProduct=1633' "${state[@]}" --msi-media "$msi" \
+            --install-service "tests/msisetup/$other.exe" "$server"
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$broken" "${call[@]}"
+        [[ $(head -c262144 "$v"|sha256sum) == "$before" ]]
+        expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "$query"
+        expect 11 '' "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+        expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${call[@]}"
+        expect 0 "bytes=$bytes" "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$msi" "${call[@]}"
+        reject 'matching storage mode' "${state[@]}" --boot-service "$query" "$job"
+        reject 'registered service image does not match' "${state[@]}" --boot-installed-service "$query" "$job"
+        boot=("${state[@]}" --peer-image-dir GuestApp --args "$name" --boot-installed-service "$query")
+        reject 'installed PE unavailable or not approved' "${boot[@]}" "$work/job.exe"
+        reject 'installed PE unavailable or not approved' "${boot[@]}" "tests/services/$other/job.exe"
+        expect 0 "DR$name state 4"$'\nPSX' "${boot[@]}" "$job"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+        # Damage a volume page. Even a matching operator reference must
+        # never cause a fallback to the reference bytes.
+        printf '\0' | dd of="$v" bs=1 seek=262144 conv=notrunc status=none
+        reject 'installed PE unavailable or not approved' "${boot[@]}" "$job"
+        unlink "$v"
+        echo "MSI service client=$arch installer=$host bytes=$bytes atomic install, approved boot and stop passed"
+    done
+done
