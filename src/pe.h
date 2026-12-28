@@ -86,11 +86,18 @@ static void bind_imports(Module *image) {
     if ((size[1] < 40 || size[1] > 320 || size[1] % 20) || size[12] < 16 || size[12] > 4096 ||
         size[12] % 8 || iat % 8)
         fail("import directory", d);
-    u64 targets[512];
+    // A descriptor supplies its own FirstThunk RVA. Record assignments
+    // by address, including each zero terminator. Commit only after
+    // proving that every slot is covered once, in any descriptor order.
+    for (u64 page = iat / Page; page <= (end - 1) / Page; page++)
+        if (image_mode(image, page) & X)
+            fail("executable IAT", iat);
+    u64 targets[512], assigned[8] = {0};
     unsigned used = 0;
     for (; d < dir[1] + size[1] - 20; d += 20) {
         u64 lookup = rva(d, 4), dll = rva(d + 12, 4);
-        if (!lookup || rva(d + 4, 8) || rva(d + 16, 4) != iat + used * 8)
+        u64 first = rva(d + 16, 4);
+        if (!lookup || rva(d + 4, 8) || first < iat || first >= end || first % 8)
             fail("invalid import descriptor", d);
         int module = owner_of(dll);
         if (driver_worker != (module == NtKernel))
@@ -110,13 +117,22 @@ static void bind_imports(Module *image) {
             add_dependency(image, index);
         }
         for (unsigned i = 0;; i += 8) {
-            u64 slot = iat + 8 * used, name = rva(lookup + i, 8);
-            if (slot >= end || name != rva(slot, 8))
+            u64 slot = first + i;
+            if (slot >= end)
+                fail("invalid thunk", slot);
+            unsigned index = (slot - iat) / 8;
+            u64 mask = 1ull << (index % 64);
+            if (assigned[index / 64] & mask)
+                fail("overlapping IAT slot", slot);
+            assigned[index / 64] |= mask;
+            used++;
+            u64 name = rva(lookup + i, 8);
+            if (name != rva(slot, 8))
                 fail("invalid thunk", slot);
             if (!name) {
                 if (!i)
                     fail("empty import descriptor", d);
-                targets[used++] = 0;
+                targets[index] = 0;
                 break;
             }
             if (sparse_exports(module) && (name >> 63)) {
@@ -133,14 +149,14 @@ static void bind_imports(Module *image) {
                          : module == Msi     ? "unresolved msi.dll ordinal"
                                              : "unresolved oleaut32.dll ordinal",
                          name & 0xffff);
-                targets[used++] = bind_service(module, id);
+                targets[index] = bind_service(module, id);
                 continue;
             }
             if (!module && (name >> 63)) {
                 Export *target = ordinal_export(app, name & ~(1ul << 63));
                 if (!target || !target->address)
                     fail("unresolved DLL ordinal", name);
-                targets[used++] = target->address;
+                targets[index] = target->address;
                 continue;
             }
             if (name >= module_room(current) - 2)
@@ -151,10 +167,10 @@ static void bind_imports(Module *image) {
                 if (image->handler_slot)
                     fail("duplicate C handler import", slot);
                 image->handler_slot = slot;
-                targets[used++] = LANGUAGE_GATE;
+                targets[index] = LANGUAGE_GATE;
                 continue;
             }
-            targets[used++] = resolve(module, app, name + 2);
+            targets[index] = resolve(module, app, name + 2);
         }
     }
     for (unsigned i = 0; i < 20; i += 4)

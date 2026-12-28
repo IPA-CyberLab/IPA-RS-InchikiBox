@@ -509,3 +509,5 @@ for reader in x86_64 aarch64; do
         --args '@PFiles64\Tailscale\tailscaled.exe' "tests/loadmeta/$reader.exe"
 done
 ```
+
+2026-12-28。手順 337 の両版で見た記述子順と IAT 順の差に、自作 PE で対応。個々の DLL の全スロットや実行の適合性は未確認。承認条件は変更していない。

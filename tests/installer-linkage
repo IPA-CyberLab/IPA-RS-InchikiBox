@@ -110,3 +110,43 @@ for cpu in x86_64 aarch64; do
     done
     echo "MSI ordinal imports guest=$cpu record, absent, zero and reserved bits passed"
 done
+# The descriptor order need not match the address table order. These
+# copies only rearrange or damage records in our own pinned PE32+ files.
+for cpu in x86_64 aarch64; do
+    pe="tests/msiimport/$cpu.exe"
+    desc=$((0x890))
+    if [[ $cpu == aarch64 ]]; then desc=$((0x8a8)); fi
+    dest="$dir/shuffled-$cpu.exe"
+    cp "$pe" "$dest"
+    dd if="$pe" of="$dest" bs=1 count=20 skip="$desc" seek="$((desc+20))" conv=notrunc status=none
+    dd if="$pe" of="$dest" bs=1 count=20 skip="$((desc+20))" seek="$desc" conv=notrunc status=none
+    expect 0 'record=4109,2,26085,26412' "$dest"
+    for kind in duplicate unaligned outside hole mismatch executable; do
+        cp "$pe" "$dest"
+        case $kind in
+            duplicate)
+                # Claim the very same slots, including their terminator.
+                dd if="$pe" of="$dest" bs=1 count=20 skip="$desc" seek="$((desc+20))" conv=notrunc status=none
+                reason="overlapping IAT slot" ;;
+            unaligned|outside)
+                byte='\x01'
+                if [[ $kind == outside ]]; then byte='\x00'; fi
+                printf '%b' "$byte" | dd of="$dest" bs=1 seek="$((desc+16))" conv=notrunc status=none
+                reason="invalid import descriptor" ;;
+            hole)
+                printf '\x70' | dd of="$dest" bs=1 seek=356 conv=notrunc status=none
+                reason="IAT size" ;;
+            mismatch)
+                printf '\x01' | dd of="$dest" bs=1 seek="$((desc+0xa8))" conv=notrunc status=none
+                reason="invalid thunk" ;;
+            executable)
+                printf '\x60' | dd of="$dest" bs=1 seek=463 conv=notrunc status=none
+                reason="executable IAT" ;;
+        esac
+        rc=0
+        timeout 16 build/inchiki "$dest" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+        [[ $rc == 255 && ! -s $dir/out ]]
+        grep -Fq "$reason" "$dir/err"
+    done
+    echo "Reordered imports guest=$cpu matched with six damaged variants rejected"
+done
