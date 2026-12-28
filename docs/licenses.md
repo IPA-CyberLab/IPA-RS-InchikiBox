@@ -722,3 +722,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。書式処理と crtprint は独自実装 MIT。既存の Ubuntu LLVM 18.1.3 に組み込みの va_start と va_end で対象ゲストの機械語を生成。リンク用の宣言と既存の CP932 対応表以外の外部部品を追加していない。
 
 2026-12-28。unwinddepth は自作 MIT の追加測定。既存の Ubuntu LLVM 18.1.3 と自作の Win64 宣言を使用し、外部の例外処理コードをリンクしない。
+
+2026-12-28。editpastekey の補助記録は既存の自作 MIT 試験から得た数値のみ。外部コードとバイナリの追加なし。
