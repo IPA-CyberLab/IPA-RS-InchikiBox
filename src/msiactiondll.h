@@ -71,36 +71,42 @@ static u32 msi_action_snapshot(Blob *approved, unsigned slot) {
     }
     return 0;
 }
+static u32 msi_dll_stop(MsiPlan *p, u32 status, const char *stage) {
+    p->action_stop = stage;
+    return status;
+}
 static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
-    if (!reserved_action_library || !msi_installer_thread() || p->session->index != MsiBooks ||
-        borrowed_package || !dynamic_set || library_count != action_count)
-        return 50;
+    if (!reserved_action_library)
+        return msi_dll_stop(p, 50, "no-approved-dll");
+    if (!msi_installer_thread() || p->session->index != MsiBooks || borrowed_package ||
+        !dynamic_set || library_count != action_count)
+        return msi_dll_stop(p, 50, "dll-context");
     unsigned slot = 0;
     while (slot < action_count && !msi_same(source, msi_action_name(slot)))
         slot++;
     if (slot == action_count)
-        return 50;
+        return msi_dll_stop(p, 50, "dll-key-not-approved");
     if (package_machine != (arm ? 0xaa64u : 0x8664u))
-        return 1633;
+        return msi_dll_stop(p, 1633, "dll-machine");
     if (!target.n || target.n >= 128)
-        return 127;
+        return msi_dll_stop(p, 127, "dll-entry");
     char name[128];
     for (unsigned i = 0; i < target.n; i++) {
         if (target.s[i] < 33 || target.s[i] > 126)
-            return 127;
+            return msi_dll_stop(p, 127, "dll-entry");
         name[i] = (char)target.s[i];
     }
     name[target.n] = 0;
     ExportTable *table = tables + slot;
     Export *entry = named_export(table, name);
     if (!entry || entry->forward[0] || !entry->address)
-        return 127;
+        return msi_dll_stop(p, 127, "dll-entry");
     if (libraries[slot].va || !table->deferred_base || table->pins || table->fixed)
-        return 50;
+        return msi_dll_stop(p, 50, "dll-state");
     borrowed_package = p->session->token;
     if (!activate_library(slot)) {
         borrowed_package = 0;
-        return 1603;
+        return msi_dll_stop(p, 1603, "dll-attach");
     }
     table->pins++;
     access_at(entry->address, arm ? 4 : 1, X);
@@ -111,6 +117,6 @@ static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
     // A request to skip all remaining operations (259) is outside this
     // transaction profile. It must not allow an incomplete file commit.
     if (result == 259)
-        return 50;
+        return msi_dll_stop(p, 50, "dll-skip");
     return !result || result == 1626 || result == 1602 ? result : 1603;
 }

@@ -760,3 +760,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。manyframes の C、DEF、2 ISA のアセンブリ、関数表、試験、生成手順、読み込み検査は自作 MIT。既存 LLVM 18.1.3 の組み込みアセンブラーで自作の繰り返し指定を展開し、lld-link が RVA を解決した。CRT、他者の例外処理ルーチン、Windows のヘッダーや DLL を取り込まず、2 個の PE は適合試験用。
 
 2026-12-28。gspreset、gsother は自作 MIT の C、既存の自作 DEF と Ubuntu LLVM 18.1.3 の `-fstack-protector-strong` を使用。[Clang オプション](https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fstack-protector-strong) を確認。両 ISA の OBJ でコンパイラーの追加した呼び出し先と変数がこの自作 C 内で解決され、未解決のシンボルは自作 DEF にある 3 API のみと確認した。CRT、外部プロテクター、第三者の実装やライブラリを取り込まない。4 本の PE は試験用。
+
+2026-12-28。MSI 停止理由の診断と試験は自作 MIT。既存の LLVM、シェル、試験用 DLL を使用。アプリの媒体や証明書、追加の依存は配布物に含めない。

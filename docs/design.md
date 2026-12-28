@@ -2238,3 +2238,7 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。[MSVC 17.0 の /GS](https://learn.microsoft.com/en-us/cpp/build/reference/gs-buffer-security-check?view=msvc-170)、[__security_init_cookie](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170)、[IMAGE_LOAD_CONFIG_DIRECTORY64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64) を参照。仕様から読み取れるのは検査と初期化の役割で、任意の非ゼロ初期値を上書きできるとは仮定しない。PE32+ の既定値候補 0x00002b992ddfa232 と別の非ゼロ値を入れた 2 組の自作 PE で参照環境の挙動を比較する。値の扱いはビルドをまたいだ保証を置かない。
 
 ローダーは配置と保護属性を検査済みのスロットでゼロと既定値候補の 2 種類に限り、ワーカー内の当該モジュール専用の乱数に置き換える。どちらの初期値とも一致しないことを確認する。他の初期値は未対応でエントリー到達前に停止する。試験は置換の有無と比較処理を通過した回数だけを出力し、実行中の値を出力しない。
+
+### MSI の実行停止理由
+
+2026-12-28。[MSI のエラーコード](https://learn.microsoft.com/en-us/windows/win32/msi/error-codes)、[DLL カスタムアクション](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1) と [Template の対象機種](https://learn.microsoft.com/en-us/windows/win32/msi/template-summary) を参照。ゲストへの状態値を保ち、仲介経由の診断にだけ `reason=` を追加する。パッケージの対象機種と言語を調べる段階、アクションの独立した実行許可、DLL とワーカーの ISA、エントリー、アタッチ等の失敗を分ける。理由はランタイム内の長さ制限付き固定文字列。パス、Source や Target の内容、条件の値、秘密情報は追加しない。

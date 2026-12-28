@@ -62,7 +62,7 @@ for cpu in x86_64 aarch64; do
     expect 0 '' "${opts[@]}" --create-state "$v"
     before=$(sha256sum "$v")
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$msi" "${first[@]}" "${install[@]}"
-    grep -Fxq 'MSI action=CheckServices sequence=599 type=257 status=50 done=2 skipped=1' "$work/log"
+    grep -Fxq 'MSI action=CheckServices sequence=599 type=257 status=50 done=2 skipped=1 reason=dll-key-not-approved' "$work/log"
     [[ "$before" == "$(sha256sum "$v")" ]]
     for dependency in Dnscache iphlpsvc netprofm WinHttpAutoProxySvc; do
         # Only change an MSI property, keeping both DLLs byte-identical.

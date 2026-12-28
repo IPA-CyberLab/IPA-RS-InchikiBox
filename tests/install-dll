@@ -53,7 +53,7 @@ for guest in x86_64 aarch64; do
     image=(--dynamic --peer-dll "tests/msidll/$guest/Actions.dll")
     permit=("--msi-action" GuestActions "${image[@]}")
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$base.msi" "${service[@]}"
-    grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=50 done=0 skipped=0' "$work/err"
+    grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=50 done=0 skipped=0 reason=no-approved-dll' "$work/err"
     unchanged
     expect 255 '' "${state[@]}" --msi-media "$base.msi" --msi-action Missing "${image[@]}" "${service[@]}"
     grep -Fq 'unapproved MSI action image 0x0000000000000002' "$work/err"
@@ -63,13 +63,14 @@ for guest in x86_64 aarch64; do
     unchanged
     expect 1 'MsiInstallProduct=1633' "${state[@]}" --msi-media "$base.msi" "${permit[@]}" \
         --system-services "tests/msisetup/$other.exe" "guest/system/$guest.exe"
+    grep -Fxq 'MSI package status=1633 reason=package-machine' "$work/err"
     unchanged
     expect 255 '' "${state[@]}" --msi-media "$base.msi" --msi-action GuestActions \
         --dynamic --peer-dll "tests/msidll/$other/Actions.dll" "${service[@]}"
     grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
     unchanged
     expect 1 'MsiInstallProduct=127' "${state[@]}" --msi-media "$base-missing.msi" "${permit[@]}" "${service[@]}"
-    grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=127 done=0 skipped=0' "$work/err"
+    grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=127 done=0 skipped=0 reason=dll-entry' "$work/err"
     unchanged
     expect 1 'MsiInstallProduct=1602' "${state[@]}" --msi-media "$base-cancel.msi" "${permit[@]}" "${service[@]}"
     grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"

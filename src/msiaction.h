@@ -71,8 +71,15 @@ static u32 msi_run_install(MsiSession *session) {
         return 5;
     MsiPlan plan = {.session = session, .db = msi_books + session->index};
     u32 platform = msi_plan_platform(&plan);
-    if (platform)
+    if (platform) {
+        // Template validation precedes all custom actions. A package
+        // mismatch is distinct from a later DLL/worker ISA mismatch.
+        if (platform == 1633)
+            say("MSI package status=1633 reason=package-machine\n");
+        if (platform == 1623)
+            say("MSI package status=1623 reason=package-language\n");
         return platform;
+    }
     const MsiInfoField *info = plan.db->summary.field;
     // Never omit actions from an unsupported installation. The per-machine
     // service profile needs both explicit launcher permission and ALLUSERS.

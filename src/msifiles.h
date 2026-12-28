@@ -11,6 +11,7 @@ typedef struct {
     MsiFolder folders[FileCount];
     u16 order[MsiRows];
     unsigned leading, ordered, source_only;
+    const char *action_stop; // local diagnostic literals only, never MSI input
     unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
     u8 content[FileBytes];
     Message batch;

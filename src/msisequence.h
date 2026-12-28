@@ -77,7 +77,7 @@ static unsigned msi_diag_uint(char *buf, unsigned pos, unsigned number) {
     return pos;
 }
 static u32 msi_sequence_error(MsiText name, unsigned number, unsigned mode, unsigned status,
-                              unsigned completed, unsigned skipped) {
+                              unsigned completed, unsigned skipped, const char *stop) {
     char buf[Chunk] = "MSI action=";
     unsigned n = sizeof("MSI action=") - 1;
     _Static_assert(Chunk >= MsiPropertyName + 150, "MSI diagnostic fits one packet");
@@ -91,6 +91,20 @@ static u32 msi_sequence_error(MsiText name, unsigned number, unsigned mode, unsi
         for (const char *s = tags[i]; *s; s++)
             buf[n++] = *s;
         n = msi_diag_uint(buf, n, values[i]);
+    }
+    if (stop) {
+        // Keep the existing one-packet limit. This value is a literal
+        // supplied by the runtime, independent of Source and Target.
+        static const char label[] = " reason=";
+        unsigned len = 0;
+        while (len < 25 && stop[len])
+            len++;
+        if (len > 24 || n + sizeof label + len + 1 > sizeof buf)
+            fail("MSI diagnostic size", n);
+        memcpy(buf + n, label, sizeof label - 1);
+        n += sizeof label - 1;
+        memcpy(buf + n, stop, len);
+        n += len;
     }
     buf[n++] = '\n';
     buf[n] = 0;
@@ -113,7 +127,7 @@ static u32 msi_action_order(MsiPlan *p, MsiText table) {
             continue;
         int number = msi_int(t, i, 2);
         if (number < 0)
-            return msi_sequence_error(key, 0, 0, 50, 0, 0); // terminal dialogs
+            return msi_sequence_error(key, 0, 0, 50, 0, 0, 0); // terminal dialogs
         if (!number)
             continue;
         unsigned j = p->ordered;
@@ -122,7 +136,7 @@ static u32 msi_action_order(MsiPlan *p, MsiText table) {
             j--;
         }
         if (j && msi_int(t, p->order[j - 1], 2) == number)
-            return msi_sequence_error(key, number, 0, MsiInvalid, 0, 0);
+            return msi_sequence_error(key, number, 0, MsiInvalid, 0, 0, 0);
         p->order[j] = i;
         p->ordered++;
     }
@@ -145,6 +159,7 @@ static u32 msi_execute_actions(MsiPlan *p, MsiText table, int install) {
             continue;
         }
         unsigned mode = 0;
+        p->action_stop = 0;
         if (condition == ConditionError)
             err = 13;
         else if (msi_same(key, MSI_LITERAL("CostInitialize")) ||
@@ -157,7 +172,8 @@ static u32 msi_execute_actions(MsiPlan *p, MsiText table, int install) {
         else
             err = msi_session_action(p, key, &mode);
         if (err)
-            return msi_sequence_error(key, msi_int(t, row, 2), mode, err, completed, skipped);
+            return msi_sequence_error(key, msi_int(t, row, 2), mode, err, completed, skipped,
+                                      p->action_stop);
         completed++;
     }
     return install ? 50 : 0;

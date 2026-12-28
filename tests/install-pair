@@ -55,7 +55,7 @@ for guest in x86_64 aarch64; do
     [[ $size -gt 3145728 ]]
     expect 0 $'GuestActions\t2560\nQuality\t'"$size"$'\n' --msi-media "$base.msi" "tests/msibinary/$other.exe"
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$base.msi" --dynamic "${small[@]}" "${service[@]}"
-    grep -Fxq 'MSI action=VerifyStart sequence=599 type=257 status=50 done=2 skipped=1' "$work/err"
+    grep -Fxq 'MSI action=VerifyStart sequence=599 type=257 status=50 done=2 skipped=1 reason=dll-key-not-approved' "$work/err"
     unchanged
     expect 255 '' "${state[@]}" --msi-media "$base.msi" --dynamic "${small[@]}" "${small[@]}" "${service[@]}"
     grep -Fq 'invalid MSI action key' "$work/err"

@@ -31,7 +31,7 @@ expect() {
     cmp "$work/actual" "$work/expected"
     [[ $code == "$rc" ]]
 }
-first='MSI action=OnlyIfRequested sequence=337 type=257 status=50 done=4 skipped=0'
+first='MSI action=OnlyIfRequested sequence=337 type=257 status=50 done=4 skipped=0 reason=no-approved-dll'
 second='MSI action=LaunchConditions sequence=599 type=0 status=1603 done=4 skipped=1'
 for guest in x86_64 aarch64; do
     level=6
