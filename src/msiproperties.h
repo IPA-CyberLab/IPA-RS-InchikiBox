@@ -159,6 +159,11 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         err = msi_assign(s, MSI_LITERAL("SystemLanguageID"), MSI_LITERAL("1041"));
     return err;
 }
+static int msi_installer_thread(void) {
+    return system_services && process_id == 8 && package_request &&
+           service_threads[InstallerPort].thread == running &&
+           !service_threads[InstallerPort].stopped && !in_callback && !nesting;
+}
 static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
     if (!path || !out || flags > 1)
         return 87;
@@ -194,8 +199,9 @@ static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
     MsiData *db = msi_books + index;
     u32 err = 0;
     if (index == MsiBooks)
-        err =
-            flags ? msi_catalog_load(msi_external, db, msi_table(db, MSI_LITERAL("Property"))) : 50;
+        err = (flags || msi_installer_thread())
+                  ? msi_catalog_load(msi_external, db, msi_table(db, MSI_LITERAL("Property")))
+                  : 50;
     if (!err)
         err = msi_defaults(s, db, index == MsiBooks ? 0 : msi_paths + index);
     MsiObject *o = err ? 0 : msi_create(MsiPackage, slot);

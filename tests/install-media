@@ -1,0 +1,66 @@
+#!/bin/bash
+# Exercised only with our own two MSI fixtures. Verify that mounting one
+# medium never implicitly makes its parent directory readable.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in guest/system tests/{msicab,msipkg,msisetup,msideflate,msiinstall}; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do
+        if [[ -f $file || -L $file ]]; then unlink "$file"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+status() {
+    local code=$1 rc=0
+    shift
+    timeout 15 build/inchiki "$@" >"$work/out" || rc=$?
+    printf 'MsiInstallProduct=%d' "$code" >"$work/status"
+    cmp "$work/out" "$work/status"
+    [[ $rc == "$((code != 0))" ]]
+}
+for media in x86_64 aarch64; do
+    for suite in msipkg msicab; do
+        pe=tests/$suite/$media.exe
+        msi=$work/$suite-$media.msi
+        offset=$(grep -aob $'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' "$pe" | cut -d: -f1)
+        [[ $offset =~ ^[0-9]+$ ]]
+        dd if="$pe" bs=1 skip="$offset" count=6144 status=none >"$msi"
+        chmod 0400 "$msi"
+        digest=$(sha256sum <"$msi" | cut -d' ' -f1)
+        grep -Fxq "$digest  $media/Files.msi" tests/$suite/PACKAGES.sha256
+    done
+done
+printf '%s' 'desk file version 1second file' >"$work/expected"
+for client in x86_64 aarch64; do
+    peer=x86_64
+    if [[ $client == x86_64 ]]; then peer=aarch64; fi
+    pe=tests/msisetup/$client.exe
+    msi=$work/msicab-$client.msi
+    digest=$(sha256sum <"$msi" | cut -d' ' -f1)
+    status 1601 --msi-media "$msi" "$pe"
+    for host in x86_64 aarch64; do
+        id=${client//_/}-${host//_/}
+        volume=$work/$id
+        timeout 10 build/inchiki --state-scope "ext/$id" --create-state "$volume"
+        state=(--state-scope "ext/$id" --state "$volume")
+        calls=(--system-services "$pe" "guest/system/$host.exe")
+        if [[ $client != "$host" ]]; then calls=(--args private "${calls[@]}"); fi
+        status 1619 "${state[@]}" "${calls[@]}"
+        status 1633 "${state[@]}" --msi-media "$work/msicab-$peer.msi" "${calls[@]}"
+        status 50 "${state[@]}" --msi-media "$work/msipkg-$client.msi" "${calls[@]}"
+        timeout 12 build/inchiki "${state[@]}" --args empty "tests/msiinstall/$peer.exe"
+        status 0 "${state[@]}" --msi-media "$msi" "${calls[@]}"
+        status 1603 "${state[@]}" --msi-media "$msi" "${calls[@]}"
+        timeout 12 build/inchiki "${state[@]}" --args private "tests/msideflate/$peer.exe" >"$work/out"
+        cmp "$work/expected" "$work/out"
+        echo "MSI external client=$client service=$host reopen=$peer sha256=$digest"
+    done
+    [[ $digest == "$(sha256sum <"$msi" | cut -d' ' -f1)" ]]
+done

@@ -6,6 +6,26 @@ static u32 msi_block(void *p, unsigned offset, const u8 *data, unsigned length) 
     memcpy((u8 *)p + offset, data, length);
     return 0;
 }
+static u32 msi_small_cabinet(void *src, unsigned offset, u8 *out, unsigned n) {
+    MsiExternalStream *stream = src;
+    return msi_stream_piece(msi_external, stream - msi_external->streams, offset, out, n);
+}
+static u32 msi_vfs_cabinet(Cabinet *cab, Cfb *c, const u16 *encoded, unsigned n) {
+    const CfbStream *item = 0;
+    for (unsigned i = 0; i < c->count; i++) {
+        const CfbStream *s = c->stream + i;
+        if (decode(s->name + 64, 2) != 2 * n + 2)
+            continue;
+        unsigned j = 0;
+        while (j < n && decode(s->name + 2 * j, 2) == encoded[j])
+            j++;
+        if (j == n)
+            item = s;
+    }
+    if (!item)
+        return CabBad;
+    return cab_open(cab, cab_memory, c->data + item->offset, item->size);
+}
 static u32 msi_open_cabinet(MsiPlan *p) {
     Cabinet *cab = install_cabinet;
     if (!cab)
@@ -19,21 +39,19 @@ static u32 msi_open_cabinet(MsiPlan *p) {
     unsigned n = msi_encoded((MsiText){key.s + 1, key.n - 1}, encoded, 0);
     if (!n)
         return MsiInvalid;
-    Cfb *c = &p->db->book;
-    const CfbStream *item = 0;
-    for (unsigned i = 0; i < c->count; i++) {
-        const CfbStream *s = c->stream + i;
-        if (decode(s->name + 64, 2) != 2 * n + 2)
-            continue;
-        unsigned j = 0;
-        while (j < n && decode(s->name + 2 * j, 2) == encoded[j])
-            j++;
-        if (j == n)
-            item = s;
+    u32 code;
+    if (p->session->index == MsiBooks) {
+        unsigned source = 0, size = 0;
+        code = msi_stream_source(msi_external, encoded, n, &source, &size);
+        if (code)
+            return code;
+        if (!source)
+            return 1603;
+        MsiExternalStream *stream = msi_external->streams + (source - MsiLocalStreams - 1);
+        code = cab_open(cab, msi_small_cabinet, stream, size);
+    } else {
+        code = msi_vfs_cabinet(cab, &p->db->book, encoded, n);
     }
-    if (!item)
-        return 1603;
-    u32 code = cab_open(cab, cab_memory, c->data + item->offset, item->size);
     if (code)
         return code == CabUnknown ? 50 : 1603;
     if (cab->count != p->files->rows || cab->unpacked != p->bytes)

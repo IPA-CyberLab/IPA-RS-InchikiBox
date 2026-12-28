@@ -29,18 +29,32 @@ static int msi_file_sequence(MsiPlan *plan) {
 static u32 msi_run_install(MsiSession *session) {
     if (session->restricted)
         return 5;
-    if (!system_services || process_id != 8 || !package_request ||
-        service_threads[InstallerPort].thread != running ||
-        service_threads[InstallerPort].stopped || in_callback || nesting)
+    if (!msi_installer_thread())
         return 1601;
     MsiPlan plan = {.session = session, .db = msi_books + session->index};
     const MsiInfoField *info = plan.db->summary.field;
-    MsiText platform =
-        package_machine == 0xaa64 ? MSI_LITERAL("Arm64;1041") : MSI_LITERAL("x64;1041");
-    if (!msi_same(info[7].text, platform))
+    MsiText platform = package_machine == 0xaa64 ? MSI_LITERAL("Arm64") : MSI_LITERAL("x64");
+    MsiText value = info[7].text;
+    if (value.n <= platform.n || value.s[platform.n] != ';' ||
+        !msi_same((MsiText){value.s, platform.n}, platform))
         return 1633;
+    MsiText language = {value.s + platform.n + 1, value.n - platform.n - 1};
+    if (!msi_same(language, msi_get(session, MSI_LITERAL("ProductLanguage"))) ||
+        (!msi_same(language, MSI_LITERAL("1041")) && !msi_same(language, MSI_LITERAL("1033"))))
+        return 1623;
     // Require a per-user package with an entirely supported action graph.
     plan.compressed = info[15].number == 10;
+    if (session->index == MsiBooks) {
+        // The external volume names exactly one MSI. It cannot contain
+        // loose source files or any implicitly resolved sibling paths.
+        if (!plan.compressed || plan.db->count != 8)
+            return 50;
+        for (unsigned i = 0; i < plan.db->count; i++) {
+            u32 status = msi_catalog_load(msi_external, plan.db, plan.db->tables + i);
+            if (status)
+                return status;
+        }
+    }
     if ((!plan.compressed && info[15].number != 8) || !msi_layout(&plan) ||
         !msi_file_sequence(&plan))
         return 50;
@@ -71,7 +85,10 @@ static u32 msi_request_install(u64 name, u64 command, int wide) {
     if (!system_services || process_id != 4)
         return 1601;
     ResolvedPath source;
-    if (!resolve_path(name, wide, 0, &source) || !source.relative.ch[0] || source.trailing)
+    int external = msi_media_name(name, wide);
+    if (external
+            ? !media_path
+            : (!resolve_path(name, wide, 0, &source) || !source.relative.ch[0] || source.trailing))
         return 1619;
     Name target = {0};
     unsigned n;
@@ -99,7 +116,13 @@ static u32 msi_request_install(u64 name, u64 command, int wide) {
         target = folder.relative;
     }
     Message m = {.op = NetworkQuery, .a = InstallerPort, .c = arm ? 0xaa64 : 0x8664};
-    m.b = full_path(&source.relative, 0, m.data) + 1;
+    if (external) {
+        const u16 path[] = u"D:\\Package.msi";
+        m.b = sizeof(path) / sizeof(*path);
+        memcpy(m.data, path, sizeof(path));
+    } else {
+        m.b = full_path(&source.relative, 0, m.data) + 1;
+    }
     m.n = 2 * (m.b + full_path(&target, 0, m.data + 2 * m.b) + 1);
     if (m.n > ServiceRequestBytes - 16)
         return 206;

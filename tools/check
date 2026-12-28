@@ -115,6 +115,7 @@ timeout 60 tests/installer-package
 timeout 90 tests/installer-media
 timeout 90 tests/installer-cabinet
 timeout 90 tests/install-cabinet
+timeout 90 tests/install-media
 timeout 120 tests/system-services
 timeout 60 tests/winsock
 timeout 30 tests/reconnect

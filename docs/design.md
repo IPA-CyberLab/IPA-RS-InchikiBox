@@ -1727,3 +1727,9 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 2026-12-28。上記の CAB 1.3、MS-MCI と RFC 1951 に沿って、[復号器](../src/mszip.h) では非圧縮、固定・動的 Huffman、ブロック間の 32 KiB の履歴を扱う。長さ、距離、終端、過剰な符号、残りの入力・出力量を検査する。[CAB リーダー](../src/cabinet.h) は単一フォルダーの非分割形式に限定し、予約領域、各ブロックの範囲、指定されたチェックサムを検査する。チェックサムを提供元の認証には使わない。
 
 [インストーラー](../src/msicabinet.h) は小規模なユーザー単位の圧縮 MSI に対応。`File.Sequence` の順に識別子・件数・長さを完全一致で照合し、出力先は MSI のディレクトリ表とファイル表から決定する。CAB 内の名前はパスとして扱わない。展開用メモリは `--system-services` のサービス側ワーカーだけに確保する。全ブロック検査後に、ディレクトリとファイルを 1 メッセージで仲介プロセスへ渡す。[仲介側](../src/deployfiles.h) が宛先の正規化、長さ、空き容量、権限、既存ファイルとの衝突を再検査し、新規作成だけをまとめて反映する。既存のメッセージサイズに収まらない要求は失敗する。
+
+### 読み取り専用媒体からの導入
+
+2026-12-28。[MsiInstallProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiinstallproductw) と A 版から `D:\Package.msi` を指定すると、[サービス側のインストーラー](../src/msiaction.h) が起動時に指定した媒体を開く。依頼を処理中のインストーラースレッドだけが媒体の通常セッションを開ける。他のスレッドでは従前どおり参照専用セッションに限定する。媒体上の未圧縮ファイルや隣接パスを開く処理はない。埋め込み CAB と全 8 表の対応範囲を満たす製品だけを扱う。
+
+[Template Summary](https://learn.microsoft.com/en-us/windows/win32/msi/template-summary) の CPU と言語を分けて調べる。現在は要求元 PE の ISA と一致する x64、Arm64 と、ProductLanguage に一致する単一の英語 1033、日本語 1041 に限定する。[実行結果](https://learn.microsoft.com/en-us/windows/win32/msi/error-codes) で CPU 範囲外の 1633 と言語範囲外の 1623 を区別する。Windows on Arm の x64 パッケージや多言語変換を網羅した判定ではない。[Word Count](https://learn.microsoft.com/en-us/windows/win32/msi/word-count-summary) で昇格が不要とされていないもの、未知のアクションや表は 50 で拒否する。

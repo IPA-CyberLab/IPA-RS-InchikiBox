@@ -110,7 +110,10 @@ static int msi_folder(MsiPlan *p, unsigned row) {
         ResolvedPath path;
         if (!root.n || !resolve_counted((const u8 *)root.s, 2 * root.n, 0, &path))
             return 0;
-        d->source = parent_name(msi_paths + p->session->index);
+        if (p->session->index < MsiBooks)
+            d->source = parent_name(msi_paths + p->session->index);
+        else if (!p->compressed)
+            return 0;
         d->target = path.relative;
     } else {
         unsigned index = msi_row_key(p->dirs, parent);

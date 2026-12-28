@@ -600,3 +600,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28、[ストリームと仮想表](../src/msistream.h)、[MSZIP データの作成](../tests/msicab/content.h)、[テスト PE](../tests/msicab/client.c) は MIT 自作。[公開形式](design.md#埋め込みストリームと-cab) から実装し、コード例、他者の圧縮ライブラリ、SDK、実製品の CAB やバイト列を使用していない。LLVM 18.1.3 と手書きの DEF は従前どおり。新しい依存なし。
 
 2026-12-28。[MSZIP](../src/mszip.h)、[CAB](../src/cabinet.h)、[展開と配置](../src/msicabinet.h)、[試験](../tests/msideflate/client.c) は本体と同じ MIT の自作コード。上記の公開形式を参照した。第三者の展開ライブラリ、生成テーブル、圧縮データの取得・組み込みはない。圧縮試験には既存の自作 MSI を再利用した。ビルド用 LLVM 18.1.3、実行時依存、配布範囲の変更なし。
+
+2026-12-28。媒体からのインストールと [MSI 呼び出し用 PE](../tests/msisetup/client.c) は自作 MIT。手書きの宣言と DEF、LLVM 18.1.3 で生成する。試験媒体は自作 MSI のみ。新規依存、実製品の同梱、配布範囲の変更はない。

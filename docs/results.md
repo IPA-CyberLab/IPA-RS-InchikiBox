@@ -1963,3 +1963,9 @@ tests/installer-package
 ### 圧縮 MSI からの作成と再起動
 
 2026-12-28、手元の Linux x86-64。`tests/install-cabinet` は `tools/msideflate-probe` で作成した PE 2 本に同じ版の `tests/msicab` 用 MSI が埋め込まれていることを確認する。利用側とサービス側それぞれ x64、ARM64 の全 4 組で、圧縮ヘッダー破損と File 識別子不一致を個別に 1603 で拒否し、配置先が残らないことを確認した。正常な再試行で 2 ファイルを配置し、上書きを拒否。媒体を削除して終了し、サービスを起動せず反対 ISA の PE で再読込して計 30 バイトを照合した。`tests/mszip.c` で符号と辞書の境界、破損、切り詰め、チェックサム、`tests/deploy.c` で長さ偽装、衝突を検査する。製品用 MSI の導入と Windows での導入試験は未実施。
+
+### 読み取り専用 MSI のインストール試験
+
+2026-12-28、手元の Linux x86-64 で `tests/install-media` を実行。自作 `tests/msisetup` のクライアントとサービス各 2 ISA の全 4 組で、サービスなし 1601、媒体なし 1619、CPU 不一致 1633、外部ファイルが必要な MSI 50 を検査した。別 ISA から配置先がないことを確認後、正常な圧縮 MSI で 0、上書きで 1603 を確認。再起動後の 2 ファイルと導入前後の MSI の SHA-256 を照合した。ARM64 Linux 用ランタイムはクロスビルドと ELF 検査まで。
+
+先行する `30998aa6` で [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52290222352/job/161711709777) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52290222352/job/161711709871) の両方で CAB のヘッダー検査 4 組が成功した。[Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52290222352/job/161711709363) でも `msicab` が 0 で終了した。`1654d897` の [Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52289212382/job/161708298214) は MSI 試験成功後に `editpastekey` の初回貼り付け結果が一致せず失敗した。後続の成功と区別して残す。
