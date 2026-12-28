@@ -118,6 +118,7 @@ static u32 com_instantiate(u64 object, const u64 *a) {
         return ComFailed;
     return result;
 }
+static u32 shell_activation(int create, const u64 *a);
 static u32 com_factory_api(unsigned api, const u64 *a) {
     u32 kind, qualifier;
     if (!com_apartment(&kind, &qualifier))
@@ -151,5 +152,7 @@ static u32 com_factory_api(unsigned api, const u64 *a) {
         u64 object = f->object;
         return create ? com_instantiate(object, a) : com_query(object, a[3], a[4]);
     }
+    if (first == 0x21400 && last == 0x46000000000000c0ul)
+        return shell_activation(create, a);
     return ComUnregistered;
 }

@@ -2084,3 +2084,9 @@ SE_FILE_OBJECT の通常ファイルについて、名前とハンドルの両�
 通常ファイルの新規オープン、切り詰め、属性、削除、複製元と置換先、実行イメージ検査、配備元の読み取りを仲介する。名前変更と内部配列の詰め直しでも対象のリストを維持する。コピーはリストを独立して複製する。監視に FILE_NOTIFY_CHANGE_SECURITY を追加。変更がある場合だけ保存領域の IBFILES 末尾を版 4 にし、削除保留を除く行順のビットマップと長さ付きリストを記録する。読み戻し時にも再検査し、旧版 1〜3 を引き続き読める。旧ランタイムは版 4 を拒否する。通常ファイル当たり最大 1024 バイトで、既存の固定メタデータ上限内に収まることをビルド時に検査する。
 
 ディレクトリの継承、所有者変更、SACL、OWNER RIGHTS、条件付き ACE、アーカイブ、偽装と複数トークンは未対応。Windows の親ディレクトリによる削除許可や列挙時の可視性には未検証の差がある。顧客間隔離は別の試験対象。
+
+### シェルの直接生成と SDDL の長さ
+
+2026-12-28 確認。Win32 の [CoGetClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cogetclassobject)、[CoCreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cocreateinstance)、[IClassFactory::CreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iclassfactory-createinstance)、[LockServer](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iclassfactory-lockserver)、[SDDL 変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertsecuritydescriptortostringsecuritydescriptorw) を参照。
+
+インプロセスの登録を先に確認し、CLSID_ShellDesktop は組み込み IClassFactory からも作れる。SHGetDesktopFolder と同じ実装を使い、ファクトリーとオブジェクトで対応 IID と引数数を分ける。常駐の組み込みサーバーでロック数を管理。集約、リモート、別スレッドからの利用には対応しない。SDDL の数値マスクは十六進 8 桁の容量を見積もり、NULL ACL の表記には 1 単位を加算する。終端込みの領域を確保して報告長と区別し、実際の文字列だけをコピーして残りをゼロにする。長さ規則の一般化は追加試験中。

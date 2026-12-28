@@ -2359,3 +2359,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64 で `tests/runtime-values` を実行。自作 `fileacl` の x64 / ARM64 が名前とハンドルで取得した記述子の各要素、不在時の 2 を確認。私有ボリュームの追加試験では空のリスト、NULL、拒否と許可の順序、不正なリストでの変更拒否、旧ハンドルからの読み取り、新規書き込み、削除、複製と置換の拒否を確認。補助 Windows に送るのは通常の照会試験だけ。`aclcall` と `acledit` で x64 / ARM64 の組み合わせ 4 通りを実行。別プロセスからの権限変更と旧ハンドルの書き込み、改名とコピー後の独立性、同一スコープで再起動した相手側 ISA での再照会と復旧が成功。`tests/watch.c` では仲介側で不正な要求、切れた SID、未対応 ACE を拒否し、有効な変更でのみ通知。`tests/persistence` と `tests/watch-pairs` も成功。実機と対象 Windows 11 は未検証。
 
 [befce7e8 の Linux CI 両側](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52368566588) で WinNT のプロセス対を確認。[補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52367557404/job/161975046047) の `comfolder` は activate=0、手元は 2147746132。直接のクラス生成が課題として残る。
+
+### 2026-12-28 シェルのクラス生成と長さの補正
+
+[補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52367557404/job/161975046047) の `comfolder` と `sdlabels` に合わせた。作業環境 Linux x86-64 で `tests/runtime-values` の両ゲストが `attributes=0 folder=1 activate=0`、十六進マスク入り 2 ACE は表示 39 / 報告 43、NULL の DACL は表示 19 / 報告 20。`shellclass` は取得、ロック、生成を確認し、私有試験で未知の IID、集約と過剰なロック解除を拒否。`sdrights` は桁数、複数 ACE、保護付き NULL 等の 10 ケースを追加。新しい観測項目の日本語版 Windows 11 26H2 での値は未検証。
+
+[fc5030ae の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52369620145) は両ホストで明示的な巻き戻しを含め成功。CI は物理ホストの検証と区別する。

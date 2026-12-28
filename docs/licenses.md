@@ -702,3 +702,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。例外処理の拡張、`jumpback` と `legacyjump` は公開 ABI に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 でアンワインド情報を出力。CRT、Windows の例外処理コード、第三者ライブラリを組み込まない。貼り付けの記録は自作 PE の数値出力。
 
 2026-12-28。通常ファイルのアクセス制御、保存領域の拡張、`fileacl`、`aclcall`、`acledit` は自作 MIT。既存の Ubuntu LLVM 18.1.3、手書きの宣言と .def のみを使用。Windows の SID やアクセス制御リストの実データは同梱しない。
+
+2026-12-28。シェルの組み込みクラス、文字列容量の補正、`shellclass` と `sdrights` は公開 ABI と自作 PE の出力に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 のビルド構成と自作の .def を使用。依存関係と同梱条件に変更なし。

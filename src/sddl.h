@@ -216,9 +216,9 @@ static u64 sddl_parse(const u64 *a) {
     return 1;
 }
 typedef struct {
-    // Leave space for both ACLs' reported size, including any padding.
-    u16 data[SddlUnits + 1 + 2 * ExplicitLimit];
-    unsigned n, entries;
+    // The visible string and the reported capacity have separate bounds.
+    u16 data[SddlUnits + 1];
+    unsigned n, entries, padding;
 } SddlText;
 static int sddl_append(SddlText *out, const char *s) {
     while (*s) {
@@ -273,6 +273,7 @@ static int sddl_emit_mask(SddlText *out, u32 mask, int mandatory) {
     } while (mask);
     hex[--i] = 'x';
     hex[--i] = '0';
+    out->padding += i; // Capacity reserves all eight hexadecimal digits.
     return sddl_append(out, hex + i);
 }
 static u32 sddl_list_text(SddlText *out, const GuestDescriptor *sd, unsigned field,
@@ -284,8 +285,10 @@ static u32 sddl_list_text(SddlText *out, const GuestDescriptor *sd, unsigned fie
         return 50;
     if ((bits & 0x400) && !sddl_append(out, "AI"))
         return 50;
-    if (!sd->length[field])
+    if (!sd->length[field]) {
+        out->padding++;
         return sddl_append(out, "NO_ACCESS_CONTROL") ? 0 : 50;
+    }
     const u8 *b = security_read(sd->address[field], sd->length[field]);
     unsigned count = decode(b + 4, 2), offset = 8;
     if (count > ExplicitLimit)
@@ -351,10 +354,16 @@ static u64 sddl_format(const u64 *a) {
         access_at(a[4], 4, W);
     // Observed counts can equal the visible length (no ACE) or be
     // greater than the terminated length. Always allocate the NUL.
-    unsigned reported = out.n + out.entries;
+    unsigned reported = out.n + out.entries + out.padding;
     unsigned capacity = reported > out.n ? reported : out.n + 1;
-    if (!sid_allocate(out.data, 2 * capacity, a[3], LocalFixed))
-        return 0;
+    access_at(a[3], 8, W);
+    Block *block = allocate(2 * capacity, LocalFixed);
+    if (!block)
+        return error(8);
+    u8 *result = access_at(block->handle, 2 * capacity, W);
+    memcpy(result, out.data, 2 * out.n);
+    memset(result + 2 * out.n, 0, 2 * (capacity - out.n));
+    save(a[3], 8, block->handle);
     if (a[4])
         save(a[4], 4, reported);
     return 1;

@@ -5,6 +5,7 @@ enum {
     DesktopKind,
     AdsUserKind,
     AdsGroupKind,
+    DesktopFactoryKind,
     ComKinds,
     ComSlotCount = 32,
     ComObjectStart = Page / 2,
@@ -23,6 +24,7 @@ static u32 com_from_win32(u32 e) {
     return e ? 0x80070000u | (e & 65535) : ComFailed;
 }
 static unsigned com_arity(unsigned method) {
+    static const u8 factory[] = {3, 1, 1, 4, 2};
     static const u8 desktop[] = {3, 1, 1, 7, 4, 5, 5, 4, 4, 4, 7, 4, 6};
     // IUnknown, IDispatch, IADs and the IADsGroup extension. No slot
     // is exposed on a user for the unsupported IADsUser extension.
@@ -31,6 +33,8 @@ static unsigned com_arity(unsigned method) {
     unsigned slot = method % ComSlotCount, kind = method / ComSlotCount;
     if ((kind == AdsGroupKind && slot < sizeof ads) || (kind == AdsUserKind && slot < 20))
         return ads[slot];
+    if (kind == DesktopFactoryKind && slot < sizeof factory)
+        return factory[slot];
     if (kind == DesktopKind && slot < sizeof desktop)
         return desktop[slot];
     return 0;
@@ -64,6 +68,8 @@ static int com_supports(unsigned kind, u64 riid) {
         return 0;
     if (!first) // IID_IUnknown
         return 1;
+    if (kind == DesktopFactoryKind)
+        return first == 1;                          // IID_IClassFactory
     return kind == DesktopKind && first == 0x214e6; // IID_IShellFolder
 }
 static u32 com_offer(unsigned kind, u64 riid, u64 output) {
@@ -84,6 +90,36 @@ static u32 com_offer(unsigned kind, u64 riid, u64 output) {
         return 0;
     }
     return ComNoMemory;
+}
+static u32 desktop_create(u64 outer, u64 iid, u64 out) {
+    if (!iid || !out)
+        return ComPointer;
+    save(out, 8, 0);
+    if (outer)
+        return ComNoAggregation;
+    return com_offer(DesktopKind, iid, out);
+}
+static u32 shell_activation(int create, const u64 *a) {
+    return create ? desktop_create(a[1], a[3], a[4]) : com_offer(DesktopFactoryKind, a[3], a[4]);
+}
+static u32 desktop_factory(unsigned slot, const u64 *a) {
+    static unsigned locks;
+    if (slot == 3)
+        return desktop_create(a[1], a[2], a[3]);
+    if (slot != 4)
+        return ComNotImplemented;
+    // This built-in server remains resident. Balance explicit locks across
+    // factory lifetimes and reject unmatched releases.
+    if ((u32)a[1]) {
+        if (locks == ~0u)
+            return ComNoMemory;
+        locks++;
+    } else {
+        if (!locks)
+            return 0x8000ffffu;
+        locks--;
+    }
+    return 0;
 }
 static u32 desktop_method(unsigned slot, const u64 *a);
 static u32 ads_method(const ComObject *o, unsigned slot, const u64 *a);
@@ -119,6 +155,8 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
             encode(com_data + ComObjectStart + off, 8, 0);
         return o->refs;
     }
+    if (kind == DesktopFactoryKind)
+        return desktop_factory(slot, a);
     if (kind == DesktopKind)
         return desktop_method(slot, a);
     if (kind == AdsUserKind || kind == AdsGroupKind)
