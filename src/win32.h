@@ -104,6 +104,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "comfactory.h"
 #include "combridge.h"
 #include "comfolder.h"
+#include "unwindcall.h"
 #include "ads.h"
 #include "argv.h"
 #include "resources.h"
@@ -328,6 +329,10 @@ static void gateway(void) {
         reg[0] = clock_api(id, a);
         break;
     case ExceptionCall:
+        if (id == ApiUnhandledExceptionFilter) {
+            reg[0] = unhandled_filter(a[0]);
+            break;
+        }
         if (id == ApiRaiseException) {
             if ((u32)a[1] > 1)
                 fail("unsupported RaiseException flags", (u32)a[1]);
@@ -343,6 +348,10 @@ static void gateway(void) {
         reg[0] = exception_api(id, a);
         break;
     case UnwindCall:
+        if (id == ApiRtlUnwindEx || id == ApiRtlUnwind) {
+            explicit_unwind(id, a);
+            return;
+        }
         reg[0] = unwind_api(id, a);
         break;
     case WinsockCall: {

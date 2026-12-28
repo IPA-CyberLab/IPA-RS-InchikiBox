@@ -423,3 +423,5 @@ OLEAUT32 の候補番号 4 個と `GetShortPathNameW`、`SetFilePointer` を追�
 2026-12-28。SHGetDesktopFolder 追加後の 1.106.6 の未解決宣言は 337 番で x64 5/248、ARM64 4/239、599 番で各 22。自作 PIDL とシェルオブジェクトの試験だけを行った。第三者 DLL の実行およびサービス登録は未達。
 
 2026-12-28。ADsGetObject 追加後に 1.106.6 の 337 番に残った宣言は x64 4/248、ARM64 3/239。共通は RtlUnwindEx、GetNamedSecurityInfoW、SetNamedSecurityInfoW。x64 は UnhandledExceptionFilter も必要。599 番は各 22 宣言。公式媒体の照会はインポートの検査に限定した。
+
+2026-12-28。明示的な巻き戻しと最上位フィルターを追加。1.106.6 の宣言照合で 337 番の未解決は x64 2/248、ARM64 2/239 とも GetNamedSecurityInfoW と SetNamedSecurityInfoW。599 番は各 22。第三者 DLL の実行、インストール、サービス起動とログインは未達。

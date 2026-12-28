@@ -2347,3 +2347,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64 の `tests/runtime-values` で `adscall` と `adsedit` の 4 組が通過。両 PE は 3 番によるインポートを使用。`serviceid` も名前と番号の一致を確認した。9 引数の Invoke、改名後の照会、削除と同名再作成、権限外の変更、仮想端末以外への要求を試した。`tests/systems.c` は全モジュールを一覧に入れ、最後の枠の 259 文字と終端を検査した。Linux ARM64 は手元でクロスビルドと静的検査のみ。Windows の実名簿に対する実行はしていない。
 
 [4619024b の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52365571750/job/161968253609) の `sdlabels` では監査、整合性ラベルの単独および同時指定を確認。数値の権限を含む場合に表示 39、報告 43、NULL DACL は表示 19、報告 20。現時点の出力はそれぞれ 39/41、19/19 で差が残る。
+
+### 2026-12-28 明示的な制御移動と COM の比較
+
+作業環境 Linux x86-64 で `tests/runtime-values` の両ゲストが `jumpback` で `calls=1 action=4294967295 clean=123 value=1 flags=2 resumed=1`、`legacyjump` で `frame=1` を出力。不正フレームを与えた自作試験は 255 で停止。`tests/handlers`、`tests/negative`、systems、vectored、frames、boundary、child、peinventory を確認。Linux AArch64 は手元ではクロスビルドと監査のみ。対象 Windows は未検証。
+
+[自作 PE の補助 Server 2025 x64 観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52366235533/job/161970515292) に合わせ、不正 IID は CO_E_IIDSTRING、Shell.Application は既知のクラス ID とした。同じ回の `editclog` で最後の貼り付けによる挿入がなく、全 96 値中 0 始まりの 70、71、74、75 がそれぞれ 65537、65、65537、65。先行 3 回と手元の両ゲスト各 3 回は通常値と完全一致。原因未確定。使い捨てクリップボードかつ補助 Windows に限り、この全記録に一致した場合のみ最大計 3 回試す。通常の期待値との完全一致を要求し、対象 Windows の判定は変えない。

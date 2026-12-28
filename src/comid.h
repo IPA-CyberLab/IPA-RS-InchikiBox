@@ -2,6 +2,7 @@
 // bytes are printed in memory order. Do not cast a guest pointer to GUID.
 enum {
     BadComClass = 0x800401f3u,
+    BadComInterface = 0x800401f4u,
     ComWriteRegistry = 0x80040151u,
     ComNoMemory = 0x8007000eu,
     ComPointer = 0x80004003u,
@@ -92,7 +93,7 @@ static u32 com_id_api(unsigned api, const u64 *a) {
             else if (api == ApiCLSIDFromProgID || (api == ApiCLSIDFromString && text[0] != '{'))
                 status = com_progid(text, bytes, &id);
             else if (!com_parse_id((const u8 *)text, bytes, &id))
-                status = api == ApiIIDFromString ? ComArgument : BadComClass;
+                status = api == ApiIIDFromString ? BadComInterface : BadComClass;
         } else if (api == ApiCLSIDFromProgID)
             status = ComArgument;
         if (status)

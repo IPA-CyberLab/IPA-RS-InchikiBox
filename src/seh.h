@@ -6,7 +6,28 @@ typedef struct {
     unsigned depth;
 } Cleanup;
 
-static int search_frames(u64 info, const u8 *original, int after_call, u32 code) {
+typedef struct {
+    u64 frame, target, value, context, record;
+} ExplicitUnwind;
+static void transfer_frames(u8 *ctx, const Cleanup *pending, unsigned count, unsigned depth,
+                            u64 target, u64 value, u64 context) {
+    // Only unwind scopes actually left by the transfer. No termination
+    // code is called while searching for a valid destination.
+    for (unsigned j = 0; j < count; j++) {
+        const Cleanup *c = pending + j;
+        if (c->depth != depth || target < c->begin || target >= c->limit)
+            call_guest4(c->target, 1, c->frame, 0, 0);
+    }
+    encode(ctx + ctx_gpr(0), 8, value);
+    encode(ctx + ctx_pc(), 8, target);
+    if (arm)
+        encode(ctx, 4, decode(ctx, 4) & ~0x20000000u);
+    if (context)
+        memcpy(access_at(context, context_bytes(), W), ctx, context_bytes());
+    continue_guest(ctx);
+}
+static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
+                        const ExplicitUnwind *request) {
     u8 ctx[X64ContextBytes], caller[X64ContextBytes];
     memcpy(ctx, original, context_bytes());
     Cleanup pending[ScopeLimit];
@@ -46,6 +67,7 @@ static int search_frames(u64 info, const u8 *original, int after_call, u32 code)
         }
         memcpy(caller, ctx, context_bytes());
         u64 frame = unwind_context(m, at, row, caller);
+        u64 establisher = frame;
         unsigned handler = handler_rva(m, m->bytes + (row - m->va));
         if (handler) {
             if (arm)
@@ -66,27 +88,34 @@ static int search_frames(u64 info, const u8 *original, int after_call, u32 code)
                     pending[cleanups++] = (Cleanup){m->va + func, frame, begin, end, depth};
                     continue;
                 }
+                // An explicit unwind never searches for a filter.
+                if (request)
+                    continue;
                 u32 action = func == 1 ? 1 : call_guest4(m->va + func, info, frame, 0, 0);
                 if (!action)
                     continue;
                 if (action & 0x80000000u)
                     return ResumeFault;
-                u64 target = m->va + jump;
-                // Only unwind scopes actually left by the transfer.
-                for (unsigned j = 0; j < cleanups; j++) {
-                    const Cleanup *c = pending + j;
-                    if (c->depth != depth || target < c->begin || target >= c->limit)
-                        call_guest4(c->target, 1, c->frame, 0, 0);
-                }
-                encode(ctx + ctx_gpr(0), 8, code);
-                encode(ctx + ctx_pc(), 8, target);
-                if (arm)
-                    encode(ctx, 4, decode(ctx, 4) & ~0x20000000u);
-                continue_guest(ctx);
+                transfer_frames(ctx, pending, cleanups, depth, m->va + jump, code, 0);
                 return EnteredHandler;
             }
+        }
+        if (request && request->frame == establisher) {
+            // The supported subset transfers within the same validated
+            // function table entry. Cross-function jumps need a separate
+            // ABI (for example, a saved jump environment).
+            if (module_at(request->target) != m || lookup_entry(m, request->target) != row)
+                fail("RtlUnwindEx target outside frame", request->target);
+            if (request->record)
+                save(request->record + 4, 4, load(request->record + 4, 4) | 2u);
+            transfer_frames(ctx, pending, cleanups, depth, request->target, request->value,
+                            request->context);
+            return EnteredHandler;
         }
         memcpy(ctx, caller, context_bytes());
     }
     fail("exception frame depth", 64);
+}
+static int search_frames(u64 info, const u8 *original, int after_call, u32 code) {
+    return trace_frames(info, original, after_call, code, 0);
 }

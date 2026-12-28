@@ -698,3 +698,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。COM の分岐、シェルフォルダー、PIDL、`comfolder` は公開 ABI による自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def を使用。`editpaste` の再試行条件は自作 PE の観測値 96 個。第三者のシェル部品、アイコンやコードを同梱しない。
 
 2026-12-28。ADSI、ローダー一覧の拡張、`adscall`、`adsedit` は自作 MIT。公開識別子と自作比較アプリの観測値を使用し、既存の Ubuntu LLVM 18.1.3 と自作 .def で生成。Active Directory のコード、第三者の IDL、activeds.dll や型ライブラリは同梱しない。
+
+2026-12-28。例外処理の拡張、`jumpback` と `legacyjump` は公開 ABI に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 でアンワインド情報を出力。CRT、Windows の例外処理コード、第三者ライブラリを組み込まない。貼り付けの記録は自作 PE の数値出力。

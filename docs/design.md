@@ -2068,3 +2068,9 @@ COM 初期化済みのゲストスレッドが `CLSCTX_INPROC_SERVER` と `REGCL
 `activeds.dll` の 3 番を自作 ADsGetObject に割り当てた。`WinNT://./Guest,user` または仮想端末自身を示す利用者とグループだけを扱う。別端末や LDAP への通信、ホストのディレクトリ検索は行わない。IADs と IADsGroup の一部、BSTR と VARIANT でのプロパティ照会、名前から得た識別子による IDispatch の読み出し、所属変更を実装した。プロパティは名簿の最新値を RID で引き直す。変更は同じブローカーで更新権限と版を検査する。GUID、スキーマ、型ライブラリ、IADsUser の拡張、遅延書き込みと同じアパートメント外の呼び出しは未対応。
 
 追加でローダー一覧が 20992 バイト必要になり、従来の 20480 バイトに対する静的検査でビルドが止まった。登録可能な最大件数、先頭位置と間隔からゲストページ単位で計算する。今は 6 ページを予約する。PEB の他の領域との境界検査も維持した。
+
+### 明示的なスタック巻き戻し
+
+2026-12-28 確認。Win32 の [RtlUnwindEx](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlunwindex)、[RtlUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlunwind)、[RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind)、[EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record)、[UnhandledExceptionFilter](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-unhandledexceptionfilter)、MSVC 17 系 [x64](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170) と [ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) の例外処理を参照。
+
+ゲストの呼び出し元から既存の静的関数表をたどる。明示的な転送ではフィルターを呼ばず、離脱するスコープの終了処理を順に実行。対象フレームの同じ関数表エントリ内に限り、戻り値レジスタと再開位置をゲストに反映する。渡された例外レコード、コンテキストの大きさ、重複、命令とスタックを検査する。履歴表、終了巻き戻し、入れ子等は診断して停止。直接呼び出す UnhandledExceptionFilter は登録済みコールバックの判定を返す。デバッガなしを前提にエラー表示抑制を扱い、未実装の報告画面が必要な場合は停止する。
