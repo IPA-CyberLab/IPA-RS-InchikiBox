@@ -2152,3 +2152,7 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### 媒体検査のメモリ割り当て順
 
 外部媒体がある場合、検査用の表と読み取り窓を任意の描画領域より先に確保する。ユーザー用のシステムイメージに使用しない 2 枠を詰め、ゲストアドレスを維持したまま 128 KiB の予約を省いた。最大 2 MiB の画素領域を確保できない場合は 64 KiB まで半減し、実容量をビットマップ本体と作業領域の両方で検査する。32 MiB の上限と、より低い親の上限を維持。実容量を超える描画要求は引き続き失敗する。
+
+### RtlUnwindEx の作業領域と復帰先
+
+2026-12-28。Win32 [RtlUnwindEx](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlunwindex) の ContextRecord は巻き戻しに使う作業領域。[x64 CONTEXT](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context) の配置に従い、復帰する命令アドレスとスタックを出力用の複製から独立させた。自作 `unwinddepth` で 0～4 段上のフレームに移動する。[Server 2025 x64 の補助観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52378887028/job/162013955600) では、出力先は偶数段で復帰先の呼び出し側、奇数段で復帰先を示した。RAX と ContextFlags は共通。したがって x64 の出力先を段数で切り替えた。公開仕様から全版でこの並びを保証できない。ARM64 は別に観測する。

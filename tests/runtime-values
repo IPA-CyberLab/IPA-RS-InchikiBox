@@ -17,7 +17,7 @@ for guest in x86_64 aarch64; do
     for suite in "${suites[@]}"; do
         pe="tests/$suite/$guest.exe"
         expected=expected.txt
-        if [[ $guest == aarch64 && ( $suite == unwinddepth || $suite == unwindbuf || $suite == syswide || $suite == syslist ) ]]; then
+        if [[ $guest == aarch64 && ( $suite == jumpback || $suite == unwinddepth || $suite == unwindbuf || $suite == syswide || $suite == syslist ) ]]; then
             expected=aarch64.txt
         fi
         printf %s "$(cat "tests/$suite/$expected")" >"$dir/expected"

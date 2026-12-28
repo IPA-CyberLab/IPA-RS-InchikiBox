@@ -2443,3 +2443,9 @@ Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 h
 手元では 3349dacb の 3 MiB 超の自作 DLL の照合が仮想空間上限 31、32 MiB でエラー 8、30 MiB で成功した。任意の描画領域と検査領域の確保順で結果が逆転した。変更後は両ゲストで 30、31、32 MiB とも成功し、末尾だけを変更した場合は 5 で拒否。逆順の通常試験も 31 MiB 以下の上限で実行する。surfaces、scaled、systems、child、localwait、boundary、peinventory を確認。
 
 [3349dacb の両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52377636844) では変更前も大きな DLL の試験が通っている。同版の [補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52377636844/job/162009667585) で crtmem、crtlock、crtwrite、crtprint の通常出力は手元と一致。[補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371058339/job/161987094130) では fileacl と comfolder が手元と一致し、jumpback は resumed=0。対象ビルドと実機試験は未検証。
+
+### 2026-12-28 x64 例外の復帰先と貼り付けの比較
+
+手元の Linux x86-64 で自作 x64 PE の `unwinddepth` は 28,1048591/19,1048591/28,1048591/19,1048591/28,1048591。`unwindbuf` は clean=123、value=1、flags=2、resumed=0、function=8、stack=8、result=1、cf=1048591。resumed は作業領域に復帰先の PC と SP が両方残ったかを表す。復帰後の実行と戻り値は別に検査し、全 5 段で一致した。両ゲストの runtime-values、handlers、negative と systems、vectored、frames、boundary、child、peinventory、Linux AArch64 のクロスビルドと監査を実施。
+
+[0f7a48f1 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52378887028/job/162013955600) は例外試験の後、別試験 editcread が不一致で失敗。全 96 値のうち 0 始まりの 12、19～21、38～40、51～53 が異なり、読み取り専用欄の選択をコピーしても次の貼り付けに以前の b が残った。原因未確定。[3349dacb](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52377636844/job/162009667585) と [02bc39c9](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52375034461/job/162000767865) の同じ PE、手元の両ゲスト各 3 回は通常値。補助 Windows の使い捨てクリップボードで、この記録と全項目が同じ場合だけ起動を最大計 3 回繰り返す。最終的に通常値との完全一致を要求。対象版の比較基準に変更なし。

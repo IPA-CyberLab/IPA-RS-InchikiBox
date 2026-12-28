@@ -364,9 +364,13 @@ function Invoke-RecordProbe {
                     # delete the selection without inserting our fixture.
                     # Retain the trace and require a fresh exact match. No
                     # alternate result is accepted, even on the last try.
-                    if ($Auxiliary -and $DisposableClipboard -and $Opt -in @('editsecret','editpaste','editpastekey','editclog') -and
-                        $Attempt -lt 3 -and $report -ceq (Get-Content "$Folder/deleted-only.txt")) {
-                        Write-Warning "$Guest $Opt $Hash paste only deleted selection, attempt=$Attempt"
+                    # editcread has a separate complete observation where
+                    # copying the read-only selection left the original text.
+                    if ($Auxiliary -and $DisposableClipboard -and $Attempt -lt 3 -and
+                        (($Opt -in @('editsecret','editpaste','editpastekey','editclog') -and
+                          $report -ceq (Get-Content "$Folder/deleted-only.txt")) -or
+                         ($Opt -eq 'editcread' -and $report -ceq (Get-Content "$Folder/unchanged.txt")))) {
+                        Write-Warning "$Guest $Opt $Hash transient clipboard trace, attempt=$Attempt"
                         Start-Sleep -Milliseconds (120 * $Attempt)
                         Invoke-RecordProbe -Opt $Opt -Path $Path -Hash $Hash -Folder $Folder -Attempt ($Attempt + 1)
                         return

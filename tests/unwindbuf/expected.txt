@@ -1,1 +1,1 @@
-calls=1 action=4294967295 clean=123 value=1 flags=2 resumed=1 function=1 stack=1 result=1 cf=1048587
+calls=1 action=4294967295 clean=123 value=1 flags=2 resumed=0 function=8 stack=8 result=1 cf=1048591

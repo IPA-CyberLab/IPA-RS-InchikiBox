@@ -10,7 +10,7 @@ typedef struct {
     u64 frame, target, value, context, record;
 } ExplicitUnwind;
 static void transfer_frames(u8 *ctx, const Cleanup *pending, unsigned count, unsigned depth,
-                            u64 target, u64 value, u64 context) {
+                            u64 target, u64 value, u64 context, const u8 *caller) {
     // Only unwind scopes actually left by the transfer. No termination
     // code is called while searching for a valid destination.
     for (unsigned j = 0; j < count; j++) {
@@ -22,8 +22,18 @@ static void transfer_frames(u8 *ctx, const Cleanup *pending, unsigned count, uns
     encode(ctx + ctx_pc(), 8, target);
     if (arm)
         encode(ctx, 4, decode(ctx, 4) & ~0x20000000u);
-    if (context)
-        memcpy(access_at(context, context_bytes(), W), ctx, context_bytes());
+    if (context) {
+        // On x64 the supplied working CONTEXT alternates with a second
+        // buffer as the stack is traversed. At even depths the working
+        // copy describes the caller of the target. The live transfer
+        // must always use the target itself, even if these copies differ.
+        u8 *output = access_at(context, context_bytes(), W);
+        memcpy(output, !arm && !(depth & 1) ? caller : ctx, context_bytes());
+        if (!arm) {
+            encode(output + ctx_gpr(0), 8, value);
+            encode(output + 48, 4, decode(output + 48, 4) | 4u); // CONTEXT_SEGMENTS
+        }
+    }
     continue_guest(ctx);
 }
 static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
@@ -96,7 +106,7 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
                     continue;
                 if (action & 0x80000000u)
                     return ResumeFault;
-                transfer_frames(ctx, pending, cleanups, depth, m->va + jump, code, 0);
+                transfer_frames(ctx, pending, cleanups, depth, m->va + jump, code, 0, caller);
                 return EnteredHandler;
             }
         }
@@ -109,7 +119,7 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
             if (request->record)
                 save(request->record + 4, 4, load(request->record + 4, 4) | 2u);
             transfer_frames(ctx, pending, cleanups, depth, request->target, request->value,
-                            request->context);
+                            request->context, caller);
             return EnteredHandler;
         }
         memcpy(ctx, caller, context_bytes());
