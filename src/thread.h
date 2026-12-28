@@ -9,6 +9,7 @@ typedef struct {
     FloatState floating;
     int z, c, n, v, p, af, df, started, open;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
+    u32 com_depth, com_apartment;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
 // A message wake may be only a hint. Keep the original deadline across

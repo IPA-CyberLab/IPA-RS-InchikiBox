@@ -166,6 +166,11 @@ static void gateway(void) {
         reg[0] = section_api(id, a);
         break;
     case TaskCall:
+        if (id == ApiCoInitialize || id == ApiCoInitializeEx || id == ApiCoUninitialize ||
+            id == ApiCoGetApartmentType) {
+            reg[0] = apartment_api(id, a);
+            break;
+        }
         reg[0] = task_api(id, a);
         break;
     case ShellCall:

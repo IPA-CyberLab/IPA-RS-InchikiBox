@@ -925,4 +925,8 @@ SERVICE(MsiViewGetColumnInfo, Msi, 3, InstallerCall)
 SERVICE(MsiViewExecute, Msi, 2, InstallerCall)
 SERVICE(MsiViewFetch, Msi, 2, InstallerCall)
 SERVICE(MsiViewClose, Msi, 1, InstallerCall)
+SERVICE(CoInitialize, Ole32, 1, TaskCall)
+SERVICE(CoInitializeEx, Ole32, 2, TaskCall)
+SERVICE(CoUninitialize, Ole32, 0, TaskCall)
+SERVICE(CoGetApartmentType, Ole32, 2, TaskCall)
 #undef SERVICE

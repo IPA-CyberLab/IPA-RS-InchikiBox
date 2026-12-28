@@ -19,6 +19,7 @@
 #include "unwind.h"
 #include "pe.h"
 #include "thread.h"
+#include "apartment.h"
 #include "modules.h"
 #include "process.h"
 #include "regapi.h"

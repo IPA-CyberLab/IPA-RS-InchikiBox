@@ -1905,3 +1905,5 @@ tools/unit
 tests/installer-records
 tests/installer-database
 ```
+
+`tests/com-apartments` を手元の Linux x86-64 で実施し、[同じソースからビルドした x64 と ARM64 の PE](../tests/aptcom/SHA256SUMS) が各 3 スレッドで終了値 0。初期化前、同じ方式の再初期化、モード不一致、参照回数の解放、暗黙の MTA を調べた。COM 初期化を追加した状態で `tests/network-services` と `tests/installer-database` も再実行して成功。
