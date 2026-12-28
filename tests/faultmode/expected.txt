@@ -1,0 +1,1 @@
+process=1 thread=1 wer=0 set=0 read=0 noheap=1

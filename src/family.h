@@ -18,7 +18,11 @@ enum {
     QueryProcessTimes,
     AuthorizeSelfExit,
     OpenPrimaryToken,
-    CheckPrimaryToken
+    CheckPrimaryToken,
+    ChangeProcessBoost,
+    QueryProcessBoost,
+    ChangeFaultFlags,
+    QueryFaultFlags
 };
 typedef struct {
     u16 path[ImageUnits];
@@ -31,6 +35,7 @@ typedef struct {
     Completion process, primary;
     unsigned created, started, reported, bytes;
     u32 standard[3], error_mode;
+    u32 disable_boost, fault_flags;
     unsigned environment_size, directory_size, startup_size;
     u8 command[2 * (CommandUnits + NameUnits) + EnvBytes + StartBytes];
 } Child;

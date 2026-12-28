@@ -1,0 +1,18 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+GetCommandLineW
+GetLastError
+GetCurrentProcess
+GetCurrentThread
+OpenProcess
+GetCurrentProcessId
+GetProcessPriorityBoost
+SetProcessPriorityBoost
+GetThreadPriorityBoost
+SetThreadPriorityBoost
+WerGetFlags
+WerSetFlags
+CloseHandle

@@ -599,7 +599,42 @@ static void com_access(void) {
     CHECK(!cpu_access(COM_CODE + Page - 2, 4, X) && pending_trap == GuestAccess);
     pending_trap = handler_count = com_pages = 0;
 }
+static void check_io_turn(void) {
+    unsigned count = thread_count, prior = running;
+    GuestThread saved[3];
+    memcpy(saved, threads, sizeof saved);
+    memset(threads, 0, sizeof saved);
+    thread_count = 3;
+    running = 0;
+    CHECK(next_runnable() == 1);
+    threads[2].state = Blocked;
+    threads[2].waiting_on = WATCH_WAIT;
+    resume_wait(threads + 2, 1);
+    CHECK(threads[2].io_ready && next_runnable() == 2 && !threads[2].io_ready);
+    completed_io(threads + 2);
+    CHECK(next_runnable() == 1 && next_runnable() == 2);
+    CHECK(next_runnable() == 1);
+    disable_process_boost = 1;
+    completed_io(threads + 2);
+    CHECK(!threads[2].io_ready && next_runnable() == 1);
+    disable_process_boost = 0;
+    threads[2].disable_boost = 1;
+    completed_io(threads + 2);
+    CHECK(!threads[2].io_ready && next_runnable() == 1);
+    threads[2].disable_boost = 0;
+    threads[2].state = Blocked;
+    threads[2].waiting_on = WATCH_WAIT;
+    resume_wait(threads + 2, WaitTimedOut);
+    CHECK(!threads[2].io_ready);
+    for (unsigned i = 0; i < 3; i++)
+        threads[i].state = Blocked;
+    CHECK(next_runnable() == ThreadLimit);
+    memcpy(threads, saved, sizeof saved);
+    thread_count = count;
+    running = prior;
+}
 void boot(void) {
+    check_io_turn();
     section_moves();
     unequal_image_slots();
     manifests();

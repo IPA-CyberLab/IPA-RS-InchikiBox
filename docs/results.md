@@ -2365,3 +2365,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 [補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52367557404/job/161975046047) の `comfolder` と `sdlabels` に合わせた。作業環境 Linux x86-64 で `tests/runtime-values` の両ゲストが `attributes=0 folder=1 activate=0`、十六進マスク入り 2 ACE は表示 39 / 報告 43、NULL の DACL は表示 19 / 報告 20。`shellclass` は取得、ロック、生成を確認し、私有試験で未知の IID、集約と過剰なロック解除を拒否。`sdrights` は桁数、複数 ACE、保護付き NULL 等の 10 ケースを追加。新しい観測項目の日本語版 Windows 11 26H2 での値は未検証。
 
 [fc5030ae の Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52369620145) は両ホストで明示的な巻き戻しを含め成功。CI は物理ホストの検証と区別する。
+
+### 2026-12-28 障害報告と優先度設定
+
+作業環境 Linux x86-64。`tests/runtime-values` の自作 `faultmode` が x64 / ARM64 とも `process=1 thread=1 wer=0 set=0 read=0 noheap=1`。追加試験で権限不足、失効済みハンドル、未知フラグ、アップロードの拒否と設定値の維持を確認。`tests/systems.c` では待機完了後の選択、次回の通常順、設定による抑制とタイムアウトを確認。`tests/process-access` は全 4 組で成功。Windows 11 26H2 日本語版は未検証。直前の 59857fc9 で `tools/unit` の全項目が成功した。
+
+[fc5030ae の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52369620145/job/161982125888) の `jumpback` は終了処理 123、戻り値一致、フラグ 2 を確認。転送そのものは成功しているが、復帰後に引数の作業用 CONTEXT を照合した項目のみ resumed=0 で手元は 1。作業領域に残る PC と SP を分けて調査する。

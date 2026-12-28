@@ -2090,3 +2090,11 @@ SE_FILE_OBJECT の通常ファイルについて、名前とハンドルの両�
 2026-12-28 確認。Win32 の [CoGetClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cogetclassobject)、[CoCreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cocreateinstance)、[IClassFactory::CreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iclassfactory-createinstance)、[LockServer](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iclassfactory-lockserver)、[SDDL 変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertsecuritydescriptortostringsecuritydescriptorw) を参照。
 
 インプロセスの登録を先に確認し、CLSID_ShellDesktop は組み込み IClassFactory からも作れる。SHGetDesktopFolder と同じ実装を使い、ファクトリーとオブジェクトで対応 IID と引数数を分ける。常駐の組み込みサーバーでロック数を管理。集約、リモート、別スレッドからの利用には対応しない。SDDL の数値マスクは十六進 8 桁の容量を見積もり、NULL ACL の表記には 1 単位を加算する。終端込みの領域を確保して報告長と区別し、実際の文字列だけをコピーして残りをゼロにする。長さ規則の一般化は追加試験中。
+
+### プロセスごとのエラー報告設定と待機解除後の優先度
+
+2026-12-28 確認。Win32 の [WerGetFlags](https://learn.microsoft.com/en-us/windows/win32/api/werapi/nf-werapi-wergetflags)、[WerSetFlags](https://learn.microsoft.com/en-us/windows/win32/api/werapi/nf-werapi-wersetflags)、Microsoft [WerApi.h の公開定数](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/WerApi.h)、[優先度の一時的な上昇](https://learn.microsoft.com/en-us/windows/win32/procthread/priority-boosts)、プロセスの [取得](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesspriorityboost) と [設定](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocesspriorityboost)、スレッドの [取得](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadpriorityboost) と [設定](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadpriorityboost) を参照。
+
+仲介側でプロセスごとに保持する。WerGetFlags は現在プロセスまたは照会権限のあるハンドルを対象とし、PROCESS_VM_READ は提供しない。設定は現在プロセスのヒープ収集なし、スレッド一括停止なし、画面表示なしに限定。直接の最上位フィルター判定に画面抑制を反映する。ダンプ、外部送信、キュー、障害報告サービスは未実装。対応範囲外のフラグは HRESULT で拒否する。
+
+PROCESS_SET_INFORMATION の取得は自プロセスに限定。ディレクトリ、パイプ、完了ポートや仮想ネットワークの待機完了時に、プロセスとスレッドの双方が許す場合、次の実行候補を一度優先する。直後に通常の選択を挟む。ホストのスケジュール設定や資源上限は変更しない。前景ウィンドウ、動的優先度の値、減衰時間等の一致は未確認。

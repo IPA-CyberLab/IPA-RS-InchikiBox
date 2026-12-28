@@ -10,6 +10,7 @@ typedef struct {
     int z, c, n, v, p, af, df, started, open;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
     u32 com_depth, com_apartment;
+    u32 disable_boost, io_ready;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
 // A message wake may be only a hint. Keep the original deadline across
@@ -30,6 +31,7 @@ static unsigned process_slot(void) {
     return slot;
 }
 static u32 process_error_mode;
+static u32 disable_process_boost, fault_flags;
 static u32 service_command;
 static unsigned yield_thread, quantum = Quantum, nesting;
 typedef struct {

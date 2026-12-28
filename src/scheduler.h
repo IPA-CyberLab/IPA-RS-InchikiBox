@@ -144,6 +144,23 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         threads[running].alertable = alertable;
         return block_until(0, 0, a[0]);
     }
+    if (id == ApiSetThreadPriorityBoost || id == ApiGetThreadPriorityBoost) {
+        GuestThread *target = a[0] == ~1ul ? threads + running : thread_object(a[0]);
+        if (!target)
+            return error(6);
+        if (target->state == Terminated)
+            return error(5);
+        if (id == ApiGetThreadPriorityBoost) {
+            if (!a[1])
+                return error(87);
+            save(a[1], 4, target->disable_boost);
+        } else {
+            target->disable_boost = !!(u32)a[1];
+            if (target->disable_boost)
+                target->io_ready = 0;
+        }
+        return 1;
+    }
     GuestThread *t = (a[0] == ~1ul && (id == ApiGetThreadId || id == ApiGetExitCodeThread))
                          ? threads + running
                          : thread_object(a[0]);
@@ -215,7 +232,13 @@ static u32 result_status(u64 ov, u64 bytes) {
     save(bytes, 4, load(ov + 8, 4));
     return status >> 31 ? dos_status(status) : 0;
 }
+#include "boost.h"
 static void resume_wait(GuestThread *t, u32 result) {
+    if (result != WaitTimedOut && result != WaitFailed &&
+        (t->waiting_on == WATCH_WAIT || t->waiting_on - PIPE_WAIT_BASE < ThreadLimit ||
+         t->waiting_on - PORT_WAIT_BASE < ThreadLimit ||
+         t->waiting_on - NET_WAIT_BASE < ThreadLimit))
+        completed_io(t);
     t->state = Runnable;
     if (!t->waiting_on && !t->join && result == WaitTimedOut)
         result = 0; // SleepEx or NtDelayExecution
@@ -305,23 +328,21 @@ recheck:
             }
         }
     }
-    for (unsigned i = 1; i <= thread_count; i++) {
-        unsigned next = (running + i) % thread_count;
-        if (threads[next].state == Runnable) {
-            GuestThread *previous = &threads[running];
-            if (previous->report_yield) {
-                if (next != running)
-                    previous->regs[0] = previous->report_yield == ReportSwitch;
-                previous->report_yield = 0;
-            }
+    unsigned next = next_runnable();
+    if (next != ThreadLimit) {
+        GuestThread *previous = &threads[running];
+        if (previous->report_yield) {
             if (next != running)
-                exclusive_bytes = 0;
-            running = next;
-            switch_in(&threads[next]);
-            if (apcs[next].deliver)
-                start_apc();
-            return;
+                previous->regs[0] = previous->report_yield == ReportSwitch;
+            previous->report_yield = 0;
         }
+        if (next != running)
+            exclusive_bytes = 0;
+        running = next;
+        switch_in(&threads[next]);
+        if (apcs[next].deliver)
+            start_apc();
+        return;
     }
     fail("no runnable thread or pending wakeup", thread_count);
 }

@@ -1,7 +1,7 @@
 enum { TokenQuery = 8, TokenAdjust = 32, TokenReadControl = 0x20000 };
 // Controlled handles are restricted to the caller and the children it
 // started. Linux process identifiers and descriptors never enter this API.
-enum { RightTerminate = 1, RightQuery = 0x400, RightLimited = 0x1000 };
+enum { RightTerminate = 1, RightSet = 0x200, RightQuery = 0x400, RightLimited = 0x1000 };
 static u32 process_acquire(unsigned owner, Message *m, u64 inherit) {
     u32 rights = m->b;
     if (!m->c || m->c % 4 || m->c / 4 > clients)
@@ -13,8 +13,8 @@ static u32 process_acquire(unsigned owner, Message *m, u64 inherit) {
         return 87;
     if (inherit)
         return 50;
-    if (!rights || (rights & ~(RightQuery | RightLimited | RightTerminate | CanWait)) ||
-        ((rights & RightTerminate) && slot != owner))
+    if (!rights || (rights & ~(RightQuery | RightLimited | RightTerminate | RightSet | CanWait)) ||
+        ((rights & (RightTerminate | RightSet)) && slot != owner))
         return 5;
     unsigned index = free_slot(owner, OpenCount);
     if (index == OpenCount)
@@ -72,6 +72,8 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
         m->value = 1;
         return 0;
     }
+    if (m->a == ChangeFaultFlags && handle != ~0ul)
+        return 5;
     unsigned slot = owner;
     if (handle != ~0ul) {
         Handle *h = lookup(owner, handle);
@@ -86,9 +88,17 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
         if (m->a == AuthorizeSelfExit) {
             if (slot != owner || !(h->granted & RightTerminate))
                 return 5;
+        } else if (m->a == ChangeProcessBoost) {
+            if (slot != owner || !(h->granted & RightSet))
+                return 5;
+        } else if (m->a == QueryFaultFlags && h->granted && !(h->granted & RightQuery)) {
+            return 5;
         } else if (h->granted && !(h->granted & (RightQuery | RightLimited)))
             return 5;
     }
+    if (m->a >= ChangeProcessBoost && m->a <= QueryFaultFlags &&
+        (m->c || ((m->a == QueryProcessBoost || m->a == QueryFaultFlags) && m->b)))
+        return 87;
     Child *target = launched + slot;
     m->c = 0;
     switch (m->a) {
@@ -109,6 +119,32 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
             return 50;
         else
             m->b = broker_handle_count(slot) + (target->standard[0] ? 0 : 3);
+        break;
+    case ChangeProcessBoost:
+        if (m->b > 1)
+            return 87;
+        if (slot != owner || target->process.done)
+            return 5;
+        target->disable_boost = m->b;
+        break;
+    case QueryProcessBoost:
+        if (target->process.done)
+            return 5;
+        m->b = target->disable_boost;
+        break;
+    case ChangeFaultFlags:
+        if (m->b & ~0x7ffu)
+            return 87;
+        if (m->b & ~(1u | 4u | 32u))
+            return 50;
+        if (target->process.done)
+            return 5;
+        target->fault_flags = m->b;
+        break;
+    case QueryFaultFlags:
+        if (target->process.done)
+            return 5;
+        m->b = target->fault_flags;
         break;
     case QueryProcessPriority:
         if (target->process.done)

@@ -27,7 +27,7 @@ static u32 unhandled_filter(u64 info) {
         if (action)
             fail("invalid unhandled exception filter result", action);
     }
-    if ((process_error_mode | threads[running].error_mode) & 2u)
+    if (((process_error_mode | threads[running].error_mode) & 2u) || (fault_flags & 32u))
         return 1; // SEM_NOGPFAULTERRORBOX, no debugger
     fail("UnhandledExceptionFilter requires error reporting UI", load(record, 4));
 }

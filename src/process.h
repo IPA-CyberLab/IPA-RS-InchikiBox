@@ -203,14 +203,22 @@ static u64 create_process(const u64 *a, int wide) {
 }
 #include "imagequery.h"
 #include "binary.h"
+#include "faultsettings.h"
 static u64 process_api(unsigned id, const u64 *a) {
     if (id == ApiGetBinaryTypeW || id == ApiGetBinaryTypeA)
         return binary_type(a[0], a[1], id == ApiGetBinaryTypeW);
     if (id == ApiOpenProcess) {
-        Message open = {.op = ProcessInfo, .a = AcquireProcess, .b = (u32)a[0],
-                        .c = (u32)a[2], .value = (u32)a[1]};
+        Message open = {.op = ProcessInfo,
+                        .a = AcquireProcess,
+                        .b = (u32)a[0],
+                        .c = (u32)a[2],
+                        .value = (u32)a[1]};
         return rpc(&open);
     }
+    if (id == ApiWerGetFlags || id == ApiWerSetFlags)
+        return fault_settings(id, a);
+    if (id == ApiGetProcessPriorityBoost || id == ApiSetProcessPriorityBoost)
+        return process_boost(id, a);
     if (id == ApiGetPriorityClass) {
         Message priority = {.op = ProcessInfo, .a = QueryProcessPriority, .value = a[0]};
         return rpc(&priority) ? priority.b : 0;
@@ -234,7 +242,7 @@ static u64 process_api(unsigned id, const u64 *a) {
         if (times.n != 32)
             fail("process time response", times.n);
         for (unsigned i = 0; i < 4; i++)
-            save(a[i+1], 8, decode(times.data + 8*i, 8));
+            save(a[i + 1], 8, decode(times.data + 8 * i, 8));
         return 1;
     }
     if (id == ApiGetProcessHandleCount)

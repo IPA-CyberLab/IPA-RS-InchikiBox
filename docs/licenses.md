@@ -704,3 +704,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。通常ファイルのアクセス制御、保存領域の拡張、`fileacl`、`aclcall`、`acledit` は自作 MIT。既存の Ubuntu LLVM 18.1.3、手書きの宣言と .def のみを使用。Windows の SID やアクセス制御リストの実データは同梱しない。
 
 2026-12-28。シェルの組み込みクラス、文字列容量の補正、`shellclass` と `sdrights` は公開 ABI と自作 PE の出力に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 のビルド構成と自作の .def を使用。依存関係と同梱条件に変更なし。
+
+2026-12-28。プロセス設定、優先度処理と `faultmode` は自作 MIT。Microsoft の Win32 メタデータ 0a23c13af1db90043d98f5824f42802332ff113e は公開定数値の照合のみに使用。ヘッダー、生成コード、ライブラリを取り込まない。既存の Ubuntu LLVM 18.1.3 と自作の .def を使用。
