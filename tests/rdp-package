@@ -33,7 +33,7 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
     cmp THIRD_PARTY_NOTICES "$kit/THIRD_PARTY_NOTICES"
     cmp fonts/OFL.txt "$kit/fonts/OFL.txt"
     [[ $(find "$kit/build" -mindepth 1 | wc -l) == 2 ]]
-    for app in inkpad inksetup letterbox almanac daybook appdesk notedesk pocketcalc monthgrid sticky tray traysetup stamp courier; do
+    for app in inkpad inksetup letterbox almanac daybook appdesk notedesk pocketcalc monthgrid sticky tray traysetup stamp courier winlabels; do
         (cd "$kit/tests/$app" && sha256sum --strict --quiet -c SHA256SUMS)
         cmp "tests/$app/SHA256SUMS" "$kit/tests/$app/SHA256SUMS"
     done

@@ -23,3 +23,7 @@ Linux の端末は開いたままにします。Windows では同梱の `Inchiki
 保存して RDP を切断し、この端末で Enter を押すと終了します。再起動は起動時の `RESUME` の後ろを実行します。保存データは表示された専用ディレクトリの `session` に残ります。予定表の選択状態はプロセスを終了すると失われます。削除や移動の前に控えてください。
 
 `HOST` は Linux の CPU、`COMMIT` は対応するソースのコミットです。RDP は実験用です。NLA、任意の顧客アプリ、同一ホストでの顧客間の完全な隔離は未対応です。`LICENSE`、`THIRD_PARTY_NOTICES`、`fonts/OFL.txt` と [依存物の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/master/docs/licenses.md) を参照してください。
+
+### Windows 内部名
+
+終了後に `tools/rdp-hostname` の引数として `RESUME` 行の `build/` で始まる保存先を渡すと、Windows PE が読み出したコンピューター名を確認できます。出力は仮想ボリューム固有の内部名です。この操作は DNS 登録や Tailscale への参加を行いません。起動中、保存先が異なる場合や照合できない場合は表示できません。

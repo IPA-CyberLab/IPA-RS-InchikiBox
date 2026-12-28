@@ -12,22 +12,22 @@ tools/preflight build/inchiki build/seat
 # consume that state even if a directory is renamed to change the profile.
 layout=--workspace mode=ephemeral display=display
 case "$profile" in
-    notes)    suites=(inksetup letterbox inkpad); owner=rdp ;;
-    desk)     suites=(appdesk notedesk pocketcalc monthgrid); owner=rdp-desk ;;
-    desk720)  suites=(appdesk notedesk pocketcalc monthgrid); owner=rdp-desk720
+    notes)    suites=(inksetup letterbox inkpad) ;;
+    desk)     suites=(appdesk notedesk pocketcalc monthgrid) ;;
+    desk720)  suites=(appdesk notedesk pocketcalc monthgrid)
               layout=--workspace-720 mode=ephemeral720 display=display720 ;;
-    calendar) suites=(almanac); owner=rdp-calendar ;;
-    diary)    suites=(almanac daybook); owner=rdp-diary ;;
-    sticky)   suites=(sticky); owner=rdp-sticky ;;
-    stamp)    suites=(stamp); owner=rdp-stamp ;;
-    courier)  suites=(courier); owner=rdp-courier ;;
-    tray)     suites=(traysetup tray); owner=rdp-tray ;;
+    calendar) suites=(almanac) ;;
+    diary)    suites=(almanac daybook) ;;
+    sticky)   suites=(sticky) ;;
+    stamp)    suites=(stamp) ;;
+    courier)  suites=(courier) ;;
+    tray)     suites=(traysetup tray) ;;
 esac
 for suite in "${suites[@]}"; do
     (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
 done
 if ((new)); then volume=$(mktemp -d "build/$profile.XXXXXXXX"); fi
-scope="$owner/$(printf '%s' "${volume##*.}" | od -An -v -tx1 | tr -d ' \n')"
+inchiki_rdp_scope
 state=(--state-scope "$scope" --state "$volume/session")
 entry=tools/rdp-notes
 if [[ -f RELEASE.sha256 ]]; then entry=tools/rdp-start; fi

@@ -556,3 +556,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。[自作 Winsock 互換関数](../src/winsock.h)、[仲介側](../src/loopback.h)、[試験用 PE のソース、DEF、バイナリ](../tests/wsa) は MIT。既存の LLVM 18.1.3 を使い、参照機の DLL、ヘッダー、インポートライブラリを持ち込まない。対象の 2 PE は試験用のみ。サーバー側のランタイムは外部の通信ライブラリをリンクせず、WS2_32.dll はゲスト内の自作 API 一覧から構成する。
 
 [ストリームの試験](../tests/tcp) も自作 MIT。2026-12-28、確認済み LLVM 18.1.3 で既存の自作 Win32 宣言と新しい DEF から 2 本の PE を生成した。ランタイムへの外部ライブラリの追加はない。
+
+### ホスト名の照会
+
+2026-12-28。[自作の照会スクリプト](../tools/rdp-hostname) と既存の [コンピューター名を読む 2 本の PE](../tests/winlabels/SHA256SUMS) を Linux 用 RDP キットに収録した。どちらも自作 MIT。Windows 用の配布物には追加しない。[Winsock の照会試験](../tests/wsname) も自作 MIT で、既存の LLVM 18.1.3 のみで生成した。Linux の名前解決ライブラリ、外部 DNS、Windows DLL を使用していない。

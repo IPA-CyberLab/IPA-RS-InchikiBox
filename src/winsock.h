@@ -97,7 +97,10 @@ static u64 wsa_receive(unsigned id, const u64 *a) {
     }
     return result;
 }
+#include "wsnames.h"
 static u64 winsock_api(unsigned id, const u64 *a) {
+    if (id >= Apigethostname && id <= ApiInetNtopW)
+        return wsa_name_api(id, a);
     switch (id) {
     case ApiWSAGetLastError:
         return last_error;

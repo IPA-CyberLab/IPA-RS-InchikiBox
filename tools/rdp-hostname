@@ -1,0 +1,38 @@
+#!/bin/bash
+# Query a stopped, privately owned desktop. The value is an internal
+# Windows label only. It is not a DNS registration or an RDP address.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+ulimit -c 0
+export LC_ALL=C
+if [[ $# != 1 ]]; then echo 'usage: tools/rdp-hostname build/PROFILE.XXXXXXXX' >&2; exit 2; fi
+if [[ -e HOST || -e RELEASE.sha256 || -L RELEASE.sha256 ]]; then
+    [[ -f RELEASE.sha256 && ! -L RELEASE.sha256 && -f HOST && ! -L HOST ]]
+    sha256sum --strict --quiet -c RELEASE.sha256
+    [[ $(cat HOST) == "$(uname -m)" ]] || { echo 'Wrong Linux host architecture' >&2; exit 1; }
+fi
+source tools/rdp-host
+inchiki_rdp_choose resume "$1"
+inchiki_rdp_scope
+tools/preflight build/inchiki
+(cd tests/winlabels && sha256sum --quiet --strict -c SHA256SUMS)
+# This reviewed guest reads GetComputerNameW, the environment and the
+# virtual user and prints exactly 96 DWORDs. Only release the first 15
+# characters after both interpreters have agreed on a complete response.
+dir=$(mktemp -d build/label.XXXXXXXX)
+trap 'find "$dir" -depth -delete' EXIT
+for cpu in x86_64 aarch64; do
+    # A caller such as Node can supply an inherited socket for diagnostics.
+    # Let the worker inherit only regular private files and /dev/null.
+    if ! build/inchiki --state-scope "$scope" --state "$volume/session" \
+        "tests/winlabels/$cpu.exe" </dev/null >"$dir/$cpu" 2>"$dir/error"; then
+        cat "$dir/error" >&2
+        exit 1
+    fi
+    [[ $(stat -c%s "$dir/$cpu") == 384 ]]
+done
+cmp -s "$dir/x86_64" "$dir/aarch64"
+name=$(od -An -v -tu4 -N60 "$dir/x86_64" | awk '{for(i=1;i<=NF;i++)printf "%c",$i}')
+[[ $name =~ ^IB-[0-9A-F]{12}$ ]]
+printf '%s\n' "$name"

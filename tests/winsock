@@ -3,6 +3,12 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki build/netloop
 build/netloop
+(cd tests/wsname && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/wsname/$arch.exe"
+    timeout 10 env COMPUTERNAME=Foreign HOSTNAME=Foreign build/inchiki --args private "tests/wsname/$arch.exe"
+    echo "Winsock guest=$arch numeric and private names passed"
+done
 for transport in wsa tcp; do
     label=UDP
     if [[ $transport == tcp ]]; then label=TCP; fi

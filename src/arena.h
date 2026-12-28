@@ -19,7 +19,8 @@ enum {
     EnvironmentCopy,
     RtlWideBuffer,
     RtlByteBuffer,
-    TaskAllocation
+    TaskAllocation,
+    NetAddressList
 };
 typedef struct {
     u64 handle;

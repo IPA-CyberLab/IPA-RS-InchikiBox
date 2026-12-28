@@ -1,0 +1,35 @@
+#!/bin/bash
+# Test only new disposable volumes. Never print an actual session label.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+tools/preflight build/inchiki
+work=$(mktemp -d build/labeltest.XXXXXXXX)
+desk=$(mktemp -d build/desk720.XXXXXXXX)
+notes=$(mktemp -d build/notes.XXXXXXXX)
+trap 'find "$work" "$desk" "$notes" -depth -delete' EXIT
+suffix() { printf '%s' "${1##*.}" | od -An -v -tx1 | tr -d ' \n'; }
+deny() {
+    if tools/rdp-hostname "$@" >"$work/output" 2>"$work/error"; then exit 1; fi
+    [[ ! -s $work/output ]]
+}
+timeout 8 build/inchiki --state-scope "rdp/$(suffix "$notes")" --create-state "$notes/session"
+timeout 8 build/inchiki --state-scope "rdp-desk720/$(suffix "$desk")" --create-state "$desk/session"
+cp "$desk/session" "$work/saved"
+first=$(tools/rdp-hostname "$desk")
+second=$(tools/rdp-hostname "$notes")
+[[ $first =~ ^IB-[0-9A-F]{12}$ && $second =~ ^IB-[0-9A-F]{12}$ && $first != "$second" ]]
+[[ $(tools/rdp-hostname "$desk") == "$first" ]]
+cmp "$work/saved" "$desk/session"
+deny
+deny "$notes" "$desk"
+deny "$desk/.."
+deny "$desk/session"
+mv "$desk/session" "$work/original"
+ln -s "../${work#build/}/original" "$desk/session"
+deny "$desk"
+unlink "$desk/session"
+cp "$notes/session" "$desk/session"
+deny "$desk"
+cmp "$notes/session" "$desk/session"
+echo 'RDP guest labels survived reopen, rejected wrong scope and link, no state modification'

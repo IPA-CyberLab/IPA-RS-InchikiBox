@@ -1,4 +1,4 @@
-# Source only from the two host entry points. Hold the file we actually
+# Source only from the host entry points. Hold the file we actually
 # hashed across guest start. Do not give that descriptor to PE workers.
 inchiki_rdp_open() {
     ulimit -c 0
@@ -38,4 +38,12 @@ inchiki_rdp_choose() {
     fi
     echo "usage: $0 new [notes|desk|desk720|calendar|diary|sticky|tray|stamp|courier] | $0 resume build/PROFILE.XXXXXXXX" >&2
     return 2
+}
+
+# Both launch and name queries must derive precisely the same stored scope.
+# The legacy notes volume predates the separate application scopes.
+inchiki_rdp_scope() {
+    local owner="rdp-$profile"
+    if [[ $profile == notes ]]; then owner=rdp; fi
+    scope="$owner/$(printf '%s' "${volume##*.}" | od -An -v -tx1 | tr -d ' \n')"
 }

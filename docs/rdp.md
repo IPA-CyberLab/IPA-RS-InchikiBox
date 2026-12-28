@@ -252,3 +252,9 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 SSH サーバーが Unix ソケットへの転送を許可する構成で、管理端末に表示されるパスで上記の SSH 転送を行い、表の該当する接続ファイル を開きます。扱うのは操作イベントと画面だけです。Pod に Node.js、秘密鍵、TCP の待受や Service は追加しません。接続を終えるには保存してから管理端末で Enter を押します。Pod 内のアプリは独立して動き続けます。もう一度つなぐ場合は転送からやり直します。
 
 `tools/host && tools/unit && tools/oci && tools/rdp-node fetch && tests/rdp-link && tests/pod-inkpad --rdp --installed` で、生成した Pod 定義から 2 組のコマンドをローカル起動します。別セッションのコード拒否、同名文書の個別編集、セッション内のコピー・貼り付け、再接続、アプリの再起動、転送路の片付けを確認します。`kubectl exec`、RBAC、実クラスタでの通信遮断と永続ボリューム隔離は未検証です。
+
+## 保存したデスクトップのコンピューター名
+
+RDP 終了後、`RESUME` 行にある保存名を指定して Linux で `tools/rdp-hostname "$volume"` を実行します。`volume` は `build/desk720.XXXXXXXX` などの保存先です。出力は `IB-` と 12 桁の英数字からなる内部名です。ゲストに対する `GetComputerNameW` の結果、環境変数、もう一方の ISA の照会結果を比較します。保存先を開いている間は排他ロックにより照会できません。
+
+この名前を確認しても Tailscale には登録されません。[Windows 版の導入状況](tailscale.md) を参照してください。RDP を SSH 経由で試すときの接続先は転送を開いた手元の `127.0.0.1:13389` です。

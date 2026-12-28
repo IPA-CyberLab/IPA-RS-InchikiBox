@@ -1605,3 +1605,10 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 - [send](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-send) は受信側の空きに応じて部分転送し、[recv](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-recv) は送信時の区切りを保たずに読み出す。受信側が読み出すと書き込みを再開する。ブロック中も別のゲストスレッドは実行できる。
 - [shutdown](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-shutdown) の SD_SEND 後は未読分の次に EOF を返す。逆向きの転送は続けられる。[closesocket](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-closesocket) では相手への参照を消し、未受け取りの接続も回収する。待受側終了後も受領済みの接続は独立して残る。
 - 1 セッションのソケットは UDP と共有で計 32 個。接続キューは最大 8 件。1 方向 4096 バイトで、あふれる場合には呼び出し元が残りを送信する。実際のネットワークへの経路、パケットの再送、輻輳制御、TIME_WAIT、外部からの TCP 接続は実装しない範囲に残る。ゲストの localhost と Linux の localhost は分離されている。
+
+## Winsock のホスト名と IPv4 表記
+
+2026-12-28、対象は Windows 11 26H2 の x64 と ARM64。[gethostname](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-gethostname) と [GetHostNameW](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-gethostnamew) もコンピューター名 API と同じ仮想ボリュームの識別子から名前を作る。起動元の環境変数、ホスト名、名前解決設定は参照しない。
+
+- [getaddrinfo](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfo) と [GetAddrInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfow) は十進ポート、IPv4 の数値表記、localhost と同じセッションのコンピューター名を扱う。[ADDRINFOW](https://learn.microsoft.com/en-us/windows/win32/api/ws2def/ns-ws2def-addrinfow) は 48 バイト。アドレスと正規名を同じゲスト割り当てに置き、[FreeAddrInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfow) で種類を検証後に一括解放する。未知の名前の照会を外部へ転送しない。
+- [InetPtonW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-inetptonw)、[InetNtopW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-inetntopw)、[GetNameInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getnameinfow) は境界を検証して IPv4 の 4 オクテットとポートを変換する。サービス名のデータベース、IPv6、DNS サフィックス検索、複数アドレス、国際化ドメイン名は未対応。

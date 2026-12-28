@@ -22,7 +22,7 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier)
+suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier winlabels)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
 tmp=$(mktemp -d build/kit.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT
@@ -54,7 +54,7 @@ for arch in x86_64 aarch64; do
     install -m600 build/rdp-client/{InchikiBox,InchikiBox-768}.rdp "$dir"
     install -m600 fonts/{IB16.ibf,OFL.txt,SHA256SUMS} "$dir/fonts"
     install -m600 rdp/{certificate,wire,frames,protocol,connection,screen,rle,input,server}.cjs "$dir/rdp"
-    install -m700 tools/{preflight,workspace-env,rdp,rdp-host,rdp-notes,rdp-client,rdp-node,rdp-link,rdp-start} "$dir/tools"
+    install -m700 tools/{preflight,workspace-env,rdp,rdp-host,rdp-notes,rdp-client,rdp-node,rdp-link,rdp-start,rdp-hostname} "$dir/tools"
     git archive "$commit" src | tar -xf - -C "$dir"
     for suite in "${suites[@]}"; do
         mkdir "$dir/tests/$suite"

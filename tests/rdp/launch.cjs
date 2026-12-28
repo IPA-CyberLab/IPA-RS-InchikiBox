@@ -24,7 +24,7 @@ for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
     frames[name] = hash;
 }
 if (profile === 'courier') assert.equal(frames.cleared, frames.editing);
-let volume, previous, fingerprint, selectedDay;
+let volume, previous, fingerprint, selectedDay, computer;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 // The standard Windows client commonly sends scan codes only. Exercise
 // conversion inside the guest's focused EDIT even without Unicode events.
@@ -169,6 +169,17 @@ async function station(start) {
         const [status] = await done;
         assert.equal(status, 0);
         assert.ok(!fs.existsSync(socket.slice(0, -4)));
+        // The guest name is stable on disk. Neither its value nor state
+        // contents go into the reference log or the four-line SSH record.
+        if (kit || tall) {
+            const state = volume + '/session';
+            const before = createHash('sha256').update(fs.readFileSync(state)).digest('hex');
+            const id = execFileSync('tools/rdp-hostname', [volume], {encoding: 'ascii', timeout: 10000});
+            assert.match(id, /^IB-[A-F0-9]{12}\n$/);
+            if (start) computer = id;
+            assert.ok(id === computer, 'guest name changed after restart');
+            assert.ok(before === createHash('sha256').update(fs.readFileSync(state)).digest('hex'));
+        }
         if (check) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
             const record = execFileSync(root + '/build/dirunit',

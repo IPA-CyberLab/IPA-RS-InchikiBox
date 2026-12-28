@@ -58,3 +58,5 @@ tests/winsock
 ```
 
 同じ試験は IPv4 の TCP ストリームも確認する。127.0.0.1 宛ての待受、接続、読み書き、片方向終了が対象である。[制約](design.md#セッション内の-winsock-ストリーム) を参照。外部の認証や中継への疎通はまだない。
+
+[内部名の確認手順](rdp.md#保存したデスクトップのコンピューター名) と Tailnet の端末登録は別に扱う。[Tailscale SSH のサーバー要件](https://tailscale.com/docs/features/tailscale-ssh) は Linux と一部の macOS クライアントで、Windows は対象に含まれない。Windows 側が SSH を受ける構成では、SSH サーバーの導入とアクセス制御も独立した課題になる。
