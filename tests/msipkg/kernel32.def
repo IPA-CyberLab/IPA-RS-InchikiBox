@@ -7,3 +7,4 @@ CreateFileW
 WriteFile
 CloseHandle
 DeleteFileW
+GetFullPathNameW

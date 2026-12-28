@@ -1,6 +1,7 @@
 #include "api.h"
 #include <fixture.h>
-static W buf[256];
+API D GetFullPathNameW(const W *, D, W *, W **);
+static W absolute[512], buf[256];
 static const W path[] = L"GuestFiles.msi";
 static int property(D session, const W *key, const W *expected) {
     D n = 256;
@@ -83,7 +84,11 @@ void start(void) {
     CHECK(!CoInitializeEx(0, 2), 9);
     create(path, package, sizeof(package));
     summary();
-    D session = 0, status = MsiOpenPackageExW(path, 1, &session);
+    // A Windows Installer service may have a different current directory.
+    // Resolve exactly the file we created before crossing that boundary.
+    D length = GetFullPathNameW(path, 512, absolute, 0);
+    CHECK(length && length < 512, 29);
+    D session = 0, status = MsiOpenPackageExW(absolute, 1, &session);
     CHECK(!status, status);
     CHECK(session, 30);
     profile(session);

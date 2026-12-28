@@ -1922,3 +1922,5 @@ tests/installer-package
 ```
 
 新しい作業ツリーでの再生成には `tools/msipkg-probe` を 1 回実行する。コミット済みの PE と MSI のダイジェストに合わなければ失敗する。
+
+[0d4066c2 での Windows Server 2025 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52283600795/job/161689546787) ではデータベースを開いて概要情報を読めた後に、相対パスを使った `MsiOpenPackageExW` が 1619 で失敗した。サービスとの作業ディレクトリの違いを切り分けるため、[GetFullPathNameW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfullpathnamew) で同じファイルを絶対パスにしてから渡す試験に変更。埋め込む MSI の 2 個のハッシュ、読み取り専用フラグ、比較内容はそのまま。変更後の PE は手元の Linux x86-64 で両方とも通過した。相対パスの環境差は未解決。
