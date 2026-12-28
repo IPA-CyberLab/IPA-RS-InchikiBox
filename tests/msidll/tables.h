@@ -15,7 +15,9 @@ static const Col CustomAction[] = {{"Action", 0x2d48},
                                    {"Target", 0x1dff},
                                    {"ExtendedType", 0x1104}};
 static const char *const actions[] = {
-#ifdef PAIR_DLL
+#if defined(SERVICE_CHECK)
+    "CheckServices", "257", "Quality", "Check", 0,
+#elif defined(PAIR_DLL)
     "VerifyStart",  "257", "Quality",      "Validate", 0,
     "VerifyEnd",    "1",   "Quality",      "Finish",   0,
 #endif
@@ -24,7 +26,11 @@ static const char *const actions[] = {
     "CancelAction", "1",   "GuestActions", "Cancel",   0};
 TABLE(CustomAction, actions);
 static const Col LaunchCondition[] = {{"Condition", 0x2dff}, {"Description", 0x0fff}};
-#ifdef PAIR_DLL
+#if defined(SERVICE_CHECK)
+const char *const checks[] = {arm ? "PROBEDCPU = \"ARM64\" AND ALLREADY = \"1\""
+                                  : "PROBEDCPU = \"AMD64\" AND ALLREADY = \"1\"",
+                              "Service requirements are not met"};
+#elif defined(PAIR_DLL)
 const char *const checks[] = {arm ? "PROBEDCPU = \"ARM64\" AND VERIFIED = \"Y\""
                                   : "PROBEDCPU = \"AMD64\" AND VERIFIED = \"Y\"",
                               "Second action result is missing or wrong"};

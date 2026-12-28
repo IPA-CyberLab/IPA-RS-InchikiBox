@@ -105,9 +105,9 @@ static u32 msi_set_unsigned(MsiSession *s, MsiText key, u32 number) {
     return msi_assign(s, key, (MsiText){buf, n});
 }
 static u32 msi_environment(MsiSession *s) {
-    // Unmanifested callers see 6.2. The Installer view is capped at
-    // 6.3, independently of the native version exposed by RtlGetVersion.
-    const u32 *v = versions[app_level == LegacyApps ? LegacyApps : Windows81Apps].field;
+    // The in-process package session follows the calling executable's
+    // manifest, including the current OS when explicitly declared.
+    const u32 *v = versions[app_level].field;
     u32 version = v[VerMajor] * 100 + v[VerMinor];
     u32 level = arm ? GuestArmLevel : GuestX64Level;
     u32 err = msi_set_unsigned(s, MSI_LITERAL("VersionNT"), version);

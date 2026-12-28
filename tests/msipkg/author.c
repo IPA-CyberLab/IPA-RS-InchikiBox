@@ -145,7 +145,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef PAIR_DLL
+#if defined(SERVICE_CHECK)
+#define PACKAGE_X64 "{E318DF6F-E3C3-43B3-9B90-22F43312C756}"
+#define PACKAGE_A64 "{38835084-409E-4515-BECF-7620A6A82C6C}"
+#elif defined(PAIR_DLL)
 #define PACKAGE_X64 "{AAFDE701-A631-4F8F-86CB-2AB6C5CD6ECA}"
 #define PACKAGE_A64 "{EFEE11F1-ECA7-43C4-924B-AB8DF7D573C0}"
 #elif defined(MANY_OBJECTS)
@@ -233,6 +236,10 @@ static void rows(int arm) {
 #ifdef ACTION_DLL
                            "ORIGINAL", "initial",
                            "ABORT", "0",
+#ifdef SERVICE_CHECK
+                           "NEEDDNS","Dnscache", "NEEDROUTE","iphlpsvc",
+                           "NEEDPROFILE","netprofm", "NEEDPROXY","WinHttpAutoProxySvc",
+#endif
 #endif
 #ifdef SERVICE_CABINET
 #ifdef REGISTER_PRODUCT
@@ -347,7 +354,9 @@ static void rows(int arm) {
         "LaunchConditions",0,"600",
 #endif
         "Carry",0,"340",
-#ifdef PAIR_DLL
+#if defined(SERVICE_CHECK)
+        "CheckServices",0,"599",
+#elif defined(PAIR_DLL)
         "VerifyStart",0,"599",
         "VerifyEnd",0,"601",
 #endif
@@ -455,6 +464,10 @@ static unsigned pack(void) {
 #if defined(LARGE_CABINET) || defined(SERVICE_CABINET) || defined(PAIR_DLL)
         if (i + 1 == count)
             continue;
+#ifdef SERVICE_CHECK
+        if (i + 3 == count)
+            continue; // The cabinet precedes the two Binary streams.
+#endif
 #endif
         s->start = used;
         unsigned chunks = (s->size + 63) / 64;
@@ -482,6 +495,9 @@ static unsigned pack(void) {
         encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
     unsigned total = first + sectors;
 #if defined(PAIR_DLL)
+#ifdef SERVICE_CHECK
+    total = service_pack(streams + count - 3, total);
+#endif
     total = action_pack(streams + count - 1, total);
 #elif defined(SERVICE_CABINET)
     total = service_pack(streams + count - 1,total);

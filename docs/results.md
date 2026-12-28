@@ -2120,3 +2120,11 @@ tests/msi-records
 2026-12-28、Linux x86-64。`tools/host && tests/certtable-layout` で x64 と ARM64 の 12,336 バイト、2,109,624 バイトの 4 本が終了値 0 になった。[自作ゲスト](../tests/certtable/client.c) がヘッダーの位置と長さを読み取り、同じ値を RVA とした場所がゼロ初期化のままであることを確認し、書き込みと再読込に成功した。各 ISA でファイルの切詰め、セクションとの重なり、不正な長さ、型、詰め物など 44 件をロード中に拒否し、ドライバーへの付加も拒否した。`tests/negative`、`tests/driver-service`、`tests/delay-imports` と `tests/install-pair` も通過。`tools/host aarch64` はクロスビルド後の ELF 監査のみ。署名者が空の試験用データであり、信頼確認の試験は未実施。
 
 [44fd2f33 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52317622071/job/161803869953) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52317622071/job/161803869810) で `tests/install-pair` を確認。両ゲストの DLL 2 本、通常順と逆順、最終バイトの差、権限、導入後の別 ISA からの読込が通った。物理機の結果は未検証。
+
+### MSI からのサービス状態照会とインストール後の起動
+
+2026-12-28。手元の Linux x86-64 で `tools/host && tests/install-dependencies`。自作 MSI の 337 番が CPU を調べ、599 番は別の自作 DLL がプロパティから読み取った 4 サービスを照会する。修正前は x64 と ARM64 で 599 番がともに 1603 だった。同一ハッシュで修正後は両方とも 0。登録後に媒体を外し、保存ボリュームのサービス PE を独立した許可済み PE と照合して起動した。それぞれ逆の ISA から停止、実行中、再停止を確認した。
+
+4 種のサービス名を一つずつ存在しない名前に差し替えると計 8 件とも 1603 で中止。DLL 1 本だけを許可した 2 件は 50 で中止。全件でボリューム全体の SHA-256 は不変、サービスは未登録、配置ファイルもなかった。`tests/scm.c` で他の送信元、期限切れの要求、未受領とコミット後、過大な権限、停止中、別所有者、解放済みハンドルを確認した。再生成時は `tools/msideps-probe` の後に `tools/author-msi --dependencies`。元の service、product、pair、dll の各 MSI を生成済み PE から再構成して従来のハッシュと照合した。
+
+[26e2981f の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52319436744/job/161810080659) で `msiver` は 602 / 9200、`msieight` は 603 / 9600、`msicurrent` は 1000 / 26100。暫定実装との違いを修正し、手元で両方の現行 PE が 1000 / 26300 を得た。指定した日本語版の補助比較は未実施。

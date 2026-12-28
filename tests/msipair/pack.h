@@ -12,7 +12,11 @@ static unsigned action_pack(Stream *s, unsigned start) {
             break;
         n += got;
     }
+#ifdef SERVICE_CHECK
+    REQUIRE(n >= 4096 && !(n % Sector) && start < 128);
+#else
     REQUIRE(n > 3 * 1024 * 1024 && !(n % Sector) && start < 128);
+#endif
     unsigned blocks = n / Sector;
     unsigned fats = 1;
     while (fats * 128 < start + fats - 1 + blocks)

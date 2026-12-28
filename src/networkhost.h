@@ -191,6 +191,8 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
             q->a = value;
         }
     }
+    if (index == InstallerPort)
+        release_installer_handles();
     q->value = status;
     q->n = 0;
     net_host.active = net_host.claimed = 0;

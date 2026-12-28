@@ -243,6 +243,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         if (!parse_name(&name, &nm, 0))
             return 123;
         if (m->op == ScOpen && sc_readonly(&name)) {
+            if (owner && system_services)
+                return 1060;
             if (m->a & ~(ScQueryAccess | ScQueryStatus))
                 return 5;
             m->value = sc_assign(owner, slot, ScStored, m->a);
@@ -334,13 +336,57 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
     *defer = 1;
     return 0;
 }
+// A service running an installer action has no controller channel. Allow
+// only read-only queries about this session's shared service group during
+// the claimed request. Do not delegate service control to the worker.
+static int installer_owner(unsigned owner, unsigned request);
+static unsigned installer_query(unsigned owner, Message *m, unsigned n) {
+    if (!installer_owner(owner, m->c) || !network_services || service_group.count != SharedServices)
+        return 5;
+    switch (m->op) {
+    case ScManager:
+        if (m->a & ~1u || n)
+            return 5;
+        break;
+    case ScOpen:
+        if (m->a != ScQueryStatus)
+            return 5;
+        break;
+    case ScQuery:
+        if (m->a)
+            return 5;
+        break;
+    case ScClose:
+        if (n)
+            return 5;
+        break;
+    default:
+        return 5;
+    }
+    int defer = 0;
+    unsigned status = service_controller(owner, m, n, &defer);
+    if (defer)
+        fail("deferred installer status query", m->op);
+    return status;
+}
+static void release_installer_handles(void) {
+    for (unsigned i = 0; i < scm.count; i++)
+        if (scm.handles[i].owner == 1)
+            scm.handles[i].kind = 0;
+}
 static void service_request(unsigned owner, Channel *channel) {
     Message *m = &channel->pending;
     unsigned n = m->n;
     m->n = 0;
     int defer = 0;
-    unsigned err = service_mode && owner ? service_worker(m, n)
-                                         : service_controller(owner, m, n, &defer);
+    unsigned err;
+    if (service_mode && owner) {
+        if (system_services && (m->op < ScName || m->op == ScConfig))
+            err = installer_query(owner, m, n);
+        else
+            err = service_worker(m, n);
+    } else
+        err = service_controller(owner, m, n, &defer);
     if (err) {
         m->value = 0;
         m->error = err;
@@ -354,6 +400,8 @@ static void service_disconnect(unsigned i) {
         return;
     }
     if (network_services) {
+        if (system_services && i == 1)
+            release_installer_handles();
         net_host_disconnect(i);
         return;
     }

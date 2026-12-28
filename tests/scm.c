@@ -207,6 +207,70 @@ static void network_ports(void) {
     memset(&service_group, 0, sizeof service_group);
     service_mode = network_services = 0;
 }
+static void installer_queries(void) {
+    service_mode = network_services = system_services = 1;
+    configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
+    SharedService *agent = service_group.entries + InstallerPort;
+    agent->registered = agent->started = 1;
+    agent->status[1] = ServiceRunning;
+    Message m = {.op = ScManager, .a = 1, .c = 27};
+    CHECK(installer_query(1, &m, 0) == 5);
+    net_host.phase = NetServing;
+    net_host.active = InstallerPort + 1;
+    net_host.number = 27;
+    CHECK(installer_query(1, &m, 0) == 5);
+    net_host.claimed = 1;
+    CHECK(installer_query(0, &m, 0) == 5 && installer_query(2, &m, 0) == 5);
+    CHECK(installer_query(1, &m, 1) == 5);
+    m.a = 3;
+    CHECK(installer_query(1, &m, 0) == 5);
+    m.a = 1;
+    CHECK(!installer_query(1, &m, 0));
+    u64 manager = m.value;
+    CHECK(!sc_handle(0, manager) && sc_handle(1, manager));
+    m = (Message){.op = ScManager, .a = 1};
+    CHECK(!issue(&m));
+    u64 other = m.value;
+    m = (Message){.op = ScOpen, .value = other, .a = 4, .b = 16, .c = 27};
+    memcpy(m.data, u"Dnscache", 16);
+    CHECK(installer_query(1, &m, 16) == 6);
+    m.value = manager;
+    m.c--;
+    CHECK(installer_query(1, &m, 16) == 5);
+    m.c++;
+    m.a = 0x14;
+    CHECK(installer_query(1, &m, 16) == 5);
+    m.a = 4;
+    CHECK(!installer_query(1, &m, 16));
+    u64 item = m.value;
+    m = (Message){.op = ScQuery, .value = item, .c = 27};
+    CHECK(installer_query(1, &m, 35) == 87);
+    CHECK(!installer_query(1, &m, 36));
+    CHECK(decode(m.data + 4, 4) == ServiceStopped && !decode(m.data + 28, 4));
+    service_group.entries[0].status[1] = ServiceRunning;
+    m = (Message){.op = ScQuery, .value = item, .c = 27};
+    CHECK(!installer_query(1, &m, 36));
+    CHECK(decode(m.data + 4, 4) == ServiceRunning && decode(m.data + 28, 4) == 8);
+    const unsigned forbidden[] = {ScConfig, ScControl, ScStart, ScCreate, ScDelete, ScRegister};
+    for (unsigned i = 0; i < sizeof forbidden / sizeof *forbidden; i++) {
+        m = (Message){.op = forbidden[i], .value = item, .c = 27};
+        CHECK(installer_query(1, &m, 0) == 5);
+    }
+    m = (Message){.op = ScQuery, .value = item, .c = 27};
+    net_host.installed = 1;
+    CHECK(installer_query(1, &m, 36) == 5);
+    net_host.installed = 0;
+    agent->status[1] = ServiceStopping;
+    CHECK(installer_query(1, &m, 36) == 5);
+    agent->status[1] = ServiceRunning;
+    release_installer_handles();
+    CHECK(sc_handle(0, other) && !sc_handle(1, manager) && !sc_handle(1, item));
+    CHECK(installer_query(1, &m, 36) == 6);
+    memset(&net_host, 0, sizeof net_host);
+    memset(&scm, 0, sizeof scm);
+    memset(&service_group, 0, sizeof service_group);
+    service_mode = network_services = system_services = 0;
+}
 static void records(void) {
     u8 buf[ScRecordBytes + IdentityHeader] = {0};
     const u16 value[] = u"child\\job.exe";
@@ -247,6 +311,7 @@ static void records(void) {
 void boot(void) {
     records();
     network_ports();
+    installer_queries();
     ordinary();
     shared();
     service_mode = 1;

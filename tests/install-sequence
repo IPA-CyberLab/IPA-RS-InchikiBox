@@ -39,6 +39,7 @@ for guest in x86_64 aarch64; do
     for variant in '' -eight -current; do
         version=603 build=9600
         if [[ -z $variant ]]; then version=602 build=9200; fi
+        if [[ $variant == -current ]]; then version=1000 build=26300; fi
         report="VersionNT=$version VersionNT64=$version WindowsBuild=$build SP=0 MSI=5.00 type=1 UI=3"
         report+=" x64=$level amd64=$level arm64= gate=1"
         expect 0 "$report" "tests/msiver/$guest$variant.exe"

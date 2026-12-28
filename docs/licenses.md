@@ -628,3 +628,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。[RDP コントロールの比較](../tests/rdp-activex.ps1) は自作 MIT の試験コード。Windows PowerShell 5.1 と同梱の .NET Framework 4.x の [AxHost.GetOcx](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.axhost.getocx?view=netframework-4.8.1)、[COM イベント登録](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.comeventshelper.combine)、[型情報](https://learn.microsoft.com/en-us/windows/win32/api/oaidl/nf-oaidl-itypeinfo-getidsofnames) を使用する。Windows の利用条件に従い、許諾済みの比較機内でのみ自作 C# を一時コンパイルする。OS の DLL、型ライブラリ、相互運用アセンブリ、生成物は収集も再配布もしない。Linux 実行環境と Windows 用配布キットには追加しない。
 
 2026-12-28。`tools/certtable-probe` は監査済み LLVM 18.1.3 とビルド用の Bash、GNU coreutils を使用する。自作 PE に RFC 5652 の公開形式から作った署名者のない試験データを付け、構成と ISA ごとに 1 回だけハッシュを確定する。第三者の署名や鍵、証明書、OS から取得した実行ファイルは使用しない。ローダー、生成器、試験コード、試験用 PE は MIT。ランタイムには追加ライブラリも試験用データも含めない。
+
+2026-12-28。`tests/msideps` の Check.dll は自作の Win32 宣言と C を監査済みの LLVM 18.1.3 で CRT なしでリンクした。ADVAPI32、KERNEL32、MSI のインポート用定義は自作。サービス依存関係を確認する MSI には、既存の自作 job.exe、Actions.dll とこの DLL を使う。公式製品のコードや資材を含まない。配布対象は MIT のリポジトリと試験用 PE。比較環境の DLL は取り込まない。

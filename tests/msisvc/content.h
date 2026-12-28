@@ -5,7 +5,11 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef REGISTER_PRODUCT
+#if defined(SERVICE_CHECK)
+#define PRODUCT_NAME "InchikiBox Service Dependencies"
+#define PRODUCT_X64 "{805A3353-E221-4128-9AD9-FCBA080EF146}"
+#define PRODUCT_A64 "{FC7CCCA8-057A-4327-BC5B-B63AECBB4544}"
+#elif defined(REGISTER_PRODUCT)
 #define PRODUCT_NAME "InchikiBox Machine Product"
 #define PRODUCT_X64 "{B14D613C-6988-47D0-A049-5032302966CF}"
 #define PRODUCT_A64 "{3B3EB349-A61A-442D-9880-6D120F3621ED}"
@@ -25,7 +29,14 @@ static unsigned service_bytes;
 static const char *read_service(int arm) {
     for (;;) {
         REQUIRE(service_bytes < sizeof(service_data));
-        long n = call(Read, 0, service_data + service_bytes, sizeof(service_data) - service_bytes);
+        unsigned limit = sizeof(service_data);
+#ifdef SERVICE_CHECK
+        // The regular service image is followed by two independent DLLs.
+        limit = arm ? 4608 : 4096;
+        if (service_bytes == limit)
+            break;
+#endif
+        long n = call(Read, 0, service_data + service_bytes, limit - service_bytes);
         REQUIRE(n >= 0);
         if (!n)
             break;

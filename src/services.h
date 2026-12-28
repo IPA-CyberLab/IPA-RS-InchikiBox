@@ -3,6 +3,7 @@ static struct {
     u64 handler, context, return_pc;
 } dispatcher;
 #include "sharedhost.h"
+static unsigned package_request;
 
 static u64 start_dispatcher(u64 table) {
     if (!service_mode || process_id != 8)
@@ -98,6 +99,13 @@ static u64 create_service(const u64 *a) {
 }
 static u64 service_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
+    // Only the installing ServiceMain thread can issue these queries.
+    // The broker independently checks its current request and access mask.
+    if (system_services && process_id == 8 && package_request &&
+        running == service_threads[InstallerPort].thread &&
+        (id == ApiOpenSCManagerW || id == ApiOpenServiceW || id == ApiCloseServiceHandle ||
+         id == ApiQueryServiceStatus || id == ApiQueryServiceStatusEx))
+        m.c = package_request;
     switch (id) {
     case ApiOpenSCManagerW:
         if (a[0] || a[1])

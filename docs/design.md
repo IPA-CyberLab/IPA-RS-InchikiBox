@@ -1846,3 +1846,13 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 2026-12-28。[PE/COFF の属性証明書表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-attribute-certificate-table-image-only) に従い、ディレクトリ 4 の位置をファイル先頭からのバイト数として扱う。大きな入力もセクションを移動する前に検査する。ヘッダーの値はゲストに残す。ローダーの RVA 配列からは除外し、証明書自体はマップしない。ドライバーでは引き続き拒否する。
 
 ユーザーモードで今回扱う範囲は、全セクションより後ろからファイル末尾までの 8 バイト境界、単独の WIN_CERTIFICATE 2.0、種別 2。[RFC 2315 の 7 節](https://www.rfc-editor.org/rfc/rfc2315#section-7) と [RFC 5652 の 5 節](https://www.rfc-editor.org/rfc/rfc5652#section-5) の ContentInfo、SignedData の識別子と外側の長さを検査する。長さは DER の確定長、末尾の埋め草は最大 7 バイトのゼロに限定する。dwLength には埋め草全体を含める形と、埋め草全体を除く形を受け付ける。内部の署名者、証明書チェーン、イメージのダイジェスト、失効は検証しない。署名の有効性を返す API は実装していない。MSI の許可条件や実行可能なゲストの範囲には変更がない。
+
+### インストーラーから前提サービスを確認する
+
+2026-12-28。Windows Installer 5.0 の [即時実行 DLL](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[サービスの登録](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table)、Win32 の [管理ハンドル](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openscmanagerw)、[対象の選択](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openservicew)、[状態](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatus)、[プロセス付きの状態](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex) と [アクセス権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) を確認した。
+
+従来はサービスホストからの SCM 呼び出しを状態の報告と制御の受信として扱っていた。導入サービスが即時実行 DLL を呼び出した場合も、同一セッションのサービスの現在の状態が必要になる。ServiceMain からの問い合わせに処理中の要求番号を付け、ブローカーが送信スロット、登録済みのサービス群、実行中の要求、受領済みかつコミット前であることを確認する。管理への接続、状態照会だけを指定したオープン、状態取得、ハンドルの解放に限定した。サービスの追加、構成取得、開始、停止、削除はこの経路で受け付けない。要求終了時とサービスホストの終了時に専用ハンドルを破棄する。Linux のサービス一覧やネットワークにはアクセスしない。
+
+### MSI の互換表示の再測定
+
+現行版の宣言を持つクライアントで暫定上限の 603 を超えたため、制限を撤回した。`MsiOpenPackageExW` は呼び出し元のアプリの互換プロファイルから版とビルド番号を得る。現行の PE は 1000 と対象版のビルド、8.1 宣言は 603 と 9600、宣言なしは 602 と 9200。別プロセスの msiserver での値はそのプロセスに基づくため、ネイティブ Windows Installer サービスとの差を引き続き検証する。

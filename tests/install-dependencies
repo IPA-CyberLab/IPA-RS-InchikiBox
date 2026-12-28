@@ -1,0 +1,77 @@
+#!/bin/bash
+# This fixture is entirely in-house. No caller or service can redirect
+# a dependency query to the Linux host or to another session.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msideps,msidll,services,scquery,msisetup,msisize} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msideps/PACKAGES.sha256 ]]; then tools/author-msi --dependencies; fi
+cmp tests/msideps/PACKAGES.sha256 build/msideps/PACKAGES.sha256
+(cd build/msideps && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    printf '%s' "$text" >"$work/want"
+    if [[ $code != "$rc" ]] || ! cmp "$work/out" "$work/want"; then
+        echo "Installer dependency check failed, expected $code observed $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+v=$work/volume
+opts=(--state-scope fixture/dependencies --package-mib 4)
+state=("${opts[@]}" --state "$v")
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    if [[ $cpu == x86_64 ]]; then other=aarch64; fi
+    query=tests/scquery/$other.exe
+    client=tests/msisetup/$cpu.exe
+    server=guest/system/$cpu.exe
+    job=tests/services/$cpu/job.exe
+    msi="$work/$cpu.msi"
+    cp "build/msideps/$cpu/Files.msi" "$msi"
+    chmod 0400 "$msi"
+    first=(--dynamic --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll")
+    both=("${first[@]}" --msi-action Quality --peer-dll "tests/msideps/$cpu/Check.dll")
+    install=(--install-service "$client" "$server")
+    expect 0 '' "${opts[@]}" --create-state "$v"
+    before=$(sha256sum "$v")
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$msi" "${first[@]}" "${install[@]}"
+    grep -Fxq 'MSI action=CheckServices sequence=599 type=257 status=50 done=2 skipped=1' "$work/log"
+    [[ "$before" == "$(sha256sum "$v")" ]]
+    for dependency in Dnscache iphlpsvc netprofm WinHttpAutoProxySvc; do
+        # Only change an MSI property, keeping both DLLs byte-identical.
+        absent="$work/$cpu-$dependency.msi"
+        sed "s/$dependency/X${dependency:1}/" "$msi" >"$absent"
+        chmod 0400 "$absent"
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$absent" "${both[@]}" "${install[@]}"
+        grep -Fxq 'MSI action=CheckServices sequence=599 type=257 status=1603 done=2 skipped=1' "$work/log"
+        [[ "$before" == "$(sha256sum "$v")" ]]
+        expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "$query"
+        expect 11 '' "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+    done
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]}"
+    [[ ! -s $work/log ]]
+    unlink "$msi"
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+    expect 0 "bytes=$(stat -c %s "$job")" "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+    expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp --args "$name" \
+        --boot-installed-service "$query" "$job"
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+    unlink "$v"
+    echo "MSI prerequisites cpu=$cpu four missing services, live status, rollback and boot queried by $other passed"
+done

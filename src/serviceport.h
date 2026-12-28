@@ -1,6 +1,6 @@
 // Private PE import surface of the network service host. The service
 // status handle identifies a single port within this session only.
-static unsigned package_request, package_machine;
+static unsigned package_machine;
 static u64 serviceport_api(unsigned id, const u64 *a) {
     if (!network_services || process_id != 8 || a[0] - GroupStatus >= service_group.count)
         return error(5);
