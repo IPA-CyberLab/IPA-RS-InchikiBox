@@ -5,12 +5,18 @@
 const fs = require('node:fs');
 const {once} = require('node:events');
 const {spawn, execFileSync} = require('node:child_process');
-const {X509Certificate} = require('node:crypto');
+const {X509Certificate, createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const {setTimeout: delay} = require('node:timers/promises');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
-const [commit, host] = process.argv.slice(2);
+const [commit, host, profile] = process.argv.slice(2);
+assert.ok(process.argv.length === 5 && ['notes', 'desk720'].includes(profile));
+const tall = profile === 'desk720';
+const dirName = tall ? /^build\/desk720\.[a-zA-Z0-9]{8}$/ : /^build\/notes\.[a-zA-Z0-9]{8}$/;
+const rows = tall ? 768 : 432;
+const fast = tall ? 0x401 : 0;
+const attachedCount = tall ? 9 : 7;
 // Linux AT_CLKTCK for both of the supported little-endian 64-bit hosts.
 function clockTicks() {
     const auxv = fs.readFileSync('/proc/self/auxv');
@@ -27,12 +33,13 @@ assert.match(host, /^(x86_64|aarch64)$/);
 assert.ok(Number.isSafeInteger(hz) && hz > 0);
 const now = () => process.hrtime.bigint();
 const frames = {};
-for (const line of fs.readFileSync('tests/inkpad/frames.sha256', 'ascii').trim().split('\n')) {
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  inkpad-(\w+)\.ppm$/);
+const reference = tall ? 'tests/appdesk/frames720.sha256' : 'tests/inkpad/frames.sha256';
+for (const line of fs.readFileSync(reference, 'ascii').trim().split('\n')) {
+    const [, hash, name] = line.match(/^([a-f0-9]{64})  (?:appdesk|inkpad)-(\w+)\.ppm$/);
     frames[name] = hash;
 }
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
-const inputs = ['駅前で十時に集合', '会議は十時に変更'].map(s =>
+const notes = ['駅前で十時に集合', '会議は十時に変更'].map(s =>
     [...ctrl(30), ...[...s].map(c => unicode(c.charCodeAt(0))), ...ctrl(31)]);
 const rounds = 32;
 function sample(stations, memory) {
@@ -69,7 +76,7 @@ function sample(stations, memory) {
             pss += /^Pss:/m.test(details) ? sum(/^Pss:\s+(\d+) kB/gm) : NaN;
         }
         // All our forks originate on the main thread. A session consists
-        // of the launcher, RDP adapter, seat, broker, two PE workers and
+        // of the launcher, RDP adapter, seat, broker, two or four PE workers and
         // (only when attached) the adapter's seat connection.
         const children = read(pid, 'task/' + pid + '/children').trim();
         if (children) for (const child of children.split(/\s+/)) visit(child);
@@ -83,12 +90,26 @@ function record(n, phase, duration, before, after, times = [], bytes = '') {
     times.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
     if (before) assert.deepEqual(before.ids, after.ids, 'worker changed during measurement');
     const value = p => times.length ? times[Math.ceil(times.length * p) - 1] : '';
-    reports.push([commit, host, n, 'rdp-' + phase, duration, before ? after.ticks - before.ticks : '',
+    reports.push([commit, host, n, (tall ? 'desk720-' : 'rdp-') + phase, duration, before ? after.ticks - before.ticks : '',
         hz, after.ids.size, after.rss, after.pss, times.length, value(.5), value(.95), value(1), bytes].join('\t'));
 }
 class Station {
+    constructor(index) {
+        this.inputs = notes;
+        this.check = 'InkInstalledEast';
+        if (tall) {
+            const {text} = require('./appdesk.cjs');
+            this.name = index ? 'west' : 'east';
+            this.check = index ? 'TallWest' : 'TallEast';
+            this.title = index ? '西の計算' : '東の計算';
+            this.answer = index ? '767' : '168';
+            this.math = index ? '777-10=' : '123+45=';
+            this.lines = [index ? '西の最終行' : '東の最終行', this.title + '中'];
+            this.inputs = this.lines.map(line => [...ctrl(30), ...text(line), ...ctrl(31)]);
+        }
+    }
     async start() {
-        this.child = spawn('tools/rdp-notes', ['new'], {stdio: ['pipe', 'pipe', 'inherit']});
+        this.child = spawn('tools/rdp-notes', tall ? ['new', profile] : ['new'], {stdio: ['pipe', 'pipe', 'inherit']});
         this.done = once(this.child, 'exit');
         for await (const line of createInterface({input: this.child.stdout})) {
             if (line.startsWith('RESUME tools/rdp-notes resume ')) this.volume = line.split(' ')[3];
@@ -96,7 +117,7 @@ class Station {
             if (line.startsWith('TLS SHA-256 ')) this.pin = line.slice(12);
             if (line.startsWith('CODE ')) { this.code = line.slice(5); break; }
         }
-        assert.match(this.volume, /^build\/notes\.[a-zA-Z0-9]{8}$/);
+        assert.match(this.volume, dirName);
         assert.ok(this.socket?.startsWith(process.cwd() + '/build/rdp.'));
         assert.ok(/^[a-f0-9]{32}$/.test(this.code));
         this.cert = fs.readFileSync(this.socket + '.crt');
@@ -106,29 +127,62 @@ class Station {
     async connect(first) {
         this.stream = await open(this.socket, this.cert);
         this.stream.on('error', () => {});
-        await handshake(this.stream, 24, false, 1, 432);
-        const display = this.display = new Display(this.stream, 24, 432);
+        await handshake(this.stream, 24, false, 1, rows, 1024, fast, rows - 48);
+        const display = this.display = new Display(this.stream, 24, rows, tall, fast);
         await display.full();
         await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
-        await display.expect(frames[first ? 'initial' : 'saved']);
+        if (tall && !first) {
+            const saved = createHash('sha256').update(this.expected[0]).digest('hex');
+            await display.expect(saved);
+        } else await display.expect(frames[tall ? 'start' : first ? 'initial' : 'saved']);
         await display.expectStrip(true);
-        if (first) {
+        if (first && tall) await this.openApps();
+        else if (first) {
             display.input(...ctrl(24));
             await display.expect(frames.open);
         }
     }
+    async openApps() {
+        const {stroke, click, calendar, text} = require('./appdesk.cjs');
+        const show = async (name, ...events) => {
+            this.display.input(...events);
+            await this.display.expect(frames[name]);
+        };
+        await show('paper', ...stroke(2));
+        await show(this.name + 'written', ...text(this.title), ...stroke(28));
+        await show(this.name + 'calc', ...click(117, 185));
+        await show(this.name + 'copy', ...text(this.math), ...ctrl(46));
+        await show(this.name + 'focus', ...click(117, 120));
+        this.day = await calendar(this.display, ...ctrl(47), ...click(117, 267));
+    }
+    async primeLine(index) {
+        const {click, label} = require('./appdesk.cjs');
+        this.display.input(...click(690, 610), ...this.inputs[index]);
+        for (let n = 0; n < 300; n++) {
+            await this.display.update();
+            const frame = this.display.frame;
+            const ink = (y, value) => label(frame, 622, y, value, 0x1f2936, 0xffffff);
+            if (ink(99, this.title) && ink(141, this.answer) && ink(603, this.lines[index]) &&
+                label(frame, 744, 51, '保存しました', 0xc5efde, 0x155650) &&
+                label(frame, 100, 678, this.day, 0x723550, 0xf4d5da)) return;
+        }
+        throw new Error('missing four-application save');
+    }
     async warm() {
         this.expected = [];
         for (const i of [1, 0]) {
-            this.display.input(...inputs[i]);
-            await this.display.expect(frames[i ? 'written' : 'saved']);
+            if (tall) await this.primeLine(i);
+            else {
+                this.display.input(...this.inputs[i]);
+                await this.display.expect(frames[i ? 'written' : 'saved']);
+            }
             this.expected[i] = Buffer.from(this.display.frame);
         }
     }
     async save(i) {
         const begin = now();
-        this.display.input(...inputs[i]);
+        this.display.input(...this.inputs[i]);
         for (let n = 0; n < 800; n++) {
             await this.display.update();
             if (this.expected[i].equals(this.display.frame)) return now() - begin;
@@ -150,24 +204,24 @@ class Station {
             const [status] = await this.done;
             if (good) {
                 assert.equal(status, 0);
-                const scope = 'rdp/' + Buffer.from(this.volume.slice(-8), 'ascii').toString('hex');
-                execFileSync('build/dirunit', ['--state-scope', scope, 'InkInstalledEast', this.volume + '/session']);
+                const scope = (tall ? 'rdp-desk720/' : 'rdp/') + Buffer.from(this.volume.slice(-8), 'ascii').toString('hex');
+                execFileSync('build/dirunit', ['--state-scope', scope, this.check, this.volume + '/session']);
             }
         } finally {
-            if (/^build\/notes\.[a-zA-Z0-9]{8}$/.test(this.volume))
+            if (dirName.test(this.volume))
                 fs.rmSync(this.volume, {recursive: true, force: true});
         }
     }
 }
 async function run(n) {
-    const stations = Array.from({length: n}, () => new Station());
+    const stations = Array.from({length: n}, (_, index) => new Station(index));
     const all = async fn => {
         const results = await Promise.allSettled(stations.map(fn));
         for (const result of results) if (result.status === 'rejected') throw result.reason;
         return results.map(r => r.value);
     };
     async function idle(attached) {
-        const expected = (attached ? 7 : 6) * n;
+        const expected = (attached ? attachedCount : attachedCount - 1) * n;
         let before;
         for (let i = 0; i < 120; i++) {
             await delay(25);

@@ -131,4 +131,12 @@ foreach ($wrong in @(@{Kit='kit'},@{Kit="/a`n/b"},@{Kit='/a;exit'},@{Kit='/a/../
     try { $null = & $helper @opts } catch { $refused = $true }
     if (!$refused) { throw 'Invalid admin command accepted' }
 }
+# The same check must fail in both shells, even without a hash cmdlet.
+$trusted = [IO.File]::ReadAllBytes($openerPath)
+try {
+    [IO.File]::AppendAllText($openerPath, '# modified')
+    $refused = $false
+    try { $null = & $helper @baseArgs } catch { $refused = $_.Exception.Message -ceq 'Unexpected local launcher.' }
+    if (!$refused) { throw 'Expected a launcher hash failure' }
+} finally { [IO.File]::WriteAllBytes($openerPath, $trusted) }
 Write-Host "Windows RDP operator launch and restart checked offline using $($PSVersionTable.PSVersion)"

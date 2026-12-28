@@ -3,7 +3,8 @@
 # absent memory counter or a remote network round trip from a local sample.
 set -euo pipefail
 export LC_ALL=C
-commit= cpu=
+commit= cpu= prefix=rdp
+if [[ ${1:-} == --desk720 ]]; then prefix=desk720; shift; fi
 case "$#" in
     1)
         case "$1" in
@@ -14,9 +15,9 @@ case "$#" in
     2)
         [[ $1 == saved-local || $1 == saved-ci ]] && [[ $2 =~ ^[0-9a-f]{40}$ ]] || exit 2
         commit=$2 ;;
-    *) echo 'usage: tools/rdp-records local|ci | tools/rdp-records saved-local|saved-ci COMMIT' >&2; exit 2 ;;
+    *) echo 'usage: tools/rdp-records [--desk720] local|ci | tools/rdp-records [--desk720] saved-local|saved-ci COMMIT' >&2; exit 2 ;;
 esac
-awk -F'\t' -v mode="$1" -v hash="$commit" -v cpu="$cpu" '
+awk -F'\t' -v prefix="$prefix" -v mode="$1" -v hash="$commit" -v cpu="$cpu" '
 function positive(v) {return v ~ /^[1-9][0-9]*$/}
 function nonnegative(v) {return v ~ /^(0|[1-9][0-9]*)$/}
 function fail() {bad=1; exit 1}
@@ -24,6 +25,8 @@ BEGIN {
   OFS=FS
   header="commit\thost\tsessions\tphase\twall_ns\tcpu_ticks\thz\tprocesses\trss_kib\tpss_kib\tinputs\tp50_ns\tp95_ns\tmax_ns\tbitmap_bytes"
   print header
+  attached=(prefix=="desk720"?9:7)
+  marker=prefix "-"
   pair=(mode=="ci" || mode=="saved-ci")
 }
 mode!="ci" && NR==1 {
@@ -31,15 +34,16 @@ mode!="ci" && NR==1 {
   next
 }
 mode=="ci" {
-  if ($6 !~ /^rdp-/) next
+  if (index($6,marker)!=1) next
   job=$1
   if (!positive($2)) fail()
   logid=$2
   sub(/^[^\t]*\t[^\t]*\t[^ ]+ /, "")
 }
 {
+  phase=substr($4,length(marker)+1)
   if (NF!=15 || length($1)!=40 || $1!~/^[a-f0-9]+$/ || $2!~/^(x86_64|aarch64)$/ ||
-      $3!~/^[12]$/ || $4!~/^rdp-(startup|connected|interactive|disconnected|reconnect)$/) fail()
+      $3!~/^[12]$/ || index($4,marker)!=1 || phase!~/^(startup|connected|interactive|disconnected|reconnect)$/) fail()
   if (length(hash)==0) hash=$1
   if (!pair && !cpu) cpu=$2
   if (("id" $1)!=("id" hash) || (cpu && $2!=cpu)) fail()
@@ -49,14 +53,14 @@ mode=="ci" {
     run[$2]=logid; jobhost[logid]=$2
   }
   if (++seen[$2,$3,$4]!=1 || !positive($5) || !positive($7) || !positive($8) ||
-      $8!=$3*($4=="rdp-disconnected" ? 6 : 7) || ($9!="" && !positive($9)) ||
+      $8!=$3*(phase=="disconnected" ? attached-1 : attached) || ($9!="" && !positive($9)) ||
       ($10!="" && (!positive($10) || $9=="" || $10+0>$9+0))) fail()
   if (hz[$2] && hz[$2]!=$7) fail()
   hz[$2]=$7
-  if ($4=="rdp-startup" || $4=="rdp-reconnect") {
+  if (phase=="startup" || phase=="reconnect") {
     if ($6!="") fail()
   } else if (!nonnegative($6)) fail()
-  if ($4=="rdp-interactive") {
+  if (phase=="interactive") {
     if (!positive($11) || $11!=$3*32 || !positive($12) || !positive($13) || !positive($14) ||
         $12+0>$13+0 || $13+0>$14+0 || $14+0>$5+0 || !positive($15)) fail()
   } else if ($11!="0" || $12!="" || $13!="" || $14!="" || $15!="") fail()

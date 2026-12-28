@@ -156,6 +156,14 @@ if [[ $dir != --cell && ( -e $dir/composition-local.tsv || -e $dir/composition-c
         tools/composition-records "$label" "$ref" "$dir/composition-$label.tsv"
     done
 fi
+if [[ $dir != --cell && ( -e $dir/desk720-local.tsv || -e $dir/desk720-ci.tsv ) ]]; then
+    ref=$(sed -n '2p' "$dir/local.tsv" | cut -f1)
+    if [[ $dir == docs ]]; then ref=$(sed -n '2p' "$dir/desk720-local.tsv" | cut -f1); fi
+    for label in local ci; do
+        tools/rdp-records --desk720 "saved-$label" "$ref" <"$dir/desk720-$label.tsv" | cmp - "$dir/desk720-$label.tsv"
+    done
+    echo "$ref local and CI four-window RDP measurements checked"
+fi
 if [[ $dir != --cell && ( -e $dir/rdp-local.tsv || -e $dir/rdp-ci.tsv ) ]]; then
     # The checked-in RDP experiments have an independent version. In a
     # generated report, all measurements must share the console commit.

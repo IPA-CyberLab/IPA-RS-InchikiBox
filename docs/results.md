@@ -1816,3 +1816,9 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 [58ab9fb8 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52254800076/job/161594269314) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52254800076/job/161594268723) でも、上の 2 セッション試験を直接経路と RDP 経路で確認した。高さ 384 と 720 を取り違えたヘッダーは双方とも TLS の開始前に拒否した。
 
 [2b0df228 の Windows 11 ARM64 補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52247897736/job/161572121327) では `triolaunch` が子 3 本、終了値 0、`apcnt` の第 1 値は 1073741860。先の 2 回の異常はこの実行では再現しなかった。25H2 26200.10251 en-US での観測であり、対象の日本語版で再現しないとは判定できない。
+
+## 転送先の照合と 4 窓の測定方法
+
+[4e2d4caf の Windows Server 2025 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52256964471/job/161601324457) では PowerShell 7.6.11 が SSH 経由で渡す形式の証明書指紋の一致と別証明書の拒否を確認した。Node.js から起動した Windows PowerShell 5.1 は設定の検証時に `Get-FileHash` を解決できず、照合前に試験が失敗した。両起動スクリプトは TLS と同じ .NET の SHA256 で読み取ったバイト列を検証し、起動ファイルの改変を拒否する試験を加えた。mstsc での画面到達とは別に判定する。
+
+`tools/rdp-profile >build/rdp-profile.tsv` と `tests/rdp-records` の後、`tools/rdp-profile --desk720 >build/desk720-profile.tsv` と `tests/rdp-records --desk720` で測定する。前者のメモ帳 2 本と後者の 4 窓は別々に集計する。後者は 1 組と 2 組で日本語の 13 行目を選択し、置換・保存の入力から画像の照合までを各 32 回測る。接続時 9、切断中 8 プロセスを 1 組とし、最終の保存内容も照合する。いずれも同一ホスト上の自作 RDP クライアントで、SSH や外部回線の遅延は含まない。

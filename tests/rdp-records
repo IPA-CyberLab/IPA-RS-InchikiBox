@@ -3,20 +3,34 @@ set -euo pipefail
 source tools/workspace-env
 tmp=$(mktemp -d)
 trap 'find "$tmp" -depth -delete' EXIT
+reader=(tools/rdp-records)
 sample=build/rdp-profile.tsv
-tools/rdp-records local <"$sample" | cmp - "$sample"
+if [[ $# == 1 && $1 == --desk720 ]]; then
+    reader+=(--desk720)
+    sample=build/desk720-profile.tsv
+    if tools/rdp-records local <"$sample" >/dev/null; then exit 1; fi
+    if tools/rdp-records --desk720 local <build/rdp-profile.tsv >/dev/null; then exit 1; fi
+elif (($#)); then exit 2; fi
+"${reader[@]}" local <"$sample" | cmp - "$sample"
 head -n-1 "$sample" >"$tmp/missing"
 cat "$sample" "$sample" >"$tmp/duplicate"
-awk -F'\t' 'BEGIN{OFS=FS}/rdp-interactive/{$13=$12-1}{print}' "$sample" >"$tmp/order"
-awk -F'\t' 'BEGIN{OFS=FS}/rdp-connected/{$8++}{print}' "$sample" >"$tmp/workers"
-awk -F'\t' 'BEGIN{OFS=FS}/rdp-interactive/{$15=""}{print}' "$sample" >"$tmp/bytes"
+awk -F'\t' 'BEGIN{OFS=FS}/-interactive/{$13=$12-1}{print}' "$sample" >"$tmp/order"
+awk -F'\t' 'BEGIN{OFS=FS}/-connected/{$8++}{print}' "$sample" >"$tmp/workers"
+awk -F'\t' 'BEGIN{OFS=FS}/-interactive/{$15=""}{print}' "$sample" >"$tmp/bytes"
 for test in missing duplicate order workers bytes; do
-    if tools/rdp-records local <"$tmp/$test" >/dev/null; then exit 1; fi
+    if "${reader[@]}" local <"$tmp/$test" >/dev/null; then exit 1; fi
 done
 hash=$(git rev-parse HEAD)
-tools/rdp-records saved-local "$hash" <"$sample" | cmp - "$sample"
-if tools/rdp-records saved-local 0000000000000000000000000000000000000000 <"$sample" >/dev/null; then exit 1; fi
-if tools/rdp-records saved-ci "$hash" <"$sample" >/dev/null; then exit 1; fi
+"${reader[@]}" saved-local "$hash" <"$sample" | cmp - "$sample"
+if "${reader[@]}" saved-local 0000000000000000000000000000000000000000 <"$sample" >/dev/null; then exit 1; fi
+if "${reader[@]}" saved-ci "$hash" <"$sample" >/dev/null; then exit 1; fi
+if (($#)); then
+    # A dropped PE or a connection still attached during the idle sample
+    # would make these measurements incomparable.
+    awk -F'\t' 'BEGIN{OFS=FS}/-disconnected/{$8++}{print}' "$sample" >"$tmp/detach"
+    if "${reader[@]}" local <"$tmp/detach" >/dev/null; then exit 1; fi
+    exit 0
+fi
 # Check log-prefix parsing on actual recorded data from two hosted jobs.
 saved=docs/rdp-ci.tsv
 ref=$(sed -n '2p' "$saved" | cut -f1)
@@ -24,9 +38,9 @@ awk -F'\t' 'NR>1{
   name=$2=="x86_64"?"local (ubuntu-24.04, x86_64)":"local (ubuntu-24.04-arm, aarch64)"
   print name "\t" ($2=="x86_64"?1:2) "\t2026-12-28T00:00:00Z " $0
 }' "$saved" >"$tmp/log"
-tools/rdp-records ci <"$tmp/log" | cmp - "$saved"
-tools/rdp-records saved-ci "$ref" <"$saved" | cmp - "$saved"
+"${reader[@]}" ci <"$tmp/log" | cmp - "$saved"
+"${reader[@]}" saved-ci "$ref" <"$saved" | cmp - "$saved"
 for bad in '1s/\t[12]\t2026-/\t3\t2026-/' 's/\t2\t2026-/\t1\t2026-/' '1s/^local/bad/'; do
     sed "$bad" "$tmp/log" >"$tmp/changed"
-    if tools/rdp-records ci <"$tmp/changed" >/dev/null; then exit 1; fi
+    if "${reader[@]}" ci <"$tmp/changed" >/dev/null; then exit 1; fi
 done

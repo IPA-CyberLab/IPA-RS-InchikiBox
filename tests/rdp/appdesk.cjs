@@ -129,4 +129,4 @@ async function calendar(display, ...events) {
     }, ...events);
     return day;
 }
-module.exports = {operate, operateTall, calendar};
+module.exports = {operate, operateTall, calendar, label, click, stroke, text};

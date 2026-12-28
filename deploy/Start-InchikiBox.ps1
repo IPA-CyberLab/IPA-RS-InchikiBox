@@ -15,8 +15,11 @@ param(
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $opener = Join-Path $PSScriptRoot 'Open-InchikiBox.ps1'
-if ((Get-FileHash -Algorithm SHA256 -LiteralPath $opener).Hash -ne
-    '0e69e085e6ae7e9539894b64a5a5c3c16bc5507041fa406514e44e53a741b046') {
+$sha = [Security.Cryptography.SHA256]::Create()
+try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($opener))).Replace('-','') }
+finally { $sha.Dispose() }
+if ($hash -ne
+    'e952446bd9146808cd16c22bbf7a85ba4ed04bb68aaa19ab413ca1d8d49398a0') {
     throw 'Unexpected local launcher.'
 }
 

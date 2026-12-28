@@ -41,12 +41,11 @@ function Get-InchikiSettings {
         $file.Length -gt 4096) { throw 'Expected a small regular RDP file.' }
     # Hash and derive from the same bytes even if the path is replaced.
     $bytes = [IO.File]::ReadAllBytes($connection)
-    $buffer = [IO.MemoryStream]::new($bytes,$false)
-    try {
-        if ((Get-FileHash -InputStream $buffer -Algorithm SHA256).Hash -ne $expectedSettings) {
-            throw 'Unexpected RDP client settings.'
-        }
-    } finally { $buffer.Dispose() }
+    # A child Windows PowerShell may not have the file-hash module on PSModulePath.
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','') }
+    finally { $sha.Dispose() }
+    if ($hash -ne $expectedSettings) { throw 'Unexpected RDP client settings.' }
     $text = [Text.Encoding]::ASCII.GetString($bytes)
     return $text.Replace('127.0.0.1:13389', "127.0.0.1:$LocalPort")
 }

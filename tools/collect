@@ -32,6 +32,10 @@ if [[ -e build/postcard-usage.tsv ]]; then
 fi
 # RDP is an optional operator tool. Only combine its measurements if
 # invoked locally. Never substitute CI figures for absent local data.
+if [[ -e build/desk720-profile.tsv ]]; then
+    tools/rdp-records --desk720 local <build/desk720-profile.tsv >"$work/desk720-local.tsv"
+    tools/rdp-records --desk720 ci <"$work/log" >"$work/desk720-ci.tsv"
+fi
 if [[ -e build/rdp-profile.tsv ]]; then
     tools/rdp-records local <build/rdp-profile.tsv >"$work/rdp-local.tsv"
     tools/rdp-records ci <"$work/log" >"$work/rdp-ci.tsv"
