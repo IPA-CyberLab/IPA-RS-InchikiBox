@@ -329,7 +329,7 @@ try {
     }
     $seen = @{}
     $start = Get-Date
-    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe') |
+    $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe') $powershell |
         ForEach-Object {
             if ($_ -cmatch $samplePattern) {
                 $stage = "mode=$($Matches[1]) max=$($Matches[2]) phase=$($Matches[4])"

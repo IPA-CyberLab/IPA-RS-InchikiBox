@@ -143,3 +143,11 @@ Ubuntu 24.04 の署名付き noble と 2026-10-05 の noble-updates から、InR
 高さは起動時に固定します。専用の `display720` ソケット、行差分の形式 3、独立した保存ディレクトリを使います。行差分を一度に 96 矩形まで処理し、全体の変更も複数回に分けて送ります。初回の試験で起動時にスタック全体が仮想メモリへ計上され、32 MiB の上限に達しました。[Linux の資源制限](https://man7.org/linux/man-pages/man2/getrlimit.2.html) に従い、高い画面では子の起動前にスタック上限も 2 MiB 以下にします。追加の窓の描画領域は必要時に割り当て、メニューの一時領域も制限します。
 
 Linux x86-64 上でこのページの比較専用 FreeRDP 3.33.1 に 1024 × 768 を指定し、接続コードの入力画面、窓の切替、メモ帳の最下行、保存、カレンダーを含む 18 画面を照合しました。操作欄を含む画面を試験用クライアントと比較し、アプリ部分は直接の描画結果とも比較しました。`tests/appdesk-ui --tall` は両 ISA の役割を入れ替えて保存、終了、再読込を検査し、`tests/rdp-check` は 16、24 ビットで画面右下までの更新と再接続を試します。`mstsc.exe` の実画面到達は別に判定します。
+
+### 標準クライアントが TLS のあとに切れる場合
+
+2026-12-28。[Windows 11 ARM64 の補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52310686103/job/161780230110) で mstsc.exe 10.0.26100.8875 は直接指定で TLS 1.3 と 1.2 が成立し、GCC 設定の受信前に接続が切れた。設定ファイルでは TCP に到達しなかった。イベント 226 の 0x80004005 だけから原因を断定できない。
+
+使い捨ての比較環境で `tests/rdp-windows.ps1` が [補助試験](../tests/rdp-activex.ps1) を起動する。標準クライアント本体とは別に、インストール済みの [MsRdpClient10](https://learn.microsoft.com/en-us/windows/win32/termserv/msrdpclient10) に [サーバー認証必須](https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpclientadvancedsettings4-authenticationlevel) と [CredSSP 有効](https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpclientadvancedsettings6-enablecredsspsupport) を設定して読み戻す。対象は親が確保した 127.0.0.1 の 1 接続のみ。再接続、ドライブ、印刷、スマートカード、クリップボードの転送を切る。信頼ストアとポリシーは変更しない。自動入力、警告の承認、ユーザー名の指定は行わない。
+
+[イベント](https://learn.microsoft.com/en-us/windows/win32/termserv/imstscaxevents-interface) の番号は端末の型ライブラリから得る。[切断理由](https://learn.microsoft.com/en-us/windows/win32/termserv/imstscaxevents-ondisconnected) と [拡張理由](https://learn.microsoft.com/en-us/windows/win32/termserv/imsrdpclient-extendeddisconnectreason)、致命的エラーの番号を記録する。未通知の reason と fatal は -1、準備できなければ unavailable。標準エラーや想定外の文字列は記録しない。ActiveX の結果は mstsc.exe の診断を補うための参考で、画面表示の合否には使用しない。いずれも GCC 受信までに切断し、セッション確立と資格情報の送信には進まない。

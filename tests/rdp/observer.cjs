@@ -36,6 +36,16 @@ function assertOrder(marks) {
     }
 }
 
+// Never include COM strings, localized errors or unexpected child output.
+function controlResult(raw) {
+    if (raw.length > 160 || !raw.endsWith('\n')) return 'unavailable=output';
+    const line = raw.slice(0, -1).replace(/\r$/, '');
+    const fields = /^connecting=[01] connected=[01] reason=-?\d{1,10} extended=-?\d{1,10} fatal=-?\d{1,10}$/;
+    const failure = /^unavailable=(guard|compile|control|events|settings|verify|connect|observe|result) hresult=-?\d{1,10}$/;
+    if (!/[\r\n]/.test(line) && (fields.test(line) || failure.test(line))) return line;
+    return 'unavailable=output';
+}
+
 async function run(self, mode, maxVersion) {
     const tall = mode === 'file768' || mode === 'public768';
     const {key, cert} = issue();
@@ -93,7 +103,7 @@ async function run(self, mode, maxVersion) {
     await once(server, 'listening');
     clock = performance.now();
     const timer = setTimeout(() => { timeLimit = true; finish(); }, self ? 8000 : 15000);
-    let file;
+    let file, control = Buffer.alloc(0);
     try {
         if (self) {
             const {open, initial} = require('./client.cjs');
@@ -112,7 +122,14 @@ async function run(self, mode, maxVersion) {
                 file = fs.realpathSync(path);
                 args = [file, '/public'];
             }
-            if (mode === 'schannel') {
+            if (mode === 'activex') {
+                const probe = ['-NoLogo', '-NoProfile', '-STA', '-NonInteractive',
+                    '-File', 'tests/rdp-activex.ps1', '-Port', String(port)];
+                child = spawn(process.argv[5], probe, {stdio: ['ignore', 'pipe', 'ignore'], timeout: 18000});
+                child.stdout.on('data', chunk => {
+                    if (control.length <= 160) control = Buffer.concat([control, chunk.subarray(0, 161)]);
+                });
+            } else if (mode === 'schannel') {
                 const {initial} = require('./client.cjs');
                 const probe = ['-NoProfile', '-NonInteractive', '-File', 'tests/rdp-schannel.ps1',
                     '-Port', String(port), '-Protocol', maxVersion === 'TLSv1.3' ? 'Tls13' : 'Tls12'];
@@ -133,7 +150,7 @@ async function run(self, mode, maxVersion) {
                 interval = setInterval(sample, 400);
             }
             child.once('error', () => { status = 'spawn-error'; finish(); });
-            child.once('exit', finish);
+            child.once('close', finish);
         }
         await complete;
     } finally {
@@ -159,17 +176,19 @@ async function run(self, mode, maxVersion) {
         attempt?.close();
         server.close();
     }
-    if (mode !== 'schannel' && child?.pid) {
+    if (mode === 'activex') {
+        console.log('ActiveX strict ' + controlResult(control.toString('utf8')));
+    } else if (mode !== 'schannel' && child?.pid) {
         const result = stoppedByTest ? 'stopped' :
             Number.isInteger(child.exitCode) ? String(child.exitCode) : 'unavailable';
         console.log('mstsc completion mode=' + mode + ' max=' + maxVersion + ' exit=' + result);
         console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
     }
-    const label = self ? 'self' : mode === 'schannel' ? 'Schannel' : 'mstsc';
+    const label = self ? 'self' : mode === 'activex' ? 'ActiveX' : mode === 'schannel' ? 'Schannel' : 'mstsc';
     console.log(label + ' elapsed_ms mode=' + mode + ' max=' + maxVersion + ' ' + marks.join(' ') +
         ' total=' + elapsed() + ' stoppedByTest=' + stoppedByTest);
     if (self) assertOrder(marks);
-    console.log((self ? 'self' : mode === 'schannel' ? 'Schannel' : 'mstsc') + ' transport=' + status + ' security=' + security +
+    console.log(label + ' transport=' + status + ' security=' + security +
         ' depth=' + depth + ' desktop=untested mode=' + mode + ' max=' + maxVersion +
         ' error=' + failure + ' timeout=' + timeLimit + ' requested=' + requested);
     if (mode === 'schannel') return status === 'gcc' && depth === 24 && child.exitCode === 0;
@@ -178,17 +197,26 @@ async function run(self, mode, maxVersion) {
 }
 const self = process.argv[2] === '--self';
 check((self && process.platform === 'linux' && process.argv.length === 3) ||
-    (process.argv[2] === '--windows' && process.platform === 'win32' && process.argv.length === 5 &&
+    (process.argv[2] === '--windows' && process.platform === 'win32' && process.argv.length === 6 &&
         process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_EVENT_NAME === 'push'),
     'requires an isolated Windows comparison job');
 process.exitCode = 1;
 (async () => {
+    const example = 'connecting=1 connected=0 reason=50331656 extended=0 fatal=-1';
+    const skipped = 'unavailable=settings hresult=-2147467259';
+    check(controlResult(example + '\r\n') === example && controlResult(skipped + '\n') === skipped,
+        'control diagnostic');
+    for (const bad of ['', example, example + ' user\n', example + '\n\n', example + '\n' + skipped + '\n',
+        'unavailable=arbitrary hresult=-1\n', 'x'.repeat(161) + '\n'])
+        check(controlResult(bad) === 'unavailable=output', 'control filter');
     await run(self, 'public', 'TLSv1.3');
     await run(self, 'public', 'TLSv1.2');
     await run(self, 'public768', 'TLSv1.3');
     if (!self) {
         await run(false, 'file', 'TLSv1.3');
         await run(false, 'file768', 'TLSv1.3');
+        if (fs.existsSync(process.argv[5])) await run(false, 'activex', 'TLSv1.3');
+        else console.log('ActiveX comparison unavailable');
         const v13 = await run(false, 'schannel', 'TLSv1.3');
         const v12 = await run(false, 'schannel', 'TLSv1.2');
         check(v13 && v12, 'Windows transport comparison failed');
