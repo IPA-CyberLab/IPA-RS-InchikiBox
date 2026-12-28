@@ -78,6 +78,8 @@ jobs:
     steps:
       - name: Run matching reference PE only
         shell: pwsh
+        env:
+          CHECK_PUBLIC_MSI: ${{ github.ref == 'refs/heads/master' && contains(github.event.head_commit.message, '[verify-msi]') }}
         run: |
           $scratch = [IO.Directory]::CreateDirectory((Join-Path $env:GITHUB_WORKSPACE 'build/tmp'))
           $env:TMP = $env:TEMP = $env:TMPDIR = $scratch.FullName
@@ -85,7 +87,12 @@ jobs:
           git -c core.autocrlf=false fetch --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
           git -c core.autocrlf=false checkout --detach FETCH_HEAD
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'commit mismatch' }
+          $mediaError = $null
+          if ($env:CHECK_PUBLIC_MSI -eq 'true') {
+            try { ./tests/installer-signature.ps1 -FetchPublicMedia } catch { $mediaError = $_; Write-Warning $_ }
+          }
           $comparisonError = $null
           try { ./tests/rdp-windows.ps1 } catch { $comparisonError = $_; Write-Warning $_ }
           ./tests/reference.ps1 -SmokeOnly -DisposableClipboard -DisposableRegistry
+          if ($mediaError) { throw $mediaError }
           if ($comparisonError) { throw $comparisonError }

@@ -2540,3 +2540,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28。Linux x86-64。`source tools/workspace-env && tools/host && tests/runtime-values && tests/negative`。gspreset は従来両 ISA でロード失敗、変更後は双方 `changed=1 checks=2`、終了値 0。Clang が挿入したスタック検査が関数 2 回の復帰で呼ばれた。別の初期値を使った gsother は 255 で明示的に拒否。Linux AArch64 用クロスビルドと監査を実施。自作 PE の Windows 比較では初期値が置換されたかを記録する。
 
 2026-12-28。手元の Linux x86-64。`source tools/workspace-env && tools/host && tests/install-sequence && tests/install-dll && tests/install-pair && tests/install-dependencies && tests/install-dependencies --start`。自作の各 ISA の MSI で実行許可がない場合、2 本目だけ承認がない場合、エントリー欠落、テンプレートの機種不一致の診断を区別。最後のケースは DLL の呼び出しよりも前に 1633 で終了した。拒否時は保存先の不変、正常時は DLL のゲスト呼び出し、別 ISA からの再読込、サービスの起動を検査。Linux AArch64 向けはクロスビルド、監査。
+
+2026-12-28。e4872d49 の [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52392375351/job/162059906657) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52392375351/job/162059906761) の比較は共に exportpool の 14 で失敗した。72 名前と序数の最初の呼び出しは通過後、存在しない 73 番の戻り値と最終エラーを合わせた検査で停止。gscookie のゼロ初期値も両 Windows で initialized=0 という差を確認した。
+
+[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) の再試験では元の DLL と client.exe をそのまま残す。追加の report.exe は同じ DLL を 2 回ロードし、存在しない名前、73、65535 の順で NULL を検査し、毎回直後の最終エラーを出力。Windows 比較では従来の 14 と独立に、往復で全 144 回の実呼び出し、計 11520 とエラー値の再現性を検査する。`tests/runtime-libs` で変更前の自作ランタイムは両ゲストに対し `miss=127,127,127/127,127,127 exports=72 total=11520`。

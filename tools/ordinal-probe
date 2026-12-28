@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/exportpool/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/report.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/exportpool/report.def -l "$out/report.lib"
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -DREPORT_MISSES -c tests/exportpool/client.c -o "$out/report.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/report.exe" \
+        "$out/report.obj" "$out/report.lib"
+done
+(cd build/exportpool && sha256sum */report.exe >REPORT.sha256)
+cmp tests/exportpool/REPORT.sha256 build/exportpool/REPORT.sha256

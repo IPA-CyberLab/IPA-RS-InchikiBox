@@ -23,7 +23,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
     throw 'Windows Firewall must be enabled'
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
-$testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
+$testOrder = 'exportreport','0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','manyframes','gspreset','gsother','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'exportpool','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
@@ -94,9 +94,13 @@ foreach ($opt in $testOrder) {
         $name = "$guest-$($opt.Substring(2)).exe"
     }
     $manifest = 'SHA256SUMS'
-    if ($opt -eq 'exportpool') {
+    if ($opt -in 'exportpool','exportreport') {
         $folder = 'tests/exportpool'
         $name = "$guest/client.exe"
+        if ($opt -eq 'exportreport') {
+            $manifest = 'REPORT.sha256'
+            $name = "$guest/report.exe"
+        }
         $lib = "$guest/IBMany.dll"
         $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
@@ -817,7 +821,7 @@ foreach ($opt in $testOrder) {
             }
             continue
         }
-        if ($opt -in 'dll','modules','chain','visits','dynamic','exportpool','stock','endnotify','delayreplay','delay') {
+        if ($opt -in 'dll','modules','chain','visits','dynamic','exportpool','exportreport','stock','endnotify','delayreplay','delay') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
@@ -840,8 +844,20 @@ foreach ($opt in $testOrder) {
                     if ($guest -eq 'x86_64') {
                         if ($p.ExitCode -ne 0 -or $trace -cne 'shAnronnnhnD-hAnronnnhnDe') { throw 'delay load' }
                     } elseif ($p.ExitCode -ne 54 -or $trace -cne 'shAn') { throw 'repeated ARM64 delay thunk' }
+                } elseif ($opt -eq 'exportreport') {
+                    # The old client stops at its assumed ordinal error.
+                    # Measure it on both passes and require all successful calls.
+                    if ($p.ExitCode -ne 0 -or
+                        $trace -cnotmatch '^miss=127,([0-9]{1,10}),([0-9]{1,10})/127,\1,\2 exports=72 total=11520$') {
+                        throw "Export name and ordinal report $($p.ExitCode)"
+                    }
+                    if ($env:GITHUB_ACTIONS -eq 'true') {
+                        Write-Host "::notice title=Ordinal comparison::$guest $trace"
+                    }
                 } elseif ($opt -eq 'exportpool') {
-                    if ($p.ExitCode -ne 0 -or $trace -cne 'exports=72 total=11520') { throw "72 public exports $($p.ExitCode)" }
+                    # Keep the original failed assertion reproducible. Do
+                    # not remove it or count it as a successful second pass.
+                    if ($p.ExitCode -ne 14 -or $trace) { throw "Original ordinal assertion $($p.ExitCode)" }
                 } elseif ($opt -eq 'dynamic') {
                     if ($p.ExitCode -ne 0 -or $trace -cne 'cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh') { throw "dynamic DLL step $($p.ExitCode)" }
                 } elseif ($opt -eq 'chain') {

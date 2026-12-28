@@ -1,0 +1,114 @@
+# Windows reference only. Never open an installation session or extract
+# payloads. A trusted MSI signature grants no permission to run its DLLs.
+[CmdletBinding()]
+param([switch]$FetchPublicMedia)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/workspace.ps1"
+
+function Copy-InchikiPublicMsi([string]$Name, [IO.Stream]$OutStream, [long]$Bytes) {
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $handler.UseDefaultCredentials = $false
+    $client = [Net.Http.HttpClient]::new($handler)
+    $limit = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(180))
+    try {
+        $url = [Uri]::new("https://pkgs.tailscale.com/stable/$Name")
+        $reply = $client.GetAsync($url, [Net.Http.HttpCompletionOption]::ResponseHeadersRead,
+            $limit.Token).GetAwaiter().GetResult()
+        try {
+            if ([int]$reply.StatusCode -ne 200 -or
+                ($null -ne $reply.Content.Headers.ContentLength -and
+                $reply.Content.Headers.ContentLength -ne $Bytes)) { throw 'Unexpected media response' }
+            $inputStream = $reply.Content.ReadAsStream($limit.Token)
+            $block = [byte[]]::new(65536)
+            $total = 0L
+            while ($true) {
+                $n = $inputStream.ReadAsync($block, 0, $block.Length, $limit.Token).GetAwaiter().GetResult()
+                if (!$n) { break }
+                $total += $n
+                if ($total -gt $Bytes) { throw 'Oversized media response' }
+                $OutStream.Write($block, 0, $n)
+            }
+            if ($total -ne $Bytes) { throw 'Incomplete media response' }
+        } finally { $reply.Dispose() }
+    } finally {
+        $limit.Dispose()
+        $client.Dispose()
+    }
+}
+
+function Test-InchikiMsiIdentity([IO.Stream]$Stream, [long]$Bytes, [string]$Expected) {
+    $Stream.Position = 0
+    if ($Stream.Length -ne $Bytes) { return $false }
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream))
+    return $hash -ceq $Expected
+}
+
+$prior = Enter-InchikiWorkspace
+$owned = $false
+try {
+    $native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    if ([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -ne $native) {
+        throw 'Native comparison process required'
+    }
+    switch ($native) {
+        'X64' {
+            $cpu = 'amd64'
+            $bytes = 171610112L
+            $expected = '9B7BEF47BC3B6EB717118FC591413321EB0737C59B801C5347EC71DD25CAB38B'
+        }
+        'Arm64' {
+            $cpu = 'arm64'
+            $bytes = 178188288L
+            $expected = 'A1EEE062B29E7CB4464E212D29AA7F2C7DAD526BA2AC710D1D8070515E0B0E99'
+        }
+        default { throw 'Unknown reference architecture' }
+    }
+    $name = "tailscale-setup-1.106.6-$cpu.msi"
+    # Negative controls use only a private in-memory test sequence.
+    $sample = [IO.MemoryStream]::new([byte[]](1,2,3))
+    try {
+        if ((Test-InchikiMsiIdentity $sample 3 $expected) -or
+            (Test-InchikiMsiIdentity $sample $bytes $expected)) { throw 'Invalid input accepted' }
+    } finally { $sample.Dispose() }
+    if ($FetchPublicMedia) {
+        $file = Join-Path $env:TEMP ("msi-" + [Guid]::NewGuid().ToString('N') + '.msi')
+        $save = [IO.File]::Open($file, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+            [IO.FileShare]::None)
+        $owned = $true
+        try { Copy-InchikiPublicMsi $name $save $bytes } finally { $save.Dispose() }
+    } else {
+        $file = Join-Path $env:TEMP $name
+    }
+    if (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw 'Unexpected media link'
+    }
+    # Keep the pinned file open without sharing writes or deletions while
+    # Windows verifies the embedded signature using the current trust policy.
+    $locked = [IO.File]::Open($file, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+    try {
+        if (!(Test-InchikiMsiIdentity $locked $bytes $expected)) { throw 'Media identity mismatch' }
+        $sig = Get-AuthenticodeSignature -LiteralPath $file
+        $status = $sig.Status.ToString()
+        $kind = $sig.SignatureType.ToString()
+        Write-Host "MSI reference cpu=$cpu version=1.106.6 bytes=$bytes sha256=$expected type=$kind status=$status"
+        if ($status -cne 'Valid' -or $kind -cne 'Authenticode' -or !$sig.SignerCertificate) {
+            throw 'Windows did not validate the embedded signature'
+        }
+        $signer = $sig.SignerCertificate
+        $nameType = [Security.Cryptography.X509Certificates.X509NameType]::SimpleName
+        $publisher = $signer.GetNameInfo($nameType, $false)
+        if ($publisher -cne 'Tailscale Inc.') { throw 'Unexpected media publisher' }
+        $id = $signer.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+        $stamped = $null -ne $sig.TimeStamperCertificate
+        Write-Host "MSI signer cpu=$cpu publisher=$publisher cert_sha256=$id timestamp_present=$stamped executed=False"
+        if ($env:GITHUB_ACTIONS -eq 'true') {
+            Write-Host "::notice title=MSI signature::$cpu 1.106.6 $status $kind cert_sha256=$id timestamp_present=$stamped"
+        }
+    } finally { $locked.Dispose() }
+} finally {
+    try { if ($owned) { [IO.File]::Delete($file) } }
+    finally { Exit-InchikiWorkspace $prior }
+}

@@ -66,6 +66,11 @@ done
 (cd tests/exportpool && sha256sum --strict --quiet -c SHA256SUMS)
 for arch in x86_64 aarch64; do
     root=tests/exportpool/$arch
+    (cd tests/exportpool && sha256sum -c --quiet REPORT.sha256)
+    timeout 10 build/inchiki --dynamic "$root/report.exe" "$root/IBMany.dll" </dev/null >"$tmp/out" 2>"$tmp/err"
+    [[ ! -s $tmp/err ]]
+    printf 'miss=127,127,127/127,127,127 exports=72 total=11520' | cmp - "$tmp/out"
+    echo "Guest $arch $(cat "$tmp/out")"
     dll=$root/IBMany.dll
     offset=$(LC_ALL=C grep -aobF IBMany.dll "$dll" | cut -d: -f1)
     [[ $offset =~ ^[0-9]+$ ]]

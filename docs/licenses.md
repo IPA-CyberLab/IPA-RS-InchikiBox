@@ -762,3 +762,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。gspreset、gsother は自作 MIT の C、既存の自作 DEF と Ubuntu LLVM 18.1.3 の `-fstack-protector-strong` を使用。[Clang オプション](https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fstack-protector-strong) を確認。両 ISA の OBJ でコンパイラーの追加した呼び出し先と変数がこの自作 C 内で解決され、未解決のシンボルは自作 DEF にある 3 API のみと確認した。CRT、外部プロテクター、第三者の実装やライブラリを取り込まない。4 本の PE は試験用。
 
 2026-12-28。MSI 停止理由の診断と試験は自作 MIT。既存の LLVM、シェル、試験用 DLL を使用。アプリの媒体や証明書、追加の依存は配布物に含めない。
+
+2026-12-28。公開関数の番号指定の測定と DEF は自作 MIT。元の自作 DLL を再利用し、監査済み LLVM 18.1.3 で追加の 2 PE のみを生成した。公式 MSI の照合用 PowerShell スクリプトも自作 MIT。既存の Windows 比較機の PowerShell 7.6、.NET 10、Windows の Authenticode サービスを利用。1.106.6 は依頼対象の検査データで、本体からリンクや呼び出しをせず、再配布物に含めない。信頼ストアの変更も行わない。

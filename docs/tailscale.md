@@ -529,3 +529,9 @@ done
 ### 手順 337 の停止理由を確認
 
 2026-12-28。公式 1.106.6 の両媒体の SHA-256 を照合。Linux x86-64 上で両 ISA の自作セットアップ要求と msiserver の 4 通りが `sequence=337 type=257 status=50 done=28 skipped=36 reason=no-approved-dll` で停止した。CPU 種別を調べるコードの実行前で、サービスの ISA によらず独立に許可された DLL がない。認可済みの自作 DLL の場合とは区別する。同じ未確認の媒体から抜き出したものを独立した承認原本扱いにしない。後続の手順や端末の登録には進んでいない。
+
+### Windows 参照環境での媒体署名の確認
+
+2026-12-28。Windows 上の PowerShell 7.6 で `./tests/installer-signature.ps1` を実行する。入力は `build/tmp` に置いた同じ ISA の上記の公式 MSI。`-FetchPublicMedia` を付けたときだけ、版と ISA を固定した公式 HTTPS URL からリダイレクトを許可せずに取得し、終了時に取得分だけを削除する。既存の Windows 比較ジョブでは master への push で先頭コミットに `[verify-msi]` を明記した場合だけ、この取得と検査を実施する。ゲスト実行試験とは別の段階で実施する。
+
+ファイル長、SHA-256 を先に照合し、書き換えと削除を共有せずにハンドルを維持して [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) で確認する。条件は埋め込み署名、Windows の判定 Valid、署名者名 Tailscale Inc.。[署名証明書の SHA-256](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate.getcerthashstring?view=net-10.0) とタイムスタンプ証明書の有無も記録する。[Windows Installer の署名](https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-windows-installer) の照合は媒体に対するものであり、個々のファイルの認可、ホスティングや再配布の権利は別途必要。インストーラー、DLL、サービスの実行や展開は行わない。
