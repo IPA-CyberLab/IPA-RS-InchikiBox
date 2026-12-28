@@ -11,6 +11,8 @@ cleanup() {
 trap cleanup EXIT
 # Exercise real descriptors before the launcher test closes the extras.
 tools/preflight build/boundary
+env -i IB_TEST_VALUE=private IB_TEST_EMPTY= build/boundary --startup environment
+echo "Worker startup environment storage cleared with argv and auxv intact"
 printf A-owned >"$tmp/own"
 printf B-isolated >"$tmp/other"
 printf C-media >"$tmp/media"

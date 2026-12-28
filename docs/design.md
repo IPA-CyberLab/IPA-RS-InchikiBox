@@ -2180,3 +2180,7 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### ARM64 の巻き戻し用 CONTEXT の実測
 
 2026-12-28。[RtlUnwindEx](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlunwindex) の引数と [ARM64 の例外処理](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170)（MSVC 17.0 系）を参照。復帰時の PC・SP・X0 と、第 5 引数の作業領域に残る CONTEXT を別々に観測した。Windows 11 ARM64 25H2 では目標までのフレーム数が偶数のとき作業領域が呼び出し元に進み、奇数のときは目標に残る。作業領域に戻り値と CONTEXT_UNWOUND_TO_CALL を反映。生きている PC・SP はいずれも目標へ戻す。公開 API が作業領域の残り方まで保証するとは仮定せず、日本語の対象ビルドでも再比較する。
+
+### ホストの環境変数の寿命
+
+2026-12-28。Linux man-pages 6.20 の [execve](https://man7.org/linux/man-pages/man2/execve.2.html)、[proc_pid_environ](https://man7.org/linux/man-pages/man5/proc_pid_environ.5.html)、[PR_SET_DUMPABLE](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) を確認。静的 ELF の初期スタックに環境変数の文字列も残るため、inchiki と通常の seat ではワーカーを作る前に文字列と envp の各ポインターを volatile 書き込みで消す。argv、auxv とゲスト独自の環境ブロックは維持。専用の RDP 起動経路はホスト側で execve に環境を渡すため別扱いとし、tools/rdp-host で env -i と必要なパスのみを使用する。コマンドラインに秘密を置かない。起動直後の読取、同一 UID の別プロセス、Pod 間の権限や外部からの認証はこの試験の対象外。

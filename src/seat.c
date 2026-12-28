@@ -485,6 +485,7 @@ void boot(long *a) {
     long argc = a[0];
     if (argc == 4 && equal(argv[1], "rdp-host"))
         rdp_host(argv[2], argv[3], argv + argc + 1);
+    discard_host_environment((u64 *)a);
     int notify = 0;
     while (argc > 1) {
         if (!wide_screen && equal(argv[1], "--wide"))

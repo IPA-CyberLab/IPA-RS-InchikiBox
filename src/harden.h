@@ -5,6 +5,20 @@ enum {
     HostPid = Audit == 0xc000003e ? 39 : 172,
     HostParent = Audit == 0xc000003e ? 110 : 173
 };
+// These freestanding Linux entry points receive argc, argv and envp on
+// the initial stack. No host environment variable belongs to the guest.
+// Clear the kernel-supplied string storage as well as the pointer array
+// before a worker or ordinary seat process can inherit it. Stop at the
+// envp terminator and preserve argv and the auxiliary vector.
+static inline void discard_host_environment(u64 *initial) {
+    volatile u64 *env = initial + initial[0] + 2;
+    while (*env) {
+        volatile u8 *text = (volatile u8 *)*env;
+        while (*text)
+            *text++ = 0;
+        *env++ = 0;
+    }
+}
 static int prepare_process(void) {
     u64 no_core[2] = {0, 0};
     return !call(Prctl, 38, 1, 0) && !call(Prctl, 4, 0, 0) && !call(Prctl, 3, 0, 0) &&

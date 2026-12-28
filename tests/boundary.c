@@ -149,7 +149,53 @@ static _Noreturn void inherited_policy(char **argv) {
     CHECK(call(Socket, 1, 1, 0) == 3);
     quit(0);
 }
+static void environment_case(void) {
+    char name[] = "program", arg[] = "argument";
+    char first[] = "WORKER_EXAMPLE=sample", empty[] = "", last[] = "A=";
+    u64 simulated[] = {2,         (u64)name, (u64)arg, 0,    (u64)first, (u64)empty,
+                       (u64)last, 0,         6,        4096, 0,          0};
+    discard_host_environment(simulated);
+    CHECK(simulated[0] == 2 && simulated[1] == (u64)name && simulated[2] == (u64)arg);
+    CHECK(name[0] == 'p' && arg[0] == 'a');
+    for (unsigned i = 3; i < 8; i++)
+        CHECK(!simulated[i]);
+    CHECK(simulated[8] == 6 && simulated[9] == 4096);
+    for (unsigned i = 0; i < sizeof first; i++)
+        CHECK(!first[i]);
+    CHECK(!*empty && !last[0] && !last[1]);
+    discard_host_environment(simulated);
+    CHECK(simulated[8] == 6);
+}
+// This mode starts with two deliberately synthetic Linux variables.
+// Inspect the storage after wiping, without reporting any values.
+static _Noreturn void live_environment(u64 *args) {
+    const char *mode = (const char *)args[2], *subject = (const char *)args[3];
+    for (unsigned i = 0; i < sizeof "--startup"; i++)
+        CHECK(mode[i] == "--startup"[i]);
+    for (unsigned i = 0; i < sizeof "environment"; i++)
+        CHECK(subject[i] == "environment"[i]);
+    u64 *env = args + args[0] + 2;
+    CHECK(env[0] && env[1] && !env[2]);
+    volatile u8 *a = (volatile u8 *)env[0], *b = (volatile u8 *)env[1];
+    unsigned la = 0, lb = 0;
+    while (a[la])
+        la++;
+    while (b[lb])
+        lb++;
+    CHECK(la && lb);
+    u64 aux = env[3];
+    discard_host_environment(args);
+    CHECK(!env[0] && !env[1] && !env[2] && env[3] == aux);
+    for (unsigned i = 0; i <= la; i++)
+        CHECK(!a[i]);
+    for (unsigned i = 0; i <= lb; i++)
+        CHECK(!b[i]);
+    quit(0);
+}
 void boot(u64 *args) {
+    if (args[0] == 3)
+        live_environment(args);
+    environment_case();
     if (args[0] == 8)
         inherited_policy((char **)(args + 1));
     if (args[0] == 2)

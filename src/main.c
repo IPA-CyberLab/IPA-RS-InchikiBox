@@ -248,6 +248,7 @@ static int monitor_extent(const char *s, int *width, int *height) {
 void boot(long *args) {
     if (!prepare_process())
         fail("launch protection (no_new_privs, dump or core)", 0);
+    discard_host_environment((u64 *)args);
     long count = args[0] - 1;
     long *files = args + 2;
     const char *suffix[Clients] = {0};
