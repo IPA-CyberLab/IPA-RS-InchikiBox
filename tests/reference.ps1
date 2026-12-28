@@ -22,6 +22,7 @@ Write-Host "$($os.Caption) $($os.Version) $arch $cpu"
 if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne True) {
     throw 'Windows Firewall must be enabled'
 }
+& "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += 'cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'

@@ -45,7 +45,7 @@ static u32 query_self(const u64 *a) {
         encode(p + 16, 8, guest_affinity());
         encode(p + 24, 4, 8); // normal base priority
         encode(p + 32, 8, process_id);
-        if (child_mode && process_id == guest_pid(1))
+        if (child_mode && process_slot())
             encode(p + 40, 8, guest_pid(0));
     }
     if (a[4])

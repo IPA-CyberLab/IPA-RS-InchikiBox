@@ -49,7 +49,7 @@ static u32 thread_id(unsigned i) {
 static _Noreturn void finish_process(u32 status) {
     // A Unix exit status has only eight bits. Send all 32 Windows bits
     // before exiting, then let the broker signal completion after wait4.
-    if (child_mode && process_id == guest_pid(1)) {
+    if (child_mode && process_slot()) {
         Message m = {.op = ProcessFinished, .a = status};
         if (!rpc(&m))
             fail("child status", status);

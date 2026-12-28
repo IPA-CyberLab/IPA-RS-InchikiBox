@@ -54,8 +54,8 @@ static int caption_switch(unsigned target) {
 // permission after input, a change of foreground or a withdrawn parent.
 static int can_activate(unsigned owner) {
     return !keyboard_owner || keyboard_owner == owner + 1 ||
-           (workspace && child_mode && child.started && child_foreground && keyboard_owner == 1 &&
-            owner == 1);
+           (workspace && child_mode && owner && child_foreground == owner &&
+            launched[owner].started && keyboard_owner == 1);
 }
 // Each window procedure executes on its own thread. Notify the previous
 // queue without making the new foreground thread wait for it to pump.
@@ -397,7 +397,7 @@ static u32 desk_request(unsigned owner, Message *m, u64 now, int *defer) {
         // Only the foreground launcher can return to its own live child.
         // A real pointer press is always bound to its original recipient.
         int peer = owner != target;
-        if (peer && (!workspace || !child_mode || !child.started || owner || target != 1 ||
+        if (peer && (!workspace || !child_mode || owner || !target || !launched[target].started ||
                      keyboard_owner != 1 || m->a || buttons || capture_owner || dropped.owner))
             return 5;
         if (n || m->a > 1)

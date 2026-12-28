@@ -83,7 +83,7 @@ static void malformed_startup(u64 in, u64 out, u64 err) {
             memmove(m.data + 1, p + sizeof payload, 24);
             break;
         }
-        CHECK(process_request(0, &m) == 87 && !child.created && !opens[1]);
+        CHECK(process_request(0, &m) == 87 && !launched[1].created && !opens[1]);
     }
 }
 static Message object(u32 op, u64 h, u32 mask, u32 flags) {
@@ -94,6 +94,7 @@ static Message object(u32 op, u64 h, u32 mask, u32 flags) {
 void boot(void) {
     static PipeStore store;
     pipe_store = &store;
+    clients = 2;
     image_paths[1] = (GuestImage){.path = {'C', ':', '\\', 'x'}, .name = 3, .length = 4};
     Message m = launch();
     CHECK(process_request(0, &m) == 5);
@@ -102,16 +103,16 @@ void boot(void) {
     CHECK(process_request(1, &m) == 5);
     m = launch();
     m.value = ~0ul;
-    CHECK(process_request(0, &m) == 87 && !child.created);
+    CHECK(process_request(0, &m) == 87 && !launched[1].created);
     m = launch();
     m.data[8] = 1;
-    CHECK(process_request(0, &m) == 87 && !child.created);
+    CHECK(process_request(0, &m) == 87 && !launched[1].created);
     m = launch();
     const u16 duplicate[] = u"A=b\0a=c\0";
     memcpy(m.data + 6, duplicate, sizeof duplicate);
     m.value = sizeof duplicate;
     m.n = 6 + sizeof duplicate;
-    CHECK(process_request(0, &m) == 87 && !child.created);
+    CHECK(process_request(0, &m) == 87 && !launched[1].created);
     m = launch();
     m.a = 7;
     CHECK(process_request(0, &m) == 87);
@@ -120,18 +121,18 @@ void boot(void) {
     CHECK(process_request(0, &m) == 87);
     m = launch();
     m.inherit = 0x4000;
-    CHECK(process_request(0, &m) == 87 && !child.created);
+    CHECK(process_request(0, &m) == 87 && !launched[1].created);
     m = launch();
     m.data[0] = 'y';
     CHECK(process_request(0, &m) == 2);
     m = launch();
     m.data[2] = m.data[3] = 0;
-    CHECK(process_request(0, &m) == 87 && !opens[0] && !child.created);
+    CHECK(process_request(0, &m) == 87 && !opens[0] && !launched[1].created);
     for (unsigned i = 0; i < OpenCount - 1; i++)
-        handles[0][i].completion = &child.primary;
+        handles[0][i].completion = &launched[1].primary;
     opens[0] = OpenCount - 1;
     m = launch();
-    CHECK(process_request(0, &m) == 4 && !child.created && opens[0] == OpenCount - 1);
+    CHECK(process_request(0, &m) == 4 && !launched[1].created && opens[0] == OpenCount - 1);
     memset(handles[0], 0, sizeof handles[0]);
     opens[0] = 0;
     // A forged packet must not give the child any capabilities. Leave
@@ -167,7 +168,7 @@ void boot(void) {
     m = redirect(in, out, err);
     m.n = 22;
     CHECK(process_request(0, &m) == 87);
-    CHECK(!opens[1] && !child.created && tx->refs[1] == 2 && rx->refs[0] == 1);
+    CHECK(!opens[1] && !launched[1].created && tx->refs[1] == 2 && rx->refs[0] == 1);
     Message event = {.op = OpenEvent, .inherit = 1};
     object_request(0, &event);
     static SectionStore pages;
@@ -184,14 +185,14 @@ void boot(void) {
     m.value |= 4ul << 32;
     encode(m.data + m.n, 4, 0x002e002e);
     m.n += 4;
-    CHECK(process_request(0, &m) == 87 && !child.created);
+    CHECK(process_request(0, &m) == 87 && !launched[1].created);
     m = launch();
     m.value |= 2ul << 32;
     encode(m.data + m.n, 2, 'D');
     m.n += 2;
     m.c = 1;
     workspace = keyboard_owner = 1;
-    CHECK(process_request(0, &m) == 267 && !child.created && !opens[1] && signal->refs == 1);
+    CHECK(process_request(0, &m) == 267 && !launched[1].created && !opens[1] && signal->refs == 1);
     CHECK(!child_foreground);
     m = (Message){.op = CreateFolder, .n = 2, .data = {'D', 0}};
     object_request(0, &m);
@@ -208,7 +209,7 @@ void boot(void) {
     m.n += sizeof launch_info;
     m.c |= StartExtra;
     m.inherit = 0x8003;
-    CHECK(!process_request(0, &m) && child.created && !child.started);
+    CHECK(!process_request(0, &m) && launched[1].created && !launched[1].started);
     CHECK(child_foreground && !can_activate(1)); // still suspended
     Message remove = (Message){.op = RemoveFolder, .n = 2, .data = {'d', 0}};
     object_request(0, &remove);
@@ -239,7 +240,7 @@ void boot(void) {
     CHECK(process_request(1, &m) == 6);
     m = (Message){.op = ProcessFinished, .a = 0xabcdef20};
     CHECK(process_request(1, &m) == 5);
-    child.started = 1;
+    launched[1].started = 1;
     CHECK(can_activate(1));
     select_foreground(1);
     CHECK(!child_foreground && keyboard_owner == 2);
@@ -265,7 +266,7 @@ void boot(void) {
     CHECK(process_request(1, &m) == 5);
     m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessExit};
     CHECK(!process_request(0, &m) && m.b == 259);
-    child.primary = (Completion){.done = 1, .status = 27};
+    launched[1].primary = (Completion){.done = 1, .status = 27};
     child_disconnect(1, 0x20);
     m = (Message){.op = ProcessInfo, .value = process, .a = QueryProcessHandles};
     CHECK(!process_request(0, &m) && !m.b);
@@ -281,5 +282,54 @@ void boot(void) {
     CHECK(!signal->refs && !page->refs && !page->handles);
     CHECK(!rx->state && !tx->state);
     CHECK(!lookup(0, thread) && !lookup(0, process));
+    // Additional slots each have their own immutable launch snapshot.
+    // A dormant or different peer cannot read it or report its exit.
+    clients = 4;
+    image_paths[2] = (GuestImage){.path = {'Y'}, .length = 1};
+    image_paths[3] = (GuestImage){.path = {'Z'}, .length = 1};
+    workspace = keyboard_owner = 1;
+    m = launch();
+    m.data[0] = 'z';
+    m.data[2] = 0x33;
+    CHECK(!process_request(0, &m) && m.c == guest_pid(3) && launched[3].created);
+    u32 third = m.a, third_thread = m.b;
+    CHECK(child_foreground == 3 && !can_activate(1) && !can_activate(3));
+    m = (Message){.op = CommandLine, .n = 32};
+    CHECK(process_request(3, &m) == 87 && !m.n);
+    m = (Message){.op = CommandLine, .n = 32};
+    CHECK(process_request(2, &m) == 6 && !m.n);
+    m = (Message){.op = ProcessFinished, .a = 33};
+    CHECK(process_request(2, &m) == 6 && !launched[3].reported);
+    m = launch();
+    m.data[0] = 'y';
+    m.data[2] = 0x22;
+    CHECK(process_request(3, &m) == 5 && !launched[2].created);
+    m = launch();
+    m.data[0] = 'y';
+    m.data[2] = 0x22;
+    m.inherit = 2;
+    CHECK(!process_request(0, &m) && m.c == guest_pid(2));
+    u32 second = m.a;
+    launched[2].started = launched[3].started = 1;
+    CHECK(child_foreground == 2 && can_activate(2) && !can_activate(3));
+    m = (Message){.op = ProcessInfo, .a = ResumePrimary, .value = third_thread};
+    CHECK(process_request(2, &m) == 6);
+    m = (Message){.op = CommandLine, .n = 32};
+    CHECK(!process_request(3, &m) && m.n == 8 && m.data[0] == 0x33 && !m.inherit);
+    m = (Message){.op = CommandLine, .n = 32};
+    CHECK(!process_request(2, &m) && m.n == 8 && m.data[0] == 0x22 && m.inherit == 2);
+    m = (Message){.op = ProcessFinished, .a = 0x33000055};
+    CHECK(!process_request(3, &m) && !launched[2].reported);
+    child_disconnect(3, 0x55);
+    m = (Message){.op = ProcessInfo, .value = second, .a = QueryProcessExit};
+    CHECK(!process_request(0, &m) && m.b == 259);
+    m = (Message){.op = ProcessInfo, .value = third, .a = QueryProcessExit};
+    CHECK(!process_request(0, &m) && m.b == 0x33000055);
+    m = (Message){.op = ProcessFinished, .a = 0x22000055};
+    CHECK(!process_request(2, &m));
+    child_disconnect(2, 0x55);
+    m = (Message){.op = ProcessInfo, .value = second, .a = QueryProcessExit};
+    CHECK(!process_request(0, &m) && m.b == 0x22000055);
+    release_all(0);
     quit(0);
 }

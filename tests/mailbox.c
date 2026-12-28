@@ -165,7 +165,7 @@ static void test_focus_state(u64 first, u64 second) {
                   .b = pair16(100, 42),
                   .c = PopupVisible | RaisePopup | ActivatePopup};
     CHECK(!deliver(1, &m) && keyboard_owner == 1);
-    child_mode = child.started = child_foreground = 1;
+    child_mode = launched[1].started = child_foreground = 1;
     CHECK(can_activate(1));
     // Trusted keyboard input invalidates an unused child activation.
     queue_input((u8[]){0, 'A'}, 12);
@@ -184,7 +184,7 @@ static void test_focus_state(u64 first, u64 second) {
     m = (Message){.op = PromotePopup, .value = first};
     CHECK(deliver(1, &m) == 5 && keyboard_owner == 2);
     select_foreground(0);
-    child_mode = child.started = 0;
+    child_mode = launched[1].started = 0;
     desk[1].deactivate = 0;
     input_wait.owner = 2;
     input_wait.delivered = input_wait.press = 1;

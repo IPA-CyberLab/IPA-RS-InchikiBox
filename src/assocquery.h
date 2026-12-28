@@ -88,7 +88,8 @@ static u32 assoc_query(const u64 *a, int wide) {
         if (missing && field == AssocProgId) {
             if (!(flags & AssocIgnoreUnknown)) {
                 static const u16 fallback[] = u"Unknown";
-                return assoc_output((const u8 *)fallback, sizeof fallback - 2, wide, flags, a[4], a[5]);
+                return assoc_output((const u8 *)fallback, sizeof fallback - 2, wide, flags, a[4],
+                                    a[5]);
             }
             if (wide && a[4] && load(a[5], 4))
                 save(a[4], 2, 0);
@@ -99,11 +100,12 @@ static u32 assoc_query(const u64 *a, int wide) {
         return 0x80070000u | last_error;
     const u8 *data = value;
     if (command) {
-        if (!open_verb(a[3], wide) || !approved_command(value, bytes, value, &bytes))
+        unsigned slot;
+        if (!open_verb(a[3], wide) || !approved_command(value, bytes, value, &bytes, &slot))
             return 0x80070000u | last_error;
         if (field == AssocExecutable) {
-            data = (const u8 *)image_paths[1].path;
-            bytes = image_paths[1].length * 2;
+            data = (const u8 *)image_paths[slot].path;
+            bytes = image_paths[slot].length * 2;
         }
     }
     return assoc_output(data, bytes, wide, flags, a[4], a[5]);

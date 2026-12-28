@@ -6,7 +6,7 @@ static int no_foreground;       // non-interactive session, no foreground permis
 static unsigned keyboard_owner; // one-based, unlike the always-defined Z order
 // Only the broker can grant a newly launched child its first activation.
 // This is separate from the short-lived permission for a pointer press.
-static int child_foreground;
+static unsigned child_foreground; // a child slot, zero means no grant
 // Finish a button transition or a complete shortcut before hit-testing
 // the next record. WM_LBUTTONDOWN can change capture and a new foreground
 // window can interrupt a partially delivered chord. Each wait is bounded

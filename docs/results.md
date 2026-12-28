@@ -1738,8 +1738,16 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 
 [28d752ca の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52235293459/job/161532111280) で、起動と再開のコマンド作成、起動情報の読取り、不正入力の拒否を Windows PowerShell 5.1.26100.34029 と PowerShell 7.6.11 で確認。模擬の標準入出力を使った試験で、SSH による Linux への接続と標準クライアントの手動操作は未検証。
 
+[8ede5edf の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52237830534/job/161540171890) で UI Automation を使用できた。ファイル起動から 411 ms 時点で対象プロセスの直下の窓が 1 個、画面外でない窓とモーダルの検出は 0 個、主ウィンドウは未検出。15 秒以内の TCP 接続なし。直接指定で TLS 1.3 と 1.2 が成立してから切断までそれぞれ 34 ms、23 ms。切断後はどちらも主ウィンドウあり、画面外でない窓とモーダルの検出は 0 個。3 回とも試験側が待機を打ち切った。この観測だけでは、別プロセスの確認画面や未対応の状態取得を除外できない。
+
 ## 関連付けの再照会
 
 [Windows の 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52201207603) と [次の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52202604887) で、`assocfind`、`assocwa`、`assocaw`、`imgorder`、`execwide`、`execansi`、`imgcounts`、`imgpipe`、`assocprobe` の各 PE の SHA-256 と 96 ワードを照合し、Windows の x64 と ARM64 で同じ観測値を得た。対象は英語環境の 26100.34034 と 26200.10251。後の比較の初回 x64 ジョブでは別の `editpaste` が失敗した。既存の期待値と PE を保ち、[再試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52202604887/job/161452076847) で通った。クリップボードの変動原因は未特定。
 
 手元の両 PE で最初の 4 試験は各 96 ワードが一致。最初の assocprobe は短いバッファー、ANSI の長さ問い合わせ、未登録の拡張子で 19 ワードの違いがあった。専用 PE を追加し、[容量](../tests/assocsmall/observed.txt)、[切り詰め](../tests/assocclip/observed.txt)、[未登録](../tests/assocnone/observed.txt)、[元の照会](../tests/assocprobe/observed.txt) を [比較用 x64 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678271) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52212893415/job/161460678386) で観測した。両参照機の `findfirst` と `findcross` も同一の結果で、以後は上記 4 組を含めた 6 組で Windows の全記録と照合する。修正後の手元 x86-64 では、親子 2 ISA ずつの 4 通りで 4 組の全 96 ワードが一致した。CP932 の途中での打切りと、ProgID 以外の短い出力はローカルの適合試験であり、日本語版 Windows で未検証。
+
+## 3 本の子の選択起動
+
+2026-12-28、手元の Linux x86-64 コンテナ。`tools/host && tests/launch-set` で [同一の PE](../tests/triolaunch/SHA256SUMS) を複製し、親 1 本と子 3 本それぞれに x64 または ARM64 を指定した 16 通りを実行した。各組で指定順を変えて 2 回ずつ、引数、環境の複製、プロセスとスレッドの識別、停止状態、最後に作った子の先行再開、32 ビットの終了コードを確認した。子の終了値 0x12340042、0x43210042、0x00010042 はすべて下位 8 ビットが等しい。3 本未満の起動、保留中の親の終了、同名と未承認ファイルの拒否も確認した。
+
+文書の関連付けでは最初、拒否を期待する Other.exe を許可したため assocquery が検査 22 で終了した。これを別ケースとして残した。別名 Alias.exe と同じバイト列の Note Pad.exe を最後の候補として許可すると、x64 → ARM64 と ARM64 → x64 の双方で対象を選択し、編集、再起動後の照会と 96 ワードの照合に成功した。従来の `tests/associations`、`tests/processes`、`tests/launch-arguments` と単体試験 child、handletable、mailbox、systems も通過。AArch64 向け Linux ELF はクロスビルド済み。日本語版 Windows 実機は未検証。Windows 参照用の [試験](../tests/triolaunch/reference.ps1) は 4 本とも同じネイティブ PE を用いる。

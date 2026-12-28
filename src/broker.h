@@ -439,8 +439,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == RetireThread && child_mode && i == 1 && !m->a)
-        child.primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == RetireThread && child_mode && i && !m->a)
+        launched[i].primary = (Completion){.done = 1, .status = m->b};
     if (m->op >= ScManager && m->op <= ScAcknowledge) {
         service_request(i, c);
         return;
@@ -517,7 +517,7 @@ static void handle_request(unsigned i) {
     }
     if (desktop && (m->op == Input || m->op == Output))
         fail("desktop owns stdio", i);
-    if (child_mode && i == 1 && child.standard[0] &&
+    if (child_mode && i && launched[i].standard[0] &&
         (m->op == Input || m->op == Output || m->op == ErrorOutput))
         fail("child stdio redirected", i);
     if (m->op >= OpenDisk) {
@@ -603,7 +603,7 @@ static _Noreturn void broker(void) {
     greeting[8] = '!';
     for (unsigned i = 0; i < clients; ++i) {
         int deferred =
-            ((service_mode || child_mode) && i == 1) || (device_mode && !service_mode && !i);
+            (service_mode && i == 1) || (child_mode && i) || (device_mode && !service_mode && !i);
         if (!exact(Write, channels[i].reply[1], greeting, deferred ? 8 : 9))
             quit(255);
     }
@@ -845,7 +845,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             quit(255);
         volume_serial = decode(greeting, 8);
         u8 ready = greeting[8];
-        if (ready == '-' && (service_mode || child_mode) && i == 1)
+        if (ready == '-' && ((service_mode && i == 1) || (child_mode && i)))
             quit(0);
         if (ready != '!' || !(u32)volume_serial)
             fail("broker handshake", 0);

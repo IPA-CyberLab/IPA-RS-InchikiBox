@@ -1,0 +1,93 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki build/seat
+(cd tests/triolaunch && sha256sum -c SHA256SUMS)
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+run() {
+    local code=0
+    timeout 15 build/inchiki --defer-children --session "$@" >"$dir/out" || code=$?
+    if ((code)) || [[ -s $dir/out ]]; then
+        echo "unexpected child set result $code $*" >&2
+        exit 1
+    fi
+}
+reject() {
+    local msg=$1 code=0
+    shift
+    timeout 5 "$@" >"$dir/out" 2>"$dir/error" || code=$?
+    [[ $code != 0 && $code != 124 && ! -s $dir/out ]]
+    grep -Fq -- "$msg" "$dir/error" || { cat "$dir/error" >&2; exit 1; }
+}
+fixture() {
+    cp "tests/triolaunch/$1.exe" "$dir/$2.exe"
+}
+for parent in x86_64 aarch64; do
+    for name in Launch Exclusive Pair Cancel; do fixture "$parent" "$name"; done
+    for blue in x86_64 aarch64; do
+        fixture "$blue" Blue
+        for green in x86_64 aarch64; do
+            fixture "$green" Green
+            for red in x86_64 aarch64; do
+                fixture "$red" Red
+                # The PE creates Blue, Green, Red and resumes Red first.
+                run "$dir"/{Launch,Red,Blue,Green}.exe
+                run "$dir"/{Exclusive,Green,Red,Blue}.exe
+                echo "CreateProcessW parent=$parent Blue=$blue Green=$green Red=$red snapshot and completion passed"
+            done
+        done
+    done
+    run "$dir"/{Pair,Green,Blue}.exe
+    run "$dir"/{Pair,Blue,Green,Red}.exe
+    run "$dir"/{Cancel,Green,Blue,Red}.exe
+    # A missing program fails in the guest, before the others are resumed.
+    fixture "$parent" Wrong
+    code=0
+    timeout 12 build/inchiki --defer-children --session "$dir"/{Launch,Blue,Green,Wrong}.exe || code=$?
+    [[ $code == 6 ]]
+done
+fixture x86_64 bLUE
+reject 'ambiguous deferred' build/inchiki --defer-children --session "$dir"/{Launch,Blue,bLUE}.exe
+reject 'ambiguous deferred' build/inchiki --defer-children --session "$dir"/{Blue,Red,bLUE}.exe
+reject 'needs a parent' build/inchiki --defer-children --session "$dir"/{Launch,Blue}.exe
+reject 'no independently launched' build/inchiki --process-args 3 bypass --defer-children \
+    --session "$dir"/{Launch,Blue,Green}.exe
+reject 'needs two or three' build/seat --workspace --defer-children serve \
+    "$dir" build/inchiki "$dir"/{Launch,Blue}.exe
+reject 'needs two or three' build/seat --workspace --defer-children --extra-window "$dir/Green.exe" \
+    --process-args 3 bypass serve "$dir" build/inchiki "$dir"/{Launch,Blue}.exe
+echo 'Deferred sets rejected conflicting names, unapproved programs and supplied peer arguments'
+
+# The approved document handler is last. It cannot be inferred from the
+# filename suffix, the first deferred slot, or the bytes of the program.
+for suite in assocedit assocquery assocread; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
+for parent in x86_64 aarch64; do
+    target=x86_64
+    if [[ $parent == x86_64 ]]; then target=aarch64; fi
+    state="$dir/letters-$parent"
+    scope="trio/${parent//_/-}"
+    cp "tests/assocedit/$target.exe" "$dir/Note Pad.exe"
+    cp "tests/assocedit/$target.exe" "$dir/Other.exe"
+    # assocquery deliberately expects Other.exe to be absent (step 22).
+    # With it explicitly approved, lookup must succeed and trip that check.
+    build/inchiki --state-scope "$scope" --create-state "$state-allowed"
+    code=0
+    timeout 12 build/inchiki --state-scope "$scope" --monitor 640x480 --state "$state-allowed" \
+        --defer-children --session "tests/assocquery/$parent.exe" "$dir"/{Red,Other}.exe \
+        "$dir/Note Pad.exe" >"$dir/record" || code=$?
+    [[ $code == 22 && ! -s $dir/record ]]
+    mv "$dir/Other.exe" "$dir/Alias.exe"
+    build/inchiki --state-scope "$scope" --create-state "$state"
+    for probe in assocquery assocread; do
+        timeout 12 build/inchiki --state-scope "$scope" --monitor 640x480 --state "$state" \
+            --defer-children --session "tests/$probe/$parent.exe" "$dir"/{Red,Alias}.exe \
+            "$dir/Note Pad.exe" >"$dir/record"
+        [[ $(stat -c%s "$dir/record") == 384 ]]
+        od -An -v -tu4 "$dir/record" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "} END {print ""}' \
+            | cmp tests/assocwide/expected.txt -
+    done
+    echo "Deferred association $parent -> $target selected last child, edited and reopened"
+done

@@ -96,7 +96,7 @@ static long start(char **args, int *keys, int *pixels) {
         if (allow_dynamic)
             argv[at++] = "--dynamic";
         if (defer_child)
-            argv[at++] = "--defer-child";
+            argv[at++] = defer_child == 2 ? "--defer-children" : "--defer-child";
         if (installed)
             argv[at++] = "--installed";
         argv[at++] = workspace ? "--workspace-rows" : wide_screen ? "--desktop-rows" : "--desktop";
@@ -486,6 +486,8 @@ void boot(long *a) {
             workspace = wide_screen = 1;
         else if (!defer_child && equal(argv[1], "--defer-child"))
             defer_child = 1;
+        else if (!defer_child && equal(argv[1], "--defer-children"))
+            defer_child = 2;
         else if (!notify && equal(argv[1], "--notify"))
             notify = 1;
         else if (!installed && equal(argv[1], "--installed"))
@@ -564,8 +566,11 @@ void boot(long *a) {
     int packed_output = passed == 3 && equal(argv[1], "export");
     int attach = passed == 3 && equal(argv[1], "attach");
     unsigned libraries = 0;
-    if (defer_child && (!workspace || !serve || extra_count || suffix[1]))
+    if (defer_child == 1 && (!workspace || !serve || extra_count || suffix[1]))
         die("--defer-child needs a served pair and parent-supplied child arguments");
+    if (defer_child == 2 &&
+        (!workspace || !serve || !extra_count || suffix[1] || suffix[2] || suffix[3]))
+        die("--defer-children needs two or three peers and parent-supplied child arguments");
     if (extra_count && (!workspace || !serve))
         die("extra windows require a served workspace");
     for (unsigned i = 0; i < ClientLimit; i++)
@@ -581,7 +586,8 @@ void boot(long *a) {
     if (((installed || scope) && (!serve || !state_file)) || (allow_dynamic && !libraries) ||
         (!serve && (notify || interactive || libraries || volume_kib)) ||
         !(prepare || serve || browser || ascii || once || attach || remote || packed_output))
-        die("usage: seat [--wide|--workspace [--defer-child]] [--notify] [--interactive] "
+        die("usage: seat [--wide|--workspace [--defer-child|--defer-children]] [--notify] "
+            "[--interactive] "
             "[--volume-kib N] "
             "[--state-scope TENANT/SESSION] [--installed] "
             "[--extra-window FILE ...] [--process-args INDEX TEXT] "

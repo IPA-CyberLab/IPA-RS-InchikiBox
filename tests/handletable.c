@@ -90,14 +90,15 @@ static void inherited(void) {
     u32 second = run(0, (Message){.op = CopyHandle, .value = dir}).value;
     CHECK(lookup(0, second)->cursor == first && first->refs == 2);
     static const u16 image[] = u"Q";
+    clients = 2;
     image_paths[1] = (GuestImage){.name = 0, .length = 1, .path = {'Q'}};
     child_mode = 1;
     Message start = {.op = Launch, .a = 2, .n = 8, .b = 4, .c = 1, .value = 4};
     memcpy(start.data, image, 2);
     start.data[2] = 'Q';
     CHECK(!process_request(0, &start) && start.a >= ReusedBase && start.b >= ReusedBase);
-    CHECK(lookup(0, start.a)->completion == &child.process);
-    CHECK(lookup(0, start.b)->completion == &child.primary);
+    CHECK(lookup(0, start.a)->completion == &launched[1].process);
+    CHECK(lookup(0, start.b)->completion == &launched[1].primary);
     CHECK(lookup(1, dir) && lookup(1, dir)->cursor == first && !lookup(1, second) &&
           first->refs == 3);
     close_ok(0, dir);

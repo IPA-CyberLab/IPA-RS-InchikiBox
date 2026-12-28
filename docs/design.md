@@ -190,7 +190,7 @@ Windows 11 の [GetMessageW](https://learn.microsoft.com/en-us/windows/win32/api
 
 [PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb) から [RTL_USER_PROCESS_PARAMETERS](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-rtl_user_process_parameters) の ImagePathName と CommandLine へつなぐ。Linux のディレクトリ名は渡さず仮想の `C:\Inchiki\` を使う。[GetCommandLineW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getcommandlinew) と [GetModuleFileNameW](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew) から取得できる。親は子のプロセスと初期スレッドを別々に待機・照会・閉鎖できる。子の 32 ビットの終了値を通知し、仲介側が Linux の終了を確認後にプロセスをシグナル状態にする。親が未起動の子を残して終了した場合は待機中の実行プロセスも破棄する。
 
-子はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。検索パス、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
+各子の起動はセッション内で 1 回、引数は終端を除いて最大 511 UTF-16 単位。起動パスはファイル名または仮想の絶対パス。検索パス、名前付きデスクトップ、子からの孫の起動は未対応。子の失敗を Linux での通常終了と混同しないよう、未実装命令などで終了通知が来なければセッションを停止する。
 
 [起動試験](../tests/launch) の ARM64 バイナリで、起動情報の初期化と待機配列作成が MOVI と EXT で停止した。LLVM 18.1.3 の逆アセンブルと別の即値を使うアセンブルで符号化を照合し、[単体試験](../tests/parallel.c) に即値展開、部分レジスターのゼロ化、上書きする元と先が同じ場合を追加した。
 
@@ -1557,3 +1557,13 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 2026-12-28、Win32 デスクトップ API の公開版を参照。[日別メモ](../tests/daybook/client.c) は [CreateWindowExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-createwindowexw) のトップレベル窓を [SW_SHOWMINNOACTIVE](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) で用意する。既存の予定表に入力を残して起動するため。ユーザーの選択は [LBN_SELCHANGE](https://learn.microsoft.com/en-us/windows/win32/controls/lbn-selchange) で受ける。[LB_SETCURSEL](https://learn.microsoft.com/en-us/windows/win32/controls/lb-setcursel) による選択はこの通知を送らないため、前日と翌日の操作は明示的に編集欄を更新する。[EM_LIMITTEXT](https://learn.microsoft.com/en-us/windows/win32/controls/em-limittext) で通常入力を制限し、ファイルからの読込は別に長さ、月、署名、終端と残りのゼロを検査する。
 
 4 プロセスが同じ手動リセットの [名前付きイベント](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) を開き、[メッセージと終了を同時に待つ](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex)。独立した月別ファイルを使い、書き込み量、フラッシュとハンドルの閉鎖を確認してから [MoveFileExW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) で置換する。保存にはゲストの描画状態やハンドルを含めない。異常終了時の永続性、同じ月を複数の書き手で同時更新する規則、Windows 11 日本語版での通知順序は未検証。
+
+## 複数の子プロセスを選んで起動する
+
+2026-12-28 確認。Windows 11 26H2 のデスクトップ向け Win32 で、[CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)、[ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread)、[GetProcessId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessid)、[GetThreadId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadid)、[WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects)、[GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) を参照した。
+
+- 従来の `--child` と `--defer-child` の組数制限を維持する。複数の起動先を認める場合は管理側が `--defer-children` と `--session`、`--workspace` または `--workspace-rows` を選ぶ。先頭が親、残り 2 本または 3 本が子の候補。各 PE は起動ごとに 1 回だけ使える。子からの孫の起動は拒否する。
+- 既存の仲介プロセスと最大 4 本の実行プロセスの境界を保つ。隔離後のホストプロセス生成を増やさず、各実行プロセスを開始通知まで待たせる。未起動の分も Linux のプロセス数に含める。親の終了時には未使用と保留中の分を回収する。これは Windows 側の一般的なプロセス寿命に対する制約である。
+- [起動処理](../src/family.h) は管理者が承認した仮想パスかその末尾を照合する。現状の大文字・小文字の同一視は ASCII の範囲。新しいモードでは末尾の重複を事前に拒否する。関連付けは引用符付きの絶対パスを必須とし、[検索](../src/association.h) と [コマンドの照会](../src/assocquery.h) でも同じ候補を選ぶ。親の指示に含まれる文字列は Linux のシェルやファイル検索に渡さない。
+- 仲介側は子ごとに開始状態、引数、環境、作業ディレクトリ、ハンドル、プロセスと初期スレッドの完了を保持する。照会は親の有効なハンドルの参照先、終了通知は実際の送信元で決める。ゲストが提示した PID で相手を選ばない。Linux 側の終了を確認するまでは親に終了を通知しない。
+- [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) に対し、前面にいる親の直近の起動先だけに初回の前面化を認める。入力があれば権利を取り消す。別の子の起動時にその前面化を横取りできないことを [仲介の単体試験](../tests/child.c) で確認する。

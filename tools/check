@@ -60,6 +60,7 @@ timeout 20 tests/abandon sharing
 timeout 20 tests/abandon atomicpair
 timeout 30 tests/diskviews
 timeout 45 tests/processes
+timeout 90 tests/launch-set
 timeout 45 tests/varmatrix
 timeout 45 tests/workdirs
 timeout 45 tests/dirwalk

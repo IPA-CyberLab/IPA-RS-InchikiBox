@@ -91,7 +91,7 @@ static void prepare_parameters(unsigned slot) {
     save(PEB + 32, 8, PROCESS_PARAMETERS);
     process_string(PROCESS_PARAMETERS + 96, IMAGE_PATH, (const u8 *)image->path, 2 * image->length);
     if (slot && child_mode) {
-        Message m = {.op = CommandLine, .n = sizeof child.command};
+        Message m = {.op = CommandLine, .n = sizeof launched[slot].command};
         u64 lengths = rpc(&m);
         unsigned cmd = lengths, dir = (u16)(lengths >> 32), extra = lengths >> 48;
         if (extra > m.n || extra > StartBytes)

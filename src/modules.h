@@ -128,7 +128,7 @@ static int by_module_address(u64 address, int exact_base) {
             return i;
     return -1;
 }
-// Process metadata is scoped to the worker or the one process it launched.
+// Process metadata is scoped to the worker or one of its launched processes.
 // Do not open procfs or use names, PIDs or object counts from Linux.
 static const GuestImage *process_image_path(u64 handle, int need_dos) {
     if (handle == ~0ul)
@@ -136,13 +136,16 @@ static const GuestImage *process_image_path(u64 handle, int need_dos) {
     Message m = {.op = ProcessInfo, .a = QueryProcessId, .value = handle};
     if (!rpc(&m))
         return 0;
-    if (!child_mode || process_slot() || m.b != guest_pid(1))
+    unsigned slot = 1;
+    while (slot < clients && m.b != guest_pid(slot))
+        ++slot;
+    if (!child_mode || process_slot() || slot >= clients)
         fail("invalid process query reply", m.b);
     if (need_dos && m.c) {
         error(31);
         return 0;
     }
-    return image_paths + 1;
+    return image_paths + slot;
 }
 static u64 copy_image_name(const GuestImage *image, const u64 *a, int wide, int basename) {
     u32 capacity = a[2];

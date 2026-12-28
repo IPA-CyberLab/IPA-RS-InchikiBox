@@ -58,7 +58,8 @@ static int class_default(const u8 *part, unsigned n, int command, u8 *text, unsi
 
 // Keep lookup and execution on the same validated command grammar. An
 // informational query never issues a process handle or authorizes a launch.
-static int approved_command(const u8 *id, unsigned id_size, u8 *value, unsigned *size) {
+static int approved_command(const u8 *id, unsigned id_size, u8 *value, unsigned *size,
+                            unsigned *slot) {
     unsigned bytes;
     if (!class_default(id, id_size, 1, value, &bytes))
         return 0;
@@ -71,13 +72,13 @@ static int approved_command(const u8 *id, unsigned id_size, u8 *value, unsigned 
         env_order(value + bytes - tail, tail, (const u8 *)argument, tail))
         return error(50);
     unsigned program = bytes - 2 - tail;
-    if (!child_mode || process_slot() || program != 2 * image_paths[1].length ||
-        !child_image(value + 2, program))
+    *slot = child_image(value + 2, program);
+    if (!child_mode || process_slot() || !*slot || program != 2 * image_paths[*slot].length)
         return error(5);
     *size = bytes;
     return 1;
 }
-static int document_handler(const Name *name) {
+static int document_handler(const Name *name, unsigned *slot) {
     unsigned length = units(name), dot = length;
     while (dot && name->ch[dot - 1] != '.' && name->ch[dot - 1] != '\\')
         --dot;
@@ -87,7 +88,7 @@ static int document_handler(const Name *name) {
     unsigned bytes;
     return class_default((const u8 *)(name->ch + dot - 1), 2 * (length - dot + 1), 0, value,
                          &bytes) &&
-           approved_command(value, bytes, value, &bytes);
+           approved_command(value, bytes, value, &bytes, slot);
 }
 
 static int shell_path(const u8 *raw, unsigned bytes, u64 directory, int wide, ResolvedPath *path) {
@@ -133,8 +134,7 @@ static int shell_target(u64 file_name, u64 directory, int wide, int lookup, Shel
     }
     if (!allowed)
         return error(lookup && program ? 2 : 5);
-    *slot = 1;
-    if (program && child_image(raw, n))
+    if (program && (*slot = child_image(raw, n)))
         return 1;
     // Do not treat URI schemes as drive designators or file associations.
     for (unsigned i = 0; i < n; i += 2)
@@ -149,9 +149,10 @@ static int shell_target(u64 file_name, u64 directory, int wide, int lookup, Shel
     if (program) {
         _Static_assert(PathUnits <= ImageUnits, "normalized executable path");
         unsigned length = full_path(&path.relative, 0, raw);
-        return child_image(raw, length * 2) || error(2);
+        *slot = child_image(raw, length * 2);
+        return *slot || error(2);
     }
-    if (!lookup && !document_handler(&path.relative))
+    if (!lookup && !document_handler(&path.relative, slot))
         return 0;
     Message m = {.op = AttributesDisk};
     put_path(&m, &path.relative);
@@ -160,7 +161,7 @@ static int shell_target(u64 file_name, u64 directory, int wide, int lookup, Shel
         return 0;
     if (attrs & 16)
         return error(5);
-    if (lookup && !document_handler(&path.relative))
+    if (lookup && !document_handler(&path.relative, slot))
         return 0;
     doc->bytes = 2 * full_path(&path.relative, 0, doc->text);
     return 1;

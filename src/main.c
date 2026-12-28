@@ -214,8 +214,9 @@ void boot(long *args) {
     if (!cap_resource(9, 32ul << 20))
         fail("input memory limit", 0);
     while (count >= 2) {
-        if (same_option((char *)files[0], "--defer-child") && !defer_child) {
-            defer_child = 1;
+        int multiple = same_option((char *)files[0], "--defer-children");
+        if (!defer_child && (multiple || same_option((char *)files[0], "--defer-child"))) {
+            defer_child = multiple ? 2 : 1;
             files++;
             count--;
             continue;
@@ -316,8 +317,10 @@ void boot(long *args) {
         workspace || row_stream || (count == 3 && same_option((char *)files[0], "--desktop-wide"));
     desktop = wide_screen || (count == 3 && same_option((char *)files[0], "--desktop"));
     if (defer_child) {
-        if (!workspace || count != 3)
+        if (defer_child == 1 && (!workspace || count != 3))
             fail("--defer-child needs a two-program workspace", count);
+        if (defer_child == 2 && ((!workspace && !session) || count < 4))
+            fail("--defer-children needs a parent and two or three approved programs", count);
         child_mode = 1;
     }
     share_installed = installed && (workspace || session);
@@ -350,6 +353,8 @@ void boot(long *args) {
              "--session a.exe b.exe [c.exe [d.exe]] | "
              "[--interactive] [--installed] --workspace[-rows] a.exe b.exe [c.exe [d.exe]] | "
              "[--interactive] --defer-child [--installed] --workspace[-rows] a.exe b.exe | "
+             "--defer-children [--installed] --session|--workspace[-rows] a.exe b.exe c.exe "
+             "[d.exe] | "
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
@@ -394,6 +399,8 @@ void boot(long *args) {
             select_volume_program(i);
         set_arguments(i, suffix[i]);
     }
+    if (defer_child == 2)
+        check_child_names(processes);
     unsigned slot = isolate(processes, allocate_worker, prepare_broker_images);
     read_guest_ticks = performance_ticks;
     view_access = section_access;
