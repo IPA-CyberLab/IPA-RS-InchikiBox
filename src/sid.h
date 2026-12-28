@@ -247,6 +247,19 @@ static int account_local(const u16 *text, unsigned n, const u16 *host) {
     }
     return !n || account_equal(text, n, u".") || account_equal(text, n, host);
 }
+static int account_named(const GuestAccount *r, const u16 *station, const u16 *name, unsigned n) {
+    unsigned i = 0;
+    while (i < n && name[i] != '\\')
+        i++;
+    if (i == n)
+        return account_equal(name, n, r->name);
+    if (!i)
+        return 0;
+    const u16 *domain = r->domain ? r->domain : station;
+    if (!account_equal(name, i, domain) && (r->domain || !account_equal(name, i, u".")))
+        return 0;
+    return account_equal(name + i + 1, n - i - 1, r->name);
+}
 static u64 account_lookup(int by_name, const u64 *a) {
     if (!a[1] || !a[3] || !a[5] || !a[6])
         return error(87);
@@ -261,18 +274,12 @@ static u64 account_lookup(int by_name, const u64 *a) {
             return error(50);
     }
     GuestSid supplied, sid;
-    unsigned prefix = 0, n = 0;
+    unsigned n = 0;
     if (by_name) {
         p = a[1];
         if (!guest_text(&p, 1, (u8 *)text, sizeof text, &bytes))
             return 0;
         n = bytes / 2;
-        while (prefix < n && text[prefix] != '\\')
-            prefix++;
-        if (prefix == n)
-            prefix = 0;
-        else if (!prefix)
-            return error(NoSidMapping);
     } else if (!sid_fetch(a[1], &supplied))
         return error(SidInvalid);
     for (unsigned i = 0; i < sizeof account_directory / sizeof *account_directory; i++) {
@@ -281,11 +288,7 @@ static u64 account_lookup(int by_name, const u64 *a) {
         if (!sid_known(r->kind, 0, &sid))
             return error(50);
         if (by_name) {
-            if (prefix && !account_equal(text, prefix, domain) &&
-                (r->domain || !account_equal(text, prefix, u".")))
-                continue;
-            unsigned offset = prefix ? prefix + 1 : 0;
-            if (!account_equal(text + offset, n - offset, r->name))
+            if (!account_named(r, station, text, n))
                 continue;
         } else if (!sid_equal(&supplied, &sid))
             continue;

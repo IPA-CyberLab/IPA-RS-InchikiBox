@@ -395,3 +395,5 @@ OLEAUT32 の候補番号 4 個と `GetShortPathNameW`、`SetFilePointer` を追�
 2026-12-28。1.106.6 の 337 番で OpenProcessToken、GetTokenInformation、LookupPrivilegeValueW、AdjustTokenPrivileges を解決。`msilink` の未解決宣言は x64 47/248、ARM64 46/239、599 番は両方 22。照会用の自作 PE だけを実行し、外部 DLL は未実行。サービス登録・通信は未成立。
 
 2026-12-28。記述子初期化、DACL 設定・照会、制御フラグ照会を追加。自作 `msilink` の両 ISA で、1.106.6 の 337 番の未解決宣言は x64 43/248、ARM64 42/239。599 番は各 22。外部 DLL の実行・サービス導入は未成立。
+
+2026-12-28。BuildTrusteeWithSidW、SetEntriesInAclW、GetExplicitEntriesFromAclW を追加。自作 `msilink` の両 ISA で 1.106.6 の 337 番は x64 40/248、ARM64 39/239 が未解決。599 番は各 22。外部 DLL をロードせず宣言だけを比較した。

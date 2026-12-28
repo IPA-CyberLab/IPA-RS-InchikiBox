@@ -2241,3 +2241,9 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 ### 2026-12-28 セキュリティ記述子の往復
 
 手元 Linux x86-64 の `tests/runtime-values` で、自作 `sdcheck` は x64 と ARM64 共に `acl=2,52 flags=4102 relative=100 absolute=40`。拒否と許可の順、削除、再挿入、所有者とグループ、制御ビット、必要長、絶対形式への復元を検査。private では ACL の容量不足、末尾 ACE の切断、過大な SID、ヘッダー内と巻き戻るオフセットを拒否。ARM64 用のホストは手元でクロスビルドと静的監査まで。日本語版 Windows 11 の結果は未検証。
+
+### 2026-12-28 許可と拒否の合成
+
+`tests/runtime-values` の `trustee` で、手元 Linux x86-64 の両 PE が `count=2 modes=3,1`。元リストを保持して拒否を追加し、再取得した SID・マスク・順番を検査。private では名前解決、既存マスク変更、置換・取消、未知の名前と上限超過の拒否を検査。Linux ARM64 は手元でビルド・監査まで。日本語版 Windows 11 は未検証。
+
+[62cc5b8a の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52347303506) では Linux x86-64 と ARM64 で `sidcheck` の両 PE が同じ値を返した。ホストされたランナーで、物理機の検証とは区別する。

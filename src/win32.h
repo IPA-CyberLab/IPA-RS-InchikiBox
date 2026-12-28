@@ -87,6 +87,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "sid.h"
 #include "token.h"
 #include "security.h"
+#include "trustee.h"
 #include "taskmem.h"
 #include "olevalues.h"
 #include "runtimeapi.h"
@@ -212,6 +213,9 @@ static void gateway(void) {
         reg[0] = id == ApiCommandLineToArgvW
                      ? command_vector(a[0], a[1], image_paths + process_slot())
                      : shell_api(id, a);
+        break;
+    case TrusteeCall:
+        reg[0] = trustee_api(id, a);
         break;
     case SecurityCall:
         reg[0] = security_api(id, a);

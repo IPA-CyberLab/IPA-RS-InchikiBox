@@ -1,0 +1,16 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+BuildTrusteeWithSidW
+BuildTrusteeWithNameW
+BuildExplicitAccessWithNameW
+GetTrusteeFormW
+GetTrusteeTypeW
+GetTrusteeNameW
+GetMultipleTrusteeW
+GetMultipleTrusteeOperationW
+GetExplicitEntriesFromAclW
+SetEntriesInAclW
+CreateWellKnownSid
+EqualSid
+IsValidAcl
+GetAce
