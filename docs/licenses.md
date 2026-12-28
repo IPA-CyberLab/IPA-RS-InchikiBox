@@ -712,3 +712,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。コンソールの制御処理と `ctrlsignal` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で、例外レコードの初期化は読み取り専用定数とし CRT の補助ルーチンを必要としない。第三者コードの追加なし。
 
 2026-12-28。待機可能タイマーと waitalarm、alarmcall、alarmedit は自作 MIT。既存の Linux 単調時計、ppoll と Ubuntu LLVM 18.1.3 を利用。追加の外部コードや配布物なし。
+
+2026-12-28。MSVCRT のゲスト用関数、宣言、試験 PE は自作 MIT。Ubuntu LLVM 18.1.3 の llvm-dlltool で自作の .def から生成したインポート用オブジェクトのみ参照。`-fno-builtin` と `/nodefaultlib` で外部の実装や起動コードを取り込まない。Microsoft の DLL、ライブラリ、ヘッダーは配布しない。Windows 補助比較ではその環境にある DLL を用いる。最初の合計計算 PE の CRT 非依存は維持。

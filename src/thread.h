@@ -9,6 +9,7 @@ typedef struct {
     FloatState floating;
     int z, c, n, v, p, af, df, started, open;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
+    u64 crt_errno;
     u32 com_depth, com_apartment;
     u32 disable_boost, io_ready, suspensions;
 } GuestThread;
@@ -275,6 +276,10 @@ static void next_startup_call(void) {
         Message retired = {.op = RetireThread, .a = running, .b = t->status};
         if (rpc(&retired))
             fail("thread retirement", running);
+        if (t->crt_errno) {
+            discard(by_handle(t->crt_errno));
+            t->crt_errno = 0;
+        }
         t->state = Terminated;
         thread_memory &= ~(1u << running);
         yield_thread = 1;

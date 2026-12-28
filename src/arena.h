@@ -20,6 +20,8 @@ enum {
     RtlWideBuffer,
     RtlByteBuffer,
     TaskAllocation,
+    CrtAllocation,
+    CrtStorage,
     NetAddressList,
     DnsRecordList,
     AutomationString,

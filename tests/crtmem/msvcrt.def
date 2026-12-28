@@ -1,0 +1,12 @@
+LIBRARY MSVCRT.dll
+EXPORTS
+malloc
+calloc
+realloc
+free
+memcpy
+memmove
+memset
+abort
+_initterm
+_errno

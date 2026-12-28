@@ -2389,3 +2389,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64 で `waitalarm` の両ゲストが手動・自動リセット、周期、取消し、待機と変更の権限を確認。`alarmcall` と `alarmedit` のクライアントとサービスの 4 通りで同名タイマーを共有し、最終クローズ後の消滅を確認。`tests/runtime-values`、watch、child、systems、localwait、Linux AArch64 クロスビルドと監査を通過。物理 AArch64 と対象 Windows のこの変更は未検証。
 
 [68ddcaed の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371923380/job/161990059889) で `sdlabels` と `sdrights` の全観測列、`comfolder` と `shellclass` が手元の x64 ゲストと一致。[079db3a1 の同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52372560570/job/161992271743) は `faultmode` の WER 初回取得が 0x80070490、手元は 0。OS 設定による差を含め要確認。
+
+### 2026-12-28 CRT の割当てと初期化
+
+手元の Linux x86-64 で `tests/runtime-values`。`crtmem` の両ゲストで順序 12、重なりのある移動、拡大と縮小、スレッド別 errno 42 と 73、異常終了値 3。専用試験では初期化途中の失敗、積の桁あふれ、失敗後も読み取れる元の領域、サイズ 0 への縮小を確認。systems、localwait、child、boundary、peinventory と Linux AArch64 クロスビルドおよび監査も通過。
+
+[d00d9f26 の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52373223013/job/161994545903) で `threadstate` は両 Linux CI と同じ nested=2 context=1 waited=1 exit=73。`unwindbuf` は転送に成功したが、作業 CONTEXT に残る関数とスタックのビットは 8 と 8、フラグは 1048591。手元の x64 ゲストは 1 と 1、1048587。残存状態の差は要修正。[4619024b の補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52365571750/job/161968253628) では `sdlabels` の 10 例と `entryback` の終了値 73 と 61 を再確認。対象版と物理ホストの成績には含めない。

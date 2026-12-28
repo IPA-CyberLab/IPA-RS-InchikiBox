@@ -24,5 +24,6 @@ enum {
     OleAut,
     Netapi32,
     ActiveDs,
+    Msvcrt,
     SystemLimit
 };

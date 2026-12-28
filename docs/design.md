@@ -2116,3 +2116,9 @@ CUI のハンドラー登録と解除、NULL による Ctrl+C の無視を扱う
 2026-12-28 に Win32 [タイマーの種類](https://learn.microsoft.com/en-us/windows/win32/sync/waitable-timer-objects)、[作成とフラグ](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw)、[権限](https://learn.microsoft.com/en-us/windows/win32/sync/synchronization-object-security-and-access-rights)、[設定](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-setwaitabletimer)、[取消し](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-cancelwaitabletimer) を参照。
 
 セッション内の名前付き同期オブジェクトと権限検査を共用。仲介側で相対 100 ns 単位または設定時の UTC 絶対時刻を単調時計に換算し、待機中の集合に含まれる次の期限で ppoll を起こす。誰も待っていない周期タイマーは起床せず次回の観測時に進める。周期は初回の位相を保ち、複数回を一つの通知にまとめる。取消しは既に立った通知を消さず、最後の参照が消えれば期限も破棄。スリープ解除の要求は設定成功時にも最後のエラー 50 を返す。高分解能指定も同じ時計で扱い、実機での分解能は未測定。設定後の壁時計の修正、サスペンド、APC、電源要求と非ゼロの遅延許容幅は未対応。
+
+### 旧 MSVCRT の割当てと初期化
+
+2026-12-28。Microsoft C ランタイムの機能説明（MSVC 17）で [malloc](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/malloc?view=msvc-170)、[calloc](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/calloc?view=msvc-170)、[realloc](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/realloc?view=msvc-170)、[memmove](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/memmove-wmemmove?view=msvc-170)、[errno](https://learn.microsoft.com/en-us/cpp/c-runtime-library/errno-doserrno-sys-errlist-and-sys-nerr?view=msvc-170)、[初期化](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/initterm-initterm-e?view=msvc-170)、[異常終了](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/abort?view=msvc-170) を参照。旧 DLL の公開範囲・内部関数は版別の実測が必要。
+
+独自のシステムイメージ msvcrt.dll からのみ解決する。作業領域と errno はゲストヒープ内で割当て種別を分離。再確保の失敗では元のブロックを保持し、calloc の積は上限との比較後に求める。マッピングを含む転送は全長を検査してから仲介する。初期化配列は最大 1024 要素までゲストの ABI で順に呼び、NULL は除外し、戻り値を持つ形式では最初の非ゼロで中断。異常終了はプロセス終了値 3 の部分のみ。シグナル、診断ダイアログ、報告、独自のメモリ不足ハンドラーには未対応。

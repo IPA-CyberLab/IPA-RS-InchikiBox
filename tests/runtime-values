@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-suites=(syslist waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
+suites=(syslist crtmem waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
 for suite in "${suites[@]}" policyjob popupwire alarmcall alarmedit aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
@@ -32,7 +32,7 @@ for guest in x86_64 aarch64; do
                 [[ $rc == 255 && ! -s $dir/out ]]
                 grep -q '^inchiki: RtlUnwind target frame 0x0000000000000001 ' "$dir/err"
                 ;;
-            messages|waitalarm|ctrlsignal|threadstate|faultmode|shellclass|fileacl|comfolder|factory|classid|netstation|serviceid|popupview|policyview|netlocal|sdstring|trustee|tokenview|sdcheck|sidcheck)
+            messages|crtmem|waitalarm|ctrlsignal|threadstate|faultmode|shellclass|fileacl|comfolder|factory|classid|netstation|serviceid|popupview|policyview|netlocal|sdstring|trustee|tokenview|sdcheck|sidcheck)
                 timeout 15 build/inchiki --args private "$pe" </dev/null >"$dir/out" 2>"$dir/err"
                 [[ ! -s $dir/err ]]
                 cmp "$dir/expected" "$dir/out"
@@ -48,6 +48,12 @@ for guest in x86_64 aarch64; do
                     echo "Win64 send timeout guest=$guest peer=$peer receiver=$receiver expiry, retry and zero reply passed"
                 done
             done
+        fi
+        if [[ $suite == crtmem ]]; then
+            result=0
+            timeout 10 build/inchiki --args private-abort "$pe" </dev/null >"$dir/out" 2>"$dir/err" || result=$?
+            [[ $result == 3 && ! -s $dir/out && ! -s $dir/err ]]
+            echo "Win64 crtabort guest=$guest status=3"
         fi
         if [[ $suite == ctrlsignal ]]; then
             for action in ctrl fast code; do

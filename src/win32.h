@@ -88,6 +88,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "identity.h"
 #include "sid.h"
 #include "token.h"
+#include "crtruntime.h"
 #include "security.h"
 #include "namedsecurity.h"
 #include "trustee.h"
@@ -290,6 +291,9 @@ static void gateway(void) {
         break;
     case SecurityCall:
         reg[0] = security_api(id, a);
+        break;
+    case CrtCall:
+        reg[0] = crt_api(id, a);
         break;
     case TokenCall:
         reg[0] = token_api(id, a);
