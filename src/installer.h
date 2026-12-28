@@ -4,6 +4,8 @@
 #include "msipackage.h"
 #include "msiaction.h"
 static u32 installer_api(unsigned id, const u64 *a) {
+    if (id == ApiMsiSequenceW || id == ApiMsiSequenceA)
+        return msi_sequence_api(id, a);
     if (id >= ApiMsiEnumProductsW && id <= ApiMsiGetProductInfoA)
         return msi_product_api(id, a);
     if ((id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) || id == ApiIbStagePackageFilesW ||

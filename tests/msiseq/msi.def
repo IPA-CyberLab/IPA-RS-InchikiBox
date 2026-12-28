@@ -1,0 +1,12 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageW
+MsiOpenPackageExW
+MsiGetPropertyW
+MsiDoActionW
+MsiDoActionA
+MsiCloseHandle
+MsiSetPropertyW
+MsiEnumProductsW
+MsiSequenceA
+MsiSequenceW

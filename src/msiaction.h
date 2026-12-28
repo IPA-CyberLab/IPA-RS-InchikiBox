@@ -2,6 +2,7 @@
 #include "msiservices.h"
 #include "msirelated.h"
 #include "msireglocator.h"
+#include "msisequence.h"
 // Require the complete supported sequence, in increasing Sequence order.
 // The physical order of database rows is immaterial. There is no dispatch
 // by PackageCode, ProductCode, filename or the contents of a payload.
@@ -13,19 +14,18 @@ static int msi_file_sequence(MsiPlan *plan) {
         MSI_LITERAL("InstallServices"),   MSI_LITERAL("RegisterProduct"),
         MSI_LITERAL("InstallFinalize")};
     const MsiTable *t = plan->sequence;
-    for (unsigned i = 0; i < t->rows; i++)
-        if (msi_same(msi_field(plan, t, i, 0), MSI_LITERAL("RegisterProduct")))
+    unsigned count = plan->ordered - plan->leading;
+    for (unsigned i = plan->leading; i < plan->ordered; i++)
+        if (msi_same(msi_field(plan, t, plan->order[i], 0), MSI_LITERAL("RegisterProduct")))
             plan->registration = 1;
     if ((plan->registration && !install_service) ||
-        t->rows != sizeof(steps) / sizeof(*steps) - !install_service - !plan->registration)
+        count != sizeof(steps) / sizeof(*steps) - !install_service - !plan->registration)
         return 0;
     int previous = 0;
-    for (unsigned i = 0; i < t->rows; i++) {
-        unsigned r = 0;
-        unsigned index = i + 1 == t->rows ? sizeof(steps) / sizeof(*steps) - 1 : i;
-        while (r < t->rows && !msi_same(msi_field(plan, t, r, 0), steps[index]))
-            r++;
-        if (r == t->rows)
+    for (unsigned i = 0; i < count; i++) {
+        unsigned r = plan->order[i + plan->leading];
+        unsigned index = i + 1 == count ? sizeof(steps) / sizeof(*steps) - 1 : i;
+        if (!msi_same(msi_field(plan, t, r, 0), steps[index]))
             return 0;
         int seq = msi_int(t, r, 2);
         unsigned condition = msi_condition(plan->session, msi_field(plan, t, r, 1));
@@ -68,11 +68,14 @@ static u32 msi_run_install(MsiSession *session) {
     if (install_service && (session->index != MsiBooks || info[15].number != 2 ||
                             !msi_same(msi_get(session, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1"))))
         return 50;
+    u32 prefix = msi_execute_actions(&plan, MSI_LITERAL("InstallExecuteSequence"), 1);
+    if (prefix)
+        return prefix;
     plan.compressed = install_service || info[15].number == 10;
     if (session->index == MsiBooks) {
         // The external volume names exactly one MSI. It cannot contain
         // loose source files or any implicitly resolved sibling paths.
-        if (!plan.compressed || plan.db->count != 8u + !!install_service)
+        if (!plan.compressed || !msi_table_set(&plan))
             return 50;
         for (unsigned i = 0; i < plan.db->count; i++) {
             u32 status = msi_catalog_load(msi_external, plan.db, plan.db->tables + i);
@@ -188,11 +191,12 @@ static u32 msi_action_api(unsigned id, const u64 *a) {
     u32 err = msi_read_text(a[1], id == ApiMsiDoActionW, &n);
     if (err || !a[1])
         return err ? err : 87;
-    if (msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("FindRelatedProducts")))
-        return msi_related_products(s);
-    if (msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("AppSearch")))
-        return msi_app_search(s);
-    if (!msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("INSTALL")))
+    MsiText key = {msi.scratch, n};
+    if (msi_same(key, MSI_LITERAL("INSTALL")))
+        return msi_run_install(s);
+    if (!msi_name(key))
         return 1626;
-    return msi_run_install(s);
+    MsiPlan plan = {.session = s, .db = msi_books + s->index};
+    unsigned mode = 0;
+    return msi_session_action(&plan, key, &mode);
 }

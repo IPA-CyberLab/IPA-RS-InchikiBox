@@ -158,6 +158,13 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         err = msi_assign(s, MSI_LITERAL("UserLanguageID"), MSI_LITERAL("1041"));
     if (!err)
         err = msi_assign(s, MSI_LITERAL("SystemLanguageID"), MSI_LITERAL("1041"));
+    // Windows Installer uses a compatibility version even when the
+    // native build and registry report a later version (KB3202260).
+    // Supported templates in this profile are both 64-bit.
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("VersionNT"), MSI_LITERAL("603"));
+    if (!err)
+        err = msi_assign(s, MSI_LITERAL("VersionNT64"), MSI_LITERAL("603"));
     if (!err && !s->restricted) {
         ProductRecord record;
         u32 status = msi_registered(&record);

@@ -138,6 +138,17 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_X64 "{B852C753-C9BD-4F45-9AF9-55C72F4CE975}"
 #define PACKAGE_A64 "{2621B007-33AA-47FF-8582-131C80027420}"
 #endif
+#ifdef SEQUENCE_PRODUCT
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#ifdef SEQUENCE_FILES
+#define PACKAGE_X64 "{C9E8101F-8F0A-43F0-B7AA-866CA03E6E04}"
+#define PACKAGE_A64 "{F4993D41-F87B-46B7-BC78-0307A528B506}"
+#else
+#define PACKAGE_X64 "{83C990D0-02F1-4520-9250-0181B74C39D9}"
+#define PACKAGE_A64 "{D698892B-3307-48DC-A9B4-A1512215B83E}"
+#endif
+#endif
 static void summary(int arm) {
     Stream *s = stream("\005SummaryInformation");
     append(s, 56 + 9 * 8);
@@ -210,6 +221,10 @@ static void rows(int arm) {
                            "SecureCustomProperties",
                            "EARLIER;LATER;ATMIN;ATMAX;NOTJP;NOTEN;JAPAN;OTHER;BOTH",
 #endif
+#ifdef SEQUENCE_PRODUCT
+                           "MAJOR", "initial",
+                           "SecureCustomProperties","PREVIOUS",
+#endif
                            "ProductCode",
                            arm ? PRODUCT_A64 : PRODUCT_X64,
                            "ProductLanguage",
@@ -227,6 +242,9 @@ static void rows(int arm) {
                            "Caption",
                            "\x93\xfa\x96\x7b"};
     TABLE(Property, props);
+#ifdef SEQUENCE_PRODUCT
+#include "../msiseq/actions.h"
+#endif
 #ifdef LOCATOR_PRODUCT
 #include "../msiapp/locator.h"
 #endif
@@ -294,6 +312,16 @@ static void rows(int arm) {
     static const Col InstallExecuteSequence[] = {
         {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
     static const char *const steps[] = {
+#ifdef SEQUENCE_PRODUCT
+        "LaunchConditions",0,"599",
+        "AppSearch",0,"300",
+        "OnlyIfRequested","FAIL","337",
+        "Compose",0,"315",
+        "FindRelatedProducts",0,"25",
+        "SaveInput","MAJOR","274",
+        "Disabled",0,"0",
+#endif
+#if !defined(SEQUENCE_PRODUCT) || defined(SEQUENCE_FILES)
 #ifdef SEARCH_PRODUCT
         "FindRelatedProducts",0,"25",
 #endif
@@ -308,7 +336,15 @@ static void rows(int arm) {
         "RegisterProduct",0,"6100",
 #endif
 #endif
-        "InstallFinalize", 0, "6600"};
+        "InstallFinalize",
+#ifdef SEQUENCE_FILES
+        "RESULT = \"initial/#10/26300\"",
+#else
+        0,
+#endif
+        "6600"
+#endif
+    };
     TABLE(InstallExecuteSequence, steps);
 }
 static void schema(void) {

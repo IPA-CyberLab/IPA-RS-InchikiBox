@@ -2047,3 +2047,9 @@ tests/install-service
 ### レジストリからの MSI プロパティ検出
 
 2026-12-28。Linux x86-64 で `tools/host`、`tests/installer-search`。自作検査 PE は両 ISA で `10.0.26300.10253`、自作 MSI と検査 PE の組み合わせ 4 件で `AppSearch=0 registry=ok directory=ok rollback=ok` を確認。ユーザー領域と機器領域の同名キーを混同しないこと、負の整数、先頭の #、日本語、バイナリ、環境変数表現、既定値、値名の置換、フォルダー削除後の検索、未対応値での取り消しを含む。旧ハンドルと変更拒否は `tests/keys.c` で検査する。検査 PE の再生成は `tools/machinever-probe`、`tools/msiapp-probe`、`tools/msiloc-probe`、`tools/msisignature-probe`。自作の媒体は `tools/author-msi --locator` で生成。Windows 補助機の実行と対象ビルド実機での合否を区別する。
+
+### MSI の実行順、条件付き失敗と保存
+
+2026-12-28、Linux x86-64。`tools/host` と `tests/install-sequence`。自作 MSI と読み手の 4 通りで、表の物理順を崩してもユーザー設定を保存後に検索し、複数プロパティを参照できた。条件が偽の DLL、実行が必要な未対応 DLL、LaunchConditions 不成立を別のケースで検査。後者 2 件でそれぞれ 50、1603。通常の導入サービスでも、DLL が必要なケースでは保存ファイル全体のハッシュ不変、成功ケースでは 2 ファイルを再オープンし内容を比較した。`tests/msiver` は両 ISA とも VersionNT と VersionNT64 が 603、版の条件が真。補助 Windows での実測は別記する。
+
+再生成は `tools/msiver-probe`、`tools/msiwhen-probe`、`tools/msiseq-probe` と `tools/author-msi --sequence`、`tools/author-msi --sequence-install`。検査では同じ列の PE と MSI をハッシュ照合して共有する。

@@ -290,3 +290,19 @@ done
 ```
 
 この試験は AppSearch を個別に呼ぶ。実際の順序にはその前後にプロパティを保存・復元するアクションと、さらに DLL 形式のアクションがある。導入、起動、認証の成功条件とは区別する。
+
+### 実行順による導入の停止箇所
+
+2026-12-28、Linux x86-64。1.106.6 の x64 / ARM64 両 MSI。単独の実行順検査 4 件、`--install-service` の通常導入 4 件で 337 番に到達。各 28 件を実行し、条件が偽の 36 件をスキップした。`Wix4QueryNativeMachine_X64` または `Wix4QueryNativeMachine_A64` は [Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1) に FirstSequence を加えた 257。許可していない DLL は実行せずエラー 50。通常導入の終了値は 1、導入前後で保存領域の両スロットの SHA-256 は一致した。
+
+初回に 599 番まで進んだのは VersionNT が未設定で 337 番を誤って飛ばしたため。条件の再現を追加し、修正後の 337 番を採用した。その後にある CheckServiceDependencies は未実行。DLL 形式のものを成功させるためにアクション名で分岐したり、モジュールの代理となる値を設定したりしない。
+
+```bash
+for reader in x86_64 aarch64; do
+    build/inchiki --msi-media "$MSI" --args 337 "tests/msiwhen/$reader.exe"
+    build/inchiki --query-msi-media "$MSI" "tests/msiseq/$reader.exe"
+    printf '\n'
+done
+```
+
+`msiseq` の期待終了値は 1。出力は `MsiSequence=50 major=#10 build=26300`。通常導入の再現では空の専用ボリューム、媒体と一致する ISA の `tests/msisetup`、`--install-service` と `guest/system` を使う。

@@ -9,6 +9,8 @@ typedef struct {
     MsiData *db;
     MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
     MsiFolder folders[FileCount];
+    u16 order[MsiRows];
+    unsigned leading, ordered;
     unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
     u8 content[FileBytes];
     Message batch;
@@ -46,6 +48,7 @@ static unsigned msi_row_key(const MsiTable *t, unsigned key) {
             return i;
     return t->rows;
 }
+static int msi_table_set(MsiPlan *plan);
 static int msi_layout(MsiPlan *p) {
     MsiData *db = p->db;
     p->dirs = msi_table(db, MSI_LITERAL("Directory"));
@@ -57,7 +60,7 @@ static int msi_layout(MsiPlan *p) {
     p->sequence = msi_table(db, MSI_LITERAL("InstallExecuteSequence"));
     // Reject packages with declarative actions we cannot perform. Do not
     // silently install only their files (e.g. if a service is also required).
-    return db->count == 8u + !!install_service &&
+    return msi_table_set(p) &&
            msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) &&
            msi_columns(p->components,
                        "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1) &&

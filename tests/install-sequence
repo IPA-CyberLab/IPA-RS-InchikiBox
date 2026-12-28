@@ -1,0 +1,68 @@
+#!/bin/bash
+# The same sorted prefix is used in a read-only MsiSequence session and
+# by the installer service. A blocked action must not publish any files.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msiver,msiseq,msiwhen,msisetup,msideflate,msiinstall} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for spec in msiseq:sequence msiseqfiles:sequence-install; do
+    d=${spec%:*}
+    if [[ ! -e build/$d/PACKAGES.sha256 ]]; then tools/author-msi "--${spec#*:}"; fi
+    cmp "tests/$d/PACKAGES.sha256" "build/$d/PACKAGES.sha256"
+    (cd "build/$d" && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    printf '%s' "$text" >"$work/expected"
+    cmp "$work/actual" "$work/expected"
+    [[ $code == "$rc" ]]
+}
+first='MSI action=OnlyIfRequested sequence=337 type=257 status=50 done=4 skipped=0'
+second='MSI action=LaunchConditions sequence=599 type=0 status=1603 done=4 skipped=1'
+for guest in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/msiver/$guest.exe" >"$work/version"
+    grep -Eq '^VersionNT=603 VersionNT64=603 .* gate=1$' "$work/version"
+    readonly_msi=$work/$guest.msi
+    files=$work/$guest-files.msi
+    broken=$work/$guest-blocked.msi
+    cp "build/msiseq/$guest/Files.msi" "$readonly_msi"
+    cp "build/msiseqfiles/$guest/Files.msi" "$files"
+    # Turn the normally false property test into a true condition.
+    sed 's/FAIL/1   /' "$files" >"$broken"
+    chmod 0400 "$files" "$broken" "$readonly_msi"
+    for reader in x86_64 aarch64; do
+        expect 0 $'337\tOnlyIfRequested\tFAIL\n' --msi-media "$readonly_msi" --args 337 "tests/msiwhen/$reader.exe"
+        expect 0 'sequence=ok sorted=ok skipped=ok blocked=ok' \
+            --query-msi-media "$readonly_msi" --args private "tests/msiseq/$reader.exe"
+        printf '%s\n%s\n' "$first" "$second" | cmp - "$work/err"
+        expect 1 'MsiSequence=50 major= build=' --query-msi-media "$files" "tests/msiseq/$reader.exe"
+        grep -Fxq 'MSI action=CostInitialize sequence=800 type=0 status=50 done=5 skipped=1' "$work/err"
+        volume=$work/volume
+        expect 0 '' --state-scope fixture/sequence --create-state "$volume"
+        before=$(sha256sum "$volume")
+        state=(--state-scope fixture/sequence --state "$volume")
+        install=(--system-services "tests/msisetup/$guest.exe" "guest/system/$reader.exe")
+        expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$broken" "${install[@]}"
+        printf '%s\n' "$first" | cmp - "$work/err"
+        [[ "$before" == "$(sha256sum "$volume")" ]]
+        expect 0 '' "${state[@]}" --args empty "tests/msiinstall/$reader.exe"
+        expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$files" "${install[@]}"
+        expect 0 'desk file version 1second file' "${state[@]}" --args private "tests/msideflate/$reader.exe"
+        unlink "$volume"
+        echo "MSI ordered actions media=$guest installer=$reader conditions, property expansion, rejected DLL and files passed"
+    done
+done
