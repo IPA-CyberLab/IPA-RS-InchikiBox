@@ -3,35 +3,37 @@
 // disk, registry or network during startup. It cannot select an executable.
 enum { JobReady, JobStarting, JobRunning, JobStopping, JobCancelled, JobDone };
 static unsigned job_phase;
-static u32 install_image(void) {
-    Approval *a = &approved[2];
+static u32 read_staged_image(const MemoryFile *f, unsigned pos, u8 *p, unsigned n) {
+    return archive_read_range(f, pos, p, n, staged);
+}
+static int valid_candidate(void) {
+    const Approval *a = &approved[2];
     const MemoryFile *f = &install_candidate;
-    if (!start_installed || !a->reference || !f->archive || !f->length || f->length != a->bytes ||
-        f->length > VolumeBytes || !same_name(&f->name, &a->name) || !prepared.a ||
-        prepared.value != staged || staged > archive_capacity)
+    // Installation reads the entire file three times within the existing
+    // archive read quota. Boot from a published volume requires two passes.
+    return start_installed && a->reference && f->archive && f->length && f->length == a->bytes &&
+           f->length <= FullExeLimit && same_name(&f->name, &a->name) && prepared.a &&
+           prepared.value == staged && staged <= archive_capacity;
+}
+static u32 install_image(void) {
+    if (!valid_candidate())
         return 193;
-    u32 err = archive_read_range(f, 0, transfer_bytes, f->length, staged);
-    if (err)
-        return err;
-    for (unsigned i = 0; i < f->length; i++)
-        if (transfer_bytes[i] != a->reference[i])
-            return 193;
-    return 0;
+    return match_image(&approved[2], &install_candidate, read_staged_image);
 }
 static void install_read(Message *m) {
     Approval *a = &approved[2];
     unsigned capacity = m->n;
     m->n = m->value = 0;
-    if (job_phase != JobStarting || a->consumed || m->a || capacity != a->bytes) {
+    if (job_phase != JobStarting || a->consumed || m->a || m->b != a->cursor ||
+        capacity != image_offer(a->bytes, a->cursor)) {
         m->error = 5;
         return;
     }
-    m->error = install_image();
-    if (!m->error) {
-        m->n = a->bytes;
-        m->value = 1;
-        a->consumed = 1;
+    if (!valid_candidate()) {
+        m->error = 193;
+        return;
     }
+    deliver_archive(a, &install_candidate, read_staged_image, capacity, m);
 }
 static int install_request_allowed(unsigned op) {
     if (op == Diagnostic || op == ReadImage)

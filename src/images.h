@@ -29,14 +29,13 @@ static void snapshot_program(unsigned slot, long path) {
     }
 }
 static void approve_volume_file(Approval *file, const Blob *blob, GuestImage *image,
-                                const Name *folder) {
+                                const Name *folder, unsigned limit) {
     unsigned prefix = units(folder);
     unsigned leaf = image->length - image->name;
     // This is a single volume filename, including possible interior spaces.
     // Use the same component and device-name checks as CreateFileW.
     u16 *base = image->path + image->name;
-    if (!blob->used || blob->used > VolumeBytes || leaf >= NameUnits ||
-        !disk_component(base, leaf, 0))
+    if (!blob->used || blob->used > limit || leaf >= NameUnits || !disk_component(base, leaf, 0))
         fail("unsupported installed PE length or name", blob->used);
     if (prefix) {
         if (prefix + 1 + leaf >= NameUnits || image->length + prefix + 1 >= ImageUnits)
@@ -75,19 +74,29 @@ static void select_volume_program(unsigned slot) {
         if (!disk_component(folder.ch, n, 0))
             fail("invalid installed image directory", slot);
     }
-    approve_volume_file(&approved[slot], &set->image, &image_paths[slot], &folder);
+    unsigned limit = VolumeBytes;
+    if (archive_capacity && boot_from_volume && slot == 1)
+        limit = LargeExeLimit;
+    if (archive_capacity && start_installed && slot == 2)
+        limit = FullExeLimit;
+    approve_volume_file(&approved[slot], &set->image, &image_paths[slot], &folder, limit);
     approved_library_count[slot] = set->count;
     for (unsigned i = 0; i < set->count; ++i)
         approve_volume_file(&approved_libraries[slot][i], &set->dlls[i], &library_paths[slot][i],
-                            &folder);
+                            &folder, VolumeBytes);
 }
 static void receive_volume_image(Blob *blob, unsigned index) {
     // The operator copy is only a reference. In this private worker reuse
     // its storage for the complete file received from the session broker.
-    Message m = {.op = ReadImage, .a = index, .n = blob->used};
-    if (!rpc(&m) || !m.n || m.n != blob->used)
-        fail("installed PE unavailable or not approved", m.error);
-    memcpy(blob->data, transfer_bytes, m.n);
+    unsigned pos = 0;
+    do {
+        unsigned offer = image_offer(blob->used, pos);
+        Message m = {.op = ReadImage, .a = index, .b = pos, .n = offer};
+        if (!offer || !rpc(&m) || !m.n || m.n > offer || m.a != index || m.b != pos)
+            fail("installed PE unavailable or not approved", m.error);
+        memcpy(blob->data + pos, transfer_bytes, m.n);
+        pos += m.n;
+    } while (pos < blob->used);
 }
 // Each input came from a separate, length-bounded anonymous mapping.
 // munmap rounds up to the host page boundary, including on 64-KiB hosts.

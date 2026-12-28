@@ -54,6 +54,10 @@ elif [[ $# == 1 && $1 == --product ]]; then
     suite=msiproduct
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DREGISTER_PRODUCT)
     (cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
+elif [[ $# == 1 && $1 == --long-service ]]; then
+    suite=longsvc
+    flags=(-DWITH_CABINET -DSERVICE_CABINET -DSTART_SERVICE -DLONG_SERVICE)
+    (cd tests/longsvc && sha256sum --strict --quiet -c SHA256SUMS)
 elif [[ $# == 1 && $1 == --start-service ]]; then
     suite=msistart
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DSTART_SERVICE)
@@ -82,6 +86,8 @@ for arch in x86_64 aarch64;do
             build/$suite/author "$arch" >"$out/Files.msi"
     elif [[ $suite == msidll || $suite == msibind ]]; then
         build/$suite/author "$arch" <"tests/msidll/$arch/Actions.dll" >"$out/Files.msi"
+    elif [[ $suite == longsvc ]]; then
+        build/$suite/author "$arch" <"tests/longsvc/$arch/job.exe" >"$out/Files.msi"
     elif [[ $suite == msisvc || $suite == msistart || $suite == msiproduct ]]; then
         build/$suite/author "$arch" <"tests/services/$arch/job.exe" >"$out/Files.msi"
     else
@@ -90,7 +96,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msiflow || $suite == msideps || $suite == msipair || $suite == msitenant || $suite == msibind || $suite == msidll || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msistart || $suite == msiproduct ]]; then exit 0; fi
+if [[ $suite == msiflow || $suite == msideps || $suite == msipair || $suite == msitenant || $suite == msibind || $suite == msidll || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == longsvc ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

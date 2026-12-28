@@ -44,7 +44,7 @@ static int disk_open(MemoryFile *file) {
 // Each operator-selected PE authorizes one file for one worker. A valid
 // state checksum alone is insufficient to authorize execution.
 typedef struct {
-    unsigned bytes, consumed;
+    unsigned bytes, consumed, cursor;
     const u8 *reference;
     Name name;
 } Approval;
@@ -59,20 +59,68 @@ static Approval *image_approval(unsigned owner, unsigned index) {
 // The fixed panes and child launchers require distinct installed files.
 // Only independently configured groups can share a read-only image.
 static int share_installed, boot_from_volume;
-// Only the single explicitly selected service image may come from the
-// immutable package extent. Compare both before admission and again on
-// delivery. A late backing-store change can never change the code run.
-static u32 approved_archive(unsigned owner, Approval *image, const MemoryFile *f) {
-    if (!boot_from_volume || owner != 1 || image != approved + 1 || !read_archive ||
-        !image->reference || !f->length || f->length != image->bytes || f->length > VolumeBytes)
+// A regular volume image still fits in one packet. Only an immutable
+// archive service with its own operator-supplied reference can be larger.
+typedef u32 (*ImageRead)(const MemoryFile *, unsigned, u8 *, unsigned);
+static unsigned image_offer(unsigned length, unsigned cursor) {
+    if (cursor >= length)
+        return 0;
+    unsigned left = length - cursor;
+    return left < VolumeBytes ? left : VolumeBytes;
+}
+// Single transfer for small images. For larger ones stop at an archive
+// page boundary so that an unaligned image does not double the read cost.
+static u32 match_image_part(const Approval *image, const MemoryFile *f, ImageRead fetch,
+                            unsigned pos, unsigned *matched) {
+    unsigned n = image_offer(image->bytes, pos);
+    if (!fetch || !image->reference || !f->archive || !n || f->length != image->bytes ||
+        f->length > LargeExeLimit)
         return 193;
-    u32 status = read_archive(f, 0, transfer_bytes, f->length);
+    if (f->length > VolumeBytes) {
+        unsigned room = VolumeBytes - ((u64)f->archive - 1 + pos) % VolumeBytes;
+        if (n > room)
+            n = room;
+    }
+    u32 status = fetch(f, pos, transfer_bytes, n);
     if (status)
         return status;
-    for (unsigned i = 0; i < f->length; ++i)
-        if (transfer_bytes[i] != image->reference[i])
+    for (unsigned i = 0; i < n; i++)
+        if (transfer_bytes[i] != image->reference[pos + i])
             return 193;
+    *matched = n;
     return 0;
+}
+static u32 match_image(const Approval *image, const MemoryFile *f, ImageRead fetch) {
+    unsigned pos = 0;
+    do {
+        unsigned n;
+        u32 status = match_image_part(image, f, fetch, pos, &n);
+        if (status)
+            return status;
+        pos += n;
+    } while (pos < image->bytes);
+    return 0;
+}
+// Reject skipped, repeated or short requests. No prefix can authorize
+// execution. Return only bytes verified in this very read.
+static void deliver_archive(Approval *image, const MemoryFile *f, ImageRead fetch,
+                            unsigned capacity, Message *m) {
+    if (!image || image->consumed || m->b != image->cursor ||
+        !capacity || capacity != image_offer(image->bytes, image->cursor)) {
+        m->error = 5;
+        return;
+    }
+    unsigned n;
+    m->error = match_image_part(image, f, fetch, image->cursor, &n);
+    if (m->error)
+        return;
+    image->cursor += n;
+    image->consumed = image->cursor == image->bytes;
+    m->n = n;
+    m->value = 1;
+}
+static int boot_archive(unsigned owner, const Approval *image) {
+    return boot_from_volume && owner == 1 && image == approved + 1;
 }
 static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected) {
     if (!image || !image->reference || image->consumed)
@@ -93,7 +141,9 @@ static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected
                 return 32;
         }
     if (f->archive) {
-        u32 status = approved_archive(owner, image, f);
+        if (!boot_archive(owner, image) || image->cursor)
+            return 193;
+        u32 status = match_image(image, f, read_archive);
         if (status)
             return status;
     } else {
@@ -138,19 +188,23 @@ static void read_image(unsigned owner, Message *m) {
         return;
     }
     MemoryFile *f = find_disk(&image->name);
-    if (!f || !(f->image_owners & (1u << owner)) || f->length > capacity ||
-        f->length != image->bytes || f->length > VolumeBytes) {
+    if (!f || !(f->image_owners & (1u << owner)) || !f->length || f->length != image->bytes) {
         m->error = 5;
         return;
     }
     if (f->archive) {
-        u32 status = approved_archive(owner, image, f);
-        if (status) {
-            m->error = status;
+        if (!boot_archive(owner, image)) {
+            m->error = 5;
             return;
         }
-    } else
-        memcpy(transfer_bytes, f->bytes, f->length);
+        deliver_archive(image, f, read_archive, capacity, m);
+        return;
+    }
+    if (m->b || image->cursor || capacity > VolumeBytes || f->length > capacity) {
+        m->error = 5;
+        return;
+    }
+    memcpy(transfer_bytes, f->bytes, f->length);
     image->consumed = 1;
     m->n = f->length;
     m->value = 1;

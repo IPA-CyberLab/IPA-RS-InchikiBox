@@ -134,6 +134,7 @@ timeout 90 tests/check-media
 timeout 300 tests/install-large
 timeout 180 tests/install-service
 timeout 240 tests/install-start
+timeout 270 tests/install-long
 timeout 180 tests/install-product
 timeout 90 tests/installer-search
 timeout 150 tests/install-sequence

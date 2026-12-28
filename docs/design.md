@@ -2264,3 +2264,13 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 2026-12-28。`tools/large-exe` で 20 MiB を超えるときだけ、ワーカー 1 個につきヒープ 256 KiB、通常の仮想割り当て 256 KiB、主スレッドを含む最大 3 スレッド、組み込みシステム DLL の内容を直接読むための 6 個分の保管領域を割り当てる。起動前に得た実ファイル長のみを使って選択する。既定のイメージや 20 MiB 以下は通常の設定を使う。保管領域は最初に参照した DLL ごとに 1 個ずつ使い、ゲストから見たベースアドレスを維持する。7 個目が必要なときは対象を表示して停止する。通常のインポート呼び出しは保管領域を消費しない。
 
 割り当て、解放、再割り当て、保護変更、照会、CPU からの読み書きで同じ限界を使う。領域を使い切っても隣のワーカー用データにアクセスさせない。[HeapAlloc](https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapalloc)、[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)、[VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree)、[CreateThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createthread) を参照。小さい上限と固有の失敗条件の試験は `--args private` を使い Windows 比較から分離した。
+
+### 保存したサービスの分割読み込み
+
+2026-12-28。Windows Installer 5.0 の [ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table)、[ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action)、[CAB](https://learn.microsoft.com/en-us/windows/win32/msi/cabinet-files)、[MS-CFB](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/) と自作サービスの実行試験を参照。
+
+仲介側は PE の長さ、パス、実行を承認する原本、起動可能なプロセスを個別に保持する。従来の 64 KiB までの転送を繰り返せるのは、発行済みの変更不可の領域から起動するサービスと、MSI 導入中の専用サービスだけ。通常ファイル、追加 DLL、別プロセスには従来の上限を適用する。媒体や保存領域から読み出したデータを自動的に承認する機構はない。
+
+最初にファイル全体を照合する。転送時は次の位置と残り容量を仲介側で検算し、保存ページの末端で区切る。読んだ各部分の CRC と全バイトが承認原本に一致した場合のみ送る。未読位置の飛び越し、反復、サイズ違い、完了後の再取得は拒否する。受信側は最後まで受け取る前に PE を解釈しない。導入中は全転送が完了するまでサービス用の要求も拒否し、発行前にも全体を再照合する。
+
+アーカイブの 64 MiB の読み出し予算を変えず、導入中の 3 回読み込みに 20 MiB、保存済みの 2 回読み込みに 26 MiB のファイル長の上限を設けた。8 MiB を超える実行には `--large-exe` が必要。他の確保領域、CPU 時間や読み出し予算により、上限より小さくても起動できない場合がある。実行まで試験した最大値は下記の自作サービスの長さ。

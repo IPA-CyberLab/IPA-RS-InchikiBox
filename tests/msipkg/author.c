@@ -25,7 +25,7 @@ static const char *values[MaxText];
 static u16 references[MaxText];
 static u16 column[4][128];
 static Stream *catalog;
-#if defined(LARGE_CABINET) || defined(PAIR_DLL)
+#if defined(LARGE_CABINET) || defined(PAIR_DLL) || defined(LONG_SERVICE)
 static u8 file[4 * 1024 * 1024];
 #else
 static u8 file[16384];
@@ -111,7 +111,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
     } else
         number(s, 4, val);
 }
-#if defined(SERVICE_CABINET)
+#if defined(LONG_SERVICE)
+#include "../longsvc/content.h"
+#elif defined(SERVICE_CABINET)
 #include "../msisvc/content.h"
 #elif defined(WITH_CABINET)
 #include "../msicab/content.h"

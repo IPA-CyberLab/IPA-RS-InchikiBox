@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/longsvc/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/job.exe ]]
+    for dll in kernel32 advapi32; do
+        llvm-dlltool -m "$m" -d "tests/services/$dll.def" -l "$out/$dll.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/longsvc/job.c -o "$out/job.obj"
+    clang --target="$arch-windows-msvc" -nostdinc -c tests/longsvc/payload.S -o "$out/data.obj"
+    lld-link /nodefaultlib /entry:staged_start /subsystem:console /timestamp:0 \
+        /out:"$out/job.exe" "$out/job.obj" "$out/data.obj" "$out/kernel32.lib" "$out/advapi32.lib"
+done
+(cd build/longsvc && sha256sum */job.exe >SHA256SUMS)
+cmp tests/longsvc/SHA256SUMS build/longsvc/SHA256SUMS

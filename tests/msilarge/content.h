@@ -12,6 +12,7 @@ static void big_symbol(Stream *s, unsigned *at, unsigned prefix, int bits) {
     while (bits)
         cab_bit(s, at, prefix >> --bits);
 }
+#include "../msipkg/bigfat.h"
 static unsigned big_packet(u8 *p, unsigned i, unsigned size) {
     u8 ch = 'A' + i % 26;
     if (i < 40 || size < 32768) {
@@ -47,7 +48,7 @@ static u32 big_sum(const u8 *p, unsigned n) {
 static unsigned big_pack(Stream *s, unsigned start) {
     // Reserve 40 additional FAT sectors between the mini stream and
     // the cabinet. Represent unused sectors explicitly in the FAT.
-    const unsigned first = start + 40;
+    const unsigned first = start + ExtraFatSectors;
     u8 *cab = file + 512 * (first + 1);
     unsigned offset = decode(s->bytes + 36, 4);
     REQUIRE(offset == 89);
@@ -70,21 +71,5 @@ static unsigned big_pack(Stream *s, unsigned start) {
     }
     encode(cab + 8, 4, offset);
     encode(cab + 40, 2, blocks);
-    s->start = first;
-    s->size = offset;
-    unsigned sectors = first + (offset + 511) / 512;
-    unsigned fats = (sectors + 127) / 128;
-    REQUIRE(fats > 1 && fats <= 41);
-    encode(file + 44, 4, fats);
-    u8 *extra = file + 512 * (start + 1);
-    memset(extra, 0xff, 512 * (fats - 1));
-    for (unsigned i = 1; i < fats; i++) {
-        encode(file + 76 + 4 * i, 4, start + i - 1);
-        encode(file + 512 + 4 * (start + i - 1), 4, ~2u);
-    }
-    for (unsigned j = first; j < sectors; j++) {
-        u8 *p = j < 128 ? file + 512 + 4 * j : extra + 4 * (j - 128);
-        encode(p, 4, j + 1 == sectors ? ~1u : j + 1);
-    }
-    return sectors;
+    return finish_large_stream(s, start, offset);
 }

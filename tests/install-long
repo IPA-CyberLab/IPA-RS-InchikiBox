@@ -1,0 +1,69 @@
+#!/bin/bash
+# Exercise installation, publication and boot from the same private
+# volume. Authorization is independent of the cabinet and state checksums.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in tests/{longsvc,scquery,msisetup,msistart} guest/system; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/longsvc/PACKAGES.sha256 ]]; then tools/author-msi --long-service; fi
+cmp tests/longsvc/PACKAGES.sha256 build/longsvc/PACKAGES.sha256
+(cd build/longsvc && sha256sum --strict --quiet -c PACKAGES.sha256)
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+expect() {
+    local status=$1 text=$2 rc=0
+    shift 2
+    timeout 35 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/diag" || rc=$?
+    if [[ $rc != "$status" ]] || ! printf '%s' "$text" | cmp -s - "$dir/out"; then
+        echo "Service expected status=$status actual=$rc" >&2
+        head -c250 "$dir/diag" >&2
+        head -c140 "$dir/out" >&2
+        exit 1
+    fi
+    if [[ $status == 255 ]]; then
+        grep -Fxq 'inchiki: installed PE unavailable or not approved 0x00000000000000c1' "$dir/diag"
+    else
+        [[ ! -s $dir/diag ]]
+    fi
+}
+options=(--package-mib 4 --state-scope test/long)
+volume=$dir/session
+state=("${options[@]}" --state "$volume")
+name=IBoxTest-F64A19D5
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    pe=tests/longsvc/$arch/job.exe
+    length=$(stat -c%s "$pe")
+    [[ $length -gt 2097152 && $((length % 65536)) != 0 ]]
+    media=$dir/$arch.msi
+    cp "build/longsvc/$arch/Files.msi" "$media"
+    chmod 0400 "$media"
+    cp "$pe" "$dir/job.exe"
+    chmod 0600 "$dir/job.exe"
+    printf '\215' | dd of="$dir/job.exe" bs=1 seek="$((length-1))" conv=notrunc status=none
+    cmp -n "$((length-1))" "$pe" "$dir/job.exe"
+    if cmp -s "$pe" "$dir/job.exe"; then exit 1; fi
+    for installer in x86_64 aarch64; do
+        expect 0 '' "${options[@]}" --create-state "$volume"
+        header=$(head -c262144 "$volume" | sha256sum)
+        setup=("${state[@]}" --msi-media "$media" --process-image-dir 3 GuestApp --install-start-service)
+        broker=guest/system/$installer.exe
+        expect 1 'MsiInstallProduct=1603' "${setup[@]}" "tests/msisetup/$arch.exe" "$broker" "$dir/job.exe"
+        [[ $(head -c262144 "$volume" | sha256sum) == "$header" ]]
+        query=tests/scquery/$other.exe
+        expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "$query"
+        expect 0 'VDRLPSX' "${setup[@]}" "tests/msistart/$arch.exe" "$broker" "$pe"
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+        restart=("${state[@]}" --peer-image-dir GuestApp --args "$name" --boot-installed-service "$query")
+        saved=$(sha256sum "$volume")
+        expect 255 '' "${restart[@]}" "$dir/job.exe"
+        [[ $(sha256sum "$volume") == "$saved" ]]
+        expect 0 "VDR$name state 4"$'\nPSX' "${restart[@]}" "$pe"
+        unlink "$volume"
+        echo "MSI archive service guest=$arch installer=$installer query=$other bytes=$length install, final-byte denial, rollback, boot and stop passed"
+    done
+done

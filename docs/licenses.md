@@ -774,3 +774,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。ordstatus の C、DEF、試験、ローダーのエラー処理は自作 MIT。従来の LLVM 18.1.3 で CRT なしの PE を 2 本生成し、適合試験に使用。Windows モジュールは参照試験の環境でのみ OS が提供する。外部の DLL や公式 MSI は配布対象に含めない。
 
 2026-12-28。serviceimage の C、DEF、アセンブリ、試験とメモリ配分は自作 MIT。既存の Ubuntu LLVM 18.1.3 で PE 2 本を生成した。データ領域は自作の数値とゼロ埋めのみ。Windows の DLL は配布物や生成用入力に含めない。
+
+2026-12-28。longsvc、MSI の生成と分割転送の試験は自作 MIT。既存の自作サービス、DEF、MSI 作成器、既存の LLVM 18.1.3 を使用した。PE のデータ領域は自作の数値とゼロ列、MSZIP の格納ブロックと追加 FAT は自作。第三者のサービス、Windows の DLL や圧縮ライブラリを使用していない。

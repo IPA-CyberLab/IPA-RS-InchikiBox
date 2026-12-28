@@ -33,7 +33,7 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
     if (start_installed) {
         const Approval *a = &approved[2];
         if (!a->reference || approved_library_count[2] || a->bytes != f->length ||
-            f->length > VolumeBytes || !same_name(&a->name, &r->image))
+            f->length > FullExeLimit || !same_name(&a->name, &r->image))
             return 193;
         install_candidate = *f;
         installing.name = r->name;

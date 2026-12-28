@@ -418,7 +418,8 @@ static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
-    // The one-shot pinned image has a separate VolumeBytes upper bound.
+    // Approved images have a fixed byte limit and a one-way cursor.
+    // Each reply is still bounded by VolumeBytes.
     // Do not spend user I/O credit on loading the executable.
     if (m->op == ReadImage || m->op == ReadPackage || m->op == StageArchive)
         cost = 1;

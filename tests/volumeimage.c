@@ -99,7 +99,81 @@ static void installed_service(void) {
     file_count = boot_from_volume = 0;
     read_archive = 0;
 }
+enum { LongImage = 2 * VolumeBytes + 45, Unaligned = 23 };
+static u8 original[LongImage], installed[LongImage];
+static unsigned fetch_count, read_failure;
+static u32 fetch_long(const MemoryFile *f, unsigned at, u8 *dest, unsigned n) {
+    CHECK(f->archive == Unaligned + 1 && n && at < LongImage && n <= LongImage - at);
+    CHECK(n <= VolumeBytes - (at + Unaligned) % VolumeBytes);
+    fetch_count++;
+    if (read_failure)
+        return 23;
+    memcpy(dest, installed + at, n);
+    return 0;
+}
+static Message chunk(unsigned owner, unsigned pos, unsigned length, unsigned error) {
+    Message m = {.op = ReadImage, .b = pos, .n = length};
+    read_image(owner, &m);
+    CHECK(m.error == error);
+    if (error)
+        CHECK(!m.n && !m.value);
+    else {
+        CHECK(m.n && m.n <= length && m.value == 1 && pos < LongImage && m.n <= LongImage - pos);
+        for (unsigned i = 0; i < m.n; i++)
+            CHECK(transfer_bytes[i] == original[pos + i]);
+    }
+    return m;
+}
+static void archive_service(void) {
+    for (unsigned i = 0; i < LongImage; i++)
+        original[i] = installed[i] = (u8)(i * 19 + 13);
+    Approval *a = approved + 1;
+    *a = (Approval){.name = {u"GuestApp\\job.exe"}, .bytes = LongImage, .reference = original};
+    boot_from_volume = file_count = 1;
+    files[0] = (MemoryFile){.name = a->name, .archive = Unaligned + 1, .length = LongImage};
+    read_archive = fetch_long;
+    installed[LongImage - 1] ^= 1;
+    CHECK(pin_image(1) == 193 && !files[0].image_owners && fetch_count == 3);
+    installed[LongImage - 1] ^= 1;
+    CHECK(!pin_image(1) && fetch_count == 6);
+    chunk(0, 0, VolumeBytes, 5);
+    chunk(1, 0, 0, 5);
+    chunk(1, 0, VolumeBytes - 1, 5);
+    chunk(1, 0, VolumeBytes + 1, 5);
+    chunk(1, ~0u, VolumeBytes, 5);
+    CHECK(!a->cursor && !a->consumed && fetch_count == 6);
+    Message m = chunk(1, 0, VolumeBytes, 0);
+    unsigned pos = m.n;
+    CHECK(pos == VolumeBytes - Unaligned && a->cursor == pos && !a->consumed);
+    chunk(1, 0, VolumeBytes, 5);
+    chunk(1, pos + 1, VolumeBytes, 5);
+    CHECK(fetch_count == 7);
+    read_failure = 1;
+    chunk(1, pos, VolumeBytes, 23);
+    read_failure = 0;
+    CHECK(a->cursor == pos && !a->consumed);
+    installed[pos + 7] ^= 1;
+    chunk(1, pos, VolumeBytes, 193);
+    CHECK(a->cursor == pos && !a->consumed);
+    installed[pos + 7] ^= 1;
+    pos += chunk(1, pos, VolumeBytes, 0).n;
+    unsigned tail = LongImage - pos;
+    CHECK(tail == 45 + Unaligned && a->cursor == pos && !a->consumed);
+    chunk(1, pos, tail + 1, 5);
+    installed[LongImage - 1] ^= 1;
+    chunk(1, pos, tail, 193);
+    CHECK(a->cursor == pos && !a->consumed);
+    installed[LongImage - 1] ^= 1;
+    CHECK(chunk(1, pos, tail, 0).n == tail && a->consumed && a->cursor == LongImage);
+    chunk(1, pos, tail, 5);
+    chunk(1, 0, VolumeBytes, 5);
+    files[0] = (MemoryFile){0};
+    *a = (Approval){0};
+    file_count = boot_from_volume = 0;
+    read_archive = 0;
+}
 void boot(void) {
+    archive_service();
     installed_service();
     static const u8 known[] = {1, 2, 3};
     approved[1].name.ch[0] = 'a';
