@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/debugdir
+for arch in x86_64 aarch64; do
+    out=build/debugdir/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32; do
+        llvm-dlltool -m "$m" -d "tests/debugdir/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/debugdir/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /debug:full /pdb:"$out.pdb" /pdbaltpath:Fixture.pdb /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib"
+done
+(cd build/debugdir && sha256sum *.exe >SHA256SUMS)
+cmp tests/debugdir/SHA256SUMS build/debugdir/SHA256SUMS

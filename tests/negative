@@ -227,3 +227,54 @@ for arch in x86_64 aarch64; do
     change "$((data + 16))" '\x00\x00\x30\x00' 'image layout'
     change "$((data + 52))" '\x00\x00\x01\x00' 'section bounds'
 done
+# The original CodeView record is followed by a fixed, harmless PDB name.
+# The fixture never needs to find that file or expose an OS path.
+(cd tests/debugdir && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe="tests/debugdir/$arch.exe"
+    row=$((0x824))
+    if [[ $arch == aarch64 ]]; then row=$((0x830)); fi
+    cv=$((row+28))
+    change 304 '\x01' 'debug directory layout'
+    change 308 '\x1b' 'debug directory layout'
+    change 308 '\x9c\x03' 'debug directory layout'
+    change 304 '\0\x10' 'debug record protection'
+    change 304 '\0\x30' 'unmapped debug record'
+    change 304 '\xf8\x21' 'debug record extent'
+    change 463 '\xc0' 'debug record protection'
+    change "$row" '\x01' 'debug directory reserved'
+    change "$((row+12))" '\x14' 'unsupported debug type'
+    change "$((row+12))" '\x10' 'debug reproducibility length'
+    change "$((row+16))" '\xff\xff\xff\x7f' 'debug payload layout'
+    change "$((row+16))" '\x19' 'CodeView record'
+    change "$((row+20))" '\0\x10' 'debug record protection'
+    change "$((row+20))" '\xf8\x21' 'debug record extent'
+    change "$((row+24))" '\xff\xff\xff\xff' 'debug file offset'
+    change "$cv" 'ZZZZ' 'CodeView record'
+    change "$((cv+20))" '\0' 'CodeView record'
+    change "$((cv+24))" '\0' 'empty CodeView path'
+    change "$((cv+25))" '\0' 'CodeView padding'
+    change "$((cv+35))" 'Z' 'unterminated CodeView path'
+    # Relocate the directory to read-only raw padding. Keep the first
+    # payload in place. Add feature and optimization metadata plus REPRO.
+    cp "$pe" "$bad"
+    patch_record() {
+        printf '%b' "$2" |dd of="$bad" bs=1 seek="$1" conv=notrunc status=none
+    }
+    patch_record 304 '\x60\x21\0\0\x70\0\0\0'
+    dd if="$pe" of="$bad" bs=1 count=28 skip="$row" seek=$((0x960)) conv=notrunc status=none
+    patch_record $((0x97c+12)) '\x0c\0\0\0\x14\0\0\0\xd0\x21\0\0\xd0\x09\0\0'
+    patch_record $((0x998+12)) '\x0d\0\0\0\x04\0\0\0\xe4\x21\0\0\xe4\x09\0\0'
+    patch_record $((0x9b4+12)) '\x10'
+    timeout 8 build/inchiki "$bad" </dev/null >"$tmp/out" 2>"$tmp/err"
+    [[ ! -s $tmp/err ]]
+    printf 'records=4 bytes=36 age=1' >"$tmp/want"
+    cmp "$tmp/out" "$tmp/want"
+    patch_record $((0x998+20)) '\xd0\x21\0\0\xd0\x09\0\0'
+    reject 'overlapping debug records'
+    patch_record $((0x998+20)) '\x60\x21\0\0\x60\x09\0\0'
+    reject 'overlapping debug records'
+    patch_record 280 '\x60\x21\0\0\x0c\0\0\0'
+    reject 'debug record overlaps directory'
+    echo "$arch debug directory four records and 23 invalid layouts passed"
+done

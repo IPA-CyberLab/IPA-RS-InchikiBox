@@ -23,6 +23,7 @@ static u64 field(u64 pos, unsigned bytes) {
 }
 
 #include "certificate.h"
+#include "debugdir.h"
 static u64 rva(u64 offset, unsigned bytes) {
     if (offset >= module_room(current) || bytes > module_room(current) - offset)
         fail("invalid RVA", offset);
@@ -375,6 +376,8 @@ static void map_pe(Blob *blob, unsigned dll) {
     if (next != extent)
         fail("SizeOfImage", extent);
     certificate_table(field(o + 112 + 4 * 8, 4), field(o + 116 + 4 * 8, 4), raw_end);
+    if (!driver_worker)
+        debug_directory(o + 240, count, o + 112);
     current->extent = extent;
     if (in_place) {
         unsigned dense = dense_length(current);
@@ -390,8 +393,8 @@ static void map_pe(Blob *blob, unsigned dll) {
         size[i] = field(o + 116 + 8 * i, 4);
         if (!dir[i] && !size[i])
             continue;
-        if (i != 1 && (i != 2 || driver_worker) && i != 3 && i != 5 && (i != 9 || driver_worker) &&
-            i != 12 && (i != 13 || driver_worker) && (!dll || i != 0))
+        if (i != 1 && (i != 2 || driver_worker) && i != 3 && i != 5 && (i != 6 || driver_worker) &&
+            (i != 9 || driver_worker) && i != 12 && (i != 13 || driver_worker) && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);

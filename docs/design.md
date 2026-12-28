@@ -2192,3 +2192,7 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### DLL の記述子とは独立したアドレス表
 
 2026-12-28。[Microsoft PE 形式の Import Directory Table と Import Address Table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-directory-table)（PE32+）で各記述子の FirstThunk が個別の RVA であることを確認。IAT の全スロットに 1 ビットずつ割り当て、終端の 0 も占有として扱う。最大 512 スロットは維持。順序差を許し、範囲外、重なり、穴、8 バイト境界の違反と実行領域への書き込みを拒否する。参照表と IAT の全要素、最後の空記述子まで検査が終わるまでアドレス表には書き込まない。結合済みイメージ、フォワーダーチェーンの利用は依然対象外。
+
+### PE デバッグ情報の取り扱い
+
+2026-12-28。PE32+ の [Debug Directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#debug-directory-image-only)、[IMAGE_DEBUG_DIRECTORY](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_debug_directory)、[CodeView の RSDS 形式](https://github.com/dotnet/runtime/blob/main/docs/design/specs/PE-COFF.md)、[LLVM COFF の種類番号](https://llvm.org/doxygen/namespacellvm_1_1COFF.html) を確認。読み取り専用でファイルにも存在する範囲に限り、最大 32 件をインプレース移動前に検査する。ゲストに見せる RVA とファイル位置の一致、範囲、ディレクトリ同士とレコード間の重なり、CodeView の形式、Age、終端、REPRO の長さを確認。VC_FEATURE と POGO の内容は不透明なデータとして残す。シンボル名からファイルを開く処理、通信、ホストのデバッガーへの登録はない。未マップの情報、拡張 DLL 特性など未対応の型、ドライバーへの追加は拒否する。
