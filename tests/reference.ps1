@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -40,7 +40,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
+    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -198,7 +198,7 @@ foreach ($opt in $testOrder) {
             } finally { $p.Dispose() }
             continue
         }
-        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','msiui','msitext','msiord','msishape','strprofile') {
+        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','msiui','msitext','msiord','msishape','strprofile') {
             # Report bounded comparisons from our fixtures. Package tests
             # create their own MSI and never call an install action.
             $p = [Diagnostics.Process]::new()
@@ -292,6 +292,10 @@ foreach ($opt in $testOrder) {
                     '^get=[0-9]+( lock=[0-9]+ make=[0-9]+)?$'
                 } elseif ($opt -eq 'faultmode') {
                     '^process=1 thread=1 wer=[0-9]+( set=[0-9]+ read=[0-9]+ noheap=[01])?$'
+                } elseif ($opt -eq 'unwindbuf') {
+                    '^calls=[0-9]+ action=[0-9]+ clean=[0-9]+ value=[01] flags=[0-9]+ resumed=[01] function=[0-9]+ stack=[0-9]+ result=[01] cf=[0-9]+$'
+                } elseif ($opt -eq 'threadstate') {
+                    '^nested=2 context=1 waited=1 exit=73$'
                 } elseif ($opt -eq 'msiord') {
                     '^8=(?:Msi[a-zA-Z0-9]+|none)(?:,[0-9]+=(?:Msi[a-zA-Z0-9]+|none)){28}$'
                 } elseif ($opt -eq 'msitext') {

@@ -2371,3 +2371,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64。`tests/runtime-values` の自作 `faultmode` が x64 / ARM64 とも `process=1 thread=1 wer=0 set=0 read=0 noheap=1`。追加試験で権限不足、失効済みハンドル、未知フラグ、アップロードの拒否と設定値の維持を確認。`tests/systems.c` では待機完了後の選択、次回の通常順、設定による抑制とタイムアウトを確認。`tests/process-access` は全 4 組で成功。Windows 11 26H2 日本語版は未検証。直前の 59857fc9 で `tools/unit` の全項目が成功した。
 
 [fc5030ae の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52369620145/job/161982125888) の `jumpback` は終了処理 123、戻り値一致、フラグ 2 を確認。転送そのものは成功しているが、復帰後に引数の作業用 CONTEXT を照合した項目のみ resumed=0 で手元は 1。作業領域に残る PC と SP を分けて調査する。
+
+### 2026-12-28 停止中のゲストレジスター
+
+作業環境 Linux x86-64。`tests/runtime-values` の自作 `threadstate` は x64 / ARM64 とも `nested=2 context=1 waited=1 exit=73`。二重停止、再開、レジスターの往復、待機中の停止とイベント、終了コードを確認。私有試験では SIMD 単独の指定、範囲外スタックによる全体拒否、非対応フラグ、未整列と閉じたハンドルも検査。`tests/localwait.c` は 127 回の停止と上限超過、通知後の再開順を確認。systems、vectored も通過。Linux AArch64 は手元ではクロスビルドと監査のみ。
+
+`unwindbuf` は [補助 Server 2025 との差](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52369620145/job/161982125888) を調べる自作 PE。巻き戻し後の作業用 CONTEXT に残った PC の関数表と SP を、転送先、外側、内側、その親の順にビットで比較する。生のアドレスは出力しない。手元の両ゲストは function=1 stack=1 result=1。対象 Windows の一致は未確認。

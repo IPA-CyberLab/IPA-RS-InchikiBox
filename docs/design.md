@@ -2098,3 +2098,9 @@ SE_FILE_OBJECT の通常ファイルについて、名前とハンドルの両�
 仲介側でプロセスごとに保持する。WerGetFlags は現在プロセスまたは照会権限のあるハンドルを対象とし、PROCESS_VM_READ は提供しない。設定は現在プロセスのヒープ収集なし、スレッド一括停止なし、画面表示なしに限定。直接の最上位フィルター判定に画面抑制を反映する。ダンプ、外部送信、キュー、障害報告サービスは未実装。対応範囲外のフラグは HRESULT で拒否する。
 
 PROCESS_SET_INFORMATION の取得は自プロセスに限定。ディレクトリ、パイプ、完了ポートや仮想ネットワークの待機完了時に、プロセスとスレッドの双方が許す場合、次の実行候補を一度優先する。直後に通常の選択を挟む。ホストのスケジュール設定や資源上限は変更しない。前景ウィンドウ、動的優先度の値、減衰時間等の一致は未確認。
+
+### ゲストの一時停止と CONTEXT
+
+2026-12-28 に Win32 の [SuspendThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-suspendthread)、[ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread)、[GetThreadContext](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadcontext)、[SetThreadContext](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadcontext)、[x64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-context) と [ARM64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-arm64_nt_context) の配置、[SDK の定数](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h) を確認。
+
+同一ゲストプロセスの補助スレッドについて、停止回数を 127 まで数える。待機解除と停止回数は独立。待機中のスレッドが通知を受けても最後の再開まではスケジューラーと完了ポートの実行対象から外す。開始済みで停止中、かつ待機を終えたスレッドの制御、整数、浮動小数点と SIMD の各部分だけを指定に応じて扱う。書き込み時はレジスターのコピーを検査し終えてから一括して反映する。スタックは対象の領域、変更先 PC は実行可能なゲストページに限定。ARM64 のプラットフォームレジスター、フラグ、浮動小数点の非対応モード、x87、デバッグ状態の変更は認めない。未開始、待機中、現在実行中の CONTEXT および他プロセスへの変更は未対応。ホストのスレッド状態を操作しない。

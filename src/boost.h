@@ -11,7 +11,7 @@ static unsigned next_runnable(void) {
     for (unsigned i = 1; i <= thread_count; i++) {
         unsigned k = (running + i) % thread_count;
         GuestThread *t = threads + k;
-        if (t->state != Runnable)
+        if (t->state != Runnable || t->suspensions)
             continue;
         if (ordinary == ThreadLimit)
             ordinary = k;

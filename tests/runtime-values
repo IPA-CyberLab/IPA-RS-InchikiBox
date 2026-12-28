@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-suites=(syslist faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
+suites=(syslist threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
 for suite in "${suites[@]}" policyjob popupwire aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
@@ -17,7 +17,7 @@ for guest in x86_64 aarch64; do
     for suite in "${suites[@]}"; do
         pe="tests/$suite/$guest.exe"
         expected=expected.txt
-        if [[ $guest == aarch64 && ( $suite == syswide || $suite == syslist ) ]]; then
+        if [[ $guest == aarch64 && ( $suite == unwindbuf || $suite == syswide || $suite == syslist ) ]]; then
             expected=aarch64.txt
         fi
         printf %s "$(cat "tests/$suite/$expected")" >"$dir/expected"
@@ -32,7 +32,7 @@ for guest in x86_64 aarch64; do
                 [[ $rc == 255 && ! -s $dir/out ]]
                 grep -q '^inchiki: RtlUnwind target frame 0x0000000000000001 ' "$dir/err"
                 ;;
-            messages|faultmode|shellclass|fileacl|comfolder|factory|classid|netstation|serviceid|popupview|policyview|netlocal|sdstring|trustee|tokenview|sdcheck|sidcheck)
+            messages|threadstate|faultmode|shellclass|fileacl|comfolder|factory|classid|netstation|serviceid|popupview|policyview|netlocal|sdstring|trustee|tokenview|sdcheck|sidcheck)
                 timeout 15 build/inchiki --args private "$pe" </dev/null >"$dir/out" 2>"$dir/err"
                 [[ ! -s $dir/err ]]
                 cmp "$dir/expected" "$dir/out"

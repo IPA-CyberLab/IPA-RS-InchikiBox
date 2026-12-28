@@ -35,6 +35,7 @@ static u64 create_thread(const u64 *a) {
     thread_memory |= 1u << index;
     GuestThread *t = &threads[index];
     t->state = (u32)a[4] ? Suspended : Runnable;
+    t->suspensions = (t->state == Suspended);
     t->open = 1;
     t->start = a[2];
     t->parameter = a[3];
@@ -126,7 +127,12 @@ static u32 request_yield(unsigned report) {
     }
     return report == ReportNtYield ? NtNoYield : 0;
 }
+#include "threadcontext.h"
 static u64 schedule_api(unsigned id, const u64 *a) {
+    if (id == ApiSuspendThread || id == ApiResumeThread)
+        return suspension_change(id, a[0]);
+    if (id == ApiGetThreadContext || id == ApiSetThreadContext)
+        return guest_thread_context(id, a);
     if (id == ApiSwitchToThread)
         return request_yield(ReportSwitch);
     if (id == ApiQueueUserAPC)
@@ -166,7 +172,7 @@ static u64 schedule_api(unsigned id, const u64 *a) {
                          : thread_object(a[0]);
     if (!t) {
         last_error = 6;
-        return id == ApiResumeThread ? 0xffffffffu : 0;
+        return 0;
     }
     if (id == ApiGetExitCodeThread) {
         if (!a[1])
@@ -176,13 +182,6 @@ static u64 schedule_api(unsigned id, const u64 *a) {
     }
     if (id == ApiGetThreadId)
         return thread_id(t - threads);
-    if (id == ApiResumeThread) {
-        if (t->state != Suspended)
-            return 0;
-        t->state = Runnable;
-        yield_thread = 1;
-        return 1;
-    }
     fail("unsupported thread operation", id);
 }
 static void switch_out(GuestThread *t) {
@@ -292,7 +291,7 @@ recheck:
             encode(batch.data + batch.n + 8, 8, t->until);
             batch.n += 16;
         }
-        if (t->state == Runnable) {
+        if (t->state == Runnable && !t->suspensions) {
             batch.a = 1; // nonblocking poll when another thread can run
             batch.b |= 1u << i;
         }

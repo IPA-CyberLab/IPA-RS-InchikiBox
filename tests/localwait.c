@@ -211,7 +211,27 @@ static void fiber_lifetime(void) {
     arm = 0;
     invoke_destructor = 0;
 }
+static void suspension_checks(void) {
+    u64 peer = ThreadHandle + 4;
+    thread_count = 2;
+    running = 0;
+    threads[1] = (GuestThread){.open = 1, .started = 1, .state = Blocked, .waiting_on = WATCH_WAIT};
+    for (unsigned i = 0; i < 127; i++)
+        CHECK(suspension_change(ApiSuspendThread, peer) == i);
+    CHECK(suspension_change(ApiSuspendThread, peer) == 0xffffffffu && last_error);
+    CHECK(threads[1].suspensions == 127);
+    resume_wait(threads + 1, 1);
+    CHECK(threads[1].state == Runnable && threads[1].suspensions == 127);
+    CHECK(next_runnable() == 0);
+    for (unsigned i = 127; i; i--)
+        CHECK(suspension_change(ApiResumeThread, peer) == i);
+    CHECK(!suspension_change(ApiResumeThread, peer) && next_runnable() == 1);
+    threads[1] = (GuestThread){0};
+    thread_count = 1;
+    yield_thread = priority_cooldown = last_error = 0;
+}
 void boot(void) {
+    suspension_checks();
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;

@@ -45,7 +45,7 @@ static u64 port_api(unsigned id, const u64 *a) {
     m.n = capacity * PortEntrySize;
     m.a = running;
     for (unsigned i = 0; i < thread_count; i++)
-        if (threads[i].state == Runnable)
+        if (threads[i].state == Runnable && !threads[i].suspensions)
             m.b |= 1u << i;
     m.c = has_apc(alertable) ? InterruptSet : (u32)a[4] ? RetainSet : 0;
     if (!rpc(&m)) {

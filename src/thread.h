@@ -10,7 +10,7 @@ typedef struct {
     int z, c, n, v, p, af, df, started, open;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
     u32 com_depth, com_apartment;
-    u32 disable_boost, io_ready;
+    u32 disable_boost, io_ready, suspensions;
 } GuestThread;
 static GuestThread threads[ThreadLimit];
 // A message wake may be only a hint. Keep the original deadline across
