@@ -67,6 +67,25 @@ function event(kind, flags, value, other = 0) {
 const scan = (code, flags = 0) => event(4, flags, code);
 const unicode = value => event(5, 0, value);
 const pointer = (flags, x, y) => event(0x8001, flags, x, y);
+// Emit either wire format from one list of test events. The server
+// decoder is independent of this peer.
+function fast(...events) {
+    assert.ok(events.length >= 1 && events.length <= 255);
+    const parts = events.length > 15 ? [u8(events.length)] : [];
+    for (const e of events) {
+        const flags = e.readUInt16LE(6), value = e.readUInt16LE(8);
+        switch (e.readUInt16LE(4)) {
+            case 0: parts.push(u8(0x60 | value)); break;
+            case 4: parts.push(u8((flags >>> 15) | (flags & 0x300) >>> 7, value)); break;
+            case 5: parts.push(u8(0x80 | (flags >>> 15)), le(value)); break;
+            case 0x8001: parts.push(u8(0x20), e.subarray(6)); break;
+            default: throw new Error('Unsupported test event');
+        }
+    }
+    const body = sequence(...parts);
+    const size = body.length + (body.length < 126 ? 2 : 3);
+    return sequence(u8(events.length > 15 ? 0 : 4 * events.length), variable(size), body);
+}
 function keyboard(value) {
     return [...value].flatMap(c => {
         const code = '1234567890abcdef'.indexOf(c);
@@ -178,6 +197,18 @@ async function handshake(s, depth, untilInfo = false, compression = 1, rows = 38
     assert.equal(demand.readUInt16LE(bitmap), 2);
     assert.equal(demand.readUInt16LE(bitmap + 12), 1024);
     assert.equal(demand.readUInt16LE(bitmap + 14), height);
+    let found = 0;
+    for (let i = caps; i < demand.length - 4;) {
+        const length = demand.readUInt16LE(i + 2);
+        assert.ok(length >= 4 && length <= demand.length - 4 - i);
+        if (demand.readUInt16LE(i) === 13) {
+            assert.equal(length, 88);
+            assert.equal(demand.readUInt16LE(i + 4), 0x31);
+            found++;
+        }
+        i += length;
+    }
+    assert.equal(found, 1);
     s.write(active(depth, compression, height));
     await part(s, 31);
     assert.equal((await part(s, 20)).readUInt16LE(), 4);
@@ -216,7 +247,8 @@ function unpack(stream, pixels, unit) {
     return result;
 }
 class Display {
-    constructor(stream, depth, height = 384) {
+    constructor(stream, depth, height = 384, compact = false) {
+        this.compact = compact;
         this.stream = stream;
         this.depth = depth;
         assert.ok(height === 384 || height === 432);
@@ -227,6 +259,7 @@ class Display {
         this.received = this.rawBytes = this.compressed = this.packets = 0;
     }
     input(...events) {
+        if (this.compact) return this.stream.write(fast(...events));
         this.stream.write(request(data(28, sequence(le(events.length, 0), ...events))));
     }
     async update() {
@@ -325,4 +358,4 @@ class Display {
     }
 }
 module.exports = {open, hello, handshake, initial, packet, request, clientInfo, data, scan, pointer,
-    keyboard, unicode, unpack, Display};
+    keyboard, unicode, unpack, event, fast, Display};

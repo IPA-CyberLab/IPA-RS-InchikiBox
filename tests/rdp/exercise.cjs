@@ -8,7 +8,7 @@ const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
 const {setTimeout: delay} = require('node:timers/promises');
 const {open, hello, packet, handshake, clientInfo, initial, keyboard, scan, unicode,
-    pointer, Display} = require('./client.cjs');
+    pointer, event, fast, Display} = require('./client.cjs');
 
 const dir = process.argv[2], socket = dir + '/rdp';
 const cert = fs.readFileSync(dir + '/transport/station.crt');
@@ -44,6 +44,19 @@ async function run(server) {
     const early = await open(socket, cert);
     early.end();
     await closed(early);
+    // Fast-path framing is only available after TLS and activation.
+    const premature = await open(socket, cert);
+    premature.write(fast(scan(28)));
+    await closed(premature);
+    const malformed = await open(socket, cert);
+    await handshake(malformed, 24);
+    await new Display(malformed, 24).full();
+    // A valid login followed by an unknown event in one packet must
+    // never attach the seat, even transiently (counted below).
+    const batch = fast(...keyboard(secret), scan(28), scan(28));
+    batch[batch.length - 2] = 0xe0;
+    malformed.write(batch);
+    await closed(malformed);
     // A near match or a different width must not select the larger surface.
     for (const [w, h] of [[1024, 431], [800, 432]]) {
         const classic = await open(socket, cert);
@@ -80,7 +93,7 @@ async function run(server) {
     const busy = net.connect(socket);
     await once(busy, 'connect');
     await closed(busy);
-    display.input(...keyboard(secret.slice(1)), scan(28));
+    s.write(fast(...keyboard(secret.slice(1)), scan(28)));
     await display.update();
     // The actual desktop is still available for a local viewer as no
     // attachment can have been started by an invalid login.
@@ -88,12 +101,18 @@ async function run(server) {
         {maxBuffer: 2 * 1024 * 1024, timeout: 7000});
     assert.equal(digest(fresh), goldens.initial);
     console.log('Wrong code left guest unattached, second RDP client rejected');
-    display.input(...keyboard(secret), scan(28));
+    const auth = fast(...keyboard(secret), scan(28));
+    // Split the extended length between records. Send the smallest
+    // legal (three-byte) sync PDU and the start of the login together.
+    s.write(Buffer.concat([fast(event(0, 0, 0)), auth.subarray(0, 2)]));
+    await delay(5);
+    s.write(auth.subarray(2));
     await display.expect(goldens.initial);
-    display.input(pointer(0x9000, 382, 298), pointer(0x1000, 382, 298));
+    s.write(fast(pointer(0x9000, 382, 298), pointer(0x1000, 382, 298)));
     await display.expect(goldens.open);
     const start = display.received;
-    display.input(...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
+    s.write(fast(...ctrl(30), ...[...'駅前で十時に集合'].flatMap(c =>
+        [unicode(c.charCodeAt(0)), event(5, 0x8000, c.charCodeAt(0))])));
     await display.expect(goldens.draft);
     console.log('Matched original 24-bit launch, click, Unicode draft, update bytes=' +
         (display.received - start));
@@ -109,7 +128,8 @@ async function run(server) {
     assert.equal(resumed.received, 96 * (22 + 4 * 1024 * 3));
     resumed.input(...keyboard(secret), scan(28));
     await resumed.expect(goldens.resume);
-    resumed.input(...ctrl(31));
+    // Switch from slow-path code entry to fast-path shortcuts over TLS 1.2.
+    again.write(fast(...ctrl(31)));
     await resumed.expect(goldens.saved);
     fs.writeFileSync('build/rdp-saved.ppm', resumed.frame);
     console.log('TLS reconnect required code, draft survived, Ctrl+S matched saved frame');
@@ -143,6 +163,10 @@ run(child).then(async () => {
     assert.match(diagnostics, /RDP TLSv1\.[23] established, waiting for client settings/);
     assert.match(diagnostics, /RDP connect: client closed before attachment/);
     assert.match(diagnostics, /RDP client settings received/);
+    assert.match(diagnostics, /RDP connect: fast-path input before activation/);
+    assert.match(diagnostics, /RDP active: unsupported fast-path event/);
+    assert.equal((diagnostics.match(/RDP fast-path input received/g) || []).length, 2);
+    assert.equal((diagnostics.match(/RDP seat attached/g) || []).length, 3);
     assert.equal((diagnostics.match(/RDP first desktop update queued/g) || []).length, 3);
     assert.ok(!fs.existsSync(socket));
     process.exitCode = 0;

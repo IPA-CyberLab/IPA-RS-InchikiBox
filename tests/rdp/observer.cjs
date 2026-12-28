@@ -69,7 +69,7 @@ async function run(self, mode, maxVersion) {
                 mark('gcc');
                 this.close();
                 return false;
-            }, error => this.fail(error.message), true);
+            }, error => this.fail(error.message), {once: true});
         }
     }
     let finish, attempt, child, port;

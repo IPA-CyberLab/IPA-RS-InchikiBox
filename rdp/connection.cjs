@@ -20,7 +20,7 @@ class Connection {
         this.where = 'negotiation';
         socket.on('error', () => this.fail('transport error'));
         socket.once('close', () => this.close());
-        readPackets(socket, payload => this.upgrade(payload), e => this.fail(e.message), true);
+        readPackets(socket, payload => this.upgrade(payload), e => this.fail(e.message), {once: true});
     }
     upgrade(payload) {
         const {protocols, reply} = negotiation(payload);
@@ -55,14 +55,22 @@ class Connection {
     encrypted(tls, protocols) {
         this.protocol = new Protocol(protocols, this);
         this.options.log(tls.getProtocol() + ' established, waiting for client settings');
-        readPackets(tls, packet => {
+        readPackets(tls, (packet, events) => {
             if (this.stopped) return false;
+            if (events >= 0) {
+                this.protocol.fastInput(events, packet);
+                if (!this.stopped && !this.fastKeys) {
+                    this.fastKeys = true;
+                    this.options.log('fast-path input received');
+                }
+                return !this.stopped;
+            }
             const stage = this.protocol.stage;
             const result = this.protocol.packet(packet);
             if (stage === 'connect' && this.protocol.stage === 'erect')
                 this.options.log('client settings received');
             return result;
-        }, e => this.fail(e.message));
+        }, e => this.fail(e.message), {fastInput: true});
     }
     guarded(action) {
         if (!this.stopped) {

@@ -21,7 +21,7 @@ function demandActive(depth, strip) {
     order.writeUInt16LE(1, 26);
     order.writeUInt16LE(0x22, 30); // negotiate no drawing orders, send bitmaps
     const input = Buffer.alloc(84);
-    input.writeUInt16LE(0x11); // slow-path scan codes and Unicode
+    input.writeUInt16LE(0x31); // scancodes, Unicode, INPUT_FLAG_FASTPATH_INPUT2
     const caps = [
         capability(1, cat(words(4, 7, 0x200, 0, 0, 0, 0, 0, 0), bytes(1, 1))),
         capability(2, words(depth, 1, 1, 1, width, height + (strip ? stripHeight : 0), 0, 1, 1, 0, 1, 0)),
@@ -91,6 +91,39 @@ class Protocol {
         this.sink = terminal;
         this.stage = 'connect';
         this.joined = new Set();
+    }
+    // MS-RDPBCGR 2.2.8.1.2. Validate the entire batch before dispatch:
+    // a truncated final event must not type a valid prefix into the seat.
+    fastInput(count, packet) {
+        check(this.stage === 'active', 'fast-path input before activation');
+        const first = count ? 0 : 1;
+        if (!count) count = packet[0];
+        check(count > 0 && count <= 255, 'fast-path event count');
+        let at = first;
+        for (let i = 0; i < count; i++) {
+            check(at < packet.length, 'truncated fast-path event');
+            const tag = packet[at++], flags = tag & 31;
+            switch (tag >> 5) {
+                case 0: check(!(flags & ~7), 'fast-path key flags'); at++; break;
+                case 1: check(!flags, 'fast-path mouse flags'); at += 6; break;
+                case 3: check(!(flags & ~15), 'fast-path sync flags'); break;
+                case 4: check(!(flags & ~1), 'fast-path Unicode flags'); at += 2; break;
+                default: throw new Error('unsupported fast-path event');
+            }
+        }
+        check(at === packet.length, 'fast-path input extent');
+        const c = new Cursor(packet);
+        c.take(first);
+        for (let i = 0; i < count; i++) {
+            const tag = c.u8(), flags = tag & 31;
+            const release = (flags & 1) << 15;
+            switch (tag >> 5) {
+                case 0: this.sink.event(4, release | ((flags & 6) << 7), c.u8(), 0); break;
+                case 1: this.sink.event(0x8001, c.u16(), c.u16(), c.u16()); break;
+                case 3: this.sink.event(0, 0, flags, 0); break;
+                case 4: this.sink.event(5, release, c.u16(), 0); break;
+            }
+        }
     }
     packet(packet) {
         const c = new Cursor(packet);

@@ -1,4 +1,4 @@
-// Convert RDP slow-path events into the existing checked workspace records.
+// Convert normalized RDP input events into the existing checked workspace records.
 // Only the foreground owner selected by the broker receives a key.
 'use strict';
 const {bytes, check} = require('./wire.cjs');

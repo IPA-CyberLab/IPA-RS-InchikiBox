@@ -48,26 +48,56 @@ class Cursor {
         return this.take(n);
     }
 }
-// Read exactly one bounded TPKT at a time. Do not pull any TLS handshake
-// bytes out of the underlying socket while switching its framing.
-function readPackets(stream, onPacket, onError, once = false) {
-    let size = 0;
+// Read one bounded packet without pulling the next header (it may be the
+// TLS ClientHello). Fast-path input is allowed only on the encrypted stream.
+// Even a three-byte Synchronize PDU may arrive one byte at a time.
+function readPackets(stream, onPacket, onError, {once = false, fastInput = false} = {}) {
+    let header = null, size = 0, events = -1;
     function consume() {
         try {
             for (;;) {
-                if (!size) {
-                    const header = stream.read(4);
+                if (!header) {
+                    header = stream.read(2);
                     if (!header) break;
-                    check(header.length === 4 && header.readUInt16BE() === 0x0300, 'expected TPKT');
-                    size = header.readUInt16BE(2) - 4;
-                    check(size >= 3 && size <= 32768, 'TPKT size');
+                    check(header.length === 2, 'incomplete packet header');
+                    if (header[0] === 3) {
+                        check(header[1] === 0, 'expected TPKT');
+                        events = -1;
+                    } else {
+                        // No Standard RDP Security signatures or encryption inside TLS.
+                        check(fastInput && !(header[0] & 0xc3), 'unexpected fast-path header');
+                        events = header[0] >> 2;
+                    }
+                }
+                if (!size) {
+                    if (events === -1) {
+                        const length = stream.read(2);
+                        if (!length) break;
+                        check(length.length === 2, 'incomplete TPKT size');
+                        size = length.readUInt16BE() - 4;
+                        check(size >= 3 && size <= 32768, 'TPKT size');
+                    } else {
+                        if (header[1] & 128) {
+                            const low = stream.read(1);
+                            if (!low) break;
+                            size = ((header[1] & 127) << 8 | low[0]) - 3;
+                        } else size = header[1] - 2;
+                        // One-byte synchronization through seven-byte pointer events.
+                        const maximum = events ? events * 7 : 1 + 255 * 7;
+                        check(size >= (events || 2) && size <= maximum,
+                            'fast-path size');
+                    }
                 }
                 const payload = stream.read(size);
                 if (!payload) break;
-                check(payload.length === size, 'incomplete TPKT');
+                check(payload.length === size, 'incomplete packet');
                 size = 0;
+                header = null;
                 if (once) stream.removeListener('readable', consume);
-                if (onPacket(payload) === false || once) return;
+                if (onPacket(payload, events) === false || once) {
+                    stream.removeListener('readable', consume);
+                    return;
+                }
             }
         } catch (error) {
             stream.removeListener('readable', consume);
