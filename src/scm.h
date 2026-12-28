@@ -19,7 +19,7 @@ static unsigned service_type(void) {
 static unsigned driver_control(Message *m, int *defer);
 static Name service_image;
 typedef struct {
-    unsigned access, kind;
+    unsigned access, kind, owner;
 } ScHandle;
 static struct {
     ScHandle handles[OpenCount];
@@ -59,12 +59,12 @@ static void select_service(const char *path) {
     if (!parse_name(&service_image, &alias, 1))
         fail("invalid service image name", 0);
 }
-static ScHandle *sc_handle(u64 value) {
+static ScHandle *sc_handle(unsigned owner, u64 value) {
     unsigned i = number_index(value, ScBase, ServiceTags);
     if (i >= scm.count || tagged_number(i, ScBase, scm.tags) != value)
         return 0;
     ScHandle *h = &scm.handles[i];
-    return h->kind ? h : 0;
+    return h->kind && h->owner == owner ? h : 0;
 }
 static unsigned sc_slot(void) {
     if (scm.count < OpenCount)
@@ -74,8 +74,8 @@ static unsigned sc_slot(void) {
             return i;
     return OpenCount;
 }
-static u64 sc_assign(unsigned i, unsigned kind, unsigned access) {
-    scm.handles[i] = (ScHandle){access, kind};
+static u64 sc_assign(unsigned owner, unsigned i, unsigned kind, unsigned access) {
+    scm.handles[i] = (ScHandle){access, kind, owner};
     if (kind == 2)
         scm.refs++;
     return issue_number(i, ScBase, ServiceTags, &scm.count, scm.tags);
@@ -166,17 +166,25 @@ static unsigned service_worker(Message *m, unsigned n) {
     m->value = 1;
     return 0;
 }
-static unsigned service_controller(Message *m, unsigned n, int *defer) {
+static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *defer) {
+    // Ordinary applications see the session's SCM, never the host. The
+    // launcher alone can reserve a worker and authorize registration.
+    if (!service_mode) {
+        if (m->op >= ScName)
+            return 1063;
+        if (m->op == ScManager && (m->a & ~1u))
+            return 5;
+    }
     if (m->op == ScManager) {
         if (m->a & ~3u)
             return 5;
         unsigned slot = sc_slot();
         if (slot == OpenCount)
             return 4;
-        m->value = sc_assign(slot, 1, m->a | 1);
+        m->value = sc_assign(owner, slot, 1, m->a | 1);
         return 0;
     }
-    ScHandle *h = sc_handle(m->value);
+    ScHandle *h = sc_handle(owner, m->value);
     if (!h)
         return 6;
     if (m->op == ScClose) {
@@ -190,14 +198,14 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
     if (m->op == ScOpen || m->op == ScCreate) {
         if (h->kind != 1)
             return 6;
-        if (m->op == ScCreate && !(h->access & 2))
+        if (m->op == ScCreate && (!service_mode || !(h->access & 2)))
             return 5;
         if (m->a & ~0x100b4u)
             return 5;
         unsigned slot = sc_slot();
         if (slot == OpenCount)
             return 4;
-        if (!m->b || m->b > n)
+        if (!m->b || m->b > n || (m->op == ScOpen && m->b != n))
             return 87;
         Name name = {0};
         Message nm = {.n = m->b};
@@ -225,7 +233,7 @@ static unsigned service_controller(Message *m, unsigned n, int *defer) {
             return 1060;
         else if (scm.deleted)
             return 1072;
-        m->value = sc_assign(slot, 2, m->a);
+        m->value = sc_assign(owner, slot, 2, m->a);
         return 0;
     }
     if (h->kind != 2)
@@ -289,9 +297,8 @@ static void service_request(unsigned owner, Channel *channel) {
     unsigned n = m->n;
     m->n = 0;
     int defer = 0;
-    unsigned err = !service_mode ? 1063
-                   : owner       ? service_worker(m, n)
-                                 : service_controller(m, n, &defer);
+    unsigned err = service_mode && owner ? service_worker(m, n)
+                                         : service_controller(owner, m, n, &defer);
     if (err) {
         m->value = 0;
         m->error = err;
@@ -300,8 +307,12 @@ static void service_request(unsigned owner, Channel *channel) {
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
-    if (!service_mode)
+    if (!service_mode) {
+        for (unsigned j = 0; j < scm.count; ++j)
+            if (scm.handles[j].owner == i)
+                scm.handles[j].kind = 0;
         return;
+    }
     if (device_mode && scm.released)
         return; // The device worker has its own cleanup and unload protocol.
     if (!i) {

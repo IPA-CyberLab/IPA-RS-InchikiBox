@@ -1,0 +1,40 @@
+#!/bin/bash
+# Query real broker state from a pair of identical-by-column Windows guests.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/scquery && sha256sum -c SHA256SUMS)
+(cd tests/services && sha256sum -c --quiet SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+missing=(Dnscache iphlpsvc netprofm WinHttpAutoProxySvc msiserver Tailscale)
+printf '%s open-error 1060\n' "${missing[@]}" >"$work/empty"
+run_query() {
+    local expected=$1 code=0
+    shift
+    timeout 10 build/inchiki "$@" >"$work/result" || code=$?
+    if [[ $code != "$expected" ]]; then
+        echo "service query returned $code, expected $expected" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    probe=tests/scquery/$cpu.exe
+    run_query 6 --args "${missing[*]}" "$probe"
+    cmp "$work/empty" "$work/result"
+    echo "$cpu guest SCM"
+    cat "$work/result"
+    run_query 80 "$probe"
+    [[ ! -s $work/result ]]
+    run_query 81 --args 'first "wrong name"' "$probe"
+    [[ ! -s $work/result ]]
+    # Open a stopped service from a different ISA, but do not start it.
+    other=x86_64
+    if [[ $cpu == x86_64 ]]; then other=aarch64; fi
+    run_query 2 --args 'iBoXTest-F64A19D5 IBoxAbsent' --service IBoxTest-F64A19D5 \
+        "$probe" "tests/services/$other/job.exe"
+    printf 'iBoXTest-F64A19D5 state 1\nIBoxAbsent open-error 1060\n' | cmp - "$work/result"
+    run_query 1 --args left --process-args 2 right --session "$probe" "tests/scquery/$other.exe"
+    LC_ALL=C sort "$work/result" >"$work/both"
+    printf 'left open-error 1060\nright open-error 1060\n' | cmp - "$work/both"
+done

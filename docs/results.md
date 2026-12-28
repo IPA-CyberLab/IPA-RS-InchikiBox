@@ -1822,3 +1822,22 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 [4e2d4caf の Windows Server 2025 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52256964471/job/161601324457) では PowerShell 7.6.11 が SSH 経由で渡す形式の証明書指紋の一致と別証明書の拒否を確認した。Node.js から起動した Windows PowerShell 5.1 は設定の検証時に `Get-FileHash` を解決できず、照合前に試験が失敗した。両起動スクリプトは TLS と同じ .NET の SHA256 で読み取ったバイト列を検証し、起動ファイルの改変を拒否する試験を加えた。mstsc での画面到達とは別に判定する。
 
 `tools/rdp-profile >build/rdp-profile.tsv` と `tests/rdp-records` の後、`tools/rdp-profile --desk720 >build/desk720-profile.tsv` と `tests/rdp-records --desk720` で測定する。前者のメモ帳 2 本と後者の 4 窓は別々に集計する。後者は 1 組と 2 組で日本語の 13 行目を選択し、置換・保存の入力から画像の照合までを各 32 回測る。接続時 9、切断中 8 プロセスを 1 組とし、最終の保存内容も照合する。いずれも同一ホスト上の自作 RDP クライアントで、SSH や外部回線の遅延は含まない。
+
+### 4 窓の計測と転送先の検証
+
+[d51a5d24 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52259528292) と [手元](desk720-local.tsv) で起動、接続中の待機、操作、切断中、再接続を計測した。[Linux 両 CPU](desk720-ci.tsv) と手元で 3 種の配布物の SHA-256 が一致した。下表の値はゲスト OS の専有量ではなく、同時実行した全セッションの RSS の合計と、入力から画像照合までの実測。各試行 1 回で、外部回線を介する利用者の応答時間は未測定。
+
+| Linux 実行先 | 画面数 | 操作中 RSS 合計 KiB | 中央値 ms | p95 ms |
+|---|---:|---:|---:|---:|
+| 手元 x86_64 | 1 | 221244 | 351.81 | 583.68 |
+| 手元 x86_64 | 2 | 459040 | 322.32 | 416.65 |
+| CI x86_64 | 1 | 114116 | 13.17 | 218.80 |
+| CI x86_64 | 2 | 230068 | 19.84 | 33.52 |
+| CI aarch64 | 1 | 109284 | 15.14 | 16.36 |
+| CI aarch64 | 2 | 221716 | 17.24 | 24.99 |
+
+[Windows Server 2025 補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52259528292/job/161609688618) で PowerShell 5.1.26100.34029 と 7.6.11 の両方が正しい指紋で TLS 1.3 を確立し、別の証明書を拒否した。標準 mstsc は直接起動で TLS 後に接続が切れ、設定ファイル起動では待機中の接続を観測できなかった。
+
+### Windows サービスの照会
+
+[導入前の照会結果](tailscale.md) では 2 本の Windows PE が手元で同じ 6 件の未登録を検出した。通常セッションのハンドルを他プロセスで閉じる要求、制御権を伴うマネージャーの取得、専用ワーカーのない状態での登録を拒否した。既存のサービスと仮想ドライバーについては、制御側と実行側の ISA を入れ替えた 4 通りが手元で通った。

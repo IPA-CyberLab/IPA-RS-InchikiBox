@@ -11,13 +11,16 @@ static _Noreturn void fail(const char *s, u64 value) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
-static unsigned issue(Message *m) {
+static unsigned request_as(unsigned owner, Message *m) {
     int pending = 0;
     unsigned n = m->n;
     m->n = 0;
-    unsigned status = service_controller(m, n, &pending);
+    unsigned status = service_controller(owner, m, n, &pending);
     CHECK(!pending);
     return status;
+}
+static unsigned issue(Message *m) {
+    return request_as(0, m);
 }
 static Message make(u64 manager, const u16 *alias, unsigned access) {
     Message m = {.op = ScCreate, .value = manager, .a = access, .b = 4, .c = ServiceOwn, .n = 4};
@@ -36,8 +39,8 @@ static void repeated(u64 manager, u64 original) {
         m.op = ScOpen;
         CHECK(!issue(&m) && scm.refs == 2);
         u64 handle = m.value;
-        CHECK(handle != original && handle != old && !sc_handle(old));
-        CHECK(!sc_handle((1ul << 32) | handle) && !sc_handle(handle + 1) && !sc_handle(KeyTags));
+        CHECK(handle != original && handle != old && !sc_handle(0, old));
+        CHECK(!sc_handle(0, (1ul << 32) | handle) && !sc_handle(0, handle + 1) && !sc_handle(0, KeyTags));
         if (i >= OpenCount)
             CHECK(handle >= ServiceTags);
         m = (Message){.op = ScClose, .value = old};
@@ -45,7 +48,7 @@ static void repeated(u64 manager, u64 original) {
         m = (Message){.op = ScDelete, .value = handle};
         CHECK(issue(&m) == 5 && !scm.deleted);
         m = (Message){.op = ScClose, .value = handle};
-        CHECK(!issue(&m) && !sc_handle(handle) && scm.refs == 1);
+        CHECK(!issue(&m) && !sc_handle(0, handle) && scm.refs == 1);
         old = handle;
     }
     u64 extra[OpenCount - 3];
@@ -64,7 +67,36 @@ static void repeated(u64 manager, u64 original) {
         CHECK(!issue(&m));
     }
 }
+static void ordinary(void) {
+    Message m = {.op = ScManager, .a = 3};
+    CHECK(request_as(1, &m) == 5);
+    m = (Message){.op = ScManager, .a = 1};
+    CHECK(!issue(&m));
+    u64 mine = m.value;
+    m = (Message){.op = ScManager, .a = 1};
+    CHECK(!request_as(1, &m));
+    u64 theirs = m.value;
+    m = make(mine, u"selected.exe", 4);
+    CHECK(issue(&m) == 5 && !scm.installed);
+    m = make(mine, u"", 4);
+    m.op = ScOpen;
+    CHECK(request_as(1, &m) == 6);
+    m = make(mine, u"", 4);
+    m.op = ScOpen;
+    CHECK(issue(&m) == 1060);
+    m = (Message){.op = ScClose, .value = theirs};
+    CHECK(issue(&m) == 6);
+    m = (Message){.op = ScDispatch};
+    CHECK(request_as(1, &m) == 1063 && !scm.connected);
+    service_disconnect(1);
+    CHECK(sc_handle(0, mine) && !sc_handle(1, theirs));
+    service_disconnect(0);
+    CHECK(!sc_handle(0, mine));
+    memset(&scm, 0, sizeof scm);
+}
 void boot(void) {
+    ordinary();
+    service_mode = 1;
     select_service("/pe/selected.exe");
     Message m = {.op = ScManager, .a = 1};
     CHECK(!issue(&m));

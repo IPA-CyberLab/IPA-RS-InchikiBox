@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'scquery','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -40,7 +40,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
+    if ($opt -in 'scquery','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -127,6 +127,34 @@ foreach ($opt in $testOrder) {
             $rules += $rule
             $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
             if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'firewall' }
+        }
+        if ($opt -eq 'scquery') {
+            # Only the published prerequisites and a private nonexistent name.
+            # Never install, start, stop or modify a service on a reference host.
+            $names = 'Dnscache','iphlpsvc','netprofm','WinHttpAutoProxySvc','msiserver','IBoxAbsent-F64A19D5'
+            $p = [Diagnostics.Process]::new()
+            try {
+                $p.StartInfo.FileName = $path
+                $p.StartInfo.Arguments = $names -join ' '
+                $p.StartInfo.UseShellExecute = $false
+                $p.StartInfo.RedirectStandardOutput = $true
+                if (!$p.Start()) { throw 'Service status probe start' }
+                if (!$p.WaitForExit(8000)) { $p.Kill(); throw 'Service status probe timeout' }
+                $unavailable = 0
+                foreach ($serviceName in $names) {
+                    $row = $p.StandardOutput.ReadLine()
+                    if ($row -cnotmatch ('^' + $serviceName + ' (state [1-7]|(open|query)-error [1-9][0-9]{0,9})$')) {
+                        throw 'Service status probe record'
+                    }
+                    if ($row -cne "$serviceName state 4") { $unavailable++ }
+                    Write-Host "$guest scquery $hash $row"
+                }
+                if ($p.ExitCode -ne $unavailable -or !$p.StandardOutput.EndOfStream -or
+                    $row -cne 'IBoxAbsent-F64A19D5 open-error 1060') {
+                    throw 'Service status probe result'
+                }
+            } finally { $p.Dispose() }
+            continue
         }
         if ($opt -eq 'cpucaps') {
             $p = [Diagnostics.Process]::new()

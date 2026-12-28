@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/scquery
+for arch in x86_64 aarch64; do
+    out=build/scquery/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/services/advapi32.def -l "$out-sc.lib"
+    llvm-dlltool -m "$m" -d tests/scquery/kernel32.def -l "$out-kr.lib"
+    llvm-dlltool -m "$m" -d tests/scquery/shell32.def -l "$out-sh.lib"
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/scquery/query.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-sc.lib" "$out-kr.lib" "$out-sh.lib"
+done
+(cd build/scquery && sha256sum *.exe >SHA256SUMS)
+cmp tests/scquery/SHA256SUMS build/scquery/SHA256SUMS

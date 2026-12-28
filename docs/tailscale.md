@@ -1,0 +1,47 @@
+# InchikiBox 内への Tailscale 導入状況
+
+対象は日本語版 Windows 11 26H2（26300.10253）と同じ振る舞いを目指す互換環境。2026-12-28 の確認時点で **Windows 版はインストールできていない**。端末登録も Tailnet 上の名前もない。Linux 版の実行やホストのアダプターをゲストの成果には含めない。
+
+## 公式の条件と今回の照合範囲
+
+[安定版配布一覧](https://pkgs.tailscale.com/stable/#windows) にある Windows 1.106.6 の AMD64 用と ARM64 用 MSI を調査対象とした。[Windows 導入手順](https://tailscale.com/docs/install/windows) と [MSI 版](https://tailscale.com/docs/install/windows/msi) を確認した。[インストーラーの前提条件](https://tailscale.com/docs/reference/troubleshooting/windows/windows-install-error) では下記の先頭 4 サービスの稼働を求めている。後の 2 つはインストール機構と製品の有無を調べるために別に記録する。サービスが起動していても、製品の起動、認証、暗号化トンネル、RDP の接続までは保証されない。
+
+| SCM 登録名 | 確認対象 | 自作 x64 PE | 自作 ARM64 PE |
+|---|---|---|---|
+| Dnscache | DNS Client | 未登録 | 未登録 |
+| iphlpsvc | IP Helper | 未登録 | 未登録 |
+| netprofm | Network List Service | 未登録 | 未登録 |
+| WinHttpAutoProxySvc | WinHTTP Web Proxy Auto-Discovery Service | 未登録 | 未登録 |
+| msiserver | Windows Installer | 未登録 | 未登録 |
+| Tailscale | 製品のシステムサービス | 未登録 | 未登録 |
+
+手元の Linux x86-64 で実施。いずれも `OpenServiceW` が 1060（ERROR_SERVICE_DOES_NOT_EXIST）を返した。コントロール用に自作サービスだけを登録した別のセッションではそのサービスは状態 1（停止）、存在しない名前は 1060。名前で結果を返す処理や、外部接続を試みる処理はない。
+
+## 再現
+
+```sh
+source tools/workspace-env
+tools/host
+tests/service-query
+```
+
+状態を対話的に調べるには、次のコマンドを使う。出力はサービス名、結果の種別、数値の順で、終了値 0 は照会した全サービスが実行中だったときに限る。終了値 1 から 16 は未稼働または照会に失敗した個数、80 以上は引数や照会プロセスのエラー。表の条件では各 PE が 6 で終了する。
+
+```sh
+for arch in x86_64 aarch64; do
+    rc=0
+    build/inchiki --args 'Dnscache iphlpsvc netprofm WinHttpAutoProxySvc msiserver Tailscale' \
+        "tests/scquery/$arch.exe" || rc=$?
+    printf '%s exit=%d\n' "$arch" "$rc"
+done
+```
+
+[自作の状態照会 PE](../tests/scquery/query.c) は [生成手順](../tools/scquery-probe) で各 ISA につき 1 回だけ生成し、[同じバイト列](../tests/scquery/SHA256SUMS) を各ホストで用いる。参照環境は対象ビルドかどうかを分けて記録する。設定変更を伴わず、照会は読み取り専用とし、参照環境で製品の有無は収集しない。
+
+[OpenSCManagerW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openscmanagerw) のハンドルは呼び出しプロセスだけが使用できる。[仲介プロセス](../src/scm.h) はパイプから所有者を決め、不一致を拒否する。通常起動ではマネージャーへの接続だけを許可し、空のセッション内データベースを [OpenServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openservicew) で照会する。予約済みの専用起動では [QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex) の状態を実データから組み立てる。[ハンドルを閉じる](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-closeservicehandle) か、プロセスが終了すればその登録番号は失効する。
+
+## 未解決事項
+
+- Windows Installer の MSI 実行、サービス群の起動と実処理、Windows 側の仮想ネットワークアダプター、経路制御、外部通信のセッション別仲介、認証状態の保護、RDP 到達を個別に試験する必要がある。Windows ドライバーを Linux にロードしない。
+- 外部通信を遮断する既存の PE 試験を維持する。未知の PE を試すには顧客間隔離の検証が必要。端末の登録には利用者の認証と接続先の管理が別途必要になる。接続コード、認証キー、ノードの秘密鍵はコミットしない。
+- [オープンソースの範囲](https://tailscale.com/opensource) は Windows の GUI を含まない。[利用規約](https://tailscale.com/terms)（2026-08-25 版、2.1～2.4）にある利用許諾から第三者へのホスティングや再配布の権限を推定しない。今回は公開資料のみ使用した。パッケージや外部の実装を取得、組み込み、配布していない。
