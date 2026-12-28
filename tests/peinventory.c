@@ -61,7 +61,46 @@ static int inspect(unsigned n) {
     queries = 0;
     return link_inventory(&in, n, &report);
 }
+// Exercise the real bounded reader with non-adjacent pages. The recurrent
+// thunk/name pattern must fit the existing IPC allowance.
+#include "../src/quota.h"
+enum { FileBytes = 4096 };
+typedef struct {
+    u8 data[FileBytes];
+} Message;
+static unsigned reads;
+static u32 binary_read(Message *m, u64 file, u32 offset, unsigned bytes) {
+    CHECK(!(offset % FileBytes) && bytes && bytes <= FileBytes);
+    reads++;
+    if (!file)
+        return 5;
+    for (unsigned i = 0; i < bytes; i++)
+        m->data[i] = (u8)(offset / FileBytes + i);
+    return 0;
+}
+#include "../src/filelink.h"
+static void check_file_reads(void) {
+    FileLink f = {.handle = 1, .length = 24 * FileBytes + 3};
+    u8 b[4];
+    for (unsigned i = 0; i < 64; i++) {
+        CHECK(file_link_read(&f, i, b, 1) && *b == i);
+        CHECK(file_link_read(&f, FileBytes * 7 + i, b, 1) && *b == 7 + i);
+    }
+    CHECK(reads == 2);
+    CHECK(file_link_read(&f, FileBytes - 2, b, 4));
+    CHECK(b[0] == 254 && b[1] == 255 && b[2] == 1 && b[3] == 2);
+    CHECK(file_link_read(&f, f.length - 3, b, 3) && b[0] == 24 && b[2] == 26);
+    CHECK(!file_link_read(&f, f.length - 3, b, 4));
+    CHECK(!file_link_read(&f, ~0u, b, 1));
+    for (unsigned i = 2; f.reads < FileLinkReads; i++)
+        CHECK(file_link_read(&f, FileBytes * i, b, 1) && *b == i);
+    CHECK(!file_link_read(&f, 23 * FileBytes, b, 1) && f.status == 50);
+    CHECK(reads == FileLinkReads);
+    f = (FileLink){.length = FileBytes};
+    CHECK(!file_link_read(&f, 0, b, 1) && f.status == 5);
+}
 void boot(void) {
+    check_file_reads();
     reset();
     CHECK(inspect(sizeof data) && report.descriptors == 1 && report.sections == 1 &&
           report.symbols == 2 && report.missing == 1 && report.ordinal == 1 && queries == 1 &&

@@ -1,6 +1,6 @@
-// Private, read-only dependency report for an external Binary entry.
-// A single bounded query is permitted in --check-msi-media mode.
-// Never create a loader mapping, attach a DLL, or return the stream itself.
+// Private, read-only linkage reports for an external Binary entry
+// or an ordinary file in the caller's own volume. Each permits one
+// bounded query. Never load an image or return the file contents.
 #include "peinventory.h"
 typedef struct {
     MsiExternalStream *stream;
@@ -81,6 +81,17 @@ static int link_declared(const char *dll, const char *name) {
             return 1;
     return 0;
 }
+static u32 link_report(u64 out, const LinkInventory *data) {
+    const u32 words[] = {data->machine,     data->length,      data->image,   data->sections,
+                         data->descriptors, data->symbols,     data->missing, data->ordinal,
+                         data->delay,       data->certificate, data->omitted, data->used};
+    _Static_assert(sizeof words == LinkWords * 4, "link inventory wire header");
+    u8 *p = access_at(out, sizeof words + data->used, W);
+    for (unsigned i = 0; i < LinkWords; i++)
+        encode(p + 4 * i, 4, words[i]);
+    memcpy(p + sizeof words, data->names, data->used);
+    return 0;
+}
 static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
     static int requested;
     if (!check_media || clients != 1 || !msi_external || borrowed_package || package_request)
@@ -124,13 +135,31 @@ static u32 msi_link_inventory(u32 database, u64 name, u64 out, u32 capacity) {
     LinkInventory data;
     if (!link_inventory(&input, length, &data))
         return msi_external->cf.io ? msi_media_error(&msi_external->cf) : 193;
-    const u32 words[] = {data.machine,     data.length,      data.image,   data.sections,
-                         data.descriptors, data.symbols,     data.missing, data.ordinal,
-                         data.delay,       data.certificate, data.omitted, data.used};
-    _Static_assert(sizeof words == LinkWords * 4, "link inventory wire header");
-    u8 *p = access_at(out, sizeof words + data.used, W);
-    for (unsigned i = 0; i < LinkWords; i++)
-        encode(p + 4 * i, 4, words[i]);
-    memcpy(p + sizeof words, data.names, data.used);
-    return 0;
+    return link_report(out, &data);
+}
+
+#include "filelink.h"
+static u32 file_link_inventory(u64 handle, u64 out, u32 capacity) {
+    static int requested;
+    if (clients != 1 || media_path || requested)
+        return 5;
+    if (!out)
+        return 87;
+    if (capacity < LinkBytes)
+        return 122;
+    Message size = {.op = SizeDisk, .value = handle};
+    if (!rpc(&size))
+        return last_error;
+    if (size.b || size.a > MediaMax)
+        return 50;
+    requested = 1;
+    FileLink view = {.handle = handle, .length = size.a};
+    LinkInput input = {.source = &view,
+                       .read = file_link_read,
+                       .known = link_declared,
+                       .known_number = link_number};
+    LinkInventory data;
+    if (!link_inventory(&input, view.length, &data))
+        return view.status ? view.status : 193;
+    return link_report(out, &data);
 }

@@ -5,7 +5,7 @@ set -euo pipefail
 export LC_ALL=C
 source tools/workspace-env
 tools/preflight build/inchiki
-for d in tests/{msicab,msistage,msiplan,msisize,msisetup} guest/{system,stage}; do
+for d in tests/{msicab,msistage,msiplan,msisize,filelink,msisetup} guest/{system,stage}; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -67,6 +67,7 @@ for arch in x86_64 aarch64; do
         expect 11 '' "${state[@]}" --args 'GuestApp\One.txt' "tests/msisize/$guest.exe"
         expect 0 'IbStagePackageFiles=0' "${mount[@]}" "$client" "$service"
         expect 0 'bytes=19' "${state[@]}" --args 'GuestApp\One.txt' "tests/msisize/$guest.exe"
+        expect 1 'inspect=193' "${state[@]}" --args 'GuestApp\One.txt' "tests/filelink/$guest.exe"
         expect 0 'bytes=11' "${state[@]}" --args 'GuestApp\Two.txt' "tests/msisize/$arch.exe"
         expect 1 'IbStagePackageFiles=1603' "${mount[@]}" "$client" "$service"
         unlink "$work/vol"

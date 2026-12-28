@@ -7,6 +7,8 @@
 #include "msilink.h"
 static u64 installer_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiIbInspectFile:
+        return file_link_inventory(a[0], a[1], a[2]);
     case ApiIbInspectMsiBinaryW:
         return msi_link_inventory(a[0], a[1], a[2], a[3]);
     case ApiMsiSetInternalUI:

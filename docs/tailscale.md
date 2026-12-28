@@ -453,3 +453,27 @@ Windows 版 1.106.6 の Wix4UtilCA を再照合。x64 は 248 件、ARM64 は 23
 手元の Linux x86-64 から両ゲストで以前の展開先を読み戻し、x64 用 8 件 103184332 バイト、ARM64 用 9 件 127550652 バイト。自作の設置要求とサービス PE の 4 組とも 28 完了、36 スキップ、337 の Wix4QueryNativeMachine でエラー 50。第三者 DLL の実行は隔離検証が未完了のため行わない。いずれも再起動後 msiserver は状態 4、Tailscale は OpenService 1060。展開先の状態ファイルの前後の SHA-256 は同一。サービス、ネットワーク、端末認証と接続名は未取得。
 
 2026-12-28。4 セッションの隔離検査と 30～32 MiB での大きな DLL の試験は、すべて自作のプログラムを使用した。Windows 1.106.6 の公式媒体についても読み取りと通常の設置要求を再試験。展開済み 8 件、9 件のサイズは不変。4 組とも手順 337 で 50、再起動後の Tailscale は 1060。顧客単位の実 Pod と外部通信の隔離、公式カスタム動作の実行、ネットワークアダプターとログインは未達。
+
+### 2026-12-28 展開ファイルの形式と参照宣言
+
+Windows 1.106.6 の非公開の展開先を x64・ARM64 両方の自作検査プログラムで読み直した。手元の Linux x86-64 上で各 2 結果は一致し、前後の状態ファイルの SHA-256 も同じ。表は公開された PE 形式での静的宣言。イメージ長は常駐量の測定値ではない。
+
+|媒体|対象|Machine|ファイル長 B|イメージ長 B|宣言|未対応名|
+|---|---|---|---:|---:|---:|---|
+|x64|tailscaled.exe|8664|26631160|60612608|50|SetThreadPriority|
+|x64|tailscale.exe|8664|17957880|51937280|50|SetThreadPriority|
+|ARM64|tailscaled.exe|aa64|24310264|58314752|49|SetThreadPriority|
+|ARM64|tailscale.exe|aa64|16255480|50257920|49|SetThreadPriority|
+
+再現には上記の非公開展開先を用意し、同じスコープと同じ状態で次を実行する。
+
+```bash
+for arch in x86_64 aarch64; do
+    for file in tailscaled.exe tailscale.exe; do
+        build/inchiki --package-mib 128 --state-scope "$scope" --state "$state" \
+            --args "PFiles64\\Tailscale\\$file" "tests/filelink/$arch.exe" </dev/null
+    done
+done
+```
+
+署名の検証、動的に解決する関数の網羅、起動、インストール、サービス登録、認証はこの検査の対象外。4 本のイメージ長がいずれも現在の 8 MiB の枠を超える。

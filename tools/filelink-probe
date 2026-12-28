@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/filelink
+for arch in x86_64 aarch64; do
+    out=build/filelink/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 ibservice; do
+        source=tests/filelink
+        if [[ $lib == kernel32 ]]; then source=tests/msistored; fi
+        llvm-dlltool -m "$m" -d "$source/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/filelink/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ibservice.lib"
+done
+(cd build/filelink && sha256sum *.exe >SHA256SUMS)
+cmp tests/filelink/SHA256SUMS build/filelink/SHA256SUMS

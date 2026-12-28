@@ -13,7 +13,7 @@ if [[ $# == 1 && $1 == --start ]]; then
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,msistart} guest/system; do
+for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,filelink,msistart} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
@@ -85,6 +85,18 @@ for cpu in x86_64 aarch64; do
     unlink "$msi"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
     expect 0 "bytes=$(stat -c %s "$job")" "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+    before=$(sha256sum "$v")
+    machine=34404
+    if [[ $cpu == aarch64 ]]; then machine=43620; fi
+    report="machine=$machine bytes=$(stat -c %s "$job") image=20480 sections=4 modules=2 imports=11"
+    report+=" missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
+    for reader in x86_64 aarch64; do
+        expect 1 'inspect=5' "${state[@]}" --args '!GuestApp\job.exe' "tests/filelink/$reader.exe"
+        expect 0 "$report"$'\n' "${state[@]}" --args 'GuestApp\job.exe' "tests/filelink/$reader.exe"
+        [[ ! -s $work/log ]]
+    done
+    [[ "$before" == "$(sha256sum "$v")" ]]
+    echo "Installed PE $cpu $report"
     expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp --args "$name" \
         --boot-installed-service "$query" "$job"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
