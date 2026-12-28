@@ -641,7 +641,11 @@ void boot(long *args) {
     else if (args[0] == 3 && argument((const char *)args[2], "Cobalt"))
         verify_stamps((const char *)args[3], 2);
     else if (args[0] == 3 && argument((const char *)args[2], "Daybook"))
-        verify_daybooks((const char *)args[3]);
+        verify_daybooks((const char *)args[3], 0);
+    else if (args[0] == 3 && argument((const char *)args[2], "DaybookEast"))
+        verify_daybooks((const char *)args[3], u"東の予定");
+    else if (args[0] == 3 && argument((const char *)args[2], "DaybookWest"))
+        verify_daybooks((const char *)args[3], u"西の予定");
     else if (args[0] == 3 && argument((const char *)args[2], "Sticky"))
         verify_notes((const char *)args[3], 18);
     else if (args[0] == 3 && argument((const char *)args[2], "StickyNext"))

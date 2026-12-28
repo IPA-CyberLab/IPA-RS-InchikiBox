@@ -34,19 +34,34 @@ fi
 dir=$(mktemp -d build/rdp.XXXXXXXX)
 gateway= relay=
 cleanup() {
+    local status=$? deadline
     trap - INT TERM HUP
     if [[ -n $gateway ]]; then
         kill "$gateway" 2>/dev/null || :
         wait "$gateway" 2>/dev/null || :
     fi
     if [[ -n $relay ]]; then
+        # When all windows are minimized there is no keyboard target.
+        # Ask the broker to restore one of its own windows before Escape.
+        # EOF on the viewer only confirms the input was sent.
         if [[ ! -S $dir/display ]] ||
-            ! printf '\0\033' | timeout 8 build/seat --workspace attach "$dir" >/dev/null; then
+            ! printf '\340\005\0\0\0\033' | timeout 6 build/seat --workspace attach "$dir" >/dev/null; then
             kill "$relay" 2>/dev/null || :
         fi
-        wait "$relay" 2>/dev/null || :
+        deadline=$((SECONDS + 6))
+        while kill -0 "$relay" 2>/dev/null; do
+            if ((SECONDS >= deadline)); then
+                echo 'RDP desktop did not close after operator shutdown' >&2
+                kill "$relay" 2>/dev/null || :
+                status=1
+                break
+            fi
+            sleep 0.05
+        done
+        wait "$relay" 2>/dev/null || { if ((status == 0)); then status=1; fi; }
     fi
     find "$dir" -depth -delete
+    exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP

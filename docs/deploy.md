@@ -205,6 +205,22 @@ tools/desktop-plan "$IMAGE" any cards-demo ephemeral indexcards >cards-pod.yaml
 
 `tests/pod-apps` は ConfigMap から実際の PE を復号してハッシュを確認し、生成したコマンドから実行ファイルの絶対パスとマウント先を手元の試験ディレクトリに置き換える。初期化、ソケットの準備、操作、保存先を引き継いだ起動をローカルプロセスで試す。実クラスタ上の CNI、CSI、ユーザー名前空間、秘密情報、認証と顧客間の隔離はここでは確認できない。
 
+### 予定表と日別メモを 4 窓で開く
+
+2026-12-28、Kubernetes v1.38 の core/v1 を対象に、[変更不可の ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/#immutable-configmaps)、[ReadWriteOncePod](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes) と [ユーザー名前空間](https://kubernetes.io/docs/concepts/workloads/pods/user-namespaces/) を参照した。ここでは定義を生成するだけで、実クラスタでの割当や隔離は未検証である。
+
+次節の専用名前空間、[外部通信を遮断するポリシー](https://kubernetes.io/docs/concepts/services-networking/network-policies/) と専用 PVC をセッションごとに用意する。各ファイルは管理端末の作業ツリー内で生成する。アプリの ConfigMap は 1 名前空間につき 1 個で、両ホスト、開始、再開に共通である。
+
+```bash
+tools/tenant-plan east desk fixtures diary >build/east-apps.yaml
+tools/tenant-plan east desk pod "$IMAGE" any new diary >build/east-new.yaml
+tools/tenant-plan east desk pod "$IMAGE" any resume diary-reverse >build/east-resume.yaml
+```
+
+最初の Pod を停止して同じ PVC で再開する場合だけ、再開用の定義を使う。`diary` は予定表を x64、ARM64、日別メモを ARM64、x64 の順に起動する。`diary-reverse` では 4 本とも担当 ISA が逆になる。Pod 外の [管理端末で RDP を終端](rdp.md#pod-のデスクトップに接続する) し、デスクトップごとに別の転送を用意する。Pod には Windows の認証情報、RDP の証明書、接続コード、SSH 鍵を渡さない。
+
+`tests/pod-daybook` は 2 組のコマンド、読み取り専用の 4 PE、起動条件、初期化、保存と再開をローカルで確認する。`tools/rdp-node fetch && tests/pod-daybook --rdp` は同じ定義のエクスポートとインポートを並行して接続し、2 組のクライアントで確認する。
+
 ## 専用の名前空間と保存先
 
 2026-12-27、Kubernetes v1.38。実験用の管理端末で [tools/tenant-plan](../tools/tenant-plan) を使うと、1 顧客の 1 セッションに 1 名前空間を割り当てられる。Pod は従来どおり通常のコンテナとして起動し、両 ISA の PE を同じデスクトップで扱う。専用 CRI の登録は不要。以下はファイルを生成するだけでクラスタには送信しない。

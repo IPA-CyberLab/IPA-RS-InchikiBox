@@ -48,6 +48,9 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('smaller', ...alt(...stroke(15)));
         await expect('parked', ...click(466, 408));
         await expect('smaller', ...click(338, 408));
+        await expect('parked', ...click(466, 408));
+        // Leave no window eligible for keyboard input at operator shutdown.
+        await expect('tucked', ...click(466, 408));
     } else if (profile === 'diary') {
         const next = click(338, 408);
         await expect('january', ...next);

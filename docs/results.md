@@ -1656,6 +1656,18 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 
 [独立したクライアント](rdp-comparison.md) でも、起動から保存まで 18 画面の RGB と各画面の操作欄が一致した。Windows 標準クライアントと日本語版 Windows 11 での操作は未検証。
 
+[c29e14a8 の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52234225235/job/161528733625) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52234225235/job/161528733139) で、ソース、配布物の両方から日別メモの RDP 試験が通過した。操作欄を含む 7 種の配布試験と両 CPU の同一 PE 各 88 件を確認し、3 種類のアーカイブは手元と両 CI でそれぞれ同じハッシュになった。
+
+| c29e14a8 の配布物 | SHA-256 |
+|---|---|
+| InchikiBox-Linux-aarch64.tar.gz | b1f00aa54009ca96852e4b1cf24d82d0f0502f70d4294e160103dd916f285112 |
+| InchikiBox-Linux-x86_64.tar.gz | ed25e7851f7dc3f33104fa96c593cebc92f98fc4945bf848b6ea3bdf4e8810b9 |
+| InchikiBox-Windows.tar.gz | 55f67e6480ac49f239018d6a0913f29679f5089501c463f7176fc7088652f3d9 |
+
+[Pod 定義の実行試験](../tests/pod-daybook) は手元の Linux x86-64 で確認した。CPU 指定 3 通り、保存指定 3 通り、起動順 2 通りで、既存の 4 窓構成と権限、マウント、上限、起動プローブが一致した。東と西の 2 組で、同じ 4 PE をそれぞれ起動した。両方のクリップボードに別の日本語をコピーしてから各組で別の月に貼り付け、計 4 ファイルを保存した。再起動時に保存領域を取り違えると、ファイルを変更する前に両方とも拒否した。正しい領域に戻し、全窓で担当 ISA を入れ替えて再開し、[追加の 8 画面](../tests/daybook/frames.sha256) と全ファイルの内容を確認した。[RDP の同時操作](../tests/rdp/pair.cjs) では互いの接続コードを拒否し、再認証と再読込が通った。実機の Kubernetes、CNI、PVC と他顧客からの隔離は未検証。
+
+両方の予定表を最小化してから管理端末で終了を指示すると、入力先がなくなり 40 秒以内に終了しなかった。終了時だけ復元と Esc を順に送り、プロセスの終了を別に確認するようにした。全窓を最小化した場合を [RDP 操作試験](../tests/rdp/workspaces.cjs) に追加した。修正後は全 7 種の終了を確認した。
+
 ### ビットマップ圧縮
 
 2026-12-28、手元 Linux x86-64 で `tests/rdp-check` を実行。24 ビットのコード入力画面 1 枚のビットマップ更新データは 1,181,760 バイトから 39,317 バイトに減少した。各矩形の更新種別・個数とビットマップ用のヘッダーを含め、外側の Share Data、MCS、X.224、TPKT、TLS、SSH は除いた。圧縮を受け入れないクライアントにも未圧縮で送り、画素を照合した。[比較用 FreeRDP](rdp-comparison.md) でも文書一覧、文書を開いた画面、編集、保存の 4 枚が一致した。標準 mstsc の描画は未確認。
@@ -1709,6 +1721,20 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 | CI ARM64 | 2 | 411.8 | 51.2 | 180256 | 12.6 / 19.9 |
 
 [同じ版での Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52228538227/job/161510740533) の標準 mstsc では、直接指定は TLS 1.3 と 1.2 でそれぞれ ECONNRESET とイベント 226（2147500037）、ファイル指定は 15 秒以内の接続なし。別試験の Schannel では両方とも証明書を照合し、1024 × 432 の初期設定を受信した。原因は未特定。
+
+### Windows 標準クライアントの接続段階
+
+[f0064bbc](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52231865733/job/161521322025) の計測側に PowerShell の構文エラーがあり、標準クライアントの結果を得られなかった。[92327062 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52233721081/job/161527148691) で修正後を確認した。標準の OpenSSH 9.5.6.5 で既定と別ポートの双方の転送構文を確認した。直接接続は `/public` で 127.0.0.1 の一時ポートを指定した。ファイルの場合は同梱設定のポートだけを変更した。
+
+| クライアント | TLS 上限 | TCP 接続 ms | TLS 確立 ms | 初期設定受信 ms | 接続終了 ms |
+|---|---|---:|---:|---:|---:|
+| mstsc 直接指定 | 1.3 | 1245 | 1261 | | 1303 |
+| mstsc 直接指定 | 1.2 | 431 | 445 | | 482 |
+| mstsc 設定ファイル | 1.3 | | | | |
+| Schannel と合成データ | 1.3 | 471 | 499 | 521 | 521 |
+| Schannel と合成データ | 1.2 | 425 | 441 | 460 | 460 |
+
+時刻は待ち受け開始からの経過で、クライアントの起動を含む。直接指定はどちらも ECONNRESET で、設定ファイルは試験が 15 秒後に打ち切った。[c29e14a8](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52234225235/job/161528733522) でも直接指定は確立から 38 ms、28 ms 後に切断された。400 ms 間隔の標本では直接指定の主ウィンドウだけが観測された。確認ダイアログの内容や原因は不明で、設定の信頼や証明書の承認を自動化していない。Schannel の受信結果は合成データによる比較である。
 
 ## 関連付けの再照会
 

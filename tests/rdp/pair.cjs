@@ -12,14 +12,22 @@ const {open, handshake, keyboard, scan, pointer, unicode, Display} = require('./
 
 const base = process.argv[2], fresh = process.argv[3] === 'new';
 assert.ok(fresh || process.argv[3] === 'resume');
+const diary = process.argv[4] === 'diary';
+assert.equal(process.argv.length, diary ? 5 : 4);
+const suite = diary ? 'daybook' : 'inkpad';
 const frames = {};
-for (const line of fs.readFileSync('tests/inkpad/frames.sha256', 'ascii').trim().split('\n')) {
-    const [, hash, name] = line.match(/^([a-f0-9]{64})  inkpad-(\w+)\.ppm$/);
+for (const line of fs.readFileSync('tests/' + suite + '/frames.sha256', 'ascii').trim().split('\n')) {
+    const [, hash, app, name] = line.match(/^([a-f0-9]{64})  (\w+)-(\w+)\.ppm$/);
+    assert.equal(app, suite);
     frames[name] = hash;
 }
 const hash = b => createHash('sha256').update(b).digest('hex');
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
-const pair = [
+const next = [scan(56), scan(15), scan(15, 0x8000), scan(56, 0x8000)];
+const pair = diary ? [
+    {name: 'east', text: '東の予定', saved: 'eastsaved'},
+    {name: 'west', text: '西の予定', saved: 'westsaved'}
+] : [
     {name: 'east', text: '駅前で十時に集合', saved: 'saved', restart: 'restart', reopen: 'again'},
     {name: 'west', text: '会議は十時に変更', saved: 'written', restart: 'final', reopen: 'reopened'}
 ];
@@ -44,10 +52,12 @@ async function access(desk, i, resume) {
     const stream = await open(desk.socket, desk.cert);
     desk.stream = stream;
     stream.on('error', () => {});
-    await handshake(stream, 24);
-    const display = desk.display = new Display(stream, 24);
+    const height = diary ? 432 : 384;
+    await handshake(stream, 24, false, 1, height);
+    const display = desk.display = new Display(stream, 24, height);
     await display.full();
-    const expected = frames[resume ? desk.saved : fresh ? 'initial' : desk.restart];
+    if (diary) await display.expectStrip(false);
+    const expected = frames[resume ? desk.saved : diary ? 'start' : fresh ? 'initial' : desk.restart];
     assert.notEqual(hash(display.frame), expected);
     display.input(...keyboard(pair[1 - i].secret), scan(28));
     await display.update();
@@ -56,13 +66,31 @@ async function access(desk, i, resume) {
     assert.equal(hash(check), expected);
     display.input(...keyboard(desk.secret), scan(28));
     await display.expect(expected);
+    if (diary) await display.expectStrip(true);
 }
 async function openDocument(desk) {
     const screen = desk.display;
+    if (diary) {
+        screen.input(pointer(0x9000, 338, 408), pointer(0x1000, 338, 408));
+        await screen.expect(frames.january);
+        screen.input(pointer(0x9000, 338, 408), pointer(0x1000, 338, 408));
+        await screen.expect(fresh ? frames.dec : frames[desk.name + 'first']);
+        if (!fresh) {
+            screen.input(pointer(0x9000, 338, 408), pointer(0x1000, 338, 408));
+            await screen.expect(frames[desk.name + 'reopen']);
+        }
+        return;
+    }
     screen.input(pointer(0x9000, 382, 298), pointer(0x1000, 382, 298));
     await screen.expect(frames[fresh ? 'open' : desk.reopen]);
 }
 async function copy(desk) {
+    if (diary) {
+        desk.display.input(...[...desk.text].map(c => unicode(c.charCodeAt(0))),
+            ...ctrl(31), ...ctrl(30), ...ctrl(46));
+        await desk.display.expect(frames[desk.name + 'copy']);
+        return;
+    }
     // Preserve different text in each guest clipboard, then overwrite both
     // edits. Wait for output on both screens before requesting the pastes.
     desk.display.input(...ctrl(30), ...[...desk.text].map(c => unicode(c.charCodeAt(0))),
@@ -70,7 +98,7 @@ async function copy(desk) {
     await desk.display.update();
 }
 async function paste(desk) {
-    desk.display.input(...ctrl(30), ...ctrl(47), ...ctrl(31));
+    desk.display.input(...(diary ? next : ctrl(30)), ...ctrl(47), ...ctrl(31));
     await desk.display.expect(frames[desk.saved]);
     const gone = once(desk.stream, 'close');
     desk.stream.end();
@@ -98,7 +126,7 @@ async function run() {
         await Promise.all(pair.map((d, i) => access(d, i, true)));
     }
     await Promise.all(pair.map(finish));
-    console.log('RDP pair ' + (fresh ? 'saved independent documents, reauthenticated' : 'reopened both documents') +
+    console.log('RDP ' + (diary ? 'diary ' : '') + 'pair ' + (fresh ? 'saved independent documents, reauthenticated' : 'reopened both documents') +
         ', opposite codes rejected, both relays removed');
 }
 // An unread TLS stream can otherwise leave a pending Promise while the

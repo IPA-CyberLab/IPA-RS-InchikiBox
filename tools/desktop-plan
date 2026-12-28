@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|diary-reverse|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -56,25 +56,26 @@ fi
 program=folio
 reverse=0
 if [[ $# == 2 && $1 == fixtures ]]; then
-    case "$2" in inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
+    case "$2" in inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
+        diary-reverse) program=diary; reverse=1 ;;
         inkpad-reverse|inkpad-reverse-setup-x86_64|inkpad-reverse-setup-aarch64|inkpad-reverse-installed)
             program=inkpad; reverse=1 ;;
         inkpad-setup-x86_64|inkpad-setup-aarch64|inkpad-installed) program=inkpad ;;
-        inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
+        inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|diary|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
         kanban-installed|kanban-setup-x86_64|kanban-setup-aarch64) program=kanban ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
     esac
 fi
-(cd "tests/$program" && sha256sum -c --quiet SHA256SUMS)
-if [[ $program == inkpad ]]; then
-    # The same immutable input serves both launcher/editor placements.
-    (cd tests/letterbox && sha256sum -c --quiet SHA256SUMS)
-    hash=$(cat tests/{letterbox,inkpad}/SHA256SUMS | sha256sum | cut -c1-24)
-else
-    hash=$(sha256sum "tests/$program/SHA256SUMS" | cut -c1-24)
-fi
+# A placement change on restart must not change the immutable data.
+case "$program" in
+    inkpad) bundle=(letterbox inkpad) ;;
+    diary) bundle=(almanac daybook) ;;
+    *) bundle=("$program") ;;
+esac
+for app in "${bundle[@]}"; do (cd "tests/$app" && sha256sum -c --strict --quiet SHA256SUMS); done
+hash=$(for app in "${bundle[@]}"; do cat "tests/$app/SHA256SUMS"; done | sha256sum | cut -c1-24)
 fixtures=inchiki-$program-$hash
 if [[ ($# == 1 || $# == 2) && $1 == fixtures ]]; then
     cat <<CONFIG
@@ -85,8 +86,8 @@ metadata:
 immutable: true
 binaryData:
 CONFIG
-    if [[ $program == inkpad ]]; then
-        for app in letterbox inkpad; do
+    if ((${#bundle[@]} > 1)); then
+        for app in "${bundle[@]}"; do
             for cpu in aarch64 x86_64; do
                 printf '  %s-%s.exe: "' "$app" "$cpu"
                 base64 -w0 "tests/$app/$cpu.exe"
@@ -174,6 +175,23 @@ awk -v program="$program" -v reverse="$reverse" -v mode="$4" -v package="$instal
         if(program=="kanban") sub(/name: install-folio$/, "name: install-kanban")
         pair=(program=="almanac" || program=="indexcards" || program=="cardkeys" || program=="cardpopup")
         quartet=(program=="kanban" || program=="sticky")
+        if(program=="diary") {
+            left=(reverse ? "aarch64" : "x86_64")
+            right=(reverse ? "x86_64" : "aarch64")
+            if(/"--interactive", "serve"/) {
+                print "      command: [\"/seat\", \"--workspace\", \"--interactive\","
+                print "                \"--extra-window\", \"/pe/daybook-" right ".exe\","
+                print "                \"--extra-window\", \"/pe/daybook-" left ".exe\","
+                for(i=1;i<=4;i++)
+                    print "                \"--process-args\", \"" i "\", \"" (1+(i-1)%2) "\","
+                print "                \"serve\", \"/exchange/private\","
+                next
+            }
+            if(/"\/inchiki", "\/pe\/x86_64.exe", "\/pe\/aarch64.exe"/) {
+                print "                \"/inchiki\", \"/pe/almanac-" left ".exe\", \"/pe/almanac-" right ".exe\", \"/fonts/IB16.ibf\","
+                next
+            }
+        }
         if((pair || quartet) && /"--interactive", "serve"/) {
             print "      command: [\"/seat\", \"--workspace\", \"--interactive\","
             if(quartet) {
