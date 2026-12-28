@@ -266,3 +266,9 @@ RDP 終了後、`RESUME` 行にある保存名を指定して Linux で `tools/r
 [再現試験](../tests/rdp/refusal.cjs) は相手の送信側を閉じずに 12 本連続で拒否を確認する。拒否の応答を送信し終えた時点で未認証のソケットを破棄し、その接続枠を解放する。暗号化、セッションコード、操作中の二重接続拒否の条件は変えていない。
 
 `tests/rdp-check` に含めた。単体で再現する場合は `source tools/workspace-env`、`tools/rdp-node verify` の後に `build/rdp-node/node --no-addons --no-global-search-paths tests/rdp/refusal.cjs` を実行する。
+
+### 比較中の再接続を数える
+
+2026-12-28。Windows の比較用サーバーは初期設定前にクライアントが切断すると、既存の 2.5 秒の待ち時間に限って同じループバックのポートと証明書で次の接続を待ちます。最大 3 本、同時に扱うのは 1 本、試行全体は 15 秒までです。`connections` 行が接続回数を、`prior` 行が先行した各接続の到達点を示します。設定を受け取ればそこで終了し、ログインもデスクトップ接続も行いません。
+
+Linux の `tests/rdp/observer.cjs --self` は TLS 1.2 と 1.3 の両方で、2 回の暗号化後の切断、重なった 1 接続の拒否と、3 回目に初期設定を受け取るところまでを確認します。`tests/rdp-check` から実行できます。Windows 標準クライアントが再接続するかは実測結果で別に判断します。

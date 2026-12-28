@@ -61,7 +61,8 @@ async function run(self, mode, maxVersion) {
         else status = phase;
         marks.push(phase + '=' + elapsed());
     }
-    const note = e => {
+    const note = (sequence, e) => {
+        if (sequence !== accepted || closed) return;
         if (typeof e.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(e.code)) failure = e.code;
     };
     class Observer extends Connection {
@@ -71,7 +72,7 @@ async function run(self, mode, maxVersion) {
         }
         encrypted(stream, protocols) {
             requested = protocols;
-            stream.prependListener('error', note);
+            stream.prependListener('error', note.bind(null, accepted));
             security = stream.getProtocol();
             mark('tls');
             readPackets(stream, packet => {
@@ -87,15 +88,40 @@ async function run(self, mode, maxVersion) {
             }, error => this.fail(error.message), {once: true});
         }
     }
-    let finish, attempt, child, port;
-    const complete = new Promise(resolve => { finish = resolve; });
+    // Some clients may close the TLS probe and try again. Observe up to
+    // three sequential connections for the same disposable client. The
+    // absolute trial deadline, leaf, socket and GCC stopping point stay fixed.
+    const reconnect = self ? mode === 'retry' : mode !== 'schannel' && mode !== 'activex';
+    let finish, attempt, child, port, idle, afterClose;
+    let done = false, quiet = false, accepted = 0, busy = 0;
+    const prior = [];
+    const complete = new Promise(resolve => {
+        finish = () => { done = true; resolve(); };
+    });
     const server = net.createServer({pauseOnConnect: true}, socket => {
-        if (attempt) return socket.destroy();
-        socket.prependListener('error', note);
+        if (done || attempt || accepted >= 3) {
+            busy++;
+            return socket.destroy();
+        }
+        clearTimeout(idle);
+        if (accepted) {
+            prior.push({status, security, failure, requested, marks: marks.splice(0)});
+            closed = false;
+            requested = depth = 0;
+            security = failure = 'none';
+        }
+        accepted++;
+        socket.prependListener('error', note.bind(null, accepted));
         mark('tcp');
         attempt = new Observer(socket, {
             context, log: msg => console.log('transport ' + msg),
-            closed() { mark('closed'); finish(); }
+            closed() {
+                mark('closed');
+                attempt = null;
+                if (done || !reconnect || status === 'gcc' || accepted === 3) return finish();
+                if (self) return afterClose();
+                idle = setTimeout(() => { quiet = true; finish(); }, 2500);
+            }
         });
     });
     const local = 'build/tmp/rdp-compare-' + process.pid;
@@ -111,6 +137,21 @@ async function run(self, mode, maxVersion) {
             const checkFile = settings(49152, tall);
             check(checkFile.startsWith('full address:s:127.0.0.1:49152\r\n') && !checkFile.includes('13389'),
                 'settings override');
+            if (mode === 'retry') {
+                for (let i = 0; i < 2; ++i) {
+                    const reset = new Promise(resolve => { afterClose = resolve; });
+                    const probe = await open(local, cert, maxVersion);
+                    if (!i) {
+                        const extra = net.connect(local);
+                        extra.resume();
+                        await once(extra, 'close');
+                    }
+                    probe.end();
+                    probe.resume();
+                    await Promise.race([reset, complete]);
+                    check(!done && closed && status === 'tls', 'retry preflight');
+                }
+            }
             const stream = await open(local, cert, maxVersion);
             stream.write(initial(24, 1, tall ? 768 : 432));
             stream.resume();
@@ -158,13 +199,15 @@ async function run(self, mode, maxVersion) {
         }
         await complete;
     } finally {
+        done = true;
         clearTimeout(timer);
+        clearTimeout(idle);
         if (child?.pid && child.exitCode === null && child.signalCode === null) {
             const ended = once(child, 'close');
             // A reset can precede the client's error event. Give the
             // disposable client a bounded opportunity to finish logging.
             // No UI is driven and no certificate error is acknowledged.
-            if (!timeLimit && status !== 'spawn-error') {
+            if (!timeLimit && !quiet && status !== 'spawn-error') {
                 let grace;
                 await Promise.race([ended, new Promise(resolve => { grace = setTimeout(resolve, 2500); })]);
                 clearTimeout(grace);
@@ -189,6 +232,20 @@ async function run(self, mode, maxVersion) {
         console.log('mstsc comparison mode=' + mode + ' max=' + maxVersion + ' process=' + child.pid);
     }
     const label = self ? 'self' : mode === 'activex' ? 'ActiveX' : mode === 'schannel' ? 'Schannel' : 'mstsc';
+    if (reconnect) {
+        console.log(label + ' connections mode=' + mode + ' max=' + maxVersion +
+            ' accepted=' + accepted + ' rejected=' + busy);
+        for (const [i, previous] of prior.entries()) {
+            console.log(label + ' prior mode=' + mode + ' max=' + maxVersion + ' number=' + (i + 1) +
+                ' transport=' + previous.status + ' security=' + previous.security +
+                ' error=' + previous.failure + ' requested=' + previous.requested + ' ' +
+                previous.marks.join(' '));
+        }
+        if (self) check(accepted === 3 && busy === 1 && prior.length === 2 &&
+            prior.every(p => p.status === 'tls' && p.security === maxVersion && p.requested === 11 &&
+                p.marks.map(s => s.split('=')[0]).join() === 'tcp,x224,tls,closed'),
+            'retry accounting');
+    }
     console.log(label + ' elapsed_ms mode=' + mode + ' max=' + maxVersion + ' ' + marks.join(' ') +
         ' total=' + elapsed() + ' stoppedByTest=' + stoppedByTest);
     if (self) assertOrder(marks);
@@ -219,6 +276,10 @@ process.exitCode = 1;
     await run(self, 'public', 'TLSv1.3');
     await run(self, 'public', 'TLSv1.2');
     await run(self, 'public768', 'TLSv1.3');
+    if (self) {
+        await run(true, 'retry', 'TLSv1.3');
+        await run(true, 'retry', 'TLSv1.2');
+    }
     if (!self) {
         await run(false, 'file', 'TLSv1.3');
         await run(false, 'file768', 'TLSv1.3');

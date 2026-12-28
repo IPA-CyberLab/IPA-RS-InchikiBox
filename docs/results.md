@@ -2630,3 +2630,18 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 [Windows Server 2025、80c558e6](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52404067309/job/162099575469) で前回タイムアウトした lcwidth と同じ SHA-256 が成功した。1025bb73 の Windows 比較は PowerShell の文字列の閉じ忘れと末尾の重複で実行に進まず、27796a3b で修正した。
 
 2026-12-28。[27796a3b の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406423745/job/162107440704) で ordgap は欠番のアドレスが null、エラーが 182 だった。Linux x86-64 の `tools/host && tests/runtime-libs` は AMD64 と ARM64 の双方で `miss=127,87,182,182,0,182/127,87,182,182,0,182`、終了 0。ロードし直した後も同じ結果。[Windows 11 ARM64 25H2、f4829e69](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52402562505/job/162094454976) の ordstatus はシステム 3 DLL の不存在名 127、最大番号 182、0 番 87、serviceimage は `dense=26738688 scratch=262144 workers=117,467`、どちらも終了 0。
+
+### 大容量サービスを両ホストで実行
+
+2026-12-28、[49bffbf8 の x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406995594/job/162109353402) と [同じコミットの AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406995594/job/162109353303) の Linux ランナー。`source tools/workspace-env && tools/host && tools/unit && tests/install-long --large`。各セルで自作 msiserver を AMD64 と ARM64 に入れ替えて実行。反対 ISA のクライアントで再起動を確認した。[16 回分の SHA-256、出力、終了コード、時間、最大 RSS と CPU](msi-49bffbf8-ci.tsv) を記録した。単位は ms、各 CLI の開始からサービス停止後の終了まで。再起動行の installer_pe は最初に状態を作った msiserver の ISA を示す。
+
+|Linux|サービス PE|導入 2 件|再起動 2 件|
+|---|---|---|---|
+|x86-64|AMD64|220.1 / 205.2|133.7 / 139.0|
+|x86-64|ARM64|213.4 / 211.6|136.5 / 134.1|
+|AArch64|AMD64|251.2 / 254.7|125.6 / 124.2|
+|AArch64|ARM64|250.6 / 241.4|119.6 / 122.3|
+
+最大 RSS は各呼び出しで 27012～27384 KiB。全プロセスの同時 RSS 合計は未測定。ARM64 はネイティブ ELF で試験し、両ランナーとも物理機の専有は未確認。
+
+[同一コミットの Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406995594/job/162109352912) は editcread の最後の貼り付けで選択が削除され、挿入内容が空で不一致。補助ホストの使い捨てクリップボードに限り、記録した 96 個の値に全件一致したときに既存の上限内で再試験する。合格には元の期待値との完全一致が必要。発生原因は未確定。

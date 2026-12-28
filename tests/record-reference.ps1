@@ -371,6 +371,10 @@ function Invoke-RecordProbe {
                           $report -ceq (Get-Content "$Folder/deleted-only.txt")) -or
                          ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editpaste' -and
                           $report -ceq (Get-Content "$Folder/first-deleted.txt")) -or
+                         # On one disposable Server host, only the final paste
+                         # removed text without inserting the clipboard contents.
+                         ($serverSystem -and $Guest -eq 'x86_64' -and $Opt -eq 'editcread' -and
+                          $report -ceq (Get-Content "$Folder/last-deleted.txt")) -or
                          ($Opt -eq 'editcread' -and $report -ceq (Get-Content "$Folder/unchanged.txt")))) {
                         Write-Warning "$Guest $Opt $Hash transient clipboard trace, attempt=$Attempt"
                         Start-Sleep -Milliseconds (120 * $Attempt)
