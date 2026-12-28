@@ -24,7 +24,8 @@ enum {
     DnsRecordList,
     AutomationString,
     MsiCallbackText,
-    SidAllocation
+    SidAllocation,
+    NetApiAllocation
 };
 typedef struct {
     u64 handle;

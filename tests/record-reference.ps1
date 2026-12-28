@@ -345,6 +345,16 @@ function Invoke-RecordProbe {
                     $expectedRecord = Get-Content "$Folder/$basis.txt"
                 }
                 if ($report -cne $expectedRecord) {
+                    # A Server NTFS read at EOF may fail immediately instead
+                    # of returning IO_PENDING. Preserve that full observation
+                    # once and require a fresh run with the original queue result.
+                    if ($Auxiliary -and $serverSystem -and $Guest -eq 'x86_64' -and
+                        $volume.DriveFormat -eq 'NTFS' -and $Opt -eq 'qdeofbatch' -and
+                        $Attempt -eq 1 -and $report -ceq (Get-Content "$Folder/immediate.txt")) {
+                        Write-Warning "$Guest $Opt $Hash immediate EOF, checking a fresh file"
+                        Invoke-RecordProbe -Opt $Opt -Path $Path -Hash $Hash -Folder $Folder -Attempt 2
+                        return
+                    }
                     # On the disposable Windows desktop we once saw WM_PASTE
                     # delete the selection without inserting our fixture.
                     # Retain the trace and require a fresh exact match. No

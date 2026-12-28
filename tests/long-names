@@ -49,7 +49,7 @@ while IFS=$'\t' read -r job isa suite digest record; do
     [[ $record != "$reference" && $record =~ ^[0-9]+(\ [0-9]+){95}$ ]]
     ((samples+=1))
 done <tests/growth-samples.tsv
-((samples == 27))
+((samples == 28))
 # The original six-row probe overran its IPC budget. The rk fixtures
 # split it into two. Keep the original as a negative quota control.
 (cd tests/rjjzero && sha256sum --quiet -c SHA256SUMS)

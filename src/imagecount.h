@@ -22,5 +22,6 @@ enum {
     Ibservice,
     Msi,
     OleAut,
+    Netapi32,
     SystemLimit
 };

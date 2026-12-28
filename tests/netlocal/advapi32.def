@@ -1,0 +1,7 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+CheckTokenMembership
+IsWellKnownSid
+EqualSid
+OpenProcessToken
+GetTokenInformation
