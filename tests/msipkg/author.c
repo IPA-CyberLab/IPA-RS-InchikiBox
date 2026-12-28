@@ -340,6 +340,14 @@ static void rows(int arm) {
     static const char *const service[]={"Agent","IBoxTest-F64A19D5","InchikiBox Boot Job",
         "16","2","1",0,0,0,0,0,"Documents",0};
     TABLE(ServiceInstall, service);
+#ifdef START_SERVICE
+    static const Col ServiceControl[] = {
+        {"ServiceControl", 0x2d48}, {"Name", 0x0dff}, {"Event", 0x0502},
+        {"Arguments", 0x1dff}, {"Wait", 0x1502}, {"Component_", 0x0d48}};
+    static const char *const control[] = {
+        "Manage", "IBoxTest-F64A19D5", "163", 0, 0, "Documents"};
+    TABLE(ServiceControl, control);
+#endif
 #else
     static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
 #endif
@@ -383,6 +391,11 @@ static void rows(int arm) {
         "InstallValidate", 0, "1400", "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
 #ifdef SERVICE_CABINET
         "InstallServices",0,"5800",
+#ifdef START_SERVICE
+        "StartServices",0,"5900",
+        "StopServices",0,"1900",
+        "DeleteServices",0,"2000",
+#endif
 #ifdef REGISTER_PRODUCT
         "RegisterProduct",0,"6100",
 #endif

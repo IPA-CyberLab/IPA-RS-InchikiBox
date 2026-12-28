@@ -1,0 +1,105 @@
+#!/bin/bash
+# Exercise the broker's transaction barrier with a real pair of ServiceMain
+# threads, a client, and the unmodified byte streams from the approved CAB.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for d in tests/{services,scquery,msisetup,msisize,msistart} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for suite in msisvc msistart; do
+    arg=--start-service
+    if [[ $suite == msisvc ]]; then arg=--service; fi
+    if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$arg"; fi
+    cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
+    (cd "build/$suite" && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+dir=$(mktemp -d)
+cleanup() {
+    for f in "$dir"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+expect() {
+    local status=$1 text=$2 rc=0
+    shift 2
+    timeout 24 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/diag" || rc=$?
+    if [[ -s $dir/diag || $rc != "$status" ]] || ! printf '%s' "$text" | cmp -s - "$dir/out"; then
+        echo "MSI startup expected status=$status actual=$rc" >&2
+        head -c256 "$dir/diag" >&2
+        head -c256 "$dir/out" >&2
+        exit 1
+    fi
+}
+mutate() {
+    local original=$1 replacement=$2 dest=$3 offset
+    offset=$(grep -aobF "$original" "$msi" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    cp "$msi" "$dest"
+    chmod 0600 "$dest"
+    printf '%s' "$replacement" | dd of="$dest" bs=1 seek="$offset" conv=notrunc status=none
+    chmod 0400 "$dest"
+}
+name=IBoxTest-F64A19D5
+opts=(--package-mib 4 --state-scope test/launch)
+v="$dir/session"
+state=("${opts[@]}" --state "$v")
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    msi=$dir/$arch.msi
+    job=tests/services/$arch/job.exe
+    cp "build/msistart/$arch/Files.msi" "$msi"
+    cp "build/msisvc/$arch/Files.msi" "$dir/passive-$arch.msi"
+    cp "$job" "$dir/job.exe"
+    chmod 0600 "$dir/job.exe"
+    printf '\037' | dd of="$dir/job.exe" bs=1 seek=1 conv=notrunc status=none
+    chmod 0400 "$msi" "$dir/passive-$arch.msi"
+    # The string used by both ServiceInstall and ServiceControl changes.
+    # The approved job.exe still validates argv[0] and exits before Running.
+    mutate "$name" J "$dir/early-$arch.msi"
+    mutate StartServices X "$dir/unknown-$arch.msi"
+    # MSI i2(163) encodes install start+stop, remove stop+delete.
+    mutate $'\xa3\x80' $'\xa2' "$dir/nostart-$arch.msi"
+    mutate $'\xa3\x80' $'\xab' "$dir/delete-$arch.msi"
+    mutate $'\xa3\x80' $'\xe3' "$dir/reserved-$arch.msi"
+    query="tests/scquery/$other.exe"
+    for host in x86_64 aarch64; do
+        server=guest/system/$host.exe
+        client=tests/msisetup/$arch.exe
+        call=(--process-image-dir 3 GuestApp --install-start-service "$client" "$server")
+        launch=("${state[@]}" --msi-media "$msi")
+        expect 0 '' "${opts[@]}" --create-state "$v"
+        before=$(sha256sum "$v")
+        header=$(head -c262144 "$v"|sha256sum)
+        expect 1 'MsiInstallProduct=50' "${launch[@]}" --install-service "$client" "$server"
+        for bad in passive unknown nostart delete reserved; do
+            expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$dir/$bad-$arch.msi" \
+                "${call[@]}" "$job"
+        done
+        expect 1 'MsiInstallProduct=1603' "${launch[@]}" --install-start-service "$client" "$server" "$job"
+        [[ $(sha256sum "$v") == "$before" ]]
+        expect 1 'MsiInstallProduct=1603' "${launch[@]}" "${call[@]}" "$dir/job.exe"
+        expect 1 'DMsiInstallProduct=1603' "${state[@]}" --msi-media "$dir/early-$arch.msi" \
+            "${call[@]}" "$job"
+        # Staging may have filled unlinked pages in the tail. Neither
+        # generation of the published volume may have changed.
+        [[ $(head -c262144 "$v"|sha256sum) == "$header" ]]
+        for key in "$name" "J${name:1}"; do
+            expect 1 "$key open-error 1060"$'\n' "${state[@]}" --args "$key" "$query"
+        done
+        expect 11 '' "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+        # The fresh client observes both live PIDs before exiting (L).
+        expect 0 'DRLPSX' "${launch[@]}" --process-image-dir 3 GuestApp --install-start-service \
+            "tests/msistart/$arch.exe" "$server" "$job"
+        after=$(sha256sum "$v")
+        expect 1 'MsiInstallProduct=1603' "${launch[@]}" "${call[@]}" "$job"
+        [[ $(sha256sum "$v") == "$after" ]]
+        expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
+        expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp --args "$name" \
+            --boot-installed-service "$query" "$job"
+        unlink "$v"
+        echo "MSI startup guest=$arch installer=$host event=163 live PIDs, rollback, retry and approved reboot passed"
+    done
+done

@@ -394,7 +394,8 @@ void boot(long *args) {
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
     int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
-    install_service = count == 3 && same_option((char *)files[0], "--install-service");
+    start_installed = count == 4 && same_option((char *)files[0], "--install-start-service");
+    install_service = start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
@@ -413,7 +414,7 @@ void boot(long *args) {
         fail("persistent service needs scoped state", 0);
     service_mode = persistent_service || network_services || shared_service || driver_service ||
                    ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
-    if (service_mode && count == 4) {
+    if (service_mode && count == 4 && !start_installed) {
         if (shared_service)
             configure_group((const char *)files[1]);
         else
@@ -421,7 +422,10 @@ void boot(long *args) {
         count--;
         files++;
     }
-    unsigned processes = session || workspace ? (unsigned)count - 1
+    if (start_installed && programs[2].count)
+        fail("service startup does not allow separate DLLs", 2);
+    unsigned processes = start_installed ? 3
+                         : session || workspace ? (unsigned)count - 1
                          : desktop || service_mode || child_mode || device_mode ? 2
                                                                                 : 1;
     if (service_mode)
@@ -447,7 +451,8 @@ void boot(long *args) {
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
-             "--network-services a.exe host.exe|--system-services a.exe host.exe|--install-service a.exe host.exe}",
+             "--network-services a.exe host.exe|--system-services a.exe host.exe|"
+             "--install-service a.exe host.exe|--install-start-service a.exe host.exe job.exe}",
              0);
     headless = !desktop;
     if (no_foreground && !headless)
@@ -474,7 +479,7 @@ void boot(long *args) {
         total_libraries += programs[i].count;
         if (suffix[i] && (i >= processes || (i && (child_mode || device_mode || service_mode))))
             fail("no independently launched process for arguments", i + 1);
-        int from_volume = installed || (i && (volume_child || boot_from_volume));
+        int from_volume = installed || (i && (volume_child || boot_from_volume)) || (start_installed && i == 2);
         if (programs[i].directory && !from_volume)
             fail("image directory requires an installed program", i);
         if (from_volume && programs[i].count && !programs[i].directory)
@@ -486,7 +491,7 @@ void boot(long *args) {
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
         snapshot_program(i, files[i + (processes > 1)]);
-        if (installed || (i && (volume_child || boot_from_volume)))
+        if (installed || (i && (volume_child || boot_from_volume)) || (start_installed && i == 2))
             select_volume_program(i);
         set_arguments(i, suffix[i]);
     }
@@ -504,6 +509,11 @@ void boot(long *args) {
     view_end = end_access;
     process_id = guest_pid(slot);
     ImageSet *set = programs + slot;
+    if (start_installed && slot == 2) {
+        // Only the dedicated system host owns shared ServiceMain threads.
+        memset(&service_group, 0, sizeof service_group);
+        system_services = network_services = 0;
+    }
     if (approved[slot].reference) {
         receive_volume_image(&set->image, 0);
         for (unsigned i = 0; i < set->count; ++i)

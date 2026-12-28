@@ -1,6 +1,9 @@
 // Explicit installation mode permits a single service descriptor in
 // the exact same transaction as its immutable executable. No driver,
 // guest-selected host file or script is accepted.
+// A validated offset into the unpublished archive. This is never linked
+// into the session volume or available through the ordinary disk API.
+static MemoryFile install_candidate;
 static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m, unsigned old) {
     unsigned n = m->service_bytes;
     if (!install_service || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
@@ -26,6 +29,14 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
             cache->length != media_length || saved_product.fields[ProductId].ch[0] ||
             !product_decode(product, p + base, n - base))
             return 13;
+    }
+    if (start_installed) {
+        const Approval *a = &approved[2];
+        if (!a->reference || approved_library_count[2] || a->bytes != f->length ||
+            f->length > VolumeBytes || !same_name(&a->name, &r->image))
+            return 193;
+        install_candidate = *f;
+        installing.name = r->name;
     }
     r->start = 2;
     r->error = 1;

@@ -31,7 +31,24 @@ static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
     return 0;
 }
 // One declarative InstallServices row, using a component's installed
-// KeyPath. The service's binary is never started during the transaction.
+// KeyPath. Only the explicit startup profile permits a ServiceControl row.
+// Create-only: the broker checks the service is absent before accepting
+// any file data. StopServices has no existing process to stop. Delete
+// during install, non-waiting startup and argument lists are unsupported.
+static int msi_start_row(MsiPlan *p, MsiText key, unsigned component) {
+    MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceControl"));
+    if (!start_installed)
+        return !t;
+    if (!msi_columns(t, "ServiceControl Name Event Arguments Wait Component_", 20, 1) ||
+        t->rows != 1 || t->columns[2].width != 2 || t->columns[4].width != 2 || !msi_raw(t, 0, 0) ||
+        !msi_same(msi_field(p, t, 0, 1), key) || msi_raw(t, 0, 3) ||
+        msi_raw(t, 0, 5) != component || (msi_raw(t, 0, 4) && msi_int(t, 0, 4) != 1))
+        return 0;
+    unsigned events = msi_int(t, 0, 2);
+    // Low nibble applies at installation. Bits 4, 5 and 7 apply only
+    // at removal. This profile has no uninstall transaction.
+    return (events & 1) && !(events & ~0xb3u);
+}
 static int msi_literal_service_name(MsiText s) {
     if (!s.n || s.n >= NameUnits)
         return 0;
@@ -64,6 +81,8 @@ static u32 msi_install_services(MsiPlan *p) {
     if (!msi_literal_service_name(key) || !msi_literal_service_name(display))
         return 50;
     unsigned owner = msi_raw(t, 0, 11);
+    if (!msi_start_row(p, key, owner))
+        return 50;
     unsigned component = msi_row_key(p->components, owner);
     if (component == p->components->rows || !(p->enabled & (1u << component)))
         return 1603;

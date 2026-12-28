@@ -167,7 +167,7 @@ static int msi_table_set(MsiPlan *plan) {
                                 MSI_LITERAL("Signature"),      MSI_LITERAL("AppSearch"),
                                 MSI_LITERAL("DrLocator"),      MSI_LITERAL("RegLocator"),
                                 MSI_LITERAL("LaunchCondition")};
-    unsigned count = 8 + !!install_service + !!reserved_action_library;
+    unsigned count = 8 + !!install_service + !!start_installed + !!reserved_action_library;
     for (unsigned i = 0; i < sizeof(optional) / sizeof(*optional); i++)
         count += !!msi_table(plan->db, optional[i]);
     return plan->db->count == count;

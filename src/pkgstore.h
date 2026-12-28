@@ -80,9 +80,10 @@ static u32 archive_write(unsigned page, unsigned n, int last) {
         return 29;
     return 0;
 }
-static u32 archive_read(const MemoryFile *file, unsigned pos, u8 *bytes, unsigned n) {
+static u32 archive_read_range(const MemoryFile *file, unsigned pos, u8 *bytes, unsigned n,
+                              unsigned available) {
     if (!file->archive || pos > file->length || n > file->length - pos ||
-        file->archive - 1 > archive_used || file->length > archive_used - (file->archive - 1))
+        file->archive - 1 > available || file->length > available - (file->archive - 1))
         return 87;
     pos += file->archive - 1;
     while (n) {
@@ -103,4 +104,7 @@ static u32 archive_read(const MemoryFile *file, unsigned pos, u8 *bytes, unsigne
         n -= count;
     }
     return 0;
+}
+static u32 archive_read(const MemoryFile *file, unsigned pos, u8 *bytes, unsigned n) {
+    return archive_read_range(file, pos, bytes, n, archive_used);
 }

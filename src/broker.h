@@ -346,11 +346,13 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             }
             continue;
         }
-        if (id == CONTROL_WAIT && service_mode && owner == 1 && scm.connected) {
-            if (scm.control && !scm.issued) {
-                command = scm.control;
-                scm.issued = 1;
-            } else if (sc_idle())
+        ScManagerState *host = install_worker(owner) ? &installing : &scm;
+        if (id == CONTROL_WAIT && service_mode && (owner == 1 || install_worker(owner)) &&
+            host->connected) {
+            if (host->control && !host->issued) {
+                command = host->control;
+                host->issued = 1;
+            } else if (host == &scm ? sc_idle() : host->status[1] == ServiceStopped)
                 command = 0xffffffffu;
             if (command)
                 awake |= 1u << (j / 16);
@@ -425,6 +427,8 @@ static void handle_request(unsigned i) {
         fail("IPC request budget exhausted for operation", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
+    if (install_worker(i) && !install_request_allowed(m->op))
+        fail("operation outside installer service profile", m->op);
     if (device_mode && i == 1 && m->op != Diagnostic) {
         device_driver(c);
         return;
@@ -432,7 +436,10 @@ static void handle_request(unsigned i) {
     if (m->op >= DeviceReady && m->op <= DriverDone)
         fail("driver operation from application", m->op);
     if (m->op == ReadImage) {
-        read_image(i, m);
+        if (install_worker(i))
+            install_read(m);
+        else
+            read_image(i, m);
         respond(c);
         return;
     }
@@ -489,8 +496,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == DeployFiles || (m->op >= PrepareArchive && m->op <= CommitArchive)) {
         disk_now = utc_filetime();
-        deploy_request(i,m);
-        respond(c);
+        deploy_request(i, m);
+        // The MSI service remains blocked until ServiceMain has reported
+        // Running and the transaction is durable, or the new worker fails.
+        if (!start_installed || i != 1 || job_phase != JobStarting)
+            respond(c);
         return;
     }
     if (m->op == NetworkReceive || m->op == NetworkComplete) {
@@ -673,7 +683,7 @@ static _Noreturn void broker(void) {
     // Validate and pin the complete set before waking either worker. A child
     // installed by its parent is authorized later, at CreateProcess time.
     for (unsigned i = 0; i < clients; i++) {
-        if (approved[i].reference && !(child_mode && i)) {
+        if (approved[i].reference && !(child_mode && i) && !install_worker(i)) {
             u32 error = pin_image(i);
             if (error)
                 fail("installed PE unavailable or not approved", error);
@@ -706,6 +716,8 @@ static _Noreturn void broker(void) {
             net_host_progress();
         if (boot_service)
             sc_boot_progress();
+        if (start_installed)
+            install_progress();
         int input = -1;
         u64 limit = ~0ul;
         if (interactive) {
@@ -938,7 +950,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             quit(255);
         volume_serial = decode(greeting, 8);
         u8 ready = greeting[8];
-        if (ready == '-' && ((service_mode && i == 1) || (child_mode && i)))
+        if (ready == '-' && ((service_mode && i == 1) || install_worker(i) || (child_mode && i)))
             quit(0);
         if (ready != '!' || !(u32)volume_serial)
             fail("broker handshake", 0);

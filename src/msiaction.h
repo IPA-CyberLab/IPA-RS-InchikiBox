@@ -7,25 +7,35 @@
 // The physical order of database rows is immaterial. There is no dispatch
 // by PackageCode, ProductCode, filename or the contents of a payload.
 static int msi_file_sequence(MsiPlan *plan) {
-    static const MsiText steps[] = {
-        MSI_LITERAL("CostInitialize"),    MSI_LITERAL("FileCost"),
-        MSI_LITERAL("CostFinalize"),      MSI_LITERAL("InstallValidate"),
-        MSI_LITERAL("InstallInitialize"), MSI_LITERAL("InstallFiles"),
-        MSI_LITERAL("InstallServices"),   MSI_LITERAL("RegisterProduct"),
-        MSI_LITERAL("InstallFinalize")};
     const MsiTable *t = plan->sequence;
     unsigned count = plan->ordered - plan->leading;
     for (unsigned i = plan->leading; i < plan->ordered; i++)
         if (msi_same(msi_field(plan, t, plan->order[i], 0), MSI_LITERAL("RegisterProduct")))
             plan->registration = 1;
-    if ((plan->registration && !install_service) ||
-        count != sizeof(steps) / sizeof(*steps) - !install_service - !plan->registration)
+    if (plan->registration && !install_service)
+        return 0;
+    MsiText steps[12] = {MSI_LITERAL("CostInitialize"), MSI_LITERAL("FileCost"),
+                         MSI_LITERAL("CostFinalize"), MSI_LITERAL("InstallValidate"),
+                         MSI_LITERAL("InstallInitialize")};
+    unsigned used = 5;
+    if (start_installed) {
+        steps[used++] = MSI_LITERAL("StopServices");
+        steps[used++] = MSI_LITERAL("DeleteServices");
+    }
+    steps[used++] = MSI_LITERAL("InstallFiles");
+    if (install_service)
+        steps[used++] = MSI_LITERAL("InstallServices");
+    if (start_installed)
+        steps[used++] = MSI_LITERAL("StartServices");
+    if (plan->registration)
+        steps[used++] = MSI_LITERAL("RegisterProduct");
+    steps[used++] = MSI_LITERAL("InstallFinalize");
+    if (count != used)
         return 0;
     int previous = 0;
     for (unsigned i = 0; i < count; i++) {
         unsigned r = plan->order[i + plan->leading];
-        unsigned index = i + 1 == count ? sizeof(steps) / sizeof(*steps) - 1 : i;
-        if (!msi_same(msi_field(plan, t, r, 0), steps[index]))
+        if (!msi_same(msi_field(plan, t, r, 0), steps[i]))
             return 0;
         int seq = msi_int(t, r, 2);
         unsigned condition = msi_condition(plan->session, msi_field(plan, t, r, 1));

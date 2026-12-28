@@ -22,7 +22,7 @@ static Name service_image;
 typedef struct {
     unsigned access, kind, owner;
 } ScHandle;
-static struct {
+typedef struct {
     ScHandle handles[OpenCount];
     u32 tags[OpenCount];
     unsigned count, refs;
@@ -30,7 +30,13 @@ static struct {
     unsigned installed, deleted, released, connected, registered, control, issued;
     u32 status[7];
     u64 deadline;
-} scm;
+} ScManagerState;
+static ScManagerState scm, installing;
+static int start_installed;
+static void install_disconnect(unsigned owner);
+static int install_worker(unsigned owner) {
+    return start_installed && owner == 2;
+}
 static void configure_service(const char *name) {
     Message m = {0};
     for (unsigned i = 0; name[i]; i++) {
@@ -134,49 +140,51 @@ static void sc_complete(unsigned failure) {
     respond(c);
     scm.deadline = 0;
 }
-static unsigned service_worker(Message *m, unsigned n) {
-    if (service_group.count)
-        return group_worker(m, n);
-    if (!scm.released || (scm.status[1] == ServiceStopped && m->op != ScAcknowledge))
+static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
+    if (!server->released || (server->status[1] == ServiceStopped && m->op != ScAcknowledge))
         return 1063;
     if (m->op == ScName) {
-        unsigned bytes = 2 * (units(&scm.name) + 1);
+        unsigned bytes = 2 * (units(&server->name) + 1);
         if (bytes > n)
             return 122;
-        memcpy(m->data, scm.name.ch, bytes);
+        memcpy(m->data, server->name.ch, bytes);
         m->n = bytes;
         m->value = 1;
         return 0;
     }
     if (m->op == ScDispatch) {
-        if (scm.connected)
+        if (server->connected)
             return 1056;
-        scm.connected = 1;
-        sc_complete(0);
+        server->connected = 1;
+        if (server == &scm)
+            sc_complete(0);
         m->value = 1;
         return 0;
     }
-    if (!scm.connected)
+    if (!server->connected)
         return 1063;
     if (m->op == ScRegister) {
         Name name = {0};
         Message nm = {.n = n};
         memcpy(nm.data, m->data, n);
-        if (!parse_name(&name, &nm, 0) || !name_equal_folded(&name, &scm.name))
+        if (!parse_name(&name, &nm, 0) || !name_equal_folded(&name, &server->name))
             return 1083;
-        if (scm.registered)
+        if (server->registered)
             return 1056;
-        scm.registered = 1;
+        server->registered = 1;
         m->value = ScStatusHandle;
         return 0;
     }
-    if (!scm.registered)
+    if (!server->registered)
         return 6;
     if (m->op == ScAcknowledge) {
-        if (!scm.issued || !scm.control)
+        if (!server->issued || !server->control)
             return 87;
-        scm.control = scm.issued = 0;
-        sc_complete(m->a);
+        server->control = server->issued = 0;
+        if (server == &scm)
+            sc_complete(m->a);
+        else if (m->a)
+            fail("installed service rejected stop", m->a);
         m->value = 1;
         return 0;
     }
@@ -185,16 +193,20 @@ static unsigned service_worker(Message *m, unsigned n) {
     u32 next[7];
     for (unsigned i = 0; i < 7; i++)
         next[i] = decode(m->data + 4 * i, 4);
-    unsigned before = scm.status[1], after = next[1];
+    unsigned before = server->status[1], after = next[1];
     if (next[0] != ServiceOwn || after < 1 || after > 4 || (next[2] & ~1u) ||
         (after == ServiceStarting && before != ServiceStarting) ||
         (after == ServiceRunning && before == ServiceStopping) ||
         (after != ServiceRunning && next[2]))
         return 87;
-    memcpy(scm.status, next, 28);
-    sc_retire();
+    memcpy(server->status, next, 28);
+    if (server == &scm)
+        sc_retire();
     m->value = 1;
     return 0;
+}
+static unsigned service_worker(Message *m, unsigned n) {
+    return service_group.count ? group_worker(m, n) : own_worker(&scm, m, n);
 }
 static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *defer) {
     // Ordinary applications see the session's SCM, never the host. The
@@ -380,7 +392,9 @@ static void service_request(unsigned owner, Channel *channel) {
     m->n = 0;
     int defer = 0;
     unsigned err;
-    if (service_mode && owner) {
+    if (install_worker(owner))
+        err = own_worker(&installing, m, n);
+    else if (service_mode && owner) {
         if (system_services && (m->op < ScName || m->op == ScConfig))
             err = installer_query(owner, m, n);
         else
@@ -395,6 +409,10 @@ static void service_request(unsigned owner, Channel *channel) {
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
+    if (start_installed && i != 1) {
+        install_disconnect(i);
+        return;
+    }
     if (boot_service) {
         sc_boot_exit(i);
         return;

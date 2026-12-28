@@ -1862,3 +1862,12 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 2026-12-28。Windows Installer 5.0 の [MsiSetInternalUI](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetinternalui)、[MsiSetExternalUIW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msisetexternaluiw)、[MsiProcessMessage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiprocessmessage)、[MsiGetMode](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetmode) を参照した。ゲストごとに UI レベル、フィルター、関数ポインター、64 ビットの文脈を持つ。INFO と USER はレコードから UTF-16 に展開し、対象のゲスト命令列を呼ぶ。文字列は専用の割り当てにコピーし、呼び出し終了時にアドレスから改めて検索して解放する。ホストの画面やログに引数を送らない。
 
 親ウィンドウなしの既定、非表示、簡易レベルに限定。再入、組み込みダイアログ、他の通知種別と別プロセスの DLL からの外部 UI 登録は未対応。実行モードはセッションのプロパティとパッケージの概要情報から求める。管理インストール、遅延処理、再起動段階はまだない。Windows との一致は比較結果ごとに判定する。
+
+### MSI の導入中に自作サービスを起動する
+
+2026-12-28。Windows Installer 5.0 の [ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[StopServices](https://learn.microsoft.com/en-us/windows/win32/msi/stopservices-action)、[DeleteServices](https://learn.microsoft.com/en-us/windows/win32/msi/deleteservices-action)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) に基づく。通常の `--install-service` は実行許可を与えない。`--install-start-service` でクライアント、システムサービス、起動を許可する PE を順に指定する。自作試験専用である。
+
+- 1 件の自動開始サービスを新規登録する。サービス名と所有コンポーネントが制御表と一致し、引数なし、Wait が空欄か 1 の場合に限る。イベント 163 は新規導入時に停止と開始、削除時に停止と削除を要求する。既存のサービスがある場合は中断する。停止対象が存在しない新規導入だけを扱い、削除時の操作は実行しない。インストール中の削除、上書き、保守、アンインストールは未対応。
+- 仲介側は登録先と実行ファイル名を照合する。圧縮解除後の PE を未公開の保存ページから読み、全バイトの一致とページの整合性を検査した後に、第 3 のプロセスの起動待ちを解除する。配信時にも再検証する。承認用のローカルファイルを代わりに起動する経路は設けない。
+- 専用サービスは SCM 通信、同期、時刻、診断と出力に制限する。MSI、ファイル、レジストリ、通信ポートの直接操作は許さない。サービスがハンドラーを登録して停止を受け付ける稼働状態を通知するまで最大 30 秒待つ。起動前にファイル名やサービス名を公開しない。稼働後に再検査して保存を確定し、要求元に結果を返す。クライアント終了時は依存先のシステムサービスより先に停止する。時間切れや不正な通信はセッションを失敗させる。
+- 起動中にサービスが終了した場合は導入を取り消す。書き込み済みの未公開ページが残る場合がある。同じ専用ボリュームで再試行できるが、顧客の変更時に保存領域を使い回せる根拠にはならない。

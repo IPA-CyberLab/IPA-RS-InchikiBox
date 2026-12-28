@@ -112,7 +112,13 @@ static unsigned sc_saved_status(const ScHandle *h, Message *m, unsigned n) {
     if (n != 28 && n != 36)
         return 87;
     u32 stopped[7] = {ServiceOwn, ServiceStopped};
-    sc_write_status(m, n, stopped);
+    if (start_installed && installing.installed &&
+        name_equal_folded(&saved_service.name, &installing.name)) {
+        sc_write_status(m, n, installing.status);
+        if (n == 36 && installing.status[1] == ServiceRunning)
+            encode(m->data + 28, 4, guest_pid(2));
+    } else
+        sc_write_status(m, n, stopped);
     m->value = 1;
     return 0;
 }

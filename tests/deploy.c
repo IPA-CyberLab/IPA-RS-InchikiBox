@@ -157,6 +157,43 @@ static void service_registration(Message good) {
     CHECK(!deploy_volume(&good));
     CHECK(!saved_service.name.ch[0]);
     product_registration(good);
+    start_installed = 1;
+    CHECK(install_worker(2) && !install_worker(0) && !install_worker(1));
+    CHECK(deploy_volume(&good) == 193);
+    static const u8 reference[45000];
+    approved[2] =
+        (Approval){.name = {u"Docs\\Big"}, .bytes = sizeof reference, .reference = reference};
+    approved_library_count[2] = 1;
+    CHECK(deploy_volume(&good) == 193);
+    approved_library_count[2] = 0;
+    approved[2].bytes--;
+    CHECK(deploy_volume(&good) == 193);
+    approved[2].bytes++;
+    CHECK(!deploy_volume(&good) && install_candidate.length == sizeof reference);
+    CHECK(!saved_service.name.ch[0] && !installing.installed && !find_disk(&approved[2].name));
+    CHECK(install_image() == 193); // no complete staged archive
+    CHECK(!install_request_allowed(ScRegister));
+    job_phase = JobStarting;
+    CHECK(!install_request_allowed(ScReport));
+    Message read = {.op = ReadImage, .a = 1, .n = sizeof reference};
+    install_read(&read);
+    CHECK(read.error == 5 && !approved[2].consumed && !read.n);
+    read = (Message){.op = ReadImage, .n = 1};
+    install_read(&read);
+    CHECK(read.error == 5 && !approved[2].consumed && !read.n);
+    approved[2].consumed = 1;
+    CHECK(install_request_allowed(ScReport) && install_request_allowed(WaitBatch));
+    CHECK(!install_request_allowed(ScManager) && !install_request_allowed(OpenDisk) &&
+          !install_request_allowed(CommitArchive) && !install_request_allowed(NetworkComplete) &&
+          !install_request_allowed(OpenKey) && !install_request_allowed(NetSocket));
+    read = (Message){.op = ReadImage, .n = sizeof reference};
+    install_read(&read);
+    CHECK(read.error == 5 && !read.n);
+    approved[2] = (Approval){0};
+    installing = (ScManagerState){0};
+    install_candidate = (MemoryFile){0};
+    job_phase = JobReady;
+    start_installed = 0;
     // The broker cannot accept a service pointing outside this batch,
     // an invalid service name, a reserved name or a partial record.
     p[pos + 10] = 'Q';

@@ -39,6 +39,20 @@ static void clear_archive(void) {
     staged = 0;
     archive_limit = 0;
 }
+static u32 publish_archive(void) {
+    prepared.c = 1;
+    u32 status = deploy_volume(&prepared);
+    clear_archive();
+    if (!status) {
+        state_save();
+        net_host.installed = 1;
+        // The worker cannot reply while the broker is synchronizing the
+        // published generation. Start the bounded acknowledgement wait now.
+        scm.deadline = monotonic() + 5000000000ul;
+    }
+    return status;
+}
+#include "installlaunch.h"
 static u32 archive_request(Message *m) {
     if (!archive_capacity || state_fd < 0 || archive_used || m->c)
         return 5;
@@ -81,15 +95,11 @@ static u32 archive_request(Message *m) {
     // the last byte has arrived. state_save flushes pages before publication.
     if (monotonic() >= scm.deadline)
         return 1460;
-    prepared.c = 1;
-    u32 status = deploy_volume(&prepared);
-    clear_archive();
-    if (!status) {
-        state_save();
-        net_host.installed = 1;
-        // The worker cannot reply while the broker is synchronizing the
-        // published generation. Start the bounded acknowledgement wait now.
-        scm.deadline = monotonic() + 5000000000ul;
+    if (start_installed) {
+        u32 status = install_begin();
+        if (status)
+            clear_archive();
+        return status;
     }
-    return status;
+    return publish_archive();
 }

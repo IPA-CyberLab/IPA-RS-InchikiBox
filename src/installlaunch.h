@@ -1,0 +1,129 @@
+// Only the optional third process can execute a service from the still
+// unpublished transaction. It has no path to the package port, public
+// disk, registry or network during startup. It cannot select an executable.
+enum { JobReady, JobStarting, JobRunning, JobStopping, JobCancelled, JobDone };
+static unsigned job_phase;
+static u32 install_image(void) {
+    Approval *a = &approved[2];
+    const MemoryFile *f = &install_candidate;
+    if (!start_installed || !a->reference || !f->archive || !f->length || f->length != a->bytes ||
+        f->length > VolumeBytes || !same_name(&f->name, &a->name) || !prepared.a ||
+        prepared.value != staged || staged > archive_capacity)
+        return 193;
+    u32 err = archive_read_range(f, 0, transfer_bytes, f->length, staged);
+    if (err)
+        return err;
+    for (unsigned i = 0; i < f->length; i++)
+        if (transfer_bytes[i] != a->reference[i])
+            return 193;
+    return 0;
+}
+static void install_read(Message *m) {
+    Approval *a = &approved[2];
+    unsigned capacity = m->n;
+    m->n = m->value = 0;
+    if (job_phase != JobStarting || a->consumed || m->a || capacity != a->bytes) {
+        m->error = 5;
+        return;
+    }
+    m->error = install_image();
+    if (!m->error) {
+        m->n = a->bytes;
+        m->value = 1;
+        a->consumed = 1;
+    }
+}
+static int install_request_allowed(unsigned op) {
+    if (op == Diagnostic || op == ReadImage)
+        return 1;
+    if (!approved[2].consumed || job_phase < JobStarting || job_phase > JobStopping)
+        return 0;
+    return op == Output || op == ErrorOutput || op == Timestamp || op == FileTimeNow ||
+           op == WaitBatch || op == CloseObject || (op >= OpenEvent && op <= CancelObjectWait) ||
+           (op >= ScName && op <= ScAcknowledge);
+}
+static u32 install_begin(void) {
+    if (job_phase != JobReady || clients != 3 || !channels[2].pid ||
+        !installer_owner(1, prepared.a) || approved[2].consumed)
+        return 5;
+    // Recheck the complete create-only manifest before allowing any
+    // service instructions to execute. No record has been committed yet.
+    u32 status = deploy_volume(&prepared);
+    if (!status)
+        status = install_image();
+    if (status)
+        return status;
+    job_phase = JobStarting;
+    installing.released = 1;
+    installing.status[0] = ServiceOwn;
+    installing.status[1] = ServiceStarting;
+    installing.status[6] = 2000;
+    scm.deadline = monotonic() + 30000000000ul;
+    if (!exact(Write, channels[2].reply[1], "!", 1))
+        fail("installer service startup", 2);
+    return 0;
+}
+static void install_finish(u32 status) {
+    Channel *host = channels + 1;
+    Message *m = &host->pending;
+    if (m->op != CommitArchive || !installer_owner(1, m->a) || m->a != prepared.a ||
+        job_phase != JobStarting)
+        fail("installer service completion", job_phase);
+    if (!status) {
+        if (monotonic() >= scm.deadline || !approved[2].consumed || install_image())
+            fail("installer service validation", 2);
+        disk_now = utc_filetime();
+        status = publish_archive();
+        if (status)
+            fail("installer service publication", status);
+        installing.installed = 1;
+        job_phase = JobRunning;
+    } else {
+        clear_archive();
+        scm.deadline = monotonic() + 5000000000ul;
+        job_phase = JobDone;
+    }
+    m->value = status;
+    m->n = 0;
+    respond(host);
+}
+static void install_progress(void) {
+    if (job_phase == JobStarting && installing.status[1] == ServiceRunning) {
+        if (!installing.connected || !installing.registered || !(installing.status[2] & 1) ||
+            installing.status[3] || installing.status[4])
+            fail("installer service did not accept stop", installing.status[2]);
+        install_finish(0);
+    } else if (job_phase == JobRunning && installing.status[1] != ServiceRunning)
+        fail("installed service stopped before client", installing.status[1]);
+}
+static void install_disconnect(unsigned owner) {
+    if (owner == 2) {
+        if (job_phase == JobStarting) {
+            install_finish(1603);
+            return;
+        }
+        if (job_phase == JobCancelled) {
+            job_phase = JobDone;
+            return;
+        }
+        if (job_phase != JobStopping || installing.status[1] != ServiceStopped ||
+            installing.status[3] || installing.status[4] || installing.control || installing.issued)
+            fail("incomplete installer service shutdown", job_phase);
+        job_phase = JobDone;
+    } else if (job_phase == JobReady) {
+        job_phase = JobCancelled;
+        if (!exact(Write, channels[2].reply[1], "-", 1))
+            fail("cancel installer service", 2);
+    } else if (job_phase == JobRunning) {
+        if (net_host.active || net_host.phase != NetServing ||
+            installing.status[1] != ServiceRunning)
+            fail("installer exited with active work", job_phase);
+        job_phase = JobStopping;
+        installing.control = 1;
+        scm.deadline = monotonic() + 10000000000ul;
+        return;
+    } else if (job_phase != JobDone)
+        fail("installer client disconnected", job_phase);
+    // The shared service group must outlive the dependent service.
+    net_host_disconnect(0);
+}
