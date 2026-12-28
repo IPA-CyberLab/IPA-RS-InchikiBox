@@ -145,3 +145,19 @@ build/inchiki --msi-media "$MSI" tests/msimedia/aarch64.exe
 ```
 
 自動試験は自作 MSI だけで完結する。媒体指定がない場合は 1619、参照する構造が壊れている場合は 1620 を報告する。
+
+### 公式 MSI の製品情報と容量
+
+2026-12-28、同一の私有媒体、手元の Linux x86-64。自作 [msicatalog PE](../tests/msicatalog/client.c) を実行し、制限付きセッションで `ProductName=Tailscale`、`ProductVersion=1.106.6`、`ProductLanguage=1033` を得た。ファイル数・総バイト数は [File 表](https://learn.microsoft.com/en-us/windows/win32/msi/file-table) の行数と FileSize の単純合計であり、実際の空き領域要件は未測定。
+
+| MSI | x64 PE 終了値 | ARM64 PE 終了値 | ファイル数 | FileSize 合計 | Media | ServiceInstall | ServiceControl |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AMD64 | 0 | 0 | 8 | 103184332 | 1 | 1 | 1 |
+| ARM64 | 0 | 0 | 9 | 127550652 | 1 | 1 | 1 |
+
+```sh
+build/inchiki --msi-media "$MSI" tests/msicatalog/x86_64.exe
+build/inchiki --msi-media "$MSI" tests/msicatalog/aarch64.exe
+```
+
+[サービスの配置指定](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table) と [制御指定](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table) の存在を確認した。SCM への登録、ファイル展開、プロセス起動、端末登録は行っていない。仮想ディスク上限 1 MiB を超える製品のため、容量制限付きの永続ストレージと圧縮ソースのストリーム処理が必要。

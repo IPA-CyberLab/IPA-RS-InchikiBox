@@ -134,7 +134,14 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         !msi_decimal(msi_get(s, MSI_LITERAL("ProductLanguage")), &lang) || lang > 65535)
         return MsiInvalid;
     u16 buf[PathUnits];
-    unsigned n = full_path(path, 0, (u8 *)buf);
+    unsigned n;
+    if (path)
+        n = full_path(path, 0, (u8 *)buf);
+    else {
+        const MsiText media = MSI_LITERAL("D:\\Package.msi");
+        n = media.n;
+        memcpy(buf, media.s, n * 2);
+    }
     u32 err = msi_assign(s, MSI_LITERAL("OriginalDatabase"), (MsiText){buf, n});
     if (!err)
         err = msi_assign(s, MSI_LITERAL("Database"), (MsiText){buf, n});
@@ -184,7 +191,13 @@ static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
     MsiSession *s = msi_sessions + slot;
     s->index = index;
     s->restricted = flags;
-    u32 err = msi_defaults(s, msi_books + index, msi_paths + index);
+    MsiData *db = msi_books + index;
+    u32 err = 0;
+    if (index == MsiBooks)
+        err =
+            flags ? msi_catalog_load(msi_external, db, msi_table(db, MSI_LITERAL("Property"))) : 50;
+    if (!err)
+        err = msi_defaults(s, db, index == MsiBooks ? 0 : msi_paths + index);
     MsiObject *o = err ? 0 : msi_create(MsiPackage, slot);
     if (!o) {
         msi_drop(msi_books + index);

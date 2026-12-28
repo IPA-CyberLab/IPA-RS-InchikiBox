@@ -4,6 +4,7 @@
 enum { MsiDatabase = 2, MsiView = 3, MsiSummary = 4, MsiPackage = 5, MsiBooks = 2 };
 static Name msi_paths[MsiBooks];
 static MsiData *msi_books;
+#include "msimedia.h"
 static MsiSelect msi_views[MsiHandles];
 static void msi_drop(MsiData *db) {
     if (!--db->refs)
@@ -54,6 +55,8 @@ static u32 msi_read_book(MsiData *db, const Name *path) {
 static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
     if (!name)
         return 87;
+    if (msi_media_name(name, wide))
+        return msi_media_acquire(index, 1);
     if (!msi_books)
         return 8;
     ResolvedPath path;
@@ -185,6 +188,15 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     MsiSelect select;
     if (!sql_parse(&select, db, text))
         return MsiSyntax;
+    if (o->count == MsiBooks && !select.table->data) {
+        status = msi_catalog_load(msi_external, db, select.table);
+        if (status)
+            return status;
+        // String literals are bound by string ID. Resolve again after the
+        // selected table has brought those strings into the worker.
+        if (!sql_parse(&select, db, text))
+            return MsiSyntax;
+    }
     MsiObject *view = msi_create(MsiView, 0);
     if (!view)
         return 8;

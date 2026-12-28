@@ -594,3 +594,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28、[インストールの仲介](../src/deployfiles.h)、[サービスホスト](../guest/system)、[クライアント](../tests/msiinstall) は自作 MIT。既存の監査済み LLVM 18.1.3、手書きの DEF と自作の試験用 MSI を使用。非公開の作業領域に置いた [Windows 版 Tailscale 1.106.6](tailscale.md#導入媒体の確認) は利用者指定の独立したアプリ媒体。MIT プロジェクトの依存に追加しない。ソース、試験、CI、OCI、接続キットに取り込まず、第三者向け再配布やホスティングは未許諾として扱う。
 
 2026-12-28、[読み取り専用媒体](../src/media.h)、[複合ファイルの部分読み込み](../src/cfbcursor.h)、[Windows 用の照会 PE](../tests/msimedia) と [試験データ](../tests/range.h) は独自実装 MIT。LLVM 18.1.3 の監査済み設定と手書きの DEF で生成した。Windows-1252 の該当範囲は同じ符号位置への数値変換で、変換表の取り込みはない。公式 MSI 1.106.6 は [ワークスペース内の利用者指定媒体](tailscale.md#導入媒体の確認) として読み取り専用で使用。ビルド、依存、サンプル、Git、OCI、リモート接続用の配布物すべてから除外する。
+
+2026-12-28、[MSI カタログ](../src/msicatalog.h)、[試験 PE](../tests/msicatalog)、[文字列境界試験](../tests/range.h) は自作 MIT。公開された表定義、既存の複合ファイル解析、独自テストに基づく。ツールチェーンと配布範囲の変更なし。新しい依存も第三者コードの取り込みもない。

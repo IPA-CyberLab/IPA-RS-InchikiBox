@@ -1705,3 +1705,11 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 ### 最小構成とオプションの作業領域
 
 2026-12-28。`allocate_worker` は必須のモジュール枠を最初に予約し、ビットマップ領域と MSI データベースのマッピングを分離した。媒体用の読み取り領域は媒体を指定した場合だけ予約する。追加領域の確保に失敗した場合は、使う API でメモリ不足を返し、該当領域を必要としない DLL の起動を妨げない。すべて fork 後、seccomp 前の非実行匿名マッピングである。大きい媒体のディレクトリはワーカー内に最大 128 件を保持し、エントリ ID が完全に一致する場合だけ再利用する。
+
+### MSI の大きな文字列プールと列定義
+
+2026-12-28。`D:\Package.msi` への [MsiOpenDatabaseW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiopendatabasew) と [MsiOpenPackageExW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenpackageexw) の読み取り専用・制限付きセッションを実装した。[カタログ](../src/msicatalog.h) はワーカーごとに 1 個保持し、媒体を持たない場合は確保しない。ハンドルの閉鎖後も発行済みのビューとレコードが別々に有効であることを検査する。各セッションへのプロパティ変更はそのセッション内に限る。
+
+- [_Tables](https://learn.microsoft.com/en-us/windows/win32/msi/-tables-table) と [_Columns](https://learn.microsoft.com/en-us/windows/win32/msi/-columns-table) から列の順序、型、幅、キーを確定する。[Upgrade](https://learn.microsoft.com/en-us/windows/win32/msi/upgrade-table) のように複合キーに NULL 許容列がある。必須キー列を 1 つ以上要求し、重複判定は全キー列で行う。オブジェクト型は定義のみ認識し、表の読み出しは 50 とする。
+- `_StringPool` で全長と参照範囲を検査し、`_StringData` の通常セクタ列を末尾まで検査する。文字列の内容は名前と対象の表から参照された分だけ読み出す。重複 ID、列の制約違反、誤った終端、範囲外の文字列を拒否する。文字列 ID は 2 バイト、4,096 枠、テーブル 64 件、1 表は 32 列・512 行まで。参照していないテーブルのデータと圧縮ペイロードには触れない。
+- [Property](https://learn.microsoft.com/en-us/windows/win32/msi/property-table) の SQL でリテラルを比較するときは、その表の文字列を取得後に ID を確定する。表は全行の制約が通ってからビューに公開する。ステージング中に失敗した場合は同じエラーを返し続ける。媒体からの通常セッション、書き込み、実行アクションはこの経路では未対応。

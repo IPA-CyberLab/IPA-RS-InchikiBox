@@ -134,6 +134,8 @@ void boot(void) {
     sparse_media();
     skewed_tree();
     western_strings();
+    composite_keys();
+    remote_table();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = make(sector);
         CHECK(cfb_read(&c, image, length));

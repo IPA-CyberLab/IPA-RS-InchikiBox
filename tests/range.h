@@ -1,6 +1,6 @@
 // Emulate a sparse, near-256 MiB file with two-level DIFAT and the first
 // directory sector at the far end. Materialize just its metadata.
-#include "../src/cfbcursor.h"
+#include "../src/msicatalog.h"
 static CfbCursor cursor;
 static u8 prefix[(CfFats + 48) * 512], result[CfbBytes];
 static u32 extent, interruptAt;
@@ -124,4 +124,75 @@ static void western_strings(void) {
     CHECK(!msi_decode_string(&db, word, sizeof(word), 0, &t));
     CHECK(msi_decode_string(&db, word, sizeof(word), 1252, &t));
     CHECK(msi_same(t, MSI_LITERAL("© éÿ")));
+}
+static MsiCatalog remote;
+static int open_remote(void) {
+    memset(&db, 0, sizeof db);
+    memset(&remote, 0, sizeof remote);
+    u8 root[128];
+    return cf_open(&remote.cf, range_fetch, image, root) && msi_catalog_schema(&remote, &db);
+}
+static void remote_table(void) {
+    unsigned size = make(512);
+    CHECK(size == 3072);
+    u8 *pool = image + 2560, *dir = image + 1024;
+    u8 *data = dir + 128 * 5, *index = dir + 128 * 6;
+    // Replace the short data stream with nine regular sectors. A skipped
+    // long string pushes "Small" across the last sector boundary.
+    unsigned head = decode(data + 120, 4) - 5;
+    memcpy(image + 3072, pool + 64, head);
+    memset(image + 3072 + head, 'x', 4094 - head);
+    memcpy(image + 3072 + 4094, pool + 64 + head, 5);
+    word(pool + 60, 4094 - head);
+    word(pool + 64, 5);
+    word(pool + 66, 1);
+    word(pool + 384 + 18, 16);
+    dword(index + 120, 68);
+    dword(image + 2048, 1);
+    dword(image + 2052, CfbEnd);
+    dword(image + 2056, CfbFree);
+    dword(data + 116, 5);
+    dword(data + 120, 4099);
+    for (unsigned i = 5; i <= 13; i++)
+        dword(image + 512 + 4 * i, i == 13 ? CfbEnd : i + 1);
+    extent = 15 * 512;
+    CHECK(open_remote() && db.count == 2 && db.ids == 17 && !db.strings[16].n);
+    MsiTable *t = msi_table(&db, MSI_LITERAL("Metric"));
+    CHECK(t && !t->data && !msi_catalog_load(&remote, &db, t));
+    CHECK(msi_same(db.strings[16], MSI_LITERAL("Small")) && !db.strings[15].n);
+    CHECK(t->rows == 2 && t->keys == 1);
+    unsigned reads = remote.cf.calls;
+    CHECK(!msi_catalog_load(&remote, &db, t) && remote.cf.calls == reads);
+    CHECK(msi_catalog_load(&remote, &db, 0) == 1628);
+    dword(image + 512 + 4 * 13, 5); // cycle
+    CHECK(!open_remote());
+    dword(image + 512 + 4 * 13, CfbEnd);
+    word(pool + 64, 6); // declared string overrun
+    CHECK(!open_remote());
+    word(pool + 64, 5);
+    word(pool + 384 + 18, 17);
+    CHECK(open_remote());
+    t = msi_table(&db, MSI_LITERAL("Metric"));
+    CHECK(msi_catalog_load(&remote, &db, t) == MsiInvalid && !t->data);
+    reads = remote.cf.calls;
+    CHECK(msi_catalog_load(&remote, &db, t) == MsiInvalid && remote.cf.calls == reads);
+    word(pool + 384 + 18, 16);
+    word(pool + 256 + 38, 0x9900);
+    CHECK(open_remote());
+    t = msi_table(&db, MSI_LITERAL("Property"));
+    CHECK(msi_catalog_load(&remote, &db, t) == 50 && !t->data);
+}
+static void composite_keys(void) {
+    unsigned n = fresh(512);
+    u8 *data = db.file + 2560;
+    // Metric(Name, Delta) has a nullable second key. (alpha, -23)
+    // and (alpha, NULL) differ. Two copies of (alpha, NULL) conflict.
+    word(data + 256 + 42, 0xb502);
+    word(data + 384 + 2, 12);
+    CHECK(msi_parse(&db, n));
+    MsiTable *t = msi_table(&db, MSI_LITERAL("Metric"));
+    CHECK(t && t->keys == 2 && !msi_raw(t, 1, 1));
+    word((u8 *)t->data + 4, 0);
+    CHECK(!msi_valid_rows(&db, t));
+    corrupt(2560 + 256 + 36, 2, 0xbd48); // no mandatory key part
 }

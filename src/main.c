@@ -169,9 +169,9 @@ static long allocate_worker(unsigned slot) {
     // control or an MSI database must not stop unrelated console programs.
     pixel_pool = worker_arena(PixelBytes);
     control_storage = worker_arena(sizeof(ControlStorage));
-    msi_books = worker_arena(MsiBooks * sizeof(*msi_books));
+    msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
     if (media_path && msi_books)
-        msi_cursor = worker_arena(sizeof(*msi_cursor));
+        msi_external = worker_arena(sizeof(*msi_external));
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.

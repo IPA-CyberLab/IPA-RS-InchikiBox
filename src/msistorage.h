@@ -2,10 +2,10 @@
 // A snapshot is shared by open views. It has no guest pointers or host file
 // descriptors. Every table and string is checked before a handle is issued.
 enum {
-    MsiTables = 32,
+    MsiTables = 64,
     MsiColumns = 32,
     MsiRows = 512,
-    MsiStrings = 1024,
+    MsiStrings = 4096,
     MsiUnits = 16384,
     MsiInvalid = 1620,
     MsiSyntax = 1615,
@@ -167,12 +167,13 @@ static unsigned msi_width(unsigned type) {
         return 2;
     return 0;
 }
-static int msi_schema(MsiData *db) {
-    const u8 *tables, *cols;
-    unsigned n, cn;
-    if (!msi_stream(&db->book, MSI_LITERAL("_Tables"), &tables, &n) ||
-        !msi_stream(&db->book, MSI_LITERAL("_Columns"), &cols, &cn) || !tables || !cols || n % 2 ||
-        n / 2 > MsiTables || cn % 8 || cn / 8 > MsiColumns * (n / 2))
+static int msi_object_type(unsigned type) {
+    return (type & ~MsiOptional) == 0x0900;
+}
+static int msi_definitions(MsiData *db, const u8 *tables, unsigned n, const u8 *cols, unsigned cn,
+                           int objects) {
+    if (!tables || !cols || !n || n % 2 || n / 2 > MsiTables || cn % 8 ||
+        cn / 8 > MsiColumns * (n / 2))
         return 0;
     for (unsigned i = 0; i < n; i += 2) {
         MsiText name = msi_id(db, tables + i);
@@ -187,13 +188,38 @@ static int msi_schema(MsiData *db) {
         unsigned number = decode(p + 2 * rows, 2) ^ 0x8000;
         MsiText name = msi_id(db, p + 4 * rows);
         unsigned type = decode(p + 6 * rows, 2) ^ 0x8000, width = msi_width(type);
+        if (objects && msi_object_type(type))
+            width = 2; // Metadata only. Opening a binary table is not supported.
         if (!t || !name.n || name.n > 64 || !width || !number || number > MsiColumns ||
-            t->columns[number - 1].width || ((type & MsiKey) && (type & MsiOptional)))
+            t->columns[number - 1].width)
             return 0;
         t->columns[number - 1] = (MsiColumn){name, type, width, 0};
         t->count++;
     }
+    for (unsigned i = 0; i < db->count; i++) {
+        MsiTable *t = db->tables + i;
+        // Upgrade.VersionMin and VersionMax are nullable parts of a
+        // composite key. Require a non-nullable part and compare the tuple.
+        unsigned required = 0;
+        for (unsigned k = 0; k < t->count; k++) {
+            MsiColumn *col = t->columns + k;
+            if (!col->width || msi_column(t, col->name) != (int)k)
+                return 0;
+            t->stride += col->width;
+            t->keys += !!(col->type & MsiKey);
+            required += (col->type & (MsiKey | MsiOptional)) == MsiKey;
+        }
+        if (!required)
+            return 0;
+    }
     return 1;
+}
+static int msi_schema(MsiData *db) {
+    const u8 *tables, *cols;
+    unsigned n, cn;
+    return msi_stream(&db->book, MSI_LITERAL("_Tables"), &tables, &n) &&
+           msi_stream(&db->book, MSI_LITERAL("_Columns"), &cols, &cn) &&
+           msi_definitions(db, tables, n, cols, cn, 0);
 }
 static u32 msi_raw(const MsiTable *t, unsigned row, unsigned column) {
     const MsiColumn *col = &t->columns[column];
@@ -215,18 +241,8 @@ static int msi_distinct(MsiTable *t, unsigned a, unsigned b) {
     }
     return 0;
 }
-static int msi_check_table(MsiData *db, MsiTable *t) {
-    unsigned size;
-    if (!msi_stream(&db->book, t->name, &t->data, &size) || !t->count)
-        return 0;
-    for (unsigned k = 0; k < t->count; k++) {
-        MsiColumn *col = &t->columns[k];
-        if (!col->width || msi_column(t, col->name) != (int)k)
-            return 0;
-        t->stride += col->width;
-        t->keys += !!(col->type & MsiKey);
-    }
-    if (!t->keys || size % t->stride || size / t->stride > MsiRows)
+static int msi_row_layout(MsiTable *t, unsigned size) {
+    if (!t->stride || size % t->stride || size / t->stride > MsiRows)
         return 0;
     t->rows = size / t->stride;
     unsigned start = 0;
@@ -234,6 +250,12 @@ static int msi_check_table(MsiData *db, MsiTable *t) {
         MsiColumn *col = &t->columns[k];
         col->start = start;
         start += t->rows * col->width;
+    }
+    return start == size;
+}
+static int msi_valid_rows(MsiData *db, MsiTable *t) {
+    for (unsigned k = 0; k < t->count; k++) {
+        const MsiColumn *col = t->columns + k;
         for (unsigned r = 0; r < t->rows; r++) {
             unsigned v = msi_raw(t, r, k);
             if (!v && !(col->type & MsiOptional))
@@ -250,6 +272,11 @@ static int msi_check_table(MsiData *db, MsiTable *t) {
             if (!msi_distinct(t, r, prior))
                 return 0;
     return 1;
+}
+static int msi_check_table(MsiData *db, MsiTable *t) {
+    unsigned size;
+    return msi_stream(&db->book, t->name, &t->data, &size) && msi_row_layout(t, size) &&
+           msi_valid_rows(db, t);
 }
 static int msi_parse(MsiData *db, unsigned size) {
     if (!cfb_read(&db->book, db->file, size))

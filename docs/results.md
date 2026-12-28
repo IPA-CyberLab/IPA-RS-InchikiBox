@@ -1951,3 +1951,7 @@ tests/installer-package
 2026-12-28。手元の Linux x86-64 で `041c1f02` のクリーン検証が `tests/runtime-libs` で停止。`ea405571` 相当でも `ulimit -v 28672` でワーカーが ENOMEM を返した。`tests/runtime-libs` は上限を変えず、自作 EXE と DLL 4 本で修正を確認した。x64・ARM64 の双方が 28 MiB で正常終了し、16 MiB では引き続きマッピングに失敗した。通常上限 32 MiB と seccomp 適用の順序は変更していない。
 
 [自作 MSI の配置と再読込](../tests/system-services) は [6dc208f3 x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52285506455/job/161695900693) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52285506455/job/161695901138) の Linux CI でも、それぞれ 4 通りのクライアントとサービスの組み合わせで成功した。Linux 用 RDP キット 2 種と Windows 用 1 種は両ジョブと手元で SHA-256 が一致した。同じ実行の Windows 11 ARM64 比較は前述の主スレッドの検査で停止した。
+
+### 媒体のデータベース照会
+
+2026-12-28。`ea405571` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52287475443/job/161702472377) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52287475443/job/161702472544) で媒体の概要照会 4 組と拒否試験を確認した。追加したカタログ試験は手元で `tests/installer-media` を実行。自作 MSI の 2 ファイル計 30 バイトとサービス表なしを両 PE、両媒体の全 4 組で確認した。`tests/compound.c` に 4 KiB 境界の文字列、未参照の長文、循環、列の不正な参照、NULL を含む複合キー、未対応のオブジェクト列の試験を追加した。[私有媒体の結果](tailscale.md#公式-msi-の製品情報と容量) は自動試験と区別する。

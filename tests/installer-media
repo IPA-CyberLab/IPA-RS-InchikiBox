@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in tests/{msipkg,msimedia}; do
+for suite in tests/{msipkg,msimedia,msicatalog}; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -45,10 +45,14 @@ for arch in x86_64 aarch64; do
         expected="count=9 template=$template;1041 page=500 word=8"
         match "$expected" 0 --msi-media "$msi" "tests/msimedia/$reader.exe"
         match "$expected" 0 --msi-media "$msi" --args private "tests/msimedia/$reader.exe"
+        catalog='product=InchikiBox Files version=1.2.3 language=1041 files=2 bytes=30 media=1 service-install=absent service-control=absent'
+        match "$catalog" 0 --msi-media "$msi" "tests/msicatalog/$reader.exe"
         echo "MSI reader=$reader media=$arch $expected"
+        echo "MSI catalog reader=$reader media=$arch $catalog"
     done
     [[ $digest == "$(sha256sum <"$msi" | cut -d' ' -f1)" ]]
     match 'MSI error 1619' 1 "tests/msimedia/$arch.exe"
+    match 'OpenDatabase error 1619' 1 "tests/msicatalog/$arch.exe"
 done
 ln -s "$msi" "$work/link"
 ln -s "$work" "$work/dir"
@@ -70,4 +74,5 @@ truncate -s 6144 "$msi"
 printf '\x01\x00\x00\x00' | dd of="$msi" bs=1 seek=516 conv=notrunc status=none
 chmod 0400 "$msi"
 match 'MSI error 1620' 1 --msi-media "$msi" tests/msimedia/aarch64.exe
+match 'OpenDatabase error 1620' 1 --msi-media "$msi" tests/msicatalog/x86_64.exe
 echo 'MSI media mode, symlink, hardlink, parent traversal, pipe, truncation and FAT cycle rejected'
