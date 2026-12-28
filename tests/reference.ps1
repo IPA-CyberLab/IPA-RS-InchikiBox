@@ -24,7 +24,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 }
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = '0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
-$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
+$testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
 $testOrder += 'ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
@@ -40,7 +40,7 @@ foreach ($opt in $testOrder) {
     }
     $folder = "tests/pe"
     $name = "$guest-O$opt.exe"
-    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
+    if ($opt -in 'machinever','msiver','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','wsname','iphelper','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','countbits','pixelmix','lanes','flagstate','flagparts') {
         $folder = "tests/$opt"
         $name = "$guest.exe"
     }
@@ -177,7 +177,7 @@ foreach ($opt in $testOrder) {
             } finally { $p.Dispose() }
             continue
         }
-        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','msiui','msitext','msiord','msishape','strprofile') {
+        if ($opt -in 'msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','msiui','msitext','msiord','msishape','strprofile') {
             # Report bounded comparisons from our fixtures. Package tests
             # create their own MSI and never call an install action.
             $p = [Diagnostics.Process]::new()
@@ -225,6 +225,8 @@ foreach ($opt in $testOrder) {
                     '^short=[0-9,]+ absent=[0-9,]+ numeric=[0-9]+ range=[0-9,]+$'
                 } elseif ($opt -eq 'processview') {
                     '^priority=[01] current=499500 stale=[0-9]+$'
+                } elseif ($opt -eq 'messages') {
+                    '^insert=[0-9,]+ module=[0-9,]+ alloc=[0-9,]+ va=[0-9,]+ ignore=[0-9,]+ ansi=[0-9,]+ short=[0-9,]+ absent=[0-9,]+$'
                 } elseif ($opt -eq 'msiord') {
                     '^8=(?:Msi[a-zA-Z0-9]+|none)(?:,[0-9]+=(?:Msi[a-zA-Z0-9]+|none)){28}$'
                 } elseif ($opt -eq 'msitext') {

@@ -23,6 +23,7 @@ enum {
     GraphicsCall,
     HeapCall,
     VirtualCall,
+    MessageFormatCall,
     ToolhelpCall,
     AtomCall,
     ClipboardCall,

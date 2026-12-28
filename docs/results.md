@@ -2221,3 +2221,7 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 手元の Linux x86-64 コンテナで `tools/host && tests/process-access`。両 PE で疑似ハンドルと自分の実ハンドルの時刻・ファイル名、個別の照会権と待機権、終了コード 79、古いハンドルを検査。親子の ISA 全 4 組で停止中の子の取得、終了要求の拒否、再開、親へのアクセス拒否、自分の終了、終了コード 2146435131 と終了時刻の取得を確認。`tests/processes`、`tests/process-libs`、`tests/task-snapshots`、単体の child、handletable、boundary も合格。ARM64 は手元で静的ビルドと監査まで。対象 Windows と実機は未検証。
 
 [Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52341340812/job/161885192101) で既存の `atomname` の短い出力、未登録の名前、番号指定、範囲外の結果が一致。[Linux 両環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52341340812) で 2 セッション 4 プロセスの相互不可視も再確認した。
+
+### 2026-12-28 FormatMessage
+
+`tests/runtime-values` の自作 PE `messages` で x64 / ARM64 とも `insert=18,1 module=12,1 alloc=8,1,1 va=13,1 ignore=12,1 ansi=9,1 short=0,122 absent=0,317`。私有モードの CP932 と UTF-16、既知のサービスエラー、無効な書式、引数なしも検査した。`tests/nls.c` で表の途中切れ、不正な範囲・オフセット・終端・フラグ、ID の最大値を検証。手元の Linux x86-64 コンテナで両 PE が成功、Linux ARM64 は手元ではクロスビルドと監査。対象の日本語 Windows 11 は未検証。

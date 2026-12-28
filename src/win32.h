@@ -94,6 +94,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "assocquery.h"
 #include "argv.h"
 #include "resources.h"
+#include "messageformat.h"
 #include "version.h"
 static void detect_compatibility(void) {
     if (!exe.size[2])
@@ -380,6 +381,9 @@ static void gateway(void) {
                 return;
             reg[0] = result;
         }
+        break;
+    case MessageFormatCall:
+        reg[0] = format_message_api(id == ApiFormatMessageW, a);
         break;
     case ToolhelpCall:
         reg[0] = toolhelp_api(id, a);

@@ -656,3 +656,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。MSI の検索・検証・費用計算と制約テストは自作の MIT コード。変更した試験用 `msicost` は手元の Ubuntu LLVM 18.1.3 を使って両 ISA 各 1 回生成。自作 MSI と .def を継続使用し、依存と配布範囲の変更なし。
 
 2026-12-28。`src/processaccess.h` と自作 PE `processview`、`processtime`、操作・生成試験は MIT、Ubuntu LLVM 18.1.3 と独自の .def で生成。Linux v6.8 の [時計 ID](https://github.com/torvalds/linux/blob/v6.8/include/linux/posix-timers_types.h) と [資源使用量の配置](https://github.com/torvalds/linux/blob/v6.8/include/uapi/linux/resource.h) はホストのシステムコール ABI 確認のみ。カーネル側ファイル・関数・マクロの取り込み、リンク、再配布なし。元の seccomp 許可集合を維持した。
+
+2026-12-28。メッセージ表の読出し、書式処理、日本語診断、`tests/messages` の RC・C・.def とテストは独自 MIT。確認済み Ubuntu LLVM 18.1.3 の llvm-rc で外部インクルード・前処理なしに自作データを変換し、既存と同じ手順で CRT なし PE にした。既存 OS から取り出した資源や追加のリンク依存なし。

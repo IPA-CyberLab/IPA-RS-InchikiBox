@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in syslist listthreads msicursor msiphase; do
+for suite in syslist listthreads msicursor msiphase messages; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -13,7 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 for guest in x86_64 aarch64; do
-    for suite in syslist listthreads msicursor msiphase; do
+    for suite in syslist listthreads msicursor msiphase messages; do
         pe="tests/$suite/$guest.exe"
         printf %s "$(cat "tests/$suite/expected.txt")" >"$dir/expected"
         timeout 15 build/inchiki "$pe" </dev/null >"$dir/out" 2>"$dir/err"
@@ -21,6 +21,10 @@ for guest in x86_64 aarch64; do
         cmp "$dir/expected" "$dir/out"
         echo "Win64 $suite guest=$guest $(cat "$dir/out")"
     done
+    printf %s "$(cat tests/messages/expected.txt)" >"$dir/expected"
+    timeout 15 build/inchiki --args private "tests/messages/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err"
+    [[ ! -s $dir/err ]]
+    cmp "$dir/expected" "$dir/out"
     rc=0
     timeout 15 build/inchiki --args private "tests/syslist/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
     [[ $rc == 255 && ! -s $dir/out ]]

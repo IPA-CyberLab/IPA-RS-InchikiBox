@@ -15,6 +15,43 @@ static _Noreturn void fail(const char *s, u64 x) {
             quit(__LINE__);                                                                        \
     } while (0)
 #define LANGUAGE(id, ...) language_api(Api##id, (const u64[8]){__VA_ARGS__})
+#include "../src/messagetable.h"
+static void message_table(void) {
+    MessageText out;
+    u8 data[24] = {0};
+    encode(data, 4, 1);
+    encode(data + 4, 4, ~0u);
+    encode(data + 8, 4, ~0u);
+    encode(data + 12, 4, 16);
+    encode(data + 16, 2, 8);
+    encode(data + 18, 2, 1);
+    encode(data + 20, 2, 0x65e5);
+    CHECK(!table_text(data, sizeof data, ~0u, &out) && out.used == 1 && out.text[0] == 0x65e5);
+    CHECK(table_text(data, sizeof data, 0, &out) == 317);
+    for (unsigned n = 0; n < sizeof data; n++)
+        CHECK(table_text(data, n, ~0u, &out) == 13);
+    for (unsigned i = 0; i <= 32; i++) {
+        if (i == 16)
+            continue;
+        encode(data + 12, 4, i);
+        CHECK(table_text(data, sizeof data, ~0u, &out) == 13);
+    }
+    encode(data + 12, 4, 16);
+    encode(data + 22, 2, 0x672c);
+    CHECK(table_text(data, sizeof data, ~0u, &out) == 13); // missing NUL
+    encode(data + 18, 2, 0);
+    encode(data + 20, 4, 0x227ffe81);
+    CHECK(table_text(data, sizeof data, ~0u, &out) == 1113);
+    encode(data + 20, 4, 0xfa93);
+    CHECK(!table_text(data, sizeof data, ~0u, &out) && out.used == 1 && out.text[0] == 0x65e5);
+    encode(data + 18, 2, 3);
+    CHECK(table_text(data, sizeof data, ~0u, &out) == 13);
+    encode(data + 18, 2, 0);
+    encode(data + 4, 4, 0); // invalid range length
+    CHECK(table_text(data, sizeof data, 0, &out) == 13);
+    encode(data, 4, ~0u);
+    CHECK(table_text(data, sizeof data, 0, &out) == 13);
+}
 static void traversal(void) {
     u64 end = STACK + StackSize;
     save(end - 4, 4, 0x0081a082);
@@ -103,6 +140,7 @@ static void capacity_limit(void) {
 void boot(void) {
     capacity_limit();
     conversion_bounds();
+    message_table();
     traversal();
     codepage_layout();
     u8 buf[4], out[4];
