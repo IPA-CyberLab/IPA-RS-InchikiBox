@@ -2278,3 +2278,13 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 ### 組み込み DLL の番号検索
 
 2026-12-28。[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) と [エラー番号表](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-) を参照。モジュールハンドルが有効なら、番号 0 は 87、公開表の上限を超える番号は 182、存在しない名前は 127 とする。これは下記の実測による。番号が飛ぶ場合の注意書きがあるため、表の内部の空きについては別に測る。`ordgap` では公開番号が 7 で始まり、8 は空き、9 は名前なし。空きの結果は NULL か、ベースと一致するか、その他かの分類とエラーだけを記録し、そのポインターを呼ばない。
+
+### 20 MiB を超える自動開始サービスの導入
+
+2026-12-28。Windows Installer 5.0 の [ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table) と [ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table) を参照。試験用 CAB には自作 PE の実際の内容を格納する。32 KiB 全体がゼロのレコードだけ [RFC 1951 3.2.6](https://www.rfc-editor.org/rfc/rfc1951.html#section-3.2.6) の固定符号で表現した。圧縮は試験用作成器のみ。実行側は通常の MSZIP 展開を使う。
+
+20 MiB 超から 26 MiB までの主 EXE を `--large-exe` で明示的に許可したサービスには、次の制限を設けた。
+
+- 保存ページを 3 回読むと 64 MiB の予算を超えるため、最初の比較は仲介側が格納する行で行う。候補の位置、長さ、名前、承認原本を先に照合し、該当範囲を先頭から最後まで 1 回ずつ比較する。差の有無は全体を受け取った後に判定する。導入中のワーカーへの送信時と登録直前にも保存データを読み、CRC と承認原本を照合する。最終部分まで受け取る前に実行できない。
+- 仲介プロセスが独立した承認原本を保持するため、当該セッションはコンソール専用とし、ウィンドウと描画の要求を診断して停止する。画面領域を確保せず、書き込みは 16 ページから 4 ページずつに縮小する。待ち時間の更新は従来の 16 ページごとか最後の書き込み時のみ。プロセスごとの仮想メモリ上限 32 MiB、CPU、システムコールの制約は維持した。
+- 通常の小型サービスとセッションの上限、DLL の承認条件、アーカイブの形式は不変。大容量 EXE と複数の大容量 DLL の同時読み込みは保証しない。

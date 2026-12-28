@@ -9,10 +9,8 @@ static u32 read_staged_image(const MemoryFile *f, unsigned pos, u8 *p, unsigned 
 static int valid_candidate(void) {
     const Approval *a = &approved[2];
     const MemoryFile *f = &install_candidate;
-    // Installation reads the entire file three times within the existing
-    // archive read quota. Boot from a published volume requires two passes.
     return start_installed && a->reference && f->archive && f->length && f->length == a->bytes &&
-           f->length <= FullExeLimit && same_name(&f->name, &a->name) && prepared.a &&
+           f->length <= LargeExeLimit && same_name(&f->name, &a->name) && prepared.a &&
            prepared.value == staged && staged <= archive_capacity;
 }
 static u32 install_image(void) {
@@ -51,8 +49,12 @@ static u32 install_begin(void) {
     // Recheck the complete create-only manifest before allowing any
     // service instructions to execute. No record has been committed yet.
     u32 status = deploy_volume(&prepared);
-    if (!status)
+    if (!status && approved[2].bytes > FullExeLimit) {
+        if (!valid_candidate() || !compared_service(&staged_service, &install_candidate))
+            status = 193;
+    } else if (!status) {
         status = install_image();
+    }
     if (status)
         return status;
     job_phase = JobStarting;

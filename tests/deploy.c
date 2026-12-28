@@ -45,6 +45,56 @@ static void unchanged(void) {
     CHECK(files[0].length == 4 && decode(files[0].bytes, 4) == 0x12345678);
     CHECK(!files[1].name.ch[0] && !files[2].name.ch[0]);
 }
+static void check_staged_service(void) {
+    static const u8 ref[] = {13, 32, 75, 0, 46, 7};
+    Approval a = {.reference = ref, .name = {{'J'}}, .bytes = sizeof ref};
+    MemoryFile f = {.name = a.name, .archive = 4, .length = sizeof ref};
+    ServiceComparison *p = &staged_service;
+    CHECK(!start_comparison(p, &a, &f, 2));
+    CHECK(!start_comparison(p, &a, &f, 8));
+    f.archive = 0;
+    CHECK(!start_comparison(p, &a, &f, 11));
+    f.archive = 4;
+    f.name.ch[0] = 'K';
+    CHECK(!start_comparison(p, &a, &f, 11));
+    f.name = a.name;
+    a.bytes = f.length - 1;
+    CHECK(!start_comparison(p, &a, &f, 11));
+    a.bytes = f.length = LargeExeLimit + 1;
+    CHECK(!start_comparison(p, &a, &f, 2 * LargeExeLimit));
+    a.bytes = f.length = sizeof ref;
+    a.reference = 0;
+    CHECK(!start_comparison(p, &a, &f, 11));
+    a.reference = ref;
+    // Irrelevant bytes before and after, crossing the start and end of the file.
+    u8 row[] = {4, 3, 2, 13, 32, 75, 0, 46, 7, 1, 2};
+    CHECK(start_comparison(p, &a, &f, 9));
+    CHECK(!compare_row(p, &a, 0, row, 0));
+    CHECK(!compare_row(p, &a, 0, row, ArchivePage + 1));
+    CHECK(compare_row(p, &a, 0, row, 3) && !p->compared);
+    CHECK(!compare_row(p, &a, 4, row + 4, 3));
+    CHECK(compare_row(p, &a, 0, row, 5) && p->compared == 2);
+    CHECK(!compare_row(p, &a, 0, row, 5) && p->compared == 2);
+    CHECK(!compared_service(p, &f));
+    CHECK(compare_row(p, &a, 5, row + 5, 6) && compared_service(p, &f));
+    CHECK(compare_row(p, &a, 9, row + 9, 2) && compared_service(p, &f));
+    f.archive++;
+    CHECK(!compared_service(p, &f));
+    f.archive--;
+    f.length--;
+    CHECK(!compared_service(p, &f));
+    f.length++;
+    for (unsigned i = 3; i < 9; ++i) {
+        row[i] ^= 0x80;
+        CHECK(start_comparison(p, &a, &f, sizeof row));
+        CHECK(compare_row(p, &a, 0, row, 6));
+        CHECK(compare_row(p, &a, 6, row + 6, 5));
+        CHECK(p->compared == sizeof ref && !compared_service(p, &f));
+        row[i] ^= 0x80;
+    }
+    clear_archive();
+    CHECK(!p->compared && !p->length && !p->difference && !compared_service(p, &f));
+}
 static void check_package_budget(void) {
     clients = 1;
     CHECK(!package_budget(0, 512));
@@ -324,6 +374,7 @@ static void archive_transactions(void) {
     unchanged();
 }
 void boot(void) {
+    check_staged_service();
     check_package_budget();
     clients = 2;
     disk_now = 1000;

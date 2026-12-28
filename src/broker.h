@@ -630,6 +630,8 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ClipWindowGone && !notification.issued)
         complete_notification(i);
+    if (!frames && (m->op == ListWindows || (m->op >= PublishWindow && m->op <= PointerState)))
+        fail("window request in console service session", m->op);
     if (m->op == ListWindows || (m->op >= PublishWindow && m->op <= AnswerWindow)) {
         int defer;
         u32 status = desk_request(i, m, monotonic(), &defer);
@@ -671,6 +673,8 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op >= Rectangle) {
+        if (!frames)
+            fail("drawing request in console service session", m->op);
         if (m->op == RenderList)
             replay(i, m);
         else
@@ -737,7 +741,6 @@ static _Noreturn void broker(void) {
         PipeStore streams;
         NetStore network;
         SectionStore pages;
-        Framebuffer pixels;
     };
     struct Storage *store = (struct Storage *)reserve(sizeof *store);
     registry = &store->keys;
@@ -745,8 +748,19 @@ static _Noreturn void broker(void) {
     pipe_store = &store->streams;
     loopback = &store->network;
     section_store = &store->pages;
-    frames = &store->pixels;
-    setup_planes(clients);
+    // A large installed service keeps an entire independent reference
+    // for the lifetime of the session. Its installer and client share a
+    // console-only session. No GUI operations can reach an absent plane.
+    int console_service = (start_installed && approved[2].bytes > FullExeLimit) ||
+                          (boot_from_volume && approved[1].bytes > FullExeLimit);
+    if (console_service) {
+        if (!headless || desktop || workspace || row_stream)
+            fail("large installed service requires console", clients);
+        archive_rows = ArchiveBurst;
+    } else {
+        frames = (Framebuffer *)reserve(sizeof *frames);
+        setup_planes(clients);
+    }
     if (desktop)
         setup_transients(clients);
     if (workspace)
@@ -761,7 +775,7 @@ static _Noreturn void broker(void) {
     if (media_path)
         open_media();
     if (archive_capacity && media_path && system_services)
-        archive_pending = reserve(ArchiveBatch * ArchiveRow);
+        archive_pending = reserve(archive_rows * ArchiveRow);
     restrict_syscalls();
     state_load();
     sc_restore();

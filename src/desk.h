@@ -164,7 +164,7 @@ static void retire_window(unsigned owner, int exiting) {
         if (redraw)
             send_workspace();
     }
-    if (SeparatePlanes)
+    if (frames && SeparatePlanes)
         frames->stride[owner] = 0;
     popup_state[owner] = 0;
     popup_styles[owner] = (FrameStyle){0};

@@ -13,6 +13,9 @@ static unsigned archive_capacity, archive_used, archive_visits;
 static u8 archive_scratch[ArchiveRow];
 _Static_assert(ArchiveBatch % ArchiveBurst == 0, "whole archive frames");
 static u8 *archive_pending, *install_page;
+// Each allocation receives whole wire packets. Keep the deadline credit
+// interval fixed at ArchiveBatch even if the broker flushes more often.
+static unsigned archive_rows = ArchiveBatch;
 static unsigned archive_option(const char *s) {
     if (!s || *s < '1' || *s > '9')
         return 0;
@@ -70,12 +73,12 @@ static u32 archive_write(unsigned page, unsigned n, int last) {
     if (!n || n > ArchivePage || archive_used || !archive_pending ||
         page >= archive_capacity / ArchivePage)
         return 87;
-    unsigned slot = page % ArchiveBatch;
+    unsigned slot = page % archive_rows;
     u8 *dest = archive_pending + ArchiveRow * slot;
     // The packet was read directly into these rows. Replace all padding and CRCs.
     memset(dest + n, 0, ArchivePage - n);
     encode(dest + ArchivePage, 4, archive_crc(page, dest));
-    if ((slot + 1 == ArchiveBatch || last) &&
+    if ((slot + 1 == archive_rows || last) &&
         !archive_transfer(Pwrite, page - slot, slot + 1, archive_pending))
         return 29;
     return 0;

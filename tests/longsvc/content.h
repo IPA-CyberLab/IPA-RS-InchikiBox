@@ -4,16 +4,28 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
+#ifdef LARGE_SERVICE
+#define PRODUCT_NAME "InchikiBox Large Service"
+#define PRODUCT_X64 "{24A29878-4754-47AB-ABBA-1EE575CBCBB3}"
+#define PRODUCT_A64 "{EDDEE61D-B906-4A41-BAE8-8BBC2FDBE0FE}"
+#define PACKAGE_X64 "{77F17769-62D8-4D05-B4D2-D964C3A67D9F}"
+#define PACKAGE_A64 "{160A991A-35AF-45E7-A0B2-9993D4203872}"
+#else
 #define PRODUCT_NAME "InchikiBox Segmented Service"
 #define PRODUCT_X64 "{F28A6ECA-8F5D-4C3A-A289-8744F20A16DE}"
 #define PRODUCT_A64 "{DACD0BEE-1407-42EB-9A64-C1C18290218E}"
 #define PACKAGE_X64 "{564EE263-19DE-41C5-A037-9EC831B4BDCB}"
 #define PACKAGE_A64 "{B59C6305-E82B-4F4A-8BA0-15AC430D0633}"
+#endif
 #define FIXTURE_WORD 2
 #define FIXTURE_CABINET "#Job.cab"
 #include "../msipkg/bigfat.h"
 
+#ifdef LARGE_SERVICE
+static u8 service_data[26743296 + 1];
+#else
 static u8 service_data[2232832 + 1];
+#endif
 static unsigned service_bytes;
 static const char *read_service(int arm) {
     for (;;) {
@@ -24,8 +36,13 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
+#ifdef LARGE_SERVICE
+    REQUIRE(service_bytes == (arm ? 26743296u : 26742784u));
+    return arm ? "26743296" : "26742784";
+#else
     REQUIRE(service_bytes == (arm ? 2232832u : 2232320u));
     return arm ? "2232832" : "2232320";
+#endif
 }
 static void make_cabinet(void) {
     Stream *s = stream(FIXTURE_CABINET);
@@ -44,8 +61,40 @@ static void make_cabinet(void) {
     bytes(s, "First", 6);
     encode(h + 36, 4, s->size);
 }
+#ifdef LARGE_SERVICE
+// RFC 1951 fixed Huffman: one zero, 127 overlapping copies of
+// 258 bytes at distance 1, one final zero and the end-of-block code.
+// All other records stay in stored form so this encoder needs no library.
+static void bits(u8 *p, unsigned *at, unsigned value, unsigned count) {
+    while (count) {
+        if (!(*at % 8))
+            p[*at / 8] = 0;
+        p[*at / 8] |= ((value >> --count) & 1u) << (*at % 8);
+        ++*at;
+    }
+}
+static unsigned zeros_packet(u8 *p, const u8 *data, unsigned n) {
+    if (n != 32768)
+        return 0;
+    for (unsigned i = 0; i < n; ++i)
+        if (data[i])
+            return 0;
+    memcpy(p, "CK", 2);
+    unsigned at = 0;
+    p += 2;
+    bits(p, &at, 6, 3);
+    bits(p, &at, 48, 8);
+    for (unsigned i = 0; i < 127; i++) {
+        bits(p, &at, 0xc5, 8);
+        bits(p, &at, 0, 5);
+    }
+    bits(p, &at, 48, 8);
+    bits(p, &at, 0, 7);
+    return 2 + (at + 7) / 8;
+}
+#endif
 static unsigned service_pack(Stream *s, unsigned start) {
-    // Each 32 KiB CFDATA record carries a stored MSZIP block.
+    // Each CFDATA record carries an independent MSZIP block.
     u8 *cab = file + (start + ExtraFatSectors + 1) * 512;
     unsigned offset = s->size, blocks = 0;
     memcpy(cab, s->bytes, offset);
@@ -56,13 +105,20 @@ static unsigned service_pack(Stream *s, unsigned start) {
         REQUIRE((unsigned)(cab - file) + offset + 15 + n <= sizeof file);
         u8 *p = cab + offset;
         encode(p, 4, 0);
-        encode(p + 4, 2, n + 7);
+        unsigned packed = 0;
+#ifdef LARGE_SERVICE
+        packed = zeros_packet(p + 8, service_data + pos, n);
+#endif
+        if (!packed) {
+            memcpy(p + 8, "CK\1", 3);
+            encode(p + 11, 2, n);
+            encode(p + 13, 2, n ^ 0xffffu);
+            memcpy(p + 15, service_data + pos, n);
+            packed = n + 7;
+        }
+        encode(p + 4, 2, packed);
         encode(p + 6, 2, n);
-        memcpy(p + 8, "CK\1", 3);
-        encode(p + 11, 2, n);
-        encode(p + 13, 2, n ^ 0xffffu);
-        memcpy(p + 15, service_data + pos, n);
-        offset += 15 + n;
+        offset += 8 + packed;
         pos += n;
     }
     encode(cab + 8, 4, offset);

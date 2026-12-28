@@ -2603,3 +2603,20 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 [5ac92927 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52400978257/job/162089080721) では `ordstatus` が組み込み 3 DLL とも不存在名 127、65535 番 182、0 番 87 を記録した。反映後の Linux x86-64 で `tests/runtime-values` により AMD64 と ARM64 の両 PE の出力を確認。`tests/runtime-libs` は自作 DLL の読み直し前後で、ともに 7 番の結果 42、9 番の結果 32、番号 8 の空きは NULL、エラー 127。空きの Windows 比較は未検証。
 
 [同じホストの f4829e69](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52402562505/job/162094455387) で AMD64 の serviceimage は `dense=26738688 scratch=262144 workers=117,467`、終了 0。このジョブは別の `lcwidth` で 5 秒を超えて停止。原因不明。先の 5ac92927 では同じ 96 項目が完了しており、時間制限や期待値を変えていない。[ARM64 Windows 11 25H2 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52396463133/job/162073779654) では gscookie、gspreset、gsother、manyframes の出力が Server x64 と一致。従来の範囲外番号の検査で後段が失敗した版。いずれも英語版の補助比較。
+
+### 大容量のコンソール PE とサービスの比較
+
+2026-12-28。f4829e69 の `tools/host && tools/unit && tests/large-image` のうち、`tests/serviceimage` の同一 PE を使用。自作命令解釈器、出力 `dense=26738688 scratch=262144 workers=117,467`、終了 0。Linux の実行ホストは GitHub の各 ISA のランナーで、物理機の専有は未確認。実測は CLI 1 回の経過時間、wait4 の最大 RSS と CPU 時間。
+
+|Linux|PE|経過 ns|最大 KiB|CPU µs|
+|---|---|---:|---:|---:|
+|[x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52402562505/job/162094455306)|AMD64|25156490|28160|25202|
+|x86-64|ARM64|23440697|28120|23490|
+|[ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52402562505/job/162094455351)|AMD64|17282312|28188|17322|
+|ARM64|ARM64|16788319|28172|16834|
+
+`tests/serviceimage` の [SHA-256](../tests/serviceimage/SHA256SUMS) を列ごとに照合した。80c558e6 の小型サービス試験 `tests/install-long` も [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52404067309/job/162099575273) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52404067309/job/162099574792) の各 4 組が通過。
+
+`source tools/workspace-env && tools/host && tools/unit && tests/install-long --large` は [別の自作 PE](../tests/fullsvc/SHA256SUMS) を使用。テストは作成済み PE から [MSI](../tests/fullsvc/PACKAGES.sha256) を生成する。別の空の作業ツリーで PE 生成を再検査する場合は `tools/longsvc-probe --large`。手元の Linux x86-64 で 26742784 バイトの AMD64 と 26743296 バイトの ARM64 をそれぞれ両 ISA の msiserver と組み合わせた。すべて導入と停止が `VDRLPSX`、反対 ISA からの再起動時照会と停止は `VDRIBoxTest-F64A19D5 state 4` の後に LF と `PSX`、いずれも終了 0。各組の計測を CI に出力する。
+
+末尾 1 バイトだけ異なる原本は導入 1603、未登録 1060、保存済みの再起動でも 193。ウィンドウ作成要求は終了 255。拒否後に保存内容が不変であることと正しい原本での再起動を確認。`tests/deploy.c` では比較位置の飛び、重複、部分重なり、全位置の不一致、状態リセットを検査。Windows 参照環境での大容量サービスの登録は未検証。

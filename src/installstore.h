@@ -4,6 +4,50 @@
 static Message prepared;
 static unsigned staged, stage_cost;
 static u64 archive_limit;
+// Three full rereads of an image above 20 MiB would exhaust the
+// independent 64 MiB archive quota. For that profile compare the first
+// pass directly against the rows written by the broker. The image still
+// has to match in full on readback for delivery and before publication.
+typedef struct {
+    unsigned first, length, compared, difference;
+} ServiceComparison;
+static ServiceComparison staged_service;
+static int start_comparison(ServiceComparison *s, const Approval *a, const MemoryFile *file,
+                            u64 total) {
+    *s = (ServiceComparison){0};
+    if (!a->reference || !file->archive || !a->bytes || a->bytes > LargeExeLimit ||
+        file->length != a->bytes || !same_name(&a->name, &file->name) ||
+        file->archive - 1 > total || file->length > total - (file->archive - 1))
+        return 0;
+    s->first = file->archive - 1;
+    s->length = file->length;
+    return 1;
+}
+static int compare_row(ServiceComparison *s, const Approval *a, unsigned pos, const u8 *row,
+                       unsigned bytes) {
+    if (!s->length || s->length != a->bytes || !a->reference || !bytes || bytes > ArchivePage)
+        return 0;
+    u64 start = pos, end = start + bytes;
+    u64 limit = (u64)s->first + s->length;
+    if (start >= limit || end <= s->first)
+        return 1;
+    if (start < s->first)
+        start = s->first;
+    if (end > limit)
+        end = limit;
+    if (start - s->first != s->compared)
+        return 0;
+    unsigned offset = start - pos, n = end - start;
+    // Accumulate mismatches. The submitter learns no failing offset.
+    for (unsigned i = 0; i < n; ++i)
+        s->difference |= row[offset + i] ^ a->reference[s->compared + i];
+    s->compared += n;
+    return 1;
+}
+static int compared_service(const ServiceComparison *s, const MemoryFile *file) {
+    return s->length && s->compared == s->length && !s->difference && file->archive &&
+           s->first == file->archive - 1 && s->length == file->length;
+}
 static unsigned next_archive_size(void) {
     unsigned n = prepared.value - staged;
     return n > ArchiveChunk ? ArchiveChunk : n;
@@ -30,12 +74,13 @@ static int archive_wire(int op, int fd, const Message *m) {
         return install_page && exact(op, fd, install_page, bytes);
     if (op != Read || !archive_pending || !archive_packet(fd, m) || staged % ArchiveChunk)
         return 0;
-    unsigned row = staged / ArchivePage % ArchiveBatch;
-    return bytes <= (ArchiveBatch - row) * ArchiveRow &&
+    unsigned row = staged / ArchivePage % archive_rows;
+    return bytes <= (archive_rows - row) * ArchiveRow &&
            exact(op, fd, archive_pending + row * ArchiveRow, bytes);
 }
 static void clear_archive(void) {
     memset(&prepared, 0, sizeof(prepared));
+    staged_service = (ServiceComparison){0};
     staged = 0;
     archive_limit = 0;
 }
@@ -61,6 +106,10 @@ static u32 archive_request(Message *m) {
             return 87;
         u32 status = deploy_volume(m);
         if (!status) {
+            staged_service = (ServiceComparison){0};
+            if (start_installed && approved[2].bytes > FullExeLimit &&
+                !start_comparison(&staged_service, approved + 2, &install_candidate, m->value))
+                return 193;
             prepared = *m;
             staged = 0;
             archive_limit = scm.deadline + 25000000000ul;
@@ -82,6 +131,12 @@ static u32 archive_request(Message *m) {
                 archive_write(staged / ArchivePage, bytes, staged + bytes == prepared.value);
             if (error)
                 return error;
+            if (staged_service.length) {
+                unsigned row = staged / ArchivePage % archive_rows;
+                if (!compare_row(&staged_service, approved + 2, staged,
+                                 archive_pending + row * ArchiveRow, bytes))
+                    return 193;
+            }
             staged += bytes;
             n -= bytes;
         }
