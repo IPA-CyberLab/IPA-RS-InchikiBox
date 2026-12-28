@@ -435,3 +435,5 @@ Windows 版 1.106.6 の Wix4UtilCA を再照合。x64 は 248 件、ARM64 は 23
 2026-12-28。1.106.6 の 599 番の未解決宣言は両媒体とも 22 件から 19 件に減った。内訳は KERNEL32 が 7 件、MSVCRT が 12 件。337 番は引き続き未解決 0。障害報告と優先度の設定を自作 PE で検証した。カスタム DLL 実行、サービスの登録、端末の認証は未達。
 
 2026-12-28。1.106.6 の手順 599 で両媒体の未解決宣言は各 16 件。KERNEL32 は CreateWaitableTimerExW、SetWaitableTimer、SetConsoleCtrlHandler、RaiseFailFastException の 4 件。MSVCRT は 12 件。337 番は未解決 0。スレッド API は自作 PE 内の停止と再開に限定し、第三者 DLL の命令実行や別プロセスの操作は行っていない。
+
+2026-12-28。制御ハンドラーと即時終了の追加後、1.106.6 の手順 337 は両媒体とも未解決宣言なし、599 は各 14 件。KERNEL32 の CreateWaitableTimerExW と SetWaitableTimer、MSVCRT の 12 件が残る。自作コンソールの動作試験と静的照合のみで、インストール成功には含めない。

@@ -60,3 +60,26 @@ static void explicit_unwind(unsigned api, const u64 *a) {
     if (trace_frames(0, original, 1, 0, &request) != EnteredHandler)
         fail("RtlUnwindEx target frame not found", a[0]);
 }
+// WER transport and external debugging are unavailable. A fail-fast
+// request terminates this guest without SEH, vectored or DLL notifications.
+static _Noreturn void guest_fail_fast(const u64 *a) {
+    u32 flags = a[2];
+    if (flags & ~1u)
+        fail("unsupported RaiseFailFastException flags", flags);
+    u8 record[RecordBytes] = {0};
+    if (a[0]) {
+        check_exception_record(a[0], R);
+        memcpy(record, access_at(a[0], RecordBytes, R), RecordBytes);
+    } else {
+        encode(record, 4, 0xc0000602u);
+        encode(record + 4, 4, 1);
+    }
+    if (flags & 1)
+        encode(record + 16, 8, caller_pc());
+    if (a[1]) {
+        if (a[1] & 15)
+            fail("RaiseFailFastException CONTEXT alignment", a[1]);
+        access_at(a[1], context_bytes(), R);
+    }
+    finish_process(decode(record, 4));
+}

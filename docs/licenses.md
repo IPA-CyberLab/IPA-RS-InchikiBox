@@ -708,3 +708,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。プロセス設定、優先度処理と `faultmode` は自作 MIT。Microsoft の Win32 メタデータ 0a23c13af1db90043d98f5824f42802332ff113e は公開定数値の照合のみに使用。ヘッダー、生成コード、ライブラリを取り込まない。既存の Ubuntu LLVM 18.1.3 と自作の .def を使用。
 
 2026-12-28。仮想スレッドの制御、`threadstate`、`unwindbuf` は公開 ABI に基づく自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作の宣言と .def を使用。Microsoft のヘッダーは定数と構造体の照合のみで、配布物に含めない。
+
+2026-12-28。コンソールの制御処理と `ctrlsignal` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で、例外レコードの初期化は読み取り専用定数とし CRT の補助ルーチンを必要としない。第三者コードの追加なし。

@@ -11,7 +11,7 @@ enum {
     ComObjectStart = Page / 2,
     ComObjectCount = (Page - ComObjectStart) / 8
 };
-#define COM_GATE (APC_RETURN + GateStride)
+#define COM_GATE (CTRL_GATE + GateStride)
 #define COM_OBJECTS (COM_TABLE + ComObjectStart)
 _Static_assert(ComKinds *ComSlotCount *GateStride <= Page, "COM stub span");
 _Static_assert(ComKinds *ComSlotCount * 8 <= ComObjectStart, "COM method tables");

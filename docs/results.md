@@ -2377,3 +2377,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 作業環境 Linux x86-64。`tests/runtime-values` の自作 `threadstate` は x64 / ARM64 とも `nested=2 context=1 waited=1 exit=73`。二重停止、再開、レジスターの往復、待機中の停止とイベント、終了コードを確認。私有試験では SIMD 単独の指定、範囲外スタックによる全体拒否、非対応フラグ、未整列と閉じたハンドルも検査。`tests/localwait.c` は 127 回の停止と上限超過、通知後の再開順を確認。systems、vectored も通過。Linux AArch64 は手元ではクロスビルドと監査のみ。
 
 `unwindbuf` は [補助 Server 2025 との差](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52369620145/job/161982125888) を調べる自作 PE。巻き戻し後の作業用 CONTEXT に残った PC の関数表と SP を、転送先、外側、内側、その親の順にビットで比較する。生のアドレスは出力しない。手元の両ゲストは function=1 stack=1 result=1。対象 Windows の一致は未確認。
+
+### 2026-12-28 コンソール制御
+
+作業環境 Linux x86-64 で `tests/runtime-values` の `ctrlsignal` を両ゲストで実行。登録と解除、別スレッド、Ctrl+C の無視、Ctrl+Break の逆順配信、配信中に解除された関数、処理済みの打ち切り、非対応イベントとグループの拒否を確認。未処理の既定終了は Linux 終了値 58、即時終了は例外指定なしで 2、指定ありで 86。登録済みの例外ハンドラーを経ず、いずれも標準出力と標準エラーは空。これらは終了コード下位 8 ビットの観測。Windows で実行する通常試験は登録と解除に限定。console、localwait、systems、vectored、boundary、child、peinventory を確認。手元の Linux AArch64 はクロスビルドと監査のみ。
+
+[59857fc9 の Linux 両 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371058339) は権限変更、再起動を含め成功。[同版の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371058339/job/161987094005) で `fileacl` の通常試験も手元と一致。対象版 Windows 11 と実機の判定は保留。

@@ -16,16 +16,9 @@ static u64 close_thread(u64 h) {
     t->open = 0;
     return 1;
 }
-static u64 create_thread(const u64 *a) {
-    if (a[0] || a[1] > StackSize || ((u32)a[4] & ~4u))
-        return error(50);
+static u64 prepare_guest_thread(const u64 *a) {
     if (thread_count == ThreadLimit)
         return error(8);
-    if (arm && a[2] % 4)
-        return error(87);
-    access_at(a[2], arm ? 4 : 1, X);
-    if (a[5])
-        access_at(a[5], 4, W);
     if (!install_worker(process_slot()) && !driver_worker) {
         Message publish = {.op = PublishThread, .a = thread_count};
         if (!rpc(&publish))
@@ -45,6 +38,18 @@ static u64 create_thread(const u64 *a) {
     if (t->state == Runnable)
         yield_thread = 1;
     return ThreadHandle + 4 * index;
+}
+static u64 create_thread(const u64 *a) {
+    if (a[0] || a[1] > StackSize || ((u32)a[4] & ~4u))
+        return error(50);
+    if (thread_count == ThreadLimit)
+        return error(8);
+    if (arm && a[2] % 4)
+        return error(87);
+    access_at(a[2], arm ? 4 : 1, X);
+    if (a[5])
+        access_at(a[5], 4, W);
+    return prepare_guest_thread(a);
 }
 static u64 block_deadline(u64 event, unsigned join, u64 end, int native) {
     if (in_callback)

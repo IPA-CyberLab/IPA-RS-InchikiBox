@@ -1,4 +1,5 @@
 #include "console.h"
+#include "consolectrl.h"
 #include "pipeasync.h"
 #include "pipeapi.h"
 #include "overlapped.h"
@@ -311,7 +312,9 @@ static void gateway(void) {
         reg[0] = volume_api(id, a);
         break;
     case ConsoleCall:
-        reg[0] = console_api(id, a);
+        reg[0] = (id == ApiSetConsoleCtrlHandler || id == ApiGenerateConsoleCtrlEvent)
+                     ? control_request(id, a)
+                     : console_api(id, a);
         break;
     case DiskCall:
         if (id == ApiGetFileType && screen_range(a[0]))
@@ -333,6 +336,8 @@ static void gateway(void) {
         reg[0] = clock_api(id, a);
         break;
     case ExceptionCall:
+        if (id == ApiRaiseFailFastException)
+            guest_fail_fast(a);
         if (id == ApiUnhandledExceptionFilter) {
             reg[0] = unhandled_filter(a[0]);
             break;

@@ -567,6 +567,8 @@ static void instruction(void) {
         next_startup_call();
     else if (pc == APC_RETURN)
         finish_apc();
+    else if (pc == CTRL_GATE)
+        next_control_handler();
     else if (pc == ONCE_RETURN)
         finish_once_callback();
     else if (pc - COM_GATE < ComKinds * ComSlotCount * GateStride)
