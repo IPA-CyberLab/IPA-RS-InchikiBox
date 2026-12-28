@@ -1891,3 +1891,17 @@ Linux x86-64 の手元環境で [自作のサービスホスト](../guest/networ
 ### MSI レコード
 
 手元 Linux x86-64 の `tests/installer-records` では [x64 と ARM64 の各 PE](../tests/msirec/SHA256SUMS) で UTF-16、日本語の A 系変換、整数、NULL、番号置換、解放後のハンドル、65535 番目のフィールド、300 回の文字列再割り当てを確認した。AArch64 ホスト向け ELF はクロスビルドと静的検査まで。参照側ではロケールに依存しない部分だけを比較する。
+
+### ネットワークサービスと Windows Installer のデータ照会
+
+[サービスホストの CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52276210809) と [ff0dbc3b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52277778477) の両 Linux ランナーで、サービスホストとクライアントの ISA の全 4 組を確認した。後者は MSI レコード試験、標準入力の 4 セル合計 352 件、RDP キットの再生成も通過した。最初の MSI レコード試験は既存の `tests/installer` ディレクトリと同名になり、CI が終了値 126 で停止した。呼び出しを `tests/installer-records` に分けて修正した。Windows Server 2025 x64（26100.34034、en-US）の [参照ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52276990070/job/161667575044) で x64 版のレコード試験は終了値 0。目標版との一致は未検証。
+
+手元の Linux x86-64 で `tools/unit` の `compound` と `tests/installer-database` を個別に実行した。自作の [同一試験ソース](../tests/msidb/client.c) から作った [両 PE](../tests/msidb/SHA256SUMS) とも、3072 バイトのファイルを新規作成し、読み取り専用で開いて製品名、日本語、負数、NULL、列の型、主キーを照合して削除できた。両方とも通常用と `--args private` 用の終了値は 0。後者で破損、未対応構文、引数の寿命、ハンドル解放を追加検査した。Linux ARM64 用 ELF はクロスビルドと監査を通過。MSI 表の参照試験結果は別途記録する。製品のインストール、Tailscale、mstsc の接続は未達。
+
+```sh
+source tools/workspace-env
+tools/host
+tools/unit
+tests/installer-records
+tests/installer-database
+```

@@ -584,3 +584,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### Windows Installer レコード
 
 2026-12-28、[互換 API](../src/msirecord.h) と [レコード比較試験](../tests/msirec) は自作 MIT。既存の監査済み LLVM 18.1.3 と手書きの DEF を使用した。実 Windows の MSI.DLL は参照側でシステムが提供するものだけを使い、取得、再配布しない。この比較で製品の登録、インストール、自動更新は行わない。
+
+2026-12-28、[複合ファイル処理](../src/cfb.h)、[MSI 読み取り](../src/msistorage.h)、[SQL の制限付き実装](../src/msiselect.h)、[試験データ作成と参照用 PE](../tests/msidb) は自作 MIT。MS-CFB と公開 API 資料、[形式に関する資料](design.md#msi-データベースと読み取り専用の照会) を参照し、外部の実装、SDK、ライブラリ、既成パッケージは取り込んでいない。既存の LLVM 18.1.3 だけでリンクする。配布するのは自作のソース、ランタイム、試験 PE。参照側 Windows が提供する MSI.DLL は比較時だけ使用する。

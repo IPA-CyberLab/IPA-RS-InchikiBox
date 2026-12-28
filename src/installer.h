@@ -1,5 +1,8 @@
 #include "msirecord.h"
+#include "msidatabase.h"
 static u32 installer_api(unsigned id, const u64 *a) {
+    if (id >= ApiMsiOpenDatabaseW && id <= ApiMsiViewClose)
+        return msi_database_api(id, a);
     u32 handle = a[0], index = a[1];
     MsiObject *o;
     if (id == ApiMsiCreateRecord) {
@@ -13,7 +16,7 @@ static u32 installer_api(unsigned id, const u64 *a) {
         for (unsigned i = 0; i < MsiHandles; i++) {
             o = msi.handles + i;
             if (o->token && o->thread == running) {
-                msi_release(o);
+                msi_close_handle(o);
                 n++;
             }
         }
@@ -23,7 +26,7 @@ static u32 installer_api(unsigned id, const u64 *a) {
     if (id == ApiMsiCloseHandle) {
         if (!o || o->thread != running)
             return 6;
-        msi_release(o);
+        msi_close_handle(o);
         return 0;
     }
     if (id == ApiMsiFormatRecordW || id == ApiMsiFormatRecordA) {

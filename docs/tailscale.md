@@ -95,3 +95,5 @@ tests/winsock
 [WinHTTP の自動検出とプロキシ情報](design.md#winhttp-のセッションとプロキシ) では、現在のセッションに WPAD の検出先がないことを確認する。プロキシ経由の外部接続は未対応。
 
 [Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer-records` で検証する。msiserver を起動したり、製品のファイルを展開したりする段階には達していない。
+
+[読み取り専用 MSI データベース](design.md#msi-データベースと読み取り専用の照会) では、`tests/installer-database` が自分で作った小さなファイルに対して照会する。32 KiB の上限、実行シーケンス、ファイル展開、サービス登録、仮想ネットワークの問題が残る。Windows 版 Tailscale のパッケージに対して導入または照会した結果はない。

@@ -1,0 +1,149 @@
+#include "../src/linux.h"
+#include "../src/bytes.h"
+static _Noreturn void fail(const char *s, u64 x) {
+    (void)s;
+    (void)x;
+    quit(254);
+}
+#include "../src/memory.h"
+#include "../src/nt.h"
+#include "../src/apis.h"
+#include "../src/nls.h"
+#include "../src/msirecord.h"
+#include "../src/msistorage.h"
+#include "../src/msiselect.h"
+#define B u8
+#define W u16
+#define D u32
+#include "msidb/fixture.h"
+#undef B
+#undef W
+#undef D
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            quit(__LINE__);                                                                        \
+        }                                                                                          \
+    } while (0)
+static u8 image[CfbBytes];
+static Cfb c;
+static unsigned make(unsigned sector) {
+    memset(image, 0, sizeof(image));
+    return database_image(image, sector);
+}
+static void invalid(unsigned pos, unsigned width, u32 value) {
+    unsigned length = make(512);
+    encode(image + pos, width, value);
+    CHECK(!cfb_read(&c, image, length));
+}
+static MsiData db;
+static unsigned fresh(unsigned sector) {
+    memset(&db, 0, sizeof(db));
+    return database_image(db.file, sector);
+}
+static void corrupt(unsigned pos, unsigned n, u32 value) {
+    unsigned length = fresh(512);
+    encode(db.file + pos, n, value);
+    CHECK(!msi_parse(&db, length));
+}
+static void catalog(void) {
+    for (unsigned sector = 512; sector <= 4096; sector *= 8) {
+        unsigned length = fresh(sector);
+        CHECK(msi_parse(&db, length) && db.count == 2);
+        MsiTable *metric = msi_table(&db, MSI_LITERAL("Metric"));
+        CHECK(metric && metric->rows == 2 && metric->keys == 1 && metric->stride == 10);
+        CHECK(!msi_table(&db, MSI_LITERAL("metric")));
+        CHECK(msi_same(db.strings[msi_raw(metric, 0, 3)], MSI_LITERAL("日本")));
+        MsiSelect v;
+        CHECK(!sql_parse(&v, &db, MSI_LITERAL("SELECT * FROM Property WHERE Property='Mode")));
+        CHECK(!sql_parse(&v, &db,
+                         MSI_LITERAL("SELECT Value FROM Property WHERE Property='M' OR 1=1")));
+        CHECK(!sql_parse(&v, &db, MSI_LITERAL("SELECT Delta FROM Metric WHERE Total=-2147483648")));
+        CHECK(!sql_parse(&v, &db, MSI_LITERAL("SELECT delta FROM Metric")));
+        CHECK(!sql_parse(&v, &db, MSI_LITERAL("SELECT * FROM Metric WHERE Delta='0'")));
+        CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT Delta,Total FROM Metric WHERE Total=?")));
+        CHECK(sql_execute(&v, 0) == 1627 && !v.active);
+        MsiObject *p = msi_create(MsiRecord, 1);
+        CHECK(p && !msi_put(p, 1, (u32)-654321, 0, 0));
+        CHECK(!sql_execute(&v, p));
+        msi_release(p);
+        CHECK(!sql_matches(&v, 0) && sql_matches(&v, 1));
+        CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT * FROM Metric WHERE Delta=0")));
+        CHECK(!sql_execute(&v, 0) && !sql_matches(&v, 1)); // NULL != 0
+    }
+    corrupt(1024 + 80, 4, 0xc1082); // transform
+    corrupt(2560, 4, 0x800003a4);   // unsupported long IDs
+    corrupt(2560 + 4, 2, 0x7fff);
+    corrupt(2560 + 64, 1, 0);  // NUL
+    corrupt(2560 + 194, 2, 1); // repeated table
+    corrupt(2560 + 256 + 12, 2, 0x8000);
+    corrupt(2560 + 256 + 14, 2, 0x8001); // repeated column ordinal
+    corrupt(2560 + 256 + 26, 2, 1);      // repeated column name
+    corrupt(2560 + 256 + 36, 2, 0x8900); // object column
+    corrupt(2560 + 256 + 36, 2, 0x8d48); // no primary key
+    corrupt(2560 + 320, 2, 0);           // NULL primary key
+    corrupt(2560 + 322, 2, 8);           // same primary key in both rows
+    corrupt(2560 + 324, 2, 16);          // dangling string ID
+    corrupt(2560 + 384 + 8, 4, 0);       // NULL i4
+    corrupt(1024 + 128 + 120, 4, 19);    // partial row
+}
+void boot(void) {
+    catalog();
+    for (unsigned sector = 512; sector <= 4096; sector *= 8) {
+        unsigned length = make(sector);
+        CHECK(cfb_read(&c, image, length));
+        CHECK(c.count == 6 && c.rootSize == 448 && c.stream[0].size == 4);
+        CHECK(decode(c.data + c.stream[0].offset, 4) == 0x00030001);
+        for (unsigned at = 0; at < length; at += 512)
+            CHECK(!cfb_read(&c, image, at));
+    }
+    invalid(0, 1, 0);
+    invalid(26, 2, 4);
+    invalid(28, 2, 0xfeff);
+    invalid(40, 4, 1);
+    invalid(44, 4, 2);
+    invalid(48, 4, CfbEnd);
+    invalid(56, 4, 1024);
+    invalid(60, 4, 0);
+    invalid(64, 4, ~0u);
+    invalid(68, 4, 4);
+    invalid(76, 4, 5);
+    invalid(80, 4, 3);
+    invalid(512, 4, CfbEnd);
+    invalid(516, 4, 1); // cycle
+    invalid(520, 4, 3); // shared sector
+    invalid(528, 4, 4);
+    invalid(1024 + 76, 4, 8);
+    invalid(1024 + 120, 4, 447);
+    invalid(1024 + 124, 4, 1);
+    invalid(1152 + 64, 2, 66);
+    invalid(1152 + 68, 4, 2);
+    invalid(1152 + 72, 4, 0);
+    invalid(1152 + 76, 4, 4);
+    invalid(1152 + 116, 4, 5); // reused mini sector
+    invalid(1152 + 120, 4, ~0u);
+    invalid(1280 + 67, 1, 0);       // adjacent red
+    invalid(1280 + 68, 4, CfbFree); // orphan
+    invalid(1280 + 72, 4, 5);
+    invalid(2048 + 4, 4, 1);
+    invalid(2048 + 4, 4, 7);
+    invalid(2048 + 4, 4, CfbEnd);
+    // One 4096-byte stream in eight regular sectors, in reverse order.
+    unsigned n = make(512);
+    u8 *entry = image + 1024 + 7 * 128;
+    const u16 name[] = u"Z";
+    directory(entry, name, CfbFree, CfbFree, 12, 4096);
+    image[1152 + 67] = 1;
+    dword(image + 1152 + 68, 7);
+    for (unsigned i = 5; i <= 12; i++) {
+        dword(image + 512 + i * 4, i == 5 ? CfbEnd : i - 1);
+        image[512 * (i + 1)] = i;
+    }
+    CHECK(cfb_read(&c, image, n + 4096) && c.count == 7);
+    CHECK(c.stream[3].size == 4096);
+    for (unsigned i = 0; i < 8; i++)
+        CHECK(c.data[c.stream[3].offset + 512 * i] == 12 - i);
+    dword(image + 512 + 5 * 4, 12);
+    CHECK(!cfb_read(&c, image, n + 4096));
+    quit(0);
+}

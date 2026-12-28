@@ -1,0 +1,255 @@
+#include "cfb.h"
+// A snapshot is shared by open views. It has no guest pointers or host file
+// descriptors. Every table and string is checked before a handle is issued.
+enum {
+    MsiTables = 32,
+    MsiColumns = 32,
+    MsiRows = 512,
+    MsiStrings = 1024,
+    MsiUnits = 16384,
+    MsiInvalid = 1620,
+    MsiSyntax = 1615,
+    MsiStringType = 0x800,
+    MsiKey = 0x2000,
+    MsiOptional = 0x1000
+};
+typedef struct {
+    const u16 *s;
+    unsigned n;
+} MsiText;
+typedef struct {
+    MsiText name;
+    unsigned type, width, start;
+} MsiColumn;
+typedef struct {
+    MsiText name;
+    const u8 *data;
+    unsigned rows, count, stride, keys;
+    MsiColumn columns[MsiColumns];
+} MsiTable;
+typedef struct {
+    Cfb book;
+    u8 file[CfbBytes];
+    u16 pool[MsiUnits];
+    unsigned used, ids, count, refs;
+    MsiText strings[MsiStrings];
+    MsiTable tables[MsiTables];
+} MsiData;
+#define MSI_LITERAL(value) ((MsiText){u##value, sizeof(u##value) / 2 - 1})
+static int msi_same(MsiText a, MsiText b) {
+    if (a.n != b.n)
+        return 0;
+    for (unsigned i = 0; i < a.n; i++)
+        if (a.s[i] != b.s[i])
+            return 0;
+    return 1;
+}
+static MsiTable *msi_table(MsiData *db, MsiText name) {
+    for (unsigned i = 0; i < db->count; i++)
+        if (msi_same(name, db->tables[i].name))
+            return &db->tables[i];
+    return 0;
+}
+static int msi_column(const MsiTable *t, MsiText name) {
+    for (unsigned i = 0; i < t->count; i++)
+        if (msi_same(name, t->columns[i].name))
+            return (int)i;
+    return -1;
+}
+static int msi_stored_name(const u8 *p, MsiText name) {
+    static const char dictionary[] =
+        "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._";
+    unsigned size = decode(p + 64, 2) - 2, pos = 0;
+    if (decode(p, 2) != 0x4840)
+        return 0;
+    for (unsigned i = 2; i < size; i += 2) {
+        unsigned ch = decode(p + i, 2);
+        if (ch >= 0x3800 && ch <= 0x47ff) {
+            ch -= 0x3800;
+            if (pos >= name.n || name.s[pos++] != (u16)dictionary[ch & 63])
+                return 0;
+            ch = dictionary[ch >> 6];
+        } else if (ch >= 0x4800 && ch <= 0x483f)
+            ch = dictionary[ch - 0x4800];
+        if (pos >= name.n || name.s[pos++] != ch)
+            return 0;
+    }
+    return pos == name.n;
+}
+static int msi_stream(const Cfb *c, MsiText name, const u8 **data, unsigned *bytes) {
+    *data = 0;
+    *bytes = 0;
+    for (unsigned i = 0; i < c->count; i++) {
+        const CfbStream *s = c->stream + i;
+        if (!msi_stored_name(s->name, name))
+            continue;
+        if (*data)
+            return 0;
+        *data = c->data + s->offset;
+        *bytes = s->size;
+    }
+    return 1;
+}
+static int msi_decode_string(MsiData *db, const u8 *bytes, unsigned n, unsigned page,
+                             MsiText *out) {
+    unsigned start = db->used;
+    while (n) {
+        unsigned used = 1;
+        u32 ch = *bytes;
+        if (page == Japanese)
+            ch = decode_sjis(bytes, n, &used);
+        else if (page == UTF8)
+            ch = decode_utf8(bytes, n, &used);
+        else if (ch > 127)
+            return 0;
+        if (!ch || ch > 0x10ffff || (ch >= 0xd800 && ch <= 0xdfff) || !used || used > n ||
+            db->used + 1 + (ch >= 65536) > MsiUnits)
+            return 0;
+        if (ch >= 65536) {
+            ch -= 65536;
+            db->pool[db->used++] = 0xd800 + (ch >> 10);
+            ch = 0xdc00 + (ch & 1023);
+        }
+        db->pool[db->used++] = ch;
+        bytes += used;
+        n -= used;
+    }
+    *out = (MsiText){db->pool + start, db->used - start};
+    return out->n <= MsiStringMax;
+}
+static int msi_strings(MsiData *db) {
+    const u8 *pool, *data;
+    unsigned pn, dn, offset = 0;
+    if (!msi_stream(&db->book, MSI_LITERAL("_StringPool"), &pool, &pn) ||
+        !msi_stream(&db->book, MSI_LITERAL("_StringData"), &data, &dn) || !data || !pool ||
+        pn < 4 || pn % 4 || pn / 4 > MsiStrings)
+        return 0;
+    u32 page = decode(pool, 4);
+    if (page != 0 && page != 1252 && page != Japanese && page != UTF8)
+        return 0;
+    db->ids = pn / 4;
+    for (unsigned i = 1; i < db->ids; i++) {
+        unsigned size = decode(pool + 4 * i, 2), refs = decode(pool + 4 * i + 2, 2);
+        if (!size && !refs)
+            continue;
+        if (!size || !refs || size > dn - offset ||
+            !msi_decode_string(db, data + offset, size, page, db->strings + i))
+            return 0;
+        // IDs are used for equality in primary keys and WHERE. Reject ambiguous encodings.
+        for (unsigned j = 1; j < i; j++)
+            if (msi_same(db->strings[i], db->strings[j]))
+                return 0;
+        offset += size;
+    }
+    return offset == dn;
+}
+static MsiText msi_id(MsiData *db, const u8 *p) {
+    unsigned ref = decode(p, 2);
+    return ref < db->ids ? db->strings[ref] : (MsiText){0};
+}
+static unsigned msi_width(unsigned type) {
+    if (type & 0xc000)
+        return 0;
+    type &= ~(MsiKey | MsiOptional);
+    if (type == 0x0104)
+        return 4;
+    if (type == 0x0502 || (type & 0xfd00) == 0x0d00)
+        return 2;
+    return 0;
+}
+static int msi_schema(MsiData *db) {
+    const u8 *tables, *cols;
+    unsigned n, cn;
+    if (!msi_stream(&db->book, MSI_LITERAL("_Tables"), &tables, &n) ||
+        !msi_stream(&db->book, MSI_LITERAL("_Columns"), &cols, &cn) || !tables || !cols || n % 2 ||
+        n / 2 > MsiTables || cn % 8 || cn / 8 > MsiColumns * (n / 2))
+        return 0;
+    for (unsigned i = 0; i < n; i += 2) {
+        MsiText name = msi_id(db, tables + i);
+        if (!name.n || name.n > 31 || msi_table(db, name))
+            return 0;
+        db->tables[db->count++].name = name;
+    }
+    unsigned rows = cn / 8;
+    for (unsigned i = 0; i < rows; i++) {
+        const u8 *p = cols + i * 2;
+        MsiTable *t = msi_table(db, msi_id(db, p));
+        unsigned number = decode(p + 2 * rows, 2) ^ 0x8000;
+        MsiText name = msi_id(db, p + 4 * rows);
+        unsigned type = decode(p + 6 * rows, 2) ^ 0x8000, width = msi_width(type);
+        if (!t || !name.n || name.n > 64 || !width || !number || number > MsiColumns ||
+            t->columns[number - 1].width || ((type & MsiKey) && (type & MsiOptional)))
+            return 0;
+        t->columns[number - 1] = (MsiColumn){name, type, width, 0};
+        t->count++;
+    }
+    return 1;
+}
+static u32 msi_raw(const MsiTable *t, unsigned row, unsigned column) {
+    const MsiColumn *col = &t->columns[column];
+    return decode(t->data + col->start + row * col->width, col->width);
+}
+static u32 msi_number(u32 raw, unsigned width) {
+    if (!raw)
+        return MsiNull;
+    return width == 4 ? raw ^ 0x80000000u : raw - 0x8000u;
+}
+static int msi_distinct(MsiTable *t, unsigned a, unsigned b) {
+    for (unsigned k = 0; k < t->count; k++) {
+        unsigned type = t->columns[k].type;
+        if (!(type & MsiKey))
+            continue;
+        u32 x = msi_raw(t, a, k), y = msi_raw(t, b, k);
+        if (x != y)
+            return 1;
+    }
+    return 0;
+}
+static int msi_check_table(MsiData *db, MsiTable *t) {
+    unsigned size;
+    if (!msi_stream(&db->book, t->name, &t->data, &size) || !t->count)
+        return 0;
+    for (unsigned k = 0; k < t->count; k++) {
+        MsiColumn *col = &t->columns[k];
+        if (!col->width || msi_column(t, col->name) != (int)k)
+            return 0;
+        t->stride += col->width;
+        t->keys += !!(col->type & MsiKey);
+    }
+    if (!t->keys || size % t->stride || size / t->stride > MsiRows)
+        return 0;
+    t->rows = size / t->stride;
+    unsigned start = 0;
+    for (unsigned k = 0; k < t->count; k++) {
+        MsiColumn *col = &t->columns[k];
+        col->start = start;
+        start += t->rows * col->width;
+        for (unsigned r = 0; r < t->rows; r++) {
+            unsigned v = msi_raw(t, r, k);
+            if (!v && !(col->type & MsiOptional))
+                return 0;
+            if ((col->type & MsiStringType) && v) {
+                unsigned limit = col->type & 255;
+                if (v >= db->ids || !db->strings[v].n || (limit && db->strings[v].n > limit))
+                    return 0;
+            }
+        }
+    }
+    for (unsigned r = 0; r < t->rows; r++)
+        for (unsigned prior = 0; prior < r; prior++)
+            if (!msi_distinct(t, r, prior))
+                return 0;
+    return 1;
+}
+static int msi_parse(MsiData *db, unsigned size) {
+    if (!cfb_read(&db->book, db->file, size))
+        return 0;
+    const u8 *root = cfb_directory(&db->book, 0);
+    if (decode(root + 80, 8) != 0xc1084 || decode(root + 88, 8) != 0x46000000000000c0ull ||
+        !msi_strings(db) || !msi_schema(db))
+        return 0;
+    for (unsigned i = 0; i < db->count; i++)
+        if (!msi_check_table(db, db->tables + i))
+            return 0;
+    return 1;
+}
