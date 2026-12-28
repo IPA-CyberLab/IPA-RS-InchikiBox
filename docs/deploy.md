@@ -236,3 +236,34 @@ printf '%s\n' "$out"
 ### 保存先と標準ストリームの分離
 
 `--state-scope` の親ディレクトリは実ディレクトリにする。ラベル付きの作成と再開では経路中のシンボリックリンクと `..` を拒否する。ボリュームを標準入力やログファイルと兼用しない。標準エラーまで保存ファイルと同一であれば、保存先を保護するためメッセージを出さず 255 で停止する。[検査手順](design.md#ファイルと通信路の権限検査) は管理者による割り当てとストレージ側の認可を前提にしている。
+
+### 文書の関連付けと 2 つのデスクトップ
+
+2026-12-28。Kubernetes v1.38 の [ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/)、[ボリューム](https://kubernetes.io/docs/concepts/storage/volumes/#configmap)、[通信の制限](https://kubernetes.io/docs/concepts/services-networking/network-policies/) を確認した。これは通常のコンテナで `seat` が仲介プロセスを起動する構成。専用の CRI ハンドラーは使わない。
+
+次の手順はリポジトリ内に定義を出力する。`image` は上の手順で両 CPU の OCI を用意し、配置した先のダイジェストで指定する。
+
+```bash
+source tools/workspace-env
+tools/oci
+image=registry.invalid/demo/desktop@sha256:$(sha256sum build/oci/index.json | cut -d' ' -f1)
+for tenant in east west; do
+    out="build/inkpad-$tenant"
+    mkdir -p "$out"
+    plan=(tools/tenant-plan "$tenant" desk)
+    "${plan[@]}" namespace >"$out/namespace.yaml"
+    "${plan[@]}" policy >"$out/policy.yaml"
+    "${plan[@]}" fixtures inkpad >"$out/apps.yaml"
+    "${plan[@]}" claim local-csi >"$out/volume.yaml"
+    first=inkpad
+    last=inkpad-reverse
+    if [[ $tenant == west ]]; then first=inkpad-reverse; last=inkpad; fi
+    "${plan[@]}" pod "$image" any new "$first" >"$out/new.yaml"
+    "${plan[@]}" pod "$image" any resume "$last" >"$out/resume.yaml"
+done
+```
+
+- `registry.invalid` と `local-csi` はローカル検査用の例。実際の配置前に上記の許可、名前空間、通信遮断、CSI と実機の条件を確認する。初回用と再開用の定義を一括適用しない。新たな接続窓口は開かない。
+- 両セッションの ConfigMap は 4 本とも同じバイト列を含む。`items` で `Inbox.exe` と `Note Pad.exe` のみを読み取り専用でマウントする。`inkpad` は一覧が x64 で編集が ARM64、`inkpad-reverse` は逆。ノード指定は PE の選択に影響しない。関連付けと本文はセッションごとの PVC に保存する。
+- ローカルの再現は `tools/host && tools/unit && tools/oci && tests/pod-inkpad`。[試験](../tests/pod-inkpad) は各定義の引数を個別に検証し、ConfigMap の復号結果で起動する。2 組で同名のファイル、窓、クリップボードを用い、再接続、別セッションの接続情報の拒否、誤った保存領域での起動拒否とバイト不変、CPU の役割を替えた再開を調べる。アプリ自身の再読込に加え、すべてのプロセスが終了してから [別の検査プログラム](../tests/inkpad/verify.h) が本文と仮想 HKCU の 2 個の文字列を照合する。
+- この試験は Kubernetes のスケジューリングや実際の CNI、CSI、Pod 間の遮断を検証しない。保存領域の識別子は取り違えを検出するもので、悪意ある改変への耐性や暗号化を保証しない。

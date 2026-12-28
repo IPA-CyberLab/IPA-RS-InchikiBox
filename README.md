@@ -426,7 +426,7 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 ### 文書一覧からメモ帳を開く
 
-`tools/host && tools/unit && tests/inkpad-ui` で、[文書一覧](tests/letterbox) だけを表示してから、関連付けた [メモ帳](tests/inkpad) を同じ画面に起動します。親と子の CPU を入れ替えながら、編集、再接続、保存、全プロセス終了後の読み直しを確認します。空のビルド先での PE 生成は `tools/class-probe letterbox inkpad` です。[手元から操作する手順](docs/remote.md#文書を開いて別のアプリで編集する) もあります。
+`tools/host && tools/unit && tests/inkpad-ui` で、[文書一覧](tests/letterbox) だけを表示してから、関連付けた [メモ帳](tests/inkpad) を同じ画面に起動します。親と子の CPU を入れ替えながら、編集、再接続、保存、全プロセス終了後の読み直しを確認します。空のビルド先での PE 生成は `tools/class-probe letterbox inkpad` です。[手元からの操作](docs/remote.md#文書を開いて別のアプリで編集する) と [2 セッション用の Pod 定義](docs/deploy.md#文書の関連付けと-2-つのデスクトップ) を用意しています。
 
 ### プロセス情報
 

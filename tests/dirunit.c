@@ -341,6 +341,7 @@ static void note(Name name, const u16 *expected, unsigned bytes) {
     for (unsigned i = 0; i < bytes; i++)
         CHECK(f->bytes[i] == ((const u8 *)expected)[i]);
 }
+#include "inkpad/verify.h"
 #include "stamp/verify.h"
 #include "courier/verify.h"
 #include "shelf/verify.h"
@@ -602,6 +603,9 @@ void boot(long *args) {
         directory_cases();
     else if (args[0] == 2)
         verify_notes((const char *)args[2], 0);
+    else if (args[0] == 3 && (argument((const char *)args[2], "InkEast") ||
+                              argument((const char *)args[2], "InkWest")))
+        verify_inkpad((const char *)args[3], argument((const char *)args[2], "InkWest"));
     else if (args[0] == 3 && argument((const char *)args[2], "PackFit"))
         deskpack_space((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "PackShort"))

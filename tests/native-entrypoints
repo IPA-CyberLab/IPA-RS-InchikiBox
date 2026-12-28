@@ -136,6 +136,21 @@ if [[ ${1:-} == --arguments || $# == 0 ]]; then
 fi
 if [[ ${1:-} == --shell || $# == 0 ]]; then
     for name in taskmem shellpath shellbad shelltree shellset assocfind assocwa assocaw; do observe "$name" 96; done
+    (
+        # The Windows scratch directory can push the full path beyond
+        # the 64-unit window-class limit. Change the name, keep the PE.
+        dir=$(mktemp -d build/lookup.XXXXXXXX)
+        trap 'find "$dir" -depth -delete' EXIT
+        image="$dir/Record plain desktop association calls across two encodings with long names.exe"
+        for name in assocfind assocwa assocaw; do
+            for cpu in x86_64 aarch64; do
+                cp "tests/$name/$cpu.exe" "$image"
+                cmp "tests/$name/$cpu.exe" "$image"
+                timeout 6 build/inchiki "$image" >"$dir/report"
+                cmp "build/$name-$cpu.bin" "$dir/report"
+            done
+        done
+    )
     if [[ ${1:-} == --shell ]]; then exit 0; fi
 fi
 if [[ ${1:-} == --topology || $# == 0 ]]; then

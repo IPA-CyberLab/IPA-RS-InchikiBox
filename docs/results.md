@@ -1534,3 +1534,12 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 - [c911abf9 の Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52194002153/job/161400093592) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52194002153/job/161400093848) で、ShellExecuteExW/A が成功し子が 61 を返したとき、呼出元の最終エラーは 0。[匿名パイプの試験](../tests/imgpipe/observed.txt) では 3 組の生成、端点ごとの解放、再生成、解放で増分は `3 5 7 6 5 4 3 2 1 3 1`。手元で修正後に両 PE の記録が一致した。新規の名前付きパイプとの生成順の比較は別に扱う。
 - [1b32ce34 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52195692028/job/161405494772) は [自分の EXE を照会](../tests/assocfind/client.c) した後のパスと終端は一致。最終エラーは W 版で 0、続く A 版で 2。手元では両方とも入力値を保持した。文字コードと呼出順の影響を判別するため、[W 版から](../tests/assocwa) と [A 版から](../tests/assocaw) の 6 回ずつを追加した。成功時の値をすべての環境の保証とは扱わない。
+
+### 文書編集の 2 セッション試験
+
+2026-12-28 UTC。[27c82e6c の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52197881612/job/161412566871) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52197881612/job/161412566982) では `tests/inkpad-ui` の親子の両配置、再接続、保存、再起動に成功した。Linux の合計試験は各組 88 件、計 352 件のハッシュと入出力をログから再検査した。
+
+- [同版の Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52197881612/job/161412566913) と [Windows ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52197881612/job/161412566529) は `assocwa` で終了 4。自作試験がファイル名の比較に 64 文字制限のウィンドウクラス用関数を使ったため。手元の旧 PE は長い名前で 2 種 × 2 CPU とも再現。比較を終端込みの実際の長さに直し、`tests/native-entrypoints --shell` で `assocfind` を含む 6 件の短い名前と長い名前の結果が一致した。旧版の Windows ジョブ全体は失敗のまま扱う。
+- 手元の Linux x86-64（gVisor）で [tests/pod-inkpad](../tests/pod-inkpad) を実行。2 セッションで同じ名前の文書を同時に開き、異なる 8 文字をコピーして貼り付け、保存した。相手の接続情報で操作できず、切断と再接続の前後で本文は不変。再起動時に相手の保存領域を指定すると両方向とも起動に失敗し、保存領域の SHA-256 は変化しなかった。正しい保存領域に戻し、親子の CPU を交換して再開。終了後の本文と登録値は 2 回とも独立の検査処理で一致した。実クラスタや悪意あるプログラムを含む顧客間の隔離は未検証。
+- 旧 `f80aa60f` の手元の一括試験では `folio-ui form` と `pod-desktop` の時間切れ、OCI 作成前後の中断が発生した。後者の画面試験は元と同じ検査を区間計時し、180 秒を超える 189 秒で完了。既存の検査を残し、`tools/check` では基本動作と 5 組の同時利用を個別に起動する。中断からの再開結果と一括完走は区別する。
+- 手元で `tests/pod-desktop` を分けて 1 回ずつ実施した実時間は基本動作 75 秒、form 26 秒、dispatch 32 秒、stamp 26 秒、courier 30 秒、shelf 48 秒で全組通過。並行する他の試験とファイルの準備も含み、アプリの応答時間ではない。`f80aa60f` は中断後の再実行で最後の 4 プロセス用 Pod 計画まで成功した。

@@ -166,7 +166,11 @@ done
 tools/oci
 timeout 90 tests/pod-matrix
 timeout 90 tests/pod-scope
-timeout 180 tests/pod-desktop
+timeout 180 tests/pod-inkpad
+timeout 180 tests/pod-desktop base
+for app in form dispatch stamp courier shelf; do
+    timeout 90 tests/pod-desktop "$app"
+done
 timeout 180 tests/pod-apps
 timeout 120 tests/pod-tray
 timeout 180 tests/pod-kanban

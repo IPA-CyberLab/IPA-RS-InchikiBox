@@ -52,6 +52,10 @@ start() {
         done
         [[ $ready == R ]]
     fi
+    start_viewer "$@"
+}
+# Also used by tests that launch the broker from a rendered Pod manifest.
+start_viewer() {
     build/seat "$layout" web "$dir" 8841 <"$dir/stop" >"$dir/credentials" &
     server=$!
     exec 9>"$dir/stop" 6<"$dir/credentials"
@@ -88,8 +92,8 @@ stop_desktop() {
     [[ ! -e $dir/display && ! -e $dir/web ]]
 }
 expect_frame() {
-    local path="$left-$1.ppm" actual received rc attempt
-    if [[ $layout == --workspace ]]; then path="$mode-$1.ppm"; fi
+    local path actual received rc attempt
+    if [[ $layout == --workspace ]]; then path="$mode-$1.ppm"; else path="$left-$1.ppm"; fi
     local reference=$path
     if [[ $mode == post932 ]]; then reference="postcard-$1.ppm"; fi
     for attempt in {1..32}; do
@@ -103,7 +107,7 @@ expect_frame() {
         fi
         actual=$(sha256sum "$dir/frame")
         if [[ ${actual%% *} == "${expected[$reference]}" ]]; then
-            cp "$dir/frame" "build/folio-check/$path"
+            cp "$dir/frame" "${frame_dir:-build/folio-check}/$path"
             return
         fi
     done

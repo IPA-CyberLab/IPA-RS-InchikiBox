@@ -3,6 +3,11 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
+(( $# <= 1 )) || exit 2
+case ${1:-all} in
+    base|all|form|dispatch|stamp|courier|shelf) ;;
+    *) exit 2 ;;
+esac
 tools/preflight build/inchiki build/seat build/dirunit
 dir=$(mktemp -d)
 cleanup() {
@@ -22,6 +27,35 @@ for guest in x86_64 aarch64; do
     grep -F "  $guest.exe: " "$dir/fixtures" | cut -d'"' -f2 | base64 -d >"$dir/pe/$guest.exe"
     cmp "$dir/pe/$guest.exe" "tests/folio/$guest.exe"
 done
+window_plan() {
+    local variant=$1 config guest machine mode
+    "$plan" fixtures "$variant" >"$dir/windows"
+    grep -qx 'immutable: true' "$dir/windows"
+    config=$(awk '$1=="name:"{print $2}' "$dir/windows")
+    [[ $config == inchiki-"$variant"-* && $config != "$fixtures" ]]
+    for guest in x86_64 aarch64; do
+        grep -F "  $guest.exe: " "$dir/windows" | cut -d'"' -f2 | base64 -d >"$dir/pe/$guest.exe"
+        cmp "$dir/pe/$guest.exe" "tests/$variant/$guest.exe"
+    done
+    for machine in any x86_64 aarch64; do
+        for mode in ephemeral new resume; do
+            "$plan" "$image" "$machine" guest-007 "$mode" "$variant" >"$dir/windows-pod"
+            # The only differences are the two PE bytestrings and layout option.
+            "$plan" "$image" "$machine" guest-007 "$mode" |
+                sed "s/--wide/--workspace/g;s/$fixtures/$config/g" | cmp - "$dir/windows-pod"
+        done
+    done
+}
+# A slow shared filesystem can exhaust the whole suite budget before the
+# last pair starts. Each group reconstructs its inputs and has its own limit.
+pair() {
+    window_plan "$1"
+    "tests/$1-tenants" "$dir/pe"
+}
+if [[ ${1:-all} != all && $1 != base ]]; then
+    pair "$1"
+    exit
+fi
 for machine in any x86_64 aarch64; do
     for mode in ephemeral new resume; do
         "$plan" "$image" "$machine" guest-007 "$mode" >"$dir/pod"
@@ -188,25 +222,6 @@ installed() {
 }
 installed x86_64 d e
 installed aarch64 f g
-window_plan() {
-    local variant=$1 config guest machine mode
-    "$plan" fixtures "$variant" >"$dir/windows"
-    grep -qx 'immutable: true' "$dir/windows"
-    config=$(awk '$1=="name:"{print $2}' "$dir/windows")
-    [[ $config == inchiki-"$variant"-* && $config != "$fixtures" ]]
-    for guest in x86_64 aarch64; do
-        grep -F "  $guest.exe: " "$dir/windows" | cut -d'"' -f2 | base64 -d >"$dir/pe/$guest.exe"
-        cmp "$dir/pe/$guest.exe" "tests/$variant/$guest.exe"
-    done
-    for machine in any x86_64 aarch64; do
-        for mode in ephemeral new resume; do
-            "$plan" "$image" "$machine" guest-007 "$mode" "$variant" >"$dir/windows-pod"
-            # The only differences are the two PE bytestrings and layout option.
-            "$plan" "$image" "$machine" guest-007 "$mode" |
-                sed "s/--wide/--workspace/g;s/$fixtures/$config/g" | cmp - "$dir/windows-pod"
-        done
-    done
-}
 window_plan panels
 variant=panels
 layout=--workspace
@@ -283,13 +298,6 @@ wait "$pid"
 exec 7>&- 8<&-
 build/dirunit Empty "$dir/other.ibs"
 echo 'Japanese postcard draft from the two unmodified ConfigMap guests passed'
-window_plan form
-tests/form-tenants "$dir/pe"
-window_plan dispatch
-tests/dispatch-tenants "$dir/pe"
-window_plan stamp
-tests/stamp-tenants "$dir/pe"
-window_plan courier
-tests/courier-tenants "$dir/pe"
-window_plan shelf
-tests/shelf-tenants "$dir/pe"
+if [[ ${1:-all} == all ]]; then
+    for app in form dispatch stamp courier shelf; do pair "$app"; done
+fi

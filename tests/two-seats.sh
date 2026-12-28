@@ -32,20 +32,7 @@ trap 'stop_jobs; rm -rf "$base"' EXIT
 mkdir -p build/folio-check
 mkdir -m700 "$base/$first" "$base/$second"
 mkfifo "$base/$first.sync" "$base/$second.sync"
-barrier() {
-    local phase
-    printf %s "$1" >&5
-    if ! IFS= read -t 30 -r -N1 phase <&4 || [[ $phase != "$1" ]]; then
-        echo "$mode did not meet its peer at $1" >&2
-        exit 1
-    fi
-}
-deny_other() {
-    local ack
-    printf '\375' >&7
-    IFS= read -t 8 -r -N1 ack <&8
-    [[ $ack == R ]]
-}
+source tests/peer-control.sh
 visit() {
     if [[ $suite == kanban ]]; then
         if [[ $left == x86_64 ]]; then layout_quartet forward; else layout_quartet reverse; fi
