@@ -6,7 +6,7 @@ const {timingSafeEqual} = require('node:crypto');
 const {check, readPackets, negotiation} = require('./wire.cjs');
 const {Protocol} = require('./protocol.cjs');
 const {Input} = require('./input.cjs');
-const {loginPage, updates} = require('./screen.cjs');
+const {Login, updates} = require('./screen.cjs');
 const {Frames} = require('./frames.cjs');
 
 class Connection {
@@ -54,9 +54,14 @@ class Connection {
     }
     encrypted(tls, protocols) {
         this.protocol = new Protocol(protocols, this);
+        this.options.log(tls.getProtocol() + ' established, waiting for client settings');
         readPackets(tls, packet => {
             if (this.stopped) return false;
-            return this.protocol.packet(packet);
+            const stage = this.protocol.stage;
+            const result = this.protocol.packet(packet);
+            if (stage === 'connect' && this.protocol.stage === 'erect')
+                this.options.log('client settings received');
+            return result;
         }, e => this.fail(e.message));
     }
     guarded(action) {
@@ -66,12 +71,16 @@ class Connection {
     }
     fail(message) {
         if (this.stopped) return;
+        this.reported = true;
         this.options.log((this.protocol?.stage || this.where) + ': ' + message);
         this.close();
     }
     close() {
         if (this.stopped) return;
         this.stopped = true;
+        if (!this.reported && this.protocol && !this.unlocked)
+            this.options.log(this.protocol.stage + ': client closed before attachment');
+        this.login = null;
         this.typed.fill(0);
         clearTimeout(this.timeout);
         clearTimeout(this.timer);
@@ -93,8 +102,10 @@ class Connection {
         // before the generator may encode another rectangle.
         this.scratch = compression ? Buffer.alloc(12288) : null;
         this.input = new Input(layout, this);
-        this.options.log('TLS ready, waiting for session code');
-        this.display(loginPage(this.options.font, 0));
+        this.options.log('TLS ready, waiting for session code (' + depth + ' bits, ' +
+            (compression ? 'RLE' : 'raw') + ')');
+        this.login = new Login(this.options.font);
+        this.display(this.login.render(0));
     }
     event(...args) {
         if (this.stopped) return;
@@ -114,11 +125,13 @@ class Connection {
             this.digits = 0;
             if (valid) {
                 this.unlocked = true;
+                this.login = null;
                 clearTimeout(this.timeout);
                 this.timeout = setTimeout(() => this.fail('display timeout'), 10000);
                 this.input = new Input(this.protocol.layout, this);
                 this.device = this.options.open(rgb => this.guarded(() => {
                     clearTimeout(this.timeout);
+                    this.hasGuestFrame = true;
                     this.display(rgb);
                 }), reason => typeof reason === 'string' ? this.fail(reason) : this.close(), frame => frame === this.current ||
                     frame === this.target || frame === this.previous);
@@ -141,7 +154,8 @@ class Connection {
         // Coalesce rapid login keystrokes. No input bytes reach a worker.
         if (!this.timer) this.timer = setTimeout(() => this.guarded(() => {
             this.timer = null;
-            if (!this.unlocked) this.display(loginPage(this.options.font, this.digits, this.failed));
+            if (!this.unlocked)
+                this.display(this.login.render(this.digits, this.failed, this.previous, this.target));
         }), 35);
     }
     write(record) {
@@ -167,11 +181,17 @@ class Connection {
             if (!this.batch) {
                 if (this.current === this.previous && !this.full) return;
                 this.target = this.current;
+                this.guestBatch = this.hasGuestFrame;
                 this.batch = updates(this.target, this.full ? null : this.previous, this.depth, this.scratch);
                 this.full = false;
             }
             const {value, done} = this.batch.next();
             if (done) {
+                if (this.guestBatch && !this.queued) {
+                    // Queued for the TLS writer. The client may still be drawing.
+                    this.queued = true;
+                    this.options.log('first desktop update queued');
+                }
                 this.previous = this.target;
                 this.batch = null;
             } else this.send(value);

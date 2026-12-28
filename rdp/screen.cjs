@@ -8,10 +8,18 @@ const rowBytes = width * 3, rgbBytes = rowBytes * height;
 
 // This page belongs to the gateway. It must never contain guest data, a
 // username, an authentication code or the value of a key that was typed.
-function loginPage(font, entered, failed = false) {
+const sea = 0x00665a, empty = 0xcad6d2;
+function mark(rgb, i, filled) {
+    const x = 364 + 16 * i + 12 * (i >> 3), color = filled ? sea : empty;
+    const pixel = bytes(color >> 16, color >> 8, color);
+    for (let y = 223; y < 231; y++) {
+        const p = rowBytes * y + 3 * x;
+        rgb.fill(pixel, p, p + 24);
+    }
+}
+function loginPage(font, failed, rgb) {
     check(font.length >= 8 && font.toString('ascii', 0, 4) === 'IBF1' &&
         font.readUInt32LE(4) * 38 + 8 === font.length, 'bad terminal font');
-    const rgb = Buffer.alloc(rgbBytes);
     function box(x, y, w, h, color) {
         check(x >= 0 && y >= 0 && w >= 0 && h >= 0 && x + w <= width && y + h <= height,
             'login page bounds');
@@ -38,7 +46,7 @@ function loginPage(font, entered, failed = false) {
             x += advance * zoom;
         }
     }
-    const ink = 0x18343a, paper = 0xfffcf4, sea = 0x00665a, gold = 0xebb657;
+    const ink = 0x18343a, paper = 0xfffcf4, gold = 0xebb657;
     box(0, 0, width, height, ink);
     box(48, 36, 928, 312, paper);
     box(48, 36, 252, 312, sea);
@@ -55,15 +63,37 @@ function loginPage(font, entered, failed = false) {
     label(344, 155, 'Windows のパスワードは入力しないでください。', ink);
     box(344, 194, 580, 66, 0xd7e5df);
     box(345, 195, 578, 64, 0xffffff);
-    for (let i = 0; i < 32; i++) {
-        const x = 364 + 16 * i + 12 * (i >> 3);
-        box(x, 223, 8, 8, i < entered ? sea : 0xcad6d2);
-    }
+    for (let i = 0; i < 32; i++) mark(rgb, i, false);
     box(780, 282, 144, 40, sea);
     label(803, 294, 'Enter   接続', paper);
     label(344, 294, failed ? 'コードを確認し、もう一度入力してください。' :
         'Backspace で 1 文字戻ります。', failed ? 0xa93d2b : ink);
-    return rgb;
+}
+
+// The diff generator may still be sending target relative to previous.
+// The newest unsent frame can be replaced, even under back pressure.
+class Login {
+    constructor(font) {
+        this.font = font;
+        this.pages = [];
+    }
+    render(count, failed = false, previous, target) {
+        check(Number.isInteger(count) && count >= 0 && count <= 32, 'login marker count');
+        let page = this.pages.find(p => p.rgb !== previous && p.rgb !== target);
+        if (!page) {
+            check(this.pages.length < 3, 'login buffer limit');
+            page = {rgb: Buffer.alloc(rgbBytes)};
+            this.pages.push(page);
+        }
+        if (page.failed !== failed) {
+            loginPage(this.font, failed, page.rgb);
+            page.count = 0;
+            page.failed = failed;
+        }
+        while (page.count < count) mark(page.rgb, page.count++, true);
+        while (page.count > count) mark(page.rgb, --page.count, false);
+        return page.rgb;
+    }
 }
 function bitmap(rgb, depth, x, y, w, h, scratch) {
     const stride = w * (depth / 8);
@@ -116,4 +146,4 @@ function* updates(rgb, previous, depth, scratch) {
         yield bitmap(rgb, depth, x, y, right - x, 4, scratch);
     }
 }
-module.exports = {loginPage, updates};
+module.exports = {Login, updates};

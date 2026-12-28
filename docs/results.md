@@ -1617,6 +1617,10 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 [e97372b2 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963609) では、直接接続の TLS 1.3 と 1.2 の両方でイベント 226 が状態 3 から 10、事象 10、エラー 2147500037 を報告した。これは [E_FAIL (0x80004005)](https://learn.microsoft.com/en-us/windows/win32/seccrypto/common-hresult-values) で、証明書、アクセス制御、接続方式などのどれが原因かを特定できない。ファイルによる起動は 15 秒で接続なし。警告を閉じる操作や証明書の登録は行っていない。
 
+[3930ecd9 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640540) は 25H2 26200.10251 en-US、mstsc 10.0.26100.8875、OpenSSH 9.5.6.5。SSH の設定解析を通過。TLS 1.3 と 1.2 の直接接続でともに初期設定の前に ECONNRESET、ファイル起動は TCP 接続前に観測期限に達した。
+
+[4a965f4e の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501080933) では PowerShell 7.6.11 と .NET 10.0.16 を使い、指定した使い捨て証明書と SAN の検査、Schannel の TLS 1.3 と 1.2、合成した初期設定の送信とサーバー側の解析が両方とも成功。同じジョブの標準 mstsc 10.0.26100.33158 は 2 種の TLS で初期設定の前に切断し、ファイル起動では TCP 接続を観測できなかった。Schannel の比較だけが接続専用の証明書を明示している。証明書を含むクライアント側の判断や切断原因は未確定。転送先確認用の模擬応答試験も通った。
+
 ### メモ帳の RDP 実測
 
 2026-12-28、3930ecd9。`tools/rdp-profile` と `tests/rdp-records`。Linux の専用試験クライアントからローカルの Unix ソケットを使用。SSH、実ネットワーク、Windows の描画時間は含まない。手元は gVisor 上で他の検証と同時実行した。ホスト環境、実行時の負荷と計測回数が異なるため CPU 間の性能比較には使えない。
@@ -1630,15 +1634,29 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 
 起動からメモ帳の表示まで、再接続は再認証を含む。各セッションで 32 回、日本語の選択置換と保存を送り、期待する表示の全画素を受け取るまでの時間を測定。RSS はセッションごとに 7 プロセスを集計し、共有分を重複して含む。切断中は 6 プロセス。CPU は 100 tick/秒での差分。0 は観測期間中の増分がないことを示す。[手元の生データ](rdp-3930ecd9-local.tsv) と [ARM64 の計測ログ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52220061025/job/161483640226) を参照。
 
-[e97372b2 の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963586) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963497) も 4 種のアプリの RDP 試験に通った。両 CPU と手元で Linux x86-64、Linux ARM64、Windows 用の各配布ファイルの SHA-256 はそれぞれ一致した。再現は `tools/rdp-package` と `tests/rdp-package`。[手元](rdp-local.tsv) と [両 CI](rdp-ci.tsv) を `tools/verify-records` で照合できる。前の版と同じく、Server 2025 と日本語版 Windows 11、ホスト型 CI とベアメタルは別に扱う。
+[e97372b2 の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963586) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52222967834/job/161492963497) も 4 種のアプリの RDP 試験に通った。両 CPU と手元で Linux x86-64、Linux ARM64、Windows 用の各配布ファイルの SHA-256 はそれぞれ一致した。再現は `tools/rdp-package` と `tests/rdp-package`。[手元](rdp-e97372b2-local.tsv) と [両 CI](rdp-e97372b2-ci.tsv) を `tools/verify-records` で照合できる。前の版と同じく、Server 2025 と日本語版 Windows 11、ホスト型 CI とベアメタルは別に扱う。
 
 ### 複数のアプリの操作
 
 手元の Linux x86-64 で `tests/rdp-check` の [追加試験](../tests/rdp/workspaces.cjs) が通過。予定表はメニュー、最大化、重なり、移動中に切断して再接続したときの位置復帰、サイズ変更、最小化と窓の切り替え。付箋は 4 プロセスの同時利用、重ねた状態での入力先、未保存時の再接続、保存した 4 ファイルと再起動後の表示。仕分け箱は別 ISA の 2 本の PE それぞれと同じ ISA の自作 DLL、複数選択、仕分け、再接続、移動、再起動を確認。いずれも専用 RDP クライアントから入力し、従来の合成画面の SHA-256 と照合した。別のアプリの保存領域を指定する負の試験では接続コード発行前に拒否した。顧客間の隔離と標準クライアントでの操作は未検証。
 
+絵工房は x64 のマウス入力、ドラッグ、取り消し、BMP 保存、ARM64 側への送信と取り込み、追記と返信、再起動後の再送を確認。回覧板では日本語の下書き、名前付きパイプでの送受信、受領確認、返信、再起動後の Ctrl+Enter を確認。両方とも再接続と終了時の保存内容を照合した。回覧板の最初の試験ではフォーカスの変更と画像更新を一対一に対応させていたため、差分のない画面で待ち続けた。直接の表示記録で [cleared と editing](../tests/courier/frames.sha256) の同一性を確認し、続けて文字を入力して反映先を検査するようにした。
+
 ### ビットマップ圧縮
 
-2026-12-28、手元 Linux x86-64 で `tests/rdp-check` を実行。24 ビットのコード入力画面 1 枚のビットマップ本体は 1,181,760 バイトから 39,317 バイトに減少した。TLS、RDP ヘッダーや SSH は含まない。圧縮を受け入れないクライアントにも未圧縮で送り、画素を照合した。[比較用 FreeRDP](rdp-comparison.md) でも初期画面、アプリ表示、編集、保存の 4 枚が一致した。標準 mstsc の描画は未確認。
+2026-12-28、手元 Linux x86-64 で `tests/rdp-check` を実行。24 ビットのコード入力画面 1 枚のビットマップ更新データは 1,181,760 バイトから 39,317 バイトに減少した。各矩形の更新種別・個数とビットマップ用のヘッダーを含め、外側の Share Data、MCS、X.224、TPKT、TLS、SSH は除いた。圧縮を受け入れないクライアントにも未圧縮で送り、画素を照合した。[比較用 FreeRDP](rdp-comparison.md) でも文書一覧、文書を開いた画面、編集、保存の 4 枚が一致した。標準 mstsc の描画は未確認。
+
+[4a965f4e の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501080782) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501081021) で 4 種の画面と配布物の試験が通過し、両 CPU と手元で 3 アーカイブのハッシュが一致した。[手元の全行](rdp-local.tsv) と [両 CI の全行](rdp-ci.tsv) を保存した。メモ帳で 1 セッション 32 操作をしたときの累計。表示に変化があった中間画面数は実行により変わり得る。
+
+| 環境 | 更新バイト数 e97372b2 → 4a965f4e | CPU tick | 保存表示の中央値 ms |
+|---|---:|---:|---:|
+| 手元 x86-64 | 2,072,330 → 435,772 | 439 → 458 | 109.7 → 120.9 |
+| Linux x86-64 CI | 2,119,020 → 437,423 | 67 → 85 | 10.7 → 12.4 |
+| Linux ARM64 CI | 2,066,240 → 437,003 | 42 → 66 | 7.1 → 11.7 |
+
+圧縮時の更新データは約 79% 減った一方、同時に CPU tick とローカルの待ち時間が増えた。試験用クライアントの復号も待ち時間に含む。別ジョブで 1 回ずつの比較のため因果を特定できない。SSH 経由の実測はまだない。
+
+接続画面の更新では 32 桁の各印だけを変更し、送信が遅い間も比較中の 2 枚を変更しない。通常表示とエラー表示で 0〜32 桁、計 66 枚の RGB を 4a965f4e の全描画と照合した。通常の連続更新で画面バッファーは 2 枚、異なる 2 枚を送信中に入力を続けても最大 3 枚。確認は `tests/rdp-check` 内の [描画試験](../tests/rdp/frames.cjs)。
 
 ## 関連付けの再照会
 

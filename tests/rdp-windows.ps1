@@ -23,6 +23,7 @@ try {
     $version = (Get-Item -LiteralPath $client).VersionInfo.FileVersion
     $digest = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash
     Write-Host "mstsc host=$native version=$version sha256=$digest"
+    Write-Host "mstsc environment interactive=$([Environment]::UserInteractive) sessionZero=$([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0)"
     $suffix = [Guid]::NewGuid().ToString('N')
     $work = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "rdp-$suffix")).FullName
     # Check the same CRLF settings and optional launcher as the Windows
@@ -34,7 +35,7 @@ try {
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        'acd461f6b5b9ade6db60dba1e48216b0b919f49c9c649d7998452b955f70727b') {
+        '5c7b6cb6a8704479634bd546ae9d78f06836b899752820c285553e884900ca05') {
         throw 'Unexpected test launcher'
     }
     $example = '/home/admin/demo/build/rdp.1234AbCd/rdp'
@@ -65,6 +66,11 @@ try {
             } finally { $test.Dispose() }
         }
         Write-Host 'Windows SSH tunnel check accepted TLS-required refusal only'
+        [xml]$fake = '<Event><EventData><Data Name="Error Code">0x80004005</Data><Data Name="Server">123</Data><Data Name="Event">name</Data><Data Name="PreviousState">-1</Data><Data Name="Reason">7</Data><Data Name="NewState">12345678901</Data></EventData></Event>'
+        if ((@(Get-InchikiFields 226 $fake) -join ',') -cne 'event=226 ErrorCode=0x80004005,event=226 PreviousState=-1' -or
+            (@(Get-InchikiFields 1026 $fake) -join ',') -cne 'event=1026 Reason=7' -or
+            @(Get-InchikiFields 42 $fake).Count -ne 0) { throw 'Client event filtering failed' }
+        Write-Host 'Windows client event filter passed'
     }
     function Assert-RejectedLaunch([string]$peer, [string]$endpoint) {
         try { & $launcher -CheckOnly -Login $peer -Socket $endpoint }
@@ -78,7 +84,7 @@ try {
     Assert-RejectedLaunch 'name@host' ('/' + ('x' * 100) + $example)
     [IO.File]::AppendAllText($file, 'x')
     Assert-RejectedLaunch 'name@host' $example
-    Remove-Item -LiteralPath $file
+    [IO.File]::WriteAllText($file, $text, [Text.Encoding]::ASCII)
     Write-Host 'Windows launcher path, argument and setting rejection tests passed'
     # Ask the installed client to parse a synthetic, loopback-only example
     # with no config and exit (-G). No listener, authentication or DNS.
@@ -131,35 +137,14 @@ try {
     $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe'))
     foreach ($line in $lines) { Write-Host $line }
     if ($LASTEXITCODE) { throw 'Local RDP observer failed' }
-    # Only event IDs and allowlisted numeric state changes or reasons from our mstsc PIDs.
-    # Never print an event message, client name, user identity or server address.
-    foreach ($line in $lines) {
-        if ($line -notmatch '^mstsc comparison mode=(\w+) max=([\w.]+) process=(\d+)$') { continue }
-        $label = "$($Matches[1])/$($Matches[2])"
-        $clientPid = [int]$Matches[3]
-        $channel = 'Microsoft-Windows-TerminalServices-RDPClient/Operational'
-        $filter = "*[System[Execution[@ProcessID=$clientPid]]]"
-        $ids = @()
-        try {
-            $events = @(Get-WinEvent -LogName $channel -FilterXPath $filter -MaxEvents 64 -ErrorAction Stop)
-            foreach ($event in $events) {
-                if ($event.TimeCreated -lt $start -or $event.ProcessId -ne $clientPid) { continue }
-                $id = [int]$event.Id
-                $ids += $id
-                if ($id -eq 1026) { $names = @('Reason') }
-                elseif ($id -eq 226) { $names = @('PreviousState','NewState','Event','Error Code') }
-                else { continue }
-                $xml = [xml]$event.ToXml()
-                foreach ($item in $xml.SelectNodes("//*[local-name()='Data']")) {
-                    $field = $item.GetAttribute('Name')
-                    if ($field -cin $names -and $item.InnerText -cmatch '\A(?:-?[0-9]{1,10}|0[xX][0-9a-fA-F]{1,8})\z') {
-                        $key = $field.Replace(' ','')
-                        Write-Host "mstsc $label event=$id $key=$($item.InnerText)"
-                    }
-                }
-            }
-        } catch { Write-Host "mstsc $label client event data unavailable" }
-        if ($ids.Count) { Write-Host "mstsc $label client event IDs $($ids -join ',')" }
+    # Use the same restricted diagnostic as the optional -TraceClient.
+    & {
+        . $launcher -CheckOnly -Login 'operator@127.0.0.1' -Socket $example
+        foreach ($line in $lines) {
+            if ($line -notmatch '^mstsc comparison mode=(\w+) max=([\w.]+) process=(\d+)$') { continue }
+            $label = "$($Matches[1])/$($Matches[2])"
+            Show-InchikiEvents ([int]$Matches[3]) $start $label
+        }
     }
 } finally {
     if ($work) { Remove-Item -LiteralPath $work -Recurse -Force }

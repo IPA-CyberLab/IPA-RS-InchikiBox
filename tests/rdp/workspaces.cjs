@@ -7,6 +7,9 @@ const profiles = {
     notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
     calendar: {suite: 'almanac', first: 'start'},
     sticky: {suite: 'sticky', owner: 'rdp-sticky', check: 'Sticky', first: 'empty', again: 'restored'},
+    stamp: {suite: 'stamp', owner: 'rdp-stamp', check: 'Stamps', first: 'empty', again: 'restart'},
+    courier: {suite: 'courier', owner: 'rdp-courier', check: 'Courier', after: 'CourierNext',
+        first: 'empty', again: 'restart'},
     tray: {suite: 'tray', first: 'empty', again: 'restart'}
 };
 const press = (x, y) => pointer(0x9000, x, y);
@@ -48,6 +51,31 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('fourth', ...next, ...text('雨の日は早めに'), ...ctrl(31));
         await expect('stacked', ...next);
         await expect('spread', ...alt(...shift(...stroke(15))), ...ctrl(49));
+    } else if (profile === 'stamp') {
+        await expect('yellow', ...click(195, 299));
+        await expect('sun', press(92, 92));
+        await expect('short', drag(108, 92));
+        await expect('stripe', drag(124, 92), release(124, 92));
+        await expect('undo', ...click(81, 334));
+        await expect('sun', ...click(92, 92));
+        await expect('saved', ...ctrl(31));
+        await expect('sent', ...click(268, 334));
+        await connect('reconnect');
+        await expect('imported', ...click(909, 334));
+        await expect('mint', ...click(664, 299));
+        await expect('corner', ...click(564, 92));
+        await expect('stored', ...click(670, 334));
+        await expect('reply', ...click(769, 334));
+    } else if (profile === 'courier') {
+        await expect('draft', ...text('明日の打ち合わせ'));
+        await expect('saved', ...ctrl(31));
+        await expect('focus', ...click(645, 119));
+        await expect('answer', ...text('午前十時です'));
+        await expect('delivered', ...click(431, 163));
+        await connect('reconnect');
+        await expect('confirmed', ...click(908, 244));
+        await expect('reply', ...click(925, 162));
+        await expect('seen', ...click(422, 245));
     } else if (profile === 'tray') {
         await expect('missing', ...click(396, 320));
         await expect('all', ...click(86, 320));
@@ -68,4 +96,16 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('reloaded', ...stroke(63));
     } else throw new Error('unexpected application');
 }
-module.exports = {profiles, exercise};
+async function resume(profile, expect, ctrl) {
+    if (profile === 'stamp') {
+        await expect('resend', ...click(269, 334));
+        await expect('returned', ...click(772, 334));
+    } else if (profile === 'courier') {
+        await expect('cleared', ...click(176, 158));
+        // Setting focus leaves exactly the same pixels as 'cleared'.
+        // An RDP delta is due only after the next text is rendered.
+        await expect('updated', ...click(102, 118), ...text('了解しました'));
+        await expect('second', ...ctrl(28));
+    }
+}
+module.exports = {profiles, exercise, resume};

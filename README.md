@@ -6,7 +6,7 @@ Linux上でWindows PE32+の一部を実行するMITライセンスの実験で�
 
 [実測と合否](docs/results.md) · [設計・一次資料](docs/design.md) · [依存と配布](docs/licenses.md) · [OCIとKubernetes](docs/deploy.md) · [ブラウザーから操作](docs/remote.md) · [Windows 標準のリモート デスクトップ接続](docs/rdp.md)
 
-**RDP の試験**　[配布物](docs/rdp.md#配布物から開始) は `tools/rdp-start new` で文書一覧、[`new calendar`、`new sticky`、`new tray`](docs/rdp.md#起動するアプリを選ぶ) で予定表、付箋、仕分け箱を起動できます。ソース版は Linux で `tools/host && tools/rdp-node fetch && tools/rdp-client && tools/rdp-notes new` を実行し、[SSH 転送と証明書の確認](docs/rdp.md) を行います。Windows では標準の「リモート デスクトップ接続」で `InchikiBox.rdp` を開きます。配布物の [起動スクリプト](deploy/Open-InchikiBox.ps1) で SSH 転送と接続をまとめて行うこともできます。接続コードは Linux 端末に表示します。[クライアント別の確認範囲](docs/results.md#rdp) を参照してください。
+**RDP の試験**　[配布物](docs/rdp.md#配布物から開始) は `tools/rdp-start new` で文書一覧、[`new calendar`、`new sticky`、`new tray`、`new stamp`、`new courier`](docs/rdp.md#起動するアプリを選ぶ) で予定表、付箋、仕分け箱、絵工房、回覧板を起動できます。ソース版は Linux で `tools/host && tools/rdp-node fetch && tools/rdp-client && tools/rdp-notes new` を実行し、[SSH 転送と証明書の確認](docs/rdp.md) を行います。Windows では標準の「リモート デスクトップ接続」で `InchikiBox.rdp` を開きます。配布物の [起動スクリプト](deploy/Open-InchikiBox.ps1) で SSH 転送と接続をまとめて行うこともできます。接続コードは Linux 端末に表示します。[クライアント別の確認範囲](docs/results.md#rdp) を参照してください。
 
 ## 最短の再現手順
 

@@ -14,6 +14,8 @@ case "$profile" in
     notes)    suites=(inksetup letterbox inkpad); owner=rdp ;;
     calendar) suites=(almanac); owner=rdp-calendar ;;
     sticky)   suites=(sticky); owner=rdp-sticky ;;
+    stamp)    suites=(stamp); owner=rdp-stamp ;;
+    courier)  suites=(courier); owner=rdp-courier ;;
     tray)     suites=(traysetup tray); owner=rdp-tray ;;
 esac
 for suite in "${suites[@]}"; do
@@ -63,6 +65,9 @@ case "$profile" in
         cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
         images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
         options+=(--defer-child --installed)
+        ;;
+    stamp|courier)
+        images=("tests/$profile"/{x86_64,aarch64}.exe)
         ;;
     calendar)
         images=(tests/almanac/{x86_64,aarch64}.exe)

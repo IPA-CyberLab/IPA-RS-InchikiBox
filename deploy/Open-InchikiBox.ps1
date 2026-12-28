@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Login,
     [Parameter(Mandatory = $true)][string]$Socket,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [switch]$TraceClient
 )
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
@@ -46,6 +47,41 @@ function Assert-InchikiForward([IO.Stream]$Wire) {
         $Wire.ReadByte() -ne -1) {
         throw 'TLS-required RDP endpoint expected.'
     }
+}
+# Restrict optional diagnostics to our own mstsc process. Never write
+# XML, event messages, server or account names, certificates or addresses.
+function Get-InchikiFields([int]$Number,[xml]$Entry) {
+    if ($Number -eq 1026) { $allowed = @('Reason') }
+    elseif ($Number -eq 226) { $allowed = @('PreviousState','NewState','Event','Error Code') }
+    else { return }
+    foreach ($part in $Entry.SelectNodes("//*[local-name()='Data']")) {
+        $field = $part.GetAttribute('Name')
+        if ($field -cin $allowed -and $part.InnerText -cmatch '\A(?:-?[0-9]{1,10}|0[xX][0-9a-fA-F]{1,8})\z') {
+            $key = $field.Replace(' ','')
+            Write-Output "event=$Number $key=$($part.InnerText)"
+        }
+    }
+}
+function Show-InchikiEvents([int]$ClientPid,[datetime]$Since,[string]$Label) {
+    if ($ClientPid -le 0) { return }
+    $channel = 'Microsoft-Windows-TerminalServices-RDPClient/Operational'
+    $filter = "*[System[Execution[@ProcessID=$ClientPid]]]"
+    $ids = @()
+    try {
+        $events = @(Get-WinEvent -LogName $channel -FilterXPath $filter -MaxEvents 64 -ErrorAction Stop)
+        foreach ($record in $events) {
+            if ($record.TimeCreated -lt $Since -or $record.ProcessId -ne $ClientPid) { continue }
+            $number = [int]$record.Id
+            $ids += $number
+            if ($number -eq 1026 -or $number -eq 226) {
+                $entry = [xml]$record.ToXml()
+                foreach ($detail in (Get-InchikiFields $number $entry)) {
+                    Write-Host "mstsc $Label $detail"
+                }
+            }
+        }
+    } catch { Write-Host "mstsc $Label client event data unavailable" }
+    if ($ids.Count) { Write-Host "mstsc $Label client event IDs $($ids -join ',')" }
 }
 Assert-InchikiClientFile
 if ($CheckOnly) {
@@ -96,8 +132,14 @@ try {
     Assert-InchikiClientFile
     if ($tunnel.HasExited) { throw 'SSH connection ended.' }
     Write-Host 'Check the TLS SHA-256 on the Linux console. Do not type Windows credentials.'
-    Start-Process -FilePath $mstsc -ArgumentList @(('"' + $connection + '"'), '/public')
-    [void](Read-Host 'Keep this window open. After closing Remote Desktop, press Enter to end SSH')
+    $begin = Get-Date
+    $viewer = Start-Process -FilePath $mstsc -PassThru -ArgumentList @(('"' + $connection + '"'), '/public')
+    try {
+        [void](Read-Host 'Keep this window open. After closing Remote Desktop, press Enter to end SSH')
+        if ($TraceClient) { Show-InchikiEvents $viewer.Id $begin 'local' }
+    } finally {
+        $viewer.Dispose()
+    }
 } finally {
     if ($null -ne $tunnel) {
         if (!$tunnel.HasExited) { $tunnel.Kill(); [void]$tunnel.WaitForExit(5000) }

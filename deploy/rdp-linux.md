@@ -6,7 +6,7 @@
 tools/rdp-start new
 ```
 
-この例では文書一覧とメモ帳を起動します。別のアプリを選ぶには `tools/rdp-start new calendar`（冬の予定表）、`tools/rdp-start new sticky`（4 枚の付箋）、`tools/rdp-start new tray`（仕分け箱）のいずれかを実行します。どのアプリでも Windows の接続手順は共通です。付箋の保存は Ctrl+S、窓の切り替えは Alt+PageUp / PageDown です。
+この例では文書一覧とメモ帳を起動します。別のアプリを選ぶには `tools/rdp-start new calendar`（冬の予定表）、`tools/rdp-start new sticky`（4 枚の付箋）、`tools/rdp-start new tray`（仕分け箱）、`tools/rdp-start new stamp`（絵工房）、`tools/rdp-start new courier`（回覧板）のいずれかを実行します。どのアプリでも Windows の接続手順は共通です。付箋の保存は Ctrl+S、窓の切り替えは Alt+PageUp / PageDown です。
 
 同梱物の検査後、初回だけ公式の Node.js v24.21.0 を取得し、アーカイブ、実行ファイル、ライセンスを照合します。オフラインで起動するには、同じ CPU 向けに接続を切る前に `tools/rdp-node fetch` を済ませます。ゲストは同梱した自作 PE に限ります。
 

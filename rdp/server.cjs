@@ -105,9 +105,10 @@ function serve(directory, ephemeral) {
     process.stdout.on('error', () => shutdown(1));
 }
 function loginCheck(font) {
-    const {loginPage} = require('./screen.cjs');
-    loginPage(font, 0);
-    loginPage(font, 0, true);
+    const {Login} = require('./screen.cjs');
+    const screen = new Login(font);
+    screen.render(0);
+    screen.render(0, true);
 }
 try {
     check(process.argv.length === 4 && ['serve', 'ephemeral'].includes(process.argv[3]),

@@ -1,12 +1,12 @@
 # Windows 標準の「リモート デスクトップ接続」で試す
 
-メモ帳、予定表、付箋、仕分け箱を 1024 × 384 の 1 画面で操作する実験です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
+メモ帳、予定表、付箋、仕分け箱、絵工房、回覧板を 1024 × 384 の 1 画面で操作する実験です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
 
 ## 配布物から開始
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 4 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 6 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
@@ -18,8 +18,10 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
 | `tools/rdp-start new sticky` | [4 枚の付箋](remote.md#机の付箋) | 文字を入力、Enter で次の欄、Ctrl+S で保存、Ctrl+N で重ねる |
 | `tools/rdp-start new tray` | [仕分け箱](remote.md) | 左で文書を複数選び「保管する」、右で選び「受信に戻す」 |
+| `tools/rdp-start new stamp` | [絵工房](remote.md#絵工房で小さな-bmp-を作る) | 色を選びマスを塗る。Ctrl+Z で戻す。左から送信して右で取り込む |
+| `tools/rdp-start new courier` | [回覧板](remote.md#回覧板で連絡をやり取りする) | 下書きを Ctrl+S で保存。Ctrl+Enter で送り、相手側で確認・返信 |
 
-起動ごとに保存先を分けます。メモ帳、付箋、仕分け箱は次回も起動時に表示された `RESUME` の後ろを実行して再開できます。予定表は接続を切っても Linux のプロセスが動いている間だけ選択状態を維持します。アプリの選択は Linux 側に限定し、RDP から実行ファイルの指定はできません。
+起動ごとに保存先を分けます。メモ帳、付箋、仕分け箱、絵工房、回覧板は次回も起動時に表示された `RESUME` の後ろを実行して再開できます。予定表は接続を切っても Linux のプロセスが動いている間だけ選択状態を維持します。アプリの選択は Linux 側に限定し、RDP から実行ファイルの指定はできません。
 
 ## Linux 側でソースから開始
 
@@ -73,6 +75,25 @@ mstsc.exe .\InchikiBox.rdp
 5. 接続先の証明書は起動ごとに作る自己署名のサーバー証明書です。証明書を表示し、SSH 端末の `TLS SHA-256` と照合します。SHA-256 が表示されない場合、公開証明書だけを **DER エンコードのバイナリ X.509** で保存し、`Get-FileHash .\station.cer -Algorithm SHA256` で確認できます。コロンを除いた 64 桁が一致しない場合、確認できない場合は接続しません。信頼ストアへの追加や警告の恒久的な無効化は不要です。
 6. 日本語の接続画面で `CODE` の 32 桁を半角英数で入力し、Enter を押します。Backspace で 1 桁、Esc で入力全体を消せます。連続 3 回失敗すると該当の受付を終了します。接続開始後の TLS と画面準備、コード入力には各 120 秒の上限があります。
 
+## 接続できない場合
+
+起動スクリプトの末尾に `-TraceClient` を付けると、リモート デスクトップ接続を閉じ、転送終了の Enter を押した時に、その起動で作ったプロセスについてイベント番号と一部の数値が出ます。記録がない場合や権限がない場合は読み取りを終了します。設定の変更や管理者権限の追加は不要です。
+
+```powershell
+.\Open-InchikiBox.ps1 -Login $Login -Socket $Socket -TraceClient
+```
+
+| Linux に最後に出た行の一部 | 確認できたこと | 次の確認 |
+|---|---|---|
+| `TLSv1.2` または `TLSv1.3 established` | サーバー側で TLS を確立 | 証明書を確認できるか。資格情報を求められたら中止 |
+| `connect: client closed` または `connect: TLS transport error` | クライアントの初期設定を受け取る前に切断 | Windows 側のイベント番号を確認。原因はこの行からは判定できない |
+| `client settings received` | 初期設定を受信 | 続く段階で対応できない形式がなかったか |
+| `waiting for session code` | コード画面の送信準備が完了 | 日本語のコード画面が見えるか |
+| `seat attached` | コード認証に成功し、表示の中継を起動 | アプリが動いているか |
+| `first desktop update queued` | アプリの初回画像の送信をキューに追加 | Windows に実際に表示され、操作できるか |
+
+転送確認が失敗したら、既に別の接続がないか、SSH がその Unix ソケットへの転送を許しているか、接続先が今回のパスかを確認してください。共有する場合は上の段階名と数値だけにしてください。起動端末には秘密の接続コードが含まれます。
+
 ## 操作と終了
 
 - 文書一覧の「開く」か Ctrl+O で、左の x64 プロセスから右の ARM64 プロセスを起動します。Ctrl+A で選択して編集し、Ctrl+S で保存します。確認用にはまず半角英数を使ってください。RDP の Unicode 入力と日本語の描画を試験しています。
@@ -108,6 +129,8 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 2026-12-28 確認。[mstsc の起動引数](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/mstsc)、[RDP ファイルの設定](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties)、[Windows の警告と発行元](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings)、[Windows の OpenSSH](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh-overview)、[ssh のローカルポートからリモートソケットへの転送](https://man.openbsd.org/ssh.1)。Windows 11 の更新や管理ポリシーによる表示差を含め、確認した組み合わせだけを [結果](results.md#rdp) に記録します。
 
 2026-12-28 確認。Windows 11 のクライアント用に [Windows PowerShell 5.1 のプロセス起動](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process?view=powershell-5.1)、[ファイルの照合](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/get-filehash?view=powershell-5.1)、[実行ポリシー](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1) と [NetTCPIP](https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-nettcpconnection?view=windowsserver2025-ps) を参照。比較用に [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-7.5) を使用。
+
+2026-12-28 確認。Windows PowerShell 5.1 の [Get-WinEvent](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent?view=powershell-5.1) を使い、対象の [ProcessID](https://learn.microsoft.com/en-us/windows/win32/wes/eventschema-execution-systempropertiestype-element) と時刻で絞り込む。Windows の比較では .NET の [UserInteractive](https://learn.microsoft.com/en-us/dotnet/api/system.environment.userinteractive?view=net-10.0) と [SessionId](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.sessionid?view=net-10.0) が 0 かどうかも記録する。ダイアログの内容や人が操作可能な状態かどうかは観測していない。
 
 ## Windows の比較ジョブ
 

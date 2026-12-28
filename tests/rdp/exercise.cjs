@@ -7,7 +7,7 @@ const {createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
 const {setTimeout: delay} = require('node:timers/promises');
-const {open, packet, handshake, clientInfo, initial, keyboard, scan, unicode,
+const {open, hello, packet, handshake, clientInfo, initial, keyboard, scan, unicode,
     pointer, Display} = require('./client.cjs');
 
 const dir = process.argv[2], socket = dir + '/rdp';
@@ -35,13 +35,15 @@ async function run(server) {
     assert.equal(fs.lstatSync(socket).mode & 511, 0o600);
     const reject = net.connect(socket);
     await once(reject, 'connect');
-    // Same short header as the Windows SSH preflight. No user fields.
-    reject.write(Buffer.from('030000130ee000000000000100080000000000', 'hex'));
+    reject.write(hello(0));
     const reply = await packet(reject);
-    assert.equal(reply.toString('hex'), '0ed000000000000300080001000000');
     assert.equal(reply[7], 3);
     assert.equal(reply.readUInt32LE(11), 1);
     await closed(reject);
+    // A clean TLS disconnect before GCC must leave the endpoint reusable.
+    const early = await open(socket, cert);
+    early.end();
+    await closed(early);
     const bad = await open(socket, cert);
     bad.write(initial(24, 0));
     await closed(bad);
@@ -114,13 +116,22 @@ async function run(server) {
     reduced.input(scan(1));
     await closed(low);
 }
-const child = spawn('tools/rdp', ['serve', dir], {stdio: ['pipe', 'pipe', 'inherit']});
-const exit = once(child, 'exit');
+const child = spawn('tools/rdp', ['serve', dir], {stdio: ['pipe', 'pipe', 'pipe']});
+const exit = once(child, 'close');
+let diagnostics = '';
+child.stderr.on('data', chunk => {
+    diagnostics += chunk.toString();
+    process.stderr.write(chunk);
+});
 process.exitCode = 1;
 run(child).then(async () => {
     child.stdin.end('\n');
     const [status] = await exit;
     assert.equal(status, 0);
+    assert.match(diagnostics, /RDP TLSv1\.[23] established, waiting for client settings/);
+    assert.match(diagnostics, /RDP connect: client closed before attachment/);
+    assert.match(diagnostics, /RDP client settings received/);
+    assert.equal((diagnostics.match(/RDP first desktop update queued/g) || []).length, 3);
     assert.ok(!fs.existsSync(socket));
     process.exitCode = 0;
 }).catch(error => {

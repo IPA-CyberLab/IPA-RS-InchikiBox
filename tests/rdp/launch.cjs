@@ -11,10 +11,10 @@ const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cj
 const root = require('node:path').resolve(__dirname, '../..');
 const kit = process.argv[2] === '--kit';
 const launcher = kit ? 'tools/rdp-start' : 'tools/rdp-notes';
-const {profiles, exercise} = require('./workspaces.cjs');
+const {profiles, exercise, resume} = require('./workspaces.cjs');
 const profile = process.argv[3] || 'notes';
 assert.ok(Object.hasOwn(profiles, profile));
-const {suite, owner, check, first, again} = profiles[profile];
+const {suite, owner, check, first, again, after = check} = profiles[profile];
 const frames = {};
 const path = root + '/tests/' + suite + '/frames.sha256';
 for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
@@ -22,6 +22,7 @@ for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
     assert.equal(app, suite);
     frames[name] = hash;
 }
+if (profile === 'courier') assert.equal(frames.cleared, frames.editing);
 let volume, previous, fingerprint;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 // The standard Windows client commonly sends scan codes only. Exercise
@@ -106,6 +107,8 @@ async function station(start) {
             }
         } else if (start) {
             await exercise(profile, expect, connect, ctrl);
+        } else {
+            await resume(profile, expect, ctrl);
         }
         previous = secret;
         fingerprint = pin;
@@ -116,7 +119,7 @@ async function station(start) {
         assert.ok(!fs.existsSync(socket.slice(0, -4)));
         if (check) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
-            execFileSync(root + '/build/dirunit', ['--state-scope', scope, check, volume + '/session']);
+            execFileSync(root + '/build/dirunit', ['--state-scope', scope, start ? check : after, volume + '/session']);
         }
         console.log('RDP ' + profile + (start ? ' operation passed' :
             ' restart passed, rotated certificate and code, rejected previous code'));

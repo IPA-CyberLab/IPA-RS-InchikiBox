@@ -142,3 +142,35 @@ for (const broken of [[0x61], [0xf3, 0, 0], [0x84, 0], [0, 1], [0x60], [0x65, 1,
 assert.throws(() => encode(Buffer.alloc(127), 32, 2, scratch), /extent/);
 assert.throws(() => encode(Buffer.alloc(128), 32, 2, Buffer.alloc(127)), /extent/);
 console.log('RDP 16/24-bit raw and RLE bitmaps, 31/32, 287/288 and four-line rectangles passed');
+
+// Compare with the concatenated RGB frames of the original full redraw,
+// for every marker count in the normal and failed states. While TLS stalls,
+// neither of the two frames in a pending diff may be reused for new input.
+const {Login} = require('../../rdp/screen.cjs');
+const loginFont = require('node:fs').readFileSync('fonts/IB16.ibf');
+const pages = new Login(loginFont);
+const digest = require('node:crypto').createHash('sha256');
+let last;
+for (const failed of [false, true]) {
+    for (let i = 0; i <= 32; i++) {
+        const next = pages.render(i, failed, last, last);
+        assert.notEqual(last, next);
+        digest.update(next);
+        last = next;
+    }
+}
+assert.equal(digest.digest('hex'), 'd55cb2243cb5acb69c9f2e83233f0b7b3ce3dcd5fb0369731b59b9b205915e31');
+assert.equal(pages.pages.length, 2);
+const other = pages.render(12, false, last);
+const before = Buffer.from(last), old = Buffer.from(other);
+for (let n = 32; n >= 0; n--) {
+    const now = pages.render(n, false, other, last);
+    assert.notEqual(now, last);
+    assert.notEqual(now, other);
+    if (n === 12) assert.deepEqual(now, old);
+}
+assert.deepEqual(last, before);
+assert.deepEqual(other, old);
+assert.equal(pages.pages.length, 3);
+for (const bad of [-1, 33, 0.5]) assert.throws(() => pages.render(bad), /marker count/);
+console.log('RDP login pixels, deletion and stalled output passed');
