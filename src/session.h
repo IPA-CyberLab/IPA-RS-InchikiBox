@@ -216,6 +216,7 @@ enum {
     NetworkReceive,
     NetworkComplete,
     DeployFiles,
+    ReadMedia,
     Key,
     Chunk = 256
 };

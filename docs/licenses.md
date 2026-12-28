@@ -592,3 +592,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28、[MSI 概要情報](../src/msisummary.h)、[プロパティ](../src/msiproperties.h)、[条件式](../src/msicondition.h)、[試験パッケージと生成元](../tests/msipkg) は自作 MIT。サーバー側は自作の解析処理だけを含む。ビルド専用ツールは既存の LLVM 18.1.3 で自作のソースを静的リンクし、埋め込みには既存の od と awk で自作バイト列を数値化した。追加ライブラリ、外部のコード生成断片、Windows 由来のファイルはない。生成物は試験 PE にだけ収録し、Tailscale の本体もデータも含めない。
 
 2026-12-28、[インストールの仲介](../src/deployfiles.h)、[サービスホスト](../guest/system)、[クライアント](../tests/msiinstall) は自作 MIT。既存の監査済み LLVM 18.1.3、手書きの DEF と自作の試験用 MSI を使用。非公開の作業領域に置いた [Windows 版 Tailscale 1.106.6](tailscale.md#導入媒体の確認) は利用者指定の独立したアプリ媒体。MIT プロジェクトの依存に追加しない。ソース、試験、CI、OCI、接続キットに取り込まず、第三者向け再配布やホスティングは未許諾として扱う。
+
+2026-12-28、[読み取り専用媒体](../src/media.h)、[複合ファイルの部分読み込み](../src/cfbcursor.h)、[Windows 用の照会 PE](../tests/msimedia) と [試験データ](../tests/range.h) は独自実装 MIT。LLVM 18.1.3 の監査済み設定と手書きの DEF で生成した。Windows-1252 の該当範囲は同じ符号位置への数値変換で、変換表の取り込みはない。公式 MSI 1.106.6 は [ワークスペース内の利用者指定媒体](tailscale.md#導入媒体の確認) として読み取り専用で使用。ビルド、依存、サンプル、Git、OCI、リモート接続用の配布物すべてから除外する。

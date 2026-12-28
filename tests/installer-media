@@ -1,0 +1,73 @@
+#!/bin/bash
+# Use only the self-authored package embedded in our immutable test guest.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in tests/{msipkg,msimedia}; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f || -L $f || -p $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+match() {
+    local expected=$1 code=$2 rc=0
+    shift 2
+    timeout 10 build/inchiki "$@" >"$work/actual" || rc=$?
+    [[ $rc == "$code" ]]
+    printf %s "$expected" | cmp - "$work/actual"
+}
+reject() {
+    local rc=0
+    timeout 8 build/inchiki --msi-media "$1" tests/msimedia/x86_64.exe \
+        >"$work/actual" 2>"$work/errors" || rc=$?
+    [[ $rc != 0 && $rc != 124 && ! -s $work/actual ]]
+    grep -Fq "$2" "$work/errors"
+}
+for arch in x86_64 aarch64; do
+    pe=tests/msipkg/$arch.exe
+    msi=$work/$arch.msi
+    offset=$(grep -aob $'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' "$pe" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    dd if="$pe" bs=1 skip="$offset" count=6144 status=none >"$msi"
+    chmod 0400 "$msi"
+    digest=$(sha256sum <"$msi" | cut -d' ' -f1)
+    grep -Fxq "$digest  $arch/Files.msi" tests/msipkg/PACKAGES.sha256
+    template=x64
+    if [[ $arch == aarch64 ]]; then template=Arm64; fi
+    for reader in x86_64 aarch64; do
+        expected="count=9 template=$template;1041 page=500 word=8"
+        match "$expected" 0 --msi-media "$msi" "tests/msimedia/$reader.exe"
+        match "$expected" 0 --msi-media "$msi" --args private "tests/msimedia/$reader.exe"
+        echo "MSI reader=$reader media=$arch $expected"
+    done
+    [[ $digest == "$(sha256sum <"$msi" | cut -d' ' -f1)" ]]
+    match 'MSI error 1619' 1 "tests/msimedia/$arch.exe"
+done
+ln -s "$msi" "$work/link"
+ln -s "$work" "$work/dir"
+reject "$work/link" 'open read-only package media'
+reject "$work/dir/$arch.msi" 'open read-only package media'
+reject "$work/../$(basename "$work")/$arch.msi" 'open read-only package media'
+mkfifo -m 0400 "$work/pipe"
+reject "$work/pipe" 'private owned regular media'
+ln "$msi" "$work/alias"
+reject "$msi" 'private owned regular media'
+unlink "$work/alias"
+chmod 0600 "$msi"
+reject "$msi" 'private owned regular media'
+truncate -s 6143 "$msi"
+chmod 0400 "$msi"
+reject "$msi" 'invalid package media size'
+chmod 0600 "$msi"
+truncate -s 6144 "$msi"
+printf '\x01\x00\x00\x00' | dd of="$msi" bs=1 seek=516 conv=notrunc status=none
+chmod 0400 "$msi"
+match 'MSI error 1620' 1 --msi-media "$msi" tests/msimedia/aarch64.exe
+echo 'MSI media mode, symlink, hardlink, parent traversal, pipe, truncation and FAT cycle rejected'

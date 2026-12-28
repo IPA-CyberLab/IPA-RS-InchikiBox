@@ -47,9 +47,7 @@ static u64 generation;
 // Keep parent resolution inside the launcher's chosen directory chain.
 // Only the trusted launch path is used. No component comes from guest I/O.
 // Legacy volumes keep their existing handling of intermediate symlinks.
-static long open_state_fd(const char *path, int flags) {
-    if (!state_scope[0])
-        return sys(OpenAt, -100, (long)path, flags, 0600, 0);
+static long open_private_fd(const char *path, int flags) {
     enum { StateDirectory = Audit == 0xc000003e ? 0x10000 : 0x4000 };
     const int search = 0x200000 | 0x80000 | StateNoFollow | StateDirectory;
     int base = -100;
@@ -117,7 +115,8 @@ static void state_open(const char *path, int create) {
         state_magic[7] |= 0x80;
     // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
     int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
-    long fd = open_state_fd(path, flags);
+    long fd = state_scope[0] ? open_private_fd(path, flags)
+                             : sys(OpenAt, -100, (long)path, flags, 0600, 0);
     if (fd < 3)
         fail(create ? "cannot create new state" : "open state", -fd);
     u8 st[256];

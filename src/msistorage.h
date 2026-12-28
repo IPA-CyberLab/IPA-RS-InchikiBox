@@ -110,8 +110,8 @@ static int msi_decode_string(MsiData *db, const u8 *bytes, unsigned n, unsigned 
             ch = decode_sjis(bytes, n, &used);
         else if (page == UTF8)
             ch = decode_utf8(bytes, n, &used);
-        else if (ch > 127)
-            return 0;
+        else if (ch > 127 && (page != 1252 || ch < 0xa0))
+            return 0; // The printable Latin-1 range in Windows-1252 is identical.
         if (!ch || ch > 0x10ffff || (ch >= 0xd800 && ch <= 0xdfff) || !used || used > n ||
             db->used + 1 + (ch >= 65536) > MsiUnits)
             return 0;

@@ -122,3 +122,26 @@ tests/winsock
 |---|---:|---|
 | AMD64 | 171610112 | [9b7bef47bc3b6eb717118fc591413321eb0737c59b801c5347ec71dd25cab38b](https://pkgs.tailscale.com/stable/tailscale-setup-1.106.6-amd64.msi.sha256) 一致 |
 | ARM64 | 178188288 | [a1eee062b29e7cb4464e212d29aa7f2c7dad526ba2ac710d1d8070515e0b0e99](https://pkgs.tailscale.com/stable/tailscale-setup-1.106.6-arm64.msi.sha256) 一致 |
+
+### 公式 MSI の概要を互換環境内で照会
+
+2026-12-28、Linux x86-64 コンテナ、外部通信禁止。公式の各ファイルを [専用の読み取り専用媒体](design.md#大きな-msi-の読み取り専用媒体) に指定し、[自作の Windows PE](../tests/msimedia) のみを実行した。表示値は `MsiGetSummaryInformationW` と `MsiSummaryInfoGetPropertyW` の戻り値から組み立てた。動作確認を目的に第三者プログラムを実行したり、配布物へ取り込んだりしていない。
+
+| 媒体 | 自作 PE x64 | 自作 PE ARM64 | 項目数 | 最小 Installer 版 | Word Count |
+|---|---|---|---:|---:|---:|
+| Tailscale 1.106.6 AMD64 | `x64;1033` | `x64;1033` | 14 | 500 | 2 |
+| Tailscale 1.106.6 ARM64 | `Arm64;1033` | `Arm64;1033` | 14 | 500 | 2 |
+
+[Template](https://learn.microsoft.com/en-us/windows/win32/msi/template-summary) の 1033 はパッケージの言語 ID。[Word Count](https://learn.microsoft.com/en-us/windows/win32/msi/word-count-summary) の 2 は圧縮ソースを示す。小さな非圧縮パッケージで確認したファイル配置だけでは導入できない。署名、製品登録、圧縮ファイル、サービス、ドライバー、認証は未検証。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/installer-media
+# 利用者が利用権限と上記のハッシュを確認した私有媒体を指定する。
+# Git 管理外の作業領域内、所有者本人、0400、リンク数 1、パスにシンボリックリンクなし。
+build/inchiki --msi-media "$MSI" tests/msimedia/x86_64.exe
+build/inchiki --msi-media "$MSI" tests/msimedia/aarch64.exe
+```
+
+自動試験は自作 MSI だけで完結する。媒体指定がない場合は 1619、参照する構造が壊れている場合は 1620 を報告する。

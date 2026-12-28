@@ -18,3 +18,7 @@ GetExitCodeThread
 ResumeThread
 SetEnvironmentVariableW
 GetEnvironmentVariableW
+GetStdHandle
+WriteFile
+QueryPerformanceCounter
+QueryPerformanceFrequency

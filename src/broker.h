@@ -44,7 +44,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+        reply ? (m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
@@ -121,6 +121,7 @@ static u64 utc_filetime(void) {
     return ((u64)utc[0] + 11644473600ul) * 10000000ul + utc[1] / 100;
 }
 #include "state.h"
+#include "media.h"
 static void restrict_syscalls(void) {
     struct filter {
         u16 code;
@@ -158,6 +159,7 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker ? out : 1),
         ALLOW_FD(Write, worker ? out : 2),
         ALLOW_FD(state_fd < 0 || worker ? Exit : Pread, state_fd),
+        ALLOW_FD(media_fd < 0 || worker ? Exit : Pread, media_fd),
         ALLOW_FD(state_fd < 0 || worker ? Exit : Pwrite, state_fd),
         ALLOW_FD(state_fd < 0 || worker ? Exit : DataSync, state_fd),
         {21, 0, 1, worker ? Exit : Wait4},
@@ -176,6 +178,9 @@ static void restrict_syscalls(void) {
         call(Read, 999, 0, 0) != -1 || call(Pread, in, 0, 0) != -1 ||
         call(Pwrite, out, 0, 0) != -1 || call(DataSync, out, 0, 0) != -1)
         fail("seccomp self-test", worker);
+    if (media_fd >= 0 && (call(Pwrite, media_fd, 0, 0) != -1 || call(Read, media_fd, 0, 0) != -1 ||
+                          call(Write, media_fd, 0, 0) != -1 || call(DataSync, media_fd, 0, 0) != -1))
+        fail("read-only media filter", 0);
     if (worker)
         for (unsigned i = 0; i < clients; i++) {
             if ((channels[i].reply[0] != (int)in && call(Read, channels[i].reply[0], 0, 0) != -1) ||
@@ -458,6 +463,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == ReadMedia) {
+        read_media(m);
+        respond(c);
+        return;
+    }
     if (m->op == DeployFiles) {
         disk_now = utc_filetime();
         deploy_request(i,m);
@@ -628,6 +638,8 @@ static _Noreturn void broker(void) {
     initial_volume();
     if (state_path)
         state_open(state_path, 0);
+    if (media_path)
+        open_media();
     restrict_syscalls();
     state_load();
     dns_seed(&loopback->dns, monotonic());

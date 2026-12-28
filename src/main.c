@@ -269,6 +269,8 @@ void boot(long *args) {
             read_blob(&font, 0, files[1]);
             font_data = font.data;
             font_length = font.used;
+        } else if (same_option((char *)files[0], "--msi-media") && !media_path) {
+            media_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--state") && !state_path) {
             state_path = (const char *)files[1];
         } else if (same_option((char *)files[0], "--args") && !suffix[0]) {
@@ -364,7 +366,7 @@ void boot(long *args) {
         fail("usage: inchiki [--volume-kib N] [--state-scope TENANT/SESSION] --create-state FILE | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

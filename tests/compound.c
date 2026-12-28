@@ -127,12 +127,18 @@ static void info_set(void) {
     encode(raw + 44, 4, ~0u);
     CHECK(!msi_info_read(&db, &data, raw, sizeof(raw)));
 }
+#include "range.h"
 void boot(void) {
     catalog();
     info_set();
+    sparse_media();
+    skewed_tree();
+    western_strings();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = make(sector);
         CHECK(cfb_read(&c, image, length));
+        extent = length;
+        CHECK(verify_range(image));
         CHECK(c.count == 6 && c.rootSize == 448 && c.stream[0].size == 4);
         CHECK(decode(c.data + c.stream[0].offset, 4) == 0x00030001);
         for (unsigned at = 0; at < length; at += 512)
@@ -181,10 +187,13 @@ void boot(void) {
         image[512 * (i + 1)] = i;
     }
     CHECK(cfb_read(&c, image, n + 4096) && c.count == 7);
+    extent = n + 4096;
+    CHECK(verify_range(image));
     CHECK(c.stream[3].size == 4096);
     for (unsigned i = 0; i < 8; i++)
         CHECK(c.data[c.stream[3].offset + 512 * i] == 12 - i);
     dword(image + 512 + 5 * 4, 12);
+    CHECK(!verify_range(image));
     CHECK(!cfb_read(&c, image, n + 4096));
     quit(0);
 }

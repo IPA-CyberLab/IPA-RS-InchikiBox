@@ -16,6 +16,11 @@ typedef struct {
 API __declspec(noreturn) void ExitProcess(U);
 API int CloseHandle(H);
 API U GetLastError(void);
+typedef unsigned long long Q;
+API H GetStdHandle(U);
+API int WriteFile(H, const void *, U, U *, H);
+API int QueryPerformanceFrequency(Q *);
+API int QueryPerformanceCounter(Q *);
 API U WaitForSingleObject(H, U);
 API U WaitForMultipleObjects(U, const H *, int, U);
 API W *GetCommandLineW(void);
@@ -66,6 +71,29 @@ static void check(int ok, U code) {
             WaitForSingleObject(peer[i].process, 3000);
         }
     ExitProcess(code);
+}
+// Record a real timeout separately from a failed wait and a wrong exit
+// value. Never read GetExitCodeThread more than once after termination.
+static void wait_primary(U i) {
+    U first = WaitForSingleObject(peer[i].thread, 0);
+    if (!first)
+        return;
+    check(first == 258, 40 + i);
+    Q before = 0, after = 0, frequency = 0;
+    check(QueryPerformanceFrequency(&frequency) && frequency && QueryPerformanceCounter(&before),
+          60);
+    U waited = WaitForSingleObject(peer[i].thread, 2000);
+    check(QueryPerformanceCounter(&after) && after >= before, 61);
+    char row[] = "primary 0 first=258 wait_us=00000000\n";
+    row[8] += i;
+    U us = (U)((after - before) * 1000000 / frequency), wrote = 0;
+    for (U j = 0; j < 8; j++) {
+        row[sizeof(row) - 3 - j] += us % 10;
+        us /= 10;
+    }
+    check(WriteFile(GetStdHandle(-11), row, sizeof(row) - 1, &wrote, 0) && wrote == sizeof(row) - 1,
+          62);
+    check(!waited, 63 + i);
 }
 static void run_child(U i) {
     W value[40];
@@ -135,9 +163,7 @@ void start(void) {
     for (U i = 0; i < count; ++i) {
         U code;
         check(GetExitCodeProcess(all[i], &code) && code == codes[i], 24 + i);
-        // Distinguish which observation failed without retrying the read.
-        // ExitProcess must have signaled this thread before the process.
-        check(WaitForSingleObject(peer[i].thread, 0) == 0, 40 + i);
+        wait_primary(i);
         check(GetExitCodeThread(peer[i].thread, &code), 43 + i);
         check(code != 259, 46 + i);
         check(code == codes[i], 27 + i);

@@ -1939,3 +1939,9 @@ tests/installer-package
 `tests/system-services` は起動ごとに 19 バイトを生成し、2 番目の媒体ファイルを省略、短縮して失敗させ、ディレクトリが残らないことを確認する。正しいデータで再試行し、再設置による上書きを拒否。媒体を削除してから両ファイルを照合し、プロセス終了後に別の ISA の PE が同じ状態を開いて読み返した。別のスコープで同じ状態を開く試みは拒否され、別の新規状態に配置先は見えなかった。初期の試験名に含まれた下線がスコープ制約で拒否されたため、試験名を修正し制約を維持した。通信の隔離や製品の登録、GUI の確認は含まない。
 
 比較記録として [0d4066c2 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52283600795/job/161689547369) は表照会と COM 初期化が 0、相対パスでの制限付きパッケージオープンは 1619。導入要求を発行する試験は Windows 参照環境では実行しない。
+
+### 読み取り専用 MSI とプロセス終了の再検査
+
+2026-12-28、Linux x86-64 コンテナ。`tests/installer-media` で自作 MSI 2 件と PE 2 件の全 4 通りを A/W のそれぞれで確認した。権限、リンク、パス遡行、FIFO、切り詰め、FAT 循環は拒否した。[公式 MSI の概要読み取り](tailscale.md#公式-msi-の概要を互換環境内で照会) は別の手動試験で、第三者コードは未実行。[cace3552 の Windows x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52284536527/job/161692656033) は `MsiOpenPackageExW` に絶対パスを渡すと制限付きセッションも終了値 0。
+
+[6dc208f3 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52285506455/job/161695901132) は先行する `triolaunch` で終了値 40。[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) の記載順と異なり、子プロセスの通知直後に第 1 主スレッドの待機が 0 以外を返した。以前の記録では WAIT_TIMEOUT と API 失敗を区別できなかった。新しい [試験](../tests/triolaunch/client.c) は初回の 0 ミリ秒待機を維持し、258 のときだけ上限 2 秒の追加待機時間をマイクロ秒単位で標準出力に記録する。通知後の終了値を一度だけ取得し、未通知・取得失敗・終了値不一致を区別する。手元の `tests/launch-set` は追加待機の出力も失敗扱いにし、全 16 通りで出力なし、終了値 0。

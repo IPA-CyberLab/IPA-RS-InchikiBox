@@ -1,9 +1,12 @@
+#include "msimedia.h"
 static u32 msi_open_info(int wide, const u64 *a) {
     if (!a[3] || (!(u32)a[0] && !a[1]))
         return 87;
     if (a[2])
         return 50;
     access_at(a[3], 4, W);
+    if (!(u32)a[0] && msi_media_name(a[1], wide))
+        return msi_media_info(a[3]);
     unsigned index;
     if ((u32)a[0]) {
         MsiObject *o = msi_lookup(a[0]);

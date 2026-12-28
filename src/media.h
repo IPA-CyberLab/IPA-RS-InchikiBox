@@ -1,0 +1,48 @@
+// The launcher opts into one private read-only medium. Only the broker
+// opens it, after forking. No filename, fd or host mapping crosses IPC.
+enum { MediaMax = 256 * 1024 * 1024 };
+static const char *media_path;
+static int media_fd = -1;
+static u32 media_length;
+static void open_media(void) {
+    long fd = open_private_fd(media_path, StateNoFollow | 0x800 | 0x80000);
+    if (fd < 3)
+        fail("open read-only package media", -fd);
+    u8 st[256];
+    unsigned mode = Audit == 0xc000003e ? 24 : 16;
+    if (call(StatFd, fd, st, 0))
+        fail("inspect package media", 0);
+    reject_state_stdio(st);
+    if (decode(st + mode, 4) != 0100400 ||
+        decode(st + (mode == 24 ? 28 : 24), 4) != (u64)call(Owner, 0, 0, 0) ||
+        decode(st + (mode == 24 ? 16 : 20), mode == 24 ? 8 : 4) != 1)
+        fail("need a private owned regular media file (0400, one link)", 0);
+    if (call(FileLock, fd, 1 | 4, 0) || call(StatFd, fd, st, 0))
+        fail("package media lock or stat", 0);
+    u64 size = decode(st + 48, 8);
+    if (size < 1536 || size > MediaMax || size % 512)
+        fail("invalid package media size", size);
+    media_fd = fd;
+    media_length = size;
+}
+static void read_media(Message *m) {
+    unsigned n = m->n;
+    m->value = media_fd < 0 ? 2 : 87;
+    m->n = m->b = 0;
+    if (media_fd < 0 || !n || n > sizeof(m->data) || m->a > media_length || n > media_length - m->a)
+        return;
+    unsigned used = 0;
+    while (used < n) {
+        long got = sys(Pread, media_fd, (long)(m->data + used), n - used, m->a + used, 0);
+        if (got == -4)
+            continue;
+        if (got <= 0) {
+            m->value = 30;
+            return;
+        }
+        used += got;
+    }
+    m->value = 0;
+    m->n = n;
+    m->b = media_length;
+}
