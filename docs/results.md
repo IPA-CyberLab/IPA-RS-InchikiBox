@@ -2335,3 +2335,9 @@ Linux x86-64 の `tests/runtime-values` で `serviceid` の x64 / ARM64 とも�
 ### 2026-12-28 COM のクラスオブジェクト
 
 手元の Linux x86-64 で `tests/runtime-values` の `factory` は x64 と ARM64 の両方で `register=0 made=1 denied=1 refs=1`。登録元の IUnknown と IClassFactory の先頭アドレスが異なる場合、取得、生成、非対応 IID の拒否、取り消し、取り消し後の未登録エラーを確認した。`--args private` で重複登録、集約拒否、解除番号の不一致、COM の入れ子の終了、プロセス外要求の拒否も試した。`tests/associations` はクラス照会の変更後も両 ISA で文書の再読込まで通過。既存の `tests/native-entrypoints` は作業環境で `7de4c0ea` 相当の初期スレッド復帰修正後に全件終了 0。実機 Windows 11 26H2 日本語は未検証。
+
+### 2026-12-28 シェルの仮想関数表と貼り付けの比較
+
+作業環境 Linux x86-64 で `tests/runtime-values` の `comfolder` を x64 / ARM64 で実行。IUnknown の同一性、7 引数の呼び出し、参照の解放、属性、表示名、大小文字を無視する比較、破損 PIDL、削除済みファイル、UNC の拒否を確認。`tests/systems.c` は生成前のページ、書き込み、データページの実行とコード末尾の越境を拒否した。SHGetDesktopFolder からの取得は成功。直接の CLSID_ShellDesktop 起動は 0x80040154 で未対応。日本語版 Windows 11 26H2 は未検証。
+
+[7060d3f3 の Linux CI 両側](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52364907254) はグループ変更と主スレッドの復帰を含めて成功。[同じ版の補助 Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52364907254/job/161965978100) で `editpaste` の 8 番目の貼り付けだけが空になった。96 ワード中 0 始まりの 43、44、45 が 0。同じ PE ハッシュの先行 3 回はすべて完全一致。手元も両ゲスト各 3 回一致。原因は未確定。結果を `deleted-only.txt` に保存し、使い捨ての補助 Windows に限ってこの全記録と一致した場合だけ既存の `editsecret` と同様に再試行する。最終的に通常の期待値への完全一致が必要。対象版の合格条件は変更していない。

@@ -694,3 +694,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。COM 識別子、仮想レジストリ照会、`classid` は公開仕様と公開識別子による自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def で生成。OLE のバイナリ、レジストリハイブ、SDK のコードは組み込まない。
 
 2026-12-28。クラスファクトリの管理、`factory` の 2 つの仮想関数表と試験クラスは自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def でビルド。外部サーバー、ホスト COM、Windows 固有部品の組み込みはない。
+
+2026-12-28。COM の分岐、シェルフォルダー、PIDL、`comfolder` は公開 ABI による自作 MIT。既存の Ubuntu LLVM 18.1.3 と自作 .def を使用。`editpaste` の再試行条件は自作 PE の観測値 96 個。第三者のシェル部品、アイコンやコードを同梱しない。

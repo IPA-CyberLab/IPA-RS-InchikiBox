@@ -569,6 +569,8 @@ static void instruction(void) {
         finish_apc();
     else if (pc == ONCE_RETURN)
         finish_once_callback();
+    else if (pc - COM_GATE < ComKinds * ComSlotCount * GateStride)
+        com_gateway();
     else if (pc == LANGUAGE_GATE)
         fail("direct call to language handler", pc);
     else if (pc == DISPATCH_GATE && dispatcher.active && !running)

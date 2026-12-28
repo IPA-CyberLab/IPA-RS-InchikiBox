@@ -1,0 +1,105 @@
+// Two lazily visible guest pages. The first has interface pointers and
+// method tables (R); the second contains interpreted ABI stubs (RX).
+// Host pointers and reference counts stay private to this worker.
+enum {
+    DesktopKind,
+    ComKinds,
+    ComSlotCount = 32,
+    ComObjectStart = Page / 2,
+    ComObjectCount = (Page - ComObjectStart) / 8
+};
+#define COM_GATE (APC_RETURN + GateStride)
+#define COM_OBJECTS (COM_TABLE + ComObjectStart)
+_Static_assert(ComKinds *ComSlotCount *GateStride <= Page, "COM stub span");
+_Static_assert(ComKinds *ComSlotCount * 8 <= ComObjectStart, "COM method tables");
+typedef struct {
+    unsigned refs, kind, owner;
+} ComObject;
+static ComObject com_objects[ComObjectCount];
+static unsigned next_com_object;
+static unsigned com_arity(unsigned method) {
+    static const u8 desktop[] = {3, 1, 1, 7, 4, 5, 5, 4, 4, 4, 7, 4, 6};
+    unsigned slot = method % ComSlotCount, kind = method / ComSlotCount;
+    if (kind == DesktopKind && slot < sizeof desktop)
+        return desktop[slot];
+    return 0;
+}
+static void com_publish(void) {
+    if (com_pages)
+        return;
+    for (unsigned i = 0; i < ComKinds * ComSlotCount; i++) {
+        if (!com_arity(i))
+            continue;
+        encode(com_data + i * 8, 8, COM_CODE + i * GateStride);
+        // Same indirect transfer as an imported system service. The
+        // interpreted code and the private token both use guest addresses.
+        u8 *insn = com_code + i * GateStride;
+        encode(insn, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);
+        encode(insn + 8, 8, COM_GATE + i * GateStride);
+    }
+    com_pages = 1;
+}
+static int com_supports(unsigned kind, u64 riid) {
+    u64 first = load(riid, 8), last = load(riid + 8, 8);
+    if (last != 0x46000000000000c0ul)
+        return 0;
+    if (!first) // IID_IUnknown
+        return 1;
+    return kind == DesktopKind && first == 0x214e6; // IID_IShellFolder
+}
+static u32 com_offer(unsigned kind, u64 riid, u64 output) {
+    if (!output)
+        return ComPointer;
+    save(output, 8, 0);
+    if (kind >= ComKinds || (riid && !com_supports(kind, riid)))
+        return ComNoInterface;
+    for (unsigned i = 0; i < ComObjectCount; i++) {
+        unsigned k = next_com_object++ % ComObjectCount;
+        ComObject *o = com_objects + k;
+        if (o->refs)
+            continue;
+        com_publish();
+        *o = (ComObject){1, kind, running};
+        encode(com_data + ComObjectStart + 8 * k, 8, COM_TABLE + 8 * ComSlotCount * kind);
+        save(output, 8, COM_OBJECTS + 8 * k);
+        return 0;
+    }
+    return ComNoMemory;
+}
+static u32 desktop_method(unsigned slot, const u64 *a);
+static u32 com_dispatch(unsigned method, const u64 *a) {
+    u64 off = a[0] - COM_OBJECTS;
+    unsigned kind = method / ComSlotCount, slot = method % ComSlotCount;
+    if (!com_pages || (off & 7) || off >= ComObjectCount * 8u)
+        return ComPointer;
+    ComObject *o = com_objects + off / 8;
+    if (!o->refs || o->kind != kind)
+        return ComPointer;
+    if (o->owner != running)
+        return ComSameThread;
+    if (!slot) {
+        if (!a[1] || !a[2])
+            return ComPointer;
+        save(a[2], 8, 0);
+        if (!com_supports(kind, a[1]))
+            return ComNoInterface;
+        if (o->refs == ~0u)
+            return ComNoMemory;
+        o->refs++;
+        save(a[2], 8, a[0]);
+        return 0;
+    }
+    if (slot == 1) {
+        if (o->refs == ~0u)
+            fail("COM reference limit", a[0]);
+        return ++o->refs;
+    }
+    if (slot == 2) {
+        if (!--o->refs)
+            encode(com_data + ComObjectStart + off, 8, 0);
+        return o->refs;
+    }
+    if (kind == DesktopKind)
+        return desktop_method(slot, a);
+    return ComNotImplemented;
+}

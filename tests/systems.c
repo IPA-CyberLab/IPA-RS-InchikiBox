@@ -553,6 +553,25 @@ static void unequal_image_slots(void) {
     current->room = exe.room = library_count = 0;
     current = &exe;
 }
+static void com_access(void) {
+    handler_count = 1;
+    CHECK(!com_pages);
+    CHECK(!cpu_access(COM_TABLE, 8, R) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(COM_CODE, 4, X) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    com_pages = 1;
+    CHECK(cpu_access(COM_TABLE, 8, R) == com_data);
+    CHECK(cpu_access(COM_CODE, 4, X) == com_code);
+    CHECK(!cpu_access(COM_TABLE, 8, W) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(COM_TABLE, 4, X) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(COM_CODE, 4, W) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    CHECK(!cpu_access(COM_CODE + Page - 2, 4, X) && pending_trap == GuestAccess);
+    pending_trap = handler_count = com_pages = 0;
+}
 void boot(void) {
     section_moves();
     unequal_image_slots();
@@ -561,6 +580,7 @@ void boot(void) {
     system_bytes = storage;
     build_system_image = populate_system;
     for (arm = 0; arm <= 1; arm++) {
+        com_access();
         system_profile();
         os_api_checks();
         for (unsigned i = 1; i < SystemLimit; i++)

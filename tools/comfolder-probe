@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/comfolder
+for arch in x86_64 aarch64; do
+    out=build/comfolder/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 ole32 shell32 shlwapi; do
+        llvm-dlltool -m "$m" -d "tests/comfolder/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/comfolder/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ole32.lib" "$out-shell32.lib" "$out-shlwapi.lib"
+done
+(cd build/comfolder && sha256sum *.exe >SHA256SUMS)
+cmp tests/comfolder/SHA256SUMS build/comfolder/SHA256SUMS

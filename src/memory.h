@@ -22,6 +22,10 @@ static unsigned incoming_length;
 // Keep a copy on a read-only guest page, isolated from the class records.
 #define CLASS_MENUS (STACK + 0x50000ul)
 static u8 *class_menu_page;
+#define COM_TABLE (STACK + 0x60000ul)
+#define COM_CODE (COM_TABLE + Page)
+static int com_pages;
+static u8 com_data[Page], com_code[Page];
 static u8 var_page[Page];
 static unsigned var_size;
 enum { LoaderSpan = 5 * Page };
@@ -141,6 +145,14 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     off = addr - CLASS_MENUS;
     if (class_menu_page && mode == R && off < Page && n <= Page - off)
         return class_menu_page + off;
+    if (com_pages) {
+        off = addr - COM_TABLE;
+        if (mode == R && off < Page && n <= Page - off)
+            return com_data + off;
+        off = addr - COM_CODE;
+        if ((mode == R || mode == X || mode == (R | X)) && off < Page && n <= Page - off)
+            return com_code + off;
+    }
     off = addr - AUX_STACK;
     if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
         unsigned index = off / STRIDE + 1;

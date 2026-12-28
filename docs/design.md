@@ -2052,3 +2052,11 @@ Windows 11 の [NetGetJoinInformation](https://learn.microsoft.com/en-us/windows
 2026-12-28。Win32 の [CoRegisterClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coregisterclassobject)、[CoRevokeClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-corevokeclassobject)、[CoGetClassObject](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cogetclassobject)、[CoCreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cocreateinstance)、[IClassFactory::CreateInstance](https://learn.microsoft.com/en-us/windows/win32/api/unknwn/nf-unknwn-iclassfactory-createinstance) を参照。
 
 COM 初期化済みのゲストスレッドが `CLSCTX_INPROC_SERVER` と `REGCLS_MULTIPLEUSE` で公開したクラスを最大 16 件保持する。登録時に AddRef し、取り消しまたは最後の明示的な CoUninitialize で Release を呼ぶ。生成では QueryInterface が返した IClassFactory ポインターを使い、CreateInstance の HRESULT を返す。関数ポインターはゲストの実行許可と ARM64 のアラインメントを検査して呼び出す。クラスの有効期間と個々のインスタンスの参照数は分ける。終了したスレッドは検索対象外。別スレッドへのマーシャリング、未承認 DLL、外部サーバー、DCOM、明示解除しないまま終了する場合の解放通知は未対応。
+
+### デスクトップのシェルフォルダー
+
+2026-12-28。Win32 の [SHGetDesktopFolder](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetdesktopfolder)、[IShellFolder](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ishellfolder)、[ParseDisplayName](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishellfolder-parsedisplayname)、[CompareIDs](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishellfolder-compareids)、[SFGAO](https://learn.microsoft.com/en-us/windows/win32/shell/sfgao)、[STRRET](https://learn.microsoft.com/en-us/windows/win32/api/shtypes/ns-shtypes-strret)、[SHGetPathFromIDListW](https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/nf-shlobj_core-shgetpathfromidlistw) を参照。
+
+最初のシェルオブジェクト作成時に 4 KiB の読み取り専用ページにゲスト用仮想関数表とインターフェースポインターを置く。別の 4 KiB にその ISA の短い分岐命令を生成して解釈する。ゲストには RX として見え、Linux に実行可能メモリを求めない。スレッド、オブジェクトの種類、参照寿命、スロットと引数数を検査してからメソッドを呼ぶ。解放でゲスト側の仮想関数表ポインターも消す。
+
+自作 PIDL にはセッション内の正規化済みパスを格納する。呼び出し元が書き換えた場合に備え長さ、形式、終端と構成要素を再検査する。属性はブローカーに問い合わせる。名前と PIDL は CoTaskMemFree で解放できる。リモート名、バインドコンテキスト、仮想フォルダーの列挙、別スレッドへの受け渡しと未対応のメソッドはエラーで返す。

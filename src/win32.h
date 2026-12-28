@@ -102,6 +102,8 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "assocquery.h"
 #include "comid.h"
 #include "comfactory.h"
+#include "combridge.h"
+#include "comfolder.h"
 #include "argv.h"
 #include "resources.h"
 #include "messageformat.h"
@@ -121,24 +123,51 @@ static void detect_compatibility(void) {
         app_level = level;
     }
 }
-static void gateway(void) {
-    unsigned id = (pc - GATE) / GateStride;
-    if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
-        fail("unbound import", pc);
-    u64 a[13] = {0}, sp = reg[4];
+static u64 windows_arguments(unsigned count, u64 *a) {
+    u64 sp = reg[4];
     if (arm) {
         if (reg[31] & 15)
             fail("ARM64 SP alignment", reg[31]);
-        for (unsigned i = 0; i < services[id].arity; i++)
+        for (unsigned i = 0; i < count; i++)
             a[i] = i < 8 ? reg[i] : load(reg[31] + 8 * (i - 8), 8);
     } else {
         if ((sp & 15) != 8)
             fail("x64 RSP alignment", sp);
         access_at(sp, 40, R);
         const unsigned ids[] = {1, 2, 8, 9};
-        for (unsigned i = 0; i < services[id].arity; i++)
+        for (unsigned i = 0; i < count; i++)
             a[i] = i < 4 ? reg[ids[i]] : load(sp + 8 * (i + 1), 8);
     }
+    return sp;
+}
+static void windows_return(u64 sp) {
+    if (!driver_worker)
+        save(TEB + 0x68, 4, last_error);
+    if (arm)
+        pc = reg[30];
+    else {
+        pc = load(sp, 8);
+        reg[4] += 8;
+    }
+    if (apcs[running].deliver)
+        start_apc();
+}
+static void com_gateway(void) {
+    unsigned method = (pc - COM_GATE) / GateStride;
+    unsigned count = com_arity(method);
+    if (!com_pages || (pc - COM_GATE) % GateStride || !count || count > 13)
+        fail("unpublished COM method", pc);
+    u64 a[13] = {0}, sp = windows_arguments(count, a);
+    if (!driver_worker)
+        last_error = load(TEB + 0x68, 4);
+    reg[0] = com_dispatch(method, a);
+    windows_return(sp);
+}
+static void gateway(void) {
+    unsigned id = (pc - GATE) / GateStride;
+    if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
+        fail("unbound import", pc);
+    u64 a[13] = {0}, sp = windows_arguments(services[id].arity, a);
     if (id == ApiExitProcess) {
         exit_process(a[0]);
         return;
@@ -211,6 +240,10 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiSHGetDesktopFolder || id == ApiSHGetPathFromIDListW) {
+            reg[0] = shell_object_api(id, a);
+            break;
+        }
         if (id == ApiIUnknown_QueryService) {
             reg[0] = unknown_service(a);
             break;
@@ -473,16 +506,7 @@ static void gateway(void) {
     default:
         fail("unknown service", id);
     }
-    if (!driver_worker)
-        save(TEB + 0x68, 4, last_error);
-    if (arm)
-        pc = reg[30];
-    else {
-        pc = load(sp, 8);
-        reg[4] += 8;
-    }
-    if (apcs[running].deliver)
-        start_apc();
+    windows_return(sp);
     if (id == ApiStartServiceCtrlDispatcherW && reg[0]) {
         dispatcher.return_pc = pc;
         pc = DISPATCH_GATE;
