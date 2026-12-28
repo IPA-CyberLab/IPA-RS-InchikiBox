@@ -1650,6 +1650,12 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 
 [1f51cb7a の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52226943686/job/161505653049) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52226943686/job/161505652767) で、絵工房と回覧板を加えた 6 種の接続試験、両 CPU の ELF 検査と配布物の起動、各 PE のコンソール試験 88 件が通過。3 アーカイブの SHA-256 は手元と両 CI でファイルごとに一致した。[Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52226943686/job/161505653079) でイベントの数値抽出と独立した Schannel 接続の試験が通過。UserInteractive=True、SessionId は 0 以外。標準クライアントの直接接続は TLS 1.2 と TLS 1.3 で切断。設定ファイルからの起動は TCP 接続前にタイムアウトした。ウィンドウの内容は取得していない。
 
+### 予定表と 2 冊の日別メモ
+
+2026-12-28、手元の Linux x86-64 で [直接の操作試験](../tests/daybook-ui) と [RDP 操作](../tests/rdp/workspaces.cjs) を実行した。[予定表](../tests/almanac/SHA256SUMS) と [日別メモ](../tests/daybook/SHA256SUMS) は各 ISA 1 本ずつで同時に 4 プロセス。12 月の 2 行目を ARM64 から x64 の 1 月へ転記し、日付変更、別日の追記、保存、一覧表示、未保存での RDP 再接続、終了と再起動に成功した。直接試験ではさらに月の担当 ISA を入れ替えて再起動し、[26 枚の基準画像のハッシュ](../tests/daybook/frames.sha256) と [月ごとの 3,984 バイト](../tests/daybook/verify.h) を照合した。RDP は再起動時に接続コードと証明書を更新し、前回のコードを拒否した。
+
+[独立したクライアント](rdp-comparison.md) でも、起動から保存まで 18 画面の RGB と各画面の操作欄が一致した。Windows 標準クライアントと日本語版 Windows 11 での操作は未検証。
+
 ### ビットマップ圧縮
 
 2026-12-28、手元 Linux x86-64 で `tests/rdp-check` を実行。24 ビットのコード入力画面 1 枚のビットマップ更新データは 1,181,760 バイトから 39,317 バイトに減少した。各矩形の更新種別・個数とビットマップ用のヘッダーを含め、外側の Share Data、MCS、X.224、TPKT、TLS、SSH は除いた。圧縮を受け入れないクライアントにも未圧縮で送り、画素を照合した。[比較用 FreeRDP](rdp-comparison.md) でも文書一覧、文書を開いた画面、編集、保存の 4 枚が一致した。標準 mstsc の描画は未確認。

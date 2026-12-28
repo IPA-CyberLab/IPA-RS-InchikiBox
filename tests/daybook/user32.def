@@ -1,0 +1,23 @@
+LIBRARY USER32.dll
+EXPORTS
+InvalidateRect
+UpdateWindow
+BeginPaint
+EndPaint
+FillRect
+SetFocus
+SetWindowTextW
+DestroyWindow
+PostQuitMessage
+DefWindowProcW
+RegisterClassW
+CreateWindowExW
+SendMessageW
+ShowWindow
+PeekMessageW
+GetKeyState
+TranslateMessage
+DispatchMessageW
+MsgWaitForMultipleObjectsEx
+GetWindowTextW
+GetClientRect

@@ -6,6 +6,7 @@ const {pointer, scan, unicode} = require('./client.cjs');
 const profiles = {
     notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
     calendar: {suite: 'almanac', first: 'start'},
+    diary: {suite: 'daybook', owner: 'rdp-diary', check: 'Daybook', first: 'start', again: 'start'},
     sticky: {suite: 'sticky', owner: 'rdp-sticky', check: 'Sticky', first: 'empty', again: 'restored'},
     stamp: {suite: 'stamp', owner: 'rdp-stamp', check: 'Stamps', first: 'empty', again: 'restart'},
     courier: {suite: 'courier', owner: 'rdp-courier', check: 'Courier', after: 'CourierNext',
@@ -47,6 +48,26 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('smaller', ...alt(...stroke(15)));
         await expect('parked', ...click(466, 408));
         await expect('smaller', ...click(338, 408));
+    } else if (profile === 'diary') {
+        const next = click(338, 408);
+        await expect('january', ...next);
+        await expect('dec', ...next);
+        await expect('first', ...text('大掃除'));
+        await expect('second', ...stroke(28), ...text('台所の片付け'));
+        await expect('save', ...ctrl(31));
+        await expect('select', ...ctrl(30), ...ctrl(46));
+        await expect('jan', ...next);
+        await expect('paste', ...ctrl(47));
+        await expect('later', ...stroke(65));
+        await expect('more', ...text('書き初め'), ...ctrl(31));
+        await expect('wide', ...click(572, 408));
+        await expect('restore', ...click(687, 408));
+        await expect('back', ...stroke(64));
+        await expect('decagain', ...click(230, 408));
+        await expect('click', ...click(70, 192));
+        await expect('edit', ...text('買い物'));
+        await connect('edit');
+        await expect('finish', ...click(407, 300));
     } else if (profile === 'sticky') {
         const next = alt(...stroke(15));
         await expect('first', ...text('便せんと切手'), ...stroke(28), ...text('青い封筒'), ...ctrl(31));
@@ -104,7 +125,14 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profile === 'stamp') {
+    if (profile === 'diary') {
+        const next = click(338, 408);
+        await expect('january', ...next);
+        await expect('redec', ...next);
+        await expect('reone', ...click(69, 121));
+        await expect('rejan', ...next);
+        await expect('repaste', ...stroke(64));
+    } else if (profile === 'stamp') {
         await expect('resend', ...click(269, 334));
         await expect('returned', ...click(772, 334));
     } else if (profile === 'courier') {

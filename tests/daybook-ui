@@ -1,0 +1,96 @@
+#!/bin/bash
+# Each file migrates between guest ISAs. The broker's clipboard connects
+# different EDIT controls without giving either process a host pathname.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+[[ $# == 0 ]]
+program=tests/almanac
+for suite in "$program" tests/daybook; do
+    (cd "$suite"; sha256sum -c --strict SHA256SUMS)
+done
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    rm -rf "$dir"
+}
+trap cleanup EXIT
+mode=daybook
+host=$dir
+layout=--workspace
+volume=$dir/vol
+mkdir -p build/folio-check
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/daybook/frames.sha256
+source tests/remote-helper.sh
+open_quartet() {
+    left=$1
+    right=$2
+    options=(--extra-window "tests/daybook/$right.exe" --extra-window "tests/daybook/$left.exe"
+        --process-args 1 1 --process-args 2 2 --process-args 3 1 --process-args 4 2)
+    start
+    expect_frame start
+    send 224 1 0 0
+    expect_frame january
+    send 224 1 0 0
+}
+build/inchiki --create-state "$volume"
+open_quartet x86_64 aarch64
+expect_frame dec
+text 0 大掃除
+expect_frame first
+send 0 13
+text 0 台所の片付け
+expect_frame second
+control 0 S
+expect_frame save
+control 0 A
+control 0 C
+expect_frame select
+send 224 1 0 0
+expect_frame jan
+control 0 V
+expect_frame paste
+send 0 118
+expect_frame later
+text 0 書き初め
+control 0 S
+expect_frame more
+send 224 4 0 0
+expect_frame wide
+send 224 5 0 0
+expect_frame restore
+send 0 117
+expect_frame back
+send 224 2 0 0
+expect_frame decagain
+click 0 70 192
+expect_frame click
+text 0 買い物
+expect_frame edit
+click 0 407 300
+expect_frame finish
+stop
+build/dirunit Daybook "$volume"
+open_quartet x86_64 aarch64
+expect_frame redec
+click 0 69 121
+expect_frame reone
+send 224 1 0 0
+expect_frame rejan
+send 0 117
+expect_frame repaste
+stop
+open_quartet aarch64 x86_64
+expect_frame crossdec
+send 0 117
+expect_frame crossearlier
+send 224 1 0 0
+expect_frame crossjan
+send 0 117
+expect_frame crossprior
+stop
+build/dirunit Daybook "$volume"
+echo 'Two calendars and two diaries passed, including clipboard, restart and swapped guest architectures'

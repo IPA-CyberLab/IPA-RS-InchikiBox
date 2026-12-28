@@ -13,6 +13,7 @@ tools/preflight build/inchiki build/seat
 case "$profile" in
     notes)    suites=(inksetup letterbox inkpad); owner=rdp ;;
     calendar) suites=(almanac); owner=rdp-calendar ;;
+    diary)    suites=(almanac daybook); owner=rdp-diary ;;
     sticky)   suites=(sticky); owner=rdp-sticky ;;
     stamp)    suites=(stamp); owner=rdp-stamp ;;
     courier)  suites=(courier); owner=rdp-courier ;;
@@ -72,6 +73,11 @@ case "$profile" in
     calendar)
         images=(tests/almanac/{x86_64,aarch64}.exe)
         options+=(--process-args 1 1 --process-args 2 2)
+        ;;
+    diary)
+        images=(tests/almanac/{x86_64,aarch64}.exe)
+        options+=(--extra-window tests/daybook/aarch64.exe --extra-window tests/daybook/x86_64.exe
+            --process-args 1 1 --process-args 2 2 --process-args 3 1 --process-args 4 2)
         ;;
     sticky)
         images=(tests/sticky/{x86_64,aarch64}.exe)
