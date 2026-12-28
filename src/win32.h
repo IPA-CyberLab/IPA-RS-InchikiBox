@@ -242,6 +242,9 @@ static void gateway(void) {
         reg[0] = result;
         break;
     }
+    case IpHelperCall:
+        reg[0] = iphelper_api(id, a);
+        break;
     case ServiceCall:
         reg[0] = service_api(id, a);
         break;

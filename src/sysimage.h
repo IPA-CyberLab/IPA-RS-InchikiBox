@@ -2,11 +2,14 @@
 // as guest memory. There is no host code pointer or native executable page.
 #include "contract.h"
 static const char *const module_names[SystemLimit] = {
-    [Kernel32] = "kernel32.dll", [User32] = "user32.dll",         [Gdi32] = "gdi32.dll",
-    [Imm32] = "imm32.dll",       [Advapi32] = "advapi32.dll",     [Ntdll] = "ntdll.dll",
-    [NtKernel] = "ntoskrnl.exe", [KernelBase] = "kernelbase.dll", [FileVersion] = "version.dll",
-    [Msimg32] = "msimg32.dll",   [Shell32] = "shell32.dll",       [Ole32] = "ole32.dll",
-    [Shlwapi] = "shlwapi.dll",   [Ws2] = "ws2_32.dll"};
+    [Kernel32] = "kernel32.dll",   [User32] = "user32.dll",
+    [Gdi32] = "gdi32.dll",         [Imm32] = "imm32.dll",
+    [Advapi32] = "advapi32.dll",   [Ntdll] = "ntdll.dll",
+    [NtKernel] = "ntoskrnl.exe",   [KernelBase] = "kernelbase.dll",
+    [FileVersion] = "version.dll", [Msimg32] = "msimg32.dll",
+    [Shell32] = "shell32.dll",     [Ole32] = "ole32.dll",
+    [Shlwapi] = "shlwapi.dll",     [Ws2] = "ws2_32.dll",
+    [Iphlpapi] = "iphlpapi.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))

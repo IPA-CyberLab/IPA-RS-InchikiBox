@@ -3,6 +3,7 @@
 enum {
     StreamCall,
     WinsockCall,
+    IpHelperCall,
     OverlapCall,
     PortCall,
     NativeIoCall,

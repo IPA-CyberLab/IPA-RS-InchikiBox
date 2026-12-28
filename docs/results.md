@@ -1857,3 +1857,9 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 ### 内部名
 
 手元 Linux x86-64 の 2 種の Windows PE で、数値アドレスの変換、内部名の正引き、数値指定の逆引き、550 回の解放と再割り当て、外部の名前を渡したときのエラーを照合した。RDP の再起動時は保存ファイルの照会前後の SHA-256 と名前を照合した。最初の試験では Node が診断用に渡すソケットを拒否したため、CLI が子の診断を非公開の作業ファイルで受け取るようにした。起動時の検査と syscall の制限は変更していない。
+
+[b7e3bf1c の 2 ホスト](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52268165365) で Linux x86-64 と AArch64 の各行が共通 PE の 88 件ずつを両列で通過。各ホストの UDP、TCP、名前変換と RDP 再開も通過した。[Windows Server 2025 の x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52268165365/job/161638211238) では UDP、TCP、名前変換が終了値 0。標準 mstsc の TLS 接続は画面に到達しなかった。
+
+### IP Helper
+
+手元の Linux x86-64 で [両 PE](../tests/iphelper/SHA256SUMS) を各 2 回、`tests/winsock` で実行した。基本のアダプター列挙、IPv4 テーブル、経路、識別子の相互変換と、互換環境専用の短いバッファー、終端直後の番兵、別の GUID、外部経路がない場合の動作に成功した。Windows 側ではホスト名や構成を記録しない。ゲスト側のアドレスを用いて確認する。

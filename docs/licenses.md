@@ -560,3 +560,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### ホスト名の照会
 
 2026-12-28。[自作の照会スクリプト](../tools/rdp-hostname) と既存の [コンピューター名を読む 2 本の PE](../tests/winlabels/SHA256SUMS) を Linux 用 RDP キットに収録した。どちらも自作 MIT。Windows 用の配布物には追加しない。[Winsock の照会試験](../tests/wsname) も自作 MIT で、既存の LLVM 18.1.3 のみで生成した。Linux の名前解決ライブラリ、外部 DNS、Windows DLL を使用していない。
+
+### IP Helper
+
+2026-12-28、[互換 API](../src/iphelper.h)、[試験 PE と宣言](../tests/iphelper)、[生成手順](../tools/iphelper-probe) は自作 MIT。[公開仕様](design.md#ip-helper-とセッション内の経路) に基づいており Windows SDK、実在する IPHLPAPI.DLL、Linux のネットワーク管理ライブラリを組み込まない。試験 PE は監査済み LLVM 18.1.3 で生成した。配布するランタイムには自作の実装だけを含める。

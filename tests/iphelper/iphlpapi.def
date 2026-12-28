@@ -1,0 +1,16 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetAdaptersAddresses
+GetIpAddrTable
+GetNetworkParams
+GetBestInterface
+GetBestInterfaceEx
+GetNumberOfInterfaces
+ConvertInterfaceIndexToLuid
+ConvertInterfaceLuidToIndex
+ConvertInterfaceLuidToAlias
+ConvertInterfaceAliasToLuid
+ConvertInterfaceLuidToGuid
+ConvertInterfaceGuidToLuid
+GetNetworkConnectivityHint
+GetNetworkConnectivityHintForInterface
