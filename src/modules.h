@@ -137,10 +137,10 @@ static const GuestImage *process_image_path(u64 handle, int need_dos) {
     Message m = {.op = ProcessInfo, .a = QueryProcessId, .value = handle};
     if (!rpc(&m))
         return 0;
-    unsigned slot = 1;
+    unsigned slot = 0;
     while (slot < clients && m.b != guest_pid(slot))
         ++slot;
-    if (!child_mode || process_slot() || slot >= clients)
+    if (slot >= clients || (slot != process_slot() && (!child_mode || process_slot() || !slot)))
         fail("invalid process query reply", m.b);
     if (need_dos && m.c) {
         error(31);

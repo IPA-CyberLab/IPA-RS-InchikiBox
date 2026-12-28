@@ -1,0 +1,32 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in processview processtime;do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+dir=$(mktemp -d)
+cleanup(){
+    for entry in "$dir"/{child.exe,out,err};do
+        if [[ -f $entry ]]; then unlink "$entry";fi
+    done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+for parent in x86_64 aarch64;do
+    file=tests/processview/$parent.exe
+    timeout 12 build/inchiki "$file" </dev/null >"$dir/out" 2>"$dir/err"
+    [[ ! -s $dir/err && $(cat "$dir/out") == 'priority=1 current=499500 stale=6' ]]
+    rc=0
+    timeout 12 build/inchiki --args private "$file" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 79 && ! -s $dir/out && ! -s $dir/err ]]
+    echo "Guest process $parent own time, class, masks, self-termination and stale handle"
+    for child in x86_64 aarch64;do
+        cp "tests/processtime/$child.exe" "$dir/child.exe"
+        cmp "tests/processtime/$child.exe" "$dir/child.exe"
+        timeout 12 build/inchiki --child "tests/processtime/$parent.exe" "$dir/child.exe" \
+            </dev/null >"$dir/out" 2>"$dir/err"
+        [[ ! -s $dir/err && $(cat "$dir/out") == 'terminated=2146435131' ]]
+        echo "Guest process $parent child $child suspended, query, exit times and protected parent"
+    done
+done

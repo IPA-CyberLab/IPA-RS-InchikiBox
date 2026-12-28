@@ -206,6 +206,37 @@ static u64 create_process(const u64 *a, int wide) {
 static u64 process_api(unsigned id, const u64 *a) {
     if (id == ApiGetBinaryTypeW || id == ApiGetBinaryTypeA)
         return binary_type(a[0], a[1], id == ApiGetBinaryTypeW);
+    if (id == ApiOpenProcess) {
+        Message open = {.op = ProcessInfo, .a = AcquireProcess, .b = (u32)a[0],
+                        .c = (u32)a[2], .value = (u32)a[1]};
+        return rpc(&open);
+    }
+    if (id == ApiGetPriorityClass) {
+        Message priority = {.op = ProcessInfo, .a = QueryProcessPriority, .value = a[0]};
+        return rpc(&priority) ? priority.b : 0;
+    }
+    if (id == ApiTerminateProcess) {
+        Message stop = {.op = ProcessInfo, .a = AuthorizeSelfExit, .value = a[0]};
+        if (!rpc(&stop))
+            return 0;
+        // Termination deliberately skips application and DLL exit hooks.
+        finish_process((u32)a[1]);
+    }
+    if (id == ApiGetProcessTimes) {
+        for (unsigned i = 1; i <= 4; i++) {
+            if (!a[i])
+                return error(87);
+            access_at(a[i], 8, W);
+        }
+        Message times = {.op = ProcessInfo, .a = QueryProcessTimes, .value = a[0]};
+        if (!rpc(&times))
+            return 0;
+        if (times.n != 32)
+            fail("process time response", times.n);
+        for (unsigned i = 0; i < 4; i++)
+            save(a[i+1], 8, decode(times.data + 8*i, 8));
+        return 1;
+    }
     if (id == ApiGetProcessHandleCount)
         return process_handle_count(a);
     if (id == ApiGetProcessVersion) {

@@ -6,6 +6,7 @@ typedef struct {
     int request[2], reply[2];
     long pid;
     unsigned thread_mask, thread_total;
+    u64 created_at, finished_at, kernel_time, user_time;
     Allowance budget;
     Message pending;
 } Channel;
@@ -55,7 +56,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->op == SessionAtom)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
-        reply ? (m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+        reply ? (m->op == ProcessInfo || m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
@@ -719,6 +720,8 @@ static _Noreturn void broker(void) {
     encode(greeting, 8, volume_serial);
     greeting[8] = '!';
     for (unsigned i = 0; i < clients; ++i) {
+        if (!(child_mode && i))
+            channels[i].created_at = utc_filetime();
         int deferred =
             network_services || (boot_service ? i == 0 : service_mode && i == 1) ||
             (child_mode && i) || (device_mode && !service_mode && !i);
@@ -877,8 +880,14 @@ static _Noreturn void broker(void) {
                     handle_request(i);
                 else {
                     int status = 0;
-                    if (call(Wait4, c->pid, &status, 0) != c->pid || (status & 127))
+                    // The LP64 Linux rusage starts with two timeval pairs.
+                    long usage[32] = {0};
+                    if (sys(Wait4, c->pid, (long)&status, 0, (long)usage, 0) != c->pid ||
+                        (status & 127))
                         fail("worker death", status);
+                    c->finished_at = utc_filetime();
+                    c->user_time = (u64)usage[0] * 10000000ul + (u64)usage[1] * 10;
+                    c->kernel_time = (u64)usage[2] * 10000000ul + (u64)usage[3] * 10;
                     result[i] = status >> 8;
                     complete_notification(i);
                     if (notification.source == i + 1)

@@ -12,7 +12,11 @@ enum {
     QueryProcessExit,
     QueryThreadExit,
     ResumePrimary,
-    QueryProcessHandles
+    QueryProcessHandles,
+    AcquireProcess,
+    QueryProcessPriority,
+    QueryProcessTimes,
+    AuthorizeSelfExit
 };
 typedef struct {
     u16 path[ImageUnits];
@@ -135,6 +139,7 @@ static u32 launch_child(unsigned owner, Message *m, unsigned bytes, u64 lengths)
             return status;
     }
     child->created = 1;
+    channels[slot].created_at = utc_filetime();
     // A launch can grant only this worker the next initial activation.
     child_foreground = workspace && keyboard_owner == 1 && !no_foreground ? slot : 0;
     working[slot] = directory;
@@ -175,19 +180,16 @@ static unsigned broker_handle_count(unsigned owner) {
             total += registry->opened[owner][i].key != 0;
     return total;
 }
+#include "processaccess.h"
 static u32 process_request(unsigned owner, Message *m) {
     unsigned bytes = m->n;
     u64 handle = m->value;
     m->n = m->value = 0;
     if (m->op == Launch)
         return launch_child(owner, m, bytes, handle);
-    if (m->op == ProcessInfo && m->a == QueryProcessHandles && handle == ~0ul) {
-        if (owner >= Clients || bytes)
-            return 87;
-        m->b = broker_handle_count(owner);
-        m->value = 1;
-        return 0;
-    }
+    if (m->op == ProcessInfo && (m->a == QueryProcessId || m->a == QueryProcessExit ||
+                                 m->a == QueryProcessHandles || m->a >= AcquireProcess))
+        return bytes ? 87 : process_details(owner, m, handle);
     if (!child_mode || owner >= clients || (owner && !launched[owner].created))
         return 6;
     Child *child = launched + owner;
@@ -218,7 +220,6 @@ static u32 process_request(unsigned owner, Message *m) {
     if (owner || m->op != ProcessInfo)
         return 6;
     Handle *h = lookup(0, handle);
-    int process = m->a == QueryProcessId || m->a == QueryProcessExit || m->a == QueryProcessHandles;
     if (!h || !h->completion)
         return 6;
     // Match the actual completion object, including the process/thread
@@ -226,33 +227,18 @@ static u32 process_request(unsigned owner, Message *m) {
     unsigned slot;
     for (slot = 1; slot < clients; ++slot) {
         child = launched + slot;
-        if (child->created && h->completion == (process ? &child->process : &child->primary))
+        if (child->created && h->completion == &child->primary)
             break;
     }
     if (slot == clients)
         return 6;
     switch (m->a) {
-    case QueryProcessId:
-        m->b = guest_pid(slot);
-        m->c = child->process.done;
-        break;
     case QueryThreadProcess:
         m->b = guest_pid(slot);
         break;
     case QueryThreadId:
         m->b = guest_tid(guest_pid(slot), 0);
         break;
-    case QueryProcessHandles:
-        // After resume the active child may have additional private
-        // thread and search handles. Do not report a partial count.
-        if (child->process.done)
-            m->b = 0;
-        else if (child->started)
-            return 50;
-        else
-            m->b = broker_handle_count(slot) + (child->standard[0] ? 0 : 3);
-        break;
-    case QueryProcessExit:
     case QueryThreadExit:
         m->b = h->completion->done ? h->completion->status : 259;
         break;

@@ -42,7 +42,7 @@ static u32 process_handle_count(const u64 *a) {
     if (!rpc(&m))
         return 0;
     unsigned total = m.b;
-    if (a[0] == ~0ul) {
+    if (m.c) {
         for (unsigned i = 0; i < 3; i++)
             total += streams[i].open;
         for (unsigned i = 1; i < thread_count; i++)

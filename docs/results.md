@@ -2215,3 +2215,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 [比較 Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52340185902/job/161881217007) の `ca5c1f24` と同じ自作 `msiview`、`msicursor`、`msiphase` を使用。手元の x86-64 で `tests/installer-database`、`tests/runtime-values` の両ゲストの当該記録が一致した。2 行目の SEEK 後の Fetch は 259。失敗後はレコードが空になり、次は先頭行。検証表なしの VALIDATE/VALIDATE_NEW は 1627 で列エラーなし。別途 `tests/compound.c` で独自の検証表を使い上下限、重複、不足列、未対応のカテゴリを試した。
 
 CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 267。INSTALLLEVEL 変更直後にも既存の計算結果は読める。`tests/installer-messages` の `msicost` の非公開モード用に変更後の値と明示的な再計算、出力先が作成されないことを再検査した。手元では両ゲストとも合格し、Linux ARM64 ランタイムはクロスビルドと監査を実施した。比較先は対象の日本語版 Windows 11 とは区別する。
+
+### 2026-12-28 プロセスの所有権と時間
+
+手元の Linux x86-64 コンテナで `tools/host && tests/process-access`。両 PE で疑似ハンドルと自分の実ハンドルの時刻・ファイル名、個別の照会権と待機権、終了コード 79、古いハンドルを検査。親子の ISA 全 4 組で停止中の子の取得、終了要求の拒否、再開、親へのアクセス拒否、自分の終了、終了コード 2146435131 と終了時刻の取得を確認。`tests/processes`、`tests/process-libs`、`tests/task-snapshots`、単体の child、handletable、boundary も合格。ARM64 は手元で静的ビルドと監査まで。対象 Windows と実機は未検証。
+
+[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52341340812/job/161885192101) で既存の `atomname` の短い出力、未登録の名前、番号指定、範囲外の結果が一致。[Linux 両環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52341340812) で 2 セッション 4 プロセスの相互不可視も再確認した。
