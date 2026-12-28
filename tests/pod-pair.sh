@@ -20,15 +20,24 @@ image=registry.invalid/apps@sha256:$(sha256sum build/oci/index.json | cut -d' ' 
 source tests/pod-command.sh
 source tests/remote-helper.sh
 source tests/pod-workspace.sh
+session=desk
+basis=frames
+if [[ $profile == desk720 ]]; then
+    session=desk720
+    basis=frames720
+    viewer_layout=--workspace-720
+    viewer_bytes=2211856
+fi
 declare -A expected seats exports
-while read -r digest path; do expected[$path]=$digest; done <"tests/$project/frames.sha256"
-plan() { tools/tenant-plan "$1" desk "${@:2}"; }
+while read -r digest path; do expected[$path]=$digest; done <"tests/$project/$basis.sha256"
+plan() { tools/tenant-plan "$1" "$session" "${@:2}"; }
 fixtures() {
     local app cpu key source=$dir/pe
-    if [[ $profile == desk ]]; then source=$dir/source; mkdir "$source"; fi
+    if [[ $project == appdesk ]]; then source=$dir/source; mkdir "$source"; fi
     plan "$owner" fixtures "$profile" >"$dir/apps"
+    if [[ $profile == desk720 ]]; then plan "$owner" fixtures desk | cmp "$dir/apps" -; fi
     grep -Fxq 'immutable: true' "$dir/apps"
-    grep -Fxq "  namespace: ib-4-$owner-desk" "$dir/apps"
+    grep -Fxq "  namespace: ib-4-$owner-$session" "$dir/apps"
     [[ $(grep -c '^  .*\.exe: ' "$dir/apps") -eq $(($# * 2)) ]]
     for app in "$@"; do
         (cd "tests/$app" && sha256sum --strict --quiet -c SHA256SUMS)
@@ -43,13 +52,16 @@ manifest() {
     local target=$1 phase=$2 variant=$3 arch=$4 a=x86_64 b=aarch64
     if [[ $variant == "$profile-reverse" ]]; then a=aarch64 b=x86_64; fi
     plan "$target" pod "$image" "$arch" "$phase" "$variant" >"$dir/pod"
-    grep -Fxq "  namespace: ib-4-$target-desk" "$dir/pod"
+    grep -Fxq "  namespace: ib-4-$target-$session" "$dir/pod"
     grep -Fxq "        name: \"$(awk '$1=="name:"{print $2}' "$dir/apps")\"" "$dir/pod"
+    if [[ $profile == desk720 ]]; then
+        grep -Fxq '          command: ["/seat", "--workspace-720", "ready", "/exchange/private"]' "$dir/pod"
+    fi
     read_command private-socket seat
     cmp <(printf '%s\0' build/seat prepare "$dir/exchange") <(printf '%s\0' "${command[@]}")
     if [[ $phase != resume ]]; then
         read_command provision-state inchiki
-        cmp <(printf '%s\0' build/inchiki --state-scope "$target/desk" --create-state "$dir/data/desktop.ibs") \
+        cmp <(printf '%s\0' build/inchiki --state-scope "$target/$session" --create-state "$dir/data/desktop.ibs") \
             <(printf '%s\0' "${command[@]}")
     fi
     read_command runtime seat
@@ -58,7 +70,8 @@ manifest() {
 # Compare all limits, mounts, probes and identities against a four-window
 # plan after checking the command and ConfigMap projection independently.
 strip_apps() {
-    sed -e '/^      command: .*"--interactive",/,/desktop.ibs"\]/d' \
+    sed -e 's/"--workspace-720", "ready"/"--workspace", "ready"/' \
+        -e '/^      command: .*"--interactive",/,/desktop.ibs"\]/d' \
         -e '/^        items:$/d' -e '/^          - {key: .*\.exe, path: .*\.exe}$/d' \
         -e 's/name: "inchiki-[a-z]*-[a-f0-9]*"/name: "apps"/'
 }
@@ -107,11 +120,11 @@ start_session() {
     seats[$owner]=$!
     read -r -t 15 ready <"$dir/ready"
     [[ $ready == R ]]
-    build/seat --workspace ready "$dir/exchange/private"
+    build/seat "$viewer_layout" ready "$dir/exchange/private"
     if ((rdp)); then
         link=$(tools/rdp-link prepare)
         printf '%s\n' "$link" >"$dir/link"
-        build/seat --workspace export "$dir/exchange/private" <"$link/keys" >"$link/pixels" &
+        build/seat "$viewer_layout" export "$dir/exchange/private" <"$link/keys" >"$link/pixels" &
         exports[$owner]=$!
     fi
 }
@@ -123,7 +136,7 @@ finish_session() {
     fi
     wait "${seats[$owner]}"
     rmdir "$dir/exchange/private" "$dir/exchange"
-    build/dirunit --state-scope "$owner/desk" "${checker}${owner^}" "$dir/data/desktop.ibs"
+    build/dirunit --state-scope "$owner/$session" "${checker}${owner^}" "$dir/data/desktop.ibs"
 }
 for owner in east west; do prepare; done
 for phase in new resume; do

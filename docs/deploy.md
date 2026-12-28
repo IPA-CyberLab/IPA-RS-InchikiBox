@@ -235,6 +235,23 @@ tools/tenant-plan east desk pod "$IMAGE" any resume desk-reverse >build/east-res
 
 [接続口](rdp.md#pod-のデスクトップに接続する) は管理端末で起動する。専用環境では `tools/host && tools/unit --dirunit && tools/oci && tests/pod-appdesk` でローカル試験ができる。続けて `tools/rdp-node fetch && tests/pod-appdesk --rdp` で同じ起動条件に 2 組の RDP クライアントを接続する。API サーバーの受理、NetworkPolicy の実効性、CSI による排他と移設は実クラスタで別に試験する。
 
+### 1024 × 768 でメモ帳を 13 行にする
+
+2026-12-28、Kubernetes v1.38 の [ConfigMap](https://kubernetes.io/docs/concepts/configuration/configmap/) と [PersistentVolume](https://kubernetes.io/docs/concepts/storage/persistent-volumes/) を参照。以下はローカルでの定義生成のみです。`IMAGE` は検証した OCI のダイジェスト付きイメージ名、`CLASS` は排他利用を確認したストレージクラス名です。
+
+```bash
+tools/tenant-plan east desk720 namespace >build/tall-namespace.yaml
+tools/tenant-plan east desk720 policy >build/tall-policy.yaml
+tools/tenant-plan east desk720 claim "$CLASS" >build/tall-claim.yaml
+tools/tenant-plan east desk720 fixtures desk720 >build/tall-apps.yaml
+tools/tenant-plan east desk720 pod "$IMAGE" any new desk720 >build/tall-new.yaml
+tools/tenant-plan east desk720 pod "$IMAGE" any resume desk720-reverse >build/tall-resume.yaml
+```
+
+広い画面も同一の 8 本の PE を使います。第 2 引数の `desk720` は専用の保存先を識別するセッション名、末尾の `desk720` は起動する画面です。5 行のメモと同じ PVC を使わないでください。初回は後述の名前空間、拒否ポリシー、保存先の手順に従い、停止してから再開用を使います。`desk720-reverse` は全 4 プロセスの ISA の割当てを反転します。実行コマンドと準備確認の両方に `--workspace-720` が付きます。CPU の割当て、権限、マウントは標準サイズと共通です。
+
+`tests/pod-appdesk --tall` と `tests/pod-appdesk --tall --rdp` で 2 セッションを同時に動かします。前者は直接の画面、後者は [RDP 転送](rdp.md#pod-のデスクトップに接続する) の経路を通ります。Pod 定義から取り出したコマンドを Linux で実行します。実クラスタの CNI や CSI、ノード移動は未検証です。
+
 ## 専用の名前空間と保存先
 
 2026-12-27、Kubernetes v1.38。実験用の管理端末で [tools/tenant-plan](../tools/tenant-plan) を使うと、1 顧客の 1 セッションに 1 名前空間を割り当てられる。Pod は従来どおり通常のコンテナとして起動し、両 ISA の PE を同じデスクトップで扱う。専用 CRI の登録は不要。以下はファイルを生成するだけでクラスタには送信しない。

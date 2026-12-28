@@ -7,7 +7,7 @@ source tools/workspace-env
 umask 077
 ulimit -c 0
 usage() {
-    echo 'usage: tools/rdp-link prepare | tools/rdp-link serve build/link.XXXXXXXX' >&2
+    echo 'usage: tools/rdp-link prepare | tools/rdp-link serve|serve720 build/link.XXXXXXXX' >&2
     exit 2
 }
 if [[ $# == 1 && $1 == prepare ]]; then
@@ -27,7 +27,12 @@ if [[ $# == 1 && $1 == prepare ]]; then
     printf '%s\n' "$dir"
     exit
 fi
-[[ $# == 2 && $1 == serve && $2 =~ ^build/link\.[a-zA-Z0-9]{8}$ ]] || usage
+[[ $# == 2 && $2 =~ ^build/link\.[a-zA-Z0-9]{8}$ ]] || usage
+case "$1" in
+    serve) layout=--workspace; endpoint=display; mode=ephemeral ;;
+    serve720) layout=--workspace-720; endpoint=display720; mode=ephemeral720 ;;
+    *) usage ;;
+esac
 dir=$2
 [[ -d $dir && ! -L $dir && $(stat -c '%u %a' "$dir") == "$EUID 700" ]] || usage
 for f in keys pixels; do
@@ -36,7 +41,7 @@ done
 [[ -f $dir/endpoints && ! -L $dir/endpoints &&
    $(stat -c '%u %a %h' "$dir/endpoints") == "$EUID 600 1" ]] || usage
 stat -c '%d %i %h' "$dir/keys" "$dir/pixels" | cmp -s "$dir/endpoints" - || usage
-for f in display rdp rdp.crt; do [[ ! -e $dir/$f && ! -L $dir/$f ]] || usage; done
+for f in display display720 rdp rdp.crt; do [[ ! -e $dir/$f && ! -L $dir/$f ]] || usage; done
 tools/preflight build/seat
 # Own a single import per directory. Do not recursively remove caller paths.
 mkdir -m 700 "$dir/active"
@@ -52,7 +57,7 @@ cleanup() {
     for f in keys pixels; do
         if [[ -p $dir/$f && ! -L $dir/$f ]]; then unlink "$dir/$f"; fi
     done
-    for f in display rdp; do
+    for f in "$endpoint" rdp; do
         if [[ -S $dir/$f && ! -L $dir/$f ]]; then unlink "$dir/$f"; fi
     done
     unlink "$dir/endpoints"
@@ -61,11 +66,11 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-build/seat --workspace import "$dir" >"$dir/keys" <"$dir/pixels" &
+build/seat "$layout" import "$dir" >"$dir/keys" <"$dir/pixels" &
 receiver=$!
 until_ready=$((SECONDS + 20))
 while :; do
-    if [[ -S $dir/display ]] && timeout 5 build/seat --workspace ready "$dir" 2>/dev/null; then
+    if [[ -S $dir/$endpoint ]] && timeout 5 build/seat "$layout" ready "$dir" 2>/dev/null; then
         break
     fi
     if ! kill -0 "$receiver" 2>/dev/null || ((SECONDS >= until_ready)); then
@@ -75,7 +80,7 @@ while :; do
     sleep 0.05
 done
 exec 9<&0
-tools/rdp ephemeral "$dir" <&9 9<&- &
+tools/rdp "$mode" "$dir" <&9 9<&- &
 gateway=$!
 rc=0
 wait -n -p ended "$gateway" "$receiver" || rc=$?

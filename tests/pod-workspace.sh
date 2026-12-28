@@ -1,5 +1,7 @@
 # Raw socket viewer uses the same keystrokes and visual records as the web
 # client. There is no HTTP body length or test-control byte on this pipe.
+viewer_layout=--workspace
+viewer_bytes=1179664
 send() {
     local raw
     printf -v raw '\\%03o' "$@"
@@ -8,14 +10,14 @@ send() {
 expect_frame() {
     local digest name=$project-$1.ppm
     for _ in {1..40}; do
-        digest=$(timeout 6 dd bs=1179664 iflag=fullblock count=1 status=none <&8 | sha256sum)
+        digest=$(timeout 6 dd bs="$viewer_bytes" iflag=fullblock count=1 status=none <&8 | sha256sum)
         if [[ ${digest%% *} == "${expected[$name]}" ]]; then return; fi
     done
     echo "$name not received on the local socket" >&2
     exit 1
 }
 open_view() {
-    build/seat --workspace attach "$dir/exchange/private" <"$dir/input" >"$dir/output" &
+    build/seat "$viewer_layout" attach "$dir/exchange/private" <"$dir/input" >"$dir/output" &
     viewer=$!
     exec 7>"$dir/input" 8<"$dir/output"
 }
@@ -27,7 +29,7 @@ close_view() {
 }
 postcard_disconnect() {
     close_view
-    build/seat --workspace ready "$dir/exchange/private"
+    build/seat "$viewer_layout" ready "$dir/exchange/private"
     open_view
 }
 launch() {
@@ -51,7 +53,7 @@ launch() {
     pid=$!
     read -r ready <"$dir/start"
     [[ $ready == R ]]
-    build/seat --workspace ready "$dir/exchange/private"
+    build/seat "$viewer_layout" ready "$dir/exchange/private"
     open_view
 }
 close_workspace() {

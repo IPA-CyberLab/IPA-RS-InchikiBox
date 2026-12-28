@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 [[ $# == 2 && -n $2 && $2 != */ && -d $2 && ! -L $2 && $(stat -c '%u %a' -- "$2") == "$EUID 700" ]] ||
-    { echo 'usage: tools/rdp cert|serve|ephemeral OWNED-0700-DIR' >&2; exit 2; }
+    { echo 'usage: tools/rdp cert|serve|ephemeral|ephemeral720 OWNED-0700-DIR' >&2; exit 2; }
 source tools/rdp-host
 inchiki_rdp_open
 case "$1" in
@@ -17,7 +17,7 @@ case "$1" in
         "${rdp_host[@]}" cert "$tmp"
         mv -T "$tmp" "$dir/transport"
         ;;
-    serve|ephemeral)
+    serve|ephemeral|ephemeral720)
         inchiki_rdp_serve "$1" "$2"
         ;;
     *) exit 2 ;;

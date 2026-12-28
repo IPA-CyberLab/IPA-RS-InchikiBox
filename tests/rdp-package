@@ -4,8 +4,11 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 tools/rdp-node verify
-tools/preflight build/dirunit
 tools/rdp-package
+# The operator may still have a checker from a different release. Build
+# just this independent host tool after the package source audit.
+tools/unit --dirunit
+tools/preflight build/dirunit
 release=build/rdp-release
 tmp=$(mktemp -d build/k.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT

@@ -76,7 +76,7 @@ yaml=$(tools/desktop-plan "${plan[@]}" | awk -v ns="$ns" -v scope="$tenant/$desk
     /^kind: Pod$/ {pod++}
     /^      command: / {
         if (tagged != uses) exit 1
-        if ($0 ~ /"\/inchiki",/ || $0 ~ /"\/seat", "--(wide|workspace)",/) {
+        if ($0 ~ /"\/inchiki",/ || $0 ~ /"\/seat", "--(wide|workspace|workspace-720)",/) {
             if (!sub(/", /, "\", \"--state-scope\", \"" scope "\", ")) exit 1
             tagged++
         }

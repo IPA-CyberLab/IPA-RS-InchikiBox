@@ -213,6 +213,15 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 
 ## Pod のデスクトップに接続する
 
+[広いアプリ一覧](deploy.md#1024--768-でメモ帳を-13-行にする) に接続するときは、下の例を次の組合せに合わせます。管理端末のコマンドは事前に画面を指定します。接続者から寸法の変更は受け付けません。
+
+| Pod の画面 | コンテナ内のコマンド | 管理端末のコマンド | Windows の接続ファイル |
+|---|---|---|---|
+| 通常 | `/seat --workspace export /exchange/private` | `tools/rdp-link serve "$link"` | `InchikiBox.rdp` |
+| `desk720`、`desk720-reverse` | `/seat --workspace-720 export /exchange/private` | `tools/rdp-link serve720 "$link"` | `InchikiBox-768.rdp` |
+
+広い画面で例のセッション名を使うと、`NS=ib-4-east-desk720`、`pod=inchiki-desk720` です。手動の SSH 転送に代えて `Open-InchikiBox.ps1` を使う場合は `-Tall` を指定します。[kubectl exec](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_exec/) は v1.38 のオプションを確認しています。
+
 [予定表と日別メモの 4 窓](deploy.md#予定表と日別メモを-4-窓で開く) でも同じ転送方法を使います。デスクトップごとに専用の作業ディレクトリと転送先を用意してください。
 
 [導入済みのメモ帳を動かす Pod](deploy.md) に対する管理者用の経路です。Pod を操作する権限は管理端末だけに置きます。転送先を間違えないよう、名前空間、Pod 名、Pod の UID と担当セッションを照合します。管理端末も Linux で、SSH 転送の接続先になります。ディレクトリ、SSH アカウントと権限は実験ごとに分けてください。同じアカウントで複数顧客を預かれるかは検証していません。
@@ -235,6 +244,6 @@ RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-
 )
 ```
 
-SSH サーバーが Unix ソケットへの転送を許可する構成で、管理端末に表示されるパスで上記の SSH 転送を行い、同じ `InchikiBox.rdp` を開きます。扱うのは操作イベントと画面だけです。Pod に Node.js、秘密鍵、TCP の待受や Service は追加しません。接続を終えるには保存してから管理端末で Enter を押します。Pod 内のアプリは独立して動き続けます。もう一度つなぐ場合は転送からやり直します。
+SSH サーバーが Unix ソケットへの転送を許可する構成で、管理端末に表示されるパスで上記の SSH 転送を行い、表の該当する接続ファイル を開きます。扱うのは操作イベントと画面だけです。Pod に Node.js、秘密鍵、TCP の待受や Service は追加しません。接続を終えるには保存してから管理端末で Enter を押します。Pod 内のアプリは独立して動き続けます。もう一度つなぐ場合は転送からやり直します。
 
 `tools/host && tools/unit && tools/oci && tools/rdp-node fetch && tests/rdp-link && tests/pod-inkpad --rdp --installed` で、生成した Pod 定義から 2 組のコマンドをローカル起動します。別セッションのコード拒否、同名文書の個別編集、セッション内のコピー・貼り付け、再接続、アプリの再起動、転送路の片付けを確認します。`kubectl exec`、RBAC、実クラスタでの通信遮断と永続ボリューム隔離は未検証です。

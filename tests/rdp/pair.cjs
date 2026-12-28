@@ -13,12 +13,14 @@ const {open, handshake, keyboard, scan, pointer, unicode, Display} = require('./
 const base = process.argv[2], fresh = process.argv[3] === 'new';
 assert.ok(fresh || process.argv[3] === 'resume');
 const diary = process.argv[4] === 'diary';
-const apps = process.argv[4] === 'desk';
+const tall = process.argv[4] === 'desk720';
+const apps = tall || process.argv[4] === 'desk';
 const bar = diary || apps;
 assert.equal(process.argv.length, bar ? 5 : 4);
 const suite = apps ? 'appdesk' : diary ? 'daybook' : 'inkpad';
+const basis = tall ? 'frames720' : 'frames';
 const frames = {};
-for (const line of fs.readFileSync('tests/' + suite + '/frames.sha256', 'ascii').trim().split('\n')) {
+for (const line of fs.readFileSync('tests/' + suite + '/' + basis + '.sha256', 'ascii').trim().split('\n')) {
     const [, hash, app, name] = line.match(/^([a-f0-9]{64})  (\w+)-(\w+)\.ppm$/);
     assert.equal(app, suite);
     frames[name] = hash;
@@ -40,7 +42,7 @@ async function setup(desk) {
     const dir = fs.readFileSync(base + '/' + desk.name + '/link', 'utf8').trim();
     assert.match(dir, /^build\/link\.[a-zA-Z0-9]{8}$/);
     desk.dir = dir;
-    const server = spawn('tools/rdp-link', ['serve', dir], {stdio: ['pipe', 'pipe', 'inherit']});
+    const server = spawn('tools/rdp-link', [tall ? 'serve720' : 'serve', dir], {stdio: ['pipe', 'pipe', 'inherit']});
     desk.server = server;
     desk.exit = once(server, 'exit');
     for await (const line of createInterface({input: server.stdout})) {
@@ -57,9 +59,9 @@ async function access(desk, i, resume) {
     const stream = await open(desk.socket, desk.cert);
     desk.stream = stream;
     stream.on('error', () => {});
-    const height = bar ? 432 : 384;
+    const height = tall ? 768 : bar ? 432 : 384;
     const extra = apps && i === 0 ? 0x401 : 0;
-    await handshake(stream, 24, false, 1, height, 1024, extra);
+    await handshake(stream, 24, false, 1, height, 1024, extra, tall ? 720 : 384);
     const display = desk.display = new Display(stream, 24, height, apps && i === 0, extra);
     await display.full();
     if (bar) await display.expectStrip(false);
@@ -69,8 +71,8 @@ async function access(desk, i, resume) {
     assert.notEqual(hash(display.frame), expected);
     display.input(...keyboard(pair[1 - i].secret), scan(28));
     await display.update();
-    const check = execFileSync('build/seat', ['--workspace', 'snapshot', desk.dir],
-        {maxBuffer: 2 * 1024 * 1024, timeout: 6000});
+    const check = execFileSync('build/seat', [tall ? '--workspace-720' : '--workspace', 'snapshot', desk.dir],
+        {maxBuffer: tall ? 2211856 : 1179664, timeout: 6000});
     assert.equal(hash(check), expected);
     display.input(...keyboard(desk.secret), scan(28));
     await display.expect(expected);
@@ -79,7 +81,10 @@ async function access(desk, i, resume) {
 async function openDocument(desk) {
     const screen = desk.display;
     if (apps) {
-        if (fresh) {
+        if (fresh && tall) {
+            screen.input(scan(2), scan(2, 0x8000));
+            await screen.expect(frames.paper);
+        } else if (fresh) {
             await require('./appdesk.cjs').calendar(screen, scan(4), scan(4, 0x8000));
             screen.input(...ctrl(17));
             await screen.expect(frames.dock);
@@ -110,7 +115,8 @@ async function copy(desk) {
         const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
         desk.display.input(...text(desk.text), scan(28), scan(28, 0x8000));
         await desk.display.expect(frames[desk.name + 'written']);
-        desk.display.input(pointer(0x9000, 117, 195), pointer(0x1000, 117, 195));
+        const y = tall ? 185 : 195;
+        desk.display.input(pointer(0x9000, 117, y), pointer(0x1000, 117, y));
         await desk.display.expect(frames[desk.name + 'calc']);
         desk.display.input(...text(desk.math), ...ctrl(46));
         await desk.display.expect(frames[desk.name + 'copy']);
@@ -133,7 +139,10 @@ async function paste(desk) {
         desk.display.input(pointer(0x9000, 117, 120), pointer(0x1000, 117, 120));
         await desk.display.expect(frames[desk.name + 'focus']);
     }
-    desk.display.input(...(apps ? [] : diary ? next : ctrl(30)), ...ctrl(47), ...ctrl(31));
+    const last = desk.name === 'east' ? '東の最終行' : '西の最終行';
+    const extra = tall ? [pointer(0x9000, 690, 610), pointer(0x1000, 690, 610),
+        ...[...last].map(c => unicode(c.charCodeAt(0)))] : [];
+    desk.display.input(...(apps ? [] : diary ? next : ctrl(30)), ...ctrl(47), ...extra, ...ctrl(31));
     await desk.display.expect(frames[desk.saved]);
     const gone = once(desk.stream, 'close');
     desk.stream.end();
@@ -160,8 +169,13 @@ async function run() {
         await delay(120);
         await Promise.all(pair.map((d, i) => access(d, i, true)));
     }
+    if (tall) {
+        const {calendar} = require('./appdesk.cjs');
+        await Promise.all(pair.map(d => calendar(d.display,
+            pointer(0x9000, 117, 267), pointer(0x1000, 117, 267))));
+    }
     await Promise.all(pair.map(finish));
-    console.log('RDP ' + (apps ? 'desk ' : diary ? 'diary ' : '') + 'pair ' + (fresh ? 'saved independent documents, reauthenticated' : 'reopened both documents') +
+    console.log('RDP ' + (bar ? process.argv[4] + ' ' : '') + 'pair ' + (fresh ? 'saved independent documents, reauthenticated' : 'reopened both documents') +
         ', opposite codes rejected, both relays removed');
 }
 // An unread TLS stream can otherwise leave a pending Promise while the

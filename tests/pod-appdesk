@@ -6,9 +6,14 @@ project=appdesk
 profile=desk
 apps=(appdesk monthgrid pocketcalc notedesk)
 checker=App
+if [[ ${1-} == --tall ]]; then
+    profile=desk720
+    checker=Tall
+    shift
+fi
 check_application() {
     local a=$1 b=$2 alias key
-    cmp <(printf '%s\0' build/seat --state-scope "$target/desk" --workspace --interactive \
+    cmp <(printf '%s\0' build/seat --state-scope "$target/$session" "$viewer_layout" --interactive \
         --defer-children --extra-window "$dir/pe/Abacus.exe" --extra-window "$dir/pe/Paper.exe" \
         serve "$dir/exchange/private" build/inchiki "$dir/pe/Home.exe" "$dir/pe/Month.exe" \
         fonts/IB16.ibf --state "$dir/data/desktop.ibs") <(printf '%s\0' "${command[@]}")
@@ -39,7 +44,7 @@ open_note() {
         text 0 "$line"
         send 0 13
         expect_frame "${owner}written"
-        click 0 117 195
+        if [[ $profile == desk720 ]]; then click 0 117 185; else click 0 117 195; fi
         expect_frame "${owner}calc"
         text 0 "$expression"
         control 0 C
@@ -59,6 +64,10 @@ paste_note() {
         click 0 117 120
         expect_frame "${owner}focus"
         control 0 V
+        if [[ $profile == desk720 ]]; then
+            click 1 178 610
+            if [[ $owner == east ]]; then text 0 '東の最終行'; else text 0 '西の最終行'; fi
+        fi
         control 0 S
         expect_frame "${owner}saved"
     else

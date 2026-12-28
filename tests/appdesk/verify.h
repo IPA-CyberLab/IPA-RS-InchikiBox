@@ -18,6 +18,15 @@ static void verify_appdesk(const char *path, unsigned kind) {
         note(name, kind == 3 ? east : west, (kind == 3 ? sizeof east : sizeof west) - 2);
         return;
     }
+    if (kind == 8 || kind == 9) {
+        // The other session has a different title, clipboard result and last row.
+        const u16 east[] = u"\ufeff東の計算\r\n168\r\n"
+                           u"\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n東の最終行\r\n";
+        const u16 west[] = u"\ufeff西の計算\r\n767\r\n"
+                           u"\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n西の最終行\r\n";
+        note(name, kind == 8 ? east : west, (kind == 8 ? sizeof east : sizeof west) - 2);
+        return;
+    }
     const MemoryFile *f = find_disk(&name);
     CHECK(f && !f->directory);
     int tall = kind >= 5;

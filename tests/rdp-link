@@ -15,10 +15,13 @@ cleanup() {
 }
 trap cleanup EXIT
 reject() {
-    local status=0
-    timeout 4 tools/rdp-link serve "$link" </dev/null >"$scratch/log" 2>&1 || status=$?
-    [[ $status == 2 && ! -e $link/active && ! -e $link/display && ! -e $link/rdp ]]
-    grep -q '^usage: tools/rdp-link' "$scratch/log"
+    local status mode
+    for mode in serve serve720; do
+        status=0
+        timeout 4 tools/rdp-link "$mode" "$link" </dev/null >"$scratch/log" 2>&1 || status=$?
+        [[ $status == 2 && ! -e $link/active && ! -e $link/rdp ]]
+        grep -q '^usage: tools/rdp-link' "$scratch/log"
+    done
 }
 mv "$link/keys" "$link/original"
 mkfifo "$link/keys"
@@ -36,6 +39,12 @@ mv "$link/other" "$link/pixels"
 chmod 640 "$link/keys"
 reject
 chmod 600 "$link/keys"
+for path in display display720; do
+    touch "$link/$path"
+    reject
+    [[ -f $link/$path ]]
+    unlink "$link/$path"
+done
 # The importer must reject a truncated display and release both pipes
 # before starting TLS or generating a code.
 printf 'IB\1' <"$link/keys" >"$link/pixels" &
@@ -45,4 +54,22 @@ timeout 12 tools/rdp-link serve "$link" </dev/null >"$scratch/out" 2>"$scratch/e
 [[ $status == 1 && ! -s $scratch/out && ! -e $link ]]
 wait "$writer"
 grep -q 'incomplete remote' "$scratch/err"
+# Both header sizes are valid in their own geometry. The other importer
+# must refuse immediately, before it tries to fetch the pixel data.
+for mode in serve serve720; do
+    link=$(tools/rdp-link prepare)
+    if [[ $mode == serve720 ]]; then
+        header='IB\x02\x00\x00\x00\x12\x00\x01\x00\x00\x00'
+    else
+        header='IB\x03\x00\x00\xc0\x21\x00\x01\x00\x00\x00'
+    fi
+    printf '%b' "$header" <"$link/keys" >"$link/pixels" &
+    writer=$!
+    status=0
+    timeout 12 tools/rdp-link "$mode" "$link" </dev/null >"$scratch/out" 2>"$scratch/err" || status=$?
+    [[ $status == 1 && ! -s $scratch/out && ! -e $link ]]
+    wait "$writer"
+    grep -q 'invalid display header' "$scratch/err"
+done
+echo 'RDP link rejected mismatched 384 and 720 headers before TLS'
 echo 'RDP link rejected replaced, symbolic, swapped or shared pipes and a truncated display'

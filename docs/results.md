@@ -1789,3 +1789,26 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 2026-12-28、25H2 26200.10251 en-US。[8d2c8fe5 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52240658308/job/161549121820) で [apcnt](../tests/apcnt) の最初の非通知 NtDelayExecution(0) は 0、既存の記録は 0x40000024 だった。残り 95 語は一致した。同じ補助環境での比較では 2 通りの記録を区別して警告し、日本語版と他の機種では既存の照合を保つ。Linux は [実行権を譲れたか](../src/scheduler.h) で分岐し、[単体試験](../tests/localwait.c) は両方を検査する。参考にした [SwitchToThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-switchtothread) は Win32 の関数であり、NT で返る値の根拠はこの実測に限る。
 
 [ae88497e の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52246561622/job/161567861577) で [親と子 3 本](../tests/triolaunch) の終了値 27 を観測した。最初の子プロセスの終了値は一致し、その主スレッドを確認する箇所が不一致だった。旧版では API の失敗と終了値の差を区別できなかった。[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) の順序と [GetExitCodeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodethread) を参照し、子ごとに [待ち時間 0](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) で未通知なら 40～42、取得失敗なら 43～45、259 なら 46～48、その他の不一致なら 27～29 を返す。失敗時に値を取り直さない。手元の Linux x86-64 は `tools/host && tests/launch-set` で親と子の ISA 全 16 通りに合格した。元の終了値 27 の原因は未確定。
+
+## 1024 × 768 のアプリ一覧（2026-12-28）
+
+[4d441dfc の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52251277219/job/161582884824) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52251277219/job/161582885595) で、それぞれ両 ISA の合計計算 PE を各 88 回実行した。4 組 352 件の PE ハッシュ、標準出力、終了値を検査した。両ホストで `tests/appdesk-ui --tall`、`tests/rdp-check` と配布物の再起動試験が通過した。GitHub 提供環境であり、物理ノードは未証明。手元の Linux x86-64 では検査ツールが更新前のままで `DeskTallDate` を認識せず 86 で終了した。検査ツールを再ビルドして 9 画面すべてを再試験した。配布試験で `tools/unit --dirunit` を毎回実行するよう変更した。3 つのアーカイブは Linux 2 ジョブと手元で一致した。
+
+| 4d441dfc の配布物 | SHA-256 |
+|---|---|
+| InchikiBox-Windows.tar.gz | `4938233035f3df5a1384f73d3d68e971967ca4d199bd3d733787e6ff46e6371f` |
+| InchikiBox-Linux-x86_64.tar.gz | `d92dd35e84ff8726e0d483a42f1c5504171946ad64a5de0aeb8e152671b70743` |
+| InchikiBox-Linux-aarch64.tar.gz | `37514ff27f6b35aa55bf54ccd1c77af3e4e3b461a91dcd3743ce660c31816539` |
+
+[Windows Server 2025 x64 の補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52251277219/job/161582884520) は 26100.34034 en-US、mstsc 10.0.26100.33158。直接指定は 432 行で TLS 1.3 と 1.2 の確立後それぞれ 40 ms と 30 ms、768 行で TLS 1.3 の確立後 51 ms で切断。いずれも GCC の初期設定は未受信。イベント 226 のエラー値は 2147500037。ファイル起動は両サイズで 15 秒以内に TCP 接続を観測できなかった。独立の Schannel 比較では両 TLS 版で証明書の照合と初期設定の受信ができた。標準クライアントでの表示は未検証。証明書警告や接続ファイルの確認を自動承諾していない。
+
+[2 セッションの追加試験](../tests/pod-appdesk) は手元の Linux x86-64 で Pod 定義からコマンドを取り出して実行した。最初は試験クライアントがアプリの高さを 384 と仮定して 768 の応答を不一致として検出した。720 と 384 を起動設定で区別し、画面の形式が交差する場合は TLS 開始前に拒否する試験を加えた。次の判定は Kubernetes 実機や Windows 標準クライアントの結果を含まない。
+
+| 項目 | 確認した範囲 |
+|---|---|
+| 起動 | 同じ 8 本の PE から名前ごとに 4 本を配置。アプリ一覧から別プロセスを起動 |
+| 操作 | 日本語の見出しを入力し、電卓の 168 と 767 を別々のクリップボードで転記。RDP ではカレンダーの日付も確認 |
+| 保存と再読込 | 同名のファイルに異なる 13 行目を保存。終了後の UTF-16 の全内容を別の検査ツールで照合 |
+| 再接続、再起動 | 切断後にコードを再照合。続いて全アプリの ISA を反転して同じ保存先を開き、画面とファイルを再照合 |
+| 同時利用 | 2 画面で同時に編集し、両方でコピーを済ませてから貼り付け |
+| 顧客間の隔離 | 相手のコードと異なる所有範囲の保存先を拒否。ファイルは不変。ノード、CNI、CSI、顧客用アクセス制御の総合試験は未実施 |
