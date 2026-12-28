@@ -11,6 +11,11 @@ API D MsiSetPropertyW(D, const W *, const W *);
 API D MsiGetPropertyW(D, const W *, W *, D *);
 API D MsiDoActionW(D, const W *);
 API D MsiCloseHandle(D);
+#ifdef GUARDED_ACTION
+#include "../msiguard/probe.h"
+#else
+#define query_machine IsWow64Process2
+#endif
 static volatile D attached;
 int __stdcall DllMain(void *module, D reason, void *reserved) {
     (void)reserved;
@@ -19,6 +24,10 @@ int __stdcall DllMain(void *module, D reason, void *reserved) {
     if (reason == 1) {
         if (attached)
             return 0;
+#ifdef GUARDED_ACTION
+        if (!guarded_attach(module))
+            return 0;
+#endif
         attached = 1;
     } else if (!reason)
         attached = 0;
@@ -26,7 +35,7 @@ int __stdcall DllMain(void *module, D reason, void *reserved) {
 }
 ACTION Machine(D session) {
     W machine = 0, guest = 0xffff;
-    if (!attached || !IsWow64Process2(GetCurrentProcess(), &guest, &machine) || guest)
+    if (!attached || !query_machine(GetCurrentProcess(), &guest, &machine) || guest)
         return 1603;
     const W *name = machine == 0x8664 ? L"AMD64" : machine == 0xaa64 ? L"ARM64" : 0;
     if (!name || MsiSetPropertyW(session, L"PROBEDCPU", name))

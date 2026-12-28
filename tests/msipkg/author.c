@@ -25,7 +25,7 @@ static const char *values[MaxText];
 static u16 references[MaxText];
 static u16 column[4][128];
 static Stream *catalog;
-#if defined(LARGE_CABINET) || defined(PAIR_DLL) || defined(LONG_SERVICE)
+#if defined(LARGE_CABINET) || defined(PAIR_DLL) || defined(LONG_SERVICE) || defined(GUARDED_ACTION)
 static u8 file[4 * 1024 * 1024];
 #else
 static u8 file[16384];
@@ -153,6 +153,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(SERVICE_CHECK)
 #define PACKAGE_X64 "{E318DF6F-E3C3-43B3-9B90-22F43312C756}"
 #define PACKAGE_A64 "{38835084-409E-4515-BECF-7620A6A82C6C}"
+#elif defined(GUARDED_ACTION)
+#define PACKAGE_X64 "{CDB29D56-CB94-4CF8-B3CD-D6B884D1E51B}"
+#define PACKAGE_A64 "{C636B6B2-1B8B-49EE-B5EE-7D59C18E7B6A}"
 #elif defined(TENANT_ACTION)
 #define PACKAGE_X64 "{E8A18402-86BA-4BDB-998D-BAA8243D3BBB}"
 #define PACKAGE_A64 "{487924FF-66BF-42AF-A189-60F26ACCE38E}"
@@ -466,7 +469,7 @@ static unsigned tree(unsigned low, unsigned high, unsigned depth) {
     encode(p + 72, 4, tree(i + 1, high, depth + 1));
     return i + 1;
 }
-#ifdef PAIR_DLL
+#if defined(PAIR_DLL) || defined(GUARDED_ACTION)
 #include "../msipair/pack.h"
 #endif
 static unsigned pack(void) {
@@ -482,7 +485,8 @@ static unsigned pack(void) {
             j--;
         }
         order[j] = i;
-#if defined(LARGE_CABINET) || defined(SERVICE_CABINET) || defined(PAIR_DLL)
+#if defined(LARGE_CABINET) || defined(SERVICE_CABINET) || defined(PAIR_DLL) || \
+    defined(GUARDED_ACTION)
         if (i + 1 == count)
             continue;
 #ifdef SERVICE_CHECK
@@ -515,7 +519,7 @@ static unsigned pack(void) {
     for (unsigned i = 1; i < first + sectors; i++)
         encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
     unsigned total = first + sectors;
-#if defined(PAIR_DLL)
+#if defined(PAIR_DLL) || defined(GUARDED_ACTION)
 #ifdef SERVICE_CHECK
     total = service_pack(streams + count - 3, total);
 #endif
@@ -545,7 +549,9 @@ void boot(u64 *args) {
 #ifdef WITH_CABINET
     make_cabinet();
 #endif
-#ifdef ACTION_DLL
+#ifdef GUARDED_ACTION
+    stream("#Binary.GuestActions"); // regular FAT stream populated by action_pack
+#elif defined(ACTION_DLL)
     Stream *dll = stream("#Binary.GuestActions");
     for (;;) {
 #ifdef PAIR_DLL

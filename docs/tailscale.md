@@ -551,3 +551,5 @@ done
 2026-12-28。[626f5835 の Windows 11 ARM64 25H2、26200.10251、en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52397741959/job/162078107018) は 1.106.6 ARM64 MSI 178188288 バイト、SHA-256 `A1EEE062B29E7CB4464E212D29AA7F2C7DAD526BA2AC710D1D8070515E0B0E99` が指定値と一致。Authenticode は Valid、署名者 Tailscale Inc.、署名者証明書 SHA-256 は AMD64 と同一、タイムスタンプあり。日本語版 26H2 の比較は未検証。MSI の署名は内部の各 DLL の実行許可や利用条件を保証しない。
 
 自作サービスの導入で確認した上限を 26 MiB に変更した。両公式媒体のサービス EXE はファイル長がこの範囲に収まる。手元の Linux x86-64 で公式 MSI をデータとして再確認したところ、両 ISA とも手順 337 の Wix4QueryNativeMachine で `no-approved-dll`、状態 50。自作 msiserver の 2 ISA と組み合わせた 4 件とも発行済み領域は不変。公式コードの実行、導入、登録、Tailnet への接続は行っていない。
+
+2026-12-28。手順 337 と同じ実行順と型の自作 DLL を、CFG、TLS、クッキーと API の動的解決を組み合わせて検証した。ARM64 のディスパッチ欄を持つ PE でも通常の保護付き呼び出しが動作した。実際のディスパッチ呼び出し、公式 DLL の追加保護フィールド、各初期値と実行権限は別途確認が必要。

@@ -2620,3 +2620,11 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 `source tools/workspace-env && tools/host && tools/unit && tests/install-long --large` は [別の自作 PE](../tests/fullsvc/SHA256SUMS) を使用。テストは作成済み PE から [MSI](../tests/fullsvc/PACKAGES.sha256) を生成する。別の空の作業ツリーで PE 生成を再検査する場合は `tools/longsvc-probe --large`。手元の Linux x86-64 で 26742784 バイトの AMD64 と 26743296 バイトの ARM64 をそれぞれ両 ISA の msiserver と組み合わせた。すべて導入と停止が `VDRLPSX`、反対 ISA からの再起動時照会と停止は `VDRIBoxTest-F64A19D5 state 4` の後に LF と `PSX`、いずれも終了 0。各組の計測を CI に出力する。
 
 末尾 1 バイトだけ異なる原本は導入 1603、未登録 1060、保存済みの再起動でも 193。ウィンドウ作成要求は終了 255。拒否後に保存内容が不変であることと正しい原本での再起動を確認。`tests/deploy.c` では比較位置の飛び、重複、部分重なり、全位置の不一致、状態リセットを検査。Windows 参照環境での大容量サービスの登録は未検証。
+
+### 保護付きの間接呼び出しを行う MSI
+
+2026-12-28。手元の Linux x86-64 で `source tools/workspace-env && tools/host && tests/runtime-values && tests/negative && tests/install-dll && tests/install-dll --guarded`。自作 [cfdispatch](../tests/cfdispatch/SHA256SUMS) の ARM64 は修正前に `Guard CF check and dispatch`、終了 255。修正後は両 ISA とも `dispatch-slot=1 indirect=2 args=8 sum=324`、終了 0。ARM64 の実際のディスパッチ要求、スロットの重複、範囲や権限の不正は拒否した。
+
+[msiguard の DLL](../tests/msiguard/SHA256SUMS) と [対応 MSI](../tests/msiguard/PACKAGES.sha256) で両 ISA とも `MsiInstallProduct=0`、終了 0。反対 ISA で保存内容を再読込。両方のコピーでクッキーをゼロにした試験は DLL 初期化で 1603、許可表を 7 件から 1 件にした試験は間接呼び出し時に `Guard CF target` で終了 255。両方とも保存の変更なし。公式 DLL は実行していない。
+
+[Windows Server 2025、80c558e6](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52404067309/job/162099575469) で前回タイムアウトした lcwidth と同じ SHA-256 が成功した。1025bb73 の Windows 比較は PowerShell の文字列の閉じ忘れと末尾の重複で実行に進まず、27796a3b で修正した。

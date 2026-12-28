@@ -2288,3 +2288,9 @@ GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当
 - 保存ページを 3 回読むと 64 MiB の予算を超えるため、最初の比較は仲介側が格納する行で行う。候補の位置、長さ、名前、承認原本を先に照合し、該当範囲を先頭から最後まで 1 回ずつ比較する。差の有無は全体を受け取った後に判定する。導入中のワーカーへの送信時と登録直前にも保存データを読み、CRC と承認原本を照合する。最終部分まで受け取る前に実行できない。
 - 仲介プロセスが独立した承認原本を保持するため、当該セッションはコンソール専用とし、ウィンドウと描画の要求を診断して停止する。画面領域を確保せず、書き込みは 16 ページから 4 ページずつに縮小する。待ち時間の更新は従来の 16 ページごとか最後の書き込み時のみ。プロセスごとの仮想メモリ上限 32 MiB、CPU、システムコールの制約は維持した。
 - 通常の小型サービスとセッションの上限、DLL の承認条件、アーカイブの形式は不変。大容量 EXE と複数の大容量 DLL の同時読み込みは保証しない。
+
+### ARM64 の予備スロットと保護付き MSI アクション
+
+2026-12-28。[Windows の CFG メタデータ](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata)、[IMAGE_LOAD_CONFIG_DIRECTORY64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64)、[ARM64 の呼び出し検査](https://learn.microsoft.com/en-us/windows/arm/arm64ec-abi#call-checkers) を使用。PE32+ の通常の ARM64 では X15 を検査する。AMD64 の RAX 経由のディスパッチは ARM64 では使えない。ディスパッチ用の欄が設定されているだけでロードを拒否していたため、整列、初期値の実行権限、読取専用配置、他の表やスロットとの重なりを検査し、ARM64 でこの欄を介した呼び出しがあれば診断して停止する。ARM64EC の規約は対象外。
+
+Windows Installer 5.0 の [DLL アクション](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[実行スケジュール](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-execution-scheduling-options)、[PE の TLS](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-tls-section)、[IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2) を参照。自作の `msiguard` は 5,120 バイトの DLL を Binary 表の通常 FAT チェーンに格納する。実行順 337、型 257 のアクションで、既定クッキーの更新、スレッドの初期値、TLS コールバック、DllMain の順を検査する。保護付きの間接呼び出しで DLL 内の関数を実行し、さらに GetProcAddress で解決した API からマシン情報を得る。次のアクションは同じ DLL を再ロードし、初期状態からやり直す。製品の導入条件と保存結果で検証する。

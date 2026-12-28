@@ -780,3 +780,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。ordgap の C、DEF、DLL、呼び出し元と試験は自作 MIT。既存の自作 report.def と LLVM 18.1.3 を使用し、CRT と外部ライブラリを含めない。適合試験のため 2 ISA の EXE と DLL を格納した。
 
 2026-12-28。fullsvc の非圧縮 PE、CAB の固定符号の作成処理、承認と試験は自作 MIT。既存の LLVM 18.1.3 と自作 longsvc のソース、DEF を使い CRT なしで 2 ISA 各 1 本を生成。追加のコンプレッサーや外部ライブラリはない。公式 MSI の配布と同梱は行わない。
+
+2026-12-28。cfdispatch、msiguard の C、DEF、アセンブリと MSI 作成器は自作 MIT。既存の Ubuntu LLVM 18.1.3 の制御フロー保護付きコンパイルとリンクを使用。各ゲストの EXE と DLL は各 1 本。検査関数の初期値、TLS、DLL の初期化と終了処理は自作。CRT や外部実行ライブラリの取り込みはない。

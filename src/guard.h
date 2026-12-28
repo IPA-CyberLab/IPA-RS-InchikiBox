@@ -63,7 +63,7 @@ static void prepare_guard(Module *m, const u8 *config, u32 flags, u64 sections, 
         fail("unsupported protected delay imports", m->dir[13]);
     u64 check = decode(config + 112, 8), dispatch = decode(config + 120, 8);
     u64 base = decode(config + 128, 8), n = decode(config + 136, 8);
-    if (!check || (arm && dispatch) || check == dispatch)
+    if (!check || dispatch % 8 || check == dispatch)
         fail("Guard CF check and dispatch", 0);
     if (!n || n > 4096)
         fail("Guard CF function count", n);
@@ -88,6 +88,9 @@ static void prepare_guard(Module *m, const u8 *config, u32 flags, u64 sections, 
     m->guard_flags = flags;
     m->guard_table = table;
     m->guard_count = n;
+    // A native ARM64 producer can reserve a second slot even though
+    // its checked calls use X15. Do not leave the image's fallback
+    // callable through it. The dispatch gate traps on that ISA.
     m->guard_dispatch = !!dispatch;
     encode(image_table(m, first, 8), 8, GUARD_CHECK);
     if (second)
@@ -128,12 +131,14 @@ static int allowed_guard_target(u64 address) {
 // Classic ARM64 checks X15 and returns to the compiler's branch site.
 static void guard_call(void) {
     int dispatch = pc == GUARD_DISPATCH;
+    if (arm && dispatch)
+        fail("unsupported ARM64 Guard CF dispatch", pc);
     if (arm ? (reg[31] & 15) : (reg[4] & 15) != 8)
         fail("Guard CF stack alignment", pc);
     u64 caller = arm ? reg[30] : load(reg[4], 8);
     Module *m = module_at(caller);
     if (!m || !m->guard_count || !guard_code(m, caller - m->va) ||
-        (dispatch && (!m->guard_dispatch || arm)))
+        (dispatch && !m->guard_dispatch))
         fail("unpublished Guard CF entry", pc);
     u64 target = arm ? reg[15] : reg[dispatch ? 0 : 1];
     if (!allowed_guard_target(target))

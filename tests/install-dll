@@ -1,16 +1,24 @@
 #!/bin/bash
-# Run only the two original no-CRT DLLs. The service reads DLL bytes from
+# Run only our no-CRT action DLLs. The service reads DLL bytes from
 # the mounted MSI. The reference and Binary key are separate permissions.
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msidll,msisetup,msideflate,msiinstall} guest/system; do
+suite=msidll
+option=--dll
+if [[ $# == 1 && $1 == --guarded ]]; then
+    suite=msiguard
+    option=--guarded-action
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+for d in "tests/$suite" tests/{msisetup,msideflate,msiinstall} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
-if [[ ! -e build/msidll/PACKAGES.sha256 ]]; then tools/author-msi --dll; fi
-cmp tests/msidll/PACKAGES.sha256 build/msidll/PACKAGES.sha256
-(cd build/msidll && sha256sum --strict --quiet -c PACKAGES.sha256)
+if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
+cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
+(cd build/$suite && sha256sum --strict --quiet -c PACKAGES.sha256)
 work=$(mktemp -d)
 cleanup() {
     local f
@@ -34,11 +42,35 @@ unchanged() {
     [[ "$before" == "$(sha256sum "$volume")" ]]
     expect 0 '' "${state[@]}" --args empty "tests/msiinstall/$other.exe"
 }
+# Test the loader after byte-for-byte authorization. The independently
+# selected reference and the self-produced MSI contain the same variant.
+guard_fault() {
+    local fault=$1 offset=$2 data=$3
+    local dll=$work/Actions.dll test_media=$work/$guest-$fault.msi
+    tail -c5120 "$base.msi" | cmp - "tests/$suite/$guest/Actions.dll"
+    cp "tests/$suite/$guest/Actions.dll" "$dll"
+    chmod 0600 "$dll"
+    printf '%b' "$data" | dd of="$dll" bs=1 seek="$offset" conv=notrunc status=none
+    if cmp -s "$dll" "tests/$suite/$guest/Actions.dll"; then exit 1; fi
+    # The entire, sector-aligned stream ends at the physical end of our fixture.
+    { head -c -5120 "$base.msi"; cat "$dll"; } >"$test_media"
+    chmod 0400 "$test_media"
+    local args=("${state[@]}" --msi-media "$test_media" --msi-action GuestActions
+                --dynamic --peer-dll "$dll" "${service[@]}")
+    if [[ $fault == cookie ]]; then
+        expect 1 'MsiInstallProduct=1603' "${args[@]}"
+        grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=1603 done=0 skipped=0 reason=dll-attach' "$work/err"
+    else
+        expect 255 '' "${args[@]}"
+        grep -q '^inchiki: Guard CF target ' "$work/err"
+    fi
+    unchanged
+}
 for guest in x86_64 aarch64; do
     other=x86_64
     if [[ $guest == x86_64 ]]; then other=aarch64; fi
     base=$work/$guest
-    cp "build/msidll/$guest/Files.msi" "$base.msi"
+    cp "build/$suite/$guest/Files.msi" "$base.msi"
     sed 's/ABORT = "1"/ABORT = "0"/' "$base.msi" >"$base-cancel.msi"
     sed 's/TargetMachine/TargetUnknown/' "$base.msi" >"$base-missing.msi"
     sed 's/Znitial/Qnitial/' "$base.msi" >"$base-guard.msi"
@@ -50,7 +82,7 @@ for guest in x86_64 aarch64; do
     before=$(sha256sum "$volume")
     state=(--state-scope fixture/actions --state "$volume")
     service=(--system-services "tests/msisetup/$guest.exe" "guest/system/$guest.exe")
-    image=(--dynamic --peer-dll "tests/msidll/$guest/Actions.dll")
+    image=(--dynamic --peer-dll "tests/$suite/$guest/Actions.dll")
     permit=("--msi-action" GuestActions "${image[@]}")
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$base.msi" "${service[@]}"
     grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=50 done=0 skipped=0 reason=no-approved-dll' "$work/err"
@@ -66,7 +98,7 @@ for guest in x86_64 aarch64; do
     grep -Fxq 'MSI package status=1633 reason=package-machine' "$work/err"
     unchanged
     expect 255 '' "${state[@]}" --msi-media "$base.msi" --msi-action GuestActions \
-        --dynamic --peer-dll "tests/msidll/$other/Actions.dll" "${service[@]}"
+        --dynamic --peer-dll "tests/$suite/$other/Actions.dll" "${service[@]}"
     grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
     unchanged
     expect 1 'MsiInstallProduct=127' "${state[@]}" --msi-media "$base-missing.msi" "${permit[@]}" "${service[@]}"
@@ -78,9 +110,15 @@ for guest in x86_64 aarch64; do
     expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$base-guard.msi" "${permit[@]}" "${service[@]}"
     grep -Fxq 'MSI action=LaunchConditions sequence=600 type=0 status=1603 done=2 skipped=1' "$work/err"
     unchanged
+    if [[ $suite == msiguard ]]; then
+        # The TLS callback requires a seeded cookie, and the first action
+        # invokes a helper beyond entry 1 of the seven-entry CFG table.
+        guard_fault cookie $((0xe00)) '\0\0\0\0\0\0\0\0'
+        guard_fault target $((0x888)) '\x01'
+    fi
     expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" "${permit[@]}" "${service[@]}"
     [[ ! -s $work/err ]]
     expect 0 'desk file version 1second file' "${state[@]}" --args private "tests/msideflate/$other.exe"
     unlink "$volume"
-    echo "MSI immediate DLL $guest verified guest callbacks, properties, approval, cancellation, rollback and $other readback"
+    echo "MSI immediate DLL $guest suite=$suite verified guest callbacks, properties, approval, cancellation, rollback and $other readback"
 done

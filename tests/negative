@@ -339,6 +339,17 @@ for arch in x86_64 aarch64; do
     change $((0x748)) '\0\x20' 'Guard CF slot initializer'
     echo "$arch guarded calls denied a removed target and malformed metadata"
 done
+# The extra ARM64 dispatch slot is read-only, distinct and checked
+# even when the compiler emits only X15 checks in normal operation.
+(cd tests/cfdispatch && sha256sum --strict --quiet -c SHA256SUMS)
+pe=tests/cfdispatch/aarch64.exe
+change $((0x878)) '\x48' 'Guard CF check and dispatch'
+change $((0x878)) '\x51' 'Guard CF check and dispatch'
+change $((0x878)) '\x00\x20' 'load configuration overlap'
+change $((0x878)) '\xa0\x21' 'Guard CF slot placement'
+change $((0x878)) '\x00\x30' 'load configuration protection'
+change $((0x950)) '\x00\x20' 'Guard CF slot initializer'
+change $((0x950)) '\x01\x10' 'Guard CF slot initializer'
 # Move the function table of our own instrumented image to raw padding.
 # Add a fifth byte to each record and two address-taken import entries.
 # Extend the ordinary DIR64 relocation list for the new VA field.

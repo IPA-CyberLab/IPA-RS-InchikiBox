@@ -1,4 +1,4 @@
-// Place the second DLL in a regular FAT chain after the mini stream.
+// Place the last DLL in a regular FAT chain after the mini stream.
 // Sector zero is the initial FAT. Add exactly enough overflow FAT
 // sectors and describe them in the header's DIFAT.
 static unsigned action_pack(Stream *s, unsigned start) {
@@ -12,7 +12,9 @@ static unsigned action_pack(Stream *s, unsigned start) {
             break;
         n += got;
     }
-#if defined(SERVICE_CHECK) || defined(TENANT_ACTION)
+#ifdef GUARDED_ACTION
+    REQUIRE(n == 5120 && start < 128);
+#elif defined(SERVICE_CHECK) || defined(TENANT_ACTION)
     REQUIRE(n >= 4096 && !(n % Sector) && start < 128);
 #else
     REQUIRE(n > 3 * 1024 * 1024 && !(n % Sector) && start < 128);
