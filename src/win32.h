@@ -248,6 +248,9 @@ static void gateway(void) {
     case DnsCall:
         reg[0] = dnsapi_api(id, a);
         break;
+    case HttpCall:
+        reg[0] = winhttp_api(id, a);
+        break;
     case ServiceCall:
         reg[0] = service_api(id, a);
         break;

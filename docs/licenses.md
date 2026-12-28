@@ -572,3 +572,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### 共有サービスプロセス
 
 2026-12-28、[仲介側](../src/scgroup.h)、[実行側](../src/sharedhost.h)、[試験の制御側とサービス側](../tests/scgroup) は独自実装の MIT。試験用 PE は自作の宣言と DEF を再利用し、確認済み LLVM 18.1.3 で生成した。Windows のサービスホスト、サービス DLL、SDK は配布物に含めない。
+
+### WinHTTP
+
+2026-12-28、[API](../src/winhttp.h)、[URL 処理](../src/httpurl.h)、[設定読取](../src/httpproxy.h)、[PE 試験](../tests/http)、[メモリー上のレジストリ試験](../tests/httpopts.c) は自作 MIT。宣言、DEF、PE は自作および確認済み LLVM 18.1.3 による生成分だけ。Windows DLL、HTTP ライブラリ、プロキシ自動設定用スクリプトエンジンは取り込んでいない。

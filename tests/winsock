@@ -3,6 +3,12 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki build/netloop
 build/netloop
+(cd tests/http && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/http/$arch.exe"
+    timeout 10 env HTTP_PROXY=http://foreign.invalid:8888 build/inchiki --args private "tests/http/$arch.exe"
+    echo "WinHTTP guest=$arch URLs, session, proxy and discovery checks passed"
+done
 (cd tests/dns && sha256sum -c SHA256SUMS)
 for arch in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/dns/$arch.exe"

@@ -1871,3 +1871,9 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 ### 共有サービスプロセス
 
 手元 Linux x86-64 で [4 本の PE](../tests/scgroup/SHA256SUMS) を用い `tests/service-group` を 4 回実行した。制御側とホスト側の ISA の 4 組とサービス名の登録順 2 通り、合計 32 回で出力 `dacbABCD2013X`、終了値 0。各回で動作中の 4 件を確認してから順に停止し、残る項目の PID と実行状態が変わらないことを確認した。重複名、上限超過、権限不足、未登録名、誤ったサービス種別を拒否した。`tests/control`、`tests/driver-service`、`tests/service-query` も通過。Linux AArch64 用は手元でクロスビルドと静的 ELF 検査まで実施した。実 Windows の SCM には登録しない。
+
+[ccb0b2f0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52270680857) では IP Helper の同一 2 本の PE を x86-64 と ARM64 の Linux ホストで確認。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52270680857/job/161646631052) の共通照会も終了値 0。
+
+### WinHTTP
+
+手元の Linux x86-64 で [両 PE](../tests/http/SHA256SUMS) が URL の日本語パス、ポート、短い出力バッファー、タイムアウト値を検査。互換環境では追加で古いハンドルと異常引数の拒否、自動検出失敗、プロキシ情報の解放も確認した。`build/httpopts` はメモリー上の仮想設定を 200 回照会、解放し、不正な型と別レジストリへの切り替えを検査した。Windows 側の参考試験には設定の書き込みも自動検出も含めない。

@@ -18,5 +18,6 @@ enum {
     Ws2,
     Iphlpapi,
     Dnsapi,
+    Winhttp,
     SystemLimit
 };

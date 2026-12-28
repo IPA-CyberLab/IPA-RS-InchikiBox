@@ -1,0 +1,11 @@
+LIBRARY WINHTTP.dll
+EXPORTS
+WinHttpOpen
+WinHttpCloseHandle
+WinHttpSetTimeouts
+WinHttpQueryOption
+WinHttpGetDefaultProxyConfiguration
+WinHttpGetIEProxyConfigForCurrentUser
+WinHttpDetectAutoProxyConfigUrl
+WinHttpGetProxyForUrl
+WinHttpCrackUrl
