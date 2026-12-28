@@ -163,7 +163,7 @@ static void reserve_graphics(void) {
     control_storage = worker_arena(sizeof(ControlStorage));
 }
 static long allocate_worker(unsigned slot) {
-    long secret_status = prepare_pointer_mask();
+    long secret_status = prepare_process_random();
     if (secret_status)
         return secret_status;
     for (unsigned i = 0; i < clients; i++)

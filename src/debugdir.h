@@ -1,19 +1,23 @@
-// Validate mapped, informational debug records before the in-place move.
-// Never interpret a CodeView path as an instruction to open a file, load
-// symbols or contact a server. The bytes remain in guest read-only data.
-static u64 debug_offset(u64 sections, unsigned count, u64 rva, u64 bytes) {
+// The sections have passed file bounds and access-mode checks. Require
+// the whole metadata span to be present in one read-only raw section.
+static u64 immutable_payload(u64 sections, unsigned count, u64 rva, u64 bytes, int config) {
     for (unsigned i = 0; i < count; i++) {
         u64 row = sections + 40 * i;
         u64 va = field(row + 12, 4), raw = field(row + 16, 4);
         if (rva < va || rva - va >= raw)
             continue;
         if (bytes > raw - (rva - va))
-            fail("debug record extent", rva);
+            fail(config ? "load configuration extent" : "debug record extent", rva);
         if ((field(row + 36, 4) & 0xe0000000u) != 0x40000000u)
-            fail("debug record protection", rva);
+            fail(config ? "load configuration protection" : "debug record protection", rva);
         return field(row + 20, 4) + (rva - va);
     }
-    fail("unmapped debug record", rva);
+    fail(config ? "unmapped load configuration" : "unmapped debug record", rva);
+}
+// Validate debug records before the in-place move. Never use a path to
+// open a host file, load symbols or contact a server.
+static u64 debug_offset(u64 sections, unsigned count, u64 rva, u64 bytes) {
+    return immutable_payload(sections, count, rva, bytes, 0);
 }
 static void debug_disjoint(u64 directories, u64 rva, u64 bytes) {
     for (unsigned i = 0; i < 16; i++) {

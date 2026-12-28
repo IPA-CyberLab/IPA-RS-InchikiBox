@@ -2208,3 +2208,9 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 ### 複数 DLL の公開関数枠
 
 2026-12-28。[PE32+ の Export Address Table と Ordinal Table](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#export-address-table) を参照。公開関数の上限は DLL 単位の 64 枠から、ワーカー内の全 DLL 合計 256 枠に配分を変更した。未使用の番号と遅延ロード対象も数える。専用領域は従来と同じ 256 レコード。各 DLL に割り当てる範囲は重ならず、再ロード時も同じ場所を保持する。重複名、存在しない番号、転送循環や別の DLL への誤解決は引き続き検査する。
+
+### PE32+ のロード構成とセキュリティクッキー
+
+2026-12-28。[IMAGE_LOAD_CONFIG_DIRECTORY64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64)、[PE 形式のロード構成](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-load-configuration-structure-image-only)、[/GS](https://learn.microsoft.com/en-us/cpp/build/reference/gs-buffer-security-check?view=msvc-170)、[初期化の時期](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170)、[Linux getrandom(2)](https://man7.org/linux/man-pages/man2/getrandom.2.html) を確認。PE32+ の 320 バイト形式を対象とし、ヘッダーと内部サイズ、ファイル裏付け、読取専用属性、他のディレクトリと重ならないことを確認。ポインターは再配置後のゲスト VA で扱う。
+
+GuardFlags の SECURITY_COOKIE_UNUSED とクッキーなしの組、または当該モジュール内の整列したゼロ初期値の書込可能領域を受け付ける。各ワーカーの複製後、ポインター用マスクと全モジュール用の独立した値を getrandom で一度に用意し、システムコール許可は増やさない。ロード後の TLS 通知やゲストの開始前に初期化し、余った値は消去する。クッキーそのものは出力しない。非ゼロ初期値、未知のレイアウト、未実装の制御フィールドやフラグは拒否。実際のスタック検査処理はアプリ側にも必要。初期化の細部は Windows ビルドごとに比較を継続する。

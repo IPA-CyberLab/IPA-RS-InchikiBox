@@ -24,6 +24,7 @@ static u64 field(u64 pos, unsigned bytes) {
 
 #include "certificate.h"
 #include "debugdir.h"
+#include "loadconfig.h"
 static u64 rva(u64 offset, unsigned bytes) {
     if (offset >= module_room(current) || bytes > module_room(current) - offset)
         fail("invalid RVA", offset);
@@ -410,13 +411,16 @@ static void map_pe(Blob *blob, unsigned dll) {
         if (!dir[i] && !size[i])
             continue;
         if (i != 1 && (i != 2 || driver_worker) && i != 3 && i != 5 && (i != 6 || driver_worker) &&
-            (i != 9 || driver_worker) && i != 12 && (i != 13 || driver_worker) && (!dll || i != 0))
+            (i != 9 || driver_worker) && (i != 10 || driver_worker) && i != 12 &&
+            (i != 13 || driver_worker) && (!dll || i != 0))
             fail("unsupported directory", i);
         if (dir[i] < headers || !size[i] || dir[i] + size[i] > extent)
             fail("directory bounds", i);
         access_at(current->va + dir[i], size[i], R);
     }
     relocations(current->va - preferred);
+    if (!driver_worker)
+        load_config(current, dll, field(o + 70, 2), o + 240, count);
     validate_delay_imports(headers);
     u64 address = field(o + 16, 4);
     if (address || !dll) {
@@ -436,6 +440,9 @@ static void load_set(Blob *main_image, Blob *dependencies) {
     }
     for (unsigned i = 0; i < library_count; i++)
         map_pe(dependencies + i, i + 1);
+    // An unused per-image seed must not survive startup.
+    for (unsigned i = 0; i <= LibraryLimit; i++)
+        ((volatile u64 *)process_random.cookie)[i] = 0;
     for (unsigned i = 0; i < library_count; i++)
         for (unsigned j = 0; j < tables[i].count; j++)
             if (tables[i].slots[j].forward[0])

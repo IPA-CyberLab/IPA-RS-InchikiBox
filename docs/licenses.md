@@ -750,3 +750,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。制御情報の診断と loadmeta の更新は独自実装 MIT。従来の Ubuntu LLVM 18.1.3、既存 DEF を使用した。第三者コード、追加ライブラリ、検査対象の同梱なし。
 
 2026-12-28。公開枠の割当と exportpool の C、試験、ビルドは独自実装 MIT。Ubuntu LLVM 18.1.3 と既存の自作 DEF を使用。DLL は CRT、外部インポートともなし。元の PE と DLL だけを Windows 比較に使い、作業コピーは同梱しない。
+
+2026-12-28。ロード構成、ワーカーの乱数取得と gscookie、gsunused は自作 MIT。既存の Linux getrandom ABI、Ubuntu LLVM 18.1.3 と自作 DEF を利用。CRT のスタートアップやセキュリティ用ランタイムは組み込まない。追加依存なし。

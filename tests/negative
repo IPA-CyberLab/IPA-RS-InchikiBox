@@ -278,3 +278,35 @@ for arch in x86_64 aarch64; do
     reject 'debug record overlaps directory'
     echo "$arch debug directory four records and 23 invalid layouts passed"
 done
+# Do not enable an image by ignoring an unsupported mitigation or
+# pointing the loader's cookie write at a different part of memory.
+for suite in gscookie gsunused; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        pe="tests/$suite/$arch.exe"
+        change 215 '\x41' 'Guard CF'
+        change 336 '\x01' 'load configuration layout'
+        change 340 '\x41\x01' 'load configuration layout'
+        change 336 '\x00\x10' 'load configuration protection'
+        change 336 '\x00\x30' 'unmapped load configuration'
+        change 463 '\xc0' 'load configuration protection'
+        change 264 '\x00\x20\0\0' 'load configuration overlap'
+        change 2048 '\x30\x01' 'load configuration size'
+        change 2060 '\x01' 'unsupported load configuration field'
+        change 2144 '\x01' 'unsupported load configuration field'
+        change 2208 '\x01' 'unsupported load configuration field'
+        change 2367 '\x01' 'unsupported load configuration field'
+        change 2192 '\x01\x01' 'load configuration flags'
+        if [[ $suite == gscookie ]]; then
+            change 2192 '\x00\x08' 'load configuration flags'
+            change 2136 '\x03' 'security cookie placement'
+            change 2136 '\x00\x10' 'security cookie placement'
+            change 2136 '\x00\x20' 'security cookie placement'
+            change 2136 '\x00\xf0' 'security cookie placement'
+        else
+            change 2136 '\x08' 'load configuration flags'
+            change 2192 '\x00\x00' 'load configuration flags'
+        fi
+        echo "$arch $suite invalid load configurations denied"
+    done
+done

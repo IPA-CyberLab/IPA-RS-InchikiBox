@@ -2519,3 +2519,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 |---|---|---:|---:|---:|---:|
 |AMD64|exports=72 total=11520|0|81733175|11400|10000|
 |ARM64|exports=72 total=11520|0|53995439|10964|10000|
+
+2026-12-28。`source tools/workspace-env && tools/host && tests/runtime-values && tests/negative`。Linux x86-64 上で gscookie と gsunused の各 2 PE は従来ディレクトリ 10 で停止。変更後にそれぞれ `size=320 flags=0 initialized=1` と `size=320 flags=2048 initialized=0` をゲスト内から確認。配置、宣言の矛盾、未対応フラグや設定、クッキーの格納位置を変えた 18 件と 15 件を各版で拒否。AArch64 向けの Linux ホストをクロスビルド・監査。Windows 用は初期化の有無を記録し、比較未了の段階ではこの 1 項目の一致を合格に含めない。

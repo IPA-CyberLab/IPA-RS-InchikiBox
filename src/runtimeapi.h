@@ -61,14 +61,16 @@ static u64 list_api(unsigned id, const u64 *a) {
 // seccomp. These API values are opaque to guests and never used as host
 // addresses, capabilities or authentication material.
 static u64 pointer_mask;
-static long prepare_pointer_mask(void) {
+static long prepare_process_random(void) {
     enum { RandomBytes = Audit == 0xc000003e ? 318 : 278 };
     long n;
     do {
-        n = call(RandomBytes, &pointer_mask, 8, 0);
+        n = call(RandomBytes, &process_random, sizeof process_random, 0);
     } while (n == -4);
-    if (n != 8 || !pointer_mask)
+    if (n != sizeof process_random || !process_random.pointer)
         return n < 0 ? n : -5;
+    pointer_mask = process_random.pointer;
+    process_random.pointer = 0;
     return 0;
 }
 static u64 runtime_api(unsigned id, const u64 *a) {

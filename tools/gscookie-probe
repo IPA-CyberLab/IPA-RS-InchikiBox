@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for profile in gscookie gsunused; do
+    mkdir -p "build/$profile"
+    flags=()
+    if [[ $profile == gsunused ]]; then flags=(-DUNUSED_COOKIE); fi
+    for arch in x86_64 aarch64; do
+        out=build/$profile/$arch
+        [[ ! -e $out.exe ]]
+        m=i386:x86-64
+        if [[ $arch == aarch64 ]]; then m=arm64; fi
+        llvm-dlltool -m "$m" -d tests/zeroimage/kernel32.def -l "$out.lib"
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+            "${flags[@]}" -c tests/gscookie/client.c -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /include:_load_config_used \
+            /out:"$out.exe" "$out.obj" "$out.lib"
+    done
+    (cd "build/$profile" && sha256sum *.exe >SHA256SUMS)
+    cmp "tests/$profile/SHA256SUMS" "build/$profile/SHA256SUMS"
+done
