@@ -823,4 +823,6 @@ SERVICE(K32GetProcessImageFileNameW, Kernel32, 3, ProcessCall)
 SERVICE(K32GetProcessImageFileNameA, Kernel32, 3, ProcessCall)
 SERVICE(GetProcessVersion, Kernel32, 1, ProcessCall)
 SERVICE(GetProcessHandleCount, Kernel32, 2, ProcessCall)
+SERVICE(GetBinaryTypeW, Kernel32, 2, ProcessCall)
+SERVICE(GetBinaryTypeA, Kernel32, 2, ProcessCall)
 #undef SERVICE

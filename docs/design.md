@@ -1461,3 +1461,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [K32GetModuleFileNameExW](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexw) と [A 版](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getmodulefilenameexa) の子に対する照会はモジュール指定が NULL の場合に限定。仲介側で子のプロセスハンドルを検証して、起動時に承認した実行ファイルの仮想名を参照する。他プロセスのメモリーや DLL リストを読まない。
 - [GetProcessVersion](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessversion) は自プロセスのみ。PE32+ の MajorSubsystemVersion と MinorSubsystemVersion を 16 ビットずつ保持する。ウィンドウ互換用の 8 ビットずつの値と分ける。
 - [GetProcessHandleCount](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesshandlecount) は当該プロセスに属する公開済みハンドルを数える。レジストリと、ファイルや同期オブジェクトの表は仲介側で数え、標準ストリーム、検索カーソル、スレッドは実行側で加算する。子については再開前と終了後に対応する。実行中は実行側の個数を取得できないためエラー 50 とする。仮想オブジェクトの個数と実 Windows の内部オブジェクト総数が一致するとは限らない。
+
+### 実行ファイルの種類を調べる処理
+
+2026-12-27。日本語版 Windows 11 26H2、AMD64 と ARM64 を対象に [GetBinaryTypeW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getbinarytypew)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getbinarytypea)、[PE/COFF の公開仕様](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) を確認した。
+
+- [判定処理](../src/binary.h) はロード済みの絶対名に対してローダーが検証した Machine を使う。他のファイルは既存のセッションのボリュームだけを読み、共有規則に従う。通常の引数経路と同じパス検査を通し、読み取りを最大 4 回に制限する。仲介側に PE の解析を追加しない。
+- DOS ヘッダー、PE 署名、マシンとオプションヘッダーの組み合わせ、セクション表と各範囲を調べる。DLL は 193、対象外のマシンやサブシステムは 50 とする。PE32 の I386 は識別だけに対応する。旧 DOS、NE、POSIX、シンボリックリンクは未実装。判定したファイルに実行権限は与えず、起動時の PE 検証も省略しない。
+- [表示試験](../tests/startdetail/show.h) は、同じソースをサブシステム 2 と 3 でリンクする。ポップアップと通常窓の両方で、SW_SHOW、SW_HIDE、SW_SHOWNORMAL、SW_SHOWDEFAULT を初回に与える。表示前の状態、戻り値、変更後の状態、起動情報を順に記録する。A 版の標準ハンドルは初回照会で保存し、W 版の照会時はその時点の値を返す。

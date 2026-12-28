@@ -186,7 +186,10 @@ static u64 create_process(const u64 *a, int wide) {
     return 1;
 }
 #include "imagequery.h"
+#include "binary.h"
 static u64 process_api(unsigned id, const u64 *a) {
+    if (id == ApiGetBinaryTypeW || id == ApiGetBinaryTypeA)
+        return binary_type(a[0], a[1], id == ApiGetBinaryTypeW);
     if (id == ApiGetProcessHandleCount)
         return process_handle_count(a);
     if (id == ApiGetProcessVersion) {

@@ -1494,3 +1494,8 @@ Windows 補助比較は [初回の 28 組](https://github.com/IPA-CyberLab/IPA-R
 ### 起動情報の初回の Windows 参照
 
 [4b4e888b の 26100.34034 x64 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52189360140/job/161385172124) で、[単体](../tests/startinfo/observed.txt)、[W の親子](../tests/startwide/observed.txt)、[A の親子](../tests/startansi/observed.txt)、[空の TMP](../tests/tempempty/observed.txt) のハッシュを照合した。予約領域の有無、標準入力を変更した後の A 版、ポップアップの初回表示、W から ANSI への日本語変換に差を検出した。空の TMP では容量 1 のときに直後の番兵が変わり、容量 2 と 8 でも先頭が区切り文字ではなかった。未確認のバイト値は出力しない。比較は各出力の長さの検査と分ける。[Linux の両ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52189360140) は各々起動情報 14 件とコンソール 176 件を通過した。
+
+### ファイルの形式と起動時の表示を分けた試験
+
+- 手元の Linux x86-64（gVisor）で [形式判定](../tests/binlocal/client.c) を両 ISA で試した。PE 署名が 4,096 バイト目から始まる ARM64 形式、1 バイト足りないセクション、桁あふれを起こす位置、DLL、共有違反、ARM64EC と ARM64X の Machine 値の拒否を含む。開けなかったファイルに対し無効なハンドルで読み直していたため、失敗時に 6 を返していた。修正後はファイル不在 2、共有違反 32、切り詰め 193。最後にハンドル数が元に戻った。
+- [tests/startup-display](../tests/startup-display) の初回は既定の画面で 240×118 の窓の作成が失敗し試験内の終了 11。PE を変えずに仮想画面を 640×480 とし、各 8 入力、2 サブシステム、親子 4 組の計 64 ケースを通した。Windows では同一 ISA の組だけを比較する。4b4e888b のコンソール用ポップアップの差については、表示の順と A 版の標準入力の変更後の記録が一致した。予約領域の内訳と GUI 用 PE での差は追加観測で調べる。

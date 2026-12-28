@@ -1,0 +1,29 @@
+#!/bin/bash
+# One PE per subsystem and ISA. Repeat with different command-line inputs.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+for suite in showcon showgui; do
+    base=tests/$suite
+    (cd "$base" && sha256sum -c --quiet SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        mkdir -p "$dir/$arch"
+        cp "$base/$arch.exe" "$dir/$arch/window.exe"
+        cmp "$base/$arch.exe" "$dir/$arch/window.exe"
+    done
+    for parent in x86_64 aarch64; do
+        for child in x86_64 aarch64; do
+            for n in {0..7}; do
+                timeout 9 build/inchiki --monitor 640x480 --args "$n" --child "$dir/$parent/window.exe" \
+                    "$dir/$child/window.exe" >"$dir/raw"
+                [[ $(stat -c%s "$dir/raw") == 384 ]]
+                fields=$(od -An -tu4 -v "$dir/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+                echo "$parent -> $child $suite record=[$fields]"
+                [[ $fields == "$n "* && $fields == *" 20" ]]
+                grep -Fxq "$fields" "$base/expected.txt"
+            done
+        done
+    done
+done

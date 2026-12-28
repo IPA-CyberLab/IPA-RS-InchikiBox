@@ -54,7 +54,7 @@ observe() {
         # The isolated workstation model has a fixed CPU. On Windows
         # an empty TMP can modify a byte beyond GetTempPathA's extent.
         case $suite in
-            imgpath|imgsizes|imgerrors|imgnative|imgcounts|topolocal|tempempty) expected=expected ;;
+            binquery|binlocal|startdetail|imgpath|imgsizes|imgerrors|imgnative|imgcounts|topolocal|tempempty) expected=expected ;;
             temppad)
                 expected=expected
                 echo "Known empty TMP one-byte output difference $guest $suite" ;;
@@ -113,14 +113,18 @@ observe() {
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
 usage() {
-    echo 'usage: tests/native-entrypoints [--contracts|--temporary|--profile|--topology|--shell|--arguments|--images]' >&2
+    echo 'usage: tests/native-entrypoints [--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
     exit 2
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
-    --images|--arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
+    --binary|--images|--arguments|--shell|--topology|--profile|--temporary|--contracts|'') ;;
     *) usage ;;
 esac
+if [[ ${1:-} == --binary || $# == 0 ]]; then
+    for name in binquery binlocal startdetail; do observe "$name" 96; done
+    if [[ ${1:-} == --binary ]]; then exit 0; fi
+fi
 if [[ ${1:-} == --images || $# == 0 ]]; then
     for name in imgpath imgsizes imgerrors imgnative imgcounts; do observe "$name" 96; done
     timeout 65 tests/startup-info --images

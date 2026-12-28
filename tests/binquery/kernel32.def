@@ -1,0 +1,17 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetStdHandle
+GetLastError
+SetLastError
+WriteFile
+ExitProcess
+GetBinaryTypeW
+GetBinaryTypeA
+GetModuleFileNameW
+GetModuleFileNameA
+GetModuleHandleW
+GetCurrentProcess
+GetProcessHandleCount
+DeleteFileW
+CreateFileW
+CloseHandle

@@ -420,6 +420,10 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 `tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgchild imglocal` です。
 
+### EXE の種類とウィンドウの初回表示
+
+`tools/host && tests/native-entrypoints --binary` で、実行中の PE と仮想ドライブに置いた検査専用データの形式を調べます。`tests/startup-display` は同じ入力をコンソール用と GUI 用の 2 種類に渡して、初回、再表示、既定表示、非表示を比較します。空のビルド先での生成は `tools/class-probe binquery binlocal startdetail showcon showgui` です。32 ビットのヘッダーの識別は実行試験には含めません。
+
 ### 仮想コンピューター名と論理 CPU
 
 `tools/host` の後に `tests/guest-profile` を実行すると、同じ保存先の再開、異なる保存先、両形式の同時実行を確認できます。`tests/native-entrypoints --profile` は利用者名、コンピューター名、Windows フォルダーを、`tests/native-entrypoints --topology` は CPU とキャッシュの列挙、NUMA ノード、親和性マスクを検査します。実行器はホストと独立した 1 CPU を返します。名前は認証情報に使えません。
