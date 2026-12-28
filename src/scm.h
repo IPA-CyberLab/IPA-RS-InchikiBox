@@ -84,14 +84,23 @@ static void sc_retire(void) {
     if (!scm.refs && scm.deleted && scm.status[1] == ServiceStopped)
         scm.installed = scm.deleted = 0;
 }
-static void sc_status(Message *m, unsigned bytes) {
+static void sc_write_status(Message *m, unsigned bytes, const u32 status[7]) {
     for (unsigned i = 0; i < 7; i++)
-        encode(m->data + 4 * i, 4, scm.status[i]);
+        encode(m->data + 4 * i, 4, status[i]);
     if (bytes == 36) {
-        encode(m->data + 28, 4, !device_mode && scm.status[1] == ServiceRunning ? 8 : 0);
+        encode(m->data + 28, 4, !device_mode && status[1] == ServiceRunning ? 8 : 0);
         encode(m->data + 32, 4, 0);
     }
     m->n = bytes;
+}
+static void sc_complete(unsigned failure);
+#include "scgroup.h"
+static void sc_status(Message *m, unsigned bytes) {
+    const u32 *status = service_group.count ? service_group.entries[service_group.selected].status : scm.status;
+    sc_write_status(m, bytes, status);
+}
+static int sc_idle(void) {
+    return service_group.count ? group_idle() : scm.status[1] == ServiceStopped;
 }
 static void sc_complete(unsigned failure) {
     Channel *c = &channels[0];
@@ -107,6 +116,8 @@ static void sc_complete(unsigned failure) {
     scm.deadline = 0;
 }
 static unsigned service_worker(Message *m, unsigned n) {
+    if (service_group.count)
+        return group_worker(m, n);
     if (!scm.released || (scm.status[1] == ServiceStopped && m->op != ScAcknowledge))
         return 1063;
     if (m->op == ScName) {
@@ -176,7 +187,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 5;
     }
     if (m->op == ScManager) {
-        if (m->a & ~3u)
+        if (m->a & (service_group.count ? ~1u : ~3u))
             return 5;
         unsigned slot = sc_slot();
         if (slot == OpenCount)
@@ -212,6 +223,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         memcpy(nm.data, m->data, m->b);
         if (!parse_name(&name, &nm, 0))
             return 123;
+        if (service_group.count)
+            return m->op == ScOpen ? group_open(owner, slot, &name, m) : 5;
         if (m->op == ScCreate) {
             if (m->c != service_type())
                 return 50;
@@ -236,6 +249,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         m->value = sc_assign(owner, slot, 2, m->a);
         return 0;
     }
+    if (service_group.count && h->kind >= GroupHandle)
+        return group_action(h, m, n, defer);
     if (h->kind != 2)
         return 6;
     if (m->op == ScQuery) {
@@ -319,8 +334,10 @@ static void service_disconnect(unsigned i) {
         if (!scm.released) {
             if (!exact(Write, channels[1].reply[1], "-", 1))
                 fail("cancel unused service worker", 0);
-        } else if (scm.status[1] != ServiceStopped && channels[1].pid)
+        } else if (!sc_idle() && channels[1].pid)
             fail("controller exited with active service", scm.status[1]);
+    } else if (service_group.count) {
+        group_exit();
     } else if (scm.released && scm.status[1] != ServiceStopped) {
         scm.status[1] = ServiceStopped;
         scm.status[2] = 0;

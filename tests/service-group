@@ -1,0 +1,25 @@
+#!/bin/bash
+# Only use the disposable guest catalog specified on the command line.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/scgroup && sha256sum -c SHA256SUMS)
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+for client in x86_64 aarch64; do
+    for server in x86_64 aarch64; do
+        app=tests/scgroup/$client/controller.exe
+        host=tests/scgroup/$server/job.exe
+        for order in S1,S3,S2,S0 S0,S1,S2,S3; do
+            timeout 12 build/inchiki --service-group "$order" "$app" "$host" >"$out/log"
+            printf dacbABCD2013X | cmp - "$out/log"
+        done
+        echo "4 services client=$client host=$server PID, status, control and shutdown passed"
+    done
+done
+for bad in S0,s0 'S1,,S2' 'S0,S1,S2,S3,S4' 'S1,' '' '../A'; do
+    code=0
+    timeout 6 build/inchiki --service-group "$bad" "$app" "$host" >"$out/log" 2>"$out/error" || code=$?
+    [[ $code == 255 && ! -s "$out/log" ]]
+    grep -q 'shared service' "$out/error"
+done

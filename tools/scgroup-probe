@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/scgroup/$arch
+    mkdir -p "$out"
+    for dll in kernel32 advapi32; do
+        llvm-dlltool -m "$m" -d "tests/services/$dll.def" -l "$out/$dll.lib"
+    done
+    for role in controller job; do
+        [[ ! -e $out/$role.exe ]]
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector -c \
+            "tests/scgroup/$role.c" -o "$out/$role.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/$role.exe" \
+            "$out/$role.obj" "$out"/*.lib
+    done
+done
+(cd build/scgroup && sha256sum */*.exe >SHA256SUMS)
+cmp tests/scgroup/SHA256SUMS build/scgroup/SHA256SUMS

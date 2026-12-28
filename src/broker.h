@@ -327,7 +327,7 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             if (scm.control && !scm.issued) {
                 command = scm.control;
                 scm.issued = 1;
-            } else if (scm.status[1] == ServiceStopped)
+            } else if (sc_idle())
                 command = 0xffffffffu;
             if (command)
                 awake |= 1u << (j / 16);

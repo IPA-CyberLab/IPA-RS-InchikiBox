@@ -1629,3 +1629,11 @@ Windows 11 26H2、2026-12-28 確認。Windows の [DNS クライアントの動�
 - 対象は localhost と内部名の A、および 127.0.0.1 の PTR。TTL 60 秒は本実装の方針。既知の名前で対象の型がない場合は 9501、[予約済みの .invalid](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.4) は 9003、外部サーバーが必要な場合は 9852 とする。IDN、動的更新、複数レコード、上流への送信は未対応。
 - レコードには [DnsFree](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsfree) を使う。ゲストがリンク先を書き換えても解放時にたどらない。[DnsQueryConfig](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsqueryconfig) で割り当てた構成情報は LocalFree で解放する。ホストとドメインの名前と空の IPv4 サーバー一覧を扱う。
 - サービス名の登録や開始は独立して試験する。API を呼び出せたことから SCM の稼働状態は導出しない。
+
+## 複数サービスを同じ Windows PE で実行する
+
+2026-12-28、Windows 11 26H2 の x64 と ARM64 を対象とする。[サービスプログラム](https://learn.microsoft.com/en-us/windows/win32/services/service-programs) の共有プロセス形式に合わせ、アプリごとのセッションで 1 本のホスト PE に最大 4 件を登録する。`--service-group` の引数は許可する名前と 2 本の PE。実行許可の追加、削除、ホスト資源や実在の SCM へのアクセスは認めない。
+
+- [最初の起動](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew) で待機中のホストを解放する。[StartServiceCtrlDispatcherW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicectrldispatcherw) では大文字小文字を同一視して登録表を照合し、指定されたサービスの [ServiceMain](https://learn.microsoft.com/en-us/windows/win32/services/service-servicemain-function) を個別のゲストスレッドで呼ぶ。
+- [制御ハンドラー](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-registerservicectrlhandlerexw)、コンテキスト、[報告された状態](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-setservicestatus) を個別に保持する。[QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex) の実行中 PID は同じ仮想プロセスを示す。[ControlService](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-controlservice) の照会と停止を主スレッドで受け、最後のサービスの終了を待って呼び出し元に戻る。
+- セッション内で各項目の起動は 1 回まで。再起動、遅延起動、依存関係の解決、追加の起動引数、複数のサービスホストは未実装。実行時の状態やサービスの登録は永続化しない。単独の `--service` と `--driver-service` の処理を維持する。

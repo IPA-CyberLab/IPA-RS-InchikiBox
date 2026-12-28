@@ -64,3 +64,5 @@ tests/winsock
 [IP Helper の照会](design.md#ip-helper-とセッション内の経路) も `tests/winsock` で実行する。Windows アプリからセッションのループバックと経路を取得できる。`iphlpapi.dll` の API は `iphlpsvc` の稼働判定に使わない。
 
 [DNS キャッシュ](design.md#セッションの-dns-キャッシュ) のデータは同じセッションのゲストだけで共有する。製品が要求する Windows DNS Client サービスの稼働、外部ドメインの名前解決、MagicDNS は未確認。
+
+[自作サービス 4 件の同時稼働試験](../tests/service-group) は共有サービスプロセスの動作だけを試す。試験名は S0 から S3 まで。製品の前提サービスの検査結果とは分けている。

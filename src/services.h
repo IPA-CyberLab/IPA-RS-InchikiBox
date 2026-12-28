@@ -2,12 +2,15 @@ static struct {
     unsigned active, thread, stopped;
     u64 handler, context, return_pc;
 } dispatcher;
+#include "sharedhost.h"
 
 static u64 start_dispatcher(u64 table) {
     if (!service_mode || process_id != 8)
         return error(1063);
     if (dispatcher.active || running || nesting || in_callback)
         return error(1056);
+    if (service_group.count)
+        return shared_dispatcher(table);
     if (!table || !load(table, 8) || !load(table + 8, 8) || load(table + 16, 8) ||
         load(table + 24, 8))
         return error(13);
@@ -36,6 +39,10 @@ static u64 start_dispatcher(u64 table) {
     return 1;
 }
 static void dispatch_command(void) {
+    if (service_group.count) {
+        shared_command();
+        return;
+    }
     if (service_command == 0xffffffffu) {
         if (threads[dispatcher.thread].state != Terminated) {
             block_until(0, dispatcher.thread, 0xffffffffu);
@@ -141,6 +148,14 @@ static u64 service_api(unsigned id, const u64 *a) {
         name_argument(&m, a[0]);
         if (!rpc(&m))
             return 0;
+        if (service_group.count) {
+            if (m.value - GroupStatus >= service_group.count)
+                fail("invalid shared service status handle", m.value);
+            ServiceThread *s = &service_threads[m.value - GroupStatus];
+            s->handler = a[1];
+            s->context = a[2];
+            return m.value;
+        }
         dispatcher.handler = a[1];
         dispatcher.context = a[2];
         return m.value;
@@ -150,7 +165,13 @@ static u64 service_api(unsigned id, const u64 *a) {
         memcpy(m.data, access_at(a[1], 28, R), 28);
         if (!rpc(&m))
             return 0;
-        dispatcher.stopped = load(a[1] + 4, 4) == ServiceStopped;
+        if (service_group.count) {
+            unsigned index = a[0] - GroupStatus;
+            if (index >= service_group.count)
+                fail("invalid service report", a[0]);
+            service_threads[index].stopped = load(a[1] + 4, 4) == ServiceStopped;
+        } else
+            dispatcher.stopped = load(a[1] + 4, 4) == ServiceStopped;
         return 1;
     default:
         fail("service operation", id);

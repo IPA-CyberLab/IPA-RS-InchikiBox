@@ -568,3 +568,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### DNSAPI とキャッシュ
 
 2026-12-28、[API](../src/dnsapi.h)、[キャッシュ](../src/dnsbroker.h)、[試験](../tests/dns) は上記の公開仕様に基づく自作 MIT。キャッシュと API は両 CPU のランタイムに組み込む。試験用 DEF と PE は監査済み LLVM 18.1.3 で生成した自作コードのみ。外部のリゾルバーや DNS ライブラリは取り込んでいない。
+
+### 共有サービスプロセス
+
+2026-12-28、[仲介側](../src/scgroup.h)、[実行側](../src/sharedhost.h)、[試験の制御側とサービス側](../tests/scgroup) は独自実装の MIT。試験用 PE は自作の宣言と DEF を再利用し、確認済み LLVM 18.1.3 で生成した。Windows のサービスホスト、サービス DLL、SDK は配布物に含めない。

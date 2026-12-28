@@ -333,10 +333,14 @@ void boot(long *args) {
         fail("--installed needs one PE, a session or a desktop", count);
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
-    service_mode = driver_service ||
+    int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
+    service_mode = shared_service || driver_service ||
                    ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
     if (service_mode && count == 4) {
-        configure_service((const char *)files[1]);
+        if (shared_service)
+            configure_group((const char *)files[1]);
+        else
+            configure_service((const char *)files[1]);
         count--;
         files++;
     }
@@ -363,7 +367,7 @@ void boot(long *args) {
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
-             "--service [NAME] a.exe b.exe}",
+             "--service [NAME] a.exe b.exe | --service-group NAME[,NAME...] a.exe b.exe}",
              0);
     headless = !desktop;
     if (no_foreground && !headless)
@@ -429,7 +433,9 @@ void boot(long *args) {
     next_startup_call();
     for (;;) {
         instruction();
-        if (dispatcher.active && !dispatcher.stopped &&
+        if (dispatcher.active && service_group.count)
+            check_shared_threads();
+        else if (dispatcher.active && !dispatcher.stopped &&
             threads[dispatcher.thread].state == Terminated)
             fail("service thread exited without reporting stop", dispatcher.thread);
         if (!in_callback && (yield_thread || (thread_count > 1 && !--quantum)))

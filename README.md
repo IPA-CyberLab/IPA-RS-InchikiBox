@@ -248,6 +248,13 @@ build/inchiki --service IBoxTest-F64A19D5 tests/services/x86_64/controller.exe t
 
 出力 `CDRIPSX` は制御側の開始、ディスパッチャー起動、実行準備、照会、停止要求、停止完了、ディスパッチャー終了の順を示します。[サービス試験](tests/services) はこの Linux セッションだけで実行します。実 Windows のサービス管理やホストの設定には接続しません。
 
+[共有プロセス](docs/design.md#複数サービスを同じ-windows-pe-で実行する) の試験では、1 本の Windows サービスホストで 4 件を同時に動かします。出力 `dacbABCD2013X` は各サービスの起動、状態確認、停止、ホスト終了の順を表します。
+
+```bash
+tests/service-group
+build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe tests/scgroup/aarch64/job.exe
+```
+
 `tests/abandon` と `tests/abandon sharing` はそれぞれ、所有者終了後のミューテックス取得、名前付き共有メモリを使う 2 プロセスの協調動作を検査します。同じ名前を使うゲストの組み合わせ 4 通りを並列に起動します。1 組を再現する場合は `build/inchiki --session tests/sharing/{x86_64,aarch64}.exe` で、共有変数が 128 になったことを PE が検査して `AB`、終了コード 0 を返します。
 
 `tests/abandon atomicpair` は同じ 4 組で 128 ビットの比較交換と小さい幅の加算を検査します。単独の組は `build/inchiki --session tests/atomicpair/{x86_64,aarch64}.exe` です。比較用 Windows では追加の 2 本に CX16 または Armv8.1 のアトミック命令が必要です。
