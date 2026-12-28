@@ -1,10 +1,18 @@
 // Generate both directions from the same reviewed rows. The compiler
 // diagnoses duplicate keys or names. 0 is not a supported ordinal.
 static int sparse_exports(unsigned owner) {
-    return owner == Msi || owner == OleAut;
+    return owner == Msi || owner == OleAut || owner == Shlwapi;
 }
 static unsigned service_number(unsigned id) {
     switch (id) {
+    // Keep the two original name-only EAT slots. Only ordinal 176 has
+    // been verified and may be imported by number from SHLWAPI.
+    case ApiAssocQueryStringW:
+        return 1;
+    case ApiAssocQueryStringA:
+        return 2;
+    case ApiIUnknown_QueryService:
+        return 176;
 #define MSI_EXPORT(number, name)                                                                   \
     case Api##name:                                                                                \
         return number;
@@ -18,6 +26,8 @@ static unsigned service_number(unsigned id) {
     }
 }
 static unsigned numbered_service(unsigned owner, unsigned number) {
+    if (owner == Shlwapi)
+        return number == 176 ? ApiIUnknown_QueryService : ApiCount;
     if (owner == OleAut) {
         switch (number) {
 #define OLE_EXPORT(number, name)                                                                   \

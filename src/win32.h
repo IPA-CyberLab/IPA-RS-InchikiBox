@@ -97,6 +97,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "toolhelp.h"
 #include "atomapi.h"
 #include "shell.h"
+#include "comguest.h"
 #include "execute.h"
 #include "assocquery.h"
 #include "argv.h"
@@ -200,6 +201,10 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiIUnknown_QueryService) {
+            reg[0] = unknown_service(a);
+            break;
+        }
         if (id == ApiAssocQueryStringW || id == ApiAssocQueryStringA) {
             reg[0] = assoc_query(a, id == ApiAssocQueryStringW);
             break;

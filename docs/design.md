@@ -1998,3 +1998,9 @@ Win64 [SECURITY_DESCRIPTOR](https://learn.microsoft.com/en-us/windows/win32/api/
 Windows 11 デスクトップ向け [EnumWindows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumwindows)、[EnumChildWindows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumchildwindows)、[SendMessageTimeoutW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw) の公開 Win32 仕様を 2026-12-28 に参照。列挙時にはブローカーが現在のセッションのトップレベル HWND だけを Z 順で写し、コールバック前に生存を再照会する。子の列挙で親が NULL の場合も同様。コールバックが停止を指定したらその最終エラーを保つ。
 
 同一スレッドでは直接呼び出し、時間制限を適用しない。別プロセスは SMTO_BLOCK 必須、SMTO_ERRORONEXIT を併用可能。WM_NULL、WM_APP から 0xbfff の値、既存の WM_COPYDATA の複製を対象にする。通常の SendMessageW で使う 5 秒の監視上限を超える指定、再入を伴う待機、ハング判定、同一プロセスの別スレッド、一斉送信は未対応。期限切れ時には送信元だけに 1460 を返す。配送後は遅れた応答を一度捨てるまで次の送信を拒否する。成功ビットを LRESULT と別に運び、返却先は送信元の仮想アドレスに限る。
+
+### ゲストが実装したサービスプロバイダー
+
+2026-12-28 閲覧の [IUnknown_QueryService](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-iunknown_queryservice) に基づき SHLWAPI の 176 番と名前を同じ入口にした。Windows 11 Win32 の [IServiceProvider](https://learn.microsoft.com/en-us/windows/win32/api/servprov/nn-servprov-iserviceprovider) と [公開 IID](https://learn.microsoft.com/en-us/dotnet/api/microsoft.visualstudio.ole.interop.iserviceprovider?view=visualstudiosdk-2022) を使用。ゲストスタック上に IID と受け取り先を作り、QueryInterface で得た別のインターフェイスに QueryService を呼ぶ。成否を問わずその参照を 1 回解放し、HRESULT を返す。表と関数アドレスには通常のゲスト読み取り・実行権検査を適用する。ポインターを Linux の関数として扱わない。アパートメント間の転送は未対応。
+
+当初の AssocQueryStringW/A の名前検索に使う 2 スロットは公開番号と確認できず、入口を番号でのインポートや GetProcAddress に開放しない。照合用の自作 PE は [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) の返す値の同一性だけを判定し、取得したアドレスを呼び出さず、内容を読まず、表示もしない。対象は [SHLWAPI](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/) のこの 2 関数と [ADSI](https://learn.microsoft.com/en-us/windows/win32/api/adshlp/) の公開名。比較先 DLL は System32 検索に限定する。

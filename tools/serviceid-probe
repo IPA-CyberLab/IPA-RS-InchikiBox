@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/serviceid
+for arch in x86_64 aarch64; do
+    out=build/serviceid/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 shlwapi; do
+        llvm-dlltool -m "$m" -d "tests/serviceid/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/serviceid/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-shlwapi.lib"
+done
+(cd build/serviceid && sha256sum *.exe >SHA256SUMS)
+cmp tests/serviceid/SHA256SUMS build/serviceid/SHA256SUMS

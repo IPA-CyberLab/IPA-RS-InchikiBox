@@ -1,0 +1,3 @@
+LIBRARY SHLWAPI.dll
+EXPORTS
+IUnknown_QueryService @176 NONAME
