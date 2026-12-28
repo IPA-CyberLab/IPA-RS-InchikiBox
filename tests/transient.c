@@ -3,6 +3,7 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/broker.h"
+#include "clearframes.h"
 static _Noreturn void fail(const char *reason, u64 detail) {
     say(reason);
     hex(detail);
@@ -50,7 +51,7 @@ static void popup(unsigned owner, unsigned color) {
     CHECK(!p->transient && !p->painting && !frames->open_views[owner]);
 }
 static void four_layers(void) {
-    memset(&frame, 0, sizeof frame);
+    clear_frames();
     for (unsigned i = 0; i < Clients; i++) {
         presented[i] = 0;
         popup_boxes[i] = (PopupBox){16 + 252 * i, 20, 236, 344};
@@ -74,7 +75,7 @@ static void four_layers(void) {
 }
 static void exercise(void) {
     const unsigned bg = 0x252f65, one = 0x00c4e2, two = 0xbe8292;
-    memset(&frame, 0, sizeof frame);
+    clear_frames();
     presented[0] = presented[1] = 0;
     order_popup(1, 1);
     for (unsigned id = 0; id < Tiles; id++) {
@@ -123,6 +124,7 @@ void boot(void) {
     setup_transients(Clients);
     row_packet = transient_bytes;
     wide_screen = 1;
+    setup_planes(Tiles);
     denied(begin(10, 5, 10, 10));
     desktop = 1;
     Message m = begin(10, 5, 10, 10);
@@ -140,6 +142,7 @@ void boot(void) {
     for (row_stream = 0; row_stream <= 1; row_stream++)
         exercise();
     workspace = 1;
+    setup_planes(Clients);
     workspace_setup();
     for (row_stream = 0; row_stream <= 1; row_stream++)
         exercise();

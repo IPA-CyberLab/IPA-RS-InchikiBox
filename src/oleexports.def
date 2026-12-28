@@ -1,0 +1,11 @@
+// Windows Automation identities tested by tests/olevalues.
+OLE_EXPORT(2, SysAllocString)
+OLE_EXPORT(4, SysAllocStringLen)
+OLE_EXPORT(5, SysReAllocStringLen)
+OLE_EXPORT(6, SysFreeString)
+OLE_EXPORT(7, SysStringLen)
+OLE_EXPORT(8, VariantInit)
+OLE_EXPORT(9, VariantClear)
+OLE_EXPORT(10, VariantCopy)
+OLE_EXPORT(149, SysStringByteLen)
+OLE_EXPORT(150, SysAllocStringByteLen)

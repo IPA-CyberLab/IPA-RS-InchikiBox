@@ -141,7 +141,7 @@ static u64 follow_export(unsigned index, Export *e) {
     const char *name = e->forward + n + 1;
     unsigned host = forward_host(module, n);
     if (host) {
-        if (host == NtKernel || driver_worker || (*name == '#' && host != Msi))
+        if (host == NtKernel || driver_worker || (*name == '#' && !sparse_exports(host)))
             fail("unsupported system forwarder", index);
         unsigned number =
             *name == '#' ? numbered_service(host, parse_export_number(name)) : ApiCount;

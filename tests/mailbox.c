@@ -66,6 +66,7 @@ static void saved_positions(u64 target) {
 }
 static void test_geometry(u64 sender, u64 receiver) {
     frames = &buffers;
+    setup_planes(Tiles);
     Message query = {.op = InspectPopup, .value = sender};
     CHECK(!deliver(1, &query) && query.value && !query.c && query.b == pair16(Width, Height));
     Message move = {
@@ -157,6 +158,7 @@ static void test_focus_state(u64 first, u64 second) {
     m = (Message){.op = PromotePopup, .value = second};
     CHECK(deliver(1, &m) == 5 && keyboard_owner == 1);
     workspace = 1;
+    setup_planes(Tiles);
     m = (Message){.op = PromotePopup, .value = second, .a = 1};
     CHECK(deliver(1, &m) == 5 && keyboard_owner == 1);
     m = (Message){.op = MovePopup,
@@ -203,6 +205,7 @@ static void test_focus_state(u64 first, u64 second) {
 }
 static void test_panels(void) {
     desktop = workspace = wide_screen = 1;
+    setup_planes(Tiles);
     workspace_setup();
     popup_boxes[0] = (PopupBox){-10, -2, 500, 302};
     popup_boxes[1] = (PopupBox){320, 200, 460, 240};

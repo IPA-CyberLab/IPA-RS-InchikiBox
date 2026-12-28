@@ -2185,3 +2185,9 @@ D はディスパッチャー開始、R は稼働報告直前。L はクライ�
 2026-12-28。`source tools/workspace-env`、`tools/host` の後に `tests/installer-linkage`、`tests/installer-database`、`tests/installer-messages`、`tests/character-types`、`tests/console-screen`。Linux x86-64 の隔離プロセスで自作 x64 と ARM64 PE を同じコマンドで実行した。自作 PE は `tests/{msiimport,msiview,msicost,msimodes}/SHA256SUMS` で固定。番号だけの 6 インポートによるレコード結果は両方 `4109,2,26085,26412`。存在しない番号、0、予約ビットは起動前に拒否。ビュー照会、重複、必須列、バッファ不足、費用計算の順序、設定変更後の無効化、セッション間の要求ビット独立性を検査した。再起動要求テストは互換環境だけで実行する。
 
 [自作 PE による 29 番号の照合](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52330668665) は補助 Windows 2 環境で一致。[Server 2025 x64 の追加観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52332871303/job/161856145740) から 64 個の名前の番号、製品言語 1041 の INFO 通知（正の番号でフィールド 0 に `情報 [1]。` が累積）、日本語文字属性、リダイレクト時の WriteConsoleW エラー 1 を確認した。画面 CP は参照先 65001、互換環境 932。MSI モードのマスクは参照先 8200、互換環境 8 で ZAWENABLED に差がある。この Windows ジョブは別の `editsecret` で貼り付けが選択範囲の削除だけに終わり失敗した。使い捨てクリップボードの補助試験だけでその全 96 語を記録後に最大 2 回再試行し、通常の正解との完全一致を求める。原因は未確定。
+
+### 4 プロセス画面の再試験と OLE の基本値
+
+2026-12-28。手元の x86-64 Linux で `c0ab13b6` の `tests/appdesk-ui --tall` が 1,114,112 バイトの状態領域予約で ENOMEM。親のスタック上限を 1,536 KiB に下げた再試行は通過。画面の予約を変更後は親の通常設定 8,192 KiB で同じテストと通常版が成功。1024×720 の 4 クライアント用画素配列は計算上 18,284,544 から 17,694,720 バイトに縮小。RSS の差とは区別する。13 行の入力、最大化、保存、再読込と両 ISA を入れ替えた再起動を確認。`tests/monitor` と `compose` の追加試験は 321×97 の端の独立性を含めて成功。
+
+`source tools/workspace-env` と `tools/host` の後、`tests/ole-values`、`tests/file-positions`。自作 PE の x64 と ARM64 で BSTR の埋め込み NUL、奇数長 3、値の深いコピーと参照の保持、540 回の確保・解放、未対応型、異常な長さと解放位置を検査。ファイルは 3 バイトのまま 4 GiB 境界をまたぎ、失敗後の位置、短い名前の長さと同一バッファへの書戻しを検査。Linux ARM64 向けはクロスビルドと静的監査まで。OLEAUT32 の番号と位置変更時のエラー値は Windows 参照待ち。境界試験 `oleguard` は互換環境専用。

@@ -657,10 +657,9 @@ static _Noreturn void broker(void) {
     loopback = &store->network;
     section_store = &store->pages;
     frames = &store->pixels;
-    if (desktop) {
-        setup_planes(clients);
+    setup_planes(clients);
+    if (desktop)
         setup_transients(clients);
-    }
     if (workspace)
         workspace_setup();
     if (row_stream && !workspace)

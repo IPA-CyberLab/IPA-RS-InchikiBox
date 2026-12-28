@@ -135,6 +135,20 @@ static u64 disk_api(unsigned id, const u64 *a) {
         if (!a[1])
             return error(87);
         result = a[1];
+    } else if (id == ApiSetFilePointer) {
+        m.op = SeekDisk;
+        m.a = a[1];
+        m.c = a[3];
+        m.seek_format = a[2] ? SeekHighLow : SeekLowOnly;
+        u8 *high = a[2] ? access_at(a[2], 4, R | W) : 0;
+        m.b = high ? decode(high, 4) : (m.a >> 31 ? ~0u : 0u);
+        if (!rpc(&m))
+            return 0xffffffffu;
+        if (high)
+            encode(high, 4, m.b);
+        if (m.a == 0xffffffffu)
+            last_error = 0;
+        return m.a;
     } else if (id == ApiSetFilePointerEx) {
         m.op = SeekDisk;
         m.a = a[1];

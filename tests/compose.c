@@ -3,6 +3,7 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/broker.h"
+#include "clearframes.h"
 static _Noreturn void fail(const char *reason, u64 detail) {
     say(reason);
     hex(detail);
@@ -104,7 +105,7 @@ static void layout(void) {
         solid_rect(i, &frames->views[i][0], 0, 0, Width, Height, (i + 1) * 0x204080u);
 }
 static void exercise(void) {
-    memset(frames, 0, sizeof *frames);
+    clear_frames();
     memset(reference, 0, sizeof reference);
     memset(replayed, 0, sizeof replayed);
     memset(workspace_pixels, 0, RgbLength);
@@ -196,6 +197,8 @@ static void benchmark(int rows) {
 void boot(long *args) {
     desktop = wide_screen = workspace = 1;
     frames = &desktop_frames;
+    setup_planes(Clients);
+    CHECK(frames->pixel_bytes == 2 * Clients * MaxWidth * Tiles * MaxHeight * 3);
     workspace_setup();
     row_packet = packet_bytes;
     if (args[0] == 2) {
@@ -214,6 +217,7 @@ void boot(long *args) {
     tall_screen = 1;
     clients = Clients;
     setup_planes(clients);
+    CHECK(frames->pixel_bytes == 2 * Clients * MaxWidth * Tiles * TallHeight * 3);
     workspace_setup();
     chunks();
     exercise();
@@ -230,6 +234,23 @@ void boot(long *args) {
         order_popup(i, 1);
         publish_workspace(i);
         CHECK(decode(pixel_at(workspace_pixels, 1023, 719), 3) == 0x123400 + i);
+    }
+    // Headless mode reserves just one aligned surface per process.
+    // The last pixel including row padding must not cross into its peer.
+    headless = 1;
+    workspace = tall_screen = wide_screen = 0;
+    virtual_width = 321;
+    virtual_height = 97;
+    setup_planes(Clients);
+    CHECK(frames->painted == frames->visible && frames->plane_bytes == 352u * 97 * 3);
+    CHECK(frames->pixel_bytes == Clients * frames->plane_bytes);
+    for (unsigned i = 0; i < Clients; i++) {
+        new_surface(i, (PopupBox){0, 0, 321, 97});
+        encode(surface_at(frames->painted, i, 320, 96), 3, 0x246800 + i);
+    }
+    for (unsigned i = 0; i < Clients; i++) {
+        CHECK(!decode(surface_at(frames->painted, i, 0, 0), 3));
+        CHECK(decode(surface_at(frames->painted, i, 320, 96), 3) == 0x246800 + i);
     }
     quit(0);
 }

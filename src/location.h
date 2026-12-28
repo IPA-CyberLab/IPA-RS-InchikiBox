@@ -160,7 +160,29 @@ static int file_argument(Message *m, u64 address, int wide) {
     put_path(m, &path.relative);
     return 1;
 }
+// This private volume has no addressable 8.3 aliases. Preserve the input
+// spelling only after canonicalization and a broker check of the target.
+// The saved string also permits exact in-place conversion.
+static u32 short_path(const u64 *a, int wide) {
+    u8 original[520];
+    unsigned bytes;
+    u64 address = a[0];
+    ResolvedPath path;
+    if (!guest_text(&address, wide, original, sizeof original, &bytes) ||
+        !resolve_counted(original, bytes, 0, &path))
+        return 0;
+    Message m = {.op = AttributesDisk};
+    put_path(&m, &path.relative);
+    u32 attributes = rpc(&m);
+    if (attributes == 0xffffffffu)
+        return 0;
+    if (path.trailing && !(attributes & 16))
+        return error(3);
+    return text_result(original, bytes, wide, a[1], a[2], 0);
+}
 static u64 location_api(unsigned id, const u64 *a) {
+    if (id == ApiGetShortPathNameW || id == ApiGetShortPathNameA)
+        return short_path(a, id == ApiGetShortPathNameW);
     int wide = id == ApiGetCurrentDirectoryW || id == ApiSetCurrentDirectoryW ||
                id == ApiGetFullPathNameW || id == ApiCreateDirectoryW || id == ApiRemoveDirectoryW;
     u8 absolute[2 * (PathUnits + GuidUnits)];

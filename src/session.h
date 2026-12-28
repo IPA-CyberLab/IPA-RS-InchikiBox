@@ -246,6 +246,7 @@ typedef struct {
     u32 a, b, c, error;
     union {
         u32 inherit;          // Open operations
+        u32 seek_format;      // SeekDisk signedness and result width
         u32 view;             // Display operations, zero for the root window
         u32 offset_high;      // NativeDevice read or write
         u32 requestor;        // NextIrp reply
@@ -257,6 +258,21 @@ typedef struct {
     u8 data[FileBytes];
     u64 io_context; // Optional 8-byte field, positioned or pipe I/O with a context.
 } Message;
+enum { SeekExtended, SeekLowOnly, SeekHighLow };
+// Position validation and cursor replacement are one broker operation.
+// In particular a failed low-only seek must leave all duplicates unchanged.
+static u32 seek_position(Message *m, u64 base, u64 *position) {
+    if (m->seek_format > SeekHighLow)
+        return 87;
+    u64 shift = ((u64)m->b << 32) | m->a;
+    if ((m->c || m->seek_format != SeekExtended) && (shift >> 63) && 0ul - shift > base)
+        return 131;
+    u64 result = base + shift;
+    if ((result >> 63) || (m->seek_format == SeekLowOnly && result > 0xffffffffu))
+        return 87;
+    *position = result;
+    return 0;
+}
 #include "clipboard.h"
 typedef struct {
     u16 ch[NameUnits];

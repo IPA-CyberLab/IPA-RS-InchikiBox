@@ -462,7 +462,7 @@ void boot(long *args) {
     if (work_width &&
         (!virtual_width || work_width > virtual_width || work_height > virtual_height))
         fail("work area must fit the specified monitor", 0);
-    if (headless && (!processes || offscreen_bytes() > sizeof(frames->offscreen) / processes))
+    if (headless && (!processes || offscreen_bytes() > PixelBudget / processes))
         fail("monitor exceeds shared pixel budget", processes);
     if (processes == 1) {
         if (programs[1].count)

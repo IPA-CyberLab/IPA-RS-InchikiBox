@@ -358,12 +358,9 @@ static u32 disk_seek(Handle *h, Message *m) {
         if (m->c > 2)
             return 87;
         u64 base = m->c == 2 ? f->length : m->c == 1 ? h->cursor->offset : 0;
-        u64 shift = ((u64)m->b << 32) | m->a;
-        if (m->c && (shift >> 63) && 0ul - shift > base)
-            return 131;
-        result = base + shift;
-        if (result >> 63)
-            return 87;
+        u32 status = seek_position(m, base, &result);
+        if (status)
+            return status;
         h->cursor->offset = result;
     } else {
         if (!(h->rights & 2))

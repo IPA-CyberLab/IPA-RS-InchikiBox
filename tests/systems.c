@@ -62,7 +62,7 @@ static void check_table(unsigned index) {
     for (unsigned i = 0; i < ApiCount; i++)
         expected += module_exports(index, i);
     unsigned span = load(dir + 20, 4);
-    CHECK(count && count == expected && (index == Msi ? span > count : span == count));
+    CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
         CHECK(count == 70 && span == 232);
@@ -75,14 +75,22 @@ static void check_table(unsigned index) {
         CHECK(parse_export_number("#17") == 17);
         CHECK(!parse_export_number("#65536") && !parse_export_number("#") &&
               !parse_export_number("#17A"));
+    }
+    if (index == OleAut) {
+        CHECK(numbered_service(OleAut, 2) == ApiSysAllocString);
+        CHECK(numbered_service(OleAut, 6) == ApiSysFreeString);
+        CHECK(numbered_service(OleAut, 8) == ApiVariantInit);
+        CHECK(numbered_service(OleAut, 9) == ApiVariantClear);
+    }
+    if (sparse_exports(index)) {
         for (unsigned n = 1; n <= span; n++) {
-            unsigned id = numbered_service(Msi, n);
+            unsigned id = numbered_service(index, n);
             u32 address = load(targets + 4 * (n - 1), 4);
             if (id == ApiCount) {
                 CHECK(!address);
                 CHECK(!API(GetProcAddress, base, n) && last_error == 127);
             } else {
-                CHECK(msi_api_number(id) == n && services[id].module == Msi);
+                CHECK(service_number(id) == n && services[id].module == index);
                 CHECK(address == SystemText + id * GateStride);
                 CHECK(API(GetProcAddress, base, n) == base + address);
             }

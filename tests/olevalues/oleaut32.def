@@ -1,0 +1,12 @@
+LIBRARY OLEAUT32.dll
+EXPORTS
+SysAllocString
+SysAllocStringLen
+SysReAllocStringLen
+SysFreeString
+SysStringLen
+VariantInit
+VariantClear
+VariantCopy
+SysStringByteLen
+SysAllocStringByteLen

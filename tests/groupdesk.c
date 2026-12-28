@@ -597,6 +597,7 @@ static void framed(void) {
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
+    setup_planes(Clients);
     workspace_setup();
     z_order();
     switching();

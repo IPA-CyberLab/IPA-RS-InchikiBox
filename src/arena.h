@@ -22,6 +22,7 @@ enum {
     TaskAllocation,
     NetAddressList,
     DnsRecordList,
+    AutomationString,
     MsiCallbackText
 };
 typedef struct {

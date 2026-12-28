@@ -48,6 +48,7 @@ enum {
     TemporaryCall,
     IdentityCall,
     ShellCall,
+    AutomationCall,
     TaskCall,
     FindCall,
     PipeCall,

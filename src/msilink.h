@@ -60,7 +60,10 @@ static int link_stream_read(void *arg, unsigned offset, void *dest, unsigned n) 
     return 1;
 }
 static int link_number(const char *dll, unsigned number) {
-    return same_ascii(module_names[Msi], dll) && numbered_service(Msi, number) != ApiCount;
+    for (unsigned i = 1; i < SystemLimit; i++)
+        if (sparse_exports(i) && same_ascii(module_names[i], dll))
+            return numbered_service(i, number) != ApiCount;
+    return 0;
 }
 static int link_declared(const char *dll, const char *name) {
     int owner = 0;

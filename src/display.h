@@ -11,33 +11,17 @@ static u8 *row_packet;
 static u32 frame_serial;
 enum { PlaneBytes = MaxHeight * MaxSurfaceWidth * 3 };
 typedef struct {
-    // A headless client never publishes pixels, so it needs only a
-    // drawing surface. All such surfaces share the same fixed byte cap.
-    union {
-        struct {
-            u8 painted[Clients * PlaneBytes], visible[Clients * PlaneBytes];
-        };
-        u8 offscreen[2 * Clients * PlaneBytes];
-    };
     unsigned stride[Clients];
     RegionPool regions;
     u8 touched[Clients][MaxMonitorHeight];
     u64 open_views[Clients];
     PaintArea views[Clients][ChildLimit + 1];
+    // Broker-only mappings, fixed before entering seccomp.
+    u8 *painted, *visible;
+    unsigned owners, plane_bytes, pixel_bytes;
 } Framebuffer;
 static Framebuffer *frames;
-// The original four planes fit two full-height popups. Only the additional
-// pair needs extra storage, allocated by the broker before the syscall filter.
-enum { TallPlaneBytes = TallHeight * MaxSurfaceWidth * 3 };
-_Static_assert(Tiles *TallPlaneBytes <= Clients * PlaneBytes, "two tall planes per bank");
-typedef struct {
-    u8 painted[TallPlaneBytes], visible[TallPlaneBytes];
-} TallPair;
-static TallPair *tall_extra;
-static void setup_planes(unsigned count) {
-    if (tall_screen && count > Tiles)
-        tall_extra = (TallPair *)reserve((count - Tiles) * sizeof *tall_extra);
-}
+enum { PixelBudget = 2 * Clients * PlaneBytes };
 static RegionPool *region_pool(void) {
     return &frames->regions;
 }
@@ -54,31 +38,46 @@ static unsigned offscreen_bytes(void) {
     // Independent of the wire format and of launcher initialization order.
     return ((ScreenWidth + 31) & ~31) * 3 * ScreenHeight;
 }
-static u8 *plane_at(u8 *base, unsigned owner) {
-    if (owner >= Clients)
-        fail("invalid plane owner", owner);
+// Fixed desktops use one two-tile image per bank. A workspace has one
+// full plane per admitted process. A headless client never publishes and
+// needs only its own drawing plane within the original shared byte cap.
+static void setup_planes(unsigned count) {
+    if (!count || count > Clients)
+        fail("invalid framebuffer owners", count);
+    unsigned bank;
+    frames->owners = count;
     if (headless) {
         unsigned bytes = offscreen_bytes();
-        if (bytes > sizeof frames->offscreen / (owner + 1))
-            fail("offscreen plane exceeds pixel budget", owner);
-        return frames->offscreen + owner * bytes;
+        if (bytes > PixelBudget / count)
+            fail("offscreen plane exceeds pixel budget", count);
+        frames->plane_bytes = bytes;
+        bank = bytes * count;
+    } else if (workspace) {
+        frames->plane_bytes = offscreen_bytes();
+        if (ScreenWidth > MaxSurfaceWidth || ScreenHeight > TallHeight)
+            fail("invalid workspace dimensions", count);
+        bank = frames->plane_bytes * count;
+    } else {
+        if (count != Tiles)
+            fail("fixed desktop requires two tiles", count);
+        frames->plane_bytes = 0;
+        bank = RgbLength;
     }
-    if (tall_screen) {
-        if (owner < Tiles)
-            return base + owner * TallPlaneBytes;
-        if (!tall_extra || owner >= clients)
-            fail("missing tall plane", owner);
-        TallPair *pair = tall_extra + owner - Tiles;
-        return base == frames->painted ? pair->painted : pair->visible;
-    }
-    return base + owner * PlaneBytes;
+    frames->pixel_bytes = headless ? bank : 2 * bank;
+    frames->painted = reserve(frames->pixel_bytes);
+    frames->visible = frames->painted + (headless ? 0 : bank);
+}
+static u8 *plane_at(u8 *base, unsigned owner) {
+    if (owner >= frames->owners || !frames->plane_bytes)
+        fail("invalid plane owner", owner);
+    return base + owner * frames->plane_bytes;
 }
 static u8 *surface_at(u8 *base, unsigned owner, unsigned x, unsigned y) {
     if (SeparatePlanes)
         return plane_at(base, owner) + surface_stride(owner) * y + 3 * x;
-    unsigned bank = owner / Tiles;
-    return pixel_at(base + bank * (Tiles * MaxHeight * MaxWidth * 3), (owner % Tiles) * Width + x,
-                    y);
+    if (owner >= Tiles)
+        fail("invalid desktop tile", owner);
+    return pixel_at(base, owner * Width + x, y);
 }
 static unsigned packed_stride(unsigned width) {
     return 3 * ((width + 31) & ~31u);
@@ -86,6 +85,8 @@ static unsigned packed_stride(unsigned width) {
 static void new_surface(unsigned owner, PopupBox box) {
     frames->stride[owner] = packed_stride(box.w);
     unsigned bytes = frames->stride[owner] * box.h;
+    if (box.h && frames->stride[owner] > frames->plane_bytes / box.h)
+        fail("window exceeds reserved plane", owner);
     memset(plane_at(frames->painted, owner), 0, bytes);
     if (!headless)
         memset(plane_at(frames->visible, owner), 0, bytes);
@@ -95,6 +96,9 @@ static void new_surface(unsigned owner, PopupBox box) {
 // rows top down. The caller clears every newly exposed pixel afterwards.
 static void repack_surface(unsigned owner, PopupBox old, PopupBox next) {
     unsigned from = surface_stride(owner), to = packed_stride(next.w);
+    if ((next.h && to > frames->plane_bytes / next.h) ||
+        (old.h && from > frames->plane_bytes / old.h))
+        fail("resize exceeds reserved plane", owner);
     if (from == to)
         return;
     unsigned rows = old.h < next.h ? old.h : next.h;

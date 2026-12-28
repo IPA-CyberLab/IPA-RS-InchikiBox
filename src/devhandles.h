@@ -67,14 +67,9 @@ static unsigned device_seek(Message *m) {
             return 5;
         if (m->c >= 2)
             return m->c == 2 ? 50 : 87;
-        u64 shift = (u64)m->b << 32 | m->a;
-        u64 base = m->c ? bus.position : 0;
-        if (m->c && shift >> 63 && 0ul - shift > base)
-            return 131;
-        u64 result = base + shift;
-        if (result >> 63)
-            return 87;
-        bus.position = result;
+        u32 status = seek_position(m, m->c ? bus.position : 0, &bus.position);
+        if (status)
+            return status;
     }
     m->a = bus.position;
     m->b = bus.position >> 32;

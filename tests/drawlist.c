@@ -1,6 +1,7 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/broker.h"
+#include "clearframes.h"
 static _Noreturn void fail(const char *why, u64 value) {
     say(why);
     hex(value);
@@ -77,7 +78,7 @@ static void malformed(void) {
     CHECK(list.n == FileBytes && !append_draw(&list, &item) && draw_cost(&list) == 8 * 489);
 }
 static void exercise(unsigned owner) {
-    memset(frames, 0, sizeof *frames);
+    clear_frames();
     frames->views[owner][0].painting = 1;
     frames->views[owner][0].w = Width;
     frames->views[owner][0].h = Height;
@@ -102,7 +103,7 @@ static void exercise(unsigned owner) {
 // column 0. A second clip excludes the right half of the text and
 // part of the background. Neither clip changes the sibling surface.
 static void bounded(unsigned owner) {
-    memset(frames, 0, sizeof *frames);
+    clear_frames();
     PaintArea *a = &frames->views[owner][0];
     a->painting = 1;
     a->w = Width;
@@ -147,7 +148,7 @@ static void bounded(unsigned owner) {
         }
 }
 static void raster(unsigned owner) {
-    memset(frames, 0, sizeof *frames);
+    clear_frames();
     Message blt = {.op = BlitWrite,
                    .a = Width - 1,
                    .b = Height - 1,
@@ -201,7 +202,7 @@ static void raster(unsigned owner) {
 // A child's logical x=3 maps to the first physical pixel. A hole and
 // three clipped sides must survive batching and separate outstanding DCs.
 static void subviews(unsigned owner) {
-    memset(frames, 0, sizeof *frames);
+    clear_frames();
     PaintArea *child = display_area(owner, ChildLimit);
     u64 clip = pack_region(3, 1, 42, 19);
     CHECK(!valid_area(-4, 0, 42, 19, clip, Width, Height));
@@ -283,6 +284,8 @@ void boot(void) {
     frames = &screen;
     malformed();
     for (wide_screen = 0; wide_screen <= 1; wide_screen++) {
+        setup_planes(Tiles);
+        CHECK(frames->pixel_bytes == 2 * RgbLength);
         exercise(0);
         exercise(1);
         bounded(0);

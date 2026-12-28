@@ -19,7 +19,8 @@ static const char *const module_names[SystemLimit] = {[Kernel32] = "kernel32.dll
                                                       [Dnsapi] = "dnsapi.dll",
                                                       [Winhttp] = "winhttp.dll",
                                                       [Ibservice] = "ibservice.dll",
-                                                      [Msi] = "msi.dll"};
+                                                      [Msi] = "msi.dll",
+                                                      [OleAut] = "oleaut32.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))
@@ -38,7 +39,7 @@ static int owner_of(u64 name) {
     }
     return Custom;
 }
-#include "msiord.h"
+#include "sysord.h"
 static u8 *system_bytes;
 static unsigned permanent[SystemLimit], references[SystemLimit];
 _Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
@@ -151,9 +152,9 @@ static void populate_system(unsigned module) {
     unsigned ids[ApiCount], order[ApiCount], count = 0, span = 0;
     for (unsigned i = 0; i < ApiCount; i++)
         if (module_exports(module, i)) {
-            unsigned number = module == Msi ? msi_api_number(i) : count + 1;
+            unsigned number = sparse_exports(module) ? service_number(i) : count + 1;
             if (!number)
-                fail("missing MSI export number", i);
+                fail("missing system export number", i);
             if (number > span)
                 span = number;
             unsigned j = count;
@@ -180,7 +181,7 @@ static void populate_system(unsigned module) {
     encode(dir + 36, 4, ords);
     for (unsigned i = 0; i < count; i++) {
         unsigned id = ids[order[i]], start = SystemText + id * GateStride;
-        unsigned slot = module == Msi ? msi_api_number(id) - 1 : order[i];
+        unsigned slot = sparse_exports(module) ? service_number(id) - 1 : order[i];
         encode(base + eat + 4 * slot, 4, start);
         encode(base + names + 4 * i, 4, pos);
         encode(base + ords + 2 * i, 2, slot);

@@ -85,6 +85,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "temporary.h"
 #include "identity.h"
 #include "taskmem.h"
+#include "olevalues.h"
 #include "shell.h"
 #include "execute.h"
 #include "assocquery.h"
@@ -172,6 +173,9 @@ static void gateway(void) {
         break;
     case SectionCall:
         reg[0] = section_api(id, a);
+        break;
+    case AutomationCall:
+        reg[0] = automation_api(id, a);
         break;
     case TaskCall:
         if (id == ApiCoInitialize || id == ApiCoInitializeEx || id == ApiCoUninitialize ||

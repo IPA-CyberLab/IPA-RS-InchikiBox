@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in olevalues oleguard; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+dir=$(mktemp -d)
+cleanup() {
+    for f in "$dir"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done
+    rmdir "$dir"
+}
+trap cleanup EXIT
+expect() {
+    local expected=$1
+    shift
+    printf %s "$expected" >"$dir/expected"
+    timeout 15 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/out"
+    echo "OLE Automation guest=$guest $expected"
+}
+for guest in x86_64 aarch64; do
+    expect 'bstr=4,8,3 variant=8,16392,21 ids=2,4,5,6,7,8,9,10,149,150' "tests/olevalues/$guest.exe"
+    pe="tests/oleguard/$guest.exe"
+    expect 'bstr bounds, ownership and ordinals' "$pe"
+    for arg in mismatch length; do
+        reason='invalid Automation string'
+        if [[ $arg == length ]]; then reason='Automation string length exceeds allocation'; fi
+        rc=0
+        timeout 15 build/inchiki --args "$arg" "$pe" </dev/null >"$dir/out" 2>"$dir/errors" || rc=$?
+        [[ $rc == 255 && ! -s $dir/out ]]
+        grep -Fq "$reason" "$dir/errors"
+        echo "OLE Automation guest=$guest $arg rejected"
+    done
+done

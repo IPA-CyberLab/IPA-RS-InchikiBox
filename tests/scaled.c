@@ -275,6 +275,7 @@ static void scale_bounds(void) {
 void boot(void) {
     pixel_pool = pixels;
     frames = &screen;
+    setup_planes(Tiles);
     thread_memory = 1;
     from = dc_by_id(compatible_dc(0));
     to = dc_by_id(compatible_dc(0));

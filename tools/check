@@ -113,6 +113,8 @@ timeout 90 tests/network-services
 timeout 60 tests/installer-records
 timeout 60 tests/installer-database
 timeout 38 tests/com-apartments
+timeout 100 tests/ole-values
+timeout 70 tests/file-positions
 timeout 60 tests/installer-package
 timeout 60 tests/installer-messages
 timeout 60 tests/character-types

@@ -21,5 +21,6 @@ enum {
     Winhttp,
     Ibservice,
     Msi,
+    OleAut,
     SystemLimit
 };
