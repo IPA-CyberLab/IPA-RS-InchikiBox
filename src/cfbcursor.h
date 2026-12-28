@@ -21,6 +21,10 @@ typedef struct {
     u8 taken[CfSectors / 8], checked[CfFats / 8], minis[CfLinks * 4096 / 64 / 8];
     u32 fat[CfFats];
     CfbChain directory, miniFat, miniStream;
+    // A direct-mapped worker cache preserves the byte budget across queries.
+    // The full directory id is checked on every hit. Entry zero is the root.
+    u32 keys[128];
+    u8 entries[128][128];
 } CfbCursor;
 static int cf_get(CfbCursor *c, u32 off, u8 *p, u32 n) {
     if (!n || n > 4096 || (c->size && (off > c->size || n > c->size - off)))
@@ -185,6 +189,19 @@ static int cf_open(CfbCursor *c, CfbFetch fetch, void *arg, u8 *root) {
     c->miniStream.length = (size + c->sector - 1) / c->sector;
     return size ? c->miniStream.next < c->sectors : c->miniStream.next == CfbEnd;
 }
+static int cf_node(CfbCursor *c, u32 id, u8 *leaf) {
+    if (!id || id >= c->size / 128)
+        return 0;
+    unsigned slot = id % 128;
+    if (c->keys[slot] != id) {
+        c->keys[slot] = 0;
+        if (!cf_chain(c, &c->directory, id * 128, c->entries[slot], 128))
+            return 0;
+        c->keys[slot] = id;
+    }
+    memcpy(leaf, c->entries[slot], 128);
+    return 1;
+}
 static int cf_entry(CfbCursor *c, const u16 *name, unsigned units, u8 *leaf) {
     u8 label[66] = {0}, low[66] = {0}, high[66] = {0};
     if (!units || units > 31)
@@ -204,9 +221,8 @@ static int cf_entry(CfbCursor *c, const u16 *name, unsigned units, u8 *leaf) {
             c->missing = 1;
             return 0;
         }
-        if (!id || id >= c->size / 128 || !cf_chain(c, &c->directory, id * 128, leaf, 128) ||
-            (leaf[66] != 1 && leaf[66] != 2) || leaf[67] > 1 || (red && !leaf[67]) ||
-            !cfb_valid_name(leaf) || (low[64] && !cfb_less(low, leaf)) ||
+        if (!cf_node(c, id, leaf) || (leaf[66] != 1 && leaf[66] != 2) || leaf[67] > 1 ||
+            (red && !leaf[67]) || !cfb_valid_name(leaf) || (low[64] && !cfb_less(low, leaf)) ||
             (high[64] && !cfb_less(leaf, high)))
             return 0;
         red = !leaf[67];

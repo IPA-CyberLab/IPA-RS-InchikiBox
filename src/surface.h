@@ -72,6 +72,8 @@ static Surface *surface_by_id(u64 id) {
 // start on pages. Short-lived transfers use private gaps in this same
 // pool, without allocating a guest handle or expanding the mapping.
 static int pixel_range(unsigned *base, unsigned length) {
+    if (!pixel_pool)
+        return 0;
     unsigned offset = *base;
     for (;;) {
         if (length > PixelBytes || offset > PixelBytes - length)

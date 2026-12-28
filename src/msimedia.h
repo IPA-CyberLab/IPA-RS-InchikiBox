@@ -29,13 +29,17 @@ static int msi_media_root(CfbCursor *cursor) {
 static u32 msi_media_error(const CfbCursor *cursor) {
     return cursor->io ? 1619 : cursor->limit ? 50 : MsiInvalid;
 }
-static CfbCursor msi_cursor;
+static CfbCursor *msi_cursor;
 static u32 msi_media_info(u64 out) {
+    if (!media_path)
+        return 1619;
+    if (!msi_cursor || !msi_books)
+        return 8;
     for (unsigned i = 0; i < MsiBooks; i++) {
         MsiData *db = msi_books + i;
         if (db->refs)
             continue;
-        CfbCursor *c = &msi_cursor;
+        CfbCursor *c = msi_cursor;
         const MsiText label = MSI_LITERAL("\005SummaryInformation");
         unsigned n;
         db->refs = 1;

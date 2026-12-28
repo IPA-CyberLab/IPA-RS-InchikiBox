@@ -3,7 +3,7 @@
 #include "msisummary.h"
 enum { MsiDatabase = 2, MsiView = 3, MsiSummary = 4, MsiPackage = 5, MsiBooks = 2 };
 static Name msi_paths[MsiBooks];
-static MsiData msi_books[MsiBooks];
+static MsiData *msi_books;
 static MsiSelect msi_views[MsiHandles];
 static void msi_drop(MsiData *db) {
     if (!--db->refs)
@@ -54,6 +54,8 @@ static u32 msi_read_book(MsiData *db, const Name *path) {
 static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
     if (!name)
         return 87;
+    if (!msi_books)
+        return 8;
     ResolvedPath path;
     if (!resolve_path(name, wide, 0, &path) || !path.relative.ch[0] || path.trailing)
         return 1619;

@@ -5,7 +5,14 @@ tools/preflight build/inchiki
 (cd tests/dynamic && sha256sum -c SHA256SUMS)
 (cd tests/modules && sha256sum -c SHA256SUMS && sha256sum -c CHAIN.sha256 && sha256sum -c VISITS.sha256)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+cleanup() {
+    local path
+    for path in "$tmp"/*; do
+        if [[ -f $path ]]; then unlink "$path"; fi
+    done
+    rmdir "$tmp"
+}
+trap cleanup EXIT
 expected='cWaAbBjJiIkTeEdDlXgGfFYaAnNmMfFZaAbBgGfFRaASf!Fh'
 reject() {
     local reason=$1 rc=0

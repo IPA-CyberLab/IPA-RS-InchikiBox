@@ -95,6 +95,8 @@ static void truth_tables(void) {
     }
 }
 void boot(void) {
+    CHECK(!allocate_bitmap(8, 8, 32, 1, 0));
+    CHECK(!dib_range(DIB_ADDRESS(0), 1, R));
     pixel_pool = pixels;
     limits();
     lifetime();

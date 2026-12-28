@@ -1945,3 +1945,9 @@ tests/installer-package
 2026-12-28、Linux x86-64 コンテナ。`tests/installer-media` で自作 MSI 2 件と PE 2 件の全 4 通りを A/W のそれぞれで確認した。権限、リンク、パス遡行、FIFO、切り詰め、FAT 循環は拒否した。[公式 MSI の概要読み取り](tailscale.md#公式-msi-の概要を互換環境内で照会) は別の手動試験で、第三者コードは未実行。[cace3552 の Windows x64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52284536527/job/161692656033) は `MsiOpenPackageExW` に絶対パスを渡すと制限付きセッションも終了値 0。
 
 [6dc208f3 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52285506455/job/161695901132) は先行する `triolaunch` で終了値 40。[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess) の記載順と異なり、子プロセスの通知直後に第 1 主スレッドの待機が 0 以外を返した。以前の記録では WAIT_TIMEOUT と API 失敗を区別できなかった。新しい [試験](../tests/triolaunch/client.c) は初回の 0 ミリ秒待機を維持し、258 のときだけ上限 2 秒の追加待機時間をマイクロ秒単位で標準出力に記録する。通知後の終了値を一度だけ取得し、未通知・取得失敗・終了値不一致を区別する。手元の `tests/launch-set` は追加待機の出力も失敗扱いにし、全 16 通りで出力なし、終了値 0。
+
+### DLL 4 本とメモリ制限
+
+2026-12-28。手元の Linux x86-64 で `041c1f02` のクリーン検証が `tests/runtime-libs` で停止。`ea405571` 相当でも `ulimit -v 28672` でワーカーが ENOMEM を返した。`tests/runtime-libs` は上限を変えず、自作 EXE と DLL 4 本で修正を確認した。x64・ARM64 の双方が 28 MiB で正常終了し、16 MiB では引き続きマッピングに失敗した。通常上限 32 MiB と seccomp 適用の順序は変更していない。
+
+[自作 MSI の配置と再読込](../tests/system-services) は [6dc208f3 x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52285506455/job/161695900693) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52285506455/job/161695901138) の Linux CI でも、それぞれ 4 通りのクライアントとサービスの組み合わせで成功した。Linux 用 RDP キット 2 種と Windows 用 1 種は両ジョブと手元で SHA-256 が一致した。同じ実行の Windows 11 ARM64 比較は前述の主スレッドの検査で停止した。

@@ -120,13 +120,19 @@ static int same_option(const char *a, const char *b) {
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
-    u8 heap[HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE + PixelBytes];
+    u8 heap[HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE];
     u8 system[SystemSpan * SystemLimit + LoaderSpan];
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
     _Alignas(Page) u8 images[][Capacity];
 } WorkerMemory;
 static u8 *spare_image;
+// No new mappings are possible after seccomp. Reserve optional arenas
+// after all required image slots, never in the broker or before cloning.
+static void *worker_arena(u64 bytes) {
+    long address = sys(Map, 0, bytes, 3, 0x22, -1);
+    return address > 0 ? (void *)address : 0;
+}
 static long allocate_worker(unsigned slot) {
     for (unsigned i = 0; i < clients; i++)
         if (i != slot) {
@@ -159,12 +165,13 @@ static long allocate_worker(unsigned slot) {
     build_system_image = populate_system;
     private_bytes = pool + HeapBytes;
     extra_stack = private_bytes + VirtualBytes;
-    pixel_pool = extra_stack + (ThreadLimit - 1) * STRIDE;
-    // Only touched pages need backing. Under stricter limits, let control
-    // creation report ERROR_NOT_ENOUGH_MEMORY independently of other APIs.
-    long p = sys(Map, 0, sizeof(ControlStorage), 3, 0x22, -1);
-    if (p > 0)
-        control_storage = (ControlStorage *)p;
+    // Under a lower inherited limit, inability to create a bitmap, a
+    // control or an MSI database must not stop unrelated console programs.
+    pixel_pool = worker_arena(PixelBytes);
+    control_storage = worker_arena(sizeof(ControlStorage));
+    msi_books = worker_arena(MsiBooks * sizeof(*msi_books));
+    if (media_path && msi_books)
+        msi_cursor = worker_arena(sizeof(*msi_cursor));
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.

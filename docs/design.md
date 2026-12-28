@@ -1701,3 +1701,7 @@ Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.micr
 ゲストの [概要情報 API](../src/msimedia.h) が認識する名前は `D:\Package.msi` のみ。ワーカーから渡す値はオフセットと長さで、Linux パスも fd も渡さない。ブローカーは媒体 fd に限り `pread64` を許し、書き込み系と通常 read の拒否を seccomp 設定後に自己試験する。1 回 4,096 バイトまで。IPC の 65,536 単位と 32 MiB のプロセス上限を維持し、読み出し長に 1 を足して課金する。媒体は同一セッション内の全ワーカーが読めるため、秘密情報や他の利用者の資産を混ぜない。
 
 [範囲読み取り](../src/cfbcursor.h) は MS-CFB v3/v4 の [DIFAT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/0afa4e43-b18f-432a-9917-4f276eca7a73)、FAT、ディレクトリ、MiniFAT とミニストリームをたどる。参照済みの領域の重複、範囲、終端、親子の順序を検査し、指定ストリームに触れない本体領域の整合性や署名は判定しない。1 回の照会で最大 49,152 単位・2,048 回に制限。[MS-CFB 2.6.4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/d30e462c-5f8a-435b-9c4c-cc0b9ea89956) は全ノードを黒にできる。実際に深さ 58 を観測したため、平衡を仮定せず、厳密な上下限と消費予算で停止を保証する。[Codepage Summary](https://learn.microsoft.com/en-us/windows/win32/msi/codepage-summary) と [MS-UCODEREF](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-ucoderef/28fefe92-d66c-4b03-90a9-97b473223d43) に従い Windows-1252 の 0xA0～FF も UTF-16 へ変換する。自作データで深さ 60、循環、256 MiB 相当の疎な入力と最終セクタのディレクトリ、異常な FAT・DIFAT、途中の読み取り失敗、文字の変換を検査する。
+
+### 最小構成とオプションの作業領域
+
+2026-12-28。`allocate_worker` は必須のモジュール枠を最初に予約し、ビットマップ領域と MSI データベースのマッピングを分離した。媒体用の読み取り領域は媒体を指定した場合だけ予約する。追加領域の確保に失敗した場合は、使う API でメモリ不足を返し、該当領域を必要としない DLL の起動を妨げない。すべて fork 後、seccomp 前の非実行匿名マッピングである。大きい媒体のディレクトリはワーカー内に最大 128 件を保持し、エントリ ID が完全に一致する場合だけ再利用する。
