@@ -21,7 +21,8 @@ static u32 msi_launch_conditions(MsiPlan *p) {
     }
     return 0;
 }
-static u32 msi_property_action(MsiPlan *p, MsiText name, unsigned *kind) {
+#include "msiactiondll.h"
+static u32 msi_custom_action(MsiPlan *p, MsiText name, unsigned *kind) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("CustomAction"));
     if (!t)
         return 1626;
@@ -37,8 +38,12 @@ static u32 msi_property_action(MsiPlan *p, MsiText name, unsigned *kind) {
     unsigned mode = msi_int(t, i, 1);
     *kind = mode;
     // This launcher executes no UI sequence. FirstSequence in the sole
-    // execute sequence runs normally. No DLL, EXE or script is invoked.
-    if ((mode != 51 && mode != 307) || (t->count == 5 && msi_raw(t, i, 4) && msi_int(t, i, 4)))
+    // execute sequence runs normally. DLL actions require an approved image.
+    if (t->count == 5 && msi_raw(t, i, 4) && msi_int(t, i, 4))
+        return 50;
+    if (mode == 1 || mode == 257)
+        return msi_immediate_dll(p, msi_field(p, t, i, 2), msi_field(p, t, i, 3));
+    if (mode != 51 && mode != 307)
         return 50;
     MsiText key = msi_field(p, t, i, 2);
     if (!msi_name(key))
@@ -56,7 +61,7 @@ static u32 msi_session_action(MsiPlan *p, MsiText name, unsigned *kind) {
         return msi_app_search(p->session);
     if (msi_same(name, MSI_LITERAL("LaunchConditions")))
         return msi_launch_conditions(p);
-    return msi_property_action(p, name, kind);
+    return msi_custom_action(p, name, kind);
 }
 // Send a single bounded line with identifiers and numeric status only.
 // CustomAction.Target, registry contents, and property values stay private.
@@ -162,7 +167,7 @@ static int msi_table_set(MsiPlan *plan) {
                                 MSI_LITERAL("Signature"),      MSI_LITERAL("AppSearch"),
                                 MSI_LITERAL("DrLocator"),      MSI_LITERAL("RegLocator"),
                                 MSI_LITERAL("LaunchCondition")};
-    unsigned count = 8 + !!install_service;
+    unsigned count = 8 + !!install_service + !!action_image.used;
     for (unsigned i = 0; i < sizeof(optional) / sizeof(*optional); i++)
         count += !!msi_table(plan->db, optional[i]);
     return plan->db->count == count;

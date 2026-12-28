@@ -4,6 +4,11 @@
 #include "msipackage.h"
 #include "msiaction.h"
 static u32 installer_api(unsigned id, const u64 *a) {
+    if (borrowed_package &&
+        (id == ApiMsiSequenceW || id == ApiMsiSequenceA ||
+         (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||
+         id == ApiIbStagePackageFilesW || id == ApiIbStageSessionFiles))
+        return 50;
     if (id == ApiMsiSequenceW || id == ApiMsiSequenceA)
         return msi_sequence_api(id, a);
     if (id >= ApiMsiEnumProductsW && id <= ApiMsiGetProductInfoA)
@@ -29,7 +34,7 @@ static u32 installer_api(unsigned id, const u64 *a) {
         unsigned n = 0;
         for (unsigned i = 0; i < MsiHandles; i++) {
             o = msi.handles + i;
-            if (o->token && o->thread == running) {
+            if (o->token && o->token != borrowed_package && o->thread == running) {
                 msi_close_handle(o);
                 n++;
             }
@@ -38,7 +43,7 @@ static u32 installer_api(unsigned id, const u64 *a) {
     }
     o = msi_lookup(handle);
     if (id == ApiMsiCloseHandle) {
-        if (!o || o->thread != running)
+        if (!o || o->token == borrowed_package || o->thread != running)
             return 6;
         msi_close_handle(o);
         return 0;

@@ -169,6 +169,8 @@ static long allocate_worker(unsigned slot) {
     // control or an MSI database must not stop unrelated console programs.
     pixel_pool = worker_arena(PixelBytes);
     control_storage = worker_arena(sizeof(ControlStorage));
+    if (slot == 1 && action_key.ch[0])
+        action_image.data = worker_arena(programs[slot].dlls[0].used + 1);
     msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
     if (media_path && msi_books)
         msi_external = worker_arena(sizeof(*msi_external));
@@ -289,6 +291,9 @@ void boot(long *args) {
             read_blob(&font, 0, files[1]);
             font_data = font.data;
             font_length = font.used;
+        } else if (same_option((char *)files[0], "--msi-action") && !action_key.ch[0]) {
+            if (!msi_action_key((const char *)files[1]))
+                fail("invalid MSI action key", 0);
         } else if (same_option((char *)files[0], "--query-msi-media") && !media_path) {
             query_media = 1;
             media_path = (const char *)files[1];
@@ -406,7 +411,7 @@ void boot(long *args) {
         fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--msi-action KEY] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -456,6 +461,8 @@ void boot(long *args) {
         if (from_volume && programs[i].count && !programs[i].directory)
             fail("installed image has no approved DLL set without an image directory", i);
     }
+    if (action_key.ch[0] && (!media_path || !system_services || !dynamic_set || programs[1].count != 1))
+        fail("MSI action requires mounted media, system services and one dynamic peer DLL", 0);
     if (dynamic_set && !total_libraries)
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
@@ -477,7 +484,16 @@ void boot(long *args) {
         for (unsigned i = 0; i < set->count; ++i)
             receive_volume_image(&set->dlls[i], i + 1);
     }
+    if (slot == 1 && action_key.ch[0]) {
+        u32 status = msi_action_snapshot(set->dlls);
+        if (status)
+            fail("unapproved MSI action image", status);
+        set->dlls[0] = action_image;
+        reserved_action_library = 1;
+    }
     load_set(&set->image, set->dlls);
+    if (reserved_action_library && !tables[0].deferred_base)
+        fail("MSI action cannot be an implicit import", 0);
     if (driver_worker)
         run_driver(spare_image);
     detect_compatibility();

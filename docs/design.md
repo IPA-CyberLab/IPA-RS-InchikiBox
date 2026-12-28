@@ -1805,3 +1805,13 @@ Windows Installer 5.0 の [AppSearch](https://learn.microsoft.com/en-us/windows/
 [Type 51](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-51) は [Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted) のうちリテラルと単純なプロパティ参照を展開する。UI シーケンスを起動しない方式に限定して [FirstSequence](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-execution-scheduling-options) の付いた 307 を処理する。LaunchConditions は不成立なら 1603。MsiSequence は独立したプロパティ処理のみ。ファイルを公開する処理は従来の導入サービスの INSTALL 内で CostInitialize 以降の全手順を事前検査する。
 
 [VersionNT](https://learn.microsoft.com/en-us/windows/win32/msi/versionnt) と [VersionNT64](https://learn.microsoft.com/en-us/windows/win32/msi/versionnt64) の値は [KB3202260](https://learn.microsoft.com/en-us/troubleshoot/windows-client/application-management/versionnt-value-for-windows-10-server) にある互換表示 603 を暫定採用。同 KB の明示対象は Windows 10 と一部のサーバー版。日本語 Windows 11 26H2 実機での値は未検証のため、自作 MSI の制限セッションで実測するテストを追加した。レジストリのビルド番号 26300 と区別する。
+
+### MSI の即時実行 DLL
+
+Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[Binary 表](https://learn.microsoft.com/en-us/windows/win32/msi/binary-table)、[セッション引数](https://learn.microsoft.com/en-us/windows/win32/msi/accessing-the-current-installer-session-from-inside-a-custom-action)、[戻り値](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-return-values)、[セキュリティの注意点](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-security) を参照。2026-12-28。対象は日本語 Windows 11 26H2、26300.10253。実行対象は自作の無害なテストに限定する。
+
+`--msi-action GuestActions --dynamic --peer-dll tests/msidll/x86_64/Actions.dll` はホスト側の明示許可。読み取り専用の媒体とサービス用 PE が必要。サービスのワーカーが隔離開始後、最初のゲスト命令より前に Binary のキーと列を検査し、該当するストリームを読み出す。参照 DLL と長さと全バイトが一致したときだけ、読み出した方を [ゲストのローダー](../src/msiactiondll.h) に渡す。サービス本体からの暗黙のインポート、通常の LoadLibrary からの参照追加、ホストでのネイティブロードを認めない。
+
+独自の実行順処理が 1 または 257 を選ぶと、Source の一致、同じ ISA、転送を伴わない Target のエクスポートを確認する。アタッチ後にゲストの ABI で現在のセッションを渡して命令を実行し、終了時にデタッチする。受け取ったハンドルを閉じる処理、導入処理の再入は制限する。259 による後続アクションの一括省略は未対応。適用中の中断は 1602、未定義の返り値は 1603、実装範囲外の処理は 50 で配置を打ち切る。
+
+現状は媒体一つに対して許可できる DLL は一つ。サービス内の同一プロセスで動くため、DLL の実行権限はサービス用ゲストに及ぶ。製品コードを信頼する根拠にはできない。遅延実行、別アカウント、UI シーケンス、複数 DLL、一般のロールバック動作や副作用の取り消しは未対応。

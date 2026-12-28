@@ -13,7 +13,11 @@ enum { Sector = 512, MaxStreams = 24, MaxText = 384 };
 typedef struct {
     unsigned units, size, start;
     u16 name[32];
+#ifdef ACTION_DLL
+    u8 bytes[3072];
+#else
     u8 bytes[2048];
+#endif
 } Stream;
 static Stream streams[MaxStreams];
 static unsigned count, strings, tables, columns;
@@ -138,6 +142,12 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_X64 "{B852C753-C9BD-4F45-9AF9-55C72F4CE975}"
 #define PACKAGE_A64 "{2621B007-33AA-47FF-8582-131C80027420}"
 #endif
+#ifdef ACTION_DLL
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#define PACKAGE_X64 "{05C325CC-F588-47D0-A411-FC89DC620400}"
+#define PACKAGE_A64 "{BA5924CD-10F0-4402-B920-5F551FE6389F}"
+#endif
 #ifdef SEQUENCE_PRODUCT
 #undef PACKAGE_X64
 #undef PACKAGE_A64
@@ -191,7 +201,10 @@ static void table(const char *name, const Col *def, unsigned cols, const char *c
             u32 value = 0;
             if (!v)
                 REQUIRE(type & 0x1000);
-            else if (type & 0x800)
+            else if (type == 0x0900) {
+                REQUIRE(same(v, "1"));
+                value = 1;
+            } else if (type & 0x800)
                 value = intern(v);
             else {
                 while (*v) {
@@ -209,6 +222,10 @@ static void table(const char *name, const Col *def, unsigned cols, const char *c
 static void rows(int arm) {
     static const Col Property[] = {{"Property", 0x2d48}, {"Value", 0x0f00}};
     const char *props[] = {
+#ifdef ACTION_DLL
+                           "ORIGINAL", "initial",
+                           "ABORT", "0",
+#endif
 #ifdef SERVICE_CABINET
 #ifdef REGISTER_PRODUCT
                            "UpgradeCode","{79A232F3-EF29-4790-A677-D396FA26CF55}",
@@ -242,6 +259,9 @@ static void rows(int arm) {
                            "Caption",
                            "\x93\xfa\x96\x7b"};
     TABLE(Property, props);
+#ifdef ACTION_DLL
+#include "../msidll/tables.h"
+#endif
 #ifdef SEQUENCE_PRODUCT
 #include "../msiseq/actions.h"
 #endif
@@ -312,6 +332,12 @@ static void rows(int arm) {
     static const Col InstallExecuteSequence[] = {
         {"Action", 0x2d48}, {"Condition", 0x1dff}, {"Sequence", 0x1502}};
     static const char *const steps[] = {
+#ifdef ACTION_DLL
+        "LaunchConditions",0,"600",
+        "Carry",0,"340",
+        "CancelAction","ABORT = \"1\"","346",
+        "ProbeMachine",0,"337",
+#endif
 #ifdef SEQUENCE_PRODUCT
         "LaunchConditions",0,"599",
         "AppSearch",0,"300",
@@ -460,6 +486,17 @@ void boot(u64 *args) {
     summary(arm);
 #ifdef WITH_CABINET
     make_cabinet();
+#endif
+#ifdef ACTION_DLL
+    Stream *dll = stream("#Binary.GuestActions");
+    for (;;) {
+        long bytes = call(Read, 0, dll->bytes + dll->size, sizeof(dll->bytes) - dll->size);
+        REQUIRE(bytes >= 0);
+        if (!bytes)
+            break;
+        append(dll, bytes);
+    }
+    REQUIRE(dll->size == 2560);
 #endif
     unsigned n = pack();
     REQUIRE(call(Write, 1, file, n) == n);

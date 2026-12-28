@@ -2,6 +2,7 @@
 // Work with virtual paths only. Index zero is the current executable, then
 // our system modules, then the application's explicitly approved DLLs.
 static unsigned executable_refs;
+static int reserved_action_library;
 static Module *module_image(unsigned index) {
     if (index >= SystemLimit)
         return &libraries[index - SystemLimit];
@@ -220,6 +221,8 @@ static u64 module_api(unsigned id, const u64 *a) {
             return error(6);
         if (id == ApiGetProcAddress)
             return proc_address(index, a[1]);
+        if (reserved_action_library && index == SystemLimit)
+            return error(5);
         unsigned *refs = dynamic_refs(index);
         if (in_callback)
             return error(50);
@@ -254,6 +257,8 @@ static u64 module_api(unsigned id, const u64 *a) {
         return error(126);
     }
     if (loading || (get_ex && !(flags & 2))) {
+        if (reserved_action_library && index == SystemLimit)
+            return error(5);
         unsigned *refs = dynamic_refs(index);
         if (in_callback)
             return error(50);

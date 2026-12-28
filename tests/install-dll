@@ -1,0 +1,85 @@
+#!/bin/bash
+# Run only the two original no-CRT DLLs. The service reads DLL bytes from
+# the mounted MSI. The reference and Binary key are separate permissions.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msidll,msisetup,msideflate,msiinstall} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msidll/PACKAGES.sha256 ]]; then tools/author-msi --dll; fi
+cmp tests/msidll/PACKAGES.sha256 build/msidll/PACKAGES.sha256
+(cd build/msidll && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    if [[ $code != "$rc" ]] || ! printf '%s' "$text" | cmp - "$work/actual"; then
+        cat "$work/err" >&2
+        cat "$work/actual" >&2
+        exit 1
+    fi
+}
+unchanged() {
+    [[ "$before" == "$(sha256sum "$volume")" ]]
+    expect 0 '' "${state[@]}" --args empty "tests/msiinstall/$other.exe"
+}
+for guest in x86_64 aarch64; do
+    other=x86_64
+    if [[ $guest == x86_64 ]]; then other=aarch64; fi
+    base=$work/$guest
+    cp "build/msidll/$guest/Files.msi" "$base.msi"
+    sed 's/ABORT = "1"/ABORT = "0"/' "$base.msi" >"$base-cancel.msi"
+    sed 's/TargetMachine/TargetUnknown/' "$base.msi" >"$base-missing.msi"
+    sed 's/Znitial/Qnitial/' "$base.msi" >"$base-guard.msi"
+    # Change just the embedded DLL, keeping the same stream length.
+    sed 's/Actions\.dll/Acti0ns.dll/g' "$base.msi" >"$base-damaged.msi"
+    chmod 0400 "$base"*.msi
+    volume=$work/volume
+    expect 0 '' --state-scope fixture/actions --create-state "$volume"
+    before=$(sha256sum "$volume")
+    state=(--state-scope fixture/actions --state "$volume")
+    service=(--system-services "tests/msisetup/$guest.exe" "guest/system/$guest.exe")
+    image=(--dynamic --peer-dll "tests/msidll/$guest/Actions.dll")
+    permit=("--msi-action" GuestActions "${image[@]}")
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$base.msi" "${service[@]}"
+    grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=50 done=0 skipped=0' "$work/err"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base.msi" --msi-action Missing "${image[@]}" "${service[@]}"
+    grep -Fq 'unapproved MSI action image 0x0000000000000002' "$work/err"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base-damaged.msi" "${permit[@]}" "${service[@]}"
+    grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
+    unchanged
+    expect 1 'MsiInstallProduct=1633' "${state[@]}" --msi-media "$base.msi" "${permit[@]}" \
+        --system-services "tests/msisetup/$other.exe" "guest/system/$guest.exe"
+    unchanged
+    expect 255 '' "${state[@]}" --msi-media "$base.msi" --msi-action GuestActions \
+        --dynamic --peer-dll "tests/msidll/$other/Actions.dll" "${service[@]}"
+    grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
+    unchanged
+    expect 1 'MsiInstallProduct=127' "${state[@]}" --msi-media "$base-missing.msi" "${permit[@]}" "${service[@]}"
+    grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=127 done=0 skipped=0' "$work/err"
+    unchanged
+    expect 1 'MsiInstallProduct=1602' "${state[@]}" --msi-media "$base-cancel.msi" "${permit[@]}" "${service[@]}"
+    grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"
+    unchanged
+    expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$base-guard.msi" "${permit[@]}" "${service[@]}"
+    grep -Fxq 'MSI action=LaunchConditions sequence=600 type=0 status=1603 done=2 skipped=1' "$work/err"
+    unchanged
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" "${permit[@]}" "${service[@]}"
+    [[ ! -s $work/err ]]
+    expect 0 'desk file version 1second file' "${state[@]}" --args private "tests/msideflate/$other.exe"
+    unlink "$volume"
+    echo "MSI immediate DLL $guest verified guest callbacks, properties, approval, cancellation, rollback and $other readback"
+done

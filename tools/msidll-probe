@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/msidll/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Actions.dll" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for library in kernel32 msi; do
+        llvm-dlltool -m "$m" -d "tests/msidll/$library.def" -l "$out/$library.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/msidll/actions.c -o "$out/actions.obj"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Actions.dll" \
+        "$out/actions.obj" "$out/kernel32.lib" "$out/msi.lib"
+done
+(cd build/msidll && sha256sum */Actions.dll >SHA256SUMS)
+cmp tests/msidll/SHA256SUMS build/msidll/SHA256SUMS

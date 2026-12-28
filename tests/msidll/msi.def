@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiSetPropertyW
+MsiGetPropertyW
+MsiCloseHandle
+MsiDoActionW

@@ -2053,3 +2053,22 @@ tests/install-service
 2026-12-28、Linux x86-64。`tools/host` と `tests/install-sequence`。自作 MSI と読み手の 4 通りで、表の物理順を崩してもユーザー設定を保存後に検索し、複数プロパティを参照できた。条件が偽の DLL、実行が必要な未対応 DLL、LaunchConditions 不成立を別のケースで検査。後者 2 件でそれぞれ 50、1603。通常の導入サービスでも、DLL が必要なケースでは保存ファイル全体のハッシュ不変、成功ケースでは 2 ファイルを再オープンし内容を比較した。`tests/msiver` は両 ISA とも VersionNT と VersionNT64 が 603、版の条件が真。補助 Windows での実測は別記する。
 
 再生成は `tools/msiver-probe`、`tools/msiwhen-probe`、`tools/msiseq-probe` と `tools/author-msi --sequence`、`tools/author-msi --sequence-install`。検査では同じ列の PE と MSI をハッシュ照合して共有する。
+
+### MSI 即時実行 DLL の試験
+
+2026-12-28。Linux x86-64 で [tests/install-dll](../tests/install-dll) を実行。x64 と ARM64 のどちらも自作 PE をインタープリターで実行した。最初は実行権の照会に任意読み出し専用の関数を使い、両 ISA で停止した。エクスポート検証と同じ実行権の必須検査にそろえて再試験した。
+
+| 媒体・サービス・DLL | DLL の SHA-256 | 配置後に読み直した PE | 結果 |
+| --- | --- | --- | --- |
+| x64 | `314ab63d9047a36d66dbff918166e7ee62c27ffe1f7b5a954fed89a30d155b99` | ARM64 | 0、30 バイト一致 |
+| ARM64 | `4a07aafab942055628cde1c39046230a2147e3edb121ce3c59762a7f8fb9def0` | x64 | 0、30 バイト一致 |
+
+DllMain のアタッチ、IsWow64Process2 の実行、プロパティの読み書きと後続条件を検査した。承認なし、別のキー、媒体中の DLL 改変、別 ISA の参照、別 ISA のクライアント、エクスポート欠落、キャンセル、後続条件の不一致では配置されず、ボリューム全体のハッシュも一致した。Linux ARM64 へのクロスビルドは実行結果に含めない。日本語版の参照 Windows は未検証。
+
+```bash
+source tools/workspace-env
+tools/host
+# 空のビルド先で自作 DLL を再生成する場合のみ各 ISA を一度ビルドし、ハッシュを照合する
+tools/msidll-probe
+tests/install-dll
+```
