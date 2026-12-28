@@ -515,3 +515,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。Windows 上の [接続確認](../tests/rdp-windows.ps1) では同じ Node.js v24.21.0 の公式 win-x64、win-arm64 の node.exe を比較専用に使う。上記のライセンス原文と SHA 一覧、適合する Machine を照合し、使用後は作業領域から削除。Windows の正規環境の mstsc.exe は OS にインストールされているものをその場で実行するだけで、版とハッシュを記録する。[Ubuntu の外部比較](rdp-comparison.md) は別の手動試験であり、比較用の第三者バイナリを配布せず、プロジェクトには取り込まない。
 
 [検索順](../tests/findcross/lookup.h)、[容量](../tests/assocsmall/sizing.h)、[未登録拡張子](../tests/assocnone/client.c) の 5 組の PE と DEF の追加は独自 MIT。[生成手順](../tools/class-probe) は既存と同じ LLVM 18.1.3。API 名と自作 C のみを使い、CRT や第三者の断片は追加しない。
+
+### RDP 用アーカイブの配布範囲
+
+2026-12-28。[生成器](../tools/rdp-package) は自作 MIT。Windows 用は CRLF の設定、手順、MIT 原文、ハッシュのみ。Linux 用は上記の自作ランタイムと仲介プロセスの静的 ELF、ソース、自作設定と接続処理、導入・文書一覧・メモ帳の既存 PE 各 2 本、IB16 とその OFL 原文、MIT 原文、第三者表示を同梱する。Node.js、OS、コンパイラ、秘密鍵、利用者のファイルは同梱しない。取得した Node.js のライセンスを `tools/rdp-node` が Linux 上で保持する。
+
+作成に使ったホスト用 Ubuntu 24.04 の [GNU tar](https://packages.ubuntu.com/source/noble/tar) 1.35+dfsg-3ubuntu0.4、[GNU gzip](https://packages.ubuntu.com/source/noble/gzip) 1.12-1ubuntu3.2、[GNU coreutils](https://packages.ubuntu.com/source/noble/coreutils) 9.4-3ubuntu6.2 は本体 GPL-3.0-or-later。各パッケージの `/usr/share/doc/*/copyright` と [GPLv3 原文第 2 条](https://gcc.gnu.org/onlinedocs/libstdc%2B%2B/manual/appendix_gpl.html) を確認した。シェルから独立したプロセスを呼び出し、ファイルの複製・整列・検査、ustar の作成、gzip 圧縮だけに使う。実行形式、ライブラリやプログラム片は成果物に含めない。生成時には上流の版、配布元の許諾文と著作権表示の SHA-256 を照合し、展開試験で内容を検査する。

@@ -1,0 +1,77 @@
+#!/bin/bash
+# Compile the host for both Linux ISAs, then package only the selected files.
+# The PE programs are the existing byte-for-byte fixtures. Never ship a user's
+# persistent state, Node installation, private keys, pipes or generated logs.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+umask 077
+[[ $# == 0 ]]
+# Packaging uses stock Ubuntu 24.04 tools, never linked to either program.
+sha256sum --quiet -c - <<'EOF'
+a0a44d41b2a045eb5946a8952487151cfa6ff0cd080bbf4b2eec220751d23024  /usr/share/doc/tar/copyright
+1ca5dd5098fe2e1c0f0d05196f5b3da8b414a807702e6ca8b536eb5fd3059130  /usr/share/doc/gzip/copyright
+d23a4fb17c4a2e5bc46dafe9d22192ecf3905473317e17139d210339dcf50fa9  /usr/share/doc/coreutils/copyright
+3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  /usr/share/common-licenses/GPL-3
+EOF
+tar --version | grep -Fx 'tar (GNU tar) 1.35'
+gzip --version | grep -Fx 'gzip 1.12'
+install --version | grep -Fx 'install (GNU coreutils) 9.4'
+tools/audit sources >/dev/null
+tools/rdp-audit >/dev/null
+tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
+commit=$(git rev-parse --verify HEAD)
+cmp review.sha256 <(git show "$commit:review.sha256")
+suites=(inksetup letterbox inkpad)
+for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
+tmp=$(mktemp -d build/kit.XXXXXXXX)
+trap 'find "$tmp" -depth -delete' EXIT
+release="build/rdp-release"
+if [[ ! -e $release ]]; then mkdir -m 700 "$release"; fi
+[[ -d $release && ! -L $release && $(stat -c '%u %a' "$release") == "$EUID 700" ]]
+out="$tmp/out"
+mkdir "$out"
+archive() {
+    # Normalize permissions, timestamp, ordering and archive metadata.
+    tar --sort=name --format=ustar --owner=0 --group=0 --mtime=@0 \
+        --mode='u+rwX,go-rwx' -cf - -C "$tmp" "$1" | gzip -n >"$out/$1.tar.gz"
+}
+client=InchikiBox-Windows
+mkdir "$tmp/$client"
+install -m600 LICENSE build/rdp-client/InchikiBox.rdp "$tmp/$client"
+install -m600 deploy/rdp-windows.txt "$tmp/$client/README.txt"
+( cd "$tmp/$client" && sha256sum LICENSE README.txt InchikiBox.rdp >SHA256SUMS )
+archive "$client"
+for arch in x86_64 aarch64; do
+    tools/host "$arch"
+    tools/audit "build/inchiki-$arch" "build/seat-$arch"
+    name=InchikiBox-Linux-$arch
+    dir="$tmp/$name"
+    mkdir -p "$dir"/{build,tools,rdp,fonts,tests,deploy}
+    install -m600 LICENSE THIRD_PARTY_NOTICES "$dir"
+    install -m600 deploy/rdp-linux.md "$dir/README.md"
+    install -m600 deploy/InchikiBox.rdp "$dir/deploy"
+    install -m600 build/rdp-client/InchikiBox.rdp "$dir"
+    install -m600 fonts/{IB16.ibf,OFL.txt,SHA256SUMS} "$dir/fonts"
+    install -m600 rdp/{certificate,wire,protocol,connection,screen,input,server}.cjs "$dir/rdp"
+    install -m700 tools/{preflight,workspace-env,rdp,rdp-notes,rdp-client,rdp-node,rdp-link,rdp-start} "$dir/tools"
+    git archive "$commit" src | tar -xf - -C "$dir"
+    for suite in "${suites[@]}"; do
+        mkdir "$dir/tests/$suite"
+        install -m600 "tests/$suite"/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/tests/$suite"
+    done
+    for file in inchiki seat; do
+        install -m700 "build/$file-$arch" "$dir/build/$file"
+    done
+    printf '%s\n' "$commit" >"$dir/COMMIT"
+    printf '%s\n' "$arch" >"$dir/HOST"
+    ( cd "$dir"
+      find . -type f ! -name RELEASE.sha256 -print0 | sort -z | xargs -0 sha256sum >RELEASE.sha256
+      sha256sum --quiet --strict -c RELEASE.sha256 )
+    archive "$name"
+done
+( cd "$out" && sha256sum InchikiBox-*.tar.gz >SHA256SUMS )
+for part in "$out"/*.tar.gz "$out/SHA256SUMS"; do
+    mv -fT -- "$part" "$release/${part##*/}"
+done
+( cd "$release" && sha256sum -c --strict SHA256SUMS )

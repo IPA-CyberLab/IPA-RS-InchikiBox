@@ -1,0 +1,33 @@
+Windows 標準の「リモート デスクトップ接続」で試す
+
+自作の文書一覧とメモ帳を開くための検証用ファイルです。
+接続先は 127.0.0.1:13389 です。Linux で接続口を起動してから使います。
+資格情報は不要です。転送先は本人が管理する実験用の Linux だけにします。
+
+1. Linux 側で tools/rdp-start new を実行します。出力を公開しないでください。
+   ソース版では https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/blob/master/docs/rdp.md を参照します。
+2. PowerShell で次の 2 つの値を置き換えます。
+   ログイン先の SSH ホスト鍵を確認し、Linux の RDP 行の絶対パスを使います。
+
+$Login = 'user@linux.example'
+$Socket = '/absolute/path/to/build/rdp.XXXXXXXX/rdp'
+ssh.exe -NT -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -L "127.0.0.1:13389:$Socket" $Login
+
+3. 別の PowerShell でこのファイルを展開したフォルダーに移動します。
+
+Get-Content .\InchikiBox.rdp
+Get-FileHash .\InchikiBox.rdp -Algorithm SHA256
+
+   SHA-256 は df41381ce124cf07be7acd8c1013a44041036242aac6e42fd80882c2d08cb6bb です。
+   値と設定が確認できたら開きます。未署名です。機器やドライブは転送しません。
+
+mstsc.exe .\InchikiBox.rdp
+
+4. 自己署名証明書の SHA-256 を Linux 端末の TLS SHA-256 と照合します。
+   必要なら公開証明書を DER バイナリ X.509 で保存し Get-FileHash で確認します。
+   確認できない場合、警告の内容に覚えがない場合、資格情報を求められた場合は中止します。
+   証明書の登録や警告の恒久的な無効化、組織のポリシー変更をしないでください。
+5. 接続画面で Linux 端末の CODE を半角で手入力し Enter を押します。
+   Ctrl+O で文書を開き、Ctrl+A で選択、半角英数字で編集、Ctrl+S で保存します。
+   自動再接続はありません。切断したら同じ転送を維持してファイルを開き直します。
+6. 終了時は保存し、接続を閉じ、Linux で Enter、SSH 転送の PowerShell で Ctrl+C を押します。

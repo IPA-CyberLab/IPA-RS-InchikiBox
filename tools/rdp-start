@@ -1,0 +1,16 @@
+#!/bin/bash
+# Entry point inside an extracted, administrator-verified desktop kit.
+set -euo pipefail
+source tools/workspace-env
+umask 077
+ulimit -c 0
+if [[ ! ( $# == 1 && $1 == new ) && ! ( $# == 2 && $1 == resume && $2 =~ ^build/notes\.[a-zA-Z0-9]{8}$ ) ]]; then
+    echo 'usage: tools/rdp-start new | tools/rdp-start resume build/notes.XXXXXXXX' >&2
+    exit 2
+fi
+[[ -f RELEASE.sha256 && ! -L RELEASE.sha256 ]] || { echo 'Run from an extracted RDP kit' >&2; exit 1; }
+sha256sum --strict -c --quiet RELEASE.sha256
+[[ $(cat HOST) == "$(uname -m)" ]] || { echo 'Wrong Linux host architecture' >&2; exit 1; }
+tools/preflight build/inchiki build/seat
+tools/rdp-node fetch
+exec tools/rdp-notes "$@"

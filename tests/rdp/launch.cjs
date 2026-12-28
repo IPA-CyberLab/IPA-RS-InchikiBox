@@ -8,15 +8,17 @@ const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
 const {open, handshake, keyboard, scan, unicode, Display} = require('./client.cjs');
 
+const root = require('node:path').resolve(__dirname, '../..');
+const launcher = process.argv[2] === '--kit' ? 'tools/rdp-start' : 'tools/rdp-notes';
 const frames = {};
-for (const line of fs.readFileSync('tests/inkpad/frames.sha256', 'ascii').trim().split('\n')) {
+for (const line of fs.readFileSync(root + '/tests/inkpad/frames.sha256', 'ascii').trim().split('\n')) {
     const [, hash, name] = line.match(/^([a-f0-9]{64})  inkpad-(\w+)\.ppm$/);
     frames[name] = hash;
 }
 let volume, previous, fingerprint;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 async function station(start) {
-    const server = spawn('tools/rdp-notes', start ? ['new'] : ['resume', volume],
+    const server = spawn(launcher, start ? ['new'] : ['resume', volume],
         {stdio: ['pipe', 'pipe', 'inherit']});
     const done = once(server, 'exit');
     let session, secret, socket, pin, stream;
@@ -68,7 +70,7 @@ async function station(start) {
         assert.equal(status, 0);
         assert.ok(!fs.existsSync(socket.slice(0, -4)));
         const scope = 'rdp/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
-        execFileSync('build/dirunit', ['--state-scope', scope, 'InkInstalledEast', volume + '/session']);
+        execFileSync(root + '/build/dirunit', ['--state-scope', scope, 'InkInstalledEast', volume + '/session']);
         console.log('CLI ' + (start ? 'installed, opened, edited, saved' :
             'restarted, rotated certificate and code, refused old code, reopened saved text'));
     } finally {

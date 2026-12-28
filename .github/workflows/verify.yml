@@ -39,6 +39,7 @@ jobs:
           timeout 180 tests/rdp-check
           timeout 65 tests/rdp-link
           timeout 210 tests/pod-inkpad --rdp --installed
+          timeout 300 tests/rdp-package
       - name: Verify isolated browser transport and inventory the comparison client
         run: |
           timeout 90 tests/browser-bridge
