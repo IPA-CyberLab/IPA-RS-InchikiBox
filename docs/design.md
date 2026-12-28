@@ -2168,3 +2168,11 @@ fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以�
 2026-12-28。Win32 [SetThreadPriority](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadpriority)、[GetThreadPriority](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadpriority)、[スケジューリング優先度](https://learn.microsoft.com/en-us/windows/win32/procthread/scheduling-priorities)、[スレッド権限](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights) に基づく。現在の疑似ハンドルと同じプロセスで作成したスレッドのハンドルを扱う。通常優先度クラスの相対値 −15、−2～2、15 を保持する。実行可能な最上位の中で順番を回し、その中で既存の I/O 完了後の優先を適用する。明示的に実行権を譲るときは他に実行可能なスレッドがあればそちらに移る。
 
 対象は 1 プロセスのインタープリター。プロセス間の優先順位、動的な昇格・減衰の精密な再現、リアルタイムクラスは未対応。メモリと I/O も対象になるバックグラウンドモードには 50 を返す。Linux スケジューラーやセッション予算を変更しない。
+
+### 大きなゼロ初期化領域
+
+2026-12-28。Win32 [PE/COFF](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[IMAGE_SECTION_HEADER](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_section_header)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery)、[FreeLibrary](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-freelibrary) を参照。ディスク上の長さ、ゲストの仮想イメージ長、ワーカー内で割り当てる長さを分けた。ファイルは従来の上限 8 MiB、1 画像の実際の格納枠は従来通り 2～8 MiB、1 プロセスのアドレス空間は最大 32 MiB。実行前に確保した領域だけを使用し、起動後にマッピング可能なシステムコールを増やさない。
+
+セクションの仮想長が生データを超えた部分をゼロで埋める。格納枠に収まらない仮想長 64 MiB 以下の PE32+ では、書き込み可、実行不可の 1 セクション内の大きなゼロ領域だけを対象とする。検証済みの初期データと前後の端を残して中央部を省き、後続のセクションを詰めて保持。最初のアクセス時に 64 KiB ごとの領域を割り当てる。4 KiB のゲスト保護、仮想アドレス、再配置先や後続の例外表・リソースはゲストの RVA のまま扱う。DLL 再読込用の複製と衝突しないよう末尾から複製を保存し、実行中に初めて割り当てた領域は再読込時に破棄する。
+
+上限は実装の選択であり Windows の上限を表さない。2 か所以上の省略が必要なイメージ、格納枠不足、省略箇所をまたぐ連続ポインターが必要な API、ドライバーでの省略は未対応。離れた領域を連続したメモリとして渡す危険がある場合は診断して停止する。

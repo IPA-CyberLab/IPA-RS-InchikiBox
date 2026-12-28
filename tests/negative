@@ -212,3 +212,18 @@ for arch in x86_64 aarch64; do
         change "$offset" 'X' 'unsupported or invalid application manifest'
     done
 done
+# The long zero-filled run is data, including after compaction. Keep
+# file-backed headers, initialized bytes and other sections out of it.
+(cd tests/zeroimage && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe=tests/zeroimage/$arch.exe
+    pe_start=$(od -An -tu4 -j60 -N4 "$pe")
+    data=$((pe_start + 264 + 80))
+    [[ $(od -An -tx4 -j"$data" -N4 "$pe" | tr -d ' ') == 7461642e ]]
+    change "$((pe_start + 80))" '\x00\x10\x00\x04' 'image layout'
+    change "$((pe_start + 40))" '\x00\x00\x01\x00' 'page permission'
+    change "$((data + 36))" '\x40\x00\x00\xe0' 'image layout'
+    change "$((data + 36))" '\x40\x00\x00\x40' 'image layout'
+    change "$((data + 16))" '\x00\x00\x30\x00' 'image layout'
+    change "$((data + 52))" '\x00\x00\x01\x00' 'section bounds'
+done

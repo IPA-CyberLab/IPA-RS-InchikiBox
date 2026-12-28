@@ -18,7 +18,7 @@ static const u8 *version_resource(u64 name, int wide, unsigned *length) {
     const u8 *entry = resource_info(m, &type, &key, 0);
     if (!entry)
         return 0;
-    const u8 *bytes = m->bytes + decode(entry, 4);
+    const u8 *bytes = image_table(m, decode(entry, 4), decode(entry + 4, 4));
     VersionNode root;
     if (!version_root(bytes, decode(entry + 4, 4), &root)) {
         last_error = 13;

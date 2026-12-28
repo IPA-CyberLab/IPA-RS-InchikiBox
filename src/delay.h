@@ -14,7 +14,7 @@ static void delay_region(u64 at, unsigned count, unsigned mode) {
     if (at < Page || at >= current->extent || !count || count > current->extent - at)
         fail("delay region outside image", at);
     for (unsigned i = at / Page; i <= (at + count - 1) / Page; ++i)
-        if (current->modes[i] != mode)
+        if (image_mode(current, i) != mode)
             fail("delay region permissions", at);
 }
 static void delay_disjoint(const DelayTables *tables, u64 at, unsigned count) {

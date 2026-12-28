@@ -6,7 +6,8 @@ static int thread_control_ip(u64 address) {
     if (address - VIRTUAL_BASE < VirtualBytes)
         return virtual_access(address - VIRTUAL_BASE, arm ? 4 : 1, X);
     Module *m = module_at(address);
-    return m && m->bytes && address - m->va < m->extent && (m->modes[(address - m->va) / Page] & X);
+    return m && m->bytes && address - m->va < m->extent &&
+           (image_mode(m, (address - m->va) / Page) & X);
 }
 static u32 thread_control_flags(const GuestThread *t) {
     if (arm)

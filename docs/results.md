@@ -2457,3 +2457,31 @@ Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 h
 ### 2026-12-28 スレッドの優先度
 
 自作 threadrank は x64 f8b1a4c96594f2b6bb6faf3a07c35acc252ea5c7c03d94d5fff6042877da12a2、ARM64 1d5715c8c7ce41d14fe2bd1daa3b2ea8dbfdab1fb13b73bc748ceebae5b8b6ed。手元の Linux x86-64 で両ゲストの `tests/runtime-values` は levels=127 entered=1 exit=73。休止中の 7 段階、親子の分離、復帰した子の自己変更と不正ハンドルを確認。private では未対応の値、バックグラウンドモード、低優先度の子への実行権譲渡も確認し、追加で各 3 回再実行。tls、parallel、threads、locks、sync、lifetime、両 ISA の threads 同時実行、fiber-values、systems、localwait、frames、child、boundary、peinventory が通過。手元の Linux AArch64 はクロスビルドと監査のみ。対象の日本語 Windows 11 は未検証。
+
+### 2026-12-28 40 MiB の配列と 32 MiB の DLL データ
+
+Linux x86-64 作業環境。自作 zeroimage の x64 は 567b2ea916507e0fe56fcbf46e812497f323e6e40d5aa03ef4092c0903d0133a、ARM64 は a43050e820b0d01a17eb36fdd2806fd3103c2f7d7d12029ee2e87e976aeb2135。CLI 全体の実測例は次の通り。同時に他の試験も動いている。物理ホストやデスクトップの性能には換算しない。
+
+|PE|実行方式|stdout|終了|経過 ns|ピーク RSS KiB|CPU µs|
+|---|---|---|---:|---:|---:|---:|
+|AMD64|自作インタープリター|bytes=41943040 sum=30|0|24634716|11000|30000|
+|ARM64|自作インタープリター|bytes=41943040 sum=30|0|19355676|9280|30000|
+
+```bash
+source tools/workspace-env
+tools/host
+tools/unit
+tests/runtime-values
+tests/negative
+tests/installer-linkage
+tests/install-pair
+for cpu in x86_64 aarch64; do
+    build/measure build/inchiki "tests/zeroimage/$cpu.exe" </dev/null
+done
+```
+
+両版で内部と後続領域へのポインターを再配置し、書き込みと読取専用ページを VirtualQuery で区別。全域に書く private 試験は両方とも sparse image storage quota、255。壊れた PE を各 6 ケース追加。systems で 64 KiB 境界の 4 バイトを保存・復元し、新たな確保を 3 回解放して非連続の読み取りを拒否した。
+
+msipair の Verify.dll を強化し、従来の 3 MiB を超える実データに加えて 32 MiB の配列を置いた。両 ISA ともファイル長 3280384、仮想長 36851712 バイト。各 2 順で同一セッションの 2 回目の DLL に前の変更が残らず、別 ISA から読み戻せた。1 バイトの改変は拒否。追加で 30、31、32 MiB の上限で各 2 版とも導入成功。handlers、delay-imports、certtable-layout、install-dll、install-tenants、7 単体試験、Linux AArch64 のクロスビルドと監査を実施。対象 Windows 日本語版は未検証。
+
+最初の全体ビルドでは bytes.h を使わない CPU 単体の構成で memset が未宣言だった。新規ブロックのゼロ初期化を直接の書き込みに直し、`tools/unit` の全項目、両ゲストで zeroimage と拡張した install-pair、Linux AArch64 クロスビルドの監査を再確認した。

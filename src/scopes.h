@@ -25,7 +25,7 @@ static u32 handler_rva(Module *m, const u8 *row) {
     return at + 4 * (words + (packed ? 0 : count));
 }
 static int scope_code(Module *m, unsigned offset) {
-    return offset < m->extent && (!arm || !(offset & 3)) && (m->modes[offset / Page] & X);
+    return offset < m->extent && (!arm || !(offset & 3)) && (image_mode(m, offset / Page) & X);
 }
 static int c_handler_thunk(Module *m, u32 start) {
     if (!scope_code(m, start) || !m->handler_slot)

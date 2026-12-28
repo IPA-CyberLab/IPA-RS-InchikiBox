@@ -10,6 +10,11 @@ API D MsiGetPropertyW(D, const W *, W *, D *);
 enum { End = 3 * 1024 * 1024 + 128 * 1024 - 1 };
 static const volatile B payload[End + 1] = {[0] = 17, [1024 * 1024 + 7] = 35, [End] = 91};
 static const volatile B *volatile cursor = payload + End;
+// The writable section exceeds the worker's entire address-space quota.
+// The second attachment must see zeroes after Validate dirtied the first.
+enum { ZeroBytes = 32 * 1024 * 1024, Middle = 17 * 1024 * 1024 + 9 };
+static volatile B scratch[ZeroBytes];
+static volatile B *volatile middle = scratch + Middle;
 static volatile D attached = 92;
 int __stdcall DllMain(void *module, D reason, void *reserved) {
     (void)reserved;
@@ -17,7 +22,8 @@ int __stdcall DllMain(void *module, D reason, void *reserved) {
         return 0;
     if (reason == 1) {
         if (attached != 92 || cursor != payload + End || *cursor != 91 || payload[0] != 17 ||
-            payload[1024 * 1024 + 7] != 35)
+            payload[1024 * 1024 + 7] != 35 || middle != scratch + Middle || *middle ||
+            scratch[ZeroBytes - 1] || scratch[2 * 1024 * 1024])
             return 0;
         attached = 1;
     } else if (!reason) {
@@ -32,6 +38,12 @@ ACTION Validate(D session) {
     if (attached != 1 || MsiGetPropertyW(session, L"COPIED", text, &count) || count != 7 ||
         text[0] != 'Z')
         return 1603;
+    *middle = 37;
+    scratch[ZeroBytes - 1] = 7;
+    scratch[2 * 1024 * 1024] = 11;
+    if (scratch[Middle] != 37 || scratch[ZeroBytes - 1] != 7 || scratch[2 * 1024 * 1024] != 11)
+        return 1603;
+    middle = scratch;
     text[0] = *cursor - 1;
     cursor = payload;
     attached = 2;

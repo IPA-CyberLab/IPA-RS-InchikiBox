@@ -34,7 +34,7 @@ for media in x86_64 aarch64; do
     small=$(stat -c%s "tests/msidll/$media/Actions.dll")
     large=$(stat -c%s "tests/msipair/$media/Verify.dll")
     a="machine=$machine bytes=$small image=16384 sections=3 modules=2 imports=6 missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
-    b="machine=$machine bytes=$large image=3297280 sections=4 modules=1 imports=2 missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
+    b="machine=$machine bytes=$large image=36851712 sections=4 modules=1 imports=2 missing=0 ordinal=0 delay=0 certificate=0 omitted=0"
     offset=$(grep -aobF IsWow64Process2 "$f" | cut -d: -f1)
     [[ $offset =~ ^[0-9]+$ ]]
     missing="$dir/missing-$media"

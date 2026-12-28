@@ -20,9 +20,9 @@ static const u8 *metadata(Module *m, u64 at, u64 n) {
     if (!n || at >= module_room(m) || n > module_room(m) - at)
         fail("unwind metadata bounds", at);
     for (unsigned i = at / Page; i <= (at + n - 1) / Page; i++)
-        if ((m->modes[i] & (R | W)) != R)
+        if ((image_mode(m, i) & (R | W)) != R)
             fail("unwind metadata protection", at);
-    return m->bytes + at;
+    return image_table(m, at, n);
 }
 #include "unwind64.h"
 #include "unwindarm.h"
@@ -71,7 +71,7 @@ static u64 lookup_entry(Module *m, u64 ip) {
     while (lo < hi) {
         unsigned mid = lo + (hi - lo) / 2;
         unsigned at = m->functions_rva + mid * function_stride();
-        const u8 *row = m->bytes + at;
+        const u8 *row = image_table(m, at, function_stride());
         if (ip - m->va < decode(row, 4))
             hi = mid;
         else if (ip - m->va >= function_end(m, row))
@@ -100,7 +100,7 @@ static unsigned saved_slot(int integer, unsigned r) {
 static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *output) {
     if (!row_va || lookup_entry(m, ip) != row_va)
         fail("invalid function entry", row_va);
-    const u8 *row = m->bytes + (row_va - m->va);
+    const u8 *row = image_table(m, row_va - m->va, function_stride());
     unsigned start = decode(row, 4), pos = (ip - m->va) - start,
              bytes = function_end(m, row) - start;
     UnwindPlan p;

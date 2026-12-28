@@ -11,7 +11,7 @@ static u32 module_message(u64 base, u32 id, u32 language, MessageText *dest) {
     if (!info)
         return last_error;
     unsigned pos = decode(info, 4), length = decode(info + 4, 4);
-    return table_text(module->bytes + pos, length, id, dest);
+    return table_text(image_table(module, pos, length), length, id, dest);
 }
 // Original Japanese diagnostics, with the same numeric Win32 error IDs.
 // No Windows message catalogs or translations are bundled.

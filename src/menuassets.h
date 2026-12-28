@@ -19,7 +19,8 @@ static int ui_resource(u64 instance, u64 name, int wide, unsigned number, UiReso
     if (!entry)
         return 0;
     u32 start = decode(entry, 4);
-    *out = (UiResource){m->bytes + start, m->va + start, decode(entry + 4, 4)};
+    *out = (UiResource){image_table(m, start, decode(entry + 4, 4)), m->va + start,
+                        decode(entry + 4, 4)};
     return 1;
 }
 #include "menutemplate.h"

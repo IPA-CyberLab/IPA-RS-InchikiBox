@@ -56,7 +56,7 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
         // hardware fault, by contrast, already names the faulting instruction.
         u64 at = ip - (after_call ? (arm ? 4 : 1) : 0);
         Module *m = module_at(at);
-        if (!m || !(m->modes[(at - m->va) / Page] & X))
+        if (!m || !(image_mode(m, (at - m->va) / Page) & X))
             return NoRoot;
         u64 row = lookup_entry(m, at);
         after_call = 1;
@@ -78,7 +78,7 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
         memcpy(caller, ctx, context_bytes());
         u64 frame = unwind_context(m, at, row, caller);
         u64 establisher = frame;
-        unsigned handler = handler_rva(m, m->bytes + (row - m->va));
+        unsigned handler = handler_rva(m, image_table(m, row - m->va, function_stride()));
         if (handler) {
             if (arm)
                 frame = decode(ctx + ctx_gpr(29), 8);

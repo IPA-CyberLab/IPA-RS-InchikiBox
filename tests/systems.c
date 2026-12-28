@@ -538,6 +538,51 @@ static void section_moves(void) {
             CHECK(actual[j] == expected[j]);
     }
 }
+// Exercise reload and the physical/virtual distinction without consulting
+// a guest application. Only the two dense ends are initially present.
+static void sparse_reload(void) {
+    static u8 store[7 * ZeroBlock];
+    static ExportTable table;
+    ZeroSection z = {
+        .first = ZeroBlock, .end = 64 * ZeroBlock, .used = 2 * ZeroBlock, .limit = sizeof store};
+    ExportTable *previous = tables;
+    tables = &table;
+    Module *m = libraries;
+    Module old = *m;
+    *m = (Module){.bytes = store, .zero = &z, .room = sizeof store, .extent = z.end + ZeroBlock};
+    m->modes[ZeroBlock / Page] = R | W;
+    m->modes[ZeroBlock / Page + 1] = R;
+    CHECK(dense_length(m) == z.used && module_room(m) >= m->extent);
+    CHECK(image_mode(m, z.first / Page) == (R | W) && image_mode(m, z.end / Page + 1) == R);
+    CHECK(!image_mode(m, m->extent / Page) && !image_mode(m, ~0ul));
+    CHECK(image_table(m, z.end, Page) == store + ZeroBlock);
+    CHECK(!zero_span(m, z.first + 8, 1, 1) && z.used == 2 * ZeroBlock);
+    CHECK(!zero_span(m, z.end - 1, 2, 1) && !zero_span(m, z.first - 1, 2, 1));
+    store[ZeroBlock] = 0x6a;
+    unsigned split = z.first + ZeroBlock - 2;
+    u8 *both = zero_span(m, split, 4, 0);
+    CHECK(!decode(both, 4) && z.used == 4 * ZeroBlock);
+    encode(both, 4, 0x04030201);
+    copy_writable(0, 0);
+    CHECK(z.baseline == 4 * ZeroBlock && z.limit == sizeof store - 3 * Page);
+    for (unsigned i = 0; i < 3; i++) {
+        u8 *end = zero_span(m, z.end - 5, 1, 0);
+        CHECK(!*end && z.used == 5 * ZeroBlock);
+        *end = 81;
+        store[ZeroBlock] = 0;
+        encode(both, 4, 0);
+        copy_writable(0, 1);
+        CHECK(!zero_span(m, z.end - 5, 1, 1) && z.used == z.baseline);
+        CHECK(store[ZeroBlock] == 0x6a && decode(both, 4) == 0x04030201);
+    }
+    // An optional read across two non-adjacent host blocks must not
+    // return a pointer into a different virtual block or allocate memory.
+    zero_span(m, z.end - 1, 1, 0);
+    zero_span(m, z.end - ZeroBlock - 1, 1, 0);
+    CHECK(!zero_span(m, z.end - ZeroBlock - 1, 2, 1) && z.used == 6 * ZeroBlock);
+    *m = old;
+    tables = previous;
+}
 static void unequal_image_slots(void) {
     const u64 start = 0x180000000ul;
     exe.va = start + Capacity;
@@ -656,6 +701,7 @@ void boot(void) {
     check_io_turn();
     section_moves();
     unequal_image_slots();
+    sparse_reload();
     manifests();
     version_layout();
     system_bytes = storage;

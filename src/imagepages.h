@@ -1,0 +1,87 @@
+// A large zero-filled part of one writable section may be omitted from
+// the dense layout. Guest RVAs never change. The host mapping is fixed
+// before seccomp, and stays within the original per-image allocation.
+enum { ImageSpanLimit = 64 * 1024 * 1024, ZeroBlock = 65536 };
+typedef struct ZeroSection {
+    unsigned first, end;                   // omitted virtual interval, aligned to ZeroBlock
+    unsigned used, baseline, limit;        // physical byte offsets within the image
+    u16 pages[ImageSpanLimit / ZeroBlock]; // first physical page, zero if absent
+} ZeroSection;
+_Static_assert(ImageLimit / Page < 65536, "physical page numbers fit");
+static unsigned image_storage(const Module *m) {
+    return m->room ? m->room : Capacity;
+}
+static unsigned module_room(const Module *m) {
+    if (m->zero)
+        return (m->extent + Capacity - 1) / Capacity * Capacity;
+    return image_storage(m);
+}
+static unsigned dense_length(const Module *m) {
+    return m->extent - (m->zero ? m->zero->end - m->zero->first : 0);
+}
+static unsigned image_mode(const Module *m, u64 page) {
+    const ZeroSection *z = m->zero;
+    if (z) {
+        if (page >= m->extent / Page)
+            return 0;
+        if (page >= z->end / Page)
+            page -= (z->end - z->first) / Page;
+        else if (page >= z->first / Page)
+            return R | W;
+    }
+    return page < sizeof m->modes ? m->modes[page] : 0;
+}
+// A pointer into a loader table must stay inside the dense storage.
+// Reject references into, or spanning, demand-allocated pages.
+static u8 *image_table(const Module *m, u64 offset, u64 n) {
+    const ZeroSection *z = m->zero;
+    u64 limit = z ? m->extent : image_storage(m);
+    if (offset > limit || n > limit - offset)
+        fail("image table bounds", offset);
+    if (z) {
+        if (offset >= z->end)
+            offset -= z->end - z->first;
+        else if (offset + n > z->first)
+            fail("image table in uninitialized range", offset);
+    }
+    return m->bytes + offset;
+}
+// A worker can expose only contiguous pointers to its own Win32 code.
+// Keep pointers stable across callbacks. If a range cannot be backed
+// contiguously, reject it before returning a partial or aliased span.
+static u8 *zero_span(Module *m, unsigned offset, unsigned n, int probe) {
+    ZeroSection *z = m->zero;
+    if (offset < z->first || offset + n > z->end) {
+        if (probe)
+            return 0;
+        fail("sparse image boundary", m->va + offset);
+    }
+    unsigned first = offset / ZeroBlock, last = (offset + n - 1) / ZeroBlock;
+    unsigned base = 0, next = z->used;
+    for (unsigned i = first; i <= last; i++) {
+        unsigned pos = z->pages[i] * Page;
+        if (!pos) {
+            if (probe)
+                return 0;
+            if (next > z->limit || ZeroBlock > z->limit - next)
+                fail("sparse image storage quota", m->va + offset);
+            pos = next;
+            next += ZeroBlock;
+        }
+        if (i == first)
+            base = pos;
+        else if (pos != base + (i - first) * ZeroBlock) {
+            if (probe)
+                return 0;
+            fail("noncontiguous sparse image access", m->va + offset);
+        }
+    }
+    if (next != z->used) {
+        for (unsigned i = z->used; i < next; i++)
+            m->bytes[i] = 0;
+        for (unsigned i = first; i <= last; i++)
+            z->pages[i] = (base + (i - first) * ZeroBlock) / Page;
+        z->used = next;
+    }
+    return m->bytes + base + offset % ZeroBlock;
+}

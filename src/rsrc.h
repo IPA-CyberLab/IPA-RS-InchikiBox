@@ -119,10 +119,10 @@ static void validate_resources(Module *m) {
     if ((rva & 3) || rva >= m->extent || size > m->extent - rva)
         fail("resource section bounds", rva);
     for (unsigned i = rva / Page; i <= (rva + size - 1) / Page; i++)
-        if (m->modes[i] != R)
+        if (image_mode(m, i) != R)
             fail("resource section must be read-only", i);
     ResourceCheck check;
-    check.base = m->bytes + rva;
+    check.base = image_table(m, rva, size);
     check.rva = rva;
     check.size = check.data_start = size;
     check.nodes = check.metadata_end = 0;

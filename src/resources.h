@@ -34,7 +34,7 @@ static int resource_key(u64 address, int wide, ResourceKey *key) {
     return 1;
 }
 static const u8 *resource_root(Module *m) {
-    return m->bytes + m->dir[2];
+    return image_table(m, m->dir[2], m->size[2]);
 }
 static int key_matches(const u8 *root, u32 label, const ResourceKey *key) {
     if (!(label & ResourceFlag))
@@ -113,13 +113,14 @@ static u64 load_string(Module *m, u32 id, u64 dest, int capacity, int wide) {
             save(dest, wide ? 2 : 1, 0);
         return 0;
     }
-    const u8 *text = m->bytes + decode(entry, 4);
+    u32 start = decode(entry, 4);
+    const u8 *base = image_table(m, start, decode(entry + 4, 4)), *text = base;
     for (unsigned i = 0; i < (id & 15); i++)
         text += 2 + decode(text, 2) * 2;
     unsigned units = decode(text, 2);
     text += 2;
     if (!capacity) {
-        save(dest, 8, m->va + (text - m->bytes));
+        save(dest, 8, m->va + start + (text - base));
         return units;
     }
     unsigned limit = capacity - 1;
@@ -220,7 +221,7 @@ static u64 resource_api(unsigned id, const u64 *a) {
     case ApiMessageBoxExW:
     case ApiMessageBoxIndirectA:
     case ApiMessageBoxIndirectW:
-        return message_box(id,a);
+        return message_box(id, a);
     case ApiCreateDialogParamW:
     case ApiCreateDialogIndirectParamW:
     case ApiDialogBoxParamW:

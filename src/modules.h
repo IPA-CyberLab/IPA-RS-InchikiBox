@@ -122,7 +122,7 @@ static int by_module_name(u64 address, int wide, int loading, unsigned search) {
 }
 static int by_module_address(u64 address, int exact_base) {
     Module *m = module_at(address);
-    if (!m || (exact_base && m->va != address) || !m->modes[(address - m->va) / Page])
+    if (!m || (exact_base && m->va != address) || !image_mode(m, (address - m->va) / Page))
         return -1;
     for (unsigned i = 0; i < SystemLimit + library_count; i++)
         if (module_image(i) == m)

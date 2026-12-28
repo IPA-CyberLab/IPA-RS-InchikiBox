@@ -105,5 +105,5 @@ static void x64_plan(Module *m, const u8 *row, unsigned bytes, unsigned pos, Unw
     if (fp && !set)
         fail("x64 missing SET_FPREG", info);
     if (pos >= u[1])
-        x64_epilogue(m->bytes + decode(row, 4) + pos, bytes - pos, p);
+        x64_epilogue(image_table(m, decode(row, 4) + pos, bytes - pos), bytes - pos, p);
 }

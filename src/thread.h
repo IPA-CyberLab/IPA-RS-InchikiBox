@@ -177,9 +177,23 @@ static void prepare_library(unsigned index) {
 static void copy_writable(unsigned index, int restore) {
     Module *m = &libraries[index];
     u16 *pristine = tables[index].pristine;
-    unsigned tail = m->extent / Page;
-    for (unsigned page = 0; page < m->extent / Page; page++) {
-        if (!(m->modes[page] & W))
+    ZeroSection *z = m->zero;
+    if (z) {
+        // Drop all reservations made by the last attachment. Initial
+        // allocations such as TLS indices belong to the pristine image.
+        if (restore) {
+            for (unsigned i = z->first / ZeroBlock; i < z->end / ZeroBlock; i++)
+                if (z->pages[i] * Page >= z->baseline)
+                    z->pages[i] = 0;
+            z->used = z->baseline;
+        } else
+            z->baseline = z->used;
+    }
+    unsigned dense = dense_length(m) / Page;
+    unsigned pages = z ? z->used / Page : dense;
+    unsigned tail = z ? image_storage(m) / Page : pages;
+    for (unsigned page = 0; page < pages; page++) {
+        if (page < dense && !(m->modes[page] & W))
             continue;
         u8 *p = m->bytes + page * Page;
         if (restore) {
@@ -194,11 +208,13 @@ static void copy_writable(unsigned index, int restore) {
             i++;
         if (i == Page)
             continue;
-        if (tail >= module_room(m) / Page)
+        if (z ? tail <= pages : tail >= image_storage(m) / Page)
             fail("DLL reload data quota", index);
-        pristine[page] = tail++;
+        pristine[page] = z ? --tail : tail++;
         memcpy(m->bytes + pristine[page] * Page, p, Page);
     }
+    if (z && !restore)
+        z->limit = tail * Page;
 }
 static void prepare_thread(void) {
     entry = pc;

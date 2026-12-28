@@ -61,6 +61,7 @@ static u8 environment[0x8000];
 static unsigned running, thread_count = 1, thread_memory = 1;
 static u8 *extra_stack;
 typedef struct {
+    struct ZeroSection *zero;
     u8 *bytes, modes[ImageLimit / Page];
     unsigned room;
     u64 va, entry, dir[16], size[16];
@@ -74,11 +75,7 @@ static unsigned library_count;
 enum { SystemSpan = 65536, SystemText = Page, SystemData = 7 * Page };
 static Module systems[SystemLimit];
 static void (*build_system_image)(unsigned);
-// Preserve the original two-MiB address spacing for small images. A
-// larger slot belongs to just one approved input in a private worker.
-static unsigned module_room(const Module *m) {
-    return m->room ? m->room : Capacity;
-}
+#include "imagepages.h"
 static Module *module_at(u64 ip) {
     if (ip - SYSTEM_START < SystemSpan * SystemLimit) {
         Module *m = systems + (ip - SYSTEM_START) / SystemSpan;
@@ -224,11 +221,16 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     unsigned limit = region->va >= SYSTEM_START ? SystemSpan : module_room(region);
     if (n && n <= limit - off) {
         for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
-            if ((region->modes[i] & mode) != mode)
+            if ((image_mode(region, i) & mode) != (unsigned)mode)
                 return address_fault("page permission",
                                      i == off / Page ? addr : region->va + i * Page, mode, cpu);
         if (!region->bytes && region->va >= SYSTEM_START)
             build_system_image((region->va - SYSTEM_START) / SystemSpan);
+        if (region->zero) {
+            if (off < region->zero->end && off + n > region->zero->first)
+                return zero_span(region, off, n, cpu == OptionalRead);
+            return image_table(region, off, n);
+        }
         return region->bytes + off;
     }
     return address_fault("guest address", addr, mode, cpu);

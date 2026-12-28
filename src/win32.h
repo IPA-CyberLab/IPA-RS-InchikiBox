@@ -123,7 +123,7 @@ static void detect_compatibility(void) {
     last_error = saved;
     if (entry) {
         u32 rva = decode(entry, 4);
-        int level = xml_profile(exe.bytes + rva, decode(entry + 4, 4));
+        int level = xml_profile(image_table(&exe, rva, decode(entry + 4, 4)), decode(entry + 4, 4));
         if (level < 0)
             fail("unsupported or invalid application manifest", rva);
         app_level = level;

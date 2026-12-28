@@ -128,11 +128,16 @@ static void query_image(Query *q, const Module *m) {
         return;
     }
     u64 first = (q->page - m->va) / Page;
-    if (first >= sizeof m->modes || !m->modes[first])
+    unsigned mode = image_mode(m, first);
+    if (!mode)
         return;
-    unsigned mode = m->modes[first], end = first + 1;
-    while (end < sizeof m->modes && m->modes[end] == mode)
-        end++;
+    unsigned end = first + 1;
+    while (image_mode(m, end) == mode) {
+        if (m->zero && end >= m->zero->first / Page && end < m->zero->end / Page)
+            end = m->zero->end / Page;
+        else
+            end++;
+    }
     // AllocationProtect describes the original image mapping, not a
     // permission used by the CPU. The loader has already rejected W+X.
     u32 protection = mode & X ? 32 : mode & W ? 4 : 2;

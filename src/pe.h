@@ -163,7 +163,7 @@ static void bind_imports(Module *image) {
     if (used * 8 != size[12])
         fail("IAT size", size[12]);
     for (unsigned i = 0; i < used; i++)
-        encode(current->bytes + iat + 8 * i, 8, targets[i]);
+        encode(access_at(current->va + iat + 8 * i, 8, R), 8, targets[i]);
 }
 static void relocations(u64 delta) {
     const u64 *dir = current->dir, *size = current->size;
@@ -188,7 +188,7 @@ static void relocations(u64 delta) {
             last = offset + 8;
             u64 original = rva(offset, 8);
             if (delta)
-                encode(current->bytes + offset, 8, original + delta);
+                encode(access_at(current->va + offset, 8, R), 8, original + delta);
         }
         d += n;
     }
@@ -208,8 +208,8 @@ static u64 module_base(u64 preferred, int relocatable, int dynamic_base) {
     if (!preferred || preferred % 65536 || preferred > STACK - room)
         fail("image base", preferred);
     // In the smallest step size, even a misaligned maximum slot can
-    // intersect at most ImageLimit / Capacity + 1 candidates.
-    enum { Tries = LibraryLimit * (ImageLimit / Capacity + 1) + 1 };
+    // intersect at most ImageSpanLimit / Capacity + 1 candidates.
+    enum { Tries = LibraryLimit * (ImageSpanLimit / Capacity + 1) + 1 };
     u64 delta = preferred <= STACK - (Tries + 2) * (u64)room ? room : -(u64)room;
     u64 base = preferred + (dynamic_base ? delta : 0);
     for (unsigned attempt = 0; attempt < Tries && base && base <= STACK - room; ++attempt) {
@@ -246,6 +246,37 @@ static void place_sections(u8 *data, const PeSlice *s, unsigned count, unsigned 
     if (at < occupied)
         memset(data + at, 0, occupied - at);
 }
+// Planning is inside the filtered worker. Only a fully uninitialized,
+// writable, non-executable middle run can be omitted. Keep at least
+// one dense page at each end, including the final partially filled page.
+// The ordinary section pass must still validate the entire PE.
+static ZeroSection zero_sections[1 + LibraryLimit];
+static void plan_zero_section(unsigned index, u64 sections, unsigned count, u64 headers,
+                              u64 extent) {
+    unsigned room = image_storage(current);
+    if (extent <= room)
+        return;
+    if (driver_worker || extent > ImageSpanLimit || headers > room || extent % Page)
+        fail("image layout", extent);
+    for (unsigned i = 0; i < count; i++) {
+        u64 row = sections + 40 * i;
+        u64 va = field(row + 12, 4), memory = field(row + 8, 4), raw = field(row + 16, 4);
+        if (memory <= raw + 2 * Page || va < headers || va + memory > extent ||
+            (field(row + 36, 4) & 0xe0000000u) != 0xc0000000u)
+            continue;
+        u64 first = (va + raw + Page + ZeroBlock - 1) / ZeroBlock * ZeroBlock;
+        u64 end = (va + memory - Page) / ZeroBlock * ZeroBlock;
+        if (first >= end || extent - (end - first) + ZeroBlock > room)
+            continue;
+        ZeroSection *z = &zero_sections[index];
+        *z = (ZeroSection){
+            .first = first, .end = end, .limit = room, .used = extent - (end - first)};
+        current->zero = z;
+        current->extent = extent;
+        return;
+    }
+    fail("image layout", extent);
+}
 static void map_pe(Blob *blob, unsigned dll) {
     current = dll ? libraries + dll - 1 : &exe;
     u64 *dir = current->dir, *size = current->size;
@@ -278,8 +309,9 @@ static void map_pe(Blob *blob, unsigned dll) {
     int movable = !!field(o + 112 + 5 * 8, 4);
     if (movable && (field(h + 22, 2) & 1))
         fail("relocations stripped", preferred);
-    current->va = module_base(preferred, movable, movable && (field(o + 70, 2) & 64));
     u64 headers = field(o + 60, 4), extent = field(o + 56, 4), section = o + 240;
+    plan_zero_section(dll, section, count, headers, extent);
+    current->va = module_base(preferred, movable, movable && (field(o + 70, 2) & 64));
     if (!current->va || current->va % 65536 || current->va > STACK - module_room(current) ||
         extent > module_room(current) || field(o + 32, 4) != Page || field(o + 36, 4) != 512 ||
         headers % 512 || headers > length || headers > extent || headers < section + 40 * count)
@@ -304,21 +336,34 @@ static void map_pe(Blob *blob, unsigned dll) {
         if (!(flags & 0x40000000) || mode == 7)
             fail("section protection", flags);
         next = (va + mem + 4095) & ~4095ul;
-        for (u64 j = va / Page; j < next / Page; j++)
+        u64 dest = va, stop = next;
+        const ZeroSection *z = current->zero;
+        if (z && next > z->first) {
+            if (va >= z->end)
+                dest -= z->end - z->first;
+            else if (mode != (R | W) || va + n > z->first || next < z->end)
+                fail("invalid sparse section", va);
+            stop -= z->end - z->first;
+        }
+        if (stop > image_storage(current) || dest > stop || n > stop - dest)
+            fail("section storage bounds", va);
+        for (u64 j = dest / Page; j < stop / Page; j++)
             current->modes[j] = mode;
         if (in_place)
-            slices[i] = (PeSlice){va, raw, n};
+            slices[i] = (PeSlice){dest, raw, n};
         else if (n)
-            memcpy(current->bytes + va, file + raw, n);
+            memcpy(current->bytes + dest, file + raw, n);
         if (n)
             raw_end = raw + n;
     }
     if (next != extent)
         fail("SizeOfImage", extent);
     certificate_table(field(o + 112 + 4 * 8, 4), field(o + 116 + 4 * 8, 4), raw_end);
-    if (in_place)
-        place_sections(file, slices, count, headers, extent < length ? extent : length);
     current->extent = extent;
+    if (in_place) {
+        unsigned dense = dense_length(current);
+        place_sections(file, slices, count, headers, dense < length ? dense : length);
+    }
     for (unsigned i = 0; i < 16; i++) {
         if (i == 4) {
             // This loader-side array contains only in-memory directories.
