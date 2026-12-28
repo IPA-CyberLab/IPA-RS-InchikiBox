@@ -45,4 +45,10 @@ API D DnsQuery_A(const char *, W, D, void *, Record **, void *);
 API void DnsFree(H, D);
 API D GetIpAddrTable(Addresses *, D *, int);
 API D GetAdaptersAddresses(D, D, H, Adapter *, D *);
-enum { Dns, Routes, Profiles, AutoProxy, Count };
+enum {
+    Dns, Routes, Profiles, AutoProxy,
+#ifdef WITH_INSTALLER
+    Installer,
+#endif
+    Count
+};

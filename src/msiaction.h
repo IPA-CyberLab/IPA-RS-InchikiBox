@@ -1,0 +1,112 @@
+#include "msifiles.h"
+// Require the complete supported sequence, in increasing Sequence order.
+// The physical order of database rows is immaterial. There is no dispatch
+// by PackageCode, ProductCode, filename or the contents of a payload.
+static int msi_file_sequence(MsiPlan *plan) {
+    static const MsiText steps[] = {
+        MSI_LITERAL("CostInitialize"),    MSI_LITERAL("FileCost"),
+        MSI_LITERAL("CostFinalize"),      MSI_LITERAL("InstallValidate"),
+        MSI_LITERAL("InstallInitialize"), MSI_LITERAL("InstallFiles"),
+        MSI_LITERAL("InstallFinalize")};
+    const MsiTable *t = plan->sequence;
+    if (t->rows != sizeof(steps) / sizeof(*steps))
+        return 0;
+    int previous = 0;
+    for (unsigned i = 0; i < t->rows; i++) {
+        unsigned r = 0;
+        while (r < t->rows && !msi_same(msi_field(plan, t, r, 0), steps[i]))
+            r++;
+        if (r == t->rows)
+            return 0;
+        int seq = msi_int(t, r, 2);
+        unsigned condition = msi_condition(plan->session, msi_field(plan, t, r, 1));
+        if (seq <= previous || (condition != 1 && condition != ConditionNone))
+            return 0;
+        previous = seq;
+    }
+    return 1;
+}
+static u32 msi_run_install(MsiSession *session) {
+    if (session->restricted)
+        return 5;
+    if (!system_services || process_id != 8 || !package_request ||
+        service_threads[InstallerPort].thread != running ||
+        service_threads[InstallerPort].stopped || in_callback || nesting)
+        return 1601;
+    MsiPlan plan = {.session = session, .db = msi_books + session->index};
+    const MsiInfoField *info = plan.db->summary.field;
+    MsiText platform =
+        package_machine == 0xaa64 ? MSI_LITERAL("Arm64;1041") : MSI_LITERAL("x64;1041");
+    if (!msi_same(info[7].text, platform))
+        return 1633;
+    // Require uncompressed media and an explicitly non-elevated package.
+    if (info[15].number != 8 || !msi_layout(&plan) || !msi_file_sequence(&plan))
+        return 50;
+    if (!msi_file_cost(&plan) || !msi_plan_files(&plan))
+        return 1603;
+    // Preflight has no side effects. At the commit point the broker repeats
+    // the size, sharing, identity and capacity checks as one operation.
+    Message check = plan.batch;
+    check.op = DeployFiles;
+    check.a = package_request;
+    if (rpc(&check))
+        return 1603;
+    plan.batch.op = DeployFiles;
+    plan.batch.a = package_request;
+    plan.batch.c = 1;
+    return rpc(&plan.batch) ? 1603 : 0;
+}
+static u32 msi_request_install(u64 name, u64 command, int wide) {
+    if (!name)
+        return 87;
+    if (!system_services || process_id != 4)
+        return 1601;
+    ResolvedPath source;
+    if (!resolve_path(name, wide, 0, &source) || !source.relative.ch[0] || source.trailing)
+        return 1619;
+    Name target = {0};
+    unsigned n;
+    u32 status = msi_read_text(command, wide, &n);
+    if (status)
+        return status;
+    if (n) {
+        MsiText key = MSI_LITERAL("TARGETDIR=");
+        if (n <= key.n || !msi_same(key, (MsiText){msi.scratch, key.n}))
+            return 1639;
+        MsiText path = {msi.scratch + key.n, n - key.n};
+        int quoted = path.s[0] == '"';
+        if (quoted) {
+            if (path.n < 3 || path.s[path.n - 1] != '"')
+                return 1639;
+            path.s++;
+            path.n -= 2;
+        }
+        for (unsigned i = 0; i < path.n; i++)
+            if (path.s[i] == '"' || (!quoted && (path.s[i] == ' ' || path.s[i] == '\t')))
+                return 1639;
+        ResolvedPath folder;
+        if (!resolve_counted((const u8 *)path.s, path.n * 2, 0, &folder))
+            return 1603;
+        target = folder.relative;
+    }
+    Message m = {.op = NetworkQuery, .a = InstallerPort, .c = arm ? 0xaa64 : 0x8664};
+    m.b = full_path(&source.relative, 0, m.data) + 1;
+    m.n = 2 * (m.b + full_path(&target, 0, m.data + 2 * m.b) + 1);
+    if (m.n > ServiceRequestBytes - 16)
+        return 206;
+    return rpc(&m);
+}
+static u32 msi_action_api(unsigned id, const u64 *a) {
+    if (id == ApiMsiInstallProductW || id == ApiMsiInstallProductA)
+        return msi_request_install(a[0], a[1], id == ApiMsiInstallProductW);
+    MsiSession *s = msi_session(a[0]);
+    if (!s)
+        return 6;
+    unsigned n;
+    u32 err = msi_read_text(a[1], id == ApiMsiDoActionW, &n);
+    if (err || !a[1])
+        return err ? err : 87;
+    if (!msi_same((MsiText){msi.scratch, n}, MSI_LITERAL("INSTALL")))
+        return 1626;
+    return msi_run_install(s);
+}

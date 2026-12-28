@@ -1,0 +1,246 @@
+// Narrow per-user installation profile: small uncompressed media,
+// create-only copies, local features, no scripts or arbitrary actions.
+typedef struct {
+    Name target, source;
+    unsigned resolving, resolved, include;
+} MsiFolder;
+typedef struct {
+    MsiSession *session;
+    MsiData *db;
+    MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
+    MsiFolder folders[FileCount];
+    unsigned selected, enabled, bytes;
+    Message batch;
+} MsiPlan;
+static int msi_columns(MsiTable *t, const char *names, unsigned numeric, unsigned keys) {
+    if (!t || !t->rows || t->rows > FileCount)
+        return 0;
+    for (unsigned i = 0; i < t->count; i++) {
+        MsiText name = t->columns[i].name;
+        unsigned type = t->columns[i].type;
+        if (!!(numeric & (1u << i)) == !!(type & MsiStringType) ||
+            !!(keys & (1u << i)) != !!(type & MsiKey))
+            return 0;
+        for (unsigned j = 0; j < name.n; j++)
+            if (!*names || name.s[j] != (unsigned)*names++)
+                return 0;
+        if (i + 1 < t->count && *names++ != ' ')
+            return 0;
+    }
+    return !*names;
+}
+static MsiText msi_field(MsiPlan *p, const MsiTable *t, unsigned r, unsigned col) {
+    return p->db->strings[msi_raw(t, r, col)];
+}
+static int msi_int(const MsiTable *t, unsigned r, unsigned col) {
+    return (int)msi_number(msi_raw(t, r, col), t->columns[col].width);
+}
+static unsigned msi_row_key(const MsiTable *t, unsigned key) {
+    for (unsigned i = 0; i < t->rows; i++)
+        if (msi_raw(t, i, 0) == key)
+            return i;
+    return t->rows;
+}
+static int msi_layout(MsiPlan *p) {
+    MsiData *db = p->db;
+    p->dirs = msi_table(db, MSI_LITERAL("Directory"));
+    p->components = msi_table(db, MSI_LITERAL("Component"));
+    p->features = msi_table(db, MSI_LITERAL("Feature"));
+    p->links = msi_table(db, MSI_LITERAL("FeatureComponents"));
+    p->files = msi_table(db, MSI_LITERAL("File"));
+    p->media = msi_table(db, MSI_LITERAL("Media"));
+    p->sequence = msi_table(db, MSI_LITERAL("InstallExecuteSequence"));
+    // Reject packages with declarative actions we cannot perform. Do not
+    // silently install only their files (e.g. if a service is also required).
+    return db->count == 8 && msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) &&
+           msi_columns(p->components,
+                       "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1) &&
+           msi_columns(
+               p->features,
+               "Feature Feature_Parent Title Description Display Level Directory_ Attributes", 0xb0,
+               1) &&
+           msi_columns(p->links, "Feature_ Component_", 0, 3) &&
+           msi_columns(p->files,
+                       "File Component_ FileName FileSize Version Language Attributes Sequence",
+                       0xc8, 1) &&
+           msi_columns(p->media, "DiskId LastSequence DiskPrompt Cabinet VolumeLabel Source", 3,
+                       1) &&
+           msi_columns(p->sequence, "Action Condition Sequence", 4, 1);
+}
+static int msi_leaf(Name *base, MsiText value, int folder) {
+    // SQL NULL and empty names must not resolve to a directory.
+    if (!value.n)
+        return 0;
+    if (folder && msi_same(value, MSI_LITERAL(".")))
+        return 1;
+    for (unsigned i = 0; i < value.n; i++)
+        if (value.s[i] == '|') {
+            if (!disk_component(value.s, i, 0))
+                return 0;
+            value.s += i + 1;
+            value.n -= i + 1;
+            break;
+        }
+    unsigned n = units(base);
+    if (n + !!n + value.n >= NameUnits || !disk_component(value.s, value.n, 0))
+        return 0;
+    if (n)
+        base->ch[n++] = '\\';
+    memcpy(base->ch + n, value.s, value.n * 2);
+    base->ch[n + value.n] = 0;
+    return 1;
+}
+static int msi_folder(MsiPlan *p, unsigned row) {
+    if (row >= p->dirs->rows)
+        return 0;
+    MsiFolder *d = p->folders + row;
+    if (d->resolved)
+        return 1;
+    if (d->resolving)
+        return 0;
+    d->resolving = 1;
+    MsiText id = msi_field(p, p->dirs, row, 0);
+    unsigned parent = msi_raw(p->dirs, row, 1);
+    MsiText name = msi_field(p, p->dirs, row, 2);
+    if (!parent) {
+        if (!msi_same(id, MSI_LITERAL("TARGETDIR")) || !msi_same(name, MSI_LITERAL("SourceDir")))
+            return 0;
+        MsiText root = msi_get(p->session, id);
+        ResolvedPath path;
+        if (!root.n || !resolve_counted((const u8 *)root.s, 2 * root.n, 0, &path))
+            return 0;
+        d->source = parent_name(msi_paths + p->session->index);
+        d->target = path.relative;
+    } else {
+        unsigned index = msi_row_key(p->dirs, parent);
+        if (!msi_folder(p, index) || msi_same(id, MSI_LITERAL("TARGETDIR")) ||
+            msi_get(p->session, id).n)
+            return 0;
+        d->target = p->folders[index].target;
+        d->source = p->folders[index].source;
+        MsiText dest = name, source = name;
+        for (unsigned i = 0; i < name.n; i++)
+            if (name.s[i] == ':') {
+                dest.n = i;
+                source = (MsiText){name.s + i + 1, name.n - i - 1};
+                break;
+            }
+        if (!msi_leaf(&d->target, dest, 1) || !msi_leaf(&d->source, source, 1))
+            return 0;
+    }
+    d->resolved = 1;
+    return 1;
+}
+static int msi_stage(MsiPlan *p, const Name *source, const Name *target, u32 bytes) {
+    unsigned from = source ? units(source) * 2 : 0, to = units(target) * 2;
+    Message *m = &p->batch;
+    if (!to || (source && !from) || m->b >= FileCount || 8 + from + to > FileBytes - m->n)
+        return 0;
+    u8 *entry = m->data + m->n;
+    encode(entry, 2, from);
+    encode(entry + 2, 2, to);
+    encode(entry + 4, 4, bytes);
+    if (source)
+        memcpy(entry + 8, source->ch, from);
+    memcpy(entry + 8 + from, target->ch, to);
+    m->n += 8 + from + to;
+    m->b++;
+    return 1;
+}
+static int msi_add_target(MsiPlan *p, unsigned row) {
+    MsiFolder *d = p->folders + row;
+    if (d->include)
+        return 1;
+    unsigned parent = msi_raw(p->dirs, row, 1);
+    if (parent && !msi_add_target(p, msi_row_key(p->dirs, parent)))
+        return 0;
+    d->include = 1;
+    return !d->target.ch[0] || msi_stage(p, 0, &d->target, 0);
+}
+static int msi_select_components(MsiPlan *p) {
+    unsigned level = 1;
+    MsiText requested = msi_get(p->session, MSI_LITERAL("INSTALLLEVEL"));
+    if (requested.n && !msi_decimal(requested, &level))
+        return 0;
+    unsigned selected = 0, attached = 0;
+    for (unsigned i = 0; i < p->features->rows; i++) {
+        int needed = msi_int(p->features, i, 5);
+        unsigned folder = msi_raw(p->features, i, 6);
+        if (msi_raw(p->features, i, 1) || needed < 0 || msi_int(p->features, i, 7) ||
+            (folder && msi_row_key(p->dirs, folder) == p->dirs->rows))
+            return 0;
+        if (needed && (unsigned)needed <= level)
+            selected |= 1u << i;
+    }
+    for (unsigned i = 0; i < p->links->rows; i++) {
+        unsigned feature = msi_row_key(p->features, msi_raw(p->links, i, 0));
+        unsigned component = msi_row_key(p->components, msi_raw(p->links, i, 1));
+        if (feature == p->features->rows || component == p->components->rows)
+            return 0;
+        attached |= 1u << component;
+        if (selected & (1u << feature))
+            p->selected |= 1u << component;
+    }
+    for (unsigned i = 0; i < p->components->rows; i++) {
+        unsigned key = msi_row_key(p->files, msi_raw(p->components, i, 5));
+        int attr = msi_int(p->components, i, 3);
+        if (!(attached & (1u << i)) || key == p->files->rows ||
+            msi_raw(p->files, key, 1) != msi_raw(p->components, i, 0) ||
+            !msi_guid(msi_field(p, p->components, i, 1)) || (attr != 0 && attr != 256) ||
+            msi_row_key(p->dirs, msi_raw(p->components, i, 2)) == p->dirs->rows)
+            return 0;
+        unsigned ok = msi_condition(p->session, msi_field(p, p->components, i, 4));
+        if (ok == ConditionError)
+            return 0;
+        if (ok && (p->selected & (1u << i)))
+            p->enabled |= 1u << i;
+    }
+    return p->enabled != 0;
+}
+static int msi_file_cost(MsiPlan *p) {
+    MsiTable *files = p->files, *media = p->media;
+    if (media->rows != 1 || msi_int(media, 0, 0) != 1 || msi_int(media, 0, 1) != (int)files->rows ||
+        msi_raw(media, 0, 3) || msi_raw(media, 0, 4) || msi_raw(media, 0, 5))
+        return 0;
+    unsigned seen = 0;
+    for (unsigned r = 0; r < files->rows; r++) {
+        int size = msi_int(files, r, 3), seq = msi_int(files, r, 7);
+        int flags = msi_int(files, r, 6);
+        if (size < 0 || seq < 1 || seq > (int)files->rows || (seen & (1u << seq)) ||
+            (flags && flags != 8192 && (u32)flags != MsiNull) || msi_raw(files, r, 4) ||
+            msi_raw(files, r, 5) ||
+            msi_row_key(p->components, msi_raw(files, r, 1)) == p->components->rows ||
+            (unsigned)size > LargestVolume - p->bytes)
+            return 0;
+        seen |= 1u << seq;
+        p->bytes += size;
+    }
+    return 1;
+}
+static int msi_plan_files(MsiPlan *p) {
+    for (unsigned d = 0; d < p->dirs->rows; d++)
+        if (!msi_folder(p, d))
+            return 0;
+    if (!msi_select_components(p))
+        return 0;
+    MsiTable *files = p->files;
+    for (unsigned seq = 1; seq <= files->rows; seq++) {
+        unsigned row = 0;
+        while (row < files->rows && msi_int(files, row, 7) != (int)seq)
+            row++;
+        if (row == files->rows)
+            return 0;
+        unsigned component = msi_row_key(p->components, msi_raw(files, row, 1));
+        if (!(p->enabled & (1u << component)))
+            continue;
+        unsigned folder = msi_row_key(p->dirs, msi_raw(p->components, component, 2));
+        if (!msi_add_target(p, folder))
+            return 0;
+        Name source = p->folders[folder].source, target = p->folders[folder].target;
+        MsiText name = msi_field(p, files, row, 2);
+        if (!msi_leaf(&source, name, 0) || !msi_leaf(&target, name, 0) ||
+            !msi_stage(p, &source, &target, msi_int(files, row, 3)))
+            return 0;
+    }
+    return p->batch.b > 0;
+}

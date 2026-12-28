@@ -945,4 +945,8 @@ SERVICE(MsiSetPropertyW, Msi, 3, InstallerCall)
 SERVICE(MsiSetPropertyA, Msi, 3, InstallerCall)
 SERVICE(MsiEvaluateConditionW, Msi, 2, InstallerCall)
 SERVICE(MsiEvaluateConditionA, Msi, 2, InstallerCall)
+SERVICE(MsiInstallProductW, Msi, 2, InstallerCall)
+SERVICE(MsiInstallProductA, Msi, 2, InstallerCall)
+SERVICE(MsiDoActionW, Msi, 2, InstallerCall)
+SERVICE(MsiDoActionA, Msi, 2, InstallerCall)
 #undef SERVICE

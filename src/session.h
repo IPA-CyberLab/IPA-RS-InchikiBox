@@ -215,6 +215,7 @@ enum {
     NetworkQuery,
     NetworkReceive,
     NetworkComplete,
+    DeployFiles,
     Key,
     Chunk = 256
 };

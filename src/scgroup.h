@@ -2,7 +2,7 @@
 // as a dedicated service. Only the trusted launcher can create this list.
 // service_mode is exclusive with drivers, desktops, and child launching.
 enum {
-    SharedServices = 4,
+    SharedServices = 5,
     GroupHandle = 3,
     SharedProcess = 32,
     StartEntry = 0x10,
@@ -25,7 +25,7 @@ static unsigned group_index(const Name *name) {
 }
 static void configure_group(const char *names) {
     for (;;) {
-        if (service_group.count == SharedServices)
+        if (service_group.count == (system_services ? SharedServices : 4))
             fail("shared service count", service_group.count + 1);
         SharedService *s = &service_group.entries[service_group.count];
         Message m = {0};

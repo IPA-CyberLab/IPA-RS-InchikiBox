@@ -3,6 +3,9 @@
 #include "net.h"
 #include "resolver.h"
 #include "adapters.h"
+#ifdef WITH_INSTALLER
+#include "../system/installer.h"
+#endif
 typedef struct {
     H handle;
     Status status;
@@ -31,6 +34,10 @@ static D execute(unsigned role, const Request *request, Reply *reply) {
         return profile(request, reply);
     case AutoProxy:
         return discover(request, reply);
+#ifdef WITH_INSTALLER
+    case Installer:
+        return request->number ? install_request(request) : start_installer();
+#endif
     }
     return 87;
 }
@@ -46,6 +53,9 @@ static void run(unsigned role, D argc, W **argv) {
     CHECK(SetServiceStatus(s->handle, &s->status), 73);
     // Verify the local network dependencies before accepting clients.
     Request check;
+#ifdef WITH_INSTALLER
+    check.number = 0;
+#endif
     check.argument = check.flags = check.bytes = 0;
     if (role == Dns) {
         check.bytes = 10;
@@ -77,6 +87,10 @@ static void run(unsigned role, D argc, W **argv) {
         if (error != 995 || s->status.state != 3)
             startup = error ? error : 1067;
     }
+#ifdef WITH_INSTALLER
+    if (role == Installer && initialized)
+        CoUninitialize();
+#endif
     s->status.state = 1;
     s->status.code = startup;
     s->status.accepted = s->status.hint = s->status.checkpoint = 0;
@@ -94,10 +108,18 @@ static void profile_main(D argc, W **argv) {
 static void proxy_main(D argc, W **argv) {
     run(AutoProxy, argc, argv);
 }
+#ifdef WITH_INSTALLER
+static void installer_main(D argc, W **argv) {
+    run(Installer, argc, argv);
+}
+#endif
 static Dispatch entries[] = {{L"Dnscache", resolver_main},
                              {L"iphlpsvc", route_main},
                              {L"netprofm", profile_main},
                              {L"WinHttpAutoProxySvc", proxy_main},
+#ifdef WITH_INSTALLER
+                             {L"msiserver", installer_main},
+#endif
                              {0, 0}};
 void start(void) {
     CHECK(StartServiceCtrlDispatcherW(entries), 77);

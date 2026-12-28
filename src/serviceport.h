@@ -1,7 +1,8 @@
 // Private PE import surface of the network service host. The service
 // status handle identifies a single port within this session only.
+static unsigned package_request, package_machine;
 static u64 serviceport_api(unsigned id, const u64 *a) {
-    if (!network_services || process_id != 8 || a[0] - GroupStatus >= NetworkPorts)
+    if (!network_services || process_id != 8 || a[0] - GroupStatus >= service_group.count)
         return error(5);
     unsigned slot = a[0] - GroupStatus;
     ServiceThread *s = service_threads + slot;
@@ -19,13 +20,20 @@ static u64 serviceport_api(unsigned id, const u64 *a) {
         }
         if (m.n != ServiceRequestBytes)
             fail("invalid service request length", m.n);
+        if (slot == InstallerPort) {
+            package_request = decode(m.data, 4);
+            package_machine = decode(m.data + 8, 4);
+        }
         memcpy(p, m.data, m.n);
         return 1;
     }
     if (id == ApiIbCompleteServiceRequest) {
         Message m = {
             .op = NetworkComplete, .value = a[0], .a = a[1], .b = a[2], .c = a[3], .view = a[4]};
-        return rpc(&m);
+        u64 result = rpc(&m);
+        if (result && slot == InstallerPort)
+            package_request = package_machine = 0;
+        return result;
     }
     fail("unimplemented service port", id);
 }

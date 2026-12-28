@@ -1,0 +1,9 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageW
+MsiSetPropertyW
+MsiDoActionW
+MsiCloseHandle
+MsiCreateRecord
+MsiRecordSetInteger
+MsiRecordGetInteger

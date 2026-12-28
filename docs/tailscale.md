@@ -2,6 +2,20 @@
 
 対象は日本語版 Windows 11 26H2（26300.10253）と同じ振る舞いを目指す互換環境。2026-12-28 の確認時点で **Windows 版はインストールできていない**。端末登録も Tailnet 上の名前もない。Linux 版の実行やホストのアダプターをゲストの成果には含めない。
 
+## インストーラーを含むサービスの起動
+
+`--system-services` は次節の 4 件と、[自作の Windows Installer サービス](../guest/system/installer.h) を起動する。`msiserver` は COM とレコードの動作を確認してから状態 4 を報告し、クライアントからの設置要求を受け取る。`Tailscale` の状態照会は 1060。前提サービスの部分実装だけで、製品の起動やリモート到達を保証しない。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/system-services
+build/inchiki --args 'Dnscache iphlpsvc netprofm WinHttpAutoProxySvc msiserver Tailscale' \
+    --system-services tests/scquery/x86_64.exe guest/system/aarch64.exe
+```
+
+最後の照会の終了値 1 は 6 件中 1 件だけが未登録であることを示す。テストでは `MsiInstallProductW` が別の PE 内の msiserver に要求を送り、外部ファイルを 2 件配置する。再起動後に異なる ISA の PE から中身を検査する。[実装範囲](design.md#非圧縮-msi-のファイル展開) を参照。
+
 ## ネットワークサービスを有効にした場合
 
 `--network-services` では、[自作の Windows サービスホスト](../guest/network/host.c) がゲストスレッド 4 本で要求を処理する。同じ AMD64 または ARM64 の [PE](../guest/network/SHA256SUMS) をどちらの Linux ホストにも渡せる。アプリとサービスホストの ISA は別々に選択できる。
@@ -12,7 +26,7 @@
 | iphlpsvc | IPv4 テーブルから宛先の最長一致経路を選択 | 4 実行中 |
 | netprofm | 仮想アダプターごとの接続状態と機器全体の照会 | 4 実行中 |
 | WinHttpAutoProxySvc | WPAD 候補の有無を検査。現在は未検出 12180 | 4 実行中 |
-| msiserver | MSI パッケージの実行は未実装 | 未登録 1060 |
+| msiserver | この起動設定では無効 | 未登録 1060 |
 | Tailscale | 未導入 | 未登録 1060 |
 
 機能は上記の範囲に限る。状態 4 は各 ServiceMain が実際に報告し、要求を受信できることまで確認してから利用側の PE を起動する。IPv6、トンネル、システム全般の接続通知、プロキシ自動設定スクリプト実行、外部ドメイン解決は未対応。公式のインストーラーの受け入れを示すものではない。デスクトップのプロセス構成とはまだ別の起動設定である。
@@ -67,9 +81,9 @@ done
 
 ## 未解決事項
 
-- Windows Installer の MSI 実行、4 サービスで未対応の機能、Windows 側の仮想ネットワークアダプター、経路制御、外部通信のセッション別仲介、認証状態の保護、RDP 到達を個別に試験する必要がある。Windows ドライバーを Linux にロードしない。
+- 大規模 MSI と圧縮メディアの処理、4 サービスで未対応の機能、Windows 側の仮想ネットワークアダプター、経路制御、外部通信のセッション別仲介、認証状態の保護、RDP 到達を個別に試験する必要がある。Windows ドライバーを Linux にロードしない。
 - 外部通信を遮断する既存の PE 試験を維持する。未知の PE を試すには顧客間隔離の検証が必要。端末の登録には利用者の認証と接続先の管理が別途必要になる。接続コード、認証キー、ノードの秘密鍵はコミットしない。
-- [オープンソースの範囲](https://tailscale.com/opensource) は Windows の GUI を含まない。[利用規約](https://tailscale.com/terms)（2026-08-25 版、2.1～2.4）にある利用許諾から第三者へのホスティングや再配布の権限を推定しない。今回は公開資料のみ使用した。パッケージや外部の実装を取得、組み込み、配布していない。
+- [オープンソースの範囲](https://tailscale.com/opensource) は Windows の GUI を含まない。[利用規約](https://tailscale.com/terms)（2026-08-25 版、2.1～2.4）にある利用許諾から第三者へのホスティングや再配布の権限を推定しない。公式の配布ファイルは依頼されたアプリのインストール媒体として非公開の作業領域だけに分離している。リポジトリへの取り込み、実行、同梱、再配布は行っていない。
 
 ## Windows プログラム間のローカル通信
 
@@ -94,8 +108,17 @@ tests/winsock
 
 [WinHTTP の自動検出とプロキシ情報](design.md#winhttp-のセッションとプロキシ) では、現在のセッションに WPAD の検出先がないことを確認する。プロキシ経由の外部接続は未対応。
 
-[Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer-records` で検証する。msiserver を起動したり、製品のファイルを展開したりする段階には達していない。
+[Windows Installer のレコード処理](design.md#windows-installer-のレコード) は `tests/installer-records` で検証する。この単体試験にサービスの起動は不要。
 
-[読み取り専用 MSI データベース](design.md#msi-データベースと読み取り専用の照会) では、`tests/installer-database` が自分で作った小さなファイルに対して照会する。32 KiB の上限、実行シーケンス、ファイル展開、サービス登録、仮想ネットワークの問題が残る。Windows 版 Tailscale のパッケージに対して導入または照会した結果はない。
+[読み取り専用 MSI データベース](design.md#msi-データベースと読み取り専用の照会) では、`tests/installer-database` が自分で作った小さなファイルに対して照会する。この経路には 32 KiB の上限があり、製品固有の実行シーケンスやサービス登録、仮想ネットワークには未対応。Windows 版 Tailscale のパッケージに対して導入または照会した結果はない。
 
 `tests/installer-package` は、[自作パッケージ](design.md#msi-の概要情報プロパティ条件式) のマシン状態に依存しない読み取り専用セッションを使う。実 Windows で製品をインストールする処理は含まない。
+
+## 導入媒体の確認
+
+2026-12-28 に [公式の安定版一覧](https://pkgs.tailscale.com/stable/?mode=json) で Windows MSI 1.106.6 を確認した。次の 2 本は利用者が指定したアプリで、ランタイムの依存にはしない。非公開の作業領域でファイル全体の長さと SHA-256 を検査した。コード署名の検証とゲストでのインストールは未実施。アプリの実行には隔離の検証、サービスやドライバーと通信の実装、使用許諾範囲の確認が必要。
+
+| CPU | バイト数 | 公式 SHA-256 との照合 |
+|---|---:|---|
+| AMD64 | 171610112 | [9b7bef47bc3b6eb717118fc591413321eb0737c59b801c5347ec71dd25cab38b](https://pkgs.tailscale.com/stable/tailscale-setup-1.106.6-amd64.msi.sha256) 一致 |
+| ARM64 | 178188288 | [a1eee062b29e7cb4464e212d29aa7f2c7dad526ba2ac710d1d8070515e0b0e99](https://pkgs.tailscale.com/stable/tailscale-setup-1.106.6-arm64.msi.sha256) 一致 |

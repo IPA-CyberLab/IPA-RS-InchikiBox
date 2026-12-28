@@ -55,7 +55,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
                  m->op == ScQuery || m->op == ScControl || m->op == ScName)
-              : (m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+              : (m->op == NetworkQuery || m->op == DeployFiles ||
+                 m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
                  m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == QueryDirectory ||
@@ -205,6 +206,7 @@ static void respond(Channel *c) {
 #include "loopback.h"
 #include "dnsbroker.h"
 #include "networkhost.h"
+#include "deployfiles.h"
 #include "family.h"
 #include "devbus.h"
 #include "desk.h"
@@ -249,8 +251,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
-        if (id - SERVICE_PORT_WAIT < NetworkPorts) {
-            if (!network_services || owner != 1)
+        if (id - SERVICE_PORT_WAIT < SystemPorts) {
+            if (!network_services || owner != 1 || id - SERVICE_PORT_WAIT >= service_group.count)
                 fail("invalid network service wait", owner);
             if (port_ready(id - SERVICE_PORT_WAIT))
                 awake |= 1u << (j / 16);
@@ -456,6 +458,12 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == DeployFiles) {
+        disk_now = utc_filetime();
+        deploy_request(i,m);
+        respond(c);
+        return;
+    }
     if (m->op == NetworkReceive || m->op == NetworkComplete) {
         net_host_worker(i, m);
         respond(c);

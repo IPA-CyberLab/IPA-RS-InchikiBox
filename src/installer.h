@@ -2,7 +2,10 @@
 #include "msidatabase.h"
 #include "msiinfo.h"
 #include "msipackage.h"
+#include "msiaction.h"
 static u32 installer_api(unsigned id, const u64 *a) {
+    if (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA)
+        return msi_action_api(id, a);
     if (id >= ApiMsiOpenDatabaseW && id <= ApiMsiViewClose)
         return msi_database_api(id, a);
     if (id >= ApiMsiGetSummaryInformationW && id <= ApiMsiSummaryInfoGetPropertyA)

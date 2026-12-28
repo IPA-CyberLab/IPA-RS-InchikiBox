@@ -1,0 +1,60 @@
+#!/bin/bash
+# Two Windows processes in one private session. Only original test PEs.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in guest/{network,system} tests/{msiinstall,scquery}; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do
+        if [[ -f $file || -L $file ]]; then unlink "$file"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+services=(Dnscache iphlpsvc netprofm WinHttpAutoProxySvc msiserver)
+printf '%s state 4\n' "${services[@]}" >"$work/running"
+printf 'Tailscale open-error 1060\n' >>"$work/running"
+install_pair() {
+    local arch=$1 host=$2 peer=$3 rc=0
+    local client=tests/msiinstall/$arch.exe server=guest/system/$host.exe
+    local id=${arch//_/}-${host//_/}
+    local scope=lab/$id
+    local volume=$work/$id
+    timeout 12 build/inchiki --args "${services[*]} Tailscale" \
+        --system-services "tests/scquery/$arch.exe" "$server" >"$volume.services" || rc=$?
+    [[ $rc == 1 ]]
+    cmp "$work/running" "$volume.services"
+    timeout 10 build/inchiki --state-scope "$scope" --create-state "$volume"
+    printf 'desk-%05u%05u%04u' "$RANDOM" "$RANDOM" "$((RANDOM%10000))" >"$volume.input"
+    [[ $(stat -c%s "$volume.input") == 19 ]]
+    timeout 15 build/inchiki --state-scope "$scope" --state "$volume" \
+        --system-services "$client" "$server" <"$volume.input" >"$volume.out"
+    [[ ! -s $volume.out ]]
+    # Restart without the service and without any source media. A PE for
+    # the other architecture must be able to read the actual installed files.
+    timeout 12 build/inchiki --state-scope "$scope" --state "$volume" \
+        --args reopen "tests/msiinstall/$peer.exe" >"$volume.read"
+    cmp "$volume.input" "$volume.read"
+    rc=0
+    timeout 12 build/inchiki --state-scope "other/$id" --state "$volume" \
+        --args reopen "$client" >"$volume.out" 2>"$volume.error" || rc=$?
+    [[ $rc == 255 && ! -s $volume.out ]]
+    grep -q 'scope' "$volume.error"
+    timeout 10 build/inchiki --state-scope "other/$id" --create-state "$volume.other"
+    timeout 10 build/inchiki --state-scope "other/$id" --state "$volume.other" \
+        --args empty "$client"
+    echo "MSI install client=$arch service=$host reopen=$peer create-only, rollback and scope passed"
+}
+for arch in x86_64 aarch64; do
+    tests/embedded-msi "$arch" "tests/msiinstall/$arch.exe"
+    timeout 12 build/inchiki --args noservice "tests/msiinstall/$arch.exe"
+    timeout 12 build/inchiki --args noservice --network-services \
+        "tests/msiinstall/$arch.exe" "guest/network/$arch.exe"
+    peer=aarch64
+    if [[ $arch == aarch64 ]]; then peer=x86_64; fi
+    for host in x86_64 aarch64; do install_pair "$arch" "$host" "$peer"; done
+done

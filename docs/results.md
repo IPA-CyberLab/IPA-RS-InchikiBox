@@ -1924,3 +1924,18 @@ tests/installer-package
 新しい作業ツリーでの再生成には `tools/msipkg-probe` を 1 回実行する。コミット済みの PE と MSI のダイジェストに合わなければ失敗する。
 
 [0d4066c2 での Windows Server 2025 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52283600795/job/161689546787) ではデータベースを開いて概要情報を読めた後に、相対パスを使った `MsiOpenPackageExW` が 1619 で失敗した。サービスとの作業ディレクトリの違いを切り分けるため、[GetFullPathNameW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfullpathnamew) で同じファイルを絶対パスにしてから渡す試験に変更。埋め込む MSI の 2 個のハッシュ、読み取り専用フラグ、比較内容はそのまま。変更後の PE は手元の Linux x86-64 で両方とも通過した。相対パスの環境差は未解決。
+
+### 5 サービス同時稼働とファイルの再読込
+
+2026-12-28、手元の Linux x86-64。`tools/unit` の `deploy`、`scm`、`netloop`、`systems`、`tests/service-group`、`tests/network-services`、`tests/system-services` を個別に実行した。ARM64 用 ELF はクロスビルドと監査まで。試験に使った [クライアント](../tests/msiinstall/SHA256SUMS)、[サービスホスト](../guest/system/SHA256SUMS)、[MSI](../tests/msipkg/PACKAGES.sha256) はすべて自作である。
+
+| クライアント | サービスの PE | 再起動後の検査 PE | ファイル 2 件の配置と内容照合 |
+|---|---|---|---|
+| x64 | x64 | ARM64 | 成功 |
+| x64 | ARM64 | ARM64 | 成功 |
+| ARM64 | x64 | x64 | 成功 |
+| ARM64 | ARM64 | x64 | 成功 |
+
+`tests/system-services` は起動ごとに 19 バイトを生成し、2 番目の媒体ファイルを省略、短縮して失敗させ、ディレクトリが残らないことを確認する。正しいデータで再試行し、再設置による上書きを拒否。媒体を削除してから両ファイルを照合し、プロセス終了後に別の ISA の PE が同じ状態を開いて読み返した。別のスコープで同じ状態を開く試みは拒否され、別の新規状態に配置先は見えなかった。初期の試験名に含まれた下線がスコープ制約で拒否されたため、試験名を修正し制約を維持した。通信の隔離や製品の登録、GUI の確認は含まない。
+
+比較記録として [0d4066c2 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52283600795/job/161689547369) は表照会と COM 初期化が 0、相対パスでの制限付きパッケージオープンは 1619。導入要求を発行する試験は Windows 参照環境では実行しない。

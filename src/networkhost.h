@@ -1,23 +1,25 @@
 // The launcher starts one preselected Windows service host in slot 1.
 // The application in slot 0 remains behind its start barrier until all
-// four ServiceMain threads are running AND waiting for real work.
+// selected ServiceMain threads are running AND waiting for real work.
 enum {
     ResolverPort,
     RoutePort,
     ProfilePort,
     ProxyPort,
     NetworkPorts,
+    InstallerPort = NetworkPorts,
+    SystemPorts,
     ServiceRequestBytes = 272,
     NetStarting = 1,
     NetServing,
     NetDraining,
     NetStopped
 };
-_Static_assert(NetworkPorts == (int)SharedServices, "network services");
+_Static_assert(SystemPorts == (int)SharedServices, "network services");
 #define SERVICE_PORT_WAIT 0xfffffffff6000000ul
 static struct {
     unsigned phase, ack, ready;
-    u32 number, active, claimed;
+    u32 number, active, claimed, installed;
 } net_host;
 static void net_host_ack(unsigned failure) {
     if (failure || (net_host.phase != NetStarting && net_host.phase != NetDraining) || net_host.ack)
@@ -59,11 +61,11 @@ static void net_host_progress(void) {
             fail("network service start failed", i);
         if (!net_host.ack || status[1] != ServiceRunning || !(net_host.ready & (1u << i)))
             return;
-        if (i + 1 < NetworkPorts) {
+        if (i + 1 < service_group.count) {
             net_host_control(i + 1, StartEntry);
             return;
         }
-        for (unsigned j = 0; j < NetworkPorts; j++)
+        for (unsigned j = 0; j < service_group.count; j++)
             if (service_group.entries[j].status[1] != ServiceRunning)
                 fail("network service did not stay running", j);
         net_host.phase = NetServing;
@@ -80,7 +82,7 @@ static void net_host_progress(void) {
             scm.deadline = 0;
         }
     } else if (net_host.phase == NetServing) {
-        for (unsigned j = 0; j < NetworkPorts; j++)
+        for (unsigned j = 0; j < service_group.count; j++)
             if (service_group.entries[j].status[1] != ServiceRunning)
                 fail("network service prematurely stopped", j);
     }
@@ -90,7 +92,7 @@ static void net_host_disconnect(unsigned owner) {
         if (net_host.phase != NetServing || net_host.active)
             fail("network client disconnected with outstanding work", net_host.phase);
         net_host.phase = NetDraining;
-        net_host_control(NetworkPorts - 1, 1);
+        net_host_control(service_group.count - 1, 1);
     } else if (net_host.phase != NetStopped || !group_idle())
         fail("network service host disconnected", net_host.phase);
 }
@@ -106,6 +108,16 @@ static int request_valid(const Message *m) {
                 return 0;
         return 1;
     }
+    if (m->op == NetworkQuery && m->a == InstallerPort) {
+        // Two nonempty terminated UTF-16 strings: package and target directory.
+        if (!system_services || m->n > ServiceRequestBytes - 16 || m->n < 8 || (m->n & 1) ||
+            m->b < 2 || m->b > m->n / 2 - 2 || (m->c != 0x8664 && m->c != 0xaa64))
+            return 0;
+        for (unsigned j = 0; j < m->n / 2; j++)
+            if ((!decode(m->data + 2 * j, 2)) != (j + 1 == m->b || j + 1 == m->n / 2))
+                return 0;
+        return 1;
+    }
     return m->op == NetworkQuery && !m->n && m->a > ResolverPort && m->a < NetworkPorts;
 }
 static int net_host_submit(unsigned owner, Message *m) {
@@ -117,6 +129,7 @@ static int net_host_submit(unsigned owner, Message *m) {
     }
     if (net_host.number == 0xffffffffu)
         fail("network service sequence exhausted", owner);
+    net_host.installed = 0;
     net_host.number++;
     net_host.active = 1 + (m->op == ResolveDns ? ResolverPort : m->a);
     scm.deadline = monotonic() + 5000000000ul;
@@ -157,6 +170,8 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
     if (!request_valid(q))
         fail("invalid network service completion", index);
     u32 status = m->b, value = m->c, detail = m->view;
+    if (index == InstallerPort && (value || detail || (!status != !!net_host.installed)))
+        return 13;
     if (!status) {
         if (index == ResolverPort) {
             unsigned type = value == DnsPtr ? DnsTypePtr : DnsTypeA;
@@ -185,7 +200,7 @@ static void net_host_worker(unsigned owner, Message *m) {
     unsigned capacity = m->n;
     m->n = m->value = 0;
     unsigned code = 5;
-    if (network_services && owner == 1 && index < NetworkPorts &&
+    if (network_services && owner == 1 && index < service_group.count &&
         service_group.entries[index].registered)
         code = m->op == NetworkReceive ? net_host_receive(index, m, capacity)
                                        : net_host_complete(index, m, capacity);

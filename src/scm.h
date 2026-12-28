@@ -12,7 +12,7 @@ enum {
     ScStatusHandle = 0x80000
 };
 #define CONTROL_WAIT 0xfffffffffffff001ul
-static int service_mode, device_mode, network_services;
+static int service_mode, device_mode, network_services, system_services;
 static void net_host_ack(unsigned failure);
 static void net_host_disconnect(unsigned owner);
 static unsigned service_type(void) {
