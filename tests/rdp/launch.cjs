@@ -23,7 +23,7 @@ for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
     frames[name] = hash;
 }
 if (profile === 'courier') assert.equal(frames.cleared, frames.editing);
-let volume, previous, fingerprint;
+let volume, previous, fingerprint, selectedDay;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 // The standard Windows client commonly sends scan codes only. Exercise
 // conversion inside the guest's focused EDIT even without Unicode events.
@@ -145,6 +145,9 @@ async function station(start) {
                 await expect('draft', ...ctrl(30), ...[...'駅前で十時に集合'].map(c => unicode(c.charCodeAt(0))));
                 await expect('saved', ...ctrl(31));
             }
+        } else if (profile === 'desk') {
+            const {operate} = require('./appdesk.cjs');
+            selectedDay = await operate(() => screen, expect, connect, ctrl, selectedDay);
         } else if (start) {
             await exercise(profile, expect, connect, ctrl);
         } else {
@@ -159,7 +162,9 @@ async function station(start) {
         assert.ok(!fs.existsSync(socket.slice(0, -4)));
         if (check) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
-            execFileSync(root + '/build/dirunit', ['--state-scope', scope, start ? check : after, volume + '/session']);
+            const record = execFileSync(root + '/build/dirunit',
+                ['--state-scope', scope, start ? check : after, volume + '/session']);
+            if (profile === 'desk') assert.equal(record.toString('ascii'), selectedDay);
         }
         console.log('RDP ' + profile + (start ? ' operation passed' :
             ' restart passed, rotated certificate and code, rejected previous code'));

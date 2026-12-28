@@ -1,0 +1,34 @@
+// Decode the note from the committed broker volume after all PEs have
+// exited. No guest UI or CPU interpreter is involved in the comparison.
+static void verify_appdesk(const char *path, unsigned kind) {
+    static Registry keys;
+    registry = &keys;
+    state_open(path, 0);
+    state_load();
+    CHECK(file_count == 1);
+    const Name name = {u"机のメモ.txt"};
+    if (!kind) {
+        const u16 expected[] = u"\ufeff今日の計算\r\n168\r\n-64\r\n\r\n\r\n";
+        note(name, expected, sizeof expected - 2);
+        return;
+    }
+    const MemoryFile *f = find_disk(&name);
+    CHECK(f && !f->directory);
+    const u16 *prefix = kind == 1 ? u"\ufeff今日の計算\r\n168\r\n" : u"\ufeff再開\r\n168\r\n";
+    unsigned i = 0;
+    while (prefix[i]) {
+        CHECK(2 * i + 2 <= f->length && decode(f->bytes + 2 * i, 2) == prefix[i]);
+        i++;
+    }
+    CHECK(f->length == 2 * (i + 16));
+    u8 date[10];
+    for (unsigned j = 0; j < 10; j++, i++) {
+        u16 c = decode(f->bytes + 2 * i, 2);
+        CHECK(j == 4 || j == 7 ? c == '/' : c >= '0' && c <= '9');
+        date[j] = c;
+    }
+    for (unsigned j = 0; j < 3; j++, i += 2)
+        CHECK(decode(f->bytes + 2 * i, 4) == 0x000a000d);
+    // The caller checks these ten bytes against an independent clock.
+    CHECK(exact(Write, 1, date, sizeof date));
+}

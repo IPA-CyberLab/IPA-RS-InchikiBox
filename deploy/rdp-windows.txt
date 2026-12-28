@@ -14,16 +14,16 @@ Windows から Linux 側の起動も行う場合
 $Login = 'user@linux.example'
 $Kit = '/home/user/InchikiBox-Linux-x86_64'
 Get-Content .\InchikiBox.rdp
-.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop diary
-.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop diary
+.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop desk
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk
 
 $Kit は Linux の展開先で pwd -P が表示する短い絶対パスです。空白は使えません。
 Linux が ARM64 の場合は InchikiBox-Linux-aarch64 の展開先です。
--Desktop には notes、calendar、diary、sticky、tray、stamp、courier を指定できます。
+-Desktop には notes、desk、calendar、diary、sticky、tray、stamp、courier を指定できます。
 最初は Linux で Node.js の取得と照合を行います。-CheckOnly は通信も起動もしません。
 手順 4 へ進みます。TLS SHA-256 と CODE は PowerShell 側に表示されます。
 保存後、接続を閉じて PowerShell で Enter を押すと、転送とアプリが終了します。
-次回は -Desktop diary を -Resume build/diary.XXXXXXXX に置き換えます。
+次回は -Desktop desk を -Resume build/desk.XXXXXXXX に置き換えます。
 XXXXXXXX は今回表示された保存先の末尾 8 文字を使います。
 
 Linux の端末でアプリを起動する場合
@@ -77,6 +77,10 @@ mstsc.exe .\InchikiBox.rdp
    回覧板では下書きを入力し、Ctrl+Enter で相手の窓に送信します。
    下の「前の窓」「次の窓」で選択し、最小化、最大化、復元、メニュー表示を試せます。
    窓は Alt+PageUp と Alt+PageDown で切り替えます。予定表は日付をクリックします。
+   desk では 1 でメモ帳、2 で電卓、3 でカレンダーを開きます。クリックでも選べます。
+   電卓の答えや日付は Ctrl+C で複写し、左でメモ帳を選んで Ctrl+V で貼り付けます。
+   メモ帳は 5 行、各 22 文字までです。Enter で次の行に移り、Ctrl+S で保存します。
+   道具の窓は Ctrl+W で閉じ、左の一覧から再表示できます。Esc で机全体が終了します。
    diary では「次の窓」を 2 回押すと 12 月のメモが開き、もう 1 回で 1 月に移ります。
    左で日を選ぶか F6 と F7 で前後へ移動します。各月で Ctrl+S を押して保存してください。
    付箋は Ctrl+S で保存します。仕分け箱は左で文書を選び「保管する」を押します。

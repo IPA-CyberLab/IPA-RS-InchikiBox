@@ -8,7 +8,9 @@ tools/rdp-start new
 
 Windows 側の `Start-InchikiBox.ps1` から SSH で起動する場合は上のコマンドを実行せず、このフォルダーで `pwd -P` を実行して得た絶対パスを Windows で `-Kit` に指定します。管理者本人が使う専用の配布先と SSH アカウントが前提です。
 
-この例では文書一覧とメモ帳を起動します。別のアプリを選ぶには `tools/rdp-start new calendar`（冬の予定表）、`tools/rdp-start new diary`（予定表と日別メモ）、`tools/rdp-start new sticky`（4 枚の付箋）、`tools/rdp-start new tray`（仕分け箱）、`tools/rdp-start new stamp`（絵工房）、`tools/rdp-start new courier`（回覧板）のいずれかを実行します。アプリ内の座標は 1024 × 384 で共通です。1024 × 432 の接続設定では認証後に下の操作欄を使えます。どのアプリでも Windows の接続手順は共通です。付箋の保存は Ctrl+S、窓の切り替えは Alt+PageUp / PageDown です。
+この例では文書一覧とメモ帳を起動します。画面からアプリを選ぶには `tools/rdp-start new desk` を実行します。番号 1 でメモ帳、2 で電卓、3 でカレンダーを起動できます。閉じた道具の窓も同じボタンで表示できます。メモは Ctrl+S で保存します。Esc でセッション終了です。
+
+ほかの例は `tools/rdp-start new calendar`（冬の予定表）、`tools/rdp-start new diary`（予定表と日別メモ）、`tools/rdp-start new sticky`（4 枚の付箋）、`tools/rdp-start new tray`（仕分け箱）、`tools/rdp-start new stamp`（絵工房）、`tools/rdp-start new courier`（回覧板）のいずれかを実行します。アプリ内の座標は 1024 × 384 で共通です。1024 × 432 の接続設定では認証後に下の操作欄を使えます。どのアプリでも Windows の接続手順は共通です。付箋の保存は Ctrl+S、窓の切り替えは Alt+PageUp / PageDown です。
 
 同梱物の検査後、初回だけ公式の Node.js v24.21.0 を取得し、アーカイブ、実行ファイル、ライセンスを照合します。オフラインで起動するには、同じ CPU 向けに接続を切る前に `tools/rdp-node fetch` を済ませます。ゲストは同梱した自作 PE に限ります。
 

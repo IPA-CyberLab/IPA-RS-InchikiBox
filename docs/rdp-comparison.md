@@ -103,3 +103,7 @@ Ubuntu 24.04 の署名付き noble と 2026-10-05 の noble-updates から、InR
 | openssh-client | openssh | 1:9.6p1-3ubuntu13.19 | OpenSSH、BSD の各条項、改変表示等 | `b6be93136b065505bf4fa315914a8c31c2a07865e7b5152dc1cbca324d86c860` |
 | util-linux | util-linux | 2.39.3-9ubuntu6.5 | GPL-2+ ほか（setpriv） | `3492fb92cb56cf517d9a899828b4f989038421a38736e49e5525ffbd33196eab` |
 | zlib1g | zlib | 1:1.3.dfsg-3.1ubuntu2.1 | Zlib | `9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6` |
+
+### アプリ選択後の画素照合
+
+2026-12-28、同じ手元の x86-64 比較環境と FreeRDP 3.33.1 で、`new desk` の認証後の 27 画面を照合した。[操作試験](../tests/appdesk-ui) の初回の操作順に合わせ、一覧、メモ帳と電卓の個別起動、日本語、計算、コピー、貼り付け、再読込の拒否、保存、窓の破棄と再作成、最大化、復元、ゼロ除算、桁あふれ、負の結果までを確認。1024 × 384 は [直接表示の SHA-256](../tests/appdesk/frames.sha256)、下の 48 行は操作欄の SHA-256 と全件一致した。日付を含むカレンダーの試験は [自作 RDP クライアント](../tests/rdp/appdesk.cjs) で別途行った。FreeRDP のライブラリや実行ファイルは本体、CI、配布物に含めない。

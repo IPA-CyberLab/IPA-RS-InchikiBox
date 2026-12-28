@@ -522,10 +522,19 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 
 ### RDP 用アーカイブの配布範囲
 
-2026-12-28。[生成器](../tools/rdp-package) は自作 MIT。Windows 用は CRLF の設定、自作 MIT の[管理者用の起動](../deploy/Start-InchikiBox.ps1)と[接続](../deploy/Open-InchikiBox.ps1)の両スクリプト、手順、MIT 原文、ハッシュのみ。Windows 11 の PowerShell、任意の診断で使う標準の Get-WinEvent、NetTCPIP、OpenSSH クライアント、mstsc は操作端末の既設品を使う。Windows PowerShell 5.1 のプロセス制御と .NET Framework 4.8.1 の入出力を使い、コードの動的な生成、モジュールの追加や取得は行わない。実行ファイル、モジュールやコード片は取り込まない。Linux 用は上記の自作ランタイムと仲介プロセスの静的 ELF、ソース、自作設定と接続処理、導入・文書一覧・メモ帳・予定表・[日別メモ](../tests/daybook/SHA256SUMS)・付箋・仕分け箱と専用インストーラー・[絵工房](../tests/stamp/SHA256SUMS)・[回覧板](../tests/courier/SHA256SUMS) の既存 PE 各 2 本、[仕分け箱](../tests/tray) の同じ ISA 専用の独自 DLL 2 本、IB16 とその OFL 原文、MIT 原文、第三者表示を同梱する。Node.js、OS、コンパイラ、秘密鍵、利用者のファイルは同梱しない。取得した Node.js のライセンスを `tools/rdp-node` が Linux 上で保持する。
+2026-12-28。[生成器](../tools/rdp-package) は自作 MIT。Windows 用は CRLF の設定、自作 MIT の[管理者用の起動](../deploy/Start-InchikiBox.ps1)と[接続](../deploy/Open-InchikiBox.ps1)の両スクリプト、手順、MIT 原文、ハッシュのみ。Windows 11 の PowerShell、任意の診断で使う標準の Get-WinEvent、NetTCPIP、OpenSSH クライアント、mstsc は操作端末の既設品を使う。Windows PowerShell 5.1 のプロセス制御と .NET Framework 4.8.1 の入出力を使い、コードの動的な生成、モジュールの追加や取得は行わない。実行ファイル、モジュールやコード片は取り込まない。Linux 用は上記の自作ランタイムと仲介プロセスの静的 ELF、ソース、自作設定と接続処理、導入・文書一覧・メモ帳・予定表・[日別メモ](../tests/daybook/SHA256SUMS)・アプリ一覧と 3 つの道具・付箋・仕分け箱と専用インストーラー・[絵工房](../tests/stamp/SHA256SUMS)・[回覧板](../tests/courier/SHA256SUMS) の既存 PE 各 2 本、[仕分け箱](../tests/tray) の同じ ISA 専用の独自 DLL 2 本、IB16 とその OFL 原文、MIT 原文、第三者表示を同梱する。Node.js、OS、コンパイラ、秘密鍵、利用者のファイルは同梱しない。取得した Node.js のライセンスを `tools/rdp-node` が Linux 上で保持する。
 
 2026-12-28。日別メモの C、描画、モジュール定義、検査と操作手順は本体と同じ自作 MIT。既存の自作 Win32 宣言を使う。[生成手順](../tools/class-probe) の Ubuntu LLVM 18.1.3、-Oz と /nodefaultlib で、各 ISA に 1 本だけ生成した。llvm-readobj で両方とも KERNEL32、USER32、GDI32 の計 39 インポートであることを確認した。CRT、Windows SDK、第三者コードや追加素材は入れていない。Linux のサーバー用とソース用に収録し、接続端末には配らない。
 
 作成に使ったホスト用 Ubuntu 24.04 の [GNU tar](https://packages.ubuntu.com/source/noble/tar) 1.35+dfsg-3ubuntu0.4、[GNU gzip](https://packages.ubuntu.com/source/noble/gzip) 1.12-1ubuntu3.2、[GNU coreutils](https://packages.ubuntu.com/source/noble/coreutils) 9.4-3ubuntu6.2 は本体 GPL-3.0-or-later。各パッケージの `/usr/share/doc/*/copyright` と [GPLv3 原文第 2 条](https://gcc.gnu.org/onlinedocs/libstdc%2B%2B/manual/appendix_gpl.html) を確認した。シェルから独立したプロセスを呼び出し、ファイルの複製・整列・検査、ustar の作成、gzip 圧縮だけに使う。実行形式、ライブラリやプログラム片は成果物に含めない。生成時には上流の版、配布元の許諾文と著作権表示の SHA-256 を照合し、展開試験で内容を検査する。
 
-2026-12-28。[複数起動の試験 PE](../tests/triolaunch) は本体と同じ自作 MIT。公開 Win32 仕様に基づく自作の KERNEL32.def から上記固定版の llvm-dlltool でインポート用ライブラリを作り、`tools/class-probe triolaunch` で x64、ARM64 各 1 本を生成した。PE のインポートは KERNEL32.dll のみ。CRT、Windows SDK、純正 DLL のコードは含まず、別名の試験用ファイルは同一バイト列を複製する。ソースと比較試験に含め、RDP 配布物には入れない。比較時の PowerShell と Windows ファイアウォールは比較 OS の導入済み機能を利用し、配布しない。
+2026-12-28。[複数起動の試験 PE](../tests/triolaunch) は本体と同じ自作 MIT。公開 Win32 仕様に基づく自作の kernel32.def から上記固定版の llvm-dlltool でインポート用ライブラリを作り、`tools/class-probe triolaunch` で x64、ARM64 各 1 本を生成した。PE のインポートは KERNEL32.dll のみ。CRT、Windows SDK、純正 DLL のコードは含まず、別名の試験用ファイルは同一バイト列を複製する。ソースと比較試験に含め、RDP 配布物には入れない。比較時の PowerShell と Windows ファイアウォールは比較 OS の導入済み機能を利用し、配布しない。
+
+2026-12-28。アプリ一覧、メモ帳、電卓、カレンダーは独自の C、Win32 宣言、DEF、描画。すべて本体と同じ MIT。文字は既存 IB16 を使い、追加のフォント、アイコン、第三者ソースはない。上記の Ubuntu LLVM 18.1.3 で `tools/class-probe appdesk notedesk pocketcalc monthgrid` を実行。`-Oz`、`/nodefaultlib`、GUI サブシステム。各 2 ISA の PE は Linux のサーバー用とソースに収録する。Windows 用クライアントには収録しない。`llvm-readobj --coff-imports` の結果はすべて KERNEL32、USER32、GDI32 のみ。
+
+| PE のハッシュ一覧 | インポート数（各 ISA） |
+|---|---:|
+| [アプリ一覧](../tests/appdesk/SHA256SUMS) | 39 |
+| [メモ帳](../tests/notedesk/SHA256SUMS) | 43 |
+| [電卓](../tests/pocketcalc/SHA256SUMS) | 42 |
+| [カレンダー](../tests/monthgrid/SHA256SUMS) | 41 |

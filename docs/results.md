@@ -1751,3 +1751,21 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 2026-12-28、手元の Linux x86-64 コンテナ。`tools/host && tests/launch-set` で [同一の PE](../tests/triolaunch/SHA256SUMS) を複製し、親 1 本と子 3 本それぞれに x64 または ARM64 を指定した 16 通りを実行した。各組で指定順を変えて 2 回ずつ、引数、環境の複製、プロセスとスレッドの識別、停止状態、最後に作った子の先行再開、32 ビットの終了コードを確認した。子の終了値 0x12340042、0x43210042、0x00010042 はすべて下位 8 ビットが等しい。3 本未満の起動、保留中の親の終了、同名と未承認ファイルの拒否も確認した。
 
 文書の関連付けでは最初、拒否を期待する Other.exe を許可したため assocquery が検査 22 で終了した。これを別ケースとして残した。別名 Alias.exe と同じバイト列の Note Pad.exe を最後の候補として許可すると、x64 → ARM64 と ARM64 → x64 の双方で対象を選択し、編集、再起動後の照会と 96 ワードの照合に成功した。従来の `tests/associations`、`tests/processes`、`tests/launch-arguments` と単体試験 child、handletable、mailbox、systems も通過。AArch64 向け Linux ELF はクロスビルド済み。日本語版 Windows 実機は未検証。Windows 参照用の [試験](../tests/triolaunch/reference.ps1) は 4 本とも同じネイティブ PE を用いる。
+
+[8d2c8fe5 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52240658308/job/161549122372) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52240658308/job/161549122220) で各 16 通り、関連付けの両方向とも合格。同じ [補助の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52240658308/job/161549122158) では x64 版から 3 本を作成して個別再開し、親が 0 を返した。
+
+## アプリ一覧からの RDP 操作
+
+2026-12-28、手元の Linux x86-64 コンテナで確認した。手順と操作キーは [アプリ一覧](remote.md#アプリ一覧から起動する) に記載した。
+
+| 評価項目 | 確認した範囲 |
+|---|---|
+| 起動 | 一覧から 3 種の PE を選択。x64 の電卓、ARM64 のメモ帳とカレンダーを同じ机で起動 |
+| 操作 | 123 + 45 の結果 168 と、整数計算の結果 −64 をメモへ転記。自作 RDP でカレンダーの当日の日付を確認し、メモに転記。日本時間の独立計算と受信画素を照合 |
+| 保存と再読込 | 未保存状態の再読込を拒否。Ctrl+S で保存。全プロセス終了後に別の検査処理で BOM、改行、本文、日付を照合 |
+| 再起動 | 直接試験では 4 本の ISA を全て反転し、保存内容と再表示を検査。自作 RDP では同じ構成を再開して先頭行を更新し、残りの行も照合 |
+| 接続と再接続 | 自作 RDP で切断前と同じ画面を受信。再起動後は証明書とコードが更新され、古いコードは拒否された。[独立した FreeRDP の 27 画面](rdp-comparison.md#アプリ選択後の画素照合) も一致 |
+| 同時利用 | 1 セッションに 4 プロセス。アプリ一覧を使う複数セッションの試験は別途必要 |
+| 顧客間の隔離 | この机での顧客間試験と物理ノードの確認は未実施。顧客のプログラムは実行対象に含めていない |
+
+[操作試験](../tests/appdesk-ui) の初回は右側の電卓を左側の領域番号で指定し、入力を拒否された。試験側が 512 ピクセル単位の領域と中の座標を指定するように直した。入力検査は変更していない。直接試験は 35 画面、[計算と暦の単体試験](../tests/deskmath.c) は全 73,049 日と整数演算の境界を確認した。標準 mstsc による操作確認は残っている。

@@ -12,6 +12,7 @@ tools/preflight build/inchiki build/seat
 # consume that state even if a directory is renamed to change the profile.
 case "$profile" in
     notes)    suites=(inksetup letterbox inkpad); owner=rdp ;;
+    desk)     suites=(appdesk notedesk pocketcalc monthgrid); owner=rdp-desk ;;
     calendar) suites=(almanac); owner=rdp-calendar ;;
     diary)    suites=(almanac daybook); owner=rdp-diary ;;
     sticky)   suites=(sticky); owner=rdp-sticky ;;
@@ -81,6 +82,16 @@ case "$profile" in
         cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
         images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
         options+=(--defer-child --installed)
+        ;;
+    desk)
+        # A fixed local allowlist. Only Home starts immediately. Each
+        # program is a byte-for-byte copy of a reviewed Windows PE.
+        cp tests/appdesk/x86_64.exe "$dir/Home.exe"
+        cp tests/monthgrid/aarch64.exe "$dir/Month.exe"
+        cp tests/pocketcalc/x86_64.exe "$dir/Abacus.exe"
+        cp tests/notedesk/aarch64.exe "$dir/Paper.exe"
+        images=("$dir/Home.exe" "$dir/Month.exe")
+        options+=(--defer-children --extra-window "$dir/Abacus.exe" --extra-window "$dir/Paper.exe")
         ;;
     stamp|courier)
         images=("tests/$profile"/{x86_64,aarch64}.exe)

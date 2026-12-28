@@ -28,7 +28,7 @@ if ($Kit -cnotmatch '\A(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+\z' -or $testSocket.Len
 # Reuse the login, socket and pinned client checks before opening either SSH connection.
 $forward = @{Login=$Login; SshPort=$SshPort; LocalPort=$LocalPort}
 & $opener @forward -CheckOnly -Socket $testSocket | Out-Null
-$apps = @('notes','calendar','diary','sticky','tray','stamp','courier')
+$apps = @('notes','desk','calendar','diary','sticky','tray','stamp','courier')
 if ($PSCmdlet.ParameterSetName -eq 'Continue') {
     if ($Resume -cnotmatch '\Abuild/([a-z]+)\.[a-zA-Z0-9]{8}\z' -or $Matches[1] -cnotin $apps) {
         throw 'Invalid saved desktop. Use the build/ name shown at startup.'

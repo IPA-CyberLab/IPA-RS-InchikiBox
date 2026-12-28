@@ -41,7 +41,7 @@ try {
     $helper = Join-Path $work 'Start-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Start-InchikiBox.ps1' -Destination $helper
     if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ne
-        '4e189efd349d6e50910862c52a55bb3ac001e74890b826ce80240a7ed1301e4c') {
+        '85e5d1d280bf7bcb24c4965235e956d98e0164f61b099b8c2bb1ff1b5c3f2525') {
         throw 'Unexpected administrator command'
     }
     $adminTest = Join-Path $PSScriptRoot 'rdp-control.ps1'

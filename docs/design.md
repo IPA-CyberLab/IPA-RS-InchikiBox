@@ -1567,3 +1567,12 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 - [起動処理](../src/family.h) は管理者が承認した仮想パスかその末尾を照合する。現状の大文字・小文字の同一視は ASCII の範囲。新しいモードでは末尾の重複を事前に拒否する。関連付けは引用符付きの絶対パスを必須とし、[検索](../src/association.h) と [コマンドの照会](../src/assocquery.h) でも同じ候補を選ぶ。親の指示に含まれる文字列は Linux のシェルやファイル検索に渡さない。
 - 仲介側は子ごとに開始状態、引数、環境、作業ディレクトリ、ハンドル、プロセスと初期スレッドの完了を保持する。照会は親の有効なハンドルの参照先、終了通知は実際の送信元で決める。ゲストが提示した PID で相手を選ばない。Linux 側の終了を確認するまでは親に終了を通知しない。
 - [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow) に対し、前面にいる親の直近の起動先だけに初回の前面化を認める。入力があれば権利を取り消す。別の子の起動時にその前面化を横取りできないことを [仲介の単体試験](../tests/child.c) で確認する。
+
+## アプリ一覧と常駐する道具
+
+2026-12-28 確認。Windows 11 26H2 の Win32 デスクトップ向け。起動は [複数の子プロセス](#複数の子プロセスを選んで起動する) を使う。メモ帳、電卓、カレンダーは自作の独立した Windows PE で、アプリコードを CPU 実行器や RDP サーバーに含めない。
+
+- [一覧](../tests/appdesk/client.c) が最初のボタン操作で [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos) によって自分の窓を左端に移し、固定した PE 名で CreateProcessW を呼ぶ。再表示は同一セッションに閉じた道具別の [自動リセットイベント](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createeventw) を使う。[待機処理](../tests/appdesk/loop.h) は [MsgWaitForMultipleObjectsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex) で終了、再表示、入力をまとめて待つ。
+- [IsIconic](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-isiconic) が真なら [ShowWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow) で最小化を戻す。破棄した窓は元のプロセスで再生成し、[PostMessageW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postmessagew) で一覧へ通知する。一覧は対象のクラス名から得た HWND と照合して前面化を要求する。実行済みプロセスを何度も作り直す機能はない。
+- 文字列の受け渡しは [移動可能な領域](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-globalalloc) と [SetClipboardData](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclipboarddata) の CF_UNICODETEXT を使う。Linux や RDP のクリップボードには転送しない。日付は [GetLocalTime](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlocaltime) のセッション内の日本時間を使う。
+- メモは先頭の BOM と各行の CRLF を含む UTF-16LE の固定 5 行。基本多言語面のうち U+0000 から U+001F、サロゲート、U+FFFE、U+FFFF を拒否する。別のファイルに書き、フラッシュと閉鎖を確認して置換する。任意のテキスト形式の読込みは今後の課題。

@@ -1,6 +1,6 @@
 # Windows 標準の「リモート デスクトップ接続」で試す
 
-メモ帳、予定表、日別メモ、付箋、仕分け箱、絵工房、回覧板を操作する実験です。標準の設定は 1024 × 432 で、アプリ部分が 1024 × 384、下の 48 行は窓の操作欄です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
+メモ帳、電卓、カレンダー、予定表、日別メモ、付箋、仕分け箱、絵工房、回覧板を操作する実験です。標準の設定は 1024 × 432 で、アプリ部分が 1024 × 384、下の 48 行は窓の操作欄です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
 
 標準 mstsc で操作画面に到達することはまだ確認できていません。比較環境では直接起動で TLS 確立後に切断され、設定ファイルからの起動では接続を観測できませんでした。[FreeRDP による独立した確認](rdp-comparison.md) では操作欄からの日本語変換、編集、保存までを照合しています。
 
@@ -8,7 +8,7 @@
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 7 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/unit && tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 8 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
@@ -17,6 +17,7 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | Linux で実行するコマンド | 画面 | 操作例 |
 |---|---|---|
 | `tools/rdp-start new` | 文書一覧とメモ帳 | Ctrl+O で開く、Ctrl+S で保存 |
+| `tools/rdp-start new desk` | [アプリ一覧](remote.md#アプリ一覧から起動する) | 1 メモ帳、2 電卓、3 カレンダー。Ctrl+C と Ctrl+V で転記、Ctrl+S で保存 |
 | `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
 | `tools/rdp-start new diary` | [予定表と日別メモ](remote.md#予定表と日別メモ) | 「次の窓」を 2 回、日付を選んで記入。Ctrl+S でその月を保存 |
 | `tools/rdp-start new sticky` | [4 枚の付箋](remote.md#机の付箋) | 文字を入力、Enter で次の欄、Ctrl+S で保存、Ctrl+N で重ねる |
@@ -24,7 +25,7 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | `tools/rdp-start new stamp` | [絵工房](remote.md#絵工房で小さな-bmp-を作る) | 色を選びマスを塗る。Ctrl+Z で戻す。左から送信して右で取り込む |
 | `tools/rdp-start new courier` | [回覧板](remote.md#回覧板で連絡をやり取りする) | 下書きを Ctrl+S で保存。Ctrl+Enter で送り、相手側で確認・返信 |
 
-起動ごとに保存先を分けます。メモ帳、日別メモ、付箋、仕分け箱、絵工房、回覧板は次回も起動時に表示された `RESUME` の後ろを実行して再開できます。予定表は接続を切っても Linux のプロセスが動いている間だけ選択状態を維持します。アプリの選択は Linux 側に限定し、RDP から実行ファイルの指定はできません。
+起動ごとに保存先を分けます。アプリ一覧のメモ帳、文書一覧とメモ帳、日別メモ、付箋、仕分け箱、絵工房、回覧板は次回も起動時に表示された `RESUME` の後ろを実行して再開できます。予定表は接続を切っても Linux のプロセスが動いている間だけ選択状態を維持します。Linux の管理者が指定した組の中でアプリを選択できます。RDP から任意の実行ファイルの指定はできません。
 
 ## Linux 側でソースから開始
 
@@ -51,8 +52,8 @@ Linux 用と Windows 用の配布物をそれぞれの端末で検証して展�
 $Login = 'user@linux.example'
 $Kit = '/home/user/InchikiBox-Linux-x86_64'
 Get-Content .\InchikiBox.rdp
-.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop diary
-.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop diary
+.\Start-InchikiBox.ps1 -CheckOnly -Login $Login -Kit $Kit -Desktop desk
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk
 ```
 
 - `-CheckOnly` はローカルのファイルと引数を確認します。SSH 接続、Linux での起動、RDP の起動は行いません。
@@ -62,7 +63,7 @@ Get-Content .\InchikiBox.rdp
 - 再接続するときは PowerShell をそのままにして同じ接続ファイルを開きます。終了するときはアプリ内で保存し、リモート画面を閉じてから PowerShell で Enter を押します。転送を閉じ、起動中の Linux に標準入力の終了を通知します。次に開くときは表示された保存名で `-Resume` を指定します。
 
 ```powershell
-.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Resume 'build/diary.XXXXXXXX'
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Resume 'build/desk.XXXXXXXX'
 ```
 
 すでに Linux の端末で起動しているときは次の `Open-InchikiBox.ps1` を使います。どちらの方法でも標準クライアントで画面に到達するかは未検証です。組織のポリシーでスクリプトが禁止されている場合は、許可された範囲で手動の転送手順を使います。

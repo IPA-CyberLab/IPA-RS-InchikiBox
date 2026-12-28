@@ -1,0 +1,25 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetModuleHandleW
+ExitProcess
+GetLastError
+CreateEventW
+SetEvent
+CloseHandle
+CreateProcessW
+GetProcessId
+GetCurrentProcessId
+GetExitCodeProcess
+WaitForSingleObject
+GetLocalTime
+CreateFileW
+WriteFile
+ReadFile
+FlushFileBuffers
+GetFileSizeEx
+MoveFileExW
+GlobalAlloc
+GlobalLock
+GlobalUnlock
+GlobalFree
+GlobalSize

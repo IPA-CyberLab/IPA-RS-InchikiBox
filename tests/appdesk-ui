@@ -1,0 +1,123 @@
+#!/bin/bash
+# Drive genuine on-demand Win32 launches. Reopen the same file with
+# all four guest machines reversed without rebuilding a PE.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C.UTF-8
+[[ $# == 0 ]]
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+for suite in appdesk notedesk pocketcalc monthgrid; do
+    (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+cleanup() {
+    local child
+    for child in $(jobs -pr); do kill "$child" 2>/dev/null || true; done
+    wait || :
+    find "$dir" -depth -delete
+}
+trap cleanup EXIT
+mode=appdesk
+host=$dir
+layout=--workspace
+volume=$dir/vol
+program=$dir/bin
+left=Home
+right=Month
+mkdir -m 700 "$program"
+mkdir -p build/folio-check
+declare -A expected
+while read -r digest path; do expected[$path]=$digest; done <tests/appdesk/frames.sha256
+source tests/remote-helper.sh
+open_apps() {
+    cp "tests/appdesk/$1.exe" "$program/Home.exe"
+    cp "tests/monthgrid/$2.exe" "$program/Month.exe"
+    cp "tests/pocketcalc/$1.exe" "$program/Abacus.exe"
+    cp "tests/notedesk/$2.exe" "$program/Paper.exe"
+    options=(--defer-children --extra-window "$program/Abacus.exe" --extra-window "$program/Paper.exe")
+    start
+}
+build/inchiki --create-state "$volume"
+open_apps x86_64 aarch64
+expect_frame start
+click 0 245 167
+expect_frame paper
+text 0 '今日の計算'
+send 0 13
+expect_frame written
+click 0 117 195
+expect_frame calc
+text 0 '123+45='
+expect_frame calcinput
+control 0 C
+expect_frame clipboard
+click 0 117 124
+expect_frame return
+control 0 V
+expect_frame paste
+send 0 116
+expect_frame dirtyread
+control 0 S
+expect_frame save
+control 0 W
+expect_frame hidden
+click 0 117 119
+expect_frame again
+send 0 116
+expect_frame read
+send 224 4 0 0
+expect_frame zoom
+send 224 5 0 0
+expect_frame restore
+click 0 107 193
+expect_frame calculator
+click 1 241 152
+expect_frame reset
+text 0 '9/0='
+expect_frame badzero
+text 0 '9999999999'
+expect_frame badlength
+control 0 V
+expect_frame pastecalc
+text 0 '*5='
+expect_frame product
+text 0 '/13='
+expect_frame divide
+click 1 371 154
+expect_frame sign
+control 0 C
+expect_frame againcopy
+click 0 117 120
+expect_frame sheet
+send 0 13
+control 0 V
+expect_frame third
+click 1 88 335
+expect_frame final
+stop
+build/dirunit AppDesk "$volume"
+open_apps aarch64 x86_64
+expect_frame restart
+send 0 49
+expect_frame reopened
+click 0 117 198
+expect_frame recalc
+click 1 238 286
+click 1 308 286
+click 1 373 286
+click 1 438 286
+click 1 238 243
+click 1 305 243
+click 1 438 333
+expect_frame clicked
+click 1 470 34
+expect_frame calcclose
+click 0 117 198
+expect_frame recalcup
+send 224 3 0 0
+expect_frame park
+click 0 117 198
+expect_frame unpark
+stop
+build/dirunit AppDesk "$volume"
+echo 'Win32 launcher, editor, clipboard, calculator, restart with reversed PEs and window reuse passed'

@@ -55,7 +55,7 @@ function Test-TrialStart {
         throw 'Unexpected session data'
     }
 }
-foreach ($entry in 'notes','diary','calendar','sticky','tray','stamp','courier') {
+foreach ($entry in 'notes','desk','diary','calendar','sticky','tray','stamp','courier') {
     Test-TrialStart $entry
 }
 & {
