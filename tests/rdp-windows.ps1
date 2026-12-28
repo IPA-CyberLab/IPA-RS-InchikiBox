@@ -197,13 +197,17 @@ try {
     # Inspect only the PID provided by this observer, while it is running.
     # Record the first time each phase/window combination was seen. A
     # nonzero handle tells us nothing about the contents of a dialog.
+    $samplePattern = '\Amstsc sample mode=(public|file) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})\z'
+    if ('mstsc sample mode=file max=TLSv1.3 process=42 phase=none ms=111' -cnotmatch $samplePattern -or
+        $Matches[3] -cne '42' -or $Matches[5] -cne '111' -or
+        'mstsc sample mode=file max=TLSv1.3 process=42 phase=tls ms=12 extra' -cmatch $samplePattern) {
+        throw 'Unexpected sample format'
+    }
     $seen = @{}
     $start = Get-Date
     $lines = @(& $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/observer.cjs --windows $client (Join-Path $PSHOME 'pwsh.exe') |
         ForEach-Object {
-            if ($_ -cmatch '^mstsc sample mode=(public|file) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})
-})
-JS) {
+            if ($_ -cmatch $samplePattern) {
                 $stage = "mode=$($Matches[1]) max=$($Matches[2]) phase=$($Matches[4])"
                 $when = [int]$Matches[5]
                 $state = Read-InchikiWindow ([int]$Matches[3])
