@@ -1,3 +1,4 @@
+#include "networkquery.h"
 // The user's proxy profile is read through the existing guest HKCU IPC.
 // Never read the host environment or make a resolver request to Linux.
 static void http_reg_name(Message *m, const u16 *value) {
@@ -71,6 +72,11 @@ static u64 http_user_proxy(u64 out) {
 static u32 http_discover(u32 flags) {
     if (!flags || flags & ~3u)
         return 87;
+    if (delegated_network()) {
+        u32 discovered;
+        u32 code = network_query(ProxyPort, flags, 0, &discovered);
+        return code ? code : 50; // a PAC evaluator is not available
+    }
     // The loopback interface has no DHCP lease or option 252. Lookup is
     // restricted to this session's DNS service with no suffix search.
     if (flags & 2) {

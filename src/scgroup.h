@@ -55,7 +55,7 @@ static unsigned group_open(unsigned owner, unsigned slot, const Name *name, Mess
     unsigned index = group_index(name);
     if (index == SharedServices)
         return 1060;
-    if (m->a & ~0xb4u)
+    if (m->a & (network_services ? ~4u : ~0xb4u))
         return 5;
     m->value = sc_assign(owner, slot, GroupHandle + index, m->a);
     return 0;

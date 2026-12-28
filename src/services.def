@@ -896,4 +896,6 @@ SERVICE(WinHttpGetIEProxyConfigForCurrentUser, Winhttp, 1, HttpCall)
 SERVICE(WinHttpDetectAutoProxyConfigUrl, Winhttp, 2, HttpCall)
 SERVICE(WinHttpGetProxyForUrl, Winhttp, 4, HttpCall)
 SERVICE(WinHttpCrackUrl, Winhttp, 4, HttpCall)
+SERVICE(IbReceiveServiceRequest, Ibservice, 3, NetworkServiceCall)
+SERVICE(IbCompleteServiceRequest, Ibservice, 5, NetworkServiceCall)
 #undef SERVICE

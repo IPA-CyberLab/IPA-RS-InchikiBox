@@ -2,7 +2,32 @@
 
 対象は日本語版 Windows 11 26H2（26300.10253）と同じ振る舞いを目指す互換環境。2026-12-28 の確認時点で **Windows 版はインストールできていない**。端末登録も Tailnet 上の名前もない。Linux 版の実行やホストのアダプターをゲストの成果には含めない。
 
-## 公式の条件と今回の照合範囲
+## ネットワークサービスを有効にした場合
+
+`--network-services` では、[自作の Windows サービスホスト](../guest/network/host.c) がゲストスレッド 4 本で要求を処理する。同じ AMD64 または ARM64 の [PE](../guest/network/SHA256SUMS) をどちらの Linux ホストにも渡せる。アプリとサービスホストの ISA は別々に選択できる。
+
+| SCM 登録名 | 手元で確認した機能 | 自作 x64・ARM64 PE の状態 |
+|---|---|---|
+| Dnscache | セッション内 A、PTR、正の応答の期限管理 | 4 実行中 |
+| iphlpsvc | IPv4 テーブルから宛先の最長一致経路を選択 | 4 実行中 |
+| netprofm | 仮想アダプターごとの接続状態と機器全体の照会 | 4 実行中 |
+| WinHttpAutoProxySvc | WPAD 候補の有無を検査。現在は未検出 12180 | 4 実行中 |
+| msiserver | MSI パッケージの実行は未実装 | 未登録 1060 |
+| Tailscale | 未導入 | 未登録 1060 |
+
+機能は上記の範囲に限る。状態 4 は各 ServiceMain が実際に報告し、要求を受信できることまで確認してから利用側の PE を起動する。IPv6、トンネル、システム全般の接続通知、プロキシ自動設定スクリプト実行、外部ドメイン解決は未対応。公式のインストーラーの受け入れを示すものではない。デスクトップのプロセス構成とはまだ別の起動設定である。
+
+```sh
+source tools/workspace-env
+tools/host
+tests/network-services
+build/inchiki --args 'Dnscache iphlpsvc netprofm WinHttpAutoProxySvc' \
+    --network-services tests/scquery/x86_64.exe guest/network/aarch64.exe
+```
+
+[検証](../tests/network-services) では msiserver と Tailscale を含めた照会の終了値 2 も確認する。[設計](design.md#ネットワークサービス用-windows-pe) を参照。
+
+## 公式の条件と通常起動の照合範囲
 
 [安定版配布一覧](https://pkgs.tailscale.com/stable/#windows) にある Windows 1.106.6 の AMD64 用と ARM64 用 MSI を調査対象とした。[Windows 導入手順](https://tailscale.com/docs/install/windows) と [MSI 版](https://tailscale.com/docs/install/windows/msi) を確認した。[インストーラーの前提条件](https://tailscale.com/docs/reference/troubleshooting/windows/windows-install-error) では下記の先頭 4 サービスの稼働を求めている。後の 2 つはインストール機構と製品の有無を調べるために別に記録する。サービスが起動していても、製品の起動、認証、暗号化トンネル、RDP の接続までは保証されない。
 
@@ -17,7 +42,7 @@
 
 手元の Linux x86-64 で実施。いずれも `OpenServiceW` が 1060（ERROR_SERVICE_DOES_NOT_EXIST）を返した。コントロール用に自作サービスだけを登録した別のセッションではそのサービスは状態 1（停止）、存在しない名前は 1060。名前で結果を返す処理や、外部接続を試みる処理はない。
 
-## 再現
+## サービスを追加しない通常起動での再現
 
 ```sh
 source tools/workspace-env
@@ -42,7 +67,7 @@ done
 
 ## 未解決事項
 
-- Windows Installer の MSI 実行、サービス群の起動と実処理、Windows 側の仮想ネットワークアダプター、経路制御、外部通信のセッション別仲介、認証状態の保護、RDP 到達を個別に試験する必要がある。Windows ドライバーを Linux にロードしない。
+- Windows Installer の MSI 実行、4 サービスで未対応の機能、Windows 側の仮想ネットワークアダプター、経路制御、外部通信のセッション別仲介、認証状態の保護、RDP 到達を個別に試験する必要がある。Windows ドライバーを Linux にロードしない。
 - 外部通信を遮断する既存の PE 試験を維持する。未知の PE を試すには顧客間隔離の検証が必要。端末の登録には利用者の認証と接続先の管理が別途必要になる。接続コード、認証キー、ノードの秘密鍵はコミットしない。
 - [オープンソースの範囲](https://tailscale.com/opensource) は Windows の GUI を含まない。[利用規約](https://tailscale.com/terms)（2026-08-25 版、2.1～2.4）にある利用許諾から第三者へのホスティングや再配布の権限を推定しない。今回は公開資料のみ使用した。パッケージや外部の実装を取得、組み込み、配布していない。
 
@@ -63,7 +88,7 @@ tests/winsock
 
 [IP Helper の照会](design.md#ip-helper-とセッション内の経路) も `tests/winsock` で実行する。Windows アプリからセッションのループバックと経路を取得できる。`iphlpapi.dll` の API は `iphlpsvc` の稼働判定に使わない。
 
-[DNS キャッシュ](design.md#セッションの-dns-キャッシュ) のデータは同じセッションのゲストだけで共有する。製品が要求する Windows DNS Client サービスの稼働、外部ドメインの名前解決、MagicDNS は未確認。
+[DNS キャッシュ](design.md#セッションの-dns-キャッシュ) のデータは同じセッションのゲストだけで共有する。製品が要求する DNS Client の全機能、外部ドメインの名前解決、MagicDNS は未確認。
 
 [自作サービス 4 件の同時稼働試験](../tests/service-group) は共有サービスプロセスの動作だけを試す。試験名は S0 から S3 まで。製品の前提サービスの検査結果とは分けている。
 

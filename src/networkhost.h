@@ -1,0 +1,194 @@
+// The launcher starts one preselected Windows service host in slot 1.
+// The application in slot 0 remains behind its start barrier until all
+// four ServiceMain threads are running AND waiting for real work.
+enum {
+    ResolverPort,
+    RoutePort,
+    ProfilePort,
+    ProxyPort,
+    NetworkPorts,
+    ServiceRequestBytes = 272,
+    NetStarting = 1,
+    NetServing,
+    NetDraining,
+    NetStopped
+};
+_Static_assert(NetworkPorts == (int)SharedServices, "network services");
+#define SERVICE_PORT_WAIT 0xfffffffff6000000ul
+static struct {
+    unsigned phase, ack, ready;
+    u32 number, active, claimed;
+} net_host;
+static void net_host_ack(unsigned failure) {
+    if (failure || (net_host.phase != NetStarting && net_host.phase != NetDraining) || net_host.ack)
+        fail("network service handshake", failure);
+    net_host.ack = 1;
+}
+// There is one outstanding control message at a time. The acknowledgement
+// and the state transition are independent, and can arrive in either order.
+static void net_host_control(unsigned index, unsigned op) {
+    SharedService *s = &service_group.entries[index];
+    service_group.selected = index;
+    net_host.ack = 0;
+    if (op == StartEntry) {
+        if (s->started)
+            fail("duplicate network service start", index);
+        s->started = 1;
+        s->status[1] = ServiceStarting;
+        s->status[6] = 2000;
+    } else if (s->status[1] != ServiceRunning || !(s->status[2] & 1))
+        fail("network service cannot stop", index);
+    if (!scm.released) {
+        scm.released = 1;
+        if (!exact(Write, channels[1].reply[1], "!", 1))
+            fail("network service startup", index);
+    } else
+        scm.control = (index << 8) | op;
+    scm.deadline = monotonic() + 10000000000ul;
+}
+static void net_host_progress(void) {
+    if (!net_host.phase) {
+        net_host.phase = NetStarting;
+        net_host_control(0, StartEntry);
+        return;
+    }
+    unsigned i = service_group.selected;
+    const u32 *status = service_group.entries[i].status;
+    if (net_host.phase == NetStarting) {
+        if (status[1] == ServiceStopped || status[1] == ServiceStopping)
+            fail("network service start failed", i);
+        if (!net_host.ack || status[1] != ServiceRunning || !(net_host.ready & (1u << i)))
+            return;
+        if (i + 1 < NetworkPorts) {
+            net_host_control(i + 1, StartEntry);
+            return;
+        }
+        for (unsigned j = 0; j < NetworkPorts; j++)
+            if (service_group.entries[j].status[1] != ServiceRunning)
+                fail("network service did not stay running", j);
+        net_host.phase = NetServing;
+        scm.deadline = 0;
+        if (!exact(Write, channels[0].reply[1], "!", 1))
+            fail("network client startup", 0);
+    } else if (net_host.phase == NetDraining && net_host.ack && status[1] == ServiceStopped) {
+        if (status[3] || status[4])
+            fail("network service stop failed", i);
+        if (i)
+            net_host_control(i - 1, 1);
+        else {
+            net_host.phase = NetStopped;
+            scm.deadline = 0;
+        }
+    } else if (net_host.phase == NetServing) {
+        for (unsigned j = 0; j < NetworkPorts; j++)
+            if (service_group.entries[j].status[1] != ServiceRunning)
+                fail("network service prematurely stopped", j);
+    }
+}
+static void net_host_disconnect(unsigned owner) {
+    if (!owner) {
+        if (net_host.phase != NetServing || net_host.active)
+            fail("network client disconnected with outstanding work", net_host.phase);
+        net_host.phase = NetDraining;
+        net_host_control(NetworkPorts - 1, 1);
+    } else if (net_host.phase != NetStopped || !group_idle())
+        fail("network service host disconnected", net_host.phase);
+}
+// Single synchronous caller. The host cannot select a destination process,
+// replay a completion, acknowledge another service's request, or supply
+// variable-length reply data. Original guest pointers never cross this port.
+static int request_valid(const Message *m) {
+    if (m->op == ResolveDns) {
+        if (m->n < 2 || m->n > DnsNameLimit || m->data[m->n - 1])
+            return 0;
+        for (unsigned i = 0; i + 1 < m->n; i++)
+            if (!m->data[i] || m->data[i] >= 128)
+                return 0;
+        return 1;
+    }
+    return m->op == NetworkQuery && !m->n && m->a > ResolverPort && m->a < NetworkPorts;
+}
+static int net_host_submit(unsigned owner, Message *m) {
+    if (!network_services || owner || net_host.phase != NetServing || net_host.active ||
+        !request_valid(m)) {
+        m->value = m->op == ResolveDns ? 123 : 87;
+        m->n = 0;
+        return 0;
+    }
+    if (net_host.number == 0xffffffffu)
+        fail("network service sequence exhausted", owner);
+    net_host.number++;
+    net_host.active = 1 + (m->op == ResolveDns ? ResolverPort : m->a);
+    scm.deadline = monotonic() + 5000000000ul;
+    return 1;
+}
+static int port_ready(unsigned index) {
+    return service_group.entries[index].status[1] != ServiceRunning ||
+           (net_host.active == index + 1 && !net_host.claimed);
+}
+static unsigned net_host_receive(unsigned index, Message *m, unsigned capacity) {
+    if (capacity != ServiceRequestBytes)
+        return 87;
+    if (service_group.entries[index].status[1] != ServiceRunning)
+        return 995;
+    net_host.ready |= 1u << index;
+    if (!port_ready(index)) {
+        m->c = ~0u;
+        return 0;
+    }
+    const Message *q = &channels[0].pending;
+    if (!request_valid(q))
+        fail("lost network request", index);
+    memset(m->data, 0, ServiceRequestBytes);
+    encode(m->data, 4, net_host.number);
+    encode(m->data + 4, 4, index ? q->b : q->a);
+    encode(m->data + 8, 4, index ? q->c : q->b);
+    encode(m->data + 12, 4, q->n);
+    memcpy(m->data + 16, q->data, q->n);
+    net_host.claimed = 1;
+    m->value = 1;
+    m->n = ServiceRequestBytes;
+    return 0;
+}
+static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
+    if (n || net_host.active != index + 1 || !net_host.claimed || m->a != net_host.number)
+        return 87;
+    Message *q = &channels[0].pending;
+    if (!request_valid(q))
+        fail("invalid network service completion", index);
+    u32 status = m->b, value = m->c, detail = m->view;
+    if (!status) {
+        if (index == ResolverPort) {
+            unsigned type = value == DnsPtr ? DnsTypePtr : DnsTypeA;
+            if (value > DnsPtr || (q->a != type && q->a != DnsTypeAny) || detail > DnsLife)
+                return 13;
+            q->a = value;
+            q->b = detail;
+            q->c = type;
+        } else {
+            if ((index == RoutePort && !value) || (index == ProfilePort && value > 5) ||
+                (index == ProxyPort && value != 1))
+                return 13;
+            q->a = value;
+        }
+    }
+    q->value = status;
+    q->n = 0;
+    net_host.active = net_host.claimed = 0;
+    scm.deadline = 0;
+    respond(&channels[0]);
+    m->value = 1;
+    return 0;
+}
+static void net_host_worker(unsigned owner, Message *m) {
+    u64 index = m->value - GroupStatus;
+    unsigned capacity = m->n;
+    m->n = m->value = 0;
+    unsigned code = 5;
+    if (network_services && owner == 1 && index < NetworkPorts &&
+        service_group.entries[index].registered)
+        code = m->op == NetworkReceive ? net_host_receive(index, m, capacity)
+                                       : net_host_complete(index, m, capacity);
+    if (code)
+        m->error = code;
+}

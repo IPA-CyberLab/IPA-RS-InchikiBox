@@ -107,6 +107,7 @@ timeout 35 tests/key-storage keytimes
 timeout 30 tests/control
 timeout 45 tests/service-query
 timeout 60 tests/service-group
+timeout 90 tests/network-services
 timeout 60 tests/winsock
 timeout 30 tests/reconnect
 timeout 30 tests/browser

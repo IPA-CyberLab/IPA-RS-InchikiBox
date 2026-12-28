@@ -24,6 +24,7 @@ static u64 rpc(Message *m) {
     }
     return registry_operation(0, m);
 }
+static u32 process_id = 4;
 #include "../src/dnsapi.h"
 #include "../src/winhttp.h"
 static void set(u64 key, const u16 *name, u32 type, const void *data, u32 bytes) {

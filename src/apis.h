@@ -3,6 +3,7 @@
 enum {
     StreamCall,
     WinsockCall,
+    NetworkServiceCall,
     HttpCall,
     DnsCall,
     IpHelperCall,

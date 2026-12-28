@@ -1645,3 +1645,12 @@ Windows 11 26H2、2026-12-28 確認。Windows の [DNS クライアントの動�
 - [WinHttpCrackUrl](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpcrackurl) の [URL_COMPONENTS](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/ns-winhttp-url_components) を 104 バイトで扱う。HTTP と HTTPS について UTF-16 の範囲を返す方法と部品ごとのコピーに対応。IPv6 リテラル、エスケープ変換は未対応。
 - [ユーザー設定](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetieproxyconfigforcurrentuser) は当該セッションの仮想 HKCU の Internet Settings だけから読む。ProxyEnable、ProxyServer、ProxyOverride、AutoConfigURL を扱う。設定が存在しないときは 2。返却文字列の所有者はゲストで、GlobalFree で解放する。回線ごとのバイナリ設定、ポリシー、実在するブラウザーとの同期には未対応。
 - [自動検出](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpdetectautoproxyconfigurl) は DHCP リースのない仮想ネットワークを前提に、指定があればセッション内で wpad を照会する。検出できなければ [12180](https://learn.microsoft.com/en-us/windows/win32/winhttp/error-messages)。[WinHttpGetProxyForUrl](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpgetproxyforurl) は設定と URL を検査する。PAC の取得・実行は非対応のためエラー 50 とし、暗黙の直接接続はしない。
+
+## ネットワークサービス用 Windows PE
+
+Windows 11 26H2 を対象とし、2026-12-28 に [DNS Client](https://learn.microsoft.com/en-us/windows-server/networking/dns/queries-lookups)、[IP アドレス表](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getipaddrtable)、[接続状態](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getnetworkconnectivityhint)、[WinHTTP 自動検出](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpdetectautoproxyconfigurl)、[状態遷移](https://learn.microsoft.com/en-us/windows/win32/services/service-status-transitions) を確認した。専用プロファイルの役割分担と内部通信は独自の設計であり、Windows 内部のサービス間プロトコルとの互換性は意図しない。
+
+- [仲介プロセス](../src/networkhost.h) は事前に指定された 2 本の PE を別の隔離プロセスに置く。サービスホストが各機能の依存先を調べ、実行中と報告し、要求受信状態になってからアプリの起動を許す。無関係なホストや起動失敗時には利用側を開始しない。アプリの SCM 権限は照会に限る。
+- [ゲスト用の内部 DLL](../src/serviceport.h) は自作の受信と完了の 2 操作。サービス側の登録済みハンドルとスレッドを照合する。クライアントの同期照会は 1 件までで、ASCII の名前と固定長の値だけを渡す。応答の番号と範囲を確認する。IPC の上限は他のモードと同じ。アプリ終了時は起動順の逆に停止し、各応答と停止状態の両方を待つ。
+- [コード](../guest/network) は照会に応じて処理し、待ち時間は仲介側でブロックする。ゲストから DNS のレコードと TTL、IPv4 の経路、アダプターの接続状態、WPAD 候補の有無を計算する。サービスが自分の API を呼んだ場合は基礎データを返し、同じキューに再帰しない。ネットワークは同じセッションのループバックに限定する。
+- DNS の正の応答はサービスで最大 8 件、利用側で最大 3 件をキャッシュする。残り時間の端数を考慮し、利用側では 1 秒早く失効させる。明示的なフラグを伴う照会は必ずサービスに渡す。未知のアプリを実行できる隔離保証や DNS の外部送信権限は追加していない。

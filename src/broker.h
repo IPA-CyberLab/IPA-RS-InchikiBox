@@ -44,7 +44,7 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (m->n > FileBytes)
         return 0;
     int payload =
-        reply ? (m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
+        reply ? (m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
@@ -204,6 +204,7 @@ static void respond(Channel *c) {
 #include "scm.h"
 #include "loopback.h"
 #include "dnsbroker.h"
+#include "networkhost.h"
 #include "family.h"
 #include "devbus.h"
 #include "desk.h"
@@ -248,6 +249,13 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         assign_packets(owner, m->b);
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
+        if (id - SERVICE_PORT_WAIT < NetworkPorts) {
+            if (!network_services || owner != 1)
+                fail("invalid network service wait", owner);
+            if (port_ready(id - SERVICE_PORT_WAIT))
+                awake |= 1u << (j / 16);
+            continue;
+        }
         if (id - NET_WAIT_BASE < ThreadLimit) {
             if (net_ready(owner, id - NET_WAIT_BASE))
                 awake |= 1u << (j / 16);
@@ -448,6 +456,16 @@ static void handle_request(unsigned i) {
     }
     if (m->op == RetireThread && child_mode && i && !m->a)
         launched[i].primary = (Completion){.done = 1, .status = m->b};
+    if (m->op == NetworkReceive || m->op == NetworkComplete) {
+        net_host_worker(i, m);
+        respond(c);
+        return;
+    }
+    if (m->op == NetworkQuery || (m->op == ResolveDns && !i && network_services)) {
+        if (!net_host_submit(i, m))
+            respond(c);
+        return;
+    }
     if (m->op == ResolveDns) {
         dns_request(&loopback->dns, m, monotonic());
         respond(c);
@@ -625,7 +643,7 @@ static _Noreturn void broker(void) {
     greeting[8] = '!';
     for (unsigned i = 0; i < clients; ++i) {
         int deferred =
-            (service_mode && i == 1) || (child_mode && i) || (device_mode && !service_mode && !i);
+            network_services || (service_mode && i == 1) || (child_mode && i) || (device_mode && !service_mode && !i);
         if (!exact(Write, channels[i].reply[1], greeting, deferred ? 8 : 9))
             quit(255);
     }
@@ -636,6 +654,8 @@ static _Noreturn void broker(void) {
     unsigned remaining = clients;
     int result[Clients] = {0};
     while (remaining) {
+        if (network_services)
+            net_host_progress();
         int input = -1;
         u64 limit = ~0ul;
         if (interactive) {

@@ -1,0 +1,48 @@
+// Private, fixed-size messages between the Windows service threads and
+// the virtual network broker. No guest pointer is part of this ABI.
+#include "../../tests/services/winsvc.h"
+typedef unsigned char B;
+typedef unsigned long long Q;
+typedef struct {
+    D number, argument, flags, bytes;
+    char name[256];
+} Request;
+typedef struct {
+    D value, detail;
+} Reply;
+typedef struct {
+    H next;
+    char *name;
+    W type, length;
+    D flags, ttl, reserved;
+    union {
+        D address;
+        char *host;
+    } data;
+} Record;
+typedef struct {
+    D address, index, mask, broadcast, fragment;
+    W unused, flags;
+} Address;
+typedef struct {
+    D count;
+    Address rows[64];
+} Addresses;
+typedef struct Adapter {
+    D size, index;
+    struct Adapter *next;
+    H name, unicast, anycast, multicast, dns, suffix, description, label;
+    B hardware[8];
+    D phys, flags, mtu, type, status;
+} Adapter;
+_Static_assert(sizeof(Request) == 272 && sizeof(Address) == 24, "network ABI");
+_Static_assert(__builtin_offsetof(Record, data) == 32 && __builtin_offsetof(Adapter, status) == 104,
+               "Windows ABI");
+API int IbReceiveServiceRequest(H, Request *, D);
+API int IbCompleteServiceRequest(H, D, D, D, D);
+API Q GetTickCount64(void);
+API D DnsQuery_A(const char *, W, D, void *, Record **, void *);
+API void DnsFree(H, D);
+API D GetIpAddrTable(Addresses *, D *, int);
+API D GetAdaptersAddresses(D, D, H, Adapter *, D *);
+enum { Dns, Routes, Profiles, AutoProxy, Count };

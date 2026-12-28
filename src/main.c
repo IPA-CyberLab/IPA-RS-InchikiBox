@@ -30,6 +30,7 @@
 #include "exception.h"
 #include "services.h"
 #include "winsock.h"
+#include "serviceport.h"
 #include "winhttp.h"
 #include "iphelper.h"
 #include "driver.h"
@@ -335,7 +336,10 @@ void boot(long *args) {
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
     int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
-    service_mode = shared_service || driver_service ||
+    network_services = count == 3 && same_option((char *)files[0], "--network-services");
+    if (network_services)
+        configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc");
+    service_mode = network_services || shared_service || driver_service ||
                    ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
     if (service_mode && count == 4) {
         if (shared_service)
@@ -368,7 +372,8 @@ void boot(long *args) {
              "[--interactive] [--installed] --desktop[-wide|-rows] a.exe b.exe | "
              "--child|--volume-child a.exe b.exe | "
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
-             "--service [NAME] a.exe b.exe | --service-group NAME[,NAME...] a.exe b.exe}",
+             "--service [NAME] a.exe b.exe | --service-group NAME[,NAME...] a.exe b.exe | "
+             "--network-services a.exe host.exe}",
              0);
     headless = !desktop;
     if (no_foreground && !headless)

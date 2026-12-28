@@ -1,0 +1,56 @@
+#!/bin/bash
+# The four real guest entry points must start before the client runs.
+# Both executables run in this broker. There is no upstream DNS or TCP.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in guest/network tests/{scquery,dns,iphelper,wsname,http,scgroup}; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+names=(Dnscache iphlpsvc netprofm WinHttpAutoProxySvc)
+printf '%s state 4\n' "${names[@]}" >"$work/running"
+cp "$work/running" "$work/all"
+printf '%s open-error 1060\n' msiserver Tailscale >>"$work/all"
+run() {
+    local rc=0
+    timeout 12 build/inchiki --args "$1" --network-services "$2" "$3" >"$work/$4.log" 2>"$work/$4.err" || rc=$?
+    if [[ $rc != "$5" ]]; then
+        echo "Network service test $4 exited $rc, expected $5" >&2
+        cat "$work/$4.err" >&2
+        return 1
+    fi
+}
+pair() {
+    local app=$1 host=$2 label=$1-$2
+    local job=guest/network/$host.exe ctl=tests/scquery/$app.exe
+    run "${names[*]}" "$ctl" "$job" "$label" 0
+    cmp "$work/running" "$work/$label.log"
+    run "${names[*]} msiserver Tailscale" "$ctl" "$job" "$label" 2
+    cmp "$work/all" "$work/$label.log"
+    for suite in dns iphelper wsname http; do
+        run private "tests/$suite/$app.exe" "$job" "$label" 0
+        [[ ! -s $work/$label.log ]]
+    done
+    echo "Network services client=$app host=$host running, DNS, routes, profiles, WPAD and shutdown passed"
+}
+pids=()
+for c in x86_64 aarch64; do
+    for s in x86_64 aarch64; do
+        pair "$c" "$s" &
+        pids+=("$!")
+    done
+done
+result=0
+for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+[[ $result == 0 ]]
+# A different dispatcher cannot release the client and produce any output.
+run "${names[*]}" tests/scquery/x86_64.exe tests/scgroup/aarch64/job.exe bad 255
+[[ ! -s $work/bad.log ]]
+grep -q 'network service host disconnected' "$work/bad.err"
+# The actual service PE cannot claim a port when run as an ordinary app.
+rc=0
+timeout 6 build/inchiki guest/network/aarch64.exe >"$work/no" || rc=$?
+[[ $rc == 77 && ! -s $work/no ]]
+echo 'Network profile rejected an unrelated service host and an unregistered worker'

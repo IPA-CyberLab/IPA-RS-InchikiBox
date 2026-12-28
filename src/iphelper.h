@@ -1,3 +1,4 @@
+#include "networkquery.h"
 // The session broker has one IPv4 unicast endpoint and no default route.
 // Addresses embedded in results are *guest* addresses in the caller's
 // buffer. No host adapter enumeration, resolver configuration, or I/O.
@@ -230,6 +231,13 @@ static u32 iphelper_api(unsigned id, const u64 *a) {
                 return 50;
             dst = decode(p + 4, 4);
         }
+        if (delegated_network()) {
+            u32 index;
+            code = network_query(RoutePort, dst, 0, &index);
+            if (!code)
+                save(a[1], 4, index);
+            return code;
+        }
         if (dst != ip_local_v4())
             return IpNoRoute;
         save(a[1], 4, IpIndex);
@@ -240,12 +248,17 @@ static u32 iphelper_api(unsigned id, const u64 *a) {
         int per_interface = id == ApiGetNetworkConnectivityHintForInterface;
         if (!a[per_interface])
             return IpInvalid;
-        if (per_interface && (u32)a[0] != IpIndex)
+        u32 level = 1; // NetworkConnectivityLevelHintNone
+        if (delegated_network()) {
+            code = network_query(ProfilePort, per_interface ? a[0] : 0, per_interface, &level);
+            if (code)
+                return code;
+        } else if (per_interface && (u32)a[0] != IpIndex)
             return 1168;
         // A lone loopback is not a connection to another machine.
         buf = access_at(a[per_interface], 12, W);
         memset(buf, 0, 12);
-        encode(buf, 4, 1); // NetworkConnectivityLevelHintNone
+        encode(buf, 4, level);
         return 0;
     }
     default:

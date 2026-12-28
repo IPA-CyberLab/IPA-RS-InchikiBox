@@ -1,0 +1,31 @@
+// Private PE import surface of the network service host. The service
+// status handle identifies a single port within this session only.
+static u64 serviceport_api(unsigned id, const u64 *a) {
+    if (!network_services || process_id != 8 || a[0] - GroupStatus >= NetworkPorts)
+        return error(5);
+    unsigned slot = a[0] - GroupStatus;
+    ServiceThread *s = service_threads + slot;
+    if (!s->thread || s->thread != running || s->stopped || nesting || in_callback)
+        return error(5);
+    if (id == ApiIbReceiveServiceRequest) {
+        if (!a[1] || (u32)a[2] != ServiceRequestBytes)
+            return error(87);
+        u8 *p = access_at(a[1], ServiceRequestBytes, W);
+        Message m = {.op = NetworkReceive, .value = a[0], .n = ServiceRequestBytes};
+        if (!rpc(&m)) {
+            if (m.c == ~0u)
+                return block_until(SERVICE_PORT_WAIT + slot, 0, 0xffffffffu);
+            return 0;
+        }
+        if (m.n != ServiceRequestBytes)
+            fail("invalid service request length", m.n);
+        memcpy(p, m.data, m.n);
+        return 1;
+    }
+    if (id == ApiIbCompleteServiceRequest) {
+        Message m = {
+            .op = NetworkComplete, .value = a[0], .a = a[1], .b = a[2], .c = a[3], .view = a[4]};
+        return rpc(&m);
+    }
+    fail("unimplemented service port", id);
+}

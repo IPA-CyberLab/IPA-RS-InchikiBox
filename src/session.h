@@ -212,6 +212,9 @@ enum {
     NetReceive,
     NetClose,
     ResolveDns,
+    NetworkQuery,
+    NetworkReceive,
+    NetworkComplete,
     Key,
     Chunk = 256
 };

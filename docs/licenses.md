@@ -576,3 +576,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### WinHTTP
 
 2026-12-28、[API](../src/winhttp.h)、[URL 処理](../src/httpurl.h)、[設定読取](../src/httpproxy.h)、[PE 試験](../tests/http)、[メモリー上のレジストリ試験](../tests/httpopts.c) は自作 MIT。宣言、DEF、PE は自作および確認済み LLVM 18.1.3 による生成分だけ。Windows DLL、HTTP ライブラリ、プロキシ自動設定用スクリプトエンジンは取り込んでいない。
+
+### ネットワークサービスの PE
+
+2026-12-28、[サービスホスト](../guest/network) と [ビルド手順](../tools/network-host) は自作 MIT。[共有プロセス試験](../tests/services/winsvc.h) の自作 ABI 宣言を利用した。両 ISA の PE は監査済み LLVM 18.1.3 で CRT をリンクせず生成。自作 DEF が指定する Windows API 名と、独自の ibservice.dll の受信・応答のシンボルだけをインポートする。純正 DLL、svchost.exe、Tailscale のコードやパッケージは含まない。PE はサーバー側の任意の起動用成果物で、Windows クライアントに送らない。

@@ -12,7 +12,9 @@ enum {
     ScStatusHandle = 0x80000
 };
 #define CONTROL_WAIT 0xfffffffffffff001ul
-static int service_mode, device_mode;
+static int service_mode, device_mode, network_services;
+static void net_host_ack(unsigned failure);
+static void net_host_disconnect(unsigned owner);
 static unsigned service_type(void) {
     return device_mode ? ServiceKernel : ServiceOwn;
 }
@@ -103,6 +105,10 @@ static int sc_idle(void) {
     return service_group.count ? group_idle() : scm.status[1] == ServiceStopped;
 }
 static void sc_complete(unsigned failure) {
+    if (network_services) {
+        net_host_ack(failure);
+        return;
+    }
     Channel *c = &channels[0];
     if (!c->pid || (c->pending.op != ScStart && c->pending.op != ScControl))
         fail("orphan service response", failure);
@@ -322,6 +328,10 @@ static void service_request(unsigned owner, Channel *channel) {
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
+    if (network_services) {
+        net_host_disconnect(i);
+        return;
+    }
     if (!service_mode) {
         for (unsigned j = 0; j < scm.count; ++j)
             if (scm.handles[j].owner == i)

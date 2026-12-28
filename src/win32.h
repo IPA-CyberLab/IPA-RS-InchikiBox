@@ -251,6 +251,13 @@ static void gateway(void) {
     case HttpCall:
         reg[0] = winhttp_api(id, a);
         break;
+    case NetworkServiceCall: {
+        u64 result = serviceport_api(id, a);
+        if (threads[running].state == Blocked)
+            return;
+        reg[0] = result;
+        break;
+    }
     case ServiceCall:
         reg[0] = service_api(id, a);
         break;

@@ -1,4 +1,5 @@
 #include "ipstrings.h"
+#include "networkquery.h"
 // DNSAPI allocates an independent result for each caller. Windows handles
 // DNS records and DnsQueryConfig's LocalAlloc buffers differently.
 static u32 dns_config(const u64 *a) {
@@ -32,7 +33,32 @@ static u32 dns_config(const u64 *a) {
         ip_write_name(access_at(dest, size, W), wide, text);
     return 0;
 }
+// Hold only successful service replies in this process. Charge every
+// lookup to the monotonic clock and expire a second early, since the
+// service may round the remaining TTL up to a whole second. Explicit
+// flags, including BYPASS_CACHE, always reach the service.
+static u64 dns_valid[3];
 static u32 dns_query_local(const char *name, u32 type, u32 flags, Message *m) {
+    int cache = delegated_network() && (type == DnsTypeA || type == DnsTypePtr);
+    u64 now = 0;
+    if (cache) {
+        m->op = Timestamp;
+        now = rpc(m);
+        if (!flags) {
+            for (unsigned k = 0; k <= DnsPtr; ++k) {
+                if ((k == DnsPtr) != (type == DnsTypePtr) || now >= dns_valid[k])
+                    continue;
+                char canon[sizeof DNS_REVERSE];
+                dns_text(k, canon);
+                if (!ip_label(name, canon))
+                    continue;
+                m->a = k;
+                m->b = (dns_valid[k] - now + DNS_SECOND - 1) / DNS_SECOND;
+                m->c = type;
+                return 0;
+            }
+        }
+    }
     m->op = ResolveDns;
     m->a = type;
     m->b = flags;
@@ -40,7 +66,15 @@ static u32 dns_query_local(const char *name, u32 type, u32 flags, Message *m) {
     if (m->n > DnsNameLimit)
         return 123;
     memcpy(m->data, name, m->n);
-    return rpc(m);
+    u32 status = rpc(m);
+    if (!status && cache) {
+        if (m->a > DnsPtr || m->c != type || (m->a == DnsPtr) != (type == DnsTypePtr) ||
+            m->b > DnsLife)
+            fail("invalid DNS service reply", m->a);
+        if (!flags || flags == DnsBypass)
+            dns_valid[m->a] = m->b > 1 ? now + (m->b - 1) * DNS_SECOND : 0;
+    }
+    return status;
 }
 static u32 dns_query_record(unsigned id, const u64 *a) {
     if (!a[4])

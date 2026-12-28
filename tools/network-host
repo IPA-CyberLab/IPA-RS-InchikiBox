@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+dir=guest/network
+mkdir -p build/network
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/network/$arch
+    [[ ! -e $out.exe ]]
+    libraries=()
+    for dll in kernel32 advapi32 iphlpapi dnsapi ibservice; do
+        llvm-dlltool -m "$m" -d "$dir/$dll.def" -l "$out-$dll.lib"
+        libraries+=("$out-$dll.lib")
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Wall -Wextra -Werror -Wno-unused-function -c "$dir/host.c" -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "${libraries[@]}"
+done
+(cd build/network && sha256sum *.exe >SHA256SUMS)
+cmp guest/network/SHA256SUMS build/network/SHA256SUMS
