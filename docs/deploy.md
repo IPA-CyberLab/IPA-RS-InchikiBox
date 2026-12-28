@@ -267,3 +267,25 @@ done
 - 両セッションの ConfigMap は 4 本とも同じバイト列を含む。`items` で `Inbox.exe` と `Note Pad.exe` のみを読み取り専用でマウントする。`inkpad` は一覧が x64 で編集が ARM64、`inkpad-reverse` は逆。ノード指定は PE の選択に影響しない。関連付けと本文はセッションごとの PVC に保存する。
 - ローカルの再現は `tools/host && tools/unit && tools/oci && tests/pod-inkpad`。[試験](../tests/pod-inkpad) は各定義の引数を個別に検証し、ConfigMap の復号結果で起動する。2 組で同名のファイル、窓、クリップボードを用い、再接続、別セッションの接続情報の拒否、誤った保存領域での起動拒否とバイト不変、CPU の役割を替えた再開を調べる。アプリ自身の再読込に加え、すべてのプロセスが終了してから [別の検査プログラム](../tests/inkpad/verify.h) が本文と仮想 HKCU の 2 個の文字列を照合する。
 - この試験は Kubernetes のスケジューリングや実際の CNI、CSI、Pod 間の遮断を検証しない。保存領域の識別子は取り違えを検出するもので、悪意ある改変への耐性や暗号化を保証しない。
+
+### メモ帳の初回導入と再開
+
+Kubernetes v1.38 の [init コンテナ](https://kubernetes.io/docs/concepts/workloads/pods/init-containers/) と上記の ConfigMap を使う。初回だけ専用のコンテナがセッション領域を作成した後、別のコンテナで導入用の PE を実行する。実行するアプリ、照合用の ConfigMap、インストーラー、識別子付きの保存先を区別する。
+
+```bash
+# 上節の image、名前空間、ポリシー、アプリ、PVC の定義を使用する。
+# 同じ空の PVC に対して直接起動とインストーラーの片方だけを選ぶ。
+for tenant in east west; do
+    out="build/inkpad-$tenant"
+    plan=(tools/tenant-plan "$tenant" desk)
+    cpu=aarch64 role=inkpad
+    if [[ $tenant == west ]]; then cpu=x86_64 role=inkpad-reverse; fi
+    "${plan[@]}" inkpad-package "$cpu" >"$out/installer.yaml"
+    "${plan[@]}" pod "$image" any new "$role-setup-$cpu" >"$out/install.yaml"
+    "${plan[@]}" pod "$image" any resume "$role-installed" >"$out/installed.yaml"
+done
+```
+
+- `inkpad` は x64 版一覧と ARM64 版メモ帳、`inkpad-reverse` はその逆。末尾の `$cpu` はインストーラーの ISA。`any` を `x86_64` や `aarch64` に替えてもアプリとインストーラーの選択は変わらない。
+- 初回は `install.yaml` で起動する。アプリ終了後に再開する場合は同じ組の `installed.yaml` だけを使用する。初回の途中失敗は自動上書きせず、部分的に書かれた保存先を調査する。再開ではインストーラーをマウントせず、保存済みの PE 全体と参照用の PE が一致する場合に限って実行する。インストール先の変更やアプリを入れ替える処理はこの Pod に含めない。
+- `tools/host && tools/unit && tools/oci && tests/pod-inkpad --installed` は、生成した init コンテナと本体のコマンド配列を読み戻してワークスペースで検査する。コンテナごとに `/pe` の投影を分け、権限と上限の設定、スコープの個数を確認する。実クラスタの試験結果とは区別する。

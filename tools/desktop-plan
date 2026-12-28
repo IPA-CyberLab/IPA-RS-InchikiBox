@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C
 usage() {
-    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
+    echo 'usage: tools/desktop-plan fixtures [inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray] | package|tray-package|kanban-package|inkpad-package x86_64|aarch64 | claim SESSION STORAGECLASS | IMAGE@sha256:... x86_64|aarch64|any SESSION ephemeral|new|resume [inkpad|inkpad-reverse|inkpad[-reverse]-setup-{x86_64,aarch64}|inkpad[-reverse]-installed|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|kanban-setup-x86_64|kanban-setup-aarch64|kanban-installed|setup-x86_64|setup-aarch64|installed|tray-setup-x86_64|tray-setup-aarch64|tray-installed]' >&2
     exit 2
 }
 session() {
@@ -14,11 +14,12 @@ package() {
     case $1 in x86_64|aarch64) ;; *) usage ;; esac
     if [[ ${2:-} == tray-package ]]; then directory=tests/traysetup; fi
     if [[ ${2:-} == kanban-package ]]; then directory=tests/deskpack; fi
+    if [[ ${2:-} == inkpad-package ]]; then directory=tests/inksetup; fi
     (cd "$directory" && sha256sum -c --quiet SHA256SUMS)
     setup=$directory/$1.exe
     installer=inchiki-setup-$(sha256sum "$setup" | cut -c1-24)
 }
-if [[ $# == 2 && ( $1 == package || $1 == tray-package || $1 == kanban-package ) ]]; then
+if [[ $# == 2 && ( $1 == package || $1 == tray-package || $1 == kanban-package || $1 == inkpad-package ) ]]; then
     package "$2" "$1"
     cat <<CONFIG
 apiVersion: v1
@@ -58,7 +59,9 @@ if [[ $# == 2 && $1 == fixtures ]]; then
     case "$2" in inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban|tray) program=$2 ;; *) usage ;; esac
 elif [[ $# == 5 ]]; then
     case "$5" in
-        inkpad-reverse) program=inkpad; reverse=1 ;;
+        inkpad-reverse|inkpad-reverse-setup-x86_64|inkpad-reverse-setup-aarch64|inkpad-reverse-installed)
+            program=inkpad; reverse=1 ;;
+        inkpad-setup-x86_64|inkpad-setup-aarch64|inkpad-installed) program=inkpad ;;
         inkpad|panels|choices|postcard|form|dispatch|stamp|courier|shelf|almanac|indexcards|cardkeys|cardpopup|sticky|kanban) program=$5 ;;
         kanban-installed|kanban-setup-x86_64|kanban-setup-aarch64) program=kanban ;;
         tray-installed|tray-setup-x86_64|tray-setup-aarch64) program=tray ;;
@@ -110,6 +113,15 @@ fi
 installer=
 installed=0
 child=
+if [[ $program == inkpad && $5 != inkpad && $5 != inkpad-reverse ]]; then
+    installed=1
+    if [[ $5 == *-installed ]]; then
+        [[ $4 == resume ]] || usage
+    else
+        [[ $4 != resume ]] || usage
+        package "${5##*-setup-}" inkpad-package
+    fi
+fi
 if [[ $program == kanban && $5 != kanban ]]; then
     installed=1
     if [[ $5 == kanban-installed ]]; then
@@ -178,8 +190,14 @@ awk -v program="$program" -v reverse="$reverse" -v mode="$4" -v package="$instal
             next
         }
         if(program=="inkpad") {
+            sub(/name: install-folio$/, "name: install-inkpad")
+            if(/command: .*"\/pe\/setup.exe"/) {
+                print "      command: [\"/inchiki\", \"--state\", \"/data/desktop.ibs\","
+                print "                \"--args\", \"" (reverse ? "--install-arm64" : "--install-x64") "\", \"/pe/setup.exe\"]"
+                next
+            }
             if(/"--interactive", "serve"/)
-                sub(/"serve"/, "\"--defer-child\", \"serve\"")
+                sub(/"serve"/, (installed ? "\"--installed\", " : "") "\"--defer-child\", \"serve\"")
             if(/"\/inchiki", "\/pe\/x86_64.exe", "\/pe\/aarch64.exe"/) {
                 sub(/x86_64.exe/, "Inbox.exe")
                 sub(/aarch64.exe/, "Note Pad.exe")

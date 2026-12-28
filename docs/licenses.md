@@ -492,3 +492,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 ### SHLWAPI の関連付け照会
 
 2026-12-28。API 名、引数、定数は [設計に列挙した公開仕様](design.md#ファイルを開く前の関連付け照会) を参照。PE 上のモジュールの表、ゲストへの書き戻し、登録照会、`tests/assocwide/shlwapi.def` と試験プログラムは自作 MIT。Ubuntu LLVM 18.1.3 でビルドした [比較用](../tests/assocprobe/SHA256SUMS) は KERNEL32 と SHLWAPI、[セッション内試験用](../tests/assocquery/SHA256SUMS) はさらに ADVAPI32 と SHELL32 をインポートする。純正 DLL を含めず、Linux 上では自作の関数を解決する。ARM64 のビルド時にローカル構造体の複製で `memcpy` が未解決になったため、静的な初期値に改訂した。CRT、SDK、追加のライブラリ、外部素材は導入していない。
+
+### 文書アプリのインストーラー
+
+2026-12-28。`tests/inksetup`、`tests/inkobstacle`、試験、Pod 生成の追加分は自作 MIT。既存の Ubuntu LLVM 18.1.3（1:18.1.3-1ubuntu1）と既存のビルド用 `od`、`awk` により、[一覧](../tests/letterbox/SHA256SUMS) と [メモ帳](../tests/inkpad/SHA256SUMS) の AMD64、ARM64 の計 4 本を変換せず符号なしバイトの初期値にする。出力の [インストーラー](../tests/inksetup/SHA256SUMS) 各 1 本に 4 本が各 1 回含まれることを確認した。外側の PE のインポートは KERNEL32 と ADVAPI32。[競合試験](../tests/inkobstacle/SHA256SUMS) はさらに SHELL32 を使用。いずれも自作宣言とインポート定義を使用し、SDK、CRT、追加のライブラリや純正素材を含めない。インストーラーは試験用 ConfigMap として渡し、OCI 本体やリモートクライアントには追加しない。競合用 PE は試験だけで使う。

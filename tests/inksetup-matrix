@@ -1,0 +1,65 @@
+#!/bin/bash
+# Exercise installation, conflicts, rollback and removal from other guests.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in inksetup inkobstacle; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+scope=apps/notes
+fresh() {
+    state=$dir/$cpu-$role-$1
+    build/inchiki --state-scope "$scope" --create-state "$state"
+}
+step() {
+    local rc=0
+    timeout 10 build/inchiki --state-scope "$scope" --state "$state" --args "$3" \
+        "tests/$1/$2.exe" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc != "$4" || -s $dir/out || -s $dir/err ]]; then
+        echo "$cpu $role $1 $2 $3 expected $4, got $rc" >&2
+        cat "$dir/err" >&2
+        exit 1
+    fi
+}
+other() { step inkobstacle "$peer" "$1" 0; }
+for cpu in x86_64 aarch64; do
+    peer=x86_64
+    if [[ $cpu == x86_64 ]]; then peer=aarch64; fi
+    for role in x64 arm64; do
+        fresh lifecycle
+        step inksetup "$peer" --check 5
+        step inksetup "$cpu" --other 9
+        step inksetup "$cpu" "--install-$role" 0
+        step inksetup "$peer" --check 0
+        step inksetup "$cpu" "--install-$role" 80
+        for edit in change extra; do
+            other "--$edit"
+            step inksetup "$cpu" --check 5
+            step inksetup "$peer" --remove 5
+            if [[ $edit == change ]]; then other --restore; else other --repair; fi
+            step inksetup "$peer" --check 0
+        done
+        step inksetup "$peer" --remove 0
+        step inksetup "$cpu" --check 5
+        step inksetup "$cpu" --remove 5
+        other --empty
+        step inksetup "$peer" "--install-$role" 0
+        other --replace
+        step inksetup "$cpu" --check 5
+        step inksetup "$cpu" --remove 5
+        other --verify-replaced
+
+        fresh conflict
+        other --collision
+        step inksetup "$cpu" "--install-$role" 80
+        other --verify-collision
+
+        fresh owner
+        other --claim
+        step inksetup "$cpu" "--install-$role" 183
+        other --verify-claim
+        echo "Note installer=$cpu, inbox=$role, verifier=$peer passed (conflicts, rollback, changes, removal)"
+    done
+done

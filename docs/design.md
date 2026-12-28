@@ -1507,3 +1507,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [SHLWAPI の仮想モジュール](../src/sysimage.h) から、要求された文字列の種類に応じて [仮想 HKCU を読み取る](../src/assocquery.h)。ドットから始まる拡張子で、ProgID、文書の表示名、open の登録コマンド、実行ファイルの絶対名を照会する。登録コマンドと実行ファイルには既存の起動許可と同じ制限をかける。照会だけで実行権限やプロセスハンドルを与えない。更新を見落とさないように都度読み直す。
 - `pcchOut` は 32 ビットの文字数。終端を含む W 版の UTF-16 単位数と A 版の CP932 バイト数を区別する。出力先 NULL で S_FALSE、十分な容量で S_OK。現在は容量不足で E_POINTER と必要量を返し、出力を保持する。ASSOCF_NOTRUNCATE の指定の有無や A 版の差は補助 Windows の比較対象とする。未対応の照会種類やフラグは E_NOTIMPL。成功、容量照会、失敗を HRESULT で区別する。
 - 対象外は既定アプリの統合、HKLM、実行ファイル名や URI からの逆引き、間接リソースの表示名、シェル拡張、任意の動詞と未承認アプリ。表示名は ProgID キーの既定の REG_SZ に限定する。[比較用 PE](../tests/assocprobe/client.c) は既存の `.exe` と未登録を想定した拡張子だけを照会する。比較用 Windows で登録内容を変更しない。
+
+### 一覧とメモ帳の導入と削除
+
+日本語版 Windows 11 26H2 の API を対象にした独自の [導入用 PE](../tests/inksetup/setup.c)。2026-12-28 に Microsoft の [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)、[DeleteFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-deletefilew)、[RegCreateKeyExW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regcreatekeyexw)、[RegQueryInfoKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regqueryinfokeyw)、[RegDeleteKeyW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletekeyw)、[RegDeleteValueW](https://learn.microsoft.com/en-us/windows/win32/api/winreg/nf-winreg-regdeletevaluew) を確認した。
+
+- インストーラーの ISA、一覧と編集側の配置、ホストの ISA は独立。配布用の試験 PE をバイト列のまま内蔵する。`--install-x64` は一覧が AMD64 で編集側が ARM64、`--install-arm64` は逆。書き込みを `CREATE_NEW` に限り、両方を読み戻す。HKCU の `Software\Classes` に専用の ProgID、起動コマンド、最後に拡張子を登録する。既存のキーを開いた場合は変更せず、今回作った専用のキーとファイルだけを逆順に消す。共有する上位キーは残す。
+- `--check` と `--remove` はファイル全体、既定値の型・長さ・終端込みデータ、キーごとの子と値の件数を確認する。変更や追記があれば 5 で停止する。削除後の本文は新しい構成でも読める。導入と削除は他のプロセスを止めた専用の試験領域に限定する。確認から削除までの同時変更や途中の電源断を含む一括復元は未実装。同一内容を持つ別の導入元の所有権は区別できない。Windows Installer サービス、MSI、昇格や既定アプリ選択の検証は別課題。
+- `Note Pad.exe` が作成できても `--installed` の照合で拒否された。インストール済み PE と DLL のファイル名には、仮想ディスクと同じ [単一要素の検査](../src/paths.h) を適用した。予約デバイス名、末尾の空白やピリオド、パス区切り、ワイルドカードは拒否。IPC オブジェクトの名付け規則は従来どおり。ファイルはブローカーが承認された長さと全バイトを比較してから保護し、ワーカーへ渡す。子の実行時にも独立して照合する。

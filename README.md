@@ -430,6 +430,8 @@ tools/class-probe argvfirst argvquoted argvslash argvenv argvlocal winnameedge w
 
 `tools/host && tools/unit && tests/inkpad-ui` で、[文書一覧](tests/letterbox) だけを表示してから、関連付けた [メモ帳](tests/inkpad) を同じ画面に起動します。親と子の CPU を入れ替えながら、編集、再接続、保存、全プロセス終了後の読み直しを確認します。空のビルド先での PE 生成は `tools/class-probe letterbox inkpad` です。[手元からの操作](docs/remote.md#文書を開いて別のアプリで編集する) と [2 セッション用の Pod 定義](docs/deploy.md#文書の関連付けと-2-つのデスクトップ) を用意しています。
 
+一覧とメモ帳をゲスト自身が導入する場合、`tests/inksetup-matrix`、`tests/inksetup-pins`、`tests/inkpad-ui --installed` で、衝突時の後始末、起動する PE の検査、編集から削除・再導入までを再現できます。[操作手順](docs/remote.md#メモ帳を導入して本文を残す) と [サーバー側の手順](docs/deploy.md#メモ帳の初回導入と再開) を分けています。
+
 ### プロセス情報
 
 `tools/host && tests/native-entrypoints --images` は、[プロセスの実行ファイル名](src/imagequery.h)、PE の要求バージョン、開いたハンドル数を調べます。停止した状態で作成した子の情報、終了後とハンドルを閉じた後の違い、日本語名と NT パスも確認します。空のビルド先での再生成は `tools/class-probe imgpath imgsizes imgerrors imgnative imgcounts imgpipe imgorder imgchild imglocal` です。

@@ -28,23 +28,26 @@ static void approve_volume_file(Approval *file, const Blob *blob, GuestImage *im
                                 const Name *folder) {
     unsigned prefix = units(folder);
     unsigned leaf = image->length - image->name;
-    if (!blob->used || blob->used > VolumeBytes ||
-        !parse_units(&file->name, (const u8 *)(image->path + image->name), 2 * leaf, 1))
+    // This is a single volume filename, including possible interior spaces.
+    // Use the same component and device-name checks as CreateFileW.
+    u16 *base = image->path + image->name;
+    if (!blob->used || blob->used > VolumeBytes || leaf >= NameUnits ||
+        !disk_component(base, leaf, 0))
         fail("unsupported installed PE length or name", blob->used);
     if (prefix) {
         if (prefix + 1 + leaf >= NameUnits || image->length + prefix + 1 >= ImageUnits)
             fail("installed image path too long", prefix + 1 + leaf);
         // Make GetModuleFileNameW, command line, PEB and the broker's pin
         // agree on one guest path. Never copy a host directory into it.
-        u16 *base = image->path + image->name;
         memmove(base + prefix + 1, base, 2 * (leaf + 1));
         memcpy(base, folder->ch, 2 * prefix);
         base[prefix] = '\\';
         image->name += prefix + 1;
         image->length += prefix + 1;
-        if (!disk_name(&file->name, (const u8 *)base, 2 * (prefix + 1 + leaf), 0))
-            fail("invalid installed image path", leaf);
     }
+    unsigned length = prefix ? prefix + 1 + leaf : leaf;
+    if (!disk_name(&file->name, (const u8 *)base, 2 * length, 0))
+        fail("invalid installed image path", leaf);
     file->reference = blob->data;
     file->bytes = blob->used;
 }

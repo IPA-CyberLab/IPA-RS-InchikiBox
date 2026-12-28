@@ -4,7 +4,13 @@
 set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C.UTF-8
-tools/preflight build/inchiki build/seat build/web-test
+tools/preflight build/inchiki build/seat build/web-test build/dirunit
+[[ $# == 0 || ( $# == 1 && $1 == --installed ) ]]
+installed=0
+if [[ $# == 1 ]]; then
+    (cd tests/inksetup && sha256sum -c --quiet SHA256SUMS)
+    installed=1
+fi
 dir=$(mktemp -d)
 cleanup() {
     local child
@@ -23,6 +29,7 @@ for suite in letterbox inkpad; do (cd "tests/$suite" && sha256sum -c --quiet SHA
 left=Inbox
 right='Note Pad'
 options=(--defer-child --state-scope "$scope")
+if ((installed)); then options+=(--installed); fi
 source tests/remote-helper.sh
 source tests/panels/exercise.sh
 mkdir -p build/folio-check
@@ -44,13 +51,42 @@ deny 255 'no independently launched process' build/inchiki --defer-child --proce
 deny 1 'served pair' build/seat --workspace --defer-child ready "$dir"
 deny 1 'served pair' build/seat --workspace --defer-child --process-args 2 extra serve "$dir" build/inchiki a.exe b.exe
 deny 1 'served pair' build/seat --workspace --defer-child --extra-window c.exe serve "$dir" build/inchiki a.exe b.exe
+setup_step() {
+    local status=0
+    timeout 10 build/inchiki --state-scope "$scope" --state "$volume" --args "$2" \
+        "tests/inksetup/$1.exe" </dev/null >"$dir/out" 2>"$dir/err" || status=$?
+    if [[ $status != "$3" || -s $dir/out || -s $dir/err ]]; then
+        echo "setup $1 $2 expected $3, got $status" >&2
+        cat "$dir/err" >&2
+        exit 1
+    fi
+}
+finish() {
+    stop
+    if ((installed)); then
+        build/dirunit --state-scope "$scope" "InkInstalled$1" "$volume"
+        setup_step "$verifier" --check 0
+        setup_step "$verifier" --remove 0
+        setup_step "$verifier" --check 5
+        build/dirunit --state-scope "$scope" "InkRemoved$1" "$volume"
+    else
+        build/dirunit --state-scope "$scope" "Ink$1" "$volume"
+    fi
+}
 launch() {
+    if ((installed)); then
+        local role=x64
+        if [[ $1 == aarch64 ]]; then role=arm64; fi
+        setup_step "$1" "--install-$role" 0
+        verifier=$2
+        setup_step "$verifier" --check 0
+    fi
     cp "tests/letterbox/$1.exe" "$program/$left.exe"
     cp "tests/inkpad/$2.exe" "$program/$right.exe"
     cmp "tests/letterbox/$1.exe" "$program/$left.exe"
     cmp "tests/inkpad/$2.exe" "$program/$right.exe"
     start
-    echo "inbox=$1 editor=$2"
+    echo "inbox=$1 editor=$2 installed=$installed"
 }
 build/inchiki --state-scope "$scope" --create-state "$volume"
 launch x86_64 aarch64
@@ -64,7 +100,7 @@ postcard_disconnect
 expect_frame resume
 control 0 S
 expect_frame saved
-stop
+finish East
 launch aarch64 x86_64
 expect_frame restart
 control 0 O
@@ -74,10 +110,10 @@ text 0 '会議は十時に変更'
 expect_frame edit
 gesture 2 891 298 3 891 298
 expect_frame written
-stop
+finish West
 launch x86_64 aarch64
 expect_frame final
-stop
+finish West
 # Repeat on the same state. The launcher is initially the only window.
 # After starting the editor, the launcher can give the foreground back
 # to it. The editor must receive Ctrl+S, read the control and report the
@@ -89,5 +125,5 @@ expect_frame reopened
 gesture 2 382 298 3 382 298
 control 0 S
 expect_frame written
-stop
+finish West
 echo "Associated document opened, edited and reread (two ISA orders, IPC, reconnect, restart)"

@@ -2,7 +2,12 @@
 # Reconstruct the projected files and argument arrays from scoped Pod plans.
 # Run only the native host tools and our original, hash-pinned guest PEs.
 set -euo pipefail
-[[ $# == 0 ]]
+[[ $# == 0 || ( $# == 1 && $1 == --installed ) ]]
+installed=0
+if [[ $# == 1 ]]; then
+    installed=1
+    (cd tests/inksetup && sha256sum -c --quiet SHA256SUMS)
+fi
 source tools/workspace-env
 export LC_ALL=C.UTF-8
 tools/preflight build/inchiki build/seat build/web-test build/dirunit
@@ -23,11 +28,29 @@ declare -A expected
 while read -r digest path; do expected[$path]=$digest; done <tests/inkpad/frames.sha256
 plan() { tools/tenant-plan "$1" desk "${@:2}"; }
 for app in letterbox inkpad; do (cd "tests/$app" && sha256sum -c --quiet SHA256SUMS); done
+if ((installed)); then
+    for bad in 'resume inkpad-setup-x86_64' 'new inkpad-reverse-installed' \
+               'ephemeral inkpad-installed' 'new inkpad-reverse-setup-invalid'; do
+        read -r phase app <<<"$bad"
+        if plan east pod "$image" any "$phase" "$app" >"$base/bad" 2>/dev/null; then exit 1; fi
+        [[ ! -s $base/bad ]]
+    done
+fi
 for tenant in east west; do
     root="$base/$tenant"
     mkdir -m700 "$root" "$root/pe" "$root/data" "$root/frames"
     mkdir -m2770 "$root/exchange"
     mkfifo "$root.sync"
+    if ((installed)); then
+        for cpu in x86_64 aarch64; do
+            plan "$tenant" inkpad-package "$cpu" >"$root/package-$cpu"
+            grep -Fxq 'immutable: true' "$root/package-$cpu"
+            grep -Fxq "  namespace: ib-4-$tenant-desk" "$root/package-$cpu"
+            [[ $(grep -c '^  .*\.exe: ' "$root/package-$cpu") == 1 ]]
+            grep -F '  setup.exe: ' "$root/package-$cpu" | cut -d'"' -f2 | base64 -d >"$root/setup-$cpu.exe"
+            cmp "tests/inksetup/$cpu.exe" "$root/setup-$cpu.exe"
+        done
+    fi
     plan "$tenant" fixtures inkpad >"$root/apps"
     grep -Fxq 'immutable: true' "$root/apps"
     grep -Fxq "  namespace: ib-4-$tenant-desk" "$root/apps"
@@ -48,7 +71,20 @@ render() {
     local tenant=$1 phase=$2 role=$3 inbox=x86_64 editor=aarch64 bindings=1
     if [[ $role == inkpad-reverse ]]; then inbox=aarch64 editor=x86_64; fi
     if [[ $phase != resume ]]; then bindings=2; fi
-    plan "$tenant" pod "$image" any "$phase" "$role" >"$dir/pod"
+    local argument=--install-x64 package
+    local -a options=()
+    variant=$role
+    if ((installed)); then
+        options=(--installed)
+        if [[ $phase == resume ]]; then
+            variant=$role-installed
+        else
+            bindings=3
+            variant=$role-setup-$editor
+            if [[ $role == inkpad-reverse ]]; then argument=--install-arm64; fi
+        fi
+    fi
+    plan "$tenant" pod "$image" any "$phase" "$variant" >"$dir/pod"
     grep -Fxq "  namespace: ib-4-$tenant-desk" "$dir/pod"
     grep -Fxq "        name: \"$fixtures\"" "$dir/pod"
     grep -Fxq "          - {key: letterbox-$inbox.exe, path: Inbox.exe}" "$dir/pod"
@@ -59,7 +95,23 @@ render() {
     grep -Fxq '  automountServiceAccountToken: false' "$dir/pod"
     grep -Fxq '  hostUsers: false' "$dir/pod"
     grep -Fxq '      type: RuntimeDefault' "$dir/pod"
-    grep -Fq '"--interactive", "--defer-child", "serve"' "$dir/pod"
+    if ((installed)); then
+        grep -Fq '"--interactive", "--installed", "--defer-child", "serve"' "$dir/pod"
+    else
+        grep -Fq '"--interactive", "--defer-child", "serve"' "$dir/pod"
+    fi
+    if ((installed)) && [[ $phase != resume ]]; then
+        package=$(awk '$1=="name:"{print $2}' "$dir/package-$editor")
+        [[ $package == inchiki-setup-* ]]
+        grep -Fxq "        name: \"$package\"" "$dir/pod"
+        grep -Fxq '        - {name: installer, mountPath: /pe, readOnly: true}' "$dir/pod"
+        read_command install-inkpad inchiki
+        cmp <(printf '%s\0' build/inchiki --state-scope "$tenant/desk" --state "$dir/data/desktop.ibs" \
+            --args "$argument" "$dir/pe/setup.exe") <(printf '%s\0' "${command[@]}")
+        cp "$dir/setup-$editor.exe" "$dir/setup.exe"
+    elif grep -Eq 'setup.exe|name: install|name: "inchiki-setup-' "$dir/pod"; then
+        exit 1
+    fi
     if grep -Eq 'kubernetes.io/arch:|privileged:|host(Path|Network|PID|IPC):|--process-args' "$dir/pod"; then exit 1; fi
     # Every container retains the same confinement and resource limits.
     local containers=$((bindings + 1)) rule
@@ -74,7 +126,7 @@ render() {
             <(printf '%s\0' "${command[@]}")
     fi
     read_command runtime seat
-    cmp <(printf '%s\0' build/seat --state-scope "$tenant/desk" --workspace --interactive --defer-child \
+    cmp <(printf '%s\0' build/seat --state-scope "$tenant/desk" --workspace --interactive "${options[@]}" --defer-child \
         serve "$dir/exchange/private" build/inchiki "$dir/pe/Inbox.exe" "$dir/pe/Note Pad.exe" \
         fonts/IB16.ibf --state "$dir/data/desktop.ibs") <(printf '%s\0' "${command[@]}")
     cp "$dir/letterbox-$inbox.exe" "$dir/pe/Inbox.exe"
@@ -88,7 +140,7 @@ for role in inkpad inkpad-reverse; do
     for cpu in x86_64 aarch64; do
         arch=amd64
         if [[ $cpu == aarch64 ]]; then arch=arm64; fi
-        plan east pod "$image" "$cpu" ephemeral "$role" >"$dir/fixed"
+        plan east pod "$image" "$cpu" ephemeral "$variant" >"$dir/fixed"
         grep -Fxq "    kubernetes.io/arch: $arch" "$dir/fixed"
         sed '/kubernetes.io\/arch:/d' "$dir/fixed" | cmp "$dir/pod" -
     done
@@ -154,6 +206,13 @@ run_pair() {
         message=会議は十時に変更 check=InkWest other=InkEast saved=written restart=final reopen=reopened
         first=inkpad-reverse last=inkpad
     fi
+    if ((installed)); then
+        # The immutable references must agree with the installed files on
+        # resume. A different role requires removal and reinstallation.
+        last=$first
+        check=${check/Ink/InkInstalled}
+        other=${other/Ink/InkInstalled}
+    fi
     exec 4<>"$root.sync" 5<>"$peer.sync"
     for phase in new resume; do
         if [[ $phase == new ]]; then
@@ -175,7 +234,18 @@ run_pair() {
         fi
         grep -Fq 'persistentVolumeClaim: {claimName: inchiki-state-desk}' "$dir/pod"
         step private-socket seat
-        if [[ $phase == new ]]; then step provision-state inchiki; fi
+        if [[ $phase == new ]]; then
+            step provision-state inchiki
+            if ((installed)); then
+                # The installer container sees a separate projection at /pe.
+                mv "$dir/pe" "$dir/references"
+                mkdir "$dir/pe"
+                mv "$dir/setup.exe" "$dir/pe/setup.exe"
+                step install-inkpad inchiki
+                mv "$dir/pe" "$dir/package"
+                mv "$dir/references" "$dir/pe"
+            fi
+        fi
         read_command runtime seat
         exercise "$phase"
         build/dirunit --state-scope "$mode/desk" "$check" "$state"
@@ -183,7 +253,7 @@ run_pair() {
             echo "$mode accepted unrelated same-length text" >&2
             exit 1
         fi
-        echo "$mode $phase: document and association verified"
+        echo "$mode $phase: document and association verified (installed=$installed)"
     done
 }
 run_pair east west &
@@ -194,4 +264,4 @@ status=0
 wait "$east" || status=$?
 wait "$west" || status=$?
 if ((status)); then exit "$status"; fi
-echo "Two scoped workspaces: four PEs, both placements, clipboard, reconnect, peer and volume denials passed"
+echo "Two scoped workspaces (installed=$installed): four PEs, both placements, clipboard, reconnect, peer and volume denials passed"

@@ -112,6 +112,9 @@ timeout 90 tests/folio-ui panels
 timeout 90 tests/folio-ui choices
 timeout 90 tests/folio-ui postcard
 timeout 150 tests/inkpad-ui
+timeout 150 tests/inksetup-matrix
+timeout 60 tests/inksetup-pins
+timeout 180 tests/inkpad-ui --installed
 timeout 105 tests/folio-ui post932
 for first in x86_64 aarch64; do
     timeout 90 tests/postcard-stream build/inchiki "$first" post932 post932
@@ -167,6 +170,7 @@ tools/oci
 timeout 90 tests/pod-matrix
 timeout 90 tests/pod-scope
 timeout 180 tests/pod-inkpad
+timeout 180 tests/pod-inkpad --installed
 timeout 180 tests/pod-desktop base
 for app in form dispatch stamp courier shelf; do
     timeout 90 tests/pod-desktop "$app"

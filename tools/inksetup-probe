@@ -1,0 +1,30 @@
+#!/bin/bash
+# Embed the existing, hash-pinned applications. No rebuild of any payload.
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+dest=build/inksetup
+mkdir "$dest"
+for suite in letterbox inkpad; do
+    (cd "tests/$suite"; sha256sum -c --quiet SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        printf 'static const B %s_%s[] = {\n' "$suite" "$arch"
+        od -An -v -tu1 "tests/$suite/$arch.exe" | awk '{for(i=1;i<=NF;i++)printf "%d,",$i; print ""}'
+        printf '};\n'
+    done
+done >"$dest/payload.h"
+cp tests/assocwide/advapi32.def "$dest/advapi32.def"
+printf '%s\n' RegQueryInfoKeyW RegDeleteKeyW >>"$dest/advapi32.def"
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=$dest/$arch
+    llvm-dlltool -m "$m" -d tests/package/kernel32.def -l "$out-kernel.lib"
+    llvm-dlltool -m "$m" -d "$dest/advapi32.def" -l "$out-registry.lib"
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -I"$dest" -c tests/inksetup/setup.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel.lib" "$out-registry.lib"
+done
+(cd "$dest" && sha256sum *.exe >SHA256SUMS)
+cmp tests/inksetup/SHA256SUMS "$dest/SHA256SUMS"

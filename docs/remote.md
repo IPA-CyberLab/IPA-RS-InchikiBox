@@ -624,3 +624,30 @@ build/seat --workspace web "$dir" 8841
 [起動手順の 2 と 3](#起動) のとおりに接続します。「文書を開く」を押すと、右側に別の PE が開きます。本文を選択し、日本語を確定して送信してください。「保存する」で左側のプレビューも変わります。本文は 1 行、1～21 文字の BMP 文字に限定しています。ブラウザーの切断ではセッションが残ります。
 
 終了するときは Esc をゲストへ送り、中継を終了して `wait "$relay"` で確認します。再開には同じ `dir` と `desk.ibs` で `build/seat` からの部分を繰り返します。すべてのプロセスを閉じてから、上記の `cp` 2 行の CPU 名を入れ替えることもできます。起動時のファイル名と保存先の識別子は維持してください。`tests/inkpad-ui` はこれらの操作をローカルの Unix ソケットから行います。
+
+### メモ帳を導入して本文を残す
+
+空の専用領域に自作インストーラーを起動します。上の直接起動と別の領域を使ってください。`--install-x64` は一覧側の指定です。インストーラー自体はここでは ARM64 版を使います。
+
+```bash
+source tools/workspace-env || exit 1
+tools/host || exit 1
+for app in inksetup letterbox inkpad; do (cd "tests/$app" && sha256sum -c SHA256SUMS) || exit 1; done
+dir=$(mktemp -d) || exit 1
+printf '%s\n' "$dir"
+cp tests/letterbox/x86_64.exe "$dir/Inbox.exe"
+cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
+build/inchiki --state-scope letters/desk --create-state "$dir/desk.ibs" || exit 1
+setup=(build/inchiki --state-scope letters/desk --state "$dir/desk.ibs" --args)
+"${setup[@]}" --install-x64 tests/inksetup/aarch64.exe || exit 1
+"${setup[@]}" --check tests/inksetup/x86_64.exe || exit 1
+build/seat --workspace --interactive --defer-child --installed --state-scope letters/desk \
+    serve "$dir" build/inchiki "$dir/Inbox.exe" "$dir/Note Pad.exe" \
+    fonts/IB16.ibf --state "$dir/desk.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+画面と操作は直接起動と同じです。`cp` した 2 本は実行を許す内容の照合用です。ブローカーが渡す PE はゲストが保存したものです。通常の再開は確認の `--check` から繰り返してください。両アプリと中継を終了して `wait "$relay"` を確認した後、削除する場合だけ `"${setup[@]}" --remove tests/inksetup/x86_64.exe` を実行します。再導入時は `--create-state` を省きます。配置を入れ替えるときは、照合用の 2 本もそれぞれ逆の CPU にして `--install-arm64` を指定します。
+
+試験用 PE は既存のものを使います。空のビルド先で生成過程を確認するには `tools/inksetup-probe && tools/class-probe inkobstacle` を 1 回実行します。どちらもリポジトリの SHA-256 と比較します。

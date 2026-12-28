@@ -605,7 +605,15 @@ void boot(long *args) {
         verify_notes((const char *)args[2], 0);
     else if (args[0] == 3 && (argument((const char *)args[2], "InkEast") ||
                               argument((const char *)args[2], "InkWest")))
-        verify_inkpad((const char *)args[3], argument((const char *)args[2], "InkWest"));
+        verify_inkpad((const char *)args[3], argument((const char *)args[2], "InkWest"), InkDirect);
+    else if (args[0] == 3 && (argument((const char *)args[2], "InkInstalledEast") ||
+                              argument((const char *)args[2], "InkInstalledWest")))
+        verify_inkpad((const char *)args[3], argument((const char *)args[2], "InkInstalledWest"),
+                      InkInstalled);
+    else if (args[0] == 3 && (argument((const char *)args[2], "InkRemovedEast") ||
+                              argument((const char *)args[2], "InkRemovedWest")))
+        verify_inkpad((const char *)args[3], argument((const char *)args[2], "InkRemovedWest"),
+                      InkRemoved);
     else if (args[0] == 3 && argument((const char *)args[2], "PackFit"))
         deskpack_space((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "PackShort"))

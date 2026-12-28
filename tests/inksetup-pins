@@ -1,0 +1,49 @@
+#!/bin/bash
+# Content approval is independent of the file association. Never start a
+# modified executable. Supply another intact reference of the wrong ISA.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for suite in inksetup inkpad letterbox; do
+    (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
+done
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+common=(build/inchiki --state-scope apps/pins)
+"${common[@]}" --create-state "$dir/v"
+common+=(--state "$dir/v")
+reject() {
+    local reason=$1 rc=0
+    shift
+    timeout 8 "${common[@]}" "$@" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 255 && ! -s $dir/out ]]
+    grep -Fq "$reason" "$dir/err"
+}
+for bad in 'nul .exe' 'com1.exe' 'aux.exe' 'LPT9.EXE' 'bad.exe ' 'bad..' 'bad*.exe' 'bad\evil.exe'; do
+    cp tests/inkpad/aarch64.exe "$dir/$bad"
+    reason='unsupported installed PE length or name'
+    if [[ $bad == *\\* ]]; then reason='unsupported PE basename'; fi
+    reject "$reason" --installed "$dir/$bad"
+done
+cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
+reject 'installed PE unavailable or not approved 0x0000000000000002' --installed "$dir/Note Pad.exe"
+common_ui=(--defer-child --font fonts/IB16.ibf --installed --workspace "$dir/Inbox.exe" "$dir/Note Pad.exe")
+[[ $(stat -c %s tests/inkpad/x86_64.exe) == "$(stat -c %s tests/inkpad/aarch64.exe)" ]]
+for inbox in x86_64 aarch64; do
+    role=x64 editor=aarch64
+    if [[ $inbox == aarch64 ]]; then role=arm64 editor=x86_64; fi
+    "${common[@]}" --args "--install-$role" "tests/inksetup/$editor.exe"
+    cp "tests/letterbox/$editor.exe" "$dir/Inbox.exe"
+    cp "tests/inkpad/$editor.exe" "$dir/Note Pad.exe"
+    reject 'installed PE unavailable or not approved 0x00000000000000c1' "${common_ui[@]}"
+    cp "tests/letterbox/$inbox.exe" "$dir/Inbox.exe"
+    cp "tests/inkpad/$inbox.exe" "$dir/Note Pad.exe"
+    # Ctrl+O asks the running launcher to start its editor. It exits with
+    # code 14 only on ShellExecuteExW failure or a missing process handle.
+    rc=0
+    printf '\320\002O\000' | timeout 8 "${common[@]}" "${common_ui[@]}" >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 14 && -s $dir/out && ! -s $dir/err ]]
+    "${common[@]}" --args --check "tests/inksetup/$inbox.exe"
+    "${common[@]}" --args --remove "tests/inksetup/$inbox.exe"
+done
+echo "Installed filenames, launcher and deferred editor approvals passed in both placements"
