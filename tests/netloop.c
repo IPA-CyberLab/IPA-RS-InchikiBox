@@ -24,6 +24,67 @@ static void rejected(unsigned owner, Message m, u32 code) {
     net_request(owner, &m);
     CHECK(m.error == code && m.value == ~0ul && !m.n);
 }
+static u64 stream(unsigned owner) {
+    Message m = {.op = NetSocket, .a = 2, .b = 1, .c = 6};
+    net_request(owner, &m);
+    CHECK(!m.error && m.value && m.value < NetLimit);
+    return m.value;
+}
+static void streams_test(void) {
+    loopback = &west;
+    u64 server = stream(0), client = stream(1);
+    Message call = {.op = NetConnect, .value = client, .b = 42017, .view = NetLocalAddress};
+    rejected(1, call, NetRefused);
+    Message m = call;
+    m.view = 0xc0000201;
+    rejected(1, m, NetDenied);
+    m = (Message){.op = NetBind, .value = server, .b = 42017, .view = NetLocalAddress};
+    CHECK(!net_execute(0, &m)); // TCP and UDP have separate port spaces
+    m = (Message){.op = NetListen, .value = server, .a = 1};
+    CHECK(!net_execute(0, &m));
+    Message accept_one = {.op = NetAccept, .value = server, .c = 0};
+    m = accept_one;
+    CHECK(!net_execute(0, &m) && m.c == ~0u && !net_ready(0, 0));
+    m = call;
+    CHECK(!net_execute(1, &m) && net_ready(0, 0));
+    rejected(1, call, NetConnected);
+    u64 pending = net_lookup(1, client)->peer->id;
+    CHECK(!net_lookup(0, pending));
+    m = call;
+    m.value = stream(2);
+    rejected(2, m, NetRefused);
+    m = accept_one;
+    CHECK(!net_execute(0, &m) && m.value == pending && m.b && net_lookup(0, pending));
+    CHECK(!net_lookup(1, pending));
+    Message send = {.op = NetSend, .value = client, .n = FileBytes};
+    send.data[0] = 9;
+    m = send;
+    CHECK(!net_execute(1, &m) && m.value == FileBytes);
+    m = send;
+    CHECK(!net_execute(1, &m) && m.c == ~0u && !net_ready(1, 0));
+    m = (Message){.op = NetReceive, .value = pending, .n = 1};
+    CHECK(!net_execute(0, &m) && m.n == 1 && m.data[0] == 9 && net_ready(1, 0));
+    m = send;
+    CHECK(!net_execute(1, &m) && m.value == 1);
+    m = (Message){.op = NetShutdown, .value = client, .a = 1};
+    CHECK(!net_execute(1, &m));
+    rejected(1, send, NetShutdownError);
+    m = (Message){.op = NetReceive, .value = pending, .n = FileBytes};
+    CHECK(!net_execute(0, &m) && m.n == FileBytes && m.data[FileBytes - 1] == 9);
+    m = (Message){.op = NetReceive, .value = pending, .n = FileBytes};
+    CHECK(!net_execute(0, &m) && !m.n && !m.c);
+    m = call;
+    m.value = stream(3);
+    u64 unaccepted = m.value;
+    CHECK(!net_execute(3, &m));
+    net_release(0);
+    CHECK(net_lookup(3, unaccepted)->reset && !net_lookup(3, unaccepted)->peer);
+    rejected(3, (Message){.op = NetSend, .value = unaccepted, .n = 2}, NetReset);
+    for (unsigned i = 0; i < Clients; ++i)
+        net_release(i);
+    for (unsigned i = 0; i < NetSlots; ++i)
+        CHECK(!loopback->endpoints[i].id);
+}
 void boot(void) {
     loopback = &east;
     u64 first = open_dgram(0), second = open_dgram(1);
@@ -103,5 +164,6 @@ void boot(void) {
     rejected(0, (Message){.op = NetSocket, .a = 2, .b = 2}, NetNoBuffers);
     net_release(1);
     CHECK(net_lookup(0, replacement));
+    streams_test();
     quit(0);
 }

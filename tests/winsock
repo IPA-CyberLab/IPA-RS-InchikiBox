@@ -3,28 +3,33 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki build/netloop
 build/netloop
-(cd tests/wsa && sha256sum -c SHA256SUMS)
-for arch in x86_64 aarch64; do
-    timeout 10 build/inchiki "tests/wsa/$arch.exe"
-    echo "Winsock UDP guest=$arch loopback, peek, truncation, zero length and cleanup passed"
-done
-# Four independent brokers choose the same address, port and event
-# name. The application bytes and expected reply differ for each pair.
-pids=()
-tag=0
-for server in x86_64 aarch64; do
-    for client in x86_64 aarch64; do
-        tag=$((tag + 1))
-        (
-            timeout 12 build/inchiki --args "S$tag" --process-args 2 "C$tag" \
-                --session "tests/wsa/$server.exe" "tests/wsa/$client.exe"
-            timeout 12 build/inchiki --args "C$tag" --process-args 2 "S$tag" \
-                --session "tests/wsa/$client.exe" "tests/wsa/$server.exe"
-            echo "Winsock UDP server=$server client=$client independent datagrams, both start orders passed"
-        ) &
-        pids+=("$!")
+for transport in wsa tcp; do
+    label=UDP
+    if [[ $transport == tcp ]]; then label=TCP; fi
+    dir=tests/$transport
+    (cd "$dir" && sha256sum -c SHA256SUMS)
+    for arch in x86_64 aarch64; do
+        timeout 10 build/inchiki "$dir/$arch.exe"
+        echo "Winsock $label guest=$arch loopback passed"
     done
+    # Four independent brokers choose the same address, port and event
+    # name. The application bytes and expected reply differ for each pair.
+    pids=()
+    tag=0
+    for server in x86_64 aarch64; do
+        for client in x86_64 aarch64; do
+            tag=$((tag + 1))
+            (
+                timeout 12 build/inchiki --args "S$tag" --process-args 2 "C$tag" \
+                    --session "$dir/$server.exe" "$dir/$client.exe"
+                timeout 12 build/inchiki --args "C$tag" --process-args 2 "S$tag" \
+                    --session "$dir/$client.exe" "$dir/$server.exe"
+                echo "Winsock $label server=$server client=$client both start orders passed"
+            ) &
+            pids+=("$!")
+        done
+    done
+    status=0
+    for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+    [[ $status == 0 ]]
 done
-status=0
-for pid in "${pids[@]}"; do wait "$pid" || status=1; done
-exit "$status"

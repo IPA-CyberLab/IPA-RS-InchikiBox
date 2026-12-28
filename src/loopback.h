@@ -3,6 +3,7 @@
 enum {
     NetSlots = 32,
     NetPackets = 8,
+    NetOversize = 0x80000000u,
     NetLocalAddress = 0x7f000001u,
     NetBase = 0x31000000u,
     NetLimit = 0x32000000u,
@@ -18,7 +19,11 @@ enum {
     NetFamily = 10047,
     NetAddressInUse = 10048,
     NetNoBuffers = 10055,
+    NetReset = 10054,
+    NetConnected = 10056,
     NetNotConnected = 10057,
+    NetShutdownError = 10058,
+    NetRefused = 10061,
     NetUninitialized = 10093,
     NetReadSize = 0x4004667fu,
     NetNonblock = 0x8004667eu
@@ -27,18 +32,27 @@ enum {
 typedef struct {
     u16 source, length;
 } NetPacket;
-typedef struct {
+typedef struct NetEndpoint NetEndpoint;
+struct NetEndpoint {
     u32 id, owner, nonblocking;
+    // All links stay within this fixed broker table. A pending child is
+    // private to its listener until accept returns it to the application.
+    unsigned stream, child, hidden, backlog, connected, reset, stopped;
+    NetEndpoint *peer, *queue[NetPackets];
     u16 port, remote;
     u32 local;
     unsigned count, used;
     NetPacket packet[NetPackets];
     u8 bytes[FileBytes];
-} NetEndpoint;
+};
+typedef struct {
+    u64 id;
+    u32 op;
+} NetWait;
 typedef struct {
     NetEndpoint endpoints[NetSlots];
     u32 next, ephemeral;
-    u64 waiting[Clients][ThreadLimit];
+    NetWait waiting[Clients][ThreadLimit];
 } NetStore;
 static NetStore *loopback;
 static NetEndpoint *net_lookup(unsigned owner, u64 id) {
@@ -46,65 +60,52 @@ static NetEndpoint *net_lookup(unsigned owner, u64 id) {
         return 0;
     for (unsigned i = 0; i < NetSlots; i++) {
         NetEndpoint *e = loopback->endpoints + i;
-        if (e->id == id && e->owner == owner)
+        if (e->id == id && e->owner == owner && !e->hidden)
             return e;
     }
     return 0;
 }
-static NetEndpoint *net_bound(u32 port) {
+static NetEndpoint *net_bound(u32 port, unsigned stream) {
     for (unsigned i = 0; i < NetSlots; i++) {
         NetEndpoint *e = loopback->endpoints + i;
-        if (e->id && e->port == port)
+        if (e->id && !e->child && e->port == port && e->stream == stream)
             return e;
     }
     return 0;
+}
+static void net_close(NetEndpoint *e) {
+    if (e->backlog)
+        while (e->count) {
+            NetEndpoint *queued = e->queue[--e->count];
+            if (queued->peer)
+                queued->peer->reset = 1;
+            net_close(queued);
+        }
+    if (e->peer) {
+        if (e->used)
+            e->peer->reset = 1;
+        e->peer->peer = 0;
+    }
+    memset(e, 0, sizeof *e);
 }
 static void net_release(unsigned owner) {
     for (unsigned i = 0; i < NetSlots; i++) {
         NetEndpoint *e = loopback->endpoints + i;
-        if (e->id && e->owner == owner)
-            memset(e, 0, sizeof *e);
+        if (e->id && e->owner == owner && !e->hidden)
+            net_close(e);
     }
 }
 static void net_autobind(NetEndpoint *e) {
     // More candidate ports than slots, so at most NetSlots probes.
     do {
         u32 port = 49152 + (loopback->ephemeral++ & 16383);
-        if (!net_bound(port)) {
+        if (!net_bound(port, e->stream)) {
             e->port = port;
             break;
         }
     } while (1);
 }
-static int net_ready(unsigned owner, unsigned thread) {
-    u64 *id = &loopback->waiting[owner][thread];
-    if (!*id)
-        fail("missing socket wait", thread);
-    NetEndpoint *e = net_lookup(owner, *id);
-    if (e && !e->count && !e->nonblocking)
-        return 0;
-    *id = 0;
-    return 1; // retry the original gate, including after close or WSACleanup
-}
-static u32 net_open(unsigned owner, Message *m) {
-    if (m->a != 2)
-        return NetFamily;
-    if (m->b != 2)
-        return NetUnsupported;
-    if (m->c && m->c != 17)
-        return NetProtocol;
-    if (loopback->next >= (NetLimit - NetBase) / 4)
-        return NetNoBuffers;
-    for (unsigned i = 0; i < NetSlots; i++) {
-        NetEndpoint *e = loopback->endpoints + i;
-        if (!e->id) {
-            e->owner = owner;
-            m->value = e->id = NetBase + 4 * loopback->next++;
-            return 0;
-        }
-    }
-    return NetNoBuffers;
-}
+#include "netstream.h"
 static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     if (m->a)
         return NetUnsupported;
@@ -121,7 +122,7 @@ static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     }
     if (!e->port)
         net_autobind(e);
-    NetEndpoint *dst = net_bound(target);
+    NetEndpoint *dst = net_bound(target, 0);
     // Local UDP is best effort. An unbound port, a disallowed source or
     // a full receive queue drops the datagram, including zero-byte ones.
     if (dst && (!dst->remote || dst->remote == e->port) && dst->count < NetPackets &&
@@ -139,11 +140,7 @@ static u32 net_receive(NetEndpoint *e, Message *m, u32 n) {
     if (m->a & ~2u)
         return NetUnsupported;
     if (!e->count) {
-        if (e->nonblocking)
-            return NetWouldBlock;
-        loopback->waiting[e->owner][m->c] = e->id;
-        m->c = ~0u;
-        return 0;
+        return net_defer(e, m);
     }
     NetPacket p = e->packet[0];
     m->b = p.source;
@@ -180,7 +177,7 @@ static u32 net_execute(unsigned owner, Message *m) {
             return NetInvalid;
         if (m->view && m->view != NetLocalAddress)
             return NetDenied;
-        if (m->b && net_bound(m->b))
+        if (m->b && net_bound(m->b, e->stream))
             return NetAddressInUse;
         e->local = m->view;
         if (m->b)
@@ -188,11 +185,19 @@ static u32 net_execute(unsigned owner, Message *m) {
         else
             net_autobind(e);
         return 0;
+    case NetListen:
+        return net_listen(e, m);
+    case NetAccept:
+        return net_accept(e, m);
+    case NetShutdown:
+        return net_shutdown(e, m);
     case NetConnect:
         if (m->view != NetLocalAddress)
             return NetDenied;
         if (!m->b || m->b > 65535)
             return NetInvalid;
+        if (e->stream)
+            return stream_connect(e, m->b);
         if (!e->port)
             net_autobind(e);
         if (e->remote != m->b)
@@ -220,11 +225,24 @@ static u32 net_execute(unsigned owner, Message *m) {
             return NetUnsupported;
         return 0;
     case NetSend:
-        return net_send(e, m, n);
+        if (m->c & NetOversize) {
+            if (!e->stream)
+                return NetTooBig;
+            m->c &= ~NetOversize;
+        }
+        if (m->c >= ThreadLimit)
+            return NetInvalid;
+        if (e->stopped & 2)
+            return NetShutdownError;
+        return e->stream ? stream_send(e, m, n) : net_send(e, m, n);
     case NetReceive:
-        return net_receive(e, m, n);
+        if (m->c >= ThreadLimit)
+            return NetInvalid;
+        if (e->stopped & 1)
+            return NetShutdownError;
+        return e->stream ? stream_receive(e, m, n) : net_receive(e, m, n);
     case NetClose:
-        memset(e, 0, sizeof *e);
+        net_close(e);
         return 0;
     default:
         return NetUnsupported;

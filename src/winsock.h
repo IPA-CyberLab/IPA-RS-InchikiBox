@@ -50,12 +50,23 @@ static void net_sockaddr(const Message *m, u64 ptr, u64 length) {
     memset(p + 8, 0, 8);
     save(length, 4, 16);
 }
+static u64 wsa_blocking(Message *m) {
+    u64 result = rpc(m);
+    if (m->c == ~0u) {
+        if (nesting || in_callback)
+            fail("blocking socket in callback", m->op);
+        return block_until(NET_WAIT_BASE + running, 0, 0xffffffffu);
+    }
+    return result;
+}
 static u64 wsa_send(unsigned id, const u64 *a) {
     if ((int)a[2] < 0 || ((u32)a[2] && !a[1]))
         return wsa_failure(NetFault);
-    if ((u32)a[2] > FileBytes)
-        return wsa_failure(NetTooBig);
-    Message m = {.op = NetSend, .value = a[0], .n = a[2], .a = a[3]};
+    Message m = {.op = NetSend, .value = a[0], .n = a[2], .a = a[3], .c = running};
+    if (m.n > FileBytes) {
+        m.n = FileBytes;
+        m.c |= NetOversize;
+    }
     if (id == Apisendto && a[4]) {
         u32 code = net_address(&m, a[4], a[5]);
         if (code)
@@ -65,7 +76,7 @@ static u64 wsa_send(unsigned id, const u64 *a) {
     }
     if (m.n)
         memcpy(m.data, access_at(a[1], m.n, R), m.n);
-    return rpc(&m);
+    return wsa_blocking(&m);
 }
 static u64 wsa_receive(unsigned id, const u64 *a) {
     int source = id == Apirecvfrom && a[4];
@@ -75,12 +86,9 @@ static u64 wsa_receive(unsigned id, const u64 *a) {
     m.n = (u32)a[2] > FileBytes ? FileBytes : (u32)a[2];
     if (m.n)
         access_at(a[1], m.n, W);
-    u64 result = rpc(&m);
-    if (m.c == ~0u) {
-        if (nesting || in_callback)
-            fail("blocking socket in callback", m.op);
-        return block_until(NET_WAIT_BASE + running, 0, 0xffffffffu);
-    }
+    u64 result = wsa_blocking(&m);
+    if (m.c == ~0u)
+        return result;
     if (result != ~0ul || last_error == NetTooBig) {
         if (m.n)
             memcpy(access_at(a[1], m.n, W), m.data, m.n);
@@ -125,6 +133,21 @@ static u64 winsock_api(unsigned id, const u64 *a) {
         m.op = id == Apibind ? NetBind : NetConnect;
         u32 code = net_address(&m, a[1], a[2]);
         return code ? wsa_failure(code) : rpc(&m);
+    }
+    case Apilisten:
+    case Apishutdown:
+        m.op = id == Apilisten ? NetListen : NetShutdown;
+        m.a = a[1];
+        return rpc(&m);
+    case Apiaccept: {
+        if (a[1] && !net_can_write(a[1], a[2]))
+            return wsa_failure(NetFault);
+        m.op = NetAccept;
+        m.c = running;
+        u64 result = wsa_blocking(&m);
+        if (result != ~0ul && m.c != ~0u && a[1])
+            net_sockaddr(&m, a[1], a[2]);
+        return result;
     }
     case Apigetsockname:
     case Apigetpeername: {

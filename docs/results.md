@@ -1845,3 +1845,9 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 ## Winsock の UDP 試験
 
 手元の Linux x86-64 では [同一の試験 PE](../tests/wsa/SHA256SUMS) を各 ISA で単独実行し、初期化、エラー、バイト順、ポート割当、送信元、空データ、切り詰め、終了を照合した。送受信役の ISA の全 4 通りで同じポートとイベント名を使い、4 セッションに異なる内容を送った。起動順を逆にした場合を含めて計 8 回が終了値 0。[仲介側の試験](../tests/netloop.c) では同じ番号とポートを持つ別セッションのキューが空であること、破損要求と外部アドレスの拒否、終了後の再割り当てを確認した。物理ネットワークやネットワークアダプターを使用する試験は未実施。
+
+[469651d5 の Linux 両 CPU](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52263283170) でも、自作サービス照会 PE が同じ 6 件の 1060 を返した。[Windows Server 2025 補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52263283170/job/161622147671) では前提 4 サービスが状態 4、msiserver が状態 1、自作の未登録名は 1060。参照環境に対するサービスの登録、起動や停止は行っていない。
+
+### Winsock ストリームの照合
+
+手元 Linux x86-64 で [自作 TCP 試験](../tests/tcp/client.c) を単体および 2 プロセスで実施した。同一セッションの 2 本が 9,311 バイトを分割転送し、送信を終えた後も相手からの応答 1 バイトを受信した。両役の ISA の 4 通りで両起動順が通った。仲介側で満杯時の書き込み待ち、1 バイト読み出し後の部分書き込み、別プロセスからの利用拒否、待受解除時の接続キューの解放も確認した。

@@ -1597,3 +1597,11 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 - [socket](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-socket)、[bind](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-bind)、[connect](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-connect) は Windows のアドレスとポートを明示的に変換する。仮想インターフェイスは 127.0.0.1 だけ。バインド時の 0.0.0.0 はそのセッションの全インターフェイスを指す。外部宛ては仲介側が拒否し、Linux のソケットや DNS を利用しない。セッション共有の上限は 32 個で、プロセス終了時に解放する。別プロセスの番号、失効した番号、上位ビットを追加した番号を受理しない。
 - [sendto](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-sendto) と [recvfrom](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-recvfrom) の 1 データグラムは最大 4096 バイト、1 ソケットの受信待ちは 8 件かつ合計 4096 バイトまで。宛先がない、受信元が接続先と異なる、受信キューが満杯の場合は配送を破棄する。ICMP エラー通知は未対応。サイズ不足では先頭をコピーして 10040 を返し、通常読み取りでは残りを破棄する。MSG_PEEK はデータを残す。
 - [ioctlsocket](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-ioctlsocket) の FIONBIO と FIONREAD に対応する。読み取り待ちではゲストスレッドだけを止め、既存の待機集合に条件を加える。受信、クローズ、最終解放後に命令を再開し、同じハンドルを再検証する。IPv6、外部経路、重複 I/O、UDP のエラー配送、認証済みの顧客ごとのネットワーク隔離は未検証。
+
+## セッション内の Winsock ストリーム
+
+2026-12-28、[listen](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen)、[accept](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-accept)、[connect](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-connect) を確認した。[仲介プロセス](../src/netstream.h) で 127.0.0.1 のストリームを対応付ける。待受中のキューと接続後の受信バッファーは独立している。受け取りを待つ側の番号は accept が返すまで使用不可。UDP と TCP のポート番号の割り当ては分離する。
+
+- [send](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-send) は受信側の空きに応じて部分転送し、[recv](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-recv) は送信時の区切りを保たずに読み出す。受信側が読み出すと書き込みを再開する。ブロック中も別のゲストスレッドは実行できる。
+- [shutdown](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-shutdown) の SD_SEND 後は未読分の次に EOF を返す。逆向きの転送は続けられる。[closesocket](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-closesocket) では相手への参照を消し、未受け取りの接続も回収する。待受側終了後も受領済みの接続は独立して残る。
+- 1 セッションのソケットは UDP と共有で計 32 個。接続キューは最大 8 件。1 方向 4096 バイトで、あふれる場合には呼び出し元が残りを送信する。実際のネットワークへの経路、パケットの再送、輻輳制御、TIME_WAIT、外部からの TCP 接続は実装しない範囲に残る。ゲストの localhost と Linux の localhost は分離されている。
