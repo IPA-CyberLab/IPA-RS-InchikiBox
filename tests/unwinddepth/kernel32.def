@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+RtlCaptureContext
+RtlLookupFunctionEntry
+RtlVirtualUnwind
+RtlUnwindEx
+SetErrorMode
+SetUnhandledExceptionFilter
+UnhandledExceptionFilter

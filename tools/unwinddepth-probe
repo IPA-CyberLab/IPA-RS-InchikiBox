@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/unwinddepth
+for arch in x86_64 aarch64; do
+    out=build/unwinddepth/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 ntdll; do
+        llvm-dlltool -m "$m" -d "tests/unwinddepth/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -funwind-tables -fasync-exceptions -fms-extensions -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/unwinddepth/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ntdll.lib"
+done
+(cd build/unwinddepth && sha256sum *.exe >SHA256SUMS)
+cmp tests/unwinddepth/SHA256SUMS build/unwinddepth/SHA256SUMS

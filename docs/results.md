@@ -2413,3 +2413,9 @@ Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 h
 手元 Linux x86-64 の `tests/runtime-values` で両ゲストの `crtprint` が返す 59 と 31、および全出力を照合。レジスターとスタックにまたがる引数、コンパイラー生成の va_list、符号、16 進と 8 進、可変幅と精度、整数の幅、CP932 のあ、2 バイト文字を途中で切らない精度を確認。%n はどちらも標準出力 0 バイト、指定の診断と終了値 255。systems、child、localwait、boundary、peinventory、Linux AArch64 クロスビルドと監査も通過。
 
 [02bc39c9 の両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52375034461) を確認。[同版の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52375034461/job/162000767865) で待機可能タイマーの通常試験は manual=1 auto=1 period=2 rights=1 cancel=1。対象版 Windows と物理ホストによる判定は保留。
+
+### 2026-12-28 RtlUnwindEx の深さ
+
+[巻き戻しの試験](../tests/unwinddepth/client.c) では対象関数から直接呼ぶ場合と、余分なフレームを 1～4 段通る場合を比較する。復帰後の実レジスターの戻り値とスタック上の番兵を別に検査し、作業領域については SP、PC が目的の関数と一致すれば 1 と 2、呼び出し元と一致すれば 4 と 8、戻り値が指定と一致すれば 16 を加える。続く数は CONTEXT のフラグ。
+
+最初の ARM64 用試験では、任意の PC への復帰時にも最適化で x20 に残った計算途中の値を参照し、番兵検査に失敗した。RtlUnwindEx に RtlCaptureContext の全レジスターが渡るわけではない。測定する関数だけ最適化を外して、以前の PC での一時値に依存しないよう変更した。手元の Linux x86-64 では 5 段階とも x64 は 19,1048587、ARM64 は 19,4194311。補助 Windows との比較後に残存状態を判定する。`tests/runtime-values` の他の項目も通過。
