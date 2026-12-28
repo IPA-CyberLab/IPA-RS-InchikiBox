@@ -36,6 +36,7 @@ timeout 65 tests/shell-state
 timeout 75 tests/launch-arguments
 timeout 95 tests/startup-info
 timeout 95 tests/startup-info --execute
+timeout 180 tests/associations
 timeout 160 tests/startup-display
 tests/long-names
 timeout 45 tests/focus-queues

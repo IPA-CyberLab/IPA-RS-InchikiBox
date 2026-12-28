@@ -1,0 +1,48 @@
+#!/bin/bash
+# Two approved images share only a virtual station and the broker's
+# document. A fresh instance must find both the text and its registration.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+dir=$(mktemp -d)
+trap 'find "$dir" -depth -delete' EXIT
+for suite in assocwide assocansi assocedit assoccheck assocread; do
+    (cd "tests/$suite" && sha256sum --quiet -c SHA256SUMS)
+done
+for arch in x86_64 aarch64; do
+    mkdir "$dir/$arch"
+    cp "tests/assocedit/$arch.exe" "$dir/$arch/Note Pad.exe"
+    cmp "tests/assocedit/$arch.exe" "$dir/$arch/Note Pad.exe"
+    cp "tests/assocedit/$arch.exe" "$dir/$arch/Other.exe"
+    cmp "tests/assocedit/$arch.exe" "$dir/$arch/Other.exe"
+done
+launch() {
+    local expected=$1 app=$2 child=$3 rc=0 file=${4:-Note Pad.exe}
+    timeout 10 build/inchiki --state-scope "$scope" --monitor 640x480 --state "$state" \
+        --child "$app" "$dir/$child/$file" >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc != "$expected" || -s $dir/err ]]; then
+        echo "$app $child expected $expected observed $rc" >&2
+        cat "$dir/err" >&2
+        exit 1
+    fi
+    if (( expected )); then [[ ! -s $dir/out ]]; return; fi
+    [[ $(stat -c%s "$dir/out") == 384 ]]
+    od -An -v -tu4 "$dir/out" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "} END {print ""}' \
+        | cmp tests/assocwide/expected.txt -
+}
+for parent in x86_64 aarch64; do
+    for editor in x86_64 aarch64; do
+        for suite in assocwide assocansi assoccheck; do
+            state="$dir/$suite-$parent-$editor"
+            scope="notes/${suite}-${parent//_/-}-${editor//_/-}"
+            timeout 7 build/inchiki --state-scope "$scope" --create-state "$state"
+            launch 41 "tests/assocread/$editor.exe" "$parent"
+            launch 0 "tests/$suite/$parent.exe" "$editor"
+            # Identical bytes staged under another name are not the handler.
+            launch 41 "tests/assocread/$editor.exe" "$parent" Other.exe
+            launch 0 "tests/assocread/$editor.exe" "$parent"
+            echo "$suite $parent -> $editor association and edit, reopen on $editor passed"
+        done
+    done
+done

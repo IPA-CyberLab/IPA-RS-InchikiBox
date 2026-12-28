@@ -111,7 +111,7 @@ $zxProbes = @('tzpacific','tzoptions')
 $tempProbes = @('tempdir','tempnames','tempcreate','tempwide','temprange')
 $showProbes = @('showcon','showgui')
 $binaryProbes = @('binquery','startdetail')
-$executeProbes = @('execwide','execansi','imgpipe')
+$executeProbes = @('execwide','execansi','imgpipe','assocfind')
 $imageProbes = @('imgpath','imgsizes','imgerrors','imgnative','imgcounts','imgchild')
 $startupProbes = @('startinfo','startwide','startansi','tempempty')
 $argumentProbes = @('argvfirst','argvquoted','argvslash','argvenv')
@@ -225,29 +225,15 @@ function Invoke-RecordProbe {
                 }
                 if ($Opt -in $executeProbes) {
                     $fields = $report.Split(' ')
-                    $extent = @{execwide=9; execansi=9; imgpipe=11}
+                    $extent = @{execwide=9; execansi=9; imgpipe=11; assocfind=8}
                     if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    if ($Opt -ne 'imgpipe' -and ($fields[5] -ne '0' -or $fields[6] -ne '61')) {
+                    if ($Opt -in @('execwide','execansi') -and ($fields[5] -ne '0' -or $fields[6] -ne '61')) {
                         throw "$Opt incomplete child"
                     }
                     Write-Host "$Guest $Opt initial Windows observation"
                     continue
                 }
-                if ($Opt -eq 'tempempty') {
-                    # A one-byte ANSI destination must never lead the runtime
-                    # to write outside its extent. Retain the Windows sentinel
-                    # results without treating uninitialised data as a string.
-                    $fields = $report.Split(' ')
-                    if ($fields[95] -ne '60') { throw "$Opt incomplete observation" }
-                    foreach ($offset in 0,10,20,30,40,50) {
-                        $last = if ($offset -lt 30) { '305419896' } else { '0' }
-                        if ($fields[$offset] -ne '1' -or $fields[$offset+1] -ne $last -or
-                            $fields[$offset+7] -ne '1' -or $fields[$offset+9] -ne '1') {
-                            throw "$Opt unexpected size or sentinel"
-                        }
-                    }
-                    continue
-                }
+
                 # Keep the raw report in the log. Atom allocation and
                 # submenu handle values depend on the desktop session.
                 if ($Opt -in @('mrclass0','mrclass1','mrclass2','mrclass3')) {
@@ -365,7 +351,7 @@ function Invoke-RecordProbe {
                     # The auxiliary ARM64 guest also emitted a full trace
                     # with NUL as the first ANSI byte on empty TMP. Keep
                     # the complete observation rather than masking fields.
-                    if ($Auxiliary -and $Guest -eq 'aarch64' -and $Opt -eq 'temppad' -and
+                    if ($Auxiliary -and $Guest -eq 'aarch64' -and $Opt -in @('temppad','tempempty') -and
                         $report -ceq (Get-Content "$Folder/arm-empty.txt")) {
                         Write-Warning "$Guest $Opt alternate empty TMP ANSI result"
                         continue

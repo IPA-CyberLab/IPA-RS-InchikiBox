@@ -1477,3 +1477,11 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 - [実装](../src/execute.h) は所有窓なしの実行ファイルの open に限定する。起動先の引用符と区切りを構築し、引数の引用は呼出元に任せる。空白を含むファイル名は、Linux から最初に起動するときも引数 1 個に保つ。CreateProcess に渡された明示コマンド行は書き換えない。
 - [子の選択](../src/family.h) は実行側と仲介側の両方で照合する。環境、作業ディレクトリ、表示指定は CreateProcess の経路を使う。プロセスハンドルは SEE_MASK_NOCLOSEPROCESS を指定した場合だけ残し、主スレッドのハンドルを閉じる。旧式の 32 超の戻り値をハンドルとして登録しない。
 - 同期起動、エラー UI なし、同じコンソールでの実行に対応する。追加のコンソール、シェル拡張、URL、管理者への昇格、任意のプログラム探索には対応しない。ホストのコマンド実行機能やブラウザーへは渡さない。Windows 比較用 PE は自分自身の絶対パスしか指定せず、A 版は起動前に W 版との往復一致も検査する。拒否動作の試験は Linux 内に限定した。
+
+### 文書の関連付け
+
+2026-12-28 確認。Windows 11 26H2 のデスクトップを対象に、Microsoft の [File Types](https://learn.microsoft.com/en-us/windows/win32/shell/fa-file-types)、[ProgID](https://learn.microsoft.com/en-us/windows/win32/shell/fa-progids)、[動詞と引用符](https://learn.microsoft.com/en-us/windows/win32/shell/fa-verbs)、[起動手順](https://learn.microsoft.com/en-us/windows/win32/shell/launch)、[FindExecutableW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-findexecutablew)、[FindExecutableA](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-findexecutablea) を参照した。
+
+- [検索](../src/association.h) は、仮想ドライブ内の通常ファイルについて、仮想 HKCU の `Software\Classes\.拡張子`、続いて `Software\Classes\ProgID\shell\open\command` の既定値を読む。名前や ProgID にキー区切りを許さず、型、長さ、末尾の終端、埋め込まれた NUL を検査する。毎回キーを閉じる。
+- 対象は `"C:\Inchiki\Note Pad.exe" "%1"` のように絶対パスと 1 引数を別々に引用した REG_SZ。登録値から起動文字列を直接作らず、事前選択した実行ファイルの正規名と文書の絶対パスを使って組み立て直す。引数の追加、相対名のプログラム、環境変数展開、任意の関連付けコマンド、機器の指定は許可しない。実行ファイルの明示的な相対名は親の現在位置から解決する。相対名の文書には lpDirectory があればそれを基準とする。
+- [起動許可](../src/family.h) は引き続き仲介側で確認する。FindExecutable は情報照会のみで、返した名前を使って新たな PE を承認できない。HKLM との統合、利用者の既定アプリの選択、DDE、シェル拡張、レジストリとファイルにまたがる一括更新には未対応。試験の登録操作は仮想 HKCU に限定し、比較用 Windows では EXE 自身の照会だけを行う。

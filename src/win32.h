@@ -168,6 +168,10 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiFindExecutableW || id == ApiFindExecutableA) {
+            reg[0] = find_executable(a, id == ApiFindExecutableW);
+            break;
+        }
         if (id == ApiShellExecuteW || id == ApiShellExecuteA || id == ApiShellExecuteExW ||
             id == ApiShellExecuteExA) {
             reg[0] = execute_api(id, a);

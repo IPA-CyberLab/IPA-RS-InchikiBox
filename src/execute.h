@@ -51,31 +51,7 @@ static void close_completion(u32 handle) {
     if (!rpc(&close))
         fail("release launched process handle", handle);
 }
-static int shell_target(u64 file_name, int wide) {
-    if (!file_name)
-        return error(2);
-    u8 raw[2 * ImageUnits];
-    unsigned n;
-    if (!guest_text(&file_name, wide, raw, sizeof raw - 2, &n))
-        return 0;
-    if (!n)
-        return error(2);
-    static const u16 extension[] = u".exe";
-    if (n < 10 || env_order(raw + n - 8, 8, (const u8 *)extension, 8))
-        return error(NoAssociation);
-    if (!child_mode || process_slot())
-        return error(5);
-    if (child_image(raw, n))
-        return 1;
-    ResolvedPath path;
-    if (!resolve_counted(raw, n, 0, &path))
-        return 0;
-    if (path.trailing || !path.relative.ch[0])
-        return error(2);
-    _Static_assert(PathUnits <= ImageUnits, "normalized executable path");
-    n = full_path(&path.relative, 0, raw);
-    return child_image(raw, n * 2) || error(2);
-}
+#include "association.h"
 static u32 shell_run(Execute args, int wide, u32 *keep) {
     if (args.mask & ~(KeepProcess | ShellSync | ShellQuiet | ShellConsole))
         return error(50);
@@ -83,12 +59,15 @@ static u32 shell_run(Execute args, int wide, u32 *keep) {
         return error(50);
     if (args.show > 11)
         return error(87);
-    if (!open_verb(args.verb, wide) || !shell_target(args.file, wide))
+    unsigned slot;
+    ShellDocument doc = {0};
+    if (!open_verb(args.verb, wide) ||
+        !shell_target(args.file, args.directory, wide, 0, &doc, &slot))
         return 0;
-    const GuestImage *image = image_paths + 1;
+    const GuestImage *image = image_paths + slot;
     Message m = {.op = Launch, .a = 2 * image->length, .inherit = process_error_mode};
     memcpy(m.data, image->path, m.a);
-    // Parameter text is an opaque Windows suffix. Only the target's
+    // For an executable the caller owns the suffix. Quote the target's
     // canonical path is quoted. Keep the separator for an empty suffix.
     u8 *line = m.data + m.a;
     encode(line, 2, '"');
@@ -96,9 +75,16 @@ static u32 shell_run(Execute args, int wide, u32 *keep) {
     encode(line + 2 + m.a, 2, '"');
     encode(line + 4 + m.a, 2, ' ');
     unsigned prefix = m.a + 6, extra = 0;
-    _Static_assert(ImageUnits + 3 <= CommandUnits, "quoted executable");
-    if (args.parameters &&
-        !guest_text(&args.parameters, wide, line + prefix, 2 * CommandUnits - 2 - prefix, &extra))
+    _Static_assert(ImageUnits + 3 + PathUnits + 2 <= CommandUnits, "quoted program and document");
+    if (doc.bytes) {
+        if (args.parameters && load(args.parameters, wide ? 2 : 1))
+            return error(87);
+        encode(line + prefix, 2, '"');
+        memcpy(line + prefix + 2, doc.text, doc.bytes);
+        encode(line + prefix + 2 + doc.bytes, 2, '"');
+        extra = doc.bytes + 4;
+    } else if (args.parameters && !guest_text(&args.parameters, wide, line + prefix,
+                                              2 * CommandUnits - 2 - prefix, &extra))
         return 0;
     m.n = m.a + prefix + extra;
     u8 si[104] = {0};

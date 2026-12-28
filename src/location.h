@@ -25,7 +25,8 @@ typedef struct {
     unsigned form;
     int trailing;
 } ResolvedPath;
-static int resolve_counted(const u8 *bytes, unsigned size, int pattern, ResolvedPath *path) {
+static int resolve_from(const u8 *bytes, unsigned size, int pattern, const Name *base,
+                        ResolvedPath *path) {
     if ((size & 1) || size > 520)
         return error(206);
     if (!size)
@@ -70,7 +71,7 @@ static int resolve_counted(const u8 *bytes, unsigned size, int pattern, Resolved
         if (start < n && s[start] != '\\')
             return error(5);
     } else {
-        result = process_directory;
+        result = *base;
         unsigned cwd = RootLength + (result.ch[0] ? 1 + units(&result) : 0);
         need = cwd + n - start + 2;
         if (start == n || (start + 1 == n && s[start] == '.'))
@@ -108,6 +109,9 @@ static int resolve_counted(const u8 *bytes, unsigned size, int pattern, Resolved
     path->required = need;
     path->trailing = s[n - 1] == '\\';
     return 1;
+}
+static int resolve_counted(const u8 *bytes, unsigned size, int pattern, ResolvedPath *path) {
+    return resolve_from(bytes, size, pattern, &process_directory, path);
 }
 static int resolve_path(u64 address, int wide, int pattern, ResolvedPath *path) {
     u8 bytes[2 * 260];
