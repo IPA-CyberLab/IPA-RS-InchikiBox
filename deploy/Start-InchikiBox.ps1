@@ -9,13 +9,14 @@ param(
     [ValidateRange(1,65535)][int]$SshPort = 22,
     [ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [switch]$CheckOnly,
+    [switch]$CheckTls,
     [switch]$TraceClient
 )
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $opener = Join-Path $PSScriptRoot 'Open-InchikiBox.ps1'
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $opener).Hash -ne
-    'c0fafda2af0a33a218234b5a0104a30408167969bf504430cdeaa5e5981d8a9b') {
+    '0e69e085e6ae7e9539894b64a5a5c3c16bc5507041fa406514e44e53a741b046') {
     throw 'Unexpected local launcher.'
 }
 
@@ -109,6 +110,7 @@ try {
     [Console]::WriteLine($station.Fingerprint)
     [Console]::WriteLine($station.Code)
     $station.Remove('Code')
+    if ($CheckTls) { $forward.TlsSha256 = $station.Fingerprint.Substring('TLS SHA-256 '.Length) }
     & $opener @forward -Socket $station.Socket -TraceClient:$TraceClient
 } finally {
     try {

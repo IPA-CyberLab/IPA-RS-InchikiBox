@@ -7,6 +7,7 @@ param(
     [ValidateRange(1,65535)][int]$SshPort = 22,
     [ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [switch]$Tall,
+    [string]$TlsSha256,
     [switch]$CheckOnly,
     [switch]$TraceClient
 )
@@ -22,6 +23,10 @@ if ($Socket.Length -gt 107 -or
     $Socket -cnotmatch '\A/(?:[A-Za-z0-9_.-]+/)*build/(?:rdp|link)\.[a-zA-Z0-9]{8}/rdp\z' -or
     $Socket -match '/\.{1,2}/') {
     throw 'Use the full Linux path printed after RDP.'
+}
+$pinChosen = $PSBoundParameters.ContainsKey('TlsSha256')
+if ($pinChosen -and $TlsSha256 -cnotmatch '\A(?:[A-F0-9]{2}:){31}[A-F0-9]{2}\z') {
+    throw 'Use the full uppercase fingerprint printed after TLS SHA-256.'
 }
 if ($Tall) {
     $connection = Join-Path $PSScriptRoot 'InchikiBox-768.rdp'
@@ -86,6 +91,82 @@ function Assert-InchikiForward([IO.Stream]$Wire) {
     if ($value -cne '03-00-00-13-0E-D0-00-00-00-00-00-03-00-08-00-01-00-00-00' -or
         $Wire.ReadByte() -ne -1) {
         throw 'TLS-required RDP endpoint expected.'
+    }
+}
+# Compare one freshly issued loopback leaf with the exact public digest from
+# the authenticated SSH channel. This policy belongs only to this SslStream.
+# Do not change Windows trust, mstsc settings, certificate stores or dialogs.
+function Confirm-InchikiTls([int]$Port,[string]$Pin) {
+    if ($Port -lt 1024 -or $Port -gt 65535 -or
+        $Pin -cnotmatch '\A(?:[A-F0-9]{2}:){31}[A-F0-9]{2}\z') {
+        throw 'Expected a loopback port and a complete TLS SHA-256 fingerprint.'
+    }
+    $peer = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
+    $tls = $null
+    $proof = @{ Pin=$Pin; Status='not checked' }
+    try {
+        $peer.SendTimeout = $peer.ReceiveTimeout = 5000
+        $task = $peer.ConnectAsync([Net.IPAddress]::Loopback,$Port)
+        if (!$task.Wait(5000)) { throw 'TLS probe connection timed out.' }
+        $wire = $peer.GetStream()
+        # X.224, only PROTOCOL_SSL. No cookie or client identity.
+        [byte[]]$packet = 3,0,0,19,14,224,0,0,0,0,0,1,0,8,0,1,0,0,0
+        $wire.Write($packet,0,$packet.Length)
+        $used = 0
+        while ($used -lt $packet.Length) {
+            $n = $wire.Read($packet,$used,($packet.Length - $used))
+            if (!$n) { throw 'Incomplete RDP negotiation for TLS check.' }
+            $used += $n
+        }
+        if ([BitConverter]::ToString($packet) -cne '03-00-00-13-0E-D0-00-00-00-00-00-02-00-08-00-01-00-00-00') {
+            throw 'Forwarded endpoint did not select RDP over TLS.'
+        }
+        $policy = [Net.Security.RemoteCertificateValidationCallback]{
+            param($sender,$certificate,$chain,$errors)
+            $proof.Status = 'certificate'
+            if ($null -eq $certificate -or $null -eq $chain) { return $false }
+            $sha = [Security.Cryptography.SHA256]::Create()
+            try {
+                $actual = [BitConverter]::ToString($sha.ComputeHash($certificate.GetRawCertData())).Replace('-',':')
+            } finally { $sha.Dispose() }
+            if ($actual -cne $proof.Pin) {
+                $proof.Status = 'different leaf'
+                return $false
+            }
+            # The kit creates one self-signed server leaf. Reject name, time,
+            # usage and all other errors, including a different cert chain.
+            $proof.Status = 'policy'
+            if ($chain.ChainElements.Count -ne 1 -or
+                $chain.ChainElements[0].Certificate.GetRawCertDataString() -cne $certificate.GetRawCertDataString()) {
+                return $false
+            }
+            if ($errors -ne [Net.Security.SslPolicyErrors]::None -and
+                $errors -ne [Net.Security.SslPolicyErrors]::RemoteCertificateChainErrors) { return $false }
+            foreach ($item in $chain.ChainStatus) {
+                if ($item.Status -ne [Security.Cryptography.X509Certificates.X509ChainStatusFlags]::UntrustedRoot) {
+                    return $false
+                }
+            }
+            if ($errors -ne [Net.Security.SslPolicyErrors]::None -and !$chain.ChainStatus.Length) { return $false }
+            $proof.Status = 'match'
+            return $true
+        }
+        $tls = [Net.Security.SslStream]::new($wire,$false,$policy)
+        try {
+            $tls.AuthenticateAsClient('127.0.0.1')
+        } catch {
+            if ($proof.Status -ceq 'different leaf') { throw 'TLS SHA-256 mismatch.' }
+            throw "TLS check failed ($($proof.Status))."
+        }
+        if ($proof.Status -cne 'match' -or !$tls.IsAuthenticated -or !$tls.IsEncrypted -or
+            !$tls.IsSigned -or $tls.IsMutuallyAuthenticated -or
+            $tls.SslProtocol.ToString() -cnotin @('Tls12','Tls13')) {
+            throw 'Expected a pinned TLS 1.2 or 1.3 server connection.'
+        }
+        return $tls.SslProtocol.ToString()
+    } finally {
+        try { if ($null -ne $tls) { $tls.Dispose() } }
+        finally { $peer.Dispose() }
     }
 }
 # Restrict optional diagnostics to our own mstsc process. Never write
@@ -156,6 +237,10 @@ try {
         Start-Sleep -Milliseconds 200
     }
     if (!$ready) { throw 'SSH did not open the loopback port.' }
+    if ($pinChosen) {
+        $negotiated = Confirm-InchikiTls $LocalPort $TlsSha256
+        Write-Host "Forwarded TLS SHA-256 matched ($negotiated). Verify the separate mstsc connection too."
+    }
     $probe = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
     try {
         $probe.SendTimeout = $probe.ReceiveTimeout = 5000

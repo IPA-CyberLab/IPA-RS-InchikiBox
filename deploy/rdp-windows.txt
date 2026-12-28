@@ -21,6 +21,9 @@ $Kit は Linux の展開先で pwd -P が表示する短い絶対パスです。
 Linux が ARM64 の場合は InchikiBox-Linux-aarch64 の展開先です。
 -Desktop には notes、desk、desk720、calendar、diary、sticky、tray、stamp、courier を指定できます。
 最初は Linux で Node.js の取得と照合を行います。-CheckOnly は通信も起動もしません。
+-CheckTls を追加すると、SSH で受け取った証明書の SHA-256 と転送先が一致するか
+接続前に照合します。失敗時は接続を中止します。信頼ストアには登録しません。
+その後に開く標準クライアントでも手順 4 の照合が必要です。
 手順 4 へ進みます。TLS SHA-256 と CODE は PowerShell 側に表示されます。
 保存後、接続を閉じて PowerShell で Enter を押すと、転送とアプリが終了します。
 desk720 は 1024 × 768、desk は 1024 × 432 です。保存先は別々です。

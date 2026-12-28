@@ -56,11 +56,20 @@ function Test-TrialStart {
         throw 'Unexpected session data'
     }
 }
+$openerPath = Join-Path $Directory 'Open-InchikiBox.ps1'
+$openArgs = @{Login='operator@127.0.0.1'; Socket=$trialSocket; CheckOnly=$true}
+$valid = $trialPin.Substring('TLS SHA-256 '.Length)
+& $openerPath @openArgs -TlsSha256 $valid | Out-Null
+foreach ($invalid in @('', $valid.ToLowerInvariant(), $valid.Substring(1), $trialPin, ($valid + [char]10))) {
+    $refused = $false
+    try { & $openerPath @openArgs -TlsSha256 $invalid | Out-Null } catch { $refused = $true }
+    if (!$refused) { throw 'Invalid preflight fingerprint accepted' }
+}
 foreach ($entry in 'notes','desk','desk720','diary','calendar','sticky','tray','stamp','courier') {
     Test-TrialStart $entry
 }
 & {
-    . $helper @baseArgs -Resume 'build/desk720.AbCd1234' | Out-Null
+    . $helper @baseArgs -CheckTls -Resume 'build/desk720.AbCd1234' | Out-Null
     if (!$forward.Tall) { throw 'Wrong display on reopen' }
     $tallReply = Read-TrialLines (Get-TrialLines 'build/desk720.AbCd1234')
     if ($tallReply.Session -cne 'build/desk720.AbCd1234') { throw 'Tall session response' }

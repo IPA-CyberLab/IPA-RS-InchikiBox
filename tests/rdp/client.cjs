@@ -150,6 +150,39 @@ async function part(s, type) {
     assert.equal(p[15], 0);
     return p.subarray(18);
 }
+// Reproduce the two pre-mstsc checks in the Windows launcher. No desktop
+// request or code is sent. A subsequent connection must still be usable.
+async function tlsProbe(socket, cert, pin, mismatch = false) {
+    const raw = net.connect(socket);
+    let stream = raw;
+    try {
+        await once(raw, 'connect');
+        raw.write(Buffer.from('030000130ee000000000000100080001000000', 'hex'));
+        const reply = await read(raw, 19);
+        assert.equal(reply.toString('hex'), '030000130ed000000000000200080001000000');
+        assert.equal(pending.get(raw).length, 0);
+        stream = tls.connect({socket: raw, ca: cert, servername: 'localhost',
+            minVersion: 'TLSv1.2', rejectUnauthorized: true});
+        await once(stream, 'secureConnect');
+        assert.ok(stream.authorized);
+        assert.equal(stream.getPeerX509Certificate().fingerprint256 === pin, !mismatch);
+        const bye = once(stream, 'close');
+        stream.end();
+        for await (const chunk of stream) assert.fail('unexpected data before RDP settings: ' + chunk.length);
+        await bye;
+    } finally { stream.destroy(); }
+}
+async function refusalProbe(socket) {
+    const raw = net.connect(socket);
+    try {
+        await once(raw, 'connect');
+        raw.write(Buffer.from('030000130ee000000000000100080000000000', 'hex'));
+        const reply = await read(raw, 19);
+        assert.equal(reply.toString('hex'), '030000130ed000000000000300080001000000');
+        assert.equal(pending.get(raw).length, 0);
+        for await (const chunk of raw) assert.fail('unexpected data after refusal: ' + chunk.length);
+    } finally { raw.destroy(); }
+}
 async function open(socket, cert, version = 'TLSv1.3') {
     const raw = net.connect(socket);
     await once(raw, 'connect');
@@ -380,5 +413,5 @@ class Display {
         throw new Error('expected fixture screen did not arrive');
     }
 }
-module.exports = {open, hello, handshake, initial, packet, request, clientInfo, data, scan, pointer,
+module.exports = {open, tlsProbe, refusalProbe, hello, handshake, initial, packet, request, clientInfo, data, scan, pointer,
     keyboard, unicode, unpack, event, fast, Display};

@@ -1812,3 +1812,7 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 | 再接続、再起動 | 切断後にコードを再照合。続いて全アプリの ISA を反転して同じ保存先を開き、画面とファイルを再照合 |
 | 同時利用 | 2 画面で同時に編集し、両方でコピーを済ませてから貼り付け |
 | 顧客間の隔離 | 相手のコードと異なる所有範囲の保存先を拒否。ファイルは不変。ノード、CNI、CSI、顧客用アクセス制御の総合試験は未実施 |
+
+[58ab9fb8 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52254800076/job/161594269314) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52254800076/job/161594268723) でも、上の 2 セッション試験を直接経路と RDP 経路で確認した。高さ 384 と 720 を取り違えたヘッダーは双方とも TLS の開始前に拒否した。
+
+[2b0df228 の Windows 11 ARM64 補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52247897736/job/161572121327) では `triolaunch` が子 3 本、終了値 0、`apcnt` の第 1 値は 1073741860。先の 2 回の異常はこの実行では再現しなかった。25H2 26200.10251 en-US での観測であり、対象の日本語版で再現しないとは判定できない。

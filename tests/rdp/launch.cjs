@@ -6,7 +6,7 @@ const {spawn, execFileSync} = require('node:child_process');
 const {X509Certificate, createHash} = require('node:crypto');
 const {createInterface} = require('node:readline');
 const assert = require('node:assert/strict');
-const {open, handshake, keyboard, scan, unicode, pointer, Display, request, data} = require('./client.cjs');
+const {open, tlsProbe, refusalProbe, handshake, keyboard, scan, unicode, pointer, Display, request, data} = require('./client.cjs');
 
 const root = require('node:path').resolve(__dirname, '../..');
 const kit = process.argv[2] === '--kit';
@@ -74,6 +74,11 @@ async function station(start) {
         assert.equal(leaf.fingerprint256, pin);
         assert.notEqual(fingerprint, pin);
         assert.ok(!leaf.ca && leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost'));
+        if (!stream && (tall || profile === 'notes')) {
+            await tlsProbe(socket, cert, pin);
+            await refusalProbe(socket);
+            console.log('RDP launcher TLS pin and TLS-required endpoint checked before login');
+        }
         stream = await open(socket, cert);
         stream.setTimeout(12000, () => stream.destroy());
         const rows = tall ? 768 : 432, fast = tall && !previous, flags = fast ? 0x401 : 0;

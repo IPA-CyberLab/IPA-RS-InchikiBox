@@ -38,13 +38,13 @@ try {
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        'c0fafda2af0a33a218234b5a0104a30408167969bf504430cdeaa5e5981d8a9b') {
+        '0e69e085e6ae7e9539894b64a5a5c3c16bc5507041fa406514e44e53a741b046') {
         throw 'Unexpected test launcher'
     }
     $helper = Join-Path $work 'Start-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Start-InchikiBox.ps1' -Destination $helper
     if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ne
-        '26cd92c4f0846e0505274f87895ab1ebf506d9d8d03b9c706ba47294b099a9fc') {
+        '334e7c85653bd70cf8f3f6246fc39f39607d03a16c60658bc9954fa41b7a9209') {
         throw 'Unexpected administrator command'
     }
     $adminTest = Join-Path $PSScriptRoot 'rdp-control.ps1'
@@ -352,6 +352,14 @@ try {
             $label = "$($Matches[1])/$($Matches[2])"
             Show-InchikiEvents ([int]$Matches[3]) $start $label
         }
+    }
+    # This does not accept mstsc prompts. Test a separate, pinned Schannel
+    # connection through both PowerShell engines using a one-shot endpoint.
+    $engines = @((Join-Path $PSHOME 'pwsh.exe'))
+    if (Test-Path -LiteralPath $powershell -PathType Leaf) { $engines += $powershell }
+    foreach ($engine in $engines) {
+        & $node --no-global-search-paths --no-addons --disable-proto=throw --disallow-code-generation-from-strings tests/rdp/proof.cjs --windows $launcher $engine
+        if ($LASTEXITCODE) { throw 'TLS preflight comparison failed' }
     }
 } finally {
     if ($work) { Remove-Item -LiteralPath $work -Recurse -Force }

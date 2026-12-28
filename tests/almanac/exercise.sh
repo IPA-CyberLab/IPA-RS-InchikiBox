@@ -100,4 +100,11 @@ menu_actions() {
     expect_frame menuagain
     send 0 27
     expect_frame wider
+    # Verify the empty desktop without an RDP client. With both windows
+    # minimized Escape has no target. Restore a target before shutdown.
+    send 224 3 0 0
+    expect_frame onlyjanuary
+    send 224 3 0 0
+    expect_frame tucked
+    send 224 5 0 0
 }
