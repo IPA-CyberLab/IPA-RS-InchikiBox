@@ -47,7 +47,25 @@ static void corrupt(unsigned pos, unsigned n, u32 value) {
     encode(db.file + pos, n, value);
     CHECK(!msi_parse(&db, length));
 }
+static void binary_markers(void) {
+    // An object column holds a presence marker, not a string ID. In
+    // particular, "2" must not pass even though the ID is in range.
+    u8 bytes[] = {1, 0, 1, 0};
+    MsiTable t = {.name = MSI_LITERAL("Binary"), .stride = 4, .count = 2, .keys = 1,
+                  .data = bytes, .columns = {{MSI_LITERAL("Name"), 0x2d48, 2, 0},
+                                             {MSI_LITERAL("Data"), 0x0900, 2, 0}}};
+    db.ids = 3;
+    db.strings[1] = MSI_LITERAL("Key");
+    db.strings[2] = MSI_LITERAL("Wrong");
+    CHECK(msi_row_layout(&t, sizeof(bytes)) && msi_valid_rows(&db, &t));
+    bytes[2] = 2;
+    CHECK(!msi_valid_rows(&db, &t));
+    bytes[2] = 0;
+    CHECK(!msi_valid_rows(&db, &t));
+    memset(&db, 0, sizeof(db));
+}
 static void catalog(void) {
+    binary_markers();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = fresh(sector);
         CHECK(msi_parse(&db, length) && db.count == 2);

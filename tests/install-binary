@@ -1,0 +1,50 @@
+#!/bin/bash
+# All payloads are original. The query PEs never enter an MSI sequence.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msibinary,msibind,msidll}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for spec in msidll:dll msibind:objects; do
+    d=${spec%:*}
+    if [[ ! -e build/$d/PACKAGES.sha256 ]]; then tools/author-msi "--${spec#*:}"; fi
+    cmp "tests/$d/PACKAGES.sha256" "build/$d/PACKAGES.sha256"
+    (cd "build/$d" && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 media=$3 rc=0
+    shift 3
+    timeout 20 build/inchiki --msi-media "$media" "$@" </dev/null >"$work/actual" || rc=$?
+    printf '%s' "$text" | cmp - "$work/actual"
+    [[ $code == "$rc" ]]
+}
+dll=$'GuestActions\t2560\n'
+all=$'One\t3\nTwo\t4\nThree\t5\nFour\t6\nFive\t7\n'
+actions=$'ProbeMachine\t257\tGuestActions\tMachine\nCarry\t1\tGuestActions\tCarry\nCancelAction\t1\tGuestActions\tCancel\n'
+for media in x86_64 aarch64; do
+    base=$work/$media
+    cp "build/msidll/$media/Files.msi" "$base-dll.msi"
+    cp "build/msibind/$media/Files.msi" "$base-many.msi"
+    # Different valid key with no backing object and an invalid identifier.
+    sed 's/GuestActions/GuestAction0/' "$base-dll.msi" >"$base-missing.msi"
+    sed 's/GuestActions/1uestActions/' "$base-dll.msi" >"$base-key.msi"
+    chmod 0400 "$base"*.msi
+    for reader in x86_64 aarch64; do
+        probe=tests/msibinary/$reader.exe
+        expect 0 "$dll" "$base-dll.msi" --args private "$probe"
+        expect 0 "$dll$all" "$base-many.msi" "$probe"
+        expect 0 "$actions" "$base-many.msi" --args private "tests/msibind/$reader.exe"
+        expect 14 'Binary fetch=1620' "$base-missing.msi" "$probe"
+        expect 11 'Binary open=1620' "$base-key.msi" "$probe"
+        echo "MSI Binary media=$media reader=$reader streams, bindings, retained rows, open views and invalid keys passed"
+    done
+done

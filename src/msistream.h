@@ -43,6 +43,22 @@ static u32 msi_set_stream(MsiObject *o, unsigned field, MsiCell *p, u64 path, in
     u32 status = msi_read_file(&name.relative, bytes, sizeof(bytes), &n);
     return status ? status : msi_snapshot(o, field, bytes, n);
 }
+// A stream number can outlive both the statement and the database handle.
+// Installer calls run synchronously in one worker. Reuse only an entry
+// that no outstanding record or executable _Streams view can still read.
+static int msi_stream_busy(unsigned index) {
+    unsigned source = index + MsiLocalStreams + 1;
+    for (unsigned i = 0; i < MsiCells; i++)
+        if (msi.cells[i].stream == source)
+            return 1;
+    for (unsigned i = 0; i < MsiHandles; i++) {
+        MsiSelect *v = msi_views + i;
+        if (msi.handles[i].kind == MsiView && v->active && v->binary &&
+            v->stream == source && !v->cursor && v->db == msi_books + MsiBooks)
+            return 1;
+    }
+    return 0;
+}
 static u32 msi_stream_source(MsiCatalog *s, const u16 *name, unsigned units, unsigned *source,
                              unsigned *size) {
     MsiExternalStream *stream = 0;
@@ -64,11 +80,20 @@ static u32 msi_stream_source(MsiCatalog *s, const u16 *name, unsigned units, uns
     s->cf.missing = 0;
     if (!cf_entry(&s->cf, name, units, entry))
         return s->cf.missing ? 0 : msi_media_error(&s->cf);
-    if (!stream)
-        return 8;
+    if (!stream) {
+        for (unsigned i = 0; i < MsiExternalStreams; i++)
+            if (!msi_stream_busy(i)) {
+                stream = s->streams + i;
+                break;
+            }
+        if (!stream)
+            return 8;
+    }
     u64 bytes = decode(entry + 120, 8);
     if (bytes > s->cf.size)
         return MsiInvalid;
+    if (stream->units)
+        memset(stream, 0, sizeof(*stream));
     stream->units = units;
     memcpy(stream->name, name, units * 2);
     stream->size = bytes;

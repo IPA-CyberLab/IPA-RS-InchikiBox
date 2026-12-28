@@ -145,8 +145,13 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
+#ifdef MANY_OBJECTS
+#define PACKAGE_X64 "{50A7757F-41ED-4944-986F-73AAA182960C}"
+#define PACKAGE_A64 "{DFECB7D2-9DF8-49FB-A4C5-19E1D01721FF}"
+#else
 #define PACKAGE_X64 "{05C325CC-F588-47D0-A411-FC89DC620400}"
 #define PACKAGE_A64 "{BA5924CD-10F0-4402-B920-5F551FE6389F}"
+#endif
 #endif
 #ifdef SEQUENCE_PRODUCT
 #undef PACKAGE_X64
@@ -497,6 +502,13 @@ void boot(u64 *args) {
         append(dll, bytes);
     }
     REQUIRE(dll->size == 2560);
+#ifdef MANY_OBJECTS
+    bytes(stream("#Binary.One"), "111", 3);
+    bytes(stream("#Binary.Two"), "2222", 4);
+    bytes(stream("#Binary.Three"), "33333", 5);
+    bytes(stream("#Binary.Four"), "444444", 6);
+    bytes(stream("#Binary.Five"), "5555555", 7);
+#endif
 #endif
     unsigned n = pack();
     REQUIRE(call(Write, 1, file, n) == n);

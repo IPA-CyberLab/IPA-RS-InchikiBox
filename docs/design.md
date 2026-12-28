@@ -1815,3 +1815,11 @@ Windows Installer 5.0 の [Type 1](https://learn.microsoft.com/en-us/windows/win
 独自の実行順処理が 1 または 257 を選ぶと、Source の一致、同じ ISA、転送を伴わない Target のエクスポートを確認する。アタッチ後にゲストの ABI で現在のセッションを渡して命令を実行し、終了時にデタッチする。受け取ったハンドルを閉じる処理、導入処理の再入は制限する。259 による後続アクションの一括省略は未対応。適用中の中断は 1602、未定義の返り値は 1603、実装範囲外の処理は 50 で配置を打ち切る。
 
 現状は媒体一つに対して許可できる DLL は一つ。サービス内の同一プロセスで動くため、DLL の実行権限はサービス用ゲストに及ぶ。製品コードを信頼する根拠にはできない。遅延実行、別アカウント、UI シーケンス、複数 DLL、一般のロールバック動作や副作用の取り消しは未対応。
+
+### MSI の Binary 表と参照の寿命
+
+2026-12-28。Windows Installer 5.0 の [Binary 表](https://learn.microsoft.com/en-us/windows/win32/msi/binary-table)、[列の型](https://learn.microsoft.com/en-us/windows/win32/msi/column-definition-format)、[ストリーム](https://learn.microsoft.com/en-us/windows/win32/msi/-streams-table)、[MsiRecordDataSize](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecorddatasize)、[MsiRecordReadStream](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordreadstream) に基づく。日本語版 Windows 11 26H2 を比較対象とする。
+
+外部媒体の [Binary 表の照会](../src/msibinary.h) と DLL の許可検査は、同じキー検証とストリームの解決を使う。Name が主キー、Data が必須のオブジェクト列の場合だけを扱う。列の型情報は `v0`。行の値 1 はデータが存在することを表す媒体上の印とし、文字列番号には変換しない。Data 自体を比較する条件は未対応。レコードを得る操作に実行権は伴わない。
+
+ストリームは `Binary.` とキーから名前を作る。大きな項目の長さはディレクトリから得るため、本体の全読み込みや完全性検証は伴わない。小さな項目はミニストリームから読む。ワーカーの格納枠は 4 件。レコードと実行済みで取得前の `_Streams` ビューの参照を検査し、空いた枠を再利用する。全て参照中なら 8 を返し、該当行を取得し直せる。レコードの読み取り位置は個別に保持する。

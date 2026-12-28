@@ -5,6 +5,7 @@ enum {
     MsiTables = 64,
     MsiColumns = 32,
     MsiRows = 512,
+    MsiPropertyName = 72,
     MsiStrings = 4096,
     MsiUnits = 16384,
     MsiInvalid = 1620,
@@ -51,6 +52,18 @@ static int msi_same(MsiText a, MsiText b) {
         return 0;
     for (unsigned i = 0; i < a.n; i++)
         if (a.s[i] != b.s[i])
+            return 0;
+    return 1;
+}
+static int msi_name_char(u16 c, int first) {
+    return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           (!first && (c == '.' || (c >= '0' && c <= '9')));
+}
+static int msi_name(MsiText s) {
+    if (!s.n || s.n > MsiPropertyName)
+        return 0;
+    for (unsigned i = 0; i < s.n; i++)
+        if (!msi_name_char(s.s[i], !i))
             return 0;
     return 1;
 }
@@ -189,7 +202,7 @@ static int msi_definitions(MsiData *db, const u8 *tables, unsigned n, const u8 *
         MsiText name = msi_id(db, p + 4 * rows);
         unsigned type = decode(p + 6 * rows, 2) ^ 0x8000, width = msi_width(type);
         if (objects && msi_object_type(type))
-            width = 2; // Metadata only. Opening a binary table is not supported.
+            width = 2; // An object marker, never a string ID.
         if (!t || !name.n || name.n > 64 || !width || !number || number > MsiColumns ||
             t->columns[number - 1].width)
             return 0;
@@ -260,6 +273,11 @@ static int msi_valid_rows(MsiData *db, MsiTable *t) {
             unsigned v = msi_raw(t, r, k);
             if (!v && !(col->type & MsiOptional))
                 return 0;
+            if (msi_object_type(col->type)) {
+                if (v != 1)
+                    return 0;
+                continue;
+            }
             if ((col->type & MsiStringType) && v) {
                 unsigned limit = col->type & 255;
                 if (v >= db->ids || !db->strings[v].n || (limit && db->strings[v].n > limit))

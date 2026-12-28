@@ -310,3 +310,23 @@ done
 ### 337 番に必要な DLL 呼び出し
 
 [自作 DLL の検証](results.md#msi-即時実行-dll-の試験) では両 ISA で Type 257 と 1 の順に実行し、実行したゲストが返した CPU 情報を導入条件に使えた。公式 MSI は許可対象外のまま 2026-12-28 に再試験した。x64 / ARM64 とも 337 番で 50、サービス登録なし。媒体を指定するだけで埋め込み DLL に実行権を与えることはない。次は、Binary 表から参照されるストリームの対応と長さを実行せずに検査する。
+
+### DLL アクションと参照先
+
+2026-12-28。Linux x86-64 の検査で、1.106.6 の各公式 MSI について Binary 表 10 件、CustomAction 表の DLL 呼び出し 15 件を照合した。x64 と ARM64 の自作検査 PE の結果が各媒体で一致した。サイズは MSI が示すバイト数。外部 DLL のロードや実行、製品の導入はしていない。
+
+| 順序 | 媒体 | Binary のキー | バイト数 | エントリー名 |
+| --- | --- | --- | ---: | --- |
+| 337 | x64 | Wix4UtilCA_X64 | 423704 | WixQueryNativeMachine |
+| 337 | ARM64 | Wix4UtilCA_A64 | 419096 | WixQueryNativeMachine |
+| 599 | x64 | TSCA | 3300856 | CheckServiceDependencies |
+| 599 | ARM64 | TSCA | 3171320 | CheckServiceDependencies |
+
+599 番の参照先は現在の 1 モジュール 2 MiB 制限を超え、337 番とは別の DLL になる。複数の明示許可、メモリ使用量を抑えたマッピング、必要な Windows API、第三者コードを扱う前の隔離の検証が残る。名前やサイズの一致だけでは検証も実行許可も済まない。
+
+```bash
+for reader in x86_64 aarch64; do
+    build/inchiki --msi-media "$MSI" "tests/msibinary/$reader.exe"
+    build/inchiki --msi-media "$MSI" "tests/msibind/$reader.exe"
+done
+```

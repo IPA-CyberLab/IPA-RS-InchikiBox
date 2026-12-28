@@ -106,7 +106,7 @@ static int sql_parse(MsiSelect *view, MsiData *db, MsiText text) {
     if (!sql_keyword(&q, "WHERE"))
         return 0;
     int k = msi_column(t, sql_identifier(&q));
-    if (k < 0 || !sql_char(&q, '='))
+    if (k < 0 || msi_object_type(t->columns[k].type) || !sql_char(&q, '='))
         return 0;
     view->filter = k;
     view->mode = MsiLiteral;
@@ -175,6 +175,8 @@ static u32 sql_row(MsiSelect *v, MsiObject *row, unsigned r) {
         unsigned k = v->columns[i];
         const MsiColumn *col = v->table->columns + k;
         u32 raw = msi_raw(v->table, r, k);
+        if (msi_object_type(col->type))
+            return 50;
         u32 err = col->type & MsiStringType
                       ? msi_put_text(row, i + 1, v->db->strings[raw])
                       : msi_put(row, i + 1, msi_number(raw, col->width), 0, 0);
@@ -191,6 +193,8 @@ static u32 sql_metadata(MsiSelect *v, MsiObject *row, int types) {
         if (types) {
             unsigned type = col->type, size = type & 255;
             unsigned kind = type & MsiStringType ? ((type & 0x200) ? 'l' : 's') : 'i';
+            if (msi_object_type(type))
+                kind = 'v';
             text[0] = type & MsiOptional ? kind - 32 : kind;
             unsigned n = 1;
             if (size >= 100)

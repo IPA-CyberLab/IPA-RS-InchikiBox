@@ -122,6 +122,7 @@ static u32 msi_primary(MsiTable *t, u64 out) {
     return msi_record_result(o, err, out);
 }
 #include "msistream.h"
+#include "msibinary.h"
 static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
     if (id == ApiMsiViewClose) {
         v->active = v->cursor = v->bound = 0;
@@ -153,7 +154,13 @@ static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
     MsiObject *row = msi_create(MsiRecord, v->count);
     if (!row)
         return 8;
-    u32 status = fetch ? sql_row(v, row, v->cursor) : sql_metadata(v, row, a[1]);
+    u32 status;
+    if (!fetch)
+        status = sql_metadata(v, row, a[1]);
+    else if (msi_same(v->table->name, MSI_LITERAL("Binary")) && msi_binary_layout(v->table))
+        status = msi_binary_row(v, row, v->cursor);
+    else
+        status = sql_row(v, row, v->cursor);
     if (fetch && !status)
         v->cursor++;
     return msi_record_result(row, status, out);

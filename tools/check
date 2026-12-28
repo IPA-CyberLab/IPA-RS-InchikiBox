@@ -124,6 +124,7 @@ timeout 180 tests/install-product
 timeout 90 tests/installer-search
 timeout 150 tests/install-sequence
 timeout 150 tests/install-dll
+timeout 150 tests/install-binary
 timeout 120 tests/system-services
 timeout 60 tests/winsock
 timeout 30 tests/reconnect

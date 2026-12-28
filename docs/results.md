@@ -2072,3 +2072,9 @@ tools/host
 tools/msidll-probe
 tests/install-dll
 ```
+
+### MSI の Binary 表
+
+2026-12-28、Linux x86-64。`tests/install-binary` で x64 / ARM64 の自作 MSI と x64 / ARM64 の自作検査 PE の 4 組が通った。`tools/host` 後に実行する。自作 DLL の埋め込みは `tools/author-msi --dll` と `--objects` で行い、同じ 2,560 バイトの DLL を使う。PE の再生成は空のビルド先で `tools/msibinary-probe` と `tools/msibind-probe` を各 1 回。ハッシュは各試験ディレクトリにある。
+
+初回に 5 件目でエラー 8 となった。再現用の 6 件入り MSI では、4 件を保持中の拒否、レコードを一つ閉じた後の再取得、既存レコードと未取得ビューのデータ維持を試した。別の検査では `Binary` と `_Streams` から同じ自作 DLL を 61 バイトずつ最後まで比較した。存在しないストリーム、不正な主キー、オブジェクト列の不正な値も拒否した。Linux ARM64 のクロスビルドと Windows の実行結果は別扱い。対象 Windows ビルドでの比較は未検証。

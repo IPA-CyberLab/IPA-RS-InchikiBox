@@ -1,6 +1,6 @@
 // A package session has its own mutable property set. The original Property
 // table and all queries through database handles remain read-only.
-enum { MsiPropertyCount = 128, MsiPropertyUnits = 8192, MsiPropertyName = 72 };
+enum { MsiPropertyCount = 128, MsiPropertyUnits = 8192 };
 typedef struct {
     unsigned offset, key, length;
 } MsiProperty;
@@ -27,18 +27,6 @@ static MsiText msi_get(MsiSession *session, MsiText key) {
     if (!p)
         return (MsiText){0};
     return (MsiText){session->text + p->offset + p->key, p->length};
-}
-static int msi_name_char(u16 c, int first) {
-    return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-           (!first && (c == '.' || (c >= '0' && c <= '9')));
-}
-static int msi_name(MsiText s) {
-    if (!s.n || s.n > MsiPropertyName)
-        return 0;
-    for (unsigned i = 0; i < s.n; i++)
-        if (!msi_name_char(s.s[i], !i))
-            return 0;
-    return 1;
 }
 // Key and value must be external to the compacted session storage.
 static u32 msi_assign(MsiSession *session, MsiText key, MsiText value) {

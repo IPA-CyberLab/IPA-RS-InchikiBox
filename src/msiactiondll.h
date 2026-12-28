@@ -14,39 +14,6 @@ static int msi_action_key(const char *arg) {
     }
     return n != 0;
 }
-static u32 msi_binary_index(MsiData *db) {
-    MsiTable *t = msi_table(db, MSI_LITERAL("Binary"));
-    if (!t || t->count != 2 || !msi_same(t->columns[0].name, MSI_LITERAL("Name")) ||
-        !msi_same(t->columns[1].name, MSI_LITERAL("Data")) || t->keys != 1 ||
-        (t->columns[0].type & (MsiKey | MsiStringType | MsiOptional)) != (MsiKey | MsiStringType) ||
-        !msi_object_type(t->columns[1].type) || t->stride != 4)
-        return MsiInvalid;
-    // Binary.Data is an object marker. Do not publish this table as a
-    // string-valued SQL view or use that word as a string-pool reference.
-    MsiTable layout = *t;
-    u8 rows[4 * MsiRows];
-    unsigned bytes;
-    if (!msi_table_bytes(msi_external, t->name, rows, sizeof(rows), &bytes) ||
-        !msi_row_layout(&layout, bytes))
-        return MsiInvalid;
-    layout.data = rows;
-    unsigned found = 0;
-    MsiText wanted = {action_key.ch, units(&action_key)};
-    for (unsigned i = 0; i < layout.rows; i++) {
-        unsigned ref = msi_raw(&layout, i, 0);
-        if (!ref || !msi_load_ref(msi_external, db, ref) || msi_raw(&layout, i, 1) != 1)
-            return MsiInvalid;
-        MsiText field = db->strings[ref];
-        if (!msi_name(field) || field.n > (t->columns[0].type & 255))
-            return MsiInvalid;
-        for (unsigned j = 0; j < i; j++)
-            if (msi_raw(&layout, j, 0) == ref)
-                return MsiInvalid;
-        if (msi_same(field, wanted))
-            found++;
-    }
-    return found == 1 ? 0 : 2;
-}
 static u32 msi_action_snapshot(const Blob *approved) {
     if (!action_image.data || !approved->used || approved->used > Capacity)
         return 8;
@@ -55,20 +22,9 @@ static u32 msi_action_snapshot(const Blob *approved) {
     if (err)
         return err;
     MsiData *db = msi_books + index;
-    err = msi_binary_index(db);
+    unsigned source, bytes;
+    err = msi_binary_source(db, (MsiText){action_key.ch, units(&action_key)}, &source, &bytes);
     msi_drop(db);
-    if (err)
-        return err;
-    MsiText prefix = MSI_LITERAL("Binary.");
-    u16 full[NameUnits + 8], encoded[31];
-    memcpy(full, prefix.s, 2 * prefix.n);
-    unsigned count = units(&action_key);
-    memcpy(full + prefix.n, action_key.ch, 2 * count);
-    unsigned n = msi_encoded((MsiText){full, prefix.n + count}, encoded, 0);
-    if (!n)
-        return 206;
-    unsigned source = 0, bytes = 0;
-    err = msi_stream_source(msi_external, encoded, n, &source, &bytes);
     if (err)
         return err;
     if (!source || bytes != approved->used)

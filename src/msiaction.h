@@ -78,10 +78,7 @@ static u32 msi_run_install(MsiSession *session) {
         if (!plan.compressed || !msi_table_set(&plan))
             return 50;
         for (unsigned i = 0; i < plan.db->count; i++) {
-            MsiTable *table = plan.db->tables + i;
-            if (action_image.used && msi_same(table->name, MSI_LITERAL("Binary")))
-                continue; // validated separately before loading the approved DLL
-            u32 status = msi_catalog_load(msi_external, plan.db, table);
+            u32 status = msi_catalog_load(msi_external, plan.db, plan.db->tables + i);
             if (status)
                 return status;
         }
