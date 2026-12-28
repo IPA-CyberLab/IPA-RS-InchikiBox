@@ -78,8 +78,7 @@ async function station(start) {
         await handshake(stream, 24, false, 1, 432);
         screen = new Display(stream, 24, 432);
         await screen.full();
-        const panel = () => createHash('sha256').update(screen.strip).digest('hex');
-        assert.equal(panel(), '0b3da784611701604258cf487b955861baf56074776f22505bc83f6640dcecae');
+        await screen.expectStrip(false);
         if (profile === 'notes' && !previous) {
             const blank = Buffer.from(screen.image);
             // A disabled strip click, suppress-output, refresh request,
@@ -97,9 +96,7 @@ async function station(start) {
         }
         screen.input(...keyboard(secret), scan(28));
         await expect(name);
-        const active = '43443583d3c92a39f458a3e7a210783ddd690ea21ded893ef00a41fa0131b1af';
-        for (let i = 0; i < 12 && panel() !== active; i++) await screen.update();
-        assert.equal(panel(), active);
+        await screen.expectStrip(true);
         if (profile === 'notes' && !previous) {
             const current = Buffer.from(screen.image);
             stream.write(request(data(33, Buffer.from([1, 0, 0, 0, 0, 0, 0, 0, 255, 3, 175, 1]))));

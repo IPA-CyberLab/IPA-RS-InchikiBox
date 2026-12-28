@@ -2,6 +2,7 @@
 // broker never own the listener. Transport beyond this endpoint is external.
 #include "seat_io.h"
 #include "harden.h"
+#include "localsockets.h"
 #include "input.h"
 #include "seatinput.h"
 #include "utf8.h"
@@ -444,9 +445,39 @@ static _Noreturn void viewer(int fd, int ascii, int once, int packed_output) {
     }
 }
 #include "web.h"
+// tools/rdp-host supplies a clean environment and a verified, still open
+// interpreter. It is resolved by execve and closed on that same exec.
+static _Noreturn void rdp_host(char *mode, char *dir, char **env) {
+    int cert = equal(mode, "cert");
+    if (!cert && !equal(mode, "serve") && !equal(mode, "ephemeral"))
+        die("RDP host mode");
+    if (!prepare_process() || call(Umask, 077, 0, 0) < 0 || !local_stream(0) || !local_stream(1) ||
+        !local_stream(2))
+        die("RDP host protection or standard stream");
+    u32 stat[64];
+    if (call(StatFd, 8, stat, 0) || (stat[Audit == 0xc000003e ? 6 : 4] & 0170000) != 0100000 ||
+        call(LocalFcntl, 8, 2, 1) || call(CloseRange, 3, 7, 0) || call(CloseRange, 9, ~0u, 0))
+        die("RDP host descriptors");
+    if (!local_sockets_only())
+        die("RDP host socket policy");
+    char *args[] = {"/proc/self/fd/8",
+                    "--no-global-search-paths",
+                    "--no-addons",
+                    "--disable-proto=throw",
+                    "--disallow-code-generation-from-strings",
+                    "--max-old-space-size=48",
+                    cert ? "rdp/certificate.cjs" : "rdp/server.cjs",
+                    dir,
+                    cert ? 0 : mode,
+                    0};
+    call(Exec, args[0], args, env);
+    die("exec RDP host");
+}
 void boot(long *a) {
     char **argv = (char **)(a + 1);
     long argc = a[0];
+    if (argc == 4 && equal(argv[1], "rdp-host"))
+        rdp_host(argv[2], argv[3], argv + argc + 1);
     int notify = 0;
     while (argc > 1) {
         if (!wide_screen && equal(argv[1], "--wide"))

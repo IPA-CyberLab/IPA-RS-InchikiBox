@@ -4,7 +4,7 @@ set -euo pipefail
 source tools/workspace-env
 umask 077
 tools/rdp-node verify
-tools/preflight build/seat build/inchiki build/dirunit
+tools/preflight build/seat build/inchiki build/dirunit build/boundary
 timeout 15 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/frames.cjs
 timeout 20 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
@@ -22,6 +22,19 @@ finish() {
     find "$dir" -depth -delete
 }
 trap finish EXIT
+# Direct launches with a missing pinned image, a directory in its place or
+# an unknown operation must fail before interpreting any JavaScript.
+if build/seat rdp-host cert "$dir" 8<&- 2>"$dir/reason"; then exit 1; fi
+grep -Fq 'RDP host descriptors' "$dir/reason"
+if build/seat rdp-host cert "$dir" 8<"$dir" 2>"$dir/reason"; then exit 1; fi
+grep -Fq 'RDP host descriptors' "$dir/reason"
+if build/seat rdp-host bogus "$dir" 8<build/rdp-node/node 2>"$dir/reason"; then exit 1; fi
+grep -Fq 'RDP host mode' "$dir/reason"
+[[ ! -e $dir/station.key && ! -e $dir/station.crt ]]
+echo 'RDP host rejected missing and non-file descriptors and an invalid operation'
+timeout 8 build/seat rdp-host cert boundary-check 3</dev/null 7</dev/null \
+    8<build/boundary 9</dev/null 29</dev/null
+echo 'RDP host exec retained the Unix socket policy and dropped the pinned image and extra descriptors'
 # A private directory's random suffix is only part of the state scope.
 # Even the same suffix and uid cannot retarget a different application.
 other=$(mktemp -d build/notes.XXXXXXXX)

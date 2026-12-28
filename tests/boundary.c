@@ -3,6 +3,7 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/broker.h"
+#include "../src/localsockets.h"
 enum {
     PairCall = Audit == 0xc000003e ? 53 : 199,
     DuplicateCall = Audit == 0xc000003e ? 292 : 24,
@@ -32,6 +33,30 @@ static _Noreturn void fail(const char *s, u64 value) {
 }
 static void sockets(int *fds) {
     CHECK(!sys(PairCall, 1, 1 | 0x800, 0, (long)fds, 0));
+}
+static _Noreturn void local_transport(void) {
+    int pair[2];
+    CHECK(!local_stream(-1));
+    CHECK(!call(Pipe2, pair, 0, 0) && local_stream(pair[0]) && local_stream(pair[1]));
+    CHECK(close_extra_files() && local_sockets_only());
+    CHECK(call(Socket, 2, 2, 0) == -1 && call(Socket, 10, 2, 0) == -1);
+    CHECK(call(Socket, 16, 1, 0) == -1 && call(Socket, 17, 1, 0) == -1);
+    CHECK(call(Socket, 0x100000002ul, 1, 0) == -1);
+    CHECK(sys(PairCall, 10, 1, 0, (long)pair, 0) == -1);
+    CHECK(call(LocalRecvMmsg, -1, 0, 0) == -1 && call(PidFdGetFd, -1, 0, 0) == -1);
+    CHECK(call(RingSetup, 0, 0, 0) == -1 && call(RingEnter, -1, 0, 0) == -1 &&
+          call(RingRegister, -1, 0, 0) == -1);
+    CHECK(call(LocalBpf, -1, 0, 0) == -1 && call(LocalPtrace, -1, -1, 0) == -1);
+    int local = call(Socket, 1, 1, 0);
+    CHECK(local >= 3 && local_stream(local));
+    sockets(pair);
+    CHECK(local_stream(pair[0]) && local_stream(pair[1]));
+    CHECK(call(LocalRecvMsg, pair[0], 0, 0) == -1);
+    char byte = 'L';
+    CHECK(call(Write, pair[0], &byte, 1) == 1);
+    byte = 0;
+    CHECK(call(Read, pair[1], &byte, 1) == 1 && byte == 'L');
+    quit(0);
 }
 static _Noreturn void locked(int mode) {
     int pair[2];
@@ -98,7 +123,35 @@ static void grants(void) {
     interactive = 0;
 }
 #include "boundary-fds.h"
+// tests/rdp-check uses this static, dependency-free probe in place of the
+// interpreter for one exec test. Never create a network endpoint.
+static _Noreturn void inherited_policy(char **argv) {
+    const char *expected[] = {"/proc/self/fd/8",
+                              "--no-global-search-paths",
+                              "--no-addons",
+                              "--disable-proto=throw",
+                              "--disallow-code-generation-from-strings",
+                              "--max-old-space-size=48",
+                              "rdp/certificate.cjs",
+                              "boundary-check"};
+    for (unsigned i = 0; i < sizeof expected / sizeof *expected; i++) {
+        unsigned j = 0;
+        while (argv[i][j] && argv[i][j] == expected[i][j])
+            j++;
+        CHECK(!argv[i][j] && !expected[i][j]);
+    }
+    u32 stat[64];
+    for (int fd = 3; fd <= 29; fd++)
+        CHECK(call(StatFd, fd, stat, 0) == -9);
+    CHECK(call(Prctl, 39, 0, 0) == 1);
+    CHECK(call(Socket, 2, 1, 0) == -1 && call(Socket, 10, 1, 0) == -1);
+    CHECK(call(LocalRecvMsg, -1, 0, 0) == -1);
+    CHECK(call(Socket, 1, 1, 0) == 3);
+    quit(0);
+}
 void boot(u64 *args) {
+    if (args[0] == 8)
+        inherited_policy((char **)(args + 1));
     if (args[0] == 2)
         live_descriptors((const char *)args[2]);
     CHECK(args[0] == 1);
@@ -112,7 +165,7 @@ void boot(u64 *args) {
     u64 core[2] = {1, 1};
     CHECK(!sys(Limit, 0, 4, 0, (long)core, 0) && !core[0] && !core[1]);
     long owner = call(HostPid, 0, 0, 0);
-    for (int mode = 0; mode < 3; mode++) {
+    for (int mode = 0; mode < 4; mode++) {
         long pid = call(Clone, 17, 0, 0);
         CHECK(pid >= 0);
         if (!pid) {
@@ -121,6 +174,8 @@ void boot(u64 *args) {
             CHECK(!sys(Limit, 0, 0, 0, (long)inherited, 0) && inherited[0] <= 2 &&
                   inherited[1] <= 2);
             CHECK(!bind_parent(owner + 1) && bind_parent(owner));
+            if (mode == 3)
+                local_transport();
             locked(mode);
         }
         int status;

@@ -2,7 +2,9 @@
 
 メモ帳、予定表、付箋、仕分け箱、絵工房、回覧板を操作する実験です。標準の設定は 1024 × 432 で、アプリ部分が 1024 × 384、下の 48 行は窓の操作欄です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
 
-標準 mstsc で操作画面に到達することはまだ確認できていません。比較環境では直接起動で TLS 確立後に切断され、設定ファイルからの起動では接続を観測できませんでした。[FreeRDP による独立した確認](rdp-comparison.md) では操作欄からの日本語変換、編集、保存までを照合しています。\n\n## 配布物から開始
+標準 mstsc で操作画面に到達することはまだ確認できていません。比較環境では直接起動で TLS 確立後に切断され、設定ファイルからの起動では接続を観測できませんでした。[FreeRDP による独立した確認](rdp-comparison.md) では操作欄からの日本語変換、編集、保存までを照合しています。
+
+## 配布物から開始
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
@@ -118,15 +120,21 @@ tools/host && tools/unit && tools/rdp-audit && tools/rdp-node fetch && tests/rdp
 
 [接続処理](../rdp/connection.cjs) はアクセス権 0600 の AF_UNIX ソケットで受け、TLS 1.2 / 1.3 のみを選択します。SSH トンネルのローカル端はループバック限定です。Linux 側に TCP の待受、公開 Service、RDP 用のファイアウォール例外はありません。別 UID でのホスト運用、セッションへの接続認可と監査、顧客間の完全な隔離は未検証です。同じ Linux UID のプロセスからは秘密を保護できません。本番環境や未知の PE には使わないでください。
 
+[ホスト側の起動処理](../src/seat.c) は確認した Node.js のファイル記述子だけを標準入出力のほかに残し、実行時にそれも閉じます。標準入出力がソケットなら AF_UNIX に限ります。[追加の seccomp フィルター](../src/localsockets.h) は証明書の生成と RDP の受け付けの両方で、子プロセスを含めて AF_UNIX 以外のソケットの生成を拒否します。設定や自己試験に失敗したら起動を中断します。ゲストと仲介プロセスの個別の許可リストは従来どおりです。
+
+ホストの同じ利用者がアクセスできる別のローカルサービス、ファイルや SSH 転送先はこの制限の範囲外です。第三者のセッションとアカウントやホームを共用しないでください。Node.js の初回取得と Windows からの SSH 接続はこのプロセスの外で行います。
+
 [自作試験クライアント](../tests/rdp/client.cjs) はサーバーの符号化処理を共有せず、分割されたビットマップを画面に復元し、直接取得した各段階の SHA-256 と照合します。`build/rdp-saved.ppm` には保存直後の画面が残ります。[実際のコマンドの試験](../tests/rdp/launch.cjs) ではプロセスを再起動してファイルの検査も行います。サーバー本体から PE の選択、パス、引数を変更できません。
 
-RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-records` で実行します。新しい領域を使い、TLS 接続、コード入力、メモ帳を開くところまでを起動に含めます。各組で 2 回の予備保存後、日本語 8 文字の選択置換と保存を 32 回実施します。測定の終点は試験クライアントが、一覧とメモ帳の両方が更新された 1024 × 384 全画素を復元した時点です。ホスト内の Unix ソケットを使い、SSH や実画面の描画時間は含みません。接続・切断それぞれ 500 ms の待機を測ります。`tools/ci-log RUN_ID | tools/rdp-records ci` は完了した両ホストの測定だけを取り出せます。
+RDP の測定は `tools/rdp-profile | tee build/rdp-profile.tsv` と `tests/rdp-records` で実行します。新しい領域を使い、TLS 接続、コード入力、メモ帳を開くところまでを起動に含めます。846d9808 までの測定では 1024 × 384 を要求しました。その後は配布物と同じ 1024 × 432 を要求し、初回接続と再接続の両方で 48 行の操作欄が認証の前後で正しく描かれることも確認します。各組で 2 回の予備保存後、日本語 8 文字の選択置換と保存を 32 回実施します。測定の終点は試験クライアントが、一覧とメモ帳の両方が更新された 1024 × 384 全画素を復元した時点です。ホスト内の Unix ソケットを使い、SSH や実画面の描画時間は含みません。接続・切断それぞれ 500 ms の待機を測ります。`tools/ci-log RUN_ID | tools/rdp-records ci` は完了した両ホストの測定だけを取り出せます。
 
 表示サイズは接続時に固定します。今は 16 / 24 ビット、低速パスの入力、差分描画、対応クライアントへのビットマップ RLE、出力停止と再表示に対応します。CredSSP、NLA、音声、ファイル、クリップボードや機器の転送、動的解像度、マルチモニター、UDP は未対応です。接続に失敗したら Linux の `RDP` に続く段階とエラーのみを確認し、`CODE` や入力文字列を含む端末全体を公開しないでください。
 
 [手元の記録](rdp-local.tsv) と [両 CPU の CI 記録](rdp-ci.tsv) は同じコミットの計測です。列の順序、セッション数、操作回数、時間の大小関係、プロセス数を `tools/verify-records` で再検査できます。CI ログは `tools/rdp-records ci` に標準入力から渡し、ホストに対応するジョブ名と ID も照合します。手元と同じコミットで新しく測る場合だけ、`build/rdp-profile.tsv` を置いた状態で `tools/collect` を使います。
 
 ## 一次資料
+
+2026-12-28、Linux 6.8 の [seccomp フィルター](https://docs.kernel.org/6.8/userspace-api/seccomp_filter.html)、[x86-64 の番号表](https://github.com/torvalds/linux/blob/v6.8/arch/x86/entry/syscalls/syscall_64.tbl)、[AArch64 用の共通番号](https://github.com/torvalds/linux/blob/v6.8/include/uapi/asm-generic/unistd.h) と Linux man-pages の [seccomp](https://man7.org/linux/man-pages/man2/seccomp.2.html)、[close_range](https://man7.org/linux/man-pages/man2/close_range.2.html)、[execve](https://man7.org/linux/man-pages/man2/execve.2.html)、[SO_DOMAIN](https://man7.org/linux/man-pages/man7/socket.7.html) を参照しました。ABI を確かめ、x32 の番号を含む 512 以上は拒否します。[SCM_RIGHTS](https://man7.org/linux/man-pages/man7/unix.7.html) の受信と [pidfd_getfd](https://man7.org/linux/man-pages/man2/pidfd_getfd.2.html)、io_uring、bpf、ptrace も拒否します。[試験](../tests/boundary.c) では拒否時の EPERM と、許可されたローカルのバイト列の往復を確認します。
 
 2026-12-28 確認。Windows の [リモート デスクトップのショートカット](https://learn.microsoft.com/en-us/windows/win32/termserv/terminal-services-shortcut-keys) と [MS-RDPBCGR の TS_KEYBOARD_EVENT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-rdpbcgr/7acaec9f-c8a6-4ee9-87d6-d9b89cf56489) を基に、Alt の組み合わせを内部の切替・メニューイベントへ変換する。入力経路が異なる複数のキーを受理するためで、Windows のタスク切替画面自体との一致は未確認。
 

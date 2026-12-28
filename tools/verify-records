@@ -165,9 +165,11 @@ if [[ $dir != --cell && ( -e $dir/rdp-local.tsv || -e $dir/rdp-ci.tsv ) ]]; then
         tools/rdp-records "saved-$label" "$ref" <"$dir/rdp-$label.tsv" | cmp - "$dir/rdp-$label.tsv"
     done
     if [[ $dir == docs ]]; then
-        for label in local ci; do
-            history="$dir/rdp-e97372b2-$label.tsv"
-            tools/rdp-records "saved-$label" e97372b2b51ecdde190ca6e7e1ddf0ba3e575d83 <"$history" | cmp - "$history"
+        for version in e97372b2b51ecdde190ca6e7e1ddf0ba3e575d83 4a965f4e7fbdd3a9f32e954b1f812059a06cdecd; do
+            for label in local ci; do
+                history="$dir/rdp-${version:0:8}-$label.tsv"
+                tools/rdp-records "saved-$label" "$version" <"$history" | cmp - "$history"
+            done
         done
     fi
     echo "$ref local and CI RDP measurements checked"

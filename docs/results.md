@@ -1654,7 +1654,7 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 
 2026-12-28、手元 Linux x86-64 で `tests/rdp-check` を実行。24 ビットのコード入力画面 1 枚のビットマップ更新データは 1,181,760 バイトから 39,317 バイトに減少した。各矩形の更新種別・個数とビットマップ用のヘッダーを含め、外側の Share Data、MCS、X.224、TPKT、TLS、SSH は除いた。圧縮を受け入れないクライアントにも未圧縮で送り、画素を照合した。[比較用 FreeRDP](rdp-comparison.md) でも文書一覧、文書を開いた画面、編集、保存の 4 枚が一致した。標準 mstsc の描画は未確認。
 
-[4a965f4e の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501080782) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501081021) で 4 種の画面と配布物の試験が通過し、両 CPU と手元で 3 アーカイブのハッシュが一致した。[手元の全行](rdp-local.tsv) と [両 CI の全行](rdp-ci.tsv) を保存した。メモ帳で 1 セッション 32 操作をしたときの累計。表示に変化があった中間画面数は実行により変わり得る。
+[4a965f4e の Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501080782) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52225510293/job/161501081021) で 4 種の画面と配布物の試験が通過し、両 CPU と手元で 3 アーカイブのハッシュが一致した。[当時の手元の全行](rdp-4a965f4e-local.tsv) と [当時の両 CI の全行](rdp-4a965f4e-ci.tsv) を保存した。メモ帳で 1 セッション 32 操作をしたときの累計。表示に変化があった中間画面数は実行により変わり得る。
 
 | 環境 | 更新バイト数 e97372b2 → 4a965f4e | CPU tick | 保存表示の中央値 ms |
 |---|---:|---:|---:|
@@ -1680,6 +1680,29 @@ Microsoft の [IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardwa
 | まとめ送り | 2 | 253394020 | 244343772 | 283045857 |
 
 [操作試験](../tests/rdp/launch.cjs) は 1024 × 432 で認証前のボタン無効化、出力停止と再表示、最小化、最大化、復元、システムメニュー、窓の切替と日本語の変換に通過。認証後の下 48 行と従来のアプリ部分の画素を分けて検査した。[FreeRDP でも 7 画面を照合](rdp-comparison.md#操作欄と日本語の確認)。手元の検証は Linux コンテナ。物理ホストと標準 mstsc の対話操作は未検証。
+
+### 操作欄を同梱した配布物
+
+[846d9808 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52228538227/job/161510740484) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52228538227/job/161510740217) で同じ 8 本の PE を 1 本 22 入力ずつ照合し、計 352 件の出力と終了値を確認した。6 種類の起動、2 セッションでの別々の文書保存と再読込、異なるコードの拒否も通った。手元と両 CI の配布物は 3 本とも SHA-256 が一致。ベアメタル、Windows 標準クライアントの操作、顧客間隔離の判定は保留する。
+
+| 配布物 | SHA-256 |
+|---|---|
+| InchikiBox-Windows.tar.gz | 3bfa84426800068df0a7dd503efed55d1c4578a65db1e9807d3c35e0f09bcdf7 |
+| InchikiBox-Linux-x86_64.tar.gz | a238c23e6c1f3eef2031b160035fcc5bd82d99020f0df3c5da48654bca06f91b |
+| InchikiBox-Linux-aarch64.tar.gz | 4dea1978bb7843784380f232f71a108b063176c0b5e2d1d7b228271e33770116 |
+
+[手元](rdp-local.tsv) と [両 CI](rdp-ci.tsv) のメモ帳の測定から抜粋。846d9808 までの測定には 1024 × 384 の従来の画面を使用した。操作は各セッション 32 回、操作時 RSS は対象プロセスの合計で共有分の重複を含む。起動と再接続は全セッションが表示されるまで。SSH、標準 mstsc、物理ネットワークの遅延は含まない。自作クライアントでの測定条件は [手順](rdp.md#実装と試験) に記載した。
+
+| Linux | セッション | 起動 ms | 再接続 ms | 操作時 RSS KiB | 操作 p50 / p95 ms |
+|---|---:|---:|---:|---:|---:|
+| 手元 x86-64 | 1 | 3851.3 | 177.7 | 195048 | 111.3 / 158.1 |
+| 手元 x86-64 | 2 | 4485.1 | 203.6 | 388312 | 159.2 / 197.7 |
+| CI x86-64 | 1 | 389.1 | 47.1 | 95380 | 11.7 / 14.4 |
+| CI x86-64 | 2 | 463.0 | 59.4 | 187516 | 15.3 / 20.0 |
+| CI ARM64 | 1 | 387.2 | 44.4 | 91256 | 12.1 / 13.4 |
+| CI ARM64 | 2 | 411.8 | 51.2 | 180256 | 12.6 / 19.9 |
+
+[同じ版での Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52228538227/job/161510740533) の標準 mstsc では、直接指定は TLS 1.3 と 1.2 でそれぞれ ECONNRESET とイベント 226（2147500037）、ファイル指定は 15 秒以内の接続なし。別試験の Schannel では両方とも証明書を照合し、1024 × 432 の初期設定を受信した。原因は未特定。
 
 ## 関連付けの再照会
 

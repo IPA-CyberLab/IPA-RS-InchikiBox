@@ -305,6 +305,17 @@ class Display {
         }
         assert.equal(y, this.rows);
     }
+    async expectStrip(active) {
+        assert.equal(this.rows, 432);
+        const hash = () => crypto.createHash('sha256').update(this.strip).digest('hex');
+        if (!active) {
+            assert.equal(hash(), '0b3da784611701604258cf487b955861baf56074776f22505bc83f6640dcecae');
+            return;
+        }
+        const expected = '43443583d3c92a39f458a3e7a210783ddd690ea21ded893ef00a41fa0131b1af';
+        for (let i = 0; i < 12 && hash() !== expected; i++) await this.update();
+        assert.equal(hash(), expected);
+    }
     async expect(digest) {
         for (let n = 0; n < 800; n++) {
             await this.update();

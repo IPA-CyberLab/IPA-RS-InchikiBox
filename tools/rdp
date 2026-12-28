@@ -14,7 +14,7 @@ case "$1" in
         [[ $dir == "$PWD"/build/* && ! -e $dir/transport && ! -L $dir/transport ]]
         tmp=$(mktemp -d "$dir/cert.XXXXXXXX")
         trap 'if [[ -d $tmp ]]; then find "$tmp" -depth -delete; fi' EXIT
-        "${node[@]}" rdp/certificate.cjs "$tmp"
+        "${rdp_host[@]}" cert "$tmp"
         mv -T "$tmp" "$dir/transport"
         ;;
     serve|ephemeral)

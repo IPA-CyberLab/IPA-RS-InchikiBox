@@ -106,11 +106,13 @@ class Station {
     async connect(first) {
         this.stream = await open(this.socket, this.cert);
         this.stream.on('error', () => {});
-        await handshake(this.stream, 24);
-        const display = this.display = new Display(this.stream, 24);
+        await handshake(this.stream, 24, false, 1, 432);
+        const display = this.display = new Display(this.stream, 24, 432);
         await display.full();
+        await display.expectStrip(false);
         display.input(...keyboard(this.code), scan(28));
         await display.expect(frames[first ? 'initial' : 'saved']);
+        await display.expectStrip(true);
         if (first) {
             display.input(...ctrl(24));
             await display.expect(frames.open);
