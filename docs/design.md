@@ -2140,3 +2140,15 @@ CUI のハンドラー登録と解除、NULL による Ctrl+C の無視を扱う
 2026-12-28、MSVC 17 の [x64 呼出規約](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention?view=msvc-170)、[Windows ARM64 ABI](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170)、[va_list](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/va-arg-va-copy-va-end-va-start?view=msvc-170)、[書式指定](https://learn.microsoft.com/en-us/cpp/c-runtime-library/format-specification-syntax-printf-and-wprintf-functions?view=msvc-170)、[書き込み指定の既定値](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/set-printf-count-output?view=msvc-170) を参照した。
 
 fprintf の固定引数は 2 個。可変部は x64 では R8、R9、RSP+40 以降、ARM64 では x2～x7 と SP 以降から書式が必要とする分だけ取得。vfprintf ではゲスト上の va_list を進める。整数、ポインター、文字列、文字、幅と精度を扱い、ワイド文字はプロファイルの CP932 に変換。ホストの printf を呼ばない。書式 4096 バイト未満、最大 128 引数と出力 16384 バイトに制限。浮動小数点、位置指定、ロケールの変更、%n は未対応。未対応指定は出力前に診断する。
+
+### 同時インストール時のスコープと媒体の権限
+
+2026-12-28。[Windows Installer 5.0 のカスタム動作](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[ファイルマッピング](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-openfilemappingw)、[待機可能タイマー](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-openwaitabletimerw)、[Winsock の sendto](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-sendto) と [recv](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-recv)、Linux [seccomp](https://docs.kernel.org/userspace-api/seccomp_filter.html) を参照した。
+
+[同時インストール](../tests/install-tenants) は 2 顧客、各 2 セッションを想定し、4 本の仲介プロセスを起動する。全員がファイル、タイマー、共有メモリ、同じ番号の UDP ソケットと各自専用のポートを確保したことを確認してから、自作 DLL を含む MSI を並行で処理する。全員が完了するまでハンドルを閉じない。この間に DLL から自分と隣のセッションの名前を照会し、呼び出し元と同じセッションの共有メモリと UDP でデータを返す。隣の専用ポートへ送った UDP は届かず、ループバック外への送信は拒否される。再起動後は反対の ISA でファイルを読み、保存先の入れ替えも検査する。
+
+[実ファイルを使うフィルター試験](../tests/boundary-fds.h) は保存先と媒体の有無を独立に変える。1～4 クライアントの各構成で全ワーカーと仲介側を別プロセスで検証し、合計 56 通り。試験用の媒体記述子は意図的に読み書き両用で開き、事前に書き込みと共有マッピングが可能であることを確認する。本体のフィルター設定後は仲介側が媒体を割り当てられた場合の位置指定読み取りだけが可能。実際の媒体は従来どおり仲介側だけが fork 後に所有者専用ファイルを読み取り専用で開く。これらの試験は実 Pod 間の隔離、顧客認証、外部 VPN の許可、未知の PE を運用できることを示さない。
+
+### 媒体検査のメモリ割り当て順
+
+外部媒体がある場合、検査用の表と読み取り窓を任意の描画領域より先に確保する。ユーザー用のシステムイメージに使用しない 2 枠を詰め、ゲストアドレスを維持したまま 128 KiB の予約を省いた。最大 2 MiB の画素領域を確保できない場合は 64 KiB まで半減し、実容量をビットマップ本体と作業領域の両方で検査する。32 MiB の上限と、より低い親の上限を維持。実容量を超える描画要求は引き続き失敗する。

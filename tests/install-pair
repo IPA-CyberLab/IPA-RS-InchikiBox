@@ -78,7 +78,15 @@ for guest in x86_64 aarch64; do
             expect 0 '' --state-scope fixture/pair --create-state "$volume"
             allow=("${large[@]}" "${small[@]}")
         fi
-        expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" --dynamic "${allow[@]}" "${service[@]}"
+        (
+            # A nearly full address space used to lose the verification
+            # window to optional graphics storage. Never raise a lower limit.
+            if [[ $order == reversed ]]; then
+                cap=$(ulimit -Sv)
+                if [[ $cap == unlimited || $cap -gt 31744 ]]; then ulimit -Sv 31744; fi
+            fi
+            expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" --dynamic "${allow[@]}" "${service[@]}"
+        )
         [[ ! -s $work/err ]]
         expect 0 'desk file version 1second file' "${state[@]}" --args private "tests/msideflate/$other.exe"
         unlink "$volume"

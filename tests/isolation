@@ -13,10 +13,12 @@ trap cleanup EXIT
 tools/preflight build/boundary
 printf A-owned >"$tmp/own"
 printf B-isolated >"$tmp/other"
-timeout 9 build/boundary --live-fds 17<>"$tmp/own" 18<>"$tmp/other"
+printf C-media >"$tmp/media"
+timeout 14 build/boundary --live-fds 17<>"$tmp/own" 18<>"$tmp/other" 19<>"$tmp/media"
+printf C-media | cmp - "$tmp/media"
 printf A-owned | cmp - "$tmp/own"
 printf B-isolated | cmp - "$tmp/other"
-echo "18 worker and broker policies checked on live pipes and two private files"
+echo "56 worker and broker policies checked on live pipes, state, media and an unrelated file"
 # A decoy descriptor outside the broker protocol remains inaccessible.
 exec 999>"$tmp/decoy"
 pids=()

@@ -122,7 +122,7 @@ static int same_option(const char *a, const char *b) {
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
     u8 heap[HeapBytes + VirtualBytes + (ThreadLimit - 1) * STRIDE];
-    u8 system[SystemSpan * SystemLimit + LoaderSpan];
+    u8 system[SystemStorage + LoaderSpan];
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
     _Alignas(Page) u8 images[];
@@ -148,6 +148,18 @@ static void assign_image(Module *m, u8 **next) {
         m->bytes = *next;
         *next += m->room;
     }
+}
+static void reserve_graphics(void) {
+    // The guest DIB slot spacing is fixed. Back it with a smaller arena
+    // when an inherited limit prevents the full allocation.
+    for (pixel_capacity = PixelBytes; pixel_capacity >= 65536; pixel_capacity /= 2) {
+        pixel_pool = worker_arena(pixel_capacity);
+        if (pixel_pool)
+            break;
+    }
+    if (!pixel_pool)
+        pixel_capacity = 0;
+    control_storage = worker_arena(sizeof(ControlStorage));
 }
 static long allocate_worker(unsigned slot) {
     long secret_status = prepare_pointer_mask();
@@ -191,8 +203,8 @@ static long allocate_worker(unsigned slot) {
     extra_stack = private_bytes + VirtualBytes;
     // Under a lower inherited limit, inability to create a bitmap, a
     // control or an MSI database must not stop unrelated console programs.
-    pixel_pool = worker_arena(PixelBytes);
-    control_storage = worker_arena(sizeof(ControlStorage));
+    if (!media_path)
+        reserve_graphics();
     msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
     if (media_path && msi_books)
         msi_external = worker_arena(sizeof(*msi_external));
@@ -203,6 +215,10 @@ static long allocate_worker(unsigned slot) {
         install_page = worker_arena(ArchiveBurst * ArchiveRow);
     if ((check_media || archive_service || (slot == 1 && action_count)) && msi_external)
         install_sweep = worker_arena(sizeof(*install_sweep));
+    // Media operations need the catalog and, for large streams, the
+    // verification window before any optional UI allocations.
+    if (media_path)
+        reserve_graphics();
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.
@@ -543,7 +559,7 @@ void boot(long *args) {
     detect_compatibility();
     invoke_library = call_guest4;
     invoke_destructor = call_guest4;
-    init_loader_list(system_bytes + SystemSpan * SystemLimit);
+    init_loader_list(system_bytes + SystemStorage);
     prepare_parameters(slot);
     collect_notices = collect_pending;
     prepare_thread();

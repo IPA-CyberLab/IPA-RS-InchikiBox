@@ -1,0 +1,94 @@
+#!/bin/bash
+# Only original PEs. R holds every tenant's handles open before any DLL
+# starts, K keeps them open until every DLL has tried the adjacent names.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msitenant,msidll,msideflate} guest/system; do
+    (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS)
+done
+if [[ ! -e build/msitenant/PACKAGES.sha256 ]]; then tools/author-msi --tenants; fi
+cmp tests/msitenant/PACKAGES.sha256 build/msitenant/PACKAGES.sha256
+(cd build/msitenant && sha256sum --quiet --strict -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local job file
+    for job in $(jobs -pr); do kill "$job" 2>/dev/null || true; done
+    wait || true
+    for file in "$work"/*; do
+        if [[ -f $file || -p $file ]]; then unlink "$file"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+barrier() {
+    local i ready
+    for i in {0..3}; do
+        if ! read -t 20 -r -N1 -u "${rx[i]}" ready || [[ $ready != "$1" ]]; then
+            echo "MSI tenant $i did not reach $1" >&2
+            cat "$work/$i.err" >&2
+            return 1
+        fi
+    done
+    for i in {0..3}; do printf %s "$2" >&"${tx[i]}"; done
+}
+ids=ABCD
+for i in {0..3}; do
+    scope[i]="msi-$((i/2))/desk-$((i%2))"
+    token[i]=$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')
+    [[ ${#token[i]} == 8 ]]
+    build/inchiki --state-scope "${scope[i]}" --create-state "$work/$i.volume"
+done
+[[ $(printf '%s\n' "${token[@]}" | sort -u | wc -l) == 4 ]]
+for i in {0..3}; do
+    arch=x86_64
+    if ((i % 2)); then arch=aarch64; fi
+    base="$work/$i"
+    cp "build/msitenant/$arch/Files.msi" "$base.msi"
+    chmod 0400 "$base.msi"
+    mkfifo "$base.in" "$base.out"
+    exec {w}<>"$base.in" {r}<>"$base.out"
+    tx[i]=$w
+    rx[i]=$r
+    timeout 50 build/inchiki --state-scope "${scope[i]}" --state "$base.volume" \
+        --msi-media "$base.msi" --dynamic \
+        --msi-action GuestActions --peer-dll "tests/msidll/$arch/Actions.dll" \
+        --msi-action Quality --peer-dll "tests/msitenant/$arch/Verify.dll" \
+        --system-services "tests/msitenant/$arch/client.exe" "guest/system/$arch.exe" \
+        <"$base.in" >"$base.out" 2>"$base.err" &
+    pid[i]=$!
+    printf %s "${ids:i:1}${token[i]}" >&"$w"
+done
+barrier R G
+barrier K Q
+for i in {0..3}; do
+    wait "${pid[i]}"
+    [[ ! -s "$work/$i.err" ]]
+    w=${tx[i]}
+    r=${rx[i]}
+    read -t 3 -r -N8 -u "$r" result
+    [[ $result == "${token[i]}" ]]
+    exec {w}>&- {r}>&-
+done
+echo "MSI four live sessions passed both DLL barriers, shared memory, files, timers and UDP separation"
+(cd "$work" && sha256sum *.volume >hashes)
+ids=abcd
+for i in {0..3}; do
+    other=aarch64
+    if ((i % 2)); then other=x86_64; fi
+    state=(--state-scope "${scope[i]}" --state "$work/$i.volume")
+    result=$(printf %s "${ids:i:1}" | timeout 10 build/inchiki "${state[@]}" "tests/msitenant/$other/client.exe")
+    [[ $result == "${token[i]}" ]]
+    result=$(timeout 10 build/inchiki "${state[@]}" --args private "tests/msideflate/$other.exe" </dev/null)
+    [[ $result == 'desk file version 1second file' ]]
+    for j in $((i ^ 1)) $((i ^ 2)); do
+        rc=0
+        timeout 8 build/inchiki --state-scope "${scope[i]}" --state "$work/$j.volume" \
+            "tests/msitenant/$other/client.exe" </dev/null >"$work/denied" 2>"$work/err" || rc=$?
+        [[ $rc == 255 && ! -s "$work/denied" ]]
+        grep -Fq 'state scope mismatch' "$work/err"
+    done
+done
+(cd "$work" && sha256sum --strict --quiet -c hashes)
+echo "MSI four ISA changes preserved only the assigned token and two installed files, eight scope swaps denied"

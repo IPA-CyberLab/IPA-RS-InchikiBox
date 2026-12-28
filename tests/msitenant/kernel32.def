@@ -1,0 +1,15 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetLastError
+GetStdHandle
+WriteFile
+ReadFile
+CloseHandle
+CreateFileMappingW
+OpenFileMappingW
+MapViewOfFile
+UnmapViewOfFile
+CreateWaitableTimerW
+OpenWaitableTimerW
+CreateFileW

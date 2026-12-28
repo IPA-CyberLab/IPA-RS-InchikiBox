@@ -32,7 +32,7 @@ static _Noreturn void fail(const char *s, u64 n) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
-static u8 storage[SystemLimit * SystemSpan];
+static u8 storage[SystemStorage];
 
 static void check_table(unsigned index) {
     link_system(index, 1);

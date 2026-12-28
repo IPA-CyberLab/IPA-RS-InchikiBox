@@ -12,6 +12,7 @@ typedef struct {
     unsigned dib, top_down;
 } Surface;
 static u8 *pixel_pool;
+static unsigned pixel_capacity = PixelBytes;
 static Surface bitmaps[BitmapCount];
 static u64 dib_address(const Surface *b) {
     return b->dib ? DIB_ADDRESS(b - bitmaps) : 0;

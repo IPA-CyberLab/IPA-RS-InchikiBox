@@ -49,6 +49,6 @@ API D ntohl(D);
 API W htons(W);
 API W ntohs(W);
 static Addr local(W port) {
-    Addr target = {2, htons(port), htonl(0x7f000001)};
+    Addr target = {2, htons(port), htonl(0x7f000001), {0}};
     return target;
 }

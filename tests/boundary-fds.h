@@ -1,7 +1,7 @@
 // This mode tests the actual BPF policy with *live test resources*.
-// Keep the normal close_range integration test separate. Descriptors 17 and
-// 18 are opened by tests/isolation on its two private disposable files.
-enum { AllowedFile = 17, OtherFile = 18 };
+// Keep the normal close_range integration test separate. Descriptors 17, 18
+// and 19 are test files. All are writable before installing the policy.
+enum { AllowedFile = 17, OtherFile = 18, MediaFile = 19, WithState = 1, WithMedia = 2 };
 static u8 read_fixture(unsigned fd) {
     u8 byte = 0;
     CHECK(call(Pread, fd, &byte, 1) == 1);
@@ -31,11 +31,12 @@ static void check_pipe(int *fds, int can_read, int can_write, u8 marker) {
     CHECK(byte == (can_read ? marker : '!'));
     CHECK(call(Write, fds[1], &byte, 1) == (can_write ? 1 : -1));
 }
-static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, int persistent) {
+static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, unsigned roles) {
     CHECK(bind_parent(owner) && !call(SignalCall, owner, 0, 0));
     worker = slot < count;
     clients = count;
-    state_fd = persistent ? AllowedFile : -1;
+    state_fd = (roles & WithState) ? AllowedFile : -1;
+    media_fd = (roles & WithMedia) ? MediaFile : -1;
     for (unsigned i = 0; i < Clients; ++i) {
         fill_pipe(channels[i].request, 'a' + i);
         fill_pipe(channels[i].reply, 'A' + i);
@@ -44,11 +45,11 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
         requests[1] = channels[slot].request[1];
         replies[0] = channels[slot].reply[0];
     }
-    // Verify both files before installing the filter. These are real
+    // Verify all three files before installing the filter. These are real
     // read/write descriptors, even when the simulated role cannot use them.
-    for (int fd = AllowedFile; fd <= OtherFile; ++fd) {
+    for (int fd = AllowedFile; fd <= MediaFile; ++fd) {
         u8 b = read_fixture(fd);
-        CHECK(b == (fd == AllowedFile ? 'A' : 'B'));
+        CHECK(b == 'A' + fd - AllowedFile);
         CHECK(call(Pwrite, fd, &b, 1) == 1 && !call(DataSync, fd, 0, 0));
         long mapping = map_fixture(fd);
         CHECK(mapping > 0 && *(volatile u8 *)mapping == b);
@@ -63,7 +64,18 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
         check_pipe(channels[i].reply, own, mediator, 'A' + i);
     }
     deny_file(OtherFile);
-    if (worker || !persistent)
+    if (worker || !(roles & WithMedia))
+        deny_file(MediaFile);
+    else {
+        u8 byte = '!';
+        CHECK(read_fixture(MediaFile) == 'C');
+        CHECK(call(Pwrite, MediaFile, &byte, 1) == -1);
+        CHECK(call(Read, MediaFile, &byte, 1) == -1);
+        CHECK(call(Write, MediaFile, &byte, 1) == -1);
+        CHECK(call(DataSync, MediaFile, 0, 0) == -1);
+        CHECK(map_fixture(MediaFile) == -1 && byte == '!');
+    }
+    if (worker || !(roles & WithState))
         deny_file(AllowedFile);
     else {
         u8 marker = read_fixture(AllowedFile);
@@ -85,23 +97,25 @@ static _Noreturn void live_descriptors(const char *mode) {
     long mapping = map_fixture(OtherFile);
     CHECK(mapping > 0 && *(volatile u8 *)mapping == 'B');
     for (unsigned count = 1; count <= Clients; ++count) {
-        // All workers, then a broker with a state file and one without.
-        for (unsigned slot = 0; slot <= count + 1; ++slot) {
-            long pid = call(Clone, 17, 0, 0);
-            CHECK(pid >= 0);
-            if (!pid) {
-                // The parent retains its shared view. The child releases
-                // its inherited test mapping before entering the sandbox.
-                CHECK(!call(UnmapHost, mapping, 4096, 0));
-                channel_policy(owner, count, slot, slot <= count);
+        // Exercise the powerset of broker grants, also presenting live
+        // descriptors to workers which must never receive either grant.
+        for (unsigned roles = 0; roles < 4; ++roles)
+            for (unsigned slot = 0; slot <= count; ++slot) {
+                long pid = call(Clone, 17, 0, 0);
+                CHECK(pid >= 0);
+                if (!pid) {
+                    // The parent retains its shared view. The child releases
+                    // its inherited test mapping before entering the sandbox.
+                    CHECK(!call(UnmapHost, mapping, 4096, 0));
+                    channel_policy(owner, count, slot, roles);
+                }
+                int status;
+                CHECK(call(Wait4, pid, &status, 0) == pid);
+                if (status)
+                    quit(status & 127 ? 252 : status >> 8);
+                CHECK(*(volatile u8 *)mapping == 'B' && read_fixture(AllowedFile) == 'A' &&
+                      read_fixture(OtherFile) == 'B' && read_fixture(MediaFile) == 'C');
             }
-            int status;
-            CHECK(call(Wait4, pid, &status, 0) == pid);
-            if (status)
-                quit(status & 127 ? 252 : status >> 8);
-            CHECK(*(volatile u8 *)mapping == 'B' && read_fixture(AllowedFile) == 'A' &&
-                  read_fixture(OtherFile) == 'B');
-        }
     }
     CHECK(!call(UnmapHost, mapping, 4096, 0));
     quit(0);

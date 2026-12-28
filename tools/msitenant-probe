@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/msitenant/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Verify.dll" && ! -e "$out/client.exe" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    libs=()
+    for lib in kernel32 msi ws2_32; do
+        llvm-dlltool -m "$m" -d "tests/msitenant/$lib.def" -l "$out/$lib.lib"
+        libs+=("$out/$lib.lib")
+    done
+    for part in client verify; do
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+            -fno-stack-protector -c "tests/msitenant/$part.c" -o "$out/$part.obj"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/client.exe" \
+        "$out/client.obj" "${libs[@]}"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Verify.dll" \
+        "$out/verify.obj" "${libs[@]}"
+done
+(cd build/msitenant && sha256sum */client.exe */Verify.dll >SHA256SUMS)
+cmp tests/msitenant/SHA256SUMS build/msitenant/SHA256SUMS

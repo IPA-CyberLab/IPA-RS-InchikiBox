@@ -76,7 +76,7 @@ static int pixel_range(unsigned *base, unsigned length) {
         return 0;
     unsigned offset = *base;
     for (;;) {
-        if (length > PixelBytes || offset > PixelBytes - length)
+        if (length > pixel_capacity || offset > pixel_capacity - length)
             return 0;
         unsigned end = offset;
         for (unsigned i = 0; i < BitmapCount; i++) {

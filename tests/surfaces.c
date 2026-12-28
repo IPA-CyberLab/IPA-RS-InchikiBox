@@ -98,6 +98,16 @@ void boot(void) {
     CHECK(!allocate_bitmap(8, 8, 32, 1, 0));
     CHECK(!dib_range(DIB_ADDRESS(0), 1, R));
     pixel_pool = pixels;
+    pixel_capacity = 65536;
+    unsigned cursor = pixel_capacity - 1;
+    CHECK(pixel_range(&cursor, 1) && !pixel_range(&cursor, 2));
+    CHECK(!allocate_bitmap(128, 129, 32, 1, 1));
+    Surface *small = allocate_bitmap(128, 128, 32, 1, 1);
+    CHECK(small && !allocate_bitmap(1, 1, 32, 1, 1));
+    CHECK(dib_range(DIB_ADDRESS(0) + 65535, 1, W) == pixels + 65535);
+    CHECK(!dib_range(DIB_ADDRESS(0) + 65536, 1, W));
+    *small = (Surface){0};
+    pixel_capacity = PixelBytes;
     limits();
     lifetime();
     truth_tables();

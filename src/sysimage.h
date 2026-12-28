@@ -43,6 +43,10 @@ static int owner_of(u64 name) {
     return Custom;
 }
 #include "sysord.h"
+// Custom modules and the driver kernel never use a user-mode export page.
+// Only the backing storage is dense; guest addresses keep their ABI slots.
+enum { SystemStorage = (SystemLimit - 2) * SystemSpan };
+_Static_assert(Custom == 0 && NtKernel > 0 && NtKernel < SystemLimit, "system slots");
 static u8 *system_bytes;
 static unsigned permanent[SystemLimit], references[SystemLimit];
 _Static_assert(SystemText + ApiCount * GateStride <= SystemData, "system thunk area exhausted");
@@ -121,10 +125,13 @@ static int earlier_symbol(unsigned left, unsigned right) {
     return *a < *b;
 }
 static void populate_system(unsigned module) {
+    if (module == Custom || module == NtKernel || module >= SystemLimit)
+        fail("invalid system storage slot", module);
     Module *m = systems + module;
-    if (!m->va || module == NtKernel || driver_worker || !system_bytes)
+    if (!m->va || driver_worker || !system_bytes)
         fail("inactive system image", module);
-    u8 *base = system_bytes + module * SystemSpan;
+    unsigned slot = module - 1 - (module > NtKernel);
+    u8 *base = system_bytes + slot * SystemSpan;
     u8 *pe = base + 128, *opt = pe + 24, *dir = base + SystemData;
     encode(base, 2, 0x5a4d);
     encode(base + 60, 4, 128);

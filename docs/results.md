@@ -2425,3 +2425,21 @@ Linux x86-64 作業環境から `crtlock` の両ゲストで stdout=1 stderr=2 h
 [671bc267 の補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52375869003/job/162003605822) で `editpastekey` の 96 値中、0 始まり 20～22 が 5 104790361 262148 から 2 3107 65537 に変わった。選択の削除後に貼り付けの文字がなく、残った文字は ad。原因は未確定。[3255c1f1 で同じ PE](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52376458824/job/162005633443) は通常値、手元の 3349dacb で両ゲスト各 3 回も通常値。先行する 3 試験と同じく補助 Windows の使い捨てクリップボードに限り、この 96 値の完全一致なら別の起動で最大計 3 回確認する。最終的に通常値との完全一致を必須とし、日本語対象版の判定は変更しない。
 
 同じ 3255c1f1 の補助 x64 で crtmem と crtlock は手元と一致。Linux 両 CI の 4 組でも番号付き CRT ロックの所有者以外からの解除を検出した。
+
+### 2026-12-28 MSI の同時利用、再起動と拒否
+
+手元の Linux x86-64 で `tools/host`、`tools/unit` の該当項目、`tests/isolation`、`tests/tenants`、`tests/install-tenants`、`tests/install-pair`、`tests/install-dependencies`、`tests/negative` を実行。Linux AArch64 はクロスビルドと監査。自作試験の再現は `source tools/workspace-env` の後に上記コマンドを順に実行する。試験用 PE はリポジトリ内の同一ハッシュを使用し、生成元は `tools/msitenant-probe`。自作 MSI は `tools/author-msi --tenants` が両版を用意する。
+
+| 観測対象 | 結果 |
+|---|---|
+| 自作インストーラーの起動と実行 | 4 セッション、手順 337 と 599 の自作 DLL が同じサービス内で動作 |
+| 同時利用 | 4 組が同じ数値のループバックポートを使用し、各自の 8 バイトだけを受信 |
+| 保存と再読込 | 別 ISA の再起動で設置した 2 ファイルと固有値を検査 |
+| 取り違えと隔離 | 8 組の保存先交換を拒否。通常の 8 セッション試験も 32 組拒否。Linux 権限試験 56 通り通過 |
+| デスクトップ操作、実 Pod 間の隔離 | この試験の対象外 |
+
+両ゲストの再配置を持たない 2 本の DLL が同じ基底を指定した場合は拒否を確認。2 本目の試験 DLL で再配置されたポインターを DllMain で検査するようにした。既存の --pair、--dependencies、--flow で MSI のハッシュは不変。
+
+手元では 3349dacb の 3 MiB 超の自作 DLL の照合が仮想空間上限 31、32 MiB でエラー 8、30 MiB で成功した。任意の描画領域と検査領域の確保順で結果が逆転した。変更後は両ゲストで 30、31、32 MiB とも成功し、末尾だけを変更した場合は 5 で拒否。逆順の通常試験も 31 MiB 以下の上限で実行する。surfaces、scaled、systems、child、localwait、boundary、peinventory を確認。
+
+[3349dacb の両 Linux CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52377636844) では変更前も大きな DLL の試験が通っている。同版の [補助 Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52377636844/job/162009667585) で crtmem、crtlock、crtwrite、crtprint の通常出力は手元と一致。[補助 Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52371058339/job/161987094130) では fileacl と comfolder が手元と一致し、jumpback は resumed=0。対象ビルドと実機試験は未検証。
