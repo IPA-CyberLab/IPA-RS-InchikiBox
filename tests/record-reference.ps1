@@ -111,7 +111,7 @@ $zxProbes = @('tzpacific','tzoptions')
 $tempProbes = @('tempdir','tempnames','tempcreate','tempwide','temprange')
 $showProbes = @('showcon','showgui')
 $binaryProbes = @('binquery','startdetail')
-$executeProbes = @('execwide','execansi','imgpipe','assocfind','assocwa','assocaw','imgorder','assocprobe')
+$executeProbes = @('execwide','execansi','imgpipe','assocfind','assocwa','assocaw','imgorder','assocprobe','assocsmall','assocclip','assocnone','findcross','findfirst')
 $imageProbes = @('imgpath','imgsizes','imgerrors','imgnative','imgcounts','imgchild')
 $startupProbes = @('startinfo','startwide','startansi','tempempty')
 $argumentProbes = @('argvfirst','argvquoted','argvslash','argvenv')
@@ -223,18 +223,13 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -eq 'assocprobe') {
-                    # This PE does not set up any Windows file associations.
-                    # Capture size, status, and sentinels without logging strings.
-                    if ($report.Split(' ')[95] -ne '84') { throw "$Opt incomplete size query" }
-                    Write-Host "$Guest $Opt initial Windows observation"
-                    continue
-                }
-                if ($Opt -in @('assocfind','assocwa','assocaw','imgorder')) {
+                if ($Opt -in @('assocsmall','assocclip','assocnone','findcross','findfirst')) {
+                    # Read-only shell queries. Check completeness on the first
+                    # run. The path itself must still match in every thread.
                     $fields = $report.Split(' ')
-                    $extent = @{assocfind=8; assocwa=24; assocaw=24; imgorder=9}
+                    $extent = @{assocsmall=90; assocclip=90; assocnone=84; findcross=28; findfirst=28}
                     if ($fields[95] -ne [string]$extent[$Opt]) { throw "$Opt incomplete observation" }
-                    if ($Opt -like 'assoc*') {
+                    if ($Opt -like 'find*') {
                         for ($w = 0; $w -lt $extent[$Opt]; $w += 4) {
                             if ($fields[$w] -ne '1' -or $fields[$w+2] -ne '1' -or $fields[$w+3] -ne '1') {
                                 throw "$Opt changed the executable path"

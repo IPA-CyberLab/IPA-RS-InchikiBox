@@ -30,3 +30,5 @@ ReadFile
 GetFullPathNameW
 GetFileAttributesW
 DeleteFileW
+CreateThread
+GetExitCodeThread

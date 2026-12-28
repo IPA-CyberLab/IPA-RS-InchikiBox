@@ -5,6 +5,8 @@ source tools/workspace-env
 umask 077
 tools/rdp-node verify
 tools/preflight build/seat build/inchiki build/dirunit
+timeout 20 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+    build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/observer.cjs --self
 for suite in inksetup inkpad letterbox; do
     (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
 done

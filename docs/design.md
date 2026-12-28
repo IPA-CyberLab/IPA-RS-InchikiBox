@@ -1523,3 +1523,9 @@ Microsoft Learn Win32 デスクトップ API を 2026-12-27 に確認。一次�
 OSI 下位層から入力と描画までを [専用のプロセス](../rdp/server.cjs) に置いた。メモリーの小さい静的ランタイムや PE に TLS ライブラリーを追加せず、RDP を選んだときだけ費用が発生する。暗号処理には [Node 24 の crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html) と [TLS](https://nodejs.org/docs/latest-v24.x/api/tls.html) を使う。[RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) 4.1、4.2 と [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017) A.2.4 に従い、3 日間有効なループバック専用のサーバー証明書を作る。自前の暗号原語はない。秘密鍵は 0600、認可コードは 128 ビット、比較は固定長。TLS だけでは自己署名証明書を識別できないため、SSH 経由で指紋を別に照合する。
 
 接続コードの一致後にだけローカルの `seat --workspace attach` を開く。アクセス権と所有者を検査したディレクトリーに固定し、切断時にアタッチだけを閉じる。入力は既存の座標、キー、文字列の検査を通す。指定外の仮想チャネル、Windows への自動ログオン、リモートからの起動プログラム指定を許可しない。4 行ごとに差分の横幅を絞り、送信が詰まれば処理中の画面と最新画面だけを保持する。画像圧縮、モニター変更、IME と RDP の相互運用、顧客ごとの認証局の分離、転送を含む性能は独立した課題。実行方法と接続の前提は [手順](rdp.md) に記載した。
+
+## 関連付け検索の初回と再照会
+
+2026-12-28 確認。[FindExecutableW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-findexecutablew) の成功は返り値が 32 より大きいことで判定する。[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror) の成功時の値には一般的な保証がない。2 つの比較環境で同じ PE を反復したところ、既知の実行可能ファイルの直接検索では A/W を切り替えても最初だけ 0、以後は 2 が観測された。検索のたびにパスと許可画像は検証する。成功時の残値だけをプロセス内に記憶する判断は暫定。[スレッドを先に動かす場合](../tests/findfirst) と [後で動かす場合](../tests/findcross) で検証する。
+
+[AssocQueryStringW](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-assocquerystringw) と [ASSOCSTR](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/ne-shlwapi-assocstr) の PROGID の場合に、戻り値、必要長と書き込まれた位置を分けて記録する。Windows の関連付けやレジストリを変更せず、既存の .exe と固有の未登録拡張子を対象にした。バッファーを 0、1、2、3、4、6、7、8、10 文字に変え、終端、未変更部分と有効文字をビットで記録する。実パス、プロファイルや任意の文字列は記録しない。

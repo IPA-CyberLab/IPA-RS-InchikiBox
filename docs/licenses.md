@@ -509,3 +509,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 | 操作端末 | Windows 11 標準の mstsc、Windows OpenSSH、Linux 側 SSH サーバー。導入済み OS の範囲で使用 | 接続ファイルだけを渡す。Windows の部品、SSH 実装、証明書ストアを配布しない。製品の許諾、ホスティング、利用者の組織ポリシーは別途確認する。 |
 
 [取得と照合](../tools/rdp-node) では公式アーカイブと抽出後の実行ファイルを別々に照合。原文 SHA-256 は Node `5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace`、収録 OpenSSL `7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a`。両 CPU の固定値の由来は SHA 一覧 `f410428039e2c922a14058df067a4482691c9304a5c01a75847f9f3f2d3307f6`。外部パッケージをビルドに足さない。CI の [全体の照合](../tools/audit) に続いて [RDP の照合](../tools/rdp-audit) がモジュールの固定リスト、接続先・転送設定を含む原文と CRLF 配布物のハッシュを検査する。版、配布範囲や組込み方法を変更する前に再審査する。
+
+## Windows の接続比較とシェルの追加試験
+
+2026-12-28。Windows 上の [接続確認](../tests/rdp-windows.ps1) では同じ Node.js v24.21.0 の公式 win-x64、win-arm64 の node.exe を比較専用に使う。上記のライセンス原文と SHA 一覧、適合する Machine を照合し、使用後は作業領域から削除。Windows の正規環境の mstsc.exe は OS にインストールされているものをその場で実行するだけで、版とハッシュを記録する。[Ubuntu の外部比較](rdp-comparison.md) は別の手動試験であり、比較用の第三者バイナリを配布せず、プロジェクトには取り込まない。
+
+[検索順](../tests/findcross/lookup.h)、[容量](../tests/assocsmall/sizing.h)、[未登録拡張子](../tests/assocnone/client.c) の 5 組の PE と DEF の追加は独自 MIT。[生成手順](../tools/class-probe) は既存と同じ LLVM 18.1.3。API 名と自作 C のみを使い、CRT や第三者の断片は追加しない。

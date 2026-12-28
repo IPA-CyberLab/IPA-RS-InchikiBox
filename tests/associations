@@ -7,7 +7,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 dir=$(mktemp -d)
 trap 'find "$dir" -depth -delete' EXIT
-for suite in assocwide assocansi assocedit assoccheck assocread assocquery assocprobe; do
+for suite in assocwide assocansi assocedit assoccheck assocread assocquery assocprobe assocsmall assocclip assocnone; do
     (cd "tests/$suite" && sha256sum --quiet -c SHA256SUMS)
 done
 for arch in x86_64 aarch64; do
@@ -42,12 +42,14 @@ for parent in x86_64 aarch64; do
             if [[ $suite == assocquery ]]; then
                 # The launcher populated only the guest HKCU. A dedicated
                 # read-only PE can now probe .exe in a fresh process.
-                timeout 8 build/inchiki --state-scope "$scope" --state "$state" \
-                    "tests/assocprobe/$editor.exe" >"$dir/probe"
-                [[ $(stat -c%s "$dir/probe") == 384 ]]
-                fields=$(od -An -v -tu4 "$dir/probe" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "} END {print ""}')
-                echo "$editor assocprobe record=[$fields]"
-                grep -Fxq "$fields" tests/assocprobe/expected.txt
+                for probe in assocprobe assocsmall assocclip assocnone; do
+                    timeout 8 build/inchiki --state-scope "$scope" --state "$state" \
+                        "tests/$probe/$editor.exe" >"$dir/probe"
+                    [[ $(stat -c%s "$dir/probe") == 384 ]]
+                    fields=$(od -An -v -tu4 "$dir/probe" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "} END {print ""}')
+                    echo "$editor $probe record=[$fields]"
+                    grep -Fxq "$fields" "tests/$probe/expected.txt"
+                done
             fi
             # Identical bytes staged under another name are not the handler.
             launch 41 "tests/assocread/$editor.exe" "$parent" Other.exe

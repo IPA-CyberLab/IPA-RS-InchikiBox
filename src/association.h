@@ -154,6 +154,10 @@ static int shell_target(u64 file_name, u64 directory, int wide, int lookup, Shel
     return 1;
 }
 
+// FindExecutable's success value remains authoritative. In direct EXE
+// lookups our reference shells leave a different thread error after the
+// first resolution. Track that effect without caching the approved path.
+static int resolved_program;
 static u64 find_executable(const u64 *a, int wide) {
     unsigned slot;
     ShellDocument doc = {0};
@@ -169,6 +173,10 @@ static u64 find_executable(const u64 *a, int wide) {
     if (count > ImageUnits) {
         error(206);
         return shell_error(last_error);
+    }
+    if (!doc.bytes) {
+        last_error = resolved_program ? 2 : 0;
+        resolved_program = 1;
     }
     return 0x53000000u | guest_pid(slot);
 }

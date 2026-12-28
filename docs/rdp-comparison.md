@@ -1,0 +1,67 @@
+# 外部比較用クライアントの確認記録
+
+2026-12-28、Linux x86-64 の作業領域でのみ使用した構成。試験対象は [d6a764d9](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/d6a764d9)。既定の試験スイート、本体、起動用プログラム、OCI、配布物は下表の比較用バイナリを必要としない。ソース、ヘッダーやオブジェクトファイルのプロジェクトへの取り込みはない。
+
+署名付き Ubuntu 24.04 の noble と 2026-12-27 の noble-updates に対し、Ubuntu Archive Automatic Signing Key (2018) と索引の SHA-256 を照合した。パッケージをインストールせず、各 deb の著作権表示と由来を確認した。下表は原文のハッシュと主要条件を示す。原文は各 deb の usr/share/doc/パッケージ名/copyright。システムライブラリーには同じ場所にあるホストの文書を使った。
+
+独立した試験用プロセスから [FreeRDP 3.33.1](https://github.com/FreeRDP/FreeRDP/tree/3.33.1) と WinPR の公開クライアント API を使用した。2 つの共有ライブラリーの主な条件は [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)。同梱の BSD、ISC、X11、Expat、Boost、libpng、FMILIB、NTP、パブリックドメインの表示を保持する。LGPL-2.1+ の uwac/protocols/server-decoration.xml は参照しない。ICU の debian/*、ビルド用ファイル、OS のコマンドと実際にロードするライブラリーは区別した。Cairo、libc 等は当該ホストだけで使う共有ライブラリー。比較用プロセスを含めてバイナリは再配布しない。MIT の本体とはループバック経由のプロトコルでのみ通信し、結合も配布もしない。これらのパッケージをサーバー側に導入する根拠にはしない。
+
+## 作業領域だけで使った比較用ファイル
+
+開発パッケージからは独立した比較用の実行ファイルを作るためのヘッダーと libc の開始オブジェクトのみを使用した。linux-libc-dev で使ったのは [UAPI](https://docs.kernel.org/6.8/process/license-rules.html) の linux/limits.h。その他のパッケージは共有ライブラリーの動的参照用。版は Ubuntu のソース版、配布元は各 deb のリンク。
+
+| 比較用 deb | ソース | 版 | 条件 | deb SHA-256 | 原文 SHA-256 |
+|---|---|---|---|---|---|
+| [libfreerdp3-3](https://archive.ubuntu.com/ubuntu/pool/main/f/freerdp3/libfreerdp3-3_3.33.1+dfsg-0ubuntu0.24.04.1_amd64.deb) | freerdp3 | 3.33.1+dfsg-0ubuntu0.24.04.1 | Apache-2.0 ほか（下記） | `29fb7b6cec3ac1768406600ac8daaf089033be1125e495e6870635f510500e0c` | `80da6de5c829359b91f86fb82861c3be795618a7f9d5ffb7542137dcbd9e2282` |
+| [libwinpr3-3](https://archive.ubuntu.com/ubuntu/pool/main/f/freerdp3/libwinpr3-3_3.33.1+dfsg-0ubuntu0.24.04.1_amd64.deb) | freerdp3 | 3.33.1+dfsg-0ubuntu0.24.04.1 | Apache-2.0 ほか（下記） | `8bd8c9249d543c6c513743d630b6b7a4b687398c4ad51af74a84d129218248e3` | `80da6de5c829359b91f86fb82861c3be795618a7f9d5ffb7542137dcbd9e2282` |
+| [libwinpr3-dev](https://archive.ubuntu.com/ubuntu/pool/main/f/freerdp3/libwinpr3-dev_3.33.1+dfsg-0ubuntu0.24.04.1_amd64.deb) | freerdp3 | 3.33.1+dfsg-0ubuntu0.24.04.1 | Apache-2.0 ほか（下記） | `99278e0d872eb0107ac603c8f778ab77c2c1fd25a60158cd4fc39debcb3a39a1` | `80da6de5c829359b91f86fb82861c3be795618a7f9d5ffb7542137dcbd9e2282` |
+| [freerdp3-dev](https://archive.ubuntu.com/ubuntu/pool/universe/f/freerdp3/freerdp3-dev_3.33.1+dfsg-0ubuntu0.24.04.1_amd64.deb) | freerdp3 | 3.33.1+dfsg-0ubuntu0.24.04.1 | Apache-2.0 ほか（下記） | `ca4ccd431be3cb8189b9adda0a956a4ca50844b4a39917173e0f843aafabe9e8` | `80da6de5c829359b91f86fb82861c3be795618a7f9d5ffb7542137dcbd9e2282` |
+| [libcairo2](https://archive.ubuntu.com/ubuntu/pool/main/c/cairo/libcairo2_1.18.0-3build1_amd64.deb) | cairo | 1.18.0-3build1 | LGPL-2.1 または MPL-1.1 | `96950b306889ff6e4248bb937b0a3b56e72dacf643fe732214ce375f0f6bbb36` | `408fb9e704e875cd42d432e7c9b3b378f568e3c89db2b5c5ef3d11c025319574` |
+| [libxkbfile1](https://archive.ubuntu.com/ubuntu/pool/main/libx/libxkbfile/libxkbfile1_1.1.0-1build4_amd64.deb) | libxkbfile | 1:1.1.0-1build4 | X11 | `22ac5b7dca740e606261cebdfaf1a07738e92ad3d123570694374ddb4d5afea2` | `41044d815bd99a5d1267fdabc79b5041fa83c7134639bb81e84f367cefe68316` |
+| [libpixman-1-0](https://archive.ubuntu.com/ubuntu/pool/main/p/pixman/libpixman-1-0_0.42.2-1build1_amd64.deb) | pixman | 0.42.2-1build1 | MIT/X11 | `d9c2931c4c424615eeab9dd5ae08bfc608b84e803c1d3ccddf319270db213421` | `1b3fb5690861e15ca4fd6640fd4def4b2576617942eec04b6fcb7d8bc6c4c9da` |
+| [libpng16-16t64](https://archive.ubuntu.com/ubuntu/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb) | libpng1.6 | 1.6.43-5ubuntu0.7 | libpng | `863d6abb089b2820ceba98e6b18f06eaacc55f9b05827001e7b4021a9a7b246c` | `4620d402b97601a910946acccbbe2e15bdffac11615bf9046520990d3b00f2b9` |
+| [libopus0](https://archive.ubuntu.com/ubuntu/pool/main/o/opus/libopus0_1.4-1build1_amd64.deb) | opus | 1.4-1build1 | BSD-2/3-Clause | `6d8da32a832e655c9603543b47a0bc90c6f60bdee0c00fe7499bd50acad566cf` | `893be2dfc7b9d827675d69c43e1f172a89ef10d3745ffd15a48514c08470cace` |
+| [libfreetype6](https://archive.ubuntu.com/ubuntu/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb) | freetype | 2.13.2+dfsg-1ubuntu0.2 | FTL | `8c6d3bac5a6197fa2f48b2d56f04f3ffecaa7082eeab91b0939f97a40adc88a6` | `ce6d766883ea111e7f47acc09e9d49be8827daa6a03f2c2707243a425d41f0e9` |
+| [libfontconfig1](https://archive.ubuntu.com/ubuntu/pool/main/f/fontconfig/libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb) | fontconfig | 2.15.0-1.1ubuntu2 | X11 | `a2bc05cfef021fdb84285036f98eda5ebec3c4b7a378f5aa2bdba5c4d3d8d586` | `b215a61cdd3e62b5b17cc28b1852c78acb3dd38be0fb30706f7efc050dba91db` |
+| [libjson-c5](https://archive.ubuntu.com/ubuntu/pool/main/j/json-c/libjson-c5_0.17-1build1_amd64.deb) | json-c | 0.17-1build1 | Expat | `3ac608d78e9e981e14ba7ceb141a46e3dd3ae8d6dbb3a7ecafd2698fe9930584` | `17c4a26a5995911064bdfb8af6a5dacd2c29b2648da47045fe25c746dee23b2d` |
+| [libxcb-render0](https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-render0_1.15-1ubuntu2_amd64.deb) | libxcb | 1.15-1ubuntu2 | MIT/X11 | `7d83a0668b1a693b5ea2e496206e8371fb6beda4c54a2b4b3902005915c272c5` | `4f7cb9db6bf6542f5417e3d674c780d3a5fd12291a54d63054fb576ee0cfae80` |
+| [libxcb-shm0](https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-shm0_1.15-1ubuntu2_amd64.deb) | libxcb | 1.15-1ubuntu2 | MIT/X11 | `229d1280d459f1ba44c22939d3f9b61d9d20932d9a646b3fe4ce50be4cdf2325` | `4f7cb9db6bf6542f5417e3d674c780d3a5fd12291a54d63054fb576ee0cfae80` |
+| [libxrender1](https://archive.ubuntu.com/ubuntu/pool/main/libx/libxrender/libxrender1_0.9.10-1.1ubuntu0.1_amd64.deb) | libxrender | 1:0.9.10-1.1ubuntu0.1 | X11 | `6dfbda7f30bc5c77515622aed7b24e44e38a3c6a317d981894ab1eaafe55bd39` | `ed2a78123a5076b4f11da38cb1ffb85b5cb9fdc26b5746c517b1d7e7a9029704` |
+| [libicu74](https://archive.ubuntu.com/ubuntu/pool/main/i/icu/libicu74_74.2-1ubuntu3.3_amd64.deb) | icu | 74.2-1ubuntu3.3 | Unicode / MIT | `8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0` | `5bbff5f646ce750ac0a347e7f91793279b7422a1119820b5f75d98879c201c68` |
+| [libc6-dev](https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6-dev_2.39-0ubuntu8.14_amd64.deb) | glibc | 2.39-0ubuntu8.14 | LGPL-2.1+ | `1ee6a7cef6d2ee9afb84dad70f68723ec749110503d0ea70485beec2d1487d54` | `d3c95b56fa33e28b57860580f0baf4e4f4de2a268a2b80f1d031a5191bade265` |
+| [linux-libc-dev](https://archive.ubuntu.com/ubuntu/pool/main/l/linux/linux-libc-dev_6.8.0-163.163_amd64.deb) | linux | 6.8.0-163.163 | GPL-2.0 WITH Linux-syscall-note | `6d0ad16587ae547de7a777b27e41ad0f90e981c36e6cf9b5b99da8714d032834` | `4ab34baa23c94237ffef144c80348b982d2d8e814c46b3a6a3538a706ef26114` |
+| [libclang-common-18-dev](https://archive.ubuntu.com/ubuntu/pool/universe/l/llvm-toolchain-18/libclang-common-18-dev_18.1.3-1ubuntu1_amd64.deb) | llvm-toolchain-18 | 1:18.1.3-1ubuntu1 | Apache-2.0 WITH LLVM-exception | `d41631bb752815a8196261d1030c096591c59678c8adfbf2e6a740a691b49e80` | `dc2a171c75ca72818f7f4312602f27cb0e4bf6d010a86e7073a3797cb228ddff` |
+
+## ホストに導入済みの動的参照先
+
+動的ローダーで解決した Ubuntu のパッケージ。暗号方式やデスクトップ実装の選定、Kerberos の利用許可を表すものではない。
+
+| パッケージ | ソース | 版 | ライブラリーの主な条件 | 原文 SHA-256 |
+|---|---|---|---|---|
+| libbrotli1 | brotli | 1.1.0-2build2 | MIT | `24a64e5bb83d0960d1835696a1e23c0896ad6055b0ca47c66ab0eb9a766324b1` |
+| libbsd0 | libbsd | 0.12.1-1build1.1 | BSD ほか | `978426553ab7b9cfb4503d98e578a77b8c3142c099100aa9791fd21be5a95f97` |
+| libbz2-1.0 | bzip2 | 1.0.8-5.1build0.1 | bzip2 | `832ed535ff3c3d025a8d2348eb1b697b89addcf2eaadbc17650262040b9145e2` |
+| libc6 | glibc | 2.39-0ubuntu8.9 | LGPL-2.1+ | `d3c95b56fa33e28b57860580f0baf4e4f4de2a268a2b80f1d031a5191bade265` |
+| libcom-err2 | e2fsprogs | 1.47.0-2.4~exp1ubuntu4.1 | e2fsprogs (com_err) | `1ca415a294c0e56958c4f795b3f1f69ea3479bca53d7811f5cdd020a258949db` |
+| libexpat1 | expat | 2.6.1-2ubuntu0.6 | MIT | `60919fe1a156395ff14511bb6ff79756c50ade2fff59ac60c9bae1d8a7fe6292` |
+| libgcc-s1 | gcc-14 | 14.2.0-4ubuntu2~24.04.1 | GPL-3+ WITH GCC-exception-3.1 | `20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79` |
+| libk5crypto3 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libkeyutils1 | keyutils | 1.6.3-3build1 | LGPL-2+ | `c62fe37d22203046611112bc10a9e03a39a7f73bec1b061e7c615326166d9ff5` |
+| libkrb5-3 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libkrb5support0 | krb5 | 1.20.1-6ubuntu2.10 | MIT ほか | `936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816` |
+| libmd0 | libmd | 1.1.0-2build1.1 | BSD ほか | `4365ef6255ad553fce69dd4bc0e093472c5d0e41b8ea493a545cc926ce171aa6` |
+| libssl3t64 | openssl | 3.0.13-0ubuntu3.16 | Apache-2.0 | `6a7da622fe0637a334d2a8fc470852d2ffb77d9a2b2f930f854e32a41ad6ef35` |
+| libstdc++6 | gcc-14 | 14.2.0-4ubuntu2~24.04.1 | GPL-3+ WITH GCC-exception-3.1 | `20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79` |
+| libsystemd0 | systemd | 255.4-1ubuntu8.17 | LGPL-2.1+ | `a7d06854714a1ca99f6dbd1a1641dde5bcf28635be149f6554449618f8f427f3` |
+| libx11-6 | libx11 | 2:1.8.7-1build1 | X11 | `0b380a7fd5b2228f26e9585e56f14812efd3350f3df307507d2bc055dfd8de3e` |
+| libxau6 | libxau | 1:1.0.9-1build6 | X11 | `118dd263a7b91c8f21c489f949bf13281dff9e766deea92b829dac4dce66601a` |
+| libxcb1 | libxcb | 1.15-1ubuntu2 | MIT/X11 | `4f7cb9db6bf6542f5417e3d674c780d3a5fd12291a54d63054fb576ee0cfae80` |
+| libxdmcp6 | libxdmcp | 1:1.1.3-0ubuntu6 | X11 | `1bcbb50f8603fe8b86d330bfa460b772ea04fbd3c70e4499f0768b5340b9fd6e` |
+| libxext6 | libxext | 2:1.3.4-1build2 | X11 | `bc57e445ca1d9fe082c8d54189dd411ff26caa8552c9c63d44ea06a982f32124` |
+| zlib1g | zlib | 1:1.3.dfsg-3.1ubuntu2.1 | Zlib | `9e5b96d63773a5d177ba264254390f792be07e41748ebd94730981c6cac31cc6` |
+| libcap2 | libcap2 | 1:2.66-5ubuntu2.4 | BSD-3-Clause | `e60a5642e12e340060e4e519a65b2eb0330be2917854841c644e36268f607d54` |
+| libgcrypt20 | libgcrypt20 | 1.10.3-2ubuntu0.1 | LGPL-2.1+ | `40162167dff80843a4b24aa8d0a4ffc50be5338d004ebe38f86ae3397ba9de3e` |
+| libgpg-error0 | libgpg-error | 1.47-3build2.1 | LGPL-2.1+ | `0250e9e7cbf6c68c2bd05b6db1ea684988f91cd95da69f2936064cf302729fe5` |
+| liblz4-1 | lz4 | 1.9.4-1build1.1 | BSD-2-Clause | `d3be0f43fe14da244f97c451bbae789c0acf868612598a69f5f22a289abeca40` |
+| liblzma5 | xz-utils | 5.6.1+really5.4.5-1ubuntu0.3 | PD ほか | `a2dc8fac0f496e1c58aff67018cf0c6b88336316afa5642f9335b71642e28aa8` |
+| libzstd1 | libzstd | 1.5.5+dfsg2-2build1.1 | BSD-3-Clause | `35e85e8e9bbb71492c5f5dddf39ed65b68775a02ad8d710c25d097b497f06c49` |

@@ -47,13 +47,16 @@ class Connection {
             }));
             tls.once('secure', () => this.guarded(() => {
                 check(['TLSv1.2', 'TLSv1.3'].includes(tls.getProtocol()), 'TLS version');
-                this.protocol = new Protocol(protocols, this);
-                readPackets(tls, packet => {
-                    if (this.stopped) return false;
-                    return this.protocol.packet(packet);
-                }, e => this.fail(e.message));
+                this.encrypted(tls, protocols);
             }));
         });
+    }
+    encrypted(tls, protocols) {
+        this.protocol = new Protocol(protocols, this);
+        readPackets(tls, packet => {
+            if (this.stopped) return false;
+            return this.protocol.packet(packet);
+        }, e => this.fail(e.message));
     }
     guarded(action) {
         if (!this.stopped) {
