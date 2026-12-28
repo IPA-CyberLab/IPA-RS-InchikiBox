@@ -6,7 +6,8 @@ static u32 handle_number(unsigned owner, unsigned index) {
     return tagged_number(index, FirstFile, handle_tags[owner]);
 }
 static int handle_live(const Handle *h) {
-    return h->file || h->sync || h->section || h->completion || h->port || h->pipe || h->tasks.kinds;
+    return h->file || h->sync || h->section || h->completion || h->port || h->pipe ||
+           h->tasks.kinds || h->token;
 }
 static Handle *lookup(unsigned owner, u64 number) {
     unsigned index = number_index(number, FirstFile, ReusedBase);

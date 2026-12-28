@@ -391,3 +391,5 @@ OLEAUT32 の候補番号 4 個と `GetShortPathNameW`、`SetFilePointer` を追�
 2026-12-28。サービス設定 API の説明文追加後、1.106.6 の 337 番の宣言の未解決は x64 55/248、ARM64 54/239。599 番は両方 22。サービスの失敗時動作など他の設定を要求する場合は依然エラーになる。照合は Tailscale サービスの登録・起動を意味しない。
 
 2026-12-28。`CreateWellKnownSid`、`EqualSid`、`LookupAccountNameW`、`LookupAccountSidW` の追加後、1.106.6 の 337 番で未解決の宣言は x64 51/248、ARM64 50/239。仮想アカウントに限定した処理で、ドメインや実機の ID 管理、利用者の認証は未実装。599 番の未解決は各 22。
+
+2026-12-28。1.106.6 の 337 番で OpenProcessToken、GetTokenInformation、LookupPrivilegeValueW、AdjustTokenPrivileges を解決。`msilink` の未解決宣言は x64 47/248、ARM64 46/239、599 番は両方 22。照会用の自作 PE だけを実行し、外部 DLL は未実行。サービス登録・通信は未成立。

@@ -91,6 +91,26 @@ static Message object(u32 op, u64 h, u32 mask, u32 flags) {
     object_request(0, &m);
     return m;
 }
+static void check_token_boundary(u32 child) {
+    Message m = {.op = ProcessInfo, .a = OpenPrimaryToken, .value = child, .b = TokenQuery};
+    CHECK(process_request(0, &m) == 5 && !m.value);
+    m = (Message){.op = ProcessInfo, .a = OpenPrimaryToken, .value = ~0ul, .b = 2};
+    CHECK(process_request(0, &m) == 5 && !m.value);
+    m = (Message){.op = ProcessInfo, .a = OpenPrimaryToken, .value = ~0ul, .b = TokenQuery};
+    CHECK(!process_request(0, &m) && m.value);
+    u64 token = m.value;
+    CHECK(!object(CopyHandle, token, 1, 0).value);
+    Message check = {.op = ProcessInfo, .a = CheckPrimaryToken, .value = token, .b = TokenQuery};
+    m = check;
+    CHECK(process_request(1, &m) == 6 && !m.value);
+    m = check;
+    m.b |= TokenAdjust;
+    CHECK(process_request(0, &m) == 5 && !m.value);
+    m = check;
+    CHECK(!process_request(0, &m) && m.value == 1);
+    CHECK(object(CloseObject, token, 0, 0).value);
+    CHECK(process_request(0, &check) == 6 && !check.value);
+}
 // A dormant worker already owns a Linux process, but becomes visible
 // only when its parent creates a guest process. Cross-owner handles fail.
 static void snapshot_child(void) {
@@ -257,6 +277,7 @@ void boot(void) {
     CHECK(object(CloseObject, in, 0, 0).value && object(CloseObject, out, 0, 0).value &&
           object(CloseObject, err, 0, 0).value && rx->refs[0] == 1 && tx->refs[1] == 2);
     u32 process = m.a, thread = m.b;
+    check_token_boundary(process);
     CHECK(m.c == guest_pid(1) && m.value == guest_tid(m.c, 0));
     m = launch();
     CHECK(process_request(0, &m) == 5);

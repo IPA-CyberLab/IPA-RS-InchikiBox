@@ -16,7 +16,9 @@ enum {
     AcquireProcess,
     QueryProcessPriority,
     QueryProcessTimes,
-    AuthorizeSelfExit
+    AuthorizeSelfExit,
+    OpenPrimaryToken,
+    CheckPrimaryToken
 };
 typedef struct {
     u16 path[ImageUnits];

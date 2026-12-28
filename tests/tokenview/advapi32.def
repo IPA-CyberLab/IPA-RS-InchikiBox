@@ -1,0 +1,13 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+OpenProcessToken
+GetTokenInformation
+AdjustTokenPrivileges
+LookupPrivilegeValueW
+LookupPrivilegeNameW
+PrivilegeCheck
+CheckTokenMembership
+CreateWellKnownSid
+IsValidSid
+IsWellKnownSid
+EqualSid

@@ -1,3 +1,4 @@
+enum { TokenQuery = 8, TokenAdjust = 32, TokenReadControl = 0x20000 };
 // Controlled handles are restricted to the caller and the children it
 // started. Linux process identifiers and descriptors never enter this API.
 enum { RightTerminate = 1, RightQuery = 0x400, RightLimited = 0x1000 };
@@ -60,6 +61,17 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
         return 87;
     if (m->a == AcquireProcess)
         return process_acquire(owner, m, handle);
+    if (m->a == CheckPrimaryToken) {
+        Handle *token = lookup(owner, handle);
+        if (!token || !token->token)
+            return 6;
+        if (!m->b || (m->b & ~(TokenQuery | TokenAdjust)) || m->c)
+            return 87;
+        if (m->b & ~token->granted)
+            return 5;
+        m->value = 1;
+        return 0;
+    }
     unsigned slot = owner;
     if (handle != ~0ul) {
         Handle *h = lookup(owner, handle);
@@ -108,6 +120,20 @@ static u32 process_details(unsigned owner, Message *m, u64 handle) {
         if (status)
             return status;
         break;
+    }
+    case OpenPrimaryToken: {
+        if (slot != owner)
+            return 5;
+        if (service_mode && (owner || boot_service))
+            return 50;
+        if (!m->b || (m->b & ~(TokenQuery | TokenAdjust | TokenReadControl)))
+            return 5;
+        unsigned index = free_slot(owner, OpenCount);
+        if (index == OpenCount)
+            return 4;
+        handles[owner][index] = (Handle){.token = 1, .granted = m->b};
+        m->value = issue_handle(owner, index);
+        return 0;
     }
     case AuthorizeSelfExit:
         if (slot != owner)

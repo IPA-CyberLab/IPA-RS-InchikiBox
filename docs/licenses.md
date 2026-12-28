@@ -662,3 +662,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。サービス設定、永続化、`tests/scdescription` のソース・生成物・検査は既存の自作試験を拡張した MIT コード。確認済み Ubuntu LLVM 18.1.3 と自作 .def のみ。依存追加・外部のサービスバイナリの取り込みなし。
 
 2026-12-28。`src/sid.h`、`tests/sidcheck`、生成・検査は公開された定数とデータ配置に基づく自作 MIT コード。Ubuntu LLVM 18.1.3 と従来の自作 .def 手順を使用。アカウントデータ、認証情報、Windows のヘッダーやライブラリを同梱しない。
+
+2026-12-28。`src/token.h` と `tests/tokenview` は公開された Win32 仕様による自作 MIT コード。既存の Ubuntu LLVM 18.1.3 ビルド専用ツール、独自 .def から生成した CRT なしの試験 PE を使用。第三者コードと実アカウント情報の追加なし。

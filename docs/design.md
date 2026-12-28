@@ -1952,3 +1952,9 @@ Win64 の [SID 構造体](https://learn.microsoft.com/en-us/windows/win32/api/wi
 [名前からの照会](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lookupaccountnamew) と [逆の照会](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-lookupaccountsidw) はゲストの Guest と一部の既知名だけを対象にする。ネットワーク、ホストのユーザー情報、実ドメインにはアクセスしない。全種類の SID、名前のローカライズとドメイン参加は未対応。[文字列変換](https://learn.microsoft.com/en-us/windows/win32/api/sddl/nf-sddl-convertstringsidtosidw) は LocalFree、[割当て初期化](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-allocateandinitializesid) は FreeSid で解放する。
 
 [先の比較記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52344703233/job/161896687209) では `processview` の通常優先度判定が 0 だった。CI プロセスの実際の優先度クラスは未確定。通常クラスしか実装していない現状と差があるため、比較には起動元のクラスを含める必要がある。
+
+### 2026-12-28 Win64 のプライマリトークン
+
+[OpenProcessToken](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocesstoken) の自己プロセスに限定し、仲介側で[アクセス権](https://learn.microsoft.com/en-us/windows/win32/secauthz/access-rights-for-access-token-objects)とハンドルの所有・寿命を検査。子のトークン取得、継承、複製、偽装、サービスのセキュリティコンテキストは扱わない。対話プロセスは仮想 Guest で、[グループ](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-token_groups)や整合性ラベルは [GetTokenInformation](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation) の出力先内に格納する。SID と LUID にホスト権限はない。
+
+[特権名](https://learn.microsoft.com/en-us/windows/win32/secauthz/privilege-constants)を限定的に解決し、既定で割り当てるのは SeChangeNotifyPrivilege のみ。[PrivilegeCheck](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-privilegecheck) の結果と使用ビットを更新する。[AdjustTokenPrivileges](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges) では同一プロセスの全ハンドルで状態を共有。未割当は成功と 1300 の組、削除した権利は復元不可。実ファイルに対する ACL 評価、サービス用アカウント、制限トークンやグループ変更は未対応。

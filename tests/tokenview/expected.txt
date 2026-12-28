@@ -1,0 +1,1 @@
+user=valid type=1 world=1 privilege=23

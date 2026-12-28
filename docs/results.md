@@ -2233,3 +2233,7 @@ CostInitialize 以降はソースの取得が 0、宛先は最終段階まで 26
 ### 2026-12-28 既知の SID と名前の往復
 
 `tests/runtime-values` の `sidcheck` を手元の Linux x86-64 で実行。両 PE で `probe=0,122,16 group=4,1,1 name=16,1` を確認。私有モードでは 0〜15 要素、番号の最大値、旧形式を含む識別子の往復、余分な区切り、不正な要素数、他ドメインとリモート指定の拒否も合格。Linux ARM64 向けは手元では静的ビルドと監査のみ。対象の日本語 Windows 11 は未検証。
+
+### 2026-12-28 トークンの照会と変更
+
+手元 Linux x86-64 で `tests/runtime-values` の `tokenview` が x64 と ARM64 の両方で `user=valid type=1 world=1 privilege=23`。Windows 比較側は照会のみ。InchikiBox 限定の private でバッファ不足時に変化なし、照会と変更の分離、無効化・復元・削除、未割当を試験。`tests/child.c` で親子を越えた利用・取得、継承指定の複製、解放後を拒否。ARM64 ホスト用は手元でクロスビルドと静的監査まで。対象 Windows 11 日本語版での照合は未検証。

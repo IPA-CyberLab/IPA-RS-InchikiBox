@@ -340,6 +340,7 @@ typedef struct {
     u32 rights, share, granted;
     u32 side, flags;
     TaskCursor tasks;
+    u8 token;
 } Handle;
 static MemoryFile files[FileCount];
 static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
