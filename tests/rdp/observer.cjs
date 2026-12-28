@@ -37,10 +37,11 @@ function assertOrder(marks) {
 }
 
 // Never include COM strings, localized errors or unexpected child output.
+const controlLimit = 256;
 function controlResult(raw) {
-    if (raw.length > 160 || !raw.endsWith('\n')) return 'unavailable=output';
+    if (raw.length > controlLimit || !raw.endsWith('\n')) return 'unavailable=output';
     const line = raw.slice(0, -1).replace(/\r$/, '');
-    const fields = /^connecting=[01] connected=[01] reason=-?\d{1,10} extended=-?\d{1,10} fatal=-?\d{1,10}$/;
+    const fields = /^connecting=[01] connected=[01] reason=-?\d{1,10} extended=-?\d{1,10} fatal=-?\d{1,10} prior=-?\d{1,10} state=0,[012],[012] warning=(?:none|-?\d{1,10}) logon=(?:none|-?\d{1,10}) displayed=[01] dismissed=[01]$/;
     const failure = /^unavailable=(guard|compile|control|events|settings|verify|connect|observe|result) hresult=-?\d{1,10}$/;
     if (!/[\r\n]/.test(line) && (fields.test(line) || failure.test(line))) return line;
     return 'unavailable=output';
@@ -127,7 +128,10 @@ async function run(self, mode, maxVersion) {
                     '-File', 'tests/rdp-activex.ps1', '-Port', String(port)];
                 child = spawn(process.argv[5], probe, {stdio: ['ignore', 'pipe', 'ignore'], timeout: 18000});
                 child.stdout.on('data', chunk => {
-                    if (control.length <= 160) control = Buffer.concat([control, chunk.subarray(0, 161)]);
+                    if (control.length <= controlLimit) {
+                        const remaining = controlLimit + 1 - control.length;
+                        control = Buffer.concat([control, chunk.subarray(0, remaining)]);
+                    }
                 });
             } else if (mode === 'schannel') {
                 const {initial} = require('./client.cjs');
@@ -202,12 +206,15 @@ check((self && process.platform === 'linux' && process.argv.length === 3) ||
     'requires an isolated Windows comparison job');
 process.exitCode = 1;
 (async () => {
-    const example = 'connecting=1 connected=0 reason=50331656 extended=0 fatal=-1';
+    const example = 'connecting=1 connected=0 reason=50331656 extended=0 fatal=-1' +
+        ' prior=1 state=0,2,0 warning=none logon=-1 displayed=1 dismissed=0';
     const skipped = 'unavailable=settings hresult=-2147467259';
     check(controlResult(example + '\r\n') === example && controlResult(skipped + '\n') === skipped,
         'control diagnostic');
     for (const bad of ['', example, example + ' user\n', example + '\n\n', example + '\n' + skipped + '\n',
-        'unavailable=arbitrary hresult=-1\n', 'x'.repeat(161) + '\n'])
+        'unavailable=arbitrary hresult=-1\n', 'x'.repeat(controlLimit + 1) + '\n',
+        example.replace('0,2,0', '0,3,0') + '\n', example.replace('none', 'address') + '\n',
+        example.replace('logon=-1', 'logon=-12345678901') + '\n', example.replace('prior=1', 'prior=\r1') + '\n'])
         check(controlResult(bad) === 'unavailable=output', 'control filter');
     await run(self, 'public', 'TLSv1.3');
     await run(self, 'public', 'TLSv1.2');
