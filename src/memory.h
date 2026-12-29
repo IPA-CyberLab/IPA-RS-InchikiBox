@@ -166,6 +166,30 @@ static u8 *address_fault(const char *reason, u64 addr, int mode, int cpu) {
     access_reason = reason;
     return memory_exception(GuestAccess, addr, mode);
 }
+static u8 *image_address(u64 addr, u64 n, int mode, int cpu) {
+    Module *region = module_at(addr);
+    if (!region || (cpu == OptionalRead && !region->bytes))
+        return address_fault("guest address", addr, mode, cpu);
+    u64 off = addr - region->va;
+    unsigned limit = region->va >= SYSTEM_START ? SystemSpan : module_room(region);
+    if (n && n <= limit - off) {
+        for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
+            if ((mapped_mode(region, i) & mode) != (unsigned)mode)
+                return address_fault("page permission",
+                                     i == off / Page ? addr : region->va + i * Page, mode, cpu);
+        if (!region->bytes && region->va >= SYSTEM_START)
+            build_system_image((region->va - SYSTEM_START) / SystemSpan);
+        if (region->zero) {
+            if (off < region->zero->end && off + n > region->zero->first)
+                return zero_span(region, off, n, cpu == OptionalRead);
+            return image_table(region, off, n);
+        }
+        if (region->retained && (off >= region->extent || n > region->extent - off))
+            return address_fault("image storage bounds", addr, mode, cpu);
+        return region->bytes + off;
+    }
+    return address_fault("guest address", addr, mode, cpu);
+}
 static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (cpu == OptionalRead && mode != R)
         fail("optional memory access mode", mode);
@@ -183,6 +207,10 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         }
         return address_fault("guest address", addr, mode, cpu);
     }
+    // Apart from the shared user page above, only PE mappings can
+    // address this low range. Always recheck the current page policy.
+    if (addr < STACK)
+        return image_address(addr, n, mode, cpu);
     u64 off = addr - STACK;
     if ((thread_memory & 1) && !(mode & X) && off < StackSize && n <= StackSize - off)
         return stack + off;
@@ -290,28 +318,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     }
     if (addr - DRIVER_POOL < 0x4000 && driver_access)
         return driver_access(addr, n, mode);
-    Module *region = module_at(addr);
-    if (!region || (cpu == OptionalRead && !region->bytes))
-        return address_fault("guest address", addr, mode, cpu);
-    off = addr - region->va;
-    unsigned limit = region->va >= SYSTEM_START ? SystemSpan : module_room(region);
-    if (n && n <= limit - off) {
-        for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
-            if ((mapped_mode(region, i) & mode) != (unsigned)mode)
-                return address_fault("page permission",
-                                     i == off / Page ? addr : region->va + i * Page, mode, cpu);
-        if (!region->bytes && region->va >= SYSTEM_START)
-            build_system_image((region->va - SYSTEM_START) / SystemSpan);
-        if (region->zero) {
-            if (off < region->zero->end && off + n > region->zero->first)
-                return zero_span(region, off, n, cpu == OptionalRead);
-            return image_table(region, off, n);
-        }
-        if (region->retained && (off >= region->extent || n > region->extent - off))
-            return address_fault("image storage bounds", addr, mode, cpu);
-        return region->bytes + off;
-    }
-    return address_fault("guest address", addr, mode, cpu);
+    return image_address(addr, n, mode, cpu);
 }
 static u8 *access_at(u64 addr, u64 n, int mode) {
     return resolve_address(addr, n, mode, 0);

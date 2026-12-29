@@ -23,3 +23,25 @@ for bad in S0,s0 'S1,,S2' 'S0,S1,S2,S3,S4' 'S1,' '' '../A'; do
     [[ $code == 255 && ! -s "$out/log" ]]
     grep -q 'shared service' "$out/error"
 done
+(cd tests/scearly && sha256sum --strict --quiet -c SHA256SUMS)
+(cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
+for cpu in x86_64 aarch64; do
+    for mode in service service-group; do
+        if [[ $mode == service ]]; then
+            names=IBoxTest-F64A19D5
+            caller=tests/services/$cpu/controller.exe
+            reason='service thread exited without reporting stop'
+        else
+            names=S1,S3,S2,S0
+            caller=tests/scgroup/$cpu/controller.exe
+            reason='shared ServiceMain exited without stopped status'
+        fi
+        code=0
+        timeout 10 build/inchiki "--$mode" "$names" "$caller" "tests/scearly/$cpu.exe" \
+            </dev/null >"$out/early" 2>"$out/failure" || code=$?
+        [[ $code == 255 ]]
+        grep -Fq '!' "$out/early"
+        grep -Fq "$reason" "$out/failure"
+        echo "$cpu $mode rejected premature ServiceMain return"
+    done
+done

@@ -430,6 +430,41 @@ static void fetch_policy(void) {
     m->extent = Page * 2;
     m->bytes = first;
     m->modes[0] = X;
+    u64 saved_pc = pc, a = reg[0], c = reg[1], d = reg[2];
+    // A decoder may share the current execute check across prefix, opcode,
+    // ModRM, SIB and displacement, but may never cache the next instruction.
+    reg[1] = 7;
+    reg[2] = 11;
+    encode(first, 8, 0x123456788a848d48ULL); // lea rax,[rdx + rcx*4 + disp32]
+    pc = base;
+    step_x64();
+    CHECK(!pending_trap && pc == base + 8 && reg[0] == 0x12345678 + 39);
+    first[4] = 0;
+    pc = base;
+    step_x64();
+    CHECK(!pending_trap && pc == base + 8 && reg[0] == 0x12345600 + 39);
+    m->modes[0] = R;
+    pc = base;
+    step_x64();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 8 &&
+          access_parameters[1] == base && pc == base && reg[0] == 0x12345600 + 39);
+    pending_trap = 0;
+    m->modes[0] = X;
+    first[Page - 1] = 0x90;
+    pc = base + Page - 1;
+    step_x64();
+    CHECK(!pending_trap && pc == base + Page);
+    encode(first + Page - 4, 5, 0x87654321b8ULL); // mov eax,imm32
+    pc = base + Page - 4;
+    step_x64();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 8 &&
+          access_parameters[1] == base + Page && reg[0] == 0x12345600 + 39);
+    pending_trap = 0;
+    m->modes[1] = X;
+    pc = base + Page - 4;
+    step_x64();
+    CHECK(!pending_trap && pc == base + Page + 1 && reg[0] == 0x87654321);
+    m->modes[1] = 0;
     first[0] = 0x11;
     CHECK(cpu_access(base, 1, X) == first && cpu_access(base, 1, X)[0] == 0x11);
     first[0] = 0x22;
@@ -454,6 +489,14 @@ static void fetch_policy(void) {
     m->extent = Page;
     m->retained = Page;
     CHECK(cpu_access(base, 4, X) == second);
+    encode(second, 5, 0xabcdeffeb8ULL);
+    pc = base;
+    step_x64();
+    CHECK(!pending_trap && pc == base + 5 && reg[0] == 0xabcdeffe);
+    pc = saved_pc;
+    reg[0] = a;
+    reg[1] = c;
+    reg[2] = d;
     CHECK(!cpu_access(base + Page, 1, X) && pending_trap == GuestAccess);
     pending_trap = 0;
     library_count = 0;

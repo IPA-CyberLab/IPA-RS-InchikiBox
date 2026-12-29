@@ -32,11 +32,11 @@ static int sse_predicate(unsigned code, unsigned order) {
         return order != FpUnordered;
     }
 }
-static void sse_float(unsigned op, unsigned prefix, unsigned rex) {
+static void sse_float(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex) {
     unsigned byte = FETCH(1);
     unsigned dst = ((byte >> 3) & 7) + 2 * (rex & 4);
     Operand other = {0};
-    modrm(byte, rex, &other);
+    modrm(view, byte, rex, &other);
     if (pending_trap)
         return;
     unsigned code = op == 0xc2 ? FETCH(1) & 7 : 0;
@@ -128,12 +128,12 @@ static void sse_float(unsigned op, unsigned prefix, unsigned rex) {
     }
     move_vector(xmm, result, written);
 }
-static void sse_control(unsigned byte, unsigned rex) {
+static void sse_control(const X64Fetch *view, unsigned byte, unsigned rex) {
     unsigned ext = (byte >> 3) & 7;
     if (byte >= 0xc0 || (ext != 2 && ext != 3))
         fail("unsupported x64 fence or state operation", byte);
     Operand other = {0};
-    modrm(byte, rex, &other);
+    modrm(view, byte, rex, &other);
     if (pending_trap)
         return;
     if (other.rip)

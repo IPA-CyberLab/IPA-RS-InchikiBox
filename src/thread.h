@@ -311,6 +311,8 @@ static void next_startup_call(void) {
             discard(by_handle(t->crt_errno));
             t->crt_errno = 0;
         }
+        // Pair this transition with yield_thread so thread_boundary
+        // verifies service status before it can choose another thread.
         t->state = Terminated;
         thread_memory &= ~(1u << running);
         yield_thread = 1;

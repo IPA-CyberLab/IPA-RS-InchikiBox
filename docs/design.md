@@ -2835,3 +2835,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。Windows 11 向け Win32 の [QueryServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w)、[障害時のフラグ](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_failure_actions_flag)、[サービス SID](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_sid_info)、[保護された起動](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_launch_protected_info) を参照。起動時に一括登録する共有サービスだけが対象。遅延開始、障害時の追加動作、個別 SID と保護付き起動の指定がないことを、各サービスに対する照会権の検査後に 4 バイトで返す。後からこれらを変更する機能はない。永続化した個別サービス等への推測による応答は禁止。カタログ側でも同じ検査を通す。
 
 `--install-usage` では、処理枠ごとの承認情報やサービス名を出さず、試行の結果に対し仲介側の拒否理由を一度だけ表示する。必要量照会の 122 は拒否に含めない。`no-refusal` は仲介側で拒否や非稼働を記録しなかったという意味だけを持つ。計測行の途中で中断する確率を抑えるため、上限付きバッファーで一行を組み立てて送る。
+
+### x64 命令の読み出し
+
+2026-12-29。[Intel SDM Vol.2 文書 325383 掲載版 671110、第 2 章](https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf#page=39) の命令形式を参照。プレフィックス、命令、ModR/M、SIB、変位、即値のたびに同じページを探す処理を減らす。各ステップで実行可能な現行イメージの同一ページ内 15 バイトを指せる場合だけ一時的に参照し、実際の読み出しはデコードに必要なバイトに限る。端数、境界、他領域と範囲外は従来の個別検査。アドレス、命令列、保護情報を次のステップまで保持しない。最長命令を超える全符号化の例外処理を保証するものではない。
+
+サービスの終了状態と停止の報告は、唯一の終了遷移が立てる再スケジュール要求があるときに検査する。要求を落とすのは検査後のスケジューラーだけ。サービスが動き続ける間の全命令でスレッド一覧を繰り返し走査する費用を抑える。システムモジュール未満の PC は実行権を調べる CPU に直行できる。共有ユーザーページと排他アクセス処理の後、スタックより低い領域にあるイメージへのデータアクセスも元のイメージ検査に直行する。命令の残数、例外確認、スケジュール、CPU、メモリ、IPC の上限は同じ。

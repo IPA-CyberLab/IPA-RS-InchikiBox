@@ -4,9 +4,9 @@
 #include "ssse3.h"
 // Mandatory prefixes have already been consumed. Unsupported encodings
 // must be rejected before reading any guest operands.
-static void sse(unsigned op, unsigned prefix, unsigned rex) {
+static void sse(const X64Fetch *view, unsigned op, unsigned prefix, unsigned rex) {
     if (sse_float_opcode(op, prefix)) {
-        sse_float(op, prefix, rex);
+        sse_float(view, op, prefix, rex);
         return;
     }
     if (prefix == 0x66 &&
@@ -175,7 +175,7 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
     if (mask && byte < 0xc0)
         fail("x64 SIMD mask requires a register", byte);
     Operand other = {0};
-    modrm(byte, rex, &other);
+    modrm(view, byte, rex, &other);
     if (pending_trap)
         return;
     unsigned order = shuffle ? FETCH(1) : 0;

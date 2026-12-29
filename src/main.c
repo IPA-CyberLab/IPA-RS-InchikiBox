@@ -891,11 +891,15 @@ void boot(long *args) {
     }
 }
 static void thread_boundary(void) {
-    if (dispatcher.active && service_group.count)
-        check_shared_threads();
-    else if (dispatcher.active && !dispatcher.stopped &&
-             threads[dispatcher.thread].state == Terminated)
-        fail("service thread exited without reporting stop", dispatcher.thread);
+    // Retirement (thread.h) always requests a yield. Only schedule(),
+    // below, clears that request. Check every termination before any
+    // switch, including those in a cooperative installer callback.
+    if (yield_thread && dispatcher.active) {
+        if (service_group.count)
+            check_shared_threads();
+        else if (!dispatcher.stopped && threads[dispatcher.thread].state == Terminated)
+            fail("service thread exited without reporting stop", dispatcher.thread);
+    }
     if (!in_callback && (yield_thread || (thread_count > 1 && !--quantum)))
         schedule();
 }
@@ -914,12 +918,11 @@ static void advance_install_slice(void) {
     ++instructions.serial;
     instructions.left = StepBurst;
 }
-static void instruction(void) {
-    if (!instructions.left)
-        advance_install_slice();
-    if (!debit(&instructions, 1))
-        fail("instruction limit", pc);
-    fault_pc = pc;
+// All synthetic returns and call gates are above the first system
+// module. Below it even a bad PC can go straight to the CPU's execute
+// permission check. The instruction and exception accounting is shared.
+_Static_assert(GATE > SYSTEM_START + SystemSpan * SystemLimit, "gate address range");
+static int dispatch_special(void) {
     if (pc == TLS_RETURN && in_callback)
         next_startup_call();
     else if (pc == APC_RETURN)
@@ -945,7 +948,17 @@ static void instruction(void) {
         end_thread((u32)reg[0]);
     } else if (pc - GATE < ApiCount * GateStride || direct_service())
         gateway();
-    else {
+    else
+        return 0;
+    return 1;
+}
+static void instruction(void) {
+    if (!instructions.left)
+        advance_install_slice();
+    if (!debit(&instructions, 1))
+        fail("instruction limit", pc);
+    fault_pc = pc;
+    if (pc < SYSTEM_START || !dispatch_special()) {
         executing = 1;
         if (arm)
             step_arm();

@@ -66,12 +66,26 @@ static void x64_cpuid(void) {
     reg[1] = c;
     reg[2] = d;
 }
+// Check execute permission once for the common case. This view is local
+// to one step. Never carry host pointers, contents or permissions through
+// a yield, guest call, module replacement or a second instruction.
+typedef struct {
+    u64 start;
+    const u8 *bytes;
+} X64Fetch;
+enum { X64Span = 15 };
+static inline const u8 *x64_fetch(const X64Fetch *view, u64 addr, unsigned n) {
+    u64 off = addr - view->start;
+    if (view->bytes && off < X64Span && n <= X64Span - off)
+        return view->bytes + off;
+    return cpu_access(addr, n, X);
+}
 // An instruction may straddle a page boundary. Fetch only bytes actually
 // used by its encoding, and stop the decoder before using a missing byte.
 #define FETCH(size)                                                                                \
     ({                                                                                             \
         unsigned amount = (size);                                                                  \
-        const u8 *ptr = cpu_access(pc, amount, X);                                                 \
+        const u8 *ptr = x64_fetch(view, pc, amount);                                               \
         if (!ptr)                                                                                  \
             return;                                                                                \
         pc += amount;                                                                              \
@@ -82,7 +96,7 @@ typedef struct {
     int memory, rip;
     u64 addr;
 } Operand;
-static void modrm(unsigned byte, unsigned rex, Operand *out) {
+static void modrm(const X64Fetch *view, unsigned byte, unsigned rex, Operand *out) {
     unsigned mod = byte >> 6, rm = byte & 7, id = rm + 8 * (rex & 1);
     Operand dst = {id, mod != 3, 0, 0};
     if (mod == 3) {
@@ -287,12 +301,12 @@ fault:
     pending_trap = GuestDivide;
 }
 #include "sse.h"
-static void x64_nop(unsigned rex) {
+static void x64_nop(const X64Fetch *view, unsigned rex) {
     unsigned byte = FETCH(1);
     if (byte & 0x38)
         fail("unsupported extended nop", byte);
     Operand ignored;
-    modrm(byte, rex, &ignored); // consume displacement, never read the operand
+    modrm(view, byte, rex, &ignored); // consume displacement, never read the operand
 }
 static int bit_string(unsigned op) {
     // BT, BTS, BTR and BTC with a register or immediate bit index.
@@ -321,10 +335,10 @@ static void x64_cmpxchg_pair(Operand dst, unsigned ext, unsigned width) {
         setreg(2, width, high);
     }
 }
-static void x64_scan(unsigned opcode, unsigned rex, unsigned width, int count) {
+static void x64_scan(const X64Fetch *view, unsigned opcode, unsigned rex, unsigned width, int count) {
     unsigned byte = FETCH(1), target = ((byte >> 3) & 7) + 2 * (rex & 4);
     Operand source = {0};
-    modrm(byte, rex, &source);
+    modrm(view, byte, rex, &source);
     if (pending_trap)
         return;
     u64 x;
@@ -401,6 +415,8 @@ static void x64_string(u64 start, unsigned op, unsigned width, int rep, int repn
 }
 static void step_x64(void) {
     u64 start_pc = pc;
+    X64Fetch window = {pc, image_fetch(pc, X64Span)};
+    const X64Fetch *view = &window;
     unsigned op = FETCH(1), rex = 0;
     if (op == 0xcd) {
         unsigned vector = FETCH(1);
@@ -446,7 +462,7 @@ static void step_x64(void) {
             unsigned ext = FETCH(1);
             if (ext != 0x1f)
                 fail("unsupported x64 padding opcode", ext);
-            x64_nop(0);
+            x64_nop(view, 0);
         } else if (op != 0x90)
             fail("unsupported x64 padding opcode", op);
         if (pc - start > 15)
@@ -490,13 +506,13 @@ static void step_x64(void) {
         if (locked && !bit_string(0x100 + second) && !exchange)
             fail("unsupported x64 LOCK extension", second);
         if (!repne && ((second == 0xb8 && rep) || second == 0xbc || second == 0xbd)) {
-            x64_scan(second, rex, word && !(rex & 8) ? 2 : w, rep);
+            x64_scan(view, second, rex, word && !(rex & 8) ? 2 : w, rep);
             return;
         }
         if (word && rep)
             fail("unsupported x64 word REP extension", second);
         if (word && second == 0x1f) {
-            x64_nop(rex);
+            x64_nop(view, rex);
             return;
         }
         if (word &&
@@ -506,7 +522,7 @@ static void step_x64(void) {
         } else if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
             op = 0x100 + second;
         else {
-            sse(second, word ? 0x66 : repne ? 0xf2 : 0xf3, rex);
+            sse(view, second, word ? 0x66 : repne ? 0xf2 : 0xf3, rex);
             return;
         }
     }
@@ -644,7 +660,7 @@ static void step_x64(void) {
         return;
     }
     if (op == 0x1bc || op == 0x1bd) {
-        x64_scan(op - 256, rex, w, 0);
+        x64_scan(view, op - 256, rex, w, 0);
         return;
     }
     if ((op & ~7u) == 0x1c8) {
@@ -653,20 +669,20 @@ static void step_x64(void) {
         return;
     }
     if (op == 0x11f) {
-        x64_nop(rex);
+        x64_nop(view, rex);
         return;
     }
     if (op == 0x1ae) {
         unsigned fence = FETCH(1);
         if (fence != 0xe8 && fence != 0xf0 && fence != 0xf8)
-            sse_control(fence, rex);
+            sse_control(view, fence, rex);
         // LFENCE/MFENCE/SFENCE: every memory operation has already retired.
         return;
     }
     if (op == 0x110 || op == 0x111 || op == 0x114 || op == 0x115 || op == 0x128 || op == 0x129 ||
         op == 0x150 || (op >= 0x154 && op <= 0x157) || op == 0x1c6 ||
         (op >= 256 && sse_float_opcode(op - 256, 0))) {
-        sse(op - 256, 0, rex);
+        sse(view, op - 256, 0, rex);
         return;
     }
     if ((op & ~15u) == 0x70 || (op & ~15u) == 0x180 || op == 0xeb || op == 0xe9 || op == 0xe8) {
@@ -737,7 +753,7 @@ static void step_x64(void) {
     if (word && op == 0xff && ext > 1)
         fail("unsupported x64 FF word extension", ext);
     Operand dst = {0};
-    modrm(byte, rex, &dst);
+    modrm(view, byte, rex, &dst);
     if (pending_trap)
         return;
     if (gs) {

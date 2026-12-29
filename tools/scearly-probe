@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/scearly
+for arch in x86_64 aarch64; do
+    out=build/scearly/$arch
+    [[ ! -e $out.exe ]]
+    machine=i386:x86-64
+    if [[ $arch == aarch64 ]]; then machine=arm64; fi
+    for lib in kernel32 advapi32; do
+        llvm-dlltool -m "$machine" -d "tests/services/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -Wno-unused-function \
+        -ffreestanding -nostdinc -fno-stack-protector -c tests/scearly/job.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-advapi32.lib"
+done
+(cd build/scearly && sha256sum *.exe >SHA256SUMS)
+cmp tests/scearly/SHA256SUMS build/scearly/SHA256SUMS
