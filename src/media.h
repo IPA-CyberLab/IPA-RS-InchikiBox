@@ -1,7 +1,7 @@
 // The launcher opts into one private read-only medium. Only the broker
 // opens it, after forking. No filename, fd or host mapping crosses IPC.
 enum { MediaMax = 256 * 1024 * 1024 };
-static const char *media_path;
+static const char *media_path, *paged_exe;
 // Optional launcher assignment of the one locked, scoped package. A
 // package code identifies the release, it does not authenticate bytes.
 static u16 assigned_package[38];
@@ -13,7 +13,7 @@ static unsigned package_bytes, package_calls;
 static int media_fd = -1;
 static u32 media_length;
 static void open_media(void) {
-    long fd = open_private_fd(media_path, StateNoFollow | 0x800 | 0x80000);
+    long fd = open_private_fd(paged_exe ? paged_exe : media_path, StateNoFollow | 0x800 | 0x80000);
     if (fd < 3)
         fail("open read-only package media", -fd);
     u8 st[256];
@@ -28,7 +28,10 @@ static void open_media(void) {
     if (call(FileLock, fd, 1 | 4, 0) || call(StatFd, fd, st, 0))
         fail("package media lock or stat", 0);
     u64 size = decode(st + 48, 8);
-    if (size < 1536 || size > MediaMax || size % 512)
+    if (paged_exe) {
+        if (media_path || size <= LargeExeLimit || size > PagedExeLimit)
+            fail("paged executable size", size);
+    } else if (size < 1536 || size > MediaMax || size % 512)
         fail("invalid package media size", size);
     media_fd = fd;
     media_length = size;
@@ -88,11 +91,41 @@ static u32 media_read_exact(unsigned at, u8 *dst, unsigned n) {
     }
     return 0;
 }
+// One ordered transfer from a locked private input. The broker copies the
+// fixed potential code interval as it goes. A completed stream is sealed:
+// no further pread, and no code-page reads while the image is incomplete.
+static unsigned code_cursor;
+static u8 *code_copy;
+static void stream_program(unsigned owner, Message *m) {
+    unsigned pos = code_cursor, capacity = m->n;
+    m->n = m->value = 0;
+    m->error = 5;
+    if (!paged_exe || !code_copy || owner || clients != 1 || capacity != VolumeBytes ||
+        m->a || m->b != pos || pos >= media_length || m->c)
+        return;
+    unsigned n = media_length - pos;
+    if (n > VolumeBytes)
+        n = VolumeBytes;
+    m->error = media_read_exact(pos, transfer_bytes, n);
+    if (m->error)
+        return;
+    unsigned start = pos < WindowBase ? WindowBase : pos;
+    unsigned end = WindowBase + WindowSize + CodePage;
+    if (pos + n < end)
+        end = pos + n;
+    if (start < end)
+        memcpy(code_copy + (start - WindowBase), transfer_bytes + (start - pos), end - start);
+    m->n = n;
+    m->value = media_length;
+    code_cursor += n;
+    if (code_cursor == media_length)
+        code_source.data = code_copy;
+}
 static void read_media(unsigned owner, Message *m) {
     unsigned n = m->n, request = m->b;
-    m->value = media_fd < 0 ? 2 : 87;
+    m->value = media_fd < 0 || paged_exe ? 2 : 87;
     m->n = m->b = 0;
-    if (media_fd < 0 || !n || m->a > media_length || n > media_length - m->a)
+    if (paged_exe || media_fd < 0 || !n || m->a > media_length || n > media_length - m->a)
         return;
     u8 *dst = m->data;
     if (m->op == ReadPackage) {

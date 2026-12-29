@@ -2,7 +2,6 @@
 // A filtered reader still receives the entire immutable file, in order.
 // Drop only an interior range of an RX section from the dense copy.
 // The full PE validator checks the same section again before use.
-enum { WindowPrefix = 65536, WindowBase = 512 * 1024, WindowSize = 8 * 1024 * 1024 };
 typedef struct {
     unsigned raw, rva;
 } CodeWindow;

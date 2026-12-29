@@ -2,8 +2,13 @@
 // simultaneous omission of a later, unrelated zero range.
 #include "../src/linux.h"
 #include "../src/bytes.h"
+#include "../src/session.h"
+#include "../src/pagechannel.h"
 static _Noreturn void fail(const char *why, u64 n) {
-    (void)why;
+    unsigned length = 0;
+    while (why[length])
+        length++;
+    call(Write, 2, why, length);
     (void)n;
     quit(254);
 }
@@ -30,6 +35,60 @@ static void fixture(unsigned start) {
 }
 static u8 tag(unsigned at) {
     return (at ^ (at >> 9) ^ (at >> 18) ^ (at >> 23)) & 255;
+}
+static u8 source[WindowSize + Page];
+static void fill(unsigned page, u8 *dest) {
+    Message m = {.op = ReadCodePage, .a = 1536, .b = page, .n = Page};
+    send_code(&code_source, 1, &m);
+    CHECK(!m.error && m.value && m.n == Page);
+    memcpy(dest, m.data, Page);
+}
+static void deny(unsigned owner, unsigned bias, unsigned page, unsigned n) {
+    Message m = {.op = ReadCodePage, .a = bias, .b = page, .n = n};
+    send_code(&code_source, owner, &m);
+    CHECK(m.error == 5 && !m.n && !m.value);
+}
+static void exercise(ZeroSection *z) {
+    exe.va = 0x400000;
+    exe.room = LargeExeLimit;
+    z->used = dense_length(&exe);
+    z->limit = LargeExeLimit;
+    unsigned used = z->used;
+    deny(1, 0, 0, Page);
+    code_source = (PageSource){.data = source, .owner = 1};
+    deny(0, 1536, 0, Page);
+    deny(1, 1536, WindowSize / Page, Page);
+    deny(1, 4096, 0, Page);
+    deny(1, 1537, 0, Page);
+    deny(1, 1536, 0, Page - 1);
+    CHECK(!code_source.count);
+    fill_code_page = fill;
+    unsigned start = main_window.rva;
+    u64 addr = exe.va + start;
+    source[1536] = 11;
+    source[1536 + Page - 1] = 22;
+    source[1536 + Page] = 33;
+    source[1536 + WindowSize - 1] = 44;
+    dense[start - 1] = 55;
+    dense[start] = 66;
+    CHECK(!resolve_address(addr, 1, R, OptionalRead) && !code_source.count);
+    handler_count = 1;
+    CHECK(!cpu_access(addr, 1, W) && pending_trap && !code_source.count);
+    pending_trap = 0;
+    CHECK(*image_fetch(addr, 1) == 11 && *access_at(addr, 1, R) == 11);
+    CHECK(*resolve_address(addr, 1, R, OptionalRead) == 11);
+    CHECK(code_source.count == 1 && z->used == used + Page);
+    deny(1, 1536, 0, Page);
+    deny(1, 1024, 1, Page);
+    CHECK(*image_fetch(addr + WindowSize - 1, 1) == 44);
+    CHECK(*image_fetch(addr + Page, 1) == 33);
+    CHECK(decode(cpu_access(addr + Page - 1, 2, X), 2) == (33 * 256 + 22));
+    CHECK(decode(cpu_access(addr - 1, 2, R), 2) == (11 * 256 + 55));
+    CHECK(decode(cpu_access(addr + WindowSize - 1, 2, R), 2) == (66 * 256 + 44));
+    CHECK(code_source.count == 3 && z->used == used + 3 * Page);
+    u8 *p = access_at(addr + 2 * Page, Page * 2, R);
+    CHECK(!p[0] && !p[2 * Page - 1] && code_source.count == 5);
+    CHECK(!resolve_address(addr + Page - 1, 2, R, OptionalRead));
 }
 void boot(void) {
     unsigned bytes = PagedExeLimit;
@@ -97,5 +156,6 @@ void boot(void) {
     CHECK(image_table(&exe, w.rva + WindowSize, Page) == dense + w.rva);
     CHECK(image_table(&exe, z.end, Page) == dense + cut - WindowSize);
     executable_span(&exe, w.rva, WindowSize);
+    exercise(&z);
     quit(0);
 }

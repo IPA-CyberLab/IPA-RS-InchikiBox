@@ -87,6 +87,7 @@ static u8 *image_table(const Module *m, u64 offset, u64 n) {
     }
     return m->bytes + offset;
 }
+#include "windowpages.h"
 // A worker can expose only contiguous pointers to its own Win32 code.
 // Keep pointers stable across callbacks. If a range cannot be backed
 // contiguously, reject it before returning a partial or aliased span.

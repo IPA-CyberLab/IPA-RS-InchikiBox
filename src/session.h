@@ -261,7 +261,8 @@ enum {
     CancelWaitPacket,
     QueryWaitPacket,
     NextInstallSlice,
-    LastRequest = NextInstallSlice,
+    ReadCodePage,
+    LastRequest = ReadCodePage,
     Chunk = 256
 };
 enum {

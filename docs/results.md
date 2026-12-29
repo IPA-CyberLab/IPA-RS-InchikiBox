@@ -3114,3 +3114,14 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。Linux x86-64 で `tests/codewindow.c` の不正な RX 範囲、境界をまたぐ断片、最後の 1 バイト、ゼロ領域併用を検査。`tests/inspect-paged` は各 29,363,712 バイトの自作 AMD64 / ARM64 PE を自作 MSI から保存、別の両 ISA の読取用 PE で検査した。大容量向けの旧上限で拒否、新検査でそれぞれ Machine 8664 / aa64 を確認。検査後のボリューム SHA-256 は不変。`tests/install-long --large` の両 ISA のサービスとインストーラーの 4 通りでインストール、改変拒否、起動と停止が成功。`tests/large-image`、文字変換、例外、ボリュームの単体試験も通過。ARM64 本体はクロスビルドと静的監査。新しい 28 MiB のプログラム自体の実行はここには含めない。
 
 2026-12-29。レジストリ書き込みを含む `06e85774` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52518550432/job/162481836362) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52518550432/job/162481836774) の CI が成功。
+
+2026-12-29。`tools/host && tools/unit && tests/run-paged`。本体 SHA-256 `6d1c4703a49e6e90d274263fcf89276552700ecbaf7cfbd04c0b7b42933f3ad2`、試験用 PE は `68aed4b8` の `tests/pagedimage/SHA256SUMS` と同一。`build/measure` の単発実測。ゲスト IP 通信は外部に接続しない。
+
+| Linux 実行環境 | PE | 方式 | 標準出力 | 終了 | 経過 ns | ピーク KiB | CPU µs |
+|---|---|---|---|---:|---:|---:|---:|
+| x86-64 | AMD64 | 命令解釈 | `paged 144` | 0 | 216184830 | 28652 | 230000 |
+| x86-64 | ARM64 | 命令解釈 | `paged 144` | 0 | 296275670 | 28652 | 290000 |
+| ARM64 | AMD64 | 未検証 | | | | | |
+| ARM64 | ARM64 | 未検証 | | | | | |
+
+両 PE とも前・中 2 か所・後の関数を実行。書き換え可能な入力、複数リンク、シンボリックリンク、範囲外サイズ、書き込み可能なコード、欠落した表、混在 Machine、区間内の syscall / svc を拒否した。`tests/codewindow.c` は読み取り先の所有者違い、重複、ずれ変更、不正な長さ、読み取り専用ページへの書き込み、非連続の境界も検査。`tests/inspect-paged`、`tests/large-image`、`tests/install-long --large`、`tests/install-product` と `tests/character-types` が成功。ARM64 向け本体のクロスビルドと静的監査を実施。

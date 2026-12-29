@@ -1,5 +1,6 @@
 #include "session.h"
 #include "encoding.h"
+#include "pagechannel.h"
 #include "harden.h"
 #include "quota.h"
 typedef struct {
@@ -40,6 +41,9 @@ static int packet(int op, int fd, Message *m, int reply) {
          net_queued(m->op) || (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
+    if (m->op == ReadCodePage)
+        return reply ? (!m->n || (m->n == CodePage && exact(op, fd, m->data, CodePage)))
+                     : m->n == CodePage;
     if (m->op == CacheArchive)
         return !m->n;
     if (m->op == DigestDisk)
@@ -462,7 +466,8 @@ static void handle_request(unsigned i) {
     // Approved images have a fixed byte limit and a one-way cursor.
     // Each reply is still bounded by VolumeBytes.
     // Do not spend user I/O credit on loading the executable.
-    if (m->op == ReadImage || m->op == ReadPackage || m->op == StageArchive)
+    if (m->op == ReadImage || m->op == ReadPackage || m->op == StageArchive ||
+        m->op == ReadCodePage)
         cost = 1;
     // Pixel transfers have their own bounded payload. Count 256-byte blocks
     // as well as calls, independently of existing text and file accounting.
@@ -512,8 +517,15 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == ReadCodePage) {
+        send_code(&code_source, i, m);
+        respond(c);
+        return;
+    }
     if (m->op == ReadImage) {
-        if (inspect_state && inspect_program_name.ch[0])
+        if (paged_exe)
+            stream_program(i, m);
+        else if (inspect_state && inspect_program_name.ch[0])
             inspect_read_program(i, m);
         else if (start_installed && job_worker(i))
             install_read(m);
@@ -920,8 +932,10 @@ static _Noreturn void broker(void) {
     initial_volume();
     if (state_path)
         state_open(state_path, 0);
-    if (media_path)
+    if (media_path || paged_exe)
         open_media();
+    if (paged_exe)
+        code_copy = reserve(WindowSize + CodePage);
     if (archive_capacity && media_path && system_services)
         archive_pending = reserve(archive_rows * ArchiveRow);
     restrict_syscalls();

@@ -176,6 +176,14 @@ static long allocate_worker(unsigned slot) {
             if (error)
                 return error;
         }
+    if (paged_exe) {
+        if (clients != 1 || slot || programs[slot].count)
+            return 22;
+        u8 *bytes = worker_arena(LargeExeLimit);
+        if (!bytes)
+            return 12;
+        programs[slot].image = (Blob){bytes, LargeExeLimit};
+    }
     if (inspect_program_name.ch[0]) {
         if (!inspect_state || slot || clients != 1 || programs[slot].count)
             return 22;
@@ -417,6 +425,25 @@ static _Noreturn void inspect_action_metadata(long *files, long count, int decla
     say("\n");
     quit(0);
 }
+static unsigned receive_main_image(Blob *image, unsigned limit, int paged) {
+    unsigned at = 0, total = 0;
+    do {
+        Message part = {.op = ReadImage, .b = at, .n = VolumeBytes};
+        u64 length = rpc(&part);
+        if (!length || length > limit || part.error || part.a || part.b != at ||
+            (at && length != total) || !part.n || part.n > length - at)
+            fail(paged_exe ? "paged program read" : "inspection program read", part.error);
+        total = length;
+        if (paged) {
+            if (!store_window(&main_window, image->data, total, at, transfer_bytes, part.n))
+                fail("paged image needs interior RX span", total);
+        } else
+            memcpy(image->data + at, transfer_bytes, part.n);
+        at += part.n;
+    } while (at < total);
+    image->used = total;
+    return total;
+}
 static _Noreturn void inspect_program_metadata(long *files, long count) {
     if (count != 3 || !state_scope[0])
         fail("--inspect-program needs scope, volume and one relative path", 0);
@@ -448,23 +475,8 @@ static _Noreturn void inspect_program_metadata(long *files, long count) {
     if (isolate(1, allocate_worker, 0))
         fail("inspection channel", 0);
     Blob *image = &programs[0].image;
-    unsigned at = 0, total = 0;
-    do {
-        Message part = {.op = ReadImage, .b = at, .n = VolumeBytes};
-        u64 length = rpc(&part);
-        if (!length || length > inspect_program_limit || part.error || part.a || part.b != at ||
-            (at && length != total) || !part.n || part.n > length - at)
-            fail("inspection program read", part.error);
-        total = length;
-        if (inspect_window) {
-            if (!store_window(&main_window, image->data, total, at, transfer_bytes, part.n))
-                fail("paged image needs interior RX span", total);
-        } else
-            memcpy(image->data + at, transfer_bytes, part.n);
-        at += part.n;
-    } while (at < total);
+    unsigned total = receive_main_image(image, inspect_program_limit, inspect_window);
     // The broker now permits diagnostics only. No thread setup or dispatch.
-    image->used = total;
     exe.room = inspect_window ? LargeExeLimit : image_room(total);
     if (exe.room > FullExeLimit)
         system_room = 6 * SystemSpan;
@@ -686,6 +698,14 @@ void boot(long *args) {
         count -= 2;
         files += 2;
     }
+    if (count && same_option((char *)files[0], "--paged-exe")) {
+        if (count != 2 || large_exe || programs[0].count || media_path || state_path ||
+            inspect_state || interactive || ((char *)files[1])[0] == '-')
+            fail("--paged-exe needs one standalone PE", 0);
+        paged_exe = (const char *)files[1];
+        files++;
+        count--;
+    }
     if (query_media && count != 1)
         fail("--query-msi-media needs one reader PE", count);
     if (check_media && count != 1)
@@ -802,7 +822,7 @@ void boot(long *args) {
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
              "[--image-dir NAME] [--peer-image-dir NAME] "
-             "{a.exe [lib.dll ...] | --installed a.exe | "
+             "{a.exe [lib.dll ...] | --installed a.exe | --paged-exe a.exe | "
              "--session a.exe b.exe [c.exe [d.exe]] | "
              "[--interactive] [--installed] --workspace[-720][-rows] a.exe b.exe [c.exe [d.exe]] | "
              "[--interactive] --defer-child [--installed] --workspace[-720][-rows] a.exe b.exe | "
@@ -900,7 +920,11 @@ void boot(long *args) {
         if (install_slices)
             instructions.serial = 1;
     }
+    if (paged_exe)
+        receive_main_image(&set->image, PagedExeLimit, 1);
     load_set(&set->image, set->dlls);
+    if (paged_exe)
+        fill_code_page = request_code_page;
     if (reserved_action_library)
         for (unsigned i = 0; i < library_count; i++)
             if (!tables[i].deferred_base || libraries[i].dependency_count)

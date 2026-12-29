@@ -9,6 +9,15 @@ typedef struct {
 } ImageSet;
 static ImageSet programs[Clients];
 static int large_exe;
+static void request_code_page(unsigned page, u8 *dest) {
+    u32 previous = last_error;
+    u32 bias = main_window.raw - WindowBase;
+    Message m = {.op = ReadCodePage, .a = bias, .b = page, .n = Page};
+    if (rpc(&m) != 1 || m.error || m.n != Page || m.a != bias || m.b != page)
+        fail("code page rejected", page);
+    memcpy(dest, m.data, Page);
+    last_error = previous;
+}
 
 static void approve_library(unsigned slot, long path) {
     ImageSet *set = programs + slot;
@@ -22,7 +31,8 @@ static void snapshot_program(unsigned slot, long path) {
     // Only the launcher can opt into larger main images. Drivers and
     // approved libraries retain their original snapshot bounds.
     unsigned limit = large_exe && !(device_mode && slot) ? LargeExeLimit : ImageLimit;
-    read_blob(&set->image, 1, path, limit);
+    if (!paged_exe)
+        read_blob(&set->image, 1, path, limit);
     for (unsigned i = 0; i < set->count; i++) {
         set_image_path(&library_paths[slot][i], slot, (const char *)set->paths[i]);
         read_blob(&set->dlls[i], 1, set->paths[i], ImageLimit);
@@ -118,6 +128,8 @@ static long release_program(unsigned slot) {
     return error;
 }
 static void prepare_broker_images(void) {
+    if (paged_exe)
+        return;
     // Retain only the reference bytes needed to pin an installed image.
     for (unsigned i = 0; i < clients; i++) {
         if (approved[i].reference)

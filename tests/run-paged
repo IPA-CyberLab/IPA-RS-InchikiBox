@@ -1,0 +1,73 @@
+#!/bin/bash
+# The guest computes the result using four functions in different pages.
+# Mutation tests below act on private copies of our own synthetic program.
+set -euo pipefail
+export LC_ALL=C
+source tools/workspace-env
+tools/preflight build/inchiki build/measure
+(cd tests/pagedimage && sha256sum --strict --quiet -c SHA256SUMS)
+limit=$(ulimit -S -s)
+if [[ $limit == unlimited ]] || ((limit > 1024)); then ulimit -S -s 1024; fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+pe=$work/job.exe
+bad=$work/bad.exe
+reject() {
+    local rc=0 why=$1
+    shift
+    timeout 25 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $rc != 255 || -s $work/out ]] || ! grep -Fq "$why" "$work/err"; then
+        head -c300 "$work/err" >&2
+        echo "expected $why, got $rc" >&2
+        exit 1
+    fi
+}
+change() {
+    cp "$pe" "$bad"
+    chmod 0600 "$bad"
+    printf '%b' "$2" | dd of="$bad" bs=1 seek="$1" conv=notrunc status=none
+    chmod 0400 "$bad"
+    reject "$3" --paged-exe "$bad"
+    unlink "$bad"
+}
+for cpu in x86_64 aarch64; do
+    cp "tests/pagedimage/$cpu/job.exe" "$pe"
+    chmod 0600 "$pe"
+    reject 'private owned regular media' --paged-exe "$pe"
+    chmod 0400 "$pe"
+    reject 'PE too large' --large-exe "$pe"
+    reject 'needs one standalone PE' --large-exe --paged-exe "$pe"
+    reject 'needs one standalone PE' --paged-exe "$pe" additional.dll
+    ln "$pe" "$bad"
+    reject 'private owned regular media' --paged-exe "$pe"
+    unlink "$bad"
+    ln -s "$pe" "$bad"
+    reject 'open read-only package media' --paged-exe "$bad"
+    unlink "$bad"
+    hash=$(sha256sum <"$pe" | cut -d' ' -f1)
+    timeout 25 build/measure build/inchiki --paged-exe "$pe" </dev/null >"$work/out" 2>"$work/usage" ||
+        { head -c300 "$work/usage" >&2; exit 1; }
+    printf 'paged 144' | cmp - "$work/out"
+    read -r elapsed peak cpu_us <"$work/usage"
+    [[ $elapsed =~ ^[0-9]+$ && $peak =~ ^[0-9]+$ && $cpu_us =~ ^[0-9]+$ ]]
+    echo "paged exe host=$(uname -m) guest=$cpu sha256=$hash method=interpreter exit=0 elapsed_ns=$elapsed peak_kib=$peak cpu_us=$cpu_us stdout=paged 144"
+    # Section flags, directory RVA, mixed machine, and a direct guest OS call.
+    change 423 '\xe0' 'paged image needs interior RX span'
+    change 264 '\x00\x10\x10\x00' 'unavailable code span'
+    change 124 '\x41\xa6' 'ARM64EC'
+    change 124 '\x4e\xa6' 'ARM64X'
+    if [[ $cpu == x86_64 ]]; then
+        change $((1024+1048576+0x2a0)) '\x0f\x05' 'unsupported x64'
+    else
+        change $((1024+1048576+0x2e0)) '\x01\x00\x00\xd4' 'unsupported A64'
+    fi
+    [[ $(sha256sum <"$pe" | cut -d' ' -f1) == "$hash" ]]
+    unlink "$pe"
+done
+truncate -s 27262976 "$bad"
+chmod 0400 "$bad"
+reject 'paged executable size' --paged-exe "$bad"
+chmod 0600 "$bad"
+truncate -s 33554433 "$bad"
+chmod 0400 "$bad"
+reject 'paged executable size' --paged-exe "$bad"

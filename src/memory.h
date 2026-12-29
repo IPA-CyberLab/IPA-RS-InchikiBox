@@ -182,6 +182,9 @@ static u8 *image_address(u64 addr, u64 n, int mode, int cpu) {
         if (region->zero) {
             if (off < region->zero->end && off + n > region->zero->first)
                 return zero_span(region, off, n, cpu == OptionalRead);
+            if (window_size(region) && off < main_window.rva + WindowSize &&
+                off + n > main_window.rva)
+                return code_span(off, n, cpu == 1, cpu == OptionalRead);
             return image_table(region, off, n);
         }
         if (region->retained && (off >= region->extent || n > region->extent - off))
@@ -353,6 +356,8 @@ static inline u8 *image_fetch(u64 addr, unsigned n) {
         off >= module_room(m) || n > module_room(m) - off ||
         !(mapped_mode(m, off / Page) & X))
         return 0;
+    if (window_size(m) && off - main_window.rva < WindowSize)
+        return code_page((off - main_window.rva) / Page) + off % Page;
     return image_table(m, off, n);
 }
 // Each instruction checks its complete operand before committing any
