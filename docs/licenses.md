@@ -888,3 +888,7 @@ attacherr は自作の C、インポート宣言、MSI 作成処理と自作 DLL
 pageperm の C、DLL、API 宣言、プローブと試験は自作の MIT。Clang、LLD、llvm-dlltool 18.1.3 で生成する。Windows の配布物や新規の依存を含まない。
 
 lockpool は自作の MIT 試験プログラムで、Clang、LLD、llvm-dlltool 18.1.3 の既存構成を使用。自作宣言と公開 Win32 API の呼び出しのみ。CRT、新規の依存、第三者の素材を含まない。
+
+failcode と codeparent は自作の MIT 試験 PE。公開命令、独自の C、API 宣言、既存の LLVM 18.1.3 を使用。第三者バイナリ、ランタイム、システムの障害報告画面を含めない。
+
+gsformat と latinclass は既存の gspreset と strprofile と同じビルド条件で作成した MIT の自作試験コード。LLVM 18.1.3。スタック検査の関数も手書きで、外部 CRT、Windows ヘッダー、Windows のデータファイルを取り込まない。

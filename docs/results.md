@@ -2859,3 +2859,11 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### ロックの同時利用と再利用
 
 2026-12-29、Linux x86-64。[lockpool](../tests/lockpool/SHA256SUMS) は x64 と ARM64 の両方で変更前に `process lock limit 0x40` で終了値 255。変更後の `tests/lock-pool` は 512 個を同時保持、半分を解放して逆順に再利用、全て再帰獲得と解放に成功した。513 個目、同じ場所の二重初期化、使用中の削除は個別に診断して停止。localwait の単体試験で同一バケットの途中の削除と枠の再利用、条件変数の再取得、共有ロックの引き渡しを確認。既存の locks、crtlock、alloc の 2 ISA も成功。Windows 比較では通常の初期化・獲得・解放だけを実行する。
+
+### 即時終了の通知
+
+2026-12-29、Linux x86-64。`tests/fail-fast` で自作の [子 PE](../tests/failcode/SHA256SUMS) を単独で実行し、両 ISA でハンドラーに戻らずに終了値 9。直接 API の呼び出し、追加引数の非表示も確認した。[自作の親](../tests/codeparent/SHA256SUMS) と子の 4 組み合わせ全てで GetExitCodeProcess と GetExitCodeThread が 0xc0000409。`tests/cpu-features` は両 ISA で 2 回一致。Windows ホスト側の障害報告を開始する試験は実施しない。
+
+### 保護用の値の形式と文字分類の比較準備
+
+[gsformat](../tests/gsformat/SHA256SUMS) は PE32+ のローダーが初期化する /GS の値の上位 16 ビットが全て 0 かと、コンパイラーが挿入した検査の回数だけを確認する。値は表示しない。[latinclass](../tests/latinclass/SHA256SUMS) は U+0000～00FF と Windows-1252 で追加される 27 文字を明示長で分類し、GetStringTypeW と GetStringTypeExW の一致、出力境界、分類の総和と個別のフラグを比較する。2026-12-29、手元 Linux x86-64、同じ x64 と ARM64 の試験 PE で修正前はどちらも `initialized=1 high-clear=0 checks=2`、文字分類は最初の呼び出しで失敗し終了 1。参照結果と照合する前の測定。

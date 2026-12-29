@@ -2568,3 +2568,9 @@ MSI の許可済みアクションに限定し、API 名はランタイム内の
 2026-12-29。Windows 11 の [クリティカルセクション](https://learn.microsoft.com/en-us/windows/win32/sync/critical-section-objects)、[初期化](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializecriticalsectionex)、[削除](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-deletecriticalsection)、[SRW](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks) を参照。
 
 従来の 64 個の線形検索を、ゲストアドレスから引く 256 バケットと 512 個の固定枠に変更した。ホストの OS ロックを増やさず、待機中のスレッドが参照している枠を移動しない。使い終わった枠は削除時に連結を外して次の割り当てに使う。使用中のクリティカルセクションや待機者のいる枠は再利用しない。同一バケットに集中しても最大 512 回の照合で打ち切る。枠当たり 24 バイト、枠と索引と管理用の 2 カウンターで 12804 バイト。CPU、アドレス空間、命令数の上限は不変。512 はこの試作の資源枠であり Windows の上限とは異なる。
+
+### Windows の即時異常終了
+
+2026-12-29。Microsoft の [__fastfail](https://learn.microsoft.com/en-us/cpp/intrinsics/fastfail?view=msvc-170) と [IsProcessorFeaturePresent](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) を確認。Windows 11 の仮想プロセッサの機能 23 を公開し、x64 は INT 29h の RCX、ARM64 は BRK #0xf003 の X0 から理由を受け取る。ほかの割り込みに許可を拡張しない。0xc0000409 で即時にプロセスを終了し、例外ハンドラー、DLL 通知、APC を実行しない。
+
+[UnhandledExceptionFilter](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-unhandledexceptionfilter) の明示呼び出しと即時終了命令を区別する。未対応の報告画面を必要とする場合にも、[例外レコード](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) の同じ例外コードの先頭の小さな理由番号を区別する。追加の引数は記録しない。[Microsoft の説明](https://devblogs.microsoft.com/oldnewthing/20190108-00/?p=100655) にあるとおり、例外コードだけから原因を断定しない。

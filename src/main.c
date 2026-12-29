@@ -838,6 +838,12 @@ static void instruction(void) {
         if (transfer_view.slot)
             end_access();
     }
+    // Fail-fast is noncontinuable. Do not deliver a pending APC, an
+    // exception handler or a DLL callback between the trap and exit.
+    if (pending_trap == GuestFailFast) {
+        report_fast_fail((u32)reg[arm ? 0 : 1]);
+        finish_process(GuestFailFast);
+    }
     if ((io_notices || (pending_io && !(instructions.left & 4095))) &&
         threads[running].state != Blocked)
         collect_pending(!io_notices);

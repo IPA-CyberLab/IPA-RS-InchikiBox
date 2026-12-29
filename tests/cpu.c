@@ -21,6 +21,18 @@ void boot(void) {
     exe.modes[0] = R | X;
     arm = 1;
     pc = exe.va;
+    encode(exe.bytes, 4, 0xd43e0060);
+    step_arm();
+    CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
+    pending_trap = 0;
+    arm = 0;
+    pc = exe.va;
+    encode(exe.bytes, 2, 0x29cd);
+    step_x64();
+    CHECK(pending_trap == GuestFailFast && pc == exe.va + 2);
+    pending_trap = 0;
+    arm = 1;
+    pc = exe.va;
     reg[9] = STACK;
     reg[0] = STACK + 16;
     reg[8] = 2;

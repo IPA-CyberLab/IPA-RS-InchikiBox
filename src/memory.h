@@ -95,6 +95,7 @@ static u64 pc, fault_pc, reg[32];
 enum {
     GuestGuard = 0x80000001u,
     GuestBreakpoint = 0x80000003u,
+    GuestFailFast = 0xc0000409u,
     GuestAccess = 0xc0000005u,
     GuestDivide = 0xc0000094u
 };

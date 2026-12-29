@@ -373,6 +373,13 @@ static void x64_string(u64 start, unsigned op, unsigned width, int rep, int repn
 static void step_x64(void) {
     u64 start_pc = pc;
     unsigned op = FETCH(1), rex = 0;
+    if (op == 0xcd) {
+        unsigned vector = FETCH(1);
+        if (vector != 0x29)
+            fail("unsupported x64 interrupt", vector);
+        pending_trap = GuestFailFast;
+        return;
+    }
     if (op == 0xcc) {
         pending_trap = GuestBreakpoint;
         return;

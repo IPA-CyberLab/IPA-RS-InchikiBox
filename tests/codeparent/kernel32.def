@@ -1,0 +1,8 @@
+LIBRARY kernel32.dll
+EXPORTS
+ExitProcess
+CreateProcessW
+WaitForSingleObject
+GetExitCodeProcess
+GetExitCodeThread
+CloseHandle

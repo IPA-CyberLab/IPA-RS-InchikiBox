@@ -1,0 +1,41 @@
+#!/bin/bash
+# Local, generated guest failures only. Never invoke the host WER service.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/failcode && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+check() {
+    local mode=$1 expected=$2 suffix=$3 result=0
+    timeout 12 build/inchiki --args "$mode" "$exe" </dev/null >"$work/out" 2>"$work/err" || result=$?
+    [[ $result == "$expected" && ! -s $work/out ]]
+    printf 'inchiki: fast-fail 0xc0000409%s\n' "$suffix" >"$work/line"
+    if [[ $result == 9 ]]; then
+        cmp "$work/line" "$work/err"
+    else
+        head -n1 "$work/err" | cmp "$work/line" -
+        grep -Fq 'UnhandledExceptionFilter requires error reporting UI' "$work/err"
+    fi
+    if grep -q '12345678' "$work/err"; then exit 1; fi
+}
+for arch in x86_64 aarch64; do
+    exe=tests/failcode/$arch.exe
+    check normal 9 ' reason=0x0000000000000005'
+    check '!' 9 ''
+    check '+' 255 ' reason=0x0000000000000007'
+    check '-' 255 ''
+    echo "$arch immediate fast-fail without handler return, private arguments withheld"
+done
+(cd tests/codeparent && sha256sum --strict --quiet -c SHA256SUMS)
+for child in x86_64 aarch64; do
+    cp "tests/failcode/$child.exe" "$work/stop.exe"
+    cmp "tests/failcode/$child.exe" "$work/stop.exe"
+    for parent in x86_64 aarch64; do
+        timeout 16 build/inchiki --child "tests/codeparent/$parent.exe" "$work/stop.exe" \
+            </dev/null >"$work/out" 2>"$work/err"
+        [[ ! -s $work/out ]]
+        printf '%s\n' 'inchiki: fast-fail 0xc0000409 reason=0x0000000000000005' | cmp - "$work/err"
+        echo "fast-fail parent=$parent child=$child process and thread observed full 32-bit status"
+    done
+done

@@ -850,3 +850,7 @@ build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
 ### プロセス内のロックを 512 個まで実装した後の結果
 
 2026-12-29。同じ x64 版の手順 337 限定、Linux x86-64 の本体 SHA-256 は `aca2357aa6ff146c210277cb125434d9af5b163ee263fac5e6c01ceff89c01b7`。自作プログラムで 128 MiB のサービス導入時の隔離を再検証し、同じ独立の原本で実行。ロック上限の停止は解消したが、次は `UnhandledExceptionFilter requires error reporting UI`、例外コード 0xc0000409、終了 255。原因の特定には追加の照合が必要。保存済み状態は不変。製品 0、サービス 1060、ファイル 3。
+
+### 例外の理由を記録する
+
+2026-12-29。自作 PE と隔離の検査を通した Linux x86-64 の SHA-256 `9cb2a19cbaffbf9ac4f107cf743040ced9d3f21b3abdf21c4f743079d9769d68`、同じ手順 337 限定で再実行。即時終了 0xc0000409、理由 2（FAST_FAIL_STACK_COOKIE_CHECK_FAILURE）、直前の Win32 エラーは GetStringTypeW の 50。サービスの切断で導入失敗、終了値 255。製品登録なし、サービス 1060、ファイル 3。原因を推測で決めず、スタック保護を維持して公開 ABI と独自の試験で検証する。

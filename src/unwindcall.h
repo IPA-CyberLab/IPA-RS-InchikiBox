@@ -6,6 +6,22 @@ static void check_exception_record(u64 p, int mode) {
     if (count > 15)
         fail("invalid EXCEPTION_RECORD count", count);
 }
+// Only report a small numeric fast-fail reason. Never print the
+// exception arguments, user pointers, or the application context.
+static void report_fast_fail(u64 reason) {
+    say("inchiki: fast-fail 0xc0000409");
+    if (reason <= 255) {
+        say(" reason=");
+        hex(reason);
+    }
+    if (attach_issue.active && attach_issue.service && attach_issue.service <= ApiCount) {
+        say(" last-error=");
+        say(services[attach_issue.service - 1].name);
+        say("/");
+        hex(attach_issue.code);
+    }
+    say("\n");
+}
 // Public direct call: unlike dispatch_exception this returns a disposition
 // to the caller. It neither terminates the process nor resumes the context.
 static u32 unhandled_filter(u64 info) {
@@ -29,6 +45,8 @@ static u32 unhandled_filter(u64 info) {
     }
     if (((process_error_mode | threads[running].error_mode) & 2u) || (fault_flags & 32u))
         return 1; // SEM_NOGPFAULTERRORBOX, no debugger
+    if (load(record, 4) == GuestFailFast)
+        report_fast_fail(load(record + 24, 4) ? load(record + 32, 8) : ~0ul);
     fail("UnhandledExceptionFilter requires error reporting UI", load(record, 4));
 }
 static void explicit_unwind(unsigned api, const u64 *a) {

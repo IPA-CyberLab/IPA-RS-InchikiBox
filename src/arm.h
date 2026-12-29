@@ -35,6 +35,10 @@ static void step_arm(void) {
     u32 op = decode(insn, 4);
     u64 here = pc;
     pc += 4;
+    if (op == 0xd43e0060) { // Windows __fastfail, BRK #0xf003
+        pending_trap = GuestFailFast;
+        return;
+    }
     if (op == 0xd43e0000) { // Windows __debugbreak, BRK #0xf000
         pending_trap = GuestBreakpoint;
         return;

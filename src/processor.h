@@ -28,6 +28,7 @@ enum {
     PfCx16 = 14,
     PfArmVfp = 18,
     PfNeon = 19,
+    PfFastFail = 23,
     PfArmDiv = 24,
     PfArmAtomic64 = 25,
     PfArmFmac = 27,
@@ -37,6 +38,7 @@ enum {
 };
 static unsigned processor_feature(u32 index) {
     switch (index) {
+    case PfFastFail:
     case PfNx: // Fetch is restricted to executable guest pages on both ISAs.
         return 1;
     case PfCx8:

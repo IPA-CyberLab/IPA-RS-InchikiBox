@@ -9,10 +9,10 @@ dir=$(mktemp -d)
 trap 'find "$dir" -depth -delete' EXIT
 for guest in x86_64 aarch64; do
     if [[ $guest == x86_64 ]]; then
-        flags=0000000100005744
+        flags=0000000100805744
         frequency=0000000000000000
     else
-        flags=000000042b0c1000
+        flags=000000042b8c1000
         frequency=0000000000989680
     fi
     for repeat in 1 2; do

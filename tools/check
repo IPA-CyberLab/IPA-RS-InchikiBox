@@ -25,6 +25,7 @@ done
 tests/negative
 tests/page-permissions
 tests/lock-pool
+tests/fail-fast
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout
 tests/counting
