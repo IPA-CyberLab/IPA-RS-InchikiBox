@@ -932,3 +932,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。TEB 参照、`tests/currentpeb` と `tests/waitpacket` は自作 MIT。既存の LLVM 18.1.3 で CRT なしの Windows PE を生成。Windows のヘッダー、ライブラリとその他の第三者コードの収録なし。
 
 2026-12-29。例外の復帰診断と `tests/resumefault` は自作 MIT。既存の LLVM 18.1.3 で CRT なしの PE を作成。外部の実装、バイナリと新規依存の収録なし。
+
+2026-12-29。共有時刻、API と `tests/sharedtime` は自作 MIT。LLVM 18.1.3 で自作定義から CRT なし PE を 2 種生成。新しい依存、Windows のソース・ライブラリや実行時素材の収録なし。

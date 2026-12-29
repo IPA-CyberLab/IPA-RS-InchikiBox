@@ -34,6 +34,7 @@ tests/resume-faults
 tests/install-option
 tests/thread-stacks
 tests/shared-features
+tests/shared-time
 tests/random-bytes
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout

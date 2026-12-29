@@ -15,6 +15,46 @@ static _Noreturn void fail(const char *s, u64 x) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static unsigned sampled[2];
+static u64 uptime_sample(void) {
+    ++sampled[0];
+    return 0xaabbccdd00000000ul | sampled[0];
+}
+static u64 utc_sample(int local) {
+    CHECK(!local);
+    ++sampled[1];
+    return 0x0123456789abcdeful;
+}
+static void clock_view(void) {
+    const u64 base = SHARED_USER + 8;
+    read_guest_ticks = uptime_sample;
+    read_guest_time = utc_sample;
+    CHECK(!resolve_address(base, 4, R, OptionalRead));
+    for (arm = 0; arm <= 1; ++arm) {
+        initialize_shared_user();
+        sampled[0] = sampled[1] = 0;
+        CHECK(!resolve_address(base - 1, 2, R, OptionalRead));
+        CHECK(!resolve_address(base, 0, R, OptionalRead));
+        CHECK(!resolve_address(base, ~0ul, R, OptionalRead));
+        CHECK(!resolve_address(base + 23, 2, R, OptionalRead));
+        handler_count = 1;
+        for (unsigned mode = W; mode <= (X | R); ++mode) {
+            pending_trap = 0;
+            CHECK(!cpu_access(base, 8, mode) && pending_trap == GuestAccess);
+        }
+        pending_trap = handler_count = 0;
+        CHECK(!sampled[0] && !sampled[1]);
+        CHECK(load(base, 8) == 0xaabbccdd00000001ul);
+        CHECK(load(base + 4, 8) == 0xaabbccddaabbccddul);
+        CHECK(sampled[0] == 2 && !sampled[1]);
+        CHECK(load(base + 8, 8) == 0x89abcdefaabbccddul);
+        CHECK(load(base + 16, 8) == 0x0123456701234567ul);
+        CHECK(sampled[0] == 3 && sampled[1] == 2);
+    }
+    read_guest_ticks = 0;
+    read_guest_time = 0;
+    arm = shared_user = 0;
+}
 static void feature_view(void) {
     const u64 base = SHARED_USER + FeatureOffset;
     CHECK(!resolve_address(base, 1, R, OptionalRead));
@@ -216,6 +256,7 @@ void boot(void) {
     CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
     pending_trap = 0;
     arm = 0;
+    clock_view();
     feature_view();
     wide_stacks();
     prefetch_hints();

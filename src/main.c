@@ -783,6 +783,7 @@ void boot(long *args) {
         check_child_names(processes);
     unsigned slot = isolate(processes, allocate_worker, prepare_broker_images);
     read_guest_ticks = performance_ticks;
+    read_guest_time = wall_ticks;
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);

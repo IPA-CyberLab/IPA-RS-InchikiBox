@@ -928,3 +928,5 @@ Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e331
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `697cc4aa0bffa2dc4e353af79d0d968dd90d470b324e48a73f1561064c4b767a`。RtlGetCurrentPeb 対応後、直前の実行拒否の代わりに `invalid exception resume stack or alignment` が発生。復帰時にスタックポインター 0 を拒否した。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。ホストの検査条件は維持した。
 
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `8f0340b50ec30eb7ce18bf517d7b4154f17d99856e014234c1e727502734e4a4`。復帰拒否に先立つ元の原因は `shared-user-data+0x8` の読取拒否。Windows 11 の公開仕様では InterruptTime の位置。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。次の検証対象をセッション内の時計とした。
+
+2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `4fddf358e724b68b419e09156de3898acf17f52daf29e863088897578e90f40a`。4 セッションと DLL の事前試験を通過。同じ媒体で共有時刻の拒否を通過し、製品側が `failed to reserve page summary memory` を報告。終了 255。公開状態不変、製品 0 件、サービス 1060、ファイル 3。次は実メモリ上限と独立したゲストの仮想アドレス予約を検証する。

@@ -114,6 +114,9 @@ static int arm;
 #define SHARED_USER 0x7ffe0000ul
 enum { FeatureOffset = 0x274, FeatureCount = 64 };
 static u8 user_features[FeatureCount];
+static u64 (*read_guest_time)(int local);
+enum { InterruptOffset = 8, SystemOffset = 20, SharedClockEnd = 32 };
+static u8 shared_times[SharedClockEnd - InterruptOffset];
 static int shared_user;
 static void initialize_shared_user(void) {
     for (unsigned i = 0; i < FeatureCount; ++i)
@@ -126,6 +129,23 @@ static u64 reservation;
 static unsigned exclusive_bytes;
 #include "encoding.h"
 #include "threadstack.h"
+// A KSYSTEM_TIME holds LowPart, High1Time and High2Time. Read the
+// broker once per field per access, including on an unaligned load.
+static void put_shared_time(u8 *out, u64 ticks) {
+    encode(out, 8, ticks);
+    encode(out + 8, 4, ticks >> 32);
+}
+static u8 *shared_clock_view(u64 offset, u64 n) {
+    if (offset < InterruptOffset || offset >= SharedClockEnd || !n ||
+        n > SharedClockEnd - offset || !read_guest_ticks || !read_guest_time)
+        return 0;
+    _Static_assert(GuestFrequency == 10000000, "100 ns units");
+    if (offset < SystemOffset)
+        put_shared_time(shared_times, cpu_ticks());
+    if (offset + n > SystemOffset)
+        put_shared_time(shared_times + (SystemOffset - InterruptOffset), read_guest_time(0));
+    return shared_times + (offset - InterruptOffset);
+}
 // Only the CPU may turn a rejected memory operation into a continuable
 // guest exception. Loader, API and broker checks always fail closed.
 static u8 *memory_exception(u32 code, u64 addr, int mode) {
@@ -156,6 +176,11 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         u64 offset = addr - (SHARED_USER + FeatureOffset);
         if (shared_user && mode == R && offset < FeatureCount && n && n <= FeatureCount - offset)
             return user_features + offset;
+        if (shared_user && mode == R) {
+            u8 *value = shared_clock_view(addr - SHARED_USER, n);
+            if (value)
+                return value;
+        }
         return address_fault("guest address", addr, mode, cpu);
     }
     u64 off = addr - STACK;

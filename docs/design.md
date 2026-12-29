@@ -2681,3 +2681,9 @@ Windows 11 Win64 の [TEB](https://learn.microsoft.com/en-us/windows/win32/api/w
 ### 例外後の復帰検査
 
 Windows 11 Win64 の [EXCEPTION_POINTERS](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_pointers) と [EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) の区別に従う。復帰先の検証で拒否するときも、CPU が最初に記録したアクセス種別と公開領域の相対位置を残す。ハンドラーが変更できるレコードを診断に逆輸入しない。復帰先、スタック範囲とアラインメントの合格条件は変更していない。
+
+### セッションの共有時刻
+
+Windows 11 Win64 の [KUSER_SHARED_DATA](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data)、[QueryInterruptTime](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryinterrupttime) と [QueryInterruptTimePrecise](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryinterrupttimeprecise)（2024-07-11）、[GetSystemTimeAsFileTime](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemtimeasfiletime)（2024-02-22）を参照。共有ページの +8 と +20 は KSYSTEM_TIME で、各値の下位 32 ビットと上位 32 ビット 2 個を格納する。アクセスごとに必要なフィールドを各 1 回だけサンプルする。直接の 64 ビット読み出しと上位値を再確認する分割読み出しを試験する。
+
+InterruptTime はセッション開始からの経過時間、SystemTime は UTC の FILETIME。既存ブローカーから 100 ns 単位で取得し、解像度を再現していない通常版と精密版は同一時間源を参照する。休止・復帰、時刻補正や Windows のタイマー割り込み間隔は未検証。他オフセットの読取可否は変更せず、書き込み・実行は禁止。

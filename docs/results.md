@@ -2952,3 +2952,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/resume-faults` の両 CPU 版が元の読み取り専用領域への書き込み違反を報告。レコード改変後の数値は出力されず、スタック 0 への復帰を拒否した。隔離・サービス 4 セッションと DLL のガードおよびスレッド試験も成功。ローカルの ARM64 Linux はクロスビルドのみ。
 
 [別環境の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52472233861/job/162326421192) で `c7071f01` の自作 `randomapi` は `batches=3 distinct=1 bounds=1`。乱数の統計的な品質判定は範囲外。
+
+2026-12-29。Linux x86-64 で `tests/cpu.c` は共有時刻の上位 32 ビットの複製、境界をまたぐ読み取り、桁あふれ長、書き込み・実行拒否を両 CPU 設定で確認。`tests/shared-time` の Windows PE は x64・ARM64 とも `elapsed=1 utc=1 split=1 wide=1`。同一点の経過時間を API で前後から挟み、UTC は 50 ms の許容幅で確認した。ローカルの Linux ARM64 はクロスビルドのみ。

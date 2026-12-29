@@ -18,6 +18,10 @@ static u64 wall_ticks(int local) {
 #include "timezones.h"
 static u64 clock_api(unsigned id, const u64 *a) {
     u64 destination = a[0];
+    if (id == ApiQueryInterruptTime || id == ApiQueryInterruptTimePrecise) {
+        save(destination, 8, uptime_ns() / 100);
+        return 0;
+    }
     if (id == ApiGetTickCount || id == ApiGetTickCount64) {
         u64 elapsed = uptime_ns() / 1000000;
         return id == ApiGetTickCount ? (u32)elapsed : elapsed;

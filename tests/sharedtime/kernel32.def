@@ -1,0 +1,9 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetSystemTimeAsFileTime
+QueryInterruptTime
+QueryInterruptTimePrecise
+Sleep
+GetStdHandle
+WriteFile
+ExitProcess
