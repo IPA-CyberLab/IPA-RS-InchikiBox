@@ -15,6 +15,30 @@ static _Noreturn void fail(const char *s, u64 x) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static void feature_view(void) {
+    const u64 base = SHARED_USER + FeatureOffset;
+    CHECK(!resolve_address(base, 1, R, OptionalRead));
+    for (arm = 0; arm <= 1; ++arm) {
+        initialize_shared_user();
+        CHECK(load(base + 34, 1) == (unsigned)arm);
+        CHECK(load(base + PfSse2, 1) == (unsigned)!arm);
+        CHECK(resolve_address(base, FeatureCount, R, OptionalRead) == user_features);
+        CHECK(!resolve_address(base, 0, R, OptionalRead));
+        CHECK(!resolve_address(base - 1, 2, R, OptionalRead));
+        CHECK(!resolve_address(base + 63, 2, R, OptionalRead));
+        CHECK(!resolve_address(base + 64, 1, R, OptionalRead));
+        CHECK(!resolve_address(base + 31, ~0ul, R, OptionalRead));
+        handler_count = 1;
+        for (unsigned mode = W; mode <= (X | R); ++mode) {
+            pending_trap = 0;
+            CHECK(!cpu_access(base + 34, 1, mode) && pending_trap == GuestAccess);
+            CHECK(access_parameters[0] == (mode & X ? 8 : 1) && access_parameters[1] == base + 34);
+        }
+        pending_trap = handler_count = 0;
+        CHECK(load(base + 34, 1) == (unsigned)arm);
+    }
+    arm = shared_user = 0;
+}
 static void wide_stacks(void) {
     static u8 pool[2 << 20], local[3 * STRIDE];
     StackRegion a, b, c;
@@ -164,6 +188,7 @@ void boot(void) {
     CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
     pending_trap = 0;
     arm = 0;
+    feature_view();
     wide_stacks();
     privilege_reads();
     near_returns();

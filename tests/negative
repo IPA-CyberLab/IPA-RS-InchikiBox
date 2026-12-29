@@ -30,6 +30,8 @@ for arch in x86_64 aarch64; do
     pe=tests/pe/$arch-Oz.exe
     head -c 48 "$pe" >"$bad"; reject truncated
     change 0 'ZZ' signature
+    change 168 '\0\0\xfe\x7f\0\0\0\0' 'module overlap'
+    change 168 '\0\0\xfd\x7f\0\0\0\0' 'module overlap'
     change 124 '\x41\xa6' ARM64EC
     change 124 '\x4e\xa6' ARM64X
     change 124 '\x4c\x01' Machine

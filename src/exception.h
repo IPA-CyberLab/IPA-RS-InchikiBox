@@ -121,10 +121,10 @@ static void report_denial(FaultReport fault) {
     say(fault.range);
     if (fault.address < Page)
         say(" null-page");
-    else if (fault.address - 0x7ffe0000ul < Page) {
+    else if (fault.address - SHARED_USER < Page) {
         // Only the offset in the public Windows user data page.
         say(" shared-user-data+");
-        hex(fault.address - 0x7ffe0000ul);
+        hex(fault.address - SHARED_USER);
     }
     report_attach_error();
     say("\n");

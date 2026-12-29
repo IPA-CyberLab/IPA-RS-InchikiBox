@@ -222,6 +222,8 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
     if (length < 48 || addr >= USER_END)
         return error(87);
     Query q = {.page = addr & ~(u64)(Page - 1), .end = USER_END, .state = FreeState};
+    if (shared_user)
+        consider_range(&q, SHARED_USER, Page, 2, PrivateState);
     query_image(&q, &exe);
     for (unsigned i = 0; i < library_count; i++)
         query_image(&q, &libraries[i]);

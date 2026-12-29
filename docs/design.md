@@ -2641,3 +2641,9 @@ AMD64 ゲストでは検証済みのロード構成が指す既定値に限り�
 Linux のワーカー 32 MiB、ゲストの拡張スタック合計 8 MiB、再配置の仮想間隔を固定したまま、必須の MSI 作業領域を先に確保する。画面なしのサービスで承認済みアクションを使う場合のみ、小さいイメージとスタックに連続した非実行領域を使う。フィルターの前に参照するのは元ファイルの長さだけ。DLL 全バイトの照合とメディア読み取りの閉鎖後、ローダーは各イメージに元の枠を確保して検証する。密なイメージは有効なセクション末尾までと、DLL では書き込み可能な各ページの復元用領域を残す。遅延割り当てするゼロ領域を含むイメージと大きいファイルの元の領域は回収しない。最後のイメージの後に残った範囲だけで追加スタックを作る。
 
 制約として、同じ上限内で利用できる任意のビットマップ領域は減ることがある。GUI 付きの通常のワーカー、カーネルドライバー試験、保護機構、許可した Linux システムコールは変更していない。
+
+### 共有ページの CPU 機能一覧
+
+Microsoft の [!kuser](https://learn.microsoft.com/en-us/windows-hardware/drivers/debuggercmds/-kuser)、[KUSER_SHARED_DATA](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data)、[IsProcessorFeaturePresent](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) を 2026-12-29 に確認。Windows 11 の両 64 ビット ABI で `0x7ffe0000+0x274` から始まる 64 要素の CPU 機能配列に限り、ユーザープロセスへ読み取り専用で公開する。34 番は ARMv8.1 のアトミック命令。値は自作のゲスト CPU プロファイルから生成する。ホストメモリのマッピングはない。
+
+ローダーは共有ページと重複する枠を選ばない。未実装の項目、配列境界をまたぐアクセス、書き込み、実行は拒否する。VirtualQuery の型と領域長は暫定値で、[自作 PE](../tests/sharedcpu/client.c) が公開 API との違いと属性だけを比較する。全ページを実装した扱いにはしない。

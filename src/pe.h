@@ -233,6 +233,8 @@ static void relocations(u64 delta) {
     }
 }
 static int module_overlap(u64 base, unsigned span) {
+    if (base < SHARED_USER + Page && SHARED_USER < base + span)
+        return 1;
     // An existing small module can lie entirely between the endpoints
     // of a larger allocation. Check the whole half-open interval.
     for (unsigned i = 0; i <= library_count; i++) {
@@ -492,6 +494,7 @@ static void map_pe(Blob *blob, unsigned dll) {
 static void load_set(Blob *main_image, Blob *dependencies) {
     map_pe(main_image, 0);
     if (!driver_worker) {
+        initialize_shared_user();
         link_system(Ntdll, 1);
         link_system(KernelBase, 1);
     }

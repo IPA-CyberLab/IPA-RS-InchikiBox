@@ -108,6 +108,18 @@ static u64 access_parameters[2];
 static unsigned handler_count, has_scopes;
 static u64 top_filter;
 static int arm;
+#include "processor.h"
+// KUSER_SHARED_DATA is a guest-only view. Enabling a field does not
+// expose adjacent offsets, a host page or any kernel alias.
+#define SHARED_USER 0x7ffe0000ul
+enum { FeatureOffset = 0x274, FeatureCount = 64 };
+static u8 user_features[FeatureCount];
+static int shared_user;
+static void initialize_shared_user(void) {
+    for (unsigned i = 0; i < FeatureCount; ++i)
+        user_features[i] = processor_feature(i);
+    shared_user = 1;
+}
 #include "fpstate.h"
 static u8 vectors[32][16];
 static u64 reservation;
@@ -140,6 +152,12 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     if (exclusive_bytes && (mode & W) && n && addr < reservation + exclusive_bytes &&
         (addr >= reservation || reservation - addr < n))
         exclusive_bytes = 0;
+    if (addr - SHARED_USER < Page) {
+        u64 offset = addr - (SHARED_USER + FeatureOffset);
+        if (shared_user && mode == R && offset < FeatureCount && n && n <= FeatureCount - offset)
+            return user_features + offset;
+        return address_fault("guest address", addr, mode, cpu);
+    }
     u64 off = addr - STACK;
     if ((thread_memory & 1) && !(mode & X) && off < StackSize && n <= StackSize - off)
         return stack + off;

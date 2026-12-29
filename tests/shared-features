@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/sharedcpu && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    lse=0
+    if [[ $arch == aarch64 ]]; then lse=1; fi
+    timeout 15 build/inchiki "tests/sharedcpu/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf 'flags=64 diff=0 lse=%d size=4096 kind=131072 initial=2' "$lse" | cmp - "$work/out"
+    echo "$arch shared feature view matches all 64 guest API responses"
+done

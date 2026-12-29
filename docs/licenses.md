@@ -918,3 +918,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。即時アクションのスレッド制御と [通知順の検査](../tests/msithread/probe.h) は MIT 自作。`tools/msithread-probe` と `tools/author-msi --thread-action` は既存の LLVM 18.1.3 で独立に作成した DLL と MSI を使う。外部の実装、生成物、依存追加なし。
 
 2026-12-29。インストーラーのメモリ再配置と境界・復元試験は既存の MIT 自作ローダーの変更。依存・配布対象の追加なし。
+
+2026-12-29。共有ページの部分実装、`tests/sharedcpu` と `tools/sharedcpu-probe` は MIT 自作。既存の LLVM 18.1.3 で CRT なし、Windows の共有ページやヘッダーを収録しない。新規依存なし。
