@@ -195,6 +195,35 @@ static u64 x64_shift(unsigned kind, u64 value, unsigned w, unsigned input) {
     }
     return value;
 }
+static int double_shift_opcode(unsigned op) {
+    return (op & ~9u) == 0x1a4; // 0F A4/A5 and 0F AC/AD
+}
+// The count is masked before selecting bits. A 16-bit count above
+// the width has no architecturally defined result. Use a rotation of
+// the concatenated words there, leaving flags with no specified value.
+static u64 x64_double_shift(int right, u64 dst, u64 source, unsigned w, unsigned raw) {
+    unsigned bits = 8 * w, count = raw & (w == 8 ? 63 : 31);
+    if (!count)
+        return dst;
+    unsigned n = count;
+    if (n > bits) {
+        u64 temp = dst;
+        dst = source;
+        source = temp;
+        n -= bits;
+    }
+    u64 value = right ? (dst >> n) | (source << (bits - n)) : (dst << n) | (source >> (bits - n));
+    value &= mask(w);
+    if (count <= bits) {
+        carry = (dst >> (right ? n - 1 : bits - n)) & 1;
+        negative = value >> (bits - 1);
+        zero = !value;
+        parity = !__builtin_parity((u8)value);
+        if (count == 1)
+            overflow = negative ^ (dst >> (bits - 1));
+    }
+    return value;
+}
 // Group 3 uses AX for byte operations and DX:AX (or wider) otherwise.
 static void x64_pair(unsigned w, u64 high, u64 low) {
     if (w == 1)
@@ -470,7 +499,8 @@ static void step_x64(void) {
             x64_nop(rex);
             return;
         }
-        if (word && (bit_string(0x100 + second) || exchange)) {
+        if (word &&
+            (bit_string(0x100 + second) || double_shift_opcode(0x100 + second) || exchange)) {
             word = !(rex & 8);
             op = 0x100 + second;
         } else if (word && (second == 0xaf || second == 0xbe || second == 0xb6))
@@ -544,11 +574,12 @@ static void step_x64(void) {
     // FF /0 and /1 have a 16-bit form. REX.W overrides 66h for
     // these arithmetic forms. Reject the other FF extensions below.
     if (word && op != 0xff && op != 0x8c &&
-        (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
-                     op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
-                     op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
-                     op != 0x99 && op != 0x1be && op != 0x1b6 && op != 0x63 && !bit_string(op) &&
-                     op != 0x87 && op != 0x1b1 && op != 0x1c1 && (op < 0xb8 || op > 0xbf))))
+        (rex & 8 ||
+         (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 && op != 0x8b &&
+          op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 && op != 0xd3 && op != 0x6b &&
+          op != 0x69 && op != 0x1af && op != 0x98 && op != 0x99 && op != 0x1be && op != 0x1b6 &&
+          op != 0x63 && !bit_string(op) && !double_shift_opcode(op) && op != 0x87 && op != 0x1b1 &&
+          op != 0x1c1 && (op < 0xb8 || op > 0xbf))))
         fail("unsupported x64 16-bit instruction", op);
     if (word && !(rex & 8))
         w = 2;
@@ -672,6 +703,10 @@ static void step_x64(void) {
         case 0xd1:
         case 0xd2:
         case 0xd3:
+        case 0x1a4:
+        case 0x1a5:
+        case 0x1ac:
+        case 0x1ad:
         case 0x1a3:
         case 0x1ab:
         case 0x1b3:
@@ -742,6 +777,9 @@ static void step_x64(void) {
             fail("unsupported x64 bit operation", ext);
         rhs = FETCH(1);
     }
+    unsigned double_count = 0;
+    if (double_shift_opcode(op))
+        double_count = (op & 1) ? (u8)reg[1] : FETCH(1);
     if (dst.rip)
         dst.addr += pc;
     if (op == 0x8c) {
@@ -787,7 +825,7 @@ static void step_x64(void) {
         // source register or a shared view, including failed CMPXCHG.
         int writes = modifying_bit || alu_store || (group && ext != 7) || x64_exchange(op) ||
                      ((op == 0xf6 || op == 0xf7) && (ext == 2 || ext == 3)) || op == 0xc0 ||
-                     op == 0xc1 || (op >= 0xd0 && op <= 0xd3) ||
+                     op == 0xc1 || (op >= 0xd0 && op <= 0xd3) || double_shift_opcode(op) ||
                      ((op == 0xff || op == 0xfe) && ext <= 1);
         const u8 *p = cpu_access(dst.addr, width, writes ? R | W : R);
         if (!p)
@@ -795,6 +833,10 @@ static void step_x64(void) {
         lhs = decode(p, width);
     } else
         lhs = getreg(dst.id, width);
+    if (double_shift_opcode(op)) {
+        put(dst, w, x64_double_shift(op & 8, lhs, rhs, w, double_count));
+        return;
+    }
     if (op == 0x6b || op == 0x69 || op == 0x1af) {
         __int128 product = (__int128)(long)sext(lhs, 8 * w) * (long)sext(rhs, 8 * w);
         carry = overflow = product != (long)sext((u64)product, 8 * w);

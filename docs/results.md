@@ -3011,3 +3011,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29、Linux x86-64。自作の `tests/many-waiters` が 5 スレッドを同じイベントに待機させて 1,500 回実行を譲る。変更前は両列で操作 7 の通信予算に達し終了 255。変更後は両列とも `waiting=5 yields=1500 total=215`、終了 0。1 回の要求の追加データはこの条件で 80 バイトから 0 バイト。実際のヘッダーと応答の通信はある。`tests/mailbox.c` で全タグ、期限の有無の全組み合わせ、未定義タグ、長さ、混在したタイマー・イベント・メッセージを確認。objects、localwait、scm の単体試験も成功。ローカル ARM64 Linux はクロスビルド、ELF 監査まで。
 
 同じ本体で自作の pump、threads、locks の両 ISA 同時実行、`tests/interop`、`tests/process-libs`、`tests/shared`、`tests/named`、`tests/watch-pairs`、`tests/service-group`、`tests/runtime-values` に合格。サービス群とインストーラー専用の各 128 MiB 構成で 4 セッション隔離と DLL への個別許可を再試験した。
+
+2026-12-29。Linux x86-64。`tests/cpu.c` の自作 SHLD は変更前に終了 254。変更後は左右、3 幅、即値と CL、回数 0〜255 の 3,072 条件で 1 ビットずつの計算と照合。定義範囲は x86-64 ホスト命令との比較も実施。同一レジスター、RIP 相対と即値、読取専用、`tests/negative` での LOCK 拒否も通過。ARM64 Linux はクロスビルドと監査。ライブラリや第三者の命令実装は追加していない。

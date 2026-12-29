@@ -99,6 +99,8 @@ for arch in x86_64 aarch64; do
         change 1024 "\x66\x0f\x3a\x10\x00" "unsupported x64 SIMD opcode"
         change 1024 "\x66\x0f\x38\x00\x05\x01\x00\x00\x00" "unaligned x64 SIMD"
         change 1024 "\xf0\x66\x0f\x38\x00\xc0" "unsupported x64 LOCK extension"
+        change 1024 "\xf0\x48\x0f\xa4\x08\x01" "unsupported x64 LOCK extension" # SHLD
+        change 1024 "\x66\xf0\x0f\xad\x00" "unsupported x64 LOCK extension" # SHRD
         change 1024 "\xf0\xff\xc1" "invalid x64 LOCK target" # register
         change 1024 "\xf0\x49\x0f\xc7\xc8" "invalid x64 LOCK target"
         change 1024 "\x48\x0f\xc7\x30" "unsupported x64 0F C7 operand"

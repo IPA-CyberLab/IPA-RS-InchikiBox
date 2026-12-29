@@ -952,3 +952,5 @@ Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e331
 この専用構成は既存の二重照合と個別許可の手順に `--installer-only` を追加し、末尾を `--msi-property TS_WINUI=0 --args TS_WINUI=0 --install-service tests/msioption/x86_64.exe guest/installer/x86_64.exe` とする。自作の媒体だけで再現できる部分は `tools/host`、`tests/installer-only`、`tests/install-tenants --installer-128` を順に実行する。
 
 2026-12-29。1.106.6 amd64、専用 `--installer-only`、`TS_WINUI=0`、Linux x86-64 本体 `231807e49ea3010898a765676de3fcdcfd91daaf7010e29082c06bc90c55ca9b`。通常と専用の両方で 4 セッション隔離、直接システムコール拒否、70 項目と自作 DLL のスレッド試験後にオフライン試行。WaitBatch の予算エラーは出ず、次はインタープリターの未対応 x64 命令番号 `0x1a4`。終了 255、公開状態不変。製品 0 件、サービス 1060、ファイル 3。次は公開命令仕様と自作の入力でダブルシフトを確認する。
+
+2026-12-29。x86-64 本体 `bdcc37edc00f753732a5cb1adf42c9d4d63850f4c1fc1fbdd7c84586dbbe9764`。自作 DLL、直接システムコール拒否、隔離試験を再実施後、1.106.6 amd64、専用 `--installer-only`、`TS_WINUI=0`。ダブルシフト追加後の終了理由は 1 回目が命令数上限、再試行がゲストからの `OutputDebugStringW` 未解決報告。同じ PE と条件でも停止理由に差がある。再試行は終了 255、公開状態の変更なし、登録 0、サービス 1060、ファイル 3。制限値を維持し、公開 API の差を自作 PE で検証する。

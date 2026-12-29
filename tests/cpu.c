@@ -218,6 +218,135 @@ static void privilege_reads(void) {
     reg[0] = 0;
     save(STACK, 8, 0);
 }
+#if defined(__x86_64__)
+// Differential test on the local Linux CPU, using only the test's own
+// arithmetic operands. Never execute bytes from an image or guest memory.
+static void host_double(unsigned w, int right, u64 d, u64 s, unsigned count) {
+    unsigned n = count & (w == 8 ? 63 : 31);
+    if (n > w * 8)
+        return; // architecturally undefined
+    u64 expected = d;
+    int c, o, p, z, sign;
+#define SHIFT(op, size)                                                                            \
+    __asm__ volatile(op " %%cl, %" size "[source], %" size "[dest]"                                \
+                     : [dest] "+r"(expected), "=@ccc"(c), "=@cco"(o), "=@ccp"(p), "=@ccz"(z),      \
+                       "=@ccs"(sign)                                                               \
+                     : "c"(count), [source] "r"(s))
+    if (w == 2) {
+        if (right)
+            SHIFT("shrdw", "w");
+        else
+            SHIFT("shldw", "w");
+    } else if (w == 4) {
+        if (right)
+            SHIFT("shrdl", "k");
+        else
+            SHIFT("shldl", "k");
+    } else {
+        if (right)
+            SHIFT("shrdq", "q");
+        else
+            SHIFT("shldq", "q");
+    }
+#undef SHIFT
+    u64 result = x64_double_shift(right, d & mask(w), s & mask(w), w, count);
+    CHECK(expected == (result | (w == 2 ? d & ~65535ul : 0)));
+    if (n)
+        CHECK(carry == c && negative == sign && parity == p && zero == z &&
+              (n != 1 || overflow == o));
+}
+#endif
+static void double_shifts(void) {
+    const u64 original = 0xb5623f10768fc014ul;
+    const u64 source = 0x4761883aba482f93ul;
+    u32 saved = x64_status();
+    for (unsigned w = 2; w <= 8; w *= 2) {
+        for (unsigned op = 0; op < 4; op++) {
+            for (unsigned count = 0; count < 256; count++) {
+                int right = op & 2, cl = op & 1;
+                unsigned at = 0;
+                if (w == 2)
+                    exe.bytes[at++] = 0x66;
+                exe.bytes[at++] = w == 8 ? 0x4d : 0x45;
+                exe.bytes[at++] = 0x0f;
+                exe.bytes[at++] = (right ? 0xac : 0xa4) + cl;
+                exe.bytes[at++] = 0xd1; // R9, R10
+                if (!cl)
+                    exe.bytes[at++] = count;
+                pc = fault_pc = exe.va;
+#if defined(__x86_64__)
+                if (!cl) {
+                    host_double(w, right, original, source, count);
+                    host_double(w, right, source, ~original, count);
+                    host_double(w, right, 0, 0, count);
+                    host_double(w, right, ~0ul, ~0ul, count);
+                }
+#endif
+                reg[1] = 0x812300 + count;
+                reg[9] = original;
+                reg[10] = source;
+                set_x64_status(0x8d5);
+                u32 flags = x64_status();
+                // Independent bit-at-a-time rotation of a pair of words.
+                u64 lo = original & mask(w), hi = source & mask(w);
+                unsigned last = 0, n = count & (w == 8 ? 63 : 31);
+                for (unsigned i = 0; i < n; i++) {
+                    u64 a = lo, b = hi;
+                    last = (right ? a : a >> (w * 8 - 1)) & 1;
+                    if (right) {
+                        lo = (a >> 1) | ((b & 1) << (w * 8 - 1));
+                        hi = (b >> 1) | ((a & 1) << (w * 8 - 1));
+                    } else {
+                        lo = ((a << 1) | (b >> (w * 8 - 1))) & mask(w);
+                        hi = ((b << 1) | (a >> (w * 8 - 1))) & mask(w);
+                    }
+                }
+                step_x64();
+                CHECK(!pending_trap && pc == exe.va + at && reg[10] == source);
+                CHECK(reg[9] == (lo | (w == 2 ? original & ~65535ul : 0)));
+                if (!n)
+                    CHECK(x64_status() == flags);
+                else if (n <= w * 8) {
+                    CHECK(carry == (int)last && zero == !lo &&
+                          negative == (int)(lo >> (w * 8 - 1)));
+                    CHECK(parity == !__builtin_parity((u8)lo));
+                    if (n == 1)
+                        CHECK(overflow == (int)(((original ^ lo) >> (w * 8 - 1)) & 1));
+                }
+            }
+        }
+    }
+    // Alias CL with the destination and the source. REX.W overrides 66.
+    u8 alias[] = {0x66, 0x48, 0x0f, 0xad, 0xc9};
+    memcpy(exe.bytes, alias, sizeof alias);
+    pc = fault_pc = exe.va;
+    reg[1] = 1;
+    step_x64();
+    CHECK(reg[1] == 1ul << 63 && carry && negative && overflow && parity && !zero);
+    // The RIP-relative base includes the imm8. Only the second page
+    // can be written, and an access fault cannot change flags or data.
+    u8 rip[] = {0x0f, 0xa4, 0x15, 0, 0, 0, 0, 4};
+    encode(rip + 3, 4, Page - sizeof rip);
+    memcpy(exe.bytes, rip, sizeof rip);
+    exe.modes[1] = R;
+    encode(exe.bytes + Page, 4, 0xd2345678);
+    pc = fault_pc = exe.va;
+    reg[2] = 0x90000000;
+    u32 before = x64_status();
+    handler_count = 1;
+    step_x64();
+    CHECK(pending_trap == GuestAccess && x64_status() == before);
+    CHECK(decode(exe.bytes + Page, 4) == 0xd2345678);
+    handler_count = pending_trap = 0;
+    exe.modes[1] = R | W;
+    pc = fault_pc = exe.va;
+    step_x64();
+    CHECK(!pending_trap && pc == exe.va + sizeof rip && carry);
+    CHECK(decode(exe.bytes + Page, 4) == 0x23456789);
+    exe.modes[1] = 0;
+    set_x64_status(saved);
+    reg[1] = reg[2] = reg[9] = reg[10] = 0;
+}
 static void shuffle_words(void) {
     u32 before = x64_status();
     for (unsigned high = 0; high <= 1; high++) {
@@ -309,6 +438,7 @@ void boot(void) {
     prefetch_hints();
     privilege_reads();
     shuffle_words();
+    double_shifts();
     near_returns();
     pc = exe.va;
     encode(exe.bytes, 2, 0x29cd);
