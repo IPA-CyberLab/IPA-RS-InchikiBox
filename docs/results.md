@@ -2689,3 +2689,9 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 [aaf700b4 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52418648123/job/162148648839) で iptext と wslookup の修正版 x64 PE はいずれも終了 0。短いバッファーで 10022 を検査し、狭い文字列の必要サイズちょうどでは成功した。Linux の両 CPU の同一コミットでも通過。
 
 2026-12-29。Linux x86-64、`tests/winsock` 内の [wsabuf](../tests/wsabuf/SHA256SUMS) の両 PE で IPv4 と IPv6 の TCP、UDP、WSABUF の順序、境界の番兵、接続の終了を検査。`--args P` で長さ上限、巨大な要素長、ゼロ長のデータグラム、途中の NULL、短い送信元アドレス領域、MSG_PEEK 後の切り詰め、非ブロッキング、容量 3 の TCP 受信を確認した。手元での ARM64 ホスト向けビルドと ARM64 上の実行は別扱い。Windows 側は引数なしの試験に限定。
+
+### IPV6_V6ONLY の参照差
+
+2026-12-29。[7d61048d、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52421218784/job/162157397408) と [同じ版、Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52421218784/job/162157397060) は両方とも sockopt で終了 14。IPv6 TCP の最初の getsockopt に失敗、出力サイズ不一致、または番兵変更のいずれかを意味する。互換環境では 0。前提が異なる参照試験を成功とは扱わない。
+
+原因を分けるため、同じ PE で引数 T0～T3（TCP）、U0～U3（UDP）を使えるようにした。末尾の 0 は生成直後、1 は値 1 を明示設定後、2 は既定のまま ::1 へ bind 後、3 は値を明示して bind 後。終了 0 は 4 バイトで値 1、85 は値 0、86 は他の値。取得時の Winsock エラーはそのまま、設定と bind の失敗はそれぞれ 100000、200000 を加算し、サイズ違いは 300000 に長さを加算する。手元の `tests/winsock` は両 PE の全 8 条件で 0。参照環境で通常の合否を引き続き検査し、先に独立した wsabuf の結果も取得する。

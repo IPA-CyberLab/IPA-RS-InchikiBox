@@ -103,14 +103,48 @@ static void private_checks(int kind) {
     CHECK(v6 != BAD && setsockopt(v6, 41, 27, &value, 4) == -1 && WSAGetLastError() == 10045, 66);
     CHECK(get(v6, 41, 27, 67) && !closesocket(v6), 68);
 }
+// Observe one state in a fresh process. Preserve the exact Winsock
+// error separately from our own layout and postcondition failures.
+static D observe(int kind, unsigned state) {
+    S fd = socket(23, kind, 0);
+    CHECK(fd != BAD, 81);
+    D one = 1;
+    if (state == 1 || state == 3)
+        if (setsockopt(fd, 41, 27, &one, 4))
+            return 100000u + WSAGetLastError();
+    if (state >= 2) {
+        D loop[] = {23, 0, 0, 0, 0, htonl(1), 0};
+        if (bind(fd, (const Addr *)loop, sizeof loop))
+            return 200000u + WSAGetLastError();
+    }
+    struct {
+        D option, sentinel;
+    } out = {333, 0x76543210};
+    int size = 4;
+    int rc = getsockopt(fd, 41, 27, &out, &size);
+    D reason = rc ? WSAGetLastError() : 0;
+    CHECK(!closesocket(fd), 82);
+    CHECK(out.sentinel == 0x76543210, 83);
+    if (rc)
+        return reason ? reason : 84;
+    if (size != 4)
+        return 300000u + (D)size;
+    return out.option == 1 ? 0 : out.option == 0 ? 85 : 86;
+}
 void start(void) {
     Data d;
     CHECK(!WSAStartup(0x202, &d), 1);
-    single();
     const W *cmd = GetCommandLineW();
     unsigned i = 0;
     while (cmd[i])
         ++i;
+    if (i >= 3 && cmd[i - 3] == ' ' && (cmd[i - 2] == 'T' || cmd[i - 2] == 'U') &&
+        cmd[i - 1] >= '0' && cmd[i - 1] <= '3') {
+        D result = observe(cmd[i - 2] == 'T' ? 1 : 2, cmd[i - 1] - '0');
+        CHECK(!WSACleanup(), 87);
+        ExitProcess(result);
+    }
+    single();
     if (i >= 2 && cmd[i - 2] == ' ' && cmd[i - 1] == 'P') {
         private_checks(1);
         private_checks(2);
