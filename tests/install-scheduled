@@ -56,8 +56,8 @@ for cpu in x86_64 aarch64; do
     for spec in 'BADENTRY 127 BadScheduled 5802' 'DUPLICATE 50 AgainScheduled 5804' \
                 'UNRELATED 1603 RunScheduled 5803' 'TESTMODE 1602 RunScheduled 5803'; do
         read -r key code action seq <<<"$spec"
-        expect 1 "MsiInstallProduct=$code" "${launch[@]}" --msi-property "$key=1" \
-            --args "$key=1" "${clients[@]}"
+        expect 1 "MsiInstallProduct=$code" "${launch[@]}" --msi-property QUIET=1 --msi-property "$key=1" \
+            --args "QUIET=1 $key=1" "${clients[@]}"
         grep -Fq "MSI action=$action sequence=$seq type=3073 status=$code " "$work/log"
         [[ $before == "$(head -c262144 "$disk" | sha256sum)" ]]
         if [[ $action != RunScheduled ]]; then
@@ -65,8 +65,8 @@ for cpu in x86_64 aarch64; do
         fi
         expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     done
-    expect 0 'MsiInstallProduct=0' "${launch[@]}" --msi-property TESTMODE=0 \
-        --args TESTMODE=0 "${clients[@]}"
+    expect 0 'MsiInstallProduct=0' "${launch[@]}" --msi-property TESTMODE=0 --msi-property QUIET=1 \
+        --args 'TESTMODE=0 QUIET=1' "${clients[@]}"
     [[ $before != "$(head -c262144 "$disk" | sha256sum)" ]]
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     echo "MSI scheduled DLL $cpu confirmed data snapshot, language, scope, cancellation and rollback"

@@ -856,7 +856,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE SHA256 ARGS] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE SHA256 ARGS] [--msi-property NAME=0|1 [--msi-property NAME=0|1]] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

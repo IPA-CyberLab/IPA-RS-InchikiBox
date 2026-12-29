@@ -31,10 +31,10 @@ expect() {
 name=IBoxTest-F64A19D5
 for cpu in x86_64 aarch64; do
     other=x86_64
-    guid='{123B10A4-0213-4D80-BAFC-B2FA52BD8D31}'
+    guid='{1A756F29-6C97-4581-80C8-CA5A47052FAA}'
     if [[ $cpu == x86_64 ]]; then
         other=aarch64
-        guid='{CC38590B-0E7A-463A-959B-2AC34DF34C0D}'
+        guid='{49D4CFA9-6627-4607-AF01-216E1800038A}'
     fi
     disk=$work/$cpu.vol
     opts=(--state-scope fixture/publish --package-mib 4)
@@ -47,6 +47,8 @@ for cpu in x86_64 aarch64; do
     sed 's/ProcessComponents/InvalidComponents/' "$file" >"$file.action"
     sed 's/PublishFeatures/PublishUnknownX/' "$file" >"$file.feature"
     sed 's/\\job\.exe"/\\bad.exe"/' "$file" >"$file.condition"
+    sed 's/[$]NoSuch=3/$NoSuch=]/' "$file" >"$file.syntax"
+    ! cmp -s "$file" "$file.syntax"
     chmod 0400 "$file" "$file".*
     reader=tests/msiclients/$other.exe
     absent='x64=- arm64=-'
@@ -61,6 +63,16 @@ for cpu in x86_64 aarch64; do
         expect 0 "$absent" "${opts[@]}" --inspect-state "$disk" "$reader"
         [[ "$before" == "$(sha256sum "$disk")" ]]
     done
+    for key in UNCERTAIN MISSING; do
+        expect 1 'MsiInstallProduct=13' "${state[@]}" --assign-msi "$guid" --msi-media "$file" \
+            --msi-property "$key=1" --args "$key=1" --install-service \
+            "tests/msioption/$cpu.exe" "guest/option/$cpu.exe"
+        grep -Eq 'MSI action=(Uncertain|Ambiguous) .*status=13 ' "$work/log"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    expect 1 'MsiInstallProduct=13' "${state[@]}" --assign-msi "$guid" --msi-media "$file.syntax" "${caller[@]}"
+    grep -Fq 'MSI action=InstallFiles ' "$work/log"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
     for bad in action feature condition; do
         expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.$bad" "${caller[@]}"
         expect 0 "$absent" "${opts[@]}" --inspect-state "$disk" "$reader"

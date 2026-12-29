@@ -3162,3 +3162,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。`tools/host && tests/install-publication && tests/install-clients && tests/install-scheduled`。Linux x86-64、本体 `f52e565abb40d336c6f951e3472dc9cbec71edfcbf94c6148d734c201273128a`。`tests/msipublish/PACKAGES.sha256` の両 MSI で製品公開と別 ISA での再読込、別スコープでの不在を確認。製品識別子あり、機能の公開漏れ、削除対象あり、実行後の変更、未知の手順、不正な条件は公開前に停止し、ファイル全体のハッシュが一致。ARM64 向け本体はクロスビルドと静的監査まで。
 
 2026-12-29。Linux x86-64、`tools/host && tests/private-transfers && tests/file-hints && tests/startup-memory`。本体 `cfa83113c7c79193814d9a5f28f6a0c314c8462874d7e49a6ff569fe761fa606`。自作 PE の SHA は `tests/{splitpair,openattrs}/SHA256SUMS`。異なる順に確保したページ境界で 16 バイトの読み書き、作成後の属性と保存内容の異種 ISA 再読込、属性解除と削除を両方向で確認。`tests/arena.c`、直接の syscall と SVC の拒否、セッション隔離の回帰試験も成功。物理 ARM64、Windows 11 日本語版での同一試験は未検証。
+
+2026-12-29。Linux x86-64、本体 `5d7319aee01fc79e789e49a08a3c1650b8f6fdbcafbbaa6df4acfddea999d915`。`tools/host && tests/install-option && tests/install-scheduled && tests/install-publication`。両 ISA で二項目の許可と A/W の取消、逆順・重複・値の改変・第三項目の拒否、解決可能な条件、未確定と構文違反での中止、公開ディスク全体の不変性を確認。`tests/deploy.c` では要求境界の上下も検査。Linux ARM64 向けはクロスビルドと静的監査。実機と日本語 Windows 11 は未検証。

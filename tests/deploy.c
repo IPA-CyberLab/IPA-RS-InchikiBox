@@ -781,7 +781,7 @@ void boot(void) {
           !stage_option((const u8 *)u"A=", 2) && !stage_option((const u8 *)u"A=x y", 5) &&
           !stage_option((const u8 *)u"1=1", 3) && !stage_option((const u8 *)u"A=!", 3) &&
           !stage_option((const u8 *)u"A=1=2", 5));
-    // Approve one boolean only. A full installation cannot inherit
+    // Approve each public boolean explicitly. A full installation cannot inherit
     // the stage mode, a different value or an unapproved path.
     Message option_request = {.op = NetworkQuery, .a = InstallerPort,
                               .c = 0x8664 | ApplyInstallOption};
@@ -816,7 +816,33 @@ void boot(void) {
     option_request.data[option_request.n - 4] = '1';
     option_request.data[sizeof media + 1] = 1;
     CHECK(!request_valid(&option_request));
-    install_option_units = 0;
+    option_request.data[sizeof media + 1] = 0;
+    CHECK(!approve_install_option("APP_9=1") && !approve_install_option("TARGETDIR=1") &&
+          !approve_install_option("PATCH=1") && !approve_install_option("HOLD=0 ENABLE=1"));
+    CHECK(request_valid(&option_request));
+    CHECK(approve_install_option("HOLD=0") && !request_valid(&option_request));
+    CHECK(!approve_install_option("THIRD=1"));
+    const u16 options[] = u"APP_9=1 HOLD=0";
+    memcpy(option_request.data + sizeof media, options, sizeof options);
+    option_request.n = sizeof media + sizeof options;
+    CHECK(request_valid(&option_request));
+    option_request.data[option_request.n - 4] = '1';
+    CHECK(!request_valid(&option_request));
+    memcpy(option_request.data + sizeof media, u"HOLD=0 APP_9=1", sizeof options);
+    CHECK(!request_valid(&option_request));
+    second_option = install_option_units = 0;
+    char first[75], last[75];
+    for (unsigned i = 0; i < 72; ++i) {
+        first[i] = 'A';
+        last[i] = 'B';
+    }
+    memcpy(first + 72, "=0", 3);
+    CHECK(approve_install_option(first));
+    memcpy(last + OptionUnits - 76, "=1", 3);
+    CHECK(!approve_install_option(last));
+    memcpy(last + OptionUnits - 77, "=1", 3);
+    CHECK(approve_install_option(last) && install_option_units == OptionUnits);
+    second_option = install_option_units = 0;
     q.c = 0x8664 | StagePackageFiles;
     CHECK(request_valid(&q));
     media_path = 0;

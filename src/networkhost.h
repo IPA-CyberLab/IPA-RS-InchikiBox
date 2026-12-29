@@ -153,23 +153,26 @@ static int stage_option(const u8 *arg, unsigned n) {
     }
     return 1;
 }
-// A complete install may contain one operator-approved, public boolean
-// property. Match the full key and value, not just the property name.
-static u16 install_option[74];
-static unsigned install_option_units;
+// The request holds D:\Package.msi, a zero, up to two distinct public
+// boolean properties separated by one space and a second zero. Match
+// the entire command again at both ends of the existing 256-byte wire.
+enum { OptionUnits = (ServiceRequestBytes - 16 - sizeof(u"D:\\Package.msi")) / 2 - 1 };
+static u16 install_option[OptionUnits];
+static unsigned install_option_units, second_option;
 static int approve_install_option(const char *arg) {
-    if (install_option_units)
+    if (second_option)
         return 0;
+    u16 next[74];
     unsigned n = 0;
     while (arg[n]) {
-        if (n >= sizeof install_option / 2)
+        if (n >= sizeof next / 2)
             return 0;
-        install_option[n] = (u8)arg[n];
+        next[n] = (u8)arg[n];
         n++;
     }
     if (n < 3 || arg[0] == '+' || arg[n - 2] != '=' ||
         (arg[n - 1] != '0' && arg[n - 1] != '1') ||
-        !stage_option((const u8 *)install_option, n))
+        !stage_option((const u8 *)next, n))
         return 0;
     // Do not reinterpret installer control properties as application
     // switches. Maintenance, transforms and target paths use other APIs.
@@ -185,7 +188,21 @@ static int approve_install_option(const char *arg) {
         if (j == n - 2 && !controls[i][j])
             return 0;
     }
-    install_option_units = n;
+    if (install_option_units) {
+        if (install_option_units + 1 + n > OptionUnits)
+            return 0;
+        unsigned i = 0;
+        if (n == install_option_units) {
+            while (i < n - 2 && next[i] == install_option[i])
+                ++i;
+            if (i == n - 2)
+                return 0;
+        }
+        install_option[install_option_units++] = ' ';
+        second_option = install_option_units;
+    }
+    memcpy(install_option + install_option_units, next, n * 2);
+    install_option_units += n;
     return 1;
 }
 static int approved_install_option(const u8 *arg, unsigned n) {

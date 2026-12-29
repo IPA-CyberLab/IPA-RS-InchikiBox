@@ -7,9 +7,9 @@ typedef struct {
 } MsiCondition;
 typedef struct {
     MsiText text;
-    int number, integer;
+    int number, integer, missing;
 } MsiOperand;
-enum { ConditionNone = 2, ConditionError = 3 };
+enum { ConditionNone = 2, ConditionError = 3, ConditionUnknown = 4 };
 static int msi_signed(MsiText t, int *out) {
     int negative = t.n && t.s[0] == '-';
     if (negative) {
@@ -51,9 +51,19 @@ static MsiOperand msi_operand(MsiCondition *c) {
         if (!name.n || name.n > MsiPropertyName ||
             (!c->query && c->session->cost_step != CostDone))
             c->error = 1;
-        else if (!cost_state(c->session, name, ch == '&' || ch == '!', &installed, &action))
-            c->error |= !c->query;
-        else {
+        else if (!cost_state(c->session, name, ch == '&' || ch == '!', &installed, &action)) {
+            // In an internal sequence a missing component is not itself
+            // permission to run an action. A decisive sibling can still
+            // determine the result. The public query returns an empty string.
+            if (!c->query) {
+                MsiData *db = msi_books + c->session->index;
+                MsiTable *t = msi_table(db, ch == '&' || ch == '!' ?
+                                            MSI_LITERAL("Feature") : MSI_LITERAL("Component"));
+                if (!t || !t->data || t->rows > 64)
+                    c->error = 1;
+                v.missing = 1;
+            }
+        } else {
             v.integer = 1;
             v.number = ch == '&' || ch == '$' ? action : installed;
         }
@@ -97,6 +107,8 @@ static int msi_predicate(MsiCondition *c) {
     if (first != '=' && first != '<' && first != '>') {
         if (fold)
             c->error = 1;
+        if (left.missing)
+            return ConditionUnknown;
         return left.integer ? left.number != 0 : left.text.n != 0;
     }
     q->pos++;
@@ -106,6 +118,8 @@ static int msi_predicate(MsiCondition *c) {
     else
         second = 0;
     MsiOperand right = msi_operand(c);
+    if (left.missing || right.missing)
+        return ConditionUnknown;
     int cmp;
     if (left.integer || right.integer) {
         int a = left.number, b = right.number;
@@ -135,9 +149,11 @@ static int msi_expression(MsiCondition *c, unsigned min) {
         result = msi_expression(c, 1);
         if (!sql_char(q, ')'))
             c->error = 1;
-    } else if (condition_keyword(q, "NOT"))
-        result = !msi_expression(c, 6);
-    else
+    } else if (condition_keyword(q, "NOT")) {
+        result = msi_expression(c, 6);
+        if (result != ConditionUnknown)
+            result = !result;
+    } else
         result = msi_predicate(c);
     static const char *const op[] = {"", "IMP", "EQV", "XOR", "OR", "AND"};
     while (!c->error) {
@@ -147,6 +163,18 @@ static int msi_expression(MsiCondition *c, unsigned min) {
         if (k < min)
             break;
         int other = msi_expression(c, k + 1);
+        // Parse both sides even if one determines the answer. Bad syntax,
+        // an unavailable table or a pre-cost term is always an error.
+        if (result == ConditionUnknown || other == ConditionUnknown) {
+            if (k == 5 && (!result || !other))
+                result = 0;
+            else if ((k == 4 && (result == 1 || other == 1)) ||
+                     (k == 1 && (!result || other == 1)))
+                result = 1;
+            else
+                result = ConditionUnknown;
+            continue;
+        }
         switch (k) {
         case 5:
             result &= other;
@@ -175,7 +203,8 @@ static unsigned msi_evaluate(MsiSession *s, MsiText condition, int query) {
         return ConditionNone;
     unsigned result = msi_expression(&c, 1);
     sql_space(&c.input);
-    return c.error || c.input.pos != c.input.n ? ConditionError : result;
+    return c.error || c.input.pos != c.input.n || result == ConditionUnknown
+               ? ConditionError : result;
 }
 static unsigned msi_condition(MsiSession *s, MsiText condition) {
     return msi_evaluate(s, condition, 0);

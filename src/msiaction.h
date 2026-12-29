@@ -310,9 +310,15 @@ static u32 msi_run_install(MsiSession *session) {
     if (install_option_units) {
         // An old or incompatible service image must not silently drop
         // the requested property, even when its default value matches.
-        MsiText key = {install_option, install_option_units - 2};
-        MsiText value = {install_option + install_option_units - 1, 1};
-        if (session->index != MsiBooks || !msi_same(msi_get(session, key), value) ||
+        for (unsigned start = 0; start < install_option_units;) {
+            unsigned end = !start && second_option ? second_option - 1 : install_option_units;
+            MsiText key = {install_option + start, end - start - 2};
+            MsiText value = {install_option + end - 1, 1};
+            if (!msi_same(msi_get(session, key), value))
+                return 5;
+            start = end + 1;
+        }
+        if (session->index != MsiBooks ||
             !msi_same(msi_get(session, MSI_LITERAL("TARGETDIR")), MSI_LITERAL("C:\\Inchiki")))
             return 5;
     }

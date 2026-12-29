@@ -121,8 +121,8 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #undef PACKAGE_X64
 #undef PACKAGE_A64
 #ifdef FINAL_SCRIPT
-#define PACKAGE_X64 "{CC38590B-0E7A-463A-959B-2AC34DF34C0D}"
-#define PACKAGE_A64 "{123B10A4-0213-4D80-BAFC-B2FA52BD8D31}"
+#define PACKAGE_X64 "{49D4CFA9-6627-4607-AF01-216E1800038A}"
+#define PACKAGE_A64 "{1A756F29-6C97-4581-80C8-CA5A47052FAA}"
 #elif defined(INSTALL_PATH)
 #define PACKAGE_X64 "{6D5AF327-941A-4507-977A-E11E7B0C543B}"
 #define PACKAGE_A64 "{6AB75A57-8D8B-46F8-8C4F-29857F4DD128}"
@@ -635,6 +635,9 @@ static void rows(int arm) {
         "SetIdentifier", "HASKEY", "5901",
         "SetPrior", "STALE", "5902",
         "RegisterUser", 0, "6000",
+        "Uncertain", "UNCERTAIN AND ($Absent=3 OR $Documents=2)", "6201",
+        "NoReference", "NOT ($Absent=3 OR $Documents=3)", "6202",
+        "Ambiguous", "MISSING AND ($Absent=3 XOR $Documents=3)", "6203",
         "PublishFeatures", "NOT NOFEATURE", "6300",
         "PublishProduct", 0, "6400",
         "InstallExecute", "NOT Installed", "6500",
@@ -650,7 +653,11 @@ static void rows(int arm) {
         "LaterAction", "NOT HELD", "1502",
         "KeepName", "CHOICEOK", "1501",
         "LateChange", "MOVEIT", "1503",
+#ifdef FINAL_SCRIPT
+        "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\job.exe\" AND ($NoSuch=3 OR $Documents=3)", "4000",
+#else
         "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\job.exe\"", "4000",
+#endif
 #else
         "InstallFiles", 0, "4000",
 #endif

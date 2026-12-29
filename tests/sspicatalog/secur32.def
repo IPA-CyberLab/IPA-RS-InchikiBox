@@ -1,0 +1,5 @@
+LIBRARY secur32.dll
+EXPORTS
+QuerySecurityPackageInfoW
+QuerySecurityPackageInfoA
+FreeContextBuffer

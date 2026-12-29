@@ -1,5 +1,5 @@
 #!/bin/bash
-# A public boolean on a complete install. ABORT controls a real DLL
+# One or two explicitly approved public booleans on a complete install. ABORT controls a real DLL
 # action in the in-house MSI, including rollback after earlier actions.
 set -euo pipefail
 source tools/workspace-env
@@ -45,6 +45,21 @@ for arch in x86_64 aarch64; do
     expect 1 'MsiInstallProduct=5' "${option[@]}" --args ABORT=1 "${client[@]}" "guest/system/$arch.exe"
     expect 255 '' "${option[@]}" --msi-property ABORT=0 "${client[@]}" "$host"
     grep -Fq 'invalid or repeated MSI boolean property' "$work/err"
+    pair=("${main[@]}" --msi-property HOLD=0 --msi-property ABORT=1)
+    for bad in ABORT=1 OTHER=0 'HOLD=0  ABORT=1' 'ABORT=1 HOLD=0' \
+               'HOLD=1 ABORT=1' 'HOLD=0 ABORT=0' 'HOLD=0' 'HOLD=0 ABORT=1 EXTRA=0'; do
+        expect 1 'MsiInstallProduct=1639' "${pair[@]}" --args "$bad" "${client[@]}" "$host"
+        [[ ! -s $work/err ]]
+    done
+    for extra in HOLD=0 ABORT=0 MORE=0; do
+        expect 255 '' "${pair[@]}" --msi-property "$extra" "${client[@]}" "$host"
+        grep -Fq 'invalid or repeated MSI boolean property' "$work/err"
+    done
+    for arg in 'HOLD=0 ABORT=1' 'A:HOLD=0 ABORT=1'; do
+        expect 1 'MsiInstallProduct=1602' "${pair[@]}" --args "$arg" "${client[@]}" "$host"
+        grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"
+        [[ $(sha256sum "$vol") == "$before" ]]
+    done
     for arg in ABORT=1 A:ABORT=1; do
         expect 1 'MsiInstallProduct=1602' "${option[@]}" --args "$arg" "${client[@]}" "$host"
         grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"
@@ -79,7 +94,7 @@ for arch in x86_64 aarch64; do
     service=(--install-service "tests/msioption/$arch.exe" "guest/option/$arch.exe")
     expect 1 'MsiInstallProduct=1639' "${permitted[@]}" --args APP_UI=1 "${service[@]}"
     [[ $(head -c262144 "$vol" | sha256sum) == "$before" ]]
-    expect 0 'MsiInstallProduct=0' "${permitted[@]}" --args APP_UI=0 "${service[@]}"
+    expect 0 'MsiInstallProduct=0' "${permitted[@]}" --msi-property HOLD=1 --args 'APP_UI=0 HOLD=1' "${service[@]}"
     bytes=$(stat -c%s "tests/services/$arch/job.exe")
     expect 0 "bytes=$bytes" "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
     name=IBoxTest-F64A19D5
