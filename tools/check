@@ -63,6 +63,7 @@ tests/reals
 tests/bitmaps
 tests/native-entrypoints
 timeout 45 tests/guest-profile
+tests/app-settings
 timeout 60 tests/rdp-hostname
 timeout 65 tests/shell-state
 timeout 75 tests/launch-arguments

@@ -25,7 +25,8 @@ static const char *const module_names[SystemLimit] = {[Kernel32] = "kernel32.dll
                                                       [ActiveDs] = "activeds.dll",
                                                       [Msvcrt] = "msvcrt.dll",
                                                       [Bcrypt] = "bcrypt.dll",
-                                                      [BcryptPrimitives] = "bcryptprimitives.dll"};
+                                                      [BcryptPrimitives] = "bcryptprimitives.dll",
+                                                      [Comctl32] = "comctl32.dll"};
 static int owner_of(u64 name) {
     for (unsigned i = 1; i < SystemLimit; i++)
         if (matches(name, module_names[i], 1))

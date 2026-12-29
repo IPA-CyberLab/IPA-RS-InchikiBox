@@ -1,0 +1,44 @@
+#!/bin/bash
+# Apply manifest settings before the first guest instruction. Verify that
+# a malformed or unknown policy cannot trigger a partial activation.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/appsettings && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+check() {
+    local expect=$1 rc=0
+    timeout 10 build/inchiki "$file" </dev/null >"$work/result" 2>"$work/log" || rc=$?
+    if [[ $expect == reject ]]; then
+        [[ $rc == 255 && ! -s $work/result ]]
+        grep -Fq 'unsupported or invalid application manifest' "$work/log"
+    else
+        [[ $rc == 0 && ! -s $work/log ]]
+        printf 'major=10 aware=1 context=2 %s controls=6.16.10586.2 malformed=2147942487' "$expect" |
+            cmp - "$work/result"
+    fi
+}
+replace() {
+    local offset
+    offset=$(grep -aobF "$1" "$pe" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ && ${#1} == "${#2}" ]]
+    file=$work/probe.exe
+    cp "$pe" "$file"
+    chmod 0600 "$file"
+    printf '%s' "$2" | dd of="$file" bs=1 seek="$offset" conv=notrunc status=none
+    check "$3"
+}
+for cpu in x86_64 aarch64; do
+    pe=tests/appsettings/$cpu.exe
+    file=$pe
+    check 'v2=1 v1=0'
+    replace 'permonitorv2, permonitor' 'permonitor, permonitorv2' 'v2=0 v1=1'
+    replace '10.0.26100.0' '10.0.99999.0' reject
+    replace '6595b64144ccf1df' '6595b64144ccf1de' reject
+    replace 'permonitorv2' 'permonitorv9' reject
+    replace '2016/WindowsSettings' '2010/WindowsSettings' reject
+    replace 'Microsoft.Windows.Common-Controls' 'Microsoft.Windows.Common-Controlz' reject
+    echo "Application manifest guest=$cpu versions, DPI order, common controls and rejection cases passed"
+done

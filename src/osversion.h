@@ -122,8 +122,45 @@ static u32 version_test(const OperatingVersion *v, const u8 *p, int wide, u32 fl
     }
     return 0;
 }
+// One monitor, no per-thread overrides yet. DPI_AWARENESS_CONTEXT is an
+// opaque, pointer-sized value. Recognize the documented pseudo-handles.
+static int dpi_valid(u64 context) {
+    return context >= 0ul - DpiScaled;
+}
+static u32 dpi_class(u64 context) {
+    if (!dpi_valid(context))
+        return ~0u;
+    unsigned mode = 0ul - context;
+    return mode == DpiMonitorV2 || mode == DpiMonitor ? 2 : mode == DpiSystem;
+}
+static u32 controls_version(u64 address) {
+    if (!address || load(address, 4) != 20)
+        return 0x80070057u;
+    if (app_policy.common_controls != 6)
+        return 0x80004001u;
+    u8 *info = access_at(address, 20, W);
+    encode(info + 4, 4, app_policy.common_controls);
+    // DllGetVersion is an interface version independent of the OS
+    // build and the version resource. See tests/appsettings.
+    encode(info + 8, 4, 16);
+    encode(info + 12, 4, 10586);
+    encode(info + 16, 4, 2);
+    return 0;
+}
 static u64 os_version_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiGetThreadDpiAwarenessContext:
+        return 0ul - process_dpi();
+    case ApiAreDpiAwarenessContextsEqual:
+        return dpi_valid(a[0]) && a[0] == a[1];
+    case ApiGetAwarenessFromDpiAwarenessContext:
+        return dpi_class(a[0]);
+    case ApiIsValidDpiAwarenessContext:
+        return dpi_valid(a[0]);
+    case ApiIsProcessDPIAware:
+        return !!dpi_class(0ul - process_dpi());
+    case ApiDllGetVersion:
+        return controls_version(a[0]);
     case ApiGetVersion: {
         const u32 *v = versions[app_level].field;
         return v[VerMajor] | (v[VerMinor] << 8) | (v[VerBuild] << 16);

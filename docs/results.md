@@ -3127,3 +3127,14 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 両 PE とも前・中 2 か所・後の関数を実行。書き換え可能な入力、複数リンク、シンボリックリンク、範囲外サイズ、書き込み可能なコード、欠落した表、混在 Machine、区間内の syscall / svc を拒否した。`tests/codewindow.c` は読み取り先の所有者違い、重複、ずれ変更、不正な長さ、読み取り専用ページへの書き込み、非連続の境界も検査。`tests/inspect-paged`、`tests/large-image`、`tests/install-long --large`、`tests/install-product` と `tests/character-types` が成功。ARM64 向け本体のクロスビルドと静的監査を実施。
 
 `68aed4b8` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52522898475/job/162496557516) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52522898475/job/162496557679) で両形式の大容量 PE の検査が成功。CI 全体は後段の `tools/nls-usage` が旧宣言を探して失敗。比較用ビルドを更新し、変換と部分列検索の独立バッファーを追加する形にした。`09e9f2db` 本体で `tools/nls-usage` と `tests/nls-records` を実行、40 件を確認。x86-64 の BSS は通常 1,756,916 バイト、比較用 2,215,684 バイト。実行プロセスが別途確保する文字変換用 256 KiB はどちらも BSS に含まれない。
+
+2026-12-29。`tools/host && tests/app-settings` が Linux x86-64 で AMD64 / ARM64 とも成功。`tests/appsettings/SHA256SUMS` の PE は `eb5c859a` と同一。対応 OS、DPI 宣言の優先順、共通コントロール、誤った名前空間・署名識別子・版の拒否を確認。[Windows Server 2025 x64 の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52525270761/job/162504653821) は `major=10 aware=1 context=2 v2=1 v1=0 controls=6.16.10586.2 malformed=2147942487`、終了 0。OS ビルドからの推測をこの観測値に修正し、両 PE を再試験した。対象の日本語版 Windows 11 での照合は未検証。
+
+`09e9f2db` の `tests/run-paged` の追試。ゲストの SHA-256 は `tests/pagedimage/SHA256SUMS`、全件でインタープリターを使い `paged 144`、終了 0。[x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52524141333/job/162500791925) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52524141333/job/162500792087) は GitHub の Linux ランナーで、ベアメタルは未検証。後続の NLS 測定でジョブ全体は失敗した。修正後の [`eb5c859a`](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52525270761) で Linux 両ジョブが成功。
+
+| Linux ランナー | PE | 経過 ns | ピーク KiB | CPU µs |
+|---|---|---:|---:|---:|
+| x86-64 | AMD64 | 36569366 | 21852 | 37557 |
+| x86-64 | ARM64 | 45929386 | 21808 | 41182 |
+| ARM64 | AMD64 | 23630290 | 21856 | 27561 |
+| ARM64 | ARM64 | 23637602 | 21804 | 27264 |

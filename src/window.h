@@ -585,7 +585,7 @@ static u64 window_api(unsigned id, const u64 *a) {
     case ApiSystemParametersInfoW:
         return monitor_api(id, a);
     case ApiGetDpiForSystem:
-        // Guests have no DPI awareness override in the current image profile.
+        // The single virtual monitor uses 96 DPI for every process context.
         return LogicalDpi;
     case ApiGetDpiForWindow: {
         PopupBox box;

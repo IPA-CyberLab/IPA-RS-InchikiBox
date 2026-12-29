@@ -19,6 +19,14 @@ enum {
     Security,
     Privileges,
     ExecutionLevel,
+    MaxTested,
+    Dependency,
+    DependentAssembly,
+    DependencyIdentity,
+    AppSettings,
+    WindowsSettings,
+    DpiAware,
+    DpiAwareness,
     XmlDepth = 6,
     XmlAttributes = 16
 };
@@ -159,6 +167,12 @@ static int xml_kind(XmlElement *stack, unsigned depth) {
             return Identity;
         if (parent == Assembly && xml_is(name, "description"))
             return Description;
+        if (parent == Assembly && xml_is(name, "dependency"))
+            return Dependency;
+        if (parent == Dependency && xml_is(name, "dependentAssembly"))
+            return DependentAssembly;
+        if (parent == DependentAssembly && xml_is(name, "assemblyIdentity"))
+            return DependencyIdentity;
     }
     if (xml_is(ns, "urn:schemas-microsoft-com:compatibility.v1")) {
         if (parent == Assembly && xml_is(name, "compatibility"))
@@ -167,8 +181,14 @@ static int xml_kind(XmlElement *stack, unsigned depth) {
             return Application;
         if (parent == Application && xml_is(name, "supportedOS"))
             return SupportedOS;
+        if (parent == Application && xml_is(name, "maxversiontested"))
+            return MaxTested;
     }
     if (xml_is(ns, "urn:schemas-microsoft-com:asm.v3")) {
+        if (parent == Assembly && xml_is(name, "application"))
+            return AppSettings;
+        if (parent == AppSettings && xml_is(name, "windowsSettings"))
+            return WindowsSettings;
         if (parent == Assembly && xml_is(name, "trustInfo"))
             return TrustInfo;
         if (parent == TrustInfo && xml_is(name, "security"))
@@ -180,6 +200,14 @@ static int xml_kind(XmlElement *stack, unsigned depth) {
             if (xml_is(xml_attr(e, "level"), "asInvoker") && (!ui.p || xml_is(ui, "false")))
                 return ExecutionLevel;
         }
+    }
+    if (parent == WindowsSettings) {
+        if (xml_is(ns, "http://schemas.microsoft.com/SMI/2005/WindowsSettings") &&
+            xml_is(name, "dpiAware"))
+            return DpiAware;
+        if (xml_is(ns, "http://schemas.microsoft.com/SMI/2016/WindowsSettings") &&
+            xml_is(name, "dpiAwareness"))
+            return DpiAwareness;
     }
     return 0;
 }
@@ -195,12 +223,12 @@ static int xml_allowed(const XmlElement *e) {
         }
         if (e->kind == Assembly && xml_is(name, "manifestVersion"))
             continue;
-        if (e->kind == Identity &&
+        if ((e->kind == Identity || e->kind == DependencyIdentity) &&
             (xml_is(name, "name") || xml_is(name, "type") || xml_is(name, "version") ||
              xml_is(name, "processorArchitecture") || xml_is(name, "publicKeyToken") ||
              xml_is(name, "language")))
             continue;
-        if (e->kind == SupportedOS && xml_is(name, "Id"))
+        if ((e->kind == SupportedOS || e->kind == MaxTested) && xml_is(name, "Id"))
             continue;
         if (e->kind == ExecutionLevel && (xml_is(name, "level") || xml_is(name, "uiAccess")))
             continue;
@@ -249,6 +277,7 @@ static int xml_decl(XmlSlice *s) {
     }
     return i == e.count;
 }
+#include "appsettings.h"
 static int xml_profile(const u8 *data, unsigned n) {
     if (n > 65536)
         return -1;
@@ -263,6 +292,7 @@ static int xml_profile(const u8 *data, unsigned n) {
     xml_eat(&s, "\xef\xbb\xbf");
     if (xml_eat(&s, "<?xml") && !xml_decl(&s))
         return -1;
+    ManifestPolicy parsed = {0};
     int profile = LegacyApps, root = 0;
     XmlElement stack[XmlDepth];
     unsigned depth = 0;
@@ -279,7 +309,8 @@ static int xml_profile(const u8 *data, unsigned n) {
                 return -1;
         } else if (xml_eat(&s, "</")) {
             XmlSlice end;
-            if (!depth || !xml_name(&s, &end) || !xml_match(end, stack[--depth].name))
+            if (!depth || !xml_name(&s, &end) || !xml_match(end, stack[--depth].name) ||
+                !xml_required(stack + depth))
                 return -1;
             xml_space(&s);
             if (!xml_eat(&s, ">"))
@@ -299,7 +330,8 @@ static int xml_profile(const u8 *data, unsigned n) {
                 root = 1;
             else {
                 unsigned bit = 1u << e->kind;
-                if (e->kind != SupportedOS && (stack[depth - 1].children & bit))
+                if (e->kind != SupportedOS && e->kind != MaxTested &&
+                    e->kind != WindowsSettings && (stack[depth - 1].children & bit))
                     return -1;
                 stack[depth - 1].children |= bit;
             }
@@ -310,6 +342,24 @@ static int xml_profile(const u8 *data, unsigned n) {
                 if (mode > profile)
                     profile = mode;
             }
+            if (e->kind == MaxTested && !xml_tested(&parsed, xml_attr(e, "Id")))
+                return -1;
+            if (e->kind == DependencyIdentity) {
+                if (!xml_controls(e))
+                    return -1;
+                parsed.common_controls = 6;
+            }
+            if (e->kind == DpiAware || e->kind == DpiAwareness) {
+                unsigned bytes = 0;
+                while (bytes < s.n && s.p[bytes] != '<')
+                    bytes++;
+                if (empty || !xml_dpi(&parsed, (XmlSlice){s.p, bytes}, e->kind == DpiAware))
+                    return -1;
+                s.p += bytes;
+                s.n -= bytes;
+            }
+            if (empty && !xml_required(e))
+                return -1;
             depth += !empty;
         } else {
             if (!depth || stack[depth - 1].kind != Description || *s.p == '&' || xml_eat(&s, "]]>"))
@@ -318,5 +368,8 @@ static int xml_profile(const u8 *data, unsigned n) {
             s.n--;
         }
     }
-    return root && !depth ? profile : -1;
+    if (!root || depth)
+        return -1;
+    app_policy = parsed;
+    return profile;
 }

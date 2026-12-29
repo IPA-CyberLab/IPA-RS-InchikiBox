@@ -1012,3 +1012,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。`--paged-exe` と `tests/run-paged` は自作 MIT。新たな外部依存なし。試験では自作 PE の非公開の一時複製をワークスペース内に置いて異常系を生成する。
 
 2026-12-29。`tests/appsettings` は独自の C、宣言、XML、リソース定義から既存の LLVM 18.1.3 と `llvm-rc /no-preprocess /X` で作成した MIT の試験用 PE。共通コントロールの公開識別子のみ使用。Microsoft の DLL、リソース、SDK は同梱しない。NLS 比較は既存のビルド専用ツールで自作ソースの一時複製だけを変更する。
+
+2026-12-29。宣言検証、DPI 照会、DLL 版照会は自作 MIT。`tests/appsettings` の宣言と既存の比較手順を使用した。Windows の共通コントロール DLL・テーマ資産・ベンダーの PE は取り込んでいない。依存変更なし。

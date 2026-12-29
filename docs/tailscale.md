@@ -1036,3 +1036,5 @@ tools/compare-msi-member "$MSI_AMD64" 9b7bef47bc3b6eb717118fc591413321eb0737c59b
 Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876cac19b54f36f3786`。保管済みの両 MSI の展開先をそれぞれ `--package-mib 128 --state-scope "private/$cpu" --inspect-paged-program "$volume" 'PFiles64\Tailscale\tailscale-ipn.exe'` で検査。いずれも Machine 8664、ファイル 29,770,232 バイト、SizeOfImage 0x3cca000、例外関数 23,309 件、終了 0。これで型 34 の実行、サービス起動、認証を確認したことにはならない。
 
 2026-12-29。`09e9f2db`、Linux x86-64。自作ゲストで直接の OS 呼出拒否、70 件のポリシー、6 構成の並行隔離、署名とハッシュを確認してから、依頼対象の私有 1.106.6 amd64 で通常の起動を試した。`--large-exe --args version` の CLI と `--paged-exe` の GUI は両方ともマニフェスト検査で終了 255、標準出力なし。両方に複数の `maxversiontested`、GUI には高 DPI と共通コントロール v6 の宣言がある。公式コードのトレースや改変は行わなかった。導入や端末登録は未完了。
+
+2026-12-29。Linux x86-64 で 1.106.6 AMD64 の `ClientGUIx64` と `ClientCmd` を外部通信のない別々のワーカーで起動した。Windows 側の署名・発行元判定、独立媒体間の一致、ローカルのサイズと SHA-256、隔離試験を確認済み。起動時のマニフェスト処理を通過し、GUI はプライベート領域の常駐ページ確保、CLI の `version` は例外スタック検証で停止した。試験時本体 SHA-256 `349a2dd0dab18ffdafc45b7f6fb4ebbb673c2fde442e1fe37b6f4360488767d6`。インストール、サービス登録、認証、RDP 到達はいずれも成功に含めない。

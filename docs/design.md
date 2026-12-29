@@ -2942,3 +2942,9 @@ PE の検証とインポートの解決が終わるまでページ取得は有�
 ### アプリケーションの互換性宣言と DPI の比較
 
 [Microsoft のアプリケーションマニフェスト](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests) は Windows 10 1903 以降の `maxversiontested` を 1 件と説明している。複数宣言の扱いは同じ PE を Windows でも動かして判定する。[プロセスの高 DPI 設定](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process) に従い、Windows 10 1607 以降での新旧 2 形式の優先順位を比較する。`tests/appsettings` は複数の対応バージョン、宣言上の Per Monitor V2、旧設定の Per Monitor と [Common Controls 6](https://learn.microsoft.com/en-us/windows/win32/controls/cookbook-overview) を組み合わせた自作のコンソール PE。コンテキスト値は不透明なので [AreDpiAwarenessContextsEqual](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-aredpiawarenesscontextsequal) を使う。
+
+### Windows 11 向けのアプリケーション宣言
+
+[Application manifests](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests)、[プロセスの DPI](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process)、[共通コントロール v6](https://learn.microsoft.com/en-us/windows/win32/controls/cookbook-overview) の公開仕様を確認した（Win32、2026-12-29 参照）。対応 OS の GUID、最大試験版、DPI 設定を分けた。`maxversiontested` は最大 64 件、各項目は 0〜65535 の 4 成分として最大値を保持する。`dpiAwareness` の列挙順と従来の `dpiAware` の優先順位を反映し、不明の設定や曖昧な宣言はロード時に停止する。
+
+[DPI コンテキスト](https://learn.microsoft.com/en-us/windows/win32/hidpi/dpi-awareness-context) はプロセスの初期値をスレッドから照会できる。モニターは単一の 96 DPI、スレッド個別の変更とモニター間移動は未対応。`Microsoft.Windows.Common-Controls` v6 の依存を検証し、[DLLVERSIONINFO](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/ns-shlwapi-dllversioninfo) の 20 バイト形式に対応。`DllGetVersion` は OS ビルドと別の値を返すため、Windows Server の比較結果を仮採用する。任意のアセンブリの探索、テーマ適用、`DLLVERSIONINFO2` は未対応。

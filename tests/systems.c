@@ -452,7 +452,63 @@ static void version_layout(void) {
     "<requestedPrivileges><requestedExecutionLevel level='" level "' uiAccess='" ui "'/>"          \
     "</requestedPrivileges></security></trustInfo>"
 #define XML(s) xml_profile((const u8 *)(s), sizeof(s) - 1)
+#define COMPAT_CURRENT "<supportedOS Id='" CURRENT "'/>"
+#define SETTINGS_OPEN "<u:application xmlns:u='urn:schemas-microsoft-com:asm.v3'>"
+#define SETTINGS_CLOSE "</u:application>"
+#define DPI_OLD(value)                                                                             \
+    "<u:windowsSettings xmlns='http://schemas.microsoft.com/SMI/2005/WindowsSettings'>"            \
+    "<dpiAware>" value "</dpiAware></u:windowsSettings>"
+#define DPI_NEW(value)                                                                             \
+    "<u:windowsSettings xmlns='http://schemas.microsoft.com/SMI/2016/WindowsSettings'>"            \
+    "<dpiAwareness>" value "</dpiAwareness></u:windowsSettings>"
+#define COMMON_ID(name, key)                                                                       \
+    "<dependency><dependentAssembly><assemblyIdentity name='" name "' type='win32' "               \
+    "version='6.0.0.0' processorArchitecture='*' language='*' publicKeyToken='" key "'/>"          \
+    "</dependentAssembly></dependency>"
+static void manifest_choices(void) {
+    CHECK(XML(ROOT_START APPS COMPAT_CURRENT
+              "<maxversiontested Id='10.0.26100.1'/><maxversiontested Id='10.0.19041.0'/>"
+              END_APPS SETTINGS_OPEN DPI_OLD("true/pm") DPI_NEW(" PerMonitorV2 , PerMonitor ")
+                  SETTINGS_CLOSE COMMON_ID("Microsoft.Windows.Common-Controls", "6595B64144CCF1DF")
+                      ROOT_END) == Windows11Apps);
+    CHECK(app_policy.tested == 2 && app_policy.highest[2] == 26100 && app_policy.highest[3] == 1);
+    CHECK(app_policy.common_controls == 6 && process_dpi() == DpiMonitorV2);
+    CHECK(dpi_valid(-4ul) && dpi_class(-4ul) == 2 && dpi_class(-3ul) == 2);
+    CHECK(!dpi_valid(0) && !dpi_valid(-6ul) && dpi_class(0) == ~0u);
+    CHECK(XML(ROOT_START APPS "<maxversiontested Id='10.0.1.0'/>" END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START APPS COMPAT_CURRENT "<maxversiontested Id='10.0.65536.0'/>"
+                  END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START APPS COMPAT_CURRENT "<maxversiontested Id='10.0.1.'/>"
+                  END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START APPS COMPAT_CURRENT "<maxversiontested Id='1.2.3.4x'/>"
+                  END_APPS ROOT_END) < 0);
+    CHECK(XML(ROOT_START "<dependency/>" ROOT_END) < 0);
+    CHECK(XML(ROOT_START "<dependency><dependentAssembly/></dependency>" ROOT_END) < 0);
+    CHECK(XML(ROOT_START COMMON_ID("Microsoft.Windows.Common-Controls", "6595B64144CCF1DE")
+                  ROOT_END) < 0);
+    CHECK(XML(ROOT_START COMMON_ID("Other", "6595B64144CCF1DF") ROOT_END) < 0);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_NEW("system") DPI_NEW("system") SETTINGS_CLOSE
+                  ROOT_END) < 0);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_OLD("TRUE") DPI_OLD("false") SETTINGS_CLOSE
+                  ROOT_END) < 0);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_NEW("system, ") SETTINGS_CLOSE ROOT_END) < 0);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_NEW("other") SETTINGS_CLOSE ROOT_END) < 0);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_OLD("true/pm") "<u:windowsSettings/>"
+                  SETTINGS_CLOSE ROOT_END) < 0);
+    CHECK(XML(ROOT_START SETTINGS_OPEN "<u:windowsSettings><dpiAware>true</dpiAware>"
+              "</u:windowsSettings>" SETTINGS_CLOSE ROOT_END) < 0);
+    CHECK(process_dpi() == DpiMonitorV2 && app_policy.common_controls == 6);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_OLD("true/pm") SETTINGS_CLOSE ROOT_END) == LegacyApps);
+    CHECK(process_dpi() == DpiMonitor && !app_policy.common_controls);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_NEW("unaware") DPI_OLD("TRUE") SETTINGS_CLOSE
+                  ROOT_END) == LegacyApps);
+    CHECK(process_dpi() == DpiUnaware);
+    CHECK(XML(ROOT_START SETTINGS_OPEN DPI_NEW("System") SETTINGS_CLOSE ROOT_END) == LegacyApps);
+    CHECK(process_dpi() == DpiSystem);
+    CHECK(XML(ROOT_START ROOT_END) == LegacyApps && process_dpi() == DpiUnaware);
+}
 static void manifests(void) {
+    manifest_choices();
     CHECK(XML(ROOT_START ROOT_END) == LegacyApps);
     CHECK(XML(ROOT_START "<!--" APPS "<supportedOS Id='" CURRENT "'/>" END_APPS "-->"
                          "<description>日本語" CURRENT "</description>"
