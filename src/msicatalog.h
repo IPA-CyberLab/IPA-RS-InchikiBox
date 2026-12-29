@@ -190,6 +190,8 @@ static u32 msi_catalog_load(MsiCatalog *s, MsiData *db, MsiTable *t) {
     if (t->data)
         return 0;
     unsigned slot = t - db->tables;
+    if (slot >= db->count || slot >= MsiTables)
+        return MsiInvalid;
     if (!s->tables[slot])
         s->tables[slot] = msi_catalog_read(s, db, t);
     return s->tables[slot];

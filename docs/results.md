@@ -3070,3 +3070,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64、`tests/installer-messages`。従来の本体ではエラーと警告が -1 になり、UI の呼び出しがなかった。修正後は自作の x64・ARM64 両 PE で静音時 0、エラーと警告の外部 UI 応答 1 と 2、フィルター時 0、番号 0 の接頭辞なしを確認。`tests/msialert/expected.txt` は暫定の独自期待値。Windows の出力は別途収集する。Linux ARM64 本体はクロスビルド・ELF 監査。インストーラー隔離 6 構成に合格。
 
 2026-12-29。Linux x86-64 の `tests/install-assignment`。合成した両 ISA のパッケージについて両 PE から識別子、起動条件の識別子と演算子を比較。書式違反、重複指定、2 種のスコープ誤りは 255。不一致は 1625。明示の割り当てがない場合は条件 2 で 1603、保存先 SHA-256 不変、サービス未登録。両方の DLL でプロパティの書換えを拒否。正しい割り当てでは導入後に別 ISA からサービス状態 1 を照会できた。`systems mailbox scm deploy`、サービスと通知の回帰試験を実施。ARM64 本体はクロスビルドと ELF 監査。
+
+2026-12-29。Linux x86-64 で `tests/compound.c` の 512・4096 バイトセクター、列番号と型、パラメーター、参照寿命、不正な列と更新文を確認。`tests/installer-media`、`tests/installer-database`、`tests/installer-choice`、`tests/installer-package`、`tests/installer-pick` に合格。自作 MSI のローカルと私有媒体で 8 表。Linux ARM64 はクロスビルド・ELF 監査。
+
+[0906c63b の Windows Server 2025 測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52498788430/job/162415069758) では自作の `msipid` の mix が空、end が `21-`。従来の 12 ケース中 2 件で差がある。`msimask` で別の 16 件を独立に測定する。日本語版 Windows 11 での検証は未実施。

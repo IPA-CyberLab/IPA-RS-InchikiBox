@@ -2853,3 +2853,7 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 信頼する起動側で `--assign-msi '{大文字の PACKAGE CODE}'` を明示する。起動引数、読み取り専用の単一媒体、承認 DLL とセッションの選択はゲストや他顧客に委ねない。識別子は Summary Information の 9 番であり、署名やハッシュ検査を代替しない。`--install-service` または `--install-with-peers` の専用ボリュームで、仲介側が実際に所有する要求と空の保管域を確認したときだけ、要求番号に対応する割り当てをインストーラーに返す。この通信はゲストに見える要求の外にある。マシン指定の検証、元の ALLUSERS=1、圧縮された per-machine 媒体、現在の PackageCode と要求の一致を確かめる。INSTALL 実行中のそのセッションだけで Privileged が 1 となる。誤った割り当てはカスタムアクション前に 1625。明示の割り当てがないときは空のまま。プロパティ表、タイプ 51、ゲスト API による上書きを 5 で拒否する。
 
 このプロパティは既存の仲介権限を反映する。書き込み権、管理者トークン、セッション間アクセス、サービス制御、ホストへの操作を追加しない。AlwaysInstallElevated は使わない。失敗時は `--install-usage` 指定で条件表の行番号だけを加える。行順は当該媒体をこの実装で読んだ順序で、Windows Installer が検査する順序に関する保証はない。
+
+### Windows Installer のシステム表
+
+2026-12-29。Windows Installer 5.0 の [`_Tables`](https://learn.microsoft.com/en-us/windows/win32/msi/-tables-table)、[`_Columns`](https://learn.microsoft.com/en-us/windows/win32/msi/-columns-table)、[列定義](https://learn.microsoft.com/en-us/windows/win32/msi/column-definition-format) を参照。両表の行は検証済みの列指向ストリームに残す。索引と型を照合してから SQL、キー、表の存在確認に公開する。最大 64 個のパッケージ定義表とは別に 2 枠確保し、導入対象の表数と媒体読込キャッシュには入れない。同名の定義、重複列番号、欠番、破損したキーは受理しない。参照はビューが閉じるまで維持する。

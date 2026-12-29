@@ -206,9 +206,9 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
         return persistent ? 3 : status;
     MsiText text = {msi.scratch, n};
     if (persistent)
-        return msi_table(db, text) ? 1 : 2;
+        return msi_query_table(db, text) ? 1 : 2;
     if (id == ApiMsiDatabaseGetPrimaryKeysW || id == ApiMsiDatabaseGetPrimaryKeysA) {
-        MsiTable *t = msi_table(db, text);
+        MsiTable *t = msi_query_table(db, text);
         return t ? msi_primary(t, a[2]) : 1628;
     }
     if (id != ApiMsiDatabaseOpenViewW && id != ApiMsiDatabaseOpenViewA)

@@ -89,7 +89,7 @@ static int sql_parse(MsiSelect *view, MsiData *db, MsiText text) {
     }
     if (!sql_keyword(&q, "FROM"))
         return 0;
-    MsiTable *t = msi_table(db, sql_identifier(&q));
+    MsiTable *t = msi_query_table(db, sql_identifier(&q));
     if (!t)
         return 0;
     view->table = t;

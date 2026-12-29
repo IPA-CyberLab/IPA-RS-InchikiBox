@@ -41,7 +41,9 @@ typedef struct {
     u16 pool[MsiUnits];
     unsigned used, ids, count, refs;
     MsiText strings[MsiStrings];
-    MsiTable tables[MsiTables];
+    // The final two slots are read-only schema views. They never enter
+    // the physical table count or the installation plan.
+    MsiTable tables[MsiTables + 2];
 } MsiData;
 #define MSI_LITERAL(value) ((MsiText){u##value, sizeof(u##value) / 2 - 1})
 static int msi_same(MsiText a, MsiText b) {
@@ -69,6 +71,12 @@ static MsiTable *msi_table(MsiData *db, MsiText name) {
         if (msi_same(name, db->tables[i].name))
             return &db->tables[i];
     return 0;
+}
+static MsiTable *msi_query_table(MsiData *db, MsiText name) {
+    for (unsigned i = MsiTables; i < MsiTables + 2; i++)
+        if (db->tables[i].data && msi_same(db->tables[i].name, name))
+            return db->tables + i;
+    return msi_table(db, name);
 }
 static int msi_column(const MsiTable *t, MsiText name) {
     for (unsigned i = 0; i < t->count; i++)
@@ -182,12 +190,13 @@ static int msi_object_type(unsigned type) {
 }
 static int msi_definitions(MsiData *db, const u8 *tables, unsigned n, const u8 *cols, unsigned cn,
                            int objects) {
-    if (!tables || !cols || !n || n % 2 || n / 2 > MsiTables || cn % 8 ||
+    if (db->count || !tables || !cols || !n || n % 2 || n / 2 > MsiTables || cn % 8 ||
         cn / 8 > MsiColumns * (n / 2))
         return 0;
     for (unsigned i = 0; i < n; i += 2) {
         MsiText name = msi_id(db, tables + i);
-        if (!name.n || name.n > 31 || msi_table(db, name))
+        if (!name.n || name.n > 31 || msi_table(db, name) ||
+            msi_same(name, MSI_LITERAL("_Tables")) || msi_same(name, MSI_LITERAL("_Columns")))
             return 0;
         db->tables[db->count++].name = name;
     }
@@ -222,6 +231,20 @@ static int msi_definitions(MsiData *db, const u8 *tables, unsigned n, const u8 *
         if (!required)
             return 0;
     }
+    // Both streams have just passed bounds, identifier, uniqueness,
+    // type and ordinal checks. For local databases they live in the
+    // immutable CFB snapshot. For external media they stay in db->file
+    // while individual user tables are loaded into db->book.data.
+    db->tables[MsiTables] = (MsiTable){
+        .name = MSI_LITERAL("_Tables"), .data = tables, .rows = n / 2, .count = 1,
+        .stride = 2, .keys = 1, .columns = {{MSI_LITERAL("Name"), 0x2d40, 2, 0}}};
+    db->tables[MsiTables + 1] = (MsiTable){
+        .name = MSI_LITERAL("_Columns"), .data = cols, .rows = rows, .count = 4,
+        .stride = 8, .keys = 2,
+        .columns = {{MSI_LITERAL("Table"), 0x2d40, 2, 0},
+                    {MSI_LITERAL("Number"), 0x2502, 2, 2 * rows},
+                    {MSI_LITERAL("Name"), 0x0d40, 2, 4 * rows},
+                    {MSI_LITERAL("Type"), 0x0502, 2, 6 * rows}}};
     return 1;
 }
 static int msi_schema(MsiData *db) {

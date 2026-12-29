@@ -184,12 +184,40 @@ static void view_checks(void) {
     msi_release(q);
     CHECK(!msi.used);
 }
+static void schema_views(void) {
+    MsiSelect v;
+    CHECK(!msi_table(&db, MSI_LITERAL("_Tables")) && db.count == 2);
+    CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT Name FROM _Tables WHERE Name='Metric'")));
+    CHECK(v.count == 1 && v.table->keys == 1 && v.table->rows == 2 && !sql_execute(&v, 0));
+    CHECK(sql_matches(&v, 0) != sql_matches(&v, 1));
+    CHECK(sql_parse(&v, &db, MSI_LITERAL("SELECT Number, Name, Type FROM _Columns WHERE Table=?")));
+    CHECK(v.count == 3 && v.table->keys == 2 && v.table->rows == 6);
+    MsiObject *arg = msi_create(MsiRecord, 1);
+    CHECK(arg && !msi_put_text(arg, 1, MSI_LITERAL("Metric")) && !sql_execute(&v, arg));
+    msi_release(arg);
+    MsiTable *metric = msi_table(&db, MSI_LITERAL("Metric"));
+    unsigned seen = 0;
+    for (unsigned i = 0; i < v.table->rows; i++) {
+        if (!sql_matches(&v, i))
+            continue;
+        u32 k = msi_number(msi_raw(v.table, i, 1), 2);
+        CHECK(k && k <= metric->count && !(seen & (1u << k)));
+        seen |= 1u << k;
+        CHECK(msi_same(metric->columns[k - 1].name, db.strings[msi_raw(v.table, i, 2)]));
+        CHECK(metric->columns[k - 1].type == msi_number(msi_raw(v.table, i, 3), 2));
+    }
+    CHECK(seen == 30);
+    CHECK(!sql_parse(&v, &db, MSI_LITERAL("SELECT Number FROM _Tables")));
+    CHECK(!sql_parse(&v, &db, MSI_LITERAL("SELECT * FROM _Columns WHERE Offset=0")));
+    CHECK(!sql_parse(&v, &db, MSI_LITERAL("DELETE FROM _Tables")));
+}
 static void catalog(void) {
     binary_markers();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         unsigned length = fresh(sector);
         CHECK(msi_parse(&db, length) && db.count == 2);
         MsiTable *metric = msi_table(&db, MSI_LITERAL("Metric"));
+        schema_views();
         view_checks();
         CHECK(metric && metric->rows == 2 && metric->keys == 1 && metric->stride == 10);
         CHECK(!msi_table(&db, MSI_LITERAL("metric")));
