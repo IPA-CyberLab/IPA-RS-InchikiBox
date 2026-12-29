@@ -136,6 +136,22 @@ static void check_package_budget(void) {
     clients = 2;
     CHECK(!package_budget(1, 1) && seal_action_media(1) == 5);
     action_reads = action_credit = start_installed = 0;
+    CHECK(!action_inspection_allowed(0, Diagnostic));
+    action_reads = inspect_action = 1;
+    action_credit = 64;
+    CHECK(!action_inspection_allowed(0, ReadMedia));
+    clients = 1;
+    for (unsigned op = 0; op < 512; op++) {
+        CHECK(action_inspection_allowed(0, op) ==
+              (op == Diagnostic || op == ReadMedia || op == ReadPackage || op == SealActionMedia));
+        CHECK(!action_inspection_allowed(1, op) && !action_inspection_allowed(2, op));
+    }
+    CHECK(!package_budget(1, 1) && !package_budget(0, 65) && seal_action_media(2) == 5);
+    CHECK(package_budget(0, 64) && !package_budget(0, 1));
+    CHECK(!seal_action_media(0) && !action_reads && seal_action_media(0) == 5);
+    for (unsigned op = 0; op < 512; op++)
+        CHECK(action_inspection_allowed(0, op) == (op == Diagnostic));
+    inspect_action = 0;
     package_bytes = package_calls = clients = 0;
 }
 static void product_registration(Message batch) {

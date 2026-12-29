@@ -2775,3 +2775,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、Linux x86-64。`tools/svcasync-probe` と `tools/author-msi --async-service` は [サービス](../tests/svcasync/SHA256SUMS) と [MSI](../tests/msiasync/PACKAGES.sha256) の再生成手順。`tests/install-local-service --async` で 4 セッション、計 8 通りが終了 0。最初の接続待ちは 997、取り消しの完了は 995、既に完了した要求への再取り消しは 1168。同じサーバーハンドルで再度接続し、完了ポートから 64 ビットキー、要求のアドレス、状態とバイト数を照合。同期版と同じクライアントと双方向にデータを渡した。
 
 [7a6d41b5 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52439158796/job/162217620975) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52439158796/job/162217621220) で同期パイプの同時利用を確認。[518dab45 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52437779284/job/162213005999) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52437779284/job/162213006181) で稼働中と停止中のネットワーク照会を確認した。
+
+### MSI 内の PE を実行しない検査
+
+2026-12-29、Linux x86-64。`tools/host`、`tests/action-layout`。自作 msiguard 2 版の 5120 バイトの DLL を Machine と Cancel の名前で確認し、標準出力なしで終了 0。異なる CPU、存在しないキー、大文字小文字の違い、壊れた署名フィールド、無効な CFG 属性、他モードの併用は 255。前後で MSI の SHA-256 が一致。`tests/deploy.c` で権限のないワーカーと読了後の要求、永続化と入出力を拒否することを確認した。

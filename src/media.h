@@ -4,7 +4,7 @@ enum { MediaMax = 256 * 1024 * 1024 };
 static const char *media_path;
 // Opt-in sequential cabinet verification is bounded independently of the
 // ordinary metadata budget. The broker neither parses nor expands archives.
-static int check_media, query_media;
+static int check_media, query_media, inspect_action;
 enum { PackageBytes = 72 * 1024 * 1024, PackageCalls = 8192 };
 static unsigned package_bytes, package_calls;
 static int media_fd = -1;
@@ -38,13 +38,21 @@ static int package_credit(unsigned n) {
     package_bytes += n;
     return 1;
 }
-// A launcher-approved, bounded pre-load read phase in worker 1 only.
+// Bounded pre-load phase for the selected service or the isolated inspector.
 // Seal it before PE parsing. No broker message can open this window.
 static unsigned action_credit;
 static int action_reads, start_installed;
 static int action_reader(unsigned owner) {
+    if (inspect_action)
+        return action_reads && !owner && clients == 1;
     // Slot 2 is an optional deferred service, never an MSI reader.
     return action_reads && owner == 1 && clients == (start_installed ? 3u : 2u);
+}
+static int action_inspection_allowed(unsigned owner, unsigned op) {
+    if (!inspect_action || owner || clients != 1)
+        return 0;
+    return op == Diagnostic || (action_reader(owner) &&
+           (op == ReadMedia || op == ReadPackage || op == SealActionMedia));
 }
 static u32 seal_action_media(unsigned owner) {
     if (!action_reader(owner))

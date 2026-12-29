@@ -147,6 +147,7 @@ timeout 90 tests/installer-search
 timeout 150 tests/install-sequence
 timeout 150 tests/install-dll
 timeout 150 tests/install-dll --guarded
+timeout 90 tests/action-layout
 timeout 150 tests/install-binary
 timeout 180 tests/install-pair
 timeout 180 tests/install-digest

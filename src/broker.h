@@ -456,6 +456,8 @@ static void handle_request(unsigned i) {
         fail("IPC request", m->op);
     if (!debit(&c->budget, cost))
         fail("IPC request budget exhausted for operation", m->op);
+    if (inspect_action && !action_inspection_allowed(i, m->op))
+        fail("operation outside PE inspection", m->op);
     if (inspect_state && !inspect_allowed(m))
         fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)

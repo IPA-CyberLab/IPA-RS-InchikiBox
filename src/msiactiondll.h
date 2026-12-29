@@ -24,9 +24,10 @@ static int msi_action_key(const char *arg) {
     action_count++;
     return 1;
 }
-static u32 msi_action_snapshot(Blob *approved, unsigned slot) {
-    if (!approved->used || approved->used > ImageLimit)
-        return 8;
+typedef struct {
+    unsigned object, bytes;
+} ActionBinary;
+static u32 open_action_binary(unsigned slot, ActionBinary *binary) {
     unsigned index;
     u32 err = msi_media_acquire(&index, 1);
     if (err)
@@ -37,7 +38,7 @@ static u32 msi_action_snapshot(Blob *approved, unsigned slot) {
     msi_drop(db);
     if (err)
         return err;
-    if (source <= MsiLocalStreams || bytes != approved->used)
+    if (source <= MsiLocalStreams || !bytes || bytes > ImageLimit)
         return 5;
     unsigned object = source - MsiLocalStreams - 1;
     if (bytes >= 4096) {
@@ -47,22 +48,38 @@ static u32 msi_action_snapshot(Blob *approved, unsigned slot) {
                             bytes, msi_package_fetch, 0))
             return MsiInvalid;
     }
-    // Verify the entire stream, including the final sector. Reuse the
-    // worker-private reference allocation for the checked media bytes.
-    // Nothing can enter the DLL loader until all pairs have succeeded.
+    *binary = (ActionBinary){object, bytes};
+    return 0;
+}
+static u32 read_action_binary(const ActionBinary *b, unsigned at, u8 *dst, unsigned n) {
+    if (!n || n > 4096 || at >= b->bytes || n > b->bytes - at)
+        return 87;
+    if (b->bytes < 4096)
+        return msi_stream_piece(msi_external, b->object, at, dst, n);
+    if (!cf_sweep_read(install_sweep, at, dst, n))
+        return msi_media_error(&msi_external->cf);
+    return 0;
+}
+static u32 msi_action_snapshot(Blob *approved, unsigned slot) {
+    if (!approved->used || approved->used > ImageLimit)
+        return 8;
+    ActionBinary binary;
+    u32 err = open_action_binary(slot, &binary);
+    if (err)
+        return err;
+    unsigned bytes = binary.bytes;
+    if (bytes != approved->used)
+        return 5;
+    // Keep the normal execution path dependent on the external reference.
+    // Compare every byte, including the last sector, before any PE load.
     u8 block[4096];
     for (unsigned at = 0; at < bytes;) {
         unsigned n = bytes - at;
         if (n > sizeof(block))
             n = sizeof(block);
-        if (bytes >= 4096) {
-            if (!cf_sweep_read(install_sweep, at, block, n))
-                return msi_media_error(&msi_external->cf);
-        } else {
-            err = msi_stream_piece(msi_external, object, at, block, n);
-            if (err)
-                return err;
-        }
+        err = read_action_binary(&binary, at, block, n);
+        if (err)
+            return err;
         for (unsigned i = 0; i < n; i++)
             if (block[i] != approved->data[at + i])
                 return 5;

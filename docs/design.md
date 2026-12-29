@@ -2438,3 +2438,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 2026-12-29、日本語版 Windows 11 26H2 26300.10253。[非同期の名前付きパイプ](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-server-using-overlapped-i-o)、[CreateIoCompletionPort](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-createiocompletionport)、[CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex) と [GetQueuedCompletionStatus](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus) を参照。
 
 明示的に許可した名前のサーバー側ハンドルに限り、重なり合う I/O の開始、取り消しと完了ポートへの関連付けを受け付ける。完了通知と要求の回収はサービスのプロセス内に閉じる。別種のハンドルを渡した場合にファイル、ディレクトリ通知やソケットの共通処理へ転送しない。キャンセル依頼を出しても完了通知を消費するまでは同じ OVERLAPPED を再使用しない。
+
+### MSI 内の DLL の読み取り専用検査
+
+2026-12-29。日本語版 Windows 11 26H2 26300.10253 が比較対象。[Windows Installer の Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1) の Source は Binary のキー、Target はエクスポート名。[PE32+](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) のロード条件を登録や実行の前に調べるため、専用の入口を追加した。
+
+`--inspect-msi-action MEDIA BINARY_KEY EXPORT HOST.exe` を単独で使用する。所有者専用の読み取り媒体と、ホスト役の自作 PE を指定する。後者で通常の Machine と DLL 配置条件を選択する。seccomp 適用済みのワーカー 1 個に上限 8 MiB の非実行領域を予約する。プロセスのアドレス空間は 32 MiB 以下。仲介側は媒体読み取り、読了通知、診断だけを受理する。読了後は診断に限定する。通常と同じ PE 検査・インポート解決と指定した直接エクスポートの照合を行い、TLS 呼出し、DllMain、命令実行の前に終了する。媒体に書かれたコードをホスト命令として実行する機構もない。
+
+この検査は署名、利用権、動作、導入や実行承認を判定しない。通常のサービスは別途渡した参照 DLL と Binary の全バイトが一致しなければロードに進まない。検査でその許可を発行・保存する手段はない。検査と通常サービスが共有するのは長さ制限付きのストリーム取得処理。通常サービスと同様、PE の全仕様に対応するまでは最初の非対応項目で停止する。

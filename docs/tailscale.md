@@ -665,3 +665,16 @@ tools/tailscale-status "$scope" "$state"
 ## サービスとのローカル通信
 
 2026-12-29。[公式のサービス説明](https://tailscale.com/docs/reference/tailscaled) と [公開されている Windows の接続失敗例](https://github.com/tailscale/tailscale/issues/17863) から、階層のあるローカルパイプが必要になると判断した。実装では利用するサービスと末端の名前を明示する。[自作サービスとクライアント](../tests/svclocal/) の通信を確認した。1.106.6 の実際の利用名やアクセス権の確定、LocalAPI、第三者コードの起動、登録や接続には至っていない。
+
+### 手順 337 と 599 の PE 読み込み条件
+
+2026-12-29、Linux x86-64。1.106.6 の上記 2 媒体を読み取り専用で使用。事前に SHA-256 を照合してから次を実行する。`MSI64` と `MSIARM` は所有者の読み取りだけを許すファイル。実行前後のハッシュは一致した。
+
+```bash
+build/inchiki --inspect-msi-action "$MSI64" Wix4UtilCA_X64 WixQueryNativeMachine guest/system/x86_64.exe
+build/inchiki --inspect-msi-action "$MSIARM" Wix4UtilCA_A64 WixQueryNativeMachine guest/system/aarch64.exe
+build/inchiki --inspect-msi-action "$MSI64" TSCA CheckServiceDependencies guest/system/x86_64.exe
+build/inchiki --inspect-msi-action "$MSIARM" TSCA CheckServiceDependencies guest/system/aarch64.exe
+```
+
+初回は 337 が両方とも Guard CF slot initializer。x64 の RVA は 0x3f840、ARM64 は 0x417e0。いずれも CastGuard 予約先の初期値はゼロ。599 は x64 でインポート領域の未対応バイト、ARM64 媒体は Machine 0x14c のため停止。32 ビット x86 の結果を ARM64 成功に合算しない。DLL は実行していない。

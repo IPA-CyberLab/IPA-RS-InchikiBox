@@ -842,3 +842,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。svclocal と msilocal の PE・MSI、試験、パイプの許可検査は自作 MIT。既存の宣言を組み合わせてビルド専用の import library を作る。Clang、llvm-dlltool、lld-link 18.1.3 を継続使用し、公開報告からコード、画像、識別情報を取り込まない。
 
 2026-12-29。svcasync と msiasync のテスト用 PE、パッケージの生成、仲介処理は自作 MIT。既存の自作クライアント、API 宣言と Clang、llvm-dlltool、lld-link 18.1.3 を使う。外部由来の通信処理を組み込んでいない。
+
+2026-12-29。MSI 内の PE 読み取り検査、仲介ルール、試験は自作 MIT。既存の自作テスト PE、Clang と LLD 18.1.3 のみを使用。Tailscale 1.106.6 は別保管の検査データで、バイナリ、コード、表示素材の取り込みと配布は行わない。

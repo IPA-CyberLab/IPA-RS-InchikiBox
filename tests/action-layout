@@ -1,0 +1,69 @@
+#!/bin/bash
+# Read only our own PE fixtures. The inspector must never call DllMain,
+# TLS initializers, actions or the host executable.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/msiguard guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiguard/PACKAGES.sha256 ]]; then tools/author-msi --guarded-action; fi
+cmp tests/msiguard/PACKAGES.sha256 build/msiguard/PACKAGES.sha256
+(cd build/msiguard && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 12 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $code != "$rc" || -s $work/out ]] || ! grep -Fq "$text" "$work/err"; then
+        cat "$work/err" >&2
+        echo "expected $code $text, got $rc" >&2
+        exit 1
+    fi
+}
+for arch in x86_64 aarch64; do
+    other=x86_64
+    machine=aa64
+    if [[ $arch == x86_64 ]]; then other=aarch64; machine=8664; fi
+    media=$work/$arch.msi
+    cp "build/msiguard/$arch/Files.msi" "$media"
+    chmod 0400 "$media"
+    before=$(sha256sum "$media")
+    host=guest/system/$arch.exe
+    inspect=(--inspect-msi-action "$media" GuestActions)
+    for entry in Machine Cancel; do
+        expect 0 "no guest code executed, machine=0x000000000000$machine bytes=0x0000000000001400" \
+            "${inspect[@]}" "$entry" "$host"
+    done
+    expect 255 'DLL Machine mismatch' "${inspect[@]}" Machine "guest/system/$other.exe"
+    expect 255 'inspection missing direct export' "${inspect[@]}" machine "$host"
+    expect 255 'inspection MSI Binary 0x0000000000000002' --inspect-msi-action "$media" Wrong Machine "$host"
+    expect 255 'invalid action export name' "${inspect[@]}" 'Bad Export' "$host"
+    expect 255 'usage' "${inspect[@]}" Machine "$host" --state "$work/forbidden"
+    expect 255 'PE inspection must be the only mode' --large-exe "${inspect[@]}" Machine "$host"
+    [[ ! -e $work/forbidden && $(sha256sum "$media") == "$before" ]]
+    # Our action is the last aligned stream. Damage just the signature,
+    # then just a guard table flag in the otherwise valid MSI.
+    tail -c5120 "$media" | cmp - "tests/msiguard/$arch/Actions.dll"
+    for offset in 120 $((0x981)); do
+        bad=$work/$arch-$offset.msi
+        cp "$media" "$bad"
+        chmod 0600 "$bad"
+        printf '\x02' | dd of="$bad" bs=1 seek="$(($(stat -c%s "$bad") - 5120 + offset))" \
+            conv=notrunc status=none
+        chmod 0400 "$bad"
+        msg='PE signature'
+        if [[ $offset != 120 ]]; then msg='Guard CF function attributes'; fi
+        expect 255 "$msg" --inspect-msi-action "$bad" GuestActions Machine "$host"
+    done
+    echo "MSI $arch isolated metadata and direct export checks passed"
+done

@@ -173,6 +173,17 @@ static long allocate_worker(unsigned slot) {
             if (error)
                 return error;
         }
+    if (inspect_action) {
+        if (slot || clients != 1 || programs[slot].count)
+            return 22;
+        // The private slot is allocated in the reader after cloning. The
+        // broker never maps the MSI DLL or interprets a PE field.
+        u8 *bytes = worker_arena(ImageLimit + 1);
+        if (!bytes)
+            return 12;
+        programs[slot].dlls[0] = (Blob){bytes, ImageLimit};
+        programs[slot].count = 1;
+    }
     library_count = programs[slot].count;
     if (!library_count)
         dynamic_set = 0;
@@ -225,11 +236,11 @@ static long allocate_worker(unsigned slot) {
     int archive_service = archive_capacity && system_services && slot == 1;
     if (archive_service && msi_external)
         install_page = worker_arena(ArchiveBurst * ArchiveRow);
-    if ((check_media || archive_service || (slot == 1 && action_count)) && msi_external)
+    if ((check_media || inspect_action || archive_service || (slot == 1 && action_count)) && msi_external)
         install_sweep = worker_arena(sizeof(*install_sweep));
     // Media operations need the catalog and, for large streams, the
     // verification window before any optional UI allocations.
-    if (media_path)
+    if (media_path && !inspect_action)
         reserve_graphics();
     return 0;
 }
@@ -257,15 +268,81 @@ static int monitor_extent(const char *s, int *width, int *height) {
     *height = y;
     return 1;
 }
+// Isolated, non-executing PE compatibility check. This entry point has
+// no return to the normal switch, no guest call gates and no installer.
+static _Noreturn void inspect_action_metadata(long *files, long count) {
+    if (count != 5 || !msi_action_key((const char *)files[2]))
+        fail("usage: --inspect-msi-action MEDIA BINARY_KEY EXPORT HOST.exe", count);
+    const char *entry = (const char *)files[3];
+    unsigned size = 0;
+    while (entry[size]) {
+        if (size >= 127 || (u8)entry[size] < 33 || (u8)entry[size] > 126)
+            fail("invalid action export name", size);
+        ++size;
+    }
+    if (!size)
+        fail("empty action export name", 0);
+    if (!cap_resource(9, 32ul << 20))
+        fail("inspection memory limit", 0);
+    inspect_action = headless = dynamic_set = action_reads = 1;
+    action_credit = ImageLimit + 256 * 1024;
+    media_path = (const char *)files[1];
+    snapshot_program(0, files[4]);
+    set_image_path(&library_paths[0][0], 0, "Inspection.dll");
+    if (isolate(1, allocate_worker, prepare_broker_images))
+        fail("inspection channel", 0);
+    if (!msi_external || !msi_books || !install_sweep || library_count != 1)
+        fail("inspection working memory", 8);
+    // Copy into this worker's private, non-executable anonymous storage.
+    // No disk file, second worker, caller-provided code pointer or approval.
+    ActionBinary binary;
+    u32 status = open_action_binary(0, &binary);
+    if (status)
+        fail("inspection MSI Binary", status);
+    Blob *dll = &programs[0].dlls[0];
+    for (unsigned at = 0; at < binary.bytes;) {
+        unsigned n = binary.bytes - at;
+        if (n > 4096)
+            n = 4096;
+        status = read_action_binary(&binary, at, dll->data + at, n);
+        if (status)
+            fail("inspection MSI stream", status);
+        at += n;
+    }
+    Message seal = {.op = SealActionMedia};
+    if (rpc(&seal))
+        fail("inspection read closure", 0);
+    dll->used = binary.bytes;
+    libraries[0].room = image_room(binary.bytes);
+    // Run the very same structural checks as an approved package. Nothing
+    // reaches thread preparation, TLS callbacks, DllMain or instruction().
+    load_set(&programs[0].image, dll);
+    ExportTable *table = tables;
+    if (!table->deferred_base || libraries[0].dependency_count)
+        fail("inspection implicit dependency", 0);
+    Export *symbol = named_export(table, entry);
+    if (!symbol || symbol->forward[0] || !symbol->address)
+        fail("inspection missing direct export", 127);
+    say("MSI PE layout and direct export checked, no guest code executed, machine=");
+    hex(exe.machine);
+    say(" bytes=");
+    hex(binary.bytes);
+    say("\n");
+    quit(0);
+}
 void boot(long *args) {
     if (!prepare_process())
         fail("launch protection (no_new_privs, dump or core)", 0);
     discard_host_environment((u64 *)args);
     long count = args[0] - 1;
     long *files = args + 2;
+    if (count && same_option((char *)files[0], "--inspect-msi-action"))
+        inspect_action_metadata(files, count);
     const char *suffix[Clients] = {0};
     int size_given = 0, defer_child = 0;
     while (count) {
+        if (same_option((char *)files[0], "--inspect-msi-action"))
+            fail("PE inspection must be the only mode", 0);
         if (same_option((char *)files[0], "--large-exe")) {
             if (large_exe || count < 2)
                 fail("expected one large executable profile", 0);
