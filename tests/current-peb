@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/currentpeb && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/currentpeb/$arch.exe" </dev/null >"$work/out" 2>"$work/err" || {
+        cat "$work/err" >&2;exit 1
+    }
+    [[ ! -s $work/err ]]
+    printf 'current=1 image=1 threads=2 error=preserved' | cmp - "$work/out"
+    echo "$arch current PEB matches process information, loader and second thread"
+done

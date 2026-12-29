@@ -29,6 +29,7 @@ tests/lock-pool
 tests/fail-fast
 tests/denied-access
 tests/lookup-faults
+tests/current-peb
 tests/install-option
 tests/thread-stacks
 tests/shared-features

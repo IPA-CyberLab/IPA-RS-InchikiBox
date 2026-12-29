@@ -2946,3 +2946,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/install-option` を実行。両ゲストで複数指定、不一致、旧サービス、値の差し替えを拒否。自作 MSI で ABORT=1 の A/W 双方が先行アクション 2 件の後に 1602 を返してロールバック、ABORT=0 は成功。128 MiB で自作サービスの登録と相手 ISA からの状態・ファイル長の検査も成功。`tests/deploy.c` では不正なキー、モード混在、媒体名、UTF-16 上位バイトの変更も検査した。ARM64 Linux はローカルではクロスビルドのみ。
 
 [0e6aad2a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52471850449/job/162325175616) で `tests/sharedcpu/x86_64.exe` は `flags=64 diff=0 lse=0 size=4096 kind=131072 initial=2` で手元と一致。Windows 11 日本語版は未検証。
+
+2026-12-29。Linux x86-64 の `tests/current-peb` で両ゲストのプロセス照会と実行イメージ、2 スレッドの同一性および最終エラーの保持を確認。`tests/lookup-faults` の 40 名のうち ntdll は 2 名を解決。`tests/install-option` と 4 セッションの隔離試験も成功。ARM64 Linux はローカルではクロスビルドのみ。

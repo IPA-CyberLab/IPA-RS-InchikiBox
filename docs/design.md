@@ -2671,3 +2671,9 @@ Arm DDI 0602 の [PRFM 即値、2022-06](https://support.arm.com/documentation/d
 [Windows Installer の公開プロパティ、2021-01-07](https://learn.microsoft.com/en-us/windows/win32/msi/public-properties) と [MsiInstallProductW、2023-02-09](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiinstallproductw) に基づく限定対応。オペレーターが `--msi-property NAME=0` または `NAME=1` の全体を一つだけ許可し、アプリの MsiInstallProductA/W が同じ文字列を渡す。対象は明示した MSI だけ。アプリ・ブローカー・サービスの三者でそれぞれ要求の形式と適用結果を検査する。指定なし、条件の追加、違う値を許さない。コマンドはシェルに渡さない。導入先やメンテナンスを変える一部の標準プロパティは対象外。
 
 アプリ用の `tests/msioption` とサービス側の `guest/option` は別プロセスで実行。サービスは TARGETDIR と指定プロパティを MsiSetPropertyW で設定し、通常の INSTALL を呼ぶ。既存のファイル限定の選択フラグとは排他。DLL やサービスの個別承認は引き続き必要。MSI の全コマンド構文や Windows のポリシー全体は未対応。
+
+### 実行中のプロセス情報
+
+Windows 11 Win64 の [TEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-teb)、[PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb)、[NtQueryInformationProcess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationprocess) を確認。`RtlGetCurrentPeb` は現在のゲスト TEB の ProcessEnvironmentBlock を読み取る。返すのは 64 ビットのゲストアドレスで、ホスト側のポインターとして使わない。内部レイアウトは将来変更され得る。関数の公開可否と最終エラーの保持は自作の比較試験で確認する。
+
+別途、Microsoft の [NtCreateWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatewaitcompletionpacket)、[NtAssociateWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntassociatewaitcompletionpacket)、[NtCancelWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcancelwaitcompletionpacket)（各 2023-09-14）に基づき、自作の `tests/waitpacket` を追加。無名イベントとタイマーの通知、再利用、キャンセル、取り出し時のキーとデータを比較する。最初は Windows 参照専用。

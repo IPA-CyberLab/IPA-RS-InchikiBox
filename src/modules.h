@@ -133,7 +133,7 @@ static const char *public_export(const char *name) {
         "RtlFreeOemString", "RtlUnicodeStringToOemString", "RtlIsNameLegalDOS8Dot3",
         "RtlLocalTimeToSystemTime", "RtlTimeToSecondsSince1970", "RtlUnicodeToMultiByteSize",
         "RtlUniform", "RtlRestoreContext", "RtlQueryPerformanceCounter", "RtlQueryPerformanceFrequency",
-        "RtlWaitOnAddress", "RtlWakeAddressSingle", "RtlWakeAddressAll", "RtlGetCurrentPeb",
+        "RtlWaitOnAddress", "RtlWakeAddressSingle", "RtlWakeAddressAll",
         "RtlGetCurrentProcessorNumberEx", "RtlRemoveVectoredExceptionHandler",
         "RtlRemoveVectoredContinueHandler", "RtlSetUnhandledExceptionFilter",
         "NtWaitForAlertByThreadId", "NtAlertThreadByThreadId", "NtWaitForKeyedEvent",

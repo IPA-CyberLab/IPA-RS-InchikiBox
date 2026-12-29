@@ -924,3 +924,5 @@ tools/compare-bundle-record "$full" "$bundle_hash" 1106192 361782697 1 "$msi" "$
 2026-12-29。[Tailscale 公式、v1.106 以降](https://tailscale.com/docs/install/windows/msi) の `TS_WINUI=0` は Windows App SDK と Windowed UI を除外する指定。ほかの依存関係の免除ではない。サービス用の導入試験で使う場合、従来の 2 本の個別承認手順の末尾を `--msi-property TS_WINUI=0 --args TS_WINUI=0 --install-service tests/msioption/x86_64.exe guest/option/x86_64.exe` にする。両ディレクトリの SHA256SUMS と `tests/install-option` の結果を事前に確認した。
 
 Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e33195fc2`、1.106.6 amd64 で実行。従来と同じ 2 件の未解決名と GetProcAddress/127 で先頭ページ実行違反。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。プロパティ設定だけでは導入完了には至らない。
+
+2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `697cc4aa0bffa2dc4e353af79d0d968dd90d470b324e48a73f1561064c4b767a`。RtlGetCurrentPeb 対応後、直前の実行拒否の代わりに `invalid exception resume stack or alignment` が発生。復帰時にスタックポインター 0 を拒否した。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。ホストの検査条件は維持した。

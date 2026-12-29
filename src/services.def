@@ -1265,4 +1265,5 @@ SERVICE(BCryptDestroyHash, Bcrypt, 1, CngCall)
 SERVICE(BCryptHash, Bcrypt, 7, CngCall)
 SERVICE(ProcessPrng, BcryptPrimitives, 2, CngCall)
 SERVICE(BCryptGenRandom, Bcrypt, 4, CngCall)
+SERVICE(RtlGetCurrentPeb, Ntdll, 0, PlatformCall)
 #undef SERVICE

@@ -65,6 +65,10 @@ static u64 platform_api(unsigned id, const u64 *a) {
     case ApiGetNumaProcessorNode:
     case ApiGetNumaProcessorNodeEx:
         return topology_api(id, a);
+    case ApiRtlGetCurrentPeb:
+        // The worker owns the virtual process. Return its current
+        // thread's guest TEB pointer field without host dereferencing.
+        return load(TEB + 0x60, 8);
     case ApiNtQueryInformationProcess:
         return query_self(a);
     case ApiIsProcessorFeaturePresent:
