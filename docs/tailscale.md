@@ -611,3 +611,7 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 2026-12-29。現在の有効期間エラーと署名時点の検査を区別するため、[RFC 3161](https://www.rfc-editor.org/rfc/rfc3161.html) と [Windows の識別子](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/wincrypt.h#L1551-L1553) に基づいた [追加の読み取り](../tests/msidigest/stamp.ps1) を行う。対象は通常の RFC 3161 トークンが 1 個の場合。新しい v2.1 形式や旧式の副署名、複数値は未対応と記録する。[TryDecode](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.rfc3161timestamptoken.trydecode?view=windowsdesktop-10.0) が全体を消費し、[VerifySignatureForSignerInfo](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.rfc3161timestamptoken.verifysignatureforsignerinfo?view=windowsdesktop-10.0) が当該署名と時刻認証局の署名の対応を確認したときだけ `Bound` として時刻を表示する。トークンがない、または確認できない場合に未検証の時刻へ切り替えない。
 
 発行者証明書の期間内かを検査し、[VerificationTime](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.verificationtime?view=net-10.0) をその時刻とした発行者と時刻認証局の 2 件のチェーンを別に構築。現在時刻での検査を保ち、いずれも失効確認はキャッシュに限定する。キャッシュが当時の情報を持つ保証はない。Windows が有効と認めたという結論や、第三者の利用権、インストール許可には用いない。
+
+[4dcd7543 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52412518985/job/162127811487) で 1.106.6 の ARM64 媒体は Valid。TSCA と Wix4UtilCA_A64 は自作 PE、別の Windows API 読み取り、互換環境の測定で 2 本とも長さと SHA-256 が一致。PowerShell の Content はどちらも NotSigned。英語版 25H2 26200.10251 での比較である。
+
+2026-12-29。自作の手順 337 で公開された PE 規則に沿った 5 バイトの関数表、GuardFlags 0x10017500 と追加の予約欄を一緒に試験した。実 DLL の機能や許認可を検証したものではない。

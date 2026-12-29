@@ -5,6 +5,26 @@ typedef int (*MachineQuery)(Q, W *, W *);
 API __declspec(noreturn) void ExitProcess(D);
 API Q GetModuleHandleW(const W *);
 API MachineQuery GetProcAddress(Q, const char *);
+// The seven function entry points in this self-authored DLL are in
+// source order on the pinned LLVM targets. The assembler emits their
+// RVAs, not host addresses. The three exported actions are 16-byte
+// aligned and ES-eligible. Process-wide export suppression is off.
+// There are no delay imports and no address-taken import thunks.
+#undef ACTION
+#define ACTION __declspec(dllexport) __attribute__((aligned(16))) D __stdcall
+#define WITH_AUXILIARY_SLOTS
+extern const B action_targets[];
+__asm__(".section .rdata$gfids,\"dr\"\n"
+        ".globl action_targets\n"
+        "action_targets:\n"
+        ".rva unavailable\n.byte 0\n"
+        ".rva DllMain\n.byte 0\n"
+        ".rva Machine\n.byte 2\n"
+        ".rva Carry\n.byte 2\n"
+        ".rva Cancel\n.byte 2\n"
+        ".rva initialize\n.byte 0\n"
+        ".rva resolve_machine\n.byte 0\n"
+        ".text\n");
 #define WITH_DISPATCH_SLOT
 #define INITIAL_COOKIE 0x00002b992ddfa232ull
 #include "../cfguard/policy.h"

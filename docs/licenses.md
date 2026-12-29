@@ -808,3 +808,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。RDP 比較では参照用 Windows に付属する TerminalServer.admx をその環境内で読み取り、定義 3 件に対応する値の有無または整数のみを報告する。テンプレートと実装の断片は持ち出さない。比較用の証明書も従来どおり監査済み Node.js 24.21.0 の標準機能で都度生成する。
 
 2026-12-29。`tests/msidigest/stamp.ps1` は公開仕様と .NET 10 の比較機上の Rfc3161TimestampToken を使う独自の検査。ローカル時計の変更、ルートの追加、外部のサービスやタイムスタンプ発行、比較機の実装の配布は行わない。
+
+2026-12-29。`tests/msiguard/probe.h` 内の RVA 宣言と生成後の表検査は自作。既存の LLVM 18.1.3、Bash と coreutils のみで製作し、自作の DLL と対象 MSI のハッシュを更新。アセンブラーとリンカーの実装断片、外部 DLL、他社の MSI やデータは取り込まない。

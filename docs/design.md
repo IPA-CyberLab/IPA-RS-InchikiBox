@@ -2338,3 +2338,9 @@ Windows 11 比較用の仕様は Microsoft Learn の [Open](https://learn.micros
 2026-12-29。[GetAddrInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfow) と [GetNameInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getnameinfow) の数値形式とセッション内の名前を実装。狭い文字列も同じ経路を使う。AF_UNSPEC でローカルの両アドレスがある場合は IPv6、IPv4 の順を採用。ルート優先順位を含む Windows の全選択規則は未実装。数値のノードとサービス、AI_PASSIVE、AI_CANONNAME、AI_NUMERICHOST、AI_NUMERICSERV に対応。AI_V4MAPPED など未実装の要求はエラー。正引きのリストは 48 バイトの ADDRINFO と 16 バイトの sockaddr_in または 28 バイトの [sockaddr_in6](https://learn.microsoft.com/en-us/windows/win32/api/ws2ipdef/ns-ws2ipdef-sockaddr_in6_lh) を要素ごとに格納し、解放時にリストをたどらない。範囲 ID は 28 ビットの数値のゾーンを対象とし、ネットワーク接続には使わない。
 
 [082db265 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52417361143/job/162144271934) の iptext が終了 84。`2001:db8::5` 用の 11 文字の出力バッファーで InetNtopW が WSAEINVAL 10022 を返す経路。初回は文書の記載から 87 と予測した。実測を根拠に両入口を 10022 に変更し、狭い文字列でも同じ不足と 12 文字ちょうどの成功を検査する。すべての引数エラーの値は確定していない。
+
+### 自作の MSI で拡張した保護表を検査
+
+2026-12-29。[Microsoft PE metadata の GFIDS と export suppression](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) と [PE 仕様の GuardFlags](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#load-configuration-layout) を参照。手順 337、型 257 の自作 DLL に、5 個の予約欄、5 バイト幅の関数表、16 バイト境界の公開関数 3 件、GuardFlags 0x10017500 を組み合わせる。保護機能を実際に有効にするフラグや遅延読み込みの IAT、longjmp のエントリ、アドレスを取得した import thunk はない。TLS コールバック、クッキー、動的に取得した関数と移動後の呼び出し検査を併用する。
+
+`tools/msiguard-probe` はこの自作の未署名 DLL だけの生成手順。LLVM 18.1.3 はリンカー自身が作った 4 バイト幅の表とフラグを想定しており、当初 5 バイト版を直接指定したときは 2 項目に警告が出た。そこで中間出力にアセンブラーの RVA 宣言の 5 バイト表と通常の 4 バイト表の両方を作る。前提となる PE 形式、位置、全 7 エントリの一致・昇順、属性、整列を検査してから最終出力に 5 バイト版の参照とフラグを設定する。表の VA にある DIR64 再配置を保つ。最終 DLL は最初の検査用の生成結果と両 ISA とも同一バイト列。受け取った PE やロード時の書き換えには使わない。

@@ -4,7 +4,7 @@ source tools/workspace-env
 tools/toolchain
 for arch in x86_64 aarch64; do
     out=build/msiguard/$arch
-    mkdir -p "$out"
+    mkdir -p "$out/linked"
     [[ ! -e "$out/Actions.dll" ]]
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
@@ -15,8 +15,43 @@ for arch in x86_64 aarch64; do
     done
     clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
         -fno-stack-protector -DGUARDED_ACTION -Xclang -cfguard -c tests/msidll/actions.c -o "$out/actions.obj"
-    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /guard:cf /include:_load_config_used /include:_tls_used /out:"$out/Actions.dll" \
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /guard:cf /include:_load_config_used /include:_tls_used /include:action_targets /out:"$out/linked/Actions.dll" \
         "$out/actions.obj" "$out/kernel32.lib" "$out/msi.lib"
+    # Only for this original, unsigned link result. lld 18 emits GFIDS
+    # with four-byte rows. The assembler emitted the five-byte form in
+    # the same read-only section. Check every RVA and attribute before
+    # selecting that form as the last step in generating the fixture.
+    link=$out/linked/Actions.dll
+    inchiki_action_field() { od -An -v -tu"$2" -j "$1" -N "$2" "$link" | tr -d ' '; }
+    [[ $(stat -c%s "$link") == 5120 ]]
+    [[ $(inchiki_action_field 60 4) == 120 && $(inchiki_action_field 144 2) == 523 ]]
+    [[ $(inchiki_action_field 168 8) == $((0x180000000)) ]]
+    [[ $(inchiki_action_field 288 8) == 0 && $(inchiki_action_field 336 4) == 8192 && $(inchiki_action_field 340 4) == 320 ]]
+    [[ $(inchiki_action_field 2048 4) == 320 && $(inchiki_action_field 2184 8) == 7 && $(inchiki_action_field 2192 8) == $((0x10500)) ]]
+    table=$(inchiki_action_field 2176 8)
+    original=$((table - 0x180002000 + 0x800))
+    [[ $original == $((0xa5a)) || $original == $((0xa74)) ]]
+    previous=0
+    for i in {0..6}; do
+        offset=$((0x978 + i * 5))
+        target=$(inchiki_action_field "$offset" 4)
+        [[ $target == "$(inchiki_action_field "$((original + 4 * i))" 4)" ]]
+        ((target > previous && target >= 4096 && target < 5120))
+        previous=$target
+        flag=$(inchiki_action_field "$((offset + 4))" 1)
+        if ((i >= 2 && i <= 4)); then
+            ((flag == 2 && target % 16 == 0))
+        else
+            ((flag == 0))
+        fi
+    done
+    # The existing DIR64 relocation of the table VA remains in place.
+    # The IAT and jump tables have no entries. No signature is present.
+    [[ $(inchiki_action_field 2208 8) == 0 && $(inchiki_action_field 2216 8) == 0 &&
+       $(inchiki_action_field 2224 8) == 0 && $(inchiki_action_field 2232 8) == 0 ]]
+    cp "$link" "$out/Actions.dll"
+    printf '\x78\x21' | dd of="$out/Actions.dll" bs=1 seek=2176 conv=notrunc status=none
+    printf '\0\x75\x01\x10' | dd of="$out/Actions.dll" bs=1 seek=2192 conv=notrunc status=none
 done
 (cd build/msiguard && sha256sum */Actions.dll >SHA256SUMS)
 cmp tests/msiguard/SHA256SUMS build/msiguard/SHA256SUMS
