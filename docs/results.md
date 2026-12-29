@@ -3066,3 +3066,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 の `tests/cpu.c` で SIB と変位を含む LEA の書換え、直後の X 取り消し、ページ末尾の NOP、次ページにまたがる即値と権限変更、同一アドレスへの別画像割当てを検査。失敗時の命令ポインター、最初の禁止アドレス、書き込み前のレジスターを個別に照合。直接 syscall・svc 拒否、サービス、6 構成のインストーラー分離試験に合格。Linux ARM64 本体はクロスビルドと ELF 監査。
 
 2026-12-29。Linux x86-64 で `tests/service-group` の正常な起動順、制御、停止に加え、停止報告を欠く ServiceMain の終了を個別サービスと共有サービスで検知。x64 と ARM64 それぞれマーカー出力、診断、親終了 255 を確認。通常終了も `tests/control` で 4 通り合格。`cpu localwait systems mailbox scm arena`、命令・メモリ・サービス、インストーラー 6 構成で分離を確認。Linux ARM64 本体はクロスビルドと ELF 監査。
+
+2026-12-29。Linux x86-64、`tests/installer-messages`。従来の本体ではエラーと警告が -1 になり、UI の呼び出しがなかった。修正後は自作の x64・ARM64 両 PE で静音時 0、エラーと警告の外部 UI 応答 1 と 2、フィルター時 0、番号 0 の接頭辞なしを確認。`tests/msialert/expected.txt` は暫定の独自期待値。Windows の出力は別途収集する。Linux ARM64 本体はクロスビルド・ELF 監査。インストーラー隔離 6 構成に合格。

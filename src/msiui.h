@@ -26,22 +26,55 @@ static u64 msi_set_external(u64 proc, u32 mask, u64 context) {
     msi_ui.context = proc ? context : 0;
     return old;
 }
+// For an authored field zero the positive number in field one may
+// select a localized header. Prefer the package's own Error table.
+static int msi_message_header(MsiSession *s, unsigned category, MsiText *result) {
+    MsiData *db = msi_books + s->index;
+    MsiTable *t = msi_table(db, MSI_LITERAL("Error"));
+    if (t) {
+        if (s->index == MsiBooks && msi_catalog_load(msi_external, db, t))
+            return 0;
+        if (t->rows && (!t->data || !msi_columns_limit(t, "Error Message", 1, 1, MsiRows)))
+            return 0;
+        for (unsigned i = 0; i < t->rows; i++)
+            if (msi_int(t, i, 0) == (int)category) {
+                *result = db->strings[msi_raw(t, i, 1)];
+                return !!result->n;
+            }
+    }
+    MsiText lang = msi_get(s, MSI_LITERAL("ProductLanguage"));
+    if (msi_same(lang, MSI_LITERAL("1041")))
+        *result = category == 1 ? MSI_LITERAL("エラー [1]。") :
+                  category == 2 ? MSI_LITERAL("警告 [1]。") : MSI_LITERAL("情報 [1]。");
+    else if (msi_same(lang, MSI_LITERAL("1033")))
+        *result = category == 1 ? MSI_LITERAL("Error [1]. ") :
+                  category == 2 ? MSI_LITERAL("Warning [1]. ") : MSI_LITERAL("Info [1]. ");
+    else
+        return 0;
+    return 1;
+}
 static u32 msi_notify(u32 session, u32 type, u32 record) {
     MsiSession *s = msi_session(session);
     MsiObject *o = msi_lookup(record);
     if (!s || !o || o->kind != MsiRecord || msi_ui.dispatching)
         return ~0u;
     unsigned category = type >> 24;
-    // INFO and USER messages with a field-zero format. No built-in
-    // dialogs, action scheduling, progress bar or host logging.
-    if (category != 3 && category != 4)
+    // No built-in dialogs, action scheduling, progress bar or host
+    // logging. A numbered error without an explicit format requires
+    // a separate message lookup, which is not implemented here.
+    if (category < 1 || category > 4)
         return ~0u;
-    // A positive INFO message number changes field zero itself, even
-    // with a quiet or filtered UI. Reusing a record repeats the prefix.
-    if (category == 4 && (int)msi_integer(msi_cell(record, 1)) > 0) {
-        if (!msi_same(msi_get(s, MSI_LITERAL("ProductLanguage")), MSI_LITERAL("1041")))
+    if (category <= 2) {
+        const MsiCell *f = msi_cell(record, 0);
+        if (!f || !f->length)
             return ~0u;
-        MsiText prefix = MSI_LITERAL("情報 [1]。");
+    }
+    // Mutate field zero even with a quiet or filtered UI. Reusing a
+    // record repeats the prefix. USER has no numeric header.
+    if (category != 3 && (int)msi_integer(msi_cell(record, 1)) > 0) {
+        MsiText prefix;
+        if (!msi_message_header(s, category, &prefix) || prefix.n > MsiStringMax)
+            return ~0u;
         const MsiCell *format = msi_cell(record, 0);
         if (!format || !format->length || format->length > MsiStringMax - prefix.n)
             return ~0u;
@@ -68,7 +101,7 @@ static u32 msi_notify(u32 session, u32 type, u32 record) {
     if (!block || block->kind != MsiCallbackText)
         fail("installer callback buffer", text);
     discard(block);
-    if (!result && category == 3 && msi_ui_level != 2)
+    if (!result && category != 4 && msi_ui_level != 2)
         return ~0u;
     return result;
 }
