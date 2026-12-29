@@ -578,3 +578,7 @@ done
 2026-12-29。`tests/winsock` でセッション内の IPv6 専用 TCP と UDP を追加確認した。ホストのループバック、外部の認証・中継、トンネルへの接続は引き続きできない。
 
 [2b88c105 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52411761799/job/162125271901) は AMD64 の公式 1.106.6 で 2 本とも自作 PE の長さと SHA-256 が互換環境と一致。[4dcd7543 の同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52412518985/job/162127811581) でも別の Windows 読み取り処理と一致した。MSI 自体は Valid。Content での DLL 2 本の結果は共に NotSigned、None、verified=False。メモリ上での判定方法の適用可否を含め、個々の署名は未検証とする。
+
+### 署名判定の対照試験
+
+2026-12-29。参照用 Windows の PowerShell 7 で `./tests/msidigest/control.ps1` を実行する。ネットワークからの媒体取得は不要。自作の未署名 PE は SHA-256 一致を、インストール済みの比較用 DLL と EXE はファイル名での検査で Authenticode が Valid であることを前提とする。ファイルは共有書き込みと削除を許可せずに開き、同じ内容を [PowerShell 7.6 の Content](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6#-sourcepathorextension) に、拡張子、先頭にドットのある拡張子、ファイル名の 3 通りで渡す。署名済み入力が利用できなければ未検証。未署名の入力の承認や、承認時の証明書の違いは失敗とする。OS の証明書ストアは変更しない。

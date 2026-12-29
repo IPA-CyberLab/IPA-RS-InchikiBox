@@ -87,6 +87,8 @@ jobs:
           git -c core.autocrlf=false fetch --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
           git -c core.autocrlf=false checkout --detach FETCH_HEAD
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'commit mismatch' }
+          $controlError = $null
+          try { ./tests/msidigest/control.ps1 } catch { $controlError = $_; Write-Warning $_ }
           $mediaError = $null
           if ($env:CHECK_PUBLIC_MSI -eq 'true') {
             try { ./tests/installer-signature.ps1 -FetchPublicMedia } catch { $mediaError = $_; Write-Warning $_ }
@@ -94,5 +96,6 @@ jobs:
           $comparisonError = $null
           try { ./tests/rdp-windows.ps1 } catch { $comparisonError = $_; Write-Warning $_ }
           ./tests/reference.ps1 -SmokeOnly -DisposableClipboard -DisposableRegistry
+          if ($controlError) { throw $controlError }
           if ($mediaError) { throw $mediaError }
           if ($comparisonError) { throw $comparisonError }
