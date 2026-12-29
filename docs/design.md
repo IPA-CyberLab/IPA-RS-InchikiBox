@@ -2332,3 +2332,9 @@ Windows 11 比較用の仕様は Microsoft Learn の [Open](https://learn.micros
 2026-12-29。[RFC 3596](https://www.rfc-editor.org/rfc/rfc3596.html) と [RFC 6761 6.3](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.3) を参照。`localhost` とセッション端末名の AAAA は ::1、::1 の ip6.arpa は localhost。A と AAAA、IPv4 と IPv6 の PTR は有効期限を分ける。要求元 PE、Dnscache の PE、仲介プロセスで同じレコードの型・名前を確認し、応答側が選んだ別名や型が違う応答は拒否する。外部サーバーは未構成。
 
 [DnsQuery_W](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsquery_w) と A、UTF8 でも [DNS_RECORDW](https://learn.microsoft.com/en-us/windows/win32/api/windnsdef/ns-windnsdef-dns_recordw) の共通ヘッダーの後の [DNS_AAAA_DATA](https://learn.microsoft.com/en-us/windows/win32/api/windnsdef/ns-windnsdef-dns_aaaa_data) にネットワーク順の 16 バイトを格納する。正引きの ANY は使用できるローカルの A、AAAA をこの順に返す。リスト全体を専用の単一割り当てとし、[DnsFree](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsfree) は呼び出し元が改変できる次要素や名前のポインターを使わない。
+
+### Winsock のアドレスリストと逆引き
+
+2026-12-29。[GetAddrInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfow) と [GetNameInfoW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getnameinfow) の数値形式とセッション内の名前を実装。狭い文字列も同じ経路を使う。AF_UNSPEC でローカルの両アドレスがある場合は IPv6、IPv4 の順を採用。ルート優先順位を含む Windows の全選択規則は未実装。数値のノードとサービス、AI_PASSIVE、AI_CANONNAME、AI_NUMERICHOST、AI_NUMERICSERV に対応。AI_V4MAPPED など未実装の要求はエラー。正引きのリストは 48 バイトの ADDRINFO と 16 バイトの sockaddr_in または 28 バイトの [sockaddr_in6](https://learn.microsoft.com/en-us/windows/win32/api/ws2ipdef/ns-ws2ipdef-sockaddr_in6_lh) を要素ごとに格納し、解放時にリストをたどらない。範囲 ID は 28 ビットの数値のゾーンを対象とし、ネットワーク接続には使わない。
+
+[082db265 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52417361143/job/162144271934) の iptext が終了 84。`2001:db8::5` 用の 11 文字の出力バッファーで InetNtopW が WSAEINVAL 10022 を返す経路。初回は文書の記載から 87 と予測した。実測を根拠に両入口を 10022 に変更し、狭い文字列でも同じ不足と 12 文字ちょうどの成功を検査する。すべての引数エラーの値は確定していない。

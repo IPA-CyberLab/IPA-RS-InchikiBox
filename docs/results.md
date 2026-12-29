@@ -2677,3 +2677,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 ### IPv6 の DNS レコードとキャッシュ
 
 2026-12-29。Linux x86-64 で `tools/host && tools/unit && tests/winsock && tests/network-services && tests/system-services` の関連部分。netloop、scm、systems と各スクリプトを確認。自作 [DNS クライアント](../tests/dns/SHA256SUMS) の両 ISA と [ネットワークサービス](../guest/network/SHA256SUMS) の両 ISA の 4 組で localhost と端末名の AAAA、IP6.ARPA、A と AAAA の交互照会、ANY、循環させたリストの解放、外部通信の拒否を確認した。仲介層で A と AAAA の独立した期限切れ、型と所有名の取り違えを検査。更新した [システムサービス](../guest/system/SHA256SUMS) も 4 組で自作 MSI の導入と別 ISA での再読込を確認した。IPv6 の DNS 試験は private 指定に限定し Windows 比較環境で外部の問い合わせを発生させない。
+
+2026-12-29。Linux x86-64 で `tools/host && tests/winsock && tests/network-services && tests/system-services`。更新した [iptext](../tests/iptext/SHA256SUMS) と [wslookup](../tests/wslookup/SHA256SUMS) は両 ISA で成功。アプリとサービスの ISA 4 組で IPv6 と IPv4 のアドレスリスト、相互の逆引き、解放、スコープ付き数値と不正入力を確認。数値として表現できる外部アドレスへの接続も 10013 で拒否した。Windows 比較の wslookup は ::1 の数値変換のみ。iptext 旧版で失敗した比較実行 082db265 と、旧版を含んだ 3e03b60b はこの修正版の合格に含めない。

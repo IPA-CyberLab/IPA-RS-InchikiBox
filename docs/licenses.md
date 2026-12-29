@@ -802,3 +802,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`src/ipnumber.h` と `tests/iptext` は自作。Win32 API と RFC 4291、5952 の規則を参照。既存の LLVM 18.1.3 で `tools/iptext-probe` から CRT なしの PE を 1 本ずつ生成。自作の wsname のインポート定義を再利用し、他のネットワークライブラリを組み込まない。
 
 2026-12-29。`guest/network` の名前解決、`guest/system` との共通処理、`tests/dns` を自作ソースから LLVM 18.1.3 と既存の自作インポート定義で各 ISA ごとに 1 回生成した。実装と試験の変更に対応するハッシュは各ディレクトリの SHA256SUMS に記録。ネットワークサービス、システムサービスともサーバー試験向けで CRT や外部の DNS 実装には依存しない。
+
+2026-12-29。自作の `tests/wslookup` と追加ケースを含む更新版 `tests/iptext` の PE を LLVM 18.1.3 で各 ISA ごとに 1 回生成した。再生成は `tools/wslookup-probe` と `tools/iptext-probe`。インポート定義も既存の自作定義から作成し、Windows のヘッダー、ライブラリ、CRT は未使用。

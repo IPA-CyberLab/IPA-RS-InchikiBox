@@ -1,0 +1,21 @@
+LIBRARY WS2_32.dll
+EXPORTS
+WSAStartup
+WSACleanup
+WSAGetLastError
+gethostname
+GetHostNameW
+getaddrinfo
+GetAddrInfoW
+freeaddrinfo
+FreeAddrInfoW
+getnameinfo
+GetNameInfoW
+inet_pton
+InetPtonW
+inet_ntop
+InetNtopW
+htons
+socket
+connect
+closesocket

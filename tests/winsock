@@ -26,6 +26,12 @@ for arch in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/iptext/$arch.exe"
     echo "IPv6 guest=$arch text, layout, size and error checks passed"
 done
+(cd tests/wslookup && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/wslookup/$arch.exe"
+    timeout 10 build/inchiki --args private "tests/wslookup/$arch.exe"
+    echo "IPv6 guest=$arch forward, reverse and scoped address checks passed"
+done
 (cd tests/wsname && sha256sum -c SHA256SUMS)
 for arch in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/wsname/$arch.exe"

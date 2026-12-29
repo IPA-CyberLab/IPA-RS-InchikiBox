@@ -57,7 +57,11 @@ void start(void) {
     W shortText[12];
     CHECK(!InetNtopW(23, bytes, shortText, 11), 83);
     int small = WSAGetLastError();
-    CHECK(small == 87, small == 10022 ? 84 : 85);
+    // Windows Server 2025 returns WSAEINVAL for this exact one-short case.
+    CHECK(small == 10022, small == 87 ? 84 : 85);
+    char narrow[12];
+    CHECK(!inet_ntop(23, bytes, narrow, 11) && WSAGetLastError() == 10022, 90);
+    CHECK(inet_ntop(23, bytes, narrow, 12) == narrow && equal(narrow, "2001:db8::5"), 91);
     CHECK(inet_pton(23, "1::2::3", bytes) == 0, 86);
     CHECK(!InetPtonW(23, L"::ffff:256.0.0.1", bytes), 87);
     CHECK(!InetPtonW(23, L"1:2:3:4:5:6:7:8:9", bytes), 88);

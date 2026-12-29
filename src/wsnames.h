@@ -41,7 +41,7 @@ static u64 wsa_ntop(const u64 *a, int wide) {
     if (family != NetInet && family != NetInet6)
         return error(NetFamily);
     if (!a[1] || !a[2] || !a[3])
-        return error(87);
+        return error(NetInvalid);
     char text[IpTextSize];
     if (family == NetInet6)
         ip_format6(text, access_at(a[1], 16, R));
@@ -49,12 +49,50 @@ static u64 wsa_ntop(const u64 *a, int wide) {
         ip_format(text, __builtin_bswap32(load(a[1], 4)));
     unsigned size = ip_length(text) + 1;
     if (a[3] < size)
-        return error(87);
+        return error(NetInvalid);
     ip_write_name(access_at(a[2], size * (wide ? 2 : 1), W), wide, text);
     return a[2];
 }
-// One interface, one address family. An ADDRINFOW, its optional name,
-// and its sockaddr_in belong to one typed process-local guest allocation.
+// Winsock names may carry a numeric zone. InetPton itself only accepts an
+// address. Include '%' and up to ten decimal digits in the temporary text.
+enum { WsNodeSize = IpTextSize + 11 };
+static void wsa_ip6_text(char *text, const u8 *addr, u32 scope) {
+    ip_format6(text, addr);
+    if (scope) {
+        unsigned n = ip_length(text);
+        text[n++] = '%';
+        ip_digits(text + n, scope);
+    }
+}
+static int wsa_ip6_node(char *node, u8 *addr, u32 *scope) {
+    char *end = node;
+    while (*end && *end != '%')
+        ++end;
+    if (!*end)
+        return ip_parse6(node, addr);
+    const char *zone = end + 1;
+    unsigned number;
+    if (!ip_decimal(&zone, 0x0fffffff, &number) || *zone)
+        return 0;
+    *end = 0;
+    int ok = ip_parse6(node, addr);
+    *end = '%';
+    if (ok)
+        *scope = number;
+    return ok;
+}
+static int wsa_lookup(const char *node, unsigned type, char *canon) {
+    Message lookup = {0};
+    if (dns_query_local(node, type, 0, &lookup))
+        return 0;
+    if (lookup.c != type || dns_record_type(lookup.a) != type || !dns_key_matches(lookup.a, node))
+        fail("inconsistent Winsock address lookup", type);
+    dns_text(lookup.a, canon);
+    return 1;
+}
+// Each element has an LLP64 ADDRINFO followed by its sockaddr_in or
+// sockaddr_in6. Keep all elements and the single canonical name inside
+// one typed allocation. Free never traverses guest-provided links.
 static u32 wsa_addresses(const u64 *a, int wide) {
     if (!a[3])
         return wsa_name_error(NetFault);
@@ -63,17 +101,17 @@ static u32 wsa_addresses(const u64 *a, int wide) {
         return wsa_name_error(NetUninitialized);
     if (!a[0] && !a[1])
         return wsa_name_error(NetNameMissing);
-    unsigned flags = 0, type = 0, proto = 0;
+    unsigned flags = 0, family = 0, type = 0, proto = 0;
     if (a[2]) {
         const u8 *hint = access_at(a[2], 48, R);
         flags = decode(hint, 4);
-        unsigned family = decode(hint + 4, 4);
+        family = decode(hint + 4, 4);
         type = decode(hint + 8, 4);
         proto = decode(hint + 12, 4);
-        if (flags & ~7u || decode(hint + 16, 8) || decode(hint + 24, 8) || decode(hint + 32, 8) ||
+        if (flags & ~15u || decode(hint + 16, 8) || decode(hint + 24, 8) || decode(hint + 32, 8) ||
             decode(hint + 40, 8))
             return wsa_name_error(NetInvalid);
-        if (family && family != 2)
+        if (family && family != NetInet && family != NetInet6)
             return wsa_name_error(NetFamily);
         if (type && type != 1 && type != 2)
             return wsa_name_error(10044);
@@ -86,56 +124,77 @@ static u32 wsa_addresses(const u64 *a, int wide) {
         proto = type == 1 ? 6 : 17;
     if (!type && proto)
         type = proto == 6 ? 1 : 2;
+    if (((flags & 4) && !a[0]) || ((flags & 8) && !a[1]))
+        return wsa_name_error(NetNameMissing);
     unsigned port = 0;
     if (a[1]) {
         char service[16];
         if (!ip_read_name(a[1], wide, service, sizeof service))
-            return wsa_name_error(NetServiceMissing);
+            return wsa_name_error(flags & 8 ? NetNameMissing : NetServiceMissing);
         const char *digits = service;
-        if (*digits && (!ip_decimal(&digits, 65535, &port) || *digits))
-            return wsa_name_error(NetServiceMissing);
+        if ((!*digits && (flags & 8)) ||
+            (*digits && (!ip_decimal(&digits, 65535, &port) || *digits)))
+            return wsa_name_error(flags & 8 ? NetNameMissing : NetServiceMissing);
     }
-    u32 ip = flags & 1 ? 0 : NetLocalAddress; // AI_PASSIVE
-    char canon[StationLength + 1] = {0};
+    int v4 = family != NetInet6, v6 = family != NetInet;
+    int local = a[0] || !(flags & 1); // NULL + AI_PASSIVE gives wildcard addresses.
+    u32 ip = local ? NetLocalAddress : 0, scope = 0;
+    u8 ip6[16] = {0};
+    ip6[15] = local;
+    char canon[WsNodeSize] = {0};
     if (a[0]) {
         char node[256];
         if (!ip_read_name(a[0], wide, node, sizeof node))
             return wsa_name_error(NetNameMissing);
-        if (ip_parse(node, &ip))
+        if (ip_parse(node, &ip)) {
+            v6 = 0;
             ip_format(canon, ip);
-        else {
-            Message lookup = {0};
+        } else if (wsa_ip6_node(node, ip6, &scope)) {
+            v4 = 0;
+            wsa_ip6_text(canon, ip6, scope);
+        } else {
             if (flags & 4)
                 return wsa_name_error(NetNameMissing);
             if (!*node)
-                ip_station(canon);
-            else {
-                if (dns_query_local(node, DnsTypeA, 0, &lookup))
-                    return wsa_name_error(NetNameMissing);
-                dns_text(lookup.a, canon);
-            }
-            ip = NetLocalAddress;
+                ip_station(node);
+            v6 = v6 && wsa_lookup(node, DnsTypeAaaa, canon);
+            v4 = v4 && wsa_lookup(node, DnsTypeA, canon);
         }
     }
+    unsigned count = v4 + v6;
+    if (!count)
+        return wsa_name_error(NetNameMissing);
     unsigned has_name = (flags & 2) && a[0];
     unsigned extra = has_name ? (ip_length(canon) + 1) * (wide ? 2 : 1) : 0;
-    Block *b = allocate(64 + extra, NetAddressList);
+    unsigned end = count * 80;
+    Block *b = allocate(end + extra, NetAddressList);
     if (!b)
         return wsa_name_error(8);
     u64 base = address_of(b);
     u8 *out = pool + b->offset;
-    encode(out + 4, 4, 2);
-    encode(out + 8, 4, type);
-    encode(out + 12, 4, proto);
-    encode(out + 16, 8, 16);
-    if (has_name) {
-        encode(out + 24, 8, base + 64);
-        ip_write_name(out + 64, wide, canon);
+    for (unsigned i = 0; i < count; ++i) {
+        int six = v6 && !i;
+        unsigned af = six ? NetInet6 : NetInet;
+        u8 *p = out + i * 80;
+        encode(p + 4, 4, af);
+        encode(p + 8, 4, type);
+        encode(p + 12, 4, proto);
+        encode(p + 16, 8, six ? 28 : 16);
+        encode(p + 32, 8, base + i * 80 + 48);
+        if (i + 1 < count)
+            encode(p + 40, 8, base + 80);
+        encode(p + 48, 2, af);
+        encode(p + 50, 2, __builtin_bswap16(port));
+        if (six) {
+            memcpy(p + 56, ip6, 16);
+            encode(p + 72, 4, scope);
+        } else
+            encode(p + 52, 4, __builtin_bswap32(ip));
     }
-    encode(out + 32, 8, base + 48);
-    encode(out + 48, 2, 2);
-    encode(out + 50, 2, __builtin_bswap16(port));
-    encode(out + 52, 4, __builtin_bswap32(ip));
+    if (has_name) {
+        encode(out + 24, 8, base + end);
+        ip_write_name(out + end, wide, canon);
+    }
     save(a[3], 8, base);
     return 0;
 }
@@ -144,19 +203,37 @@ static u32 wsa_reverse(const u64 *a, int wide) {
         return wsa_name_error(NetUninitialized);
     if ((!a[2] && !a[4]) || ((u32)a[6] & ~31u))
         return wsa_name_error(NetInvalid);
-    Message m = {0};
-    u32 status = net_address(&m, a[0], a[1]);
-    if (status)
-        return wsa_name_error(status);
-    char host[16], service[6];
-    if (m.view == NetLocalAddress && !(a[6] & 2))
-        memcpy(host, "localhost", 10);
-    else {
-        if (a[2] && (a[6] & 4) && !(a[6] & 2))
+    if (!a[0] || (int)a[1] < 16)
+        return wsa_name_error(NetFault);
+    char host[WsNodeSize], service[6];
+    const char *ptr = 0;
+    const u8 *p = access_at(a[0], 16, R);
+    unsigned family = decode(p, 2);
+    if (family == NetInet6) {
+        if ((int)a[1] < 28)
+            return wsa_name_error(NetFault);
+        p = access_at(a[0], 28, R);
+        unsigned scope = decode(p + 24, 4);
+        if (scope > 0x0fffffff)
+            return wsa_name_error(NetUnsupported);
+        wsa_ip6_text(host, p + 8, scope);
+        if (!scope && !decode(p + 8, 8) && !decode(p + 16, 7) && p[23] == 1)
+            ptr = DNS_REVERSE6;
+    } else if (family == NetInet) {
+        u32 ip = __builtin_bswap32(decode(p + 4, 4));
+        ip_format(host, ip);
+        if (ip == NetLocalAddress)
+            ptr = DNS_REVERSE;
+    } else
+        return wsa_name_error(NetFamily);
+    ip_digits(service, __builtin_bswap16(decode(p + 2, 2)));
+    if (a[2] && !(a[6] & 2)) {
+        Message answer = {0};
+        if (ptr && !dns_query_local(ptr, DnsTypePtr, 0, &answer))
+            memcpy(host, "localhost", 10);
+        else if (a[6] & 4)
             return wsa_name_error(NetNameMissing);
-        ip_format(host, m.view);
     }
-    ip_digits(service, m.b);
     unsigned nh = ip_length(host) + 1, ns = ip_length(service) + 1, unit = wide ? 2 : 1;
     if ((a[2] && (u32)a[3] < nh) || (a[4] && (u32)a[5] < ns))
         return wsa_name_error(NetFault);
