@@ -1000,3 +1000,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 `tests/linkcheck` は自作 MIT の比較用 PE。`tools/linkcheck-probe` は既存の LLVM ツールと sed で自作の 355 バイトを数値列に変換して組み込む。Windows の Shell、COM と SHCreateMemStream は正規 Windows で比較時にインポートするだけで配布しない。対象ファイルの探索指示や実行を行わない。
 
 `tools/author-msi --shortcuts`、`tests/msishortcut`、`tests/install-shortcuts` と対応するコードは自作 MIT。試験の ICO は自作 1 ピクセルの構造体。第三者の画像やアイコンはコミットにも配布物にも含めない。ユーザー指定媒体の Icon ストリームは当該セッションの私有データとしてのみ取り扱う。
+
+2026-12-29。`tests/msishortcut` の両検査 PE は追加ブロックの検査を含め LLVM 18.1.3 で更新。`tests/shelltarget.hex` は自作の固定データから自作 C コードで生成した検査入力。Windows からの抽出物、シェルライブラリや新しい依存は含めない。従来と同じテスト専用、MIT。

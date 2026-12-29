@@ -1,8 +1,8 @@
-// The machine view is a small, immutable tree supplied by the target
-// profile. It never consults HKCU, the broker environment, or host files.
-// Both registry views have the same built-in version values. There is
-// no implied sharing of any subsequently implemented mutable software key.
+// Read-only machine view. The built-in version branch cannot be
+// shadowed. Package software keys use this volume's own registry budget
+// and are visible only to the 64-bit view.
 #include "target.h"
+#define CLASSES_HIVE 0xffffffff80000000ul
 #define MACHINE_HIVE 0xffffffff80000002ul
 static const Name machine_keys[] = {{u""},
                                     {u"SOFTWARE"},
@@ -23,6 +23,23 @@ enum {
     VersionEntries = sizeof(version_entries) / sizeof(*version_entries)
 };
 static u64 machine_epoch;
+static const Name class_root = {u"Software\\Classes"};
+static int machine_software(const Name *path) {
+    return name_equal_folded(path, machine_keys + 1) ||
+           (subkey(path, machine_keys + 1) && !name_equal_folded(path, machine_keys + 2) &&
+            !subkey(path, machine_keys + 2));
+}
+static unsigned machine_saved(const Name *path) {
+    return registry_key_at(registry->keys, path, 1);
+}
+static unsigned machine_software_root(unsigned view) {
+    return view & KeyView32 ? 0 : machine_saved(machine_keys + 1);
+}
+static int machine_extended(unsigned node) {
+    unsigned i = node - MachineVersion;
+    return node > MachineVersion && i <= KeyLimit && registry->keys[i].machine &&
+           registry->keys[i].path.ch[0] && !registry->keys[i].deleted;
+}
 static void machine_entry(RegistryValue *v, unsigned index) {
     v->name = version_entries[index].name;
     v->type = version_entries[index].type;
@@ -51,7 +68,12 @@ static u32 machine_open(unsigned owner, unsigned base, KeyHandle parent, const N
         return 87;
     if (access & ~KeyAll)
         return 50;
-    Name path = machine_keys[base];
+    if (!view)
+        view = parent.access & (KeyView32 | KeyView64);
+    if (base > MachineVersion && (view & KeyView32))
+        return 50;
+    Name path = base > MachineVersion ? registry->keys[base - MachineVersion].path :
+                                        machine_keys[base];
     unsigned pos = units(&path), n = units(name);
     if (pos)
         path.ch[pos++] = '\\';
@@ -61,26 +83,70 @@ static u32 machine_open(unsigned owner, unsigned base, KeyHandle parent, const N
     unsigned node = base + 1;
     while (node <= MachineVersion && !name_equal_folded(&path, machine_keys + node))
         node++;
-    if (node > MachineVersion)
-        return 2;
+    if (node > MachineVersion) {
+        unsigned saved = machine_saved(&path);
+        if (!saved || (view & KeyView32))
+            return 2;
+        node = MachineVersion + saved;
+    }
     if (access & ~(KeyQuery | KeyEnumerate | KeyNotify | 0x20000u))
         return 5;
     unsigned index = key_slot(owner);
     if (index == OpenCount)
         return 4;
-    if (!view)
-        view = parent.access & (KeyView32 | KeyView64);
     registry->opened[owner][index] = (KeyHandle){MachineBase + node, access | view, 0};
     m->c = 2;
     m->a = issue_number(index, KeyBase, KeyTags, &registry->count[owner], registry->tags[owner]);
     return 0;
 }
-static void machine_summary(unsigned node, Message *m) {
+// Merge the built-in Microsoft branch with immediate product children
+// of SOFTWARE. Both the summary and the index honor the parent's view.
+static unsigned machine_child(unsigned node, unsigned view, unsigned index) {
+    if (node > MachineVersion) {
+        unsigned child = child_index(node - MachineVersion, index);
+        return child ? MachineVersion + child : 0;
+    }
+    if (node == MachineVersion)
+        return 0;
+    unsigned root = node == 1 ? machine_software_root(view) : 0;
+    if (!root)
+        return index ? 0 : node + 1;
+    unsigned prefix = units(machine_keys + 1) + 1;
+    unsigned built = 1;
+    for (unsigned pos = 0; pos <= KeyLimit; pos++) {
+        unsigned child = child_index(root, pos);
+        if (built && (!child || earlier_key(machine_keys + 2, &registry->keys[child].path, prefix))) {
+            if (!index)
+                return 2;
+            index--;
+            built = 0;
+        }
+        if (!child)
+            break;
+        if (!index--)
+            return MachineVersion + child;
+    }
+    return 0;
+}
+static void machine_summary(unsigned node, unsigned view, Message *m) {
+    if (node > MachineVersion) {
+        registry_key_summary(&registry->keys[node - MachineVersion], m);
+        return;
+    }
     RegistryKey key = {.path = machine_keys[node], .written = machine_epoch};
     if (node < MachineVersion) {
         key.children = 1;
         const Name *child = machine_keys + node + 1;
         key.max_child = units(child) - key_leaf(child);
+        unsigned root = node == 1 ? machine_software_root(view) : 0;
+        if (root) {
+            const RegistryKey *other = registry->keys + root;
+            key.children += other->children;
+            if (key.max_child < other->max_child)
+                key.max_child = other->max_child;
+            if (key.written < other->written)
+                key.written = other->written;
+        }
     } else {
         key.values = VersionEntries;
         for (unsigned i = 0; i < VersionEntries; i++) {
@@ -97,7 +163,7 @@ static void machine_summary(unsigned node, Message *m) {
 }
 static u32 machine_operation(unsigned owner, KeyHandle base, Message *m, unsigned n) {
     unsigned node = base.key - MachineBase;
-    if (node > MachineVersion)
+    if (node > MachineVersion && !machine_extended(node))
         return 6;
     if (m->op == CloseKey)
         return 0; // predefined handle
@@ -112,12 +178,12 @@ static u32 machine_operation(unsigned owner, KeyHandle base, Message *m, unsigne
         if (m->op == IndexKey) {
             if (!(base.access & KeyEnumerate))
                 return 5;
-            if (m->a || node == MachineVersion)
+            node = machine_child(node, base.access, m->a);
+            if (!node)
                 return 259;
-            node++;
         } else if (!(base.access & KeyQuery))
             return 5;
-        machine_summary(node, m);
+        machine_summary(node, base.access, m);
         return 0;
     }
     Name name = {0};
@@ -128,6 +194,16 @@ static u32 machine_operation(unsigned owner, KeyHandle base, Message *m, unsigne
         return machine_open(owner, node, base, &name, m);
     if (!(base.access & KeyQuery))
         return 5;
+    if (node > MachineVersion) {
+        unsigned key = node - MachineVersion;
+        if (m->op == QueryValue) {
+            RegistryValue *v = find_value(key, &name);
+            return v ? registry_query(v, m) : 2;
+        }
+        if (m->op == IndexValue)
+            return n ? 87 : registry_info(key, &name, m);
+        return m->op == ReadValueInfo ? registry_info(key, &name, m) : 50;
+    }
     unsigned index = 0, count = node == MachineVersion ? VersionEntries : 0;
     if (m->op == IndexValue) {
         if (n)
@@ -147,4 +223,17 @@ static u32 machine_operation(unsigned owner, KeyHandle base, Message *m, unsigne
     if (m->op == QueryValue)
         return registry_query(&value, m);
     return registry_value_info(&value, m);
+}
+// Per-machine classes can be read through HKCR when there is no user
+// overlay. Merged user/machine views require separate name resolution.
+static u32 machine_classes(unsigned owner, Message *m, unsigned n) {
+    if (m->op == CloseKey)
+        return 0;
+    if (find_key(&class_root))
+        return 50;
+    unsigned root = machine_saved(&class_root);
+    if (!root)
+        return 2;
+    KeyHandle h = {MachineBase + MachineVersion + root, KeyAll, 0};
+    return machine_operation(owner, h, m, n);
 }

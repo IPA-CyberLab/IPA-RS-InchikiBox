@@ -399,6 +399,8 @@ static void state_load(void) {
     pos = reg_load(p, pos, used);
     pos = load_service_record(p, pos, used);
     pos = load_product_record(p, pos, used);
+    if (!saved_product.fields[ProductId].ch[0] && registry_key_at(registry->keys, machine_keys + 1, 1))
+        fail("machine software without product", pos);
     load_identities(p, pos, used);
     if (saved_service.bound) {
         MemoryFile *service = find_disk(&saved_service.image);

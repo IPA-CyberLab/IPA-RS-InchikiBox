@@ -1,6 +1,6 @@
 // Registry data follows the file records. Handles and deleted keys are
 // process-lifetime objects and never enter the persistent image.
-enum { KeyExtras = 0x8000, KeyExtraBytes = 14 };
+enum { KeyExtras = 0x8000, MachineKey = 0x4000, KeyExtraBytes = 14 };
 static unsigned reg_save(u8 *p, unsigned used) {
     unsigned keys = 0, values = 0;
     if (!registry)
@@ -13,7 +13,7 @@ static unsigned reg_save(u8 *p, unsigned used) {
         if (4 + KeyExtraBytes + n * 2 > SlotBytes - used)
             fail("state key size", i);
         encode(p + used, 2, i);
-        encode(p + used + 2, 2, n | KeyExtras);
+        encode(p + used + 2, 2, n | KeyExtras | (k->machine ? MachineKey : 0));
         encode(p + used + 4, 8, k->written);
         encode(p + used + 12, 2, k->max_child);
         encode(p + used + 14, 2, k->max_name);
@@ -55,10 +55,10 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
         if (used - pos < 4)
             fail("short state key", i);
         unsigned index = decode(p + pos, 2), field = decode(p + pos + 2, 2);
-        unsigned n = (field & ~KeyExtras) * 2;
+        unsigned n = (field & ~(KeyExtras | MachineKey)) * 2;
         pos += 4;
         // Old snapshots have no time. Keep zero until the next write.
-        RegistryKey record = {0};
+        RegistryKey record = {.machine = !!(field & MachineKey)};
         if (field & KeyExtras) {
             if (used - pos < KeyExtraBytes)
                 fail("short state key metadata", i);
@@ -72,24 +72,36 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
             pos += KeyExtraBytes;
         }
         if (!index || index > KeyLimit || registry->keys[index].path.ch[0] || n > used - pos ||
-            !registry_name(&record.path, p + pos, n, 1) || find_key(&record.path))
+            !registry_name(&record.path, p + pos, n, 1) ||
+            registry_key_at(registry->keys, &record.path, record.machine) ||
+            (record.machine && (!(field & KeyExtras) || !machine_software(&record.path))))
             fail("invalid state key", i);
         registry->keys[index] = record;
         pos += n;
     }
     // A path cannot outlive any of its parents. IDs need not be consecutive.
     for (unsigned i = 1; i <= KeyLimit; i++) {
+        unsigned machine = registry->keys[i].machine;
         Name name = registry->keys[i].path;
         for (unsigned j = 0; name.ch[j]; j++) {
             if (name.ch[j] == '\\') {
                 name.ch[j] = 0;
-                if (!find_key(&name))
+                if (!registry_key_at(registry->keys, &name, machine))
                     fail("orphan state key", i);
                 name.ch[j] = '\\';
             }
         }
-        if (name.ch[0])
+        if (name.ch[0] && !machine)
             add_child_key(&name);
+        else if (machine && key_leaf(&name)) {
+            unsigned leaf = key_leaf(&name);
+            name.ch[leaf - 1] = 0;
+            RegistryKey *parent = registry->keys + registry_key_at(registry->keys, &name, 1);
+            parent->children++;
+            unsigned len = units(&registry->keys[i].path) - leaf;
+            if (len > parent->max_child)
+                parent->max_child = len;
+        }
     }
     for (unsigned i = 0; i < values; i++) {
         if (used - pos < 8)
@@ -100,6 +112,8 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
         Name name = {0};
         if (!key || key > KeyLimit || !registry->keys[key].path.ch[0] || n + size > used - pos ||
             !registry_name(&name, p + pos, n, 0) || !valid_type(type, size) ||
+            (registry->keys[key].machine &&
+             name_equal_folded(&registry->keys[key].path, machine_keys + 1)) ||
             find_value(key, &name))
             fail("invalid state value", i);
         RegistryValue *v = &registry->values[i];

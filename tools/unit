@@ -22,7 +22,7 @@ for name in "${units[@]}"; do
     tools/preflight "$out"
     case $name in
         measure|profile|typing) ;;
-        shelllink) "$out" | cmp - tests/shelllink.hex ;;
+        shelllink) "$out" | cmp - tests/shelltarget.hex ;;
         packed)
             "$out"
             for invalid in q p m s x r b h d v l i u o e f; do "$out" "$invalid"; done ;;

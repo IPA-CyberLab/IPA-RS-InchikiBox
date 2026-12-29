@@ -2900,3 +2900,11 @@ Windows Installer 5.0 の [ProcessComponents](https://learn.microsoft.com/en-us/
 Windows Installer 5.0 の [CreateShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/createshortcuts-action)、[Shortcut](https://learn.microsoft.com/en-us/windows/win32/msi/shortcut-table)、[Icon](https://learn.microsoft.com/en-us/windows/win32/msi/icon-table) に基づき、選択済みファイルを参照する非広告リンクを作成。インストール操作の該当時点で対象、引数、作業先を確定する。リンク先は原価計算でローカルになった File 行の完全パスに限り、作業先は計算済みフォルダーに限定。説明、表示方法、ボリューム番号、ファイルサイズとアイコン参照を記録する。同一キーの ICO は 1 個だけを共有する。Icon 表は Binary 表とは独立の名前空間に結び、実行イメージの許可対象にしない。
 
 [ICO のファイル構造](https://devblogs.microsoft.com/oldnewthing/20101018-00/?p=12513) はディレクトリと各画像の範囲を確認し、画像自体はデコードしない。ICO は 1 MiB・64 項目まで。PE 内アイコンや表示リソースの指定は未対応。リンクと ICO は同一の私有ボリュームの範囲内で、選択 CAB メンバーの後、仲介側の原本キャッシュの前に格納する。容量、重複、親ディレクトリ、登録の検証を経て一括確定。スタートアップフォルダー内のリンクを作っても、起動権限や自動実行は付与しない。
+
+### 導入先ごとのレジストリの読み取り
+
+[Windows Installer 5.0 Registry 表](https://learn.microsoft.com/en-us/windows/win32/msi/registry-table) のマシン単位導入に備え、既存のキー予算を共有し、キーの永続識別にハイブを含めた。従来のデータは HKCU のまま。利用者からの HKLM は読み取り専用に保つ。製品の 64 ビット側 Software と組込み Microsoft を別に管理し、製品で OS の版を上書きできない。保存時の親子関係、復元時の所属、同名キー、列挙を区別する。HKCR で利用者とマシンの Classes の統合が必要なら未対応とする。製品キーを与える処理は別に検証する。
+
+### ID リストを持たないローカルリンク
+
+[MS-SHLLINK 10.0 2.5.4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/2224d03c-f417-44a0-81e3-df169938ba72) の 788 バイトのブロックに固定パスを両形式で記録し、HasExpString と PreferEnvironmentPath を設定。環境変数を参照しないよう対象パスの % を拒否する。LinkInfo だけでは Windows の IShellLinkW がこの入力のパスを返さなかったため。実在する対象の探索、リンクの移動後の追跡や起動は対象外。

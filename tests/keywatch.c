@@ -123,11 +123,64 @@ static void pressure(void) {
     drop(0, e);
     CHECK(!event->refs && !observing[0] && !observing[1]);
 }
+static void machine_views(void) {
+    static Registry data;
+    registry = &data;
+    const Name samples[] = {{u"Software"}, {u"Software\\Zoo"}, {u"Software\\Classes"},
+                            {u"Software\\Classes\\Sample"}, {u"Software\\Alpha"}};
+    for (unsigned i = 0; i < sizeof samples / sizeof(*samples); i++) {
+        CHECK(machine_software(samples + i));
+        data.keys[i + 1] = (RegistryKey){.path = samples[i], .machine = 1};
+    }
+    data.keys[1].children = 3;
+    data.keys[1].max_child = 7;
+    data.values[0] = (RegistryValue){.key = 4, .type = 4, .size = 4, .data = {6}};
+    count_key_value(data.values, 1);
+    CHECK(!machine_software(machine_keys + 2) && !machine_software(machine_keys + 3));
+    CHECK(!machine_software(&(Name){u"SYSTEM\\Config"}));
+    CHECK(!find_key(samples) && !find_key(samples + 3) && !child_index(0, 0));
+    unsigned read = KeyQuery | KeyEnumerate;
+    Message open = key(0, OpenKey, MACHINE_HIVE, u"Software", read);
+    CHECK(!open.value);
+    u32 root = open.a;
+    Message summary = ask(0, (Message){.op = ReadKeyInfo, .value = root});
+    CHECK(!summary.value && decode(summary.data + 8, 4) == 4 && decode(summary.data + 12, 4) == 18);
+    const char *names[] = {"Alpha", "Classes", "Microsoft", "Zoo"};
+    for (unsigned i = 0; i < 4; i++) {
+        Message row = ask(0, (Message){.op = IndexKey, .value = root, .a = i});
+        CHECK(!row.value);
+        unsigned j = 0;
+        while (names[i][j]) {
+            CHECK(decode(row.data + KeySummaryBytes + 2 * j, 2) == (unsigned)names[i][j]);
+            j++;
+        }
+        CHECK(row.n == KeySummaryBytes + j * 2);
+    }
+    CHECK(ask(0, (Message){.op = IndexKey, .value = root, .a = 4}).value == 259);
+    CHECK(key(0, OpenKey, root, u"Alpha", KeySet).value == 5);
+    CHECK(key(0, OpenKey, root, u"Zoo", read | KeyView32).value == 2);
+    Message classes = key(0, OpenKey, root, u"classes", read);
+    CHECK(!classes.value);
+    Message app = key(0, OpenKey, classes.a, u"SAMPLE", read);
+    CHECK(!app.value && write(0, app.a, 42) == 5);
+    Message alias = key(0, OpenKey, CLASSES_HIVE, u"Sample", read);
+    CHECK(!alias.value);
+    Message value = ask(0, (Message){.op = QueryValue, .value = alias.a, .c = 1, .a = 4});
+    CHECK(!value.value && value.a == 4 && value.n == 4 && value.data[0] == 6);
+    CHECK(key(1, OpenKey, USER_HIVE, u"Software\\Classes\\Sample", read).value == 2);
+    CHECK(!key(1, CreateKey, USER_HIVE, u"Software\\Classes", KeyAll).value);
+    CHECK(key(0, OpenKey, CLASSES_HIVE, u"Sample", read).value == 50);
+    CHECK(!key(1, DeleteKey, USER_HIVE, u"Software\\Classes", 0).value);
+    CHECK(registry->keys[4].machine && data.values[0].key == 4);
+    registry_release(0);
+    registry_release(1);
+}
 void boot(void) {
     static Registry data;
     registry = &data;
     isolate();
     blocking();
     pressure();
+    machine_views();
     quit(0);
 }

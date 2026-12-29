@@ -1,4 +1,4 @@
-// HKEY_CURRENT_USER is a private namespace in the broker. No Linux
+// User keys and product-owned machine keys stay private to the broker. No Linux
 // configuration files, Windows hive files or process pointers are used.
 #include "encoding.h"
 enum {
@@ -23,7 +23,7 @@ typedef struct {
     Name path;
     u64 written;
     unsigned children, max_child, values, max_name, max_data;
-    unsigned refs, deleted;
+    unsigned refs, deleted, machine;
 } RegistryKey;
 typedef struct {
     Name name;
@@ -80,11 +80,14 @@ static int registry_name(Name *name, const u8 *p, unsigned bytes, int path) {
     name->ch[bytes / 2] = 0;
     return 1;
 }
-static unsigned find_key(const Name *path) {
+static unsigned registry_key_at(const RegistryKey *keys, const Name *path, unsigned machine) {
     for (unsigned i = 1; i <= KeyLimit; i++)
-        if (registry->keys[i].path.ch[0] && name_equal_folded(&registry->keys[i].path, path))
+        if (keys[i].machine == machine && keys[i].path.ch[0] && name_equal_folded(&keys[i].path, path))
             return i;
     return 0;
+}
+static unsigned find_key(const Name *path) {
+    return registry_key_at(registry->keys, path, 0);
 }
 static RegistryValue *find_value(unsigned key, const Name *name) {
     for (unsigned i = 0; i < ValueLimit; i++) {
@@ -177,7 +180,7 @@ static unsigned child_index(unsigned parent, unsigned index) {
     unsigned ids[KeyLimit], count = 0;
     for (unsigned i = 1; i <= KeyLimit; i++) {
         RegistryKey *k = &registry->keys[i];
-        if (!direct_key(k, path, prefix))
+        if (k->machine != registry->keys[parent].machine || !direct_key(k, path, prefix))
             continue;
         unsigned position = count++;
         while (position && earlier_key(&k->path, &registry->keys[ids[position - 1]].path, prefix)) {
@@ -205,7 +208,8 @@ static void registry_key_summary(const RegistryKey *k, Message *m) {
 static unsigned remove_key(unsigned key) {
     RegistryKey *k = &registry->keys[key];
     for (unsigned i = 1; i <= KeyLimit; i++)
-        if (!registry->keys[i].deleted && subkey(&registry->keys[i].path, &k->path))
+        if (!registry->keys[i].machine && !registry->keys[i].deleted &&
+            subkey(&registry->keys[i].path, &k->path))
             return 5;
     RegistryKey *parent = key_parent(&k->path);
     key_changed(k, 0);
@@ -384,6 +388,8 @@ static unsigned registry_operation(unsigned owner, Message *m) {
     m->n = 0;
     KeyHandle base = {0, KeyAll, 0};
     KeyHandle *opened = 0;
+    if (handle == CLASSES_HIVE || handle == (u32)CLASSES_HIVE)
+        return machine_classes(owner, m, n);
     if (handle == MACHINE_HIVE || handle == (u32)MACHINE_HIVE)
         return machine_operation(owner, (KeyHandle){MachineBase, KeyAll, 0}, m, n);
     if (handle != USER_HIVE && handle != (u32)USER_HIVE) {

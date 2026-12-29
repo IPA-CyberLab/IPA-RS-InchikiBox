@@ -4,7 +4,7 @@
 API int GetFileSizeEx(Q, Q *);
 API int ReadFile(Q, void *, D, D *, void *);
 API int GetVolumeInformationW(const W *, W *, D, D *, D *, D *, W *, D);
-static B data[1024];
+static B data[1536];
 static D used, volume;
 static D load_file(const W *name, int read) {
     Q file = CreateFileW(name, 0x80000000, 7, 0, 3, 0x80, 0), length;
@@ -34,7 +34,7 @@ static void read_link(const W *name, D bytes, int startup) {
     D size = load_file(name, 1);
     CHECK(value(0, 4) == 76 && value(4, 4) == 0x21401 && value(12, 1) == 192 &&
           value(19, 1) == 70, 16);
-    CHECK(value(20, 4) == (startup ? 0xf2 : 0xd6) && value(52, 4) == bytes, 17);
+    CHECK(value(20, 4) == (startup ? 0x020002f2 : 0x020002d6) && value(52, 4) == bytes, 17);
     CHECK(value(60, 4) == (startup ? 7 : 1), 18);
     D info = value(76, 4), id = value(88, 4);
     CHECK(info <= size - 76 && id < info && value(76 + id + 8, 4) == volume, 19);
@@ -52,6 +52,12 @@ static void read_link(const W *name, D bytes, int startup) {
     if (startup)
         pos = text(pos, L"--instance");
     pos = text(pos, L"C:\\Inchiki\\Installer\\Badge.ico");
+    CHECK(value(pos, 4) == 788 && value(pos + 4, 4) == 0xa0000001, 27);
+    for (D i = 0; i < 260; i++) {
+        D unit = i < sizeof(target) / 2 ? target[i] : 0;
+        CHECK(value(pos + 8 + i, 1) == unit && value(pos + 268 + 2 * i, 2) == unit, 28);
+    }
+    pos += 788;
     CHECK(value(pos, 4) == 0 && size == pos + 4, 23);
 }
 void start(void) {

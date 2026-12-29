@@ -1,4 +1,4 @@
-// MS-SHLLINK 10.0, sections 2.1, 2.3 and 2.4. This writer accepts
+// MS-SHLLINK 10.0, sections 2.1, 2.3, 2.4 and 2.5.4. This writer accepts
 // canonical local file targets supplied by the caller. No ID list,
 // environment expansion, UNC resolution or executable lookup.
 #pragma once
@@ -46,14 +46,17 @@ static unsigned shortcut_write(u8 *out, unsigned capacity, const LocalShortcut *
     // LocalBasePath needs a lossless ANSI representation as well as the
     // Unicode copy. Only the shared ASCII subset is handled for now.
     for (unsigned i = 0; i < target.n; i++)
-        if (target.p[i] > 0x7e)
+        if (target.p[i] > 0x7e || target.p[i] == '%')
             return 0;
     enum { Header = 76, Info = 36, Volume = 17, Local = Info + Volume };
     const unsigned suffix = Local + target.n + 1, wide = suffix + 1;
     const unsigned wide_suffix = wide + 2 * (target.n + 1), bytes = wide_suffix + 2;
     const LinkString strings[] = {link->description, link->working, link->arguments, link->icon};
     const unsigned bits[] = {4, 16, 32, 64};
-    unsigned flags = 0x82, total = Header + bytes + 4;
+    // PreferEnvironmentPath lets IShellLinkW return a local path even
+    // without an ID list. The second copy must be a literal, no variables.
+    enum { Environment = 788 };
+    unsigned flags = 0x02000282, total = Header + bytes + Environment + 4;
     for (unsigned i = 0; i < 4; i++) {
         if (!strings[i].n)
             continue;
@@ -101,6 +104,12 @@ static unsigned shortcut_write(u8 *out, unsigned capacity, const LocalShortcut *
         for (unsigned j = 0; j < strings[i].n; j++)
             encode(at + 2 + 2 * j, 2, strings[i].p[j]);
         at += 2 + 2 * strings[i].n;
+    }
+    encode(at, 4, Environment);
+    encode(at + 4, 4, 0xa0000001);
+    for (unsigned i = 0; i < target.n; i++) {
+        at[8 + i] = target.p[i];
+        encode(at + 268 + 2 * i, 2, target.p[i]);
     }
     return total;
 }

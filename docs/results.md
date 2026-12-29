@@ -3098,3 +3098,7 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。`a9dc78d3` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52513039100/job/162463307660) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52513039100/job/162463307288) の CI が成功。部品登録と機能選択は両ホスト上の両ゲストで確認。物理ベアメタルの証明には含めない。
 
 `tests/install-shortcuts` は Linux x86-64 上で両 ISA の自作 MSI の 4500 で 50 を再現してから実装。両方を導入でき、保存先を各 ISA で開き直してリンク 2 件のパス、引数、作業先、表示方法、サイズ、ボリューム番号、共通アイコン 1 件、元の MSI の SHA-256 を照合した。未定義のプロパティ、不正な名前、範囲外のアイコン、未知の操作で失敗し、各保存先のハッシュは不変。読み取りには自作の検査プログラムを使い、Windows シェルでの一致は別に評価する。ARM64 本体はクロスビルドと静的監査。
+
+2026-12-29。Linux x86-64 で `tests/keywatch.c` が製品用テストキーを使い、Software 配下の列挙順、バージョン領域の保護、同名の利用者キーとの分離、Classes からの読み取りを確認。`tests/key-storage`、同 `keytimes`、`tests/watch-pairs registry` も成功。`tests/machinever` は AMD64 と ARM64 とも `10.0.26300.10253`、終了 0。新しい製品を導入した実績には含めない。
+
+2026-12-29。`86562a1b` [Windows Server 2025 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52514475882/job/162468100918) で `linkcheck` の通常パス、raw パス、説明、作業先、引数、アイコン、表示の一致ビットは順に `124,126,127,126,127`。第 3 形式を採用。WSH は旧 355 バイトで対象が空、説明の日本語が ? に変換され引数も不一致。IShellLinkW とは別に新旧を比較する。Linux x86-64 の `tools/unit shelllink` と同じ単体検査で新形式 1,143 バイトの境界、末尾、ゼロ埋めを検査。`tests/install-shortcuts` で両ゲストが 2 本ずつ読み、両形式の対象が一致。保存後の再読込、失敗時に変更を残さない試験も通過。
