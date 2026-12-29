@@ -5,6 +5,8 @@
 enum {
     WaitPacketSlots = 16,
     WaitPacketBytes = 40,
+    PacketAll = 0x1f0001,
+    PacketGenericAll = 0x10000000,
     PacketCancelled = 0xc0000120u,
     PacketPending = 0x103,
     PacketBusy = 0xc00000efu
@@ -95,8 +97,11 @@ static u32 wait_packet_request(unsigned owner, Message *m) {
     if (m->op == NewWaitPacket) {
         if (handle)
             return NtBadParameter;
-        if (m->a & ~0x1f0001u)
+        // Map GENERIC_ALL only to the operations of this unnamed
+        // packet. It confers no rights on a target event or IOCP.
+        if (m->a & ~(PacketGenericAll | PacketAll))
             return NtUnsupported;
+        u32 rights = m->a & PacketGenericAll ? PacketAll : m->a;
         unsigned index = free_slot(owner, OpenCount);
         if (index == OpenCount)
             return NtTooManyHandles;
@@ -104,7 +109,7 @@ static u32 wait_packet_request(unsigned owner, Message *m) {
             WaitPacket *w = &wait_packets[owner][i];
             if (!w->refs) {
                 *w = (WaitPacket){.refs = 1};
-                handles[owner][index] = (Handle){.packet = w, .rights = m->a};
+                handles[owner][index] = (Handle){.packet = w, .rights = rights};
                 m->value = issue_handle(owner, index);
                 return 0;
             }

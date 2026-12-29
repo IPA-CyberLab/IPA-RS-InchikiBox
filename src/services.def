@@ -1276,4 +1276,7 @@ SERVICE(RtlGetCurrentProcessorNumberEx, Ntdll, 1, PlatformCall)
 SERVICE(NtQueryPerformanceCounter, Ntdll, 2, NativeSyncCall)
 SERVICE(RtlQueryPerformanceCounter, Ntdll, 1, ClockCall)
 SERVICE(RtlQueryPerformanceFrequency, Ntdll, 1, ClockCall)
+SERVICE(RtlWaitOnAddress, Ntdll, 4, NativeSyncCall)
+SERVICE(RtlWakeAddressSingle, Ntdll, 1, NativeSyncCall)
+SERVICE(RtlWakeAddressAll, Ntdll, 1, NativeSyncCall)
 #undef SERVICE

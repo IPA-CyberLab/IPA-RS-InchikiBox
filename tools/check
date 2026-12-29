@@ -40,6 +40,8 @@ tests/wait-packets
 tests/lazy-commit
 tests/native-clock
 tests/thread-copies
+tests/packet-rights
+tests/address-interoperation
 tests/random-bytes
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout

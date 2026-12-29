@@ -30,6 +30,12 @@ static u32 cancel_status(u64 h, unsigned remove) {
 static void test_wait_packets(void) {
     u64 port = wait_object(CreatePort, 0, 0);
     u64 event = wait_object(OpenEvent, 0, 0);
+    CHECK(object_reply((Message){.op = NewWaitPacket, .a = PacketGenericAll | 0x40}).c ==
+          NtUnsupported);
+    u64 full = wait_object(NewWaitPacket, PacketGenericAll, 0);
+    CHECK(lookup(0, full)->rights == PacketAll && cancel_status(full, 1) == PacketCancelled);
+    CHECK(!object_reply(associate_request(full, port, event, 0)).c && !cancel_status(full, 1));
+    close_wait_object(full);
     u64 primary = wait_object(NewWaitPacket, 1, 0);
     u64 second = wait_object(NewWaitPacket, 0x1f0001, 0);
     IoPort *p = lookup(0, port)->port;

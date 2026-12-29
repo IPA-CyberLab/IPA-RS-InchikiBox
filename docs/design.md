@@ -2725,3 +2725,15 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。Win32 の [GetCurrentThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthread)、[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle)、[アクセス権](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights)、[GetThreadId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadid)、[GetExitCodeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodethread) の公開契約を使用。疑似ハンドルは複製した時点のゲストスレッドに固定し、別のスレッドからも同じ ID と終了状態を参照する。終了時のスタック解放、元のハンドルのクローズ、複製の寿命を分離した。
 
 既存のプロセス内のスレッド表を参照し、元のハンドルと各複製の権限・保護属性を分ける。待機、照会、優先度、APC、コンテキスト、一時停止と再開には各操作のアクセス権が必要。権限拡大は拒否し、同時 64 件、プロセス通算 960 件を超えると枯渇エラー。番号は再使用しない。プロセスをまたぐ複製、継承、セキュリティ記述子の再評価は未対応。Linux の FD は発行しない。
+
+### 無名の待機完了通知のアクセスマスク
+
+2026-12-29。Win32 の [汎用アクセス権](https://learn.microsoft.com/en-us/windows/win32/secauthz/generic-access-rights)、[MapGenericMask](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-mapgenericmask)、[NtCreateWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatewaitcompletionpacket) に従い、作成時の `GENERIC_ALL` をこのオブジェクトで実装済みの権限へ展開する。上位ビットをハンドルに残さない。明示した未対応ビットがあれば拒否。関連付けは引き続き別のハンドル表で完了ポート、待機対象、同期権限を独立に確認する。
+
+`tests/packetaccess` は 15 のマスクごとに、作成エラーか、付与マスク、関連付け、取消の結果を十六進で記録する。付与マスクは [NtQueryObject](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryobject) の公開 ObjectBasicInformation を取得できる環境のみ。未実装機能は `-`、照会失敗は `?`、作成失敗は `!` で識別。汎用の読み書き・実行と MAXIMUM_ALLOWED への写像、Windows の正確な付与ビットは実測後に確定する。
+
+### NT と Win32 のアドレス待機
+
+2026-12-29。Windows 11 の [WaitOnAddress](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress)、[単独起床](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-wakebyaddresssingle)、[一斉起床](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-wakebyaddressall)、[NT の時間指定](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntwaitforsingleobject) を参照。3 個の RTL 名の存在は 3464dd1e の自作 `ntlookup` で Windows 11 ARM64 25H2 と Windows Server 2025 x64 の双方で確認。非公開部分の ABI は [NtDoc の引数説明](https://ntdoc.m417z.com/rtlwaitonaddress) を補助に自作試験で検証する。開発版では NT の 100 ns 単位の符号付き期限を使用。
+
+待機のキーはプロセスと仮想アドレス。共通キューの登録順で 1 人または全員を起こす。登録側の ABI を保存し、RTL では成功が 0、時間切れは 258 で LastError を保持。Win32 の時間切れは FALSE とエラー 1460。TLS コールバック等からのブロックは禁止。即時アクションの通常の実行フレームは既存のスケジューラで待機できる。

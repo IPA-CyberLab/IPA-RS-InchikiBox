@@ -148,6 +148,27 @@ static void wait_words(void) {
     CHECK(!threads[2].regs[0] && load(TEB_AT(2) + 0x68, 4) == 1460);
     address_api(ApiWakeByAddressAll, &a);
     CHECK(threads[1].state == Runnable && threads[1].regs[0] == 1 && !threads[2].regs[0]);
+    // Native and Win32 callers share FIFO order, but their results and
+    // last-error handling remain specific to the interface that blocked.
+    running = 1;
+    save(TEB + 0x68, 4, 77);
+    enqueue_address(a);
+    block_deadline(LOCAL_WAIT, 0, ~0ul, 1);
+    running = 3;
+    address_api(ApiWaitOnAddress, args);
+    running = 2;
+    save(TEB + 0x68, 4, 88);
+    enqueue_address(a);
+    block_deadline(LOCAL_WAIT, 0, 9, 1);
+    running = 0;
+    address_api(ApiWakeByAddressSingle, &a);
+    CHECK(!threads[1].regs[0] && threads[1].state == Runnable && !threads[1].native_wait);
+    CHECK(threads[3].state == Blocked && threads[2].state == Blocked);
+    finish_address_wait(2, 1);
+    CHECK(threads[2].regs[0] == WaitTimedOut && !threads[2].native_wait);
+    CHECK(load(TEB_AT(1) + 0x68, 4) == 77 && load(TEB_AT(2) + 0x68, 4) == 88);
+    wake_address(a, 0);
+    CHECK(threads[3].state == Runnable && threads[3].regs[0] == 1);
 }
 static void begin_again(void) {
     u64 p = STACK + 3304, pending = p + 8, out = p + 16;

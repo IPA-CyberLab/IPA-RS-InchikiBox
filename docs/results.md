@@ -2995,3 +2995,9 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。`8be336f9` と同じ本体では自作 `threadcopy` が両列で最初の複製に失敗し終了 1。修正後の手元の Linux x86-64 では `tests/thread-copies` が両列で `owner=1 alias=1 wait=1 restricted=1 exited=57`、終了 0。`tests/localwait.c` でアクセス権不足、閉鎖保護、失敗時の元ハンドル閉鎖、番号と同時数制限を確認。ローカルで Linux ARM64 向けはクロスビルドと ELF 監査まで。
 
 [3464dd1e の Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52474477380/job/162333757132) も完了。`currentpeb` は 2 スレッド、`waitpacket` は作成 0、待機中の再登録 3221225711、取出し前の取消 259、再取消 0、タイマー 258 で終了 0。`ntlookup` 40 名の 3 モジュール別の有無は Windows Server 2025 x64 と一致。日本語 26H2 の参照結果は未取得。
+
+2026-12-29。`de5863b3` 相当の本体では自作 PE で `GENERIC_ALL` が両ゲストとも `c00000bb`。修正後は `tests/packet-rights` の両列で作成、関連付け、取消が成功し、権限 0 の関連付けと取消は `c0000022`、未知のビット付きは `c00000bb`。`tests/objects.c` はブローカーの付与値、キューと取消を確認。Linux ARM64 のローカル成果物はクロスビルドと ELF 監査まで。
+
+[fd5b67f6 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52479545903/job/162350430685) で `sharedtime` の `exports=0011` と `ntclock` の周波数、単調性、任意引数、エラー保持、論理 CPU 番号を確認。同じコミットの [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52479545903/job/162350430962) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52479545903/job/162350431059) も成功した。
+
+2026-12-29。手元の Linux x86-64 の自作 `tests/rtladdress` は実装前に両ゲストで解決失敗、終了 1。追加後の `tests/address-interoperation` で両列 `sizes=4 timeout=258 wake=3 preserved=1 invalid=3221225485`、終了 0。`tests/localwait.c` で混在時の登録順と各 TEB のエラー保持も確認した。ARM64 Linux 用本体のローカル検査はクロスビルドと ELF 監査。無効長の Windows での戻り値は別途照合。

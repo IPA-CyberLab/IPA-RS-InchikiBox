@@ -89,6 +89,22 @@ static u32 native_wait_packet(unsigned id, const u64 *a) {
     return m.c;
 }
 static u32 native_sync(unsigned id, const u64 *a) {
+    if (id == ApiRtlWakeAddressSingle || id == ApiRtlWakeAddressAll) {
+        wake_address(a[0], id == ApiRtlWakeAddressSingle);
+        return 0;
+    }
+    if (id == ApiRtlWaitOnAddress) {
+        int same = address_equal(a);
+        if (same < 0)
+            return NtBadParameter;
+        if (!same)
+            return 0;
+        u64 deadline = a[3] ? native_deadline(load(a[3], 8)) : ~0ul;
+        if (!deadline)
+            return WaitTimedOut;
+        enqueue_address(a[0]);
+        return block_deadline(LOCAL_WAIT, 0, deadline, 1);
+    }
     if (id == ApiNtCreateWaitCompletionPacket || id == ApiNtAssociateWaitCompletionPacket ||
         id == ApiNtCancelWaitCompletionPacket)
         return native_wait_packet(id, a);
