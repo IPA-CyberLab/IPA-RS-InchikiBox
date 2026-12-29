@@ -1,0 +1,1 @@
+empty=0/,0 prior=0/own,2 missing=0/,0 data=0/,2 digits=0/45,2 invalid=0/,2 short=0/,1 long=0/,3 letters=0/Ax,2 mix=0/73-AZ,4 visible=0/11-84-22,2 end=0/217-,3

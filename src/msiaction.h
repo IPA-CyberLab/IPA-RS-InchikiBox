@@ -66,6 +66,14 @@ static u32 msi_plan_platform(MsiPlan *p) {
 }
 #include "msistage.h"
 #include "msicost.h"
+static u32 msi_plan_error(const char *stage, u32 error) {
+    if (install_usage) {
+        say("inchiki: MSI transaction stage=");
+        say(stage);
+        say("\n");
+    }
+    return error;
+}
 static u32 msi_run_install(MsiSession *session) {
     if (package_machine & StagePackageFiles)
         return 5;
@@ -108,20 +116,21 @@ static u32 msi_run_install(MsiSession *session) {
         // The external volume names exactly one MSI. It cannot contain
         // loose source files or any implicitly resolved sibling paths.
         if (!plan.compressed || !msi_table_set(&plan))
-            return 50;
+            return msi_plan_error(plan.compressed ? "table-set" : "compression", 50);
         for (unsigned i = 0; i < plan.db->count; i++) {
             u32 status = msi_catalog_load(msi_external, plan.db, plan.db->tables + i);
             if (status)
-                return status;
+                return msi_plan_error("table-load", status);
         }
     }
-    if ((!plan.compressed && info[15].number != 8) || !msi_layout(&plan) ||
-        !msi_file_sequence(&plan))
-        return 50;
+    if ((!plan.compressed && info[15].number != 8) || !msi_layout(&plan))
+        return msi_plan_error("layout", 50);
+    if (!msi_file_sequence(&plan))
+        return msi_plan_error("file-sequence", 50);
     if (plan.registration && msi_get(session, MSI_LITERAL("Installed")).n)
         return 50; // maintenance is a different transaction
     if (!msi_file_cost(&plan))
-        return 1603;
+        return msi_plan_error("file-cost", 1603);
     if (plan.compressed && session->index == MsiBooks &&
         (install_service || plan.bytes > FileBytes)) {
         if (!archive_capacity)
@@ -133,14 +142,14 @@ static u32 msi_run_install(MsiSession *session) {
     if (plan.compressed) {
         u32 status = msi_open_cabinet(&plan);
         if (status)
-            return status;
+            return msi_plan_error("cabinet", status);
     }
     if (!msi_plan_files(&plan))
-        return 1603;
+        return msi_plan_error("files", 1603);
     if (install_service) {
         u32 status = msi_install_services(&plan);
         if (status)
-            return status;
+            return msi_plan_error("services", status);
     }
     if (plan.archive)
         return msi_write_archive(&plan, 0);

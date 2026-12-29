@@ -2819,3 +2819,13 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。Windows 11 Win32 の [OpenSCManagerW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openscmanagerw)、[OpenServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openservicew)、[アクセスマスク](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights)、[QueryServiceConfigW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfigw)、[QueryServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w) と [遅延起動情報](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_delayed_auto_start_info) を参照。
 
 `--install-catalog` は `--install-with-peers` 専用。引き受けた 1 件のインストール要求について、起動時に設定した 5 つの名前だけを扱う仮想カタログを提供する。管理オブジェクトの権限マスク `0xf003f` とサービスの `0xf01ff` はこのカタログだけに適用する。管理オブジェクトへの接続権限は暗黙に含む。ゲストへ渡す番号は所有者・世代付きで、制御用と異なる種別。状態、構成、説明、即時起動の照会だけを対応する権限で受理する。名前から保存済みサービスやホスト資源を検索する経路はない。照会時に限り権限を 2 ビットに絞って稼働状態・ゲスト PID・実行イメージなどを読み出す。終了、公開、要求番号の変更で失効。起動、停止、削除、登録や設定変更は仲介規則で拒否する。一般の管理者権限や Windows のアクセス制御リスト全体は未実装。
+
+### 仮想カタログの汎用アクセス権
+
+2026-12-29、Windows 11 用 Win32 の [汎用アクセス権](https://learn.microsoft.com/en-us/windows/win32/secauthz/generic-access-rights)、[MapGenericMask](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-mapgenericmask)、[サービスとマネージャーの権限](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights)、[AccessCheck](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-accesscheck) 参照。`--install-catalog` の独立オブジェクトだけで GENERIC_READ、WRITE、EXECUTE、ALL の対応を種別ごとに展開する。MAXIMUM_ALLOWED の結果もカタログ内だけに限定する。個別指定の不明ビット、同期ビット、監査情報へのアクセスは、ほかの権限の組合せや全権指定があっても拒否する。既存のコントローラーとワーカー間の操作許可には影響させない。
+
+### Windows Installer の製品 ID プロパティ
+
+2026-12-29。Windows Installer 5.0 の [ValidateProductID](https://learn.microsoft.com/en-us/windows/win32/msi/validateproductid-action)、[PIDKEY](https://learn.microsoft.com/en-us/windows/win32/msi/pidkey)、[PIDTemplate](https://learn.microsoft.com/en-us/windows/win32/msi/pidtemplate)、[MaskedEdit](https://learn.microsoft.com/en-us/windows/win32/msi/maskededit-control)、[ProductID](https://learn.microsoft.com/en-us/windows/win32/msi/productid) を参照。既存の ProductID を保持し、不足・不一致時には空のままとする。成功時に設定された値を次の条件判定から参照する。処理の戻り値だけでは有効性を判断できない。固定文字、数字、任意文字、表示区間、フィールド終端の初期解釈を実装。乱数置換や表示スタイルは未対応で拒否。データベースや実マシンの登録は変更しない。製品の認証やアプリ利用許諾を代行する機能はない。
+
+インストールの後段で拒否した場合は、`--install-usage` に限り、表の構成、表の読込、レイアウト、ファイル処理順、必要容量、キャビネット、ファイル、サービスのどこで失敗したかを固定した分類で報告する。ID やプロパティの中身は報告しない。

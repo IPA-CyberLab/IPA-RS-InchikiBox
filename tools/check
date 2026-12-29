@@ -175,6 +175,7 @@ timeout 150 tests/install-local-service
 timeout 150 tests/install-local-service --async
 timeout 90 tests/installer-search
 timeout 150 tests/install-sequence
+timeout 90 tests/validate-product
 timeout 150 tests/install-dll
 timeout 150 tests/install-dll --guarded
 timeout 150 tests/install-dll --threads

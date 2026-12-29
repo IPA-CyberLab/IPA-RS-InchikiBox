@@ -52,7 +52,10 @@ static u32 msi_custom_action(MsiPlan *p, MsiText name, unsigned *kind) {
     err = msi_expand_property(p->session, msi_field(p, t, i, 3), msi.scratch, MsiStringMax, &n);
     return err ? err : msi_assign(p->session, key, (MsiText){msi.scratch, n});
 }
+#include "msipid.h"
 static u32 msi_session_action(MsiPlan *p, MsiText name, unsigned *kind) {
+    if (msi_same(name, MSI_LITERAL("ValidateProductID")))
+        return msi_validate_product_id(p->session);
     if (p->session->restricted)
         return 5;
     if (msi_same(name, MSI_LITERAL("FindRelatedProducts")))

@@ -3056,3 +3056,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 | c3280bf9 [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52493237526/job/162396408138) [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52493237526/job/162396407715) | 246.55 | 162.23 | 355.16 | 237.05 |
 
 各値は稼働ホスト → ゲスト、3 回の経過時間の中央値（ms）。TSV に CPU 時間、最大 RSS、MSI ハッシュ、試行番号を保持する。共有ランナーの変動を含み、単一の変更の効果は切り分けられない。`msislice` は自作の計算負荷試験で、実製品の導入時間は別途記録する。
+
+2026-12-29。Linux x86-64 で `tests/scm.c` のアクセス権 10 組をサービス管理オブジェクトとサービスの両方で検証。各組に対する許可外 4 ビットの個別混入、読み取りと実行の照会結果の違いを確認。ARM64 用本体はクロスビルドと ELF 監査に合格。
+
+2026-12-29。Linux x86-64 で `tests/validate-product`。自作の x64・ARM64 用 PE で製品 ID の各 12 ケースについて、既存値、欠落、文字種、長さ、入力長の保持、出力を比較。不明なファイル処理を含む MSI は両 ISA で 50、終了 1、ボリューム不変、診断は `file-sequence`。`tests/install-sequence`、`tests/installer-choice`、`tests/installer-media` に合格。ARM64 本体はクロスビルドと ELF 監査。`tests/msipid/expected.txt` は独自試験の暫定期待値。Windows 上の比較計測を別途行う。

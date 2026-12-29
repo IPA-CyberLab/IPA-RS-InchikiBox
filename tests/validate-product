@@ -1,0 +1,44 @@
+#!/bin/bash
+# Only our generated property masks, service MSI and referenced actions.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msipid,msiscmview,msidll,msisetup} guest/{installer,network}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiscmview/PACKAGES.sha256 ]]; then tools/author-msi --catalog; fi
+cmp tests/msiscmview/PACKAGES.sha256 build/msiscmview/PACKAGES.sha256
+(cd build/msiscmview && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+printf '%s' "$(cat tests/msipid/expected.txt)" >"$work/expected"
+for arch in x86_64 aarch64; do
+    timeout 12 build/inchiki "tests/msipid/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    cmp "$work/expected" "$work/out"
+    echo "MSI $arch property action $(cat "$work/out")"
+    # Keep the prefix and all approved DLL bytes unchanged. The post-cost
+    # sequence has an unknown entry, so nothing may be published.
+    sed 's/CostFinalize/CostUnknownX/' "build/msiscmview/$arch/Files.msi" >"$work/$arch.msi"
+    chmod 0400 "$work/$arch.msi"
+    scope=(--package-mib 4 --state-scope fixture/product)
+    build/inchiki "${scope[@]}" --create-state "$work/$arch.vol"
+    digest=$(sha256sum "$work/$arch.vol")
+    rc=0
+    timeout 25 build/inchiki "${scope[@]}" --state "$work/$arch.vol" --msi-media "$work/$arch.msi" \
+        --dynamic --msi-action GuestActions --peer-dll "tests/msidll/$arch/Actions.dll" \
+        --msi-action Quality --peer-dll "tests/msiscmview/$arch/Check.dll" \
+        --install-slices 8 --install-usage --install-catalog --retain-msi-dlls \
+        --install-with-peers "tests/msisetup/$arch.exe" "guest/installer/$arch.exe" \
+        "guest/network/$arch.exe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    printf 'MsiInstallProduct=50' | cmp - "$work/out"
+    [[ $rc == 1 && $digest == "$(sha256sum "$work/$arch.vol")" ]]
+    grep -Fxq 'inchiki: MSI transaction stage=file-sequence' "$work/err"
+    echo "MSI $arch unidentified file action, no publication"
+done
