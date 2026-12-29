@@ -73,10 +73,11 @@ function Get-InchikiImageHash([byte[]]$Bytes, $Layout) {
     } finally { $hash.Dispose() }
 }
 
-# Record a current-time code-signing chain with cached revocation data.
-# Neither this nor a digest match implements the OS Authenticode policy
-# (e.g. the signing timestamp is not evaluated by this test).
-function Get-InchikiOfflineChain($Cms, $Signer) {
+. "$PSScriptRoot/stamp.ps1"
+
+# Explicit EKU and verification time. An offline chain check alone cannot
+# implement OS Authenticode policy, including historical revocation.
+function Get-InchikiOfflineChain($Cms, $Certificate, [string]$Purpose, $At) {
     $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
     try {
         $policy = $chain.ChainPolicy
@@ -84,9 +85,10 @@ function Get-InchikiOfflineChain($Cms, $Signer) {
         $policy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::Offline
         $policy.RevocationFlag = [Security.Cryptography.X509Certificates.X509RevocationFlag]::ExcludeRoot
         $policy.VerificationFlags = [Security.Cryptography.X509Certificates.X509VerificationFlags]::NoFlag
-        $null = $policy.ApplicationPolicy.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
+        if ($null -ne $At) { $policy.VerificationTime = $At }
+        $null = $policy.ApplicationPolicy.Add([Security.Cryptography.Oid]::new($Purpose))
         $policy.ExtraStore.AddRange($Cms.Certificates)
-        if ($chain.Build($Signer.Certificate)) { return 'Valid' }
+        if ($chain.Build($Certificate)) { return 'Valid' }
         $codes = @($chain.ChainStatus | ForEach-Object { $_.Status.ToString() })
         if (!$codes.Count) { return 'Failed' }
         return ($codes -join ',')
@@ -129,6 +131,7 @@ function Get-InchikiImageIntegrity([byte[]]$Bytes) {
         Equal = $false
         Type = 'none'
         Chain = 'Unmeasured'
+        Stamp = $null
     }
     try {
         $layout = Get-InchikiImageLayout $Bytes
@@ -148,7 +151,8 @@ function Get-InchikiImageIntegrity([byte[]]$Bytes) {
         # Only CMS signature integrity. Never supply this to a trust decision.
         $cms.CheckSignature($true)
         $result.Signature = $true
-        $result.Chain = Get-InchikiOfflineChain $cms $signer
+        $result.Chain = Get-InchikiOfflineChain $cms $signer.Certificate '1.3.6.1.5.5.7.3.3' $null
+        $result.Stamp = Get-InchikiStamp $cms $signer
         $result.Stage = 'Indirect'
         $stored = Get-InchikiIndirectHash $cms.ContentInfo.Content
         $result.Stage = 'Image'
@@ -162,5 +166,9 @@ function Get-InchikiImageIntegrity([byte[]]$Bytes) {
 }
 
 function Write-InchikiIntegrity([string]$Name, $Result) {
+    if ($null -ne $Result.Stamp) {
+        $stamp = $Result.Stamp
+        Write-Host "PE timestamp name=$Name stage=$($stamp.Stage) time=$($stamp.When) in_signer_dates=$($stamp.InTime) authority_chain=$($stamp.Authority) publisher_chain=$($stamp.Publisher) error=$($stamp.Error) trust=unassessed"
+    }
     Write-Host "PE integrity name=$Name stage=$($Result.Stage) cms=$($Result.Signature) image_hash=$($Result.Equal) error=$($Result.Type) current_offline_chain=$($Result.Chain) cert_sha256=$($Result.Certificate) trust=unassessed"
 }

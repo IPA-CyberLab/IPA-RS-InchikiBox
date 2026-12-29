@@ -605,3 +605,9 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 | Wix4UtilCA_X64 | `D95336DD2022934D80E3F3A4F938DD66EC7076BBBA680F76C11F2B54B346D61D` | NotTimeValid、RevocationStatusUnknown、OfflineRevocation |
 
 これは実行の承認、発行元の信頼性や過去の署名時点での失効状態を確認した結果ではない。個別 DLL は未実行。
+
+### RFC 3161 の検査
+
+2026-12-29。現在の有効期間エラーと署名時点の検査を区別するため、[RFC 3161](https://www.rfc-editor.org/rfc/rfc3161.html) と [Windows の識別子](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/wincrypt.h#L1551-L1553) に基づいた [追加の読み取り](../tests/msidigest/stamp.ps1) を行う。対象は通常の RFC 3161 トークンが 1 個の場合。新しい v2.1 形式や旧式の副署名、複数値は未対応と記録する。[TryDecode](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.rfc3161timestamptoken.trydecode?view=windowsdesktop-10.0) が全体を消費し、[VerifySignatureForSignerInfo](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.rfc3161timestamptoken.verifysignatureforsignerinfo?view=windowsdesktop-10.0) が当該署名と時刻認証局の署名の対応を確認したときだけ `Bound` として時刻を表示する。トークンがない、または確認できない場合に未検証の時刻へ切り替えない。
+
+発行者証明書の期間内かを検査し、[VerificationTime](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.verificationtime?view=net-10.0) をその時刻とした発行者と時刻認証局の 2 件のチェーンを別に構築。現在時刻での検査を保ち、いずれも失効確認はキャッシュに限定する。キャッシュが当時の情報を持つ保証はない。Windows が有効と認めたという結論や、第三者の利用権、インストール許可には用いない。

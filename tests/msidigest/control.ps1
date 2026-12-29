@@ -82,6 +82,10 @@ function Test-InchikiSubject([string]$Directory, [string]$Name, [bool]$Signed) {
 
 $before = Enter-InchikiWorkspace
 try {
+    # A syntactically empty DER SEQUENCE is not a timestamp token.
+    if ($null -ne (Read-InchikiStamp ([byte[]](48,0)))) {
+        throw 'Empty timestamp token accepted'
+    }
     $cpu = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
     $self = switch ($cpu) {
         'X64' { 'x86_64.exe' }

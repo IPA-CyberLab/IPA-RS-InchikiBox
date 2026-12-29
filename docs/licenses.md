@@ -806,3 +806,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。自作の `tests/wslookup` と追加ケースを含む更新版 `tests/iptext` の PE を LLVM 18.1.3 で各 ISA ごとに 1 回生成した。再生成は `tools/wslookup-probe` と `tools/iptext-probe`。インポート定義も既存の自作定義から作成し、Windows のヘッダー、ライブラリ、CRT は未使用。
 
 2026-12-29。RDP 比較では参照用 Windows に付属する TerminalServer.admx をその環境内で読み取り、定義 3 件に対応する値の有無または整数のみを報告する。テンプレートと実装の断片は持ち出さない。比較用の証明書も従来どおり監査済み Node.js 24.21.0 の標準機能で都度生成する。
+
+2026-12-29。`tests/msidigest/stamp.ps1` は公開仕様と .NET 10 の比較機上の Rfc3161TimestampToken を使う独自の検査。ローカル時計の変更、ルートの追加、外部のサービスやタイムスタンプ発行、比較機の実装の配布は行わない。
