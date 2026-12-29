@@ -118,6 +118,7 @@ static u64 wsa_receive(unsigned id, const u64 *a) {
     }
     return result;
 }
+#include "netspans.h"
 #include "dnsapi.h"
 #include "wsnames.h"
 static u64 winsock_api(unsigned id, const u64 *a) {
@@ -147,6 +148,17 @@ static u64 winsock_api(unsigned id, const u64 *a) {
             return 0;
         m.op = NetCleanup;
         return rpc(&m);
+    case ApiWSASend:
+    case ApiWSASendTo:
+    case ApiWSARecv:
+    case ApiWSARecvFrom:
+        return wsa_vector(id, a);
+    case ApiWSASocketW:
+    case ApiWSASocketA:
+        // Broker ownership excludes inheritance even on the default path.
+        if (a[3] || (u32)a[4] || ((u32)a[5] & ~0x80u))
+            return wsa_failure(NetUnsupported);
+        __attribute__((fallthrough));
     case Apisocket:
         m.op = NetSocket;
         m.a = a[0];

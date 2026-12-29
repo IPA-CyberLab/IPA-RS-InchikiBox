@@ -27,6 +27,12 @@ for arch in x86_64 aarch64; do
     timeout 10 build/inchiki --args P "tests/sockopt/$arch.exe"
     echo "Winsock guest=$arch option checks, queue limits and exclusive bind passed"
 done
+(cd tests/wsabuf && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/wsabuf/$arch.exe"
+    timeout 10 build/inchiki --args P "tests/wsabuf/$arch.exe"
+    echo "Winsock guest=$arch WSABUF gather, scatter, short stream and datagram checks passed"
+done
 (cd tests/iptext && sha256sum -c SHA256SUMS)
 for arch in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/iptext/$arch.exe"

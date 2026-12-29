@@ -615,3 +615,5 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 [4dcd7543 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52412518985/job/162127811487) で 1.106.6 の ARM64 媒体は Valid。TSCA と Wix4UtilCA_A64 は自作 PE、別の Windows API 読み取り、互換環境の測定で 2 本とも長さと SHA-256 が一致。PowerShell の Content はどちらも NotSigned。英語版 25H2 26200.10251 での比較である。
 
 2026-12-29。自作の手順 337 で公開された PE 規則に沿った 5 バイトの関数表、GuardFlags 0x10017500 と追加の予約欄を一緒に試験した。実 DLL の機能や許認可を検証したものではない。
+
+[自作試験 b6896174、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419576513/job/162151786628) で Windows 用 1.106.6 AMD64 の TSCA は 2026-12-15 01:46:10 UTC、Wix4UtilCA_X64 は 2025-08-28 21:45:25 UTC のトークンと署名の結び付きを確認。両方とも発行者証明書の有効期間内だった。Wix4UtilCA_X64 の現在時刻で出た NotTimeValid は当時の検査では出ず、2 件とも発行者と時刻認証局で RevocationStatusUnknown と OfflineRevocation が残った。失効状態と信頼性の確認は未完了。手順 337 以降の承認を変更していない。

@@ -2687,3 +2687,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。Linux x86-64 の `tools/unit` 内の netloop で別所有者や未受理の接続に対する設定の拒否、保留の送信が受信容量を増やすと再開可能になることを確認。`tests/winsock` で [sockopt の両 PE](../tests/sockopt/SHA256SUMS) を試験。3 バイトのキューへの TCP の部分送信、UDP のデータグラムの破棄、その後の容量拡大と内容保持、排他 bind、解放済み番号を確認した。Windows 参照側では接続のないオプションと IPv4 のループバックでの listen の確認だけを行う。
 
 [aaf700b4 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52418648123/job/162148648839) で iptext と wslookup の修正版 x64 PE はいずれも終了 0。短いバッファーで 10022 を検査し、狭い文字列の必要サイズちょうどでは成功した。Linux の両 CPU の同一コミットでも通過。
+
+2026-12-29。Linux x86-64、`tests/winsock` 内の [wsabuf](../tests/wsabuf/SHA256SUMS) の両 PE で IPv4 と IPv6 の TCP、UDP、WSABUF の順序、境界の番兵、接続の終了を検査。`--args P` で長さ上限、巨大な要素長、ゼロ長のデータグラム、途中の NULL、短い送信元アドレス領域、MSG_PEEK 後の切り詰め、非ブロッキング、容量 3 の TCP 受信を確認した。手元での ARM64 ホスト向けビルドと ARM64 上の実行は別扱い。Windows 側は引数なしの試験に限定。
