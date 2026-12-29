@@ -77,6 +77,8 @@ static u64 queue_apc(u64 target, u64 handle, u64 cookie) {
     GuestThread *t = handle == ~1ul ? &threads[running] : thread_object(handle);
     if (!t)
         return error(6);
+    if (!thread_permits(handle, ThreadWriteContext))
+        return error(5);
     if (t->state == Terminated)
         return error(31);
     unsigned slot = t - threads;

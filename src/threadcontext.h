@@ -102,6 +102,8 @@ static u32 guest_thread_context(unsigned id, const u64 *a) {
         return error(50);
     if (!t || t->state == Terminated)
         return error(6);
+    if (!thread_permits(a[0], id == ApiSetThreadContext ? ThreadWriteContext : ThreadReadContext))
+        return error(5);
     if (!t->suspensions || !t->started || t->state != Runnable || t == threads + running)
         return error(50);
     if (!a[1] || (a[1] & 15))
@@ -139,6 +141,8 @@ static u32 suspension_change(unsigned id, u64 handle) {
     GuestThread *t = thread_object(handle);
     if (!t || t->state == Terminated)
         return error(6), 0xffffffffu;
+    if (!thread_permits(handle, ThreadSuspend))
+        return error(5), 0xffffffffu;
     unsigned before = t->suspensions;
     if (id == ApiSuspendThread) {
         if (t == threads + running)

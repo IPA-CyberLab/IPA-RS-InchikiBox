@@ -110,6 +110,8 @@ static u32 topology_api(unsigned id, const u64 *a) {
     case ApiGetThreadGroupAffinity:
         if (a[0] != ~1ul && !thread_object(a[0]))
             return error(InvalidHandle);
+        if (!thread_permits(a[0], ThreadQueryLimited))
+            return error(5);
         if (!a[1])
             return error(87);
         topology_affinity(access_at(a[1], 16, W));

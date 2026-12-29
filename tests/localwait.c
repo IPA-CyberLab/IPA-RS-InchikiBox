@@ -231,8 +231,47 @@ static void suspension_checks(void) {
     thread_count = 1;
     yield_thread = priority_cooldown = last_error = 0;
 }
+static void thread_copy_lifetime(void) {
+    u64 args[] = {~0ul, ~1ul, ~0ul, STACK, ThreadQueryInfo, 0, 0};
+    CHECK(duplicate_thread(args));
+    u64 handle = load(STACK, 8);
+    CHECK(thread_object(handle) == threads && thread_permits(handle, ThreadQueryLimited));
+    CHECK(!thread_permits(handle, ThreadWriteContext));
+    CHECK(try_wait(1, 0, handle, 0, 0, 0) == WaitFailed && last_error == 5);
+    CHECK(!queue_apc(0, handle, 0) && last_error == 5);
+    CHECK(!guest_thread_context(ApiSetThreadContext, &handle) && last_error == 5);
+    CHECK(suspension_change(ApiSuspendThread, handle) == ~0u && last_error == 5);
+    CHECK(!thread_priority(ApiSetThreadPriority, handle, -1) && last_error == 5);
+    u64 attr[] = {handle, ProtectClose, ProtectClose};
+    CHECK(thread_attributes(attr, 1) && !close_thread(handle) && last_error == 6);
+    attr[2] = 0;
+    CHECK(thread_attributes(attr, 1));
+    args[1] = handle;
+    args[4] = ThreadWriteContext;
+    args[6] = 1; // close source even if the requested rights are rejected
+    CHECK(!duplicate_thread(args) && last_error == 5 && !thread_object(handle));
+    CHECK(!close_thread(handle) && last_error == 6);
+    args[1] = ~1ul;
+    args[6] = 2;
+    args[5] = 1;
+    CHECK(!duplicate_thread(args) && last_error == 50);
+    args[5] = 0;
+    u64 live[OpenCount];
+    for (unsigned i = 0; i < OpenCount; i++) {
+        CHECK(duplicate_thread(args));
+        live[i] = load(STACK, 8);
+        CHECK(live[i] != handle && thread_object(live[i]) == threads);
+    }
+    CHECK(!duplicate_thread(args) && last_error == 4 && !thread_object(handle));
+    CHECK(!thread_object(live[0] + 1) && !thread_object(live[0] + (1ul << 32)));
+    for (unsigned i = 0; i < OpenCount; i++)
+        CHECK(close_thread(live[i]));
+    CHECK(!thread_object(handle));
+    last_error = 0;
+}
 void boot(void) {
     suspension_checks();
+    thread_copy_lifetime();
     thread_count = 4;
     thread_memory = 15;
     extra_stack = stacks;

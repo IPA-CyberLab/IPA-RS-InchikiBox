@@ -2976,3 +2976,22 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で自作 `tests/cpu.c` の PSHUFLW・PSHUFHW は旧実装で終了 254、実装後は 2 命令 × 256 即値 × 3 形式の 1536 通りを通過。フラグの保持と未割当アドレスでのレジスター不変も確認。`tests/floatops.c` と `tests/packed.c` も成功。ARM64 Linux はローカルではクロスビルドのみ。
 
 `tests/negative` で SIMD の非整列メモリと未対応の符号化をともに拒否。別途コミット `2f58754f` の [Ubuntu 24.04 x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52478063113/job/162345564794) と [Ubuntu 24.04 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52478063113/job/162345565096) の各ジョブで、共通の合計計算 PE は 4 セル各 88 件合格。`shared-time`、`wide-reserve`、`lazy-commit` も両ホストで両ゲストに合格。いずれも GitHub の仮想ランナー。物理 Kubernetes のセルは引き続き未検証。
+
+### 2026-12-29 コンソール再測定
+
+[fd5b67f6](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/commit/fd5b67f6be244bb76e067c39d42d97ce8347c564) の [全入力と実測値](console-fd5b67f6-local.tsv)。Linux 4.19.0-gvisor x86-64、公開 CPU は GenuineIntel family 6 model 85。ホストの ELF と CPU を事前照合。binfmt の登録表は参照不能。既存の [PE](../tests/pe/SHA256SUMS) を CPU ごとに 4 設定、各 22 入力。どちらもインタープリターを使い、ゲストの外部通信は遮断。CLI 全体の経過時間とピーク RSS は各列 88 回の中央値。並行作業中の測定であり、デスクトップの操作遅延は含まない。
+
+| 実行環境 | AMD64 PE | ARM64 PE |
+|---|---|---|
+| 手元の Linux x86-64 | 88/88、22.42 ms、10060 KiB | 88/88、22.66 ms、9826 KiB |
+| 物理 Linux x86-64、Kubernetes | 未検証 | 未検証 |
+| 物理 Linux ARM64、Kubernetes | 未検証 | 未検証 |
+| 日本語 Windows 11 26H2 26300.10253 | 未検証 | 未検証 |
+
+再現は上記コミットで `tools/host` と既存の `tests/measure.c` のビルドを行い、`tools/cell x86_64 x86_64 >build/x86_64.tsv`、`tools/verify-records --cell x86_64 x86_64 build/x86_64.tsv`。第 2 引数と出力名を `aarch64` に替えて繰り返す。未知入力はビルド後に生成する。ランタイム SHA-256 は `2cfdb27367d27a39f666bb8b96cb43ec5601cc2971f45a07f863c27aa5bd8dbe`。
+
+別途 [2f58754f の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52478063113/job/162345565478) でも `lazycommit` の `commit=32MiB pages=4 split=1 joined=1 zero=1`、`widereserve` の `regions=2 pages=5 preserved=1 zero=1` を確認。
+
+2026-12-29。`8be336f9` と同じ本体では自作 `threadcopy` が両列で最初の複製に失敗し終了 1。修正後の手元の Linux x86-64 では `tests/thread-copies` が両列で `owner=1 alias=1 wait=1 restricted=1 exited=57`、終了 0。`tests/localwait.c` でアクセス権不足、閉鎖保護、失敗時の元ハンドル閉鎖、番号と同時数制限を確認。ローカルで Linux ARM64 向けはクロスビルドと ELF 監査まで。
+
+[3464dd1e の Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52474477380/job/162333757132) も完了。`currentpeb` は 2 スレッド、`waitpacket` は作成 0、待機中の再登録 3221225711、取出し前の取消 259、再取消 0、タイマー 258 で終了 0。`ntlookup` 40 名の 3 モジュール別の有無は Windows Server 2025 x64 と一致。日本語 26H2 の参照結果は未取得。

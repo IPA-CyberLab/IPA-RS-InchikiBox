@@ -8,6 +8,7 @@ typedef struct {
     u8 simd[32][16];
     FloatState floating;
     int z, c, n, v, p, af, df, started, open;
+    u32 handle_flags;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
     u64 crt_errno;
     u32 com_depth, com_apartment;
@@ -266,7 +267,7 @@ static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
         save(reg[4], 8, return_to);
     }
 }
-static GuestThread *thread_object(u64 handle);
+#include "threadcopy.h"
 #include "apc.h"
 static void start_apc(void);
 static void next_startup_call(void) {

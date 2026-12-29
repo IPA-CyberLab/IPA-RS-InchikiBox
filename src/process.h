@@ -276,6 +276,8 @@ static u64 process_api(unsigned id, const u64 *a) {
         return 1;
     }
     if (id == ApiGetHandleInformation || id == ApiSetHandleInformation) {
+        if (thread_handle_range(a[0]))
+            return thread_attributes(a, id == ApiSetHandleInformation);
         Message m = {.op = HandleAttributes, .value = a[0]};
         if (id == ApiSetHandleInformation) {
             m.a = a[1];
@@ -297,6 +299,8 @@ static u64 process_api(unsigned id, const u64 *a) {
         if (!a[3])
             return error(87);
         access_at(a[3], 8, W);
+        if (a[1] == ~1ul || thread_handle_range(a[1]))
+            return duplicate_thread(a);
         Message m = {.op = CopyHandle, .value = a[1], .a = !!(u32)a[5]};
         if (!((u32)a[6] & 2)) {
             m.b = a[4];
@@ -320,7 +324,7 @@ static u64 process_api(unsigned id, const u64 *a) {
     if (id == ApiGetProcessId && a[0] == ~0ul)
         return process_id;
     if (id == ApiGetProcessIdOfThread && (a[0] == ~1ul || thread_object(a[0])))
-        return process_id;
+        return thread_permits(a[0], ThreadQueryLimited) ? process_id : (u32)error(5);
     int exit_query = id == ApiGetExitCodeProcess || id == ApiGetExitCodeThread;
     if (exit_query) {
         if (!a[1])

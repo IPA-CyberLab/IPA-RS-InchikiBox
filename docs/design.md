@@ -2719,3 +2719,9 @@ Windows Server 2025 x64 の `ntlookup` と `sharedtime` で測定した関数ご
 ### SSE2 のワード並べ替え
 
 Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-public.intel.com/774492/325383-sdm-vol-2abcd.pdf#page=1162) と [PSHUFHW 掲載版 782156](https://cdrdv2-public.intel.com/782156/325383-sdm-vol-2abcd.pdf#page=1158) のレガシー形式を参照。接頭辞 F2 と F3、0F 70、ModR/M と 8 ビット即値を検証し、下位または上位の 16 ビット語 4 個をそれぞれ 2 ビットずつで選ぶ。対象外の 64 ビットもソースから複製する。同一レジスターの入出力は変更前の値を使い、RIP 相対の基準は即値の直後。未対応の接頭辞は命令番号も診断する。VEX、EVEX は対象外。
+
+### 現在のスレッドを参照するハンドルの複製
+
+2026-12-29。Win32 の [GetCurrentThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthread)、[DuplicateHandle](https://learn.microsoft.com/en-us/windows/win32/api/handleapi/nf-handleapi-duplicatehandle)、[アクセス権](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-security-and-access-rights)、[GetThreadId](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreadid)、[GetExitCodeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodethread) の公開契約を使用。疑似ハンドルは複製した時点のゲストスレッドに固定し、別のスレッドからも同じ ID と終了状態を参照する。終了時のスタック解放、元のハンドルのクローズ、複製の寿命を分離した。
+
+既存のプロセス内のスレッド表を参照し、元のハンドルと各複製の権限・保護属性を分ける。待機、照会、優先度、APC、コンテキスト、一時停止と再開には各操作のアクセス権が必要。権限拡大は拒否し、同時 64 件、プロセス通算 960 件を超えると枯渇エラー。番号は再使用しない。プロセスをまたぐ複製、継承、セキュリティ記述子の再評価は未対応。Linux の FD は発行しない。

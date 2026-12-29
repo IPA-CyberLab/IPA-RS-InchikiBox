@@ -39,6 +39,7 @@ tests/wide-reserve
 tests/wait-packets
 tests/lazy-commit
 tests/native-clock
+tests/thread-copies
 tests/random-bytes
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout

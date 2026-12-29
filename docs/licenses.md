@@ -946,3 +946,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。NT/RTL の時計、プロセッサー番号と公開先照合、`tests/ntclock` は公開仕様と独自の試験に基づく自作 MIT。既存の LLVM 18.1.3 を使い CRT なしの試験 PE を 2 種生成。新規依存なし。
 
 2026-12-29。PSHUFLW・PSHUFHW と境界テストは Intel 公開仕様に基づく自作 MIT。自作アセンブリ 3 例の符号を既存 LLVM 18.1.3 の llvm-mc で独立に確認。外部アプリの命令列や実装を転載していない。新規依存なし。
+
+2026-12-29。ゲスト内のスレッドハンドル複製と `tests/threadcopy` は Win32 公開仕様に基づく自作 MIT。既存の LLVM 18.1.3 から CRT を含まない試験 PE を AMD64、ARM64 各 1 個生成。新規依存なし。

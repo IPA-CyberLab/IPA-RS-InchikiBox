@@ -47,6 +47,8 @@ static u32 process_handle_count(const u64 *a) {
             total += streams[i].open;
         for (unsigned i = 1; i < thread_count; i++)
             total += threads[i].open;
+        for (unsigned i = 0; i < OpenCount; i++)
+            total += thread_copies[i].slot != 0;
         for (unsigned i = 0; i < SearchLimit; i++)
             total += searches[i].handle != 0;
     }

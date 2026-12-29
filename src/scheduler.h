@@ -1,21 +1,4 @@
 #include "nterrors.h"
-static GuestThread *thread_object(u64 handle) {
-    if (handle <= ThreadHandle || (handle - ThreadHandle) % 4 ||
-        (handle - ThreadHandle) / 4 >= thread_count)
-        return 0;
-    GuestThread *t = &threads[(handle - ThreadHandle) / 4];
-    return t->open ? t : 0;
-}
-static int thread_handle_range(u64 h) {
-    return h >= ThreadHandle && h < ThreadHandle + 4 * ThreadLimit;
-}
-static u64 close_thread(u64 h) {
-    GuestThread *t = thread_object(h);
-    if (!t)
-        return error(6);
-    t->open = 0;
-    return 1;
-}
 static unsigned worker_threads = ThreadLimit;
 static u64 thread_limit(const char *limit) {
     error(8);
@@ -108,9 +91,11 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 si
     for (unsigned i = 0; i < count; i++) {
         u64 h = many ? load(handles + 8 * i, 8) : handles;
         GuestThread *thread = h == ~1ul ? threads + running : thread_object(h);
-        if (thread)
+        if (thread) {
+            if (!thread_permits(h, CanWait))
+                return error(5), WaitFailed;
             h = ThreadToken + (thread - threads);
-        else if (!object_number(h) && !net_number(h)) {
+        } else if (!object_number(h) && !net_number(h)) {
             last_error = 6;
             return WaitFailed;
         }
@@ -155,8 +140,9 @@ static u32 request_yield(unsigned report) {
 #include "threadcontext.h"
 static u64 thread_priority(unsigned id, u64 handle, u32 value) {
     GuestThread *t = handle == ~1ul ? threads + running : thread_object(handle);
-    if (!t) {
-        error(6);
+    u32 mask = id == ApiGetThreadPriority ? ThreadQueryLimited : ThreadSetLimited;
+    if (!t || !thread_permits(handle, mask)) {
+        error(t ? 5 : 6);
         return id == ApiGetThreadPriority ? 0x7fffffffu : 0;
     }
     if (id == ApiGetThreadPriority)
@@ -203,7 +189,8 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         GuestThread *target = a[0] == ~1ul ? threads + running : thread_object(a[0]);
         if (!target)
             return error(6);
-        if (target->state == Terminated)
+        u32 mask = id == ApiGetThreadPriorityBoost ? ThreadQueryLimited : ThreadSetLimited;
+        if (!thread_permits(a[0], mask) || target->state == Terminated)
             return error(5);
         if (id == ApiGetThreadPriorityBoost) {
             if (!a[1])
@@ -223,6 +210,8 @@ static u64 schedule_api(unsigned id, const u64 *a) {
         last_error = 6;
         return 0;
     }
+    if (!thread_permits(a[0], ThreadQueryLimited))
+        return error(5);
     if (id == ApiGetExitCodeThread) {
         if (!a[1])
             return error(87);
