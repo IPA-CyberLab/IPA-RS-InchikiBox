@@ -24,6 +24,7 @@ for name in nls rtljp timezone tls alloc transfer parallel threads resolver load
 done
 tests/negative
 tests/page-permissions
+tests/guard-reload
 tests/lock-pool
 tests/fail-fast
 timeout 100 tests/large-image

@@ -1,0 +1,10 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+FreeLibrary
+GetProcAddress
+GetStdHandle
+GetStringTypeW
+LoadLibraryW
+VirtualProtect
+WriteFile

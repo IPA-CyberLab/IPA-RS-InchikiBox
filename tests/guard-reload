@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/guardload && sha256sum -c --strict --quiet SHA256SUMS)
+d=$(mktemp -d)
+trap 'for f in "$d"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done; rmdir "$d"' EXIT
+for arch in x86_64 aarch64; do
+    guest=tests/guardload/$arch
+    timeout 15 build/inchiki --dynamic --dll "$guest/IBGuard.dll" "$guest/client.exe" \
+        </dev/null >"$d/out" 2>"$d/err"
+    [[ ! -s $d/err ]]
+    grep -Exq 'two=1 high-clear=[01] new=[01]' "$d/out"
+    echo "$arch guarded DLL $(cat "$d/out")"
+done

@@ -2873,3 +2873,20 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 [94d20b43 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52458287462/job/162280743980) で msinames の機能、コンポーネント、展開先、展開元の戻り値と終端、バッファー不足時の長さが Linux x86-64 の両ゲストと一致。`tests/installer-choice` の比較対象に固定した。Windows 11 Arm 25H2 26200.10251 en-US（ジョブ 162260188778）でも msichoiceref の未登録機能の状態と条件を確認。
 
 [singlejp](../tests/singlejp/SHA256SUMS) は CP932 を明示し、先行バイトを除く 196 バイトを 1 つずつ通常変換と厳格変換に通す。0xA0 と 0xFD～FF は厳格変換が 1113 を返すときの書き込みも確認する。GetStringTypeW と GetStringTypeExW の分類を 3 種類比較し、外字の両端も観測する。2026-12-29、修正前の Linux x86-64 の両ゲストで変換は通過、最初の分類が未対応で終了 11。
+
+### DLL の初期化中と再ロード後の保護の比較
+
+[guardload](../tests/guardload/SHA256SUMS) の EXE と DLL は独立した PE32+ のロード構成とスタック検査を持つ。DLL_PROCESS_ATTACH で独立のデータページを読み取り専用にし、入れ子の関数から戻るときにコンパイラーの検査が 8 回動くことを確認。エクスポートの呼び出し時に文字分類と 6 回の検査、解放後の再ロードでも初期値への復元、EXE と DLL の値の独立性を確認する。2026-12-29、手元の Linux x86-64、`tests/guard-reload` で修正前の両ゲストは `two=1 high-clear=0 new=0`。再ロードで同じ値に戻る。保護値はプロセスの外に出さない。
+
+### e80b7412 の RDP 経路
+
+[Linux の両 CPU の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52444315654) で [メモ帳 2 本](rdp-e80b7412-ci.tsv) と [4 窓](desk720-e80b7412-ci.tsv) の起動、待機、操作、切断後、再接続を測った。手元の Linux x86-64 でも同じコミットの `tools/check` と RDP のパッケージ、保存、再接続の試験を通過。表の値は CI での入力から画像照合までの p95 と全プロセスの RSS 合計。各セッションで 32 回操作した。自作クライアントとサーバーが同じホストで動く測定で、外部回線、Tailscale、mstsc.exe での表示は検証していない。
+
+| CI の Linux | セッション | メモ帳 p95 ms | RSS KiB | 4 窓 p95 ms | RSS KiB |
+|---|---:|---:|---:|---:|---:|
+| x86-64 | 1 | 15.23 | 92596 | 19.53 | 118636 |
+| x86-64 | 2 | 19.76 | 190964 | 26.58 | 236520 |
+| AArch64 | 1 | 12.67 | 92600 | 15.80 | 113404 |
+| AArch64 | 2 | 19.94 | 181128 | 26.09 | 225988 |
+
+再現には `tools/rdp-profile` と `tools/rdp-profile --desk720` を用いる。約 500 ms の待機と切断後の計測のうち、4 窓は全組で 100 Hz の CPU カウンターの増分が 0。分解能未満の消費は区別できない。未取得の PSS は空欄。`tools/verify-records` でコミット、組数、測定値の関係を検査する。

@@ -25,7 +25,7 @@ if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object Enabled -ne T
 & "$PSScriptRoot/triolaunch/reference.ps1"
 $testOrder = 'exportreport','ordgap','0','z','2','3','wd0','wd1','wd2','env0','env1','env2','file','volume','storage','pathsize','locations','folders','nls','rtljp','timezone','package','bigfile'
 $testOrder += 'machinever','msiver','msieight','msicurrent','fls','screenio','msitag','msislots','msiplanslots','msichoiceref','msistates','msinames','msiimport','msiview','msicost','olevalues','shortseek','syslist','listthreads','msicursor','msiphase','atomname','processview','messages','sidcheck','tokenview','sdcheck','trustee','syswide','sdstring','netlocal','policyview','popupview','serviceid','sdlength','assocslot','netstation','entryback','sdlabels','classid','factory','comfolder','jumpback','fileacl','sdrights','shellclass','faultmode','unwindbuf','threadstate','ctrlsignal','waitalarm','crtmem','crtlock','crtwrite','crtprint','unwinddepth','threadrank','zeroimage','debugdir','gscookie','gsunused','cfguard','endwalk','armframes','splitwalk','langcall','langentry','ctxclear','manyframes','gspreset','gsother','gsformat','latinclass','singlejp','largeimage','ordstatus','serviceimage','cfdispatch','cng','cfslots','msiui','msitext','msiord','msishape','strprofile','scquery','wsa','tcp','net6','wsabuf','wsanotify','wsaover','sockopt','iptext','wslookup','wsname','iphelper','iproutes','ipaddresses','dns','http','msirec','msidb','aptcom','msipkg','msicab','cpucaps','endnotify','records','stock','delayreplay','delay','countbits','pixelmix','lanes','flagstate','flagparts'
-$testOrder += 'exportpool','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','lockpool','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic','pageperm'
+$testOrder += 'exportpool','ntsync','ntmem','platform','osclassic','oscurrent','vercheck','vermasks','verorder','vercondition','verlayout','fileversion','versionbounds','versionbytes','versionedge','resources','keymap','placement','windowstate','focus','rtlstrings','rtlcodes','rtlnums','rtlutf','rtlbad','shrink','ntheap','globalmem','ntkeys','ntvalues','keybounds','valueindex','keypeaks','keylayout','keylengths','keylife','subkeys','keyorder','keypersist','keytimes','syncex','bulk','raster','paint','blit','tls','gui','alloc','lockpool','text','transfer','parallel','threads','resolver','loaded','locks','unwind','pump','sync','channel','ntstatus','ownership','sections','lifetime','sharing','atomicpair','copydata','diskview','quartet','zgroup','calendar','launch','origin','real','rounds','walk','seh','resumed','filters','pipeinfo','once','guard','veh','ordered','faults','dll','regions','modules','chain','visits','dynamic','pageperm','guardload'
 foreach ($opt in $testOrder) {
     if ($opt -eq 'records') {
         ./tests/record-reference.ps1 -Auxiliary:($SmokeOnly -and !$target) -Guest $guest -Locale $locale -DisposableClipboard:$DisposableClipboard -DisposableRegistry:$DisposableRegistry
@@ -112,10 +112,10 @@ foreach ($opt in $testOrder) {
         $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
-    if ($opt -eq 'pageperm') {
-        $folder = 'tests/pageperm'
+    if ($opt -in 'pageperm','guardload') {
+        $folder = "tests/$opt"
         $name = "$guest/client.exe"
-        $lib = "$guest/IBProtect.dll"
+        $lib = if ($opt -eq 'guardload') { "$guest/IBGuard.dll" } else { "$guest/IBProtect.dll" }
         $libhash = (Get-FileHash "$folder/$lib" -Algorithm SHA256).Hash.ToLowerInvariant()
         if ((Get-Content "$folder/SHA256SUMS") -cnotcontains "$libhash  $lib") { throw $lib }
     }
@@ -883,7 +883,7 @@ foreach ($opt in $testOrder) {
             }
             continue
         }
-        if ($opt -in 'dll','modules','chain','visits','dynamic','pageperm','exportpool','exportreport','ordgap','stock','endnotify','delayreplay','delay') {
+        if ($opt -in 'dll','modules','chain','visits','dynamic','pageperm','guardload','exportpool','exportreport','ordgap','stock','endnotify','delayreplay','delay') {
             $p = [Diagnostics.Process]::new()
             $p.StartInfo.FileName = $path
             $p.StartInfo.WorkingDirectory = Split-Path -Parent $path
@@ -928,6 +928,10 @@ foreach ($opt in $testOrder) {
                     # Keep the original failed assertion reproducible. Do
                     # not remove it or count it as a successful second pass.
                     if ($p.ExitCode -ne 14 -or $trace) { throw "Original ordinal assertion $($p.ExitCode)" }
+                } elseif ($opt -eq 'guardload') {
+                    if ($p.ExitCode -ne 0 -or $trace -cnotmatch '^two=1 high-clear=[01] new=[01]$') {
+                        throw "Guarded DLL step $($p.ExitCode)"
+                    }
                 } elseif ($opt -eq 'pageperm') {
                     if ($p.ExitCode -ne 0 -or $trace) { throw "PE protection step $($p.ExitCode)" }
                 } elseif ($opt -eq 'dynamic') {

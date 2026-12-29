@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/guardload/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/client.exe && ! -e $out/IBGuard.dll ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/guardload/kernel32.def -l "$out/kernel32.lib"
+    for unit in guard lib client; do
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -funwind-tables \
+            -fstack-protector-strong -c "tests/guardload/$unit.c" -o "$out/$unit.obj"
+    done
+    flags=(/nodefaultlib /timestamp:0 /include:_load_config_used "$out/guard.obj" "$out/kernel32.lib")
+    lld-link "${flags[@]}" /dll /entry:DllMain /out:"$out/IBGuard.dll" "$out/lib.obj"
+    lld-link "${flags[@]}" /entry:start /subsystem:console /out:"$out/client.exe" "$out/client.obj"
+done
+(cd build/guardload && sha256sum */IBGuard.dll */client.exe >SHA256SUMS)
+cmp tests/guardload/SHA256SUMS build/guardload/SHA256SUMS
