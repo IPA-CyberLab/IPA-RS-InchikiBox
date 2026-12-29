@@ -2793,3 +2793,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 例外処理用のゲスト関数
 
 2026-12-29、Linux x86-64。`tools/langentry-probe` と `tools/langcall-probe` は [参照先確認用](../tests/langentry/SHA256SUMS) と [例外発生用](../tests/langcall/SHA256SUMS) の生成手順。`build/inchiki tests/langentry/$arch.exe` は両版で `entries=2 handler=local data=1237066519`。自分自身、データ、範囲外、関数内部、ARM64 の非整列なアドレスは `tests/negative` で拒否。`build/inchiki tests/langcall/$arch.exe` は両版で `handlers=4 order=7373`。内側で検索を続け外側で実行を再開する順序を 2 回確認。`tests/reference.ps1` に実行と照合を追加した。
+
+### 分割領域と関数復帰の検査
+
+2026-12-29、Linux x86-64、Linux AArch64 はクロスビルド。`tools/splitwalk-probe` と `tools/armframes-probe` で [分割領域](../tests/splitwalk/SHA256SUMS) と [実際の呼び出し](../tests/armframes/SHA256SUMS) の試験用 PE を生成する。`build/inchiki tests/splitwalk/$arch.exe` は `return=1 stack=1 nonvolatile=1`。x64 は 3 領域、ARM64 は通常の圧縮形式との対照。`build/inchiki tests/armframes/$arch.exe` は `calls=2 walks=2 returns=2`。ARM64 は圧縮と展開の両形式、x64 は 2 関数の通常のフレームを扱う。いずれも終了 0。`tests/frames.c` は x64 のバイアスと ARM64 の各 9 命令位置を確認する。`tests/negative` は連結先の改変、循環、予約値、復帰命令とフレームの異常を検査する。Windows 用に同一ハッシュを使用する比較も追加した。

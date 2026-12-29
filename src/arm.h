@@ -87,8 +87,11 @@ static void step_arm(void) {
             reg[d] = kind == 2 ? sext(value, 32) : value;
         return;
     }
-    if (op == 0xd50320ffu || op == 0xd503201fu)
-        return; // XPACLRI in the HINT space on a CPU without FEAT_PAuth, or NOP.
+    // The existing Armv8.0 guest has no FEAT_PAuth. Only these exact
+    // HINT encodings are defined here (NOP, XPACLRI, PACIBSP, AUTIBSP).
+    // No authenticated branches, signed pointers or host PAC operations.
+    if (op == 0xd503201fu || op == 0xd50320ffu || op == 0xd503237fu || op == 0xd50323ffu)
+        return;
     if ((op & 0xfffff0ffu) == 0xd503305fu) {
         exclusive_bytes = 0; // CLREX
         return;

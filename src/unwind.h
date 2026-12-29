@@ -35,6 +35,7 @@ static void charge_validation(FunctionBudget *budget, unsigned count) {
         fail("unwind validation budget", count);
     budget->operations += count;
 }
+static u64 lookup_entry(Module *m, u64 ip);
 #include "unwind64.h"
 #include "unwindarm.h"
 static unsigned function_stride(void) {
@@ -50,7 +51,6 @@ static u32 function_end(Module *m, const u8 *row) {
         (word & 3) ? ((word >> 2) & 2047) : (decode(metadata(m, word, 4), 4) & 0x3ffff);
     return decode(row, 4) + count * 4;
 }
-static u64 lookup_entry(Module *m, u64 ip);
 #include "scopes.h"
 static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *budget) {
     if (!bytes)
@@ -62,6 +62,8 @@ static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *b
         fail("function table record budget", bytes / stride);
     budget->rows += bytes / stride;
     const u8 *row = metadata(m, table, bytes);
+    m->functions_rva = table;
+    m->function_count = 0;
     u32 previous = 0;
     for (u32 off = 0; off < bytes; off += stride, row += stride) {
         u32 start = decode(row, 4), end = function_end(m, row);
@@ -72,12 +74,11 @@ static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *b
         if (arm)
             arm_plan(m, row, end - start, 0, &plan, budget);
         else
-            x64_plan(m, row, end - start, 0, &plan);
+            x64_plan(m, row, end - start, 0, &plan, budget);
         charge_validation(budget, plan.n);
         previous = end;
+        m->function_count++;
     }
-    m->functions_rva = table;
-    m->function_count = bytes / stride;
     // A local exception routine can be later in the same table. Validate
     // the complete sorted, immutable index before resolving any handler.
     row = metadata(m, table, bytes);
@@ -128,7 +129,7 @@ static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *outp
     if (arm)
         arm_plan(m, row, bytes, pos, &p, 0);
     else
-        x64_plan(m, row, bytes, pos, &p);
+        x64_plan(m, row, bytes, pos, &p, 0);
     u64 sp = decode(ctx + ctx_sp(), 8), frame = sp;
     unsigned exact_pc = 0;
     for (unsigned i = p.skip; i < p.n; i++) {
@@ -164,6 +165,7 @@ static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *outp
     }
     encode(ctx + ctx_sp(), 8, sp);
     if (output && p.body) {
+        row = primary_row(m, row);
         unsigned handler = handler_rva(m, row);
         if (handler && (arm || (metadata(m, decode(row + 8, 4), 4)[0] >> 3 & output->kind))) {
             output->routine = m->va + decode(metadata(m, handler, 4), 4);

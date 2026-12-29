@@ -63,8 +63,8 @@ static void arm_codes(const u8 *stream, unsigned n, unsigned start, UnwindPlan *
             k = FramePointer;
             a = 29;
             offset = v * 8;
-        } else if (op == 0xe3)
-            k = Hint;
+        } else if (op == 0xe3 || op == 0xfc)
+            k = Hint; // NOP or pac_sign_lr on this CPU without FEAT_PAuth
         else if (op == 0xec)
             k = ClearCall; // MSFT_OP_CLEAR_UNWOUND_TO_CALL
         else if (op == 0xe4) {
@@ -95,11 +95,12 @@ static void packed_plan(u32 word, unsigned length, unsigned pos, UnwindPlan *p) 
     if (floats)
         floats++;
     unsigned int_bytes = (ints + (chain == 1)) * 8, saved = (int_bytes + floats * 8 + 15) & ~15u;
-    if (ints > 10 || (word & (1u << 20)) || chain == 2 || frame < saved + (chain == 3 ? 16 : 0))
+    unsigned linked = chain >= 2;
+    if (ints > 10 || (word & (1u << 20)) || frame < saved + (linked ? 16 : 0))
         fail("unsupported ARM64 packed frame", word);
     unsigned local = frame - saved;
     p->n = p->skip = 0;
-    if (chain == 3) {
+    if (linked) {
         // mov fp,sp in the prologue has no counterpart in this epilogue.
         add_restore(p, Hint, 0, 0, 0, 0);
         add_restore(p, Restore, 29, 30, 0, local <= 512 ? local : 0);
@@ -126,15 +127,19 @@ static void packed_plan(u32 word, unsigned length, unsigned pos, UnwindPlan *p) 
         add_restore(p, Restore, 19 + i, pair ? 20 + i : (chain == 1 ? 30 : 0), i * 8,
                     i ? 0 : saved);
     }
+    // CR=2 has a leading PACIBSP and a trailing AUTIBSP. They take
+    // instruction positions even when they operate as architectural hints.
+    if (chain == 2)
+        add_restore(p, Hint, 0, 0, 0, 0);
     if ((word & 3) == 2)
         return;
-    unsigned tail = p->n + 1 - (chain == 3);
+    unsigned tail = p->n + 1 - linked;
     if (p->n + tail > length)
         fail("overlapping ARM64 packed prologue and epilogue", word);
     if (pos < p->n)
         p->skip = p->n - pos;
     else if (pos >= length - tail)
-        p->skip = pos - (length - tail) + (chain == 3);
+        p->skip = pos - (length - tail) + linked;
 }
 static void arm_plan(Module *m, const u8 *row, unsigned bytes, unsigned location, UnwindPlan *p,
                      FunctionBudget *budget) {

@@ -70,6 +70,16 @@ void boot(void) {
     check(26, original - 48);
     check(30, original - 16);
     check(31, original - 8);
+    // A fixed allocation of 56 bytes with RBP pointing 48 bytes into
+    // the frame. The current RSP has moved and must not determine it.
+    for (unsigned i = 0; i < 2; i++) {
+        FunctionBudget separate = {0};
+        memcpy(image + 512, (u8[]){1, 9, 2, 0x35, 9, i ? 0x33 : 3, 4, 0x62}, 8);
+        prepare_functions(&exe, 256, 12, &separate);
+        reg[5] = original - 16;
+        check(9, original - 96);
+        reg[5] = 0;
+    }
     // SAVE_XMM128 xmm8 at +16 in a 40-byte x64 frame.
     memcpy(image + 512, (u8[]){1, 10, 3, 0, 10, 0x88, 1, 0, 4, 0x42, 0, 0}, 12);
     prepare_functions(&exe, 256, 12, &budget);
@@ -131,6 +141,23 @@ void boot(void) {
         encode(context, 4, initial);
         CHECK(unwind_context(&exe, ip + 8, exe.va + 256, context) == original);
         CHECK(decode(context, 4) == (initial & ~UnwoundToCall));
+    }
+    // PACIBSP, STP, MOV, three body instructions, LDP, AUTIBSP, RET.
+    // Both encodings restore the same FP/LR pair only while it is saved.
+    save(original - 16, 8, 0x9999);
+    save(original - 8, 8, 0x12345);
+    for (unsigned packed = 0; packed < 2; ++packed) {
+        encode(image + 260, 4, packed ? 0x00c00025 : 512);
+        encode(image + 512, 4, 0x08600009);
+        memcpy(image + 516, (u8[]){0xe1, 0x81, 0xfc, 0xe4}, 4);
+        prepare_functions(&exe, 256, 8, &budget);
+        for (unsigned pos = 0; pos < 9; ++pos) {
+            int pair = pos >= 2 && pos <= 6;
+            reg[30] = pair ? 0x77777 : 0x12345;
+            reg[29] = pair ? original - 16 : 0x9999;
+            check(pos * 4, pair ? original - 16 : original);
+            CHECK(decode(context + ctx_gpr(29), 8) == 0x9999);
+        }
     }
     quit(0);
 }

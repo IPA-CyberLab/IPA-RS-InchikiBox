@@ -119,7 +119,8 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
             continue;
         }
         memcpy(caller, ctx, context_bytes());
-        unsigned handler = handler_rva(m, image_table(m, row - m->va, function_stride()));
+        const u8 *primary = primary_row(m, image_table(m, row - m->va, function_stride()));
+        unsigned handler = handler_rva(m, primary);
         WalkOutput walk = {.kind = 1};
         int local = handler && !m->handler_slot;
         u64 frame = local ? walk_context(m, at, row, caller, &walk)
@@ -140,7 +141,7 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
                 return ResumeFault;
             // ContinueSearch does not authorize skipping a language
             // termination pass if a C filter in an outer frame matches.
-            if (arm || (metadata(m, decode(image_table(m, row - m->va + 8, 4), 4), 4)[0] & 16))
+            if (arm || (metadata(m, decode(primary + 8, 4), 4)[0] & 16))
                 opaque_cleanup = handler;
         } else if (handler) {
             if (arm)

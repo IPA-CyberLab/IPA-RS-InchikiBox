@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-suites=(syslist cfslots cng cfdispatch ordstatus gsother gspreset langcall langentry ctxclear manyframes cfguard gsunused gscookie debugdir zeroimage threadrank unwinddepth crtprint crtwrite crtlock crtmem waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
+suites=(syslist cfslots cng cfdispatch ordstatus gsother gspreset armframes splitwalk langcall langentry ctxclear manyframes cfguard gsunused gscookie debugdir zeroimage threadrank unwinddepth crtprint crtwrite crtlock crtmem waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
 for suite in "${suites[@]}" policyjob popupwire alarmcall alarmedit aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
@@ -26,6 +26,19 @@ for guest in x86_64 aarch64; do
         cmp "$dir/expected" "$dir/out"
         echo "Win64 $suite guest=$guest $(cat "$dir/out")"
         case "$suite" in
+            splitwalk)
+                if [[ $guest == x86_64 ]]; then
+                    # No local prologue, with the save inherited at offset zero.
+                    cp "$pe" "$dir/inherited.exe"
+                    chmod 0600 "$dir/inherited.exe"
+                    for at in 1853 1856; do
+                        printf '\0' | dd of="$dir/inherited.exe" bs=1 seek="$at" conv=notrunc status=none
+                    done
+                    timeout 15 build/inchiki "$dir/inherited.exe" </dev/null >"$dir/out" 2>"$dir/err"
+                    [[ ! -s $dir/err ]]
+                    cmp "$dir/expected" "$dir/out"
+                fi
+                ;;
             cfslots)
                 reasons=('Guard XFG check' 'Guard XFG dispatch' 'Guard XFG table dispatch'
                          CastGuard 'Guard memcpy')

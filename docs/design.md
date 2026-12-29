@@ -2462,3 +2462,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 不変の関数表を全件検査してから例外ハンドラー RVA を検索する。C の既知のインポートがあれば従来どおり対応するサンクとスコープ表の整合を要求する。これと独立に、C のサンクを持たない画像で、同じ画像内の別の検査済み RX 関数の先頭を指す場合を扱う。私有データを C のスコープ数として解釈しない。仮想巻き戻しはゲスト内の関数とデータのアドレスを返すだけで呼び出さない。
 
 例外検索時にはゲストスタックに DISPATCHER_CONTEXT と復元結果の複製を作る。ARM64 は x19～x29 と V8～V15 の下位 64 ビットを別途渡す。呼び出し先は検査された Windows ゲストコード。戻り値 1 で検索を続け、0 で継続可能な元のコンテキストを検査して復帰する。入れ子の検索、終了ハンドラーを要する転送、衝突時の巻き戻しは未対応として停止する。OS が扱う任意の例外ハンドラーや混在形式の一般対応は未了。
+
+### 分割した関数と ARM64 の復帰
+
+2026-12-29、日本語版 Windows 11 26H2 26300.10253。[x64 の UNW_FLAG_CHAININFO](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170#chained-unwind-info-structures) は検査済みの先行エントリーの開始、終了、巻き戻し RVA が全部一致する場合に処理する。開始位置の降順、フレームレジスターとバイアスの一致、16 回の連結上限、命令数上限を確認。継承する分割領域には追加のスタック確保を許可しない。途中の命令を復元するのは先頭の領域だけで、親の保存情報は最後まで適用する。例外ルーチンは主エントリーから引く。
+
+PE のヘッダーで観測した 2 件は対象を限定した。分割領域でプロローグ長がゼロの場合、先頭で保存済みの UWOP_SAVE_NONVOL を認める。UWOP_SET_FPREG のバイアスはヘッダーの値だけで計算する。通常ゼロの予約欄は、その同じ値が重複して記録された場合も認め、それ以外は拒否する。この 2 件は全リンカーへの一般化を保留する。
+
+[Arm64 例外処理の圧縮形式と pac_sign_lr](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) と [Arm の HINT の下位互換性](https://developer.arm.com/community/arm-community-blogs/b/tools-software-ides-blog/posts/code-reuse-attacks-the-compiler-story) を参照。既存の Armv8.0 ゲストは FEAT_PAuth 非搭載。PACIBSP と AUTIBSP はその構成での HINT の扱いを実装し、圧縮形式 CR=2 と展開形式 0xfc に命令位置を計上する。署名の生成・検証やアドレスのビット除去は行わない。ポインター認証必須の構成には未対応。RETAB は引き続き未対応命令として拒否する。

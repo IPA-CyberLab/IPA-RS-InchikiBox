@@ -165,6 +165,31 @@ for arch in x86_64 aarch64; do
         change 1757 '\x00' 'volatile unwind register'
     fi
 done
+# Armv8.0 HINT compatibility grants no support for authenticated
+# returns, reserved unwind operations or undersized frame pairs.
+(cd tests/armframes && sha256sum --quiet --strict -c SHA256SUMS)
+pe=tests/armframes/aarch64.exe
+change 1024 '\xff\x0f\x5f\xd6' 'unsupported A64 instruction'
+change 2362 '\xfd' 'unsupported ARM64 unwind opcode'
+change 2566 '\x40' 'unsupported ARM64 packed frame'
+change 2564 '\x15' 'overlapping ARM64 packed prologue'
+# Each CHAININFO link must be an exact earlier row. Delayed saves
+# cannot change the caller's stack allocation or introduce a handler.
+(cd tests/splitwalk && sha256sum --quiet --strict -c SHA256SUMS)
+pe=tests/splitwalk/x86_64.exe
+change 1852 '\x29' 'x64 unwind version or handler flags'
+change 1855 '\x03' 'x64 unwind chain frame'
+change 1857 '\x02' 'x64 unwind chain operation'
+change 1860 '\x10' 'x64 unwind chain order'
+change 1860 '\x07' 'x64 unwind chain entry'
+change 1860 '\x01' 'x64 unwind chain mismatch'
+change 1864 '\x05' 'x64 unwind chain mismatch'
+change 1868 '\x3c' 'x64 unwind chain mismatch'
+change 1876 '\x20' 'x64 unwind chain order'
+change 1884 '\x34' 'x64 unwind chain mismatch'
+change 1847 '\x35\x04\x23' 'x64 unwind SET_FPREG'
+change 1856 '\0' 'x64 unwind code order'
+change 1848 '\0' 'x64 unwind code order'
 # Private handler data follows an exact function RVA in each fixture.
 (cd tests/langentry && sha256sum --quiet --strict -c SHA256SUMS)
 for arch in x86_64 aarch64; do
