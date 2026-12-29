@@ -306,7 +306,7 @@ static long allocate_worker(unsigned slot) {
         install_cabinet = worker_arena(sizeof(*install_cabinet));
     int archive_service = archive_capacity && system_services && slot == 1;
     if (archive_service && msi_external)
-        install_page = worker_arena(ArchiveBurst * ArchiveRow);
+        install_page = submission ? submission : worker_arena(ArchiveBurst * ArchiveRow);
     if ((check_media || inspect_action || archive_service || (slot == 1 && action_count)) && msi_external)
         install_sweep = worker_arena(sizeof(*install_sweep));
     // Media operations need the catalog and, for large streams, the

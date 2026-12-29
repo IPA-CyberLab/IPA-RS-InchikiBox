@@ -662,6 +662,35 @@ static void archive_transactions(void) {
     CHECK(!archive_packet(72, &m));
     m.n = ArchiveChunk;
     CHECK(archive_packet(72, &m));
+    {
+        u8 *original = archive_pending;
+        submission = reserve(SubmitSize);
+        CHECK(!archive_packet(72, &m));
+        m.n = SubmitPages * ArchivePage;
+        archive_pending = reserve(CacheFrame);
+        submission_size = SubmitSize;
+        memset(submission, 0x75, SubmitSize);
+        CHECK(!archive_wire(Read, 73, &m));
+        --submission_size;
+        CHECK(!archive_wire(Read, 72, &m));
+        ++submission_size;
+        CHECK(archive_wire(Read, 72, &m));
+        memset(submission, 0x9c, SubmitSize);
+        staged = m.b = m.n;
+        CHECK(archive_wire(Read, 72, &m));
+        memset(submission, 0xb1, SubmitSize);
+        for (unsigned j = 0; j < CacheFrame; ++j)
+            CHECK(archive_pending[j] == (j % SubmitSize >= SubmitSize - 4 ? 0 :
+                                         j < SubmitSize ? 0x75 : 0x9c));
+        staged = m.b = 0;
+        m.n = ArchiveChunk;
+        // A bystander cannot keep the input mapping even if the frame
+        // is still pending in the parent.
+        own_delivery(Clients);
+        CHECK(!submission && !submission_size);
+        CHECK(!call(UnmapHost, archive_pending, CacheFrame, 0));
+        archive_pending = original;
+    }
     m.n++;
     CHECK(!archive_packet(72, &m) && !archive_wire(Write, 72, &m));
     m.n = 13;

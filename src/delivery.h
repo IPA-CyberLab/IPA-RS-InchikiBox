@@ -20,7 +20,17 @@ static u8 *delivery_out(int fd) {
             return delivery[i];
     return 0;
 }
+// Separate untrusted input. Only the installer may fill this scratch
+// frame. Its owner can never write into a delivery or verifier page.
+static u8 *submission;
+static unsigned submission_size;
 static void own_delivery(unsigned slot) {
+    if (submission && slot != 1) {
+        if (call(UnmapHost, submission, submission_size, 0))
+            quit(255);
+        submission = 0;
+        submission_size = 0;
+    }
     for (unsigned i = 0; i < clients; ++i) {
         if (!delivery[i])
             continue;

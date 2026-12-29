@@ -273,10 +273,21 @@ static int mszip(ZipState *z, const u8 *source, unsigned bytes, u8 *out, unsigne
             unsigned n = zip_take(&r, 16);
             if ((n ^ zip_take(&r, 16)) != 0xffff || r.bad || n > expected - at)
                 return 0;
-            for (unsigned i = 0; i < n; i++)
-                out[at++] = zip_take(&r, 8);
-            if (r.bad)
+            // LEN and NLEN end on a byte boundary. The refill can
+            // already hold bytes of this block or even the next header.
+            // Consume just the buffered prefix, then copy the real span.
+            if (r.bits % 8 || n > r.bits / 8 + r.left)
                 return 0;
+            while (n && r.bits) {
+                out[at++] = zip_take(&r, 8);
+                n--;
+            }
+            if (n) {
+                memcpy(out + at, r.p, n);
+                at += n;
+                r.p += n;
+                r.left -= n;
+            }
         } else {
             if (!(type == 1 ? zip_fixed(z) : zip_dynamic(z, &r)) ||
                 !zip_codes(z, &r, out, &at, expected))

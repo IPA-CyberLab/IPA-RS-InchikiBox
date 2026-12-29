@@ -50,6 +50,29 @@ static void rejects(unsigned n, unsigned expected) {
     for (unsigned i = 0; i < previous; i++)
         CHECK(z.history[i] == prior[i]);
 }
+// Include an empty span and an odd span. A two-byte refill may have
+// read the next header already. It must survive a zero-sized block.
+static void mixed(void) {
+    for (unsigned n = 0; n <= 19; ++n) {
+        z.valid = 0;
+        begin(0);
+        send_bits(0, 5);
+        send_bits(n, 16);
+        send_bits(n ^ 0xffff, 16);
+        for (unsigned i = 0; i < n; i++)
+            send_bits(i + 11, 8);
+        send_bits(3, 3);
+        letter('Y');
+        letter(256);
+        CHECK(mszip(&z, wire, bytes(), decoded, n + 1));
+        CHECK(z.valid == n + 1 && decoded[n] == 'Y');
+        for (unsigned i = 0; i < n; ++i)
+            CHECK(decoded[i] == i + 11);
+        rejects(bytes() - 1, n + 1);
+        rejects(bytes(), n);
+        rejects(bytes() + 1, n + 1);
+    }
+}
 static void stored(void) {
     z.valid = 0;
     begin(1);
@@ -280,8 +303,76 @@ static void cabinets(void) {
     wire[66] = 3;
     CHECK(!cabinet_test(73));
 }
-void boot(void) {
+// Optional host measurement. Use only synthetic RFC 1951 data. No
+// clock thresholds are used by the ordinary correctness tests.
+static u64 process_time(void) {
+    long t[2];
+    CHECK(!call(Clock, 2, t, 0));
+    return (u64)t[0] * 1000000000ul + t[1];
+}
+static void field(u64 n, char end) {
+    u8 text[24];
+    unsigned pos = sizeof text;
+    text[--pos] = end;
+    do {
+        text[--pos] = '0' + n % 10;
+        n /= 10;
+    } while (n);
+    CHECK(call(Write, 1, text + pos, sizeof text - pos) == (long)(sizeof text - pos));
+}
+static void throughput(unsigned literals) {
+    unsigned at = 0;
+    if (literals) {
+        begin(3);
+        while (at + literals + 16 <= ZipWindow) {
+            for (unsigned i = 0; i < literals; ++i) {
+                prior[at] = '0' + at % 63;
+                letter(prior[at++]);
+            }
+            letter(267);
+            send_bits(1, 1); // length 16
+            code(3, 5);      // distance 4
+            for (unsigned i = 0; i < 16; ++i, ++at)
+                prior[at] = prior[at - 4];
+        }
+        while (at < ZipWindow)
+            letter(prior[at++] = 23);
+        letter(256);
+    } else {
+        begin(1);
+        send_bits(0, 5);
+        send_bits(ZipWindow, 16);
+        send_bits(ZipWindow ^ 0xffff, 16);
+        for (; at < ZipWindow; ++at)
+            send_bits(prior[at] = (u8)(17 * at), 8);
+    }
+    unsigned count = bytes();
+    z.valid = 0;
+    u64 start = process_time();
+    for (unsigned i = 0; i < 3200; ++i) {
+        CHECK(mszip(&z, wire, count, decoded, ZipWindow));
+        CHECK(decoded[i] == prior[i]);
+    }
+    u64 cost = process_time() - start;
+    for (unsigned i = 0; i < ZipWindow; ++i)
+        CHECK(decoded[i] == prior[i] && z.history[i] == prior[i]);
+    field(literals, ' ');
+    field(count, ' ');
+    field(3200 * ZipWindow, ' ');
+    field(cost, '\n');
+}
+void boot(u64 *args) {
+    if (args[0] == 2) {
+        const char flag[] = "--profile", *option = (const char *)args[2];
+        for (unsigned i = 0; i < sizeof flag; ++i)
+            CHECK(flag[i] == option[i]);
+        for (unsigned n = 0; n <= 16; n = n ? 2 * n : 4)
+            throughput(n);
+        quit(0);
+    }
+    CHECK(args[0] == 1);
     cabinets();
+    mixed();
     stored();
     fixed();
     ranges();

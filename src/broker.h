@@ -59,6 +59,13 @@ static u8 service_manifest[ServiceManifestBytes];
 static int separate_manifest(const Message *m);
 static int accept_manifest(int fd, const Message *m);
 static int packet(int op, int fd, Message *m, int reply) {
+    if (submission && !reply && op == Write && m->op == StageArchive) {
+        if (!worker || fd != requests[1])
+            return 0;
+        // Publish the frame before the header. The worker must wait for
+        // the broker reply before reusing it, just as for pipe payloads.
+        __atomic_thread_fence(__ATOMIC_RELEASE);
+    }
     if (reply && op == Write && delivery_op(m->op)) {
         u8 *page = delivery_out(fd);
         if (page) {
@@ -274,6 +281,8 @@ static void restrict_syscalls(void) {
     if (media_fd >= 0 && (call(Pwrite, media_fd, 0, 0) != -1 || call(Read, media_fd, 0, 0) != -1 ||
                           call(Write, media_fd, 0, 0) != -1 || call(DataSync, media_fd, 0, 0) != -1))
         fail("read-only media filter", 0);
+    if (submission && call(ProtectDelivery, submission, submission_size, 3) != -1)
+        fail("submission filter", worker);
     if (receiver && call(ProtectDelivery, receiver, VolumeBytes, 3) != -1)
         fail("read-only delivery filter", 0);
     if (worker)
@@ -1491,6 +1500,13 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             if (p <= 0)
                 fail("installer delivery mapping", -p);
             delivery[i] = (u8 *)p;
+            if (i == 1) {
+                p = sys(Map, 0, SubmitSize, 3, 0x21, -1);
+                if (p <= 0)
+                    fail("installer submission mapping", -p);
+                submission = (u8 *)p;
+                submission_size = SubmitSize;
+            }
         }
         long pid = sys(Clone, 17, 0, 0, 0, 0);
         if (pid < 0)
@@ -1538,6 +1554,8 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             fail("worker mapping", allocation_error);
         return i;
     }
+    if (submission && call(ProtectDelivery, submission, submission_size, 1))
+        fail("read-only submission", 0);
     if (prepare_broker)
         prepare_broker();
     broker();

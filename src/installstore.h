@@ -67,7 +67,8 @@ static unsigned next_archive_size(void) {
     if (staged + staged_cache >= prepared.value)
         return 0;
     unsigned n = prepared.value - staged_cache - staged;
-    return n > ArchiveChunk ? ArchiveChunk : n;
+    unsigned capacity = submission ? SubmitPages * ArchivePage : ArchiveChunk;
+    return n > capacity ? capacity : n;
 }
 // Large-volume requests have a 30-second absolute bound. Only completing a
 // full write batch or the final page earns another five seconds of idle
@@ -91,13 +92,30 @@ static int archive_wire(int op, int fd, const Message *m) {
     if (!m->n || m->n > ArchiveChunk)
         return 0;
     unsigned bytes = m->n + (m->n - 1) / ArchivePage * 4;
-    if (op == Write)
+    unsigned capacity = submission ? SubmitPages * ArchivePage : ArchiveChunk;
+    if (op == Write) {
+        if (submission)
+            return worker && fd == requests[1] && install_page == submission &&
+                   submission_size == SubmitSize && bytes <= submission_size;
         return install_page && exact(op, fd, install_page, bytes);
-    if (op != Read || !archive_pending || !archive_packet(fd, m) || staged % ArchiveChunk)
+    }
+    if (op != Read || !archive_pending || !archive_packet(fd, m) || staged % capacity)
         return 0;
     unsigned row = staged / ArchivePage % archive_rows;
-    return bytes <= (archive_rows - row) * ArchiveRow &&
-           exact(op, fd, archive_pending + row * ArchiveRow, bytes);
+    if (bytes > (archive_rows - row) * ArchiveRow)
+        return 0;
+    u8 *target = archive_pending + row * ArchiveRow;
+    if (!submission)
+        return exact(op, fd, target, bytes);
+    // Copy once. Even a worker racing the protocol can only affect the
+    // untrusted bytes of its own payload. Length, position and authority
+    // come from the private packet. CRC, comparison, hashing and writes
+    // always operate on the snapshot and never revisit the shared frame.
+    if (worker || submission_size != SubmitSize || bytes > submission_size)
+        return 0;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    memcpy(target, submission, bytes);
+    return 1;
 }
 static void clear_archive(void) {
     if (prepared.n > FileBytes)

@@ -5,13 +5,16 @@ enum {
     ArchivePage = VolumeBytes,
     ArchiveBatch = 16,
     ArchiveBurst = 4,
+    SubmitPages = 2,
     ArchiveChunk = ArchiveBurst * ArchivePage,
     ArchiveRow = ArchivePage + 4,
+    SubmitSize = SubmitPages * ArchiveRow,
     ArchiveReads = (64 * 1024 * 1024) / ArchivePage
 };
 static unsigned archive_used, archive_visits;
 _Static_assert(ArchiveBatch % ArchiveBurst == 0, "whole archive frames");
 static u8 *archive_pending, *install_page;
+_Static_assert(ArchiveBurst % SubmitPages == 0, "complete submissions in a storage frame");
 // Each allocation receives whole wire packets. Keep the deadline credit
 // interval fixed at ArchiveBatch even if the broker flushes more often.
 static unsigned archive_rows = ArchiveBatch;

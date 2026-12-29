@@ -164,13 +164,14 @@ static u32 msi_archive_block(void *arg, unsigned offset, const u8 *data, unsigne
     while (n) {
         unsigned used = state->offset % ArchivePage;
         unsigned count = n > ArchivePage - used ? ArchivePage - used : n;
-        unsigned row = state->offset / ArchivePage % ArchiveBurst;
+        unsigned rows = submission ? SubmitPages : ArchiveBurst;
+        unsigned row = state->offset / ArchivePage % rows;
         memcpy(install_page + row * ArchiveRow + used, data, count);
         state->offset += count;
         data += count;
         n -= count;
         used += count + row * ArchivePage;
-        if (used == ArchiveChunk || state->offset == state->total) {
+        if (used == rows * ArchivePage || state->offset == state->total) {
             Message m = {
                 .op = StageArchive, .a = package_request, .b = state->offset - used, .n = used};
             if (rpc(&m))
