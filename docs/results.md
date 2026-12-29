@@ -3005,3 +3005,9 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/installer-only`、`tests/install-dll --threads`。両ゲストとも通常構成は 3 回目の動的ロード時に CreateThread/8。専用構成は作成でき、同じ DLL の未終了スレッドを理由にアンロードを拒否した。いずれも未公開。正規の結合・終了はファイルを他 ISA から再読込できた。停止中の 4 サービスと実行中の msiserver、オプション不一致、許可のない DLL の拒否も確認。`tests/install-tenants --installer-128` と `--service-128` でそれぞれ 4 セッション同時のファイル、タイマー、共有メモリ、仮想 UDP の分離、置換 PE の拒否 4 件、スコープ交換拒否 8 件を確認。ホスト単体は deploy、scm、localwait が成功。手元での ARM64 Linux はクロスビルドと ELF 監査のみ。
 
 `de5863b3` の手元の `tests/process-libs` が成功。`tests/native-entrypoints` は外側 274 秒の試行で途中終了したため各 PE の制限を維持して全体を再実行し完走。[同じコミットの Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52481428179/job/162356689640) で `threadcopy` は `owner=1 alias=1 wait=1 restricted=1 exited=57`。[Ubuntu x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52481428179/job/162356689586) と [Ubuntu ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52481428179/job/162356689473) の CI も成功。
+
+2026-12-29、Linux x86-64。追加前は `rtlvectors` が両ゲストで 4 名を解決できず終了 1。追加後の `tests/vector-interoperation` は両列 `first=123 second=123 removed=6`。`tests/vectored.c` で例外と継続の取り違え拒否、`tests/lookup-faults` で ntdll の 22/40 名を確認。手元の ARM64 Linux はクロスビルドと ELF 監査。
+
+2026-12-29、Linux x86-64。自作の `tests/many-waiters` が 5 スレッドを同じイベントに待機させて 1,500 回実行を譲る。変更前は両列で操作 7 の通信予算に達し終了 255。変更後は両列とも `waiting=5 yields=1500 total=215`、終了 0。1 回の要求の追加データはこの条件で 80 バイトから 0 バイト。実際のヘッダーと応答の通信はある。`tests/mailbox.c` で全タグ、期限の有無の全組み合わせ、未定義タグ、長さ、混在したタイマー・イベント・メッセージを確認。objects、localwait、scm の単体試験も成功。ローカル ARM64 Linux はクロスビルド、ELF 監査まで。
+
+同じ本体で自作の pump、threads、locks の両 ISA 同時実行、`tests/interop`、`tests/process-libs`、`tests/shared`、`tests/named`、`tests/watch-pairs`、`tests/service-group`、`tests/runtime-values` に合格。サービス群とインストーラー専用の各 128 MiB 構成で 4 セッション隔離と DLL への個別許可を再試験した。

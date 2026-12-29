@@ -1,12 +1,38 @@
-// Only service-control and service-port waits without a deadline have
-// short encodings. They carry no result pair: command and awake bits are
-// already in the header. All other waiter IDs and deadlines stay intact.
+// The WaitBatch request has one unused u64 in its fixed header. Each
+// byte describes the corresponding record. A zero tag uses the original
+// 16-byte form, or the one-byte service form selected by inherit. Never
+// cache associations across calls: the broker rechecks every wait.
 _Static_assert(ThreadLimit == 8 && SystemPorts < 255, "wait mask and one-byte service port");
+static const u64 wait_bases[] = {WAIT_SET_BASE, PORT_WAIT_BASE, PIPE_WAIT_BASE, KEY_WAIT_BASE,
+                                 NET_WAIT_BASE};
+enum {
+    WaitFamilies = sizeof wait_bases / sizeof *wait_bases,
+    WaitClock = 1 + ThreadLimit * WaitFamilies,
+    WaitFinite = 128
+};
+_Static_assert(WaitClock < WaitFinite, "wire tag width");
+static unsigned wait_tag(u64 id) {
+    if (!id)
+        return WaitClock;
+    for (unsigned j = 0; j < WaitFamilies; j++)
+        if (id - wait_bases[j] < ThreadLimit)
+            return 1 + j * ThreadLimit + (unsigned)(id - wait_bases[j]);
+    return 0;
+}
 static unsigned pack_system_waits(Message *m) {
     unsigned mask = 0, pos = 0;
+    m->value = 0;
     for (unsigned off = 0; off < m->n; off += 16) {
         u64 id = decode(m->data + off, 8), until = decode(m->data + off + 8, 8);
-        if (until == ~0ul && (id == CONTROL_WAIT || id - SERVICE_PORT_WAIT < SystemPorts)) {
+        unsigned tag = wait_tag(id);
+        if (tag) {
+            if (until != ~0ul) {
+                tag |= WaitFinite;
+                encode(m->data + pos, 8, until);
+                pos += 8;
+            }
+            m->value |= (u64)tag << (8 * (off / 16));
+        } else if (until == ~0ul && (id == CONTROL_WAIT || id - SERVICE_PORT_WAIT < SystemPorts)) {
             mask |= 1u << (off / 16);
             m->data[pos++] = id == CONTROL_WAIT ? 0 : 1 + (id - SERVICE_PORT_WAIT);
         } else {
@@ -22,22 +48,43 @@ static unsigned pack_system_waits(Message *m) {
 // Expand in private broker memory before looking up any ports, consuming
 // signals, or validating the issuer against the current service group.
 static int expand_system_waits(Message *m) {
-    if (!m->n || m->n > ThreadLimit * 16 || m->inherit >> ThreadLimit)
+    if (m->n > ThreadLimit * 16 || m->inherit >> ThreadLimit)
         return 0;
-    if (!m->inherit)
-        return !(m->n % 16);
+    if (!m->inherit && !m->value)
+        return m->n && !(m->n % 16);
     u8 data[ThreadLimit * 16];
     unsigned count = 0;
-    for (unsigned pos = 0; pos < m->n; count++) {
+    u64 tags = m->value;
+    for (unsigned pos = 0; pos < m->n || tags; count++, tags >>= 8) {
         if (count == ThreadLimit)
             return 0;
+        unsigned tag = (u8)tags;
         u8 *item = data + count * 16;
         if (m->inherit & (1u << count)) {
+            if (tag || pos == m->n)
+                return 0;
             unsigned code = m->data[pos++];
             if (code > SystemPorts)
                 return 0;
             encode(item, 8, code ? SERVICE_PORT_WAIT + code - 1 : CONTROL_WAIT);
             encode(item + 8, 8, ~0ul);
+        } else if (tag) {
+            unsigned code = tag & ~WaitFinite;
+            if (!code || code > WaitClock)
+                return 0;
+            u64 id = 0, until = ~0ul;
+            if (code != WaitClock)
+                id = wait_bases[(code - 1) / ThreadLimit] + (code - 1) % ThreadLimit;
+            if (tag & WaitFinite) {
+                if (m->n - pos < 8)
+                    return 0;
+                until = decode(m->data + pos, 8);
+                pos += 8;
+                if (until == ~0ul)
+                    return 0;
+            }
+            encode(item, 8, id);
+            encode(item + 8, 8, until);
         } else {
             if (m->n - pos < 16)
                 return 0;
@@ -45,9 +92,10 @@ static int expand_system_waits(Message *m) {
             pos += 16;
         }
     }
-    if (m->inherit >> count)
+    if (!count || m->inherit >> count)
         return 0;
     m->n = count * 16;
+    m->value = 0;
     memcpy(m->data, data, m->n);
     return 1;
 }

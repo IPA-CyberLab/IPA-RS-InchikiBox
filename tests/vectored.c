@@ -109,6 +109,14 @@ void boot(void) {
     exe.va = 0x10000;
     exe.modes[0] = R | X;
     status_context();
+    u64 handler = exception_api(ApiRtlAddVectoredExceptionHandler, (u64[]){0, exe.va + 4});
+    u64 continuation = exception_api(ApiAddVectoredContinueHandler, (u64[]){1, exe.va + 8});
+    CHECK(handler && continuation && handler != continuation);
+    CHECK(!exception_api(ApiRtlRemoveVectoredContinueHandler, &handler));
+    CHECK(!exception_api(ApiRtlRemoveVectoredExceptionHandler, &continuation));
+    CHECK(handler_count == 1 && continue_count == 1);
+    CHECK(exception_api(ApiRtlRemoveVectoredContinueHandler, &continuation));
+    CHECK(remove_handler(handler) && !handler_count && !continue_count);
     u64 leaf = STACK + StackSize - 40;
     entry_marker();
     save(leaf, 8, THREAD_RETURN);

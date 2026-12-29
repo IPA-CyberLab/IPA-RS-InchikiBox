@@ -950,3 +950,5 @@ Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e331
 - いずれも終了 255、公開状態不変。製品登録 0、サービス 1060、ファイル 3。導入と接続は未達。専用モードではネットワークサービス 4 件は停止したままで、サービスを必要とする処理は未解決。権限を増やさず、待機先と期限の通信量を減らす。
 
 この専用構成は既存の二重照合と個別許可の手順に `--installer-only` を追加し、末尾を `--msi-property TS_WINUI=0 --args TS_WINUI=0 --install-service tests/msioption/x86_64.exe guest/installer/x86_64.exe` とする。自作の媒体だけで再現できる部分は `tools/host`、`tests/installer-only`、`tests/install-tenants --installer-128` を順に実行する。
+
+2026-12-29。1.106.6 amd64、専用 `--installer-only`、`TS_WINUI=0`、Linux x86-64 本体 `231807e49ea3010898a765676de3fcdcfd91daaf7010e29082c06bc90c55ca9b`。通常と専用の両方で 4 セッション隔離、直接システムコール拒否、70 項目と自作 DLL のスレッド試験後にオフライン試行。WaitBatch の予算エラーは出ず、次はインタープリターの未対応 x64 命令番号 `0x1a4`。終了 255、公開状態不変。製品 0 件、サービス 1060、ファイル 3。次は公開命令仕様と自作の入力でダブルシフトを確認する。

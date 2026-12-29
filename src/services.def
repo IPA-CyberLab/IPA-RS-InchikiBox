@@ -1279,4 +1279,8 @@ SERVICE(RtlQueryPerformanceFrequency, Ntdll, 1, ClockCall)
 SERVICE(RtlWaitOnAddress, Ntdll, 4, NativeSyncCall)
 SERVICE(RtlWakeAddressSingle, Ntdll, 1, NativeSyncCall)
 SERVICE(RtlWakeAddressAll, Ntdll, 1, NativeSyncCall)
+SERVICE(RtlAddVectoredExceptionHandler, Ntdll, 2, ExceptionCall)
+SERVICE(RtlAddVectoredContinueHandler, Ntdll, 2, ExceptionCall)
+SERVICE(RtlRemoveVectoredExceptionHandler, Ntdll, 1, ExceptionCall)
+SERVICE(RtlRemoveVectoredContinueHandler, Ntdll, 1, ExceptionCall)
 #undef SERVICE

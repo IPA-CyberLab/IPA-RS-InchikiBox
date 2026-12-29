@@ -20,6 +20,16 @@ static u64 exception_api(unsigned id, u64 *a) {
         top_filter = a[0];
         return previous;
     }
+    // Win32 and RTL registrations share one list for each phase.
+    // A token may cross the API boundary, but never the phase boundary.
+    if (id == ApiRtlAddVectoredExceptionHandler)
+        id = ApiAddVectoredExceptionHandler;
+    else if (id == ApiRtlAddVectoredContinueHandler)
+        id = ApiAddVectoredContinueHandler;
+    else if (id == ApiRtlRemoveVectoredExceptionHandler)
+        id = ApiRemoveVectoredExceptionHandler;
+    else if (id == ApiRtlRemoveVectoredContinueHandler)
+        id = ApiRemoveVectoredContinueHandler;
     int resume = id == ApiAddVectoredContinueHandler || id == ApiRemoveVectoredContinueHandler;
     Vectored *list = resume ? continuations : handlers;
     unsigned *n = resume ? &continue_count : &handler_count;

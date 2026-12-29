@@ -2743,3 +2743,13 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。通常のシステムサービスは制御スレッドと 5 件の ServiceMain で 8 枠中 6 枠を占める。[StartServiceCtrlDispatcherW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicectrldispatcherw)、[ServiceMain](https://learn.microsoft.com/en-us/windows/win32/services/service-servicemain-function)、[状態の照会](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatus) と [エラー 1062](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-) を参照し、`--installer-only` で起動するサービスを msiserver 1 件に限定した。専用 PE の登録表は 1 件。実行前にホストが選び、ゲストからの変更を許さない。通常の 5 サービスの起動条件は変わらない。
 
 媒体を指定した `--system-services` または `--install-service` とのみ併用する。残る 4 サービスは SCM で停止状態 1 とし、実行を要求すると 1062。依存サービスの状態検査は継続する。ファイルだけの展開、起動との一括処理はこの経路では拒否。許可した DLL の照合、アクション順、公開プロパティ、終了とロールバックの条件は共通。8 スレッド、アドレス空間 32 MiB、ゲストの追加スタック合計 8 MiB の上限を維持。枠を再利用せずに済むため閉じたハンドルの復活もない。アクション中の CreateThread の資源不足は最初の分類だけを保持し、プロセスの異常終了時に報告する。
+
+### 例外ハンドラーの登録元をまたぐ試験
+
+2026-12-29。Windows 11 の [例外ハンドラーの追加](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredexceptionhandler)、[継続ハンドラーの追加](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-addvectoredcontinuehandler)、[例外の登録解除](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-removevectoredexceptionhandler)、[継続の登録解除](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-removevectoredcontinuehandler) を参照。両補助参照環境の `ntlookup` に現れた ntdll の Rtl 接頭辞付き 4 名を、同じプロセス内の登録表につないだ。登録したモジュールにかかわらず先頭指定と削除が働き、例外と継続では登録を共有しない。Windows 側での順序確認には自作の継続可能なソフトウェア例外だけを用いる。
+
+### 待機先と期限の送信量
+
+2026-12-29。WaitBatch はワーカーの最大 8 スレッドを一緒に送る。要求の固定ヘッダーに 1 件 1 バイトで、同期オブジェクトの待機組、完了ポート、パイプ、レジストリ、仮想ソケットの種別とスレッド番号、または時計だけの待機を符号化。無期限は追加のデータなし、有限は 64 ビットの期限を省略せず送る。従来の制御、サービス用の短縮形とメッセージ待機の通常形も混在可能。応答では同じヘッダーを起床マスクに戻し、状態とエラーを 1 人あたり 8 バイト、最大 64 バイトまで受け取る。
+
+前回の結果は再使用しない。ブローカーで要求全体を検証してから、各待機時点の所有者、起床条件、期限、イベント消費を従来の手順で評価する。欠けた期限、重複指定、未定義番号、9 人目を拒否。1 要求と各送信バイトの課金、65,536 の上限、CPU とメモリの制限は変更なし。

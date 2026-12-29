@@ -6,6 +6,10 @@ static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;
     if (op == ProcessInfo && m->a == QueryProcessTimes)
         n = 32;
+    // Compact wait requests can carry all IDs in the fixed header.
+    // The scheduler checks the exact number of returned status pairs.
+    if (op == WaitBatch && m->value)
+        n = 8 * ThreadLimit;
     if (op == ReadTasks)
         n = ImageUnits * 2;
     if (op == SessionAtom)

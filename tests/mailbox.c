@@ -357,13 +357,80 @@ static void compact_waits(void) {
     invalid = (Message){.op = WaitBatch, .n = 16};
     encode(invalid.data, 8, WAIT_SET_BASE);
     encode(invalid.data + 8, 8, ~0ul);
-    CHECK(!pack_system_waits(&invalid) && invalid.n == 16);
+    CHECK(!pack_system_waits(&invalid) && !invalid.n && invalid.value == 1);
+    CHECK(expand_system_waits(&invalid) && invalid.n == 16 && !invalid.value);
+    CHECK(decode(invalid.data, 8) == WAIT_SET_BASE && decode(invalid.data + 8, 8) == ~0ul);
+    // Exercise all tag bytes, including a deadline with only seven bytes,
+    // a hole before the final tag, and two representations of one wait.
+    for (unsigned t = 1; t < 256; t++) {
+        Message q = {.op = WaitBatch, .value = t};
+        if (t & WaitFinite)
+            q.n = 8;
+        unsigned code = t & ~WaitFinite;
+        CHECK(expand_system_waits(&q) == !!(code && code <= WaitClock));
+    }
+    invalid = (Message){.op = WaitBatch, .n = 7, .value = WaitFinite | WaitClock};
+    CHECK(!expand_system_waits(&invalid));
+    invalid.n = 8;
+    encode(invalid.data, 8, ~0ul);
+    CHECK(!expand_system_waits(&invalid));
+    invalid = (Message){.op = WaitBatch, .value = 1ul << 56};
+    CHECK(!expand_system_waits(&invalid));
+    invalid = (Message){.op = WaitBatch, .n = 1, .value = 1, .inherit = 1};
+    CHECK(!expand_system_waits(&invalid));
+    invalid = (Message){.op = WaitBatch, .n = ThreadLimit * 16, .value = 1};
+    CHECK(!expand_system_waits(&invalid));
+    for (unsigned k = 0; k < WaitFamilies; k++)
+        for (unsigned finite = 0; finite < 256; finite++) {
+            Message q = {.op = WaitBatch, .n = 16 * ThreadLimit};
+            unsigned bytes = 0;
+            for (unsigned i = 0; i < ThreadLimit; ++i) {
+                u64 id = wait_bases[(i + k) % WaitFamilies] + i;
+                u64 end = (finite & (1u << i)) ? 0x1234567800000000ul + i : ~0ul;
+                bytes += end != ~0ul ? 8 : 0;
+                encode(q.data + i * 16, 8, id);
+                encode(q.data + i * 16 + 8, 8, end);
+            }
+            Message original = q;
+            CHECK(!pack_system_waits(&q) && q.n == bytes);
+            CHECK(expand_system_waits(&q) && q.n == original.n && !q.value);
+            for (unsigned j = 0; j < q.n; ++j)
+                CHECK(q.data[j] == original.data[j]);
+        }
+}
+static void wait_tag_wakes(void) {
+    Channel *ch = channels;
+    Message event = {.op = OpenEvent, .b = 1};
+    object_request(0, &event);
+    CHECK(event.value);
+    wait_sets[0][3] = (WaitSet){.n = 1, .handles = {event.value}};
+    // An auto-reset event, a clock, and a raw message waiter coexist.
+    Message *q = &ch->pending;
+    *q = (Message){.op = WaitBatch, .a = 1, .n = 48};
+    encode(q->data, 8, WAIT_SET_BASE + 3);
+    encode(q->data + 8, 8, ~0ul);
+    encode(q->data + 32, 8, MSG_WAIT_BASE | MsgAvailable | 7);
+    encode(q->data + 40, 8, ~0ul);
+    CHECK(!pack_system_waits(q) && q->n == 24);
+    ch->budget = (Allowance){.left = 25};
+    handle_request(0);
+    CHECK(!ch->budget.left && ch->budget.spent == 25 && q->n == 48 && !q->value);
+    u64 limit = ~0ul;
+    int input = -1;
+    service_waiters(0, &limit, &input);
+    Message m;
+    CHECK(packet(Read, ch->reply[0], &m, 1) && m.op == WaitBatch && m.n == 24 && m.value == 3);
+    CHECK(!decode(m.data, 8) && decode(m.data + 8, 8) == WaitTimedOut);
+    CHECK(!wait_sets[0][3].n && !lookup(0, event.value)->sync->signaled);
+    release_all(0);
+    ch->budget = (Allowance){0};
 }
 void boot(void) {
     compact_waits();
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
     queue_wakes();
+    wait_tag_wakes();
     Message m = {.op = PublishWindow, .a = 2, .n = 1};
     CHECK(deliver(0, &m) == 87);
     m = (Message){.op = PublishWindow, .a = 0, .n = 2};

@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/manywait && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/manywait/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    cmp tests/manywait/expected.txt "$work/out"
+    echo "$arch five held event waits across 1500 nonblocking scheduler passes"
+done
