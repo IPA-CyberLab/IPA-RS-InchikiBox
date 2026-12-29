@@ -49,8 +49,13 @@ static void step_arm(void) {
     int sp = 0;
     if ((op & 0x7e000000) == 0x1e000000 && arm_float(op, d, n, m))
         return;
-    if ((op & 0xffffffe0u) == 0xd5384240) { // MRS Xt, CurrentEL is undefined at EL0.
-        pending_trap = GuestIllegal;
+    if ((op & 0xffffffe0u) == 0xd5384240) {
+        // MRS Xt, CurrentEL. Windows 11 on Arm exposes the application
+        // level (EL0) to user code without delivering an exception.
+        if (exe.subsystem == 1)
+            fail("CurrentEL for native subsystem", op);
+        if (d != 31)
+            reg[d] = 0;
         return;
     }
     if ((op & 0xffffffe0u) == 0xd53be000 || (op & 0xffffffe0u) == 0xd53be040) {

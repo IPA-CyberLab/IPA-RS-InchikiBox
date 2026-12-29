@@ -36,6 +36,7 @@ enum {
 #include "wintree.h"
 #include "editbuffer.h"
 static void instruction(void);
+static void thread_boundary(void);
 static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth, u64 fifth) {
     if (++nesting > 8)
         fail("callback recursion", target);
@@ -64,8 +65,21 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
         save(reg[4] + 40, 8, fifth);
     }
     pc = target;
-    while (pc != WINDOW_RETURN)
+    unsigned origin = running;
+    int cooperative = in_action_body();
+    while (pc != WINDOW_RETURN || running != origin) {
         instruction();
+        if (cooperative) {
+            if (pc == WINDOW_RETURN && running != origin)
+                fail("MSI callback returned on a different thread", running);
+            // The guest's stack and registers, including a pending wait
+            // result, are saved by the regular scheduler. Only the caller
+            // has the outer host callback frame. Loader callbacks remain
+            // serialized and nested guest calls cannot switch threads.
+            thread_boundary();
+            nesting = running == origin;
+        }
+    }
     u64 result = reg[0];
     memcpy(reg, saved, sizeof reg);
     pc = saved_pc;

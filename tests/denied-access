@@ -23,7 +23,7 @@ refuse() {
 for arch in x86_64 aarch64; do
     wanted='value=3 exceptions=0 code=0 args=0 flags=0'
     if [[ $arch == aarch64 ]]; then
-        wanted='value=85 exceptions=1 code=3221225501 args=0 flags=0'
+        wanted='value=0 exceptions=0 code=0 args=0 flags=0'
     fi
     timeout 10 build/inchiki "tests/userlevel/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
     printf %s "$wanted" | cmp - "$work/out"

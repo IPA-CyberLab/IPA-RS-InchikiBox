@@ -1,3 +1,4 @@
+#include "bytes.h"
 // A separate guest address interval for explicit large thread stacks.
 // Fixed TEB addresses and the small default layout stay independent of the
 // amount of backing available under the worker's address-space limit.

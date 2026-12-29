@@ -10,16 +10,12 @@ trap 'for f in "$d"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done; rmdir "$d"
 for arch in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/gsformat/$arch.exe" </dev/null >"$d/format" 2>"$d/err"
     [[ ! -s $d/err ]]
-    grep -Exq 'initialized=1 high-clear=[01] checks=2' "$d/format"
-    if [[ $arch == x86_64 ]]; then
-        printf %s "$(cat tests/gsformat/expected.txt)" | cmp - "$d/format"
-    fi
+    printf %s "$(cat tests/gsformat/expected.txt)" | cmp - "$d/format"
     guest=tests/guardload/$arch
     timeout 15 build/inchiki --dynamic --dll "$guest/IBGuard.dll" "$guest/client.exe" \
         </dev/null >"$d/out" 2>"$d/err"
     [[ ! -s $d/err ]]
-    grep -Exq 'two=1 high-clear=[01] new=1' "$d/out"
-    if [[ $arch == x86_64 ]]; then grep -Fq 'high-clear=1' "$d/out"; fi
+    printf %s 'two=1 high-clear=1 new=1' | cmp - "$d/out"
     echo "$arch guarded DLL $(cat "$d/out")"
     timeout 20 build/inchiki --dynamic --dll "$guest/IBGuard.dll" "tests/guardruns/$arch.exe" \
         </dev/null >"$d/out" 2>"$d/err"

@@ -13,7 +13,9 @@ enum { Sector = 512, MaxStreams = 24, MaxText = 384 };
 typedef struct {
     unsigned units, size, start;
     u16 name[32];
-#ifdef ACTION_DLL
+#ifdef THREADED_ACTION
+    u8 bytes[3585];
+#elif defined(ACTION_DLL)
     u8 bytes[3072];
 #else
     u8 bytes[2048];
@@ -159,6 +161,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(SERVICE_CHECK)
 #define PACKAGE_X64 "{E318DF6F-E3C3-43B3-9B90-22F43312C756}"
 #define PACKAGE_A64 "{38835084-409E-4515-BECF-7620A6A82C6C}"
+#elif defined(THREADED_ACTION)
+#define PACKAGE_X64 "{698FE289-071D-49FA-B8AC-8F3907D36AFB}"
+#define PACKAGE_A64 "{0590E147-045E-4D29-8BD7-E8A870409C47}"
 #elif defined(GUARDED_ACTION)
 #define PACKAGE_X64 "{CDB29D56-CB94-4CF8-B3CD-D6B884D1E51B}"
 #define PACKAGE_A64 "{C636B6B2-1B8B-49EE-B5EE-7D59C18E7B6A}"
@@ -605,7 +610,9 @@ void boot(u64 *args) {
             break;
         append(dll, bytes);
     }
-#ifdef ATTACH_ERROR
+#ifdef THREADED_ACTION
+    REQUIRE(dll->size == (arm ? 3584 : 3072));
+#elif defined(ATTACH_ERROR)
     REQUIRE(dll->size == 2048);
 #else
     REQUIRE(dll->size == 2560);

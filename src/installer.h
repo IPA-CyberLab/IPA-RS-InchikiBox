@@ -6,6 +6,8 @@
 #include "msiui.h"
 #include "msilink.h"
 static u64 installer_api(unsigned id, const u64 *a) {
+    if (action_caller && action_caller != running + 1)
+        fail("MSI access from a custom action helper thread", id);
     switch (id) {
     case ApiIbGetFileSha256: {
         if (!inspect_state)

@@ -10,6 +10,9 @@ option=--dll
 if [[ $# == 1 && $1 == --guarded ]]; then
     suite=msiguard
     option=--guarded-action
+elif [[ $# == 1 && $1 == --threads ]]; then
+    suite=msithread
+    option=--thread-action
 elif [[ $# != 0 ]]; then
     exit 2
 fi
@@ -186,9 +189,25 @@ for guest in x86_64 aarch64; do
     expect 1 'MsiInstallProduct=127' "${state[@]}" --msi-media "$base-missing.msi" "${permit[@]}" "${service[@]}"
     grep -Fxq 'MSI action=ProbeMachine sequence=337 type=257 status=127 done=0 skipped=0 reason=dll-entry' "$work/err"
     unchanged
-    expect 1 'MsiInstallProduct=1602' "${state[@]}" --msi-media "$base-cancel.msi" "${permit[@]}" "${service[@]}"
-    grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"
-    unchanged
+    if [[ $suite == msithread ]]; then
+        # Reaching CancelAction requires two completed DLL loads. The
+        # service and both retired helper threads occupy all eight slots.
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$base-cancel.msi" "${permit[@]}" "${service[@]}"
+        grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1603 done=2 skipped=0 reason=dll-attach last-error=CreateThread/8' "$work/err"
+        unchanged
+        # Run CancelAction first by changing only our MSI table. It does
+        # not join its worker, so the DLL cannot be safely unloaded.
+        LC_ALL=C sed 's/\x5a\x81\x51\x81\x20\x83/\x4a\x81\x51\x81\x20\x83/' "$base-cancel.msi" >"$base-live.msi"
+        [[ $(cmp -l "$base-cancel.msi" "$base-live.msi" || :) =~ ^[[:space:]]*4849[[:space:]]+132[[:space:]]+112$ ]]
+        chmod 0400 "$base-live.msi"
+        expect 255 '' "${state[@]}" --msi-media "$base-live.msi" "${permit[@]}" "${service[@]}"
+        grep -Fq 'live worker at MSI DLL unload' "$work/err"
+        unchanged
+    else
+        expect 1 'MsiInstallProduct=1602' "${state[@]}" --msi-media "$base-cancel.msi" "${permit[@]}" "${service[@]}"
+        grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"
+        unchanged
+    fi
     expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$base-guard.msi" "${permit[@]}" "${service[@]}"
     grep -Fxq 'MSI action=LaunchConditions sequence=600 type=0 status=1603 done=2 skipped=1' "$work/err"
     unchanged
@@ -217,5 +236,9 @@ for guest in x86_64 aarch64; do
     [[ ! -s $work/err ]]
     expect 0 'desk file version 1second file' "${state[@]}" --args private "tests/msideflate/$other.exe"
     unlink "$volume"
-    echo "MSI immediate DLL $guest suite=$suite verified guest callbacks, properties, approval, cancellation, rollback and $other readback"
+    if [[ $suite == msithread ]]; then
+        echo "MSI $guest DLL thread startup, join, quota, live unload refusal, rollback and $other readback passed"
+    else
+        echo "MSI immediate DLL $guest suite=$suite verified guest callbacks, properties, approval, cancellation, rollback and $other readback"
+    fi
 done

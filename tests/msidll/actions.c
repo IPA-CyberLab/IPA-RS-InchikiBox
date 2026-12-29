@@ -16,11 +16,18 @@ API D MsiCloseHandle(D);
 #else
 #define query_machine IsWow64Process2
 #endif
+#ifdef THREADED_ACTION
+#include "../msithread/probe.h"
+#endif
 static volatile D attached;
 int __stdcall DllMain(void *module, D reason, void *reserved) {
     (void)reserved;
     if (!module)
         return 0;
+#ifdef THREADED_ACTION
+    if (!thread_notice(reason))
+        return 0;
+#endif
     if (reason == 1) {
         if (attached)
             return 0;
@@ -34,6 +41,10 @@ int __stdcall DllMain(void *module, D reason, void *reserved) {
     return 1;
 }
 ACTION Machine(D session) {
+#ifdef THREADED_ACTION
+    if (!join_worker())
+        return 1603;
+#endif
     W machine = 0, guest = 0xffff;
     if (!attached || !query_machine(GetCurrentProcess(), &guest, &machine) || guest)
         return 1603;
@@ -43,6 +54,10 @@ ACTION Machine(D session) {
     return 0;
 }
 ACTION Carry(D session) {
+#ifdef THREADED_ACTION
+    if (!join_worker())
+        return 1603;
+#endif
     W value[48];
     D count = 48;
     if (!attached || MsiGetPropertyW(session, L"ORIGINAL", value, &count) || !count || count >= 48)

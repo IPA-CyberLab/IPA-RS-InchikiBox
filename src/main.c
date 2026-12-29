@@ -256,7 +256,8 @@ static long allocate_worker(unsigned slot) {
         install_sweep = worker_arena(sizeof(*install_sweep));
     // Media operations need the catalog and, for large streams, the
     // verification window before any optional UI allocations.
-    if (media_path && !inspect_action)
+    int service_stack_first = headless && slot == 1 && action_count && media_path;
+    if (media_path && !inspect_action && !service_stack_first)
         reserve_graphics();
     // Optional stack storage is private, non-executable and allocated
     // before the filter, after the required per-session arenas.
@@ -265,6 +266,10 @@ static long allocate_worker(unsigned slot) {
             stack_pool_size = n;
             break;
         }
+    // In the headless installer process, optional controls must not
+    // crowd out a DLL's worker stack. No capacity or syscall changes.
+    if (service_stack_first)
+        reserve_graphics();
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.
@@ -795,14 +800,17 @@ void boot(long *args) {
     next_startup_call();
     for (;;) {
         instruction();
-        if (dispatcher.active && service_group.count)
-            check_shared_threads();
-        else if (dispatcher.active && !dispatcher.stopped &&
-            threads[dispatcher.thread].state == Terminated)
-            fail("service thread exited without reporting stop", dispatcher.thread);
-        if (!in_callback && (yield_thread || (thread_count > 1 && !--quantum)))
-            schedule();
+        thread_boundary();
     }
+}
+static void thread_boundary(void) {
+    if (dispatcher.active && service_group.count)
+        check_shared_threads();
+    else if (dispatcher.active && !dispatcher.stopped &&
+             threads[dispatcher.thread].state == Terminated)
+        fail("service thread exited without reporting stop", dispatcher.thread);
+    if (!in_callback && (yield_thread || (thread_count > 1 && !--quantum)))
+        schedule();
 }
 _Static_assert(COM_GATE + ComKinds * ComSlotCount * GateStride <= GUARD_CHECK,
                "guard and COM entry points cannot overlap");

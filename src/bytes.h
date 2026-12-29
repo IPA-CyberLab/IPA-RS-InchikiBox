@@ -1,3 +1,4 @@
+#pragma once
 void *memset(void *p, int c, u64 n) {
     for (u64 i = 0; i < n; i++)
         ((u8 *)p)[i] = c;

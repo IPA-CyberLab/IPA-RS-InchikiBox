@@ -82,10 +82,11 @@ static void privilege_reads(void) {
     for (unsigned i = 0; i < 32; ++i) {
         pc = fault_pc = exe.va;
         reg[i] = 0xa5;
+        u32 before = arm_nzcv();
         encode(exe.bytes, 4, 0xd5384240 | i);
         step_arm();
-        CHECK(pending_trap == GuestIllegal && reg[i] == 0xa5 && pc == exe.va + 4);
-        pending_trap = 0;
+        CHECK(!pending_trap && reg[i] == (i == 31 ? 0xa5 : 0) && pc == exe.va + 4);
+        CHECK(arm_nzcv() == before);
         reg[i] = 0;
     }
     arm = 0;

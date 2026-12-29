@@ -801,13 +801,13 @@ static void image_cookies(void) {
         CHECK(!process_random.cookie[i]);
         activate_cookie(&m);
         CHECK(m.activated && !used_reloads);
-        CHECK(decode(p, 8) == (arm ? seed : 0x00007711ee31a001ull + i));
+        CHECK(decode(p, 8) == 0x00007711ee31a001ull + i);
     }
     for (unsigned i = 0; i < ReloadCookies; ++i) {
         process_random.cookie[InitialCookies + i] = 0x1122000044556677ull + i;
         activate_cookie(&m);
         CHECK(used_reloads == i + 1 && !process_random.cookie[InitialCookies + i]);
-        CHECK(decode(p, 8) == (arm ? 0x1122000044556677ull + i : 0x44556677ull + i));
+        CHECK(decode(p, 8) == 0x44556677ull + i);
     }
     used_reloads = 0;
 }

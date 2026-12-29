@@ -121,16 +121,29 @@ static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
         return msi_dll_stop(p, 127, "dll-entry");
     if (libraries[slot].va || !table->deferred_base || table->pins || table->fixed)
         return msi_dll_stop(p, 50, "dll-state");
+    unsigned first_worker = thread_count;
     borrowed_package = p->session->token;
     if (!activate_library(slot)) {
+        if (thread_count != first_worker)
+            fail("MSI DLL failed attach after thread creation", first_worker);
         borrowed_package = 0;
         return msi_dll_stop(p, 1603, failed_attach);
     }
     table->pins++;
     access_at(entry->address, arm ? 4 : 1, X);
+    action_caller = running + 1;
     u32 result = call_guest4(entry->address, borrowed_package, 0, 0, 0);
+    action_caller = 0;
+    // A live thread could still hold code or a return address in this DLL.
+    // Never unload and then schedule it into a stale or reloaded mapping.
+    for (unsigned i = first_worker; i < thread_count; i++)
+        if (threads[i].state != Terminated)
+            fail("live worker at MSI DLL unload", i);
+    unsigned before_detach = thread_count;
     table->pins--;
     release_unused(attached);
+    if (thread_count != before_detach)
+        fail("thread created during MSI DLL detach", before_detach);
     borrowed_package = 0;
     // A request to skip all remaining operations (259) is outside this
     // transaction profile. It must not allow an incomplete file commit.

@@ -1,0 +1,10 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+IsWow64Process2
+GetCurrentProcess
+CreateThread
+GetCurrentThreadId
+WaitForSingleObject
+Sleep
+GetExitCodeThread
+CloseHandle

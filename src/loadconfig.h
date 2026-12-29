@@ -7,19 +7,18 @@ static struct {
     u64 cookie[InitialCookies + ReloadCookies];
 } process_random;
 static const u64 cookie_default = 0x00002b992ddfa232ull;
-static u64 guest_cookie(u64 value, int aarch64) {
+static u64 guest_cookie(u64 value) {
     // The guest ABI governs the representation, independent of the Linux host.
-    return aarch64 ? value : value & 0x0000ffffffffffffull;
+    return value & 0x0000ffffffffffffull;
 }
 static int valid_cookie_batch(unsigned words) {
-    // The machine is only known after reading the PE in the sandbox.
-    // Require usable, distinct words in either representation beforehand.
+    // Reject duplicates and unusable words after the guest ABI mask.
     for (unsigned i = 0; i < words; ++i) {
-        u64 word = guest_cookie(process_random.cookie[i], 0);
+        u64 word = guest_cookie(process_random.cookie[i]);
         if (!word || word == cookie_default)
             return 0;
         for (unsigned j = 0; j < i; ++j)
-            if (word == guest_cookie(process_random.cookie[j], 0))
+            if (word == guest_cookie(process_random.cookie[j]))
                 return 0;
     }
     return 1;
@@ -62,7 +61,7 @@ static void seed_image_cookie(Module *m, unsigned index, u64 address) {
     // startup. Validate placement in every case before inspecting it.
     if (decode(target, 8) != cookie_default)
         return;
-    u64 seed = guest_cookie(process_random.cookie[index], arm);
+    u64 seed = guest_cookie(process_random.cookie[index]);
     if (!seed || seed == cookie_default)
         fail("missing worker entropy", index);
     process_random.cookie[index] = 0;
@@ -83,7 +82,7 @@ static void activate_cookie(Module *m) {
     if (used_reloads >= ReloadCookies)
         fail("guarded DLL reload limit", ReloadCookies);
     unsigned i = InitialCookies + used_reloads++;
-    u64 seed = guest_cookie(process_random.cookie[i], arm);
+    u64 seed = guest_cookie(process_random.cookie[i]);
     if (!seed || seed == cookie_default)
         fail("missing reload entropy", used_reloads);
     process_random.cookie[i] = 0;

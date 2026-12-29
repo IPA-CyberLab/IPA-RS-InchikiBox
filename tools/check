@@ -155,6 +155,7 @@ timeout 90 tests/installer-search
 timeout 150 tests/install-sequence
 timeout 150 tests/install-dll
 timeout 150 tests/install-dll --guarded
+timeout 150 tests/install-dll --threads
 timeout 90 tests/action-layout
 timeout 120 tests/installer-pin
 timeout 60 tests/archive-input

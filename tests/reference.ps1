@@ -250,11 +250,10 @@ foreach ($opt in $testOrder) {
                 } elseif ($opt -eq 'msishape') {
                     '^quiet=[x0-9_?./\[\]]+ info=[x0-9_?./\[\]]+ again=[x0-9_?./\[\]]+ user=[x0-9_?./\[\]]+ two=[x0-9_?./\[\]]+ plain=[x0-9_?./\[\]]+$'
                 } elseif ($opt -eq 'gsformat') {
-                    if ($guest -eq 'x86_64') { '^initialized=1 high-clear=1 checks=2$' }
-                    else { '^initialized=1 high-clear=[01] checks=2$' }
+                    '^initialized=1 high-clear=1 checks=2$'
                 } elseif ($opt -eq 'userlevel') {
                     if ($guest -eq 'aarch64') {
-                        '^value=[0-9]+ exceptions=[01] code=[0-9]+ args=[0-9]+ flags=[0-9]+$'
+                        '^value=0 exceptions=0 code=0 args=0 flags=0$'
                     } else { '^value=3 exceptions=0 code=0 args=0 flags=0$' }
                 } elseif ($opt -eq 'threadspace') {
                     '^reserve=[01][01]1 commit=[01]11$'
@@ -945,10 +944,7 @@ foreach ($opt in $testOrder) {
                     # not remove it or count it as a successful second pass.
                     if ($p.ExitCode -ne 14 -or $trace) { throw "Original ordinal assertion $($p.ExitCode)" }
                 } elseif ($opt -eq 'guardload') {
-                    if ($guest -eq 'x86_64' -and $trace -cne 'two=1 high-clear=1 new=1') {
-                        throw "x64 guard reload"
-                    }
-                    if ($p.ExitCode -ne 0 -or $trace -cnotmatch '^two=1 high-clear=[01] new=[01]$') {
+                    if ($p.ExitCode -ne 0 -or $trace -cne 'two=1 high-clear=1 new=1') {
                         throw "Guarded DLL step $($p.ExitCode)"
                     }
                 } elseif ($opt -eq 'pageperm') {

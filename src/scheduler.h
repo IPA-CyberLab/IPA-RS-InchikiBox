@@ -128,7 +128,7 @@ static u64 wait_objects(unsigned id, const u64 *a) {
     }
     int alertable = (id == ApiWaitForSingleObjectEx && (u32)a[2]) ||
                     (id == ApiWaitForMultipleObjectsEx && (u32)a[4]) || (signal && (u32)a[3]);
-    if (nesting && ms && !has_apc(alertable))
+    if (nesting && !in_action_body() && ms && !has_apc(alertable))
         fail("blocking wait inside guest callback", id);
     int flags = has_apc(alertable) ? InterruptSet : ms ? RetainSet : 0;
     u64 result =
@@ -146,7 +146,7 @@ enum { ReportSwitch = 1, ReportNtYield = 2, ReportSleep = 3 };
 // WaitBatch can wake another thread. Only the final scheduler choice
 // determines the result, after the calling convention has unwound.
 static u32 request_yield(unsigned report) {
-    if (!nesting && !in_callback) {
+    if ((!nesting || in_action_body()) && !in_callback) {
         threads[running].report_yield = report;
         yield_thread = 1;
     }

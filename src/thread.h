@@ -46,6 +46,12 @@ static unsigned callback_map[4][32];
 static u64 dynamic_mask, entry;
 static unsigned attached_count, callback_index, notification_reason = 1;
 static int in_callback;
+// Only the outer, immediate MSI action can suspend its guest frame.
+// The caller keeps the borrowed installer handle for the entire call.
+static unsigned action_caller;
+static int in_action_body(void) {
+    return action_caller == running + 1 && nesting == 1 && !in_callback;
+}
 static u32 exit_code;
 static u8 tls_template[0x4000];
 static unsigned inactive_tls, tls_length, tls_modules, tls_offset[LibraryLimit + 1];
