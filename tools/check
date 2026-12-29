@@ -46,6 +46,7 @@ tests/wide-reserve
 tests/wait-packets
 tests/lazy-commit
 tests/file-hints
+tests/private-transfers
 tests/native-clock
 tests/thread-copies
 tests/packet-rights

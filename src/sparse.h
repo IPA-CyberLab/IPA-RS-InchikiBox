@@ -222,6 +222,48 @@ static int resident_fits(u64 addr, u64 n) {
         available -= !!virtual_pages[i].owner;
     return want <= available;
 }
+// Host-contiguous pointers are an implementation detail. An instruction
+// may use two guest operands (e.g. MOVS), each at most 32 bytes. Only
+// split CPU operands use scratch space, never API or loader buffers.
+typedef struct {
+    u8 *first, *second;
+    unsigned head, tail, write;
+    u8 bytes[32];
+} SplitOperand;
+static SplitOperand split_operands[2];
+static unsigned split_count;
+static u8 *split_operand(u64 addr, unsigned n, int mode) {
+    unsigned head = Page - addr % Page;
+    if (n <= head || n > sizeof split_operands[0].bytes || (mode & X) ||
+        !resident_fits(addr, n))
+        return 0;
+    if (split_count == 2)
+        fail("too many split CPU operands", n);
+    u8 *first = resident_data(addr, head);
+    u8 *second = resident_data(addr + head, n - head);
+    if (!first || !second)
+        return 0;
+    SplitOperand *s = &split_operands[split_count++];
+    s->first = first;
+    s->second = second;
+    s->head = head;
+    s->tail = n - head;
+    s->write = mode & W;
+    // Copy even for W. A conditional store can leave bytes untouched.
+    memcpy(s->bytes, first, head);
+    memcpy(s->bytes + head, second, n - head);
+    return s->bytes;
+}
+static void retire_operands(int completed) {
+    for (unsigned i = 0; completed && i < split_count; ++i) {
+        SplitOperand *s = &split_operands[i];
+        if (s->write) {
+            memcpy(s->first, s->bytes, s->head);
+            memcpy(s->second, s->bytes + s->head, s->tail);
+        }
+    }
+    split_count = 0;
+}
 static const char *resident_failure(u64 addr, u64 n) {
     if (resident_fits(addr, n))
         return "private resident page contiguity";

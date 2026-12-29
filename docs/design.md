@@ -3000,3 +3000,9 @@ Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com
 2026-12-29。Windows Installer 5.0 の [RegisterUser](https://learn.microsoft.com/en-us/windows/win32/msi/registeruser-action)、[RegisterProduct](https://learn.microsoft.com/en-us/windows/win32/msi/registerproduct-action)、[PublishProduct](https://learn.microsoft.com/en-us/windows/win32/msi/publishproduct-action)、[InstallExecute](https://learn.microsoft.com/en-us/windows/win32/msi/installexecute-action)、[RemoveExistingProducts](https://learn.microsoft.com/en-us/windows/win32/msi/removeexistingproducts-action) を確認。`ProductID` が未設定ならユーザーの登録は発生しない。設定済みの登録は未対応として停止する。製品公開は新規のマシン単位、選択されたローカル機能あり、コンポーネント・製品・機能の登録順を検証できる場合に対応する。
 
 実行スクリプトは 1 個。`InstallExecute` から `InstallFinalize` の間に実行対象がないか、削除対象のない `RemoveExistingProducts` だけなら、全体の事前検査後に既存のスクリプト実行と公開処理に進む。既存製品の有無と Upgrade テーブルの検証に加え、全行の ActionProperty が空であることを要求する。途中の状態を観測・変更する処理、実際の削除、保守モード、広告のみのインストールには対応しない。
+
+### 非連続な常駐ページと作成時の属性（2026-12-29）
+
+ゲストで連続する二ページの裏付けが別々でも、命令の読み書き（32 バイト以下、二オペランドまで）を扱う。全域のコミット状態とアクセス権を検査し、既に他のオペランドが参照したページを動かさず一命令だけの領域で結合する。保留例外時は書き戻さない。実行権、API の連続バッファ、常駐上限は変更していない。並列 CPU 間のアトミック性は未検証。
+
+[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) と [File Attribute Constants](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants)（Win32、2026-12-29 参照）に基づき、作成時の `FILE_ATTRIBUTE_READONLY` を保存。作成時に得た書き込みハンドルは使える。再オープン時の書き込みと削除を拒否し、既存のファイルを開く場合に作成属性を上書きしない。暗黙の ACL やファイルシステム全般の再現は対象外。

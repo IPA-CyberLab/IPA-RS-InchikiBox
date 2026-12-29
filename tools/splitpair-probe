@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/splitpair
+for arch in x86_64 aarch64; do
+    out=build/splitpair/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/splitpair/kernel32.def -l "$out.lib"
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -Wno-unused-function -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/splitpair/client.c -o "$out.obj"
+    clang --target="$arch-windows-msvc" -nostdinc -c tests/splitpair/entry.S -o "$out-entry.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-entry.obj" "$out.lib"
+done
+(cd build/splitpair && sha256sum *.exe >SHA256SUMS)
+cmp tests/splitpair/SHA256SUMS build/splitpair/SHA256SUMS

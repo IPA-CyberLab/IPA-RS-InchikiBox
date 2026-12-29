@@ -9,7 +9,7 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
     // these hints to pipes, virtual devices or UNC shares.
     enum { OpenReparse = 0x00200000, AccessHints = 0x18000000,
            SecurityPresent = 0x00100000, SecurityIdentify = 0x00010000 };
-    unsigned local = flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify);
+    unsigned local = flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify | 1);
     if (template)
         fail("unsupported CreateFile template", mode);
     if ((flags & ~local) & ~0x42000080u)
@@ -25,6 +25,8 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         return error(87), ~0ul;
     Message msg = {
         .op = OpenDisk, .a = disk_access(access) | ReadMetadata | 0x100000, .b = share, .c = mode};
+    if (flags & 1)
+        msg.c |= CreateReadOnly;
     if (flags & 0x02000000u)
         msg.c |= AcceptDirectory;
     if (flags & 0x40000000u)

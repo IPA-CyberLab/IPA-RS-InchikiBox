@@ -1089,6 +1089,8 @@ static void instruction(void) {
         else
             step_x64();
         executing = 0;
+        if (split_count)
+            retire_operands(!pending_trap);
         if (transfer_view.slot)
             end_access();
     }

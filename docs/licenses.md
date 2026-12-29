@@ -1034,3 +1034,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。ファイルフラグとページ診断、`tests/filehints` は自作 MIT。試験用 PE は既存の LLVM 18.1.3 で CRT なし。外部依存の変更なし。
 
 2026-12-29。公開順序処理と `tests/msipublish` の試験は自作 MIT。自作生成器と既存のサービス用 PE を再利用。依存と配布対象に変更なし。
+
+2026-12-29。`tests/splitpair` と `tests/openattrs` の自作ソース、生成 PE と実装は MIT。既存の審査済み LLVM 18.1.3 を同じ CRT なしの構成で使用。追加のライブラリ、純正 DLL、顧客向け配布物なし。

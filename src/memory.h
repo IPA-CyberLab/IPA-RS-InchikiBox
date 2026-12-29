@@ -272,8 +272,13 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         u8 *p = sparse_backing(addr, n, mode, &fault, &protect);
         if (p || cpu == OptionalRead)
             return p;
-        if (protect == ~0u)
+        if (protect == ~0u) {
+            // sparse_backing has checked the complete committed span
+            // and each page's protection before attempting residency.
+            if (cpu == 1 && n <= 32 && (p = split_operand(addr, n, mode)))
+                return p;
             return address_fault(resident_failure(addr, n), fault, mode, cpu);
+        }
         if (cpu && (protect & GuardPage)) {
             u64 base = fault & ~(u64)(Page - 1);
             if (!change_runs(base, base + Page, protect & ~GuardPage, 0))
