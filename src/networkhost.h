@@ -72,7 +72,9 @@ static void net_host_progress(void) {
                 fail("network service did not stay running", j);
         net_host.phase = NetServing;
         scm.deadline = 0;
-        if (!exact(Write, channels[0].reply[1], "!", 1))
+        // A dependent service has a second barrier. Its ServiceMain
+        // releases the client after reporting its own Running state.
+        if (!boot_network && !exact(Write, channels[0].reply[1], "!", 1))
             fail("network client startup", 0);
     } else if (net_host.phase == NetDraining && net_host.ack && status[1] == ServiceStopped) {
         if (status[3] || status[4])

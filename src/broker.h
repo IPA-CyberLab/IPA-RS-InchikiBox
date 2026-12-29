@@ -374,8 +374,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             }
             continue;
         }
-        ScManagerState *host = install_worker(owner) ? &installing : &scm;
-        if (id == CONTROL_WAIT && service_mode && (owner == 1 || install_worker(owner)) &&
+        ScManagerState *host = job_worker(owner) ? &installing : &scm;
+        if (id == CONTROL_WAIT && service_mode && (owner == 1 || job_worker(owner)) &&
             host->connected) {
             if (host->control && !host->issued) {
                 command = host->control;
@@ -460,7 +460,7 @@ static void handle_request(unsigned i) {
         fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
-    if (install_worker(i) && !install_request_allowed(m->op))
+    if (job_worker(i) && !install_request_allowed(m->op))
         fail("operation outside installer service profile", m->op);
     if (device_mode && i == 1 && m->op != Diagnostic) {
         device_driver(c);
@@ -474,7 +474,7 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == ReadImage) {
-        if (install_worker(i))
+        if (start_installed && job_worker(i))
             install_read(m);
         else
             read_image(i, m);
@@ -771,7 +771,7 @@ static _Noreturn void broker(void) {
     // A large installed service keeps an entire independent reference
     // for the lifetime of the session. Its installer and client share a
     // console-only session. No GUI operations can reach an absent plane.
-    int console_service = (start_installed && approved[2].bytes > FullExeLimit) ||
+    int console_service = ((start_installed || boot_network) && approved[2].bytes > FullExeLimit) ||
                           (boot_from_volume && approved[1].bytes > FullExeLimit);
     if (console_service) {
         if (!headless || desktop || workspace || row_stream)
@@ -805,7 +805,7 @@ static _Noreturn void broker(void) {
     // Validate and pin the complete set before waking either worker. A child
     // installed by its parent is authorized later, at CreateProcess time.
     for (unsigned i = 0; i < clients; i++) {
-        if (approved[i].reference && !(child_mode && i) && !install_worker(i)) {
+        if (approved[i].reference && !(child_mode && i) && !(start_installed && i == 2)) {
             u32 error = pin_image(i);
             if (error)
                 fail("installed PE unavailable or not approved", error);
@@ -840,7 +840,7 @@ static _Noreturn void broker(void) {
             net_host_progress();
         if (boot_service)
             sc_boot_progress();
-        if (start_installed)
+        if (start_installed || boot_network)
             install_progress();
         int input = -1;
         u64 limit = ~0ul;
@@ -1088,7 +1088,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             quit(255);
         volume_serial = decode(greeting, 8);
         u8 ready = greeting[8];
-        if (ready == '-' && ((service_mode && i == 1) || install_worker(i) || (child_mode && i)))
+        if (ready == '-' && ((service_mode && i == 1) || job_worker(i) || (child_mode && i)))
             quit(0);
         if (ready != '!' || !(u32)volume_serial)
             fail("broker handshake", 0);

@@ -256,7 +256,7 @@ static void service_registration(Message good) {
     CHECK(!saved_service.name.ch[0]);
     product_registration(good);
     start_installed = 1;
-    CHECK(install_worker(2) && !install_worker(0) && !install_worker(1));
+    CHECK(job_worker(2) && !job_worker(0) && !job_worker(1));
     CHECK(deploy_volume(&good) == 193);
     static const u8 reference[45000];
     approved[2] =
@@ -292,6 +292,21 @@ static void service_registration(Message good) {
     install_candidate = (MemoryFile){0};
     job_phase = JobReady;
     start_installed = 0;
+    boot_network = 1;
+    CHECK(job_worker(2) && !job_worker(1) && !job_worker(0));
+    CHECK(boot_archive(2, approved + 2) && !boot_archive(2, approved + 1));
+    CHECK(!boot_archive(1, approved + 1) && !install_request_allowed(ReadImage));
+    job_phase = JobStarting;
+    CHECK(install_request_allowed(ReadImage) && !install_request_allowed(ScReport));
+    approved[2].consumed = 1;
+    job_phase = JobRunning;
+    CHECK(install_request_allowed(ScReport) && !install_request_allowed(ReadImage));
+    CHECK(!install_request_allowed(ReadPackage) && !install_request_allowed(CacheArchive) &&
+          !install_request_allowed(PrepareArchive) && !install_request_allowed(OpenDisk) &&
+          !install_request_allowed(ScCreate) && !install_request_allowed(NetSocket));
+    approved[2].consumed = 0;
+    job_phase = JobReady;
+    boot_network = 0;
     // The broker cannot accept a service pointing outside this batch,
     // an invalid service name, a reserved name or a partial record.
     p[pos + 10] = 'Q';

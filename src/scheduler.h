@@ -20,7 +20,7 @@ static unsigned worker_threads = ThreadLimit;
 static u64 prepare_guest_thread(const u64 *a) {
     if (thread_count >= worker_threads)
         return error(8);
-    if (!install_worker(process_slot()) && !driver_worker) {
+    if (!job_worker(process_slot()) && !driver_worker) {
         Message publish = {.op = PublishThread, .a = thread_count};
         if (!rpc(&publish))
             return 0;

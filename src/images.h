@@ -75,7 +75,7 @@ static void select_volume_program(unsigned slot) {
             fail("invalid installed image directory", slot);
     }
     unsigned limit = VolumeBytes;
-    if (archive_capacity && ((boot_from_volume && slot == 1) || (start_installed && slot == 2)))
+    if (archive_capacity && ((boot_from_volume && slot == 1) || job_worker(slot)))
         limit = LargeExeLimit;
     approve_volume_file(&approved[slot], &set->image, &image_paths[slot], &folder, limit);
     approved_library_count[slot] = set->count;

@@ -58,7 +58,7 @@ static Approval *image_approval(unsigned owner, unsigned index) {
 }
 // The fixed panes and child launchers require distinct installed files.
 // Only independently configured groups can share a read-only image.
-static int share_installed, boot_from_volume;
+static int share_installed, boot_from_volume, boot_network;
 // A regular volume image still fits in one packet. Only an immutable
 // archive service with its own operator-supplied reference can be larger.
 typedef u32 (*ImageRead)(const MemoryFile *, unsigned, u8 *, unsigned);
@@ -120,7 +120,8 @@ static void deliver_archive(Approval *image, const MemoryFile *f, ImageRead fetc
     m->value = 1;
 }
 static int boot_archive(unsigned owner, const Approval *image) {
-    return boot_from_volume && owner == 1 && image == approved + 1;
+    return (boot_from_volume && owner == 1 && image == approved + 1) ||
+           (boot_network && owner == 2 && image == approved + 2);
 }
 static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected) {
     if (!image || !image->reference || image->consumed)

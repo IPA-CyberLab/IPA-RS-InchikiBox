@@ -33,8 +33,8 @@ typedef struct {
 } ScManagerState;
 static ScManagerState scm, installing;
 static void install_disconnect(unsigned owner);
-static int install_worker(unsigned owner) {
-    return start_installed && owner == 2;
+static int job_worker(unsigned owner) {
+    return (start_installed || boot_network) && owner == 2;
 }
 static void configure_service(const char *name) {
     Message m = {0};
@@ -394,7 +394,7 @@ static void service_request(unsigned owner, Channel *channel) {
     m->n = 0;
     int defer = 0;
     unsigned err;
-    if (install_worker(owner))
+    if (job_worker(owner))
         err = own_worker(&installing, m, n);
     else if (service_mode && owner) {
         if (system_services && (m->op < ScName || m->op == ScConfig))
@@ -411,7 +411,7 @@ static void service_request(unsigned owner, Channel *channel) {
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
-    if (start_installed && i != 1) {
+    if ((start_installed || boot_network) && i != 1) {
         install_disconnect(i);
         return;
     }

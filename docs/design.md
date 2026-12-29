@@ -2408,3 +2408,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 2026-12-29、Windows Installer 5.0、日本語版 Windows 11 26H2 26300.10253。[ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table) の Dependencies は [Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted) の `[~]` を U+0000 に展開し、仲介側で終端 2 個を含む MULTI_SZ を再検査する。元の表記と順を保ち、自己参照、大小文字だけの重複、途中の空要素、不正な長さを拒否。今回の対象は通常名のサービス 1～4 件とリテラルの説明文。サービスグループ、任意の式、別のアカウントとコマンドは未対応。
 
 開始を伴う場合は同一セッションのサービス管理テーブルを準備、起動直前、公開時に調べ、[依存先がない場合 1075、停止している場合 1068](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew) を区別する。失敗時に MSI から見える結果は 1603。状態保存形式は依存先のある束縛済みサービスだけが第 3 版を使う。旧形式で依存先が増えることはない。保存するのは設定だけで、実行権・ハンドル・起動中の状態は含まない。[QUERY_SERVICE_CONFIGW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-query_service_configw) のオフセット 40 に対応する文字列と [SERVICE_DESCRIPTIONW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_descriptionw) は検査後にゲストのアドレスに直す。
+
+## 登録済み Windows サービスの再起動
+
+2026-12-29、日本語版 Windows 11 26H2 26300.10253。[StartServiceW の依存関係](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew) と [SetServiceStatus](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-setservicestatus) を参照。`--state-scope SCOPE --package-mib N --state VOLUME --process-image-dir 3 GuestApp --boot-network-service CLIENT HOST JOB` は明示したセッションで自作 Windows サービス 1 本を再起動する。サービス名、保存先、全バイトを別に指定した承認済み PE と照合し、保存領域からワーカーへ渡す。MSI 媒体の同時指定は拒否。外部 DLL の検索権限は渡さない。
+
+まず共有プロセスの 4 サービスが開始し、依存先が揃った時点で登録済みサービスを開始する。ハンドラー登録、終了状態、停止要求を受けられることと実際の RUNNING 報告を再確認してから制御側を開始する。終了は逆順。これは起動時の明示的な構成であり、任意のサービスの自動起動、ホストのサービス登録や依存グラフ全般は未実装。

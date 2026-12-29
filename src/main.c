@@ -448,7 +448,10 @@ void boot(long *args) {
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
-    network_services = system_services ||
+    boot_network = count == 4 && same_option((char *)files[0], "--boot-network-service");
+    if (boot_network && (!state_path || !state_scope[0] || !archive_capacity || media_path))
+        fail("network service boot needs scoped package storage without media", 0);
+    network_services = system_services || boot_network ||
                        (count == 3 && same_option((char *)files[0], "--network-services"));
     if (system_services)
         configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
@@ -463,7 +466,7 @@ void boot(long *args) {
         fail("persistent service needs scoped state", 0);
     service_mode = persistent_service || network_services || shared_service || driver_service ||
                    ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
-    if (service_mode && count == 4 && !start_installed) {
+    if (service_mode && count == 4 && !start_installed && !boot_network) {
         if (shared_service)
             configure_group((const char *)files[1]);
         else
@@ -471,9 +474,9 @@ void boot(long *args) {
         count--;
         files++;
     }
-    if (start_installed && programs[2].count)
+    if ((start_installed || boot_network) && programs[2].count)
         fail("service startup does not allow separate DLLs", 2);
-    unsigned processes = start_installed ? 3
+    unsigned processes = start_installed || boot_network ? 3
                          : session || workspace ? (unsigned)count - 1
                          : desktop || service_mode || child_mode || device_mode ? 2
                                                                                 : 1;
@@ -501,6 +504,7 @@ void boot(long *args) {
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "
+             "--boot-network-service client.exe host.exe service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe|"
              "--install-service a.exe host.exe|--install-start-service a.exe host.exe job.exe}",
@@ -530,7 +534,7 @@ void boot(long *args) {
         total_libraries += programs[i].count;
         if (suffix[i] && (i >= processes || (i && (child_mode || device_mode || service_mode))))
             fail("no independently launched process for arguments", i + 1);
-        int from_volume = installed || (i && (volume_child || boot_from_volume)) || (start_installed && i == 2);
+        int from_volume = installed || (i && (volume_child || boot_from_volume)) || job_worker(i);
         if (programs[i].directory && !from_volume)
             fail("image directory requires an installed program", i);
         if (from_volume && programs[i].count && !programs[i].directory)
@@ -542,7 +546,7 @@ void boot(long *args) {
         fail("--dynamic requires a DLL", 0);
     for (unsigned i = 0; i < processes; i++) {
         snapshot_program(i, files[i + (processes > 1)]);
-        if (installed || (i && (volume_child || boot_from_volume)) || (start_installed && i == 2))
+        if (installed || (i && (volume_child || boot_from_volume)) || job_worker(i))
             select_volume_program(i);
         set_arguments(i, suffix[i]);
     }
@@ -560,7 +564,7 @@ void boot(long *args) {
     view_end = end_access;
     process_id = guest_pid(slot);
     ImageSet *set = programs + slot;
-    if (start_installed && slot == 2) {
+    if (job_worker(slot)) {
         // Only the dedicated system host owns shared ServiceMain threads.
         memset(&service_group, 0, sizeof service_group);
         system_services = network_services = 0;

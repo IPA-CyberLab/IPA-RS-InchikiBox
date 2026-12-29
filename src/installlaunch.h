@@ -1,5 +1,6 @@
-// Only the optional third process can execute a service from the still
-// unpublished transaction. It has no path to the package port, public
+// Only the optional third process can execute the dependent service,
+// from a pending transaction or a fully checked installed image.
+// It has no path to the package port, public
 // disk, registry or network during startup. It cannot select an executable.
 enum { JobReady, JobStarting, JobRunning, JobStopping, JobCancelled, JobDone };
 static unsigned job_phase;
@@ -34,13 +35,25 @@ static void install_read(Message *m) {
     deliver_archive(a, &install_candidate, read_staged_image, capacity, m);
 }
 static int install_request_allowed(unsigned op) {
-    if (op == Diagnostic || op == ReadImage)
+    if (op == Diagnostic)
         return 1;
+    if (op == ReadImage)
+        return !boot_network || job_phase == JobStarting;
     if (!approved[2].consumed || job_phase < JobStarting || job_phase > JobStopping)
         return 0;
     return op == Output || op == ErrorOutput || op == Timestamp || op == FileTimeNow ||
            op == WaitBatch || op == CloseObject || (op >= OpenEvent && op <= CancelObjectWait) ||
            (op >= ScName && op <= ScAcknowledge);
+}
+static void release_job(void) {
+    job_phase = JobStarting;
+    installing.released = 1;
+    installing.status[0] = ServiceOwn;
+    installing.status[1] = ServiceStarting;
+    installing.status[6] = 2000;
+    scm.deadline = monotonic() + 30000000000ul;
+    if (!exact(Write, channels[2].reply[1], "!", 1))
+        fail("dependent service startup", 2);
 }
 static u32 install_begin(void) {
     if (job_phase != JobReady || clients != 3 || !channels[2].pid ||
@@ -57,14 +70,7 @@ static u32 install_begin(void) {
     }
     if (status)
         return status;
-    job_phase = JobStarting;
-    installing.released = 1;
-    installing.status[0] = ServiceOwn;
-    installing.status[1] = ServiceStarting;
-    installing.status[6] = 2000;
-    scm.deadline = monotonic() + 30000000000ul;
-    if (!exact(Write, channels[2].reply[1], "!", 1))
-        fail("installer service startup", 2);
+    release_job();
     return 0;
 }
 static void install_finish(u32 status) {
@@ -92,17 +98,38 @@ static void install_finish(u32 status) {
     respond(host);
 }
 static void install_progress(void) {
+    if (boot_network && job_phase == JobReady && net_host.phase == NetServing) {
+        // The volume and reference were compared before any service ran.
+        // Check actual prerequisites only after the shared workers started.
+        unsigned err = sc_requirements(&saved_service);
+        if (err)
+            fail("service dependency at boot", err);
+        release_job();
+        return;
+    }
     if (job_phase == JobStarting && installing.status[1] == ServiceRunning) {
         if (!installing.connected || !installing.registered || !(installing.status[2] & 1) ||
             installing.status[3] || installing.status[4])
             fail("installer service did not accept stop", installing.status[2]);
-        install_finish(0);
+        if (boot_network) {
+            if (!approved[2].consumed || net_host.phase != NetServing ||
+                monotonic() >= scm.deadline || sc_requirements(&saved_service))
+                fail("network service boot incomplete", 2);
+            installing.installed = 1;
+            job_phase = JobRunning;
+            scm.deadline = 0;
+            if (!exact(Write, channels[0].reply[1], "!", 1))
+                fail("network service client startup", 0);
+        } else
+            install_finish(0);
     } else if (job_phase == JobRunning && installing.status[1] != ServiceRunning)
         fail("installed service stopped before client", installing.status[1]);
 }
 static void install_disconnect(unsigned owner) {
     if (owner == 2) {
         if (job_phase == JobStarting) {
+            if (boot_network)
+                fail("network service could not start", installing.status[1]);
             install_finish(1603);
             return;
         }

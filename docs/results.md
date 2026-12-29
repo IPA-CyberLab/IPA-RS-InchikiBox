@@ -2743,3 +2743,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、Linux x86-64。`tests/install-requirements` で [自作パッケージ](../tests/msirequires/PACKAGES.sha256) と msiserver の各 ISA を入れ替えた 4 組が DRLPSX、終了 0。各保存先を再度開き、[両 ISA の照会 PE](../tests/svcconfig/SHA256SUMS) が説明 58 文字と MULTI_SZ 4 件の全要素、最後の空要素とバッファー境界を確認した。依存先がない場合、大小文字違いで同じ名前を繰り返した場合、未対応の展開式がある場合は設定を公開しなかった。依存先を同時に起動しない単独再開は 1075 で拒否した。`tests/scm.c` は途中の切断や変更、準備中のサービスを含む状態も試験する。AArch64 ホストはこの時点ではクロスビルドのみ。
 
 [30ed5e6b の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52432094670/job/162193931232) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52432094670/job/162193931993) は登録、読み取り専用の状態照会と権限検査 70 件を完走。[deb293a9 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179959361) は IPv6 を含む iphelper、wsanotify、wsaover、wsabuf、sockopt の比較に成功。標準 RDP の画面は未確認。
+
+### 保存後の依存サービスの再開
+
+2026-12-29、Linux x86-64。`tests/install-requirements` で [登録済みの自作 PE](../tests/services/)、[共有サービス](../guest/network/)、[制御側](../tests/svcconfig/) を x64・ARM64 からそれぞれ選ぶ 8 組が DRRPSX、終了 0。誤った格納先、別途渡した PE の最終バイト変更と MSI 媒体の同時指定は実行前に拒否。正常な再起動と停止 2 回の前後で保存領域の SHA-256 は一致。`tests/network-services`、`tests/system-services`、`tests/install-product`、`tests/install-service`、`tests/install-start` も完走。新しい Linux AArch64 版はクロスビルド済み。
+
+[186fa67c の Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52433559872/job/162198875149) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52433559872/job/162198875182) でも 2,261,504、2,262,016、171,610,112、178,188,288 バイトの自作インストーラーキャッシュの保存と照合を確認した。

@@ -86,6 +86,13 @@ static unsigned sc_requirements(const ScRecord *r) {
     return 0;
 }
 static void sc_restore(void) {
+    if (boot_network) {
+        // A stored name cannot select another approved guest executable.
+        if (!saved_service.bound || !saved_service.name.ch[0] || saved_service.start != 2 ||
+            !approved[2].reference || !same_name(&approved[2].name, &saved_service.image))
+            fail("network service registration does not match image", 193);
+        installing.name = saved_service.name;
+    }
     if (!saved_service.name.ch[0])
         return;
     if (persistent_service) {
@@ -202,7 +209,7 @@ static unsigned sc_saved_status(const ScHandle *h, Message *m, unsigned n) {
     if (n != 28 && n != 36)
         return 87;
     u32 stopped[7] = {ServiceOwn, ServiceStopped};
-    if (start_installed && installing.installed &&
+    if ((start_installed || boot_network) && installing.installed &&
         name_equal_folded(&saved_service.name, &installing.name)) {
         sc_write_status(m, n, installing.status);
         if (n == 36 && installing.status[1] == ServiceRunning)
