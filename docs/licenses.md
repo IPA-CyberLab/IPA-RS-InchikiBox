@@ -1042,3 +1042,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。`tests/sspicatalog` は自作の SSPI 情報照会 PE。公開 ABI に必要な関数名のみ自作 DEF に記述し、既存 LLVM 18.1.3 の同一ツールと設定で生成。CRT、認証コード、配布元の DLL を含まない。Windows 比較は参照環境の DLL に動的リンクし、パッケージ名、版、RPC ID、トークン長の上限、機能ビット、未知名の状態値のみを出力する。
 
 2026-12-29。サービスの同時起動、仲介専用キュー、`tests/msistartpeers` は自作 MIT。自作 MSI の既存の作成系だけを使用。両 ISA とも追加依存、外部コード片、配布素材の追加なし。
+
+2026-12-29。`src/sspi.h` と `tests/sspiproviders` は自作 MIT。Win64 ABI と参照環境で自作プログラムが出力した数値を利用。両 ISA で既存 LLVM のみを使用し、外部 DLL、認証プロバイダー、パスワード、認証トークンの取得・同梱なし。

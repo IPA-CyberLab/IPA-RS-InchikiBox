@@ -58,6 +58,7 @@ enum {
     SecurityCall,
     CrtCall,
     CngCall,
+    SspiCall,
     TokenCall,
     SidCall,
     IdentityCall,

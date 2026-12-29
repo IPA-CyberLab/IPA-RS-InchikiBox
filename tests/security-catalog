@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/sspicatalog && sha256sum -c --strict --quiet SHA256SUMS)
+(cd tests/sspiproviders && sha256sum -c --strict --quiet SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+expected='Negotiate=1/9/48256/8928179 NTLM=1/10/2888/42478391 Kerberos=1/16/48000/42941375 unknown=2148074245'
+for cpu in x86_64 aarch64; do
+    for mode in public private; do
+        result="$expected"
+        args=()
+        if [[ $mode == private ]]; then
+            result+=' scoped'
+            args=(--args private)
+        fi
+        timeout 12 build/inchiki "${args[@]}" "tests/sspicatalog/$cpu.exe" </dev/null \
+            >"$work/out" 2>"$work/error" || { cat "$work/error" >&2; exit 1; }
+        [[ ! -s $work/error ]]
+        printf %s "$result" | cmp - "$work/out"
+    done
+    timeout 12 build/inchiki "tests/sspiproviders/$cpu.exe" </dev/null \
+        >"$work/out" 2>"$work/error" || { cat "$work/error" >&2; exit 1; }
+    [[ ! -s $work/error ]]
+    printf %s 'packages=3 credentials=unavailable' | cmp - "$work/out"
+done
+echo 'Win64 SSPI package discovery, unknown names and buffer ownership passed'

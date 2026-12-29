@@ -38,5 +38,6 @@ enum {
     Bcrypt,
     BcryptPrimitives,
     Comctl32,
+    Secur32,
     SystemLimit
 };

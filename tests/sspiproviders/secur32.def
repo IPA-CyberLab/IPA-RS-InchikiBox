@@ -1,0 +1,7 @@
+LIBRARY secur32.dll
+EXPORTS
+EnumerateSecurityPackagesA
+EnumerateSecurityPackagesW
+AcquireCredentialsHandleA
+AcquireCredentialsHandleW
+FreeContextBuffer

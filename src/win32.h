@@ -92,6 +92,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "crtruntime.h"
 #include "security.h"
 #include "namedsecurity.h"
+#include "sspi.h"
 #include "trustee.h"
 #include "sddl.h"
 #include "netadmin.h"
@@ -303,6 +304,9 @@ static void gateway(void) {
         reg[0] = value;
         break;
     }
+    case SspiCall:
+        reg[0] = sspi_api(id, a);
+        break;
     case CngCall:
         reg[0] = cng_api(id, a);
         break;

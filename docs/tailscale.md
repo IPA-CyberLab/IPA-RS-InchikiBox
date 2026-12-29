@@ -1060,3 +1060,5 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 2026-12-29。Linux x86-64、外部通信なし、`5d7319aee01fc79e789e49a08a3c1650b8f6fdbcafbbaa6df4acfddea999d915`。1.106.6 AMD64 に [公式 MSI のオプション](https://tailscale.com/docs/install/windows/msi) `TS_WINUI=0 TS_NOLAUNCH=1` を明示した。Windows App SDK を使う UI はこの構成では利用できず、サイレント導入時の GUI 自動起動も無効。サービスや必須のカスタムアクションは除外していない。初回 137。単独再試験で 6595 の判定を通過し、対応テーブルの検査 `table-set` で 50。媒体には ServiceControl が一行あり、現在の独立ネットワーク構成はサービス開始と組み合わせられない。状態不変、製品 0、サービス 1060、ファイル 3。インストール未完了。
 
 2026-12-29。自作 MSI で、インストール中にサービスを起動し別プロセスの依存先四つと動作させる試験が通った。1.106.6 AMD64 の導入には大型の遅延 EXE とサービスの同一トランザクションでの検証、[MsiLockPermissionsEx](https://learn.microsoft.com/en-us/windows/win32/msi/msilockpermissionsex-table) の適用が残る。これらを省略した状態を導入成功としない。
+
+2026-12-29、1.106.6 AMD64、Linux x86-64、外部通信なし。`eaa62344b0f6a43600a521f709583585bb9f4b46af4e3ebabecb4063fcb438dd` に SSPI パッケージ照会を追加。`--startup-slices 8` で CLI の `version` は終了 137、ページ方式の GUI はワーカー停止で 255。別のビルドが動いていない条件でも再現。導入、ログイン、Tailscale のホスト名取得には至っていない。

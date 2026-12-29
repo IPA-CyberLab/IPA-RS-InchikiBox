@@ -3018,3 +3018,9 @@ Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com
 Windows Installer 5.0 の [ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) を参照。`--install-start-with-peers client.exe installer.exe job.exe network.exe` では、導入を担当するプロセス、登録するサービス、四つの依存サービスを持つプロセスを別々のスロットと専用パイプに割り当てる。仲介側が検証したイメージと要求が一致したときだけ開始する。遅延 EXE の待機枠を通常のデスクトップや外部のプロセス番号として公開しない。停止通知も各ディスパッチャーの所有者へ送る。完了待ちキューはクローン後の仲介側だけに配置して、子のアドレス空間を節約する。
 
 子ウィンドウ番号は従来どおり `ClientLimit` 個のデスクトップ利用者にだけ割り当てる。インストール中だけ存在できる画面なしの第 5 プロセスには割り当てない。全世代を使い切った後の拒否、4 面の描画、非表示面とフォーカスの試験でも同じ上限を使う。
+
+### SSPI のパッケージ照会（2026-12-29）
+
+Win64 の [SecPkgInfoW](https://learn.microsoft.com/en-us/windows/win32/api/sspi/ns-sspi-secpkginfow)、[QuerySecurityPackageInfoW](https://learn.microsoft.com/en-us/windows/win32/api/sspi/nf-sspi-querysecuritypackageinfow)、[EnumerateSecurityPackagesW](https://learn.microsoft.com/en-us/windows/win32/api/sspi/nf-sspi-enumeratesecuritypackagesw)、[FreeContextBuffer](https://learn.microsoft.com/en-us/windows/win32/api/sspi/nf-sspi-freecontextbuffer) を参照。`secur32.dll` の A/W で名前の大文字小文字を区別せず、構造体と文字列を呼出ごとの専用領域に格納する。配列全体を一括解放し、内部ポインターと別種の割り当てを拒否する。
+
+列挙対象は Negotiate、NTLM、Kerberos の 3 件だけ。バージョン、RPC ID、最大長、能力フラグは自作 PE が Windows Server 2025 で観測した対象の記述。コメントは互換層の説明。Windows 11 日本語版の全一覧や認証処理との一致は未確認。[AcquireCredentialsHandleA](https://learn.microsoft.com/en-us/windows/win32/api/sspi/nf-sspi-acquirecredentialshandlea) と W では資格情報を読まず、既知の名前にも `SEC_E_UNSUPPORTED_FUNCTION` を返す。認証、トークン交換、ネットワーク接続には使用できない。
