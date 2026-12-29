@@ -3084,3 +3084,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 の `tests/install-quiet`。両 ISA の自作 MSI で、物理行順と異なる番号順の適用、変数を受け取る後続条件、非選択シーケンスを確認。遅延操作を有効化、保存先を再指定、表数を保った未知名への変更、必須条件の不一致は各 50。スコープ内の永続領域は変更なし。正常時の登録は反対 ISA から照会。`tests/install-start` では StartServices を壊す既存試験に、名前・番号・型の出力検査を追加。製品、サービス、キャッシュ、前提条件、ディレクトリ検索、媒体、機能選択の回帰に合格。ARM64 本体はクロスビルドと静的監査。
 
 2026-12-29。`tests/msiclientslots` の両 PE を Linux x86-64 の b658c196 相当で実行。16 項目は番号で取得不可。これは追加実装前の検査値で、Windows の結果とは別集計。
+
+2026-12-29。Linux x86-64 の `tests/installer-choice`。合成した両 ISA の MSI を x64 と ARM64 のどちらから照会しても 0/2、1/2、2/2 を正しく判別。媒体の SHA-256 は不変。Windows Server 2025 の [ジョブ 162436674469](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52505126419/job/162436674469) で、`msifilepath` の比較対象 9 項目（計算前・途中、2 ファイル、フォルダー、不明キー、数値参照併用、短いバッファ）がローカル試験と一致。日本語 Windows 11 での一致は未確認。

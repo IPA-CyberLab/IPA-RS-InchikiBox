@@ -5,6 +5,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 (cd tests/msichoice && sha256sum -c --strict --quiet SHA256SUMS)
+(cd tests/msirowplan && sha256sum -c --strict --quiet SHA256SUMS)
 if [[ ! -e build/msichoice/PACKAGES.sha256 ]]; then tools/author-msi --choice; fi
 cmp tests/msichoice/PACKAGES.sha256 build/msichoice/PACKAGES.sha256
 (cd build/msichoice && sha256sum -c --strict --quiet PACKAGES.sha256)
@@ -32,6 +33,10 @@ for arch in x86_64 aarch64; do
     for reader in x86_64 aarch64; do
         client=tests/msichoice/$reader.exe
         check 10 open=50 --msi-media "$file" "$client"
+        shape=tests/msirowplan/$reader.exe
+        check 0 'files 0,0/0,0/0 selected=1/2' --query-msi-media "$file" --args EXTRAS=off "$shape"
+        check 0 'files 0,0/0,0/0 0,0/0,0/0 selected=2/2' --query-msi-media "$file" --args EXTRAS=on "$shape"
+        check 0 'files selected=0/2' --query-msi-media "$file" --args DISABLEALL=1 "$shape"
         selected EXTRAS=on local local local
         selected EXTRAS=off local unselected unselected
         selected EXTRAS=none local unselected unselected

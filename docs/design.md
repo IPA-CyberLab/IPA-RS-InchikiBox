@@ -2878,3 +2878,5 @@ Windows Installer 5.0 の [InstallExecuteSequence](https://learn.microsoft.com/e
 ### 製品・コンポーネント API の参照
 
 [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) を使う合成 PE `tests/msiclientslots` を追加。Windows Installer 5.0 のコンポーネントと機能関係の名前を比較する。名前と番号で得た値の一致だけを調べ、番号指定で関数を呼び出さず、アドレスは保存しない。不在は 0、複数一致は 65535。既存の番号を詰めたり未観測の番号を仮定したりしない。
+
+`tests/msirowplan` はインストールを実行せず、読み取り専用媒体の機能選択と各表の対応を調べる。`--query-msi-media` で起動し、引数 `+名前=値` の先頭の + はプロパティ設定前の AppSearch を指示する。操作を実行するシーケンスとは別に集計する。コンポーネントを持つ行はローカル選択の件数、数値属性、文字数と参照形式を出力。パス、レジストリの値、コマンドライン、SDDL の本文は出力しない。MsiLockPermissionsEx と MsiFileHash の件数は表全体で適用数とは限らない。

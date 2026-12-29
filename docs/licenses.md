@@ -990,3 +990,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 `tools/author-msi --quiet-script`、`tests/msiquiet`、`tests/install-quiet` は自作 MIT の試験。自己作成の条件式、無効な遅延操作、別の UI と管理用シーケンスで構成し、既存の自作サービス PE を使用。外部コードと素材の追加なし。
 
 `tests/msiclientslots` は自作の公開 API 名一覧と既存の `tests/msislots` の自作比較 PE を使用。既存の LLVM 18.1.3、独自の import 定義、MIT。Windows のコードやエクスポート表の複製は含めない。
+
+`tests/msirowplan` は既存のフリースタンディング PE の仕組みと自作定義で生成。既存の LLVM 18.1.3、MIT。インストーラーのデータは同梱しない。
