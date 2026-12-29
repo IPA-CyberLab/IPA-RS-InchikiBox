@@ -20,7 +20,7 @@ timeout 14 build/boundary --live-fds 17<>"$tmp/own" 18<>"$tmp/other" 19<>"$tmp/m
 printf C-media | cmp - "$tmp/media"
 printf A-owned | cmp - "$tmp/own"
 printf B-isolated | cmp - "$tmp/other"
-echo "56 worker and broker policies checked on live pipes, state, media and an unrelated file"
+echo "70 worker and broker policies checked on live pipes, state, media and an unrelated file"
 # A decoy descriptor outside the broker protocol remains inaccessible.
 exec 999>"$tmp/decoy"
 pids=()

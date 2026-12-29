@@ -1,7 +1,8 @@
 // This mode tests the actual BPF policy with *live test resources*.
 // Keep the normal close_range integration test separate. Descriptors 17, 18
 // and 19 are test files. All are writable before installing the policy.
-enum { AllowedFile = 17, OtherFile = 18, MediaFile = 19, WithState = 1, WithMedia = 2 };
+enum { AllowedFile = 17, OtherFile = 18, MediaFile = 19, WithState = 1, WithMedia = 2,
+       InspectOnly = 4 };
 static u8 read_fixture(unsigned fd) {
     u8 byte = 0;
     CHECK(call(Pread, fd, &byte, 1) == 1);
@@ -35,7 +36,8 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
     CHECK(bind_parent(owner) && !call(SignalCall, owner, 0, 0));
     worker = slot < count;
     clients = count;
-    state_fd = (roles & WithState) ? AllowedFile : -1;
+    inspect_state = roles == InspectOnly;
+    state_fd = (roles & (WithState | InspectOnly)) ? AllowedFile : -1;
     media_fd = (roles & WithMedia) ? MediaFile : -1;
     for (unsigned i = 0; i < Clients; ++i) {
         fill_pipe(channels[i].request, 'a' + i);
@@ -75,12 +77,13 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
         CHECK(call(DataSync, MediaFile, 0, 0) == -1);
         CHECK(map_fixture(MediaFile) == -1 && byte == '!');
     }
-    if (worker || !(roles & WithState))
+    if (worker || !(roles & (WithState | InspectOnly)))
         deny_file(AllowedFile);
     else {
         u8 marker = read_fixture(AllowedFile);
-        CHECK(marker == 'A' && call(Pwrite, AllowedFile, &marker, 1) == 1);
-        CHECK(!call(DataSync, AllowedFile, 0, 0));
+        CHECK(marker == 'A');
+        CHECK(call(Pwrite, AllowedFile, &marker, 1) == (inspect_state ? -1 : 1));
+        CHECK(call(DataSync, AllowedFile, 0, 0) == (inspect_state ? -1 : 0));
         CHECK(map_fixture(AllowedFile) == -1);
         CHECK(call(Read, AllowedFile, &marker, 1) == -1);
         CHECK(call(Write, AllowedFile, &marker, 1) == -1);
@@ -99,7 +102,7 @@ static _Noreturn void live_descriptors(const char *mode) {
     for (unsigned count = 1; count <= Clients; ++count) {
         // Exercise the powerset of broker grants, also presenting live
         // descriptors to workers which must never receive either grant.
-        for (unsigned roles = 0; roles < 4; ++roles)
+        for (unsigned roles = 0; roles <= InspectOnly; ++roles)
             for (unsigned slot = 0; slot <= count; ++slot) {
                 long pid = call(Clone, 17, 0, 0);
                 CHECK(pid >= 0);

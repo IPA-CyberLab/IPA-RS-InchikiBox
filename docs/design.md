@@ -2384,3 +2384,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 2026-12-29。Windows 11 26H2 向け。[MSVC 14.51 と従来の /volatileMetadata](https://learn.microsoft.com/en-us/cpp/build/reference/volatile?view=msvc-180) では、x64 のメモリ操作を ARM64 でエミュレートする際の最適化用にこの情報を生成する。[Microsoft の PE32+ ヘッダー宣言](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h) と [LLVM 18.1.3 の COFF 宣言](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/include/llvm/Object/COFF.h) で、320 バイト版 Load Config のオフセット 256 にある 8 バイトの VA を確認した。
 
 両 Linux ホストで x64 のゲスト操作を命令順に完了させ、最適化を適用しない。ゲストの VA と参照先のバイトは再配置後のまま保持する。このローダーで受け付ける条件は、参照先の先頭 4 バイトが 4 バイト境界にあるファイル由来の読み取り専用領域に収まり、他のディレクトリ、Guard CF の関数表・インポート表・呼出スロットと重ならないこと。内部形式は公開仕様で確認できず、最適化用の下位レコードは解釈しない。将来これを利用する際は全件の形式と範囲の検査、メモリ順序の再検証が必要になる。ARM64 の同フィールドは引き続き非ゼロを拒否する。
+
+## 保存領域の読み取り専用検査
+
+2026-12-29、対象は Windows 11 26H2 日本語版 26300.10253。製品の有無は [MsiEnumProductsW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumproductsw)、[ProductName](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfow)、[MsiQueryProductStateW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryproductstatew) の INSTALLSTATE_DEFAULT を順に照会する。SCM は [OpenServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-openservicew) の失敗 1060 と [QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex) が返す状態を区別する。どちらもファイルの存在とは独立。
+
+`--state-scope TENANT/SESSION --inspect-state FILE [--args STRING] READER` は自作の検査 PE 1 本専用。所有者、モード、リンク数、パス、保存データのスコープを通常と同じ規則で検査する。[共有ロック](https://man7.org/linux/man-pages/man2/flock.2.html) と O_RDONLY、[seccomp](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html) で仲介側からの書き込みと同期を禁止し、変更が生じたら保存前に停止する。[許可する照会](../src/inspectstate.h) を限定し、作成、切り詰め、書き込み権、サービス起動や MSI の実行は認めない。
+
+64 KiB の読み取り要求は通常の通信予算を超える。そこで独自の IBSERVICE の IbGetFileSha256 で仲介側に既存の読み取りハンドルを渡し、最大 32 MiB の 1 ファイルを 1 回だけ SHA-256 で検査する。アーカイブは先頭のずれを補正し、各ページの CRC と読み取り上限を適用。返すのは 32 バイトの結果のみ。カーソルを変更しない。8192 バイト以下では [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile) と [BCryptHashData](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthashdata) をゲストからも使い、両経路を比較する。CPU と通信の上限は維持した。

@@ -298,6 +298,15 @@ void boot(long *args) {
             fail("close_range before provisioning", 0);
         create_state((const char *)files[1]);
     }
+    if (count && same_option((char *)files[0], "--inspect-state")) {
+        if (!state_scope[0] || large_exe ||
+            (count != 3 && (count != 5 || !same_option((char *)files[2], "--args"))))
+            fail("--inspect-state needs scope, volume and one reader PE", 0);
+        inspect_state = 1;
+        state_path = (const char *)files[1];
+        files += 2;
+        count -= 2;
+    }
     if (!cap_resource(9, 32ul << 20))
         fail("input memory limit", 0);
     while (count >= 2) {
@@ -472,6 +481,8 @@ void boot(long *args) {
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
         fail("usage: inchiki [--volume-kib N] [--package-mib SIZE] [--state-scope TENANT/SESSION] --create-state FILE | "
+             "[--volume-kib N] [--package-mib SIZE] --state-scope TENANT/SESSION "
+             "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
              "FILE] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "

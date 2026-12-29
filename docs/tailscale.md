@@ -627,3 +627,25 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 2026-12-29。両 ISA の自作 iphlpsvc と msiserver で ::1/128 の照会を試験した。手元の Linux x86-64 で、公式 1.106.6 MSI を読み取り専用とした上で `--install-service` による導入を再試験。自作クライアントとサービスの全 4 組が 28 件処理、36 件スキップ後に手順 337 の `Wix4QueryNativeMachine_X64` または `Wix4QueryNativeMachine_A64` で 50（`no-approved-dll`）を返した。状態の先頭 262144 バイトは変更なし。公式 DLL の実行、製品の登録、外部接続は行っていない。
 
 2026-12-29。手順 337 の x64 DLL で見た Load Config の非ゼロの volatile 情報に対応する [自作 DLL の検証](results.md#x64-の追加情報を持つ保護付き-dll) を追加。実 DLL の参照先やコードの挙動は未確認。公式 1.106.6 MSI に対して自作 PE での通常の導入依頼を両 ISA、両 msiserver の 4 組で再実行し、手順 337 で 50、`no-approved-dll` を確認。承認対象は広げていない。
+
+## 保存領域から登録状態を確かめる
+
+2026-12-29、Linux x86-64 で 1.106.6 の各展開先をオフラインで照合した。**Windows 版 Tailscale は両方とも未導入**。ここでの「ファイルあり」は展開済みという意味に限る。Tailnet への参加、認証、SSH と RDP の接続先はまだない。
+
+```bash
+source tools/workspace-env
+tools/host
+# 展開時と同じスコープ、同じ 128 MiB のパッケージ領域を持つ専用保存先を指定
+tools/tailscale-status "$scope" "$state"
+```
+
+[検査コマンド](../tools/tailscale-status) は自作の AMD64 と ARM64 の [検査 PE](../tests/installstate/client.c) を各ファイルに対して実行する。終了値 0 は照会と両読取結果の照合が成功した意味。全 8 回で `matches=0 installed=0 service-error=1060`。照合後の保存先全体の SHA-256 は検査前と一致。別途、試験側で保存ファイルの各データ領域を直接読み、ページ検査用の 4 バイトを除いて計算した値とも一致した。
+
+| 公式 MSI | 対象 | バイト数 | 展開済み内容の SHA-256 |
+| --- | --- | ---: | --- |
+| AMD64 | tailscaled.exe | 26631160 | f3fd064ea705f36b073a54dee231f1ac16f265e3b01baaa9552bc17dc75f1bc5 |
+| AMD64 | tailscale.exe | 17957880 | fc78417d49bd955197727e1fc9c39ec314982f6320849511d377e3fe8f3cc6ce |
+| ARM64 | tailscaled.exe | 24310264 | 5bafb60869b9b23c067d205392f979f21b62486429d81fcd39d6c0f41d9af21e |
+| ARM64 | tailscale.exe | 16255480 | 2c82e620a928e8059c9317d4af3b44a14ce4da02e12b737a4083072190b747cb |
+
+検査は毎回保存先を開き直す。使用を止めたボリュームを使うこと。照合は複数時点の結果の比較で、認証・署名検証やスナップショット全体の一貫性を保証しない。製品名の完全一致、現在の互換層の機械単位の登録範囲と展開パスを対象にする。他のインストール先や別ユーザーの登録、稼働中のマシンは検索しない。

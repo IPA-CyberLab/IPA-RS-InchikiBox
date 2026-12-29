@@ -1,3 +1,4 @@
+#pragma once
 // SHA-256 only, FIPS 180-4 sections 4, 5.1.1, 5.3.3 and 6.2.
 // No pointers in an incremental context. The byte count is bounded by
 // the per-worker CNG work allowance long before the bit count can wrap.

@@ -40,6 +40,8 @@ static int packet(int op, int fd, Message *m, int reply) {
          net_queued(m->op) || (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
+    if (m->op == DigestDisk)
+        return reply ? (m->value ? !m->n : m->n == 32 && exact(op, fd, m->data, 32)) : !m->n;
     if (m->op == StageArchive) {
         if (reply)
             return !m->n;
@@ -178,8 +180,8 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker ? out : 2),
         ALLOW_FD(state_fd < 0 || worker ? Exit : Pread, state_fd),
         ALLOW_FD(media_fd < 0 || worker ? Exit : Pread, media_fd),
-        ALLOW_FD(state_fd < 0 || worker ? Exit : Pwrite, state_fd),
-        ALLOW_FD(state_fd < 0 || worker ? Exit : DataSync, state_fd),
+        ALLOW_FD(state_fd < 0 || worker || inspect_state ? Exit : Pwrite, state_fd),
+        ALLOW_FD(state_fd < 0 || worker || inspect_state ? Exit : DataSync, state_fd),
         {21, 0, 1, worker ? Exit : Wait4},
         {6, 0, 0, 0x7fff0000},
         {6, 0, 0, 0x50001}};
@@ -196,6 +198,9 @@ static void restrict_syscalls(void) {
         call(Read, 999, 0, 0) != -1 || call(Pread, in, 0, 0) != -1 ||
         call(Pwrite, out, 0, 0) != -1 || call(DataSync, out, 0, 0) != -1)
         fail("seccomp self-test", worker);
+    if (inspect_state && state_fd >= 0 &&
+        (call(Pwrite, state_fd, 0, 0) != -1 || call(DataSync, state_fd, 0, 0) != -1))
+        fail("read-only state filter", 0);
     if (media_fd >= 0 && (call(Pwrite, media_fd, 0, 0) != -1 || call(Read, media_fd, 0, 0) != -1 ||
                           call(Write, media_fd, 0, 0) != -1 || call(DataSync, media_fd, 0, 0) != -1))
         fail("read-only media filter", 0);
@@ -226,6 +231,7 @@ static void respond(Channel *c) {
     c->pending.op = 0;
 }
 #include "scm.h"
+#include "inspectstate.h"
 #include "dnsbroker.h"
 #include "networkhost.h"
 #include "deployfiles.h"
@@ -448,6 +454,8 @@ static void handle_request(unsigned i) {
         fail("IPC request", m->op);
     if (!debit(&c->budget, cost))
         fail("IPC request budget exhausted for operation", m->op);
+    if (inspect_state && !inspect_allowed(m))
+        fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
     if (install_worker(i) && !install_request_allowed(m->op))
@@ -458,6 +466,11 @@ static void handle_request(unsigned i) {
     }
     if (m->op >= DeviceReady && m->op <= DriverDone)
         fail("driver operation from application", m->op);
+    if (m->op == DigestDisk) {
+        m->value = inspect_digest(i, m);
+        respond(c);
+        return;
+    }
     if (m->op == ReadImage) {
         if (install_worker(i))
             install_read(m);

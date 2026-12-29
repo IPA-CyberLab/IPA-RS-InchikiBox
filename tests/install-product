@@ -5,7 +5,7 @@ set -euo pipefail
 export LC_ALL=C
 source tools/workspace-env
 tools/preflight build/inchiki
-for d in tests/{services,msisetup,msisize,msiproduct,msisearch,msiupgrade,msischema} guest/system; do
+for d in tests/{services,msisetup,msisize,msiproduct,msisearch,msiupgrade,msischema,installstate,shortseek,volume} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 for spec in msiproduct:product msisearch:search msiwide:search-wide; do
@@ -34,7 +34,23 @@ expect() {
 opts=(--package-mib 4 --state-scope test/owner)
 state=("${opts[@]}" --state "$work/saved")
 second=(--package-mib 4 --state-scope test/other)
+inspect=("${opts[@]}" --inspect-state "$work/saved")
+product='"InchikiBox Machine Product" IBoxTest-F64A19D5'
+job='GuestApp\job.exe'
+reject_inspection() {
+    local reason=$1
+    shift
+    expect 255 '' "$@" 2>"$work/rejected"
+    grep -Fq "$reason" "$work/rejected"
+}
 expect 0 '' "${second[@]}" --create-state "$work/other"
+# One-byte mutable file on a volume without any archive. Verify the
+# opposite reader ISA can hash it through a shared, read-only open.
+expect 0 '' --state-scope test/tiny --create-state "$work/tiny"
+expect 0 $'\x01' --state-scope test/tiny --state "$work/tiny" tests/volume/x86_64.exe
+read -r tiny _ < <(printf '\x01' | sha256sum)
+expect 0 "matches=0 installed=0 service-error=1060 bytes=1 sha256=$tiny" \
+    --state-scope test/tiny --inspect-state "$work/tiny" --args 'Test Test 訪問.bin' tests/installstate/aarch64.exe
 for arch in x86_64 aarch64; do
     peer=x86_64
     label=Arm64
@@ -66,10 +82,29 @@ for arch in x86_64 aarch64; do
     unlink "$media"
     offset=$(stat -c%s "tests/services/$arch/job.exe")
     cmp -n "$bytes" -i "0:$((262144+offset))" "build/msiproduct/$arch/Files.msi" "$work/saved"
+    sealed=$(sha256sum <"$work/saved")
+    cp "$work/saved" "$work/damaged"
+    printf Z | dd of="$work/damaged" bs=1 seek=262144 conv=notrunc status=none
+    read -r job_hash _ < <(sha256sum "tests/services/$arch/job.exe")
+    read -r msi_hash _ < <(sha256sum "build/msiproduct/$arch/Files.msi")
+    status='matches=1 installed=1 service-state=1'
     expected="$label installed=5 related=1 package=local version=1.2.3 language=1041"
     for reader in x86_64 aarch64; do
         check="tests/msiproduct/$reader.exe"
         search="tests/msisearch/$reader.exe"
+        probe="tests/installstate/$reader.exe"
+        expect 0 "$status bytes=$offset sha256=$job_hash" "${inspect[@]}" --args "$product $job" "$probe"
+        expect 0 "$status bytes=$bytes sha256=$msi_hash" "${inspect[@]}" --args "$product Installer\Local.msi" "$probe"
+        expect 0 'matches=0 installed=0 service-error=1060 file-error=3' \
+            "${second[@]}" --inspect-state "$work/other" --args "$product $job" "$probe"
+        expect 39 '' "${opts[@]}" --inspect-state "$work/damaged" --args "$product $job" "$probe"
+        # The digest API is unavailable in the ordinary read/write profile.
+        expect 32 '' "${state[@]}" --args "$product $job" "$probe"
+        reject_inspection 'operation outside read-only inspection' "${inspect[@]}" "tests/shortseek/$reader.exe"
+        reject_inspection 'scope' "${second[@]}" --inspect-state "$work/saved" "$probe"
+        reject_inspection 'needs scope' --inspect-state "$work/saved" "$probe"
+        reject_inspection 'needs scope' "${inspect[@]}" --msi-media "$work/damaged" "$probe"
+        [[ $(sha256sum <"$work/saved") == "$sealed" ]]
         expect 0 "$expected" "${state[@]}" "$check"
         expect 0 absent "${second[@]}" --state "$work/other" "$check"
         expect 0 "bytes=$bytes" "${state[@]}" --args 'Installer\Local.msi' "tests/msisize/$reader.exe"
@@ -101,5 +136,6 @@ for arch in x86_64 aarch64; do
         echo "MSI product media=$arch service=$peer reader=$reader cached=$bytes related 5/9 in both integer widths, other tenant absent"
     done
     [[ $(head -c262144 "$work/saved"|sha256sum) == "$before" ]]
+    unlink "$work/damaged"
     unlink "$work/saved"
 done

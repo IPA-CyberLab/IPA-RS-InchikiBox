@@ -253,7 +253,8 @@ enum {
     NetSelectEvent,
     NetEnumEvents,
     NetCloseEvent,
-    LastRequest = NetCloseEvent,
+    DigestDisk,
+    LastRequest = DigestDisk,
     Chunk = 256
 };
 enum {

@@ -7,6 +7,22 @@
 #include "msilink.h"
 static u64 installer_api(unsigned id, const u64 *a) {
     switch (id) {
+    case ApiIbGetFileSha256: {
+        if (!inspect_state)
+            return 5;
+        if (!a[1])
+            return 87;
+        if ((u32)a[2] < 32)
+            return 122;
+        Message m = {.op = DigestDisk, .value = a[0]};
+        u32 err = rpc(&m);
+        if (!err) {
+            if (m.n != 32)
+                fail("invalid inspection digest size", m.n);
+            memcpy(access_at(a[1], 32, W), m.data, 32);
+        }
+        return err;
+    }
     case ApiIbInspectFile:
         return file_link_inventory(a[0], a[1], a[2]);
     case ApiIbInspectMsiBinaryW:

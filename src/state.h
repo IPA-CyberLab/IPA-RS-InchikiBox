@@ -41,6 +41,7 @@ static void check_scope(const u8 *p, unsigned slot) {
                 fail("state scope mismatch", slot);
 }
 static const char *state_path;
+static int inspect_state;
 static int state_fd = -1;
 static u8 *snapshot;
 static u64 generation;
@@ -122,8 +123,8 @@ static void state_open(const char *path, int create) {
             state_magic[7] += 8;
         read_archive = archive_read;
     }
-    // O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
-    int flags = 2 | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
+    // O_RDONLY for inspection, otherwise O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, optional O_CREAT | O_EXCL.
+    int flags = (inspect_state ? 0 : 2) | StateNoFollow | 0x800 | 0x80000 | (create ? 0xc0 : 0);
     long fd = state_scope[0] ? open_private_fd(path, flags)
                              : sys(OpenAt, -100, (long)path, flags, 0600, 0);
     if (fd < 3)
@@ -138,7 +139,7 @@ static void state_open(const char *path, int create) {
         decode(st + (mode == 24 ? 28 : 24), 4) != (u64)call(Owner, 0, 0, 0) ||
         decode(st + (mode == 24 ? 16 : 20), mode == 24 ? 8 : 4) != 1)
         fail("need a private owned regular state file (0600, one link)", 0);
-    if (call(FileLock, fd, 2 | 4, 0))
+    if (call(FileLock, fd, (inspect_state ? 1 : 2) | 4, 0))
         fail("state busy or locking unavailable", 0);
     // Read the length under the lock. A failed fstat must not look like
     // a successful inspection of a zero-byte volume in the diagnostic.
@@ -206,6 +207,8 @@ _Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 8 + ScRecordBytes + 8
 static void state_save(void) {
     if (state_fd < 0 || !state_dirty)
         return;
+    if (inspect_state)
+        fail("unexpected state change during inspection", 0);
     if (generation == ~0ul)
         fail("state generation overflow", generation);
     u8 *p = snapshot;

@@ -2719,3 +2719,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29、Linux x86-64。`tests/negative` が自作の cfguard のみを使って 5 バイトの保護表と 2 件の IAT 参照を設定し、読み取り専用位置を示す追加の DIR64 を適用した。間接呼び出し 2 回の結果は 324。不正な配置、別の制御情報への重なり、隣の未対応項目、許可を失った呼び出し先を拒否した。`tests/install-dll --guarded` は自作の MSI と照合用 DLL の片方だけを変えた場合に 5 で拒否、両方が一致した場合に x64 版で導入し、ARM64 版で 2 ファイルを再読込した。`tests/install-dll`、`tests/install-digest`、`tests/install-dependencies`、`tests/handlers`、`tests/delay-imports`、`tests/certtable-layout`、`tests/runtime-libs`、`tests/isolation` が通過した。ARM64 向けはクロスビルド。
 
 IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179958851) で 8d1b4684… が終了値 0。[Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179959253) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179959215) の両 CI で 2 種類のゲスト PE を実行した。
+
+### 登録状態とファイルの検査
+
+2026-12-29、Linux x86-64。`tests/install-product` は自作 MSI の両版をそれぞれ他方の ISA の msiserver で導入し、両 ISA の [検査 PE](../tests/installstate/SHA256SUMS) で登録 1、導入済み 1、サービス停止 1 を確認。保存した実行ファイルとローカル MSI のハッシュがホスト側 sha256sum の結果と一致。アーカイブなしの「訪問.bin」1 バイトも照合した。別スコープ、検査中の作成、読み取り専用モード以外の API 使用を拒否。1 バイト変えたアーカイブは 23、検査 PE の終了値 39、標準出力なし。`tests/isolation` の実記述子を使う 70 構成で検査時の書き込み禁止を含めて確認。公式 [1.106.6 の保存領域](tailscale.md#保存領域から登録状態を確かめる) はファイルのみ。実行対象は自作 PE に限定。AArch64 ホストはこの時点ではクロスビルドのみ。検査専用 API は Windows 比較の対象外。

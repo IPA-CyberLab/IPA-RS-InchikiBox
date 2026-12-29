@@ -1,0 +1,36 @@
+#!/bin/bash
+# Read an offline package volume. This never starts a service, checks
+# tailnet membership or authorizes any of the files for execution.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+if [[ $# != 2 ]]; then
+    echo 'usage: tools/tailscale-status TENANT/SESSION PRIVATE_128_MIB_STATE' >&2
+    exit 2
+fi
+tools/preflight build/inchiki
+(cd tests/installstate && sha256sum -c --strict --quiet SHA256SUMS)
+opts=(--package-mib 128 --state-scope "$1" --inspect-state "$2")
+result=()
+status=
+for arch in x86_64 aarch64; do
+    for image in tailscaled.exe tailscale.exe; do
+        report=$(timeout 15 build/inchiki "${opts[@]}" --args "Tailscale Tailscale PFiles64\\Tailscale\\$image" \
+            "tests/installstate/$arch.exe" </dev/null)
+        if [[ ! $report =~ ^(matches=[0-9]+\ installed=[0-9]+\ service-(state=[1-7]|error=1060))\ (file-error=[23]|bytes=[0-9]+\ sha256=[0-9a-f]{64})$ ]]; then
+            echo 'Unexpected installation status' >&2
+            exit 1
+        fi
+        if [[ -z ${status:-} ]]; then status=${BASH_REMATCH[1]}; fi
+        if [[ $status != "${BASH_REMATCH[1]}" ]]; then
+            echo 'Product or service changed between inspections' >&2
+            exit 1
+        fi
+        result+=("$image ${BASH_REMATCH[3]}")
+    done
+done
+if [[ ${result[0]} != "${result[2]}" || ${result[1]} != "${result[3]}" ]]; then
+    echo 'File status differs between readers' >&2
+    exit 1
+fi
+printf '%s\n' "$status" "${result[0]}" "${result[1]}" 'offline snapshot only, connectivity untested'

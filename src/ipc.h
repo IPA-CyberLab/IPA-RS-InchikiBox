@@ -10,6 +10,8 @@ static u64 rpc(Message *m) {
         n = ImageUnits * 2;
     if (op == SessionAtom)
         n = AtomBytes;
+    if (op == DigestDisk)
+        n = 32;
     if (op == QueryProduct)
         n = ProductBytes;
     if (op == ScConfig)
