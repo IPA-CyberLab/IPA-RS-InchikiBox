@@ -1094,3 +1094,49 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 2026-12-29。手元の x86-64 用 `781bd1297df9cfb6ac9a23b522acec2a47e68bb19a286741b60f0372d1b1f44d` で同一の Windows 1.106.6 AMD64 と起動引数。保存準備時に 3203 要求、待機 1237 回、時刻 258 回、仲介 CPU 770 ms。公開前の 32 MiB の時点で仲介 CPU 880 ms。シェル計測の経過 6.412 秒、ユーザー 0.960 秒、システム 0.460 秒で終了 137。再照会で公開領域不変、登録 0、サービス 1060、ファイル 3。製品の導入も接続も未成立。
 
 2026-12-29。Mini FAT の連結と配列の移動後の x86-64 用 `8e5ccc48b76140641ce72ac1db373ac36122a0f984d0765ceefe74ed89f526d8`。先に自作 PE で隔離と導入の回帰を通し、他の大容量試験と分けて同一 MSI を実行。保存準備までにメタデータ転送は 1019 回 41512 バイト、パッケージ 67 回 3822864 バイト。全 3009 要求、待機 1198 回、時刻 232 回。仲介 CPU は 840 ms。経過 1.919 秒、ユーザー 0.890 秒、システム 0.350 秒で終了 137。公開領域不変、登録 0、サービス 1060、ファイル 3。同じメタデータ量を 97 回少ない転送で読めたが、導入完了には至っていない。
+
+2026-12-29。Linux x86-64 用 `b42f1c2a9edcacc153c02c72824d04a69e43b5833a92482cb799ec2bb00c0ee0`、同一の AMD64 1.106.6 のオフライン試験。保存準備までのメタデータは 797 回 41512 バイト、パッケージ 67 回 3822864 バイト、全 3052 要求中、待機 1228 回、時刻 339 回。仲介 CPU 780 ms。インストーラーは 2 個目の命令枠を取得し、ユーザー 940 ms、システム 60 ms、最大 RSS 28732 KiB でシグナル 9。ランチャーは 255。公開領域は不変、製品登録 0、サービス 1060、ファイル 3。認証、接続なし。
+
+2026-12-29。待機ヘッダーを更新した本体 `39d78b7ad8b2b86a3db15db668a4046353d31f8cf55d9b8d958956a81c30ecef`、Linux x86-64 上で Windows 1.106.6 AMD64 を同じ条件で試験。保存準備時は全 2792 要求、待機 1199 回、時刻 230 回、メタデータ 797 回 41512 バイト、仲介 CPU 590 ms。32 MiB の一時書き込み後の仲介 CPU は 860 ms。インストーラーはユーザー 930 ms、システム 70 ms、最大 RSS 28736 KiB、シグナル 9。全体の経過 4.547 秒、終了 255。公開部分は不変、登録 0、サービス 1060、ファイル 3。Tailscale の端末名は未発行。
+
+### AMD64 版の起動承認と再照会の再現
+
+Linux x86-64 上の私有試験用。Windows 1.106.6 AMD64 の利用許諾を確認し、上記の署名・独立媒体の照合に成功した場合に限る。`tools/check` で対象コミットの自作ゲスト、隔離と負の試験に合格していること。実行中はゲストの外部通信を遮断する。`MSI_AMD64` を原本、`UTILITY` と `PRODUCT` を独立に照合して取り出した Wix4UtilCA_X64、TSCA の私有ファイルに設定する。いずれも 0400、当人所有の通常ファイルで、複製を公開しない。以下のハッシュ確認は署名や権限の審査と独立した取り違え防止用。
+
+```bash
+set -euo pipefail
+source tools/workspace-env
+umask 077
+tools/preflight build/inchiki
+test "$(sha256sum <"$MSI_AMD64")" = '9b7bef47bc3b6eb717118fc591413321eb0737c59b801c5347ec71dd25cab38b  -'
+test "$(sha256sum <"$UTILITY")" = '54febbd1f0a3875df16a4b88621cc0a10729b3c94b9a68639aab27d36fe39381  -'
+test "$(sha256sum <"$PRODUCT")" = '50a53c0406dab879b41acb99a008ca6269201f16688cadd328814dec2935cc2e  -'
+for d in tests/msioption tests/installstate guest/installer guest/network; do
+    (cd "$d" && sha256sum --check --strict --quiet SHA256SUMS)
+done
+dir=$(mktemp -d build/isolated.XXXXXXXX)
+vol=$dir/fresh.state
+opts=(--package-mib 256 --state-scope isolated/amd64)
+build/inchiki "${opts[@]}" --create-state "$vol"
+rc=0
+timeout 92 build/inchiki --large-exe "${opts[@]}" --state "$vol" \
+    --msi-media "$MSI_AMD64" \
+    --msi-action Wix4UtilCA_X64 --dynamic --peer-dll "$UTILITY" \
+    --msi-action TSCA --peer-dll "$PRODUCT" \
+    --assign-msi '{FD4E711C-6964-4BAC-B270-52FA016A1524}' --startup-slices 8 \
+    --msi-program-bare 3170 SetProcessMitigations 'PFiles64\Tailscale\tailscale-ipn.exe' \
+    29770232 a79c78b2e193d157ce5c3d073cdc8cf3dbcdc32cb272be634eb2c63918f7865b \
+    /setprocessmitigations \
+    --msi-service-pin 26631160 f3fd064ea705f36b073a54dee231f1ac16f265e3b01baaa9552bc17dc75f1bc5 \
+    --process-image-dir 3 'PFiles64\Tailscale' --install-catalog \
+    --install-slices 8 --install-usage --retain-msi-dlls \
+    --msi-property TS_WINUI=0 --msi-property TS_NOLAUNCH=1 --args 'TS_WINUI=0 TS_NOLAUNCH=1' \
+    --install-start-with-peers tests/msioption/x86_64.exe guest/installer/x86_64.exe \
+    tailscaled.exe guest/network/x86_64.exe </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+printf 'directory=%s exit=%s\n' "$dir" "$rc"
+build/inchiki "${opts[@]}" --inspect-state "$vol" \
+    --args 'Tailscale Tailscale PFiles64\Tailscale\tailscaled.exe' \
+    tests/installstate/x86_64.exe </dev/null
+```
+
+試行ごとに別のボリュームを作る。途中で失敗しても非公開ページに断片が残り得るため、ディレクトリ全体を私有物として管理する。実行結果、サービス状態、ファイルの照合、端末登録、SSH と RDP の到達は別に判定する。

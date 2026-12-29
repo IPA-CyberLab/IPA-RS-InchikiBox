@@ -191,6 +191,67 @@ static void western_strings(void) {
     CHECK(msi_same(t, MSI_LITERAL("© éÿ")));
 }
 static MsiCatalog remote;
+static unsigned stringReads, stringFail;
+static u32 column_fetch(void *arg, u32 off, u8 *out, u32 n) {
+    (void)arg;
+    CfbCursor *c = &remote.cf;
+    unsigned sector = c->sector;
+    unsigned starts[] = {sector - 4, sector, sector + 8, sector + sizeof(remote.temp) + 4};
+    unsigned sizes[] = {4, 5, 3, 3};
+    CHECK(stringReads < 4 && off == sector + starts[stringReads] && n == sizes[stringReads]);
+    if (++stringReads == stringFail)
+        return 0;
+    memcpy(out, prefix + off - sector, n);
+    return c->size;
+}
+static void string_windows(void) {
+    for (unsigned sector = 512; sector <= 4096; sector *= 8) {
+        for (unsigned fault = 0; fault < 5; ++fault) {
+            memset(&db, 0, sizeof db);
+            memset(&remote, 0, sizeof remote);
+            CfbCursor *c = &remote.cf;
+            c->sector = sector;
+            db.ids = 9;
+            remote.page = UTF8;
+            // Leave one hole between the two groups and another wider than
+            // the decode buffer. Never read either. The middle ID spans sectors.
+            for (unsigned id = 2; id <= 7; ++id)
+                remote.offsets[id] = sector - 4 + 3 * (id - 2);
+            remote.offsets[8] = sector + sizeof(remote.temp) + 4;
+            remote.bytes = remote.offsets[9] = remote.offsets[8] + 3;
+            memcpy(prefix + sector - 4, "abcDEFghiXXXklm", 15);
+            memcpy(prefix + remote.offsets[8], "nop", 3);
+            CfbChain *chain = &remote.strings;
+            chain->used = chain->length = (remote.bytes + sector - 1) / sector;
+            for (unsigned i = 0; i < chain->used; ++i)
+                chain->ids[i] = i;
+            c->size = (chain->used + 1) * sector;
+            c->fetch = column_fetch;
+            stringReads = 0;
+            stringFail = fault == 1 ? 2 : 0;
+            c->calls = 2048 - 6 + (fault == 2);
+            c->bytes = CfCredit - 21 + (fault == 3);
+            const u8 col[] = {4, 0, 2, 0, 2, 0, 0, 0, 6, 0, 3, 0, 8, 0};
+            CHECK(msi_load_column(&remote, &db, col, 7, fault != 4) == !fault);
+            CHECK(!!c->io == (fault == 1) && !!c->limit == (fault == 2 || fault == 3));
+            if (fault) {
+                CHECK(!db.strings[8].n);
+                if (fault == 1 || fault == 4)
+                    CHECK(!db.strings[4].n);
+                continue;
+            }
+            CHECK(c->calls == 2048 && c->bytes == CfCredit && stringReads == 4);
+            CHECK(msi_same(db.strings[2], MSI_LITERAL("abc")));
+            CHECK(msi_same(db.strings[3], MSI_LITERAL("DEF")));
+            CHECK(msi_same(db.strings[4], MSI_LITERAL("ghi")));
+            CHECK(msi_same(db.strings[6], MSI_LITERAL("klm")));
+            CHECK(msi_same(db.strings[8], MSI_LITERAL("nop")));
+            CHECK(!db.strings[1].n && !db.strings[5].n && !db.strings[7].n);
+            CHECK(db.strings[4].s < db.strings[2].s && db.strings[6].s < db.strings[3].s);
+            CHECK(msi_load_column(&remote, &db, col, 7, 1) && stringReads == 4);
+        }
+    }
+}
 static int open_remote(void) {
     memset(&db, 0, sizeof db);
     memset(&remote, 0, sizeof remote);

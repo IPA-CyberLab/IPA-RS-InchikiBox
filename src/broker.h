@@ -58,7 +58,54 @@ enum { ServiceManifestBytes = 7168 };
 static u8 service_manifest[ServiceManifestBytes];
 static int separate_manifest(const Message *m);
 static int accept_manifest(int fd, const Message *m);
+// A wait request with exactly one encoded deadline has just eight extra
+// bytes. Its flags and runnable mask fit in a single word, leaving two
+// words in the fixed header for that deadline. No change to n or credits.
+// Replies still carry the wake mask, command, last error and notifications.
+// An empty wake mask means every individual status pair is zero.
+enum { PacketHead = __builtin_offsetof(Message, data) };
+_Static_assert(ThreadLimit == 8 && __builtin_offsetof(Message, c) ==
+                                      __builtin_offsetof(Message, b) + 4,
+               "wait packet header");
+static int wait_write(int fd, Message *m, int reply) {
+    unsigned cap = ThreadLimit * (reply ? 8 : 16);
+    if (m->n > cap || m->n % 8)
+        return 0;
+    if (!reply && m->n == 8) {
+        if (m->a > 1 || m->c > 1 || m->b >> ThreadLimit)
+            return 0;
+        u8 head[PacketHead];
+        memcpy(head, m, sizeof head);
+        encode(head + __builtin_offsetof(Message, a), 4, m->a | m->c << 1 | m->b << 2);
+        memcpy(head + __builtin_offsetof(Message, b), m->data, 8);
+        return exact(Write, fd, head, sizeof head);
+    }
+    unsigned n = reply && !m->value ? 0 : m->n;
+    return exact(Write, fd, m, PacketHead + n);
+}
+static int wait_read(int fd, Message *m, int reply) {
+    unsigned cap = ThreadLimit * (reply ? 8 : 16);
+    if (m->n > cap || m->n % 8)
+        return 0;
+    if (!reply && m->n == 8) {
+        if (m->a >> (ThreadLimit + 2))
+            return 0;
+        encode(m->data, 4, m->b);
+        encode(m->data + 4, 4, m->c);
+        m->b = m->a >> 2;
+        m->c = (m->a >> 1) & 1;
+        m->a &= 1;
+        return 1;
+    }
+    if (reply && !m->value) {
+        memset(m->data, 0, m->n);
+        return 1;
+    }
+    return exact(Read, fd, m->data, m->n);
+}
 static int packet(int op, int fd, Message *m, int reply) {
+    if (op == Write && m->op == WaitBatch)
+        return wait_write(fd, m, reply);
     if (submission && !reply && op == Write && m->op == StageArchive) {
         if (!worker || fd != requests[1])
             return 0;
@@ -77,8 +124,10 @@ static int packet(int op, int fd, Message *m, int reply) {
             return exact(op, fd, m, __builtin_offsetof(Message, data));
         }
     }
-    if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
+    if (!exact(op, fd, m, PacketHead))
         return 0;
+    if (op == Read && m->op == WaitBatch)
+        return wait_read(fd, m, reply);
     if (reply && op == Read && receiver && delivery_op(m->op)) {
         u8 *target = delivery_buffer(m);
         if (!worker || fd != replies[0] || !target)
@@ -133,7 +182,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
                  m->op == QueueNetRead || m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
                  m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
-                 m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
+                 m->op == CommandLine || m->op == AcquireView ||
                  m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
                  m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
@@ -151,7 +200,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == AwaitPipe || m->op == DeviceReady ||
                  m->op == NativeDeviceOpen || m->op == CompleteIrp || m->op == DeviceControl ||
                  m->op == NativeDevice || m->op == Launch || m->op == Output ||
-                 m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
+                 m->op == ErrorOutput || m->op == Diagnostic ||
                  m->op == ScCreate || m->op == ScOpen || m->op == ScRegister || m->op == ScReport ||
                  (m->op >= CreateKey && m->op <= FlushKey) ||
                  (m->op >= AttributesDisk && m->op <= CopyDisk) || m->op == PaintText ||

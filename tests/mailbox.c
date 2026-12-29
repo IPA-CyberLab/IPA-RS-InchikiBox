@@ -403,6 +403,67 @@ static void compact_waits(void) {
                 CHECK(q.data[j] == original.data[j]);
         }
 }
+// Interleave header-only waits, empty replies, full wake records and a
+// following RPC on one pipe. A stray payload must not become the next header.
+static void wait_frames(void) {
+    int f[2];
+    CHECK(!call(Pipe2, f, 0, 0));
+    for (unsigned i = 0; i < 8; ++i) {
+        unsigned runnable = (i & 1) ? 0x81u : 0;
+        Message m = {.op = WaitBatch, .a = i & 1, .b = runnable, .c = (i >> 1) & 1,
+                     .n = 32, .error = 0xaabbccddu};
+        u64 deadline = i ? ~0ul - i : 0;
+        encode(m.data, 8, CONTROL_WAIT);
+        encode(m.data + 8, 8, ~0ul);
+        encode(m.data + 16, 8, i & 2 ? PORT_WAIT_BASE + 7 : WAIT_SET_BASE + 3);
+        encode(m.data + 24, 8, deadline);
+        Message copy = m;
+        CHECK(pack_system_waits(&m) == 1 && m.n == 8);
+        CHECK(packet(Write, f[1], &m, 0));
+        Message q;
+        memset(&q, 0xcc, sizeof q);
+        CHECK(packet(Read, f[0], &q, 0) && q.n == 8 && q.op == WaitBatch &&
+              q.error == m.error && q.a == m.a && q.b == m.b && q.c == m.c &&
+              q.inherit == 1 && q.value == m.value && expand_system_waits(&q));
+        CHECK(q.n == copy.n);
+        for (unsigned j = 0; j < q.n; ++j)
+            CHECK(q.data[j] == copy.data[j]);
+        m = (Message){.op = WaitBatch, .n = 8 * ThreadLimit, .notices = 1, .error = 7};
+        CHECK(packet(Write, f[1], &m, 1));
+        // Read exactly the header to check the wire size independently.
+        CHECK(exact(Read, f[0], &q, PacketHead) && q.op == WaitBatch && q.n == m.n);
+        CHECK(packet(Write, f[1], &m, 1));
+        memset(q.data, 0xee, m.n);
+        CHECK(packet(Read, f[0], &q, 1) && q.op == WaitBatch && q.n == m.n &&
+              !q.value && q.notices == 1 && q.error == 7);
+        for (unsigned j = 0; j < q.n; ++j)
+            CHECK(!q.data[j]);
+        m.value = 1u << i;
+        encode(m.data + 8 * i, 8, 0xfeed0000ul + i);
+        CHECK(packet(Write, f[1], &m, 1));
+        CHECK(packet(Read, f[0], &q, 1) && m.value == q.value && q.n == m.n &&
+              decode(q.data + 8 * i, 8) == 0xfeed0000ul + i);
+    }
+    Message m = {.op = WaitBatch, .n = ThreadLimit * 16};
+    memset(m.data, 0x9b, m.n);
+    CHECK(packet(Write, f[1], &m, 0));
+    Message q = {0};
+    CHECK(packet(Read, f[0], &q, 0) && q.n == m.n);
+    for (unsigned i = 0; i < m.n; ++i)
+        CHECK(q.data[i] == m.data[i]);
+    m.n++;
+    CHECK(!packet(Write, f[1], &m, 0));
+    m.n = ThreadLimit * 8 + 8;
+    CHECK(!packet(Write, f[1], &m, 1));
+    m.n = 8;
+    m.b = 1u << ThreadLimit;
+    CHECK(!packet(Write, f[1], &m, 0));
+    m.a = 1u << (ThreadLimit + 2);
+    CHECK(exact(Write, f[1], &m, PacketHead) && !packet(Read, f[0], &q, 0));
+    m = (Message){.op = Timestamp};
+    CHECK(packet(Write, f[1], &m, 0) && packet(Read, f[0], &q, 0) && q.op == Timestamp);
+    CHECK(!call(Close, f[0], 0, 0) && !call(Close, f[1], 0, 0));
+}
 static void wait_tag_wakes(void) {
     Channel *ch = channels;
     Message event = {.op = OpenEvent, .b = 1};
@@ -545,6 +606,7 @@ static void usage_lines(void) {
 void boot(void) {
     usage_lines();
     compact_waits();
+    wait_frames();
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
     idle_proof();

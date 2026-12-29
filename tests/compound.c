@@ -296,6 +296,11 @@ static void info_set(void) {
 }
 #include "range.h"
 #include "sweep.h"
+static int one_reference(unsigned id) {
+    u8 ref[2];
+    encode(ref, 2, id);
+    return msi_load_column(&remote, &db, ref, 1, 0);
+}
 static void catalog_storage(void) {
     extent = make(512);
     CHECK(open_remote() && remote.tail && remote.tail < 64);
@@ -322,22 +327,22 @@ static void catalog_storage(void) {
     remote.offsets[3] = 8;
     remote.bytes = remote.offsets[4] = 9;
     // Before schema validation the entire staging area is reserved.
-    CHECK(!msi_load_ref(&remote, &db, 1) && remote.cf.limit);
+    CHECK(!one_reference(1) && remote.cf.limit);
     CHECK(db.used == MsiUnits - 1 && !remote.tail && !db.strings[1].n);
     remote.cf.limit = 0;
     remote.tail = MsiUnits - 3;
-    CHECK(msi_load_ref(&remote, &db, 1) && db.strings[1].n == 2);
+    CHECK(one_reference(1) && db.strings[1].n == 2);
     CHECK(db.strings[1].s[0] == 0xd83d && db.strings[1].s[1] == 0xde00);
     CHECK(db.used == MsiUnits - 1 && remote.tail == MsiUnits - 1);
-    CHECK(!msi_load_ref(&remote, &db, 2) && remote.cf.limit);
+    CHECK(!one_reference(2) && remote.cf.limit);
     CHECK(!db.strings[2].n && remote.tail == MsiUnits - 1);
-    CHECK(msi_load_ref(&remote, &db, 3) && db.used == MsiUnits);
+    CHECK(one_reference(3) && db.used == MsiUnits);
     remote.cf.limit = 0;
     remote.tail = begin;
-    CHECK(!msi_load_ref(&remote, &db, 2) && !remote.cf.limit); // duplicate
+    CHECK(!one_reference(2) && !remote.cf.limit); // duplicate
     CHECK(remote.tail == begin && db.used == MsiUnits && !db.strings[2].n);
     remote.small[7] = 'X';
-    CHECK(!msi_load_ref(&remote, &db, 2) && !remote.cf.limit);
+    CHECK(!one_reference(2) && !remote.cf.limit);
     CHECK(remote.tail == begin && db.used == MsiUnits && !db.strings[2].n);
 }
 void boot(void) {
@@ -351,6 +356,7 @@ void boot(void) {
     composite_keys();
     remote_table();
     catalog_storage();
+    string_windows();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         sweep_test(sector);
         unsigned length = make(sector);

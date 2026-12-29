@@ -69,32 +69,8 @@ static int msi_string_index(MsiCatalog *s, MsiData *db) {
     // sector numbers only. The string bytes themselves remain on the medium.
     return cf_chain(&s->cf, &s->strings, offset - 1, entry, 1);
 }
-static int msi_load_ref(MsiCatalog *s, MsiData *db, unsigned id) {
-    if (!id || id >= db->ids)
-        return 0;
-    if (db->strings[id].n)
-        return 1;
-    unsigned start = s->offsets[id], len = s->offsets[id + 1] - start;
-    if (!len)
-        return 0;
-    if (len > sizeof(s->temp)) {
-        s->cf.limit = 1;
-        return 0;
-    }
-    const u8 *p;
-    if (s->bytes < 4096)
-        p = s->small + start;
-    else {
-        p = s->temp;
-        for (unsigned at = 0; at < len;) {
-            unsigned n = s->cf.sector - (start + at) % s->cf.sector;
-            if (n > len - at)
-                n = len - at;
-            if (!cf_chain(&s->cf, &s->strings, start + at, s->temp + at, n))
-                return 0;
-            at += n;
-        }
-    }
+static int msi_reference_text(MsiCatalog *s, MsiData *db, unsigned id, const u8 *p,
+                              unsigned len) {
     MsiText text;
     unsigned used = db->used, tail = s->tail;
     int decoded = msi_catalog_string(db, &s->tail, p, len, s->page, &text);
@@ -112,10 +88,86 @@ static int msi_load_ref(MsiCatalog *s, MsiData *db, unsigned id) {
     db->strings[id] = text;
     return 1;
 }
-static int msi_load_column(MsiCatalog *s, MsiData *db, const u8 *column, unsigned rows) {
-    for (unsigned i = 0; i < rows; i++)
-        if (!msi_load_ref(s, db, decode(column + 2 * i, 2)))
+// Collect references to one string column in bounded windows. Storage
+// order and duplicate detection still follow the original row order. Only
+// the I/O for adjacent, requested strings is combined. Holes are not read.
+static int msi_column_ranges(MsiCatalog *s, const u8 *need, unsigned first, unsigned end) {
+    unsigned sector = s->cf.sector;
+    if (sector != 512 && sector != 4096)
+        return 0;
+    unsigned base = s->offsets[first];
+    for (unsigned i = first; i < end;) {
+        if (!(need[i / 8] & (1u << (i % 8)))) {
+            ++i;
+            continue;
+        }
+        unsigned start = s->offsets[i];
+        while (++i < end && (need[i / 8] & (1u << (i % 8)))) {
+            // A sector boundary already incurs its own cf_chain call.
+            if (s->offsets[i] % sector && !cf_charge(&s->cf, 0))
+                return 0;
+        }
+        unsigned stop = s->offsets[i];
+        if (start < base || start >= stop || stop - base > sizeof(s->temp))
             return 0;
+        while (start < stop) {
+            unsigned n = sector - start % sector;
+            if (n > stop - start)
+                n = stop - start;
+            if (!cf_chain(&s->cf, &s->strings, start, s->temp + (start - base), n))
+                return 0;
+            start += n;
+        }
+    }
+    return 1;
+}
+static int msi_load_column(MsiCatalog *s, MsiData *db, const u8 *column, unsigned rows,
+                           int nullable) {
+    if (db->ids > MsiStrings)
+        return 0;
+    unsigned pos = 0;
+    while (pos < rows) {
+        u8 need[(MsiStrings + 7) / 8] = {0};
+        unsigned first = db->ids, end = 0, stop = pos;
+        for (; stop < rows; ++stop) {
+            unsigned id = decode(column + 2 * stop, 2);
+            if (!id && nullable)
+                continue;
+            if (!id || id >= db->ids)
+                return 0;
+            if (db->strings[id].n)
+                continue;
+            unsigned begin = s->offsets[id], after = s->offsets[id + 1];
+            if (after <= begin || after > s->bytes)
+                return 0;
+            if (after - begin > sizeof(s->temp)) {
+                s->cf.limit = 1;
+                return 0;
+            }
+            unsigned lo = id < first ? id : first;
+            unsigned hi = id + 1 > end ? id + 1 : end;
+            if (s->offsets[hi] - s->offsets[lo] > sizeof(s->temp))
+                break;
+            first = lo;
+            end = hi;
+            need[id / 8] |= 1u << (id % 8);
+        }
+        if (!end)
+            return stop == rows;
+        int regular = s->bytes >= sizeof(s->small);
+        if (regular && !msi_column_ranges(s, need, first, end))
+            return 0;
+        const u8 *data = regular ? s->temp : s->small;
+        unsigned base = regular ? s->offsets[first] : 0;
+        for (; pos < stop; ++pos) {
+            unsigned id = decode(column + 2 * pos, 2);
+            if (!id || db->strings[id].n)
+                continue;
+            unsigned offset = s->offsets[id], len = s->offsets[id + 1] - offset;
+            if (!msi_reference_text(s, db, id, data + (offset - base), len))
+                return 0;
+        }
+    }
     return 1;
 }
 static int msi_catalog_schema(MsiCatalog *s, MsiData *db) {
@@ -132,8 +184,8 @@ static int msi_catalog_schema(MsiCatalog *s, MsiData *db) {
         cn / 8 > MsiColumns * (n / 2))
         return 0;
     unsigned rows = cn / 8;
-    if (!msi_load_column(s, db, names, n / 2) || !msi_load_column(s, db, cols, rows) ||
-        !msi_load_column(s, db, cols + 4 * rows, rows) ||
+    if (!msi_load_column(s, db, names, n / 2, 0) || !msi_load_column(s, db, cols, rows, 0) ||
+        !msi_load_column(s, db, cols + 4 * rows, rows, 0) ||
         !msi_definitions(db, names, n, cols, cn, 1))
         return 0;
     s->tail = (n + cn) / 2;
@@ -171,11 +223,9 @@ static u32 msi_catalog_read(MsiCatalog *s, MsiData *db, MsiTable *t) {
     for (unsigned k = 0; k < staged.count; k++) {
         if (!(staged.columns[k].type & MsiStringType) || msi_object_type(staged.columns[k].type))
             continue;
-        for (unsigned row = 0; row < staged.rows; row++) {
-            unsigned ref = msi_raw(&staged, row, k);
-            if (ref && !msi_load_ref(s, db, ref))
-                return msi_media_error(&s->cf);
-        }
+        if (staged.columns[k].width != 2 ||
+            !msi_load_column(s, db, staged.data + staged.columns[k].start, staged.rows, 1))
+            return msi_media_error(&s->cf);
     }
     if (!msi_valid_rows(db, &staged))
         return MsiInvalid;
