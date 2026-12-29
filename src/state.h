@@ -200,7 +200,7 @@ enum {
 };
 _Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 8 + ScRecordBytes + 8 + ProductBytes +
                        LinkHeader + LinkLimit +
-                       FileCount * (40 + IdentityRow + 2 * NameUnits + FileAclBytes) +
+                       PackageEntries * (40 + IdentityRow + 2 * NameUnits) + 8 + VolumeAclBytes +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=
                    StateOverhead,
@@ -326,7 +326,7 @@ static void state_load(void) {
         decode(p + 20, 4) != state_crc(p, used))
         fail("damaged state", slot);
     file_count = decode(p + 24, 4);
-    if (file_count > FileCount)
+    if (file_count > entry_limit())
         fail("invalid state object count", file_count);
     unsigned pos = state_prefix();
     for (unsigned i = 0; i < file_count; i++) {

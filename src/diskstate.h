@@ -27,7 +27,7 @@ static unsigned save_identities(u8 *p, unsigned pos) {
         fail("state identity header", pos);
     // A v3 trailer is only needed for nonresident streams small enough
     // that reconstruction from the current name and length would be wrong.
-    _Static_assert(FileCount < 32, "allocation mask width");
+    _Static_assert(PackageEntries < 32, "allocation mask width");
     unsigned marker = pos, row = 0;
     u32 mask = 0, acl_mask = 0;
     memcpy(p + pos, id_marker, 8);
@@ -61,6 +61,8 @@ static unsigned save_identities(u8 *p, unsigned pos) {
     // A v4 trailer includes the allocation word even when zero, followed
     // by an ACL bitmap. The row order omits delete-pending objects.
     if (acl_mask) {
+        if (!acl_room(0, 0))
+            fail("state file ACL budget", file_count);
         p[marker + 7] = 4;
         if (pos > SlotBytes - 4)
             fail("state protection mask", pos);
@@ -109,7 +111,7 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
         u32 acl_mask = decode(p + pos + rows + 4, 4);
         if (!acl_mask || (acl_mask >> file_count))
             fail("invalid file protection mask", acl_mask);
-        unsigned start = pos + rows + 8;
+        unsigned start = pos + rows + 8, remaining = VolumeAclBytes;
         for (unsigned i = 0; i < file_count; i++) {
             if (!(acl_mask & (1u << i)))
                 continue;
@@ -124,8 +126,9 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
                 (f->archive && !(acl->control & FileSystemOwner)) ||
                 ((acl->control & FileSystemOwner) && (!acl->size || !archive_capacity || !state_scope[0])) ||
                 (f->directory && !acl->size) ||
-                acl->size > used - start || file_acl_check(p + start, acl->size))
+                acl->size > remaining || acl->size > used - start || file_acl_check(p + start, acl->size))
                 fail("invalid saved file DACL", i);
+            remaining -= acl->size;
             memcpy(acl->data, p + start, acl->size);
             start += acl->size;
         }

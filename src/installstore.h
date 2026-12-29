@@ -75,6 +75,10 @@ static unsigned next_archive_size(void) {
 static u64 archive_deadline(u64 now, u64 limit) {
     return now + 5000000000ul < limit ? now + 5000000000ul : limit;
 }
+static int accept_manifest(int fd, const Message *m) {
+    return !worker && !prepared.a && !m->c && !archive_used && state_fd >= 0 &&
+           fd == channels[1].request[0] && installer_owner(1, m->a);
+}
 static int archive_packet(int fd, const Message *m) {
     return fd == channels[1].request[0] && installer_owner(1, m->a) && prepared.a == m->a &&
            !m->c && m->b == staged && m->n && m->n <= archive_capacity - stage_cost &&
@@ -96,6 +100,8 @@ static int archive_wire(int op, int fd, const Message *m) {
            exact(op, fd, archive_pending + row * ArchiveRow, bytes);
 }
 static void clear_archive(void) {
+    if (prepared.n > FileBytes)
+        memset(service_manifest, 0, sizeof(service_manifest));
     memset(&prepared, 0, sizeof(prepared));
     staged_service = (ServiceComparison){0};
     staged = staged_cache = 0;

@@ -12,6 +12,17 @@ enum {
     FileDaclProtected = 0x1000,
     FileSystemOwner = 0x4000 // private volume flag, never a descriptor control bit
 };
+// More names in a package volume share the existing total ACL budget.
+// Charge pending files until last close and include any replacement once.
+enum { VolumeAclBytes = FileCount * FileAclBytes };
+static int acl_room(const MemoryFile *old, unsigned size) {
+    if (size > FileAclBytes)
+        return 0;
+    for (unsigned i = 0; i < file_count; ++i)
+        if (files + i != old)
+            size += files[i].acl.size;
+    return size <= VolumeAclBytes;
+}
 static u32 file_map_generic(u32 mask) {
     return (mask & 0x0fffffffu) | ((mask >> 31) ? FileRead : 0) |
            (mask & 0x40000000u ? FileWrite : 0) | (mask & 0x20000000u ? FileExecute : 0) |
@@ -149,6 +160,8 @@ static u32 file_security_request(unsigned owner, Message *m) {
     u32 status = file_acl_check(m->data + path, size);
     if (status)
         return status;
+    if (!acl_room(file, size))
+        return 112;
     file->acl.control = FileDaclPresent | (file->acl.control & FileDaclProtected) |
                         (m->a >> 31 ? FileDaclProtected : 0);
     file->acl.size = size;

@@ -503,6 +503,35 @@ static void archive_transactions(void) {
     // Fake descriptor number only. No complete page or commit is submitted.
     state_fd = 90;
     service_registration(request);
+    Message extended = request;
+    extended.n = FileBytes + 1;
+    extended.service_bytes = FileBytes;
+    install_service = 1;
+    int pipe = channels[1].request[0];
+    CHECK(separate_manifest(&extended) && accept_manifest(pipe, &extended));
+    CHECK(!accept_manifest(pipe + 1, &extended));
+    extended.a--;
+    CHECK(!accept_manifest(pipe, &extended));
+    extended.a++;
+    prepared.a = 52;
+    CHECK(!accept_manifest(pipe, &extended));
+    prepared.a = 0;
+    extended.c = 1;
+    CHECK(!accept_manifest(pipe, &extended));
+    extended.service_bytes = extended.n;
+    CHECK(!separate_manifest(&extended) && deploy_volume(&extended) == 87);
+    extended.service_bytes = ServiceManifestBytes;
+    extended.n = ServiceManifestBytes + FileBytes;
+    CHECK(separate_manifest(&extended));
+    extended.n++;
+    CHECK(!separate_manifest(&extended));
+    extended.service_bytes++;
+    CHECK(!separate_manifest(&extended) && deploy_volume(&extended) == 87);
+    extended.n--;
+    extended.service_bytes--;
+    extended.op = DeployFiles;
+    CHECK(!separate_manifest(&extended) && deploy_volume(&extended) == 87);
+    install_service = 0;
     CHECK(!service_read_allowed(0, 52) && !service_read_allowed(1, 51));
     CHECK(service_read_allowed(1, 52));
     Message m = request;
@@ -743,7 +772,56 @@ static void protect_deployment(void) {
     // A failed packet is discarded by the transaction.
     file_count = 0;
 }
+static void wide_directory(void) {
+    CHECK(!file_count && entry_limit() == FileCount);
+    archive_capacity = archive_option("4");
+    CHECK(entry_limit() == PackageEntries);
+    file_count = PackageEntries;
+    for (unsigned i = 0; i < file_count; ++i) {
+        MemoryFile *f = files + i;
+        *f = (MemoryFile){.identity = 10 + i};
+        for (unsigned j = 0; j < NameUnits - 1; ++j)
+            f->name.ch[j] = 'a' + i;
+        if (i < FileCount)
+            f->acl.size = FileAclBytes;
+    }
+    CHECK(acl_room(0, 0) && !acl_room(0, 1) && acl_room(files, FileAclBytes));
+    CHECK(!acl_room(files + FileCount, 1));
+    FileCursor cursor = {0};
+    handles[0][0] = (Handle){.file = &volume_root_file, .rights = 1, .cursor = &cursor};
+    opens[0] = 1;
+    unsigned seen = 0;
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        Message m = {.a = 37, .c = ~0u, .value = handle_number(0, 0), .io_context = ~0ul};
+        u32 status = enumerate_directory(0, &m, 0);
+        CHECK(m.n <= FileBytes && m.io_context == ~0ul);
+        if (pass == 2) {
+            CHECK(status == ScanEnd && !m.n);
+            break;
+        }
+        CHECK(!status && m.n);
+        for (unsigned i = 0;;) {
+            CHECK(i + 104 <= m.n);
+            if (seen >= 2)
+                CHECK(decode(m.data + i + 96, 8) == 10 + seen - 2);
+            ++seen;
+            unsigned next = decode(m.data + i, 4);
+            if (!next)
+                break;
+            CHECK(!(next & 7) && next >= 104 && next < m.n - i);
+            i += next;
+        }
+    }
+    CHECK(seen == PackageEntries + 2);
+    Message list = {0};
+    Name star = {u"*"};
+    CHECK(!scan_directory(&list, &star) && list.n <= FileBytes);
+    handles[0][0] = (Handle){0};
+    memset(files, 0, sizeof(files));
+    opens[0] = file_count = archive_capacity = 0;
+}
 void boot(void) {
+    wide_directory();
     protect_deployment();
     check_image_review();
     check_deferred_program();

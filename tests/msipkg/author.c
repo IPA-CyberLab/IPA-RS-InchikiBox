@@ -9,7 +9,12 @@
         if (!(x))                                                                                  \
             quit(1);                                                                               \
     } while (0)
-enum { Sector = 512, MaxStreams = 24, MaxText = 384 };
+#ifdef SCOPED_TREE
+enum { MiniFatSectors = 2, MaxStreams = 32 };
+#else
+enum { MiniFatSectors = 1, MaxStreams = 24 };
+#endif
+enum { Sector = 512, MaxText = 384 };
 typedef struct {
     unsigned units, size, start;
     u16 name[32];
@@ -18,7 +23,7 @@ typedef struct {
 #elif defined(ACTION_DLL)
     u8 bytes[3072];
 #else
-    u8 bytes[2048];
+    u8 bytes[MiniFatSectors == 2 ? 4095 : 2048];
 #endif
 } Stream;
 static Stream streams[MaxStreams];
@@ -30,7 +35,7 @@ static Stream *catalog;
 #if defined(LARGE_CABINET) || defined(PAIR_DLL) || defined(LONG_SERVICE) || defined(GUARDED_ACTION)
 static u8 file[4 * 1024 * 1024];
 #else
-static u8 file[16384];
+static u8 file[16384 * MiniFatSectors];
 #endif
 static unsigned length(const char *s) {
     unsigned n = 0;
@@ -120,7 +125,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef FINAL_SCRIPT
+#ifdef SCOPED_TREE
+#define PACKAGE_X64 "{59B13625-76B3-488F-9F23-8A796BA5C59D}"
+#define PACKAGE_A64 "{F53EA35D-EE83-4126-9E1A-B01063B46194}"
+#elif defined(FINAL_SCRIPT)
 #define PACKAGE_X64 "{49D4CFA9-6627-4607-AF01-216E1800038A}"
 #define PACKAGE_A64 "{1A756F29-6C97-4581-80C8-CA5A47052FAA}"
 #elif defined(INSTALL_PATH)
@@ -412,6 +420,19 @@ static void rows(int arm) {
     static const char *const folders[] = {"TARGETDIR", 0,           "SourceDir",
 #ifdef FRESH_FOLDERS
                                           "HOLD", "APPDIR", "Pending",
+#ifdef SCOPED_TREE
+                                          "SAME", "APPDIR", ".",
+                                          "ALIAS", "TARGETDIR", "GuestApp",
+                                          "A", "TARGETDIR", "Public sample library for extensive private folder testing 01",
+                                          "B", "TARGETDIR", "Public sample library for extensive private folder testing 02",
+                                          "C", "TARGETDIR", "Public sample library for extensive private folder testing 03",
+                                          "D", "TARGETDIR", "Public sample library for extensive private folder testing 04",
+                                          "E", "TARGETDIR", "Public sample library for extensive private folder testing 05",
+                                          "F", "TARGETDIR", "Public sample library for extensive private folder testing 06",
+                                          "G", "TARGETDIR", "Public sample library for extensive private folder testing 07",
+                                          "H", "TARGETDIR", "Public sample library for extensive private folder testing 08",
+                                          "I", "TARGETDIR", "Public sample library for extensive private folder testing 09",
+#endif
 #endif
 #ifdef SHORTCUT_FILES
                                           "MENU", "TARGETDIR", "Programs",
@@ -442,7 +463,13 @@ static void rows(int arm) {
         "Uninstall", "Documents", "Keep.tmp", "TARGETDIR", "2"};
     TABLE(RemoveFile, old_files);
     static const Col CreateFolder[] = {{"Directory_", 0x2d48}, {"Component_", 0x2d48}};
-    static const char *const create[] = {"HOLD", "Documents"};
+    static const char *const create[] = {
+#ifdef SCOPED_TREE
+        "SAME", "Documents", "A", "Documents", "B", "Documents", "C", "Documents",
+        "D", "Documents", "E", "Documents", "F", "Documents", "G", "Documents",
+        "H", "Documents", "I", "Documents",
+#endif
+        "HOLD", "Documents"};
     TABLE(CreateFolder, create);
 #ifdef ACCESS_LISTS
     static const Col MsiLockPermissionsEx[] = {
@@ -476,6 +503,10 @@ static void rows(int arm) {
                                 0,
                                 "First",
 #ifdef REGISTRY_WRITE
+#ifdef SCOPED_TREE
+                                "Implicit", "{7D7C3DB7-E591-4DA6-9085-0C156341E440}",
+                                "ALIAS", "256", 0, 0,
+#endif
                                 "User", "{BE5CED3D-E152-4C20-ABF1-8B88AD7F0AA5}",
                                 "APPDIR", "260", 0, "UserValue",
                                 "Launch", "{0C6085D4-89EE-469D-B225-450C953A1021}",
@@ -524,6 +555,9 @@ static void rows(int arm) {
 #else
 #ifdef REGISTRY_WRITE
     static const char *const links[] = {"Main", "Documents", "Main", "User", "Main", "Launch",
+#ifdef SCOPED_TREE
+                                        "Main", "Implicit",
+#endif
                                         "Main", "Empty", "Main", "Dormant"};
 #else
     static const char *const links[] = {"Main", "Documents"};
@@ -783,10 +817,10 @@ static unsigned tree(unsigned low, unsigned high, unsigned depth) {
 #include "../msipair/pack.h"
 #endif
 static unsigned pack(void) {
-    unsigned dirs = (count + 4) / 4, mf = 1 + dirs, first = mf + 1, used = 0;
-    u8 *fat = file + 512, *mini = file + (mf + 1) * 512, *data = mini + 512;
+    unsigned dirs = (count + 4) / 4, mf = 1 + dirs, first = mf + MiniFatSectors, used = 0;
+    u8 *fat = file + 512, *mini = file + (mf + 1) * 512, *data = mini + 512 * MiniFatSectors;
     memset(fat, 0xff, 512);
-    memset(mini, 0xff, 512);
+    memset(mini, 0xff, 512 * MiniFatSectors);
     for (unsigned i = 0; i < count; i++) {
         Stream *s = streams + i;
         unsigned j = i;
@@ -806,7 +840,7 @@ static unsigned pack(void) {
 #endif
         s->start = used;
         unsigned chunks = (s->size + 63) / 64;
-        REQUIRE(chunks && used + chunks <= 128);
+        REQUIRE(chunks && used + chunks <= 128 * MiniFatSectors);
         memcpy(data + 64 * used, s->bytes, s->size);
         for (unsigned k = 0; k < chunks; k++, used++)
             encode(mini + used * 4, 4, k + 1 == chunks ? ~1u : used + 1);
@@ -822,12 +856,12 @@ static unsigned pack(void) {
     encode(file + 48, 4, 1);
     encode(file + 56, 4, 4096);
     encode(file + 60, 4, mf);
-    encode(file + 64, 4, 1);
+    encode(file + 64, 4, MiniFatSectors);
     encode(file + 68, 4, ~1u);
     memset(file + 80, 0xff, 512 - 80);
     encode(fat, 4, ~2u);
     for (unsigned i = 1; i < first + sectors; i++)
-        encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
+        encode(fat + 4 * i, 4, i == dirs || i + 1 == first || i + 1 == first + sectors ? ~1u : i + 1);
     unsigned total = first + sectors;
 #if defined(PAIR_DLL) || defined(GUARDED_ACTION)
 #if defined(SERVICE_CABINET) && defined(PAIR_DLL)

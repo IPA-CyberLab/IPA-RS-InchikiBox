@@ -18,7 +18,8 @@ static u32 program_member(unsigned old, int commit) {
     return 0;
 }
 static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
-    if (!m->b || m->b > FileCount || m->n > FileBytes || m->c > 1)
+    if (!m->b || m->b > entry_limit() || m->c > 1 ||
+        (m->n > FileBytes && !separate_manifest(m)))
         return 87;
     int archive = m->op == PrepareArchive;
     if (archive && (!archive_capacity || state_fd < 0 || archive_used || !m->value ||
@@ -33,8 +34,8 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     ProductRecord product = {0};
     unsigned bytes_used = m->n - m->service_bytes;
     unsigned stored = 0;
-    const MemoryFile *source[FileCount] = {0};
-    const u8 *payload[FileCount] = {0};
+    const MemoryFile *source[PackageEntries] = {0};
+    const u8 *payload[PackageEntries] = {0};
     unsigned old = file_count, pos = 0, wanted = 0, copies = 0;
     unsigned room = volume_capacity - committed_except(0);
     u32 status = 0;
@@ -95,7 +96,7 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
             continue;
         }
         status = 112;
-        if (file_count == FileCount || last_file_index >= ~1ul - (file_count - old) ||
+        if (file_count >= entry_limit() || last_file_index >= ~1ul - (file_count - old) ||
             (!backed && bytes > room - wanted))
             break;
         unsigned archive_offset = 0;
@@ -150,6 +151,8 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         else if (cache_bytes)
             *cache_bytes = cache;
     }
+    if (!status && !acl_room(0, 0))
+        status = 112;
     if (!status && deferred.slot)
         status = archive ? program_member(old, m->c) : 5;
     if (status || !m->c) {

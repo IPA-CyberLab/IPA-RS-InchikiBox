@@ -14,5 +14,12 @@ static const char *const values[] = {
     "Expand", "2", "Software\\IBProbe", "Here", "#%%APPDATA%", "Launch",
     "Literal", "2", "Software\\IBProbe", "Hash", "##word", "Launch",
     "Binary", "2", "Software\\IBProbe", "Code", "#x017fFA00", "Launch",
+#ifdef SCOPED_TREE
+    "Story", "2", "Software\\IBProbe", "Description",
+    "A long record verifies that directory keys, the icon, shortcuts and file rights "
+    "can accompany an entire set of registry writes without changing the size of an "
+    "ordinary guest file operation. All names and descriptions in this test are synthetic.",
+    "Launch",
+#endif
     "NotSelected", "2", "Software\\Microsoft", "Unselected", "#9", "Dormant"};
 TABLE(Registry, values);

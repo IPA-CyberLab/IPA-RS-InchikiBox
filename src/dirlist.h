@@ -29,8 +29,9 @@ static unsigned directory_header(unsigned kind) {
         return 0;
     }
 }
-_Static_assert(FileCount * ((104 + 2 * (NameUnits - 1) + 7) & ~7) + 2 * 112 <= FileBytes,
-               "directory records and dot entries must fit one RPC");
+// A single entry always fits the wire. Continue larger scans from the
+// last complete name using the existing handle cursor.
+_Static_assert(104 + 2 * (NameUnits - 1) <= FileBytes, "directory entry fits one RPC");
 typedef struct {
     const MemoryFile *file;
     const u16 *name;
@@ -85,6 +86,8 @@ static void directory_record(u8 *row, unsigned kind, unsigned header, const Cand
 static u32 enumerate_directory(unsigned owner, Message *m, unsigned n) {
     unsigned kind = m->a, flags = m->b, capacity = m->c;
     unsigned header = directory_header(kind);
+    if (capacity > FileBytes)
+        capacity = FileBytes;
     if (!header || (flags & ~(ScanSingle | ScanRestart)))
         return 0xc00000bbu;
     unsigned align = kind == 12 ? 4 : 8;
@@ -112,7 +115,7 @@ static u32 enumerate_directory(unsigned owner, Message *m, unsigned n) {
     }
     if (flags & ScanRestart)
         c->after.ch[0] = 0;
-    Candidate entries[FileCount + 2];
+    Candidate entries[PackageEntries + 2];
     unsigned count = directory_entries(entries, h->file);
     unsigned previous = 0;
     for (unsigned i = 0; i < count; i++) {

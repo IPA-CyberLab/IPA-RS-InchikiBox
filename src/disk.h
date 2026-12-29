@@ -320,13 +320,14 @@ static u32 disk_path_operation(Message *m) {
             return 32;
     }
     if (copy) {
-        if (f->length > volume_capacity - committed_except(target))
+        if (!acl_room(target, f->acl.size) ||
+            f->length > volume_capacity - committed_except(target))
             return 112;
         int creating = !target;
         unsigned previous_size = target ? target->length : 0;
         u64 identity = target ? target->identity : 0;
         if (!target) {
-            if (file_count >= FileCount || last_file_index >= ~1ul)
+            if (file_count >= entry_limit() || last_file_index >= ~1ul)
                 return 112;
             target = files + file_count++;
             identity = ++last_file_index;

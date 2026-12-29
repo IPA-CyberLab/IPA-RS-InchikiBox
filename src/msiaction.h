@@ -398,11 +398,11 @@ static u32 msi_run_install(MsiSession *session) {
             return msi_plan_error("cabinet", status);
     }
     if (!msi_plan_files(&plan))
-        return msi_plan_error("files", 1603);
+        return msi_plan_error(plan.action_stop ? plan.action_stop : "files", 1603);
     if (install_service) {
         u32 status = msi_install_services(&plan);
         if (status)
-            return msi_plan_error("services", status);
+            return msi_plan_error(plan.action_stop ? plan.action_stop : "services", status);
     }
     if (plan.archive) {
         if (plan.bytes > archive_capacity)

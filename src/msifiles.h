@@ -210,7 +210,8 @@ static int msi_folder(MsiPlan *p, unsigned row) {
 static int msi_stage(MsiPlan *p, const Name *source, const Name *target, u32 bytes) {
     unsigned from = source ? units(source) * 2 : 0, to = units(target) * 2;
     Message *m = &p->batch;
-    if (!to || (source && !from) || m->b >= FileCount || 8 + from + to > FileBytes - m->n)
+    if (!to || (source && !from) || m->b >= entry_limit() ||
+        m->n > FileBytes || 8 + from + to > FileBytes - m->n)
         return 0;
     u8 *entry = m->data + m->n;
     encode(entry, 2, from);
@@ -223,6 +224,17 @@ static int msi_stage(MsiPlan *p, const Name *source, const Name *target, u32 byt
     m->b++;
     return 1;
 }
+// Several Directory rows can denote the same final folder. Keep the
+// distinct source mappings. Send only one create per physical target.
+static int msi_folder_alias(MsiPlan *p, unsigned row) {
+    MsiFolder *d = p->folders + row;
+    for (unsigned i = 0; i < p->dirs->rows; ++i)
+        if (p->folders[i].include && same_disk_name(&p->folders[i].target, &d->target)) {
+            d->include = 1;
+            return 1;
+        }
+    return 0;
+}
 static int msi_add_target(MsiPlan *p, unsigned row) {
     if (row >= p->dirs->rows || row >= FileCount)
         return 0;
@@ -232,6 +244,8 @@ static int msi_add_target(MsiPlan *p, unsigned row) {
     unsigned parent = msi_raw(p->dirs, row, 1);
     if (parent && !msi_add_target(p, msi_row_key(p->dirs, parent)))
         return 0;
+    if (msi_folder_alias(p, row))
+        return 1;
     d->include = 1;
     return !d->target.ch[0] || msi_stage(p, 0, &d->target, 0);
 }
@@ -239,6 +253,7 @@ static int msi_add_target(MsiPlan *p, unsigned row) {
 // Only an immutable, fully costed media catalog can enter this path.
 // Feature and component rows can outnumber the files they select.
 static int msi_costed_components(MsiPlan *p) {
+    p->action_stop = "files-cost-snapshot";
     MsiSession *s = p->session;
     if (!install_service || s->restricted || s->index != MsiBooks || s->cost_step != CostDone ||
         p->components->rows > 64 || p->features->rows > 16 || p->bytes != s->cost_size ||
@@ -253,6 +268,7 @@ static int msi_costed_components(MsiPlan *p) {
                       (MsiText){cost->target, cost->target_units}))
             return 0;
     }
+    p->action_stop = "files-components";
     p->chosen_features = s->cost_features;
     p->enabled = s->cost_enabled;
     for (unsigned i = 0; i < p->components->rows; i++) {
@@ -264,13 +280,17 @@ static int msi_costed_components(MsiPlan *p) {
         if (!(p->enabled & (1ull << i)))
             continue;
         if (flags & 4) {
-            if (!key || !p->write_registry || !p->reg_client[i])
+            if (!key || !p->write_registry || !p->reg_client[i]) {
+                p->action_stop = "files-registry-key";
                 return 0;
+            }
             continue;
         }
         if (!key) {
             unsigned folder = msi_row_key(p->dirs, msi_raw(t, i, 2));
-            if (!p->create_folders || folder >= p->dirs->rows || !p->folders[folder].include)
+            // Delay existence checks until InstallFiles has added all
+            // nonempty target directories as well as CreateFolders.
+            if (folder >= p->dirs->rows)
                 return 0;
             continue;
         }
@@ -401,12 +421,14 @@ static int msi_file_cost(MsiPlan *p) {
 }
 #include "msicabinet.h"
 static int msi_plan_files(MsiPlan *p) {
+    p->action_stop = "files-directories";
     for (unsigned d = 0; d < p->dirs->rows; d++)
         if (!msi_folder(p, d))
             return 0;
     if (!msi_select_components(p))
         return 0;
     MsiTable *files = p->files;
+    p->action_stop = "files-members";
     unsigned mask = 0, retained = 0;
     for (unsigned seq = 1; seq <= files->rows; seq++) {
         unsigned row = 0;
@@ -439,11 +461,21 @@ static int msi_plan_files(MsiPlan *p) {
             return 0;
     }
     if (p->archive && p->costed) {
+        p->action_stop = "files-folder-key";
+        for (unsigned i = 0; i < p->components->rows; ++i) {
+            if (!(p->enabled & (1ull << i)) || msi_raw(p->components, i, 5))
+                continue;
+            unsigned row = msi_row_key(p->dirs, msi_raw(p->components, i, 2));
+            if (row >= p->dirs->rows || !p->folders[row].target.ch[0] ||
+                !msi_folder_alias(p, row))
+                return 0;
+        }
         if (!retained || retained > p->bytes)
             return 0;
         p->write_mask = mask == (1u << files->rows) - 1 ? 0 : mask;
         p->bytes = retained;
     }
+    p->action_stop = "files-attachments";
     if (p->additions && (!p->archive || !p->costed || !p->registration))
         return 0;
     for (unsigned i = 0; i < p->additions; i++) {
@@ -453,5 +485,6 @@ static int msi_plan_files(MsiPlan *p) {
             return 0;
         encode(entry, 2, DeployArchive);
     }
+    p->action_stop = 0;
     return mask && p->batch.b;
 }

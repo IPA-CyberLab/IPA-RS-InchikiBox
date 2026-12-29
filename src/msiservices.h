@@ -142,6 +142,7 @@ static u32 msi_build_clients(MsiPlan *p, ProductLinks *links) {
 }
 static u32 msi_permissions(MsiPlan *, u8 *, unsigned, unsigned *);
 static u32 msi_install_services(MsiPlan *p) {
+    p->action_stop = "services-schema";
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceInstall"));
     if (!msi_columns(
             t,
@@ -158,16 +159,19 @@ static u32 msi_install_services(MsiPlan *p) {
             return 50;
     if (msi_int(t, 0, 3) != ServiceOwn || msi_int(t, 0, 4) != 2 || msi_int(t, 0, 5) != 1)
         return 50;
+    p->action_stop = "services-dependencies";
     u16 multi[NameUnits];
     unsigned words;
     if (!msi_service_dependencies(msi_field(p, t, 0, 7), multi, &words))
         return 50;
+    p->action_stop = "services-description";
     MsiText description = msi_field(p, t, 0, 12);
     if (description.n && !msi_literal_service_name(description))
         return 50;
     for (unsigned i = 0; i < description.n; ++i)
         if (description.s[i] == '{' || description.s[i] == '}')
             return 50;
+    p->action_stop = "services-name";
     MsiText key = msi_field(p, t, 0, 1);
     MsiText display = msi_field(p, t, 0, 2);
     if (!display.n)
@@ -175,8 +179,10 @@ static u32 msi_install_services(MsiPlan *p) {
     if (!msi_literal_service_name(key) || !msi_literal_service_name(display))
         return 50;
     unsigned owner = msi_raw(t, 0, 11);
+    p->action_stop = "services-control";
     if (!msi_start_row(p, key, owner))
         return 50;
+    p->action_stop = "services-owner";
     unsigned component = msi_row_key(p->components, owner);
     if (component == p->components->rows || !(p->enabled & (1ull << component)))
         return 1603;
@@ -190,9 +196,12 @@ static u32 msi_install_services(MsiPlan *p) {
         return 1603;
     ProductRecord product = {0};
     if (p->registration) {
+        p->action_stop = "services-component-links";
         u32 error = msi_build_clients(p, &product.links);
-        if (!error)
+        if (!error) {
+            p->action_stop = "services-product-cache";
             error = msi_cache_product(p, &product);
+        }
         if (error)
             return error;
     }
@@ -204,9 +213,10 @@ static u32 msi_install_services(MsiPlan *p) {
     Message *m = &p->batch;
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
     unsigned metadata = words || description.n ? 4 + 2 * (words + description.n) : 0;
-    if (extra + metadata + 8 + a + b + c > FileBytes - m->n)
+    p->action_stop = "services-record-size";
+    if (m->n > FileBytes || extra + metadata + 8 + a + b + c > ServiceManifestBytes)
         return 1603;
-    u8 *h = m->data + m->n;
+    u8 *h = service_manifest;
     encode(h, 2, a);
     encode(h + 2, 2, b);
     encode(h + 4, 2, c);
@@ -225,9 +235,10 @@ static u32 msi_install_services(MsiPlan *p) {
             memcpy(info + 4 + description.n * 2, multi, words * 2);
         m->service_bytes += metadata;
     }
+    p->action_stop = "services-permissions";
     unsigned permissions = 0;
     u32 permission_status = msi_permissions(p, h + m->service_bytes,
-        FileBytes - m->n - m->service_bytes - extra, &permissions);
+        ServiceManifestBytes - m->service_bytes - extra, &permissions);
     if (permission_status)
         return permission_status;
     if (permissions) {
@@ -240,6 +251,9 @@ static u32 msi_install_services(MsiPlan *p) {
         product_link_encode(h + m->service_bytes + ProductBytes + writes, &product.links);
         m->service_bytes += extra;
     }
+    if (m->service_bytes <= FileBytes - m->n)
+        memcpy(m->data + m->n, h, m->service_bytes);
     m->n += m->service_bytes;
+    p->action_stop = 0;
     return 0;
 }

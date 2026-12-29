@@ -9,7 +9,7 @@ enum {
     ArchiveRow = ArchivePage + 4,
     ArchiveReads = (64 * 1024 * 1024) / ArchivePage
 };
-static unsigned archive_capacity, archive_used, archive_visits;
+static unsigned archive_used, archive_visits;
 _Static_assert(ArchiveBatch % ArchiveBurst == 0, "whole archive frames");
 static u8 *archive_pending, *install_page;
 // Each allocation receives whole wire packets. Keep the deadline credit

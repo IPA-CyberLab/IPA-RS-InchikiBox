@@ -1,7 +1,7 @@
 // A bounded snapshot avoids holding any host directory or returning pointers
 // to broker objects. The worker later converts it to WIN32_FIND_DATAA or W.
 enum { DiskStatBytes = 36, DirectoryRow = DiskStatBytes + 2 };
-_Static_assert((FileCount + 2) * (DirectoryRow + 2 * (NameUnits - 1)) <= FileBytes,
+_Static_assert((PackageEntries + 2) * (DirectoryRow + 2 * (NameUnits - 1)) <= FileBytes,
                "directory reply");
 static void disk_times(u8 *out, const MemoryFile *f) {
     encode(out, 8, f ? f->created : 0);
@@ -142,7 +142,7 @@ static u32 change_directory(unsigned owner, Message *m) {
     case CreateFolder:
         if (!path.ch[0] || file)
             return 183;
-        if (file_count == FileCount || last_file_index >= ~1ul)
+        if (file_count >= entry_limit() || last_file_index >= ~1ul)
             return 112;
         if (!parent_permits(&path, 1))
             return 5;
@@ -150,6 +150,8 @@ static u32 change_directory(unsigned owner, Message *m) {
         u32 error = inherit_acl(&inherited, &path, 1, 0);
         if (error)
             return error;
+        if (!acl_room(0, inherited.size))
+            return 112;
         file = files + file_count++;
         *file = (MemoryFile){.name = path,
                              .acl = inherited,

@@ -43,6 +43,12 @@ static int exact(int op, int fd, void *data, unsigned n) {
     return 1;
 }
 static int archive_wire(int op, int fd, const Message *m);
+// One extra service record for the sole installation in progress. Its
+// private worker and broker copies cannot alias the shared I/O buffer.
+enum { ServiceManifestBytes = 7168 };
+static u8 service_manifest[ServiceManifestBytes];
+static int separate_manifest(const Message *m);
+static int accept_manifest(int fd, const Message *m);
 static int packet(int op, int fd, Message *m, int reply) {
     if (reply && op == Write && delivery_op(m->op)) {
         u8 *page = delivery_out(fd);
@@ -86,8 +92,15 @@ static int packet(int op, int fd, Message *m, int reply) {
         int data = reply ? (m->op == ReadLarge || m->op == ReadImage) : m->op == WriteLarge;
         return m->n <= VolumeBytes && (!data || exact(op, fd, transfer_bytes, m->n));
     }
-    if (m->n > FileBytes)
-        return 0;
+    if (m->n > FileBytes) {
+        // Accept the two consecutive fields only from the active service
+        // on a fresh prepare. No subsequent request can change that copy.
+        if (reply || !separate_manifest(m) ||
+            (op == Read ? !accept_manifest(fd, m) : op != Write || !worker || fd != requests[1]))
+            return 0;
+        return exact(op, fd, m->data, m->n - m->service_bytes) &&
+               exact(op, fd, service_manifest, m->service_bytes);
+    }
     if (m->op == FileProtection || m->op == OpenTimer || m->op == FindTimer)
         return exact(op, fd, m->data, m->n);
     if (m->op == IdentityCatalog)
@@ -277,6 +290,11 @@ static void respond(Channel *c) {
 #include "dnsbroker.h"
 #include "networkhost.h"
 #include "waitwire.h"
+static int separate_manifest(const Message *m) {
+    return m->op == PrepareArchive && install_service && archive_capacity &&
+           m->n > FileBytes && m->service_bytes >= 8 && m->service_bytes <= ServiceManifestBytes &&
+           m->service_bytes < m->n && m->n - m->service_bytes <= FileBytes;
+}
 #include "deployfiles.h"
 #include "family.h"
 #include "tasklist.h"

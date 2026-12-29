@@ -10,7 +10,8 @@ enum {
     // Only an authorized synchronous MSI program can use the last
     // channel. The public launch and desktop limits remain unchanged.
     Clients = ClientLimit + 1,
-    FileCount = 16,
+    FileCount = 16, // ordinary volumes and bounded MSI database arrays
+    PackageEntries = 22, // scoped volumes with an explicit package area
     FileBytes = 4096, // inline wire capacity
     DeployAbsent = 0xfffd,
     DeployArchive = 0xfffe,
@@ -386,7 +387,11 @@ typedef struct {
     u8 security;
 } Handle;
 enum { HandleToken = 1, HandlePolicy = 2 };
-static MemoryFile files[FileCount];
+static unsigned archive_capacity;
+static unsigned entry_limit(void) {
+    return archive_capacity ? PackageEntries : FileCount;
+}
+static MemoryFile files[PackageEntries];
 static MemoryFile volume_root_file = {.directory = 1, .identity = ~0ul};
 static Name working[Clients];
 static u64 disk_now;
@@ -555,7 +560,7 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
     if (!exists && (mode == 3 || mode == 5))
         return 2;
     if (!exists) {
-        if (file_count == FileCount || last_file_index >= ~1ul)
+        if (file_count >= entry_limit() || last_file_index >= ~1ul)
             return 112;
         f = &files[file_count];
     } else {
@@ -596,6 +601,8 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
         u32 inherit_error = inherit_acl(&f->acl, name, !!required, 0);
         if (inherit_error)
             return inherit_error;
+        if (!acl_room(0, f->acl.size))
+            return 112;
         f->directory = !!required;
         // Creation attributes do not revoke the requested access of the
         // creating handle. Subsequent opens see the read-only bit.

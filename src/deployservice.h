@@ -12,9 +12,9 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
     if (!install_service || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
         !media_path || state_fd < 0)
         return 5;
-    if (n < 8 || n > m->n || m->n > FileBytes)
+    if (n < 8 || n > m->n || (m->n > FileBytes && !separate_manifest(m)))
         return 87;
-    const u8 *p = m->data + m->n - n;
+    const u8 *p = m->n > FileBytes ? service_manifest : m->data + (m->n - n);
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
     unsigned options = decode(p + 6, 2);

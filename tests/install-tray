@@ -92,7 +92,9 @@ for i in 0 1 2 3; do
     build/dirunit "T$i" "$volume"
     verify
 done
-for bad in '' '..' 'A\B' '/tmp' 'NUL' 'C:' '仕分け64.' '仕分け64 '; do
+# A valid nested path still needs an exact match in this guest volume.
+reject 'installed PE unavailable or not approved' --image-dir 'A\B' --installed tests/tray/x86_64.exe
+for bad in '' '..' 'A\\B' 'A\..\B' '/tmp' 'NUL' 'C:' '仕分け64.' '仕分け64 '; do
     reject 'invalid installed image directory' --image-dir "$bad" --installed tests/tray/x86_64.exe
 done
 reject 'installed image path too long' --image-dir "$(printf '%060d' 0)" --installed tests/tray/x86_64.exe
