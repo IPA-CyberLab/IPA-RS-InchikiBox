@@ -25,30 +25,51 @@ static u64 wsa_start(unsigned requested, u64 out) {
     wsa_users++;
     return 0;
 }
+// The broker accepts only two address states per family, wildcard and
+// local. NetLocalAddress is their existing wire tag for the latter.
+// No scope, partial match, mapped IPv4 or non-loopback address is routed.
 static u32 net_address(Message *m, u64 ptr, int bytes) {
     if (!ptr || bytes < 16)
         return NetFault;
     const u8 *p = access_at(ptr, 16, R);
-    if (decode(p, 2) != 2)
+    unsigned family = net_family(m->value);
+    if (decode(p, 2) != family)
         return NetFamily;
-    m->view = __builtin_bswap32(decode(p + 4, 4));
+    if (family == NetInet6) {
+        if (bytes < 28)
+            return NetFault;
+        p = access_at(ptr, 28, R);
+        if (decode(p + 4, 4))
+            return NetUnsupported;
+        if (decode(p + 24, 4) || decode(p + 8, 8) || decode(p + 16, 7) || p[23] > 1)
+            return NetDenied;
+        m->view = p[23] ? NetLocalAddress : 0;
+    } else {
+        m->view = __builtin_bswap32(decode(p + 4, 4));
+    }
     m->b = __builtin_bswap16(decode(p + 2, 2));
     return 0;
 }
-static int net_can_write(u64 ptr, u64 length) {
-    if (!ptr || !length || (int)load(length, 4) < 16)
+static int net_can_write(u64 socket, u64 ptr, u64 length) {
+    int bytes = net_family(socket) == NetInet6 ? 28 : 16;
+    if (!ptr || !length || (int)load(length, 4) < bytes)
         return 0;
-    access_at(ptr, 16, W);
+    access_at(ptr, bytes, W);
     access_at(length, 4, W);
     return 1;
 }
-static void net_sockaddr(const Message *m, u64 ptr, u64 length) {
-    u8 *p = access_at(ptr, 16, W);
-    encode(p, 2, 2);
+static void net_sockaddr(const Message *m, u64 socket, u64 ptr, u64 length) {
+    unsigned family = net_family(socket);
+    unsigned bytes = family == NetInet6 ? 28 : 16;
+    u8 *p = access_at(ptr, bytes, W);
+    memset(p, 0, bytes);
+    encode(p, 2, family);
     encode(p + 2, 2, __builtin_bswap16(m->b));
-    encode(p + 4, 4, __builtin_bswap32(m->view));
-    memset(p + 8, 0, 8);
-    save(length, 4, 16);
+    if (family == NetInet6)
+        p[23] = m->view == NetLocalAddress;
+    else
+        encode(p + 4, 4, __builtin_bswap32(m->view));
+    save(length, 4, bytes);
 }
 static u64 wsa_blocking(Message *m) {
     u64 result = rpc(m);
@@ -80,7 +101,7 @@ static u64 wsa_send(unsigned id, const u64 *a) {
 }
 static u64 wsa_receive(unsigned id, const u64 *a) {
     int source = id == Apirecvfrom && a[4];
-    if ((int)a[2] < 0 || ((u32)a[2] && !a[1]) || (source && !net_can_write(a[4], a[5])))
+    if ((int)a[2] < 0 || ((u32)a[2] && !a[1]) || (source && !net_can_write(a[0], a[4], a[5])))
         return wsa_failure(NetFault);
     Message m = {.op = NetReceive, .value = a[0], .a = a[3], .c = running};
     m.n = (u32)a[2] > FileBytes ? FileBytes : (u32)a[2];
@@ -93,7 +114,7 @@ static u64 wsa_receive(unsigned id, const u64 *a) {
         if (m.n)
             memcpy(access_at(a[1], m.n, W), m.data, m.n);
         if (source)
-            net_sockaddr(&m, a[4], a[5]);
+            net_sockaddr(&m, a[0], a[4], a[5]);
     }
     return result;
 }
@@ -144,23 +165,23 @@ static u64 winsock_api(unsigned id, const u64 *a) {
         m.a = a[1];
         return rpc(&m);
     case Apiaccept: {
-        if (a[1] && !net_can_write(a[1], a[2]))
+        if (a[1] && !net_can_write(a[0], a[1], a[2]))
             return wsa_failure(NetFault);
         m.op = NetAccept;
         m.c = running;
         u64 result = wsa_blocking(&m);
         if (result != ~0ul && m.c != ~0u && a[1])
-            net_sockaddr(&m, a[1], a[2]);
+            net_sockaddr(&m, a[0], a[1], a[2]);
         return result;
     }
     case Apigetsockname:
     case Apigetpeername: {
-        if (!net_can_write(a[1], a[2]))
+        if (!net_can_write(a[0], a[1], a[2]))
             return wsa_failure(NetFault);
         m.op = id == Apigetsockname ? NetLocal : NetPeer;
         u64 result = rpc(&m);
         if (!result)
-            net_sockaddr(&m, a[1], a[2]);
+            net_sockaddr(&m, a[0], a[1], a[2]);
         return result;
     }
     case Apiioctlsocket: {

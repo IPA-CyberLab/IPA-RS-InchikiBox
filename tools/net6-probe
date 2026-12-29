@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/net6
+for arch in x86_64 aarch64; do
+    out=build/net6/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 ws2_32; do
+        src=net6; if [[ $lib == kernel32 ]]; then src=wsa; fi
+        llvm-dlltool -m "$m" -d "tests/$src/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/net6/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ws2_32.lib"
+done
+(cd build/net6 && sha256sum *.exe >SHA256SUMS)
+cmp tests/net6/SHA256SUMS build/net6/SHA256SUMS

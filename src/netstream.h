@@ -6,8 +6,8 @@ static int net_readable(const NetEndpoint *e) {
     return e->used || e->reset || (e->stopped & 1) || !e->peer || (e->peer->stopped & 2);
 }
 static int net_writable(const NetEndpoint *e) {
-    return !e->stream || e->reset || (e->stopped & 2) || !e->peer ||
-           (e->peer->stopped & 1) || e->peer->used < FileBytes;
+    return !e->stream || e->reset || (e->stopped & 2) || !e->peer || (e->peer->stopped & 1) ||
+           e->peer->used < FileBytes;
 }
 static u32 net_defer(NetEndpoint *e, Message *m) {
     if (e->nonblocking)
@@ -28,27 +28,30 @@ static int net_ready(unsigned owner, unsigned thread) {
     *w = (NetWait){0};
     return 1;
 }
-static NetEndpoint *net_alloc(unsigned owner, int stream) {
-    if (loopback->next < (NetLimit - NetBase) / 4)
+static NetEndpoint *net_alloc(unsigned owner, int stream, unsigned family) {
+    unsigned v6 = family == NetInet6;
+    u32 base = v6 ? NetV6Base : NetBase;
+    u32 limit = v6 ? NetLimit : NetV6Base;
+    if (loopback->next[v6] < (limit - base) / 4)
         for (unsigned i = 0; i < NetSlots; i++) {
             NetEndpoint *e = loopback->endpoints + i;
             if (!e->id) {
                 e->owner = owner;
                 e->stream = stream;
-                e->id = NetBase + 4 * loopback->next++;
+                e->id = base + 4 * loopback->next[v6]++;
                 return e;
             }
         }
     return 0;
 }
 static u32 net_open(unsigned owner, Message *m) {
-    if (m->a != 2)
+    if (m->a != NetInet && m->a != NetInet6)
         return NetFamily;
     if (m->b != 1 && m->b != 2)
         return NetUnsupported;
     if (m->c && m->c != (m->b == 1 ? 6 : 17))
         return NetProtocol;
-    NetEndpoint *e = net_alloc(owner, m->b == 1);
+    NetEndpoint *e = net_alloc(owner, m->b == 1, m->a);
     if (!e)
         return NetNoBuffers;
     m->value = e->id;
@@ -68,10 +71,10 @@ static u32 stream_connect(NetEndpoint *e, u32 port) {
         return NetConnected;
     if (e->backlog)
         return NetInvalid;
-    NetEndpoint *parent = net_bound(port, 1);
+    NetEndpoint *parent = net_bound(port, e);
     if (!parent || !parent->backlog || parent->count == parent->backlog)
         return NetRefused;
-    NetEndpoint *peer = net_alloc(parent->owner, 1);
+    NetEndpoint *peer = net_alloc(parent->owner, 1, net_family(parent->id));
     if (!peer)
         return NetNoBuffers;
     if (!e->port)

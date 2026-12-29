@@ -2659,3 +2659,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-28。Linux x86-64、`tests/runtime-values` の `cfslots` で両 ISA の通常の CFG 呼び出しは `reserved=5 call=79`。5 スロットへの直接の遷移は計 10 件をすべて終了 255 と個別診断で拒否した。`tests/negative` に両 ISA 各 10 件の破損・未対応の検査を追加。部分的な XFG 表を作る際は 3 番目の VA と対応する DIR64 再配置をセットで消す。VA だけを消した場合は再配置差分が加わり、表の完全性検査の前に境界検査で止まった。生成用は `tools/cfslots-probe`。Windows 参照側には正常系だけを渡す。
 
 [9f95d4c6 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52410792528/job/162122062714) では同一の CNG 用 x64 PE が SHA-256 の 3 値と終了 0 で一致。[同コミットの両 Linux ランナー](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52410792528) で両 ISA の比較も通過した。日本語版 Windows 11 の結果は未検証。
+
+### IPv6 のループバック試験
+
+2026-12-29。Linux x86-64、`tools/host && tools/unit && tests/winsock`。x64 と ARM64 の自作 PE それぞれで TCP の片方向終了、UDP の往復、28 バイトの入出力を確認。4 セッションで同一ポート、同一イベント名を使い、サーバーとクライアントの ISA 4 組それぞれを両起動順で検査した。セッションごとのタグ、別所有者の拒否、IPv4 と IPv6 の同じポートの分離、短い受信元アドレス領域でのキュー保持、番号の枯渇、外部宛先の拒否を確認した。従来の IPv4、DNS、IP Helper、WinHTTP も通過。Windows 用の生成は `tools/net6-probe`。比較ホストには単独のループバック試験だけを渡す。

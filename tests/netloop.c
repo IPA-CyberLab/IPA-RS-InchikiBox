@@ -123,7 +123,56 @@ static void dns_test(void) {
     dns_request(&active, &m, t);
     CHECK(m.value == DnsOffline);
 }
+// A local address tag must never cross a socket family or an owner
+// boundary. Include the accepted endpoint and the last issuable IDs.
+static void ipv6_test(void) {
+    loopback = &west;
+    Message m = {.op = NetSocket, .a = 23, .b = 2, .c = 17};
+    CHECK(!net_execute(0, &m));
+    u64 v6 = m.value, v4 = open_dgram(0);
+    CHECK(net_family(v6) == 23 && net_family(v4) == 2 && v4 != v6);
+    rejected(1, (Message){.op = NetBind, .value = v6, .b = 41001}, NetNotSocket);
+    rejected(0, (Message){.op = NetConnect, .value = v6, .view = 42, .b = 41001}, NetDenied);
+    rejected(0, (Message){.op = NetSocket, .a = 24, .b = 1}, NetFamily);
+    m = (Message){.op = NetBind, .value = v6, .b = 41001};
+    CHECK(!net_execute(0, &m));
+    m = (Message){.op = NetBind, .value = v4, .b = 41001};
+    CHECK(!net_execute(0, &m));
+    m = (Message){.op = NetSend, .value = v6, .view = NetLocalAddress, .b = 41001, .n = 1};
+    CHECK(!net_execute(0, &m) && m.value == 1);
+    CHECK(net_lookup(0, v6)->count == 1 && !net_lookup(0, v4)->count);
+    net_release(0);
+    m = (Message){.op = NetSocket, .a = 23, .b = 1, .c = 6};
+    CHECK(!net_execute(0, &m));
+    u64 host = m.value;
+    m = (Message){.op = NetBind, .value = host, .b = 41001};
+    CHECK(!net_execute(0, &m));
+    m = (Message){.op = NetListen, .value = host, .a = 1};
+    CHECK(!net_execute(0, &m));
+    rejected(1,
+             (Message){.op = NetConnect, .value = stream(1), .view = NetLocalAddress, .b = 41001},
+             NetRefused);
+    m = (Message){.op = NetSocket, .a = 23, .b = 1, .c = 6};
+    CHECK(!net_execute(1, &m));
+    u64 client = m.value;
+    m = (Message){.op = NetConnect, .value = client, .view = NetLocalAddress, .b = 41001};
+    CHECK(!net_execute(1, &m));
+    m = (Message){.op = NetAccept, .value = host};
+    CHECK(!net_execute(0, &m) && net_family(m.value) == 23);
+    CHECK(net_lookup(0, m.value)->peer == net_lookup(1, client) && !net_lookup(1, m.value));
+    net_release(0);
+    net_release(1);
+    loopback->next[1] = (NetLimit - NetV6Base) / 4 - 1;
+    m = (Message){.op = NetSocket, .a = 23, .b = 2};
+    CHECK(!net_execute(0, &m) && m.value == NetLimit - 4);
+    rejected(0, (Message){.op = NetSocket, .a = 23, .b = 2}, NetNoBuffers);
+    loopback->next[0] = (NetV6Base - NetBase) / 4 - 1;
+    CHECK(open_dgram(0) == NetV6Base - 4);
+    rejected(0, (Message){.op = NetSocket, .a = 2, .b = 2}, NetNoBuffers);
+    memset(loopback, 0, sizeof(*loopback));
+}
 void boot(void) {
+    ipv6_test();
     dns_test();
     loopback = &east;
     u64 first = open_dgram(0), second = open_dgram(1);

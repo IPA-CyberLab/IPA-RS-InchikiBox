@@ -792,3 +792,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-28。`tests/msidigest/ReadOnlyMsi.cs` と `verify.ps1` は自作 MIT。専用の比較環境の [PowerShell 7.6 Add-Type](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/add-type?view=powershell-7.6)、.NET 10 と Windows 同梱の msi.dll を使用する。宣言は公開 ABI に基づき、[ネイティブ参照先の検索](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.interopservices.dllimportsearchpath?view=net-10.0) は System32 に限定した。比較用コードのコンパイルは Windows 内のメモリ上のみ。コンパイラ、参照アセンブリ、DLL、顧客バイナリはランタイムに結合せず配布しない。
 
 2026-12-28。`cfslots` と追加のローダー検査は自作 MIT。Windows SDK 10.0.28000.3231 の公開 ABI の欄名、幅、フラグ値のみを参照。ヘッダー、実装、ライブラリを取り込まず、既存の LLVM 18.1.3、DEF、試験用 CFG 定義を利用した。
+
+2026-12-29。AF_INET6 対応、ブローカーと `tests/net6` は自作 MIT。既存の監査対象 LLVM 18.1.3 と自作 DEF、既存の試験用宣言を使った。WinSock の公開 ABI を再現し、新たな依存、外部ソケット、配布ライブラリを追加していない。

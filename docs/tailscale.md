@@ -29,7 +29,7 @@ build/inchiki --args 'Dnscache iphlpsvc netprofm WinHttpAutoProxySvc msiserver T
 | msiserver | この起動設定では無効 | 未登録 1060 |
 | Tailscale | 未導入 | 未登録 1060 |
 
-機能は上記の範囲に限る。状態 4 は各 ServiceMain が実際に報告し、要求を受信できることまで確認してから利用側の PE を起動する。IPv6、トンネル、システム全般の接続通知、プロキシ自動設定スクリプト実行、外部ドメイン解決は未対応。公式のインストーラーの受け入れを示すものではない。デスクトップのプロセス構成とはまだ別の起動設定である。
+機能は上記の範囲に限る。状態 4 は各 ServiceMain が実際に報告し、要求を受信できることまで確認してから利用側の PE を起動する。IPv6 の外部経路、トンネル、システム全般の接続通知、プロキシ自動設定スクリプト実行、外部ドメイン解決は未対応。公式のインストーラーの受け入れを示すものではない。デスクトップのプロセス構成とはまだ別の起動設定である。
 
 ```sh
 source tools/workspace-env
@@ -574,3 +574,7 @@ done
 [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) の Content でバイト列の判定も記録する。比較ホストのプロバイダーが形式を扱えない場合もある。`verified=True` は Status が Valid、SignatureType が Authenticode、かつ署名者の証明書がある場合に限定した。この条件に届かない結果は未検証であり、署名が存在しないという結論は出さない。測定した文字列を実行や再配布の許諾に使わない。
 
 2026-12-28。手順 337 の読み取り専用の調査で、Load Config の末尾の非ゼロ欄は x64 が 5、ARM64 が 2。両者とも GuardFlags は 0x10017500。追加機能が無効のまま 5 欄がある自作 PE を両 ISA で試験した。実 DLL での各欄の内容や配置、x64 の VolatileMetadataPointer、その他の互換性、利用権限と実行の承認は別途確認が要る。今回の実装で手順 337 を通せたとは判定していない。
+
+2026-12-29。`tests/winsock` でセッション内の IPv6 専用 TCP と UDP を追加確認した。ホストのループバック、外部の認証・中継、トンネルへの接続は引き続きできない。
+
+[2b88c105 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52411761799/job/162125271901) は AMD64 の公式 1.106.6 で 2 本とも自作 PE の長さと SHA-256 が互換環境と一致。[4dcd7543 の同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52412518985/job/162127811581) でも別の Windows 読み取り処理と一致した。MSI 自体は Valid。Content での DLL 2 本の結果は共に NotSigned、None、verified=False。メモリ上での判定方法の適用可否を含め、個々の署名は未検証とする。

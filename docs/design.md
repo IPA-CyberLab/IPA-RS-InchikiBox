@@ -2316,3 +2316,9 @@ Windows 11 比較用の仕様は Microsoft Learn の [Open](https://learn.micros
 2026-12-28。[IMAGE_LOAD_CONFIG_DIRECTORY64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64)、[Guard CF のメタデータ](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata)、[公開 Windows SDK 10.0.28000.3231 の ABI 定義](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L21347-L21350) と [GuardFlags の定数](https://github.com/microsoft/win32metadata/blob/0a23c13af1db90043d98f5824f42802332ff113e/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h#L21508-L21510) を確認した。320 バイトの PE32+ 構造体で、末尾の 5 欄に仮想アドレスが含まれるケースを扱う。XFG、CastGuard、保護付きメモリコピーのいずれかを有効にするフラグがあれば、機能名と値を示してロードを停止する。
 
 有効化されていない欄は、通常の CFG を検査し、指す先が相互に独立した読み取り専用の 8 バイト領域で、初期値が同じイメージの実行コードを指すときに限る。XFG の 3 欄は一式を要求する。既存の検査用スロット、関数表、アドレスを使用するインポート表、各種ディレクトリとの重複を禁止した。5 種類の呼び出しにはそれぞれ停止用のゲストアドレスを割り当て、自動的にイメージ内の既定関数へ戻さない。これは未対応機能を実行しないための独自制限で、Windows における保護機能の実装は未完了。
+
+### IPv6 の TCP と UDP を同一セッションで使う
+
+2026-12-29。Windows 11、Winsock 2.2 の [socket](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-socket)、[SOCKADDR_IN6](https://learn.microsoft.com/en-us/windows/win32/api/ws2ipdef/ns-ws2ipdef-sockaddr_in6_lh)、[Windows のアドレスファミリの既定値](https://learn.microsoft.com/en-us/windows/win32/winsock/dual-stack-sockets) を確認。AF_INET6 は 23。ゲストの 28 バイトのアドレスを明示的に検査し、ポートはネットワークバイト順とする。`::` での待ち受けと `::1` の送受信を扱い、スコープ指定、フロー情報、IPv4 射影アドレスや外部経路を拒否する。既定の IPv6 専用動作に限定する。
+
+ソケット番号の範囲を二分し、出力するアドレス長を、受信キューや接続待ちキューを消費する前に決める。ブローカーでは従来どおりセッション、所有者、番号全体、未受理状態を検査し、宛先はアドレスファミリ、TCP または UDP、ポートのすべてが一致する場合だけ解決する。リスナーから作られる受理ソケットも同じファミリにする。同時に 32 ソケット、番号は各ファミリで 2,097,152 個を発行したら再利用せずエラー。ホストにソケットや経路を作らない。

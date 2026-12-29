@@ -7,6 +7,9 @@ enum {
     NetLocalAddress = 0x7f000001u,
     NetBase = 0x31000000u,
     NetLimit = 0x32000000u,
+    NetV6Base = 0x31800000u,
+    NetInet = 2,
+    NetInet6 = 23,
     NetInvalid = 10022,
     NetFault = 10014,
     NetDenied = 10013,
@@ -55,10 +58,16 @@ typedef struct {
 typedef struct {
     DnsCache dns;
     NetEndpoint endpoints[NetSlots];
-    u32 next, ephemeral;
+    u32 next[2], ephemeral;
     NetWait waiting[Clients][ThreadLimit];
 } NetStore;
 static NetStore *loopback;
+// Disjoint, non-recycled socket ranges let the worker validate the
+// correct output size before a consuming call. The broker still checks
+// the complete identifier and owner, including hidden accepted sockets.
+static unsigned net_family(u64 id) {
+    return id >= NetV6Base && id < NetLimit ? NetInet6 : NetInet;
+}
 static NetEndpoint *net_lookup(unsigned owner, u64 id) {
     if (!id)
         return 0;
@@ -69,10 +78,11 @@ static NetEndpoint *net_lookup(unsigned owner, u64 id) {
     }
     return 0;
 }
-static NetEndpoint *net_bound(u32 port, unsigned stream) {
+static NetEndpoint *net_bound(u32 port, const NetEndpoint *sender) {
     for (unsigned i = 0; i < NetSlots; i++) {
         NetEndpoint *e = loopback->endpoints + i;
-        if (e->id && !e->child && e->port == port && e->stream == stream)
+        if (e->id && !e->child && e->port == port && e->stream == sender->stream &&
+            net_family(e->id) == net_family(sender->id))
             return e;
     }
     return 0;
@@ -103,7 +113,7 @@ static void net_autobind(NetEndpoint *e) {
     // More candidate ports than slots, so at most NetSlots probes.
     do {
         u32 port = 49152 + (loopback->ephemeral++ & 16383);
-        if (!net_bound(port, e->stream)) {
+        if (!net_bound(port, e)) {
             e->port = port;
             break;
         }
@@ -126,7 +136,7 @@ static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     }
     if (!e->port)
         net_autobind(e);
-    NetEndpoint *dst = net_bound(target, 0);
+    NetEndpoint *dst = net_bound(target, e);
     // Local UDP is best effort. An unbound port, a disallowed source or
     // a full receive queue drops the datagram, including zero-byte ones.
     if (dst && (!dst->remote || dst->remote == e->port) && dst->count < NetPackets &&
@@ -181,7 +191,7 @@ static u32 net_execute(unsigned owner, Message *m) {
             return NetInvalid;
         if (m->view && m->view != NetLocalAddress)
             return NetDenied;
-        if (m->b && net_bound(m->b, e->stream))
+        if (m->b && net_bound(m->b, e))
             return NetAddressInUse;
         e->local = m->view;
         if (m->b)
