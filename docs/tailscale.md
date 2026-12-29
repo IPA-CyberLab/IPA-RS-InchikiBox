@@ -678,3 +678,7 @@ build/inchiki --inspect-msi-action "$MSIARM" TSCA CheckServiceDependencies guest
 ```
 
 初回は 337 が両方とも Guard CF slot initializer。x64 の RVA は 0x3f840、ARM64 は 0x417e0。いずれも CastGuard 予約先の初期値はゼロ。599 は x64 でインポート領域の未対応バイト、ARM64 媒体は Machine 0x14c のため停止。32 ビット x86 の結果を ARM64 成功に合算しない。DLL は実行していない。
+
+2026-12-29。未使用の CastGuard 予約先に対応後、1.106.6 の 337 の読み取り専用検査は x64 で例外ハンドラー参照位置 0x5d770、ARM64 で巻き戻しコード 0xec に進んだ。599 の結果は不変。承認なしの通常導入は両サービスと両媒体で 337、エラー 50、登録製品 0、サービス照会 1060。
+
+2026-12-29、0xec に対応後、ARM64 の 337 は例外ハンドラー参照位置 0x5e418 で停止。両版とも DLL 内の実行可能領域で、関数表に開始位置の記録がある。DLL を実行することなく PE 検査が停止した位置を記録した。

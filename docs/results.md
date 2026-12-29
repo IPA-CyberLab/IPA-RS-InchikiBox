@@ -2779,3 +2779,13 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### MSI 内の PE を実行しない検査
 
 2026-12-29、Linux x86-64。`tools/host`、`tests/action-layout`。自作 msiguard 2 版の 5120 バイトの DLL を Machine と Cancel の名前で確認し、標準出力なしで終了 0。異なる CPU、存在しないキー、大文字小文字の違い、壊れた署名フィールド、無効な CFG 属性、他モードの併用は 255。前後で MSI の SHA-256 が一致。`tests/deploy.c` で権限のないワーカーと読了後の要求、永続化と入出力を拒否することを確認した。
+
+### 未使用の CastGuard と CFG の併用
+
+2026-12-29、Linux x86-64。`tests/install-dll --guarded`。両版の自作 DLL にゼロ初期化と対応する再配置なしの組を作る。修正前に x64 で RVA 0x21c8 の拒否を再現。修正後は両版の検査、導入、別 ISA からの 2 ファイルの読み戻しに成功した。同じ変更を CFG の検査・分岐、XFG、memcpy 用の欄に施した 4 種、CastGuard の有効指定と範囲外の初期値は両版で拒否。失敗時のディスク内容は不変。Linux AArch64 用のビルドも通過。
+
+### 例外の復帰アドレスと CONTEXT
+
+2026-12-29。Linux x86-64。`tools/ctxclear-probe` で生成した [2 版](../tests/ctxclear/SHA256SUMS) を `build/inchiki tests/ctxclear/$arch.exe` で実行。初期値の異なる 2 回ずつのフラグをビット 0、1 に並べた。ARM64 は修正前に 0xec を拒否。修正後は `walks=4 ordinary=3 exact=0`、x64 の通常のスタック 2 種は `walks=4 ordinary=0 exact=0` で終了 0。`tests/frames.c` でプロローグ、関数本体、エピローグの 5 位置と、対象外フラグの保存を検査。EC の特殊形式、予約値、不正なレジスタ対の 3 例を拒否した。Linux AArch64 のホスト用バイナリはクロスビルド。Windows 用照合を `tests/reference.ps1` に追加した。
+
+[d161ff28 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52441277969/job/162224695814) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52441277969/job/162224696382) のログで、自作サービスとクライアントの非同期接続、取り消し、相手の PID と双方向のデータ照合を確認した。

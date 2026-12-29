@@ -1,6 +1,6 @@
 // Validate Windows static function tables at load time and decode a bounded
 // plan per walk. We never register guest addresses with a host unwinder.
-enum { Up, Restore, RestoreD, RestoreQ, FramePointer, Hint, MorePairs, MaxSteps = 128 };
+enum { Up, Restore, RestoreD, RestoreQ, FramePointer, Hint, MorePairs, ClearCall, MaxSteps = 128 };
 typedef struct {
     u32 kind, first, second, offset, advance;
 } RestoreStep;
@@ -112,6 +112,7 @@ static unsigned saved_slot(int integer, unsigned r) {
         fail("x64 context pointer index", r);
     return integer ? r + 16 : r;
 }
+enum { UnwoundToCall = 0x20000000u };
 static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *output) {
     if (!row_va || lookup_entry(m, ip) != row_va)
         fail("invalid function entry", row_va);
@@ -124,6 +125,7 @@ static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *outp
     else
         x64_plan(m, row, bytes, pos, &p);
     u64 sp = decode(ctx + ctx_sp(), 8), frame = sp;
+    unsigned exact_pc = 0;
     for (unsigned i = p.skip; i < p.n; i++) {
         RestoreStep *s = p.ops + i;
         if (s->kind == FramePointer) {
@@ -140,13 +142,16 @@ static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *outp
                     output->saved[saved_slot(s->kind == Restore, r)] = sp + s->offset + j * width;
                 memcpy(ctx + to, slots + j * width, width);
             }
-        } else if (s->kind != Up && s->kind != Hint)
+        } else if (arm && s->kind == ClearCall)
+            exact_pc = 1;
+        else if (s->kind != Up && s->kind != Hint)
             fail("incomplete unwind plan", i);
         sp += s->advance;
     }
     if (arm) {
         encode(ctx + ctx_pc(), 8, decode(ctx + ctx_gpr(30), 8));
-        encode(ctx, 4, decode(ctx, 4) | 0x20000000);
+        u32 flags = decode(ctx, 4);
+        encode(ctx, 4, exact_pc ? flags & ~UnwoundToCall : flags | UnwoundToCall);
         frame = sp;
     } else {
         encode(ctx + ctx_pc(), 8, load(sp, 8));

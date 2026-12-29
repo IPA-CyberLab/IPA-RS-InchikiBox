@@ -30,12 +30,15 @@ static u32 guard_data(Module *m, u64 sections, unsigned count, u64 address, u64 
     return offset;
 }
 static u32 guard_slot(Module *m, u64 sections, unsigned count, u64 address, unsigned table,
-                      unsigned bytes) {
+                      unsigned bytes, int inactive_cast) {
     u32 offset = guard_data(m, sections, count, address, 8);
     if (offset % 8 || (offset < table + bytes && table < offset + 8))
         fail("Guard CF slot placement", offset);
     u64 original = decode(image_table(m, offset, 8), 8);
-    if (!guard_code(m, original - m->va))
+    // A disabled CastGuard can have a reserved OS failure-mode
+    // pointer with no initializer. Its slot still has to be distinct
+    // and immutable. It receives the same trap as other unused slots.
+    if (!(inactive_cast && !original) && !guard_code(m, original - m->va))
         fail("Guard CF slot initializer", offset);
     return offset;
 }
@@ -69,7 +72,8 @@ static void guard_imports(Module *m, const u8 *config, u32 flags, u64 sections, 
 }
 // Some PE32+ images reserve these indirect call slots without enabling
 // the corresponding instrumentation. Only accept an immutable slot with
-// a local code initializer. Never forward calls to an unchecked fallback.
+// a local code initializer or an inactive CastGuard zero. Never forward
+// calls to an unchecked fallback.
 static void guard_reservations(Module *m, const u8 *config, u32 flags, u64 sections, unsigned count,
                                unsigned table, unsigned bytes, unsigned check, unsigned dispatch) {
     unsigned slots[AuxiliaryGuards] = {0};
@@ -80,7 +84,8 @@ static void guard_reservations(Module *m, const u8 *config, u32 flags, u64 secti
         u64 address = decode(config + 280 + i * 8, 8);
         if (!address)
             continue;
-        u32 rva = guard_slot(m, sections, count, address, table, bytes);
+        int inactive_cast = i == 3 && !(flags & 0x01000000);
+        u32 rva = guard_slot(m, sections, count, address, table, bytes, inactive_cast);
         if (rva == check || rva == dispatch ||
             (length && rva < imports + length && imports < rva + 8))
             fail("Guard CF auxiliary slot overlap", rva);
@@ -130,8 +135,8 @@ static void prepare_guard(Module *m, const u8 *config, u32 flags, u64 sections, 
             fail("Guard CF function table", i);
         previous = target;
     }
-    unsigned first = guard_slot(m, sections, count, check, table, bytes);
-    unsigned second = dispatch ? guard_slot(m, sections, count, dispatch, table, bytes) : 0;
+    unsigned first = guard_slot(m, sections, count, check, table, bytes, 0);
+    unsigned second = dispatch ? guard_slot(m, sections, count, dispatch, table, bytes, 0) : 0;
     guard_imports(m, config, flags, sections, count, table, bytes, first, second);
     guard_reservations(m, config, flags, sections, count, table, bytes, first, second);
     m->guard_flags = flags;

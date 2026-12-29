@@ -844,3 +844,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。svcasync と msiasync のテスト用 PE、パッケージの生成、仲介処理は自作 MIT。既存の自作クライアント、API 宣言と Clang、llvm-dlltool、lld-link 18.1.3 を使う。外部由来の通信処理を組み込んでいない。
 
 2026-12-29。MSI 内の PE 読み取り検査、仲介ルール、試験は自作 MIT。既存の自作テスト PE、Clang と LLD 18.1.3 のみを使用。Tailscale 1.106.6 は別保管の検査データで、バイナリ、コード、表示素材の取り込みと配布は行わない。
+
+2026-12-29。非アクティブ時の CastGuard 用初期値の検証と試験は自作 MIT。変更して試すバイナリは自作 msiguard のみ。新規のリンク、配布素材、生成ツールはない。
+
+2026-12-29。ARM64 の処理と ctxclear の C、アセンブリ、関数表は自作 MIT。従来の自作出力ルーチンと manyframes の API 宣言を再利用。Clang、llvm-dlltool、LLD 18.1.3 だけでテスト用 PE を生成。OS の例外処理コード、ライブラリ、バイナリの取り込みはない。

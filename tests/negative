@@ -165,6 +165,13 @@ for arch in x86_64 aarch64; do
         change 1757 '\x00' 'volatile unwind register'
     fi
 done
+# The exact-PC marker does not authorize adjacent custom stack formats,
+# a reserved opcode, or a save_next run without a register pair.
+(cd tests/ctxclear && sha256sum --quiet --strict -c SHA256SUMS)
+pe=tests/ctxclear/aarch64.exe
+change 2368 '\xeb' 'unsupported ARM64 unwind opcode'
+change 2368 '\xed' 'unsupported ARM64 unwind opcode'
+change 2368 '\xe6\xec' 'ARM64 unwind register range'
 # Compiler-generated scope tables for a matching, immutable C handler thunk.
 for arch in x86_64 aarch64; do
     pe=tests/seh/$arch.exe

@@ -21,7 +21,7 @@ static void transfer_frames(u8 *ctx, const Cleanup *pending, unsigned count, uns
     encode(ctx + ctx_gpr(0), 8, value);
     encode(ctx + ctx_pc(), 8, target);
     if (arm)
-        encode(ctx, 4, decode(ctx, 4) & ~0x20000000u);
+        encode(ctx, 4, decode(ctx, 4) & ~UnwoundToCall);
     if (context) {
         // The supplied working CONTEXT alternates with a second
         // buffer as the stack is traversed. At even depths the working
@@ -31,7 +31,7 @@ static void transfer_frames(u8 *ctx, const Cleanup *pending, unsigned count, uns
         memcpy(output, depth & 1 ? ctx : caller, context_bytes());
         encode(output + ctx_gpr(0), 8, value);
         if (arm)
-            encode(output, 4, decode(output, 4) | 0x20000000u); // CONTEXT_UNWOUND_TO_CALL
+            encode(output, 4, decode(output, 4) | UnwoundToCall);
         else
             encode(output + 48, 4, decode(output + 48, 4) | 4u); // CONTEXT_SEGMENTS
     }
@@ -78,6 +78,11 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
         }
         memcpy(caller, ctx, context_bytes());
         u64 frame = unwind_context(m, at, row, caller);
+        // A custom ARM64 frame can restore an exact PC. In that case
+        // the next lookup must include this instruction, even at the
+        // first byte of another function.
+        if (arm)
+            after_call = !!(decode(caller, 4) & UnwoundToCall);
         u64 establisher = frame;
         unsigned handler = handler_rva(m, image_table(m, row - m->va, function_stride()));
         if (handler) {

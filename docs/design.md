@@ -2446,3 +2446,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 `--inspect-msi-action MEDIA BINARY_KEY EXPORT HOST.exe` を単独で使用する。所有者専用の読み取り媒体と、ホスト役の自作 PE を指定する。後者で通常の Machine と DLL 配置条件を選択する。seccomp 適用済みのワーカー 1 個に上限 8 MiB の非実行領域を予約する。プロセスのアドレス空間は 32 MiB 以下。仲介側は媒体読み取り、読了通知、診断だけを受理する。読了後は診断に限定する。通常と同じ PE 検査・インポート解決と指定した直接エクスポートの照合を行い、TLS 呼出し、DllMain、命令実行の前に終了する。媒体に書かれたコードをホスト命令として実行する機構もない。
 
 この検査は署名、利用権、動作、導入や実行承認を判定しない。通常のサービスは別途渡した参照 DLL と Binary の全バイトが一致しなければロードに進まない。検査でその許可を発行・保存する手段はない。検査と通常サービスが共有するのは長さ制限付きのストリーム取得処理。通常サービスと同様、PE の全仕様に対応するまでは最初の非対応項目で停止する。
+
+### 未使用の CastGuard 初期値
+
+2026-12-29、Windows 11 26H2 26300.10253 日本語版。[PE の CFG メタデータ](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) と [IMAGE_LOAD_CONFIG_DIRECTORY64](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_load_config_directory64) の CastGuardOsDeterminedFailureMode は、通常の CFG の検査と分岐用の欄から区別する。仕様には OS 依存の動作の詳細がない。非アクティブ時に読み取り専用の独立したゼロの予約先があることを媒体で観測したため、この組み合わせだけを追加した。重複、重なり、整列、書き込み可能な位置と不正な非ゼロ値は拒否する。予約先は従来の未対応診断へ結び、CastGuard 有効指定も引き続き拒否する。CastGuard 自体の実装は未了。
+
+### ARM64 の復帰位置
+
+2026-12-29、日本語版 Windows 11 26H2 26300.10253。[Arm64 の例外処理](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) の非圧縮形式で 0xec は MSFT_OP_CLEAR_UNWOUND_TO_CALL。復元対象の命令範囲でこの指定があれば、LR を PC に戻し、CONTEXT_UNWOUND_TO_CALL だけを落とす。次の例外探索で通常の戻りアドレスに対する 4 バイトの引き戻しを行わない。通常フレームでは従来どおり同ビットを立てる。隣接するトラップ、マシン、CONTEXT、EC の特殊形式は未対応。[RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind) の実機比較には自作の関数表とスタックを使用する。

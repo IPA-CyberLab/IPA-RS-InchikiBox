@@ -66,6 +66,43 @@ guard_fault() {
     fi
     unchanged
 }
+# The optional CastGuard reservation can be an empty pointer even when
+# CFG is active. No relocation applies to that zero word. Exercise it
+# with an independently selected image and through the real service.
+empty_reservation() {
+    local dll=$work/Actions.dll media=$work/empty.msi target=$work/empty.volume
+    local original=tests/msiguard/$guest/Actions.dll
+    local opts=(--state-scope fixture/actions)
+    local slot=$1 item=$2 expected=$3
+    tail -c5120 "$base.msi" | cmp - "$original"
+    # Every candidate has an explicit code VA and a matching DIR64.
+    [[ $(od -An -tu8 -j "$slot" -N8 "$original") -eq $((0x180001000)) ]]
+    [[ $(od -An -tu2 -j "$item" -N2 "$original") -eq $((0xa000 + slot - 0x800)) ]]
+    cp "$original" "$dll"
+    chmod 0600 "$dll"
+    printf '\0\0\0\0\0\0\0\0' | dd of="$dll" bs=1 seek="$slot" conv=notrunc status=none
+    printf '\0\0' | dd of="$dll" bs=1 seek="$item" conv=notrunc status=none
+    { head -c -5120 "$base.msi"; cat "$dll"; } >"$media"
+    chmod 0400 "$media"
+    if [[ $expected == rejected ]]; then
+        expect 255 '' "${state[@]}" --msi-media "$media" --msi-action GuestActions \
+            --dynamic --peer-dll "$dll" "${service[@]}"
+        grep -Fq 'Guard CF slot initializer' "$work/err"
+        unchanged
+    else
+        expect 0 '' --inspect-msi-action "$media" GuestActions Machine "guest/system/$guest.exe"
+        grep -Fq 'no guest code executed' "$work/err"
+        expect 0 '' "${opts[@]}" --create-state "$target"
+        opts+=(--state "$target")
+        expect 0 'MsiInstallProduct=0' "${opts[@]}" --msi-media "$media" --msi-action GuestActions \
+            --dynamic --peer-dll "$dll" "${service[@]}"
+        [[ ! -s $work/err ]]
+        expect 0 'desk file version 1second file' "${opts[@]}" --args private "tests/msideflate/$other.exe"
+        unlink "$target"
+        echo "MSI $guest accepted an inactive zero CastGuard slot with CFG, TLS and $other readback"
+    fi
+    unlink "$media"
+}
 # Use only our own x64 fixture. Insert an independent data pointer in
 # the load configuration of the approved DLL and the identical stream.
 # The contents deliberately convey no optimization information.
@@ -152,6 +189,13 @@ for guest in x86_64 aarch64; do
         guard_fault xfg $((0x892)) '\x81' 'unsupported Guard XFG enabled'
         guard_fault same $((0x918)) '\xa0' 'Guard CF auxiliary slot overlap'
         guard_fault repeated $((0x920)) '\xb0' 'Guard CF duplicate auxiliary slot'
+        empty_reservation $((0x9a0)) $((0x1224)) rejected
+        empty_reservation $((0x9a8)) $((0x1226)) rejected
+        empty_reservation $((0x9b0)) $((0x1228)) rejected
+        empty_reservation $((0x9d0)) $((0x1230)) rejected
+        guard_fault castguard $((0x893)) '\x11' 'unsupported CastGuard enabled'
+        guard_fault badcast $((0x9c9)) '\x20' 'Guard CF slot initializer'
+        empty_reservation $((0x9c8)) $((0x122e)) accepted
         if [[ $guest == x86_64 ]]; then guard_hint; fi
     fi
     expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" "${permit[@]}" "${service[@]}"

@@ -114,5 +114,23 @@ void boot(void) {
     CHECK(decode(context + ctx_vec(8) + 8, 8) == 0xabcdef);
     CHECK(a.saved[12] == original - 16 && a.saved[13] == original - 8 && !a.saved[14]);
     CHECK(budget.rows == 4 && budget.operations > 0);
+    // Two prologue operations and an overlapping epilogue stream.
+    // Only the body has executed the marker. The epilogue uses the
+    // same alloc_s without the marker.
+    encode(image + 260, 4, 512);
+    encode(image + 512, 4, 0x08600005);
+    memcpy(image + 516, (u8[]){0xec, 1, 0xe4, 0xe3}, 4);
+    prepare_functions(&exe, 256, 8, &budget);
+    for (unsigned i = 0; i < 5; ++i) {
+        check(i * 4, i && i != 4 ? original - 16 : original);
+        CHECK(!!(decode(context, 4) & UnwoundToCall) == (i != 2));
+    }
+    for (unsigned bit = 0; bit <= 1; ++bit) {
+        capture_context(context, ip + 8, original - 16);
+        u32 initial = decode(context, 4) | (bit ? UnwoundToCall : 0);
+        encode(context, 4, initial);
+        CHECK(unwind_context(&exe, ip + 8, exe.va + 256, context) == original);
+        CHECK(decode(context, 4) == (initial & ~UnwoundToCall));
+    }
     quit(0);
 }

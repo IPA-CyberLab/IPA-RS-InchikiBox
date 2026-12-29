@@ -65,6 +65,8 @@ static void arm_codes(const u8 *stream, unsigned n, unsigned start, UnwindPlan *
             offset = v * 8;
         } else if (op == 0xe3)
             k = Hint;
+        else if (op == 0xec)
+            k = ClearCall; // MSFT_OP_CLEAR_UNWOUND_TO_CALL
         else if (op == 0xe4) {
             if (repeats)
                 fail("ARM64 save_next without pair", i);
