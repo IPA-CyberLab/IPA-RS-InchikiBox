@@ -451,6 +451,8 @@ static void step_x64(void) {
         }
         return;
     }
+    if (rep && op == 0xc3 && !word && !gs && !rex)
+        rep = 0; // REP RET is a single near return.
     if ((rep || repne) && (op != 0x0f || (word && repne) || gs))
         fail("unsupported x64 REP opcode", op);
     if (!gs && (word || rep || repne) && op == 0x0f) {
@@ -578,12 +580,15 @@ static void step_x64(void) {
         setreg(id, w, FETCH(w));
         return;
     }
-    if (op == 0xc3) {
+    if (op == 0xc2 || op == 0xc3) {
+        // The immediate counts additional bytes, not stack slots. Fetch it
+        // before accessing the stack and commit neither change on a read fault.
+        unsigned extra = op == 0xc2 ? FETCH(2) : 0;
         const u8 *p = cpu_access(reg[4], 8, R);
         if (!p)
             return;
         pc = decode(p, 8);
-        reg[4] += 8;
+        reg[4] += 8 + extra;
         return;
     }
     if (op == 0x0f)

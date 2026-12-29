@@ -5,7 +5,7 @@ typedef struct {
     u32 kind, first, second, offset, advance;
 } RestoreStep;
 typedef struct {
-    unsigned n, skip, body;
+    unsigned n, skip, body, return_bytes;
     RestoreStep ops[MaxSteps];
 } UnwindPlan;
 static void add_restore(UnwindPlan *p, unsigned kind, unsigned first, unsigned second,
@@ -161,7 +161,7 @@ static u64 walk_context(Module *m, u64 ip, u64 row_va, u8 *ctx, WalkOutput *outp
         frame = sp;
     } else {
         encode(ctx + ctx_pc(), 8, load(sp, 8));
-        sp += 8;
+        sp += 8 + p.return_bytes;
     }
     encode(ctx + ctx_sp(), 8, sp);
     if (output && p.body) {

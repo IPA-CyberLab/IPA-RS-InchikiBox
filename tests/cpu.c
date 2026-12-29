@@ -14,6 +14,32 @@ static _Noreturn void fail(const char *s, u64 x) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static void near_returns(void) {
+    u32 saved = x64_status();
+    for (unsigned extra = 0; extra <= 0xffff; ++extra) {
+        pc = fault_pc = exe.va;
+        encode(exe.bytes, 3, 0xc2 | (extra << 8));
+        reg[4] = STACK;
+        save(STACK, 8, 0x140001023ull);
+        step_x64();
+        CHECK(!pending_trap && pc == 0x140001023ull && reg[4] == STACK + 8 + extra);
+        CHECK(x64_status() == saved && load(STACK, 8) == pc);
+    }
+    encode(exe.bytes, 2, 0xc3f3);
+    pc = fault_pc = exe.va;
+    reg[4] = STACK;
+    step_x64();
+    CHECK(!pending_trap && pc == 0x140001023ull && reg[4] == STACK + 8);
+    handler_count = 1;
+    encode(exe.bytes, 3, 0x10c2);
+    pc = fault_pc = exe.va;
+    reg[4] = 0;
+    step_x64();
+    CHECK(pending_trap == GuestAccess && !access_parameters[0] && !access_parameters[1]);
+    CHECK(!reg[4] && x64_status() == saved);
+    pending_trap = handler_count = 0;
+    save(STACK, 8, 0);
+}
 void boot(void) {
     static u8 bytes[2 * Page];
     exe.bytes = bytes;
@@ -26,6 +52,7 @@ void boot(void) {
     CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
     pending_trap = 0;
     arm = 0;
+    near_returns();
     pc = exe.va;
     encode(exe.bytes, 2, 0x29cd);
     step_x64();

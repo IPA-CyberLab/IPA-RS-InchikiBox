@@ -2,7 +2,10 @@
 # file policy test uses temporary private subjects and never loads a DLL.
 [CmdletBinding()]
 param([switch]$FetchPublicMedia, [switch]$CompareRevocation, [switch]$CompareUtility,
-    [switch]$FilePolicy)
+    [switch]$FilePolicy, [switch]$CompareBundle)
+if ($CompareBundle -and (!$FetchPublicMedia -or $FilePolicy -or $CompareRevocation -or $CompareUtility)) {
+    throw 'Run the bundle comparison separately against the pinned public file'
+}
 if ($FilePolicy -and (!$FetchPublicMedia -or !$CompareRevocation)) {
     throw 'File comparison requires the authenticated public media profile'
 }
@@ -93,6 +96,15 @@ try {
         }
     }
     $name = "tailscale-setup-$version-$cpu.msi"
+    $suffix = '.msi'
+    if ($CompareBundle) {
+        # The full offline installer is a different signed distribution.
+        # Only read and verify it. Never launch it, including for extraction.
+        $name = "tailscale-setup-full-$version.exe"
+        $suffix = '.exe'
+        $bytes = 362899640L
+        $expected = 'AB034EFF1F5B85F0D0EF884DE7E9607178533E5D850207E77E2B4DBEDFCEB987'
+    }
     # Negative controls use only a private in-memory test sequence.
     $sample = [IO.MemoryStream]::new([byte[]](1,2,3))
     try {
@@ -100,7 +112,7 @@ try {
             (Test-InchikiMsiIdentity $sample $bytes $expected)) { throw 'Invalid input accepted' }
     } finally { $sample.Dispose() }
     if ($FetchPublicMedia) {
-        $file = Join-Path $env:TEMP ("msi-" + [Guid]::NewGuid().ToString('N') + '.msi')
+        $file = Join-Path $env:TEMP ("msi-" + [Guid]::NewGuid().ToString('N') + $suffix)
         $save = [IO.File]::Open($file, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
             [IO.FileShare]::None)
         $owned = $true
@@ -119,7 +131,9 @@ try {
         $sig = Get-AuthenticodeSignature -LiteralPath $file
         $status = $sig.Status.ToString()
         $kind = $sig.SignatureType.ToString()
-        Write-Host "MSI reference cpu=$cpu version=$version bytes=$bytes sha256=$expected type=$kind status=$status"
+        if (!$CompareBundle) {
+            Write-Host "MSI reference cpu=$cpu version=$version bytes=$bytes sha256=$expected type=$kind status=$status"
+        }
         if ($status -cne 'Valid' -or $kind -cne 'Authenticode' -or !$sig.SignerCertificate) {
             throw 'Windows did not validate the embedded signature'
         }
@@ -129,6 +143,15 @@ try {
         if ($publisher -cne 'Tailscale Inc.') { throw 'Unexpected media publisher' }
         $id = $signer.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
         $stamped = $null -ne $sig.TimeStamperCertificate
+        if ($CompareBundle) {
+            # Pin the independently observed leaf of both signed 1.106.6 MSI packages.
+            if (!$stamped -or $id -cne 'E5A8E8BFF302C4690B693F0D437FBA183FB1ACC49EB00E551DD2705E003949E2') {
+                throw 'Unexpected signing certificate or missing timestamp'
+            }
+            Write-Host "Bundle version=$version bytes=$bytes sha256=$expected type=$kind status=$status"
+            Write-Host "Bundle publisher=$publisher cert_sha256=$id timestamp_present=$stamped executed=False"
+            return
+        }
         Write-Host "MSI signer cpu=$cpu publisher=$publisher cert_sha256=$id timestamp_present=$stamped executed=False"
         if ($env:GITHUB_ACTIONS -eq 'true') {
             Write-Host "::notice title=MSI signature::$cpu $version $status $kind cert_sha256=$id timestamp_present=$stamped"

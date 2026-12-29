@@ -32,7 +32,11 @@ static void x64_epilogue(const u8 *code, unsigned n, UnwindPlan *p) {
             return;
         popped[count++] = r;
     }
-    if (i == n || (code[i] != 0xc3 && !(n - i >= 2 && code[i] == 0xf3 && code[i + 1] == 0xc3)))
+    if (i == n)
+        return;
+    if (code[i] == 0xc2 && n - i >= 3)
+        p->return_bytes = decode(code + i + 1, 2);
+    else if (code[i] != 0xc3 && !(n - i >= 2 && code[i] == 0xf3 && code[i + 1] == 0xc3))
         return;
     p->n = p->skip = p->body = 0;
     if (advance)
@@ -221,7 +225,7 @@ static void x64_fragment(Module *m, const u8 *row, unsigned bytes, unsigned pos,
 }
 static void x64_plan(Module *m, const u8 *row, unsigned bytes, unsigned pos, UnwindPlan *p,
                      FunctionBudget *budget) {
-    p->n = p->skip = 0;
+    p->n = p->skip = p->return_bytes = 0;
     const u8 *part = row;
     for (unsigned depth = 0;; ++depth) {
         if (depth > X64ChainLimit)

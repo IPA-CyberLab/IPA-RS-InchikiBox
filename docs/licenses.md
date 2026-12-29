@@ -898,3 +898,11 @@ singlejp は MIT の自作試験。既存の LLVM 18.1.3、手書きの API 宣�
 guardload は自作の MIT 試験 PE と DLL。LLVM 18.1.3 のスタック検査命令と自作の検査関数を使う。第三者の CRT、ライブラリやヘッダーは含まない。
 
 latindir は既存の latinclass と同じ、LLVM 18.1.3 を使う自作の MIT 試験 PE。試験に含めるのは公開文字コード、手書きの宣言と計測コードで、外部の分類表を組み込まない。
+
+callret は自作の MIT 試験 PE。LLVM 18.1.3、独自の C とアセンブリ、既存の手書きのインポート宣言だけを使用する。
+
+cpclass は自作の MIT 試験 PE。既存の LLVM 18.1.3 と同じ API 宣言を使い、比較用 Windows の文字表を取り込まない。
+
+[公式 Windows オフライン版](https://pkgs.tailscale.com/stable/#windows) 1.106.6 も個別に依頼された私有クライアント導入に使う照合用入力。既存の [Tailscale 利用規約](https://tailscale.com/terms) と同じ条件を適用し、任意の照合時にだけ取得する。実行ファイル、内包する部品とそのコード、鍵、認証情報を配布物やリポジトリへ含めない。比較専用 Windows の署名判定には既存の PowerShell と標準 API のみを使う。
+
+userlevel は MIT の自作試験 PE。LLVM 18.1.3 のみで生成し、公開仕様の命令と手書きのベクトル例外ハンドラーを使う。

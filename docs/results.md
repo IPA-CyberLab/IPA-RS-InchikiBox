@@ -2900,3 +2900,13 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 [34d4bc0f の Windows Server 2025 x64、26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460005864/job/162286354166) で gsformat は `initialized=1 high-clear=1 checks=2`。2026-12-29、Linux x86-64 で修正後の同一の x64 用 PE の出力と一致。`tests/guard-reload` は x64 で `two=1 high-clear=1 new=0`、ARM64 で `two=1 high-clear=0 new=0`。ロード後の検査、全モジュールの初期値の区別、既定値以外の保持、ゼロや予約値と重複の拒否を自作のホスト試験でも確認。
 
 [同じ Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460005864/job/162286354166) の latinclass と比較。`tests/character-types` で 283 文字の重み付き合計 26711299 と 123 文字の個別のフラグを照合する。参照ログにある 2 つの API の比較は同じバッファー長を使う。ホストの単体試験で U+201B を含む未対応入力への部分書き込みがないことも確認。
+
+### 戻り命令と仮想巻き戻し
+
+2026-12-29、手元 Linux x86-64。[自作の callret](../tests/callret/SHA256SUMS) は外部には通常の Windows ABI を使用し、内部で呼び出す関数だけが x64 の RET 16 を使う。修正前は命令 0xc2 で終了 255。修正後、`tests/runtime-values` に組み込んだ試験の x64 は `clean=1 skip=16`、ARM64 は通常の RET で `clean=1 skip=0`。CPU テストで即値の全 65536 通り、F3 C3、読み取り失敗時の RSP とフラグの保持を検査。frames ではエピローグの 3 命令の境界と不完全な即値を検査した。
+
+### 文字分類を領域ごとに比較
+
+[02b9cc6a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460568790/job/162288215416) の singlejp では CT_CTYPE1 の合計 22110015、CT_CTYPE2 が 165136、CT_CTYPE3 が 535735112。手元の途中版の両 PE では 3 番目だけ 535453128 となった。[cpclass](../tests/cpclass/SHA256SUMS) で制御、ASCII の記号、半角片仮名を分けた合計と個別の属性を比較する。
+
+2026-12-29、Linux x86-64。[userlevel](../tests/userlevel/SHA256SUMS) は AMD64 で CS の特権レベル、ARM64 で CurrentEL の読み取りを試す。修正前はそれぞれ命令 0x8c、0xd5384250 が未対応、両方とも終了 255。Windows 参照環境では自作の読み取り命令の結果、例外件数、コード、引数の個数とフラグだけを出力する。

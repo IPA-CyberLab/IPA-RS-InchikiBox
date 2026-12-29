@@ -70,6 +70,19 @@ void boot(void) {
     check(26, original - 48);
     check(30, original - 16);
     check(31, original - 8);
+    // RET imm16 first reads the caller PC and then releases extra bytes.
+    // The walker may start at ADD, the POP or the RET itself.
+    memcpy(image + 4096 + 24, (u8[]){0x48, 0x83, 0xc4, 0x20, 0x5b, 0xc2, 16, 0}, 8);
+    for (unsigned i = 0; i < 3; ++i) {
+        u64 address = ip + (i ? 27 + i : 24);
+        capture_context(context, address, original - (i == 0 ? 48 : i == 1 ? 16 : 8));
+        unwind_context(&exe, address, exe.va + 256, context);
+        CHECK(decode(context + ctx_sp(), 8) == original + 16);
+        CHECK(decode(context + ctx_pc(), 8) == 0x12345);
+    }
+    UnwindPlan truncated = {.body = 1};
+    x64_epilogue(image + 4096 + 29, 2, &truncated);
+    CHECK(truncated.body && !truncated.return_bytes);
     // A fixed allocation of 56 bytes with RBP pointing 48 bytes into
     // the frame. The current RSP has moved and must not determine it.
     for (unsigned i = 0; i < 2; i++) {

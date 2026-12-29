@@ -79,6 +79,7 @@ jobs:
       - name: Run matching reference PE only
         shell: pwsh
         env:
+          COMPARE_FULL_BUNDLE: ${{ github.ref == 'refs/heads/master' && matrix.runner == 'windows-2025' && contains(github.event.head_commit.message, '[full-bundle]') }}
           CHECK_PUBLIC_MSI: ${{ github.ref == 'refs/heads/master' && contains(github.event.head_commit.message, '[verify-msi]') }}
           COMPARE_UTILITY_MSI: ${{ github.ref == 'refs/heads/master' && contains(github.event.head_commit.message, '[compare-utility]') }}
           COMPARE_POLICY_MSI: ${{ github.ref == 'refs/heads/master' && contains(github.event.head_commit.message, '[file-policy]') }}
@@ -92,6 +93,10 @@ jobs:
           $controlError = $null
           try { ./tests/msidigest/control.ps1 } catch { $controlError = $_; Write-Warning $_ }
           $mediaError = $null
+          if ($env:COMPARE_FULL_BUNDLE -eq 'true') {
+            try { ./tests/installer-signature.ps1 -FetchPublicMedia -CompareBundle }
+            catch { $mediaError = $_; Write-Warning $_ }
+          }
           if ($env:CHECK_PUBLIC_MSI -eq 'true') {
             try { ./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation } catch { $mediaError = $_; Write-Warning $_ }
           }

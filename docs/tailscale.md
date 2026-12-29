@@ -858,3 +858,19 @@ build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
 ### x64 のスタック保護初期化後
 
 2026-12-29。Linux x86-64 の閉じた導入セッション。毎回自作の隔離試験と署名、別原本、全ハッシュの確認後、1.106.6 の手順 337 だけを許可した。保護の検査を維持し、ゲスト初期値の表現を Windows Server 2025 の観測に合わせた本体 `b4c54e692c53004066037887243cf80bd58cf8827143f74674029f23c6106ebe` で、即時終了は発生せず、次の未実装命令 0xc2 で停止。CT_CTYPE1 の対応を加えた `58c426e34b4a4dbb8a23dc507f326eefda34789207806086b7496898e1aa9ed0` も同じ。両方とも終了 255、保存済み状態の先頭 256 KiB はハッシュ不変。製品 0、サービス 1060、ファイル 3。DLL のアクション完了は未確認。
+
+### x64 版が手順 337 を通過
+
+2026-12-29。Linux x86-64、同じ 1.106.6 の AMD64 版をオフラインで導入試験。署名と別配布版との照合を済ませた手順 337 だけを許可した。RET 16 の自作再現、異常終了、ページ保護、インストーラーの DLL、隔離、4 セッションの同時試験を通過した本体 `9cec9f81b88354dd6bf9ee6821b84849b7c10d6bc9f1d25c85718051de2620f6` を使用した。
+
+手順 337 が初めて完了した。29 件完了、36 件スキップし、次の CheckServiceDependencies、順序 599、型 257 で `dll-key-not-approved`。TSCA に対する独立した原本の指定がないため呼び出さず、MsiInstallProduct は 50、試験側の終了 1。発行済み状態に変更なし。製品数 0、サービス 1060、ファイル 3。1.106.5 の TSCA は異なるので使用しない。
+
+### 1.106.6 の別の配布形態を照合する
+
+2026-12-29。[公式の安定版一覧](https://pkgs.tailscale.com/stable/#windows) は全 MSI を含むオフライン版を案内している。別に提供される [全体の SHA-256](https://pkgs.tailscale.com/stable/tailscale-setup-full-1.106.6.exe.sha256) は `ab034eff1f5b85f0d0ef884de7e9607178533e5d850207e77e2b4dbedfceb987`、長さ 362899640。比較用 Windows PowerShell 7 では `./tests/installer-signature.ps1 -FetchPublicMedia -CompareBundle`。CI では master の指定コミット（`[full-bundle]`）で Windows Server 2025 を使う。作業領域の一時ファイルをロックし、長さと全体のハッシュ、Windows の署名判定、署名の種類、発行元と MSI で観測した証明書の一致、時刻証明の有無を照合し削除する。実行も再配布もしない。この検査は MSI や DLL の同一性や実行許可を与えない。
+
+### ARM64 の署名判定と最初の導入試験
+
+[15e5d1c3 の Windows 11 ARM64 25H2、26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52454691251/job/162268916722) で 1.106.6、1.106.5 とも MSI の Authenticode は Valid。Wix4UtilCA_A64 の 419096 バイトの SHA-256 が一致。両者でオンラインの発行者と時刻認証局のチェーン、ファイルでの署名判定は Valid。比較環境で実行していない。
+
+2026-12-29、同じ Linux x86-64 で手順 337 だけを許可し ARM64 版を初めて試験した。本体は上記 x64 版と同じ `9cec9f81b88354dd6bf9ee6821b84849b7c10d6bc9f1d25c85718051de2620f6`。再現は x64 の導入コマンドでスコープを `isolated/arm64`、媒体と独立の原本を ARM64 用、キーを Wix4UtilCA_A64、申請側とサービス側を両方 aarch64.exe とする。実行は MRS CurrentEL で停止、終了 255。発行済み状態不変、製品 0、サービス 1060、ファイル 3。

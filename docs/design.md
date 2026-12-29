@@ -2584,3 +2584,11 @@ AMD64 ゲストでは検証済みのロード構成が指す既定値に限り�
 ### CT_CTYPE1 の欧文と記号
 
 2026-12-29、Windows 11 を対象に [GetStringTypeW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypew) と [GetStringTypeExW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypeexw) の公開フラグを確認。Latin-1 補助と Windows-1252 の追加の印字可能文字を、文字範囲と個別の属性の組み合わせで分類する。上付き数字には数字と句読点、ソフトハイフンには制御と句読点が共に付く。未確認の文字が混じると既存どおり 50 を返し、一部だけを書き出さない。日本語の既定コードページは 932 のまま。
+
+### x64 の近接リターン
+
+2026-12-29。[Intel 64 and IA-32 SDM Vol. 2B の RET](https://cdrdv2-public.intel.com/671200/325462-sdm-vol-1-2abcd-3abcd.pdf#page=1784) と [RtlVirtualUnwind のエピローグ標識](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind) を確認。AMD64 の C2 iw は 64 ビットの戻り先を読んだ後で符号なし 16 ビット即値だけ余分に RSP を進める。バイト単位で、フラグは変えない。戻り先を読み取れない場合、レジスター更新前にアクセス例外にする。F3 C3 も 1 回の近接リターンとして扱う。セグメントをまたぐ far RETは対象外。バージョン 1 の巻き戻しでも C2 とその後の 2 バイトが関数内にある場合だけ同じ順序で復元する。
+
+### 特権レベルの照会
+
+[Arm A-profile Architecture Registers 2026-03 CurrentEL](https://support.arm.com/documentation/ddi0601/2026-03/AArch64-Registers/CurrentEL--Current-Exception-Level) は EL0 からの読み取りを Undefined と定める。Windows が [例外レコード](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) に変換する場合と仮想化する場合の違いを、自作の同じ命令とベクトル例外ハンドラーで調べる。例外の発生位置と保存されたコンテキストを照合し、対象の読み取りのときだけテスト内の次の命令に戻る。利用環境側の制御レジスターは読み出さない。
