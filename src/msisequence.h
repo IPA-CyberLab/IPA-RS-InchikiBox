@@ -7,6 +7,7 @@ static u32 msi_find_named(const MsiPlan *p, const MsiTable *t, MsiText name) {
             return i;
     return t->rows;
 }
+static unsigned msi_diag_uint(char *buf, unsigned n, unsigned value);
 static u32 msi_launch_conditions(MsiPlan *p) {
     MsiTable *t;
     u32 err = msi_action_table(p, MSI_LITERAL("LaunchCondition"), &t);
@@ -16,8 +17,18 @@ static u32 msi_launch_conditions(MsiPlan *p) {
         return 50;
     for (unsigned i = 0; i < t->rows; i++) {
         unsigned outcome = msi_condition(p->session, msi_field(p, t, i, 0));
-        if (outcome != 1)
+        if (outcome != 1) {
+            if (install_usage) {
+                static const char label[] = "inchiki: MSI launch condition row=";
+                char buf[sizeof(label) + 12];
+                memcpy(buf, label, sizeof label - 1);
+                unsigned n = msi_diag_uint(buf, sizeof label - 1, i + 1);
+                buf[n++] = '\n';
+                buf[n] = 0;
+                say(buf);
+            }
             return outcome == 0 ? 1603 : 13;
+        }
     }
     return 0;
 }

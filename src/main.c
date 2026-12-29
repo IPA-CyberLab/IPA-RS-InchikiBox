@@ -538,6 +538,13 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--assign-msi")) {
+            if (!assign_package_code((const char *)files[1]))
+                fail("--assign-msi needs one uppercase package GUID", 0);
+            count -= 2;
+            files += 2;
+            continue;
+        }
         if (same_option((char *)files[0], "--install-catalog")) {
             if (install_catalog)
                 fail("repeated --install-catalog", 0);
@@ -710,6 +717,9 @@ void boot(long *args) {
     if (split_network && (installer_only || !install_slices || programs[2].count))
         fail("--install-with-peers requires install slices and an independent network host", 0);
     install_service = split_network || start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
+    if (assigned_package[0] && (!install_service || start_installed || check_media || query_media ||
+                                installed || inspect_state || interactive))
+        fail("--assign-msi requires a scoped install-service or install-with-peers", 0);
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
@@ -767,7 +777,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

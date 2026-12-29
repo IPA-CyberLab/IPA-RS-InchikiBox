@@ -79,6 +79,15 @@ __declspec(dllexport) D __stdcall Check(D session) {
     static const W *const keys[] = {L"NEEDDNS", L"NEEDROUTE", L"NEEDPROFILE", L"NEEDPROXY"};
     if (!attached || !session)
         return 1603;
+#ifdef ASSIGNMENT_TEST
+    W flag[4];
+    D length = 4;
+    if (MsiGetPropertyW(session, L"Privileged", flag, &length) || length > 1 ||
+        (length && (flag[0] != '1' || flag[1])) ||
+        MsiSetPropertyW(session, L"Privileged", length ? L"" : L"1") != 5 ||
+        MsiSetPropertyW(session, L"ASSIGNED", length ? L"1" : L"0"))
+        return 1603;
+#endif
     H manager = OpenSCManagerW(0, 0, 0xf003f);
     if (!manager)
         return 1603;

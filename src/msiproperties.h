@@ -11,6 +11,7 @@ typedef struct {
 } MsiDirectoryCost;
 typedef struct {
     u32 token, restricted, index, count, used, restart_flags;
+    u32 machine_source, assignment;
     u32 cost_step, cost_size, cost_features, cost_folders;
     u64 cost_enabled;
     MsiDirectoryCost cost_paths[FileCount];
@@ -42,6 +43,14 @@ static MsiText msi_cost_path(MsiSession *s, MsiText key, int source) {
     return (MsiText){0};
 }
 static MsiText msi_get(MsiSession *session, MsiText key) {
+    // This property describes an authorized installation. It is never
+    // consulted to grant authority to a caller or a service.
+    if (msi_same(key, MSI_LITERAL("Privileged"))) {
+        if (session->assignment && session->assignment == assigned_request &&
+            assigned_request == package_request && session->index == MsiBooks && !session->restricted)
+            return MSI_LITERAL("1");
+        return (MsiText){0};
+    }
     if (session->cost_step) {
         if (msi_same(key, MSI_LITERAL("CostingComplete")))
             // CostFinalize resolves paths and components. No drive-wide
@@ -60,6 +69,10 @@ static MsiText msi_get(MsiSession *session, MsiText key) {
 static u32 msi_assign(MsiSession *session, MsiText key, MsiText value) {
     if (!msi_name(key))
         return 87;
+    // Database rows, type-51 setters and guest DLLs cannot assert or
+    // erase the launcher's private decision.
+    if (msi_same(key, MSI_LITERAL("Privileged")))
+        return 5;
     MsiProperty *p = msi_find(session, key);
     unsigned prior = p ? p->key + p->length : 0;
     if (value.n && ((!p && session->count == MsiPropertyCount) ||
@@ -99,6 +112,20 @@ static int msi_guid(MsiText t) {
         if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F')))
             return 0;
     }
+    return 1;
+}
+static int assign_package_code(const char *text) {
+    if (assigned_package[0])
+        return 0;
+    u16 key[38];
+    for (unsigned i = 0; i < 38; i++) {
+        if (!text[i])
+            return 0;
+        key[i] = (u8)text[i];
+    }
+    if (text[38] || !msi_guid((MsiText){key, 38}))
+        return 0;
+    memcpy(assigned_package, key, sizeof key);
     return 1;
 }
 static int msi_decimal(MsiText text, u32 *value) {
@@ -187,6 +214,10 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         if (err)
             return err;
     }
+    // Capture the original installation context before any mutable
+    // command-line properties or package actions can change it.
+    s->machine_source = !s->restricted && s->index == MsiBooks && fields[15].number == 2 &&
+                        msi_same(msi_get(s, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1"));
     u32 lang;
     if (!msi_guid(msi_get(s, MSI_LITERAL("ProductCode"))) ||
         !msi_get(s, MSI_LITERAL("ProductName")).n || !msi_get(s, MSI_LITERAL("Manufacturer")).n ||

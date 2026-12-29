@@ -2845,3 +2845,11 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 ### Windows Installer のエラーと警告
 
 2026-12-29。Windows Installer 5.0 の [MsiProcessMessage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiprocessmessage)、[Error テーブル](https://learn.microsoft.com/ja-jp/windows/win32/msi/error-table)、[英語のヘッダー](https://learn.microsoft.com/en-us/windows/win32/msi/error-table) を参照。レコードのフィールド 0 に書式のあるエラーと警告を、当該 PE 内の UI ハンドラーへ通知する。正の番号にはパッケージ指定のヘッダーを優先し、既定値の対象は 1041 と 1033。通知フィルター、静音時、コールバックの返値、レコードの変更を分けて扱う。メッセージ文字列は外部に送らない。既定のダイアログ、書式のない番号だけのエラー、致命的エラーは未対応。
+
+### セッション管理者による単一 MSI の割り当て
+
+2026-12-29。Windows Installer 5.0 の [Privileged](https://learn.microsoft.com/en-us/windows/win32/msi/privileged)、[管理者による割り当て](https://learn.microsoft.com/en-us/windows/win32/msi/installing-a-package-with-elevated-privileges-for-a-non-admin)、[インストールの対象範囲](https://learn.microsoft.com/en-us/windows/win32/msi/installation-context)、[Package Code](https://learn.microsoft.com/en-us/windows/win32/msi/package-codes)、[LaunchCondition](https://learn.microsoft.com/en-us/windows/win32/msi/launchcondition-table) を参照した。Privileged の成立理由のうち、特定のパッケージの割り当てを実装する。UAC、グループポリシー、AdminUser、実トークンの昇格は対象外。
+
+信頼する起動側で `--assign-msi '{大文字の PACKAGE CODE}'` を明示する。起動引数、読み取り専用の単一媒体、承認 DLL とセッションの選択はゲストや他顧客に委ねない。識別子は Summary Information の 9 番であり、署名やハッシュ検査を代替しない。`--install-service` または `--install-with-peers` の専用ボリュームで、仲介側が実際に所有する要求と空の保管域を確認したときだけ、要求番号に対応する割り当てをインストーラーに返す。この通信はゲストに見える要求の外にある。マシン指定の検証、元の ALLUSERS=1、圧縮された per-machine 媒体、現在の PackageCode と要求の一致を確かめる。INSTALL 実行中のそのセッションだけで Privileged が 1 となる。誤った割り当てはカスタムアクション前に 1625。明示の割り当てがないときは空のまま。プロパティ表、タイプ 51、ゲスト API による上書きを 5 で拒否する。
+
+このプロパティは既存の仲介権限を反映する。書き込み権、管理者トークン、セッション間アクセス、サービス制御、ホストへの操作を追加しない。AlwaysInstallElevated は使わない。失敗時は `--install-usage` 指定で条件表の行番号だけを加える。行順は当該媒体をこの実装で読んだ順序で、Windows Installer が検査する順序に関する保証はない。

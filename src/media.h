@@ -2,6 +2,9 @@
 // opens it, after forking. No filename, fd or host mapping crosses IPC.
 enum { MediaMax = 256 * 1024 * 1024 };
 static const char *media_path;
+// Optional launcher assignment of the one locked, scoped package. A
+// package code identifies the release, it does not authenticate bytes.
+static u16 assigned_package[38];
 // Opt-in sequential cabinet verification is bounded independently of the
 // ordinary metadata budget. The broker neither parses nor expands archives.
 static int check_media, query_media, inspect_action;

@@ -26,7 +26,11 @@ static const char *const actions[] = {
     "CancelAction", "1",   "GuestActions", "Cancel",   0};
 TABLE(CustomAction, actions);
 static const Col LaunchCondition[] = {{"Condition", 0x2dff}, {"Description", 0x0fff}};
-#if defined(SERVICE_CHECK)
+#if defined(ASSIGNMENT_TEST)
+const char *const checks[] = {"ALLREADY = \"1\"", "Services are missing",
+                              "Privileged", "Package is not assigned",
+                              "ASSIGNED = \"1\"", "Action did not observe assignment"};
+#elif defined(SERVICE_CHECK)
 const char *const checks[] = {arm ? "PROBEDCPU = \"ARM64\" AND ALLREADY = \"1\""
                                   : "PROBEDCPU = \"AMD64\" AND ALLREADY = \"1\"",
                               "Service requirements are not met"};

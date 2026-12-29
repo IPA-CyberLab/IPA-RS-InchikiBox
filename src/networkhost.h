@@ -323,6 +323,11 @@ static unsigned net_host_receive(unsigned index, Message *m, unsigned capacity) 
     encode(m->data + 12, 4, q->n);
     memcpy(m->data + 16, q->data, q->n);
     net_host.claimed = 1;
+    // Private reply metadata, never copied from a client's request or
+    // included in ServiceRequestBytes. Recheck the actual storage lease.
+    m->view = index == InstallerPort && assigned_package[0] && install_service &&
+              media_fd >= 0 && !(q->c & (StagePackageFiles | SelectPackageFiles)) &&
+              service_read_allowed(1, net_host.number);
     m->value = 1;
     m->n = ServiceRequestBytes;
     return 0;

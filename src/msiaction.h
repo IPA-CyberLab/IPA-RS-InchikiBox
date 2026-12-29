@@ -106,6 +106,13 @@ static u32 msi_run_install(MsiSession *session) {
     if (session->restart_flags)
         return 50;
     session->cost_step = 0;
+    if (assigned_package[0]) {
+        if (!install_service || !assigned_request || assigned_request != package_request ||
+            !session->machine_source ||
+            !msi_same(info[9].text, (MsiText){assigned_package, 38}))
+            return msi_plan_error("package-assignment", 1625);
+        session->assignment = assigned_request;
+    }
     u32 prefix = msi_execute_actions(&plan, MSI_LITERAL("InstallExecuteSequence"), 1);
     if (prefix)
         return prefix;
@@ -251,8 +258,11 @@ static u32 msi_action_api(unsigned id, const u64 *a) {
     if (err || !a[1])
         return err ? err : 87;
     MsiText key = {msi.scratch, n};
-    if (msi_same(key, MSI_LITERAL("INSTALL")))
-        return msi_run_install(s);
+    if (msi_same(key, MSI_LITERAL("INSTALL"))) {
+        u32 result = msi_run_install(s);
+        s->assignment = 0;
+        return result;
+    }
     if (!msi_name(key))
         return 1626;
     MsiPlan plan = {.session = s, .db = msi_books + s->index};

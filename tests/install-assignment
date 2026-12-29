@@ -1,0 +1,82 @@
+#!/bin/bash
+# Every installation, lease, failure and readback is scoped to a fresh
+# private test volume. No reference installer is invoked on Linux.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msiassigned,msicode,msilaunch,msidll,msisetup,scquery,services} guest/{installer,network}; do
+    (cd "$d" && sha256sum -c --quiet --strict SHA256SUMS)
+done
+if [[ ! -e build/msiassigned/PACKAGES.sha256 ]]; then tools/author-msi --assigned; fi
+cmp build/msiassigned/PACKAGES.sha256 tests/msiassigned/PACKAGES.sha256
+(cd build/msiassigned && sha256sum -c --quiet --strict PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 output=$2 rc=0
+    shift 2
+    timeout 22 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    printf '%s' "$output" >"$work/expected"
+    if [[ $code != "$rc" ]] || ! cmp "$work/out" "$work/expected"; then
+        echo "Assignment test expected $code observed $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+amd='{713AC6AA-0DDB-45B7-BA6D-9BD963CC3E90}'
+arm='{2E13C9BD-A034-414A-94E0-BB979FDD32C2}'
+name=IBoxTest-F64A19D5
+expected=$'1 ALLREADY = <?>\n2 Privileged\n3 ASSIGNED = <?>\n'
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid=$arm
+    bad=$amd
+    if [[ $cpu == x86_64 ]]; then other=aarch64; guid=$amd; bad=$arm; fi
+    msi=$work/$cpu.msi
+    disk=$work/$cpu.state
+    cp "build/msiassigned/$cpu/Files.msi" "$msi"
+    chmod 0400 "$msi"
+    for reader in x86_64 aarch64; do
+        expect 0 "$guid" --msi-media "$msi" "tests/msicode/$reader.exe"
+        expect 0 "$expected" --msi-media "$msi" "tests/msilaunch/$reader.exe"
+    done
+    opts=(--state-scope "test/assigned" --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    launch=(--msi-media "$msi" --dynamic --msi-action GuestActions
+            --peer-dll "tests/msidll/$cpu/Actions.dll" --msi-action Quality
+            --peer-dll "tests/msiassigned/$cpu/Check.dll" --install-catalog
+            --install-slices 8 --install-usage --retain-msi-dlls --install-with-peers
+            "tests/msisetup/$cpu.exe" "guest/installer/$cpu.exe" "guest/network/$other.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    expect 255 '' --assign-msi "$guid" --msi-media "$msi" "tests/msicode/$cpu.exe"
+    grep -Fq 'requires a scoped' "$work/log"
+    for invalid in '' "${guid,,}" "${guid:1}" "$guid!" "$guid$guid"; do
+        expect 255 '' "${state[@]}" --assign-msi "$invalid" "${launch[@]}"
+        grep -Fq 'one uppercase package GUID' "$work/log"
+    done
+    expect 255 '' "${state[@]}" --assign-msi "$guid" --assign-msi "$guid" "${launch[@]}"
+    grep -Fq 'one uppercase package GUID' "$work/log"
+    for wrong in other/assigned test/different; do
+        expect 255 '' --state-scope "$wrong" --package-mib 4 --state "$disk" \
+            --assign-msi "$guid" "${launch[@]}"
+        grep -Fq 'state scope mismatch' "$work/log"
+    done
+    expect 1 'MsiInstallProduct=1625' "${state[@]}" --assign-msi "$bad" "${launch[@]}"
+    grep -Fxq 'inchiki: MSI transaction stage=package-assignment' "$work/log"
+    if grep -q '^MSI action=' "$work/log"; then exit 1; fi
+    expect 1 'MsiInstallProduct=1603' "${state[@]}" "${launch[@]}"
+    grep -Fxq 'inchiki: MSI launch condition row=2' "$work/log"
+    grep -Fxq 'MSI action=LaunchConditions sequence=605 type=0 status=1603 done=3 skipped=1' "$work/log"
+    [[ $before == "$(sha256sum "$disk")" ]]
+    expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" "${launch[@]}"
+    [[ $before != "$(sha256sum "$disk")" ]]
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    echo "MSI assignment $cpu checks package and launch condition, scoped service verified by $other"
+done

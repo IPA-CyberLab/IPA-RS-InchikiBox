@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/msiassigned/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Check.dll" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for library in kernel32 msi advapi32; do
+        source=tests/msiscmview
+        if [[ $library == msi ]]; then source=tests/msidll; fi
+        llvm-dlltool -m "$m" -d "$source/$library.def" -l "$out/$library.lib"
+    done
+    clang -DASSIGNMENT_TEST --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -Wno-unused-function -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/msiscmview/check.c -o "$out/actions.obj"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Check.dll" \
+        "$out/actions.obj" "$out/kernel32.lib" "$out/msi.lib" "$out/advapi32.lib"
+done
+(cd build/msiassigned && sha256sum */Check.dll >SHA256SUMS)
+cmp tests/msiassigned/SHA256SUMS build/msiassigned/SHA256SUMS
