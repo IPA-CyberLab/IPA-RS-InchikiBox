@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/lockpool && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+reject() {
+    local code=0
+    timeout 14 build/inchiki --args "$1" "$exe" </dev/null >"$work/out" 2>"$work/err" || code=$?
+    [[ $code == 255 && ! -s "$work/out" ]]
+    grep -Fq "inchiki: $2" "$work/err"
+}
+for guest in x86_64 aarch64; do
+    exe=tests/lockpool/$guest.exe
+    timeout 14 build/inchiki "$exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s "$work/out" && ! -s "$work/err" ]]
+    reject '!' 'process lock limit 0x0000000000000200'
+    reject '+' 'lock type or repeated initialization'
+    reject '-' 'deleting busy critical section'
+    echo "$guest 512 live locks, slot reuse, recursion, over-limit, duplicate and busy checks passed"
+done

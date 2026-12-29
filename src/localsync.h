@@ -1,12 +1,16 @@
 // These locks are process-local. The interpreter cannot be preempted
 // halfway through release-and-sleep or through a wakeup and lock transfer.
 #define LOCAL_WAIT 0xfffffffffffff004ul
-enum { GuardLimit = 64, CritBytes = 40, TimeoutError = 1460 };
+enum { GuardLimit = 512, GuardBuckets = 256, CritBytes = 40, TimeoutError = 1460 };
 typedef struct {
     u64 address;
-    unsigned critical, writer, depth, readers;
-    u32 spin, internal;
+    u32 depth, readers, spin;
+    u16 next;
+    u8 writer;
+    u8 critical : 1, internal : 1;
 } LocalGuard;
+_Static_assert(sizeof(LocalGuard) == 24 && ThreadLimit <= 32, "lock layout");
+_Static_assert(GuardLimit <= 65535 && !(GuardBuckets & (GuardBuckets - 1)), "lock index");
 typedef struct {
     LocalGuard *guard;
     u64 condition, ticket;
@@ -20,25 +24,48 @@ static void local_object(u64 p, unsigned size) {
         fail("private synchronization object", p);
     access_at(p, size, R | W);
 }
+// One-based indices keep an all-zero initial state. A waiting thread
+// references its LocalGuard directly, so slots never move while live.
+static u16 guard_heads[GuardBuckets], guard_free, guard_used;
+static unsigned guard_bucket(u64 address) {
+    return ((address >> 3) ^ (address >> 11) ^ (address >> 19)) & (GuardBuckets - 1);
+}
+static u16 *guard_link(u64 address) {
+    u16 *link = &guard_heads[guard_bucket(address)];
+    while (*link && guards[*link - 1].address != address)
+        link = &guards[*link - 1].next;
+    return link;
+}
+static void forget_guard(LocalGuard *g) {
+    u16 *link = guard_link(g->address);
+    if (!*link || g != &guards[*link - 1])
+        fail("invalid lock slot", g->address);
+    u16 slot = *link;
+    *link = g->next;
+    *g = (LocalGuard){.next = guard_free};
+    guard_free = slot;
+}
 static LocalGuard *guard_for(u64 address, int critical, int create) {
     local_object(address, critical ? CritBytes : 8);
-    LocalGuard *empty = 0;
-    for (unsigned i = 0; i < GuardLimit; i++) {
-        LocalGuard *g = &guards[i];
-        if (!g->address && !empty)
-            empty = g;
-        if (g->address == address) {
-            if (critical != (int)g->critical || create)
-                fail("lock type or repeated initialization", address);
-            return g;
-        }
+    u16 *link = guard_link(address);
+    if (*link) {
+        LocalGuard *g = &guards[*link - 1];
+        if (critical != g->critical || create)
+            fail("lock type or repeated initialization", address);
+        return g;
     }
     if (!create && (critical || load(address, 8)))
         fail("uninitialized lock", address);
-    if (!empty)
+    if (guard_free) {
+        *link = guard_free;
+        guard_free = guards[guard_free - 1].next;
+    } else if (guard_used < GuardLimit)
+        *link = ++guard_used;
+    else
         fail("process lock limit", GuardLimit);
-    *empty = (LocalGuard){.address = address, .critical = critical};
-    return empty;
+    LocalGuard *g = &guards[*link - 1];
+    *g = (LocalGuard){.address = address, .critical = critical};
+    return g;
 }
 static int has_waiters(LocalGuard *g) {
     for (unsigned i = 0; i < thread_count; i++)
@@ -62,7 +89,7 @@ static void publish_lock(LocalGuard *g) {
             count += mask & 1;
         save(p, 8, g->writer ? 1 : count ? 1 + 16 * count : 0);
         if (!g->writer && !g->readers && !has_waiters(g))
-            g->address = 0;
+            forget_guard(g);
     }
 }
 static int try_guard(LocalGuard *g, unsigned index, int shared) {
@@ -184,16 +211,15 @@ static u64 local_sync_api(unsigned id, const u64 *a) {
         LocalGuard *g = guard_for(p, 1, 0);
         if (g->writer || has_waiters(g))
             fail("deleting busy critical section", p);
-        g->address = 0;
+        forget_guard(g);
         memset(access_at(p, CritBytes, W), 0, CritBytes);
         return 0;
     }
     case ApiInitializeSRWLock:
     case ApiInitializeConditionVariable:
         local_object(p, 8);
-        for (unsigned i = 0; i < GuardLimit; i++)
-            if (guards[i].address == p)
-                fail("busy lock initialization", p);
+        if (*guard_link(p))
+            fail("busy lock initialization", p);
         for (unsigned i = 0; i < thread_count; i++)
             if (local_waits[i].condition == p)
                 fail("busy condition initialization", p);

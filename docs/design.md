@@ -2562,3 +2562,9 @@ MSI の許可済みアクションに限定し、API 名はランタイム内の
 2026-12-29。Windows 11 向けの [VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect)、[VirtualProtectEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotectex)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery)、[保護定数](https://learn.microsoft.com/en-us/windows/win32/memory/memory-protection-constants) を参照。ゲストが自プロセスの EXE と DLL 内の読み書き可能なデータを 4096 バイト単位で読み取り専用にできるようにした。復元は元の範囲まで。ローダーが検証した属性と実行時の権限を分け、CPU のアクセスと API の照会の両方で後者を使う。
 
 先頭から末尾までのページと元の割り当てを調べ、拒否時に途中まで変えない。以前の属性は先頭ページから得る。ゼロ初期化領域が物理的には未割り当てでも仮想アドレスで管理し、保護変更で裏付けを増やさない。ロードごとに DLL の保護をリセットする。追加領域は最大 64 MiB 分のページごとに 1 ビット、実行ファイルと DLL 4 個の合計で 10240 バイト。Linux のマッピングや W^X の制約に変更なし。
+
+### 一つのプロセス内で多数のロックを管理する
+
+2026-12-29。Windows 11 の [クリティカルセクション](https://learn.microsoft.com/en-us/windows/win32/sync/critical-section-objects)、[初期化](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializecriticalsectionex)、[削除](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-deletecriticalsection)、[SRW](https://learn.microsoft.com/en-us/windows/win32/sync/slim-reader-writer--srw--locks) を参照。
+
+従来の 64 個の線形検索を、ゲストアドレスから引く 256 バケットと 512 個の固定枠に変更した。ホストの OS ロックを増やさず、待機中のスレッドが参照している枠を移動しない。使い終わった枠は削除時に連結を外して次の割り当てに使う。使用中のクリティカルセクションや待機者のいる枠は再利用しない。同一バケットに集中しても最大 512 回の照合で打ち切る。枠当たり 24 バイト、枠と索引と管理用の 2 カウンターで 12804 バイト。CPU、アドレス空間、命令数の上限は不変。512 はこの試作の資源枠であり Windows の上限とは異なる。

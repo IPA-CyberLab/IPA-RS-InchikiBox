@@ -846,3 +846,7 @@ build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
 ### データページの保護を実装した後の結果
 
 2026-12-29。x64 版で同じ MSI と同じ手順 337 の個別許可を使い、外部通信なしで再実行した。Linux x86-64 の本体 SHA-256 は `dd743a919b8f1fab3f7f574abb88fcd30da559aad3afcb2ae48804ff290e1fa2`。以前の VirtualProtect/487 の停止点を通過した。次は `process lock limit 0x40` で停止、終了値 255。手順 337 の成功は未確認。状態の発行なし、製品登録なし、サービス 1060、ファイル 3。
+
+### プロセス内のロックを 512 個まで実装した後の結果
+
+2026-12-29。同じ x64 版の手順 337 限定、Linux x86-64 の本体 SHA-256 は `aca2357aa6ff146c210277cb125434d9af5b163ee263fac5e6c01ceff89c01b7`。自作プログラムで 128 MiB のサービス導入時の隔離を再検証し、同じ独立の原本で実行。ロック上限の停止は解消したが、次は `UnhandledExceptionFilter requires error reporting UI`、例外コード 0xc0000409、終了 255。原因の特定には追加の照合が必要。保存済み状態は不変。製品 0、サービス 1060、ファイル 3。

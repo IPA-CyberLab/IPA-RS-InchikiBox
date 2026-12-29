@@ -1,0 +1,9 @@
+LIBRARY kernel32.dll
+EXPORTS
+InitializeCriticalSectionEx
+TryEnterCriticalSection
+EnterCriticalSection
+LeaveCriticalSection
+DeleteCriticalSection
+GetCommandLineW
+ExitProcess

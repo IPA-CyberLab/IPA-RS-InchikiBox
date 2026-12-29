@@ -886,3 +886,5 @@ Linux v6.12 のシステムコール番号と man-pages の公開 ABI を確認�
 attacherr は自作の C、インポート宣言、MSI 作成処理と自作 DLL。MIT、Clang、llvm-dlltool、LLD 18.1.3、CRT 不使用。エラーの再現に第三者のコードやデータを含めない。
 
 pageperm の C、DLL、API 宣言、プローブと試験は自作の MIT。Clang、LLD、llvm-dlltool 18.1.3 で生成する。Windows の配布物や新規の依存を含まない。
+
+lockpool は自作の MIT 試験プログラムで、Clang、LLD、llvm-dlltool 18.1.3 の既存構成を使用。自作宣言と公開 Win32 API の呼び出しのみ。CRT、新規の依存、第三者の素材を含まない。

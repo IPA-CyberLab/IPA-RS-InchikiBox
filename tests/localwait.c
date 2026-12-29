@@ -290,6 +290,27 @@ void boot(void) {
         CHECK(SYNC(TryAcquireSRWLockExclusive, key));
         SYNC(ReleaseSRWLockExclusive, key);
     }
+    // Three addresses share a bucket. Remove the middle entry, reuse
+    // the slot, and prove the other owners retain the same addresses.
+    u64 a = STACK + 16384, b = a + 0x808, c = a + 0x1010;
+    CHECK(guard_bucket(a) == guard_bucket(b) && guard_bucket(a) == guard_bucket(c));
+    SYNC(InitializeCriticalSection, a);
+    SYNC(InitializeCriticalSection, b);
+    SYNC(InitializeCriticalSection, c);
+    u16 head = *guard_link(a), middle = *guard_link(b), last = *guard_link(c);
+    CHECK(head && middle && last && head != middle && middle != last);
+    SYNC(EnterCriticalSection, a);
+    SYNC(EnterCriticalSection, c);
+    SYNC(DeleteCriticalSection, b);
+    CHECK(!*guard_link(b) && *guard_link(c) == last);
+    SYNC(InitializeCriticalSection, b);
+    CHECK(*guard_link(b) == middle && *guard_link(a) == head);
+    SYNC(LeaveCriticalSection, c);
+    SYNC(LeaveCriticalSection, a);
+    SYNC(DeleteCriticalSection, a);
+    SYNC(DeleteCriticalSection, b);
+    SYNC(DeleteCriticalSection, c);
+    CHECK(!*guard_link(c));
     wait_words();
     begin_again();
     quit(0);
