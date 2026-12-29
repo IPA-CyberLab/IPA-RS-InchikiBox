@@ -5,7 +5,11 @@
 API Q GetModuleHandleW(const W *);
 API Q GetProcAddress(Q, const char *);
 static const char *const names[] = {
+#ifdef PLAN_IDENTITIES
+#include "../msiplanslots/entries.inc"
+#else
 #include "entries.inc"
+#endif
 };
 #define LENGTH (sizeof(names) / sizeof(*names))
 static Q addresses[LENGTH];

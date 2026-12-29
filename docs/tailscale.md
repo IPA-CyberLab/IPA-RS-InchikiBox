@@ -715,3 +715,11 @@ tools/tailscale-status "$SCOPE" "$STATE"
 両方の保存先で検査前後の SHA-256 は一致した。仮想イメージ長は疎なゼロ領域を含み、常駐メモリとは異なる。ARM64 の関数数はこの形式で見つかった件数。実行時の巻き戻し能力は未確認。ファイルの配置、静的インポートの解決、リソースと例外表の検査だけを行い、実行、サービス登録、ドライバー、認証、端末登録、RDP 到達は未達。
 
 2026-12-29。セッション専用の IP Helper に IPv4・IPv6 の単一ホスト経路とユニキャストアドレスの照会を追加した。自作 Windows PE による照会、iphlpsvc への委譲、別 ISA のサービスからの結果を確認。導入先のネットワークはループバックだけで、Wintun デバイス、Tailscale IP、外部トラフィックの送受信は未検証。`50d9133a` で確認した読み取り専用の保存先は両媒体とも `matches=0 installed=0 service-error=1060`。
+
+### Windows App SDK との関係
+
+2026-12-29。[Tailscale 公式の MSI 手順](https://tailscale.com/docs/install/windows/msi) では v1.106 以降に `TS_WINUI=0` を指定すると Windows App SDK と Windowed UI が除外される。1.106.6 の私有媒体を `build/inchiki --msi-media "$MSI" tests/msifeatures/x86_64.exe` と ARM64 の検査 PE で確認した。
+
+- 両媒体の機能は Complete、その子の Core と UI、UI の子の WindowedUI。既定のレベルは各 1。条件表は Msix64 が未定義か OSBUILDNUMBER が 17763 未満なら WindowedUI を 0、Msix64 が定義されてビルドが 17763 以上かつ TS_WINUI が文字 0 なら 2 にする。
+- Core にクライアント、サービス、WinTun がある。UI の従来のクライアントと、WindowedUI の 4 つの構成要素は別。両方の MSI で `InstallWindowsAppRuntime` は 4001 番で `$tsguiDLL = 3` のときに要求される。インストールの手順 337 と 599 にはこの条件がない。判定を省略して先へ進めない。
+- [Windows App SDK のブートストラップ](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/use-windows-app-sdk-run-time) が Microsoft の純正パッケージの存在自体を必須とする場合、標準構成での同梱は独自実装の要件と衝突する。UI を省く設定でのサービス・CLI 検証とは分けて扱う。純正部品の導入や再配布はしていない。
