@@ -243,6 +243,73 @@ static void network_ports(void) {
     memset(&service_group, 0, sizeof service_group);
     service_mode = network_services = 0;
 }
+static void stored_pipe(void) {
+    static PipeStore store;
+    pipe_store = &store;
+    CHECK(!configure_service_pipe("") && !configure_service_pipe("/A") &&
+          !configure_service_pipe("Good/") && !configure_service_pipe("A/B/C") &&
+          !configure_service_pipe("Good/../B") && !configure_service_pipe("Good/abc\\dir") &&
+          !configure_service_pipe("Bad@/B") &&
+          !configure_service_pipe("0123456789/12345678901234567890"));
+    CHECK(!service_pipe.ch[0]);
+    CHECK(configure_service_pipe("Client/ipc") && !configure_service_pipe("Client/off"));
+    CHECK(name_equal_folded(&service_pipe_owner, &(Name){u"CLIENT"}));
+    static const u16 path[] = u"\\\\.\\PIPE\\ProtectedPrefix\\Administrators\\CLIENT\\IPC";
+    Message create = {.op = NewPipe, .a = 3, .b = 8, .c = 2, .n = sizeof path + 2};
+    memcpy(create.data, path, sizeof path - 2);
+    Message open = create;
+    open.op = OpenDisk;
+    open.n -= 4;
+    open.b = 0;
+    open.c = 3;
+    Name name;
+    CHECK(pipe_name(&create, &name, 4) && authorized_pipe_name(&name));
+    for (unsigned i = 18; i < open.n; i += 2) {
+        Message bad = create;
+        bad.data[i] = 0;
+        CHECK(!pipe_name(&bad, &name, 4));
+    }
+    Message wrong = create;
+    wrong.data[open.n - 2] = 'E';
+    CHECK(job_pipe_request(&wrong) && wrong.value == ~0ul && wrong.error == 5);
+    Message m = create;
+    CHECK(pipe_request(0, &m) && m.error == 5);
+    m = create;
+    CHECK(pipe_request(1, &m) && m.error == 5);
+    m = create;
+    m.inherit = 1;
+    CHECK(job_pipe_request(&m) && m.error == 5);
+    m = create;
+    m.a |= 0x40000000;
+    CHECK(job_pipe_request(&m) && m.error == 50);
+    m = create;
+    start_installed = 1;
+    CHECK(!job_pipe_request(&m));
+    start_installed = 0;
+    CHECK(job_pipe_request(&m) && !m.error && m.value);
+    u64 server = m.value;
+    for (unsigned i = 0; i < 3; ++i) {
+        m = open;
+        m.inherit = !i;
+        CHECK(pipe_request(i, &m) && m.error == 5);
+    }
+    m = open;
+    CHECK(!job_pipe_request(&m));
+    CHECK(pipe_request(0, &m) && !m.error);
+    Handle *client = lookup(0, m.value);
+    CHECK(client && client->side && client->pipe == lookup(2, server)->pipe);
+    m = (Message){.op = PipePeer, .value = server};
+    CHECK(job_pipe_request(&m) && !m.error && m.a == guest_pid(0));
+    m = (Message){.op = WriteDisk, .value = server + 4, .n = 2};
+    CHECK(job_pipe_request(&m) && m.error == 6 && !m.n);
+    CHECK(!job_pipe_request(&(Message){.op = CopyHandle, .value = server}));
+    release(client);
+    release(lookup(2, server));
+    m = (Message){.op = ReadDisk, .value = server, .n = 2};
+    CHECK(job_pipe_request(&m) && m.error == 6 && !m.n);
+    pipe_store = 0;
+    service_pipe_owner = service_pipe = (Name){0};
+}
 static void stored_network(void) {
     boot_network = service_mode = network_services = 1;
     clients = 3;
@@ -261,6 +328,7 @@ static void stored_network(void) {
     approved[2].consumed = 1;
     CHECK(!install_request_allowed(NetworkQuery));
     installing.connected = installing.registered = 1;
+    stored_pipe();
     Message *q = &job->pending;
     *q = (Message){.op = NetworkQuery, .a = InstallerPort};
     CHECK(!network_caller(2, q) && !network_caller(1, q));

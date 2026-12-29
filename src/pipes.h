@@ -110,9 +110,66 @@ static int pipe_path(const Message *m) {
     }
     return 1;
 }
+// A single endpoint chosen by the launcher. This models only one local
+// service and one controller, not the Windows token or ACL rules in general.
+static Name service_pipe, service_pipe_owner;
+static int configure_service_pipe(const char *pair) {
+    if (service_pipe.ch[0])
+        return 0;
+    Name name = {u"protectedprefix\\administrators\\"}, owner = {0};
+    unsigned p = 0, count = 0, segment = 0;
+    while (name.ch[p])
+        p++;
+    for (unsigned i = 0; pair[i]; ++i) {
+        // NameUnits includes the terminating zero. NewPipe carries the
+        // nine-character device prefix as well as this relative name.
+        if (p >= NameUnits - 10)
+            return 0;
+        unsigned c = (u8)pair[i];
+        if (c == '/' && !segment && count) {
+            segment = 1;
+            count = 0;
+            name.ch[p++] = '\\';
+            continue;
+        }
+        if (c >= 'A' && c <= 'Z')
+            c += 32;
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
+            return 0;
+        name.ch[p++] = c;
+        if (!segment)
+            owner.ch[count] = c;
+        count++;
+    }
+    if (!segment || !count)
+        return 0;
+    service_pipe = name;
+    service_pipe_owner = owner;
+    return 1;
+}
+static int authorized_pipe_name(const Name *name) {
+    return service_pipe.ch[0] && same_name(name, &service_pipe);
+}
+static int match_service_pipe(const u8 *data, unsigned n) {
+    if (!service_pipe.ch[0] || (n & 1) || n >= 2 * NameUnits)
+        return 0;
+    for (unsigned i = 0; i < n / 2; ++i) {
+        unsigned c = decode(data + 2 * i, 2);
+        if (c >= 'A' && c <= 'Z')
+            c += 32;
+        if (!c || c != service_pipe.ch[i])
+            return 0;
+    }
+    return !service_pipe.ch[n / 2];
+}
 static int pipe_name(const Message *m, Name *name, unsigned trailer) {
-    if (!pipe_path(m) || m->n <= 18 + trailer || m->n > FileBytes ||
-        !parse_units(name, m->data + 18, m->n - 18 - trailer, 0))
+    if (!pipe_path(m) || m->n <= 18 + trailer || m->n > FileBytes)
+        return 0;
+    if (match_service_pipe(m->data + 18, m->n - 18 - trailer)) {
+        *name = service_pipe;
+        return 1;
+    }
+    if (!parse_units(name, m->data + 18, m->n - 18 - trailer, 0))
         return 0;
     for (unsigned i = 0; name->ch[i]; i++)
         if (name->ch[i] >= 'A' && name->ch[i] <= 'Z')
@@ -137,6 +194,8 @@ static u32 create_pipe(unsigned owner, Message *m) {
     u32 direction = m->a & 3, type = m->b & (PipeMessage | PipeLocal);
     if (!pipe_name(m, &name, 4))
         return 123;
+    if (authorized_pipe_name(&name) && (owner != 2 || m->inherit))
+        return 5;
     if (!direction || !m->c || m->c > 255 || ((m->b & PipeReadMessage) && !(type & PipeMessage)))
         return 87;
     if ((m->a & ~0x40080003u) || (m->b & ~15u) || (u32)m->value > FileBytes ||
@@ -195,6 +254,8 @@ static u32 open_pipe(unsigned owner, Message *m, u32 *ms) {
     Name name = {0};
     if (!pipe_name(m, &name, 0))
         return 123;
+    if (authorized_pipe_name(&name) && (owner || m->inherit))
+        return 5;
     int wait = m->op == AwaitPipe;
     if (!wait && ((m->c & ~OverlappedOpen) != 3 || m->b || !m->a || m->a > 3))
         return 87;

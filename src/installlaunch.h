@@ -10,6 +10,35 @@ static int job_network_allowed(unsigned owner) {
            installing.status[1] != ServiceStopped &&
            installing.connected && installing.registered && net_host.phase == NetServing;
 }
+// The stored service may operate on its own server handles only.
+// Do not let generic ReadDisk/WriteDisk fall through to the filesystem.
+static int job_pipe_request(Message *m) {
+    if (!service_pipe.ch[0] || !job_network_allowed(2))
+        return 0;
+    if (m->op == NewPipe) {
+        Name name = {0};
+        if (!pipe_name(m, &name, 4) || !authorized_pipe_name(&name) || m->inherit) {
+            pipe_failure(m, 5);
+            return 1;
+        }
+        if (m->a & 0x40000000u) {
+            pipe_failure(m, 50);
+            return 1;
+        }
+    } else {
+        if (m->op != ListenPipe && m->op != DisconnectPipe && m->op != PipeInfo &&
+            m->op != PipeMode && m->op != PipePeek && m->op != PipeState &&
+            m->op != PipePeer && m->op != ReadDisk && m->op != WriteDisk &&
+            m->op != FlushDisk && m->op != TypeDisk)
+            return 0;
+        Handle *h = lookup(2, m->value);
+        if (!h || !h->pipe || h->side || !authorized_pipe_name(&h->pipe->name)) {
+            pipe_failure(m, 6);
+            return 1;
+        }
+    }
+    return pipe_request(2, m);
+}
 static u32 read_staged_image(const MemoryFile *f, unsigned pos, u8 *p, unsigned n) {
     return archive_read_range(f, pos, p, n, staged);
 }

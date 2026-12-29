@@ -91,6 +91,8 @@ static void sc_restore(void) {
         if (!saved_service.bound || !saved_service.name.ch[0] || saved_service.start != 2 ||
             !approved[2].reference || !same_name(&approved[2].name, &saved_service.image))
             fail("network service registration does not match image", 193);
+        if (service_pipe.ch[0] && !name_equal_folded(&saved_service.name, &service_pipe_owner))
+            fail("service pipe owner does not match registration", 5);
         installing.name = saved_service.name;
     }
     if (!saved_service.name.ch[0])

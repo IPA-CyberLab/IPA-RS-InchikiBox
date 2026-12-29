@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+export LC_ALL=C
+mkdir -p build/svclocal
+{
+    head -n2 tests/services/kernel32.def
+    { tail -n+3 tests/services/kernel32.def; tail -n+3 tests/pipes/kernel32.def; } | sort -u
+} >build/svclocal/kernel32.def
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/svclocal/$arch
+    mkdir -p "$out"
+    llvm-dlltool -m "$m" -d build/svclocal/kernel32.def -l "$out/kernel32.lib"
+    llvm-dlltool -m "$m" -d tests/services/advapi32.def -l "$out/advapi32.lib"
+    for role in job client; do
+        [[ ! -e $out/$role.exe ]]
+        src=tests/svclocal/client.c
+        flags=()
+        if [[ $role == job ]]; then
+            src=tests/services/job.c
+            flags=(-DLOCAL_JOB)
+        fi
+        clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+            -Wall -Wextra -Werror "${flags[@]}" -c "$src" -o "$out/$role.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/$role.exe" \
+            "$out/$role.obj" "$out/kernel32.lib" "$out/advapi32.lib"
+    done
+done
+(cd build/svclocal && sha256sum */*.exe >SHA256SUMS)
+cmp tests/svclocal/SHA256SUMS build/svclocal/SHA256SUMS

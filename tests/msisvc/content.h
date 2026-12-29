@@ -5,7 +5,13 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef ROUTE_JOB
+#ifdef LOCAL_JOB
+#define PRODUCT_NAME "InchikiBox Local Service"
+#define PRODUCT_X64 "{AC75D47B-7421-4659-8022-2C6AD89D60B1}"
+#define PRODUCT_A64 "{045689E2-0565-4FE7-A5E9-BFEB062679CE}"
+#define PACKAGE_X64 "{FA934923-91FE-4030-B0DF-617932EB2605}"
+#define PACKAGE_A64 "{B216D731-ADFB-4412-AEA1-9F7F56739BA6}"
+#elif defined(ROUTE_JOB)
 #define PRODUCT_NAME "InchikiBox Network Client"
 #define PRODUCT_X64 "{CA3F097B-2C9F-413F-A866-4A618DB798F1}"
 #define PRODUCT_A64 "{AC0E39E4-F006-4292-99F9-A66B03775C7F}"
@@ -64,7 +70,11 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef ROUTE_JOB
+#ifdef LOCAL_JOB
+    (void)arm;
+    REQUIRE(service_bytes == 5120u);
+    return "5120";
+#elif defined(ROUTE_JOB)
     REQUIRE(service_bytes == (arm ? 5632u : 5120u));
     return arm ? "5632" : "5120";
 #else

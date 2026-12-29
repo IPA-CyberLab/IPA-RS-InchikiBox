@@ -359,6 +359,9 @@ void boot(long *args) {
             read_blob(&font, 0, files[1], Capacity);
             font_data = font.data;
             font_length = font.used;
+        } else if (same_option((char *)files[0], "--service-pipe")) {
+            if (!configure_service_pipe((const char *)files[1]))
+                fail("invalid service pipe name", 0);
         } else if (same_option((char *)files[0], "--msi-action")) {
             if (!msi_action_key((const char *)files[1]))
                 fail("invalid MSI action key", 0);
@@ -449,6 +452,8 @@ void boot(long *args) {
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
     boot_network = count == 4 && same_option((char *)files[0], "--boot-network-service");
+    if (service_pipe.ch[0] && !boot_network)
+        fail("service pipe requires an approved stored network service", 0);
     if (boot_network && (!state_path || !state_scope[0] || !archive_capacity || media_path))
         fail("network service boot needs scoped package storage without media", 0);
     network_services = system_services || boot_network ||
@@ -504,7 +509,7 @@ void boot(long *args) {
              "--device a.exe d.sys | --driver-service [NAME] a.exe d.sys | "
              "--service [NAME] a.exe b.exe | --persistent-service a.exe b.exe | --boot-service a.exe b.exe | "
              "--boot-installed-service a.exe b.exe | "
-             "--boot-network-service client.exe host.exe service.exe | "
+             "[--service-pipe SERVICE/ENDPOINT] --boot-network-service client.exe host.exe service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe|"
              "--install-service a.exe host.exe|--install-start-service a.exe host.exe job.exe}",

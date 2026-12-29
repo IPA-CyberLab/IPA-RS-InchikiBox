@@ -2424,3 +2424,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 ### 稼働中と停止中の照会
 
 2026-12-29。起動後も、先に開始した依存サービスを自身の停止報告まで利用できるようにした。1 プロセスが同時に出せる要求は 1 件。処理中にもう片方が要求した場合、送信元専用の領域に残して順番に処理する。別の要求を待っている間に新たに届いた同じ側の重複要求や、インストール処理の入れ子は受理しない。制御側の終了時にサービスの照会が進行中なら、その照会の期限を維持し、応答後も停止処理全体の 10 秒を延長しない。
+
+## 保存したサービス専用の名前付きパイプ
+
+2026-12-29、日本語版 Windows 11 26H2 26300.10253。[パイプ名](https://learn.microsoft.com/en-us/windows/win32/ipc/pipe-names)、[アクセス制御](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)、[ConnectNamedPipe](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-connectnamedpipe)、[サーバー PID](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeserverprocessid) と [クライアント PID](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeclientprocessid) を参照した。
+
+`--service-pipe SERVICE/ENDPOINT` は `--boot-network-service` 専用。信頼する起動側が 2 要素を明示して、`\\.\pipe\ProtectedPrefix\Administrators\SERVICE\ENDPOINT` の 1 名だけを許可する。英数字・ハイフン・下線を受け付け、英字の大小を同一視する。登録名と SERVICE の一致、独立した参照 PE との照合、ワーカーごとの操作権を確認する。再起動したサービスだけがサーバーを作成でき、操作側だけが開ける。共有サービス、インストール処理中のサービス、継承や再発行は許可しない。通常のパイプ名の規則は変えない。
+
+自作の限定プロファイル。保護されたパイプのアクセス制御を Windows の管理者トークン、DACL、偽装の一般実装としては扱わない。ReadFile と WriteFile はサービス側ハンドルの種類と名前を確認し、専用のパイプ処理で完結する。ファイル操作への転送はしない。認証情報、実ホストの IPC と外部接続は扱わない。

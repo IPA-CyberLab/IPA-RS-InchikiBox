@@ -1,0 +1,76 @@
+#!/bin/bash
+# Use the same local endpoint name in concurrent, independent sessions.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in tests/{svclocal,msisetup,svcconfig} guest/{system,network}; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msilocal/PACKAGES.sha256 ]]; then tools/author-msi --local-service; fi
+cmp tests/msilocal/PACKAGES.sha256 build/msilocal/PACKAGES.sha256
+(cd build/msilocal && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+grant=(--service-pipe IBoxTest-F64A19D5/ctrl)
+expect_denied() {
+    local reason=$1 rc=0 expected=''
+    if [[ $reason == 'operation outside installer service profile' ]]; then expected=D; fi
+    shift
+    timeout 20 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 255 ]]
+    printf '%s' "$expected" | cmp - "$dir/out"
+    grep -Fq "$reason" "$dir/err"
+}
+prepare() {
+    local cpu=$1 net=$2 dir=$work/$3
+    mkdir "$dir"
+    local opts=(--package-mib 4 --state-scope "local/$3")
+    local save=("${opts[@]}" --state "$dir/volume")
+    cp "build/msilocal/$cpu/Files.msi" "$dir/media"
+    chmod 0400 "$dir/media"
+    timeout 12 build/inchiki "${opts[@]}" --create-state "$dir/volume"
+    timeout 24 build/inchiki "${save[@]}" --msi-media "$dir/media" \
+        --install-service "tests/msisetup/$cpu.exe" "guest/system/$net.exe" </dev/null >"$dir/out"
+    printf 'MsiInstallProduct=0' | cmp - "$dir/out"
+    unlink "$dir/media"
+    sha256sum "$dir/volume" >"$dir/SHA256SUMS"
+    local boot=(--process-image-dir 3 GuestApp --boot-network-service
+        "tests/svclocal/$net/client.exe" "guest/network/$net.exe" "tests/svclocal/$cpu/job.exe")
+    expect_denied 'pipe owner does not match registration' "${save[@]}" \
+        --service-pipe WrongService/ctrl "${boot[@]}"
+    expect_denied 'invalid service pipe name' "${save[@]}" --service-pipe S/../ctrl "${boot[@]}"
+    expect_denied 'service pipe requires' "${grant[@]}" "tests/svcconfig/$cpu.exe"
+    expect_denied 'operation outside installer service profile' "${save[@]}" "${boot[@]}"
+}
+exercise() {
+    local cpu=$1 net=$2 dir=$work/$3
+    local state=(--package-mib 4 --state-scope "local/$3" --state "$dir/volume")
+    for client in x86_64 aarch64; do
+        local value expected=''
+        value=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+        [[ ${#value} == 16 ]]
+        for ((i=15;i>=0;--i)); do expected+=${value:i:1}; done
+        printf '%s' "$value" | timeout 25 build/inchiki "${state[@]}" "${grant[@]}" \
+            --process-image-dir 3 GuestApp --boot-network-service "tests/svclocal/$client/client.exe" \
+            "guest/network/$net.exe" "tests/svclocal/$cpu/job.exe" >"$dir/out"
+        printf 'DLRC%sPSX' "$expected" | cmp - "$dir/out"
+        echo "Local pipe session=$3 job=$cpu network=$net client=$client peer PIDs and private round trip passed"
+    done
+    sha256sum -c --strict --quiet "$dir/SHA256SUMS"
+}
+for a in x86_64 aarch64; do
+    for b in x86_64 aarch64; do
+        prepare "$a" "$b" "${a//_/}-${b//_/}"
+    done
+done
+pids=()
+for a in x86_64 aarch64; do
+    for b in x86_64 aarch64; do
+        exercise "$a" "$b" "${a//_/}-${b//_/}" &
+        pids+=("$!")
+    done
+done
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+exit "$rc"

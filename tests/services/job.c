@@ -1,4 +1,7 @@
 #include "winsvc.h"
+#ifdef LOCAL_JOB
+#include "../svclocal/pipe.h"
+#endif
 #ifdef ROUTE_JOB
 #include "../svcroute/check.h"
 #endif
@@ -32,6 +35,9 @@ static void service_main(D argc, W **argv) {
     CHECK(status && SetServiceStatus(status, &report), 23);
     stop = CreateEventW(0, 1, 0, 0);
     CHECK(stop, 24);
+#ifdef LOCAL_JOB
+    listen_local();
+#endif
 #ifdef ROUTE_JOB
     query_network();
     mark('N');
@@ -41,6 +47,9 @@ static void service_main(D argc, W **argv) {
     report.accepted = 1;
     report.checkpoint = report.hint = 0;
     CHECK(SetServiceStatus(status, &report), 25);
+#ifdef LOCAL_JOB
+    handle_local();
+#endif
 #ifdef ROUTE_JOB
     // Run while the client is issuing its own queries or disconnecting.
     for (unsigned i = 0; i < 3; ++i)

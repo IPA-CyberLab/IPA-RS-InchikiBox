@@ -460,8 +460,12 @@ static void handle_request(unsigned i) {
         fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
-    if (job_worker(i) && !install_request_allowed(m->op))
-        fail("operation outside installer service profile", m->op);
+    if (job_worker(i) && !install_request_allowed(m->op)) {
+        if (!job_pipe_request(m))
+            fail("operation outside installer service profile", m->op);
+        respond(c);
+        return;
+    }
     if (device_mode && i == 1 && m->op != Diagnostic) {
         device_driver(c);
         return;

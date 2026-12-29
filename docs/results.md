@@ -2763,3 +2763,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、Linux x86-64。`tests/install-net-client` の自作 PE を更新し、起動時に加え RUNNING 後 3 回、停止通知の後 1 回も照会した。[更新版サービス](../tests/svcroute/SHA256SUMS) と [MSI](../tests/msiroute/PACKAGES.sha256) で各 ISA の 8 組とも DNRRPQSX と DNRPQSX、終了 0。`tests/scm.c` が送信順 2 通りの競合、誤配信の防止、重複の拒否、応答前のクライアント終了を検査。各組で実際に競合したかはアプリケーションの出力だけからは判定しない。
 
 [06a81817 での Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52435512846/job/162205475355) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52435512846/job/162205475012) は承認済みサービスの再開、異なる参照の拒否と状態の維持を通過した。
+
+### 同じパイプ名での複数セッション
+
+2026-12-29、Linux x86-64。`tools/svclocal-probe` と `tools/author-msi --local-service` が [自作 PE](../tests/svclocal/SHA256SUMS)、[インストーラー](../tests/msilocal/PACKAGES.sha256) の再生成手順。`tests/install-local-service` は保存済みサービスと共有プロセスの 4 組を別のセッションで並行起動し、各組で x64 と ARM64 のクライアントを順次起動。両端の PID、サービス管理側が返す PID、実行時に選んだ 16 バイトを 5 と 11 バイトに分けて送信し逆順にした応答を確認した。8 回とも終了 0、保存領域の SHA-256 は不変。名前の不一致、権限のない起動、許可していないプロセスでのパイプの作成も拒否。`tests/scm.c` は埋め込み NUL、他プロセスの作成・接続、継承、終了済みハンドルや別種の操作を検査する。実 Pod 間の隔離は未検証。
+
+[e87fee41 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52436377446/job/162208371769) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52436377446/job/162208371542) で起動時のネットワーク照会が成功。[b3fa53c3 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52429362916/job/162184729843) は PowerShell 7.6.11 と 5.1 で TLS 1.3 の証明書照合、一致しない証明書と未信頼証明書の拒否を確認した。標準 RDP の画面は未確認。
