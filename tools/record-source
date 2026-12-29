@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+arch=${1:-$(uname -m)}
+case $arch in x86_64|aarch64) ;; *) exit 2;; esac
+out="build/record-source-$arch"
+clang --target="$arch-linux-gnu" -O2 -std=gnu11 -Wall -Wextra -Werror \
+    -Wno-unused-function -ffreestanding -nostdinc -nostdlib -fno-stack-protector \
+    -static -fuse-ld=lld -Wl,-z,noexecstack src/record-source.c -o "$out"
+tools/audit "$out"
+if [[ $arch == "$(uname -m)" ]]; then tools/preflight "$out"; fi

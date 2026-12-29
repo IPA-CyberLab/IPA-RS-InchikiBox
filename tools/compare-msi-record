@@ -1,0 +1,44 @@
+#!/bin/bash
+# Compare two independently pinned MSI streams without loading a DLL or
+# saving its bytes. Comparison has no authority to register or run code.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+if (( $# != 7 )); then
+    echo 'usage: tools/compare-msi-record FIRST.msi SHA256 SECOND.msi SHA256 KEY LENGTH RECORD_SHA256' >&2
+    exit 2
+fi
+first=$1 left=$2 second=$3 right=$4 key=$5 bytes=$6 digest=$7
+[[ $key =~ ^[A-Za-z_][A-Za-z0-9_.]{0,54}$ && $bytes =~ ^[1-9][0-9]{0,6}$ &&
+   $bytes -le 4194304 && $digest =~ ^[0-9a-f]{64}$ &&
+   $left =~ ^[0-9a-f]{64}$ && $right =~ ^[0-9a-f]{64}$ && $left != "$right" ]] || exit 2
+for f in "$first" "$second"; do
+    [[ -f $f && ! -L $f && $(stat -c '%a %h %u' -- "$f") == "400 1 $(id -u)" ]] || exit 2
+done
+[[ ! "$first" -ef "$second" ]] || exit 2
+source_bin="build/record-source-$(uname -m)"
+tools/preflight "$source_bin"
+tools/preflight build/inchiki
+(cd tests/msidigest && sha256sum --strict --quiet -c SHA256SUMS)
+query() {
+    local actual
+    [[ $(sha256sum <"$1") == "$2  -" ]]
+    actual=$(timeout 45 build/inchiki --check-msi-media "$1" --args "$key" \
+        "tests/msidigest/$3.exe" </dev/null)
+    [[ $actual == "$bytes $digest" ]]
+}
+query "$first" "$left" x86_64
+query "$second" "$right" aarch64
+read_record() {
+    timeout 45 "$source_bin" "$key" "$bytes" "$2" "$digest" <"$1"
+}
+# Comparing empty streams would succeed if both readers rejected their
+# input. Require success from both processes independently of cmp.
+exec {fd}< <(read_record "$first" "$left")
+producer=$!
+rc=0
+read_record "$second" "$right" | cmp -s - "/proc/self/fd/$fd" || rc=1
+exec {fd}<&-
+wait "$producer" || rc=1
+[[ $rc == 0 && $(sha256sum <"$first") == "$left  -" && $(sha256sum <"$second") == "$right  -" ]]
+printf 'Two read-only MSI records match key=%s bytes=%s sha256=%s executed=False\n' "$key" "$bytes" "$digest"

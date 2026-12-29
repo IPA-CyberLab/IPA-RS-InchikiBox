@@ -2827,3 +2827,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、Linux x86-64（4.19.0-gvisor）。`source tools/workspace-env && tools/host && tests/install-tenants --service` と `tests/install-tenants --service-128` が合格した。自作プログラムだけで各試行につき AMD64 2 組、ARM64 2 組を同時に実行。前者では各 4 MiB、後者では各 128 MiB の保存用領域を使う。[MSI](../tests/msiscope/PACKAGES.sha256) は `tools/author-msi --tenant-service` で再生成する。保存後のトークン、サービス名と状態、ファイルのサイズと SHA-256、メモリ共有、ファイル、タイマー、UDP の相互隔離を確認した。隣の ISA 用イメージ 4 回とスコープ交換 8 回を全て拒否。担当セッションでのサービス再起動と停止を確認した。検査前後で 4 保存領域の SHA-256 は不変。
 
 2026-12-29、Linux x86-64。`tools/unit` に含む `tests/boundary.c` は CPU の 2 秒から 30 秒、アドレス空間の 32 MiB から 64 MiB への緩和要求後にも厳しい両上限を確認。試験プロセスで 32 MiB の追加マッピングは ENOMEM。隔離後の上限照会は EPERM。`tests/isolation` では状態、媒体、無関係のファイルとパイプについて 70 種類のワーカーと仲介側の権限を確認する。
+
+2026-12-29、`tests/installer-pin`。Linux x86-64 で通常、保護付き、大きな DLL の 3 構成と 2 命令セットの自作 MSI を比較した。各原本の全バイトが一致し、それぞれ 10 通りの不正指定や FD の誤用を空出力で拒否。内容の異なる自作 MSI に同じ DLL がある組も照合し、同一媒体の流用と異なる原本を拒否した。`tools/record-source aarch64` はクロスビルドと監査のみ。
+
+[0a2bea62 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452832946/job/162262863475) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452832946/job/162262863440) の CI は、サービスを登録する 4 セッションの試験とファイル記述子に対する 70 種類の権限制御を通過。ベアメタルの Kubernetes での測定は未実施。
+
+[Windows Server 2025 x64、f50ef91b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452016902/job/162260188716) の msichoiceref で、状態と数値は手元と一致したが `&Unlisted=3` は 0、手元は 3。未定義の機能とコンポーネントの比較を切り分けるため、[msistates](../tests/msistates/SHA256SUMS) を用意した。自作 MSI の開始時、CostInitialize、FileCost、CostFinalize 後に 8 個の項を各 7 通りで比較する。Windows のデスクトップやサービスを変更しない。

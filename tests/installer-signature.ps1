@@ -1,7 +1,11 @@
-# Windows reference only. Never open an installation session or extract
-# payloads. A trusted MSI signature grants no permission to run its DLLs.
+# Windows reference only. Never open an installation session. The optional
+# file policy test uses temporary private subjects and never loads a DLL.
 [CmdletBinding()]
-param([switch]$FetchPublicMedia, [switch]$CompareRevocation, [switch]$CompareUtility)
+param([switch]$FetchPublicMedia, [switch]$CompareRevocation, [switch]$CompareUtility,
+    [switch]$FilePolicy)
+if ($FilePolicy -and (!$FetchPublicMedia -or !$CompareRevocation)) {
+    throw 'File comparison requires the authenticated public media profile'
+}
 if ($CompareRevocation -and !$FetchPublicMedia) {
     throw 'Online comparison requires the pinned public media profile'
 }
@@ -12,6 +16,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/msidigest/subject.ps1"
 . "$PSScriptRoot/msidigest/image.ps1"
 . "$PSScriptRoot/msidigest/verify.ps1"
+. "$PSScriptRoot/msidigest/filesign.ps1"
 
 function Copy-InchikiPublicMsi([string]$Name, [IO.Stream]$OutStream, [long]$Bytes) {
     $handler = [Net.Http.HttpClientHandler]::new()
@@ -128,7 +133,7 @@ try {
         if ($env:GITHUB_ACTIONS -eq 'true') {
             Write-Host "::notice title=MSI signature::$cpu $version $status $kind cert_sha256=$id timestamp_present=$stamped"
         }
-        Test-InchikiBinaryStreams $cpu $file -CompareRevocation:$CompareRevocation -UtilityOnly:$CompareUtility
+        Test-InchikiBinaryStreams $cpu $file -CompareRevocation:$CompareRevocation -UtilityOnly:$CompareUtility -FilePolicy:$FilePolicy
     } finally { $locked.Dispose() }
 } finally {
     try { if ($owned) { [IO.File]::Delete($file) } }

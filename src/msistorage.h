@@ -14,10 +14,7 @@ enum {
     MsiKey = 0x2000,
     MsiOptional = 0x1000
 };
-typedef struct {
-    const u16 *s;
-    unsigned n;
-} MsiText;
+#include "msistreamname.h"
 typedef struct {
     MsiText name;
     unsigned type, width, start;

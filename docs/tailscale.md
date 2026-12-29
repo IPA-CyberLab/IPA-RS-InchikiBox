@@ -799,3 +799,25 @@ build/inchiki --inspect-msi-export "$MSIARM" TSCA CheckServiceDependencies guest
 Linux x86-64 の両 ISA の自作リーダーで、`build/inchiki --check-msi-media "$PRIOR" --args "$KEY" "tests/msidigest/$CPU.exe"` を実行した。キー Wix4UtilCA_X64 は 423704 バイト、Wix4UtilCA_A64 は 419096 バイト。長さと SHA-256 はそれぞれ [1.106.6 で固定した値](../tests/msidigest/streams.txt) に一致した。TSCA は両方とも長さだけが一致。ダイジェストが異なるため代用できない。
 
 比較用 Windows では `./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation -CompareUtility` を使う。別の MSI の全体のハッシュと Authenticode の検証を先に行い、汎用 DLL だけを同じ長さと SHA-256 で照合する。参照環境での比較、読み取り専用の検査、実行許可の判断は独立させる。どの照合も製品のインストール処理を呼ばない。
+
+### 手順 337 の 2 つの配布版を全バイト比較する
+
+2026-12-29。手元の Linux x86-64 で `tools/host && tools/record-source` の後に下記を実行した。`PRIOR` は対応する 1.106.5、`MSI` は 1.106.6。`OLDHASH` と `NEWHASH` はそれぞれの公開 SHA-256 で、ファイルの中から信頼の根拠を作らない。
+
+```bash
+source tools/workspace-env
+# AMD64。ARM64 の場合はこの行を cpu=arm64 にする
+cpu=amd64
+read -r machine key bytes digest < <(grep "^$cpu Wix" tests/msidigest/streams.txt)
+tools/compare-msi-record "$PRIOR" "$OLDHASH" "$MSI" "$NEWHASH" "$key" "$bytes" "$digest"
+```
+
+Wix4UtilCA_X64 は 423704 バイト、Wix4UtilCA_A64 は 419096 バイトの全体が合致した。各比較で x64 PE は前の版、ARM64 PE は導入対象の版を読み取った。実行する命令は自作のものだけ。599 の TSCA は両方とも別の識別値で対象外。
+
+[Windows Server 2025 x64、f2d23d54](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452218469/job/162260851320) で公式 1.106.6 AMD64 の MSI は Authenticode Valid。オンライン失効確認を有効にした発行者と時刻認証局のチェーンは、TSCA と Wix4UtilCA_X64 のいずれも署名時点で Valid。`Get-AuthenticodeSignature -Content` の結果はどちらも NotSigned。ファイル名を指定した OS の判定とは分ける。
+
+### メモリとファイルの署名ポリシーを区別する
+
+PowerShell 7.6 の [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) でファイルとメモリの判定を分ける。比較専用 Windows で `./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation -FilePolicy` を指定する。1.106.5 の汎用 DLL だけを比較する場合は `-CompareUtility` を追加する。通常のメモリ照会時は DLL を作成しない。
+
+追加のパスによる確認では、固定した MSI と DLL の各ダイジェスト、CMS、PE ハッシュ、タイムスタンプの一致後に限り、比較プロセスがワークスペースの使い捨てディレクトリでファイルを作成する。再度ハッシュを確認した読み取りロック中に、署名の種類、Windows の判定、署名者の一致とタイムスタンプの有無を確認する。終了処理で削除する。DLL のロード、インストール、証明書ストアの変更、成果物への追加を行わない。

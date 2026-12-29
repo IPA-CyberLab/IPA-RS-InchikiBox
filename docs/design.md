@@ -2524,3 +2524,13 @@ CAB の非選択ファイルも境界と展開内容を検査する。後続フ�
 ### 資源上限の読み戻し
 
 2026-12-29。Linux [getrlimit / prlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)、[mmap](https://man7.org/linux/man-pages/man2/mmap.2.html)、[seccomp filter](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html) を参照。設定直後にソフトとハードの両上限を再照会し、継承した厳しい方を超える場合は起動を拒否する。非対話のインストール試験ではワーカー 2 個と仲介 1 個それぞれで CPU 2 秒、アドレス空間 32 MiB 以下。全体の cgroup 制限と実測 RSS は別に評価する。フィルター適用後の直接の上限操作も禁止する。
+
+### 独立した 2 媒体の同じ名前のレコードを比較する
+
+2026-12-29。[MS-CFB 仕様](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b)、Windows Installer 5.0 の [Binary](https://learn.microsoft.com/en-us/windows/win32/msi/binary-table) と [_Streams](https://learn.microsoft.com/en-us/windows/win32/msi/-streams-table)、Linux の [pread](https://man7.org/linux/man-pages/man2/pread.2.html) と [stat](https://man7.org/linux/man-pages/man2/fstat.2.html) を参照した。
+
+試作でゲストの標準出力に約 420 KiB を流したところ、両リーダーとも 65536 の IPC 予算で停止した。この試作は配布に含めない。ゲストは固定済みの msidigest で Binary 行を検査して長さと SHA-256 を返す。別途、明示した 2 組の媒体とレコードの識別値をホスト側で照合する。
+
+比較専用の `tools/record-source` が生成する補助プロセスは PE の実行系を持たない。入力は所有者専用 0400 の単一リンクの通常ファイル、出力はパイプ限定。追加の FD は継承しない。指定した媒体の全体と、4 MiB 以内の `Binary.<key>` の双方の SHA-256 を検証するまでバイトを出さない。専用の seccomp フィルターは標準入力の位置指定読み取り、標準出力への書き込み、終了だけを許す。CPU 上限 8 秒、アドレス空間上限 32 MiB。通常のゲストや仲介プロセスの出力権限と予算は変更しない。
+
+`tools/compare-msi-record` は 2 プロセスの出力を匿名パイプで比較する。両プロセスの終了値、全バイトの一致、媒体の不変性を要求する。内容が同じ MSI 同士は比較の入力にできない。操作者が信頼できる別経路で媒体とレコードの識別値を確認する必要がある。比較結果を実行許可リストに追加しない。

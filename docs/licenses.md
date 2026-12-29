@@ -872,3 +872,9 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 資源上限の読み戻しは独自の Linux システムコール実装を使う。新規ライブラリはない。
 
 2026-12-29。[Tailscale 利用規約](https://tailscale.com/terms) 2.1～2.4、[WiX 6.0.2 の許諾原文](https://github.com/wixtoolset/wix/blob/v6.0.2/LICENSE.TXT)、[同リリースの利用条件](https://github.com/wixtoolset/wix/releases/tag/v6.0.2) を確認。対象の MSI に含まれる個々のバイナリの由来を日付やファイル名から確定しない。比較用 1.106.5 と導入対象 1.106.6 は依頼されたアプリの非公開の入力。WiX のビルドツールやライブラリは採用せず、アップストリームのソース、DLL、NuGet、生成コードをサーバーや配布物に含めない。MS-RL と保守費の適用範囲や商用利用条件が未確定の構成を依存に加えない。
+
+2026-12-29。record-source は本体の CFB 処理と SHA-256 を再利用する独自のホスト向け比較用補助プログラム。MIT、既存の Clang と LLD 18.1.3 で libc なしの静的 ELF をビルドする。既存のビルド専用シェル、sha256sum、cmp と自作 msidigest PE を使う。Linux 配布用ランタイムと Windows クライアントには追加しない。配布元の DLL を成果物や自作 PE に含めない。
+
+msistates は自作の MSI と Windows API 宣言だけを含む MIT の比較用プログラム。既存の Clang、llvm-dlltool、LLD 18.1.3 で CRT なしの PE を生成する。新規依存なし。
+
+2026-12-29。ファイル署名の照合は参照環境にある PowerShell 7.6 と .NET 10.0 の機能だけを使う。公開 MSI の照合専用ファイルは一時入力とし、アーカイブやサーバーに含めない。再許諾とホスティング権はこの試験の対象外。

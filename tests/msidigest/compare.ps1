@@ -1,7 +1,7 @@
 # The only executable is our original reader. Input is the pinned and
 # authenticode-checked MSI kept open by installer-signature.ps1.
 function Test-InchikiBinaryStreams([string]$Machine, [string]$MediaPath, [switch]$CompareRevocation,
-    [switch]$UtilityOnly) {
+    [switch]$UtilityOnly, [switch]$FilePolicy) {
     $guest = switch ($Machine) {
         'amd64' { 'x86_64' }
         'arm64' { 'aarch64' }
@@ -56,7 +56,7 @@ function Test-InchikiBinaryStreams([string]$Machine, [string]$MediaPath, [switch
                     throw "MSI stream mismatch cpu=$Machine key=$key result=$actual"
                 }
                 Write-Host "MSI Binary cpu=$Machine reader=$hash key=$key size_sha256=$actual dll_executed=False"
-                Test-InchikiComponent $MediaPath $Machine $key $actual -CompareRevocation:$CompareRevocation
+                Test-InchikiComponent $MediaPath $Machine $key $actual -CompareRevocation:$CompareRevocation -FilePolicy:$FilePolicy
                 if ($env:GITHUB_ACTIONS -eq 'true') {
                     Write-Host "::notice title=MSI Binary::$Machine $key $actual"
                 }

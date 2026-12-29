@@ -1,8 +1,8 @@
 # Separate reference measurement. A media signature does not authenticate
 # the publisher of an embedded component. Never use this output to approve
-# executable code, modify certificate stores, or save data from the stream.
+# executable code, modify certificate stores, or publish any component.
 function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Key, [string]$Identity,
-    [switch]$CompareRevocation) {
+    [switch]$CompareRevocation, [switch]$FilePolicy) {
     if (!('InchikiReadOnlyMsi' -as [type])) {
         Add-Type -Path (Join-Path $PSScriptRoot 'ReadOnlyMsi.cs')
     }
@@ -30,6 +30,13 @@ function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Ke
                 Write-Warning "Incomplete or rejected online chain for $Machine $Key"
             }
         }
+        if ($FilePolicy) {
+            if (!$CompareRevocation -or $measurement.Stage -cne 'Match' -or
+                $measurement.Stamp.Stage -cne 'Bound' -or $measurement.Stamp.InTime -ne $true) {
+                throw 'No validated file comparison subject'
+            }
+            Test-InchikiFileSignature $bytes $hash $measurement.Certificate $Machine $Key
+        }
         $status = $result.Status
         $kind = $result.Kind
         $valid = $result.Verified
@@ -41,7 +48,7 @@ function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Ke
             Write-Host "::notice title=MSI component::$Machine $Key $status $kind verified=$valid"
         }
         if (!$valid) {
-            Write-Warning "No independent Windows signature validation for $Machine $Key"
+            Write-Warning "No Windows blob signature validation for $Machine $Key"
         }
     } finally {
         [Array]::Clear($bytes, 0, $bytes.Length)

@@ -1,0 +1,83 @@
+#!/bin/bash
+# The media are ours, including all data and both executable payloads.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+umask 077
+for d in tests/{msidll,msiguard,msipair,msidigest}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+tools/record-source
+reader="build/record-source-$(uname -m)"
+tools/preflight "$reader"
+tools/preflight build/inchiki
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+sha() { sha256sum <"$1" | cut -d' ' -f1; }
+attempt() {
+    local wanted=$1
+    shift
+    local status=()
+    # The helper will only write to a pipe. Check that failed reads
+    # do not expose a prefix, even on a last-byte digest mismatch.
+    timeout 18 "$reader" "$@" <"$media" | cat >"$work/out" && status=("${PIPESTATUS[@]}") || status=("${PIPESTATUS[@]}")
+    if [[ ${status[0]} != "$wanted" || ${status[1]} != 0 ]]; then
+        echo "Reference expected=$wanted actual=${status[*]}" >&2
+        exit 1
+    fi
+    if [[ $wanted == 0 ]]; then cmp "$original" "$work/out"; else [[ ! -s $work/out ]]; fi
+}
+for suite in msidll msiguard msipair; do
+    flag=--dll
+    if [[ $suite == msiguard ]]; then flag=--guarded-action; fi
+    if [[ $suite == msipair ]]; then flag=--pair; fi
+    if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
+    cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
+    (cd "build/$suite" && sha256sum --strict --quiet -c PACKAGES.sha256)
+    for arch in x86_64 aarch64; do
+        media="$work/$suite-$arch.msi"
+        cp "build/$suite/$arch/Files.msi" "$media"
+        chmod 0400 "$media"
+        before=$(sha "$media")
+        original=tests/$suite/$arch/Actions.dll
+        key=GuestActions
+        if [[ $suite == msipair ]]; then
+            original=tests/$suite/$arch/Verify.dll
+            key=Quality
+        fi
+        n=$(stat -c%s "$original")
+        sum=$(sha "$original")
+        last=0
+        if [[ ${sum:63} == 0 ]]; then last=1; fi
+        attempt 2 '1Bad' "$n" "$before" "$sum"
+        attempt 2 "$key" "0$n" "$before" "$sum"
+        attempt 2 "$key" 4194305 "$before" "$sum"
+        attempt 4 "$key" "$n" "${before:0:63}" "$sum"
+        attempt 5 Other "$n" "$before" "$sum"
+        attempt 5 "$key" "$((n-1))" "$before" "$sum"
+        attempt 6 "$key" "$n" "$before" "${sum:0:63}$last"
+        attempt 6 "$key" "$n" "$before" "${sum}0"
+        attempt 0 "$key" "$n" "$before" "$sum"
+        chmod 0600 "$media"
+        attempt 3 "$key" "$n" "$before" "$sum"
+        chmod 0400 "$media"
+        rc=0
+        timeout 18 "$reader" "$key" "$n" "$before" "$sum" <"$media" >"$work/out" || rc=$?
+        [[ $rc == 3 && ! -s $work/out && $(sha "$media") == "$before" ]]
+        echo "MSI record $suite $arch compared $n bytes, ten empty rejections"
+    done
+done
+for arch in x86_64 aarch64; do
+    a="$work/msidll-$arch.msi"
+    b="$work/msipair-$arch.msi"
+    original="tests/msidll/$arch/Actions.dll"
+    pin=(GuestActions "$(stat -c%s "$original")" "$(sha "$original")")
+    tools/compare-msi-record "$a" "$(sha "$a")" "$b" "$(sha "$b")" "${pin[@]}"
+    rc=0
+    tools/compare-msi-record "$a" "$(sha "$a")" "$a" "$(sha "$a")" "${pin[@]}" >"$work/out" || rc=$?
+    [[ $rc == 2 && ! -s $work/out ]]
+    rc=0
+    c="$work/msiguard-$arch.msi"
+    tools/compare-msi-record "$a" "$(sha "$a")" "$c" "$(sha "$c")" "${pin[@]}" >"$work/out" || rc=$?
+    [[ $rc != 0 && ! -s $work/out ]]
+done
