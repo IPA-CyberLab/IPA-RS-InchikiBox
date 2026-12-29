@@ -2914,3 +2914,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 保護付き DLL の再初期化
 
 2026-12-29、Linux x86-64。`tests/guard-reload` で x64 は `two=1 high-clear=1 new=1`、ARM64 は `two=1 high-clear=0 new=1`。[guardruns](../tests/guardruns/SHA256SUMS) の 2 重の参照取得と解放を 25 組まで実行し、26 組目で上限を検出した。`tests/systems.c` の合成入力で取得エラー、短い読み取り、割り込み、ゼロ、予約値、重複、再取得後の成功と打ち切りを検査。ホストの 64 ビットのマスクの維持と使用済みスロットの破棄も確認した。各テストの失敗時にも保護用乱数は表示しない。
+
+### 単体版と一括配布版のオフライン比較
+
+2026-12-29、Linux x86-64。`tools/unit` の対象のうち mszip、lzx、compound を個別に実行して成功。長さ 16 の符号、反復符号 19 の過長・入れ子拒否、辞書一周、フレーム間の参照、終端・切断、E8 変換前の履歴と通常 MSI での LZX 拒否を確認。`tests/installer-pin`、`tests/archive-input`、`tests/bundle-record` の順に実行。自作の 2 種の 9728 バイト MSI の照合と、各 8 件の拒否に成功。通常ファイル出力、別名、媒体破損、メンバー外の破損も拒否。比較リーダーは aarch64 にクロスビルドのみ。物理 ARM64 はこの時点で未検証。Tailscale 媒体による比較、導入失敗と再現手順は [専用記録](tailscale.md) を参照。

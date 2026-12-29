@@ -2598,3 +2598,11 @@ AMD64 ゲストでは検証済みのロード構成が指す既定値に限り�
 2026-12-29、[Windows Server 2025 x64 による比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460992405/job/162289572556) の guardload は `two=1 high-clear=1 new=1`。ロード構成の既定値をローダーが初期化した DLL に限り、2 回目以降の有効化で独立した乱数に更新する。データの復元後、TLS と DLL 通知より前に適用する。同一参照が残る LoadLibrary は再初期化しない。
 
 [Linux getrandom(2)](https://man7.org/linux/man-pages/man2/getrandom.2.html) の 256 バイト以内に収め、ワーカーの生成後、seccomp 前に通常 48 バイト、動的ロードが必要な場合は 240 バイトを取得する。再ロード 24 回分の乱数を予約し、不要な場合や使用のたびに破棄。使い切ったら診断を出して停止する。アプリの値は変更しない。フィルターにシステムコールを追加しない。
+
+### 配布媒体の独立した比較経路
+
+2026-12-29。単体 MSI と一括配布版は署名対象も SHA-256 も異なる。一括版内の MSI が単体版と一致することを確認してから、両方の Binary 行を読み比べる。前版との比較で異なる行を流用しない。同一発行者の別の配布物であり、発行者の侵害には耐えない。署名判定、配布経路の確認、個別の実行許可、顧客間の隔離は各々の検査が必要。
+
+[比較用リーダー](../src/cabinet-source.c) には外側の長さ上限 512 MiB、CAB の位置と長さ、1 始まりのメンバー番号、期待長、外側と内側の SHA-256 を明示する。通常の MSI 処理は従来の 256 MiB 制限と圧縮方式のまま。CAB のファイル名をホストのパスに使わず、外側の実行形式やスクリプトは解釈しない。所有者のみ読み出せる通常ファイルを共有ロックし、128 KiB ごとのダイジェストも保持する。全体の一致、末尾までの復号、該当部分の長さとダイジェストを確認後、`--copy` の場合だけ再読時にも各ブロックを照合しパイプへ送る。転送中の失敗を含め終了値の確認が必要。CPU 32 秒、仮想メモリ 32 MiB、seccomp 後の入出力は fd 0 の位置指定読み取り、fd 1 の書き込みに限定する。
+
+[MS-CAB v20110304 形式 1.3](https://download.microsoft.com/download/4/D/A/4DA14F27-B4EF-4170-A6E6-5B1EF85B1BAA/%5BMS-CAB%5D.pdf)、[FCIAddFile](https://learn.microsoft.com/en-us/windows/win32/api/fci/nf-fci-fciaddfile)、[MS-PATCH 14.0、2025-05-20](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-patch/cc78752a-b4af-4eee-88cb-01f4d8a4c2bf) の共通の符号化規則を参照した。[CAB 用の LZX](../src/lzx.h) は単一フォルダー、15～21 ビットの辞書、32 KiB フレーム、verbatim/aligned/非圧縮のブロック、差分符号長、距離履歴、E8 変換に対応。参照辞書を使う LZX DELTA、分割 CAB、任意の拡張や複数フォルダーは対象外。

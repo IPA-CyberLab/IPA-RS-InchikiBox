@@ -1,0 +1,25 @@
+# Shared comparison after the caller has validated its two outer pins.
+source_bin="build/record-source-$(uname -m)"
+tools/preflight "$source_bin"
+(cd tests/msidigest && sha256sum --strict --quiet -c SHA256SUMS)
+query() {
+    local actual
+    [[ $(sha256sum <"$1") == "$2  -" ]]
+    actual=$(timeout 45 build/inchiki --check-msi-media "$1" --args "$key" \
+        "tests/msidigest/$3.exe" </dev/null)
+    [[ $actual == "$bytes $digest" ]]
+}
+query "$first" "$left" x86_64
+query "$second" "$right" aarch64
+read_record() {
+    timeout 45 "$source_bin" "$key" "$bytes" "$2" "$digest" <"$1"
+}
+# Comparing empty streams would succeed if both readers rejected their
+# input. Require success from both processes independently of cmp.
+exec {fd}< <(read_record "$first" "$left")
+producer=$!
+rc=0
+read_record "$second" "$right" | cmp -s - "/proc/self/fd/$fd" || rc=1
+exec {fd}<&-
+wait "$producer" || rc=1
+[[ $rc == 0 && $(sha256sum <"$first") == "$left  -" && $(sha256sum <"$second") == "$right  -" ]]

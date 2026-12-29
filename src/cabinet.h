@@ -42,8 +42,11 @@ static int cab_same(const u8 *a, const u8 *b) {
     }
     return *a == *b;
 }
-static u32 cab_open(Cabinet *c, CabRead read, void *source, u32 bytes) {
-    if (!read || bytes < 44 || bytes > CabLimit)
+// Only the separate offline archive reader opts into LZX and a larger
+// input. The normal MSI path retains the original limit and codecs.
+static u32 cab_open_range(Cabinet *c, CabRead read, void *source, u32 bytes, unsigned limit,
+                          int lzx) {
+    if (!read || bytes < 44 || bytes > limit)
         return CabBad;
     c->read = read;
     c->source = source;
@@ -82,7 +85,9 @@ static u32 cab_open(Cabinet *c, CabRead read, void *source, u32 bytes) {
     if (!c->blocks || c->position >= bytes || c->position <= at ||
         c->blocks > (bytes - c->position) / 9)
         return CabBad;
-    if (c->compression > 1)
+    if (c->compression > 1 &&
+        (!lzx || (c->compression & 0xe0ff) != 3 || (c->compression >> 8) < 15 ||
+         (c->compression >> 8) > 21))
         return CabUnknown;
     unsigned end = c->position < have ? c->position : have;
     unsigned total = 0;
@@ -90,7 +95,7 @@ static u32 cab_open(Cabinet *c, CabRead read, void *source, u32 bytes) {
         if (at > end || end - at < 18)
             return CabBad;
         u32 size = decode(h + at, 4);
-        if (decode(h + at + 4, 4) != total || size > CabLimit - total)
+        if (decode(h + at + 4, 4) != total || size > limit - total)
             return CabBad;
         if (decode(h + at + 8, 2) || (decode(h + at + 14, 2) & ~0xa7u))
             return CabUnknown;
@@ -114,6 +119,9 @@ static u32 cab_open(Cabinet *c, CabRead read, void *source, u32 bytes) {
         return CabBad;
     c->unpacked = total;
     return 0;
+}
+static u32 cab_open(Cabinet *c, CabRead read, void *source, u32 bytes) {
+    return cab_open_range(c, read, source, bytes, CabLimit, 0);
 }
 static u32 cab_checksum(const u8 *data, unsigned length) {
     u32 check = 0;
@@ -143,8 +151,10 @@ static u32 cab_read_body(Cabinet *c, unsigned offset, u8 *out, unsigned n) {
     }
     return n ? c->read(c->source, offset, out, n) : 0;
 }
-static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
-    if (!store || !c->read || c->block)
+typedef int (*CabDecoder)(void *, const u8 *, unsigned, u8 *, unsigned, int);
+static u32 cab_frames(Cabinet *c, CabStore store, void *dest, u8 *packet, unsigned capacity,
+                      CabDecoder decoder, void *state) {
+    if (!store || !c->read || c->block || (c->compression > 1 && !decoder))
         return CabBad;
     unsigned written = 0;
     for (unsigned i = 0; i < c->blocks; i++) {
@@ -157,19 +167,23 @@ static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
             return err;
         c->position += 8;
         unsigned n = decode(header + 4, 2), raw = decode(header + 6, 2);
-        if (!n || n > ZipInput || n > c->size - c->position || !raw || raw > ZipWindow ||
+        if (!n || n > capacity || n > c->size - c->position || !raw || raw > ZipWindow ||
             raw > c->unpacked - written)
             return CabBad;
-        err = cab_read_body(c, c->position, c->packet, n);
+        err = cab_read_body(c, c->position, packet, n);
         if (err)
             return err;
         c->position += n;
         u32 expected = decode(header, 4);
-        if (expected && (cab_checksum(c->packet, n) ^ decode(header + 4, 4)) != expected)
+        if (expected && (cab_checksum(packet, n) ^ decode(header + 4, 4)) != expected)
             return CabCheck;
-        const u8 *output = c->packet;
-        if (c->compression) {
-            if (!mszip(&c->zip, c->packet, n, c->buffer, raw))
+        const u8 *output = packet;
+        if (c->compression > 1) {
+            if (!decoder(state, packet, n, c->buffer, raw, i + 1 == c->blocks))
+                return CabBad;
+            output = c->buffer;
+        } else if (c->compression) {
+            if (!mszip(&c->zip, packet, n, c->buffer, raw))
                 return CabBad;
             output = c->buffer;
         } else if (raw != n)
@@ -180,4 +194,7 @@ static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
         written += raw;
     }
     return written == c->unpacked && c->position == c->size ? 0 : CabBad;
+}
+static u32 cab_extract(Cabinet *c, CabStore store, void *dest) {
+    return cab_frames(c, store, dest, c->packet, ZipInput, 0, 0);
 }

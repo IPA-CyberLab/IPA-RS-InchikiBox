@@ -874,3 +874,29 @@ build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
 [15e5d1c3 の Windows 11 ARM64 25H2、26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52454691251/job/162268916722) で 1.106.6、1.106.5 とも MSI の Authenticode は Valid。Wix4UtilCA_A64 の 419096 バイトの SHA-256 が一致。両者でオンラインの発行者と時刻認証局のチェーン、ファイルでの署名判定は Valid。比較環境で実行していない。
 
 2026-12-29、同じ Linux x86-64 で手順 337 だけを許可し ARM64 版を初めて試験した。本体は上記 x64 版と同じ `9cec9f81b88354dd6bf9ee6821b84849b7c10d6bc9f1d25c85718051de2620f6`。再現は x64 の導入コマンドでスコープを `isolated/arm64`、媒体と独立の原本を ARM64 用、キーを Wix4UtilCA_A64、申請側とサービス側を両方 aarch64.exe とする。実行は MRS CurrentEL で停止、終了 255。発行済み状態不変、製品 0、サービス 1060、ファイル 3。
+
+### 一括版の照合と 2 本の DLL を指定した実行
+
+2026-12-29。[a71889ca の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52464413872/job/162300808373) で一括版 1.106.6 の Authenticode は Valid、Tailscale Inc.、上記の証明書ピンと一致、時刻証明あり。一括版は実行しない。[個々の MSI と DLL の Windows 検査](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52454691251/job/162268917160) と併用した。TSCA は現在版のファイルで署名が Valid、同じ発行者で時刻証明あり。前版の異なるバイト列は使わない。
+
+Linux x86-64 で、ワークスペース内に個別に取得・検証した原本（各 0400、単一リンク）を用いた。`full` は一括版、`msi` は単体 amd64 MSI、`old` は 1.106.5 の単体 amd64 MSI を指す。作業先は非公開とし、各コマンドの成功を確認して一時ファイルを削除する。自作データの試験は `tests/installer-pin && tests/archive-input && tests/bundle-record`。下記は読み取りのみ。
+
+```bash
+set -euo pipefail
+source tools/workspace-env
+umask 077
+tools/record-source
+tools/cabinet-source
+bundle_hash=ab034eff1f5b85f0d0ef884de7e9607178533e5d850207e77e2b4dbedfceb987
+amd64_hash=9b7bef47bc3b6eb717118fc591413321eb0737c59b801c5347ec71dd25cab38b
+arm64_hash=a1eee062b29e7cb4464e212d29aa7f2c7dad526ba2ac710d1d8070515e0b0e99
+record_hash=50a53c0406dab879b41acb99a008ca6269201f16688cadd328814dec2935cc2e
+reader=build/cabinet-source-$(uname -m)
+"$reader" "$bundle_hash" 1106192 361782697 1 171610112 "$amd64_hash" <"$full" | cat
+"$reader" "$bundle_hash" 1106192 361782697 2 178188288 "$arm64_hash" <"$full" | cat
+tools/compare-bundle-record "$full" "$bundle_hash" 1106192 361782697 1 "$msi" "$amd64_hash" TSCA 3300856 "$record_hash"
+```
+
+両 MSI のハッシュが一致。x64 では MSI 全バイト、さらに TSCA の全バイトの一致を確認。再現時も署名検査と隔離試験の後、私有の新規作業ディレクトリで `"$reader" "$bundle_hash" 1106192 361782697 1 171610112 "$amd64_hash" --copy <"$full" | dd bs=1M of=inner.msi conv=excl status=none`、`chmod 0400 inner.msi`、`cmp inner.msi "$msi"`、`build/record-source-$(uname -m) TSCA 3300856 "$amd64_hash" "$record_hash" <inner.msi | cat >Product.dll`。0400 に設定してサイズ・ハッシュを再確認する。上の x64 手順 337 の導入コマンドに `--msi-action TSCA --peer-dll "$dir/Product.dll"` を `--install-service` の前で追加。Utility.dll は従来通り `old` から取得する。
+
+0306eae6 の Linux x86-64 本体 SHA-256 `188b1c8cdd95b12618a5f7b5724267385c7a422212e3d96c60dc448e3d82b6a3`、自作の 2 本の DLL、4 セッションと 128 MiB のサービス導入隔離を通して試行。手順 599 のキー未承認の停止は解消。外部通信を遮断した導入は未処理のゲスト例外 0xc0000005、終了 255。手順 599 の成功は未確認。発行済み状態は不変、製品 0、サービス 1060、ファイル 3。Tailscale 起動、ログイン、RDP は未到達。

@@ -260,6 +260,11 @@ static void cabinets(void) {
     wire[30] = 0;
     wire[42] = 3;
     CHECK(cabinet_test(73) == CabUnknown);
+    wire[43] = 18;
+    CHECK(cabinet_test(73) == CabUnknown);
+    CHECK(cab_open_range(&folder, cab_memory, wire, 73, 73, 1) == CabOk);
+    CHECK(cab_extract(&folder, receive, decoded) != CabOk);
+    wire[43] = 0;
     wire[42] = 0;
     wire[48] = 1;
     CHECK(cabinet_test(73) == CabBad);

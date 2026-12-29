@@ -1,0 +1,39 @@
+#!/bin/bash
+# Read a member from a separately signed distribution. The embedded MSI
+# must agree with the standalone one in its entirety. Never run the media.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+umask 077
+if (( $# != 10 )); then
+    echo 'usage: tools/compare-bundle-record ARCHIVE SHA256 START EXTENT MEMBER MSI SHA256 KEY LENGTH RECORD_SHA256' >&2
+    exit 2
+fi
+bundle=$1 outer=$2 start=$3 extent=$4 member=$5 second=$6 right=$7 key=$8 bytes=$9 digest=${10}
+[[ $key =~ ^[A-Za-z_][A-Za-z0-9_.]{0,54}$ && $bytes =~ ^[1-9][0-9]{0,6}$ &&
+   $bytes -le 4194304 && $digest =~ ^[0-9a-f]{64}$ &&
+   $outer =~ ^[0-9a-f]{64}$ && $right =~ ^[0-9a-f]{64}$ && $outer != "$right" &&
+   $start =~ ^(0|[1-9][0-9]{0,8})$ && $extent =~ ^[1-9][0-9]{0,8}$ &&
+   $member =~ ^[1-9][0-9]{0,4}$ ]] || exit 2
+for f in "$bundle" "$second"; do
+    [[ -f $f && ! -L $f && $(stat -c '%a %h %u' -- "$f") == "400 1 $(id -u)" ]] || exit 2
+done
+[[ ! "$bundle" -ef "$second" ]] || exit 2
+reader="build/cabinet-source-$(uname -m)"
+tools/preflight "$reader"
+tools/preflight build/inchiki
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+first="$work/member.msi"
+length=$(stat -c %s -- "$second")
+((length > 0 && length <= 268435456)) || exit 2
+timeout 180 "$reader" "$outer" "$start" "$extent" "$member" "$length" "$right" --copy <"$bundle" |
+    dd bs=1M of="$first" conv=excl status=none
+chmod 0400 "$first"
+cmp -s -- "$first" "$second"
+# Both MSI digests must now be equal. The outer pin was checked separately.
+left=$right
+source tools/compare-records-common
+[[ $(sha256sum <"$bundle") == "$outer  -" ]]
+printf 'Archive and standalone MSI match member=%s bytes=%s key=%s bytes=%s sha256=%s executed=False\n' \
+    "$member" "$length" "$key" "$bytes" "$digest"

@@ -1,0 +1,59 @@
+#!/bin/bash
+# Build an uncompressed one-file cabinet around an independently built MSI.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+umask 077
+if [[ ! -e build/msidll/PACKAGES.sha256 ]]; then tools/author-msi --dll; fi
+cmp tests/msidll/PACKAGES.sha256 build/msidll/PACKAGES.sha256
+(cd build/msidll && sha256sum --strict --quiet -c PACKAGES.sha256)
+(cd tests/msidll && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+sha() { sha256sum <"$1" | cut -d' ' -f1; }
+le16() { printf '%b' "$(printf '\\x%02x\\x%02x' "$(($1 & 255))" "$(($1 >> 8))")"; }
+refuse() {
+    local rc=0
+    tools/compare-bundle-record "$@" >"$work/out" || rc=$?
+    [[ $rc != 0 && $rc != 124 && ! -s $work/out ]]
+}
+for arch in x86_64 aarch64; do
+    bundle="$work/$arch.cab"
+    msi="$work/$arch.msi"
+    original="tests/msidll/$arch/Actions.dll"
+    cp "build/msidll/$arch/Files.msi" "$msi"
+    bytes=$(stat -c %s "$msi")
+    ((bytes > 0 && bytes <= 32768))
+    extent=$((70 + bytes))
+    {
+        printf '0123456789abcdef'
+        printf 'MSCF\0\0\0\0'
+        le16 "$extent"
+        printf '\0\0\0\0\0\0\x2c\0\0\0\0\0\0\0'
+        printf '\x03\x01\x01\0\x01\0\0\0\0\0\0\0'
+        printf '\x3e\0\0\0\x01\0\0\0'
+        le16 "$bytes"
+        printf '\0\0\0\0\0\0\0\0\0\0\0\0\0\0A\0'
+        printf '\0\0\0\0'
+        le16 "$bytes"
+        le16 "$bytes"
+        cat "$msi"
+        printf 'end'
+    } >"$bundle"
+    [[ $(stat -c %s "$bundle") == "$((extent + 19))" ]]
+    chmod 0400 "$msi" "$bundle"
+    hash=$(sha "$bundle")
+    pin=$(sha "$msi")
+    record=(GuestActions "$(stat -c %s "$original")" "$(sha "$original")")
+    files=("$bundle" "$hash" 16 "$extent" 1 "$msi" "$pin")
+    tools/compare-bundle-record "${files[@]}" "${record[@]}"
+    refuse "$bundle" "$hash" 16 "$extent" 1 "$bundle" "$pin" "${record[@]}"
+    refuse "$bundle" "$pin" 16 "$extent" 1 "$msi" "$pin" "${record[@]}"
+    refuse "$bundle" "$hash" 16 "$extent" 2 "$msi" "$pin" "${record[@]}"
+    refuse "$bundle" "$hash" 16 "$((extent-1))" 1 "$msi" "$pin" "${record[@]}"
+    refuse "$bundle" "$hash" 16 "$extent" 1 "$msi" "${record[2]}" "${record[@]}"
+    refuse "${files[@]}" GuestActions "${record[1]}" "$pin"
+    refuse "${files[@]}" Missing "${record[1]}" "${record[2]}"
+    chmod 0600 "$msi"
+    refuse "${files[@]}" "${record[@]}"
+done
