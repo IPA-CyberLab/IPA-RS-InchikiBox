@@ -3140,3 +3140,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 | ARM64 | ARM64 | 23637602 | 21804 | 27264 |
 
 2026-12-29。`tools/host && tests/install-program`、`tools/unit deploy`。自作 MSI は `tests/msiprogram/PACKAGES.sha256` と `tests/msibare/PACKAGES.sha256`。同じ `tests/pagedimage/SHA256SUMS` の 29,363,712 バイトの PE を使用。Linux x86-64 の本体 `cb05433b8f60f34d03bd8f57f65ef88db321e6c0a91a5e6ce9befe4b41262b6a` でゲスト AMD64 / ARM64 の各 2 種類が `paged 144MsiInstallProduct=0`、終了 0。サービスホストと再照会は反対 ISA。パス、引数、種類、引用、割り当て、長さ、ダイジェスト、重複指定等の 12 異常系ごとに先頭 256 KiB の公開状態が不変。再オープン時にサービスが停止状態であることを確認した。実行環境は Linux コンテナ。ARM64 向け本体は遅延 EXE 許可を追加した時点でクロスビルドと静的監査。ARM64 実機と Windows での当該 MSI の実行は未検証。
+
+2026-12-29。`tools/host && tools/unit arena vectored && tests/guest-stacks && tests/resume-faults`。Linux x86-64 で同一の `tests/gueststack/SHA256SUMS` の AMD64 / ARM64 PE を実行。修正前は両方とも `exception stack` で終了 255、修正後は両方とも `resumed=2` で終了 0。64 KiB と 5 MiB の予約でシステムスタックの照会、例外ハンドラーの引数、継続と解放を確認。`--args private` は別予約への復帰を拒否し、出力なし、終了 255。`arena` で隣接予約、読み取り専用、ガード、未コミット、未使用領域の分割とゼロ初期化も試験した。本体 SHA-256 `39f82b7d9eeb104585fd92bb45485eeb160899b99c587defe90a1de149d09b1b`。ARM64 向け本体はクロスビルド、静的監査まで。

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Exercise a non-system stack in both memory allocators, then attempt a
+# continuation into a different, valid allocation. No application inputs.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/gueststack && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    pe=tests/gueststack/$arch.exe
+    timeout 15 build/inchiki "$pe" </dev/null >"$work/out" 2>"$work/err"
+    printf 'resumed=2' | cmp - "$work/out"
+    [[ ! -s $work/err ]]
+    rc=0
+    timeout 15 build/inchiki --args private "$pe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -Fq 'invalid exception resume stack or alignment' "$work/err"
+    echo "Private guest stack $arch resumed twice, separate allocation denied"
+done

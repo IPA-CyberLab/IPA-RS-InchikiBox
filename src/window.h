@@ -43,8 +43,7 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
     u64 saved[32], saved_pc = pc, saved_fault = fault_pc;
     memcpy(saved, reg, sizeof reg);
     u64 sp = reg[arm ? 31 : 4];
-    u64 base = STACK_AT(running);
-    if (sp < base + 256 || sp > base + stack_bytes(running))
+    if (!guest_stack_room(sp, 256))
         fail("guest callback stack", sp);
     sp = (sp - 128) & ~15ul;
     if (arm) {

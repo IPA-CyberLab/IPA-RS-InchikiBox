@@ -49,7 +49,7 @@ static void explicit_unwind(unsigned api, const u64 *a) {
         fail("nested RtlUnwindEx is unsupported", pc);
     if (!a[0])
         fail("RtlUnwindEx exit unwind is unsupported", pc);
-    if (a[0] - STACK_AT(running) > stack_bytes(running) || (a[0] & 7))
+    if (!same_active_stack(a[0]) || (a[0] & 7))
         fail(api == ApiRtlUnwind ? "RtlUnwind target frame" : "RtlUnwindEx target frame", a[0]);
     if (!a[1] || (arm && (a[1] & 3)))
         fail("RtlUnwindEx target alignment", a[1]);

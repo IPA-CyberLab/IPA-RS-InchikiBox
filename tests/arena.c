@@ -480,6 +480,69 @@ static void compact(void) {
     CHECK(load(base + size - 1, 1) == 0x53 && private_bytes[size] == 0x65);
     CHECK(free_pages(start, 0, Release) && HEAP(HeapFree, PROCESS_HEAP, 0, base));
 }
+static void stack_areas(void) {
+    u64 lo, hi;
+    CHECK(guest_stack_room(stack_top(0), StackSize));
+    CHECK(!guest_stack_room(stack_top(0), StackSize + 1));
+    CHECK(!guest_stack_bounds(0, &lo, &hi));
+    CHECK(!guest_stack_bounds(~0ul, &lo, &hi));
+    CHECK(!guest_stack_bounds(TEB + 128, &lo, &hi));
+    CHECK(!guest_stack_bounds(AUX_STACK + 128, &lo, &hi));
+    CHECK(!guest_stack_bounds(HEAP_BASE + 128, &lo, &hi));
+    for (unsigned j = 0; j < 2; ++j) {
+        u64 bytes = j ? 4 * VirtualBytes : Granularity;
+        u64 a = allocate_pages(0, bytes, Commit | Reserve, 4);
+        u64 b = allocate_pages(0, bytes, Commit | Reserve, 4);
+        CHECK(a && b == a + bytes && !!sparse_address(a) == j);
+        CHECK(guest_stack_bounds(b, &lo, &hi) && lo == a && hi == b);
+        CHECK(guest_stack_bounds(b + 1, &lo, &hi) && lo == b && hi == b + bytes);
+        CHECK(guest_stack_room(b, bytes) && !guest_stack_room(b, bytes + 1));
+        reg[arm ? 31 : 4] = a + 3 * Page;
+        CHECK(same_active_stack(a + 32) && !same_active_stack(b + 32));
+        CHECK(!same_active_stack(stack_top(0)));
+        CHECK(protect_pages(a + Page, Page, 2, STACK));
+        CHECK(!guest_stack_room(a + Page + 32, 16));
+        CHECK(!same_active_stack(a + 32));
+        CHECK(guest_stack_room(a + 3 * Page, Page));
+        CHECK(!guest_stack_room(a + 3 * Page, Page + 1));
+        CHECK(protect_pages(a + Page, Page, 4 | GuardPage, STACK));
+        CHECK(!guest_stack_room(a + 2 * Page, 16));
+        CHECK(free_pages(a + 2 * Page, Page, Decommit));
+        CHECK(!guest_stack_room(a + 3 * Page, 16));
+        CHECK(!same_active_stack(a + 16));
+        CHECK(free_pages(b, 0, Release) && free_pages(a, 0, Release));
+    }
+    reg[arm ? 31 : 4] = stack_top(0);
+}
+static void check_image_tail(u8 *storage) {
+    CHECK(private_pages == 4 * Granularity / Page && !sparse_count && !run_count);
+    u8 *original = private_bytes;
+    ZeroSection z = {.first = HeapBytes, .end = 4 * HeapBytes, .used = HeapBytes,
+                     .limit = HeapBytes + VirtualBytes};
+    exe = (Module){.extent = z.end, .bytes = storage, .zero = &z, .room = z.limit};
+    u64 p = allocate_pages(0, Page, Commit, 4);
+    CHECK(p == VIRTUAL_BASE);
+    partition_image_tail();
+    CHECK(private_bytes == original && z.limit == exe.room);
+    CHECK(free_pages(p, 0, Release));
+    z.used = z.limit - 2 * ZeroBlock;
+    partition_image_tail();
+    CHECK(private_bytes == original && z.limit == exe.room);
+    z.used = z.first;
+    memset(storage + 2 * HeapBytes, 0x49, HeapBytes);
+    partition_image_tail();
+    CHECK(z.limit == 2 * HeapBytes && private_bytes == storage + z.limit);
+    CHECK(private_pages * Page == HeapBytes);
+    u8 *zero = zero_span(&exe, z.first, HeapBytes, 0);
+    CHECK(z.used == z.limit && zero == storage + z.first);
+    zero[HeapBytes - 1] = 0xc7;
+    p = allocate_pages(0, HeapBytes, Commit, 4);
+    CHECK(p == VIRTUAL_BASE && !load(p, 8) && !load(p + HeapBytes - 1, 1));
+    save(p, 1, 0x28);
+    CHECK(zero[HeapBytes - 1] == 0xc7 && private_bytes[0] == 0x28);
+    CHECK(!zero_span(&exe, z.first + HeapBytes, 1, 1));
+    CHECK(free_pages(p, 0, Release));
+}
 void boot(long *a) {
     static u8 store[HeapBytes + VirtualBytes];
     pool = store;
@@ -540,6 +603,8 @@ void boot(long *a) {
     modify(1);
     sparse_allocations();
     sparse_changes();
+    stack_areas();
     compact();
+    check_image_tail(store);
     quit(0);
 }

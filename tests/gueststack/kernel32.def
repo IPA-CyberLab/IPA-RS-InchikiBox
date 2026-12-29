@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+GetCurrentThreadStackLimits
+ExitProcess
+WriteFile
+GetStdHandle
+GetCommandLineW
+RaiseException
+VirtualAlloc
+VirtualFree
+AddVectoredExceptionHandler
+RemoveVectoredExceptionHandler

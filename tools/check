@@ -31,6 +31,7 @@ tests/denied-access
 tests/lookup-faults
 tests/current-peb
 tests/resume-faults
+tests/guest-stacks
 tests/install-option
 tests/installer-only
 tests/installer-slices

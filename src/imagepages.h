@@ -55,6 +55,30 @@ static unsigned image_mode(const Module *m, u64 page) {
         return m->modes[page];
     return m == &exe && page < LargeExeLimit / Page ? extra_exe_modes[page - sizeof m->modes] : 0;
 }
+// After validating the PE, transfer up to half the unused image backing
+// to VirtualAlloc. This is a one-way partition before the first guest
+// instruction. Demand-filled code and zero blocks grow only to the new
+// lower ceiling. Unexposed file tails are cleared before use as data.
+static void partition_image_tail(void) {
+    ZeroSection *z = exe.zero;
+    if (!z || !exe.bytes || private_pages >= VirtualPages || z->limit != image_storage(&exe) ||
+        z->limit % Page || z->used > z->limit || z->used < dense_length(&exe) ||
+        sparse_count || run_count)
+        return;
+    unsigned bytes = (z->limit - z->used) / (2 * ZeroBlock) * ZeroBlock;
+    if (bytes > VirtualBytes)
+        bytes = VirtualBytes;
+    if (bytes / Page <= private_pages)
+        return;
+    for (unsigned i = 0; i < private_pages; ++i)
+        if (virtual_pages[i].owner)
+            return;
+    z->limit -= bytes;
+    private_bytes = exe.bytes + z->limit;
+    private_pages = bytes / Page;
+    // Allocation and commit must still zero every page before exposure,
+    // including pages that previously contained raw sections or padding.
+}
 // The loader and unwinder always see the original section policy.
 // The guest can temporarily remove W from data in a private image.
 // The map is indexed by virtual page, including unbacked zero ranges.

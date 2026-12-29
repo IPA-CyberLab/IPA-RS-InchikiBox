@@ -2954,3 +2954,9 @@ PE の検証とインポートの解決が終わるまでページ取得は有�
 Windows Installer 5.0 の [種類 34](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-34)、[戻り値](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-return-processing-options)、[遅延実行](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-in-script-execution-options)、[セキュリティ](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-security) を確認した。`--assign-msi` 付きの新規インストールで `--msi-program 3170 RunJob 'GuestApp\job.exe' 29363712 SHA256 '--local verify'` のように 1 件だけ明示許可できる。`--msi-program-bare` は空白がないパスの引用符なし表記を指定する。どちらも引数の解釈やシェル起動はしない。作業ディレクトリ、インストール先、アクション名、展開後コマンド、種類、ファイル長を照合する。26 MiB 超のページ供給型 EXE に限定した。
 
 実行計画を確定し、非公開領域で全ファイルが揃った後に独立ワーカーへ渡す。ブローカーは対象ファイルを先頭から SHA-256 に入力し、末尾まで一致する前に命令取得を許可しない。開始前、読み取り中、実行中、終了報告後の各段階で IPC を制限し、通常終了を確認するまで公開を禁止する。3106 は終了 0、3170 は通常終了なら非 0 も許す。どちらもローダーの失敗・例外による中断・終了報告の欠落は失敗。DLL 検索、任意の子、シェル、外部通信、ホスト権限の付与は未許可。通常の MSI が遅延 EXE から別ファイルやレジストリを操作する場合や、複数の副作用を交互に実行する場合の再現は未対応。
+
+### ゲストで切り替えたスタック
+
+Win32 の [GetCurrentThreadStackLimits](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadstacklimits)、[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)、[ベクター例外](https://learn.microsoft.com/en-us/windows/win32/debug/vectored-exception-handling)、MSVC 17.0 の [x64](https://learn.microsoft.com/en-us/cpp/build/stack-usage?view=msvc-170) と [ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170) の ABI を確認した。ユーザーモードではスレッド作成時の領域外でもスタックを使える。システムが割り当てた範囲の照会値を保持したまま、例外・コールバック用のフレームは実行中の SP を起点に検証する。追加で認めるのは単一のプライベート予約内の連続した読み書き可能なコミット範囲。ガード、解放・未コミット、他の予約への復帰は拒否する。ファイバー API、任意の GUI 再入、複数の予約を横断する巻き戻しは未対応。
+
+20 MiB 超の主イメージで PE 検証後の未使用領域を最大半分かつ 2 MiB まで切り分け、`VirtualAlloc` の裏付けに使う。初回参照・コミット時にゼロ化し、命令・未初期化データの格納上限を同じバイト数だけ下げる。バッファーの重複、実行可能なホストメモリ、新しいマッピング、プロセスの 32 MiB 制限の変更はない。

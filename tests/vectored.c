@@ -68,6 +68,9 @@ static u64 call_guest4(u64 target, u64 info, u64 b, u64 c, u64 d) {
 static void status_context(void) {
     static u8 ctx[X64ContextBytes];
     u64 sp = STACK + StackSize;
+    CHECK(!permitted_resume(exe.va, sp));
+    reg[4] = reg[31] = sp;
+    CHECK(permitted_resume(exe.va, sp) && !permitted_resume(exe.va, 0));
     set_x64_status(0xed7);
     capture_context(ctx, exe.va, sp);
     CHECK(decode(ctx + 68, 4) == 0xed7);

@@ -947,6 +947,8 @@ void boot(long *args) {
     if (paged_exe || program_worker(slot))
         receive_main_image(&set->image, PagedExeLimit, 1);
     load_set(&set->image, set->dlls);
+    if (exe.room > FullExeLimit)
+        partition_image_tail();
     if (paged_exe || program_worker(slot))
         fill_code_page = request_code_page;
     if (reserved_action_library)

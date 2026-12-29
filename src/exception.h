@@ -76,7 +76,7 @@ static int dispatch_vectors(Vectored *list, const unsigned *size, u64 info) {
     return 0;
 }
 static int permitted_resume(u64 ip, u64 sp) {
-    return sp - STACK_AT(running) <= stack_bytes(running) &&
+    return same_active_stack(sp) &&
            (!arm || !((sp & 15) || (ip & 3)));
 }
 static void continue_guest(const u8 *ctx) {
@@ -181,10 +181,9 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *paramet
                                lookup_issues[running]};
     if (++exception_depth > 4)
         fail("nested exception limit", code);
-    u64 base = STACK_AT(running);
     unsigned area = 16 + 160 + context_bytes();
     u64 top = reg[arm ? 31 : 4];
-    if (top - base > stack_bytes(running) || top - base < area + 512)
+    if (!guest_stack_room(top, area + 512))
         fail("exception stack", top);
     u64 info = (top - area) & ~15ul, record = info + 16, ctx = record + 160;
     u8 args[120];

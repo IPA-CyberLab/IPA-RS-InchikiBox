@@ -129,6 +129,7 @@ static u64 reservation;
 static unsigned exclusive_bytes;
 #include "encoding.h"
 #include "threadstack.h"
+#include "gueststack.h"
 // A KSYSTEM_TIME holds LowPart, High1Time and High2Time. Read the
 // broker once per field per access, including on an unaligned load.
 static void put_shared_time(u8 *out, u64 ticks) {
