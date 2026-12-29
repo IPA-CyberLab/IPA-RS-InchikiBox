@@ -36,7 +36,7 @@ static unsigned catalog_handle(Message *m, unsigned kind, unsigned rights) {
     return 0;
 }
 static unsigned catalog_request(Message *m, unsigned n) {
-    if (!split_network || !install_service || !install_slices || clients != 3)
+    if (!split_network || !install_service || !install_slices || service_clients() != 3)
         return 5;
     u32 rights;
     if (m->op == ScManager) {

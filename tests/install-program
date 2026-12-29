@@ -1,0 +1,101 @@
+#!/bin/bash
+# A fresh, scoped volume must still be unpublished when the EXE is
+# rejected. Only the independent file pin permits guest execution.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for dir in tests/{msisetup,scquery,pagedimage} guest/system; do
+    (cd "$dir" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for suite in msiprogram msibare; do
+    flag=--deferred-program
+    if [[ $suite == msibare ]]; then flag=--bare-program; fi
+    if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
+    cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
+    (cd build/$suite && sha256sum --strict --quiet -c PACKAGES.sha256)
+done
+limit=$(ulimit -S -s)
+if [[ $limit == unlimited ]] || ((limit > 1024)); then ulimit -S -s 1024; fi
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+expect() {
+    local status=$1 text=$2 reason=$3 rc=0
+    shift 3
+    timeout 40 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    [[ $rc == "$status" ]]
+    printf %s "$text" | cmp - "$work/out"
+    if [[ -n $reason ]]; then
+        grep -Fq -- "$reason" "$work/log"
+        [[ $(head -c262144 "$volume" | sha256sum) == "$before" ]]
+    else
+        [[ ! -s $work/log ]]
+    fi
+}
+for arch in x86_64 aarch64; do
+    peer=x86_64
+    if [[ $arch == x86_64 ]]; then peer=aarch64; fi
+    read -r hash rest < <(grep "^.*  $arch/job.exe$" tests/pagedimage/SHA256SUMS)
+    size=$(stat -c%s "tests/pagedimage/$arch/job.exe")
+    opts=(--package-mib 32 --state-scope demo/exec)
+    caller=(--install-service "tests/msisetup/$arch.exe" "guest/system/$peer.exe")
+    for suite in msiprogram msibare; do
+        if [[ $suite == msiprogram ]]; then
+            option=--msi-program
+            other=--msi-program-bare
+            kind=3170
+            guid='{502F949A-57B3-4499-808D-DAEED8F503FA}'
+            if [[ $arch == x86_64 ]]; then guid='{5F18E7DC-C638-4C2C-936F-02B25CA82D94}'; fi
+        else
+            option=--msi-program-bare
+            other=--msi-program
+            kind=3106
+            guid='{A39EB4F6-1395-4A30-9BE9-0065BC0E8B51}'
+            if [[ $arch == x86_64 ]]; then guid='{2CE003FA-189E-4208-8A4A-E3919A3D9016}'; fi
+        fi
+        volume=$work/$suite-$arch
+        cp "build/$suite/$arch/Files.msi" "$volume.msi"
+        chmod 0400 "$volume.msi"
+        base=("${opts[@]}" --state "$volume" --msi-media "$volume.msi")
+        state=("${base[@]}" --assign-msi "$guid")
+        permit=("$option" "$kind" RunJob 'GuestApp\job.exe' "$size" "$hash" '--local verify')
+        expect 0 '' '' "${opts[@]}" --create-state "$volume"
+        before=$(head -c262144 "$volume" | sha256sum)
+        for change in missing property path quote size key hex kind space duplicate digest; do
+            exe=("${permit[@]}")
+            rc=1
+            result=MsiInstallProduct=1625
+            diag='sequence=5001'
+            case "$change" in
+                missing) exe=(); result=MsiInstallProduct=50 ;;
+                property) exe[6]='--local mismatch' ;;
+                path) exe[3]='GuestApp\bob.exe' ;;
+                quote) exe[0]=$other ;;
+                size) exe[4]=$((size - 1)) ;;
+                key) exe[2]=Other; result=MsiInstallProduct=50 ;;
+                hex|kind|space|duplicate)
+                    rc=255
+                    result=
+                    diag='invalid deferred program approval'
+                    case "$change" in
+                        hex) exe[5]=${hash%?}g ;;
+                        kind) exe[1]=3298 ;;
+                        space) exe[0]=--msi-program-bare; exe[3]='Guest App\job.exe' ;;
+                        duplicate) exe+=("${permit[@]}"); diag='--msi-program needs' ;;
+                    esac ;;
+                digest)
+                    exe[5]=${hash//?/0}
+                    rc=255
+                    result=MsiInstallProduct=1603
+                    diag='paged program read 0x00000000000000c1' ;;
+            esac
+            expect "$rc" "$result" "$diag" "${state[@]}" "${exe[@]}" "${caller[@]}"
+        done
+        expect 255 '' 'invalid deferred program approval' "${base[@]}" "${permit[@]}" "${caller[@]}"
+        expect 0 'paged 144MsiInstallProduct=0' '' "${state[@]}" "${permit[@]}" "${caller[@]}"
+        [[ $(head -c262144 "$volume" | sha256sum) != "$before" ]]
+        name=IBoxTest-F64A19D5
+        expect 1 "$name state 1"$'\n' '' "${opts[@]}" --state "$volume" --args "$name" "tests/scquery/$peer.exe"
+        echo "MSI guest=$arch host-service=$peer type=$kind verified pin, scope, rollback and normal completion"
+    done
+done

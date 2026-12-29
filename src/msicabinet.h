@@ -269,6 +269,11 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
             return 1603;
         progress.offset += archive_cache_step(progress.offset, total);
     }
+    if (plan->program) {
+        Message launch = {.op = RunInstallProgram, .a = package_request, .b = plan->program};
+        if (rpc(&launch))
+            return 1603;
+    }
     Message commit = {.op = CommitArchive, .a = package_request};
     return rpc(&commit) ? 1603 : 0;
 }

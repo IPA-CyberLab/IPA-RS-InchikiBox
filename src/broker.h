@@ -254,7 +254,7 @@ static void respond(Channel *c) {
 // Arm this schedule only after the installer's media read phase is sealed.
 static u32 issued_slice;
 static int next_install_slice(unsigned owner, const Message *m, u64 now) {
-    if ((!installer_only && !split_network) || clients != (split_network ? 3u : 2u) ||
+    if ((!installer_only && !split_network) || service_clients() != (split_network ? 3u : 2u) ||
         owner != 1 || !issued_slice ||
         install_slices > InstallSlices || issued_slice >= install_slices || action_reads ||
         now - session_start >= InstallSeconds * 1000000000ul ||
@@ -500,6 +500,27 @@ static void handle_request(unsigned i) {
         fail("interrupted mapped instruction", m->op);
     if (split_network && i == 2 && !peer_operation(m->op))
         fail("operation outside network service profile", m->op);
+    if (program_worker(i)) {
+        if (!program_permitted(m->op))
+            fail("operation outside deferred program profile", m->op);
+        if (m->op == ProcessFinished) {
+            if (m->n || m->b || m->c || m->value)
+                fail("invalid deferred program status", i);
+            program_status = m->a;
+            program_phase = ProgramReported;
+            m->value = 1;
+            respond(c);
+            return;
+        }
+    }
+    if (m->op == RunInstallProgram) {
+        if (!launch_program(i, m)) {
+            m->value = 5;
+            m->n = 0;
+            respond(c);
+        }
+        return;
+    }
     if (job_worker(i) && !install_request_allowed(m->op)) {
         if (!job_pipe_request(m))
             fail("operation outside installer service profile", m->op);
@@ -523,7 +544,9 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == ReadImage) {
-        if (paged_exe)
+        if (program_worker(i))
+            read_program(m);
+        else if (paged_exe)
             stream_program(i, m);
         else if (inspect_state && inspect_program_name.ch[0])
             inspect_read_program(i, m);
@@ -934,7 +957,7 @@ static _Noreturn void broker(void) {
         state_open(state_path, 0);
     if (media_path || paged_exe)
         open_media();
-    if (paged_exe)
+    if (paged_exe || deferred.slot)
         code_copy = reserve(WindowSize + CodePage);
     if (archive_capacity && media_path && system_services)
         archive_pending = reserve(archive_rows * ArchiveRow);
@@ -1150,7 +1173,13 @@ static _Noreturn void broker(void) {
                     complete_notification(i);
                     if (notification.source == i + 1)
                         notification.source = notification.target = notification.issued = 0;
-                    service_disconnect(i);
+                    if (program_worker(i))
+                        program_disconnect(i, &result[i]);
+                    else {
+                        if (i == 1)
+                            cancel_program();
+                        service_disconnect(i);
+                    }
                     net_release(i);
                     if (capture_owner == i + 1)
                         capture_owner = 0;
@@ -1241,7 +1270,8 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             quit(255);
         volume_serial = decode(greeting, 8);
         u8 ready = greeting[8];
-        if (ready == '-' && ((service_mode && i == 1) || job_worker(i) || (child_mode && i)))
+        if (ready == '-' &&
+            ((service_mode && i == 1) || job_worker(i) || program_worker(i) || (child_mode && i)))
             quit(0);
         if (ready != '!' || !(u32)volume_serial)
             fail("broker handshake", 0);

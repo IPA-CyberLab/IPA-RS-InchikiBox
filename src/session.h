@@ -262,7 +262,8 @@ enum {
     QueryWaitPacket,
     NextInstallSlice,
     ReadCodePage,
-    LastRequest = ReadCodePage,
+    RunInstallProgram,
+    LastRequest = RunInstallProgram,
     Chunk = 256
 };
 enum {

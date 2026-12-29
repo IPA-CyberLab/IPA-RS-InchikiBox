@@ -352,6 +352,11 @@ static void rows(int arm) {
                                        {"Source", 0x1d48}, {"Target", 0x1dff}};
     static const char *const setters[] = {
 #ifdef QUIET_SCRIPT
+#ifdef BARE_PROGRAM
+        "RunJob", "3106", "APPDIR", "[HELD] --local verify",
+#elif defined(DEFER_PROGRAM)
+        "RunJob", "3170", "APPDIR", "\"[HELD]\" --local verify",
+#endif
         "KeepName", "51", "HELD", "[#First]",
         "LaterAction", "3137", "SampleBinary", "CleanUp",
         "LateChange", "51", "APPDIR", "Other",
@@ -615,6 +620,9 @@ static void rows(int arm) {
         "InstallFiles", 0, "4000",
 #endif
 #ifdef SERVICE_CABINET
+#ifdef DEFER_PROGRAM
+        "RunJob", "$Documents=3", "5001",
+#endif
         "InstallServices",0,"5800",
 #ifdef START_SERVICE
         "StartServices",0,"5900",

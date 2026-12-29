@@ -2948,3 +2948,9 @@ PE の検証とインポートの解決が終わるまでページ取得は有�
 [Application manifests](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests)、[プロセスの DPI](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process)、[共通コントロール v6](https://learn.microsoft.com/en-us/windows/win32/controls/cookbook-overview) の公開仕様を確認した（Win32、2026-12-29 参照）。対応 OS の GUID、最大試験版、DPI 設定を分けた。`maxversiontested` は最大 64 件、各項目は 0〜65535 の 4 成分として最大値を保持する。`dpiAwareness` の列挙順と従来の `dpiAware` の優先順位を反映し、不明の設定や曖昧な宣言はロード時に停止する。
 
 [DPI コンテキスト](https://learn.microsoft.com/en-us/windows/win32/hidpi/dpi-awareness-context) はプロセスの初期値をスレッドから照会できる。モニターは単一の 96 DPI、スレッド個別の変更とモニター間移動は未対応。`Microsoft.Windows.Common-Controls` v6 の依存を検証し、[DLLVERSIONINFO](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/ns-shlwapi-dllversioninfo) の 20 バイト形式に対応。`DllGetVersion` は OS ビルドと別の値を返すため、Windows Server の比較結果を仮採用する。任意のアセンブリの探索、テーマ適用、`DLLVERSIONINFO2` は未対応。
+
+### MSI の遅延 EXE 呼び出し
+
+Windows Installer 5.0 の [種類 34](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-34)、[戻り値](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-return-processing-options)、[遅延実行](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-in-script-execution-options)、[セキュリティ](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-security) を確認した。`--assign-msi` 付きの新規インストールで `--msi-program 3170 RunJob 'GuestApp\job.exe' 29363712 SHA256 '--local verify'` のように 1 件だけ明示許可できる。`--msi-program-bare` は空白がないパスの引用符なし表記を指定する。どちらも引数の解釈やシェル起動はしない。作業ディレクトリ、インストール先、アクション名、展開後コマンド、種類、ファイル長を照合する。26 MiB 超のページ供給型 EXE に限定した。
+
+実行計画を確定し、非公開領域で全ファイルが揃った後に独立ワーカーへ渡す。ブローカーは対象ファイルを先頭から SHA-256 に入力し、末尾まで一致する前に命令取得を許可しない。開始前、読み取り中、実行中、終了報告後の各段階で IPC を制限し、通常終了を確認するまで公開を禁止する。3106 は終了 0、3170 は通常終了なら非 0 も許す。どちらもローダーの失敗・例外による中断・終了報告の欠落は失敗。DLL 検索、任意の子、シェル、外部通信、ホスト権限の付与は未許可。通常の MSI が遅延 EXE から別ファイルやレジストリを操作する場合や、複数の副作用を交互に実行する場合の再現は未対応。

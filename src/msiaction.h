@@ -140,6 +140,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
 #include "msifresh.h"
 #include "msiregistry.h"
 #include "msishortcuts.h"
+#include "msiprogram.h"
 // Form the service transaction from the active suffix. Preserve the
 // original order of required actions. A condition may suppress a row,
 // never the checks on required actions or the tables that support them.
@@ -232,7 +233,12 @@ static u32 msi_service_script(MsiPlan *p) {
             status = msi_custom_row(p, name, &kind, &custom, &index);
             if (status == 1626)
                 status = 50;
-            if (!status)
+            if (!status && (kind == 3106 || kind == 3170)) {
+                if (!initialized || !files_planned || registered)
+                    status = 50;
+                else
+                    status = msi_plan_program(p, name, custom, index, kind);
+            } else if (!status)
                 status = msi_custom_setter(p, custom, index, kind);
             if (!status && (p->session->cost_step != CostDone || p->session->restart_flags))
                 status = 50;
@@ -242,6 +248,8 @@ static u32 msi_service_script(MsiPlan *p) {
                                       p->action_stop);
         completed++;
     }
+    if (deferred.slot && !p->program)
+        return msi_plan_error("missing-deferred-program", 1625);
     p->ordered = output;
     return 0;
 }

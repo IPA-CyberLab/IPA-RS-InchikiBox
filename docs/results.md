@@ -3138,3 +3138,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 | x86-64 | ARM64 | 45929386 | 21808 | 41182 |
 | ARM64 | AMD64 | 23630290 | 21856 | 27561 |
 | ARM64 | ARM64 | 23637602 | 21804 | 27264 |
+
+2026-12-29。`tools/host && tests/install-program`、`tools/unit deploy`。自作 MSI は `tests/msiprogram/PACKAGES.sha256` と `tests/msibare/PACKAGES.sha256`。同じ `tests/pagedimage/SHA256SUMS` の 29,363,712 バイトの PE を使用。Linux x86-64 の本体 `cb05433b8f60f34d03bd8f57f65ef88db321e6c0a91a5e6ce9befe4b41262b6a` でゲスト AMD64 / ARM64 の各 2 種類が `paged 144MsiInstallProduct=0`、終了 0。サービスホストと再照会は反対 ISA。パス、引数、種類、引用、割り当て、長さ、ダイジェスト、重複指定等の 12 異常系ごとに先頭 256 KiB の公開状態が不変。再オープン時にサービスが停止状態であることを確認した。実行環境は Linux コンテナ。ARM64 向け本体は遅延 EXE 許可を追加した時点でクロスビルドと静的監査。ARM64 実機と Windows での当該 MSI の実行は未検証。

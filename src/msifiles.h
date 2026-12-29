@@ -18,7 +18,7 @@ typedef struct {
     u16 order[MsiRows];
     unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
-    unsigned chosen_features, clients, publish_features;
+    unsigned chosen_features, clients, publish_features, program;
     unsigned remove_files, remove_registry, create_folders, write_registry;
     RegBatch reg_batch;
     u16 reg_client[64]; // offset plus one, indexed by costed component

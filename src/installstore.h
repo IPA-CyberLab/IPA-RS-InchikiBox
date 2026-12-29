@@ -100,6 +100,7 @@ static u32 publish_archive(void) {
     return status;
 }
 #include "installlaunch.h"
+#include "deferprogram.h"
 // Only the committed length of the checked media is eligible. Advance
 // by at most one 256-KiB packet per request, with no bytes on the wire.
 // An incomplete last CAB page stays private until the cache fills it.
@@ -187,6 +188,8 @@ static u32 archive_request(Message *m) {
             scm.deadline = archive_deadline(monotonic(), archive_limit);
         return 0;
     }
+    if (deferred.slot && program_phase != ProgramComplete)
+        return 5;
     if (m->op != CommitArchive || m->n || m->b || prepared.value != staged)
         return 87;
     // Revalidate names, capacity, parent directories and collisions after

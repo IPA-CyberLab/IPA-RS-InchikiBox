@@ -120,6 +120,7 @@ static int same_option(const char *a, const char *b) {
     return *a == *b;
 }
 #include "images.h"
+#include "programargs.h"
 // This function runs after cloning, with the inherited resource limits,
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
@@ -176,8 +177,8 @@ static long allocate_worker(unsigned slot) {
             if (error)
                 return error;
         }
-    if (paged_exe) {
-        if (clients != 1 || slot || programs[slot].count)
+    if (paged_exe || program_worker(slot)) {
+        if ((paged_exe && (clients != 1 || slot)) || programs[slot].count)
             return 22;
         u8 *bytes = worker_arena(LargeExeLimit);
         if (!bytes)
@@ -271,6 +272,8 @@ static long allocate_worker(unsigned slot) {
     build_system_image = populate_system;
     // Under a lower inherited limit, inability to create a bitmap, a
     // control or an MSI database must not stop unrelated console programs.
+    if (program_worker(slot))
+        return 0;
     if (!media_path)
         reserve_graphics();
     msi_books = worker_arena((MsiBooks + !!media_path) * sizeof(*msi_books));
@@ -432,7 +435,7 @@ static unsigned receive_main_image(Blob *image, unsigned limit, int paged) {
         u64 length = rpc(&part);
         if (!length || length > limit || part.error || part.a || part.b != at ||
             (at && length != total) || !part.n || part.n > length - at)
-            fail(paged_exe ? "paged program read" : "inspection program read", part.error);
+            fail(paged_exe || deferred.slot ? "paged program read" : "inspection program read", part.error);
         total = length;
         if (paged) {
             if (!store_window(&main_window, image->data, total, at, transfer_bytes, part.n))
@@ -503,6 +506,8 @@ void boot(long *args) {
     if (count && same_option((char *)files[0], "--inspect-msi-export"))
         inspect_action_metadata(files, count, 1);
     const char *suffix[Clients] = {0};
+    long *permit = 0;
+    int bare_program = 0;
     int size_given = 0, defer_child = 0;
     while (count) {
         if (same_option((char *)files[0], "--inspect-msi-action") ||
@@ -568,6 +573,16 @@ void boot(long *args) {
             resident_actions = 1;
             files++;
             count--;
+            continue;
+        }
+        if (same_option((char *)files[0], "--msi-program") ||
+            same_option((char *)files[0], "--msi-program-bare")) {
+            bare_program = same_option((char *)files[0], "--msi-program-bare");
+            if (permit || count < 8)
+                fail("--msi-program needs type, action, guest file, size, digest and arguments", 0);
+            permit = files + 1;
+            files += 7;
+            count -= 7;
             continue;
         }
         if (same_option((char *)files[0], "--assign-msi")) {
@@ -882,6 +897,9 @@ void boot(long *args) {
             select_volume_program(i);
         set_arguments(i, suffix[i]);
     }
+    if (permit && (!assigned_package[0] || !install_service || start_installed ||
+                   !permit_program(permit, processes, bare_program)))
+        fail("invalid deferred program approval", 0);
     if (action_count) {
         action_reads = 1;
         action_credit = 256 * 1024; // bounded FAT and directory overhead
@@ -890,13 +908,19 @@ void boot(long *args) {
     }
     if (defer_child == 2)
         check_child_names(processes);
-    unsigned slot = isolate(processes, allocate_worker, prepare_broker_images);
+    unsigned slot = isolate(processes + !!permit, allocate_worker, prepare_broker_images);
     read_guest_ticks = performance_ticks;
     read_guest_time = wall_ticks;
     view_access = section_access;
     view_end = end_access;
     process_id = guest_pid(slot);
     ImageSet *set = programs + slot;
+    if (program_worker(slot)) {
+        process_directory = deferred.directory;
+        memset(&service_group, 0, sizeof service_group);
+        system_services = network_services = service_mode = split_network = 0;
+        media_path = 0;
+    }
     if (job_worker(slot)) {
         // Only the dedicated system host owns shared ServiceMain threads.
         memset(&service_group, 0, sizeof service_group);
@@ -920,10 +944,10 @@ void boot(long *args) {
         if (install_slices)
             instructions.serial = 1;
     }
-    if (paged_exe)
+    if (paged_exe || program_worker(slot))
         receive_main_image(&set->image, PagedExeLimit, 1);
     load_set(&set->image, set->dlls);
-    if (paged_exe)
+    if (paged_exe || program_worker(slot))
         fill_code_page = request_code_page;
     if (reserved_action_library)
         for (unsigned i = 0; i < library_count; i++)

@@ -3,7 +3,8 @@
 // A cursor is private to a tagged handle. No host task IDs cross IPC.
 _Static_assert(ThreadLimit <= 8 && Clients * ThreadLimit < 256, "snapshot cursor capacity");
 static int listed_process(unsigned slot) {
-    if (slot >= clients || !channels[slot].pid || job_worker(slot))
+    if (slot >= clients || !channels[slot].pid || job_worker(slot) ||
+        (program_worker(slot) && program_phase != ProgramRunning))
         return 0;
     if (slot && child_mode)
         return launched[slot].created && !launched[slot].process.done;

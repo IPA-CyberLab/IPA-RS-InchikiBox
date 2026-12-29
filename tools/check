@@ -170,6 +170,7 @@ timeout 270 tests/install-long
 timeout 430 tests/install-long --large
 timeout 180 tests/inspect-paged
 timeout 200 tests/run-paged
+timeout 280 tests/install-program
 timeout 180 tests/install-product
 timeout 180 tests/install-cache
 timeout 180 tests/install-requirements

@@ -2,6 +2,21 @@
 // from existing session files or a bounded inline payload. A transaction is handled synchronously
 // by one broker, with no guest callback, disk I/O, or wake-up during validation.
 #include "deployservice.h"
+static MemoryFile program_candidate;
+static u32 program_member(unsigned old, int commit) {
+    MemoryFile *found = find_disk(&deferred.file);
+    if (!found || found < files + old || found->directory || found->pending ||
+        !found->archive || found->length != deferred.bytes)
+        return 193;
+    if (commit) {
+        if (program_phase != ProgramComplete || program_candidate.archive != found->archive ||
+            program_candidate.length != found->length ||
+            !same_name(&program_candidate.name, &found->name))
+            return 5;
+    } else
+        program_candidate = *found;
+    return 0;
+}
 static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     if (!m->b || m->b > FileCount || m->n > FileBytes || m->c > 1)
         return 87;
@@ -128,6 +143,8 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         else if (cache_bytes)
             *cache_bytes = cache;
     }
+    if (!status && deferred.slot)
+        status = archive ? program_member(old, m->c) : 5;
     if (status || !m->c) {
         memset(files + old, 0, (file_count - old) * sizeof(*files));
         file_count = old;

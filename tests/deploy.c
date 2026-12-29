@@ -621,7 +621,44 @@ static void check_inspection_reader(void) {
     inspect_program_name = (Name){0};
     file_count = inspect_program_limit = inspect_cursor = inspect_closed = inspect_state = 0;
 }
+static void check_deferred_program(void) {
+    CHECK(!program_permitted(ReadImage) && !program_permitted(ReadCodePage));
+    CHECK(!program_permitted(ProcessFinished) && !program_permitted(Output));
+    CHECK(!program_permitted(RunInstallProgram) && !program_permitted(StageArchive));
+    CHECK(program_permitted(Diagnostic));
+    clients = 4;
+    deferred = (ProgramPermit){.slot = 3, .bytes = LargeExeLimit + 1, .file = {{'B'}}};
+    CHECK(service_clients() == 3 && program_worker(3) && !program_worker(2));
+    files[0] = (MemoryFile){.name = {{'B'}}, .length = deferred.bytes, .archive = 3};
+    file_count = 1;
+    CHECK(program_member(1, 0) == 193);
+    CHECK(!program_member(0, 0));
+    CHECK(program_member(0, 1) == 5);
+    CHECK(!valid_program_source());
+    program_phase = ProgramLoading;
+    CHECK(program_permitted(ReadImage) && !program_permitted(ReadCodePage));
+    CHECK(!program_permitted(CommitArchive) && !program_permitted(ProcessFinished));
+    program_phase = ProgramRunning;
+    CHECK(!program_permitted(ReadImage) && program_permitted(ReadCodePage));
+    CHECK(program_permitted(ProcessFinished) && program_permitted(Output));
+    CHECK(!program_permitted(RunInstallProgram) && !program_permitted(CommitArchive));
+    CHECK(!program_permitted(StageArchive) && !program_permitted(PrepareArchive));
+    program_phase = ProgramReported;
+    CHECK(!program_permitted(ReadCodePage) && !program_permitted(ProcessFinished));
+    CHECK(program_member(0, 1) == 5);
+    program_phase = ProgramComplete;
+    CHECK(!program_member(0, 1));
+    files[0].archive++;
+    CHECK(program_member(0, 1) == 5);
+    files[0].length--;
+    CHECK(program_member(0, 1) == 193);
+    program_phase = ProgramIdle;
+    deferred = (ProgramPermit){0};
+    program_candidate = files[0] = (MemoryFile){0};
+    file_count = clients = 0;
+}
 void boot(void) {
+    check_deferred_program();
     check_inspection_reader();
     check_staged_service();
     check_package_budget();

@@ -1,6 +1,7 @@
 // The launcher opts into one private read-only medium. Only the broker
 // opens it, after forking. No filename, fd or host mapping crosses IPC.
 enum { MediaMax = 256 * 1024 * 1024 };
+#include "permit.h"
 static const char *media_path, *paged_exe;
 // Optional launcher assignment of the one locked, scoped package. A
 // package code identifies the release, it does not authenticate bytes.
@@ -52,7 +53,7 @@ static int action_reader(unsigned owner) {
     if (inspect_action)
         return action_reads && !owner && clients == 1;
     // Slot 2 is a separate service host or deferred job, never an MSI reader.
-    return action_reads && owner == 1 && clients == (start_installed || split_network ? 3u : 2u);
+    return action_reads && owner == 1 && service_clients() == (start_installed || split_network ? 3u : 2u);
 }
 static int action_inspection_allowed(unsigned owner, unsigned op) {
     if (!inspect_action || owner || clients != 1)
@@ -96,6 +97,14 @@ static u32 media_read_exact(unsigned at, u8 *dst, unsigned n) {
 // no further pread, and no code-page reads while the image is incomplete.
 static unsigned code_cursor;
 static u8 *code_copy;
+static void collect_code(unsigned pos, unsigned n) {
+    unsigned start = pos < WindowBase ? WindowBase : pos;
+    unsigned end = WindowBase + WindowSize + CodePage;
+    if (pos + n < end)
+        end = pos + n;
+    if (start < end)
+        memcpy(code_copy + (start - WindowBase), transfer_bytes + (start - pos), end - start);
+}
 static void stream_program(unsigned owner, Message *m) {
     unsigned pos = code_cursor, capacity = m->n;
     m->n = m->value = 0;
@@ -109,12 +118,7 @@ static void stream_program(unsigned owner, Message *m) {
     m->error = media_read_exact(pos, transfer_bytes, n);
     if (m->error)
         return;
-    unsigned start = pos < WindowBase ? WindowBase : pos;
-    unsigned end = WindowBase + WindowSize + CodePage;
-    if (pos + n < end)
-        end = pos + n;
-    if (start < end)
-        memcpy(code_copy + (start - WindowBase), transfer_bytes + (start - pos), end - start);
+    collect_code(pos, n);
     m->n = n;
     m->value = media_length;
     code_cursor += n;

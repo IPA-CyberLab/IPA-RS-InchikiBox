@@ -116,6 +116,8 @@ static long release_input(Blob *file) {
 }
 static long release_program(unsigned slot) {
     ImageSet *set = programs + slot;
+    if (program_worker(slot) && !set->image.data && !set->count)
+        return 0;
     long error = release_input(&set->image);
     for (unsigned i = 0; !error && i < set->count; i++)
         error = release_input(&set->dlls[i]);
