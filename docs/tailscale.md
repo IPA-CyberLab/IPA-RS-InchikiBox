@@ -688,3 +688,28 @@ build/inchiki --inspect-msi-action "$MSIARM" TSCA CheckServiceDependencies guest
 2026-12-29、Linux x86-64。`--inspect-msi-action` で上記の 1.106.6 を検査。ARM64 の手順 337 は初めて PE 配置、インポート、例外表、直接エクスポート WixQueryNativeMachine の全確認を通過した。419096 バイト、Machine 0xaa64、終了 0。x64 は手順 337 のバージョン 2 巻き戻し情報で停止。599 は未解決。実際のコード実行、導入、製品登録、認証のいずれもこの検査の対象には含まない。
 
 2026-12-29、Linux x86-64 で 1.106.6 の `--inspect-msi-action` を再試験。手順 337 の WixQueryNativeMachine は AMD64 423704 バイト、ARM64 419096 バイトとも配置とリンク情報の検査に合格。手順 599 の CheckServiceDependencies は AMD64 3300856 バイトで合格。後者で 52 件と 12 件の記述子参照列を確認した。ARM64 媒体の同じキーは Machine 0x014c の PE32 のため拒否した。両媒体とも試験前後でハッシュは同じ。導入要求は自作の申請側とサービス側の 4 通りで手順 337 の `no-approved-dll`、エラー 50 で停止。登録なし、サービス 1060、ファイル 3。上のデータ検査だけでは実行許可を与えない。
+
+### 保存領域から両 EXE を検査する
+
+2026-12-29、Linux x86-64。1.106.6 を展開した専用の 128 MiB パッケージ領域をオフライン検査した。`STATE` と `SCOPE` はそれぞれの媒体を展開した時の保存先とスコープを指定する。最初の試行は当環境の起動時スタック 8 MiB では領域確保に失敗。`tools/large-exe` で子だけを 1 MiB 以下にして再試験した。
+
+```bash
+source tools/workspace-env
+tools/host
+before=$(sha256sum <"$STATE")
+for name in tailscale.exe tailscaled.exe; do
+    tools/large-exe --package-mib 128 --state-scope "$SCOPE" \
+        --inspect-program "$STATE" "PFiles64\\Tailscale\\$name" </dev/null
+done
+test "$(sha256sum <"$STATE")" = "$before"
+tools/tailscale-status "$SCOPE" "$STATE"
+```
+
+| 媒体 | EXE | ファイル長 | 仮想イメージ長 | 例外表の関数数 | 検査終了値 |
+|---|---|---:|---:|---:|---:|
+| AMD64 | tailscale.exe | 17957880 | 51937280 | 14486 | 0 |
+| AMD64 | tailscaled.exe | 26631160 | 60612608 | 23466 | 0 |
+| ARM64 | tailscale.exe | 16255480 | 50257920 | 0 | 0 |
+| ARM64 | tailscaled.exe | 24310264 | 58314752 | 0 | 0 |
+
+両方の保存先で検査前後の SHA-256 は一致した。仮想イメージ長は疎なゼロ領域を含み、常駐メモリとは異なる。ARM64 の関数数はこの形式で見つかった件数。実行時の巻き戻し能力は未確認。ファイルの配置、静的インポートの解決、リソースと例外表の検査だけを行い、実行、サービス登録、ドライバー、認証、端末登録、RDP 到達は未達。

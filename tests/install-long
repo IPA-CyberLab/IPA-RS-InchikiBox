@@ -95,6 +95,20 @@ for arch in x86_64 aarch64; do
         expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
         restart=("${state[@]}" --peer-image-dir GuestApp --args "$name" --boot-installed-service "$query")
         saved=$(sha256sum "$volume")
+        if [[ $arch == "$installer" ]]; then
+            metadata=("${options[@]}" --inspect-program "$volume" 'GuestApp\job.exe')
+            if [[ $suite == fullsvc ]]; then
+                # The ordinary ceiling must remain in effect without opt-in.
+                rc=0
+                timeout 35 build/inchiki "${metadata[@]}" </dev/null >"$dir/out" 2>"$dir/diag" || rc=$?
+                [[ $rc == 255 && ! -s $dir/out ]]
+                grep -Fxq 'inchiki: inspection program read 0x00000000000000c1' "$dir/diag"
+            fi
+            timeout 35 build/inchiki "${launch[@]}" "${metadata[@]}" </dev/null >"$dir/out" 2>"$dir/diag"
+            [[ ! -s $dir/out && $(sha256sum "$volume") == "$saved" ]]
+            grep -Fq 'no guest code executed' "$dir/diag"
+            grep -Fq " bytes=$(printf '0x%016x' "$length") " "$dir/diag"
+        fi
         expect 255 '' "${restart[@]}" "$dir/job.exe"
         [[ $(sha256sum "$volume") == "$saved" ]]
         if [[ $suite == fullsvc && $arch == "$installer" ]]; then

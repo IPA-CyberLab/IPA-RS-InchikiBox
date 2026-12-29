@@ -1,7 +1,50 @@
 // Query-only support for a locked, scoped snapshot. Keep this list closed:
 // new broker operations never inherit permission to run during inspection.
 #include "sha256.h"
+// An operator-selected PE may be read only once, sequentially, by a
+// metadata-only worker. Unlike --inspect-state there is no reader PE.
+static Name inspect_program_name;
+static unsigned inspect_program_limit, inspect_cursor;
+static int inspect_closed;
+static void inspect_read_program(unsigned owner, Message *m) {
+    unsigned capacity = m->n;
+    m->n = m->value = 0;
+    m->error = 5;
+    if (!inspect_state || !inspect_program_name.ch[0] || owner || clients != 1 || inspect_closed ||
+        m->op != ReadImage || m->a || m->b != inspect_cursor || capacity != VolumeBytes)
+        return;
+    MemoryFile *f = find_disk(&inspect_program_name);
+    if (!f || f->pending || f->directory) {
+        m->error = 2;
+        return;
+    }
+    if (!file_permits(f, FileRead) || disk_denies(f, 1) || mapped_file(f, 1))
+        return;
+    unsigned n = image_offer(f->length, inspect_cursor);
+    if (!n || f->length > inspect_program_limit || inspect_program_limit > LargeExeLimit ||
+        (!f->archive && (!f->bytes || f->length > volume_capacity))) {
+        m->error = 193;
+        return;
+    }
+    if (f->archive) {
+        unsigned room = ArchivePage - ((u64)f->archive - 1 + inspect_cursor) % ArchivePage;
+        if (n > room)
+            n = room;
+        m->error = archive_read(f, inspect_cursor, transfer_bytes, n);
+        if (m->error)
+            return;
+    } else {
+        memcpy(transfer_bytes, f->bytes + inspect_cursor, n);
+        m->error = 0;
+    }
+    m->value = f->length;
+    m->n = n;
+    inspect_cursor += n;
+    inspect_closed = inspect_cursor == f->length;
+}
 static int inspect_allowed(const Message *m) {
+    if (inspect_program_name.ch[0])
+        return m->op == Diagnostic || (!inspect_closed && m->op == ReadImage);
     switch (m->op) {
     case Output:
     case ErrorOutput:

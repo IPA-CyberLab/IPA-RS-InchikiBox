@@ -2801,3 +2801,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### エピローグの位置と DLL 別の記述子参照
 
 2026-12-29、Linux x86-64 で両 ISA を解釈。`tools/endwalk-probe` で生成した [同一の試験 PE](../tests/endwalk/SHA256SUMS) に `build/inchiki tests/endwalk/$arch.exe` を適用。x86_64 の v2 と aarch64 の通常形式でいずれも `body=1 restore=1 return=1 tail=1`、終了 0。`tests/negative` に異常系 8 件、Windows の参照試験にも両 PE を追加した。`tests/installer-linkage` では 5 件の名前と 6 件の序数のインポートを含む自作イメージで、正しい記述子参照列と 6 通りの改変を両 ISA で試験した。`tests/action-layout` と `tests/install-pair`、`tests/install-dll` も通過。手元での Linux ARM64 はクロスビルドまで。
+
+### 保存したサービスの EXE 検査
+
+2026-12-29。Linux x86-64、AMD64 と ARM64 の自作イメージ。`tests/install-product` で同じサービスが導入された保存先の検査を行い、権限の異なるスコープ、CRC 不一致、切り詰め、ディレクトリ、絶対パスと親参照を拒否した。`tests/install-long` と `tests/install-long --large` は 2 MiB 超と 20 MiB 超で最終ページまでの読取、通常上限の適用、ファイル長、標準出力なし、状態ハッシュの一致を確認。`tests/deploy.c` は空の DACL、所有者、オフセット、サイズ、再送、終了後を含めた要求の制約を検査した。`tests/install-local-service`、`tests/install-net-client`、volumeimage、systems、boundary も合格。手元の Linux ARM64 はクロスビルドまで。

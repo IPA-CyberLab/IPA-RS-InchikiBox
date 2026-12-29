@@ -480,7 +480,9 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == ReadImage) {
-        if (start_installed && job_worker(i))
+        if (inspect_state && inspect_program_name.ch[0])
+            inspect_read_program(i, m);
+        else if (start_installed && job_worker(i))
             install_read(m);
         else
             read_image(i, m);

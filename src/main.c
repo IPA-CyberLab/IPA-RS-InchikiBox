@@ -173,6 +173,22 @@ static long allocate_worker(unsigned slot) {
             if (error)
                 return error;
         }
+    if (inspect_program_name.ch[0]) {
+        if (!inspect_state || slot || clients != 1 || programs[slot].count)
+            return 22;
+        // A fixed private buffer covers even a large untrusted image.
+        // The worker learns the actual file length only after seccomp.
+        u8 *bytes = worker_arena(inspect_program_limit);
+        if (!bytes)
+            return 12;
+        programs[slot].image = (Blob){bytes, inspect_program_limit};
+        // No guest thread, heap, private pages, DLL tables or handle
+        // searches are needed. Reserve only the synthetic system modules.
+        exe.bytes = bytes;
+        system_bytes = worker_arena(system_room);
+        build_system_image = populate_system;
+        return system_bytes ? 0 : 12;
+    }
     if (inspect_action) {
         if (slot || clients != 1 || programs[slot].count)
             return 22;
@@ -330,6 +346,62 @@ static _Noreturn void inspect_action_metadata(long *files, long count) {
     say("\n");
     quit(0);
 }
+static _Noreturn void inspect_program_metadata(long *files, long count) {
+    if (count != 3 || !state_scope[0])
+        fail("--inspect-program needs scope, volume and one relative path", 0);
+    const char *path = (const char *)files[2], *leaf = path;
+    u16 raw[NameUnits];
+    unsigned n = 0, left = 0;
+    while (path[left])
+        left++;
+    while (left) {
+        unsigned used;
+        u32 cp = decode_utf8((const u8 *)path, left, &used);
+        if (!cp || cp > 0xffff || n >= NameUnits - 1)
+            fail("invalid inspection path", n);
+        raw[n++] = cp;
+        path += used;
+        left -= used;
+        if (cp == '\\')
+            leaf = path;
+    }
+    if (!disk_name(&inspect_program_name, (const u8 *)raw, n * 2, 0))
+        fail("invalid inspection path", n);
+    inspect_program_limit = large_exe ? LargeExeLimit : ImageLimit;
+    set_image_path(&image_paths[0], 0, leaf);
+    inspect_state = headless = 1;
+    state_path = (const char *)files[1];
+    if (isolate(1, allocate_worker, 0))
+        fail("inspection channel", 0);
+    Blob *image = &programs[0].image;
+    unsigned at = 0, total = 0;
+    do {
+        Message part = {.op = ReadImage, .b = at, .n = VolumeBytes};
+        u64 length = rpc(&part);
+        if (!length || length > inspect_program_limit || part.error || part.a || part.b != at ||
+            (at && length != total) || !part.n || part.n > length - at)
+            fail("inspection program read", part.error);
+        total = length;
+        memcpy(image->data + at, transfer_bytes, part.n);
+        at += part.n;
+    } while (at < total);
+    // The broker now permits diagnostics only. No thread setup or dispatch.
+    image->used = total;
+    exe.room = image_room(total);
+    if (exe.room > FullExeLimit)
+        system_room = 6 * SystemSpan;
+    load_set(image, 0);
+    say("state PE layout checked, no guest code executed, machine=");
+    hex(exe.machine);
+    say(" bytes=");
+    hex(total);
+    say(" image=");
+    hex(exe.extent);
+    say(" functions=");
+    hex(exe.function_count);
+    say("\n");
+    quit(0);
+}
 void boot(long *args) {
     if (!prepare_process())
         fail("launch protection (no_new_privs, dump or core)", 0);
@@ -370,6 +442,8 @@ void boot(long *args) {
     }
     if (archive_capacity && !state_scope[0])
         fail("--package-mib needs --state-scope", 0);
+    if (count && same_option((char *)files[0], "--inspect-program"))
+        inspect_program_metadata(files, count);
     if (count == 2 && same_option((char *)files[0], "--create-state")) {
         if (!close_extra_files())
             fail("close_range before provisioning", 0);

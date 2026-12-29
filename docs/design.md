@@ -2476,3 +2476,9 @@ PE のヘッダーで観測した 2 件は対象を限定した。分割領域�
 2026-12-29。Windows 11 日本語版を対象に [x64 の例外処理](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170) と [プロローグとエピローグ](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog?view=msvc-170) を参照。UNWIND_INFO v2 の符号化については LLVM で公開された [2024 年 9 月の議論](https://lists.llvm.org/pipermail/llvm-commits/Week-of-Mon-20240923/1464772.html) と [補足](https://lists.llvm.org/pipermail/llvm-commits/Week-of-Mon-20240930/1468846.html) を併用。先頭の UWOP_EPILOG から長さ、末尾指定、各末尾相対位置を読み、プロローグとの分離、順序、重複、パディングを確認する。固定フレームを解放した位置からの非揮発レジスターの POP と末尾の制御移動先頭 1 バイトに限り、保存順と命令幅から復元位置を計算する。未対応の組み合わせは停止する。
 
 [PE/COFF の import directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-directory-table) の検証で、DLL 名の直前に同じ DLL の記述子 RVA が各関数 1 件ずつ並ぶ媒体を観測した。これは仕様上の必須項目とは見なさない。既に検証した名前または序数のスロット数、記述子の所属、連続性と既存範囲との重なりを確認できた列だけを追加で許可する。外部のアドレスとしては使用しない。
+
+### 保存済みプログラムの読取専用検査
+
+2026-12-29。Windows 11 の [PE 配置とデータディレクトリ](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) を対象とする。`--state-scope T/S --inspect-program STATE RELATIVE_PATH` は通常の EXE ローダーの入力だけを変える専用の起動経路。外部から読み込む検査用の PE、DLL の検索、承認原本の指定を受け付けない。起動引数にある相対パスの 1 ファイルだけを従来の読取専用ボリュームから読み取る。所有者、スコープ、共有ロック、ファイル名、読取権限、共有制限、パッケージのページごとの CRC と読取予算を確認する。
+
+隔離後のワーカーは仲介側が固定したファイルを先頭から 1 回だけ読める。上限は通常 8 MiB、`--large-exe` 指定時 26 MiB。大容量を明示した場合もアドレス空間 32 MiB、CPU 2 秒の上限は同じ。ゲストの追加スタックやヒープは用意しない。最後の応答後は診断以外の仲介要求を禁止する。ワーカーの非実行領域にあるバイト列を `load_set` に渡し、TLS コールバック、エントリーポイント、命令の実行に進まず終了する。`--inspect-state` で自作 PE を使ってハッシュと登録状態を調べる操作や、原本を照合してサービスを起動する操作とは別に扱う。

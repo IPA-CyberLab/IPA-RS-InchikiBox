@@ -465,7 +465,47 @@ static void archive_transactions(void) {
     scm.deadline = 0;
     unchanged();
 }
+static void check_inspection_reader(void) {
+    u8 data[] = {77, 90, 65, 66};
+    Message get = {.op = ReadImage, .n = VolumeBytes};
+    inspect_state = clients = file_count = 1;
+    inspect_program_name = (Name){u"Test.exe"};
+    inspect_program_limit = LargeExeLimit;
+    files[0] = (MemoryFile){.name = inspect_program_name, .length = sizeof data, .bytes = data};
+    for (unsigned op = 0; op <= LastRequest + 1; op++)
+        CHECK(inspect_allowed(&(Message){.op = op}) == (op == ReadImage || op == Diagnostic));
+    for (unsigned i = 0; i < 10; i++) {
+        Message m = get;
+        if (!i)
+            m.a = 1;
+        if (i == 1)
+            m.b = 1;
+        if (i == 2)
+            m.n--;
+        if (i == 3)
+            m.op = ReadDisk;
+        files[0].acl.size = i == 4 ? 8 : 0; // Empty DACL.
+        files[0].pending = i == 5;
+        files[0].directory = i == 6;
+        inspect_program_limit = i == 7 ? sizeof data - 1 : LargeExeLimit;
+        clients = i == 8 ? 2 : 1;
+        inspect_read_program(i == 9, &m);
+        CHECK(m.error && !m.n && !m.value && !inspect_cursor && !inspect_closed);
+    }
+    Message result = get;
+    inspect_read_program(0, &result);
+    CHECK(!result.error && result.n == sizeof data && result.value == sizeof data);
+    CHECK(inspect_closed && inspect_cursor == sizeof data && decode(transfer_bytes, 4) == 0x42415a4d);
+    for (unsigned op = 0; op <= LastRequest + 1; op++)
+        CHECK(inspect_allowed(&(Message){.op = op}) == (op == Diagnostic));
+    inspect_read_program(0, &get);
+    CHECK(get.error && !get.n && !get.value && !files[0].image_owners && !approved[0].reference);
+    files[0] = (MemoryFile){0};
+    inspect_program_name = (Name){0};
+    file_count = inspect_program_limit = inspect_cursor = inspect_closed = inspect_state = 0;
+}
 void boot(void) {
+    check_inspection_reader();
     check_staged_service();
     check_package_budget();
     clients = 2;

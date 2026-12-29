@@ -51,6 +51,7 @@ expect 0 $'\x01' --state-scope test/tiny --state "$work/tiny" tests/volume/x86_6
 read -r tiny _ < <(printf '\x01' | sha256sum)
 expect 0 "matches=0 installed=0 service-error=1060 bytes=1 sha256=$tiny" \
     --state-scope test/tiny --inspect-state "$work/tiny" --args 'Test Test 訪問.bin' tests/installstate/aarch64.exe
+reject_inspection 'truncated PE' --state-scope test/tiny --inspect-program "$work/tiny" 訪問.bin
 for arch in x86_64 aarch64; do
     peer=x86_64
     label=Arm64
@@ -85,6 +86,23 @@ for arch in x86_64 aarch64; do
     sealed=$(sha256sum <"$work/saved")
     cp "$work/saved" "$work/damaged"
     printf Z | dd of="$work/damaged" bs=1 seek=262144 conv=notrunc status=none
+    # Offline inspection reads one relative path. It must never run the
+    # service, even when its image matches a previously installed job.
+    layout=("${opts[@]}" --inspect-program "$work/saved")
+    machine=aa64
+    if [[ $arch == x86_64 ]]; then machine=8664; fi
+    expect 0 '' "${layout[@]}" 'GuestApp\JOB.EXE' 2>"$work/layout"
+    grep -Fq "no guest code executed, machine=0x000000000000$machine bytes=$(printf '0x%016x' "$offset") " "$work/layout"
+    reject_inspection 'needs scope' --inspect-program "$work/saved" "$job"
+    reject_inspection 'needs scope' "${layout[@]}" "$job" "$client"
+    reject_inspection 'scope' "${second[@]}" --inspect-program "$work/saved" "$job"
+    reject_inspection 'inspection program read' "${opts[@]}" --inspect-program "$work/damaged" "$job"
+    reject_inspection 'inspection program read' "${layout[@]}" 'GuestApp\missing.exe'
+    reject_inspection 'inspection program read' "${layout[@]}" GuestApp
+    for invalid in '' '..\job.exe' 'C:\GuestApp\job.exe' 'GuestApp/job.exe' 'GuestApp\con.exe'; do
+        reject_inspection 'invalid inspection path' "${layout[@]}" "$invalid"
+    done
+    [[ $(sha256sum <"$work/saved") == "$sealed" ]]
     read -r job_hash _ < <(sha256sum "tests/services/$arch/job.exe")
     read -r msi_hash _ < <(sha256sum "build/msiproduct/$arch/Files.msi")
     status='matches=1 installed=1 service-state=1'
