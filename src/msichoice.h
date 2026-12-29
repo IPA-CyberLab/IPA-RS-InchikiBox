@@ -5,7 +5,9 @@ enum { ChoiceFeatures = 16, ChoiceComponents = 64 };
 static u32 cost_media_load(MsiPlan *p) {
     int selection = msi_installer_thread() && (package_machine & StagePackageFiles) &&
                     (package_machine & SelectPackageFiles);
-    if ((!query_media && !selection) || p->session->index != MsiBooks || !msi_external)
+    int machine = install_service && msi_installer_thread() && !p->session->restricted &&
+                  !(package_machine & (StagePackageFiles | SelectPackageFiles));
+    if ((!query_media && !selection && !machine) || p->session->index != MsiBooks || !msi_external)
         return 50;
     if (p->db->summary.field[15].number != 2 && p->db->summary.field[15].number != 10)
         return 50;

@@ -199,6 +199,7 @@ timeout 180 tests/install-dependencies --start
 timeout 180 tests/install-dependencies --peers
 timeout 180 tests/install-dependencies --catalog
 timeout 120 tests/install-assignment
+timeout 100 tests/install-cost-phase
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv
 tests/msi-records
 timeout 120 tools/msi-profile --slices | tee build/msislice-profile.tsv

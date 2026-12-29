@@ -117,6 +117,12 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #include "../longsvc/content.h"
 #elif defined(SERVICE_CABINET)
 #include "../msisvc/content.h"
+#ifdef COST_PHASE
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#define PACKAGE_X64 "{1EB5F323-13E4-4537-A54F-71F1374DB3AD}"
+#define PACKAGE_A64 "{E7528C32-2B87-4F9E-93DD-09FC80C18144}"
+#endif
 #elif defined(WITH_CABINET)
 #include "../msicab/content.h"
 #ifdef COST_CHOICES
@@ -281,6 +287,9 @@ static void rows(int arm) {
                            "ARPSYSTEMCOMPONENT","1",
 #endif
                            "ALLUSERS","1",
+#ifdef COST_PHASE
+                           "SecureCustomProperties","PREVIOUS",
+#endif
 #endif
 #ifdef SEARCH_PRODUCT
                            "UpgradeCode", FAMILY_ID,
@@ -308,6 +317,22 @@ static void rows(int arm) {
                            "Caption",
                            "\x93\xfa\x96\x7b"};
     TABLE(Property, props);
+#ifdef COST_PHASE
+    static const Col Upgrade[] = {{"UpgradeCode", 0x2d26}, {"VersionMin", 0x3d14},
+                                  {"VersionMax", 0x3d14}, {"Language", 0x3dff},
+                                  {"Attributes", 0x2502}, {"Remove", 0x1dff},
+                                  {"ActionProperty", 0x0d48}};
+    static const char *const limits[] = {
+        "{79A232F3-EF29-4790-A677-D396FA26CF55}", 0, "1.0.0", 0, "1", 0, "PREVIOUS"};
+    TABLE(Upgrade, limits);
+    static const Col CustomAction[] = {{"Action", 0x2d48}, {"Type", 0x0502},
+                                       {"Source", 0x1d48}, {"Target", 0x1dff}};
+    static const char *const setters[] = {
+        "SaveFolder", "51", "OUTPUTDIR", "[APPDIR]",
+        "CheckChoice", "51", "CHOICEOK", "[Privileged]",
+        "ResetFolder", "51", "APPDIR", "Other"};
+    TABLE(CustomAction, setters);
+#endif
 #ifdef ACTION_DLL
 #include "../msidll/tables.h"
 #endif
@@ -452,7 +477,16 @@ static void rows(int arm) {
         "AppSearch",0,"300",
 #endif
         "CostInitialize",  0, "800",  "FileCost",          0, "900",  "CostFinalize", 0, "1000",
-        "InstallValidate", 0, "1400", "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
+#ifdef COST_PHASE
+        "CheckChoice", "&Main=3 AND $Documents=3 AND NOT PREVIOUS", "1397",
+        "MigrateFeatureStates", 0, "1200",
+        "SaveFolder", 0, "1001",
+        "ResetFolder", "RELOCATE", "1002",
+        "InstallValidate", "CHOICEOK AND OUTPUTDIR = \"C:\\Inchiki\\GuestApp\\\"", "1400",
+#else
+        "InstallValidate", 0, "1400",
+#endif
+        "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
 #ifdef SERVICE_CABINET
         "InstallServices",0,"5800",
 #ifdef START_SERVICE

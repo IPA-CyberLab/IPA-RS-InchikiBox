@@ -68,7 +68,9 @@ static u32 msi_append_product(MsiSession *s, MsiText key, MsiText product) {
     memcpy(msi.scratch + prior.n + 1, product.s, product.n * 2);
     return msi_assign(s, key, (MsiText){msi.scratch, prior.n + product.n + 1});
 }
-static u32 msi_related_products(MsiSession *session) {
+static u32 msi_related_products(MsiSession *session, int migrate) {
+    if (migrate && session->cost_step != CostDone)
+        return 1627;
     MsiPlan p = {.session = session, .db = msi_books + session->index};
     MsiTable *t;
     u32 status = msi_action_table(&p, MSI_LITERAL("Upgrade"), &t);
@@ -110,6 +112,13 @@ static u32 msi_related_products(MsiSession *session) {
             (low && (version < min || (version == min && !(flags & 256)))) ||
             (high && (version > max || (version == max && !(flags & 512)))))
             continue;
+        if (migrate) {
+            // The current catalog stores product identity only, not an
+            // installed feature tree. Never invent a previous selection.
+            if ((flags & 1) && !msi_get(session, MSI_LITERAL("Preselected")).n)
+                return 50;
+            continue;
+        }
         u32 error = msi_append_product(&staged, key, msi_registered_field(&record, ProductId));
         if (error)
             return error;

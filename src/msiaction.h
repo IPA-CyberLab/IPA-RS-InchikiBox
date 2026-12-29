@@ -30,12 +30,13 @@ static int msi_file_sequence(MsiPlan *plan) {
     if (plan->registration)
         steps[used++] = MSI_LITERAL("RegisterProduct");
     steps[used++] = MSI_LITERAL("InstallFinalize");
-    if (count != used)
+    unsigned first = plan->costed ? 3 : 0;
+    if (count != used - first)
         return 0;
     int previous = 0;
     for (unsigned i = 0; i < count; i++) {
-        unsigned r = plan->order[i + plan->leading];
-        if (!msi_same(msi_field(plan, t, r, 0), steps[i]))
+        unsigned r = plan->order[plan->leading + i];
+        if (!msi_same(msi_field(plan, t, r, 0), steps[first + i]))
             return 0;
         int seq = msi_int(t, r, 2);
         unsigned condition = msi_condition(plan->session, msi_field(plan, t, r, 1));
@@ -73,6 +74,61 @@ static u32 msi_plan_error(const char *stage, u32 error) {
         say("\n");
     }
     return error;
+}
+// Run the read-only costing phase of a fresh per-machine installation.
+// The file transaction still requires an exact, supported table set,
+// component mapping and suffix. No cost result can authorize publication.
+static u32 msi_cost_sequence(MsiPlan *plan) {
+    MsiTable *t = plan->sequence;
+    const MsiText names[] = {MSI_LITERAL("CostInitialize"), MSI_LITERAL("FileCost"),
+                             MSI_LITERAL("CostFinalize")};
+    for (unsigned i = 0; i < 3; i++, plan->leading++) {
+        if (plan->leading == plan->ordered)
+            return msi_plan_error("file-sequence", 50);
+        unsigned row = plan->order[plan->leading];
+        MsiText key = msi_field(plan, t, row, 0);
+        if (!msi_same(key, names[i]))
+            return msi_plan_error("file-sequence", 50);
+        unsigned condition = msi_condition(plan->session, msi_field(plan, t, row, 1));
+        if (condition != 1 && condition != ConditionNone)
+            return msi_plan_error("cost-condition", condition == ConditionError ? 13 : 50);
+        MsiPlan temp = {.session = plan->session, .db = plan->db};
+        u32 result = cost_action(&temp, CostStart + i);
+        if (result)
+            return msi_sequence_error(key, msi_int(t, row, 2), 0, result, i, 0, 0);
+        if (i == 2) {
+            memcpy(plan->folders, temp.folders, sizeof(plan->folders));
+            plan->costed = 1;
+        }
+    }
+    unsigned completed = 3, skipped = 0, migrated = 0;
+    for (; plan->leading < plan->ordered; plan->leading++) {
+        unsigned row = plan->order[plan->leading];
+        MsiText key = msi_field(plan, t, row, 0);
+        if (msi_same(key, MSI_LITERAL("InstallValidate")))
+            return 0;
+        unsigned match = msi_condition(plan->session, msi_field(plan, t, row, 1));
+        if (!match) {
+            skipped++;
+            continue;
+        }
+        unsigned kind = 0;
+        plan->action_stop = 0;
+        u32 status;
+        if (match == ConditionError)
+            status = 13;
+        else if (msi_same(key, MSI_LITERAL("MigrateFeatureStates")))
+            status = migrated++ ? MsiInvalid : msi_related_products(plan->session, 1);
+        else
+            status = msi_custom_action(plan, key, &kind);
+        if (!status && (plan->session->restart_flags || plan->session->cost_step != CostDone))
+            status = 50;
+        if (status)
+            return msi_sequence_error(key, msi_int(t, row, 2), kind, status, completed, skipped,
+                                      plan->action_stop);
+        completed++;
+    }
+    return msi_plan_error("file-sequence", 50);
 }
 static u32 msi_run_install(MsiSession *session) {
     if (package_machine & StagePackageFiles)
@@ -118,6 +174,11 @@ static u32 msi_run_install(MsiSession *session) {
         return prefix;
     if (session->restart_flags)
         return 50;
+    if (install_service) {
+        u32 status = msi_cost_sequence(&plan);
+        if (status)
+            return status;
+    }
     plan.compressed = install_service || info[15].number == 10;
     if (session->index == MsiBooks) {
         // The external volume names exactly one MSI. It cannot contain

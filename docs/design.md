@@ -2857,3 +2857,8 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 ### Windows Installer のシステム表
 
 2026-12-29。Windows Installer 5.0 の [`_Tables`](https://learn.microsoft.com/en-us/windows/win32/msi/-tables-table)、[`_Columns`](https://learn.microsoft.com/en-us/windows/win32/msi/-columns-table)、[列定義](https://learn.microsoft.com/en-us/windows/win32/msi/column-definition-format) を参照。両表の行は検証済みの列指向ストリームに残す。索引と型を照合してから SQL、キー、表の存在確認に公開する。最大 64 個のパッケージ定義表とは別に 2 枠確保し、導入対象の表数と媒体読込キャッシュには入れない。同名の定義、重複列番号、欠番、破損したキーは受理しない。参照はビューが閉じるまで維持する。
+
+### 実行シーケンスでの原価計算
+
+Windows Installer 5.0 の [CostInitialize](https://learn.microsoft.com/en-us/windows/win32/msi/costinitialize-action)、[FileCost](https://learn.microsoft.com/en-us/windows/win32/msi/filecost-action)、[CostFinalize](https://learn.microsoft.com/en-us/windows/win32/msi/costfinalize-action) を私有インストーラーの実行シーケンスにも接続。対象とするマシン単位の新規インストールでは、3 行の順序を検証してから、既存の計算器でサイズ、フォルダー、機能とコンポーネントの選択をセッションに保存する。以降の条件式と [Type 51](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-51) は同じ状態を使う。再起動要求・保存先の再指定は計算済みのまま適用できないので中止する。
+[MigrateFeatureStates](https://learn.microsoft.com/en-us/windows/win32/msi/migratefeaturestates-action) は Upgrade 行と同じスコープのカタログを照合し、移行対象のない場合のみ続行する。旧版の選択情報を読み出して移行する処理、既存製品の変更は未対応。InstallValidate 以降の表と操作の検査は引き続き必要。

@@ -3074,3 +3074,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/compound.c` の 512・4096 バイトセクター、列番号と型、パラメーター、参照寿命、不正な列と更新文を確認。`tests/installer-media`、`tests/installer-database`、`tests/installer-choice`、`tests/installer-package`、`tests/installer-pick` に合格。自作 MSI のローカルと私有媒体で 8 表。Linux ARM64 はクロスビルド・ELF 監査。
 
 [0906c63b の Windows Server 2025 測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52498788430/job/162415069758) では自作の `msipid` の mix が空、end が `21-`。従来の 12 ケース中 2 件で差がある。`msimask` で別の 16 件を独立に測定する。日本語版 Windows 11 での検証は未実施。
+
+2026-12-29。Linux x86-64 で `tests/install-cost-phase` を実施。x64 と ARM64 の各自作 MSI で、計算後の保存先と機能・コンポーネントの状態に依存する条件を満たして登録し、反対の ISA からサービス停止状態を確認。不一致の条件、計算後のフォルダー変更は 50、不正なバージョンは 1620。失敗した組み合わせで永続領域の SHA-256 不変。割り当て、起動、製品登録、前提条件、検索、キャッシュ、サービスの回帰試験に合格。ARM64 本体はクロスビルドと ELF 監査。

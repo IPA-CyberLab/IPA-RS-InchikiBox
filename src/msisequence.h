@@ -70,7 +70,9 @@ static u32 msi_session_action(MsiPlan *p, MsiText name, unsigned *kind) {
     if (p->session->restricted)
         return 5;
     if (msi_same(name, MSI_LITERAL("FindRelatedProducts")))
-        return msi_related_products(p->session);
+        return msi_related_products(p->session, 0);
+    if (msi_same(name, MSI_LITERAL("MigrateFeatureStates")))
+        return msi_related_products(p->session, 1);
     if (msi_same(name, MSI_LITERAL("AppSearch")))
         return msi_app_search(p->session);
     if (msi_same(name, MSI_LITERAL("LaunchConditions")))

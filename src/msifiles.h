@@ -10,7 +10,7 @@ typedef struct {
     MsiTable *dirs, *components, *features, *links, *files, *media, *sequence;
     MsiFolder folders[FileCount];
     u16 order[MsiRows];
-    unsigned leading, ordered, source_only;
+    unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
     unsigned chosen_features;
     unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
@@ -76,7 +76,7 @@ static int msi_layout(MsiPlan *p) {
                        0xc8, 1) &&
            msi_columns(p->media, "DiskId LastSequence DiskPrompt Cabinet VolumeLabel Source", 3,
                        1) &&
-           msi_columns(p->sequence, "Action Condition Sequence", 4, 1);
+           msi_columns_limit(p->sequence, "Action Condition Sequence", 4, 1, MsiRows);
 }
 static int msi_leaf(Name *base, MsiText value, int folder) {
     // SQL NULL and empty names must not resolve to a directory.
