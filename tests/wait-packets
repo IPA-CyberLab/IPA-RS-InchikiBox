@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/waitpacket && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/waitpacket/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf '%s' 'create=0 idle=3221225760 busy=3221225711 consumed=258 done=3221225760 cancel=0 pending=259 remove=0 queued=0 timer=258' | cmp - "$work/out"
+    echo "$arch native wait completion on auto-reset event and timer, cancellation and removal"
+done

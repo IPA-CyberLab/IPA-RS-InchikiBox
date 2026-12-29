@@ -10,6 +10,7 @@ static Message open_msg(u32 op) {
     return (Message){.op = op, .n = 2, .a = 2, .b = 0, .c = 2, .data = {'a', 0}};
 }
 #include "completion.h"
+#include "waitcompletion.h"
 static void unicode_events(void) {
     static const u16 label[] = u"描画１回１";
     Message create = {.op = OpenEvent, .a = 1, .n = sizeof label - 2};
@@ -405,5 +406,6 @@ void boot(void) {
     metadata_access();
     disk_notifications();
     port_tests();
+    test_wait_packets();
     quit(0);
 }

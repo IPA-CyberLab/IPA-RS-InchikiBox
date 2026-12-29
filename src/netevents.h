@@ -37,7 +37,7 @@ static void net_notice(NetEndpoint *e, u32 mask, u32 code) {
         e->connect_error = code;
     if (fired & NetFdClose)
         e->close_error = code;
-    e->signal->signaled = 1;
+    signal_wait_target(e->signal);
 }
 static void net_scan(void) {
     if (!loopback->subscriptions)

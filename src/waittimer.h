@@ -13,7 +13,7 @@ static void expire_timers(u64 now) {
         SyncObject *o = objects + slot;
         if (now < o->due)
             continue;
-        o->signaled = 1;
+        signal_wait_target(o);
         if (!o->period) {
             disarm_waitable(o);
             continue;

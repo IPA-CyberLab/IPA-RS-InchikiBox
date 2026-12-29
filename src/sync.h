@@ -164,6 +164,8 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
         m->error = 87;
         return;
     }
+    if (o->signaled && o->waiting)
+        queue_wait_packets(o);
     m->value = 1;
 }
 static u32 wait_access(const Handle *h) {

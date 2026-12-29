@@ -52,7 +52,46 @@ static u32 native_wait(unsigned id, const u64 *a) {
     }
     return result;
 }
+// The key and APC context are opaque values. Neither is a pointer
+// the broker may follow, or a routine the interpreter should invoke.
+static u32 native_wait_packet(unsigned id, const u64 *a) {
+    Message m = {0};
+    u64 out = 0;
+    if (id == ApiNtCreateWaitCompletionPacket) {
+        if (!a[0])
+            return NtFault;
+        out = a[0];
+        access_at(out, 8, W);
+        u32 status = unnamed_attributes(&m, a[2]);
+        if (status || m.inherit)
+            return status ? status : NtUnsupported;
+        m.op = NewWaitPacket;
+        m.a = a[1];
+    } else if (id == ApiNtAssociateWaitCompletionPacket) {
+        out = a[7];
+        if (out)
+            access_at(out, 1, W);
+        m.op = BindWaitPacket;
+        m.value = a[0];
+        m.a = a[5];
+        m.n = WaitPacketBytes;
+        for (unsigned i = 0; i < 4; i++)
+            encode(m.data + 8 * i, 8, a[i + 1]);
+        encode(m.data + 32, 8, a[6]);
+    } else {
+        m.op = CancelWaitPacket;
+        m.value = a[0];
+        m.a = !!(u8)a[1];
+    }
+    u64 result = rpc(&m);
+    if (!m.c && out)
+        save(out, id == ApiNtCreateWaitCompletionPacket ? 8 : 1, result);
+    return m.c;
+}
 static u32 native_sync(unsigned id, const u64 *a) {
+    if (id == ApiNtCreateWaitCompletionPacket || id == ApiNtAssociateWaitCompletionPacket ||
+        id == ApiNtCancelWaitCompletionPacket)
+        return native_wait_packet(id, a);
     if (id == ApiNtQuerySystemTime) {
         if (!a[0])
             return NtFault;

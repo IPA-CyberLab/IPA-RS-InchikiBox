@@ -43,7 +43,7 @@ static void publish_pipe(PendingPipe *r, u32 err, int pending) {
     r->queued_status = 0;
     end->completed = !r->event && !(end->modes & FileSkipSignal);
     if (r->event) {
-        r->event->signaled = 1;
+        signal_wait_target(r->event);
         r->event->refs--;
         r->event = 0;
     }

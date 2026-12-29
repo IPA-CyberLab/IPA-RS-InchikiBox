@@ -25,6 +25,7 @@ typedef struct {
 typedef struct IoPort {
     unsigned owner, refs, limit, head, count, reserved;
     PortEntry queue[PortPackets];
+    u8 origin[PortPackets]; // 1+owner-local wait packet slot, zero for I/O
 } IoPort;
 typedef struct {
     u64 handle, order;
@@ -119,13 +120,18 @@ static u32 create_port(unsigned owner, Message *m, u64 existing) {
     return 0;
 }
 static void push_packet(IoPort *p, PortEntry e) {
-    p->queue[(p->head + p->count) % PortPackets] = e;
+    unsigned tail = (p->head + p->count) % PortPackets;
+    p->origin[tail] = 0;
+    p->queue[tail] = e;
     p->count++;
 }
+static void picked_wait_packet(IoPort *p, unsigned slot);
 static unsigned take_packets(IoPort *p, PortEntry *out, unsigned capacity) {
     unsigned n = p->count < capacity ? p->count : capacity;
     for (unsigned i = 0; i < n; i++) {
         out[i] = p->queue[p->head];
+        if (p->origin[p->head])
+            picked_wait_packet(p, p->origin[p->head] - 1);
         p->head = (p->head + 1) % PortPackets;
     }
     p->count -= n;

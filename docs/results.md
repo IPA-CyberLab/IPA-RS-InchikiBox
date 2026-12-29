@@ -2958,3 +2958,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 の `tests/wide-reserve` では同一構成で生成した x64・ARM64 両 PE が、8 GiB の予約 2 個と合計 5 ページのコミット、5 GiB 位置の保護変更、再コミットと再利用を検証。`tests/arena.c` の上限試験は予約サイズとコミット量を分離し、4 TiB、64 範囲、既存バッファとの競合、別予約との境界、分割アクセス、ガード、NT の領域解放を検査した。CPU・並列・アトミックの単体試験、4 セッションの分離試験も成功。ローカルの Linux ARM64 はクロスビルドのみ。
 
 [Windows Server 2025 x64 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52475846884/job/162338267231) で `d95361d7` の初版 `sharedtime` は `0xc0000139` でロード失敗。Microsoft Learn が記載する Kernel32.dll からの静的インポートだけでは確認できないため、改訂版は Kernel32 と KernelBase の 2 関数ずつ計 4 件を動的照会し、両 API が揃うことを必須にした。元の時刻試験も維持した。改訂版 x64 と ARM64 は Linux x86-64 でそれぞれ `exports=1100` を確認。公開先は今後 Windows 実測に合わせる。
+
+2026-12-29。[3464dd1e の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52474477380/job/162333757162) と Linux x86-64 の x64 および ARM64 版 `tests/wait-packets` が、登録・二重関連付け・通知消費・取消・タイマーの全 10 項目で一致。使用中は `0xc00000ef`、未使用または取得済みの取消は `0xc0000120`、キュー上の保持は `0x103`。`tests/objects.c` で満杯・周回、同じ内容の通知の選択取消、最後のハンドルと予約枠の解放、別所有者、幅、権限、上限を検査。両ゲストで 4 セッションの隔離と DLL 事前検査も成功。ARM64 Linux はローカルではクロスビルドまで。
+
+同じ参照実験で `currentpeb` は `current=1 image=1 threads=2 error=preserved`。動的照会 `ntlookup` の 40 名中、参照の ntdll では最初の 32 名を解決し、現時点の独自実装は 5 名を解決。未実装 API の固定成功は加えていない。

@@ -85,7 +85,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                  (m->op >= PathDetails && m->op <= UnlinkDisk) || m->op == RenameWindow ||
                  m->op == SetWindowBar || m->op == SetMenuPanel || m->op == SendWindow ||
                  m->op == PostWindow || m->op == NewPipe || m->op == QueuePipeWrite ||
-                 m->op == PostPort || m->op == AwaitPipe || m->op == DeviceReady ||
+                 m->op == PostPort || m->op == BindWaitPacket ||
+                 m->op == AwaitPipe || m->op == DeviceReady ||
                  m->op == NativeDeviceOpen || m->op == CompleteIrp || m->op == DeviceControl ||
                  m->op == NativeDevice || m->op == Launch || m->op == Output ||
                  m->op == ErrorOutput || m->op == Diagnostic || m->op == WaitBatch ||
@@ -312,6 +313,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         }
         if (id - PORT_WAIT_BASE < ThreadLimit) {
             int ready = port_resume(owner, id - PORT_WAIT_BASE, now >= until);
+            if (!ready && armed_timers)
+                packet_wait_limit(owner, id - PORT_WAIT_BASE, limit);
             if (ready < 0)
                 fail("no pending port operation", id);
             if (ready)
@@ -688,8 +691,14 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (armed_timers && (m->op == BeginWait || m->op == SignalWait))
+    if (armed_timers && (m->op == BeginWait || m->op == SignalWait || m->op == ReadPort ||
+                         m->op == BindWaitPacket || m->op == CancelWaitPacket))
         expire_timers(monotonic());
+    if (m->op >= NewWaitPacket && m->op <= CancelWaitPacket) {
+        object_request(i, m);
+        respond(c);
+        return;
+    }
     if (m->op == FileProtection) {
         if (m->c)
             disk_now = utc_filetime();

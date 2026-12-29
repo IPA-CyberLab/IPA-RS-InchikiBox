@@ -2693,3 +2693,9 @@ InterruptTime はセッション開始からの経過時間、SystemTime は UTC
 Windows 11 Win64 の [VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery)（2024-02-06）、[VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree) と [VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect)（2024-02-05）を確認。大きな予約をコミットから分離。PE を配置できない上位のゲスト仮想領域 4 TiB に最大 64 個の範囲を許可し、64 KiB 単位で割り当て、4 KiB 単位でコミットする。既存の NX バッファ末尾を共有し、二重割当を拒否する。ホストの mmap とシステムコールの追加なし。配置の指定は既存領域か専用範囲に限定。
 
 `src/sparsealloc.h` では、予約内の飛び飛びのコミット済みページをゲストアドレス順で保持する。重なりを含む再コミットで保護と内容を維持し、デコミットしたページをクリアする。通常領域に連続空きがなくなると確保は失敗する。仮想サイズと実ページを別々に上限検査。保護変更、ガード、実行権限、例外とコンテキスト、命令キャッシュ、NT の返却サイズにも同じ境界を適用する。
+
+### NT の待機完了通知
+
+Windows 11 Win64 の [作成](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatewaitcompletionpacket)、[関連付け](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntassociatewaitcompletionpacket)、[取消](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcancelwaitcompletionpacket)（各 2023-09-14）を実装。ブローカーがプロセス内のハンドルを引き直し、イベント、セマフォ、タイマーの待機権限を確認。関連付け時にキュー 1 件分を予約して失敗時にシグナルを消費しない。自動リセットと手動リセットを分け、通知を受け取った時点で再利用を許可する。キューの位置を内部の番号で管理し、同じキー・コンテキストの別の通知を取り消さない。関連付けたタイマーの期限をブローカーのスリープ期限に反映する。
+
+プロセスごとに無名の 16 件まで。継承、ミューテックス、他のプロセスの完了ポート、現行の Win32 受信形式に収まらない 32 ビット超の情報量は拒否。ホスト I/O や関数ポインターへの変換なし。無関係なサービスとデバイスの権限は変更していない。

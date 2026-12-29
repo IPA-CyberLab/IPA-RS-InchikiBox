@@ -22,7 +22,7 @@ static u32 observing[Clients], key_waiting[Clients], key_ready[Clients];
 static void key_complete(unsigned owner, unsigned index) {
     KeyObserver *request = &observers[owner][index];
     if (request->event) {
-        request->event->signaled = 1;
+        signal_wait_target(request->event);
         request->event->refs--;
     } else
         key_ready[owner] |= 1u << request->thread;

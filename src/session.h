@@ -255,7 +255,10 @@ enum {
     NetCloseEvent,
     DigestDisk,
     CacheArchive,
-    LastRequest = CacheArchive,
+    NewWaitPacket,
+    BindWaitPacket,
+    CancelWaitPacket,
+    LastRequest = CancelWaitPacket,
     Chunk = 256
 };
 enum {
@@ -329,6 +332,7 @@ typedef struct {
     unsigned refs, kind, manual, signaled, maximum;
     unsigned holder, depth, abandoned;
     u64 due, period;
+    struct WaitPacket *waiting;
 } SyncObject;
 #include "viewlayout.h"
 typedef struct {
@@ -366,6 +370,7 @@ typedef struct {
     Section *section;
     Completion *completion;
     struct IoPort *port;
+    struct WaitPacket *packet;
     struct NamedPipe *pipe;
     u32 rights, share, granted;
     u32 side, flags;
@@ -464,10 +469,17 @@ static void pending_retire(unsigned owner, unsigned slot);
 static void cancel_endpoint(FileCursor *end);
 static void release_port(struct IoPort *p);
 enum { CanChange = 2 };
+static void queue_wait_packets(SyncObject *o);
+static void signal_wait_target(SyncObject *o) {
+    o->signaled = 1;
+    if (o->waiting)
+        queue_wait_packets(o);
+}
 #include "loopback.h"
 #include "sync.h"
 #include "keywatch.h"
 #include "completion.h"
+#include "waitpacket.h"
 #include "pipepending.h"
 static void release(Handle *o) {
     MemoryFile *file = o->file;
@@ -486,6 +498,8 @@ static void release(Handle *o) {
             o->section->name.ch[0] = 0;
         drop_section(o->section);
     }
+    if (o->packet && !--o->packet->refs)
+        cancel_wait_packet(o->packet, 1);
     if (o->port)
         release_port(o->port);
     if (o->cursor && !--o->cursor->refs && o->cursor->port)
@@ -795,7 +809,7 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
                                       delay ? cursor->port_id : 0, 0});
     }
     if (msg->value && event)
-        event->signaled = 1;
+        signal_wait_target(event);
 }
 static int shareable_handle(const Handle *o) {
     return (o->file && o->cursor && !o->cursor->port) || o->sync || o->section ||
@@ -806,6 +820,8 @@ static int shareable_handle(const Handle *o) {
 static void share_handle(Handle *dst, const Handle *source, unsigned flags) {
     *dst = *source;
     dst->flags = flags;
+    if (source->packet)
+        source->packet->refs++;
     if (source->port)
         source->port->refs++;
     if (source->cursor)
@@ -828,7 +844,8 @@ static void handle_attributes(unsigned owner, Message *msg) {
         msg->error = 87;
     else if (msg->op == CopyHandle) {
         unsigned index = free_slot(owner, OpenCount);
-        int local = o->port || (o->cursor && (!o->pipe || o->pipe != &pipe_store->tombstone));
+        int local = o->port || o->packet ||
+                    (o->cursor && (!o->pipe || o->pipe != &pipe_store->tombstone));
         if (msg->a > 1 || (msg->c & ~(CopyRights | CopyAndClose)) ||
             (!shareable_handle(o) && (msg->a || !local)) || (msg->c && !o->sync))
             msg->error = 50;
@@ -875,6 +892,11 @@ static void object_request(unsigned owner, Message *msg) {
             msg->error = status;
             msg->value = msg->n = 0;
         }
+        return;
+    }
+    if (msg->op >= NewWaitPacket && msg->op <= CancelWaitPacket) {
+        msg->c = wait_packet_request(owner, msg);
+        msg->n = 0;
         return;
     }
     if (msg->op >= CreatePort && msg->op <= SetPortModes) {
