@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+dir=guest/network
+mkdir -p build/installer
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/installer/$arch
+    [[ ! -e $out.exe ]]
+    libraries=()
+    for dll in kernel32 advapi32 ibservice msi ole32; do
+        libdir=$dir
+        if [[ $dll == kernel32 || $dll == msi || $dll == ole32 ]]; then libdir=guest/system; fi
+        llvm-dlltool -m "$m" -d "$libdir/$dll.def" -l "$out-$dll.lib"
+        libraries+=("$out-$dll.lib")
+    done
+    clang --target="$arch-windows-msvc" -DWITH_INSTALLER -DWITH_OPTION -DINSTALLER_ONLY -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Wall -Wextra -Werror -Wno-unused-function -c "$dir/host.c" -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "${libraries[@]}"
+done
+(cd build/installer && sha256sum *.exe >SHA256SUMS)
+cmp guest/installer/SHA256SUMS build/installer/SHA256SUMS

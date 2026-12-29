@@ -131,6 +131,7 @@ static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
     }
     table->pins++;
     access_at(entry->address, arm ? 4 : 1, X);
+    action_thread_limit = 0;
     action_caller = running + 1;
     u32 result = call_guest4(entry->address, borrowed_package, 0, 0, 0);
     action_caller = 0;

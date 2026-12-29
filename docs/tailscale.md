@@ -942,3 +942,11 @@ Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e331
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `6ad677edf4798bc1f4d67579f813c1e2306007b56d6a00073c061207d904e5c9`。直接システムコール拒否、70 項目、4 セッションでのサービスと隔離、DLL のスレッド試験を経て再試行。ハンドル複製後に進み、次は `NtCreateWaitCompletionPacket` で `3221225659`（STATUS_NOT_SUPPORTED）。終了 255、公開状態不変、製品 0 件、サービス 1060、ファイル 3。次は無名の待機完了オブジェクトのアクセス指定を自作 PE で比較する。
 
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `973c39c18e1f9488b9c00b16d859a52c8fd493beda9521daced815d6d6ca842e` とアドレス待機追加後の `b7c8a3b873ae7242664b72046e031a715f525505046ad285ec1b13cd34be144e`。各本体で再度、直接システムコール拒否、70 項目、4 セッションのサービス隔離、DLL 試験の成功後にオフラインで試行した。通知作成の失敗は出ず、製品が 4 スレッド作成済みで次の作成に失敗したと報告（Win32 エラー 8）。両方とも終了 255、公開状態不変、製品 0 件、サービス 1060、ファイル 3。次は自作 DLL でサービス内のスレッド数とスタック割当を切り分ける。
+
+2026-12-29。1.106.6 amd64、同じ許可済みの MSI、アクション 2 件と `TS_WINUI=0`、Linux x86-64 本体 SHA-256 `015c8b6274e21acf40169442c22385184d55df7f2d0319e0c8542aace54680b0`。既存の隔離試験のほか `tests/installer-only`、`tests/install-tenants --installer-128` の合格後に各構成を新規のスコープ付き状態で比較した。
+
+- 通常の `guest/option` はスレッド作成でエラー 8。製品由来の原因を断定する追加の資源分類は得られなかった。
+- 専用の `--installer-only` と `guest/installer` ではその失敗が出ず、次にブローカーの `WaitBatch` の通信予算に達した。
+- いずれも終了 255、公開状態不変。製品登録 0、サービス 1060、ファイル 3。導入と接続は未達。専用モードではネットワークサービス 4 件は停止したままで、サービスを必要とする処理は未解決。権限を増やさず、待機先と期限の通信量を減らす。
+
+この専用構成は既存の二重照合と個別許可の手順に `--installer-only` を追加し、末尾を `--msi-property TS_WINUI=0 --args TS_WINUI=0 --install-service tests/msioption/x86_64.exe guest/installer/x86_64.exe` とする。自作の媒体だけで再現できる部分は `tools/host`、`tests/installer-only`、`tests/install-tenants --installer-128` を順に実行する。

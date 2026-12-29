@@ -530,6 +530,14 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--installer-only")) {
+            if (installer_only)
+                fail("repeated --installer-only", 0);
+            installer_only = 1;
+            files++;
+            count--;
+            continue;
+        }
         if (same_option((char *)files[0], "--interactive") && !interactive) {
             interactive = 1;
             files++;
@@ -667,6 +675,9 @@ void boot(long *args) {
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
+    if (installer_only && (!system_services || !media_path || start_installed || check_media ||
+                           query_media || inspect_state))
+        fail("--installer-only needs mounted media and installer services without startup", 0);
     boot_network = count == 4 && same_option((char *)files[0], "--boot-network-service");
     if (service_pipe.ch[0] && !boot_network)
         fail("service pipe requires an approved stored network service", 0);
@@ -709,7 +720,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--installer-only] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

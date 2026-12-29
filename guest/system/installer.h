@@ -48,6 +48,16 @@ static D install_request(const Request *r) {
         return status;
 #ifdef WITH_SELECT
     status = (r->flags & 0xffff0000) == 0x50000 ? select_request(h, path + r->argument) : 5;
+#elif defined(INSTALLER_ONLY)
+    if ((r->flags & 0xffff0000) == 0x80000)
+        status = install_option(h, path + r->argument);
+    else if (r->flags & 0xffff0000)
+        status = 5;
+    else {
+        status = MsiSetPropertyW(h, L"TARGETDIR", path + r->argument);
+        if (!status)
+            status = MsiDoActionW(h, L"INSTALL");
+    }
 #elif defined(WITH_OPTION)
     status = (r->flags & 0xffff0000) == 0x80000 ? install_option(h, path + r->argument) : 5;
 #else

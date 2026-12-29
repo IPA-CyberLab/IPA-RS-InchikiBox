@@ -2737,3 +2737,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。Windows 11 の [WaitOnAddress](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress)、[単独起床](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-wakebyaddresssingle)、[一斉起床](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-wakebyaddressall)、[NT の時間指定](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntwaitforsingleobject) を参照。3 個の RTL 名の存在は 3464dd1e の自作 `ntlookup` で Windows 11 ARM64 25H2 と Windows Server 2025 x64 の双方で確認。非公開部分の ABI は [NtDoc の引数説明](https://ntdoc.m417z.com/rtlwaitonaddress) を補助に自作試験で検証する。開発版では NT の 100 ns 単位の符号付き期限を使用。
 
 待機のキーはプロセスと仮想アドレス。共通キューの登録順で 1 人または全員を起こす。登録側の ABI を保存し、RTL では成功が 0、時間切れは 258 で LastError を保持。Win32 の時間切れは FALSE とエラー 1460。TLS コールバック等からのブロックは禁止。即時アクションの通常の実行フレームは既存のスケジューラで待機できる。
+
+### メディアからインストーラーだけを起動する構成
+
+2026-12-29。通常のシステムサービスは制御スレッドと 5 件の ServiceMain で 8 枠中 6 枠を占める。[StartServiceCtrlDispatcherW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicectrldispatcherw)、[ServiceMain](https://learn.microsoft.com/en-us/windows/win32/services/service-servicemain-function)、[状態の照会](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatus) と [エラー 1062](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-) を参照し、`--installer-only` で起動するサービスを msiserver 1 件に限定した。専用 PE の登録表は 1 件。実行前にホストが選び、ゲストからの変更を許さない。通常の 5 サービスの起動条件は変わらない。
+
+媒体を指定した `--system-services` または `--install-service` とのみ併用する。残る 4 サービスは SCM で停止状態 1 とし、実行を要求すると 1062。依存サービスの状態検査は継続する。ファイルだけの展開、起動との一括処理はこの経路では拒否。許可した DLL の照合、アクション順、公開プロパティ、終了とロールバックの条件は共通。8 スレッド、アドレス空間 32 MiB、ゲストの追加スタック合計 8 MiB の上限を維持。枠を再利用せずに済むため閉じたハンドルの復活もない。アクション中の CreateThread の資源不足は最初の分類だけを保持し、プロセスの異常終了時に報告する。

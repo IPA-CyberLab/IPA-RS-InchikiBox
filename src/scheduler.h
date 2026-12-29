@@ -2,6 +2,8 @@
 static unsigned worker_threads = ThreadLimit;
 static u64 thread_limit(const char *limit) {
     error(8);
+    if (action_caller && !action_thread_limit)
+        action_thread_limit = limit;
     if (attach_issue.active && attach_issue.current)
         attach_issue.limit = limit;
     return 0;

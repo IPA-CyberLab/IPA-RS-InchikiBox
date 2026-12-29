@@ -50,6 +50,7 @@ static int in_callback;
 // Only the outer, immediate MSI action can suspend its guest frame.
 // The caller keeps the borrowed installer handle for the entire call.
 static unsigned action_caller;
+static const char *action_thread_limit;
 static int in_action_body(void) {
     return action_caller == running + 1 && nesting == 1 && !in_callback;
 }
@@ -60,6 +61,11 @@ static u32 thread_id(unsigned i) {
     return guest_tid(process_id, i);
 }
 static _Noreturn void finish_process(u32 status) {
+    if (status && action_caller && action_thread_limit) {
+        say("inchiki: MSI worker saw CreateThread limit=");
+        say(action_thread_limit);
+        say("\n");
+    }
     // A Unix exit status has only eight bits. Send all 32 Windows bits
     // before exiting, then let the broker signal completion after wait4.
     if (child_mode && process_slot()) {

@@ -38,8 +38,12 @@ static u64 shared_dispatcher(u64 table) {
     if (!table)
         return error(13);
     unsigned count = service_group.count;
+    unsigned first = first_host_service();
+    if (first >= count)
+        return error(1083);
+    unsigned length = count - first;
     u64 entries[SharedServices] = {0};
-    for (unsigned n = 0; n < count; n++) {
+    for (unsigned n = 0; n < length; n++) {
         u64 name = load(table + n * 16, 8), entry = load(table + n * 16 + 8, 8);
         if (!name || !entry)
             return error(1083);
@@ -49,15 +53,15 @@ static u64 shared_dispatcher(u64 table) {
         if (!parse_name(&label, &arg, 0))
             return error(123);
         unsigned i = group_index(&label);
-        if (i >= count || entries[i])
+        if (i < first || i >= count || entries[i])
             return error(1083);
         access_at(entry, arm ? 4 : 1, X);
         entries[i] = entry;
     }
-    if (load(table + count * 16, 8) || load(table + count * 16 + 8, 8))
+    if (load(table + length * 16, 8) || load(table + length * 16 + 8, 8))
         return error(13);
     Message select = {.op = ScName, .n = NameUnits * 2};
-    if (!rpc(&select) || select.b != count || select.c >= count)
+    if (!rpc(&select) || select.b != count || select.c < first || select.c >= count)
         return error(1063);
     for (unsigned i = 0; i < count; i++)
         service_threads[i].entry = entries[i];

@@ -21,6 +21,12 @@ enum {
 };
 _Static_assert(SystemPorts == (int)SharedServices, "network services");
 #define SERVICE_PORT_WAIT 0xfffffffff6000000ul
+// A media-only install may run msiserver by itself. Keep all other
+// entries stopped and queryable. No guest request can change the set.
+static int installer_only;
+static unsigned first_host_service(void) {
+    return installer_only ? InstallerPort : 0;
+}
 static struct {
     unsigned phase, ack, ready;
     u32 number, active, claimed, installed, requester;
@@ -58,7 +64,9 @@ static void net_host_control(unsigned index, unsigned op) {
 static void net_host_progress(void) {
     if (!net_host.phase) {
         net_host.phase = NetStarting;
-        net_host_control(0, StartEntry);
+        if (installer_only && (!system_services || service_group.count != SystemPorts))
+            fail("installer service set", service_group.count);
+        net_host_control(first_host_service(), StartEntry);
         return;
     }
     unsigned i = service_group.selected;
@@ -72,7 +80,7 @@ static void net_host_progress(void) {
             net_host_control(i + 1, StartEntry);
             return;
         }
-        for (unsigned j = 0; j < service_group.count; j++)
+        for (unsigned j = first_host_service(); j < service_group.count; j++)
             if (service_group.entries[j].status[1] != ServiceRunning)
                 fail("network service did not stay running", j);
         net_host.phase = NetServing;
@@ -84,14 +92,14 @@ static void net_host_progress(void) {
     } else if (net_host.phase == NetDraining && net_host.ack && status[1] == ServiceStopped) {
         if (status[3] || status[4])
             fail("network service stop failed", i);
-        if (i)
+        if (i > first_host_service())
             net_host_control(i - 1, 1);
         else {
             net_host.phase = NetStopped;
             scm.deadline = 0;
         }
     } else if (net_host.phase == NetServing) {
-        for (unsigned j = 0; j < service_group.count; j++)
+        for (unsigned j = first_host_service(); j < service_group.count; j++)
             if (service_group.entries[j].status[1] != ServiceRunning)
                 fail("network service prematurely stopped", j);
     }
@@ -210,6 +218,8 @@ static int request_valid(const Message *m) {
     }
     if (m->op == NetworkQuery && m->a == InstallerPort) {
         unsigned machine = m->c & ~(StagePackageFiles | SelectPackageFiles | ApplyInstallOption);
+        if (installer_only && (m->c & (StagePackageFiles | SelectPackageFiles)))
+            return 0;
         if (!!install_option_units != !!(m->c & ApplyInstallOption))
             return 0;
         if ((m->c & StagePackageFiles) && (install_service || !archive_capacity || !media_path))
@@ -247,6 +257,11 @@ static int net_host_submit(unsigned owner, Message *m) {
     if (!network_services || !network_caller(owner, m) || net_host.phase != NetServing ||
         !request_valid(m)) {
         m->value = m->op == ResolveDns ? 123 : 87;
+        m->n = 0;
+        return 0;
+    }
+    if (installer_only && (m->op != NetworkQuery || m->a != InstallerPort)) {
+        m->value = 1062; // ERROR_SERVICE_NOT_ACTIVE
         m->n = 0;
         return 0;
     }

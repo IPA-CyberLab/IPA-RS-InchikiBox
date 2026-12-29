@@ -952,3 +952,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。無名の通知の権限変換と比較用 `tests/packetaccess` は Win32 の公開 API と自作試験に基づく MIT。引き続き LLVM 18.1.3 で CRT なしの AMD64 と ARM64 の PE を 1 回ずつ生成。新規依存なし。
 
 2026-12-29。アドレス待機と `tests/rtladdress` は公開 API、関数宣言の情報と自作の試験に基づく MIT。外部のヘッダー、実装の取り込みなし。既存の LLVM 18.1.3 を用い、CRT なしの各 CPU の PE を 1 回ずつ生成。新規依存なし。
+
+2026-12-29。専用ディスパッチャーと試験、`guest/installer` は自作 MIT。既存の LLVM 18.1.3、`tools/installer-host` で AMD64、ARM64 の各 1 個を生成。CRT なし。ゲストへ渡す PE のインポートは自作の KERNEL32、ADVAPI32、IBSERVICE、MSI、OLE32。Windows の部品および外部通信機能の追加なし。

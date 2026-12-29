@@ -32,6 +32,7 @@ tests/lookup-faults
 tests/current-peb
 tests/resume-faults
 tests/install-option
+tests/installer-only
 tests/thread-stacks
 tests/shared-features
 tests/shared-time
@@ -179,6 +180,7 @@ timeout 180 tests/install-pair
 timeout 180 tests/install-digest
 timeout 120 tests/install-tenants
 timeout 150 tests/install-tenants --service
+timeout 200 tests/install-tenants --installer-128
 timeout 180 tests/installer-linkage
 timeout 180 tests/install-dependencies
 timeout 180 tests/install-dependencies --start

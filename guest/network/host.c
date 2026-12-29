@@ -26,6 +26,7 @@ static D control(D code, D kind, H data, H context) {
 }
 static D execute(unsigned role, const Request *request, Reply *reply) {
     switch (role) {
+#ifndef INSTALLER_ONLY
     case Dns:
         return resolve(request, reply);
     case Routes:
@@ -34,6 +35,9 @@ static D execute(unsigned role, const Request *request, Reply *reply) {
         return profile(request, reply);
     case AutoProxy:
         return discover(request, reply);
+#else
+    (void)reply;
+#endif
 #ifdef WITH_INSTALLER
     case Installer:
         return request->number ? install_request(request) : start_installer();
@@ -113,6 +117,9 @@ static void installer_main(D argc, W **argv) {
     run(Installer, argc, argv);
 }
 #endif
+#ifdef INSTALLER_ONLY
+static Dispatch entries[] = {{L"msiserver", installer_main}, {0, 0}};
+#else
 static Dispatch entries[] = {{L"Dnscache", resolver_main},
                              {L"iphlpsvc", route_main},
                              {L"netprofm", profile_main},
@@ -121,9 +128,15 @@ static Dispatch entries[] = {{L"Dnscache", resolver_main},
                              {L"msiserver", installer_main},
 #endif
                              {0, 0}};
+#endif
 void start(void) {
     CHECK(StartServiceCtrlDispatcherW(entries), 77);
-    for (unsigned i = 0; i < Count; i++)
+#ifdef INSTALLER_ONLY
+    unsigned first = Installer;
+#else
+    unsigned first = 0;
+#endif
+    for (unsigned i = first; i < Count; i++)
         CHECK(services[i].status.state == 1 && !services[i].status.code, 78);
     ExitProcess(0);
 }

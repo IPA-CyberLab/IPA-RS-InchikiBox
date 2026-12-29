@@ -598,6 +598,19 @@ void boot(void) {
     memcpy(selection.data, media, sizeof media);
     memcpy(selection.data + sizeof media, option, sizeof option);
     CHECK(request_valid(&selection));
+    installer_only = 1;
+    CHECK(first_host_service() == InstallerPort && !request_valid(&selection));
+    CHECK(!request_valid(&q));
+    net_host.phase = NetServing;
+    Message dns = {.op = ResolveDns, .a = 1, .n = 10, .data = "localhost"};
+    CHECK(!net_host_submit(0, &dns) && dns.value == 1062 && !dns.n && !net_host.active);
+    for (unsigned i = RoutePort; i < InstallerPort; i++) {
+        Message request = {.op = NetworkQuery, .a = i};
+        CHECK(!net_host_submit(0, &request) && request.value == 1062 && !net_host.active);
+    }
+    installer_only = 0;
+    net_host.phase = 0;
+    CHECK(!first_host_service());
     selection.c &= ~StagePackageFiles;
     CHECK(!request_valid(&selection));
     selection.c |= StagePackageFiles;

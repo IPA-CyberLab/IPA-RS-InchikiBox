@@ -9,6 +9,13 @@ suite=msitenant
 option=--tenants
 capacity=()
 mode=--system-services
+host=guest/system
+selected=()
+if [[ $# == 1 && $1 == --installer-128 ]]; then
+    selected=(--installer-only)
+    host=guest/installer
+    set -- --service-128
+fi
 if [[ $# == 1 && ( $1 == --service || $1 == --service-128 ) ]]; then
     suite=msiscope
     option=--tenant-service
@@ -18,7 +25,7 @@ if [[ $# == 1 && ( $1 == --service || $1 == --service-128 ) ]]; then
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msitenant,msidll,msideflate,services,installstate,scquery} guest/system; do
+for d in tests/{msitenant,msidll,msideflate,services,installstate,scquery} "$host"; do
     (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
@@ -68,7 +75,7 @@ for i in {0..3}; do
         --msi-media "$base.msi" --dynamic \
         --msi-action GuestActions --peer-dll "tests/msidll/$arch/Actions.dll" \
         --msi-action Quality --peer-dll "tests/msitenant/$arch/Verify.dll" \
-        "$mode" "tests/msitenant/$arch/client.exe" "guest/system/$arch.exe" \
+        "${selected[@]}" "$mode" "tests/msitenant/$arch/client.exe" "$host/$arch.exe" \
         <"$base.in" >"$base.out" 2>"$base.err" &
     pid[i]=$!
     printf %s "${ids:i:1}${token[i]}" >&"$w"
