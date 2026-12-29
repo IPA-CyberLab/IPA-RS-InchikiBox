@@ -138,6 +138,7 @@ timeout 240 tests/install-start
 timeout 270 tests/install-long
 timeout 430 tests/install-long --large
 timeout 180 tests/install-product
+timeout 180 tests/install-cache
 timeout 90 tests/installer-search
 timeout 150 tests/install-sequence
 timeout 150 tests/install-dll

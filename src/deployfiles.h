@@ -2,7 +2,7 @@
 // from existing session files or a bounded inline payload. A transaction is handled synchronously
 // by one broker, with no guest callback, disk I/O, or wake-up during validation.
 #include "deployservice.h"
-static u32 deploy_volume(const Message *m) {
+static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     if (!m->b || m->b > FileCount || m->n > FileBytes || m->c > 1)
         return 87;
     int archive = m->op == PrepareArchive;
@@ -98,6 +98,16 @@ static u32 deploy_volume(const Message *m) {
         status = 87;
     if (!status && install_service)
         status = deploy_service(&registration, &product, m, old);
+    // Only the last extent of a validated registration can be a
+    // broker-produced cache. A larger volume does not grant the worker
+    // permission to upload more than the original 256 MiB payload limit.
+    if (!status && archive) {
+        unsigned cache = product.fields[ProductId].ch[0] ? media_length : 0;
+        if (cache >= stored || stored - cache > 256u * 1024 * 1024)
+            status = 112;
+        else if (cache_bytes)
+            *cache_bytes = cache;
+    }
     if (status || !m->c) {
         memset(files + old, 0, (file_count - old) * sizeof(*files));
         file_count = old;
@@ -135,6 +145,9 @@ static u32 deploy_volume(const Message *m) {
     for (unsigned i = old; i < file_count; i++)
         watch_name(files + i, ActionAdded);
     return 0;
+}
+static u32 deploy_volume(const Message *m) {
+    return validate_volume(m, 0);
 }
 static int installer_owner(unsigned owner, unsigned request) {
     return system_services && owner == 1 && net_host.phase == NetServing &&

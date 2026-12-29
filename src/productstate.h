@@ -11,7 +11,7 @@ enum {
     ProductPublisher,
     ProductFields,
     ProductBytes = ProductFields * 2 * NameUnits,
-    ProductCacheLimit = 32768
+    ProductCacheLimit = 256 * 1024 * 1024
 };
 typedef struct {
     Name fields[ProductFields];

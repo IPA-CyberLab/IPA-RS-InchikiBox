@@ -61,6 +61,22 @@ static int package_budget(unsigned owner, unsigned n) {
     action_credit -= n;
     return 1;
 }
+// The destination and offsets of cache reads are chosen entirely by
+// the broker. They never use a worker-supplied address or file name.
+static u32 media_read_exact(unsigned at, u8 *dst, unsigned n) {
+    if (media_fd < 0 || !n || at > media_length || n > media_length - at)
+        return 87;
+    unsigned used = 0;
+    while (used < n) {
+        long got = sys(Pread, media_fd, (long)(dst + used), n - used, at + used, 0);
+        if (got == -4)
+            continue;
+        if (got <= 0)
+            return 30;
+        used += got;
+    }
+    return 0;
+}
 static void read_media(unsigned owner, Message *m) {
     unsigned n = m->n, request = m->b;
     m->value = media_fd < 0 ? 2 : 87;
@@ -77,18 +93,9 @@ static void read_media(unsigned owner, Message *m) {
         dst = transfer_bytes;
     } else if (n > sizeof(m->data))
         return;
-    unsigned used = 0;
-    while (used < n) {
-        long got = sys(Pread, media_fd, (long)(dst + used), n - used, m->a + used, 0);
-        if (got == -4)
-            continue;
-        if (got <= 0) {
-            m->value = 30;
-            return;
-        }
-        used += got;
-    }
-    m->value = 0;
+    m->value = media_read_exact(m->a, dst, n);
+    if (m->value)
+        return;
     m->n = n;
     m->b = media_length;
 }

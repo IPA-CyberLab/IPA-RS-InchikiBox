@@ -9,7 +9,7 @@ static _Noreturn void fail(const char *s, u64 value) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 251);                                                                \
     } while (0)
 static void append(Message *m, const u16 *from, const u16 *to, u32 size) {
     unsigned a = 0, b = 0;
@@ -176,6 +176,41 @@ static void product_registration(Message batch) {
     product_encode(dst, &sample);
     CHECK(deploy_volume(&batch) == 13); // medium length is not set
     media_length = 4096;
+    unsigned cache = 0;
+    CHECK(!validate_volume(&batch, &cache) && cache == media_length);
+    CHECK(archive_request(&batch) == 5 && !prepared.a); // no actual medium
+    // A cache must be the last archive extent, not just any file of
+    // the right name and size. Insert data after it in a forged manifest.
+    Message extra = batch;
+    extra.n -= extra.service_bytes;
+    unsigned after = extra.n;
+    append(&extra, 0, u"Trailing", 1);
+    encode(extra.data + after, 2, DeployArchive);
+    memcpy(extra.data + extra.n, batch.data + batch.n - batch.service_bytes, batch.service_bytes);
+    extra.n += extra.service_bytes;
+    extra.value++;
+    CHECK(deploy_volume(&extra) == 13);
+    // Check large layouts without allocating them or using a real fd.
+    unsigned capacity = archive_capacity;
+    archive_capacity = archive_option("512");
+    for (unsigned i = 0; i < 3; i++) {
+        unsigned size = i == 0 ? 171610112 : i == 1 ? 178188288 : ProductCacheLimit;
+        media_length = size;
+        extra = batch;
+        extra.value += size - 4096;
+        encode(extra.data + index + 4, 4, size);
+        cache = 0;
+        CHECK(!validate_volume(&extra, &cache) && cache == size);
+        media_length += 512;
+        CHECK(deploy_volume(&extra) == 13);
+        if (i == 2) {
+            encode(extra.data + index + 4, 4, media_length);
+            extra.value += 512;
+            CHECK(deploy_volume(&extra) == 13);
+        }
+    }
+    archive_capacity = capacity;
+    media_length = 4096;
     CHECK(!deploy_volume(&batch));
     CHECK(!saved_product.fields[ProductId].ch[0]);
     dst[0] = '0';
@@ -290,6 +325,11 @@ static void service_registration(Message good) {
 }
 static void archive_transactions(void) {
     CHECK(archive_option("4") == 4 * 1024 * 1024 && archive_option("256") == 256 * 1024 * 1024);
+    CHECK(archive_option("512") == 512u * 1024 * 1024);
+    CHECK(!archive_option("513") && !archive_option("511"));
+    CHECK(archive_cache_step(37, ArchiveChunk + 1) == ArchiveChunk - 37);
+    CHECK(archive_cache_step(ArchiveChunk, ArchiveChunk + 1) == 1);
+    CHECK(!archive_cache_step(10, 10) && !archive_cache_step(11, 10));
     CHECK(!archive_option("1024") && !archive_option("08") && !archive_option("4x"));
     CHECK(archive_deadline(20, 50) == 50 && archive_deadline(20, 9000000020ul) == 5000000020ul);
     u32 crc = ~0u;
@@ -333,6 +373,27 @@ static void archive_transactions(void) {
     deploy_request(1, &m);
     CHECK(!m.value && prepared.a == 52 && !net_host.installed);
     CHECK(archive_limit == 30000000000ul && archive_request(&request) == 87);
+    m = (Message){.op = CacheArchive, .a = 52};
+    CHECK(archive_request(&m) == 87 && !staged && !stage_cost);
+    // Deliberately no I/O. A missing or replayed request, a worker
+    // payload for cache bytes, and a premature commit must all fail.
+    staged_cache = media_length = 4096;
+    media_fd = 91;
+    CHECK(next_archive_size() == 45000 - 4096);
+    CHECK(archive_request(&m) == 87);
+    staged = 45000 - 4096;
+    CHECK(!next_archive_size());
+    CHECK(archive_request(&m) == 87);
+    m.b = staged;
+    m.n = 1;
+    CHECK(archive_request(&m) == 87);
+    m.n = 0;
+    m.value = 1;
+    CHECK(archive_request(&m) == 87);
+    CHECK(archive_request(&(Message){.op = CommitArchive, .a = 52}) == 87);
+    CHECK(archive_request(&(Message){.op = StageArchive, .a = 52, .n = 4096, .b = staged}) == 87);
+    staged = staged_cache = media_length = 0;
+    media_fd = -1;
     m = batch();
     deploy_request(1, &m);
     CHECK(m.value == 87);

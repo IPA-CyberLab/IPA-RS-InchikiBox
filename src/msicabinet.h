@@ -189,21 +189,18 @@ static u32 msi_write_archive(MsiPlan *plan) {
     m->value = total;
     if (rpc(m))
         return 1603;
-    MsiProgress progress = {.total = total};
+    MsiProgress progress = {.total = plan->bytes};
     if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
         progress.offset != plan->bytes)
         return 1603;
-    if (plan->cache_bytes) {
-        // The CAB dictionary can be reused only after the last output block.
-        unsigned bytes = plan->cache_bytes;
-        u8 *buffer = install_cabinet->buffer;
-        if (bytes > sizeof(install_cabinet->buffer) ||
-            msi_package_fetch(0, 0, buffer, bytes) != bytes ||
-            msi_archive_block(&progress, plan->bytes, buffer, bytes))
+    // The broker appends the exact locked source after the CAB payload.
+    // No worker bytes are accepted for the local installer database.
+    while (progress.offset < total) {
+        Message copy = {.op = CacheArchive, .a = package_request, .b = progress.offset};
+        if (rpc(&copy))
             return 1603;
+        progress.offset += archive_cache_step(progress.offset, total);
     }
-    if (progress.offset != total)
-        return 1603;
     Message commit = {.op = CommitArchive, .a = package_request};
     return rpc(&commit) ? 1603 : 0;
 }

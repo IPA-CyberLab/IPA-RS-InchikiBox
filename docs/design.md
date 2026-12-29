@@ -2392,3 +2392,13 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 `--state-scope TENANT/SESSION --inspect-state FILE [--args STRING] READER` は自作の検査 PE 1 本専用。所有者、モード、リンク数、パス、保存データのスコープを通常と同じ規則で検査する。[共有ロック](https://man7.org/linux/man-pages/man2/flock.2.html) と O_RDONLY、[seccomp](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html) で仲介側からの書き込みと同期を禁止し、変更が生じたら保存前に停止する。[許可する照会](../src/inspectstate.h) を限定し、作成、切り詰め、書き込み権、サービス起動や MSI の実行は認めない。
 
 64 KiB の読み取り要求は通常の通信予算を超える。そこで独自の IBSERVICE の IbGetFileSha256 で仲介側に既存の読み取りハンドルを渡し、最大 32 MiB の 1 ファイルを 1 回だけ SHA-256 で検査する。アーカイブは先頭のずれを補正し、各ページの CRC と読み取り上限を適用。返すのは 32 バイトの結果のみ。カーソルを変更しない。8192 バイト以下では [ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile) と [BCryptHashData](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcrypthashdata) をゲストからも使い、両経路を比較する。CPU と通信の上限は維持した。
+
+## MSI のローカル保存とサービス開始
+
+2026-12-29。対象は日本語版 Windows 11 26H2 26300.10253。[Windows Installer 5.0 のキャッシュ変更](https://devblogs.microsoft.com/setup/changes-to-package-caching-in-windows-installer-5-0/) に合わせ、埋め込み CAB を含めて MSI を保存する。署名の検証は別課題。サポートしている機械単位の RegisterProduct で、従来は 32 KiB の展開バッファ内に原本が収まるものに限られていた。
+
+[仲介側](../src/installstore.h) はサービスと製品を含むマニフェストを事前照合する。最後の領域が Installer\Local.msi、長さがロック中の媒体と一致し、サービスの実行ファイルと異なる場合にだけ、仲介側で原本をコピーする。前半は CAB 展開データ、後半は媒体とする。両者が 64 KiB のページを共有する場合も、境界での埋め草を挿入しない。入力用の FD、コピー元、長さ、転送先は仲介側が決め、進捗が一致する 1 要求で最大 256 KiB を処理する。読み取りエラーでは未公開の取引を破棄。サービス起動時の参照イメージ照合、ページ CRC、時間・CPU と既存のパイプ上限を維持する。仲介側が原本を読むため、ゲストへのパッケージ読み取り許容量は増やさない。
+
+従来のパッケージ領域に加え、`--package-mib 512` で 512 MiB の保存枠を明示選択できる。ゲストが提出できる展開データは最大 256 MiB、原本は最大 256 MiB。保存枠の合計で再検査する。ファイルの署名バイトで容量とスコープを区別する既存形式を使用し、過去の保存先を自動拡張しない。未登録製品、別ユーザーのキャッシュ、修復やアンインストールの互換性は保証しない。
+
+[テスト用の媒体生成](../tests/msicache/extent.c) は [MS-CFB 13.0 の v3 ヘッダー、FAT、DIFAT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) を使い、既存の自作サービスのストリームを変更せずに空きセクターを増やす。読み戻しは仲介実装を使わず、保存領域のページごとの CRC 欄を飛ばしながら入力と比較し、最終ページの余白も検査する。

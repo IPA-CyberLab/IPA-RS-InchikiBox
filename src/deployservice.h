@@ -26,7 +26,8 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
     if (base != n) {
         MemoryFile *cache = find_disk(&product_cache);
         if (!product_valid_cache(cache) || cache < files + old || cache == f ||
-            cache->length != media_length || saved_product.fields[ProductId].ch[0] ||
+            cache->length != media_length || cache->archive - 1 + cache->length != m->value ||
+            saved_product.fields[ProductId].ch[0] ||
             !product_decode(product, p + base, n - base))
             return 13;
     }

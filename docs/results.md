@@ -2723,3 +2723,17 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 登録状態とファイルの検査
 
 2026-12-29、Linux x86-64。`tests/install-product` は自作 MSI の両版をそれぞれ他方の ISA の msiserver で導入し、両 ISA の [検査 PE](../tests/installstate/SHA256SUMS) で登録 1、導入済み 1、サービス停止 1 を確認。保存した実行ファイルとローカル MSI のハッシュがホスト側 sha256sum の結果と一致。アーカイブなしの「訪問.bin」1 バイトも照合した。別スコープ、検査中の作成、読み取り専用モード以外の API 使用を拒否。1 バイト変えたアーカイブは 23、検査 PE の終了値 39、標準出力なし。`tests/isolation` の実記述子を使う 70 構成で検査時の書き込み禁止を含めて確認。公式 [1.106.6 の保存領域](tailscale.md#保存領域から登録状態を確かめる) はファイルのみ。実行対象は自作 PE に限定。AArch64 ホストはこの時点ではクロスビルドのみ。検査専用 API は Windows 比較の対象外。
+
+### MSI の保存、製品登録、起動と再起動
+
+2026-12-29、Linux x86-64、両 ISA ともインタープリター。`tools/host && tools/unit && tests/install-cache`、上限は `tests/install-cache --limit`。入力は [自作サービス](../tests/longsvc/SHA256SUMS)、[自作 MSI と SHA-256](../tests/msicache/extents.txt)、[起動要求](../tests/msistart/SHA256SUMS)、[反対 ISA の msiserver](../guest/system/SHA256SUMS)。時刻とメモリは build/measure による導入時の単発実測。ほかの試験を並行実行した。各行とも標準出力 VDRLPSX、終了 0。全バイト照合後に原本を外し、保存状態の停止 1 と登録 1 を照会した。再起動後に稼働中 4 を確認した。
+
+| 主 PE | MSI バイト数 | 経過 ns | ピーク KiB | CPU µs |
+| --- | ---: | ---: | ---: | ---: |
+| AMD64 | 2261504 | 421270692 | 13720 | 290000 |
+| ARM64 | 2262016 | 452842890 | 15736 | 330000 |
+| AMD64 | 171610112 | 13946226204 | 12776 | 1290000 |
+| ARM64 | 178188288 | 6800403200 | 15372 | 1380000 |
+| AMD64 | 268435456 | 9718869499 | 15596 | 1800000 |
+
+容量不足、承認したサービスの末尾 1 バイト不一致で製品、サービス、キャッシュを公開しないことを確認。32 MiB 超のキャッシュは試験側で全体を比較。通常のゲスト用ハッシュ照会は上限を保持。前の [Linux x86-64 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52430353992/job/162187967132) はジョブ上限 12 分で中断され、[30ed5e6b の同ホスト](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52432094670/job/162193931232) は完走した。Linux ジョブの上限を 20 分に変更。ゲストと個別試験の実行上限は据え置く。

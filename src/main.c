@@ -282,7 +282,7 @@ void boot(long *args) {
         } else if (same_option((char *)files[0], "--package-mib")) {
             if (archive_capacity || count < 3 ||
                 !(archive_capacity = archive_option((const char *)files[1])))
-                fail("expected package MiB (4, 8, 16, 32, 64, 128, 256)", 0);
+                fail("expected package MiB (4, 8, 16, 32, 64, 128, 256, 512)", 0);
         } else if (same_option((char *)files[0], "--state-scope")) {
             if (count < 3 || !set_state_scope((const char *)files[1]))
                 fail("expected state scope TENANT/SESSION", 0);

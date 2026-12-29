@@ -2,7 +2,7 @@
 // order. Until commit only the private tail of the state file changes.
 // No pending entry is linked into the guest directory tree.
 static Message prepared;
-static unsigned staged, stage_cost;
+static unsigned staged, stage_cost, staged_cache;
 static u64 archive_limit;
 // Three full rereads of an image above 20 MiB would exhaust the
 // independent 64 MiB archive quota. For that profile compare the first
@@ -49,7 +49,9 @@ static int compared_service(const ServiceComparison *s, const MemoryFile *file) 
            s->first == file->archive - 1 && s->length == file->length;
 }
 static unsigned next_archive_size(void) {
-    unsigned n = prepared.value - staged;
+    if (staged + staged_cache >= prepared.value)
+        return 0;
+    unsigned n = prepared.value - staged_cache - staged;
     return n > ArchiveChunk ? ArchiveChunk : n;
 }
 // Large-volume requests have a 30-second absolute bound. Only completing a
@@ -81,7 +83,7 @@ static int archive_wire(int op, int fd, const Message *m) {
 static void clear_archive(void) {
     memset(&prepared, 0, sizeof(prepared));
     staged_service = (ServiceComparison){0};
-    staged = 0;
+    staged = staged_cache = 0;
     archive_limit = 0;
 }
 static u32 publish_archive(void) {
@@ -98,26 +100,65 @@ static u32 publish_archive(void) {
     return status;
 }
 #include "installlaunch.h"
+// Only the committed length of the checked media is eligible. Advance
+// by at most one 256-KiB packet per request, with no bytes on the wire.
+// An incomplete last CAB page stays private until the cache fills it.
+static u32 cache_archive(const Message *m) {
+    if (!staged_cache || m->n || m->value || m->b != staged ||
+        staged_cache != media_length || staged < prepared.value - staged_cache ||
+        staged >= prepared.value || !archive_pending || media_fd < 0)
+        return 87;
+    unsigned first = prepared.value - staged_cache;
+    unsigned n = archive_cache_step(staged, prepared.value);
+    if (n > archive_capacity - stage_cost)
+        return 1816;
+    if (monotonic() >= scm.deadline)
+        return 1460;
+    stage_cost += n;
+    while (n) {
+        unsigned page = staged / ArchivePage, skip = staged % ArchivePage;
+        unsigned bytes = n > ArchivePage - skip ? ArchivePage - skip : n;
+        u8 *dst = archive_pending + (page % archive_rows) * ArchiveRow + skip;
+        u32 err = media_read_exact(staged - first, dst, bytes);
+        if (!err)
+            err = archive_write(page, skip + bytes, staged + bytes == prepared.value);
+        if (err) {
+            clear_archive();
+            return err;
+        }
+        staged += bytes;
+        n -= bytes;
+    }
+    if (staged == prepared.value || staged % (ArchivePage * ArchiveBatch) == 0)
+        scm.deadline = archive_deadline(monotonic(), archive_limit);
+    return 0;
+}
 static u32 archive_request(Message *m) {
     if (!archive_capacity || state_fd < 0 || archive_used || m->c)
         return 5;
     if (m->op == PrepareArchive) {
         if (prepared.a || !m->a)
             return 87;
-        u32 status = deploy_volume(m);
+        unsigned cache = 0;
+        u32 status = validate_volume(m, &cache);
         if (!status) {
+            if (cache && media_fd < 0)
+                return 5;
             staged_service = (ServiceComparison){0};
             if (start_installed && approved[2].bytes > FullExeLimit &&
                 !start_comparison(&staged_service, approved + 2, &install_candidate, m->value))
                 return 193;
             prepared = *m;
             staged = 0;
+            staged_cache = cache;
             archive_limit = scm.deadline + 25000000000ul;
         }
         return status;
     }
     if (!prepared.a || m->a != prepared.a)
         return 5;
+    if (m->op == CacheArchive)
+        return cache_archive(m);
     if (m->op == StageArchive) {
         unsigned n = next_archive_size();
         if (!n || m->n != n || m->b != staged)
@@ -127,10 +168,12 @@ static u32 archive_request(Message *m) {
         stage_cost += n;
         while (n) {
             unsigned bytes = n > ArchivePage ? ArchivePage : n;
-            u32 error =
-                archive_write(staged / ArchivePage, bytes, staged + bytes == prepared.value);
-            if (error)
-                return error;
+            if (bytes == ArchivePage || !staged_cache) {
+                u32 error =
+                    archive_write(staged / ArchivePage, bytes, staged + bytes == prepared.value);
+                if (error)
+                    return error;
+            }
             if (staged_service.length) {
                 unsigned row = staged / ArchivePage % archive_rows;
                 if (!compare_row(&staged_service, approved + 2, staged,

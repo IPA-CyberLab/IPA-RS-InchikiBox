@@ -1,0 +1,118 @@
+#!/bin/bash
+# Use only our own service and installer. Check registration, the
+# service image and the whole locked source independently after restart.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+completed=0
+mode=standard
+if [[ $# == 1 && $1 == --limit ]]; then mode=limit; elif [[ $# != 0 ]]; then exit 2; fi
+tools/preflight build/inchiki build/measure
+for suite in tests/{longsvc,msisetup,msistart,scquery,installstate} guest/system; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msicache/PACKAGES.sha256 ]]; then tools/author-msi --cached-service; fi
+cmp tests/msicache/PACKAGES.sha256 build/msicache/PACKAGES.sha256
+(cd build/msicache && sha256sum --strict --quiet -c PACKAGES.sha256)
+clang -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
+    -fno-stack-protector -static -fuse-ld=lld tests/msicache/extent.c -o build/msicache/extent
+tools/preflight build/msicache/extent
+tools/audit build/msicache/extent
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+check() {
+    local expected=$1 output=$2 rc=0
+    shift 2
+    timeout 45 build/inchiki "$@" </dev/null >"$dir/result" 2>"$dir/log" || rc=$?
+    if [[ $rc != "$expected" ]] || ! printf '%s' "$output" | cmp -s - "$dir/result"; then
+        head -c280 "$dir/log" >&2
+        head -c210 "$dir/result" >&2
+        echo "Unexpected result expected=$expected observed=$rc" >&2
+        exit 1
+    fi
+}
+service=IBoxTest-F64A19D5
+label='"InchikiBox Cached Service" IBoxTest-F64A19D5'
+volume=$dir/volume
+medium=$dir/input.msi
+scope=(--state-scope test/cache)
+while read -r group arch bytes digest; do
+    [[ $group == "$mode" ]] || continue
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    job=tests/longsvc/$arch/job.exe
+    size=$(stat -c%s "$job")
+    read -r job_hash _ < <(sha256sum "$job")
+    probe=tests/installstate/$other.exe
+    original=build/msicache/$arch/Files.msi
+    setup=(--msi-media "$medium" --process-image-dir 3 GuestApp --install-start-service)
+    via=guest/system/$other.exe
+    source_size=$(stat -c%s "$original")
+    if [[ $bytes == "$source_size" ]]; then
+        cp "$original" "$medium"
+        space=8
+        small=4
+    else
+        build/msicache/extent "$bytes" <"$original" |
+            dd of="$medium" bs=65536 conv=sparse iflag=fullblock status=none
+        space=512
+        small=128
+        if [[ $mode == limit ]]; then small=256; fi
+    fi
+    chmod 0400 "$medium"
+    [[ $(stat -c%s "$medium") == "$bytes" ]]
+    printf '%s  %s\n' "$digest" "$medium" | sha256sum --strict --quiet -c -
+    large=("${scope[@]}" --package-mib "$space")
+    state=("${large[@]}" --state "$volume")
+    reader=("${large[@]}" --inspect-state "$volume")
+    # Either extent fits separately in the smallest fixture. The pair
+    # must be admitted atomically, with no handle, service, or product on failure.
+    check 0 '' "${scope[@]}" --package-mib "$small" --create-state "$volume"
+    header=$(head -c262144 "$volume" | sha256sum)
+    check 1 'MsiInstallProduct=1603' "${scope[@]}" --package-mib "$small" --state "$volume" \
+        "${setup[@]}" "tests/msisetup/$arch.exe" "$via" "$job"
+    [[ $(head -c262144 "$volume" | sha256sum) == "$header" ]]
+    check 0 'matches=0 installed=0 service-error=1060 file-error=3' "${scope[@]}" \
+        --package-mib "$small" --inspect-state "$volume" --args "$label Installer\Local.msi" "$probe"
+    unlink "$volume"
+
+    check 0 '' "${large[@]}" --create-state "$volume"
+    if [[ $space == 8 ]]; then
+        cp "$job" "$dir/job.exe"
+        chmod 0600 "$dir/job.exe"
+        printf '\215' | dd of="$dir/job.exe" seek="$((size-1))" bs=1 conv=notrunc status=none
+        ! cmp -s "$job" "$dir/job.exe" || exit 1
+        header=$(head -c262144 "$volume" | sha256sum)
+        check 1 'MsiInstallProduct=1603' "${state[@]}" "${setup[@]}" "tests/msisetup/$arch.exe" "$via" "$dir/job.exe"
+        [[ $(head -c262144 "$volume" | sha256sum) == "$header" ]]
+        check 0 'matches=0 installed=0 service-error=1060 file-error=3' \
+            "${reader[@]}" --args "$label Installer\Local.msi" "$probe"
+        unlink "$dir/job.exe"
+    fi
+    if ! timeout 45 build/measure build/inchiki "${state[@]}" "${setup[@]}" "tests/msistart/$arch.exe" "$via" \
+        "$job" </dev/null >"$dir/result" 2>"$dir/log"; then
+        head -c280 "$dir/log" >&2
+        exit 1
+    fi
+    printf 'VDRLPSX' | cmp - "$dir/result"
+    [[ $(wc -l <"$dir/log") == 1 ]]
+    read -r elapsed peak cpu extra <"$dir/log"
+    [[ $elapsed =~ ^[0-9]+$ && $peak =~ ^[0-9]+$ && $cpu =~ ^[0-9]+$ && -z $extra ]]
+    # Read the persisted extent independently. This crosses the partial
+    # last service page and skips every per-page checksum and final pad.
+    build/msicache/extent "$size" "$bytes" <"$volume" | cmp - "$medium"
+    unlink "$medium"
+    result='matches=1 installed=1 service-state=1'
+    check 0 "$result bytes=$size sha256=$job_hash" "${reader[@]}" --args "$label GuestApp\job.exe" "$probe"
+    if [[ $space == 8 ]]; then
+        check 0 "$result bytes=$bytes sha256=$digest" "${reader[@]}" --args "$label Installer\Local.msi" "$probe"
+    else
+        check 31 '' "${reader[@]}" --args "$label Installer\Local.msi" "$probe"
+    fi
+    check 0 "VDR$service state 4"$'\nPSX' "${state[@]}" --peer-image-dir GuestApp \
+        --args "$service" --boot-installed-service "tests/scquery/$other.exe" "$job"
+    unlink "$volume"
+    echo "MSI cache host=$(uname -m) guest=$arch installer=$other bytes=$bytes sha256=$digest method=interpreter exit=0 elapsed_ns=$elapsed peak_kib=$peak cpu_us=$cpu stdout=VDRLPSX whole copy and restart passed"
+    completed=$((completed + 1))
+done <tests/msicache/extents.txt
+if [[ $mode == limit ]]; then [[ $completed == 1 ]]; else [[ $completed == 4 ]]; fi

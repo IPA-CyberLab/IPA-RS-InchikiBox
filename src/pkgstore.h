@@ -21,11 +21,19 @@ static unsigned archive_option(const char *s) {
         return 0;
     unsigned mib = 0;
     while (*s) {
-        if (*s < '0' || *s > '9' || mib > 25)
+        if (*s < '0' || *s > '9' || mib > 51)
             return 0;
         mib = 10 * mib + *s++ - '0';
     }
-    return mib >= 4 && mib <= 256 && !(mib & (mib - 1)) ? mib * 1024 * 1024 : 0;
+    return mib >= 4 && mib <= 512 && !(mib & (mib - 1)) ? mib * 1024 * 1024 : 0;
+}
+// Start with the rest of the current packet. This permits a single
+// partial page shared by the final CAB member and the raw MSI cache.
+static unsigned archive_cache_step(unsigned pos, unsigned total) {
+    if (pos >= total)
+        return 0;
+    unsigned n = ArchiveChunk - pos % ArchiveChunk;
+    return n < total - pos ? n : total - pos;
 }
 static unsigned archive_size(void) {
     return archive_capacity / ArchivePage * ArchiveRow;

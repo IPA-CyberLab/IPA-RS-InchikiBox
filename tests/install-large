@@ -36,7 +36,7 @@ expect() {
     [[ $rc == "$code" ]]
 }
 volume=$work/archive
-for bad in 0 1 3 127 0128 255 257 512 999999999999; do
+for bad in 0 1 3 127 0128 255 257 511 513 1024 999999999999; do
     reject 'expected package MiB' --package-mib "$bad" --state-scope test/none --create-state "$volume"
 done
 reject 'needs --state-scope' --package-mib 128 --create-state "$volume"

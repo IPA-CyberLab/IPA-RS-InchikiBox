@@ -40,6 +40,8 @@ static int packet(int op, int fd, Message *m, int reply) {
          net_queued(m->op) || (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
+    if (m->op == CacheArchive)
+        return !m->n;
     if (m->op == DigestDisk)
         return reply ? (m->value ? !m->n : m->n == 32 && exact(op, fd, m->data, 32)) : !m->n;
     if (m->op == StageArchive) {
@@ -562,7 +564,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == DeployFiles || (m->op >= PrepareArchive && m->op <= CommitArchive)) {
+    if (m->op == DeployFiles || m->op == CacheArchive ||
+        (m->op >= PrepareArchive && m->op <= CommitArchive)) {
         disk_now = utc_filetime();
         deploy_request(i, m);
         // The MSI service remains blocked until ServiceMain has reported
