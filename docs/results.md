@@ -3195,3 +3195,5 @@ Linux ARM64 向け `59e11ce04c2ba4e75512028ad7ce7e7c439dd4af8b1b5e14a96fae7d76ad
 
 Linux x86-64 上のコンテナ、インタープリター。本体 `bd1650e67a3a7def2bfde77b25b4249a4c1c9de76c94ca33b751415b8034ff01`。`tests/install-permissions --inherited-product` で AMD64 と ARM64 の自作 MSI を導入、各状態を両 ISA の PE と新しいディレクトリに格納した PE で再検査。保護付きファイルは `0x9404`、既存の `--listed-product` は `0x9004`。ACL 変更、無許可作成、サービス設定・停止は 5。`AR` への置換時は 50、壊れたマスクや重複時は 1603 で全ディスクのハッシュ不変。`tests/deploy.c` で親と子孫の制御語、SACL ビット拒否も検査。`tests/msi-permission-rows` は両方の読取 PE で自己相対記述子の制御語を確認する。
 Linux ARM64 向け `185705140622d2b12f7611a7f0166b34f30f08f7378b06d7dc496710ac444fab` はクロスビルドと監査のみ。日本語 Windows 実機との照合は未検証。
+
+2026-12-29。Linux x86-64 の本体 `4aba589b65a4dc0c26ebb22ade6f998286d7628f71b02c6788d61b53e94f7fad`。`tests/install-coupled` はサービス名不一致で `prepare` の 193、`tests/install-scheduled` は遅延 DLL の 1602 と 1603、正常時はエラー行なし。AMD64、ARM64 の自作 PE で確認した。並行ビルド中の `tests/isolation` は最初に実 FD 試験の終了を確認できず、同一バイナリで当該試験を含む一連の試験を再実行し 70 ポリシーと他セッションへのアクセス拒否を確認。原因は未確定。Linux ARM64 へのクロスビルドと監査は `c282b37879e863a0f31bb11def408a28aa195f20467167a0270f46f097e7963e`。

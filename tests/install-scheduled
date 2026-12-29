@@ -60,13 +60,17 @@ for cpu in x86_64 aarch64; do
             --args "QUIET=1 $key=1" "${clients[@]}"
         grep -Fq "MSI action=$action sequence=$seq type=3073 status=$code " "$work/log"
         [[ $before == "$(head -c262144 "$disk" | sha256sum)" ]]
-        if [[ $action != RunScheduled ]]; then
+        if [[ $action == RunScheduled ]]; then
+            grep -Fxq "inchiki: MSI archive stage=deferred status=$code" "$work/log"
+        else
+            ! grep -q 'MSI archive stage=' "$work/log"
             [[ $pristine == "$(sha256sum "$disk")" ]]
         fi
         expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     done
     expect 0 'MsiInstallProduct=0' "${launch[@]}" --msi-property TESTMODE=0 --msi-property QUIET=1 \
         --args 'TESTMODE=0 QUIET=1' "${clients[@]}"
+    ! grep -q 'MSI archive stage=' "$work/log"
     [[ $before != "$(head -c262144 "$disk" | sha256sum)" ]]
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     echo "MSI scheduled DLL $cpu confirmed data snapshot, language, scope, cancellation and rollback"

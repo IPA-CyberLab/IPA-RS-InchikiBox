@@ -68,6 +68,7 @@ for cpu in x86_64 aarch64; do
     grep -q 'pinned service requires guest filename' "$work/log"
     unchanged
     expect 12 '' "${load[@]}" "${permit[@]}" "tests/msistart/$cpu.exe" "$host" "other.exe" "$network"
+    grep -Fxq "inchiki: MSI archive stage=prepare status=193" "$work/log"
     unchanged
     reject=("${permit[@]}")
     reject[4]=$bad

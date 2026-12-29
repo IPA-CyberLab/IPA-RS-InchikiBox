@@ -236,51 +236,78 @@ static u32 msi_write_attachments(MsiPlan *p, MsiProgress *progress) {
     }
     return 0;
 }
+// Report only the failed operation and its original status. Neither
+// the contents of the cabinet nor guest-supplied names enter the log.
+static unsigned msi_diag_uint(char *, unsigned, unsigned);
+static u32 msi_archive_error(const char *stage, u32 reason, u32 result) {
+    if (install_usage) {
+        static const char label[] = "inchiki: MSI archive stage=";
+        static const char status[] = " status=";
+        char line[sizeof label + 24 + sizeof status + 12];
+        unsigned n = sizeof label - 1;
+        memcpy(line, label, n);
+        for (unsigned i = 0; i < 24 && stage[i]; ++i)
+            line[n++] = stage[i];
+        memcpy(line + n, status, sizeof status - 1);
+        n = msi_diag_uint(line, n + sizeof status - 1, reason);
+        line[n++] = '\n';
+        line[n] = 0;
+        say(line);
+    }
+    return result;
+}
 static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     if (!install_page)
-        return 8;
+        return msi_archive_error("workspace", 8, 8);
     Message *m = &plan->batch;
     m->op = PrepareArchive;
     m->a = package_request;
     if (plan->bytes > archive_capacity || plan->added_bytes > archive_capacity - plan->bytes ||
         plan->cache_bytes > archive_capacity - plan->bytes - plan->added_bytes)
-        return 1603;
+        return msi_archive_error("capacity", 112, 1603);
     unsigned payload = plan->bytes + plan->added_bytes, total = payload + plan->cache_bytes;
     m->value = total;
-    if (rpc(m))
-        return 1603;
+    u32 error = rpc(m);
+    if (error)
+        return msi_archive_error("prepare", error, 1603);
     MsiProgress progress = {.total = payload};
     if (mask) {
         MsiSelection choice = {.output = progress, .mask = mask};
-        if (cab_extract(install_cabinet, msi_selection_block, &choice) ||
-            choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
-            return 1603;
+        error = cab_extract(install_cabinet, msi_selection_block, &choice);
+        if (error || choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
+            return msi_archive_error("selection", error ? error : 13, 1603);
         progress = choice.output;
-    } else if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
-               progress.offset != plan->bytes)
-        return 1603;
-    if (msi_write_attachments(plan, &progress) || progress.offset != payload)
-        return 1603;
+    } else {
+        error = cab_extract(install_cabinet, msi_archive_block, &progress);
+        if (error || progress.offset != plan->bytes)
+            return msi_archive_error("extraction", error ? error : 13, 1603);
+    }
+    error = msi_write_attachments(plan, &progress);
+    if (error || progress.offset != payload)
+        return msi_archive_error("attachments", error ? error : 13, 1603);
     // The broker appends the exact locked source after files and links.
     // No worker bytes are accepted for the local installer database.
     while (progress.offset < total) {
         Message copy = {.op = CacheArchive, .a = package_request, .b = progress.offset};
-        if (rpc(&copy))
-            return 1603;
+        error = rpc(&copy);
+        if (error)
+            return msi_archive_error("cache", error, 1603);
         progress.offset += archive_cache_step(progress.offset, total);
     }
     if (plan->program) {
         Message launch = {.op = RunInstallProgram, .a = package_request, .b = plan->program};
-        if (rpc(&launch))
-            return 1603;
+        error = rpc(&launch);
+        if (error)
+            return msi_archive_error("program", error, 1603);
     }
     if (plan->scheduled.number) {
-        u32 status = msi_run_scheduled(plan);
-        if (status)
-            return status;
+        error = msi_run_scheduled(plan);
+        if (error)
+            return msi_archive_error("deferred", error, error);
     }
     Message commit = {.op = CommitArchive, .a = package_request};
-    return rpc(&commit) ? 1603 : 0;
+    error = rpc(&commit);
+    return error ? msi_archive_error("commit", error, 1603) : 0;
 }
 static int msi_stage_member(MsiPlan *p, const Name *target, unsigned seq) {
     const CabMember *member = install_cabinet->members + seq - 1;

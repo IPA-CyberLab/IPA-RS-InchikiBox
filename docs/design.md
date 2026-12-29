@@ -3069,3 +3069,7 @@ Linux 4.19.0-gvisor x86-64 で検証した限定構成。通常の参照 PE に�
 Windows 11 26H2 日本語版向け、Windows Installer 5.0 での新規作成。Microsoft Learn の [Security Descriptor String Format](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-string-format)、[SECURITY_DESCRIPTOR_CONTROL](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-control)、[Automatic Propagation of Inheritable ACEs](https://learn.microsoft.com/en-us/windows/win32/secauthz/automatic-propagation-of-inheritable-aces)（2026-12-29 参照）に従い、`P`（親からの変更を遮断）と `AI`（自動継承モデルを使用）の併記を扱う。`AI` は各 ACE の継承元を示すフラグとは独立。新しく作成する子には継承対象の ACE と `AI` が伝わる。既存の子の書き換えを要求する `AR` は 50 で拒否する。作成時の保護指定、対象検証、既存のアクセス判定は維持した。
 
 ブローカーへ渡す種類の上位ビット 0x0400 だけをファイルとディレクトリに許す。サービスへの流用、SACL 制御、余分なビットを拒否する。保存時と再読込時に制御語を検証し、ゲストに公開する自己相対記述子には内部所有者フラグを出さない。既存サービスの ACL 形式に変更はない。
+
+### インストール中の失敗と使用量
+
+`--install-usage` に限り、保管領域の準備、CAB 展開、追加データ、原本コピー、遅延プログラムと DLL、確定のどこでエラーになったかを報告する。報告するのは固定された段階名と処理の戻り値だけ。ゲストへ返す MSI の結果は従来どおりで、インストーラーの失敗を握りつぶさない。
