@@ -723,6 +723,37 @@ static void check_io_turn(void) {
     thread_count = count;
     running = prior;
 }
+static void image_cookies(void) {
+    // Deliberately synthetic words. No live process values are read here.
+    static u8 image[Page * 2];
+    Module m = {.va = 0x140000000ull, .bytes = image, .extent = sizeof image};
+    m.modes[1] = R | W;
+    u8 *p = image + Page + 8;
+    u64 at = m.va + Page + 8;
+    for (unsigned i = 0; i <= LibraryLimit; ++i)
+        process_random.cookie[i] = i + 1;
+    CHECK(valid_cookie_batch());
+    process_random.cookie[1] = 0xabcd000000000000ull;
+    CHECK(!valid_cookie_batch());
+    process_random.cookie[1] = 0x12342b992ddfa232ull;
+    CHECK(!valid_cookie_batch());
+    process_random.cookie[1] = 0xabcd000000000001ull;
+    CHECK(!valid_cookie_batch());
+    for (unsigned i = 0; i <= LibraryLimit; ++i) {
+        u64 seed = 0xcd127711ee31a001ull + i;
+        process_random.cookie[i] = seed;
+        encode(p, 8, 0);
+        seed_image_cookie(&m, i, at);
+        CHECK(!decode(p, 8) && process_random.cookie[i] == seed);
+        encode(p, 8, 0xdefabc5634267503ull);
+        seed_image_cookie(&m, i, at);
+        CHECK(decode(p, 8) == 0xdefabc5634267503ull && process_random.cookie[i] == seed);
+        encode(p, 8, 0x00002b992ddfa232ull);
+        seed_image_cookie(&m, i, at);
+        CHECK(!process_random.cookie[i]);
+        CHECK(decode(p, 8) == (arm ? seed : 0x00007711ee31a001ull + i));
+    }
+}
 static void guard_registers(void) {
     static u8 image[Page * 3];
     Module original = exe;
@@ -777,6 +808,7 @@ void boot(void) {
     system_bytes = storage;
     build_system_image = populate_system;
     for (arm = 0; arm <= 1; arm++) {
+        image_cookies();
         guard_registers();
         com_access();
         system_profile();

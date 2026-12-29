@@ -1,9 +1,27 @@
-// One getrandom call per worker after fork, before syscall filtering.
+// Worker randomness is collected after fork, before syscall filtering.
 // Keep the Win32 pointer mask and every module's cookie independent.
 static struct {
     u64 pointer;
     u64 cookie[1 + LibraryLimit];
 } process_random;
+static const u64 cookie_default = 0x00002b992ddfa232ull;
+static u64 guest_cookie(u64 value, int aarch64) {
+    // The guest ABI governs the representation, independent of the Linux host.
+    return aarch64 ? value : value & 0x0000ffffffffffffull;
+}
+static int valid_cookie_batch(void) {
+    // The machine is only known after reading the PE in the sandbox.
+    // Require usable, distinct words in either representation beforehand.
+    for (unsigned i = 0; i <= LibraryLimit; ++i) {
+        u64 word = guest_cookie(process_random.cookie[i], 0);
+        if (!word || word == cookie_default)
+            return 0;
+        for (unsigned j = 0; j < i; ++j)
+            if (word == guest_cookie(process_random.cookie[j], 0))
+                return 0;
+    }
+    return 1;
+}
 
 static void config_disjoint(Module *m, u64 offset, unsigned n, unsigned except) {
     for (unsigned i = 0; i < 16; i++) {
@@ -40,11 +58,10 @@ static void seed_image_cookie(Module *m, unsigned index, u64 address) {
     // The PE32+ loader replaces the default guard. The image can own
     // a previously initialized value or a zero slot for later CRT
     // startup. Validate placement in every case before inspecting it.
-    const u64 preset = 0x00002b992ddfa232ull;
-    if (decode(target, 8) != preset)
+    if (decode(target, 8) != cookie_default)
         return;
-    u64 seed = process_random.cookie[index];
-    if (!seed || seed == preset)
+    u64 seed = guest_cookie(process_random.cookie[index], arm);
+    if (!seed || seed == cookie_default)
         fail("missing worker entropy", index);
     process_random.cookie[index] = 0;
     encode(target, 8, seed);

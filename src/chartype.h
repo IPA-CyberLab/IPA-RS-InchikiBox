@@ -24,6 +24,38 @@ enum {
     KindLow = 4096,
     KindAlpha = 0x8000
 };
+// CT_CTYPE1 covers the Latin-1 supplement and the extra printable
+// characters represented by Windows-1252. It does not change the ACP.
+static int latin_class(u16 c) {
+    unsigned punct = ClassDefined | ClassPunct;
+    unsigned letter = ClassDefined | ClassAlpha;
+    if (c >= 0xa0 && c <= 0xbf) {
+        if (c == 0xa0)
+            return ClassDefined | ClassSpace | ClassBlank;
+        if (c == 0xad)
+            return punct | ClassControl;
+        if (c == 0xb2 || c == 0xb3 || c == 0xb9)
+            return punct | ClassDigit;
+        if (c == 0xaa || c == 0xb5 || c == 0xba)
+            return punct | ClassAlpha | ClassLower;
+        return punct;
+    }
+    if (c == 0xd7 || c == 0xf7)
+        return punct;
+    if (c >= 0xc0 && c <= 0xff)
+        return letter | (c < 0xdf ? ClassUpper : ClassLower);
+    if (c == 0x152 || c == 0x160 || c == 0x178 || c == 0x17d)
+        return letter | ClassUpper;
+    if (c == 0x153 || c == 0x161 || c == 0x17e || c == 0x192)
+        return letter | ClassLower;
+    if (c == 0x2c6 || c == 0x2dc || c == 0x20ac || c == 0x2122)
+        return ClassDefined;
+    if ((c >= 0x2013 && c <= 0x2014) || (c >= 0x2018 && c <= 0x201a) ||
+        (c >= 0x201c && c <= 0x201e) || (c >= 0x2020 && c <= 0x2022) || c == 0x2026 ||
+        c == 0x2030 || c == 0x2039 || c == 0x203a)
+        return punct;
+    return -1;
+}
 static int string_class(u16 c, unsigned type) {
     unsigned one = ClassDefined, two = 1, three = 0;
     if (c < 32 || (c >= 127 && c <= 159)) {
@@ -32,6 +64,8 @@ static int string_class(u16 c, unsigned type) {
             one |= ClassSpace;
             three = KindSymbol;
         }
+        if (c == 0x85)
+            one |= ClassSpace;
         if (c == 9)
             one |= ClassBlank;
         if (c == 9 || c == 11 || c == 31)
@@ -100,7 +134,7 @@ static int string_class(u16 c, unsigned type) {
         one = 0;
         three = c < 0xdc00 ? KindHigh : KindLow;
     } else
-        return -1;
+        return type == 1 ? latin_class(c) : -1;
     return type == 1 ? one : type == 2 ? two : three;
 }
 static u32 character_types(const u64 *a) {

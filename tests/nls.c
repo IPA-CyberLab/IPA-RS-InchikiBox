@@ -137,7 +137,23 @@ static void capacity_limit(void) {
     r = transcode(&c, output);
     CHECK(r.status == 122 && r.written == 3 * ConversionLimit - 3 && output[r.written] == 0x55);
 }
+static void character_classes(void) {
+    CHECK(string_class(0x85, 1) == (ClassDefined | ClassControl | ClassSpace));
+    CHECK(string_class(0xac, 1) == (ClassDefined | ClassPunct));
+    CHECK(string_class(0xad, 1) == (ClassDefined | ClassPunct | ClassControl));
+    CHECK(string_class(0xb5, 1) == (ClassDefined | ClassPunct | ClassLower | ClassAlpha));
+    CHECK(string_class(0xd7, 1) == (ClassDefined | ClassPunct));
+    CHECK(string_class(0xd8, 1) == (ClassDefined | ClassUpper | ClassAlpha));
+    CHECK(string_class(0xdf, 1) == (ClassDefined | ClassLower | ClassAlpha));
+    CHECK(string_class(0x20ac, 1) == ClassDefined);
+    // An unsupported second unit must leave the entire result alone.
+    save(STACK, 4, 0x201b00df);
+    save(STACK + 8, 4, 0x55cc1234);
+    CHECK(!LANGUAGE(GetStringTypeW, 1, STACK, 2, STACK + 8) && last_error == 50);
+    CHECK(load(STACK + 8, 4) == 0x55cc1234);
+}
 void boot(void) {
+    character_classes();
     capacity_limit();
     conversion_bounds();
     message_table();

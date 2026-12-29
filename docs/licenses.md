@@ -896,3 +896,5 @@ gsformat と latinclass は既存の gspreset と strprofile と同じビルド�
 singlejp は MIT の自作試験。既存の LLVM 18.1.3、手書きの API 宣言とインポート定義だけを使う。Windows のコードページファイルや NLS テーブルを取り込まない。
 
 guardload は自作の MIT 試験 PE と DLL。LLVM 18.1.3 のスタック検査命令と自作の検査関数を使う。第三者の CRT、ライブラリやヘッダーは含まない。
+
+latindir は既存の latinclass と同じ、LLVM 18.1.3 を使う自作の MIT 試験 PE。試験に含めるのは公開文字コード、手書きの宣言と計測コードで、外部の分類表を組み込まない。

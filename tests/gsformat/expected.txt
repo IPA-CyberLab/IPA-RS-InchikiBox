@@ -1,0 +1,1 @@
+initialized=1 high-clear=1 checks=2

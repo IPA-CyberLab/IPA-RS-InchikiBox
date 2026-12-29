@@ -2890,3 +2890,13 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 | AArch64 | 2 | 19.94 | 181128 | 26.09 | 225988 |
 
 再現には `tools/rdp-profile` と `tools/rdp-profile --desk720` を用いる。約 500 ms の待機と切断後の計測のうち、4 窓は全組で 100 Hz の CPU カウンターの増分が 0。分解能未満の消費は区別できない。未取得の PSS は空欄。`tools/verify-records` でコミット、組数、測定値の関係を検査する。
+
+### 文字方向と追加属性の比較
+
+[latindir](../tests/latindir/SHA256SUMS) は latinclass と同じ 283 文字の CT_CTYPE2 と CT_CTYPE3 を GetStringTypeW と日本語を指定した GetStringTypeExW で照合する。2026-12-29、手元 Linux x86-64 で拡張前は両ゲストとも CT_CTYPE2 で終了 12。
+
+### x64 の保護値を参照実測と比較
+
+[34d4bc0f の Windows Server 2025 x64、26100.34034 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460005864/job/162286354166) で gsformat は `initialized=1 high-clear=1 checks=2`。2026-12-29、Linux x86-64 で修正後の同一の x64 用 PE の出力と一致。`tests/guard-reload` は x64 で `two=1 high-clear=1 new=0`、ARM64 で `two=1 high-clear=0 new=0`。ロード後の検査、全モジュールの初期値の区別、既定値以外の保持、ゼロや予約値と重複の拒否を自作のホスト試験でも確認。
+
+[同じ Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460005864/job/162286354166) の latinclass と比較。`tests/character-types` で 283 文字の重み付き合計 26711299 と 123 文字の個別のフラグを照合する。参照ログにある 2 つの API の比較は同じバッファー長を使う。ホストの単体試験で U+201B を含む未対応入力への部分書き込みがないことも確認。

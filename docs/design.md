@@ -2574,3 +2574,13 @@ MSI の許可済みアクションに限定し、API 名はランタイム内の
 2026-12-29。Microsoft の [__fastfail](https://learn.microsoft.com/en-us/cpp/intrinsics/fastfail?view=msvc-170) と [IsProcessorFeaturePresent](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) を確認。Windows 11 の仮想プロセッサの機能 23 を公開し、x64 は INT 29h の RCX、ARM64 は BRK #0xf003 の X0 から理由を受け取る。ほかの割り込みに許可を拡張しない。0xc0000409 で即時にプロセスを終了し、例外ハンドラー、DLL 通知、APC を実行しない。
 
 [UnhandledExceptionFilter](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-unhandledexceptionfilter) の明示呼び出しと即時終了命令を区別する。未対応の報告画面を必要とする場合にも、[例外レコード](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) の同じ例外コードの先頭の小さな理由番号を区別する。追加の引数は記録しない。[Microsoft の説明](https://devblogs.microsoft.com/oldnewthing/20190108-00/?p=100655) にあるとおり、例外コードだけから原因を断定しない。
+
+### x64 ローダーの保護値の表現
+
+2026-12-29。対象は [Windows 11 26H2 26300.10253](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) 日本語版。Microsoft の [/GS](https://learn.microsoft.com/en-us/cpp/build/reference/gs-buffer-security-check?view=msvc-170)、[初期化関数](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/security-init-cookie?view=msvc-170)、[PE32+ のロード構成](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-load-configuration-structure-image-only) は保護と初期化を説明している。上位 16 ビットの扱いは下記の自作 PE の観測に基づく。
+
+AMD64 ゲストでは検証済みのロード構成が指す既定値に限り、ワーカー分離後にカーネルから取得したモジュール別の乱数を下位 48 ビットで表す。ゲストの比較関数に渡る値は全 64 ビット。格納先、書き込み属性、ほかのディレクトリとの重複、異常終了は従来どおり検査する。ゼロで指定されたスロットや初期化済みの値を変更しない。ホストの ABI や EncodePointer のマスクは変更しない。ゼロ、既定値、モジュール間で重複する乱数は最大 4 回の取得内で破棄して再取得し、不足、継続的な不適合や取得エラーでは実行を開始しない。ARM64 は別途測定する。
+
+### CT_CTYPE1 の欧文と記号
+
+2026-12-29、Windows 11 を対象に [GetStringTypeW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypew) と [GetStringTypeExW](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-getstringtypeexw) の公開フラグを確認。Latin-1 補助と Windows-1252 の追加の印字可能文字を、文字範囲と個別の属性の組み合わせで分類する。上付き数字には数字と句読点、ソフトハイフンには制御と句読点が共に付く。未確認の文字が混じると既存どおり 50 を返し、一部だけを書き出さない。日本語の既定コードページは 932 のまま。

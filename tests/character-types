@@ -21,3 +21,13 @@ for guest in x86_64 aarch64; do
     cmp "$dir/expected" "$dir/received"
     echo "String profile guest=$guest $expected"
 done
+for suite in latinclass; do
+    (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+    printf %s "$(cat "tests/$suite/observed.txt")" >"$dir/expected"
+    for guest in x86_64 aarch64; do
+        timeout 12 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+        [[ ! -s $dir/errors ]]
+        cmp "$dir/expected" "$dir/received"
+        echo "Character classes $suite guest=$guest passed"
+    done
+done
