@@ -100,7 +100,7 @@ static void shared(void) {
     configure_group("One,Two");
     CHECK(group_idle() && service_group.count == 2);
     Message m = {.op = ScName, .a = 0};
-    CHECK(group_worker(&m, NameUnits * 2) == 1063);
+    CHECK(group_worker(1, &m, NameUnits * 2) == 1063);
     m = (Message){.op = ScManager, .a = 1};
     CHECK(!issue(&m));
     u64 manager = m.value;
@@ -119,22 +119,22 @@ static void shared(void) {
     scm.released = scm.connected = 1;
     m = (Message){.op = ScRegister};
     memcpy(m.data, u"One", 6);
-    CHECK(group_worker(&m, 6) == 1063);
+    CHECK(group_worker(1, &m, 6) == 1063);
     SharedService *one = service_group.entries;
     one->started = 1;
     one->status[1] = ServiceStarting;
-    CHECK(!group_worker(&m, 6) && m.value == GroupStatus);
+    CHECK(!group_worker(1, &m, 6) && m.value == GroupStatus);
     m = (Message){.op = ScReport, .value = GroupStatus + 1};
     encode(m.data, 4, 32);
     encode(m.data + 4, 4, 4);
-    CHECK(group_worker(&m, 28) == 6);
+    CHECK(group_worker(1, &m, 28) == 6);
     m.value = (1ul << 32) | GroupStatus;
-    CHECK(group_worker(&m, 28) == 6);
+    CHECK(group_worker(1, &m, 28) == 6);
     m.value = GroupStatus;
-    CHECK(!group_worker(&m, 28) && one->status[1] == 4 && !group_idle());
+    CHECK(!group_worker(1, &m, 28) && one->status[1] == 4 && !group_idle());
     CHECK(service_group.entries[1].status[1] == ServiceStopped);
     m = (Message){.op = ScAcknowledge, .b = 1};
-    CHECK(group_worker(&m, 0) == 87);
+    CHECK(group_worker(1, &m, 0) == 87);
     group_exit();
     CHECK(group_idle() && one->status[3] == 1067 && !service_group.entries[1].status[3]);
     memset(&scm, 0, sizeof scm);
@@ -522,6 +522,81 @@ static void installer_queries(void) {
     memset(&service_group, 0, sizeof service_group);
     service_mode = network_services = system_services = 0;
 }
+static void split_hosts(void) {
+    service_mode = network_services = system_services = split_network = 1;
+    clients = 3;
+    configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
+    CHECK(!peer_operation(ReadMedia) && !peer_operation(ReadPackage) &&
+          !peer_operation(SealActionMedia) && !peer_operation(DeployFiles) &&
+          !peer_operation(Output) && !peer_operation(Input) && !peer_operation(ScOpen) &&
+          !peer_operation(ScConfig) && !peer_operation(OpenDisk) && !peer_operation(Launch));
+    action_reads = 1;
+    CHECK(action_reader(1) && !action_reader(0) && !action_reader(2));
+    CHECK(seal_action_media(2) == 5 && action_reads && !seal_action_media(1));
+    issued_slice = 1;
+    install_slices = 2;
+    Message m = {.op = ScName, .a = 2, .value = StepBurst};
+    CHECK(!next_install_slice(2, &m, 0) && next_install_slice(1, &m, 0));
+    issued_slice = install_slices = 0;
+    scm.released = service_group.peer_released = 1;
+    scm.deadline = 1;
+    m = (Message){.op = ScName};
+    CHECK(group_worker(1, &m, 128) == 87 && !group_worker(2, &m, 128));
+    m = (Message){.op = ScDispatch};
+    CHECK(group_worker(1, &m, 0) == 1056);
+    scm.connected = service_group.peer_connected = 1;
+    scm.issued = scm.control = 1;
+    m = (Message){.op = ScAcknowledge};
+    CHECK(group_worker(1, &m, 0) == 87 && scm.control && scm.issued);
+    scm.issued = scm.control = 0;
+    for (unsigned i = 0; i < SystemPorts; i++) {
+        unsigned owner = i == InstallerPort ? 1 : 2;
+        CHECK(group_owner(i) == owner);
+        SharedService *srv = service_group.entries + i;
+        srv->started = 1;
+        srv->status[1] = ServiceStarting;
+        m = (Message){.op = ScRegister};
+        unsigned n = 2 * units(&srv->name);
+        memcpy(m.data, srv->name.ch, n);
+        CHECK(group_worker(3 - owner, &m, n) == 1083 && !srv->registered);
+        CHECK(!group_worker(owner, &m, n) && m.value == GroupStatus + i);
+        m = (Message){.op = ScReport, .value = GroupStatus + i};
+        encode(m.data, 4, SharedProcess);
+        encode(m.data + 4, 4, ServiceRunning);
+        CHECK(group_worker(3 - owner, &m, 28) == 6 && srv->status[1] == ServiceStarting);
+        CHECK(!group_worker(owner, &m, 28) && srv->status[1] == ServiceRunning);
+        ScHandle h = {.kind = GroupHandle + i, .access = 4};
+        int defer = 0;
+        m = (Message){.op = ScQuery};
+        CHECK(!group_action(&h, &m, 36, &defer) && !defer &&
+              decode(m.data + 28, 4) == guest_pid(owner));
+        m = (Message){.op = NetworkReceive, .value = GroupStatus + i, .n = ServiceRequestBytes};
+        net_host_worker(3 - owner, &m);
+        CHECK(m.error == 5 && !net_host.ready);
+    }
+    net_host.phase = NetServing;
+    channels[2].pid = 1;
+    Message *wait = &channels[2].pending;
+    *wait = (Message){.op = WaitBatch, .n = (NetworkPorts + 1) * 16};
+    for (unsigned i = 0; i <= NetworkPorts; i++) {
+        encode(wait->data + 16 * i, 8, i == NetworkPorts ? CONTROL_WAIT : SERVICE_PORT_WAIT + i);
+        encode(wait->data + 16 * i + 8, 8, ~0ul);
+    }
+    CHECK(peer_parked());
+    scm.control = 1;
+    CHECK(!peer_parked());
+    scm.control = 0;
+    wait->data[8] = 0;
+    CHECK(!peer_parked());
+    wait->data[8] = 255;
+    encode(wait->data, 8, SERVICE_PORT_WAIT + 1);
+    CHECK(!peer_parked());
+    memset(channels, 0, sizeof channels);
+    memset(&net_host, 0, sizeof net_host);
+    memset(&scm, 0, sizeof scm);
+    memset(&service_group, 0, sizeof service_group);
+    clients = service_mode = network_services = system_services = split_network = 0;
+}
 static void records(void) {
     u8 buf[ScRecordBytes + IdentityHeader] = {0};
     const u16 value[] = u"child\\job.exe";
@@ -656,6 +731,7 @@ void boot(void) {
     network_ports();
     stored_network();
     installer_queries();
+    split_hosts();
     ordinary();
     shared();
     service_mode = 1;

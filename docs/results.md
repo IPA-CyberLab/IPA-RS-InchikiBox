@@ -3039,3 +3039,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 [Windows Server 2025 x64 補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52489025353/job/162382189609) で `ntdequeue` の出力と終了が一致。ポーリングと相対待機で出力が変わらず、2 件の取り出し、失敗通知と閉鎖済みハンドルを確認。日本語版 Windows 11 実機は未検証。
 
 2026-12-29。Linux x86-64、`tests/scm.c` で未引受、所有者違い、無効・不足権限、停止中・実行中、解放済みを確認。`tests/install-dependencies` で自作 x64/ARM64 DLL の明示的な管理権限拒否後、診断指定時だけ 1 行で最初の拒否を返した。失敗時に両 ISA ともボリューム不変。直接システムコール、4 構成の並行 4 セッション隔離、両 PE の通常の依存関係照会、インストール、別 ISA からの再読込も合格。ARM64 本体はクロスビルドと ELF 監査。
+
+2026-12-29。Linux x86-64。`tests/install-dependencies --peers` でクライアント・インストーラー x64 とネットワーク ARM64、およびその逆を実行。4 名を 1 件ずつ存在しない名前に変えた MSI は 1603、スコープの状態不変。正常時は 0。別 ISA から状態とファイルを再読込し、保存済みの自作サービスを起動・停止。`tests/scm.c` で所有者違いのサービス登録・応答・状態変更、別ポート待機、MSI 読み取り権限、PID、命令枠を確認。`tests/install-tenants --peers-128` は 4 セッション同時、双方向の DLL 同期、ファイル・共有メモリ・UDP 分離、未承認 PE 4 件、スコープ取り違え 8 件の拒否に合格。従来 4 構成の並行試験、直接 syscall と svc 拒否、待機・サービス・DLL 回帰も合格。ARM64 ホスト用はクロスビルドと ELF 監査。

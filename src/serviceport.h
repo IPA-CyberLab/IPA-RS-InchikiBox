@@ -2,7 +2,8 @@
 // status handle identifies a single port within this session only.
 static unsigned package_machine;
 static u64 serviceport_api(unsigned id, const u64 *a) {
-    if (!network_services || process_id != 8 || a[0] - GroupStatus >= service_group.count)
+    if (!network_services || a[0] - GroupStatus >= service_group.count ||
+        process_id != guest_pid(group_owner(a[0] - GroupStatus)))
         return error(5);
     unsigned slot = a[0] - GroupStatus;
     ServiceThread *s = service_threads + slot;

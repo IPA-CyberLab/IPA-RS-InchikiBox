@@ -190,9 +190,11 @@ timeout 150 tests/install-tenants --service
 timeout 200 tests/install-tenants --installer-128
 timeout 200 tests/install-tenants --sliced-128
 timeout 200 tests/install-tenants --resident-128
+timeout 200 tests/install-tenants --peers-128
 timeout 180 tests/installer-linkage
 timeout 180 tests/install-dependencies
 timeout 180 tests/install-dependencies --start
+timeout 180 tests/install-dependencies --peers
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv
 tests/msi-records
 timeout 120 tools/msi-profile --slices | tee build/msislice-profile.tsv

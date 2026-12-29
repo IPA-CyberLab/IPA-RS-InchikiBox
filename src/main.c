@@ -696,7 +696,10 @@ void boot(long *args) {
         fail("--interactive needs a desktop", count);
     int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
     start_installed = count == 4 && same_option((char *)files[0], "--install-start-service");
-    install_service = start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
+    split_network = count == 4 && same_option((char *)files[0], "--install-with-peers");
+    if (split_network && (installer_only || !install_slices || programs[2].count))
+        fail("--install-with-peers requires install slices and an independent network host", 0);
+    install_service = split_network || start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
@@ -704,7 +707,7 @@ void boot(long *args) {
         fail("--retain-msi-dlls needs --install-slices", 0);
     if (install_usage && !install_slices)
         fail("--install-usage needs --install-slices", 0);
-    if (install_slices && (!installer_only || !action_count || !state_path || !state_scope[0] ||
+    if (install_slices && ((!installer_only && !split_network) || !action_count || !state_path || !state_scope[0] ||
                            interactive || installed || inspect_state || start_installed))
         fail("--install-slices needs a scoped standalone installer with approved actions", 0);
     if (installer_only && (!system_services || !media_path || start_installed || check_media ||
@@ -730,7 +733,7 @@ void boot(long *args) {
         fail("persistent service needs scoped state", 0);
     service_mode = persistent_service || network_services || shared_service || driver_service ||
                    ((count == 3 || count == 4) && same_option((char *)files[0], "--service"));
-    if (service_mode && count == 4 && !start_installed && !boot_network) {
+    if (service_mode && count == 4 && !start_installed && !boot_network && !split_network) {
         if (shared_service)
             configure_group((const char *)files[1]);
         else
@@ -740,10 +743,12 @@ void boot(long *args) {
     }
     if ((start_installed || boot_network) && programs[2].count)
         fail("service startup does not allow separate DLLs", 2);
-    unsigned processes = start_installed || boot_network ? 3
+    unsigned processes = start_installed || boot_network || split_network ? 3
                          : session || workspace ? (unsigned)count - 1
                          : desktop || service_mode || child_mode || device_mode ? 2
                                                                                 : 1;
+    if (split_network)
+        service_filename(&network_image, (const char *)files[3]);
     if (service_mode)
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
@@ -752,7 +757,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--installer-only [--install-slices N [--install-usage] [--retain-msi-dlls]]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -771,7 +776,8 @@ void boot(long *args) {
              "[--service-pipe SERVICE/ENDPOINT] --boot-network-service client.exe host.exe service.exe | "
              "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe|"
-             "--install-service a.exe host.exe|--install-start-service a.exe host.exe job.exe}",
+             "--install-service a.exe host.exe|--install-with-peers a.exe installer.exe network.exe|"
+             "--install-start-service a.exe host.exe job.exe}",
              0);
     headless = !desktop;
     if (no_foreground && !headless)

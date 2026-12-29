@@ -1,4 +1,4 @@
-// The launcher starts one preselected Windows service host in slot 1.
+// Start the selected Windows service host(s) in slots 1 and optionally 2.
 // The application in slot 0 remains behind its start barrier until all
 // selected ServiceMain threads are running AND waiting for real work.
 enum {
@@ -28,7 +28,7 @@ static unsigned first_host_service(void) {
     return installer_only ? InstallerPort : 0;
 }
 static struct {
-    unsigned phase, ack, ready;
+    unsigned phase, ack, ready, installer_started;
     u32 number, active, claimed, installed, requester;
     // Zero or 1 + the other channel. One blocking RPC per process.
     unsigned queued;
@@ -53,9 +53,11 @@ static void net_host_control(unsigned index, unsigned op) {
         s->status[6] = 2000;
     } else if (s->status[1] != ServiceRunning || !(s->status[2] & 1))
         fail("network service cannot stop", index);
-    if (!scm.released) {
-        scm.released = 1;
-        if (!exact(Write, channels[1].reply[1], "!", 1))
+    unsigned owner = group_owner(index);
+    unsigned *released = group_released(owner);
+    if (!*released) {
+        *released = 1;
+        if (!exact(Write, channels[owner].reply[1], "!", 1))
             fail("network service startup", index);
     } else
         scm.control = (index << 8) | op;
@@ -64,7 +66,7 @@ static void net_host_control(unsigned index, unsigned op) {
 static void net_host_progress(void) {
     if (!net_host.phase) {
         net_host.phase = NetStarting;
-        if (installer_only && (!system_services || service_group.count != SystemPorts))
+        if ((installer_only || split_network) && (!system_services || service_group.count != SystemPorts))
             fail("installer service set", service_group.count);
         net_host_control(first_host_service(), StartEntry);
         return;
@@ -267,7 +269,7 @@ static int net_host_submit(unsigned owner, Message *m) {
     }
     // Resident action DLLs share a process only for one transaction.
     // A later client request must start a fresh isolated service host.
-    if (resident_actions && net_host.number) {
+    if (resident_actions && net_host.installer_started) {
         m->value = 170;
         m->n = 0;
         return 0;
@@ -290,6 +292,8 @@ static int net_host_submit(unsigned owner, Message *m) {
     net_host.installed = 0;
     net_host.number++;
     net_host.active = 1 + (m->op == ResolveDns ? ResolverPort : m->a);
+    if (net_host.active == InstallerPort + 1)
+        net_host.installer_started = 1;
     net_host.requester = owner;
     net_host.outer_deadline = owner ? scm.deadline : 0;
     u64 limit = monotonic() + 5000000000ul;
@@ -369,12 +373,44 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
     m->value = 1;
     return 0;
 }
+// The optional peer can service the local network ports, build its
+// thread list, use the private DNS model and wait for work. It has no
+// interface to the volume, installer media, events, sockets or stdio.
+static int peer_operation(unsigned op) {
+    return op == Diagnostic || op == Timestamp || op == FileTimeNow ||
+           op == WaitBatch || op == PublishThread || op == RetireThread ||
+           (op >= ScName && op <= ScAcknowledge) || op == NetworkReceive ||
+           op == NetworkComplete || op == ResolveDns;
+}
+// Waiting for all four ports and their dispatcher is a passive state.
+// No command may be queued. Only the broker can wake this worker.
+static int peer_parked(void) {
+    if (!split_network || clients != 3 || !service_group.peer_connected || scm.control ||
+        !channels[2].pid || net_host.phase != NetServing)
+        return 0;
+    const Message *wait = &channels[2].pending;
+    if (wait->op != WaitBatch || wait->n != (NetworkPorts + 1) * 16 || wait->a || wait->c)
+        return 0;
+    unsigned mask = 0;
+    for (unsigned i = 0; i < wait->n; i += 16) {
+        u64 id = decode(wait->data + i, 8);
+        if (decode(wait->data + i + 8, 8) != ~0ul)
+            return 0;
+        if (id == CONTROL_WAIT)
+            mask |= 1u << NetworkPorts;
+        else if (id - SERVICE_PORT_WAIT < NetworkPorts)
+            mask |= 1u << (id - SERVICE_PORT_WAIT);
+        else
+            return 0;
+    }
+    return mask == (1u << (NetworkPorts + 1)) - 1;
+}
 static void net_host_worker(unsigned owner, Message *m) {
     u64 index = m->value - GroupStatus;
     unsigned capacity = m->n;
     m->n = m->value = 0;
     unsigned code = 5;
-    if (network_services && owner == 1 && index < service_group.count &&
+    if (network_services && index < service_group.count && group_owner(index) == owner &&
         service_group.entries[index].registered)
         code = m->op == NetworkReceive ? net_host_receive(index, m, capacity)
                                        : net_host_complete(index, m, capacity);

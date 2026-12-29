@@ -305,7 +305,7 @@ static void device_driver(Channel *driver) {
                 channels[0].pending.op != ScStart)
                 fail("driver outside service start", m->op);
             if (!scm.connected) {
-                if (m->op != ScName || service_worker(m, m->n))
+                if (m->op != ScName || service_worker(1, m, m->n))
                     fail("driver service name", m->op);
                 scm.connected = 1;
                 respond(driver);

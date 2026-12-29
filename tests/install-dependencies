@@ -7,13 +7,16 @@ export LC_ALL=C
 tools/preflight build/inchiki
 suite=msideps
 flag=--dependencies
+split=0
 if [[ $# == 1 && $1 == --start ]]; then
     suite=msiflow
     flag=--flow
+elif [[ $# == 1 && $1 == --peers ]]; then
+    split=1
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,filelink,loadmeta,msistart} guest/system guest/installer; do
+for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,filelink,loadmeta,msistart} guest/system guest/installer guest/network; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
@@ -56,7 +59,10 @@ for cpu in x86_64 aarch64; do
     first=(--dynamic --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll")
     both=("${first[@]}" --msi-action Quality --peer-dll "tests/msideps/$cpu/Check.dll")
     install=(--install-service "$client" "$server")
-    if [[ $suite == msiflow ]]; then
+    if ((split)); then
+        install=(--install-slices 8 --retain-msi-dlls --install-with-peers "$client"
+                 "guest/installer/$cpu.exe" "guest/network/$other.exe")
+    elif [[ $suite == msiflow ]]; then
         install=(--process-image-dir 3 GuestApp --install-start-service "$client" "$server" "$job")
     fi
     expect 0 '' "${opts[@]}" --create-state "$v"
@@ -64,7 +70,15 @@ for cpu in x86_64 aarch64; do
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$msi" "${first[@]}" "${install[@]}"
     grep -Fxq 'MSI action=CheckServices sequence=599 type=257 status=50 done=2 skipped=1 reason=dll-key-not-approved' "$work/log"
     [[ "$before" == "$(sha256sum "$v")" ]]
-    if [[ $suite == msideps ]]; then
+    if ((split)); then
+        expect 255 '' "${state[@]}" --msi-media "$msi" "${both[@]}" --installer-only "${install[@]}"
+        grep -q 'independent network host' "$work/log"
+        expect 255 '' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]:2}"
+        grep -q 'independent network host' "$work/log"
+        expect 255 '' "${state[@]}" --msi-media "$msi" "${both[@]}" --process-dll 3 "tests/msidll/$other/Actions.dll" "${install[@]}"
+        grep -q 'independent network host' "$work/log"
+        [[ "$before" == "$(sha256sum "$v")" ]]
+    elif [[ $suite == msideps ]]; then
         # The fixture first attempts a prohibited manager access mask
         # and then asks for status. The first denial takes precedence.
         single=(--installer-only --install-slices 2 --install-service "$client" "guest/installer/$cpu.exe")
@@ -89,10 +103,18 @@ for cpu in x86_64 aarch64; do
     if [[ $suite == msiflow ]]; then
         expect 0 'DRLPSX' "${state[@]}" --msi-media "$msi" "${both[@]}" --process-image-dir 3 GuestApp \
             --install-start-service "tests/msistart/$cpu.exe" "$server" "$job"
+    elif ((split)); then
+        expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" --install-usage "${install[@]}"
+        grep -Eq '^inchiki: usage network elapsed-ns=[1-9][0-9]* .* exit=0$' "$work/log"
+        grep -Eq '^inchiki: usage installer .* issued=[1-8] exit=0$' "$work/log"
+        grep -Eq '^inchiki: usage client .* exit=0$' "$work/log"
+        grep -Fxq 'inchiki: installer service query reason=manager-access' "$work/log"
+        [[ $(wc -l < "$work/log") == 4 ]]
+        echo "MSI $cpu dedicated installer and $other live network host"
     else
         expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]}"
     fi
-    [[ ! -s $work/log ]]
+    if ((!split)); then [[ ! -s $work/log ]]; fi
     unlink "$msi"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "$query"
     expect 0 "bytes=$(stat -c %s "$job")" "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"

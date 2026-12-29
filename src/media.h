@@ -41,12 +41,12 @@ static int package_credit(unsigned n) {
 // Bounded pre-load phase for the selected service or the isolated inspector.
 // Seal it before PE parsing. No broker message can open this window.
 static unsigned action_credit;
-static int action_reads, start_installed;
+static int action_reads, start_installed, split_network;
 static int action_reader(unsigned owner) {
     if (inspect_action)
         return action_reads && !owner && clients == 1;
-    // Slot 2 is an optional deferred service, never an MSI reader.
-    return action_reads && owner == 1 && clients == (start_installed ? 3u : 2u);
+    // Slot 2 is a separate service host or deferred job, never an MSI reader.
+    return action_reads && owner == 1 && clients == (start_installed || split_network ? 3u : 2u);
 }
 static int action_inspection_allowed(unsigned owner, unsigned op) {
     if (!inspect_action || owner || clients != 1)

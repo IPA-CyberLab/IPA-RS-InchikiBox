@@ -39,6 +39,14 @@ static u64 shared_dispatcher(u64 table) {
         return error(13);
     unsigned count = service_group.count;
     unsigned first = first_host_service();
+    if (split_network) {
+        if (process_id == guest_pid(1))
+            first = InstallerPort;
+        else if (process_id == guest_pid(2))
+            count = NetworkPorts;
+        else
+            return error(1063);
+    }
     if (first >= count)
         return error(1083);
     unsigned length = count - first;
@@ -60,8 +68,8 @@ static u64 shared_dispatcher(u64 table) {
     }
     if (load(table + length * 16, 8) || load(table + length * 16 + 8, 8))
         return error(13);
-    Message select = {.op = ScName, .n = NameUnits * 2};
-    if (!rpc(&select) || select.b != count || select.c < first || select.c >= count)
+    Message select = {.op = ScName, .a = first, .n = NameUnits * 2};
+    if (!rpc(&select) || select.b != service_group.count || select.c < first || select.c >= count)
         return error(1063);
     for (unsigned i = 0; i < count; i++)
         service_threads[i].entry = entries[i];

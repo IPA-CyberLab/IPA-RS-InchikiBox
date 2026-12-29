@@ -18,7 +18,7 @@ static unsigned service_type(void) {
     return device_mode ? ServiceKernel : ServiceOwn;
 }
 static unsigned driver_control(Message *m, int *defer);
-static Name service_image;
+static Name service_image, network_image;
 typedef struct {
     unsigned access, kind, owner;
 } ScHandle;
@@ -50,7 +50,7 @@ static void configure_service(const char *name) {
     scm.status[0] = service_type();
     scm.status[1] = ServiceStopped;
 }
-static void select_service(const char *path) {
+static void service_filename(Name *target, const char *path) {
     const char *base = path;
     for (const char *p = path; *p; p++)
         if (*p == '/')
@@ -62,8 +62,11 @@ static void select_service(const char *path) {
         alias.data[i * 2] = base[i];
         alias.n += 2;
     }
-    if (!parse_name(&service_image, &alias, 1))
+    if (!parse_name(target, &alias, 1))
         fail("invalid service image name", 0);
+}
+static void select_service(const char *path) {
+    service_filename(&service_image, path);
 }
 static ScHandle *sc_handle(unsigned owner, u64 value) {
     unsigned i = number_index(value, ScBase, ServiceTags);
@@ -204,8 +207,8 @@ static unsigned own_worker(ScManagerState *server, Message *m, unsigned n) {
     m->value = 1;
     return 0;
 }
-static unsigned service_worker(Message *m, unsigned n) {
-    return service_group.count ? group_worker(m, n) : own_worker(&scm, m, n);
+static unsigned service_worker(unsigned owner, Message *m, unsigned n) {
+    return service_group.count ? group_worker(owner, m, n) : own_worker(&scm, m, n);
 }
 static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *defer) {
     // Ordinary applications see the session's SCM, never the host. The
@@ -429,7 +432,7 @@ static void service_request(unsigned owner, Channel *channel) {
         if (system_services && (m->op < ScName || m->op == ScConfig))
             err = installer_query(owner, m, n);
         else
-            err = service_worker(m, n);
+            err = service_worker(owner, m, n);
     } else
         err = service_controller(owner, m, n, &defer);
     if (err) {

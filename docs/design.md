@@ -2807,3 +2807,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 ### 仲介側で集約するサービス照会結果
 
 2026-12-29。[SCM 権限](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) と [QueryServiceStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex) 参照。既存の `--install-usage` のみを対象に、引受済みの同一要求で公開前に生じた最初の照会拒否を 1 分類だけ表示する。拒否がない場合、稼働中以外の状態を読み取ったかを表示する。対象名、権限値、アドレス、命令や API の履歴は出力しない。正常なアクセス検査でも拒否を試すことがあるため、表示した分類からインストール失敗の直接原因を断定できない。制御権限、要求番号、照会範囲は従来と同じ。
+
+### 分離した 2 組のサービスホスト
+
+2026-12-29。Windows 11 向け Win32 の [サービスプログラム](https://learn.microsoft.com/en-us/windows/win32/services/service-programs)、[StartServiceCtrlDispatcherW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicectrldispatcherw)、[RegisterServiceCtrlHandlerExW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-registerservicectrlhandlerexw)、[SERVICE_STATUS_PROCESS](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_status_process) に基づく。`--install-with-peers CLIENT INSTALLER NETWORK` は既存の `guest/installer` と `guest/network` を起動する。両方のホストで 1 組の共有サービスを動かす。従来は 1 プロセスで 5 サービスとディスパッチャーを動かし、最大 8 スレッドのうち残り 2 本しか DLL で使えなかった。専用プロセスの空き 6 本を維持し、別プロセスで 4 サービスを実行する。ホスト全体のメモリとプロセス数は増える。
+
+スコープ付きパッケージ、承認済み DLL、明示した命令枠が必須。サービスの即時起動、ネットワーク担当への追加 DLL、`--installer-only` の同時指定は不可。プロセス別に 1 CPU 秒、32 MiB、既定の通信回数上限。セッションの期限と同期要求期限を維持する。各組のセッション内 PID は 8 と 12。名前、登録、状態更新、制御の受領と応答、要求受付、完了のすべてで仲介側が送信元を照合する。制御は 1 件ずつ進め、ネットワーク 4 本、インストーラー 1 本が実際に稼働して受付に入ってからクライアントを解放する。停止は逆順。ネットワーク担当の通信はサービス処理、プロセス内スレッド情報、時刻、診断、ローカル DNS に限定する。インストーラー用の待機省略は、ネットワーク担当が制御と 4 ポートの同じ無期限待機に入り、ほかに起床要因がない場合に限る。

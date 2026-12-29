@@ -7,7 +7,7 @@ static int listed_process(unsigned slot) {
         return 0;
     if (slot && child_mode)
         return launched[slot].created && !launched[slot].process.done;
-    if (slot == 1 && (device_mode || (service_mode && !scm.released)))
+    if (group_channel(slot) && (device_mode || (service_mode && !*group_released(slot))))
         return 0;
     return 1;
 }

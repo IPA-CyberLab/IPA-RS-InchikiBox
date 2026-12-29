@@ -164,7 +164,8 @@ static unsigned sc_config_reply(const ScHandle *h, Message *m, unsigned n) {
             r = &fallback;
         }
     } else if (h->kind >= GroupHandle && h->kind - GroupHandle < service_group.count) {
-        fallback = (ScRecord){.image = service_image,
+        Name *image = group_owner(h->kind - GroupHandle) == 2 ? &network_image : &service_image;
+        fallback = (ScRecord){.image = *image,
                               .display = service_group.entries[h->kind - GroupHandle].name,
                               .start = network_services ? 2 : 3,
                               .error = 1};

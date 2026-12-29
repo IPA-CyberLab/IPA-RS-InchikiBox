@@ -250,7 +250,8 @@ static void respond(Channel *c) {
 // Arm this schedule only after the installer's media read phase is sealed.
 static u32 issued_slice;
 static int next_install_slice(unsigned owner, const Message *m, u64 now) {
-    if (!installer_only || clients != 2 || owner != 1 || !issued_slice ||
+    if ((!installer_only && !split_network) || clients != (split_network ? 3u : 2u) ||
+        owner != 1 || !issued_slice ||
         install_slices > InstallSlices || issued_slice >= install_slices || action_reads ||
         now - session_start >= InstallSeconds * 1000000000ul ||
         m->a != issued_slice + 1 || m->value != (u64)issued_slice * StepBurst ||
@@ -285,7 +286,7 @@ static int isolated_poll(unsigned owner, const Message *m) {
     // No other actor can signal this set before the next worker RPC.
     // The installer client is blocked in the broker on this exact request.
     int alone = !owner && clients == 1 && !service_mode && !desktop && !device_mode;
-    int transaction = owner == 1 && installer_only && clients == 2 &&
+    int transaction = owner == 1 && ((installer_only && clients == 2) || peer_parked()) &&
         net_host.active == InstallerPort + 1 && !net_host.requester && net_host.claimed &&
         channels[0].pending.op == NetworkQuery;
     return (alone || transaction) && !armed_timers &&
@@ -314,7 +315,8 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
     for (unsigned j = 0; j < m->n; j += 16) {
         u64 id = decode(m->data + j, 8), until = decode(m->data + j + 8, 8);
         if (id - SERVICE_PORT_WAIT < SystemPorts) {
-            if (!network_services || owner != 1 || id - SERVICE_PORT_WAIT >= service_group.count)
+            if (!network_services || id - SERVICE_PORT_WAIT >= service_group.count ||
+                owner != group_owner(id - SERVICE_PORT_WAIT))
                 fail("invalid network service wait", owner);
             if (port_ready(id - SERVICE_PORT_WAIT))
                 awake |= 1u << (j / 16);
@@ -403,9 +405,10 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             continue;
         }
         ScManagerState *host = job_worker(owner) ? &installing : &scm;
-        if (id == CONTROL_WAIT && service_mode && (owner == 1 || job_worker(owner)) &&
-            host->connected) {
-            if (host->control && !host->issued) {
+        if (id == CONTROL_WAIT && service_mode &&
+            (job_worker(owner) ? host->connected : group_channel(owner) && *group_connected(owner))) {
+            if (host->control && !host->issued &&
+                (!split_network || group_owner(service_group.selected) == owner)) {
                 command = host->control;
                 host->issued = 1;
             } else if (host == &scm ? sc_idle() : host->status[1] == ServiceStopped)
@@ -490,6 +493,8 @@ static void handle_request(unsigned i) {
         fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
+    if (split_network && i == 2 && !peer_operation(m->op))
+        fail("operation outside network service profile", m->op);
     if (job_worker(i) && !install_request_allowed(m->op)) {
         if (!job_pipe_request(m))
             fail("operation outside installer service profile", m->op);
@@ -663,6 +668,15 @@ static void handle_request(unsigned i) {
     if (m->op == WaitBatch) {
         if (m->a > 1 || m->b >> ThreadLimit || m->c > 1 || !expand_system_waits(m))
             fail("invalid thread wait packet", i);
+        if (split_network && i == 2) {
+            if (m->c)
+                fail("network service cannot use a completion port", i);
+            for (unsigned j = 0; j < m->n; j += 16) {
+                u64 id = decode(m->data + j, 8);
+                if (id != CONTROL_WAIT && id - SERVICE_PORT_WAIT >= NetworkPorts)
+                    fail("invalid network peer wait", i);
+            }
+        }
         return;
     }
     if (m->op == Key) {
@@ -815,13 +829,14 @@ static void usage_number(const char *field, u64 value) {
 }
 static void report_install_usage(unsigned slot, unsigned status, const long *r) {
     u64 elapsed = monotonic() - session_start;
-    say(slot ? "inchiki: usage installer" : "inchiki: usage client");
+    say(slot == 2 ? "inchiki: usage network" :
+        slot ? "inchiki: usage installer" : "inchiki: usage client");
     usage_number(" elapsed-ns=", elapsed);
     usage_number(" user-us=", (u64)r[0] * 1000000 + r[1]);
     usage_number(" system-us=", (u64)r[2] * 1000000 + r[3]);
     if (r[4] > 0)
         usage_number(" maxrss-kib=", r[4]);
-    if (slot)
+    if (slot == 1)
         usage_number(" issued=", issued_slice);
     if (status & 127)
         usage_number(" signal=", status & 127);

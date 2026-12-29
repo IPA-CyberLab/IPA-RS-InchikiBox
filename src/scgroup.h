@@ -16,7 +16,23 @@ typedef struct {
 static struct {
     SharedService entries[SharedServices];
     unsigned count, selected;
+    unsigned peer_released, peer_connected;
 } service_group;
+// Slot 2 belongs to the four network services only in the split profile.
+// The launcher supplies both PE files. Neither worker selects a port,
+// displaces the other's dispatcher or starts a new process.
+static unsigned group_owner(unsigned index) {
+    return split_network && index < SharedServices - 1 ? 2 : 1;
+}
+static int group_channel(unsigned owner) {
+    return owner == 1 || (split_network && owner == 2);
+}
+static unsigned *group_released(unsigned owner) {
+    return owner == 2 ? &service_group.peer_released : &scm.released;
+}
+static unsigned *group_connected(unsigned owner) {
+    return owner == 2 ? &service_group.peer_connected : &scm.connected;
+}
 static unsigned group_index(const Name *name) {
     for (unsigned i = 0; i < service_group.count; ++i)
         if (name_equal_folded(&service_group.entries[i].name, name))
@@ -71,6 +87,8 @@ static unsigned group_action(const ScHandle *h, Message *m, unsigned n, int *def
         if (n != 28 && n != 36)
             return 87;
         sc_write_status(m, n, s->status);
+        if (n == 36 && s->status[1] == ServiceRunning)
+            encode(m->data + 28, 4, guest_pid(group_owner(index)));
         m->value = 1;
         return 0;
     }
@@ -114,11 +132,13 @@ static unsigned group_action(const ScHandle *h, Message *m, unsigned n, int *def
     *defer = 1;
     return 0;
 }
-static unsigned group_worker(Message *m, unsigned n) {
-    if (!scm.released)
+static unsigned group_worker(unsigned owner, Message *m, unsigned n) {
+    if (!group_channel(owner) || !*group_released(owner))
         return 1063;
+    unsigned *connected = group_connected(owner);
+    int selected = group_owner(service_group.selected) == owner;
     if (m->op == ScName) {
-        if (scm.connected || m->a >= service_group.count)
+        if (*connected || !selected || m->a >= service_group.count || group_owner(m->a) != owner)
             return 87;
         const Name *name = &service_group.entries[m->a].name;
         unsigned bytes = 2 * (units(name) + 1);
@@ -132,17 +152,17 @@ static unsigned group_worker(Message *m, unsigned n) {
         return 0;
     }
     if (m->op == ScDispatch) {
-        if (scm.connected || !scm.deadline)
+        if (*connected || !selected || !scm.deadline)
             return 1056;
-        scm.connected = 1;
+        *connected = 1;
         sc_complete(0);
         m->value = 1;
         return 0;
     }
-    if (!scm.connected)
+    if (!*connected)
         return 1063;
     if (m->op == ScAcknowledge) {
-        if (!scm.issued || !scm.control || m->b != service_group.selected)
+        if (!selected || !scm.issued || !scm.control || m->b != service_group.selected)
             return 87;
         if ((scm.control & 255) == StartEntry && m->a) {
             SharedService *s = &service_group.entries[m->b];
@@ -164,7 +184,7 @@ static unsigned group_worker(Message *m, unsigned n) {
         if (!parse_name(&name, &arg, 0))
             return 123;
         unsigned i = group_index(&name);
-        if (i >= service_group.count)
+        if (i >= service_group.count || group_owner(i) != owner)
             return 1083;
         SharedService *s = &service_group.entries[i];
         if (s->registered)
@@ -175,7 +195,8 @@ static unsigned group_worker(Message *m, unsigned n) {
         m->value = GroupStatus + i;
         return 0;
     }
-    if (m->op != ScReport || n != 28 || m->value - GroupStatus >= service_group.count)
+    if (m->op != ScReport || n != 28 || m->value - GroupStatus >= service_group.count ||
+        group_owner(m->value - GroupStatus) != owner)
         return 6;
     SharedService *s = &service_group.entries[m->value - GroupStatus];
     if (!s->registered || s->status[1] == ServiceStopped)
