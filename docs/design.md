@@ -2657,3 +2657,9 @@ Microsoft の [!kuser](https://learn.microsoft.com/en-us/windows-hardware/driver
 ### ARM64 のメモリ先読み
 
 Arm DDI 0602 の [PRFM 即値、2022-06](https://support.arm.com/documentation/ddi0602/2022-06/Base-Instructions/PRFM--immediate---Prefetch-Memory--immediate--)、[レジスター、2023-09](https://support.arm.com/documentation/ddi0602/2023-09/Base-Instructions/PRFM--register---Prefetch-Memory--register--)、[リテラル、2026-03](https://support.arm.com/documentation/ddi0602/2026-03/Base-Instructions/PRFM--literal---Prefetch-memory--literal--?lang=en)、[PRFUM、2024-03](https://support.arm.com/documentation/ddi0602/2024-03/Base-Instructions/PRFUM--Prefetch-Memory--unscaled-offset--) を参照。先読みの効果は実装依存。キャッシュを持たないインタープリターは PLD・PLI・PST 各 L1～L3 の KEEP と STRM で PC だけを進める。実際の読み取り、SP アラインメント検査、排他予約やガードページの変更を行わない。一般の LDR、拡張形式、書き戻しとの取り違えはエラーになるよう検査した。
+
+### 動的解決に失敗したときの診断
+
+[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) は任意機能にも使用される。未解決の場合はエラーを返し、その時点で異常と断定しない。ゲスト先頭ページでの命令取得が未処理のアクセス違反になった場合だけ、同じスレッドで解決できなかった直近のシステム DLL とエクスポートを付記する。例外処理開始時に退避し、ハンドラー内の別の失敗と区別する。表示はランタイム内の固定名か `other` のみ。引数の文字列、任意のパスやアドレスを保存しない。先行した検索失敗との因果関係はこの情報だけでは確定しない。
+
+[公開名の比較](../tests/ntlookup/client.c) は Windows 11 で既に読み込まれた ntdll、kernel32、kernelbase の 3 つについて、40 個の名前を指定して取得の可否を記録する。関数アドレスの出力や解決先の実行はしない。インポート可能な名前と実際の処理の一致は個別に評価する。

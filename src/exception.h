@@ -100,6 +100,7 @@ static void continue_guest(const u8 *ctx) {
 typedef struct {
     const char *range;
     u64 kind, address;
+    LookupIssue lookup;
 } FaultReport;
 static void report_attach_error(void) {
     if (attach_issue.active && attach_issue.service && attach_issue.service <= ApiCount) {
@@ -126,6 +127,18 @@ static void report_denial(FaultReport fault) {
         say(" shared-user-data+");
         hex(fault.address - SHARED_USER);
     }
+    if (fault.kind == 8 && fault.address < Page) {
+        if (fault.lookup.library) {
+            say(" missing-library=");
+            say(fault.lookup.library);
+        }
+        if (fault.lookup.owner && fault.lookup.symbol) {
+            say(" missing-export=");
+            say(fault.lookup.owner);
+            say("!");
+            say(fault.lookup.symbol);
+        }
+    }
     report_attach_error();
     say("\n");
 }
@@ -136,7 +149,8 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *paramet
     FaultReport denial = {0};
     if ((code == GuestAccess || code == GuestGuard) && count == 2 &&
         parameters == (const u8 *)access_parameters)
-        denial = (FaultReport){access_reason, access_parameters[0], access_parameters[1]};
+        denial = (FaultReport){access_reason, access_parameters[0], access_parameters[1],
+                               lookup_issues[running]};
     if (++exception_depth > 4)
         fail("nested exception limit", code);
     u64 base = STACK_AT(running);

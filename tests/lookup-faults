@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/procfault && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    for option in normal private; do
+        library=dbghelp.dll
+        symbol=GetStdHandle
+        if [[ $option == private ]]; then library=other;symbol=other;fi
+        rc=0
+        timeout 15 build/inchiki --args "$option" "tests/procfault/$arch.exe" \
+            </dev/null >"$work/out" 2>"$work/err" || rc=$?
+        [[ $rc == 255 && ! -s $work/out ]]
+        grep -Fxq "inchiki: access denied execute guest address null-page missing-library=$library missing-export=ntdll.dll!$symbol" "$work/err"
+        grep -Fq 'unhandled guest exception 0x00000000c0000005' "$work/err"
+        if grep -Eiq 'secret|private|handler_' "$work/err"; then exit 1; fi
+    done
+    echo "$arch public loader failure, private names, exception snapshot and execute denial passed"
+done
+(cd tests/ntlookup && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/ntlookup/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    cmp tests/ntlookup/expected.txt "$work/out"
+    echo "$arch named system exports checked in three DLL views"
+done

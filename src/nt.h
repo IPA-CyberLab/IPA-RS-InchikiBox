@@ -7,6 +7,12 @@ typedef struct {
 static Stream streams[] = {{1, 1}, {1, 0}, {1, 0}};
 static u64 standard[3] = {4, 8, 12};
 static u32 last_error;
+// Keep only fixed, public diagnostics for the last unresolved system
+// module and export on each thread. No guest address, text or pathname.
+typedef struct {
+    const char *library, *owner, *symbol;
+} LookupIssue;
+static LookupIssue lookup_issues[8];
 // While a reserved DLL is handling process attach, remember the most
 // recent Win32 error raised by the runtime. No guest strings or arguments.
 static struct {

@@ -916,3 +916,5 @@ tools/compare-bundle-record "$full" "$bundle_hash" 1106192 361782697 1 "$msi" "$
 2026-12-29。Linux x86-64 本体 `4db902ab5e63ba33917d31b31431fac20bdcfae792c50f8f80f3ce3cfa10c8b4`、1.106.6 amd64、承認した同じ 2 本。bcryptprimitives.dll 不在の報告は消えた。次の停止はゲストの先頭ページ実行拒否による未処理例外 0xc0000005。終了 255、公開状態は不変。製品 0 件、サービス 1060、ファイル 3。
 
 2026-12-29。Linux x86-64 本体 `e56390de8fb5319ec8559a591a4008446216d766c5c4ea0b92321a83dfdb8f79`。1.106.6 arm64 の単独承認で 337 を通過。599 の CheckServiceDependencies で `status=50 done=29 skipped=36 reason=dll-key-not-approved`。終了 1、公開状態不変、製品 0 件、サービス 1060、ファイル 3。別途検査した 599 の TSCA は PE32 x86 なので ARM64 プロセスでは承認していない。32 ビット実行と別プロセスの MSI 相互運用を要する。
+
+2026-12-29。Linux x86-64 本体 `527b0b086fe013e134210156d3010ba70f5bd0ca4c25a0ca49b0a2e4bb7808d3` で 1.106.6 amd64 を同じ DLL 2 本の個別承認で試行。未処理の先頭ページ実行拒否、直前のシステム関数の解決失敗は `ntdll.dll!other`。原因は未確定。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。

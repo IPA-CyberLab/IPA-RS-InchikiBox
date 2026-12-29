@@ -924,3 +924,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。`src/guestentropy.h`、乱数 API と `tests/randomapi` は自作 MIT。既存の Linux システムコールを起動時に使用。LLVM 18.1.3 で自作定義からインポート表を生成する。OS 付属の DLL、外部乱数ライブラリや新規の依存は組み込んでいない。
 
 2026-12-29。PRFM / PRFUM の命令判定と境界試験は Arm 公開仕様を参照した自作 MIT。独立した自作アセンブリ入力の確認に既存の LLVM 18.1.3 を使用。外部の実装と新規依存なし。
+
+2026-12-29。`tests/procfault`、`tests/ntlookup`、診断と検査は MIT 自作。公開 API 名と自作の定義のみ使用。CRT なし、既存の LLVM 18.1.3。第三者のモジュールやエクスポート表を取り込んでいない。

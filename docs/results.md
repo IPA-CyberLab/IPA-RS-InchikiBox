@@ -2940,3 +2940,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/cpu.c` の PRFM / PRFUM の 10 例各 18 指定を検査。独立に組み立てた `prfm pldl1strm, [x1]` を含め、未割当先と非整列 SP でもレジスター、NZCV と排他予約を維持した。`tests/negative` で対象外の先読み種別・レジスター形式と不正な書き戻しも拒否。両ゲストで自作の同時 4 セッションと DLL 試験を再確認、ARM64 Linux はローカルでクロスビルドまで。
 
 別途 [77649525 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319742261) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319742354) はいずれも成功。両機で両ゲストのスレッド予約、コミット、アクションからの待機と通知、上限超過拒否、DLL 解放拒否、サービス 4 セッションのスコープ検査を確認。
+
+2026-12-29。Linux x86-64 から `tests/lookup-faults` で両 CPU 向け自作 PE を実行。公開名のみの診断、非公開名の抑制、ハンドラーによる上書きの防止、元のアクセス拒否を確認。自作の [40 名リスト](../tests/ntlookup/client.c) に対し両ゲストとも ntdll 1 件、kernel32 8 件、kernelbase 0 件が解決した。Windows 参照結果の採取は独立に行う。ARM64 Linux 本体はここではクロスビルドのみ。

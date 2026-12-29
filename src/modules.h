@@ -81,6 +81,62 @@ static int application_folder(const GuestImage *library) {
             return 0;
     return 1;
 }
+_Static_assert(sizeof lookup_issues / sizeof lookup_issues[0] == ThreadLimit, "thread lookups");
+// A failed optional lookup is normal. Keep it silent unless the same
+// thread later terminates on a null instruction fetch.
+static const char *public_library(const u16 *name, unsigned n) {
+    static const char *const known[] = {
+        "winmm.dll", "psapi.dll", "userenv.dll", "crypt32.dll", "wsock32.dll",
+        "secur32.dll", "combase.dll", "wininet.dll", "setupapi.dll", "cfgmgr32.dll",
+        "version.dll", "dbghelp.dll", "powrprof.dll", "ucrtbase.dll", "wintrust.dll"};
+    const u16 prefix[] = GUEST_SYSTEM u"\\";
+    unsigned len = sizeof prefix / sizeof *prefix - 1;
+    if (n > len) {
+        unsigned i = 0;
+        while (i < len && fold_path(name[i]) == fold_path(prefix[i]))
+            i++;
+        if (i == len) {
+            name += len;
+            n -= len;
+        }
+    }
+    for (unsigned i = 0; i < sizeof known / sizeof known[0]; ++i) {
+        const char *lib = known[i];
+        unsigned j = 0;
+        while (j < n && lib[j] && fold_path(name[j]) == (u8)lib[j])
+            ++j;
+        if (j == n && (!lib[j] || same_ascii(lib + j, ".dll")))
+            return lib;
+    }
+    return "other";
+}
+static const char *public_export(const char *name) {
+    // Only names already in the API table or explicit public Windows
+    // interfaces. A private symbol cannot become part of a diagnostic.
+    static const char *const known[] = {
+        "SetThreadStackGuarantee", "GetThreadDescription", "SetThreadDescription",
+        "SetDefaultDllDirectories", "AddDllDirectory", "SetFileCompletionNotificationModes",
+        "SetProcessPriorityBoost", "GetSystemTimeAdjustment", "GetSystemTimeAdjustmentPrecise",
+        "GetSystemCpuSetInformation", "GetProcessDefaultCpuSets", "GetThreadSelectedCpuSets",
+        "GetCurrentProcessorNumberEx", "GetConsoleProcessList", "GetSystemWindowsDirectoryW",
+        "GetThreadTimes", "GetProcessTimes", "QueryThreadCycleTime",
+        "SetThreadInformation", "SetProcessInformation", "GetProcessInformation",
+        "NtCreateWaitCompletionPacket", "NtAssociateWaitCompletionPacket",
+        "NtCancelWaitCompletionPacket", "NtSetTimerResolution", "NtQueryTimerResolution",
+        "NtDelayExecution", "NtQuerySystemInformation", "NtQueryInformationThread",
+        "NtQueryInformationProcess", "NtSetInformationThread", "NtQueryPerformanceCounter",
+        "RtlAddFunctionTable", "RtlDeleteFunctionTable", "RtlGetNtVersionNumbers",
+        "RtlDllShutdownInProgress", "RtlAddVectoredExceptionHandler", "RtlAddVectoredContinueHandler",
+        "RtlGetCurrentProcessorNumber", "RtlGenRandom", "SystemFunction036",
+        "timeBeginPeriod", "timeEndPeriod", "timeGetTime"};
+    for (unsigned i = 0; i < ApiCount; ++i)
+        if (same_ascii(name, services[i].name))
+            return services[i].name;
+    for (unsigned i = 0; i < sizeof known / sizeof known[0]; ++i)
+        if (same_ascii(name, known[i]))
+            return known[i];
+    return "other";
+}
 static int by_module_name(u64 address, int wide, int loading, unsigned search) {
     if (!address)
         return loading ? -1 : 0;
@@ -118,6 +174,8 @@ static int by_module_name(u64 address, int wide, int loading, unsigned search) {
         if (path_matches(path, name, n, path->name) || path_matches(path, name, n, 0))
             return i;
     }
+    if (loading)
+        lookup_issues[running].library = public_library(name, n);
     return -1;
 }
 static int by_module_address(u64 address, int exact_base) {
@@ -223,6 +281,10 @@ static u64 proc_address(unsigned index, u64 value) {
             ordinal++;
             if (value < 65536 ? ordinal == value : same_ascii(services[i].name, name))
                 return bind_service(index, i);
+        }
+        if (value >= 65536) {
+            lookup_issues[running].owner = module_names[index];
+            lookup_issues[running].symbol = public_export(name);
         }
     }
     return error(value < 65536 ? 182 : 127);

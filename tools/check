@@ -28,6 +28,7 @@ tests/guard-reload
 tests/lock-pool
 tests/fail-fast
 tests/denied-access
+tests/lookup-faults
 tests/thread-stacks
 tests/shared-features
 tests/random-bytes
