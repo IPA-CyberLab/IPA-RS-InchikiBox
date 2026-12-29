@@ -252,9 +252,14 @@ static long allocate_worker(unsigned slot) {
     if (program_slices && !deferred.slot && !slot && exe.room <= FullExeLimit) {
         // Bounded private backing before seccomp, within the same AS limit.
         // A smaller inherited limit can still use the ordinary layout.
-        core = sys(Map, 0, needed + VirtualBytes, 3, 0x22, -1);
-        if (core > 0)
-            spare_pages = VirtualPages;
+        unsigned extra = exe.room > ImageLimit ? BackingPages - VirtualPages : VirtualPages;
+        for (; extra; extra -= VirtualPages / 2) {
+            core = sys(Map, 0, needed + extra * Page, 3, 0x22, -1);
+            if (core > 0) {
+                spare_pages = extra;
+                break;
+            }
+        }
     }
     if (core <= 0)
         core = sys(Map, 0, needed, 3, 0x22, -1);

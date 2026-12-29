@@ -120,7 +120,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef INSTALL_PATH
+#ifdef FINAL_SCRIPT
+#define PACKAGE_X64 "{CC38590B-0E7A-463A-959B-2AC34DF34C0D}"
+#define PACKAGE_A64 "{123B10A4-0213-4D80-BAFC-B2FA52BD8D31}"
+#elif defined(INSTALL_PATH)
 #define PACKAGE_X64 "{6D5AF327-941A-4507-977A-E11E7B0C543B}"
 #define PACKAGE_A64 "{6AB75A57-8D8B-46F8-8C4F-29857F4DD128}"
 #elif defined(REGISTRY_WRITE)
@@ -362,6 +365,10 @@ static void rows(int arm) {
         "RunJob", "3106", "APPDIR", "[HELD] --local verify",
 #elif defined(DEFER_PROGRAM)
         "RunJob", "3170", "APPDIR", "\"[HELD]\" --local verify",
+#endif
+#ifdef FINAL_SCRIPT
+        "SetIdentifier", "51", "ProductID", "test", "SetPrior", "51", "PREVIOUS", "unknown",
+        "AfterExecute", "51", "LATE", "yes",
 #endif
         "KeepName", "51", "HELD", "[#First]",
         "LaterAction", "3137", "SampleBinary", "CleanUp",
@@ -624,7 +631,18 @@ static void rows(int arm) {
         "WriteEnvironmentStrings", 0, "5200",
 #endif
 #endif
+#ifdef FINAL_SCRIPT
+        "SetIdentifier", "HASKEY", "5901",
+        "SetPrior", "STALE", "5902",
+        "RegisterUser", 0, "6000",
+        "PublishFeatures", "NOT NOFEATURE", "6300",
+        "PublishProduct", 0, "6400",
+        "InstallExecute", "NOT Installed", "6500",
+        "RemoveExistingProducts", 0, "6501",
+        "AfterExecute", "TOOLATE", "6502",
+#else
         "PublishFeatures", 0, "6300",
+#endif
         "ProcessComponents", 0, "1600",
         "UnpublishFeatures", 0, "1800",
 #endif

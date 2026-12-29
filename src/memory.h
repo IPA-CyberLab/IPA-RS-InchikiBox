@@ -273,7 +273,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         if (p || cpu == OptionalRead)
             return p;
         if (protect == ~0u)
-            return address_fault("private resident page capacity", fault, mode, cpu);
+            return address_fault(resident_failure(addr, n), fault, mode, cpu);
         if (cpu && (protect & GuardPage)) {
             u64 base = fault & ~(u64)(Page - 1);
             if (!change_runs(base, base + Page, protect & ~GuardPage, 0))

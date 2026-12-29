@@ -4,8 +4,23 @@ static u64 pipe_rpc(Message *msg);
 static int overlapped_pipes;
 static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, u32 mode, u32 flags,
                        u64 template) {
-    if (template || (flags & ~0x42000080u) || (access & ~0xc0070183u) || (share & ~7u))
-        fail("unsupported CreateFileW options", mode);
+    // The in-memory volume contains no NT reparse points and has no
+    // read-ahead cache or impersonating file server. Do not propagate
+    // these hints to pipes, virtual devices or UNC shares.
+    enum { OpenReparse = 0x00200000, AccessHints = 0x18000000,
+           SecurityPresent = 0x00100000, SecurityIdentify = 0x00010000 };
+    unsigned local = flags & (AccessHints | OpenReparse | SecurityPresent | SecurityIdentify);
+    if (template)
+        fail("unsupported CreateFile template", mode);
+    if ((flags & ~local) & ~0x42000080u)
+        fail("unsupported CreateFile flags or attributes", flags & ~local & ~0x42000080u);
+    if (access & ~0xc0170183u)
+        fail("unsupported CreateFile access", access & ~0xc0170183u);
+    if (share & ~7u)
+        fail("unsupported CreateFile sharing", share & ~7u);
+    if (((flags & OpenReparse) && mode == 2) ||
+        ((flags & SecurityIdentify) && !(flags & SecurityPresent)))
+        return error(87), ~0ul;
     if (mode < 1 || mode > 5)
         return error(87), ~0ul;
     Message msg = {
@@ -18,6 +33,8 @@ static u64 create_file(int wide, u64 path, u32 access, u32 share, u64 security, 
         return ~0ul;
     if (!file_argument(&msg, path, wide))
         return ~0ul;
+    if (local && msg.n >= 4 && decode(msg.data, 4) == 0x005c005cu)
+        return error(50), ~0ul;
     // Pipes use their own two-direction access mask. The device IRP also needs the full mask.
     if (msg.n >= 8 && decode(msg.data, 8) == 0x005c002e005c005cul) {
         if (access & ~0xc0000003u)

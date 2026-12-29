@@ -544,7 +544,7 @@ static void check_image_tail(u8 *storage) {
     CHECK(free_pages(p, 0, Release));
 }
 static void startup_storage(void) {
-    static u8 storage[HeapBytes + 3 * VirtualBytes];
+    static u8 storage[HeapBytes + VirtualBytes + BackingPages * Page];
     CHECK(!run_count && !sparse_count && !spare_pages);
     private_pages = 4 * Granularity / Page;
     ZeroSection z = {.first = HeapBytes, .end = 9 * HeapBytes, .used = HeapBytes,
@@ -559,19 +559,24 @@ static void startup_storage(void) {
     zero[VirtualBytes - 1] = 0x21;
     u64 a = allocate_pages(0, 8 * VirtualBytes, Reserve | Commit, 4);
     CHECK(a == SPARSE_BASE);
-    // Filling the upper half cannot shrink or enlarge the dense interval.
+    // Filling the upper two MiB cannot shrink or enlarge the dense interval.
     u8 *block = resident_data(a, VirtualBytes);
-    CHECK(block == private_bytes + VirtualBytes && dense_limit() == VirtualPages);
+    CHECK(block == private_bytes + HeapBytes + VirtualBytes && dense_limit() == VirtualPages);
     CHECK(!block[0] && !block[VirtualBytes - 1]);
     block[VirtualBytes - 1] = 0x62;
     u64 b = allocate_pages(0, VirtualBytes, Reserve | Commit, 4);
     CHECK(b == VIRTUAL_BASE && !load(b, 8) && !load(b + VirtualBytes - 1, 1));
     save(b, 1, 0x79);
-    CHECK(!resident_data(a + VirtualBytes, 1));
+    CHECK(!resident_data(a + VirtualBytes, VirtualBytes));
     CHECK(free_pages(b, 0, Release));
-    CHECK(resident_data(a + VirtualBytes, VirtualBytes) == private_bytes);
+    CHECK(resident_data(a + VirtualBytes, VirtualBytes) == private_bytes + HeapBytes);
+    CHECK(sparse_count == 2 * VirtualPages && dense_limit() == HeapBytes / Page);
+    CHECK(!resident_data(a + VirtualBytes - 1, 2));
+    CHECK(resident_fits(a + VirtualBytes - 1, 2));
+    CHECK(resident_data(a + 2 * VirtualBytes, HeapBytes));
     CHECK(sparse_count == BackingPages && !dense_limit());
-    CHECK(!resident_data(a + 2 * VirtualBytes, 1));
+    CHECK(!resident_data(a + BackingPages * Page, 1));
+    CHECK(!resident_fits(a + BackingPages * Page, 1));
     CHECK(!load(a + VirtualBytes, 1) && load(a + VirtualBytes - 1, 1) == 0x62);
     CHECK(free_pages(a, VirtualBytes, Decommit));
     CHECK(allocate_pages(a, VirtualBytes, Commit, 4) == a);

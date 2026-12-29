@@ -98,7 +98,8 @@ for cpu in x86_64 aarch64; do
         printf ',%s' "$(cut -d, -f13-14 tests/msiplanslots/observed.txt)"
         printf ',0%.0s' {1..6}
         printf ',%s' "$(cut -d, -f21-22 tests/msiplanslots/observed.txt)"
-        printf ',0%.0s' {1..10}
+        printf ',0,0,%s' "$(cut -d, -f25 tests/msiplanslots/observed.txt)"
+        printf ',0%.0s' {1..7}
     } >"$dir/expected"
     cmp "$dir/expected" "$dir/$cpu.txt"
     echo "MSI feature export $cpu $(cat "$dir/$cpu.txt")"

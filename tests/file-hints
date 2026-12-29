@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/filehints && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for cpu in x86_64 aarch64; do
+    pe=tests/filehints/$cpu.exe
+    timeout 10 build/inchiki "$pe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf 'hints=6' | cmp - "$work/out"
+    rc=0
+    timeout 10 build/inchiki --args private "$pe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -Fq 'unsupported CreateFile flags or attributes 0x0000000004000000' "$work/err"
+    echo "CreateFile guest=$cpu regular file, read-only handle, sharing and device boundaries passed"
+done

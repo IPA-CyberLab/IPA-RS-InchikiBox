@@ -2988,3 +2988,15 @@ Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com
 2026-12-29。Windows Installer 5.0 の [DLL 型](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[スクリプト内の実行](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-in-script-execution-options)、[実行時に参照できる情報](https://learn.microsoft.com/en-us/windows/win32/msi/obtaining-context-information-for-deferred-execution-custom-actions)、[セキュリティ](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-security)、[戻り値](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-return-values) を確認。割り当て済みの新規サービスインストールに限定し、`InstallServices` 後、`StartServices` と `RegisterProduct` より前の 3073（DLL、同期、遅延、NoImpersonate）を 1 件扱う。承認済み Binary キー、対象 ISA、直接エクスポート、ロード状態を計画時と実行時に照合する。ホストの権限は変更しない。後続の setter が同名のプロパティを変更しても、計画時の値を `CustomActionData` として渡す。
 
 スクリプト内で借りるパッケージ、作成したレコードとそれ以前のハンドルを区別する。`MsiGetMode` は Scheduled のみ真。`ProductCode`、`CustomActionData` の取得と書式展開に対応する。[UserSID](https://learn.microsoft.com/en-us/windows/win32/msi/usersid) は対象 OS で未定義なので [MsiGetPropertyW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetpropertyw) の空文字列を返す。[MsiGetLanguage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetlanguage) は現在の製品言語を返す。番号 63 は自作の [msiplanslots](../tests/msiplanslots/observed.txt) で観測した。生のデータベース、パスの展開、プロパティ更新、再帰実行を拒否する。共有ライブラリの静的データは同一の信頼単位内にある。DLL 間の隔離、非同期・ロールバック・コミット用 DLL、未公開サービスの設定変更はこの機能の対象外。
+
+### 通常ファイルのオープンと常駐ページの診断
+
+2026-12-29。[CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)、[再解析ポイント](https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-points)、[アクセス権](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants) を確認した。ローカル仮想ディスクには先読みキャッシュ、再解析ポイント、偽装を行うサーバーがない。順次・ランダムアクセスのヒント、通常のファイルを再解析せず開く指定、匿名・識別レベルの指定をこの範囲で扱う。パイプやデバイス、UNC に同じ扱いを広げない。再解析を無効にした CREATE_ALWAYS を拒否し、共有・権限検査はブローカーで行う。未対応のフラグ、アクセス権、共有、テンプレートは別に診断する。
+
+通常レイアウトの大きな EXE（8 MiB 超の枠、最大 20 MiB）の明示的な起動時は、プロセス全体の制限内で疎なページを含む領域を最大 5 MiB まで試す。ページ不足と物理的に連続した範囲を提供できない場合を区別する。前回の CI で `MsiGetLanguage` の実装を反映していなかった `tests/installer-linkage` は、Windows 参照結果の 25 項目目だけを新たに照合する。未実装の名前は引き続き解決不可とする。
+
+### 新規インストールの公開順序
+
+2026-12-29。Windows Installer 5.0 の [RegisterUser](https://learn.microsoft.com/en-us/windows/win32/msi/registeruser-action)、[RegisterProduct](https://learn.microsoft.com/en-us/windows/win32/msi/registerproduct-action)、[PublishProduct](https://learn.microsoft.com/en-us/windows/win32/msi/publishproduct-action)、[InstallExecute](https://learn.microsoft.com/en-us/windows/win32/msi/installexecute-action)、[RemoveExistingProducts](https://learn.microsoft.com/en-us/windows/win32/msi/removeexistingproducts-action) を確認。`ProductID` が未設定ならユーザーの登録は発生しない。設定済みの登録は未対応として停止する。製品公開は新規のマシン単位、選択されたローカル機能あり、コンポーネント・製品・機能の登録順を検証できる場合に対応する。
+
+実行スクリプトは 1 個。`InstallExecute` から `InstallFinalize` の間に実行対象がないか、削除対象のない `RemoveExistingProducts` だけなら、全体の事前検査後に既存のスクリプト実行と公開処理に進む。既存製品の有無と Upgrade テーブルの検証に加え、全行の ActionProperty が空であることを要求する。途中の状態を観測・変更する処理、実際の削除、保守モード、広告のみのインストールには対応しない。

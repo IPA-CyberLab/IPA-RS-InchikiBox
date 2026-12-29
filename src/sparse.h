@@ -21,9 +21,9 @@ static SparseRange sparse_ranges[SparseLimit];
 static CommitRun commit_runs[RunLimit];
 static unsigned run_count;
 // The dense guest interval never grows. The launcher can dedicate
-// another two MiB solely to committed sparse pages before the first
+// up to three more MiB solely to committed sparse pages before the first
 // instruction. No code can extend it after publication.
-enum { BackingPages = 2 * VirtualPages };
+enum { BackingPages = 5 * VirtualPages / 2 };
 static unsigned spare_pages;
 static unsigned backing_limit(void) {
     return private_pages + spare_pages;
@@ -210,6 +210,23 @@ static u8 *resident_data(u64 addr, u64 n) {
         sparse_count += growth;
     }
     return private_bytes + slot * Page + (addr - first);
+}
+// Classify a failed access without exposing the guest's address or
+// silently moving a live page that another operand may reference.
+static int resident_fits(u64 addr, u64 n) {
+    u64 first = addr & ~(u64)(Page - 1);
+    u64 end = (addr + n + Page - 1) & ~(u64)(Page - 1);
+    unsigned want = (end - first) / Page - (sparse_index(end) - sparse_index(first));
+    unsigned available = backing_limit() - sparse_count;
+    for (unsigned i = 0; i < private_pages; i++)
+        available -= !!virtual_pages[i].owner;
+    return want <= available;
+}
+static const char *resident_failure(u64 addr, u64 n) {
+    if (resident_fits(addr, n))
+        return "private resident page contiguity";
+    return spare_pages ? "private resident page capacity (extended)"
+                       : "private resident page capacity (ordinary)";
 }
 static u8 *sparse_backing(u64 addr, u64 n, int mode, u64 *fault, u32 *protect) {
     if (!sparse_permissions(addr, n, mode, fault, protect))

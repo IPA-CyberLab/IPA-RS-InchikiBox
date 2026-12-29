@@ -143,6 +143,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
 #include "msishortcuts.h"
 #include "msiprogram.h"
 #include "msischeduled.h"
+#include "msipublish.h"
 // Form the service transaction from the active suffix. Preserve the
 // original order of required actions. A condition may suppress a row,
 // never the checks on required actions or the tables that support them.
@@ -158,6 +159,7 @@ static u32 msi_service_script(MsiPlan *p) {
     unsigned output = p->leading, completed = 0, skipped = 0;
     unsigned initialized = 0, files_planned = 0, registered = 0, fresh = 0;
     unsigned services_planned = 0, services_started = 0;
+    unsigned published = 0, executing = 0, removed = 0;
     for (unsigned i = p->leading; i < p->ordered; i++) {
         unsigned row = p->order[i];
         MsiText name = msi_field(p, t, row, 0);
@@ -176,6 +178,11 @@ static u32 msi_service_script(MsiPlan *p) {
                 continue;
             }
             status = 50;
+        } else if (executing && !msi_same(name, MSI_LITERAL("InstallFinalize")) &&
+                   !msi_same(name, MSI_LITERAL("RemoveExistingProducts"))) {
+            // No later observer of the uncommitted script is implemented.
+            // A true condition here must stop before any file is staged.
+            status = 50;
         } else if (core) {
             if (msi_same(name, MSI_LITERAL("InstallFinalize")) && i + 1 != p->ordered)
                 status = 50;
@@ -186,6 +193,33 @@ static u32 msi_service_script(MsiPlan *p) {
                 services_started |= msi_same(name, MSI_LITERAL("StartServices"));
                 registered |= msi_same(name, MSI_LITERAL("RegisterProduct"));
                 p->order[output++] = row;
+            }
+        } else if (msi_same(name, MSI_LITERAL("RegisterUser"))) {
+            // Windows Installer does not register an identity when there
+            // is no validated ProductID. Never manufacture a user record.
+            if (!initialized || !services_planned || !fresh || registered ||
+                msi_get(p->session, MSI_LITERAL("ProductID")).n)
+                status = 50;
+        } else if (msi_same(name, MSI_LITERAL("PublishProduct"))) {
+            if (!registered || !fresh || published)
+                status = 50;
+            else {
+                status = msi_publish_product(p);
+                published = !status;
+            }
+        } else if (msi_same(name, MSI_LITERAL("InstallExecute"))) {
+            // The archive path already runs the single script immediately
+            // before CommitArchive. Only an empty removal can intervene.
+            if (!published || !fresh || !registered || !services_planned)
+                status = 50;
+            else
+                executing = 1;
+        } else if (msi_same(name, MSI_LITERAL("RemoveExistingProducts"))) {
+            if (!executing || !fresh || removed)
+                status = 50;
+            else {
+                status = msi_empty_removal(p);
+                removed = !status;
             }
         } else if (msi_same(name, MSI_LITERAL("WriteEnvironmentStrings"))) {
             if (!initialized || !files_planned || registered || !fresh || p->write_environment)

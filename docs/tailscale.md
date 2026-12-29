@@ -1050,3 +1050,7 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 2026-12-29。AMD64 1.106.6 の署名確認済みゲスト、本体 `09c99d1c7c79beb7ecd985aa616df1533148ec612902e7eb312766163f8d5a5e`。Linux x86-64、外部通信なし。`--startup-slices 8 --paged-exe` で通常起動した GUI は `unsupported CreateFileW options` に到達。`--large-exe --startup-slices 8 --args version` の CLI は引き続き `private resident page capacity` で停止した。どちらも標準出力なし、終了 255。サービス・認証・リモート操作は未成立。
 
 2026-12-29。1.106.6 AMD64、前回と同じ割り当て、`TS_WINUI=0`、Linux x86-64 で外部通信を遮断。本体 `c4c746045544834354292979ba747cea57f383e97a6aca7de15073604f8468a0`。`SetupServiceFailureActions` のキー・直接エクスポートを検証し、`RegisterUser`（6000）で 50。計画 22 件、条件除外 7 件、遅延 DLL と EXE の実行前。公開状態不変、製品 0、サービス 1060、ファイル 3。インストール・認証は未成立。
+
+2026-12-29。Linux x86-64 で 1.106.6 AMD64、本体 `288eb63396d1d78712fbca9f92eb370047568eed16e73cbbc61b030e1e86b1ef`、前回と同じ引数。GUI の未対応属性は 0x1、CLI はページに空きがある状態で非連続の書き込みを要求したことをエラーの分類から確認した。いずれも標準出力なし、終了 255。
+
+2026-12-29。Linux x86-64、外部通信なし、本体 `f52e565abb40d336c6f951e3472dc9cbec71edfcbf94c6148d734c201273128a`。1.106.6 AMD64 の計画はユーザー登録と製品の公開順序、削除対象がないことの確認を通過。`TSCARestartAppArg`（6595）の条件評価で 13。計画 28 件、条件除外 7 件、公開前に停止。製品 0、サービス 1060、ファイル 3、公開状態不変。

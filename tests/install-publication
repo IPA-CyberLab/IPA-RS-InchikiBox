@@ -1,0 +1,82 @@
+#!/bin/bash
+# Only our synthetic service package. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,scquery,services,msiclients,msioption} guest/{system,option}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msipublish/PACKAGES.sha256 ]]; then tools/author-msi --publication; fi
+cmp build/msipublish/PACKAGES.sha256 tests/msipublish/PACKAGES.sha256
+(cd build/msipublish && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu component test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{123B10A4-0213-4D80-BAFC-B2FA52BD8D31}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{CC38590B-0E7A-463A-959B-2AC34DF34C0D}'
+    fi
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/publish --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msipublish/$cpu/Files.msi" "$file"
+    sed 's/ProcessComponents/InvalidComponents/' "$file" >"$file.action"
+    sed 's/PublishFeatures/PublishUnknownX/' "$file" >"$file.feature"
+    sed 's/\\job\.exe"/\\bad.exe"/' "$file" >"$file.condition"
+    chmod 0400 "$file" "$file".*
+    reader=tests/msiclients/$other.exe
+    absent='x64=- arm64=-'
+    expect 0 "$absent" "${opts[@]}" --inspect-state "$disk" "$reader"
+    for spec in 'HASKEY RegisterUser' 'NOFEATURE PublishProduct' \
+                'STALE RemoveExistingProducts' 'TOOLATE AfterExecute'; do
+        read -r property action <<<"$spec"
+        expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file" \
+            --msi-property "$property=1" --args "$property=1" --install-service \
+            "tests/msioption/$cpu.exe" "guest/option/$cpu.exe"
+        grep -Fq "MSI action=$action " "$work/log"
+        expect 0 "$absent" "${opts[@]}" --inspect-state "$disk" "$reader"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    for bad in action feature condition; do
+        expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.$bad" "${caller[@]}"
+        expect 0 "$absent" "${opts[@]}" --inspect-state "$disk" "$reader"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
+    present='x64=local arm64=-'
+    if [[ $cpu == aarch64 ]]; then present='x64=- arm64=local'; fi
+    committed=$(sha256sum "$disk")
+    for arch in x86_64 aarch64; do
+        expect 0 "$present" "${opts[@]}" --inspect-state "$disk" "tests/msiclients/$arch.exe"
+    done
+    [[ "$committed" == "$(sha256sum "$disk")" ]]
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    expect 0 "$present" "${state[@]}" "$reader"
+    expect 0 '' --package-mib 4 --state-scope fixture/neighbor --create-state "$disk.other"
+    expect 0 "$absent" --package-mib 4 --state-scope fixture/neighbor --inspect-state "$disk.other" "$reader"
+    echo "MSI $cpu publication, empty removal, commit barrier and both readers verified"
+done
