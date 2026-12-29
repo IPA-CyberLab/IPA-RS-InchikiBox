@@ -2938,3 +2938,7 @@ Windows Installer 5.0 の [CreateShortcuts](https://learn.microsoft.com/en-us/wi
 起動前にファイル全体を写す方式は 32 MiB のアドレス空間に収まらなかった。代わりに仲介側が 1 回だけ順に読み、既定オフセットから 8 MiB と 4 KiB を匿名領域に保持する。受信完了後の原本再読込を拒否する。ワーカーからの要求は 4 KiB ごとに 1 回だけ認め、経路、512 バイト単位のずれ、同一区間内のページ番号、返信サイズを検査する。IPC の回数制限は既存と同じ。ゲストの LastError と長い入出力用のデータは保持する。
 
 PE の検証とインポートの解決が終わるまでページ取得は有効にしない。実行中も命令取得と通常の読み取りはページ権限を再検査する。取得したページは主イメージの 26 MiB 内でゼロ初期化領域と容量を共有し、ポインターを無効にする追い出しは行わない。CPU のページ境界をまたぐ最大 32 バイトの読み取りを試験。連続したバッファーを確保できない API、領域を使い切った場合、未対応の巻き戻しでは停止する。Linux の実行可能マッピングは作らない。
+
+### アプリケーションの互換性宣言と DPI の比較
+
+[Microsoft のアプリケーションマニフェスト](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests) は Windows 10 1903 以降の `maxversiontested` を 1 件と説明している。複数宣言の扱いは同じ PE を Windows でも動かして判定する。[プロセスの高 DPI 設定](https://learn.microsoft.com/en-us/windows/win32/hidpi/setting-the-default-dpi-awareness-for-a-process) に従い、Windows 10 1607 以降での新旧 2 形式の優先順位を比較する。`tests/appsettings` は複数の対応バージョン、宣言上の Per Monitor V2、旧設定の Per Monitor と [Common Controls 6](https://learn.microsoft.com/en-us/windows/win32/controls/cookbook-overview) を組み合わせた自作のコンソール PE。コンテキスト値は不透明なので [AreDpiAwarenessContextsEqual](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-aredpiawarenesscontextsequal) を使う。

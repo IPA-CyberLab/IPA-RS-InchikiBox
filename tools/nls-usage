@@ -11,10 +11,15 @@ ref=$(git rev-parse HEAD)
 tmp=$(mktemp -d build/nls-usage.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 cp -R src "$tmp/"
-[[ $(grep -cx 'static union {' "$tmp/src/nls.h") == 1 ]]
-sed -i '/^static union {$/cstatic struct {\n    u8 conversion[3 * ConversionLimit];' "$tmp/src/nls.h"
-sed -i 's/scratch = nls_work.bytes/scratch = nls_work.conversion/' "$tmp/src/convert.h"
-grep -q 'scratch = nls_work.conversion;' "$tmp/src/convert.h"
+# Both builds use the worker's private arena for width conversion and
+# character classification. Give conversion and search their own BSS
+# arrays in the control. The production worker has no extra arrays.
+[[ $(grep -Fc 'u8 *scratch = nls_work.bytes;' "$tmp/src/convert.h") == 1 ]]
+[[ $(grep -Fc 'SearchUnit *needle = nls_work.pattern;' "$tmp/src/ordinal.h") == 1 ]]
+sed -i 's/u8 \*scratch = nls_work.bytes;/static u8 scratch[3 * ConversionLimit];/' "$tmp/src/convert.h"
+sed -i 's/SearchUnit \*needle = nls_work.pattern;/static SearchUnit needle[ConversionLimit];/' "$tmp/src/ordinal.h"
+grep -Fq 'static u8 scratch[3 * ConversionLimit];' "$tmp/src/convert.h"
+grep -Fq 'static SearchUnit needle[ConversionLimit];' "$tmp/src/ordinal.h"
 clang --target="$host-linux-gnu" -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -nostdinc -nostdlib \
     -fno-stack-protector -static -fuse-ld=lld -Wl,-z,noexecstack "$tmp/src/main.c" -o "$tmp/separate"
 tools/audit "$tmp/separate"

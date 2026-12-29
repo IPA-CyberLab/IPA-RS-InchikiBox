@@ -3125,3 +3125,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 | ARM64 | ARM64 | 未検証 | | | | | |
 
 両 PE とも前・中 2 か所・後の関数を実行。書き換え可能な入力、複数リンク、シンボリックリンク、範囲外サイズ、書き込み可能なコード、欠落した表、混在 Machine、区間内の syscall / svc を拒否した。`tests/codewindow.c` は読み取り先の所有者違い、重複、ずれ変更、不正な長さ、読み取り専用ページへの書き込み、非連続の境界も検査。`tests/inspect-paged`、`tests/large-image`、`tests/install-long --large`、`tests/install-product` と `tests/character-types` が成功。ARM64 向け本体のクロスビルドと静的監査を実施。
+
+`68aed4b8` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52522898475/job/162496557516) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52522898475/job/162496557679) で両形式の大容量 PE の検査が成功。CI 全体は後段の `tools/nls-usage` が旧宣言を探して失敗。比較用ビルドを更新し、変換と部分列検索の独立バッファーを追加する形にした。`09e9f2db` 本体で `tools/nls-usage` と `tests/nls-records` を実行、40 件を確認。x86-64 の BSS は通常 1,756,916 バイト、比較用 2,215,684 バイト。実行プロセスが別途確保する文字変換用 256 KiB はどちらも BSS に含まれない。

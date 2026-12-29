@@ -1,0 +1,7 @@
+LIBRARY USER32.dll
+EXPORTS
+GetThreadDpiAwarenessContext
+AreDpiAwarenessContextsEqual
+GetAwarenessFromDpiAwarenessContext
+IsProcessDPIAware
+IsValidDpiAwarenessContext

@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+dir=build/appsettings
+mkdir -p "$dir"
+[[ ! -e $dir/settings.res ]]
+llvm-rc /no-preprocess /X /C 65001 /FO "$dir/settings.res" tests/appsettings/settings.rc
+for arch in x86_64 aarch64; do
+    out=$dir/$arch
+    [[ ! -e $out.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/appsettings/client.c -o "$out.obj"
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for dll in kernel32 user32; do
+        llvm-dlltool -m "$m" -d "tests/appsettings/$dll.def" -l "$out-$dll.lib"
+    done
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-user32.lib" "$dir/settings.res"
+done
+(cd "$dir" && sha256sum *.exe >SHA256SUMS)
+cmp tests/appsettings/SHA256SUMS "$dir/SHA256SUMS"
