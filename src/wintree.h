@@ -102,8 +102,11 @@ static int has_depth(GuestWindow *parent) {
     return 1;
 }
 static GuestWindow *new_child(GuestWindow *parent, unsigned client) {
-    if (child_count == ChildLimit || child_serial >= ChildSpan / (Clients * ChildLimit) ||
-        client >= Clients || !has_depth(parent)) {
+    // Child HWNDs are partitioned across desktop clients only. The
+    // headless deferred-program worker has no window namespace.
+    _Static_assert(ChildSpan % (ClientLimit * ChildLimit) == 0, "complete HWND generations");
+    if (child_count == ChildLimit || child_serial >= ChildSpan / (ClientLimit * ChildLimit) ||
+        client >= ClientLimit || !has_depth(parent)) {
         error(8);
         return 0;
     }
@@ -114,7 +117,7 @@ static GuestWindow *new_child(GuestWindow *parent, unsigned client) {
         fail("child table count", child_count);
     GuestWindow *c = children + slot;
     memset(c, 0, sizeof *c);
-    c->hwnd = ChildBase + (Clients * child_serial++ + client) * ChildLimit + slot;
+    c->hwnd = ChildBase + (ClientLimit * child_serial++ + client) * ChildLimit + slot;
     c->parent = parent->hwnd;
     child_order[child_count++] = slot;
     return c;

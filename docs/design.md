@@ -3016,3 +3016,5 @@ Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com
 ### インストール中の依存サービス起動（2026-12-29）
 
 Windows Installer 5.0 の [ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) を参照。`--install-start-with-peers client.exe installer.exe job.exe network.exe` では、導入を担当するプロセス、登録するサービス、四つの依存サービスを持つプロセスを別々のスロットと専用パイプに割り当てる。仲介側が検証したイメージと要求が一致したときだけ開始する。遅延 EXE の待機枠を通常のデスクトップや外部のプロセス番号として公開しない。停止通知も各ディスパッチャーの所有者へ送る。完了待ちキューはクローン後の仲介側だけに配置して、子のアドレス空間を節約する。
+
+子ウィンドウ番号は従来どおり `ClientLimit` 個のデスクトップ利用者にだけ割り当てる。インストール中だけ存在できる画面なしの第 5 プロセスには割り当てない。全世代を使い切った後の拒否、4 面の描画、非表示面とフォーカスの試験でも同じ上限を使う。

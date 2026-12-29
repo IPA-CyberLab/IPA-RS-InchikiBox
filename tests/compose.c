@@ -229,8 +229,8 @@ static void check_background(void) {
 void boot(long *args) {
     desktop = wide_screen = workspace = 1;
     frames = &desktop_frames;
-    setup_planes(Clients);
-    CHECK(frames->pixel_bytes == 2 * Clients * MaxWidth * Tiles * MaxHeight * 3);
+    setup_planes(ClientLimit);
+    CHECK(frames->pixel_bytes == 2 * ClientLimit * MaxWidth * Tiles * MaxHeight * 3);
     workspace_setup();
     row_packet = packet_bytes;
     if (args[0] == 2) {
@@ -249,20 +249,20 @@ void boot(long *args) {
     row_stream = 1;
     exercise();
     tall_screen = 1;
-    clients = Clients;
+    clients = ClientLimit;
     setup_planes(clients);
-    CHECK(frames->pixel_bytes == 2 * Clients * MaxWidth * Tiles * TallHeight * 3);
+    CHECK(frames->pixel_bytes == 2 * ClientLimit * MaxWidth * Tiles * TallHeight * 3);
     workspace_setup();
     check_background();
     chunks();
     exercise();
     // Keep the lower-right pixel of each maximized client private.
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < ClientLimit; i++) {
         popup_boxes[i] = (PopupBox){0, 0, ScreenWidth, ScreenHeight};
         new_surface(i, popup_boxes[i]);
         encode(area_pixel(i, &frames->views[i][0], 1023, 719), 3, 0x123400 + i);
     }
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < ClientLimit; i++) {
         CHECK(decode(surface_at(frames->painted, i, 1023, 719), 3) == 0x123400 + i);
         CHECK(!decode(surface_at(frames->visible, i, 1023, 719), 3));
         popup_shown[i] = 1;
@@ -276,14 +276,14 @@ void boot(long *args) {
     workspace = tall_screen = wide_screen = 0;
     virtual_width = 321;
     virtual_height = 97;
-    setup_planes(Clients);
+    setup_planes(ClientLimit);
     CHECK(frames->painted == frames->visible && frames->plane_bytes == 352u * 97 * 3);
-    CHECK(frames->pixel_bytes == Clients * frames->plane_bytes);
-    for (unsigned i = 0; i < Clients; i++) {
+    CHECK(frames->pixel_bytes == ClientLimit * frames->plane_bytes);
+    for (unsigned i = 0; i < ClientLimit; i++) {
         new_surface(i, (PopupBox){0, 0, 321, 97});
         encode(surface_at(frames->painted, i, 320, 96), 3, 0x246800 + i);
     }
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < ClientLimit; i++) {
         CHECK(!decode(surface_at(frames->painted, i, 0, 0), 3));
         CHECK(decode(surface_at(frames->painted, i, 320, 96), 3) == 0x246800 + i);
     }

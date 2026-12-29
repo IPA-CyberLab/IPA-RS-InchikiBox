@@ -3166,3 +3166,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。Linux x86-64、本体 `5d7319aee01fc79e789e49a08a3c1650b8f6fdbcafbbaa6df4acfddea999d915`。`tools/host && tests/install-option && tests/install-scheduled && tests/install-publication`。両 ISA で二項目の許可と A/W の取消、逆順・重複・値の改変・第三項目の拒否、解決可能な条件、未確定と構文違反での中止、公開ディスク全体の不変性を確認。`tests/deploy.c` では要求境界の上下も検査。Linux ARM64 向けはクロスビルドと静的監査。実機と日本語 Windows 11 は未検証。
 
 2026-12-29、Linux x86-64、`d47354e3d7eb2f99f69a26504dfeff90a658c1ea453530c23efec04b134f1673`。`tools/author-msi --start-scheduled` で作る自作 MSI と `tests/install-start-peers` で x64 と ARM64 のサービス各々を逆 ISA の依存サービス群と起動、停止、別起動での再読込まで確認。遅延処理の中止 1602、別イメージ 1603、許可外のプログラム 1625 で先頭の公開状態が不変。分離後の停止先の誤りと、完了キュー増大による大型 PE のメモリ不足を修正。`tests/run-paged`、`tests/install-start`、`tests/install-scheduled`、`tests/install-program`、`tests/private-transfers` とセッション分離試験を再実行。Linux ARM64 はクロスビルドのみ。
+
+2026-12-29。`ec571c60` の Linux CI 両方が終了値 228。処理枠を子ウィンドウ番号の間隔にも使ったため、末尾で一世代分に満たない余りが生じた。画面の上限を固定し、番号領域が世代単位で割り切れることをコンパイル時にも検証。Linux x86-64 で `classunit`、`compose`、`transient`、`groupdesk`、`drawlist` を再ビルドして全て通過。

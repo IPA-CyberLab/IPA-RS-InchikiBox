@@ -14,7 +14,7 @@ static _Noreturn void fail(const char *why, u64 code) {
             fail(#expr, __LINE__);                                                                 \
     } while (0)
 static Framebuffer storage;
-static u64 ids[Clients];
+static u64 ids[ClientLimit];
 static u64 request(unsigned caller, Message m, unsigned expected) {
     int deferred;
     CHECK(desk_request(caller, &m, 100, &deferred) == expected && !deferred);
@@ -28,7 +28,7 @@ static void create(unsigned i) {
                  .data = {'X', 0, 'a' + i, 0, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
     ids[i] = request(i, m, 0);
     CHECK(ids[i] && desk_owner(ids[i]) == i);
-    CHECK(request((i + 1) % Clients, (Message){.op = IdentifyWindow, .value = ids[i]}, 0) ==
+    CHECK(request((i + 1) % ClientLimit, (Message){.op = IdentifyWindow, .value = ids[i]}, 0) ==
           guest_tid(guest_pid(i), i));
 }
 static Message placement(unsigned i, int x, int y, unsigned flags) {
@@ -37,7 +37,7 @@ static Message placement(unsigned i, int x, int y, unsigned flags) {
 }
 static void place(unsigned i, int x, int y, unsigned flags) {
     Message m = placement(i, x, y, flags);
-    CHECK(!request((i + 1) % Clients, m, 5));
+    CHECK(!request((i + 1) % ClientLimit, m, 5));
     CHECK(request(i, m, 0));
 }
 static u64 related(u64 id, unsigned cmd) {
@@ -66,7 +66,7 @@ static unsigned pixel(int x, int y) {
     return decode(pixel_at(workspace_pixels, x, y), 3);
 }
 static void z_order(void) {
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < ClientLimit; i++) {
         create(i);
         place(i, 50, 20, PopupVisible);
         solid_rect(i, &frames->views[i][0], 0, 0, 236, 344, color(i));
@@ -136,7 +136,7 @@ static void step_window(unsigned action, unsigned expected) {
 }
 static void switching(void) {
     input_wait.owner = 0;
-    for (unsigned i = 0; i < Clients; i++)
+    for (unsigned i = 0; i < ClientLimit; i++)
         place(i, 50, 20, PopupVisible);
     select_foreground(3);
     step_window(SwitchNext, 0);
@@ -181,7 +181,7 @@ static void viewer_command(unsigned action, unsigned slot) {
     queue_input((u8[]){SwitchRecord, action, 0, 0}, 48);
     if (slot == Clients) {
         CHECK(!input_wait.owner);
-        for (unsigned i = 0; i < Clients; i++)
+        for (unsigned i = 0; i < ClientLimit; i++)
             CHECK(!key_count[i]);
         return;
     }
@@ -207,9 +207,9 @@ static void minimize_all(void) {
                  .a = pair16(Parked, Parked),
                  .b = pair16(IconWidth, IconHeight),
                  .c = PopupIconic | PopupVisible};
-    for (unsigned i = 0; i < Clients; ++i)
+    for (unsigned i = 0; i < ClientLimit; ++i)
         place(i, 50, 20, PopupVisible | RaisePopup);
-    select_foreground(Clients - 1);
+    select_foreground(ClientLimit - 1);
     buttons = 1;
     viewer_command(RequestMinimize, Clients);
     buttons = 0;
@@ -225,13 +225,13 @@ static void minimize_all(void) {
     CHECK(fresh && cancel.message == 0x1f && !cancel.wp);
     input_done(0);
     capture_owner = 0;
-    viewer_command(RequestMaximize, Clients - 1);
-    for (unsigned k = Clients; k; --k) {
+    viewer_command(RequestMaximize, ClientLimit - 1);
+    for (unsigned k = ClientLimit; k; --k) {
         unsigned i = k - 1;
         CHECK(foreground() == i);
         viewer_command(RequestMinimize, i);
         m.value = ids[i];
-        CHECK(!request((i + 1) % Clients, m, 5));
+        CHECK(!request((i + 1) % ClientLimit, m, 5));
         CHECK(request(i, m, 0));
         CHECK(!popup_shown[i] && popup_state[i] == (PopupVisible | PopupIconic));
         CHECK(hit(80, 40) == (i ? ids[i - 1] : DesktopHandle));
@@ -264,7 +264,7 @@ static void minimize_all(void) {
     CHECK(!request(1, m, 87));
     m.c |= PopupZoomed;
     CHECK(!request(1, m, 87));
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < ClientLimit; i++) {
         place(i, 50, 20, PopupVisible);
         solid_rect(i, &frames->views[i][0], 0, 0, 236, 344, color(i));
         publish_workspace(i);
@@ -293,7 +293,7 @@ static u8 reference_screen[LargeFrame];
 static void shadows(void) {
     // Four independent windows, adjacent shadows. All 24 permutations
     // must yield identical pixels, including the overlap at x=510..513.
-    for (unsigned i = 0; i < Clients; i++)
+    for (unsigned i = 0; i < ClientLimit; i++)
         place(i, 16 + 252 * i, 20, PopupVisible);
     memcpy(reference_screen, workspace_pixels, RgbLength);
     unsigned checks = 0;
@@ -322,13 +322,13 @@ static void shadows(void) {
 // between drawing and publication. The two versions must stay distinct
 // across both directions of the overlapping in-place row copy.
 static void spans(void) {
-    for (unsigned i = 0; i < Clients; i++) {
+    for (unsigned i = 0; i < ClientLimit; i++) {
         Message m = {.op = MovePopup,
                      .value = ids[i],
                      .b = pair16(1024, 384),
                      .c = PopupVisible | RaisePopup};
         CHECK(surface_stride(i) == 3 * 256);
-        unsigned other = (i + 1) % Clients;
+        unsigned other = (i + 1) % ClientLimit;
         u64 saved = decode(surface_at(frames->visible, other, 0, 0), 3);
         unsigned old = decode(surface_at(frames->visible, i, 18, 300), 3);
         unsigned ink = 0x55ddef + i;
@@ -597,7 +597,7 @@ static void framed(void) {
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
-    setup_planes(Clients);
+    setup_planes(ClientLimit);
     workspace_setup();
     z_order();
     switching();
@@ -605,7 +605,7 @@ void boot(void) {
     edges();
     shadows();
     spans();
-    for (unsigned i = 0; i < Clients; i++)
+    for (unsigned i = 0; i < ClientLimit; i++)
         retire_window(i, 1);
     check_order("");
     CHECK(!keyboard_owner && !capture_owner && foreground() == Clients);
