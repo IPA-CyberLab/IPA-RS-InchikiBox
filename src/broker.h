@@ -308,12 +308,14 @@ static u64 monotonic(void) {
     return t[0] * 1000000000ul + t[1];
 }
 #include "display.h"
+static void refresh_idle(unsigned owner, Message *m);
 static void respond(Channel *c) {
     advance_requests();
     unsigned owner = c - channels;
     c->pending.notices = pipe_notice(owner);
     if (pipe_store)
         c->pending.notices |= pipe_store->held[owner] << RequestLimit;
+    refresh_idle(owner, &c->pending);
     if (!packet(Write, c->reply[1], &c->pending, 1))
         fail("IPC reply", 0);
     c->pending.op = 0;
@@ -391,7 +393,7 @@ static u32 input_types(unsigned owner) {
 }
 // One IPC channel per PE. The interpreter sends the event handles and
 // absolute deadlines of all its sleeping threads in a single request.
-static int isolated_poll(unsigned owner, const Message *m) {
+static int isolated_scope(unsigned owner) {
     // No other actor can signal this set before the next worker RPC.
     // The installer client is blocked in the broker on this exact request.
     int alone = !owner && clients == 1 && !service_mode && !desktop && !device_mode;
@@ -399,8 +401,20 @@ static int isolated_poll(unsigned owner, const Message *m) {
         net_host.active == InstallerPort + 1 && !net_host.requester && net_host.claimed &&
         channels[0].pending.op == NetworkQuery;
     return (alone || transaction) && !armed_timers &&
-        (!pipe_store || !(pipe_store->active[owner] | pipe_store->ready[owner])) &&
-        idle_poll_key(m);
+        (!pipe_store || !(pipe_store->active[owner] | pipe_store->ready[owner]));
+}
+static int isolated_poll(unsigned owner, const Message *m) {
+    return isolated_scope(owner) && idle_poll_key(m);
+}
+// Preserve an existing empty-poll proof only on operations that cannot
+// create or signal a wait object, run a timer or advance a peer. Recheck
+// isolation at reply time. This field is unused by these four requests.
+static void refresh_idle(unsigned owner, Message *m) {
+    if (m->inherit && passive_rpc(m->op)) {
+        int media = m->op == ReadMedia || m->op == ReadPackage;
+        m->inherit = m->inherit == 1 && !m->notices && (!media || !m->value) &&
+                     isolated_scope(owner);
+    }
 }
 static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
@@ -579,6 +593,8 @@ static void handle_request(unsigned i) {
     Channel *c = &channels[i];
     Message *m = &c->pending;
     unsigned cost = m->op == RenderList ? draw_cost(m) : m->n + 1;
+    if (m->op == WaitBatch)
+        cost += system_wait_charge(m->inherit);
     // Approved images have a fixed byte limit and a one-way cursor.
     // Each reply is still bounded by VolumeBytes.
     // Do not spend user I/O credit on loading the executable.

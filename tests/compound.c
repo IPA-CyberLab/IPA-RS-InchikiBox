@@ -343,6 +343,8 @@ static void catalog_storage(void) {
 void boot(void) {
     catalog();
     info_set();
+    mini_cases(512);
+    mini_cases(4096);
     sparse_media();
     skewed_tree();
     western_strings();

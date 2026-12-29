@@ -327,7 +327,8 @@ static void compact_waits(void) {
                 encode(reply + 8 * i, 8, compact ? 0 : 0x12345678abcd0022ul + i);
             }
             Message saved = m;
-            CHECK(pack_system_waits(&m) == mask && m.n == count * 16 - 15 * omitted);
+            CHECK(pack_system_waits(&m) == mask && m.n == (count - omitted) * 16);
+            CHECK(system_wait_charge(m.inherit) == omitted);
             unsigned bytes = m.n;
             CHECK(expand_system_waits(&m) && m.n == saved.n);
             for (unsigned j = 0; j < m.n; ++j)
@@ -368,6 +369,10 @@ static void compact_waits(void) {
             q.n = 8;
         unsigned code = t & ~WaitFinite;
         CHECK(expand_system_waits(&q) == !!(code && code <= WaitClock));
+    }
+    for (unsigned t = 0; t < 256; t++) {
+        Message q = {.op = WaitBatch, .inherit = 1, .value = t};
+        CHECK(expand_system_waits(&q) == (t >= WaitControl && t < WaitService + SystemPorts));
     }
     invalid = (Message){.op = WaitBatch, .n = 7, .value = WaitFinite | WaitClock};
     CHECK(!expand_system_waits(&invalid));
@@ -434,11 +439,28 @@ static void idle_proof(void) {
     CHECK(key);
     clients = 1;
     CHECK(isolated_poll(0, &w));
+    for (unsigned op = 1; op <= LastRequest; ++op)
+        CHECK(passive_rpc(op) == (op == FileTimeNow || op == Timestamp ||
+                                   op == ReadMedia || op == ReadPackage));
+    Message keep = {.op = ReadMedia, .inherit = 1};
+    refresh_idle(0, &keep);
+    CHECK(keep.inherit);
+    keep.value = 5;
+    refresh_idle(0, &keep);
+    CHECK(!keep.inherit);
+    keep = (Message){.op = Timestamp, .inherit = 1, .notices = 1};
+    refresh_idle(0, &keep);
+    CHECK(!keep.inherit);
+    keep = (Message){.op = Timestamp, .inherit = 1};
     desktop = 1;
+    refresh_idle(0, &keep);
+    CHECK(!keep.inherit);
     CHECK(!isolated_poll(0, &w));
     desktop = 0;
     armed_timers = 1;
-    CHECK(!isolated_poll(0, &w));
+    keep = (Message){.op = FileTimeNow, .inherit = 1};
+    refresh_idle(0, &keep);
+    CHECK(!keep.inherit && !isolated_poll(0, &w));
     armed_timers = 0;
     w.a = 0;
     CHECK(!idle_poll_key(&w));
@@ -467,6 +489,13 @@ static void idle_proof(void) {
     CHECK(!isolated_poll(1, &w));
     ch->pending.op = NetworkQuery;
     CHECK(!isolated_poll(0, &w) && isolated_poll(1, &w));
+    keep = (Message){.op = ReadPackage, .inherit = 1};
+    refresh_idle(1, &keep);
+    CHECK(keep.inherit);
+    net_host.requester = 1;
+    refresh_idle(1, &keep);
+    CHECK(!keep.inherit);
+    net_host.requester = 0;
     net_host.claimed = net_host.active = installer_only = 0;
     clients = 1;
     Message event = {.op = OpenEvent};

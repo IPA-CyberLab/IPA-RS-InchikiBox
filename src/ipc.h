@@ -2,13 +2,17 @@
 // the process by its dedicated pipe, never by a guest-supplied PID.
 static u32 io_notices, port_held, pending_io;
 static void (*collect_notices)(int poll);
-// Proof of an empty, nonblocking poll is valid only until the next
-// request over this worker's dedicated pipe. Never retain a wakeup.
+// A cached empty nonblocking poll expires on the next operation unless
+// the broker renews it on a passive call. Never retain a wakeup.
 static u64 idle_waits;
 static unsigned idle_runnable;
 static u64 rpc(Message *m) {
+    u64 keep = idle_waits;
     idle_waits = 0;
     unsigned op = m->op, n = m->n;
+    int passive = keep && !pending_io && !io_notices && passive_rpc(op) && !m->inherit;
+    if (passive)
+        m->inherit = 1;
     if (op == ProcessInfo && m->a == QueryProcessTimes)
         n = 32;
     // Compact wait requests can carry all IDs in the fixed header.
@@ -58,6 +62,11 @@ static u64 rpc(Message *m) {
     if (!packet(Write, requests[1], m, 0) || !packet(Read, replies[0], m, 1) || m->op != op ||
         m->n > n)
         fail("IPC transport", op);
+    if (passive) {
+        if (m->inherit == 1 && !m->notices)
+            idle_waits = keep;
+        m->inherit = 0;
+    }
     port_held = m->notices >> RequestLimit;
     m->notices &= RequestMask;
     if (m->notices & (m->notices - 1))

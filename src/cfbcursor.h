@@ -26,15 +26,19 @@ typedef struct {
     u32 keys[128];
     u8 entries[128][128];
 } CfbCursor;
-static int cf_get(CfbCursor *c, u32 off, u8 *p, u32 n) {
-    if (!n || n > 4096 || (c->size && (off > c->size || n > c->size - off)))
-        return 0;
-    if (c->calls == 2048 || c->bytes + n + 1 > CfCredit) {
+static int cf_charge(CfbCursor *c, u32 n) {
+    if (c->calls >= 2048 || c->bytes >= CfCredit || n >= CfCredit - c->bytes) {
         c->limit = 1;
         return 0;
     }
     c->calls++;
     c->bytes += n + 1;
+    return 1;
+}
+static int cf_get(CfbCursor *c, u32 off, u8 *p, u32 n) {
+    if (!n || n > 4096 || (c->size && (off > c->size || n > c->size - off)) ||
+        !cf_charge(c, n))
+        return 0;
     u32 size = c->fetch(c->arg, off, p, n);
     if (!size || (c->size && c->size != size)) {
         c->io = 1;
@@ -233,6 +237,37 @@ static int cf_entry(CfbCursor *c, const u16 *name, unsigned units, u8 *leaf) {
         id = decode(leaf + (left ? 68 : 72), 4);
     }
 }
+// A mini stream can be fragmented, shared illegally, cyclic or end
+// mid-sector. Resolve every Mini FAT link separately. Combine only bytes
+// that were requested and are adjacent within one regular sector. Keep
+// the same logical operation and byte limits as individual 64-byte reads.
+static int cf_read_mini(CfbCursor *c, u32 n, u8 *out, unsigned bytes) {
+    if (bytes >= 4096 || (c->sector != 512 && c->sector != 4096))
+        return 0;
+    unsigned start = 0, span = 0;
+    while (bytes) {
+        u8 word[4];
+        if (n >= c->miniCount || n >= sizeof(c->minis) * 8 || !cf_take(c->minis, n) ||
+            !cf_chain(c, &c->miniFat, n * 4, word, 4))
+            return 0;
+        unsigned offset = n * 64;
+        if (span && (start + span != offset || offset % c->sector == 0)) {
+            if (!cf_chain(c, &c->miniStream, start, out, span))
+                return 0;
+            out += span;
+            span = 0;
+        }
+        if (!span)
+            start = offset;
+        else if (!cf_charge(c, 0))
+            return 0;
+        unsigned used = bytes > 64 ? 64 : bytes;
+        span += used;
+        bytes -= used;
+        n = decode(word, 4);
+    }
+    return n == CfbEnd && (!span || cf_chain(c, &c->miniStream, start, out, span));
+}
 static int cf_read(CfbCursor *c, const u16 *name, unsigned units, u8 *out, unsigned capacity,
                    unsigned *size) {
     u8 leaf[128];
@@ -248,21 +283,13 @@ static int cf_read(CfbCursor *c, const u16 *name, unsigned units, u8 *out, unsig
     }
     *size = bytes;
     u32 n = decode(leaf + 116, 4);
-    unsigned unit = bytes < 4096 ? 64 : c->sector;
+    if (bytes < 4096)
+        return cf_read_mini(c, n, out, bytes);
     while (bytes) {
-        unsigned chunk = bytes > unit ? unit : bytes;
-        if (unit == 64) {
-            u8 word[4];
-            if (n >= c->miniCount || n >= sizeof(c->minis) * 8 || !cf_take(c->minis, n) ||
-                !cf_chain(c, &c->miniFat, n * 4, word, 4) ||
-                !cf_chain(c, &c->miniStream, n * 64, out, chunk))
-                return 0;
-            n = decode(word, 4);
-        } else {
-            if (!cf_reserve(c, n) || !cf_get(c, (n + 1) * c->sector, out, chunk) ||
-                !cf_next(c, n, &n))
-                return 0;
-        }
+        unsigned chunk = bytes > c->sector ? c->sector : bytes;
+        if (!cf_reserve(c, n) || !cf_get(c, (n + 1) * c->sector, out, chunk) ||
+            !cf_next(c, n, &n))
+            return 0;
         out += chunk;
         bytes -= chunk;
     }

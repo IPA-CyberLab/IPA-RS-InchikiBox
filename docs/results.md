@@ -3232,3 +3232,9 @@ Linux x86-64、手元の `dc08a72b98899ccbfb15ace069ca900a961da454f66eb1ef440aee
 2026-12-29。`tools/unit` 後に `build/mszip --profile`。各行の値は反復パターン中のリテラル数（0 は非圧縮）、入力ブロック長、合計出力バイト数、ホストプロセス CPU 時間 ns。自作の 32 KiB の入力パターンを各 3200 回展開して結果と辞書も確認する。Linux x86-64 の同じ環境で変更前後の `src/mszip.h` を切り替えた 3 回ずつの局所試験で、非圧縮 100 MiB の中央値は 190 ms から 10 ms になった。粗い CPU 計測で、圧縮ブロックや実製品には外挿しない。通常の `build/mszip` は時間で合否を決めず、0〜19 バイトの非圧縮と固定符号の連続、切り詰め、不正な長さ、余剰バイトも検査する。
 
 2026-12-29。ローカル Linux x86-64 用 ELF `160898620d8e0ab229b7d827689a06067c673caeaf4458449cbdd7d1f3b6f3ca`。自作の `tests/install-coupled --cache-start` は x64 と ARM64 の両方で 164 MiB の元の媒体と全キャッシュ、CRC が一致。仲介の最後の CPU 計測は順に 810 ms、840 ms、インストーラーの最大 RSS は 12388 KiB、13276 KiB。17 単体試験、実 fd と 4 セッションを含む隔離と導入の回帰試験を実施。並列実行中に `tests/installer-linkage` が終了値 137 で中断した。原因未確定。同じ本体で当該試験から再試行し合格した。ARM64 用 `6a4c5b2b3de978dd2d31ea790fabcb5ca17ef3137f78e57bd0ab251ecea71d43` はクロスビルドと監査を確認した。
+
+2026-12-29。Linux x86-64 用 `781bd1297df9cfb6ac9a23b522acec2a47e68bb19a286741b60f0372d1b1f44d`。自作 164 MiB の全バイトと CRC、サービスの照会、隔離とインストールの回帰を確認した。x64、ARM64 ゲストの順で仲介の最終 CPU 計測 590、890 ms、インストーラー最大 RSS 14256、12700 KiB。並列実行で `tests/isolation` が環境の消去検査の次で一度中断し、同じバイナリで実 fd 試験を含む同スクリプトの先頭から再実行して合格した。中断の原因未確定。ARM64 用 `b0bf827b04dc5cfdb7125f0b5d8d4080bb0e03fcbfbed49ed2407da89647ef2f` はクロスビルドと監査のみ。
+
+この変更単独の Linux x86-64 用 `70d3358d23a33253396598a4eab31424b66b57c9866d9078d4ffdace755a02dc` では `build/compound` と 164 MiB の自作 x64 MSI が成功した。自作 ARM64 MSI は 128 KiB の私有マッピングで `ENOMEM` となった。単独の版では製品を実行していない。
+
+2026-12-29。配列移動後の Linux x86-64 用 `8e5ccc48b76140641ce72ac1db373ac36122a0f984d0765ceefe74ed89f526d8` と `build/menuunit`、`build/compound`、ほか 16 単体試験。`tests/install-coupled --cache-start` は両 ISA の元の媒体、全キャッシュ、CRC が一致した。x64、ARM64 の順に仲介の最終 CPU 計測 620、840 ms。インストーラー最大 RSS は 13508、12728 KiB。経過時間 27.27、11.43 秒。並列実行時の単発であり、最初のゲストは 30 秒の期限に近い。ARM64 ホスト向け `6ef3fa6cf902d262249a7fc0eb5325fe4218cf009a9b326f32bb33051bf36be8` はここではクロスビルドと監査のみ。

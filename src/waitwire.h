@@ -1,16 +1,31 @@
 // The WaitBatch request has one unused u64 in its fixed header. Each
-// byte describes the corresponding record. A zero tag uses the original
-// 16-byte form, or the one-byte service form selected by inherit. The
-// broker always checks the live associations on receipt.
+// byte describes a record. A zero tag uses the original 16-byte form.
+// A mask distinguishes the control and service tags from normal waits.
+// The broker always checks the live associations on receipt.
 _Static_assert(ThreadLimit == 8 && SystemPorts < 255, "wait mask and one-byte service port");
 static const u64 wait_bases[] = {WAIT_SET_BASE, PORT_WAIT_BASE, PIPE_WAIT_BASE, KEY_WAIT_BASE,
                                  NET_WAIT_BASE};
 enum {
     WaitFamilies = sizeof wait_bases / sizeof *wait_bases,
     WaitClock = 1 + ThreadLimit * WaitFamilies,
+    WaitControl = WaitClock + 1,
+    WaitService = WaitControl + 1,
     WaitFinite = 128
 };
-_Static_assert(WaitClock < WaitFinite, "wire tag width");
+_Static_assert(WaitService + SystemPorts <= WaitFinite, "wire tag width");
+// Keep the original one-byte charge for every control or port entry
+// even though these records no longer need a second pipe transfer.
+static unsigned system_wait_charge(unsigned mask) {
+    unsigned bytes = 0;
+    while (mask) {
+        ++bytes;
+        mask &= mask - 1;
+    }
+    return bytes;
+}
+static int passive_rpc(unsigned op) {
+    return op == Timestamp || op == FileTimeNow || op == ReadMedia || op == ReadPackage;
+}
 static unsigned wait_tag(u64 id) {
     if (!id)
         return WaitClock;
@@ -29,7 +44,7 @@ static u64 idle_poll_key(const Message *m) {
         u64 id = decode(m->data + off, 8);
         if (decode(m->data + off + 8, 8) != ~0ul)
             return 0;
-        unsigned tag = id == CONTROL_WAIT ? WaitClock+1 : wait_tag(id);
+        unsigned tag = id == CONTROL_WAIT ? WaitControl : wait_tag(id);
         if (!tag || (tag > ThreadLimit * 2 && id != CONTROL_WAIT))
             return 0;
         key |= (u64)tag << (off / 2);
@@ -51,7 +66,9 @@ static unsigned pack_system_waits(Message *m) {
             m->value |= (u64)tag << (8 * (off / 16));
         } else if (until == ~0ul && (id == CONTROL_WAIT || id - SERVICE_PORT_WAIT < SystemPorts)) {
             mask |= 1u << (off / 16);
-            m->data[pos++] = id == CONTROL_WAIT ? 0 : 1 + (id - SERVICE_PORT_WAIT);
+            unsigned code = id == CONTROL_WAIT ? WaitControl :
+                            WaitService + (unsigned)(id - SERVICE_PORT_WAIT);
+            m->value |= (u64)code << (8 * (off / 16));
         } else {
             if (pos != off)
                 memmove(m->data + pos, m->data + off, 16);
@@ -78,12 +95,9 @@ static int expand_system_waits(Message *m) {
         unsigned tag = (u8)tags;
         u8 *item = data + count * 16;
         if (m->inherit & (1u << count)) {
-            if (tag || pos == m->n)
+            if (tag < WaitControl || tag >= WaitService + SystemPorts)
                 return 0;
-            unsigned code = m->data[pos++];
-            if (code > SystemPorts)
-                return 0;
-            encode(item, 8, code ? SERVICE_PORT_WAIT + code - 1 : CONTROL_WAIT);
+            encode(item, 8, tag == WaitControl ? CONTROL_WAIT : SERVICE_PORT_WAIT + tag - WaitService);
             encode(item + 8, 8, ~0ul);
         } else if (tag) {
             unsigned code = tag & ~WaitFinite;

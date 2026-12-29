@@ -126,6 +126,7 @@ static int same_option(const char *a, const char *b) {
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
     NlsWork nls;
+    AppMenu menus[AppMenus];
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
     Export exports[ExportLimit];
@@ -275,6 +276,7 @@ static long allocate_worker(unsigned slot) {
         return core ? -core : 12;
     WorkerMemory *m = (WorkerMemory *)core;
     worker_nls = &m->nls;
+    app_menus = m->menus;
     pool = m->backing;
     private_bytes = pool + heap_capacity;
     extra_stack = private_bytes + backing_limit() * Page;

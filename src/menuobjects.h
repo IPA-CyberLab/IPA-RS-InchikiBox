@@ -29,7 +29,9 @@ typedef struct {
     int popup, retired, measured;
     AppItem item[AppRows];
 } AppMenu;
-static AppMenu app_menus[AppMenus];
+// Backed by the process's private WorkerMemory. No broker or
+// non-executing image inspector needs space for an HMENU tree.
+static AppMenu *app_menus;
 static AppMenu *menu_object(u64 handle) {
     if (!handle)
         return 0;

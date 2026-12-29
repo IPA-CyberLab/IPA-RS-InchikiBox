@@ -16,6 +16,71 @@ static u32 range_fetch(void *arg, u32 off, u8 *out, u32 bytes) {
     memcpy(out, source + off, bytes);
     return extent;
 }
+// A chain with adjacent sectors, a sector boundary and a backwards
+// jump. No read may reach the bytes in the gaps or the final padding.
+static unsigned mini_fetches, mini_seen, mini_stop;
+static u32 mini_fixture(void *arg, u32 off, u8 *out, u32 bytes) {
+    const unsigned *ids = arg;
+    unsigned sector = cursor.sector;
+    if (off < 2 * sector) {
+        CHECK(off >= sector && bytes == 4 && (off % 4) == 0);
+        memcpy(out, prefix + off, 4);
+    } else {
+        if (++mini_fetches == mini_stop)
+            return 0;
+        CHECK(off / sector == (off + bytes - 1) / sector);
+        for (unsigned i = 0; i < bytes; ++i) {
+            CHECK(mini_seen < 4 * 64 + 17);
+            unsigned at = ids[mini_seen / 64] * 64 + mini_seen % 64;
+            CHECK(off + i == 2 * sector + at);
+            out[i] = (u8)++mini_seen;
+        }
+    }
+    return 4 * sector;
+}
+static void mini_cases(unsigned sector) {
+    unsigned k = sector / 64;
+    unsigned ids[] = {k - 2, k - 1, k, 2, 3};
+    for (unsigned fault = 0; fault < 8; ++fault) {
+        memset(&cursor, 0, sizeof cursor);
+        cursor.fetch = mini_fixture;
+        cursor.arg = ids;
+        cursor.sector = sector;
+        cursor.size = 4 * sector;
+        cursor.miniCount = k + 1;
+        cursor.miniFat.used = cursor.miniFat.length = 1;
+        cursor.miniStream.used = cursor.miniStream.length = 2;
+        cursor.miniStream.ids[0] = 1;
+        cursor.miniStream.ids[1] = 2;
+        for (unsigned i = 0; i < 5; ++i)
+            dword(prefix + sector + 4 * ids[i], i == 4 ? CfbEnd : ids[i + 1]);
+        enum { Size = 4 * 64 + 17, Cost = Size + 5 * 4 + 10 };
+        mini_fetches = mini_seen = mini_stop = 0;
+        if (fault == 1)
+            dword(prefix + sector + 4 * ids[1], ids[0]);
+        if (fault == 2)
+            dword(prefix + sector + 4 * ids[1], CfbEnd);
+        if (fault == 3)
+            dword(prefix + sector + 4 * ids[1], k + 1);
+        if (fault == 4)
+            dword(prefix + sector + 4 * ids[4], 1);
+        if (fault == 5)
+            mini_stop = 2;
+        cursor.bytes = CfCredit - Cost + (fault == 6);
+        cursor.calls = 2048 - 10 + (fault == 7);
+        u8 out[Size + 1];
+        memset(out, 0, sizeof out);
+        CHECK(cf_read_mini(&cursor, ids[0], out, Size) == !fault);
+        CHECK(!out[Size] && !!cursor.limit == (fault >= 6) && !!cursor.io == (fault == 5));
+        if (!fault) {
+            CHECK(mini_seen == Size && mini_fetches == 3);
+            CHECK(cursor.calls == 2048 && cursor.bytes == CfCredit);
+            for (unsigned i = 0; i < Size; ++i)
+                CHECK(out[i] == (u8)(i + 1));
+            CHECK(!cf_read_mini(&cursor, ids[0], out, Size));
+        }
+    }
+}
 static int verify_range(u8 *file) {
     u8 root[128];
     if (!cf_open(&cursor, range_fetch, file, root))

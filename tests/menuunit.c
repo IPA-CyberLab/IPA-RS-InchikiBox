@@ -112,6 +112,8 @@ static void keys(void) {
     CHECK(!create_table(ansi, 1, 0, 1) && last_error == 1113);
 }
 void boot(void) {
+    static AppMenu storage[AppMenus];
+    app_menus = storage;
     templates();
     keys();
     quit(0);
