@@ -3078,3 +3078,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/install-cost-phase` を実施。x64 と ARM64 の各自作 MSI で、計算後の保存先と機能・コンポーネントの状態に依存する条件を満たして登録し、反対の ISA からサービス停止状態を確認。不一致の条件、計算後のフォルダー変更は 50、不正なバージョンは 1620。失敗した組み合わせで永続領域の SHA-256 不変。割り当て、起動、製品登録、前提条件、検索、キャッシュ、サービスの回帰試験に合格。ARM64 本体はクロスビルドと ELF 監査。
 
 2026-12-29。Linux x86-64。`tests/installer-messages` の両 ISA で計算前と途中の空値、計算後の 2 ファイルと 1 フォルダー、存在しないキー、数値フィールドとの連結、短いバッファの 234 と必要長、ディレクトリ変更後の無効化を確認。`tests/install-cost-phase` は型 51 の出力が選択済みサービスのフルパスに一致する場合のみ導入。誤った名前では 50、永続領域不変。`compound deploy systems scm mailbox` に合格。ARM64 本体はクロスビルドと静的監査。Windows の比較実行ではテスト用の合成 MSI を開くだけでインストールしない。
+
+2026-12-29。`tests/install-cost-phase` で両 MSI を x64 と ARM64 の読み取り専用 PE で照会。プロパティ参照、ファイル参照、定数を識別。Linux x86-64 本体は d13aa0c4 と同じ。Windows Server 2025 の [ジョブ 162430143142](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52503220748/job/162430143142) では、仮想表の永続性とキー照会、自己作成の入力マスク、エラー時のフィールド 0 の長さに差があった。これらを一致と数えない。追加の `msialertfield` と `msimaskfield` は合成 MSI のみを対象に出力を比較する。

@@ -2866,3 +2866,5 @@ Windows Installer 5.0 の [CostInitialize](https://learn.microsoft.com/en-us/win
 ### 計算済みの場所を参照する書式
 
 Windows Installer 5.0 の [Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted)、[File](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Component](https://learn.microsoft.com/en-us/windows/win32/msi/component-table)、[MsiFormatRecordW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiformatrecordw) に基づく。型 51 とレコードの展開器が同じ計算済みのデータを参照する。`[#filekey]` は長いファイル名を含むローカル対象、`[$componentkey]` は末尾の区切り付き対象フォルダー。初回導入で未選択、計算前、キー不在は空。実際のファイルを開かず、選択マスク、セッションのディレクトリと既存のゲストパス制限を適用する。`[!filekey]` の短い名前、ソースからの実行と保守時のパスは対象外。
+
+`tests/msiactionform` は [CustomAction 表](https://learn.microsoft.com/en-us/windows/win32/msi/customaction-table) の宣言を読み取る自作ツール。出力するのは操作名、型、型 35 と 51 の参照種別だけ。`format` は順にプロパティ 1、ファイル 2、コンポーネント 4、短い名前 8、環境 16、区切り 32、エスケープ 64、波括弧 128 のビット和。引数、対象の値、DLL の内容を出力せず、インストール処理を実行しない。

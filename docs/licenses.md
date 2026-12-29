@@ -984,3 +984,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 `tools/author-msi --cost-phase` は既存の自作 MIT 生成器で人工の条件式、型 51、Upgrade 行を組み立てる。`tests/msicostphase/PACKAGES.sha256` に自作 MSI を固定。既存の自作サービス PE を使い、外部素材や依存の追加なし。
 
 `tests/msifilepath` と `tools/msifilepath-probe` は自作 MIT。既存の LLVM 18.1.3、`tests/msicost` の自作定義と `tests/msipkg` の自作サンプルを使用。導入物の追加なし。
+
+`msiactionform`、`msialertfield`、`msimaskfield` は自作 MIT。各 SHA256SUMS で両 CPU 用を固定。既存の自作定義と自作合成パッケージ、承認済み LLVM 18.1.3 のみ使用。参照用の入力はすべて人工値。

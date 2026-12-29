@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,scquery,services} guest/system; do
+for d in tests/{msisetup,scquery,services,msiactionform} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msicostphase/PACKAGES.sha256 ]]; then tools/author-msi --cost-phase; fi
@@ -56,6 +56,11 @@ for cpu in x86_64 aarch64; do
     [[ $(stat -c %s "$file.path") == "$(stat -c %s "$file")" ]]
     ! cmp -s "$file.wrong" "$file.path" || exit 1
     chmod 0400 "$file" "$file".*
+    for reader in x86_64 aarch64; do
+        kinds=$'CheckChoice type=51 format=1\nResetFolder type=51 format=0\n'
+        expect 0 $'SaveFolder type=51 format=1\n'"$kinds" --msi-media "$file" "tests/msiactionform/$reader.exe"
+        expect 0 $'SaveFolder type=51 format=2\n'"$kinds" --msi-media "$file.path" "tests/msiactionform/$reader.exe"
+    done
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$file" "${caller[@]}"
     expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.changed" "${caller[@]}"
     grep -q '^MSI action=ResetFolder sequence=1002 type=51 status=50' "$work/log"
