@@ -21,6 +21,10 @@ static void shape(D row, D col) {
         W c = field[i];
         if (c == '[' && i + 1 < n)
             mask |= field[i + 1] == '#' ? 2 : field[i + 1] == '~' ? 4 : 1;
+        if (c == '[' && i + 1 < n && field[i + 1] == '!')
+            mask |= 64;
+        if (c == '[' && i + 1 < n && field[i + 1] == '$')
+            mask |= 128;
         if (c == '{' || c == '}')
             mask |= 8;
     }
@@ -32,6 +36,47 @@ static void shape(D row, D col) {
     number(n);
     append("/");
     number(mask);
+}
+// Query only the named stream's size. A missing stream is distinct from
+// an empty Icon_ field. Do not copy any icon data out of the catalog.
+static void icon_size(D db) {
+    if (!field[0])
+        return;
+    W key[63] = L"Icon.";
+    D i = 0;
+    while (field[i]) {
+        CHECK(i < 57, 29);
+        key[5 + i] = field[i];
+        i++;
+    }
+    if (i >= 4 && same(field + i - 4, L".ico"))
+        append("i");
+    if (i >= 4 && same(field + i - 4, L".exe"))
+        append("e");
+    D v, row, arg = MsiCreateRecord(1);
+    CHECK(arg && !MsiRecordSetStringW(arg, 1, key), 30);
+    CHECK(!MsiDatabaseOpenViewW(db, L"SELECT Data FROM _Streams WHERE Name=?", &v), 31);
+    CHECK(!MsiViewExecute(v, arg), 32);
+    D status = MsiViewFetch(v, &row);
+    append(":");
+    if (status == 259)
+        append("-");
+    else {
+        CHECK(!status, 33);
+        number(MsiRecordDataSize(row, 1));
+        CHECK(!MsiCloseHandle(row), 34);
+    }
+    CHECK(!MsiCloseHandle(arg) && !MsiCloseHandle(v), 35);
+}
+static void formatted_size(D h) {
+    D arg = MsiCreateRecord(0), n = 4097;
+    CHECK(arg && !MsiRecordSetStringW(arg, 0, field), 36);
+    D status = MsiFormatRecordW(h, arg, field, &n);
+    append(":");
+    number(status);
+    append("/");
+    number(n);
+    CHECK(!MsiCloseHandle(arg), 37);
 }
 static void scan(D h, D db, const W *table, const char *tag, const W *sql, const char *layout) {
     if (MsiDatabaseIsTablePersistentW(db, table) == 2)
@@ -68,8 +113,13 @@ static void scan(D h, D db, const W *table, const char *tag, const W *sql, const
                 append(",");
             if (layout[i] == 'n')
                 number(MsiRecordGetInteger(row, i + 1));
-            else
+            else {
                 shape(row, i + 1);
+                if (layout[i] == 'i')
+                    icon_size(db);
+                if (layout[i] == 't')
+                    formatted_size(h);
+            }
         }
         CHECK(!MsiCloseHandle(row), 27);
         if (pos >= 320) {
@@ -119,7 +169,10 @@ void start(void) {
     scan(h, db, L"CreateFolder", "folders",
          L"SELECT `Component_`,`Directory_` FROM `CreateFolder`", "cs");
     scan(h, db, L"Shortcut", "shortcuts",
-         L"SELECT `Component_`,`Directory_`,`Name`,`Target`,`Icon_` FROM `Shortcut`", "cssss");
+         L"SELECT `Component_`,`Directory_`,`Name`,`Target`,`Icon_` FROM `Shortcut`", "cssti");
+    scan(h, db, L"Shortcut", "link-options",
+         L"SELECT `Component_`,`Arguments`,`Description`,`Hotkey`,`IconIndex`,`ShowCmd`,`WkDir`"
+         L" FROM `Shortcut`", "cssnnns");
     scan(h, db, L"Registry", "registry",
          L"SELECT `Component_`,`Root`,`Key`,`Name`,`Value` FROM `Registry`", "cnsss");
     scan(h, db, L"Environment", "environment",

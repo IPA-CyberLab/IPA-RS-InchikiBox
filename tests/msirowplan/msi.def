@@ -14,3 +14,7 @@ MsiEvaluateConditionW
 MsiDoActionW
 MsiRecordGetInteger
 MsiDatabaseIsTablePersistentW
+MsiCreateRecord
+MsiRecordSetStringW
+MsiRecordDataSize
+MsiFormatRecordW
