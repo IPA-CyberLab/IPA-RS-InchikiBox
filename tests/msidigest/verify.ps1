@@ -11,6 +11,12 @@ function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Ke
         $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
         if ($expected -cne $hash) { throw 'Independent MSI stream digest mismatch' }
         $result = Get-InchikiMemorySignature $bytes 'dll'
+        $measurement = Get-InchikiImageIntegrity $bytes
+        Write-InchikiIntegrity "$Machine-$Key" $measurement
+        if ($measurement.Stage -ceq 'Mismatch' -or ($result.Verified -and
+            $measurement.Stage -ceq 'Match' -and $measurement.Certificate -cne $result.Certificate)) {
+            throw 'Contradictory component integrity result'
+        }
         $status = $result.Status
         $kind = $result.Kind
         $valid = $result.Verified

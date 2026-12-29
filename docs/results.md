@@ -2665,3 +2665,5 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。Linux x86-64、`tools/host && tools/unit && tests/winsock`。x64 と ARM64 の自作 PE それぞれで TCP の片方向終了、UDP の往復、28 バイトの入出力を確認。4 セッションで同一ポート、同一イベント名を使い、サーバーとクライアントの ISA 4 組それぞれを両起動順で検査した。セッションごとのタグ、別所有者の拒否、IPv4 と IPv6 の同じポートの分離、短い受信元アドレス領域でのキュー保持、番号の枯渇、外部宛先の拒否を確認した。従来の IPv4、DNS、IP Helper、WinHTTP も通過。Windows 用の生成は `tools/net6-probe`。比較ホストには単独のループバック試験だけを渡す。
 
 2026-12-29。[27796a3b の Windows 11 ARM64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406423745/job/162107440587) で `ordstatus` は 127、182、87 の順を 3 回、`gsother` は変更 0 と確認 2 回、`serviceimage` は `dense=26738688 scratch=262144 workers=117,467`。いずれも終了 0。同じ [サービス試験 PE](../tests/serviceimage/SHA256SUMS) を使用。英語版 25H2 26200.10251 の参照結果であり、日本語版 26H2 は未検証。
+
+[76fb2980 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52413394609/job/162130737892) で `cfslots` は [同じ x64 PE](../tests/cfslots/SHA256SUMS) で `reserved=5 call=79`、終了 0 を確認。未実装の保護機能は実行していない。

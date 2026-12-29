@@ -582,3 +582,13 @@ done
 ### 署名判定の対照試験
 
 2026-12-29。参照用 Windows の PowerShell 7 で `./tests/msidigest/control.ps1` を実行する。ネットワークからの媒体取得は不要。自作の未署名 PE は SHA-256 一致を、インストール済みの比較用 DLL と EXE はファイル名での検査で Authenticode が Valid であることを前提とする。ファイルは共有書き込みと削除を許可せずに開き、同じ内容を [PowerShell 7.6 の Content](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6#-sourcepathorextension) に、拡張子、先頭にドットのある拡張子、ファイル名の 3 通りで渡す。署名済み入力が利用できなければ未検証。未署名の入力の承認や、承認時の証明書の違いは失敗とする。OS の証明書ストアは変更しない。
+
+### 個別 PE の署名と内容の照合
+
+2026-12-29。Windows 参照試験で、媒体の信頼性、格納データ全体のハッシュ、コンポーネントの Authenticode 判定に加え、[image.ps1](../tests/msidigest/image.ps1) で以下を別々に測る。実行許可やドライバーの署名要件には転用しない。
+
+1. [PE 仕様の証明書表](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-attribute-certificate-table-image-only) にある単独の PKCS#7 を [.NET 10 SignedCms](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.signedcms.checksignature?view=windowsdesktop-10.0) で検査する。`cms=True` は埋め込まれた署名者の証明書を使った署名値の検査に限る。
+2. [SPC_INDIRECT_DATA_CONTENT](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-spc_indirect_data_content) が PE と SHA-256 を指すことを確認。識別子は [WinTrust.h、6d6617a8](https://github.com/microsoft/win32metadata/blob/6d6617a8eee57d7c4f6c55d8c23e35064ea69b9e/generation/WinSDK/RecompiledIdlHeaders/um/WinTrust.h#L1087-L1092) を参照。[PE 仕様付録 A](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#appendix-a-calculating-authenticode-pe-image-hash) に従いチェックサム欄、証明書表のディレクトリエントリと証明書表本体を除いたハッシュの一致を `image_hash` で示す。生データがヘッダー直後から証明書表直前まで連続する場合に限定。隙間、追加データ、複数署名者、未対応の形式や解析エラーは未検証とし、算出できたハッシュの不一致は失敗。
+3. 参照時刻のコード署名用証明書チェーンの結果も記録する。[AIA での発行者取得](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.disablecertificatedownloads?view=net-10.0) を無効にして[キャッシュによる失効確認](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509revocationmode?view=net-10.0) を行う。キャッシュが不足すると判定できない。過去の署名時刻やタイムスタンプを含む Windows の信頼ポリシーはこの照合の範囲外であり `trust=unassessed` とする。
+
+`tests/msidigest/control.ps1` は未署名の自作 PE でハッシュの既知解、独自に構成した ASN.1 の通常入力と末尾余分の拒否、インストール済みの署名済み対照で証明書の一致を検査する。`tests/installer-signature.ps1` は別途、固定した媒体で同じ観測を行う。コマンド、必要な前提と測定対象は上記参照。バイト列は読み取り専用の参照データとし DLL を起動・抽出・保存しない。
