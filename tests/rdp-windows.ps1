@@ -39,13 +39,13 @@ try {
     $launcher = Join-Path $work 'Open-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Open-InchikiBox.ps1' -Destination $launcher
     if ((Get-FileHash -LiteralPath $launcher -Algorithm SHA256).Hash -ne
-        'e952446bd9146808cd16c22bbf7a85ba4ed04bb68aaa19ab413ca1d8d49398a0') {
+        '192c66b733de763fb0e955d733e6b0eb77e3e1c927769a3c3c2bd0384e5d1516') {
         throw 'Unexpected test launcher'
     }
     $helper = Join-Path $work 'Start-InchikiBox.ps1'
     Copy-Item -LiteralPath 'deploy/Start-InchikiBox.ps1' -Destination $helper
     if ((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ne
-        'd7fd0d759354ab42c6d8d8f6725d2e92ab5280dfaaad94023138e9b4dc94e5f4') {
+        'c33c097858b0df6ad8a206d75297dd6669d48a2c48743fad58aad916af36b5a5') {
         throw 'Unexpected administrator command'
     }
     $adminTest = Join-Path $PSScriptRoot 'rdp-control.ps1'

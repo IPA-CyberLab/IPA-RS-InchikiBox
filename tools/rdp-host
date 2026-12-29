@@ -11,7 +11,7 @@ inchiki_rdp_open() {
         build/seat rdp-host)
 }
 inchiki_rdp_serve() {
-    [[ $1 == serve || $1 == ephemeral || $1 == ephemeral720 ]] || return 1
+    [[ $1 == serve || $1 == ephemeral || $1 == ephemeral720 || $1 == managed || $1 == managed720 ]] || return 1
     [[ -d $2 && ! -L $2 && $(stat -c '%u %a' -- "$2") == "$EUID 700" ]] || return 1
     [[ /proc/self/fd/8 -ef build/rdp-node/node && ! -L build/rdp-node/node ]] ||
         { echo 'RDP interpreter changed before launch' >&2; return 1; }
@@ -22,6 +22,16 @@ inchiki_rdp_serve() {
 # Select only reviewed bundles. A remote client never names a guest file.
 # The local state path fixes the application for every later session.
 inchiki_rdp_choose() {
+    managed=0
+    if [[ $# -gt 0 && $1 == managed ]]; then
+        managed=1
+        shift
+        if [[ ! -d build/rdp-identity || -L build/rdp-identity ||
+              $(stat -c '%u %a' -- build/rdp-identity) != "$EUID 700" ]]; then
+            echo 'Expected a private build/rdp-identity directory for managed TLS' >&2
+            return 2
+        fi
+    fi
     if [[ ($# == 1 || $# == 2) && $1 == new ]]; then
         profile=${2-notes}
         case "$profile" in
@@ -36,7 +46,7 @@ inchiki_rdp_choose() {
             return 0
         fi
     fi
-    echo "usage: $0 new [notes|desk|desk720|calendar|diary|sticky|tray|stamp|courier] | $0 resume build/PROFILE.XXXXXXXX" >&2
+    echo "usage: $0 [managed] new [notes|desk|desk720|calendar|diary|sticky|tray|stamp|courier] | $0 [managed] resume build/PROFILE.XXXXXXXX" >&2
     return 2
 }
 

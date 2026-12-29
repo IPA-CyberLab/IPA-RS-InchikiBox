@@ -457,7 +457,8 @@ static _Noreturn void viewer(int fd, int ascii, int once, int packed_output) {
 // interpreter. It is resolved by execve and closed on that same exec.
 static _Noreturn void rdp_host(char *mode, char *dir, char **env) {
     int cert = equal(mode, "cert");
-    if (!cert && !equal(mode, "serve") && !equal(mode, "ephemeral") && !equal(mode, "ephemeral720"))
+    if (!cert && !equal(mode, "serve") && !equal(mode, "ephemeral") && !equal(mode, "ephemeral720") &&
+        !equal(mode, "managed") && !equal(mode, "managed720"))
         die("RDP host mode");
     if (!prepare_process() || call(Umask, 077, 0, 0) < 0 || !local_stream(0) || !local_stream(1) ||
         !local_stream(2))

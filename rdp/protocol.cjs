@@ -5,7 +5,7 @@ const {check, bytes, cat, words, longs, be, Cursor, dataHeader, transport, conne
     connectResponse, indication, request, user, server, io} = require('./wire.cjs');
 // Fixed by the validated local launch mode before accepting any connection.
 // Desktop size from GCC selects only whether to show the control strip.
-const width = 1024, height = process.argv[3] === 'ephemeral720' ? 720 : 384;
+const width = 1024, height = ['ephemeral720', 'managed720'].includes(process.argv[3]) ? 720 : 384;
 const stripHeight = 48, loginOffset = (height - 384) / 2, share = 0x10000 + server;
 function control(type, payload) {
     return indication(cat(words(payload.length + 6, type | 16, server), payload));

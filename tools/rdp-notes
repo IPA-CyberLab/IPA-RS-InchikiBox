@@ -27,10 +27,22 @@ for suite in "${suites[@]}"; do
     (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
 done
 if ((new)); then volume=$(mktemp -d "build/$profile.XXXXXXXX"); fi
+if ((managed)); then
+    mode=managed
+    if [[ $profile == desk720 ]]; then mode=managed720; fi
+    if ((new)); then (set -C; : >"$volume/managed-tls"); fi
+    [[ -f $volume/managed-tls && ! -L $volume/managed-tls &&
+        $(stat -c '%u %a %h %s' -- "$volume/managed-tls") == "$EUID 600 1 0" ]] ||
+        { echo 'Expected a managed TLS desktop' >&2; exit 1; }
+elif [[ -e $volume/managed-tls || -L $volume/managed-tls ]]; then
+    echo 'Reopen this desktop with managed TLS' >&2
+    exit 1
+fi
 inchiki_rdp_scope
 state=(--state-scope "$scope" --state "$volume/session")
 entry=tools/rdp-notes
 if [[ -f RELEASE.sha256 ]]; then entry=tools/rdp-start; fi
+if ((managed)); then entry+=" managed"; fi
 printf 'RESUME %s resume %s\n' "$entry" "$volume"
 if ((new)); then
     build/inchiki --state-scope "$scope" --create-state "$volume/session" 8<&- </dev/null >/dev/null

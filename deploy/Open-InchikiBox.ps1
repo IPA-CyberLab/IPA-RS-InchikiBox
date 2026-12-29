@@ -8,6 +8,7 @@ param(
     [ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [switch]$Tall,
     [string]$TlsSha256,
+    [switch]$ManagedTls,
     [switch]$CheckOnly,
     [switch]$TraceClient
 )
@@ -25,6 +26,7 @@ if ($Socket.Length -gt 107 -or
     throw 'Use the full Linux path printed after RDP.'
 }
 $pinChosen = $PSBoundParameters.ContainsKey('TlsSha256')
+if ($ManagedTls -and !$pinChosen) { throw 'Managed TLS requires the SSH fingerprint.' }
 if ($pinChosen -and $TlsSha256 -cnotmatch '\A(?:[A-F0-9]{2}:){31}[A-F0-9]{2}\z') {
     throw 'Use the full uppercase fingerprint printed after TLS SHA-256.'
 }
@@ -47,11 +49,17 @@ function Get-InchikiSettings {
     finally { $sha.Dispose() }
     if ($hash -ne $expectedSettings) { throw 'Unexpected RDP client settings.' }
     $text = [Text.Encoding]::ASCII.GetString($bytes)
+    if ($ManagedTls) {
+        $text = $text.Replace('authentication level:i:2','authentication level:i:1')
+        if (!$text.Contains("`r`nauthentication level:i:1`r`n")) {
+            throw 'Missing mandatory server authentication.'
+        }
+    }
     return $text.Replace('127.0.0.1:13389', "127.0.0.1:$LocalPort")
 }
 function New-InchikiSessionFile {
     $settings = Get-InchikiSettings
-    if ($LocalPort -eq 13389) { return $connection }
+    if (!$ManagedTls -and $LocalPort -eq 13389) { return $connection }
     # A second session gets its own address. Do not depend on conflicting
     # /v and file settings or write to a shared temporary directory.
     $suffix = [Guid]::NewGuid().ToString('N')
@@ -102,7 +110,7 @@ function Confirm-InchikiTls([int]$Port,[string]$Pin) {
     }
     $peer = [Net.Sockets.TcpClient]::new([Net.Sockets.AddressFamily]::InterNetwork)
     $tls = $null
-    $proof = @{ Pin=$Pin; Status='not checked' }
+    $proof = @{ Pin=$Pin; Status='not checked'; Managed=[bool]$ManagedTls }
     try {
         $peer.SendTimeout = $peer.ReceiveTimeout = 5000
         $task = $peer.ConnectAsync([Net.IPAddress]::Loopback,$Port)
@@ -132,6 +140,16 @@ function Confirm-InchikiTls([int]$Port,[string]$Pin) {
                 $proof.Status = 'different leaf'
                 return $false
             }
+            if ($proof.Managed) {
+                $proof.Status = 'managed trust'
+                if ($errors -ne [Net.Security.SslPolicyErrors]::None -or
+                    $chain.ChainStatus.Length -ne 0 -or $chain.ChainElements.Count -lt 2 -or
+                    $chain.ChainElements[0].Certificate.GetRawCertDataString() -cne $certificate.GetRawCertDataString()) {
+                    return $false
+                }
+                $proof.Status = 'match'
+                return $true
+            }
             # The kit creates one self-signed server leaf. Reject name, time,
             # usage and all other errors, including a different cert chain.
             $proof.Status = 'policy'
@@ -152,7 +170,12 @@ function Confirm-InchikiTls([int]$Port,[string]$Pin) {
         }
         $tls = [Net.Security.SslStream]::new($wire,$false,$policy)
         try {
-            $tls.AuthenticateAsClient('127.0.0.1')
+            if ($ManagedTls) {
+                # Windows validates the operator's PKI, including revocation.
+                $tls.AuthenticateAsClient('127.0.0.1',$null,[Security.Authentication.SslProtocols]::None,$true)
+            } else {
+                $tls.AuthenticateAsClient('127.0.0.1')
+            }
         } catch {
             if ($proof.Status -ceq 'different leaf') { throw 'TLS SHA-256 mismatch.' }
             throw "TLS check failed ($($proof.Status))."
@@ -256,7 +279,7 @@ try {
     Write-Host 'Check the TLS SHA-256 on the Linux console. Do not type Windows credentials.'
     Write-Host "Expect 127.0.0.1:$LocalPort in the connection settings."
     if ($Tall) { Write-Host 'Remote Desktop size: 1024 x 768.' }
-    if ($LocalPort -ne 13389) {
+    if ($launch -ne $connection) {
         Write-Host ('Reconnect file while SSH runs: ' + [IO.Path]::GetFileName($launch))
     }
     $begin = Get-Date

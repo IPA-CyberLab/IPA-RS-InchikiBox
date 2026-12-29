@@ -99,3 +99,17 @@ mstsc.exe .\InchikiBox.rdp
    Start-InchikiBox.ps1 では PowerShell で Enter を押すと両側を終了します。
    Open-InchikiBox.ps1 では PowerShell で Enter を押し、Linux の端末でも Enter を押します。
    手動で転送している場合は Linux で Enter、転送している PowerShell で Ctrl+C を押します。
+
+組織が管理する証明書を使う場合
+
+Linux 用手順の管理証明書が配備済みで、Windows がその発行元を既に信頼している場合に限ります。
+新規起動と再開の両方で -ManagedTls を付けます。
+
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk720 -ManagedTls
+
+転送だけなら Linux で tools/rdp-start managed new desk720 を使い、
+Open-InchikiBox.ps1 に -Tall -ManagedTls -TlsSha256 と、SSH で確認した指紋を指定します。
+Windows の証明書チェーン、失効、名前と SSH で得た指紋を照合し、
+サーバー認証が必須の接続ファイルをこの接続のために作ります。
+Windows が失効情報を取得できない場合も接続を中止します。
+設定ファイルの発行元の警告は別です。信頼ストアの変更や警告の自動承認は行いません。

@@ -181,3 +181,9 @@ Linux x86-64 上でこのページの比較専用 FreeRDP 3.33.1 に 1024 × 768
 [Schannel のイベント](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/dn786445%28v%3Dws.11%29) と CAPI2 の有効な既存ログから起動以後かつ該当プロセス ID に限って最大 32 個の数値 ID を調べる。本文、ユーザー名、他プロセスのイベントは記録しない。無効のログは有効化しない。独立のチェーン検査や該当イベントがないことだけでクライアントの判断や切断原因を断定できない。
 
 Linux x86-64 の `tests/rdp/observer.cjs --self` は 4 証明書の署名、別鍵での拒否と SAN を照合し、再接続試験を含む 6 回で GCC に到達。`tests/rdp/proof.cjs --self` の証明書固定と別リーフ拒否、`tests/rdp/refusal.cjs` の 12 接続解放も通過。
+
+### Windows 既定の信頼判定と管理証明書
+
+2026-12-29。[Windows Server 2025 x64、17668e53](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52426157256/job/162174086698)。直接指定の TLS 1.3 と 1.2、768 行、IP 共通名の各観測に使用した 4 枚が名前一致、通常のチェーン検証は UntrustedRoot、試験側でその 1 枚だけを照合した場合は Valid、他の照合用リーフは UntrustedRoot。mstsc は全 4 試行で TLS 以降、初期設定前にリセット。該当プロセスの Schannel イベントなし、CAPI2 は無効。証明書の信頼失敗が切断の唯一の原因とまでは判断できない。
+
+[管理証明書の起動経路](rdp.md#組織が管理するサーバー証明書) は新しい比較用の選択肢。手元の Linux x86-64、Node 24.21.0 の比較用クライアントで専用の試験ルート 1 枚をその接続だけに使用した。中間証明書をサーバーから受け取り TLS と指紋の照合、アプリ操作と保存、切断、1024×432 と 1024×768 の再接続・再起動、旧コードと通常モードへの切替の拒否を確認。自己署名、鍵不一致、用途・IP・期間の誤り、鍵の欠落、緩い権限、リンク、異なる発行元の拒否も検査した。Linux では `tests/rdp-check` と `tests/rdp-link` を通過。管理用のテストは `tests/rdp-package` 内で隔離した展開先を使う。Windows の実際の組織証明書、失効サービス、mstsc での操作到達は未検証。

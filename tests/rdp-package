@@ -55,12 +55,16 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
     (
         node="$PWD/build/rdp-node/node"
         test_client="$PWD/tests/rdp/launch.cjs"
+        test_managed="$PWD/tests/rdp/managed.cjs"
         cd "$kit"
         source tools/workspace-env
         for profile in notes desk desk720 calendar diary sticky tray stamp courier; do
             timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
                 "$node" --no-global-search-paths --no-addons "$test_client" --kit "$profile"
         done
+        timeout 180 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+            "$node" --no-global-search-paths --no-addons "$test_managed" --kit
+        [[ ! -e build/rdp-identity ]]
         for bad in 'new desk721' 'new desk720x' 'resume build/desk721.12345678' 'new ../tray' 'new unknown' 'new tray extra' 'resume build/tray.bad' 'new tar.gz'; do
             read -ra args <<<"$bad"
             if tools/rdp-start "${args[@]}" >discarded 2>&1; then exit 1; fi

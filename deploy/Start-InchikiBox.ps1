@@ -10,6 +10,7 @@ param(
     [ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [switch]$CheckOnly,
     [switch]$CheckTls,
+    [switch]$ManagedTls,
     [switch]$TraceClient
 )
 Set-StrictMode -Version 3.0
@@ -19,7 +20,7 @@ $sha = [Security.Cryptography.SHA256]::Create()
 try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($opener))).Replace('-','') }
 finally { $sha.Dispose() }
 if ($hash -ne
-    'e952446bd9146808cd16c22bbf7a85ba4ed04bb68aaa19ab413ca1d8d49398a0') {
+    '192c66b733de763fb0e955d733e6b0eb77e3e1c927769a3c3c2bd0384e5d1516') {
     throw 'Unexpected local launcher.'
 }
 
@@ -43,14 +44,20 @@ if ($PSCmdlet.ParameterSetName -eq 'Continue') {
 }
 $forward = @{Login=$Login; SshPort=$SshPort; LocalPort=$LocalPort; Tall=($Desktop -ceq 'desk720')}
 & $opener @forward -CheckOnly -Socket $testSocket | Out-Null
+$forward.ManagedTls = [bool]$ManagedTls
 function Get-InchikiStartArgs {
+    $words = $selection
+    if ($ManagedTls) { $words = @('managed') + $words }
     return @('-4','-T','-F','none','-p',"$SshPort",'-o','BatchMode=yes','-o','ForwardAgent=no',
         '-o','ClearAllForwardings=yes','-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no',
-        '-o','ConnectTimeout=15',$Login,'cd',$Kit,'&&','exec','tools/rdp-start') + $selection
+        '-o','ConnectTimeout=15',$Login,'cd',$Kit,'&&','exec','tools/rdp-start') + $words
 }
 # Read the four ASCII lines from tools/rdp-start. Never echo arbitrary
 # stdout, pass a code in argv, or store credentials in a file.
 function Read-InchikiStart([IO.Stream]$Stream, [int]$Milliseconds) {
+    $prefix = 'RESUME tools/rdp-start '
+    if ($ManagedTls) { $prefix += 'managed ' }
+    $pattern = '\A' + $prefix + 'resume (build/(?:[a-z]+|desk720)\.[A-Za-z0-9]{8})\z'
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $buffer = [byte[]]::new(512)
     $used = 0
@@ -68,7 +75,7 @@ function Read-InchikiStart([IO.Stream]$Stream, [int]$Milliseconds) {
             $lines = [Text.Encoding]::ASCII.GetString($buffer,0,$used).Split([char]10)
             if ($lines.Length -lt 5) { continue }
             if ($lines.Length -ne 5 -or $lines[4] -ne '' -or
-                $lines[0] -cnotmatch '\ARESUME tools/rdp-start resume (build/(?:[a-z]+|desk720)\.[A-Za-z0-9]{8})\z') {
+                $lines[0] -cnotmatch $pattern) {
                 throw 'Expected saved desktop name.'
             }
             $saved = $Matches[1]
@@ -113,7 +120,7 @@ try {
     [Console]::WriteLine($station.Fingerprint)
     [Console]::WriteLine($station.Code)
     $station.Remove('Code')
-    if ($CheckTls) { $forward.TlsSha256 = $station.Fingerprint.Substring('TLS SHA-256 '.Length) }
+    if ($CheckTls -or $ManagedTls) { $forward.TlsSha256 = $station.Fingerprint.Substring('TLS SHA-256 '.Length) }
     & $opener @forward -Socket $station.Socket -TraceClient:$TraceClient
 } finally {
     try {

@@ -17,6 +17,8 @@ timeout 20 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDI
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/observer.cjs --self
 timeout 20 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/proof.cjs --self
+timeout 15 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
+    build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/managed.cjs --self
 for suite in inksetup inkpad letterbox; do
     (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
 done

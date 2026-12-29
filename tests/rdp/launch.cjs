@@ -10,6 +10,7 @@ const {open, tlsProbe, refusalProbe, handshake, keyboard, scan, unicode, pointer
 
 const root = require('node:path').resolve(__dirname, '../..');
 const kit = process.argv[2] === '--kit';
+const managed = process.argv[4] === '--managed';
 const launcher = kit ? 'tools/rdp-start' : 'tools/rdp-notes';
 const {profiles, exercise, resume} = require('./workspaces.cjs');
 const profile = process.argv[3] || 'notes';
@@ -58,6 +59,8 @@ async function japanese(screen) {
 
 async function station(start) {
     const args = start ? (profile === 'notes' ? ['new'] : ['new', profile]) : ['resume', volume];
+    if (managed) args.unshift('managed');
+    const prefix = 'RESUME ' + launcher + (managed ? ' managed resume ' : ' resume ');
     const server = spawn(launcher, args, {stdio: ['pipe', 'pipe', 'inherit']});
     const done = once(server, 'exit');
     let session, secret, socket, pin, stream, screen;
@@ -72,14 +75,20 @@ async function station(start) {
         const cert = fs.readFileSync(socket + '.crt');
         const leaf = new X509Certificate(cert);
         assert.equal(leaf.fingerprint256, pin);
-        assert.notEqual(fingerprint, pin);
+        const trust = managed ? fs.readFileSync('build/rdp-identity/test-root.crt') : cert;
+        if (managed) {
+            const identity = new X509Certificate(fs.readFileSync('build/rdp-identity/station.crt'));
+            assert.equal(pin, identity.fingerprint256);
+            if (!start) assert.equal(fingerprint, pin);
+        } else assert.notEqual(fingerprint, pin);
         assert.ok(!leaf.ca && leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost'));
         if (!stream && (tall || profile === 'notes')) {
-            await tlsProbe(socket, cert, pin);
+            await tlsProbe(socket, trust, pin);
             await refusalProbe(socket);
             console.log('RDP launcher TLS pin and TLS-required endpoint checked before login');
         }
-        stream = await open(socket, cert);
+        stream = await open(socket, trust);
+        assert.equal(stream.getPeerX509Certificate().fingerprint256, pin);
         stream.setTimeout(12000, () => stream.destroy());
         const rows = tall ? 768 : 432, fast = tall && !previous, flags = fast ? 0x401 : 0;
         await handshake(stream, 24, false, 1, rows, 1024, flags, rows - 48);
@@ -132,7 +141,7 @@ async function station(start) {
             assert.ok(++messages <= 4 && size <= 512 && /^[ -~]+$/.test(line), 'startup framing');
             assert.ok(line.startsWith(['RESUME ', 'TLS SHA-256 ', 'RDP ', 'CODE '][messages - 1]),
                 'unexpected startup record');
-            if (line.startsWith('RESUME ' + launcher + ' resume ')) session = line.split(' ')[3];
+            if (line.startsWith(prefix)) session = line.slice(prefix.length);
             if (line.startsWith('RDP /')) socket = line.slice(4);
             if (line.startsWith('TLS SHA-256 ')) pin = line.slice(12);
             if (line.startsWith('CODE ')) { secret = line.slice(5); break; }
@@ -171,6 +180,11 @@ async function station(start) {
         assert.ok(!fs.existsSync(socket.slice(0, -4)));
         // The guest name is stable on disk. Neither its value nor state
         // contents go into the reference log or the four-line SSH record.
+        if (managed) {
+            const down = require('node:child_process').spawnSync(launcher, ['resume', volume],
+                {encoding: 'ascii', timeout: 15000});
+            assert.ok(down.status > 0 && !down.stdout && down.stderr.includes('Reopen this desktop with managed TLS'));
+        }
         if (kit || tall) {
             const state = volume + '/session';
             const before = createHash('sha256').update(fs.readFileSync(state)).digest('hex');
@@ -186,7 +200,9 @@ async function station(start) {
                 ['--state-scope', scope, start ? check : after, volume + '/session']);
             if (profile === 'desk' || tall) assert.equal(record.toString('ascii'), selectedDay);
         }
-        console.log('RDP ' + profile + (start ? ' operation passed' :
+        if (managed) console.log('RDP ' + profile + (start ? ' managed operation passed' :
+            ' managed restart passed, checked issuer and fresh code, rejected previous code and downgrade'));
+        else console.log('RDP ' + profile + (start ? ' operation passed' :
             ' restart passed, rotated certificate and code, rejected previous code'));
     } finally {
         stream?.destroy();

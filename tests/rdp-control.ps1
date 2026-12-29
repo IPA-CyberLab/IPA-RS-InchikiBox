@@ -60,6 +60,36 @@ $openerPath = Join-Path $Directory 'Open-InchikiBox.ps1'
 $openArgs = @{Login='operator@127.0.0.1'; Socket=$trialSocket; CheckOnly=$true}
 $valid = $trialPin.Substring('TLS SHA-256 '.Length)
 & $openerPath @openArgs -TlsSha256 $valid | Out-Null
+$noPin = $false
+try { & $openerPath @openArgs -ManagedTls | Out-Null } catch { $noPin = $true }
+if (!$noPin) { throw 'Managed TLS accepted a missing fingerprint' }
+& {
+    . $openerPath @openArgs -ManagedTls -TlsSha256 $valid | Out-Null
+    $strict = New-InchikiSessionFile
+    if ($strict -eq $connection) { throw 'Expected an independent managed file' }
+    try {
+        $expected = [IO.File]::ReadAllText($connection).Replace('authentication level:i:2','authentication level:i:1')
+        if ([IO.File]::ReadAllText($strict) -cne $expected) { throw 'Managed file mismatch' }
+    } finally { [IO.File]::Delete($strict) }
+}
+& {
+    . $helper @baseArgs -ManagedTls -Desktop desk720 | Out-Null
+    if (!$forward.ManagedTls -or !$forward.Tall -or
+        !(@(Get-InchikiStartArgs) -join ' ').EndsWith('exec tools/rdp-start managed new desk720')) {
+        throw 'Managed launch selection'
+    }
+    $plain = Get-TrialLines 'build/desk720.AbCd1234'
+    Assert-TrialRejected $plain
+    $reply = $plain.Replace('rdp-start resume','rdp-start managed resume')
+    if ((Read-TrialLines $reply).Session -cne 'build/desk720.AbCd1234') { throw 'Managed reply' }
+    . $helper @baseArgs -ManagedTls -Resume 'build/desk720.AbCd1234' | Out-Null
+    if (!(@(Get-InchikiStartArgs) -join ' ').EndsWith('exec tools/rdp-start managed resume build/desk720.AbCd1234')) {
+        throw 'Managed resume selection'
+    }
+    if ((Read-TrialLines $reply).Session -cne 'build/desk720.AbCd1234') { throw 'Managed resume' }
+    . $helper @baseArgs -Desktop desk720 | Out-Null
+    Assert-TrialRejected $reply
+}
 foreach ($invalid in @('', $valid.ToLowerInvariant(), $valid.Substring(1), $trialPin, ($valid + [char]10))) {
     $refused = $false
     try { & $openerPath @openArgs -TlsSha256 $invalid | Out-Null } catch { $refused = $true }

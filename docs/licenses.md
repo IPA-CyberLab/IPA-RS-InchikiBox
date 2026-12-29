@@ -822,3 +822,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`src/netevents.h`、`tests/wsanotify`、`tools/wsanotify-probe` は自作。既存の LLVM 18.1.3 で API のインポート宣言と自作の C から PE を生成。ランタイム、サーバーや配布物の依存は変更なし。
 
 2026-12-29。IPv6 経路に対応した guest/network、guest/system、tests/iphelper は公開 ABI と自作の宣言を使い、既存の LLVM 18.1.3 で各 ISA につき 1 回生成した MIT の自作 PE。既存の配布範囲を維持し、外部コードや追加のライブラリは含めない。
+
+2026-12-29。RDP 管理証明書の読み取り、Windows 用起動スクリプトと [一時的な試験用の証明書発行](../tests/rdp/managed.cjs) は自作 MIT。既存の Node.js 24.21.0 組み込み API と配備先の Windows 標準機能を利用。第三者の証明書、鍵、依存モジュールの追加なし。管理者が用意する鍵と証明書は各配布物・ゲストに含めない。試験用認証局の鍵は試験プロセス内に限る。

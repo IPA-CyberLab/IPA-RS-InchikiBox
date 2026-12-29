@@ -272,3 +272,19 @@ RDP 終了後、`RESUME` 行にある保存名を指定して Linux で `tools/r
 2026-12-28。Windows の比較用サーバーは初期設定前にクライアントが切断すると、既存の 2.5 秒の待ち時間に限って同じループバックのポートと証明書で次の接続を待ちます。最大 3 本、同時に扱うのは 1 本、試行全体は 15 秒までです。`connections` 行が接続回数を、`prior` 行が先行した各接続の到達点を示します。設定を受け取ればそこで終了し、ログインもデスクトップ接続も行いません。
 
 Linux の `tests/rdp/observer.cjs --self` は TLS 1.2 と 1.3 の両方で、2 回の暗号化後の切断、重なった 1 接続の拒否と、3 回目に初期設定を受け取るところまでを確認します。`tests/rdp-check` から実行できます。Windows 標準クライアントが再接続するかは実測結果で別に判断します。
+
+## 組織が管理するサーバー証明書
+
+この方式は、管理者本人が発行を許可されたサーバー証明書を持ち、Windows で既にその発行元を信頼している場合に限ります。管理者の専用キット内に [Linux 側の要件](../deploy/rdp-linux.md#組織で管理するサーバー証明書を使う) を満たす `build/rdp-identity/station.crt` と `station.key` を用意します。証明書や鍵は配布していません。IP の SAN は SSH 転送先の 127.0.0.1 です。
+
+`Start-InchikiBox.ps1` の既存の引数に `-ManagedTls` を付けて起動します。新規作成の場合の例です。
+
+```powershell
+.\Start-InchikiBox.ps1 -Login $Login -Kit $Kit -Desktop desk720 -ManagedTls
+```
+
+再開でも同じスイッチを使います。Linux で先に起動する場合は `tools/rdp-start managed new desk720`、Windows では `Open-InchikiBox.ps1` に `-Tall -ManagedTls -TlsSha256 $Fingerprint` を付けます。`$Fingerprint` は SSH で確認した SHA-256 の値で、大文字の 2 桁ずつをコロン区切りにします。既定の自己署名モードで作った保存先と分けます。
+
+Windows では [SslStream の失効確認付きの検証](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=netframework-4.8.1) と指紋の一致が必要です。組織の失効情報が取得できず検証に失敗した場合も停止します。検査は別接続です。mstsc 自身には [authentication level 1](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties#authentication-level) の接続ファイルを渡し、サーバー認証の失敗時は接続を中止させます。未署名の接続ファイルを開く際の確認は残ります。信頼ストアやポリシーは変更しません。
+
+2026-12-29、Windows 11 26H2 向けに [RDS の証明書要件](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-certificates)、Node.js 24.21.0 の [X509Certificate](https://nodejs.org/download/release/v24.21.0/docs/api/crypto.html#class-x509certificate) と [TLS](https://nodejs.org/download/release/v24.21.0/docs/api/tls.html) を参照しました。Linux 側が確認するのは形式、鍵の対応、有効期間、IP、用途、同梱された中間証明書の署名と順序です。Windows の信頼判定はクライアントで行います。
