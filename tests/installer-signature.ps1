@@ -2,7 +2,11 @@
 # file policy test uses temporary private subjects and never loads a DLL.
 [CmdletBinding()]
 param([switch]$FetchPublicMedia, [switch]$CompareRevocation, [switch]$CompareUtility,
-    [switch]$FilePolicy, [switch]$CompareBundle)
+    [switch]$FilePolicy, [switch]$CompareBundle, [switch]$ComparePrograms)
+if ($ComparePrograms -and (!$FetchPublicMedia -or $CompareUtility -or $CompareBundle -or
+    $FilePolicy -or $CompareRevocation)) {
+    throw 'Use a separate program check for the pinned current MSI'
+}
 if ($CompareBundle -and (!$FetchPublicMedia -or $FilePolicy -or $CompareRevocation -or $CompareUtility)) {
     throw 'Run the bundle comparison separately against the pinned public file'
 }
@@ -155,6 +159,14 @@ try {
         Write-Host "MSI signer cpu=$cpu publisher=$publisher cert_sha256=$id timestamp_present=$stamped executed=False"
         if ($env:GITHUB_ACTIONS -eq 'true') {
             Write-Host "::notice title=MSI signature::$cpu $version $status $kind cert_sha256=$id timestamp_present=$stamped"
+        }
+        if ($ComparePrograms) {
+            if (!$stamped -or $id -cne 'E5A8E8BFF302C4690B693F0D437FBA183FB1ACC49EB00E551DD2705E003949E2') {
+                throw 'Unexpected MSI signer or missing timestamp'
+            }
+            . "$PSScriptRoot/msidigest/programs.ps1"
+            Test-InchikiCabinetPrograms $file $cpu
+            return
         }
         Test-InchikiBinaryStreams $cpu $file -CompareRevocation:$CompareRevocation -UtilityOnly:$CompareUtility -FilePolicy:$FilePolicy
     } finally { $locked.Dispose() }
