@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/linkcheck
+sed 's/../0x&,/g' tests/shelllink.hex >build/linkcheck/link.inc
+for arch in x86_64 aarch64; do
+    out=build/linkcheck/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 ole32 shlwapi; do
+        llvm-dlltool -m "$m" -d "tests/linkcheck/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Ibuild/linkcheck -c tests/linkcheck/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ole32.lib" "$out-shlwapi.lib"
+done
+(cd build/linkcheck && sha256sum *.exe >SHA256SUMS)
+cmp tests/linkcheck/SHA256SUMS build/linkcheck/SHA256SUMS

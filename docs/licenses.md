@@ -996,3 +996,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 製品登録の拡張、`tools/author-msi` の追加モード、`tests/msiclients`、`tests/msifresh`、`tests/msiselectclient`、対応する生成ツールと自動試験は本体と同じ自作 MIT。既存のレビュー済み LLVM 18.1.3 のビルド専用構成と自作の定義・試験 PE を使用。追加した API 番号の根拠は自作照会の数値。Windows の DLL や製品 MSI のデータを試験用配布物に含めない。
 
 シェルリンクの出力コード、`tests/shelllink.*`、拡張した `tests/msirowplan` は自作 MIT。`.hex` は自作コードが架空のローカルパスと日本語文字列から生成したバイト列。公開仕様からのコードや実アイコンの取り込みはない。WScript.Shell は正規 Windows 上の比較環境だけで使用し、配布・リンクしない。
+
+`tests/linkcheck` は自作 MIT の比較用 PE。`tools/linkcheck-probe` は既存の LLVM ツールと sed で自作の 355 バイトを数値列に変換して組み込む。Windows の Shell、COM と SHCreateMemStream は正規 Windows で比較時にインポートするだけで配布しない。対象ファイルの探索指示や実行を行わない。
