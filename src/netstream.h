@@ -108,6 +108,8 @@ static u32 net_accept(NetEndpoint *e, Message *m) {
     e->count--;
     memmove(e->queue, e->queue + 1, e->count * sizeof e->queue[0]);
     peer->hidden = 0;
+    if (e->signal)
+        net_subscribe(peer, e->signal, e->enabled);
     m->value = peer->id;
     m->b = peer->remote;
     m->view = NetLocalAddress;

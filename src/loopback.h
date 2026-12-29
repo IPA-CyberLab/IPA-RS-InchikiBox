@@ -41,6 +41,8 @@ struct NetEndpoint {
     FileCursor io; // completion state only, never a disk or pipe handle
     // All links stay within this fixed broker table. A pending child is
     // private to its listener until accept returns it to the application.
+    SyncObject *signal;
+    u32 enabled, armed, record, connect_error, close_error;
     unsigned stream, child, hidden, backlog, connected, reset, stopped;
     NetEndpoint *peer, *queue[NetPackets];
     u16 port, remote;
@@ -61,7 +63,7 @@ typedef struct {
 typedef struct {
     DnsCache dns;
     NetEndpoint endpoints[NetSlots];
-    u32 next[2], ephemeral;
+    u32 next[2], ephemeral, subscriptions;
     NetWait waiting[Clients][ThreadLimit];
 } NetStore;
 static NetStore *loopback;
@@ -100,7 +102,9 @@ static NetEndpoint *net_bound(u32 port, const NetEndpoint *sender) {
     }
     return 0;
 }
+#include "netevents.h"
 static void net_close(NetEndpoint *e) {
+    net_unselect(e);
     if (e->backlog)
         while (e->count) {
             NetEndpoint *queued = e->queue[--e->count];
@@ -125,6 +129,7 @@ static void net_release(unsigned owner) {
         if (e->id && e->owner == owner && !e->hidden)
             net_close(e);
     }
+    net_scan();
 }
 static void net_autobind(NetEndpoint *e) {
     // More candidate ports than slots, so at most NetSlots probes.
@@ -187,7 +192,7 @@ static u32 net_receive(NetEndpoint *e, Message *m, u32 n) {
     }
     return p.length > n ? NetTooBig : 0;
 }
-static u32 net_execute(unsigned owner, Message *m) {
+static u32 net_perform(unsigned owner, Message *m) {
     u32 n = m->n;
     m->n = 0;
     if (n > FileBytes || (n && m->op != NetSend && m->op != NetReceive))
@@ -254,7 +259,12 @@ static u32 net_execute(unsigned owner, Message *m) {
     case NetGetOption:
     case NetSetOption:
         return net_option(e, m);
+    case NetSelectEvent:
+    case NetEnumEvents:
+        return net_events(e, m);
     case NetIoctl:
+        if (m->a == NetNonblock && e->signal && !m->b)
+            return NetInvalid;
         if (m->a == NetNonblock)
             e->nonblocking = !!m->b;
         else if (m->a == NetReadSize)
@@ -285,6 +295,27 @@ static u32 net_execute(unsigned owner, Message *m) {
     default:
         return NetUnsupported;
     }
+}
+static u32 net_execute(unsigned owner, Message *m) {
+    u64 socket = m->value;
+    u32 status = net_perform(owner, m);
+    if (loopback->subscriptions) {
+        NetEndpoint *e = net_lookup(owner, socket);
+        if (e && e->signal) {
+            if (m->op == NetReceive)
+                e->armed |= e->enabled & NetFdRead;
+            if (m->op == NetAccept)
+                e->armed |= e->enabled & NetFdAccept;
+            if (m->op == NetSend && status == NetWouldBlock)
+                e->armed |= e->enabled & NetFdWrite;
+            if (m->op == NetConnect && (!status || status == NetRefused)) {
+                e->armed |= e->enabled & NetFdConnect;
+                net_notice(e, NetFdConnect, status);
+            }
+        }
+        net_scan();
+    }
+    return status;
 }
 static void net_request(unsigned owner, Message *m) {
     u32 code = net_execute(owner, m);

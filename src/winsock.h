@@ -139,10 +139,49 @@ static u64 winsock_api(unsigned id, const u64 *a) {
     case Apintohl:
         return __builtin_bswap32(a[0]);
     }
-    if (!wsa_users)
+    if (!wsa_users) {
+        if ((id >= ApiWSACreateEvent && id <= ApiWSAResetEvent) || id == ApiWSAGetOverlappedResult)
+            return error(NetUninitialized);
         return wsa_failure(NetUninitialized);
+    }
     Message m = {.value = a[0]};
     switch (id) {
+    case ApiWSACreateEvent: {
+        const u64 properties[] = {0, 1, 0, 0};
+        return sync_api(ApiCreateEventW, properties);
+    }
+    case ApiWSACloseEvent:
+        m.op = NetCloseEvent;
+        return rpc(&m);
+    case ApiWSASetEvent:
+    case ApiWSAResetEvent:
+        return sync_api(id == ApiWSASetEvent ? ApiSetEvent : ApiResetEvent, a);
+    case ApiWSAWaitForMultipleEvents:
+        if (!(u32)a[0] || (u32)a[0] > WaitLimit || !a[1])
+            return wsa_failure(87);
+        return wait_objects(ApiWaitForMultipleObjectsEx, a);
+    case ApiWSAEventSelect:
+    case ApiWSAEnumNetworkEvents: {
+        if (a[1] && !object_number(a[1]))
+            return wsa_failure(6);
+        int query = id == ApiWSAEnumNetworkEvents;
+        if (query && !a[2])
+            return wsa_failure(NetFault);
+        if (query)
+            access_at(a[2], 44, W);
+        m.op = query ? NetEnumEvents : NetSelectEvent;
+        m.a = query ? 0 : (u32)a[2];
+        m.b = a[1];
+        u64 result = rpc(&m);
+        if (!result && query) {
+            u8 *p = access_at(a[2], 44, W);
+            memset(p, 0, 44);
+            encode(p, 4, m.a);
+            encode(p + 20, 4, m.b);
+            encode(p + 24, 4, m.c);
+        }
+        return result;
+    }
     case ApiWSACleanup:
         if (--wsa_users)
             return 0;

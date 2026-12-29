@@ -2701,3 +2701,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。Linux x86-64 の `tests/winsock` で [wsaover](../tests/wsaover/SHA256SUMS) の両 PE を確認。初回はイベント番号 16 が描画要求の番号として解釈され、両方が 255 で停止した。先にキュー用の要求を区別し、同じ PE で IPv4 と IPv6 の TCP と UDP について受信の先行発行、配列変更、完了イベント、完了ポートのキー、CancelIoEx と完了結果を検査。`--args P` は複数の保留、二重発行拒否、イベント下位ビット、切り詰め、即時完了の通知抑制、クローズによる中止と再割り当てを追加で検査。
 
 `tests/netloop.c` は最後のプロセスだけが待機したときの進行、他の所有者による取得・登録・中止の拒否、異常な長さとモード、完了の二重受領の拒否を検査。従来は先頭 2 チャネルのみに保留がないと早期に戻っていたので全チャネルを確認するようにした。`tests/native-entrypoints` の apcqueue から fx 系までの抜粋で 648 レコードを照合した。`tests/isolation` のローカル結果は顧客間・実 Pod 間の隔離合格には含めない。
+
+2026-12-29。Linux x86-64 の `tests/winsock` で [wsanotify](../tests/wsanotify/SHA256SUMS) 両 ISA を確認。イベント 2 個の全件・いずれかの待機、TCP 受理、TCP・UDP の FD_READ、TCP の通常の切断、通知の解除をテストした。`--args P` では容量 3 の送信先、空きの再通知、未読時の再通知と MSG_PEEK、イベントを指定しない記録取得、拒否された接続のエラー欄も確認。`tests/netloop.c` は他の所有者による操作、変更権限のないイベント、関連付けたハンドルのクローズ後に新しいイベントを作った場合の信号と参照の解放を検査した。
+
+非同期の `wsaover`、`wsabuf`、修正した `sockopt` は [fccc2886、Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52425092604/job/162170499076) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52425092604/job/162170499080) の CI が通過。各ホストで両 PE を使用。専用のベアメタル、一般の顧客アプリや Tailscale はこの試験対象に含まない。

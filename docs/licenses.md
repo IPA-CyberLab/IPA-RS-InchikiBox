@@ -818,3 +818,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。重複 I/O は既存の自作のソケット、完了ポート、パイプ用待機処理で仲介する。`src/netasync.h`、`tests/wsaover`、`tools/wsaover-probe`、改訂した `tests/sockopt` とテスト用 API 宣言は自作。既存の LLVM 18.1.3 で各ソース版・各 ISA につき 1 回生成。リンク対象の追加や外部ソースの取り込みはない。
 
 2026-12-29。`tests/rdp-chain.ps1` は参照機の既存の PowerShell 7、.NET 10 用の自作試験コード。既存のテスト用 Node.js 24.21.0 からプロセス内で作った公開証明書のみを渡す。ライブラリー、秘密鍵、第三者の資産の取り込みやサーバー用の依存追加はない。
+
+2026-12-29。`src/netevents.h`、`tests/wsanotify`、`tools/wsanotify-probe` は自作。既存の LLVM 18.1.3 で API のインポート宣言と自作の C から PE を生成。ランタイム、サーバーや配布物の依存は変更なし。

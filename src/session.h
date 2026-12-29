@@ -250,7 +250,10 @@ enum {
     StopTimer,
     QueueNetRead,
     QueueNetWrite,
-    LastRequest = QueueNetWrite,
+    NetSelectEvent,
+    NetEnumEvents,
+    NetCloseEvent,
+    LastRequest = NetCloseEvent,
     Chunk = 256
 };
 enum {
@@ -458,6 +461,7 @@ static void port_retire(unsigned owner, unsigned slot);
 static void pending_retire(unsigned owner, unsigned slot);
 static void cancel_endpoint(FileCursor *end);
 static void release_port(struct IoPort *p);
+enum { CanChange = 2 };
 #include "loopback.h"
 #include "sync.h"
 #include "keywatch.h"
@@ -951,6 +955,13 @@ static void object_request(unsigned owner, Message *msg) {
             msg->error = 5;
         else
             msg->value = 1;
+    } else if (msg->op == NetCloseEvent) {
+        if (!o || !o->sync || o->sync->kind != OpenEvent || (o->flags & ProtectClose)) {
+            msg->error = 6;
+            return;
+        }
+        release(o);
+        msg->value = 1;
     } else if (o && msg->op == CloseObject) {
         if (o->security == HandlePolicy || (o->flags & ProtectClose)) {
             msg->error = 6;

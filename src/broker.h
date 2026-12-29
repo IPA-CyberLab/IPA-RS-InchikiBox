@@ -575,7 +575,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op >= NetSocket && m->op <= NetClose) {
+    if ((m->op >= NetSocket && m->op <= NetClose) || m->op == NetSelectEvent ||
+        m->op == NetEnumEvents) {
         net_request(i, m);
         respond(c);
         return;
@@ -648,7 +649,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == OpenTimer || m->op == FindTimer || net_queued(m->op)) {
+    if (m->op == OpenTimer || m->op == FindTimer || net_queued(m->op) ||
+        m->op == NetCloseEvent) {
         object_request(i, m);
         respond(c);
         return;

@@ -2364,3 +2364,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 通常の socket と WSA_FLAG_OVERLAPPED で指定した WSASocketA/W が対象。accept した側もリスナーの属性を継ぐ。WSASend、WSASendTo、WSARecv、WSARecvFrom を同期と非同期の両方で扱う。受理時にワーカーが宛先の WSABUF 配列を写し取り、データは完了時に書く。即時バイト数のポインターは保持しない。仲介に渡す宛先は検査済みループバックのポートだけ。ゲストのポインターをホストで逆参照しない。イベント、完了キー、完了通知の抑制、キャンセル、要求スロットをファイルやパイプと共通化した。1 プロセス当たり合計 16 件。未完了は 997、待たない結果照会は 996、取り消し完了は 995。完了ポートからの取得まで状態を保留する場合はスロットを再利用しない。
 
 非同期のフラグは 0 のみ。完了ルーチン、重複 I/O を指定しなかった WSASocket に OVERLAPPED を渡す場合、外部通信、OS と同じスケジューリングやリセット時の正確な通知順は未対応。WSAGetOverlappedResult の待機には専用の手動リセットイベントを用いる。完了ポートに関連付けイベントなしで発行した場合はキューから取り出す。IPV6_V6ONLY の照会には入力長 4 以上を使い、TCP は 4、UDP は 1 バイトを返す。入力長 1 の場合の挙動は別途比較する。
+
+### Winsock のイベントによる待機
+
+2026-12-29。[WSACreateEvent](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsacreateevent)、[WSASetEvent](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsasetevent)、[WSAResetEvent](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaresetevent)、[WSACloseEvent](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsacloseevent) は既存の手動リセットイベントを利用する。[WSAWaitForMultipleEvents](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsawaitformultipleevents) は共通の待機集合を使い、最大 64 件。
+
+[WSAEventSelect](https://learn.microsoft.com/en-us/windows/desktop/api/winsock2/nf-winsock2-wsaeventselect) はソケットを非ブロッキングにし、仲介プロセス内でイベントへの参照、通知対象、通知可能な事象と発生済みの記録を別々に持つ。[WSAEnumNetworkEvents](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaenumnetworkevents) は 44 バイトの結果を返し、記録の消去と指定イベントのリセットを同じ要求で行う。イベントの指定がなければ信号を変えない。入力または受理の再試行で残っているデータや未受理の接続を再通知する。書き込みは初回と送信が 10035 で失敗した後の空き通知。TCP の通常の切断は受信済みのバイトを取り出してから通知。accept はリスナーの通知対象とイベントを引き継ぐ。通知を解除してからブロッキングへ戻す。
+
+仮想 TCP の接続判定はその場で行う。FD_CONNECT と FD_CLOSE のエラー欄、通知順、FD_WRITE の発生時刻は実 Windows との詳細比較が残る。緊急データ、アドレス変更や経路変更の通知は扱わない。

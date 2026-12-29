@@ -3,7 +3,6 @@
 // a thread slot. The worker cannot choose another client's identity.
 enum {
     CanWait = 0x100000,
-    CanChange = 2,
     WaitIoCompletion = 192,
     WaitTimedOut = 258,
     RetainSet = 1,

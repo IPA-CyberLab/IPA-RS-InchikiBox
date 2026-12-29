@@ -342,6 +342,56 @@ static void overlap_checks(void) {
     net_release(other);
     pipe_store = 0;
 }
+static void event_checks(void) {
+    loopback = &west;
+    u64 fd = open_dgram(0), peer = open_dgram(1);
+    Message m = {.op = NetBind, .value = fd, .b = 45621, .view = NetLocalAddress};
+    CHECK(!net_execute(0, &m));
+    m = (Message){.op = OpenEvent, .a = 1};
+    object_request(0, &m);
+    Handle *handle = lookup(0, m.value);
+    CHECK(handle && handle->sync && handle->sync->refs == 1);
+    SyncObject *original = handle->sync;
+    u64 first = m.value;
+    Message select = {.op = NetSelectEvent, .value = fd, .b = first, .a = NetFdRead};
+    rejected(1, select, NetNotSocket);
+    m = select;
+    m.value = peer;
+    rejected(1, m, 6);
+    unsigned rights = handle->rights;
+    handle->rights &= ~CanChange;
+    rejected(0, select, 5);
+    handle->rights = rights;
+    m = select;
+    CHECK(!net_execute(0, &m) && original->refs == 2 && loopback->subscriptions == 1);
+    m = (Message){.op = NetCloseEvent, .value = first};
+    object_request(0, &m);
+    CHECK(m.value && original->refs == 1 && !lookup(0, first));
+    m = (Message){.op = OpenEvent, .a = 1};
+    object_request(0, &m);
+    u64 second = m.value;
+    CHECK(first != second && lookup(0, second) && lookup(0, second)->sync != original);
+    Message send = {.op = NetSend, .value = peer, .view = NetLocalAddress, .b = 45621, .n = 0};
+    m = send;
+    CHECK(!net_execute(1, &m) && original->signaled && !lookup(0, second)->sync->signaled);
+    Message info = {.op = NetEnumEvents, .value = fd, .b = first};
+    rejected(0, info, 6);
+    info.b = second;
+    rejected(0, info, NetInvalid);
+    info.b = 0;
+    rejected(1, info, NetNotSocket);
+    m = info;
+    CHECK(!net_execute(0, &m) && m.a == NetFdRead && original->signaled);
+    select.b = second;
+    m = select;
+    CHECK(!net_execute(0, &m) && !original->refs && lookup(0, second)->sync->signaled);
+    net_release(0);
+    net_release(1);
+    CHECK(!loopback->subscriptions && lookup(0, second)->sync->refs == 1);
+    m = (Message){.op = NetCloseEvent, .value = second};
+    object_request(0, &m);
+    CHECK(m.value && !lookup(0, second));
+}
 void boot(void) {
     numeric_test();
     ipv6_test();
@@ -426,5 +476,6 @@ void boot(void) {
     CHECK(net_lookup(0, replacement));
     streams_test();
     overlap_checks();
+    event_checks();
     quit(0);
 }
