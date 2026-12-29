@@ -14,7 +14,7 @@ for arch in x86_64 aarch64; do
         timeout 15 build/inchiki --args "$option" "tests/procfault/$arch.exe" \
             </dev/null >"$work/out" 2>"$work/err" || rc=$?
         [[ $rc == 255 && ! -s $work/out ]]
-        grep -Fxq "inchiki: access denied execute guest address null-page missing-library=$library missing-export=ntdll.dll!$symbol" "$work/err"
+        grep -Fxq "inchiki: access denied execute guest address null-page missing-library=$library missing-export=ntdll.dll!$symbol prior-error=GetProcAddress/0x000000000000007f" "$work/err"
         grep -Fq 'unhandled guest exception 0x00000000c0000005' "$work/err"
         if grep -Eiq 'secret|private|handler_' "$work/err"; then exit 1; fi
     done

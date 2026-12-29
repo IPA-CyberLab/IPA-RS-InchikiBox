@@ -575,6 +575,9 @@ void boot(long *args) {
         } else if (same_option((char *)files[0], "--service-pipe")) {
             if (!configure_service_pipe((const char *)files[1]))
                 fail("invalid service pipe name", 0);
+        } else if (same_option((char *)files[0], "--msi-property")) {
+            if (!approve_install_option((const char *)files[1]))
+                fail("invalid or repeated MSI boolean property", 0);
         } else if (same_option((char *)files[0], "--msi-action")) {
             if (!msi_action_key((const char *)files[1]))
                 fail("invalid MSI action key", 0);
@@ -706,7 +709,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -758,6 +761,8 @@ void boot(long *args) {
         if (from_volume && programs[i].count && !programs[i].directory)
             fail("installed image has no approved DLL set without an image directory", i);
     }
+    if (install_option_units && (!media_path || !system_services || check_media || query_media))
+        fail("MSI property requires installer services and mounted media", 0);
     if (action_count && (!media_path || !system_services || !dynamic_set || programs[1].count != action_count))
         fail("MSI action requires mounted media, system services and one dynamic peer DLL per key", 0);
     if (dynamic_set && !total_libraries)

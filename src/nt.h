@@ -10,9 +10,10 @@ static u32 last_error;
 // Keep only fixed, public diagnostics for the last unresolved system
 // module and export on each thread. No guest address, text or pathname.
 typedef struct {
-    const char *library, *owner, *symbol;
+    const char *library, *owner, *symbol, *first_owner, *first_symbol;
+    u32 current, failed, code;
 } LookupIssue;
-static LookupIssue lookup_issues[8];
+static LookupIssue lookup_issues[StackSlots];
 // While a reserved DLL is handling process attach, remember the most
 // recent Win32 error raised by the runtime. No guest strings or arguments.
 static struct {
@@ -20,6 +21,11 @@ static struct {
     const char *limit;
 } attach_issue;
 static int error(u32 code) {
+    LookupIssue *issue = lookup_issues + running;
+    if (code && issue->current) {
+        issue->failed = issue->current;
+        issue->code = code;
+    }
     if (attach_issue.active && code && attach_issue.current) {
         attach_issue.service = attach_issue.current;
         attach_issue.code = code;

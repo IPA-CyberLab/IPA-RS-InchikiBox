@@ -2942,3 +2942,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 別途 [77649525 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319742261) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319742354) はいずれも成功。両機で両ゲストのスレッド予約、コミット、アクションからの待機と通知、上限超過拒否、DLL 解放拒否、サービス 4 セッションのスコープ検査を確認。
 
 2026-12-29。Linux x86-64 から `tests/lookup-faults` で両 CPU 向け自作 PE を実行。公開名のみの診断、非公開名の抑制、ハンドラーによる上書きの防止、元のアクセス拒否を確認。自作の [40 名リスト](../tests/ntlookup/client.c) に対し両ゲストとも ntdll 1 件、kernel32 8 件、kernelbase 0 件が解決した。Windows 参照結果の採取は独立に行う。ARM64 Linux 本体はここではクロスビルドのみ。
+
+2026-12-29。Linux x86-64 で `tests/install-option` を実行。両ゲストで複数指定、不一致、旧サービス、値の差し替えを拒否。自作 MSI で ABORT=1 の A/W 双方が先行アクション 2 件の後に 1602 を返してロールバック、ABORT=0 は成功。128 MiB で自作サービスの登録と相手 ISA からの状態・ファイル長の検査も成功。`tests/deploy.c` では不正なキー、モード混在、媒体名、UTF-16 上位バイトの変更も検査した。ARM64 Linux はローカルではクロスビルドのみ。
+
+[0e6aad2a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52471850449/job/162325175616) で `tests/sharedcpu/x86_64.exe` は `flags=64 diff=0 lse=0 size=4096 kind=131072 initial=2` で手元と一致。Windows 11 日本語版は未検証。

@@ -2663,3 +2663,11 @@ Arm DDI 0602 の [PRFM 即値、2022-06](https://support.arm.com/documentation/d
 [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) は任意機能にも使用される。未解決の場合はエラーを返し、その時点で異常と断定しない。ゲスト先頭ページでの命令取得が未処理のアクセス違反になった場合だけ、同じスレッドで解決できなかった直近のシステム DLL とエクスポートを付記する。例外処理開始時に退避し、ハンドラー内の別の失敗と区別する。表示はランタイム内の固定名か `other` のみ。引数の文字列、任意のパスやアドレスを保存しない。先行した検索失敗との因果関係はこの情報だけでは確定しない。
 
 [公開名の比較](../tests/ntlookup/client.c) は Windows 11 で既に読み込まれた ntdll、kernel32、kernelbase の 3 つについて、40 個の名前を指定して取得の可否を記録する。関数アドレスの出力や解決先の実行はしない。インポート可能な名前と実際の処理の一致は個別に評価する。
+
+未処理の先頭ページ実行違反で、同じスレッドの最初と最後のシステム関数解決失敗が異なる場合は両方を記録する。ランタイムが設定した直近の Win32 エラーも、既知の API 名と数値に限定して記録する。ゲストが任意に指定した文字列は出力しない。
+
+### インストール時の公開プロパティ
+
+[Windows Installer の公開プロパティ、2021-01-07](https://learn.microsoft.com/en-us/windows/win32/msi/public-properties) と [MsiInstallProductW、2023-02-09](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiinstallproductw) に基づく限定対応。オペレーターが `--msi-property NAME=0` または `NAME=1` の全体を一つだけ許可し、アプリの MsiInstallProductA/W が同じ文字列を渡す。対象は明示した MSI だけ。アプリ・ブローカー・サービスの三者でそれぞれ要求の形式と適用結果を検査する。指定なし、条件の追加、違う値を許さない。コマンドはシェルに渡さない。導入先やメンテナンスを変える一部の標準プロパティは対象外。
+
+アプリ用の `tests/msioption` とサービス側の `guest/option` は別プロセスで実行。サービスは TARGETDIR と指定プロパティを MsiSetPropertyW で設定し、通常の INSTALL を呼ぶ。既存のファイル限定の選択フラグとは排他。DLL やサービスの個別承認は引き続き必要。MSI の全コマンド構文や Windows のポリシー全体は未対応。

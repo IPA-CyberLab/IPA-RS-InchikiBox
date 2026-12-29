@@ -14,6 +14,8 @@ API D IbStageSessionFiles(D);
 #endif
 #ifdef WITH_SELECT
 #include "../pick/select.h"
+#elif defined(WITH_OPTION)
+#include "../option/property.h"
 #endif
 static int initialized;
 static D start_installer(void) {
@@ -46,6 +48,8 @@ static D install_request(const Request *r) {
         return status;
 #ifdef WITH_SELECT
     status = (r->flags & 0xffff0000) == 0x50000 ? select_request(h, path + r->argument) : 5;
+#elif defined(WITH_OPTION)
+    status = (r->flags & 0xffff0000) == 0x80000 ? install_option(h, path + r->argument) : 5;
 #else
     status = MsiSetPropertyW(h, L"TARGETDIR", path + r->argument);
     if (!status) {

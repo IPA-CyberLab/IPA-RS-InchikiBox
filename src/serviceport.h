@@ -22,7 +22,12 @@ static u64 serviceport_api(unsigned id, const u64 *a) {
             fail("invalid service request length", m.n);
         if (slot == InstallerPort) {
             package_request = decode(m.data, 4);
-            package_machine = decode(m.data + 8, 4);
+            u32 flags = decode(m.data + 8, 4);
+            if (!!(flags & ApplyInstallOption) != !!install_option_units)
+                fail("installer property request mode", 0);
+            // Preserve the full flags in the service's request bytes.
+            // Only validated platform/staging bits reach the loader.
+            package_machine = flags & ~ApplyInstallOption;
         }
         memcpy(p, m.data, m.n);
         return 1;

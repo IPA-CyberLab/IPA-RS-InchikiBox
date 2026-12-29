@@ -13,6 +13,7 @@ enum {
     ServiceRequestBytes = 272,
     StagePackageFiles = 0x10000,
     SelectPackageFiles = 0x40000,
+    ApplyInstallOption = 0x80000,
     NetStarting = 1,
     NetServing,
     NetDraining,
@@ -142,14 +143,61 @@ static int stage_option(const u8 *arg, unsigned n) {
     }
     return 1;
 }
-static int stage_choice_request(const Message *m) {
+// A complete install may contain one operator-approved, public boolean
+// property. Match the full key and value, not just the property name.
+static u16 install_option[74];
+static unsigned install_option_units;
+static int approve_install_option(const char *arg) {
+    if (install_option_units)
+        return 0;
+    unsigned n = 0;
+    while (arg[n]) {
+        if (n >= sizeof install_option / 2)
+            return 0;
+        install_option[n] = (u8)arg[n];
+        n++;
+    }
+    if (n < 3 || arg[0] == '+' || arg[n - 2] != '=' ||
+        (arg[n - 1] != '0' && arg[n - 1] != '1') ||
+        !stage_option((const u8 *)install_option, n))
+        return 0;
+    // Do not reinterpret installer control properties as application
+    // switches. Maintenance, transforms and target paths use other APIs.
+    static const char *const controls[] = {
+        "ACTION", "ALLUSERS", "MSIINSTALLPERUSER", "TARGETDIR", "ROOTDRIVE", "INSTALLLEVEL",
+        "ADDLOCAL", "REMOVE", "REINSTALL", "REINSTALLMODE", "ADDSOURCE", "ADVERTISE",
+        "ADDDEFAULT", "COMPADDLOCAL", "COMPADDSOURCE", "COMPADDDEFAULT", "FILEADDLOCAL",
+        "FILEADDSOURCE", "FILEADDDEFAULT", "TRANSFORMS", "PATCH", "REBOOT", "REBOOTPROMPT"};
+    for (unsigned i = 0; i < sizeof controls / sizeof *controls; ++i) {
+        unsigned j = 0;
+        while (j < n - 2 && arg[j] == controls[i][j])
+            ++j;
+        if (j == n - 2 && !controls[i][j])
+            return 0;
+    }
+    install_option_units = n;
+    return 1;
+}
+static int approved_install_option(const u8 *arg, unsigned n) {
+    if (!install_option_units || n != install_option_units)
+        return 0;
+    for (unsigned i = 0; i < n; ++i)
+        if (decode(arg + i * 2, 2) != install_option[i])
+            return 0;
+    return 1;
+}
+static int package_option_request(const Message *m) {
     static const u16 medium[] = u"D:\\Package.msi";
-    if (!(m->c & StagePackageFiles) || 2 * m->b != sizeof medium)
+    if (!media_path || 2 * m->b != sizeof medium)
         return 0;
     for (unsigned i = 0; i < m->b; i++)
         if (decode(m->data + 2 * i, 2) != medium[i])
             return 0;
-    return stage_option(m->data + sizeof medium, m->n / 2 - m->b - 1);
+    unsigned n = m->n / 2 - m->b - 1;
+    const u8 *arg = m->data + sizeof medium;
+    if (m->c & ApplyInstallOption)
+        return !(m->c & (StagePackageFiles | SelectPackageFiles)) && approved_install_option(arg, n);
+    return (m->c & StagePackageFiles) && stage_option(arg, n);
 }
 static int request_valid(const Message *m) {
     if (m->op == ResolveDns) {
@@ -161,7 +209,9 @@ static int request_valid(const Message *m) {
         return 1;
     }
     if (m->op == NetworkQuery && m->a == InstallerPort) {
-        unsigned machine = m->c & ~(StagePackageFiles | SelectPackageFiles);
+        unsigned machine = m->c & ~(StagePackageFiles | SelectPackageFiles | ApplyInstallOption);
+        if (!!install_option_units != !!(m->c & ApplyInstallOption))
+            return 0;
         if ((m->c & StagePackageFiles) && (install_service || !archive_capacity || !media_path))
             return 0;
         // Two nonempty terminated UTF-16 strings: package and target or selection.
@@ -171,7 +221,7 @@ static int request_valid(const Message *m) {
         for (unsigned j = 0; j < m->n / 2; j++)
             if ((!decode(m->data + 2 * j, 2)) != (j + 1 == m->b || j + 1 == m->n / 2))
                 return 0;
-        return !(m->c & SelectPackageFiles) || stage_choice_request(m);
+        return !(m->c & (SelectPackageFiles | ApplyInstallOption)) || package_option_request(m);
     }
     if (m->op == NetworkQuery && m->a == RoutePort)
         return (!m->c && !m->n) || (m->c == NetInet6 && m->n == 16);

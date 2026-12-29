@@ -128,6 +128,33 @@ static const char *public_export(const char *name) {
         "RtlAddFunctionTable", "RtlDeleteFunctionTable", "RtlGetNtVersionNumbers",
         "RtlDllShutdownInProgress", "RtlAddVectoredExceptionHandler", "RtlAddVectoredContinueHandler",
         "RtlGetCurrentProcessorNumber", "RtlGenRandom", "SystemFunction036",
+        "NtRemoveIoCompletion", "NtNotifyChangeMultipleKeys", "NtQueryMultipleValueKey",
+        "NtQueryObject", "NtRenameKey", "NtSetInformationKey", "RtlConvertSidToUnicodeString",
+        "RtlFreeOemString", "RtlUnicodeStringToOemString", "RtlIsNameLegalDOS8Dot3",
+        "RtlLocalTimeToSystemTime", "RtlTimeToSecondsSince1970", "RtlUnicodeToMultiByteSize",
+        "RtlUniform", "RtlRestoreContext", "RtlQueryPerformanceCounter", "RtlQueryPerformanceFrequency",
+        "RtlWaitOnAddress", "RtlWakeAddressSingle", "RtlWakeAddressAll", "RtlGetCurrentPeb",
+        "RtlGetCurrentProcessorNumberEx", "RtlRemoveVectoredExceptionHandler",
+        "RtlRemoveVectoredContinueHandler", "RtlSetUnhandledExceptionFilter",
+        "NtWaitForAlertByThreadId", "NtAlertThreadByThreadId", "NtWaitForKeyedEvent",
+        "NtReleaseKeyedEvent", "NtCreateKeyedEvent", "NtCreateTimer", "NtCreateTimer2",
+        "NtSetTimer", "NtSetTimer2", "NtCancelTimer", "NtCancelTimer2", "NtQueryTimer",
+        "NtCreateIoCompletion", "NtSetIoCompletion", "NtRemoveIoCompletionEx", "NtYieldExecution",
+        "NtSuspendThread", "NtResumeThread", "NtOpenThread", "NtGetContextThread",
+        "NtSetContextThread", "NtQueryVirtualMemory", "NtProtectVirtualMemory", "NtReadVirtualMemory",
+        "NtWriteVirtualMemory", "NtAllocateVirtualMemoryEx", "NtFreeVirtualMemory", "NtMapViewOfSectionEx",
+        "NtQueueApcThread", "NtTestAlert", "LdrLoadDll", "LdrGetProcedureAddress",
+        "LdrGetDllHandle", "LdrUnloadDll", "LdrRegisterDllNotification", "LdrUnregisterDllNotification",
+        "RtlGetLastWin32Error", "RtlSetLastWin32Error", "RtlNtStatusToDosErrorNoTeb",
+        "RtlGetCurrentDirectory_U", "RtlGetFullPathName_U", "RtlDosPathNameToNtPathName_U",
+        "RtlDosPathNameToNtPathName_U_WithStatus", "RtlIsEcCode", "RtlGetEnabledExtendedFeatures",
+        "RtlGetNativeSystemInformation", "RtlGetDeviceFamilyInfoEnum", "RtlGetSystemTimePrecise",
+        "RtlGetThreadErrorMode", "RtlSetThreadErrorMode", "RtlGetNtGlobalFlags",
+        "RtlAddGrowableFunctionTable", "RtlGrowFunctionTable", "RtlDeleteGrowableFunctionTable",
+        "RtlVirtualUnwind2", "RtlPcToFileHeader", "RtlRaiseException", "RtlRaiseStatus",
+        "RtlRandom", "RtlRandomEx", "RtlGetCompressionWorkSpaceSize", "RtlDecompressBuffer",
+        "RtlInitializeCriticalSection", "RtlEnterCriticalSection", "RtlLeaveCriticalSection",
+        "RtlAcquireSRWLockExclusive", "RtlReleaseSRWLockExclusive", "RtlTryAcquireSRWLockExclusive",
         "timeBeginPeriod", "timeEndPeriod", "timeGetTime"};
     for (unsigned i = 0; i < ApiCount; ++i)
         if (same_ascii(name, services[i].name))
@@ -283,8 +310,13 @@ static u64 proc_address(unsigned index, u64 value) {
                 return bind_service(index, i);
         }
         if (value >= 65536) {
-            lookup_issues[running].owner = module_names[index];
-            lookup_issues[running].symbol = public_export(name);
+            LookupIssue *issue = lookup_issues + running;
+            issue->owner = module_names[index];
+            issue->symbol = public_export(name);
+            if (!issue->first_owner) {
+                issue->first_owner = issue->owner;
+                issue->first_symbol = issue->symbol;
+            }
         }
     }
     return error(value < 65536 ? 182 : 127);

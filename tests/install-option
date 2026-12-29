@@ -1,0 +1,89 @@
+#!/bin/bash
+# A public boolean on a complete install. ABORT controls a real DLL
+# action in the in-house MSI, including rollback after earlier actions.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msioption,msidll,msideflate,msisetup} guest/{system,option}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msidll/PACKAGES.sha256 ]]; then tools/author-msi --dll; fi
+cmp tests/msidll/PACKAGES.sha256 build/msidll/PACKAGES.sha256
+(cd build/msidll && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+expect() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $code != "$rc" ]] || ! printf '%s' "$text" | cmp - "$work/out"; then
+        cat "$work/err" "$work/out" >&2
+        exit 1
+    fi
+}
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    file=$work/files-$arch.msi
+    cp "build/msidll/$arch/Files.msi" "$file"
+    chmod 0400 "$file"
+    vol=$work/$arch.vol
+    scope=(--state-scope fixture/option)
+    expect 0 '' "${scope[@]}" --create-state "$vol"
+    before=$(sha256sum "$vol")
+    main=("${scope[@]}" --state "$vol" --msi-media "$file" --msi-action GuestActions
+          --dynamic --peer-dll "tests/msidll/$arch/Actions.dll")
+    client=(--system-services "tests/msioption/$arch.exe")
+    host="guest/option/$arch.exe"
+    option=("${main[@]}" --msi-property ABORT=1)
+    for arg in ABORT=0 ABORT=01 +ABORT=1 Abort=1 OTHER=1 'ABORT=1 ABORT=0'; do
+        expect 1 'MsiInstallProduct=1639' "${option[@]}" --args "$arg" "${client[@]}" "$host"
+        [[ ! -s $work/err ]]
+    done
+    expect 1 'MsiInstallProduct=1639' "${main[@]}" --args ABORT=1 "${client[@]}" "$host"
+    expect 1 'MsiInstallProduct=5' "${option[@]}" --args ABORT=1 "${client[@]}" "guest/system/$arch.exe"
+    expect 255 '' "${option[@]}" --msi-property ABORT=0 "${client[@]}" "$host"
+    grep -Fq 'invalid or repeated MSI boolean property' "$work/err"
+    for arg in ABORT=1 A:ABORT=1; do
+        expect 1 'MsiInstallProduct=1602' "${option[@]}" --args "$arg" "${client[@]}" "$host"
+        grep -Fxq 'MSI action=CancelAction sequence=346 type=1 status=1602 done=2 skipped=0' "$work/err"
+        [[ $(sha256sum "$vol") == "$before" ]]
+    done
+    expect 0 'MsiInstallProduct=0' "${main[@]}" --msi-property ABORT=0 --args ABORT=0 "${client[@]}" "$host"
+    [[ ! -s $work/err ]]
+    expect 0 'desk file version 1second file' "${scope[@]}" --state "$vol" --args private \
+        "tests/msideflate/$other.exe"
+    echo "MSI $arch exact public boolean, A/W cancellation, rollback and $other readback passed"
+done
+# With the same request mode and archive size as the offline service
+# profile, a failed install publishes no state and a good one is queryable.
+for d in tests/{services,msisize,scquery}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msisvc/PACKAGES.sha256 ]]; then tools/author-msi --service; fi
+cmp tests/msisvc/PACKAGES.sha256 build/msisvc/PACKAGES.sha256
+(cd build/msisvc && sha256sum --strict --quiet -c PACKAGES.sha256)
+for arch in x86_64 aarch64; do
+    other=x86_64
+    if [[ $arch == x86_64 ]]; then other=aarch64; fi
+    opts=(--package-mib 128 --state-scope fixture/option)
+    vol=$work/$arch.service
+    msi=$work/service-$arch.msi
+    cp "build/msisvc/$arch/Files.msi" "$msi"
+    chmod 0400 "$msi"
+    expect 0 '' "${opts[@]}" --create-state "$vol"
+    before=$(head -c262144 "$vol" | sha256sum)
+    state=("${opts[@]}" --state "$vol")
+    permitted=("${state[@]}" --msi-media "$msi" --msi-property APP_UI=0)
+    service=(--install-service "tests/msioption/$arch.exe" "guest/option/$arch.exe")
+    expect 1 'MsiInstallProduct=1639' "${permitted[@]}" --args APP_UI=1 "${service[@]}"
+    [[ $(head -c262144 "$vol" | sha256sum) == "$before" ]]
+    expect 0 'MsiInstallProduct=0' "${permitted[@]}" --args APP_UI=0 "${service[@]}"
+    bytes=$(stat -c%s "tests/services/$arch/job.exe")
+    expect 0 "bytes=$bytes" "${state[@]}" --args 'GuestApp\job.exe' "tests/msisize/$other.exe"
+    name=IBoxTest-F64A19D5
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    unlink "$vol"
+    echo "MSI $arch approved service property, independent $other state and file size passed"
+done

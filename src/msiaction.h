@@ -69,6 +69,15 @@ static u32 msi_plan_platform(MsiPlan *p) {
 static u32 msi_run_install(MsiSession *session) {
     if (package_machine & StagePackageFiles)
         return 5;
+    if (install_option_units) {
+        // An old or incompatible service image must not silently drop
+        // the requested property, even when its default value matches.
+        MsiText key = {install_option, install_option_units - 2};
+        MsiText value = {install_option + install_option_units - 1, 1};
+        if (session->index != MsiBooks || !msi_same(msi_get(session, key), value) ||
+            !msi_same(msi_get(session, MSI_LITERAL("TARGETDIR")), MSI_LITERAL("C:\\Inchiki")))
+            return 5;
+    }
     MsiPlan plan = {.session = session, .db = msi_books + session->index};
     u32 platform = msi_plan_platform(&plan);
     if (platform) {
@@ -165,7 +174,12 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
     u32 status = msi_read_text(command, wide, &n);
     if (status)
         return status;
-    if (stage == 2) {
+    if (install_option_units) {
+        if (stage || !external)
+            return 5;
+        if (!approved_install_option((const u8 *)msi.scratch, n))
+            return 1639;
+    } else if (stage == 2) {
         if (!stage_option((const u8 *)msi.scratch, n))
             return 1639;
     } else if (n) {
@@ -198,8 +212,8 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
     } else {
         m.b = full_path(&source.relative, 0, m.data) + 1;
     }
-    if (stage == 2) {
-        m.c |= SelectPackageFiles;
+    if (stage == 2 || install_option_units) {
+        m.c |= stage == 2 ? SelectPackageFiles : ApplyInstallOption;
         m.n = 2 * (m.b + n + 1);
         if (m.n > ServiceRequestBytes - 16)
             return 206;

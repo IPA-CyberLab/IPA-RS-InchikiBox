@@ -614,6 +614,42 @@ void boot(void) {
           !stage_option((const u8 *)u"A=", 2) && !stage_option((const u8 *)u"A=x y", 5) &&
           !stage_option((const u8 *)u"1=1", 3) && !stage_option((const u8 *)u"A=!", 3) &&
           !stage_option((const u8 *)u"A=1=2", 5));
+    // Approve one boolean only. A full installation cannot inherit
+    // the stage mode, a different value or an unapproved path.
+    Message option_request = {.op = NetworkQuery, .a = InstallerPort,
+                              .c = 0x8664 | ApplyInstallOption};
+    const u16 property[] = u"APP_9=1";
+    option_request.b = sizeof media / 2;
+    option_request.n = sizeof media + sizeof property;
+    memcpy(option_request.data, media, sizeof media);
+    memcpy(option_request.data + sizeof media, property, sizeof property);
+    CHECK(!request_valid(&option_request));
+    CHECK(!approve_install_option("") && !approve_install_option("A") &&
+          !approve_install_option("A=") && !approve_install_option("+A=1") &&
+          !approve_install_option("A=X") && !approve_install_option("A=01") &&
+          !approve_install_option("ACTION=1") && !approve_install_option("ALLUSERS=1") &&
+          !approve_install_option("TRANSFORMS=0") && !approve_install_option("TARGETDIR=1") &&
+          !approve_install_option("TAG=1 OTHER=0") && !approve_install_option("App=1"));
+    CHECK(approve_install_option("APP_9=1") && !approve_install_option("APP_9=0"));
+    CHECK(request_valid(&option_request));
+    option_request.c = 0xaa64 | ApplyInstallOption;
+    CHECK(request_valid(&option_request));
+    option_request.c |= StagePackageFiles;
+    CHECK(!request_valid(&option_request));
+    option_request.c = 0x8664 | SelectPackageFiles | ApplyInstallOption;
+    CHECK(!request_valid(&option_request));
+    option_request.c = 0x8664;
+    CHECK(!request_valid(&option_request));
+    option_request.c |= ApplyInstallOption;
+    option_request.data[0] = 'E';
+    CHECK(!request_valid(&option_request));
+    option_request.data[0] = 'D';
+    option_request.data[option_request.n - 4] = '0';
+    CHECK(!request_valid(&option_request));
+    option_request.data[option_request.n - 4] = '1';
+    option_request.data[sizeof media + 1] = 1;
+    CHECK(!request_valid(&option_request));
+    install_option_units = 0;
     q.c = 0x8664 | StagePackageFiles;
     CHECK(request_valid(&q));
     media_path = 0;

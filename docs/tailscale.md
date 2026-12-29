@@ -918,3 +918,9 @@ tools/compare-bundle-record "$full" "$bundle_hash" 1106192 361782697 1 "$msi" "$
 2026-12-29。Linux x86-64 本体 `e56390de8fb5319ec8559a591a4008446216d766c5c4ea0b92321a83dfdb8f79`。1.106.6 arm64 の単独承認で 337 を通過。599 の CheckServiceDependencies で `status=50 done=29 skipped=36 reason=dll-key-not-approved`。終了 1、公開状態不変、製品 0 件、サービス 1060、ファイル 3。別途検査した 599 の TSCA は PE32 x86 なので ARM64 プロセスでは承認していない。32 ビット実行と別プロセスの MSI 相互運用を要する。
 
 2026-12-29。Linux x86-64 本体 `527b0b086fe013e134210156d3010ba70f5bd0ca4c25a0ca49b0a2e4bb7808d3` で 1.106.6 amd64 を同じ DLL 2 本の個別承認で試行。未処理の先頭ページ実行拒否、直前のシステム関数の解決失敗は `ntdll.dll!other`。原因は未確定。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。
+
+2026-12-29。1.106.6 amd64、独立照合した DLL 2 本。Linux x86-64 本体 `7b3462344a29689ad08e42cd3102ce12d4e8819056fa71a55720ff9d43e9b7f0`。未処理の先頭ページ実行拒否。最初の未解決名は ntdll.dll!NtCreateWaitCompletionPacket、直近は ntdll.dll!RtlGetCurrentPeb。Win32 エラーは GetProcAddress の 127。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。
+
+2026-12-29。[Tailscale 公式、v1.106 以降](https://tailscale.com/docs/install/windows/msi) の `TS_WINUI=0` は Windows App SDK と Windowed UI を除外する指定。ほかの依存関係の免除ではない。サービス用の導入試験で使う場合、従来の 2 本の個別承認手順の末尾を `--msi-property TS_WINUI=0 --args TS_WINUI=0 --install-service tests/msioption/x86_64.exe guest/option/x86_64.exe` にする。両ディレクトリの SHA256SUMS と `tests/install-option` の結果を事前に確認した。
+
+Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e33195fc2`、1.106.6 amd64 で実行。従来と同じ 2 件の未解決名と GetProcAddress/127 で先頭ページ実行違反。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。プロパティ設定だけでは導入完了には至らない。

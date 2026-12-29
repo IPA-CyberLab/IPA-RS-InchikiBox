@@ -174,6 +174,7 @@ static void gateway(void) {
     unsigned id = (pc - GATE) / GateStride;
     if ((pc - GATE) % GateStride || id >= ApiCount || !imports[id])
         fail("unbound import", pc);
+    lookup_issues[running].current = id + 1;
     if (attach_issue.active)
         attach_issue.current = id + 1;
     u64 a[13] = {0}, sp = windows_arguments(services[id].arity, a);

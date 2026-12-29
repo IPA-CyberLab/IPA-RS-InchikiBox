@@ -132,11 +132,25 @@ static void report_denial(FaultReport fault) {
             say(" missing-library=");
             say(fault.lookup.library);
         }
+        if (fault.lookup.first_owner &&
+            (fault.lookup.first_owner != fault.lookup.owner ||
+             fault.lookup.first_symbol != fault.lookup.symbol)) {
+            say(" first-missing-export=");
+            say(fault.lookup.first_owner);
+            say("!");
+            say(fault.lookup.first_symbol);
+        }
         if (fault.lookup.owner && fault.lookup.symbol) {
             say(" missing-export=");
             say(fault.lookup.owner);
             say("!");
             say(fault.lookup.symbol);
+        }
+        if (fault.lookup.failed && fault.lookup.failed <= ApiCount) {
+            say(" prior-error=");
+            say(services[fault.lookup.failed - 1].name);
+            say("/");
+            hex(fault.lookup.code);
         }
     }
     report_attach_error();
