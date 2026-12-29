@@ -2783,3 +2783,7 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 実測で CPU を消費した一因は 512 命令ごとの制御待機照会。専用の同期要求中は依頼主が応答まで待機し、切断すると仲介が処理を中止する。実行可能スレッドがあり、仲介への照会対象がスレッド 0 の無期限のサービス制御待ちだけで、未完了 I/O も通知もない場合に限り非ブロック照会を省略する。スレッド切り替えは継続。タイマーや他の待機先がある場合は毎回仲介する。
 
 根拠は Linux man-pages オンライン版（同日確認）の [RLIMIT_CPU と RLIMIT_AS](https://man7.org/linux/man-pages/man2/getrlimit.2.html)、[ppoll](https://man7.org/linux/man-pages/man2/poll.2.html)、[CLOCK_MONOTONIC](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)。確認環境は 4.19.0-gvisor で物理ベアメタルは未検証。
+
+### 命令読み取り時の PE 探索
+
+2026-12-29。[PE32+ のイメージとセクション](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)。両インタープリターの実行属性付き読み取りでは、最後に使ったプロセス内モジュールの番号を先に試す。ページの実行権限、現在のベースと長さ、物理配置を毎回確認する。ホストポインター、命令列、権限を保持しない。予約アドレス、ページ境界をまたぐ読み取り、違反時は既存の解決処理に委ね、最初に読めなかったゲストアドレスを報告する。

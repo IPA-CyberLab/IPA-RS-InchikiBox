@@ -3023,3 +3023,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29、Linux x86-64。`tests/installer-slices` の自作 DLL は Machine 中で 60 万回の排他的論理和を行い、照会した CPU を MSI に返す。当初は停止通知の照会コストでプロセスが CPU 上限に達した。専用モードでの不要な照会を除いた後、両ゲストとも初期 1 枠と 2 枠では命令数で打ち切り、状態ファイル全体が不変。8 枠指定では `MsiInstallProduct=0` で終了 0、逆の ISA でファイル再読込に成功。8 枠を使い切った意味ではない。`tests/boundary.c` は所有者、読み取り封印、番号、改ざんした消費数、再使用、超過、期限の境界を検査する。ARM64 Linux はクロスビルドと ELF 監査。
 
 専用構成の測定手順。`tools/host && tools/unit && tests/installer-slices` の後、`tools/msi-profile --slices | tee build/msislice-profile.tsv`、`tests/msi-records --slices` を順に実行する。起動から終了までを各 3 回測る。新規ボリューム作成と別 ISA での検査は計測外。CPU 使用時間は wait4 のユーザーとシステムの合計、最大 RSS はプロセス群の合計ではない。欠損や不正な欄、重複、誤ハッシュを検出し、従来の `tools/msi-profile` の結果と別々に集計する。
+
+2026-12-29。Linux x86-64 の [8fffe097 での専用インストーラー計測](msislice-8fffe097-local.tsv) は両列各 3 件。CPU 時間は子を含むため個々のプロセスの上限と単純比較できない。ホスト ARM64 は別の試験として扱う。`tests/cpu.c` に読み取り不可の実行ページ、同じ番地での命令変更、権限変更、2 ページ目の拒否、解放と再ロード、実際の保持範囲、DLL 数が減った後の再参照を追加。localwait、systems、arena、保護された DLL の再読み込み、直接システムコール拒否と 3 構成の 4 セッション試験も通過。新規依存なし。
+
+補助参照の [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52488756519/job/162381291359) で `debugout` の `debugger=0 wide=8123 ansi=5432`、`rtlvectors` と `manywait` の値、`packetaccess` の 15 組が一致。`61153639` の Linux CI 両ホストも成功。日本語版 Windows 11 実測は未検証。

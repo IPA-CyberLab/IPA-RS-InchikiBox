@@ -316,11 +316,39 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
 static u8 *access_at(u64 addr, u64 n, int mode) {
     return resolve_address(addr, n, mode, 0);
 }
+// Below STACK only PE images can supply executable pages. Remember a
+// module slot, never a host pointer, fetched bytes or cached permissions.
+// An unload/reload at the same VA or a page policy change is visible on
+// the very next fetch. Use the general path for faults and split reads.
+static inline u8 *image_fetch(u64 addr, unsigned n) {
+    static unsigned hint;
+    if (addr >= STACK || addr - SHARED_USER < Page || n > Page - addr % Page)
+        return 0;
+    const Module *m = hint && hint <= library_count ? libraries + hint - 1 : &exe;
+    u64 off = addr - m->va;
+    if (!m->va || off >= m->extent) {
+        m = module_at(addr);
+        if (!m)
+            return 0;
+        hint = m == &exe ? 0 : 1 + (unsigned)(m - libraries);
+        off = addr - m->va;
+    }
+    if (!m->bytes || m->va % Page || off >= m->extent || n > m->extent - off ||
+        off >= module_room(m) || n > module_room(m) - off ||
+        !(mapped_mode(m, off / Page) & X))
+        return 0;
+    return image_table(m, off, n);
+}
 // Each instruction checks its complete operand before committing any
 // architectural changes. A null result terminates this instruction only.
 static u8 *cpu_access(u64 addr, unsigned n, int mode) {
     if (!n || n > 32)
         fail("CPU transfer length", n);
+    if (mode == X) {
+        u8 *bytes = image_fetch(addr, n);
+        if (bytes)
+            return bytes;
+    }
     return resolve_address(addr, n, mode, 1);
 }
 static u64 load(u64 a, unsigned n) {

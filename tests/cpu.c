@@ -420,6 +420,47 @@ static void near_returns(void) {
     pending_trap = handler_count = 0;
     save(STACK, 8, 0);
 }
+static void fetch_policy(void) {
+    static u8 first[Page * 2], second[Page];
+    const u64 base = 0x210000;
+    Module *m = &libraries[0];
+    CHECK(!library_count && !m->va);
+    library_count = handler_count = 1;
+    m->va = base;
+    m->extent = Page * 2;
+    m->bytes = first;
+    m->modes[0] = X;
+    first[0] = 0x11;
+    CHECK(cpu_access(base, 1, X) == first && cpu_access(base, 1, X)[0] == 0x11);
+    first[0] = 0x22;
+    CHECK(cpu_access(base, 1, X)[0] == 0x22);
+    CHECK(!cpu_access(base, 1, R) && pending_trap == GuestAccess && access_parameters[0] == 0);
+    pending_trap = 0;
+    m->modes[0] = R;
+    CHECK(!cpu_access(base, 1, X) && pending_trap == GuestAccess && access_parameters[0] == 8);
+    pending_trap = 0;
+    m->modes[0] = R | X;
+    CHECK(cpu_access(base + Page - 1, 1, X) == first + Page - 1);
+    CHECK(!cpu_access(base + Page - 1, 2, X) && pending_trap == GuestAccess &&
+          access_parameters[0] == 8 && access_parameters[1] == base + Page);
+    pending_trap = 0;
+    m->modes[1] = R | X;
+    CHECK(cpu_access(base + Page - 1, 2, X) == first + Page - 1);
+    m->va = 0;
+    CHECK(!cpu_access(base, 1, X) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    m->va = base;
+    m->bytes = second;
+    m->extent = Page;
+    m->retained = Page;
+    CHECK(cpu_access(base, 4, X) == second);
+    CHECK(!cpu_access(base + Page, 1, X) && pending_trap == GuestAccess);
+    pending_trap = 0;
+    library_count = 0;
+    CHECK(!cpu_access(base, 1, X) && pending_trap == GuestAccess);
+    *m = (Module){0};
+    pending_trap = handler_count = 0;
+}
 void boot(void) {
     static u8 bytes[2 * Page];
     exe.bytes = bytes;
@@ -432,6 +473,7 @@ void boot(void) {
     CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
     pending_trap = 0;
     arm = 0;
+    fetch_policy();
     clock_view();
     feature_view();
     wide_stacks();
