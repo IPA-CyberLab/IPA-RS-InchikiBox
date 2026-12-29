@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/ntclock && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    timeout 15 build/inchiki "tests/ntclock/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf 'frequency=1 monotonic=1 optional=1 preserved=1 cpu=1' | cmp - "$work/out"
+    echo "$arch NT, RTL and Win32 counters share one clock and expose valid guest CPU numbers"
+done

@@ -26,8 +26,10 @@ static u64 clock_api(unsigned id, const u64 *a) {
         u64 elapsed = uptime_ns() / 1000000;
         return id == ApiGetTickCount ? (u32)elapsed : elapsed;
     }
-    if (id == ApiQueryPerformanceCounter || id == ApiQueryPerformanceFrequency) {
-        save(destination, 8, id == ApiQueryPerformanceFrequency ? GuestFrequency : performance_ticks());
+    if (id == ApiQueryPerformanceCounter || id == ApiQueryPerformanceFrequency ||
+        id == ApiRtlQueryPerformanceCounter || id == ApiRtlQueryPerformanceFrequency) {
+        int frequency = id == ApiQueryPerformanceFrequency || id == ApiRtlQueryPerformanceFrequency;
+        save(destination, 8, frequency ? GuestFrequency : performance_ticks());
         return 1;
     }
     if (id == ApiGetSystemTimeAsFileTime || id == ApiGetSystemTimePreciseAsFileTime) {

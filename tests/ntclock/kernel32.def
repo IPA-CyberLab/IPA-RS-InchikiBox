@@ -1,0 +1,13 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetStdHandle
+GetModuleHandleW
+GetProcAddress
+SetLastError
+GetLastError
+Sleep
+GetActiveProcessorCount
+QueryPerformanceCounter
+QueryPerformanceFrequency
+WriteFile
+ExitProcess

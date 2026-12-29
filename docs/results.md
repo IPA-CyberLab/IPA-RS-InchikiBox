@@ -2968,3 +2968,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 の `tests/mailbox.c` で 1～8 スレッド計 510 通りの通常・短縮レコード混在を検査し、元の要求・応答に復元できた。番号超過、欠落データ、不正マスク、応答長の不整合は拒否。`tests/system-services` でクライアント 2 種とサービス 2 種の組合せ、`tests/network-services` で DNS、ルート、プロファイル、WPAD 検出と停止、未登録サービス拒否を確認。ローカルの ARM64 Linux はクロスビルドまで。
 
 [6630ebbb の Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52476879443/job/162341660300) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52476879443/job/162341660984) でともに成功。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52476879443/job/162341660696) は改訂版 `sharedtime` で `elapsed=1 utc=1 split=1 wide=1 exports=0011`、`widereserve` で `regions=2 pages=5 preserved=1 zero=1`。前者は Kernel32 の 2 関数が未公開、KernelBase で両方公開を表す。
+
+2026-12-29。Linux x86-64 で `tests/native-clock` は両ゲストで `frequency=1 monotonic=1 optional=1 preserved=1 cpu=1`。時刻の `exports=0011` も確認。`tests/ntlookup` の 40 名のうち ntdll は 15 名、Kernel32 は 8 名、KernelBase は 3 名を解決。合致はこの範囲のみ。時計、合成 DLL と別名の単体試験も通過。ローカルの Linux ARM64 はクロスビルドまで。
+
+別途 [b9b5c8ba の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52477198146/job/162342729578)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52477198146/job/162342729006)、[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52477198146/job/162342729450) が完了。両 Linux ホストと両ゲストの組み合わせで待機完了通知とタイマーを確認。

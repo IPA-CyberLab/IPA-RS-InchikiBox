@@ -49,6 +49,10 @@ static int contract_owner(const char *name) {
 static int module_exports(unsigned module, unsigned id) {
     if (services[id].module == module)
         return 1;
+    // The Win64 unwind entry points are present in both named DLLs.
+    if (module == Ntdll)
+        return id == ApiRtlCaptureContext || id == ApiRtlLookupFunctionEntry ||
+               id == ApiRtlVirtualUnwind || id == ApiRtlUnwindEx || id == ApiRtlUnwind;
     if (module != KernelBase || services[id].module != Kernel32)
         return 0;
     switch (id) {
@@ -105,6 +109,9 @@ static int module_exports(unsigned module, unsigned id) {
     case ApiGetLocalTime:
     case ApiGetTickCount64:
     case ApiGetSystemTimeAsFileTime:
+    case ApiGetSystemTimePreciseAsFileTime:
+    case ApiGetCurrentThreadStackLimits:
+    case ApiGetCurrentProcessorNumberEx:
     case ApiFileTimeToSystemTime:
     case ApiSystemTimeToFileTime:
     case ApiGetTimeZoneInformation:

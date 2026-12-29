@@ -92,6 +92,17 @@ static u32 native_sync(unsigned id, const u64 *a) {
     if (id == ApiNtCreateWaitCompletionPacket || id == ApiNtAssociateWaitCompletionPacket ||
         id == ApiNtCancelWaitCompletionPacket)
         return native_wait_packet(id, a);
+    if (id == ApiNtQueryPerformanceCounter) {
+        if (!a[0])
+            return NtFault;
+        access_at(a[0], 8, W);
+        if (a[1])
+            access_at(a[1], 8, W);
+        save(a[0], 8, performance_ticks());
+        if (a[1])
+            save(a[1], 8, GuestFrequency);
+        return 0;
+    }
     if (id == ApiNtQuerySystemTime) {
         if (!a[0])
             return NtFault;

@@ -2709,3 +2709,9 @@ Windows 11 Win64 の [作成](https://learn.microsoft.com/en-us/windows/win32/de
 ### 無期限のサービス待機の通信量
 
 `WaitBatch` は 512 命令ごとの切り替えで待機先と期限を確認する。制御要求とサービスの専用ポートだけは期限が無限のときに 16 バイトを 1 バイトで送る。`src/waitwire.h` でマスクと個数、ポート番号を検査して元の形式に復元後、従来どおり所有者、登録、待機可能な状態を検査する。応答は従来のヘッダーにある起床マスクと制御番号を使用し、この場合に固定で空の 8 バイトだけを省く。一般のイベント、I/O、タイマーと期限指定は変更しない。スケジュールの間隔、セッションの IPC 上限 65536、CPU 命令数上限、外部通信の禁止は変更していない。
+
+### ntdll の時計と公開先
+
+[NtQueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntqueryperformancecounter)（2021-03-22）、[GetCurrentProcessorNumberEx](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessornumberex)、[RtlCaptureContext](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlcapturecontext)、[RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind)（各 2024-02-22）を参照。NtQueryPerformanceCounter はカウンター出力を必須とし、任意の周波数出力も書き込み前に確認する。Rtl と Win32 の照会は同じセッション基準と 10 MHz の仮想周波数を参照する。プロセッサー番号には既存のゲストのグループと論理 CPU 数を使う。
+
+Windows Server 2025 x64 の `ntlookup` と `sharedtime` で測定した関数ごとの公開先を反映。例外の展開に使う実装済み 5 関数を ntdll からも呼べるようにした。時刻関数 QueryInterruptTime と QueryInterruptTimePrecise の公開先は KernelBase に修正。未測定の全関数を一括で転送する動作は加えていない。

@@ -85,8 +85,10 @@ static u64 platform_api(unsigned id, const u64 *a) {
         save(a[0], 8, stack_allocation(running));
         save(a[1], 8, stack_top(running));
         return 0;
+    case ApiRtlGetCurrentProcessorNumber:
     case ApiGetCurrentProcessorNumber:
         return running % GuestCpus;
+    case ApiRtlGetCurrentProcessorNumberEx:
     case ApiGetCurrentProcessorNumberEx:
         save(a[0], 4, (running % GuestCpus) << 16);
         return 0;
