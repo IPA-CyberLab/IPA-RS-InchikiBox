@@ -12,9 +12,10 @@ mode=--system-services
 host=guest/system
 selected=()
 peers=0
-if [[ $# == 1 && $1 == --peers-128 ]]; then
+if [[ $# == 1 && ( $1 == --peers-128 || $1 == --catalog-128 ) ]]; then
     peers=1
     selected=(--install-slices 8 --retain-msi-dlls)
+    if [[ $1 == --catalog-128 ]]; then selected+=(--install-catalog); fi
     host=guest/installer
     set -- --service-128
 elif [[ $# == 1 && ( $1 == --installer-128 || $1 == --sliced-128 || $1 == --resident-128 ) ]]; then

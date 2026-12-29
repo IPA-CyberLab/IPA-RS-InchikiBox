@@ -104,7 +104,8 @@ static u64 service_api(unsigned id, const u64 *a) {
     if (system_services && process_id == 8 && package_request &&
         running == service_threads[InstallerPort].thread &&
         (id == ApiOpenSCManagerW || id == ApiOpenServiceW || id == ApiCloseServiceHandle ||
-         id == ApiQueryServiceStatus || id == ApiQueryServiceStatusEx))
+         id == ApiQueryServiceStatus || id == ApiQueryServiceStatusEx ||
+         (install_catalog && (id == ApiQueryServiceConfigW || id == ApiQueryServiceConfig2W))))
         m.c = package_request;
     switch (id) {
     case ApiOpenSCManagerW:
@@ -154,18 +155,25 @@ static u64 service_api(unsigned id, const u64 *a) {
         return rpc(&m);
     }
     case ApiQueryServiceConfig2W: {
-        if ((u32)a[1] != 1)
+        int delay = (u32)a[1] == 3;
+        if (!delay && (u32)a[1] != 1)
             return error(50);
         if (!a[4] || (!a[2] && (u32)a[3]))
             return error(87);
         access_at(a[4], 4, W);
         m.op = ScConfig;
-        m.view = ServiceDescription;
+        m.view = delay ? ReadDelay : ServiceDescription;
         m.a = (u32)a[3];
         if (!rpc(&m)) {
             if (m.error == 122)
                 save(a[4], 4, m.b);
             return 0;
+        }
+        if (delay) {
+            if (m.n != 4 || (u32)a[3] < 4 || !a[2])
+                fail("invalid service startup delay record", m.n);
+            memcpy(access_at(a[2], 4, W), m.data, 4);
+            return 1;
         }
         if (m.n < 8 || m.n > (u32)a[3] || !a[2] || (m.n & 1) || m.n > 8 + 2 * NameUnits ||
             decode(m.data, 8) != (m.n == 8 ? 0 : 8) || (m.n > 8 && decode(m.data + m.n - 2, 2)))

@@ -538,6 +538,14 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--install-catalog")) {
+            if (install_catalog)
+                fail("repeated --install-catalog", 0);
+            install_catalog = 1;
+            files++;
+            count--;
+            continue;
+        }
         if (same_option((char *)files[0], "--install-usage")) {
             if (install_usage)
                 fail("repeated --install-usage", 0);
@@ -697,6 +705,8 @@ void boot(long *args) {
     int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
     start_installed = count == 4 && same_option((char *)files[0], "--install-start-service");
     split_network = count == 4 && same_option((char *)files[0], "--install-with-peers");
+    if (install_catalog && !split_network)
+        fail("--install-catalog requires --install-with-peers", 0);
     if (split_network && (installer_only || !install_slices || programs[2].count))
         fail("--install-with-peers requires install slices and an independent network host", 0);
     install_service = split_network || start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
@@ -757,7 +767,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

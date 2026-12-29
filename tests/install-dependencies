@@ -8,15 +8,23 @@ tools/preflight build/inchiki
 suite=msideps
 flag=--dependencies
 split=0
+check=msideps
+reason=manager-access
 if [[ $# == 1 && $1 == --start ]]; then
     suite=msiflow
     flag=--flow
+elif [[ $# == 1 && $1 == --catalog ]]; then
+    split=1
+    suite=msiscmview
+    check=msiscmview
+    flag=--catalog
+    reason=operation-access
 elif [[ $# == 1 && $1 == --peers ]]; then
     split=1
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,filelink,loadmeta,msistart} guest/system guest/installer guest/network; do
+for d in "tests/$check" tests/{msidll,services,scquery,msisetup,msisize,filelink,loadmeta,msistart} guest/system guest/installer guest/network; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
@@ -57,7 +65,7 @@ for cpu in x86_64 aarch64; do
     cp "build/$suite/$cpu/Files.msi" "$msi"
     chmod 0400 "$msi"
     first=(--dynamic --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll")
-    both=("${first[@]}" --msi-action Quality --peer-dll "tests/msideps/$cpu/Check.dll")
+    both=("${first[@]}" --msi-action Quality --peer-dll "tests/$check/$cpu/Check.dll")
     install=(--install-service "$client" "$server")
     if ((split)); then
         install=(--install-slices 8 --retain-msi-dlls --install-with-peers "$client"
@@ -78,6 +86,16 @@ for cpu in x86_64 aarch64; do
         expect 255 '' "${state[@]}" --msi-media "$msi" "${both[@]}" --process-dll 3 "tests/msidll/$other/Actions.dll" "${install[@]}"
         grep -q 'independent network host' "$work/log"
         [[ "$before" == "$(sha256sum "$v")" ]]
+        if [[ $suite == msiscmview ]]; then
+            expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$msi" "${both[@]}" --install-usage "${install[@]}"
+            grep -Fxq 'inchiki: installer service query reason=manager-access' "$work/log"
+            expect 255 '' --install-catalog --install-catalog "$client"
+            grep -q 'repeated --install-catalog' "$work/log"
+            expect 255 '' --install-catalog "$client"
+            grep -q 'requires --install-with-peers' "$work/log"
+            [[ "$before" == "$(sha256sum "$v")" ]]
+            install=(--install-catalog "${install[@]}")
+        fi
     elif [[ $suite == msideps ]]; then
         # The fixture first attempts a prohibited manager access mask
         # and then asks for status. The first denial takes precedence.
@@ -108,9 +126,9 @@ for cpu in x86_64 aarch64; do
         grep -Eq '^inchiki: usage network elapsed-ns=[1-9][0-9]* .* exit=0$' "$work/log"
         grep -Eq '^inchiki: usage installer .* issued=[1-8] exit=0$' "$work/log"
         grep -Eq '^inchiki: usage client .* exit=0$' "$work/log"
-        grep -Fxq 'inchiki: installer service query reason=manager-access' "$work/log"
+        grep -Fxq "inchiki: installer service query reason=$reason" "$work/log"
         [[ $(wc -l < "$work/log") == 4 ]]
-        echo "MSI $cpu dedicated installer and $other live network host"
+        echo "MSI $cpu dedicated installer and $other live network host checked $suite"
     else
         expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]}"
     fi

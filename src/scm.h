@@ -357,9 +357,12 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
 // only read-only queries about this session's shared service group during
 // the claimed request. Do not delegate service control to the worker.
 static int installer_owner(unsigned owner, unsigned request);
+#include "installcatalog.h"
 static unsigned check_installer_query(unsigned owner, Message *m, unsigned n) {
     if (!installer_owner(owner, m->c) || !network_services || service_group.count != SharedServices)
         return 5;
+    if (install_catalog)
+        return catalog_request(m, n);
     switch (m->op) {
     case ScManager:
         if (m->a & ~1u || n)

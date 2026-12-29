@@ -966,3 +966,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。専用インストーラーの処理枠、待機最適化、`tests/msislice` と計測は独自実装、MIT。自作 DLL は LLVM 18.1.3 の既存のビルド用構成、CRT なし。自作 MSI 作成器へ渡し、同じ列の DLL とパッケージのハッシュを両ホストで検査する。第三者の配布物、ライブラリ、ホスト呼び出し許可の追加なし。
 
 2026-12-29。`tests/msiresident` のクライアントと DLL、合成 MSI の作成器、モードと検査は独自の MIT コード。既存の LLVM 18.1.3 による両 ISA の CRT なし PE。外部の実行環境・製品ファイル・ライブラリの追加なし。
+
+2026-12-29。`src/installcatalog.h`、管理要求の仲介、`tests/msiscmview` は MIT 自作。`tools/msiscmview-probe` で審査済みの LLVM 18.1.3 により自作 C と .def から CRT なし AMD64・ARM64 DLL を各 1 回生成。`tools/author-msi --catalog` で既存の自作サービス PE、先行 DLL とともに試験用 MSI へ格納。各 DLL は同ディレクトリの SHA256SUMS、各 MSI は PACKAGES.sha256 に固定。テストリポジトリに自作 DLL を保持し MSI は試験時のみ生成する。サーバー・顧客へテスト DLL や外部製品を同梱しない。新規の第三者依存はない。

@@ -3041,3 +3041,18 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64、`tests/scm.c` で未引受、所有者違い、無効・不足権限、停止中・実行中、解放済みを確認。`tests/install-dependencies` で自作 x64/ARM64 DLL の明示的な管理権限拒否後、診断指定時だけ 1 行で最初の拒否を返した。失敗時に両 ISA ともボリューム不変。直接システムコール、4 構成の並行 4 セッション隔離、両 PE の通常の依存関係照会、インストール、別 ISA からの再読込も合格。ARM64 本体はクロスビルドと ELF 監査。
 
 2026-12-29。Linux x86-64。`tests/install-dependencies --peers` でクライアント・インストーラー x64 とネットワーク ARM64、およびその逆を実行。4 名を 1 件ずつ存在しない名前に変えた MSI は 1603、スコープの状態不変。正常時は 0。別 ISA から状態とファイルを再読込し、保存済みの自作サービスを起動・停止。`tests/scm.c` で所有者違いのサービス登録・応答・状態変更、別ポート待機、MSI 読み取り権限、PID、命令枠を確認。`tests/install-tenants --peers-128` は 4 セッション同時、双方向の DLL 同期、ファイル・共有メモリ・UDP 分離、未承認 PE 4 件、スコープ取り違え 8 件の拒否に合格。従来 4 構成の並行試験、直接 syscall と svc 拒否、待機・サービス・DLL 回帰も合格。ARM64 ホスト用はクロスビルドと ELF 監査。
+
+2026-12-29。`tools/msiscmview-probe`（検査 DLL）、`tools/author-msi --catalog`（MSI）と `tests/install-dependencies --catalog` を使用。Linux x86-64 で両ゲストを実行。カタログ指定なしでは先行承認 DLL があっても管理オブジェクトを開けず失敗。明示時は実際の他プロセス PID、構成、説明、遅延なしを確認。状態照会だけのハンドルでは構成を読めず、全権指定でも実サービスの停止・起動・削除・説明の変更を拒否。各サービス名を差し替えた 4 件ずつはロールバック。正規の自作 MSI は終了 0、別 ISA からの再読込、再起動と停止に合格。`tests/scm.c` では要求、所有者、世代、マスク、状態、イメージ名、公開後の失効を検証。6 構成で各 4 セッションの並行試験、8 件ずつのスコープ入替拒否、直接 syscall と svc 拒否を確認。ARM64 ホスト用 ELF をクロスビルド・監査。
+
+### 2026-12-29 自作 MSI の処理枠を両ホストで測定
+
+[8fffe097](msislice-8fffe097-ci.tsv)、[24784463](msislice-24784463-ci.tsv)、[fb51b9ec](msislice-fb51b9ec-ci.tsv)、[c3280bf9](msislice-c3280bf9-ci.tsv) に GitHub Actions Linux ランナーの実測を保存。Windows 比較、ベアメタル、デスクトップ操作の測定は含まない。各版の `tools/msi-profile --slices` を実行した 2 ジョブについて、実行 ID、ジョブ ID、名前、コミット、成功を照合。ジョブ名と ID を先頭に付けたログを各コミットで `tools/msi-records ci --slices` に通した。列ごとに同一 SHA-256、全 48 回で `MsiInstallProduct=0`、終了 0、別 ISA のクライアントで再読込成功。
+
+| コミットと Linux 実行ログ | x86-64 → x64 | x86-64 → ARM64 | ARM64 → x64 | ARM64 → ARM64 |
+|---|---:|---:|---:|---:|
+| 8fffe097 [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52490521866/job/162387224853) [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52490521866/job/162387224863) | 374.44 | 201.82 | 489.28 | 311.06 |
+| 24784463 [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52491199230/job/162389510241) [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52491199230/job/162389510359) | 393.14 | 213.41 | 357.34 | 232.56 |
+| fb51b9ec [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52492422248/job/162393627850) [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52492422248/job/162393627834) | 225.62 | 143.51 | 360.06 | 241.91 |
+| c3280bf9 [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52493237526/job/162396408138) [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52493237526/job/162396407715) | 246.55 | 162.23 | 355.16 | 237.05 |
+
+各値は稼働ホスト → ゲスト、3 回の経過時間の中央値（ms）。TSV に CPU 時間、最大 RSS、MSI ハッシュ、試行番号を保持する。共有ランナーの変動を含み、単一の変更の効果は切り分けられない。`msislice` は自作の計算負荷試験で、実製品の導入時間は別途記録する。

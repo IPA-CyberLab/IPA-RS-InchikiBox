@@ -522,6 +522,103 @@ static void installer_queries(void) {
     memset(&service_group, 0, sizeof service_group);
     service_mode = network_services = system_services = 0;
 }
+static void catalog_rights(void) {
+    static const u32 cases[][3] = {
+        {0, 1, 0}, {0x80000000, 0x20015, 0x2008d}, {0x40000000, 0x20023, 0x20002},
+        {0x20000000, 0x20009, 0x20170}, {0x10000000, ManagerAccess, ServiceAccess},
+        {0x02000000, ManagerAccess, ServiceAccess}, {0xc0000000, 0x20037, 0x2008f},
+        {0x80000002, 0x20017, 0x2008f}, {0x20000004, 0x2000d, 0x20174},
+        {0x02000004, ManagerAccess, ServiceAccess}};
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; i++) {
+        u32 result;
+        CHECK(catalog_mask(cases[i][0], 1, &result) && result == cases[i][1]);
+        CHECK(catalog_mask(cases[i][0], 0, &result) && result == cases[i][2]);
+        for (unsigned manager = 0; manager <= 1; manager++) {
+            result = 77;
+            CHECK(!catalog_mask(cases[i][0] | 0x01000000, manager, &result));
+            CHECK(!catalog_mask(cases[i][0] | 0x00100000, manager, &result));
+            CHECK(!catalog_mask(cases[i][0] | 0x04000000, manager, &result));
+            CHECK(!catalog_mask(cases[i][0] | 0x200, manager, &result));
+            CHECK(result == 77);
+        }
+    }
+}
+static void private_catalog(void) {
+    catalog_rights();
+    net_host.active = InstallerPort + 1;
+    net_host.number = 41;
+    net_host.claimed = 1;
+    install_service = 1;
+    install_slices = 8;
+    Message m = {.op = ScManager, .a = ManagerAccess, .c = 41};
+    CHECK(installer_query(1, &m, 0) == 5);
+    install_catalog = 1;
+    CHECK(installer_query(0, &m, 0) == 5 && installer_query(2, &m, 0) == 5);
+    m.a |= 0x40;
+    CHECK(installer_query(1, &m, 0) == 5);
+    m.a = 0x80000000;
+    CHECK(!installer_query(1, &m, 0));
+    u64 reader = m.value;
+    CHECK(sc_handle(1, reader)->access == 0x20015);
+    m = (Message){.op = ScOpen, .value = reader, .a = 0x80000000, .b = 16, .c = 41};
+    memcpy(m.data, u"Dnscache", 16);
+    CHECK(!installer_query(1, &m, 16) && sc_handle(1, m.value)->access == 0x2008d);
+    m = (Message){.op = ScQuery, .value = m.value, .c = 41};
+    CHECK(!installer_query(1, &m, 28) && decode(m.data + 4, 4) == ServiceRunning);
+    m = (Message){.op = ScOpen, .value = reader, .a = 0x20000000, .b = 16, .c = 41};
+    memcpy(m.data, u"Dnscache", 16);
+    CHECK(!installer_query(1, &m, 16) && sc_handle(1, m.value)->access == 0x20170);
+    m = (Message){.op = ScQuery, .value = m.value, .c = 41};
+    CHECK(installer_query(1, &m, 28) == 5);
+    m = (Message){.op = ScManager, .a = ManagerAccess, .c = 41};
+    CHECK(!installer_query(1, &m, 0));
+    u64 manager = m.value;
+    CHECK(!sc_handle(0, manager) && !sc_handle(2, manager));
+    m = (Message){.op = ScOpen, .value = manager, .a = ServiceAccess, .b = 16, .c = 40};
+    memcpy(m.data, u"Dnscache", 16);
+    CHECK(installer_query(1, &m, 16) == 5);
+    m.c++;
+    m.a |= 0x200;
+    CHECK(installer_query(1, &m, 16) == 5);
+    m.a = ServiceAccess;
+    CHECK(installer_query(1, &m, 15) == 87);
+    CHECK(!installer_query(1, &m, 16));
+    u64 item = m.value;
+    CHECK(sc_handle(1, item) && sc_handle(1, item)->kind == CatalogItem);
+    m = (Message){.op = ScQuery, .value = item, .c = 41};
+    CHECK(!installer_query(1, &m, 36) && decode(m.data + 28, 4) == guest_pid(2));
+    service_filename(&network_image, "peer.exe");
+    m = (Message){.op = ScConfig, .value = item, .c = 41};
+    CHECK(installer_query(1, &m, 0) == 122 && m.b > 64 && m.c == 41);
+    m.a = m.b;
+    m.b = 0;
+    CHECK(!installer_query(1, &m, 0) && m.n == m.a && m.c == 41);
+    CHECK(decode(m.data + 4, 4) == 2 && decode(m.data + 16, 8) == 64);
+    static const u16 path[] = u"C:\\Inchiki\\peer.exe";
+    for (unsigned i = 0; i < sizeof path / sizeof *path; i++)
+        CHECK(decode(m.data + 64 + 2 * i, 2) == path[i]);
+    const unsigned forbidden[] = {ScControl, ScStart, ScCreate, ScDelete, ScRegister, ScReport};
+    for (unsigned i = 0; i < sizeof forbidden / sizeof *forbidden; i++) {
+        m = (Message){.op = forbidden[i], .value = item, .c = 41};
+        CHECK(installer_query(1, &m, 0) == 5);
+    }
+    m = (Message){.op = ScConfig, .value = item, .view = ChangeDescription, .c = 41};
+    CHECK(installer_query(1, &m, 0) == 5);
+    m.view = KeepDescription;
+    CHECK(installer_query(1, &m, 0) == 5);
+    CHECK(!scm.control && !scm.issued && service_group.entries[0].status[1] == ServiceRunning);
+    m = (Message){.op = ScQuery, .value = item, .c = 41};
+    net_host.installed = 1;
+    CHECK(installer_query(1, &m, 36) == 5);
+    net_host.installed = 0;
+    release_installer_handles();
+    CHECK(!sc_handle(1, item) && !sc_handle(1, manager));
+    CHECK(installer_query(1, &m, 36) == 6);
+    net_host.active = net_host.number = net_host.claimed = 0;
+    install_service = install_catalog = install_slices = 0;
+    installer_refusal = QueryOK;
+    memset(&network_image, 0, sizeof network_image);
+}
 static void split_hosts(void) {
     service_mode = network_services = system_services = split_network = 1;
     clients = 3;
@@ -575,6 +672,7 @@ static void split_hosts(void) {
         CHECK(m.error == 5 && !net_host.ready);
     }
     net_host.phase = NetServing;
+    private_catalog();
     channels[2].pid = 1;
     Message *wait = &channels[2].pending;
     *wait = (Message){.op = WaitBatch, .n = (NetworkPorts + 1) * 16};
