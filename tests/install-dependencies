@@ -128,6 +128,9 @@ for cpu in x86_64 aarch64; do
         grep -Eq '^inchiki: usage client .* exit=0$' "$work/log"
         grep -Fxq "inchiki: installer service query reason=$reason" "$work/log"
         [[ $(wc -l < "$work/log") == 4 ]]
+        # The broker knows the policy outcome before replying to the
+        # waiting client, so it remains available even on a late failure.
+        [[ $(head -1 "$work/log") == "inchiki: installer service query reason=$reason" ]]
         echo "MSI $cpu dedicated installer and $other live network host checked $suite"
     else
         expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$msi" "${both[@]}" "${install[@]}"

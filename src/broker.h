@@ -813,10 +813,39 @@ static void handle_request(unsigned i) {
     m->n = done;
     respond(c);
 }
-// LP64 wait4 reports per-process consumption even for a signalled
-// child. No guest addresses, strings, or instruction history in this line.
-static int install_usage;
-static void usage_number(const char *field, u64 value) {
+// Bound and submit each diagnostic as a single line. An installer may
+// consume its last CPU tick before wait4 finishes reporting every child.
+static int install_usage, policy_reported;
+static void report_query_policy(unsigned result) {
+    if (!install_usage || policy_reported ||
+        (!installer_refusal && !inactive_dependency && !(install_catalog && result)))
+        return;
+    static const char *const lines[] = {
+        [QueryOK] = "inchiki: installer service query reason=inactive-service\n",
+        [QueryScope] = "inchiki: installer service query reason=request-scope\n",
+        [QueryUnknown] = "inchiki: installer service query reason=unknown-service\n",
+        [QueryInvalid] = "inchiki: installer service query reason=invalid-query\n",
+        [QueryManagerAccess] = "inchiki: installer service query reason=manager-access\n",
+        [QueryServiceAccess] = "inchiki: installer service query reason=service-access\n",
+        [QueryOperationAccess] = "inchiki: installer service query reason=operation-access\n",
+        [QueryUnsupported] = "inchiki: installer service query reason=unsupported-configuration\n"};
+    say(installer_refusal || inactive_dependency ? lines[installer_refusal] :
+        "inchiki: installer service query reason=no-refusal\n");
+    policy_reported = 1;
+}
+typedef struct {
+    unsigned used;
+    char text[Chunk + 1];
+} UsageLine;
+static void usage_text(UsageLine *line, const char *s) {
+    while (*s) {
+        if (line->used == Chunk)
+            fail("resource summary size", line->used);
+        line->text[line->used++] = *s++;
+    }
+    line->text[line->used] = 0;
+}
+static void usage_number(UsageLine *line, const char *field, u64 value) {
     char text[21];
     unsigned pos = sizeof text;
     text[--pos] = 0;
@@ -824,35 +853,30 @@ static void usage_number(const char *field, u64 value) {
         text[--pos] = '0' + value % 10;
         value /= 10;
     } while (value);
-    say(field);
-    say(text + pos);
+    usage_text(line, field);
+    usage_text(line, text + pos);
 }
+// LP64 wait4 reports consumption even for a signalled child.
 static void report_install_usage(unsigned slot, unsigned status, const long *r) {
     u64 elapsed = monotonic() - session_start;
-    say(slot == 2 ? "inchiki: usage network" :
-        slot ? "inchiki: usage installer" : "inchiki: usage client");
-    usage_number(" elapsed-ns=", elapsed);
-    usage_number(" user-us=", (u64)r[0] * 1000000 + r[1]);
-    usage_number(" system-us=", (u64)r[2] * 1000000 + r[3]);
-    if (r[4] > 0)
-        usage_number(" maxrss-kib=", r[4]);
     if (slot == 1)
-        usage_number(" issued=", issued_slice);
+        report_query_policy(0);
+    UsageLine line = {0};
+    usage_text(&line, slot == 2 ? "inchiki: usage network" :
+               slot ? "inchiki: usage installer" : "inchiki: usage client");
+    usage_number(&line, " elapsed-ns=", elapsed);
+    usage_number(&line, " user-us=", (u64)r[0] * 1000000 + r[1]);
+    usage_number(&line, " system-us=", (u64)r[2] * 1000000 + r[3]);
+    if (r[4] > 0)
+        usage_number(&line, " maxrss-kib=", r[4]);
+    if (slot == 1)
+        usage_number(&line, " issued=", issued_slice);
     if (status & 127)
-        usage_number(" signal=", status & 127);
+        usage_number(&line, " signal=", status & 127);
     else
-        usage_number(" exit=", status >> 8);
-    say("\n");
-    if (slot == 1 && (installer_refusal || inactive_dependency)) {
-        say("inchiki: installer service query reason=");
-        static const char *const reasons[] = {
-            [QueryOK] = "inactive-service", [QueryScope] = "request-scope",
-            [QueryUnknown] = "unknown-service", [QueryInvalid] = "invalid-query",
-            [QueryManagerAccess] = "manager-access", [QueryServiceAccess] = "service-access",
-            [QueryOperationAccess] = "operation-access"};
-        say(reasons[installer_refusal]);
-        say("\n");
-    }
+        usage_number(&line, " exit=", status >> 8);
+    usage_text(&line, "\n");
+    say(line.text);
 }
 static _Noreturn void broker(void) {
     for (unsigned i = 0; i < clients; i++) {

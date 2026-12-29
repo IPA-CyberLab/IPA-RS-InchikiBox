@@ -3060,3 +3060,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/scm.c` のアクセス権 10 組をサービス管理オブジェクトとサービスの両方で検証。各組に対する許可外 4 ビットの個別混入、読み取りと実行の照会結果の違いを確認。ARM64 用本体はクロスビルドと ELF 監査に合格。
 
 2026-12-29。Linux x86-64 で `tests/validate-product`。自作の x64・ARM64 用 PE で製品 ID の各 12 ケースについて、既存値、欠落、文字種、長さ、入力長の保持、出力を比較。不明なファイル処理を含む MSI は両 ISA で 50、終了 1、ボリューム不変、診断は `file-sequence`。`tests/install-sequence`、`tests/installer-choice`、`tests/installer-media` に合格。ARM64 本体はクロスビルドと ELF 監査。`tests/msipid/expected.txt` は独自試験の暫定期待値。Windows 上の比較計測を別途行う。
+
+2026-12-29。Linux x86-64 で `tests/network-services` の自作照会 PE と共有サービス PE を x64・ARM64 の全 4 通りで実行。4 サービスに各 4 項目、権限・未対応・解放後・長さ 0/3/8・隣接領域の保持を検査。`tests/scm.c`、`tests/mailbox.c`、`tests/install-dependencies --catalog` および 6 構成のインストーラー分離試験に合格。Linux ARM64 向けはクロスビルドと ELF 監査のみ。

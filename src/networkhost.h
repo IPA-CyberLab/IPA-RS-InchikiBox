@@ -327,6 +327,7 @@ static unsigned net_host_receive(unsigned index, Message *m, unsigned capacity) 
     m->n = ServiceRequestBytes;
     return 0;
 }
+static void report_query_policy(unsigned result);
 static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
     if (n || net_host.active != index + 1 || !net_host.claimed || m->a != net_host.number)
         return 87;
@@ -353,8 +354,10 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
             q->a = value;
         }
     }
-    if (index == InstallerPort)
+    if (index == InstallerPort) {
+        report_query_policy(status);
         release_installer_handles();
+    }
     q->value = status;
     q->n = 0;
     net_host.active = net_host.claimed = 0;

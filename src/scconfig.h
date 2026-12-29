@@ -5,7 +5,13 @@ enum { ScStored = 128, ScQueryAccess = 1, ScQueryStatus = 4 };
 static ScRecord live_config;
 // A description is data only. It never selects a loader, executable,
 // account, command, resource file, dependency or start policy.
-enum { ServiceDescription = 1, ChangeDescription, KeepDescription, ReadDelay, ScChangeAccess = 2 };
+enum {
+    ServiceDescription = 1, ChangeDescription, KeepDescription, ReadDelay, ReadServiceSid,
+    ReadFailureFlag, ReadProtection, ReadUnknown, ScChangeAccess = 2
+};
+static int sc_number_view(unsigned view) {
+    return view >= ReadDelay && view <= ReadProtection;
+}
 static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
     if (m->b || m->c)
         return 87;
@@ -34,7 +40,7 @@ static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
         m->value = 1;
         return 0;
     }
-    if (m->view == ReadDelay) {
+    if (sc_number_view(m->view)) {
         if (!(h->access & ScQueryAccess))
             return 5;
         if (n)
@@ -45,8 +51,10 @@ static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
             m->b = 4;
             return 122;
         }
-        // Every network group member is launched at the startup barrier.
-        // Deferred service startup is not configured for this group.
+        // These launch records are created by configure_group. They
+        // start at the barrier with no per-service SID, failure actions
+        // or protected launch. They cannot be reconfigured by a PE.
+        // Never infer these attributes for a saved or deferred service.
         encode(m->data, 4, 0);
         m->n = 4;
         m->value = 1;

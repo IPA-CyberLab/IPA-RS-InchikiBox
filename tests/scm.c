@@ -587,16 +587,35 @@ static void private_catalog(void) {
     CHECK(sc_handle(1, item) && sc_handle(1, item)->kind == CatalogItem);
     m = (Message){.op = ScQuery, .value = item, .c = 41};
     CHECK(!installer_query(1, &m, 36) && decode(m.data + 28, 4) == guest_pid(2));
+    installer_refusal = QueryOK;
     service_filename(&network_image, "peer.exe");
     m = (Message){.op = ScConfig, .value = item, .c = 41};
     CHECK(installer_query(1, &m, 0) == 122 && m.b > 64 && m.c == 41);
     m.a = m.b;
     m.b = 0;
     CHECK(!installer_query(1, &m, 0) && m.n == m.a && m.c == 41);
+    CHECK(!installer_refusal);
     CHECK(decode(m.data + 4, 4) == 2 && decode(m.data + 16, 8) == 64);
     static const u16 path[] = u"C:\\Inchiki\\peer.exe";
     for (unsigned i = 0; i < sizeof path / sizeof *path; i++)
         CHECK(decode(m.data + 64 + 2 * i, 2) == path[i]);
+    for (unsigned view = ReadDelay; view <= ReadProtection; view++) {
+        m = (Message){.op = ScConfig, .value = item, .view = view, .c = 41, .a = 3};
+        CHECK(installer_query(1, &m, 0) == 122 && m.b == 4 && !m.n && !installer_refusal);
+        m.a = 4;
+        m.b = 0;
+        encode(m.data, 4, 99);
+        CHECK(!installer_query(1, &m, 0) && m.n == 4 && !decode(m.data, 4) && !installer_refusal);
+        ScHandle unlisted = {.kind = ScStored, .access = ScQueryAccess};
+        m.c = 0;
+        CHECK(sc_extra(&unlisted, &m, 0) == 50);
+        unlisted.kind = GroupHandle;
+        unlisted.access = ScQueryStatus;
+        CHECK(sc_extra(&unlisted, &m, 0) == 5);
+    }
+    m = (Message){.op = ScConfig, .value = item, .view = ReadUnknown, .c = 41};
+    CHECK(installer_query(1, &m, 0) == 50 && installer_refusal == QueryUnsupported);
+    installer_refusal = QueryOK;
     const unsigned forbidden[] = {ScControl, ScStart, ScCreate, ScDelete, ScRegister, ScReport};
     for (unsigned i = 0; i < sizeof forbidden / sizeof *forbidden; i++) {
         m = (Message){.op = forbidden[i], .value = item, .c = 41};

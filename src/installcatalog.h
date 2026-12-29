@@ -88,7 +88,9 @@ static unsigned catalog_request(Message *m, unsigned n) {
         int defer = 0;
         return group_action(&read, m, n, &defer);
     }
-    if (n || m->b || (m->view && m->view != ServiceDescription && m->view != ReadDelay))
+    if (m->view == ReadUnknown && !n && !m->b)
+        return (read.access & ScQueryAccess) ? 50 : 5;
+    if (n || m->b || (m->view && m->view != ServiceDescription && !sc_number_view(m->view)))
         return 5;
     unsigned token = m->c;
     m->c = 0;

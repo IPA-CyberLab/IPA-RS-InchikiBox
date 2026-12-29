@@ -394,7 +394,7 @@ static unsigned check_installer_query(unsigned owner, Message *m, unsigned n) {
 static int installer_in_progress(unsigned owner);
 enum InstallerQueryError {
     QueryOK, QueryScope, QueryUnknown, QueryInvalid, QueryManagerAccess, QueryServiceAccess,
-    QueryOperationAccess
+    QueryOperationAccess, QueryUnsupported
 };
 static enum InstallerQueryError installer_refusal;
 static int inactive_dependency;
@@ -402,9 +402,12 @@ static unsigned installer_query(unsigned owner, Message *m, unsigned n) {
     unsigned status = check_installer_query(owner, m, n);
     if (!network_services || !installer_in_progress(owner))
         return status;
-    if (status && !installer_refusal) {
+    // A required-length probe is part of a successful Win32 query.
+    if (status && !installer_refusal && !(m->op == ScConfig && status == 122)) {
         if (!installer_owner(owner, m->c))
             installer_refusal = QueryScope;
+        else if (status == 50 && m->op == ScConfig)
+            installer_refusal = QueryUnsupported;
         else if (status != 5)
             installer_refusal = status == 1060 ? QueryUnknown : QueryInvalid;
         else if (m->op == ScManager)

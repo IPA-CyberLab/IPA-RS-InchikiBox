@@ -155,23 +155,31 @@ static u64 service_api(unsigned id, const u64 *a) {
         return rpc(&m);
     }
     case ApiQueryServiceConfig2W: {
-        int delay = (u32)a[1] == 3;
-        if (!delay && (u32)a[1] != 1)
-            return error(50);
+        switch ((u32)a[1]) {
+        case 1: m.view = ServiceDescription; break;
+        case 3: m.view = ReadDelay; break;
+        case 4: m.view = ReadFailureFlag; break;
+        case 5: m.view = ReadServiceSid; break;
+        case 12: m.view = ReadProtection; break;
+        default:
+            if (!install_catalog || !m.c)
+                return error(50);
+            m.view = ReadUnknown;
+            break;
+        }
         if (!a[4] || (!a[2] && (u32)a[3]))
             return error(87);
         access_at(a[4], 4, W);
         m.op = ScConfig;
-        m.view = delay ? ReadDelay : ServiceDescription;
         m.a = (u32)a[3];
         if (!rpc(&m)) {
             if (m.error == 122)
                 save(a[4], 4, m.b);
             return 0;
         }
-        if (delay) {
+        if (sc_number_view(m.view)) {
             if (m.n != 4 || (u32)a[3] < 4 || !a[2])
-                fail("invalid service startup delay record", m.n);
+                fail("invalid scalar service configuration", m.n);
             memcpy(access_at(a[2], 4, W), m.data, 4);
             return 1;
         }

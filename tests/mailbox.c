@@ -495,7 +495,26 @@ static void idle_proof(void) {
     ch->budget = (Allowance){0};
     clients = 0;
 }
+static void usage_lines(void) {
+    UsageLine line = {0};
+    usage_number(&line, "first=", 0);
+    usage_number(&line, " last=", ~0ul);
+    usage_text(&line, "\n");
+    static const char expect[] = "first=0 last=18446744073709551615\n";
+    CHECK(line.used == sizeof expect - 1);
+    for (unsigned i = 0; i < sizeof expect; i++)
+        CHECK(line.text[i] == expect[i]);
+    line.used = 0;
+    usage_text(&line, "inchiki: usage installer");
+    static const char *const labels[] = {" elapsed-ns=", " user-us=", " system-us=", " maxrss-kib=",
+                                         " issued=", " signal="};
+    for (unsigned i = 0; i < sizeof labels / sizeof *labels; i++)
+        usage_number(&line, labels[i], ~0ul);
+    usage_text(&line, "\n");
+    CHECK(line.used < Chunk && !line.text[line.used] && line.text[line.used - 1] == '\n');
+}
 void boot(void) {
+    usage_lines();
     compact_waits();
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);

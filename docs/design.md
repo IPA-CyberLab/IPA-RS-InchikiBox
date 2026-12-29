@@ -2829,3 +2829,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。Windows Installer 5.0 の [ValidateProductID](https://learn.microsoft.com/en-us/windows/win32/msi/validateproductid-action)、[PIDKEY](https://learn.microsoft.com/en-us/windows/win32/msi/pidkey)、[PIDTemplate](https://learn.microsoft.com/en-us/windows/win32/msi/pidtemplate)、[MaskedEdit](https://learn.microsoft.com/en-us/windows/win32/msi/maskededit-control)、[ProductID](https://learn.microsoft.com/en-us/windows/win32/msi/productid) を参照。既存の ProductID を保持し、不足・不一致時には空のままとする。成功時に設定された値を次の条件判定から参照する。処理の戻り値だけでは有効性を判断できない。固定文字、数字、任意文字、表示区間、フィールド終端の初期解釈を実装。乱数置換や表示スタイルは未対応で拒否。データベースや実マシンの登録は変更しない。製品の認証やアプリ利用許諾を代行する機能はない。
 
 インストールの後段で拒否した場合は、`--install-usage` に限り、表の構成、表の読込、レイアウト、ファイル処理順、必要容量、キャビネット、ファイル、サービスのどこで失敗したかを固定した分類で報告する。ID やプロパティの中身は報告しない。
+
+### 共有サービスの追加構成
+
+2026-12-29。Windows 11 向け Win32 の [QueryServiceConfig2W](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryserviceconfig2w)、[障害時のフラグ](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_failure_actions_flag)、[サービス SID](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_sid_info)、[保護された起動](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_launch_protected_info) を参照。起動時に一括登録する共有サービスだけが対象。遅延開始、障害時の追加動作、個別 SID と保護付き起動の指定がないことを、各サービスに対する照会権の検査後に 4 バイトで返す。後からこれらを変更する機能はない。永続化した個別サービス等への推測による応答は禁止。カタログ側でも同じ検査を通す。
+
+`--install-usage` では、処理枠ごとの承認情報やサービス名を出さず、試行の結果に対し仲介側の拒否理由を一度だけ表示する。必要量照会の 122 は拒否に含めない。`no-refusal` は仲介側で拒否や非稼働を記録しなかったという意味だけを持つ。計測行の途中で中断する確率を抑えるため、上限付きバッファーで一行を組み立てて送る。
