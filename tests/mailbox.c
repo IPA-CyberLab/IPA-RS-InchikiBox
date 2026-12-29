@@ -310,7 +310,57 @@ static void queue_wakes(void) {
     release_all(0);
     key_count[0] = key_count[1] = input_changes[1] = 0;
 }
+// Exercise every mixture of ordinary, control and service-port waits
+// for one through eight threads, including unaligned expanded records.
+static void compact_waits(void) {
+    for (unsigned count = 1; count <= ThreadLimit; count++) {
+        for (unsigned mask = 0; mask < 1u << count; mask++) {
+            Message m = {.op = WaitBatch, .n = count * 16, .a = 1};
+            u8 reply[ThreadLimit * 8];
+            unsigned omitted = 0;
+            for (unsigned i = 0; i < count; ++i) {
+                u64 id = i ? SERVICE_PORT_WAIT + i % SystemPorts : CONTROL_WAIT;
+                int compact = mask & (1u << i);
+                omitted += !!compact;
+                encode(m.data + i * 16, 8, id);
+                encode(m.data + i * 16 + 8, 8, compact ? ~0ul : 1234ul + i);
+                encode(reply + 8 * i, 8, compact ? 0 : 0x12345678abcd0022ul + i);
+            }
+            Message saved = m;
+            CHECK(pack_system_waits(&m) == mask && m.n == count * 16 - 15 * omitted);
+            unsigned bytes = m.n;
+            CHECK(expand_system_waits(&m) && m.n == saved.n);
+            for (unsigned j = 0; j < m.n; ++j)
+                CHECK(m.data[j] == saved.data[j]);
+            pack_wait_results(&m, reply);
+            CHECK(m.n == 8 * (count - omitted) && m.n <= bytes);
+            CHECK(expand_wait_results(&m, mask, count) && m.n == count * 8);
+            for (unsigned j = 0; j < m.n; ++j)
+                CHECK(m.data[j] == reply[j]);
+        }
+    }
+    Message invalid = {.op = WaitBatch, .n = 1, .inherit = 1, .data = {SystemPorts + 1}};
+    CHECK(!expand_system_waits(&invalid));
+    invalid.data[0] = 1;
+    invalid.inherit = 3;
+    CHECK(!expand_system_waits(&invalid));
+    invalid.inherit = 1u << ThreadLimit;
+    CHECK(!expand_system_waits(&invalid));
+    invalid.inherit = 1;
+    invalid.n = 16;
+    CHECK(!expand_system_waits(&invalid));
+    invalid.n = 8;
+    CHECK(!expand_wait_results(&invalid, 1, 1));
+    CHECK(!expand_wait_results(&invalid, 2, 2));
+    invalid.n = 0;
+    CHECK(!expand_wait_results(&invalid, 1, 2));
+    invalid = (Message){.op = WaitBatch, .n = 16};
+    encode(invalid.data, 8, WAIT_SET_BASE);
+    encode(invalid.data + 8, 8, ~0ul);
+    CHECK(!pack_system_waits(&invalid) && invalid.n == 16);
+}
 void boot(void) {
+    compact_waits();
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
     queue_wakes();

@@ -2964,3 +2964,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 同じ参照実験で `currentpeb` は `current=1 image=1 threads=2 error=preserved`。動的照会 `ntlookup` の 40 名中、参照の ntdll では最初の 32 名を解決し、現時点の独自実装は 5 名を解決。未実装 API の固定成功は加えていない。
 
 2026-12-29。Linux x86-64 の `tests/lazy-commit` で x64・ARM64 の各自作 PE が 32 MiB のコミット、離れた 4 ページの読み書き、保護区間の分割・結合、デコミット後の初期化に成功。`tests/arena.c` は 80 ページを 640 回変更して独立な 1 ページ単位のモデルと照合し、128 MiB の仮想上限、実ページ 512 枚の枯渇、解放・再利用も検査。従来の小規模 `alloc` 両 PE、予約、CPU、アトミック、並列書き込みと別名処理の単体試験も成功。ローカルの Linux ARM64 はクロスビルドまで。
+
+2026-12-29。Linux x86-64 の `tests/mailbox.c` で 1～8 スレッド計 510 通りの通常・短縮レコード混在を検査し、元の要求・応答に復元できた。番号超過、欠落データ、不正マスク、応答長の不整合は拒否。`tests/system-services` でクライアント 2 種とサービス 2 種の組合せ、`tests/network-services` で DNS、ルート、プロファイル、WPAD 検出と停止、未登録サービス拒否を確認。ローカルの ARM64 Linux はクロスビルドまで。
+
+[6630ebbb の Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52476879443/job/162341660300) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52476879443/job/162341660984) でともに成功。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52476879443/job/162341660696) は改訂版 `sharedtime` で `elapsed=1 utc=1 split=1 wide=1 exports=0011`、`widereserve` で `regions=2 pages=5 preserved=1 zero=1`。前者は Kernel32 の 2 関数が未公開、KernelBase で両方公開を表す。

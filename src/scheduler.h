@@ -361,6 +361,7 @@ recheck:
         }
     }
     if (count) {
+        unsigned short_waits = pack_system_waits(&batch);
         u64 result = rpc(&batch);
         if (batch.c == PipeDeferred && batch.notices && collect_notices) {
             collect_notices(0);
@@ -368,7 +369,7 @@ recheck:
         }
         if (batch.a)
             service_command = batch.a;
-        if (result >> count || batch.n != count * 8)
+        if (result >> count || !expand_wait_results(&batch, short_waits, count))
             fail("invalid wait response", result);
         for (unsigned j = 0; j < count; j++) {
             if (result & (1u << j)) {

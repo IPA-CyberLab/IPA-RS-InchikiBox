@@ -237,6 +237,7 @@ static void respond(Channel *c) {
 #include "inspectstate.h"
 #include "dnsbroker.h"
 #include "networkhost.h"
+#include "waitwire.h"
 #include "deployfiles.h"
 #include "family.h"
 #include "tasklist.h"
@@ -412,8 +413,7 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         m->value = awake;
         m->a = command;
         m->b = m->c = 0;
-        m->n /= 2;
-        memcpy(m->data, replies, m->n);
+        pack_wait_results(m, replies);
         respond(channel);
     }
 }
@@ -627,8 +627,7 @@ static void handle_request(unsigned i) {
         return;
     }
     if (m->op == WaitBatch) {
-        if (!m->n || m->n > ThreadLimit * 16 || m->n % 16 || m->a > 1 || m->b >> ThreadLimit ||
-            m->c > 1)
+        if (m->a > 1 || m->b >> ThreadLimit || m->c > 1 || !expand_system_waits(m))
             fail("invalid thread wait packet", i);
         return;
     }
