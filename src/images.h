@@ -74,7 +74,10 @@ static void select_volume_program(unsigned slot) {
     ImageSet *set = programs + slot;
     Name folder = {0};
     if (set->directory) {
+        // Only relative guest directories. Validate every component just
+        // like a disk request, including reserved names and empty segments.
         const char *s = set->directory;
+        u8 raw[2 * NameUnits];
         unsigned n = 0, left = 0;
         while (s[left])
             left++;
@@ -83,11 +86,11 @@ static void select_volume_program(unsigned slot) {
             u32 cp = decode_utf8((const u8 *)s, left, &used);
             if (cp > 0xffff || !cp || n >= NameUnits - 1)
                 fail("invalid installed image directory", slot);
-            folder.ch[n++] = cp;
+            encode(raw + 2 * n++, 2, cp);
             s += used;
             left -= used;
         }
-        if (!disk_component(folder.ch, n, 0))
+        if (!disk_name(&folder, raw, 2 * n, 0))
             fail("invalid installed image directory", slot);
     }
     unsigned limit = VolumeBytes;

@@ -140,6 +140,7 @@ static u32 msi_build_clients(MsiPlan *p, ProductLinks *links) {
     }
     return 0;
 }
+static u32 msi_permissions(MsiPlan *, u8 *, unsigned, unsigned *);
 static u32 msi_install_services(MsiPlan *p) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceInstall"));
     if (!msi_columns(
@@ -223,6 +224,15 @@ static u32 msi_install_services(MsiPlan *p) {
         if (words)
             memcpy(info + 4 + description.n * 2, multi, words * 2);
         m->service_bytes += metadata;
+    }
+    unsigned permissions = 0;
+    u32 permission_status = msi_permissions(p, h + m->service_bytes,
+        FileBytes - m->n - m->service_bytes - extra, &permissions);
+    if (permission_status)
+        return permission_status;
+    if (permissions) {
+        encode(h + 6, 2, decode(h + 6, 2) | ScRights);
+        m->service_bytes += permissions;
     }
     if (extra) {
         product_encode(h + m->service_bytes, &product);

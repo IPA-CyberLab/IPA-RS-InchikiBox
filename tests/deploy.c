@@ -690,7 +690,61 @@ static void check_image_review(void) {
     CHECK(!capture_service(32, row, 1));
     memset(&service_cache, 0, sizeof service_cache);
 }
+static void protect_deployment(void) {
+    // Never trust a staging worker to pick a pre-existing object.
+    u8 packet[144] = {0};
+    GuestSid world;
+    CHECK(sid_known(1, 0, &world));
+    unsigned length = sid_size(&world), total = 14 + 16 + length;
+    u8 *acl = packet + 14;
+    encode(packet, 4, total | (1u << 16));
+    encode(packet + 4, 4, SecureDirectory | (2u << 16));
+    encode(packet + 8, 2, 16 + length);
+    encode(packet + 12, 2, 'D');
+    encode(acl, 8, 2ul | ((16ul + length) << 16) | (1ul << 32));
+    encode(acl + 8, 4, 0x0b00 | ((8 + length) << 16));
+    encode(acl + 12, 4, 0x10000000); // OI CI IO GENERIC_ALL
+    memcpy(acl + 16, world.data, length);
+    file_count = 3;
+    files[0] = (MemoryFile){.name = {{'D'}}, .directory = 1};
+    files[1] = (MemoryFile){.name = {{'D','\\','C'}}, .directory = 1};
+    files[2] = (MemoryFile){.name = {{'D','\\','C','\\','x'}}};
+    ScRecord service = {0};
+    unsigned used = 0;
+    for (unsigned n = 0; n < total; ++n)
+        CHECK(deploy_rights(&service, 0, packet, n, &used) == 13);
+    CHECK(deploy_rights(&service, 1, packet, total, &used) == 5);
+    packet[12] = '.';
+    CHECK(deploy_rights(&service, 0, packet, total, &used) == 13);
+    packet[12] = 'D';
+    packet[4] = SecureFile;
+    CHECK(deploy_rights(&service, 0, packet, total, &used) == 5);
+    packet[4] = SecureDirectory;
+    acl[10] = 0;
+    CHECK(deploy_rights(&service, 0, packet, total, &used) == 1336);
+    acl[10] = 8 + length;
+    CHECK(!used && !files[0].acl.control);
+    CHECK(!deploy_rights(&service, 0, packet, total, &used) && used == total);
+    CHECK(!file_permits(files, FileReadControl) && !file_permits(files, FileWriteDac));
+    CHECK(!parent_permits(&files[1].name, 1));
+    CHECK(file_permits(files + 1, FileAll) && file_permits(files + 2, FileAll));
+    const FileAcl *folder = &files[1].acl, *file = &files[2].acl;
+    CHECK(folder->control == (FileDaclPresent | FileSystemOwner));
+    CHECK(decode(folder->data + 4, 2) == 2 && decode(file->data + 4, 2) == 1);
+    const u8 *first = folder->data + 8, *next = first + decode(first + 2, 2);
+    CHECK(first[1] == 16 && decode(first + 4, 4) == FileAll);
+    CHECK(next[1] == 27 && decode(next + 4, 4) == 0x10000000);
+    CHECK(file->data[9] == 16 && decode(file->data + 12, 4) == FileAll);
+    CHECK(deploy_rights(&service, 0, packet, total, &used) == 5);
+    files[0].acl = (FileAcl){0};
+    memcpy(packet + total, packet + 4, total - 4);
+    encode(packet, 4, 2 * total - 4 + (2u << 16));
+    CHECK(deploy_rights(&service, 0, packet, 2 * total - 4, &used) == 5);
+    // A failed packet is discarded by the transaction.
+    file_count = 0;
+}
 void boot(void) {
+    protect_deployment();
     check_image_review();
     check_deferred_program();
     check_inspection_reader();

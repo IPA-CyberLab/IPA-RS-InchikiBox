@@ -17,6 +17,7 @@ static int disk_parent_exists(const Name *name) {
     return disk_directory(&parent);
 }
 #include "diskacl.h"
+#include "inheritacl.h"
 static int disk_denies(MemoryFile *file, unsigned right) {
     if ((!right || (right & 4)) && mapped_file(file, 0))
         return 1;
@@ -284,8 +285,10 @@ static u32 disk_path_operation(Message *m) {
     }
     if (f->archive)
         return 5;
+    if (pair && !parent_permits(&to, f->directory))
+        return 5;
     if (f->directory)
-        return m->op == MoveDisk ? move_folder(f, &to) : 5;
+        return m->op == MoveDisk && file_permits(f, FileDelete) ? move_folder(f, &to) : 5;
     int copy = m->op == CopyDisk;
     if (!file_permits(f, copy ? FileRead : FileDelete))
         return 5;

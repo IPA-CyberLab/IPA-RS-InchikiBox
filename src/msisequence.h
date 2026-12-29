@@ -272,6 +272,7 @@ static int msi_table_set(MsiPlan *plan) {
             msi_table_named(name, optional, sizeof optional / sizeof(*optional)) ||
             msi_same(name, MSI_LITERAL("ServiceInstall")) ||
             msi_same(name, MSI_LITERAL("ServiceControl")) ||
+            (install_service && plan->costed && msi_same(name, MSI_LITERAL("MsiLockPermissionsEx"))) ||
             (plan->costed && (msi_same(name, MSI_LITERAL("Condition")) ||
                               msi_same(name, MSI_LITERAL("MsiFileHash")))) ||
             (plan->remove_files && msi_same(name, MSI_LITERAL("RemoveFile"))) ||

@@ -1,14 +1,16 @@
 // A scoped volume may carry a dedicated user-mode service. This is
 // configuration only: neither process IDs, handles, running status nor
 // authority to open or execute an image survive the broker lifetime.
+#include "scacl.h"
 typedef struct {
     Name name, display, image, description;
     u16 dependencies[NameUnits];
     unsigned dependency_units;
     unsigned start, error, bound;
+    ScProtection protection;
 } ScRecord;
 static ScRecord saved_service;
-enum { ScRecordHeader = 20, ScRecordBytes = ScRecordHeader + 4 + 10 * NameUnits };
+enum { ScRecordHeader = 20, ScRecordBytes = ScRecordHeader + 8 + 10 * NameUnits + ScAclBytes };
 static const u8 sc_marker[8] = {'I', 'B', 'S', 'V', 'C', 0, 0, 1};
 static int sc_display_name(Name *out, const u8 *p, unsigned bytes) {
     if (!bytes || (bytes & 1) || bytes >= NameUnits * 2)
@@ -24,7 +26,7 @@ static int sc_display_name(Name *out, const u8 *p, unsigned bytes) {
 }
 // State and IPC carry exactly one bounded MULTI_SZ. Accept ordinary
 // service names only, no load-order groups or empty interior members.
-enum { ScDependencies = 4, ScExtra = 0x8000 };
+enum { ScDependencies = 4, ScRights = 0x4000, ScExtra = 0x8000 };
 static unsigned decode_dependencies(ScRecord *r, const u8 *p, unsigned bytes) {
     if (bytes < 6 || bytes > sizeof r->dependencies || (bytes & 1) ||
         decode(p + bytes - 2, 2))
@@ -66,21 +68,30 @@ static unsigned save_service_record(u8 *p, unsigned pos) {
     // Keep versions 1 and 2 canonical for records without dependencies.
     unsigned description = units(&r->description) * 2;
     unsigned deps = r->dependency_units * 2;
-    if (description || deps) {
+    const ScProtection *acl = &r->protection;
+    unsigned rights = acl->dacl + acl->sacl;
+    if (rights && (!r->bound || !sc_acl_valid(acl->data, acl->dacl, acl->sacl)))
+        fail("invalid service protection", pos);
+    if (description || deps || rights) {
         if (description >= 2 * NameUnits)
             fail("invalid service description length", description);
         // Count the final zero. A shortened field must not reinterpret
         // a suffix of the description as the next volume record.
         if (description)
             description += 2;
-        h[7] = deps ? 3 : 2;
+        h[7] = rights ? 4 : deps ? 3 : 2;
         encode(p + pos, 2, description);
         pos += 2;
-        if (deps) {
+        if (deps || rights) {
             if (!r->bound || r->dependency_units > NameUnits)
                 fail("invalid service dependency length", deps);
             encode(p + pos, 2, deps);
             pos += 2;
+            if (rights) {
+                encode(p + pos, 2, acl->dacl);
+                encode(p + pos + 2, 2, acl->sacl);
+                pos += 4;
+            }
         }
     }
     const Name *field[] = {&r->name, &r->display, &r->image};
@@ -96,7 +107,9 @@ static unsigned save_service_record(u8 *p, unsigned pos) {
         memcpy(p + pos, r->description.ch, description);
     if (deps)
         memcpy(p + pos + description, r->dependencies, deps);
-    return pos + description + deps;
+    if (rights)
+        memcpy(p + pos + description + deps, acl->data, rights);
+    return pos + description + deps + rights;
 }
 static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
     if (pos > used)
@@ -107,8 +120,8 @@ static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
         return ~0u;
     const u8 *h = p + pos;
     pos += ScRecordHeader;
-    unsigned description = 0, deps = 0;
-    if (h[7] == 2 || h[7] == 3) {
+    unsigned description = 0, deps = 0, dacl = 0, sacl = 0;
+    if (h[7] >= 2 && h[7] <= 4) {
         if (used - pos < 2)
             return ~0u;
         description = decode(p + pos, 2);
@@ -116,13 +129,22 @@ static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
             (description < 4 || (description & 1) || description > 2 * NameUnits))
             return ~0u;
         pos += 2;
-        if (h[7] == 3) {
+        if (h[7] >= 3) {
             if (used - pos < 2)
                 return ~0u;
             deps = decode(p + pos, 2);
-            if (!deps || deps > 2 * NameUnits)
+            if ((!deps && h[7] == 3) || deps > 2 * NameUnits)
                 return ~0u;
             pos += 2;
+            if (h[7] == 4) {
+                if (used - pos < 4)
+                    return ~0u;
+                dacl = decode(p + pos, 2);
+                sacl = decode(p + pos + 2, 2);
+                if (!dacl || dacl + sacl > ScAclBytes)
+                    return ~0u;
+                pos += 4;
+            }
         }
     } else if (h[7] != 1)
         return ~0u;
@@ -139,8 +161,17 @@ static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
                   decode_dependencies(&r, p + pos + n + d + b + description, deps))) ||
         used - pos - n - d - b - description - deps < IdentityHeader)
         return ~0u;
+    pos += n + d + b + description + deps;
+    if (dacl) {
+        if (!r.bound || used - pos < dacl + sacl + IdentityHeader ||
+            !sc_acl_valid(p + pos, dacl, sacl))
+            return ~0u;
+        r.protection.dacl = dacl;
+        r.protection.sacl = sacl;
+        memcpy(r.protection.data, p + pos, dacl + sacl);
+    }
     saved_service = r;
-    return pos + n + d + b + description + deps;
+    return pos + dacl + sacl;
 }
 static unsigned load_service_record(const u8 *p, unsigned pos, unsigned used) {
     unsigned after = scan_service_record(p, pos, used);

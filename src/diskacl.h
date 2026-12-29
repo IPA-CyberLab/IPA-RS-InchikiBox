@@ -9,7 +9,8 @@ enum {
     FileReadControl = 0x20000,
     FileWriteDac = 0x40000,
     FileDaclPresent = 4,
-    FileDaclProtected = 0x1000
+    FileDaclProtected = 0x1000,
+    FileSystemOwner = 0x4000 // private volume flag, never a descriptor control bit
 };
 static u32 file_map_generic(u32 mask) {
     return (mask & 0x0fffffffu) | ((mask >> 31) ? FileRead : 0) |
@@ -47,7 +48,9 @@ static int file_permits(const MemoryFile *f, u32 access) {
     // Implicit policy on creation is full control for the token owner.
     if (!acl->size)
         return 1;
-    u32 pending = file_map_generic(access) & ~(FileReadControl | FileWriteDac);
+    u32 pending = file_map_generic(access);
+    if (!(acl->control & FileSystemOwner))
+        pending &= ~(FileReadControl | FileWriteDac);
     GuestSid user;
     sid_known(39, 0, &user);
     const u8 *p = acl->data + 8;
@@ -74,14 +77,14 @@ static void file_descriptor(const MemoryFile *f, Message *m) {
     GuestSid sid;
     for (unsigned i = 0; i < 2; i++)
         if (m->a & (1u << i)) {
-            sid_known(i ? 28 : 39, 0, &sid);
+            sid_known(i ? 28 : (f->acl.control & FileSystemOwner) ? 22 : 39, 0, &sid);
             encode(out + 4 + 4 * i, 4, n);
             memcpy(out + n, sid.data, sid_size(&sid));
             n += sid_size(&sid);
         }
     if (m->a & 4) {
         const FileAcl *acl = &f->acl;
-        encode(out + 2, 2, 0x8000 | FileDaclPresent | acl->control);
+        encode(out + 2, 2, 0x8000 | FileDaclPresent | (acl->control & FileDaclProtected));
         if (!acl->control || acl->size) {
             encode(out + 16, 4, n);
             if (acl->control) {
@@ -134,7 +137,9 @@ static u32 file_security_request(unsigned owner, Message *m) {
         if (file->pending || !file_permits(file, right))
             return 5;
     }
-    if (file->directory || file->archive)
+    if (m->c && (file->acl.control & FileSystemOwner))
+        return 5;
+    if ((file->directory || file->archive) && (m->c || !file->acl.control))
         return 50;
     if (!m->c) {
         file_descriptor(file, m);

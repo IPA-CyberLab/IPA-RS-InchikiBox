@@ -1,0 +1,75 @@
+#!/bin/bash
+# Only our synthetic service package. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,scquery,services,msiguards} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiprotect/PACKAGES.sha256 ]]; then tools/author-msi --permissions; fi
+cmp build/msiprotect/PACKAGES.sha256 tests/msiprotect/PACKAGES.sha256
+(cd build/msiprotect && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+input=/dev/null
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" <"$input" >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu permissions test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{5C1CF7E2-F57A-47A0-8060-AC034714FE21}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{13BA3B27-63BC-4263-B692-03AF8E706758}'
+    fi
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/fresh --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msiprotect/$cpu/Files.msi" "$file"
+    sed 's/0x10;;;BU/0xZ0;;;BU/' "$file" >"$file.invalid"
+    sed 's/Condition0Compone/Condition9Compone/' "$file" >"$file.duplicate"
+    chmod 0400 "$file" "$file".*
+    for bad in invalid duplicate; do
+        ! cmp -s "$file" "$file.$bad"
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --assign-msi "$guid" --msi-media "$file.$bad" "${caller[@]}"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    for probe in "$other" "$cpu"; do
+        expect 0 'system=1 protected=1 set=5 create=5 status=1 config=5 stop=5' \
+            "${state[@]}" "tests/msiguards/$probe.exe"
+    done
+    # A valid multilevel guest path must preserve both the pin and name.
+    cp "tests/msiguards/$other.exe" "$work/probe.exe"
+    input=$work/probe.exe
+    expect 0 "$(stat -c%s "$input")" "${state[@]}" "tests/msiguards/$cpu-stage.exe"
+    input=/dev/null
+    for path in 'GuestApp\..' 'GuestApp\\My Tools' '\GuestApp\My Tools' 'GuestApp\NUL.foo' \
+                'GuestApp/My Tools' 'GuestApp\My Tools\' 'C:\My Tools'; do
+        expect 255 '' "${state[@]}" --image-dir "$path" --installed "$work/probe.exe"
+        grep -q 'invalid installed image directory' "$work/log"
+    done
+    expect 0 'system=1 protected=1 set=5 create=5 status=1 config=5 stop=5' \
+        "${state[@]}" --image-dir 'GuestApp\My Tools' --installed "$work/probe.exe"
+    echo "MSI $cpu service and file ACLs persisted, invalid and conflicting rights rolled back"
+done

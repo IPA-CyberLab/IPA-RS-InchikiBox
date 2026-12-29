@@ -168,6 +168,41 @@ static int sddl_tag(const u16 *s, unsigned left) {
             return i;
     return -1;
 }
+// Compile a literal MSI SDDL descriptor without making a guest allocation.
+// Serialize just the validated ACLs. No caller address crosses the channel.
+static u32 compile_permissions(const u16 *text, unsigned n, int service, u8 *out,
+                               unsigned room, unsigned *dacl, unsigned *sacl) {
+    if (!n || n > SddlUnits)
+        return DescriptorInvalid;
+    SddlBuffer parsed = {.used = SdRelative, .control = SdSelf};
+    u32 seen = 0;
+    for (unsigned i = 0; i < n;) {
+        int field = sddl_tag(text + i, n - i);
+        if ((field != SdDacl && field != SdSacl) || (seen & (1u << field)))
+            return DescriptorInvalid;
+        seen |= 1u << field;
+        i += 2;
+        unsigned base = i;
+        while (i < n && sddl_tag(text + i, n - i) < 0)
+            ++i;
+        u32 error = sddl_acl(&parsed, field, text + base, i - base);
+        if (error)
+            return error;
+    }
+    unsigned d = decode(parsed.bytes + 16, 4), s = decode(parsed.bytes + 12, 4);
+    if (!d || parsed.control != (unsigned)(SdSelf | 4 | (s ? 16 : 0) |
+                                         (service ? 0 : FileDaclProtected)) ||
+        (!service && s))
+        return 50;
+    *dacl = decode(parsed.bytes + d + 2, 2);
+    *sacl = s ? decode(parsed.bytes + s + 2, 2) : 0;
+    if (*dacl + *sacl > room)
+        return 112;
+    memcpy(out, parsed.bytes + d, *dacl);
+    if (s)
+        memcpy(out + *dacl, parsed.bytes + s, *sacl);
+    return 0;
+}
 static u64 sddl_parse(const u64 *a) {
     if ((u32)a[1] != 1)
         return error(BadRevision);

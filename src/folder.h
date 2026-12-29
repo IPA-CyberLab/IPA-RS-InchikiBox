@@ -97,6 +97,9 @@ static u32 scan_directory(Message *m, const Name *pattern) {
     Name dir = parent_name(pattern);
     if (!disk_directory(&dir))
         return 3;
+    MemoryFile *folder = find_disk(&dir);
+    if (folder && !file_permits(folder, 1))
+        return 5;
     const u16 *match = pattern->ch + leaf_index(pattern);
     m->n = 0;
     match_entry(m, match, u".", find_disk(&dir));
@@ -124,6 +127,8 @@ static u32 change_directory(unsigned owner, Message *m) {
     case ChangeFolder:
         if (!disk_directory(&path))
             return file ? 267 : 2;
+        if (file && !file_permits(file, 32))
+            return 5;
         working[owner] = path;
         return 0;
     case ReadAttributes:
@@ -139,8 +144,15 @@ static u32 change_directory(unsigned owner, Message *m) {
             return 183;
         if (file_count == FileCount || last_file_index >= ~1ul)
             return 112;
+        if (!parent_permits(&path, 1))
+            return 5;
+        FileAcl inherited = {0};
+        u32 error = inherit_acl(&inherited, &path, 1, 0);
+        if (error)
+            return error;
         file = files + file_count++;
         *file = (MemoryFile){.name = path,
+                             .acl = inherited,
                              .directory = 1,
                              .changed = disk_now,
                              .identity = ++last_file_index,
@@ -157,7 +169,7 @@ static u32 change_directory(unsigned owner, Message *m) {
             return 2;
         if (!file->directory)
             return 267;
-        if (file->pending)
+        if (file->pending || !file_permits(file, FileDelete))
             return 5;
         for (unsigned i = 0; i < Clients; i++)
             if (same_disk_name(&working[i], &path))

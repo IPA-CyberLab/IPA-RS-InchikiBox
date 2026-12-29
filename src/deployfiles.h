@@ -82,6 +82,10 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         status = 3;
         if (!disk_parent_exists(&dest))
             break;
+        if (!parent_permits(&dest, !from)) {
+            status = 5;
+            break;
+        }
         MemoryFile *exists = find_disk(&dest);
         if (exists) {
             status = 80;
@@ -125,9 +129,12 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         }
         // Temporary metadata permits validation of nested parent directories
         // and duplicate names. None of the live data or IDs have changed.
-        files[file_count++] = (MemoryFile){
+        MemoryFile *created = files + file_count++;
+        *created = (MemoryFile){
             .name = dest, .directory = !from, .length = bytes, .archive = archive_offset};
-        status = 0;
+        status = inherit_acl(&created->acl, &dest, !from, archive && install_service);
+        if (status)
+            break;
     }
     if (!status && (pos != bytes_used || !copies || (archive && stored != m->value)))
         status = 87;

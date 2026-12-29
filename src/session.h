@@ -590,7 +590,12 @@ static u32 open_disk(Handle *o, Name *name, Message *msg) {
                 return 32;
         }
     if (!exists) {
+        if (!parent_permits(name, !!required))
+            return 5;
         memset(f, 0, sizeof *f);
+        u32 inherit_error = inherit_acl(&f->acl, name, !!required, 0);
+        if (inherit_error)
+            return inherit_error;
         f->directory = !!required;
         // Creation attributes do not revoke the requested access of the
         // creating handle. Subsequent opens see the read-only bit.

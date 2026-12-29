@@ -3176,3 +3176,7 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 `tests/msi-permission-rows` は Linux x86-64、`eaa62344b0f6a43600a521f709583585bb9f4b46af4e3ebabecb4063fcb438dd` で x64 と ARM64 の自作 MSI を両方の PE から問い合わせ、サービス、フォルダー、ファイル、無効な条件の 4 行を確認。読み取り試験単独ではアクセス制御を合格としない。
 
 2026-12-29。`592e0a6d726f5fac47ce48d24b837811226ac9f002b6a05fd3bc460eba517f2c`、Linux x86-64 コンテナ。`tools/author-msi --start-program` と `tests/install-coupled`。自作の 26,742,784 バイトのサービス、29,363,712 バイトの遅延 EXE、DLL を含む同じ MSI の導入を x64、ARM64 の各ゲストで行い、逆 ISA の通信担当と共に `paged 144VDRLPSX`、終了 0、再読込でサービス停止を確認した。誤った名前、承認したハッシュとの不一致、ホストパスの混入を拒否し、公開済みの状態を維持した。サービス、インストーラー、分割実行、常駐、複数プロセス、カタログの権限拒否試験も通過。Linux ARM64 向けはローカルでクロスビルドと監査のみ。日本語 Windows 11、実機での同時利用、実運用時の隔離は未検証。
+
+2026-12-29。Linux x86-64 コンテナ、`7894c79db5fb378d9fa3aca6376bbb33189be59546a80b8e8ad737c5653c23f5`。`tools/author-msi --permissions` と `tests/install-permissions` で x64 / ARM64 の合成 MSI を導入。双方で壊れた SDDL と重複設定を 1603 で拒否、保存状態のハッシュ不変を確認した。正常時は 0 となり、別のプロセスから両 ISA で `system=1 protected=1 set=5 create=5 status=1 config=5 stop=5` を得た。逆 ISA の PE を `GuestApp\My Tools\probe.exe` に保存し、再読込と起動にも成功。絶対名、親階層、空の階層、デバイス名等 7 種の指定を拒否。`tools/unit` のうち `scm`、`deploy` は継承、監査、境界、既存対象、重複を検査した。
+
+Linux ARM64 の `f0a2dfc8e87e8246d9785c48d3dd02e60ee44d4c86087e8d509dbd86ded3e236` は手元でクロスビルドと監査。ARM64 実機と日本語版 Windows 11 の一致は未検証。

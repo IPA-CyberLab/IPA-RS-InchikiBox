@@ -70,7 +70,9 @@ static unsigned save_identities(u8 *p, unsigned pos) {
             const MemoryFile *f = files + i;
             if (f->pending || !f->acl.control)
                 continue;
-            if (f->directory || f->archive || f->acl.size > FileAclBytes ||
+            if ((f->archive && !(f->acl.control & FileSystemOwner)) ||
+                ((f->acl.control & FileSystemOwner) && !f->acl.size) ||
+                f->acl.size > FileAclBytes ||
                 pos > SlotBytes - 4 - f->acl.size)
                 fail("state file protection", i);
             encode(p + pos, 2, f->acl.control);
@@ -112,13 +114,16 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
             if (!(acl_mask & (1u << i)))
                 continue;
             MemoryFile *f = files + i;
-            if (f->directory || f->archive || used - start < 4)
+            if (used - start < 4)
                 fail("invalid file protection row", i);
             FileAcl *acl = &f->acl;
             acl->control = decode(p + start, 2);
             acl->size = decode(p + start + 2, 2);
             start += 4;
-            if ((acl->control & ~FileDaclProtected) != FileDaclPresent ||
+            if ((acl->control & ~(FileDaclProtected | FileSystemOwner)) != FileDaclPresent ||
+                (f->archive && !(acl->control & FileSystemOwner)) ||
+                ((acl->control & FileSystemOwner) && (!acl->size || !archive_capacity || !state_scope[0])) ||
+                (f->directory && !acl->size) ||
                 acl->size > used - start || file_acl_check(p + start, acl->size))
                 fail("invalid saved file DACL", i);
             memcpy(acl->data, p + start, acl->size);

@@ -864,7 +864,63 @@ static void required_records(void) {
     state_scope[0] = 0;
     archive_capacity = 0;
 }
+static unsigned acl_entry(u8 *out, unsigned kind, unsigned mask, unsigned sid) {
+    GuestSid s;
+    CHECK(sid_known(sid, 0, &s));
+    unsigned size = 8 + sid_size(&s);
+    encode(out, 4, kind | (size << 16));
+    encode(out + 4, 4, mask);
+    memcpy(out + 8, s.data, size - 8);
+    return size;
+}
+static void protected_records(void) {
+    state_scope[0] = 'p';
+    archive_capacity = archive_option("4");
+    ScRecord r = {.name = {{'A'}}, .display = {{'D'}}, .image = {{'a','.','e','x','e'}},
+                  .start = 2, .error = 1, .bound = 1};
+    ScProtection *acl = &r.protection;
+    u8 *data = acl->data;
+    unsigned n = 8;
+    n += acl_entry(data + n, 1, 32, 1);    // deny stop for everyone
+    n += acl_entry(data + n, 0, 4 | 32, 11); // query + stop for interactive
+    n += acl_entry(data + n, 0, 16, 27);   // users, not guests
+    encode(data, 8, 2ul | ((u64)n << 16) | (3ul << 32));
+    acl->dacl = n;
+    unsigned audit = 8 + acl_entry(data + n + 8, 2 | 0x8000, 32, 1);
+    encode(data + n, 8, 2ul | ((u64)audit << 16) | (1ul << 32));
+    acl->sacl = audit;
+    CHECK(sc_acl_valid(data, n, audit));
+    CHECK(!sc_acl_valid(data, n, audit - 1) && !sc_acl_valid(data, n - 1, 0));
+    CHECK(!sc_acl_valid(data, 0, audit) && !sc_acl_valid(data, ScAclBytes + 1, 0));
+    CHECK(sc_permits(acl, 0, 4) && !sc_permits(acl, 0, 16) && !sc_event_count);
+    CHECK(!sc_permits(acl, 2, 36) && sc_event_count == 1);
+    CHECK(sc_events[0].actor == 2 && sc_events[0].requested == 36 &&
+          sc_events[0].matched == 32 && sc_events[0].status == 5);
+    for (unsigned i = 0; i < ScAuditLimit; ++i)
+        CHECK(!sc_permits(acl, 1, 32));
+    CHECK(sc_events[0].actor == 1 && sc_event_count == 1 + ScAuditLimit);
+    u8 buf[ScRecordBytes + IdentityHeader] = {0};
+    saved_service = r;
+    unsigned end = save_service_record(buf, 0);
+    CHECK(buf[7] == 4);
+    saved_service = (ScRecord){0};
+    for (unsigned i = 8; i < end + IdentityHeader; ++i)
+        CHECK(scan_service_record(buf, 0, i) == ~0u && !saved_service.name.ch[0]);
+    for (unsigned i = 0; i < 4; ++i) {
+        unsigned off = (unsigned[]){end - audit + 8, end - audit + 9, end - n - audit, 18}[i];
+        u8 prior = buf[off];
+        buf[off] = 0;
+        CHECK(scan_service_record(buf, 0, end + IdentityHeader) == ~0u);
+        buf[off] = prior;
+    }
+    CHECK(scan_service_record(buf, 0, end + IdentityHeader) == end);
+    CHECK(sc_permits(&saved_service.protection, 0, 4) &&
+          !sc_permits(&saved_service.protection, 0, 32));
+    saved_service = (ScRecord){0};
+    sc_event_count = state_scope[0] = archive_capacity = 0;
+}
 void boot(void) {
+    protected_records();
     records();
     required_records();
     network_ports();

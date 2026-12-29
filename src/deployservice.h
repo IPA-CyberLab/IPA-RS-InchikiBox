@@ -5,6 +5,7 @@
 // into the session volume or available through the ordinary disk API.
 static MemoryFile install_candidate;
 #include "deployregistry.h"
+#include "deployrights.h"
 static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
                           const Message *m, unsigned old) {
     unsigned n = m->service_bytes;
@@ -17,7 +18,7 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
     unsigned options = decode(p + 6, 2);
-    if (base > n || (options & ~ScExtra) != 2 ||
+    if (base > n || (options & ~(ScExtra | ScRights)) != 2 ||
         !parse_units(&r->name, p + 8, a, 0) || !sc_display_name(&r->display, p + 8 + a, b) ||
         !disk_name(&r->image, p + 8 + a + b, c, 0))
         return 123;
@@ -37,6 +38,13 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
                 return err;
         }
         base += text + deps;
+    }
+    if (options & ScRights) {
+        unsigned used;
+        u32 status = deploy_rights(r, old, p + base, n - base, &used);
+        if (status)
+            return status;
+        base += used;
     }
     if (base != n && base + ProductBytes > n)
         return 123;

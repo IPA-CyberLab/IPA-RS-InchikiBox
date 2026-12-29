@@ -219,6 +219,7 @@ timeout 100 tests/install-clients
 timeout 140 tests/install-publication
 timeout 100 tests/install-fresh
 timeout 90 tests/msi-permission-rows
+timeout 90 tests/install-permissions
 timeout 120 tests/install-selected-client
 timeout 120 tests/install-shortcuts
 timeout 120 tests/install-registry

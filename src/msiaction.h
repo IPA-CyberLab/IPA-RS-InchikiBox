@@ -138,6 +138,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
     return msi_plan_error("file-sequence", 50);
 }
 #include "msifresh.h"
+#include "msipermissions.h"
 #include "msiregistry.h"
 #include "msienvironment.h"
 #include "msishortcuts.h"

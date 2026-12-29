@@ -3036,3 +3036,12 @@ Linux 4.19.0-gvisor x86-64 で検証した限定構成。通常の参照 PE に�
 全ゲストを作った後、媒体を開く前に検証用のプロセスを二つ作る。片方はサービス全体と復元した先頭、最後の再照合、もう片方は遅延 EXE 全体の検証を担当する。親の状態ロック下で、非公開領域の読み取り順、回数、要求元を仲介側が固定する。検証側にのみ対象 FD に対する pread を許可し、ゲストへの FD 委譲は行わない。パッケージと PE の読み取りはプロセスごとに独立した読み取り専用の受け渡し領域を使う。他のゲストの領域は外し、要求と応答は既存の専用パイプで同期する。Linux の [mmap](https://man7.org/linux/man-pages/man2/mmap.2.html)、[mprotect](https://man7.org/linux/man-pages/man2/mprotect.2.html)、[seccomp](https://man7.org/linux/man-pages/man2/seccomp.2.html) の公開仕様を参照した。
 
 個々の CPU 上限 1 秒、アドレス上限 32 MiB、読み取り予算、待機期限を据え置いた。補助プロセス分はセッション合計に加わる。合計の CPU、メモリの制限と他テナントとの隔離は別途 cgroup と実機で検証する。
+
+### 導入時のアクセス制御と階層化した PE の格納先
+
+2026-12-29。Windows Installer 5.0 [MsiLockPermissionsEx](https://learn.microsoft.com/en-us/windows/win32/msi/msilockpermissionsex-table) と Win32 の [継承規則](https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-inheritance-rules)、[アクセス判定](https://learn.microsoft.com/en-us/windows/win32/secauthz/how-dacls-control-access-to-an-object)、[サービス権限](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights)、[監査](https://learn.microsoft.com/en-us/windows/win32/secauthz/audit-generation) を参照した。
+
+* 新規導入で選択したサービス、フォルダー、ファイルを MSI のキーから解決する。条件を満たす行の重複と無効な記述子を拒否する。仲介側で型、長さ、対象、ACL を検査し直し、同じトランザクションで作成した対象に限って適用する。既存フォルダーへの権限追加、レジストリの ACL、所有者指定、未知の ACE は未対応。
+* ファイル系の明示指定は保護された DACL に限定。導入で設定した所有者を仮想 SYSTEM とし、現在の利用者に所有者固有の変更権を与えない。親から子へ設定し、継承する汎用権限と具体化した権限が異なれば、ディレクトリでは有効な ACE と次の子へ渡す ACE を分ける。内部の所有者印はゲストの制御フラグに含めない。管理者、通常ユーザー、サービスの全トークンを区別した運用は未対応。
+* サービス用には DACL と任意の監査 SACL を同じ保存レコードの版 4 に保持し、以前の形式も読み取る。OpenService の要求権限と ACE を順番に評価する。監査は仲介プロセス内の直近 16 件だけを保持し、Windows のセキュリティイベントログや永続的な監査ポリシーは未実装。
+* `--image-dir`、`--peer-image-dir`、`--process-image-dir` のディレクトリ指定は仮想ボリューム内の相対名。通常のファイル要求と同じ規則を各階層で適用し、全体長、ファイル名、承認バイトの照合を残す。Linux 上の参照ファイルとゲスト内で起動するパスを分離する。

@@ -1066,3 +1066,7 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 2026-12-29。外部通信を遮断した Linux x86-64、`d47354e3d7eb2f99f69a26504dfeff90a658c1ea453530c23efec04b134f1673`。1.106.6 AMD64 と ARM64 の承認済み MSI を各々 `--query-msi-media FILE --args 'TS_WINUI=0 TS_NOLAUNCH=1' tests/msirights/ISA.exe` で照会。自作 PE 両 ISA とも出力 SHA-256 は `e7eeefcab1272ed91567e8c5c670ffc2111dfedd0437d4a2eb142ec636a1c8cf`。有効な権限指定はサービス 1 件、フォルダー 2 件。サービスには失敗監査、フォルダーには保護と子への継承が必要。権限の適用と導入は未完了。
 
 2026-12-29。Linux x86-64、`592e0a6d726f5fac47ce48d24b837811226ac9f002b6a05fd3bc460eba517f2c`。1.106.6 AMD64 の媒体、サービス、遅延実行の承認情報を指定した。`--process-image-dir 3 'PFiles64\Tailscale'` が単一階層の検査で起動前に拒否され、終了 255。公開済みの状態は不変、製品 0 件、サービス 1060、ファイル 3。次は各階層を通常のゲストパスと同じ条件で検証する。
+
+2026-12-29。手元の Linux x86-64、`7894c79db5fb378d9fa3aca6376bbb33189be59546a80b8e8ad737c5653c23f5`、外部通信なし。同一の承認済み 1.106.6 AMD64、`TS_WINUI=0 TS_NOLAUNCH=1`。`--msi-service-pin` と `--process-image-dir 3 'PFiles64\Tailscale'` で起動し、テーブル検査を通過、ファイル配置計画 `stage=files` で `MsiInstallProduct=1603`。クライアント終了 1、インストーラーは回収まで 1,237,259,436 ns、CPU 640,000 + 80,000 µs、最大 RSS 28,844 KiB、2 枠、終了 0。呼出元全体の終了は 137。公開状態不変、登録 0、サービス 1060、ファイル 3。権限適用やサービス開始には未到達。`tests/msiplan/x86_64.exe` の layout 照会では別の Directory キーが同じ対象ディレクトリを表す。配置時の重複と収容数を自作 MSI で検証する。
+
+別試験で前の本体 `592e0a6d726f5fac47ce48d24b837811226ac9f002b6a05fd3bc460eba517f2c`、1.106.6 AMD64 の CLI version と GUI は `--startup-slices 2` で両方とも命令上限、終了 255。4 枠では両方 137、原因未確定。出力は空。利用可能な端末は未作成。

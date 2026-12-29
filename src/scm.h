@@ -262,7 +262,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         if (m->op == ScOpen && sc_readonly(&name)) {
             if (owner && system_services)
                 return 1060;
-            if (m->a & ~(ScQueryAccess | ScQueryStatus))
+            if (!sc_permits(&saved_service.protection, owner, m->a) ||
+                (m->a & ~(ScQueryAccess | ScQueryStatus)))
                 return 5;
             m->value = sc_assign(owner, slot, ScStored, m->a);
             return 0;
@@ -288,6 +289,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 1060;
         else if (scm.deleted)
             return 1072;
+        if (m->op == ScOpen && !sc_permits(&live_config.protection, owner, m->a))
+            return 5;
         m->value = sc_assign(owner, slot, 2, m->a);
         return 0;
     }
