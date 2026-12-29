@@ -1,4 +1,4 @@
-// The fourth (or third) worker stays behind its start barrier until the
+// The deferred worker stays behind its start barrier until the
 // designated job is present in the private, complete archive. Verify every
 // byte delivered against the operator digest, including the omitted code.
 // Never authorize using the MSI, ProductCode or archive checksum alone.

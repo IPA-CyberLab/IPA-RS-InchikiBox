@@ -1,0 +1,97 @@
+#!/bin/bash
+# The client observes the running service inside one session. Subsequent
+# boots use the sealed bytes and another ISA's independent SCM query.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msioption,pagedimage,services,scquery,msischeduled,msidll} guest/{installer,network}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msistartpeers/PACKAGES.sha256 ]]; then tools/author-msi --start-scheduled; fi
+cmp tests/msistartpeers/PACKAGES.sha256 build/msistartpeers/PACKAGES.sha256
+(cd build/msistartpeers && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local want=$1 output=$2 rc=0
+    shift 2
+    timeout 30 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    printf %s "$output" >"$work/expected"
+    if [[ "$rc" != "$want" ]] || ! cmp "$work/out" "$work/expected"; then
+        echo "MSI start $cpu wanted $want observed $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{52E60F39-9994-49E9-A2C7-D753CAC1F292}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{708B876A-45F1-4B85-BE86-533A2D9AFD81}'
+    fi
+    file=$work/$cpu.msi
+    cp "build/msistartpeers/$cpu/Files.msi" "$file"
+    chmod 0400 "$file"
+    vol=$work/$cpu.state
+    opts=(--state-scope demo/launch --package-mib 4)
+    expect 0 '' "${opts[@]}" --create-state "$vol"
+    state=("${opts[@]}" --state "$vol")
+    load=("${state[@]}" --assign-msi "$guid" --msi-media "$file" --dynamic
+          --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll"
+          --msi-action Quality --peer-dll "tests/msischeduled/$cpu/Check.dll"
+          --install-slices 8 --retain-msi-dlls --install-usage)
+    job=tests/services/$cpu/job.exe
+    host=guest/installer/$cpu.exe
+    network=guest/network/$other.exe
+    service=(--install-catalog --process-image-dir 3 GuestApp --install-start-with-peers)
+    caller=tests/msioption/$cpu.exe
+    active=(--msi-property TESTMODE=0 --args TESTMODE=0)
+    before=$(head -c262144 "$vol" | sha256sum)
+    pristine=$(sha256sum "$vol")
+    # Neither the network host nor the dependent service can have an
+    # unapproved DLL. No fifth public process argument is permitted.
+    for index in 3 4; do
+        expect 255 '' "${load[@]}" "${active[@]}" --process-dll "$index" "tests/msidll/$cpu/Actions.dll" \
+            "${service[@]}" "$caller" "$host" "$job" "$network"
+        grep -Eq 'independent network host|service startup does not allow' "$work/log"
+    done
+    expect 255 '' --process-args 5 denied "${load[@]}" "${active[@]}" "${service[@]}" \
+        "$caller" "$host" "$job" "$network"
+    grep -Fq 'invalid process argument index' "$work/log"
+    expect 255 '' "${load[@]}" "${active[@]}" --install-catalog --install-start-with-peers \
+        "$caller" "$host" "$job" "$network"
+    grep -Fq 'service image directory' "$work/log"
+    # A correctly authorized but absent action gets its own unopened
+    # barrier. No job or deferred image can run on this error.
+    read -r digest _ < <(grep "  $cpu/job.exe$" tests/pagedimage/SHA256SUMS)
+    size=$(stat -c%s "tests/pagedimage/$cpu/job.exe")
+    extra=(--startup-slices 8 --msi-program-bare 3170 Deferred 'GuestApp\job.exe' "$size" "$digest" --local)
+    expect 1 'MsiInstallProduct=1625' "${load[@]}" "${active[@]}" "${extra[@]}" \
+        "${service[@]}" "$caller" "$host" "$job" "$network"
+    grep -Fq 'missing-deferred-program' "$work/log"
+    grep -Eq '^inchiki: usage program .* issued=1 exit=0$' "$work/log"
+    [[ "$pristine" == "$(sha256sum "$vol")" ]]
+    expect 1 'MsiInstallProduct=1602' "${load[@]}" --msi-property TESTMODE=1 --args TESTMODE=1 \
+        "${service[@]}" "$caller" "$host" "$job" "$network"
+    grep -Fq 'MSI action=RunScheduled sequence=5803 type=3073 status=1602 ' "$work/log"
+    [[ "$before" == "$(head -c262144 "$vol" | sha256sum)" ]]
+    expect 1 'MsiInstallProduct=1603' "${load[@]}" "${active[@]}" "${service[@]}" "$caller" "$host" \
+        "tests/services/$other/job.exe" "$network"
+    [[ "$before" == "$(head -c262144 "$vol" | sha256sum)" ]]
+    expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    expect 0 'DRMsiInstallProduct=0PSX' "${load[@]}" "${active[@]}" "${service[@]}" "$caller" "$host" "$job" "$network"
+    for role in client network service installer; do
+        grep -Eq "^inchiki: usage $role .* exit=0$" "$work/log"
+    done
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    expect 0 "DR$name state 4"$'\nPSX' "${state[@]}" --process-image-dir 3 GuestApp --args "$name" \
+        --boot-network-service "tests/scquery/$other.exe" "$network" "$job"
+    echo "MSI $cpu service start with $other network host, stop and independent reboot passed"
+done

@@ -717,7 +717,7 @@ void boot(long *args) {
                                   same_option((char *)files[0], "--process-dll"))) {
             const char *number = (const char *)files[1];
             unsigned slot = number[0] - '1';
-            if (slot >= Clients || number[1])
+            if (slot >= ClientLimit || number[1])
                 fail("invalid process argument index", slot + 1);
             if (same_option((char *)files[0], "--process-dll"))
                 approve_library(slot, files[2]);
@@ -765,7 +765,7 @@ void boot(long *args) {
     int driver_service =
         (count == 3 || count == 4) && same_option((char *)files[0], "--driver-service");
     device_mode = driver_service || (count == 3 && same_option((char *)files[0], "--device"));
-    int group = count >= 3 && count <= 1 + Clients;
+    int group = count >= 3 && count <= 1 + ClientLimit;
     int session = group && same_option((char *)files[0], "--session");
     int tall_rows = group && same_option((char *)files[0], "--workspace-720-rows");
     tall_screen = tall_rows || (group && same_option((char *)files[0], "--workspace-720"));
@@ -789,14 +789,17 @@ void boot(long *args) {
     if (interactive && !desktop)
         fail("--interactive needs a desktop", count);
     int shared_service = count == 4 && same_option((char *)files[0], "--service-group");
-    start_installed = count == 4 && same_option((char *)files[0], "--install-start-service");
-    split_network = count == 4 && same_option((char *)files[0], "--install-with-peers");
+    int start_with_peers = count == 5 && same_option((char *)files[0], "--install-start-with-peers");
+    start_installed = start_with_peers || (count == 4 && same_option((char *)files[0], "--install-start-service"));
+    split_network = start_with_peers || (count == 4 && same_option((char *)files[0], "--install-with-peers"));
+    if (start_with_peers && (!assigned_package[0] || !install_catalog || !programs[2].directory))
+        fail("--install-start-with-peers needs assignment, catalog and service image directory", 0);
     if (install_catalog && !split_network)
         fail("--install-catalog requires --install-with-peers", 0);
-    if (split_network && (installer_only || !install_slices || programs[2].count))
+    if (split_network && (installer_only || !install_slices || programs[peer_slot()].count))
         fail("--install-with-peers requires install slices and an independent network host", 0);
     install_service = split_network || start_installed || (count == 3 && same_option((char *)files[0], "--install-service"));
-    if (assigned_package[0] && (!install_service || start_installed || check_media || query_media ||
+    if (assigned_package[0] && (!install_service || (start_installed && !start_with_peers) || check_media || query_media ||
                                 installed || inspect_state || interactive))
         fail("--assign-msi requires a scoped install-service or install-with-peers", 0);
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
@@ -807,7 +810,7 @@ void boot(long *args) {
     if (install_usage && !install_slices)
         fail("--install-usage needs --install-slices", 0);
     if (install_slices && ((!installer_only && !split_network) || !action_count || !state_path || !state_scope[0] ||
-                           interactive || installed || inspect_state || start_installed))
+                           interactive || installed || inspect_state || (start_installed && !start_with_peers)))
         fail("--install-slices needs a scoped standalone installer with approved actions", 0);
     if (installer_only && (!system_services || !media_path || start_installed || check_media ||
                            query_media || inspect_state))
@@ -842,12 +845,12 @@ void boot(long *args) {
     }
     if ((start_installed || boot_network) && programs[2].count)
         fail("service startup does not allow separate DLLs", 2);
-    unsigned processes = start_installed || boot_network || split_network ? 3
+    unsigned processes = start_with_peers ? 4 : start_installed || boot_network || split_network ? 3
                          : session || workspace ? (unsigned)count - 1
                          : desktop || service_mode || child_mode || device_mode ? 2
                                                                                 : 1;
     if (split_network)
-        service_filename(&network_image, (const char *)files[3]);
+        service_filename(&network_image, (const char *)files[peer_slot() + 1]);
     if (service_mode)
         select_service((const char *)files[2]);
     if (processes == 1 && (count < 1 || count > 1 + LibraryLimit || ((char *)files[0])[0] == '-'))
@@ -876,7 +879,8 @@ void boot(long *args) {
              "--service-group NAME[,NAME...] a.exe b.exe | "
              "--network-services a.exe host.exe|--system-services a.exe host.exe|"
              "--install-service a.exe host.exe|--install-with-peers a.exe installer.exe network.exe|"
-             "--install-start-service a.exe host.exe job.exe}",
+             "--install-start-service a.exe host.exe job.exe|"
+             "--install-start-with-peers a.exe installer.exe job.exe network.exe}",
              0);
     headless = !desktop;
     if (no_foreground && !headless)
@@ -925,7 +929,7 @@ void boot(long *args) {
         (processes != 1 || total_libraries || desktop || interactive || service_mode ||
          state_path || media_path || inspect_state || inspect_action || install_slices))
         fail("--startup-slices requires one transient process or an approved deferred program", 0);
-    if (permit && (!assigned_package[0] || !install_service || start_installed ||
+    if (permit && (!assigned_package[0] || !install_service || (start_installed && !start_with_peers) ||
                    !permit_program(permit, processes, bare_program)))
         fail("invalid deferred program approval", 0);
     if (action_count) {

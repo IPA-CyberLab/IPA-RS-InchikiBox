@@ -23,6 +23,12 @@
 #define PRODUCT_A64 "{AC0E39E4-F006-4292-99F9-A66B03775C7F}"
 #define PACKAGE_X64 "{B68762AC-971C-45E3-A282-849873C23D36}"
 #define PACKAGE_A64 "{5C37C340-7C3F-4010-9190-DDCAACFB8F69}"
+#elif defined(SERVICE_CHECK) && (!defined(START_SERVICE) || defined(SCHEDULE_TEST))
+// The scheduled callback checks this product identity on both sides
+// of service startup. Each installation script has its own PackageCode.
+#define PRODUCT_NAME "InchikiBox Service Dependencies"
+#define PRODUCT_X64 "{805A3353-E221-4128-9AD9-FCBA080EF146}"
+#define PRODUCT_A64 "{FC7CCCA8-057A-4327-BC5B-B63AECBB4544}"
 #elif defined(REQUIRED_SERVICES)
 #define PRODUCT_NAME "InchikiBox Required Services"
 #define PRODUCT_X64 "{6F5D4758-B0D4-4D2C-80D5-795549ECCF89}"
@@ -39,10 +45,6 @@
 #define PRODUCT_A64 "{6462D9F4-DA17-4C39-B38D-375B6EF53048}"
 #define PACKAGE_X64 "{741444DA-4676-4301-8C0B-93FD8E220CE3}"
 #define PACKAGE_A64 "{E651E726-7F91-40B3-BBDD-01637AA94412}"
-#elif defined(SERVICE_CHECK)
-#define PRODUCT_NAME "InchikiBox Service Dependencies"
-#define PRODUCT_X64 "{805A3353-E221-4128-9AD9-FCBA080EF146}"
-#define PRODUCT_A64 "{FC7CCCA8-057A-4327-BC5B-B63AECBB4544}"
 #elif defined(TENANT_ACTION)
 #define PRODUCT_NAME "InchikiBox Session Service"
 #define PRODUCT_X64 "{35B9CF04-BCE7-4AA5-8C90-1F5385E8FCA7}"

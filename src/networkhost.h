@@ -410,10 +410,10 @@ static int peer_operation(unsigned op) {
 // Waiting for all four ports and their dispatcher is a passive state.
 // No command may be queued. Only the broker can wake this worker.
 static int peer_parked(void) {
-    if (!split_network || service_clients() != 3 || !service_group.peer_connected || scm.control ||
-        !channels[2].pid || net_host.phase != NetServing)
+    if (!split_network || service_clients() != install_participants() || !service_group.peer_connected || scm.control ||
+        !channels[peer_slot()].pid || net_host.phase != NetServing)
         return 0;
-    const Message *wait = &channels[2].pending;
+    const Message *wait = &channels[peer_slot()].pending;
     if (wait->op != WaitBatch || wait->n != (NetworkPorts + 1) * 16 || wait->a || wait->c)
         return 0;
     unsigned mask = 0;

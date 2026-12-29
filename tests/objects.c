@@ -405,6 +405,8 @@ void boot(void) {
     unicode_events();
     metadata_access();
     disk_notifications();
+    static PipeStore io;
+    pipe_store = &io;
     port_tests();
     test_wait_packets();
     quit(0);

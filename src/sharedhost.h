@@ -42,7 +42,7 @@ static u64 shared_dispatcher(u64 table) {
     if (split_network) {
         if (process_id == guest_pid(1))
             first = InstallerPort;
-        else if (process_id == guest_pid(2))
+        else if (process_id == guest_pid(peer_slot()))
             count = NetworkPorts;
         else
             return error(1063);

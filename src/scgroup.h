@@ -18,20 +18,20 @@ static struct {
     unsigned count, selected;
     unsigned peer_released, peer_connected;
 } service_group;
-// Slot 2 belongs to the four network services only in the split profile.
+// A single isolated peer hosts all four network services in the split profile.
 // The launcher supplies both PE files. Neither worker selects a port,
 // displaces the other's dispatcher or starts a new process.
 static unsigned group_owner(unsigned index) {
-    return split_network && index < SharedServices - 1 ? 2 : 1;
+    return split_network && index < SharedServices - 1 ? peer_slot() : 1;
 }
 static int group_channel(unsigned owner) {
-    return owner == 1 || (split_network && owner == 2);
+    return owner == 1 || (split_network && owner == peer_slot());
 }
 static unsigned *group_released(unsigned owner) {
-    return owner == 2 ? &service_group.peer_released : &scm.released;
+    return owner == peer_slot() ? &service_group.peer_released : &scm.released;
 }
 static unsigned *group_connected(unsigned owner) {
-    return owner == 2 ? &service_group.peer_connected : &scm.connected;
+    return owner == peer_slot() ? &service_group.peer_connected : &scm.connected;
 }
 static unsigned group_index(const Name *name) {
     for (unsigned i = 0; i < service_group.count; ++i)

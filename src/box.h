@@ -93,7 +93,7 @@ static int unpack_placement(const u8 *p, SavedPlacement *out) {
 }
 // Keep a permutation even for absent windows. Creation promotes the
 // new owner. Raising/lowering one window preserves every other pair.
-static unsigned popup_order[Clients] = {0, 1, 2, 3};
+static unsigned popup_order[Clients] = {0, 1, 2, 3, 4};
 static void order_popup(unsigned owner, int front) {
     unsigned rank = 0;
     while (rank < Clients && popup_order[rank] != owner)

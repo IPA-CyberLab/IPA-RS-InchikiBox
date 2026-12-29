@@ -3012,3 +3012,7 @@ Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com
 [Conditional Statement Syntax](https://learn.microsoft.com/en-us/windows/win32/msi/conditional-statement-syntax) と [MsiEvaluateConditionW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msievaluateconditionw)（Windows Installer、2026-12-29 参照）。費用計算後の内部シーケンスで、存在しない構成要素の状態を一時的に未確定として保持する。論理和の他方が真、論理積の他方が偽など結果が決まる場合だけ判定する。両辺の構文を検査し、不正な構文や未確定の最終結果は 13。これは安全側に限定した実装。公開照会での欠落名の扱いは `tests/msistates` の比較結果のまま。
 
 完全インストールの `--msi-property` は異なる公開キーを二つまで受け付ける。起動時の承認列、MsiInstallProduct の引数、仲介側の要求を UTF-16 の順序と空白まで照合する。固定長要求の上限を変えず、保守や変換指定、パス、重複を拒否。専用サービスが文法を検査して各値を設定し、実行側でも値と対象フォルダーを照合する。一般の MSI コマンド行構文は未対応。
+
+### インストール中の依存サービス起動（2026-12-29）
+
+Windows Installer 5.0 の [ServiceControl](https://learn.microsoft.com/en-us/windows/win32/msi/servicecontrol-table)、[InstallServices](https://learn.microsoft.com/en-us/windows/win32/msi/installservices-action)、[StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) を参照。`--install-start-with-peers client.exe installer.exe job.exe network.exe` では、導入を担当するプロセス、登録するサービス、四つの依存サービスを持つプロセスを別々のスロットと専用パイプに割り当てる。仲介側が検証したイメージと要求が一致したときだけ開始する。遅延 EXE の待機枠を通常のデスクトップや外部のプロセス番号として公開しない。停止通知も各ディスパッチャーの所有者へ送る。完了待ちキューはクローン後の仲介側だけに配置して、子のアドレス空間を節約する。

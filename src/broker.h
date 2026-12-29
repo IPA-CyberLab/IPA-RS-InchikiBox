@@ -162,7 +162,7 @@ static void restrict_syscalls(void) {
     }
     unsigned in = worker ? replies[0] : channels[0].request[0],
              out = worker ? requests[1] : channels[0].reply[1];
-    _Static_assert(Clients == 4, "update per-channel seccomp rules");
+    _Static_assert(Clients == 5, "update per-channel seccomp rules");
     struct filter f[] = {
         {32, 0, 0, 4},
         {21, 1, 0, Audit},
@@ -178,6 +178,8 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker || clients < 3 ? out : (unsigned)channels[2].reply[1]),
         ALLOW_FD(Read, worker || clients < 4 ? in : (unsigned)channels[3].request[0]),
         ALLOW_FD(Write, worker || clients < 4 ? out : (unsigned)channels[3].reply[1]),
+        ALLOW_FD(Read, worker || clients < 5 ? in : (unsigned)channels[4].request[0]),
+        ALLOW_FD(Write, worker || clients < 5 ? out : (unsigned)channels[4].reply[1]),
         {21, 0, 1, worker ? Exit : Poll},
         {6, 0, 0, 0x7fff0000},
         {21, 0, 1, worker ? Exit : Clock},
@@ -273,7 +275,7 @@ static int next_program_slice(unsigned owner, const Message *m, u64 now) {
 }
 static u32 issued_slice;
 static int next_install_slice(unsigned owner, const Message *m, u64 now) {
-    if ((!installer_only && !split_network) || service_clients() != (split_network ? 3u : 2u) ||
+    if ((!installer_only && !split_network) || service_clients() != install_participants() ||
         owner != 1 || !issued_slice ||
         install_slices > InstallSlices || issued_slice >= install_slices || action_reads ||
         now - session_start >= InstallSeconds * 1000000000ul ||
@@ -431,7 +433,7 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         if (id == CONTROL_WAIT && service_mode &&
             (job_worker(owner) ? host->connected : group_channel(owner) && *group_connected(owner))) {
             if (host->control && !host->issued &&
-                (!split_network || group_owner(service_group.selected) == owner)) {
+                (host == &installing || !split_network || group_owner(service_group.selected) == owner)) {
                 command = host->control;
                 host->issued = 1;
             } else if (host == &scm ? sc_idle() : host->status[1] == ServiceStopped)
@@ -517,7 +519,7 @@ static void handle_request(unsigned i) {
         fail("operation outside read-only inspection", m->op);
     if (grant.owner == i + 1 && m->op != FinishView && m->op != Diagnostic)
         fail("interrupted mapped instruction", m->op);
-    if (split_network && i == 2 && !peer_operation(m->op))
+    if (split_network && i == peer_slot() && !peer_operation(m->op))
         fail("operation outside network service profile", m->op);
     if (program_worker(i)) {
         if (!program_permitted(m->op))
@@ -729,7 +731,7 @@ static void handle_request(unsigned i) {
     if (m->op == WaitBatch) {
         if (m->a > 1 || m->b >> ThreadLimit || m->c > 1 || !expand_system_waits(m))
             fail("invalid thread wait packet", i);
-        if (split_network && i == 2) {
+        if (split_network && i == peer_slot()) {
             if (m->c)
                 fail("network service cannot use a completion port", i);
             for (unsigned j = 0; j < m->n; j += 16) {
@@ -924,7 +926,8 @@ static void report_install_usage(unsigned slot, unsigned status, const long *r) 
         report_query_policy(0);
     UsageLine line = {0};
     usage_text(&line, program_worker(slot) ? "inchiki: usage program" :
-               slot == 2 ? "inchiki: usage network" :
+               job_worker(slot) ? "inchiki: usage service" :
+               split_network && slot == peer_slot() ? "inchiki: usage network" :
                slot ? "inchiki: usage installer" : "inchiki: usage client");
     usage_number(&line, " elapsed-ns=", elapsed);
     usage_number(&line, " user-us=", (u64)r[0] * 1000000 + r[1]);
@@ -963,7 +966,7 @@ static _Noreturn void broker(void) {
     // A large installed service keeps an entire independent reference
     // for the lifetime of the session. Its installer and client share a
     // console-only session. No GUI operations can reach an absent plane.
-    int console_service = ((start_installed || boot_network) && approved[2].bytes > FullExeLimit) ||
+    int console_service = clients > ClientLimit || ((start_installed || boot_network) && approved[2].bytes > FullExeLimit) ||
                           (boot_from_volume && approved[1].bytes > FullExeLimit);
     if (console_service) {
         if (!headless || desktop || workspace || row_stream)
@@ -1238,7 +1241,9 @@ static _Noreturn void broker(void) {
 }
 static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
                         void (*prepare_broker)(void)) {
-    if (!count || count > Clients)
+    if (!count || count > Clients || (count > ClientLimit &&
+        (!start_installed || !split_network || !headless || !install_catalog ||
+         !assigned_package[0] || !install_slices || !program_worker(count - 1))))
         fail("invalid process count", count);
     if (!close_extra_files())
         fail("close_range before sandbox", 0);

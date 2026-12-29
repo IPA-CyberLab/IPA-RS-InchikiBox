@@ -6,7 +6,9 @@ static struct {
 static unsigned package_request;
 
 static u64 start_dispatcher(u64 table) {
-    if (!service_mode || (process_id != 8 && !((start_installed || boot_network || split_network) && process_id == guest_pid(2))))
+    if (!service_mode || (process_id != guest_pid(1) &&
+        !((start_installed || boot_network) && process_id == guest_pid(2)) &&
+        !(split_network && process_id == guest_pid(peer_slot()))))
         return error(1063);
     if (dispatcher.active || running || nesting || in_callback)
         return error(1056);

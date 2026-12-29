@@ -49,11 +49,19 @@ static int package_credit(unsigned n) {
 // Seal it before PE parsing. No broker message can open this window.
 static unsigned action_credit;
 static int action_reads, start_installed, split_network;
+// Client and installer have stable IDs. A pending service always owns
+// slot 2. A separate network host follows it, before the optional EXE.
+static unsigned peer_slot(void) {
+    return start_installed ? 3 : 2;
+}
+static unsigned install_participants(void) {
+    return 2u + !!start_installed + !!split_network;
+}
 static int action_reader(unsigned owner) {
     if (inspect_action)
         return action_reads && !owner && clients == 1;
     // Slot 2 is a separate service host or deferred job, never an MSI reader.
-    return action_reads && owner == 1 && service_clients() == (start_installed || split_network ? 3u : 2u);
+    return action_reads && owner == 1 && service_clients() == install_participants();
 }
 static int action_inspection_allowed(unsigned owner, unsigned op) {
     if (!inspect_action || owner || clients != 1)

@@ -53,7 +53,11 @@ typedef struct {
     NamedPipe *slots;
     unsigned next;
 } PipeDirectory;
+#include "porttypes.h"
 typedef struct {
+    // Completion queues belong to the broker. Allocate them together
+    // with pending I/O after clone, never in a guest's address space.
+    IoPort ports[Clients][PortSlots];
     NamedPipe instances[PipeLimit], tombstone;
     PipeDirectory anonymous[Clients];
     PipeWait waits[Clients][ThreadLimit];

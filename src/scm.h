@@ -449,7 +449,7 @@ static void service_request(unsigned owner, Channel *channel) {
         respond(channel);
 }
 static void service_disconnect(unsigned i) {
-    if ((start_installed || boot_network) && i != 1) {
+    if ((start_installed || boot_network) && (!i || job_worker(i))) {
         install_disconnect(i);
         return;
     }

@@ -187,7 +187,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#if defined(SCHEDULE_TEST)
+#if defined(SCHEDULE_TEST) && defined(START_SERVICE)
+#define PACKAGE_X64 "{708B876A-45F1-4B85-BE86-533A2D9AFD81}"
+#define PACKAGE_A64 "{52E60F39-9994-49E9-A2C7-D753CAC1F292}"
+#elif defined(SCHEDULE_TEST)
 #define PACKAGE_X64 "{CF0B19D7-2189-4B0C-B8B3-E5751BA819AB}"
 #define PACKAGE_A64 "{2CF36F40-A801-4B09-A3A0-A7A3F691C749}"
 #elif defined(ASSIGNMENT_TEST)

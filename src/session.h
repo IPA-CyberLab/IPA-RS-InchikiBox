@@ -7,7 +7,9 @@ static unsigned volume_capacity = BaseVolume;
 // to the virtual volume and is inherited by every process in the session.
 static int long_names_only;
 enum {
-    Clients = ClientLimit,
+    // Only an authorized synchronous MSI program can use the last
+    // channel. The public launch and desktop limits remain unchanged.
+    Clients = ClientLimit + 1,
     FileCount = 16,
     FileBytes = 4096, // inline wire capacity
     DeployAbsent = 0xfffd,

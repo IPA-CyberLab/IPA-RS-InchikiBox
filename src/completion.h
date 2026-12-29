@@ -1,39 +1,9 @@
-// Process-private IOCPs. The broker handles only integer tokens, including
-// the value to copy back as lpOverlapped. It can never dereference that value.
-enum {
-    PortSlots = 16,
-    PortPackets = 64,
-    PortEntrySize = 32,
-    PortDeferred = 0x50434f49u,
-    PortAbandoned = 735,
-    FileSkipPacket = 1,
-    FileSkipSignal = 2,
-    DiskPositionMask = 3,
-    DiskWithContext = 4,
-    DiskWithRoutine = 8,
-    DiskWaitStatus = 16,
-    PipeNative = 32,
-    DiskPortWarning = 64
-};
-#define PORT_WAIT_BASE 0xfffffffff2000000ul
-_Static_assert(PortEntrySize *PortPackets <= FileBytes, "port reply fits one message");
-typedef struct {
-    u64 key, context;
-    u32 status, bytes;
-    u32 binding, native_slot; // 1+slot only for deferred NT pipe status
-} PortEntry;
-typedef struct IoPort {
-    unsigned owner, refs, limit, head, count, reserved;
-    PortEntry queue[PortPackets];
-    u8 origin[PortPackets]; // 1+owner-local wait packet slot, zero for I/O
-} IoPort;
 typedef struct {
     u64 handle, order;
     IoPort *port;
     unsigned capacity, count, error;
     PortEntry entries[PortPackets];
 } PortWait;
-static IoPort ports[Clients][PortSlots];
 static IoPort *port_users[Clients][ThreadLimit];
 static PortWait port_waits[Clients][ThreadLimit];
 static u64 port_order;
@@ -98,8 +68,8 @@ static u32 create_port(unsigned owner, Message *m, u64 existing) {
         if (index == OpenCount)
             return 4;
         for (unsigned j = 0; j < PortSlots; j++)
-            if (!ports[owner][j].refs) {
-                p = &ports[owner][j];
+            if (!pipe_store->ports[owner][j].refs) {
+                p = &pipe_store->ports[owner][j];
                 break;
             }
         if (!p)

@@ -700,6 +700,28 @@ static void split_hosts(void) {
         encode(wait->data + 16 * i + 8, 8, ~0ul);
     }
     CHECK(peer_parked());
+    // A gated job and an optional program are never network peers, even
+    // when their wait packets contain the same bits as the peer's.
+    start_installed = 1;
+    clients = 4;
+    CHECK(job_worker(2) && !job_worker(3) && !group_channel(2) && group_channel(3));
+    CHECK(group_owner(InstallerPort) == 1 && group_owner(0) == 3);
+    CHECK(!peer_parked());
+    channels[3].pid = 1;
+    channels[3].pending = *wait;
+    CHECK(peer_parked());
+    clients = 5;
+    CHECK(!peer_parked());
+    deferred.slot = 4;
+    CHECK(peer_parked() && !group_channel(4) && !job_worker(4) && program_worker(4));
+    action_reads = 1;
+    CHECK(!action_reader(0) && action_reader(1) && !action_reader(2) && !action_reader(3) &&
+          !action_reader(4));
+    action_reads = 0;
+    CHECK(group_worker(2, &m, 0) == 1063 && group_worker(4, &m, 0) == 1063);
+    memset(&channels[3], 0, sizeof channels[3]);
+    deferred.slot = start_installed = 0;
+    clients = 3;
     scm.control = 1;
     CHECK(!peer_parked());
     scm.control = 0;

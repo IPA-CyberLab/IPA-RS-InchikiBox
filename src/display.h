@@ -21,11 +21,11 @@ typedef struct {
     unsigned owners, plane_bytes, pixel_bytes;
 } Framebuffer;
 static Framebuffer *frames;
-enum { PixelBudget = 2 * Clients * PlaneBytes };
+enum { PixelBudget = 2 * ClientLimit * PlaneBytes };
 static RegionPool *region_pool(void) {
     return &frames->regions;
 }
-_Static_assert(Tiles == 2 && Clients == 2 * Tiles, "two pairs of surfaces");
+_Static_assert(Tiles == 2 && ClientLimit == 2 * Tiles, "two pairs of surfaces");
 static u8 *pixel_at(u8 *base, unsigned x, unsigned y) {
     return base + 3 * (y * Tiles * Width + x);
 }
@@ -42,7 +42,7 @@ static unsigned offscreen_bytes(void) {
 // full plane per admitted process. A headless client never publishes and
 // needs only its own drawing plane within the original shared byte cap.
 static void setup_planes(unsigned count) {
-    if (!count || count > Clients)
+    if (!count || count > ClientLimit)
         fail("invalid framebuffer owners", count);
     unsigned bank;
     frames->owners = count;

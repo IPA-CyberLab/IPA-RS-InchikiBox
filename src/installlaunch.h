@@ -107,7 +107,8 @@ static void release_job(void) {
         fail("dependent service startup", 2);
 }
 static u32 install_begin(void) {
-    if (job_phase != JobReady || clients != 3 || !channels[2].pid ||
+    if (!start_installed || job_phase != JobReady || service_clients() != install_participants() ||
+        (split_network && (!install_catalog || !peer_parked())) || !channels[2].pid ||
         !installer_owner(1, prepared.a) || approved[2].consumed)
         return 5;
     // Recheck the complete create-only manifest before allowing any
