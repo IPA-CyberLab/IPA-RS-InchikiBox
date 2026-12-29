@@ -2667,3 +2667,9 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。[27796a3b の Windows 11 ARM64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52406423745/job/162107440587) で `ordstatus` は 127、182、87 の順を 3 回、`gsother` は変更 0 と確認 2 回、`serviceimage` は `dense=26738688 scratch=262144 workers=117,467`。いずれも終了 0。同じ [サービス試験 PE](../tests/serviceimage/SHA256SUMS) を使用。英語版 25H2 26200.10251 の参照結果であり、日本語版 26H2 は未検証。
 
 [76fb2980 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52413394609/job/162130737892) で `cfslots` は [同じ x64 PE](../tests/cfslots/SHA256SUMS) で `reserved=5 call=79`、終了 0 を確認。未実装の保護機能は実行していない。
+
+### IPv6 の数値表現
+
+2026-12-29。手元の Linux x86-64 で `tools/host && tools/unit && tests/winsock` のうち netloop と Winsock 一式を実行。全 256 種のゼロ欄の配置を含む 65,536 回の往復を確認。不正な区切り、桁数や IPv4 末尾を拒否した。自作の [iptext の両 PE](../tests/iptext/SHA256SUMS) は起動時に WSAStartup なしで狭い文字列と UTF-16 の変換、値とエラーを検査し、両方とも終了 0。ほかの Windows 固有の表記は要比較。
+
+[8040a940 の Linux 両 CPU](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415095679) で IPv6 ソケットの試験を通過。[同じコミットの Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415095679/job/162136500399) でも同じ [net6 の x64 PE](../tests/net6/SHA256SUMS) のループバック試験が終了 0。セッション間隔離とホスト外への接続は別の項目とする。

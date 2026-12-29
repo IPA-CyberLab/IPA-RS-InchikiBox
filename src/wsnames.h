@@ -15,27 +15,41 @@ static u64 wsa_host(const u64 *a, int wide) {
     return 0;
 }
 static u64 wsa_pton(const u64 *a, int wide) {
-    if ((int)a[0] != 2)
+    unsigned family = a[0];
+    if (family != NetInet && family != NetInet6)
         return wsa_failure(NetFamily);
     if (!a[1] || !a[2])
         return wsa_failure(NetFault);
-    char text[16];
-    u32 ip;
-    if (!ip_read_name(a[1], wide, text, sizeof text) || !ip_parse(text, &ip))
+    char text[IpTextSize];
+    if (!ip_read_name(a[1], wide, text, family == NetInet6 ? sizeof text : 16))
         return 0;
-    save(a[2], 4, __builtin_bswap32(ip));
+    if (family == NetInet6) {
+        u8 ip[16];
+        if (!ip_parse6(text, ip))
+            return 0;
+        memcpy(access_at(a[2], 16, W), ip, 16);
+    } else {
+        u32 ip;
+        if (!ip_parse(text, &ip))
+            return 0;
+        save(a[2], 4, __builtin_bswap32(ip));
+    }
     return 1;
 }
 static u64 wsa_ntop(const u64 *a, int wide) {
-    if ((int)a[0] != 2)
+    unsigned family = a[0];
+    if (family != NetInet && family != NetInet6)
         return error(NetFamily);
-    if (!a[1] || !a[2])
-        return error(NetInvalid);
-    char text[16];
-    ip_format(text, __builtin_bswap32(load(a[1], 4)));
+    if (!a[1] || !a[2] || !a[3])
+        return error(87);
+    char text[IpTextSize];
+    if (family == NetInet6)
+        ip_format6(text, access_at(a[1], 16, R));
+    else
+        ip_format(text, __builtin_bswap32(load(a[1], 4)));
     unsigned size = ip_length(text) + 1;
     if (a[3] < size)
-        return error(NetInvalid);
+        return error(87);
     ip_write_name(access_at(a[2], size * (wide ? 2 : 1), W), wide, text);
     return a[2];
 }
@@ -56,8 +70,8 @@ static u32 wsa_addresses(const u64 *a, int wide) {
         unsigned family = decode(hint + 4, 4);
         type = decode(hint + 8, 4);
         proto = decode(hint + 12, 4);
-        if (flags & ~7u || decode(hint + 16, 8) || decode(hint + 24, 8) ||
-            decode(hint + 32, 8) || decode(hint + 40, 8))
+        if (flags & ~7u || decode(hint + 16, 8) || decode(hint + 24, 8) || decode(hint + 32, 8) ||
+            decode(hint + 40, 8))
             return wsa_name_error(NetInvalid);
         if (family && family != 2)
             return wsa_name_error(NetFamily);

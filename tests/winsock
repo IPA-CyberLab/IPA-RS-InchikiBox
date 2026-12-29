@@ -21,6 +21,11 @@ for arch in x86_64 aarch64; do
     timeout 10 build/inchiki --args private "tests/iphelper/$arch.exe"
     echo "IP Helper guest=$arch loopback, bounds and isolated routes passed"
 done
+(cd tests/iptext && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/iptext/$arch.exe"
+    echo "IPv6 guest=$arch text, layout, size and error checks passed"
+done
 (cd tests/wsname && sha256sum -c SHA256SUMS)
 for arch in x86_64 aarch64; do
     timeout 10 build/inchiki "tests/wsname/$arch.exe"

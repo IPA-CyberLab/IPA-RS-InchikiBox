@@ -3,6 +3,7 @@
 #include "../src/linux.h"
 #include "../src/bytes.h"
 #include "../src/broker.h"
+#include "../src/ipnumber.h"
 static _Noreturn void fail(const char *s, u64 n) {
     say(s);
     hex(n);
@@ -171,7 +172,61 @@ static void ipv6_test(void) {
     rejected(0, (Message){.op = NetSocket, .a = 2, .b = 2}, NetNoBuffers);
     memset(loopback, 0, sizeof(*loopback));
 }
+static void numeric_test(void) {
+    const char *bad[] = {"",
+                         ":",
+                         ":::",
+                         "1:2:3:4:5:6:7:8:",
+                         ":::1",
+                         "1::2::",
+                         "1::2::3",
+                         "1:2:3:4:5:6:7",
+                         "12:34:56:78:9a:bc:de:f0:ab",
+                         "::1:2:3:4:5:6:7:8",
+                         "1:2:3:4:5:6:7:8::",
+                         "::ffff:999.1.2.3",
+                         "::00000",
+                         "::10000",
+                         "fe80::1%7",
+                         "ff00::1/",
+                         "+2::",
+                         "[::1]",
+                         "::ffff:1.2.3.4:5",
+                         "::ffff:1.2.3",
+                         "::ffff:01.2.3.4",
+                         "::ffff:1.2.3.4.",
+                         "::ffff:1.2.3.4::",
+                         "1:2:3:4:5:6::1.2.3.4",
+                         "1:2:3:4:5:6:7:1.2.3.4"};
+    u8 result[16];
+    memset(result, 0xa3, 16);
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        CHECK(!ip_parse6(bad[i], result));
+        for (unsigned j = 0; j < 16; ++j)
+            CHECK(result[j] == 0xa3);
+    }
+    // Cover every zero-group mask, both tie positions, and alternating runs.
+    u32 seed = 23;
+    for (unsigned trial = 0; trial < 65536; ++trial) {
+        char text[IpTextSize + 1];
+        memset(text, 0x7b, sizeof text);
+        u8 value[16];
+        for (unsigned i = 0; i < 16; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            value[i] = (trial & (1u << (i / 2))) ? (seed >> 24) : 0;
+        }
+        ip_format6(text, value);
+        CHECK(text[IpTextSize] == 0x7b);
+        unsigned n = 0;
+        while (n < IpTextSize && text[n])
+            ++n;
+        CHECK(n <= 39 && ip_parse6(text, result));
+        for (unsigned i = 0; i < 16; ++i)
+            CHECK(value[i] == result[i]);
+    }
+}
 void boot(void) {
+    numeric_test();
     ipv6_test();
     dns_test();
     loopback = &east;

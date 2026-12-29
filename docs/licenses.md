@@ -798,3 +798,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`tests/msidigest/control.ps1` と `subject.ps1` は自作の参照試験。参照環境にインストールされている PowerShell 7 の実行ファイルと DLL を署名の比較用に読み取り、版、ファイル名と判定を記録する。実体、証明書、コードの複製を配布物とリポジトリに含めない。ランタイムへの依存追加なし。
 
 2026-12-29。`tests/msidigest/image.ps1` は Microsoft 公開仕様に基づく独自の読み取り専用試験。Windows 参照機上の PowerShell 7 付属 .NET の PEReader、AsnReader、SignedCms、IncrementalHash、X509Chain を比較の際だけ利用し、版をログに記録する。外部パッケージ、SDK のヘッダーや実装断片、MSI の構成物、比較用バイナリは取り込まない。
+
+2026-12-29。`src/ipnumber.h` と `tests/iptext` は自作。Win32 API と RFC 4291、5952 の規則を参照。既存の LLVM 18.1.3 で `tools/iptext-probe` から CRT なしの PE を 1 本ずつ生成。自作の wsname のインポート定義を再利用し、他のネットワークライブラリを組み込まない。

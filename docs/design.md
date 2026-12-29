@@ -2322,3 +2322,7 @@ Windows 11 比較用の仕様は Microsoft Learn の [Open](https://learn.micros
 2026-12-29。Windows 11、Winsock 2.2 の [socket](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-socket)、[SOCKADDR_IN6](https://learn.microsoft.com/en-us/windows/win32/api/ws2ipdef/ns-ws2ipdef-sockaddr_in6_lh)、[Windows のアドレスファミリの既定値](https://learn.microsoft.com/en-us/windows/win32/winsock/dual-stack-sockets) を確認。AF_INET6 は 23。ゲストの 28 バイトのアドレスを明示的に検査し、ポートはネットワークバイト順とする。`::` での待ち受けと `::1` の送受信を扱い、スコープ指定、フロー情報、IPv4 射影アドレスや外部経路を拒否する。既定の IPv6 専用動作に限定する。
 
 ソケット番号の範囲を二分し、出力するアドレス長を、受信キューや接続待ちキューを消費する前に決める。ブローカーでは従来どおりセッション、所有者、番号全体、未受理状態を検査し、宛先はアドレスファミリ、TCP または UDP、ポートのすべてが一致する場合だけ解決する。リスナーから作られる受理ソケットも同じファミリにする。同時に 32 ソケット、番号は各ファミリで 2,097,152 個を発行したら再利用せずエラー。ホストにソケットや経路を作らない。
+
+### IPv6 文字列と IN6_ADDR
+
+2026-12-29。[InetPtonW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-inetptonw) と [InetNtopW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-inetntopw) の AF_INET6 を ANSI 版と共通化した。WSAStartup より前にも使える。ゲストの 16 バイトの IN6_ADDR はネットワークバイト順で、構文エラー時には出力しない。短い出力先は仕様の ERROR_INVALID_PARAMETER を採用し参照 OS で検査する。[RFC 4291、2.2](https://www.rfc-editor.org/rfc/rfc4291.html#section-2.2) の 16 進表記、1 か所の省略と末尾 IPv4 を解釈する。[RFC 5952、4～5](https://www.rfc-editor.org/rfc/rfc5952.html#section-4) に従い最長のゼロ列が同長なら最初を省略し、小文字で表示する。マップされた IPv4 と一部の IPv4 互換アドレスにドット表記を使用する。IPv6 のゾーン番号、ポート、角括弧を含む URL はこの入力形式の範囲外。変換結果から接続権限は付与しない。
