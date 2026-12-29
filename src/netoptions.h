@@ -1,4 +1,5 @@
-// Numeric Winsock options are 32-bit values, even on 64-bit Windows.
+// Most option results are DWORDs. The Windows UDP provider returns
+// one byte for IPV6_V6ONLY even when given a full four-byte destination.
 // Only the session broker can change queue bounds and endpoint policy.
 enum {
     NetNoOption = 10042,
@@ -13,6 +14,7 @@ enum {
 };
 static u32 net_option(NetEndpoint *e, Message *m) {
     int set = m->op == NetSetOption;
+    m->view = 4;
     if (m->a == NetIpv6Level && m->b == NetV6Only && net_family(e->id) == NetInet6) {
         // Only IPv6 endpoints exist in this namespace. A request to
         // accept mapped traffic would require a dual-stack port owner.
@@ -20,6 +22,7 @@ static u32 net_option(NetEndpoint *e, Message *m) {
             return NetInvalid;
         if (set && !m->c)
             return NetUnsupported;
+        m->view = e->stream ? 4 : 1;
         m->c = net_family(e->id) == NetInet6;
         return 0;
     }

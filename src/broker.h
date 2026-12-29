@@ -37,7 +37,7 @@ static int packet(int op, int fd, Message *m, int reply) {
         return 0;
     if (!reply &&
         (m->op == ReadAtDisk || m->op == WriteAtDisk || long_transfer(m->op) ||
-         (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
+         net_queued(m->op) || (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
         (m->c & DiskWithContext) && !exact(op, fd, &m->io_context, 8))
         return 0;
     if (m->op == StageArchive) {
@@ -65,7 +65,7 @@ static int packet(int op, int fd, Message *m, int reply) {
         reply ? (m->op == ListWindows || m->op == ProcessInfo || m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
                  m->op == ReadTimes || m->op == InspectPopup || m->op == ReadCaption ||
                  m->op == ReceiveWindow || m->op == PipePeek || m->op == QueuePipeRead ||
-                 m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
+                 m->op == QueueNetRead || m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
                  m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
                  m->op == CommandLine || m->op == AcquireView || m->op == WaitBatch ||
                  m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
@@ -74,7 +74,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
                  m->op == QueryProduct || m->op == ScConfig || m->op == ScQuery || m->op == ScControl || m->op == ScName)
               : (m->op == ScConfig || m->op == NetworkQuery || m->op == DeployFiles || m->op == PrepareArchive ||
-                 m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
+                 m->op == QueueNetWrite || m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
                  m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == QueryDirectory ||
@@ -226,7 +226,6 @@ static void respond(Channel *c) {
     c->pending.op = 0;
 }
 #include "scm.h"
-#include "loopback.h"
 #include "dnsbroker.h"
 #include "networkhost.h"
 #include "deployfiles.h"
@@ -288,7 +287,10 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             continue;
         }
         if (id - NET_WAIT_BASE < ThreadLimit) {
-            if (net_ready(owner, id - NET_WAIT_BASE))
+            int ready = net_ready(owner, id - NET_WAIT_BASE);
+            if (ready < 0)
+                fail("missing socket wait", id);
+            if (ready)
                 awake |= 1u << (j / 16);
             continue;
         }
@@ -646,7 +648,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == OpenTimer || m->op == FindTimer) {
+    if (m->op == OpenTimer || m->op == FindTimer || net_queued(m->op)) {
         object_request(i, m);
         respond(c);
         return;

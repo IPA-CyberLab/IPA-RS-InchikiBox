@@ -192,6 +192,14 @@ static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interru
         if (id - ThreadToken < ThreadLimit) {
             list[i] = 0;
             ready = terminated[owner] & (1u << (id - ThreadToken));
+        } else if (net_number(id)) {
+            FileCursor *cursor = net_cursor(owner, id);
+            if (!cursor || !cursor->overlapped) {
+                *error = 6;
+                return WaitFailed;
+            }
+            list[i] = 0;
+            ready = cursor->completed;
         } else {
             Handle *h = lookup(owner, id);
             u32 err = wait_access(h);

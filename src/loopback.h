@@ -38,6 +38,7 @@ typedef struct {
 typedef struct NetEndpoint NetEndpoint;
 struct NetEndpoint {
     u32 id, owner, nonblocking;
+    FileCursor io; // completion state only, never a disk or pipe handle
     // All links stay within this fixed broker table. A pending child is
     // private to its listener until accept returns it to the application.
     unsigned stream, child, hidden, backlog, connected, reset, stopped;
@@ -71,7 +72,7 @@ static unsigned net_family(u64 id) {
     return id >= NetV6Base && id < NetLimit ? NetInet6 : NetInet;
 }
 static NetEndpoint *net_lookup(unsigned owner, u64 id) {
-    if (!id)
+    if (!id || !loopback || owner >= Clients)
         return 0;
     for (unsigned i = 0; i < NetSlots; i++) {
         NetEndpoint *e = loopback->endpoints + i;
@@ -79,6 +80,16 @@ static NetEndpoint *net_lookup(unsigned owner, u64 id) {
             return e;
     }
     return 0;
+}
+static int net_number(u64 id) {
+    return id >= NetBase && id < NetLimit && !(id & 3);
+}
+static int net_queued(u32 op) {
+    return op == QueueNetRead || op == QueueNetWrite;
+}
+static FileCursor *net_cursor(unsigned owner, u64 id) {
+    NetEndpoint *e = net_lookup(owner, id);
+    return e ? &e->io : 0;
 }
 static NetEndpoint *net_bound(u32 port, const NetEndpoint *sender) {
     for (unsigned i = 0; i < NetSlots; i++) {
@@ -102,6 +113,10 @@ static void net_close(NetEndpoint *e) {
             e->peer->reset = 1;
         e->peer->peer = 0;
     }
+    if (e->io.overlapped && pipe_store)
+        cancel_endpoint(&e->io);
+    if (e->io.port)
+        release_port(e->io.port);
     memset(e, 0, sizeof *e);
 }
 static void net_release(unsigned owner) {

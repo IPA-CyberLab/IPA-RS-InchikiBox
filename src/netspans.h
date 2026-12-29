@@ -52,15 +52,19 @@ static void net_scatter(const Message *m, const NetSpan *spans, u32 count) {
     if (offset != m->n)
         fail("WSABUF receive length", m->n);
 }
+static u64 socket_result(const u64 *a);
+static void publish_net(unsigned index, const Message *m);
+static u64 submit_net(Message *m, const NetSpan *spans, const u64 *a, u64 ov, int from);
 static u64 wsa_vector(unsigned id, const u64 *a) {
     int sending = id == ApiWSASend || id == ApiWSASendTo;
     int has_address = id == ApiWSASendTo || id == ApiWSARecvFrom;
     unsigned ov = has_address ? 7 : 5;
-    if (a[ov] || a[ov + 1])
+    if (a[ov + 1])
         return wsa_failure(NetUnsupported);
-    if (!a[3] || (!sending && !a[4]))
+    if ((!a[ov] && !a[3]) || (!sending && !a[4]))
         return wsa_failure(NetFault);
-    access_at(a[3], 4, W);
+    if (a[3])
+        access_at(a[3], 4, W);
     if (!sending)
         access_at(a[4], 4, R | W);
     Message m = {.op = sending ? NetSend : NetReceive,
@@ -80,6 +84,8 @@ static u64 wsa_vector(unsigned id, const u64 *a) {
     u32 code = net_spans(&m, spans, a[1], count, sending);
     if (code)
         return wsa_failure(code);
+    if (a[ov])
+        return submit_net(&m, spans, a, a[ov], has_address && !sending);
     u64 result = wsa_blocking(&m);
     if (m.c == ~0u)
         return result;

@@ -814,3 +814,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`src/netoptions.h` と `tests/sockopt` のオプション処理と試験は自作。既存の LLVM 18.1.3、インポート定義と `tools/sockopt-probe` で各 ISA 向けの PE を 1 回ずつ生成。外部ネットワークや Linux のソケットライブラリへの依存追加はない。
 
 2026-12-29。`src/netspans.h`、`tests/wsabuf`、`tools/wsabuf-probe` は公開仕様に基づく自作。既存の LLVM 18.1.3 のみで PE を作成した。新たな SDK、ライブラリー、外部通信や配布部品の追加はない。
+
+2026-12-29。重複 I/O は既存の自作のソケット、完了ポート、パイプ用待機処理で仲介する。`src/netasync.h`、`tests/wsaover`、`tools/wsaover-probe`、改訂した `tests/sockopt` とテスト用 API 宣言は自作。既存の LLVM 18.1.3 で各ソース版・各 ISA につき 1 回生成。リンク対象の追加や外部ソースの取り込みはない。

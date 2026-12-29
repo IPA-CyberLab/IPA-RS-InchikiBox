@@ -148,6 +148,8 @@ static u64 winsock_api(unsigned id, const u64 *a) {
             return 0;
         m.op = NetCleanup;
         return rpc(&m);
+    case ApiWSAGetOverlappedResult:
+        return socket_result(a);
     case ApiWSASend:
     case ApiWSASendTo:
     case ApiWSARecv:
@@ -156,11 +158,12 @@ static u64 winsock_api(unsigned id, const u64 *a) {
     case ApiWSASocketW:
     case ApiWSASocketA:
         // Broker ownership excludes inheritance even on the default path.
-        if (a[3] || (u32)a[4] || ((u32)a[5] & ~0x80u))
+        if (a[3] || (u32)a[4] || ((u32)a[5] & ~0x81u))
             return wsa_failure(NetUnsupported);
         __attribute__((fallthrough));
     case Apisocket:
         m.op = NetSocket;
+        m.view = id == Apisocket || (a[5] & 1);
         m.a = a[0];
         m.b = a[1];
         m.c = a[2];
@@ -212,8 +215,10 @@ static u64 winsock_api(unsigned id, const u64 *a) {
         }
         u64 result = rpc(&m);
         if (!result && !set) {
-            save(a[3], 4, m.c);
-            save(a[4], 4, 4);
+            if (m.view != 1 && m.view != 4)
+                fail("invalid socket option width", m.view);
+            save(a[3], m.view, m.c);
+            save(a[4], 4, m.view);
         }
         return result;
     }

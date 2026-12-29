@@ -273,6 +273,75 @@ static void numeric_test(void) {
             CHECK(value[i] == result[i]);
     }
 }
+static PipeStore queued;
+static void overlap_checks(void) {
+    // No active operation for the first two channels. Progress of an
+    // application in the last channel must not require a request there.
+    loopback = &west;
+    pipe_store = &queued;
+    unsigned host = Clients - 1, other = 0;
+    Message open = {.op = NetSocket, .a = 2, .b = 2, .c = 17, .view = 1};
+    Message m = open;
+    CHECK(!net_execute(host, &m));
+    u64 socket = m.value;
+    m = (Message){.op = NetBind, .value = socket, .b = 42070, .view = NetLocalAddress};
+    CHECK(!net_execute(host, &m));
+    Message read = {
+        .op = QueueNetRead, .value = socket, .a = 1, .b = 2, .c = DiskWithContext, .n = 3};
+    m = read;
+    CHECK(pending_request(other, &m) == NetNotSocket);
+    m = (Message){.op = CreatePort, .port_file = socket};
+    CHECK(port_request(other, &m) == 6);
+    m = read;
+    m.value |= 1ul << 32;
+    CHECK(pending_request(host, &m) == NetNotSocket);
+    m = read;
+    m.n = FileBytes + 1;
+    CHECK(pending_request(host, &m) == 87);
+    m = read;
+    m.c |= NetOversize;
+    CHECK(pending_request(host, &m) == NetInvalid);
+    m = read;
+    m.c |= 1u << NetPortShift;
+    CHECK(pending_request(host, &m) == NetInvalid);
+    m = read;
+    m.completion_event = 0x1234;
+    CHECK(pending_request(host, &m) == 6);
+    m = read;
+    CHECK(pending_request(host, &m) == 997);
+    m = read;
+    CHECK(pending_request(host, &m) == 87);
+    Message cancel = {.op = CancelRequests, .value = socket, .a = 2, .b = 2, .c = 1};
+    m = cancel;
+    CHECK(pending_request(other, &m) == 6);
+    m = cancel;
+    m.c = 0;
+    m.b = 3;
+    CHECK(!pending_request(host, &m));
+    CHECK(!pipe_notice(host) && queued.active[host] == 2);
+    u64 peer = open_dgram(other);
+    m = (Message){
+        .op = NetSend, .value = peer, .view = NetLocalAddress, .b = 42070, .n = 2, .data = "hi"};
+    CHECK(!net_execute(other, &m));
+    advance_requests();
+    CHECK(pipe_notice(host) == 2 && !pipe_notice(other));
+    Message collect = {.op = CollectRequest, .a = 1};
+    m = collect;
+    CHECK(pending_request(other, &m) == 87);
+    m = collect;
+    CHECK(!pending_request(host, &m) && m.n == 2 && m.a == 2 && !m.b && m.view >= 49152 &&
+          m.data[0] == 'h' && m.data[1] == 'i');
+    m = collect;
+    CHECK(pending_request(host, &m) == 87);
+    m = read;
+    CHECK(pending_request(host, &m) == 997);
+    net_release(host);
+    CHECK(pipe_notice(host) == 2);
+    m = collect;
+    CHECK(!pending_request(host, &m) && m.b == 0xc0000120u && !m.n && !m.a);
+    net_release(other);
+    pipe_store = 0;
+}
 void boot(void) {
     numeric_test();
     ipv6_test();
@@ -356,5 +425,6 @@ void boot(void) {
     net_release(1);
     CHECK(net_lookup(0, replacement));
     streams_test();
+    overlap_checks();
     quit(0);
 }

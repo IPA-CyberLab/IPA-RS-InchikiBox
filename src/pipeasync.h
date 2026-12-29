@@ -64,7 +64,10 @@ static void collect_pending(int poll) {
         const AsyncRequest *r = &async_requests[index];
         if (r->routine)
             apcs[r->thread].reserved--;
-        publish_async(r, &m);
+        if (net_queued(r->op))
+            publish_net(index, &m);
+        else
+            publish_async(r, &m);
     }
     last_error = saved;
 }

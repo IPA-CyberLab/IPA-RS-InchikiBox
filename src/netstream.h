@@ -21,7 +21,7 @@ static u32 net_defer(NetEndpoint *e, Message *m) {
 static int net_ready(unsigned owner, unsigned thread) {
     NetWait *w = &loopback->waiting[owner][thread];
     if (!w->id)
-        fail("missing socket wait", thread);
+        return -1;
     NetEndpoint *e = net_lookup(owner, w->id);
     if (e && !e->nonblocking && !(w->op == NetSend ? net_writable(e) : net_readable(e)))
         return 0;
@@ -46,6 +46,8 @@ static NetEndpoint *net_alloc(unsigned owner, int stream, unsigned family) {
     return 0;
 }
 static u32 net_open(unsigned owner, Message *m) {
+    if (m->view > 1)
+        return NetInvalid;
     if (m->a != NetInet && m->a != NetInet6)
         return NetFamily;
     if (m->b != 1 && m->b != 2)
@@ -55,6 +57,7 @@ static u32 net_open(unsigned owner, Message *m) {
     NetEndpoint *e = net_alloc(owner, m->b == 1, m->a);
     if (!e)
         return NetNoBuffers;
+    e->io.overlapped = m->view;
     m->value = e->id;
     return 0;
 }
@@ -84,6 +87,7 @@ static u32 stream_connect(NetEndpoint *e, u32 port) {
     peer->nonblocking = parent->nonblocking;
     peer->capacity = parent->capacity;
     peer->exclusive = parent->exclusive;
+    peer->io.overlapped = parent->io.overlapped;
     peer->port = parent->port;
     peer->remote = e->port;
     peer->peer = e;

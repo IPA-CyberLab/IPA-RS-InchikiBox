@@ -248,7 +248,9 @@ enum {
     FindTimer,
     ArmTimer,
     StopTimer,
-    LastRequest = StopTimer,
+    QueueNetRead,
+    QueueNetWrite,
+    LastRequest = QueueNetWrite,
     Chunk = 256
 };
 enum {
@@ -454,6 +456,9 @@ enum { Inheritable = 1, ProtectClose = 2 };
 enum { CopyRights = 1, CopyAndClose = 2 };
 static void port_retire(unsigned owner, unsigned slot);
 static void pending_retire(unsigned owner, unsigned slot);
+static void cancel_endpoint(FileCursor *end);
+static void release_port(struct IoPort *p);
+#include "loopback.h"
 #include "sync.h"
 #include "keywatch.h"
 #include "completion.h"
@@ -858,7 +863,7 @@ static void object_request(unsigned owner, Message *msg) {
             msg->error = status;
         return;
     }
-    if (msg->op >= QueuePipeRead && msg->op <= PollRequests) {
+    if ((msg->op >= QueuePipeRead && msg->op <= PollRequests) || net_queued(msg->op)) {
         u32 status = pending_request(owner, msg);
         if (status) {
             msg->error = status;

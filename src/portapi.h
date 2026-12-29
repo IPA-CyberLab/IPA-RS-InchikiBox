@@ -3,7 +3,7 @@
 static u64 port_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
     if (id == ApiCreateIoCompletionPort) {
-        if (a[0] != ~0ul && !object_number(a[0]))
+        if (a[0] != ~0ul && !object_number(a[0]) && !net_number(a[0]))
             return error(6);
         m.op = CreatePort;
         m.value = a[1];
@@ -74,18 +74,21 @@ static u64 port_api(unsigned id, const u64 *a) {
             continue; // user-posted contexts are always opaque
         u64 token = decode(entry + 8, 8);
         u64 block = token;
+        int native = 0;
         if (source > 1) {
             unsigned slot = source - 2;
             if (slot >= RequestLimit)
                 fail("invalid NT completion slot", slot);
             const AsyncRequest *r = &async_requests[slot];
-            if (!r->native || r->routine || r->context != token || (pending_io & (1u << slot)))
+            if ((!r->native && !net_queued(r->op)) || r->routine || r->context != token ||
+                (pending_io & (1u << slot)))
                 fail("unexpected NT pipe packet", slot);
+            native = r->native;
             block = r->block;
         }
         access_at(block, 16, W);
         save(block + 8, 8, decode(entry + 24, 4));
-        save(block, source == 1 ? 8 : 4, decode(entry + 16, 4));
+        save(block, native ? 4 : 8, decode(entry + 16, 4));
     }
     if (batch) {
         for (unsigned off = 0; off < m.n; off += PortEntrySize)

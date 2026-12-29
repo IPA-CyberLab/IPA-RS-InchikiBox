@@ -67,6 +67,7 @@ static int overlap_result(unsigned id, const u64 *a) {
     access_at(a[1], 16, R);
     access_at(a[2], 4, W);
     int extended = id == ApiGetOverlappedResultEx;
+    u64 flags = id == ApiWSAGetOverlappedResult ? a[4] : 0;
     if (pending_io && load(a[1], 4) == OverlapPending)
         collect_pending(1);
     if (load(a[1], 4) == OverlapPending) {
@@ -83,14 +84,14 @@ static int overlap_result(unsigned id, const u64 *a) {
         if (r == WaitIoCompletion)
             return error(alert_apc());
         if (r == WaitTimedOut) {
-            result_waits[running] = (ResultWait){a[1], a[2], extended};
+            result_waits[running] = (ResultWait){a[1], a[2], extended, flags};
             threads[running].alertable = alertable;
             return block_until(WAIT_SET_BASE + running, 0, extended ? (u32)a[3] : 0xffffffffu);
         }
     }
     if (io_notices)
         collect_pending(0);
-    u32 err = result_status(a[1], a[2]);
+    u32 err = result_status(a[1], a[2], flags);
     if (err || extended)
         last_error = err;
     return !err;

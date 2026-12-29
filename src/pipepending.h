@@ -11,6 +11,11 @@ static u32 pipe_status(u32 e) {
         return 0xc00000b1u;
     case 233:
         return 0xc00000b0u;
+    case NetReset:
+        return 0xc000020du;
+    case NetShutdownError:
+        return 0xc000013bu;
+    case NetTooBig:
     case 234:
         return 0x80000005u;
     case 535:
@@ -32,7 +37,7 @@ static u32 pipe_status(u32 e) {
 static void publish_pipe(PendingPipe *r, u32 err, int pending) {
     Message *op = &r->wait.operation;
     FileCursor *end = r->endpoint;
-    if (err && err != 234)
+    if (err && err != 234 && err != NetTooBig)
         op->n = 0;
     r->status = pipe_status(err);
     r->queued_status = 0;
@@ -117,10 +122,11 @@ static u32 cancel_requests(unsigned owner, Message *m) {
     if (m->n || m->a >> RequestLimit || m->b >= ThreadLimit || m->c > 1)
         return 87;
     Handle *h = lookup(owner, m->value);
-    if (!h || (!h->pipe && !h->file))
+    FileCursor *end = h && (h->pipe || h->file) ? h->cursor : net_cursor(owner, m->value);
+    if (!end && (!h || (!h->pipe && !h->file)))
         return 6;
-    int cancelled = pipe_store && h->cursor &&
-                    cancel_selected(owner, m->a, h->cursor, m->c ? ThreadLimit : m->b, 0);
+    int cancelled =
+        pipe_store && end && cancel_selected(owner, m->a, end, m->c ? ThreadLimit : m->b, 0);
     if (m->c && !cancelled)
         return 1168;
     m->value = 1;
@@ -132,7 +138,9 @@ static void pipe_result(Message *m, PendingPipe *r) {
     m->b = r->status;
     m->c = r->queued_status;
     m->value = 1;
-    m->n = op->op == ReadDisk || op->op == QueueDirectory ? op->n : 0;
+    if (op->op == QueueNetRead)
+        m->view = op->a;
+    m->n = op->op == ReadDisk || op->op == QueueDirectory || op->op == QueueNetRead ? op->n : 0;
     if (m->n)
         memcpy(m->data, op->data, m->n);
 }
@@ -148,6 +156,47 @@ static int prior_write(unsigned owner, const FileCursor *end, u64 before) {
         mask &= mask - 1;
     }
     return 0;
+}
+// A queued socket operation consumes a normal per-worker request slot.
+// Only the packed loopback port is passed to the broker, not a guest
+// sockaddr. The event tag shares its wire word with the address field
+// used for synchronous operations, so transfer through an independent frame.
+enum { NetPortShift = 8, NetPortMask = 0xffffu << NetPortShift };
+static u32 net_step(unsigned owner, Message *op) {
+    NetEndpoint *e = net_lookup(owner, op->value);
+    if (!e)
+        return 995;
+    int send = op->op == QueueNetWrite;
+    u32 target = (op->c & NetPortMask) >> NetPortShift;
+    if (e->stopped & (send ? 2 : 1))
+        return NetShutdownError;
+    if (e->stream && !e->connected)
+        return NetNotConnected;
+    if (!e->stream && !e->port && !send)
+        return NetInvalid;
+    if (send && target && e->stream)
+        return NetUnsupported;
+    if (send ? op->n && !net_writable(e) : !net_readable(e))
+        return PipeDeferred;
+    Message transfer = {.op = send ? NetSend : NetReceive,
+                        .value = e->id,
+                        .n = op->n,
+                        .b = target,
+                        .view = target ? NetLocalAddress : 0,
+                        .c = op->c & NetOversize};
+    if (send)
+        memcpy(transfer.data, op->data, op->n);
+    // The readiness check and this transfer are one broker operation.
+    // No synchronous socket wait may be installed for a queued request.
+    u32 status = net_execute(owner, &transfer);
+    if (status && status != NetTooBig)
+        return status;
+    op->n = send ? (status ? 0 : transfer.value) : transfer.n;
+    if (!send) {
+        op->a = transfer.b;
+        memcpy(op->data, transfer.data, transfer.n);
+    }
+    return status;
 }
 static u32 pending_request(unsigned owner, Message *m) {
     if (m->op == CancelRequests)
@@ -174,11 +223,16 @@ static u32 pending_request(unsigned owner, Message *m) {
     }
     if ((pipe_store->ready[owner] | pipe_store->active[owner] | pipe_store->held[owner]) & bit)
         return 87;
+    int network = net_queued(m->op);
+    u32 address = m->op == QueueNetWrite ? m->c & (NetPortMask | NetOversize) : 0;
+    if (network && ((m->c & ~(address | DiskWithContext)) ||
+                    (!(m->c & DiskWithContext) && !m->completion_event)))
+        return NetInvalid;
     int native = !!(m->c & PipeNative);
     int directory = m->op == QueueDirectory;
     u32 watch = directory ? m->c >> WatchShift : 0;
     int blocking = directory && (m->c & WatchBlocking);
-    u32 mode = (m->c & ~PipeNative) & ~(watch << WatchShift);
+    u32 mode = (m->c & ~(PipeNative | address)) & ~(watch << WatchShift);
     if (blocking) {
         if (mode != WatchBlocking || m->completion_event)
             return 87;
@@ -191,15 +245,24 @@ static u32 pending_request(unsigned owner, Message *m) {
          ((!native && m->completion_event) || m->op == QueuePipeConnect)))
         return 87;
     Handle *h = lookup(owner, m->value);
-    if (!h || (directory ? !h->file : !h->pipe))
-        return 6;
-    if (directory && native)
-        return 50;
-    if (h->pipe == &pipe_store->tombstone)
-        return 233;
-    if (!h->cursor || (!!h->cursor->overlapped == !!blocking))
-        return 50;
-    FileCursor *end = h->cursor;
+    FileCursor *end;
+    if (network) {
+        end = net_cursor(owner, m->value);
+        if (!end)
+            return NetNotSocket;
+        if (!end->overlapped)
+            return NetUnsupported;
+    } else {
+        if (!h || (directory ? !h->file : !h->pipe))
+            return 6;
+        if (directory && native)
+            return 50;
+        if (h->pipe == &pipe_store->tombstone)
+            return 233;
+        if (!h->cursor || (!!h->cursor->overlapped == !!blocking))
+            return 50;
+        end = h->cursor;
+    }
     if (end->port && (end->port->owner != owner || mode == DiskWithRoutine))
         return 87;
     IoPort *port = mode == DiskWithContext ? end->port : 0;
@@ -215,7 +278,8 @@ static u32 pending_request(unsigned owner, Message *m) {
         event = e->sync;
     }
     Message *op = &r->wait.operation;
-    *op = (Message){.op = directory                 ? QueueDirectory
+    *op = (Message){.op = network                   ? m->op
+                          : directory               ? QueueDirectory
                           : m->op == QueuePipeRead  ? ReadDisk
                           : m->op == QueuePipeWrite ? WriteDisk
                                                     : ListenPipe,
@@ -223,10 +287,13 @@ static u32 pending_request(unsigned owner, Message *m) {
                     .n = m->n,
                     .completion_event = m->completion_event,
                     .io_context = port ? m->io_context : 0};
-    if (op->op == WriteDisk)
+    op->c = address;
+    if (op->op == WriteDisk || op->op == QueueNetWrite)
         memcpy(op->data, m->data, m->n);
     u32 status;
-    if (directory) {
+    if (network)
+        status = net_step(owner, op);
+    else if (directory) {
         status = watch_begin(h, m->n, watch, 0);
         if (status)
             return status;
@@ -240,12 +307,13 @@ static u32 pending_request(unsigned owner, Message *m) {
                      ? PipeDeferred
                      : pipe_step(owner, op, &ms, 0);
     }
-    if (status && status != PipeDeferred)
+    int truncated = op->op == QueueNetRead && status == NetTooBig;
+    if (status && status != PipeDeferred && !truncated)
         return status;
     r->endpoint = end;
     r->event = event;
     r->thread = m->b;
-    r->native_slot = native ? i + 1 : 0;
+    r->native_slot = native || network ? i + 1 : 0;
     r->destination = port;
     r->order = ++pipe_store->sequence;
     if (port)
@@ -259,7 +327,7 @@ static u32 pending_request(unsigned owner, Message *m) {
         end->completed = 0;
         return 997;
     }
-    publish_pipe(r, op->value ? 0 : op->error, 0);
+    publish_pipe(r, truncated ? NetTooBig : op->value ? 0 : op->error, 0);
     pipe_result(m, r);
     return 0;
 }
@@ -267,6 +335,8 @@ static u32 pending_request(unsigned owner, Message *m) {
 // redirect a request to a new connection, even at the same numeric index.
 static u32 retry_request(unsigned owner, PendingPipe *r) {
     Message *op = &r->wait.operation;
+    if (net_queued(op->op))
+        return net_step(owner, op);
     if (op->op == QueueDirectory)
         return watch_collect(r->endpoint, op);
     if (op->op == WriteDisk && prior_write(owner, r->endpoint, r->order))
@@ -283,7 +353,12 @@ static u32 retry_request(unsigned owner, PendingPipe *r) {
     return 995;
 }
 static void advance_requests(void) {
-    if (!pipe_store || (!pipe_store->active[0] && !pipe_store->active[1]))
+    if (!pipe_store)
+        return;
+    unsigned any = 0;
+    for (unsigned p = 0; p < Clients; ++p)
+        any |= pipe_store->active[p];
+    if (!any)
         return;
     // A completed write can satisfy an earlier read. Stop after one pass
     // without progress. At most Clients*RequestLimit requests can finish.

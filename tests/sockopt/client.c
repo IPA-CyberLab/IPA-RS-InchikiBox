@@ -4,14 +4,21 @@ API int setsockopt(S, int, int, const void *, int);
 API int listen(S, int);
 API S accept(S, Addr *, int *);
 enum { Level = 0xffff, Listening = 2, Exclusive = -5, Receive = 0x1002, Kind = 0x1008 };
-static D get(S fd, int level, int name, int code) {
+static D read_option(S fd, int level, int name, int bytes, int code) {
     struct {
         D value;
         D pad;
     } data = {9999, 0xabcdef12};
     int n = sizeof(data.value);
-    CHECK(!getsockopt(fd, level, name, &data, &n) && n == 4 && data.pad == 0xabcdef12, code);
+    CHECK(!getsockopt(fd, level, name, &data, &n) && n == bytes && data.pad == 0xabcdef12, code);
+    if (bytes == 1) {
+        CHECK((data.value & ~255u) == (9999u & ~255u), code);
+        return data.value & 255;
+    }
     return data.value;
+}
+static D get(S fd, int level, int name, int code) {
+    return read_option(fd, level, name, 4, code);
 }
 static void set(S fd, int level, int name, D value, int code) {
     CHECK(!setsockopt(fd, level, name, &value, 4), code);
@@ -23,9 +30,9 @@ static void single(void) {
             CHECK(fd != BAD && get(fd, Level, Kind, 10) == (D)kind, 11);
             CHECK(get(fd, Level, Receive, 12), 13);
             if (family == 23) {
-                CHECK(get(fd, 41, 27, 14), 15);
+                CHECK(read_option(fd, 41, 27, kind == 1 ? 4 : 1, 14), 15);
                 set(fd, 41, 27, 1, 16);
-                CHECK(get(fd, 41, 27, 17), 18);
+                CHECK(read_option(fd, 41, 27, kind == 1 ? 4 : 1, 17), 18);
             }
             set(fd, Level, Exclusive, 1, 19);
             CHECK(get(fd, Level, Exclusive, 20), 21);
@@ -101,7 +108,7 @@ static void private_checks(int kind) {
     S v6 = socket(23, kind, 0);
     value = 0;
     CHECK(v6 != BAD && setsockopt(v6, 41, 27, &value, 4) == -1 && WSAGetLastError() == 10045, 66);
-    CHECK(get(v6, 41, 27, 67) && !closesocket(v6), 68);
+    CHECK(read_option(v6, 41, 27, kind == 1 ? 4 : 1, 67) && !closesocket(v6), 68);
 }
 // Observe one state in a fresh process. Preserve the exact Winsock
 // error separately from our own layout and postcondition failures.
@@ -127,8 +134,10 @@ static D observe(int kind, unsigned state) {
     CHECK(out.sentinel == 0x76543210, 83);
     if (rc)
         return reason ? reason : 84;
-    if (size != 4)
+    if (size != (kind == 1 ? 4 : 1))
         return 300000u + (D)size;
+    if (kind == 2)
+        return out.option == 0x101 ? 0 : out.option == 1 ? 88 : 89;
     return out.option == 1 ? 0 : out.option == 0 ? 85 : 86;
 }
 void start(void) {

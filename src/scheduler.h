@@ -91,7 +91,7 @@ static u64 try_wait(u32 count, int many, u64 handles, int all, int flags, u64 si
         GuestThread *thread = h == ~1ul ? threads + running : thread_object(h);
         if (thread)
             h = ThreadToken + (thread - threads);
-        else if (!object_number(h)) {
+        else if (!object_number(h) && !net_number(h)) {
             last_error = 6;
             return WaitFailed;
         }
@@ -252,13 +252,28 @@ enum { OverlapPending = 259 };
 typedef struct {
     u64 ov, bytes;
     int extended;
+    u64 flags;
 } ResultWait;
 static ResultWait result_waits[ThreadLimit];
-static u32 result_status(u64 ov, u64 bytes) {
+static u32 net_result_error(u32 status) {
+    if (status == 0x80000005u)
+        return NetTooBig;
+    if (status == 0xc000020du)
+        return NetReset;
+    if (status == 0xc000013bu)
+        return NetShutdownError;
+    return dos_status(status);
+}
+static u32 result_status(u64 ov, u64 bytes, u64 flags) {
     u32 status = load(ov, 4);
     if (status == OverlapPending)
         return 996;
     save(bytes, 4, load(ov + 8, 4));
+    if (flags) {
+        if (status >> 31)
+            return net_result_error(status);
+        save(flags, 4, 0);
+    }
     return status >> 31 ? dos_status(status) : 0;
 }
 #include "boost.h"
@@ -274,7 +289,7 @@ static void resume_wait(GuestThread *t, u32 result) {
     unsigned slot = t - threads;
     ResultWait *w = &result_waits[slot];
     if (w->ov) {
-        u32 err = result ? result : result_status(w->ov, w->bytes);
+        u32 err = result ? result : result_status(w->ov, w->bytes, w->flags);
         if (result != WaitFailed && (err || w->extended))
             save(TEB_AT(slot) + 0x68, 4, err);
         result = !err;

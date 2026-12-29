@@ -2692,6 +2692,12 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 
 ### IPV6_V6ONLY の参照差
 
-2026-12-29。[7d61048d、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52421218784/job/162157397408) と [同じ版、Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52421218784/job/162157397060) は両方とも sockopt で終了 14。IPv6 TCP の最初の getsockopt に失敗、出力サイズ不一致、または番兵変更のいずれかを意味する。互換環境では 0。前提が異なる参照試験を成功とは扱わない。
+2026-12-29。[7d61048d、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52421218784/job/162157397408) と [同じ版、Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52421218784/job/162157397060) は両方とも sockopt で終了 14。TCP または UDP の IPv6 の既定値を調べる getsockopt に失敗、出力サイズ不一致、または番兵変更のいずれかを意味する。互換環境では 0。前提が異なる参照試験を成功とは扱わない。
 
 原因を分けるため、同じ PE で引数 T0～T3（TCP）、U0～U3（UDP）を使えるようにした。末尾の 0 は生成直後、1 は値 1 を明示設定後、2 は既定のまま ::1 へ bind 後、3 は値を明示して bind 後。終了 0 は 4 バイトで値 1、85 は値 0、86 は他の値。取得時の Winsock エラーはそのまま、設定と bind の失敗はそれぞれ 100000、200000 を加算し、サイズ違いは 300000 に長さを加算する。手元の `tests/winsock` は両 PE の全 8 条件で 0。参照環境で通常の合否を引き続き検査し、先に独立した wsabuf の結果も取得する。
+
+[5a55965d、Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52422868452/job/162162930102) と [Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52422868452/job/162162930261) で wsabuf はともに終了 0。sockopt の T0～T3 は 0、U0～U3 はすべて 300001。共用の終了 14 は UDP の出力サイズが 1 だったためで、TCP の取得失敗とした当初の記録を訂正した。後続 3 バイトを検査するよう [PE](../tests/sockopt/SHA256SUMS) を更新。手元では変更後の両 ISA で 8 状態とも 0。
+
+2026-12-29。Linux x86-64 の `tests/winsock` で [wsaover](../tests/wsaover/SHA256SUMS) の両 PE を確認。初回はイベント番号 16 が描画要求の番号として解釈され、両方が 255 で停止した。先にキュー用の要求を区別し、同じ PE で IPv4 と IPv6 の TCP と UDP について受信の先行発行、配列変更、完了イベント、完了ポートのキー、CancelIoEx と完了結果を検査。`--args P` は複数の保留、二重発行拒否、イベント下位ビット、切り詰め、即時完了の通知抑制、クローズによる中止と再割り当てを追加で検査。
+
+`tests/netloop.c` は最後のプロセスだけが待機したときの進行、他の所有者による取得・登録・中止の拒否、異常な長さとモード、完了の二重受領の拒否を検査。従来は先頭 2 チャネルのみに保留がないと早期に戻っていたので全チャネルを確認するようにした。`tests/native-entrypoints` の apcqueue から fx 系までの抜粋で 648 レコードを照合した。`tests/isolation` のローカル結果は顧客間・実 Pod 間の隔離合格には含めない。

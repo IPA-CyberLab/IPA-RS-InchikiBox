@@ -4,6 +4,7 @@
 #include "pipeasync.h"
 #include "pipeapi.h"
 #include "overlapped.h"
+#include "netasync.h"
 #include "portapi.h"
 static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overlapped) {
     if (screen_range(handle)) {

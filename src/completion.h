@@ -63,12 +63,17 @@ static void port_retire(unsigned owner, unsigned slot) {
 static u32 create_port(unsigned owner, Message *m, u64 existing) {
     FileCursor *cursor = 0;
     if (m->port_file) {
-        Handle *file = lookup(owner, m->port_file);
-        if (!file || !file->cursor || (!file->file && !file->pipe))
+        if (net_number(m->port_file))
+            cursor = net_cursor(owner, m->port_file);
+        else {
+            Handle *file = lookup(owner, m->port_file);
+            if (file && (file->file || file->pipe))
+                cursor = file->cursor;
+        }
+        if (!cursor)
             return 6;
         if (binding_serial == ~0u)
             return 8;
-        cursor = file->cursor;
         if (!cursor->overlapped || cursor->port)
             return 87;
         // A cursor can have aliases in another worker through inheritance.
@@ -137,6 +142,14 @@ static void port_reply(unsigned owner, Message *m, const PortEntry *entries, uns
         encode(line + 28, 4, entries[i].binding ? 1 + entries[i].native_slot : 0);
         drop_packet(owner, &entries[i]);
         if (entries[i].binding) {
+            if (loopback)
+                for (unsigned j = 0; j < NetSlots; ++j) {
+                    NetEndpoint *e = loopback->endpoints + j;
+                    if (e->id && e->owner == owner && e->io.port_id == entries[i].binding) {
+                        e->io.completed = !(e->io.modes & FileSkipSignal);
+                        break;
+                    }
+                }
             // The original file may have closed while this packet waited.
             // Never signal a new file reusing the same slot or handle.
             for (unsigned j = 0; j < opens[owner]; j++) {
@@ -265,11 +278,12 @@ static u32 port_request(unsigned owner, Message *m) {
     } else if (m->op == SetPortModes) {
         if (n || m->a & ~(FileSkipPacket | FileSkipSignal))
             return 87;
-        if (!h || !h->cursor)
+        FileCursor *cursor = h ? h->cursor : net_cursor(owner, handle);
+        if (!cursor)
             return 6;
-        if (!h->cursor->overlapped)
+        if (!cursor->overlapped)
             return 87;
-        h->cursor->modes |= m->a;
+        cursor->modes |= m->a;
     } else
         return 87;
     m->value = 1;
