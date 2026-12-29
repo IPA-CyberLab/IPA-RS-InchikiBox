@@ -5,11 +5,11 @@ static int msi_cache_parent(MsiPlan *p) {
     return p->cache_folder;
 }
 // Keep the original database as a read-only local source in the same
-// volume generation as its files and service. This profile only handles
-// per-machine products hidden from the interactive Add/Remove list.
+// volume generation as its files, service and optional application entry.
 static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
     if (!p->archive || p->session->index != MsiBooks ||
-        !msi_same(msi_get(p->session, MSI_LITERAL("ARPSYSTEMCOMPONENT")), MSI_LITERAL("1")))
+        (!p->panel && !msi_same(msi_get(p->session, MSI_LITERAL("ARPSYSTEMCOMPONENT")),
+                               MSI_LITERAL("1"))))
         return 50;
     unsigned n = msi_external->cf.size;
     if (n > ProductCacheLimit || n < 1536 || n % 512)
@@ -208,7 +208,8 @@ static u32 msi_install_services(MsiPlan *p) {
     if ((p->write_registry || p->write_environment) && !p->registration)
         return 50;
     unsigned writes = product_reg_size(&p->reg_batch);
-    unsigned extra = p->registration ? ProductBytes + writes + product_link_size(&product.links) : 0;
+    unsigned panel = p->panel ? ArpRecordBytes : 0;
+    unsigned extra = p->registration ? ProductBytes + panel + writes + product_link_size(&product.links) : 0;
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
@@ -247,8 +248,16 @@ static u32 msi_install_services(MsiPlan *p) {
     }
     if (extra) {
         product_encode(h + m->service_bytes, &product);
-        product_reg_encode(h + m->service_bytes + ProductBytes, &p->reg_batch);
-        product_link_encode(h + m->service_bytes + ProductBytes + writes, &product.links);
+        u8 *tail = h + m->service_bytes + ProductBytes;
+        if (panel) {
+            product.panel = p->panel;
+            product.icon = p->panel_icon;
+            encode(h + 6, 2, decode(h + 6, 2) | ScPanel);
+            panel_encode(tail, &product);
+            tail += panel;
+        }
+        product_reg_encode(tail, &p->reg_batch);
+        product_link_encode(tail + writes, &product.links);
         m->service_bytes += extra;
     }
     if (m->service_bytes <= FileBytes - m->n)

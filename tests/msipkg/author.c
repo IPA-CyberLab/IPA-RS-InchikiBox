@@ -125,7 +125,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef SCOPED_TREE
+#ifdef LISTED_PRODUCT
+#define PACKAGE_X64 "{59867094-7921-4211-88B5-67316160923A}"
+#define PACKAGE_A64 "{6F32D190-2D9F-4358-8079-46EB2D6F7A5F}"
+#elif defined(SCOPED_TREE)
 #define PACKAGE_X64 "{59B13625-76B3-488F-9F23-8A796BA5C59D}"
 #define PACKAGE_A64 "{F53EA35D-EE83-4126-9E1A-B01063B46194}"
 #elif defined(FINAL_SCRIPT)
@@ -330,7 +333,12 @@ static void rows(int arm) {
 #ifdef SERVICE_CABINET
 #ifdef REGISTER_PRODUCT
                            "UpgradeCode","{79A232F3-EF29-4790-A677-D396FA26CF55}",
+#ifdef LISTED_PRODUCT
+                           "ARPNOMODIFY","1",
+                           "ARPPRODUCTICON","Badge",
+#else
                            "ARPSYSTEMCOMPONENT","1",
+#endif
 #endif
                            "ALLUSERS","1",
 #ifdef SELECTED_CLIENT

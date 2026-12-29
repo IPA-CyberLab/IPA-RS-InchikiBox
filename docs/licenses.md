@@ -1052,3 +1052,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。アクセス制御、階層指定、`tests/msiguards`、`tools/msiguards-probe`、`tests/install-permissions` は自作 MIT。従来と同じ LLVM 18.1.3、独自の型とインポート定義、CRT なし。追加依存、SDK、第三者バイナリの取り込みなし。
 
 2026-12-29。ボリュームの項目数拡張、サービス登録の転送、`tests/msitree`、自作 MSI 作成用の mini FAT 追加と検査は自作 MIT。既存の自作ゲストと 1 ピクセルの自作アイコンを使い、新たな依存や外部素材なし。
+
+2026-12-29。製品登録、Win32 レジストリの読み取り、日付変換の共用、`tests/msiarp`、`tests/applist`、`tests/msilisted` と作成ツールは自作 MIT。既存の LLVM 18.1.3、独自の宣言とアイコンのみ。追加依存はない。外部 MSI に含まれるアイコンやファイルは公開成果物や試験パッケージに含めない。

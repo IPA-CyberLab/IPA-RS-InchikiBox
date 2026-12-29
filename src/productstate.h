@@ -1,28 +1,4 @@
-// One locally registered machine product per fresh scoped package volume.
-// Its installer database is a separate, immutable VFS file. Only these
-// public fields, never an MSI database, cross this broker interface.
-enum {
-    ProductId,
-    ProductUpgrade,
-    ProductPackage,
-    ProductVersion,
-    ProductLanguage,
-    ProductTitle,
-    ProductPublisher,
-    ProductFields,
-    ProductBytes = ProductFields * 2 * NameUnits,
-    ProductCacheLimit = 256 * 1024 * 1024
-};
-enum { LinkLimit = 2048 };
-typedef struct {
-    unsigned n;
-    u8 bytes[LinkLimit];
-} ProductLinks;
-typedef struct {
-    Name fields[ProductFields];
-    ProductLinks links;
-} ProductRecord;
-static ProductRecord saved_product;
+#include "productfields.h"
 static const Name product_cache = {u"Installer\\Local.msi"};
 static const u8 product_marker[8] = {'I', 'B', 'M', 'S', 'I', 0, 0, 1};
 static int product_guid(const Name *value) {
@@ -40,34 +16,6 @@ static int product_guid(const Name *value) {
 }
 #include "productregistry.h"
 #include "productlinks.h"
-static int product_number(const Name *value, int version, u32 *out) {
-    unsigned k = 0, n = 0, part = 0, result = 0;
-    for (unsigned i = 0; i < NameUnits; i++) {
-        unsigned c = value->ch[i];
-        if (!c || c == '.') {
-            if (!n || (version && k < 2 && part > 255) || (!version && c) || k >= 4)
-                return 0;
-            if (k < 3)
-                result |= part << (!version || k == 2 ? 0 : k ? 16 : 24);
-            k++;
-            if (!c) {
-                if (version && k < 3)
-                    return 0;
-                *out = result;
-                return 1;
-            }
-            n = part = 0;
-        } else {
-            if (c < '0' || c > '9')
-                return 0;
-            n++;
-            part = part * 10 + c - '0';
-            if (part > 65535)
-                return 0;
-        }
-    }
-    return 0;
-}
 static void product_encode(u8 *dst, const ProductRecord *record) {
     for (unsigned i = 0; i < ProductFields; i++)
         for (unsigned j = 0; j < NameUnits; j++)
@@ -104,29 +52,85 @@ static int product_valid_cache(const MemoryFile *f) {
     return f && !f->directory && f->archive && f->length >= 1536 &&
            f->length <= ProductCacheLimit && !(f->length % 512);
 }
+// The product path is fixed by the broker. The only optional path in the
+// registration must point to an ICO from the same package, under Installer.
+static void panel_encode(u8 *out, const ProductRecord *r) {
+    encode(out, 4, r->panel);
+    for (unsigned i = 0; i < NameUnits; ++i)
+        encode(out + 4 + i * 2, 2, r->icon.ch[i]);
+}
+static int panel_decode(ProductRecord *r, const u8 *in, const MemoryFile *cache, unsigned first,
+                        u64 time) {
+    unsigned flags = decode(in, 4);
+    if (!(flags & ArpVisible) || (flags & ~(ArpVisible | ArpNoModify | ArpNoRepair | ArpNoRemove)) ||
+        !cache || !cache->archive || cache->archive == 1 || !time || time >= (1ul << 63) - JST_OFFSET)
+        return 0;
+    unsigned n = 0;
+    while (n < NameUnits && decode(in + 4 + n * 2, 2))
+        ++n;
+    if (n == NameUnits)
+        return 0;
+    for (unsigned j = n; j < NameUnits; ++j)
+        if (decode(in + 4 + j * 2, 2))
+            return 0;
+    Name path = {0};
+    if (n) {
+        static const Name installer = {u"Installer"};
+        if (!disk_name(&path, in + 4, n * 2, 0) || leaf_index(&path) != units(&installer) + 1 ||
+            !disk_prefix(&path, &installer, units(&installer)) || n <= leaf_index(&path) + 4 ||
+            path.ch[n - 4] != '.' || disk_fold(path.ch[n - 3]) != 'i' ||
+            disk_fold(path.ch[n - 2]) != 'c' || disk_fold(path.ch[n - 1]) != 'o')
+            return 0;
+        MemoryFile *icon = find_disk(&path);
+        if (!icon || icon < files + first || icon->pending || icon->directory || !icon->archive ||
+            icon->archive >= cache->archive || icon->length < 22 ||
+            icon->length > cache->archive - icon->archive)
+            return 0;
+    }
+    r->icon = path;
+    r->panel = flags;
+    r->kilobytes = (cache->archive - 2) / 1024 + 1;
+    r->installed = time;
+    return 1;
+}
 static unsigned save_product_record(u8 *p, unsigned pos) {
     if (!saved_product.fields[ProductId].ch[0])
         return pos;
     unsigned extra = product_link_size(&saved_product.links);
-    if (extra > LinkLimit + LinkHeader || pos > SlotBytes - 8 - ProductBytes - extra ||
+    unsigned panel = saved_product.panel ? ArpRecordBytes : 0;
+    if (extra > LinkLimit + LinkHeader || pos > SlotBytes - 8 - ProductBytes - extra - panel ||
         !archive_capacity || !state_scope[0] ||
         !product_valid_cache(find_disk(&product_cache)))
         fail("product requires scoped package cache", pos);
     memcpy(p + pos, product_marker, 8);
     product_encode(p + pos + 8, &saved_product);
-    product_link_encode(p + pos + 8 + ProductBytes, &saved_product.links);
-    return pos + 8 + ProductBytes + extra;
+    if (panel) {
+        p[pos + 7] = 2;
+        panel_encode(p + pos + 8 + ProductBytes, &saved_product);
+    }
+    product_link_encode(p + pos + 8 + ProductBytes + panel, &saved_product.links);
+    return pos + 8 + ProductBytes + panel + extra;
 }
 static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
     if (pos > used)
         fail("short product volume", pos);
-    if (used - pos < 8 || decode(p + pos, 8) != decode(product_marker, 8))
+    if (used - pos < 8 || decode(p + pos, 7) != decode(product_marker, 7))
         return pos;
+    unsigned revision = p[pos + 7];
+    if (revision != 1 && revision != 2)
+        fail("invalid product revision", revision);
     if (!archive_capacity || !state_scope[0] || used - pos < 8 + ProductBytes + IdentityHeader ||
         !product_valid_cache(find_disk(&product_cache)) ||
         !product_decode(&saved_product, p + pos + 8, ProductBytes))
         fail("invalid product registration", pos);
     pos += 8 + ProductBytes;
+    if (revision == 2) {
+        const MemoryFile *cache = find_disk(&product_cache);
+        if (used - pos < ArpRecordBytes + IdentityHeader ||
+            !panel_decode(&saved_product, p + pos, cache, 0, cache->created))
+            fail("invalid installed app record", pos);
+        pos += ArpRecordBytes;
+    }
     if (used - pos >= LinkHeader && decode(p + pos, 8) == decode(links_marker, 8)) {
         unsigned n = decode(p + pos + 8, 2) + LinkHeader;
         // A key directory can legitimately disappear after registration.

@@ -3186,3 +3186,7 @@ Linux ARM64 の `f0a2dfc8e87e8246d9785c48d3dd02e60ee44d4c86087e8d509dbd86ded3e23
 `6e38baf3` の [x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52557779030/job/162616698291) と [ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52557779030/job/162616698740) は既存の `tests/install-tray` で失敗。複数階層対応後も `A\B` を構文違反として検査していた。存在しない相対名は未承認 PE として拒否し、空の階層と親参照を構文違反として拒否する検査に改めた。ローカル x86-64 で同じ実行ファイルを用いて、改ざん拒否と状態不変を含む全組み合わせが再度成功した。
 
 2026-12-29。Linux x86-64 コンテナ、`40914ec73cf50d492ddde13c8cb555f31017c93f7a43d573536e1e6787adceb7`。`tools/author-msi --package-tree`、`tests/install-permissions --package-tree` で同じ配置先の別名、長いディレクトリ、レジストリ、ショートカット、アイコン、アクセス権付きサービスをまとめた自作 MSI の両 ISA を検査。逆 ISA から登録値、元 MSI の SHA-256、権限、サービス状態を再照会し、追加の PE の保存と起動に成功。`tests/deploy.c` は長い名前 22 件を NT の 2 往復で重複なく取得し、ACL 合計、登録記録の境界と別送信者の拒否も確認。Linux ARM64 は `18731786667e849c1413509ba517cb7f52ff5a064f4926810d774adc31d7c655` のクロスビルドと監査のみ。
+
+2026-12-29。Linux x86-64、`85e1e214404b333713f45c0cfa67cd376392bac38df6f509c6da4bbb0bd8b041`。`tools/author-msi --listed-product` と `tests/install-permissions --listed-product` で x64 と ARM64 の自作 MSI を導入し、別起動した両 ISA から全長 64 文字以上のキー、相対オープン、列挙、製品情報、アイコン参照、変更不可と削除コマンド、書込拒否 5 を確認。既存の非表示用 2 パッケージと新規導入前は一覧 0。再読込でハッシュ、権限、ショートカット、登録値も検査した。
+
+Linux ARM64 向け `59e11ce04c2ba4e75512028ad7ce7e7c439dd4af8b1b5e14a96fae7d76adc0d3` はクロスビルドと監査のみ。権限、複数プロセス、サービス起動、日付、キー通知、インストール済みトレイの改ざん拒否を Linux x86-64 で確認した。

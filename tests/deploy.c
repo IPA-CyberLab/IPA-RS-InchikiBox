@@ -820,7 +820,38 @@ static void wide_directory(void) {
     memset(files, 0, sizeof(files));
     opens[0] = file_count = archive_capacity = 0;
 }
+static void panel_record(void) {
+    const Name icon = {u"Installer\\Example.ico"};
+    ProductRecord raw = {.panel = ArpVisible | ArpNoModify, .icon = icon}, r = {0};
+    MemoryFile cache = {.archive = 2050};
+    u8 bytes[ArpRecordBytes];
+    panel_encode(bytes, &raw);
+    file_count = 1;
+    files[0] = (MemoryFile){.name = icon, .archive = 2, .length = 70};
+    CHECK(panel_decode(&r, bytes, &cache, 0, 100));
+    CHECK(r.installed == 100 && r.kilobytes == 3 && r.panel == raw.panel && same_name(&r.icon, &icon));
+    CHECK(!panel_decode(&r, bytes, &cache, 1, 100));
+    CHECK(!panel_decode(&r, bytes, &cache, 0, 0));
+    CHECK(!panel_decode(&r, bytes, &cache, 0, ~0ul));
+    files[0].length = cache.archive;
+    CHECK(!panel_decode(&r, bytes, &cache, 0, 100));
+    files[0].length = 70;
+    bytes[sizeof(bytes) - 1] = 1;
+    CHECK(!panel_decode(&r, bytes, &cache, 0, 100));
+    bytes[sizeof(bytes) - 1] = 0;
+    bytes[0] = ArpNoModify;
+    CHECK(!panel_decode(&r, bytes, &cache, 0, 100));
+    bytes[0] = 0x81;
+    CHECK(!panel_decode(&r, bytes, &cache, 0, 100));
+    raw.icon = (Name){u"Installer\\Example.exe"};
+    panel_encode(bytes, &raw);
+    files[0].name = raw.icon;
+    CHECK(!panel_decode(&r, bytes, &cache, 0, 100));
+    files[0] = (MemoryFile){0};
+    file_count = 0;
+}
 void boot(void) {
+    panel_record();
     wide_directory();
     protect_deployment();
     check_image_review();

@@ -78,6 +78,19 @@ static void machine_entry(RegistryValue *v, unsigned index) {
         v->size = 2 * count + 2;
     }
 }
+#include "installedapps.h"
+static u32 machine_issue_key(unsigned owner, unsigned node, unsigned access, unsigned view,
+                              Message *m) {
+    if (access & ~(KeyQuery | KeyEnumerate | KeyNotify | 0x20000u))
+        return 5;
+    unsigned index = key_slot(owner);
+    if (index == OpenCount)
+        return 4;
+    registry->opened[owner][index] = (KeyHandle){MachineBase + node, access | view, 0};
+    m->c = 2;
+    m->a = issue_number(index, KeyBase, KeyTags, &registry->count[owner], registry->tags[owner]);
+    return 0;
+}
 static u32 machine_open(unsigned owner, unsigned base, KeyHandle parent, const Name *name,
                         Message *m) {
     unsigned view = m->a & (KeyView64 | KeyView32);
@@ -107,19 +120,13 @@ static u32 machine_open(unsigned owner, unsigned base, KeyHandle parent, const N
             return 2;
         node = MachineVersion + saved;
     }
-    if (access & ~(KeyQuery | KeyEnumerate | KeyNotify | 0x20000u))
-        return 5;
-    unsigned index = key_slot(owner);
-    if (index == OpenCount)
-        return 4;
-    registry->opened[owner][index] = (KeyHandle){MachineBase + node, access | view, 0};
-    m->c = 2;
-    m->a = issue_number(index, KeyBase, KeyTags, &registry->count[owner], registry->tags[owner]);
-    return 0;
+    return machine_issue_key(owner, node, access, view, m);
 }
 // Merge the built-in Microsoft branch with immediate product children
 // of SOFTWARE. Both the summary and the index honor the parent's view.
 static unsigned machine_child(unsigned node, unsigned view, unsigned index) {
+    if (node >= ArpWindows || (node == 2 && arp_visible(view)))
+        return arp_child(node, view, index);
     if (node > MachineVersion) {
         unsigned child = child_index(node - MachineVersion, index);
         return child ? MachineVersion + child : 0;
@@ -151,6 +158,10 @@ static unsigned machine_child(unsigned node, unsigned view, unsigned index) {
     return 0;
 }
 static void machine_summary(unsigned node, unsigned view, Message *m) {
+    if (node >= ArpWindows) {
+        arp_summary(node, m);
+        return;
+    }
     if (node > MachineVersion) {
         registry_key_summary(&registry->keys[node - MachineVersion], m);
         return;
@@ -158,6 +169,8 @@ static void machine_summary(unsigned node, unsigned view, Message *m) {
     RegistryKey key = {.path = machine_keys[node], .written = machine_epoch};
     if (node < MachineVersion) {
         key.children = 1;
+        if (node == 2 && arp_visible(view))
+            key.children++;
         if (!node && !(view & KeyView32) && machine_saved(&env_machine_root))
             key.children++;
         const Name *child = machine_keys + node + 1;
@@ -187,7 +200,8 @@ static void machine_summary(unsigned node, unsigned view, Message *m) {
 }
 static u32 machine_operation(unsigned owner, KeyHandle base, Message *m, unsigned n) {
     unsigned node = base.key - MachineBase;
-    if (node > MachineVersion && !machine_extended(node))
+    if (node >= ArpWindows ? node > ArpProduct || !arp_visible(base.access)
+                           : node > MachineVersion && !machine_extended(node))
         return 6;
     if (m->op == CloseKey)
         return 0; // predefined handle
@@ -212,12 +226,28 @@ static u32 machine_operation(unsigned owner, KeyHandle base, Message *m, unsigne
     }
     Name name = {0};
     int path = (m->op == OpenKey || m->op == OpenRelativeKey);
+    if (path && m->b == n && (node <= 2 || node >= ArpWindows)) {
+        unsigned view = m->a & (KeyView64 | KeyView32);
+        if (view == (KeyView64 | KeyView32))
+            return 87;
+        if (!view)
+            view = base.access & (KeyView64 | KeyView32);
+        unsigned panel = arp_lookup(node, view, m->data, n);
+        if (panel) {
+            unsigned access = m->a & ~(KeyView64 | KeyView32);
+            return (access & ~KeyAll) ? 50 : machine_issue_key(owner, panel, access, view, m);
+        }
+        if (node >= ArpWindows || (n >= 2 * NameUnits && n <= 4 * NameUnits && !(n & 1)))
+            return 2;
+    }
     if (n > FileBytes || m->b != n || !registry_name(&name, m->data, n, path))
         return 87;
     if (path)
         return machine_open(owner, node, base, &name, m);
     if (!(base.access & KeyQuery))
         return 5;
+    if (node >= ArpWindows)
+        return arp_query(node, &name, m, n);
     if (node > MachineVersion) {
         unsigned key = node - MachineVersion;
         if (m->op == QueryValue) {

@@ -397,6 +397,9 @@ static u32 msi_run_install(MsiSession *session) {
         if (status)
             return msi_plan_error("cabinet", status);
     }
+    u32 panel_error = msi_plan_panel(&plan);
+    if (panel_error)
+        return msi_plan_error("product-registration-properties", panel_error);
     if (!msi_plan_files(&plan))
         return msi_plan_error(plan.action_stop ? plan.action_stop : "files", 1603);
     if (install_service) {

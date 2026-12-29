@@ -1072,3 +1072,7 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 別試験で前の本体 `592e0a6d726f5fac47ce48d24b837811226ac9f002b6a05fd3bc460eba517f2c`、1.106.6 AMD64 の CLI version と GUI は `--startup-slices 2` で両方とも命令上限、終了 255。4 枠では両方 137、原因未確定。出力は空。利用可能な端末は未作成。
 
 2026-12-29。`40914ec73cf50d492ddde13c8cb555f31017c93f7a43d573536e1e6787adceb7`、Linux x86-64。同じ承認済みの 1.106.6 AMD64 と条件で `stage=files` を通過。サービス行とコンポーネントリンクの検査後に `stage=services-product-cache` で `MsiInstallProduct=50`、全体の終了 1。インストーラー回収まで 1,106,209,202 ns、CPU 630,000 + 60,000 µs、最大 RSS 28,852 KiB、2 枠、終了 0。登録済み状態不変、製品 0、サービス 1060、ファイル 3。次は通常の製品登録とローカルキャッシュ条件を区別する。
+
+2026-12-29。`85e1e214404b333713f45c0cfa67cd376392bac38df6f509c6da4bbb0bd8b041`、Linux x86-64 上で `--query-msi-media "$file" tests/msiarp/ISA.exe`。1.106.6 の AMD64 と ARM64 を両 ISA の自作 PE から照会。公開プロパティの設定有無と長さの出力 SHA-256 はいずれも `5f1e2d5823c40f3ea71a509de64c901794b9d6c466ddff7c5a9c6d200ac081f6`。表示対象、変更不可、アイコンあり、全ユーザー向け。外部のプログラムやスクリプトを起動しない照会である。
+
+同じ AMD64 媒体と割当でオフライン導入を再試験。`services-product-cache` の計画を通過し、`permissions-descriptor-1943` で `MsiInstallProduct=50`、終了 1。公開状態不変、製品 0、サービス 1060、ファイル 3。インストーラー回収まで 1,254,344,257 ns、CPU 800,000 + 60,000 µs、最大 RSS 28,876 KiB。権限記述子の未対応部分を確認してから再試験する。未対応部分を読み飛ばして製品を公開しない。

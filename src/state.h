@@ -199,7 +199,7 @@ enum {
     StoredArchive = StoredLong | StoredTimes | 1
 };
 _Static_assert(PrefixBytes + ScopeBytes + IdentityHeader + 8 + ScRecordBytes + 8 + ProductBytes +
-                       LinkHeader + LinkLimit +
+                       LinkHeader + LinkLimit + ArpRecordBytes +
                        PackageEntries * (40 + IdentityRow + 2 * NameUnits) + 8 + VolumeAclBytes +
                        KeyLimit * (4 + KeyExtraBytes + 2 * NameUnits) +
                        ValueLimit * (8 + 2 * NameUnits + ValueBytes) <=

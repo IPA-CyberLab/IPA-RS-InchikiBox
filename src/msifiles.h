@@ -18,7 +18,8 @@ typedef struct {
     u16 order[MsiRows];
     unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
-    unsigned chosen_features, clients, publish_features, program;
+    unsigned chosen_features, clients, publish_features, program, panel;
+    Name panel_icon;
     struct {
         MsiText source, target, name;
         unsigned units, number, completed, skipped;

@@ -70,6 +70,52 @@ static u32 msi_shortcut_icon(MsiPlan *p, unsigned key, u16 *path, LinkString *re
     *result = (LinkString){path, full_path(&p->extra[i].name, 0, (u8 *)path)};
     return 0;
 }
+// Plan registration before selecting archive extents. An icon that was
+// already used by a shortcut is stored once and keeps the same name.
+static u32 msi_plan_panel(MsiPlan *p) {
+    if (!p->registration || !install_service)
+        return 0;
+    MsiText hidden = msi_get(p->session, MSI_LITERAL("ARPSYSTEMCOMPONENT"));
+    if (msi_same(hidden, MSI_LITERAL("1")))
+        return 0;
+    if (hidden.n || !p->costed || !p->archive || !msi_same(
+            msi_get(p->session, MSI_LITERAL("ALLUSERS")), MSI_LITERAL("1")))
+        return 50;
+    static const MsiText optional[] = {
+        MSI_LITERAL("ARPHELPLINK"), MSI_LITERAL("ARPHELPTELEPHONE"), MSI_LITERAL("ARPCONTACT"),
+        MSI_LITERAL("ARPCOMMENTS"), MSI_LITERAL("ARPINSTALLLOCATION"), MSI_LITERAL("ARPREADME"),
+        MSI_LITERAL("ARPSIZE"), MSI_LITERAL("ARPURLINFOABOUT"), MSI_LITERAL("ARPURLUPDATEINFO")
+    };
+    for (unsigned i = 0; i < sizeof optional / sizeof *optional; ++i)
+        if (msi_get(p->session, optional[i]).n)
+            return 50;
+    p->panel = ArpVisible;
+    if (msi_get(p->session, MSI_LITERAL("ARPNOMODIFY")).n)
+        p->panel |= ArpNoModify;
+    if (msi_get(p->session, MSI_LITERAL("ARPNOREPAIR")).n)
+        p->panel |= ArpNoRepair;
+    if (msi_get(p->session, MSI_LITERAL("ARPNOREMOVE")).n)
+        p->panel |= ArpNoRemove;
+    MsiText icon = msi_get(p->session, MSI_LITERAL("ARPPRODUCTICON"));
+    if (!icon.n)
+        return 0;
+    unsigned key = 1;
+    while (key < p->db->ids && !msi_same(p->db->strings[key], icon))
+        ++key;
+    if (key == p->db->ids)
+        return MsiInvalid;
+    LinkString reference;
+    u16 path[PathUnits];
+    u32 error = msi_shortcut_icon(p, key, path, &reference);
+    if (error)
+        return error;
+    for (unsigned i = 0; i < p->additions; ++i)
+        if (p->extra[i].key == key && p->extra[i].stream) {
+            p->panel_icon = p->extra[i].name;
+            return 0;
+        }
+    return MsiInvalid;
+}
 static u32 msi_shortcut_target(MsiPlan *p, MsiText field, u16 *path, LocalShortcut *link) {
     unsigned n;
     u32 err = msi_expand_property(p->session, field, path, PathUnits, &n);

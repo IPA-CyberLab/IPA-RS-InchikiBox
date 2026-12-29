@@ -14,10 +14,15 @@ if [[ $# == 1 && $1 == --package-tree ]]; then
     kind=$1
     x64='{59B13625-76B3-488F-9F23-8A796BA5C59D}'
     arm='{F53EA35D-EE83-4126-9E1A-B01063B46194}'
+elif [[ $# == 1 && $1 == --listed-product ]]; then
+    suite=msilisted
+    kind=$1
+    x64='{59867094-7921-4211-88B5-67316160923A}'
+    arm='{6F32D190-2D9F-4358-8079-46EB2D6F7A5F}'
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msisetup,scquery,services,msiguards,msiregwrite,msishortcut,installstate} guest/system; do
+for d in tests/{msisetup,scquery,services,msiguards,msiregwrite,msishortcut,installstate,msiarp,applist} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$kind"; fi
@@ -44,10 +49,12 @@ expect() {
 name=IBoxTest-F64A19D5
 for cpu in x86_64 aarch64; do
     other=x86_64
+    machine=arm64
     guid=$arm
     if [[ $cpu == x86_64 ]]; then
         other=aarch64
         guid=$x64
+        machine=x64
     fi
     disk=$work/$cpu.vol
     opts=(--state-scope fixture/fresh --package-mib 4)
@@ -60,6 +67,7 @@ for cpu in x86_64 aarch64; do
     sed 's/0x10;;;BU/0xZ0;;;BU/' "$file" >"$file.invalid"
     sed 's/Condition0Compone/Condition9Compone/' "$file" >"$file.duplicate"
     chmod 0400 "$file" "$file".*
+    expect 0 'listed=0' "${state[@]}" "tests/applist/$other.exe"
     for bad in invalid duplicate; do
         ! cmp -s "$file" "$file.$bad"
         expect 1 'MsiInstallProduct=1603' "${state[@]}" --assign-msi "$guid" --msi-media "$file.$bad" "${caller[@]}"
@@ -71,7 +79,20 @@ for cpu in x86_64 aarch64; do
         expect 0 'system=1 protected=1 set=5 create=5 status=1 config=5 stop=5' \
             "${state[@]}" "tests/msiguards/$probe.exe"
     done
-    if [[ $suite == msitree ]]; then
+    if [[ $suite == msilisted ]]; then
+        prefix='ARPSYSTEMCOMPONENT=- ARPNOMODIFY=1 ARPNOREPAIR=- ARPNOREMOVE=- ARPPRODUCTICON=5'
+        result="listed=1 id=$machine version=1.2.3 icon=1 modify=0 remove=1 write=5"
+    else
+        prefix='ARPSYSTEMCOMPONENT=1 ARPNOMODIFY=- ARPNOREPAIR=- ARPNOREMOVE=- ARPPRODUCTICON=0'
+        result='listed=0'
+    fi
+    for probe in "$cpu" "$other"; do
+        expect 0 "$result" "${state[@]}" "tests/applist/$probe.exe"
+        expect 0 "$prefix ARPHELPLINK=0 ARPHELPTELEPHONE=0 ARPCONTACT=0 ARPCOMMENTS=0 ARPINSTALLLOCATION=0 ARPREADME=0 ARPSIZE=0 ARPURLINFOABOUT=0 ARPURLUPDATEINFO=0 ProductCode=38 UpgradeCode=38 ProductVersion=5 ProductLanguage=4 ProductName=26 Manufacturer=10 ALLUSERS=1 " \
+            --query-msi-media "$file" "tests/msiarp/$probe.exe"
+    done
+    echo "MSI $cpu $result"
+    if [[ $suite == msitree || $suite == msilisted ]]; then
         expect 0 'values=8 components=3' "${state[@]}" "tests/msiregwrite/$other.exe"
         expect 0 'links=2 icon=1' "${state[@]}" "tests/msishortcut/$other.exe"
         size=$(stat -c%s "$file")

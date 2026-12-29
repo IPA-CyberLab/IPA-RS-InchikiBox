@@ -1,9 +1,9 @@
 // LSTATUS is returned directly. Unlike CreateFileW, a registry operation
 // does not convey its status through the guest thread's last-error slot.
-static int reg_name_arg(Message *m, u64 address) {
+static int reg_bounded_name(Message *m, u64 address, unsigned limit) {
     if (!address)
         return 1;
-    for (unsigned i = 0; i < NameUnits; i++) {
+    for (unsigned i = 0; i < limit; i++) {
         u16 c = load(address + i * 2, 2);
         if (!c) {
             m->n = m->b = i * 2;
@@ -12,6 +12,12 @@ static int reg_name_arg(Message *m, u64 address) {
         encode(m->data + i * 2, 2, c);
     }
     return 0;
+}
+static int reg_name_arg(Message *m, u64 address) {
+    return reg_bounded_name(m, address, NameUnits);
+}
+static int reg_open_arg(Message *m, u64 address) {
+    return reg_bounded_name(m, address, 2 * NameUnits);
 }
 static unsigned value_info(Message *m) {
     unsigned status = rpc(m);
@@ -120,7 +126,7 @@ static u32 registry_api(unsigned id, const u64 *a) {
         m.op = id == ApiRegCloseKey ? CloseKey : FlushKey;
         return rpc(&m);
     }
-    if (!reg_name_arg(&m, a[1]))
+    if (!(id == ApiRegOpenKeyExW ? reg_open_arg(&m, a[1]) : reg_name_arg(&m, a[1])))
         return 87;
     if (id == ApiRegOpenKeyExW || id == ApiRegCreateKeyExW) {
         int create = id == ApiRegCreateKeyExW;

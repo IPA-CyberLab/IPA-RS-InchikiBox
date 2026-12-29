@@ -3053,3 +3053,13 @@ Linux 4.19.0-gvisor x86-64 で検証した限定構成。通常の参照 PE に�
 パッケージ領域を明示したスコープ付きボリュームは 22 項目までとした。Win32 の一覧は最大長の名前とドット項目を含めて 4096 バイト以内に収まる。NT の詳細な一覧は 4096 バイトを上限にハンドルが持つ位置から再開する。通常の上限 16 件、ACL 総量 16 KiB、既存スロットの長さ、媒体やペイロードの予算は維持する。この拡張を使った保存物の旧版での読込は保証しない。
 
 ファイル一覧とサービス登録の合計が 4096 バイトを超える場合、ファイル一覧の上限を保ち、登録記録だけを最大 7168 バイトの専用領域に分けて同じパイプで受け取る。仲介側で受信前に送信者と進行中のインストール要求を検査する。準備済みの記録への上書きは禁止し、公開時にも意味を再検証する。一般の IPC メッセージは従来のまま。
+
+### 製品登録とインストール済みアプリの照会
+
+2026-12-29。Windows Installer 5.0 の [Uninstall キー](https://learn.microsoft.com/en-us/windows/win32/msi/uninstall-registry-key)、[RegisterProduct](https://learn.microsoft.com/en-us/windows/win32/msi/registerproduct-action)、[ARPSYSTEMCOMPONENT](https://learn.microsoft.com/en-us/windows/win32/msi/arpsystemcomponent)、[ARPNOMODIFY](https://learn.microsoft.com/en-us/windows/win32/msi/arpnomodify)、[ARPNOREMOVE](https://learn.microsoft.com/en-us/windows/win32/msi/arpnoremove)、[ARPNOREPAIR](https://learn.microsoft.com/en-us/windows/win32/msi/arpnorepair) を参照した。
+
+対象はスコープごとの新規、全ユーザー向けの製品 1 件。旧形式では一覧非表示の製品を保持する。一覧に載せる場合は製品情報の版 2 に明示的な表示フラグと任意のアイコン参照を保存する。読み取り専用の `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{ProductCode}` を確定済みの製品情報から仲介側で構築する。インストール前、一覧非表示、32 ビットビューではこの製品を公開しない。既存の Microsoft 以下への書き込み禁止を維持する。
+
+* パス全体が従来の単一名の長さを超えるため、マシンキーのオープン時に各階層を照合する。InstallDate は仮想時刻の日本時間、EstimatedSize はキャッシュに先行するインストール済みデータの合計を KiB に切り上げる。Windows 独自の見積もりと完全に同じかは未検証。
+* アイコンは MSI の Icon 表から取得し、ショートカットと同じ対象は共用する。仲介側は同じ導入で作成する Installer 内の ICO に限り登録を受理する。アプリの登録情報から直接コードを実行する経路は設けない。
+* 変更、削除コマンドの表示と保守処理は別項目。保守モード、コントロールパネルの画面、すべての任意プロパティ、正規 Windows 11 日本語版との一致は未対応。未対応の追加属性は拒否する。

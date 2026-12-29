@@ -18,7 +18,7 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
     unsigned options = decode(p + 6, 2);
-    if (base > n || (options & ~(ScExtra | ScRights)) != 2 ||
+    if (base > n || (options & ~(ScExtra | ScRights | ScPanel)) != 2 ||
         !parse_units(&r->name, p + 8, a, 0) || !sc_display_name(&r->display, p + 8 + a, b) ||
         !disk_name(&r->image, p + 8 + a + b, c, 0))
         return 123;
@@ -46,7 +46,8 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
             return status;
         base += used;
     }
-    if (base != n && base + ProductBytes > n)
+    unsigned panel = (options & ScPanel) ? ArpRecordBytes : 0;
+    if ((base != n || panel) && base + ProductBytes + panel > n)
         return 123;
     if (saved_service.name.ch[0] || group_index(&r->name) != SharedServices)
         return 1073;
@@ -60,8 +61,10 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
             saved_product.fields[ProductId].ch[0] ||
             !product_decode(product, p + base, ProductBytes))
             return 13;
-        unsigned rest = n - base - ProductBytes;
-        u32 status = deploy_reg_prepare(draft, product, p + base + ProductBytes, &rest);
+        if (panel && !panel_decode(product, p + base + ProductBytes, cache, old, disk_now))
+            return 13;
+        unsigned rest = n - base - ProductBytes - panel;
+        u32 status = deploy_reg_prepare(draft, product, p + base + ProductBytes + panel, &rest);
         if (status)
             return status;
         if (rest && (!product_link_decode(&product->links, p + n - rest, rest) ||
