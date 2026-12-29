@@ -16,14 +16,11 @@ static u32 msi_expand_property(MsiSession *session, MsiText input, u16 *dest, un
         while (i < input.n && input.s[i] != ']')
             i++;
         MsiText name = {input.s + start, i - start};
-        if (i == input.n || !msi_name(name))
+        if (i == input.n)
             return 50;
-        MsiText value = msi_get(session, name);
-        if (value.n > capacity - used)
-            return 8;
-        if (value.n)
-            memcpy(dest + used, value.s, value.n * 2);
-        used += value.n;
+        u32 status = msi_formatted_field(session, name, dest, capacity, &used);
+        if (status)
+            return status;
         i++;
     }
     *length = used;

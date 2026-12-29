@@ -101,6 +101,46 @@ static int msi_leaf(Name *base, MsiText value, int folder) {
     base->ch[n + value.n] = 0;
     return 1;
 }
+// CostFinalize pins both tables for fresh local installs. No lookups on
+// the real filesystem, file opens, or extraction during formatting.
+static u32 msi_formatted_path(MsiSession *s, MsiText key, int file, u16 *dest, unsigned capacity,
+                              unsigned *n) {
+    if (s->cost_step != CostDone)
+        return 0;
+    MsiData *db = msi_books + s->index;
+    MsiTable *components = msi_table(db, MSI_LITERAL("Component"));
+    MsiTable *t = file ? msi_table(db, MSI_LITERAL("File")) : components;
+    if (!t || !t->data || !components || !components->data || components->rows > 64)
+        return MsiInvalid;
+    unsigned row = 0;
+    while (row < t->rows && !msi_same(key, db->strings[msi_raw(t, row, 0)]))
+        row++;
+    if (row == t->rows)
+        return 0;
+    unsigned component = file ? msi_row_key(components, msi_raw(t, row, 1)) : row;
+    if (component == components->rows)
+        return MsiInvalid;
+    if (!(s->cost_enabled & (1ull << component)))
+        return 0;
+    MsiText folder = msi_cost_path(s, db->strings[msi_raw(components, component, 2)], 0);
+    if (!folder.n)
+        return MsiInvalid;
+    u16 buffer[PathUnits];
+    MsiText value = folder;
+    if (file) {
+        ResolvedPath path;
+        if (!resolve_counted((const u8 *)folder.s, folder.n * 2, 0, &path) ||
+            !msi_leaf(&path.relative, db->strings[msi_raw(t, row, 2)], 0))
+            return 50;
+        value.s = buffer;
+        value.n = full_path(&path.relative, 0, (u8 *)buffer);
+    }
+    if (value.n > capacity - *n)
+        return 8;
+    memcpy(dest + *n, value.s, value.n * 2);
+    *n += value.n;
+    return 0;
+}
 static int msi_folder(MsiPlan *p, unsigned row) {
     if (row >= p->dirs->rows)
         return 0;

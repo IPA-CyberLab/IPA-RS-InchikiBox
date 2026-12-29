@@ -3076,3 +3076,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 [0906c63b の Windows Server 2025 測定](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52498788430/job/162415069758) では自作の `msipid` の mix が空、end が `21-`。従来の 12 ケース中 2 件で差がある。`msimask` で別の 16 件を独立に測定する。日本語版 Windows 11 での検証は未実施。
 
 2026-12-29。Linux x86-64 で `tests/install-cost-phase` を実施。x64 と ARM64 の各自作 MSI で、計算後の保存先と機能・コンポーネントの状態に依存する条件を満たして登録し、反対の ISA からサービス停止状態を確認。不一致の条件、計算後のフォルダー変更は 50、不正なバージョンは 1620。失敗した組み合わせで永続領域の SHA-256 不変。割り当て、起動、製品登録、前提条件、検索、キャッシュ、サービスの回帰試験に合格。ARM64 本体はクロスビルドと ELF 監査。
+
+2026-12-29。Linux x86-64。`tests/installer-messages` の両 ISA で計算前と途中の空値、計算後の 2 ファイルと 1 フォルダー、存在しないキー、数値フィールドとの連結、短いバッファの 234 と必要長、ディレクトリ変更後の無効化を確認。`tests/install-cost-phase` は型 51 の出力が選択済みサービスのフルパスに一致する場合のみ導入。誤った名前では 50、永続領域不変。`compound deploy systems scm mailbox` に合格。ARM64 本体はクロスビルドと静的監査。Windows の比較実行ではテスト用の合成 MSI を開くだけでインストールしない。

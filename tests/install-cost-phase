@@ -47,6 +47,14 @@ for cpu in x86_64 aarch64; do
     sed 's/RELOCATE/NOT NONE/' "$file" >"$file.changed"
     sed 's/1\.0\.0/1.a.0/' "$file" >"$file.version"
     sed 's/\$Documents=3/$Documents=2/' "$file" >"$file.absent"
+    # Keep the string-pool lengths fixed. Bind a type 51 result to the
+    # full name, including a separate check against the wrong filename.
+    sed -e 's/\[APPDIR\]/[#First]/' \
+        -e 's/CHOICEOK AND OUTPUTDIR = "C:\\Inchiki\\GuestApp\\"/OUTPUTDIR = "C:\\Inchiki\\GuestApp\\job.exe"      /' \
+        "$file" >"$file.path"
+    sed 's/\\job\.exe"/\\bad.exe"/' "$file.path" >"$file.wrong"
+    [[ $(stat -c %s "$file.path") == "$(stat -c %s "$file")" ]]
+    ! cmp -s "$file.wrong" "$file.path" || exit 1
     chmod 0400 "$file" "$file".*
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$file" "${caller[@]}"
     expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.changed" "${caller[@]}"
@@ -54,7 +62,11 @@ for cpu in x86_64 aarch64; do
     expect 1 'MsiInstallProduct=1620' "${state[@]}" --assign-msi "$guid" --msi-media "$file.version" "${caller[@]}"
     grep -q '^MSI action=MigrateFeatureStates sequence=1200 type=0 status=1620' "$work/log"
     expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.absent" "${caller[@]}"
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.wrong" "${caller[@]}"
     [[ "$before" == "$(sha256sum "$disk")" ]]
+    cp "$disk" "$disk.path"
+    expect 0 'MsiInstallProduct=0' "${opts[@]}" --state "$disk.path" --assign-msi "$guid" --msi-media "$file.path" "${caller[@]}"
+    expect 1 "$name state 1"$'\n' "${opts[@]}" --state "$disk.path" --args "$name" "tests/scquery/$other.exe"
     expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     echo "MSI $cpu resolved target, selected feature and component, checked upgrade rules before service registration"

@@ -72,3 +72,12 @@ for guest in x86_64 aarch64; do
     cmp "$dir/expected" "$dir/received"
     echo "MSI error and warning callbacks guest=$guest checked field zero, filter and ID responses"
 done
+(cd tests/msifilepath && sha256sum --strict --quiet -c SHA256SUMS)
+expected='before=0,0 beforedir=0,0 costing=0,0 first=0,1 second=0,1 directory=0,1 missing=0,0 mixed=0,1 short=234,1 reset=0,0'
+printf '%s' "$expected" >"$dir/expected"
+for guest in x86_64 aarch64; do
+    timeout 12 build/inchiki --args private "tests/msifilepath/$guest.exe" </dev/null >"$dir/received" 2>"$dir/errors"
+    [[ ! -s $dir/errors ]]
+    cmp "$dir/expected" "$dir/received"
+    echo "MSI formatted locations guest=$guest $expected"
+done

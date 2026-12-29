@@ -2862,3 +2862,7 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 
 Windows Installer 5.0 の [CostInitialize](https://learn.microsoft.com/en-us/windows/win32/msi/costinitialize-action)、[FileCost](https://learn.microsoft.com/en-us/windows/win32/msi/filecost-action)、[CostFinalize](https://learn.microsoft.com/en-us/windows/win32/msi/costfinalize-action) を私有インストーラーの実行シーケンスにも接続。対象とするマシン単位の新規インストールでは、3 行の順序を検証してから、既存の計算器でサイズ、フォルダー、機能とコンポーネントの選択をセッションに保存する。以降の条件式と [Type 51](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-51) は同じ状態を使う。再起動要求・保存先の再指定は計算済みのまま適用できないので中止する。
 [MigrateFeatureStates](https://learn.microsoft.com/en-us/windows/win32/msi/migratefeaturestates-action) は Upgrade 行と同じスコープのカタログを照合し、移行対象のない場合のみ続行する。旧版の選択情報を読み出して移行する処理、既存製品の変更は未対応。InstallValidate 以降の表と操作の検査は引き続き必要。
+
+### 計算済みの場所を参照する書式
+
+Windows Installer 5.0 の [Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted)、[File](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Component](https://learn.microsoft.com/en-us/windows/win32/msi/component-table)、[MsiFormatRecordW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiformatrecordw) に基づく。型 51 とレコードの展開器が同じ計算済みのデータを参照する。`[#filekey]` は長いファイル名を含むローカル対象、`[$componentkey]` は末尾の区切り付き対象フォルダー。初回導入で未選択、計算前、キー不在は空。実際のファイルを開かず、選択マスク、セッションのディレクトリと既存のゲストパス制限を適用する。`[!filekey]` の短い名前、ソースからの実行と保守時のパスは対象外。

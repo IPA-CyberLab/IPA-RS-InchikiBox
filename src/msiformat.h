@@ -1,3 +1,25 @@
+// Shared by the record formatter and formatted database fields. Values
+// are copied once. Brackets in a path or property value remain literal.
+static u32 msi_formatted_path(MsiSession *s, MsiText key, int file, u16 *dest, unsigned capacity,
+                              unsigned *n);
+static u32 msi_formatted_field(MsiSession *s, MsiText name, u16 *dest, unsigned capacity,
+                               unsigned *used) {
+    if (name.n && (name.s[0] == '#' || name.s[0] == '$')) {
+        MsiText key = {name.s + 1, name.n - 1};
+        if (!msi_name(key))
+            return 50;
+        return msi_formatted_path(s, key, name.s[0] == '#', dest, capacity, used);
+    }
+    if (!msi_name(name))
+        return 50;
+    MsiText value = msi_get(s, name);
+    if (value.n > capacity - *used)
+        return 8;
+    if (value.n)
+        memcpy(dest + *used, value.s, value.n * 2);
+    *used += value.n;
+    return 0;
+}
 // With no installation handle only numeric record references are expanded.
 static u32 msi_render(MsiSession *session, const MsiObject *o, unsigned *length) {
     const MsiCell *format = msi_cell(o->token, 0);
@@ -30,14 +52,9 @@ static u32 msi_render(MsiSession *session, const MsiObject *o, unsigned *length)
             if (j == format->length)
                 return 50;
             MsiText key = {s + i + 1, j - i - 1};
-            if (!msi_name(key))
-                return 50;
-            MsiText value = msi_get(session, key);
-            if (value.n > MsiStringMax - n)
-                return 8;
-            if (value.n)
-                memcpy(msi.scratch + n, value.s, value.n * 2);
-            n += value.n;
+            u32 status = msi_formatted_field(session, key, msi.scratch, MsiStringMax, &n);
+            if (status)
+                return status;
             i = j + 1;
             continue;
         }
