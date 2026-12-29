@@ -10,7 +10,7 @@ const {once} = require('node:events');
 const {spawn} = require('node:child_process');
 const {Connection} = require('../../rdp/connection.cjs');
 const {check, readPackets, connectInitial, Cursor, dataHeader} = require('../../rdp/wire.cjs');
-const {issue} = require('../../rdp/certificate.cjs');
+const {issue, issueLoopbackControl} = require('../../rdp/certificate.cjs');
 
 // Use the operator's CRLF settings verbatim except for an ephemeral local
 // port assigned to this observer. No client can reach another machine.
@@ -49,7 +49,12 @@ function controlResult(raw) {
 
 async function run(self, mode, maxVersion) {
     const tall = mode === 'file768' || mode === 'public768';
-    const {key, cert} = issue();
+    const literal = mode === 'ipcn';
+    const {key, cert} = literal ? issueLoopbackControl() : issue();
+    const leaf = new X509Certificate(cert);
+    check(leaf.subject === (literal ? 'CN=127.0.0.1' : 'CN=localhost') &&
+        leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost') && !leaf.ca,
+        'unexpected comparison identity');
     const context = tls.createSecureContext({key, cert, minVersion: 'TLSv1.2', maxVersion});
     let requested = 0;
     let status = 'none', security = 'none', depth = 0, failure = 'none', timeLimit = false;
@@ -276,6 +281,7 @@ process.exitCode = 1;
     await run(self, 'public', 'TLSv1.3');
     await run(self, 'public', 'TLSv1.2');
     await run(self, 'public768', 'TLSv1.3');
+    await run(self, 'ipcn', 'TLSv1.3');
     if (self) {
         await run(true, 'retry', 'TLSv1.3');
         await run(true, 'retry', 'TLSv1.2');

@@ -24,6 +24,7 @@ try {
     $digest = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash
     Write-Host "mstsc host=$native version=$version sha256=$digest"
     Write-Host "mstsc environment interactive=$([Environment]::UserInteractive) sessionZero=$([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0)"
+    & "$PSScriptRoot/rdp-policy.ps1"
     $suffix = [Guid]::NewGuid().ToString('N')
     $work = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP "rdp-$suffix")).FullName
     # Check the same CRLF settings and optional launcher as the Windows
@@ -321,7 +322,7 @@ try {
     # Inspect only the PID provided by this observer, while it is running.
     # Record the first time each phase/window combination was seen. A
     # nonzero handle tells us nothing about the contents of a dialog.
-    $samplePattern = '\Amstsc sample mode=(public|file|public768|file768) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})\z'
+    $samplePattern = '\Amstsc sample mode=(public|file|public768|file768|ipcn) max=(TLSv1\.[23]) process=([1-9][0-9]{0,8}) phase=(none|tcp|x224|tls|gcc|closed) ms=([0-9]{1,6})\z'
     if ('mstsc sample mode=file max=TLSv1.3 process=42 phase=none ms=111' -cnotmatch $samplePattern -or
         $Matches[3] -cne '42' -or $Matches[5] -cne '111' -or
         'mstsc sample mode=file max=TLSv1.3 process=42 phase=tls ms=12 extra' -cmatch $samplePattern) {

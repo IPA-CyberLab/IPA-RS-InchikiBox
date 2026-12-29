@@ -596,3 +596,12 @@ done
 2026-12-29。[4a360f27 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415676104/job/162138486689) で PowerShell 7.6.11、.NET 10.0.16 を使用。pwsh.dll と pwsh.exe はパスで Valid、Authenticode だったが、同じバイト列を Content で与えると拡張子の指定 3 通りとも NotSigned、None。対照の未署名 x64 PE も全件 NotSigned。Content の結果から個別の PE が未署名とは推定しない。
 
 IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両 MSI の読み取りと実行前の判定を再試験した。手元の Linux x86-64 でクライアントとサービス各 2 ISA の 4 組とも手順 337、型 257、完了 28、条件によるスキップ 36、未承認の DLL でコード 50。導入の成功、製品の起動、認証、Tailscale への端末の登録はいずれも未達。
+
+[7dcf7562 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52416155312/job/162140134130) で AMD64 1.106.6 の 2 本とも CMS 署名値と対象ファイルの SHA-256 が一致。PowerShell 7.6.11、.NET 10.0.16。自作 x64 PE は表なし、参照用 pwsh.dll と pwsh.exe は照合に成功し、オフラインのチェーンも Valid だった。
+
+| Binary キー | 署名者証明書 SHA-256 | 参照時刻のチェーンの問題 |
+|---|---|---|
+| TSCA | `E5A8E8BFF302C4690B693F0D437FBA183FB1ACC49EB00E551DD2705E003949E2` | RevocationStatusUnknown、OfflineRevocation |
+| Wix4UtilCA_X64 | `D95336DD2022934D80E3F3A4F938DD66EC7076BBBA680F76C11F2B54B346D61D` | NotTimeValid、RevocationStatusUnknown、OfflineRevocation |
+
+これは実行の承認、発行元の信頼性や過去の署名時点での失効状態を確認した結果ではない。個別 DLL は未実行。

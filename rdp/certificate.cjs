@@ -20,11 +20,12 @@ function time(ms) {
 function extension(number, critical, value) {
     return seq(oid(85, 29, number), critical ? bytes(1, 1, 255) : Buffer.alloc(0), der(4, value));
 }
-function issue() {
+function makeLeaf(ipSubject) {
     const {publicKey, privateKey} = crypto.generateKeyPairSync('rsa', {modulusLength: 2048});
     const algorithm = seq(oid(42, 134, 72, 134, 247, 13, 1, 1, 11), der(5)); // RFC 8017
     const localhost = Buffer.from('localhost', 'ascii');
-    const name = seq(der(49, seq(oid(85, 4, 3), der(12, localhost))));
+    const commonName = ipSubject ? Buffer.from('127.0.0.1', 'ascii') : localhost;
+    const name = seq(der(49, seq(oid(85, 4, 3), der(12, commonName))));
     const usage = extension(15, true, der(3, bytes(7, 128))); // digitalSignature
     const server = extension(37, false, seq(oid(43, 6, 1, 5, 5, 7, 3, 1)));
     const san = extension(17, false, seq(der(130, localhost), der(135, bytes(127, 0, 0, 1))));
@@ -42,6 +43,10 @@ function issue() {
         leaf.validFromDate <= now && leaf.validToDate > now, 'invalid local certificate');
     return {key: privateKey.export({type: 'pkcs8', format: 'pem'}), cert: leaf.toString()};
 }
+function issue() { return makeLeaf(false); }
+// Fixed loopback-only control for tests/rdp/observer.cjs. No production
+// option, user-controlled subject or change to the SAN and key usage.
+function issueLoopbackControl() { return makeLeaf(true); }
 if (require.main === module) {
     check(process.argv.length === 3, 'expected a new private certificate directory');
     const {key, cert} = issue();
@@ -49,4 +54,4 @@ if (require.main === module) {
     fs.writeFileSync(process.argv[2] + '/station.key', key, options);
     fs.writeFileSync(process.argv[2] + '/station.crt', cert, options);
 }
-module.exports = {issue};
+module.exports = {issue, issueLoopbackControl};

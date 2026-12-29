@@ -804,3 +804,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`guest/network` の名前解決、`guest/system` との共通処理、`tests/dns` を自作ソースから LLVM 18.1.3 と既存の自作インポート定義で各 ISA ごとに 1 回生成した。実装と試験の変更に対応するハッシュは各ディレクトリの SHA256SUMS に記録。ネットワークサービス、システムサービスともサーバー試験向けで CRT や外部の DNS 実装には依存しない。
 
 2026-12-29。自作の `tests/wslookup` と追加ケースを含む更新版 `tests/iptext` の PE を LLVM 18.1.3 で各 ISA ごとに 1 回生成した。再生成は `tools/wslookup-probe` と `tools/iptext-probe`。インポート定義も既存の自作定義から作成し、Windows のヘッダー、ライブラリ、CRT は未使用。
+
+2026-12-29。RDP 比較では参照用 Windows に付属する TerminalServer.admx をその環境内で読み取り、定義 3 件に対応する値の有無または整数のみを報告する。テンプレートと実装の断片は持ち出さない。比較用の証明書も従来どおり監査済み Node.js 24.21.0 の標準機能で都度生成する。

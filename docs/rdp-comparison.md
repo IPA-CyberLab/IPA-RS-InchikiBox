@@ -159,3 +159,11 @@ Linux x86-64 上でこのページの比較専用 FreeRDP 3.33.1 に 1024 × 768
 [2a2911d3 の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52325208410/job/161829811830) で ActiveX は prior=-1、状態は 0、0、0。警告とログオンエラーの通知、認証警告の表示と終了通知はなく、理由 1 で TCP より前に終了した。mstsc.exe を直接指定したときは TLS 1.2 と 1.3 とも成立後に GCC より前でリセット。Schannel による同じサーバーへの補助試験は両版とも GCC に到達。ActiveX 側と同じ切断原因とは断定できない。
 
 [Windows 11 ARM64 26200.10251 での追加比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52320174932/job/161812605467) でも ActiveX は connecting=0、connected=0、reason=1、extended=0、fatal=-1、transport=none。TCP の前で止まっており描画や操作は未検証。対象の日本語版 26H2 と分けて扱う。
+
+### 接続回数とサーバー名
+
+2026-12-29。[4a360f27、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415676104/job/162138486689) の mstsc.exe 10.0.26100.33158 を比較。直接指定の public、public768 の試行は TLS まで、各 1 接続で重複拒否 0、GCC 前に切断。ファイル指定は 2 種類とも 0 接続。Schannel で証明書を固定した独立の対照だけが TLS 1.2 と 1.3 で合成した GCC を送れた。再試行の待ち時間内に 2 本目を使ったという証拠は得られなかった。デスクトップ操作は未検証。
+
+次の比較として ipcn を追加。新しい一時証明書で共通名を 127.0.0.1 とし、通常の localhost と同じ IP と DNS のサブジェクト代替名、鍵用途、暗号化設定、直接指定の表示サイズを用いる。配布版サーバーの既定の共通名は変更しない。Linux の `tests/rdp/observer.cjs --self` は 6 試行すべて GCC に到達。別途 `tests/rdp/proof.cjs --self` と `tests/rdp/refusal.cjs` を確認。
+
+参照側では [Microsoft の TerminalServer ADMX](https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-terminalserver#ts_server_auth) のサーバー認証と、[未署名 RDP ファイルのポリシー](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/manage-rdp-file-security-settings-with-group-policy) に限り、比較機のインストール済みテンプレートとの対応を確認して読み取る。`absent` は対象値がない場合、`no-template` と `unavailable` は判定できなかった場合。未設定でも [Windows のファイル起動時の警告](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remotepc/understanding-security-warnings) がなくなるとは限らない。ダイアログ、ポリシー、証明書ストアを操作しない。
