@@ -1062,3 +1062,5 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 2026-12-29。自作 MSI で、インストール中にサービスを起動し別プロセスの依存先四つと動作させる試験が通った。1.106.6 AMD64 の導入には大型の遅延 EXE とサービスの同一トランザクションでの検証、[MsiLockPermissionsEx](https://learn.microsoft.com/en-us/windows/win32/msi/msilockpermissionsex-table) の適用が残る。これらを省略した状態を導入成功としない。
 
 2026-12-29、1.106.6 AMD64、Linux x86-64、外部通信なし。`eaa62344b0f6a43600a521f709583585bb9f4b46af4e3ebabecb4063fcb438dd` に SSPI パッケージ照会を追加。`--startup-slices 8` で CLI の `version` は終了 137、ページ方式の GUI はワーカー停止で 255。別のビルドが動いていない条件でも再現。導入、ログイン、Tailscale のホスト名取得には至っていない。
+
+2026-12-29。外部通信を遮断した Linux x86-64、`d47354e3d7eb2f99f69a26504dfeff90a658c1ea453530c23efec04b134f1673`。1.106.6 AMD64 と ARM64 の承認済み MSI を各々 `--query-msi-media FILE --args 'TS_WINUI=0 TS_NOLAUNCH=1' tests/msirights/ISA.exe` で照会。自作 PE 両 ISA とも出力 SHA-256 は `e7eeefcab1272ed91567e8c5c670ffc2111dfedd0437d4a2eb142ec636a1c8cf`。有効な権限指定はサービス 1 件、フォルダー 2 件。サービスには失敗監査、フォルダーには保護と子への継承が必要。権限の適用と導入は未完了。

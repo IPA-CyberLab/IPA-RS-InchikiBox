@@ -1,0 +1,20 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageW
+MsiGetActiveDatabase
+MsiDatabaseOpenViewW
+MsiViewExecute
+MsiViewFetch
+MsiRecordGetStringW
+MsiCloseHandle
+MsiSetPropertyW
+MsiGetComponentStateW
+MsiGetFeatureStateW
+MsiEvaluateConditionW
+MsiDoActionW
+MsiRecordGetInteger
+MsiDatabaseIsTablePersistentW
+MsiCreateRecord
+MsiRecordSetStringW
+MsiRecordDataSize
+MsiFormatRecordW

@@ -1,0 +1,25 @@
+#!/bin/bash
+# Read declarations using a self-authored, query-only guest. The raw
+# descriptors and object identifiers never appear in the report.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/msirights && sha256sum --strict --quiet -c SHA256SUMS)
+if [[ ! -e build/msiprotect/PACKAGES.sha256 ]]; then tools/author-msi --permissions; fi
+cmp tests/msiprotect/PACKAGES.sha256 build/msiprotect/PACKAGES.sha256
+(cd build/msiprotect && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for cpu in x86_64 aarch64; do
+    file=$work/$cpu.msi
+    cp "build/msiprotect/$cpu/Files.msi" "$file"
+    chmod 0400 "$file"
+    for reader in x86_64 aarch64; do
+        timeout 15 build/inchiki --query-msi-media "$file" "tests/msirights/$reader.exe" \
+            </dev/null >"$work/out" 2>"$work/log" || { cat "$work/log" >&2; exit 1; }
+        [[ ! -s "$work/log" ]]
+        cmp tests/msirights/expected.txt "$work/out"
+    done
+    echo "MSI permissions $cpu service, folder, file, audit, inheritance and inactive row read on both ISAs"
+done

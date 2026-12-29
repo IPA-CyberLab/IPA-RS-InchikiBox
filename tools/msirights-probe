@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msirights
+for arch in x86_64 aarch64; do
+    out=build/msirights/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi ole32; do
+        defs=tests/msichoice; if [[ $lib == msi ]]; then defs=tests/msirights; fi
+        llvm-dlltool -m "$m" -d "$defs/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/msirights/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+done
+(cd build/msirights && sha256sum *.exe >SHA256SUMS)
+cmp tests/msirights/SHA256SUMS build/msirights/SHA256SUMS

@@ -135,6 +135,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(SELECTED_CLIENT)
 #define PACKAGE_X64 "{69E949A3-024C-4827-9911-823FB558747A}"
 #define PACKAGE_A64 "{FDB9CF29-FE65-40BE-923B-70C35682A4D2}"
+#elif defined(ACCESS_LISTS)
+#define PACKAGE_X64 "{13BA3B27-63BC-4263-B692-03AF8E706758}"
+#define PACKAGE_A64 "{5C1CF7E2-F57A-47A0-8060-AC034714FE21}"
 #elif defined(FRESH_FOLDERS)
 #define PACKAGE_X64 "{6FF91136-66BE-456A-A3DD-4A8BB11600BB}"
 #define PACKAGE_A64 "{B55F31AC-F1F6-4032-8425-E16EDB0F5196}"
@@ -431,6 +434,19 @@ static void rows(int arm) {
     static const Col CreateFolder[] = {{"Directory_", 0x2d48}, {"Component_", 0x2d48}};
     static const char *const create[] = {"HOLD", "Documents"};
     TABLE(CreateFolder, create);
+#ifdef ACCESS_LISTS
+    static const Col MsiLockPermissionsEx[] = {
+        {"MsiLockPermissionsEx", 0x2d48}, {"LockObject", 0x0d48}, {"Table", 0x0d20},
+        {"SDDLText", 0x0d00}, {"Condition", 0x1dff}};
+    static const char *const perms[] = {
+        "JobObject", "Agent", "ServiceInstall",
+        "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;LCRC;;;IU)(A;;0x10;;;BU)S:(AU;FA;WP;;;WD)", 0,
+        "ReadGroup", "HOLD", "CreateFolder",
+        "D:P(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;;FRFX;;;BU)(A;OICIIO;GRGX;;;BU)", 0,
+        "ReadImage", "First", "File", "D:P(A;;FRFX;;;WD)", "1",
+        "Inactive", "HOLD", "CreateFolder", "D:P(A;;FR;;;BU)", "0"};
+    TABLE(MsiLockPermissionsEx, perms);
+#endif
 #ifdef SELECTED_CLIENT
     static const Col RemoveRegistry[] = {
         {"RemoveRegistry", 0x2d48}, {"Root", 0x0502}, {"Key", 0x0fff},

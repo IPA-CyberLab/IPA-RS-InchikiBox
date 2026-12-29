@@ -3170,3 +3170,7 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。`ec571c60` の Linux CI 両方が終了値 228。処理枠を子ウィンドウ番号の間隔にも使ったため、末尾で一世代分に満たない余りが生じた。画面の上限を固定し、番号領域が世代単位で割り切れることをコンパイル時にも検証。Linux x86-64 で `classunit`、`compose`、`transient`、`groupdesk`、`drawlist` を再ビルドして全て通過。
 
 2026-12-29。Windows Server 2025 x64 [参照ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52544720820/job/162571317740) で `tests/sspicatalog` を実行。`Negotiate=1/9/48256/8928179 NTLM=1/10/2888/42478391 Kerberos=1/16/48000/42941375 unknown=2148074245` を取得。Linux x86-64、`eaa62344b0f6a43600a521f709583585bb9f4b46af4e3ebabecb4063fcb438dd` で `tests/security-catalog` の両 ISA がこの出力と一致。別試験で A/W 列挙、未知名、内部ポインター、二重解放、資格情報を発行しないことを確認。大型 PE、インストール、分離試験も通過。Linux ARM64 は手元でクロスビルドのみ。
+
+2026-12-29。`744ff09d` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52549829177/job/162588961090)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52549829177/job/162588961325)、[Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52549829177/job/162588960698) は成功。サーバーとクラウド CI の結果で、日本語版 Windows 11 とベアメタルは未検証。
+
+`tests/msi-permission-rows` は Linux x86-64、`eaa62344b0f6a43600a521f709583585bb9f4b46af4e3ebabecb4063fcb438dd` で x64 と ARM64 の自作 MSI を両方の PE から問い合わせ、サービス、フォルダー、ファイル、無効な条件の 4 行を確認。読み取り試験単独ではアクセス制御を合格としない。

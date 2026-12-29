@@ -1044,3 +1044,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。サービスの同時起動、仲介専用キュー、`tests/msistartpeers` は自作 MIT。自作 MSI の既存の作成系だけを使用。両 ISA とも追加依存、外部コード片、配布素材の追加なし。
 
 2026-12-29。`src/sspi.h` と `tests/sspiproviders` は自作 MIT。Win64 ABI と参照環境で自作プログラムが出力した数値を利用。両 ISA で既存 LLVM のみを使用し、外部 DLL、認証プロバイダー、パスワード、認証トークンの取得・同梱なし。
+
+2026-12-29。`tests/msirights`、`tests/msiprotect` と MSI 作成・検査の追加は自作 MIT。既存 LLVM、既存の自作インポート宣言と自作サービス PE のみ使用。試験用の権限指定も自作。外部素材と依存の追加なし。
