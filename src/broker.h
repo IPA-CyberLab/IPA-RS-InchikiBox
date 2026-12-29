@@ -772,7 +772,6 @@ static _Noreturn void broker(void) {
     };
     struct Storage *store = (struct Storage *)reserve(sizeof *store);
     registry = &store->keys;
-    machine_epoch = utc_filetime();
     pipe_store = &store->streams;
     loopback = &store->network;
     section_store = &store->pages;
@@ -1057,6 +1056,9 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
     if (!cap_resource(0, interactive ? 30 : 2) || !cap_resource(9, 32ul << 20))
         fail("resource limits", 0);
     session_start = monotonic();
+    // All local system objects have one creation time, including the
+    // addresses observed by both client workers and Windows services.
+    machine_epoch = utc_filetime();
     long owner = call(HostPid, 0, 0, 0);
     clients = count;
     for (unsigned i = 0; i < count; i++) {

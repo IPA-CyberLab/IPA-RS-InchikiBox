@@ -4,7 +4,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in guest/network tests/{scquery,dns,iphelper,wsname,wslookup,http,scgroup}; do
+for suite in guest/network tests/{scquery,dns,iphelper,iproutes,ipaddresses,wsname,wslookup,http,scgroup}; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -29,7 +29,7 @@ pair() {
     cmp "$work/running" "$work/$label.log"
     run "${names[*]} msiserver Tailscale" "$ctl" "$job" "$label" 2
     cmp "$work/all" "$work/$label.log"
-    for suite in dns iphelper wsname wslookup http; do
+    for suite in dns iphelper iproutes ipaddresses wsname wslookup http; do
         run private "tests/$suite/$app.exe" "$job" "$label" 0
         [[ ! -s $work/$label.log ]]
     done

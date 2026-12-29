@@ -28,7 +28,8 @@ enum {
     MsiCallbackText,
     SidAllocation,
     NetApiAllocation,
-    PolicyAllocation
+    PolicyAllocation,
+    MibTableAllocation
 };
 typedef struct {
     u64 handle;

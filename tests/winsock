@@ -21,6 +21,18 @@ for arch in x86_64 aarch64; do
     timeout 10 build/inchiki --args private "tests/iphelper/$arch.exe"
     echo "IP Helper guest=$arch loopback, bounds and isolated routes passed"
 done
+(cd tests/iproutes && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/iproutes/$arch.exe"
+    timeout 10 build/inchiki --args private "tests/iproutes/$arch.exe"
+    echo "IP route tables guest=$arch dual-stack host routes, source selection and off-link denials passed"
+done
+(cd tests/ipaddresses && sha256sum -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    timeout 10 build/inchiki "tests/ipaddresses/$arch.exe"
+    timeout 10 build/inchiki --args private "tests/ipaddresses/$arch.exe"
+    echo "IP address tables guest=$arch family, LUID, index and preferred source passed"
+done
 (cd tests/sockopt && sha256sum -c SHA256SUMS)
 for arch in x86_64 aarch64; do
     for state in T{0..3} U{0..3}; do

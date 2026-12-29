@@ -1,0 +1,7 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetUnicastIpAddressTable
+GetUnicastIpAddressEntry
+InitializeUnicastIpAddressEntry
+GetBestRoute2
+FreeMibTable

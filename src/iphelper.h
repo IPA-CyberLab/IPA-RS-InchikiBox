@@ -195,10 +195,43 @@ static u32 ip_convert(unsigned id, const u64 *a) {
     }
     return found ? 0 : IpInvalid;
 }
+#include "iproutes.h"
 static u32 iphelper_api(unsigned id, const u64 *a) {
     u8 *buf;
     unsigned code;
     switch (id) {
+    case ApiFreeMibTable:
+        if (a[0]) {
+            Block *table = by_handle(a[0]);
+            if (!table || table->kind != MibTableAllocation)
+                fail("invalid IP table", a[0]);
+            discard(table);
+        }
+        return 0;
+    case ApiGetIpForwardTable2:
+        return ip_mib_table((u16)a[0], a[1], IpForwardRow, ip_forward_row);
+    case ApiGetUnicastIpAddressTable:
+        return ip_mib_table((u16)a[0], a[1], IpAddressRow, ip_unicast_row);
+    case ApiGetUnicastIpAddressEntry:
+        return ip_unicast_entry(a[0]);
+    case ApiInitializeUnicastIpAddressEntry:
+        buf = access_at(a[0], IpAddressRow, W);
+        memset(buf, 0, IpAddressRow);
+        encode(buf + 44, 4, 16); // IpPrefixOriginUnchanged
+        encode(buf + 48, 4, 16); // IpSuffixOriginUnchanged
+        memset(buf + 52, 255, 9);
+        return 0;
+    case ApiInitializeIpForwardEntry:
+        buf = access_at(a[0], IpForwardRow, W);
+        memset(buf, 0, IpForwardRow);
+        buf[72] = 255;
+        memset(buf + 76, 255, 16);
+        memset(buf + 92, 1, 4);
+        return 0;
+    case ApiGetIpForwardEntry2:
+        return ip_forward_entry(a[0]);
+    case ApiGetBestRoute2:
+        return ip_best_route(a);
     case ApiGetAdaptersAddresses:
         return ip_adapters(a);
     case ApiGetNumberOfInterfaces:
@@ -241,26 +274,15 @@ static u32 iphelper_api(unsigned id, const u64 *a) {
                 p = access_at(a[0], 28, R);
                 if (decode(p + 4, 4))
                     return 50;
-                m.b = decode(p + 24, 4);
-                m.c = NetInet6;
-                m.n = 16;
-                memcpy(m.data, p + 8, 16);
-            } else if (decode(p, 2) == 2) {
-                m.b = decode(p + 4, 4);
-            } else {
+            } else if (decode(p, 2) != 2)
                 return 50;
-            }
+            ip_target(&m, p);
         }
-        if (delegated_network()) {
-            code = rpc(&m);
-            if (!code)
-                save(a[1], 4, m.a);
-            return code;
-        }
-        if (!ip_route_exists(&m))
-            return IpNoRoute;
-        save(a[1], 4, IpIndex);
-        return 0;
+        u32 index;
+        code = ip_resolve_route(&m, &index);
+        if (!code)
+            save(a[1], 4, index);
+        return code;
     }
     case ApiGetNetworkConnectivityHint:
     case ApiGetNetworkConnectivityHintForInterface: {

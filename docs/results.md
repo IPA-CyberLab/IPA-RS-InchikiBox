@@ -2805,3 +2805,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 保存したサービスの EXE 検査
 
 2026-12-29。Linux x86-64、AMD64 と ARM64 の自作イメージ。`tests/install-product` で同じサービスが導入された保存先の検査を行い、権限の異なるスコープ、CRC 不一致、切り詰め、ディレクトリ、絶対パスと親参照を拒否した。`tests/install-long` と `tests/install-long --large` は 2 MiB 超と 20 MiB 超で最終ページまでの読取、通常上限の適用、ファイル長、標準出力なし、状態ハッシュの一致を確認。`tests/deploy.c` は空の DACL、所有者、オフセット、サイズ、再送、終了後を含めた要求の制約を検査した。`tests/install-local-service`、`tests/install-net-client`、volumeimage、systems、boundary も合格。手元の Linux ARM64 はクロスビルドまで。
+
+### 例外表の追加比較と IP Helper の照合
+
+`a91305b2` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52446437515/job/162241687884) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52446437515/job/162241687981) の両ジョブで endwalk、armframes、splitwalk、ctxclear の両 PE を解釈実行した。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52446437515/job/162241688197) の AMD64 でも 4 本とも終了値 0、出力一致。GitHub の比較用マシンの実績であり、指定されたベアメタルと日本語版 Windows 11 26H2 での結果は未検証。
+
+2026-12-29、手元の Linux x86-64 で [iproutes](../tests/iproutes/SHA256SUMS) と [ipaddresses](../tests/ipaddresses/SHA256SUMS) の両 ISA を使用。`tools/iproutes-probe`、`tools/ipaddresses-probe` で生成し、`tests/winsock`、`tests/network-services`、`tests/system-services` を実行。通常の照会とゲスト限定の `--args private` を分けた。両方のサービス構成でクライアントとサービスを 4 通り組み合わせ、各 PE は標準出力なし、終了値 0。経路、送信元、複数表、インデックスと LUID、存在しない宛先、エラー時の出力を検査した。Windows での比較はループバックの読取だけに限る。`tests/install-net-client`、`tests/install-local-service` と netloop、systems、arena、boundary、pipequeue も合格。手元の Linux ARM64 はクロスビルド。

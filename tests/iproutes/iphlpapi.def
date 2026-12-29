@@ -1,0 +1,8 @@
+LIBRARY IPHLPAPI.dll
+EXPORTS
+GetIpForwardTable2
+GetIpForwardEntry2
+InitializeIpForwardEntry
+GetBestRoute2
+FreeMibTable
+ConvertInterfaceLuidToIndex
