@@ -1,0 +1,16 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetStdHandle
+WriteFile
+ExitProcess
+GetModuleHandleW
+GetProcAddress
+CreateIoCompletionPort
+PostQueuedCompletionStatus
+CreateThread
+WaitForSingleObject
+CreateEventW
+Sleep
+CloseHandle
+GetLastError
+SetLastError

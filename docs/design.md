@@ -2767,3 +2767,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。[NtQueryObject](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryobject)、[汎用権限](https://learn.microsoft.com/en-us/windows/win32/secauthz/generic-access-rights) と補助参照 Server 2025 の自作 `packetaccess` で観測。新しく作る当人専用のパケットだけで GENERIC_ALL と MAXIMUM_ALLOWED を `0x000f0001`、他の汎用ビットを `0x00020001` に展開。明示要求時の SYNCHRONIZE は残し、対象外の種類固有ビットを付与しない。システムセキュリティと予約済み上位ビットは範囲外。対象、ポート、他プロセスへの権限を追加しない。
 
 `NtQueryObject` はこの種類の ObjectBasicInformation のみ。仲介が所有、ハンドルの世代、閉鎖保護、実効権限を確認し、56 バイトの公開構造体を組み立てる。権限 0 でも自己照会は可能。HandleCount は有効なハンドル数、PointerCount はそれに照会中の一時参照と関連付け中の 1 件を加えた仮想値。予約領域はゼロ。内部のカウントや非公開領域まで Windows に一致するとは扱わない。
+
+### NT から完了ポートを取り出す
+
+2026-12-29。[NtRemoveIoCompletion](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntremoveiocompletion)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block)、[Win32 の待機中の閉鎖](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus)、[MS-ERREF の NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55)。既存の完了ポートと保留枠を使い、1 要素の取り出し結果と要素内の処理結果を分ける。キーと文脈は不透明な 64 ビット値。件数の上限は既存の Win32 と共用のため 32 ビット。
+
+期限は呼び出し時に一度だけ取得し、再開時に期限ポインターを読み直さない。ポーリング、相対待機、無期限、別スレッドからの投入、失敗状態の通知、閉鎖済みハンドル、LastError の保持を試験した。待機中の破棄を `0x80` とする点、時間切れ時の出力維持は日本語版 Windows 11 で要比較。

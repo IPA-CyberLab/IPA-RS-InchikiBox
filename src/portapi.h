@@ -1,5 +1,6 @@
 // Gate arguments stay live while the worker's scheduler parks a waiting
 // thread. Only the issuing thread writes the returned entry to guest memory.
+static u64 native_deadline(u64 ticks);
 static u64 port_api(unsigned id, const u64 *a) {
     Message m = {.value = a[0]};
     if (id == ApiCreateIoCompletionPort) {
@@ -26,14 +27,24 @@ static u64 port_api(unsigned id, const u64 *a) {
         m.a = (u8)a[1];
         return rpc(&m);
     }
+    int nt = id == ApiNtRemoveIoCompletion;
     int batch = id == ApiGetQueuedCompletionStatusEx;
     int alertable = batch && (u32)a[5];
     unsigned capacity = batch ? (u32)a[2] : 1;
     if (!a[1] || !a[2] || !a[3] || !capacity)
-        return error(87);
+        return nt ? NtFault : error(87);
     if (capacity > PortPackets)
         capacity = PortPackets;
-    if (batch) {
+    u64 deadline = 0;
+    if (nt) {
+        access_at(a[1], 8, W);
+        access_at(a[2], 8, W);
+        access_at(a[3], 16, W);
+        // A retry only picks up a retained result. The original timeout
+        // belonged to the caller and may no longer be mapped.
+        if (!threads[running].native_port_pending)
+            deadline = a[4] ? native_deadline(load(a[4], 8)) : ~0ul;
+    } else if (batch) {
         access_at(a[1], capacity * PortEntrySize, W);
         access_at(a[3], 4, W);
     } else {
@@ -47,13 +58,26 @@ static u64 port_api(unsigned id, const u64 *a) {
     for (unsigned i = 0; i < thread_count; i++)
         if (threads[i].state == Runnable && !threads[i].suspensions)
             m.b |= 1u << i;
-    m.c = has_apc(alertable) ? InterruptSet : (u32)a[4] ? RetainSet : 0;
+    int retain = nt ? !!deadline : !!(u32)a[4];
+    m.c = has_apc(alertable) ? InterruptSet : retain ? RetainSet : 0;
+    threads[running].native_port_pending = 0;
     if (!rpc(&m)) {
         if (m.c == PortDeferred) {
             if (nesting || in_callback)
                 fail("blocking port wait inside notification", id);
             threads[running].alertable = alertable;
+            if (nt) {
+                threads[running].native_port_pending = 1;
+                return block_deadline(PORT_WAIT_BASE + running, 0, deadline, 1);
+            }
             return block_until(PORT_WAIT_BASE + running, 0, a[4]);
+        }
+        if (nt) {
+            if (m.error == WaitTimedOut)
+                return WaitTimedOut;
+            if (m.error == PortAbandoned)
+                return 0x80; // STATUS_ABANDONED_WAIT_0
+            return native_error(m.error);
         }
         if (!batch || m.error == WaitIoCompletion || m.error == WaitTimedOut)
             save(a[3], batch ? 4 : 8, 0);
@@ -89,6 +113,14 @@ static u64 port_api(unsigned id, const u64 *a) {
         access_at(block, 16, W);
         save(block + 8, 8, decode(entry + 24, 4));
         save(block, native ? 4 : 8, decode(entry + 16, 4));
+    }
+    if (nt) {
+        // A failed I/O operation is still a successfully removed packet.
+        save(a[1], 8, decode(m.data, 8));
+        save(a[2], 8, decode(m.data + 8, 8));
+        save(a[3], 4, decode(m.data + 16, 4));
+        save(a[3] + 8, 8, decode(m.data + 24, 4));
+        return 0;
     }
     if (batch) {
         for (unsigned off = 0; off < m.n; off += PortEntrySize)

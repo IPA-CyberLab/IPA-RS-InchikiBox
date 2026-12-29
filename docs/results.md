@@ -3017,3 +3017,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29、Linux x86-64。`tests/debug-output` は修正前に両 CPU の自作 PE が OutputDebugStringA の静的インポートで終了 255。修正後は W の動的解決、日本語、制御文字入りの ANSI 文字列、空文字列を確認し、両列とも標準出力は `debugger=0 wide=8123 ansi=5432`、標準エラーは空、終了 0。ホスト ARM64 はクロスビルドと ELF 監査。
 
 2026-12-29。Windows Server 2025 x64 [ジョブ 162364987552](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52483896823/job/162364987552) の自作 PE で取得した 15 組の実効権限・関連付け・取消と `tests/packet-rights` の両列が Linux x86-64 で一致。`tests/objects.c` で他クライアント・古い番号・誤種別の拒否、複製、関連付け、権限 0 の照会を確認。systems、mailbox、4 セッション隔離両構成も通過。ARM64 はクロスビルド、ELF 監査。既存の自作コードと試験を更新し、依存は追加していない。
+
+2026-12-29、Linux x86-64。`tests/native-dequeue` の自作 PE は追加前に両列で終了 1、追加後は `unchanged=1 poll=258 timer=258 posts=2 status=separate closed=1`、終了 0。`tests/lookup-faults`、`tests/wait-packets`、`tests/packet-rights`、4 セッション隔離両構成、直接システムコール拒否を再試験。手元での ARM64 ホストはクロスビルドと ELF 監査。

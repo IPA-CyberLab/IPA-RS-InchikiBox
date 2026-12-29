@@ -960,3 +960,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。プロセス間の待機要求の形式と `tests/manywait` は自作 MIT。既存の LLVM 18.1.3 による AMD64、ARM64 ごとの CRT なし試験 PE を含む。新規依存なし。
 
 2026-12-29。デバッグ API の接続と自作 `tests/debugout` は本体と同じ MIT。既存の LLVM 18.1.3 と自作の宣言から両ゲストを生成、CRT と新しい依存なし。
+
+2026-12-29。独自の NT 取り出し処理と `tests/ntdequeue` は MIT。自作宣言と LLVM 18.1.3 で両 CPU 分を生成した。新規依存なし。

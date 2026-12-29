@@ -1,0 +1,1 @@
+unchanged=1 poll=258 timer=258 posts=2 status=separate closed=1

@@ -472,7 +472,10 @@ static void gateway(void) {
         break;
     }
     case PortCall: {
+        u32 previous = last_error;
         u64 result = port_api(id, a);
+        if (id == ApiNtRemoveIoCompletion)
+            last_error = previous;
         if (threads[running].state == Blocked)
             return;
         reg[0] = result;
