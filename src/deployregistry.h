@@ -11,7 +11,18 @@ typedef struct {
 _Static_assert(KeyLimit < 32, "registry notification masks");
 static u32 deploy_reg_edit(RegDraft *draft, const RegEdit *edit) {
     Name path;
-    if (!product_reg_path(&path, edit->root, &edit->key))
+    RegEdit env;
+    if (edit->root == RegPathAppend) {
+        if (!product_reg_valid(edit))
+            return 13;
+        MemoryFile *folder = find_disk(&edit->key);
+        if (!folder || !folder->directory || folder->pending)
+            return 3;
+        path = env_machine_key;
+        env = (RegEdit){.root = 2, .type = 2, .key = path, .value = env_path_name};
+        env.size = encode_machine_path(env.data, &edit->key);
+        edit = &env;
+    } else if (!product_reg_path(&path, edit->root, &edit->key))
         return 5;
     unsigned machine = (edit->root & ~RegKeyOnly) != 1;
     unsigned parent = 0;

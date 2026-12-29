@@ -2,6 +2,24 @@
 // shadowed. Package software keys use this volume's own registry budget
 // and are visible only to the 64-bit view.
 #include "target.h"
+// The only persistent addition to the synthetic environment is one
+// relative directory created by an assigned product. A guest cannot pass
+// an arbitrary environment block, registry path or command to the broker.
+#include "guestnames.h"
+static const Name env_machine_root = {u"SYSTEM"};
+static const Name env_machine_key = {u"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment"};
+static const Name env_path_name = {u"Path"};
+static const u16 env_path_start[] = GUEST_PROFILE u";" GUEST_PROFILE u"\\";
+static Name session_path_folder;
+static int env_machine_node(const Name *path) {
+    unsigned n = units(path);
+    if (!n || n > units(&env_machine_key) || (env_machine_key.ch[n] && env_machine_key.ch[n] != '\\'))
+        return 0;
+    for (unsigned i = 0; i < n; ++i)
+        if (env_machine_key.ch[i] != path->ch[i])
+            return 0;
+    return 1;
+}
 #define CLASSES_HIVE 0xffffffff80000000ul
 #define MACHINE_HIVE 0xffffffff80000002ul
 static const Name machine_keys[] = {{u""},
@@ -108,6 +126,10 @@ static unsigned machine_child(unsigned node, unsigned view, unsigned index) {
     }
     if (node == MachineVersion)
         return 0;
+    if (!node && index == 1 && !(view & KeyView32)) {
+        unsigned key = machine_saved(&env_machine_root);
+        return key ? MachineVersion + key : 0;
+    }
     unsigned root = node == 1 ? machine_software_root(view) : 0;
     if (!root)
         return index ? 0 : node + 1;
@@ -136,6 +158,8 @@ static void machine_summary(unsigned node, unsigned view, Message *m) {
     RegistryKey key = {.path = machine_keys[node], .written = machine_epoch};
     if (node < MachineVersion) {
         key.children = 1;
+        if (!node && !(view & KeyView32) && machine_saved(&env_machine_root))
+            key.children++;
         const Name *child = machine_keys + node + 1;
         key.max_child = units(child) - key_leaf(child);
         unsigned root = node == 1 ? machine_software_root(view) : 0;

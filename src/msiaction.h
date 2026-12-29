@@ -139,6 +139,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
 }
 #include "msifresh.h"
 #include "msiregistry.h"
+#include "msienvironment.h"
 #include "msishortcuts.h"
 #include "msiprogram.h"
 // Form the service transaction from the active suffix. Preserve the
@@ -182,6 +183,11 @@ static u32 msi_service_script(MsiPlan *p) {
                 registered |= msi_same(name, MSI_LITERAL("RegisterProduct"));
                 p->order[output++] = row;
             }
+        } else if (msi_same(name, MSI_LITERAL("WriteEnvironmentStrings"))) {
+            if (!initialized || !files_planned || registered || !fresh || p->write_environment)
+                status = 50;
+            else
+                status = msi_plan_environment(p);
         } else if (msi_same(name, MSI_LITERAL("WriteRegistryValues"))) {
             if (!initialized || !files_planned || registered || !fresh || p->write_registry)
                 status = 50;

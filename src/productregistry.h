@@ -2,7 +2,7 @@
 // All coordinates are Windows names. An HKCR key maps into the machine
 // Classes branch, never the host, and is stored in its original form in
 // component metadata. No handles, pointer widths or native padding on wire.
-enum { RegBatchLimit = 2048, RegBatchHeader = 10, RegKeyOnly = 16 };
+enum { RegBatchLimit = 2048, RegBatchHeader = 10, RegKeyOnly = 16, RegPathAppend = 32 };
 static const u8 reg_marker[8] = {'I', 'B', 'R', 'E', 'G', 0, 0, 1};
 typedef struct {
     unsigned n;
@@ -29,6 +29,8 @@ static int product_reg_path(Name *path, unsigned root, const Name *key) {
     return subkey(path, machine_keys + 1) && (hive == 1 || machine_software(path));
 }
 static int product_reg_valid(const RegEdit *edit) {
+    if (edit->root == RegPathAppend)
+        return !edit->value.ch[0] && !edit->size && !edit->type && valid_path_folder(&edit->key);
     Name path;
     if (!product_reg_path(&path, edit->root, &edit->key) ||
         !valid_type(edit->type, edit->size))

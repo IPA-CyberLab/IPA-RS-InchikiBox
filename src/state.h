@@ -401,6 +401,17 @@ static void state_load(void) {
     pos = load_product_record(p, pos, used);
     if (!saved_product.fields[ProductId].ch[0] && registry_key_at(registry->keys, machine_keys + 1, 1))
         fail("machine software without product", pos);
+    if (machine_saved(&env_machine_root)) {
+        unsigned key = machine_saved(&env_machine_key);
+        Name folder = {0};
+        if (!saved_product.fields[ProductId].ch[0] || !key ||
+            !decode_machine_path(find_value(key, &env_path_name), &folder))
+            fail("invalid product environment", pos);
+        MemoryFile *target = find_disk(&folder);
+        if (!target || !target->directory || target->pending)
+            fail("missing product environment directory", pos);
+        session_path_folder = folder;
+    }
     load_identities(p, pos, used);
     if (saved_service.bound) {
         MemoryFile *service = find_disk(&saved_service.image);

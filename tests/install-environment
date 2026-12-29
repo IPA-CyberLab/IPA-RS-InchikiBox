@@ -1,0 +1,63 @@
+#!/bin/bash
+# The installer updates only a future default environment of this one
+# scoped volume. Reopen from both guest ABIs and check machine registry.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,msiregwrite,msienvpath,services} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msienvpath/PACKAGES.sha256 ]]; then tools/author-msi --environment-path; fi
+cmp build/msienvpath/PACKAGES.sha256 tests/msienvpath/PACKAGES.sha256
+(cd build/msienvpath && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 25 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ $rc != "$want" ]] || ! printf %s "$text" | cmp - "$work/out"; then
+        echo "Unexpected status $rc for $cpu environment test" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    guid='{6AB75A57-8D8B-46F8-8C4F-29857F4DD128}'
+    if [[ $cpu == x86_64 ]]; then guid='{6D5AF327-941A-4507-977A-E11E7B0C543B}'; fi
+    opts=(--state-scope demo/one --package-mib 4)
+    other=(--state-scope demo/two --package-mib 4)
+    disk=$work/$cpu.vol
+    state=("${opts[@]}" --state "$disk")
+    neighbor=("${other[@]}" --state "$disk.b")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    expect 0 '' "${other[@]}" --create-state "$disk.b"
+    expect 0 empty "${state[@]}" --args private "tests/msienvpath/$cpu.exe"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msienvpath/$cpu/Files.msi" "$file"
+    sed 's/=-\*Path/=-=Path/' "$file" >"$file.user"
+    sed 's/=-\*Path/=-*TEMP/' "$file" >"$file.other"
+    sed 's/\[~\];\[APPDIR\]/[~]|[APPDIR]/' "$file" >"$file.separator"
+    sed 's/\[~\];\[APPDIR\]/[~];[MISSED]/' "$file" >"$file.unknown"
+    sed 's/WriteEnvironmentStrings/OtherEnvironmentStrings/' "$file" >"$file.action"
+    chmod 0400 "$file" "$file".*
+    for bad in user other separator unknown action; do
+        code=50
+        if [[ $bad == unknown ]]; then code=123; fi
+        ! cmp -s "$file" "$file.$bad"
+        expect 1 "MsiInstallProduct=$code" "${state[@]}" --assign-msi "$guid" \
+            --msi-media "$file.$bad" "${caller[@]}"
+        grep -Eq "MSI action=(Write|Other)EnvironmentStrings sequence=5200 type=0 status=$code " "$work/log"
+        [[ $(sha256sum "$disk") == "$before" ]]
+    done
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
+    for arch in x86_64 aarch64; do
+        expect 0 appended "${state[@]}" "tests/msienvpath/$arch.exe"
+        expect 0 'values=8 components=3' "${state[@]}" "tests/msiregwrite/$arch.exe"
+        expect 0 empty "${neighbor[@]}" --args private "tests/msienvpath/$arch.exe"
+    done
+    echo "MSI $cpu verified Path in new processes and machine hive, kept neighbor unchanged"
+done

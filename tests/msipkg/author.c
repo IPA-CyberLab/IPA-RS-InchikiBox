@@ -120,7 +120,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef REGISTRY_WRITE
+#ifdef INSTALL_PATH
+#define PACKAGE_X64 "{6D5AF327-941A-4507-977A-E11E7B0C543B}"
+#define PACKAGE_A64 "{6AB75A57-8D8B-46F8-8C4F-29857F4DD128}"
+#elif defined(REGISTRY_WRITE)
 #define PACKAGE_X64 "{E70801EA-1A40-46DD-8962-CC74B17ADA0A}"
 #define PACKAGE_A64 "{F3BEF991-65B3-495D-B244-31BFB42083FC}"
 #elif defined(SHORTCUT_FILES)
@@ -392,6 +395,14 @@ static void rows(int arm) {
     TABLE(Directory, folders);
 #ifdef REGISTRY_WRITE
 #include "../msiregwrite/tables.h"
+#ifdef INSTALL_PATH
+    static const Col Environment[] = {
+        {"Environment", 0x2d48}, {"Name", 0x0dff}, {"Value", 0x1f00}, {"Component_", 0x0d48}};
+    static const char *const changes[] = {
+        "SystemPath", "=-*Path", "[~];[APPDIR]", "Documents",
+        "NotApplied", "!*Path", "[~];old", "Dormant"};
+    TABLE(Environment, changes);
+#endif
 #endif
 #ifdef SHORTCUT_FILES
 #include "../msishortcut/tables.h"
@@ -606,6 +617,9 @@ static void rows(int arm) {
 #endif
 #ifdef REGISTRY_WRITE
         "WriteRegistryValues", 0, "5000",
+#ifdef INSTALL_PATH
+        "WriteEnvironmentStrings", 0, "5200",
+#endif
 #endif
         "PublishFeatures", 0, "6300",
         "ProcessComponents", 0, "1600",

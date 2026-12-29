@@ -19,7 +19,7 @@ typedef struct {
     unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
     unsigned chosen_features, clients, publish_features, program;
-    unsigned remove_files, remove_registry, create_folders, write_registry;
+    unsigned remove_files, remove_registry, create_folders, write_registry, write_environment;
     RegBatch reg_batch;
     u16 reg_client[64]; // offset plus one, indexed by costed component
     unsigned shortcuts, cache_folder, additions, added_bytes, content_bytes;

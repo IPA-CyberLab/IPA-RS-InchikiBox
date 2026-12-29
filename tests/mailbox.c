@@ -12,9 +12,9 @@ static _Noreturn void fail(const char *s, u64 value) {
             quit(1 + __LINE__ % 253);                                                              \
     } while (0)
 // Exercise the broker directly including requests the worker rejects.
-static int deferred;
+static int delivery_deferred;
 static u32 deliver(unsigned caller, Message *m) {
-    return desk_request(caller, m, 123000000, &deferred);
+    return desk_request(caller, m, 123000000, &delivery_deferred);
 }
 static u64 announce(unsigned i) {
     Message m = {.op = PublishWindow,
@@ -23,7 +23,7 @@ static u64 announce(unsigned i) {
                  .b = 1,
                  .n = 16,
                  .data = {'A', 0, 0xe5, 0x65, 1, 0xc0, 0, 5, 0, 0, 0, 0x84}};
-    CHECK(!deliver(i, &m) && !deferred && m.value);
+    CHECK(!deliver(i, &m) && !delivery_deferred && m.value);
     return m.value;
 }
 static Framebuffer buffers;
@@ -598,7 +598,7 @@ void boot(void) {
         m = (Message){.op = PostWindow, .value = receiver, .a = scalar[i], .n = 16};
         encode(m.data, 8, 0x65e5);
         encode(m.data + 8, 8, 0x640026);
-        CHECK(!deliver(0, &m) && m.value && !deferred);
+        CHECK(!deliver(0, &m) && m.value && !delivery_deferred);
         m = (Message){.op = ReceiveWindow, .value = receiver};
         CHECK(!deliver(1, &m) && m.value == 2 && m.a == scalar[i] && m.n == 16);
         CHECK(decode(m.data, 8) == 0x65e5 && decode(m.data + 8, 8) == 0x640026);
@@ -617,7 +617,7 @@ void boot(void) {
         .op = SendWindow, .value = receiver, .a = CopyWindowData, .n = 16 + WindowPayload};
     encode(pending->data, 8, sender);
     pending->data[15 + WindowPayload] = 42;
-    CHECK(!deliver(0, pending) && deferred && sent[1].deadline == 5123000000ul);
+    CHECK(!deliver(0, pending) && delivery_deferred && sent[1].deadline == 5123000000ul);
     m = (Message){.op = AnswerWindow, .value = 1};
     CHECK(deliver(1, &m) == 87);
     m = (Message){.op = ReceiveWindow, .value = receiver, .a = 1};
@@ -648,44 +648,44 @@ void boot(void) {
     Message timed = {.op = SendWindow, .value = receiver, .a = 0x8123, .b = 1, .c = 5, .n = 16};
     m = timed;
     m.c = 5001;
-    CHECK(deliver(0, &m) == 87 && !deferred);
+    CHECK(deliver(0, &m) == 87 && !delivery_deferred);
     m = timed;
     m.c = 0;
-    CHECK(deliver(0, &m) == 1460 && !deferred && !window_pending(1));
+    CHECK(deliver(0, &m) == 1460 && !delivery_deferred && !window_pending(1));
     m = timed;
     m.inherit = 1;
-    CHECK(deliver(0, &m) == 87 && !deferred);
+    CHECK(deliver(0, &m) == 87 && !delivery_deferred);
     // Expiry before delivery, expiry after delivery, and successful zero LRESULT.
     *pending = timed;
-    CHECK(!deliver(0, pending) && deferred && sent[1].deadline == 128000000);
+    CHECK(!deliver(0, pending) && delivery_deferred && sent[1].deadline == 128000000);
     expire_window(1, 127999999);
     CHECK(window_pending(1));
     m = (Message){.op = ReceiveWindow, .value = receiver};
-    CHECK(!desk_request(1, &m, 128000000, &deferred) && !m.value && !window_pending(1));
+    CHECK(!desk_request(1, &m, 128000000, &delivery_deferred) && !m.value && !window_pending(1));
     CHECK(packet(Read, source->reply[0], &m, 1) && !m.inherit && !m.value && m.error == 1460);
     *pending = timed;
-    CHECK(!deliver(0, pending) && deferred);
+    CHECK(!deliver(0, pending) && delivery_deferred);
     m = (Message){.op = ReceiveWindow, .value = receiver};
     CHECK(!deliver(1, &m) && m.value == 1);
     expire_window(1, 128000000);
     CHECK(!sent[1].sender && sent[1].issued && !sent[1].deadline);
     CHECK(packet(Read, source->reply[0], &m, 1) && !m.inherit && !m.value && m.error == 1460);
     m = timed;
-    CHECK(deliver(0, &m) == 1131 && !deferred);
+    CHECK(deliver(0, &m) == 1131 && !delivery_deferred);
     m = (Message){.op = AnswerWindow, .value = 0x9876};
     CHECK(!deliver(1, &m) && m.value && !sent[1].issued);
     m = (Message){.op = AnswerWindow};
     CHECK(deliver(1, &m) == 87);
     *pending = timed;
     pending->a = 0;
-    CHECK(!deliver(0, pending) && deferred);
+    CHECK(!deliver(0, pending) && delivery_deferred);
     m = (Message){.op = ReceiveWindow, .value = receiver};
     CHECK(!deliver(1, &m) && m.value == 1 && !m.a);
     m = (Message){.op = AnswerWindow};
-    CHECK(!desk_request(1, &m, 127999999, &deferred) && m.value);
+    CHECK(!desk_request(1, &m, 127999999, &delivery_deferred) && m.value);
     CHECK(packet(Read, source->reply[0], &m, 1) && m.inherit && !m.value && !m.error);
     *pending = (Message){.op = SendWindow, .value = receiver, .a = 0x8888, .n = 16};
-    CHECK(!deliver(0, pending) && deferred);
+    CHECK(!deliver(0, pending) && delivery_deferred);
     retire_window(1, 1);
     CHECK(packet(Read, source->reply[0], &m, 1) && m.op == SendWindow && !m.value &&
           m.error == 1400);

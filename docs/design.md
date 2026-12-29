@@ -2960,3 +2960,9 @@ Windows Installer 5.0 の [種類 34](https://learn.microsoft.com/en-us/windows/
 Win32 の [GetCurrentThreadStackLimits](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadstacklimits)、[VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)、[ベクター例外](https://learn.microsoft.com/en-us/windows/win32/debug/vectored-exception-handling)、MSVC 17.0 の [x64](https://learn.microsoft.com/en-us/cpp/build/stack-usage?view=msvc-170) と [ARM64](https://learn.microsoft.com/en-us/cpp/build/arm64-windows-abi-conventions?view=msvc-170) の ABI を確認した。ユーザーモードではスレッド作成時の領域外でもスタックを使える。システムが割り当てた範囲の照会値を保持したまま、例外・コールバック用のフレームは実行中の SP を起点に検証する。追加で認めるのは単一のプライベート予約内の連続した読み書き可能なコミット範囲。ガード、解放・未コミット、他の予約への復帰は拒否する。ファイバー API、任意の GUI 再入、複数の予約を横断する巻き戻しは未対応。
 
 20 MiB 超の主イメージで PE 検証後の未使用領域を最大半分かつ 2 MiB まで切り分け、`VirtualAlloc` の裏付けに使う。初回参照・コミット時にゼロ化し、命令・未初期化データの格納上限を同じバイト数だけ下げる。バッファーの重複、実行可能なホストメモリ、新しいマッピング、プロセスの 32 MiB 制限の変更はない。
+
+### インストール後の Path
+
+Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com/en-us/windows/win32/msi/environment-table) と [WriteEnvironmentStrings](https://learn.microsoft.com/en-us/windows/win32/msi/writeenvironmentstrings-action) を 2026-12-29 に確認した。新規の明示割り当てに限り、選択されたコンポーネントによる `=-*Path` と `[~];[ディレクトリ識別子]` の 1 件に対応。接頭記号の順序と変数名の大文字小文字には依存しない。実行計画で展開結果と原価計算時のディレクトリを比較し、ブローカーで相対パスとディレクトリの存在を検証する。一般の MSI レジストリ書き込みでは SYSTEM 配下を許可しない。専用の追記操作だけを HKLM の `SYSTEM\CurrentControlSet\Control\Session Manager\Environment` に反映する。
+
+登録内容は、同じボリュームを次回開く際に製品・読み取り専用レジストリ・実在ディレクトリと照合する。ブローカーから渡すのは検証済みの相対ディレクトリ 1 件。既定のプロセス環境内で合成し、ホストの PATH、起動済みの環境、呼び出し元から渡された環境や継承ブロックを変更しない。アンインストール時の削除、任意変数、複数行の追記、環境変更のブロードキャストは未対応。

@@ -424,6 +424,7 @@ static int name_equal_folded(const Name *x, const Name *y) {
 #include "handleid.h"
 #include "registry.h"
 #include "paths.h"
+#include "machinepath.h"
 // Deliberately limited BMP repertoire for path-like and device names.
 static int parse_units(Name *name, const u8 *data, unsigned bytes, int disk) {
     if (!bytes || bytes >= 2 * NameUnits || bytes % 2)

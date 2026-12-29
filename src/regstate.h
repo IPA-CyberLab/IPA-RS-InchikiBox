@@ -74,7 +74,8 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
         if (!index || index > KeyLimit || registry->keys[index].path.ch[0] || n > used - pos ||
             !registry_name(&record.path, p + pos, n, 1) ||
             registry_key_at(registry->keys, &record.path, record.machine) ||
-            (record.machine && (!(field & KeyExtras) || !machine_software(&record.path))))
+            (record.machine && (!(field & KeyExtras) || (!machine_software(&record.path) &&
+                                                     !env_machine_node(&record.path)))))
             fail("invalid state key", i);
         registry->keys[index] = record;
         pos += n;
@@ -113,7 +114,10 @@ static unsigned reg_load(const u8 *p, unsigned pos, unsigned used) {
         if (!key || key > KeyLimit || !registry->keys[key].path.ch[0] || n + size > used - pos ||
             !registry_name(&name, p + pos, n, 0) || !valid_type(type, size) ||
             (registry->keys[key].machine &&
-             name_equal_folded(&registry->keys[key].path, machine_keys + 1)) ||
+             (name_equal_folded(&registry->keys[key].path, machine_keys + 1) ||
+              (env_machine_node(&registry->keys[key].path) &&
+               (!same_name(&registry->keys[key].path, &env_machine_key) ||
+                !same_name(&name, &env_path_name))))) ||
             find_value(key, &name))
             fail("invalid state value", i);
         RegistryValue *v = &registry->values[i];

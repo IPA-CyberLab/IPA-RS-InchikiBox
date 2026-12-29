@@ -982,16 +982,18 @@ static _Noreturn void broker(void) {
     // The volume is selected after fork. Publish its public serial with
     // the existing start byte. Deferred workers still wait for a decision
     // from the process, driver or service controller.
-    u8 greeting[9];
+    u8 greeting[9 + 2 * NameUnits] = {0};
     encode(greeting, 8, volume_serial);
-    greeting[8] = '!';
+    for (unsigned j = 0; j < units(&session_path_folder); ++j)
+        encode(greeting + 8 + 2 * j, 2, session_path_folder.ch[j]);
+    greeting[sizeof greeting - 1] = '!';
     for (unsigned i = 0; i < clients; ++i) {
         if (!(child_mode && i))
             channels[i].created_at = utc_filetime();
         int deferred =
             network_services || (boot_service ? i == 0 : service_mode && i == 1) ||
             (child_mode && i) || (device_mode && !service_mode && !i);
-        if (!exact(Write, channels[i].reply[1], greeting, deferred ? 8 : 9))
+        if (!exact(Write, channels[i].reply[1], greeting, sizeof greeting - !!deferred))
             quit(255);
     }
     struct pollfd {
@@ -1265,11 +1267,15 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             call(Close, fd, 0, 0);
         long allocation_error = allocate_worker ? allocate_worker(i) : 0;
         restrict_syscalls();
-        u8 greeting[9];
+        u8 greeting[9 + 2 * NameUnits];
         if (!exact(Read, replies[0], greeting, sizeof greeting))
             quit(255);
         volume_serial = decode(greeting, 8);
-        u8 ready = greeting[8];
+        for (unsigned j = 0; j < NameUnits; ++j)
+            session_path_folder.ch[j] = decode(greeting + 8 + 2 * j, 2);
+        if (session_path_folder.ch[0] && !valid_path_folder(&session_path_folder))
+            fail("invalid broker environment", 0);
+        u8 ready = greeting[sizeof greeting - 1];
         if (ready == '-' &&
             ((service_mode && i == 1) || job_worker(i) || program_worker(i) || (child_mode && i)))
             quit(0);

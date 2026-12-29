@@ -31,6 +31,52 @@ static _Noreturn void fail(const char *what, u64 n) {
 #include "tempdir/unit.h"
 #include "shellpath/unit.h"
 #include "argvfirst/unit.h"
+static void check_installed_path(void) {
+    CHECK(env_machine_node(&env_machine_root) && env_machine_node(&env_machine_key));
+    CHECK(!env_machine_node(&(Name){u"SYSTEM\\Anything"}));
+    CHECK(!machine_software(&env_machine_key));
+    CHECK(!valid_path_folder(&(Name){u"bin;Windows"}));
+    CHECK(!valid_path_folder(&(Name){u"bin%PATH%"}));
+    CHECK(!valid_path_folder(&(Name){u"..\\Folder"}));
+    CHECK(!valid_path_folder(&(Name){u"C:\\Windows"}));
+    Name folder = {u"GuestApp\\bin"}, decoded = {0};
+    CHECK(valid_path_folder(&folder));
+    RegistryValue value = {.type = 2, .name = env_path_name};
+    value.size = encode_machine_path(value.data, &folder);
+    CHECK(decode_machine_path(&value, &decoded) && same_name(&decoded, &folder));
+    value.data[0] ^= 1;
+    CHECK(!decode_machine_path(&value, &decoded));
+    value.data[0] ^= 1;
+    value.size--;
+    CHECK(!decode_machine_path(&value, &decoded));
+    value.size++;
+    value.type = 1;
+    CHECK(!decode_machine_path(&value, &decoded));
+    value.type = 2;
+    value.data[value.size - 2] = 1;
+    CHECK(!decode_machine_path(&value, &decoded));
+    session_path_folder = folder;
+    static const u16 supplied[] = u"Path=Explicit\0";
+    static const u16 name[] = u"Path";
+    static const u16 result[] = u"C:\\Inchiki;C:\\Inchiki\\GuestApp\\bin\\";
+    memcpy(access_at(NAME, sizeof name, W), name, sizeof name);
+    for (arm = 0; arm < 2; ++arm) {
+        install_environment(0, 0);
+        CHECK(ENV(GetEnvironmentVariableW, NAME, OUTPUT, 64) == sizeof result / 2 - 1);
+        for (unsigned j = 0; j < sizeof result / 2; ++j)
+            CHECK(load(OUTPUT + j * 2, 2) == result[j]);
+        unsigned n = var_size;
+        u8 copy[EnvBytes];
+        memcpy(copy, var_page, n);
+        install_environment(copy, n);
+        CHECK(var_size == n && ENV(GetEnvironmentVariableW, NAME, OUTPUT, 64) == sizeof result / 2 - 1);
+        install_environment((const u8 *)supplied, sizeof supplied);
+        CHECK(ENV(GetEnvironmentVariableW, NAME, OUTPUT, 64) == 8);
+        CHECK(load(OUTPUT, 2) == 'E');
+    }
+    session_path_folder = (Name){0};
+    arm = 0;
+}
 void boot(void) {
     static u8 data[HeapBytes];
     pool = data;
@@ -84,5 +130,6 @@ void boot(void) {
     test_shell();
     test_argv();
     test_temporary();
+    check_installed_path();
     quit(0);
 }

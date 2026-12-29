@@ -24,6 +24,20 @@ static void install_environment(const u8 *block, unsigned bytes) {
     var_size = bytes;
     if (defaults) {
         // Do not inject variables into a supplied or inherited environment.
+        if (session_path_folder.ch[0]) {
+            Variable hit;
+            u8 value[ValueBytes];
+            unsigned n = encode_machine_path(value, &session_path_folder);
+            if (!env_find((const u8 *)u"Path", 8, &hit) || hit.next > var_size ||
+                n + hit.separator + 2 + var_size - hit.next > EnvBytes)
+                fail("machine Path capacity", n);
+            unsigned start = hit.separator + 2;
+            memmove(var_page + start + n, var_page + hit.next, var_size - hit.next);
+            memcpy(var_page + start, value, n);
+            var_size = start + n + var_size - hit.next;
+            if (!valid_environment(var_page, var_size))
+                fail("machine Path syntax", 0);
+        }
         u16 label[StationLength + 1];
         station_name(label);
         static const struct {

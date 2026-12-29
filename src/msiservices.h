@@ -195,7 +195,7 @@ static u32 msi_install_services(MsiPlan *p) {
         if (error)
             return error;
     }
-    if (p->write_registry && !p->registration)
+    if ((p->write_registry || p->write_environment) && !p->registration)
         return 50;
     unsigned writes = product_reg_size(&p->reg_batch);
     unsigned extra = p->registration ? ProductBytes + writes + product_link_size(&product.links) : 0;
