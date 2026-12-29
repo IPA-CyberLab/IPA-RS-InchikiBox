@@ -1,5 +1,6 @@
-// The launcher, never the PE, chooses interactive limits. Only delivery
-// of an external desktop input may renew part of an exhausted allowance.
+// The launcher, never the PE, chooses interactive limits. Only external
+// desktop input earns credit. Offline installation has a separate finite
+// schedule selected at launch and cannot use the desktop credit path.
 // Outstanding credit is capped even if a whole queue is consumed at once.
 enum {
     StepBurst = 1000000,
@@ -9,12 +10,16 @@ enum {
     TotalSteps = 128000000,
     TotalPipe = 8 * 1024 * 1024,
     InputLimit = 8192,
-    Lifetime = 900
+    Lifetime = 900,
+    InstallSlices = 8,
+    InstallSeconds = 30
 };
 typedef struct {
     u32 left, spent, serial;
 } Allowance;
 static int interactive;
+// The fixed total includes the initial slice. Zero means ordinary limits.
+static unsigned install_slices;
 static Allowance instructions = {.left = StepBurst};
 static inline int debit(Allowance *a, u32 cost) {
     if (!cost || cost > a->left)

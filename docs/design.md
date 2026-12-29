@@ -2773,3 +2773,13 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 2026-12-29。[NtRemoveIoCompletion](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntremoveiocompletion)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block)、[Win32 の待機中の閉鎖](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus)、[MS-ERREF の NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55)。既存の完了ポートと保留枠を使い、1 要素の取り出し結果と要素内の処理結果を分ける。キーと文脈は不透明な 64 ビット値。件数の上限は既存の Win32 と共用のため 32 ビット。
 
 期限は呼び出し時に一度だけ取得し、再開時に期限ポインターを読み直さない。ポーリング、相対待機、無期限、別スレッドからの投入、失敗状態の通知、閉鎖済みハンドル、LastError の保持を試験した。待機中の破棄を `0x80` とする点、時間切れ時の出力維持は日本語版 Windows 11 で要比較。
+
+### オフライン専用インストーラーの処理枠
+
+2026-12-29。既定の上限は同じ。起動側が `--installer-only --install-slices N` を明示すると、1 回 100 万命令を初回込みで 2〜8 回だけ予約できる。スコープ付き永続状態、読み取り専用の MSI、承認した埋め込みアクション DLL が必要。通常 PE、初回起動を伴う構成、対話セッションでは使用できない。従来より長い計算を受け付ける分、このモードでは仲介も各子も Linux の CPU 上限を 2 秒から 1 秒に絞る。継承した厳しい上限、仮想空間 32 MiB、リクエスト予算 65,536、外部通信の禁止と既存の 5 秒の同期サービス要求期限を維持する。セッションには開始から 30 秒の期限も設ける。ホスト FD のブロックまで中断できる外部監督は別途必要。
+
+仲介はアクションの読み取り経路を閉じてから、2 本中インストーラー専用パイプでのみ、消費数、次の通番、残り回数、期限を検査する。要求自体も通信枠を使う。消費数はインタープリターの計数で、ワーカー侵害時の CPU 制限は Linux 側で強制する。アクションがセッションを借りている間だけ既存の 1 枠を消費し切ると次に進める。スレッド、DLL、呼び出し単位で再発行しない。ゲスト API から総数や期限を変更できない。
+
+実測で CPU を消費した一因は 512 命令ごとの制御待機照会。専用の同期要求中は依頼主が応答まで待機し、切断すると仲介が処理を中止する。実行可能スレッドがあり、仲介への照会対象がスレッド 0 の無期限のサービス制御待ちだけで、未完了 I/O も通知もない場合に限り非ブロック照会を省略する。スレッド切り替えは継続。タイマーや他の待機先がある場合は毎回仲介する。
+
+根拠は Linux man-pages オンライン版（同日確認）の [RLIMIT_CPU と RLIMIT_AS](https://man7.org/linux/man-pages/man2/getrlimit.2.html)、[ppoll](https://man7.org/linux/man-pages/man2/poll.2.html)、[CLOCK_MONOTONIC](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)。確認環境は 4.19.0-gvisor で物理ベアメタルは未検証。

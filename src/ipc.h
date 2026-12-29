@@ -1,6 +1,6 @@
 // Marshal bounded values only. The broker associates the request with
 // the process by its dedicated pipe, never by a guest-supplied PID.
-static u32 io_notices, port_held;
+static u32 io_notices, port_held, pending_io;
 static void (*collect_notices)(int poll);
 static u64 rpc(Message *m) {
     unsigned op = m->op, n = m->n;

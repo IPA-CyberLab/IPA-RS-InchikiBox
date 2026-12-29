@@ -5,11 +5,26 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki build/measure
-for d in tests/{msidll,msipair,msisetup,msideflate} guest/system; do
+specs=(msidll:dll msipair:pair)
+category=msi
+hostpe=guest/system
+dll=msidll
+options=()
+if [[ $# == 1 && $1 == --slices ]]; then
+    specs=(msislice:sliced-action)
+    category=msislice
+    hostpe=guest/installer
+    dll=msislice
+    options=(--installer-only --install-slices 8)
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+for d in tests/{msisetup,msideflate} "$hostpe"; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
-for spec in msidll:dll msipair:pair; do
+for spec in "${specs[@]}"; do
     d=${spec%:*}
+    (cd "tests/$d" && sha256sum --strict --quiet -c SHA256SUMS)
     if [[ ! -e build/$d/PACKAGES.sha256 ]]; then tools/author-msi "--${spec#*:}"; fi
     cmp "tests/$d/PACKAGES.sha256" "build/$d/PACKAGES.sha256"
     (cd "build/$d" && sha256sum --strict --quiet -c PACKAGES.sha256)
@@ -27,11 +42,12 @@ printf 'commit\thost\tguest\tcategory\tmethod\tmsi\tsha256\tround\tstdout\trc\te
 for cpu in x86_64 aarch64; do
     other=x86_64
     if [[ $cpu == x86_64 ]]; then other=aarch64; fi
-    for suite in msidll msipair; do
+    for spec in "${specs[@]}"; do
+        suite=${spec%:*}
         cp "build/$suite/$cpu/Files.msi" "$work/package"
         chmod 0400 "$work/package"
         hash=$(sha256sum "$work/package" | cut -d' ' -f1)
-        allow=(--dynamic --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll")
+        allow=(--dynamic --msi-action GuestActions --peer-dll "tests/$dll/$cpu/Actions.dll")
         if [[ $suite == msipair ]]; then
             allow+=(--msi-action Quality --peer-dll "tests/msipair/$cpu/Verify.dll")
         fi
@@ -39,7 +55,7 @@ for cpu in x86_64 aarch64; do
             build/inchiki --state-scope test/owner --create-state "$work/disk"
             state=(--state-scope test/owner --state "$work/disk")
             timeout 20 build/measure build/inchiki "${state[@]}" --msi-media "$work/package" \
-                "${allow[@]}" --system-services "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe" \
+                "${allow[@]}" "${options[@]}" --system-services "tests/msisetup/$cpu.exe" "$hostpe/$cpu.exe" \
                 </dev/null >"$work/out" 2>"$work/stats" || { cat "$work/stats" >&2; exit 1; }
             printf 'MsiInstallProduct=0' | cmp - "$work/out"
             read -r elapsed rss ticks <"$work/stats"
@@ -47,8 +63,8 @@ for cpu in x86_64 aarch64; do
             if ((rss==0)); then rss=; fi
             timeout 10 build/inchiki "${state[@]}" --args private "tests/msideflate/$other.exe" >"$work/check"
             printf 'desk file version 1second file' | cmp - "$work/check"
-            printf '%s\t%s\t%s\tmsi\tinterpreter\t%s\t%s\t%s\t%s\t0\t%s\t%s\t%s\n' \
-                "$commit" "$host" "$cpu" "$suite" "$hash" "$trial" "$(cat "$work/out")" "$elapsed" "$rss" "$ticks"
+            printf '%s\t%s\t%s\t%s\tinterpreter\t%s\t%s\t%s\t%s\t0\t%s\t%s\t%s\n' \
+                "$commit" "$host" "$cpu" "$category" "$suite" "$hash" "$trial" "$(cat "$work/out")" "$elapsed" "$rss" "$ticks"
             unlink "$work/disk"
         done
         unlink "$work/package"

@@ -114,6 +114,37 @@ static _Noreturn void locked(int mode) {
     quit(0);
 }
 static void grants(void) {
+    // A launch ticket belongs to the one sealed installer pipe. A new
+    // guest request cannot mint credits, replay a slice, or move its expiry.
+    Message ticket = {.op = NextInstallSlice, .a = 2, .value = StepBurst};
+    CHECK(!next_install_slice(1, &ticket, 0));
+    installer_only = 1;
+    clients = 2;
+    install_slices = 3;
+    CHECK(!next_install_slice(1, &ticket, 0));
+    issued_slice = 1;
+    CHECK(!next_install_slice(0, &ticket, 0) && !next_install_slice(2, &ticket, 0));
+    action_reads = 1;
+    CHECK(!next_install_slice(1, &ticket, 0));
+    action_reads = 0;
+    CHECK(!next_install_slice(1, &ticket, InstallSeconds * 1000000000ul));
+    ++ticket.n;
+    CHECK(!next_install_slice(1, &ticket, 0));
+    --ticket.n;
+    ++ticket.value;
+    CHECK(!next_install_slice(1, &ticket, 0));
+    --ticket.value;
+    ++ticket.a;
+    CHECK(!next_install_slice(1, &ticket, 0));
+    --ticket.a;
+    CHECK(next_install_slice(1, &ticket, 0) && !next_install_slice(1, &ticket, 0));
+    ++ticket.a;
+    ticket.value += StepBurst;
+    CHECK(next_install_slice(1, &ticket, InstallSeconds * 1000000000ul - 1));
+    ++ticket.a;
+    ticket.value += StepBurst;
+    CHECK(!next_install_slice(1, &ticket, 0));
+    installer_only = clients = issued_slice = install_slices = 0;
     Allowance a = {.left = StepBurst};
     CHECK(!renew(&a, 1, StepBurst, StepCredit, TotalSteps));
     CHECK(debit(&a, StepBurst) && !debit(&a, 1) && a.spent == StepBurst);
@@ -231,8 +262,8 @@ void boot(u64 *args) {
             CHECK(!sys(Limit, 0, 0, 0, (long)inherited, 0) && inherited[0] <= 2 &&
                   inherited[1] <= 2);
             CHECK(cap_resource(9, 32ul << 20) && cap_resource(9, 64ul << 20));
-            CHECK(!sys(Limit, 0, 9, 0, (long)inherited, 0) &&
-                  inherited[0] <= (32ul << 20) && inherited[1] <= (32ul << 20));
+            CHECK(!sys(Limit, 0, 9, 0, (long)inherited, 0) && inherited[0] <= (32ul << 20) &&
+                  inherited[1] <= (32ul << 20));
             // No allocation is touched. A mapping equal to the entire
             // address-space limit cannot fit alongside this test image.
             CHECK(sys(Map, 0, 32ul << 20, 0, 0x22, -1) == -12);

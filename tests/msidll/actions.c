@@ -41,6 +41,14 @@ int __stdcall DllMain(void *module, D reason, void *reserved) {
     return 1;
 }
 ACTION Machine(D session) {
+#ifdef SLICED_ACTION
+    // Cross two instruction boundaries inside one real custom action.
+    volatile D seen = 0;
+    for (D i = 0; i < 600000; ++i)
+        seen ^= i;
+    if (seen)
+        return 1603;
+#endif
 #ifdef THREADED_ACTION
     if (!join_worker())
         return 1603;

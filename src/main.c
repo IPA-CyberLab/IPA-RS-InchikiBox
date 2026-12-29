@@ -530,6 +530,15 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--install-slices")) {
+            const char *arg = (const char *)files[1];
+            if (install_slices || arg[0] < '2' || arg[0] > '0' + InstallSlices || arg[1])
+                fail("--install-slices needs one count from 2 to 8", 0);
+            install_slices = arg[0] - '0';
+            files += 2;
+            count -= 2;
+            continue;
+        }
         if (same_option((char *)files[0], "--installer-only")) {
             if (installer_only)
                 fail("repeated --installer-only", 0);
@@ -675,6 +684,9 @@ void boot(long *args) {
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
+    if (install_slices && (!installer_only || !action_count || !state_path || !state_scope[0] ||
+                           interactive || installed || inspect_state || start_installed))
+        fail("--install-slices needs a scoped standalone installer with approved actions", 0);
     if (installer_only && (!system_services || !media_path || start_installed || check_media ||
                            query_media || inspect_state))
         fail("--installer-only needs mounted media and installer services without startup", 0);
@@ -720,7 +732,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--installer-only] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--installer-only [--install-slices N]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -819,6 +831,8 @@ void boot(long *args) {
         if (rpc(&seal))
             fail("MSI action read closure", 0);
         reserved_action_library = 1;
+        if (install_slices)
+            instructions.serial = 1;
     }
     load_set(&set->image, set->dlls);
     if (reserved_action_library)
@@ -851,7 +865,22 @@ static void thread_boundary(void) {
 }
 _Static_assert(COM_GATE + ComKinds * ComSlotCount * GateStride <= GUARD_CHECK,
                "guard and COM entry points cannot overlap");
+static void advance_install_slice(void) {
+    if (!instructions.serial || instructions.serial >= install_slices ||
+        !reserved_action_library || !borrowed_package || instructions.left ||
+        instructions.spent != instructions.serial * StepBurst)
+        fail("instruction limit", pc);
+    Message ticket = {.op = NextInstallSlice,
+                      .a = instructions.serial + 1,
+                      .value = instructions.spent};
+    if (rpc(&ticket) != instructions.serial + 1)
+        fail("installer slice mismatch", instructions.serial);
+    ++instructions.serial;
+    instructions.left = StepBurst;
+}
 static void instruction(void) {
+    if (!instructions.left)
+        advance_install_slice();
     if (!debit(&instructions, 1))
         fail("instruction limit", pc);
     fault_pc = pc;

@@ -351,6 +351,14 @@ recheck:
             batch.b |= 1u << i;
         }
     }
+    // The sole dispatcher cannot receive a stop while its synchronous
+    // installer request is outstanding. Its client is blocked on that
+    // same request and a disconnect aborts the session. Keep real polls
+    // for all other waits, pending I/O and any potentially blocking turn.
+    if (installer_only && action_caller && batch.a && count == 1 && !slot[0] &&
+        threads[0].waiting_on == CONTROL_WAIT && threads[0].until == ~0ul &&
+        !pending_io && !io_notices)
+        count = 0;
     if (count) {
         unsigned short_waits = pack_system_waits(&batch);
         u64 result = rpc(&batch);

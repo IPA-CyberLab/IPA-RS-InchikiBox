@@ -33,6 +33,7 @@ tests/current-peb
 tests/resume-faults
 tests/install-option
 tests/installer-only
+tests/installer-slices
 tests/thread-stacks
 tests/shared-features
 tests/shared-time
@@ -185,11 +186,14 @@ timeout 180 tests/install-digest
 timeout 120 tests/install-tenants
 timeout 150 tests/install-tenants --service
 timeout 200 tests/install-tenants --installer-128
+timeout 200 tests/install-tenants --sliced-128
 timeout 180 tests/installer-linkage
 timeout 180 tests/install-dependencies
 timeout 180 tests/install-dependencies --start
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv
 tests/msi-records
+timeout 120 tools/msi-profile --slices | tee build/msislice-profile.tsv
+tests/msi-records --slices
 timeout 120 tests/system-services
 timeout 60 tests/winsock
 timeout 30 tests/reconnect

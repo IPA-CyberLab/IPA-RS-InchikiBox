@@ -7,7 +7,6 @@ typedef struct {
     int native;
 } AsyncRequest;
 static AsyncRequest async_requests[RequestLimit];
-static u32 pending_io;
 static void publish_async(const AsyncRequest *r, Message *m) {
     if (m->a > r->length ||
         m->n != (r->op == QueuePipeRead || r->op == QueueDirectory ? m->a : 0) ||

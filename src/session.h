@@ -259,7 +259,8 @@ enum {
     BindWaitPacket,
     CancelWaitPacket,
     QueryWaitPacket,
-    LastRequest = QueryWaitPacket,
+    NextInstallSlice,
+    LastRequest = NextInstallSlice,
     Chunk = 256
 };
 enum {

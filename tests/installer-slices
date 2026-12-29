@@ -1,0 +1,68 @@
+#!/bin/bash
+# No third-party media. Cross slice boundaries inside the same DLL call.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msislice,msisetup,msideflate} guest/installer; do
+    (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS)
+done
+if [[ ! -e build/msislice/PACKAGES.sha256 ]]; then tools/author-msi --sliced-action; fi
+cmp tests/msislice/PACKAGES.sha256 build/msislice/PACKAGES.sha256
+(cd build/msislice && sha256sum --quiet --strict -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 rc=0
+    shift
+    timeout 35 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    if [[ $rc != "$code" ]]; then
+        cat "$work/err" "$work/actual" >&2
+        echo "expected $code got $rc" >&2
+        exit 1
+    fi
+}
+for invalid in 0 1 9 10 02 -1 +2 ''; do
+    expect 255 --install-slices "$invalid" tests/msisetup/x86_64.exe
+    grep -q 'install-slices needs one count' "$work/err"
+done
+expect 255 --install-slices 2 --install-slices 3 tests/msisetup/x86_64.exe
+grep -q 'install-slices needs one count' "$work/err"
+expect 255 --install-slices 8 tests/msisetup/x86_64.exe
+grep -q 'scoped standalone installer' "$work/err"
+for arch in x86_64 aarch64; do
+    other=aarch64
+    if [[ $arch == aarch64 ]]; then other=x86_64; fi
+    vol=$work/$arch.vol
+    scope=(--state-scope fixture/sliced)
+    expect 0 "${scope[@]}" --create-state "$vol"
+    before=$(sha256sum "$vol")
+    cp "build/msislice/$arch/Files.msi" "$work/$arch.msi"
+    chmod 0400 "$work/$arch.msi"
+    state=("${scope[@]}" --state "$vol")
+    opts=("${state[@]}" --msi-media "$work/$arch.msi")
+    permit=(--msi-action GuestActions --dynamic --peer-dll "tests/msislice/$arch/Actions.dll")
+    target=(--system-services "tests/msisetup/$arch.exe" "guest/installer/$arch.exe")
+    expect 255 "${opts[@]}" --install-slices 8 "${permit[@]}" "${target[@]}"
+    grep -q 'scoped standalone installer' "$work/err"
+    expect 255 "${opts[@]}" --installer-only --install-slices 8 "${target[@]}"
+    grep -q 'scoped standalone installer' "$work/err"
+    opts+=(--installer-only "${permit[@]}")
+    expect 255 "${opts[@]}" "${target[@]}"
+    grep -q 'instruction limit' "$work/err"
+    [[ $(sha256sum "$vol") == "$before" ]]
+    expect 255 "${opts[@]}" --install-slices 2 "${target[@]}"
+    grep -q 'instruction limit' "$work/err"
+    [[ $(sha256sum "$vol") == "$before" ]]
+    expect 0 "${opts[@]}" --install-slices 8 "${target[@]}"
+    printf 'MsiInstallProduct=0' | cmp - "$work/actual"
+    [[ ! -s $work/err ]]
+    expect 0 "${state[@]}" --args private "tests/msideflate/$other.exe"
+    printf 'desk file version 1second file' | cmp - "$work/actual"
+    echo "MSI $arch launch slice limits, rollback and $other readback passed"
+done

@@ -38,6 +38,10 @@ elif [[ $# == 1 && $1 == --objects ]]; then
     suite=msibind
     flags=(-DWITH_CABINET -DACTION_DLL -DMANY_OBJECTS)
     (cd tests/msidll && sha256sum --strict --quiet -c SHA256SUMS)
+elif [[ $# == 1 && $1 == --sliced-action ]]; then
+    suite=msislice
+    flags=(-DWITH_CABINET -DACTION_DLL -DSLICED_ACTION)
+    (cd tests/msislice && sha256sum --strict --quiet -c SHA256SUMS)
 elif [[ $# == 1 && $1 == --thread-action ]]; then
     suite=msithread
     flags=(-DWITH_CABINET -DACTION_DLL -DTHREADED_ACTION)
@@ -130,9 +134,9 @@ for arch in x86_64 aarch64;do
     elif [[ $suite == msipair || $suite == msitenant ]]; then
         cat "tests/msidll/$arch/Actions.dll" "tests/$suite/$arch/Verify.dll" |
             build/$suite/author "$arch" >"$out/Files.msi"
-    elif [[ $suite == msithread || $suite == attacherr || $suite == msidll || $suite == msibind || $suite == msiguard ]]; then
+    elif [[ $suite == msislice || $suite == msithread || $suite == attacherr || $suite == msidll || $suite == msibind || $suite == msiguard ]]; then
         source_dll=msidll
-        if [[ $suite == msithread || $suite == msiguard || $suite == attacherr ]]; then source_dll=$suite; fi
+        if [[ $suite == msislice || $suite == msithread || $suite == msiguard || $suite == attacherr ]]; then source_dll=$suite; fi
         build/$suite/author "$arch" <"tests/$source_dll/$arch/Actions.dll" >"$out/Files.msi"
     elif [[ $suite == msiasync ]]; then
         build/$suite/author "$arch" <"tests/svcasync/$arch/job.exe" >"$out/Files.msi"
@@ -152,7 +156,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msithread || $suite == attacherr || $suite == msiflow || $suite == msideps || $suite == msipair || $suite == msitenant || $suite == msiscope || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc ]]; then exit 0; fi
+if [[ $suite == msislice || $suite == msithread || $suite == attacherr || $suite == msiflow || $suite == msideps || $suite == msipair || $suite == msitenant || $suite == msiscope || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

@@ -11,10 +11,12 @@ cleanup() {
 }
 trap cleanup EXIT
 f=build/msi-profile.tsv
-tools/msi-records local <"$f" >"$work/ok"
+if [[ $# == 1 && $1 == --slices ]]; then f=build/msislice-profile.tsv; fi
+options=("$@")
+tools/msi-records local "${options[@]}" <"$f" >"$work/ok"
 cmp "$f" "$work/ok"
 reject() {
-    if tools/msi-records local <"$work/bad" >/dev/null; then
+    if tools/msi-records local "${options[@]}" <"$work/bad" >/dev/null; then
         echo "unexpected MSI profile acceptance ($1)" >&2
         exit 1
     fi

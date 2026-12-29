@@ -246,6 +246,19 @@ static void respond(Channel *c) {
 #include "accountbroker.h"
 #include "devbus.h"
 #include "desk.h"
+// Never share credits across pipes, processes, or repeated DLL loads.
+// Arm this schedule only after the installer's media read phase is sealed.
+static u32 issued_slice;
+static int next_install_slice(unsigned owner, const Message *m, u64 now) {
+    if (!installer_only || clients != 2 || owner != 1 || !issued_slice ||
+        install_slices > InstallSlices || issued_slice >= install_slices || action_reads ||
+        now - session_start >= InstallSeconds * 1000000000ul ||
+        m->a != issued_slice + 1 || m->value != (u64)issued_slice * StepBurst ||
+        m->n || m->b || m->c || m->inherit)
+        return 0;
+    ++issued_slice;
+    return 1;
+}
 #define QUEUE_WAIT 0xfffffffffffff002ul
 #define WINDOW_WAIT 0xfffffffffffff003ul
 // EmptyClipboard sends WM_DESTROYCLIPBOARD synchronously. Only one
@@ -564,8 +577,17 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == NextInstallSlice) {
+        if (!next_install_slice(i, m, monotonic()))
+            fail("denied installer slice", i);
+        m->value = issued_slice;
+        respond(c);
+        return;
+    }
     if (m->op == SealActionMedia) {
         m->value = m->n ? 87 : seal_action_media(i);
+        if (!m->value && install_slices && i == 1)
+            issued_slice = 1;
         m->n = 0;
         respond(c);
         return;
@@ -859,6 +881,11 @@ static _Noreturn void broker(void) {
             install_progress();
         int input = -1;
         u64 limit = ~0ul;
+        if (install_slices) {
+            limit = session_start + InstallSeconds * 1000000000ul;
+            if (monotonic() >= limit)
+                fail("installer deadline", InstallSeconds);
+        }
         if (interactive) {
             limit = session_start + Lifetime * 1000000000ul;
             if (monotonic() >= limit)
@@ -1061,7 +1088,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             fail("unsafe stdio", fd);
     }
     // Cap CPU seconds per process. Guest memory is further bounded by the VM.
-    if (!cap_resource(0, interactive ? 30 : 2) || !cap_resource(9, 32ul << 20))
+    if (!cap_resource(0, install_slices ? 1 : interactive ? 30 : 2) || !cap_resource(9, 32ul << 20))
         fail("resource limits", 0);
     session_start = monotonic();
     // All local system objects have one creation time, including the

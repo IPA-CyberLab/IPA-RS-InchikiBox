@@ -3019,3 +3019,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Windows Server 2025 x64 [ジョブ 162364987552](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52483896823/job/162364987552) の自作 PE で取得した 15 組の実効権限・関連付け・取消と `tests/packet-rights` の両列が Linux x86-64 で一致。`tests/objects.c` で他クライアント・古い番号・誤種別の拒否、複製、関連付け、権限 0 の照会を確認。systems、mailbox、4 セッション隔離両構成も通過。ARM64 はクロスビルド、ELF 監査。既存の自作コードと試験を更新し、依存は追加していない。
 
 2026-12-29、Linux x86-64。`tests/native-dequeue` の自作 PE は追加前に両列で終了 1、追加後は `unchanged=1 poll=258 timer=258 posts=2 status=separate closed=1`、終了 0。`tests/lookup-faults`、`tests/wait-packets`、`tests/packet-rights`、4 セッション隔離両構成、直接システムコール拒否を再試験。手元での ARM64 ホストはクロスビルドと ELF 監査。
+
+2026-12-29、Linux x86-64。`tests/installer-slices` の自作 DLL は Machine 中で 60 万回の排他的論理和を行い、照会した CPU を MSI に返す。当初は停止通知の照会コストでプロセスが CPU 上限に達した。専用モードでの不要な照会を除いた後、両ゲストとも初期 1 枠と 2 枠では命令数で打ち切り、状態ファイル全体が不変。8 枠指定では `MsiInstallProduct=0` で終了 0、逆の ISA でファイル再読込に成功。8 枠を使い切った意味ではない。`tests/boundary.c` は所有者、読み取り封印、番号、改ざんした消費数、再使用、超過、期限の境界を検査する。ARM64 Linux はクロスビルドと ELF 監査。
+
+専用構成の測定手順。`tools/host && tools/unit && tests/installer-slices` の後、`tools/msi-profile --slices | tee build/msislice-profile.tsv`、`tests/msi-records --slices` を順に実行する。起動から終了までを各 3 回測る。新規ボリューム作成と別 ISA での検査は計測外。CPU 使用時間は wait4 のユーザーとシステムの合計、最大 RSS はプロセス群の合計ではない。欠損や不正な欄、重複、誤ハッシュを検出し、従来の `tools/msi-profile` の結果と別々に集計する。

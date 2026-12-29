@@ -2,8 +2,16 @@
 # Accept an exact set of three launches for each guest and fixture.
 set -euo pipefail
 export LC_ALL=C
-[[ $# == 1 && ( $1 == local || $1 == ci ) ]] || exit 2
-awk -F'\t' -v mode="$1" -v commit="$(git rev-parse HEAD)" -v host="$(uname -m)" '
+category=msi
+packages=(tests/{msidll,msipair}/PACKAGES.sha256)
+if [[ $# == 2 && $2 == --slices ]]; then
+    category=msislice
+    packages=(tests/msislice/PACKAGES.sha256)
+elif [[ $# != 1 ]]; then
+    exit 2
+fi
+[[ $1 == local || $1 == ci ]] || exit 2
+awk -F'\t' -v mode="$1" -v category="$category" -v commit="$(git rev-parse HEAD)" -v host="$(uname -m)" '
 function fail() {bad=1; exit 1}
 function positive(v) {return v ~ /^[1-9][0-9]*$/}
 BEGIN {
@@ -22,7 +30,7 @@ mode=="local" && FNR==1 {
   next
 }
 mode=="ci" {
-  if ($6!="msi") next
+  if ($6!=category) next
   job=$1
   id=$2
   if (!positive(id)) fail()
@@ -30,7 +38,7 @@ mode=="ci" {
 }
 {
   if (NF!=13 || $1!=commit || $2!~/^(x86_64|aarch64)$/ || $3!~/^(x86_64|aarch64)$/ ||
-      $4!="msi" || $5!="interpreter" || $6!~/^(msidll|msipair)$/ ||
+      $4!=category || $5!="interpreter" || !(($6,$3) in expected) ||
       $7!=expected[$6,$3] || length($7)!=64 || $8!~/^[123]$/ ||
       $9!="MsiInstallProduct=0" || $10!="0" || !positive($11) ||
       ($12!="" && !positive($12)) || $13!~/^(0|[1-9][0-9]*)$/ ||
@@ -44,5 +52,5 @@ mode=="ci" {
   rows++
   print
 }
-END {if (bad || rows!=(mode=="ci"?24:12)) exit 1}
-' tests/{msidll,msipair}/PACKAGES.sha256 -
+END {if (bad || rows!=(mode=="ci"?12:6)*(category=="msi"?2:1)) exit 1}
+' "${packages[@]}" -
