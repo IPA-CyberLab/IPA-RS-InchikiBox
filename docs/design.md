@@ -2715,3 +2715,7 @@ Windows 11 Win64 の [作成](https://learn.microsoft.com/en-us/windows/win32/de
 [NtQueryPerformanceCounter](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntqueryperformancecounter)（2021-03-22）、[GetCurrentProcessorNumberEx](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessornumberex)、[RtlCaptureContext](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlcapturecontext)、[RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind)（各 2024-02-22）を参照。NtQueryPerformanceCounter はカウンター出力を必須とし、任意の周波数出力も書き込み前に確認する。Rtl と Win32 の照会は同じセッション基準と 10 MHz の仮想周波数を参照する。プロセッサー番号には既存のゲストのグループと論理 CPU 数を使う。
 
 Windows Server 2025 x64 の `ntlookup` と `sharedtime` で測定した関数ごとの公開先を反映。例外の展開に使う実装済み 5 関数を ntdll からも呼べるようにした。時刻関数 QueryInterruptTime と QueryInterruptTimePrecise の公開先は KernelBase に修正。未測定の全関数を一括で転送する動作は加えていない。
+
+### SSE2 のワード並べ替え
+
+Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-public.intel.com/774492/325383-sdm-vol-2abcd.pdf#page=1162) と [PSHUFHW 掲載版 782156](https://cdrdv2-public.intel.com/782156/325383-sdm-vol-2abcd.pdf#page=1158) のレガシー形式を参照。接頭辞 F2 と F3、0F 70、ModR/M と 8 ビット即値を検証し、下位または上位の 16 ビット語 4 個をそれぞれ 2 ビットずつで選ぶ。対象外の 64 ビットもソースから複製する。同一レジスターの入出力は変更前の値を使い、RIP 相対の基準は即値の直後。未対応の接頭辞は命令番号も診断する。VEX、EVEX は対象外。

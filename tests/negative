@@ -92,6 +92,9 @@ for arch in x86_64 aarch64; do
         change 1024 "\x44\x8c\xc8" "unsupported x64 segment selector"
         change 1024 "\xf0\x8c\x08" "unsupported x64 LOCK opcode"
         change 1024 "\x8e\xc8" "unsupported x64 instruction"
+        change 1024 "\xf2\x0f\x70\x05\x01\x00\x00\x00\x1b" "unaligned x64 SIMD"
+        change 1024 "\xf3\x0f\x70\x05\x01\x00\x00\x00\x1b" "unaligned x64 SIMD"
+        change 1024 "\xf2\x0f\xff\x00" "unsupported x64 SIMD prefix and opcode 0x0000000000f20fff"
         change 1024 "\x66\x0f\x38\x17\x00" "unsupported x64 SIMD opcode" # PTEST
         change 1024 "\x66\x0f\x3a\x10\x00" "unsupported x64 SIMD opcode"
         change 1024 "\x66\x0f\x38\x00\x05\x01\x00\x00\x00" "unaligned x64 SIMD"

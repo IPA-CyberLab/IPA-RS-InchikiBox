@@ -2972,3 +2972,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/native-clock` は両ゲストで `frequency=1 monotonic=1 optional=1 preserved=1 cpu=1`。時刻の `exports=0011` も確認。`tests/ntlookup` の 40 名のうち ntdll は 15 名、Kernel32 は 8 名、KernelBase は 3 名を解決。合致はこの範囲のみ。時計、合成 DLL と別名の単体試験も通過。ローカルの Linux ARM64 はクロスビルドまで。
 
 別途 [b9b5c8ba の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52477198146/job/162342729578)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52477198146/job/162342729006)、[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52477198146/job/162342729450) が完了。両 Linux ホストと両ゲストの組み合わせで待機完了通知とタイマーを確認。
+
+2026-12-29。Linux x86-64 で自作 `tests/cpu.c` の PSHUFLW・PSHUFHW は旧実装で終了 254、実装後は 2 命令 × 256 即値 × 3 形式の 1536 通りを通過。フラグの保持と未割当アドレスでのレジスター不変も確認。`tests/floatops.c` と `tests/packed.c` も成功。ARM64 Linux はローカルではクロスビルドのみ。
+
+`tests/negative` で SIMD の非整列メモリと未対応の符号化をともに拒否。別途コミット `2f58754f` の [Ubuntu 24.04 x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52478063113/job/162345564794) と [Ubuntu 24.04 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52478063113/job/162345565096) の各ジョブで、共通の合計計算 PE は 4 セル各 88 件合格。`shared-time`、`wide-reserve`、`lazy-commit` も両ホストで両ゲストに合格。いずれも GitHub の仮想ランナー。物理 Kubernetes のセルは引き続き未検証。

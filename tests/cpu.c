@@ -218,6 +218,53 @@ static void privilege_reads(void) {
     reg[0] = 0;
     save(STACK, 8, 0);
 }
+static void shuffle_words(void) {
+    u32 before = x64_status();
+    for (unsigned high = 0; high <= 1; high++) {
+        for (unsigned order = 0; order < 256; order++) {
+            for (unsigned form = 0; form < 3; form++) {
+                pc = fault_pc = exe.va;
+                unsigned at = 0;
+                exe.bytes[at++] = high ? 0xf3 : 0xf2;
+                if (form == 1)
+                    exe.bytes[at++] = 0x45; // REX.R+B, same source and destination
+                exe.bytes[at++] = 0x0f;
+                exe.bytes[at++] = 0x70;
+                exe.bytes[at++] = form == 0 ? 0xca : form == 1 ? 0xc9 : 0x15;
+                if (form == 2) {
+                    encode(exe.bytes + at, 4, 7); // RIP includes the trailing imm8
+                    at += 4;
+                }
+                exe.bytes[at++] = order;
+                u8 *src = form == 0 ? vectors[2] : form == 1 ? vectors[9] : exe.bytes + 16;
+                u8 *dest = vectors[form == 0 ? 1 : form == 1 ? 9 : 2];
+                memset(dest, 0xfe, 16);
+                for (unsigned i = 0; i < 8; i++)
+                    encode(src + i * 2, 2, 0x1001 * (i + 1));
+                step_x64();
+                CHECK(!pending_trap && pc == exe.va + at && x64_status() == before);
+                for (unsigned i = 0; i < 8; i++) {
+                    unsigned lane = i;
+                    if (i / 4 == high)
+                        lane = high * 4 + ((order >> ((i % 4) * 2)) & 3);
+                    CHECK(decode(dest + i * 2, 2) == 0x1001 * (lane + 1));
+                    if (src != dest)
+                        CHECK(decode(src + i * 2, 2) == 0x1001 * (i + 1));
+                }
+            }
+        }
+    }
+    pc = fault_pc = exe.va;
+    encode(exe.bytes, 5, 0x1b08700ff2ul); // PSHUFLW $27,(%rax),%xmm1
+    handler_count = 1;
+    reg[0] = 0;
+    encode(vectors[1], 8, 0xabcdef);
+    step_x64();
+    CHECK(pending_trap == GuestAccess && !access_parameters[0] && !access_parameters[1]);
+    CHECK(decode(vectors[1], 8) == 0xabcdef && x64_status() == before);
+    pending_trap = handler_count = 0;
+    memset(vectors, 0, sizeof vectors);
+}
 static void near_returns(void) {
     u32 saved = x64_status();
     for (unsigned extra = 0; extra <= 0xffff; ++extra) {
@@ -261,6 +308,7 @@ void boot(void) {
     wide_stacks();
     prefetch_hints();
     privilege_reads();
+    shuffle_words();
     near_returns();
     pc = exe.va;
     encode(exe.bytes, 2, 0x29cd);

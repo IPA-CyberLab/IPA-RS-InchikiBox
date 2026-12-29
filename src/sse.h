@@ -24,6 +24,10 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
         mask = op == 0x50;
         unpack = op == 0x14 || op == 0x15;
         high = op == 0x15;
+    } else if ((prefix == 0xf2 || prefix == 0xf3) && op == 0x70) {
+        shuffle = 1;
+        width = 2;
+        high = prefix == 0xf3;
     } else if (prefix == 0xf3 && (op == 0x6f || op == 0x7f)) {
         aligned = 0;
         load_v = op == 0x6f;
@@ -164,7 +168,7 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
             fail("unsupported x64 SSE", op);
         }
     } else
-        fail("unsupported x64 SIMD prefix", prefix);
+        fail("unsupported x64 SIMD prefix and opcode", (prefix << 16) | 0x0f00 | op);
     unsigned byte = FETCH(1);
     unsigned dst = ((byte >> 3) & 7) + 2 * (rex & 4);
     u8 *xmm = vectors[dst];
@@ -215,7 +219,19 @@ static void sse(unsigned op, unsigned prefix, unsigned rex) {
         move_vector(xmm, v, 16);
     else if (store_v)
         move_vector(v, xmm, 16);
-    else if (shuffle) {
+    else if (shuffle && width == 2) {
+        // PSHUFLW / PSHUFHW copy the unaffected half from the source,
+        // including when it differs from the destination. Read all words
+        // before writing so an in-place permutation cannot feed itself.
+        u8 temp[16];
+        unsigned offset = high * 8;
+        move_vector(temp, v, 16);
+        for (unsigned i = 0; i < 4; i++) {
+            unsigned from = (order >> (2 * i)) & 3;
+            move_vector(temp + offset + 2 * i, v + offset + 2 * from, 2);
+        }
+        move_vector(xmm, temp, 16);
+    } else if (shuffle) {
         u8 temp[16];
         unsigned count = 16 / width, shift = width == 4 ? 2 : 1;
         for (unsigned i = 0; i < count; i++) {
