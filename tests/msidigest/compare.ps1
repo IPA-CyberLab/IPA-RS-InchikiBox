@@ -1,6 +1,7 @@
 # The only executable is our original reader. Input is the pinned and
 # authenticode-checked MSI kept open by installer-signature.ps1.
-function Test-InchikiBinaryStreams([string]$Machine, [string]$MediaPath, [switch]$CompareRevocation) {
+function Test-InchikiBinaryStreams([string]$Machine, [string]$MediaPath, [switch]$CompareRevocation,
+    [switch]$UtilityOnly) {
     $guest = switch ($Machine) {
         'amd64' { 'x86_64' }
         'arm64' { 'aarch64' }
@@ -12,7 +13,9 @@ function Test-InchikiBinaryStreams([string]$Machine, [string]$MediaPath, [switch
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'SHA256SUMS')
     if ($manifest -cnotcontains "$hash  $fileName") { throw 'Unknown reader identity' }
     $measures = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'streams.txt')
-    $names = @('TSCA', $(if ($Machine -ceq 'amd64') { 'Wix4UtilCA_X64' } else { 'Wix4UtilCA_A64' }))
+    $util = if ($Machine -ceq 'amd64') { 'Wix4UtilCA_X64' } else { 'Wix4UtilCA_A64' }
+    $names = @($util)
+    if (!$UtilityOnly) { $names = @('TSCA', $util) }
     $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
     if (!$profiles.Count -or ($profiles | Where-Object Enabled -ne True)) {
         throw 'The reference host must enforce the Windows Firewall'

@@ -791,3 +791,11 @@ build/inchiki --inspect-msi-export "$MSIARM" TSCA CheckServiceDependencies guest
 比較用 Windows の `./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation` に限定する。既知の媒体全体と個別ストリームの SHA-256、署名、時刻の結び付き、有効期間と PE ハッシュを検査した後、参照用 PowerShell からプラットフォームの失効確認を要求する。インターネットに出られない場合や応答が得られない場合の状態も残す。発行者の自動ダウンロードを無効のままにして、失効情報の取得タイムアウトを 6 秒にした。OS のキャッシュを利用する場合もあり、過去の失効履歴全体を保証できない。ゲストの外部通信、証明書の追加、実行の許可には用いない。
 
 2026-12-29。自作 MSI だけを使い、サービス登録と 2 本の明示許可済み DLL を含む 4 セッションを Linux x86-64 コンテナで同時検査した。128 MiB の保存先でも他セッションのファイル、共有メモリ、タイマー、UDP、サービスの起動原本と保存先の交換を拒否した。手元での閉じた試験と、実際の顧客間隔離、外部通信を持つプロファイル、接続先の認証とは分ける。試験の合格は任意の DLL の許可に使わない。
+
+### 別の署名媒体に含まれる汎用 DLL との照合
+
+2026-12-29、比較用の [公式 1.106.5](https://github.com/tailscale/tailscale/releases/tag/v1.106.5) と、導入対象 1.106.6 を区別した。前者の [AMD64 用 SHA-256](https://pkgs.tailscale.com/stable/tailscale-setup-1.106.5-amd64.msi.sha256) は `d1ac89d55bbc069f17edc3b8f6cb5f22c279b91b39bec9b6c3bda0de9e9aeb9d`、[ARM64 用](https://pkgs.tailscale.com/stable/tailscale-setup-1.106.5-arm64.msi.sha256) は `159420fbec0c1df5c3b60680e8b29c70053ec41053cb3e2538290f93a8f5159a`。
+
+Linux x86-64 の両 ISA の自作リーダーで、`build/inchiki --check-msi-media "$PRIOR" --args "$KEY" "tests/msidigest/$CPU.exe"` を実行した。キー Wix4UtilCA_X64 は 423704 バイト、Wix4UtilCA_A64 は 419096 バイト。長さと SHA-256 はそれぞれ [1.106.6 で固定した値](../tests/msidigest/streams.txt) に一致した。TSCA は両方とも長さだけが一致。ダイジェストが異なるため代用できない。
+
+比較用 Windows では `./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation -CompareUtility` を使う。別の MSI の全体のハッシュと Authenticode の検証を先に行い、汎用 DLL だけを同じ長さと SHA-256 で照合する。参照環境での比較、読み取り専用の検査、実行許可の判断は独立させる。どの照合も製品のインストール処理を呼ばない。

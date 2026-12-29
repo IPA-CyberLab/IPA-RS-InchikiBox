@@ -870,3 +870,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。msiscope は本体 MIT の自作 MSI。既存の msitenant、msidll、services の固定 PE を組み合わせ、追加のゲストコンパイルなし。ビルド用の独自生成器と監査済みの Clang、LLD 18.1.3 以外の依存追加なし。
 
 資源上限の読み戻しは独自の Linux システムコール実装を使う。新規ライブラリはない。
+
+2026-12-29。[Tailscale 利用規約](https://tailscale.com/terms) 2.1～2.4、[WiX 6.0.2 の許諾原文](https://github.com/wixtoolset/wix/blob/v6.0.2/LICENSE.TXT)、[同リリースの利用条件](https://github.com/wixtoolset/wix/releases/tag/v6.0.2) を確認。対象の MSI に含まれる個々のバイナリの由来を日付やファイル名から確定しない。比較用 1.106.5 と導入対象 1.106.6 は依頼されたアプリの非公開の入力。WiX のビルドツールやライブラリは採用せず、アップストリームのソース、DLL、NuGet、生成コードをサーバーや配布物に含めない。MS-RL と保守費の適用範囲や商用利用条件が未確定の構成を依存に加えない。

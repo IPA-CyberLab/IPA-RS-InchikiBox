@@ -1,7 +1,7 @@
 # Windows reference only. Never open an installation session or extract
 # payloads. A trusted MSI signature grants no permission to run its DLLs.
 [CmdletBinding()]
-param([switch]$FetchPublicMedia, [switch]$CompareRevocation)
+param([switch]$FetchPublicMedia, [switch]$CompareRevocation, [switch]$CompareUtility)
 if ($CompareRevocation -and !$FetchPublicMedia) {
     throw 'Online comparison requires the pinned public media profile'
 }
@@ -73,7 +73,21 @@ try {
         }
         default { throw 'Unknown reference architecture' }
     }
-    $name = "tailscale-setup-1.106.6-$cpu.msi"
+    # Check the utility supplied in a separate signed distribution.
+    # Only this component is common to the two profiles. The product
+    # action DLL is release-specific and must not be substituted.
+    $version = '1.106.6'
+    if ($CompareUtility) {
+        $version = '1.106.5'
+        if ($cpu -ceq 'amd64') {
+            $bytes = 171614208L
+            $expected = 'D1AC89D55BBC069F17EDC3B8F6CB5F22C279B91B39BEC9B6C3BDA0DE9E9AEB9D'
+        } else {
+            $bytes = 178192384L
+            $expected = '159420FBEC0C1DF5C3B60680E8B29C70053EC41053CB3E2538290F93A8F5159A'
+        }
+    }
+    $name = "tailscale-setup-$version-$cpu.msi"
     # Negative controls use only a private in-memory test sequence.
     $sample = [IO.MemoryStream]::new([byte[]](1,2,3))
     try {
@@ -100,7 +114,7 @@ try {
         $sig = Get-AuthenticodeSignature -LiteralPath $file
         $status = $sig.Status.ToString()
         $kind = $sig.SignatureType.ToString()
-        Write-Host "MSI reference cpu=$cpu version=1.106.6 bytes=$bytes sha256=$expected type=$kind status=$status"
+        Write-Host "MSI reference cpu=$cpu version=$version bytes=$bytes sha256=$expected type=$kind status=$status"
         if ($status -cne 'Valid' -or $kind -cne 'Authenticode' -or !$sig.SignerCertificate) {
             throw 'Windows did not validate the embedded signature'
         }
@@ -112,9 +126,9 @@ try {
         $stamped = $null -ne $sig.TimeStamperCertificate
         Write-Host "MSI signer cpu=$cpu publisher=$publisher cert_sha256=$id timestamp_present=$stamped executed=False"
         if ($env:GITHUB_ACTIONS -eq 'true') {
-            Write-Host "::notice title=MSI signature::$cpu 1.106.6 $status $kind cert_sha256=$id timestamp_present=$stamped"
+            Write-Host "::notice title=MSI signature::$cpu $version $status $kind cert_sha256=$id timestamp_present=$stamped"
         }
-        Test-InchikiBinaryStreams $cpu $file -CompareRevocation:$CompareRevocation
+        Test-InchikiBinaryStreams $cpu $file -CompareRevocation:$CompareRevocation -UtilityOnly:$CompareUtility
     } finally { $locked.Dispose() }
 } finally {
     try { if ($owned) { [IO.File]::Delete($file) } }
