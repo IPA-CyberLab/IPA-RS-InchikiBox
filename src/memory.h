@@ -65,7 +65,7 @@ typedef struct {
     struct ZeroSection *zero;
     u8 *read_only; // optional one-bit restrictions for writable PE data
     u8 *bytes, modes[ImageLimit / Page];
-    unsigned room;
+    unsigned room, retained;
     u64 va, entry, dir[16], size[16];
     u32 functions_rva, function_count, extent, handler_slot, required_version;
     u32 guard_table, guard_count, guard_dispatch, guard_flags;
@@ -245,6 +245,8 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
                 return zero_span(region, off, n, cpu == OptionalRead);
             return image_table(region, off, n);
         }
+        if (region->retained && (off >= region->extent || n > region->extent - off))
+            return address_fault("image storage bounds", addr, mode, cpu);
         return region->bytes + off;
     }
     return address_fault("guest address", addr, mode, cpu);

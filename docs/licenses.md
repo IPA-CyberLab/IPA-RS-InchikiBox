@@ -916,3 +916,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。Thread Stack Size 等の公開文書を基にしたスタック管理と [threadspace](../tests/threadspace) は MIT 自作。`tools/threadspace-probe` は既存 LLVM 18.1.3 のみ、CRT 不使用。新規依存なし。比較に使う自己生成 PE とメモリ検査に他社 OS のコード・データは含まない。
 
 2026-12-29。即時アクションのスレッド制御と [通知順の検査](../tests/msithread/probe.h) は MIT 自作。`tools/msithread-probe` と `tools/author-msi --thread-action` は既存の LLVM 18.1.3 で独立に作成した DLL と MSI を使う。外部の実装、生成物、依存追加なし。
+
+2026-12-29。インストーラーのメモリ再配置と境界・復元試験は既存の MIT 自作ローダーの変更。依存・配布対象の追加なし。

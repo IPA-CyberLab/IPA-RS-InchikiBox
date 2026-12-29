@@ -21,13 +21,16 @@ typedef struct ZeroSection {
     u16 pages[ImageSpanLimit / ZeroBlock]; // first physical page, zero if absent
 } ZeroSection;
 _Static_assert(LargeExeLimit / Page < 65536, "physical page numbers fit");
-static unsigned image_storage(const Module *m) {
+static unsigned image_slot(const Module *m) {
     return m->room ? m->room : Capacity;
+}
+static unsigned image_storage(const Module *m) {
+    return m->retained ? m->retained : image_slot(m);
 }
 static unsigned module_room(const Module *m) {
     if (m->zero)
         return (m->extent + Capacity - 1) / Capacity * Capacity;
-    return image_storage(m);
+    return image_slot(m);
 }
 static unsigned dense_length(const Module *m) {
     return m->extent - (m->zero ? m->zero->end - m->zero->first : 0);

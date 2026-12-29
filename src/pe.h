@@ -316,8 +316,54 @@ static void plan_zero_section(unsigned index, u64 sections, unsigned count, u64 
     }
     fail("image layout", extent);
 }
+// The installer can share one pre-filter allocation between small
+// loader slots and the stack pool. Never compact a sparse image or an
+// in-place snapshot. Keep all guest addresses and slot sizes unchanged.
+typedef struct {
+    u8 *base;
+    unsigned capacity, used;
+} ImageArena;
+static ImageArena installer_arena;
+static int open_slot(Module *m) {
+    ImageArena *a = &installer_arena;
+    if (!a->base || m->bytes)
+        return 0;
+    if (a->used > a->capacity || image_slot(m) > a->capacity - a->used || m->retained)
+        fail("installer image storage", a->used);
+    m->bytes = a->base + a->used;
+    return 1;
+}
+static void close_slot(Module *m, int dll) {
+    ImageArena *a = &installer_arena;
+    unsigned keep = image_slot(m);
+    if (!m->zero) {
+        if (!m->extent || m->extent % Page || m->extent > keep)
+            fail("installer image size", m->extent);
+        keep = m->extent;
+        // Binding and TLS setup can modify initially zero pages. Budget
+        // for every writable page, including those still zero here.
+        if (dll)
+            for (unsigned i = 0; i < m->extent / Page && keep < image_slot(m); ++i)
+                if (image_mode(m, i) & W)
+                    keep += Page;
+        m->retained = keep;
+    }
+    if (a->used > a->capacity || keep > a->capacity - a->used || m->bytes != a->base + a->used)
+        fail("installer image tail", keep);
+    a->used += keep;
+}
+static void finish_slots(void) {
+    ImageArena *a = &installer_arena;
+    if (!a->base)
+        return;
+    unsigned n = a->capacity - a->used;
+    stack_pool_size = n > StackPoolLimit ? StackPoolLimit : n;
+    stack_pool = stack_pool_size ? a->base + a->used : 0;
+    *a = (ImageArena){0};
+}
 static void map_pe(Blob *blob, unsigned dll) {
     current = dll ? libraries + dll - 1 : &exe;
+    int packing = open_slot(current);
     u64 *dir = current->dir, *size = current->size;
     file = blob->data;
     length = blob->used;
@@ -440,6 +486,8 @@ static void map_pe(Blob *blob, unsigned dll) {
     }
     if (dll)
         read_exports(dll - 1);
+    if (packing)
+        close_slot(current, dll);
 }
 static void load_set(Blob *main_image, Blob *dependencies) {
     map_pe(main_image, 0);
@@ -449,6 +497,7 @@ static void load_set(Blob *main_image, Blob *dependencies) {
     }
     for (unsigned i = 0; i < library_count; i++)
         map_pe(dependencies + i, i + 1);
+    finish_slots();
     // An unused per-image seed must not survive startup.
     unsigned deferred_guard = 0;
     if (dynamic_set)

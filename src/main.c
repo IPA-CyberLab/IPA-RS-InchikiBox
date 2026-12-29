@@ -220,7 +220,8 @@ static long allocate_worker(unsigned slot) {
     }
     u64 arenas = heap_capacity + private_pages * Page + (worker_threads - 1) * STRIDE +
                  system_room + LoaderSpan;
-    long core = sys(Map, 0, sizeof(WorkerMemory) + arenas + bytes, 3, 0x22, -1);
+    int pack = headless && slot == 1 && action_count && media_path && !driver_worker;
+    long core = sys(Map, 0, sizeof(WorkerMemory) + arenas + (pack ? 0 : bytes), 3, 0x22, -1);
     if (core <= 0)
         return core ? -core : 12;
     WorkerMemory *m = (WorkerMemory *)core;
@@ -229,14 +230,16 @@ static long allocate_worker(unsigned slot) {
     extra_stack = private_bytes + private_pages * Page;
     system_bytes = extra_stack + (worker_threads - 1) * STRIDE;
     u8 *next = system_bytes + system_room + LoaderSpan;
-    assign_image(&exe, &next);
+    if (!pack)
+        assign_image(&exe, &next);
     if (driver_worker)
         spare_image = next;
     if (library_count) {
         tables = m->tables;
         export_storage = m->exports;
-        for (unsigned i = 0; i < library_count; i++)
-            assign_image(libraries + i, &next);
+        if (!pack)
+            for (unsigned i = 0; i < library_count; i++)
+                assign_image(libraries + i, &next);
     }
     searches = m->searches;
     build_system_image = populate_system;
@@ -256,20 +259,31 @@ static long allocate_worker(unsigned slot) {
         install_sweep = worker_arena(sizeof(*install_sweep));
     // Media operations need the catalog and, for large streams, the
     // verification window before any optional UI allocations.
-    int service_stack_first = headless && slot == 1 && action_count && media_path;
-    if (media_path && !inspect_action && !service_stack_first)
-        reserve_graphics();
-    // Optional stack storage is private, non-executable and allocated
-    // before the filter, after the required per-session arenas.
-    for (unsigned n = StackPoolLimit; n >= 131072; n >>= 1)
-        if ((stack_pool = worker_arena(n))) {
-            stack_pool_size = n;
-            break;
+    if (pack) {
+        // Use file sizes only. The loader will subdivide this private
+        // non-executable arena inside the filter after validating each PE.
+        for (unsigned extra = StackPoolLimit;; extra -= 256 * 1024) {
+            unsigned total = bytes + extra;
+            if (!total)
+                break;
+            u8 *base = worker_arena(total);
+            if (base) {
+                installer_arena = (ImageArena){base, total, 0};
+                break;
+            }
+            if (!extra)
+                return 12;
         }
-    // In the headless installer process, optional controls must not
-    // crowd out a DLL's worker stack. No capacity or syscall changes.
-    if (service_stack_first)
         reserve_graphics();
+    } else {
+        if (media_path && !inspect_action)
+            reserve_graphics();
+        for (unsigned n = StackPoolLimit; n >= 131072; n >>= 1)
+            if ((stack_pool = worker_arena(n))) {
+                stack_pool_size = n;
+                break;
+            }
+    }
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.

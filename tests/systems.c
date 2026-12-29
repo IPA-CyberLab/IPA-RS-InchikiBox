@@ -609,6 +609,60 @@ static void sparse_reload(void) {
     *m = old;
     tables = previous;
 }
+// Compact two dense images under a fixed budget. The original guest
+// reservations, the DLL reload copy and the stack must remain disjoint.
+static void installer_slots(void) {
+    static u8 space[4 * Capacity + 4 * 1024 * 1024];
+    static ExportTable table;
+    ExportTable *previous = tables;
+    tables = &table;
+    Module *m = libraries;
+    Module old = *m;
+    Module app = {.room = Capacity, .extent = 4 * Page};
+    *m = (Module){.room = Capacity, .extent = 7 * Page, .va = 0x140000000ul};
+    m->modes[1] = R;
+    m->modes[3] = m->modes[6] = R | W;
+    installer_arena = (ImageArena){space, sizeof space, 0};
+    CHECK(open_slot(&app) && app.bytes == space);
+    close_slot(&app, 0);
+    CHECK(image_storage(&app) == app.extent && module_room(&app) == Capacity);
+    CHECK(open_slot(m) && m->bytes == space + app.extent);
+    close_slot(m, 1);
+    CHECK(image_storage(m) == 9 * Page && module_room(m) == Capacity);
+    m->bytes[3 * Page] = 7;
+    m->bytes[7 * Page - 1] = 21;
+    unsigned count = library_count;
+    library_count = 1;
+    CHECK(resolve_address(m->va + 7 * Page - 1, 1, R, OptionalRead) == m->bytes + 7 * Page - 1);
+    CHECK(!resolve_address(m->va + 7 * Page - 1, 2, R, OptionalRead));
+    CHECK(!resolve_address(m->va + 9 * Page, 1, R, OptionalRead));
+    CHECK(!open_slot(m));
+    ZeroSection z = {0};
+    Module sparse = {.zero = &z, .room = Capacity, .extent = 3 * Capacity};
+    CHECK(open_slot(&sparse) && sparse.bytes == m->bytes + 9 * Page);
+    close_slot(&sparse, 1);
+    CHECK(!sparse.retained && image_storage(&sparse) == Capacity);
+    finish_slots();
+    CHECK(!installer_arena.base && stack_pool == sparse.bytes + Capacity);
+    CHECK(stack_pool_size == StackPoolLimit);
+    sparse.bytes[0] = 31;
+    copy_writable(0, 0);
+    m->bytes[3 * Page] = m->bytes[7 * Page - 1] = 0;
+    stack_pool[0] = 35;
+    copy_writable(0, 1);
+    CHECK(m->bytes[3 * Page] == 7 && m->bytes[7 * Page - 1] == 21);
+    CHECK(sparse.bytes[0] == 31 && stack_pool[0] == 35);
+    default_stack_reserve = 1 << 20;
+    StackRegion r;
+    CHECK(plan_stack(StackPoolLimit, 0, &r) && r.commit == StackPoolLimit);
+    CHECK(!plan_stack(StackPoolLimit + 1, 0, &r));
+    default_stack_reserve = 0;
+    stack_pool = 0;
+    stack_pool_size = 0;
+    library_count = count;
+    *m = old;
+    tables = previous;
+}
 static void unequal_image_slots(void) {
     const u64 start = 0x180000000ul;
     exe.va = start + Capacity;
@@ -861,6 +915,7 @@ void boot(void) {
     section_moves();
     unequal_image_slots();
     sparse_reload();
+    installer_slots();
     manifests();
     version_layout();
     system_bytes = storage;
