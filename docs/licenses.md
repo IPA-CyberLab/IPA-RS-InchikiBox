@@ -852,3 +852,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。自作 MIT の関数表検査、例外検索、langentry と langcall の試験を追加。公開 ABI を参照し、既存の自作試験ヘッダーと関数宣言、Clang、llvm-dlltool、LLD 18.1.3 を使用。外部 SDK のコード、生成済みバインディング、OS の例外処理コードを取り込んでいない。
 
 2026-12-29。AMD64 の連結情報と ARM64 の命令位置、splitwalk、armframes の処理とテストは自作 MIT。既存の自作宣言と Clang、llvm-dlltool、LLD 18.1.3 のみを使用。公式媒体は別管理の比較データ。ランタイムの追加依存、外部アセンブリやコードの取り込みはない。
+
+2026-12-29。v2 の巻き戻し、インポート範囲の検査、endwalk と記述子の試験は自作 MIT。MSVC の公開資料と LLVM の公開議論を参照した。LLVM のソースやテストは取り込んでいない。既存の自作宣言とビルド専用の Clang、llvm-dlltool、LLD 18.1.3 を継続使用。ランタイムと配布物への第三者部品の追加はない。

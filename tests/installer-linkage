@@ -207,4 +207,45 @@ for cpu in x86_64 aarch64; do
         grep -Fq "$reason" "$dir/err"
     done
     echo "Import spans guest=$cpu validated four lengths and refused nine damaged directories"
+    # Put one aligned descriptor RVA per imported function immediately
+    # before each DLL name. Preserve the ILT and IAT of the same PE.
+    original="$dir/with-refs-$cpu.exe"
+    cp "$pe" "$dest"
+    alter 432 '\x60\x02'
+    alter 268 '\xa4\x01'
+    if [[ $cpu == x86_64 ]]; then
+        first='\x90\x20\0\0'
+        other='\xa4\x20\0\0'
+        alter "$((desc+12))" '\x04\x22'
+        alter "$((desc+32))" '\x2c\x22'
+    else
+        first='\xa8\x20\0\0'
+        other='\xbc\x20\0\0'
+        alter "$((desc+12))" '\x1c\x22'
+        alter "$((desc+32))" '\x44\x22'
+    fi
+    {
+        for _ in {1..5}; do printf '%b' "$first"; done
+        printf 'KERNEL32.dll\0\0\0\0'
+        for _ in {1..6}; do printf '%b' "$other"; done
+        printf 'MSI.dll\0'
+    } | dd of="$dest" bs=1 seek="$((desc+0x160))" conv=notrunc status=none
+    expect 0 'record=4109,2,26085,26412' "$dest"
+    cp "$dest" "$original"
+    for fault in wrong head missing gap extra trailing; do
+        cp "$original" "$dest"
+        case $fault in
+            wrong)    alter "$((desc+0x168))" "$other" ;;
+            head)     alter "$((desc+0x184))" "$first" ;;
+            missing)  alter "$((desc+0x194))" '\0\0\0\0' ;;
+            gap)      alter "$((desc+0x182))" '\x20' ;;
+            extra)    alter 268 '\xa8\1'; alter "$((desc+0x1a4))" "$other" ;;
+            trailing) alter "$((desc+0x198))" '\0\0\0\0' ;;
+        esac
+        rc=0
+        timeout 16 build/inchiki "$dest" </dev/null >"$dir/out" 2>"$dir/err" || rc=$?
+        [[ $rc == 255 && ! -s $dir/out ]]
+        grep -Fq 'unclaimed import byte' "$dir/err"
+    done
+    echo "Import spans guest=$cpu matched descriptor references for 5 and 6 slots, refused six bad layouts"
 done

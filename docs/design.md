@@ -2470,3 +2470,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 PE のヘッダーで観測した 2 件は対象を限定した。分割領域でプロローグ長がゼロの場合、先頭で保存済みの UWOP_SAVE_NONVOL を認める。UWOP_SET_FPREG のバイアスはヘッダーの値だけで計算する。通常ゼロの予約欄は、その同じ値が重複して記録された場合も認め、それ以外は拒否する。この 2 件は全リンカーへの一般化を保留する。
 
 [Arm64 例外処理の圧縮形式と pac_sign_lr](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) と [Arm の HINT の下位互換性](https://developer.arm.com/community/arm-community-blogs/b/tools-software-ides-blog/posts/code-reuse-attacks-the-compiler-story) を参照。既存の Armv8.0 ゲストは FEAT_PAuth 非搭載。PACIBSP と AUTIBSP はその構成での HINT の扱いを実装し、圧縮形式 CR=2 と展開形式 0xfc に命令位置を計上する。署名の生成・検証やアドレスのビット除去は行わない。ポインター認証必須の構成には未対応。RETAB は引き続き未対応命令として拒否する。
+
+### エピローグとインポート領域の照合
+
+2026-12-29。Windows 11 日本語版を対象に [x64 の例外処理](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170) と [プロローグとエピローグ](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog?view=msvc-170) を参照。UNWIND_INFO v2 の符号化については LLVM で公開された [2024 年 9 月の議論](https://lists.llvm.org/pipermail/llvm-commits/Week-of-Mon-20240923/1464772.html) と [補足](https://lists.llvm.org/pipermail/llvm-commits/Week-of-Mon-20240930/1468846.html) を併用。先頭の UWOP_EPILOG から長さ、末尾指定、各末尾相対位置を読み、プロローグとの分離、順序、重複、パディングを確認する。固定フレームを解放した位置からの非揮発レジスターの POP と末尾の制御移動先頭 1 バイトに限り、保存順と命令幅から復元位置を計算する。未対応の組み合わせは停止する。
+
+[PE/COFF の import directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-directory-table) の検証で、DLL 名の直前に同じ DLL の記述子 RVA が各関数 1 件ずつ並ぶ媒体を観測した。これは仕様上の必須項目とは見なさない。既に検証した名前または序数のスロット数、記述子の所属、連続性と既存範囲との重なりを確認できた列だけを追加で許可する。外部のアドレスとしては使用しない。

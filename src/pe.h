@@ -153,6 +153,8 @@ static void bind_imports(Module *image) {
             if (!name) {
                 if (!i)
                     fail("empty import descriptor", d);
+                if (span.extra != span.end)
+                    claim_descriptor_refs(&span, d, dll, i / 8);
                 targets[index] = 0;
                 break;
             }

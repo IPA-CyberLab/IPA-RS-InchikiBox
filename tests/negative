@@ -165,6 +165,18 @@ for arch in x86_64 aarch64; do
         change 1757 '\x00' 'volatile unwind register'
     fi
 done
+# x64 version 2. Validate length, terminal flag, padding, offset
+# alignment with the pop sequence, overlap and prologue exclusion.
+(cd tests/endwalk && sha256sum --quiet --strict -c SHA256SUMS)
+pe=tests/endwalk/x86_64.exe
+change 2368 '\0' 'x64 unwind version 2 descriptor'
+change 2369 '\x26' 'x64 unwind version 2 descriptor'
+change 2370 '\x01' 'x64 epilogue range'
+change 2371 '\x05' 'x64 incomplete epilogue descriptors'
+change 2368 '\x04' 'x64 epilogue pop length'
+change 2382 '\0' 'x64 incomplete epilogue descriptors'
+change 2382 '\x08' 'x64 epilogue range'
+change 2383 '\xf6' 'x64 epilogue range'
 # Armv8.0 HINT compatibility grants no support for authenticated
 # returns, reserved unwind operations or undersized frame pairs.
 (cd tests/armframes && sha256sum --quiet --strict -c SHA256SUMS)

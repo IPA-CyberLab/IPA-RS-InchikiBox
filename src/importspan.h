@@ -41,6 +41,20 @@ static void claim_import_name(ImportSpan *span, u64 address, unsigned hint) {
     unsigned n = symbol(temp, address + hint, 0);
     claim_import(span, address, n + hint + 1);
 }
+// Some linkers retain a group of aligned descriptor references directly
+// before each module name. Account for the entire group only when there
+// is exactly one copy of this descriptor's RVA per non-null lookup slot.
+// A partial or unrelated group remains subject to the padding check.
+static void claim_descriptor_refs(ImportSpan *span, u64 descriptor, u64 name, unsigned slots) {
+    u64 length = 4ull * slots;
+    if (!slots || name % 4 || name >= span->end || name < span->extra + length)
+        return;
+    u64 begin = name - length;
+    for (u64 at = begin; at < name; at += 4)
+        if (rva(at, 4) != descriptor)
+            return;
+    claim_import(span, begin, length);
+}
 static void finish_import_span(const ImportSpan *span) {
     if (span->extra == span->end)
         return;

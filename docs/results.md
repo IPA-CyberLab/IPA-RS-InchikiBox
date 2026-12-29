@@ -2797,3 +2797,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 分割領域と関数復帰の検査
 
 2026-12-29、Linux x86-64、Linux AArch64 はクロスビルド。`tools/splitwalk-probe` と `tools/armframes-probe` で [分割領域](../tests/splitwalk/SHA256SUMS) と [実際の呼び出し](../tests/armframes/SHA256SUMS) の試験用 PE を生成する。`build/inchiki tests/splitwalk/$arch.exe` は `return=1 stack=1 nonvolatile=1`。x64 は 3 領域、ARM64 は通常の圧縮形式との対照。`build/inchiki tests/armframes/$arch.exe` は `calls=2 walks=2 returns=2`。ARM64 は圧縮と展開の両形式、x64 は 2 関数の通常のフレームを扱う。いずれも終了 0。`tests/frames.c` は x64 のバイアスと ARM64 の各 9 命令位置を確認する。`tests/negative` は連結先の改変、循環、予約値、復帰命令とフレームの異常を検査する。Windows 用に同一ハッシュを使用する比較も追加した。
+
+### エピローグの位置と DLL 別の記述子参照
+
+2026-12-29、Linux x86-64 で両 ISA を解釈。`tools/endwalk-probe` で生成した [同一の試験 PE](../tests/endwalk/SHA256SUMS) に `build/inchiki tests/endwalk/$arch.exe` を適用。x86_64 の v2 と aarch64 の通常形式でいずれも `body=1 restore=1 return=1 tail=1`、終了 0。`tests/negative` に異常系 8 件、Windows の参照試験にも両 PE を追加した。`tests/installer-linkage` では 5 件の名前と 6 件の序数のインポートを含む自作イメージで、正しい記述子参照列と 6 通りの改変を両 ISA で試験した。`tests/action-layout` と `tests/install-pair`、`tests/install-dll` も通過。手元での Linux ARM64 はクロスビルドまで。
