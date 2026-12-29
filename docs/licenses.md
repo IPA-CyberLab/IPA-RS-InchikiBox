@@ -820,3 +820,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`tests/rdp-chain.ps1` は参照機の既存の PowerShell 7、.NET 10 用の自作試験コード。既存のテスト用 Node.js 24.21.0 からプロセス内で作った公開証明書のみを渡す。ライブラリー、秘密鍵、第三者の資産の取り込みやサーバー用の依存追加はない。
 
 2026-12-29。`src/netevents.h`、`tests/wsanotify`、`tools/wsanotify-probe` は自作。既存の LLVM 18.1.3 で API のインポート宣言と自作の C から PE を生成。ランタイム、サーバーや配布物の依存は変更なし。
+
+2026-12-29。IPv6 経路に対応した guest/network、guest/system、tests/iphelper は公開 ABI と自作の宣言を使い、既存の LLVM 18.1.3 で各 ISA につき 1 回生成した MIT の自作 PE。既存の配布範囲を維持し、外部コードや追加のライブラリは含めない。

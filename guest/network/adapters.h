@@ -1,7 +1,47 @@
+typedef union {
+    Q alignment;
+    B bytes[4096];
+} Buffer;
+// Only directly connected prefixes are present in this guest session.
+static Buffer routes;
+static D route6(const Request *r, Reply *out) {
+    if (r->argument)
+        return 1003; // this profile has no scoped IPv6 interfaces
+    D length = sizeof routes;
+    Adapter *first = (Adapter *)routes.bytes;
+    D code = GetAdaptersAddresses(23, 0, 0, first, &length);
+    if (code)
+        return code;
+    D best = 0;
+    for (Adapter *p = first; p; p = p->next) {
+        if (p->status != 1 || !p->index6)
+            continue;
+        for (Unicast *u = p->unicast; u; u = u->next) {
+            if (u->length < 57 || !u->addr || u->bytes != 28 || u->addr[0] != 23 ||
+                u->addr[1] || u->dad != 4 || !u->bits || u->bits > 128 || u->bits <= best)
+                continue;
+            D i = 0;
+            for (; i < u->bits; i++) {
+                B diff = u->addr[8 + i / 8] ^ (B)r->name[i / 8];
+                if (diff & (128u >> (i % 8)))
+                    break;
+            }
+            if (i == u->bits) {
+                best = i;
+                out->value = p->index6;
+            }
+        }
+    }
+    return best ? 0 : 1003;
+}
 // The IPv4 table contains connected routes in this profile. Never infer
 // an external default route from the presence of a loopback address.
 static Addresses table;
 static D route(const Request *r, Reply *out) {
+    if (r->flags == 23 && r->bytes == 16)
+        return route6(r, out);
+    if (r->flags || r->bytes)
+        return 87;
     D length = sizeof table;
     D code = GetIpAddrTable(&table, &length, 0);
     if (code)
@@ -21,10 +61,6 @@ static D route(const Request *r, Reply *out) {
     }
     return out->value ? 0 : 1003;
 }
-typedef union {
-    Q alignment;
-    B bytes[4096];
-} Buffer;
 static Buffer adapters[2];
 static D read_adapters(unsigned index, Adapter **first) {
     D bytes = sizeof(Buffer);

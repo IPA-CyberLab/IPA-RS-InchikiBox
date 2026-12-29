@@ -29,13 +29,24 @@ typedef struct {
     D count;
     Address rows[64];
 } Addresses;
+typedef struct Unicast {
+    D length, flags;
+    struct Unicast *next;
+    B *addr;
+    int bytes;
+    D padding, origin, suffix, dad, valid, preferred, lease;
+    B bits;
+} Unicast;
 typedef struct Adapter {
     D size, index;
     struct Adapter *next;
-    H name, unicast, anycast, multicast, dns, suffix, description, label;
+    H name;
+    Unicast *unicast;
+    H anycast, multicast, dns, suffix, description, label;
     B hardware[8];
-    D phys, flags, mtu, type, status;
+    D phys, flags, mtu, type, status, index6;
 } Adapter;
+_Static_assert(__builtin_offsetof(Unicast, bits) == 56 && sizeof(Unicast) == 64, "unicast");
 _Static_assert(sizeof(Request) == 272 && sizeof(Address) == 24, "network ABI");
 _Static_assert(__builtin_offsetof(Record, data) == 32 && __builtin_offsetof(Adapter, status) == 104,
                "Windows ABI");

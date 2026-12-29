@@ -2705,3 +2705,9 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。Linux x86-64 の `tests/winsock` で [wsanotify](../tests/wsanotify/SHA256SUMS) 両 ISA を確認。イベント 2 個の全件・いずれかの待機、TCP 受理、TCP・UDP の FD_READ、TCP の通常の切断、通知の解除をテストした。`--args P` では容量 3 の送信先、空きの再通知、未読時の再通知と MSG_PEEK、イベントを指定しない記録取得、拒否された接続のエラー欄も確認。`tests/netloop.c` は他の所有者による操作、変更権限のないイベント、関連付けたハンドルのクローズ後に新しいイベントを作った場合の信号と参照の解放を検査した。
 
 非同期の `wsaover`、`wsabuf`、修正した `sockopt` は [fccc2886、Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52425092604/job/162170499076) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52425092604/job/162170499080) の CI が通過。各ホストで両 PE を使用。専用のベアメタル、一般の顧客アプリや Tailscale はこの試験対象に含まない。
+
+### IP Helper の IPv6 経路と保護
+
+2026-12-29。Linux x86-64 上の `tests/winsock`、`tests/network-services`、`tests/system-services`。自作 [iphelper](../tests/iphelper/SHA256SUMS) を単独、および [4 サービス](../guest/network/SHA256SUMS)・[5 サービス](../guest/system/SHA256SUMS) の各構成で試験。サービスごとにクライアントとホスト PE の全 4 組で成功。バッファーが 1 バイト不足した場合の未変更、2 種のリストの連結と末尾、::1 の経路、非対応のスコープや外部宛ての拒否を検査した。`tests/scm.c` ではサイズが不正な要求と、別の番号や外部宛ての経路を返す不正な完了を検査。ARM64 ホスト用はクロスビルド。日本語版の Windows 11 26H2 実機は未検証。
+
+先行の非同期送受信は [Windows Server 2025 x64 fccc2886](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52425092604/job/162170499049) で wsaover、wsabuf、sockopt（T0～3、U0～3 を含む）の終了値が 0。IPv6 表記と名前検索の iptext、wslookup は [Windows 11 ARM64 146e24f0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419144068/job/162150325886) でも終了値 0。

@@ -3,7 +3,7 @@
 set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
-for suite in guest/{network,system} tests/{msiinstall,scquery}; do
+for suite in guest/{network,system} tests/{msiinstall,scquery,iphelper}; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 work=$(mktemp -d)
@@ -28,6 +28,9 @@ install_pair() {
         --system-services "tests/scquery/$arch.exe" "$server" >"$volume.services" || rc=$?
     [[ $rc == 1 ]]
     cmp "$work/running" "$volume.services"
+    timeout 12 build/inchiki --args private --system-services \
+        "tests/iphelper/$arch.exe" "$server" >"$volume.ip"
+    [[ ! -s $volume.ip ]]
     timeout 10 build/inchiki --state-scope "$scope" --create-state "$volume"
     printf 'desk-%05u%05u%04u' "$RANDOM" "$RANDOM" "$((RANDOM%10000))" >"$volume.input"
     [[ $(stat -c%s "$volume.input") == 19 ]]

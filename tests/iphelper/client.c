@@ -165,9 +165,81 @@ static void private_checks(Adapter *p) {
     CHECK(GetAdaptersAddresses(0, 33, 0, p, &size) == 111 && b[0] == 0xa5, 40);
     CHECK(!GetAdaptersAddresses(0, 33, 0, p, &size) && b[size] == 0xa5, 41);
     CHECK(!p->unicast && !p->prefix && !p->friendly && p->description && p->name[38] == 0, 42);
-    CHECK(GetAdaptersAddresses(23, 0, 0, 0, &size) == 232, 43);
+    CHECK(GetAdaptersAddresses(23, 0, 0, 0, &size) == 111 && size > sizeof(Adapter), 43);
     CHECK(GetAdaptersAddresses(0, 0, 0, 0, 0) == 87, 44);
     CHECK(GetAdaptersAddresses(0, 0, p, p, &size) == 87, 45);
+}
+typedef struct {
+    W family, port;
+    D flow;
+    B ip[16];
+    D scope;
+} Addr6;
+_Static_assert(sizeof(Addr6) == 28, "sockaddr_in6");
+static int loop6(SockAddr a) {
+    if (!a.p || a.size != 28 || a.p->family != 23)
+        return 0;
+    Addr6 *v = (Addr6 *)a.p;
+    for (D i = 0; i < 15; i++)
+        if (v->ip[i])
+            return 0;
+    return v->ip[15] == 1;
+}
+static void ipv6(int local) {
+    D size = 0;
+    CHECK(GetAdaptersAddresses(23, 16, 0, 0, &size) == 111 && size < sizeof storage, 50);
+    Adapter *p = (Adapter *)storage.space;
+    size = sizeof storage;
+    CHECK(!GetAdaptersAddresses(23, 16, 0, p, &size), 51);
+    D index = 0;
+    for (Adapter *a = p; a; a = a->next) {
+        if (a->kind != 24)
+            continue;
+        for (Unicast *u = a->unicast; u; u = u->next)
+            if (loop6(u->address) && u->bits == 128)
+                index = a->v6;
+    }
+    CHECK(index, 52);
+    Addr6 addr = {.family = 23};
+    addr.ip[15] = 1;
+    D route = 0;
+    CHECK(!GetBestInterfaceEx((Addr *)&addr, &route) && route == index, 53);
+    if (!local)
+        return;
+    CHECK(p->index == index && p->up == 1 && (p->flags & 0x180) == 0x180 && p->v6metric, 54);
+    CHECK(p->unicast && !p->unicast->next && loop6(p->unicast->address), 55);
+    CHECK(p->prefix && !p->prefix->next && p->prefix->bits == 128 && loop6(p->prefix->address), 56);
+    route = 999;
+    addr.flow = 1;
+    CHECK(GetBestInterfaceEx((Addr *)&addr, &route) == 50 && route == 999, 57);
+    addr.flow = 0;
+    addr.scope = index;
+    CHECK(GetBestInterfaceEx((Addr *)&addr, &route) == 1003 && route == 999, 58);
+    addr.scope = 0;
+    addr.ip[15] = 2;
+    CHECK(GetBestInterfaceEx((Addr *)&addr, &route) == 1003 && route == 999, 59);
+    addr.ip[15] = 1;
+    addr.ip[10] = addr.ip[11] = 255;
+    addr.ip[12] = 127;
+    CHECK(GetBestInterfaceEx((Addr *)&addr, &route) == 1003 && route == 999, 60);
+    size = 0;
+    CHECK(GetAdaptersAddresses(0, 16, 0, 0, &size) == 111 && size && size < sizeof storage, 61);
+    storage.space[0] = storage.space[size] = 0xa5;
+    D need = size--;
+    CHECK(GetAdaptersAddresses(0, 16, 0, p, &size) == 111 && size == need && storage.space[0] == 0xa5, 62);
+    CHECK(!GetAdaptersAddresses(0, 16, 0, p, &size) && storage.space[need] == 0xa5, 63);
+    Unicast *u = p->unicast;
+    Prefix *r = p->prefix;
+    CHECK(u && u->bits == 32 && u->address.p->ip == 0x0100007f && u->next && !u->next->next &&
+              u->next->bits == 128 && loop6(u->next->address),
+          64);
+    CHECK(r && r->bits == 32 && r->address.p->ip == 0x0100007f && r->next && !r->next->next &&
+              r->next->bits == 128 && loop6(r->next->address),
+          65);
+    size = sizeof storage;
+    CHECK(!GetAdaptersAddresses(23, 17, 0, p, &size) && !p->unicast && p->prefix &&
+              loop6(p->prefix->address) && !p->prefix->next,
+          66);
 }
 void start(void) {
     const W *cmd = GetCommandLineW();
@@ -182,6 +254,7 @@ void start(void) {
     info(p);
     if (local)
         private_checks(p);
+    ipv6(local);
     table(index);
     params(local);
     ExitProcess(0);

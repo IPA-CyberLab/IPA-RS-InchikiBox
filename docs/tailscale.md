@@ -23,7 +23,7 @@ build/inchiki --args 'Dnscache iphlpsvc netprofm WinHttpAutoProxySvc msiserver T
 | SCM 登録名 | 手元で確認した機能 | 自作 x64・ARM64 PE の状態 |
 |---|---|---|
 | Dnscache | セッション内 A、PTR、正の応答の期限管理 | 4 実行中 |
-| iphlpsvc | IPv4 テーブルから宛先の最長一致経路を選択 | 4 実行中 |
+| iphlpsvc | IPv4 テーブルと IPv6 ユニキャストのプレフィックスから宛先の最長一致経路を選択 | 4 実行中 |
 | netprofm | 仮想アダプターごとの接続状態と機器全体の照会 | 4 実行中 |
 | WinHttpAutoProxySvc | WPAD 候補の有無を検査。現在は未検出 12180 | 4 実行中 |
 | msiserver | この起動設定では無効 | 未登録 1060 |
@@ -621,3 +621,7 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 2026-12-29。ソケットのイベントと完了ポートを実装した後の Linux x86-64 で、公式 1.106.6 両媒体へのインストール要求を再検査。2 種類の自作クライアントと両サービスの 4 条件とも手順 337、型 257、28 完了、36 スキップ、`no-approved-dll`、MsiInstallProduct=50。承認を追加していない。外部通信、公式アプリの実行、サービス起動、登録名の取得は未達。
 
 [7dcf7562、Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52416155312/job/162140133960) と [b6896174、同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419576513/job/162151787372) は ARM64 媒体で TSCA と Wix4UtilCA_A64 の CMS、PE ハッシュが一致。署名者証明書はそれぞれ前述の x64 用と同一。RFC 3161 が結び付いた時刻は TSCA が 2026-12-15 01:43:31 UTC、Wix4UtilCA_A64 が 2025-08-28 21:45:18 UTC で発行者の有効期間内。当時のチェーンは両方とも時刻認証局と発行者のキャッシュが不足しており、失効は未確認。インストール操作を実行した結果には含めない。
+
+### IPv6 の経路照会を追加したサービスでの確認
+
+2026-12-29。両 ISA の自作 iphlpsvc と msiserver で ::1/128 の照会を試験した。手元の Linux x86-64 で、公式 1.106.6 MSI を読み取り専用とした上で `--install-service` による導入を再試験。自作クライアントとサービスの全 4 組が 28 件処理、36 件スキップ後に手順 337 の `Wix4QueryNativeMachine_X64` または `Wix4QueryNativeMachine_A64` で 50（`no-approved-dll`）を返した。状態の先頭 262144 バイトは変更なし。公式 DLL の実行、製品の登録、外部接続は行っていない。

@@ -1,24 +1,21 @@
 #include "networkquery.h"
-// The session broker has one IPv4 unicast endpoint and no default route.
+// The session broker has one dual-stack loopback interface and no default route.
 // Addresses embedded in results are *guest* addresses in the caller's
 // buffer. No host adapter enumeration, resolver configuration, or I/O.
 enum {
-    IpIndex = 1,
     IpLoopback = 24,
     IpInvalid = 87,
     IpOverflow = 111,
     IpTooSmall = 122,
-    IpNoData = 232,
     IpNoRoute = 1003,
     IpAdapterBytes = 448,
     IpUnicastBytes = 64,
     IpPrefixBytes = 40,
-    IpSockBytes = 16,
     IpNameBytes = 39
 };
 #define IP_LUID (((u64)IpLoopback << 48) | ((u64)IpIndex << 24))
 static const char ip_alias[] = "InchikiBox Loopback";
-static const char ip_description[] = "InchikiBox IPv4 Loopback";
+static const char ip_description[] = "InchikiBox Dual Stack Loopback";
 static u32 ip_local_v4(void) {
     return __builtin_bswap32(NetLocalAddress);
 }
@@ -60,15 +57,48 @@ static unsigned ip_reserve(u64 addr, u64 size, unsigned required, unsigned code,
     return 0;
 }
 // Both the unicast and prefix lists have a SOCKET_ADDRESS at offset 16.
-static u8 *ip_list_entry(u8 *buf, u64 addr, unsigned slot, unsigned offset, unsigned length) {
-    u8 *entry = buf + offset;
-    encode(buf + slot, 8, addr + offset);
-    encode(entry, 4, length);
-    encode(entry + 16, 8, addr + offset + length);
-    encode(entry + 24, 4, IpSockBytes);
-    encode(entry + length, 2, 2);
-    encode(entry + length + 4, 4, ip_local_v4());
-    return entry;
+// A sizing pass and an encoding pass use identical layout rules.
+static unsigned ip_list(u8 *buf, u64 addr, unsigned slot, unsigned offset, unsigned length,
+                        unsigned family) {
+    for (unsigned i = 0; i != 2; i++) {
+        unsigned af = i ? NetInet6 : 2;
+        if (family && family != af)
+            continue;
+        unsigned bytes = i ? 28 : 16, bits = i ? 128 : 32;
+        if (buf) {
+            u8 *entry = buf + offset, *sa = entry + length;
+            encode(buf + slot, 8, addr + offset);
+            encode(entry, 4, length);
+            encode(entry + 16, 8, addr + offset + length);
+            encode(entry + 24, 4, bytes);
+            encode(sa, 2, af);
+            if (i)
+                sa[23] = 1;
+            else
+                encode(sa + 4, 4, ip_local_v4());
+            if (length == IpUnicastBytes) {
+                encode(entry + 4, 4, 1);  // eligible local address
+                encode(entry + 32, 4, 2); // well-known prefix and suffix
+                encode(entry + 36, 4, 2);
+                encode(entry + 40, 4, 4); // preferred
+                memset(entry + 44, 255, 12);
+                entry[56] = bits;
+            } else {
+                encode(entry + 32, 4, bits);
+            }
+        }
+        slot = offset + 8;
+        offset += length + ((bytes + 7) & ~7u);
+    }
+    return offset;
+}
+static unsigned ip_lists(u8 *buf, u64 addr, unsigned family, unsigned flags) {
+    unsigned offset = IpAdapterBytes;
+    if (!(flags & 1))
+        offset = ip_list(buf, addr, 24, offset, IpUnicastBytes, family);
+    if (flags & 16)
+        offset = ip_list(buf, addr, 176, offset, IpPrefixBytes, family);
+    return offset;
 }
 static u32 ip_adapters(const u64 *a) {
     u32 family = a[0], flags = a[1];
@@ -76,22 +106,12 @@ static u32 ip_adapters(const u64 *a) {
         return IpInvalid;
     if (flags & ~0x5ffu)
         return 50;
-    if (family == 23)
-        return IpNoData;
-    unsigned need = IpAdapterBytes, unicast = 0, prefix = 0;
-    if (!(flags & 1)) {
-        unicast = need;
-        need += IpUnicastBytes + IpSockBytes;
-    }
-    if (flags & 16) {
-        prefix = need;
-        need += IpPrefixBytes + IpSockBytes;
-    }
-    unsigned description = need, alias = description + 2 * sizeof ip_description;
+    u64 addr = a[3];
+    unsigned description = ip_lists(0, addr, family, flags);
+    unsigned alias = description + 2 * sizeof ip_description;
     unsigned suffix = alias + (flags & 32 ? 0 : 2 * sizeof ip_alias);
     unsigned name = suffix + 2;
-    need = name + IpNameBytes;
-    u64 addr = a[3];
+    unsigned need = name + IpNameBytes;
     u8 *buf;
     unsigned code = ip_reserve(addr, a[4], need, IpOverflow, &buf);
     if (code)
@@ -107,29 +127,19 @@ static u32 ip_adapters(const u64 *a) {
         encode(buf + 72, 8, addr + alias);
         ip_write_name(buf + alias, 1, ip_alias);
     }
-    encode(buf + 92, 4, 0x90);           // IPv4 enabled, no multicast
-    encode(buf + 96, 4, FileBytes + 28); // UDP payload and headers
+    encode(buf + 92, 4, 0x190);          // IPv4 and IPv6 enabled, no multicast
+    encode(buf + 96, 4, FileBytes + 48); // UDP payload and headers
     encode(buf + 100, 4, IpLoopback);
     encode(buf + 104, 4, 1);    // IfOperStatusUp
+    encode(buf + 108, 4, IpIndex);
     encode(buf + 184, 8, ~0ul); // unknown line speeds
     encode(buf + 192, 8, ~0ul);
     encode(buf + 216, 4, 1);
+    encode(buf + 220, 4, 1);
     encode(buf + 224, 8, IP_LUID);
     encode(buf + 248, 4, 1); // default compartment
     encode(buf + 268, 4, 1); // dedicated
-    if (unicast) {
-        u8 *p = ip_list_entry(buf, addr, 24, unicast, IpUnicastBytes);
-        encode(p + 4, 4, 1);  // eligible local address
-        encode(p + 32, 4, 2); // well-known prefix and suffix
-        encode(p + 36, 4, 2);
-        encode(p + 40, 4, 4); // preferred
-        memset(p + 44, 255, 12);
-        p[56] = 32; // broker permits exactly one destination
-    }
-    if (prefix) {
-        u8 *p = ip_list_entry(buf, addr, 176, prefix, IpPrefixBytes);
-        encode(p + 32, 4, 32);
-    }
+    ip_lists(buf, addr, family, flags);
     return 0;
 }
 static int ip_matches_alias(u64 addr) {
@@ -220,25 +230,34 @@ static u32 iphelper_api(unsigned id, const u64 *a) {
     }
     case ApiGetBestInterface:
     case ApiGetBestInterfaceEx: {
-        u32 dst = a[0];
         if (!a[1])
             return IpInvalid;
+        Message m = {.op = NetworkQuery, .a = RoutePort, .b = (u32)a[0]};
         if (id == ApiGetBestInterfaceEx) {
             if (!a[0])
                 return IpInvalid;
             const u8 *p = access_at(a[0], 16, R);
-            if (decode(p, 2) != 2)
+            if (decode(p, 2) == NetInet6) {
+                p = access_at(a[0], 28, R);
+                if (decode(p + 4, 4))
+                    return 50;
+                m.b = decode(p + 24, 4);
+                m.c = NetInet6;
+                m.n = 16;
+                memcpy(m.data, p + 8, 16);
+            } else if (decode(p, 2) == 2) {
+                m.b = decode(p + 4, 4);
+            } else {
                 return 50;
-            dst = decode(p + 4, 4);
+            }
         }
         if (delegated_network()) {
-            u32 index;
-            code = network_query(RoutePort, dst, 0, &index);
+            code = rpc(&m);
             if (!code)
-                save(a[1], 4, index);
+                save(a[1], 4, m.a);
             return code;
         }
-        if (dst != ip_local_v4())
+        if (!ip_route_exists(&m))
             return IpNoRoute;
         save(a[1], 4, IpIndex);
         return 0;

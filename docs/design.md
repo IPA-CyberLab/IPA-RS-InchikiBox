@@ -1615,7 +1615,7 @@ OSI 下位層から入力と描画までを [専用のプロセス](../rdp/serve
 
 ## IP Helper とセッション内の経路
 
-Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-28 に確認した。仲介プロセスが受け付ける IPv4 の 127.0.0.1 だけをプレフィックス長 32 で列挙する。これは InchikiBox 固有の構成で、ホストの経路表や DNS 設定は読み取らない。IPv6、マルチキャスト、デフォルト経路、アダプター追加、アドレス変更通知は未実装。
+Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-28 に確認した。初版では 127.0.0.1/32 を列挙した。IPv6 対応は後述。これは InchikiBox 固有の構成で、ホストの経路表や DNS 設定は読み取らない。マルチキャスト、デフォルト経路、アダプター追加、アドレス変更通知は未実装。
 
 - [GetAdaptersAddresses](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses) の長さは Windows 64 ビットの [アダプター](https://learn.microsoft.com/en-us/windows/win32/api/iptypes/ns-iptypes-ip_adapter_addresses_lh)、[ユニキャスト](https://learn.microsoft.com/en-us/windows/win32/api/iptypes/ns-iptypes-ip_adapter_unicast_address_lh)、[プレフィックス](https://learn.microsoft.com/en-us/windows/win32/api/iptypes/ns-iptypes-ip_adapter_prefix_xp) と指定された文字列、アドレスから算出する。リンク先もすべて同じゲスト出力バッファー内に置く。
 - [GetIpAddrTable](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getipaddrtable)、[GetNetworkParams](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getnetworkparams)、[GetBestInterface](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getbestinterface) で同じ識別子、アドレスや内部名を使う。[NET_LUID](https://learn.microsoft.com/en-us/windows/win32/api/ifdef/ns-ifdef-net_luid_lh) と [GUID](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-convertinterfaceluidtoguid) はゲストの名前空間で生成する。
@@ -2372,3 +2372,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 [WSAEventSelect](https://learn.microsoft.com/en-us/windows/desktop/api/winsock2/nf-winsock2-wsaeventselect) はソケットを非ブロッキングにし、仲介プロセス内でイベントへの参照、通知対象、通知可能な事象と発生済みの記録を別々に持つ。[WSAEnumNetworkEvents](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaenumnetworkevents) は 44 バイトの結果を返し、記録の消去と指定イベントのリセットを同じ要求で行う。イベントの指定がなければ信号を変えない。入力または受理の再試行で残っているデータや未受理の接続を再通知する。書き込みは初回と送信が 10035 で失敗した後の空き通知。TCP の通常の切断は受信済みのバイトを取り出してから通知。accept はリスナーの通知対象とイベントを引き継ぐ。通知を解除してからブロッキングへ戻す。
 
 仮想 TCP の接続判定はその場で行う。FD_CONNECT と FD_CLOSE のエラー欄、通知順、FD_WRITE の発生時刻は実 Windows との詳細比較が残る。緊急データ、アドレス変更や経路変更の通知は扱わない。
+
+### IPv6 のインターフェースと経路
+
+2026-12-29。Windows 11 26H2 の x64、ARM64 向け。Winsock が利用できる 127.0.0.1/32 と ::1/128 を [GetAdaptersAddresses](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses) の同じインターフェースで返す。AF_UNSPEC は両方、AF_INET と AF_INET6 は各 1 件。サイズ照会と書き込みで同じ配置手順を使う。[SOCKET_ADDRESS](https://learn.microsoft.com/en-us/windows/win32/api/ws2def/ns-ws2def-socket_address) は末尾の整列用の余白を含めず、[SOCKADDR_IN6_LH](https://learn.microsoft.com/en-us/windows/win32/api/ws2ipdef/ns-ws2ipdef-sockaddr_in6_lh) は 28 バイト。アダプターの両有効フラグ、メトリック、インデックスを設定する。IPv4 専用の GetIpAddrTable は従来通り。
+
+[GetBestInterfaceEx](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getbestinterfaceex) の IPv6 問い合わせではスコープと宛先 16 バイトだけを iphlpsvc のポートに渡す。サービス側は稼働中のアダプターから優先状態のユニキャストを調べ、プレフィックスの最長一致を選ぶ。仲介側は成功応答をセッション固有の宛先・インターフェースと再照合する。直接照会にも同じ到達範囲を適用した。非ゼロのフロー情報は未対応の 50、スコープ指定、外部宛て、IPv4 射影アドレスはこの構成で経路なしの 1003。ホストのアダプターや接続経路は公開しない。

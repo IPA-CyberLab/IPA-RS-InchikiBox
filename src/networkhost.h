@@ -2,7 +2,8 @@
 // The application in slot 0 remains behind its start barrier until all
 // selected ServiceMain threads are running AND waiting for real work.
 enum {
-    ResolverPort,
+    IpIndex = 1,
+    ResolverPort = 0,
     RoutePort,
     ProfilePort,
     ProxyPort,
@@ -100,6 +101,12 @@ static void net_host_disconnect(unsigned owner) {
 // Single synchronous caller. The host cannot select a destination process,
 // replay a completion, acknowledge another service's request, or supply
 // variable-length reply data. Original guest pointers never cross this port.
+static int ip_route_exists(const Message *m) {
+    if (!m->c)
+        return !m->n && m->b == __builtin_bswap32(NetLocalAddress);
+    return m->c == NetInet6 && m->n == 16 && !m->b && !decode(m->data, 8) &&
+           !decode(m->data + 8, 7) && m->data[15] == 1;
+}
 static int request_valid(const Message *m) {
     if (m->op == ResolveDns) {
         if (m->n < 2 || m->n > DnsNameLimit || m->data[m->n - 1])
@@ -122,7 +129,9 @@ static int request_valid(const Message *m) {
                 return 0;
         return 1;
     }
-    return m->op == NetworkQuery && !m->n && m->a > ResolverPort && m->a < NetworkPorts;
+    if (m->op == NetworkQuery && m->a == RoutePort)
+        return (!m->c && !m->n) || (m->c == NetInet6 && m->n == 16);
+    return m->op == NetworkQuery && !m->n && m->a > RoutePort && m->a < NetworkPorts;
 }
 static int net_host_submit(unsigned owner, Message *m) {
     if (!network_services || owner || net_host.phase != NetServing || net_host.active ||
@@ -188,7 +197,8 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
             q->b = detail;
             q->c = type;
         } else {
-            if ((index == RoutePort && !value) || (index == ProfilePort && value > 5) ||
+            if ((index == RoutePort && (value != IpIndex || detail || !ip_route_exists(q))) ||
+                (index == ProfilePort && value > 5) ||
                 (index == ProxyPort && value != 1))
                 return 13;
             q->a = value;
