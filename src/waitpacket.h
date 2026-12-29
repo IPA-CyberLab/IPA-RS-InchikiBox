@@ -5,7 +5,10 @@
 enum {
     WaitPacketSlots = 16,
     WaitPacketBytes = 40,
-    PacketAll = 0x1f0001,
+    PacketValid = 0x1f0001,
+    PacketAll = 0xf0001,
+    PacketGenericAccess = 0x20001,
+    PacketMaximum = 0x02000000,
     PacketGenericAll = 0x10000000,
     PacketCancelled = 0xc0000120u,
     PacketPending = 0x103,
@@ -97,11 +100,16 @@ static u32 wait_packet_request(unsigned owner, Message *m) {
     if (m->op == NewWaitPacket) {
         if (handle)
             return NtBadParameter;
-        // Map GENERIC_ALL only to the operations of this unnamed
-        // packet. It confers no rights on a target event or IOCP.
-        if (m->a & ~(PacketGenericAll | PacketAll))
+        // Only for a fresh unnamed packet in the caller's own table.
+        // SYNCHRONIZE survives an explicit request but is not implied
+        // by GENERIC_ALL. Do not grant security or reserved access bits.
+        if (m->a & 0x0de00000u)
             return NtUnsupported;
-        u32 rights = m->a & PacketGenericAll ? PacketAll : m->a;
+        u32 rights = m->a & PacketValid;
+        if (m->a & (PacketGenericAll | PacketMaximum))
+            rights |= PacketAll;
+        if (m->a & 0xe0000000u)
+            rights |= PacketGenericAccess;
         unsigned index = free_slot(owner, OpenCount);
         if (index == OpenCount)
             return NtTooManyHandles;
@@ -117,11 +125,25 @@ static u32 wait_packet_request(unsigned owner, Message *m) {
         return NtInsufficientResources;
     }
     Handle *h = lookup(owner, handle);
-    if (!h || !h->packet)
+    if (!h)
+        return NtBadHandle;
+    WaitPacket *w = h->packet;
+    if (m->op == QueryWaitPacket) {
+        if (m->a)
+            return NtBadParameter;
+        if (!w)
+            return NtUnsupported;
+        m->value = h->rights;
+        m->a = w->refs;
+        // Include this transient query and a retained association.
+        m->b = w->refs + 1 + !!w->port;
+        m->inherit = !!(h->flags & ProtectClose);
+        return 0;
+    }
+    if (!w)
         return NtBadHandle;
     if (!(h->rights & 1))
         return NtAccessDenied;
-    WaitPacket *w = h->packet;
     if (m->op == CancelWaitPacket)
         return m->a <= 1 ? cancel_wait_packet(w, m->a) : NtBadParameter;
     if (m->op != BindWaitPacket)
@@ -144,8 +166,7 @@ static u32 wait_packet_request(unsigned owner, Message *m) {
     u64 info = decode(m->data + 32, 8);
     if (info > 0xffffffffu)
         return NtUnsupported;
-    w->entry = (PortEntry){decode(m->data + 16, 8), decode(m->data + 24, 8), m->a,
-                           (u32)info, 0, 0};
+    w->entry = (PortEntry){decode(m->data + 16, 8), decode(m->data + 24, 8), m->a, (u32)info, 0, 0};
     w->target = o;
     ++o->refs;
     w->port = p;

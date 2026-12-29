@@ -258,7 +258,8 @@ enum {
     NewWaitPacket,
     BindWaitPacket,
     CancelWaitPacket,
-    LastRequest = CancelWaitPacket,
+    QueryWaitPacket,
+    LastRequest = QueryWaitPacket,
     Chunk = 256
 };
 enum {
@@ -894,7 +895,7 @@ static void object_request(unsigned owner, Message *msg) {
         }
         return;
     }
-    if (msg->op >= NewWaitPacket && msg->op <= CancelWaitPacket) {
+    if (msg->op >= NewWaitPacket && msg->op <= QueryWaitPacket) {
         msg->c = wait_packet_request(owner, msg);
         msg->n = 0;
         return;

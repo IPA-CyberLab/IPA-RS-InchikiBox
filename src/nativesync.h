@@ -88,7 +88,39 @@ static u32 native_wait_packet(unsigned id, const u64 *a) {
         save(out, id == ApiNtCreateWaitCompletionPacket ? 8 : 1, result);
     return m.c;
 }
+// PUBLIC_OBJECT_BASIC_INFORMATION for private wait-completion packets.
+// Return scalar counts, never broker object addresses or uninitialized data.
+static u32 native_object_info(const u64 *a) {
+    enum { BasicBytes = 56 };
+    if ((u32)a[1])
+        return NtUnsupported;
+    if (a[4])
+        access_at(a[4], 4, W);
+    if ((u32)a[3] < BasicBytes) {
+        if (a[4])
+            save(a[4], 4, BasicBytes);
+        return NtShort;
+    }
+    if (!a[2])
+        return NtFault;
+    access_at(a[2], BasicBytes, W);
+    Message m = {.op = QueryWaitPacket, .value = a[0]};
+    u64 granted = rpc(&m);
+    if (m.c)
+        return m.c;
+    save(a[2], 4, m.inherit);
+    save(a[2] + 4, 4, granted);
+    save(a[2] + 8, 4, m.a);
+    save(a[2] + 12, 4, m.b);
+    for (unsigned i = 16; i < BasicBytes; i += 8)
+        save(a[2] + i, 8, 0);
+    if (a[4])
+        save(a[4], 4, BasicBytes);
+    return 0;
+}
 static u32 native_sync(unsigned id, const u64 *a) {
+    if (id == ApiNtQueryObject)
+        return native_object_info(a);
     if (id == ApiRtlWakeAddressSingle || id == ApiRtlWakeAddressAll) {
         wake_address(a[0], id == ApiRtlWakeAddressSingle);
         return 0;

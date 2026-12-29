@@ -693,7 +693,7 @@ static void handle_request(unsigned i) {
     if (armed_timers && (m->op == BeginWait || m->op == SignalWait || m->op == ReadPort ||
                          m->op == BindWaitPacket || m->op == CancelWaitPacket))
         expire_timers(monotonic());
-    if (m->op >= NewWaitPacket && m->op <= CancelWaitPacket) {
+    if (m->op >= NewWaitPacket && m->op <= QueryWaitPacket) {
         object_request(i, m);
         respond(c);
         return;

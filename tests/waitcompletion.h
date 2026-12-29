@@ -30,11 +30,26 @@ static u32 cancel_status(u64 h, unsigned remove) {
 static void test_wait_packets(void) {
     u64 port = wait_object(CreatePort, 0, 0);
     u64 event = wait_object(OpenEvent, 0, 0);
-    CHECK(object_reply((Message){.op = NewWaitPacket, .a = PacketGenericAll | 0x40}).c ==
-          NtUnsupported);
-    u64 full = wait_object(NewWaitPacket, PacketGenericAll, 0);
+    CHECK(object_reply((Message){.op = NewWaitPacket, .a = 0x01000000}).c == NtUnsupported);
+    u64 full = wait_object(NewWaitPacket, PacketGenericAll | 0x40, 0);
+    Message query = {.op = QueryWaitPacket, .value = full, .error = 125};
+    Message info = query;
+    object_request(1, &info);
+    CHECK(info.c == NtBadHandle && !info.value && !info.a && !info.b);
+    info = object_reply(query);
+    CHECK(!info.c && info.value == PacketAll && info.a == 1 && info.b == 2 && !info.inherit &&
+          info.error == 125);
+    CHECK(object_reply((Message){.op = QueryWaitPacket, .value = event}).c == NtUnsupported);
+    CHECK(object_reply((Message){.op = QueryWaitPacket, .value = full, .a = 1}).c ==
+          NtBadParameter);
+    CHECK(object_reply((Message){.op = QueryWaitPacket, .value = full, .n = 1}).c ==
+          NtBadParameter);
     CHECK(lookup(0, full)->rights == PacketAll && cancel_status(full, 1) == PacketCancelled);
     CHECK(!object_reply(associate_request(full, port, event, 0)).c && !cancel_status(full, 1));
+    close_wait_object(full);
+    CHECK(object_reply(query).c == NtBadHandle);
+    full = wait_object(NewWaitPacket, PacketMaximum | 0x100000, 0);
+    CHECK(lookup(0, full)->rights == PacketValid);
     close_wait_object(full);
     u64 primary = wait_object(NewWaitPacket, 1, 0);
     u64 second = wait_object(NewWaitPacket, 0x1f0001, 0);
@@ -53,7 +68,10 @@ static void test_wait_packets(void) {
     bad = bind;
     encode(bad.data, 8, event);
     CHECK(object_reply(bad).c == NtBadHandle);
-    u64 limited = wait_object(NewWaitPacket, 0, 0);
+    u64 limited = wait_object(NewWaitPacket, 0x40, 0);
+    info = object_reply((Message){.op = QueryWaitPacket, .value = limited});
+    CHECK(!info.c && !info.value && info.a == 1);
+    CHECK(object_reply(associate_request(limited, port, event, 0)).c == NtAccessDenied);
     CHECK(cancel_status(limited, 1) == NtAccessDenied);
     close_wait_object(limited);
     CHECK(cancel_status(limited, 1) == NtBadHandle);
@@ -66,6 +84,9 @@ static void test_wait_packets(void) {
     Message done = object_reply(bind);
     CHECK(!done.c && !done.value && !done.n && done.error == 123);
     CHECK(p->refs == 2 && p->reserved == 1 && o->refs == 2 && o->waiting);
+    query.value = dup.value;
+    info = object_reply(query);
+    CHECK(!info.c && info.value == 1 && info.a == 2 && info.b == 4);
     CHECK(object_reply(bind).c == PacketBusy);
     close_wait_object(primary);
     CHECK(p->reserved == 1 && cancel_status(dup.value, 0) == 0 && !p->reserved);

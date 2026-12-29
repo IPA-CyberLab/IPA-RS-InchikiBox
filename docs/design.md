@@ -2761,3 +2761,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 ### デバッガーのないゲストのデバッグ出力
 
 2026-12-29。[OutputDebugStringW](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringw)（2024-02-22）、[A](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringa)（2023-02-09）と [IsDebuggerPresent](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-isdebuggerpresent) を参照。プロセス用とシステム用の双方にデバッガーの受信先がない。戻り値なしの 2 関数はゲスト文字列にアクセスせず、外部出力も行わない。PEB のフラグを変更してもホストへの出力経路は発生しない。デバッガーの接続、通知イベント、文字列変換とデバッグ例外の観測は対象外。
+
+### 無名の待機完了パケットに付与される権限
+
+2026-12-29。[NtQueryObject](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryobject)、[汎用権限](https://learn.microsoft.com/en-us/windows/win32/secauthz/generic-access-rights) と補助参照 Server 2025 の自作 `packetaccess` で観測。新しく作る当人専用のパケットだけで GENERIC_ALL と MAXIMUM_ALLOWED を `0x000f0001`、他の汎用ビットを `0x00020001` に展開。明示要求時の SYNCHRONIZE は残し、対象外の種類固有ビットを付与しない。システムセキュリティと予約済み上位ビットは範囲外。対象、ポート、他プロセスへの権限を追加しない。
+
+`NtQueryObject` はこの種類の ObjectBasicInformation のみ。仲介が所有、ハンドルの世代、閉鎖保護、実効権限を確認し、56 バイトの公開構造体を組み立てる。権限 0 でも自己照会は可能。HandleCount は有効なハンドル数、PointerCount はそれに照会中の一時参照と関連付け中の 1 件を加えた仮想値。予約領域はゼロ。内部のカウントや非公開領域まで Windows に一致するとは扱わない。
