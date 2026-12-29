@@ -723,6 +723,52 @@ static void check_io_turn(void) {
     thread_count = count;
     running = prior;
 }
+// Exercise the production acquisition loop with synthetic batches. There
+// is no reader override or test mode in the worker build.
+static unsigned entropy_calls, entropy_case;
+static long fake_entropy(unsigned op, void *dest, unsigned n, unsigned flags) {
+    CHECK(op == (Audit == 0xc000003e ? 318 : 278) && !flags && dest == &process_random);
+    CHECK(n == (dynamic_set ? sizeof process_random : 8 * (1 + InitialCookies)));
+    ++entropy_calls;
+    if (entropy_case == 1)
+        return -13;
+    if (entropy_case == 2)
+        return n - 1;
+    if (entropy_case == 3)
+        return n; // Remain all zero.
+    if (entropy_calls == 1)
+        return -4;
+    process_random.pointer = 0xbbcc001122334455ull;
+    for (unsigned i = 0; i < n / 8 - 1; ++i)
+        process_random.cookie[i] = i + 1;
+    if (entropy_calls == 2)
+        process_random.cookie[n / 8 - 2] = cookie_default;
+    if (entropy_calls == 3)
+        process_random.cookie[n / 8 - 2] = 0;
+    return n;
+}
+#pragma push_macro("call")
+#undef call
+#define call fake_entropy
+#include "../src/workerseed.h"
+#pragma pop_macro("call")
+static void entropy_batches(void) {
+    for (int use = 0; use < 2; ++use) {
+        dynamic_set = use;
+        for (entropy_case = 1; entropy_case <= 4; ++entropy_case) {
+            entropy_calls = 0;
+            memset(&process_random, 0, sizeof process_random);
+            long result = prepare_process_random();
+            CHECK(result == (entropy_case == 1 ? -13 : entropy_case < 4 ? -5 : 0));
+            CHECK(entropy_calls == (entropy_case <= 2 ? 1 : 4));
+            CHECK(pointer_mask == (entropy_case == 4 ? 0xbbcc001122334455ull : 0));
+            CHECK(!process_random.pointer);
+            pointer_mask = 0;
+        }
+    }
+    dynamic_set = 0;
+    memset(&process_random, 0, sizeof process_random);
+}
 static void image_cookies(void) {
     // Deliberately synthetic words. No live process values are read here.
     static u8 image[Page * 2];
@@ -732,27 +778,38 @@ static void image_cookies(void) {
     u64 at = m.va + Page + 8;
     for (unsigned i = 0; i <= LibraryLimit; ++i)
         process_random.cookie[i] = i + 1;
-    CHECK(valid_cookie_batch());
+    CHECK(valid_cookie_batch(InitialCookies));
     process_random.cookie[1] = 0xabcd000000000000ull;
-    CHECK(!valid_cookie_batch());
+    CHECK(!valid_cookie_batch(InitialCookies));
     process_random.cookie[1] = 0x12342b992ddfa232ull;
-    CHECK(!valid_cookie_batch());
+    CHECK(!valid_cookie_batch(InitialCookies));
     process_random.cookie[1] = 0xabcd000000000001ull;
-    CHECK(!valid_cookie_batch());
+    CHECK(!valid_cookie_batch(InitialCookies));
     for (unsigned i = 0; i <= LibraryLimit; ++i) {
         u64 seed = 0xcd127711ee31a001ull + i;
+        m.loader_cookie = m.activated = 0;
         process_random.cookie[i] = seed;
         encode(p, 8, 0);
         seed_image_cookie(&m, i, at);
-        CHECK(!decode(p, 8) && process_random.cookie[i] == seed);
+        activate_cookie(&m);
+        CHECK(!decode(p, 8) && process_random.cookie[i] == seed && !m.activated);
         encode(p, 8, 0xdefabc5634267503ull);
         seed_image_cookie(&m, i, at);
         CHECK(decode(p, 8) == 0xdefabc5634267503ull && process_random.cookie[i] == seed);
         encode(p, 8, 0x00002b992ddfa232ull);
         seed_image_cookie(&m, i, at);
         CHECK(!process_random.cookie[i]);
+        activate_cookie(&m);
+        CHECK(m.activated && !used_reloads);
         CHECK(decode(p, 8) == (arm ? seed : 0x00007711ee31a001ull + i));
     }
+    for (unsigned i = 0; i < ReloadCookies; ++i) {
+        process_random.cookie[InitialCookies + i] = 0x1122000044556677ull + i;
+        activate_cookie(&m);
+        CHECK(used_reloads == i + 1 && !process_random.cookie[InitialCookies + i]);
+        CHECK(decode(p, 8) == (arm ? 0x1122000044556677ull + i : 0x44556677ull + i));
+    }
+    used_reloads = 0;
 }
 static void guard_registers(void) {
     static u8 image[Page * 3];
@@ -799,6 +856,7 @@ static void guard_registers(void) {
     exe = original;
 }
 void boot(void) {
+    entropy_batches();
     check_io_turn();
     section_moves();
     unequal_image_slots();

@@ -943,6 +943,9 @@ foreach ($opt in $testOrder) {
                     # not remove it or count it as a successful second pass.
                     if ($p.ExitCode -ne 14 -or $trace) { throw "Original ordinal assertion $($p.ExitCode)" }
                 } elseif ($opt -eq 'guardload') {
+                    if ($guest -eq 'x86_64' -and $trace -cne 'two=1 high-clear=1 new=1') {
+                        throw "x64 guard reload"
+                    }
                     if ($p.ExitCode -ne 0 -or $trace -cnotmatch '^two=1 high-clear=[01] new=[01]$') {
                         throw "Guarded DLL step $($p.ExitCode)"
                     }

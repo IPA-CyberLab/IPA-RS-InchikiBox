@@ -2910,3 +2910,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 [02b9cc6a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460568790/job/162288215416) の singlejp では CT_CTYPE1 の合計 22110015、CT_CTYPE2 が 165136、CT_CTYPE3 が 535735112。手元の途中版の両 PE では 3 番目だけ 535453128 となった。[cpclass](../tests/cpclass/SHA256SUMS) で制御、ASCII の記号、半角片仮名を分けた合計と個別の属性を比較する。
 
 2026-12-29、Linux x86-64。[userlevel](../tests/userlevel/SHA256SUMS) は AMD64 で CS の特権レベル、ARM64 で CurrentEL の読み取りを試す。修正前はそれぞれ命令 0x8c、0xd5384250 が未対応、両方とも終了 255。Windows 参照環境では自作の読み取り命令の結果、例外件数、コード、引数の個数とフラグだけを出力する。
+
+### 保護付き DLL の再初期化
+
+2026-12-29、Linux x86-64。`tests/guard-reload` で x64 は `two=1 high-clear=1 new=1`、ARM64 は `two=1 high-clear=0 new=1`。[guardruns](../tests/guardruns/SHA256SUMS) の 2 重の参照取得と解放を 25 組まで実行し、26 組目で上限を検出した。`tests/systems.c` の合成入力で取得エラー、短い読み取り、割り込み、ゼロ、予約値、重複、再取得後の成功と打ち切りを検査。ホストの 64 ビットのマスクの維持と使用済みスロットの破棄も確認した。各テストの失敗時にも保護用乱数は表示しない。

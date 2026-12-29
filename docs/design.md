@@ -2592,3 +2592,9 @@ AMD64 ゲストでは検証済みのロード構成が指す既定値に限り�
 ### 特権レベルの照会
 
 [Arm A-profile Architecture Registers 2026-03 CurrentEL](https://support.arm.com/documentation/ddi0601/2026-03/AArch64-Registers/CurrentEL--Current-Exception-Level) は EL0 からの読み取りを Undefined と定める。Windows が [例外レコード](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) に変換する場合と仮想化する場合の違いを、自作の同じ命令とベクトル例外ハンドラーで調べる。例外の発生位置と保存されたコンテキストを照合し、対象の読み取りのときだけテスト内の次の命令に戻る。利用環境側の制御レジスターは読み出さない。
+
+### DLL の完全解放と再ロード時の保護
+
+2026-12-29、[Windows Server 2025 x64 による比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52460992405/job/162289572556) の guardload は `two=1 high-clear=1 new=1`。ロード構成の既定値をローダーが初期化した DLL に限り、2 回目以降の有効化で独立した乱数に更新する。データの復元後、TLS と DLL 通知より前に適用する。同一参照が残る LoadLibrary は再初期化しない。
+
+[Linux getrandom(2)](https://man7.org/linux/man-pages/man2/getrandom.2.html) の 256 バイト以内に収め、ワーカーの生成後、seccomp 前に通常 48 バイト、動的ロードが必要な場合は 240 バイトを取得する。再ロード 24 回分の乱数を予約し、不要な場合や使用のたびに破棄。使い切ったら診断を出して停止する。アプリの値は変更しない。フィルターにシステムコールを追加しない。

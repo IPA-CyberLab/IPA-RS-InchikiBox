@@ -1,18 +1,20 @@
 // Worker randomness is collected after fork, before syscall filtering.
 // Keep the Win32 pointer mask and every module's cookie independent.
+enum { InitialCookies = 1 + LibraryLimit, ReloadCookies = 24 };
+static unsigned used_reloads;
 static struct {
     u64 pointer;
-    u64 cookie[1 + LibraryLimit];
+    u64 cookie[InitialCookies + ReloadCookies];
 } process_random;
 static const u64 cookie_default = 0x00002b992ddfa232ull;
 static u64 guest_cookie(u64 value, int aarch64) {
     // The guest ABI governs the representation, independent of the Linux host.
     return aarch64 ? value : value & 0x0000ffffffffffffull;
 }
-static int valid_cookie_batch(void) {
+static int valid_cookie_batch(unsigned words) {
     // The machine is only known after reading the PE in the sandbox.
     // Require usable, distinct words in either representation beforehand.
-    for (unsigned i = 0; i <= LibraryLimit; ++i) {
+    for (unsigned i = 0; i < words; ++i) {
         u64 word = guest_cookie(process_random.cookie[i], 0);
         if (!word || word == cookie_default)
             return 0;
@@ -65,6 +67,27 @@ static void seed_image_cookie(Module *m, unsigned index, u64 address) {
         fail("missing worker entropy", index);
     process_random.cookie[index] = 0;
     encode(target, 8, seed);
+    m->loader_cookie = offset;
+}
+// A deferred DLL first uses its original loader seed. A later attach,
+// including a retry after a failed DllMain, must consume a new word
+// before running TLS callbacks or DLL code. Never overwrite an image's
+// own initialized guard or give the worker a new syscall at runtime.
+static void activate_cookie(Module *m) {
+    if (!m->loader_cookie)
+        return;
+    if (!m->activated) {
+        m->activated = 1;
+        return;
+    }
+    if (used_reloads >= ReloadCookies)
+        fail("guarded DLL reload limit", ReloadCookies);
+    unsigned i = InitialCookies + used_reloads++;
+    u64 seed = guest_cookie(process_random.cookie[i], arm);
+    if (!seed || seed == cookie_default)
+        fail("missing reload entropy", used_reloads);
+    process_random.cookie[i] = 0;
+    encode(image_table(m, m->loader_cookie, 8), 8, seed);
 }
 static void load_config(Module *m, unsigned index, unsigned characteristics, u64 sections,
                         unsigned count) {

@@ -107,6 +107,7 @@ static int activate_library(unsigned index) {
             fail("unexpected deferred module state", n);
         libraries[n].va = tables[n].deferred_base;
         copy_writable(n, 1);
+        activate_cookie(libraries + n);
         activate_tls(n, 1);
         add_loaded(SystemLimit + n);
     }

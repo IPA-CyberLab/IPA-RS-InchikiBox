@@ -3,6 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 tools/preflight build/inchiki
 (cd tests/gsformat && sha256sum -c --strict --quiet SHA256SUMS)
+(cd tests/guardruns && sha256sum -c --strict --quiet SHA256SUMS)
 (cd tests/guardload && sha256sum -c --strict --quiet SHA256SUMS)
 d=$(mktemp -d)
 trap 'for f in "$d"/*; do if [[ -f $f ]]; then unlink "$f"; fi; done; rmdir "$d"' EXIT
@@ -17,7 +18,16 @@ for arch in x86_64 aarch64; do
     timeout 15 build/inchiki --dynamic --dll "$guest/IBGuard.dll" "$guest/client.exe" \
         </dev/null >"$d/out" 2>"$d/err"
     [[ ! -s $d/err ]]
-    grep -Exq 'two=1 high-clear=[01] new=[01]' "$d/out"
+    grep -Exq 'two=1 high-clear=[01] new=1' "$d/out"
     if [[ $arch == x86_64 ]]; then grep -Fq 'high-clear=1' "$d/out"; fi
     echo "$arch guarded DLL $(cat "$d/out")"
+    timeout 20 build/inchiki --dynamic --dll "$guest/IBGuard.dll" "tests/guardruns/$arch.exe" \
+        </dev/null >"$d/out" 2>"$d/err"
+    [[ ! -s $d/out && ! -s $d/err ]]
+    status=0
+    timeout 20 build/inchiki --args '!' --dynamic --dll "$guest/IBGuard.dll" \
+        "tests/guardruns/$arch.exe" </dev/null >"$d/out" 2>"$d/err" || status=$?
+    [[ $status == 255 && ! -s $d/out ]]
+    grep -Fq 'guarded DLL reload limit' "$d/err"
+    echo "$arch 25 guarded loads, duplicate references and exhaustion passed"
 done

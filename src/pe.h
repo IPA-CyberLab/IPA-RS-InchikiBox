@@ -446,7 +446,12 @@ static void load_set(Blob *main_image, Blob *dependencies) {
     for (unsigned i = 0; i < library_count; i++)
         map_pe(dependencies + i, i + 1);
     // An unused per-image seed must not survive startup.
-    for (unsigned i = 0; i <= LibraryLimit; i++)
+    unsigned deferred_guard = 0;
+    if (dynamic_set)
+        for (unsigned i = 0; i < library_count; ++i)
+            deferred_guard |= libraries[i].loader_cookie;
+    unsigned clear = InitialCookies + (deferred_guard ? 0 : ReloadCookies);
+    for (unsigned i = 0; i < clear; ++i)
         ((volatile u64 *)process_random.cookie)[i] = 0;
     for (unsigned i = 0; i < library_count; i++)
         for (unsigned j = 0; j < tables[i].count; j++)
