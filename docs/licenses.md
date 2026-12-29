@@ -892,3 +892,5 @@ lockpool は自作の MIT 試験プログラムで、Clang、LLD、llvm-dlltool 
 failcode と codeparent は自作の MIT 試験 PE。公開命令、独自の C、API 宣言、既存の LLVM 18.1.3 を使用。第三者バイナリ、ランタイム、システムの障害報告画面を含めない。
 
 gsformat と latinclass は既存の gspreset と strprofile と同じビルド条件で作成した MIT の自作試験コード。LLVM 18.1.3。スタック検査の関数も手書きで、外部 CRT、Windows ヘッダー、Windows のデータファイルを取り込まない。
+
+singlejp は MIT の自作試験。既存の LLVM 18.1.3、手書きの API 宣言とインポート定義だけを使う。Windows のコードページファイルや NLS テーブルを取り込まない。

@@ -2867,3 +2867,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 保護用の値の形式と文字分類の比較準備
 
 [gsformat](../tests/gsformat/SHA256SUMS) は PE32+ のローダーが初期化する /GS の値の上位 16 ビットが全て 0 かと、コンパイラーが挿入した検査の回数だけを確認する。値は表示しない。[latinclass](../tests/latinclass/SHA256SUMS) は U+0000～00FF と Windows-1252 で追加される 27 文字を明示長で分類し、GetStringTypeW と GetStringTypeExW の一致、出力境界、分類の総和と個別のフラグを比較する。2026-12-29、手元 Linux x86-64、同じ x64 と ARM64 の試験 PE で修正前はどちらも `initialized=1 high-clear=0 checks=2`、文字分類は最初の呼び出しで失敗し終了 1。参照結果と照合する前の測定。
+
+### MSI の ANSI 版と日本語の 1 バイト文字の比較
+
+[94d20b43 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52458287462/job/162280743980) で msinames の機能、コンポーネント、展開先、展開元の戻り値と終端、バッファー不足時の長さが Linux x86-64 の両ゲストと一致。`tests/installer-choice` の比較対象に固定した。Windows 11 Arm 25H2 26200.10251 en-US（ジョブ 162260188778）でも msichoiceref の未登録機能の状態と条件を確認。
+
+[singlejp](../tests/singlejp/SHA256SUMS) は CP932 を明示し、先行バイトを除く 196 バイトを 1 つずつ通常変換と厳格変換に通す。0xA0 と 0xFD～FF は厳格変換が 1113 を返すときの書き込みも確認する。GetStringTypeW と GetStringTypeExW の分類を 3 種類比較し、外字の両端も観測する。2026-12-29、修正前の Linux x86-64 の両ゲストで変換は通過、最初の分類が未対応で終了 11。
