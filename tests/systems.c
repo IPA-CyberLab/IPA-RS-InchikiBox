@@ -823,6 +823,56 @@ static void entropy_batches(void) {
     dynamic_set = 0;
     memset(&process_random, 0, sizeof process_random);
 }
+// Inject short reads, interruptions and failures only into this unit.
+// Check erasure directly without ever printing or sampling live bytes.
+static unsigned source_step;
+static long test_source(unsigned op, u8 *dest, unsigned n, unsigned flags) {
+    CHECK(op == (Audit == 0xc000003e ? 318 : 278) && !flags);
+    switch (++source_step) {
+    case 1:
+        CHECK(n == 16384);
+        return -4;
+    case 2:
+        CHECK(n == 16384);
+        dest[0] = 5;
+        dest[1] = 6;
+        return 2;
+    case 3:
+        CHECK(n == 16382);
+        memset(dest, 9, n);
+        return n;
+    case 4:
+        return -13;
+    case 5:
+        return 0;
+    default:
+        return n + 1;
+    }
+}
+#pragma push_macro("call")
+#undef call
+#define call test_source
+#include "../src/guestentropy.h"
+#pragma pop_macro("call")
+static void random_bytes(void) {
+    CHECK(!give_entropy(STACK, 1));
+    CHECK(!prepare_entropy() && source_step == 3 && entropy_left == EntropyLimit);
+    CHECK(give_entropy(0, 0) && give_entropy(STACK, 3));
+    CHECK(load(STACK, 2) == 0x0605 && load(STACK + 2, 1) == 9);
+    CHECK(!guest_entropy[0] && !guest_entropy[1] && !guest_entropy[2] && guest_entropy[3] == 9);
+    CHECK(!give_entropy(0, ~0ul) && !give_entropy(0, EntropyLimit - 2));
+    CHECK(guest_entropy[3] == 9 && entropy_left == EntropyLimit - 3);
+    CHECK(give_entropy(STACK, EntropyLimit - 3) && !entropy_left && !give_entropy(STACK, 1));
+    for (unsigned i = 0; i < EntropyLimit; ++i)
+        CHECK(!guest_entropy[i]);
+    for (unsigned i = 0; i < 3; ++i) {
+        memset(guest_entropy, 3, EntropyLimit);
+        CHECK(prepare_entropy() == (i ? -5 : -13) && !entropy_left);
+        for (unsigned j = 0; j < EntropyLimit; ++j)
+            CHECK(!guest_entropy[j]);
+    }
+    memset(stack, 0, sizeof stack);
+}
 static void image_cookies(void) {
     // Deliberately synthetic words. No live process values are read here.
     static u8 image[Page * 2];
@@ -911,6 +961,7 @@ static void guard_registers(void) {
 }
 void boot(void) {
     entropy_batches();
+    random_bytes();
     check_io_turn();
     section_moves();
     unequal_image_slots();

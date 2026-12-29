@@ -170,12 +170,14 @@ function Invoke-RecordProbe {
                     throw "$Opt timeout"
                 }
                 $p.StandardOutput.BaseStream.CopyTo($memory)
-                # editclip/api.h reserves 20 for OpenClipboard in empty().
-                # The disposable desktop clipboard can be briefly owned by
-                # another process. Retry only this setup/cleanup condition.
-                if ($Opt -in $clipEdits -and $p.ExitCode -eq 20 -and $Attempt -lt 3 -and
+                # On the disposable desktop another process can hold the
+                # clipboard during empty() or the initial WM_COPY. Only
+                # editclock uses step 23 exclusively before its first note.
+                $clipboardBusy = ($Opt -in $clipEdits -and $p.ExitCode -eq 20) -or
+                                 ($Opt -eq 'editclock' -and $p.ExitCode -eq 23)
+                if ($clipboardBusy -and $Attempt -lt 3 -and
                     !$memory.Length -and !$dir.GetFileSystemInfos().Count) {
-                    Write-Warning "$Guest $Opt $Hash clipboard unavailable, attempt=$Attempt exit=20"
+                    Write-Warning "$Guest $Opt $Hash clipboard unavailable, attempt=$Attempt exit=$($p.ExitCode)"
                     Start-Sleep -Milliseconds (120 * $Attempt)
                     Invoke-RecordProbe -Opt $Opt -Path $Path -Hash $Hash -Folder $Folder -Attempt ($Attempt + 1)
                     return

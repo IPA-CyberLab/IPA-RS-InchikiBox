@@ -30,6 +30,7 @@ tests/fail-fast
 tests/denied-access
 tests/thread-stacks
 tests/shared-features
+tests/random-bytes
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout
 tests/counting

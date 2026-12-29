@@ -920,3 +920,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。インストーラーのメモリ再配置と境界・復元試験は既存の MIT 自作ローダーの変更。依存・配布対象の追加なし。
 
 2026-12-29。共有ページの部分実装、`tests/sharedcpu` と `tools/sharedcpu-probe` は MIT 自作。既存の LLVM 18.1.3 で CRT なし、Windows の共有ページやヘッダーを収録しない。新規依存なし。
+
+2026-12-29。`src/guestentropy.h`、乱数 API と `tests/randomapi` は自作 MIT。既存の Linux システムコールを起動時に使用。LLVM 18.1.3 で自作定義からインポート表を生成する。OS 付属の DLL、外部乱数ライブラリや新規の依存は組み込んでいない。

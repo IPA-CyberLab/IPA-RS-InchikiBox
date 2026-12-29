@@ -2647,3 +2647,9 @@ Linux のワーカー 32 MiB、ゲストの拡張スタック合計 8 MiB、再�
 Microsoft の [!kuser](https://learn.microsoft.com/en-us/windows-hardware/drivers/debuggercmds/-kuser)、[KUSER_SHARED_DATA](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data)、[IsProcessorFeaturePresent](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocessorfeaturepresent) を 2026-12-29 に確認。Windows 11 の両 64 ビット ABI で `0x7ffe0000+0x274` から始まる 64 要素の CPU 機能配列に限り、ユーザープロセスへ読み取り専用で公開する。34 番は ARMv8.1 のアトミック命令。値は自作のゲスト CPU プロファイルから生成する。ホストメモリのマッピングはない。
 
 ローダーは共有ページと重複する枠を選ばない。未実装の項目、配列境界をまたぐアクセス、書き込み、実行は拒否する。VirtualQuery の型と領域長は暫定値で、[自作 PE](../tests/sharedcpu/client.c) が公開 API との違いと属性だけを比較する。全ページを実装した扱いにはしない。
+
+### プロセス固有の乱数
+
+対象は Windows 11 Win64。Microsoft の [ProcessPrng、2025-07-14](https://learn.microsoft.com/en-us/windows/win32/seccng/processprng) と [BCryptGenRandom、2025-07-22](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom)、[Linux getrandom(2)](https://man7.org/linux/man-pages/man2/getrandom.2.html) を参照した。合成システムモジュール `bcryptprimitives.dll` に前者、`bcrypt.dll` にシステム推奨 RNG の後者を公開する。Windows のプロバイダーや認証取得状況との一致は未検証。
+
+初期化と同時にワーカーごとに独立した 16 KiB を getrandom で取得する。clone 後、seccomp 適用前のみ。短い取得と EINTR を処理して全量が揃うまで公開しない。イメージのガード値、CRT の rand、他プロセスとは別枠。渡し先の全範囲を検証し、消費後の領域を消去する。供給を繰り返さず、予算を超えたら BCrypt では STATUS_QUOTA_EXCEEDED、失敗を返す規約のない ProcessPrng では書き込み前に停止する。任意のプロバイダー指定や長時間セッションでの補充は未実装。暗号用途への適合や VPN 稼働を保証しない。

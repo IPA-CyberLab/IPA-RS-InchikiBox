@@ -2932,3 +2932,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 で `tests/systems.c` が仮想枠と実メモリの境界、疎なイメージ、初期値がゼロのページを含む DLL 再読み込み、拡張スタック 8 MiB と 1 バイト超過の拒否を検査。変更前に 4 MiB までだった同規模の自作データの確保試験で 8 MiB に到達。`tests/install-pair` は 3,280,384 バイトの自作 DLL を使い、x64・ARM64 の両方で順序を入れ替え、再読み込み、末尾改変拒否、別 ISA の再読み取りに成功。`tests/install-dll` の通常、`--guarded`、`--threads` と `tests/install-tenants --service-128` が成功。ARM64 Linux 本体はローカルではクロスビルドのみ。
 
 2026-12-29。Linux x86-64 の `tests/shared-features` は x64・ARM64 とも API と 64 要素が一致し、34 番は順に 0 と 1。`tests/cpu.c` で両端と書き込み・実行拒否、`tests/negative` で共有ページから始まる PE と前方から重なる PE を拒否。4 セッションのサービス隔離とアクション DLL の生成スレッド試験にも成功。ARM64 Linux ビルドは実行していない。Windows 参照結果とは分ける。
+
+2026-12-29。Linux x86-64、`tests/random-bytes`。x64・ARM64 とも通常と自作の境界試験で動的 DLL 解決、ゼロ長、連続 3 回各 257 バイトの相違、両端、失敗後の残量、完全消費を確認。乱数列そのものは出力しない。`tests/systems.c` は疑似入力のみで短い取得、割り込み、異常終了、失敗時と消費後の消去、長さの切り詰め拒否を検査。既存のハッシュ、インストーラー、隔離と 4 セッションを再確認。ARM64 Linux はここではクロスビルドのみ。
+
+[77649525 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319741890) で threadspace は `reserve=101 commit=111`、editclock は最初の自作テキスト準備の段階 23 で失敗。他の試験と切り離して記録する。クリップボードの一時的な利用不可を想定し、同試験の出力ゼロ・作業ファイルなしの場合のみ既存の最大 3 試行に含めた。毎回同じハッシュの PE を使い、失敗が続く場合と部分出力は検査失敗。原因は未確定。

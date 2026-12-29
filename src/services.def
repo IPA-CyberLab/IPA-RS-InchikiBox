@@ -1263,4 +1263,6 @@ SERVICE(BCryptHashData, Bcrypt, 4, CngCall)
 SERVICE(BCryptFinishHash, Bcrypt, 4, CngCall)
 SERVICE(BCryptDestroyHash, Bcrypt, 1, CngCall)
 SERVICE(BCryptHash, Bcrypt, 7, CngCall)
+SERVICE(ProcessPrng, BcryptPrimitives, 2, CngCall)
+SERVICE(BCryptGenRandom, Bcrypt, 4, CngCall)
 #undef SERVICE

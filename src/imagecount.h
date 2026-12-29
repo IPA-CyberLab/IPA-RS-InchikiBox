@@ -29,5 +29,6 @@ enum {
     ActiveDs,
     Msvcrt,
     Bcrypt,
+    BcryptPrimitives,
     SystemLimit
 };

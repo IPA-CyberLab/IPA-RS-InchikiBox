@@ -156,6 +156,23 @@ static u32 cng_update(Sha256 *s, u64 ptr, u32 length) {
     return 0;
 }
 static u32 cng_api(unsigned id, const u64 *a) {
+    if (id == ApiProcessPrng) {
+        // The documented ABI has no failure status. Never report
+        // success with missing, repeated or partially filled bytes.
+        if (!give_entropy(a[0], a[1]))
+            fail("ProcessPrng random byte quota", a[1]);
+        return 1;
+    }
+    if (id == ApiBCryptGenRandom) {
+        // BCRYPT_USE_SYSTEM_PREFERRED_RNG requires a null provider.
+        // BCRYPT_RNG_USE_ENTROPY_IN_BUFFER is ignored on Windows 11.
+        u32 flags = a[3], bytes = a[2];
+        if ((flags & ~3u) || ((flags & 2) && a[0]) || (bytes && !a[1]))
+            return NtBadParameter;
+        if (!(flags & 2))
+            return !a[0] ? NtBadHandle : NtUnsupported;
+        return give_entropy(a[1], bytes) ? 0 : CngQuota;
+    }
     if (id == ApiBCryptOpenAlgorithmProvider)
         return cng_open(a);
     CngProvider *p = cng_provider(a[0]);

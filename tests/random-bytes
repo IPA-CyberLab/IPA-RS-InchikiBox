@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/randomapi && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    for option in normal private; do
+        timeout 15 build/inchiki --args "$option" "tests/randomapi/$arch.exe" \
+            </dev/null >"$work/out" 2>"$work/err" || { cat "$work/err" >&2; exit 1; }
+        [[ ! -s $work/err ]]
+        printf 'batches=3 distinct=1 bounds=1' | cmp - "$work/out"
+    done
+    echo "$arch ProcessPrng resolution, byte bounds, BCryptGenRandom and exhaustion passed"
+done

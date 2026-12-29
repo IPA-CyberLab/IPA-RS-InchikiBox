@@ -38,6 +38,7 @@
 #include "iphelper.h"
 #include "driver.h"
 #include "rtl.h"
+#include "guestentropy.h"
 #include "bcrypt.h"
 #include "win32.h"
 
@@ -204,6 +205,11 @@ static long allocate_worker(unsigned slot) {
     if (!library_count)
         dynamic_set = 0;
     driver_worker = device_mode && slot;
+    if (!driver_worker && !inspect_action) {
+        long status = prepare_entropy();
+        if (status)
+            return status;
+    }
     unsigned bytes = reserve_image(&exe, &programs[slot].image);
     if (driver_worker)
         bytes += exe.room;
