@@ -65,12 +65,16 @@ static int dispatch_vectors(Vectored *list, const unsigned *size, u64 info) {
     }
     return 0;
 }
+static int permitted_resume(u64 ip, u64 sp) {
+    return sp - STACK_AT(running) <= stack_bytes(running) &&
+           (!arm || !((sp & 15) || (ip & 3)));
+}
 static void continue_guest(const u8 *ctx) {
     u64 ip = decode(ctx + ctx_pc(), 8), sp = decode(ctx + ctx_sp(), 8);
     unsigned flags = decode(ctx + (arm ? 0 : 48), 4);
     if (flags != (arm ? 0x400007u : 0x10000bu))
         fail("unsupported exception context flags", flags);
-    if (sp - STACK_AT(running) > stack_bytes(running) || (arm && ((sp & 15) || (ip & 3))))
+    if (!permitted_resume(ip, sp))
         fail("invalid exception resume stack or alignment", sp);
     access_at(ip, arm ? 4 : 1, X);
     for (unsigned r = 0; r < (arm ? 31u : 16u); r++)
@@ -224,6 +228,13 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *paramet
         fail("noncontinuable exception", code);
     }
     dispatch_vectors(continuations, &continue_count, info);
-    continue_guest(access_at(ctx, context_bytes(), R));
+    const u8 *continuation = access_at(ctx, context_bytes(), R);
+    // A handler may request an invalid return after a real access fault.
+    // Preserve the original classification, even if the handler overwrote
+    // the guest exception record. Never resume on an invalid stack.
+    if (!permitted_resume(decode(continuation + ctx_pc(), 8),
+                          decode(continuation + ctx_sp(), 8)))
+        report_denial(denial);
+    continue_guest(continuation);
     exception_depth--;
 }

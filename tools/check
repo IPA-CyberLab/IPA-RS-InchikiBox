@@ -30,6 +30,7 @@ tests/fail-fast
 tests/denied-access
 tests/lookup-faults
 tests/current-peb
+tests/resume-faults
 tests/install-option
 tests/thread-stacks
 tests/shared-features

@@ -2948,3 +2948,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 [0e6aad2a の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52471850449/job/162325175616) で `tests/sharedcpu/x86_64.exe` は `flags=64 diff=0 lse=0 size=4096 kind=131072 initial=2` で手元と一致。Windows 11 日本語版は未検証。
 
 2026-12-29。Linux x86-64 の `tests/current-peb` で両ゲストのプロセス照会と実行イメージ、2 スレッドの同一性および最終エラーの保持を確認。`tests/lookup-faults` の 40 名のうち ntdll は 2 名を解決。`tests/install-option` と 4 セッションの隔離試験も成功。ARM64 Linux はローカルではクロスビルドのみ。
+
+2026-12-29。Linux x86-64 で `tests/resume-faults` の両 CPU 版が元の読み取り専用領域への書き込み違反を報告。レコード改変後の数値は出力されず、スタック 0 への復帰を拒否した。隔離・サービス 4 セッションと DLL のガードおよびスレッド試験も成功。ローカルの ARM64 Linux はクロスビルドのみ。
+
+[別環境の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52472233861/job/162326421192) で `c7071f01` の自作 `randomapi` は `batches=3 distinct=1 bounds=1`。乱数の統計的な品質判定は範囲外。

@@ -926,3 +926,5 @@ tools/compare-bundle-record "$full" "$bundle_hash" 1106192 361782697 1 "$msi" "$
 Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e33195fc2`、1.106.6 amd64 で実行。従来と同じ 2 件の未解決名と GetProcAddress/127 で先頭ページ実行違反。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。プロパティ設定だけでは導入完了には至らない。
 
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `697cc4aa0bffa2dc4e353af79d0d968dd90d470b324e48a73f1561064c4b767a`。RtlGetCurrentPeb 対応後、直前の実行拒否の代わりに `invalid exception resume stack or alignment` が発生。復帰時にスタックポインター 0 を拒否した。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。ホストの検査条件は維持した。
+
+2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `8f0340b50ec30eb7ce18bf517d7b4154f17d99856e014234c1e727502734e4a4`。復帰拒否に先立つ元の原因は `shared-user-data+0x8` の読取拒否。Windows 11 の公開仕様では InterruptTime の位置。終了 255、公開状態不変、製品 0、サービス 1060、ファイル 3。次の検証対象をセッション内の時計とした。

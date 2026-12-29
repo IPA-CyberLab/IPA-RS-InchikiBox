@@ -2677,3 +2677,7 @@ Arm DDI 0602 の [PRFM 即値、2022-06](https://support.arm.com/documentation/d
 Windows 11 Win64 の [TEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-teb)、[PEB](https://learn.microsoft.com/en-us/windows/win32/api/winternl/ns-winternl-peb)、[NtQueryInformationProcess](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntqueryinformationprocess) を確認。`RtlGetCurrentPeb` は現在のゲスト TEB の ProcessEnvironmentBlock を読み取る。返すのは 64 ビットのゲストアドレスで、ホスト側のポインターとして使わない。内部レイアウトは将来変更され得る。関数の公開可否と最終エラーの保持は自作の比較試験で確認する。
 
 別途、Microsoft の [NtCreateWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatewaitcompletionpacket)、[NtAssociateWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntassociatewaitcompletionpacket)、[NtCancelWaitCompletionPacket](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcancelwaitcompletionpacket)（各 2023-09-14）に基づき、自作の `tests/waitpacket` を追加。無名イベントとタイマーの通知、再利用、キャンセル、取り出し時のキーとデータを比較する。最初は Windows 参照専用。
+
+### 例外後の復帰検査
+
+Windows 11 Win64 の [EXCEPTION_POINTERS](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_pointers) と [EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-exception_record) の区別に従う。復帰先の検証で拒否するときも、CPU が最初に記録したアクセス種別と公開領域の相対位置を残す。ハンドラーが変更できるレコードを診断に逆輸入しない。復帰先、スタック範囲とアラインメントの合格条件は変更していない。

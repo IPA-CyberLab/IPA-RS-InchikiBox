@@ -930,3 +930,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。未解決名の診断拡張、MSI 公開プロパティの照合、`tests/msioption` と `guest/option` は MIT 自作。`tools/msioption-probe`、`tools/option-host` は既存の自作定義と LLVM 18.1.3 で CRT なしの PE を生成。既存のサービス PE を置換していない。新規依存なし。
 
 2026-12-29。TEB 参照、`tests/currentpeb` と `tests/waitpacket` は自作 MIT。既存の LLVM 18.1.3 で CRT なしの Windows PE を生成。Windows のヘッダー、ライブラリとその他の第三者コードの収録なし。
+
+2026-12-29。例外の復帰診断と `tests/resumefault` は自作 MIT。既存の LLVM 18.1.3 で CRT なしの PE を作成。外部の実装、バイナリと新規依存の収録なし。

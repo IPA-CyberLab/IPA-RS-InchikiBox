@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/resumefault && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    rc=0
+    timeout 15 build/inchiki "tests/resumefault/$arch.exe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -Fxq 'inchiki: access denied write guest address shared-user-data+0x0000000000000296' "$work/err"
+    grep -Fq 'invalid exception resume stack or alignment' "$work/err"
+    if grep -Fq '7788991100' "$work/err"; then exit 1; fi
+    echo "$arch refused invalid resume stack with original access diagnosis"
+done
