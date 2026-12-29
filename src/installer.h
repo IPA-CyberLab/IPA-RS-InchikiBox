@@ -35,6 +35,7 @@ static u64 installer_api(unsigned id, const u64 *a) {
         return msi_notify(a[0], a[1], a[2]);
     case ApiMsiGetTargetPathW:
     case ApiMsiGetSourcePathW:
+    case ApiMsiGetFeatureStateW:
     case ApiMsiGetComponentStateW:
         return cost_query(id, a);
     case ApiMsiSetMode:
@@ -44,14 +45,14 @@ static u64 installer_api(unsigned id, const u64 *a) {
     }
     if (borrowed_package && (id == ApiMsiSequenceW || id == ApiMsiSequenceA ||
                              (id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||
-                             id == ApiIbStagePackageFilesW || id == ApiIbStageSessionFiles))
+                             (id >= ApiIbStagePackageFilesW && id <= ApiIbStageSelectedFiles)))
         return 50;
     if (id == ApiMsiSequenceW || id == ApiMsiSequenceA)
         return msi_sequence_api(id, a);
     if (id >= ApiMsiEnumProductsW && id <= ApiMsiGetProductInfoA)
         return msi_product_api(id, a);
-    if ((id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) || id == ApiIbStagePackageFilesW ||
-        id == ApiIbStageSessionFiles)
+    if ((id >= ApiMsiInstallProductW && id <= ApiMsiDoActionA) ||
+        (id >= ApiIbStagePackageFilesW && id <= ApiIbStageSelectedFiles))
         return msi_action_api(id, a);
     if (id >= ApiMsiOpenDatabaseW && id <= ApiMsiViewClose)
         return msi_database_api(id, a);

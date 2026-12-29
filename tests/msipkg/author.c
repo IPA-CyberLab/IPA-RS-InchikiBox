@@ -117,6 +117,12 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #include "../msisvc/content.h"
 #elif defined(WITH_CABINET)
 #include "../msicab/content.h"
+#ifdef COST_CHOICES
+#undef PACKAGE_X64
+#undef PACKAGE_A64
+#define PACKAGE_X64 "{599A9B08-2F7E-42BA-9B61-0197F9B24588}"
+#define PACKAGE_A64 "{CC8982C1-EE54-4F04-B0F5-40173D686F1B}"
+#endif
 #ifdef LARGE_CABINET
 #include "../msilarge/content.h"
 #endif
@@ -311,16 +317,37 @@ static void rows(int arm) {
                                 "APPDIR",
                                 "256",
                                 0,
-                                "First"};
+                                "First",
+#ifdef COST_CHOICES
+                                "Addendum", "{3CD7E1AC-124E-4DA3-A4EF-CFBE276BED93}",
+                                "APPDIR", "256", "NOT OMITDOC", "Second"
+#endif
+    };
     TABLE(Component, components);
     static const Col Feature[] = {{"Feature", 0x2d26},    {"Feature_Parent", 0x1d26},
                                   {"Title", 0x1f40},      {"Description", 0x1fff},
                                   {"Display", 0x1502},    {"Level", 0x0502},
                                   {"Directory_", 0x1d48}, {"Attributes", 0x0502}};
+#ifdef COST_CHOICES
+    static const char *const features[] = {
+        "Extras", "Main", "Addendum", 0, "1", "1", 0, "8",
+        "Main", 0, "Documents", 0, "1", "1", "APPDIR", "24"};
+#else
     static const char *const features[] = {"Main", 0, "Documents", 0, "1", "1", "APPDIR", "0"};
+#endif
     TABLE(Feature, features);
     static const Col FeatureComponents[] = {{"Feature_", 0x2d26}, {"Component_", 0x2d48}};
+#ifdef COST_CHOICES
+    static const char *const links[] = {"Main", "Documents", "Extras", "Addendum"};
+    static const Col Condition[] = {
+        {"Feature_", 0x2d26}, {"Level", 0x2502}, {"Condition", 0x1fff}};
+    static const char *const levels[] = {
+        "Extras", "2", "EXTRAS = \"off\"", "Extras", "0", "EXTRAS = \"none\"",
+        "Main", "0", "DISABLEALL"};
+    TABLE(Condition, levels);
+#else
     static const char *const links[] = {"Main", "Documents"};
+#endif
     TABLE(FeatureComponents, links);
     static const Col File[] = {{"File", 0x2d48},       {"Component_", 0x0d48}, {"FileName", 0x0fff},
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
@@ -335,7 +362,11 @@ static void rows(int arm) {
 #endif
     static const char *const files[] = {
         "First",  "Documents", "One.txt", FIRST_LENGTH,  0, 0, "0", "1",
+#ifdef COST_CHOICES
+        "Second", "Addendum", "Two.txt", SECOND_LENGTH, 0, 0, "0", "2"};
+#else
         "Second", "Documents", "Two.txt", SECOND_LENGTH, 0, 0, "0", "2"};
+#endif
 #endif
     TABLE(File, files);
     static const Col Media[] = {{"DiskId", 0x2502},      {"LastSequence", 0x0502},

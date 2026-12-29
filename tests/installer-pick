@@ -1,0 +1,80 @@
+#!/bin/bash
+# Select files inside a dedicated Windows service. The client and host
+# cannot turn a staging request into an ordinary INSTALL or a DLL call.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for pkg in tests/{msipick,msistage,installstate} guest/{system,stage,pick}; do
+    (cd "$pkg" && sha256sum -c --strict --quiet SHA256SUMS)
+done
+if [[ ! -e build/msichoice/PACKAGES.sha256 ]]; then tools/author-msi --choice; fi
+cmp tests/msichoice/PACKAGES.sha256 build/msichoice/PACKAGES.sha256
+(cd build/msichoice && sha256sum -c --strict --quiet PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+opts=(--package-mib 4 --state-scope query/selection)
+volume=$work/session
+state=("${opts[@]}" --state "$volume")
+expect() {
+    local wanted=$1 text=$2 rc=0
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/out" || rc=$?
+    if [[ $rc != "$wanted" ]] || ! printf '%s' "$text" | cmp -s - "$work/out"; then
+        echo "selection expected=$wanted $text actual=$rc $(head -c160 "$work/out")" >&2
+        return 1
+    fi
+}
+request() {
+    local code=$1 option=$2 path=$3 host=$4
+    expect "$((code != 0))" "IbSelectPackageFiles=$code" "${state[@]}" --msi-media "$path" \
+        --args "$option" --system-services "$client" "$host"
+}
+inspect() {
+    expect 0 "matches=0 installed=0 service-error=1060 $2" "${opts[@]}" --inspect-state \
+        "$volume" --args "Test Test GuestApp\\$1.txt" "tests/installstate/$reader.exe"
+}
+read -r first _ < <(printf 'desk file version 1' | sha256sum)
+read -r second _ < <(printf 'second file' | sha256sum)
+for arch in x86_64 aarch64; do
+    file=$work/$arch.msi
+    corrupt=$work/$arch-damaged.msi
+    cp "build/msichoice/$arch/Files.msi" "$file"
+    cp "$file" "$corrupt"
+    # Both files share one MSZIP block. Corrupt the end marker after
+    # the skipped second file. The first file may not become visible.
+    offset=$(grep -aob 'MSCF' "$file" | cut -d: -f1)
+    [[ $offset =~ ^[0-9]+$ ]]
+    printf '\377' | dd of="$corrupt" bs=1 seek="$((offset+130))" conv=notrunc status=none
+    chmod 0400 "$file" "$corrupt"
+    client=tests/msipick/$arch.exe
+    for reader in x86_64 aarch64; do
+        host=guest/pick/$reader.exe
+        expect 0 '' "${opts[@]}" --create-state "$volume"
+        header=$(head -c262144 "$volume"|sha256sum)
+        for bad in '=value' 'NAME=' 'A=1=2' 'A=../x' 'a=on' '9=abc' '+X==A' 'A=0/1'; do
+            request 1639 "$bad" "$file" "$host"
+        done
+        request 5 EXTRAS=off "$file" "guest/stage/$reader.exe"
+        request 5 EXTRAS=off "$file" "guest/system/$reader.exe"
+        request 50 DISABLEALL=1 "$file" "$host"
+        request 50 REMOVE=ALL "$file" "$host"
+        request 1603 EXTRAS=off "$corrupt" "$host"
+        [[ $(head -c262144 "$volume"|sha256sum) == "$header" ]]
+        inspect One 'file-error=3'
+        inspect Two 'file-error=3'
+        request 0 EXTRAS=off "$file" "$host"
+        inspect One "bytes=19 sha256=$first"
+        inspect Two 'file-error=2'
+        saved=$(sha256sum <"$volume")
+        request 1603 EXTRAS=on "$file" "$host"
+        [[ $(sha256sum <"$volume") == "$saved" ]]
+        unlink "$volume"
+        expect 0 '' "${opts[@]}" --create-state "$volume"
+        request 0 EXTRAS=on "$file" "$host"
+        inspect One "bytes=19 sha256=$first"
+        inspect Two "bytes=11 sha256=$second"
+        unlink "$volume"
+        echo "MSI selected cabinet client=$arch service=$reader compact output, rollback and omitted member passed"
+    done
+done

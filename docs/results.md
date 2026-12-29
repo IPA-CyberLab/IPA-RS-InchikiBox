@@ -2813,3 +2813,11 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、手元の Linux x86-64 で [iproutes](../tests/iproutes/SHA256SUMS) と [ipaddresses](../tests/ipaddresses/SHA256SUMS) の両 ISA を使用。`tools/iproutes-probe`、`tools/ipaddresses-probe` で生成し、`tests/winsock`、`tests/network-services`、`tests/system-services` を実行。通常の照会とゲスト限定の `--args private` を分けた。両方のサービス構成でクライアントとサービスを 4 通り組み合わせ、各 PE は標準出力なし、終了値 0。経路、送信元、複数表、インデックスと LUID、存在しない宛先、エラー時の出力を検査した。Windows での比較はループバックの読取だけに限る。`tests/install-net-client`、`tests/install-local-service` と netloop、systems、arena、boundary、pipequeue も合格。手元の Linux ARM64 はクロスビルド。
 
 2026-12-29。`tools/msifeatures-probe` と `tools/msiplanslots-probe` は各 ISA の PE を一度生成し、[機能照会](../tests/msifeatures/SHA256SUMS) と [公開番号の照会](../tests/msiplanslots/SHA256SUMS) で固定した。Linux x86-64、`tests/installer-cabinet` で両媒体の宣言を両方の PE から読み、対応関係を比較。Tailscale 1.106.6 では AMD64 43、ARM64 44 個のコンポーネントと同数の紐づけ、各 4 機能、2 条件。各媒体で両読み取り結果と検査前後の SHA-256 が一致した。
+
+2026-12-29、Linux x86-64 の両インタープリター。`tests/installer-choice` で自作 MSI と照会 PE の全 4 組を確認した。`tests/installer-pick` でクライアントとサービスの 4 組、未選択、入力拒否、既存の保存内容の保護、CAB 破損と巻き戻しを確認した。媒体は [PACKAGES.sha256](../tests/msichoice/PACKAGES.sha256)、自作 PE は [照会](../tests/msichoice/SHA256SUMS)、[選択要求](../tests/msipick/SHA256SUMS)、[サービス](../guest/pick/SHA256SUMS) に固定した。Tailscale の私有 MSI を使った照合手順と数値は [導入状況](tailscale.md) に分離した。
+
+### Windows Installer の機能の状態と比較環境の観測
+
+[ada65879 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52450091387/job/162253812451) で 32 個の [公開番号](../tests/msiplanslots/observed.txt) を確認した。`MsiGetFeatureStateW` は 58。Linux x86-64 の `tests/systems.c` に 71 個の公開関数、58 番の一致と 57 番の拒否を追加した。新しい [自作比較 PE](../tests/msichoiceref/SHA256SUMS) は自身の無害な MSI を開き、コスト計算だけを行う。手元では確定後の Main と Documents がいずれも現在 2、予定 3。Windows との差分は別途確認する。
+
+同じ比較ジョブでは iproutes、ipaddresses が終了 0。`editpaste` が最後の貼り付けで不一致となり、ジョブ全体は失敗した。96 個中の 55～57 番だけが 3、12174045、196611 から 0、0、0 に変化した。[全観測値](../tests/editpaste/last-deleted.txt) を保存した。使い捨てクリップボードを明示した補助 Server x64 だけで、この完全一致を既存の再試験対象に加える。最大 3 回、合格には通常の全値一致が必要。日本語版の期待値、Linux の挙動と対象 Windows での判定は変更しない。

@@ -11,7 +11,8 @@ typedef struct {
 } MsiDirectoryCost;
 typedef struct {
     u32 token, restricted, index, count, used, restart_flags;
-    u32 cost_step, cost_size, cost_enabled, cost_folders;
+    u32 cost_step, cost_size, cost_features, cost_folders;
+    u64 cost_enabled;
     MsiDirectoryCost cost_paths[FileCount];
     MsiProperty entries[MsiPropertyCount];
     u16 text[MsiPropertyUnits];
@@ -305,4 +306,22 @@ static u32 msi_property_api(MsiSession *s, unsigned id, const u64 *a) {
     key.s = name;
     err = msi_read_text(a[2], wide, &n);
     return err ? err : msi_assign(s, key, (MsiText){msi.scratch, n});
+}
+// The package owns all strings until the handle is closed. Expose only
+// the completed selection, never a partially evaluated table.
+static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, int *action) {
+    if (s->cost_step != CostDone)
+        return 0;
+    MsiData *db = msi_books + s->index;
+    MsiTable *t = msi_table(db, feature ? MSI_LITERAL("Feature") : MSI_LITERAL("Component"));
+    if (!t || !t->data || t->rows > 64)
+        return 0;
+    u64 choices = feature ? s->cost_features : s->cost_enabled;
+    for (unsigned i = 0; i < t->rows; i++)
+        if (msi_same(key, db->strings[msi_raw(t, i, 0)])) {
+            *installed = 2; // fresh package, INSTALLSTATE_ABSENT
+            *action = (choices & (1ull << i)) ? 3 : -1;
+            return 1;
+        }
+    return 0;
 }

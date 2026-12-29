@@ -723,3 +723,48 @@ tools/tailscale-status "$SCOPE" "$STATE"
 - 両媒体の機能は Complete、その子の Core と UI、UI の子の WindowedUI。既定のレベルは各 1。条件表は Msix64 が未定義か OSBUILDNUMBER が 17763 未満なら WindowedUI を 0、Msix64 が定義されてビルドが 17763 以上かつ TS_WINUI が文字 0 なら 2 にする。
 - Core にクライアント、サービス、WinTun がある。UI の従来のクライアントと、WindowedUI の 4 つの構成要素は別。両方の MSI で `InstallWindowsAppRuntime` は 4001 番で `$tsguiDLL = 3` のときに要求される。インストールの手順 337 と 599 にはこの条件がない。判定を省略して先へ進めない。
 - [Windows App SDK のブートストラップ](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/use-windows-app-sdk-run-time) が Microsoft の純正パッケージの存在自体を必須とする場合、標準構成での同梱は独自実装の要件と衝突する。UI を省く設定でのサービス・CLI 検証とは分けて扱う。純正部品の導入や再配布はしていない。
+
+### TS_WINUI=0 で選んだファイルを保存する
+
+2026-12-29。Tailscale 1.106.6 の公式 MSI を非公開の読み取り専用データとして検査した。[公式の指定](https://tailscale.com/docs/install/windows/msi) を自作の選択処理に渡した。この手順はサービスを登録しない。
+
+| MSI | 既定のファイル数 | バイト数 | TS_WINUI=0 のファイル数 | バイト数 |
+|---|---:|---:|---:|---:|
+| AMD64 | 8 | 103184332 | 4 | 74786824 |
+| ARM64 | 8 | 98955972 | 4 | 70558464 |
+
+`MSI` は上記ハッシュを確認した私有媒体のパス。リポジトリ直下で実行し、`STATE` に新規の保存先を指定する。別媒体には別のスコープと保存先を使う。
+
+```bash
+set -euo pipefail
+source tools/workspace-env
+tools/host
+umask 077
+CPU=x86_64
+WORKER=aarch64
+SCOPE=choice/amd64
+STATE="$PWD/build/selected-amd64.state"
+# ARM64 媒体なら次の行に置き換える
+# CPU=aarch64 WORKER=x86_64 SCOPE=choice/arm64 STATE="$PWD/build/selected-arm64.state"
+for f in guest/pick tests/msipick tests/msichoice tests/installstate; do
+    (cd "$f" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+for arg in + +TS_WINUI=1 +TS_WINUI=0; do
+    build/inchiki --query-msi-media "$MSI" --args "$arg" "tests/msichoice/$CPU.exe" </dev/null
+done
+opts=(--package-mib 128 --state-scope "$SCOPE")
+build/inchiki "${opts[@]}" --create-state "$STATE"
+build/inchiki "${opts[@]}" --state "$STATE" --msi-media "$MSI" --args +TS_WINUI=0 \
+    --system-services "tests/msipick/$CPU.exe" "guest/pick/$WORKER.exe" </dev/null
+for reader in x86_64 aarch64; do
+    for leaf in tailscaled.exe tailscale.exe tailscale-ipn.exe wintun.dll tsgui.dll \
+        Microsoft.WindowsAppRuntime.Bootstrap.dll resources.pri 'Assets\Twemoji.ttf' tailscale-gui-386.exe; do
+        build/inchiki "${opts[@]}" --inspect-state "$STATE" \
+            --args "Tailscale Tailscale PFiles64\\Tailscale\\$leaf" "tests/installstate/$reader.exe" </dev/null
+    done
+done
+```
+
+両媒体とも既定と 1 の選択が一致。0 ではサービス、CLI、従来の GUI、Wintun のみを保存した。両 ISA の自作 PE で再度開き、4 ファイルの SHA-256 が全展開時と一致した。Windows App SDK ブートストラップ、tsgui.dll、resources.pri とフォントの不在も確認した。CLI とサービスの配置検査は 4 件合格。照会は `installed=0`、`service-error=1060`。導入、ドライバー、外部通信、端末登録、RDP 接続先は未確認。
+
+2026-12-29、Linux x86-64。選択保存の実装後に通常の `MsiInstallProductW` を 1.106.6 の各媒体に対し、両 ISA の自作 msiserver で再試行した。4 組とも手順 337、種類 257、完了 28、スキップ 36、`no-approved-dll`、戻り値 50。状態ヘッダーのハッシュは変わらず、製品なし、サービスのエラー 1060、サービスファイルのエラー 3。選択保存済みの領域とは別の初期状態で確認した。

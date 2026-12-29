@@ -2494,3 +2494,17 @@ PE のヘッダーで観測した 2 件は対象を限定した。分割領域�
 ### 機能と構成要素の照合
 
 2026-12-29。[Feature](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[Condition](https://learn.microsoft.com/en-us/windows/win32/msi/condition-table)、[FeatureComponents](https://learn.microsoft.com/en-us/windows/win32/msi/featurecomponents-table)、[Component](https://learn.microsoft.com/en-us/windows/win32/msi/component-table) の関係を `msifeatures` で照会する。動作条件とキー、属性、レベルを読み取り、プロパティの値やカスタム動作の引数は取得しない。`msiplanslots` は自作の `msislots` と同じく 32 件の公開 API 名について、同じプロセス内で番号と名前を照合する。取得したアドレスを呼び出さず、出力も数値の一覧に限定する。
+
+### 機能の選択と状態の照会
+
+2026-12-29、Windows Installer 5.0 の [Feature](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[Condition](https://learn.microsoft.com/en-us/windows/win32/msi/condition-table)、[FeatureComponents](https://learn.microsoft.com/en-us/windows/win32/msi/featurecomponents-table)、[Component](https://learn.microsoft.com/en-us/windows/win32/msi/component-table)、[条件式](https://learn.microsoft.com/en-us/windows/win32/msi/conditional-statement-syntax)、[CostFinalize](https://learn.microsoft.com/en-us/windows/win32/msi/costfinalize-action)、[MsiGetFeatureStateW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturestatew) を参照した。
+
+新規セッションで明示的に渡された読み取り専用の圧縮媒体を対象にする。コスト計算で決まった機能と構成要素を個別に記録する。機能は最大 16、構成要素は 64。インストール処理の上限と読み取り専用の上限は分離する。条件によるレベル変更、INSTALLLEVEL、無効な祖先、複数の機能に属する構成要素、構成要素自身の条件を順に確認する。親の循環、不明な参照、複数条件の同時成立、未対応のオプションや属性はエラーにする。
+
+確定後は & と ! で機能の予定と現在の状態、$ と ? で構成要素の状態を照会できる。未確定、未選択、未知の名前の違いは自作媒体で参照 Windows と照合する。既存製品の変更、ソースからの実行、広告、変換、ADDLOCAL や REMOVE を含む任意のインストール条件は未対応。
+
+### 選択したファイルだけを保存する
+
+既存の自作サービスとは要求を分けた。`IbSelectPackageFilesW` は独自の仲介 API。クライアントは読み取り専用の D:\Package.msi と単一の限定した公開プロパティを渡す。先頭の `+` はこの試験で AppSearch を先に要求する指定。通常の Windows Installer のオプションに加えない。専用サービスにだけ選択展開を許し、インストールの実行、登録、カスタムアクションの実行は要求できない。旧サービスは未知の要求を拒否する。
+
+CAB の非選択ファイルも境界と展開内容を検査する。後続ファイルの辞書を維持し、選択したファイルだけを連続した保存領域に書く。途中の破損、選択が空、既存の保存内容との衝突は巻き戻す。通常のインストール経路の判定や許可リストは変更しない。

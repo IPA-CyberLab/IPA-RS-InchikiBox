@@ -29,7 +29,8 @@ static u32 msi_stage_sources(MsiSession *session) {
     err = msi_media_members(&p);
     if (err)
         return err;
-    if (p.bytes > archive_capacity)
+    int selected = !!(package_machine & SelectPackageFiles);
+    if (!selected && p.bytes > archive_capacity)
         return 112;
     p.dirs = msi_table(db, MSI_LITERAL("Directory"));
     p.components = msi_table(db, MSI_LITERAL("Component"));
@@ -48,8 +49,41 @@ static u32 msi_stage_sources(MsiSession *session) {
     err = msi_open_cabinet(&p);
     if (err)
         return err;
+    unsigned mask = 0;
+    if (selected) {
+        // The active service session must have completed a fresh cost
+        // pass on this database. Reuse only its resolved guest paths.
+        if (session->cost_step != CostDone || session->cost_size != p.bytes ||
+            session->cost_folders != p.dirs->rows || p.components->rows > 64)
+            return 5;
+        for (unsigned i = 0; i < p.dirs->rows; i++) {
+            MsiDirectoryCost *dir = session->cost_paths + i;
+            ResolvedPath resolved;
+            if (dir->key != msi_raw(p.dirs, i, 0) ||
+                !resolve_counted((const u8 *)dir->target, dir->target_units * 2, 0, &resolved))
+                return 1603;
+            p.folders[i].target = resolved.relative;
+            p.folders[i].resolved = 1;
+        }
+        unsigned retained = 0;
+        for (unsigned i = 0; i < p.files->rows; i++) {
+            unsigned c = msi_row_key(p.components, msi_raw(p.files, i, 1));
+            if (c == p.components->rows)
+                return MsiInvalid;
+            if (!(session->cost_enabled & (1ull << c)))
+                continue;
+            unsigned seq = msi_int(p.files, i, 7);
+            mask |= 1u << (seq - 1);
+            retained += install_cabinet->members[seq - 1].length;
+        }
+        if (!mask || !retained)
+            return 50;
+        if (retained > archive_capacity)
+            return 112;
+        p.bytes = retained;
+    }
     for (unsigned seq = 1; seq <= p.files->rows; seq++)
-        if (!msi_stage_target(&p, seq))
+        if ((!selected || (mask & (1u << (seq - 1)))) && !msi_stage_target(&p, seq))
             return 1603;
-    return msi_write_archive(&p);
+    return msi_write_archive(&p, mask);
 }

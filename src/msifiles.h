@@ -12,6 +12,7 @@ typedef struct {
     u16 order[MsiRows];
     unsigned leading, ordered, source_only;
     const char *action_stop; // local diagnostic literals only, never MSI input
+    unsigned chosen_features;
     unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
     u8 content[FileBytes];
     Message batch;
@@ -187,6 +188,7 @@ static int msi_select_components(MsiPlan *p) {
         if (needed && (unsigned)needed <= level)
             selected |= 1u << i;
     }
+    p->chosen_features = selected;
     for (unsigned i = 0; i < p->links->rows; i++) {
         unsigned feature = msi_row_key(p->features, msi_raw(p->links, i, 0));
         unsigned component = msi_row_key(p->components, msi_raw(p->links, i, 1));

@@ -87,6 +87,15 @@ for cpu in x86_64 aarch64; do
     echo "MSI named exports $cpu $(cat "$dir/$cpu.txt")"
 done
 cmp "$dir"/{x86_64,aarch64}.txt
+(cd tests/msiplanslots && sha256sum --strict --quiet -c SHA256SUMS)
+# Only implemented exports may resolve. Keep gaps for unsupported names.
+for cpu in x86_64 aarch64; do
+    timeout 16 build/inchiki "tests/msiplanslots/$cpu.exe" </dev/null >"$dir/$cpu.txt" 2>"$dir/err"
+    [[ ! -s $dir/err ]]
+    { printf '%s' "$(cut -d, -f1 tests/msiplanslots/observed.txt)"; printf ',0%.0s' {1..31}; } >"$dir/expected"
+    cmp "$dir/expected" "$dir/$cpu.txt"
+    echo "MSI feature export $cpu $(cat "$dir/$cpu.txt")"
+done
 (cd tests/msiimport && sha256sum --strict --quiet -c SHA256SUMS)
 # Six public exports are imported with NONAME in both PEs. Change
 # the matching lookup and address entries of our first thunk together,

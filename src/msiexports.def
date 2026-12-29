@@ -1,4 +1,4 @@
-// Public MSI identities measured by tests/msiord and tests/msislots.
+// Public MSI identities measured by tests/msiord, tests/msislots and tests/msiplanslots.
 // Numbers are specific to msi.dll. Missing slots must remain uncallable.
 MSI_EXPORT(7, MsiCloseAllHandles)
 MSI_EXPORT(8, MsiCloseHandle)
@@ -16,6 +16,7 @@ MSI_EXPORT(47, MsiEvaluateConditionW)
 MSI_EXPORT(49, MsiGetActiveDatabase)
 MSI_EXPORT(51, MsiGetComponentStateW)
 MSI_EXPORT(52, MsiGetDatabaseState)
+MSI_EXPORT(58, MsiGetFeatureStateW)
 MSI_EXPORT(64, MsiGetMode)
 MSI_EXPORT(67, MsiGetProductInfoA)
 MSI_EXPORT(70, MsiGetProductInfoW)

@@ -1,5 +1,5 @@
 // Windows Installer conditions are separate from MSI SQL. No external
-// environment, registry, component or feature access through the expression.
+// environment or registry access. State queries use a finalized costing.
 typedef struct {
     MsiSql input;
     MsiSession *session;
@@ -40,7 +40,20 @@ static MsiOperand msi_operand(MsiCondition *c) {
     }
     unsigned start = q->pos;
     u16 ch = sql_peek(q);
-    if (ch == '-' || (ch >= '0' && ch <= '9')) {
+    if (ch == '&' || ch == '!' || ch == '$' || ch == '?') {
+        start = ++q->pos;
+        while (msi_name_char(sql_peek(q), start == q->pos))
+            q->pos++;
+        MsiText name = {q->s + start, q->pos - start};
+        int installed, action;
+        if (!name.n || name.n > MsiPropertyName ||
+            !cost_state(c->session, name, ch == '&' || ch == '!', &installed, &action))
+            c->error = 1;
+        else {
+            v.integer = 1;
+            v.number = ch == '&' || ch == '$' ? action : installed;
+        }
+    } else if (ch == '-' || (ch >= '0' && ch <= '9')) {
         if (ch == '-')
             q->pos++;
         while (sql_peek(q) >= '0' && sql_peek(q) <= '9')

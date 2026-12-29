@@ -179,7 +179,42 @@ static u32 msi_archive_block(void *arg, unsigned offset, const u8 *data, unsigne
     }
     return 0;
 }
-static u32 msi_write_archive(MsiPlan *plan) {
+// A cabinet block can straddle several selected and unselected files.
+// Advance an independent input cursor over all members, including skipped
+// bytes. Only retained data advances the broker's compact output cursor.
+typedef struct {
+    MsiProgress output;
+    unsigned read, member, mask;
+} MsiSelection;
+static u32 msi_selection_block(void *arg, unsigned offset, const u8 *data, unsigned n) {
+    MsiSelection *s = arg;
+    if (offset != s->read || offset > install_cabinet->unpacked ||
+        n > install_cabinet->unpacked - offset)
+        return 13;
+    while (n) {
+        if (s->member >= install_cabinet->count || s->member >= FileCount)
+            return 13;
+        const CabMember *member = install_cabinet->members + s->member;
+        if (s->read < member->offset || s->read - member->offset > member->length)
+            return 13;
+        unsigned left = member->length - (s->read - member->offset);
+        if (!left) {
+            s->member++;
+            continue;
+        }
+        unsigned take = n < left ? n : left;
+        if (s->mask & (1u << s->member)) {
+            u32 status = msi_archive_block(&s->output, s->output.offset, data, take);
+            if (status)
+                return status;
+        }
+        s->read += take;
+        data += take;
+        n -= take;
+    }
+    return 0;
+}
+static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     if (!install_page)
         return 8;
     Message *m = &plan->batch;
@@ -190,8 +225,14 @@ static u32 msi_write_archive(MsiPlan *plan) {
     if (rpc(m))
         return 1603;
     MsiProgress progress = {.total = plan->bytes};
-    if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
-        progress.offset != plan->bytes)
+    if (mask) {
+        MsiSelection choice = {.output = progress, .mask = mask};
+        if (plan->cache_bytes || cab_extract(install_cabinet, msi_selection_block, &choice) ||
+            choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
+            return 1603;
+        progress = choice.output;
+    } else if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
+               progress.offset != plan->bytes)
         return 1603;
     // The broker appends the exact locked source after the CAB payload.
     // No worker bytes are accepted for the local installer database.

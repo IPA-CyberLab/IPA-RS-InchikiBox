@@ -590,6 +590,30 @@ void boot(void) {
     CHECK(request_valid(&q));
     q.c |= StagePackageFiles << 1;
     CHECK(!request_valid(&q));
+    Message selection = {.op = NetworkQuery, .a = InstallerPort,
+                         .c = 0x8664 | StagePackageFiles | SelectPackageFiles};
+    const u16 media[] = u"D:\\Package.msi", option[] = u"+EXTRAS=off";
+    selection.b = sizeof media / 2;
+    selection.n = sizeof media + sizeof option;
+    memcpy(selection.data, media, sizeof media);
+    memcpy(selection.data + sizeof media, option, sizeof option);
+    CHECK(request_valid(&selection));
+    selection.c &= ~StagePackageFiles;
+    CHECK(!request_valid(&selection));
+    selection.c |= StagePackageFiles;
+    install_service = 1;
+    CHECK(!request_valid(&selection));
+    install_service = 0;
+    selection.data[0] = 'E';
+    CHECK(!request_valid(&selection));
+    selection.data[0] = 'D';
+    selection.data[sizeof media + 2] = 'e';
+    CHECK(!request_valid(&selection));
+    CHECK(stage_option((const u8 *)u"+", 1) && stage_option((const u8 *)u"A=0", 3));
+    CHECK(!stage_option((const u8 *)u"", 0) && !stage_option((const u8 *)u"=v", 2) &&
+          !stage_option((const u8 *)u"A=", 2) && !stage_option((const u8 *)u"A=x y", 5) &&
+          !stage_option((const u8 *)u"1=1", 3) && !stage_option((const u8 *)u"A=!", 3) &&
+          !stage_option((const u8 *)u"A=1=2", 5));
     q.c = 0x8664 | StagePackageFiles;
     CHECK(request_valid(&q));
     media_path = 0;

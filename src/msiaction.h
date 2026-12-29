@@ -52,7 +52,7 @@ static u32 msi_plan_platform(MsiPlan *p) {
     if (!msi_installer_thread())
         return 1601;
     const MsiInfoField *info = p->db->summary.field;
-    MsiText platform = (package_machine & ~StagePackageFiles) == 0xaa64 ? MSI_LITERAL("Arm64")
+    MsiText platform = (package_machine & ~(StagePackageFiles | SelectPackageFiles)) == 0xaa64 ? MSI_LITERAL("Arm64")
                                                                         : MSI_LITERAL("x64");
     MsiText value = info[7].text;
     if (value.n <= platform.n || value.s[platform.n] != ';' ||
@@ -134,7 +134,7 @@ static u32 msi_run_install(MsiSession *session) {
             return status;
     }
     if (plan.archive)
-        return msi_write_archive(&plan);
+        return msi_write_archive(&plan, 0);
     // Preflight has no side effects. At the commit point the broker repeats
     // the size, sharing, identity and capacity checks as one operation.
     Message check = plan.batch;
@@ -165,7 +165,10 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
     u32 status = msi_read_text(command, wide, &n);
     if (status)
         return status;
-    if (n) {
+    if (stage == 2) {
+        if (!stage_option((const u8 *)msi.scratch, n))
+            return 1639;
+    } else if (n) {
         MsiText key = MSI_LITERAL("TARGETDIR=");
         if (n <= key.n || !msi_same(key, (MsiText){msi.scratch, key.n}))
             return 1639;
@@ -195,7 +198,14 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
     } else {
         m.b = full_path(&source.relative, 0, m.data) + 1;
     }
-    m.n = 2 * (m.b + full_path(&target, 0, m.data + 2 * m.b) + 1);
+    if (stage == 2) {
+        m.c |= SelectPackageFiles;
+        m.n = 2 * (m.b + n + 1);
+        if (m.n > ServiceRequestBytes - 16)
+            return 206;
+        memcpy(m.data + 2 * m.b, msi.scratch, n * 2);
+    } else
+        m.n = 2 * (m.b + full_path(&target, 0, m.data + 2 * m.b) + 1);
     if (m.n > ServiceRequestBytes - 16)
         return 206;
     return rpc(&m);
@@ -203,13 +213,16 @@ static u32 msi_request_install(u64 name, u64 command, int wide, int stage) {
 static u32 msi_action_api(unsigned id, const u64 *a) {
     if (id == ApiMsiInstallProductW || id == ApiMsiInstallProductA)
         return msi_request_install(a[0], a[1], id == ApiMsiInstallProductW, 0);
-    if (id == ApiIbStagePackageFilesW)
-        return msi_request_install(a[0], a[1], 1, 1);
+    if (id == ApiIbStagePackageFilesW || id == ApiIbSelectPackageFilesW)
+        return msi_request_install(a[0], a[1], 1, id == ApiIbSelectPackageFilesW ? 2 : 1);
     MsiSession *s = msi_session(a[0]);
     if (!s)
         return 6;
-    if (id == ApiIbStageSessionFiles)
+    if (id == ApiIbStageSessionFiles || id == ApiIbStageSelectedFiles) {
+        if (!!(package_machine & SelectPackageFiles) != (id == ApiIbStageSelectedFiles))
+            return 5;
         return msi_stage_sources(s);
+    }
     unsigned n;
     u32 err = msi_read_text(a[1], id == ApiMsiDoActionW, &n);
     if (err || !a[1])

@@ -12,6 +12,9 @@ API int MsiRecordGetInteger(D, D);
 #ifdef WITH_STAGE
 API D IbStageSessionFiles(D);
 #endif
+#ifdef WITH_SELECT
+#include "../pick/select.h"
+#endif
 static int initialized;
 static D start_installer(void) {
     D status = CoInitializeEx(0, 0);
@@ -41,6 +44,9 @@ static D install_request(const Request *r) {
     D status = MsiOpenPackageW(path, &h);
     if (status)
         return status;
+#ifdef WITH_SELECT
+    status = (r->flags & 0xffff0000) == 0x50000 ? select_request(h, path + r->argument) : 5;
+#else
     status = MsiSetPropertyW(h, L"TARGETDIR", path + r->argument);
     if (!status) {
 #ifdef WITH_STAGE
@@ -50,6 +56,7 @@ static D install_request(const Request *r) {
 #endif
             status = MsiDoActionW(h, L"INSTALL");
     }
+#endif
     D closed = MsiCloseHandle(h);
     return status ? status : closed;
 }

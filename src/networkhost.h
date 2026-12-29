@@ -12,6 +12,7 @@ enum {
     SystemPorts,
     ServiceRequestBytes = 272,
     StagePackageFiles = 0x10000,
+    SelectPackageFiles = 0x40000,
     NetStarting = 1,
     NetServing,
     NetDraining,
@@ -114,6 +115,42 @@ static int ip_route_exists(const Message *m) {
     return m->c == NetInet6 && m->n == 16 && !m->b && !decode(m->data, 8) &&
            !decode(m->data + 8, 7) && m->data[15] == 1;
 }
+// The file-only selection request names the single mounted medium and
+// contains either '+' (AppSearch), one public property, or both. It
+// cannot name a destination directory, action, DLL or host path.
+static int stage_option(const u8 *arg, unsigned n) {
+    if (!n || n > 106)
+        return 0;
+    unsigned i = decode(arg, 2) == '+';
+    if (i == n)
+        return 1;
+    unsigned start = i;
+    for (; i < n; i++) {
+        unsigned v = decode(arg + 2 * i, 2);
+        if (v == '=')
+            break;
+        if (v != '_' && (v < 'A' || v > 'Z') && (i == start || v < '0' || v > '9'))
+            return 0;
+    }
+    if (i == start || i - start > 72 || i + 1 >= n || n - i - 1 > 32)
+        return 0;
+    for (i++; i < n; i++) {
+        unsigned v = decode(arg + 2 * i, 2);
+        if (v != '-' && v != '_' && v != '.' && (v < '0' || v > '9') &&
+            (v < 'A' || v > 'Z') && (v < 'a' || v > 'z'))
+            return 0;
+    }
+    return 1;
+}
+static int stage_choice_request(const Message *m) {
+    static const u16 medium[] = u"D:\\Package.msi";
+    if (!(m->c & StagePackageFiles) || 2 * m->b != sizeof medium)
+        return 0;
+    for (unsigned i = 0; i < m->b; i++)
+        if (decode(m->data + 2 * i, 2) != medium[i])
+            return 0;
+    return stage_option(m->data + sizeof medium, m->n / 2 - m->b - 1);
+}
 static int request_valid(const Message *m) {
     if (m->op == ResolveDns) {
         if (m->n < 2 || m->n > DnsNameLimit || m->data[m->n - 1])
@@ -124,17 +161,17 @@ static int request_valid(const Message *m) {
         return 1;
     }
     if (m->op == NetworkQuery && m->a == InstallerPort) {
-        unsigned machine = m->c & ~StagePackageFiles;
+        unsigned machine = m->c & ~(StagePackageFiles | SelectPackageFiles);
         if ((m->c & StagePackageFiles) && (install_service || !archive_capacity || !media_path))
             return 0;
-        // Two nonempty terminated UTF-16 strings: package and target directory.
+        // Two nonempty terminated UTF-16 strings: package and target or selection.
         if (!system_services || m->n > ServiceRequestBytes - 16 || m->n < 8 || (m->n & 1) ||
             m->b < 2 || m->b > m->n / 2 - 2 || (machine != 0x8664 && machine != 0xaa64))
             return 0;
         for (unsigned j = 0; j < m->n / 2; j++)
             if ((!decode(m->data + 2 * j, 2)) != (j + 1 == m->b || j + 1 == m->n / 2))
                 return 0;
-        return 1;
+        return !(m->c & SelectPackageFiles) || stage_choice_request(m);
     }
     if (m->op == NetworkQuery && m->a == RoutePort)
         return (!m->c && !m->n) || (m->c == NetInet6 && m->n == 16);

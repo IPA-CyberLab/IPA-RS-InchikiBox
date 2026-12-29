@@ -860,3 +860,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。IP 経路とアドレスの照会、表の受け渡し、試験用宣言、iproutes と ipaddresses の PE は独自実装 MIT。Microsoft Learn の公開仕様を確認し、Windows SDK のヘッダー、ライブラリ、コード例は取り込んでいない。従来の Clang、LLD、llvm-dlltool 18.1.3 以外にビルド依存やランタイム部品の追加なし。
 
 2026-12-29。msifeatures、msiplanslots と MSI テーブルの検査は自作 MIT。既存の自作宣言とビルド専用の Clang、llvm-dlltool、LLD 18.1.3 を使用する。Tailscale 1.106.6 の私有 MSI に収録された Microsoft.WindowsAppRuntime.Bootstrap.dll、フォント、Wintun、アプリ本体と UI はいずれも配布対象外で、リンク、実行用依存への追加、再許諾は行わない。アプリやドライバーのホスティング権、各ファイルの配布権、受入れ可能な構成は別途確認する。
+
+2026-12-29。msichoice、msichoiceref、msipick、guest/pick と選択処理は本体と同じ自作 MIT。自作 MSI は既存の独自生成器と自作テキストのみ。既存のビルド専用 Clang、LLD、llvm-dlltool 18.1.3 を使用。新規の外部ライブラリ、SDK、CRT、再配布物なし。第三者の MSI やその展開先はテスト配布物、イメージ、Git に含めない。

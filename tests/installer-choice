@@ -1,0 +1,56 @@
+#!/bin/bash
+# Costing the mounted tables cannot execute the install sequence.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+(cd tests/msichoice && sha256sum -c --strict --quiet SHA256SUMS)
+if [[ ! -e build/msichoice/PACKAGES.sha256 ]]; then tools/author-msi --choice; fi
+cmp tests/msichoice/PACKAGES.sha256 build/msichoice/PACKAGES.sha256
+(cd build/msichoice && sha256sum -c --strict --quiet PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+check() {
+    local expected=$1 text=$2 result=0
+    shift 2
+    timeout 18 build/inchiki "$@" </dev/null >"$work/out" || result=$?
+    printf '%s\n' "$text" | cmp - "$work/out"
+    [[ $expected == "$result" ]]
+}
+selected() {
+    local arg=$1 parent=$2 child=$3 item=$4
+    check 0 "feature Extras $child
+feature Main $parent
+component Documents $parent
+component Addendum $item" --query-msi-media "$file" --args "$arg" "$client"
+}
+for arch in x86_64 aarch64; do
+    file="$work/$arch.msi"
+    cp "build/msichoice/$arch/Files.msi" "$file"
+    chmod 0400 "$file"
+    before=$(sha256sum <"$file")
+    for reader in x86_64 aarch64; do
+        client=tests/msichoice/$reader.exe
+        check 10 open=50 --msi-media "$file" "$client"
+        selected EXTRAS=on local local local
+        selected EXTRAS=off local unselected unselected
+        selected EXTRAS=none local unselected unselected
+        selected OMITDOC=1 local local unselected
+        selected DISABLEALL=1 unselected unselected unselected
+        selected INSTALLLEVEL=0 unselected unselected unselected
+        check 16 initialize=13 --query-msi-media "$file" --args INSTALLLEVEL=bad "$client"
+        check 18 finalize=50 --query-msi-media "$file" --args REMOVE=ALL "$client"
+        check 18 finalize=50 --query-msi-media "$file" --args ADDLOCAL=ALL "$client"
+        [[ $(sha256sum <"$file") == "$before" ]]
+        echo "MSI feature selection media=$arch reader=$reader parent, levels, conditions and immutable input passed"
+    done
+done
+(cd tests/msichoiceref && sha256sum --strict --quiet -c SHA256SUMS)
+expected='before=1606,71,72 init=0 during=0,4294967295,4294967295 files=0 final=0 feature=0,2,3 component=0,2,3 missing=1606,71,72 conditions=1,1,1,1,0,3'
+printf '%s' "$expected" >"$work/expected"
+for reader in x86_64 aarch64; do
+    timeout 18 build/inchiki "tests/msichoiceref/$reader.exe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s "$work/err" ]]
+    cmp "$work/expected" "$work/out"
+    echo "MSI feature state reader=$reader $expected"
+done
