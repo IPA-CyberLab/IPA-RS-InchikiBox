@@ -1,0 +1,70 @@
+#!/bin/bash
+# In-house DLL with a blocked worker spanning two immediate actions.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msiresident,msisetup,msideflate,msidll} guest/installer; do
+    (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS)
+done
+if [[ ! -e build/msiresident/PACKAGES.sha256 ]]; then tools/author-msi --resident-action; fi
+cmp tests/msiresident/PACKAGES.sha256 build/msiresident/PACKAGES.sha256
+(cd build/msiresident && sha256sum --quiet --strict -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    local file
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 rc=0
+    shift
+    timeout 35 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $rc != "$code" ]]; then
+        cat "$work/err" "$work/out" >&2
+        echo "expected $code got $rc" >&2
+        exit 1
+    fi
+}
+expect 255 --retain-msi-dlls tests/msisetup/x86_64.exe
+grep -q 'retain-msi-dlls needs' "$work/err"
+expect 255 --retain-msi-dlls --retain-msi-dlls tests/msisetup/x86_64.exe
+grep -q 'repeated --retain-msi-dlls' "$work/err"
+for arch in x86_64 aarch64; do
+    other=aarch64
+    if [[ $arch == aarch64 ]]; then other=x86_64; fi
+    vol=$work/$arch.vol
+    scope=(--state-scope fixture/resident)
+    expect 0 "${scope[@]}" --create-state "$vol"
+    before=$(sha256sum "$vol")
+    base=$work/$arch
+    cp "build/msiresident/$arch/Files.msi" "$base.msi"
+    sed 's/ABORT = "1"/ABORT = "0"/' "$base.msi" >"$base-cancel.msi"
+    sed 's/initial/xnitial/' "$base.msi" >"$base-worker.msi"
+    chmod 0400 "$base"*.msi
+    state=("${scope[@]}" --state "$vol")
+    opts=("${state[@]}" --installer-only --install-slices 8 --msi-action GuestActions --dynamic)
+    dll=(--peer-dll "tests/msiresident/$arch/Actions.dll")
+    once=(--system-services "tests/msisetup/$arch.exe" "guest/installer/$arch.exe")
+    expect 255 "${opts[@]}" --msi-media "$base.msi" "${dll[@]}" "${once[@]}"
+    grep -q 'live worker at MSI DLL unload' "$work/err"
+    [[ $(sha256sum "$vol") == "$before" ]]
+    opts+=(--retain-msi-dlls)
+    expect 255 "${opts[@]}" --msi-media "$base.msi" --peer-dll "tests/msidll/$arch/Actions.dll" "${once[@]}"
+    grep -q 'unapproved MSI action image' "$work/err"
+    [[ $(sha256sum "$vol") == "$before" ]]
+    expect 255 "${opts[@]}" --msi-media "$base-worker.msi" "${dll[@]}" "${once[@]}"
+    grep -q 'MSI access from a custom action helper thread' "$work/err"
+    [[ $(sha256sum "$vol") == "$before" ]]
+    expect 1 "${opts[@]}" --msi-media "$base-cancel.msi" "${dll[@]}" "${once[@]}"
+    printf 'MsiInstallProduct=1602|detach=3' | cmp - "$work/out"
+    [[ $(sha256sum "$vol") == "$before" ]]
+    expect 0 "${opts[@]}" --msi-media "$base.msi" "${dll[@]}" --system-services \
+        "tests/msiresident/$arch.exe" "guest/installer/$arch.exe"
+    printf 'first=0 second=170|detach=3' | cmp - "$work/out"
+    [[ ! -s $work/err ]]
+    expect 0 "${state[@]}" --args private "tests/msideflate/$other.exe"
+    printf 'desk file version 1second file' | cmp - "$work/out"
+    echo "MSI $arch resident helper, rollback, second request denied, process detach and $other readback"
+done

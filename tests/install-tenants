@@ -11,9 +11,10 @@ capacity=()
 mode=--system-services
 host=guest/system
 selected=()
-if [[ $# == 1 && ( $1 == --installer-128 || $1 == --sliced-128 ) ]]; then
+if [[ $# == 1 && ( $1 == --installer-128 || $1 == --sliced-128 || $1 == --resident-128 ) ]]; then
     selected=(--installer-only)
-    if [[ $1 == --sliced-128 ]]; then selected+=(--install-slices 8); fi
+    if [[ $1 != --installer-128 ]]; then selected+=(--install-slices 8); fi
+    if [[ $1 == --resident-128 ]]; then selected+=(--retain-msi-dlls); fi
     host=guest/installer
     set -- --service-128
 fi

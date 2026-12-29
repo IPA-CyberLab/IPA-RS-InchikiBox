@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/msiresident/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Actions.dll" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for library in kernel32 msi; do
+        from=msidll
+        if [[ $library == kernel32 ]]; then from=msiresident; fi
+        llvm-dlltool -m "$m" -d "tests/$from/$library.def" -l "$out/$library.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/msiresident/actions.c -o "$out/actions.obj"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Actions.dll" \
+        "$out/actions.obj" "$out/kernel32.lib" "$out/msi.lib"
+done
+mkdir -p build/msiresident
+for arch in x86_64 aarch64; do
+    out=build/msiresident/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi; do
+        llvm-dlltool -m "$m" -d "tests/msisetup/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/msiresident/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib"
+done
+(cd build/msiresident && sha256sum */Actions.dll *.exe >SHA256SUMS)
+cmp tests/msiresident/SHA256SUMS build/msiresident/SHA256SUMS

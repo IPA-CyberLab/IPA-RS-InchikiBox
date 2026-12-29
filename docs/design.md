@@ -2797,3 +2797,9 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 ### インストーラーの資源消費の確認
 
 2026-12-29。Linux man-pages 6.20（2026-02-08）の [wait4](https://man7.org/linux/man-pages/man2/wait4.2.html)、[getrusage](https://man7.org/linux/man-pages/man2/getrusage.2.html) を参照。起動側の `--install-usage` は `--install-slices` と組み合わせる。既存の wait4 の結果から、回収できた子ごとにユーザーとシステムの CPU 時間、得られた場合に最大 RSS、終了コードかシグナルを標準エラーに表示する。経過時間は隔離開始からその子の回収まで。issued はインストーラーに許可済みの枠数であり、最後の枠の消費量は含意しない。作業メモリ、命令列、ファイル名、認証情報を付加しない。ゲストと共有する標準エラーは認証済みの監査記録には使わない。
+
+### 専用インストーラーと DLL のプロセス寿命
+
+2026-12-29。Microsoft の [MSI Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[DLL カスタム処理](https://learn.microsoft.com/en-us/windows/win32/msi/dynamic-link-libraries)、[GetModuleHandleExW の PIN](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw)、[FreeLibraryAndExitThread](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-freelibraryandexitthread)、[ExitProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-exitprocess)、[DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain)、[MsiCloseHandle](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiclosehandle) を確認。DLL を解放した後も生きているスレッドの復帰先を保証できない。個別解放を既定にして生存中の解放を引き続き拒否し、1 件専用プロセスで使う保持方式を選べるようにした。この選択は互換層の方針。対象 Windows 11 のホスト再利用規則、通知順序との一致は未検証。
+
+`--installer-only --install-slices 8 --retain-msi-dlls` では仲介が MSI 要求を 1 件だけ受理する。読み取り経路封印前に独立な参照ファイルと同一性を確認した DLL のみが対象。最初の呼び出しでプロセスへの接続と TLS 初期化を行い、承認済みの同胞 DLL も、実際に呼ばれたものは終了まで保持する。固定されたベースで同じ DLL に再入し、1 回の呼び出しごとにその時点のセッションハンドルを貸し出す。各呼び出しの終了、失敗、取消でハンドルを回収する。補助スレッドには MSI 操作を許さず、ゲストからの明示的な解放も従来どおり拒否する。スレッド数、命令、時間、IPC、メモリの上限は同じ。通常の終了時には補助スレッドを再実行せずプロセス終了通知を行い、ワーカーを破棄する。異常終了時の通知は保証しない。

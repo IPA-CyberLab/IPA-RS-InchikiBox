@@ -3033,3 +3033,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 自作 `manywait` 5 待機 1,500 回譲渡で `build/measure build/inchiki tests/manywait/x86_64.exe </dev/null` と ARM64 列を各 3 回。空照会の省略前後で実時間の中央値は x64 327.03 → 43.58 ms、ARM64 323.57 → 40.00 ms。期待値との完全一致と終了 0 を毎回検査。`tests/mailbox.c` で有限期限、追加入力元、タイマー、別プロセス、受理前の要求、信号後の応答を試験。新規依存なし。
 
 `tests/installer-slices --usage` でオプションの誤用拒否、2 枠の制限終了、8 枠指定時の両ワーカーの計数、逆 ISA の再読込を確認。通常試験は出力追加がないことを検査する。ホスト ARM64 はクロスビルドと ELF 監査。既存の Linux 呼び出しを利用し、依存の追加はない。
+
+2026-12-29、Linux x86-64。`tests/installer-resident` で各列の自作 DLL が 2 回のアクションを同じイベントとスレッドで接続し、終了時の DLL_PROCESS_DETACH を 1 回だけ通知。クライアントからの 2 件目を拒否し `first=0 second=170|detach=3`、終了 0、逆 ISA から内容一致。取消は `MsiInstallProduct=1602|detach=3`、終了 1、状態不変。承認ファイルの差し替え、補助スレッドによる MSI セッションの操作、保持指定なしでの生存スレッド付き解放を拒否。`tests/install-tenants --resident-128` で 4 セッション同時利用、未承認イメージ 4 件とスコープ入替 8 件の拒否に合格。手元 ARM64 ホストはクロスビルドと ELF 監査。
+
+[Windows Server 2025 x64 補助比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52489025353/job/162382189609) で `ntdequeue` の出力と終了が一致。ポーリングと相対待機で出力が変わらず、2 件の取り出し、失敗通知と閉鎖済みハンドルを確認。日本語版 Windows 11 実機は未検証。

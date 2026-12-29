@@ -23,7 +23,7 @@ _Static_assert(SystemPorts == (int)SharedServices, "network services");
 #define SERVICE_PORT_WAIT 0xfffffffff6000000ul
 // A media-only install may run msiserver by itself. Keep all other
 // entries stopped and queryable. No guest request can change the set.
-static int installer_only;
+static int installer_only, resident_actions;
 static unsigned first_host_service(void) {
     return installer_only ? InstallerPort : 0;
 }
@@ -262,6 +262,13 @@ static int net_host_submit(unsigned owner, Message *m) {
     }
     if (installer_only && (m->op != NetworkQuery || m->a != InstallerPort)) {
         m->value = 1062; // ERROR_SERVICE_NOT_ACTIVE
+        m->n = 0;
+        return 0;
+    }
+    // Resident action DLLs share a process only for one transaction.
+    // A later client request must start a fresh isolated service host.
+    if (resident_actions && net_host.number) {
+        m->value = 170;
         m->n = 0;
         return 0;
     }

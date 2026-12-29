@@ -35,6 +35,7 @@ tests/install-option
 tests/installer-only
 tests/installer-slices
 tests/installer-slices --usage
+tests/installer-resident
 tests/thread-stacks
 tests/shared-features
 tests/shared-time
@@ -188,6 +189,7 @@ timeout 120 tests/install-tenants
 timeout 150 tests/install-tenants --service
 timeout 200 tests/install-tenants --installer-128
 timeout 200 tests/install-tenants --sliced-128
+timeout 200 tests/install-tenants --resident-128
 timeout 180 tests/installer-linkage
 timeout 180 tests/install-dependencies
 timeout 180 tests/install-dependencies --start
