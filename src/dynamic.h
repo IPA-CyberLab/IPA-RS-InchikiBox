@@ -77,6 +77,11 @@ static void release_unused(unsigned initialized) {
             tables[index].color = 0;
             if (exclusive_bytes && module_at(reservation) == &libraries[index])
                 exclusive_bytes = 0;
+            // Reload restores the original page attributes as well as data.
+            if (libraries[index].read_only) {
+                memset(libraries[index].read_only, 0, sizeof locked_pages[0]);
+                libraries[index].read_only = 0;
+            }
             libraries[index].va = 0;
             remove_loaded(SystemLimit + index);
         }

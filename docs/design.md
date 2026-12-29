@@ -2556,3 +2556,9 @@ A と W は同じコスト計算結果を読み、既存の CP932 変換でキ�
 2026-12-29。Windows の [DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain)、[ローダーロック下の制限](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-best-practices)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror) を参照。DLL_PROCESS_ATTACH 中の DllMain が偽を返した場合に、仲介した Win32 API が最後に生成したエラーを表示する。直前の API のエラーと初期化拒否には必ずしも因果関係がない。初期化時のエラーがなければ従来の短い診断を維持する。
 
 MSI の許可済みアクションに限定し、API 名はランタイム内の定義から選ぶ。ゲストが渡した文字列、アドレス、プロパティ、呼び出し履歴を記録しない。TLS と DLL_PROCESS_DETACH 中のエラー、初期化失敗に伴う 1114 による上書きを防ぐ。1 件のエラー出力の上限は 256 バイト。通常ゲストの SetLastError と GetLastError の動作は変更しない。
+
+### 実行イメージのデータページを保護する
+
+2026-12-29。Windows 11 向けの [VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect)、[VirtualProtectEx](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotectex)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery)、[保護定数](https://learn.microsoft.com/en-us/windows/win32/memory/memory-protection-constants) を参照。ゲストが自プロセスの EXE と DLL 内の読み書き可能なデータを 4096 バイト単位で読み取り専用にできるようにした。復元は元の範囲まで。ローダーが検証した属性と実行時の権限を分け、CPU のアクセスと API の照会の両方で後者を使う。
+
+先頭から末尾までのページと元の割り当てを調べ、拒否時に途中まで変えない。以前の属性は先頭ページから得る。ゼロ初期化領域が物理的には未割り当てでも仮想アドレスで管理し、保護変更で裏付けを増やさない。ロードごとに DLL の保護をリセットする。追加領域は最大 64 MiB 分のページごとに 1 ビット、実行ファイルと DLL 4 個の合計で 10240 バイト。Linux のマッピングや W^X の制約に変更なし。

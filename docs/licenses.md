@@ -884,3 +884,5 @@ msinames と MSI の ANSI 経路は本体と同じ MIT の自作コード。既�
 Linux v6.12 のシステムコール番号と man-pages の公開 ABI を確認した。権限検査は自作の freestanding コード。ヘッダーの取り込み、外部コマンドの追加、バイナリ同梱なし。
 
 attacherr は自作の C、インポート宣言、MSI 作成処理と自作 DLL。MIT、Clang、llvm-dlltool、LLD 18.1.3、CRT 不使用。エラーの再現に第三者のコードやデータを含めない。
+
+pageperm の C、DLL、API 宣言、プローブと試験は自作の MIT。Clang、LLD、llvm-dlltool 18.1.3 で生成する。Windows の配布物や新規の依存を含まない。

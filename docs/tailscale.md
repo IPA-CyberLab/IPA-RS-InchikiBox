@@ -842,3 +842,7 @@ build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
 ### DLL_PROCESS_ATTACH 中の診断
 
 2026-12-29。自作 DLL で診断を検証し、同一ビルドで直接の syscall と svc の拒否、FD・ファイル・IPC とセッションの分離、128 MiB の 4 セッション同時導入を再確認した。手順 337 一つに限定した同じ入力での通常導入は `reason=dll-attach last-error=VirtualProtect/487`、状態 1603。手元 Linux x86-64 の本体 SHA-256 は `d6d44b14483d2b628ddffa48c4f768c83b3bf9c11b86c10c81c84deac1d7a2f4`。製品登録なし、サービス 1060、ファイル 3。イメージ内のページに対する VirtualProtect は当時、割り当て範囲外として一律に 487 を返していた。
+
+### データページの保護を実装した後の結果
+
+2026-12-29。x64 版で同じ MSI と同じ手順 337 の個別許可を使い、外部通信なしで再実行した。Linux x86-64 の本体 SHA-256 は `dd743a919b8f1fab3f7f574abb88fcd30da559aad3afcb2ae48804ff290e1fa2`。以前の VirtualProtect/487 の停止点を通過した。次は `process lock limit 0x40` で停止、終了値 255。手順 337 の成功は未確認。状態の発行なし、製品登録なし、サービス 1060、ファイル 3。

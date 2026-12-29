@@ -1,0 +1,12 @@
+LIBRARY kernel32.dll
+EXPORTS
+GetProcAddress
+GetCurrentProcess
+GetCommandLineW
+GetLastError
+VirtualProtect
+VirtualProtectEx
+VirtualQuery
+LoadLibraryW
+FreeLibrary
+ExitProcess

@@ -563,6 +563,24 @@ static void sparse_reload(void) {
     CHECK(dense_length(m) == z.used && module_room(m) >= m->extent);
     CHECK(image_mode(m, z.first / Page) == (R | W) && image_mode(m, z.end / Page + 1) == R);
     CHECK(!image_mode(m, m->extent / Page) && !image_mode(m, ~0ul));
+    // Sparse pages are indexed by guest address. No backing or write is
+    // required for protection changes. A later unchangeable page must
+    // reject a span without partially applying it or returning old state.
+    unsigned previous_count = library_count;
+    library_count = 1;
+    m->va = 0x180000000ul;
+    u64 last = m->va + z.end - 1;
+    save(STACK, 4, 99);
+    CHECK(!protect_pages(last, Page + 2, 2, STACK) && last_error == 5 && load(STACK, 4) == 99);
+    CHECK(mapped_mode(m, z.end / Page - 1) == (R | W));
+    CHECK(protect_pages(last, 2, 2, STACK) && load(STACK, 4) == 4);
+    CHECK(mapped_mode(m, z.end / Page - 1) == R && mapped_mode(m, z.end / Page) == R);
+    CHECK(image_mode(m, z.end / Page) == (R | W));
+    CHECK(query_pages(last - 2 * Page, STACK + 32, 48) == 48 && load(STACK + 56, 8) == 2 * Page);
+    CHECK(protect_pages(last, 2, 4, STACK) && load(STACK, 4) == 2);
+    CHECK(mapped_mode(m, z.end / Page) == (R | W) && z.used == 2 * ZeroBlock);
+    m->va = 0;
+    library_count = previous_count;
     CHECK(image_table(m, z.end, Page) == store + ZeroBlock);
     CHECK(!zero_span(m, z.first + 8, 1, 1) && z.used == 2 * ZeroBlock);
     CHECK(!zero_span(m, z.end - 1, 2, 1) && !zero_span(m, z.first - 1, 2, 1));

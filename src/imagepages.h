@@ -46,6 +46,17 @@ static unsigned image_mode(const Module *m, u64 page) {
         return m->modes[page];
     return m == &exe && page < LargeExeLimit / Page ? extra_exe_modes[page - sizeof m->modes] : 0;
 }
+// The loader and unwinder always see the original section policy.
+// The guest can temporarily remove W from data in a private image.
+// The map is indexed by virtual page, including unbacked zero ranges.
+static u8 locked_pages[LibraryLimit + 1][ImageSpanLimit / Page / 8];
+static unsigned mapped_mode(const Module *m, u64 page) {
+    unsigned mode = image_mode(m, page);
+    if ((mode & W) && m->read_only && page < ImageSpanLimit / Page &&
+        (m->read_only[page / 8] & (1u << (page % 8))))
+        return mode & ~W;
+    return mode;
+}
 // A pointer into a loader table must stay inside the dense storage.
 // Reject references into, or spanning, demand-allocated pages.
 static u8 *image_table(const Module *m, u64 offset, u64 n) {

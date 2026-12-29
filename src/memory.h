@@ -62,6 +62,7 @@ static unsigned running, thread_count = 1, thread_memory = 1;
 static u8 *extra_stack;
 typedef struct {
     struct ZeroSection *zero;
+    u8 *read_only; // optional one-bit restrictions for writable PE data
     u8 *bytes, modes[ImageLimit / Page];
     unsigned room;
     u64 va, entry, dir[16], size[16];
@@ -222,7 +223,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     unsigned limit = region->va >= SYSTEM_START ? SystemSpan : module_room(region);
     if (n && n <= limit - off) {
         for (u64 i = off / Page; i <= (off + n - 1) / Page; i++)
-            if ((image_mode(region, i) & mode) != (unsigned)mode)
+            if ((mapped_mode(region, i) & mode) != (unsigned)mode)
                 return address_fault("page permission",
                                      i == off / Page ? addr : region->va + i * Page, mode, cpu);
         if (!region->bytes && region->va >= SYSTEM_START)

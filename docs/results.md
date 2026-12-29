@@ -2851,3 +2851,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 初期化を拒否する DLL
 
 2026-12-29。Linux x86-64、`tests/install-dll`、`tests/install-dll --guarded`、`tests/install-dependencies`、`tests/installer-choice`、`tests/installer-messages` を実行した。[attacherr](../tests/attacherr/SHA256SUMS) は DLL_PROCESS_ATTACH で存在しないモジュールを検索後に初期化を拒否する。DLL_PROCESS_DETACH では別の失敗を発生させる。両ゲストとも 1603、`last-error=GetModuleHandleW/126` でバイト単位の診断が一致。照会名を含めず、空の状態を維持した。元のクッキー破損例は該当 API エラーがないため従来の出力を維持した。
+
+### ゲストイメージのデータページの保護
+
+2026-12-29。Linux x86-64 の `tests/page-permissions` で [自作クライアントと DLL](../tests/pageperm/SHA256SUMS) の両 ISA を確認した。DllMain で 4095 バイト目から 2 バイトを指定して 2 ページを変更。個別に復元した後の先頭ページの旧属性、隣接した範囲の照会、内容の保持、破棄して再度ロードした際の初期値を確認。ヘッダーとコードへの書き込み許可、データへの実行許可、長さのオーバーフローを拒否した。保護された領域への書き込みは両方で page permission、終了値 255。systems は疎な領域の境界を検証。Windows では通常の保護・復元と再読み込みだけを別に比較する。

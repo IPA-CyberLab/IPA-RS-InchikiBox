@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/pageperm && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    bin=tests/pageperm/$arch
+    for mode in normal + '!'; do
+        args=()
+        if [[ $mode != normal ]]; then args=(--args "$mode"); fi
+        result=0
+        timeout 14 build/inchiki "${args[@]}" --dynamic --dll "$bin/IBProtect.dll" \
+            "$bin/client.exe" </dev/null >"$work/out" 2>"$work/err" || result=$?
+        [[ ! -s $work/out ]]
+        if [[ $mode == '!' ]]; then
+            [[ $result == 255 ]]
+            grep -Fq 'page permission' "$work/err"
+        elif [[ $result != 0 || -s $work/err ]]; then
+            echo "Image protection $arch mode=$mode exit=$result" >&2
+            cat "$work/err" >&2
+            exit 1
+        fi
+    done
+    echo "$arch DLL data protection, range query, reload, code denial and write trap passed"
+done

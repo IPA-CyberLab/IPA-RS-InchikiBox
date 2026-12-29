@@ -86,11 +86,53 @@ static int free_pages(u64 addr, u64 bytes, u32 how) {
     }
     return 1;
 }
+// Only writable, non-code sections of an admitted private PE may be
+// changed. Never give the guest write access to headers, read-only
+// metadata, system gates or code. All pages belong to one allocation.
+static int protect_image(u64 addr, u64 bytes, u32 protect, u64 old) {
+    Module *m = module_at(addr);
+    if (!m || m->va >= SYSTEM_START || !bytes || addr - m->va >= m->extent ||
+        bytes > m->extent - (addr - m->va))
+        return error(487);
+    if (protect != 2 && protect != 4)
+        return error(50);
+    unsigned first = (addr - m->va) / Page;
+    unsigned end = (addr - m->va + bytes + Page - 1) / Page;
+    if (end > ImageSpanLimit / Page)
+        return error(487);
+    for (unsigned i = first; i < end; i++) {
+        unsigned mode = image_mode(m, i);
+        if (!mode)
+            return error(487);
+        if (mode != (R | W))
+            return error(AccessDenied);
+    }
+    unsigned slot = 0;
+    if (m != &exe) {
+        while (slot < library_count && &libraries[slot] != m)
+            slot++;
+        if (slot == library_count)
+            return error(487);
+        slot++;
+    }
+    save(old, 4, (mapped_mode(m, first) & W) ? 4 : 2);
+    m->read_only = locked_pages[slot];
+    for (unsigned i = first; i < end; i++) {
+        u8 bit = 1u << (i % 8);
+        if (protect == 2)
+            m->read_only[i / 8] |= bit;
+        else
+            m->read_only[i / 8] &= ~bit;
+    }
+    return 1;
+}
 static int protect_pages(u64 addr, u64 bytes, u32 protect, u64 old) {
     unsigned first, end;
     if (!old || !allowed_protection(protect))
         return error(87);
-    if (!page_span(addr, bytes, &first, &end) || end > region_end(first, 0))
+    if (!page_span(addr, bytes, &first, &end))
+        return protect_image(addr, bytes, protect, old);
+    if (end > region_end(first, 0))
         return error(487);
     for (unsigned i = first; i < end; i++)
         if (!virtual_pages[i].protect) {
@@ -128,12 +170,12 @@ static void query_image(Query *q, const Module *m) {
         return;
     }
     u64 first = (q->page - m->va) / Page;
-    unsigned mode = image_mode(m, first);
+    unsigned mode = mapped_mode(m, first);
     if (!mode)
         return;
     unsigned end = first + 1;
-    while (image_mode(m, end) == mode) {
-        if (m->zero && end >= m->zero->first / Page && end < m->zero->end / Page)
+    while (mapped_mode(m, end) == mode) {
+        if (!m->read_only && m->zero && end >= m->zero->first / Page && end < m->zero->end / Page)
             end = m->zero->end / Page;
         else
             end++;
