@@ -828,6 +828,16 @@ static void report_install_usage(unsigned slot, unsigned status, const long *r) 
     else
         usage_number(" exit=", status >> 8);
     say("\n");
+    if (slot == 1 && (installer_refusal || inactive_dependency)) {
+        say("inchiki: installer service query reason=");
+        static const char *const reasons[] = {
+            [QueryOK] = "inactive-service", [QueryScope] = "request-scope",
+            [QueryUnknown] = "unknown-service", [QueryInvalid] = "invalid-query",
+            [QueryManagerAccess] = "manager-access", [QueryServiceAccess] = "service-access",
+            [QueryOperationAccess] = "operation-access"};
+        say(reasons[installer_refusal]);
+        say("\n");
+    }
 }
 static _Noreturn void broker(void) {
     for (unsigned i = 0; i < clients; i++) {

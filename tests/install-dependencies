@@ -13,7 +13,7 @@ if [[ $# == 1 && $1 == --start ]]; then
 elif [[ $# != 0 ]]; then
     exit 2
 fi
-for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,filelink,loadmeta,msistart} guest/system; do
+for d in tests/{msideps,msidll,services,scquery,msisetup,msisize,filelink,loadmeta,msistart} guest/system guest/installer; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$flag"; fi
@@ -64,6 +64,17 @@ for cpu in x86_64 aarch64; do
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$msi" "${first[@]}" "${install[@]}"
     grep -Fxq 'MSI action=CheckServices sequence=599 type=257 status=50 done=2 skipped=1 reason=dll-key-not-approved' "$work/log"
     [[ "$before" == "$(sha256sum "$v")" ]]
+    if [[ $suite == msideps ]]; then
+        # The fixture first attempts a prohibited manager access mask
+        # and then asks for status. The first denial takes precedence.
+        single=(--installer-only --install-slices 2 --install-service "$client" "guest/installer/$cpu.exe")
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$msi" "${both[@]}" "${single[@]}"
+        if grep -q 'installer service query' "$work/log"; then exit 1; fi
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$msi" "${both[@]}" --install-usage "${single[@]}"
+        [[ $(grep -c '^inchiki: installer service query' "$work/log") == 1 ]]
+        grep -Fxq 'inchiki: installer service query reason=manager-access' "$work/log"
+        [[ "$before" == "$(sha256sum "$v")" ]]
+    fi
     for dependency in Dnscache iphlpsvc netprofm WinHttpAutoProxySvc; do
         # Only change an MSI property, keeping both DLLs byte-identical.
         absent="$work/$cpu-$dependency.msi"

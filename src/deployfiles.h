@@ -149,11 +149,13 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
 static u32 deploy_volume(const Message *m) {
     return validate_volume(m, 0);
 }
-static int installer_owner(unsigned owner, unsigned request) {
+static int installer_in_progress(unsigned owner) {
     return system_services && owner == 1 && net_host.phase == NetServing &&
            net_host.active == InstallerPort + 1 && net_host.claimed && !net_host.installed &&
-           request && net_host.number == request &&
            service_group.entries[InstallerPort].status[1] == ServiceRunning;
+}
+static int installer_owner(unsigned owner, unsigned request) {
+    return request && net_host.number == request && installer_in_progress(owner);
 }
 static int service_read_allowed(unsigned owner, u32 request) {
     return archive_capacity && state_fd >= 0 && !archive_used && installer_owner(owner, request);

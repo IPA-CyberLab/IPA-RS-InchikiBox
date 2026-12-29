@@ -354,7 +354,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
 // only read-only queries about this session's shared service group during
 // the claimed request. Do not delegate service control to the worker.
 static int installer_owner(unsigned owner, unsigned request);
-static unsigned installer_query(unsigned owner, Message *m, unsigned n) {
+static unsigned check_installer_query(unsigned owner, Message *m, unsigned n) {
     if (!installer_owner(owner, m->c) || !network_services || service_group.count != SharedServices)
         return 5;
     switch (m->op) {
@@ -381,6 +381,35 @@ static unsigned installer_query(unsigned owner, Message *m, unsigned n) {
     unsigned status = service_controller(owner, m, n, &defer);
     if (defer)
         fail("deferred installer status query", m->op);
+    return status;
+}
+// At most one policy diagnostic per session, with a denial taking
+// precedence over an inactive dependency. No names, masks or guest data.
+static int installer_in_progress(unsigned owner);
+enum InstallerQueryError {
+    QueryOK, QueryScope, QueryUnknown, QueryInvalid, QueryManagerAccess, QueryServiceAccess,
+    QueryOperationAccess
+};
+static enum InstallerQueryError installer_refusal;
+static int inactive_dependency;
+static unsigned installer_query(unsigned owner, Message *m, unsigned n) {
+    unsigned status = check_installer_query(owner, m, n);
+    if (!network_services || !installer_in_progress(owner))
+        return status;
+    if (status && !installer_refusal) {
+        if (!installer_owner(owner, m->c))
+            installer_refusal = QueryScope;
+        else if (status != 5)
+            installer_refusal = status == 1060 ? QueryUnknown : QueryInvalid;
+        else if (m->op == ScManager)
+            installer_refusal = QueryManagerAccess;
+        else if (m->op == ScOpen)
+            installer_refusal = QueryServiceAccess;
+        else
+            installer_refusal = QueryOperationAccess;
+    }
+    if (!status && m->op == ScQuery && decode(m->data + 4, 4) != ServiceRunning)
+        inactive_dependency = 1;
     return status;
 }
 static void release_installer_handles(void) {
