@@ -1,9 +1,9 @@
 // Windows Installer conditions are separate from MSI SQL. No external
-// environment or registry access. State queries use a finalized costing.
+// environment or registry access. Only an explicit query can observe pending states.
 typedef struct {
     MsiSql input;
     MsiSession *session;
-    unsigned depth, error;
+    unsigned depth, error, query;
 } MsiCondition;
 typedef struct {
     MsiText text;
@@ -46,9 +46,13 @@ static MsiOperand msi_operand(MsiCondition *c) {
             q->pos++;
         MsiText name = {q->s + start, q->pos - start};
         int installed, action;
+        // Unknown names are empty strings for MsiEvaluateCondition.
+        // Never authorize internal sequencing with unresolved state.
         if (!name.n || name.n > MsiPropertyName ||
-            !cost_state(c->session, name, ch == '&' || ch == '!', &installed, &action))
+            (!c->query && c->session->cost_step != CostDone))
             c->error = 1;
+        else if (!cost_state(c->session, name, ch == '&' || ch == '!', &installed, &action))
+            c->error |= !c->query;
         else {
             v.integer = 1;
             v.number = ch == '&' || ch == '$' ? action : installed;
@@ -164,12 +168,15 @@ static int msi_expression(MsiCondition *c, unsigned min) {
     c->depth--;
     return result;
 }
-static unsigned msi_condition(MsiSession *s, MsiText condition) {
-    MsiCondition c = {.input = {condition.s, condition.n, 0}, .session = s};
+static unsigned msi_evaluate(MsiSession *s, MsiText condition, int query) {
+    MsiCondition c = {.input = {condition.s, condition.n, 0}, .session = s, .query = query};
     sql_space(&c.input);
     if (c.input.pos == c.input.n)
         return ConditionNone;
     unsigned result = msi_expression(&c, 1);
     sql_space(&c.input);
     return c.error || c.input.pos != c.input.n ? ConditionError : result;
+}
+static unsigned msi_condition(MsiSession *s, MsiText condition) {
+    return msi_evaluate(s, condition, 0);
 }

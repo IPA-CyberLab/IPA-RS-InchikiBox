@@ -2,6 +2,9 @@
 // such inputs first, then discard every non-stdio descriptor before clone.
 enum {
     CloseRange = 436,
+    HostCapGet = Audit == 0xc000003e ? 125 : 90,
+    HostCapSet = Audit == 0xc000003e ? 126 : 91,
+    HostCapVersion = 0x20080522,
     HostPid = Audit == 0xc000003e ? 39 : 172,
     HostParent = Audit == 0xc000003e ? 110 : 173
 };
@@ -19,9 +22,30 @@ static inline void discard_host_environment(u64 *initial) {
         *env++ = 0;
     }
 }
+// Linux capability ABI v3, current thread, two 32-bit triples of
+// effective, permitted and inheritable bits. An empty permitted set
+// also forces the ambient set to be empty. No exec occurs in a worker.
+static int host_capabilities(void) {
+    u32 header[2] = {HostCapVersion, 0};
+    u32 bits[6] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u};
+    if (call(HostCapGet, header, bits, 0) || header[0] != HostCapVersion)
+        return -1;
+    for (unsigned i = 0; i < 6; i++)
+        if (bits[i])
+            return 1;
+    return 0;
+}
+static int relinquish_capabilities(void) {
+    int held = host_capabilities();
+    if (held <= 0)
+        return held == 0;
+    u32 header[2] = {HostCapVersion, 0}, empty[6] = {0};
+    return !call(HostCapSet, header, empty, 0) && host_capabilities() == 0;
+}
 static int prepare_process(void) {
     u64 no_core[2] = {0, 0};
-    return !call(Prctl, 38, 1, 0) && !call(Prctl, 4, 0, 0) && !call(Prctl, 3, 0, 0) &&
+    return !call(Prctl, 38, 1, 0) && call(Prctl, 39, 0, 0) == 1 &&
+           relinquish_capabilities() && !call(Prctl, 4, 0, 0) && !call(Prctl, 3, 0, 0) &&
            !call(Limit, 0, 4, no_core);
 }
 static int close_extra_files(void) {

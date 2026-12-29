@@ -308,9 +308,9 @@ static u32 msi_property_api(MsiSession *s, unsigned id, const u64 *a) {
     return err ? err : msi_assign(s, key, (MsiText){msi.scratch, n});
 }
 // The package owns all strings until the handle is closed. Expose only
-// the completed selection, never a partially evaluated table.
+// the existence of the name until the entire selection is complete.
 static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, int *action) {
-    if (s->cost_step != CostDone)
+    if (!s->cost_step)
         return 0;
     MsiData *db = msi_books + s->index;
     MsiTable *t = msi_table(db, feature ? MSI_LITERAL("Feature") : MSI_LITERAL("Component"));
@@ -319,6 +319,10 @@ static int cost_state(MsiSession *s, MsiText key, int feature, int *installed, i
     u64 choices = feature ? s->cost_features : s->cost_enabled;
     for (unsigned i = 0; i < t->rows; i++)
         if (msi_same(key, db->strings[msi_raw(t, i, 0)])) {
+            if (s->cost_step != CostDone) {
+                *installed = *action = -1; // INSTALLSTATE_UNKNOWN
+                return 1;
+            }
             *installed = 2; // fresh package, INSTALLSTATE_ABSENT
             *action = (choices & (1ull << i)) ? 3 : -1;
             return 1;

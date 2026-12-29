@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msinames
+if [[ ! -e build/msipkg/PACKAGES.sha256 ]]; then tools/author-msi; fi
+cmp tests/msipkg/PACKAGES.sha256 build/msipkg/PACKAGES.sha256
+(cd build/msipkg && sha256sum -c --strict --quiet PACKAGES.sha256)
+for arch in x86_64 aarch64; do
+    out=build/msinames/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi ole32; do
+        def=tests/msichoiceref/$lib.def
+        if [[ $lib == msi ]]; then def=tests/msinames/msi.def; fi
+        llvm-dlltool -m "$m" -d "$def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -I"build/msipkg/$arch" -c tests/msinames/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+done
+(cd build/msinames && sha256sum *.exe >SHA256SUMS)
+cmp tests/msinames/SHA256SUMS build/msinames/SHA256SUMS

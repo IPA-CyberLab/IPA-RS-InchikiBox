@@ -73,16 +73,19 @@ static u32 cost_query(unsigned id, const u64 *a) {
         return 6;
     if (!a[1] || !a[2] || !a[3])
         return 87;
+    int wide = id == ApiMsiGetFeatureStateW || id == ApiMsiGetComponentStateW ||
+               id == ApiMsiGetSourcePathW || id == ApiMsiGetTargetPathW;
+    int source_path = id == ApiMsiGetSourcePathW || id == ApiMsiGetSourcePathA;
     unsigned length = 0;
-    u32 status = msi_read_text(a[1], 1, &length);
+    u32 status = msi_read_text(a[1], wide, &length);
     if (status)
         return status;
     if (!length || length > MsiPropertyName)
         return 87;
     MsiText key = {msi.scratch, length};
     MsiPlan plan = {.session = s, .db = msi_books + s->index};
-    if (id == ApiMsiGetComponentStateW || id == ApiMsiGetFeatureStateW) {
-        int feature = id == ApiMsiGetFeatureStateW;
+    int feature = id == ApiMsiGetFeatureStateW || id == ApiMsiGetFeatureStateA;
+    if (feature || id == ApiMsiGetComponentStateW || id == ApiMsiGetComponentStateA) {
         u32 missing = feature ? 1606 : 1607;
         if (!s->cost_step)
             return missing;
@@ -105,12 +108,12 @@ static u32 cost_query(unsigned id, const u64 *a) {
         return 0;
     }
     // External compressed source paths have no host-directory mapping.
-    if (s->index == MsiBooks && id == ApiMsiGetSourcePathW)
+    if (s->index == MsiBooks && source_path)
         return 50;
     if (msi_same(key, MSI_LITERAL("SourceDir")))
         key = MSI_LITERAL("TARGETDIR");
     if (s->cost_step != CostDone) {
-        if (!s->cost_step || id != ApiMsiGetSourcePathW)
+        if (!s->cost_step || !source_path)
             return 267;
         // The compressed/loose media path is known before there is
         // a target. Resolve only its own Directory ancestry.
@@ -125,10 +128,10 @@ static u32 cost_query(unsigned id, const u64 *a) {
             return 50;
         u16 source[PathUnits];
         unsigned units = full_path(&plan.folders[index].source, 1, (u8 *)source);
-        return msi_copy_text(source, units, 1, a[2], a[3]);
+        return msi_copy_text(source, units, wide, a[2], a[3]);
     }
-    MsiText path = msi_cost_path(s, key, id == ApiMsiGetSourcePathW);
+    MsiText path = msi_cost_path(s, key, source_path);
     if (!path.n)
         return 267;
-    return msi_copy_text(path.s, path.n, 1, a[2], a[3]);
+    return msi_copy_text(path.s, path.n, wide, a[2], a[3]);
 }

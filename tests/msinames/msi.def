@@ -1,0 +1,10 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenPackageExW
+MsiSetPropertyW
+MsiCloseHandle
+MsiDoActionW
+MsiGetSourcePathA
+MsiGetTargetPathA
+MsiGetComponentStateA
+MsiGetFeatureStateA

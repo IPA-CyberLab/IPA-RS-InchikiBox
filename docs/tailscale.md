@@ -821,3 +821,20 @@ Wix4UtilCA_X64 は 423704 バイト、Wix4UtilCA_A64 は 419096 バイトの全�
 PowerShell 7.6 の [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) でファイルとメモリの判定を分ける。比較専用 Windows で `./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation -FilePolicy` を指定する。1.106.5 の汎用 DLL だけを比較する場合は `-CompareUtility` を追加する。通常のメモリ照会時は DLL を作成しない。
 
 追加のパスによる確認では、固定した MSI と DLL の各ダイジェスト、CMS、PE ハッシュ、タイムスタンプの一致後に限り、比較プロセスがワークスペースの使い捨てディレクトリでファイルを作成する。再度ハッシュを確認した読み取りロック中に、署名の種類、Windows の判定、署名者の一致とタイムスタンプの有無を確認する。終了処理で削除する。DLL のロード、インストール、証明書ストアの変更、成果物への追加を行わない。
+
+### 読み取り専用の照合と実際のインストーラーの起動を分ける
+
+[15e5d1c3、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52454691251/job/162268917160) で AMD64 MSI 1.106.6、1.106.5 の両方が Valid。どちらの Wix4UtilCA_X64 もファイルの Authenticode が Valid で、CMS と署名者が一致しタイムスタンプあり。1.106.6 の TSCA も同じ確認に合格。メモリ指定の判定とは異なる。比較 Windows で DLL の実行は行わなかった。
+
+2026-12-29。手元の Linux x86-64、外部通信なしの専用・使い捨てセッションで、依頼のあった Windows 版クライアントの導入に限って手順 337 の汎用 DLL 一つを個別に指定した。自作プログラムによる同じ隔離設定の検証、配布元と署名の検証、別の版との全バイト照合を先に実施。比較結果による自動許可はない。前版の読み取り専用の照合用原本と現行 MSI は別入力で、実行側は現行 MSI の Binary を読み込む。参照用ファイルはワークスペース内の所有者専用ディレクトリで作成し、試験後に状態とともに破棄した。署名があっても 599 の部品を前版で代用しない。
+
+再現時は上記の全バイト比較と同じ引数を使う。`REFERENCE` は実行者が確認し別途許可した前版の同一内容の原本、`STATE` は空の専用領域。指定する媒体、実行ファイル、原本のハッシュ、隔離、使用許諾を必ず個別に確認する。リポジトリには MSI、第三者製 DLL、製品ファイルや端末情報を含めない。
+
+```sh
+build/inchiki --package-mib 128 --state-scope isolated/amd64 --create-state "$STATE"
+build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
+  --msi-media "$MSI" --msi-action Wix4UtilCA_X64 --dynamic --peer-dll "$REFERENCE" \
+  --install-service tests/msisetup/x86_64.exe guest/system/x86_64.exe </dev/null
+```
+
+`Wix4QueryNativeMachine_X64`、順序 337、型 257、28 件処理、36 件スキップ。原本なしでは 50、原本指定時は `1603 reason=dll-attach`。DLL_PROCESS_ATTACH で初期化に失敗し、アクション本体の呼び出しに進まなかった。発行済み状態は不変、製品数 0、サービス 1060、ファイル 3。ARM64 版での同じ起動は未検証。OS の署名判定、起動の可否、ホスティング権は別々の問題として扱う。

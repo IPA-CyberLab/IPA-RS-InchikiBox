@@ -878,3 +878,7 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 msistates は自作の MSI と Windows API 宣言だけを含む MIT の比較用プログラム。既存の Clang、llvm-dlltool、LLD 18.1.3 で CRT なしの PE を生成する。新規依存なし。
 
 2026-12-29。ファイル署名の照合は参照環境にある PowerShell 7.6 と .NET 10.0 の機能だけを使う。公開 MSI の照合専用ファイルは一時入力とし、アーカイブやサーバーに含めない。再許諾とホスティング権はこの試験の対象外。
+
+msinames と MSI の ANSI 経路は本体と同じ MIT の自作コード。既存の比較用 MSI と自作のインポート宣言、Clang、LLD、llvm-dlltool 18.1.3 を使用。Windows のライブラリ、追加依存、CRT は含まない。
+
+Linux v6.12 のシステムコール番号と man-pages の公開 ABI を確認した。権限検査は自作の freestanding コード。ヘッダーの取り込み、外部コマンドの追加、バイナリ同梱なし。

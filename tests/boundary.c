@@ -77,7 +77,12 @@ static _Noreturn void locked(int mode) {
     channels[0].reply[1] = requests[1] = pipe[1];
     long pid = call(HostPid, 0, 0, 0), time[2];
     CHECK(pid > 0 && !call(SignalCall, pid, 0, 0));
+    u32 header[2] = {HostCapVersion, 0}, empty[6] = {0};
+    CHECK(host_capabilities() == 0);
     restrict_syscalls();
+    CHECK(call(HostCapGet, header, empty, 0) == -1);
+    CHECK(call(HostCapSet, header, empty, 0) == -1);
+    CHECK(!relinquish_capabilities());
     u64 limits[2];
     CHECK(sys(Limit, 0, 9, 0, (long)limits, 0) == -1);
     CHECK(sys(Limit, 0, 0, 0, (long)limits, 0) == -1);
@@ -208,6 +213,8 @@ void boot(u64 *args) {
     int fds[2];
     sockets(fds);
     CHECK(prepare_process() && close_extra_files());
+    CHECK(host_capabilities() == 0);
+    CHECK(prepare_process() && host_capabilities() == 0);
     u8 stat[256];
     CHECK(call(StatFd, fds[0], stat, 0) == -9 && call(StatFd, fds[1], stat, 0) == -9);
     CHECK(!call(Prctl, 3, 0, 0) && call(Prctl, 39, 0, 0) == 1);
@@ -218,6 +225,7 @@ void boot(u64 *args) {
         long pid = call(Clone, 17, 0, 0);
         CHECK(pid >= 0);
         if (!pid) {
+            CHECK(host_capabilities() == 0);
             CHECK(cap_resource(0, 2) && cap_resource(0, 30));
             u64 inherited[2];
             CHECK(!sys(Limit, 0, 0, 0, (long)inherited, 0) && inherited[0] <= 2 &&

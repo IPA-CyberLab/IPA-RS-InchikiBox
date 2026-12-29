@@ -45,12 +45,26 @@ for arch in x86_64 aarch64; do
         echo "MSI feature selection media=$arch reader=$reader parent, levels, conditions and immutable input passed"
     done
 done
-(cd tests/msichoiceref && sha256sum --strict --quiet -c SHA256SUMS)
-expected='before=1606,71,72 init=0 during=0,4294967295,4294967295 files=0 final=0 feature=0,2,3 component=0,2,3 missing=1606,71,72 conditions=1,1,1,1,0,3'
+for probe in msichoiceref msistates; do
+    (cd "tests/$probe" && sha256sum --strict --quiet -c SHA256SUMS)
+    printf '%s' "$(cat "tests/$probe/observed.txt")" >"$work/expected"
+    for reader in x86_64 aarch64; do
+        timeout 18 build/inchiki "tests/$probe/$reader.exe" </dev/null >"$work/out" 2>"$work/err"
+        [[ ! -s "$work/err" ]]
+        cmp "$work/expected" "$work/out"
+        echo "MSI $probe reader=$reader $(cat "$work/out")"
+    done
+done
+(cd tests/msinames && sha256sum --strict --quiet -c SHA256SUMS)
+expected='before=1606,71,72 init=0 during=0,4294967295,4294967295 files=0 final=0 feature=0,2,3 component=0,2,3 missing=1606,71,72 absent=1607,71,72 target=0,1,234,1 source=0,1,234,1'
 printf '%s' "$expected" >"$work/expected"
 for reader in x86_64 aarch64; do
-    timeout 18 build/inchiki "tests/msichoiceref/$reader.exe" </dev/null >"$work/out" 2>"$work/err"
-    [[ ! -s "$work/err" ]]
-    cmp "$work/expected" "$work/out"
-    echo "MSI feature state reader=$reader $expected"
+    for profile in normal private; do
+        args=()
+        if [[ $profile == private ]]; then args=(--args private); fi
+        timeout 18 build/inchiki "${args[@]}" "tests/msinames/$reader.exe" </dev/null >"$work/out" 2>"$work/err"
+        [[ ! -s "$work/err" ]]
+        cmp "$work/expected" "$work/out"
+        echo "MSI ANSI costing reader=$reader $profile $expected"
+    done
 done

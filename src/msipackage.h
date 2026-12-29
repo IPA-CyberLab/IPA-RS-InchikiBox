@@ -24,7 +24,7 @@ static u32 msi_package_api(unsigned id, const u64 *a) {
         unsigned n;
         if (!s || !a[1] || msi_read_text(a[1], id == ApiMsiEvaluateConditionW, &n))
             return ConditionError;
-        return msi_condition(s, (MsiText){msi.scratch, n});
+        return msi_evaluate(s, (MsiText){msi.scratch, n}, 1);
     }
     if (!s)
         return 6;

@@ -2833,3 +2833,17 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 [0a2bea62 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452832946/job/162262863475) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452832946/job/162262863440) の CI は、サービスを登録する 4 セッションの試験とファイル記述子に対する 70 種類の権限制御を通過。ベアメタルの Kubernetes での測定は未実施。
 
 [Windows Server 2025 x64、f50ef91b](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52452016902/job/162260188716) の msichoiceref で、状態と数値は手元と一致したが `&Unlisted=3` は 0、手元は 3。未定義の機能とコンポーネントの比較を切り分けるため、[msistates](../tests/msistates/SHA256SUMS) を用意した。自作 MSI の開始時、CostInitialize、FileCost、CostFinalize 後に 8 個の項を各 7 通りで比較する。Windows のデスクトップやサービスを変更しない。
+
+### MSI の ANSI 版 4 件
+
+2026-12-29。Linux x86-64、[msinames の 2 PE](../tests/msinames/SHA256SUMS) を各 1 回生成。`tests/installer-choice` の通常呼び出しと異常系で、両 ISA の結果が一致。確定後は機能とコンポーネントの状態が 2、操作が 3。存在しないものは 1606 と 1607、書き込み前の 71 と 72 を維持。1 バイトのパス用領域に対して 234、必要長と境界を確認。不正な CP932 は 1113。`tests/installer-linkage`、`tests/installer-messages`、`tests/installer-pick`、`tests/install-dll`、systems と deploy も合格した。AArch64 の本体はクロスビルドと監査まで。Windows は比較用 PE の通常呼び出しだけを独立して測る。
+
+### 権限の読み直しと閉じた導入試験
+
+2026-12-29、Linux x86-64。権限を持つ親からの起動、設定の再実行、複製したプロセス、seccomp 後の再設定拒否を `build/boundary` で確認。`tests/isolation` は 70 件、`tests/tenants` は同時 8 セッションと取り違え 32 件が通った。`tests/install-tenants`、`--service`、`--service-128` は各 4 セッション。同名のファイル、マッピング、タイマー、内部 UDP とサービスを別々に処理し、別の起動イメージ 4 件と状態の交換 8 件を拒否した。負の PE 試験、インストーラーの権限、依存、原本照合も通過。クロスビルドした AArch64 版は手元で起動していない。
+
+この時点の Linux x86-64 の実行ファイルは SHA-256 `b79263815024d48d69a93d14b400b6d75131ab2c7744319e601e7b5630fa519e`。次の条件式修正前のビルド。旧バイナリと修正後の期待値を組み合わせた試験は既知の条件式の差で失敗し、修正前同士および修正後同士で個別に再検証した。
+
+### 状態に対する条件式の実測
+
+[15e5d1c3 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52454691251/job/162268917160) を [msistates の期待値](../tests/msistates/observed.txt) と [msichoiceref の期待値](../tests/msichoiceref/observed.txt) に固定した。2026-12-29、Linux x86-64 の x64 と ARM64 の両 PE で `tests/installer-choice` に合格。8 項、各 7 条件と 4 段階の 224 件が一致。`&Unlisted=3` は 3 から 0 に修正した。比較に使用した OS は目標の日本語版 Windows 11 と異なる。Windows の試験でも正規表現の確認後に全体を比較する。

@@ -2534,3 +2534,19 @@ CAB の非選択ファイルも境界と展開内容を検査する。後続フ�
 比較専用の `tools/record-source` が生成する補助プロセスは PE の実行系を持たない。入力は所有者専用 0400 の単一リンクの通常ファイル、出力はパイプ限定。追加の FD は継承しない。指定した媒体の全体と、4 MiB 以内の `Binary.<key>` の双方の SHA-256 を検証するまでバイトを出さない。専用の seccomp フィルターは標準入力の位置指定読み取り、標準出力への書き込み、終了だけを許す。CPU 上限 8 秒、アドレス空間上限 32 MiB。通常のゲストや仲介プロセスの出力権限と予算は変更しない。
 
 `tools/compare-msi-record` は 2 プロセスの出力を匿名パイプで比較する。両プロセスの終了値、全バイトの一致、媒体の不変性を要求する。内容が同じ MSI 同士は比較の入力にできない。操作者が信頼できる別経路で媒体とレコードの識別値を確認する必要がある。比較結果を実行許可リストに追加しない。
+
+### Windows Installer の ANSI 版の状態とディレクトリ
+
+2026-12-29。Windows Installer 5.0 の [MsiGetComponentStateA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetcomponentstatea)、[MsiGetFeatureStateA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetfeaturestatea)、[MsiGetSourcePathA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetsourcepatha)、[MsiGetTargetPathA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigettargetpatha) を追加。順序数は参照 PE [msiplanslots](../tests/msiplanslots/observed.txt) の 50、57、75、79。番号 56 は引き続き未定義。
+
+A と W は同じコスト計算結果を読み、既存の CP932 変換でキーとパスを変換する。A の戻り長は終端を除くバイト数。壊れた多バイト列は状態を書き換える前に拒否する。外部圧縮媒体にホストのソースディレクトリを割り当てない。未実装の文字の変換、保守インストール、再コスト計算中の完全な一致は未検証。
+
+### 既存の Linux 権限の持ち越しを防ぐ
+
+2026-12-29。親の実効権限が空とは限らない。`prepare_process` は [no_new_privs](https://man7.org/linux/man-pages/man2/PR_SET_NO_NEW_PRIVS.2const.html) を設定し、読み戻しの値も検査する。次に [capget と capset](https://man7.org/linux/man-pages/man2/capget.2.html) の ABI v3 で、現在スレッドの effective、permitted、inheritable の上位と下位を全て空にする。既に空なら変更は不要。取得失敗、変更後の不一致、想定外の ABI は起動前に拒否する。[ambient](https://man7.org/linux/man-pages/man7/capabilities.7.html) は permitted と inheritable の共通部分に制限される。既存の dumpable 無効化、コア禁止、CPU とアドレス空間の上限、FD の制限、seccomp を併用する。
+
+本体、座席プロセスと原本読み出し用の補助プログラムに適用。UID、グループ、bounding set は変更しない。Kubernetes で runAsNonRoot と capabilities.drop=ALL は引き続き必要。同じ Linux UID を使う他のホストアプリの保護や、本番の顧客間隔離の証明には使わない。番号は Linux v6.12 の [x86-64](https://github.com/torvalds/linux/blob/v6.12/arch/x86/entry/syscalls/syscall_64.tbl) と [AArch64 が使う共通の表](https://github.com/torvalds/linux/blob/v6.12/scripts/syscall.tbl) で確認。
+
+### 条件式の未定義の名前と状態未確定を区別する
+
+2026-12-29。Windows Installer 5.0 [MsiEvaluateCondition](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msievaluateconditionw) と [条件式](https://learn.microsoft.com/en-us/windows/win32/msi/conditional-statement-syntax) を参照。公開照会では初期状態の名前と未定義の名前は空文字列。CostInitialize と FileCost 後の既知の機能とコンポーネントは -1、CostFinalize 後は確定したインストール状態と操作を使う。空文字列と数値 -1 では真偽と比較結果が異なる。構文エラーは 3。内部の実行順とファイル選択には確定前と未解決の状態を許可しない。

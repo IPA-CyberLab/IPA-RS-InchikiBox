@@ -68,9 +68,13 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 71 && span == 232);
+        CHECK(count == 75 && span == 232);
         CHECK(numbered_service(Msi, 58) == ApiMsiGetFeatureStateW);
-        CHECK(!API(GetProcAddress, base, 57) && last_error == 127);
+        CHECK(numbered_service(Msi, 50) == ApiMsiGetComponentStateA);
+        CHECK(numbered_service(Msi, 57) == ApiMsiGetFeatureStateA);
+        CHECK(numbered_service(Msi, 75) == ApiMsiGetSourcePathA);
+        CHECK(numbered_service(Msi, 79) == ApiMsiGetTargetPathA);
+        CHECK(!API(GetProcAddress, base, 56) && last_error == 127);
         CHECK(numbered_service(Msi, 143) == ApiMsiSetMode);
         CHECK(numbered_service(Msi, 8) == ApiMsiCloseHandle);
         CHECK(numbered_service(Msi, 17) == ApiMsiCreateRecord);
