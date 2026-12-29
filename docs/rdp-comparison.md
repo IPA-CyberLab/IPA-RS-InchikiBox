@@ -171,3 +171,13 @@ Linux x86-64 上でこのページの比較専用 FreeRDP 3.33.1 に 1024 × 768
 [393260cd の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52409479238/job/162117661461) でも直接指定は TLS の後、GCC 前に切断した。2.5 秒間の待ち時間に追加の接続はなく、ファイル指定は 2 種とも TCP 接続がなかった。
 
 [146e24f0 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419144068/job/162150326071) で認証と未署名ファイルのポリシー値 3 件はすべて absent。ipcn は 441 ms で TCP、443 ms で X.224、452 ms で TLS 1.3 に到達し 486 ms で ECONNRESET。GCC 未到達。接続数 1 で、証明書の共通名を接続先の IP に合わせても解消しなかった。ファイル指定の 2 条件は TCP 未到達。標準クライアントでの表示やログインは未検証。
+
+### 観測に使ったリーフの検査
+
+2026-12-29。[Windows 11 ARM64、b6896174](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419576513/job/162151787372) で 3 個のポリシー値は absent、ipcn は 220 ms で TCP、221 ms で X.224、228 ms で TLS 1.3、254 ms で切断した。英語版 25H2 26200.10251。GCC、対話操作は未確認。
+
+[Windows Server の RDS 証明書要件](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-certificates) と [.NET 10 のチェーン設定](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.trustmode?view=net-10.0) に基づく対照を追加した。直接指定 4 回で実際に用意した公開リーフの DER だけを匿名パイプで [rdp-chain.ps1](../tests/rdp-chain.ps1) に渡す。[MatchesHostname](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509certificate2.matcheshostname?view=net-10.0) で SAN の IP、localhost、一致しない名前を照合し、[ApplicationPolicy](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.applicationpolicy?view=net-10.0) を Server Authentication に限定する。システム既定、当該証明書だけをアンカーとする比較、隣の試行の証明書だけをアンカーとする比較の 3 通り。[証明書のダウンロード](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.disablecertificatedownloads?view=net-10.0) を無効にして失効はキャッシュを使う。OS の信頼ストア、mstsc の検証方法や設定には触れない。
+
+[Schannel のイベント](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/dn786445%28v%3Dws.11%29) と CAPI2 の有効な既存ログから起動以後かつ該当プロセス ID に限って最大 32 個の数値 ID を調べる。本文、ユーザー名、他プロセスのイベントは記録しない。無効のログは有効化しない。独立のチェーン検査や該当イベントがないことだけでクライアントの判断や切断原因を断定できない。
+
+Linux x86-64 の `tests/rdp/observer.cjs --self` は 4 証明書の署名、別鍵での拒否と SAN を照合し、再接続試験を含む 6 回で GCC に到達。`tests/rdp/proof.cjs --self` の証明書固定と別リーフ拒否、`tests/rdp/refusal.cjs` の 12 接続解放も通過。

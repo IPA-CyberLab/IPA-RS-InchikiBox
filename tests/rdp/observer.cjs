@@ -47,6 +47,35 @@ function controlResult(raw) {
     return 'unavailable=output';
 }
 
+// Compare each observer's exact public leaf. These four checks are
+// separate from the client's own connection and certificate decisions.
+const comparisons = [];
+async function compareLeaves(self) {
+    check(comparisons.map(item => item.label).join() ===
+        'public/TLSv1.3,public/TLSv1.2,public768/TLSv1.3,ipcn/TLSv1.3', 'comparison order');
+    const encoded = comparisons.map(({leaf}, i) => {
+        const other = comparisons[(i + 1) % comparisons.length].leaf;
+        check(!leaf.ca && leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost') &&
+            !leaf.checkHost('unrelated.invalid') && leaf.verify(leaf.publicKey) &&
+            !leaf.verify(other.publicKey) && leaf.keyUsage.join() === '1.3.6.1.5.5.7.3.1',
+            'unexpected comparison leaf');
+        const line = leaf.raw.toString('base64');
+        check(line.length <= 4096 && /^[A-Za-z0-9+/]+={0,2}$/.test(line), 'certificate length');
+        return line;
+    });
+    if (self) {
+        console.log('RDP loopback names and four distinct public leaves checked');
+        return;
+    }
+    const child = spawn(process.argv[4], ['-NoLogo', '-NoProfile', '-NonInteractive', '-File',
+        'tests/rdp-chain.ps1'], {stdio: ['pipe', 'inherit', 'inherit'], timeout: 30000});
+    const exit = once(child, 'close');
+    child.stdin.on('error', () => {});
+    child.stdin.end(encoded.join('\n') + '\n');
+    const [code] = await exit;
+    check(code === 0, 'Windows certificate comparison failed');
+}
+
 async function run(self, mode, maxVersion) {
     const tall = mode === 'file768' || mode === 'public768';
     const literal = mode === 'ipcn';
@@ -55,6 +84,8 @@ async function run(self, mode, maxVersion) {
     check(leaf.subject === (literal ? 'CN=127.0.0.1' : 'CN=localhost') &&
         leaf.checkIP('127.0.0.1') && leaf.checkHost('localhost') && !leaf.ca,
         'unexpected comparison identity');
+    if (['public', 'public768', 'ipcn'].includes(mode))
+        comparisons.push({label: mode + '/' + maxVersion, leaf});
     const context = tls.createSecureContext({key, cert, minVersion: 'TLSv1.2', maxVersion});
     let requested = 0;
     let status = 'none', security = 'none', depth = 0, failure = 'none', timeLimit = false;
@@ -282,6 +313,7 @@ process.exitCode = 1;
     await run(self, 'public', 'TLSv1.2');
     await run(self, 'public768', 'TLSv1.3');
     await run(self, 'ipcn', 'TLSv1.3');
+    await compareLeaves(self);
     if (self) {
         await run(true, 'retry', 'TLSv1.3');
         await run(true, 'retry', 'TLSv1.2');

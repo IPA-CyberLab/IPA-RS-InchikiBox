@@ -619,3 +619,5 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 [自作試験 b6896174、Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419576513/job/162151786628) で Windows 用 1.106.6 AMD64 の TSCA は 2026-12-15 01:46:10 UTC、Wix4UtilCA_X64 は 2025-08-28 21:45:25 UTC のトークンと署名の結び付きを確認。両方とも発行者証明書の有効期間内だった。Wix4UtilCA_X64 の現在時刻で出た NotTimeValid は当時の検査では出ず、2 件とも発行者と時刻認証局で RevocationStatusUnknown と OfflineRevocation が残った。失効状態と信頼性の確認は未完了。手順 337 以降の承認を変更していない。
 
 2026-12-29。ソケットのイベントと完了ポートを実装した後の Linux x86-64 で、公式 1.106.6 両媒体へのインストール要求を再検査。2 種類の自作クライアントと両サービスの 4 条件とも手順 337、型 257、28 完了、36 スキップ、`no-approved-dll`、MsiInstallProduct=50。承認を追加していない。外部通信、公式アプリの実行、サービス起動、登録名の取得は未達。
+
+[7dcf7562、Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52416155312/job/162140133960) と [b6896174、同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419576513/job/162151787372) は ARM64 媒体で TSCA と Wix4UtilCA_A64 の CMS、PE ハッシュが一致。署名者証明書はそれぞれ前述の x64 用と同一。RFC 3161 が結び付いた時刻は TSCA が 2026-12-15 01:43:31 UTC、Wix4UtilCA_A64 が 2025-08-28 21:45:18 UTC で発行者の有効期間内。当時のチェーンは両方とも時刻認証局と発行者のキャッシュが不足しており、失効は未確認。インストール操作を実行した結果には含めない。

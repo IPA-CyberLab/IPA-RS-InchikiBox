@@ -304,6 +304,38 @@ try {
             return "top=$($items.Count) shown=$shown outside=$offscreen modal=$modal blocked=$blocked disabled=$disabled $buttons"
         } catch { return 'unavailable' }
     }
+    function Show-InchikiTlsEvents([int]$ClientPid, [datetime]$Since, [string]$Label) {
+        if ($ClientPid -le 0) { return }
+        foreach ($source in 'Schannel','CAPI2') {
+            if ($source -eq 'Schannel') {
+                $channel = 'System'
+                $provider = 'Schannel'
+            } else {
+                $channel = 'Microsoft-Windows-CAPI2/Operational'
+                $provider = 'Microsoft-Windows-CAPI2'
+            }
+            $summary = 'none'
+            $events = @()
+            try {
+                if (!(Get-WinEvent -ListLog $channel -ErrorAction Stop).IsEnabled) {
+                    $summary = 'disabled'
+                } else {
+                    $filter = "*[System[Provider[@Name='$provider'] and Execution[@ProcessID=$ClientPid]]]"
+                    $events = @(Get-WinEvent -LogName $channel -FilterXPath $filter -MaxEvents 32 -ErrorAction Stop)
+                    $ids = @(foreach ($record in $events) {
+                        if ($record.TimeCreated -ge $Since -and $record.ProcessId -eq $ClientPid -and
+                            $record.ProviderName -eq $provider) { [int]$record.Id }
+                    })
+                    if ($ids.Count) { $summary = $ids -join ',' }
+                }
+            } catch {
+                if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { $summary = 'unavailable' }
+            } finally {
+                foreach ($record in $events) { $record.Dispose() }
+            }
+            Write-Host "mstsc $Label $source event_ids=$summary"
+        }
+    }
     function Read-InchikiWindow([int]$ProcessId) {
         $instance = $null
         try {
@@ -351,7 +383,9 @@ try {
         foreach ($line in $lines) {
             if ($line -notmatch '^mstsc comparison mode=(\w+) max=([\w.]+) process=(\d+)$') { continue }
             $label = "$($Matches[1])/$($Matches[2])"
-            Show-InchikiEvents ([int]$Matches[3]) $start $label
+            $processId = [int]$Matches[3]
+            Show-InchikiEvents $processId $start $label
+            Show-InchikiTlsEvents $processId $start $label
         }
     }
     # This does not accept mstsc prompts. Test a separate, pinned Schannel
