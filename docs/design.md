@@ -2508,3 +2508,9 @@ PE のヘッダーで観測した 2 件は対象を限定した。分割領域�
 既存の自作サービスとは要求を分けた。`IbSelectPackageFilesW` は独自の仲介 API。クライアントは読み取り専用の D:\Package.msi と単一の限定した公開プロパティを渡す。先頭の `+` はこの試験で AppSearch を先に要求する指定。通常の Windows Installer のオプションに加えない。専用サービスにだけ選択展開を許し、インストールの実行、登録、カスタムアクションの実行は要求できない。旧サービスは未知の要求を拒否する。
 
 CAB の非選択ファイルも境界と展開内容を検査する。後続ファイルの辞書を維持し、選択したファイルだけを連続した保存領域に書く。途中の破損、選択が空、既存の保存内容との衝突は巻き戻す。通常のインストール経路の判定や許可リストは変更しない。
+
+### 異なるビット数のカスタムアクションを区別する
+
+2026-12-29、Windows Installer 5.0 の [64-Bit Custom Actions](https://learn.microsoft.com/en-us/windows/win32/msi/64-bit-custom-actions)、[Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[PE 仕様の Export Directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only) を参照。64 ビットの MSI でも個々の DLL の Machine とオプションヘッダーを確認する。
+
+`--inspect-msi-export` は専用ワーカーで媒体の読み出しを閉じた後、DLL 属性、ヘッダーとセクション、インポート宣言、最大 4096 個の名前とアドレスの表、指定した直接エクスポートを確認する。名前は大小文字を区別して昇順を確認。順序数表をアドレス表の添字として扱い、転送、データ、仮想末尾、書き込み可能なコード、ARM64 の非整列を拒否する。実行コードには制御を渡さない。PE32 の宣言を扱うために、PE32+ 用の `--inspect-msi-action` やロード時の許可条件を緩和しない。

@@ -65,6 +65,85 @@ static int read_report(unsigned n, int extended) {
 static int inspect(unsigned n) {
     return read_report(n, 0);
 }
+static int direct(const char *name) {
+    LinkInput in = {.source = data, .read = read_at, .direct_export = name};
+    return link_inventory(&in, sizeof data, &report);
+}
+// Two named exports use non-identity ordinal indices. The second section
+// contains bytes solely for range checks. No CPU interprets this fixture.
+static void check_direct_exports(unsigned machine) {
+    reset();
+    int x86 = machine == 0x14c;
+    u8 *h = data + 64, *dirs = h + (x86 ? 120 : 136);
+    u8 *table = dirs + 128, *code = table + 40, *d = data + 512;
+    memset(h + 116, 0, sizeof data - (64 + 116));
+    encode(h + 4, 2, machine);
+    encode(h + 6, 2, 2);
+    encode(h + 20, 2, x86 ? 224 : 240);
+    encode(h + 22, 2, 0x2002);
+    encode(h + 24, 2, x86 ? 0x10b : 0x20b);
+    encode(h + 80, 4, 12288);
+    encode(dirs - 4, 4, 16);
+    encode(dirs, 4, 4096);
+    encode(dirs + 4, 4, 96);
+    encode(table + 8, 4, 256);
+    encode(table + 12, 4, 4096);
+    encode(table + 16, 4, 256);
+    encode(table + 20, 4, 512);
+    encode(table + 36, 4, 0x40000040);
+    encode(code + 8, 4, 512);
+    encode(code + 12, 4, 8192);
+    encode(code + 16, 4, 256);
+    encode(code + 20, 4, 768);
+    encode(code + 36, 4, 0x60000020);
+    encode(d + 16, 4, 9);
+    encode(d + 20, 4, 2);
+    encode(d + 24, 4, 2);
+    encode(d + 28, 4, 4136);
+    encode(d + 32, 4, 4144);
+    encode(d + 36, 4, 4152);
+    encode(d + 40, 4, 8192);
+    encode(d + 44, 4, 8200);
+    encode(d + 48, 4, 4160);
+    encode(d + 52, 4, 4176);
+    encode(d + 56, 2, 1);
+    memcpy(d + 64, "Alpha", 6);
+    memcpy(d + 80, "Beta", 5);
+    CHECK(direct("Alpha") && direct("Beta") && !direct("alpha") && !direct("Missing"));
+    encode(d + 44, 4, 4160);
+    CHECK(!direct("Alpha") && direct("Beta")); // forwarder
+    encode(d + 44, 4, 4300);
+    CHECK(!direct("Alpha")); // data
+    encode(d + 44, 4, 8448);
+    CHECK(!direct("Alpha")); // virtual tail
+    encode(d + 44, 4, 8193);
+    CHECK(direct("Alpha") == (machine != 0xaa64));
+    encode(d + 44, 4, 8192);
+    encode(code + 36, 4, 0xe0000020);
+    CHECK(!direct("Alpha")); // writable code
+    encode(code + 36, 4, 0x60000020);
+    encode(d + 52, 4, 4160);
+    CHECK(!direct("Alpha")); // duplicate
+    encode(d + 52, 4, 4176);
+    d[80] = 'A';
+    CHECK(!direct("Alpha")); // unsorted
+    d[80] = 'B';
+    encode(d + 58, 2, 2);
+    CHECK(!direct("Alpha")); // invalid other ordinal
+    encode(d + 58, 2, 0);
+    encode(d + 24, 4, ~0u);
+    CHECK(!direct("Alpha"));
+    encode(d + 24, 4, 2);
+    encode(d + 32, 4, ~0u);
+    CHECK(!direct("Alpha"));
+    encode(d + 32, 4, 4144);
+    encode(dirs + 4, 4, 257);
+    CHECK(!direct("Alpha"));
+    encode(dirs + 4, 4, 96);
+    CHECK(direct("Alpha"));
+    encode(h + 22, 2, 2);
+    CHECK(!direct("Alpha"));
+}
 static void check_control_metadata(void) {
     reset();
     u8 *h = data + 64, *dirs = h + 136, *d = data + 512, *config = d + 192;
@@ -220,6 +299,9 @@ static void check_layout(void) {
 }
 void boot(void) {
     check_layout();
+    check_direct_exports(0x14c);
+    check_direct_exports(0x8664);
+    check_direct_exports(0xaa64);
     check_control_metadata();
     check_file_reads();
     reset();

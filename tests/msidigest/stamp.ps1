@@ -11,7 +11,7 @@ function Read-InchikiStamp([byte[]]$Bytes) {
     return $token
 }
 
-function Get-InchikiStamp($Cms, $Signer) {
+function Get-InchikiStamp($Cms, $Signer, [switch]$CheckOnline) {
     $info = [pscustomobject]@{
         Stage = 'Absent'
         When = 'unmeasured'
@@ -48,8 +48,8 @@ function Get-InchikiStamp($Cms, $Signer) {
             $when -le $Signer.Certificate.NotAfter.ToUniversalTime()
         $info.Stage = 'Bound'
         $authority = $token.AsSignedCms()
-        $info.Authority = Get-InchikiOfflineChain $authority $tsa '1.3.6.1.5.5.7.3.8' $when
-        $info.Publisher = Get-InchikiOfflineChain $Cms $Signer.Certificate '1.3.6.1.5.5.7.3.3' $when
+        $info.Authority = Get-InchikiCertificateChain $authority $tsa '1.3.6.1.5.5.7.3.8' $when -CheckOnline:$CheckOnline
+        $info.Publisher = Get-InchikiCertificateChain $Cms $Signer.Certificate '1.3.6.1.5.5.7.3.3' $when -CheckOnline:$CheckOnline
     } catch {
         $info.Error = $_.Exception.GetBaseException().GetType().Name
     }

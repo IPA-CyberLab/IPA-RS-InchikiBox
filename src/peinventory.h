@@ -47,6 +47,7 @@ typedef struct {
     int (*known_number)(const char *, unsigned);
     unsigned count;
     int policy;
+    const char *direct_export;
     LinkSection section[LinkSections];
 } LinkInput;
 static int link_fetch(LinkInput *in, u64 rva, void *dest, unsigned size) {
@@ -170,6 +171,7 @@ static int link_descriptors(LinkInput *in, LinkInventory *r, unsigned start, uns
     return 0;
 }
 #include "linkpolicy.h"
+#include "linkexport.h"
 static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
     u8 h[264];
     if (length < sizeof h || !in->read(in->source, 0, h, 64) || decode(h, 2) != 0x5a4d)
@@ -182,6 +184,8 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
     r->machine = decode(h + 4, 2);
     // An x86 DLL in a 64-bit package still uses the PE32 directory
     // offsets and four-byte lookup entries. This grants no execution.
+    if (in->direct_export && (decode(h + 22, 2) & 0x2002) != 0x2002)
+        return 0;
     int x86 = r->machine == 0x14c;
     unsigned nt = x86 ? 248 : 264;
     unsigned directories = nt - 16 * 8;
@@ -246,6 +250,8 @@ static int link_inventory(LinkInput *in, unsigned length, LinkInventory *r) {
         }
     }
     layout[LinkDense] = r->image - layout[LinkZero];
+    if (in->direct_export && !link_direct_export(in, exports, in->direct_export, r->machine))
+        return 0;
     if (in->policy && !link_policy(in, r, exports, debug, config))
         return 0;
     return link_descriptors(in, r, import_rva, bytes, iat_rva);

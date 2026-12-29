@@ -40,10 +40,18 @@ for arch in x86_64 aarch64; do
     before=$(sha256sum "$media")
     host=guest/system/$arch.exe
     inspect=(--inspect-msi-action "$media" GuestActions)
+    decl=(--inspect-msi-export "$media" GuestActions)
     for entry in Machine Cancel; do
+        for reader in "$host" "guest/system/$other.exe"; do
+            expect 0 "declaration only, no image loaded, machine=0x000000000000$machine magic=0x000000000000020b bytes=0x0000000000001400" \
+                "${decl[@]}" "$entry" "$reader"
+        done
         expect 0 "no guest code executed, machine=0x000000000000$machine bytes=0x0000000000001400" \
             "${inspect[@]}" "$entry" "$host"
     done
+    expect 255 'missing direct export' "${decl[@]}" machine "$host"
+    expect 255 'invalid action export name' "${decl[@]}" 'Bad Export' "$host"
+    expect 255 'inspection must be the only mode' --large-exe "${decl[@]}" Machine "$host"
     expect 255 'DLL Machine mismatch' "${inspect[@]}" Machine "guest/system/$other.exe"
     expect 255 'inspection missing direct export' "${inspect[@]}" machine "$host"
     expect 255 'inspection MSI Binary 0x0000000000000002' --inspect-msi-action "$media" Wrong Machine "$host"

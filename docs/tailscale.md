@@ -768,3 +768,24 @@ done
 両媒体とも既定と 1 の選択が一致。0 ではサービス、CLI、従来の GUI、Wintun のみを保存した。両 ISA の自作 PE で再度開き、4 ファイルの SHA-256 が全展開時と一致した。Windows App SDK ブートストラップ、tsgui.dll、resources.pri とフォントの不在も確認した。CLI とサービスの配置検査は 4 件合格。照会は `installed=0`、`service-error=1060`。導入、ドライバー、外部通信、端末登録、RDP 接続先は未確認。
 
 2026-12-29、Linux x86-64。選択保存の実装後に通常の `MsiInstallProductW` を 1.106.6 の各媒体に対し、両 ISA の自作 msiserver で再試行した。4 組とも手順 337、種類 257、完了 28、スキップ 36、`no-approved-dll`、戻り値 50。状態ヘッダーのハッシュは変わらず、製品なし、サービスのエラー 1060、サービスファイルのエラー 3。選択保存済みの領域とは別の初期状態で確認した。
+
+### Windows Installer から呼ぶ DLL の形式
+
+2026-12-29、Linux x86-64。私有媒体 1.106.6 の読み取り専用検査で、以下の 4 件の直接エクスポート宣言を確認した。媒体の前後のハッシュは一致した。
+
+```bash
+source tools/workspace-env
+tools/host
+build/inchiki --inspect-msi-export "$MSI64" Wix4UtilCA_X64 WixQueryNativeMachine guest/system/x86_64.exe
+build/inchiki --inspect-msi-export "$MSI64" TSCA CheckServiceDependencies guest/system/x86_64.exe
+build/inchiki --inspect-msi-export "$MSIARM" Wix4UtilCA_A64 WixQueryNativeMachine guest/system/aarch64.exe
+build/inchiki --inspect-msi-export "$MSIARM" TSCA CheckServiceDependencies guest/system/aarch64.exe
+```
+
+手順 337 は媒体に対応する PE32+。599 は AMD64 媒体で PE32+ AMD64、ARM64 媒体で PE32 x86（0x014c、0x010b、3171320 バイト）。ARM64 上で 32 ビットの処理を呼ぶには、別の実行プロセス、32 ビットの Windows ABI、インストーラーのハンドル仲介が必要になる。x86 の実行と WOW64 は未実装。各 DLL の実行、署名の失効判定やインストールの成功を示す試験ではない。
+
+### 失効確認の追加測定
+
+2026-12-29、PowerShell 7、.NET 10.0 の [X509ChainPolicy.RevocationMode](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.revocationmode?view=net-10.0)、[UrlRetrievalTimeout](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.urlretrievaltimeout?view=net-10.0)、[DisableCertificateDownloads](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.disablecertificatedownloads?view=net-10.0) に従った。
+
+比較用 Windows の `./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation` に限定する。既知の媒体全体と個別ストリームの SHA-256、署名、時刻の結び付き、有効期間と PE ハッシュを検査した後、参照用 PowerShell からプラットフォームの失効確認を要求する。インターネットに出られない場合や応答が得られない場合の状態も残す。発行者の自動ダウンロードを無効のままにして、失効情報の取得タイムアウトを 6 秒にした。OS のキャッシュを利用する場合もあり、過去の失効履歴全体を保証できない。ゲストの外部通信、証明書の追加、実行の許可には用いない。

@@ -91,7 +91,7 @@ jobs:
           try { ./tests/msidigest/control.ps1 } catch { $controlError = $_; Write-Warning $_ }
           $mediaError = $null
           if ($env:CHECK_PUBLIC_MSI -eq 'true') {
-            try { ./tests/installer-signature.ps1 -FetchPublicMedia } catch { $mediaError = $_; Write-Warning $_ }
+            try { ./tests/installer-signature.ps1 -FetchPublicMedia -CompareRevocation } catch { $mediaError = $_; Write-Warning $_ }
           }
           $comparisonError = $null
           try { ./tests/rdp-windows.ps1 } catch { $comparisonError = $_; Write-Warning $_ }

@@ -77,12 +77,18 @@ function Get-InchikiImageHash([byte[]]$Bytes, $Layout) {
 
 # Explicit EKU and verification time. An offline chain check alone cannot
 # implement OS Authenticode policy, including historical revocation.
-function Get-InchikiOfflineChain($Cms, $Certificate, [string]$Purpose, $At) {
+function Get-InchikiCertificateChain($Cms, $Certificate, [string]$Purpose, $At, [switch]$CheckOnline) {
     $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
     try {
         $policy = $chain.ChainPolicy
         $policy.DisableCertificateDownloads = $true
         $policy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::Offline
+        if ($CheckOnline) {
+            # Online only permits the platform revocation provider. Do not fetch
+            # missing issuer certificates through AIA or relax verification.
+            $policy.UrlRetrievalTimeout = [TimeSpan]::FromSeconds(6)
+            $policy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::Online
+        }
         $policy.RevocationFlag = [Security.Cryptography.X509Certificates.X509RevocationFlag]::ExcludeRoot
         $policy.VerificationFlags = [Security.Cryptography.X509Certificates.X509VerificationFlags]::NoFlag
         if ($null -ne $At) { $policy.VerificationTime = $At }
@@ -123,7 +129,7 @@ function Get-InchikiIndirectHash([byte[]]$Data) {
     return [Convert]::ToHexString($bytes)
 }
 
-function Get-InchikiImageIntegrity([byte[]]$Bytes) {
+function Get-InchikiImageIntegrity([byte[]]$Bytes, [switch]$CompareRevocation) {
     $result = [pscustomobject]@{
         Stage = 'Layout'
         Certificate = 'none'
@@ -132,6 +138,7 @@ function Get-InchikiImageIntegrity([byte[]]$Bytes) {
         Type = 'none'
         Chain = 'Unmeasured'
         Stamp = $null
+        Online = $null
     }
     try {
         $layout = Get-InchikiImageLayout $Bytes
@@ -151,7 +158,7 @@ function Get-InchikiImageIntegrity([byte[]]$Bytes) {
         # Only CMS signature integrity. Never supply this to a trust decision.
         $cms.CheckSignature($true)
         $result.Signature = $true
-        $result.Chain = Get-InchikiOfflineChain $cms $signer.Certificate '1.3.6.1.5.5.7.3.3' $null
+        $result.Chain = Get-InchikiCertificateChain $cms $signer.Certificate '1.3.6.1.5.5.7.3.3' $null
         $result.Stamp = Get-InchikiStamp $cms $signer
         $result.Stage = 'Indirect'
         $stored = Get-InchikiIndirectHash $cms.ContentInfo.Content
@@ -159,6 +166,12 @@ function Get-InchikiImageIntegrity([byte[]]$Bytes) {
         $actual = Get-InchikiImageHash $Bytes $layout
         $result.Equal = $stored -ceq $actual
         $result.Stage = if ($result.Equal) { 'Match' } else { 'Mismatch' }
+        # Only after independent media, stream, CMS, timestamp and PE checks.
+        # The default control run and all local-file profiles remain offline.
+        if ($CompareRevocation -and $result.Equal -and $result.Stamp.Stage -ceq 'Bound' -and
+            $result.Stamp.InTime -eq $true -and $result.Stamp.Error -ceq 'none') {
+            $result.Online = Get-InchikiStamp $cms $signer -CheckOnline
+        }
     } catch {
         $result.Type = $_.Exception.GetBaseException().GetType().Name
     }

@@ -1,7 +1,10 @@
 # Windows reference only. Never open an installation session or extract
 # payloads. A trusted MSI signature grants no permission to run its DLLs.
 [CmdletBinding()]
-param([switch]$FetchPublicMedia)
+param([switch]$FetchPublicMedia, [switch]$CompareRevocation)
+if ($CompareRevocation -and !$FetchPublicMedia) {
+    throw 'Online comparison requires the pinned public media profile'
+}
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/workspace.ps1"
@@ -111,7 +114,7 @@ try {
         if ($env:GITHUB_ACTIONS -eq 'true') {
             Write-Host "::notice title=MSI signature::$cpu 1.106.6 $status $kind cert_sha256=$id timestamp_present=$stamped"
         }
-        Test-InchikiBinaryStreams $cpu $file
+        Test-InchikiBinaryStreams $cpu $file -CompareRevocation:$CompareRevocation
     } finally { $locked.Dispose() }
 } finally {
     try { if ($owned) { [IO.File]::Delete($file) } }

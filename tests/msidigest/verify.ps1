@@ -1,7 +1,8 @@
 # Separate reference measurement. A media signature does not authenticate
 # the publisher of an embedded component. Never use this output to approve
 # executable code, modify certificate stores, or save data from the stream.
-function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Key, [string]$Identity) {
+function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Key, [string]$Identity,
+    [switch]$CompareRevocation) {
     if (!('InchikiReadOnlyMsi' -as [type])) {
         Add-Type -Path (Join-Path $PSScriptRoot 'ReadOnlyMsi.cs')
     }
@@ -11,11 +12,23 @@ function Test-InchikiComponent([string]$MediaPath, [string]$Machine, [string]$Ke
         $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
         if ($expected -cne $hash) { throw 'Independent MSI stream digest mismatch' }
         $result = Get-InchikiMemorySignature $bytes 'dll'
-        $measurement = Get-InchikiImageIntegrity $bytes
+        $measurement = Get-InchikiImageIntegrity $bytes -CompareRevocation:$CompareRevocation
         Write-InchikiIntegrity "$Machine-$Key" $measurement
         if ($measurement.Stage -ceq 'Mismatch' -or ($result.Verified -and
             $measurement.Stage -ceq 'Match' -and $measurement.Certificate -cne $result.Certificate)) {
             throw 'Contradictory component integrity result'
+        }
+        if ($CompareRevocation) {
+            $online = $measurement.Online
+            if ($measurement.Stage -cne 'Match' -or !$measurement.Signature -or
+                $null -eq $online -or $online.Stage -cne 'Bound' -or
+                $online.When -cne $measurement.Stamp.When -or $online.Error -cne 'none') {
+                throw 'No independent online comparison of the authenticated timestamp'
+            }
+            Write-Host "MSI online cpu=$Machine key=$Key at=$($online.When) authority=$($online.Authority) publisher=$($online.Publisher) trust=unassessed executed=False"
+            if ($online.Authority -cne 'Valid' -or $online.Publisher -cne 'Valid') {
+                Write-Warning "Incomplete or rejected online chain for $Machine $Key"
+            }
         }
         $status = $result.Status
         $kind = $result.Kind

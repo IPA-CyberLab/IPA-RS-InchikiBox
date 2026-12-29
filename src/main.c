@@ -286,9 +286,18 @@ static int monitor_extent(const char *s, int *width, int *height) {
 }
 // Isolated, non-executing PE compatibility check. This entry point has
 // no return to the normal switch, no guest call gates and no installer.
-static _Noreturn void inspect_action_metadata(long *files, long count) {
+static int action_snapshot_read(void *source, unsigned off, void *dest, unsigned bytes) {
+    const Blob *b = source;
+    if (off > b->used || bytes > b->used - off)
+        return 0;
+    memcpy(dest, b->data + off, bytes);
+    return 1;
+}
+static _Noreturn void inspect_action_metadata(long *files, long count, int declarations) {
     if (count != 5 || !msi_action_key((const char *)files[2]))
-        fail("usage: --inspect-msi-action MEDIA BINARY_KEY EXPORT HOST.exe", count);
+        fail(declarations ? "usage: --inspect-msi-export MEDIA BINARY_KEY EXPORT HOST.exe"
+                          : "usage: --inspect-msi-action MEDIA BINARY_KEY EXPORT HOST.exe",
+             count);
     const char *entry = (const char *)files[3];
     unsigned size = 0;
     while (entry[size]) {
@@ -329,6 +338,24 @@ static _Noreturn void inspect_action_metadata(long *files, long count) {
     if (rpc(&seal))
         fail("inspection read closure", 0);
     dll->used = binary.bytes;
+    if (declarations) {
+        LinkInput in = {.source = dll,
+                        .read = action_snapshot_read,
+                        .known = link_declared,
+                        .known_number = link_number,
+                        .direct_export = entry};
+        LinkInventory data;
+        if (!link_inventory(&in, binary.bytes, &data))
+            fail("invalid MSI DLL declarations or missing direct export", 193);
+        say("MSI DLL direct export declaration only, no image loaded, machine=");
+        hex(data.machine);
+        say(" magic=");
+        hex(data.layout[LinkMagic]);
+        say(" bytes=");
+        hex(binary.bytes);
+        say("\n");
+        quit(0);
+    }
     libraries[0].room = image_room(binary.bytes);
     // Run the very same structural checks as an approved package. Nothing
     // reaches thread preparation, TLS callbacks, DllMain or instruction().
@@ -409,11 +436,14 @@ void boot(long *args) {
     long count = args[0] - 1;
     long *files = args + 2;
     if (count && same_option((char *)files[0], "--inspect-msi-action"))
-        inspect_action_metadata(files, count);
+        inspect_action_metadata(files, count, 0);
+    if (count && same_option((char *)files[0], "--inspect-msi-export"))
+        inspect_action_metadata(files, count, 1);
     const char *suffix[Clients] = {0};
     int size_given = 0, defer_child = 0;
     while (count) {
-        if (same_option((char *)files[0], "--inspect-msi-action"))
+        if (same_option((char *)files[0], "--inspect-msi-action") ||
+            same_option((char *)files[0], "--inspect-msi-export"))
             fail("PE inspection must be the only mode", 0);
         if (same_option((char *)files[0], "--large-exe")) {
             if (large_exe || count < 2)
