@@ -2673,3 +2673,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。手元の Linux x86-64 で `tools/host && tools/unit && tests/winsock` のうち netloop と Winsock 一式を実行。全 256 種のゼロ欄の配置を含む 65,536 回の往復を確認。不正な区切り、桁数や IPv4 末尾を拒否した。自作の [iptext の両 PE](../tests/iptext/SHA256SUMS) は起動時に WSAStartup なしで狭い文字列と UTF-16 の変換、値とエラーを検査し、両方とも終了 0。ほかの Windows 固有の表記は要比較。
 
 [8040a940 の Linux 両 CPU](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415095679) で IPv6 ソケットの試験を通過。[同じコミットの Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415095679/job/162136500399) でも同じ [net6 の x64 PE](../tests/net6/SHA256SUMS) のループバック試験が終了 0。セッション間隔離とホスト外への接続は別の項目とする。
+
+### IPv6 の DNS レコードとキャッシュ
+
+2026-12-29。Linux x86-64 で `tools/host && tools/unit && tests/winsock && tests/network-services && tests/system-services` の関連部分。netloop、scm、systems と各スクリプトを確認。自作 [DNS クライアント](../tests/dns/SHA256SUMS) の両 ISA と [ネットワークサービス](../guest/network/SHA256SUMS) の両 ISA の 4 組で localhost と端末名の AAAA、IP6.ARPA、A と AAAA の交互照会、ANY、循環させたリストの解放、外部通信の拒否を確認した。仲介層で A と AAAA の独立した期限切れ、型と所有名の取り違えを検査。更新した [システムサービス](../guest/system/SHA256SUMS) も 4 組で自作 MSI の導入と別 ISA での再読込を確認した。IPv6 の DNS 試験は private 指定に限定し Windows 比較環境で外部の問い合わせを発生させない。

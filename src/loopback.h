@@ -52,8 +52,10 @@ typedef struct {
     u64 id;
     u32 op;
 } NetWait;
+// Cache indices are also used by the private network service protocol.
+enum { DnsLocal, DnsStation, DnsPtr, DnsLocal6, DnsStation6, DnsPtr6, DnsKeys };
 typedef struct {
-    u64 until[3];
+    u64 until[DnsKeys];
 } DnsCache;
 typedef struct {
     DnsCache dns;

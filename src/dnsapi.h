@@ -37,20 +37,17 @@ static u32 dns_config(const u64 *a) {
 // lookup to the monotonic clock and expire a second early, since the
 // service may round the remaining TTL up to a whole second. Explicit
 // flags, including BYPASS_CACHE, always reach the service.
-static u64 dns_valid[3];
+static u64 dns_valid[DnsKeys];
 static u32 dns_query_local(const char *name, u32 type, u32 flags, Message *m) {
-    int cache = delegated_network() && (type == DnsTypeA || type == DnsTypePtr);
+    int cache =
+        delegated_network() && (type == DnsTypeA || type == DnsTypeAaaa || type == DnsTypePtr);
     u64 now = 0;
     if (cache) {
         m->op = Timestamp;
         now = rpc(m);
         if (!flags) {
-            for (unsigned k = 0; k <= DnsPtr; ++k) {
-                if ((k == DnsPtr) != (type == DnsTypePtr) || now >= dns_valid[k])
-                    continue;
-                char canon[sizeof DNS_REVERSE];
-                dns_text(k, canon);
-                if (!ip_label(name, canon))
+            for (unsigned k = 0; k < DnsKeys; ++k) {
+                if (dns_record_type(k) != type || now >= dns_valid[k] || !dns_key_matches(k, name))
                     continue;
                 m->a = k;
                 m->b = (dns_valid[k] - now + DNS_SECOND - 1) / DNS_SECOND;
@@ -68,7 +65,7 @@ static u32 dns_query_local(const char *name, u32 type, u32 flags, Message *m) {
     memcpy(m->data, name, m->n);
     u32 status = rpc(m);
     if (!status && cache) {
-        if (m->a > DnsPtr || m->c != type || (m->a == DnsPtr) != (type == DnsTypePtr) ||
+        if (!dns_key_matches(m->a, name) || m->c != type || dns_record_type(m->a) != type ||
             m->b > DnsLife)
             fail("invalid DNS service reply", m->a);
         if (!flags || flags == DnsBypass)
@@ -89,32 +86,62 @@ static u32 dns_query_record(unsigned id, const u64 *a) {
     char name[DnsNameLimit];
     if (!ip_read_name(a[0], wide, name, sizeof name))
         return DnsBadName;
+    // ANY over a forward name reads the two RRsets independently. Expiry
+    // of only one cached family must not hide a still-valid sibling.
+    unsigned type = (u16)a[1];
+    int both = type == DnsTypeAny && !ip_label(name, DNS_REVERSE) && !ip_label(name, DNS_REVERSE6);
     Message m = {0};
-    u32 code = dns_query_local(name, (u16)a[1], a[2], &m);
+    u32 code = dns_query_local(name, both ? DnsTypeA : type, a[2], &m);
+    unsigned key = m.a, ttl = m.b, first = m.c;
+    unsigned count = 1, second_ttl = 0;
+    if (both && (!code || code == DnsNoData)) {
+        u32 next = dns_query_local(name, DnsTypeAaaa, a[2], &m);
+        if (!next) {
+            if (code) {
+                key = m.a;
+                ttl = m.b;
+                first = m.c;
+                code = 0;
+            } else {
+                count++;
+                second_ttl = m.b;
+            }
+        } else if (next != DnsNoData)
+            return next;
+    }
     if (code)
         return code;
-    int ptr = m.c == DnsTypePtr;
-    dns_text(m.a, name);
-    // Space for the fixed record and data union, followed by terminated
-    // strings. The mutable pointers stored there never drive a free.
+    int ptr = first == DnsTypePtr;
+    dns_text(key, name);
+    // A single typed allocation owns the list regardless of subsequent
+    // changes the guest makes to pNext, pName or the data union.
     unsigned owner_bytes = (ip_length(name) + 1) * (wide ? 2 : 1);
     unsigned target_bytes = ptr ? (wide ? 20 : 10) : 0;
-    Block *record = allocate(128 + owner_bytes + target_bytes, DnsRecordList);
+    unsigned end = count * 128;
+    Block *record = allocate(end + owner_bytes + target_bytes, DnsRecordList);
     if (!record)
         return 8;
     u64 base = address_of(record);
-    u8 *p = pool + record->offset;
-    encode(p + 8, 8, base + 128);
-    encode(p + 16, 2, m.c);
-    encode(p + 18, 2, ptr ? 8 : 4);
-    encode(p + 20, 4, 1 | (encoding << 3));
-    encode(p + 24, 4, m.b);
-    ip_write_name(p + 128, wide, name);
-    if (ptr) {
-        encode(p + 32, 8, base + 128 + owner_bytes);
-        ip_write_name(p + 128 + owner_bytes, wide, "localhost");
-    } else
-        encode(p + 32, 4, __builtin_bswap32(NetLocalAddress));
+    u8 *out = pool + record->offset;
+    ip_write_name(out + end, wide, name);
+    for (unsigned i = 0; i < count; ++i) {
+        u8 *p = out + i * 128;
+        unsigned kind = i ? DnsTypeAaaa : first;
+        if (i + 1 < count)
+            encode(p, 8, base + 128);
+        encode(p + 8, 8, base + end);
+        encode(p + 16, 2, kind);
+        encode(p + 18, 2, ptr ? 8 : kind == DnsTypeAaaa ? 16 : 4);
+        encode(p + 20, 4, 1 | (encoding << 3));
+        encode(p + 24, 4, i ? second_ttl : ttl);
+        if (ptr) {
+            encode(p + 32, 8, base + end + owner_bytes);
+            ip_write_name(out + end + owner_bytes, wide, "localhost");
+        } else if (kind == DnsTypeAaaa)
+            p[47] = 1;
+        else
+            encode(p + 32, 4, __builtin_bswap32(NetLocalAddress));
+    }
     save(a[4], 8, base);
     return 0;
 }

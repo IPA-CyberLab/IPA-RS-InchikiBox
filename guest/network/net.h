@@ -16,6 +16,7 @@ typedef struct {
     W type, length;
     D flags, ttl, reserved;
     union {
+        B ip6[16];
         D address;
         char *host;
     } data;
@@ -46,7 +47,10 @@ API void DnsFree(H, D);
 API D GetIpAddrTable(Addresses *, D *, int);
 API D GetAdaptersAddresses(D, D, H, Adapter *, D *);
 enum {
-    Dns, Routes, Profiles, AutoProxy,
+    Dns,
+    Routes,
+    Profiles,
+    AutoProxy,
 #ifdef WITH_INSTALLER
     Installer,
 #endif

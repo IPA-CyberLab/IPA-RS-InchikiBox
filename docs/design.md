@@ -2326,3 +2326,9 @@ Windows 11 比較用の仕様は Microsoft Learn の [Open](https://learn.micros
 ### IPv6 文字列と IN6_ADDR
 
 2026-12-29。[InetPtonW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-inetptonw) と [InetNtopW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-inetntopw) の AF_INET6 を ANSI 版と共通化した。WSAStartup より前にも使える。ゲストの 16 バイトの IN6_ADDR はネットワークバイト順で、構文エラー時には出力しない。短い出力先は仕様の ERROR_INVALID_PARAMETER を採用し参照 OS で検査する。[RFC 4291、2.2](https://www.rfc-editor.org/rfc/rfc4291.html#section-2.2) の 16 進表記、1 か所の省略と末尾 IPv4 を解釈する。[RFC 5952、4～5](https://www.rfc-editor.org/rfc/rfc5952.html#section-4) に従い最長のゼロ列が同長なら最初を省略し、小文字で表示する。マップされた IPv4 と一部の IPv4 互換アドレスにドット表記を使用する。IPv6 のゾーン番号、ポート、角括弧を含む URL はこの入力形式の範囲外。変換結果から接続権限は付与しない。
+
+### セッション内 DNS の IPv6
+
+2026-12-29。[RFC 3596](https://www.rfc-editor.org/rfc/rfc3596.html) と [RFC 6761 6.3](https://www.rfc-editor.org/rfc/rfc6761.html#section-6.3) を参照。`localhost` とセッション端末名の AAAA は ::1、::1 の ip6.arpa は localhost。A と AAAA、IPv4 と IPv6 の PTR は有効期限を分ける。要求元 PE、Dnscache の PE、仲介プロセスで同じレコードの型・名前を確認し、応答側が選んだ別名や型が違う応答は拒否する。外部サーバーは未構成。
+
+[DnsQuery_W](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsquery_w) と A、UTF8 でも [DNS_RECORDW](https://learn.microsoft.com/en-us/windows/win32/api/windnsdef/ns-windnsdef-dns_recordw) の共通ヘッダーの後の [DNS_AAAA_DATA](https://learn.microsoft.com/en-us/windows/win32/api/windnsdef/ns-windnsdef-dns_aaaa_data) にネットワーク順の 16 バイトを格納する。正引きの ANY は使用できるローカルの A、AAAA をこの順に返す。リスト全体を専用の単一割り当てとし、[DnsFree](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsfree) は呼び出し元が改変できる次要素や名前のポインターを使わない。

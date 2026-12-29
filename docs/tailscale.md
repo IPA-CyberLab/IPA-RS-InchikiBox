@@ -592,3 +592,7 @@ done
 3. 参照時刻のコード署名用証明書チェーンの結果も記録する。[AIA での発行者取得](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.disablecertificatedownloads?view=net-10.0) を無効にして[キャッシュによる失効確認](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509revocationmode?view=net-10.0) を行う。キャッシュが不足すると判定できない。過去の署名時刻やタイムスタンプを含む Windows の信頼ポリシーはこの照合の範囲外であり `trust=unassessed` とする。
 
 `tests/msidigest/control.ps1` は未署名の自作 PE でハッシュの既知解、独自に構成した ASN.1 の通常入力と末尾余分の拒否、インストール済みの署名済み対照で証明書の一致を検査する。`tests/installer-signature.ps1` は別途、固定した媒体で同じ観測を行う。コマンド、必要な前提と測定対象は上記参照。バイト列は読み取り専用の参照データとし DLL を起動・抽出・保存しない。
+
+2026-12-29。[4a360f27 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52415676104/job/162138486689) で PowerShell 7.6.11、.NET 10.0.16 を使用。pwsh.dll と pwsh.exe はパスで Valid、Authenticode だったが、同じバイト列を Content で与えると拡張子の指定 3 通りとも NotSigned、None。対照の未署名 x64 PE も全件 NotSigned。Content の結果から個別の PE が未署名とは推定しない。
+
+IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両 MSI の読み取りと実行前の判定を再試験した。手元の Linux x86-64 でクライアントとサービス各 2 ISA の 4 組とも手順 337、型 257、完了 28、条件によるスキップ 36、未承認の DLL でコード 50。導入の成功、製品の起動、認証、Tailscale への端末の登録はいずれも未達。

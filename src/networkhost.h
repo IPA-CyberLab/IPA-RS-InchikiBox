@@ -178,8 +178,11 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
         return 13;
     if (!status) {
         if (index == ResolverPort) {
-            unsigned type = value == DnsPtr ? DnsTypePtr : DnsTypeA;
-            if (value > DnsPtr || (q->a != type && q->a != DnsTypeAny) || detail > DnsLife)
+            unsigned type = dns_record_type(value);
+            if (!dns_key_matches(value, (const char *)q->data) ||
+                (q->a != type && q->a != DnsTypeAny) || detail > DnsLife ||
+                ((value == DnsStation || value == DnsStation6) && (q->b & DnsSkipLocal)) ||
+                (q->b & DnsWire))
                 return 13;
             q->a = value;
             q->b = detail;

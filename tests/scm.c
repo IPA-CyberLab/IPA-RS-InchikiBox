@@ -189,6 +189,12 @@ static void network_ports(void) {
     CHECK(net_host_complete(0, &m, 0) == 87);
     m.a = 5;
     CHECK(net_host_complete(1, &m, 0) == 87);
+    m.c = DnsLocal6;
+    CHECK(net_host_complete(0, &m, 0) == 13);
+    m.c = DnsStation;
+    CHECK(net_host_complete(0, &m, 0) == 13);
+    m.c = DnsKeys;
+    CHECK(net_host_complete(0, &m, 0) == 13);
     m.c = DnsPtr;
     CHECK(net_host_complete(0, &m, 0) == 13);
     m.c = 0;

@@ -19,6 +19,12 @@ static int same(const char *a, const char *b) {
     }
     return 0;
 }
+static int is_loopback6(const B *address) {
+    for (D i = 0; i < 15; ++i)
+        if (address[i])
+            return 0;
+    return address[15] == 1;
+}
 static D resolve(const Request *r, Reply *out) {
     if (r->bytes < 2 || r->bytes > 255 || r->name[r->bytes - 1])
         return 123;
@@ -41,8 +47,10 @@ static D resolve(const Request *r, Reply *out) {
         code = 13;
     else if (record->type == 1 && record->length == 4 && record->data.address == 0x0100007f)
         out->value = same(record->name, "localhost") ? 0 : 1;
+    else if (record->type == 28 && record->length == 16 && is_loopback6(record->data.ip6))
+        out->value = same(record->name, "localhost") ? 3 : 4;
     else if (record->type == 12 && record->length == 8 && same(record->data.host, "localhost"))
-        out->value = 2;
+        out->value = same(record->name, "1.0.0.127.in-addr.arpa") ? 2 : 5;
     else
         code = 13;
     out->detail = record->ttl;
