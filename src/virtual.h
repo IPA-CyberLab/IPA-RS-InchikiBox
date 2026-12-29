@@ -204,6 +204,20 @@ static void query_allocations(Query *q) {
                  p.protect,
                  PrivateState};
 }
+static void query_stack(Query *q, unsigned index) {
+    u64 start = stack_allocation(index);
+    u64 floor = stack_floor(index);
+    u64 guard = floor == start ? floor : floor - Page;
+    if (q->page < start) {
+        if (start < q->end)
+            q->end = start;
+    } else if (q->page < guard)
+        *q = (Query){q->page, start, guard, 4, Reserve, 0, PrivateState};
+    else if (q->page < floor)
+        *q = (Query){q->page, start, floor, 4, Commit, 4 | GuardPage, PrivateState};
+    else if (q->page < stack_top(index))
+        *q = (Query){q->page, start, stack_top(index), 4, Commit, 4, PrivateState};
+}
 static u64 query_pages(u64 addr, u64 out, u64 length) {
     if (length < 48 || addr >= USER_END)
         return error(87);
@@ -215,7 +229,7 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         query_image(&q, &systems[i]);
     for (unsigned i = 0; i < thread_count; i++) {
         if (thread_memory & (1u << i))
-            consider_range(&q, STACK_AT(i), StackSize, 4, PrivateState);
+            query_stack(&q, i);
         // The main environment also contains the process-wide PEB.
         if (!i || (thread_memory & (1u << i)))
             consider_range(&q, TEB_AT(i), sizeof environment, 4, PrivateState);

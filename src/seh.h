@@ -46,7 +46,7 @@ static u32 language_search(u64 info, u64 control, unsigned after_call, Module *m
         fail("nested local exception search", control);
     u64 top = reg[arm ? 31 : 4], base = STACK_AT(running);
     unsigned bytes = (arm ? 256 : 80) + context_bytes();
-    if (top - base > StackSize || top - base < bytes + 512)
+    if (top - base > stack_bytes(running) || top - base < bytes + 512)
         fail("language handler stack", top);
     u64 block = (top - bytes) & ~15ul;
     u64 copy = block + (arm ? 256 : 80);
@@ -84,7 +84,7 @@ static int trace_frames(u64 info, const u8 *original, int after_call, u32 code,
     memcpy(ctx, original, context_bytes());
     Cleanup pending[ScopeLimit];
     unsigned cleanups = 0, opaque_cleanup = 0;
-    u64 bottom = STACK_AT(running), top = bottom + StackSize;
+    u64 bottom = STACK_AT(running), top = bottom + stack_bytes(running);
     for (unsigned depth = 0; depth < 64; depth++) {
         u64 ip = decode(ctx + ctx_pc(), 8), sp = decode(ctx + ctx_sp(), 8);
         if (sp < bottom || sp > top)

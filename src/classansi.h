@@ -2,7 +2,7 @@
 // pointer in the calling guest's stack until the nested procedure returns.
 static u64 scratch_below(u64 top, unsigned length) {
     u64 low = STACK_AT(running);
-    if (top < low + length + 1024 || top > low + StackSize)
+    if (top < low + length + 1024 || top > low + stack_bytes(running))
         return error(1001);
     return (top - length) & ~15ul;
 }

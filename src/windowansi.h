@@ -38,7 +38,7 @@ static u64 read_ansi_window(u64 hwnd, u64 out, int capacity, int op, u64 proc) {
         return 0;
     }
     u64 *sp = reg + (arm ? 31 : 4), top = *sp, bytes = 2u * capacity;
-    if (top < STACK_AT(running) + bytes + 1024 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + bytes + 1024 || top > stack_top(running))
         return error(1001);
     u64 buffer = *sp = (top - bytes) & ~15ul;
     u8 *wide = access_at(buffer, bytes, W | R);
@@ -69,7 +69,7 @@ static u64 set_ansi_window(GuestWindow *w, u64 input, u64 proc) {
     unsigned n;
     if (!guest_text(&input, 0, text, sizeof(text) - 2, &n))
         return 0;
-    if (top < STACK_AT(running) + n + 1026 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + n + 1026 || top > stack_top(running))
         return error(1001);
     encode(text + n, 2, 0);
     u64 buffer = *sp = (top - n - 2) & ~15ul;

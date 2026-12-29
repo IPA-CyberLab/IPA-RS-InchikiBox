@@ -154,7 +154,7 @@ static u64 callback_label(const u8 *root, u32 key, int wide) {
     unsigned n = decode(s, 2);
     u64 *sp = &reg[arm ? 31 : 4];
     u64 base = STACK_AT(running);
-    if (*sp < base + 512 || *sp > base + StackSize)
+    if (*sp < base + 512 || *sp > base + stack_bytes(running))
         fail("resource enumeration stack", *sp);
     *sp -= 256;
     u8 *out = access_at(*sp, 256, W);

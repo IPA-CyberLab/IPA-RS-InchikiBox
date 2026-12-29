@@ -261,7 +261,7 @@ static u64 dialog_message(u64 parent, u64 ptr, int ansi) {
     if (!ansi_key(load(ptr + 16, 2), &wide))
         return 0;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
-    if (top < STACK_AT(running) + 320 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + 320 || top > stack_top(running))
         fail("dialog message stack", top);
     u64 copy = *sp = (top - 48) & ~15ul;
     memmove(access_at(copy, 48, W), access_at(ptr, 48, R), 48);

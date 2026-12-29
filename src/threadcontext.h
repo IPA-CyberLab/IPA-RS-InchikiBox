@@ -31,7 +31,7 @@ static int thread_control(GuestThread *t, unsigned index, u8 *p, int set) {
         return 1;
     }
     u64 ip = decode(p + ctx_pc(), 8), stack = decode(p + ctx_sp(), 8);
-    if (stack - STACK_AT(index) > StackSize || (arm && (stack & 15)) ||
+    if (stack - STACK_AT(index) > stack_bytes(index) || (arm && (stack & 15)) ||
         (ip != t->ip && !thread_control_ip(ip)))
         return error(87);
     u32 bits = decode(p + (arm ? 4 : 68), 4);

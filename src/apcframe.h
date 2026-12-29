@@ -14,7 +14,7 @@ static void start_apc(void) {
     UserApc item = q->pending[q->head];
     access_at(item.target, arm ? 4 : 1, X);
     u64 sp = reg[arm ? 31 : 4], base = STACK_AT(running);
-    if (sp < base + 96 || sp > base + StackSize)
+    if (sp < base + 96 || sp > base + stack_bytes(running))
         fail("APC stack", sp);
     sp = (sp - 32) & ~15ul;
     ApcFrame *frame = &apc_frames[running][q->depth++];

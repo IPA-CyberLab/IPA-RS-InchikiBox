@@ -4,6 +4,7 @@ static _Noreturn void fail(const char *s, u64 x) {
     (void)x;
     quit(254);
 }
+#include "../src/bytes.h"
 #include "../src/memory.h"
 #include "../src/nt.h"
 #include "../src/flags.h"
@@ -14,6 +15,68 @@ static _Noreturn void fail(const char *s, u64 x) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static void wide_stacks(void) {
+    static u8 pool[2 << 20], local[3 * STRIDE];
+    StackRegion a, b, c;
+    stack_pool = pool;
+    stack_pool_size = sizeof pool;
+    extra_stack = local;
+    default_stack_reserve = 1 << 20;
+    default_stack_commit = Page;
+    CHECK(!plan_stack(~0ul, StackReserveFlag, &a) && !plan_stack(~0ul, 0, &b));
+    CHECK(plan_stack(1 << 20, StackReserveFlag, &a));
+    CHECK(a.offset == 0 && a.commit == Page && a.reserve == 1 << 20);
+    assign_stack(1, a);
+    running = 1;
+    thread_count = 2;
+    thread_memory = 3;
+    CHECK(plan_stack(65537, 0, &b));
+    CHECK(b.offset == 1 << 20 && b.commit == 65536 + Page && b.reserve == 1 << 20);
+    assign_stack(2, b);
+    thread_count = 3;
+    thread_memory = 7;
+    CHECK(!plan_stack(65537, 0, &c));
+    CHECK(plan_stack(32 << 20, StackReserveFlag, &c));
+    CHECK(c.capacity == StackSize && c.commit == Page && c.reserve == 32 << 20);
+    assign_stack(3, c);
+    thread_count = 4;
+    thread_memory |= 8;
+    running = 3;
+    for (unsigned i = 1; i < StackSize / Page; i++)
+        CHECK(cpu_access(stack_floor(3) - 1, 1, R));
+    CHECK(stack_bytes(3) == StackSize && !wide_stack_address(stack_floor(3) - 1, 1, R, 1));
+    CHECK(!wide_stack_address(stack_floor(3) - 1, 1, W, 1) && stack_bytes(3) == StackSize);
+    thread_memory &= ~8u;
+    thread_count = 3;
+    running = 1;
+    u64 floor = stack_floor(1);
+    CHECK(!wide_stack_address(floor, 8, X, 1));
+    CHECK(!wide_stack_address(floor - 1, 1, W, OptionalRead));
+    CHECK(!wide_stack_address(floor - 1, 1, R, 0));
+    CHECK(!wide_stack_address(floor - Page - 1, 1, R, 1));
+    CHECK(!wide_stack_address(stack_top(1) - 1, 2, W, 1));
+    CHECK(!wide_stack_address(stack_floor(2) - 1, 1, R, 1));
+    CHECK(stack_floor(1) == floor && stack_bytes(2) == b.commit);
+    CHECK(cpu_access(floor - 2, 4, W) == pool + a.reserve - Page - 2);
+    CHECK(stack_floor(1) == floor - Page && load(TEB + 16, 8) == floor - Page);
+    save(floor - 1, 1, 99);
+    save(floor, 1, 88);
+    thread_memory &= ~2u;
+    CHECK(!wide_stack_address(floor, 1, R, 1) && plan_stack(1 << 20, StackReserveFlag, &c));
+    CHECK(c.offset == 0 && c.commit == Page);
+    assign_stack(3, c);
+    running = 3;
+    thread_memory |= 8;
+    thread_count++;
+    CHECK(stack_floor(3) != floor && !load(stack_floor(3), 1));
+    CHECK(!*cpu_access(stack_floor(3) - 1, 1, R));
+    CHECK(!wide_stack_address(floor, 1, R, 1));
+    thread_count = thread_memory = 1;
+    running = 0;
+    memset(stack_regions, 0, sizeof stack_regions);
+    stack_pool = extra_stack = 0;
+    stack_pool_size = 0;
+}
 static void privilege_reads(void) {
     arm = 1;
     for (unsigned i = 0; i < 32; ++i) {
@@ -100,6 +163,7 @@ void boot(void) {
     CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
     pending_trap = 0;
     arm = 0;
+    wide_stacks();
     privilege_reads();
     near_returns();
     pc = exe.va;

@@ -186,7 +186,7 @@ static u64 message_box(unsigned id, const u64 *a) {
         return 0;
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
-    if (top < STACK_AT(running) + 1024 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + 1024 || top > stack_top(running))
         fail("message box stack", top);
     u64 scratch = *sp = (top - 128) & ~15ul, result = 0;
     u64 h = build_dialog(&t, exe.va, scratch);

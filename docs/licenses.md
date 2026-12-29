@@ -912,3 +912,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。比較専用の [CAB リーダー](../src/cabinet-source.c)、[LZX 復号](../src/lzx.h)、[媒体比較](../tools/compare-bundle-record) と試験は本体と同じ MIT の独自実装。設計書の MS-CAB、MS-PATCH、FCI の公開仕様を参照。第三者の復号器、SDK ヘッダー、配布物のコード、表、素材の取り込みはない。従来の LLVM 18.1.3 で両 Linux CPU 用にビルドし、外部ライブラリをリンクしない。比較用の Bash と既存のホストコマンドは配布しない。Tailscale 1.106.6 の署名済み媒体、個別 DLL、展開結果は利用者用の非公開入力で、プロジェクトにも OCI にも含めない。顧客向け配布・ホスティングの権利は未確認。
 
 2026-12-29。CS、CurrentEL の命令処理、アクセス違反の診断と [自作の異常終了試験](../tests/denial) は MIT。両 CPU の PE は `tools/denial-probe` で既存の LLVM 18.1.3 を用い CRT なしで生成。参照 Windows では異常終了用 PE を起動しない。ホストや配布物への依存追加なし。
+
+2026-12-29。Thread Stack Size 等の公開文書を基にしたスタック管理と [threadspace](../tests/threadspace) は MIT 自作。`tools/threadspace-probe` は既存 LLVM 18.1.3 のみ、CRT 不使用。新規依存なし。比較に使う自己生成 PE とメモリ検査に他社 OS のコード・データは含まない。

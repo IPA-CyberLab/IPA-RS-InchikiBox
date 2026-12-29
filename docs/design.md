@@ -2614,3 +2614,12 @@ AMD64 ゲストでは検証済みのロード構成が指す既定値に限り�
 [Arm DDI0601 2026-03、CurrentEL](https://support.arm.com/documentation/ddi0601/2026-03/AArch64-Registers/CurrentEL--Current-Exception-Level) の EL0 での MRS は UNDEFINED。宛先とフラグを保存し、ゲスト内で不正命令例外を配送する。ホストのシステムレジスターにはアクセスしない。Windows 11 ARM64 の例外種別と再開点は比較待ち。
 
 [EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/desktop/api/winnt/ns-winnt-exception_record) のアクセス種別と拒否理由は、CPU が生成した時だけハンドラー呼び出し前に退避する。未処理の場合だけ固定名を出し、対象アドレスやバッファ内容を追加出力しない。公開の [ユーザー共有ページ](https://devblogs.microsoft.com/oldnewthing/20221216-00/?p=107598) はページ内のオフセットまで区別する。RaiseException が渡した任意の数値はこの分類に使わない。
+
+### CreateThread のスタック領域
+
+2026-12-29。[CreateThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createthread)、[Thread Stack Size](https://learn.microsoft.com/en-us/windows/win32/procthread/thread-stack-size)、[PE32+ の Optional Header](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)、[GetCurrentThreadStackLimits](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentthreadstacklimits) と [VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery) を基にした両ゲスト共通の部分実装。
+
+- 予約指定 0x10000 と一時停止 4 を分離。既定のセキュリティ属性は LLP64 の 24 バイト。継承や個別のセキュリティ記述子は未対応として拒否する。
+- [拡張スタック](../src/threadstack.h) は明示的な大きめのスタックに使用。初期コミットはゲストの 4 KiB、予約は 64 KiB 境界とし、予約指定時は EXE の初期コミットを使う。仮想予約は 1 スレッド 64 MiB 以内、追加の実メモリの割り当て枠はワーカーあたり合計 8 MiB 以内。32 MiB のアドレス空間上限下で必須の領域確保後、フィルター適用前に確保できた範囲から使う。追加枠が足りない場合も初期コミットが小さければ通常枠を使用。開始時のコミットが収まらなければハンドル発行前に拒否する。
+- 本人の CPU アクセスで直下のガードを 1 ページずつコミットする。TEB、仮想メモリ照会、コールバック、例外処理、スレッドのコンテキスト検査を同じ境界に合わせた。解放時点で旧アドレスを無効化し、再利用する各ページはゼロにする。任意の別スレッドによる拡張、飛び越し、実行は不可。
+- 既定・小サイズと主スレッドは従来の 64 KiB。複数のガード、スタック保証、割り当て枠を超えた場合の Windows のスタックオーバーフロー配送は未実装。スレッド数 8（大規模 EXE は 3）と CPU 制限は維持。失敗時にアプリが続行できる保証はない。

@@ -11,11 +11,13 @@ static u32 last_error;
 // recent Win32 error raised by the runtime. No guest strings or arguments.
 static struct {
     u32 active, current, service, code;
+    const char *limit;
 } attach_issue;
 static int error(u32 code) {
     if (attach_issue.active && code && attach_issue.current) {
         attach_issue.service = attach_issue.current;
         attach_issue.code = code;
+        attach_issue.limit = 0;
     }
     last_error = code;
     return 0;

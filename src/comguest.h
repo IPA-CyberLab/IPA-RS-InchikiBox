@@ -19,7 +19,7 @@ static u32 unknown_service(const u64 *a) {
     // Keep the IID and QueryInterface out parameter on the interrupted
     // guest thread's stack, above nested callback frames.
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
-    if (top < STACK_AT(running) + 1024 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + 1024 || top > stack_top(running))
         return 0x800703e9u;
     u64 temp = *sp = (top - 32) & ~15ul;
     save(temp, 8, 0x11ce74366d5140c1ul); // IID_IServiceProvider

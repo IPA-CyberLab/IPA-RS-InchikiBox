@@ -78,8 +78,8 @@ static u64 platform_api(unsigned id, const u64 *a) {
     case ApiGetCurrentThreadStackLimits:
         access_at(a[0], 8, W);
         access_at(a[1], 8, W);
-        save(a[0], 8, STACK_AT(running));
-        save(a[1], 8, STACK_AT(running) + StackSize);
+        save(a[0], 8, stack_allocation(running));
+        save(a[1], 8, stack_top(running));
         return 0;
     case ApiGetCurrentProcessorNumber:
         return running % GuestCpus;

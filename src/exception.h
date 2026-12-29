@@ -70,7 +70,7 @@ static void continue_guest(const u8 *ctx) {
     unsigned flags = decode(ctx + (arm ? 0 : 48), 4);
     if (flags != (arm ? 0x400007u : 0x10000bu))
         fail("unsupported exception context flags", flags);
-    if (sp - STACK_AT(running) > StackSize || (arm && ((sp & 15) || (ip & 3))))
+    if (sp - STACK_AT(running) > stack_bytes(running) || (arm && ((sp & 15) || (ip & 3))))
         fail("invalid exception resume stack or alignment", sp);
     access_at(ip, arm ? 4 : 1, X);
     for (unsigned r = 0; r < (arm ? 31u : 16u); r++)
@@ -107,6 +107,10 @@ static void report_attach_error(void) {
         say(services[attach_issue.service - 1].name);
         say("/");
         hex(attach_issue.code);
+        if (attach_issue.limit) {
+            say(" limit=");
+            say(attach_issue.limit);
+        }
     }
 }
 static void report_denial(FaultReport fault) {
@@ -138,7 +142,7 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *paramet
     u64 base = STACK_AT(running);
     unsigned area = 16 + 160 + context_bytes();
     u64 top = reg[arm ? 31 : 4];
-    if (top - base > StackSize || top - base < area + 512)
+    if (top - base > stack_bytes(running) || top - base < area + 512)
         fail("exception stack", top);
     u64 info = (top - area) & ~15ul, record = info + 16, ctx = record + 160;
     u8 args[120];

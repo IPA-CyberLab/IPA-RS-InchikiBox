@@ -43,7 +43,7 @@ static u64 call_guest5(u64 target, u64 first, u64 second, u64 third, u64 fourth,
     memcpy(saved, reg, sizeof reg);
     u64 sp = reg[arm ? 31 : 4];
     u64 base = STACK_AT(running);
-    if (sp < base + 256 || sp > base + StackSize)
+    if (sp < base + 256 || sp > base + stack_bytes(running))
         fail("guest callback stack", sp);
     sp = (sp - 128) & ~15ul;
     if (arm) {
@@ -349,7 +349,7 @@ static void save_creation_text(u64 dst, const u16 *text) {
 }
 static CreationFrame creation_frame(const u64 *a, const u16 *title) {
     u64 top = reg[arm ? 31 : 4];
-    if (top < STACK_AT(running) + 608 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + 608 || top > stack_top(running))
         fail("guest window creation stack", top);
     u64 p = (top - 336) & ~15ul;
     u16 name[64];

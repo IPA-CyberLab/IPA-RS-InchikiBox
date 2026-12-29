@@ -17,9 +17,22 @@ static u64 close_thread(u64 h) {
     return 1;
 }
 static unsigned worker_threads = ThreadLimit;
+static u64 thread_limit(const char *limit) {
+    error(8);
+    if (attach_issue.active && attach_issue.current)
+        attach_issue.limit = limit;
+    return 0;
+}
 static u64 prepare_guest_thread(const u64 *a) {
     if (thread_count >= worker_threads)
-        return error(8);
+        return thread_limit("thread-slots");
+    StackRegion stack_plan;
+    if (!plan_stack(a[1], (u32)a[4], &stack_plan))
+        return thread_limit((a[4] & StackReserveFlag) && a[1] > StackReserveLimit
+                                ? "stack-reserve"
+                                : a[1] > StackPoolLimit && !(a[4] & StackReserveFlag)
+                                      ? "stack-commit"
+                                      : "stack-pool");
     if (!job_worker(process_slot()) && !driver_worker) {
         Message publish = {.op = PublishThread, .a = thread_count};
         if (!rpc(&publish))
@@ -28,7 +41,8 @@ static u64 prepare_guest_thread(const u64 *a) {
     unsigned index = thread_count++;
     thread_memory |= 1u << index;
     GuestThread *t = &threads[index];
-    t->state = (u32)a[4] ? Suspended : Runnable;
+    assign_stack(index, stack_plan);
+    t->state = ((u32)a[4] & 4) ? Suspended : Runnable;
     t->suspensions = (t->state == Suspended);
     t->open = 1;
     t->start = a[2];
@@ -41,10 +55,15 @@ static u64 prepare_guest_thread(const u64 *a) {
     return ThreadHandle + 4 * index;
 }
 static u64 create_thread(const u64 *a) {
-    if (a[0] || a[1] > StackSize || ((u32)a[4] & ~4u))
+    if ((u32)a[4] & ~(4u | StackReserveFlag))
+        return error(50);
+    u32 inherit;
+    if (!default_security(a[0], &inherit))
+        return 0;
+    if (inherit)
         return error(50);
     if (thread_count >= worker_threads)
-        return error(8);
+        return thread_limit("thread-slots");
     if (arm && a[2] % 4)
         return error(87);
     access_at(a[2], arm ? 4 : 1, X);

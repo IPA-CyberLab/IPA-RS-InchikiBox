@@ -258,6 +258,13 @@ static long allocate_worker(unsigned slot) {
     // verification window before any optional UI allocations.
     if (media_path && !inspect_action)
         reserve_graphics();
+    // Optional stack storage is private, non-executable and allocated
+    // before the filter, after the required per-session arenas.
+    for (unsigned n = StackPoolLimit; n >= 131072; n >>= 1)
+        if ((stack_pool = worker_arena(n))) {
+            stack_pool_size = n;
+            break;
+        }
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.
@@ -822,7 +829,7 @@ static void instruction(void) {
     else if (pc == DISPATCH_GATE && dispatcher.active && !running)
         dispatch_command();
     else if (pc == THREAD_RETURN) {
-        u64 expected = STACK_AT(running) + StackSize - (arm ? 0 : 32);
+        u64 expected = stack_top(running) - (arm ? 0 : 32);
         if (nesting || in_callback || reg[arm ? 31 : 4] != expected)
             fail("invalid thread return frame", reg[arm ? 31 : 4]);
         end_thread((u32)reg[0]);

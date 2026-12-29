@@ -11,8 +11,9 @@ static u8 *incoming_bytes;
 static unsigned incoming_length;
 #define AUX_STACK (STACK + 0x2000000ul)
 #define STRIDE 0x20000ul
-#define STACK_AT(i) ((i) ? AUX_STACK + ((i) - 1ul) * STRIDE : STACK)
-#define TEB_AT(i) ((i) ? STACK_AT(i) + StackSize : MAIN_TEB)
+#define SMALL_STACK(i) ((i) ? AUX_STACK + ((i) - 1ul) * STRIDE : STACK)
+#define STACK_AT(i) stack_floor(i)
+#define TEB_AT(i) ((i) ? SMALL_STACK(i) + StackSize : MAIN_TEB)
 #define TEB TEB_AT(running)
 #define PEB (MAIN_TEB + 0x2000ul)
 #define STATIC_TLS (TEB + 0x4000ul)
@@ -113,6 +114,7 @@ static u8 vectors[32][16];
 static u64 reservation;
 static unsigned exclusive_bytes;
 #include "encoding.h"
+#include "threadstack.h"
 // Only the CPU may turn a rejected memory operation into a continuable
 // guest exception. Loader, API and broker checks always fail closed.
 static u8 *memory_exception(u32 code, u64 addr, int mode) {
@@ -165,12 +167,16 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         if ((mode == R || mode == X || mode == (R | X)) && off < Page && n <= Page - off)
             return com_code + off;
     }
+    if (addr - WIDE_STACKS < StackSlots * StackInterval) {
+        u8 *p = wide_stack_address(addr, n, mode, cpu);
+        return p ? p : address_fault("thread stack bounds", addr, mode, cpu);
+    }
     off = addr - AUX_STACK;
     if (!(mode & X) && off < (thread_count - 1) * STRIDE) {
         unsigned index = off / STRIDE + 1;
         u64 local = off % STRIDE;
         if ((thread_memory & (1u << index)) &&
-            ((local < StackSize && n <= StackSize - local) ||
+            ((!stack_regions[index].reserve && local < StackSize && n <= StackSize - local) ||
              (local >= StackSize && local < StackSize + sizeof environment &&
               n <= StackSize + sizeof environment - local)))
             return extra_stack + off;

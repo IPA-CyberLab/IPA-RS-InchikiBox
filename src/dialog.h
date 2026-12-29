@@ -90,7 +90,7 @@ static u64 dialog_number(GuestWindow *c, const u64 *a, int set) {
     enum { Capacity = 47 };
     u16 text[Capacity + 1] = {0};
     u64 *sp = reg + (arm ? 31 : 4), saved = *sp;
-    if (saved < STACK_AT(running) + 384 || saved > STACK_AT(running) + StackSize)
+    if (saved < STACK_AT(running) + 384 || saved > stack_top(running))
         fail("dialog text stack", saved);
     u64 ptr = *sp = (saved - 2 * Capacity) & ~15ul;
     u8 *raw = access_at(ptr, Capacity * 2, W);

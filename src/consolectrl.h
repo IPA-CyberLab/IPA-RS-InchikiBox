@@ -57,7 +57,7 @@ static u32 control_request(unsigned id, const u64 *a) {
 // can block, alter future registrations or explicitly exit this thread.
 static void next_control_handler(void) {
     ControlJob *job = control_jobs + running;
-    u64 top = STACK_AT(running) + StackSize;
+    u64 top = stack_top(running);
     unsigned used = arm ? 0 : job->active == 1 ? 40 : 32;
     if (!job->active || nesting || in_callback || reg[arm ? 31 : 4] != top - used)
         fail("invalid console handler frame", running);

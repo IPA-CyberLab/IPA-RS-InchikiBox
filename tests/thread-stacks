@@ -1,0 +1,18 @@
+#!/bin/bash
+# Both explicit reservation and explicit commit with a non-inheritable
+# security attributes structure. Also exercise private resource limits.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/threadspace && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for arch in x86_64 aarch64; do
+    for mode in normal private; do
+        timeout 15 build/inchiki --args "$mode" "tests/threadspace/$arch.exe" \
+            </dev/null >"$work/out" 2>"$work/err"
+        [[ ! -s $work/err ]]
+        printf 'reserve=101 commit=111' | cmp - "$work/out"
+    done
+    echo "$arch suspended thread, reserve growth, explicit commit, release and rejection passed"
+done

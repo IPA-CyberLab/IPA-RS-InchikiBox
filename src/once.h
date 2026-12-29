@@ -50,7 +50,7 @@ static void start_once_callback(const u64 *a) {
         fail("unaligned initialization callback", a[1]);
     access_at(a[1], arm ? 4 : 1, X);
     u64 sp = reg[arm ? 31 : 4], base = STACK_AT(running);
-    if (sp < base + 64 || sp > base + StackSize)
+    if (sp < base + 64 || sp > base + stack_bytes(running))
         fail("initialization callback stack", sp);
     u64 context = sp - (arm ? 16 : 24);
     OnceFrame *f = &once_calls[running][once_depth[running]++];

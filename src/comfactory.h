@@ -100,7 +100,7 @@ static u32 com_instantiate(u64 object, const u64 *a) {
     // QI may return a different pointer. Keep the factory reference
     // alive across CreateInstance even if the server revokes itself.
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
-    if (top < STACK_AT(running) + 1024 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + 1024 || top > stack_top(running))
         return 0x800703e9u;
     u64 iid = *sp = (top - 32) & ~15ul;
     save(iid, 8, 1); // IID_IClassFactory

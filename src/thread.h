@@ -14,6 +14,7 @@ typedef struct {
     int priority;
     u32 disable_boost, io_ready, suspensions;
 } GuestThread;
+_Static_assert((int)ThreadLimit == (int)StackSlots, "stack slot count");
 static GuestThread threads[ThreadLimit];
 // A message wake may be only a hint. Keep the original deadline across
 // gate retries, with no saved pointers into a guest array of handles.
@@ -74,7 +75,7 @@ static void reset_slot(u64 teb, unsigned slot, int active) {
 }
 static void identity(unsigned index) {
     u64 teb = TEB_AT(index), base = STACK_AT(index);
-    save(teb + 8, 8, base + StackSize);
+    save(teb + 8, 8, stack_top(index));
     save(teb + 16, 8, base);
     save(teb + 0x30, 8, teb);
     save(teb + 0x40, 8, process_id);
@@ -243,7 +244,7 @@ static void prepare_thread(void) {
 }
 static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
     pc = address;
-    u64 top = STACK_AT(running) + StackSize;
+    u64 top = stack_top(running);
     if (arm) {
         reg[0] = arg;
         reg[1] = reason;

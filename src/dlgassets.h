@@ -133,7 +133,7 @@ static u64 load_dialog(unsigned id, const u64 *a) {
         return failure;
     queues[running].active = 1;
     u64 *sp = reg + (arm ? 31 : 4), top = *sp;
-    if (top < STACK_AT(running) + 1024 || top > STACK_AT(running) + StackSize)
+    if (top < STACK_AT(running) + 1024 || top > stack_top(running))
         fail("dialog stack", top);
     u64 scratch = *sp = (top - 128) & ~15ul;
     u64 hwnd = build_dialog(&box, a[0] ? a[0] : exe.va, scratch), result = failure;

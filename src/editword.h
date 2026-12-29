@@ -13,7 +13,7 @@ static int edit_word(GuestWindow *c, unsigned at, int forward, unsigned *dest) {
         u64 hwnd = c->hwnd, proc = e->word_proc;
         unsigned revision = e->revision, n = v->length, bytes = 2 * (n + 1);
         u64 *sp = &reg[arm ? 31 : 4], top = *sp, base = STACK_AT(running);
-        if (top < base + bytes + 288 || top > base + StackSize)
+        if (top < base + bytes + 288 || top > base + stack_bytes(running))
             return error(1001);
         u64 tmp = (top - bytes) & ~15ul;
         memcpy(access_at(tmp, bytes, W), v->value, bytes);
