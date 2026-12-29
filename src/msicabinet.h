@@ -274,6 +274,11 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
         if (rpc(&launch))
             return 1603;
     }
+    if (plan->scheduled.number) {
+        u32 status = msi_run_scheduled(plan);
+        if (status)
+            return status;
+    }
     Message commit = {.op = CommitArchive, .a = package_request};
     return rpc(&commit) ? 1603 : 0;
 }

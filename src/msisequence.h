@@ -74,7 +74,7 @@ static u32 msi_custom_action(MsiPlan *p, MsiText name, unsigned *kind) {
     if (err)
         return err;
     if (*kind == 1 || *kind == 257)
-        return msi_immediate_dll(p, msi_field(p, t, i, 2), msi_field(p, t, i, 3));
+        return msi_call_dll(p, msi_field(p, t, i, 2), msi_field(p, t, i, 3));
     return msi_custom_setter(p, t, i, *kind);
 }
 #include "msipid.h"

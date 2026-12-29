@@ -184,7 +184,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#if defined(ASSIGNMENT_TEST)
+#if defined(SCHEDULE_TEST)
+#define PACKAGE_X64 "{CF0B19D7-2189-4B0C-B8B3-E5751BA819AB}"
+#define PACKAGE_A64 "{2CF36F40-A801-4B09-A3A0-A7A3F691C749}"
+#elif defined(ASSIGNMENT_TEST)
 #define PACKAGE_X64 "{713AC6AA-0DDB-45B7-BA6D-9BD963CC3E90}"
 #define PACKAGE_A64 "{2E13C9BD-A034-414A-94E0-BB979FDD32C2}"
 #elif defined(SERVICE_CHECK) && defined(START_SERVICE)
@@ -638,6 +641,13 @@ static void rows(int arm) {
         "RunJob", "$Documents=3", "5001",
 #endif
         "InstallServices",0,"5800",
+#ifdef SCHEDULE_TEST
+        "SetScheduled",0,"5801",
+        "BadScheduled","BADENTRY","5802",
+        "RunScheduled",0,"5803",
+        "AgainScheduled","DUPLICATE","5804",
+        "ChangeScheduled",0,"5805",
+#endif
 #ifdef START_SERVICE
         "StartServices",0,"5900",
         "StopServices",0,"1900",

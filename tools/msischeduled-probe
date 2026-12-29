@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/msischeduled/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Check.dll" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for library in msi; do
+        source=tests/msischeduled
+        llvm-dlltool -m "$m" -d "$source/$library.def" -l "$out/$library.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -Wno-unused-function -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/msischeduled/check.c -o "$out/actions.obj"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Check.dll" \
+        "$out/actions.obj" "$out/msi.lib"
+done
+(cd build/msischeduled && sha256sum */Check.dll >SHA256SUMS)
+cmp tests/msischeduled/SHA256SUMS build/msischeduled/SHA256SUMS

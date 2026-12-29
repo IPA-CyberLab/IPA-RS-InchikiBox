@@ -121,6 +121,8 @@ static u32 msi_get_mode(u32 session, u32 mode) {
     MsiSession *s = msi_session(session);
     if (!s)
         return 0;
+    if (script_floor)
+        return session == script_package && mode == 16; // MSIRUNMODE_SCHEDULED
     const MsiInfoField *summary = msi_books[s->index].summary.field;
     switch (mode) {
     case 2:
@@ -137,7 +139,7 @@ static u32 msi_get_mode(u32 session, u32 mode) {
     case 10:
         return !!msi_get(s, MSI_LITERAL("SHORTFILENAMES")).n;
     default:
-        // No administrative, advertised, or deferred phase.
+        // No administrative or advertised phase.
         return 0;
     }
 }

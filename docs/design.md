@@ -2982,3 +2982,9 @@ Windows Installer 5.0 の [Environment テーブル](https://learn.microsoft.com
 ### 起動時の書き込み領域
 
 `--startup-slices` の対象 EXE に限り、疎な仮想メモリの裏付けを最大 4 MiB にした。通常の 2 MiB のゲストアドレス範囲、予約範囲、コミット上限、ページ保護、32 MiB のプロセス上限は維持する。通常サイズの単独実行ではフィルター設定前に確保できるときだけ 2 MiB 追加する。大型 PE では検証済みの未使用イメージ領域から、ゼロ領域とコード補充用に最低 2 MiB 残せる場合だけ既定の分割より多く割り当てる。実行中の移動・追加マッピングはない。疎なページが追加領域に収まる間は通常の割り当て範囲を狭めない。
+
+### インストールスクリプト内の DLL
+
+2026-12-29。Windows Installer 5.0 の [DLL 型](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[スクリプト内の実行](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-in-script-execution-options)、[実行時に参照できる情報](https://learn.microsoft.com/en-us/windows/win32/msi/obtaining-context-information-for-deferred-execution-custom-actions)、[セキュリティ](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-security)、[戻り値](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-return-values) を確認。割り当て済みの新規サービスインストールに限定し、`InstallServices` 後、`StartServices` と `RegisterProduct` より前の 3073（DLL、同期、遅延、NoImpersonate）を 1 件扱う。承認済み Binary キー、対象 ISA、直接エクスポート、ロード状態を計画時と実行時に照合する。ホストの権限は変更しない。後続の setter が同名のプロパティを変更しても、計画時の値を `CustomActionData` として渡す。
+
+スクリプト内で借りるパッケージ、作成したレコードとそれ以前のハンドルを区別する。`MsiGetMode` は Scheduled のみ真。`ProductCode`、`CustomActionData` の取得と書式展開に対応する。[UserSID](https://learn.microsoft.com/en-us/windows/win32/msi/usersid) は対象 OS で未定義なので [MsiGetPropertyW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetpropertyw) の空文字列を返す。[MsiGetLanguage](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetlanguage) は現在の製品言語を返す。番号 63 は自作の [msiplanslots](../tests/msiplanslots/observed.txt) で観測した。生のデータベース、パスの展開、プロパティ更新、再帰実行を拒否する。共有ライブラリの静的データは同一の信頼単位内にある。DLL 間の隔離、非同期・ロールバック・コミット用 DLL、未公開サービスの設定変更はこの機能の対象外。

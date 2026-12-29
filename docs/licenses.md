@@ -1028,3 +1028,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。PE リソースの区間検査と破損試験は自作 MIT。既存の自作データだけを使用した。
 
 2026-12-29。起動専用のメモリ分割と `tests/startuppages` は自作 MIT。既存の LLVM 18.1.3、自作の定義ファイル、CRT なしの PE のみ。外部依存の更新なし。
+
+2026-12-29。MSI の遅延 DLL 実行と `tests/msischeduled` は自作 MIT。既存の LLVM 18.1.3 と自作定義ファイルで CRT なしの DLL を作成した。MSI は既存の自作生成器と自作 PE から生成する。Windows の DLL や配布元のインストーラーは含めない。新規の外部依存なし。

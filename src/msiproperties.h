@@ -65,6 +65,20 @@ static MsiText msi_get(MsiSession *session, MsiText key) {
         return (MsiText){0};
     return (MsiText){session->text + p->offset + p->key, p->length};
 }
+// The execute script cannot look up live session properties. UserSID is
+// undefined on the target Windows version. Unset strings are empty.
+static MsiText script_data;
+static MsiText msi_visible_property(MsiSession *s, MsiText key) {
+    if (!script_floor)
+        return msi_get(s, key);
+    if (s->token != script_package)
+        return (MsiText){0};
+    if (msi_same(key, MSI_LITERAL("CustomActionData")))
+        return script_data;
+    if (msi_same(key, MSI_LITERAL("ProductCode")))
+        return msi_get(s, key);
+    return (MsiText){0};
+}
 // Key and value must be external to the compacted session storage.
 static u32 msi_assign(MsiSession *session, MsiText key, MsiText value) {
     if (!msi_name(key))
@@ -329,7 +343,7 @@ static u32 msi_property_api(MsiSession *s, unsigned id, const u64 *a) {
         return err ? err : 87;
     MsiText key = {msi.scratch, n};
     if (id == ApiMsiGetPropertyW || id == ApiMsiGetPropertyA) {
-        MsiText value = msi_get(s, key);
+        MsiText value = msi_visible_property(s, key);
         return msi_copy_text(value.s, value.n, wide, a[2], a[3]);
     }
     u16 name[MsiPropertyName];

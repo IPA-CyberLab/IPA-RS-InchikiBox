@@ -27,7 +27,12 @@ static struct {
     u8 files[MsiLocalStreams][MsiStreamBytes], in_use[MsiLocalStreams];
     u16 pool[MsiChars], scratch[MsiStringMax];
 } msi;
+// A scheduled action borrows exactly one session. All its record
+// tokens must be from the new, monotonically increasing generation.
+static u32 script_floor, script_package;
 static MsiObject *msi_lookup(u32 handle) {
+    if (script_floor && handle < script_floor && handle != script_package)
+        return 0;
     if (handle >= MsiStart && handle < MsiStop) {
         MsiObject *o = &msi.handles[(handle - MsiStart) % MsiHandles];
         if (o->token == handle)

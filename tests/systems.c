@@ -68,7 +68,9 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 79 && span == 232);
+        CHECK(count == 80 && span == 232);
+        CHECK(numbered_service(Msi, 63) == ApiMsiGetLanguage);
+        CHECK(service_number(ApiMsiGetLanguage) == 63);
         CHECK(numbered_service(Msi, 110) == ApiMsiQueryFeatureStateA);
         CHECK(numbered_service(Msi, 111) == ApiMsiQueryFeatureStateW);
         CHECK(numbered_service(Msi, 172) == ApiMsiGetComponentPathA);

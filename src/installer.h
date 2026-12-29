@@ -9,7 +9,41 @@ static u64 installer_api(unsigned id, const u64 *a) {
     if ((action_caller && action_caller != running + 1) ||
         (resident_first_helper && running >= resident_first_helper))
         fail("MSI access from a custom action helper thread", id);
+    if (script_floor && !(id >= ApiMsiCreateRecord && id <= ApiMsiCloseAllHandles)) {
+        switch (id) {
+        case ApiMsiGetPropertyW:
+        case ApiMsiGetPropertyA:
+        case ApiMsiGetLanguage:
+        case ApiMsiGetMode:
+        case ApiMsiProcessMessage:
+            break;
+        case ApiMsiGetActiveDatabase:
+            return 0;
+        case ApiMsiEvaluateConditionA:
+        case ApiMsiEvaluateConditionW:
+            return ConditionError;
+        case ApiMsiSetPropertyA:
+        case ApiMsiSetPropertyW:
+        case ApiMsiSetMode:
+        case ApiMsiDoActionA:
+        case ApiMsiDoActionW:
+        case ApiMsiGetSourcePathA:
+        case ApiMsiGetSourcePathW:
+        case ApiMsiGetTargetPathA:
+        case ApiMsiGetTargetPathW:
+            return 50;
+        default:
+            fail("unsupported scheduled MSI API", id);
+        }
+    }
     switch (id) {
+    case ApiMsiGetLanguage: {
+        MsiSession *s = msi_session(a[0]);
+        u32 language;
+        return s && msi_decimal(msi_get(s, MSI_LITERAL("ProductLanguage")), &language) &&
+                       language <= 65535
+                   ? language : 0;
+    }
     case ApiIbGetFileSha256: {
         if (!inspect_state)
             return 5;
@@ -84,7 +118,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         unsigned n = 0;
         for (unsigned i = 0; i < MsiHandles; i++) {
             o = msi.handles + i;
-            if (o->token && o->token != borrowed_package && o->thread == running) {
+            if (o->token && o->token != borrowed_package && o->thread == running &&
+                msi_lookup(o->token) == o) {
                 msi_close_handle(o);
                 n++;
             }

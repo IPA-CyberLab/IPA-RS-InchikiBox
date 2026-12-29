@@ -1048,3 +1048,5 @@ Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876
 2026-12-29。1.106.6 の 27 表を同じセッションで連続照会した際、AMD64 媒体の Environment と ARM64 媒体の Registry で発生した 1620 を修正。両媒体を両 ISA の読み取り専用 PE で最後まで照会した。Linux x86-64、本体 `3a817d0dc4f516f09e62d5d9dee24e8c21152486870cb55150bf43eeb3de32b6`。割り当て済み AMD64 媒体で `TS_WINUI=0`、`--install-slices 8 --startup-slices 8` のオフライン試験は `SetupServiceFailureActions`（5802、3073）で 50。計画 20 件、条件除外 7 件。遅延処理の開始前に停止。仮想ボリューム不変、製品 0、サービス 1060、ファイル 3 を再確認した。
 
 2026-12-29。AMD64 1.106.6 の署名確認済みゲスト、本体 `09c99d1c7c79beb7ecd985aa616df1533148ec612902e7eb312766163f8d5a5e`。Linux x86-64、外部通信なし。`--startup-slices 8 --paged-exe` で通常起動した GUI は `unsupported CreateFileW options` に到達。`--large-exe --startup-slices 8 --args version` の CLI は引き続き `private resident page capacity` で停止した。どちらも標準出力なし、終了 255。サービス・認証・リモート操作は未成立。
+
+2026-12-29。1.106.6 AMD64、前回と同じ割り当て、`TS_WINUI=0`、Linux x86-64 で外部通信を遮断。本体 `c4c746045544834354292979ba747cea57f383e97a6aca7de15073604f8468a0`。`SetupServiceFailureActions` のキー・直接エクスポートを検証し、`RegisterUser`（6000）で 50。計画 22 件、条件除外 7 件、遅延 DLL と EXE の実行前。公開状態不変、製品 0、サービス 1060、ファイル 3。インストール・認証は未成立。

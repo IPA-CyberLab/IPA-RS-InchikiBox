@@ -15,6 +15,13 @@ static const Col CustomAction[] = {{"Action", 0x2d48},
                                    {"Target", 0x1dff},
                                    {"ExtendedType", 0x1104}};
 static const char *const actions[] = {
+#ifdef SCHEDULE_TEST
+    "SetScheduled", "51", "RunScheduled", "[ProductLanguage]/[TESTMODE]", 0,
+    "RunScheduled", "3073", "Quality", "Scheduled", 0,
+    "BadScheduled", "3073", "Quality", "Unknown", 0,
+    "AgainScheduled", "3073", "Quality", "Scheduled", 0,
+    "ChangeScheduled", "51", "RunScheduled", "changed", 0,
+#endif
 #if defined(SERVICE_CHECK)
     "CheckServices", "257", "Quality", "Check", 0,
 #elif defined(PAIR_DLL)

@@ -19,6 +19,11 @@ typedef struct {
     unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
     unsigned chosen_features, clients, publish_features, program;
+    struct {
+        MsiText source, target, name;
+        unsigned units, number, completed, skipped;
+        u16 data[MsiStringMax];
+    } scheduled;
     unsigned remove_files, remove_registry, create_folders, write_registry, write_environment;
     RegBatch reg_batch;
     u16 reg_client[64]; // offset plus one, indexed by costed component
@@ -29,6 +34,7 @@ typedef struct {
     u8 content[FileBytes];
     Message batch;
 } MsiPlan;
+static u32 msi_run_scheduled(MsiPlan *p);
 static int msi_columns_limit(MsiTable *t, const char *names, unsigned numeric, unsigned keys,
                              unsigned limit) {
     if (!t || !t->rows || t->rows > limit)

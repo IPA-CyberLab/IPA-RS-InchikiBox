@@ -142,6 +142,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
 #include "msienvironment.h"
 #include "msishortcuts.h"
 #include "msiprogram.h"
+#include "msischeduled.h"
 // Form the service transaction from the active suffix. Preserve the
 // original order of required actions. A condition may suppress a row,
 // never the checks on required actions or the tables that support them.
@@ -156,6 +157,7 @@ static u32 msi_service_script(MsiPlan *p) {
     MsiTable *t = p->sequence;
     unsigned output = p->leading, completed = 0, skipped = 0;
     unsigned initialized = 0, files_planned = 0, registered = 0, fresh = 0;
+    unsigned services_planned = 0, services_started = 0;
     for (unsigned i = p->leading; i < p->ordered; i++) {
         unsigned row = p->order[i];
         MsiText name = msi_field(p, t, row, 0);
@@ -180,6 +182,8 @@ static u32 msi_service_script(MsiPlan *p) {
             else {
                 initialized |= msi_same(name, MSI_LITERAL("InstallInitialize"));
                 files_planned |= msi_same(name, MSI_LITERAL("InstallFiles"));
+                services_planned |= msi_same(name, MSI_LITERAL("InstallServices"));
+                services_started |= msi_same(name, MSI_LITERAL("StartServices"));
                 registered |= msi_same(name, MSI_LITERAL("RegisterProduct"));
                 p->order[output++] = row;
             }
@@ -240,10 +244,17 @@ static u32 msi_service_script(MsiPlan *p) {
             if (status == 1626)
                 status = 50;
             if (!status && (kind == 3106 || kind == 3170)) {
-                if (!initialized || !files_planned || registered)
+                if (!initialized || !files_planned || registered || services_planned)
                     status = 50;
                 else
                     status = msi_plan_program(p, name, custom, index, kind);
+            } else if (!status && kind == 3073) {
+                if (!initialized || !files_planned || !services_planned || services_started ||
+                    registered || p->scheduled.number)
+                    status = 50;
+                else
+                    status = msi_plan_scheduled(p, name, custom, index, msi_int(t, row, 2),
+                                                completed, skipped);
             } else if (!status)
                 status = msi_custom_setter(p, custom, index, kind);
             if (!status && (p->session->cost_step != CostDone || p->session->restart_flags))

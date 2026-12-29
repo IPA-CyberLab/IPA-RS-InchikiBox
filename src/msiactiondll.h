@@ -96,7 +96,9 @@ static u32 msi_dll_stop(MsiPlan *p, u32 status, const char *stage) {
     return status;
 }
 static const char failed_attach[] = "dll-attach";
-static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
+// The same preflight applies when scheduling and again when dispatching.
+static u32 msi_dll_entry(MsiPlan *p, MsiText source, MsiText target, unsigned *index,
+                         Export **found) {
     if (!reserved_action_library)
         return msi_dll_stop(p, 50, "no-approved-dll");
     if (!msi_installer_thread() || p->session->index != MsiBooks || borrowed_package ||
@@ -127,6 +129,18 @@ static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
         (loaded ? !resident_actions || !table->fixed || libraries[slot].va != table->deferred_base
                 : !!table->fixed))
         return msi_dll_stop(p, 50, "dll-state");
+    *index = slot;
+    *found = entry;
+    return 0;
+}
+static u32 msi_call_dll(MsiPlan *p, MsiText source, MsiText target) {
+    unsigned slot;
+    Export *entry;
+    u32 status = msi_dll_entry(p, source, target, &slot, &entry);
+    if (status)
+        return status;
+    ExportTable *table = tables + slot;
+    int loaded = !!libraries[slot].va;
     unsigned first_worker = thread_count;
     if (resident_actions && !resident_first_helper)
         resident_first_helper = first_worker;

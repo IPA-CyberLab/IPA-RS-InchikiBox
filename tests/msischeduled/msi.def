@@ -1,0 +1,15 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiGetMode
+MsiSetMode
+MsiGetLanguage
+MsiGetPropertyW
+MsiSetPropertyW
+MsiGetActiveDatabase
+MsiGetTargetPathW
+MsiDoActionW
+MsiCloseHandle
+MsiCloseAllHandles
+MsiCreateRecord
+MsiRecordSetStringW
+MsiFormatRecordW

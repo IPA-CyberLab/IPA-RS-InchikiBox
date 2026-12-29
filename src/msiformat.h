@@ -5,6 +5,8 @@ static u32 msi_formatted_path(MsiSession *s, MsiText key, int file, u16 *dest, u
 static u32 msi_formatted_field(MsiSession *s, MsiText name, u16 *dest, unsigned capacity,
                                unsigned *used) {
     if (name.n && (name.s[0] == '#' || name.s[0] == '$')) {
+        if (script_floor)
+            return 50;
         MsiText key = {name.s + 1, name.n - 1};
         if (!msi_name(key))
             return 50;
@@ -12,7 +14,7 @@ static u32 msi_formatted_field(MsiSession *s, MsiText name, u16 *dest, unsigned 
     }
     if (!msi_name(name))
         return 50;
-    MsiText value = msi_get(s, name);
+    MsiText value = msi_visible_property(s, name);
     if (value.n > capacity - *used)
         return 8;
     if (value.n)
