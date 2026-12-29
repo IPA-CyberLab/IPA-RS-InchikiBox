@@ -3,7 +3,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-suites=(syslist cng cfdispatch ordstatus gsother gspreset manyframes cfguard gsunused gscookie debugdir zeroimage threadrank unwinddepth crtprint crtwrite crtlock crtmem waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
+suites=(syslist cfslots cng cfdispatch ordstatus gsother gspreset manyframes cfguard gsunused gscookie debugdir zeroimage threadrank unwinddepth crtprint crtwrite crtlock crtmem waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
 for suite in "${suites[@]}" policyjob popupwire alarmcall alarmedit aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
@@ -26,6 +26,17 @@ for guest in x86_64 aarch64; do
         cmp "$dir/expected" "$dir/out"
         echo "Win64 $suite guest=$guest $(cat "$dir/out")"
         case "$suite" in
+            cfslots)
+                reasons=('Guard XFG check' 'Guard XFG dispatch' 'Guard XFG table dispatch'
+                         CastGuard 'Guard memcpy')
+                for index in "${!reasons[@]}"; do
+                    rc=0
+                    timeout 15 build/inchiki --args "$index" "$pe" </dev/null \
+                        >"$dir/out" 2>"$dir/err" || rc=$?
+                    [[ $rc == 255 && ! -s $dir/out ]]
+                    grep -Fq "inchiki: unsupported ${reasons[index]} " "$dir/err"
+                done
+                ;;
             cfdispatch)
                 if [[ $guest == aarch64 ]]; then
                     rc=0

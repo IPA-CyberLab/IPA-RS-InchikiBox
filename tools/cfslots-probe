@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/cfslots
+for arch in x86_64 aarch64; do
+    out=build/cfslots/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/zeroimage/kernel32.def -l "$out.lib"
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Xclang -cfguard -c tests/cfslots/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /guard:cf \
+        /include:_load_config_used /out:"$out.exe" "$out.obj" "$out.lib"
+done
+(cd build/cfslots && sha256sum *.exe >SHA256SUMS)
+cmp tests/cfslots/SHA256SUMS build/cfslots/SHA256SUMS

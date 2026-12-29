@@ -339,6 +339,28 @@ for arch in x86_64 aarch64; do
     change $((0x748)) '\0\x20' 'Guard CF slot initializer'
     echo "$arch guarded calls denied a removed target and malformed metadata"
 done
+# A reserved auxiliary pointer is not a claim to implement the policy.
+# Reject enabled features and malformed slots before any guest code runs.
+(cd tests/cfslots && sha256sum --strict --quiet -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe="tests/cfslots/$arch.exe"
+    change $((0x692)) '\x81' 'unsupported Guard XFG enabled'
+    change $((0x693)) '\x01' 'unsupported CastGuard enabled'
+    change $((0x693)) '\x02' 'unsupported Guard memcpy enabled'
+    change $((0x700)) '\x01' 'unsupported load configuration field'
+    change $((0x718)) '\x40' 'Guard CF auxiliary slot overlap'
+    change $((0x720)) '\x50' 'Guard CF duplicate auxiliary slot'
+    # Remove the third VA and its DIR64 relocation. With only the VA
+    # removed the base delta would turn zero into an invalid address.
+    cp "$pe" "$bad"
+    printf '\0\0\0\0\0\0\0\0' | dd of="$bad" bs=1 seek=$((0x728)) conv=notrunc status=none
+    printf '\0\0' | dd of="$bad" bs=1 seek=$((0xc14)) conv=notrunc status=none
+    reject 'incomplete Guard XFG slots'
+    change $((0x730)) '\0\x30' 'load configuration protection'
+    change $((0x738)) '\x51' 'Guard CF slot placement'
+    change $((0x758)) '\0\x20' 'Guard CF slot initializer'
+    echo "$arch rejected active auxiliary protections, aliases and malformed slots"
+done
 # The extra ARM64 dispatch slot is read-only, distinct and checked
 # even when the compiler emits only X15 checks in normal operation.
 (cd tests/cfdispatch && sha256sum --strict --quiet -c SHA256SUMS)

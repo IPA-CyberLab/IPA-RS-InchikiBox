@@ -614,6 +614,8 @@ static void instruction(void) {
         com_gateway();
     else if (pc == GUARD_CHECK || pc == GUARD_DISPATCH)
         guard_call();
+    else if (pc - GUARD_AUX < AuxiliaryGuards * GateStride && !(pc % GateStride))
+        unsupported_guard((pc - GUARD_AUX) / GateStride);
     else if (pc == LANGUAGE_GATE)
         fail("direct call to language handler", pc);
     else if (pc == DISPATCH_GATE && dispatcher.active && !running)

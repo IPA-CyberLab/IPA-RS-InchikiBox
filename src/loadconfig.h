@@ -54,7 +54,7 @@ static void load_config(Module *m, unsigned index, unsigned characteristics, u64
     // Guarded images also have compiler-generated checker metadata.
     for (unsigned i = 12; i < n; i++)
         if (config[i] && !(i >= 88 && i < 96) && !(i >= (guarded ? 112u : 144u) && i < 148) &&
-            !(guarded && i >= 160 && i < 176))
+            !(guarded && i >= 160 && i < 176) && !(guarded && i >= 280 && i < 320))
             fail("unsupported load configuration field", i);
     u64 cookie = decode(config + 88, 8);
     u32 flags = decode(config + 144, 4);

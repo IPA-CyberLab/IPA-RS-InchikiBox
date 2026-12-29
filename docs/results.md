@@ -2653,3 +2653,9 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 ### MSI のオブジェクト全体の照合
 
 2026-12-28。`tools/host && tests/install-digest`。Linux x86-64 ホストで x64・ARM64 の自作 MSI を両 ISA の検査用 PE で読み取り、元 DLL の独立した SHA-256 と照合した。2,560 バイト、保護付き DLL と 3,280,384 バイトの DLL を確認。最終バイトだけ変えた試料のハッシュの変化と、対象外のキー、通常モードの上限による拒否も 4 通りで確認した。ビルド済み PE の再生成手順は `tools/msidigest-probe`。
+
+### 予約された保護用スロット
+
+2026-12-28。Linux x86-64、`tests/runtime-values` の `cfslots` で両 ISA の通常の CFG 呼び出しは `reserved=5 call=79`。5 スロットへの直接の遷移は計 10 件をすべて終了 255 と個別診断で拒否した。`tests/negative` に両 ISA 各 10 件の破損・未対応の検査を追加。部分的な XFG 表を作る際は 3 番目の VA と対応する DIR64 再配置をセットで消す。VA だけを消した場合は再配置差分が加わり、表の完全性検査の前に境界検査で止まった。生成用は `tools/cfslots-probe`。Windows 参照側には正常系だけを渡す。
+
+[9f95d4c6 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52410792528/job/162122062714) では同一の CNG 用 x64 PE が SHA-256 の 3 値と終了 0 で一致。[同コミットの両 Linux ランナー](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52410792528) で両 ISA の比較も通過した。日本語版 Windows 11 の結果は未検証。

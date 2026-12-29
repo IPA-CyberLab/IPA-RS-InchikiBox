@@ -4,6 +4,15 @@
 // storage and remains valid only while its owning image is attached.
 #define GUARD_CHECK (CTRL_GATE + 512u * GateStride)
 #define GUARD_DISPATCH (GUARD_CHECK + GateStride)
+#define GUARD_AUX (GUARD_DISPATCH + GateStride)
+enum { AuxiliaryGuards = 5 };
+static _Noreturn void unsupported_guard(unsigned slot) {
+    static const char *const reason[AuxiliaryGuards] = {
+        "unsupported Guard XFG check", "unsupported Guard XFG dispatch",
+        "unsupported Guard XFG table dispatch", "unsupported CastGuard",
+        "unsupported Guard memcpy"};
+    fail(reason[slot], pc);
+}
 static int guard_code(const Module *m, u64 offset) {
     return offset < m->extent && (!arm || !(offset % 4)) && image_mode(m, offset / Page) == (R | X);
 }
@@ -53,7 +62,41 @@ static void guard_imports(Module *m, const u8 *config, u32 flags, u64 sections, 
         last = slot;
     }
 }
+// Some PE32+ images reserve these indirect call slots without enabling
+// the corresponding instrumentation. Only accept an immutable slot with
+// a local code initializer. Never forward calls to an unchecked fallback.
+static void guard_reservations(Module *m, const u8 *config, u32 flags, u64 sections, unsigned count,
+                               unsigned table, unsigned bytes, unsigned check, unsigned dispatch) {
+    unsigned slots[AuxiliaryGuards] = {0};
+    u64 imports = decode(config + 160, 8) - m->va;
+    // guard_imports has already checked the bounds and count.
+    u64 length = decode(config + 168, 8) * (4 + (flags >> 28));
+    for (unsigned i = 0; i < AuxiliaryGuards; ++i) {
+        u64 address = decode(config + 280 + i * 8, 8);
+        if (!address)
+            continue;
+        u32 rva = guard_slot(m, sections, count, address, table, bytes);
+        if (rva == check || rva == dispatch ||
+            (length && rva < imports + length && imports < rva + 8))
+            fail("Guard CF auxiliary slot overlap", rva);
+        for (unsigned j = 0; j < i; ++j)
+            if (slots[j] == rva)
+                fail("Guard CF duplicate auxiliary slot", rva);
+        slots[i] = rva;
+    }
+    if (!!slots[0] != !!slots[1] || !!slots[0] != !!slots[2])
+        fail("incomplete Guard XFG slots", m->va);
+    for (unsigned i = 0; i < AuxiliaryGuards; ++i)
+        if (slots[i])
+            encode(image_table(m, slots[i], 8), 8, GUARD_AUX + i * GateStride);
+}
 static void prepare_guard(Module *m, const u8 *config, u32 flags, u64 sections, unsigned count) {
+    if (flags & 0x00800000)
+        fail("unsupported Guard XFG enabled", flags);
+    if (flags & 0x01000000)
+        fail("unsupported CastGuard enabled", flags);
+    if (flags & 0x02000000)
+        fail("unsupported Guard memcpy enabled", flags);
     // Supporting export suppression metadata is distinct from activating
     // process-wide export suppression. Reject the latter for now.
     if ((flags & 0x500) != 0x500 || (flags & ~0x10017d00u) ||
@@ -85,6 +128,7 @@ static void prepare_guard(Module *m, const u8 *config, u32 flags, u64 sections, 
     unsigned first = guard_slot(m, sections, count, check, table, bytes);
     unsigned second = dispatch ? guard_slot(m, sections, count, dispatch, table, bytes) : 0;
     guard_imports(m, config, flags, sections, count, table, bytes, first, second);
+    guard_reservations(m, config, flags, sections, count, table, bytes, first, second);
     m->guard_flags = flags;
     m->guard_table = table;
     m->guard_count = n;
@@ -137,8 +181,7 @@ static void guard_call(void) {
         fail("Guard CF stack alignment", pc);
     u64 caller = arm ? reg[30] : load(reg[4], 8);
     Module *m = module_at(caller);
-    if (!m || !m->guard_count || !guard_code(m, caller - m->va) ||
-        (dispatch && !m->guard_dispatch))
+    if (!m || !m->guard_count || !guard_code(m, caller - m->va) || (dispatch && !m->guard_dispatch))
         fail("unpublished Guard CF entry", pc);
     u64 target = arm ? reg[15] : reg[dispatch ? 0 : 1];
     if (!allowed_guard_target(target))

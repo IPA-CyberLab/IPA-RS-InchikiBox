@@ -572,3 +572,5 @@ done
 2026-12-28。媒体全体の Authenticode、個別の格納データの同一性、各 DLL の署名は独立に記録する。`tests/installer-signature.ps1` で媒体の照合とロックの後、比較専用の [独立したリーダー](../tests/msidigest/ReadOnlyMsi.cs) から同じ Binary の 1 行を 32749 バイト単位で読み、[.NET 10 の SHA256.HashData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.sha256.hashdata?view=net-10.0) を使用する。自作 PE の値と違えば失敗する。読み出しは 1 本 4 MiB 以下に制限し、ディスクには取り出さない。
 
 [Get-AuthenticodeSignature](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/get-authenticodesignature?view=powershell-7.6) の Content でバイト列の判定も記録する。比較ホストのプロバイダーが形式を扱えない場合もある。`verified=True` は Status が Valid、SignatureType が Authenticode、かつ署名者の証明書がある場合に限定した。この条件に届かない結果は未検証であり、署名が存在しないという結論は出さない。測定した文字列を実行や再配布の許諾に使わない。
+
+2026-12-28。手順 337 の読み取り専用の調査で、Load Config の末尾の非ゼロ欄は x64 が 5、ARM64 が 2。両者とも GuardFlags は 0x10017500。追加機能が無効のまま 5 欄がある自作 PE を両 ISA で試験した。実 DLL での各欄の内容や配置、x64 の VolatileMetadataPointer、その他の互換性、利用権限と実行の承認は別途確認が要る。今回の実装で手順 337 を通せたとは判定していない。
