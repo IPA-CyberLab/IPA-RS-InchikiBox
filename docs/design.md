@@ -2757,3 +2757,7 @@ Intel SDM Vol.2 文書 325383 の [PSHUFLW 掲載版 774492](https://cdrdv2-publ
 ### AMD64 のダブルシフト
 
 2026-12-29。[Intel SDM](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) Vol. 2 v093（12 月 17 日更新の版案内、分冊 PDF の本文は取得不可）、命令欄の照合は [SHLD](https://www.felixcloutier.com/x86/shld) と [SHRD](https://www.felixcloutier.com/x86/shrd)（非公式転記）、自作命令列と x86-64 CPU の実測による。即値または CL の回数を幅に応じてマスクし、両オペランドを読んでから書く。CF、ZF、SF、PF、1 ビット時の OF を試験。実効回数 0 ではフラグ保持、32 ビット宛先の上半分を消去する。16 ビットで回数が 16 を超える未定義域は内部の連結回転に固定し、この範囲や未定義フラグを CPU 一致の件数に含めない。LOCK は拒否する。
+
+### デバッガーのないゲストのデバッグ出力
+
+2026-12-29。[OutputDebugStringW](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringw)（2024-02-22）、[A](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-outputdebugstringa)（2023-02-09）と [IsDebuggerPresent](https://learn.microsoft.com/en-us/windows/win32/api/debugapi/nf-debugapi-isdebuggerpresent) を参照。プロセス用とシステム用の双方にデバッガーの受信先がない。戻り値なしの 2 関数はゲスト文字列にアクセスせず、外部出力も行わない。PEB のフラグを変更してもホストへの出力経路は発生しない。デバッガーの接続、通知イベント、文字列変換とデバッグ例外の観測は対象外。

@@ -45,6 +45,7 @@ tests/packet-rights
 tests/address-interoperation
 tests/vector-interoperation
 tests/many-waiters
+tests/debug-output
 tests/random-bytes
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout

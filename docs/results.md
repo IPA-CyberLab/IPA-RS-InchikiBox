@@ -3013,3 +3013,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 同じ本体で自作の pump、threads、locks の両 ISA 同時実行、`tests/interop`、`tests/process-libs`、`tests/shared`、`tests/named`、`tests/watch-pairs`、`tests/service-group`、`tests/runtime-values` に合格。サービス群とインストーラー専用の各 128 MiB 構成で 4 セッション隔離と DLL への個別許可を再試験した。
 
 2026-12-29。Linux x86-64。`tests/cpu.c` の自作 SHLD は変更前に終了 254。変更後は左右、3 幅、即値と CL、回数 0〜255 の 3,072 条件で 1 ビットずつの計算と照合。定義範囲は x86-64 ホスト命令との比較も実施。同一レジスター、RIP 相対と即値、読取専用、`tests/negative` での LOCK 拒否も通過。ARM64 Linux はクロスビルドと監査。ライブラリや第三者の命令実装は追加していない。
+
+2026-12-29、Linux x86-64。`tests/debug-output` は修正前に両 CPU の自作 PE が OutputDebugStringA の静的インポートで終了 255。修正後は W の動的解決、日本語、制御文字入りの ANSI 文字列、空文字列を確認し、両列とも標準出力は `debugger=0 wide=8123 ansi=5432`、標準エラーは空、終了 0。ホスト ARM64 はクロスビルドと ELF 監査。

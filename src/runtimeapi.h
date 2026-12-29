@@ -68,6 +68,12 @@ static u64 runtime_api(unsigned id, const u64 *a) {
     }
     case ApiIsDebuggerPresent:
         return load(PEB + 2, 1);
+    case ApiOutputDebugStringW:
+    case ApiOutputDebugStringA:
+        // These are void. No application or system debugger is attached to
+        // this session. The writable BeingDebugged flag cannot attach one.
+        // No receiver means no conversion, stream, broker request or log.
+        return 0;
     case ApiEncodePointer:
     case ApiDecodePointer: {
         if (!pointer_mask)
