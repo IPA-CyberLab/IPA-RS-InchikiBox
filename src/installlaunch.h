@@ -1,9 +1,14 @@
 // Only the optional third process can execute the dependent service,
 // from a pending transaction or a fully checked installed image.
-// It has no path to the package port, public
-// disk, registry or network during startup. It cannot select an executable.
+// A pending service never gets access to the other ports of the host
+// that is installing it. A separately booted one may issue local queries.
 enum { JobReady, JobStarting, JobRunning, JobStopping, JobCancelled, JobDone };
 static unsigned job_phase;
+static int job_network_allowed(unsigned owner) {
+    return boot_network && !start_installed && owner == 2 && clients == 3 &&
+           approved[2].consumed && job_phase == JobStarting &&
+           installing.connected && installing.registered && net_host.phase == NetServing;
+}
 static u32 read_staged_image(const MemoryFile *f, unsigned pos, u8 *p, unsigned n) {
     return archive_read_range(f, pos, p, n, staged);
 }
@@ -41,6 +46,8 @@ static int install_request_allowed(unsigned op) {
         return !boot_network || job_phase == JobStarting;
     if (!approved[2].consumed || job_phase < JobStarting || job_phase > JobStopping)
         return 0;
+    if (op == ResolveDns || op == NetworkQuery)
+        return job_network_allowed(2);
     return op == Output || op == ErrorOutput || op == Timestamp || op == FileTimeNow ||
            op == WaitBatch || op == CloseObject || (op >= OpenEvent && op <= CancelObjectWait) ||
            (op >= ScName && op <= ScAcknowledge);

@@ -21,7 +21,8 @@ _Static_assert(SystemPorts == (int)SharedServices, "network services");
 #define SERVICE_PORT_WAIT 0xfffffffff6000000ul
 static struct {
     unsigned phase, ack, ready;
-    u32 number, active, claimed, installed;
+    u32 number, active, claimed, installed, requester;
+    u64 outer_deadline;
 } net_host;
 static void net_host_ack(unsigned failure) {
     if (failure || (net_host.phase != NetStarting && net_host.phase != NetDraining) || net_host.ack)
@@ -100,7 +101,9 @@ static void net_host_disconnect(unsigned owner) {
     } else if (net_host.phase != NetStopped || !group_idle())
         fail("network service host disconnected", net_host.phase);
 }
-// Single synchronous caller. The host cannot select a destination process,
+static int job_network_allowed(unsigned owner);
+// The requester is the broker channel, never a field in the guest message.
+// The service host cannot select a destination process,
 // replay a completion, acknowledge another service's request, or supply
 // variable-length reply data. Original guest pointers never cross this port.
 static int ip_route_exists(const Message *m) {
@@ -135,8 +138,24 @@ static int request_valid(const Message *m) {
         return (!m->c && !m->n) || (m->c == NetInet6 && m->n == 16);
     return m->op == NetworkQuery && !m->n && m->a > RoutePort && m->a < NetworkPorts;
 }
+static int network_caller(unsigned owner, const Message *m) {
+    if (!owner)
+        return 1;
+    return job_network_allowed(owner) &&
+           (m->op == ResolveDns || (m->op == NetworkQuery && m->a < NetworkPorts));
+}
+static Message *network_request(unsigned index) {
+    unsigned i = net_host.requester;
+    if (i != 0 && i != 2)
+        fail("invalid network requester", i);
+    Message *q = &channels[i].pending;
+    if (!network_caller(i, q) || !request_valid(q) ||
+        (q->op == ResolveDns ? ResolverPort : q->a) != index)
+        fail("lost network request", index);
+    return q;
+}
 static int net_host_submit(unsigned owner, Message *m) {
-    if (!network_services || owner || net_host.phase != NetServing || net_host.active ||
+    if (!network_services || !network_caller(owner, m) || net_host.phase != NetServing || net_host.active ||
         !request_valid(m)) {
         m->value = m->op == ResolveDns ? 123 : 87;
         m->n = 0;
@@ -147,7 +166,11 @@ static int net_host_submit(unsigned owner, Message *m) {
     net_host.installed = 0;
     net_host.number++;
     net_host.active = 1 + (m->op == ResolveDns ? ResolverPort : m->a);
-    scm.deadline = monotonic() + 5000000000ul;
+    net_host.requester = owner;
+    net_host.outer_deadline = owner ? scm.deadline : 0;
+    u64 limit = monotonic() + 5000000000ul;
+    if (!net_host.outer_deadline || limit < net_host.outer_deadline)
+        scm.deadline = limit;
     return 1;
 }
 static int port_ready(unsigned index) {
@@ -164,9 +187,7 @@ static unsigned net_host_receive(unsigned index, Message *m, unsigned capacity) 
         m->c = ~0u;
         return 0;
     }
-    const Message *q = &channels[0].pending;
-    if (!request_valid(q))
-        fail("lost network request", index);
+    const Message *q = network_request(index);
     memset(m->data, 0, ServiceRequestBytes);
     encode(m->data, 4, net_host.number);
     encode(m->data + 4, 4, index ? q->b : q->a);
@@ -181,9 +202,7 @@ static unsigned net_host_receive(unsigned index, Message *m, unsigned capacity) 
 static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
     if (n || net_host.active != index + 1 || !net_host.claimed || m->a != net_host.number)
         return 87;
-    Message *q = &channels[0].pending;
-    if (!request_valid(q))
-        fail("invalid network service completion", index);
+    Message *q = network_request(index);
     u32 status = m->b, value = m->c, detail = m->view;
     if (index == InstallerPort && (value || detail || (!status != !!net_host.installed)))
         return 13;
@@ -211,8 +230,11 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
     q->value = status;
     q->n = 0;
     net_host.active = net_host.claimed = 0;
-    scm.deadline = 0;
-    respond(&channels[0]);
+    scm.deadline = net_host.outer_deadline;
+    net_host.outer_deadline = 0;
+    unsigned owner = net_host.requester;
+    net_host.requester = 0;
+    respond(&channels[owner]);
     m->value = 1;
     return 0;
 }

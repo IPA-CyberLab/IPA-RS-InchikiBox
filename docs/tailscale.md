@@ -659,3 +659,5 @@ tools/tailscale-status "$scope" "$state"
 2026-12-29。公式 1.106.6 の AMD64 と ARM64 の両 MSI を、両 ISA の [自作 PE](../tests/msisvcfields/SHA256SUMS) で読み取り専用の照会。`build/inchiki --msi-media "$MSI" "tests/msisvcfields/$reader.exe"` で 4 組とも表示名 9 文字、説明 58 文字。Dependencies は Dnscache、iphlpsvc、netprofm、WinHttpAutoProxySvc の順で二重終端。LoadOrderGroup、StartName、Password、Arguments と ServiceControl の引数欄は空。アカウント、パスワードや引数は [NULL 判定](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordisnull) だけに限定する。登録と実行は同じ列構成の自作パッケージで試験した。公式媒体での手順 337 の制約は残る。
 
 2026-12-29、実際の 1.106.6 の依存先 4 件を持つ自作サービスで、インストール処理から独立した再起動を確認。公式媒体をデータとして両 CPU のインストーラー試験を再実行した 4 組は、引き続き Wix4QueryNativeMachine のシーケンス 337、未承認 DLL のため 50 で停止。登録数 0、サービス照会は 1060。公式サービスは未起動で、接続用のホスト名は未発行。
+
+2026-12-29、1.106.6 の前提 4 サービスを実際に利用する [自作サービス](../tests/svcroute/check.h) の再起動を確認した。セッション内の localhost と接続なしの環境を対象とし、公式 DLL、サービスと Tailnet への参加は未検証。

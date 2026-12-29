@@ -2414,3 +2414,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 2026-12-29、日本語版 Windows 11 26H2 26300.10253。[StartServiceW の依存関係](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew) と [SetServiceStatus](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-setservicestatus) を参照。`--state-scope SCOPE --package-mib N --state VOLUME --process-image-dir 3 GuestApp --boot-network-service CLIENT HOST JOB` は明示したセッションで自作 Windows サービス 1 本を再起動する。サービス名、保存先、全バイトを別に指定した承認済み PE と照合し、保存領域からワーカーへ渡す。MSI 媒体の同時指定は拒否。外部 DLL の検索権限は渡さない。
 
 まず共有プロセスの 4 サービスが開始し、依存先が揃った時点で登録済みサービスを開始する。ハンドラー登録、終了状態、停止要求を受けられることと実際の RUNNING 報告を再確認してから制御側を開始する。終了は逆順。これは起動時の明示的な構成であり、任意のサービスの自動起動、ホストのサービス登録や依存グラフ全般は未実装。
+
+## 保存したサービスからネットワーク情報を取得
+
+2026-12-29、日本語版 Windows 11 26H2 26300.10253。自作 PE の ServiceMain から [DnsQuery_W](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsquery_w)、[GetBestInterfaceEx](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getbestinterfaceex)、[GetNetworkConnectivityHintForInterface](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getnetworkconnectivityhintforinterface)、[WinHttpDetectAutoProxyConfigUrl](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpdetectautoproxyconfigurl) を呼ぶ。結果は同じセッションの別の Windows プロセスが生成する。登録済みサービスを明示的に再起動する際、承認済み画像を受領しハンドラーを登録した段階でこの 4 種を許可する。インストール処理中の未公開サービスでは許可しない。
+
+仲介側が通信路から送信元を特定し、返送先を保持する。ポート、通番、要求の長さと応答値を検査する。各照会の 5 秒と起動全体の 30 秒のうち早い方が期限。データの問い合わせによってゲストが開始期限を更新することはできない。外部の名前解決、レジストリの利用、ソケットの作成とインストーラーの呼び出しは許可しない。

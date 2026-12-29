@@ -1,4 +1,7 @@
 #include "winsvc.h"
+#ifdef ROUTE_JOB
+#include "../svcroute/check.h"
+#endif
 static H status, stop;
 static D dispatcher, main_thread;
 static Status report = {16, 2, 0, 0, 0, 1, 2000};
@@ -29,6 +32,9 @@ static void service_main(D argc, W **argv) {
     CHECK(status && SetServiceStatus(status, &report), 23);
     stop = CreateEventW(0, 1, 0, 0);
     CHECK(stop, 24);
+#ifdef ROUTE_JOB
+    query_network();
+#endif
     mark('R');
     report.state = 4;
     report.accepted = 1;

@@ -1,0 +1,53 @@
+#!/bin/bash
+# ServiceMain asks four other Windows services on this private session.
+# No third-party code, upstream lookups, user proxy settings or sockets.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for s in tests/{svcroute,msisetup,svcconfig,dns} guest/{system,network}; do
+    (cd "$s" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiroute/PACKAGES.sha256 ]]; then tools/author-msi --route-service; fi
+cmp tests/msiroute/PACKAGES.sha256 build/msiroute/PACKAGES.sha256
+(cd build/msiroute && sha256sum --strict --quiet -c PACKAGES.sha256)
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+check() {
+    local expected=$1 rc=0
+    shift
+    timeout 20 build/inchiki "$@" </dev/null >"$dir/out" || rc=$?
+    if [[ $rc != 0 ]] || ! printf '%s' "$expected" | cmp -s "$dir/out" -; then
+        head -c100 "$dir/out" >&2
+        echo "Expected $expected and exit 0, got exit $rc" >&2
+        exit 1
+    fi
+}
+private=(--package-mib 4 --state-scope sandbox/route)
+state=("${private[@]}" --state "$dir/volume")
+for cpu in x86_64 aarch64; do
+    peer=x86_64
+    if [[ $cpu == x86_64 ]]; then peer=aarch64; fi
+    job=tests/svcroute/$cpu/job.exe
+    cp "build/msiroute/$cpu/Files.msi" "$dir/media"
+    chmod 0400 "$dir/media"
+    check '' "${private[@]}" --create-state "$dir/volume"
+    check MsiInstallProduct=0 "${state[@]}" --msi-media "$dir/media" \
+        --install-service "tests/msisetup/$cpu.exe" "guest/system/$peer.exe"
+    unlink "$dir/media"
+    before=$(sha256sum <"$dir/volume")
+    for host in x86_64 aarch64; do
+        net=guest/network/$host.exe
+        boot=(--process-image-dir 3 GuestApp --boot-network-service)
+        for reader in x86_64 aarch64; do
+            check DNRRPSX "${state[@]}" --args running "${boot[@]}" \
+                "tests/svcconfig/$reader.exe" "$net" "$job"
+            # Subsequent queries originate from a different channel.
+            check DNRPSX "${state[@]}" --args private "${boot[@]}" \
+                "tests/dns/$reader.exe" "$net" "$job"
+        done
+        echo "Stored client service=$cpu network=$host DNS, IPv4, IPv6, profiles, WPAD, return to controller passed"
+    done
+    check S "${state[@]}" "tests/svcconfig/$peer.exe"
+    [[ $(sha256sum <"$dir/volume") == "$before" ]]
+    unlink "$dir/volume"
+done

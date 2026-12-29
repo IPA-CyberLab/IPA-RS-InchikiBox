@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/svcroute/$arch
+    mkdir -p "$out"
+    [[ ! -e $out/job.exe ]]
+    libs=()
+    for source in services/{kernel32,advapi32} dns/dnsapi iphelper/iphlpapi http/winhttp; do
+        dest=$out/${source#*/}.lib
+        llvm-dlltool -m "$m" -d "tests/$source.def" -l "$dest"
+        libs+=("$dest")
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Wall -Wextra -Werror -DROUTE_JOB -c tests/services/job.c -o "$out/job.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/job.exe" \
+        "$out/job.obj" "${libs[@]}"
+done
+(cd build/svcroute && sha256sum */job.exe >SHA256SUMS)
+cmp tests/svcroute/SHA256SUMS build/svcroute/SHA256SUMS

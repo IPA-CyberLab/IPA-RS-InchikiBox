@@ -834,3 +834,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。[MSI サービス欄照会](../tests/msisvcfields) と [SCM 設定照会](../tests/svcconfig) のソース、データと検査は自作 MIT。既存の確認済み Clang、llvm-dlltool、lld-link 18.1.3 と独自の宣言を再使用。公開された Windows サービス名を識別する。公式媒体の説明文、資格情報、コードと署名は転用・配布しない。
 
 2026-12-29。保存したサービスの再開、承認照合と試験は自作 MIT。既存の自作 PE のみを起動し、新しい依存物、配布物やツールを追加しない。
+
+2026-12-29。svcroute、msiroute と仲介処理は自作 MIT。既存の宣言ファイルと自作 PE・MSI 生成処理を利用。ビルド専用ツール Clang、llvm-dlltool、lld-link は 18.1.3。システム DLL、第三者ライブラリ、SDK のヘッダーを取り込まない。

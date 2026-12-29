@@ -2749,3 +2749,11 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、Linux x86-64。`tests/install-requirements` で [登録済みの自作 PE](../tests/services/)、[共有サービス](../guest/network/)、[制御側](../tests/svcconfig/) を x64・ARM64 からそれぞれ選ぶ 8 組が DRRPSX、終了 0。誤った格納先、別途渡した PE の最終バイト変更と MSI 媒体の同時指定は実行前に拒否。正常な再起動と停止 2 回の前後で保存領域の SHA-256 は一致。`tests/network-services`、`tests/system-services`、`tests/install-product`、`tests/install-service`、`tests/install-start` も完走。新しい Linux AArch64 版はクロスビルド済み。
 
 [186fa67c の Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52433559872/job/162198875149) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52433559872/job/162198875182) でも 2,261,504、2,262,016、171,610,112、178,188,288 バイトの自作インストーラーキャッシュの保存と照合を確認した。
+
+### 別の Windows プロセスに依存するネットワーク照会
+
+2026-12-29、Linux x86-64。`tools/svcroute-probe`、`tools/author-msi --route-service` で [サービス](../tests/svcroute/SHA256SUMS) と [パッケージ](../tests/msiroute/PACKAGES.sha256) を再生成できる。`tests/install-net-client` は媒体を取り除いた後、サービス、ネットワーク側、制御側を x64・ARM64 から独立に選択した 8 組で各 2 回起動。設定の照会は DNRRPSX、続けて DNS を利用する場合は DNRPSX、終了 0。A と AAAA の応答から経路を選択し、::2 は 1003、不明なインターフェースは 1168、自動プロキシ未検出は 12180。前後の保存領域は同一。`tests/scm.c` は通知の返送先、誤った通番・ポート、期限と権限も検査する。
+
+[28108f7e の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427032249/job/162176988179) で既存の wsanotify が終了 0。インストールとサービス起動はこの参照試験の対象外。
+
+[1aeebc29 の Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52434636992/job/162202510118) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52434636992/job/162202509749) は 4 依存先の MSI 登録と照会の全 4 組が成功した。別プロセスへの起動中の照会を加えた版は手元で AArch64 ホスト用にクロスビルド済み。

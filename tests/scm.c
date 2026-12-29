@@ -243,6 +243,67 @@ static void network_ports(void) {
     memset(&service_group, 0, sizeof service_group);
     service_mode = network_services = 0;
 }
+static void stored_network(void) {
+    boot_network = service_mode = network_services = 1;
+    clients = 3;
+    Channel *job = channels + 2;
+    CHECK(!call(Pipe2, job->reply, 0, 0));
+    configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc");
+    for (unsigned i = 0; i < NetworkPorts; ++i) {
+        SharedService *entry = service_group.entries + i;
+        entry->registered = entry->started = 1;
+        entry->status[1] = ServiceRunning;
+    }
+    net_host.phase = NetServing;
+    job_phase = JobStarting;
+    CHECK(!install_request_allowed(ResolveDns));
+    approved[2].consumed = 1;
+    CHECK(!install_request_allowed(NetworkQuery));
+    installing.connected = installing.registered = 1;
+    Message *q = &job->pending;
+    *q = (Message){.op = NetworkQuery, .a = InstallerPort};
+    CHECK(!network_caller(2, q) && !network_caller(1, q));
+    *q = (Message){.op = NetworkQuery, .a = RoutePort, .b = 0x0100007f};
+    CHECK(install_request_allowed(NetworkQuery) && install_request_allowed(ResolveDns));
+    CHECK(!install_request_allowed(NetworkComplete) && !install_request_allowed(NetworkReceive));
+    CHECK(!install_request_allowed(NetSocket) && !install_request_allowed(OpenKey));
+    CHECK(!network_caller(1, q) && network_caller(2, q));
+    start_installed = 1;
+    CHECK(!network_caller(2, q) && !install_request_allowed(ResolveDns));
+    start_installed = 0;
+    channels[0].pending = (Message){.op = NetworkQuery, .a = ProfilePort, .b = 99};
+    Message m;
+    for (unsigned small = 0; small < 2; ++small) {
+        u64 outer = monotonic() + (small ? 4000000000ul : 30000000000ul);
+        scm.deadline = outer;
+        *q = (Message){.op = NetworkQuery, .a = RoutePort, .b = 0x0100007f};
+        CHECK(net_host_submit(2, q) && net_host.requester == 2);
+        CHECK(net_host.outer_deadline == outer && (small ? scm.deadline == outer
+                                                         : scm.deadline < outer));
+        m = (Message){0};
+        CHECK(!net_host_receive(RoutePort, &m, ServiceRequestBytes));
+        CHECK(m.n == ServiceRequestBytes && decode(m.data + 4, 4) == 0x0100007f);
+        m = (Message){.a = net_host.number - 1, .c = IpIndex};
+        CHECK(net_host_complete(RoutePort, &m, 0) == 87 && net_host.claimed);
+        m.a++;
+        CHECK(net_host_complete(ProfilePort, &m, 0) == 87 && net_host.claimed);
+        CHECK(!net_host_complete(RoutePort, &m, 0) && m.value == 1);
+        CHECK(scm.deadline == outer && !net_host.outer_deadline && !net_host.requester);
+        CHECK(!q->op && channels[0].pending.b == 99 && channels[0].pending.op == NetworkQuery);
+        CHECK(packet(Read, job->reply[0], &m, 1) && m.op == NetworkQuery && !m.value &&
+              m.a == IpIndex);
+    }
+    job_phase = JobStopping;
+    CHECK(!install_request_allowed(ResolveDns));
+    CHECK(!call(Close, job->reply[0], 0, 0) && !call(Close, job->reply[1], 0, 0));
+    memset(channels, 0, sizeof channels);
+    memset(&net_host, 0, sizeof net_host);
+    memset(&scm, 0, sizeof scm);
+    memset(&installing, 0, sizeof installing);
+    memset(&service_group, 0, sizeof service_group);
+    clients = approved[2].consumed = service_mode = network_services = boot_network = 0;
+    job_phase = JobReady;
+}
 static void installer_queries(void) {
     service_mode = network_services = system_services = 1;
     configure_group("Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc,msiserver");
@@ -439,6 +500,7 @@ void boot(void) {
     records();
     required_records();
     network_ports();
+    stored_network();
     installer_queries();
     ordinary();
     shared();

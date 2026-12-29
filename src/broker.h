@@ -581,7 +581,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == NetworkQuery || (m->op == ResolveDns && !i && network_services)) {
+    if (m->op == NetworkQuery || (m->op == ResolveDns && network_services && (!i || job_worker(i)))) {
         if (!net_host_submit(i, m))
             respond(c);
         return;
