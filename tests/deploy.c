@@ -964,6 +964,19 @@ void boot(u64 *args) {
     if (args[0] == 3)
         cache_fixture((const char *)args[2], (const char *)args[3]);
     CHECK(args[0] == 1);
+    Message delivery_test = {.op = ReadMedia, .n = FileBytes};
+    CHECK(delivery_buffer(&delivery_test) == delivery_test.data);
+    ++delivery_test.n;
+    CHECK(!delivery_buffer(&delivery_test));
+    delivery_test.op = ReadPackage;
+    delivery_test.n = VolumeBytes;
+    CHECK(delivery_buffer(&delivery_test) == transfer_bytes);
+    delivery_test.op = ReadImage;
+    CHECK(delivery_buffer(&delivery_test) == transfer_bytes);
+    ++delivery_test.n;
+    CHECK(!delivery_buffer(&delivery_test));
+    delivery_test = (Message){.op = WriteLarge, .n = 1};
+    CHECK(!delivery_buffer(&delivery_test));
     panel_record();
     wide_directory();
     protect_deployment();

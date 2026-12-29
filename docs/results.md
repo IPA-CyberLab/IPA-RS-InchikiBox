@@ -3213,3 +3213,18 @@ Linux x86-64（コンテナ）、本体 `752b6f55145367d07565ae45bc0028df9c41b92
 | ARM64 | 両 ISA | | | | | 手元ではクロスビルドと ELF 監査のみ |
 
 ARM64 用 ELF `1be6d2954212b89551b6b06f50931408ddda994c4e4e17ee901bcb914e990427`。Windows 参照環境でのこの自作大容量 MSI のインストールは未検証。手元では 17 組のホスト単体試験、実 fd の読み書き制限、誤ったボリューム割当、4 セッション同時試験、既存のサービス / MSI / 権限の回帰試験にも合格。補助プロセスを含むセッション全体のピークメモリや実機の性能は未測定。
+
+### 2026-12-29 大容量 MSI の Linux CI
+
+`c58c1d43`、[実行 52574677405](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52574677405)。`tools/check` 経由で `tests/install-coupled --cache-start` と `tests/isolation` を実行した。両ジョブのログで同じ 2 件の媒体ハッシュの照合、登録・サービスの照会、実行ファイルの SHA-256、元の MSI と 164 MiB のキャッシュの全バイト一致、全ページ CRC と専用 fd 制限の検査を確認した。いずれもホスト型の ELF 内の各 ISA のインタープリターで実行している。
+
+| CI の Linux ホスト | AMD64 自作 MSI | ARM64 自作 MSI |
+|---|---|---|
+| [x86-64 / 7.0.0-1018-aws](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52574677405/job/162675584949) | 合格 | 合格 |
+| [AArch64 / 7.0.0-1020-azure](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52574677405/job/162675584878) | 合格 | 合格 |
+
+CI の VM で確認した。ベアメタル実機での確認、日本語版 Windows 11 の参照結果、実製品のインストール、顧客用の隔離保証は含めない。
+
+手元の x86-64 で同日の `72145a2c9bfa1eb0c7f0925b06ae8fa577f57521e933aaeb0da11355632db52c` を使用。両ゲストで 164 MiB の試験と再読込、実 fd、4 セッション、通常の導入と起動が合格。並列実行時の `tests/installer-linkage` が ARM64 PE の検査中に一度停止した。原因未確定。同一 ELF で当該スクリプトを先頭から再実行し、両 ISA の不正なインポートを含めて合格した。ARM64 用 ELF `384b36edc8187dbab874ff2802b76bb6d0575037df1eaef97aa8bc39c691592a` はクロスビルドと監査のみ。
+
+Linux x86-64、手元の `dc08a72b98899ccbfb15ace069ca900a961da454f66eb1ef440aeeb5fb6bfce7`、自作の `tests/install-coupled --cache-start`。x64 と ARM64 の順に保存準備までの仲介 CPU は 130 ms、100 ms、終了直前は 700 ms、770 ms。登録状態、他方の ISA からのサービスと PE ハッシュ検査、ホストによる全キャッシュ比較に成功した。並列試験時の 1 回の値で性能保証には使わない。ARM64 用 ELF `d76b0c8f8f7d4387a6635fd44871c2d10b42ab7b64bbbebc89f3f8a02ea5a316` はここではクロスビルドと監査のみ。

@@ -62,9 +62,10 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (reply && op == Write && delivery_op(m->op)) {
         u8 *page = delivery_out(fd);
         if (page) {
-            if (worker || m->n > VolumeBytes)
+            const u8 *source = delivery_buffer(m);
+            if (worker || !source)
                 return 0;
-            memcpy(page, transfer_bytes, m->n);
+            memcpy(page, source, m->n);
             __atomic_thread_fence(__ATOMIC_RELEASE);
             return exact(op, fd, m, __builtin_offsetof(Message, data));
         }
@@ -72,10 +73,11 @@ static int packet(int op, int fd, Message *m, int reply) {
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
         return 0;
     if (reply && op == Read && receiver && delivery_op(m->op)) {
-        if (!worker || fd != replies[0] || m->n > VolumeBytes)
+        u8 *target = delivery_buffer(m);
+        if (!worker || fd != replies[0] || !target)
             return 0;
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        memcpy(transfer_bytes, receiver, m->n);
+        memcpy(target, receiver, m->n);
         return 1;
     }
     if (!reply &&
@@ -285,6 +287,10 @@ static void restrict_syscalls(void) {
 static u64 session_start;
 static int install_usage;
 static void report_staging(const Message *m);
+static void report_input(const char *phase);
+static struct {
+    u64 calls, metadata, bytes, waits, clocks;
+} input_usage;
 static void report_helper(unsigned which, unsigned status, const long *usage);
 static u64 monotonic(void) {
     long t[2];
@@ -390,9 +396,20 @@ static int isolated_poll(unsigned owner, const Message *m) {
 static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
     Message *m = &channel->pending;
-    u64 now = monotonic();
-    if (armed_timers)
+    // An infinite deadline cannot expire. The peer can remain parked
+    // for thousands of unrelated requests. Keep checking its objects,
+    // timers and notifications, but sample time only if it can matter.
+    u64 now = 0;
+    if (armed_timers) {
+        now = monotonic();
         expire_timers(now);
+    } else {
+        for (unsigned off = 0; off < m->n; off += 16)
+            if (decode(m->data + off + 8, 8) != ~0ul) {
+                now = monotonic();
+                break;
+            }
+    }
     u32 awake = 0;
     u8 replies[ThreadLimit * 8] = {0};
     unsigned command = 0;
@@ -586,6 +603,11 @@ static void handle_request(unsigned i) {
         unsigned span = cache_span(staged, prepared.value);
         cost = (span + ArchiveChunk - 1) / ArchiveChunk;
     }
+    if (install_usage && service_cache.bytes) {
+        ++input_usage.calls;
+        input_usage.waits += m->op == WaitBatch;
+        input_usage.clocks += m->op == Timestamp || m->op == FileTimeNow;
+    }
     if (!debit(&c->budget, cost))
         fail("IPC request budget exhausted for operation", m->op);
     if (inspect_action && !action_inspection_allowed(i, m->op))
@@ -741,6 +763,8 @@ static void handle_request(unsigned i) {
     }
     if (m->op == SealActionMedia) {
         m->value = m->n ? 87 : seal_action_media(i);
+        if (install_usage && i == 1 && !m->value)
+            report_input("loaded");
         if (!m->value && install_slices && i == 1)
             issued_slice = 1;
         m->n = 0;
@@ -749,12 +773,19 @@ static void handle_request(unsigned i) {
     }
     if (m->op == ReadMedia || m->op == ReadPackage) {
         read_media(i, m);
+        if (install_usage && service_cache.bytes && m->op == ReadMedia && !m->value) {
+            ++input_usage.metadata;
+            input_usage.bytes += m->n;
+        }
         respond(c);
         return;
     }
     if (m->op == DeployFiles || m->op == CacheArchive ||
         (m->op >= PrepareArchive && m->op <= CommitArchive)) {
-        disk_now = utc_filetime();
+        // Only preparation and commit can stamp file objects. The
+        // intermediate transfer still enforces its monotonic deadline.
+        if (m->op != StageArchive && m->op != CacheArchive)
+            disk_now = utc_filetime();
         deploy_request(i, m);
         if (install_usage && i == 1 && !m->value)
             report_staging(m);
@@ -1004,6 +1035,23 @@ static void usage_clock(UsageLine *line) {
     usage_text(line, "\n");
     say(line->text);
 }
+// Aggregate traffic for the fixed loading phases. No offsets, names,
+// individual API calls or application data are reported.
+static void report_input(const char *phase) {
+    if (!service_cache.bytes)
+        return;
+    UsageLine line = {0};
+    usage_text(&line, "inchiki: input ");
+    usage_text(&line, phase);
+    usage_number(&line, " requests=", input_usage.calls);
+    usage_number(&line, " waits=", input_usage.waits);
+    usage_number(&line, " clocks=", input_usage.clocks);
+    usage_number(&line, " metadata=", input_usage.metadata);
+    usage_number(&line, " metadata-bytes=", input_usage.bytes);
+    usage_number(&line, " package=", package_calls);
+    usage_number(&line, " package-bytes=", package_bytes);
+    usage_clock(&line);
+}
 // This reports verified staging boundaries, never publication. A broker
 // that runs out of CPU cannot report its own final wait status. Take the
 // process clock here, without involving the guest or sampling its code.
@@ -1030,6 +1078,8 @@ static void report_staging(const Message *m) {
     if (milestones == 19)
         return;
     ++milestones;
+    if (m->op == PrepareArchive || (m->op == StageArchive && staged + staged_cache == prepared.value))
+        report_input(phase);
     UsageLine line = {0};
     usage_text(&line, "inchiki: staging ");
     usage_text(&line, phase);
@@ -1191,9 +1241,11 @@ static _Noreturn void broker(void) {
             install_progress();
         int input = -1;
         u64 limit = ~0ul;
+        u64 instant = 0;
         if (install_slices || program_slices) {
+            instant = monotonic();
             limit = session_start + InstallSeconds * 1000000000ul;
-            if (monotonic() >= limit)
+            if (instant >= limit)
                 fail(install_slices ? "installer deadline" : "program deadline", InstallSeconds);
         }
         if (interactive) {
@@ -1210,7 +1262,9 @@ static _Noreturn void broker(void) {
             }
         }
         if (scm.deadline) {
-            if (monotonic() >= scm.deadline)
+            if (!instant || interactive || device_mode)
+                instant = monotonic();
+            if (instant >= scm.deadline)
                 fail("service dispatcher timeout", scm.status[1]);
             if (scm.deadline < limit)
                 limit = scm.deadline;

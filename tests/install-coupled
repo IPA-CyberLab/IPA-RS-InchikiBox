@@ -115,6 +115,9 @@ for cpu in x86_64 aarch64; do
         else exit 1
     } END { if (phase != (capacity == 256 ? 4 : 3)) exit 1 }' "$work/log"
     grep -Eq '^inchiki: archive broker elapsed-ns=[0-9]+( broker-cpu-ns=[0-9]+)?$' "$work/log"
+    for phase in loaded prepared payload; do
+        grep -Eq "^inchiki: input $phase requests=[1-9][0-9]* waits=[0-9]+ clocks=[0-9]+ metadata=[1-9][0-9]* metadata-bytes=[1-9][0-9]* package=[0-9]+ package-bytes=[0-9]+ elapsed-ns=[0-9]+( broker-cpu-ns=[0-9]+)?$" "$work/log"
+    done
     helpers=(service-check program-check)
     if [[ $kind == --cache-start ]]; then
         helpers+=(media-reader cache-writer)

@@ -5,7 +5,14 @@
 static u8 *delivery[Clients], *receiver;
 enum { ProtectDelivery = Audit == 0xc000003e ? 10 : 226 };
 static int delivery_op(unsigned op) {
-    return op == ReadPackage || op == ReadImage;
+    return op == ReadPackage || op == ReadImage || op == ReadMedia;
+}
+static u8 *delivery_buffer(Message *m) {
+    if (!delivery_op(m->op))
+        return 0;
+    if (m->op == ReadMedia)
+        return m->n <= sizeof m->data ? m->data : 0;
+    return m->n <= VolumeBytes ? transfer_bytes : 0;
 }
 static u8 *delivery_out(int fd) {
     for (unsigned i = 0; i < clients; ++i)
