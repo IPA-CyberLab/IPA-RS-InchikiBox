@@ -214,6 +214,8 @@ enum {
     NetShutdown,
     NetLocal,
     NetPeer,
+    NetGetOption,
+    NetSetOption,
     NetIoctl,
     NetSend,
     NetReceive,

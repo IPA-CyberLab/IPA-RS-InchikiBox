@@ -44,7 +44,7 @@ struct NetEndpoint {
     NetEndpoint *peer, *queue[NetPackets];
     u16 port, remote;
     u32 local;
-    unsigned count, used;
+    unsigned count, used, capacity, exclusive;
     NetPacket packet[NetPackets];
     u8 bytes[FileBytes];
 };
@@ -121,6 +121,7 @@ static void net_autobind(NetEndpoint *e) {
         }
     } while (1);
 }
+#include "netoptions.h"
 #include "netstream.h"
 static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     if (m->a)
@@ -142,7 +143,7 @@ static u32 net_send(NetEndpoint *e, Message *m, u32 n) {
     // Local UDP is best effort. An unbound port, a disallowed source or
     // a full receive queue drops the datagram, including zero-byte ones.
     if (dst && (!dst->remote || dst->remote == e->port) && dst->count < NetPackets &&
-        n <= FileBytes - dst->used) {
+        n <= dst->capacity - dst->used) {
         memcpy(dst->bytes + dst->used, m->data, n);
         dst->used += n;
         dst->packet[dst->count++] = (NetPacket){e->port, n};
@@ -193,8 +194,11 @@ static u32 net_execute(unsigned owner, Message *m) {
             return NetInvalid;
         if (m->view && m->view != NetLocalAddress)
             return NetDenied;
-        if (m->b && net_bound(m->b, e))
-            return NetAddressInUse;
+        if (m->b) {
+            NetEndpoint *previous = net_bound(m->b, e);
+            if (previous)
+                return previous->exclusive ? NetDenied : NetAddressInUse;
+        }
         e->local = m->view;
         if (m->b)
             e->port = m->b;
@@ -232,6 +236,9 @@ static u32 net_execute(unsigned owner, Message *m) {
         m->view = NetLocalAddress;
         m->b = e->remote;
         return 0;
+    case NetGetOption:
+    case NetSetOption:
+        return net_option(e, m);
     case NetIoctl:
         if (m->a == NetNonblock)
             e->nonblocking = !!m->b;

@@ -184,6 +184,27 @@ static u64 winsock_api(unsigned id, const u64 *a) {
             net_sockaddr(&m, a[0], a[1], a[2]);
         return result;
     }
+    case Apigetsockopt:
+    case Apisetsockopt: {
+        int set = id == Apisetsockopt;
+        if (!a[3] || !a[4] || (set ? (int)a[4] : (int)load(a[4], 4)) < 4)
+            return wsa_failure(NetFault);
+        m.op = set ? NetSetOption : NetGetOption;
+        m.a = a[1];
+        m.b = a[2];
+        if (set)
+            m.c = load(a[3], 4);
+        else {
+            access_at(a[3], 4, W);
+            access_at(a[4], 4, W);
+        }
+        u64 result = rpc(&m);
+        if (!result && !set) {
+            save(a[3], 4, m.c);
+            save(a[4], 4, 4);
+        }
+        return result;
+    }
     case Apiioctlsocket: {
         if (!a[2])
             return wsa_failure(NetFault);

@@ -2344,3 +2344,9 @@ Windows 11 比較用の仕様は Microsoft Learn の [Open](https://learn.micros
 2026-12-29。[Microsoft PE metadata の GFIDS と export suppression](https://learn.microsoft.com/en-us/windows/win32/secbp/pe-metadata) と [PE 仕様の GuardFlags](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#load-configuration-layout) を参照。手順 337、型 257 の自作 DLL に、5 個の予約欄、5 バイト幅の関数表、16 バイト境界の公開関数 3 件、GuardFlags 0x10017500 を組み合わせる。保護機能を実際に有効にするフラグや遅延読み込みの IAT、longjmp のエントリ、アドレスを取得した import thunk はない。TLS コールバック、クッキー、動的に取得した関数と移動後の呼び出し検査を併用する。
 
 `tools/msiguard-probe` はこの自作の未署名 DLL だけの生成手順。LLVM 18.1.3 はリンカー自身が作った 4 バイト幅の表とフラグを想定しており、当初 5 バイト版を直接指定したときは 2 項目に警告が出た。そこで中間出力にアセンブラーの RVA 宣言の 5 バイト表と通常の 4 バイト表の両方を作る。前提となる PE 形式、位置、全 7 エントリの一致・昇順、属性、整列を検査してから最終出力に 5 バイト版の参照とフラグを設定する。表の VA にある DIR64 再配置を保つ。最終 DLL は最初の検査用の生成結果と両 ISA とも同一バイト列。受け取った PE やロード時の書き換えには使わない。
+
+### Winsock のオプション
+
+2026-12-29。[getsockopt](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-getsockopt)、[setsockopt](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-setsockopt)、[SOL_SOCKET の各項目](https://learn.microsoft.com/en-us/windows/win32/winsock/sol-socket-socket-options)、[IPPROTO_IPV6 の項目](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ipv6-socket-options) を参照。SO_TYPE と TCP の SO_ACCEPTCONN はエンドポイントの状態を返す。各値は Windows の 4 バイト。SO_EXCLUSIVEADDRUSE は bind 前だけ変更可能で、同じセッションで占有済みのポートへ bind すると 10013 を返す。共有 bind は未実装で許可しない。[Windows の IPv6 専用の既定](https://learn.microsoft.com/en-us/windows/win32/winsock/dual-stack-sockets) を維持し、デュアルスタックの要求は 10045 で拒否する。
+
+SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能とする独自の上限。上限を超える要求と受信済みのバイトを捨てる縮小は 10055、0 と負数は 10022。TCP は空きに応じて部分送信し、空きがなければ待機または 10035。待機中の容量拡大でも再評価する。UDP は収まらないデータグラムを単位ごとに落とす。SO_SNDBUF、タイムアウト指定などは未実装。

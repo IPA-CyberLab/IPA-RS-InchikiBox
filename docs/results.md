@@ -2683,3 +2683,7 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 2026-12-29。[9f95d4c6 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52410792528/job/162122062389) で CNG の 3 値が一致し終了 0。[3e03b60b の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52418068664/job/162146661936) で net6 は終了 0、修正前の iptext は 84。短いバッファーで返る 10022 は [同コミットの Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52418068664/job/162146662369) と一致した。比較用 Windows 11 は英語版 25H2、26200.10251。
 
 2026-12-29。Linux x86-64 の `tests/install-dll --guarded` で [拡張した DLL](../tests/msiguard/SHA256SUMS) と [自作 MSI](../tests/msiguard/PACKAGES.sha256) を使用。両 ISA のインストールが成功し、他方の ISA の自作 PE で保存した 2 ファイルを再読込した。関数表に残したまま抑止した対象、整列不良の公開属性、XFG の有効化、検査用スロットとの重複と追加欄どうしの重複、計 10 件を追加で拒否し各回保存先のハッシュが一致した。通常の `tests/install-dll` と `tests/install-digest` も通過。
+
+2026-12-29。Linux x86-64 の `tools/unit` 内の netloop で別所有者や未受理の接続に対する設定の拒否、保留の送信が受信容量を増やすと再開可能になることを確認。`tests/winsock` で [sockopt の両 PE](../tests/sockopt/SHA256SUMS) を試験。3 バイトのキューへの TCP の部分送信、UDP のデータグラムの破棄、その後の容量拡大と内容保持、排他 bind、解放済み番号を確認した。Windows 参照側では接続のないオプションと IPv4 のループバックでの listen の確認だけを行う。
+
+[aaf700b4 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52418648123/job/162148648839) で iptext と wslookup の修正版 x64 PE はいずれも終了 0。短いバッファーで 10022 を検査し、狭い文字列の必要サイズちょうどでは成功した。Linux の両 CPU の同一コミットでも通過。

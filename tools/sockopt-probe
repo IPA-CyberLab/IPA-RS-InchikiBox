@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/sockopt
+for arch in x86_64 aarch64; do
+    out=build/sockopt/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 ws2_32; do
+        src=sockopt; if [[ $lib == kernel32 ]]; then src=wsa; fi
+        llvm-dlltool -m "$m" -d "tests/$src/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/sockopt/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-ws2_32.lib"
+done
+(cd build/sockopt && sha256sum *.exe >SHA256SUMS)
+cmp tests/sockopt/SHA256SUMS build/sockopt/SHA256SUMS

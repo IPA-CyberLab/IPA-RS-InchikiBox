@@ -7,7 +7,7 @@ static int net_readable(const NetEndpoint *e) {
 }
 static int net_writable(const NetEndpoint *e) {
     return !e->stream || e->reset || (e->stopped & 2) || !e->peer || (e->peer->stopped & 1) ||
-           e->peer->used < FileBytes;
+           e->peer->used < e->peer->capacity;
 }
 static u32 net_defer(NetEndpoint *e, Message *m) {
     if (e->nonblocking)
@@ -36,6 +36,7 @@ static NetEndpoint *net_alloc(unsigned owner, int stream, unsigned family) {
         for (unsigned i = 0; i < NetSlots; i++) {
             NetEndpoint *e = loopback->endpoints + i;
             if (!e->id) {
+                e->capacity = FileBytes;
                 e->owner = owner;
                 e->stream = stream;
                 e->id = base + 4 * loopback->next[v6]++;
@@ -81,6 +82,8 @@ static u32 stream_connect(NetEndpoint *e, u32 port) {
         net_autobind(e);
     peer->hidden = peer->child = 1;
     peer->nonblocking = parent->nonblocking;
+    peer->capacity = parent->capacity;
+    peer->exclusive = parent->exclusive;
     peer->port = parent->port;
     peer->remote = e->port;
     peer->peer = e;
@@ -124,10 +127,10 @@ static u32 stream_send(NetEndpoint *e, Message *m, u32 n) {
     NetEndpoint *peer = e->peer;
     if (!peer || e->reset || (peer->stopped & 1))
         return NetReset;
-    if (n && peer->used == FileBytes)
+    if (n && peer->used == peer->capacity)
         return net_defer(e, m);
-    if (n > FileBytes - peer->used)
-        n = FileBytes - peer->used;
+    if (n > peer->capacity - peer->used)
+        n = peer->capacity - peer->used;
     memcpy(peer->bytes + peer->used, m->data, n);
     peer->used += n;
     m->value = n;

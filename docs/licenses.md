@@ -810,3 +810,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。`tests/msidigest/stamp.ps1` は公開仕様と .NET 10 の比較機上の Rfc3161TimestampToken を使う独自の検査。ローカル時計の変更、ルートの追加、外部のサービスやタイムスタンプ発行、比較機の実装の配布は行わない。
 
 2026-12-29。`tests/msiguard/probe.h` 内の RVA 宣言と生成後の表検査は自作。既存の LLVM 18.1.3、Bash と coreutils のみで製作し、自作の DLL と対象 MSI のハッシュを更新。アセンブラーとリンカーの実装断片、外部 DLL、他社の MSI やデータは取り込まない。
+
+2026-12-29。`src/netoptions.h` と `tests/sockopt` のオプション処理と試験は自作。既存の LLVM 18.1.3、インポート定義と `tools/sockopt-probe` で各 ISA 向けの PE を 1 回ずつ生成。外部ネットワークや Linux のソケットライブラリへの依存追加はない。
