@@ -165,6 +165,20 @@ for arch in x86_64 aarch64; do
         change 1757 '\x00' 'volatile unwind register'
     fi
 done
+# Private handler data follows an exact function RVA in each fixture.
+(cd tests/langentry && sha256sum --quiet --strict -c SHA256SUMS)
+for arch in x86_64 aarch64; do
+    pe=tests/langentry/$arch.exe
+    change 2364 '\x00\x10\0\0' 'invalid local exception handler'
+    change 2364 '\x00\x20\0\0' 'invalid local exception handler'
+    change 2364 '\xfc\xff\xff\xff' 'invalid local exception handler'
+    if [[ $arch == aarch64 ]]; then
+        change 2364 '\x24' 'local exception handler entry'
+        change 2364 '\x21' 'invalid local exception handler'
+    else
+        change 2364 '\x11' 'local exception handler entry'
+    fi
+done
 # The exact-PC marker does not authorize adjacent custom stack formats,
 # a reserved opcode, or a save_next run without a register pair.
 (cd tests/ctxclear && sha256sum --quiet --strict -c SHA256SUMS)

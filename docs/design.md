@@ -2454,3 +2454,11 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 ### ARM64 の復帰位置
 
 2026-12-29、日本語版 Windows 11 26H2 26300.10253。[Arm64 の例外処理](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170) の非圧縮形式で 0xec は MSFT_OP_CLEAR_UNWOUND_TO_CALL。復元対象の命令範囲でこの指定があれば、LR を PC に戻し、CONTEXT_UNWOUND_TO_CALL だけを落とす。次の例外探索で通常の戻りアドレスに対する 4 バイトの引き戻しを行わない。通常フレームでは従来どおり同ビットを立てる。隣接するトラップ、マシン、CONTEXT、EC の特殊形式は未対応。[RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind) の実機比較には自作の関数表とスタックを使用する。
+
+### ローカルな例外ハンドラーの検索
+
+2026-12-29。日本語 Windows 11 26H2 26300.10253 を対象に、[x64 の言語固有ハンドラー](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170)、[Arm64 の例外処理](https://learn.microsoft.com/en-us/cpp/build/arm64-exception-handling?view=msvc-170)、[Microsoft の公開 ABI のフィールド定義](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h)、[RtlVirtualUnwind](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlvirtualunwind) と [RaiseException](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-raiseexception) を参照。
+
+不変の関数表を全件検査してから例外ハンドラー RVA を検索する。C の既知のインポートがあれば従来どおり対応するサンクとスコープ表の整合を要求する。これと独立に、C のサンクを持たない画像で、同じ画像内の別の検査済み RX 関数の先頭を指す場合を扱う。私有データを C のスコープ数として解釈しない。仮想巻き戻しはゲスト内の関数とデータのアドレスを返すだけで呼び出さない。
+
+例外検索時にはゲストスタックに DISPATCHER_CONTEXT と復元結果の複製を作る。ARM64 は x19～x29 と V8～V15 の下位 64 ビットを別途渡す。呼び出し先は検査された Windows ゲストコード。戻り値 1 で検索を続け、0 で継続可能な元のコンテキストを検査して復帰する。入れ子の検索、終了ハンドラーを要する転送、衝突時の巻き戻しは未対応として停止する。OS が扱う任意の例外ハンドラーや混在形式の一般対応は未了。

@@ -50,6 +50,7 @@ static u32 function_end(Module *m, const u8 *row) {
         (word & 3) ? ((word >> 2) & 2047) : (decode(metadata(m, word, 4), 4) & 0x3ffff);
     return decode(row, 4) + count * 4;
 }
+static u64 lookup_entry(Module *m, u64 ip);
 #include "scopes.h"
 static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *budget) {
     if (!bytes)
@@ -73,11 +74,15 @@ static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *b
         else
             x64_plan(m, row, end - start, 0, &plan);
         charge_validation(budget, plan.n);
-        validate_scopes(m, row, start, end, budget);
         previous = end;
     }
     m->functions_rva = table;
     m->function_count = bytes / stride;
+    // A local exception routine can be later in the same table. Validate
+    // the complete sorted, immutable index before resolving any handler.
+    row = metadata(m, table, bytes);
+    for (u32 off = 0; off < bytes; off += stride, row += stride)
+        validate_scopes(m, row, decode(row, 4), function_end(m, row), budget);
 }
 static u64 lookup_entry(Module *m, u64 ip) {
     if (!m)

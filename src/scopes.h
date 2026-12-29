@@ -1,5 +1,6 @@
 // A language-specific record follows the padded unwind codes. Only the
-// C scope-table layout with the matching, imported handler is accepted.
+// matching imported C handler lets us interpret data as a scope table.
+// An image-local routine owns the interpretation of its private bytes.
 static u32 handler_rva(Module *m, const u8 *row) {
     if (!arm) {
         unsigned at = decode(row + 8, 4);
@@ -52,7 +53,22 @@ static void validate_scopes(Module *m, const u8 *row, u32 start, u32 end, Functi
     if (!at)
         return;
     const u8 *handler = metadata(m, at, 8);
-    if (!c_handler_thunk(m, decode(handler, 4)))
+    u32 address = decode(handler, 4);
+    if (!m->handler_slot) {
+        // Require the exact start of a different validated RX function
+        // in this image. No external address, imported gate, leaf without
+        // metadata, writable code, or arbitrary interior offset.
+        charge_validation(budget, 1);
+        if (address == start || !scope_code(m, address) ||
+            image_mode(m, address / Page) != (R | X))
+            fail("invalid local exception handler", address);
+        u64 va = lookup_entry(m, m->va + address);
+        if (!va || decode(metadata(m, va - m->va, function_stride()), 4) != address)
+            fail("local exception handler entry", address);
+        has_scopes = 1;
+        return;
+    }
+    if (!c_handler_thunk(m, address))
         fail("unsupported exception handler thunk", at);
     u32 count = decode(handler + 4, 4);
     if (count > ScopeLimit)

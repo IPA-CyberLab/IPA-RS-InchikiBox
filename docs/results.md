@@ -2789,3 +2789,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29。Linux x86-64。`tools/ctxclear-probe` で生成した [2 版](../tests/ctxclear/SHA256SUMS) を `build/inchiki tests/ctxclear/$arch.exe` で実行。初期値の異なる 2 回ずつのフラグをビット 0、1 に並べた。ARM64 は修正前に 0xec を拒否。修正後は `walks=4 ordinary=3 exact=0`、x64 の通常のスタック 2 種は `walks=4 ordinary=0 exact=0` で終了 0。`tests/frames.c` でプロローグ、関数本体、エピローグの 5 位置と、対象外フラグの保存を検査。EC の特殊形式、予約値、不正なレジスタ対の 3 例を拒否した。Linux AArch64 のホスト用バイナリはクロスビルド。Windows 用照合を `tests/reference.ps1` に追加した。
 
 [d161ff28 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52441277969/job/162224695814) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52441277969/job/162224696382) のログで、自作サービスとクライアントの非同期接続、取り消し、相手の PID と双方向のデータ照合を確認した。
+
+### 例外処理用のゲスト関数
+
+2026-12-29、Linux x86-64。`tools/langentry-probe` と `tools/langcall-probe` は [参照先確認用](../tests/langentry/SHA256SUMS) と [例外発生用](../tests/langcall/SHA256SUMS) の生成手順。`build/inchiki tests/langentry/$arch.exe` は両版で `entries=2 handler=local data=1237066519`。自分自身、データ、範囲外、関数内部、ARM64 の非整列なアドレスは `tests/negative` で拒否。`build/inchiki tests/langcall/$arch.exe` は両版で `handlers=4 order=7373`。内側で検索を続け外側で実行を再開する順序を 2 回確認。`tests/reference.ps1` に実行と照合を追加した。
