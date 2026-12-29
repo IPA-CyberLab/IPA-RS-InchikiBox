@@ -55,19 +55,24 @@ static unsigned image_mode(const Module *m, u64 page) {
         return m->modes[page];
     return m == &exe && page < LargeExeLimit / Page ? extra_exe_modes[page - sizeof m->modes] : 0;
 }
-// After validating the PE, transfer up to half the unused image backing
-// to VirtualAlloc. This is a one-way partition before the first guest
+// After validating the PE, normally transfer at most half the unused
+// image backing. The extended startup profile may use more if it leaves
+// at least two MiB free. This is a one-way partition before the first guest
 // instruction. Demand-filled code and zero blocks grow only to the new
 // lower ceiling. Unexposed file tails are cleared before use as data.
-static void partition_image_tail(void) {
+static void partition_image_tail(int extended) {
     ZeroSection *z = exe.zero;
     if (!z || !exe.bytes || private_pages >= VirtualPages || z->limit != image_storage(&exe) ||
         z->limit % Page || z->used > z->limit || z->used < dense_length(&exe) ||
-        sparse_count || run_count)
+        sparse_count || run_count || spare_pages)
         return;
     unsigned bytes = (z->limit - z->used) / (2 * ZeroBlock) * ZeroBlock;
     if (bytes > VirtualBytes)
         bytes = VirtualBytes;
+    if (extended && z->limit - z->used > 2 * VirtualBytes) {
+        unsigned available = (z->limit - z->used - VirtualBytes) / ZeroBlock * ZeroBlock;
+        bytes = available > BackingPages * Page ? BackingPages * Page : available;
+    }
     if (bytes / Page <= private_pages)
         return;
     for (unsigned i = 0; i < private_pages; ++i)
@@ -75,7 +80,8 @@ static void partition_image_tail(void) {
             return;
     z->limit -= bytes;
     private_bytes = exe.bytes + z->limit;
-    private_pages = bytes / Page;
+    private_pages = bytes > VirtualBytes ? VirtualPages : bytes / Page;
+    spare_pages = bytes / Page - private_pages;
     // Allocation and commit must still zero every page before exposure,
     // including pages that previously contained raw sections or padding.
 }

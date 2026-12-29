@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/startuppages && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+denied() {
+    local rc=0
+    timeout 30 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -Fq 'private resident page capacity' "$work/err"
+}
+for cpu in x86_64 aarch64; do
+    pe=tests/startuppages/$cpu.exe
+    denied "$pe"
+    denied --startup-slices 3 --args private "$pe"
+    timeout 30 build/inchiki --startup-slices 3 "$pe" </dev/null >"$work/out" 2>"$work/err"
+    [[ ! -s $work/err ]]
+    printf 'pages=1024' | cmp - "$work/out"
+    echo "Startup guest=$cpu verified 1024 pages, zero on reuse and denial at 1025"
+done

@@ -1,0 +1,8 @@
+LIBRARY kernel32.dll
+EXPORTS
+VirtualAlloc
+VirtualFree
+GetStdHandle
+GetCommandLineW
+WriteFile
+ExitProcess

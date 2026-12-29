@@ -247,14 +247,24 @@ static long allocate_worker(unsigned slot) {
     u64 arenas = heap_capacity + private_pages * Page + (worker_threads - 1) * STRIDE +
                  system_room + LoaderSpan;
     int pack = headless && slot == 1 && action_count && media_path && !driver_worker;
-    long core = sys(Map, 0, sizeof(WorkerMemory) + arenas + (pack ? 0 : bytes), 3, 0x22, -1);
+    u64 needed = sizeof(WorkerMemory) + arenas + (pack ? 0 : bytes);
+    long core = 0;
+    if (program_slices && !deferred.slot && !slot && exe.room <= FullExeLimit) {
+        // Bounded private backing before seccomp, within the same AS limit.
+        // A smaller inherited limit can still use the ordinary layout.
+        core = sys(Map, 0, needed + VirtualBytes, 3, 0x22, -1);
+        if (core > 0)
+            spare_pages = VirtualPages;
+    }
+    if (core <= 0)
+        core = sys(Map, 0, needed, 3, 0x22, -1);
     if (core <= 0)
         return core ? -core : 12;
     WorkerMemory *m = (WorkerMemory *)core;
     worker_nls = &m->nls;
     pool = m->backing;
     private_bytes = pool + heap_capacity;
-    extra_stack = private_bytes + private_pages * Page;
+    extra_stack = private_bytes + backing_limit() * Page;
     system_bytes = extra_stack + (worker_threads - 1) * STRIDE;
     u8 *next = system_bytes + system_room + LoaderSpan;
     if (!pack)
@@ -965,7 +975,7 @@ void boot(long *args) {
         receive_main_image(&set->image, PagedExeLimit, 1);
     load_set(&set->image, set->dlls);
     if (exe.room > FullExeLimit)
-        partition_image_tail();
+        partition_image_tail(program_slices != 0);
     if (paged_exe || program_worker(slot))
         fill_code_page = request_code_page;
     if (reserved_action_library)

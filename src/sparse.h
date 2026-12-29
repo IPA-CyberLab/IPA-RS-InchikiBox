@@ -20,14 +20,22 @@ typedef struct {
 static SparseRange sparse_ranges[SparseLimit];
 static CommitRun commit_runs[RunLimit];
 static unsigned run_count;
-static SparsePage sparse_pages[VirtualPages];
-static u64 resident_tag[VirtualPages];
+// The dense guest interval never grows. The launcher can dedicate
+// another two MiB solely to committed sparse pages before the first
+// instruction. No code can extend it after publication.
+enum { BackingPages = 2 * VirtualPages };
+static unsigned spare_pages;
+static unsigned backing_limit(void) {
+    return private_pages + spare_pages;
+}
+static SparsePage sparse_pages[BackingPages];
+static u64 resident_tag[BackingPages];
 static unsigned sparse_count, sparse_floor;
 static int sparse_address(u64 a) {
     return a - SPARSE_BASE < SPARSE_SPAN;
 }
 static unsigned dense_limit(void) {
-    return sparse_count ? sparse_floor : private_pages;
+    return sparse_count && sparse_floor < private_pages ? sparse_floor : private_pages;
 }
 static SparseRange *sparse_range(u64 address) {
     for (unsigned i = 0; i < SparseLimit; i++) {
@@ -128,11 +136,12 @@ static unsigned sparse_index(u64 page) {
     return low;
 }
 static int backing_fits(unsigned slot, unsigned count, u64 first) {
-    if (slot >= private_pages || count > private_pages - slot)
+    if (slot >= backing_limit() || count > backing_limit() - slot)
         return 0;
     for (unsigned i = 0; i < count; i++) {
         u64 tag = resident_tag[slot + i];
-        if (virtual_pages[slot + i].owner || (tag && tag != first + i * Page))
+        if ((slot + i < private_pages && virtual_pages[slot + i].owner) ||
+            (tag && tag != first + i * Page))
             return 0;
     }
     return 1;
@@ -140,14 +149,14 @@ static int backing_fits(unsigned slot, unsigned count, u64 first) {
 // Keep host pointers returned for earlier operands valid when touching a
 // second range. Only the small lookup index can move, never live data.
 static unsigned find_backing(u64 first, unsigned count, unsigned low, unsigned high) {
-    if (count > private_pages || count - (high - low) > private_pages - sparse_count)
-        return VirtualPages;
+    if (count > backing_limit() || count - (high - low) > backing_limit() - sparse_count)
+        return BackingPages;
     if (low < high) {
         unsigned slot = sparse_pages[low].slot - (sparse_pages[low].address - first) / Page;
         for (unsigned i = low; i < high; i++)
             if (sparse_pages[i].slot != slot + (sparse_pages[i].address - first) / Page)
-                return VirtualPages;
-        return backing_fits(slot, count, first) ? slot : VirtualPages;
+                return BackingPages;
+        return backing_fits(slot, count, first) ? slot : BackingPages;
     }
     if (low && sparse_pages[low - 1].address + Page == first) {
         unsigned slot = sparse_pages[low - 1].slot + 1;
@@ -161,13 +170,13 @@ static unsigned find_backing(u64 first, unsigned count, unsigned low, unsigned h
     }
     // Prefer the same offset within a 64 KiB block so sequential faults
     // usually occupy a contiguous run, even when first touched in reverse.
-    unsigned fallback = VirtualPages;
-    for (unsigned end = private_pages; end >= count; end--) {
+    unsigned fallback = BackingPages;
+    for (unsigned end = backing_limit(); end >= count; end--) {
         unsigned slot = end - count;
         if (backing_fits(slot, count, first)) {
             if (slot % 16 == first / Page % 16)
                 return slot;
-            if (fallback == VirtualPages)
+            if (fallback == BackingPages)
                 fallback = slot;
         }
     }
@@ -182,7 +191,7 @@ static u8 *resident_data(u64 addr, u64 n) {
         return private_bytes + sparse_pages[low].slot * Page + (addr - first);
     unsigned high = sparse_index(end);
     unsigned slot = find_backing(first, count, low, high);
-    if (slot == VirtualPages)
+    if (slot == BackingPages)
         return 0;
     unsigned growth = count - (high - low);
     if (growth) {

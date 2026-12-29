@@ -522,15 +522,15 @@ static void check_image_tail(u8 *storage) {
     exe = (Module){.extent = z.end, .bytes = storage, .zero = &z, .room = z.limit};
     u64 p = allocate_pages(0, Page, Commit, 4);
     CHECK(p == VIRTUAL_BASE);
-    partition_image_tail();
+    partition_image_tail(0);
     CHECK(private_bytes == original && z.limit == exe.room);
     CHECK(free_pages(p, 0, Release));
     z.used = z.limit - 2 * ZeroBlock;
-    partition_image_tail();
+    partition_image_tail(0);
     CHECK(private_bytes == original && z.limit == exe.room);
     z.used = z.first;
     memset(storage + 2 * HeapBytes, 0x49, HeapBytes);
-    partition_image_tail();
+    partition_image_tail(0);
     CHECK(z.limit == 2 * HeapBytes && private_bytes == storage + z.limit);
     CHECK(private_pages * Page == HeapBytes);
     u8 *zero = zero_span(&exe, z.first, HeapBytes, 0);
@@ -542,6 +542,42 @@ static void check_image_tail(u8 *storage) {
     CHECK(zero[HeapBytes - 1] == 0xc7 && private_bytes[0] == 0x28);
     CHECK(!zero_span(&exe, z.first + HeapBytes, 1, 1));
     CHECK(free_pages(p, 0, Release));
+}
+static void startup_storage(void) {
+    static u8 storage[HeapBytes + 3 * VirtualBytes];
+    CHECK(!run_count && !sparse_count && !spare_pages);
+    private_pages = 4 * Granularity / Page;
+    ZeroSection z = {.first = HeapBytes, .end = 9 * HeapBytes, .used = HeapBytes,
+                     .limit = sizeof storage};
+    exe = (Module){.extent = z.end, .bytes = storage, .zero = &z, .room = sizeof storage};
+    memset(storage, 0x53, sizeof storage);
+    partition_image_tail(1);
+    CHECK(private_pages == VirtualPages && backing_limit() == BackingPages);
+    CHECK(z.limit == HeapBytes + VirtualBytes && private_bytes == storage + z.limit);
+    u8 *zero = zero_span(&exe, z.first, VirtualBytes, 0);
+    CHECK(zero && z.used == z.limit && !zero_span(&exe, z.first + VirtualBytes, 1, 1));
+    zero[VirtualBytes - 1] = 0x21;
+    u64 a = allocate_pages(0, 8 * VirtualBytes, Reserve | Commit, 4);
+    CHECK(a == SPARSE_BASE);
+    // Filling the upper half cannot shrink or enlarge the dense interval.
+    u8 *block = resident_data(a, VirtualBytes);
+    CHECK(block == private_bytes + VirtualBytes && dense_limit() == VirtualPages);
+    CHECK(!block[0] && !block[VirtualBytes - 1]);
+    block[VirtualBytes - 1] = 0x62;
+    u64 b = allocate_pages(0, VirtualBytes, Reserve | Commit, 4);
+    CHECK(b == VIRTUAL_BASE && !load(b, 8) && !load(b + VirtualBytes - 1, 1));
+    save(b, 1, 0x79);
+    CHECK(!resident_data(a + VirtualBytes, 1));
+    CHECK(free_pages(b, 0, Release));
+    CHECK(resident_data(a + VirtualBytes, VirtualBytes) == private_bytes);
+    CHECK(sparse_count == BackingPages && !dense_limit());
+    CHECK(!resident_data(a + 2 * VirtualBytes, 1));
+    CHECK(!load(a + VirtualBytes, 1) && load(a + VirtualBytes - 1, 1) == 0x62);
+    CHECK(free_pages(a, VirtualBytes, Decommit));
+    CHECK(allocate_pages(a, VirtualBytes, Commit, 4) == a);
+    CHECK(!load(a + VirtualBytes - 1, 1));
+    CHECK(free_pages(a, 0, Release) && dense_limit() == VirtualPages);
+    CHECK(!sparse_count && !run_count && zero[VirtualBytes - 1] == 0x21);
 }
 void boot(long *a) {
     static u8 store[HeapBytes + VirtualBytes];
@@ -606,5 +642,6 @@ void boot(long *a) {
     stack_areas();
     compact();
     check_image_tail(store);
+    startup_storage();
     quit(0);
 }
