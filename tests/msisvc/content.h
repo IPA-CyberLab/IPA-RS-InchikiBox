@@ -9,8 +9,8 @@
 #define PRODUCT_NAME "InchikiBox Network Client"
 #define PRODUCT_X64 "{CA3F097B-2C9F-413F-A866-4A618DB798F1}"
 #define PRODUCT_A64 "{AC0E39E4-F006-4292-99F9-A66B03775C7F}"
-#define PACKAGE_X64 "{2830E83F-FDDD-4114-A1B6-00939E6AD2D6}"
-#define PACKAGE_A64 "{C6273878-75FA-45D2-B660-0420C09EF06C}"
+#define PACKAGE_X64 "{B68762AC-971C-45E3-A282-849873C23D36}"
+#define PACKAGE_A64 "{5C37C340-7C3F-4010-9190-DDCAACFB8F69}"
 #elif defined(REQUIRED_SERVICES)
 #define PRODUCT_NAME "InchikiBox Required Services"
 #define PRODUCT_X64 "{6F5D4758-B0D4-4D2C-80D5-795549ECCF89}"
@@ -65,8 +65,8 @@ static const char *read_service(int arm) {
         service_bytes += n;
     }
 #ifdef ROUTE_JOB
-    REQUIRE(service_bytes == (arm ? 5632u : 4608u));
-    return arm ? "5632" : "4608";
+    REQUIRE(service_bytes == (arm ? 5632u : 5120u));
+    return arm ? "5632" : "5120";
 #else
     REQUIRE(service_bytes == (arm ? 4608u : 4096u));
     return arm ? "4608" : "4096";

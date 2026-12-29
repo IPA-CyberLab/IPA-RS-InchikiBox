@@ -6,7 +6,8 @@ enum { JobReady, JobStarting, JobRunning, JobStopping, JobCancelled, JobDone };
 static unsigned job_phase;
 static int job_network_allowed(unsigned owner) {
     return boot_network && !start_installed && owner == 2 && clients == 3 &&
-           approved[2].consumed && job_phase == JobStarting &&
+           approved[2].consumed && job_phase >= JobStarting && job_phase <= JobStopping &&
+           installing.status[1] != ServiceStopped &&
            installing.connected && installing.registered && net_host.phase == NetServing;
 }
 static u32 read_staged_image(const MemoryFile *f, unsigned pos, u8 *p, unsigned n) {
@@ -153,12 +154,21 @@ static void install_disconnect(unsigned owner) {
         if (!exact(Write, channels[2].reply[1], "-", 1))
             fail("cancel installer service", 2);
     } else if (job_phase == JobRunning) {
-        if (net_host.active || net_host.phase != NetServing ||
+        // The client can exit while the installed service is awaiting a
+        // synchronous local reply. Its request keeps the shorter deadline.
+        if (net_host.queued || (net_host.active && net_host.requester != 2) ||
+            net_host.phase != NetServing ||
             installing.status[1] != ServiceRunning)
             fail("installer exited with active work", job_phase);
         job_phase = JobStopping;
         installing.control = 1;
-        scm.deadline = monotonic() + 10000000000ul;
+        u64 limit = monotonic() + 10000000000ul;
+        if (net_host.active) {
+            net_host.outer_deadline = limit;
+            if (scm.deadline > limit)
+                scm.deadline = limit;
+        } else
+            scm.deadline = limit;
         return;
     } else if (job_phase != JobDone)
         fail("installer client disconnected", job_phase);

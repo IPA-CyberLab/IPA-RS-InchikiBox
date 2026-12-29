@@ -2420,3 +2420,7 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 2026-12-29、日本語版 Windows 11 26H2 26300.10253。自作 PE の ServiceMain から [DnsQuery_W](https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsquery_w)、[GetBestInterfaceEx](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getbestinterfaceex)、[GetNetworkConnectivityHintForInterface](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getnetworkconnectivityhintforinterface)、[WinHttpDetectAutoProxyConfigUrl](https://learn.microsoft.com/en-us/windows/win32/api/winhttp/nf-winhttp-winhttpdetectautoproxyconfigurl) を呼ぶ。結果は同じセッションの別の Windows プロセスが生成する。登録済みサービスを明示的に再起動する際、承認済み画像を受領しハンドラーを登録した段階でこの 4 種を許可する。インストール処理中の未公開サービスでは許可しない。
 
 仲介側が通信路から送信元を特定し、返送先を保持する。ポート、通番、要求の長さと応答値を検査する。各照会の 5 秒と起動全体の 30 秒のうち早い方が期限。データの問い合わせによってゲストが開始期限を更新することはできない。外部の名前解決、レジストリの利用、ソケットの作成とインストーラーの呼び出しは許可しない。
+
+### 稼働中と停止中の照会
+
+2026-12-29。起動後も、先に開始した依存サービスを自身の停止報告まで利用できるようにした。1 プロセスが同時に出せる要求は 1 件。処理中にもう片方が要求した場合、送信元専用の領域に残して順番に処理する。別の要求を待っている間に新たに届いた同じ側の重複要求や、インストール処理の入れ子は受理しない。制御側の終了時にサービスの照会が進行中なら、その照会の期限を維持し、応答後も停止処理全体の 10 秒を延長しない。

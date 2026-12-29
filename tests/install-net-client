@@ -39,13 +39,13 @@ for cpu in x86_64 aarch64; do
         net=guest/network/$host.exe
         boot=(--process-image-dir 3 GuestApp --boot-network-service)
         for reader in x86_64 aarch64; do
-            check DNRRPSX "${state[@]}" --args running "${boot[@]}" \
+            check DNRRPQSX "${state[@]}" --args running "${boot[@]}" \
                 "tests/svcconfig/$reader.exe" "$net" "$job"
             # Subsequent queries originate from a different channel.
-            check DNRPSX "${state[@]}" --args private "${boot[@]}" \
+            check DNRPQSX "${state[@]}" --args private "${boot[@]}" \
                 "tests/dns/$reader.exe" "$net" "$job"
         done
-        echo "Stored client service=$cpu network=$host DNS, IPv4, IPv6, profiles, WPAD, return to controller passed"
+        echo "Stored client service=$cpu network=$host DNS, IPv4, IPv6, profiles, WPAD during startup, concurrent work and stop passed"
     done
     check S "${state[@]}" "tests/svcconfig/$peer.exe"
     [[ $(sha256sum <"$dir/volume") == "$before" ]]

@@ -22,6 +22,8 @@ _Static_assert(SystemPorts == (int)SharedServices, "network services");
 static struct {
     unsigned phase, ack, ready;
     u32 number, active, claimed, installed, requester;
+    // Zero or 1 + the other channel. One blocking RPC per process.
+    unsigned queued;
     u64 outer_deadline;
 } net_host;
 static void net_host_ack(unsigned failure) {
@@ -155,11 +157,24 @@ static Message *network_request(unsigned index) {
     return q;
 }
 static int net_host_submit(unsigned owner, Message *m) {
-    if (!network_services || !network_caller(owner, m) || net_host.phase != NetServing || net_host.active ||
+    if (!network_services || !network_caller(owner, m) || net_host.phase != NetServing ||
         !request_valid(m)) {
         m->value = m->op == ResolveDns ? 123 : 87;
         m->n = 0;
         return 0;
+    }
+    // While one synchronous request is running, the only other caller
+    // may wait in its own channel. Never queue an installer transaction.
+    if (net_host.active) {
+        if (!boot_network || net_host.queued || net_host.requester == owner ||
+            net_host.active > NetworkPorts ||
+            (m->op == NetworkQuery && m->a == InstallerPort)) {
+            m->value = 170; // ERROR_BUSY
+            m->n = 0;
+            return 0;
+        }
+        net_host.queued = owner + 1;
+        return 1;
     }
     if (net_host.number == 0xffffffffu)
         fail("network service sequence exhausted", owner);
@@ -235,6 +250,13 @@ static unsigned net_host_complete(unsigned index, Message *m, unsigned n) {
     unsigned owner = net_host.requester;
     net_host.requester = 0;
     respond(&channels[owner]);
+    if (net_host.queued) {
+        unsigned waiting = net_host.queued - 1;
+        net_host.queued = 0;
+        if ((waiting != 0 && waiting != 2) || waiting == owner ||
+            !net_host_submit(waiting, &channels[waiting].pending))
+            fail("lost queued network request", waiting);
+    }
     m->value = 1;
     return 0;
 }

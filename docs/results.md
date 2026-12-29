@@ -2757,3 +2757,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 [28108f7e の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427032249/job/162176988179) で既存の wsanotify が終了 0。インストールとサービス起動はこの参照試験の対象外。
 
 [1aeebc29 の Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52434636992/job/162202510118) と [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52434636992/job/162202509749) は 4 依存先の MSI 登録と照会の全 4 組が成功した。別プロセスへの起動中の照会を加えた版は手元で AArch64 ホスト用にクロスビルド済み。
+
+### 操作と同時のサービス照会
+
+2026-12-29、Linux x86-64。`tests/install-net-client` の自作 PE を更新し、起動時に加え RUNNING 後 3 回、停止通知の後 1 回も照会した。[更新版サービス](../tests/svcroute/SHA256SUMS) と [MSI](../tests/msiroute/PACKAGES.sha256) で各 ISA の 8 組とも DNRRPQSX と DNRPQSX、終了 0。`tests/scm.c` が送信順 2 通りの競合、誤配信の防止、重複の拒否、応答前のクライアント終了を検査。各組で実際に競合したかはアプリケーションの出力だけからは判定しない。
+
+[06a81817 での Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52435512846/job/162205475355) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52435512846/job/162205475012) は承認済みサービスの再開、異なる参照の拒否と状態の維持を通過した。

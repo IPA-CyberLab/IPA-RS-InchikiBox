@@ -49,5 +49,4 @@ static void query_network(void) {
     CHECK(GetNetworkConnectivityHintForInterface(999, &hint) == 1168, 46);
     W *pac = 0;
     CHECK(!WinHttpDetectAutoProxyConfigUrl(3, &pac) && GetLastError() == 12180 && !pac, 47);
-    mark('N');
 }

@@ -34,14 +34,25 @@ static void service_main(D argc, W **argv) {
     CHECK(stop, 24);
 #ifdef ROUTE_JOB
     query_network();
+    mark('N');
 #endif
     mark('R');
     report.state = 4;
     report.accepted = 1;
     report.checkpoint = report.hint = 0;
     CHECK(SetServiceStatus(status, &report), 25);
+#ifdef ROUTE_JOB
+    // Run while the client is issuing its own queries or disconnecting.
+    for (unsigned i = 0; i < 3; ++i)
+        query_network();
+#endif
     CHECK(WaitForSingleObject(stop, 4000) == 0 && CloseHandle(stop), 26);
     CHECK(GetCurrentThreadId() == main_thread, 27);
+#ifdef ROUTE_JOB
+    // The group must outlive us, even after the stop event.
+    query_network();
+    mark('Q');
+#endif
     report.state = 1;
     report.checkpoint = report.hint = 0;
     mark('S');

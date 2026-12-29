@@ -256,6 +256,7 @@ static void stored_network(void) {
     }
     net_host.phase = NetServing;
     job_phase = JobStarting;
+    installing.status[1] = ServiceStarting;
     CHECK(!install_request_allowed(ResolveDns));
     approved[2].consumed = 1;
     CHECK(!install_request_allowed(NetworkQuery));
@@ -293,7 +294,52 @@ static void stored_network(void) {
         CHECK(packet(Read, job->reply[0], &m, 1) && m.op == NetworkQuery && !m.value &&
               m.a == IpIndex);
     }
-    job_phase = JobStopping;
+    job_phase = JobRunning;
+    installing.status[1] = ServiceRunning;
+    scm.deadline = 0;
+    Channel *controller = channels;
+    CHECK(!call(Pipe2, controller->reply, 0, 0));
+    for (unsigned reverse = 0; reverse < 2; ++reverse) {
+        unsigned first = reverse ? 2 : 0, next = 2 - first;
+        *q = (Message){.op = NetworkQuery, .a = RoutePort, .b = 0x0100007f};
+        controller->pending = (Message){.op = NetworkQuery, .a = ProfilePort};
+        CHECK(net_host_submit(first, &channels[first].pending));
+        u32 number = net_host.number;
+        u64 limit = scm.deadline;
+        CHECK(net_host_submit(next, &channels[next].pending));
+        CHECK(net_host.requester == first && net_host.queued == next + 1);
+        Message extra = {.op = NetworkQuery, .a = ProfilePort};
+        CHECK(!net_host_submit(next, &extra) && extra.value == 170);
+        CHECK(net_host.queued == next + 1 && scm.deadline == limit);
+        for (unsigned n = 0; n < 2; ++n) {
+            unsigned owner = n ? next : first;
+            unsigned port = owner ? RoutePort : ProfilePort;
+            CHECK(net_host.active == 1 + port && net_host.requester == owner);
+            m = (Message){0};
+            CHECK(!net_host_receive(port, &m, ServiceRequestBytes));
+            CHECK(decode(m.data, 4) == number + n);
+            m = (Message){.a = number + n, .c = 1};
+            CHECK(!net_host_complete(port, &m, 0));
+            CHECK(packet(Read, channels[owner].reply[0], &m, 1) && m.op == NetworkQuery &&
+                  !m.value && m.a == 1 && m.b == (owner ? 0x0100007f : 0));
+        }
+        CHECK(!net_host.active && !net_host.queued && !scm.deadline);
+    }
+    // Closing the controller must not abandon an in-flight service call.
+    *q = (Message){.op = NetworkQuery, .a = ProfilePort};
+    CHECK(net_host_submit(2, q));
+    u64 current = scm.deadline;
+    install_disconnect(0);
+    CHECK(job_phase == JobStopping && installing.control && net_host.outer_deadline > current);
+    u64 end = net_host.outer_deadline;
+    CHECK(scm.deadline == current && install_request_allowed(ResolveDns));
+    m = (Message){0};
+    CHECK(!net_host_receive(ProfilePort, &m, ServiceRequestBytes));
+    m = (Message){.a = net_host.number, .b = 1168};
+    CHECK(!net_host_complete(ProfilePort, &m, 0) && scm.deadline == end);
+    CHECK(packet(Read, job->reply[0], &m, 1) && m.value == 1168);
+    CHECK(!call(Close, controller->reply[0], 0, 0) && !call(Close, controller->reply[1], 0, 0));
+    installing.status[1] = ServiceStopped;
     CHECK(!install_request_allowed(ResolveDns));
     CHECK(!call(Close, job->reply[0], 0, 0) && !call(Close, job->reply[1], 0, 0));
     memset(channels, 0, sizeof channels);
