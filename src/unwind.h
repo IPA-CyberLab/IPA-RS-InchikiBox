@@ -69,7 +69,10 @@ static void prepare_functions(Module *m, u32 table, u32 bytes, FunctionBudget *b
         u32 start = decode(row, 4), end = function_end(m, row);
         if (start < previous || start >= end || end > module_room(m) || (arm && start % 4))
             fail("invalid function range", start);
-        access_at(m->va + start, end - start, X);
+        if (window_size(m))
+            executable_span(m, start, end - start);
+        else
+            access_at(m->va + start, end - start, X);
         UnwindPlan plan;
         if (arm)
             arm_plan(m, row, end - start, 0, &plan, budget);

@@ -1,0 +1,55 @@
+#!/bin/bash
+# Inspect the saved image under the same quotas as service inspection.
+# Run a separate, small reader. Never transfer control to job.exe here.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+limit=$(ulimit -S -s)
+if [[ $limit == unlimited ]] || ((limit > 1024)); then ulimit -S -s 1024; fi
+for dir in tests/{msistage,pagedimage,rxspan} guest/stage; do
+    (cd "$dir" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/pagedimage/PACKAGES.sha256 ]]; then tools/author-msi --paged-image; fi
+cmp tests/pagedimage/PACKAGES.sha256 build/pagedimage/PACKAGES.sha256
+(cd build/pagedimage && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+opts=(--package-mib 32 --state-scope test/paged)
+job='GuestApp\job.exe'
+check() {
+    local expected=$1 message=$2 rc=0
+    shift 2
+    timeout 30 build/inchiki "${opts[@]}" "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $expected != "$rc" || -s $work/out ]] || ! grep -Fxq "$message" "$work/err"; then
+        head -c300 "$work/err" >&2
+        echo "unexpected paged inspection result $rc" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    other=x86_64 machine=aa64 extent=9437960
+    if [[ $cpu == x86_64 ]]; then other=aarch64 machine=8664 extent=9437894; fi
+    disk=$work/$cpu
+    cp "build/pagedimage/$cpu/Files.msi" "$work/$cpu.msi"
+    chmod 0400 "$work/$cpu.msi"
+    timeout 25 build/inchiki "${opts[@]}" --create-state "$disk"
+    timeout 30 build/inchiki "${opts[@]}" --state "$disk" --msi-media "$work/$cpu.msi" \
+        --system-services "tests/msistage/$cpu.exe" "guest/stage/$other.exe" </dev/null >"$work/result"
+    printf 'IbStagePackageFiles=0' | cmp - "$work/result"
+    sealed=$(sha256sum <"$disk")
+    for reader in x86_64 aarch64; do
+        timeout 25 build/inchiki "${opts[@]}" --inspect-state "$disk" --args "$job" \
+            "tests/rxspan/$reader.exe" </dev/null >"$work/result"
+        printf 'headers=1024 rx=%d rva=4096 raw=1024' "$extent" | cmp - "$work/result"
+    done
+    check 255 'inchiki: inspection program read 0x00000000000000c1' \
+        --large-exe --inspect-program "$disk" "$job"
+    check 255 'inchiki: conflicting inspection profiles 0x0000000000000000' \
+        --large-exe --inspect-paged-program "$disk" "$job"
+    check 255 'inchiki: inspection program read 0x0000000000000002' \
+        --inspect-paged-program "$disk" 'GuestApp\missing.exe'
+    check 0 "state PE layout checked, no guest code executed, machine=0x000000000000$machine bytes=0x0000000001c00e00 image=0x0000000003b05000 functions=0x0000000000000000" \
+        --inspect-paged-program "$disk" "$job"
+    [[ $(sha256sum <"$disk") == "$sealed" ]]
+    echo "paged inspection host=$(uname -m) guest=$cpu machine=$machine executable_bytes=$extent"
+done

@@ -68,14 +68,14 @@ static void debug_directory(u64 sections, unsigned count, u64 directories) {
                 fail("CodeView record", address);
             // Some linkers pad the name with zeroes.
             u64 at = pos + 24;
-            if (!file[at])
+            if (!field(at, 1))
                 fail("empty CodeView path", address);
-            while (at < pos + n && file[at])
+            while (at < pos + n && field(at, 1))
                 at++;
             if (at == pos + n)
                 fail("unterminated CodeView path", address);
             while (at < pos + n)
-                if (file[at++])
+                if (field(at++, 1))
                     fail("CodeView padding", address);
         }
         if (kind == 16 && (n < 4 || field(pos, 4) != n - 4))

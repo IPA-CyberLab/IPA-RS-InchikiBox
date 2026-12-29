@@ -3,6 +3,7 @@
 // before seccomp, and stays within the original per-image allocation.
 #include "zeroregion.h"
 enum { ImageSpanLimit = 64 * 1024 * 1024 };
+#include "codewindow.h"
 // Each worker owns exactly one main image. Do not expand every DLL,
 // service stub, or the arrays used to restore a detached DLL.
 static u8 extra_exe_modes[(LargeExeLimit - ImageLimit) / Page];
@@ -33,7 +34,7 @@ static unsigned module_room(const Module *m) {
     return image_slot(m);
 }
 static unsigned dense_length(const Module *m) {
-    return m->extent - (m->zero ? m->zero->end - m->zero->first : 0);
+    return m->extent - window_size(m) - (m->zero ? m->zero->end - m->zero->first : 0);
 }
 static unsigned image_mode(const Module *m, u64 page) {
     const ZeroSection *z = m->zero;
@@ -44,6 +45,11 @@ static unsigned image_mode(const Module *m, u64 page) {
             page -= (z->end - z->first) / Page;
         else if (page >= z->first / Page)
             return R | W;
+    }
+    if (window_size(m) && page >= main_window.rva / Page) {
+        if (page < (main_window.rva + WindowSize) / Page)
+            return R | X;
+        page -= WindowSize / Page;
     }
     if (page < sizeof m->modes)
         return m->modes[page];
@@ -72,6 +78,12 @@ static u8 *image_table(const Module *m, u64 offset, u64 n) {
             offset -= z->end - z->first;
         else if (offset + n > z->first)
             fail("image table in uninitialized range", offset);
+    }
+    if (window_size(m)) {
+        if (offset >= main_window.rva + WindowSize)
+            offset -= WindowSize;
+        else if (offset + n > main_window.rva)
+            fail("image table in paged code", offset);
     }
     return m->bytes + offset;
 }

@@ -1006,3 +1006,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。`tests/msiregwrite` は自作の MSI 表と読み取り専用の自作両 ISA 検査 PE。`tools/author-msi --registry-values` は既存の自作サービス PE を使用し、`tools/msiregwrite-probe` は LLVM 18.1.3 とリポジトリ内の DLL 名・API 名の宣言だけを使用。新しい依存、DLL、SDK 断片はなし。MIT の試験用成果物。
 
 2026-12-29。`tests/msiexecform` は LLVM 18.1.3 で作る自作の宣言照会専用 PE、MIT。比較専用の PowerShell 7 と独自 C# 検査は Windows Server 2025 / Windows 11 ARM64 のシステム API を参照環境内でのみ呼ぶ。MSI 5.0、SetupAPI、署名検査はホスト・配布物に組み込まない。公開定数と構造体配置のみを参照し、SDK や第三者のソースは取り込まない。`tests/msidigest/programs.txt` は 1.106.6 の照合値だけを保持。対象モジュールと媒体の私有・非配布条件を維持する。
+
+2026-12-29。`tests/rxspan` と `tests/pagedimage` の C、アセンブリ、定義ファイル、両 ISA の PE、MSI 生成データは自作、MIT。既存の監査済み LLVM 18.1.3 で `tools/rxspan-probe`、`tools/pagedimage-probe`、`tools/author-msi --paged-image` の順に再現する。CRT、SDK のヘッダーやライブラリ、外部の関数本体、製品のコードや素材は含まない。第三者の依存追加なし。

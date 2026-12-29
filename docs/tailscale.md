@@ -1030,3 +1030,7 @@ tools/compare-msi-member "$MSI_AMD64" 9b7bef47bc3b6eb717118fc591413321eb0737c59b
     "$MSI_ARM64" a1eee062b29e7cb4464e212d29aa7f2c7dad526ba2ac710d1d8070515e0b0e99 \
     cab1.cab ClientGUIx64 29770232 a79c78b2e193d157ce5c3d073cdc8cf3dbcdc32cb272be634eb2c63918f7865b
 ```
+
+2026-12-29。[Windows Server 2025 の比較ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52519618104/job/162485436932)で、公式 1.106.6 amd64 MSI の ClientGUIx64、Service、ClientCmd は 3 件とも登録したサイズと SHA-256 が一致。Windows の署名判定、発行者、認証局は Valid。GUI の補助的なオフライン検査では失効状態を確定できない。各 PE の実行は行っていない。
+
+Linux x86-64 の本体 SHA-256 `49cf99aba0de858be66cf5055ac48aef0277196434355876cac19b54f36f3786`。保管済みの両 MSI の展開先をそれぞれ `--package-mib 128 --state-scope "private/$cpu" --inspect-paged-program "$volume" 'PFiles64\Tailscale\tailscale-ipn.exe'` で検査。いずれも Machine 8664、ファイル 29,770,232 バイト、SizeOfImage 0x3cca000、例外関数 23,309 件、終了 0。これで型 34 の実行、サービス起動、認証を確認したことにはならない。

@@ -320,6 +320,15 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
         return driver_access(addr, n, mode);
     return image_address(addr, n, mode, cpu);
 }
+// Validation of function ranges and entry points only needs permission
+// checks. Do not copy, dereference or decode instructions at this stage.
+static void executable_span(Module *m, u64 start, u64 n) {
+    if (!n || start >= m->extent || n > m->extent - start)
+        fail("executable range bounds", start);
+    for (u64 i = start / Page; i <= (start + n - 1) / Page; i++)
+        if (!(mapped_mode(m, i) & X))
+            fail("page permission", m->va + (i == start / Page ? start : i * Page));
+}
 static u8 *access_at(u64 addr, u64 n, int mode) {
     return resolve_address(addr, n, mode, 0);
 }

@@ -22,6 +22,12 @@ static u64 length;
 static u64 field(u64 pos, unsigned bytes) {
     if (pos > length || bytes > length - pos)
         fail("truncated PE", pos);
+    if (window_size(current)) {
+        if (pos >= main_window.raw + WindowSize)
+            pos -= WindowSize;
+        else if (pos + bytes > main_window.raw)
+            fail("file table in paged code", pos);
+    }
     return decode(file + pos, bytes);
 }
 
@@ -295,10 +301,21 @@ static ZeroSection zero_sections[1 + LibraryLimit];
 static void plan_zero_section(unsigned index, u64 sections, unsigned count, u64 headers,
                               u64 extent) {
     unsigned room = image_storage(current);
-    if (extent <= room)
+    unsigned skipped = window_size(current);
+    if (skipped && (extent < main_window.rva + skipped || headers > WindowPrefix ||
+                    length <= LargeExeLimit || length > PagedExeLimit || index))
+        fail("paged image bounds", extent);
+    if (!skipped && extent <= room)
         return;
     if (driver_worker || extent > ImageSpanLimit || headers > room || extent % Page)
         fail("image layout", extent);
+    if (skipped && extent - skipped <= room) {
+        ZeroSection *z = &zero_sections[index];
+        *z = (ZeroSection){.first = extent, .end = extent, .limit = room, .used = extent - skipped};
+        current->zero = z;
+        current->extent = extent;
+        return;
+    }
     for (unsigned i = 0; i < count; i++) {
         u64 row = sections + 40 * i;
         u64 va = field(row + 12, 4), memory = field(row + 8, 4), raw = field(row + 16, 4);
@@ -306,12 +323,13 @@ static void plan_zero_section(unsigned index, u64 sections, unsigned count, u64 
             continue;
         u64 first = 0;
         unsigned omitted = zero_region(va, memory, raw, field(row + 36, 4), &first);
-        if (!omitted || extent - omitted + ZeroBlock > room)
+        if (!omitted || (skipped && first < main_window.rva + skipped) ||
+            extent - omitted - skipped + ZeroBlock > room)
             continue;
         u64 end = first + omitted;
         ZeroSection *z = &zero_sections[index];
         *z = (ZeroSection){
-            .first = first, .end = end, .limit = room, .used = extent - (end - first)};
+            .first = first, .end = end, .limit = room, .used = extent - (end - first) - skipped};
         current->zero = z;
         current->extent = extent;
         return;
@@ -408,6 +426,9 @@ static void map_pe(Blob *blob, unsigned dll) {
         headers % 512 || headers > length || headers > extent || headers < section + 40 * count)
         fail("image layout", current->va);
     int in_place = current->bytes == file;
+    unsigned hole = window_size(current), found = 0;
+    if (hole && !in_place)
+        fail("paged image needs private input", length);
     PeSlice slices[96];
     if (!in_place)
         memcpy(current->bytes, file, headers);
@@ -436,18 +457,39 @@ static void map_pe(Blob *blob, unsigned dll) {
                 fail("invalid sparse section", va);
             stop -= z->end - z->first;
         }
-        if (stop > image_storage(current) || dest > stop || n > stop - dest)
+        u64 source = raw, copy = n;
+        if (hole && next > main_window.rva) {
+            if (va >= main_window.rva + hole) {
+                dest -= hole;
+                if (n) {
+                    if (raw < main_window.raw + hole)
+                        fail("paged image section order", raw);
+                    source -= hole;
+                }
+            } else {
+                if (mode != (R | X) || found || va >= main_window.rva ||
+                    raw >= main_window.raw || raw + n <= main_window.raw + hole ||
+                    va + main_window.raw - raw != main_window.rva)
+                    fail("paged code section", va);
+                found = 1;
+                copy -= hole;
+            }
+            stop -= hole;
+        }
+        if (copy && hole && (source > length - hole || copy > length - hole - source))
+            fail("paged file range", source);
+        if (stop > image_storage(current) || dest > stop || copy > stop - dest)
             fail("section storage bounds", va);
         for (u64 j = dest / Page; j < stop / Page; j++)
             set_image_mode(current, j, mode);
         if (in_place)
-            slices[i] = (PeSlice){dest, raw, n};
+            slices[i] = (PeSlice){dest, source, copy};
         else if (n)
             memcpy(current->bytes + dest, file + raw, n);
         if (n)
             raw_end = raw + n;
     }
-    if (next != extent)
+    if (next != extent || (hole && !found))
         fail("SizeOfImage", extent);
     certificate_table(field(o + 112 + 4 * 8, 4), field(o + 116 + 4 * 8, 4), raw_end);
     if (!driver_worker)
@@ -455,7 +497,8 @@ static void map_pe(Blob *blob, unsigned dll) {
     current->extent = extent;
     if (in_place) {
         unsigned dense = dense_length(current);
-        place_sections(file, slices, count, headers, dense < length ? dense : length);
+        unsigned retained = length - hole;
+        place_sections(file, slices, count, headers, dense < retained ? dense : retained);
     }
     for (unsigned i = 0; i < 16; i++) {
         if (i == 4) {
@@ -484,7 +527,10 @@ static void map_pe(Blob *blob, unsigned dll) {
         if (address >= extent || (arm && address % 4))
             fail("entry outside image or unaligned", address);
         current->entry = current->va + address;
-        access_at(current->entry, arm ? 4 : 1, X);
+        if (hole)
+            executable_span(current, address, arm ? 4 : 1);
+        else
+            access_at(current->entry, arm ? 4 : 1, X);
     }
     if (dll)
         read_exports(dll - 1);

@@ -6,6 +6,7 @@
 #include "apis.h"
 #include "heap.h"
 #include "virtual.h"
+#define IB_NLS_IN_WORKER
 #include "nls.h"
 #include "ipc.h"
 #include "view.h"
@@ -123,6 +124,7 @@ static int same_option(const char *a, const char *b) {
 // before seccomp. Map only the private arenas this worker can address.
 // No PE header is interpreted before installing the syscall filter.
 typedef struct {
+    NlsWork nls;
     SearchCursor searches[SearchLimit];
     ExportTable tables[LibraryLimit];
     Export exports[ExportLimit];
@@ -179,14 +181,23 @@ static long allocate_worker(unsigned slot) {
             return 22;
         // A fixed private buffer covers even a large untrusted image.
         // The worker learns the actual file length only after seccomp.
-        u8 *bytes = worker_arena(inspect_program_limit);
+        unsigned room = inspect_window ? LargeExeLimit : inspect_program_limit;
+        u8 *bytes = worker_arena(room);
         if (!bytes)
             return 12;
-        programs[slot].image = (Blob){bytes, inspect_program_limit};
+        programs[slot].image = (Blob){bytes, room};
         // No guest thread, heap, private pages, DLL tables or handle
         // searches are needed. Reserve only the synthetic system modules.
         exe.bytes = bytes;
+        // The large-image profile binds at most six system images.
+        // For smaller inputs first try to keep the full table.
+        if (inspect_window)
+            system_room = 6 * SystemSpan;
         system_bytes = worker_arena(system_room);
+        if (!system_bytes && room > FullExeLimit && !inspect_window) {
+            system_room = 6 * SystemSpan;
+            system_bytes = worker_arena(system_room);
+        }
         build_system_image = populate_system;
         return system_bytes ? 0 : 12;
     }
@@ -231,6 +242,7 @@ static long allocate_worker(unsigned slot) {
     if (core <= 0)
         return core ? -core : 12;
     WorkerMemory *m = (WorkerMemory *)core;
+    worker_nls = &m->nls;
     pool = m->backing;
     private_bytes = pool + heap_capacity;
     extra_stack = private_bytes + private_pages * Page;
@@ -426,7 +438,10 @@ static _Noreturn void inspect_program_metadata(long *files, long count) {
     }
     if (!disk_name(&inspect_program_name, (const u8 *)raw, n * 2, 0))
         fail("invalid inspection path", n);
-    inspect_program_limit = large_exe ? LargeExeLimit : ImageLimit;
+    inspect_window = same_option((char *)files[0], "--inspect-paged-program");
+    if (inspect_window && large_exe)
+        fail("conflicting inspection profiles", 0);
+    inspect_program_limit = inspect_window ? PagedExeLimit : large_exe ? LargeExeLimit : ImageLimit;
     set_image_path(&image_paths[0], 0, leaf);
     inspect_state = headless = 1;
     state_path = (const char *)files[1];
@@ -441,12 +456,16 @@ static _Noreturn void inspect_program_metadata(long *files, long count) {
             (at && length != total) || !part.n || part.n > length - at)
             fail("inspection program read", part.error);
         total = length;
-        memcpy(image->data + at, transfer_bytes, part.n);
+        if (inspect_window) {
+            if (!store_window(&main_window, image->data, total, at, transfer_bytes, part.n))
+                fail("paged image needs interior RX span", total);
+        } else
+            memcpy(image->data + at, transfer_bytes, part.n);
         at += part.n;
     } while (at < total);
     // The broker now permits diagnostics only. No thread setup or dispatch.
     image->used = total;
-    exe.room = image_room(total);
+    exe.room = inspect_window ? LargeExeLimit : image_room(total);
     if (exe.room > FullExeLimit)
         system_room = 6 * SystemSpan;
     load_set(image, 0);
@@ -504,7 +523,8 @@ void boot(long *args) {
     }
     if (archive_capacity && !state_scope[0])
         fail("--package-mib needs --state-scope", 0);
-    if (count && same_option((char *)files[0], "--inspect-program"))
+    if (count && (same_option((char *)files[0], "--inspect-program") ||
+                  same_option((char *)files[0], "--inspect-paged-program")))
         inspect_program_metadata(files, count);
     if (count == 2 && same_option((char *)files[0], "--create-state")) {
         if (!close_extra_files())

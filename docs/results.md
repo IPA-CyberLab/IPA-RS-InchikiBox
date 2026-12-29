@@ -3110,3 +3110,7 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。`5533b937` の [Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52516960986/job/162476463816) が新しい 1,143 バイトのリンクの対象を WSH から取得した。英語版 WSH の日本語の説明と引数は依然不一致。IShellLinkW では第 3 形式の 7 項目が一致。[Linux AMD64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52516960986/job/162476463662) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52516960986/job/162476463131) の検査も成功。
 
 2026-12-29。Linux x86-64 で `tests/archive-input`、`tests/archive-member`、`tests/bundle-record` が成功。自作 MSI の通常・ミニストリーム、不正な範囲、別名、途中まで一致する不正な入力、同一媒体の重複を検査。ARM64 向け読み取りツールはクロスビルドと静的監査のみ。
+
+2026-12-29。Linux x86-64 で `tests/codewindow.c` の不正な RX 範囲、境界をまたぐ断片、最後の 1 バイト、ゼロ領域併用を検査。`tests/inspect-paged` は各 29,363,712 バイトの自作 AMD64 / ARM64 PE を自作 MSI から保存、別の両 ISA の読取用 PE で検査した。大容量向けの旧上限で拒否、新検査でそれぞれ Machine 8664 / aa64 を確認。検査後のボリューム SHA-256 は不変。`tests/install-long --large` の両 ISA のサービスとインストーラーの 4 通りでインストール、改変拒否、起動と停止が成功。`tests/large-image`、文字変換、例外、ボリュームの単体試験も通過。ARM64 本体はクロスビルドと静的監査。新しい 28 MiB のプログラム自体の実行はここには含めない。
+
+2026-12-29。レジストリ書き込みを含む `06e85774` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52518550432/job/162481836362) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52518550432/job/162481836774) の CI が成功。

@@ -5,7 +5,7 @@
 // metadata-only worker. Unlike --inspect-state there is no reader PE.
 static Name inspect_program_name;
 static unsigned inspect_program_limit, inspect_cursor;
-static int inspect_closed;
+static int inspect_closed, inspect_window;
 static void inspect_read_program(unsigned owner, Message *m) {
     unsigned capacity = m->n;
     m->n = m->value = 0;
@@ -21,7 +21,8 @@ static void inspect_read_program(unsigned owner, Message *m) {
     if (!file_permits(f, FileRead) || disk_denies(f, 1) || mapped_file(f, 1))
         return;
     unsigned n = image_offer(f->length, inspect_cursor);
-    if (!n || f->length > inspect_program_limit || inspect_program_limit > LargeExeLimit ||
+    if (!n || f->length > inspect_program_limit ||
+        inspect_program_limit > (inspect_window ? PagedExeLimit : LargeExeLimit) ||
         (!f->archive && (!f->bytes || f->length > volume_capacity))) {
         m->error = 193;
         return;

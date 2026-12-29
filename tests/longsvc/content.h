@@ -10,6 +10,12 @@
 #define PRODUCT_A64 "{2EFA3EE4-74AD-4EB7-99B7-71E9276498BE}"
 #define PACKAGE_X64 "{CB6DD9AF-B21F-4D86-97CF-778130B950D2}"
 #define PACKAGE_A64 "{CF740F5D-F357-46F5-AD16-F83C5585389E}"
+#elif defined(PAGED_IMAGE)
+#define PRODUCT_NAME "InchikiBox Paged Image"
+#define PRODUCT_X64 "{6CA04D6E-D528-4393-9A31-8FE6AC957223}"
+#define PRODUCT_A64 "{C49EB5EC-8712-47D7-A0FA-0E85B9DDD717}"
+#define PACKAGE_X64 "{2BB0BABD-60DA-4749-B134-212D8779D903}"
+#define PACKAGE_A64 "{AE291CE4-84FF-4F1E-8DFB-2471BB2E1247}"
 #elif defined(LARGE_SERVICE)
 #define PRODUCT_NAME "InchikiBox Large Service"
 #define PRODUCT_X64 "{24A29878-4754-47AB-ABBA-1EE575CBCBB3}"
@@ -27,7 +33,9 @@
 #define FIXTURE_CABINET "#Job.cab"
 #include "../msipkg/bigfat.h"
 
-#ifdef LARGE_SERVICE
+#ifdef PAGED_IMAGE
+static u8 service_data[29363712 + 1];
+#elif defined(LARGE_SERVICE)
 static u8 service_data[26743296 + 1];
 #else
 static u8 service_data[2232832 + 1];
@@ -42,7 +50,11 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef LARGE_SERVICE
+#ifdef PAGED_IMAGE
+    (void)arm;
+    REQUIRE(service_bytes == 29363712u);
+    return "29363712";
+#elif defined(LARGE_SERVICE)
     REQUIRE(service_bytes == (arm ? 26743296u : 26742784u));
     return arm ? "26743296" : "26742784";
 #else

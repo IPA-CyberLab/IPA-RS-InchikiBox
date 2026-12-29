@@ -108,10 +108,23 @@ static unsigned encode_utf16(u32 cp, u8 *out) {
 typedef struct {
     u16 ch, length;
 } SearchUnit;
-static union {
+typedef union {
     u8 bytes[4 * ConversionLimit];
     SearchUnit pattern[ConversionLimit];
-} nls_work;
+} NlsWork;
+#ifdef IB_NLS_IN_WORKER
+// Reserve the conversion buffer only in workers that can call Win32.
+// A metadata reader and the broker have no guest string conversion API.
+static NlsWork *worker_nls;
+static inline NlsWork *nls_scratch(void) {
+    if (!worker_nls)
+        fail("missing NLS scratch area", 0);
+    return worker_nls;
+}
+#define nls_work (*nls_scratch())
+#else
+static NlsWork nls_work;
+#endif
 #include "convert.h"
 #include "localeid.h"
 #include "ordinal.h"
