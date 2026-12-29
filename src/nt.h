@@ -7,7 +7,16 @@ typedef struct {
 static Stream streams[] = {{1, 1}, {1, 0}, {1, 0}};
 static u64 standard[3] = {4, 8, 12};
 static u32 last_error;
+// While a reserved DLL is handling process attach, remember the most
+// recent Win32 error raised by the runtime. No guest strings or arguments.
+static struct {
+    u32 active, current, service, code;
+} attach_issue;
 static int error(u32 code) {
+    if (attach_issue.active && code && attach_issue.current) {
+        attach_issue.service = attach_issue.current;
+        attach_issue.code = code;
+    }
     last_error = code;
     return 0;
 }

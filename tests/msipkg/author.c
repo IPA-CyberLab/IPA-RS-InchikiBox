@@ -605,7 +605,11 @@ void boot(u64 *args) {
             break;
         append(dll, bytes);
     }
+#ifdef ATTACH_ERROR
+    REQUIRE(dll->size == 2048);
+#else
     REQUIRE(dll->size == 2560);
+#endif
 #ifdef PAIR_DLL
     stream("#Binary.Quality");
 #endif

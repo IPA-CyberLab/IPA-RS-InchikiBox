@@ -10,7 +10,12 @@ static int library_notice(unsigned index, unsigned reason) {
     int accepted = 1;
     for (unsigned i = e->first; i < e->end; i++) {
         LoaderCall call = callbacks[i];
+        if (reserved_action_library && reason == 1 && call.dll_main) {
+            memset(&attach_issue, 0, sizeof(attach_issue));
+            attach_issue.active = 1;
+        }
         u32 result = invoke_library(call.target, call.base, reason, 0, 0);
+        attach_issue.active = 0;
         if (reason == 1 && call.dll_main && !result)
             accepted = 0;
     }

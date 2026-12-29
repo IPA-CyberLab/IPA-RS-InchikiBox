@@ -2847,3 +2847,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 状態に対する条件式の実測
 
 [15e5d1c3 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52454691251/job/162268917160) を [msistates の期待値](../tests/msistates/observed.txt) と [msichoiceref の期待値](../tests/msichoiceref/observed.txt) に固定した。2026-12-29、Linux x86-64 の x64 と ARM64 の両 PE で `tests/installer-choice` に合格。8 項、各 7 条件と 4 段階の 224 件が一致。`&Unlisted=3` は 3 から 0 に修正した。比較に使用した OS は目標の日本語版 Windows 11 と異なる。Windows の試験でも正規表現の確認後に全体を比較する。
+
+### 初期化を拒否する DLL
+
+2026-12-29。Linux x86-64、`tests/install-dll`、`tests/install-dll --guarded`、`tests/install-dependencies`、`tests/installer-choice`、`tests/installer-messages` を実行した。[attacherr](../tests/attacherr/SHA256SUMS) は DLL_PROCESS_ATTACH で存在しないモジュールを検索後に初期化を拒否する。DLL_PROCESS_DETACH では別の失敗を発生させる。両ゲストとも 1603、`last-error=GetModuleHandleW/126` でバイト単位の診断が一致。照会名を含めず、空の状態を維持した。元のクッキー破損例は該当 API エラーがないため従来の出力を維持した。

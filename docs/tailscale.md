@@ -838,3 +838,7 @@ build/inchiki --package-mib 128 --state-scope isolated/amd64 --state "$STATE" \
 ```
 
 `Wix4QueryNativeMachine_X64`、順序 337、型 257、28 件処理、36 件スキップ。原本なしでは 50、原本指定時は `1603 reason=dll-attach`。DLL_PROCESS_ATTACH で初期化に失敗し、アクション本体の呼び出しに進まなかった。発行済み状態は不変、製品数 0、サービス 1060、ファイル 3。ARM64 版での同じ起動は未検証。OS の署名判定、起動の可否、ホスティング権は別々の問題として扱う。
+
+### DLL_PROCESS_ATTACH 中の診断
+
+2026-12-29。自作 DLL で診断を検証し、同一ビルドで直接の syscall と svc の拒否、FD・ファイル・IPC とセッションの分離、128 MiB の 4 セッション同時導入を再確認した。手順 337 一つに限定した同じ入力での通常導入は `reason=dll-attach last-error=VirtualProtect/487`、状態 1603。手元 Linux x86-64 の本体 SHA-256 は `d6d44b14483d2b628ddffa48c4f768c83b3bf9c11b86c10c81c84deac1d7a2f4`。製品登録なし、サービス 1060、ファイル 3。イメージ内のページに対する VirtualProtect は当時、割り当て範囲外として一律に 487 を返していた。

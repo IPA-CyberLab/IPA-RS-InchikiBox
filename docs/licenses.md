@@ -882,3 +882,5 @@ msistates は自作の MSI と Windows API 宣言だけを含む MIT の比較�
 msinames と MSI の ANSI 経路は本体と同じ MIT の自作コード。既存の比較用 MSI と自作のインポート宣言、Clang、LLD、llvm-dlltool 18.1.3 を使用。Windows のライブラリ、追加依存、CRT は含まない。
 
 Linux v6.12 のシステムコール番号と man-pages の公開 ABI を確認した。権限検査は自作の freestanding コード。ヘッダーの取り込み、外部コマンドの追加、バイナリ同梱なし。
+
+attacherr は自作の C、インポート宣言、MSI 作成処理と自作 DLL。MIT、Clang、llvm-dlltool、LLD 18.1.3、CRT 不使用。エラーの再現に第三者のコードやデータを含めない。

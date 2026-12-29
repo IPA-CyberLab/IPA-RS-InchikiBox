@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+for arch in x86_64 aarch64; do
+    out=build/attacherr/$arch
+    mkdir -p "$out"
+    [[ ! -e "$out/Actions.dll" ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for library in kernel32; do
+        llvm-dlltool -m "$m" -d "tests/attacherr/$library.def" -l "$out/$library.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/attacherr/actions.c -o "$out/actions.obj"
+    lld-link /nodefaultlib /dll /entry:DllMain /timestamp:0 /out:"$out/Actions.dll" \
+        "$out/actions.obj" "$out/kernel32.lib"
+done
+(cd build/attacherr && sha256sum */Actions.dll >SHA256SUMS)
+cmp tests/attacherr/SHA256SUMS build/attacherr/SHA256SUMS

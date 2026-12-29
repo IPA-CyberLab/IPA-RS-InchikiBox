@@ -19,6 +19,12 @@ done
 if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
 (cd build/$suite && sha256sum --strict --quiet -c PACKAGES.sha256)
+if [[ $suite == msidll ]]; then
+    (cd tests/attacherr && sha256sum --strict --quiet -c SHA256SUMS)
+    if [[ ! -e build/attacherr/PACKAGES.sha256 ]]; then tools/author-msi --attach-error; fi
+    cmp tests/attacherr/PACKAGES.sha256 build/attacherr/PACKAGES.sha256
+    (cd build/attacherr && sha256sum --strict --quiet -c PACKAGES.sha256)
+fi
 work=$(mktemp -d)
 cleanup() {
     local f
@@ -149,6 +155,15 @@ for guest in x86_64 aarch64; do
     before=$(sha256sum "$volume")
     state=(--state-scope fixture/actions --state "$volume")
     service=(--system-services "tests/msisetup/$guest.exe" "guest/system/$guest.exe")
+    if [[ $suite == msidll ]]; then
+        cp "build/attacherr/$guest/Files.msi" "$base-attach.msi"
+        chmod 0400 "$base-attach.msi"
+        expect 1 'MsiInstallProduct=1603' "${state[@]}" --msi-media "$base-attach.msi" \
+            --msi-action GuestActions --dynamic --peer-dll "tests/attacherr/$guest/Actions.dll" "${service[@]}"
+        printf '%s\n' 'MSI action=ProbeMachine sequence=337 type=257 status=1603 done=0 skipped=0 reason=dll-attach last-error=GetModuleHandleW/126' | cmp - "$work/err"
+        unchanged
+        echo "MSI rejected attach $guest preserved API error across detach, private argument omitted"
+    fi
     image=(--dynamic --peer-dll "tests/$suite/$guest/Actions.dll")
     permit=("--msi-action" GuestActions "${image[@]}")
     expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$base.msi" "${service[@]}"

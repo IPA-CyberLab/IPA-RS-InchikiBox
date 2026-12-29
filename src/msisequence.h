@@ -105,6 +105,24 @@ static u32 msi_sequence_error(MsiText name, unsigned number, unsigned mode, unsi
         n += sizeof label - 1;
         memcpy(buf + n, stop, len);
         n += len;
+        if (stop == failed_attach && attach_issue.service && attach_issue.service <= ApiCount) {
+            // A preceding API error need not be the cause of rejection.
+            // Use only the runtime's own API name and status. Preserve
+            // the single-packet bound, including the trailing newline.
+            const char *api = services[attach_issue.service - 1].name;
+            static const char tag[] = " last-error=";
+            unsigned size = 0;
+            while (api[size])
+                size++;
+            if (n + sizeof(tag) + size + 10 + 2 <= sizeof(buf)) {
+                memcpy(buf + n, tag, sizeof(tag) - 1);
+                n += sizeof(tag) - 1;
+                memcpy(buf + n, api, size);
+                n += size;
+                buf[n++] = '/';
+                n = msi_diag_uint(buf, n, attach_issue.code);
+            }
+        }
     }
     buf[n++] = '\n';
     buf[n] = 0;

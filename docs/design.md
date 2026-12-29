@@ -2550,3 +2550,9 @@ A と W は同じコスト計算結果を読み、既存の CP932 変換でキ�
 ### 条件式の未定義の名前と状態未確定を区別する
 
 2026-12-29。Windows Installer 5.0 [MsiEvaluateCondition](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msievaluateconditionw) と [条件式](https://learn.microsoft.com/en-us/windows/win32/msi/conditional-statement-syntax) を参照。公開照会では初期状態の名前と未定義の名前は空文字列。CostInitialize と FileCost 後の既知の機能とコンポーネントは -1、CostFinalize 後は確定したインストール状態と操作を使う。空文字列と数値 -1 では真偽と比較結果が異なる。構文エラーは 3。内部の実行順とファイル選択には確定前と未解決の状態を許可しない。
+
+### MSI の DLL 初期化失敗を特定する
+
+2026-12-29。Windows の [DllMain](https://learn.microsoft.com/en-us/windows/win32/dlls/dllmain)、[ローダーロック下の制限](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-best-practices)、[GetLastError](https://learn.microsoft.com/en-us/windows/win32/api/errhandlingapi/nf-errhandlingapi-getlasterror) を参照。DLL_PROCESS_ATTACH 中の DllMain が偽を返した場合に、仲介した Win32 API が最後に生成したエラーを表示する。直前の API のエラーと初期化拒否には必ずしも因果関係がない。初期化時のエラーがなければ従来の短い診断を維持する。
+
+MSI の許可済みアクションに限定し、API 名はランタイム内の定義から選ぶ。ゲストが渡した文字列、アドレス、プロパティ、呼び出し履歴を記録しない。TLS と DLL_PROCESS_DETACH 中のエラー、初期化失敗に伴う 1114 による上書きを防ぐ。1 件のエラー出力の上限は 256 バイト。通常ゲストの SetLastError と GetLastError の動作は変更しない。

@@ -92,6 +92,7 @@ static u32 msi_dll_stop(MsiPlan *p, u32 status, const char *stage) {
     p->action_stop = stage;
     return status;
 }
+static const char failed_attach[] = "dll-attach";
 static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
     if (!reserved_action_library)
         return msi_dll_stop(p, 50, "no-approved-dll");
@@ -123,7 +124,7 @@ static u32 msi_immediate_dll(MsiPlan *p, MsiText source, MsiText target) {
     borrowed_package = p->session->token;
     if (!activate_library(slot)) {
         borrowed_package = 0;
-        return msi_dll_stop(p, 1603, "dll-attach");
+        return msi_dll_stop(p, 1603, failed_attach);
     }
     table->pins++;
     access_at(entry->address, arm ? 4 : 1, X);
