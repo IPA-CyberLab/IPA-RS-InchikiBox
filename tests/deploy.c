@@ -480,6 +480,7 @@ static void archive_transactions(void) {
     CHECK(!archive_cache_step(10, 10) && !archive_cache_step(11, 10));
     CHECK(!archive_option("1024") && !archive_option("08") && !archive_option("4x"));
     CHECK(archive_deadline(20, 50) == 50 && archive_deadline(20, 9000000020ul) == 5000000020ul);
+    u8 archive_scratch[ArchiveRow];
     u32 crc = ~0u;
     for (unsigned i = 0; i < ArchivePage; i++) {
         archive_scratch[i] = (u8)(13 * i);
@@ -657,7 +658,40 @@ static void check_deferred_program(void) {
     program_candidate = files[0] = (MemoryFile){0};
     file_count = clients = 0;
 }
+static void check_image_review(void) {
+    CHECK(!checked_range(0, 1, 1) && !checked_range(1, 0, 1));
+    CHECK(!checked_range(~0u, 2, ~0u) && checked_range(2, 5, 6));
+    CHECK(!review_packet(0, 4, 0) && !review_packet(1, 4, 4));
+    CHECK(review_packet(2, ArchiveChunk, 0) == ArchiveChunk - 1);
+    CHECK(review_packet(2, ArchiveChunk, ArchiveChunk - 1) == 1);
+    CHECK(review_pages(2, ArchivePage) == 2 && review_pages(1, ArchivePage) == 1);
+    for (unsigned shift = 1; shift < ArchivePage; shift += 8179) {
+        unsigned count = 0, size = 7 * ArchivePage + 21;
+        for (unsigned pos = 0; pos < size;) {
+            unsigned n = review_packet(shift, size, pos);
+            CHECK(n && n <= ArchiveChunk && n <= size - pos);
+            count += review_pages(shift + pos, n);
+            pos += n;
+        }
+        CHECK(count == review_pages(shift, size));
+    }
+    u8 buf[32] = {0}, row[32] = {0};
+    row[31] = 3;
+    CHECK(!same_digest(buf, row));
+    service_cache.bytes = LargeExeLimit;
+    service_cache.data = buf;
+    CHECK(!capture_service(1, row, 1) && !capture_service(0, row, 0));
+    CHECK(capture_service(0, row, sizeof row) && same_digest(buf, row));
+    CHECK(!capture_service(0, row, 1) && !capture_service(33, row, 1));
+    CHECK(!captured_service() && !lend_code_window() && !review_restore() && !review_final());
+    CHECK(cache_read(&install_candidate, 0, buf, 1) == 193);
+    CHECK(!review_program(0, buf, 1) && !review_call(ReviewProgram, 0));
+    service_cache.sealed = 1;
+    CHECK(!capture_service(32, row, 1));
+    memset(&service_cache, 0, sizeof service_cache);
+}
 void boot(void) {
+    check_image_review();
     check_deferred_program();
     check_inspection_reader();
     check_staged_service();

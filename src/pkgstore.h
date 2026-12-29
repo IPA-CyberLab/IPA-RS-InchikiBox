@@ -10,7 +10,6 @@ enum {
     ArchiveReads = (64 * 1024 * 1024) / ArchivePage
 };
 static unsigned archive_capacity, archive_used, archive_visits;
-static u8 archive_scratch[ArchiveRow];
 _Static_assert(ArchiveBatch % ArchiveBurst == 0, "whole archive frames");
 static u8 *archive_pending, *install_page;
 // Each allocation receives whole wire packets. Keep the deadline credit
@@ -96,6 +95,9 @@ static u32 archive_read_range(const MemoryFile *file, unsigned pos, u8 *bytes, u
     if (!file->archive || pos > file->length || n > file->length - pos ||
         file->archive - 1 > available || file->length > available - (file->archive - 1))
         return 87;
+    // Only readers need this row. Avoid reserving it in the BSS of
+    // every worker, including the isolated paged executable.
+    u8 archive_scratch[ArchiveRow];
     pos += file->archive - 1;
     while (n) {
         if (archive_visits >= ArchiveReads)

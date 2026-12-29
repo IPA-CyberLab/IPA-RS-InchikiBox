@@ -230,6 +230,14 @@ static long allocate_worker(unsigned slot) {
         if (status)
             return status;
     }
+    if (service_cache.bytes && job_worker(slot)) {
+        Blob *job = &programs[slot].image;
+        if (job->used != service_cache.bytes || job->data || slot != 2)
+            return 22;
+        job->data = worker_arena(input_room(job->used));
+        if (!job->data)
+            return 12;
+    }
     unsigned bytes = reserve_image(&exe, &programs[slot].image);
     if (driver_worker)
         bytes += exe.room;
@@ -590,6 +598,15 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--msi-service-pin")) {
+            if (count < 4 || service_cache.bytes ||
+                !pin_executable((const char *)files[1], (const char *)files[2],
+                                FullExeLimit, LargeExeLimit, &service_cache.bytes, service_cache.expected))
+                fail("--msi-service-pin needs one large service size and SHA256", 0);
+            files += 3;
+            count -= 3;
+            continue;
+        }
         if (same_option((char *)files[0], "--msi-program") ||
             same_option((char *)files[0], "--msi-program-bare")) {
             bare_program = same_option((char *)files[0], "--msi-program-bare");
@@ -792,6 +809,8 @@ void boot(long *args) {
     int start_with_peers = count == 5 && same_option((char *)files[0], "--install-start-with-peers");
     start_installed = start_with_peers || (count == 4 && same_option((char *)files[0], "--install-start-service"));
     split_network = start_with_peers || (count == 4 && same_option((char *)files[0], "--install-with-peers"));
+    if (service_cache.bytes && (!start_with_peers || !large_exe || !permit || programs[2].count))
+        fail("large service pin requires assigned service, peers and deferred program", 0);
     if (start_with_peers && (!assigned_package[0] || !install_catalog || !programs[2].directory))
         fail("--install-start-with-peers needs assignment, catalog and service image directory", 0);
     if (install_catalog && !split_network)
@@ -859,7 +878,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE SHA256 ARGS] [--msi-property NAME=0|1 [--msi-property NAME=0|1]] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-service-pin SIZE SHA256] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE SHA256 ARGS] [--msi-property NAME=0|1 [--msi-property NAME=0|1]] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -958,7 +977,7 @@ void boot(long *args) {
         memset(&service_group, 0, sizeof service_group);
         system_services = network_services = 0;
     }
-    if (approved[slot].reference) {
+    if (approved[slot].reference || (service_cache.bytes && job_worker(slot))) {
         receive_volume_image(&set->image, 0);
         for (unsigned i = 0; i < set->count; ++i)
             receive_volume_image(&set->dlls[i], i + 1);

@@ -1,3 +1,30 @@
+// Image lengths and digests always come from the launcher. Never parse
+// a digest in an MSI row or a worker request as permission to execute.
+static int pin_executable(const char *bytes, const char *hex, unsigned lower, unsigned upper,
+                          unsigned *size, u8 *digest) {
+    unsigned length = 0;
+    if (!*bytes || *bytes == '0')
+        return 0;
+    for (unsigned i = 0; bytes[i]; i++) {
+        if (i >= 8 || bytes[i] < '0' || bytes[i] > '9')
+            return 0;
+        length = length * 10 + bytes[i] - '0';
+    }
+    if (length <= lower || length > upper)
+        return 0;
+    for (unsigned i = 0; i < 64; ++i) {
+        u8 c = hex[i];
+        unsigned digit = c >= '0' && c <= '9' ? c - '0'
+                         : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 16;
+        if (digit > 15)
+            return 0;
+        digest[i / 2] = (i & 1) ? digest[i / 2] * 16 + digit : digit;
+    }
+    if (hex[64])
+        return 0;
+    *size = length;
+    return 1;
+}
 // An action name, a guest-relative file, the byte length, the digest and
 // the exact argument suffix are separate host approvals. No command parser.
 static int permit_program(long *args, unsigned slot, int bare) {
@@ -7,7 +34,7 @@ static int permit_program(long *args, unsigned slot, int bare) {
     if (slot < 2 || slot >= Clients || deferred.slot)
         return 0;
     deferred.kind = same_option(mode, "3170") ? 3170 : same_option(mode, "3106") ? 3106 : 0;
-    if (!deferred.kind || !*key || !*path || !*bytes || bytes[0] == '0')
+    if (!deferred.kind || !*key || !*path)
         return 0;
     for (unsigned i = 0; key[i]; i++) {
         if (i >= NameUnits - 1 || !msi_name_char((u8)key[i], !i))
@@ -28,22 +55,7 @@ static int permit_program(long *args, unsigned slot, int bare) {
         !disk_name(&deferred.file, (const u8 *)relative, n * 2, 0) ||
         !disk_name(&deferred.directory, (const u8 *)relative, slash * 2, 0))
         return 0;
-    for (unsigned i = 0; bytes[i]; i++) {
-        if (i >= 8 || bytes[i] < '0' || bytes[i] > '9')
-            return 0;
-        deferred.bytes = deferred.bytes * 10 + bytes[i] - '0';
-    }
-    if (deferred.bytes <= LargeExeLimit || deferred.bytes > PagedExeLimit)
-        return 0;
-    for (unsigned i = 0; i < sizeof deferred.digest * 2; ++i) {
-        u8 c = hex[i];
-        unsigned digit = c >= '0' && c <= '9' ? c - '0'
-                         : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 16;
-        if (digit > 15)
-            return 0;
-        deferred.digest[i / 2] = deferred.digest[i / 2] * 16 + digit;
-    }
-    if (hex[sizeof deferred.digest * 2])
+    if (!pin_executable(bytes, hex, LargeExeLimit, PagedExeLimit, &deferred.bytes, deferred.digest))
         return 0;
     GuestImage *image = image_paths + slot;
     image->length = full_path(&deferred.file, 0, (u8 *)image->path);

@@ -3028,3 +3028,11 @@ Win64 の [SecPkgInfoW](https://learn.microsoft.com/en-us/windows/win32/api/sspi
 ### MSI の権限指定を検査する（2026-12-29）
 
 Windows Installer 5.0 の [MsiLockPermissionsEx](https://learn.microsoft.com/en-us/windows/win32/msi/msilockpermissionsex-table)、SDDL 改訂 1 の [ACE](https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-strings)、[SID 別名](https://learn.microsoft.com/en-us/windows/win32/secauthz/sid-strings)、[サービスのアクセス権](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights) を参照。`tests/msirights` は読取専用の自作 PE。対象の表、コンポーネントの選択、条件の評価、継承指定、既知の権限と主体だけを報告し、未知の SID やプロパティの内容は出力しない。`tools/author-msi --permissions` で生成する自作 MSI には無効な条件を持つ 2 番目の同一フォルダー指定も含める。読み取り、競合の検出、権限の保存、アクセス判定は別々に確認する。
+
+### 同じ導入で大型のサービスと遅延 EXE を検証する
+
+Linux 4.19.0-gvisor x86-64 で検証した限定構成。通常の参照 PE に加えて `--msi-service-pin BYTES SHA256` を指定する方式を、製品の割当、カタログ、遅延 EXE の承認と同時起動を使う場合に限定した。サービス名の引数はゲストのファイル名だけに限る。個別の 32 MiB のアドレス空間に二つの EXE を常駐させず、サービス起動前に遅延実行のページ置場を再利用する。導入中に保持するサービスの先頭部分は、遅延プログラムの終了後に元のアーカイブから戻し、元の先頭部分のハッシュと突合してから渡す。
+
+全ゲストを作った後、媒体を開く前に検証用のプロセスを二つ作る。片方はサービス全体と復元した先頭、最後の再照合、もう片方は遅延 EXE 全体の検証を担当する。親の状態ロック下で、非公開領域の読み取り順、回数、要求元を仲介側が固定する。検証側にのみ対象 FD に対する pread を許可し、ゲストへの FD 委譲は行わない。パッケージと PE の読み取りはプロセスごとに独立した読み取り専用の受け渡し領域を使う。他のゲストの領域は外し、要求と応答は既存の専用パイプで同期する。Linux の [mmap](https://man7.org/linux/man-pages/man2/mmap.2.html)、[mprotect](https://man7.org/linux/man-pages/man2/mprotect.2.html)、[seccomp](https://man7.org/linux/man-pages/man2/seccomp.2.html) の公開仕様を参照した。
+
+個々の CPU 上限 1 秒、アドレス上限 32 MiB、読み取り予算、待機期限を据え置いた。補助プロセス分はセッション合計に加わる。合計の CPU、メモリの制限と他テナントとの隔離は別途 cgroup と実機で検証する。

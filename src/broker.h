@@ -14,7 +14,17 @@ typedef struct {
 static Channel channels[Clients];
 static int requests[2], replies[2], worker, input_pipe;
 static unsigned clients;
+static int archive_reader;
+typedef struct {
+    long pid;
+    int in, out;
+} VerifierPipe;
+static VerifierPipe reader[2];
+static struct {
+    unsigned step, pos, failed, start, left;
+} verifier;
 static unsigned standard_type[3];
+#include "delivery.h"
 static long transfer(int op, int fd, void *data, unsigned n) {
     long r;
     do
@@ -34,8 +44,25 @@ static int exact(int op, int fd, void *data, unsigned n) {
 }
 static int archive_wire(int op, int fd, const Message *m);
 static int packet(int op, int fd, Message *m, int reply) {
+    if (reply && op == Write && delivery_op(m->op)) {
+        u8 *page = delivery_out(fd);
+        if (page) {
+            if (worker || m->n > VolumeBytes)
+                return 0;
+            memcpy(page, transfer_bytes, m->n);
+            __atomic_thread_fence(__ATOMIC_RELEASE);
+            return exact(op, fd, m, __builtin_offsetof(Message, data));
+        }
+    }
     if (!exact(op, fd, m, __builtin_offsetof(Message, data)))
         return 0;
+    if (reply && op == Read && receiver && delivery_op(m->op)) {
+        if (!worker || fd != replies[0] || m->n > VolumeBytes)
+            return 0;
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        memcpy(transfer_bytes, receiver, m->n);
+        return 1;
+    }
     if (!reply &&
         (m->op == ReadAtDisk || m->op == WriteAtDisk || long_transfer(m->op) ||
          net_queued(m->op) || (m->op >= QueuePipeRead && m->op <= QueueDirectory)) &&
@@ -180,6 +207,10 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker || clients < 4 ? out : (unsigned)channels[3].reply[1]),
         ALLOW_FD(Read, worker || clients < 5 ? in : (unsigned)channels[4].request[0]),
         ALLOW_FD(Write, worker || clients < 5 ? out : (unsigned)channels[4].reply[1]),
+        ALLOW_FD(Read, worker || !reader[0].pid ? in : (unsigned)reader[0].in),
+        ALLOW_FD(Write, worker || !reader[0].pid ? out : (unsigned)reader[0].out),
+        ALLOW_FD(Read, worker || !reader[1].pid ? in : (unsigned)reader[1].in),
+        ALLOW_FD(Write, worker || !reader[1].pid ? out : (unsigned)reader[1].out),
         {21, 0, 1, worker ? Exit : Poll},
         {6, 0, 0, 0x7fff0000},
         {21, 0, 1, worker ? Exit : Clock},
@@ -187,7 +218,7 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Read, worker ? in : 0),
         ALLOW_FD(Write, worker ? out : 1),
         ALLOW_FD(Write, worker ? out : 2),
-        ALLOW_FD(state_fd < 0 || worker ? Exit : Pread, state_fd),
+        ALLOW_FD(state_fd < 0 || (worker && !archive_reader) ? Exit : Pread, state_fd),
         ALLOW_FD(media_fd < 0 || worker ? Exit : Pread, media_fd),
         ALLOW_FD(state_fd < 0 || worker || inspect_state ? Exit : Pwrite, state_fd),
         ALLOW_FD(state_fd < 0 || worker || inspect_state ? Exit : DataSync, state_fd),
@@ -213,6 +244,8 @@ static void restrict_syscalls(void) {
     if (media_fd >= 0 && (call(Pwrite, media_fd, 0, 0) != -1 || call(Read, media_fd, 0, 0) != -1 ||
                           call(Write, media_fd, 0, 0) != -1 || call(DataSync, media_fd, 0, 0) != -1))
         fail("read-only media filter", 0);
+    if (receiver && call(ProtectDelivery, receiver, VolumeBytes, 3) != -1)
+        fail("read-only delivery filter", 0);
     if (worker)
         for (unsigned i = 0; i < clients; i++) {
             if ((channels[i].reply[0] != (int)in && call(Read, channels[i].reply[0], 0, 0) != -1) ||
@@ -987,12 +1020,14 @@ static _Noreturn void broker(void) {
     initial_volume();
     if (state_path)
         state_open(state_path, 0);
+    if (service_cache.data)
+        start_verifier(call(HostPid, 0, 0, 0));
     if (media_path || paged_exe)
         open_media();
     if (paged_exe || deferred.slot)
-        code_copy = reserve(WindowSize + CodePage);
+        code_copy = service_cache.data ? service_cache.data : reserve(BorrowedCode);
     if (archive_capacity && media_path && system_services)
-        archive_pending = reserve(archive_rows * ArchiveRow);
+        archive_pending = service_cache.data ? service_cache.window : reserve(archive_rows * ArchiveRow);
     restrict_syscalls();
     state_load();
     sc_restore();
@@ -1227,6 +1262,7 @@ static _Noreturn void broker(void) {
                 }
             }
     }
+    stop_verifier();
     state_save();
     // A loader or interpreter error is distinct from ExitProcess(255).
     // A peer's nonzero exit status must not mask an execution failure.
@@ -1278,6 +1314,12 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             fail("session pipes", 0);
     }
     for (unsigned i = 0; i < count; i++) {
+        if (service_cache.bytes && (i == 1 || job_worker(i) || program_worker(i))) {
+            long p = sys(Map, 0, VolumeBytes, 3, 0x21, -1);
+            if (p <= 0)
+                fail("installer delivery mapping", -p);
+            delivery[i] = (u8 *)p;
+        }
         long pid = sys(Clone, 17, 0, 0, 0, 0);
         if (pid < 0)
             fail("clone", -pid);
@@ -1289,6 +1331,7 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
         if (!bind_parent(owner) || call(Prctl, 3, 0, 0))
             fail("worker parent or dump protection", i);
         worker = 1;
+        own_delivery(i);
         requests[1] = channels[i].request[1];
         replies[0] = channels[i].reply[0];
         for (unsigned j = 0; j < count; j++) {

@@ -190,7 +190,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#if defined(SCHEDULE_TEST) && defined(START_SERVICE)
+#ifdef DUAL_EXE
+#define PACKAGE_X64 "{7E070D42-91A7-44F0-8396-CBFEFEA0E7C0}"
+#define PACKAGE_A64 "{2FE3A7F0-579F-4324-B323-B9184BAE730E}"
+#elif defined(SCHEDULE_TEST) && defined(START_SERVICE)
 #define PACKAGE_X64 "{708B876A-45F1-4B85-BE86-533A2D9AFD81}"
 #define PACKAGE_A64 "{52E60F39-9994-49E9-A2C7-D753CAC1F292}"
 #elif defined(SCHEDULE_TEST)
@@ -366,8 +369,15 @@ static void rows(int arm) {
     static const Col CustomAction[] = {{"Action", 0x2d48}, {"Type", 0x0502},
                                        {"Source", 0x1d48}, {"Target", 0x1dff}};
     static const char *const setters[] = {
+#ifdef DUAL_EXE
+        "ProbeMachine", "257", "GuestActions", "Machine",
+        "Carry", "1", "GuestActions", "Carry",
+        "CancelAction", "1", "GuestActions", "Cancel",
+#endif
 #ifdef QUIET_SCRIPT
-#ifdef BARE_PROGRAM
+#ifdef DUAL_EXE
+        "RunJob", "3170", "APPDIR", "\"[#Second]\" --local verify",
+#elif defined(BARE_PROGRAM)
         "RunJob", "3106", "APPDIR", "[HELD] --local verify",
 #elif defined(DEFER_PROGRAM)
         "RunJob", "3170", "APPDIR", "\"[HELD]\" --local verify",
@@ -524,7 +534,10 @@ static void rows(int arm) {
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
 #ifdef SERVICE_CABINET
-#ifdef SELECTED_CLIENT
+#ifdef DUAL_EXE
+    const char *files[] = {"First", "Documents", "job.exe", read_service(arm), 0, 0, "0", "1",
+                           "Second", "Documents", "helper.exe", "29363712", 0, 0, "0", "2"};
+#elif defined(SELECTED_CLIENT)
     const char *files[] = {"First", "Documents", "job.exe", read_service(arm), "2.3.4.5",
                            "1041", "512", "1",
                            "Second", "Addendum", "Note.txt", "11", 0, 0, "512", "2"};
@@ -556,7 +569,7 @@ static void rows(int arm) {
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
                                 {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
 #ifdef SERVICE_CABINET
-#ifdef SELECTED_CLIENT
+#if defined(SELECTED_CLIENT) || defined(DUAL_EXE)
     static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
 #else
     static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};
@@ -843,7 +856,7 @@ void boot(u64 *args) {
     rows(arm);
     schema();
     summary(arm);
-#ifdef WITH_CABINET
+#if defined(WITH_CABINET) && !defined(DUAL_EXE)
     make_cabinet();
 #endif
 #ifdef GUARDED_ACTION
@@ -882,6 +895,9 @@ void boot(u64 *args) {
     bytes(stream("#Binary.Four"), "444444", 6);
     bytes(stream("#Binary.Five"), "5555555", 7);
 #endif
+#endif
+#ifdef DUAL_EXE
+    make_cabinet();
 #endif
     unsigned n = pack();
     REQUIRE(call(Write, 1, file, n) == n);

@@ -9,6 +9,7 @@ static const char *const binaries[] = {
 #endif
 };
 TABLE(Binary, binaries);
+#ifndef DUAL_EXE
 static const Col CustomAction[] = {{"Action", 0x2d48},
                                    {"Type", 0x0502},
                                    {"Source", 0x1d48},
@@ -32,6 +33,7 @@ static const char *const actions[] = {
     "Carry",        "1",   "GuestActions", "Carry",    0,
     "CancelAction", "1",   "GuestActions", "Cancel",   0};
 TABLE(CustomAction, actions);
+#endif
 static const Col LaunchCondition[] = {{"Condition", 0x2dff}, {"Description", 0x0fff}};
 #if defined(ASSIGNMENT_TEST)
 const char *const checks[] = {"ALLREADY = \"1\"", "Services are missing",

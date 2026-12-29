@@ -12,6 +12,7 @@ typedef struct {
     unsigned first, length, compared, difference;
 } ServiceComparison;
 static ServiceComparison staged_service;
+#include "installcache.h"
 static int start_comparison(ServiceComparison *s, const Approval *a, const MemoryFile *file,
                             u64 total) {
     *s = (ServiceComparison){0};
@@ -21,6 +22,14 @@ static int start_comparison(ServiceComparison *s, const Approval *a, const Memor
         return 0;
     s->first = file->archive - 1;
     s->length = file->length;
+    if (service_cache.data) {
+        if (a != approved + 2 || a->bytes != service_cache.bytes ||
+            a->reference != service_cache.data || service_cache.borrowed)
+            return 0;
+        if (!reader[0].pid || !reader[1].pid || verifier.pos || verifier.step != ReviewService || verifier.failed ||
+            service_cache.filled || service_cache.sealed)
+            return 0;
+    }
     return 1;
 }
 static int compare_row(ServiceComparison *s, const Approval *a, unsigned pos, const u8 *row,
@@ -39,13 +48,19 @@ static int compare_row(ServiceComparison *s, const Approval *a, unsigned pos, co
         return 0;
     unsigned offset = start - pos, n = end - start;
     // Accumulate mismatches. The submitter learns no failing offset.
-    for (unsigned i = 0; i < n; ++i)
-        s->difference |= row[offset + i] ^ a->reference[s->compared + i];
+    if (service_cache.data) {
+        if (a != approved + 2 || a->reference != service_cache.data ||
+            !capture_service(s->compared, row + offset, n))
+            return 0;
+    } else {
+        for (unsigned i = 0; i < n; ++i)
+            s->difference |= row[offset + i] ^ a->reference[s->compared + i];
+    }
     s->compared += n;
     return 1;
 }
 static int compared_service(const ServiceComparison *s, const MemoryFile *file) {
-    return s->length && s->compared == s->length && !s->difference && file->archive &&
+    return (!service_cache.data || captured_service()) && s->length && s->compared == s->length && !s->difference && file->archive &&
            s->first == file->archive - 1 && s->length == file->length;
 }
 static unsigned next_archive_size(void) {

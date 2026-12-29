@@ -84,9 +84,11 @@ static u32 match_image_part(const Approval *image, const MemoryFile *f, ImageRea
     u32 status = fetch(f, pos, transfer_bytes, n);
     if (status)
         return status;
+    unsigned difference = 0;
     for (unsigned i = 0; i < n; i++)
-        if (transfer_bytes[i] != image->reference[pos + i])
-            return 193;
+        difference |= transfer_bytes[i] ^ image->reference[pos + i];
+    if (difference)
+        return 193;
     *matched = n;
     return 0;
 }

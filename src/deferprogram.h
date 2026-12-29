@@ -29,8 +29,12 @@ static int launch_program(unsigned owner, Message *m) {
         m->c || m->value || !m->a || m->a != prepared.a || program_phase != ProgramIdle ||
         !valid_program_source() || monotonic() >= scm.deadline)
         return 0;
+    if (service_cache.data && (!valid_candidate() ||
+        !compared_service(&staged_service, &install_candidate) || !lend_code_window()))
+        return 0;
     program_phase = ProgramLoading;
-    sha256_begin(&program_hash);
+    if (!service_cache.data)
+        sha256_begin(&program_hash);
     code_source.owner = deferred.slot;
     channels[deferred.slot].created_at = utc_filetime();
     if (!exact(Write, channels[deferred.slot].reply[1], "!", 1))
@@ -50,22 +54,30 @@ static void read_program(Message *m) {
         n = room;
     if (n > capacity)
         n = capacity;
-    m->error = read_staged_image(&program_candidate, pos, transfer_bytes, n);
-    if (m->error)
-        return;
-    sha256_feed(&program_hash, transfer_bytes, n);
-    collect_code(pos, n);
-    program_cursor += n;
-    if (program_cursor == deferred.bytes) {
-        u8 digest[32];
-        sha256_end(&program_hash, digest);
-        unsigned difference = 0;
-        for (unsigned i = 0; i < sizeof digest; i++)
-            difference |= digest[i] ^ deferred.digest[i];
-        if (difference) {
+    if (service_cache.data) {
+        if (!review_program(pos, transfer_bytes, n)) {
             program_phase = ProgramRejected;
             m->error = 193;
             return;
+        }
+        m->error = 0;
+    } else {
+        m->error = read_staged_image(&program_candidate, pos, transfer_bytes, n);
+        if (m->error)
+            return;
+        sha256_feed(&program_hash, transfer_bytes, n);
+    }
+    collect_code(pos, n);
+    program_cursor += n;
+    if (program_cursor == deferred.bytes) {
+        if (!service_cache.data) {
+            u8 digest[32];
+            sha256_end(&program_hash, digest);
+            if (!same_digest(digest, deferred.digest)) {
+                program_phase = ProgramRejected;
+                m->error = 193;
+                return;
+            }
         }
         code_source.data = code_copy;
         program_phase = ProgramRunning;
@@ -85,6 +97,9 @@ static void program_disconnect(unsigned slot, int *result) {
     int completed = program_phase == ProgramReported && !worker_failed &&
                     (program_status & 255) == (unsigned)*result;
     int ok = completed && (!program_status || (deferred.kind & 64));
+    code_source.data = 0;
+    if (ok && service_cache.data)
+        ok = restore_code_window();
     program_phase = ok ? ProgramComplete : ProgramRejected;
     if (completed)
         *result = 0;

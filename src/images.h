@@ -31,7 +31,13 @@ static void snapshot_program(unsigned slot, long path) {
     // Only the launcher can opt into larger main images. Drivers and
     // approved libraries retain their original snapshot bounds.
     unsigned limit = large_exe && !(device_mode && slot) ? LargeExeLimit : ImageLimit;
-    if (!paged_exe)
+    if (service_cache.bytes && job_worker(slot)) {
+        // This operand is the approved guest leaf, never a host path.
+        for (const char *p = (const char *)path; *p; ++p)
+            if (*p == '/')
+                fail("pinned service requires guest filename", slot);
+        set->image.used = service_cache.bytes;
+    } else if (!paged_exe)
         read_blob(&set->image, 1, path, limit);
     for (unsigned i = 0; i < set->count; i++) {
         set_image_path(&library_paths[slot][i], slot, (const char *)set->paths[i]);
@@ -116,6 +122,9 @@ static long release_input(Blob *file) {
 }
 static long release_program(unsigned slot) {
     ImageSet *set = programs + slot;
+    if (service_cache.bytes && slot == 2 && !set->image.data && !set->count &&
+        set->image.used == service_cache.bytes)
+        return 0;
     if (program_worker(slot) && !set->image.data && !set->count)
         return 0;
     long error = release_input(&set->image);
@@ -139,5 +148,22 @@ static void prepare_broker_images(void) {
         long error = release_program(i);
         if (error)
             fail("broker input unmap", error);
+    }
+    if (service_cache.bytes) {
+        if (!start_installed || !split_network || approved[2].reference ||
+            approved[2].bytes != service_cache.bytes || service_cache.bytes <= FullExeLimit ||
+            service_cache.bytes > LargeExeLimit)
+            fail("invalid service cache", service_cache.bytes);
+        // Shared anonymous, non-executable. No worker will be cloned
+        // after this point except the restricted integrity verifier.
+        long addr = sys(Map, 0, service_cache.bytes, 3, 0x21, -1);
+        if (addr <= 0)
+            fail("service verification mapping", -addr);
+        service_cache.data = (u8 *)addr;
+        long page = sys(Map, 0, ArchiveBurst * ArchiveRow, 3, 0x21, -1);
+        if (page <= 0)
+            fail("archive verification mapping", -page);
+        service_cache.window = (u8 *)page;
+        approved[2].reference = service_cache.data;
     }
 }

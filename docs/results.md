@@ -3174,3 +3174,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。`744ff09d` の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52549829177/job/162588961090)、[Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52549829177/job/162588961325)、[Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52549829177/job/162588960698) は成功。サーバーとクラウド CI の結果で、日本語版 Windows 11 とベアメタルは未検証。
 
 `tests/msi-permission-rows` は Linux x86-64、`eaa62344b0f6a43600a521f709583585bb9f4b46af4e3ebabecb4063fcb438dd` で x64 と ARM64 の自作 MSI を両方の PE から問い合わせ、サービス、フォルダー、ファイル、無効な条件の 4 行を確認。読み取り試験単独ではアクセス制御を合格としない。
+
+2026-12-29。`592e0a6d726f5fac47ce48d24b837811226ac9f002b6a05fd3bc460eba517f2c`、Linux x86-64 コンテナ。`tools/author-msi --start-program` と `tests/install-coupled`。自作の 26,742,784 バイトのサービス、29,363,712 バイトの遅延 EXE、DLL を含む同じ MSI の導入を x64、ARM64 の各ゲストで行い、逆 ISA の通信担当と共に `paged 144VDRLPSX`、終了 0、再読込でサービス停止を確認した。誤った名前、承認したハッシュとの不一致、ホストパスの混入を拒否し、公開済みの状態を維持した。サービス、インストーラー、分割実行、常駐、複数プロセス、カタログの権限拒否試験も通過。Linux ARM64 向けはローカルでクロスビルドと監査のみ。日本語 Windows 11、実機での同時利用、実運用時の隔離は未検証。

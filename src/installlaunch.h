@@ -81,7 +81,11 @@ static void install_read(Message *m) {
         m->error = 193;
         return;
     }
-    deliver_archive(a, &install_candidate, read_staged_image, capacity, m);
+    // A combined large installation already holds a private copy of
+    // the exact staged rows, sealed against the operator's digest.
+    // install_finish still rereads the complete archive before publication.
+    deliver_archive(a, &install_candidate, service_cache.data ? cache_read : read_staged_image,
+                    capacity, m);
 }
 static int install_request_allowed(unsigned op) {
     if (op == Diagnostic)
@@ -115,7 +119,8 @@ static u32 install_begin(void) {
     // service instructions to execute. No record has been committed yet.
     u32 status = deploy_volume(&prepared);
     if (!status && approved[2].bytes > FullExeLimit) {
-        if (!valid_candidate() || !compared_service(&staged_service, &install_candidate))
+        if ((service_cache.data && (!service_cache.sealed || verifier.step != ReviewFinal)) ||
+            !valid_candidate() || !compared_service(&staged_service, &install_candidate))
             status = 193;
     } else if (!status) {
         status = install_image();
@@ -132,7 +137,8 @@ static void install_finish(u32 status) {
         job_phase != JobStarting)
         fail("installer service completion", job_phase);
     if (!status) {
-        if (monotonic() >= scm.deadline || !approved[2].consumed || install_image())
+        if (monotonic() >= scm.deadline || !approved[2].consumed ||
+            (service_cache.data ? !review_final() : !!install_image()))
             fail("installer service validation", 2);
         disk_now = utc_filetime();
         status = publish_archive();

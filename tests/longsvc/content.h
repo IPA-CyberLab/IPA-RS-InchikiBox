@@ -4,7 +4,11 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef REGISTER_PRODUCT
+#ifdef DUAL_EXE
+#define PRODUCT_NAME "InchikiBox Two Images"
+#define PRODUCT_X64 "{4764BFB1-E0B4-419A-BD8B-F1298DFD2031}"
+#define PRODUCT_A64 "{5A0A7564-6FD3-4FB6-B116-21BBF95F7802}"
+#elif defined(REGISTER_PRODUCT)
 #define PRODUCT_NAME "InchikiBox Cached Service"
 #define PRODUCT_X64 "{0C78F314-8DB1-4A5C-98F2-E347115B9614}"
 #define PRODUCT_A64 "{2EFA3EE4-74AD-4EB7-99B7-71E9276498BE}"
@@ -45,7 +49,11 @@
 #define FIXTURE_CABINET "#Job.cab"
 #include "../msipkg/bigfat.h"
 
-#ifdef PAGED_IMAGE
+#ifdef DUAL_EXE
+enum { HelperBytes = 29363712 };
+static u8 service_data[26743296 + HelperBytes + 1];
+static unsigned job_bytes;
+#elif defined(PAGED_IMAGE)
 static u8 service_data[29363712 + 1];
 #elif defined(LARGE_SERVICE)
 static u8 service_data[26743296 + 1];
@@ -54,6 +62,17 @@ static u8 service_data[2232832 + 1];
 #endif
 static unsigned service_bytes;
 static const char *read_service(int arm) {
+#ifdef DUAL_EXE
+    job_bytes = arm ? 26743296u : 26742784u;
+    // Both original files, followed by the small Binary stream.
+    unsigned total = job_bytes + HelperBytes;
+    while (service_bytes < total) {
+        long n = call(Read, 0, service_data + service_bytes, total - service_bytes);
+        REQUIRE(n > 0);
+        service_bytes += n;
+    }
+    return arm ? "26743296" : "26742784";
+#else
     for (;;) {
         REQUIRE(service_bytes < sizeof service_data);
         long n = call(Read, 0, service_data + service_bytes, sizeof service_data - service_bytes);
@@ -73,6 +92,7 @@ static const char *read_service(int arm) {
     REQUIRE(service_bytes == (arm ? 2232832u : 2232320u));
     return arm ? "2232832" : "2232320";
 #endif
+#endif
 }
 static void make_cabinet(void) {
     Stream *s = stream(FIXTURE_CABINET);
@@ -82,13 +102,27 @@ static void make_cabinet(void) {
     encode(h + 16, 4, 44);
     h[24] = 3;
     h[25] = h[26] = h[28] = h[32] = h[42] = 1;
+#ifdef DUAL_EXE
+    h[28] = 2;
+    number(s, 4, job_bytes);
+#else
     number(s, 4, service_bytes);
+#endif
     number(s, 4, 0);
     number(s, 2, 0);
     number(s, 2, 0x5821);
     number(s, 2, 0);
     number(s, 2, 0x20);
     bytes(s, "First", 6);
+#ifdef DUAL_EXE
+    number(s, 4, HelperBytes);
+    number(s, 4, job_bytes);
+    number(s, 2, 0);
+    number(s, 2, 0x5821);
+    number(s, 2, 0);
+    number(s, 2, 0x20);
+    bytes(s, "Second", 7);
+#endif
     encode(h + 36, 4, s->size);
 }
 #ifdef LARGE_SERVICE

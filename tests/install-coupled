@@ -1,0 +1,88 @@
+#!/bin/bash
+# Verified code pages, a scheduled job and an independently approved
+# service in one offline package. Neither guest can select its own file.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msistart,msisetup,pagedimage,fullsvc,scquery,msidll} guest/{installer,network}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msicoupled/PACKAGES.sha256 ]]; then tools/author-msi --start-program; fi
+cmp tests/msicoupled/PACKAGES.sha256 build/msicoupled/PACKAGES.sha256
+(cd build/msicoupled && sha256sum --strict --quiet -c PACKAGES.sha256)
+limit=$(ulimit -S -s)
+if [[ $limit == unlimited ]] || ((limit > 1024)); then ulimit -S -s 1024; fi
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local want=$1 output=$2 rc=0
+    shift 2
+    timeout 40 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    printf %s "$output" >"$work/expected"
+    if [[ "$rc" != "$want" ]] || ! cmp "$work/out" "$work/expected"; then
+        echo "MSI images $cpu wanted $want observed $rc" >&2
+        cat "$work/log" "$work/out" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{2FE3A7F0-579F-4324-B323-B9184BAE730E}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{7E070D42-91A7-44F0-8396-CBFEFEA0E7C0}'
+    fi
+    file=$work/$cpu.msi
+    cp "build/msicoupled/$cpu/Files.msi" "$file"
+    chmod 0400 "$file"
+    vol=$work/$cpu.state
+    opts=(--state-scope demo/coupled --package-mib 64)
+    expect 0 '' "${opts[@]}" --create-state "$vol"
+    state=("${opts[@]}" --state "$vol")
+    read -r digest _ < <(grep "  $cpu/job.exe$" tests/pagedimage/SHA256SUMS)
+    size=$(stat -c%s "tests/pagedimage/$cpu/job.exe")
+    load=(--large-exe "${state[@]}" --assign-msi "$guid" --msi-media "$file" --dynamic
+          --msi-action GuestActions --peer-dll "tests/msidll/$cpu/Actions.dll"
+          --install-slices 8 --startup-slices 8 --retain-msi-dlls --install-usage
+          --install-catalog --process-image-dir 3 GuestApp
+          --msi-program 3170 RunJob 'GuestApp\helper.exe' "$size")
+    job=job.exe
+    read -r pin _ < <(grep "  $cpu/job.exe$" tests/fullsvc/SHA256SUMS)
+    bytes=$(stat -c%s "tests/fullsvc/$cpu/job.exe")
+    host=guest/installer/$cpu.exe
+    network=guest/network/$other.exe
+    permit=("$digest" '--local verify' --msi-service-pin "$bytes" "$pin" --install-start-with-peers)
+    before=$(head -c262144 "$vol" | sha256sum)
+    unchanged() {
+        [[ "$before" == "$(head -c262144 "$vol" | sha256sum)" ]]
+        ! grep -Eq '^inchiki: usage service .* exit=[1-9]' "$work/log"
+    }
+    bad=$(printf '%064d' 0)
+    expect 255 '' "${load[@]}" "${permit[@]}" "tests/msistart/$cpu.exe" "$host" "dir/$job" "$network"
+    grep -q 'pinned service requires guest filename' "$work/log"
+    unchanged
+    expect 12 '' "${load[@]}" "${permit[@]}" "tests/msistart/$cpu.exe" "$host" "other.exe" "$network"
+    unchanged
+    reject=("${permit[@]}")
+    reject[4]=$bad
+    expect 12 '' "${load[@]}" "${reject[@]}" "tests/msistart/$cpu.exe" "$host" "$job" "$network"
+    unchanged
+    reject=("${permit[@]}")
+    reject[0]=$bad
+    expect 255 '' "${load[@]}" "${reject[@]}" "tests/msistart/$cpu.exe" "$host" "$job" "$network"
+    grep -q '^inchiki: paged program read 0x00000000000000c1$' "$work/log"
+    unchanged
+    expect 1 "$name open-error 1060"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    expect 0 'paged 144VDRLPSX' "${load[@]}" "${permit[@]}" "tests/msistart/$cpu.exe" "$host" "$job" "$network"
+    for role in client network service installer program; do
+        grep -Eq "^inchiki: usage $role .* exit=0$" "$work/log"
+    done
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    echo "MSI $cpu five roles, deferred pages, $other peer and sealed large service passed"
+done
