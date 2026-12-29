@@ -66,6 +66,36 @@ guard_fault() {
     fi
     unchanged
 }
+# Use only our own x64 fixture. Insert an independent data pointer in
+# the load configuration of the approved DLL and the identical stream.
+# The contents deliberately convey no optimization information.
+guard_hint() {
+    local dll=$work/Actions.dll media=$work/hint.msi target=$work/hint.volume
+    local original=tests/msiguard/x86_64/Actions.dll
+    local opts=(--state-scope fixture/actions)
+    tail -c5120 "$base.msi" | cmp - "$original"
+    cp "$original" "$dll"
+    chmod 0600 "$dll"
+    # VA 0x180002470 in .rdata. Extend VirtualSize into the raw padding.
+    printf '\x88\x04' | dd of="$dll" bs=1 seek=432 conv=notrunc status=none
+    printf '\x70\x24\0\x80\x01\0\0\0' | dd of="$dll" bs=1 seek=$((0x900)) conv=notrunc status=none
+    printf 'ignored-by-sequential-VM' | dd of="$dll" bs=1 seek=$((0xc70)) conv=notrunc status=none
+    # Replace the ABSOLUTE padding in the first relocation block with
+    # an additional DIR64, retaining the order of all previous records.
+    dd if="$original" of="$dll" bs=1 skip=$((0x1210)) seek=$((0x1212)) count=34 conv=notrunc status=none
+    printf '\0\xa1' | dd of="$dll" bs=1 seek=$((0x1210)) conv=notrunc status=none
+    { head -c -5120 "$base.msi"; cat "$dll"; } >"$media"
+    chmod 0400 "$media"
+    expect 0 '' "${opts[@]}" --create-state "$target"
+    opts+=(--state "$target")
+    expect 255 '' "${opts[@]}" --msi-media "$media" "${permit[@]}" "${service[@]}"
+    grep -Fq 'unapproved MSI action image 0x0000000000000005' "$work/err"
+    expect 0 'MsiInstallProduct=0' "${opts[@]}" --msi-media "$media" --msi-action GuestActions \
+        --dynamic --peer-dll "$dll" "${service[@]}"
+    [[ ! -s $work/err ]]
+    expect 0 'desk file version 1second file' "${opts[@]}" --args private "tests/msideflate/$other.exe"
+    echo "MSI x64 guarded DLL used volatile VA with checked approval, action and $other readback"
+}
 for guest in x86_64 aarch64; do
     other=x86_64
     if [[ $guest == x86_64 ]]; then other=aarch64; fi
@@ -122,6 +152,7 @@ for guest in x86_64 aarch64; do
         guard_fault xfg $((0x892)) '\x81' 'unsupported Guard XFG enabled'
         guard_fault same $((0x918)) '\xa0' 'Guard CF auxiliary slot overlap'
         guard_fault repeated $((0x920)) '\xb0' 'Guard CF duplicate auxiliary slot'
+        if [[ $guest == x86_64 ]]; then guard_hint; fi
     fi
     expect 0 'MsiInstallProduct=0' "${state[@]}" --msi-media "$base.msi" "${permit[@]}" "${service[@]}"
     [[ ! -s $work/err ]]

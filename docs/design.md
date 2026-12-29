@@ -2378,3 +2378,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 2026-12-29。Windows 11 26H2 の x64、ARM64 向け。Winsock が利用できる 127.0.0.1/32 と ::1/128 を [GetAdaptersAddresses](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses) の同じインターフェースで返す。AF_UNSPEC は両方、AF_INET と AF_INET6 は各 1 件。サイズ照会と書き込みで同じ配置手順を使う。[SOCKET_ADDRESS](https://learn.microsoft.com/en-us/windows/win32/api/ws2def/ns-ws2def-socket_address) は末尾の整列用の余白を含めず、[SOCKADDR_IN6_LH](https://learn.microsoft.com/en-us/windows/win32/api/ws2ipdef/ns-ws2ipdef-sockaddr_in6_lh) は 28 バイト。アダプターの両有効フラグ、メトリック、インデックスを設定する。IPv4 専用の GetIpAddrTable は従来通り。
 
 [GetBestInterfaceEx](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getbestinterfaceex) の IPv6 問い合わせではスコープと宛先 16 バイトだけを iphlpsvc のポートに渡す。サービス側は稼働中のアダプターから優先状態のユニキャストを調べ、プレフィックスの最長一致を選ぶ。仲介側は成功応答をセッション固有の宛先・インターフェースと再照合する。直接照会にも同じ到達範囲を適用した。非ゼロのフロー情報は未対応の 50、スコープ指定、外部宛て、IPv4 射影アドレスはこの構成で経路なしの 1003。ホストのアダプターや接続経路は公開しない。
+
+### x64 の volatile アクセス情報
+
+2026-12-29。Windows 11 26H2 向け。[MSVC 14.51 と従来の /volatileMetadata](https://learn.microsoft.com/en-us/cpp/build/reference/volatile?view=msvc-180) では、x64 のメモリ操作を ARM64 でエミュレートする際の最適化用にこの情報を生成する。[Microsoft の PE32+ ヘッダー宣言](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/winnt.h) と [LLVM 18.1.3 の COFF 宣言](https://github.com/llvm/llvm-project/blob/llvmorg-18.1.3/llvm/include/llvm/Object/COFF.h) で、320 バイト版 Load Config のオフセット 256 にある 8 バイトの VA を確認した。
+
+両 Linux ホストで x64 のゲスト操作を命令順に完了させ、最適化を適用しない。ゲストの VA と参照先のバイトは再配置後のまま保持する。このローダーで受け付ける条件は、参照先の先頭 4 バイトが 4 バイト境界にあるファイル由来の読み取り専用領域に収まり、他のディレクトリ、Guard CF の関数表・インポート表・呼出スロットと重ならないこと。内部形式は公開仕様で確認できず、最適化用の下位レコードは解釈しない。将来これを利用する際は全件の形式と範囲の検査、メモリ順序の再検証が必要になる。ARM64 の同フィールドは引き続き非ゼロを拒否する。

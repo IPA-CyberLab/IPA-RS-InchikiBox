@@ -13,6 +13,22 @@ static void config_disjoint(Module *m, u64 offset, unsigned n, unsigned except) 
             fail("load configuration overlap", i);
     }
 }
+// VolatileMetadataPointer is an optimization hint for x64 emulation.
+// Our interpreter always completes memory operations in program order.
+// Keep the relocated guest VA and all original bytes without walking
+// undocumented subrecords or authorizing any out-of-order access.
+enum { VolatileVA = 256, HintAlignment = 4 };
+static void volatile_hint(Module *m, const u8 *config, u64 sections, unsigned count) {
+    u64 address = decode(config + VolatileVA, 8);
+    if (!address)
+        return;
+    u64 offset = address - m->va;
+    if (arm || offset % HintAlignment || offset >= m->extent ||
+        HintAlignment > m->extent - offset)
+        fail("volatile metadata address", address);
+    immutable_payload(sections, count, offset, HintAlignment, 1);
+    config_disjoint(m, offset, HintAlignment, 16);
+}
 #include "guard.h"
 static void seed_image_cookie(Module *m, unsigned index, u64 address) {
     u64 offset = address - m->va;
@@ -54,8 +70,10 @@ static void load_config(Module *m, unsigned index, unsigned characteristics, u64
     // Guarded images also have compiler-generated checker metadata.
     for (unsigned i = 12; i < n; i++)
         if (config[i] && !(i >= 88 && i < 96) && !(i >= (guarded ? 112u : 144u) && i < 148) &&
+            !(!arm && i >= VolatileVA && i < VolatileVA + 8) &&
             !(guarded && i >= 160 && i < 176) && !(guarded && i >= 280 && i < 320))
             fail("unsupported load configuration field", i);
+    volatile_hint(m, config, sections, count);
     u64 cookie = decode(config + 88, 8);
     u32 flags = decode(config + 144, 4);
     if (guarded) {

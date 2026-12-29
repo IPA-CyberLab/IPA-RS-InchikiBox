@@ -2713,3 +2713,9 @@ Linux x86-64 で他の試験も並行中の単発の CLI 実測。自作イン�
 先行の非同期送受信は [Windows Server 2025 x64 fccc2886](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52425092604/job/162170499049) で wsaover、wsabuf、sockopt（T0～3、U0～3 を含む）の終了値が 0。IPv6 表記と名前検索の iptext、wslookup は [Windows 11 ARM64 146e24f0](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52419144068/job/162150325886) でも終了値 0。
 
 2026-12-29。[Windows Server 2025 x64、28108f7e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427032249/job/162176988576) の wsanotify（9ce8e49c…）の終了値は 0、wsaover、wsabuf、sockopt も 0。[Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427032249/job/162176988649) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427032249/job/162176988514) の CI でそれぞれ両 ISA の Winsock 試験が通過。管理証明書の結果は [RDP の比較](rdp-comparison.md#windows-既定の信頼判定と管理証明書) に記載。
+
+### x64 の追加情報を持つ保護付き DLL
+
+2026-12-29、Linux x86-64。`tests/negative` が自作の cfguard のみを使って 5 バイトの保護表と 2 件の IAT 参照を設定し、読み取り専用位置を示す追加の DIR64 を適用した。間接呼び出し 2 回の結果は 324。不正な配置、別の制御情報への重なり、隣の未対応項目、許可を失った呼び出し先を拒否した。`tests/install-dll --guarded` は自作の MSI と照合用 DLL の片方だけを変えた場合に 5 で拒否、両方が一致した場合に x64 版で導入し、ARM64 版で 2 ファイルを再読込した。`tests/install-dll`、`tests/install-digest`、`tests/install-dependencies`、`tests/handlers`、`tests/delay-imports`、`tests/certtable-layout`、`tests/runtime-libs`、`tests/isolation` が通過した。ARM64 向けはクロスビルド。
+
+IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179958851) で 8d1b4684… が終了値 0。[Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179959253) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179959215) の両 CI で 2 種類のゲスト PE を実行した。

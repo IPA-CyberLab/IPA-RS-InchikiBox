@@ -22,6 +22,11 @@ static u32 guard_data(Module *m, u64 sections, unsigned count, u64 address, u64 
         fail("Guard CF metadata bounds", offset);
     immutable_payload(sections, count, offset, bytes, 1);
     config_disjoint(m, offset, bytes, 16);
+    // None of the loader-written call slots or checked tables may
+    // double as the read-only landing point of a volatile hint.
+    u64 hint = decode(image_table(m, m->dir[10] + VolatileVA, 8), 8);
+    if (hint && address < hint + HintAlignment && hint < address + bytes)
+        fail("volatile metadata overlaps Guard CF", offset);
     return offset;
 }
 static u32 guard_slot(Module *m, u64 sections, unsigned count, u64 address, unsigned table,

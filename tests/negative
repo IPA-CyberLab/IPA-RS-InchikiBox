@@ -347,7 +347,11 @@ for arch in x86_64 aarch64; do
     change $((0x692)) '\x81' 'unsupported Guard XFG enabled'
     change $((0x693)) '\x01' 'unsupported CastGuard enabled'
     change $((0x693)) '\x02' 'unsupported Guard memcpy enabled'
-    change $((0x700)) '\x01' 'unsupported load configuration field'
+    if [[ $arch == x86_64 ]]; then
+        change $((0x700)) '\x01' 'volatile metadata address'
+    else
+        change $((0x700)) '\x01' 'unsupported load configuration field'
+    fi
     change $((0x718)) '\x40' 'Guard CF auxiliary slot overlap'
     change $((0x720)) '\x50' 'Guard CF duplicate auxiliary slot'
     # Remove the third VA and its DIR64 relocation. With only the VA
@@ -419,6 +423,28 @@ for arch in x86_64 aarch64; do
     change $((0x691)) '\x65' 'Guard CF flags'
     change $((0x691)) '\x35' 'Guard CF taken import count'
     echo "$arch guarded metadata accepted and 15 suppression or layout cases stopped"
+    if [[ $arch == x86_64 ]]; then
+        # Opaque data in read-only space. Add the sorted DIR64 entry at
+        # 2100, consuming the existing pad without growing the block.
+        cfg_patch 432 '\x48\x03'
+        cfg_patch $((0x700)) '\x30\x23\0\x40\x01\0\0\0'
+        cfg_patch $((0x930)) 'ignored-by-sequential-VM'
+        cfg_patch 3090 '\0\xa1\x40\xa1\x48\xa1'
+        timeout 10 build/inchiki "$pe" </dev/null >"$tmp/out" 2>"$tmp/err" || { cat "$tmp/err" >&2; exit 1; }
+        [[ ! -s $tmp/err ]]
+        printf 'indirect=2 args=8 sum=324' |cmp - "$tmp/out"
+        change $((0x700)) '\x31' 'volatile metadata address'
+        change $((0x700)) '\0\x80' 'volatile metadata address'
+        change $((0x700)) '\0\x10' 'load configuration protection'
+        change $((0x700)) '\0\x30' 'load configuration protection'
+        change $((0x700)) '\x04\x20' 'load configuration overlap'
+        change $((0x700)) '\0\x23' 'volatile metadata overlaps Guard CF'
+        change $((0x700)) '\x24\x23' 'volatile metadata overlaps Guard CF'
+        change $((0x700)) '\x44\x21' 'volatile metadata overlaps Guard CF'
+        change $((0x708)) '\x01' 'unsupported load configuration field'
+        change $((0x913)) '\x01' 'Guard CF target'
+        echo "$arch checked volatile VA without weakening guarded targets"
+    fi
 done
 # Metadata is checked before the first call, including the very last row.
 # Directory sizes here refer to the immutable manyframes fixtures only.

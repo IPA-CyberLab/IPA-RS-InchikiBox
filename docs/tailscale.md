@@ -625,3 +625,5 @@ IPv6 対応の自作システムサービスで、別途保管した 1.106.6 両
 ### IPv6 の経路照会を追加したサービスでの確認
 
 2026-12-29。両 ISA の自作 iphlpsvc と msiserver で ::1/128 の照会を試験した。手元の Linux x86-64 で、公式 1.106.6 MSI を読み取り専用とした上で `--install-service` による導入を再試験。自作クライアントとサービスの全 4 組が 28 件処理、36 件スキップ後に手順 337 の `Wix4QueryNativeMachine_X64` または `Wix4QueryNativeMachine_A64` で 50（`no-approved-dll`）を返した。状態の先頭 262144 バイトは変更なし。公式 DLL の実行、製品の登録、外部接続は行っていない。
+
+2026-12-29。手順 337 の x64 DLL で見た Load Config の非ゼロの volatile 情報に対応する [自作 DLL の検証](results.md#x64-の追加情報を持つ保護付き-dll) を追加。実 DLL の参照先やコードの挙動は未確認。公式 1.106.6 MSI に対して自作 PE での通常の導入依頼を両 ISA、両 msiserver の 4 組で再実行し、手順 337 で 50、`no-approved-dll` を確認。承認対象は広げていない。
