@@ -18,7 +18,7 @@ typedef struct {
     CfbChain strings;
     u32 offsets[MsiStrings + 1];
     u32 bytes, page, tables[MsiTables];
-    u32 started, info, schema;
+    u32 started, info, schema, tail;
     u8 small[4096], temp[MsiStringMax * 4];
 } MsiCatalog;
 static u32 msi_media_error(const CfbCursor *c) {
@@ -96,14 +96,17 @@ static int msi_load_ref(MsiCatalog *s, MsiData *db, unsigned id) {
         }
     }
     MsiText text;
-    unsigned used = db->used;
-    if (!msi_decode_string(db, p, len, s->page, &text)) {
-        db->used = used;
+    unsigned used = db->used, tail = s->tail;
+    int decoded = msi_catalog_string(db, &s->tail, p, len, s->page, &text);
+    if (decoded <= 0) {
+        if (decoded < 0)
+            s->cf.limit = 1;
         return 0;
     }
     for (unsigned i = 1; i < db->ids; i++)
         if (msi_same(db->strings[i], text)) {
             db->used = used;
+            s->tail = tail;
             return 0;
         }
     db->strings[id] = text;
@@ -129,9 +132,12 @@ static int msi_catalog_schema(MsiCatalog *s, MsiData *db) {
         cn / 8 > MsiColumns * (n / 2))
         return 0;
     unsigned rows = cn / 8;
-    return msi_load_column(s, db, names, n / 2) && msi_load_column(s, db, cols, rows) &&
-           msi_load_column(s, db, cols + 4 * rows, rows) &&
-           msi_definitions(db, names, n, cols, cn, 1);
+    if (!msi_load_column(s, db, names, n / 2) || !msi_load_column(s, db, cols, rows) ||
+        !msi_load_column(s, db, cols + 4 * rows, rows) ||
+        !msi_definitions(db, names, n, cols, cn, 1))
+        return 0;
+    s->tail = (n + cn) / 2;
+    return 1;
 }
 static int msi_binary_layout(const MsiTable *t) {
     return t->count == 2 && t->keys == 1 && t->stride == 4 &&

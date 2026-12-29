@@ -45,6 +45,12 @@ for arch in x86_64 aarch64; do
     reject 'PE too large' --large-exe "tests/zeroimage/$arch.exe" "$pe"
     # .payload and the late function have high RVAs even after compaction.
     change 272 '\0\x40\0\x02\x04\0\x80\0' 'resource directory quota'
+    # A quota error must still reach the broker under a smaller stack
+    # cap. Optional mappings can leave little stack growth on native Linux.
+    (
+        if (( $(ulimit -S -s) > 240 )); then ulimit -S -s 240; fi
+        reject 'resource directory quota' --large-exe "$dir/invalid.exe"
+    )
     # Removing X from .zlate is visible to the program's VirtualQuery
     # before it calls the function. Its own protection assertion exits 20.
     cp "$pe" "$dir/read-only.exe"

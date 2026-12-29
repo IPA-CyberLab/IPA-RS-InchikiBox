@@ -4,9 +4,15 @@
 enum { ResourceNodes = 4096, ResourceNameUnits = 127, StringType = 6 };
 #define ResourceFlag 0x80000000u
 typedef struct {
+    u32 first, end;
+} ResourceSpan;
+typedef struct {
     const u8 *base;
     unsigned rva, size, nodes, metadata_end, data_start;
-    u8 used[ImageLimit / 32];
+    // The root has one span. Each counted child contributes exactly
+    // one directory or data entry, independent of the RVA or payload size.
+    unsigned spans;
+    ResourceSpan used[ResourceNodes + 1];
 } ResourceCheck;
 static unsigned resource_count(const u8 *table) {
     return decode(table + 12, 2) + decode(table + 14, 2);
@@ -18,16 +24,33 @@ static const u8 *resource_range(ResourceCheck *check, u32 pos, unsigned n) {
         check->metadata_end = pos + n;
     return check->base + pos;
 }
+// Sorted, disjoint, half-open byte intervals. A name need only probe
+// the first entry whose end is past its start, even at a half-word offset.
+static unsigned resource_slot(const ResourceCheck *check, unsigned first) {
+    unsigned low = 0, high = check->spans;
+    while (low < high) {
+        unsigned mid = low + (high - low) / 2;
+        if (check->used[mid].end <= first)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+    return low;
+}
 static void resource_words(ResourceCheck *check, u32 pos, unsigned n) {
     if (pos & 3)
         fail("resource alignment", pos);
     resource_range(check, pos, n);
-    for (unsigned i = pos; i < pos + n; i += 4) {
-        unsigned bit = 1u << ((i >> 2) & 7);
-        if (check->used[i >> 5] & bit)
-            fail("overlapping resource metadata", i);
-        check->used[i >> 5] |= bit;
-    }
+    unsigned at = resource_slot(check, pos);
+    if (at < check->spans && check->used[at].first < pos + n)
+        fail("overlapping resource metadata", pos);
+    if (check->spans >= ResourceNodes + 1)
+        fail("resource metadata quota", pos);
+    if (at < check->spans)
+        memmove(check->used + at + 1, check->used + at,
+                (check->spans - at) * sizeof(*check->used));
+    check->used[at] = (ResourceSpan){pos, pos + n};
+    ++check->spans;
 }
 static void string_block(const u8 *p, unsigned size) {
     // A STRINGTABLE block has exactly sixteen counted UTF-16 strings.
@@ -82,10 +105,11 @@ static void resource_tree(ResourceCheck *check, unsigned pos, unsigned level, u3
             if (names_only) {
                 // A name may be interned by several tables. Never allow
                 // the string to alias a directory or a data entry.
-                for (unsigned j = at; j < end; j += 2) {
-                    if (check->used[j >> 5] & (1u << ((j >> 2) & 7)))
-                        fail("overlapping resource name", j);
-                    if (j > at && !decode(check->base + j, 2))
+                unsigned slot = resource_slot(check, at);
+                if (slot < check->spans && check->used[slot].first < end)
+                    fail("overlapping resource name", at);
+                for (unsigned j = at + 2; j < end; j += 2) {
+                    if (!decode(check->base + j, 2))
                         fail("embedded NUL in resource name", j);
                 }
                 if (last && !ordered_names(last, s))
@@ -116,8 +140,7 @@ static void validate_resources(Module *m) {
     unsigned rva = m->dir[2], size = m->size[2];
     if (!size)
         return;
-    // ResourceCheck.used covers at most ImageLimit bytes regardless
-    // of the size of the executable that contains this directory.
+    // The payload limit is independent of the metadata entry count.
     if (size > ImageLimit)
         fail("resource directory quota", size);
     if ((rva & 3) || rva >= m->extent || size > m->extent - rva)
@@ -129,8 +152,7 @@ static void validate_resources(Module *m) {
     check.base = image_table(m, rva, size);
     check.rva = rva;
     check.size = check.data_start = size;
-    check.nodes = check.metadata_end = 0;
-    memset(check.used, 0, (size + 31) / 32);
+    check.nodes = check.spans = check.metadata_end = 0;
     resource_tree(&check, 0, 0, 0, 0);
     if (check.metadata_end > check.data_start)
         fail("resource payload overlaps metadata", check.data_start);

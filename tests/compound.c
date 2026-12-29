@@ -296,6 +296,50 @@ static void info_set(void) {
 }
 #include "range.h"
 #include "sweep.h"
+static void catalog_storage(void) {
+    extent = make(512);
+    CHECK(open_remote() && remote.tail && remote.tail < 64);
+    unsigned begin = remote.tail;
+    u8 save[128];
+    memcpy(save, db.file, begin * 2);
+    db.used = MsiUnits;
+    MsiTable *table = msi_table(&db, MSI_LITERAL("Metric"));
+    CHECK(table && !msi_catalog_load(&remote, &db, table));
+    CHECK(remote.tail > begin && db.used == MsiUnits);
+    for (unsigned i = 0; i < begin * 2; i++)
+        CHECK(save[i] == db.file[i]);
+
+    memset(&db, 0, sizeof db);
+    memset(&remote, 0, sizeof remote);
+    db.ids = 4;
+    db.used = MsiUnits - 1;
+    remote.page = UTF8;
+    const u8 emoji[] = {0xf0, 0x9f, 0x98, 0x80};
+    memcpy(remote.small, emoji, 4);
+    memcpy(remote.small + 4, emoji, 4);
+    remote.small[8] = 'A';
+    remote.offsets[2] = 4;
+    remote.offsets[3] = 8;
+    remote.bytes = remote.offsets[4] = 9;
+    // Before schema validation the entire staging area is reserved.
+    CHECK(!msi_load_ref(&remote, &db, 1) && remote.cf.limit);
+    CHECK(db.used == MsiUnits - 1 && !remote.tail && !db.strings[1].n);
+    remote.cf.limit = 0;
+    remote.tail = MsiUnits - 3;
+    CHECK(msi_load_ref(&remote, &db, 1) && db.strings[1].n == 2);
+    CHECK(db.strings[1].s[0] == 0xd83d && db.strings[1].s[1] == 0xde00);
+    CHECK(db.used == MsiUnits - 1 && remote.tail == MsiUnits - 1);
+    CHECK(!msi_load_ref(&remote, &db, 2) && remote.cf.limit);
+    CHECK(!db.strings[2].n && remote.tail == MsiUnits - 1);
+    CHECK(msi_load_ref(&remote, &db, 3) && db.used == MsiUnits);
+    remote.cf.limit = 0;
+    remote.tail = begin;
+    CHECK(!msi_load_ref(&remote, &db, 2) && !remote.cf.limit); // duplicate
+    CHECK(remote.tail == begin && db.used == MsiUnits && !db.strings[2].n);
+    remote.small[7] = 'X';
+    CHECK(!msi_load_ref(&remote, &db, 2) && !remote.cf.limit);
+    CHECK(remote.tail == begin && db.used == MsiUnits && !db.strings[2].n);
+}
 void boot(void) {
     catalog();
     info_set();
@@ -304,6 +348,7 @@ void boot(void) {
     western_strings();
     composite_keys();
     remote_table();
+    catalog_storage();
     for (unsigned sector = 512; sector <= 4096; sector *= 8) {
         sweep_test(sector);
         unsigned length = make(sector);

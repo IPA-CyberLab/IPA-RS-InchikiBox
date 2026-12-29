@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/slicework
+for arch in x86_64 aarch64; do
+    out=build/slicework/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    llvm-dlltool -m "$m" -d tests/slicework/kernel32.def -l "$out.lib"
+    clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -Wno-unused-function -ffreestanding -nostdinc \
+        -fno-stack-protector -c tests/slicework/client.c -o "$out.obj"
+    clang --target="$arch-windows-msvc" -nostdinc -c tests/slicework/entry.S -o "$out-entry.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-entry.obj" "$out.lib"
+done
+(cd build/slicework && sha256sum *.exe >SHA256SUMS)
+cmp tests/slicework/SHA256SUMS build/slicework/SHA256SUMS

@@ -268,6 +268,10 @@ for arch in x86_64 aarch64; do
     change "$((root+0x0e))" '\xff\xff' 'invalid resource directory'
     change "$((root+0x10))" '\xff\xff\xff\xff' 'resource bounds'
     change "$((root+0x14))" '\0\0\0\x80' 'overlapping resource metadata'
+    # Both counts are valid string lengths, but are part of the root
+    # directory. Cover both halves of a word in the interval index.
+    change "$((root+0x10))" '\x0c\0\0\x80' 'overlapping resource name'
+    change "$((root+0x10))" '\x0e\0\0\x80' 'overlapping resource name'
     change "$((root+0x14))" '\x29\0\0\x80' 'resource alignment'
     change "$((root+0x20))" '\x06\0\0\0' 'unsorted resource ID'
     change "$((root+0x84))" '\0\1\0\0' 'resource name or level flag'

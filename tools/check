@@ -32,6 +32,7 @@ tests/lookup-faults
 tests/current-peb
 tests/resume-faults
 tests/guest-stacks
+timeout 160 tests/startup-slices
 tests/install-option
 tests/installer-only
 tests/installer-slices

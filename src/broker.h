@@ -252,6 +252,25 @@ static void respond(Channel *c) {
 #include "desk.h"
 // Never share credits across pipes, processes, or repeated DLL loads.
 // Arm this schedule only after the installer's media read phase is sealed.
+// No desktop or installer credit can be spent by this worker. A program
+// starts with one ticket. A second request cannot reuse a previous serial,
+// change the owner or extend CPU time, IPC, memory or the wall deadline.
+static unsigned program_issued;
+static int next_program_slice(unsigned owner, const Message *m, u64 now) {
+    if (m->op != NextProgramSlice || interactive || !program_issued ||
+        program_slices > InstallSlices || program_issued >= program_slices ||
+        now - session_start >= InstallSeconds * 1000000000ul ||
+        m->a != program_issued + 1 || m->value != (u64)program_issued * StepBurst ||
+        m->n || m->b || m->c || m->inherit)
+        return 0;
+    if (deferred.slot) {
+        if (!program_worker(owner) || owner >= clients || program_phase != ProgramRunning)
+            return 0;
+    } else if (owner || clients != 1 || state_path || media_path || install_slices)
+        return 0;
+    ++program_issued;
+    return 1;
+}
 static u32 issued_slice;
 static int next_install_slice(unsigned owner, const Message *m, u64 now) {
     if ((!installer_only && !split_network) || service_clients() != (split_network ? 3u : 2u) ||
@@ -629,6 +648,13 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
+    if (m->op == NextProgramSlice) {
+        if (!next_program_slice(i, m, monotonic()))
+            fail("denied program slice", i);
+        m->value = program_issued;
+        respond(c);
+        return;
+    }
     if (m->op == NextInstallSlice) {
         if (!next_install_slice(i, m, monotonic()))
             fail("denied installer slice", i);
@@ -897,7 +923,8 @@ static void report_install_usage(unsigned slot, unsigned status, const long *r) 
     if (slot == 1)
         report_query_policy(0);
     UsageLine line = {0};
-    usage_text(&line, slot == 2 ? "inchiki: usage network" :
+    usage_text(&line, program_worker(slot) ? "inchiki: usage program" :
+               slot == 2 ? "inchiki: usage network" :
                slot ? "inchiki: usage installer" : "inchiki: usage client");
     usage_number(&line, " elapsed-ns=", elapsed);
     usage_number(&line, " user-us=", (u64)r[0] * 1000000 + r[1]);
@@ -906,6 +933,8 @@ static void report_install_usage(unsigned slot, unsigned status, const long *r) 
         usage_number(&line, " maxrss-kib=", r[4]);
     if (slot == 1)
         usage_number(&line, " issued=", issued_slice);
+    if (program_worker(slot))
+        usage_number(&line, " issued=", program_issued);
     if (status & 127)
         usage_number(&line, " signal=", status & 127);
     else
@@ -1011,10 +1040,10 @@ static _Noreturn void broker(void) {
             install_progress();
         int input = -1;
         u64 limit = ~0ul;
-        if (install_slices) {
+        if (install_slices || program_slices) {
             limit = session_start + InstallSeconds * 1000000000ul;
             if (monotonic() >= limit)
-                fail("installer deadline", InstallSeconds);
+                fail(install_slices ? "installer deadline" : "program deadline", InstallSeconds);
         }
         if (interactive) {
             limit = session_start + Lifetime * 1000000000ul;
@@ -1227,8 +1256,10 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             fail("unsafe stdio", fd);
     }
     // Cap CPU seconds per process. Guest memory is further bounded by the VM.
-    if (!cap_resource(0, install_slices ? 1 : interactive ? 30 : 2) || !cap_resource(9, 32ul << 20))
+    if (!cap_resource(0, (install_slices || program_slices) ? 1 : interactive ? 30 : 2) ||
+        !cap_resource(9, 32ul << 20))
         fail("resource limits", 0);
+    program_issued = !!program_slices;
     session_start = monotonic();
     // All local system objects have one creation time, including the
     // addresses observed by both client workers and Windows services.

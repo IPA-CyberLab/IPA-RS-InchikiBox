@@ -19,7 +19,7 @@ typedef struct {
 } Allowance;
 static int interactive;
 // The fixed total includes the initial slice. Zero means ordinary limits.
-static unsigned install_slices;
+static unsigned install_slices, program_slices;
 static Allowance instructions = {.left = StepBurst};
 static inline int debit(Allowance *a, u32 cost) {
     if (!cost || cost > a->left)

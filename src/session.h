@@ -263,7 +263,8 @@ enum {
     NextInstallSlice,
     ReadCodePage,
     RunInstallProgram,
-    LastRequest = RunInstallProgram,
+    NextProgramSlice,
+    LastRequest = NextProgramSlice,
     Chunk = 256
 };
 enum {

@@ -37,7 +37,10 @@ typedef struct {
 typedef struct {
     MsiInfo summary;
     Cfb book;
-    u8 file[CfbBytes];
+    union {
+        u8 file[CfbBytes];
+        u16 schema_storage[CfbBytes / 2];
+    };
     u16 pool[MsiUnits];
     unsigned used, ids, count, refs;
     MsiText strings[MsiStrings];
@@ -118,9 +121,13 @@ static int msi_stream(const Cfb *c, MsiText name, const u8 **data, unsigned *byt
     }
     return 1;
 }
-static int msi_decode_string(MsiData *db, const u8 *bytes, unsigned n, unsigned page,
-                             MsiText *out) {
-    unsigned start = db->used;
+// Keep earlier strings immovable, including across a failed decode.
+// -1 distinguishes a full bank from a malformed reference or encoding.
+static int msi_decode_bank(u16 *pool, unsigned *count, const u8 *bytes, unsigned n, unsigned page,
+                           MsiText *out) {
+    unsigned start = *count, at = start;
+    if (at > MsiUnits)
+        return 0;
     while (n) {
         unsigned used = 1;
         u32 ch = *bytes;
@@ -130,20 +137,39 @@ static int msi_decode_string(MsiData *db, const u8 *bytes, unsigned n, unsigned 
             ch = decode_utf8(bytes, n, &used);
         else if (ch > 127 && (page != 1252 || ch < 0xa0))
             return 0; // The printable Latin-1 range in Windows-1252 is identical.
-        if (!ch || ch > 0x10ffff || (ch >= 0xd800 && ch <= 0xdfff) || !used || used > n ||
-            db->used + 1 + (ch >= 65536) > MsiUnits)
+        if (!ch || ch > 0x10ffff || (ch >= 0xd800 && ch <= 0xdfff) || !used || used > n)
             return 0;
+        if (at + 1 + (ch >= 65536) > MsiUnits)
+            return -1;
         if (ch >= 65536) {
             ch -= 65536;
-            db->pool[db->used++] = 0xd800 + (ch >> 10);
+            pool[at++] = 0xd800 + (ch >> 10);
             ch = 0xdc00 + (ch & 1023);
         }
-        db->pool[db->used++] = ch;
+        pool[at++] = ch;
         bytes += used;
         n -= used;
     }
-    *out = (MsiText){db->pool + start, db->used - start};
-    return out->n <= MsiStringMax;
+    if (at - start > MsiStringMax)
+        return 0;
+    *out = (MsiText){pool + start, at - start};
+    *count = at;
+    return 1;
+}
+static int msi_decode_string(MsiData *db, const u8 *bytes, unsigned n, unsigned page,
+                             MsiText *out) {
+    return msi_decode_bank(db->pool, &db->used, bytes, n, page, out) == 1;
+}
+// Local databases retain their complete file. For external media the
+// raw workspace retains only the two validated schema streams. Never
+// allocate a spill string before both streams are in their final place.
+static int msi_catalog_string(MsiData *db, unsigned *tail, const u8 *p, unsigned len,
+                              unsigned page, MsiText *out) {
+    _Static_assert(MsiUnits * 2 == CfbBytes, "catalog bank");
+    int result = msi_decode_bank(db->pool, &db->used, p, len, page, out);
+    if (result < 0 && *tail)
+        result = msi_decode_bank(db->schema_storage, tail, p, len, page, out);
+    return result;
 }
 static int msi_strings(MsiData *db) {
     const u8 *pool, *data;

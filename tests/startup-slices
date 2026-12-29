@@ -1,0 +1,34 @@
+#!/bin/bash
+# Compare one immutable PE per architecture with one, two and three
+# million-instruction budgets. No clock-based timing assertions here.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+(cd tests/slicework && sha256sum --strict --quiet -c SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+expect() {
+    local rc=0 reason=$1
+    shift
+    timeout 30 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/log" || rc=$?
+    if [[ -z $reason ]]; then
+        [[ $rc == 0 && ! -s $work/log ]]
+        printf 'loops=1200000' | cmp - "$work/out"
+    else
+        [[ $rc == 255 && ! -s $work/out ]]
+        grep -Fq -- "$reason" "$work/log"
+    fi
+}
+for cpu in x86_64 aarch64; do
+    pe=tests/slicework/$cpu.exe
+    for number in 0 1 9 12 +2 -2 2a 02; do
+        expect 'one count from 2 to 8' --startup-slices "$number" "$pe"
+    done
+    expect 'one count from 2 to 8' --startup-slices 2 --startup-slices 4 "$pe"
+    expect 'one transient process' --startup-slices 3 --session "$pe" "$pe"
+    expect 'instruction limit' "$pe"
+    expect 'instruction limit' --startup-slices 2 "$pe"
+    expect '' --startup-slices 3 "$pe"
+    expect 'instruction limit' --startup-slices 8 --args private "$pe"
+    echo "Startup guest=$cpu one, two, three and eight slice limits verified"
+done

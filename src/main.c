@@ -608,6 +608,15 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--startup-slices")) {
+            const char *arg = (const char *)files[1];
+            if (program_slices || count < 3 || arg[0] < '2' || arg[0] > '0' + InstallSlices || arg[1])
+                fail("--startup-slices needs one count from 2 to 8", 0);
+            program_slices = arg[0] - '0';
+            files += 2;
+            count -= 2;
+            continue;
+        }
         if (same_option((char *)files[0], "--install-slices")) {
             const char *arg = (const char *)files[1];
             if (install_slices || arg[0] < '2' || arg[0] > '0' + InstallSlices || arg[1])
@@ -832,7 +841,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--startup-slices N] [--installer-only] [--install-slices N [--install-usage] [--retain-msi-dlls] [--install-catalog]] [--assign-msi PACKAGE_GUID] [--msi-program[-bare] TYPE ACTION GUEST_EXE SIZE SHA256 ARGS] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "
@@ -897,6 +906,10 @@ void boot(long *args) {
             select_volume_program(i);
         set_arguments(i, suffix[i]);
     }
+    if (program_slices && !permit &&
+        (processes != 1 || total_libraries || desktop || interactive || service_mode ||
+         state_path || media_path || inspect_state || inspect_action || install_slices))
+        fail("--startup-slices requires one transient process or an approved deferred program", 0);
     if (permit && (!assigned_package[0] || !install_service || start_installed ||
                    !permit_program(permit, processes, bare_program)))
         fail("invalid deferred program approval", 0);
@@ -944,6 +957,10 @@ void boot(long *args) {
         if (install_slices)
             instructions.serial = 1;
     }
+    if (program_slices && (program_worker(slot) || (!deferred.slot && !slot)))
+        instructions.serial = 1;
+    else
+        program_slices = 0;
     if (paged_exe || program_worker(slot))
         receive_main_image(&set->image, PagedExeLimit, 1);
     load_set(&set->image, set->dlls);
@@ -985,7 +1002,19 @@ static void thread_boundary(void) {
 }
 _Static_assert(COM_GATE + ComKinds * ComSlotCount * GateStride <= GUARD_CHECK,
                "guard and COM entry points cannot overlap");
-static void advance_install_slice(void) {
+static void advance_instruction_slice(void) {
+    if (program_slices) {
+        if (!instructions.serial || instructions.serial >= program_slices || instructions.left ||
+            instructions.spent != instructions.serial * StepBurst)
+            fail("instruction limit", pc);
+        Message ticket = {.op = NextProgramSlice, .a = instructions.serial + 1,
+                          .value = instructions.spent};
+        if (rpc(&ticket) != instructions.serial + 1)
+            fail("program slice mismatch", instructions.serial);
+        ++instructions.serial;
+        instructions.left = StepBurst;
+        return;
+    }
     if (!instructions.serial || instructions.serial >= install_slices ||
         !reserved_action_library || !borrowed_package || instructions.left ||
         instructions.spent != instructions.serial * StepBurst)
@@ -1034,7 +1063,7 @@ static int dispatch_special(void) {
 }
 static void instruction(void) {
     if (!instructions.left)
-        advance_install_slice();
+        advance_instruction_slice();
     if (!debit(&instructions, 1))
         fail("instruction limit", pc);
     fault_pc = pc;

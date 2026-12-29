@@ -3146,3 +3146,9 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 2026-12-29。`tools/host && tests/install-environment` と `tools/unit` 内の `envunit`、`deploy`、`volumeimage`。本体 `af9cc4ddb204c13a6b4697527b7da0718d317652be0f33462b20624857fa41e5`。Linux x86-64 上で自作 MSI `tests/msienvpath/PACKAGES.sha256` の両版をインストールし、それぞれ AMD64 / ARM64 のプロセスで再読込に成功した。Path の照会、ローカル変更、機械レジストリへの書き込み拒否、別スコープの初期値、既存の 8 値と 3 コンポーネントを確認。形式不正・対象外・区切り・未知のディレクトリ・未知のアクションの各試験でボリューム全体のハッシュが不変。ARM64 向け本体はクロスビルドと静的監査まで。ゲストの参照コードは `tests/msienvpath/SHA256SUMS` で固定した。
 
 `c17d5907` の両 Linux CI は `tests/mailbox.c` のローカル試験用フラグとインストーラーの許可情報の名前衝突でコンパイルに失敗した。メールボックス側の名前を変更し、同じ配送条件を再試験した。
+
+2026-12-29。Linux x86-64 上で `tools/host && tests/startup-slices` と `tools/unit` の boundary を実施。本体 SHA-256 `81cbf0e3673cc1d654f0abf5bae5df6b8c6cf4fa8d5fa13884723ac3ec99deeb`。自作の同一 PE（`tests/slicework/SHA256SUMS`）の AMD64 / ARM64 版とも既定と 2 区間では上限停止、3 区間で出力 `loops=1200000`、終了 0。長いループは 8 区間で上限停止。初期値・重複・範囲外の入力、別プロセスによる要求、再送、期限超過も拒否した。
+
+2026-12-29。`tools/unit` の compound でスキーマ領域の不変性、UTF-8 の補助文字、未検証時の拒否、重複、不正な符号化と容量の境界を検証。Linux x86-64 で両 ISA の `tests/install-environment`、`tests/install-program`、`tests/startup-slices`、`tests/installer-slices`、`tests/install-tenants` の 128 MiB の各構成に合格。ARM64 向け本体はクロスビルドと静的監査まで。
+
+2026-12-29。`4581dacb` の両 Linux CI は `tests/large-image` で不正なリソース長の診断前にワーカーがシグナル 11 で停止。Linux x86-64 でスタックを 240 KiB にすると同じ現象を再現した。変更前の LLVM 18.1.3 `-O2 -fstack-usage` で `validate_resources` は 262232 バイト。修正後の本体 `7882408e2b59ae6fbe7792be7ed02850e31e2a81d5ae921e257482f4ae0525d1` は `tools/host && tests/large-image && tests/negative && tests/app-settings` に合格。AMD64 / ARM64 の両 PE でこの低い上限でも理由付きの拒否、リソースの境界と 2 バイトずれた名前の拒否を確認。ARM64 向けは本体のクロスビルドと静的監査まで。

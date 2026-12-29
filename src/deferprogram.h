@@ -12,7 +12,7 @@ static int program_permitted(unsigned op) {
         return op == ReadImage;
     if (program_phase != ProgramRunning)
         return 0;
-    return op == ReadCodePage || op == ProcessFinished || op == Output || op == ErrorOutput ||
+    return op == ReadCodePage || op == NextProgramSlice || op == ProcessFinished || op == Output || op == ErrorOutput ||
            op == Timestamp || op == FileTimeNow || op == PublishThread || op == RetireThread;
 }
 static int valid_program_source(void) {
