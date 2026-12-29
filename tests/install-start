@@ -22,10 +22,11 @@ cleanup() {
 }
 trap cleanup EXIT
 expect() {
-    local status=$1 text=$2 rc=0
+    local status=$1 text=$2 rc=0 diag="${action_error:-}"
     shift 2
     timeout 24 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/diag" || rc=$?
-    if [[ -s $dir/diag || $rc != "$status" ]] || ! printf '%s' "$text" | cmp -s - "$dir/out"; then
+    if [[ $rc != "$status" ]] || ! printf '%s' "$diag" | cmp -s - "$dir/diag" ||
+        ! printf '%s' "$text" | cmp -s - "$dir/out"; then
         echo "MSI startup expected status=$status actual=$rc" >&2
         head -c256 "$dir/diag" >&2
         head -c256 "$dir/out" >&2
@@ -74,10 +75,13 @@ for arch in x86_64 aarch64; do
         before=$(sha256sum "$v")
         header=$(head -c262144 "$v"|sha256sum)
         expect 1 'MsiInstallProduct=50' "${launch[@]}" --install-service "$client" "$server"
-        for bad in passive unknown nostart delete reserved; do
+        for bad in passive nostart delete reserved; do
             expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$dir/$bad-$arch.msi" \
                 "${call[@]}" "$job"
         done
+        action_error=$'MSI action=XtartServices sequence=5900 type=0 status=50 done=6 skipped=0\n' \
+            expect 1 'MsiInstallProduct=50' "${state[@]}" --msi-media "$dir/unknown-$arch.msi" \
+                "${call[@]}" "$job"
         expect 1 'MsiInstallProduct=1603' "${launch[@]}" --install-start-service "$client" "$server" "$job"
         [[ $(sha256sum "$v") == "$before" ]]
         expect 1 'MsiInstallProduct=1603' "${launch[@]}" "${call[@]}" "$dir/job.exe"

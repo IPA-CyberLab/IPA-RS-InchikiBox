@@ -1,0 +1,66 @@
+#!/bin/bash
+# Only our synthetic service package. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,scquery,services} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiquiet/PACKAGES.sha256 ]]; then tools/author-msi --quiet-script; fi
+cmp build/msiquiet/PACKAGES.sha256 tests/msiquiet/PACKAGES.sha256
+(cd build/msiquiet && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu quiet test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{39624B02-2537-4CFC-B099-7CD1B99C281E}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{CDECB441-797B-49C2-B078-6270CA6AD845}'
+    fi
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/quiet --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msiquiet/$cpu/Files.msi" "$file"
+    # Alter only our own declarations. Do not execute the synthetic
+    # action at 1502. Its condition must be evaluated after KeepName.
+    sed 's/NOT HELD/NOT NONE/' "$file" >"$file.action"
+    sed 's/MOVEIT/NOT NO/' "$file" >"$file.move"
+    sed 's/InstallUISequence/InstallUXSequence/' "$file" >"$file.unknown"
+    sed 's/\\job\.exe"/\\bad.exe"/' "$file" >"$file.condition"
+    chmod 0400 "$file" "$file".*
+    opts=("${state[@]}" --assign-msi "$guid" --msi-media)
+    expect 1 'MsiInstallProduct=50' "${opts[@]}" "$file.action" "${caller[@]}"
+    grep -q '^MSI action=LaterAction sequence=1502 type=3137 status=50' "$work/log"
+    expect 1 'MsiInstallProduct=50' "${opts[@]}" "$file.move" "${caller[@]}"
+    grep -q '^MSI action=LateChange sequence=1503 type=51 status=50' "$work/log"
+    expect 1 'MsiInstallProduct=50' "${opts[@]}" "$file.unknown" "${caller[@]}"
+    expect 1 'MsiInstallProduct=50' "${opts[@]}" "$file.condition" "${caller[@]}"
+    grep -q '^MSI action=InstallFiles sequence=4000 type=0 status=50' "$work/log"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+    expect 0 'MsiInstallProduct=0' "${opts[@]}" "$file" "${caller[@]}"
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    echo "MSI $cpu quiet execution kept the authored order and rejected unknown or active effects"
+done

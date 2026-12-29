@@ -39,7 +39,10 @@ static int msi_file_sequence(MsiPlan *plan) {
         if (!msi_same(msi_field(plan, t, r, 0), steps[first + i]))
             return 0;
         int seq = msi_int(t, r, 2);
-        unsigned condition = msi_condition(plan->session, msi_field(plan, t, r, 1));
+        // The service evaluated this condition in sequence. A later
+        // property setter may already have changed its operands.
+        unsigned condition = plan->costed ? 1 :
+            msi_condition(plan->session, msi_field(plan, t, r, 1));
         if (seq <= previous || (condition != 1 && condition != ConditionNone))
             return 0;
         previous = seq;
@@ -130,6 +133,63 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
     }
     return msi_plan_error("file-sequence", 50);
 }
+// Form the service transaction from the active suffix. Preserve the
+// original order of required actions. A condition may suppress a row,
+// never the checks on required actions or the tables that support them.
+// Stop on the first unsupported active action before changing the volume.
+static u32 msi_service_script(MsiPlan *p) {
+    static const MsiText standard[] = {
+        MSI_LITERAL("InstallValidate"), MSI_LITERAL("InstallInitialize"),
+        MSI_LITERAL("StopServices"), MSI_LITERAL("DeleteServices"),
+        MSI_LITERAL("InstallFiles"), MSI_LITERAL("InstallServices"),
+        MSI_LITERAL("StartServices"), MSI_LITERAL("RegisterProduct"),
+        MSI_LITERAL("InstallFinalize")};
+    MsiTable *t = p->sequence;
+    unsigned output = p->leading, completed = 0, skipped = 0;
+    for (unsigned i = p->leading; i < p->ordered; i++) {
+        unsigned row = p->order[i];
+        MsiText name = msi_field(p, t, row, 0);
+        unsigned match = msi_condition(p->session, msi_field(p, t, row, 1));
+        unsigned kind = 0;
+        u32 status = 0;
+        p->action_stop = 0;
+        int core = msi_table_named(name, standard, sizeof standard / sizeof(*standard));
+        if (match == ConditionError)
+            status = 13;
+        else if (i - p->leading < 2 && !msi_same(name, standard[i - p->leading]))
+            status = 50;
+        else if (!match) {
+            if (!core) {
+                skipped++;
+                continue;
+            }
+            status = 50;
+        } else if (core) {
+            if (msi_same(name, MSI_LITERAL("InstallFinalize")) && i + 1 != p->ordered)
+                status = 50;
+            else
+                p->order[output++] = row;
+        } else {
+            // An immediate setter changes the context of later conditions.
+            // Never dispatch a DLL or an executable while planning.
+            MsiTable *custom;
+            unsigned index;
+            status = msi_custom_row(p, name, &kind, &custom, &index);
+            if (status == 1626)
+                status = 50;
+            if (!status)
+                status = msi_custom_setter(p, custom, index, kind);
+            if (!status && (p->session->cost_step != CostDone || p->session->restart_flags))
+                status = 50;
+        }
+        if (status)
+            return msi_sequence_error(name, msi_int(t, row, 2), kind, status, completed, skipped,
+                                      p->action_stop);
+        completed++;
+    }
+    p->ordered = output;
+    return 0;
+}
 static u32 msi_run_install(MsiSession *session) {
     if (package_machine & StagePackageFiles)
         return 5;
@@ -176,6 +236,8 @@ static u32 msi_run_install(MsiSession *session) {
         return 50;
     if (install_service) {
         u32 status = msi_cost_sequence(&plan);
+        if (!status)
+            status = msi_service_script(&plan);
         if (status)
             return status;
     }
@@ -186,6 +248,8 @@ static u32 msi_run_install(MsiSession *session) {
         if (!plan.compressed || !msi_table_set(&plan))
             return msi_plan_error(plan.compressed ? "table-set" : "compression", 50);
         for (unsigned i = 0; i < plan.db->count; i++) {
+            if (msi_inactive_table(&plan, plan.db->tables[i].name))
+                continue;
             u32 status = msi_catalog_load(msi_external, plan.db, plan.db->tables + i);
             if (status)
                 return msi_plan_error("table-load", status);

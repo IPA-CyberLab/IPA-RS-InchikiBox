@@ -33,7 +33,8 @@ static u32 msi_launch_conditions(MsiPlan *p) {
     return 0;
 }
 #include "msiactiondll.h"
-static u32 msi_custom_action(MsiPlan *p, MsiText name, unsigned *kind) {
+static u32 msi_custom_row(MsiPlan *p, MsiText name, unsigned *kind, MsiTable **out,
+                          unsigned *index) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("CustomAction"));
     if (!t)
         return 1626;
@@ -52,16 +53,29 @@ static u32 msi_custom_action(MsiPlan *p, MsiText name, unsigned *kind) {
     // execute sequence runs normally. DLL actions require an approved image.
     if (t->count == 5 && msi_raw(t, i, 4) && msi_int(t, i, 4))
         return 50;
-    if (mode == 1 || mode == 257)
-        return msi_immediate_dll(p, msi_field(p, t, i, 2), msi_field(p, t, i, 3));
+    *out = t;
+    *index = i;
+    return 0;
+}
+static u32 msi_custom_setter(MsiPlan *p, const MsiTable *t, unsigned i, unsigned mode) {
     if (mode != 51 && mode != 307)
         return 50;
     MsiText key = msi_field(p, t, i, 2);
     if (!msi_name(key))
         return MsiInvalid;
     unsigned n;
-    err = msi_expand_property(p->session, msi_field(p, t, i, 3), msi.scratch, MsiStringMax, &n);
+    u32 err = msi_expand_property(p->session, msi_field(p, t, i, 3), msi.scratch, MsiStringMax, &n);
     return err ? err : msi_assign(p->session, key, (MsiText){msi.scratch, n});
+}
+static u32 msi_custom_action(MsiPlan *p, MsiText name, unsigned *kind) {
+    MsiTable *t;
+    unsigned i;
+    u32 err = msi_custom_row(p, name, kind, &t, &i);
+    if (err)
+        return err;
+    if (*kind == 1 || *kind == 257)
+        return msi_immediate_dll(p, msi_field(p, t, i, 2), msi_field(p, t, i, 3));
+    return msi_custom_setter(p, t, i, *kind);
 }
 #include "msipid.h"
 static u32 msi_session_action(MsiPlan *p, MsiText name, unsigned *kind) {
@@ -212,15 +226,57 @@ static u32 msi_execute_actions(MsiPlan *p, MsiText table, int install) {
     }
     return install ? 50 : 0;
 }
+// Only the INSTALL execute sequence is selected by our private service.
+// Names and types still go through schema validation. There is no reason
+// to allocate row storage for a separate administrative, advertisement
+// or dialog sequence at UI level NONE or BASIC.
+static int msi_table_named(MsiText name, const MsiText *names, unsigned count) {
+    for (unsigned i = 0; i < count; i++)
+        if (msi_same(name, names[i]))
+            return 1;
+    return 0;
+}
+static int msi_inactive_table(const MsiPlan *p, MsiText name) {
+    if (!p->costed || !install_service || p->session->restricted ||
+        p->session->index != MsiBooks || (msi_ui_level < 1 || msi_ui_level > 3))
+        return 0;
+    static const MsiText inactive[] = {
+        MSI_LITERAL("AdminExecuteSequence"), MSI_LITERAL("AdminUISequence"),
+        MSI_LITERAL("AdvtExecuteSequence"),  MSI_LITERAL("InstallUISequence"),
+        MSI_LITERAL("Dialog"),        MSI_LITERAL("Control"),     MSI_LITERAL("ControlEvent"),
+        MSI_LITERAL("ListBox"),       MSI_LITERAL("CheckBox"),    MSI_LITERAL("EventMapping"),
+        MSI_LITERAL("TextStyle"),     MSI_LITERAL("RadioButton"), MSI_LITERAL("ControlCondition"),
+        MSI_LITERAL("UIText"),        MSI_LITERAL("_Validation")};
+    return msi_table_named(name, inactive, sizeof inactive / sizeof(*inactive));
+}
 static int msi_table_set(MsiPlan *plan) {
-    const MsiText optional[] = {MSI_LITERAL("Upgrade"),        MSI_LITERAL("CustomAction"),
-                                MSI_LITERAL("Signature"),      MSI_LITERAL("AppSearch"),
-                                MSI_LITERAL("DrLocator"),      MSI_LITERAL("RegLocator"),
-                                MSI_LITERAL("LaunchCondition")};
-    unsigned count = 8 + !!install_service + !!start_installed + !!reserved_action_library;
-    for (unsigned i = 0; i < sizeof(optional) / sizeof(*optional); i++)
-        count += !!msi_table(plan->db, optional[i]);
-    return plan->db->count == count;
+    static const MsiText required[] = {
+        MSI_LITERAL("Property"), MSI_LITERAL("Directory"), MSI_LITERAL("Component"),
+        MSI_LITERAL("Feature"),  MSI_LITERAL("FeatureComponents"), MSI_LITERAL("File"),
+        MSI_LITERAL("Media"),    MSI_LITERAL("InstallExecuteSequence")};
+    static const MsiText optional[] = {
+        MSI_LITERAL("Upgrade"),  MSI_LITERAL("CustomAction"), MSI_LITERAL("Signature"),
+        MSI_LITERAL("AppSearch"), MSI_LITERAL("DrLocator"), MSI_LITERAL("RegLocator"),
+        MSI_LITERAL("LaunchCondition")};
+    MsiData *db = plan->db;
+    for (unsigned i = 0; i < sizeof required / sizeof(*required); i++)
+        if (!msi_table(db, required[i]))
+            return 0;
+    if (!!msi_table(db, MSI_LITERAL("ServiceInstall")) != !!install_service ||
+        !!msi_table(db, MSI_LITERAL("ServiceControl")) != !!start_installed ||
+        !!msi_table(db, MSI_LITERAL("Binary")) != !!reserved_action_library)
+        return 0;
+    for (unsigned i = 0; i < db->count; i++) {
+        MsiText name = db->tables[i].name;
+        if (msi_table_named(name, required, sizeof required / sizeof(*required)) ||
+            msi_table_named(name, optional, sizeof optional / sizeof(*optional)) ||
+            msi_same(name, MSI_LITERAL("ServiceInstall")) ||
+            msi_same(name, MSI_LITERAL("ServiceControl")) ||
+            msi_same(name, MSI_LITERAL("Binary")) || msi_inactive_table(plan, name))
+            continue;
+        return 0;
+    }
+    return 1;
 }
 static u32 msi_sequence_api(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);

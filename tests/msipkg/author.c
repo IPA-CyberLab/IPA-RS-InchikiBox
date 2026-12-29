@@ -120,8 +120,13 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
+#ifdef QUIET_SCRIPT
+#define PACKAGE_X64 "{CDECB441-797B-49C2-B078-6270CA6AD845}"
+#define PACKAGE_A64 "{39624B02-2537-4CFC-B099-7CD1B99C281E}"
+#else
 #define PACKAGE_X64 "{1EB5F323-13E4-4537-A54F-71F1374DB3AD}"
 #define PACKAGE_A64 "{E7528C32-2B87-4F9E-93DD-09FC80C18144}"
+#endif
 #endif
 #elif defined(WITH_CABINET)
 #include "../msicab/content.h"
@@ -328,6 +333,11 @@ static void rows(int arm) {
     static const Col CustomAction[] = {{"Action", 0x2d48}, {"Type", 0x0502},
                                        {"Source", 0x1d48}, {"Target", 0x1dff}};
     static const char *const setters[] = {
+#ifdef QUIET_SCRIPT
+        "KeepName", "51", "HELD", "[#First]",
+        "LaterAction", "3137", "SampleBinary", "CleanUp",
+        "LateChange", "51", "APPDIR", "Other",
+#endif
         "SaveFolder", "51", "OUTPUTDIR", "[APPDIR]",
         "CheckChoice", "51", "CHOICEOK", "[Privileged]",
         "ResetFolder", "51", "APPDIR", "Other"};
@@ -486,7 +496,15 @@ static void rows(int arm) {
 #else
         "InstallValidate", 0, "1400",
 #endif
-        "InstallInitialize", 0, "1500", "InstallFiles", 0, "4000",
+        "InstallInitialize", 0, "1500",
+#ifdef QUIET_SCRIPT
+        "LaterAction", "NOT HELD", "1502",
+        "KeepName", "CHOICEOK", "1501",
+        "LateChange", "MOVEIT", "1503",
+        "InstallFiles", "HELD = \"C:\\Inchiki\\GuestApp\\job.exe\"", "4000",
+#else
+        "InstallFiles", 0, "4000",
+#endif
 #ifdef SERVICE_CABINET
         "InstallServices",0,"5800",
 #ifdef START_SERVICE
@@ -508,6 +526,13 @@ static void rows(int arm) {
 #endif
     };
     TABLE(InstallExecuteSequence, steps);
+#ifdef QUIET_SCRIPT
+    static const char *const dialogs[] = {"LateChange", 0, "1001"};
+    table("InstallUISequence", InstallExecuteSequence, N(InstallExecuteSequence),
+          dialogs, N(dialogs));
+    table("AdminExecuteSequence", InstallExecuteSequence, N(InstallExecuteSequence),
+          dialogs, N(dialogs));
+#endif
 }
 static void schema(void) {
     Stream *cols = stream("_Columns");

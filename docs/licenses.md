@@ -986,3 +986,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 `tests/msifilepath` と `tools/msifilepath-probe` は自作 MIT。既存の LLVM 18.1.3、`tests/msicost` の自作定義と `tests/msipkg` の自作サンプルを使用。導入物の追加なし。
 
 `msiactionform`、`msialertfield`、`msimaskfield` は自作 MIT。各 SHA256SUMS で両 CPU 用を固定。既存の自作定義と自作合成パッケージ、承認済み LLVM 18.1.3 のみ使用。参照用の入力はすべて人工値。
+
+`tools/author-msi --quiet-script`、`tests/msiquiet`、`tests/install-quiet` は自作 MIT の試験。自己作成の条件式、無効な遅延操作、別の UI と管理用シーケンスで構成し、既存の自作サービス PE を使用。外部コードと素材の追加なし。
