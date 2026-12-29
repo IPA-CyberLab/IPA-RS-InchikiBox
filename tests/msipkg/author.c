@@ -125,7 +125,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef LISTED_PRODUCT
+#ifdef AUTO_INHERITED
+#define PACKAGE_X64 "{0BF3D0F9-B516-4BC5-B3D8-640F8C6C47C0}"
+#define PACKAGE_A64 "{B0F667A1-FF12-4E93-8158-A9D916BD5D4A}"
+#elif defined(LISTED_PRODUCT)
 #define PACKAGE_X64 "{59867094-7921-4211-88B5-67316160923A}"
 #define PACKAGE_A64 "{6F32D190-2D9F-4358-8079-46EB2D6F7A5F}"
 #elif defined(SCOPED_TREE)
@@ -483,12 +486,17 @@ static void rows(int arm) {
     static const Col MsiLockPermissionsEx[] = {
         {"MsiLockPermissionsEx", 0x2d48}, {"LockObject", 0x0d48}, {"Table", 0x0d20},
         {"SDDLText", 0x0d00}, {"Condition", 0x1dff}};
+#ifdef AUTO_INHERITED
+#define PROTECTED_DACL "D:PAI"
+#else
+#define PROTECTED_DACL "D:P"
+#endif
     static const char *const perms[] = {
         "JobObject", "Agent", "ServiceInstall",
         "D:(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;SY)(A;;LCRC;;;IU)(A;;0x10;;;BU)S:(AU;FA;WP;;;WD)", 0,
         "ReadGroup", "HOLD", "CreateFolder",
-        "D:P(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;;FRFX;;;BU)(A;OICIIO;GRGX;;;BU)", 0,
-        "ReadImage", "First", "File", "D:P(A;;FRFX;;;WD)", "1",
+        PROTECTED_DACL "(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;;FRFX;;;BU)(A;OICIIO;GRGX;;;BU)", 0,
+        "ReadImage", "First", "File", PROTECTED_DACL "(A;;FRFX;;;WD)", "1",
         "Inactive", "HOLD", "CreateFolder", "D:P(A;;FR;;;BU)", "0"};
     TABLE(MsiLockPermissionsEx, perms);
 #endif

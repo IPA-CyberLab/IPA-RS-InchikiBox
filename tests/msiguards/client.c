@@ -22,7 +22,7 @@ void start(void) {
     CHECK(owner && acl && sd && IsValidSecurityDescriptor(sd) && IsValidAcl(acl), 11);
     CHECK(IsWellKnownSid(owner, 22), 12);
     CHECK(GetSecurityDescriptorControl(sd, &control, &version) && version == 1 &&
-              control == 0x9004,
+              (control == 0x9004 || control == 0x9404),
           13);
     CHECK(SetNamedSecurityInfoW(image, 1, 4, 0, 0, acl, 0) == 5, 14);
     CHECK(!LocalFree(sd), 15);
@@ -38,5 +38,7 @@ void start(void) {
     CHECK(!OpenServiceW(manager, name, 0x20) && GetLastError() == 5, 23);
     CHECK(CloseServiceHandle(manager), 24);
     append("system=1 protected=1 set=5 create=5 status=1 config=5 stop=5");
+    append(" control=");
+    number(control);
     finish(0);
 }

@@ -749,6 +749,9 @@ static void protect_deployment(void) {
     packet[4] = SecureFile;
     CHECK(deploy_rights(&service, 0, packet, total, &used) == 5);
     packet[4] = SecureDirectory;
+    packet[5] = 8; // SACL control cannot be used on a file or directory.
+    CHECK(deploy_rights(&service, 0, packet, total, &used) == 13);
+    encode(packet + 4, 2, SecureDirectory | FileDaclAutoInherited);
     acl[10] = 0;
     CHECK(deploy_rights(&service, 0, packet, total, &used) == 1336);
     acl[10] = 8 + length;
@@ -758,7 +761,15 @@ static void protect_deployment(void) {
     CHECK(!parent_permits(&files[1].name, 1));
     CHECK(file_permits(files + 1, FileAll) && file_permits(files + 2, FileAll));
     const FileAcl *folder = &files[1].acl, *file = &files[2].acl;
-    CHECK(folder->control == (FileDaclPresent | FileSystemOwner));
+    CHECK(folder->control == (FileDaclPresent | FileDaclAutoInherited | FileSystemOwner));
+    CHECK(file->control == folder->control);
+    Message view = {.a = 4};
+    file_descriptor(files, &view);
+    CHECK(decode(view.data + 2, 2) == 0x9404);
+    file_descriptor(files + 1, &view);
+    CHECK(decode(view.data + 2, 2) == 0x8404);
+    file_descriptor(files + 2, &view);
+    CHECK(decode(view.data + 2, 2) == 0x8404);
     CHECK(decode(folder->data + 4, 2) == 2 && decode(file->data + 4, 2) == 1);
     const u8 *first = folder->data + 8, *next = first + decode(first + 2, 2);
     CHECK(first[1] == 16 && decode(first + 4, 4) == FileAll);

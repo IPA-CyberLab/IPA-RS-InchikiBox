@@ -72,7 +72,9 @@ static unsigned save_identities(u8 *p, unsigned pos) {
             const MemoryFile *f = files + i;
             if (f->pending || !f->acl.control)
                 continue;
-            if ((f->archive && !(f->acl.control & FileSystemOwner)) ||
+            if ((f->acl.control & ~(FileDaclProtected | FileDaclAutoInherited | FileSystemOwner)) !=
+                    FileDaclPresent ||
+                (f->archive && !(f->acl.control & FileSystemOwner)) ||
                 ((f->acl.control & FileSystemOwner) && !f->acl.size) ||
                 f->acl.size > FileAclBytes ||
                 pos > SlotBytes - 4 - f->acl.size)
@@ -122,7 +124,8 @@ static void load_identities(const u8 *p, unsigned pos, unsigned used) {
             acl->control = decode(p + start, 2);
             acl->size = decode(p + start + 2, 2);
             start += 4;
-            if ((acl->control & ~(FileDaclProtected | FileSystemOwner)) != FileDaclPresent ||
+            if ((acl->control & ~(FileDaclProtected | FileDaclAutoInherited | FileSystemOwner)) !=
+                    FileDaclPresent ||
                 (f->archive && !(acl->control & FileSystemOwner)) ||
                 ((acl->control & FileSystemOwner) && (!acl->size || !archive_capacity || !state_scope[0])) ||
                 (f->directory && !acl->size) ||

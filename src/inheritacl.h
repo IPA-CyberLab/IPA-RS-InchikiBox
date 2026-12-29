@@ -43,7 +43,8 @@ static u32 inherit_acl(FileAcl *out, const Name *name, int directory, int system
     }
     if (!entries)
         return system ? 50 : 0;
-    draft.control = FileDaclPresent | (system ? FileSystemOwner : 0);
+    draft.control = FileDaclPresent | (parent->acl.control & FileDaclAutoInherited) |
+                    (system ? FileSystemOwner : 0);
     encode(draft.data, 8, 2ul | ((u64)draft.size << 16) | ((u64)entries << 32));
     if (file_acl_check(draft.data, draft.size))
         return 1336;

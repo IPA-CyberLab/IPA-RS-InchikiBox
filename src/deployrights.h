@@ -11,14 +11,16 @@ static u32 deploy_rights(ScRecord *service, unsigned first, const u8 *data, unsi
     for (unsigned i = 0; i < count; ++i) {
         if (size - pos < 8)
             return 13;
-        unsigned kind = decode(data + pos, 2), path = decode(data + pos + 2, 2);
+        unsigned tag = decode(data + pos, 2), path = decode(data + pos + 2, 2);
+        unsigned control = tag & FileDaclAutoInherited;
+        unsigned kind = tag & ~FileDaclAutoInherited;
         unsigned dacl = decode(data + pos + 4, 2), sacl = decode(data + pos + 6, 2);
         pos += 8;
         if (!dacl || path + dacl + sacl > size - pos)
             return 13;
         const u8 *acl = data + pos + path;
         if (kind == SecureService) {
-            if (path || service->protection.dacl || !sc_acl_valid(acl, dacl, sacl))
+            if (control || path || service->protection.dacl || !sc_acl_valid(acl, dacl, sacl))
                 return 1336;
             service->protection.dacl = dacl;
             service->protection.sacl = sacl;
@@ -35,7 +37,7 @@ static u32 deploy_rights(ScRecord *service, unsigned first, const u8 *data, unsi
             u32 status = file_acl_check(acl, dacl);
             if (status)
                 return status;
-            target->acl.control = FileDaclPresent | FileDaclProtected | FileSystemOwner;
+            target->acl.control = FileDaclPresent | FileDaclProtected | FileSystemOwner | control;
             target->acl.size = dacl;
             memcpy(target->acl.data, acl, dacl);
         }

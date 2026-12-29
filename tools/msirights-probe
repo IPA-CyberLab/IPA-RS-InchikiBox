@@ -8,14 +8,18 @@ for arch in x86_64 aarch64; do
     [[ ! -e $out.exe ]]
     m=i386:x86-64
     if [[ $arch == aarch64 ]]; then m=arm64; fi
-    for lib in kernel32 msi ole32; do
-        defs=tests/msichoice; if [[ $lib == msi ]]; then defs=tests/msirights; fi
+    for lib in kernel32 msi ole32 advapi32; do
+        case $lib in
+            kernel32|advapi32) defs=tests/sdstring ;;
+            ole32) defs=tests/msichoice ;;
+            msi) defs=tests/msirights ;;
+        esac
         llvm-dlltool -m "$m" -d "$defs/$lib.def" -l "$out-$lib.lib"
     done
     clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
         -c tests/msirights/client.c -o "$out.obj"
     lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
-        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib"
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-ole32.lib" "$out-advapi32.lib"
 done
 (cd build/msirights && sha256sum *.exe >SHA256SUMS)
 cmp tests/msirights/SHA256SUMS build/msirights/SHA256SUMS

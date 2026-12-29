@@ -1,6 +1,7 @@
 // Resolve each lock object through the selected component, never through
 // a host path. Only the installer can request this create-only operation.
-static u32 compile_permissions(const u16 *, unsigned, int, u8 *, unsigned, unsigned *, unsigned *);
+static u32 compile_permissions(const u16 *, unsigned, int, u8 *, unsigned, unsigned *, unsigned *,
+                               unsigned *);
 static u32 msi_lock_target(MsiPlan *p, MsiText table, unsigned id, Name *target,
                            unsigned *kind, int *local) {
     *target = (Name){0};
@@ -98,12 +99,12 @@ static u32 msi_permissions(MsiPlan *p, u8 *data, unsigned room, unsigned *bytes)
         if (header > room - used)
             return 112;
         u8 *out = data + used;
-        unsigned dacl, sacl;
+        unsigned dacl, sacl, control;
         err = compile_permissions(sddl.s, sddl.n, kind == SecureService, out + header,
-                                  room - used - header, &dacl, &sacl);
+                                  room - used - header, &dacl, &sacl, &control);
         if (err)
             return msi_plan_error("permissions-descriptor-1943", err == 50 ? 50 : 1603);
-        encode(out, 2, kind);
+        encode(out, 2, kind | control);
         encode(out + 2, 2, path);
         encode(out + 4, 2, dacl);
         encode(out + 6, 2, sacl);

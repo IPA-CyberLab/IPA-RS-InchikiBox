@@ -9,6 +9,7 @@ enum {
     FileReadControl = 0x20000,
     FileWriteDac = 0x40000,
     FileDaclPresent = 4,
+    FileDaclAutoInherited = 0x400,
     FileDaclProtected = 0x1000,
     FileSystemOwner = 0x4000 // private volume flag, never a descriptor control bit
 };
@@ -95,7 +96,8 @@ static void file_descriptor(const MemoryFile *f, Message *m) {
         }
     if (m->a & 4) {
         const FileAcl *acl = &f->acl;
-        encode(out + 2, 2, 0x8000 | FileDaclPresent | (acl->control & FileDaclProtected));
+        encode(out + 2, 2, 0x8000 | FileDaclPresent |
+                              (acl->control & (FileDaclProtected | FileDaclAutoInherited)));
         if (!acl->control || acl->size) {
             encode(out + 16, 4, n);
             if (acl->control) {
@@ -162,7 +164,8 @@ static u32 file_security_request(unsigned owner, Message *m) {
         return status;
     if (!acl_room(file, size))
         return 112;
-    file->acl.control = FileDaclPresent | (file->acl.control & FileDaclProtected) |
+    file->acl.control = FileDaclPresent |
+                        (file->acl.control & (FileDaclProtected | FileDaclAutoInherited)) |
                         (m->a >> 31 ? FileDaclProtected : 0);
     file->acl.size = size;
     if (size)

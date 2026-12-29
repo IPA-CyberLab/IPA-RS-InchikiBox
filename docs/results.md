@@ -3190,3 +3190,8 @@ Linux ARM64 の `f0a2dfc8e87e8246d9785c48d3dd02e60ee44d4c86087e8d509dbd86ded3e23
 2026-12-29。Linux x86-64、`85e1e214404b333713f45c0cfa67cd376392bac38df6f509c6da4bbb0bd8b041`。`tools/author-msi --listed-product` と `tests/install-permissions --listed-product` で x64 と ARM64 の自作 MSI を導入し、別起動した両 ISA から全長 64 文字以上のキー、相対オープン、列挙、製品情報、アイコン参照、変更不可と削除コマンド、書込拒否 5 を確認。既存の非表示用 2 パッケージと新規導入前は一覧 0。再読込でハッシュ、権限、ショートカット、登録値も検査した。
 
 Linux ARM64 向け `59e11ce04c2ba4e75512028ad7ce7e7c439dd4af8b1b5e14a96fae7d76adc0d3` はクロスビルドと監査のみ。権限、複数プロセス、サービス起動、日付、キー通知、インストール済みトレイの改ざん拒否を Linux x86-64 で確認した。
+
+### 2026-12-29 自動継承済みの保護 DACL
+
+Linux x86-64 上のコンテナ、インタープリター。本体 `bd1650e67a3a7def2bfde77b25b4249a4c1c9de76c94ca33b751415b8034ff01`。`tests/install-permissions --inherited-product` で AMD64 と ARM64 の自作 MSI を導入、各状態を両 ISA の PE と新しいディレクトリに格納した PE で再検査。保護付きファイルは `0x9404`、既存の `--listed-product` は `0x9004`。ACL 変更、無許可作成、サービス設定・停止は 5。`AR` への置換時は 50、壊れたマスクや重複時は 1603 で全ディスクのハッシュ不変。`tests/deploy.c` で親と子孫の制御語、SACL ビット拒否も検査。`tests/msi-permission-rows` は両方の読取 PE で自己相対記述子の制御語を確認する。
+Linux ARM64 向け `185705140622d2b12f7611a7f0166b34f30f08f7378b06d7dc496710ac444fab` はクロスビルドと監査のみ。日本語 Windows 実機との照合は未検証。

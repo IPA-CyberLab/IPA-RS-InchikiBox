@@ -1,6 +1,9 @@
 // Query declared permissions without installing, opening target files,
 // or printing private names, raw descriptors, property values or SIDs.
 #include "../msipkg/output.h"
+API int ConvertStringSecurityDescriptorToSecurityDescriptorW(const W *, D, void **, D *);
+API int GetSecurityDescriptorControl(const void *, W *, D *);
+API Q LocalFree(Q);
 API D MsiDoActionW(D, const W *);
 API D MsiGetComponentStateW(D, const W *, int *, int *);
 static W field[4097], key[73];
@@ -104,6 +107,16 @@ static void descriptor(D n) {
     number(protected);
     append(" substituted=");
     number(formatted);
+    if (!formatted) {
+        void *sd = 0;
+        D revision = 0;
+        W control = 0;
+        CHECK(ConvertStringSecurityDescriptorToSecurityDescriptorW(field, 1, &sd, 0) &&
+              GetSecurityDescriptorControl(sd, &control, &revision) && revision == 1, 35);
+        CHECK(!LocalFree((Q)sd), 36);
+        append(" control=");
+        number(control);
+    }
     // Only describe known access-control tokens. Omit private trustees,
     // raw SIDs, GUIDs and arbitrary masks.
     if (ace > 10 || formatted)

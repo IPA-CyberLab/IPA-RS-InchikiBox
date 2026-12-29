@@ -3063,3 +3063,9 @@ Linux 4.19.0-gvisor x86-64 で検証した限定構成。通常の参照 PE に�
 * パス全体が従来の単一名の長さを超えるため、マシンキーのオープン時に各階層を照合する。InstallDate は仮想時刻の日本時間、EstimatedSize はキャッシュに先行するインストール済みデータの合計を KiB に切り上げる。Windows 独自の見積もりと完全に同じかは未検証。
 * アイコンは MSI の Icon 表から取得し、ショートカットと同じ対象は共用する。仲介側は同じ導入で作成する Installer 内の ICO に限り登録を受理する。アプリの登録情報から直接コードを実行する経路は設けない。
 * 変更、削除コマンドの表示と保守処理は別項目。保守モード、コントロールパネルの画面、すべての任意プロパティ、正規 Windows 11 日本語版との一致は未対応。未対応の追加属性は拒否する。
+
+### 保護された DACL の自動継承指定
+
+Windows 11 26H2 日本語版向け、Windows Installer 5.0 での新規作成。Microsoft Learn の [Security Descriptor String Format](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-string-format)、[SECURITY_DESCRIPTOR_CONTROL](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-control)、[Automatic Propagation of Inheritable ACEs](https://learn.microsoft.com/en-us/windows/win32/secauthz/automatic-propagation-of-inheritable-aces)（2026-12-29 参照）に従い、`P`（親からの変更を遮断）と `AI`（自動継承モデルを使用）の併記を扱う。`AI` は各 ACE の継承元を示すフラグとは独立。新しく作成する子には継承対象の ACE と `AI` が伝わる。既存の子の書き換えを要求する `AR` は 50 で拒否する。作成時の保護指定、対象検証、既存のアクセス判定は維持した。
+
+ブローカーへ渡す種類の上位ビット 0x0400 だけをファイルとディレクトリに許す。サービスへの流用、SACL 制御、余分なビットを拒否する。保存時と再読込時に制御語を検証し、ゲストに公開する自己相対記述子には内部所有者フラグを出さない。既存サービスの ACL 形式に変更はない。

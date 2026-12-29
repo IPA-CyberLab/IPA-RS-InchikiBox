@@ -6,6 +6,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 suite=msiprotect
+control=36868
 kind=--permissions
 x64='{13BA3B27-63BC-4263-B692-03AF8E706758}'
 arm='{5C1CF7E2-F57A-47A0-8060-AC034714FE21}'
@@ -19,6 +20,12 @@ elif [[ $# == 1 && $1 == --listed-product ]]; then
     kind=$1
     x64='{59867094-7921-4211-88B5-67316160923A}'
     arm='{6F32D190-2D9F-4358-8079-46EB2D6F7A5F}'
+elif [[ $# == 1 && $1 == --inherited-product ]]; then
+    suite=msiinherited
+    control=37892
+    kind=$1
+    x64='{0BF3D0F9-B516-4BC5-B3D8-640F8C6C47C0}'
+    arm='{B0F667A1-FF12-4E93-8158-A9D916BD5D4A}'
 elif [[ $# != 0 ]]; then
     exit 2
 fi
@@ -66,8 +73,16 @@ for cpu in x86_64 aarch64; do
     cp "build/$suite/$cpu/Files.msi" "$file"
     sed 's/0x10;;;BU/0xZ0;;;BU/' "$file" >"$file.invalid"
     sed 's/Condition0Compone/Condition9Compone/' "$file" >"$file.duplicate"
+    if [[ $suite == msiinherited ]]; then
+        sed 's/D:PAI(/D:PAR(/g' "$file" >"$file.request"
+    fi
     chmod 0400 "$file" "$file".*
     expect 0 'listed=0' "${state[@]}" "tests/applist/$other.exe"
+    if [[ -e $file.request ]]; then
+        ! cmp -s "$file" "$file.request"
+        expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.request" "${caller[@]}"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    fi
     for bad in invalid duplicate; do
         ! cmp -s "$file" "$file.$bad"
         expect 1 'MsiInstallProduct=1603' "${state[@]}" --assign-msi "$guid" --msi-media "$file.$bad" "${caller[@]}"
@@ -76,10 +91,10 @@ for cpu in x86_64 aarch64; do
     expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     for probe in "$other" "$cpu"; do
-        expect 0 'system=1 protected=1 set=5 create=5 status=1 config=5 stop=5' \
+        expect 0 "system=1 protected=1 set=5 create=5 status=1 config=5 stop=5 control=$control" \
             "${state[@]}" "tests/msiguards/$probe.exe"
     done
-    if [[ $suite == msilisted ]]; then
+    if [[ $suite == msilisted || $suite == msiinherited ]]; then
         prefix='ARPSYSTEMCOMPONENT=- ARPNOMODIFY=1 ARPNOREPAIR=- ARPNOREMOVE=- ARPPRODUCTICON=5'
         result="listed=1 id=$machine version=1.2.3 icon=1 modify=0 remove=1 write=5"
     else
@@ -92,7 +107,7 @@ for cpu in x86_64 aarch64; do
             --query-msi-media "$file" "tests/msiarp/$probe.exe"
     done
     echo "MSI $cpu $result"
-    if [[ $suite == msitree || $suite == msilisted ]]; then
+    if [[ $suite == msitree || $suite == msilisted || $suite == msiinherited ]]; then
         expect 0 'values=8 components=3' "${state[@]}" "tests/msiregwrite/$other.exe"
         expect 0 'links=2 icon=1' "${state[@]}" "tests/msishortcut/$other.exe"
         size=$(stat -c%s "$file")
@@ -113,7 +128,7 @@ for cpu in x86_64 aarch64; do
         expect 255 '' "${state[@]}" --image-dir "$path" --installed "$work/probe.exe"
         grep -q 'invalid installed image directory' "$work/log"
     done
-    expect 0 'system=1 protected=1 set=5 create=5 status=1 config=5 stop=5' \
+    expect 0 "system=1 protected=1 set=5 create=5 status=1 config=5 stop=5 control=$control" \
         "${state[@]}" --image-dir 'GuestApp\My Tools' --installed "$work/probe.exe"
     echo "MSI $cpu service and file ACLs persisted, invalid and conflicting rights rolled back"
 done

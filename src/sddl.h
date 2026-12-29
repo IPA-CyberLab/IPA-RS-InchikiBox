@@ -171,7 +171,8 @@ static int sddl_tag(const u16 *s, unsigned left) {
 // Compile a literal MSI SDDL descriptor without making a guest allocation.
 // Serialize just the validated ACLs. No caller address crosses the channel.
 static u32 compile_permissions(const u16 *text, unsigned n, int service, u8 *out,
-                               unsigned room, unsigned *dacl, unsigned *sacl) {
+                               unsigned room, unsigned *dacl, unsigned *sacl,
+                               unsigned *control) {
     if (!n || n > SddlUnits)
         return DescriptorInvalid;
     SddlBuffer parsed = {.used = SdRelative, .control = SdSelf};
@@ -190,9 +191,11 @@ static u32 compile_permissions(const u16 *text, unsigned n, int service, u8 *out
             return error;
     }
     unsigned d = decode(parsed.bytes + 16, 4), s = decode(parsed.bytes + 12, 4);
-    if (!d || parsed.control != (unsigned)(SdSelf | 4 | (s ? 16 : 0) |
-                                         (service ? 0 : FileDaclProtected)) ||
-        (!service && s))
+    // AI records the inheritance model. AR requests a separate update
+    // operation, which is not part of a protected create-only assignment.
+    *control = service ? 0 : parsed.control & FileDaclAutoInherited;
+    unsigned required = SdSelf | 4 | (s ? 16 : 0) | (service ? 0 : FileDaclProtected);
+    if (!d || parsed.control != (required | *control) || (!service && s))
         return 50;
     *dacl = decode(parsed.bytes + d + 2, 2);
     *sacl = s ? decode(parsed.bytes + s + 2, 2) : 0;
