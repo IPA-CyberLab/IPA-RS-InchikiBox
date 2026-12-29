@@ -2962,3 +2962,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。[3464dd1e の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52474477380/job/162333757162) と Linux x86-64 の x64 および ARM64 版 `tests/wait-packets` が、登録・二重関連付け・通知消費・取消・タイマーの全 10 項目で一致。使用中は `0xc00000ef`、未使用または取得済みの取消は `0xc0000120`、キュー上の保持は `0x103`。`tests/objects.c` で満杯・周回、同じ内容の通知の選択取消、最後のハンドルと予約枠の解放、別所有者、幅、権限、上限を検査。両ゲストで 4 セッションの隔離と DLL 事前検査も成功。ARM64 Linux はローカルではクロスビルドまで。
 
 同じ参照実験で `currentpeb` は `current=1 image=1 threads=2 error=preserved`。動的照会 `ntlookup` の 40 名中、参照の ntdll では最初の 32 名を解決し、現時点の独自実装は 5 名を解決。未実装 API の固定成功は加えていない。
+
+2026-12-29。Linux x86-64 の `tests/lazy-commit` で x64・ARM64 の各自作 PE が 32 MiB のコミット、離れた 4 ページの読み書き、保護区間の分割・結合、デコミット後の初期化に成功。`tests/arena.c` は 80 ページを 640 回変更して独立な 1 ページ単位のモデルと照合し、128 MiB の仮想上限、実ページ 512 枚の枯渇、解放・再利用も検査。従来の小規模 `alloc` 両 PE、予約、CPU、アトミック、並列書き込みと別名処理の単体試験も成功。ローカルの Linux ARM64 はクロスビルドまで。

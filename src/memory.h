@@ -236,12 +236,16 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
     }
     if (sparse_address(addr)) {
         u64 fault = addr;
-        u16 *protect = 0;
+        u32 protect = 0;
         u8 *p = sparse_backing(addr, n, mode, &fault, &protect);
         if (p || cpu == OptionalRead)
             return p;
-        if (cpu && protect && (*protect & GuardPage)) {
-            *protect &= ~GuardPage;
+        if (protect == ~0u)
+            return address_fault("private resident page capacity", fault, mode, cpu);
+        if (cpu && (protect & GuardPage)) {
+            u64 base = fault & ~(u64)(Page - 1);
+            if (!change_runs(base, base + Page, protect & ~GuardPage, 0))
+                return address_fault("guard page metadata capacity", fault, mode, cpu);
             if (!handler_count && !top_filter && !has_scopes)
                 fail("unhandled guard page", fault);
             access_reason = "guard page";

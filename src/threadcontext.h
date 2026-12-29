@@ -4,7 +4,7 @@ static int thread_control_ip(u64 address) {
     if (arm && (address & 3))
         return 0;
     if (sparse_address(address))
-        return !!sparse_backing(address, arm ? 4 : 1, X, 0, 0);
+        return sparse_permissions(address, arm ? 4 : 1, X, 0, 0);
     if (address - VIRTUAL_BASE < VirtualBytes)
         return virtual_access(address - VIRTUAL_BASE, arm ? 4 : 1, X);
     Module *m = module_at(address);

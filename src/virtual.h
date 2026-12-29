@@ -31,8 +31,10 @@ static int page_span(u64 addr, u64 bytes, unsigned *begin, unsigned *end) {
 static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
     if (!flags || (flags & ~(Commit | Reserve)) || !bytes || !allowed_protection(protect))
         return error(87);
-    if (sparse_address(addr) || (!addr && flags == Reserve && bytes > 2 * Granularity))
+    if (sparse_address(addr))
         return allocate_sparse(addr, bytes, flags, protect);
+    if (!addr && (bytes > private_pages * Page || (flags == Reserve && bytes > 2 * Granularity)))
+        return allocate_sparse(0, bytes, flags | Reserve, protect);
     if (bytes > private_pages * Page)
         return error(8);
     unsigned first, end;
@@ -44,7 +46,7 @@ static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
                 break;
         end = first + pages;
         if (end > dense_limit()) {
-            if (flags == Reserve)
+            if (flags == Reserve || (bytes > 2 * Granularity && bytes < private_pages * Page))
                 return allocate_sparse(0, bytes, flags, protect);
             return error(8);
         }
@@ -224,18 +226,18 @@ static void query_sparse(Query *q) {
             if (q->end > r->first)
                 q->end = r->first;
         } else if (q->page < r->end) {
-            unsigned j = sparse_index(q->page);
+            unsigned j = first_run(q->page);
             *q = (Query){q->page, r->first, r->end, r->initial, Reserve, 0, PrivateState};
-            if (j < sparse_count && sparse_pages[j].address == q->page) {
-                q->state = Commit;
-                q->protect = sparse_pages[j].protect;
-                q->end = q->page + Page;
-                for (j++; j < sparse_count && q->end < r->end &&
-                          sparse_pages[j].address == q->end &&
-                          sparse_pages[j].protect == q->protect; j++)
-                    q->end += Page;
-            } else if (j < sparse_count && sparse_pages[j].address < q->end)
-                q->end = sparse_pages[j].address;
+            if (j < run_count) {
+                const CommitRun *run = commit_runs + j;
+                if (run->first <= q->page) {
+                    q->state = Commit;
+                    q->protect = run->protect;
+                    if (run->end < q->end)
+                        q->end = run->end;
+                } else if (run->first < q->end)
+                    q->end = run->first;
+            }
             return;
         }
     }
@@ -337,7 +339,7 @@ static u64 virtual_api(unsigned id, const u64 *a) {
         if (!a[1] && !a[2])
             return 1;
         if (sparse_address(a[1]))
-            return sparse_backing(a[1], a[2], X, 0, 0) ? 1 : error(487);
+            return sparse_permissions(a[1], a[2], X, 0, 0) ? 1 : error(487);
         if (!virtual_access(a[1] - VIRTUAL_BASE, a[2], X))
             return error(487);
         return 1;

@@ -37,6 +37,7 @@ tests/shared-features
 tests/shared-time
 tests/wide-reserve
 tests/wait-packets
+tests/lazy-commit
 tests/random-bytes
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout

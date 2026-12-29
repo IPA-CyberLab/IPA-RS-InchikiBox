@@ -938,3 +938,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。大きな仮想予約と `tests/widereserve`、`tests/sharedtime` の動的照会は自作 MIT。既存 LLVM 18.1.3 で各試験構成を CPU 別に 1 回生成。追加の依存なし。
 
 2026-12-29。NT 待機完了通知、IPC、ブローカーと検証は公開 API 定義と独立した実測に基づく自作 MIT。比較に既存 `tests/waitpacket` の同一 PE を使用し、新たな依存はない。
+
+2026-12-29。初回アクセスでの割当、区間操作、モデル試験と `tests/lazycommit` は自作 MIT。既存 LLVM 18.1.3 で CRT なし PE の両 CPU 版を各 1 回生成。新規依存なし。

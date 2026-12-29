@@ -2699,3 +2699,9 @@ Windows 11 Win64 の [VirtualAlloc](https://learn.microsoft.com/en-us/windows/wi
 Windows 11 Win64 の [作成](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcreatewaitcompletionpacket)、[関連付け](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntassociatewaitcompletionpacket)、[取消](https://learn.microsoft.com/en-us/windows/win32/devnotes/ntcancelwaitcompletionpacket)（各 2023-09-14）を実装。ブローカーがプロセス内のハンドルを引き直し、イベント、セマフォ、タイマーの待機権限を確認。関連付け時にキュー 1 件分を予約して失敗時にシグナルを消費しない。自動リセットと手動リセットを分け、通知を受け取った時点で再利用を許可する。キューの位置を内部の番号で管理し、同じキー・コンテキストの別の通知を取り消さない。関連付けたタイマーの期限をブローカーのスリープ期限に反映する。
 
 プロセスごとに無名の 16 件まで。継承、ミューテックス、他のプロセスの完了ポート、現行の Win32 受信形式に収まらない 32 ビット超の情報量は拒否。ホスト I/O や関数ポインターへの変換なし。無関係なサービスとデバイスの権限は変更していない。
+
+### 初回アクセスで割り当てる私有ページ
+
+[VirtualAlloc の MEM_COMMIT](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)（Windows 11 Win64、2026-12-29 参照）に沿い、大きな領域のコミットと常駐ページを分離。先の `src/sparsealloc.h` の連続詰め替えを廃止。`src/sparse.h` が予約範囲、同一の保護属性が連続する区間、常駐ページ番号を別々に保持する。仮想コミットは大きな領域の合計 128 MiB、属性区間 256 件を上限とする。区間の分割と結合が全部収まることを確かめた後で反映する。照会と命令キャッシュ検査だけでは実データに触らない。
+
+読み書きの最初にゼロ初期化し、既存の実ページだけを使う。通常構成では計 512 ページ、縮小構成では 64 ページ。ゲスト仮想アドレス順に並べるのは検索用の索引だけで、データの移動で既に取得した別オペランドの位置を変えない。ホストで W+X を作らず、ゲストの書き込み可能・実行可能の同時指定も拒否。実ページ不足や、1 命令または API が要求する連続範囲を既存の配置から提供できない場合はその場で専用のアクセス違反とする。Windows のコミット保証を完全に再現していない。スワップやホストのメモリ追加は使っていない。

@@ -932,3 +932,5 @@ Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e331
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `4fddf358e724b68b419e09156de3898acf17f52daf29e863088897578e90f40a`。4 セッションと DLL の事前試験を通過。同じ媒体で共有時刻の拒否を通過し、製品側が `failed to reserve page summary memory` を報告。終了 255。公開状態不変、製品 0 件、サービス 1060、ファイル 3。次は実メモリ上限と独立したゲストの仮想アドレス予約を検証する。
 
 2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `2e9e178cdc5f6d3ff083fb3fd5d276bc40c26408a51c853acc458eff3e29f835`。大きな予約に対応後、製品が `out of memory allocating heap arena map` を報告し、以降エラーの出力で IPC 予算も消費。終了 255、公開状態不変、製品 0 件、サービス 1060、ファイル 3。仮想コミットと初回利用時の実ページ割当を分ける試験が次の課題。
+
+2026-12-29。1.106.6 amd64、`TS_WINUI=0`、Linux x86-64 本体 `b5c06549c01b54759bcbcd76978e6048e0daee9e5121cf8ab2c9f5bffa6ad2c8`。4 セッションと DLL 試験の合格後、同じ媒体で再試験。直前のヒープ確保エラーは出ず、`IPC request budget exhausted` の操作 7（WaitBatch）で終了 255。公開状態不変、製品 0 件、サービス 1060、ファイル 3。ブローカーの上限を維持したまま待機通知の通信量を減らす。
