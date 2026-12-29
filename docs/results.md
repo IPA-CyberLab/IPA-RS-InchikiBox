@@ -3082,3 +3082,5 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。`tests/install-cost-phase` で両 MSI を x64 と ARM64 の読み取り専用 PE で照会。プロパティ参照、ファイル参照、定数を識別。Linux x86-64 本体は d13aa0c4 と同じ。Windows Server 2025 の [ジョブ 162430143142](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52503220748/job/162430143142) では、仮想表の永続性とキー照会、自己作成の入力マスク、エラー時のフィールド 0 の長さに差があった。これらを一致と数えない。追加の `msialertfield` と `msimaskfield` は合成 MSI のみを対象に出力を比較する。
 
 2026-12-29。Linux x86-64 の `tests/install-quiet`。両 ISA の自作 MSI で、物理行順と異なる番号順の適用、変数を受け取る後続条件、非選択シーケンスを確認。遅延操作を有効化、保存先を再指定、表数を保った未知名への変更、必須条件の不一致は各 50。スコープ内の永続領域は変更なし。正常時の登録は反対 ISA から照会。`tests/install-start` では StartServices を壊す既存試験に、名前・番号・型の出力検査を追加。製品、サービス、キャッシュ、前提条件、ディレクトリ検索、媒体、機能選択の回帰に合格。ARM64 本体はクロスビルドと静的監査。
+
+2026-12-29。`tests/msiclientslots` の両 PE を Linux x86-64 の b658c196 相当で実行。16 項目は番号で取得不可。これは追加実装前の検査値で、Windows の結果とは別集計。

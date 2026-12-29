@@ -2874,3 +2874,7 @@ Windows Installer 5.0 の [Formatted](https://learn.microsoft.com/en-us/windows/
 Windows Installer 5.0 の [InstallExecuteSequence](https://learn.microsoft.com/en-us/windows/win32/msi/installexecutesequence-table)、[InstallUISequence](https://learn.microsoft.com/en-us/windows/win32/msi/installuisequence-table)、[AdminExecuteSequence](https://learn.microsoft.com/en-us/windows/win32/msi/adminexecutesequence-table)、[AdvtExecuteSequence](https://learn.microsoft.com/en-us/windows/win32/msi/advtexecutesequence-table) を参照。計算済みの初回サービス導入だけ、実行しない UI、管理、アドバタイズ用シーケンス等の宣言を認識する。スキーマ検査は残し、当該行の読み込みを省く。表数による判定をやめ、必須名、許可された表名、サービスや DLL 起動権限との対応を検査する。
 
 [InstallInitialize](https://learn.microsoft.com/en-us/windows/win32/msi/installinitialize-action) 以降はシーケンス番号に従って条件と即時プロパティ設定を処理し、残った必須操作の順序を検査する。処理できない有効な操作の名前・番号・型を記録して、永続化前に停止する。すでに評価した条件は後続の設定で評価し直さない。現段階ではスクリプトの事前検査であり、InstallValidate の空き容量計算やアプリケーション終了交渉などは未対応。
+
+### 製品・コンポーネント API の参照
+
+[GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) を使う合成 PE `tests/msiclientslots` を追加。Windows Installer 5.0 のコンポーネントと機能関係の名前を比較する。名前と番号で得た値の一致だけを調べ、番号指定で関数を呼び出さず、アドレスは保存しない。不在は 0、複数一致は 65535。既存の番号を詰めたり未観測の番号を仮定したりしない。
