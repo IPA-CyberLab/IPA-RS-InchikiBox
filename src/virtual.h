@@ -9,6 +9,7 @@ enum {
     PrivateState = 0x20000,
     Granularity = 65536
 };
+#include "sparsealloc.h"
 static int allowed_protection(u32 p) {
     return p == 1 || virtual_mode(p & ~GuardPage) != 0;
 }
@@ -30,6 +31,8 @@ static int page_span(u64 addr, u64 bytes, unsigned *begin, unsigned *end) {
 static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
     if (!flags || (flags & ~(Commit | Reserve)) || !bytes || !allowed_protection(protect))
         return error(87);
+    if (sparse_address(addr) || (!addr && flags == Reserve && bytes > 2 * Granularity))
+        return allocate_sparse(addr, bytes, flags, protect);
     if (bytes > private_pages * Page)
         return error(8);
     unsigned first, end;
@@ -40,14 +43,18 @@ static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
             if (!virtual_pages[first].owner && region_end(first, 0) >= first + pages)
                 break;
         end = first + pages;
-        if (end > private_pages)
+        if (end > dense_limit()) {
+            if (flags == Reserve)
+                return allocate_sparse(0, bytes, flags, protect);
             return error(8);
+        }
     } else {
         if (!page_span(addr, bytes, &first, &end))
             return error(487);
         if (flags & Reserve)
             first &= ~(Granularity / Page - 1);
-        if ((!!virtual_pages[first].owner == !!(flags & Reserve)) || end > region_end(first, 0))
+        if (end > dense_limit() || (!!virtual_pages[first].owner == !!(flags & Reserve)) ||
+            end > region_end(first, 0))
             return error(487);
     }
     for (unsigned i = first; i < end; i++) {
@@ -64,6 +71,8 @@ static u64 allocate_pages(u64 addr, u64 bytes, u32 flags, u32 protect) {
     return VIRTUAL_BASE + first * Page;
 }
 static int free_pages(u64 addr, u64 bytes, u32 how) {
+    if (sparse_address(addr))
+        return free_sparse(addr, bytes, how);
     u64 off = addr - VIRTUAL_BASE;
     if (off >= private_pages * Page)
         return error(487);
@@ -130,6 +139,8 @@ static int protect_pages(u64 addr, u64 bytes, u32 protect, u64 old) {
     unsigned first, end;
     if (!old || !allowed_protection(protect))
         return error(87);
+    if (sparse_address(addr))
+        return protect_sparse(addr, bytes, protect, old);
     if (!page_span(addr, bytes, &first, &end))
         return protect_image(addr, bytes, protect, old);
     if (end > region_end(first, 0))
@@ -204,6 +215,31 @@ static void query_allocations(Query *q) {
                  p.protect,
                  PrivateState};
 }
+static void query_sparse(Query *q) {
+    if (q->end <= SPARSE_BASE || q->page >= SPARSE_BASE + SPARSE_SPAN)
+        return;
+    for (unsigned i = 0; i < SparseLimit; i++) {
+        SparseRange *r = sparse_ranges + i;
+        if (q->page < r->first) {
+            if (q->end > r->first)
+                q->end = r->first;
+        } else if (q->page < r->end) {
+            unsigned j = sparse_index(q->page);
+            *q = (Query){q->page, r->first, r->end, r->initial, Reserve, 0, PrivateState};
+            if (j < sparse_count && sparse_pages[j].address == q->page) {
+                q->state = Commit;
+                q->protect = sparse_pages[j].protect;
+                q->end = q->page + Page;
+                for (j++; j < sparse_count && q->end < r->end &&
+                          sparse_pages[j].address == q->end &&
+                          sparse_pages[j].protect == q->protect; j++)
+                    q->end += Page;
+            } else if (j < sparse_count && sparse_pages[j].address < q->end)
+                q->end = sparse_pages[j].address;
+            return;
+        }
+    }
+}
 static void query_stack(Query *q, unsigned index) {
     u64 start = stack_allocation(index);
     u64 floor = stack_floor(index);
@@ -258,6 +294,7 @@ static u64 query_pages(u64 addr, u64 out, u64 length) {
         if (bitmaps[i].id && bitmaps[i].dib)
             consider_range(&q, DIB_ADDRESS(i), bitmaps[i].committed, 4, PrivateState);
     query_allocations(&q);
+    query_sparse(&q);
     u8 *info = access_at(out, 48, W);
     memset(info, 0, 48);
     encode(info, 8, q.page);
@@ -299,6 +336,8 @@ static u64 virtual_api(unsigned id, const u64 *a) {
             return error(InvalidHandle);
         if (!a[1] && !a[2])
             return 1;
+        if (sparse_address(a[1]))
+            return sparse_backing(a[1], a[2], X, 0, 0) ? 1 : error(487);
         if (!virtual_access(a[1] - VIRTUAL_BASE, a[2], X))
             return error(487);
         return 1;

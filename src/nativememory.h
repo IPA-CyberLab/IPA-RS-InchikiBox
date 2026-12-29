@@ -57,6 +57,22 @@ static u32 native_memory(unsigned id, const u64 *a) {
         u32 how = a[3];
         if ((how != Release && how != Decommit) || (how == Release && bytes))
             return NtBadParameter;
+        if (sparse_address(addr)) {
+            SparseRange *r = sparse_range(addr);
+            if (!r)
+                return NtNoAllocation;
+            if (!bytes && addr != r->first)
+                return NtNotBase;
+            first = addr & ~(u64)(Page - 1);
+            if (bytes > r->end - addr)
+                return NtFreeFailed;
+            size = bytes ? (bytes + addr - first + Page - 1) & ~(u64)(Page - 1) : r->end - first;
+            if (!free_sparse(addr, bytes, how))
+                return NtFreeFailed;
+            save(location, 8, first);
+            save(length, 8, size);
+            return 0;
+        }
         u64 offset = addr - VIRTUAL_BASE;
         if (offset >= VirtualBytes || !virtual_pages[offset / Page].owner)
             return NtNoAllocation;

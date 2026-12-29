@@ -8,6 +8,6 @@ trap 'rm -rf -- "$work"' EXIT
 for arch in x86_64 aarch64; do
     timeout 15 build/inchiki "tests/sharedtime/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
     [[ ! -s $work/err ]]
-    printf 'elapsed=1 utc=1 split=1 wide=1' | cmp - "$work/out"
+    printf 'elapsed=1 utc=1 split=1 wide=1 exports=1100' | cmp - "$work/out"
     echo "$arch shared interrupt and system time match guest API clocks"
 done

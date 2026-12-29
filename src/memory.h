@@ -234,6 +234,21 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
             return address_fault("heap bounds", addr, mode, cpu);
         return pool + off;
     }
+    if (sparse_address(addr)) {
+        u64 fault = addr;
+        u16 *protect = 0;
+        u8 *p = sparse_backing(addr, n, mode, &fault, &protect);
+        if (p || cpu == OptionalRead)
+            return p;
+        if (cpu && protect && (*protect & GuardPage)) {
+            *protect &= ~GuardPage;
+            if (!handler_count && !top_filter && !has_scopes)
+                fail("unhandled guard page", fault);
+            access_reason = "guard page";
+            return memory_exception(GuestGuard, fault, mode);
+        }
+        return address_fault("private page permission", fault, mode, cpu);
+    }
     off = addr - VIRTUAL_BASE;
     if (off < VirtualBytes) {
         if (!virtual_access(off, n, mode)) {

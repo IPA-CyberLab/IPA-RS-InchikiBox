@@ -934,3 +934,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 2026-12-29。例外の復帰診断と `tests/resumefault` は自作 MIT。既存の LLVM 18.1.3 で CRT なしの PE を作成。外部の実装、バイナリと新規依存の収録なし。
 
 2026-12-29。共有時刻、API と `tests/sharedtime` は自作 MIT。LLVM 18.1.3 で自作定義から CRT なし PE を 2 種生成。新しい依存、Windows のソース・ライブラリや実行時素材の収録なし。
+
+2026-12-29。大きな仮想予約と `tests/widereserve`、`tests/sharedtime` の動的照会は自作 MIT。既存 LLVM 18.1.3 で各試験構成を CPU 別に 1 回生成。追加の依存なし。

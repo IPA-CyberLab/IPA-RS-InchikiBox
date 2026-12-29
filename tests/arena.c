@@ -207,6 +207,19 @@ static void native_pages(void) {
     CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Commit, 64) == NtBadProtection);
     CHECK(!load(ptr, 8) && load(n, 8) == 1 && !virtual_pages[0].owner);
     save(n, 8, VirtualBytes + 1);
+    CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Reserve | Commit, 4) == NtNoMemory);
+    CHECK(!NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Reserve, 4));
+    u64 large = load(ptr, 8);
+    CHECK(large == SPARSE_BASE && load(n, 8) == VirtualBytes + Page && !sparse_count);
+    CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Commit, 4) == NtNoMemory);
+    save(n, 8, 0);
+    save(ptr, 8, large + Page);
+    CHECK(NT(NtFreeVirtualMemory, ~0ul, ptr, n, Release) == NtNotBase);
+    save(ptr, 8, large);
+    CHECK(!NT(NtFreeVirtualMemory, ~0ul, ptr, n, Release));
+    CHECK(load(n, 8) == VirtualBytes + Page && !sparse_range(large));
+    save(n, 8, SPARSE_SPAN + 1);
+    save(ptr, 8, 0);
     CHECK(NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Reserve, 4) == NtNoMemory);
     save(n, 8, Page + 2);
     CHECK(!NT(NtAllocateVirtualMemory, ~0ul, ptr, 0, n, Reserve | Commit, 4));
@@ -305,6 +318,63 @@ static void movable_storage(void) {
     CHECK(!HEAP(LocalFree, fixed));
     CHECK(!block_count && !heaps[0].used);
 }
+static void sparse_allocations(void) {
+    const u64 span = 16ul << 30;
+    u64 a = allocate_pages(0, span, Reserve, 1);
+    u64 b = allocate_pages(0, span, Reserve, 1);
+    CHECK(a == SPARSE_BASE && b == a + span && dense_limit() == VirtualPages);
+    CHECK(!allocate_pages(b - Page, 2 * Page, Commit, 4) && last_error == 487);
+    CHECK(!allocate_pages(b + 1, 1, Reserve, 4) && last_error == 487);
+    CHECK(!allocate_pages(a, 1, Commit, 64) && last_error == 87);
+    CHECK(!free_pages(a, span + 1, Decommit) && last_error == 487);
+    CHECK(!resolve_address(a, 1, R, OptionalRead));
+    CHECK(!resolve_address(b, ~0ul, R, OptionalRead));
+    CHECK(!resolve_address(b, 0, R, OptionalRead));
+    CHECK(!sparse_count);
+    const u64 p = b - 4 * Page;
+    CHECK(allocate_pages(b, Page, Commit, 4) == b);
+    save(b, 8, 0xfedcba9876543210ul);
+    CHECK(allocate_pages(p + 3 * Page, Page, Commit, 4) == p + 3 * Page);
+    CHECK(allocate_pages(p, Page, Commit, 4) == p);
+    CHECK(allocate_pages(p + Page, 1, Commit, 4 | GuardPage) == p + Page);
+    CHECK(!protect_pages(p, 4 * Page, 2, STACK) && load(STACK, 4) == 1);
+    CHECK(!resolve_address(p + Page - 4, 8, R, OptionalRead));
+    handler_count = 1;
+    CHECK(!cpu_access(p + Page - 4, 8, W) && pending_trap == GuestGuard);
+    CHECK(access_parameters[0] == 1 && access_parameters[1] == p + Page);
+    pending_trap = 0;
+    CHECK(!cpu_access(p + 2 * Page - 1, 8, R) && pending_trap == GuestAccess);
+    CHECK(access_parameters[1] == p + 2 * Page);
+    pending_trap = handler_count = 0;
+    save(p + Page - 4, 8, 0x1122334455667788ul);
+    CHECK(protect_pages(p, 2 * Page, 2, STACK) && load(STACK, 4) == 4);
+    CHECK(allocate_pages(p, 4 * Page, Commit, 4) == p);
+    CHECK(load(p + Page - 4, 8) == 0x1122334455667788ul && !load(p + 2 * Page, 8));
+    CHECK(!sparse_backing(p, 1, W, 0, 0));
+    CHECK(!protect_pages(b - Page, 2 * Page, 2, STACK));
+    CHECK(protect_pages(p, Page, 32, STACK) && VM(FlushInstructionCache, ~0ul, p, Page));
+    CHECK(!VM(FlushInstructionCache, ~0ul, p, Page + 1));
+    CHECK(!resolve_address(VIRTUAL_BASE + dense_limit() * Page, 1, R, OptionalRead));
+    CHECK(!allocate_pages(VIRTUAL_BASE + VirtualBytes - Page, Page, Commit | Reserve, 4));
+    CHECK(!allocate_pages(0, VirtualBytes, Commit, 4));
+    CHECK(!allocate_pages(b + Page, VirtualBytes, Commit, 4));
+    CHECK(sparse_count == 5 && load(b, 8) == 0xfedcba9876543210ul);
+    CHECK(free_pages(a, 0, Release) && load(b, 8) == 0xfedcba9876543210ul);
+    CHECK(free_pages(b, 0, Release) && !sparse_count);
+    CHECK(allocate_pages(0, VirtualBytes, Commit, 4) == VIRTUAL_BASE);
+    a = allocate_pages(0, SPARSE_SPAN, Reserve, 4);
+    CHECK(a == SPARSE_BASE && !allocate_pages(0, span, Reserve, 4));
+    CHECK(!allocate_pages(a, Page, Commit, 4) && last_error == 8);
+    CHECK(free_pages(VIRTUAL_BASE, 0, Release));
+    CHECK(allocate_pages(a + SPARSE_SPAN - 1, 1, Commit, 4) == a + SPARSE_SPAN - Page);
+    CHECK(!allocate_pages(a + SPARSE_SPAN - 1, 2, Commit, 4));
+    CHECK(free_pages(a, 0, Release) && !sparse_count);
+    for (unsigned j = 0; j < SparseLimit; ++j)
+        CHECK(allocate_pages(0, span, Reserve, 4) == SPARSE_BASE + span * j);
+    CHECK(!allocate_pages(0, span, Reserve, 4) && last_error == 8);
+    for (unsigned j = 0; j < SparseLimit; ++j)
+        CHECK(free_pages(SPARSE_BASE + span * j, 0, Release));
+}
 static void compact(void) {
     // Put the sub-arenas next to each other and check both boundaries.
     unsigned size = Granularity * 4;
@@ -394,7 +464,7 @@ void boot(long *a) {
     CHECK(!free_pages(p, ~0ul, Decommit));
     CHECK(free_pages(p, 0, Release) && !virtual_access(0, 1, R));
     CHECK(!allocate_pages(p + 1, 1, Commit, 4) && last_error == 487);
-    CHECK(allocate_pages(0, VirtualBytes, Reserve, 1) == p);
+    CHECK(allocate_pages(p, VirtualBytes, Reserve, 1) == p);
     CHECK(!allocate_pages(0, Page, Commit, 4));
     CHECK(free_pages(p, 0, Release));
     native_pages();
@@ -403,6 +473,7 @@ void boot(long *a) {
     word_inc_dec();
     modify(0);
     modify(1);
+    sparse_allocations();
     compact();
     quit(0);
 }

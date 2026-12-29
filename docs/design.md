@@ -2687,3 +2687,9 @@ Windows 11 Win64 の [EXCEPTION_POINTERS](https://learn.microsoft.com/en-us/wind
 Windows 11 Win64 の [KUSER_SHARED_DATA](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddk/ns-ntddk-kuser_shared_data)、[QueryInterruptTime](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryinterrupttime) と [QueryInterruptTimePrecise](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryinterrupttimeprecise)（2024-07-11）、[GetSystemTimeAsFileTime](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemtimeasfiletime)（2024-02-22）を参照。共有ページの +8 と +20 は KSYSTEM_TIME で、各値の下位 32 ビットと上位 32 ビット 2 個を格納する。アクセスごとに必要なフィールドを各 1 回だけサンプルする。直接の 64 ビット読み出しと上位値を再確認する分割読み出しを試験する。
 
 InterruptTime はセッション開始からの経過時間、SystemTime は UTC の FILETIME。既存ブローカーから 100 ns 単位で取得し、解像度を再現していない通常版と精密版は同一時間源を参照する。休止・復帰、時刻補正や Windows のタイマー割り込み間隔は未検証。他オフセットの読取可否は変更せず、書き込み・実行は禁止。
+
+### 大きなアドレス予約
+
+Windows 11 Win64 の [VirtualAlloc](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc)、[VirtualQuery](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualquery)（2024-02-06）、[VirtualFree](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualfree) と [VirtualProtect](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualprotect)（2024-02-05）を確認。大きな予約をコミットから分離。PE を配置できない上位のゲスト仮想領域 4 TiB に最大 64 個の範囲を許可し、64 KiB 単位で割り当て、4 KiB 単位でコミットする。既存の NX バッファ末尾を共有し、二重割当を拒否する。ホストの mmap とシステムコールの追加なし。配置の指定は既存領域か専用範囲に限定。
+
+`src/sparsealloc.h` では、予約内の飛び飛びのコミット済みページをゲストアドレス順で保持する。重なりを含む再コミットで保護と内容を維持し、デコミットしたページをクリアする。通常領域に連続空きがなくなると確保は失敗する。仮想サイズと実ページを別々に上限検査。保護変更、ガード、実行権限、例外とコンテキスト、命令キャッシュ、NT の返却サイズにも同じ境界を適用する。

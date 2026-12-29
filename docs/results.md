@@ -2954,3 +2954,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 [別環境の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52472233861/job/162326421192) で `c7071f01` の自作 `randomapi` は `batches=3 distinct=1 bounds=1`。乱数の統計的な品質判定は範囲外。
 
 2026-12-29。Linux x86-64 で `tests/cpu.c` は共有時刻の上位 32 ビットの複製、境界をまたぐ読み取り、桁あふれ長、書き込み・実行拒否を両 CPU 設定で確認。`tests/shared-time` の Windows PE は x64・ARM64 とも `elapsed=1 utc=1 split=1 wide=1`。同一点の経過時間を API で前後から挟み、UTC は 50 ms の許容幅で確認した。ローカルの Linux ARM64 はクロスビルドのみ。
+
+2026-12-29。Linux x86-64 の `tests/wide-reserve` では同一構成で生成した x64・ARM64 両 PE が、8 GiB の予約 2 個と合計 5 ページのコミット、5 GiB 位置の保護変更、再コミットと再利用を検証。`tests/arena.c` の上限試験は予約サイズとコミット量を分離し、4 TiB、64 範囲、既存バッファとの競合、別予約との境界、分割アクセス、ガード、NT の領域解放を検査した。CPU・並列・アトミックの単体試験、4 セッションの分離試験も成功。ローカルの Linux ARM64 はクロスビルドのみ。
+
+[Windows Server 2025 x64 の比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52475846884/job/162338267231) で `d95361d7` の初版 `sharedtime` は `0xc0000139` でロード失敗。Microsoft Learn が記載する Kernel32.dll からの静的インポートだけでは確認できないため、改訂版は Kernel32 と KernelBase の 2 関数ずつ計 4 件を動的照会し、両 API が揃うことを必須にした。元の時刻試験も維持した。改訂版 x64 と ARM64 は Linux x86-64 でそれぞれ `exports=1100` を確認。公開先は今後 Windows 実測に合わせる。

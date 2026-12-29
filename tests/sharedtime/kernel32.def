@@ -1,8 +1,8 @@
 LIBRARY kernel32.dll
 EXPORTS
 GetSystemTimeAsFileTime
-QueryInterruptTime
-QueryInterruptTimePrecise
+GetModuleHandleW
+GetProcAddress
 Sleep
 GetStdHandle
 WriteFile

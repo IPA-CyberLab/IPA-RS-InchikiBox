@@ -77,8 +77,9 @@ static unsigned virtual_mode(unsigned protect) {
         return 0;
     }
 }
+#include "sparse.h"
 static int virtual_access(u64 off, u64 n, unsigned mode) {
-    if (!n || off >= private_pages * Page || n > private_pages * Page - off)
+    if (!n || off >= dense_limit() * Page || n > dense_limit() * Page - off)
         return 0;
     for (unsigned i = off / Page; i <= (off + n - 1) / Page; i++)
         if ((virtual_mode(virtual_pages[i].protect) & mode) != mode)
