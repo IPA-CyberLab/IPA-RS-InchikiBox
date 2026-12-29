@@ -2,7 +2,7 @@
 // Keep the normal close_range integration test separate. Descriptors 17, 18
 // and 19 are test files. All are writable before installing the policy.
 enum { AllowedFile = 17, OtherFile = 18, MediaFile = 19, WithState = 1, WithMedia = 2,
-       InspectOnly = 4 };
+       InspectOnly = 4, LockedSource = 8 };
 static u8 read_fixture(unsigned fd) {
     u8 byte = 0;
     CHECK(call(Pread, fd, &byte, 1) == 1);
@@ -35,7 +35,15 @@ static void check_pipe(int *fds, int can_read, int can_write, u8 marker) {
 static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, unsigned roles) {
     CHECK(bind_parent(owner) && !call(SignalCall, owner, 0, 0));
     worker = slot < count;
+    source_reader = !!(roles & LockedSource);
+    CHECK(!source_reader || (worker && (roles & WithMedia)));
     clients = count;
+    int ack[2], ready[2];
+    fill_pipe(ack, 'x');
+    fill_pipe(ready, 'y');
+    linked_archive = 1;
+    pair_input = ack[0];
+    pair_output = ready[1];
     inspect_state = roles == InspectOnly;
     state_fd = (roles & (WithState | InspectOnly)) ? AllowedFile : -1;
     media_fd = (roles & WithMedia) ? MediaFile : -1;
@@ -58,6 +66,8 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
         CHECK(!call(UnmapHost, mapping, 4096, 0));
     }
     restrict_syscalls();
+    check_pipe(ack, source_reader, 0, 'x');
+    check_pipe(ready, 0, source_reader, 'y');
     CHECK(call(SignalCall, owner, 0, 0) == -1); // No signal is ever delivered.
     for (unsigned i = 0; i < Clients; ++i) {
         int mediator = !worker && i < count;
@@ -66,7 +76,7 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
         check_pipe(channels[i].reply, own, mediator, 'A' + i);
     }
     deny_file(OtherFile);
-    if (worker || !(roles & WithMedia))
+    if ((worker && !source_reader) || !(roles & WithMedia))
         deny_file(MediaFile);
     else {
         u8 byte = '!';
@@ -120,6 +130,16 @@ static _Noreturn void live_descriptors(const char *mode) {
                       read_fixture(OtherFile) == 'B' && read_fixture(MediaFile) == 'C');
             }
     }
+    // Exercise the additional restricted helper with the state, a
+    // bystander file and all guest channel pairs open at the barrier.
+    long pid = call(Clone, 17, 0, 0);
+    CHECK(pid >= 0);
+    if (!pid) {
+        CHECK(!call(UnmapHost, mapping, 4096, 0));
+        channel_policy(owner, Clients, Clients - 1, WithState | WithMedia | LockedSource);
+    }
+    int status;
+    CHECK(call(Wait4, pid, &status, 0) == pid && !status);
     CHECK(!call(UnmapHost, mapping, 4096, 0));
     quit(0);
 }

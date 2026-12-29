@@ -1,7 +1,8 @@
 // Fixed ordering and sizes on two private pipes. Only the verifier can
 // read the unpublished archive on behalf of this channel. The broker
 // retains authority over dispatch, image names, quotas and publication.
-enum { ReviewService = 1, ReviewProgram, ReviewPrefix, ReviewFinal, ReviewDone };
+enum { ReviewService = 1, ReviewProgram, ReviewPrefix, ReviewFinal, ReviewDone,
+       ReviewMedia, GrantCache, StoreCache };
 typedef struct {
     u64 serial;
     u32 available, job, program;
@@ -94,9 +95,22 @@ static _Noreturn void verify_streams(int program) {
     await_review(ReviewDone);
     quit(255);
 }
-static void start_reader(long owner, unsigned program) {
+static int helper_status(VerifierPipe *peer, int *status, unsigned flags) {
+    long usage[32] = {0};
+    if (!peer->pid || sys(Wait4, peer->pid, (long)status, flags, (long)usage, 0) != peer->pid)
+        return 0;
+    report_helper((unsigned)(peer - reader), *status, usage);
+    return 1;
+}
+#include "cachewriter.h"
+#include "cachemedia.h"
+static void start_helper(long owner, unsigned role) {
     if (!service_cache.bytes)
         return;
+    if (role >= HelperCount || reader[role].pid ||
+        (role >= MediaReader && (media_fd < 0 || !reader[0].pid || !reader[1].pid)) ||
+        (role == CacheWriter && !reader[MediaReader].pid))
+        fail("invalid installer helper", role);
     int from[2], to[2];
     if (service_cache.bytes <= FullExeLimit || service_cache.bytes > LargeExeLimit ||
         deferred.bytes <= LargeExeLimit || deferred.bytes > PagedExeLimit ||
@@ -109,7 +123,7 @@ static void start_reader(long owner, unsigned program) {
     if (pid) {
         call(Close, from[1], 0, 0);
         call(Close, to[0], 0, 0);
-        reader[program] = (VerifierPipe){pid, from[0], to[1]};
+        reader[role] = (VerifierPipe){pid, from[0], to[1]};
         verifier.step = ReviewService;
         return;
     }
@@ -121,12 +135,12 @@ static void start_reader(long owner, unsigned program) {
     requests[1] = from[1];
     call(Close, from[0], 0, 0);
     call(Close, to[1], 0, 0);
-    if (program) {
-        call(Close, reader[0].in, 0, 0);
-        call(Close, reader[0].out, 0, 0);
-        if (call(UnmapHost, service_cache.data, service_cache.bytes, 0))
-            quit(255);
+    for (unsigned i = 0; i < role; ++i) {
+        call(Close, reader[i].in, 0, 0);
+        call(Close, reader[i].out, 0, 0);
     }
+    if (role && call(UnmapHost, service_cache.data, service_cache.bytes, 0))
+        quit(255);
     // The broker closed the worker ends before opening the volume.
     for (unsigned j = 0; j < clients; ++j) {
         call(Close, channels[j].request[0], 0, 0);
@@ -136,17 +150,40 @@ static void start_reader(long owner, unsigned program) {
         call(Close, fd, 0, 0);
     // Linux mprotect(PROT_READ). No syscall can relax this after the filter.
     enum { ProtectHost = Audit == 0xc000003e ? 10 : 226 };
-    if (!program && call(ProtectHost, service_cache.data, service_cache.bytes, 1))
+    if (role >= MediaReader) {
+        int *incoming = role == MediaReader ? link_media.ack : link_media.ready;
+        int *outgoing = role == MediaReader ? link_media.ready : link_media.ack;
+        pair_input = incoming[0];
+        pair_output = outgoing[1];
+        if (call(Close, incoming[1], 0, 0) || call(Close, outgoing[0], 0, 0))
+            quit(255);
+        linked_archive = 1;
+    }
+    if (role == CacheWriter)
+        store_media_batches();
+    if (role == MediaReader) {
+        int denied = state_fd;
+        if (call(Close, denied, 0, 0))
+            quit(255);
+        state_fd = -1;
+        source_reader = 1;
+        restrict_syscalls();
+        if (call(Pread, denied, 0, 0) != -1 || call(Pwrite, denied, 0, 0) != -1 ||
+            call(DataSync, denied, 0, 0) != -1 || call(ProtectHost, service_cache.window, VolumeBytes, 1) != -1)
+            quit(255);
+        prepare_media_batches();
+    }
+    if (!role && call(ProtectHost, service_cache.data, service_cache.bytes, 1))
         quit(255);
     archive_reader = inspect_state = 1;
     restrict_syscalls();
     if (call(ProtectHost, service_cache.data, service_cache.bytes, 3) != -1)
         quit(255);
-    verify_streams(program);
+    verify_streams(role);
 }
 static void start_verifier(long owner) {
-    start_reader(owner, 0);
-    start_reader(owner, 1);
+    start_helper(owner, 0);
+    start_helper(owner, 1);
 }
 static void stop_reader(VerifierPipe *peer) {
     if (!peer->pid)
@@ -154,13 +191,15 @@ static void stop_reader(VerifierPipe *peer) {
     u8 stop = 0;
     int status;
     if (!exact(Write, peer->out, &stop, sizeof stop) ||
-        call(Wait4, peer->pid, &status, 0) != peer->pid || status)
-        fail("installer verifier exit", peer == reader + 1);
+        !helper_status(peer, &status, 0) || status)
+        fail("installer verifier exit", (unsigned)(peer - reader));
     peer->pid = 0;
 }
 static void stop_verifier(void) {
     stop_reader(reader);
     stop_reader(reader + 1);
+    stop_reader(reader + MediaReader);
+    stop_reader(reader + CacheWriter);
 }
 static int review_signal(VerifierPipe *peer, u8 step, const ReviewPlan *plan) {
     u8 result;
@@ -168,7 +207,7 @@ static int review_signal(VerifierPipe *peer, u8 step, const ReviewPlan *plan) {
         (plan && !exact(Write, peer->out, (void *)plan, sizeof *plan)) ||
         !exact(Read, peer->in, &result, 1)) {
         int status = 0;
-        if (peer->pid > 0 && call(Wait4, peer->pid, &status, 1) == peer->pid)
+        if (helper_status(peer, &status, 1))
             fail("installer verifier death", status);
         fail("installer verifier protocol", step);
     }

@@ -292,7 +292,12 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
         error = rpc(&copy);
         if (error)
             return msi_archive_error("cache", error, 1603);
-        progress.offset += archive_cache_step(progress.offset, total);
+        unsigned done = copy.b - progress.offset;
+        if (copy.b <= progress.offset || copy.b > total ||
+            (done != archive_cache_step(progress.offset, total) &&
+             done != media_window(progress.offset, total)))
+            return msi_archive_error("cache-progress", 13, 1603);
+        progress.offset = copy.b;
     }
     if (plan->program) {
         Message launch = {.op = RunInstallProgram, .a = package_request, .b = plan->program};

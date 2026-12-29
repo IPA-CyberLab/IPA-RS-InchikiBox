@@ -31,20 +31,45 @@ static unsigned archive_option(const char *s) {
 static unsigned archive_cache_step(unsigned pos, unsigned total) {
     if (pos >= total)
         return 0;
-    unsigned n = ArchiveChunk - pos % ArchiveChunk;
-    return n < total - pos ? n : total - pos;
+    // Group complete frames up to the next existing deadline boundary.
+    // Never mix the first or last partial frame with an offloaded copy.
+    unsigned left = total - pos;
+    if (pos % ArchiveChunk) {
+        unsigned rest = ArchiveChunk - pos % ArchiveChunk;
+        return rest < left ? rest : left;
+    }
+    if (left < ArchiveChunk)
+        return left;
+    unsigned full = left / ArchiveChunk * ArchiveChunk;
+    unsigned interval = ArchiveBatch * ArchivePage;
+    unsigned bound = interval - pos % interval;
+    return full < bound ? full : bound;
+}
+// One request covers no more than 8 MiB of full frames and never
+// crosses the next such boundary. Offset and total refer to the archive
+// payload, excluding the CRC words. Partial frames stay in the broker.
+static unsigned media_window(unsigned pos, unsigned total) {
+    unsigned step = archive_cache_step(pos, total);
+    if (step < ArchiveChunk || pos % ArchiveChunk)
+        return step;
+    unsigned interval = 8 * 1024 * 1024, left = total - pos;
+    unsigned bound = interval - pos % interval;
+    return (left < bound ? left : bound) / ArchiveChunk * ArchiveChunk;
 }
 static unsigned archive_size(void) {
     return archive_capacity / ArchivePage * ArchiveRow;
 }
 // Per-page CRC-32 for torn writes, flips and index mix-ups, not authentication.
 // Include the volume serial and position. A table is generated locally once.
+// In each 16-byte group the first four bytes include the previous
+// accumulator. Table k advances a byte by k further zero bytes.
+_Static_assert(ArchivePage % 16 == 0, "whole checksum groups");
 static u32 archive_crc(unsigned index, const u8 *p) {
-    static u32 table[4][256];
+    static u32 table[16][256];
     if (!table[0][1]) {
         for (unsigned i = 0; i < 256; i++) {
             u32 x = i;
-            for (unsigned row = 0; row < 4; row++) {
+            for (unsigned row = 0; row < 16; row++) {
                 for (unsigned bit = 0; bit < 8; bit++)
                     x = (x >> 1) ^ ((0u - (x & 1)) & 0xedb88320u);
                 table[row][i] = x;
@@ -52,10 +77,13 @@ static u32 archive_crc(unsigned index, const u8 *p) {
         }
     }
     u32 x = ~(index ^ (u32)volume_serial ^ (u32)(volume_serial >> 32));
-    for (unsigned i = 0; i < ArchivePage; i += 4) {
+    for (unsigned i = 0; i < ArchivePage; i += 16) {
         x ^= decode(p + i, 4);
-        x = table[3][x & 255] ^ table[2][(x >> 8) & 255] ^ table[1][(x >> 16) & 255] ^
-            table[0][x >> 24];
+        x = table[15][x & 255] ^ table[14][(x >> 8) & 255] ^
+            table[13][(x >> 16) & 255] ^ table[12][x >> 24] ^
+            table[11][p[i + 4]] ^ table[10][p[i + 5]] ^ table[9][p[i + 6]] ^ table[8][p[i + 7]] ^
+            table[7][p[i + 8]] ^ table[6][p[i + 9]] ^ table[5][p[i + 10]] ^ table[4][p[i + 11]] ^
+            table[3][p[i + 12]] ^ table[2][p[i + 13]] ^ table[1][p[i + 14]] ^ table[0][p[i + 15]];
     }
     return ~x;
 }

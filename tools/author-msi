@@ -117,10 +117,14 @@ elif [[ $# == 1 && $1 == --cached-service ]]; then
     suite=msicache
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DSTART_SERVICE -DLONG_SERVICE -DREGISTER_PRODUCT)
     (cd tests/longsvc && sha256sum --strict --quiet -c SHA256SUMS)
-elif [[ $# == 1 && $1 == --start-program ]]; then
+elif [[ $# == 1 && ( $1 == --start-program || $1 == --cache-start ) ]]; then
     suite=msicoupled
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DLONG_SERVICE -DLARGE_SERVICE
            -DCOST_PHASE -DQUIET_SCRIPT -DDEFER_PROGRAM -DSTART_SERVICE -DACTION_DLL -DDUAL_EXE)
+    if [[ $1 == --cache-start ]]; then
+        suite=msicachestart
+        flags+=(-DREGISTER_PRODUCT -DCACHED_DUAL)
+    fi
     for d in tests/{fullsvc,pagedimage,msidll}; do (cd "$d" && sha256sum -c --strict --quiet SHA256SUMS); done
 elif [[ $# == 1 && $1 == --bare-program ]]; then
     suite=msibare
@@ -225,7 +229,7 @@ for arch in x86_64 aarch64;do
     out=build/$suite/$arch
     mkdir -p "$out"
     [[ ! -e "$out/Files.msi" ]]
-    if [[ $suite == msicoupled ]]; then
+    if [[ $suite == msicoupled || $suite == msicachestart ]]; then
         cat "tests/fullsvc/$arch/job.exe" "tests/pagedimage/$arch/job.exe" "tests/msidll/$arch/Actions.dll" |
             build/$suite/author "$arch" >"$out/Files.msi"
     elif [[ $suite == msiflow || $suite == msideps || $suite == msiscmview || $suite == msiassigned || $suite == msistartpeers || $suite == msischeduled ]]; then
@@ -261,7 +265,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msicoupled || $suite == msiresident || $suite == msislice || $suite == msithread || $suite == attacherr || $suite == msiflow || $suite == msideps || $suite == msiscmview || $suite == msiassigned || $suite == msistartpeers || $suite == msischeduled || $suite == msipair || $suite == msitenant || $suite == msiscope || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msienvpath || $suite == msiregwrite || $suite == msishortcut || $suite == msiselectclient || $suite == msifresh || $suite == msiinherited || $suite == msilisted || $suite == msitree || $suite == msiprotect || $suite == msiclients || $suite == msipublish || $suite == msiquiet || $suite == msicostphase || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc || $suite == pagedimage || $suite == msiprogram || $suite == msibare ]]; then exit 0; fi
+if [[ $suite == msicoupled || $suite == msicachestart || $suite == msiresident || $suite == msislice || $suite == msithread || $suite == attacherr || $suite == msiflow || $suite == msideps || $suite == msiscmview || $suite == msiassigned || $suite == msistartpeers || $suite == msischeduled || $suite == msipair || $suite == msitenant || $suite == msiscope || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msienvpath || $suite == msiregwrite || $suite == msishortcut || $suite == msiselectclient || $suite == msifresh || $suite == msiinherited || $suite == msilisted || $suite == msitree || $suite == msiprotect || $suite == msiclients || $suite == msipublish || $suite == msiquiet || $suite == msicostphase || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc || $suite == pagedimage || $suite == msiprogram || $suite == msibare ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

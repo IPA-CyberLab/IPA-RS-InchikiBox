@@ -471,12 +471,77 @@ static void service_registration(Message good) {
     install_service = 0;
     unchanged();
 }
+// The on-disk CRC must agree with the bitwise definition regardless
+// of the slot alignment, page index or both halves of the serial.
+static void check_archive_crc(void) {
+    u8 bytes[ArchivePage + 16];
+    u64 old = volume_serial;
+    for (unsigned start = 0; start < 16; ++start) {
+        unsigned page = 8191 - start * 113;
+        volume_serial = 0x96c0a17b2854e32ful + 0x10a001234ul * start;
+        u8 *data = bytes + start;
+        u32 expected = ~(page ^ (u32)volume_serial ^ (u32)(volume_serial >> 32));
+        for (unsigned i = 0; i < ArchivePage; ++i) {
+            data[i] = (u8)((i * 17u) ^ (i >> 6) ^ start);
+            expected ^= data[i];
+            for (unsigned j = 0; j < 8; ++j)
+                expected = (expected >> 1) ^ (expected & 1 ? 0xedb88320u : 0);
+        }
+        CHECK(archive_crc(page, data) == ~expected);
+        data[ArchivePage - 1] ^= 1;
+        CHECK(archive_crc(page, data) != ~expected);
+    }
+    volume_serial = old;
+}
+static void media_sequence(void) {
+    unsigned c = ArchiveChunk, total = 4 * c, room = 8 * c;
+    unsigned window = 8 * 1024 * 1024;
+    CHECK(media_window(c + 1, total) == c - 1);
+    CHECK(media_window(c + 1, c + 17) == 16);
+    CHECK(media_window(c, 2 * c - 1) == c - 1);
+    CHECK(media_window(c, 3 * c + 17) == 2 * c);
+    CHECK(media_window(c, 2 * window) == window - c);
+    CHECK(media_window(window, 3 * window + 17) == window);
+    CHECK(media_window(window - c, window + c) == c);
+    CHECK(!media_window(total, total) && !media_window(total + 1, total));
+    MediaBatch initial = {0}, first = {0x100000007ul, c, 29};
+    MediaBatch second = {first.serial, 2 * c, c + 29};
+    CHECK(media_batch_valid(&first, &initial, total, room));
+    CHECK(media_batch_valid(&second, &first, total, room));
+    CHECK(!media_batch_valid(&second, &initial, total, room)); // skipped packet
+    CHECK(!media_batch_valid(&first, &first, total, room));   // replay
+    CHECK(!media_batch_valid(&second, &first, 2 * c + 28, room));
+    CHECK(!media_batch_valid(&first, &initial, total, 4 * c));
+    CHECK(!media_batch_valid(&second, &first, total, 3 * c));
+    MediaBatch bad = second;
+    ++bad.serial;
+    CHECK(!media_batch_valid(&bad, &first, total, room));
+    bad = second;
+    ++bad.offset;
+    CHECK(!media_batch_valid(&bad, &first, total, room));
+    bad = second;
+    ++bad.source;
+    CHECK(!media_batch_valid(&bad, &first, total, room));
+    bad.source = ~0u;
+    CHECK(!media_batch_valid(&bad, &first, total, room));
+    bad = (MediaBatch){first.serial, 2 * c, 0};
+    CHECK(media_batch_valid(&bad, &initial, total, room)); // aligned cache
+    bad.serial = 0;
+    CHECK(!media_batch_valid(&bad, &initial, total, room));
+}
 static void archive_transactions(void) {
+    media_sequence();
+    check_archive_crc();
     CHECK(archive_option("4") == 4 * 1024 * 1024 && archive_option("256") == 256 * 1024 * 1024);
     CHECK(archive_option("512") == 512u * 1024 * 1024);
     CHECK(!archive_option("513") && !archive_option("511"));
     CHECK(archive_cache_step(37, ArchiveChunk + 1) == ArchiveChunk - 37);
     CHECK(archive_cache_step(ArchiveChunk, ArchiveChunk + 1) == 1);
+    CHECK(archive_cache_step(0, 5 * ArchiveChunk) == 4 * ArchiveChunk);
+    CHECK(archive_cache_step(ArchiveChunk, 6 * ArchiveChunk) == 3 * ArchiveChunk);
+    CHECK(archive_cache_step(4 * ArchiveChunk, 6 * ArchiveChunk + 13) == 2 * ArchiveChunk);
+    CHECK(archive_cache_step(6 * ArchiveChunk, 6 * ArchiveChunk + 13) == 13);
+    CHECK(archive_cache_step(4 * ArchiveChunk - 5, 8 * ArchiveChunk) == 5);
     CHECK(!archive_cache_step(10, 10) && !archive_cache_step(11, 10));
     CHECK(!archive_option("1024") && !archive_option("08") && !archive_option("4x"));
     CHECK(archive_deadline(20, 50) == 50 && archive_deadline(20, 9000000020ul) == 5000000020ul);
@@ -861,7 +926,44 @@ static void panel_record(void) {
     files[0] = (MemoryFile){0};
     file_count = 0;
 }
-void boot(void) {
+// Offline comparison of our stress fixture. No execution, publishing
+// or guest read credit. The source is stdin. The state opens read-only.
+static _Noreturn void cache_fixture(const char *option, const char *path) {
+    const char flag[] = "--cache-image";
+    for (unsigned i = 0; i < sizeof flag; ++i)
+        CHECK(option[i] == flag[i]);
+    CHECK(set_state_scope("demo/coupled"));
+    archive_capacity = 256 * 1024 * 1024;
+    inspect_state = 1;
+    registry = (Registry *)reserve(sizeof *registry);
+    initial_volume();
+    state_open(path, 0);
+    state_load();
+    const Name name = {u"Installer\\Local.msi"};
+    const MemoryFile *file = find_disk(&name);
+    CHECK(file && file->archive && file->length == 164 * 1024 * 1024 &&
+          file->archive - 1 + file->length == archive_used);
+    u8 source[ArchivePage], actual[ArchiveRow];
+    unsigned start = file->archive - 1;
+    for (unsigned pos = start; pos < archive_used;) {
+        unsigned page = pos / ArchivePage, skip = pos % ArchivePage;
+        unsigned count = ArchivePage - skip;
+        if (count > archive_used - pos)
+            count = archive_used - pos;
+        CHECK(archive_transfer(Pread, page, 1, actual));
+        CHECK(decode(actual + ArchivePage, 4) == archive_crc(page, actual));
+        CHECK(exact(Read, 0, source, count));
+        for (unsigned j = 0; j < count; ++j)
+            CHECK(source[j] == actual[skip + j]);
+        pos += count;
+    }
+    CHECK(transfer(Read, 0, source, 1) == 0);
+    quit(0);
+}
+void boot(u64 *args) {
+    if (args[0] == 3)
+        cache_fixture((const char *)args[2], (const char *)args[3]);
+    CHECK(args[0] == 1);
     panel_record();
     wide_directory();
     protect_deployment();

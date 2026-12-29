@@ -158,7 +158,7 @@ static void prepare_broker_images(void) {
             service_cache.bytes > LargeExeLimit)
             fail("invalid service cache", service_cache.bytes);
         // Shared anonymous, non-executable. No worker will be cloned
-        // after this point except the restricted integrity verifier.
+        // after this point except the restricted storage and verification helpers.
         long addr = sys(Map, 0, service_cache.bytes, 3, 0x21, -1);
         if (addr <= 0)
             fail("service verification mapping", -addr);

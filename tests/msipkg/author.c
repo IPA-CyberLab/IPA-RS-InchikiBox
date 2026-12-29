@@ -204,7 +204,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef ACTION_DLL
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef DUAL_EXE
+#ifdef CACHED_DUAL
+#define PACKAGE_X64 "{6750FE8E-4C85-4D1E-9269-28952119C080}"
+#define PACKAGE_A64 "{FE165D85-F04A-4CD5-8D19-8CA22E9EE7D0}"
+#elif defined(DUAL_EXE)
 #define PACKAGE_X64 "{7E070D42-91A7-44F0-8396-CBFEFEA0E7C0}"
 #define PACKAGE_A64 "{2FE3A7F0-579F-4324-B323-B9184BAE730E}"
 #elif defined(SCHEDULE_TEST) && defined(START_SERVICE)
@@ -897,6 +900,9 @@ static unsigned pack(void) {
     root[95] = 0x46;
     return (1 + total) * 512;
 }
+#ifdef CACHED_DUAL
+#include "../msicachestart/cache.h"
+#endif
 void boot(u64 *args) {
     REQUIRE(args[0] == 2);
     const char *name = (const char *)args[2];
@@ -950,6 +956,10 @@ void boot(u64 *args) {
     make_cabinet();
 #endif
     unsigned n = pack();
+#ifdef CACHED_DUAL
+    emit_cache(n);
+#else
     REQUIRE(call(Write, 1, file, n) == n);
+#endif
     quit(0);
 }

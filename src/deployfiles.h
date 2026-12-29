@@ -27,9 +27,10 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         return 112;
     if (!!m->service_bytes != !!install_service || m->service_bytes > m->n)
         return 5;
-    static RegDraft draft;
-    draft.bytes = 0;
-    draft.records = 0;
+    // Only the broker needs a draft, for this synchronous transaction.
+    // Do not reserve these pages in every guest image or retain pointers
+    // to a previous request. The commit copies all durable values.
+    RegDraft draft = {0};
     ScRecord registration = {0};
     ProductRecord product = {0};
     unsigned bytes_used = m->n - m->service_bytes;

@@ -213,6 +213,7 @@ timeout 120 tests/install-assignment
 timeout 180 tests/install-scheduled
 timeout 180 tests/install-start-peers
 timeout 240 tests/install-coupled
+timeout 360 tests/install-coupled --cache-start
 timeout 100 tests/install-cost-phase
 timeout 100 tests/install-quiet
 timeout 100 tests/install-clients

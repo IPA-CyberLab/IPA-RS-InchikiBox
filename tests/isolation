@@ -21,6 +21,11 @@ printf C-media | cmp - "$tmp/media"
 printf A-owned | cmp - "$tmp/own"
 printf B-isolated | cmp - "$tmp/other"
 echo "70 worker and broker policies checked on live pipes, state, media and an unrelated file"
+echo "Cache reader restricted to read-only media and its broker and writer pipes"
+printf A >"$tmp/target"
+timeout 10 build/boundary --cache-fds 17<>"$tmp/target" 18<>"$tmp/other"
+printf B-isolated | cmp - "$tmp/other"
+echo "Cache writer restricted to fixed buffer, unpublished interval and control pipes"
 # A decoy descriptor outside the broker protocol remains inaccessible.
 exec 999>"$tmp/decoy"
 pids=()

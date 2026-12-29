@@ -14,12 +14,21 @@ typedef struct {
 static Channel channels[Clients];
 static int requests[2], replies[2], worker, input_pipe;
 static unsigned clients;
-static int archive_reader;
+static int archive_reader, source_reader;
+// Only the two trusted helpers own these pipes. Bytes are readiness
+// signals, never payload. The parent retains its own control endpoints.
+typedef struct {
+    int ready[2], ack[2];
+} MediaLink;
+static MediaLink link_media;
+static int linked_archive;
+static int pair_input, pair_output;
 typedef struct {
     long pid;
     int in, out;
 } VerifierPipe;
-static VerifierPipe reader[2];
+enum { MediaReader = 2, CacheWriter = 3, HelperCount = 4 };
+static VerifierPipe reader[HelperCount];
 static struct {
     unsigned step, pos, failed, start, left;
 } verifier;
@@ -224,6 +233,12 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker || !reader[0].pid ? out : (unsigned)reader[0].out),
         ALLOW_FD(Read, worker || !reader[1].pid ? in : (unsigned)reader[1].in),
         ALLOW_FD(Write, worker || !reader[1].pid ? out : (unsigned)reader[1].out),
+        ALLOW_FD(Read, worker || !reader[MediaReader].pid ? in : (unsigned)reader[MediaReader].in),
+        ALLOW_FD(Write, worker || !reader[MediaReader].pid ? out : (unsigned)reader[MediaReader].out),
+        ALLOW_FD(Read, worker || !reader[CacheWriter].pid ? in : (unsigned)reader[CacheWriter].in),
+        ALLOW_FD(Write, worker || !reader[CacheWriter].pid ? out : (unsigned)reader[CacheWriter].out),
+        ALLOW_FD(Read, linked_archive && source_reader ? (unsigned)pair_input : in),
+        ALLOW_FD(Write, linked_archive && source_reader ? (unsigned)pair_output : out),
         {21, 0, 1, worker ? Exit : Poll},
         {6, 0, 0, 0x7fff0000},
         {21, 0, 1, worker ? Exit : Clock},
@@ -232,7 +247,7 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker ? out : 1),
         ALLOW_FD(Write, worker ? out : 2),
         ALLOW_FD(state_fd < 0 || (worker && !archive_reader) ? Exit : Pread, state_fd),
-        ALLOW_FD(media_fd < 0 || worker ? Exit : Pread, media_fd),
+        ALLOW_FD(media_fd < 0 || (worker && !source_reader) ? Exit : Pread, media_fd),
         ALLOW_FD(state_fd < 0 || worker || inspect_state ? Exit : Pwrite, state_fd),
         ALLOW_FD(state_fd < 0 || worker || inspect_state ? Exit : DataSync, state_fd),
         {21, 0, 1, worker ? Exit : Wait4},
@@ -268,6 +283,9 @@ static void restrict_syscalls(void) {
         }
 }
 static u64 session_start;
+static int install_usage;
+static void report_staging(const Message *m);
+static void report_helper(unsigned which, unsigned status, const long *usage);
 static u64 monotonic(void) {
     long t[2];
     if (call(Clock, 1, t, 0))
@@ -562,6 +580,12 @@ static void handle_request(unsigned i) {
         cost = 1;
     if (!m->op || m->op > LastRequest)
         fail("IPC request", m->op);
+    // Cache work is still charged once per 256 KiB frame. A forged
+    // offset cannot reduce the charge for the current broker position.
+    if (m->op == CacheArchive && prepared.a && staged < prepared.value) {
+        unsigned span = cache_span(staged, prepared.value);
+        cost = (span + ArchiveChunk - 1) / ArchiveChunk;
+    }
     if (!debit(&c->budget, cost))
         fail("IPC request budget exhausted for operation", m->op);
     if (inspect_action && !action_inspection_allowed(i, m->op))
@@ -732,6 +756,8 @@ static void handle_request(unsigned i) {
         (m->op >= PrepareArchive && m->op <= CommitArchive)) {
         disk_now = utc_filetime();
         deploy_request(i, m);
+        if (install_usage && i == 1 && !m->value)
+            report_staging(m);
         // The MSI service remains blocked until ServiceMain has reported
         // Running and the transaction is durable, or the new worker fails.
         if (!start_installed || i != 1 || job_phase != JobStarting)
@@ -929,7 +955,7 @@ static void handle_request(unsigned i) {
 }
 // Bound and submit each diagnostic as a single line. An installer may
 // consume its last CPU tick before wait4 finishes reporting every child.
-static int install_usage, policy_reported;
+static int policy_reported;
 static void report_query_policy(unsigned result) {
     if (!install_usage || policy_reported ||
         (!installer_refusal && !inactive_dependency && !(install_catalog && result)))
@@ -970,7 +996,72 @@ static void usage_number(UsageLine *line, const char *field, u64 value) {
     usage_text(line, field);
     usage_text(line, text + pos);
 }
+static void usage_clock(UsageLine *line) {
+    usage_number(line, " elapsed-ns=", monotonic() - session_start);
+    long cpu[2];
+    if (!call(Clock, 2, cpu, 0) && cpu[0] >= 0 && (u64)cpu[1] < 1000000000ul)
+        usage_number(line, " broker-cpu-ns=", (u64)cpu[0] * 1000000000ul + cpu[1]);
+    usage_text(line, "\n");
+    say(line->text);
+}
+// This reports verified staging boundaries, never publication. A broker
+// that runs out of CPU cannot report its own final wait status. Take the
+// process clock here, without involving the guest or sampling its code.
+static void report_staging(const Message *m) {
+    enum { Interval = 32 * 1024 * 1024 };
+    static unsigned milestones;
+    // Small installs retain the existing single completion summary.
+    if (!install_service || !prepared.a || prepared.a != m->a || prepared.value < Interval)
+        return;
+    const char *phase;
+    if (m->op == PrepareArchive)
+        phase = "prepared";
+    else if (m->op == StageArchive && staged + staged_cache == prepared.value)
+        phase = "payload";
+    else if (m->op == CacheArchive && staged == prepared.value)
+        phase = "cache";
+    else if ((m->op == StageArchive || m->op == CacheArchive) &&
+             staged && !(staged % Interval))
+        phase = m->op == StageArchive ? "writing" : "copying";
+    else
+        return;
+    // A 512 MiB volume has at most 16 intermediate samples. Bound
+    // diagnostics even if a worker sends another request after failure.
+    if (milestones == 19)
+        return;
+    ++milestones;
+    UsageLine line = {0};
+    usage_text(&line, "inchiki: staging ");
+    usage_text(&line, phase);
+    usage_number(&line, " bytes=", staged);
+    usage_clock(&line);
+}
 // LP64 wait4 reports consumption even for a signalled child.
+static void usage_consumed(UsageLine *line, const long *r) {
+    usage_number(line, " user-us=", (u64)r[0] * 1000000 + r[1]);
+    usage_number(line, " system-us=", (u64)r[2] * 1000000 + r[3]);
+    if (r[4] > 0)
+        usage_number(line, " maxrss-kib=", r[4]);
+}
+static void usage_finish(UsageLine *line, unsigned status) {
+    if (status & 127)
+        usage_number(line, " signal=", status & 127);
+    else
+        usage_number(line, " exit=", status >> 8);
+    usage_text(line, "\n");
+    say(line->text);
+}
+static void report_helper(unsigned which, unsigned status, const long *usage) {
+    static const char *const names[HelperCount] = {
+        "service-check", "program-check", "media-reader", "cache-writer"};
+    if (!install_usage || which >= HelperCount)
+        return;
+    UsageLine line = {0};
+    usage_text(&line, "inchiki: helper ");
+    usage_text(&line, names[which]);
+    usage_consumed(&line, usage);
+    usage_finish(&line, status);
+}
 static void report_install_usage(unsigned slot, unsigned status, const long *r) {
     u64 elapsed = monotonic() - session_start;
     if (slot == 1)
@@ -981,20 +1072,12 @@ static void report_install_usage(unsigned slot, unsigned status, const long *r) 
                split_network && slot == peer_slot() ? "inchiki: usage network" :
                slot ? "inchiki: usage installer" : "inchiki: usage client");
     usage_number(&line, " elapsed-ns=", elapsed);
-    usage_number(&line, " user-us=", (u64)r[0] * 1000000 + r[1]);
-    usage_number(&line, " system-us=", (u64)r[2] * 1000000 + r[3]);
-    if (r[4] > 0)
-        usage_number(&line, " maxrss-kib=", r[4]);
+    usage_consumed(&line, r);
     if (slot == 1)
         usage_number(&line, " issued=", issued_slice);
     if (program_worker(slot))
         usage_number(&line, " issued=", program_issued);
-    if (status & 127)
-        usage_number(&line, " signal=", status & 127);
-    else
-        usage_number(&line, " exit=", status >> 8);
-    usage_text(&line, "\n");
-    say(line.text);
+    usage_finish(&line, status);
 }
 static _Noreturn void broker(void) {
     for (unsigned i = 0; i < clients; i++) {
@@ -1042,6 +1125,18 @@ static _Noreturn void broker(void) {
         start_verifier(call(HostPid, 0, 0, 0));
     if (media_path || paged_exe)
         open_media();
+    if (service_cache.data && media_length >= 32 * 1024 * 1024 &&
+        archive_capacity >= media_length &&
+        archive_capacity - media_length >= service_cache.bytes + deferred.bytes) {
+        long parent = call(HostPid, 0, 0, 0);
+        if (call(Pipe2, link_media.ready, 0, 0) || call(Pipe2, link_media.ack, 0, 0))
+            fail("cache handoff pipes", 0);
+        start_helper(parent, MediaReader);
+        start_helper(parent, CacheWriter);
+        for (unsigned j = 0; j < 2; ++j)
+            if (call(Close, link_media.ready[j], 0, 0) || call(Close, link_media.ack[j], 0, 0))
+                fail("cache handoff closure", j);
+    }
     if (paged_exe || deferred.slot)
         code_copy = service_cache.data ? service_cache.data : reserve(BorrowedCode);
     if (archive_capacity && media_path && system_services)
@@ -1282,6 +1377,11 @@ static _Noreturn void broker(void) {
     }
     stop_verifier();
     state_save();
+    if (install_usage && service_cache.bytes) {
+        UsageLine line = {0};
+        usage_text(&line, "inchiki: archive broker");
+        usage_clock(&line);
+    }
     // A loader or interpreter error is distinct from ExitProcess(255).
     // A peer's nonzero exit status must not mask an execution failure.
     if (worker_failed)

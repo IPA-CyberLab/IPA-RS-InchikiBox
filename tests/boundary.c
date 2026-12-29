@@ -189,6 +189,7 @@ static void grants(void) {
     interactive = 0;
 }
 #include "boundary-fds.h"
+#include "boundary-cache.h"
 // tests/rdp-check uses this static, dependency-free probe in place of the
 // interpreter for one exec test. Never create a network endpoint.
 static _Noreturn void inherited_policy(char **argv) {
@@ -264,8 +265,12 @@ void boot(u64 *args) {
     environment_case();
     if (args[0] == 8)
         inherited_policy((char **)(args + 1));
-    if (args[0] == 2)
-        live_descriptors((const char *)args[2]);
+    if (args[0] == 2) {
+        const char *flag = (const char *)args[2];
+        if (flag[0] == '-' && flag[1] == '-' && flag[2] == 'c')
+            cache_descriptors(flag);
+        live_descriptors(flag);
+    }
     CHECK(args[0] == 1);
     grants();
     int fds[2];

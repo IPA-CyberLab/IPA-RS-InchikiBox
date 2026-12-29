@@ -123,20 +123,33 @@ static u32 publish_archive(void) {
 #include "installlaunch.h"
 #include "deferprogram.h"
 // Only the committed length of the checked media is eligible. Advance
-// by at most one 256-KiB packet per request, with no bytes on the wire.
+// by a bounded group of full frames, with no guest data on the wire.
 // An incomplete last CAB page stays private until the cache fills it.
-static u32 cache_archive(const Message *m) {
+static u32 cache_archive(Message *m) {
     if (!staged_cache || m->n || m->value || m->b != staged ||
         staged_cache != media_length || staged < prepared.value - staged_cache ||
         staged >= prepared.value || !archive_pending || media_fd < 0)
         return 87;
     unsigned first = prepared.value - staged_cache;
-    unsigned n = archive_cache_step(staged, prepared.value);
+    unsigned n = cache_span(staged, prepared.value);
     if (n > archive_capacity - stage_cost)
         return 1816;
     if (monotonic() >= scm.deadline)
         return 1460;
     stage_cost += n;
+    if (reader[MediaReader].pid && n >= ArchiveChunk) {
+        u32 error = cache_full_batch(first);
+        if (error) {
+            clear_archive();
+            return error;
+        }
+        if (monotonic() >= scm.deadline) {
+            clear_archive();
+            return 1460;
+        }
+        staged += n;
+        n = 0;
+    }
     while (n) {
         unsigned page = staged / ArchivePage, skip = staged % ArchivePage;
         unsigned bytes = n > ArchivePage - skip ? ArchivePage - skip : n;
@@ -150,6 +163,11 @@ static u32 cache_archive(const Message *m) {
         }
         staged += bytes;
         n -= bytes;
+    }
+    m->b = staged;
+    if (staged == prepared.value) {
+        stop_reader(reader + MediaReader);
+        stop_reader(reader + CacheWriter);
     }
     if (staged == prepared.value || staged % (ArchivePage * ArchiveBatch) == 0)
         scm.deadline = archive_deadline(monotonic(), archive_limit);
