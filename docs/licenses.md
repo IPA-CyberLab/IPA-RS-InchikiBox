@@ -840,3 +840,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。共有サービスへの同時照会の仲介処理、更新した自作サービスとパッケージは MIT。ツールと外部依存の変更なし。
 
 2026-12-29。svclocal と msilocal の PE・MSI、試験、パイプの許可検査は自作 MIT。既存の宣言を組み合わせてビルド専用の import library を作る。Clang、llvm-dlltool、lld-link 18.1.3 を継続使用し、公開報告からコード、画像、識別情報を取り込まない。
+
+2026-12-29。svcasync と msiasync のテスト用 PE、パッケージの生成、仲介処理は自作 MIT。既存の自作クライアント、API 宣言と Clang、llvm-dlltool、lld-link 18.1.3 を使う。外部由来の通信処理を組み込んでいない。

@@ -11,6 +11,9 @@ API D GetFileType(H);
 API H CreateFileW(const W *, D, D, H, D, D, H);
 API int WaitNamedPipeW(const W *, D);
 API int ReadFile(H, void *, D, D *, H);
+#ifdef ASYNC_JOB
+#include "../svcasync/overlap.h"
+#else
 static void send_bytes(H h, const void *p, D n) {
     D used;
     CHECK(WriteFile(h, p, n, &used, 0) && used == n, 48);
@@ -45,4 +48,5 @@ static void handle_local(void) {
     read_bytes(endpoint, &ack, 1);
     CHECK(ack == 0x37 && DisconnectNamedPipe(endpoint) && CloseHandle(endpoint), 54);
 }
+#endif
 #endif

@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+export LC_ALL=C
+mkdir -p build/svcasync
+{
+    head -n2 tests/services/kernel32.def
+    { tail -n+3 tests/services/kernel32.def; tail -n+3 tests/pipes/kernel32.def; tail -n+3 tests/aqopen/kernel32.def; } | sort -u
+} >build/svcasync/kernel32.def
+for arch in x86_64 aarch64; do
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    out=build/svcasync/$arch
+    mkdir -p "$out"
+    llvm-dlltool -m "$m" -d build/svcasync/kernel32.def -l "$out/kernel32.lib"
+    llvm-dlltool -m "$m" -d tests/services/advapi32.def -l "$out/advapi32.lib"
+    [[ ! -e $out/job.exe ]]
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Wall -Wextra -Werror -DLOCAL_JOB -DASYNC_JOB \
+        -c tests/services/job.c -o "$out/job.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out/job.exe" \
+        "$out/job.obj" "$out/kernel32.lib" "$out/advapi32.lib"
+done
+(cd build/svcasync && sha256sum */*.exe >SHA256SUMS)
+cmp tests/svcasync/SHA256SUMS build/svcasync/SHA256SUMS

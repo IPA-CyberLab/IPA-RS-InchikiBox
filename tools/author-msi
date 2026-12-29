@@ -58,6 +58,10 @@ elif [[ $# == 1 && $1 == --product ]]; then
     suite=msiproduct
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DREGISTER_PRODUCT)
     (cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
+elif [[ $# == 1 && $1 == --async-service ]]; then
+    suite=msiasync
+    flags=(-DWITH_CABINET -DSERVICE_CABINET -DREGISTER_PRODUCT -DREQUIRED_SERVICES -DASYNC_JOB)
+    (cd tests/svcasync && sha256sum --strict --quiet -c SHA256SUMS)
 elif [[ $# == 1 && $1 == --local-service ]]; then
     suite=msilocal
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DREGISTER_PRODUCT -DREQUIRED_SERVICES -DLOCAL_JOB)
@@ -112,6 +116,8 @@ for arch in x86_64 aarch64;do
         source_dll=msidll
         if [[ $suite == msiguard ]]; then source_dll=msiguard; fi
         build/$suite/author "$arch" <"tests/$source_dll/$arch/Actions.dll" >"$out/Files.msi"
+    elif [[ $suite == msiasync ]]; then
+        build/$suite/author "$arch" <"tests/svcasync/$arch/job.exe" >"$out/Files.msi"
     elif [[ $suite == msilocal ]]; then
         build/$suite/author "$arch" <"tests/svclocal/$arch/job.exe" >"$out/Files.msi"
     elif [[ $suite == msiroute ]]; then
@@ -128,7 +134,7 @@ for arch in x86_64 aarch64;do
 done
 (cd build/$suite && sha256sum */Files.msi >PACKAGES.sha256)
 cmp tests/$suite/PACKAGES.sha256 build/$suite/PACKAGES.sha256
-if [[ $suite == msiflow || $suite == msideps || $suite == msipair || $suite == msitenant || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc ]]; then exit 0; fi
+if [[ $suite == msiflow || $suite == msideps || $suite == msipair || $suite == msitenant || $suite == msibind || $suite == msidll || $suite == msiguard || $suite == msilarge || $suite == msisearch || $suite == msiapp || $suite == msiseq || $suite == msiseqfiles || $suite == msiwide || $suite == msisvc || $suite == msistart || $suite == msiproduct || $suite == msirequires || $suite == msiasync || $suite == msilocal || $suite == msiroute || $suite == msicache || $suite == longsvc || $suite == fullsvc ]]; then exit 0; fi
 for arch in x86_64 aarch64; do
     out=build/$suite/$arch
     {

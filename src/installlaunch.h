@@ -12,6 +12,10 @@ static int job_network_allowed(unsigned owner) {
 }
 // The stored service may operate on its own server handles only.
 // Do not let generic ReadDisk/WriteDisk fall through to the filesystem.
+static int server_pipe_handle(u64 value) {
+    Handle *h = lookup(2, value);
+    return h && h->pipe && !h->side && authorized_pipe_name(&h->pipe->name);
+}
 static int job_pipe_request(Message *m) {
     if (!service_pipe.ch[0] || !job_network_allowed(2))
         return 0;
@@ -21,21 +25,31 @@ static int job_pipe_request(Message *m) {
             pipe_failure(m, 5);
             return 1;
         }
-        if (m->a & 0x40000000u) {
-            pipe_failure(m, 50);
-            return 1;
-        }
-    } else {
-        if (m->op != ListenPipe && m->op != DisconnectPipe && m->op != PipeInfo &&
-            m->op != PipeMode && m->op != PipePeek && m->op != PipeState &&
-            m->op != PipePeer && m->op != ReadDisk && m->op != WriteDisk &&
-            m->op != FlushDisk && m->op != TypeDisk)
-            return 0;
-        Handle *h = lookup(2, m->value);
-        if (!h || !h->pipe || h->side || !authorized_pipe_name(&h->pipe->name)) {
+        return pipe_request(2, m);
+    }
+    if ((m->op >= CreatePort && m->op <= SetPortModes) ||
+        (m->op >= QueuePipeRead && m->op <= QueuePipeConnect) ||
+        m->op == CancelRequests || m->op == CollectRequest || m->op == PollRequests) {
+        // Validate the endpoint even for operations whose common handler
+        // also accepts files, directory notifications or Winsock handles.
+        if ((m->op == CreatePort && m->port_file && !server_pipe_handle(m->port_file)) ||
+            ((m->op == SetPortModes || m->op == CancelRequests ||
+              (m->op >= QueuePipeRead && m->op <= QueuePipeConnect)) &&
+             !server_pipe_handle(m->value))) {
             pipe_failure(m, 6);
             return 1;
         }
+        object_request(2, m);
+        return 1;
+    }
+    if (m->op != ListenPipe && m->op != DisconnectPipe && m->op != PipeInfo &&
+        m->op != PipeMode && m->op != PipePeek && m->op != PipeState &&
+        m->op != PipePeer && m->op != ReadDisk && m->op != WriteDisk &&
+        m->op != FlushDisk && m->op != TypeDisk)
+        return 0;
+    if (!server_pipe_handle(m->value)) {
+        pipe_failure(m, 6);
+        return 1;
     }
     return pipe_request(2, m);
 }

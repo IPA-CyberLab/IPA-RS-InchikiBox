@@ -4,12 +4,20 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in tests/{svclocal,msisetup,svcconfig} guest/{system,network}; do
+variant=local
+prefix=DLRC
+if [[ $# == 1 && $1 == --async ]]; then
+    variant=async
+    prefix=DALRC
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+for suite in "tests/svc$variant" tests/{svclocal,msisetup,svcconfig} guest/{system,network}; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
-if [[ ! -e build/msilocal/PACKAGES.sha256 ]]; then tools/author-msi --local-service; fi
-cmp tests/msilocal/PACKAGES.sha256 build/msilocal/PACKAGES.sha256
-(cd build/msilocal && sha256sum --strict --quiet -c PACKAGES.sha256)
+if [[ ! -e build/msi$variant/PACKAGES.sha256 ]]; then tools/author-msi --$variant-service; fi
+cmp tests/msi$variant/PACKAGES.sha256 build/msi$variant/PACKAGES.sha256
+(cd build/msi$variant && sha256sum --strict --quiet -c PACKAGES.sha256)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 grant=(--service-pipe IBoxTest-F64A19D5/ctrl)
@@ -27,7 +35,7 @@ prepare() {
     mkdir "$dir"
     local opts=(--package-mib 4 --state-scope "local/$3")
     local save=("${opts[@]}" --state "$dir/volume")
-    cp "build/msilocal/$cpu/Files.msi" "$dir/media"
+    cp "build/msi$variant/$cpu/Files.msi" "$dir/media"
     chmod 0400 "$dir/media"
     timeout 12 build/inchiki "${opts[@]}" --create-state "$dir/volume"
     timeout 24 build/inchiki "${save[@]}" --msi-media "$dir/media" \
@@ -36,7 +44,7 @@ prepare() {
     unlink "$dir/media"
     sha256sum "$dir/volume" >"$dir/SHA256SUMS"
     local boot=(--process-image-dir 3 GuestApp --boot-network-service
-        "tests/svclocal/$net/client.exe" "guest/network/$net.exe" "tests/svclocal/$cpu/job.exe")
+        "tests/svclocal/$net/client.exe" "guest/network/$net.exe" "tests/svc$variant/$cpu/job.exe")
     expect_denied 'pipe owner does not match registration' "${save[@]}" \
         --service-pipe WrongService/ctrl "${boot[@]}"
     expect_denied 'invalid service pipe name' "${save[@]}" --service-pipe S/../ctrl "${boot[@]}"
@@ -53,9 +61,9 @@ exercise() {
         for ((i=15;i>=0;--i)); do expected+=${value:i:1}; done
         printf '%s' "$value" | timeout 25 build/inchiki "${state[@]}" "${grant[@]}" \
             --process-image-dir 3 GuestApp --boot-network-service "tests/svclocal/$client/client.exe" \
-            "guest/network/$net.exe" "tests/svclocal/$cpu/job.exe" >"$dir/out"
-        printf 'DLRC%sPSX' "$expected" | cmp - "$dir/out"
-        echo "Local pipe session=$3 job=$cpu network=$net client=$client peer PIDs and private round trip passed"
+            "guest/network/$net.exe" "tests/svc$variant/$cpu/job.exe" >"$dir/out"
+        printf '%s%sPSX' "$prefix" "$expected" | cmp - "$dir/out"
+        echo "Local pipe variant=$variant session=$3 job=$cpu network=$net client=$client peer PIDs and private round trip passed"
     done
     sha256sum -c --strict --quiet "$dir/SHA256SUMS"
 }

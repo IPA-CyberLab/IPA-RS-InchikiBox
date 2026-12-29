@@ -5,7 +5,13 @@
 #undef PACKAGE_A64
 #undef PRODUCT_X64
 #undef PRODUCT_A64
-#ifdef LOCAL_JOB
+#ifdef ASYNC_JOB
+#define PRODUCT_NAME "InchikiBox Async Service"
+#define PRODUCT_X64 "{A2DB4503-A856-440D-AF26-4FA66A0F164C}"
+#define PRODUCT_A64 "{BC5FBA32-3729-4A51-BAA9-F8186A9A1484}"
+#define PACKAGE_X64 "{CFAC8918-B0FA-44A1-94B7-ACA663C2100C}"
+#define PACKAGE_A64 "{847221A6-4C6B-4D25-8D26-53E317410CD0}"
+#elif defined(LOCAL_JOB)
 #define PRODUCT_NAME "InchikiBox Local Service"
 #define PRODUCT_X64 "{AC75D47B-7421-4659-8022-2C6AD89D60B1}"
 #define PRODUCT_A64 "{045689E2-0565-4FE7-A5E9-BFEB062679CE}"
@@ -52,7 +58,7 @@
 #endif
 #define FIXTURE_WORD 2
 #define FIXTURE_CABINET "#Job.cab"
-static u8 service_data[6144];
+static u8 service_data[6144 + 1]; // one more byte to distinguish EOF from overflow
 static unsigned service_bytes;
 static const char *read_service(int arm) {
     for (;;) {
@@ -70,7 +76,11 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef LOCAL_JOB
+#ifdef ASYNC_JOB
+    (void)arm;
+    REQUIRE(service_bytes == 6144u);
+    return "6144";
+#elif defined(LOCAL_JOB)
     (void)arm;
     REQUIRE(service_bytes == 5120u);
     return "5120";

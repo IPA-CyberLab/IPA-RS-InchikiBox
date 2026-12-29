@@ -2769,3 +2769,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 2026-12-29、Linux x86-64。`tools/svclocal-probe` と `tools/author-msi --local-service` が [自作 PE](../tests/svclocal/SHA256SUMS)、[インストーラー](../tests/msilocal/PACKAGES.sha256) の再生成手順。`tests/install-local-service` は保存済みサービスと共有プロセスの 4 組を別のセッションで並行起動し、各組で x64 と ARM64 のクライアントを順次起動。両端の PID、サービス管理側が返す PID、実行時に選んだ 16 バイトを 5 と 11 バイトに分けて送信し逆順にした応答を確認した。8 回とも終了 0、保存領域の SHA-256 は不変。名前の不一致、権限のない起動、許可していないプロセスでのパイプの作成も拒否。`tests/scm.c` は埋め込み NUL、他プロセスの作成・接続、継承、終了済みハンドルや別種の操作を検査する。実 Pod 間の隔離は未検証。
 
 [e87fee41 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52436377446/job/162208371769) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52436377446/job/162208371542) で起動時のネットワーク照会が成功。[b3fa53c3 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52429362916/job/162184729843) は PowerShell 7.6.11 と 5.1 で TLS 1.3 の証明書照合、一致しない証明書と未信頼証明書の拒否を確認した。標準 RDP の画面は未確認。
+
+### サービスの接続待ちの取り消しと再接続
+
+2026-12-29、Linux x86-64。`tools/svcasync-probe` と `tools/author-msi --async-service` は [サービス](../tests/svcasync/SHA256SUMS) と [MSI](../tests/msiasync/PACKAGES.sha256) の再生成手順。`tests/install-local-service --async` で 4 セッション、計 8 通りが終了 0。最初の接続待ちは 997、取り消しの完了は 995、既に完了した要求への再取り消しは 1168。同じサーバーハンドルで再度接続し、完了ポートから 64 ビットキー、要求のアドレス、状態とバイト数を照合。同期版と同じクライアントと双方向にデータを渡した。
+
+[7a6d41b5 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52439158796/job/162217620975) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52439158796/job/162217621220) で同期パイプの同時利用を確認。[518dab45 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52437779284/job/162213005999) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52437779284/job/162213006181) で稼働中と停止中のネットワーク照会を確認した。

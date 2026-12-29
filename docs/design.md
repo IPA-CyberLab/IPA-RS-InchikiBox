@@ -2432,3 +2432,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 `--service-pipe SERVICE/ENDPOINT` は `--boot-network-service` 専用。信頼する起動側が 2 要素を明示して、`\\.\pipe\ProtectedPrefix\Administrators\SERVICE\ENDPOINT` の 1 名だけを許可する。英数字・ハイフン・下線を受け付け、英字の大小を同一視する。登録名と SERVICE の一致、独立した参照 PE との照合、ワーカーごとの操作権を確認する。再起動したサービスだけがサーバーを作成でき、操作側だけが開ける。共有サービス、インストール処理中のサービス、継承や再発行は許可しない。通常のパイプ名の規則は変えない。
 
 自作の限定プロファイル。保護されたパイプのアクセス制御を Windows の管理者トークン、DACL、偽装の一般実装としては扱わない。ReadFile と WriteFile はサービス側ハンドルの種類と名前を確認し、専用のパイプ処理で完結する。ファイル操作への転送はしない。認証情報、実ホストの IPC と外部接続は扱わない。
+
+### 非同期パイプを使うサービス
+
+2026-12-29、日本語版 Windows 11 26H2 26300.10253。[非同期の名前付きパイプ](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-server-using-overlapped-i-o)、[CreateIoCompletionPort](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-createiocompletionport)、[CancelIoEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelioex) と [GetQueuedCompletionStatus](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus) を参照。
+
+明示的に許可した名前のサーバー側ハンドルに限り、重なり合う I/O の開始、取り消しと完了ポートへの関連付けを受け付ける。完了通知と要求の回収はサービスのプロセス内に閉じる。別種のハンドルを渡した場合にファイル、ディレクトリ通知やソケットの共通処理へ転送しない。キャンセル依頼を出しても完了通知を消費するまでは同じ OVERLAPPED を再使用しない。
