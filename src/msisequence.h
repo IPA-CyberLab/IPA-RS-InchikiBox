@@ -272,6 +272,11 @@ static int msi_table_set(MsiPlan *plan) {
             msi_table_named(name, optional, sizeof optional / sizeof(*optional)) ||
             msi_same(name, MSI_LITERAL("ServiceInstall")) ||
             msi_same(name, MSI_LITERAL("ServiceControl")) ||
+            (plan->costed && (msi_same(name, MSI_LITERAL("Condition")) ||
+                              msi_same(name, MSI_LITERAL("MsiFileHash")))) ||
+            (plan->remove_files && msi_same(name, MSI_LITERAL("RemoveFile"))) ||
+            (plan->remove_registry && msi_same(name, MSI_LITERAL("RemoveRegistry"))) ||
+            (plan->create_folders && msi_same(name, MSI_LITERAL("CreateFolder"))) ||
             msi_same(name, MSI_LITERAL("Binary")) || msi_inactive_table(plan, name))
             continue;
         return 0;

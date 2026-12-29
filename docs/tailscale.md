@@ -1006,3 +1006,9 @@ Linux x86-64 本体 `dabc74366df679a6506a47d27ca1ccb257452af42a554d94b2c2915e331
 2026-12-29。x86-64 上の同一私有 1.106.6 amd64、専用カタログ、同じ割り当て。実行ファイル SHA-256 `19ae53e99e7fc8459797d971c463f642ea928861f6d305e841ef46798dc02600`。隔離 6 構成、直接 syscall・svc 拒否、両 ISA の実行順序を検証後にオフラインで実行。事前検査は InstallValidate と InstallInitialize の条件を通過し、更新・削除時の 1501–1503 は条件不成立。1600 の [ProcessComponents](https://learn.microsoft.com/en-us/windows/win32/msi/processcomponents-action) が未対応で 50。クライアント終了 1。インストーラーは回収まで 1,165,406,958 ns、ユーザー CPU 650,000 µs、システム CPU 130,000 µs、最大 RSS 24,944 KiB、2 枠、終了 0。公開状態不変、製品 0、サービス 1060、ファイル 3。
 
 2026-12-29。Linux x86-64 の b658c196 相当、1.106.6 amd64。`--query-msi-media "$file" --args +TS_WINUI=0 tests/msirowplan/x86_64.exe` と ARM64 PE で AppSearch 後の原価計算と照会のみ。ファイル 4/8、RemoveRegistry 0/4、RemoveFile 6/20（うち導入時対象 2）、CreateFolder 4/6、Shortcut 2/2、Registry 9/35、Environment 1/3 の行が選択コンポーネントに対応した。MsiLockPermissionsEx 3 行、MsiFileHash 1 行。AppSearch なしでは 8 ファイルが選択される差があり、比較時は初期化順も記録する。条件を通過した実インストールやファイルの保存は未確認。
+
+### 2026-12-29 部品・フォルダーとファイルの選択
+
+Linux x86-64 で 1.106.6 amd64 を外部通信禁止、同じ割り当て、専用カタログ、`TS_WINUI=0` で再試験。初回の開発版 `f92017015cc9b0794f482b65db9c8c087f3bdeafc549bc68a34690036ad0c845` は 128 MiB、並行試験中に 137、診断なし。原因未確定。先頭の公開状態と照会結果に変更なし。
+
+原本と選択ファイルの合計が 128 MiB を超えるため、`--package-mib 256` を自作 MSI の両 ISA で検証して採用した。従来の合算容量不足時の 1603 を戻した本体 `af935cde32d81dab8c382fd5784515737ee5a223992ef93bf4720ab14fc48f1b` で、隔離 6 構成、直接 syscall・svc 拒否、割り当て、実行順序、登録、選択、キャッシュの回帰を確認後、単独で再試験。CPU、メモリ空間、IPC の制限は維持した。事前検査で 1600 ProcessComponents を通過し、4500 [CreateShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/createshortcuts-action) で未対応 50（処理 14、条件不成立 7）。ファイル展開やサービスの確定前。クライアントは `MsiInstallProduct=50` を出力して終了 1。インストーラーは回収まで 1,259,575,682 ns、ユーザー CPU 640,000 µs、システム CPU 80,000 µs、最大 RSS 25,108 KiB、2 枠、終了 0。公開状態不変、製品 0、サービス 1060、ファイル 3。端末登録と RDP はまだ利用できない。

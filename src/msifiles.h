@@ -12,8 +12,10 @@ typedef struct {
     u16 order[MsiRows];
     unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
-    unsigned chosen_features;
-    unsigned selected, enabled, bytes, compressed, archive, registration, cache_bytes;
+    unsigned chosen_features, clients, publish_features;
+    unsigned remove_files, remove_registry, create_folders;
+    unsigned selected, bytes, compressed, archive, registration, cache_bytes, write_mask;
+    u64 enabled;
     u8 content[FileBytes];
     Message batch;
 } MsiPlan;
@@ -64,13 +66,15 @@ static int msi_layout(MsiPlan *p) {
     // silently install only their files (e.g. if a service is also required).
     return msi_table_set(p) &&
            msi_columns(p->dirs, "Directory Directory_Parent DefaultDir", 0, 1) &&
-           msi_columns(p->components,
-                       "Component ComponentId Directory_ Attributes Condition KeyPath", 8, 1) &&
+           msi_columns_limit(p->components,
+                             "Component ComponentId Directory_ Attributes Condition KeyPath", 8,
+                             1, p->costed ? 64 : FileCount) &&
            msi_columns(
                p->features,
                "Feature Feature_Parent Title Description Display Level Directory_ Attributes", 0xb0,
                1) &&
-           msi_columns(p->links, "Feature_ Component_", 0, 3) &&
+           msi_columns_limit(p->links, "Feature_ Component_", 0, 3,
+                             p->costed ? MsiRows : FileCount) &&
            msi_columns(p->files,
                        "File Component_ FileName FileSize Version Language Attributes Sequence",
                        0xc8, 1) &&
@@ -204,6 +208,8 @@ static int msi_stage(MsiPlan *p, const Name *source, const Name *target, u32 byt
     return 1;
 }
 static int msi_add_target(MsiPlan *p, unsigned row) {
+    if (row >= p->dirs->rows || row >= FileCount)
+        return 0;
     MsiFolder *d = p->folders + row;
     if (d->include)
         return 1;
@@ -213,7 +219,51 @@ static int msi_add_target(MsiPlan *p, unsigned row) {
     d->include = 1;
     return !d->target.ch[0] || msi_stage(p, 0, &d->target, 0);
 }
+// The service must use the selection already visible to custom actions.
+// Only an immutable, fully costed media catalog can enter this path.
+// Feature and component rows can outnumber the files they select.
+static int msi_costed_components(MsiPlan *p) {
+    MsiSession *s = p->session;
+    if (!install_service || s->restricted || s->index != MsiBooks || s->cost_step != CostDone ||
+        p->components->rows > 64 || p->features->rows > 16 || p->bytes != s->cost_size ||
+        p->dirs->rows != s->cost_folders)
+        return 0;
+    for (unsigned i = 0; i < p->dirs->rows; i++) {
+        const MsiDirectoryCost *cost = s->cost_paths + i;
+        u16 path[PathUnits];
+        if (cost->key != msi_raw(p->dirs, i, 0) || !p->folders[i].resolved ||
+            full_path(&p->folders[i].target, 1, (u8 *)path) != cost->target_units ||
+            !msi_same((MsiText){path, cost->target_units},
+                      (MsiText){cost->target, cost->target_units}))
+            return 0;
+    }
+    p->chosen_features = s->cost_features;
+    p->enabled = s->cost_enabled;
+    for (unsigned i = 0; i < p->components->rows; i++) {
+        const MsiTable *t = p->components;
+        MsiText guid = msi_field(p, t, i, 1);
+        unsigned key = msi_raw(t, i, 5), flags = msi_int(t, i, 3);
+        if ((flags & ~260u) || (guid.n && !msi_guid(guid)))
+            return 0;
+        if (!(p->enabled & (1ull << i)))
+            continue;
+        if (flags & 4)
+            return 0; // needs an actual Registry key path
+        if (!key) {
+            unsigned folder = msi_row_key(p->dirs, msi_raw(t, i, 2));
+            if (!p->create_folders || folder >= p->dirs->rows || !p->folders[folder].include)
+                return 0;
+            continue;
+        }
+        unsigned file = msi_row_key(p->files, key);
+        if (file == p->files->rows || msi_raw(p->files, file, 1) != msi_raw(t, i, 0))
+            return 0;
+    }
+    return !!p->enabled;
+}
 static int msi_select_components(MsiPlan *p) {
+    if (p->costed)
+        return msi_costed_components(p);
     unsigned level = 1;
     MsiText requested = msi_get(p->session, MSI_LITERAL("INSTALLLEVEL"));
     if (requested.n && !msi_decimal(requested, &level))
@@ -254,7 +304,65 @@ static int msi_select_components(MsiPlan *p) {
     }
     return p->enabled != 0;
 }
+// Initial, create-only deployment. Validate numeric version/language
+// metadata even for skipped members. Replacements and companion files
+// require the separate Windows file-versioning rules.
+static int msi_file_numbers(MsiText text, u16 separator, unsigned limit) {
+    if (!text.n)
+        return 1;
+    unsigned value = 0, digits = 0, fields = 0;
+    for (unsigned i = 0; i <= text.n; i++) {
+        unsigned c = i < text.n ? text.s[i] : separator;
+        if (c == separator) {
+            if (!digits || ++fields > limit)
+                return 0;
+            value = digits = 0;
+        } else {
+            if (c < '0' || c > '9' || ++digits > 5)
+                return 0;
+            value = 10 * value + c - '0';
+            if (value > 65535)
+                return 0;
+        }
+    }
+    return 1;
+}
+static int msi_fresh_file_metadata(MsiPlan *p, unsigned r) {
+    const MsiTable *t = p->files;
+    unsigned flags = msi_int(t, r, 6);
+    if (flags == MsiNull)
+        flags = 0;
+    if (p->costed && p->compressed) {
+        if (flags & ~(512u | 16384u))
+            return 0;
+        return msi_file_numbers(msi_field(p, t, r, 4), '.', 4) &&
+               msi_file_numbers(msi_field(p, t, r, 5), ',', 32);
+    }
+    return (!flags || flags == (p->compressed ? 16384u : 8192u)) &&
+           !msi_raw(t, r, 4) && !msi_raw(t, r, 5);
+}
+static int msi_fresh_hash_rows(MsiPlan *p) {
+    MsiTable *hash = msi_table(p->db, MSI_LITERAL("MsiFileHash"));
+    if (!hash)
+        return 1;
+    if (!p->costed || !msi_columns(hash, "File_ Options HashPart1 HashPart2 HashPart3 HashPart4",
+                                   0x3e, 1))
+        return 0;
+    for (unsigned i = 2; i < 6; i++)
+        if (hash->columns[i].width != 4)
+            return 0;
+    for (unsigned i = 0; i < hash->rows; i++) {
+        unsigned row = msi_row_key(p->files, msi_raw(hash, i, 0));
+        if (row == p->files->rows || msi_raw(p->files, row, 4) || msi_int(hash, i, 1))
+            return 0;
+    }
+    // An existing destination is always rejected by the broker. No
+    // destination hash comparison or reuse of an old file is performed.
+    return 1;
+}
 static int msi_file_cost(MsiPlan *p) {
+    if (!msi_fresh_hash_rows(p))
+        return 0;
     MsiTable *files = p->files, *media = p->media;
     if (media->rows != 1 || msi_int(media, 0, 0) != 1 || msi_int(media, 0, 1) != (int)files->rows ||
         !!msi_raw(media, 0, 3) != !!p->compressed || msi_raw(media, 0, 4) || msi_raw(media, 0, 5))
@@ -262,10 +370,8 @@ static int msi_file_cost(MsiPlan *p) {
     unsigned seen = 0;
     for (unsigned r = 0; r < files->rows; r++) {
         int size = msi_int(files, r, 3), seq = msi_int(files, r, 7);
-        int flags = msi_int(files, r, 6);
         if (size < 0 || seq < 1 || seq > (int)files->rows || (seen & (1u << seq)) ||
-            (flags && flags != (p->compressed ? 16384 : 8192) && (u32)flags != MsiNull) ||
-            msi_raw(files, r, 4) || msi_raw(files, r, 5) ||
+            !msi_fresh_file_metadata(p, r) ||
             msi_row_key(p->components, msi_raw(files, r, 1)) == p->components->rows ||
             (unsigned)size > 256u * 1024 * 1024 - p->bytes)
             return 0;
@@ -282,6 +388,7 @@ static int msi_plan_files(MsiPlan *p) {
     if (!msi_select_components(p))
         return 0;
     MsiTable *files = p->files;
+    unsigned mask = 0, retained = 0;
     for (unsigned seq = 1; seq <= files->rows; seq++) {
         unsigned row = 0;
         while (row < files->rows && msi_int(files, row, 7) != (int)seq)
@@ -289,11 +396,15 @@ static int msi_plan_files(MsiPlan *p) {
         if (row == files->rows)
             return 0;
         unsigned component = msi_row_key(p->components, msi_raw(files, row, 1));
-        if (!(p->enabled & (1u << component))) {
-            if (p->archive)
+        if (component == p->components->rows || component >= 64)
+            return 0;
+        if (!(p->enabled & (1ull << component))) {
+            if (p->archive && !p->costed)
                 return 0;
             continue;
         }
+        mask |= 1u << (seq - 1);
+        retained += msi_int(files, row, 3);
         unsigned folder = msi_row_key(p->dirs, msi_raw(p->components, component, 2));
         if (!msi_add_target(p, folder))
             return 0;
@@ -308,5 +419,11 @@ static int msi_plan_files(MsiPlan *p) {
                    !msi_stage(p, &source, &target, msi_int(files, row, 3)))
             return 0;
     }
-    return p->batch.b > 0;
+    if (p->archive && p->costed) {
+        if (!retained || retained > p->bytes)
+            return 0;
+        p->write_mask = mask == (1u << files->rows) - 1 ? 0 : mask;
+        p->bytes = retained;
+    }
+    return mask && p->batch.b;
 }

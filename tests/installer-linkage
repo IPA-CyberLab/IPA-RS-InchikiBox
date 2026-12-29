@@ -96,7 +96,9 @@ for cpu in x86_64 aarch64; do
         printf '%s' "$(cut -d, -f1-3 tests/msiplanslots/observed.txt)"
         printf ',0%.0s' {1..9}
         printf ',%s' "$(cut -d, -f13-14 tests/msiplanslots/observed.txt)"
-        printf ',0%.0s' {1..18}
+        printf ',0%.0s' {1..6}
+        printf ',%s' "$(cut -d, -f21-22 tests/msiplanslots/observed.txt)"
+        printf ',0%.0s' {1..10}
     } >"$dir/expected"
     cmp "$dir/expected" "$dir/$cpu.txt"
     echo "MSI feature export $cpu $(cat "$dir/$cpu.txt")"
@@ -265,5 +267,5 @@ for cpu in x86_64 aarch64; do
 done
 (cd tests/msiclientslots && sha256sum --strict --quiet -c SHA256SUMS)
 for cpu in x86_64 aarch64; do
-    expect 0 'slots=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0' "tests/msiclientslots/$cpu.exe"
+    expect 0 'slots=173,172,0,0,111,110,0,0,0,0,0,0,0,0,0,0' "tests/msiclientslots/$cpu.exe"
 done

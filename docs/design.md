@@ -2880,3 +2880,13 @@ Windows Installer 5.0 の [InstallExecuteSequence](https://learn.microsoft.com/e
 [GetProcAddress](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) を使う合成 PE `tests/msiclientslots` を追加。Windows Installer 5.0 のコンポーネントと機能関係の名前を比較する。名前と番号で得た値の一致だけを調べ、番号指定で関数を呼び出さず、アドレスは保存しない。不在は 0、複数一致は 65535。既存の番号を詰めたり未観測の番号を仮定したりしない。
 
 `tests/msirowplan` はインストールを実行せず、読み取り専用媒体の機能選択と各表の対応を調べる。`--query-msi-media` で起動し、引数 `+名前=値` の先頭の + はプロパティ設定前の AppSearch を指示する。操作を実行するシーケンスとは別に集計する。コンポーネントを持つ行はローカル選択の件数、数値属性、文字数と参照形式を出力。パス、レジストリの値、コマンドライン、SDDL の本文は出力しない。MsiLockPermissionsEx と MsiFileHash の件数は表全体で適用数とは限らない。
+
+### 新規インストールの部品登録とファイル選択
+
+Windows Installer 5.0 の [ProcessComponents](https://learn.microsoft.com/en-us/windows/win32/msi/processcomponents-action)、[UnpublishFeatures](https://learn.microsoft.com/en-us/windows/win32/msi/unpublishfeatures-action)、[PublishFeatures](https://learn.microsoft.com/en-us/windows/win32/msi/publishfeatures-action) を参照した。空の製品領域で、選択された部品の GUID、ファイル又はディレクトリのキーパス、機能名と選択結果を一つの登録にまとめる。シーケンスに必要な処理がなければ該当する情報を公開しない。最大 64 部品と 16 機能、可変長部分は計 2,048 バイト。重複と不正な長さ・経路を保存前と再読込時に検出し、既存形式に追加部分がなくても読める。サービス、原本、選択したファイルと同じ世代で確定する。他製品との部品共有、修復、保守、レジストリをキーパスとする部品には未対応。
+
+仲介側が確定時にファイルの所属と種類を独立に検証する。確定後のディレクトリ削除は有効な操作で、次の起動を妨げない。[MsiGetComponentPathW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathw) の有無判定を [MsiQueryFeatureStateW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryfeaturestatew) の登録状態と分けた。読み取り専用の検査から任意の経路を問い合わせる権限は増やさず、仲介側が登録済みキーパスの有無だけを同時に返す。削除後の 2 と経路の組み合わせは自作試験の暫定値で、日本語 Windows 11 との比較が残る。
+
+[RemoveFile](https://learn.microsoft.com/en-us/windows/win32/msi/removefile-table) の初回対象はリテラル名に限り、該当ファイルの不在を準備時と確定時に確認する。既存ファイルやワイルドカード、選択中の [RemoveRegistry](https://learn.microsoft.com/en-us/windows/win32/msi/removeregistryvalues-action) 行は失敗させる。[RemoveShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/removeshortcuts-action)、[RemoveFolders](https://learn.microsoft.com/en-us/windows/win32/msi/removefolders-action)、[RemoveEnvironmentStrings](https://learn.microsoft.com/en-us/windows/win32/msi/removeenvironmentstrings-action) は旧製品なし、全対象未導入、新規ローカル又は処理なしを確認する。[CreateFolder](https://learn.microsoft.com/en-us/windows/win32/msi/createfolder-table) で必要な親も登録する。削除実行や書き込み側のアクションをこの判定で許可することはない。
+
+[File](https://learn.microsoft.com/en-us/windows/win32/msi/file-table) の数値の版・言語と Vital 属性、[MsiFileHash](https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table) の列、Options、版なしファイルへの参照を確認する。CAB は全件の配置を照合し、展開時に選択分だけを保存する。既存ファイルの再利用を認めないので、ハッシュ値による置換判定は未実装。原本は仲介側が固定した媒体から追記し、原本と選択したファイルの合計が収まらない場合は全体を 1603 とする。

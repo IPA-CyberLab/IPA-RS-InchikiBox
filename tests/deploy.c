@@ -195,6 +195,57 @@ static void product_registration(Message batch) {
     unsigned cache = 0;
     CHECK(!validate_volume(&batch, &cache) && cache == media_length);
     CHECK(archive_request(&batch) == 5 && !prepared.a); // no actual medium
+    // Key paths are validated by the broker, independently of the
+    // worker's component selection. Neither the request nor a profile
+    // query can install a component or point to the cache itself.
+    ProductLink link = {.kind = LinkFile, .name = {u"Docs\\Big"}};
+    CHECK(product_code(sample.fields + ProductId, link.code));
+    ProductLink feature = {.kind = LinkLocal, .name = {u"First"}};
+    ProductLinks links = {0}, copy;
+    CHECK(product_link_add(&links, &link) && product_link_add(&links, &feature));
+    Message linked = batch;
+    u8 *details = linked.data + linked.n;
+    product_link_encode(details, &links);
+    linked.n += product_link_size(&links);
+    linked.service_bytes += product_link_size(&links);
+    CHECK(!deploy_volume(&linked));
+    CHECK(!saved_product.links.n && !saved_product.fields[0].ch[0]);
+    CHECK(product_link_decode(&copy, details, product_link_size(&links)));
+    for (unsigned i = 0; i < product_link_size(&links); i++)
+        CHECK(!product_link_decode(&copy, details, i));
+    details[0] ^= 1;
+    CHECK(deploy_volume(&linked) == 13);
+    details[0] ^= 1;
+    details[LinkHeader] = LinkFolder;
+    CHECK(deploy_volume(&linked) == 13); // file is not a directory
+    details[LinkHeader] = LinkFile;
+    details[LinkHeader + 18] = 'x';
+    CHECK(deploy_volume(&linked) == 13); // missing in this transaction
+    details[LinkHeader + 18] = 'D';
+    details[LinkHeader + 1] = 255;
+    CHECK(deploy_volume(&linked) == 13);
+    ProductLinks duplicates = links;
+    CHECK(product_link_add(&duplicates, &link));
+    product_link_encode(details, &duplicates);
+    CHECK(!product_link_decode(&copy, details, product_link_size(&duplicates)));
+    duplicates = links;
+    feature.kind = LinkAbsent;
+    CHECK(product_link_add(&duplicates, &feature));
+    product_link_encode(details, &duplicates);
+    CHECK(!product_link_decode(&copy, details, product_link_size(&duplicates)));
+    link.name = product_cache;
+    links.n = 0;
+    CHECK(product_link_add(&links, &link));
+    product_link_encode(details, &links);
+    CHECK(!product_link_decode(&copy, details, product_link_size(&links)));
+    link.name = (Name){u"..\\Secret"};
+    links.n = 0;
+    CHECK(product_link_add(&links, &link));
+    product_link_encode(details, &links);
+    CHECK(!product_link_decode(&copy, details, product_link_size(&links)));
+    query.a = 2;
+    product_request(&query);
+    CHECK(query.value == 87 && !query.n);
     // A cache must be the last archive extent, not just any file of
     // the right name and size. Insert data after it in a forged manifest.
     Message extra = batch;

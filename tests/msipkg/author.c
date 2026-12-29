@@ -120,7 +120,16 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef QUIET_SCRIPT
+#ifdef SELECTED_CLIENT
+#define PACKAGE_X64 "{69E949A3-024C-4827-9911-823FB558747A}"
+#define PACKAGE_A64 "{FDB9CF29-FE65-40BE-923B-70C35682A4D2}"
+#elif defined(FRESH_FOLDERS)
+#define PACKAGE_X64 "{6FF91136-66BE-456A-A3DD-4A8BB11600BB}"
+#define PACKAGE_A64 "{B55F31AC-F1F6-4032-8425-E16EDB0F5196}"
+#elif defined(CLIENT_LINKS)
+#define PACKAGE_X64 "{3E3C80C2-BE3C-4B27-9551-99D349090501}"
+#define PACKAGE_A64 "{C4992D1C-86E1-47F1-B4A1-234B18705C7D}"
+#elif defined(QUIET_SCRIPT)
 #define PACKAGE_X64 "{CDECB441-797B-49C2-B078-6270CA6AD845}"
 #define PACKAGE_A64 "{39624B02-2537-4CFC-B099-7CD1B99C281E}"
 #else
@@ -292,6 +301,9 @@ static void rows(int arm) {
                            "ARPSYSTEMCOMPONENT","1",
 #endif
                            "ALLUSERS","1",
+#ifdef SELECTED_CLIENT
+                           "EXTRAS", "off",
+#endif
 #ifdef COST_PHASE
                            "SecureCustomProperties","PREVIOUS",
 #endif
@@ -358,8 +370,30 @@ static void rows(int arm) {
     static const Col Directory[] = {
         {"Directory", 0x2d48}, {"Directory_Parent", 0x1d48}, {"DefaultDir", 0x0fff}};
     static const char *const folders[] = {"TARGETDIR", 0,           "SourceDir",
+#ifdef FRESH_FOLDERS
+                                          "HOLD", "APPDIR", "Pending",
+#endif
                                           "APPDIR",    "TARGETDIR", "GuestApp:."};
     TABLE(Directory, folders);
+#ifdef FRESH_FOLDERS
+    static const Col RemoveFile[] = {
+        {"FileKey", 0x2d48}, {"Component_", 0x0d48}, {"FileName", 0x1fff},
+        {"DirProperty", 0x0d48}, {"InstallMode", 0x0502}};
+    static const char *const old_files[] = {
+        "Old", "Documents", "OLD.TMP|Legacy.tmp", "TARGETDIR", "1",
+        "Uninstall", "Documents", "Keep.tmp", "TARGETDIR", "2"};
+    TABLE(RemoveFile, old_files);
+    static const Col CreateFolder[] = {{"Directory_", 0x2d48}, {"Component_", 0x2d48}};
+    static const char *const create[] = {"HOLD", "Documents"};
+    TABLE(CreateFolder, create);
+#ifdef SELECTED_CLIENT
+    static const Col RemoveRegistry[] = {
+        {"RemoveRegistry", 0x2d48}, {"Root", 0x0502}, {"Key", 0x0fff},
+        {"Name", 0x1fff}, {"Component_", 0x0d48}};
+    static const char *const removed[] = {"Removing", "1", "Retired", "Previous", "Hidden"};
+    TABLE(RemoveRegistry, removed);
+#endif
+#endif
     static const Col Component[] = {{"Component", 0x2d48},  {"ComponentId", 0x1d26},
                                     {"Directory_", 0x0d48}, {"Attributes", 0x0502},
                                     {"Condition", 0x1dff},  {"KeyPath", 0x1d48}};
@@ -372,7 +406,13 @@ static void rows(int arm) {
                                 "First",
 #ifdef COST_CHOICES
                                 "Addendum", "{3CD7E1AC-124E-4DA3-A4EF-CFBE276BED93}",
-                                "APPDIR", "256", "NOT OMITDOC", "Second"
+                                "APPDIR", "256", "NOT OMITDOC", "Second",
+#ifdef SELECTED_CLIENT
+                                "Empty", "{75DC7036-2CE2-40D0-B0EA-FCE0EBE1CE41}",
+                                "HOLD", "256", 0, 0,
+                                "Hidden", "{67DBD4FB-0603-480B-82F8-7090FCF27EE5}",
+                                "HOLD", "256", "ERASE", 0
+#endif
 #endif
     };
     TABLE(Component, components);
@@ -390,7 +430,11 @@ static void rows(int arm) {
     TABLE(Feature, features);
     static const Col FeatureComponents[] = {{"Feature_", 0x2d26}, {"Component_", 0x2d48}};
 #ifdef COST_CHOICES
-    static const char *const links[] = {"Main", "Documents", "Extras", "Addendum"};
+    static const char *const links[] = {"Main", "Documents", "Extras", "Addendum",
+#ifdef SELECTED_CLIENT
+                                        "Main", "Empty", "Main", "Hidden"
+#endif
+    };
     static const Col Condition[] = {
         {"Feature_", 0x2d26}, {"Level", 0x2502}, {"Condition", 0x1fff}};
     static const char *const levels[] = {
@@ -405,7 +449,19 @@ static void rows(int arm) {
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
 #ifdef SERVICE_CABINET
+#ifdef SELECTED_CLIENT
+    const char *files[] = {"First", "Documents", "job.exe", read_service(arm), "2.3.4.5",
+                           "1041", "512", "1",
+                           "Second", "Addendum", "Note.txt", "11", 0, 0, "512", "2"};
+    static const Col MsiFileHash[] = {{"File_", 0x2d48}, {"Options", 0x0502}, {"HashPart1", 0x0104},
+                                      {"HashPart2", 0x0104}, {"HashPart3", 0x0104}, {"HashPart4", 0x0104}};
+    // Artificial tuple for the never-reuse profile. A real destination
+    // with this name is rejected even if its bytes would have matched.
+    static const char *const hashes[] = {"Second", "0", "1", "2", "3", "4"};
+    TABLE(MsiFileHash, hashes);
+#else
     const char *files[]={"First","Documents","job.exe",read_service(arm),0,0,"0","1"};
+#endif
 #else
 #ifndef LARGE_CABINET
 #define FIRST_LENGTH "19"
@@ -425,7 +481,11 @@ static void rows(int arm) {
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
                                 {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
 #ifdef SERVICE_CABINET
+#ifdef SELECTED_CLIENT
+    static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
+#else
     static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};
+#endif
     static const Col ServiceInstall[]={
         {"ServiceInstall",0x2d48},{"Name",0x0dff},{"DisplayName",0x1fff},
         {"ServiceType",0x0104},{"StartType",0x0104},{"ErrorControl",0x0104},
@@ -497,6 +557,19 @@ static void rows(int arm) {
         "InstallValidate", 0, "1400",
 #endif
         "InstallInitialize", 0, "1500",
+#ifdef CLIENT_LINKS
+#ifdef FRESH_FOLDERS
+        "RemoveRegistryValues", 0, "2600",
+        "RemoveShortcuts", 0, "3200",
+        "RemoveEnvironmentStrings", 0, "3300",
+        "RemoveFiles", 0, "3500",
+        "RemoveFolders", 0, "3600",
+        "CreateFolders", 0, "3700",
+#endif
+        "PublishFeatures", 0, "6300",
+        "ProcessComponents", 0, "1600",
+        "UnpublishFeatures", 0, "1800",
+#endif
 #ifdef QUIET_SCRIPT
         "LaterAction", "NOT HELD", "1502",
         "KeepName", "CHOICEOK", "1501",

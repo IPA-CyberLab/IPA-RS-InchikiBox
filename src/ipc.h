@@ -22,7 +22,7 @@ static u64 rpc(Message *m) {
     if (op == DigestDisk)
         n = 32;
     if (op == QueryProduct)
-        n = ProductBytes;
+        n = m->a ? ProductBytes + LinkStates + LinkLimit + LinkHeader : ProductBytes;
     if (op == ScConfig)
         n = m->a < FileBytes ? m->a : FileBytes;
     if (op == VolumeInfo)

@@ -36,7 +36,7 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
         }
         base += text + deps;
     }
-    if (base != n && base + ProductBytes != n)
+    if (base != n && base + ProductBytes > n)
         return 123;
     if (saved_service.name.ch[0] || group_index(&r->name) != SharedServices)
         return 1073;
@@ -48,7 +48,11 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
         if (!product_valid_cache(cache) || cache < files + old || cache == f ||
             cache->length != media_length || cache->archive - 1 + cache->length != m->value ||
             saved_product.fields[ProductId].ch[0] ||
-            !product_decode(product, p + base, n - base))
+            !product_decode(product, p + base, ProductBytes))
+            return 13;
+        unsigned rest = n - base - ProductBytes;
+        if (rest && (!product_link_decode(&product->links, p + base + ProductBytes, rest) ||
+                     !product_link_targets(&product->links, old)))
             return 13;
     }
     if (start_installed) {

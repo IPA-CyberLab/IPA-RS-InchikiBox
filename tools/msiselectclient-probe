@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msiselectclient
+for arch in x86_64 aarch64; do
+    out=build/msiselectclient/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi; do
+        defs=tests/msiselectclient
+        llvm-dlltool -m "$m" -d "$defs/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/msiselectclient/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib"
+done
+(cd build/msiselectclient && sha256sum *.exe >SHA256SUMS)
+cmp tests/msiselectclient/SHA256SUMS build/msiselectclient/SHA256SUMS

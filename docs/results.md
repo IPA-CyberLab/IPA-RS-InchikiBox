@@ -3086,3 +3086,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。`tests/msiclientslots` の両 PE を Linux x86-64 の b658c196 相当で実行。16 項目は番号で取得不可。これは追加実装前の検査値で、Windows の結果とは別集計。
 
 2026-12-29。Linux x86-64 の `tests/installer-choice`。合成した両 ISA の MSI を x64 と ARM64 のどちらから照会しても 0/2、1/2、2/2 を正しく判別。媒体の SHA-256 は不変。Windows Server 2025 の [ジョブ 162436674469](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52505126419/job/162436674469) で、`msifilepath` の比較対象 9 項目（計算前・途中、2 ファイル、フォルダー、不明キー、数値参照併用、短いバッファ）がローカル試験と一致。日本語 Windows 11 での一致は未確認。
+
+2026-12-29。Windows Server 2025 x64 の [照会 1](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52508342589/job/162447435681) と [照会 2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52509038561/job/162449800395) で `tests/msiclientslots/observed.txt` の 16 項目が一致。MsiGetComponentPath A/W は 172/173、MsiQueryFeatureState A/W は 110/111。自作の MSI 実装はこれらを含む 79 件で、未実装の番号は解決しない。
+
+Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/install-selected-client`。両 ISA の自作 MSI を導入し、同一・反対 ISA の新プロセスから部品、機能、原本とサービス PE の SHA-256、選択による 2 番目のファイルの有無を確認。既存ファイルへの削除要求、不明な操作、壊した版、選択されたレジストリ削除では公開状態が変わらなかった。空フォルダーを削除後に再読込し、機能登録を保ったままキーパスの欠落を検出。別スコープからの登録照会には該当なし。`tests/deploy.c` は短い登録、重複、異なる種別、媒体キャッシュへの参照、不正な相対名を拒否。`tests/install-cache` の合算容量不足と復元を再試験した。Linux ARM64 はクロスビルドと静的監査のみ。

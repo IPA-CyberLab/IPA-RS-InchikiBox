@@ -12,6 +12,8 @@ static int msi_file_sequence(MsiPlan *plan) {
     for (unsigned i = plan->leading; i < plan->ordered; i++)
         if (msi_same(msi_field(plan, t, plan->order[i], 0), MSI_LITERAL("RegisterProduct")))
             plan->registration = 1;
+    if ((plan->clients || plan->publish_features) && !plan->registration)
+        return 0;
     if (plan->registration && !install_service)
         return 0;
     MsiText steps[12] = {MSI_LITERAL("CostInitialize"), MSI_LITERAL("FileCost"),
@@ -101,6 +103,8 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
             return msi_sequence_error(key, msi_int(t, row, 2), 0, result, i, 0, 0);
         if (i == 2) {
             memcpy(plan->folders, temp.folders, sizeof(plan->folders));
+            plan->dirs = temp.dirs;
+            plan->components = temp.components;
             plan->costed = 1;
         }
     }
@@ -133,6 +137,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
     }
     return msi_plan_error("file-sequence", 50);
 }
+#include "msifresh.h"
 // Form the service transaction from the active suffix. Preserve the
 // original order of required actions. A condition may suppress a row,
 // never the checks on required actions or the tables that support them.
@@ -146,6 +151,7 @@ static u32 msi_service_script(MsiPlan *p) {
         MSI_LITERAL("InstallFinalize")};
     MsiTable *t = p->sequence;
     unsigned output = p->leading, completed = 0, skipped = 0;
+    unsigned initialized = 0, files_planned = 0, registered = 0, fresh = 0;
     for (unsigned i = p->leading; i < p->ordered; i++) {
         unsigned row = p->order[i];
         MsiText name = msi_field(p, t, row, 0);
@@ -167,8 +173,45 @@ static u32 msi_service_script(MsiPlan *p) {
         } else if (core) {
             if (msi_same(name, MSI_LITERAL("InstallFinalize")) && i + 1 != p->ordered)
                 status = 50;
-            else
+            else {
+                initialized |= msi_same(name, MSI_LITERAL("InstallInitialize"));
+                files_planned |= msi_same(name, MSI_LITERAL("InstallFiles"));
+                registered |= msi_same(name, MSI_LITERAL("RegisterProduct"));
                 p->order[output++] = row;
+            }
+        } else if (msi_same(name, MSI_LITERAL("ProcessComponents")) ||
+                   msi_same(name, MSI_LITERAL("UnpublishFeatures")) ||
+                   msi_same(name, MSI_LITERAL("PublishFeatures")) || msi_fresh_step(name)) {
+            // There are no prior component clients or features to
+            // remove on a verified fresh volume. Reject maintenance.
+            if (!fresh) {
+                ProductRecord current;
+                status = msi_registered(&current);
+                if (status == 1605) {
+                    status = 0;
+                    fresh = 1;
+                } else if (!status)
+                    status = 50;
+            }
+            if (!status) {
+                if (!initialized || msi_get(p->session, MSI_LITERAL("Installed")).n)
+                    status = 50;
+                else if (msi_same(name, MSI_LITERAL("PublishFeatures"))) {
+                    if (!registered || p->publish_features)
+                        status = 50;
+                    else
+                        p->publish_features = 1;
+                } else if (files_planned)
+                    status = 50;
+                else if (msi_fresh_step(name))
+                    status = msi_fresh_effects(p, name);
+                else if (msi_same(name, MSI_LITERAL("ProcessComponents"))) {
+                    if (p->clients)
+                        status = 50;
+                    else
+                        p->clients = 1;
+                }
+            }
         } else {
             // An immediate setter changes the context of later conditions.
             // Never dispatch a DLL or an executable while planning.
@@ -267,7 +310,7 @@ static u32 msi_run_install(MsiSession *session) {
         (install_service || plan.bytes > FileBytes)) {
         if (!archive_capacity)
             return 50;
-        if (plan.bytes > archive_capacity)
+        if (!plan.costed && plan.bytes > archive_capacity)
             return 112;
         plan.archive = 1;
     }
@@ -283,8 +326,15 @@ static u32 msi_run_install(MsiSession *session) {
         if (status)
             return msi_plan_error("services", status);
     }
-    if (plan.archive)
-        return msi_write_archive(&plan, 0);
+    if (plan.archive) {
+        if (plan.bytes > archive_capacity)
+            return 112;
+        // A cache that cannot be registered with the selected members
+        // fails the whole transaction, as in the broker's preflight.
+        if (plan.cache_bytes > archive_capacity - plan.bytes)
+            return msi_plan_error("package-cache", 1603);
+        return msi_write_archive(&plan, plan.write_mask);
+    }
     // Preflight has no side effects. At the commit point the broker repeats
     // the size, sharing, identity and capacity checks as one operation.
     Message check = plan.batch;

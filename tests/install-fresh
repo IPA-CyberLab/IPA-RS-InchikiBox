@@ -1,0 +1,68 @@
+#!/bin/bash
+# Only our synthetic service package. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,scquery,services,msifresh,msiclients} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msifresh/PACKAGES.sha256 ]]; then tools/author-msi --fresh-folders; fi
+cmp build/msifresh/PACKAGES.sha256 tests/msifresh/PACKAGES.sha256
+(cd build/msifresh && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu folder test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{B55F31AC-F1F6-4032-8425-E16EDB0F5196}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{6FF91136-66BE-456A-A3DD-4A8BB11600BB}'
+    fi
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/fresh --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msifresh/$cpu/Files.msi" "$file"
+    sed 's/Legacy.tmp/Legacy.tm*/' "$file" >"$file.wild"
+    sed 's/CreateFolders/IgnoreFolders/' "$file" >"$file.unknown"
+    chmod 0400 "$file" "$file".*
+    reader=tests/msifresh/$other.exe
+    cp "$disk" "$disk.old"
+    prior=("${opts[@]}" --state "$disk.old")
+    expect 0 'legacy=1 keep=0 pending=0' "${prior[@]}" --args old "$reader"
+    legacy=$(sha256sum "$disk.old")
+    expect 1 'MsiInstallProduct=1603' "${prior[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
+    [[ $legacy == "$(sha256sum "$disk.old")" ]]
+    expect 0 'legacy=1 keep=0 pending=0' "${opts[@]}" --state "$disk.old" "$reader"
+    expect 0 'x64=- arm64=-' "${opts[@]}" --inspect-state "$disk.old" "tests/msiclients/$other.exe"
+    for bad in wild unknown; do
+        expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.$bad" "${caller[@]}"
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    expect 0 'legacy=0 keep=1 pending=0' "${state[@]}" --args keep "$reader"
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" --msi-media "$file" "${caller[@]}"
+    expect 0 'legacy=0 keep=1 pending=1' "${opts[@]}" --state "$disk" "$reader"
+    expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
+    echo "MSI $cpu validated fresh folders and literal removal prerequisites with rollback"
+done

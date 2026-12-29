@@ -1,0 +1,85 @@
+#!/bin/bash
+# Only our synthetic service package. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,scquery,services,msiclients,msiselectclient,msisize,installstate} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiselectclient/PACKAGES.sha256 ]]; then tools/author-msi --selected-client; fi
+cmp build/msiselectclient/PACKAGES.sha256 tests/msiselectclient/PACKAGES.sha256
+(cd build/msiselectclient && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu file selection test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+name=IBoxTest-F64A19D5
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    guid='{FDB9CF29-FE65-40BE-923B-70C35682A4D2}'
+    if [[ $cpu == x86_64 ]]; then
+        other=aarch64
+        guid='{69E949A3-024C-4827-9911-823FB558747A}'
+    fi
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/feature --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msiselectclient/$cpu/Files.msi" "$file"
+    sed 's/EXTRAS = "off"/EXTRAS = "yes"/' "$file" >"$file.all"
+    sed 's/2\.3\.4\.5/9\.3\.x\.5/' "$file" >"$file.invalid"
+    sed 's/ERASE/NOT X/' "$file" >"$file.remove"
+    chmod 0400 "$file" "$file".*
+    expect 1 'MsiInstallProduct=1603' "${state[@]}" --assign-msi "$guid" --msi-media "$file.invalid" "${caller[@]}"
+    expect 1 'MsiInstallProduct=50' "${state[@]}" --assign-msi "$guid" --msi-media "$file.remove" "${caller[@]}"
+    grep -Fq 'MSI action=RemoveRegistryValues sequence=2600 type=0 status=50' "$work/log"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+    read -r job_hash _ < <(sha256sum "tests/services/$cpu/job.exe")
+    read -r note_hash _ < <(printf 'hello guest'|sha256sum)
+    bytes=$(stat -c%s "tests/services/$cpu/job.exe")
+    product='"InchikiBox Machine Product" IBoxTest-F64A19D5'
+    status='matches=1 installed=1 service-state=1'
+    for suffix in '' .all; do
+        vol=$disk.saved$suffix
+        cp "$disk" "$vol"
+        media=$file$suffix
+        expect 0 'MsiInstallProduct=0' "${opts[@]}" --state "$vol" --assign-msi "$guid" --msi-media "$media" "${caller[@]}"
+        size=$(stat -c%s "$media")
+        read -r hash _ < <(sha256sum "$media")
+        inspect=("${opts[@]}" --inspect-state "$vol")
+        extras=2
+        if [[ $suffix == .all ]]; then extras=3; fi
+        for arch in x86_64 aarch64; do
+            expect 0 "extras=$extras key=3" "${inspect[@]}" "tests/msiselectclient/$arch.exe"
+            probe=tests/installstate/$arch.exe
+            expect 0 "$status bytes=$bytes sha256=$job_hash" "${inspect[@]}" --args "$product GuestApp\job.exe" "$probe"
+            expect 0 "$status bytes=$size sha256=$hash" "${inspect[@]}" --args "$product Installer\Local.msi" "$probe"
+            if [[ $suffix == .all ]]; then
+                expect 0 "$status bytes=11 sha256=$note_hash" "${inspect[@]}" --args "$product GuestApp\Note.txt" "$probe"
+            else
+                expect 11 '' "${opts[@]}" --state "$vol" --args 'GuestApp\Note.txt' "tests/msisize/$arch.exe"
+            fi
+        done
+        expect 0 "extras=$extras key=3 removed" "${opts[@]}" --state "$vol" --args private "tests/msiselectclient/$cpu.exe"
+        expect 0 "extras=$extras key=2" "${inspect[@]}" "tests/msiselectclient/$other.exe"
+    done
+    echo "MSI $cpu selected one or two files, late member filtered, exact cache verified"
+done

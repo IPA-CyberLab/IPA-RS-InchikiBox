@@ -27,6 +27,23 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         const u8 *entry = m->data + pos;
         unsigned from = decode(entry, 2), to = decode(entry + 2, 2), bytes = decode(entry + 4, 4);
         pos += 8;
+        // A fresh installation may depend on an absent legacy file.
+        // Repeat the check in the broker at validation and at commit.
+        // This packet has no authority to delete or replace anything.
+        if (from == DeployAbsent) {
+            if (!archive || !install_service || bytes || to > bytes_used - pos)
+                break;
+            Name legacy = {0};
+            status = 123;
+            if (!disk_name(&legacy, m->data + pos, to, 0))
+                break;
+            status = 80;
+            if (find_disk(&legacy))
+                break;
+            pos += to;
+            status = 0;
+            continue;
+        }
         int embedded = from == DeployInline, backed = from == DeployArchive;
         if (backed ? (!archive || !bytes) : (archive && from))
             break;

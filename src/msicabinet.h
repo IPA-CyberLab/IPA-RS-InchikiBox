@@ -227,7 +227,7 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     MsiProgress progress = {.total = plan->bytes};
     if (mask) {
         MsiSelection choice = {.output = progress, .mask = mask};
-        if (plan->cache_bytes || cab_extract(install_cabinet, msi_selection_block, &choice) ||
+        if (cab_extract(install_cabinet, msi_selection_block, &choice) ||
             choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
             return 1603;
         progress = choice.output;

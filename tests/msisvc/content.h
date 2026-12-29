@@ -113,6 +113,21 @@ static void make_cabinet(void) {
     number(s, 2, 0);
     number(s, 2, 0x20);
     bytes(s, "First", 6);
+#ifdef SELECTED_CLIENT
+    // One MSZIP block crosses the selection boundary. Only selected
+    // members contribute bytes to the compact installed archive.
+    h[28] = 2;
+    number(s, 4, 11);
+    number(s, 4, service_bytes);
+    number(s, 2, 0);
+    number(s, 2, 0x5821);
+    number(s, 2, 0);
+    number(s, 2, 0x20);
+    bytes(s, "Second", 7);
+    REQUIRE(service_bytes + 11 <= sizeof(service_data));
+    memcpy(service_data + service_bytes, "hello guest", 11);
+    service_bytes += 11;
+#endif
     encode(h + 36, 4, s->size);
     number(s, 4, 0);
     number(s, 2, service_bytes + 7);

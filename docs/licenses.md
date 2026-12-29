@@ -992,3 +992,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 `tests/msiclientslots` は自作の公開 API 名一覧と既存の `tests/msislots` の自作比較 PE を使用。既存の LLVM 18.1.3、独自の import 定義、MIT。Windows のコードやエクスポート表の複製は含めない。
 
 `tests/msirowplan` は既存のフリースタンディング PE の仕組みと自作定義で生成。既存の LLVM 18.1.3、MIT。インストーラーのデータは同梱しない。
+
+製品登録の拡張、`tools/author-msi` の追加モード、`tests/msiclients`、`tests/msifresh`、`tests/msiselectclient`、対応する生成ツールと自動試験は本体と同じ自作 MIT。既存のレビュー済み LLVM 18.1.3 のビルド専用構成と自作の定義・試験 PE を使用。追加した API 番号の根拠は自作照会の数値。Windows の DLL や製品 MSI のデータを試験用配布物に含めない。

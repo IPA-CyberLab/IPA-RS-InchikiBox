@@ -76,6 +76,54 @@ static int msi_service_dependencies(MsiText list, u16 *multi, unsigned *words) {
     *words = n;
     return 1;
 }
+// Construct the product's component-client list only after the file
+// selections are final. It is committed with the local database and
+// service, so an earlier failure can never publish a partial mapping.
+static u32 msi_build_clients(MsiPlan *p, ProductLinks *links) {
+    if (p->clients) {
+        MsiTable *t = p->components;
+        for (unsigned i = 0; i < t->rows; i++) {
+            if (!(p->enabled & (1ull << i)))
+                continue;
+            MsiText guid = msi_field(p, t, i, 1);
+            if (!guid.n)
+                continue; // deliberately unregistered component
+            if (!msi_guid(guid))
+                return MsiInvalid;
+            Name id = {0};
+            memcpy(id.ch, guid.s, 2 * guid.n);
+            ProductLink link = {.kind = LinkFile};
+            if (!product_code(&id, link.code))
+                return MsiInvalid;
+            unsigned row = msi_row_key(p->dirs, msi_raw(t, i, 2));
+            unsigned file = msi_row_key(p->files, msi_raw(t, i, 5));
+            if (row >= p->dirs->rows || !p->folders[row].include || (msi_int(t, i, 3) & 4))
+                return 50;
+            link.name = p->folders[row].target;
+            if (!msi_raw(t, i, 5))
+                link.kind = LinkFolder;
+            else if (file >= p->files->rows || msi_raw(p->files, file, 1) != msi_raw(t, i, 0) ||
+                     !msi_leaf(&link.name, msi_field(p, p->files, file, 2), 0))
+                return 50;
+            if (!product_link_add(links, &link))
+                return 8;
+        }
+    }
+    if (p->publish_features) {
+        for (unsigned i = 0; i < p->features->rows; i++) {
+            MsiText name = msi_field(p, p->features, i, 0);
+            if (!name.n || name.n > 38)
+                return MsiInvalid;
+            ProductLink link = {.kind = p->chosen_features & (1u << i) ? LinkLocal : LinkAbsent};
+            memcpy(link.name.ch, name.s, 2 * name.n);
+            if (!product_feature(&link.name))
+                return MsiInvalid;
+            if (!product_link_add(links, &link))
+                return 8;
+        }
+    }
+    return 0;
+}
 static u32 msi_install_services(MsiPlan *p) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceInstall"));
     if (!msi_columns(
@@ -113,7 +161,7 @@ static u32 msi_install_services(MsiPlan *p) {
     if (!msi_start_row(p, key, owner))
         return 50;
     unsigned component = msi_row_key(p->components, owner);
-    if (component == p->components->rows || !(p->enabled & (1u << component)))
+    if (component == p->components->rows || !(p->enabled & (1ull << component)))
         return 1603;
     unsigned file = msi_row_key(p->files, msi_raw(p->components, component, 5));
     unsigned folder = msi_row_key(p->dirs, msi_raw(p->components, component, 2));
@@ -125,11 +173,13 @@ static u32 msi_install_services(MsiPlan *p) {
         return 1603;
     ProductRecord product = {0};
     if (p->registration) {
-        u32 error = msi_cache_product(p, &product);
+        u32 error = msi_build_clients(p, &product.links);
+        if (!error)
+            error = msi_cache_product(p, &product);
         if (error)
             return error;
     }
-    unsigned extra = p->registration ? ProductBytes : 0;
+    unsigned extra = p->registration ? ProductBytes + product_link_size(&product.links) : 0;
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
@@ -157,6 +207,7 @@ static u32 msi_install_services(MsiPlan *p) {
     }
     if (extra) {
         product_encode(h + m->service_bytes, &product);
+        product_link_encode(h + m->service_bytes + ProductBytes, &product.links);
         m->service_bytes += extra;
     }
     m->n += m->service_bytes;

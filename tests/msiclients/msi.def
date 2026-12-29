@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiGetComponentPathA
+MsiGetComponentPathW
+MsiQueryFeatureStateA
+MsiQueryFeatureStateW

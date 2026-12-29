@@ -1,4 +1,5 @@
-// Public MSI identities measured by tests/msiord, tests/msislots and tests/msiplanslots.
+// Public MSI identities measured by tests/msiord, tests/msislots, tests/msiplanslots and
+// tests/msiclientslots.
 // Numbers are specific to msi.dll. Missing slots must remain uncallable.
 MSI_EXPORT(7, MsiCloseAllHandles)
 MSI_EXPORT(8, MsiCloseHandle)
@@ -37,6 +38,8 @@ MSI_EXPORT(92, MsiOpenDatabaseW)
 MSI_EXPORT(93, MsiOpenPackageA)
 MSI_EXPORT(94, MsiOpenPackageW)
 MSI_EXPORT(103, MsiProcessMessage)
+MSI_EXPORT(110, MsiQueryFeatureStateA)
+MSI_EXPORT(111, MsiQueryFeatureStateW)
 MSI_EXPORT(112, MsiQueryProductStateA)
 MSI_EXPORT(113, MsiQueryProductStateW)
 MSI_EXPORT(114, MsiRecordDataSize)
@@ -71,6 +74,8 @@ MSI_EXPORT(165, MsiDatabaseIsTablePersistentW)
 MSI_EXPORT(166, MsiViewGetColumnInfo)
 MSI_EXPORT(170, MsiFormatRecordA)
 MSI_EXPORT(171, MsiFormatRecordW)
+MSI_EXPORT(172, MsiGetComponentPathA)
+MSI_EXPORT(173, MsiGetComponentPathW)
 MSI_EXPORT(204, MsiEnumRelatedProductsA)
 MSI_EXPORT(205, MsiEnumRelatedProductsW)
 MSI_EXPORT(231, MsiOpenPackageExA)
