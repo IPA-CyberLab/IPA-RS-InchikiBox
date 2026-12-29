@@ -5,12 +5,25 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msitenant,msidll,msideflate} guest/system; do
+suite=msitenant
+option=--tenants
+capacity=()
+mode=--system-services
+if [[ $# == 1 && ( $1 == --service || $1 == --service-128 ) ]]; then
+    suite=msiscope
+    option=--tenant-service
+    capacity=(--package-mib 4)
+    if [[ $1 == --service-128 ]]; then capacity=(--package-mib 128); fi
+    mode=--install-service
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
+for d in tests/{msitenant,msidll,msideflate,services,installstate,scquery} guest/system; do
     (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS)
 done
-if [[ ! -e build/msitenant/PACKAGES.sha256 ]]; then tools/author-msi --tenants; fi
-cmp tests/msitenant/PACKAGES.sha256 build/msitenant/PACKAGES.sha256
-(cd build/msitenant && sha256sum --quiet --strict -c PACKAGES.sha256)
+if [[ ! -e build/$suite/PACKAGES.sha256 ]]; then tools/author-msi "$option"; fi
+cmp "tests/$suite/PACKAGES.sha256" "build/$suite/PACKAGES.sha256"
+(cd "build/$suite" && sha256sum --quiet --strict -c PACKAGES.sha256)
 work=$(mktemp -d)
 cleanup() {
     local job file
@@ -38,24 +51,24 @@ for i in {0..3}; do
     scope[i]="msi-$((i/2))/desk-$((i%2))"
     token[i]=$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')
     [[ ${#token[i]} == 8 ]]
-    build/inchiki --state-scope "${scope[i]}" --create-state "$work/$i.volume"
+    build/inchiki "${capacity[@]}" --state-scope "${scope[i]}" --create-state "$work/$i.volume"
 done
 [[ $(printf '%s\n' "${token[@]}" | sort -u | wc -l) == 4 ]]
 for i in {0..3}; do
     arch=x86_64
     if ((i % 2)); then arch=aarch64; fi
     base="$work/$i"
-    cp "build/msitenant/$arch/Files.msi" "$base.msi"
+    cp "build/$suite/$arch/Files.msi" "$base.msi"
     chmod 0400 "$base.msi"
     mkfifo "$base.in" "$base.out"
     exec {w}<>"$base.in" {r}<>"$base.out"
     tx[i]=$w
     rx[i]=$r
-    timeout 50 build/inchiki --state-scope "${scope[i]}" --state "$base.volume" \
+    timeout 50 build/inchiki "${capacity[@]}" --state-scope "${scope[i]}" --state "$base.volume" \
         --msi-media "$base.msi" --dynamic \
         --msi-action GuestActions --peer-dll "tests/msidll/$arch/Actions.dll" \
         --msi-action Quality --peer-dll "tests/msitenant/$arch/Verify.dll" \
-        --system-services "tests/msitenant/$arch/client.exe" "guest/system/$arch.exe" \
+        "$mode" "tests/msitenant/$arch/client.exe" "guest/system/$arch.exe" \
         <"$base.in" >"$base.out" 2>"$base.err" &
     pid[i]=$!
     printf %s "${ids:i:1}${token[i]}" >&"$w"
@@ -77,18 +90,47 @@ ids=abcd
 for i in {0..3}; do
     other=aarch64
     if ((i % 2)); then other=x86_64; fi
-    state=(--state-scope "${scope[i]}" --state "$work/$i.volume")
+    state=("${capacity[@]}" --state-scope "${scope[i]}" --state "$work/$i.volume")
     result=$(printf %s "${ids:i:1}" | timeout 10 build/inchiki "${state[@]}" "tests/msitenant/$other/client.exe")
     [[ $result == "${token[i]}" ]]
-    result=$(timeout 10 build/inchiki "${state[@]}" --args private "tests/msideflate/$other.exe" </dev/null)
-    [[ $result == 'desk file version 1second file' ]]
+    if [[ $mode == --install-service ]]; then
+        name=IBoxTest-F64A19D5
+        cpu=x86_64
+        if ((i % 2)); then cpu=aarch64; fi
+        job="tests/services/$cpu/job.exe"
+        query="tests/scquery/$other.exe"
+        match="matches=0 installed=0 service-state=1 bytes=$(stat -c%s "$job") sha256=$(sha256sum <"$job" | cut -d' ' -f1)"
+        result=$(timeout 15 build/inchiki "${capacity[@]}" --state-scope "${scope[i]}" \
+            --inspect-state "$work/$i.volume" --args "Scope $name GuestApp\\job.exe" "tests/installstate/$other.exe" </dev/null)
+        [[ $result == "$match" ]]
+        # Same service name in all sessions. The adjacent session used
+        # the other ISA. Its job must not be accepted as the reference.
+        boot=("${state[@]}" --peer-image-dir GuestApp --args "$name" --boot-installed-service "$query")
+        rc=0
+        timeout 15 build/inchiki "${boot[@]}" "tests/services/$other/job.exe" </dev/null \
+            >"$work/denied" 2>"$work/err" || rc=$?
+        [[ $rc == 255 && ! -s "$work/denied" ]]
+        grep -Fq 'installed PE unavailable or not approved' "$work/err"
+        result=$(timeout 15 build/inchiki "${boot[@]}" "$job" </dev/null)
+        [[ $result == "DR$name state 4"$'\nPSX' ]]
+        rc=0
+        result=$(timeout 15 build/inchiki "${state[@]}" --args "$name" "$query" </dev/null) || rc=$?
+        [[ $rc == 1 && $result == "$name state 1" ]]
+    else
+        result=$(timeout 10 build/inchiki "${state[@]}" --args private "tests/msideflate/$other.exe" </dev/null)
+        [[ $result == 'desk file version 1second file' ]]
+    fi
     for j in $((i ^ 1)) $((i ^ 2)); do
         rc=0
-        timeout 8 build/inchiki --state-scope "${scope[i]}" --state "$work/$j.volume" \
+        timeout 8 build/inchiki "${capacity[@]}" --state-scope "${scope[i]}" --state "$work/$j.volume" \
             "tests/msitenant/$other/client.exe" </dev/null >"$work/denied" 2>"$work/err" || rc=$?
         [[ $rc == 255 && ! -s "$work/denied" ]]
         grep -Fq 'state scope mismatch' "$work/err"
     done
 done
 (cd "$work" && sha256sum --strict --quiet -c hashes)
-echo "MSI four ISA changes preserved only the assigned token and two installed files, eight scope swaps denied"
+if [[ $mode == --install-service ]]; then
+    echo "MSI four service installs, isolated tokens, image hashes, four denied images, boot and stop, eight scope swaps denied"
+else
+    echo "MSI four ISA changes preserved only the assigned token and two installed files, eight scope swaps denied"
+fi

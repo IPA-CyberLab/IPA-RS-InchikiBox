@@ -2514,3 +2514,13 @@ CAB の非選択ファイルも境界と展開内容を検査する。後続フ�
 2026-12-29、Windows Installer 5.0 の [64-Bit Custom Actions](https://learn.microsoft.com/en-us/windows/win32/msi/64-bit-custom-actions)、[Type 1](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-1)、[PE 仕様の Export Directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only) を参照。64 ビットの MSI でも個々の DLL の Machine とオプションヘッダーを確認する。
 
 `--inspect-msi-export` は専用ワーカーで媒体の読み出しを閉じた後、DLL 属性、ヘッダーとセクション、インポート宣言、最大 4096 個の名前とアドレスの表、指定した直接エクスポートを確認する。名前は大小文字を区別して昇順を確認。順序数表をアドレス表の添字として扱い、転送、データ、仮想末尾、書き込み可能なコード、ARM64 の非整列を拒否する。実行コードには制御を渡さない。PE32 の宣言を扱うために、PE32+ 用の `--inspect-msi-action` やロード時の許可条件を緩和しない。
+
+### サービスを登録する権限を持つ 4 セッション
+
+通常の `--system-services` のテストに加えて `--install-service` の実際のクライアントと仲介経路を使う。セッションごとに状態、読み取り専用の MSI、実行を許す 2 本の DLL の原本、入出力を個別に渡す。自作サービスの名前と相対パスは 4 セッションで同じにする。全クライアントが準備完了するまでインストールを進めず、全員が確認を終えるまで名前付きオブジェクトを解放しない。名前が存在しない瞬間に検査して誤って合格するのを避ける。
+
+再オープン時は異なる ISA のクライアントで保存内容と登録を照合する。隣のセッション用の実行イメージを渡した起動は拒否し、対応するイメージだけで停止中、実行中、停止中の順に確認する。サービスの登録と製品の登録は独立して扱う。さらに同一顧客の別セッションと別顧客の両方について、スコープを入れ替えた試行の前後で保存先全体を比較する。
+
+### 資源上限の読み戻し
+
+2026-12-29。Linux [getrlimit / prlimit](https://man7.org/linux/man-pages/man2/getrlimit.2.html)、[mmap](https://man7.org/linux/man-pages/man2/mmap.2.html)、[seccomp filter](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html) を参照。設定直後にソフトとハードの両上限を再照会し、継承した厳しい方を超える場合は起動を拒否する。非対話のインストール試験ではワーカー 2 個と仲介 1 個それぞれで CPU 2 秒、アドレス空間 32 MiB 以下。全体の cgroup 制限と実測 RSS は別に評価する。フィルター適用後の直接の上限操作も禁止する。

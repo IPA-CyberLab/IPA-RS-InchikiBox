@@ -37,7 +37,11 @@ static int cap_resource(unsigned which, u64 cap) {
     if (current[1] < cap)
         cap = current[1];
     u64 limit[2] = {cap, cap};
-    return !call(Limit, 0, which, limit);
+    // Verify both limits before creating workers. A virtualized kernel
+    // reporting success without applying the requested cap is unusable.
+    if (call(Limit, 0, which, limit) || sys(Limit, 0, which, 0, (long)current, 0))
+        return 0;
+    return current[0] <= cap && current[1] <= cap;
 }
 // Re-read the parent after arming the signal. If it already exited the
 // new process must stop before accepting any requests.

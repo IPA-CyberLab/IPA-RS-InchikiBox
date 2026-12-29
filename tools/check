@@ -154,6 +154,7 @@ timeout 150 tests/install-binary
 timeout 180 tests/install-pair
 timeout 180 tests/install-digest
 timeout 120 tests/install-tenants
+timeout 150 tests/install-tenants --service
 timeout 180 tests/installer-linkage
 timeout 180 tests/install-dependencies
 timeout 180 tests/install-dependencies --start

@@ -43,6 +43,10 @@
 #define PRODUCT_NAME "InchikiBox Service Dependencies"
 #define PRODUCT_X64 "{805A3353-E221-4128-9AD9-FCBA080EF146}"
 #define PRODUCT_A64 "{FC7CCCA8-057A-4327-BC5B-B63AECBB4544}"
+#elif defined(TENANT_ACTION)
+#define PRODUCT_NAME "InchikiBox Session Service"
+#define PRODUCT_X64 "{35B9CF04-BCE7-4AA5-8C90-1F5385E8FCA7}"
+#define PRODUCT_A64 "{25363AE9-CB3F-4EE2-B621-AB0B18C1C2BB}"
 #elif defined(REGISTER_PRODUCT)
 #define PRODUCT_NAME "InchikiBox Machine Product"
 #define PRODUCT_X64 "{B14D613C-6988-47D0-A049-5032302966CF}"
@@ -64,7 +68,7 @@ static const char *read_service(int arm) {
     for (;;) {
         REQUIRE(service_bytes < sizeof(service_data));
         unsigned limit = sizeof(service_data);
-#ifdef SERVICE_CHECK
+#ifdef PAIR_DLL
         // The regular service image is followed by two independent DLLs.
         limit = arm ? 4608 : 4096;
         if (service_bytes == limit)

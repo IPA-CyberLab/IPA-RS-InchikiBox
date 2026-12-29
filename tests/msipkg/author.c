@@ -162,6 +162,9 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(GUARDED_ACTION)
 #define PACKAGE_X64 "{CDB29D56-CB94-4CF8-B3CD-D6B884D1E51B}"
 #define PACKAGE_A64 "{C636B6B2-1B8B-49EE-B5EE-7D59C18E7B6A}"
+#elif defined(TENANT_ACTION) && defined(SERVICE_CABINET)
+#define PACKAGE_X64 "{133F812D-A41B-4933-8CC3-60163F49C2EB}"
+#define PACKAGE_A64 "{66A48168-04EB-4777-905E-1EC8D95CDFC7}"
 #elif defined(TENANT_ACTION)
 #define PACKAGE_X64 "{E8A18402-86BA-4BDB-998D-BAA8243D3BBB}"
 #define PACKAGE_A64 "{487924FF-66BF-42AF-A189-60F26ACCE38E}"
@@ -525,7 +528,7 @@ static unsigned pack(void) {
     defined(GUARDED_ACTION)
         if (i + 1 == count)
             continue;
-#ifdef SERVICE_CHECK
+#if defined(SERVICE_CABINET) && defined(PAIR_DLL)
         if (i + 3 == count)
             continue; // The cabinet precedes the two Binary streams.
 #endif
@@ -556,7 +559,7 @@ static unsigned pack(void) {
         encode(fat + 4 * i, 4, i == dirs || i == mf || i + 1 == first + sectors ? ~1u : i + 1);
     unsigned total = first + sectors;
 #if defined(PAIR_DLL) || defined(GUARDED_ACTION)
-#ifdef SERVICE_CHECK
+#if defined(SERVICE_CABINET) && defined(PAIR_DLL)
     total = service_pack(streams + count - 3, total);
 #endif
     total = action_pack(streams + count - 1, total);

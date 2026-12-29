@@ -78,6 +78,9 @@ static _Noreturn void locked(int mode) {
     long pid = call(HostPid, 0, 0, 0), time[2];
     CHECK(pid > 0 && !call(SignalCall, pid, 0, 0));
     restrict_syscalls();
+    u64 limits[2];
+    CHECK(sys(Limit, 0, 9, 0, (long)limits, 0) == -1);
+    CHECK(sys(Limit, 0, 0, 0, (long)limits, 0) == -1);
     CHECK(call(Read, pair[0], &byte, 1) == -1);
     CHECK(call(Write, pair[1], &byte, 1) == -1);
     CHECK(call(DuplicateCall, pair[0], 15, 0) == -1);
@@ -219,6 +222,12 @@ void boot(u64 *args) {
             u64 inherited[2];
             CHECK(!sys(Limit, 0, 0, 0, (long)inherited, 0) && inherited[0] <= 2 &&
                   inherited[1] <= 2);
+            CHECK(cap_resource(9, 32ul << 20) && cap_resource(9, 64ul << 20));
+            CHECK(!sys(Limit, 0, 9, 0, (long)inherited, 0) &&
+                  inherited[0] <= (32ul << 20) && inherited[1] <= (32ul << 20));
+            // No allocation is touched. A mapping equal to the entire
+            // address-space limit cannot fit alongside this test image.
+            CHECK(sys(Map, 0, 32ul << 20, 0, 0x22, -1) == -12);
             CHECK(!bind_parent(owner + 1) && bind_parent(owner));
             if (mode == 3)
                 local_transport();

@@ -2823,3 +2823,7 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 同じ比較ジョブでは iproutes、ipaddresses が終了 0。`editpaste` が最後の貼り付けで不一致となり、ジョブ全体は失敗した。96 個中の 55～57 番だけが 3、12174045、196611 から 0、0、0 に変化した。[全観測値](../tests/editpaste/last-deleted.txt) を保存した。使い捨てクリップボードを明示した補助 Server x64 だけで、この完全一致を既存の再試験対象に加える。最大 3 回、合格には通常の全値一致が必要。日本語版の期待値、Linux の挙動と対象 Windows での判定は変更しない。
 
 2026-12-29、Linux x86-64。`tests/peinventory.c` で PE32 x86、PE32+ AMD64・ARM64 の順序数表を自作し、名前と添字の異なる表、境界、無効な転送、架空のコード領域、大小文字と重複などを試験した。`tests/action-layout` では両媒体と両読み取り側の組み合わせで直接エクスポートの宣言を検査。従来の配置検査は異なる Machine を拒否し続ける。
+
+2026-12-29、Linux x86-64（4.19.0-gvisor）。`source tools/workspace-env && tools/host && tests/install-tenants --service` と `tests/install-tenants --service-128` が合格した。自作プログラムだけで各試行につき AMD64 2 組、ARM64 2 組を同時に実行。前者では各 4 MiB、後者では各 128 MiB の保存用領域を使う。[MSI](../tests/msiscope/PACKAGES.sha256) は `tools/author-msi --tenant-service` で再生成する。保存後のトークン、サービス名と状態、ファイルのサイズと SHA-256、メモリ共有、ファイル、タイマー、UDP の相互隔離を確認した。隣の ISA 用イメージ 4 回とスコープ交換 8 回を全て拒否。担当セッションでのサービス再起動と停止を確認した。検査前後で 4 保存領域の SHA-256 は不変。
+
+2026-12-29、Linux x86-64。`tools/unit` に含む `tests/boundary.c` は CPU の 2 秒から 30 秒、アドレス空間の 32 MiB から 64 MiB への緩和要求後にも厳しい両上限を確認。試験プロセスで 32 MiB の追加マッピングは ENOMEM。隔離後の上限照会は EPERM。`tests/isolation` では状態、媒体、無関係のファイルとパイプについて 70 種類のワーカーと仲介側の権限を確認する。
