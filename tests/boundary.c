@@ -190,6 +190,7 @@ static void grants(void) {
 }
 #include "boundary-fds.h"
 #include "boundary-cache.h"
+#include "boundary-zip.h"
 // tests/rdp-check uses this static, dependency-free probe in place of the
 // interpreter for one exec test. Never create a network endpoint.
 static _Noreturn void inherited_policy(char **argv) {
@@ -269,6 +270,8 @@ void boot(u64 *args) {
         const char *flag = (const char *)args[2];
         if (flag[0] == '-' && flag[1] == '-' && flag[2] == 'c')
             cache_descriptors(flag);
+        if (flag[0] == '-' && flag[1] == '-' && flag[2] == 'z')
+            zip_descriptors(flag);
         live_descriptors(flag);
     }
     CHECK(args[0] == 1);

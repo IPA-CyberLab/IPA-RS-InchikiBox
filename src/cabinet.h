@@ -1,3 +1,4 @@
+#pragma once
 #include "mszip.h"
 // MS-CAB 1.3. A single complete folder with identifier keys. The caller
 // must validate the keys against the MSI File table. Never join a cabinet
@@ -151,6 +152,35 @@ static u32 cab_read_body(Cabinet *c, unsigned offset, u8 *out, unsigned n) {
     }
     return n ? c->read(c->source, offset, out, n) : 0;
 }
+// Validate the CFDATA envelope before passing any bytes to a decoder.
+// Both local extraction and a batch use this cursor, including the prefix
+// already consumed by the forward-only reader.
+static u32 cab_packet(Cabinet *c, unsigned written, u8 *packet, unsigned capacity,
+                      unsigned *length, unsigned *plain) {
+    if (c->block >= c->blocks || c->position > c->size || c->size - c->position < 8 ||
+        written > c->unpacked)
+        return CabBad;
+    ++c->block;
+    u8 header[8];
+    u32 err = cab_read_body(c, c->position, header, 8);
+    if (err)
+        return err;
+    c->position += 8;
+    unsigned n = decode(header + 4, 2), raw = decode(header + 6, 2);
+    if (!n || n > capacity || n > c->size - c->position || !raw || raw > ZipWindow ||
+        raw > c->unpacked - written)
+        return CabBad;
+    err = cab_read_body(c, c->position, packet, n);
+    if (err)
+        return err;
+    c->position += n;
+    u32 expected = decode(header, 4);
+    if (expected && (cab_checksum(packet, n) ^ decode(header + 4, 4)) != expected)
+        return CabCheck;
+    *length = n;
+    *plain = raw;
+    return 0;
+}
 typedef int (*CabDecoder)(void *, const u8 *, unsigned, u8 *, unsigned, int);
 static u32 cab_frames(Cabinet *c, CabStore store, void *dest, u8 *packet, unsigned capacity,
                       CabDecoder decoder, void *state) {
@@ -158,25 +188,10 @@ static u32 cab_frames(Cabinet *c, CabStore store, void *dest, u8 *packet, unsign
         return CabBad;
     unsigned written = 0;
     for (unsigned i = 0; i < c->blocks; i++) {
-        c->block = i + 1;
-        u8 header[8];
-        if (c->position > c->size || c->size - c->position < 8)
-            return CabBad;
-        u32 err = cab_read_body(c, c->position, header, 8);
+        unsigned n, raw;
+        u32 err = cab_packet(c, written, packet, capacity, &n, &raw);
         if (err)
             return err;
-        c->position += 8;
-        unsigned n = decode(header + 4, 2), raw = decode(header + 6, 2);
-        if (!n || n > capacity || n > c->size - c->position || !raw || raw > ZipWindow ||
-            raw > c->unpacked - written)
-            return CabBad;
-        err = cab_read_body(c, c->position, packet, n);
-        if (err)
-            return err;
-        c->position += n;
-        u32 expected = decode(header, 4);
-        if (expected && (cab_checksum(packet, n) ^ decode(header + 4, 4)) != expected)
-            return CabCheck;
         const u8 *output = packet;
         if (c->compression > 1) {
             if (!decoder(state, packet, n, c->buffer, raw, i + 1 == c->blocks))

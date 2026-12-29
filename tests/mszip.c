@@ -248,6 +248,100 @@ static u32 cabinet_test(unsigned bytes) {
     u32 status = cab_open(&folder, cab_memory, wire, bytes);
     return status ? status : cab_extract(&folder, receive, decoded);
 }
+#include "../src/cabgroup.h"
+static ZipPackets packets;
+static ZipOutput blocks;
+static ZipDecoder stream;
+static unsigned submissions, rejectAt;
+static int submit_frames(const ZipCommand *cmd) {
+    if (++submissions == rejectAt)
+        return 0;
+    return zip_decode_group(&stream, cmd, &packets, &blocks, sizeof wire);
+}
+static u32 grouped_extract(u8 *source, unsigned total, unsigned reject, void *dest) {
+    memset(&stream, 0, sizeof stream);
+    submissions = 0;
+    rejectAt = reject;
+    u32 status = cab_open(&folder, cab_memory, source, total);
+    return status ? status : cab_grouped(&folder, receive, dest, &packets, &blocks, submit_frames);
+}
+static void grouped(void) {
+    // One literal block and references to the previous dictionary,
+    // including the first element of a second batch.
+    enum { Count = ZipGroup + 1 };
+    u8 blob[512] = {0};
+    encode(blob, 4, 0x4643534d);
+    blob[16] = 44;
+    blob[24] = 3;
+    blob[25] = blob[26] = blob[28] = 1;
+    blob[36] = 62;
+    blob[40] = Count;
+    blob[42] = 1;
+    blob[44] = 3 * Count;
+    blob[60] = 'A';
+    unsigned at = 62;
+    for (unsigned i = 0; i < Count; ++i) {
+        begin(3);
+        if (i) {
+            letter(257);
+            code(2, 5);
+        } else {
+            letter('a');
+            letter('b');
+            letter('c');
+        }
+        letter(256);
+        unsigned n = bytes();
+        encode(blob + at + 4, 2, n);
+        encode(blob + at + 6, 2, 3);
+        encode(blob + at, 4, cab_checksum(wire, n) ^ (n | 3u << 16));
+        memcpy(blob + at + 8, wire, n);
+        at += 8 + n;
+    }
+    encode(blob + 8, 4, at);
+    CHECK(!grouped_extract(blob, at, 0, decoded));
+    CHECK(stream.blocks == Count && stream.produced == 3 * Count && submissions == 2);
+    for (unsigned i = 0; i < 3 * Count; ++i)
+        CHECK(decoded[i] == (u8)('a' + i % 3));
+    CHECK(cab_grouped(&folder, receive, decoded, &packets, &blocks, submit_frames) == CabBad);
+    CHECK(!cab_open(&folder, cab_memory, blob, at) && !cab_extract(&folder, receive, prior + 1));
+    for (unsigned i = 0; i < 3 * Count; ++i)
+        CHECK(decoded[i] == prior[1 + i]);
+    CHECK(grouped_extract(blob, at, 0, prior) == 112 && submissions == 1);
+    memset(decoded, 0xcc, sizeof decoded);
+    CHECK(grouped_extract(blob, at, 2, decoded) == CabBad && submissions == 2);
+    CHECK(decoded[3 * ZipGroup] == 0xcc);
+    blob[at - 2] ^= 0x80;
+    CHECK(grouped_extract(blob, at, 0, decoded) == CabCheck && submissions == 1);
+    blob[at - 2] ^= 0x80;
+    encode(blob + 8, 4, at + 1);
+    CHECK(grouped_extract(blob, at + 1, 0, decoded) == CabBad);
+    encode(blob + 8, 4, at - 1);
+    CHECK(grouped_extract(blob, at - 1, 0, decoded) == CabBad);
+
+    ZipCommand valid = {.count = 1, .encoded = {bytes()}, .plain = {3}};
+    for (unsigned i = 0; i < 11; ++i) {
+        stream = (ZipDecoder){0};
+        ZipCommand cmd = valid;
+        unsigned limit = sizeof wire;
+        switch (i) {
+        case 0: cmd.count = 0; break;
+        case 1: cmd.count = ZipGroup + 1; break;
+        case 2: cmd.encoded[0] = 0; break;
+        case 3: cmd.encoded[0] = ZipInput + 1; break;
+        case 4: cmd.plain[0] = 0; break;
+        case 5: cmd.plain[0] = ZipWindow + 1; break;
+        case 6: stream.blocks = ZipBlockLimit; break;
+        case 7: stream.consumed = limit - bytes() + 1; break;
+        case 8: stream.produced = CabLimit - 2; break;
+        case 9: cmd.count = 2; break; // invalid last entry
+        case 10: break; // no dictionary
+        }
+        memcpy(packets.bytes[0], wire, bytes());
+        CHECK(!zip_decode_group(&stream, &cmd, &packets, &blocks, limit));
+        CHECK(!stream.history.valid);
+    }
+}
 static void cabinets(void) {
     memset(wire, 0, sizeof wire);
     encode(wire, 4, 0x4643534d);
@@ -372,6 +466,7 @@ void boot(u64 *args) {
     }
     CHECK(args[0] == 1);
     cabinets();
+    grouped();
     mixed();
     stored();
     fixed();

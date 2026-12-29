@@ -257,6 +257,11 @@ static u32 msi_archive_error(const char *stage, u32 reason, u32 result) {
     }
     return result;
 }
+static u32 msi_extract_payload(CabStore store, void *dest) {
+    if (zip_peer && install_cabinet->compression == 1)
+        return cab_grouped(install_cabinet, store, dest, zip_packets, zip_output, zip_submit);
+    return cab_extract(install_cabinet, store, dest);
+}
 static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     if (!install_page)
         return msi_archive_error("workspace", 8, 8);
@@ -274,12 +279,12 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     MsiProgress progress = {.total = payload};
     if (mask) {
         MsiSelection choice = {.output = progress, .mask = mask};
-        error = cab_extract(install_cabinet, msi_selection_block, &choice);
+        error = msi_extract_payload(msi_selection_block, &choice);
         if (error || choice.read != install_cabinet->unpacked || choice.output.offset != plan->bytes)
             return msi_archive_error("selection", error ? error : 13, 1603);
         progress = choice.output;
     } else {
-        error = cab_extract(install_cabinet, msi_archive_block, &progress);
+        error = msi_extract_payload(msi_archive_block, &progress);
         if (error || progress.offset != plan->bytes)
             return msi_archive_error("extraction", error ? error : 13, 1603);
     }

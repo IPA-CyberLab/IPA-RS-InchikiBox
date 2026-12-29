@@ -120,7 +120,7 @@ for cpu in x86_64 aarch64; do
     done
     helpers=(service-check program-check)
     if [[ $kind == --cache-start ]]; then
-        helpers+=(media-reader cache-writer)
+        helpers+=(media-reader cache-writer cabinet)
     fi
     for role in "${helpers[@]}"; do
         grep -Eq "^inchiki: helper $role user-us=[0-9]+ system-us=[0-9]+( maxrss-kib=[0-9]+)? exit=0$" "$work/log"

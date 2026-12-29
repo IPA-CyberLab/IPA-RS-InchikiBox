@@ -2,7 +2,7 @@
 // Keep the normal close_range integration test separate. Descriptors 17, 18
 // and 19 are test files. All are writable before installing the policy.
 enum { AllowedFile = 17, OtherFile = 18, MediaFile = 19, WithState = 1, WithMedia = 2,
-       InspectOnly = 4, LockedSource = 8 };
+       InspectOnly = 4, LockedSource = 8, CabinetPeer = 16 };
 static u8 read_fixture(unsigned fd) {
     u8 byte = 0;
     CHECK(call(Pread, fd, &byte, 1) == 1);
@@ -36,12 +36,14 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
     CHECK(bind_parent(owner) && !call(SignalCall, owner, 0, 0));
     worker = slot < count;
     source_reader = !!(roles & LockedSource);
+    zip_peer = !!(roles & CabinetPeer);
+    CHECK(!zip_peer || (worker && slot == 1 && !source_reader));
     CHECK(!source_reader || (worker && (roles & WithMedia)));
     clients = count;
     int ack[2], ready[2];
     fill_pipe(ack, 'x');
     fill_pipe(ready, 'y');
-    linked_archive = 1;
+    linked_archive = !zip_peer;
     pair_input = ack[0];
     pair_output = ready[1];
     inspect_state = roles == InspectOnly;
@@ -66,8 +68,8 @@ static _Noreturn void channel_policy(long owner, unsigned count, unsigned slot, 
         CHECK(!call(UnmapHost, mapping, 4096, 0));
     }
     restrict_syscalls();
-    check_pipe(ack, source_reader, 0, 'x');
-    check_pipe(ready, 0, source_reader, 'y');
+    check_pipe(ack, source_reader || zip_peer, 0, 'x');
+    check_pipe(ready, 0, source_reader || zip_peer, 'y');
     CHECK(call(SignalCall, owner, 0, 0) == -1); // No signal is ever delivered.
     for (unsigned i = 0; i < Clients; ++i) {
         int mediator = !worker && i < count;
@@ -139,6 +141,13 @@ static _Noreturn void live_descriptors(const char *mode) {
         channel_policy(owner, Clients, Clients - 1, WithState | WithMedia | LockedSource);
     }
     int status;
+    CHECK(call(Wait4, pid, &status, 0) == pid && !status);
+    pid = call(Clone, 17, 0, 0);
+    CHECK(pid >= 0);
+    if (!pid) {
+        CHECK(!call(UnmapHost, mapping, 4096, 0));
+        channel_policy(owner, Clients, 1, WithState | WithMedia | CabinetPeer);
+    }
     CHECK(call(Wait4, pid, &status, 0) == pid && !status);
     CHECK(!call(UnmapHost, mapping, 4096, 0));
     quit(0);

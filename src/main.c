@@ -167,7 +167,7 @@ static void reserve_graphics(void) {
     control_storage = worker_arena(sizeof(ControlStorage));
 }
 static long allocate_worker(unsigned slot) {
-    long secret_status = prepare_process_random();
+    long secret_status = slot == Clients ? 0 : prepare_process_random();
     if (secret_status)
         return secret_status;
     for (unsigned i = 0; i < clients; i++)
@@ -178,6 +178,8 @@ static long allocate_worker(unsigned slot) {
             if (error)
                 return error;
         }
+    if (slot == Clients)
+        return 0; // The isolated cabinet decoder has no guest image.
     if (paged_exe || program_worker(slot)) {
         if ((paged_exe && (clients != 1 || slot)) || programs[slot].count)
             return 22;

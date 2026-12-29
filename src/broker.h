@@ -21,7 +21,7 @@ typedef struct {
     int ready[2], ack[2];
 } MediaLink;
 static MediaLink link_media;
-static int linked_archive;
+static int linked_archive, zip_peer;
 static int pair_input, pair_output;
 typedef struct {
     long pid;
@@ -269,6 +269,7 @@ static void restrict_syscalls(void) {
     }
     unsigned in = worker ? replies[0] : channels[0].request[0],
              out = worker ? requests[1] : channels[0].reply[1];
+    int private_link = worker && ((linked_archive && source_reader) || zip_peer);
     _Static_assert(Clients == 5, "update per-channel seccomp rules");
     struct filter f[] = {
         {32, 0, 0, 4},
@@ -295,8 +296,8 @@ static void restrict_syscalls(void) {
         ALLOW_FD(Write, worker || !reader[MediaReader].pid ? out : (unsigned)reader[MediaReader].out),
         ALLOW_FD(Read, worker || !reader[CacheWriter].pid ? in : (unsigned)reader[CacheWriter].in),
         ALLOW_FD(Write, worker || !reader[CacheWriter].pid ? out : (unsigned)reader[CacheWriter].out),
-        ALLOW_FD(Read, linked_archive && source_reader ? (unsigned)pair_input : in),
-        ALLOW_FD(Write, linked_archive && source_reader ? (unsigned)pair_output : out),
+        ALLOW_FD(Read, private_link ? (unsigned)pair_input : in),
+        ALLOW_FD(Write, private_link ? (unsigned)pair_output : out),
         {21, 0, 1, worker ? Exit : Poll},
         {6, 0, 0, 0x7fff0000},
         {21, 0, 1, worker ? Exit : Clock},
@@ -350,6 +351,7 @@ static struct {
     u64 calls, metadata, bytes, waits, clocks;
 } input_usage;
 static void report_helper(unsigned which, unsigned status, const long *usage);
+#include "zipworker.h"
 static u64 monotonic(void) {
     long t[2];
     if (call(Clock, 1, t, 0))
@@ -1176,9 +1178,9 @@ static void usage_finish(UsageLine *line, unsigned status) {
     say(line->text);
 }
 static void report_helper(unsigned which, unsigned status, const long *usage) {
-    static const char *const names[HelperCount] = {
-        "service-check", "program-check", "media-reader", "cache-writer"};
-    if (!install_usage || which >= HelperCount)
+    static const char *const names[HelperCount + 1] = {
+        "service-check", "program-check", "media-reader", "cache-writer", "cabinet"};
+    if (!install_usage || which > HelperCount)
         return;
     UsageLine line = {0};
     usage_text(&line, "inchiki: helper ");
@@ -1474,6 +1476,10 @@ static _Noreturn void broker(void) {
                         fail("worker wait", i);
                     if (install_usage)
                         report_install_usage(i, status, usage);
+                    // Only the installer owns the other pipe ends. Never
+                    // wait for the decoder while that worker can still run.
+                    if (i == 1 && zip_pid)
+                        finish_zip();
                     if (status & 127)
                         fail("worker death", status);
                     c->finished_at = utc_filetime();
@@ -1560,6 +1566,8 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             fail("session pipes", 0);
     }
     for (unsigned i = 0; i < count; i++) {
+        if (service_cache.bytes && i == 1)
+            start_zip(owner, allocate_worker);
         if (service_cache.bytes && (i == 1 || job_worker(i) || program_worker(i))) {
             long p = sys(Map, 0, VolumeBytes, 3, 0x21, -1);
             if (p <= 0)
@@ -1577,6 +1585,8 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
         if (pid < 0)
             fail("clone", -pid);
         if (pid) {
+            if (zip_peer)
+                detach_zip();
             channels[i].pid = pid;
             channels[i].thread_mask = channels[i].thread_total = 1;
             continue;
@@ -1599,6 +1609,9 @@ static unsigned isolate(unsigned count, long (*allocate_worker)(unsigned),
             call(Close, fd, 0, 0);
         long allocation_error = allocate_worker ? allocate_worker(i) : 0;
         restrict_syscalls();
+        if (zip_peer && (i != 1 || !submission || !zip_output ||
+                         call(ProtectDelivery, zip_output, sizeof *zip_output, 3) != -1))
+            quit(255);
         u8 greeting[9 + 2 * NameUnits];
         if (!exact(Read, replies[0], greeting, sizeof greeting))
             quit(255);
