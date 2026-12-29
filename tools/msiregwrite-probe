@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/msiregwrite
+for arch in x86_64 aarch64; do
+    out=build/msiregwrite/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    for lib in kernel32 msi advapi32; do
+        defs=tests/msiproduct; if [[ $lib == msi ]]; then defs=tests/msiclients; fi
+        if [[ $lib == advapi32 ]]; then defs=tests/registry; fi
+        llvm-dlltool -m "$m" -d "$defs/$lib.def" -l "$out-$lib.lib"
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -c tests/msiregwrite/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "$out-kernel32.lib" "$out-msi.lib" "$out-advapi32.lib"
+done
+(cd build/msiregwrite && sha256sum *.exe >SHA256SUMS)
+cmp tests/msiregwrite/SHA256SUMS build/msiregwrite/SHA256SUMS

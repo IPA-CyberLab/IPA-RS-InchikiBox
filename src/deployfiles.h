@@ -11,6 +11,9 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
         return 112;
     if (!!m->service_bytes != !!install_service || m->service_bytes > m->n)
         return 5;
+    static RegDraft draft;
+    draft.bytes = 0;
+    draft.records = 0;
     ScRecord registration = {0};
     ProductRecord product = {0};
     unsigned bytes_used = m->n - m->service_bytes;
@@ -114,7 +117,7 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     if (!status && (pos != bytes_used || !copies || (archive && stored != m->value)))
         status = 87;
     if (!status && install_service)
-        status = deploy_service(&registration, &product, m, old);
+        status = deploy_service(&registration, &product, &draft, m, old);
     // Only the last extent of a validated registration can be a
     // broker-produced cache. A larger volume does not grant the worker
     // permission to upload more than the original 256 MiB payload limit.
@@ -133,6 +136,7 @@ static u32 validate_volume(const Message *m, unsigned *cache_bytes) {
     if (install_service) {
         saved_service = registration;
         saved_product = product;
+        deploy_reg_commit(&draft);
     }
     // Only appends remain. All space and identities were checked above.
     for (unsigned i = old; i < file_count; i++) {

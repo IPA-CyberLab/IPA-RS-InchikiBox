@@ -2908,3 +2908,9 @@ Windows Installer 5.0 の [CreateShortcuts](https://learn.microsoft.com/en-us/wi
 ### ID リストを持たないローカルリンク
 
 [MS-SHLLINK 10.0 2.5.4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/2224d03c-f417-44a0-81e3-df169938ba72) の 788 バイトのブロックに固定パスを両形式で記録し、HasExpString と PreferEnvironmentPath を設定。環境変数を参照しないよう対象パスの % を拒否する。LinkInfo だけでは Windows の IShellLinkW がこの入力のパスを返さなかったため。実在する対象の探索、リンクの移動後の追跡や起動は対象外。
+
+### WriteRegistryValues とコンポーネント
+
+[Windows Installer 5.0 の Registry 表](https://learn.microsoft.com/en-us/windows/win32/msi/registry-table)、[WriteRegistryValues](https://learn.microsoft.com/en-us/windows/win32/msi/writeregistryvalues-action)、[Component 表](https://learn.microsoft.com/en-us/windows/win32/msi/component-table)、[MsiGetComponentPathW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathw) に基づく。新規の割り当て済みパッケージでローカルに選択された 64 ビット部品だけを処理する。Root -1 はマシン、0 はマシンの Classes、1 は利用者、2 はマシン。Software の下に限定し、HKLM の Microsoft は予約。既定値、空文字列、展開可能文字列、数値、バイナリ、キーだけの作成、アンインストール専用の区別を試験する。未対応の書式や 32 ビット側、既存値置換は失敗とする。部品パスは 20～22 のルート番号で表し、キーのみなら末尾に区切りを加える。
+
+仲介側でも PackageCode と割り当て、型、長さ、キーの所属、重複、空き数、部品の参照が今回の変更にあることを検証する。PackageCode は署名の代わりにはならない。準備と確定のたびにキーと値のみを複製し、確定時にファイル、サービス、製品と同時に反映する。ハンドルと登録済み通知は残し、利用者の変更だけを通知する。合計 2,048 バイトの追加データも従来の 4,096 バイト要求内に収める。実行中の削除、更新、ロールバック用スクリプト、多重文字列、一般のマシン設定は未対応。

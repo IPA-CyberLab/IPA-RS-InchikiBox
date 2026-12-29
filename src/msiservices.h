@@ -102,14 +102,25 @@ static u32 msi_build_clients(MsiPlan *p, ProductLinks *links) {
                 return MsiInvalid;
             unsigned row = msi_row_key(p->dirs, msi_raw(t, i, 2));
             unsigned file = msi_row_key(p->files, msi_raw(t, i, 5));
-            if (row >= p->dirs->rows || !p->folders[row].include || (msi_int(t, i, 3) & 4))
-                return 50;
-            link.name = p->folders[row].target;
-            if (!msi_raw(t, i, 5))
-                link.kind = LinkFolder;
-            else if (file >= p->files->rows || msi_raw(p->files, file, 1) != msi_raw(t, i, 0) ||
-                     !msi_leaf(&link.name, msi_field(p, p->files, file, 2), 0))
-                return 50;
+            if (msi_int(t, i, 3) & 4) {
+                RegEdit edit;
+                unsigned pos = p->reg_client[i] - 1u;
+                if (!product_reg_read(&edit, p->reg_batch.bytes, p->reg_batch.n, &pos))
+                    return 50;
+                link.kind = LinkRegistry;
+                link.root = edit.root;
+                link.name = edit.key;
+                link.value = edit.value;
+            } else {
+                if (row >= p->dirs->rows || !p->folders[row].include)
+                    return 50;
+                link.name = p->folders[row].target;
+                if (!msi_raw(t, i, 5))
+                    link.kind = LinkFolder;
+                else if (file >= p->files->rows || msi_raw(p->files, file, 1) != msi_raw(t, i, 0) ||
+                         !msi_leaf(&link.name, msi_field(p, p->files, file, 2), 0))
+                    return 50;
+            }
             if (!product_link_add(links, &link))
                 return 8;
         }
@@ -184,7 +195,10 @@ static u32 msi_install_services(MsiPlan *p) {
         if (error)
             return error;
     }
-    unsigned extra = p->registration ? ProductBytes + product_link_size(&product.links) : 0;
+    if (p->write_registry && !p->registration)
+        return 50;
+    unsigned writes = product_reg_size(&p->reg_batch);
+    unsigned extra = p->registration ? ProductBytes + writes + product_link_size(&product.links) : 0;
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
@@ -212,7 +226,8 @@ static u32 msi_install_services(MsiPlan *p) {
     }
     if (extra) {
         product_encode(h + m->service_bytes, &product);
-        product_link_encode(h + m->service_bytes + ProductBytes, &product.links);
+        product_reg_encode(h + m->service_bytes + ProductBytes, &p->reg_batch);
+        product_link_encode(h + m->service_bytes + ProductBytes + writes, &product.links);
         m->service_bytes += extra;
     }
     m->n += m->service_bytes;

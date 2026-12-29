@@ -1,14 +1,22 @@
 // Optional records for one scoped product. A component carries its
 // normalized GUID (16 bytes) and a relative key path. Feature names are
 // case sensitive. No pointer, handle or native struct is persisted.
-enum { LinkFile = 1, LinkFolder, LinkLocal, LinkAbsent, LinkHeader = 10, LinkStates = 64 };
+enum { LinkFile = 1, LinkFolder, LinkLocal, LinkAbsent, LinkRegistry, LinkHeader = 10, LinkStates = 64 };
 _Static_assert(ProductBytes + LinkStates + LinkLimit + LinkHeader <= FileBytes, "product reply");
 static const u8 links_marker[8] = {'I', 'B', 'L', 'I', 'N', 'K', 0, 1};
 typedef struct {
     unsigned kind;
     u8 code[16];
     Name name;
+    unsigned root;
+    Name value;
 } ProductLink;
+static int product_component(unsigned kind) {
+    return kind == LinkFile || kind == LinkFolder || kind == LinkRegistry;
+}
+static unsigned product_link_header(unsigned kind) {
+    return kind == LinkRegistry ? 20 : product_component(kind) ? 18 : 2;
+}
 static int product_code(const Name *id, u8 *bytes) {
     if (!product_guid(id))
         return 0;
@@ -42,12 +50,24 @@ static int product_link_read(const ProductLinks *links, unsigned *at, ProductLin
     if (links->n > LinkLimit || *at > links->n || links->n - *at < 2)
         return 0;
     const u8 *src = links->bytes + *at;
-    unsigned kind = src[0], length = src[1], header = kind <= LinkFolder ? 18 : 2;
-    if (!kind || kind > LinkAbsent || !length || length >= NameUnits ||
+    unsigned kind = src[0], length = src[1], header = product_link_header(kind);
+    if (!kind || kind > LinkRegistry || !length || length >= NameUnits ||
         links->n - *at < header + length * 2)
         return 0;
     *entry = (ProductLink){.kind = kind};
-    if (kind <= LinkFolder) {
+    if (kind == LinkRegistry) {
+        Name path;
+        unsigned bytes = src[19] * 2;
+        entry->root = src[18];
+        memcpy(entry->code, src + 2, 16);
+        if (header + 2 * length + bytes > links->n - *at ||
+            ((entry->root & RegKeyOnly) && bytes) ||
+            !registry_name(&entry->name, src + header, 2 * length, 1) ||
+            !registry_name(&entry->value, src + header + 2 * length, bytes, 0) ||
+            !product_reg_path(&path, entry->root, &entry->name))
+            return 0;
+        *at += bytes;
+    } else if (kind <= LinkFolder) {
         memcpy(entry->code, src + 2, 16);
         if (!disk_name(&entry->name, src + header, length * 2, 0) ||
             same_disk_name(&entry->name, &product_cache))
@@ -62,9 +82,9 @@ static int product_link_read(const ProductLinks *links, unsigned *at, ProductLin
     return 1;
 }
 static int product_link_same(const ProductLink *a, const ProductLink *b) {
-    if ((a->kind <= LinkFolder) != (b->kind <= LinkFolder))
+    if (product_component(a->kind) != product_component(b->kind))
         return 0;
-    if (a->kind <= LinkFolder)
+    if (product_component(a->kind))
         return decode(a->code, 8) == decode(b->code, 8) &&
                decode(a->code + 8, 8) == decode(b->code + 8, 8);
     for (unsigned i = 0; i < NameUnits; i++)
@@ -73,18 +93,25 @@ static int product_link_same(const ProductLink *a, const ProductLink *b) {
     return 1;
 }
 static int product_link_add(ProductLinks *links, const ProductLink *entry) {
-    unsigned n = units(&entry->name), header = entry->kind <= LinkFolder ? 18 : 2;
+    unsigned n = units(&entry->name), header = product_link_header(entry->kind);
+    unsigned extra = entry->kind == LinkRegistry ? units(&entry->value) : 0;
     if (links->n > LinkLimit || !n || n >= NameUnits ||
-        header + 2 * n > LinkLimit - links->n)
+        extra >= NameUnits || header + 2 * (n + extra) > LinkLimit - links->n)
         return 0;
     u8 *dst = links->bytes + links->n;
     dst[0] = entry->kind;
     dst[1] = n;
-    if (header == 18)
+    if (header >= 18)
         memcpy(dst + 2, entry->code, 16);
     for (unsigned i = 0; i < n; i++)
         encode(dst + header + 2 * i, 2, entry->name.ch[i]);
-    links->n += header + 2 * n;
+    if (entry->kind == LinkRegistry) {
+        dst[18] = entry->root;
+        dst[19] = extra;
+        for (unsigned i = 0; i < extra; i++)
+            encode(dst + header + 2 * (n + i), 2, entry->value.ch[i]);
+    }
+    links->n += header + 2 * (n + extra);
     return 1;
 }
 static unsigned product_link_size(const ProductLinks *links) {
@@ -109,7 +136,7 @@ static int product_link_decode(ProductLinks *links, const u8 *src, unsigned n) {
         unsigned start = i;
         if (!product_link_read(&staged, &i, &a))
             return 0;
-        if (a.kind <= LinkFolder)
+        if (product_component(a.kind))
             components++;
         else
             features++;

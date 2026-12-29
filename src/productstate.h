@@ -38,6 +38,7 @@ static int product_guid(const Name *value) {
     }
     return 1;
 }
+#include "productregistry.h"
 #include "productlinks.h"
 static int product_number(const Name *value, int version, u32 *out) {
     unsigned k = 0, n = 0, part = 0, result = 0;
@@ -146,10 +147,19 @@ static int product_presence(u8 *states, const ProductLinks *links) {
         ProductLink entry;
         if (!product_link_read(links, &i, &entry))
             return 0;
-        if (entry.kind > LinkFolder)
+        if (!product_component(entry.kind))
             continue;
         if (index == LinkStates)
             return 0;
+        if (entry.kind == LinkRegistry) {
+            Name path;
+            if (!registry || !product_reg_path(&path, entry.root, &entry.name))
+                return 0;
+            unsigned id = registry_key_at(registry->keys, &path, (entry.root & ~RegKeyOnly) != 1);
+            states[index++] = id && !registry->keys[id].deleted &&
+                              ((entry.root & RegKeyOnly) || find_value(id, &entry.value)) ? 3 : 2;
+            continue;
+        }
         MemoryFile *f = find_disk(&entry.name);
         if (!f || f->pending)
             states[index] = 2;

@@ -120,7 +120,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef SHORTCUT_FILES
+#ifdef REGISTRY_WRITE
+#define PACKAGE_X64 "{E70801EA-1A40-46DD-8962-CC74B17ADA0A}"
+#define PACKAGE_A64 "{F3BEF991-65B3-495D-B244-31BFB42083FC}"
+#elif defined(SHORTCUT_FILES)
 #define PACKAGE_X64 "{23017835-B88E-483A-A93C-4702FAC87543}"
 #define PACKAGE_A64 "{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}"
 #elif defined(SELECTED_CLIENT)
@@ -382,6 +385,9 @@ static void rows(int arm) {
 #endif
                                           "APPDIR",    "TARGETDIR", "GuestApp:."};
     TABLE(Directory, folders);
+#ifdef REGISTRY_WRITE
+#include "../msiregwrite/tables.h"
+#endif
 #ifdef SHORTCUT_FILES
 #include "../msishortcut/tables.h"
 #endif
@@ -414,6 +420,15 @@ static void rows(int arm) {
                                 "256",
                                 0,
                                 "First",
+#ifdef REGISTRY_WRITE
+                                "User", "{BE5CED3D-E152-4C20-ABF1-8B88AD7F0AA5}",
+                                "APPDIR", "260", 0, "UserValue",
+                                "Launch", "{0C6085D4-89EE-469D-B225-450C953A1021}",
+                                "APPDIR", "260", 0, "MachinePath",
+                                "Empty", "{06FFA341-8E19-494D-B6F5-31D9C22F53C0}",
+                                "APPDIR", "260", 0, "EmptyKey",
+                                "Dormant", 0, "APPDIR", "260", "EXTRAKEY", "NotSelected",
+#endif
 #ifdef COST_CHOICES
                                 "Addendum", "{3CD7E1AC-124E-4DA3-A4EF-CFBE276BED93}",
                                 "APPDIR", "256", "NOT OMITDOC", "Second",
@@ -452,7 +467,12 @@ static void rows(int arm) {
         "Main", "0", "DISABLEALL"};
     TABLE(Condition, levels);
 #else
+#ifdef REGISTRY_WRITE
+    static const char *const links[] = {"Main", "Documents", "Main", "User", "Main", "Launch",
+                                        "Main", "Empty", "Main", "Dormant"};
+#else
     static const char *const links[] = {"Main", "Documents"};
+#endif
 #endif
     TABLE(FeatureComponents, links);
     static const Col File[] = {{"File", 0x2d48},       {"Component_", 0x0d48}, {"FileName", 0x0fff},
@@ -578,6 +598,9 @@ static void rows(int arm) {
 #endif
 #ifdef SHORTCUT_FILES
         "CreateShortcuts", 0, "4500",
+#endif
+#ifdef REGISTRY_WRITE
+        "WriteRegistryValues", 0, "5000",
 #endif
         "PublishFeatures", 0, "6300",
         "ProcessComponents", 0, "1600",

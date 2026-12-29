@@ -205,6 +205,7 @@ timeout 100 tests/install-clients
 timeout 100 tests/install-fresh
 timeout 120 tests/install-selected-client
 timeout 120 tests/install-shortcuts
+timeout 120 tests/install-registry
 timeout 180 tools/msi-profile | tee build/msi-profile.tsv
 tests/msi-records
 timeout 120 tools/msi-profile --slices | tee build/msislice-profile.tsv

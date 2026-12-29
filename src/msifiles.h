@@ -19,7 +19,9 @@ typedef struct {
     unsigned leading, ordered, source_only, costed;
     const char *action_stop; // local diagnostic literals only, never MSI input
     unsigned chosen_features, clients, publish_features;
-    unsigned remove_files, remove_registry, create_folders;
+    unsigned remove_files, remove_registry, create_folders, write_registry;
+    RegBatch reg_batch;
+    u16 reg_client[64]; // offset plus one, indexed by costed component
     unsigned shortcuts, cache_folder, additions, added_bytes, content_bytes;
     MsiAttachment extra[FileCount];
     unsigned selected, bytes, compressed, archive, registration, cache_bytes, write_mask;
@@ -255,8 +257,11 @@ static int msi_costed_components(MsiPlan *p) {
             return 0;
         if (!(p->enabled & (1ull << i)))
             continue;
-        if (flags & 4)
-            return 0; // needs an actual Registry key path
+        if (flags & 4) {
+            if (!key || !p->write_registry || !p->reg_client[i])
+                return 0;
+            continue;
+        }
         if (!key) {
             unsigned folder = msi_row_key(p->dirs, msi_raw(t, i, 2));
             if (!p->create_folders || folder >= p->dirs->rows || !p->folders[folder].include)

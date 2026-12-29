@@ -275,6 +275,7 @@ static int msi_table_set(MsiPlan *plan) {
             (plan->costed && (msi_same(name, MSI_LITERAL("Condition")) ||
                               msi_same(name, MSI_LITERAL("MsiFileHash")))) ||
             (plan->remove_files && msi_same(name, MSI_LITERAL("RemoveFile"))) ||
+            (plan->write_registry && msi_same(name, MSI_LITERAL("Registry"))) ||
             (plan->remove_registry && msi_same(name, MSI_LITERAL("RemoveRegistry"))) ||
             (plan->shortcuts && (msi_same(name, MSI_LITERAL("Shortcut")) ||
                                 msi_same(name, MSI_LITERAL("Icon")))) ||

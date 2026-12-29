@@ -1,0 +1,79 @@
+#!/bin/bash
+# Only our synthetic service package. A failed action must leave both
+# copies of the private volume and its archive unchanged.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,scquery,services,msiregwrite,installstate} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msiregwrite/PACKAGES.sha256 ]]; then tools/author-msi --registry-values; fi
+cmp build/msiregwrite/PACKAGES.sha256 tests/msiregwrite/PACKAGES.sha256
+(cd build/msiregwrite && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+cleanup() {
+    for file in "$work"/*; do if [[ -f $file ]]; then unlink "$file"; fi; done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local rc=0 want=$1 text=$2
+    shift 2
+    timeout 20 build/inchiki "$@" </dev/null >"$work/stdout" 2>"$work/log" || rc=$?
+    printf %s "$text" >"$work/expected"
+    if [[ $rc != "$want" ]] || ! cmp "$work/stdout" "$work/expected"; then
+        echo "Unexpected status $rc in $cpu registry test" >&2
+        cat "$work/log" "$work/stdout" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    guid='{F3BEF991-65B3-495D-B244-31BFB42083FC}'
+    if [[ $cpu == x86_64 ]]; then guid='{E70801EA-1A40-46DD-8962-CC74B17ADA0A}'; fi
+    disk=$work/$cpu.vol
+    opts=(--state-scope fixture/reg --package-mib 4)
+    state=("${opts[@]}" --state "$disk")
+    caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
+    expect 0 '' "${opts[@]}" --create-state "$disk"
+    before=$(sha256sum "$disk")
+    file=$work/$cpu.msi
+    cp "build/msiregwrite/$cpu/Files.msi" "$file"
+    sed 's/#487/#48a/' "$file" >"$file.dword"
+    sed 's/#x017fFA00/#x017gFA00/' "$file" >"$file.binary"
+    sed 's/Software\\IBProbe/OutsideX\\IBProbe/' "$file" >"$file.scope"
+    sed 's/WriteRegistryValues/OtherRegistryValues/' "$file" >"$file.action"
+    sed 's/Hash/item/' "$file" >"$file.duplicate"
+    # The normal self-test also requires Privileged at InstallValidate.
+    # Isolate the WriteRegistryValues policy check in this negative fixture.
+    sed 's/\[Privileged\]/[ALLUSERS]ok/' "$file" >"$file.unassigned"
+    chmod 0400 "$file" "$file".*
+    expect 1 'MsiInstallProduct=1625' "${state[@]}" --msi-media "$file.unassigned" "${caller[@]}"
+    grep -Fq 'registry-assignment' "$work/log"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
+    for bad in dword binary scope action duplicate; do
+        code=13
+        if [[ $bad == scope ]]; then code=5; fi
+        if [[ $bad == action ]]; then code=50; fi
+        if [[ $bad == duplicate ]]; then code=1603; fi
+        ! cmp -s "$file" "$file.$bad"
+        expect 1 "MsiInstallProduct=$code" "${state[@]}" --assign-msi "$guid" \
+            --msi-media "$file.$bad" "${caller[@]}"
+        if [[ $bad != duplicate ]]; then
+            grep -Eq "MSI action=(Write|Other)RegistryValues sequence=5000 type=0 status=$code " "$work/log"
+        fi
+        [[ "$before" == "$(sha256sum "$disk")" ]]
+    done
+    expect 0 'MsiInstallProduct=0' "${state[@]}" --assign-msi "$guid" \
+        --msi-media "$file" "${caller[@]}"
+    size=$(stat -c%s "$file")
+    read -r hash _ < <(sha256sum "$file")
+    label='"InchikiBox Machine Product" IBoxTest-F64A19D5'
+    status='matches=1 installed=1 service-state=1'
+    for arch in x86_64 aarch64; do
+        expect 0 'values=8 components=3' "${state[@]}" "tests/msiregwrite/$arch.exe"
+        expect 0 "$status bytes=$size sha256=$hash" "${opts[@]}" --inspect-state "$disk" \
+            --args "$label Installer\Local.msi" "tests/installstate/$arch.exe"
+    done
+    echo "MSI $cpu validated registry values, classes, product key paths and original cache"
+done

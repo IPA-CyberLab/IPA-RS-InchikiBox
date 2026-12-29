@@ -4,7 +4,9 @@
 // A validated offset into the unpublished archive. This is never linked
 // into the session volume or available through the ordinary disk API.
 static MemoryFile install_candidate;
-static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m, unsigned old) {
+#include "deployregistry.h"
+static u32 deploy_service(ScRecord *r, ProductRecord *product, RegDraft *draft,
+                          const Message *m, unsigned old) {
     unsigned n = m->service_bytes;
     if (!install_service || m->op != PrepareArchive || !archive_capacity || !state_scope[0] ||
         !media_path || state_fd < 0)
@@ -51,8 +53,12 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
             !product_decode(product, p + base, ProductBytes))
             return 13;
         unsigned rest = n - base - ProductBytes;
-        if (rest && (!product_link_decode(&product->links, p + base + ProductBytes, rest) ||
-                     !product_link_targets(&product->links, old)))
+        u32 status = deploy_reg_prepare(draft, product, p + base + ProductBytes, &rest);
+        if (status)
+            return status;
+        if (rest && (!product_link_decode(&product->links, p + n - rest, rest) ||
+                     !product_link_targets(&product->links, old) ||
+                     !deploy_reg_targets(draft, &product->links)))
             return 13;
     }
     if (start_installed) {

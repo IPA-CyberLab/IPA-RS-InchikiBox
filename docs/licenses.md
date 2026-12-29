@@ -1002,3 +1002,5 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 `tools/author-msi --shortcuts`、`tests/msishortcut`、`tests/install-shortcuts` と対応するコードは自作 MIT。試験の ICO は自作 1 ピクセルの構造体。第三者の画像やアイコンはコミットにも配布物にも含めない。ユーザー指定媒体の Icon ストリームは当該セッションの私有データとしてのみ取り扱う。
 
 2026-12-29。`tests/msishortcut` の両検査 PE は追加ブロックの検査を含め LLVM 18.1.3 で更新。`tests/shelltarget.hex` は自作の固定データから自作 C コードで生成した検査入力。Windows からの抽出物、シェルライブラリや新しい依存は含めない。従来と同じテスト専用、MIT。
+
+2026-12-29。`tests/msiregwrite` は自作の MSI 表と読み取り専用の自作両 ISA 検査 PE。`tools/author-msi --registry-values` は既存の自作サービス PE を使用し、`tools/msiregwrite-probe` は LLVM 18.1.3 とリポジトリ内の DLL 名・API 名の宣言だけを使用。新しい依存、DLL、SDK 断片はなし。MIT の試験用成果物。

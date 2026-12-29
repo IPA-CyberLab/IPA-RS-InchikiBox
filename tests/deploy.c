@@ -154,6 +154,71 @@ static void check_package_budget(void) {
     inspect_action = 0;
     package_bytes = package_calls = clients = 0;
 }
+static void product_registry(Message source, const ProductRecord *sample) {
+    static Registry data;
+    Registry *prior = registry;
+    registry = &data;
+    RegEdit edit = {.root = 2, .key = {u"Software\\Vendor"}, .value = {u"Bin"},
+                    .type = 4, .size = 4, .data = {57}};
+    RegBatch changes = {0};
+    CHECK(product_reg_add(&changes, &edit));
+    RegEdit read;
+    for (unsigned n = 0; n < changes.n; n++) {
+        unsigned pos = 0;
+        CHECK(!product_reg_read(&read, changes.bytes, n, &pos));
+    }
+    ProductLink link = {.kind = LinkRegistry, .root = 2, .name = edit.key, .value = edit.value};
+    CHECK(product_code(sample->fields + ProductId, link.code));
+    ProductLinks links = {0};
+    CHECK(product_link_add(&links, &link));
+    Message m = source;
+    u8 *p = m.data + m.n;
+    product_link_encode(p, &links);
+    m.n += product_link_size(&links);
+    m.service_bytes += product_link_size(&links);
+    CHECK(deploy_volume(&m) == 13); // unattached component
+    product_reg_encode(p, &changes);
+    u8 *q = p + product_reg_size(&changes);
+    product_link_encode(q, &links);
+    m.n += product_reg_size(&changes);
+    m.service_bytes += product_reg_size(&changes);
+    CHECK(deploy_volume(&m) == 5);
+    memcpy(assigned_package, sample->fields[ProductPackage].ch, sizeof assigned_package);
+    assigned_package[3] ^= 1;
+    CHECK(deploy_volume(&m) == 1625);
+    assigned_package[3] ^= 1;
+    CHECK(!deploy_volume(&m));
+    CHECK(!machine_saved(&edit.key) && !find_key(&edit.key));
+    q[LinkHeader + 18] = 1;
+    CHECK(deploy_volume(&m) == 13); // same path under a different hive
+    q[LinkHeader + 18] = 2;
+    p[RegBatchHeader + 1] = 7;
+    CHECK(deploy_volume(&m) == 13);
+    p[RegBatchHeader + 1] = 4;
+    CHECK(!deploy_volume(&m));
+    CHECK(!machine_saved(&edit.key) && !saved_product.fields[0].ch[0]);
+    // Simulate a conflicting value newly visible at commit time.
+    data.keys[1] = (RegistryKey){.path = machine_keys[1], .machine = 1, .children = 1};
+    data.keys[2] = (RegistryKey){.path = edit.key, .machine = 1, .values = 1};
+    data.values[0] = (RegistryValue){.key = 2, .name = edit.value, .type = 4, .size = 4};
+    m.c = 1;
+    CHECK(validate_volume(&m, 0) == 183 && !data.values[0].data[0]);
+    CHECK(!saved_product.fields[0].ch[0]);
+    edit.key = (Name){u"Software\\Microsoft\\Example"};
+    CHECK(!product_reg_add(&changes, &edit));
+    edit.key = (Name){u"System\\Example"};
+    CHECK(!product_reg_add(&changes, &edit));
+    edit.key = link.name;
+    edit.type = 1;
+    edit.data[1] = 0xd8;
+    CHECK(!product_reg_add(&changes, &edit));
+    edit.data[1] = 0;
+    edit.data[2] = 'X';
+    CHECK(!product_reg_add(&changes, &edit));
+    memset(assigned_package, 0, sizeof assigned_package);
+    registry = prior;
+}
+
 static void product_registration(Message batch) {
     static const ProductRecord sample = {.fields = {{u"{F5AA3150-AD74-4F34-83A6-BAF66C993381}"},
                                                     {u"{8A916B97-B85F-41EE-8B8F-62EB4EB4D9BB}"},
@@ -195,6 +260,7 @@ static void product_registration(Message batch) {
     unsigned cache = 0;
     CHECK(!validate_volume(&batch, &cache) && cache == media_length);
     CHECK(archive_request(&batch) == 5 && !prepared.a); // no actual medium
+    product_registry(batch, &sample);
     // Key paths are validated by the broker, independently of the
     // worker's component selection. Neither the request nor a profile
     // query can install a component or point to the cache itself.

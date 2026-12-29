@@ -62,7 +62,7 @@ static u32 msi_product_state(unsigned id, const u64 *a) {
         if (!product_link_read(&record.links, &i, &entry))
             return (u32)-6;
         if (!product_link_same(&key, &entry)) {
-            index += entry.kind <= LinkFolder;
+            index += product_component(entry.kind);
             continue;
         }
         if (feature)
@@ -74,8 +74,24 @@ static u32 msi_product_state(unsigned id, const u64 *a) {
             return (u32)-1;
         if (!a[3])
             return state;
-        u16 text[PathUnits];
-        unsigned n = full_path(&entry.name, entry.kind == LinkFolder, (u8 *)text);
+        u16 text[2 * NameUnits + 5];
+        _Static_assert(sizeof text >= PathUnits * 2, "component path capacity");
+        unsigned n;
+        if (entry.kind == LinkRegistry) {
+            text[0] = '2';
+            text[1] = '0' + (entry.root & ~RegKeyOnly);
+            text[2] = ':';
+            text[3] = '\\';
+            n = 4;
+            for (unsigned i = 0; entry.name.ch[i]; i++)
+                text[n++] = entry.name.ch[i];
+            if ((entry.root & RegKeyOnly) || entry.value.ch[0])
+                text[n++] = '\\';
+            for (unsigned i = 0; entry.value.ch[i]; i++)
+                text[n++] = entry.value.ch[i];
+            text[n] = 0;
+        } else
+            n = full_path(&entry.name, entry.kind == LinkFolder, (u8 *)text);
         u32 error = msi_copy_text(text, n, wide, a[2], a[3]);
         return error == 234 ? (u32)-3 : error ? (u32)-2 : state;
     }

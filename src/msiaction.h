@@ -138,6 +138,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
     return msi_plan_error("file-sequence", 50);
 }
 #include "msifresh.h"
+#include "msiregistry.h"
 #include "msishortcuts.h"
 // Form the service transaction from the active suffix. Preserve the
 // original order of required actions. A condition may suppress a row,
@@ -180,6 +181,11 @@ static u32 msi_service_script(MsiPlan *p) {
                 registered |= msi_same(name, MSI_LITERAL("RegisterProduct"));
                 p->order[output++] = row;
             }
+        } else if (msi_same(name, MSI_LITERAL("WriteRegistryValues"))) {
+            if (!initialized || !files_planned || registered || !fresh || p->write_registry)
+                status = 50;
+            else
+                status = msi_plan_registry(p);
         } else if (msi_same(name, MSI_LITERAL("CreateShortcuts"))) {
             if (!initialized || !files_planned || registered || !fresh || p->shortcuts)
                 status = 50;
