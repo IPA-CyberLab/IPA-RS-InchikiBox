@@ -2402,3 +2402,9 @@ SO_RCVBUF は既存のキューの中で 1～4096 バイトまでを使用可能
 従来のパッケージ領域に加え、`--package-mib 512` で 512 MiB の保存枠を明示選択できる。ゲストが提出できる展開データは最大 256 MiB、原本は最大 256 MiB。保存枠の合計で再検査する。ファイルの署名バイトで容量とスコープを区別する既存形式を使用し、過去の保存先を自動拡張しない。未登録製品、別ユーザーのキャッシュ、修復やアンインストールの互換性は保証しない。
 
 [テスト用の媒体生成](../tests/msicache/extent.c) は [MS-CFB 13.0 の v3 ヘッダー、FAT、DIFAT](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/53989ce4-7b05-4f8d-829b-d08d6148375b) を使い、既存の自作サービスのストリームを変更せずに空きセクターを増やす。読み戻しは仲介実装を使わず、保存領域のページごとの CRC 欄を飛ばしながら入力と比較し、最終ページの余白も検査する。
+
+## MSI からの依存サービスと説明
+
+2026-12-29、Windows Installer 5.0、日本語版 Windows 11 26H2 26300.10253。[ServiceInstall](https://learn.microsoft.com/en-us/windows/win32/msi/serviceinstall-table) の Dependencies は [Formatted](https://learn.microsoft.com/en-us/windows/win32/msi/formatted) の `[~]` を U+0000 に展開し、仲介側で終端 2 個を含む MULTI_SZ を再検査する。元の表記と順を保ち、自己参照、大小文字だけの重複、途中の空要素、不正な長さを拒否。今回の対象は通常名のサービス 1～4 件とリテラルの説明文。サービスグループ、任意の式、別のアカウントとコマンドは未対応。
+
+開始を伴う場合は同一セッションのサービス管理テーブルを準備、起動直前、公開時に調べ、[依存先がない場合 1075、停止している場合 1068](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicew) を区別する。失敗時に MSI から見える結果は 1603。状態保存形式は依存先のある束縛済みサービスだけが第 3 版を使う。旧形式で依存先が増えることはない。保存するのは設定だけで、実行権・ハンドル・起動中の状態は含まない。[QUERY_SERVICE_CONFIGW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-query_service_configw) のオフセット 40 に対応する文字列と [SERVICE_DESCRIPTIONW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_descriptionw) は検査後にゲストのアドレスに直す。

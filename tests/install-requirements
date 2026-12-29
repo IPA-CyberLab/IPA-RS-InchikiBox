@@ -1,0 +1,76 @@
+#!/bin/bash
+# Only our disposable service image, local shared services, and self-
+# authored MSI. No service registration against a real Windows host.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in tests/{msisvcfields,msisetup,msistart,services,svcconfig,installstate} guest/system; do
+    (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msirequires/PACKAGES.sha256 ]]; then tools/author-msi --required-services; fi
+cmp tests/msirequires/PACKAGES.sha256 build/msirequires/PACKAGES.sha256
+(cd build/msirequires && sha256sum --strict --quiet -c PACKAGES.sha256)
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+check() {
+    local code=$1 text=$2 rc=0
+    shift 2
+    timeout 25 build/inchiki "$@" </dev/null >"$dir/out" 2>"$dir/log" || rc=$?
+    if [[ $rc != "$code" ]] || ! printf '%s' "$text" | cmp -s "$dir/out" -; then
+        head -c250 "$dir/log" >&2
+        head -c120 "$dir/out" >&2
+        echo "SCM test expected=$code observed=$rc" >&2
+        exit 1
+    fi
+}
+opts=(--state-scope test/required --package-mib 4)
+state=("${opts[@]}" --state "$dir/volume")
+inspect=("${opts[@]}" --inspect-state "$dir/volume")
+label='"InchikiBox Required Services" IBoxTest-F64A19D5 GuestApp\job.exe'
+fields='display=19 group=0 deps=Dnscache,iphlpsvc,netprofm,WinHttpAutoProxySvc/end'
+fields+=' account=0 password=0 args=0 description=58 control-args=0'
+for cpu in x86_64 aarch64; do
+    other=x86_64
+    if [[ $cpu == x86_64 ]]; then other=aarch64; fi
+    job=tests/services/$cpu/job.exe
+    n=$(stat -c%s "$job")
+    read -r hash _ < <(sha256sum "$job")
+    cp "build/msirequires/$cpu/Files.msi" "$dir/source"
+    sed 's/Dnscache\[~\]iphlpsvc/NoSuch01[~]iphlpsvc/' "$dir/source" >"$dir/missing"
+    sed 's/Dnscache\[~\]iphlpsvc/IPHLPSVC[~]iphlpsvc/' "$dir/source" >"$dir/duplicate"
+    sed 's/Dnscache\[~\]iphlpsvc/Dnscache[?]iphlpsvc/' "$dir/source" >"$dir/format"
+    chmod 0400 "$dir"/{source,missing,duplicate,format}
+    for installer in x86_64 aarch64; do
+        check 0 "$fields" --msi-media "$dir/source" "tests/msisvcfields/$installer.exe"
+        check 0 '' "${opts[@]}" --create-state "$dir/volume"
+        initial=$(sha256sum <"$dir/volume")
+        host=guest/system/$installer.exe
+        setup=(--process-image-dir 3 GuestApp --install-start-service)
+        for case in missing duplicate format; do
+            if cmp -s "$dir/source" "$dir/$case"; then exit 1; fi
+            err=1603
+            if [[ $case == format ]]; then err=50; fi
+            check 1 "MsiInstallProduct=$err" "${state[@]}" --msi-media "$dir/$case" \
+                "${setup[@]}" "tests/msisetup/$cpu.exe" "$host" "$job"
+            [[ $(sha256sum <"$dir/volume") == "$initial" ]]
+        done
+        check 0 'matches=0 installed=0 service-error=1060 file-error=3' \
+            "${inspect[@]}" --args "$label" "tests/installstate/$other.exe"
+        check 0 DRLPSX "${state[@]}" --msi-media "$dir/source" "${setup[@]}" \
+            "tests/msistart/$cpu.exe" "$host" "$job"
+        after=$(sha256sum <"$dir/volume")
+        check 0 "matches=1 installed=1 service-state=1 bytes=$n sha256=$hash" \
+            "${inspect[@]}" --args "$label" "tests/installstate/$other.exe"
+        for reader in x86_64 aarch64; do
+            check 0 S "${state[@]}" "tests/svcconfig/$reader.exe"
+        done
+        check 255 '' "${state[@]}" --peer-image-dir GuestApp --args running \
+            --boot-installed-service "tests/svcconfig/$other.exe" "$job"
+        grep -Fxq 'inchiki: service dependency at boot 0x0000000000000433' "$dir/log"
+        [[ $(sha256sum <"$dir/volume") == "$after" ]]
+        unlink "$dir/volume"
+        echo "MSI requirements service=$cpu installer=$installer startup and stored description, four dependencies and missing-host denial passed"
+    done
+    for file in source missing duplicate format; do unlink "$dir/$file"; done
+done

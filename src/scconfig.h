@@ -58,6 +58,33 @@ static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
     m->value = 1;
     return 0;
 }
+// Dependencies must be running in this same broker instance. A saved
+// configuration or a process with the same display name is insufficient.
+static unsigned sc_requirements(const ScRecord *r) {
+    if (!r->dependency_units)
+        return 0;
+    if (r->dependency_units > NameUnits)
+        return 13;
+    if (!network_services || service_group.count < 4)
+        return 1075;
+    unsigned i = 0;
+    while (i + 1 < r->dependency_units) {
+        Name next = {0};
+        unsigned n = 0;
+        while (i < r->dependency_units && r->dependencies[i])
+            next.ch[n++] = r->dependencies[i++];
+        if (!n || i + 1 >= r->dependency_units)
+            return 13;
+        i++;
+        unsigned slot = group_index(&next);
+        if (slot >= 4)
+            return 1075;
+        const SharedService *service = service_group.entries + slot;
+        if (!service->registered || service->status[1] != ServiceRunning)
+            return 1068;
+    }
+    return 0;
+}
 static void sc_restore(void) {
     if (!saved_service.name.ch[0])
         return;
@@ -67,6 +94,9 @@ static void sc_restore(void) {
         const Name *selected = boot_from_volume ? &approved[1].name : &service_image;
         if (!name_equal_folded(&saved_service.image, selected))
             fail("registered service image does not match launcher", 0);
+        unsigned missing = sc_requirements(&saved_service);
+        if (missing)
+            fail("service dependency at boot", missing);
         live_config = saved_service;
         scm.name = live_config.name;
         scm.installed = 1;
@@ -139,7 +169,8 @@ static unsigned sc_config_reply(const ScHandle *h, Message *m, unsigned n) {
         return 13;
     unsigned user = 64 + sizeof(prefix) + 2 * a;
     unsigned label = user + sizeof(account);
-    unsigned size = label + 2 * (d + 1);
+    unsigned deps = label + 2 * (d + 1);
+    unsigned size = deps + r->dependency_units * 2;
     if (size > sizeof(m->data))
         return 13;
     if (m->a < size) {
@@ -151,6 +182,10 @@ static unsigned sc_config_reply(const ScHandle *h, Message *m, unsigned n) {
     encode(m->data + 4, 4, r->start);
     encode(m->data + 8, 4, r->error);
     encode(m->data + 16, 8, 64);
+    if (r->dependency_units) {
+        encode(m->data + 40, 8, deps);
+        memcpy(m->data + deps, r->dependencies, r->dependency_units * 2);
+    }
     encode(m->data + 48, 8, user);
     encode(m->data + 56, 8, label);
     memcpy(m->data + 64, prefix, sizeof(prefix) - 2);

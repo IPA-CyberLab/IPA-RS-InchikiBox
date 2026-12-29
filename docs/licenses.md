@@ -830,3 +830,5 @@ Ubuntu 24.04のllvm-toolchain-18、版 `1:18.1.3-1ubuntu1`。Clang、LLD、LLVM�
 2026-12-29。[検査 PE](../tests/installstate) と [生成手順](../tools/installstate-probe)、[照合ツール](../tools/tailscale-status)、仲介処理は自作 MIT。既存の確認済み Clang、llvm-dlltool、lld-link 18.1.3 と独自宣言を使用し、CRT、SDK 由来のコードや新たな実行時依存を含まない。SHA-256 は既存の自作実装。公式展開物の測定値のみ記録し、Windows 版 Tailscale のプログラムや私用ボリュームは配布しない。
 
 2026-12-29。[自作サービスの登録用媒体](../tests/msicache)、生成・比較ツール、[試験](../tests/install-cache)、キャッシュ転送の実装は自作 MIT。既存のテスト用 Clang と LLD、GNU coreutils の dd、GNU diffutils の cmp 等を使用。独立した試験用の Linux ELF と媒体は配布物の対象外。既存の両 ISA の自作サービス PE を再利用し、Microsoft のコードや Tailscale のデータは試験媒体に含めない。
+
+2026-12-29。[MSI サービス欄照会](../tests/msisvcfields) と [SCM 設定照会](../tests/svcconfig) のソース、データと検査は自作 MIT。既存の確認済み Clang、llvm-dlltool、lld-link 18.1.3 と独自の宣言を再使用。公開された Windows サービス名を識別する。公式媒体の説明文、資格情報、コードと署名は転用・配布しない。

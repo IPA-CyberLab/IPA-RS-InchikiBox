@@ -2737,3 +2737,9 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 | AMD64 | 268435456 | 9718869499 | 15596 | 1800000 |
 
 容量不足、承認したサービスの末尾 1 バイト不一致で製品、サービス、キャッシュを公開しないことを確認。32 MiB 超のキャッシュは試験側で全体を比較。通常のゲスト用ハッシュ照会は上限を保持。前の [Linux x86-64 CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52430353992/job/162187967132) はジョブ上限 12 分で中断され、[30ed5e6b の同ホスト](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52432094670/job/162193931232) は完走した。Linux ジョブの上限を 20 分に変更。ゲストと個別試験の実行上限は据え置く。
+
+### 依存先を持つ自作サービスの登録
+
+2026-12-29、Linux x86-64。`tests/install-requirements` で [自作パッケージ](../tests/msirequires/PACKAGES.sha256) と msiserver の各 ISA を入れ替えた 4 組が DRLPSX、終了 0。各保存先を再度開き、[両 ISA の照会 PE](../tests/svcconfig/SHA256SUMS) が説明 58 文字と MULTI_SZ 4 件の全要素、最後の空要素とバッファー境界を確認した。依存先がない場合、大小文字違いで同じ名前を繰り返した場合、未対応の展開式がある場合は設定を公開しなかった。依存先を同時に起動しない単独再開は 1075 で拒否した。`tests/scm.c` は途中の切断や変更、準備中のサービスを含む状態も試験する。AArch64 ホストはこの時点ではクロスビルドのみ。
+
+[30ed5e6b の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52432094670/job/162193931232) と [Linux AArch64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52432094670/job/162193931993) は登録、読み取り専用の状態照会と権限検査 70 件を完走。[deb293a9 の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52427930054/job/162179959361) は IPv6 を含む iphelper、wsanotify、wsaover、wsabuf、sockopt の比較に成功。標準 RDP の画面は未確認。

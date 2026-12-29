@@ -3,10 +3,12 @@
 // authority to open or execute an image survive the broker lifetime.
 typedef struct {
     Name name, display, image, description;
+    u16 dependencies[NameUnits];
+    unsigned dependency_units;
     unsigned start, error, bound;
 } ScRecord;
 static ScRecord saved_service;
-enum { ScRecordHeader = 20, ScRecordBytes = ScRecordHeader + 2 + 8 * NameUnits };
+enum { ScRecordHeader = 20, ScRecordBytes = ScRecordHeader + 4 + 10 * NameUnits };
 static const u8 sc_marker[8] = {'I', 'B', 'S', 'V', 'C', 0, 0, 1};
 static int sc_display_name(Name *out, const u8 *p, unsigned bytes) {
     if (!bytes || (bytes & 1) || bytes >= NameUnits * 2)
@@ -20,6 +22,35 @@ static int sc_display_name(Name *out, const u8 *p, unsigned bytes) {
     out->ch[bytes / 2] = 0;
     return 1;
 }
+// State and IPC carry exactly one bounded MULTI_SZ. Accept ordinary
+// service names only, no load-order groups or empty interior members.
+enum { ScDependencies = 4, ScExtra = 0x8000 };
+static unsigned decode_dependencies(ScRecord *r, const u8 *p, unsigned bytes) {
+    if (bytes < 6 || bytes > sizeof r->dependencies || (bytes & 1) ||
+        decode(p + bytes - 2, 2))
+        return 13;
+    Name names[ScDependencies] = {0};
+    unsigned count = 0, at = 0;
+    while (at < bytes - 2) {
+        if (count == ScDependencies || decode(p + at, 2) == '+')
+            return 50;
+        unsigned end = at;
+        while (end < bytes - 2 && decode(p + end, 2))
+            end += 2;
+        if (end == at || end == bytes - 2 || !parse_units(names + count, p + at, end - at, 0))
+            return 13;
+        if (name_equal_folded(&r->name, names + count))
+            return 1059;
+        for (unsigned i = 0; i < count; i++)
+            if (name_equal_folded(names + i, names + count))
+                return 13;
+        count++;
+        at = end + 2;
+    }
+    memcpy(r->dependencies, p, bytes);
+    r->dependency_units = bytes / 2;
+    return 0;
+}
 static unsigned save_service_record(u8 *p, unsigned pos) {
     ScRecord *r = &saved_service;
     if (!r->name.ch[0])
@@ -32,17 +63,25 @@ static unsigned save_service_record(u8 *p, unsigned pos) {
     encode(h + 10, 2, r->error);
     encode(h + 18, 2, r->bound);
     pos += ScRecordHeader;
-    // Version one remains canonical when the description is empty.
+    // Keep versions 1 and 2 canonical for records without dependencies.
     unsigned description = units(&r->description) * 2;
-    if (description) {
+    unsigned deps = r->dependency_units * 2;
+    if (description || deps) {
         if (description >= 2 * NameUnits)
             fail("invalid service description length", description);
         // Count the final zero. A shortened field must not reinterpret
         // a suffix of the description as the next volume record.
-        description += 2;
-        h[7] = 2;
+        if (description)
+            description += 2;
+        h[7] = deps ? 3 : 2;
         encode(p + pos, 2, description);
         pos += 2;
+        if (deps) {
+            if (!r->bound || r->dependency_units > NameUnits)
+                fail("invalid service dependency length", deps);
+            encode(p + pos, 2, deps);
+            pos += 2;
+        }
     }
     const Name *field[] = {&r->name, &r->display, &r->image};
     for (unsigned i = 0; i < 3; i++) {
@@ -55,7 +94,9 @@ static unsigned save_service_record(u8 *p, unsigned pos) {
     }
     if (description)
         memcpy(p + pos, r->description.ch, description);
-    return pos + description;
+    if (deps)
+        memcpy(p + pos + description, r->dependencies, deps);
+    return pos + description + deps;
 }
 static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
     if (pos > used)
@@ -66,29 +107,40 @@ static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
         return ~0u;
     const u8 *h = p + pos;
     pos += ScRecordHeader;
-    unsigned description = 0;
-    if (h[7] == 2) {
+    unsigned description = 0, deps = 0;
+    if (h[7] == 2 || h[7] == 3) {
         if (used - pos < 2)
             return ~0u;
         description = decode(p + pos, 2);
-        if (description < 4 || (description & 1) || description > 2 * NameUnits)
+        if ((description || h[7] == 2) &&
+            (description < 4 || (description & 1) || description > 2 * NameUnits))
             return ~0u;
         pos += 2;
+        if (h[7] == 3) {
+            if (used - pos < 2)
+                return ~0u;
+            deps = decode(p + pos, 2);
+            if (!deps || deps > 2 * NameUnits)
+                return ~0u;
+            pos += 2;
+        }
     } else if (h[7] != 1)
         return ~0u;
     ScRecord r = {.start = decode(h + 8, 2), .error = decode(h + 10, 2)};
     r.bound = decode(h + 18, 2);
     unsigned n = decode(h + 12, 2), d = decode(h + 14, 2), b = decode(h + 16, 2);
     if ((r.start != 2 && r.start != 3) || r.error != 1 || r.bound > 1 ||
-        (r.bound && (!archive_capacity || r.start != 2)) || n + d + b + description > used - pos ||
+        (r.bound && (!archive_capacity || r.start != 2)) || n + d + b + description + deps > used - pos ||
         !parse_units(&r.name, p + pos, n, 0) || !sc_display_name(&r.display, p + pos + n, d) ||
         !disk_name(&r.image, p + pos + n + d, b, 0) ||
         (description && (decode(p + pos + n + d + b + description - 2, 2) ||
                          !sc_display_name(&r.description, p + pos + n + d + b, description - 2))) ||
-        used - pos - n - d - b - description < IdentityHeader)
+        (deps && (!r.bound ||
+                  decode_dependencies(&r, p + pos + n + d + b + description, deps))) ||
+        used - pos - n - d - b - description - deps < IdentityHeader)
         return ~0u;
     saved_service = r;
-    return pos + n + d + b + description;
+    return pos + n + d + b + description + deps;
 }
 static unsigned load_service_record(const u8 *p, unsigned pos, unsigned used) {
     unsigned after = scan_service_record(p, pos, used);

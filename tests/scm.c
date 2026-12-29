@@ -9,7 +9,7 @@ static _Noreturn void fail(const char *s, u64 value) {
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
-            quit(__LINE__);                                                                        \
+            quit(1 + __LINE__ % 251);                                                              \
     } while (0)
 static unsigned request_as(unsigned owner, Message *m) {
     int pending = 0;
@@ -371,8 +371,73 @@ static void records(void) {
     memset(&saved_service, 0, sizeof(saved_service));
     state_scope[0] = 0;
 }
+static void required_records(void) {
+    u8 buf[ScRecordBytes + IdentityHeader] = {0};
+    state_scope[0] = 'x';
+    archive_capacity = archive_option("4");
+    ScRecord record = {.name = {u"Owner"}, .display = {u"Service"}, .image = {u"job.exe"},
+                       .start = 2, .error = 1, .bound = 1};
+    static const u16 deps[] = u"A\0B\0C\0D\0";
+#define DEPS(s) decode_dependencies(&record, (const u8 *)(s), sizeof(s))
+    CHECK(DEPS(u"A\0\0B\0") == 13); // early terminator
+    CHECK(DEPS(u"A") == 13 && DEPS(u"AB") == 13);
+    CHECK(DEPS(u"A\0a\0") == 13 && DEPS(u"+group\0") == 50);
+    CHECK(DEPS(u"OWNER\0") == 1059 && DEPS(u"A\0B\0C\0D\0E\0") == 50);
+    CHECK(decode_dependencies(&record, (const u8 *)deps, sizeof(deps) - 1) == 13);
+    CHECK(!DEPS(deps));
+#undef DEPS
+    CHECK(sc_requirements(&record) == 1075);
+    network_services = 1;
+    configure_group("A,b,C,other");
+    for (unsigned i = 0; i < 4; ++i) {
+        service_group.entries[i].registered = 1;
+        service_group.entries[i].status[1] = ServiceRunning;
+    }
+    CHECK(sc_requirements(&record) == 1075);
+    service_group.entries[3].name = (Name){u"D"};
+    CHECK(!sc_requirements(&record));
+    for (unsigned i = 0; i < 4; ++i) {
+        SharedService *dep = service_group.entries + i;
+        dep->status[1] = ServiceStopped;
+        CHECK(sc_requirements(&record) == 1068);
+        dep->status[1] = ServiceRunning;
+        dep->registered = 0;
+        CHECK(sc_requirements(&record) == 1068);
+        dep->registered = 1;
+    }
+    memset(&service_group, 0, sizeof service_group);
+    network_services = 0;
+    for (unsigned text = 0; text < 2; ++text) {
+        if (text)
+            record.description = (Name){u"説明文"};
+        saved_service = record;
+        unsigned n = save_service_record(buf, 0), used = n + IdentityHeader;
+        CHECK(buf[7] == 3 && decode(buf + ScRecordHeader + 2, 2) == sizeof(deps));
+        saved_service = (ScRecord){0};
+        for (unsigned size = 8; size < used; ++size)
+            CHECK(scan_service_record(buf, 0, size) == ~0u);
+        encode(buf + ScRecordHeader + 2, 2, 0);
+        CHECK(scan_service_record(buf, 0, used) == ~0u);
+        encode(buf + ScRecordHeader + 2, 2, sizeof(deps));
+        buf[n - 2] = 1;
+        CHECK(scan_service_record(buf, 0, used) == ~0u);
+        buf[n - 2] = 0;
+        buf[18] = 0; // cannot attach dependencies to an unbound service
+        CHECK(scan_service_record(buf, 0, used) == ~0u && !saved_service.name.ch[0]);
+        buf[18] = 1;
+        CHECK(load_service_record(buf, 0, used) == n);
+        CHECK(same_name(&saved_service.description, &record.description));
+        CHECK(saved_service.dependency_units * 2 == sizeof(deps));
+        for (unsigned i = 0; i < saved_service.dependency_units; ++i)
+            CHECK(saved_service.dependencies[i] == deps[i]);
+    }
+    saved_service = (ScRecord){0};
+    state_scope[0] = 0;
+    archive_capacity = 0;
+}
 void boot(void) {
     records();
+    required_records();
     network_ports();
     installer_queries();
     ordinary();

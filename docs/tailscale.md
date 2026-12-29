@@ -653,3 +653,7 @@ tools/tailscale-status "$scope" "$state"
 ## インストーラー原本を含めた容量
 
 2026-12-29。1.106.6 の AMD64 は展開 103184332 バイトと原本 171610112 バイトの合計 274794444 バイト、ARM64 は 127550652 と 178188288 の合計 305738940 バイト。従来の 256 MiB を上回る。[自作媒体の試験](results.md#msi-の保存製品登録起動と再起動) で同じ原本長と 256 MiB 上限までの保存を確認した。圧縮内容・展開量が異なるので、実際の導入時間や必要資源の測定には使えない。公式媒体での手順 337 の承認、導入、登録、起動と認証は未達。展開専用の 128 MiB 保存先に変更はない。
+
+## ServiceInstall の依存先
+
+2026-12-29。公式 1.106.6 の AMD64 と ARM64 の両 MSI を、両 ISA の [自作 PE](../tests/msisvcfields/SHA256SUMS) で読み取り専用の照会。`build/inchiki --msi-media "$MSI" "tests/msisvcfields/$reader.exe"` で 4 組とも表示名 9 文字、説明 58 文字。Dependencies は Dnscache、iphlpsvc、netprofm、WinHttpAutoProxySvc の順で二重終端。LoadOrderGroup、StartName、Password、Arguments と ServiceControl の引数欄は空。アカウント、パスワードや引数は [NULL 判定](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordisnull) だけに限定する。登録と実行は同じ列構成の自作パッケージで試験した。公式媒体での手順 337 の制約は残る。

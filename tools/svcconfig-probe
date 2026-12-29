@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+mkdir -p build/svcconfig
+for arch in x86_64 aarch64; do
+    out=build/svcconfig/$arch
+    [[ ! -e $out.exe ]]
+    m=i386:x86-64
+    if [[ $arch == aarch64 ]]; then m=arm64; fi
+    libraries=()
+    for definition in scdescription/kernel32 scdescription/advapi32; do
+        file="$out-${definition##*/}.lib"
+        llvm-dlltool -m "$m" -d "tests/$definition.def" -l "$file"
+        libraries+=("$file")
+    done
+    clang --target="$arch-windows-msvc" -Oz -ffreestanding -nostdinc -fno-stack-protector \
+        -Wall -Wextra -Werror -Wno-unused-function -c tests/svcconfig/client.c -o "$out.obj"
+    lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+        "$out.obj" "${libraries[@]}"
+done
+(cd build/svcconfig && sha256sum *.exe >SHA256SUMS)
+cmp tests/svcconfig/SHA256SUMS build/svcconfig/SHA256SUMS

@@ -349,7 +349,12 @@ static void rows(int arm) {
         {"LoadOrderGroup",0x1dff},{"Dependencies",0x1dff},{"StartName",0x1dff},
         {"Password",0x1dff},{"Arguments",0x1dff},{"Component_",0x0d48},{"Description",0x1fff}};
     static const char *const service[]={"Agent","IBoxTest-F64A19D5","InchikiBox Boot Job",
+#ifdef REQUIRED_SERVICES
+        "16","2","1",0,"Dnscache[~]iphlpsvc[~]netprofm[~]WinHttpAutoProxySvc[~][~]",
+        0,0,0,"Documents","Local test service with four per-session network services."};
+#else
         "16","2","1",0,0,0,0,0,"Documents",0};
+#endif
     TABLE(ServiceInstall, service);
 #ifdef START_SERVICE
     static const Col ServiceControl[] = {

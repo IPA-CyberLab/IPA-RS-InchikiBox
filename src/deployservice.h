@@ -14,9 +14,29 @@ static u32 deploy_service(ScRecord *r, ProductRecord *product, const Message *m,
     const u8 *p = m->data + m->n - n;
     unsigned a = decode(p, 2), b = decode(p + 2, 2), c = decode(p + 4, 2);
     unsigned base = a + b + c + 8;
-    if ((base != n && base + ProductBytes != n) || decode(p + 6, 2) != 2 ||
+    unsigned options = decode(p + 6, 2);
+    if (base > n || (options & ~ScExtra) != 2 ||
         !parse_units(&r->name, p + 8, a, 0) || !sc_display_name(&r->display, p + 8 + a, b) ||
         !disk_name(&r->image, p + 8 + a + b, c, 0))
+        return 123;
+    if (options & ScExtra) {
+        if (n - base < 4)
+            return 13;
+        unsigned text = decode(p + base, 2), deps = decode(p + base + 2, 2);
+        base += 4;
+        if (!(text + deps) || text + deps > n - base ||
+            (text && !sc_display_name(&r->description, p + base, text)))
+            return 13;
+        if (deps) {
+            unsigned err = decode_dependencies(r, p + base + text, deps);
+            if (!err && start_installed)
+                err = sc_requirements(r);
+            if (err)
+                return err;
+        }
+        base += text + deps;
+    }
+    if (base != n && base + ProductBytes != n)
         return 123;
     if (saved_service.name.ch[0] || group_index(&r->name) != SharedServices)
         return 1073;

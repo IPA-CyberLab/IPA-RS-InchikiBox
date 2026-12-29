@@ -57,6 +57,25 @@ static int msi_literal_service_name(MsiText s) {
             return 0;
     return 1;
 }
+// The service table uses the MSI [~] escape for each MULTI_SZ
+// terminator. Other Formatted expansions need separate handling.
+static int msi_service_dependencies(MsiText list, u16 *multi, unsigned *words) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < list.n; ++i) {
+        u16 c = list.s[i];
+        if (n == NameUnits)
+            return 0;
+        if (c == '[' && i + 2 < list.n && list.s[i + 1] == '~' && list.s[i + 2] == ']') {
+            multi[n++] = 0;
+            i += 2;
+        } else if (c < 32 || c == 127 || c == '[' || c == ']' || c == '{' || c == '}')
+            return 0;
+        else
+            multi[n++] = c;
+    }
+    *words = n;
+    return 1;
+}
 static u32 msi_install_services(MsiPlan *p) {
     MsiTable *t = msi_table(p->db, MSI_LITERAL("ServiceInstall"));
     if (!msi_columns(
@@ -70,10 +89,20 @@ static u32 msi_install_services(MsiPlan *p) {
         if (t->columns[i].width != 4)
             return 50;
     for (unsigned i = 6; i <= 12; i++)
-        if (i != 11 && msi_raw(t, 0, i))
+        if (i != 7 && i != 11 && i != 12 && msi_raw(t, 0, i))
             return 50;
     if (msi_int(t, 0, 3) != ServiceOwn || msi_int(t, 0, 4) != 2 || msi_int(t, 0, 5) != 1)
         return 50;
+    u16 multi[NameUnits];
+    unsigned words;
+    if (!msi_service_dependencies(msi_field(p, t, 0, 7), multi, &words))
+        return 50;
+    MsiText description = msi_field(p, t, 0, 12);
+    if (description.n && !msi_literal_service_name(description))
+        return 50;
+    for (unsigned i = 0; i < description.n; ++i)
+        if (description.s[i] == '{' || description.s[i] == '}')
+            return 50;
     MsiText key = msi_field(p, t, 0, 1);
     MsiText display = msi_field(p, t, 0, 2);
     if (!display.n)
@@ -104,17 +133,28 @@ static u32 msi_install_services(MsiPlan *p) {
     // Revalidate all three names and the referenced file in the broker.
     Message *m = &p->batch;
     unsigned a = 2 * key.n, b = 2 * display.n, c = 2 * units(&image);
-    if (extra + 8 + a + b + c > FileBytes - m->n)
+    unsigned metadata = words || description.n ? 4 + 2 * (words + description.n) : 0;
+    if (extra + metadata + 8 + a + b + c > FileBytes - m->n)
         return 1603;
     u8 *h = m->data + m->n;
     encode(h, 2, a);
     encode(h + 2, 2, b);
     encode(h + 4, 2, c);
-    encode(h + 6, 2, msi_int(t, 0, 4));
+    encode(h + 6, 2, msi_int(t, 0, 4) | (metadata ? ScExtra : 0));
     memcpy(h + 8, key.s, a);
     memcpy(h + 8 + a, display.s, b);
     memcpy(h + 8 + a + b, image.ch, c);
     m->service_bytes = 8 + a + b + c;
+    if (metadata) {
+        u8 *info = h + m->service_bytes;
+        encode(info, 2, description.n * 2);
+        encode(info + 2, 2, words * 2);
+        if (description.n)
+            memcpy(info + 4, description.s, description.n * 2);
+        if (words)
+            memcpy(info + 4 + description.n * 2, multi, words * 2);
+        m->service_bytes += metadata;
+    }
     if (extra) {
         product_encode(h + m->service_bytes, &product);
         m->service_bytes += extra;
