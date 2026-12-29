@@ -281,6 +281,17 @@ static u32 input_types(unsigned owner) {
 }
 // One IPC channel per PE. The interpreter sends the event handles and
 // absolute deadlines of all its sleeping threads in a single request.
+static int isolated_poll(unsigned owner, const Message *m) {
+    // No other actor can signal this set before the next worker RPC.
+    // The installer client is blocked in the broker on this exact request.
+    int alone = !owner && clients == 1 && !service_mode && !desktop && !device_mode;
+    int transaction = owner == 1 && installer_only && clients == 2 &&
+        net_host.active == InstallerPort + 1 && !net_host.requester && net_host.claimed &&
+        channels[0].pending.op == NetworkQuery;
+    return (alone || transaction) && !armed_timers &&
+        (!pipe_store || !(pipe_store->active[owner] | pipe_store->ready[owner])) &&
+        idle_poll_key(m);
+}
 static void service_waiters(unsigned owner, u64 *limit, int *input) {
     Channel *channel = &channels[owner];
     Message *m = &channel->pending;
@@ -423,9 +434,10 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
             *limit = until;
     }
     if (m->a || awake) {
+        m->b = !awake && isolated_poll(owner, m);
         m->value = awake;
         m->a = command;
-        m->b = m->c = 0;
+        m->c = 0;
         pack_wait_results(m, replies);
         respond(channel);
     }
@@ -787,6 +799,36 @@ static void handle_request(unsigned i) {
     m->n = done;
     respond(c);
 }
+// LP64 wait4 reports per-process consumption even for a signalled
+// child. No guest addresses, strings, or instruction history in this line.
+static int install_usage;
+static void usage_number(const char *field, u64 value) {
+    char text[21];
+    unsigned pos = sizeof text;
+    text[--pos] = 0;
+    do {
+        text[--pos] = '0' + value % 10;
+        value /= 10;
+    } while (value);
+    say(field);
+    say(text + pos);
+}
+static void report_install_usage(unsigned slot, unsigned status, const long *r) {
+    u64 elapsed = monotonic() - session_start;
+    say(slot ? "inchiki: usage installer" : "inchiki: usage client");
+    usage_number(" elapsed-ns=", elapsed);
+    usage_number(" user-us=", (u64)r[0] * 1000000 + r[1]);
+    usage_number(" system-us=", (u64)r[2] * 1000000 + r[3]);
+    if (r[4] > 0)
+        usage_number(" maxrss-kib=", r[4]);
+    if (slot)
+        usage_number(" issued=", issued_slice);
+    if (status & 127)
+        usage_number(" signal=", status & 127);
+    else
+        usage_number(" exit=", status >> 8);
+    say("\n");
+}
 static _Noreturn void broker(void) {
     for (unsigned i = 0; i < clients; i++) {
         call(Close, channels[i].request[1], 0, 0);
@@ -1032,8 +1074,11 @@ static _Noreturn void broker(void) {
                     int status = 0;
                     // The LP64 Linux rusage starts with two timeval pairs.
                     long usage[32] = {0};
-                    if (sys(Wait4, c->pid, (long)&status, 0, (long)usage, 0) != c->pid ||
-                        (status & 127))
+                    if (sys(Wait4, c->pid, (long)&status, 0, (long)usage, 0) != c->pid)
+                        fail("worker wait", i);
+                    if (install_usage)
+                        report_install_usage(i, status, usage);
+                    if (status & 127)
                         fail("worker death", status);
                     c->finished_at = utc_filetime();
                     c->user_time = (u64)usage[0] * 10000000ul + (u64)usage[1] * 10;

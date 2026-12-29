@@ -530,6 +530,14 @@ void boot(long *args) {
             count--;
             continue;
         }
+        if (same_option((char *)files[0], "--install-usage")) {
+            if (install_usage)
+                fail("repeated --install-usage", 0);
+            install_usage = 1;
+            files++;
+            count--;
+            continue;
+        }
         if (same_option((char *)files[0], "--install-slices")) {
             const char *arg = (const char *)files[1];
             if (install_slices || arg[0] < '2' || arg[0] > '0' + InstallSlices || arg[1])
@@ -684,6 +692,8 @@ void boot(long *args) {
     if (install_service && (!state_path || !state_scope[0] || !archive_capacity || !media_path))
         fail("service installation needs scoped package storage and MSI media", 0);
     system_services = install_service || (count == 3 && same_option((char *)files[0], "--system-services"));
+    if (install_usage && !install_slices)
+        fail("--install-usage needs --install-slices", 0);
     if (install_slices && (!installer_only || !action_count || !state_path || !state_scope[0] ||
                            interactive || installed || inspect_state || start_installed))
         fail("--install-slices needs a scoped standalone installer with approved actions", 0);
@@ -732,7 +742,7 @@ void boot(long *args) {
              "--inspect-state FILE [--args STRING] READER | "
              "[--volume-kib N] [--state-scope TENANT/SESSION] [--large-exe] [--monitor "
              "WxH [--work-area WxH]] [--no-foreground] [--long-names-only] [--state "
-             "FILE] [--installer-only [--install-slices N]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
+             "FILE] [--installer-only [--install-slices N [--install-usage]]] [--msi-property NAME=0|1] [--msi-action KEY ...] [--msi-media FILE | --query-msi-media FILE | --check-msi-media FILE] [--font font.ibf] [--args TEXT] "
              "[--process-args INDEX TEXT] [--process-image-dir INDEX NAME] "
              "[--process-dll INDEX lib.dll ...] "
              "[--dll lib.dll ...] [--peer-dll lib.dll ...] [--dynamic] "

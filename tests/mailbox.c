@@ -425,10 +425,81 @@ static void wait_tag_wakes(void) {
     release_all(0);
     ch->budget = (Allowance){0};
 }
+static void idle_proof(void) {
+    Channel *ch = channels;
+    Message w = {.op = WaitBatch, .a = 1, .b = 1, .n = 16};
+    encode(w.data, 8, WAIT_SET_BASE + 3);
+    encode(w.data + 8, 8, ~0ul);
+    u64 key = idle_poll_key(&w);
+    CHECK(key);
+    clients = 1;
+    CHECK(isolated_poll(0, &w));
+    desktop = 1;
+    CHECK(!isolated_poll(0, &w));
+    desktop = 0;
+    armed_timers = 1;
+    CHECK(!isolated_poll(0, &w));
+    armed_timers = 0;
+    w.a = 0;
+    CHECK(!idle_poll_key(&w));
+    w.a = 1;
+    w.n = 32;
+    encode(w.data + 16, 8, CONTROL_WAIT);
+    encode(w.data + 24, 8, ~0ul);
+    CHECK(idle_poll_key(&w) && idle_poll_key(&w) != key);
+    encode(w.data + 16, 8, PORT_WAIT_BASE);
+    CHECK(idle_poll_key(&w) && idle_poll_key(&w) != key);
+    encode(w.data + 24, 8, ~0ul - 1);
+    CHECK(!idle_poll_key(&w));
+    encode(w.data + 24, 8, ~0ul);
+    const u64 external[] = {0,          KEY_WAIT_BASE, NET_WAIT_BASE, PIPE_WAIT_BASE, MSG_WAIT_BASE,
+                            WINDOW_WAIT};
+    for (unsigned i = 0; i < sizeof external / sizeof *external; i++) {
+        encode(w.data + 16, 8, external[i]);
+        CHECK(!idle_poll_key(&w));
+    }
+    w.n = 16;
+    clients = 2;
+    CHECK(!isolated_poll(0, &w) && !isolated_poll(1, &w));
+    installer_only = 1;
+    net_host.active = InstallerPort + 1;
+    net_host.claimed = 1;
+    CHECK(!isolated_poll(1, &w));
+    ch->pending.op = NetworkQuery;
+    CHECK(!isolated_poll(0, &w) && isolated_poll(1, &w));
+    net_host.claimed = net_host.active = installer_only = 0;
+    clients = 1;
+    Message event = {.op = OpenEvent};
+    object_request(0, &event);
+    CHECK(event.value);
+    wait_sets[0][3] = (WaitSet){.n = 1, .handles = {event.value}};
+    for (unsigned i = 0; i < 2; i++) {
+        if (i) {
+            Message signal = {.op = Signal, .value = event.value};
+            object_request(0, &signal);
+            CHECK(signal.value);
+        }
+        ch->pending = w;
+        ch->budget = (Allowance){.left = 1};
+        CHECK(!pack_system_waits(&ch->pending));
+        handle_request(0);
+        u64 limit = ~0ul;
+        int input = -1;
+        service_waiters(0, &limit, &input);
+        Message response;
+        CHECK(packet(Read, ch->reply[0], &response, 1));
+        CHECK(response.b == !i && response.value == i && response.n == 8);
+    }
+    CHECK(!wait_sets[0][3].n && !lookup(0, event.value)->sync->signaled);
+    release_all(0);
+    ch->budget = (Allowance){0};
+    clients = 0;
+}
 void boot(void) {
     compact_waits();
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
+    idle_proof();
     queue_wakes();
     wait_tag_wakes();
     Message m = {.op = PublishWindow, .a = 2, .n = 1};

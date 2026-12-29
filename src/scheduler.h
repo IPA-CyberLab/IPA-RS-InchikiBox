@@ -351,15 +351,9 @@ recheck:
             batch.b |= 1u << i;
         }
     }
-    // The sole dispatcher cannot receive a stop while its synchronous
-    // installer request is outstanding. Its client is blocked on that
-    // same request and a disconnect aborts the session. Keep real polls
-    // for all other waits, pending I/O and any potentially blocking turn.
-    if (installer_only && action_caller && batch.a && count == 1 && !slot[0] &&
-        threads[0].waiting_on == CONTROL_WAIT && threads[0].until == ~0ul &&
-        !pending_io && !io_notices)
-        count = 0;
-    if (count) {
+    u64 key = count && !pending_io && !io_notices ? idle_poll_key(&batch) : 0;
+    if (count && !(key && idle_waits == key && batch.b == idle_runnable)) {
+        unsigned runnable = batch.b;
         unsigned short_waits = pack_system_waits(&batch);
         u64 result = rpc(&batch);
         if (batch.c == PipeDeferred && batch.notices && collect_notices) {
@@ -370,6 +364,10 @@ recheck:
             service_command = batch.a;
         if (result >> count || !expand_wait_results(&batch, short_waits, count))
             fail("invalid wait response", result);
+        if (batch.b && key && !result && !batch.a && !batch.c && !io_notices) {
+            idle_waits = key;
+            idle_runnable = runnable;
+        }
         for (unsigned j = 0; j < count; j++) {
             if (result & (1u << j)) {
                 if (threads[slot[j]].waiting_on == LOCAL_WAIT) {

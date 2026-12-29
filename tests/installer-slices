@@ -4,6 +4,12 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
+usage=()
+if [[ $# == 1 && $1 == --usage ]]; then
+    usage=(--install-usage)
+elif [[ $# != 0 ]]; then
+    exit 2
+fi
 for d in tests/{msislice,msisetup,msideflate} guest/installer; do
     (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS)
 done
@@ -27,6 +33,12 @@ expect() {
         exit 1
     fi
 }
+if ((${#usage[@]})); then
+    expect 255 --install-usage tests/msisetup/x86_64.exe
+    grep -q 'usage needs --install-slices' "$work/err"
+    expect 255 --install-usage --install-usage tests/msisetup/x86_64.exe
+    grep -q 'repeated --install-usage' "$work/err"
+fi
 for invalid in 0 1 9 10 02 -1 +2 ''; do
     expect 255 --install-slices "$invalid" tests/msisetup/x86_64.exe
     grep -q 'install-slices needs one count' "$work/err"
@@ -56,12 +68,23 @@ for arch in x86_64 aarch64; do
     expect 255 "${opts[@]}" "${target[@]}"
     grep -q 'instruction limit' "$work/err"
     [[ $(sha256sum "$vol") == "$before" ]]
-    expect 255 "${opts[@]}" --install-slices 2 "${target[@]}"
+    expect 255 "${opts[@]}" --install-slices 2 "${usage[@]}" "${target[@]}"
     grep -q 'instruction limit' "$work/err"
     [[ $(sha256sum "$vol") == "$before" ]]
-    expect 0 "${opts[@]}" --install-slices 8 "${target[@]}"
+    if ((${#usage[@]})); then
+        grep -Eq '^inchiki: usage installer .* issued=2 exit=255$' "$work/err"
+    fi
+    expect 0 "${opts[@]}" --install-slices 8 "${usage[@]}" "${target[@]}"
     printf 'MsiInstallProduct=0' | cmp - "$work/actual"
-    [[ ! -s $work/err ]]
+    if ((${#usage[@]})); then
+        fields='elapsed-ns=[1-9][0-9]* user-us=[0-9]+ system-us=[0-9]+( maxrss-kib=[1-9][0-9]*)?'
+        grep -Eq "^inchiki: usage client $fields exit=0$" "$work/err"
+        grep -Eq "^inchiki: usage installer $fields issued=[3-8] exit=0$" "$work/err"
+        [[ $(wc -l <"$work/err") == 2 ]]
+        echo "MSI $arch usage verified for both workers"
+    else
+        [[ ! -s $work/err ]]
+    fi
     expect 0 "${state[@]}" --args private "tests/msideflate/$other.exe"
     printf 'desk file version 1second file' | cmp - "$work/actual"
     echo "MSI $arch launch slice limits, rollback and $other readback passed"

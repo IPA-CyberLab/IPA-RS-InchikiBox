@@ -1,7 +1,7 @@
 // The WaitBatch request has one unused u64 in its fixed header. Each
 // byte describes the corresponding record. A zero tag uses the original
-// 16-byte form, or the one-byte service form selected by inherit. Never
-// cache associations across calls: the broker rechecks every wait.
+// 16-byte form, or the one-byte service form selected by inherit. The
+// broker always checks the live associations on receipt.
 _Static_assert(ThreadLimit == 8 && SystemPorts < 255, "wait mask and one-byte service port");
 static const u64 wait_bases[] = {WAIT_SET_BASE, PORT_WAIT_BASE, PIPE_WAIT_BASE, KEY_WAIT_BASE,
                                  NET_WAIT_BASE};
@@ -18,6 +18,23 @@ static unsigned wait_tag(u64 id) {
         if (id - wait_bases[j] < ThreadLimit)
             return 1 + j * ThreadLimit + (unsigned)(id - wait_bases[j]);
     return 0;
+}
+// A nonzero key identifies one ordered set of infinite, nonblocking
+// probes. Never grant a hint for a deadline or an external input source.
+static u64 idle_poll_key(const Message *m) {
+    if (!m->a || !m->b || m->n > ThreadLimit * 16 || m->n % 16)
+        return 0;
+    u64 key = 0;
+    for (unsigned off = 0; off < m->n; off += 16) {
+        u64 id = decode(m->data + off, 8);
+        if (decode(m->data + off + 8, 8) != ~0ul)
+            return 0;
+        unsigned tag = id == CONTROL_WAIT ? WaitClock+1 : wait_tag(id);
+        if (!tag || (tag > ThreadLimit * 2 && id != CONTROL_WAIT))
+            return 0;
+        key |= (u64)tag << (off / 2);
+    }
+    return key;
 }
 static unsigned pack_system_waits(Message *m) {
     unsigned mask = 0, pos = 0;

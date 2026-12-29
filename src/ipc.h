@@ -2,7 +2,12 @@
 // the process by its dedicated pipe, never by a guest-supplied PID.
 static u32 io_notices, port_held, pending_io;
 static void (*collect_notices)(int poll);
+// Proof of an empty, nonblocking poll is valid only until the next
+// request over this worker's dedicated pipe. Never retain a wakeup.
+static u64 idle_waits;
+static unsigned idle_runnable;
 static u64 rpc(Message *m) {
+    idle_waits = 0;
     unsigned op = m->op, n = m->n;
     if (op == ProcessInfo && m->a == QueryProcessTimes)
         n = 32;

@@ -3027,3 +3027,9 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64 の [8fffe097 での専用インストーラー計測](msislice-8fffe097-local.tsv) は両列各 3 件。CPU 時間は子を含むため個々のプロセスの上限と単純比較できない。ホスト ARM64 は別の試験として扱う。`tests/cpu.c` に読み取り不可の実行ページ、同じ番地での命令変更、権限変更、2 ページ目の拒否、解放と再ロード、実際の保持範囲、DLL 数が減った後の再参照を追加。localwait、systems、arena、保護された DLL の再読み込み、直接システムコール拒否と 3 構成の 4 セッション試験も通過。新規依存なし。
 
 補助参照の [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52488756519/job/162381291359) で `debugout` の `debugger=0 wide=8123 ansi=5432`、`rtlvectors` と `manywait` の値、`packetaccess` の 15 組が一致。`61153639` の Linux CI 両ホストも成功。日本語版 Windows 11 実測は未検証。
+
+2026-12-29、Linux x86-64 4.19.0-gvisor。[24784463 での専用 MSI 測定](msislice-24784463-local.tsv) の CPU 時間の中央値は x64 690 ms、ARM64 540 ms。前回は 980 ms、620 ms。並行作業中の実時間は両列とも前回を上回り、時間短縮の保証には使えない。
+
+自作 `manywait` 5 待機 1,500 回譲渡で `build/measure build/inchiki tests/manywait/x86_64.exe </dev/null` と ARM64 列を各 3 回。空照会の省略前後で実時間の中央値は x64 327.03 → 43.58 ms、ARM64 323.57 → 40.00 ms。期待値との完全一致と終了 0 を毎回検査。`tests/mailbox.c` で有限期限、追加入力元、タイマー、別プロセス、受理前の要求、信号後の応答を試験。新規依存なし。
+
+`tests/installer-slices --usage` でオプションの誤用拒否、2 枠の制限終了、8 枠指定時の両ワーカーの計数、逆 ISA の再読込を確認。通常試験は出力追加がないことを検査する。ホスト ARM64 はクロスビルドと ELF 監査。既存の Linux 呼び出しを利用し、依存の追加はない。
