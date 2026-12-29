@@ -1,0 +1,63 @@
+#!/bin/bash
+# All bytes on both sides are ours. Check mini and normal FAT chains,
+# the two independent pins and the absence of partial output on failure.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+umask 077
+reader="build/cabinet-source-$(uname -m)"
+tools/preflight "$reader"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+(cd tests/services && sha256sum --strict --quiet -c SHA256SUMS)
+if [[ ! -e build/msiregwrite/PACKAGES.sha256 ]]; then tools/author-msi --registry-values; fi
+cmp build/msiregwrite/PACKAGES.sha256 tests/msiregwrite/PACKAGES.sha256
+(cd build/msiregwrite && sha256sum --strict --quiet -c PACKAGES.sha256)
+check() {
+    local result=$1
+    shift
+    local got=0
+    timeout 12 "$reader" "$@" --copy <"$file" | cat >"$work/out" || got=$?
+    [[ $result == "$got" ]]
+    if ((got)); then [[ ! -s $work/out ]]; else cmp "$expected" "$work/out"; fi
+}
+for cpu in x86_64 aarch64; do
+    file="$work/service-$cpu.msi"
+    cp "build/msiregwrite/$cpu/Files.msi" "$file"
+    chmod 0400 "$file"
+    expected="tests/services/$cpu/job.exe"
+    read -r package _ < <(sha256sum <"$file")
+    read -r pin _ < <(sha256sum <"$expected")
+    length=$(stat -c%s "$expected")
+    check 0 "$package" --msi Job.cab First "$length" "$pin"
+    check 4 "$pin" --msi Job.cab First "$length" "$pin"
+    check 6 "$package" --msi Job.cab First "$length" "$package"
+    check 5 "$package" --msi Job.cab First "$((length - 1))" "$pin"
+    check 5 "$package" --msi Other.cab First "$length" "$pin"
+    check 5 "$package" --msi Job.cab Missing "$length" "$pin"
+    check 2 "$package" --msi Job.cab ../First "$length" "$pin"
+    check 2 "$package" --msi ../Job.cab First "$length" "$pin"
+    file="$work/tiny-$cpu.msi"
+    pe="tests/msicab/$cpu.exe"
+    start=$(grep -aob $'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1' "$pe" | cut -d: -f1)
+    [[ $start =~ ^[0-9]+$ ]]
+    dd if="$pe" bs=1 skip="$start" count=6144 status=none >"$file"
+    chmod 0400 "$file"
+    expected="$work/second"
+    printf %s 'second file' >"$expected"
+    read -r package _ < <(sha256sum <"$file")
+    grep -Fxq "$package  $cpu/Files.msi" tests/msicab/PACKAGES.sha256
+    read -r pin _ < <(sha256sum <"$expected")
+    check 0 "$package" --msi Desk.cab Second 11 "$pin"
+done
+echo 'MSI embedded cabinet, exact member, mini stream, regular stream and invalid pins passed'
+
+first="$work/tiny-x86_64.msi"
+second="$work/tiny-aarch64.msi"
+read -r left _ < <(sha256sum <"$first")
+read -r right _ < <(sha256sum <"$second")
+pair=("$first" "$left" "$second" "$right" Desk.cab Second 11)
+tools/compare-msi-member "${pair[@]}" "$pin"
+if tools/compare-msi-member "${pair[@]}" "$left" >"$work/check"; then exit 1; fi
+[[ ! -s $work/check ]]
+if tools/compare-msi-member "$first" "$left" "$first" "$left" Desk.cab Second 11 "$pin"; then exit 1; fi

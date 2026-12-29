@@ -1,0 +1,33 @@
+#!/bin/bash
+# Compare one pinned member of two distinct, independently authenticated
+# installer distributions. Neither member is run or stored on success.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+umask 077
+if (( $# != 8 )); then
+    echo 'usage: tools/compare-msi-member MSI SHA256 MSI SHA256 STREAM KEY LENGTH MEMBER_SHA256' >&2
+    exit 2
+fi
+first=$1 left=$2 second=$3 right=$4 stream=$5 key=$6 bytes=$7 digest=$8
+[[ $stream =~ ^[A-Za-z0-9_.]{1,62}$ && $key =~ ^[A-Za-z_][A-Za-z0-9_.]{0,71}$ &&
+   $bytes =~ ^[1-9][0-9]{0,7}$ && $bytes -le 33554432 &&
+   $left =~ ^[0-9a-f]{64}$ && $right =~ ^[0-9a-f]{64}$ && $left != "$right" &&
+   $digest =~ ^[0-9a-f]{64}$ ]] || exit 2
+for f in "$first" "$second"; do
+    [[ -f $f && ! -L $f && $(stat -c '%a %h %u' -- "$f") == "400 1 $(id -u)" ]] || exit 2
+done
+[[ ! "$first" -ef "$second" ]] || exit 2
+reader="build/cabinet-source-$(uname -m)"
+tools/preflight "$reader"
+read_selected_member() {
+    timeout 100 "$reader" "$2" --msi "$stream" "$key" "$bytes" "$digest" --copy <"$1"
+}
+exec {pipefd}< <(read_selected_member "$first" "$left")
+producer=$!
+rc=0
+read_selected_member "$second" "$right" | cmp -s - "/proc/self/fd/$pipefd" || rc=1
+exec {pipefd}<&-
+wait "$producer" || rc=1
+[[ $rc == 0 && $(sha256sum <"$first") == "$left  -" && $(sha256sum <"$second") == "$right  -" ]]
+printf 'MSI cabinet member match key=%s bytes=%s sha256=%s executed=False\n' "$key" "$bytes" "$digest"

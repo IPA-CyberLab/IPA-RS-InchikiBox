@@ -113,9 +113,14 @@ static u32 receive(void *context, unsigned offset, const u8 *data, unsigned n) {
 static int expand_frame(void *context, const u8 *data, unsigned n, u8 *out, unsigned raw, int last) {
     return lzx_frame(context, data, n, out, raw, last);
 }
+#include "archivecabinet.h"
 static void visit(unsigned extent, unsigned member, unsigned bytes, const char *pin, int copy) {
     cached = 0;
-    u32 status = cab_open_range(&cabinet, read_archive, 0, extent, ArchiveLimit, 1);
+    u32 status = CabOk;
+    if (stream_key)
+        member = embedded_member();
+    else
+        status = cab_open_range(&cabinet, read_archive, 0, extent, ArchiveLimit, 1);
     if (status)
         quit(status);
     if (!member || member > cabinet.count || cabinet.members[member - 1].length != bytes)
@@ -146,11 +151,19 @@ void boot(u64 *args) {
     int copy = args[0] == 8;
     if (copy && !cab_same((const u8 *)args[8], (const u8 *)"--copy"))
         quit(2);
-    start = number((const char *)args[3]);
-    unsigned extent = number((const char *)args[4]);
-    unsigned member = number((const char *)args[5]);
+    unsigned extent = 0, member = 0;
+    if (cab_same((const u8 *)args[3], (const u8 *)"--msi")) {
+        if (size < 1536 || size > CfMax || size % 512)
+            quit(2);
+        stream_key = (const u8 *)args[4];
+        member_key = (const u8 *)args[5];
+    } else {
+        start = number((const char *)args[3]);
+        extent = number((const char *)args[4]);
+        member = number((const char *)args[5]);
+    }
     unsigned bytes = number((const char *)args[6]);
-    if (!bytes || !member || start >= size || extent > size - start)
+    if (!bytes || (!member && !stream_key) || start >= size || extent > size - start)
         quit(2);
     if (!index_archive((const char *)args[2]))
         quit(4);

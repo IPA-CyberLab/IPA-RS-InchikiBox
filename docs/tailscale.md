@@ -1020,3 +1020,13 @@ Linux x86-64 で 1.106.6 amd64 を外部通信禁止、同じ割り当て、専�
 2026-12-29。公式 1.106.6 amd64、Linux x86-64、ネットワーク遮断、前回と同じカタログ、割り当て、256 MiB、`TS_WINUI=0`。本体 SHA-256 `ee41c8299b2f56da3ece6a6fc78a7601bde534c85d5f8237b0f02afed278d5bb`。両 ISA の自作レジストリ導入と読み戻し、6 構成の隔離、直接 syscall・svc 拒否を通した。5000 の書き込み計画を作成し、5001 SetProcessMitigations（3170）が未対応で 50、処理 16、条件不成立 7。クライアントは `MsiInstallProduct=50`、終了 1。インストーラーは回収まで 1,135,118,704 ns、ユーザー CPU 740,000 µs、システム CPU 30,000 µs、最大 RSS 26,216 KiB、2 枠、終了 0。公開状態不変、製品 0、サービス 1060、ファイル 3。レジストリを含め未確定、外部接続なし。
 
 2026-12-29。Linux x86-64、自作 `tests/msiexecform` の AMD64 と ARM64 から 1.106.6 両 MSI を `--query-msi-media "$MSI" "tests/msiexecform/$arch.exe"` で照会。5001 は作業先 INSTALLDIR、ファイル参照を代入するプロパティを実行パスとして使用。正しいパスとバイト列の承認が必要。両方の固定済み 128 MiB 展開先を `--inspect-state` で各 ISA の `tests/filelink`、`tests/loadmeta`、`tests/installstate` から照合。`PFiles64\Tailscale\tailscale-ipn.exe` はどちらも AMD64、29,770,232 バイト、SHA-256 `a79c78b2e193d157ce5c3d073cdc8cf3dbcdc32cb272be634eb2c63918f7865b`、静的インポート 50、未解決 0。仮想長 63,741,952、ゼロ領域を除く長さ 29,859,840 バイトで、従来の 26 MiB の対象外。起動・動的 API 解決・認証は未確認。比較用 Windows では `./tests/installer-signature.ps1 -FetchPublicMedia -ComparePrograms` が署名された MSI のプログラム 3 件を起動せずに検査する。実行許可を自動で発行しない。
+
+2026-12-29。Linux x86-64、1.106.6 の独立した AMD64 と ARM64 の MSI で `ClientGUIx64` の 29,770,232 バイトが一致。両アーキテクチャの Service と ClientCmd も各自の `tests/msidigest/programs.txt` と一致。比較ツールはプログラムを実行しない。
+
+```bash
+source tools/workspace-env
+tools/cabinet-source
+tools/compare-msi-member "$MSI_AMD64" 9b7bef47bc3b6eb717118fc591413321eb0737c59b801c5347ec71dd25cab38b \
+    "$MSI_ARM64" a1eee062b29e7cb4464e212d29aa7f2c7dad526ba2ac710d1d8070515e0b0e99 \
+    cab1.cab ClientGUIx64 29770232 a79c78b2e193d157ce5c3d073cdc8cf3dbcdc32cb272be634eb2c63918f7865b
+```

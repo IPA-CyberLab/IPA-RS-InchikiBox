@@ -3108,3 +3108,5 @@ Linux x86-64 で `tests/install-clients`、`tests/install-fresh`、`tests/instal
 `tests/install-registry` は手元の Linux x86-64 で両 ISA の MSI を導入し、各保存先を AMD64 と ARM64 の検査 PE から開き直して値 8 件、部品 3 件、原本キャッシュを照合した。利用者とマシンの同名値、HKCR、引数付きの値、キーだけの作成、32 ビット側への非公開、直接の書き込み拒否を確認。未割り当て、数値・バイナリ不正、範囲外、未知操作、大小文字違いの重複で保存先の SHA-256 が不変。`tests/deploy.c` は途中切れ、別ハイブへの偽装、識別子の不一致、確定直前の競合を検証。ARM64 本体はクロスビルドと静的監査のみ。
 
 2026-12-29。`5533b937` の [Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52516960986/job/162476463816) が新しい 1,143 バイトのリンクの対象を WSH から取得した。英語版 WSH の日本語の説明と引数は依然不一致。IShellLinkW では第 3 形式の 7 項目が一致。[Linux AMD64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52516960986/job/162476463662) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52516960986/job/162476463131) の検査も成功。
+
+2026-12-29。Linux x86-64 で `tests/archive-input`、`tests/archive-member`、`tests/bundle-record` が成功。自作 MSI の通常・ミニストリーム、不正な範囲、別名、途中まで一致する不正な入力、同一媒体の重複を検査。ARM64 向け読み取りツールはクロスビルドと静的監査のみ。

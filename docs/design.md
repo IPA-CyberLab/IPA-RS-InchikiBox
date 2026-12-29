@@ -2920,3 +2920,7 @@ Windows Installer 5.0 の [CreateShortcuts](https://learn.microsoft.com/en-us/wi
 [Windows Installer 5.0 の型 34](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-34) は Source で作業ディレクトリを、Target で実行ファイルと引数を指定する。[実行時期](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-in-script-execution-options) と[戻り値の扱い](https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-return-processing-options) は独立する。3170 は同期の遅延処理で、終了コードを無視する指定を含む。未実行を成功として扱わない。コマンドをホストに渡さない。
 
 検査 PE はコマンド文字列や引数を出力せず、公開表のアクション識別子、作業先・プロパティの種類と参照形式だけを分類する。比較 Windows のみで [MsiRecordReadStream](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordreadstream)、[SetupIterateCabinetW](https://learn.microsoft.com/en-us/windows/win32/api/setupapi/nf-setupapi-setupiteratecabinetw)、[通知の仕様](https://learn.microsoft.com/en-us/windows/win32/setupapi/spfilenotify-fileincabinet) と [Win32 公開定数](https://github.com/microsoft/win32metadata/blob/main/generation/WinSDK/RecompiledIdlHeaders/um/SetupAPI.h) を参照。マシン別に固定した MSI の署名と一致を確認し、専用ディレクトリで 1 回 1 要素を検査する。対象名からパスを作成しない。第三者のプログラムは起動・登録・公開しない。
+
+### MSI 内の実行ファイルの原本照合
+
+既存の `tools/cabinet-source` の外側全体と範囲ごとの SHA-256 検査を、MS-CFB の通常・ミニストリーム内の MS-CAB 1.3 にも適用した。指定された名前を完全一致で探し、ローカルのパスには使わない。読み取り回数、32 MiB、seccomp、単一リンク、所有者のみ読み取り、出力はパイプだけという境界を維持。全ブロックとメンバーの確認後に再読して比較する。`tools/compare-msi-member` は異なる 2 つの固定された媒体の読み取りが両方とも成功し、全バイトが一致した場合に限定して一致を報告する。署名・許諾や起動許可は別に確認。

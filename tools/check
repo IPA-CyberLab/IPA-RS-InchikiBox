@@ -182,6 +182,7 @@ timeout 150 tests/install-dll --threads
 timeout 90 tests/action-layout
 timeout 120 tests/installer-pin
 timeout 60 tests/archive-input
+timeout 85 tests/archive-member
 timeout 80 tests/bundle-record
 timeout 150 tests/install-binary
 timeout 180 tests/install-pair
