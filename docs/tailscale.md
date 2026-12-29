@@ -914,3 +914,5 @@ tools/compare-bundle-record "$full" "$bundle_hash" 1106192 361782697 1 "$msi" "$
 2026-12-29。Linux x86-64 本体 `20438bf975fbdaac572aeb6ebde743984fb49d00c4c99bd25ed34b56e03cf6bb` で 1.106.6 arm64 の 337 番のみ許可。共有ページの 34 番を読み取る位置を通過。未対応 A64 ロード種別 `0xf9800021` で終了 255。公開状態不変、製品 0、サービス 1060、ファイル 3。
 
 2026-12-29。Linux x86-64 本体 `4db902ab5e63ba33917d31b31431fac20bdcfae792c50f8f80f3ce3cfa10c8b4`、1.106.6 amd64、承認した同じ 2 本。bcryptprimitives.dll 不在の報告は消えた。次の停止はゲストの先頭ページ実行拒否による未処理例外 0xc0000005。終了 255、公開状態は不変。製品 0 件、サービス 1060、ファイル 3。
+
+2026-12-29。Linux x86-64 本体 `e56390de8fb5319ec8559a591a4008446216d766c5c4ea0b92321a83dfdb8f79`。1.106.6 arm64 の単独承認で 337 を通過。599 の CheckServiceDependencies で `status=50 done=29 skipped=36 reason=dll-key-not-approved`。終了 1、公開状態不変、製品 0 件、サービス 1060、ファイル 3。別途検査した 599 の TSCA は PE32 x86 なので ARM64 プロセスでは承認していない。32 ビット実行と別プロセスの MSI 相互運用を要する。

@@ -2653,3 +2653,7 @@ Microsoft の [!kuser](https://learn.microsoft.com/en-us/windows-hardware/driver
 対象は Windows 11 Win64。Microsoft の [ProcessPrng、2025-07-14](https://learn.microsoft.com/en-us/windows/win32/seccng/processprng) と [BCryptGenRandom、2025-07-22](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom)、[Linux getrandom(2)](https://man7.org/linux/man-pages/man2/getrandom.2.html) を参照した。合成システムモジュール `bcryptprimitives.dll` に前者、`bcrypt.dll` にシステム推奨 RNG の後者を公開する。Windows のプロバイダーや認証取得状況との一致は未検証。
 
 初期化と同時にワーカーごとに独立した 16 KiB を getrandom で取得する。clone 後、seccomp 適用前のみ。短い取得と EINTR を処理して全量が揃うまで公開しない。イメージのガード値、CRT の rand、他プロセスとは別枠。渡し先の全範囲を検証し、消費後の領域を消去する。供給を繰り返さず、予算を超えたら BCrypt では STATUS_QUOTA_EXCEEDED、失敗を返す規約のない ProcessPrng では書き込み前に停止する。任意のプロバイダー指定や長時間セッションでの補充は未実装。暗号用途への適合や VPN 稼働を保証しない。
+
+### ARM64 のメモリ先読み
+
+Arm DDI 0602 の [PRFM 即値、2022-06](https://support.arm.com/documentation/ddi0602/2022-06/Base-Instructions/PRFM--immediate---Prefetch-Memory--immediate--)、[レジスター、2023-09](https://support.arm.com/documentation/ddi0602/2023-09/Base-Instructions/PRFM--register---Prefetch-Memory--register--)、[リテラル、2026-03](https://support.arm.com/documentation/ddi0602/2026-03/Base-Instructions/PRFM--literal---Prefetch-memory--literal--?lang=en)、[PRFUM、2024-03](https://support.arm.com/documentation/ddi0602/2024-03/Base-Instructions/PRFUM--Prefetch-Memory--unscaled-offset--) を参照。先読みの効果は実装依存。キャッシュを持たないインタープリターは PLD・PLI・PST 各 L1～L3 の KEEP と STRM で PC だけを進める。実際の読み取り、SP アラインメント検査、排他予約やガードページの変更を行わない。一般の LDR、拡張形式、書き戻しとの取り違えはエラーになるよう検査した。

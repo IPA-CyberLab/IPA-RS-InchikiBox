@@ -47,6 +47,10 @@ for arch in x86_64 aarch64; do
     change 328 '\x00\x20\0\0\x10\0\0\0' 'TLS directory size'
     if [[ $arch == aarch64 ]]; then
         change 1024 '\x01\0\0\xd4' 'unsupported A64' # svc
+        change 1024 '\x1f\x00\x80\xf9' 'unsupported A64 prefetch operation'
+        change 1024 '\x06\x00\x00\xd8' 'unsupported A64 prefetch operation'
+        change 1024 '\x21\x04\x80\xf8' 'unsupported A64 load type'
+        change 1024 '\x21\x08\xa0\xf8' 'unsupported A64'
         change 1024 "\x50\x42\x18\xd5" "unsupported A64" # MSR CurrentEL
         change 1024 "\x10\x42\x38\xd5" "unsupported A64" # SPSel
         change 1024 '\x20\xe0\x3b\xd5' 'unsupported A64' # CNTPCT_EL0 is not exposed

@@ -101,6 +101,34 @@ static void wide_stacks(void) {
     stack_pool = extra_stack = 0;
     stack_pool_size = 0;
 }
+static void prefetch_hints(void) {
+    // Independent Arm assembly cases with both offsets at their limits.
+    // The register operands intentionally point outside guest mappings.
+    static const u32 words[] = {0xf9800021, 0xf9bfff65, 0xf8a27bf4, 0xf8a2c8ab, 0xf8a15841,
+                                0xf8a1f8b2, 0xf890002c, 0xf88ff3e0, 0xd8002001, 0xd8fff010};
+    arm = 1;
+    u64 original[32];
+    for (unsigned i = 0; i < 32; ++i)
+        original[i] = reg[i] = ~0ul - i * 16;
+    reservation = STACK;
+    exclusive_bytes = 8;
+    for (unsigned i = 0; i < sizeof words / sizeof words[0]; ++i)
+        for (unsigned op = 0; op < 24; ++op) {
+            if ((op & 6) == 6)
+                continue;
+            pc = fault_pc = exe.va;
+            u32 before = arm_nzcv();
+            encode(exe.bytes, 4, (words[i] & ~31u) | op);
+            step_arm();
+            CHECK(!pending_trap && pc == exe.va + 4 && arm_nzcv() == before);
+            CHECK(exclusive_bytes == 8 && reservation == STACK);
+            for (unsigned j = 0; j < 32; ++j)
+                CHECK(reg[j] == original[j]);
+        }
+    memset(reg, 0, sizeof reg);
+    exclusive_bytes = arm = 0;
+    reservation = 0;
+}
 static void privilege_reads(void) {
     arm = 1;
     for (unsigned i = 0; i < 32; ++i) {
@@ -190,6 +218,7 @@ void boot(void) {
     arm = 0;
     feature_view();
     wide_stacks();
+    prefetch_hints();
     privilege_reads();
     near_returns();
     pc = exe.va;

@@ -88,10 +88,19 @@ static void step_arm(void) {
             set_fpcr(zr(d));
         return;
     }
+    // PRFM (unsigned immediate, extended register, literal) and PRFUM.
+    // The interpreter has no prefetch cache. A hint never reads memory,
+    // changes a reservation, checks SP alignment or consumes a guard.
+    if ((op & 0xffc00000) == 0xf9800000 || (op & 0xffe04c00) == 0xf8a04800 ||
+        (op & 0xff000000) == 0xd8000000 || (op & 0xffe00c00) == 0xf8800000) {
+        // PLD, PLI, PST for L1..L3, KEEP or STRM. Extensions such as
+        // SLC and range prefetch need their own feature negotiation.
+        if (d >= 24 || (d & 6) == 6)
+            fail("unsupported A64 prefetch operation", op);
+        return;
+    }
     if ((op & 0x3f000000) == 0x18000000) { // LDR / LDRSW (literal), base is this PC.
         unsigned kind = op >> 30, bytes = kind == 1 ? 8 : 4;
-        if (kind == 3)
-            fail("unsupported A64 PRFM literal", op);
         const u8 *p = cpu_access(here + 4 * sext(op >> 5, 19), bytes, R);
         if (!p)
             return;

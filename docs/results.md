@@ -2936,3 +2936,7 @@ bd6b4dc7 の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/ac
 2026-12-29。Linux x86-64、`tests/random-bytes`。x64・ARM64 とも通常と自作の境界試験で動的 DLL 解決、ゼロ長、連続 3 回各 257 バイトの相違、両端、失敗後の残量、完全消費を確認。乱数列そのものは出力しない。`tests/systems.c` は疑似入力のみで短い取得、割り込み、異常終了、失敗時と消費後の消去、長さの切り詰め拒否を検査。既存のハッシュ、インストーラー、隔離と 4 セッションを再確認。ARM64 Linux はここではクロスビルドのみ。
 
 [77649525 の Windows Server 2025](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319741890) で threadspace は `reserve=101 commit=111`、editclock は最初の自作テキスト準備の段階 23 で失敗。他の試験と切り離して記録する。クリップボードの一時的な利用不可を想定し、同試験の出力ゼロ・作業ファイルなしの場合のみ既存の最大 3 試行に含めた。毎回同じハッシュの PE を使い、失敗が続く場合と部分出力は検査失敗。原因は未確定。
+
+2026-12-29。Linux x86-64 で `tests/cpu.c` の PRFM / PRFUM の 10 例各 18 指定を検査。独立に組み立てた `prfm pldl1strm, [x1]` を含め、未割当先と非整列 SP でもレジスター、NZCV と排他予約を維持した。`tests/negative` で対象外の先読み種別・レジスター形式と不正な書き戻しも拒否。両ゲストで自作の同時 4 セッションと DLL 試験を再確認、ARM64 Linux はローカルでクロスビルドまで。
+
+別途 [77649525 の Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319742261) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52470196376/job/162319742354) はいずれも成功。両機で両ゲストのスレッド予約、コミット、アクションからの待機と通知、上限超過拒否、DLL 解放拒否、サービス 4 セッションのスコープ検査を確認。
