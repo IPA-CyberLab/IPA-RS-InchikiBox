@@ -276,6 +276,8 @@ static int msi_table_set(MsiPlan *plan) {
                               msi_same(name, MSI_LITERAL("MsiFileHash")))) ||
             (plan->remove_files && msi_same(name, MSI_LITERAL("RemoveFile"))) ||
             (plan->remove_registry && msi_same(name, MSI_LITERAL("RemoveRegistry"))) ||
+            (plan->shortcuts && (msi_same(name, MSI_LITERAL("Shortcut")) ||
+                                msi_same(name, MSI_LITERAL("Icon")))) ||
             (plan->create_folders && msi_same(name, MSI_LITERAL("CreateFolder"))) ||
             msi_same(name, MSI_LITERAL("Binary")) || msi_inactive_table(plan, name))
             continue;

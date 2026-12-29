@@ -1,3 +1,9 @@
+static int msi_cache_parent(MsiPlan *p) {
+    static const Name directory = {u"Installer"};
+    if (!p->cache_folder)
+        p->cache_folder = msi_stage(p, 0, &directory, 0);
+    return p->cache_folder;
+}
 // Keep the original database as a read-only local source in the same
 // volume generation as its files and service. This profile only handles
 // per-machine products hidden from the interactive Add/Remove list.
@@ -19,8 +25,7 @@ static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
             return 50;
         memcpy(record->fields[i].ch, field.s, 2 * field.n);
     }
-    static const Name directory = {u"Installer"};
-    if (!msi_stage(p, 0, &directory, 0))
+    if (!msi_cache_parent(p))
         return 1603;
     u8 *row = p->batch.data + p->batch.n;
     if (!msi_stage(p, 0, &product_cache, 0))

@@ -120,7 +120,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef COST_PHASE
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#ifdef SELECTED_CLIENT
+#ifdef SHORTCUT_FILES
+#define PACKAGE_X64 "{23017835-B88E-483A-A93C-4702FAC87543}"
+#define PACKAGE_A64 "{DB5508AA-7D66-43C3-8D9D-BED0A6ED2950}"
+#elif defined(SELECTED_CLIENT)
 #define PACKAGE_X64 "{69E949A3-024C-4827-9911-823FB558747A}"
 #define PACKAGE_A64 "{FDB9CF29-FE65-40BE-923B-70C35682A4D2}"
 #elif defined(FRESH_FOLDERS)
@@ -373,8 +376,15 @@ static void rows(int arm) {
 #ifdef FRESH_FOLDERS
                                           "HOLD", "APPDIR", "Pending",
 #endif
+#ifdef SHORTCUT_FILES
+                                          "MENU", "TARGETDIR", "Programs",
+                                          "AUTORUN", "TARGETDIR", "StartUp",
+#endif
                                           "APPDIR",    "TARGETDIR", "GuestApp:."};
     TABLE(Directory, folders);
+#ifdef SHORTCUT_FILES
+#include "../msishortcut/tables.h"
+#endif
 #ifdef FRESH_FOLDERS
     static const Col RemoveFile[] = {
         {"FileKey", 0x2d48}, {"Component_", 0x0d48}, {"FileName", 0x1fff},
@@ -565,6 +575,9 @@ static void rows(int arm) {
         "RemoveFiles", 0, "3500",
         "RemoveFolders", 0, "3600",
         "CreateFolders", 0, "3700",
+#endif
+#ifdef SHORTCUT_FILES
+        "CreateShortcuts", 0, "4500",
 #endif
         "PublishFeatures", 0, "6300",
         "ProcessComponents", 0, "1600",

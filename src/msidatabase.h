@@ -166,7 +166,7 @@ static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
     u32 status;
     if (!fetch)
         status = sql_metadata(v, row, a[1]);
-    else if (msi_same(v->table->name, MSI_LITERAL("Binary")) && msi_binary_layout(v->table))
+    else if (msi_stream_table(v->table) && msi_binary_layout(v->table))
         status = msi_binary_row(v, row, v->cursor);
     else
         status = sql_row(v, row, v->cursor);

@@ -2894,3 +2894,9 @@ Windows Installer 5.0 の [ProcessComponents](https://learn.microsoft.com/en-us/
 ### ローカルファイルへのシェルリンク
 
 [MS-SHLLINK 10.0、2025-11-21](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/16cb4ca1-9339-4d0c-a68d-bf1d6cc0f943) の [Header](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/c3376b21-0931-45e4-b2fc-a48ac0e60d15)、[LinkInfo](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/6813269d-0cc8-4be2-933f-e96e8e3412dc)、[VolumeID](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/b7b3eea7-dbff-4275-bd58-83ba3f12d87a)、[StringData](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/17b69472-0f34-4bcf-b290-eccdb8de224b) から `src/shelllink.h` を実装。ゲスト C ドライブの固定ディスク、空ラベルでパスを ANSI と Unicode の両方に記録する。ターゲットは現在 ASCII で損失なく表せるパスに限定し、説明、作業ディレクトリ、引数、アイコン位置には UTF-16 を使う。時刻は未設定。UNC、代替ストリーム、親への移動、不正な UTF-16、容量不足は書き込み前に拒否。シリアライズだけで起動権限は付与しない。広告ショートカットと追跡情報は未実装。
+
+### 導入時のローカルショートカット
+
+Windows Installer 5.0 の [CreateShortcuts](https://learn.microsoft.com/en-us/windows/win32/msi/createshortcuts-action)、[Shortcut](https://learn.microsoft.com/en-us/windows/win32/msi/shortcut-table)、[Icon](https://learn.microsoft.com/en-us/windows/win32/msi/icon-table) に基づき、選択済みファイルを参照する非広告リンクを作成。インストール操作の該当時点で対象、引数、作業先を確定する。リンク先は原価計算でローカルになった File 行の完全パスに限り、作業先は計算済みフォルダーに限定。説明、表示方法、ボリューム番号、ファイルサイズとアイコン参照を記録する。同一キーの ICO は 1 個だけを共有する。Icon 表は Binary 表とは独立の名前空間に結び、実行イメージの許可対象にしない。
+
+[ICO のファイル構造](https://devblogs.microsoft.com/oldnewthing/20101018-00/?p=12513) はディレクトリと各画像の範囲を確認し、画像自体はデコードしない。ICO は 1 MiB・64 項目まで。PE 内アイコンや表示リソースの指定は未対応。リンクと ICO は同一の私有ボリュームの範囲内で、選択 CAB メンバーの後、仲介側の原本キャッシュの前に格納する。容量、重複、親ディレクトリ、登録の検証を経て一括確定。スタートアップフォルダー内のリンクを作っても、起動権限や自動実行は付与しない。

@@ -4,6 +4,12 @@ typedef struct {
     Name target, source;
     unsigned resolving, resolved, include;
 } MsiFolder;
+// Each attachment is either a range of serialized bytes in content or
+// a checked Icon stream from the same immutable catalog.
+typedef struct {
+    Name name;
+    unsigned start, size, stream, key;
+} MsiAttachment;
 typedef struct {
     MsiSession *session;
     MsiData *db;
@@ -14,6 +20,8 @@ typedef struct {
     const char *action_stop; // local diagnostic literals only, never MSI input
     unsigned chosen_features, clients, publish_features;
     unsigned remove_files, remove_registry, create_folders;
+    unsigned shortcuts, cache_folder, additions, added_bytes, content_bytes;
+    MsiAttachment extra[FileCount];
     unsigned selected, bytes, compressed, archive, registration, cache_bytes, write_mask;
     u64 enabled;
     u8 content[FileBytes];
@@ -424,6 +432,15 @@ static int msi_plan_files(MsiPlan *p) {
             return 0;
         p->write_mask = mask == (1u << files->rows) - 1 ? 0 : mask;
         p->bytes = retained;
+    }
+    if (p->additions && (!p->archive || !p->costed || !p->registration))
+        return 0;
+    for (unsigned i = 0; i < p->additions; i++) {
+        MsiAttachment *file = p->extra + i;
+        u8 *entry = p->batch.data + p->batch.n;
+        if (!file->size || !msi_stage(p, 0, &file->name, file->size))
+            return 0;
+        encode(entry, 2, DeployArchive);
     }
     return mask && p->batch.b;
 }

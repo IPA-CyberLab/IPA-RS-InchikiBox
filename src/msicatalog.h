@@ -140,8 +140,11 @@ static int msi_binary_layout(const MsiTable *t) {
            (t->columns[0].type & 0xff00) == 0x2d00 && (t->columns[0].type & 255) &&
            t->columns[1].type == 0x0900;
 }
+static int msi_stream_table(const MsiTable *t) {
+    return msi_same(t->name, MSI_LITERAL("Binary")) || msi_same(t->name, MSI_LITERAL("Icon"));
+}
 static u32 msi_catalog_read(MsiCatalog *s, MsiData *db, MsiTable *t) {
-    int binary = msi_same(t->name, MSI_LITERAL("Binary"));
+    int binary = msi_stream_table(t);
     if (binary && !msi_binary_layout(t))
         return MsiInvalid;
     for (unsigned k = 0; k < t->count; k++)

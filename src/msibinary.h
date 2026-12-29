@@ -1,10 +1,11 @@
-// Read-only Binary.Name -> Binary.<Name> binding. Neither enumerating a
-// row nor reading its stream grants permission to load or run the object.
-static u32 msi_binary_source(MsiData *db, MsiText key, unsigned *source, unsigned *size) {
+// A key in Icon never resolves a Binary stream or grants image loading
+// permissions. Both object tables use their own literal stream prefix.
+static u32 msi_object_source(MsiData *db, MsiText key, int icon, unsigned *source,
+                             unsigned *size) {
     *source = *size = 0;
     if (!msi_external || db != msi_books + MsiBooks)
         return 50;
-    MsiTable *t = msi_table(db, MSI_LITERAL("Binary"));
+    MsiTable *t = msi_table(db, icon ? MSI_LITERAL("Icon") : MSI_LITERAL("Binary"));
     if (!t)
         return 2;
     u32 status = msi_catalog_load(msi_external, db, t);
@@ -15,7 +16,7 @@ static u32 msi_binary_source(MsiData *db, MsiText key, unsigned *source, unsigne
         i++;
     if (i == t->rows)
         return 2;
-    MsiText prefix = MSI_LITERAL("Binary.");
+    MsiText prefix = icon ? MSI_LITERAL("Icon.") : MSI_LITERAL("Binary.");
     u16 full[62], encoded[31];
     if (key.n > 62 - prefix.n)
         return 206;
@@ -29,8 +30,12 @@ static u32 msi_binary_source(MsiData *db, MsiText key, unsigned *source, unsigne
         return status;
     if (*source <= MsiLocalStreams || *source > MsiLocalStreams + MsiExternalStreams)
         return MsiInvalid;
-    msi_external->streams[*source - MsiLocalStreams - 1].binary = 1;
+    if (!icon)
+        msi_external->streams[*source - MsiLocalStreams - 1].binary = 1;
     return 0;
+}
+static u32 msi_binary_source(MsiData *db, MsiText key, unsigned *source, unsigned *size) {
+    return msi_object_source(db, key, 0, source, size);
 }
 static u32 msi_binary_row(MsiSelect *v, MsiObject *row, unsigned r) {
     MsiText name = v->db->strings[msi_raw(v->table, r, 0)];
@@ -41,7 +46,8 @@ static u32 msi_binary_row(MsiSelect *v, MsiObject *row, unsigned r) {
             status = msi_put_text(row, i + 1, name);
         } else {
             if (!source) {
-                status = msi_binary_source(v->db, name, &source, &size);
+                int icon = msi_same(v->table->name, MSI_LITERAL("Icon"));
+                status = msi_object_source(v->db, name, icon, &source, &size);
                 if (status)
                     return status;
             }

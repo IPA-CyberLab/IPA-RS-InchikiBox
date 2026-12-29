@@ -138,6 +138,7 @@ static u32 msi_cost_sequence(MsiPlan *plan) {
     return msi_plan_error("file-sequence", 50);
 }
 #include "msifresh.h"
+#include "msishortcuts.h"
 // Form the service transaction from the active suffix. Preserve the
 // original order of required actions. A condition may suppress a row,
 // never the checks on required actions or the tables that support them.
@@ -179,6 +180,11 @@ static u32 msi_service_script(MsiPlan *p) {
                 registered |= msi_same(name, MSI_LITERAL("RegisterProduct"));
                 p->order[output++] = row;
             }
+        } else if (msi_same(name, MSI_LITERAL("CreateShortcuts"))) {
+            if (!initialized || !files_planned || registered || !fresh || p->shortcuts)
+                status = 50;
+            else
+                status = msi_plan_shortcuts(p);
         } else if (msi_same(name, MSI_LITERAL("ProcessComponents")) ||
                    msi_same(name, MSI_LITERAL("UnpublishFeatures")) ||
                    msi_same(name, MSI_LITERAL("PublishFeatures")) || msi_fresh_step(name)) {
@@ -329,10 +335,6 @@ static u32 msi_run_install(MsiSession *session) {
     if (plan.archive) {
         if (plan.bytes > archive_capacity)
             return 112;
-        // A cache that cannot be registered with the selected members
-        // fails the whole transaction, as in the broker's preflight.
-        if (plan.cache_bytes > archive_capacity - plan.bytes)
-            return msi_plan_error("package-cache", 1603);
         return msi_write_archive(&plan, plan.write_mask);
     }
     // Preflight has no side effects. At the commit point the broker repeats

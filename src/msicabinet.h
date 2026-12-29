@@ -214,17 +214,42 @@ static u32 msi_selection_block(void *arg, unsigned offset, const u8 *data, unsig
     }
     return 0;
 }
+static u32 msi_write_attachments(MsiPlan *p, MsiProgress *progress) {
+    u8 buffer[4096];
+    for (unsigned i = 0; i < p->additions; i++) {
+        const MsiAttachment *f = p->extra + i;
+        if (!f->stream) {
+            if (f->start > p->content_bytes || f->size > p->content_bytes - f->start ||
+                msi_archive_block(progress, progress->offset, p->content + f->start, f->size))
+                return 1603;
+            continue;
+        }
+        for (unsigned pos = 0; pos < f->size;) {
+            unsigned n = f->size - pos;
+            if (n > sizeof buffer)
+                n = sizeof buffer;
+            if (msi_stream_piece(msi_external, f->stream - 1, pos, buffer, n) ||
+                msi_archive_block(progress, progress->offset, buffer, n))
+                return 1603;
+            pos += n;
+        }
+    }
+    return 0;
+}
 static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     if (!install_page)
         return 8;
     Message *m = &plan->batch;
     m->op = PrepareArchive;
     m->a = package_request;
-    unsigned total = plan->bytes + plan->cache_bytes;
+    if (plan->bytes > archive_capacity || plan->added_bytes > archive_capacity - plan->bytes ||
+        plan->cache_bytes > archive_capacity - plan->bytes - plan->added_bytes)
+        return 1603;
+    unsigned payload = plan->bytes + plan->added_bytes, total = payload + plan->cache_bytes;
     m->value = total;
     if (rpc(m))
         return 1603;
-    MsiProgress progress = {.total = plan->bytes};
+    MsiProgress progress = {.total = payload};
     if (mask) {
         MsiSelection choice = {.output = progress, .mask = mask};
         if (cab_extract(install_cabinet, msi_selection_block, &choice) ||
@@ -234,7 +259,9 @@ static u32 msi_write_archive(MsiPlan *plan, unsigned mask) {
     } else if (cab_extract(install_cabinet, msi_archive_block, &progress) ||
                progress.offset != plan->bytes)
         return 1603;
-    // The broker appends the exact locked source after the CAB payload.
+    if (msi_write_attachments(plan, &progress) || progress.offset != payload)
+        return 1603;
+    // The broker appends the exact locked source after files and links.
     // No worker bytes are accepted for the local installer database.
     while (progress.offset < total) {
         Message copy = {.op = CacheArchive, .a = package_request, .b = progress.offset};
