@@ -49,6 +49,10 @@ static void step_arm(void) {
     int sp = 0;
     if ((op & 0x7e000000) == 0x1e000000 && arm_float(op, d, n, m))
         return;
+    if ((op & 0xffffffe0u) == 0xd5384240) { // MRS Xt, CurrentEL is undefined at EL0.
+        pending_trap = GuestIllegal;
+        return;
+    }
     if ((op & 0xffffffe0u) == 0xd53be000 || (op & 0xffffffe0u) == 0xd53be040) {
         // CNTFRQ_EL0 and CNTVCT_EL0 refer to the same virtual clock as QPC.
         u64 value = op & 64 ? cpu_ticks() : GuestFrequency;

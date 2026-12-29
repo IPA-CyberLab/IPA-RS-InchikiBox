@@ -7,6 +7,7 @@ static _Noreturn void fail(const char *s, u64 value) {
     quit(254);
 }
 #include "../src/memory.h"
+#include "../src/nt.h"
 #include "../src/apis.h"
 #include "../src/flags.h"
 #include "../src/context.h"

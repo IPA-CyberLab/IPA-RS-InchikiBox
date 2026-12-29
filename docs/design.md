@@ -2606,3 +2606,11 @@ AMD64 ゲストでは検証済みのロード構成が指す既定値に限り�
 [比較用リーダー](../src/cabinet-source.c) には外側の長さ上限 512 MiB、CAB の位置と長さ、1 始まりのメンバー番号、期待長、外側と内側の SHA-256 を明示する。通常の MSI 処理は従来の 256 MiB 制限と圧縮方式のまま。CAB のファイル名をホストのパスに使わず、外側の実行形式やスクリプトは解釈しない。所有者のみ読み出せる通常ファイルを共有ロックし、128 KiB ごとのダイジェストも保持する。全体の一致、末尾までの復号、該当部分の長さとダイジェストを確認後、`--copy` の場合だけ再読時にも各ブロックを照合しパイプへ送る。転送中の失敗を含め終了値の確認が必要。CPU 32 秒、仮想メモリ 32 MiB、seccomp 後の入出力は fd 0 の位置指定読み取り、fd 1 の書き込みに限定する。
 
 [MS-CAB v20110304 形式 1.3](https://download.microsoft.com/download/4/D/A/4DA14F27-B4EF-4170-A6E6-5B1EF85B1BAA/%5BMS-CAB%5D.pdf)、[FCIAddFile](https://learn.microsoft.com/en-us/windows/win32/api/fci/nf-fci-fciaddfile)、[MS-PATCH 14.0、2025-05-20](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-patch/cc78752a-b4af-4eee-88cb-01f4d8a4c2bf) の共通の符号化規則を参照した。[CAB 用の LZX](../src/lzx.h) は単一フォルダー、15～21 ビットの辞書、32 KiB フレーム、verbatim/aligned/非圧縮のブロック、差分符号長、距離履歴、E8 変換に対応。参照辞書を使う LZX DELTA、分割 CAB、任意の拡張や複数フォルダーは対象外。
+
+### ユーザー権限と未処理アクセス違反
+
+[Intel SDM 325462-090 MOV、8C](https://cdrdv2-public.intel.com/874240/325462-090-sdm-vol-1-2abcd-3abcd-4.pdf#page=1313) に沿い、x64 はコンテキストに保存する CS と同じ 0x33 を読む。レジスターの 16 ビット書き込みでは上位を保持し、32、64 ビットではゼロ拡張する。メモリは REX.W があっても 2 バイト全体を事前検査してから更新する。セグメントの変更は許可しない。
+
+[Arm DDI0601 2026-03、CurrentEL](https://support.arm.com/documentation/ddi0601/2026-03/AArch64-Registers/CurrentEL--Current-Exception-Level) の EL0 での MRS は UNDEFINED。宛先とフラグを保存し、ゲスト内で不正命令例外を配送する。ホストのシステムレジスターにはアクセスしない。Windows 11 ARM64 の例外種別と再開点は比較待ち。
+
+[EXCEPTION_RECORD](https://learn.microsoft.com/en-us/windows/desktop/api/winnt/ns-winnt-exception_record) のアクセス種別と拒否理由は、CPU が生成した時だけハンドラー呼び出し前に退避する。未処理の場合だけ固定名を出し、対象アドレスやバッファ内容を追加出力しない。公開の [ユーザー共有ページ](https://devblogs.microsoft.com/oldnewthing/20221216-00/?p=107598) はページ内のオフセットまで区別する。RaiseException が渡した任意の数値はこの分類に使わない。

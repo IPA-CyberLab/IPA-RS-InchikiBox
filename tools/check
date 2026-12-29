@@ -27,6 +27,7 @@ tests/page-permissions
 tests/guard-reload
 tests/lock-pool
 tests/fail-fast
+tests/denied-access
 timeout 100 tests/large-image
 timeout 150 tests/certtable-layout
 tests/counting

@@ -543,7 +543,7 @@ static void step_x64(void) {
     }
     // FF /0 and /1 have a 16-bit form. REX.W overrides 66h for
     // these arithmetic forms. Reject the other FF extensions below.
-    if (word && op != 0xff &&
+    if (word && op != 0xff && op != 0x8c &&
         (rex & 8 || (!direct && op != 0x81 && op != 0x83 && op != 0x85 && op != 0x89 &&
                      op != 0x8b && op != 0xc7 && op != 0xf7 && op != 0xd1 && op != 0xc1 &&
                      op != 0xd3 && op != 0x6b && op != 0x69 && op != 0x1af && op != 0x98 &&
@@ -662,6 +662,7 @@ static void step_x64(void) {
         case 0x89:
         case 0x8a:
         case 0x8b:
+        case 0x8c:
         case 0x8d:
         case 0xc6:
         case 0xc7:
@@ -743,6 +744,14 @@ static void step_x64(void) {
     }
     if (dst.rip)
         dst.addr += pc;
+    if (op == 0x8c) {
+        // A read of the same guest CS selector as CaptureContext.
+        // Only register destinations can widen, even with REX.W.
+        if (src != 1)
+            fail("unsupported x64 segment selector", src);
+        put(dst, dst.memory ? 2 : w, X64UserCs);
+        return;
+    }
     if (op == 0x1c7) {
         x64_cmpxchg_pair(dst, ext, w);
         return;

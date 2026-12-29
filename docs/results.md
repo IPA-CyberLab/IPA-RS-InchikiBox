@@ -2918,3 +2918,5 @@ IPv6 の経路を含む先行の iphelper は [Windows Server 2025 x64 deb293a9]
 ### 単体版と一括配布版のオフライン比較
 
 2026-12-29、Linux x86-64。`tools/unit` の対象のうち mszip、lzx、compound を個別に実行して成功。長さ 16 の符号、反復符号 19 の過長・入れ子拒否、辞書一周、フレーム間の参照、終端・切断、E8 変換前の履歴と通常 MSI での LZX 拒否を確認。`tests/installer-pin`、`tests/archive-input`、`tests/bundle-record` の順に実行。自作の 2 種の 9728 バイト MSI の照合と、各 8 件の拒否に成功。通常ファイル出力、別名、媒体破損、メンバー外の破損も拒否。比較リーダーは aarch64 にクロスビルドのみ。物理 ARM64 はこの時点で未検証。Tailscale 媒体による比較、導入失敗と再現手順は [専用記録](tailscale.md) を参照。
+
+2026-12-29。Linux x86-64、`tools/unit` の cpu、frames、vectored と `tests/denied-access`。x64 の全 16 レジスターで 3 幅、アクセス境界、ARM64 の全 32 宛先を確認。`tests/userlevel` は x64 が `value=3 exceptions=0 code=0 args=0 flags=0`、ARM64 が `value=85 exceptions=1 code=3221225501 args=0 flags=0`。両方で読取り、書込み、未処理の例外と任意引数の非表示に成功。[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52464413872/job/162300808373) の userlevel、callret も同じ x64 の結果。Linux ARM64 本体はクロスビルドのみ、実機は別記。`tests/handlers`、`tests/condition-flags`、`tests/runtime-values`、`tests/install-pair`、`tests/install-dll --guarded` と 4 セッションの隔離試験に成功。

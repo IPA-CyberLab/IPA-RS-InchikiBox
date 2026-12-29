@@ -1,0 +1,37 @@
+#!/bin/bash
+# Public selectors and exception metadata. Keep the rejected pointer private.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for fixture in denial userlevel; do
+    (cd "tests/$fixture" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+refuse() {
+    local rc=0
+    timeout 10 build/inchiki --args "$1" "tests/denial/$arch.exe" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/out ]]
+    grep -Fq 'unhandled guest exception 0x00000000c0000005' "$work/err"
+    if [[ -n $2 ]]; then
+        grep -Fxq "inchiki: access denied $2" "$work/err"
+    elif grep -Fq 'access denied' "$work/err"; then
+        exit 1
+    fi
+    if grep -Fiq 6677889910 "$work/err"; then exit 1; fi
+}
+for arch in x86_64 aarch64; do
+    wanted='value=3 exceptions=0 code=0 args=0 flags=0'
+    if [[ $arch == aarch64 ]]; then
+        wanted='value=85 exceptions=1 code=3221225501 args=0 flags=0'
+    fi
+    timeout 10 build/inchiki "tests/userlevel/$arch.exe" </dev/null >"$work/out" 2>"$work/err"
+    printf %s "$wanted" | cmp - "$work/out"
+    [[ ! -s $work/err ]]
+    refuse r 'read guest address'
+    refuse n 'write guest address null-page'
+    refuse s 'write guest address shared-user-data+0x0000000000000008'
+    refuse p 'write page permission'
+    refuse f ''
+    echo "$arch $wanted, four access failures and a software exception passed"
+done

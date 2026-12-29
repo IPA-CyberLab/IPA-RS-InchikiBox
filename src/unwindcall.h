@@ -14,12 +14,7 @@ static void report_fast_fail(u64 reason) {
         say(" reason=");
         hex(reason);
     }
-    if (attach_issue.active && attach_issue.service && attach_issue.service <= ApiCount) {
-        say(" last-error=");
-        say(services[attach_issue.service - 1].name);
-        say("/");
-        hex(attach_issue.code);
-    }
+    report_attach_error();
     say("\n");
 }
 // Public direct call: unlike dispatch_exception this returns a disposition

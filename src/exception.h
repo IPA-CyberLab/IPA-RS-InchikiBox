@@ -95,10 +95,44 @@ static void continue_guest(const u8 *ctx) {
     exclusive_bytes = 0;
 }
 #include "seh.h"
+// Only name the access kind and the guest range. Snapshot the host-side
+// classification before invoking any guest handler, including nested ones.
+typedef struct {
+    const char *range;
+    u64 kind, address;
+} FaultReport;
+static void report_attach_error(void) {
+    if (attach_issue.active && attach_issue.service && attach_issue.service <= ApiCount) {
+        say(" last-error=");
+        say(services[attach_issue.service - 1].name);
+        say("/");
+        hex(attach_issue.code);
+    }
+}
+static void report_denial(FaultReport fault) {
+    if (!fault.range)
+        return;
+    diagnostic("inchiki: access denied ", 1);
+    say(fault.kind == 8 ? "execute " : fault.kind ? "write " : "read ");
+    say(fault.range);
+    if (fault.address < Page)
+        say(" null-page");
+    else if (fault.address - 0x7ffe0000ul < Page) {
+        // Only the offset in the public Windows user data page.
+        say(" shared-user-data+");
+        hex(fault.address - 0x7ffe0000ul);
+    }
+    report_attach_error();
+    say("\n");
+}
 static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *parameters, u64 address,
                                u64 ip, u64 sp, u64 parent) {
     if ((flags & ~0x81u) || count > 15 || (count && !parameters))
         fail("invalid RaiseException parameters", count);
+    FaultReport denial = {0};
+    if ((code == GuestAccess || code == GuestGuard) && count == 2 &&
+        parameters == (const u8 *)access_parameters)
+        denial = (FaultReport){access_reason, access_parameters[0], access_parameters[1]};
     if (++exception_depth > 4)
         fail("nested exception limit", code);
     u64 base = STACK_AT(running);
@@ -146,9 +180,11 @@ static void dispatch_exception(u32 code, u32 flags, u32 count, const u8 *paramet
             finish_process(code);
         }
     }
-    if (!handled)
+    if (!handled) {
+        report_denial(denial);
         fail(code == GuestDivide ? "unhandled x64 divide exception" : "unhandled guest exception",
              code);
+    }
     if (flags & 1u) {
         if (code == 0xc0000025u)
             fail("cannot resume noncontinuable exception", code);

@@ -45,6 +45,8 @@ for arch in x86_64 aarch64; do
     change 328 '\x00\x20\0\0\x10\0\0\0' 'TLS directory size'
     if [[ $arch == aarch64 ]]; then
         change 1024 '\x01\0\0\xd4' 'unsupported A64' # svc
+        change 1024 "\x50\x42\x18\xd5" "unsupported A64" # MSR CurrentEL
+        change 1024 "\x50\x42\x38\xd5" "unhandled guest exception 0x00000000c000001d"
         change 1024 '\x20\xe0\x3b\xd5' 'unsupported A64' # CNTPCT_EL0 is not exposed
         change 1024 '\x40\xe0\x1b\xd5' 'unsupported A64' # cannot write the virtual counter
         change 1024 "\x00\x1c\x00\x4e" "reserved A64 element width"
@@ -80,6 +82,10 @@ for arch in x86_64 aarch64; do
         change 1024 "\x66\x66\x2e\x0f\x1f\xc8" "unsupported extended nop"
         change 1024 "\x0f\xae\x15\0\0\0\0\0\0\0\0" "unsupported MXCSR control" # unmask traps
         change 1024 "\xcc" "unhandled guest exception" # INT3
+        change 1024 "\x8c\xc0" "unsupported x64 segment selector" # ES
+        change 1024 "\x44\x8c\xc8" "unsupported x64 segment selector"
+        change 1024 "\xf0\x8c\x08" "unsupported x64 LOCK opcode"
+        change 1024 "\x8e\xc8" "unsupported x64 instruction"
         change 1024 "\x66\x0f\x38\x17\x00" "unsupported x64 SIMD opcode" # PTEST
         change 1024 "\x66\x0f\x3a\x10\x00" "unsupported x64 SIMD opcode"
         change 1024 "\x66\x0f\x38\x00\x05\x01\x00\x00\x00" "unaligned x64 SIMD"

@@ -14,6 +14,54 @@ static _Noreturn void fail(const char *s, u64 x) {
         if (!(x))                                                                                  \
             quit(__LINE__);                                                                        \
     } while (0)
+static void privilege_reads(void) {
+    arm = 1;
+    for (unsigned i = 0; i < 32; ++i) {
+        pc = fault_pc = exe.va;
+        reg[i] = 0xa5;
+        encode(exe.bytes, 4, 0xd5384240 | i);
+        step_arm();
+        CHECK(pending_trap == GuestIllegal && reg[i] == 0xa5 && pc == exe.va + 4);
+        pending_trap = 0;
+        reg[i] = 0;
+    }
+    arm = 0;
+    u32 saved = x64_status();
+    for (unsigned id = 0; id < 16; ++id) {
+        for (unsigned size = 0; size < 3; ++size) {
+            unsigned at = 0;
+            pc = fault_pc = exe.va;
+            if (size == 0)
+                exe.bytes[at++] = 0x66;
+            if (id >= 8 || size == 2)
+                exe.bytes[at++] = (size == 2 ? 0x48 : 0x40) | (id >> 3);
+            exe.bytes[at++] = 0x8c;
+            exe.bytes[at++] = 0xc8 | (id & 7);
+            reg[id] = ~0ul;
+            step_x64();
+            CHECK(!pending_trap && pc == exe.va + at && x64_status() == saved);
+            CHECK(reg[id] == (size == 0 ? 0xffffffffffff0033ul : 0x33));
+        }
+        reg[id] = 0;
+    }
+    pc = fault_pc = exe.va;
+    encode(exe.bytes, 3, 0x088c48); // REX.W MOV [RAX], CS writes only m16.
+    reg[0] = STACK + 1;
+    save(STACK, 8, ~0ul);
+    step_x64();
+    CHECK(!pending_trap && load(STACK, 8) == 0xffffffffff0033fful);
+    handler_count = 1;
+    pc = fault_pc = exe.va;
+    reg[0] = STACK + StackSize - 1;
+    save(reg[0], 1, 0x42);
+    step_x64();
+    CHECK(pending_trap == GuestAccess && access_parameters[0] == 1 &&
+          access_parameters[1] == reg[0]);
+    CHECK(load(reg[0], 1) == 0x42 && x64_status() == saved);
+    pending_trap = handler_count = 0;
+    reg[0] = 0;
+    save(STACK, 8, 0);
+}
 static void near_returns(void) {
     u32 saved = x64_status();
     for (unsigned extra = 0; extra <= 0xffff; ++extra) {
@@ -52,6 +100,7 @@ void boot(void) {
     CHECK(pending_trap == GuestFailFast && pc == exe.va + 4);
     pending_trap = 0;
     arm = 0;
+    privilege_reads();
     near_returns();
     pc = exe.va;
     encode(exe.bytes, 2, 0x29cd);

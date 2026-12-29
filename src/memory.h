@@ -98,9 +98,12 @@ enum {
     GuestBreakpoint = 0x80000003u,
     GuestFailFast = 0xc0000409u,
     GuestAccess = 0xc0000005u,
+    GuestIllegal = 0xc000001du,
     GuestDivide = 0xc0000094u
 };
+enum { X64UserCs = 0x33 };
 static u32 pending_trap;
+static const char *access_reason;
 static u64 access_parameters[2];
 static unsigned handler_count, has_scopes;
 static u64 top_filter;
@@ -127,6 +130,7 @@ static u8 *address_fault(const char *reason, u64 addr, int mode, int cpu) {
         return 0;
     if (!cpu || (!handler_count && !top_filter && !has_scopes))
         fail(reason, addr);
+    access_reason = reason;
     return memory_exception(GuestAccess, addr, mode);
 }
 static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
@@ -197,6 +201,7 @@ static u8 *resolve_address(u64 addr, u64 n, int mode, int cpu) {
                 virtual_pages[i].protect &= ~GuardPage;
                 if (!handler_count && !top_filter && !has_scopes)
                     fail("unhandled guard page", addr);
+                access_reason = "guard page";
                 return memory_exception(GuestGuard, addr, mode);
             }
             return address_fault("private page permission", addr, mode, cpu);
