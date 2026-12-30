@@ -3845,3 +3845,7 @@ Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-30 に [NtDeviceIoControl
 - 同期で開いた自作装置の `NtReadFile`、`NtWriteFile`、`NtDeviceIoControlFile` にイベントを指定できる。オフセット上位 32 ビットとは別に要求時のイベント番号を送り、返信では同じ欄を通常の完了通知で上書きする。仲介側は通常のファイル転送と同じ検査で、要求元のイベント種別と変更権限を確認する。
 - キューに入る前の拒否ではイベント、`IO_STATUS_BLOCK` とファイル位置を維持する。受理時にイベントをリセットし、ドライバーの完了結果と長さを検査してから、エラー完了も含めてイベントを通知する。完了まで発行元の 1 チャネルは次の要求に進めず、SYS 側へイベントやホストのポインターは渡らない。
 - 閉鎖済み、種別違いはこの実装では `STATUS_INVALID_HANDLE`、変更権限不足は `STATUS_ACCESS_DENIED` とした。Windows のエラー時の通知順、ハンドル種別ごとの厳密な NTSTATUS は未照合。保留するドライバー、装置の非同期オープン、APC、実機割り込み、DMA は対象外。
+
+### 24 ビット画像を複製した後の描画
+
+2026-12-30 に Windows 11 用の [CopyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-copyicon) と上記の GetIconInfo、DrawIconEx を対象に試験。24 ビット指定で直接作ったアイコンの画像がマスクだけになった場合、複製には GetIconInfo が返すのと同じ 32 ビットの色面を持たせる。元の構造体のフラグを引き継ぐと、複製側でも半透明や反転を判別できない。通常の色面と単色の複製手順は変えない。

@@ -4114,3 +4114,7 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 
 - 手元の Linux x86-64 で `tools/host && tests/devices && tests/driver-service`。自作 [client.exe と volume.sys](../tests/buffered/SHA256SUMS) は x64 同士、ARM64 同士、両方向の組み合わせで無出力・終了 0。複製した装置ハンドル、手動と自動リセット、閉じたイベント、待機専用、未対応の要求、ドライバー固有のエラーを検査した。初回は追加した書き込みを残して既存の再オープン試験が手順 70 で停止。イベント付きの復元書き込みを追加し、元の再読込検査も通過した。サーバーでの起動停止とハンドル再利用も各組で通過。
 - 単体試験 `irp`、`handletable` は別チャネルのイベント番号を渡した場合、先にシグナル状態であったイベントの再設定、64 ビット位置、イベントなしの次の要求を検査。`tests/wait-packets`、`tests/packet-rights`、`tests/native-dequeue`、`tests/file-ranges`、`tests/private-transfers`、`tests/install-coupled` も通過した。物理 ARM64 ホスト、Windows の実機ドライバーとの比較、顧客間隔離全体は未検証。
+
+### 複製したアイコンの描画（2026-12-30）
+
+[49f5e7ff の Windows Server 2025 x64 記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52820755327/job/163505599400) では日本語 MSI の差は解消。残った `icontransfer` の 6 項目は、直接生成した 24 ビットアイコンを複製後に描いた画素だった。修正後に手元の両 ISA で `tests/native-entrypoints --icons` の 5 本 449 項目が同じ x64 記録と一致。`scaled` は元を破棄した後の複製の色を個別に照合する。Windows 11 ARM64 の改訂版の記録は未照合。

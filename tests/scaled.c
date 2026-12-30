@@ -73,6 +73,20 @@ static void icon_budget(void) {
         CHECK(!data[i]);
     CHECK(remove_gdi(edge->id) && remove_gdi(reuse->id));
     pixel_capacity = PixelBytes;
+    icon = allocate_icon(2, 1, 32);
+    CHECK(icon);
+    icon->mask_only = 1;
+    icon_store(icon, 0, 0, 0x123456);
+    icon_store(icon, 1, 1, 0x654321);
+    handle = icon->id;
+    u64 duplicate = graphics_api(ApiCopyIcon, &handle);
+    PrivateIcon *copy = icon_by_id(duplicate);
+    CHECK(copy && copy != icon && !copy->mask_only && !copy->alpha);
+    CHECK(icon_pixel(icon, 1, 2, 0xfedcba) == 0xfedcba);
+    CHECK(graphics_api(ApiDestroyIcon, &handle));
+    CHECK(icon_pixel(copy, 0, 2, 0xfedcba) == 0 && icon_pixel(copy, 1, 2, 0xfedcba) == 0xffffff);
+    CHECK(icon_pixel(copy, 0, 3, 0xfedcba) == 0 && icon_pixel(copy, 1, 3, 0xfedcba) == 0x012345);
+    CHECK(graphics_api(ApiDestroyIcon, &duplicate));
 }
 static void screen_transfer(void) {
     init_dc(&view, 15, 9);

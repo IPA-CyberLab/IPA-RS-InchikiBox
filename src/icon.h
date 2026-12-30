@@ -182,9 +182,17 @@ static u64 icon_handle(unsigned id, const u64 *a) {
     PrivateIcon *copy = allocate_icon(icon->width, icon->height, icon->bits);
     if (!copy)
         return error(8);
-    copy->alpha = icon->alpha;
-    copy->mask_only = icon->mask_only;
-    memcpy(icon_image(copy), icon_image(icon), icon_bytes(count));
+    if (icon->mask_only) {
+        // CopyIcon materializes the same compatible color plane exposed
+        // by GetIconInfo, even when the original lacks an XOR plane.
+        for (unsigned i = 0; i < count; ++i) {
+            u32 mask = icon_mask(icon, i);
+            icon_store(copy, i, mask, mask);
+        }
+    } else {
+        copy->alpha = icon->alpha;
+        memcpy(icon_image(copy), icon_image(icon), icon_bytes(count));
+    }
     return copy->id;
 }
 static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 background) {
