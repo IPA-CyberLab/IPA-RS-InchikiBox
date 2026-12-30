@@ -11,7 +11,13 @@ static void bitmap(H image) {
     H dc = CreateCompatibleDC(0);
     CHECK(dc, 22);
     H before = SelectObject(dc, image);
-    CHECK(before, 23);
+    note(!!before);
+    if (!before) {
+        // Selection can fail for a DDB whose format does not match
+        // the display. There is no blit result in this case.
+        CHECK(DeleteDC(dc), 23);
+        return;
+    }
     clear(&dst, 0x0a263f);
     note(!!BitBlt(D, 0, 0, 2, 2, dc, 0, 0, Copy));
     flush();

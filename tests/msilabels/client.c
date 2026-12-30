@@ -28,18 +28,27 @@ static void query(D h) {
     W title[10], help[20];
     B name[10], text[20];
     D n = 0, m = 0, attributes = 0;
-    CHECK(!MsiGetFeatureInfoW(h, L"Main", &attributes, 0, &n, 0, &m) && n == 2 && m == 5 &&
+    CHECK(!MsiGetFeatureInfoW(h, L"Main", &attributes, 0, &n, 0, &m) && n == 4 && m == 10 &&
               attributes == 17,
           10);
     n = 10;
     m = 20;
-    title[3] = help[6] = 0x4321;
-    CHECK(!MsiGetFeatureInfoW(h, L"Main", 0, title, &n, help, &m) && n == 2 && m == 5, 11);
+    for (D i = 0; i < 10; i++)
+        title[i] = 0x4321;
+    for (D i = 0; i < 20; i++)
+        help[i] = 0x4321;
+    CHECK(!MsiGetFeatureInfoW(h, L"Main", 0, title, &n, help, &m) && n == 4 && m == 10, 11);
     for (D i = 0; i <= n; i++)
-        CHECK(title[i] == L"メモ"[i], 12);
+        CHECK(title[i] == (i < 2 ? L"メモ"[i] : 0), 12);
     for (D i = 0; i <= m; i++)
-        CHECK(help[i] == L"日本語メモ"[i], 13);
-    CHECK(title[3] == 0x4321 && help[6] == 0x4321, 14);
+        CHECK(help[i] == (i < 5 ? L"日本語メモ"[i] : 0), 13);
+    CHECK(title[5] == 0x4321 && help[11] == 0x4321, 14);
+    n = 3;
+    m = 6;
+    title[3] = help[6] = 0x4321;
+    CHECK(MsiGetFeatureInfoW(h, L"Main", 0, title, &n, help, &m) == 234 && n == 4 && m == 10 &&
+              !title[2] && !help[5] && title[3] == 0x4321 && help[6] == 0x4321,
+          35);
     n = 0;
     m = 0;
     CHECK(!MsiGetFeatureInfoA(h, "Main", 0, 0, &n, 0, &m) && n == 4 && m == 10, 15);

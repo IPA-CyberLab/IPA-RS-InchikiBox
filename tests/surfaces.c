@@ -68,6 +68,11 @@ static void lifetime(void) {
     u64 mono = compatible_bitmap(dc, 7, 11);
     CHECK(mono && select_gdi(dc, mono) == MonoPixel && !remove_gdi(mono));
     CHECK(!select_gdi(dc_by_id(two), mono));
+    Surface *other = allocate_bitmap(2, 2, 24, 0, 1);
+    CHECK(other && !select_gdi(dc, other->id) && dc_bitmap(dc) == mono && remove_gdi(other->id));
+    other = allocate_bitmap(2, 2, 24, 1, 1);
+    CHECK(other && select_gdi(dc, other->id) == mono && select_gdi(dc, mono) == other->id);
+    CHECK(remove_gdi(other->id));
     running = 0;
     thread_memory = 1;
     retire_contexts();

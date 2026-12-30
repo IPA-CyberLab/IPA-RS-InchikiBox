@@ -199,7 +199,10 @@ void boot(void) {
         buf[0] = i >> 8;
         buf[1] = i;
         unsigned cp = decode_sjis(buf, 2, &used);
-        if (cp == ~0u || used == 1)
+        if (cp == ~0u)
+            continue;
+        CHECK(decoded_sjis_width(cp) == used);
+        if (used == 1)
             continue;
         pairs++;
         CHECK(encode_sjis(cp, out) == 2 && decode_sjis(out, 2, &used) == cp && used == 2);

@@ -42,13 +42,23 @@ typedef struct {
         u16 schema_storage[CfbBytes / 2];
     };
     u16 pool[MsiUnits];
-    unsigned used, ids, count, refs, product_snapshot;
+    unsigned used, ids, count, refs, product_snapshot, pool_page;
     MsiText strings[MsiStrings];
     // The final two slots are read-only schema views. They never enter
     // the physical table count or the installation plan.
     MsiTable tables[MsiTables + 2];
 } MsiData;
 #define MSI_LITERAL(value) ((MsiText){u##value, sizeof(u##value) / 2 - 1})
+// Windows keeps the original pool count for CP932 fields, including in
+// wide getters. Decoded length must still bound all access to the text.
+static unsigned msi_field_length(const MsiData *db, MsiText text) {
+    if (db->pool_page != Japanese)
+        return text.n;
+    unsigned n = 0;
+    for (unsigned i = 0; i < text.n; i++)
+        n += decoded_sjis_width(text.s[i]);
+    return n;
+}
 static int msi_same(MsiText a, MsiText b) {
     if (a.n != b.n)
         return 0;
@@ -181,6 +191,7 @@ static int msi_strings(MsiData *db) {
     u32 page = decode(pool, 4);
     if (page != 0 && page != 1252 && page != Japanese && page != UTF8)
         return 0;
+    db->pool_page = page;
     db->ids = pn / 4;
     for (unsigned i = 1; i < db->ids; i++) {
         unsigned size = decode(pool + 4 * i, 2), refs = decode(pool + 4 * i + 2, 2);

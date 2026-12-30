@@ -36,7 +36,7 @@ static int msi_string_index(MsiCatalog *s, MsiData *db) {
         n % 4 || n / 4 > MsiStrings)
         return 0;
     db->ids = n / 4;
-    s->page = decode(db->file, 4);
+    db->pool_page = s->page = decode(db->file, 4);
     if (s->page && s->page != 1252 && s->page != Japanese && s->page != UTF8) {
         s->cf.limit = 1;
         return 0;

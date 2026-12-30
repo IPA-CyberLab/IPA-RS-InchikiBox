@@ -184,6 +184,11 @@ static u32 sql_row(MsiSelect *v, MsiObject *row, unsigned r) {
                       : msi_put(row, i + 1, msi_number(raw, col->width), 0, 0);
         if (err)
             return err;
+        if (raw && (col->type & MsiStringType)) {
+            MsiCell *cell = msi_cell(row->token, i + 1);
+            if (cell)
+                cell->size = msi_field_length(v->db, v->db->strings[raw]);
+        }
     }
     return 0;
 }

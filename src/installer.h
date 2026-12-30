@@ -222,7 +222,7 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiRecordIsNull:
         return !p;
     case ApiMsiRecordDataSize:
-        return p ? (p->stream ? p->size : p->length ? p->length : 4) : 0;
+        return p ? (p->stream || p->size ? p->size : p->length ? p->length : 4) : 0;
     case ApiMsiRecordReadStream:
         return msi_read_stream(o, index, p, a[2], a[3]);
     case ApiMsiRecordSetStreamW:
@@ -247,7 +247,8 @@ static u64 installer_api(unsigned id, const u64 *a) {
         unsigned n = msi_text(p, msi.scratch, MsiStringMax);
         if (n > MsiStringMax)
             return 8;
-        return msi_copy_text(msi.scratch, n, id == ApiMsiRecordGetStringW, a[2], a[3]);
+        return msi_copy_field(msi.scratch, n, p ? p->size : 0, id == ApiMsiRecordGetStringW, a[2],
+                              a[3]);
     }
     default:
         fail("unsupported Windows Installer call", id);

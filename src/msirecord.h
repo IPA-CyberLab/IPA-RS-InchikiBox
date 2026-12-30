@@ -18,6 +18,8 @@ typedef struct {
 } MsiObject;
 typedef struct {
     u32 record, field, integer, offset, length;
+    // size is the stream byte count or the reported count of a fetched
+    // text field. A direct assignment always resets it to zero.
     u32 stream, size, position;
 } MsiCell;
 static struct {
@@ -181,18 +183,21 @@ static u32 msi_read_text(u64 addr, int wide, unsigned *count) {
 }
 // The returned count always excludes the terminator. ANSI is the
 // Japanese process code page; a short output never splits a CP932 pair.
-static u32 msi_copy_text(const u16 *text, unsigned length, int wide, u64 out, u64 size) {
+static u32 msi_copy_field(const u16 *text, unsigned length, unsigned reported, int wide, u64 out,
+                          u64 size) {
     if (!size)
         return 87;
     unsigned capacity = load(size, 4);
     u32 n = 0, written = 0;
     if (wide) {
-        n = length;
+        n = reported > length ? reported : length;
         if (out && capacity) {
-            written = length < capacity ? length : capacity - 1;
-            u8 *p = access_at(out, 2 * (written + 1), W);
+            unsigned end = n < capacity ? n : capacity - 1;
+            written = length < end ? length : end;
+            u8 *p = access_at(out, 2 * (end + 1), W);
             memcpy(p, text, 2 * written);
-            encode(p + 2 * written, 2, 0);
+            // Never copy past decoded text to satisfy the pool count.
+            memset(p + 2 * written, 0, 2 * (end + 1 - written));
         }
     } else {
         for (unsigned i = 0; i < length; ++i) {
@@ -213,4 +218,7 @@ static u32 msi_copy_text(const u16 *text, unsigned length, int wide, u64 out, u6
     }
     save(size, 4, n);
     return out && n >= capacity && n ? 234 : 0;
+}
+static u32 msi_copy_text(const u16 *text, unsigned length, int wide, u64 out, u64 size) {
+    return msi_copy_field(text, length, length, wide, out, size);
 }

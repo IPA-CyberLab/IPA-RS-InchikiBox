@@ -4103,3 +4103,9 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - `tools/rdp-audit && tests/rdp-check` で 12 プロファイルの操作が完走。これは自作 RDP クライアントとサーバーの試験で、手元の Windows 端末からの確認は含めない。
 
 [0953922b の Windows Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52816586733/job/163491440751) では `msipooltext` の表からの取得だけが「メモ」で 4、「日本語メモ」で 10 を報告し、同じ行への UTF-16 再代入では 2 と 5 に変わった。`MsiGetFeatureInfoW` も 4 と 10。属性 4 の照会は 9。`icontransfer` は `SelectObject` の検査（手順 23）で停止した。次に色深度ごとの選択結果を分ける。
+
+### CP932 の再代入と 24 ビット画像の選択（2026-12-30）
+
+- [0953922b の Linux 両 CPU と Windows 参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52816586733) のうち Linux は成功。参照の Windows 11 ARM64 と Windows Server 2025 x64 は両方とも旧 `icontransfer` の手順 23 で停止した。停止前の同一ハッシュの記録を修正後の手元と照合し、MSI は 5 本 428 項目、アイコンは 4 本 366 項目がそれぞれ一致した。改訂後の `icontransfer` は別の PE で、Windows 比較はまだ含めない。
+- `tools/host`、`tests/native-entrypoints --icons` と `--installer`、`tests/install-labels` が通過。改訂した [転送試験](../tests/icontransfer/SHA256SUMS) は手元で両 ISA とも 83 項目を記録。`surfaces` は 24 ビット DDB の拒否後も選択が変わらず、24 ビット DIB を選択できることを確認。`nls` は CP932 の 65,536 通りについて有効な入力の幅を、`compound` は半角と全角を混ぜた列の容量 0～8、末端、前後の境界を検査した。
+- `tests/installer-{records,database,package,messages,media,choice}` の各スクリプトと `tests/install-choice-dll`、`tests/install-coupled` は Linux x86-64 で成功。全て自作の試験用媒体。外部の製品の導入状況は更新していない。

@@ -1371,3 +1371,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 アイコンの転送と MSI 属性の変更、`tests/icontransfer`、`tests/msipooltext`、`tests/msilabels` の改訂は自作 MIT。追加の MSI は既存の独自生成器で作ったデータだけを含む。既存の Ubuntu LLVM 18.1.3 で生成した x64、ARM64 の CRT なし PE は各組の実インポートを DEF と突き合わせた。順に 19、20、12 件。いずれもリポジトリでの試験用。配布するランタイムや接続用キットに第三者コード、素材、サービスは追加しない。
 
 通知領域のフォーカス、RDP とブラウザーでの操作、`tests/iconarea` の改訂、画面照合は自作 MIT。既存の Ubuntu LLVM 18.1.3 で作った x64 と ARM64 の試験 PE は CRT を使わず、各 33 インポートを DEF と照合。Linux 用キットに含める通知領域 PE を更新。新たな依存や素材はない。
+
+MSI 読み出し時の長さ、DDB の形式判定、`tests/msilabels` と `tests/icontransfer` の試験変更は独自 MIT。比較には自作 PE の呼び出し結果の数値のみを使用した。既存の Ubuntu LLVM 18.1.3 を使い、各 ISA の再生成後に 12、19 件のインポートを照合。テスト専用で配布依存の変更はない。

@@ -98,6 +98,10 @@ static u64 select_gdi(ContextDC *dc, u64 id) {
     Surface *b = surface_by_id(id);
     if (dc->screen || (!b && id != MonoPixel) || (b && uses_bitmap(b, dc)))
         return 0;
+    // A device-dependent color bitmap must match this display's
+    // 32-bit color format. A DIB section carries its own format.
+    if (b && !b->dib && b->bits != 1 && b->bits != 32)
+        return 0;
     u64 old = dc_bitmap(dc);
     dc->bitmap = b;
     dc->clip = b ? full_clip(b->width, b->height) : full_clip(1, 1);

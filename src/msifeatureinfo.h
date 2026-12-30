@@ -45,13 +45,17 @@ static u32 msi_feature_info(const u64 *a, int wide) {
         if (a[2]) {
             // UIDisallowAbsent is a UI choice, not a public feature bit.
             // NoUnsupportedAdvertise has the same value in both sets.
-            unsigned attrs = ((flags & 15) << 1) | (flags & 32) | !(flags & 7);
+            // FavorAdvertise can coexist with the default FavorLocal.
+            unsigned attrs = ((flags & 15) << 1) | (flags & 32) | !(flags & 3);
             save(a[2], 4, attrs);
         }
         // A short title must not suppress the caller's independent help
-        // request. The two counts are characters (W) or CP932 bytes (A).
-        u32 first = a[4] ? msi_copy_text(title.s, title.n, wide, a[3], a[4]) : 0;
-        u32 second = a[6] ? msi_copy_text(help.s, help.n, wide, a[5], a[6]) : 0;
+        // request. Report the original count of each pooled field.
+        u32 first =
+            a[4] ? msi_copy_field(title.s, title.n, msi_field_length(db, title), wide, a[3], a[4])
+                 : 0;
+        u32 second =
+            a[6] ? msi_copy_field(help.s, help.n, msi_field_length(db, help), wide, a[5], a[6]) : 0;
         return first ? first : second;
     }
     return 1606;

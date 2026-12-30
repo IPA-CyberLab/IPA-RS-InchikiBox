@@ -3829,3 +3829,11 @@ Windows 11 向けに 2026-12-30 に [タスクバーの操作](https://support.m
 - RDP の Win＋B またはブラウザーの「通知領域」で、表示中かつコールバックを持つアイコンを選ぶ。アイコンの収納メニューはまだないので、右端から開始する。左右キーで循環し、Home と End は左右の端へ移動する。選択中に入力された文字や修飾キーを他の窓へ配送しない。入力先の窓そのものは切り替えない。
 - 版 3 と 4 は Enter と Space で `NIN_KEYSELECT`、Shift＋F10 で `WM_CONTEXTMENU` を送る。版 4 の選択座標はアイコンの左上。コンテキストメニューの座標は仕様で未定義のため同じ位置を使う。旧形式は右ボタンの押下、解放の 2 件分を確保できる場合だけ配送する。実際の Windows での合成順や座標は未照合。
 - フォーカスの返却は直前に操作された窓と番号の組に 1 回だけ許可する。選択の取り消し、別操作、切断、非表示、削除、窓破棄で取り消す。この条件は互換環境の入力制約。表示の変更を伴わないときにフレームを追加送信しない。
+
+### インストーラーの文字列プールと画面の色形式
+
+2026-12-30、前記の Windows Installer の 3 API を同じ PE で追加照合した。CP932 データベースの文字列を取り出すと、終端を除く元のバイト数が W 版にも残る。`MsiRecordSetStringW` で値を入れ直すと、この値は UTF-16 の長さに戻る。`Feature` 表の属性 4 は照会時に既定のローカル指定と同時に出ることも確認した。
+
+- `MsiData` に文字列プールのコードページを記録する。デコード後に元のバイト数を復元できることを、現在の対応表の全 2 バイト入力で検査する。ASCII や半角カナを一律に 2 倍しない。実際の配列要素数を参照と複製の上限に使い、呼び出し元への長さ報告とバッファー不足判定は独立させる。余る領域は次の文字列を取り込まずゼロで埋める。末尾の各値まで Windows と一致するかは未確認。
+- 製品キャッシュ、部分読み込み、通常のデータベースの経路を含む。UTF-8 の媒体、言語別の A 版、他のプロパティ API に同じ長さ規則が適用されるかは別に比較する。
+- 同日確認した Windows 11 向け [CreateBitmap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createbitmap)、[CreateCompatibleDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createcompatibledc)、[SelectObject](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-selectobject) に従い、単色を除く DDB は既定表示の 32 ビットに合わせる。形式が合わないときは選択を変更しない。DIB の色深度は独立に扱う。

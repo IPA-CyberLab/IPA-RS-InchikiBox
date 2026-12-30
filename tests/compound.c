@@ -380,7 +380,40 @@ static void catalog_storage(void) {
     CHECK(!one_reference(2) && !remote.cf.limit);
     CHECK(remote.tail == begin && db.used == MsiUnits && !db.strings[2].n);
 }
+static void localized_record(void) {
+    // A half-width katakana occupies one byte. Only the middle four
+    // UTF-16 units belong to the field. The next two are independent.
+    static const u16 neighbors[] = {0x1234, 'A', 0xff76, 0x30e2, 0x8a9e, 0x5678, 0x7654};
+    MsiText value = {neighbors + 1, 4};
+    db.pool_page = UTF8;
+    CHECK(msi_field_length(&db, value) == 4);
+    db.pool_page = Japanese;
+    unsigned count = msi_field_length(&db, value);
+    CHECK(count == 6);
+    unsigned saved = thread_memory;
+    thread_memory |= 1;
+    for (unsigned capacity = 0; capacity <= 8; capacity++) {
+        u64 dst = STACK + StackSize - 2 * capacity;
+        memset(stack + StackSize - 20, 0xaa, 20);
+        save(STACK, 4, capacity);
+        CHECK(msi_copy_field(value.s, value.n, count, 1, dst, STACK) ==
+              (capacity <= count ? 234u : 0u));
+        CHECK(load(STACK, 4) == count && load(dst - 2, 2) == 0xaaaa);
+        for (unsigned k = 0; k < capacity; k++) {
+            unsigned expected = k > count                         ? 0xaaaa
+                                : k < value.n && k + 1 < capacity ? value.s[k]
+                                                                  : 0;
+            CHECK(load(dst + 2 * k, 2) == expected);
+        }
+    }
+    // The reported pool size cannot become an upper bound on the
+    // source read, even when a count-only call precedes the real copy.
+    save(STACK, 4, 0);
+    CHECK(!msi_copy_field(value.s, value.n, count, 1, 0, STACK) && load(STACK, 4) == 6);
+    thread_memory = saved;
+}
 void boot(void) {
+    localized_record();
     catalog();
     info_set();
     mini_cases(512);

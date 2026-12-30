@@ -32,6 +32,11 @@ static u32 decode_sjis(const u8 *s, u32 left, unsigned *used) {
         return ~0u;
     return jis[offset];
 }
+// Only for code points already validated by decode_sjis. Even duplicate
+// encodings in the double-byte table have the same original byte length.
+static unsigned decoded_sjis_width(u32 cp) {
+    return cp <= 0x80 || (cp >= 0xff61 && cp <= 0xff9f) || (cp >= 0xf8f0 && cp <= 0xf8f3) ? 1 : 2;
+}
 static unsigned encode_sjis(u32 cp, u8 *out) {
     if (cp <= 0x80) {
         out[0] = cp;
