@@ -186,6 +186,8 @@ static u64 service_api(unsigned id, const u64 *a) {
     case ApiGetServiceKeyNameA:
     case ApiGetServiceKeyNameW:
         return sc_lookup_api(a, id == ApiGetServiceKeyNameW, 1);
+    case ApiEnumDependentServicesW:
+    case ApiEnumDependentServicesA:
     case ApiEnumServicesStatusW:
     case ApiEnumServicesStatusA:
     case ApiEnumServicesStatusExW:

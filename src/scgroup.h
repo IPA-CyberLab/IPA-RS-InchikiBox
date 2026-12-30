@@ -3,6 +3,8 @@
 // service_mode is exclusive with drivers, desktops, and child launching.
 enum {
     GroupHandle = 3,
+    ScDependentAccess = 8,
+    ScDependentView = 2,
     SharedProcess = 32,
     StartEntry = 0x10,
     GroupStatus = ScStatusHandle + 0x100
@@ -70,7 +72,10 @@ static unsigned group_open(unsigned owner, unsigned slot, const Name *name, Mess
     unsigned index = group_index(name);
     if (index == SharedServices)
         return 1060;
-    if (m->a & (network_services ? ~5u : ~(0xb5u | ScPauseAccess | ScUserAccess)))
+    unsigned allowed = network_services ? 5u : (0xb5u | ScPauseAccess | ScUserAccess);
+    if (!owner)
+        allowed |= ScDependentAccess;
+    if (m->a & ~allowed)
         return 5;
     m->value = sc_assign(owner, slot, GroupHandle + index, m->a);
     return 0;

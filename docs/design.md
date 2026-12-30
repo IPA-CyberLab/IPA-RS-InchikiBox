@@ -3644,3 +3644,13 @@ Windows 11 の [ChangeServiceConfigW](https://learn.microsoft.com/en-us/windows/
 `SERVICE_CHANGE_CONFIG` を持つセッション内の制御側から、登録済みの単独プロセスに対して自動、手動、無効、現在値の維持を選べる。表示名は既存の上限 63 UTF-16 単位で CP932 と W 版に対応する。空の名前、制御文字、サロゲート、間接リソース参照は扱わない。別の保存済みサービスのキーや表示名と衝突した場合は 1078。表示名と起動設定をどちらも検証してから保存する。ハンドルとキーは維持し、表示名の逆引きは即時更新する。実行中のプロセスは変更後も停止要求を処理できる。無効にしたサービスは停止後の開始に 1058 を返し、自動起動の対象からも外す。
 
 起動イメージ、グループ、依存関係、アカウント、エラー制御の切り替えは未対応。渡された未対応のポインターは読まずに 50 を返す。種類は単独プロセス、エラー制御は通常の指定と現在値維持に限る。共有サービス、装置、読み取り専用の別サービスや自動起動クライアントには更新権限を追加していない。保存領域の承認済みイメージに結びつくサービスは自動のままに限定し、再起動時の内容照合を維持する。
+
+### 依存元のサービスを列挙する
+
+Windows 11 の [EnumDependentServicesW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumdependentservicesw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-enumdependentservicesa)、[ENUM_SERVICE_STATUSW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-enum_service_statusw) に従い、制御側で `SERVICE_ENUMERATE_DEPENDENTS` を求める。この権限だけでは状態を直接照会できない。保存済みサービスの MULTI_SZ は起動時の確認と同じ境界検査で走査し、サービスキーを照合する。制御側が状態を読めないサービスは結果から除く。
+
+起動時に登録された共有サービスは互いに依存せず、これらに依存する単独プロセスのジョブは一つまで。実際の起動順を逆に並べる場合も結果は最大 1 件。一般の依存グラフ、グループ依存と多数のサービスの停止順序は未検証。両 64 ビット版で状態行は 48 バイト。文字列のアドレスは読み手のメモリ内で作る。容量不足の 234 では必要なバイト数を返し、成功時は必要量の出力先を維持する。
+
+### 空白による折り返しの測定
+
+Windows 11 の [DrawTextExW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawtextexw)、[GetTextExtentPoint32W](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-gettextextentpoint32w) に基づき、空白の前後を 1 画素ずつ変える。各メモリ DC で同じ単語と空白を実測し、その幅を基準にする。フォント差が混ざりやすい既存の `txwrap` と `txwords` は別に保持する。

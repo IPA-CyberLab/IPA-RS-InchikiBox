@@ -138,6 +138,21 @@ static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
     m->value = 1;
     return 0;
 }
+// Dependency names have already passed decode_dependencies. Keep the
+// stored MULTI_SZ boundary even if a record is incomplete.
+static unsigned sc_next_dependency(const ScRecord *r, unsigned *at, Name *out) {
+    unsigned units = r->dependency_units, begin = *at;
+    if (units > NameUnits || begin >= units || r->dependencies[units - 1])
+        return 13;
+    unsigned end = begin;
+    while (end < units && r->dependencies[end])
+        end++;
+    if (end == begin || end + 1 >= units)
+        return 13;
+    memcpy(out->ch, r->dependencies + begin, (end - begin + 1) * 2);
+    *at = end + 1;
+    return 0;
+}
 // Dependencies must be running in this same broker instance. A saved
 // configuration or a process with the same display name is insufficient.
 static unsigned sc_requirements(const ScRecord *r) {
@@ -150,12 +165,8 @@ static unsigned sc_requirements(const ScRecord *r) {
     unsigned i = 0;
     while (i + 1 < r->dependency_units) {
         Name next = {0};
-        unsigned n = 0;
-        while (i < r->dependency_units && r->dependencies[i])
-            next.ch[n++] = r->dependencies[i++];
-        if (!n || i + 1 >= r->dependency_units)
+        if (sc_next_dependency(r, &i, &next))
             return 13;
-        i++;
         unsigned slot = group_index(&next);
         if (slot >= 4)
             return 1075;

@@ -3853,3 +3853,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 単体試験 `scm` で別の保存名と競合する場合、共有プロセス、権限、壊れた表示名、保存イメージの起動条件を検査した。いずれも仮想 SCM と自作の PE の試験。外部アプリの導入、物理 ARM64 と Windows 11 日本語版での一致は未検証。
 
 [61b526e5 の Windows 11 ARM64 25H2 英語版 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52751238142/job/163268450768) が完了した。正規化の残り 3 本も含め、22 本の PE のハッシュと 1,990 項目が一致した。両参照環境の判定に `normtight normspare normchain` を含めた。
+
+### 2026-12-30 サービスの依存元を照会
+
+手元の Linux x86-64 で `tools/host && tests/install-requirements`。サービスとインストーラーの ISA を入れ替えた全 4 組で自作 MSI の導入前に 0 件、保存後は停止中の 1 件、再起動後は実行中の 1 件を、4 つの依存先から A/W 両版で確認した。保存後と再起動時の読み手は両 ISA。逆向きの関連と無関係なサービスは 0 件。短いバッファの保護、必要量、状態の絞り込み、誤ったハンドル、権限、保存領域の不変性を確認した。`tools/unit` の `scm` では状態へのアクセスを拒否したジョブを非表示にし、他プロセスの番号や不正な長さの指定を検査した。Windows の実サービスは操作していない。
+
+手元で `d1d8a5c8` の `tests/native-entrypoints` が完走し、各 ISA 2,074 本が 96 語などの記録を返した。既存の比較条件には TMP、ファイル通知のアラインメント、ハンドル、折り返し、画像の色、仮想時計などの差がある。折り返しの追加観測 3 本は `build/inchiki --font fonts/IB16.ibf tests/txsqueeze/x86_64.exe | od -An -v -tu4` の要領で実行し、両形式の計 270 項目が一致。`txtailwrap` の CR/LF を含む文字幅取得では欠字の診断が出る。Windows との照合はこれから。
+
+[918842da の ARM64 参照ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52746270526/job/163251674016) はノート試験の途中で 90 分の上限に達した。このジョブは未完了とし、後続の [7d02365f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52747235238) と [61b526e5](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52751238142) で 4 ジョブの成功を確認。今後の ARM64 参照ジョブに限り全体を 120 分にした。個別プロセスの制限、実行前のファイアウォール検査、照合項目を維持する。

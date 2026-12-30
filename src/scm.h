@@ -336,6 +336,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
         if (m->op == ScCreate && (!service_mode || !(h->access & 2)))
             return 5;
         unsigned allowed = boot_service ? 5u : 0x100b5u;
+        if (!owner && !device_mode)
+            allowed |= ScDependentAccess;
         if (!owner && service_mode && !boot_service && !device_mode && !network_services)
             allowed |= ScPauseAccess | ScUserAccess;
         if (!owner && service_mode && !service_group.count && !boot_service && !device_mode)
@@ -356,7 +358,7 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             if (owner && system_services)
                 return 1060;
             if (!sc_permits(&saved_service.protection, owner, m->a) ||
-                (m->a & ~(ScQueryAccess | ScQueryStatus)))
+                (m->a & ~(ScQueryAccess | ScQueryStatus | ScDependentAccess)))
                 return 5;
             m->value = sc_assign(owner, slot, ScStored, m->a);
             return 0;

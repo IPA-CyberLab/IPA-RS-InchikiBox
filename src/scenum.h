@@ -16,17 +16,23 @@ static unsigned sc_enum_string(const u8 *input, int wide, u8 *out) {
 }
 static u64 sc_enum_api(unsigned id, const u64 *a) {
     int ex = id == ApiEnumServicesStatusExW || id == ApiEnumServicesStatusExA;
-    int wide = id == ApiEnumServicesStatusW || id == ApiEnumServicesStatusExW;
+    int dependents = id == ApiEnumDependentServicesW || id == ApiEnumDependentServicesA;
+    int wide = id == ApiEnumServicesStatusW || id == ApiEnumServicesStatusExW ||
+               id == ApiEnumDependentServicesW;
     if (ex && (u32)a[1])
         return error(124);
-    const u64 *p = a + 1 + ex;
-    u64 dest = p[2], needed = p[4], returned = p[5], resume = p[6];
+    const u64 *p = dependents ? a : a + 1 + ex;
+    u64 dest = p[2], needed = p[4], returned = p[5], resume = dependents ? 0 : p[6];
     unsigned capacity = p[3];
     if ((!dest && capacity) || !needed || !returned)
         return error(87);
     access_at(needed, 4, W);
     access_at(returned, 4, W);
-    Message m = {.op = ScEnumerate, .value = a[0], .a = p[0], .b = p[1]};
+    Message m = {.op = ScEnumerate,
+                 .value = a[0],
+                 .a = dependents ? 0 : p[0],
+                 .b = p[1],
+                 .view = dependents ? ScDependentView : 0};
     if (resume) {
         access_at(resume, 4, W);
         m.c = load(resume, 4);
@@ -70,7 +76,8 @@ static u64 sc_enum_api(unsigned id, const u64 *a) {
         if (tail != written)
             fail("service list conversion", tail);
     }
-    save(needed, 4, total - written);
+    if (!dependents || fit != count)
+        save(needed, 4, total - written);
     save(returned, 4, fit);
     if (resume)
         save(resume, 4, fit == count ? 0 : decode(m.data + fit * ScEnumBytes, 4));

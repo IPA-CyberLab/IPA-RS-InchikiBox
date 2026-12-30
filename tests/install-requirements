@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in tests/{msisvcfields,msisetup,msistart,services,svcconfig,installstate} guest/system guest/network; do
+for suite in tests/{msisvcfields,msisetup,msistart,services,svcconfig,scdepend,installstate} guest/system guest/network; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msirequires/PACKAGES.sha256 ]]; then tools/author-msi --required-services; fi
@@ -46,6 +46,7 @@ for cpu in x86_64 aarch64; do
         check 0 '' "${opts[@]}" --create-state "$dir/volume"
         initial=$(sha256sum <"$dir/volume")
         host=guest/system/$installer.exe
+        check 0 E "${state[@]}" --args empty --system-services "tests/scdepend/$cpu.exe" "$host"
         setup=(--process-image-dir 3 GuestApp --install-start-service)
         for case in missing duplicate format; do
             if cmp -s "$dir/source" "$dir/$case"; then exit 1; fi
@@ -64,6 +65,7 @@ for cpu in x86_64 aarch64; do
             "${inspect[@]}" --args "$label" "tests/installstate/$other.exe"
         for reader in x86_64 aarch64; do
             check 0 S "${state[@]}" "tests/svcconfig/$reader.exe"
+            check 0 S "${state[@]}" --args stored --system-services "tests/scdepend/$reader.exe" "$host"
         done
         check 255 '' "${state[@]}" --peer-image-dir GuestApp --args running \
             --boot-installed-service "tests/svcconfig/$other.exe" "$job"
@@ -88,11 +90,12 @@ for cpu in x86_64 aarch64; do
         unlink "$dir/job.exe"
         for reader in x86_64 aarch64; do
             check 0 DRRPSX "${state[@]}" "${launch[@]}" "tests/svcconfig/$reader.exe" "$net" "$job"
+            check 0 DRYPSX "${state[@]}" "${launch[@]}" "tests/scdepend/$reader.exe" "$net" "$job"
         done
         check 0 S "${state[@]}" "$client"
         [[ $(sha256sum <"$dir/volume") == "$after" ]]
         unlink "$dir/volume"
-        echo "MSI requirements service=$cpu installer=$installer startup and stored description, four dependencies, approved restart, denial and shutdown passed"
+        echo "MSI requirements service=$cpu installer=$installer startup and stored description, four dependencies, A/W dependent lists, approved restart, denial and shutdown passed"
     done
     for file in source missing duplicate format; do unlink "$dir/$file"; done
 done

@@ -1323,3 +1323,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `normspill` と `normlate` は自作 MIT の比較用 PE。既存の審査済み Ubuntu LLVM 18.1.3 で x64 と ARM64 を各 1 回生成し、自作の KERNEL32 と Normaliz の DEF から計 7 インポートを照合。比較した数値は自作プログラムの出力。Unicode 表や依存の更新はない。
 
 `ChangeServiceConfigA/W` の追加、`tests/scchange` と `tests/service-settings` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で x64、ARM64 の各 1 本を生成し、両方のインポートは自作 KERNEL32 と ADVAPI32 の DEF の 19 項目と一致した。ホスト上のサービスや追加のライブラリは使用しない。
+
+`EnumDependentServicesA/W` と `tests/scdepend` は自作 MIT。既存の自作 MSI と仮想サービスのみ使用。`tests/txsqueeze`、`tests/txblankwrap`、`tests/txtailwrap` も自作 MIT で、参照環境からのフォントや画面の取り込みなし。既存の Ubuntu LLVM 18.1.3 により両アーキテクチャの試験用 PE を生成。自作 DEF のインポートは列挙 11、描画各 12 項目。依存物と配布形態は変わらない。

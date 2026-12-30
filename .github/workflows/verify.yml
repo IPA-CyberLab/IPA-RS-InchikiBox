@@ -67,9 +67,9 @@ jobs:
           fi
   reference:
     if: github.event_name == 'push'
-    # The ARM job at 077553cb reached 55 min after the record probes.
+    # At 918842da ARM reached 90 min during the notebook reference.
     # Preserve every per-process timeout and per-launch firewall check.
-    timeout-minutes: ${{ matrix.runner == 'windows-11-arm' && 90 || 55 }}
+    timeout-minutes: ${{ matrix.runner == 'windows-11-arm' && 120 || 55 }}
     strategy:
       fail-fast: false
       matrix:

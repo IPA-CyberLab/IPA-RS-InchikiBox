@@ -39,20 +39,52 @@ static int sc_entry(unsigned i, ScEntry *out) {
     }
     return 1;
 }
+// The scoped graph has one own-process job and up to four prerequisites.
+// Shared entries have no prerequisites. A reverse lookup therefore has
+// at most one result, with no ordering ambiguity or transitive traversal.
+static int sc_requires_name(const ScRecord *record, const Name *key) {
+    unsigned at = 0;
+    while (at + 1 < record->dependency_units) {
+        Name name = {0};
+        if (sc_next_dependency(record, &at, &name))
+            return 0;
+        if (name_equal_folded(&name, key))
+            return 1;
+    }
+    return 0;
+}
 static unsigned service_enumerate(const ScHandle *h, Message *m, unsigned n) {
-    if (h->kind != 1)
-        return 6;
-    if (!(h->access & ScEnumerateAccess))
-        return 5;
-    if (n || !m->a || (m->a & ~0x3bu) || !m->b || m->b > 3 || m->c > SharedServices + 2 ||
-        m->view > 1)
+    int dependents = m->view == ScDependentView;
+    ScEntry root;
+    if (dependents) {
+        if (h->kind < 2)
+            return 6;
+        unsigned slot = h->kind == ScStored ? 0 : h->kind == 2 ? 1 : 2 + h->kind - GroupHandle;
+        if (!sc_entry(slot, &root))
+            return 6;
+        if (h->owner || !(h->access & ScDependentAccess))
+            return 5;
+        if (m->a || m->c)
+            return 87;
+    } else {
+        if (h->kind != 1)
+            return 6;
+        if (!(h->access & ScEnumerateAccess))
+            return 5;
+        if (!m->a || (m->a & ~0x3bu) || m->c > SharedServices + 2 || m->view > 1)
+            return 87;
+    }
+    if (n || !m->b || m->b > 3)
         return 87;
     // No supported service can be assigned to a load-order group.
     unsigned start = m->c ? m->c - 1 : 0;
-    for (unsigned i = start; !m->view && i < service_group.count + 2; ++i) {
+    unsigned end = dependents ? 2 : m->view ? 0 : service_group.count + 2;
+    for (unsigned i = start; i < end; ++i) {
         ScEntry e;
-        if (!sc_entry(i, &e) || e.deleted || !(m->a & e.status[0]) ||
+        if (!sc_entry(i, &e) || e.deleted || (!dependents && !(m->a & e.status[0])) ||
             !(m->b & (e.status[1] == ServiceStopped ? 2u : 1u)))
+            continue;
+        if (dependents && !sc_requires_name(i ? &live_config : &saved_service, root.name))
             continue;
         if (e.policy && !sc_permits(e.policy, h->owner, ScQueryStatus))
             continue;
