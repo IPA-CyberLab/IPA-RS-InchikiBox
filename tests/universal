@@ -21,7 +21,7 @@ check_exit() {
     fi
     cmp "$dir/out" <(printf '%s' "$want")
 }
-for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek ucrtexit ucrtworker crtlegacy ucrtnum msnum ucrtfmt msfmt ucrtbad ucrtcopy mscopy ucrtcase mscase ucrtclear ucrtedge msedge ucrtorder msorder ucrtcmp ucrtsize mssize ucrtdtor ucrtdigit msdigit ucrtpivot mspivot ucrtfold msfold ucrtlex mslex ucrtcnt mscnt; do
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek ucrtexit ucrtworker crtlegacy ucrtnum msnum ucrtfmt msfmt ucrtbad ucrtcopy mscopy ucrtcase mscase ucrtclear ucrtedge msedge ucrtorder msorder ucrtcmp ucrtsize mssize ucrtdtor ucrtdigit msdigit ucrtpivot mspivot ucrtfold msfold ucrtlex mslex ucrtcnt mscnt ucrtbytes msbytes ucrtlimits mslimits ucrtends msends; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe
@@ -107,6 +107,16 @@ for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek
             grep -q '^inchiki: invalid CRT allocation ' "$dir/err"
         fi
     done
+    # strncmp guarantees ordering. The exact return values also have
+    # per-architecture records for comparison with each reference.
+    case $suite in
+        ucrtbytes|msbytes|ucrtlimits|mslimits|ucrtends|msends)
+            for isa in x86_64 aarch64; do
+                od -An -v -td4 "$dir/$isa" | awk '{for(i=1;i<=NF;i++)print ($i>0)-($i<0)}' \
+                    >"$dir/$isa.order"
+            done
+            cmp "$dir/x86_64.order" "$dir/aarch64.order" ;;
+    esac
     if [[ ! -f tests/$suite/expected-arm64.txt ]]; then
         cmp "$dir/x86_64" "$dir/aarch64"
     fi

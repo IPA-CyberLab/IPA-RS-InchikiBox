@@ -1221,3 +1221,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 列挙で省略できる引数（2026-12-30）
 
 `tests/msiexargs`、`tests/msiindexes` の C、宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で ISA ごとに 1 回生成。各 PE に宣言どおり MSI の 4 関数と KERNEL32 の 3 関数だけをインポートした。顧客配布には含めず、参照環境の実装やデータを取り込まない。
+
+### 比較する長さとバイト位置（2026-12-30）
+
+`tools/abi-probe ucrtbytes msbytes ucrtlimits mslimits ucrtends msends` の C、宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA に 1 回ずつ生成した。`llvm-readobj --coff-imports` で KERNEL32 の 3 関数と ucrtbase または msvcrt の `strncmp` だけを確認。参照機でのみ正規の OS 付属 DLL を利用する。Linux では独自実装に接続する。各 PE は試験専用。ランタイムや入力合計 PE に CRT を追加していない。

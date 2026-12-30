@@ -3424,3 +3424,7 @@ Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us
 - コンポーネントを利用する製品の列挙では、利用者 SID の出力先と正の容量があれば先頭を空にする。対象範囲 0 は該当なし。製品の列挙では同じ入力に対して SID を変更せず、対象範囲 0 は無効とする。
 - 該当する登録がない製品コードを指定して最初から 1 を渡す場合と、0 で該当なしの応答を得る場合を区別する。利用元を調べる呼出しで全出力を省略したときは 87 を返す。個々の省略条件、空のバッファと複数回の呼出しの違いは追加の PE で調べる。
 - 試験では自作の製品とコンポーネントの GUID を必ず指定する。参照機の別製品や利用者 ID を収集しない。
+
+### ARM64 の strncmp の返却値（2026-12-30）
+
+[Microsoft CRT、MSVC 17 系の strncmp と wcsncmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strncmp-wcsncmp-mbsncmp-mbsncmp-l?view=msvc-170) は比較の符号を規定する。外から観測できる整数そのものも比較する。`ucrtbytes` は先頭の違いと符号、`ucrtlimits` は比較数と先頭アドレスのずれ、`ucrtends` は境界と後続バイトを独立に変える。`msbytes`、`mslimits`、`msends` は同じ C ソースから MSVCRT のインポートを使う。両オペランドに常に終端を置き、配列外の読取りに依存しない。Linux での ISA 間の符号の照合と Windows での同一 ISA の全ビット比較を分ける。
