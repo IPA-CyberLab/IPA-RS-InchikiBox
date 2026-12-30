@@ -3249,3 +3249,11 @@ Linux x86-64、手元の `dc08a72b98899ccbfb15ace069ca900a961da454f66eb1ef440aee
 |---|---:|---:|---:|---:|---:|---:|
 | x64 | 780 | 150 | 12984 | 80 | 4336 | 14.97 |
 | ARM64 | 620 | 130 | 14464 | 50 | 4896 | 20.28 |
+
+### 2026-12-30 コンソールの再実行と C ランタイム
+
+`cda87dac` の [手元の全 176 記録](console-cda87dac-local.tsv) は Linux x86-64 で、各ゲスト 88 回。`source tools/workspace-env` と `tools/host && tools/unit` の後、`tools/cell x86_64 aarch64` と `tools/cell x86_64 x86_64`、`tests/negative` を実行できる。各列 4 種の最適化で同じ固定 PE を使用した。ABC は出力 198・終了 198、zzzz は 488・237。手元の CPU 表示は GenuineIntel、family 6、model 85、名称 unknown。物理ホストは未確認。binfmt の表は公開されず、ホストと ELF の ISA の照合を実施した。
+
+次の変更で `tools/host && tests/universal` を追加。変更前の `tests/ucrtdll` は両ゲストでロード確認の終了値 1。自作 PE には [DLL の識別](../tests/ucrtdll/client.c)、[ヒープの再割当とスレッド別のエラー](../tests/ucrtheap/client.c)、[日本語・ゼロを含むバイト列・アクセス可能なページの末尾](../tests/ucrttext/client.c) の試験がある。`expected.txt` は実装の試験用の期待値。Windows での実測値とは分ける。Linux 専用の追加試験は乗算のオーバーフローと異なる CRT での解放を検査する。最初の合計試験は引き続き CRT 不要。
+
+同日の Linux x86-64 で `tools/host` の最適化版に対して 3 組 6 本を実行。各組の x64 と ARM64 は全 96 ワードが一致。Linux 専用の 2 条件も両 ISA で通過した。物理 ARM64、日本語 Windows 11 は未検証。

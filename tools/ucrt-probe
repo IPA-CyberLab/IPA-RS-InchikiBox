@@ -1,0 +1,31 @@
+#!/bin/bash
+# Import names and declarations only. No CRT startup code or SDK libraries.
+set -euo pipefail
+source tools/workspace-env
+tools/toolchain
+if (($# == 0)); then set -- ucrtdll ucrtheap ucrttext; fi
+for suite in "$@"; do
+    case "$suite" in
+        ucrtdll|ucrtheap|ucrttext) ;;
+        *) exit 2 ;;
+    esac
+    mkdir -p "build/$suite"
+    for arch in x86_64 aarch64; do
+        out=build/$suite/$arch
+        [[ ! -e $out.exe ]]
+        machine=i386:x86-64
+        if [[ $arch == aarch64 ]]; then machine=arm64; fi
+        libs=()
+        for def in tests/"$suite"/*.def; do
+            lib=$out-$(basename "$def" .def).lib
+            llvm-dlltool -m "$machine" -d "$def" -l "$lib"
+            libs+=("$lib")
+        done
+        clang --target="$arch-windows-msvc" -Oz -Wall -Wextra -Werror -ffreestanding \
+            -nostdinc -fno-stack-protector -c "tests/$suite/client.c" -o "$out.obj"
+        lld-link /nodefaultlib /entry:start /subsystem:console /timestamp:0 /out:"$out.exe" \
+            "$out.obj" "${libs[@]}"
+    done
+    (cd "build/$suite"; sha256sum *.exe >SHA256SUMS)
+    cmp "tests/$suite/SHA256SUMS" "build/$suite/SHA256SUMS"
+done

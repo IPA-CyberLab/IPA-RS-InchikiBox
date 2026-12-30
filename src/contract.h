@@ -5,6 +5,9 @@ static const struct {
     const char *name;
     unsigned host;
 } contracts[] = {
+    {"api-ms-win-crt-heap-l1-1-0", Ucrt},
+    {"api-ms-win-crt-string-l1-1-0", Ucrt},
+    {"api-ms-win-crt-runtime-l1-1-0", Ucrt},
     {"api-ms-win-core-processenvironment-l1-1-0", KernelBase},
     {"api-ms-win-core-file-l1-1-0", KernelBase},
     {"api-ms-win-core-processthreads-l1-1-0", Kernel32},
@@ -49,6 +52,18 @@ static int contract_owner(const char *name) {
 static int module_exports(unsigned module, unsigned id) {
     if (services[id].module == module)
         return 1;
+    // Share stateless implementations, never a FILE object, heap
+    // allocation identity, or errno storage across runtime DLLs.
+    if (module == Ucrt && services[id].module == Msvcrt) {
+        if (services[id].group == ByteStringCall)
+            return 1;
+        switch (id) {
+        case Api_initterm:
+        case Api_initterm_e:
+        case Apiabort:
+            return 1;
+        }
+    }
     // The Win64 unwind entry points are present in both named DLLs.
     if (module == Ntdll)
         return id == ApiRtlCaptureContext || id == ApiRtlLookupFunctionEntry ||

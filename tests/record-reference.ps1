@@ -127,7 +127,7 @@ $layoutProbes = @('winnameedge','winfqdn','temppad','topoedge')
 $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
-$wordProbes = @('volnames','cqjp') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('ucrtdll','ucrtheap','ucrttext','volnames','cqjp') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -223,6 +223,18 @@ function Invoke-RecordProbe {
                 $report = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                 Write-Host "$Guest $Opt $Hash record=[$report]"
                 if ($dir.GetFileSystemInfos().Count) { throw "$Opt fixture remaining" }
+                if ($Opt -eq 'ucrtdll') {
+                    # Availability, never the address or code behind an export.
+                    $r = $report.Split(' ')
+                    if ($r[0] -ne '201' -or $r[8] -ne '201' -or $r[95] -ne '28') {
+                        throw 'Unexpected runtime export map'
+                    }
+                    continue
+                }
+                if ($Opt -in 'ucrtheap','ucrttext') {
+                    if ($report -cne (Get-Content "$Folder/expected.txt")) { throw "$Opt CRT mismatch" }
+                    continue
+                }
                 # Keep first observations independent from Linux outputs.
                 # These probes verify their own prerequisites. Do not print
                 # any names or environment values on the Windows reference.

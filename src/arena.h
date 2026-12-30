@@ -21,6 +21,7 @@ enum {
     RtlByteBuffer,
     TaskAllocation,
     CrtAllocation,
+    UcrtAllocation,
     CrtStorage,
     NetAddressList,
     DnsRecordList,

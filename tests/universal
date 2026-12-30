@@ -1,0 +1,31 @@
+#!/bin/bash
+# Only self-authored fixtures. Keep the Windows observations and this
+# implementation's declared subset of public exports in separate files.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+for suite in ucrtdll ucrtheap ucrttext; do
+    (cd "tests/$suite" && sha256sum -c SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        pe=tests/$suite/$guest.exe
+        raw=$dir/$guest
+        timeout 8 build/inchiki "$pe" >"$raw"
+        [[ $(stat -c%s "$raw") == 384 ]]
+        record=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
+        echo "$guest $suite record=[$record]"
+        cmp "tests/$suite/expected.txt" <(echo "$record")
+        if [[ $suite == ucrtheap ]]; then
+            # Size multiplication overflow leaves the old block intact.
+            timeout 8 build/inchiki --args + "$pe"
+            # The legacy CRT is never allowed to release a UCRT block.
+            rc=0
+            timeout 8 build/inchiki --args '!' "$pe" >"$dir/out" 2>"$dir/err" || rc=$?
+            [[ $rc == 255 && ! -s $dir/out ]]
+            grep -q '^inchiki: invalid CRT allocation ' "$dir/err"
+        fi
+    done
+    cmp "$dir/x86_64" "$dir/aarch64"
+done

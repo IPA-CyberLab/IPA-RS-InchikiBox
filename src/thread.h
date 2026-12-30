@@ -10,7 +10,7 @@ typedef struct {
     int z, c, n, v, p, af, df, started, open;
     u32 handle_flags, native_port_pending;
     u32 state, status, join, error_mode, native_wait, alertable, report_yield;
-    u64 crt_errno;
+    u64 crt_errno, ucrt_errors;
     u32 com_depth, com_apartment;
     int priority;
     u32 disable_boost, io_ready, suspensions;
@@ -310,6 +310,10 @@ static void next_startup_call(void) {
         if (t->crt_errno) {
             discard(by_handle(t->crt_errno));
             t->crt_errno = 0;
+        }
+        if (t->ucrt_errors) {
+            discard(by_handle(t->ucrt_errors));
+            t->ucrt_errors = 0;
         }
         // Pair this transition with yield_thread so thread_boundary
         // verifies service status before it can choose another thread.

@@ -1,0 +1,8 @@
+LIBRARY api-ms-win-crt-runtime-l1-1-0.dll
+EXPORTS
+_errno
+_get_errno
+_set_errno
+__doserrno
+_get_doserrno
+_set_doserrno

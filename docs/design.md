@@ -3155,3 +3155,13 @@ MS-CAB 1.3 と [MS-MCI](https://learn.microsoft.com/en-us/openspecs/exchange_ser
 圧縮データは最大 8 × 32780 バイト。展開側は読み取り専用で受け、パイプで受信した各長さ、ブロック数、総入力 72 MiB、総出力 256 MiB を検査してから 1 ブロックずつ私有領域へコピーする。出力 8 × 32768 バイトはインストーラー側が読み取り専用。エラー時には完了通知を成功として扱わず、その辞書は破棄する。承認や永続化の権限は持たず、仲介は従来のスナップショット、CRC、サービスとプログラムの照合を続ける。子の状態の回収はインストーラーが終了してから行う。実行役ごとの CPU 1 秒、アドレス空間 32 MiB とセッション 30 秒は維持。プロセスが 1 個増えるので、全役の合計 CPU と RSS も別に評価する必要がある。共有マッピングの RSS は重複し得る。
 
 根拠は Linux man-pages オンライン版の [pipe(2)](https://man7.org/linux/man-pages/man2/pipe.2.html)、[mprotect(2)](https://man7.org/linux/man-pages/man2/mprotect.2.html)、[seccomp(2)](https://man7.org/linux/man-pages/man2/seccomp.2.html)、[wait(2)](https://man7.org/linux/man-pages/man2/wait.2.html)（同日確認）。
+
+### Windows 11 の Universal CRT と 2 種類の CRT
+
+2026-12-30 UTC。[Windows 11 リリース情報](https://learn.microsoft.com/ja-jp/windows/release-health/windows11-release-information) で一般提供の 26H2、26300.10253、KB5143899 を再確認。照合対象はこの日本語環境とする。英語版の補助比較を別に残す。
+
+[CRT の構成](https://learn.microsoft.com/en-us/cpp/c-runtime-library/crt-library-features?view=msvc-170) と [API セットの解決](https://learn.microsoft.com/en-us/windows/win32/apiindex/api-set-loader-operation) に基づき、`ucrtbase.dll` を独自のゲスト用 PE の 1 枚にする。静的インポートと動的な名前解決に同じ[版付き対応表](../src/contract.h)を使う。未登録の版、未実装の関数は解決しない。比較アプリは対応表の確認に必要な関数名だけを照会し、ポインター値を出力しない。
+
+- [ヒープ](../src/universal.h) は既存のプロセス内割当器を使う。割当元の識別と各スレッドのエラー領域を旧 CRT と分離する。失敗時に元の領域を保持し、積の上限を乗算前に検査する。[realloc](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/realloc?view=msvc-170)、[_recalloc](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/recalloc?view=msvc-170)、[_msize](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/msize?view=msvc-170)、[_get_errno](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/get-errno?view=msvc-170) の MSVC 17.0 向け資料を参照。
+- [文字列](../src/crtstrings.h) は 1 バイトまたは UTF-16 の符号単位でゲストメモリを読む。[長さ](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strlen-wcslen-mbslen-mbslen-l-mbstrlen-mbstrlen-l?view=msvc-170) や [文字検索](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strchr-wcschr-mbschr-mbschr-l?view=msvc-170) は終端の先を読まない。[部分文字列](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strstr-wcsstr-mbsstr-mbsstr-l?view=msvc-170) は接頭辞表を使い、同じ文字が繰り返されても走査量を線形に保つ。現状の上限は走査 16 MiB、パターン 65,535 符号単位。上限超過は診断停止する。比較は正負と一致を検査する。
+- 現在の範囲は有効なポインターを使う呼び出しが中心。引数違反時のすべてのイベント、ロケール別処理、全エクスポート、Visual C++ の起動処理一式の互換性は未確認。
