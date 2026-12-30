@@ -17,6 +17,12 @@ cat >"$log"
     printf 'commit\tarch\twindows\tmethod\tfile\tsha256\tinput_hex\tstdout\trc\telapsed_ns\tpeak_working_set_bytes\n'
     awk -F'\t' '$6=="reference"' "$log"|cut -f3-|cut -d' ' -f2-
 } >"$out/windows.tsv"
+# Recompute each trial before reporting agreement. A matching pair
+# could still be wrong, and the extra random inputs have no paired row.
+if [[ $manifest == tests/pe/SHA256SUMS ]]; then
+    commit=$(sed -n '2p' "$out/linux.tsv" | cut -f1)
+    tools/verify-records --console "$commit" "$out/linux.tsv" "$out/windows.tsv" >/dev/null
+fi
 params=()
 if [[ $manifest != tests/pe/SHA256SUMS ]]; then
     grep -Fx -f "$manifest" tests/pe/SHA256SUMS | cmp - "$manifest"

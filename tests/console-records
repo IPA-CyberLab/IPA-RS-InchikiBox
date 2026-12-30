@@ -1,0 +1,80 @@
+#!/bin/bash
+# Recompute all archived sums and compare file identities offline, even
+# with a shallow checkout. The input manifest pins full commit IDs.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+declare -A tested=()
+while read -r ref source;do
+    [[ $ref =~ ^[0-9a-f]{40}$ ]]
+    base=docs/console-${ref:0:8}
+    case $source in
+        local) files=("$base-local.tsv") ;;
+        ci) files=("$base-linux.tsv" "$base-windows.tsv") ;;
+        *) exit 1 ;;
+    esac
+    for path in "${files[@]}"; do
+        [[ ! -v tested[$path] ]]
+        tested[$path]=1
+    done
+    tools/verify-records --console "$ref" "${files[@]}"
+done <tests/console-history
+printf '%s\n' "${!tested[@]}"|sort|cmp - <(printf '%s\n' docs/console-*.tsv)
+
+# Corrupt individual fields, including an extra trial not paired with
+# Windows. Check the diagnostic so an unrelated error cannot pass a test.
+base=docs/console-5dace9b6
+pin=5dace9b624673ebf0ec52f79c1904d21c987c65f
+dir=$(mktemp -d)
+clean() {
+    for name in trial log; do
+        if [[ -f $dir/$name ]]; then unlink "$dir/$name"; fi
+    done
+    rmdir "$dir"
+}
+trap clean EXIT
+refuse() {
+    local kind=$1 diagnostic=$2
+    awk -F'\t' -v OFS='\t' -v kind="$kind" '
+        NR==1 && kind=="header" {$11="other"}
+        NR==2 && kind=="commit" {$1="1000000000000000000000000000000000000000"}
+        NR==2 && kind=="digest" {$6="wrong"}
+        NR==2 && kind=="output" {$8="0198"}
+        NR==2 && kind=="missing" {next}
+        NR==3 && kind=="host" {$2="other"}
+        NR==15 && kind=="rc" {$9=($9+1)%251}
+        NR==15 && kind=="time" {$10=0}
+        NR==15 && kind=="repeat" {$7="00"}
+        NR==16 && kind=="input" {$7="aa55"}
+        NR==353 && kind=="last" {next}
+        {print}
+    ' "$base-linux.tsv" >"$dir/trial"
+    if tools/verify-records --console "$pin" "$dir/trial" "$base-windows.tsv" >"$dir/log" 2>&1; then
+        echo "accepted $kind in console record" >&2
+        exit 1
+    fi
+    grep -Fq "$diagnostic" "$dir/log" || { cat "$dir/log" >&2;exit 1; }
+}
+refuse header 'cell header'
+refuse commit 'wrong revision'
+refuse digest artifact
+refuse output 'guest result'
+refuse missing 'common vector'
+refuse host host
+refuse rc 'guest result'
+refuse time measurement
+refuse repeat 'duplicate input'
+refuse input 'extra vector'
+refuse last 'missing CI results'
+# These values were also computed by sorting the full columns offline.
+tools/console-summary "$pin" "$base-linux.tsv" "$base-windows.tsv" |
+    cut -f2- | tr '\t' '|' | cmp - <(cat <<'ROWS'
+method|host|guest|trials|median_ns|median_cpu_us|max_rss_kib|max_working_set_bytes
+interpreter|x86_64|x86_64|88|823077|817.5|1500|
+interpreter|x86_64|aarch64|88|816445.5|806.5|1464|
+interpreter|aarch64|x86_64|88|1282695|1388|1128|
+interpreter|aarch64|aarch64|88|1285983|1387|1080|
+reference|aarch64|aarch64|52|4123500|||4444160
+reference|x86_64|x86_64|52|2825600|||3444736
+ROWS
+)

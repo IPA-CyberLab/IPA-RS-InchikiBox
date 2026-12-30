@@ -1395,3 +1395,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。MSI の起動引数の処理、検査、[自作サービス](../tests/msiargs) は MIT。`tools/services-probe --control-arguments` は既存の [自作 C と DEF](../tests/services) と追加の引数照合を、既確認の Ubuntu LLVM 18.1.3 で CRT なしの x64 と ARM64 の PE に各 1 回変換した。両方とも参照する DLL 名と関数が既存の自作サービスと一致した。`tools/author-msi --start-arguments` は既存の自作ホスト用生成器でこの PE を格納し、生成物ごとに SHA-256 を固定した。試験専用で、ランタイムの第三者依存、配布するフォント、Windows 由来のバイナリに追加はない。
 
 2026-12-30。サービス設定の展開、[設定照会](../tests/msilocalized)、[依存サービス照会](../tests/scjpdepend)、MSI のプロパティと入力は自作 MIT。既確認の Ubuntu LLVM 18.1.3 で `tools/svcconfig-probe --localized` と `tools/abi-probe scjpdepend` の手順により 2 種の照会 PE を各 CPU 向けに 1 回ずつ生成した。CRT なし、両形式で KERNEL32 と ADVAPI32 の 17 件と 11 件のインポートをそれぞれ確認した。`tools/author-msi --service-labels` が格納するサービス本体は [既存の試験 PE](../tests/msiargs/SHA256SUMS) を共用する。自作の組み立て用ホストツールだけで生成し、試験以外に MSI、照会 PE、サービスを配布しない。依存追加なし。
+
+2026-12-30。`tools/console-summary` と検査の追加部分は自作 MIT。既存のホスト用 Bash、awk、coreutils を使い、ランタイムにはリンクしない。保存した TSV は本プロジェクトの自作 PE の測定値のみで、参照 OS や外部ライブラリのコードは含まない。

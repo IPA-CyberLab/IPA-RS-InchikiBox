@@ -5,6 +5,7 @@ tools/audit sources
 tools/rdp-audit
 tests/workspace-env
 tools/verify-records
+tests/console-records
 tests/profile-records
 tests/ci-log
 uname -a

@@ -1,0 +1,44 @@
+#!/bin/bash
+# Usage mirrors tools/verify-records --console. Never combine revisions
+# or compare a Windows working set in bytes with a Linux RSS in KiB.
+set -euo pipefail
+export LC_ALL=C
+tools/verify-records --console "$@" >&2
+shift
+awk -F'\t' '
+function add(k, value,    i) {
+    if (value=="") return
+    i=++count[k]
+    while (i>1 && sorted[k,i-1]>value+0) {
+        sorted[k,i]=sorted[k,i-1]
+        i--
+    }
+    sorted[k,i]=value+0
+}
+function median(k, n) {
+    if (!n || count[k]!=n) return ""
+    return sprintf("%.10g", (sorted[k,int((n+1)/2)]+sorted[k,int((n+2)/2)])/2)
+}
+BEGIN {
+    OFS="\t"
+    print "commit","method","host","guest","trials","median_ns","median_cpu_us","max_rss_kib","max_working_set_bytes"
+}
+FNR>1 {
+    commit=$1
+    guest=$4=="reference"?$2:$3
+    key=$4 SUBSEP $2 SUBSEP guest
+    if(!trials[key]++) order[++n]=key
+    add(key ":wall",$10)
+    if(length($11) && ($11+0)>peak[key]+0) peak[key]=$11
+    if($4=="interpreter") add(key ":cpu",$12)
+}
+END {
+    for(i=1;i<=n;i++) {
+        key=order[i]
+        split(key,fields,SUBSEP)
+        linux=fields[1]=="interpreter"
+        print commit,fields[1],fields[2],fields[3],trials[key],median(key ":wall",trials[key]),
+              median(key ":cpu",trials[key]),linux?peak[key]:"",linux?"":peak[key]
+    }
+}
+' "$@"

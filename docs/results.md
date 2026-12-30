@@ -4206,3 +4206,31 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - 導入後に [照会 PE](../tests/msilocalized/SHA256SUMS) を両形式で起動し、`日本 Offline` と `日本 v1.2.3 (Offline)` を UTF-16 と CP932 の双方で比較した。バッファー長と表示名から登録名への逆引きも検査。従来の英語名固定の列挙試験は必要長が合わず終了 4 になったため、[日本語の列挙試験](../tests/scjpdepend/SHA256SUMS) を別に作った。`EnumDependentServicesA/W` の返すバイト列を 4 つの依存先から検査した。
 - MSI を付けずに再起動した際にも両形式で設定と列挙が一致し、一時引数なしでの起動を確認。作業終了後のボリュームは導入直後の SHA-256 と一致した。起動先が異なるケース、説明・依存先の書式不備、依存先の重複・欠落の計 5 ケースは 4 通りとも作成通知なし、ディスク不変だった。
 - この試験は自作サービスホストとセッション内の仮想サービスで行った。参照 Windows への登録、外部接続、物理 ARM64 での実測は含まない。
+
+### 2026-12-30　同じコンソール PE の比較と再現
+
+[`5dace9b6` の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52830480667) で [Linux の 352 件](console-5dace9b6-linux.tsv) と [Windows の 104 件](console-5dace9b6-windows.tsv) を取得した。x64 と ARM64 ごとに同じ O0、Oz、O2、O3 の 4 ファイルを使用した。共通 13 入力 × 8 ファイル × 2 ホストの 208 組すべてで標準出力と終了値が一致した。Linux では各ファイルにビルド後の追加 9 入力を使い、全件の期待値をランタイム外で計算した。`ABC` は `198` と終了 198、`zzzz` は `488` と終了 237 で、出力に改行はない。
+
+| 実行場所と表示 CPU | Windows PE | 合格件数 | 経過時間中央値 ns | CPU 中央値 µs | 最大 RSS KiB |
+|---|---|---:|---:|---:|---:|
+| Linux CI Intel Xeon 6973P-C | x64 | 88/88 | 823077 | 817.5 | 1500 |
+| Linux CI Intel Xeon 6973P-C | ARM64 | 88/88 | 816445.5 | 806.5 | 1464 |
+| Linux CI Arm 0x41 / 0xd49 | x64 | 88/88 | 1282695 | 1388 | 1128 |
+| Linux CI Arm 0x41 / 0xd49 | ARM64 | 88/88 | 1285983 | 1387 | 1080 |
+| 手元の Linux x86-64、型番不明、`3bbef01b` | x64 | 88/88 | 22787401 | 30000 | 11176 |
+| 手元の Linux x86-64、型番不明、`3bbef01b` | ARM64 | 88/88 | 21964055 | 30000 | 11012 |
+
+Linux はすべて自作インタープリター。最後の 2 行は [手元の別コミット](console-3bbef01b-local.tsv) で `tools/host` と `tools/cell x86_64 x86_64`、`tools/cell x86_64 aarch64` を実行した。測定は CLI の起動から終了まで。デスクトップの操作時間、物理機間の性能差、版間の改善量はこの表から判定しない。
+
+| Windows の補助参照環境、英語版 | Windows PE | 合格件数 | 経過時間中央値 ns | ピークワーキングセット最大 B |
+|---|---|---:|---:|---:|
+| Server 2025 26100.34034、AMD EPYC 9V45 | x64 | 52/52 | 2825600 | 3444736 |
+| Windows 11 25H2 26200.10251、Cobalt 200 | ARM64 | 52/52 | 4123500 | 4444160 |
+
+GitHub ホステッドランナーは物理機の試験として数えない。ベアメタルの 4 セル、日本語版 Windows 11 26H2 の参照機 2 台は未検証。ログが利用できる間の再取得は `tools/ci-log 52830480667 | tools/compare`。保存結果の再検査と集計は次のコマンドで行える。
+
+```bash
+tests/console-records
+tools/console-summary 5dace9b624673ebf0ec52f79c1904d21c987c65f docs/console-5dace9b6-{linux,windows}.tsv
+tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbef01b-local.tsv
+```
