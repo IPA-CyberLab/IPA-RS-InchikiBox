@@ -126,6 +126,7 @@ static int module_exports(unsigned module, unsigned id) {
     case ApiCreateEventW:
     case ApiSetEvent:
     case ApiResetEvent:
+    case ApiPulseEvent:
     case ApiWaitForSingleObject:
     case ApiCreateMutexW:
     case ApiReleaseMutex:

@@ -23,10 +23,50 @@ static struct {
     EventHandle handles[OpenCount];
     u32 tags[OpenCount], count;
 } log_table;
+// Keep a reference to the event, not the guest handle number. Closing
+// the log (or losing its owner) removes all subscriptions for that open.
+static struct {
+    const EventHandle *reader;
+    SyncObject *target;
+} log_waits[OpenCount];
+static void log_close(EventHandle *reader) {
+    for (unsigned i = 0; i < OpenCount; i++)
+        if (log_waits[i].reader == reader) {
+            log_waits[i].target->refs--;
+            log_waits[i].reader = 0;
+            log_waits[i].target = 0;
+        }
+    reader->kind = 0;
+}
+static unsigned log_watch(const EventHandle *reader, u32 event) {
+    Handle *h = lookup(reader->owner, event);
+    if (!h || !h->sync || h->sync->kind != OpenEvent)
+        return 6;
+    if (!(h->rights & CanChange))
+        return 5;
+    unsigned slot = OpenCount;
+    for (unsigned i = 0; i < OpenCount; i++) {
+        if (log_waits[i].reader == reader && log_waits[i].target == h->sync)
+            return 0;
+        if (!log_waits[i].reader)
+            slot = i;
+    }
+    if (slot == OpenCount)
+        return 8;
+    h->sync->refs++;
+    log_waits[slot].target = h->sync;
+    log_waits[slot].reader = reader;
+    return 0;
+}
+static void log_notify(const EventLog *log) {
+    for (unsigned i = 0; i < OpenCount; i++)
+        if (log_waits[i].reader && log_waits[i].reader->system == (log == &system_events))
+            pulse_event(log_waits[i].target);
+}
 static void log_disconnect(unsigned owner) {
     for (unsigned i = 0; i < log_table.count; i++)
         if (log_table.handles[i].owner == owner)
-            log_table.handles[i].kind = 0;
+            log_close(log_table.handles + i);
 }
 static unsigned log_open(unsigned owner, Message *m, unsigned n) {
     if ((m->a != LogReader && m->a != LogWriter) || m->b || m->c || m->view || m->value)
@@ -118,6 +158,7 @@ static unsigned log_append(EventLog *log, const Name *source, u32 id, u32 kind, 
     encode(out + length - 4, 4, length);
     if (log->count < LogEntries)
         log->count++;
+    log_notify(log);
     return 0;
 }
 static unsigned log_request(unsigned owner, Message *m) {
@@ -136,7 +177,7 @@ static unsigned log_request(unsigned owner, Message *m) {
             return 87;
         if (h->kind != m->a)
             return 6;
-        h->kind = 0;
+        log_close(h);
     } else if (m->op == LogReport) {
         if (h->kind != LogWriter || h->system)
             return 6;
@@ -151,7 +192,13 @@ static unsigned log_request(unsigned owner, Message *m) {
             return 87;
         EventLog *log = h->system ? &system_events : &application_events;
         u32 oldest = log->count ? log->latest - log->count + 1 : 0;
-        if (m->op == LogInfo) {
+        if (m->op == LogWatch) {
+            if (m->b || m->c)
+                return 87;
+            unsigned status = log_watch(h, m->a);
+            if (status)
+                return status;
+        } else if (m->op == LogInfo) {
             if (m->a || m->b || m->c)
                 return 87;
             m->a = log->count;

@@ -4,12 +4,13 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for suite in loglocal logsid logwrite logread; do
+for suite in loglocal logsid logwrite logread pulse logsource lognotify; do
     (cd "tests/$suite"; sha256sum -c --strict --quiet SHA256SUMS)
 done
 for cpu in x86_64 aarch64; do
     timeout 12 build/inchiki "tests/loglocal/$cpu.exe" </dev/null
     timeout 12 build/inchiki "tests/logsid/$cpu.exe" </dev/null
+    timeout 12 build/inchiki "tests/pulse/$cpu.exe" </dev/null
     echo "Event log $cpu invalid operations, bounded storage, rollover and stale handles"
 done
 work=$(mktemp -d)
@@ -37,4 +38,5 @@ pairs() {
     [[ $failed == 0 ]]
 }
 pairs logwrite logread
-echo "Event log four concurrent sessions passed A/W records, seek, retry and private data"
+pairs logsource lognotify
+echo "Event log four concurrent sessions passed A/W records, seek, retry, private data and notifications"

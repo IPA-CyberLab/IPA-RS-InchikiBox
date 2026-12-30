@@ -293,14 +293,14 @@ function Invoke-RecordProbe {
                         }
                     }
                     if ($serverSystem -and $Guest -eq 'x86_64' -and
-                        $Opt -in 'ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','msiabsent','msicodelen',
-                                  'normastral','normreorder','normblock','normreplace',
-                                  'clipnotice','clipcount','cliplate' -and
+                        $Opt -eq 'cliplate' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {
                         $recordFailures.Add($Opt)
                     }
                     if ((($serverSystem -and $Guest -eq 'x86_64') -or $armRename) -and
                         $Opt -in 'rangeattach','rangedrain','rangefast','ntcursor','ntwarm','nteofwin','ntcompletion',
+                                  'ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','msiabsent','msicodelen',
+                                  'normastral','normreorder','normblock','normreplace','clipnotice','clipcount',
                                   'normreserved','normshort','normtail','normmixed',
                                   'clipdict','clipmeta','cliptext','clipblob','clipupdate','cliprepeat','clipmix','cliplisten',
                                   'udfault','normforms','normerrors','normlimits','normexports',

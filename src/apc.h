@@ -39,6 +39,8 @@ static void interrupt_message(unsigned slot, u32 status) {
         Message m = {.op = CancelObjectWait, .a = slot};
         if (rpc(&m))
             fail("message wait cancellation", slot);
+        if (m.b)
+            status = m.b - 1;
     }
     resume_wait(t, status);
     yield_thread = 1;
@@ -67,6 +69,12 @@ static void wake_apc(unsigned slot) {
             Message m = {.op = CancelObjectWait, .a = slot};
             if (rpc(&m))
                 fail("APC wait cancellation", slot);
+            if (m.b) {
+                // The object won first. Keep the APC for an alertable wait.
+                resume_wait(t, m.b - 1);
+                yield_thread = 1;
+                return;
+            }
         }
         resume_wait(t, WaitIoCompletion);
         q->deliver = 1;

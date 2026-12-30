@@ -136,8 +136,56 @@ static void records(void) {
     CHECK(!log_request(1, &m) && m.a == serial + 1 && decode(m.data + 20, 4) == 51);
     log_disconnect(1);
 }
+static void notifications(void) {
+    u64 reader = open_log(1, LogReader, u"Application");
+    u64 system = open_log(1, LogReader, u"System");
+    Message object = {.op = OpenEvent};
+    object_request(1, &object);
+    CHECK(object.value && !object.error);
+    SyncObject *target = lookup(1, object.value)->sync;
+    Message watch = {.op = LogWatch, .value = reader, .a = object.value};
+    CHECK(log_request(0, &watch) == 6 && target->refs == 1);
+    watch.b = 7;
+    CHECK(log_request(1, &watch) == 87 && target->refs == 1);
+    watch.b = 0;
+    CHECK(!log_request(1, &watch) && target->refs == 2);
+    watch.value = reader;
+    CHECK(!log_request(1, &watch) && target->refs == 2);
+    Message wait = {.op = BeginWait, .a = 2, .c = RetainSet, .n = 4};
+    encode(wait.data, 4, object.value);
+    object_request(1, &wait);
+    CHECK(wait.value == WaitTimedOut);
+    Name name = {u"watch"};
+    u8 data[2] = {1, 0};
+    CHECK(!log_append(&system_events, &name, 42, 4, 0, data, 0, 0, 0));
+    CHECK(try_set(1, 2, &wait.error) == WaitTimedOut);
+    CHECK(log_append(&application_events, &name, 41, 4, 1, data, 2, 0, 0) == 87);
+    CHECK(try_set(1, 2, &wait.error) == WaitTimedOut);
+    CHECK(!log_append(&application_events, &name, 42, 4, 0, data, 0, 0, 0));
+    CHECK(!target->signaled && !try_set(1, 2, &wait.error));
+    Message cancel = {.op = CancelObjectWait, .a = 2};
+    object_request(1, &cancel);
+    CHECK(!cancel.error && cancel.b == 1);
+    Message close = {.op = LogClose, .value = reader, .a = LogReader};
+    CHECK(!log_request(1, &close) && target->refs == 1);
+    watch.value = system;
+    CHECK(!log_request(1, &watch) && target->refs == 2);
+    wait = (Message){.op = BeginWait, .a = 2, .c = RetainSet, .n = 4};
+    encode(wait.data, 4, object.value);
+    object_request(1, &wait);
+    CHECK(wait.value == WaitTimedOut);
+    CHECK(!log_append(&application_events, &name, 43, 4, 0, data, 0, 0, 0));
+    CHECK(try_set(1, 2, &wait.error) == WaitTimedOut);
+    CHECK(!log_append(&system_events, &name, 43, 4, 0, data, 0, 0, 0));
+    CHECK(!target->signaled && !try_set(1, 2, &wait.error));
+    log_disconnect(1);
+    CHECK(target->refs == 1);
+    release_all(1);
+    CHECK(!target->refs);
+}
 void boot(void) {
     log_handles();
     records();
+    notifications();
     quit(0);
 }

@@ -3622,3 +3622,11 @@ Windows 11 の [ControlServiceExW](https://learn.microsoft.com/en-us/windows/win
 `MINOR_NONE` と `MINOR_SOFTWARE_UPDATE_UNINSTALL` は上記の Win32 表の値が他の項目と重なる。[MS-SCMR 第 35.0 版、2025-08-11](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/) の [2.2.31](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/1ac2684a-ea98-420c-ac33-7441af91282e) に従い、それぞれ `0x17` と `0x14` とした。標準の計画済み・計画外、または独自区分のいずれか一つと、大分類・小分類を検査する。コメントは終端込みで 128 未満。A 版も CP932 から変換後の UTF-16 単位で数える。複合フラグと A 版の境界を含め日本語版の実測が必要。
 
 セッションの仲介側で権限、区分、文字列と長さを再検査する。選択したサービスの停止要求にハンドラーが成功を返した時に System へ 1 件記録する。停止完了は別に状態照会で確かめる。独自ソース名 `InchikiBox SCM`、情報イベント `0x60000001`、挿入文字列にサービス名とコメント、添付データに理由 4 バイトを置いた。Windows のイベント番号・メッセージとの一致、永続化、他マシンの制御は対象外。
+
+### イベントログの通知と待機済みのスレッド
+
+Windows 11 の [NotifyChangeEventLog](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-notifychangeeventlog)、[PulseEvent](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-pulseevent)、[WaitForMultipleObjects](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitformultipleobjects) に基づく。記録が確定した時点で待機中のスレッドだけを対象にする。通知を待つ場合は待機の開始と発行の順序が重要で、発行後のポーリングでは取りこぼす。カーネル APC による待ちの一時中断は再現していない。
+
+仲介側は読み手と同じプロセスが変更権限を持つイベントへの参照を保持する。対象ごとの重複登録は一つにまとめ、1 セッションにつき最大 64 組。ログを閉じるかプロセスが切断されると参照を解放する。記録の検査に失敗した時や他のログへの追加では通知しない。手動リセットでは即時に進める全員を、自動リセットでは一人を解放する。待機パケットがあれば先に処理する。待機者の選択順は Windows と未比較。
+
+一つのスレッドが動作中でも、他スレッドが先に登録した待機を仲介側で完了できる。全条件待ちは他の条件も成立した場合だけオブジェクトを消費する。完了済みの結果を各待機に残し、次の照会で返す。後続の APC やメッセージが先に配達されても、確定した結果を捨てたりセマフォを二度消費したりしない。

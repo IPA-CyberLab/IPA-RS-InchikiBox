@@ -287,7 +287,9 @@ enum {
     LogInfo,
     LogReport,
     LogRead,
-    LastRequest = LogRead,
+    LogWatch,
+    Pulse,
+    LastRequest = Pulse,
     Chunk = 256
 };
 enum {

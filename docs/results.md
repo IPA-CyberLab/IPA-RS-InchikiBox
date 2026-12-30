@@ -3820,3 +3820,13 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 手元の Linux x86-64 で `tools/host && tests/service-reasons`。制御側とサービス側の 2 ISA 全 4 組で、単独 4 条件と共有 2 順序、計 24 回成功した。共有時は同一 PID の 2 サービスを順に止め、各キーと理由を System ログから読み戻した。CP932 の東京、UTF-16 の絵文字、コメント省略、独自理由と 126 文字に対応。127 文字や無効な区分、権限不足、停止済み、非対応の制御では新規記録なし。停止中と停止済みの状態、出力域の前後も確認した。
 
 `tools/unit` の `scm` では仲介側の長さ超過、余分な終端、不正な UTF-16、理由の範囲と記録位置を検査した。自作 PE と独自のイベント形式に限る。物理 ARM64 と Windows 11 日本語版は未検証。
+
+### 2026-12-30 ログの変更通知
+
+手元の Linux x86-64 で `tools/host && tests/event-logs`。両 ISA の `pulse` で、待機者がいない場合のリセット、手動の 2 人同時解放、自動の 1 人ずつの解放、権限と無効ハンドルを確認した。`logsource` と `lognotify` は書き手と読み手の全 4 組を同時に起動し、各組でランダムな 17 バイトを 17 件の通知と記録から復元した。容量 16 件の循環後も一致。最適化なしでも同じ試験を 5 回繰り返した。
+
+`tools/unit` の `objects`、`eventlog` で、全条件待ちが未成立の時、セマフォの残数、待機結果の回収、別ログや不正な記録で起床しないこと、購読解除と切断時の参照解放を確認。ホストのイベントログに書き込む試験はしない。Windows 11 日本語版と物理 ARM64 は未検証。
+
+### 2026-12-30 Windows 11 ARM64 の追加照合
+
+[20f18660 の Windows 11 ARM64 25H2 英語版 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52745153816/job/163247938202) の記録を各 PE の SHA-256 と照合した。`ntcoldclose ntzerofast ntgrow ntmode ntduppos` の 460 項目、`msiabsent msicodelen` の 174 項目、`normastral normreorder normblock normreplace` の 360 項目、`clipnotice clipcount` の 180 項目、計 13 本 1,174 項目が現行の期待記録と一致した。[別の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52751238142/job/163268450156) でもこの範囲は同じ。`tests/record-reference.ps1` の両参照環境で比較する。対象日本語版との一致は未確認。

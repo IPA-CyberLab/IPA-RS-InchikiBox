@@ -175,7 +175,7 @@ static int packet(int op, int fd, Message *m, int reply) {
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
         return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
-    if (m->op >= LogOpen && m->op <= LogRead) {
+    if (m->op >= LogOpen && m->op <= LogWatch) {
         int payload = reply ? m->op == LogRead : m->op == LogOpen || m->op == LogReport;
         return payload ? exact(op, fd, m->data, m->n) : !m->n;
     }
@@ -575,7 +575,9 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
                                       ((flags & MsgAvailable) ? ~0u : input_changes[owner]));
             // A posted wakeup wins over an auto-reset object, just as
             // on initial entry. Wait-all never registers both together.
-            if (!match && (flags & MsgObjects))
+            // A pulse can have completed and consumed the objects before
+            // the message arrived. Its result must not be discarded.
+            if ((flags & MsgObjects) && (!match || wait_sets[owner][slot].released))
                 status = try_set(owner, slot, &error);
             if (status != WaitTimedOut || match || now >= until) {
                 if (flags & MsgObjects)
@@ -917,7 +919,7 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op >= LogOpen && m->op <= LogRead) {
+    if (m->op >= LogOpen && m->op <= LogWatch) {
         unsigned err = log_request(i, m);
         if (err) {
             m->error = err;
@@ -1037,9 +1039,9 @@ static void handle_request(unsigned i) {
         return;
     }
     if (armed_timers && (m->op == BeginWait || m->op == SignalWait || m->op == ReadPort ||
-                         m->op == BindWaitPacket || m->op == CancelWaitPacket))
+                         m->op == BindWaitPacket || m->op == CancelWaitPacket || m->op == Pulse))
         expire_timers(monotonic());
-    if (m->op >= NewWaitPacket && m->op <= QueryWaitPacket) {
+    if (m->op == Pulse || (m->op >= NewWaitPacket && m->op <= QueryWaitPacket)) {
         object_request(i, m);
         respond(c);
         return;

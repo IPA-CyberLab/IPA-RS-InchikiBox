@@ -42,6 +42,7 @@ static int message_wait_id(u64 id) {
 typedef struct {
     unsigned n, all;
     u32 handles[WaitLimit];
+    u32 released; // one plus an already committed result, until the next poll
 } WaitSet;
 static WaitSet wait_sets[Clients][ThreadLimit];
 static unsigned terminated[Clients];
@@ -122,6 +123,7 @@ static u32 open_sync(unsigned owner, Handle *handle, const Name *name, Message *
     m->error = 0;
     return 0;
 }
+static void pulse_event(SyncObject *event);
 static void sync_change(unsigned owner, Handle *h, Message *m) {
     SyncObject *o = h ? h->sync : 0;
     unsigned kind = m->op == UnlockMutex     ? OpenMutex
@@ -157,6 +159,8 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
         }
         m->b = o->signaled;
         o->signaled += m->a;
+    } else if (m->op == Pulse) {
+        pulse_event(o);
     } else if (m->op == Signal || m->op == Reset) {
         m->b = o->signaled;
         o->signaled = m->op == Signal;
@@ -251,7 +255,37 @@ static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interru
     return (abandoned ? 128 : 0) + (set->all ? 0 : selected);
 }
 static u32 try_set(unsigned owner, unsigned thread, u32 *error) {
+    const WaitSet *set = &wait_sets[owner][thread];
+    if (set->n && set->released)
+        return set->released - 1;
     return evaluate_set(owner, thread, error, 0);
+}
+// Release only waiters already registered at this instant. Complete
+// wait-all atomically (including mutexes and semaphore decrements) and
+// keep the result on the wait, never on the reset event. This also covers
+// waits in threads whose process is busy running a different thread.
+static void pulse_event(SyncObject *event) {
+    event->signaled = 1;
+    if (event->waiting)
+        queue_wait_packets(event);
+    for (unsigned owner = 0; owner < Clients && event->signaled; owner++) {
+        for (unsigned slot = 0; slot < ThreadLimit && event->signaled; slot++) {
+            WaitSet *set = &wait_sets[owner][slot];
+            if (!set->n || set->released)
+                continue;
+            for (unsigned i = 0; i < set->n; i++) {
+                const Handle *h = lookup(owner, set->handles[i]);
+                if (!h || h->sync != event)
+                    continue;
+                u32 error = 0;
+                u32 status = evaluate_set(owner, slot, &error, 0);
+                if (status != WaitTimedOut && status != WaitFailed)
+                    set->released = 1 + status;
+                break;
+            }
+        }
+    }
+    event->signaled = 0;
 }
 // Validate the wait handle before publishing a signal. Never use try_set
 // as a validation probe, since it consumes available synchronization state.
@@ -296,6 +330,8 @@ static void sync_control(unsigned owner, Message *m) {
             m->error = 87;
             return;
         }
+        // A pulse that already released the thread precedes cancellation.
+        m->b = set->released;
         set->n = 0;
         m->value = 0;
         return;
@@ -317,6 +353,7 @@ static void sync_control(unsigned owner, Message *m) {
         }
     }
     WaitSet *set = &wait_sets[owner][slot];
+    set->released = 0;
     set->n = bytes / 4;
     set->all = !!m->b;
     for (unsigned i = 0; i < set->n; i++)

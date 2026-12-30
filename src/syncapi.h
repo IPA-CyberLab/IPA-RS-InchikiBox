@@ -67,6 +67,8 @@ static u64 sync_api(unsigned id, const u64 *a) {
         m.op = Signal;
     else if (id == ApiResetEvent)
         m.op = Reset;
+    else if (id == ApiPulseEvent)
+        m.op = Pulse;
     else if (id == ApiReleaseMutex)
         m.op = UnlockMutex;
     else if (id == ApiReleaseSemaphore) {

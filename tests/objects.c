@@ -159,6 +159,49 @@ static void disk_notifications(void) {
     CHECK(m.value && file_count == initial);
 }
 #include "byteranges.h"
+static void pulses(void) {
+    Message first = {.op = OpenEvent, .a = 1}, second = {.op = OpenSemaphore, .b = 2};
+    object_request(0, &first);
+    object_request(0, &second);
+    CHECK(first.value && second.value);
+    // Wait-all cannot keep an earlier pulse for when the other condition
+    // becomes true, or take the semaphore twice on consecutive pulses.
+    Message both = {.op = BeginWait, .b = 1, .c = RetainSet, .n = 8};
+    encode(both.data, 4, first.value);
+    encode(both.data + 4, 4, second.value);
+    object_request(0, &both);
+    CHECK(both.value == WaitTimedOut);
+    SyncObject *gate = lookup(0, first.value)->sync;
+    SyncObject *count = lookup(0, second.value)->sync;
+    pulse_event(gate);
+    CHECK(!gate->signaled && try_set(0, 0, &both.error) == WaitTimedOut);
+    Message post = {.op = PostSemaphore, .a = 2, .value = second.value};
+    object_request(0, &post);
+    CHECK(post.value && count->signaled == 2 && try_set(0, 0, &both.error) == WaitTimedOut);
+    pulse_event(gate);
+    pulse_event(gate);
+    CHECK(!gate->signaled && count->signaled == 1 && !try_set(0, 0, &both.error));
+    Message cancel = {.op = CancelObjectWait};
+    object_request(0, &cancel);
+    CHECK(!cancel.error && cancel.b == 1);
+    // A fresh wait in the same slot starts with no committed result.
+    both = (Message){.op = BeginWait, .c = RetainSet, .n = 8};
+    encode(both.data, 4, second.value);
+    encode(both.data + 4, 4, first.value);
+    object_request(0, &both);
+    CHECK(!both.value && !count->signaled);
+    both = (Message){.op = BeginWait, .c = RetainSet, .n = 8};
+    encode(both.data, 4, second.value);
+    encode(both.data + 4, 4, first.value);
+    object_request(0, &both);
+    CHECK(both.value == WaitTimedOut && try_set(0, 0, &both.error) == WaitTimedOut);
+    pulse_event(gate);
+    CHECK(!gate->signaled && try_set(0, 0, &both.error) == 1);
+    cancel = (Message){.op = CancelObjectWait};
+    object_request(0, &cancel);
+    CHECK(!cancel.error && cancel.b == 2);
+    release_all(0);
+}
 void boot(void) {
     u8 buf[] = {1, 2, 3, 4, 5};
     memmove(buf + 1, buf, 4);
@@ -418,5 +461,6 @@ void boot(void) {
     byte_range_checks();
     pending_lock_checks();
     lock_port_checks();
+    pulses();
     quit(0);
 }

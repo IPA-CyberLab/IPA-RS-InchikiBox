@@ -184,6 +184,12 @@ static u64 event_log_api(unsigned id, const u64 *a) {
         }
         return 1;
     }
+    case ApiNotifyChangeEventLog: {
+        if (a[1] > 0xffffffffu)
+            return error(6);
+        Message m = {.op = LogWatch, .value = a[0], .a = a[1]};
+        return rpc(&m);
+    }
     case ApiGetNumberOfEventLogRecords:
     case ApiGetOldestEventLogRecord: {
         if (!a[1])

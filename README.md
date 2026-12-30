@@ -283,7 +283,7 @@ build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe te
 
 ### イベントログを読み書きする
 
-`tools/host && tests/event-logs` で、片方の PE が Application ログに記録した日本語の文字列と添付データを、もう片方の PE が読み出します。各セッションのログはメモリ上に直近 16 件を保ち、終了時に破棄します。実ホストのログへは接続しません。
+`tools/host && tests/event-logs` で、片方の PE が Application ログに記録した日本語の文字列と添付データを、もう片方の PE が読み出します。各セッションのログはメモリ上に直近 16 件を保ち、終了時に破棄します。実ホストのログへは接続しません。通知の試験では `SignalObjectAndWait` で待ち始めた読み手に、書き手が 17 回に分けて 1 バイトずつ届けます。待機前に届いた通知を後で受け取ることはできません。
 
 `tests/service-reasons` で、自作サービスの停止理由を System ログから読み戻せます。例えば `build/inchiki --args A --service S0 tests/screason/x86_64.exe tests/scpause/aarch64.exe` では制御側が CP932 で「東京」を渡します。記録と終了状態が合えば `TRIsX`、終了コード 0 です。
 
