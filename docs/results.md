@@ -3424,3 +3424,13 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [1073179e の 4 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52673551773) が成功。`tools/ci-log 52673551773 | tools/compare build/report` で 208 組が一致した。[Linux の全 352 実行](console-1073179e-linux.tsv) はホスト 2 種 × PE 2 種とも 88/88、[補助 Windows の全 104 実行](console-1073179e-windows.tsv) は Server 2025 x64 と Windows 11 ARM64 が各 52/52。時間の単位は ns、メモリは Linux の最大 RSS が KiB、Windows の最大ワーキングセットがバイト。実行場所は GitHub ホストランナー。日本語版 26H2 と 2 種の物理ホストの結果は未検証。
 
 手元の Linux x86-64 で `tools/host && tests/multiline-edit` を実行。x64 と ARM64 の PE は multiline 91 項目、editbreak 87 項目、editmove 88 項目、editpage 58 項目、editheight 73 項目の記録が一致した。最後の欄では 1 行の高さを 2 文字の Y 座標から測り、改行や複数行への置換での上限通知、WM_SETTEXT と選択置換の差、Undo を観測。これらは両 PE の整合性を調べる暫定値。実際の Windows の通知順、フォントによる差を含む照合は別に行う。
+
+### 共有日記、編集と CRT の Windows 照合（2026-12-30）
+
+[118f4236](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52683140797) は両 Linux と Server 2025 で成功。補助 Windows の初回試験は記録長を検証しており、別途 [x64 出力](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52683140797/job/163041851958) を手元と照合した。複数行 EDIT の 5 試験で単独 LF、上下移動、通知順序、上限、位置に差が残った。通知中の状態、再置換、LF、スクロール境界を細分化する追加の PE を用意した。
+
+同じ Windows 記録の CRT では ucrtorder、msorder、ucrtsize、mssize、ucrtdtor が手元と一致。wcstoul で消費する数字の範囲と U+180E、新旧の U+0085 の違いを反映し、両 ISA で合計 174 項目を再照合した。ucrtcmp の 16 要素の比較は Windows 71 回、現実装 50 回で呼出順も異なる。観測値を別ファイルに保存し、要素の位置と内容を記録する ucrtpivot と mspivot を追加した。
+
+[e976f86e の補助 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52681516062/job/163036462578) では scanmask の該当なし、scanbounds の通常ファイルに対する列挙の 2 件で比較が失敗した。同じ PE の 118f4236 と比べ、関数の戻り値はそれぞれ 0xc000000f、0xc000000d で一致。IO_STATUS_BLOCK の状態と情報量は 0x12345678 の初期値が両方残った。全 96 語をそれぞれ再照合し、上記 2 語以外は同一と確認。対象版の判定は保留。
+
+手元の Linux x86-64 で `tools/host && tests/universal && tests/multiline-edit && tests/owned-document && tests/owned-document --journal` が成功。共有日記の x64→ARM64 と ARM64→x64 の各方向で入力から終了まで 9 枚の画面を照合し、両プロセスの再起動後に CRLF と空行を含む日記を検査した。私設ソケット上の自作 RDP 試験クライアントで入力、未保存のまま切断、再接続、Ctrl+S、別プロセスでの読込、2 窓のままでの終了と同一ボリュームでの再起動を確認。`tests/rdp-check` の journal に含めた。2 窓のうち片方だけ閉じてコマンドが時間切れになったケースは、前面切替で別々に終了させて再検証。Windows 標準クライアントや物理 ARM64、別顧客の同時接続はこの検証の対象外。

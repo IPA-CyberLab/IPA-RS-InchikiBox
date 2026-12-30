@@ -25,21 +25,24 @@ static unsigned number_digit(u32 ch) {
         return ch - 'A' + 10;
     if (ch >= 'a' && ch <= 'z')
         return ch - 'a' + 10;
-    if (ch >= 0x0660 && ch <= 0x0669)
-        return ch - 0x0660;
-    if (ch >= 0x06f0 && ch <= 0x06f9)
-        return ch - 0x06f0;
-    if (ch >= 0x0966 && ch <= 0x096f)
-        return ch - 0x0966;
-    if (ch >= 0xff10 && ch <= 0xff19)
-        return ch - 0xff10;
+    // Accepted decimal blocks in the two Win64 wcstoul probes.
+    // Do not infer them from the host locale or from iswdigit.
+    if (ch >= 0x660) {
+        static const u16 zeros[] = {0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6,
+                                    0x0b66, 0x0c66, 0x0ce6, 0x0d66, 0x0e50, 0x0ed0,
+                                    0x0f20, 0x1040, 0x17e0, 0x1810, 0xff10};
+        for (unsigned i = 0; i < sizeof zeros / sizeof *zeros; i++)
+            if (ch - zeros[i] < 10)
+                return ch - zeros[i];
+    }
     return 36;
 }
-static int numeric_space(u32 c, unsigned width) {
+static int numeric_space(u32 c, unsigned width, int legacy) {
     if (c == 32 || (c >= 9 && c <= 13))
         return 1;
-    return width == 2 && (c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 ||
-                          c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000);
+    return width == 2 && ((!legacy && c == 0x85) || c == 0xa0 || c == 0x1680 || c == 0x180e ||
+                          (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 ||
+                          c == 0x202f || c == 0x205f || c == 0x3000);
 }
 static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits, int sign,
                         int simple) {
@@ -62,7 +65,7 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
     }
     u64 i = 0;
     u32 c = crt_unit(text, width, i);
-    while (numeric_space(c, width))
+    while (numeric_space(c, width, legacy))
         c = crt_unit(text, width, ++i);
     int negative = c == '-';
     if (negative || c == '+')

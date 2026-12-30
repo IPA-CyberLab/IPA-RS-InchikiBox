@@ -33,7 +33,7 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
     cmp THIRD_PARTY_NOTICES "$kit/THIRD_PARTY_NOTICES"
     cmp fonts/OFL.txt "$kit/fonts/OFL.txt"
     [[ $(find "$kit/build" -mindepth 1 | wc -l) == 2 ]]
-    for app in inkpad inksetup letterbox almanac daybook appdesk notedesk pocketcalc monthgrid sticky tray traysetup stamp courier winlabels; do
+    for app in inkpad inksetup letterbox almanac daybook appdesk notedesk pocketcalc monthgrid sticky tray traysetup stamp courier journal winlabels; do
         (cd "$kit/tests/$app" && sha256sum --strict --quiet -c SHA256SUMS)
         cmp "tests/$app/SHA256SUMS" "$kit/tests/$app/SHA256SUMS"
     done
@@ -58,7 +58,7 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
         test_managed="$PWD/tests/rdp/managed.cjs"
         cd "$kit"
         source tools/workspace-env
-        for profile in notes desk desk720 calendar diary sticky tray stamp courier; do
+        for profile in notes desk desk720 calendar diary sticky tray stamp courier journal; do
             timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
                 "$node" --no-global-search-paths --no-addons "$test_client" --kit "$profile"
         done
@@ -90,9 +90,9 @@ for suffix in Windows Linux-x86_64 Linux-aarch64; do
         printf x >>tests/inkpad/aarch64.exe
         if tools/rdp-start new >discarded 2>&1; then exit 1; fi
         grep -q 'inkpad/aarch64.exe: FAILED' discarded
-        for prefix in notes desk desk720 tray calendar diary sticky stamp courier rdp; do
+        for prefix in notes desk desk720 tray calendar diary sticky stamp courier journal rdp; do
             [[ -z $(find build -maxdepth 1 -name "$prefix.*" -print -quit) ]]
         done
     )
 done
-echo 'RDP kit checked nine desktop profiles, both DLLs, Linux ELF architectures, Windows settings, native cold start and reopen'
+echo 'RDP kit checked ten desktop profiles, both DLLs, Linux ELF architectures, Windows settings, native cold start and reopen'

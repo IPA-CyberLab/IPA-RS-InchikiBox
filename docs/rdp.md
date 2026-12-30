@@ -1,6 +1,6 @@
 # Windows 標準の「リモート デスクトップ接続」で試す
 
-メモ帳、電卓、カレンダー、予定表、日別メモ、付箋、仕分け箱、絵工房、回覧板を操作する実験です。標準の設定は 1024 × 432 で、アプリ部分が 1024 × 384、下の 48 行は窓の操作欄です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
+メモ帳、電卓、カレンダー、予定表、日別メモ、付箋、仕分け箱、絵工房、回覧板、共有日記を操作する実験です。標準の設定は 1024 × 432 で、アプリ部分が 1024 × 384、下の 48 行は窓の操作欄です。手元の Windows には `mstsc.exe` と、文末の転送形式に対応する OpenSSH クライアントを使います。接続先は、本人だけが使う Linux の検証用アカウントです。Windows のパスワードや組織の資格情報は入力しないでください。自作クライアントで再現した範囲と標準クライアントでの試験状況を [結果](results.md#rdp) に分けています。
 
 標準 mstsc で操作画面に到達することはまだ確認できていません。比較環境では直接起動で TLS 確立後に切断され、設定ファイルからの起動では接続を観測できませんでした。[FreeRDP による独立した確認](rdp-comparison.md) では操作欄からの日本語変換、編集、保存までを照合しています。
 
@@ -8,7 +8,7 @@
 
 Linux 側の CPU に合う `InchikiBox-Linux-x86_64.tar.gz` または `InchikiBox-Linux-aarch64.tar.gz` だけを展開します。信頼できる経路で SHA-256 を確認し、所有者以外がアクセスできない短いパスを使います。アーカイブを展開したディレクトリで `tools/rdp-start new` を実行します。コンパイラは不要です。初回だけ取得が必要な Node.js の検証を含みます。Windows 側の接続設定は Linux 用にも、`InchikiBox-Windows.tar.gz` にも同じ内容で入っています。任意の起動スクリプトは Windows 用のアーカイブに入っています。Windows では `tar.exe -xf .\InchikiBox-Windows.tar.gz` で取り出せます。
 
-再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 9 種類の画面を操作します。
+再生成はレビュー済みのコミットで `tools/rdp-package` を実行します。出力は `build/rdp-release/` です。ビルド環境で `tools/rdp-node fetch && tests/rdp-package` を実行すると、3 つのアーカイブを展開し、PE とホストの CPU、両 ISA の自作 DLL、Windows 用の設定を検査します。手元と同じ CPU の配布物で下の 10 種類の画面を操作します。
 
 ## 起動するアプリを選ぶ
 
@@ -21,6 +21,7 @@ Linux で次のうち 1 つを実行します。ソース版は `tools/rdp-start
 | `tools/rdp-start new desk720` | 1024 × 768 のアプリ一覧 | 13 行のメモ帳、電卓、カレンダー。保存先は通常の `desk` と別です。 |
 | `tools/rdp-start new calendar` | [左右の予定表](remote.md#冬の予定表) | 日付を選び、タイトルをドラッグ。左上のアイコンでメニュー |
 | `tools/rdp-start new diary` | [予定表と日別メモ](remote.md#予定表と日別メモ) | 「次の窓」を 2 回、日付を選んで記入。Ctrl+S でその月を保存 |
+| `tools/rdp-start new journal` | [共有日記](#共有日記) | 左で複数行を編集して Ctrl+S、右の「開く」で同じ文書を読み込み |
 | `tools/rdp-start new sticky` | [4 枚の付箋](remote.md#机の付箋) | 文字を入力、Enter で次の欄、Ctrl+S で保存、Ctrl+N で重ねる |
 | `tools/rdp-start new tray` | [仕分け箱](remote.md) | 左で文書を複数選び「保管する」、右で選び「受信に戻す」 |
 | `tools/rdp-start new stamp` | [絵工房](remote.md#絵工房で小さな-bmp-を作る) | 色を選びマスを塗る。Ctrl+Z で戻す。左から送信して右で取り込む |
@@ -288,3 +289,14 @@ Linux の `tests/rdp/observer.cjs --self` は TLS 1.2 と 1.3 の両方で、2 �
 Windows では [SslStream の失効確認付きの検証](https://learn.microsoft.com/en-us/dotnet/api/system.net.security.sslstream.authenticateasclient?view=netframework-4.8.1) と指紋の一致が必要です。組織の失効情報が取得できず検証に失敗した場合も停止します。検査は別接続です。mstsc 自身には [authentication level 1](https://learn.microsoft.com/en-us/azure/virtual-desktop/rdp-properties#authentication-level) の接続ファイルを渡し、サーバー認証の失敗時は接続を中止させます。未署名の接続ファイルを開く際の確認は残ります。信頼ストアやポリシーは変更しません。
 
 2026-12-29、Windows 11 26H2 向けに [RDS の証明書要件](https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/remote-desktop-services-certificates)、Node.js 24.21.0 の [X509Certificate](https://nodejs.org/download/release/v24.21.0/docs/api/crypto.html#class-x509certificate) と [TLS](https://nodejs.org/download/release/v24.21.0/docs/api/tls.html) を参照しました。Linux 側が確認するのは形式、鍵の対応、有効期間、IP、用途、同梱された中間証明書の署名と順序です。Windows の信頼判定はクライアントで行います。
+
+## 共有日記
+
+Linux の配布物で `tools/rdp-start new journal`、Windows の起動補助では `-Desktop journal` を選びます。ソースツリー内の検証は `tools/rdp-notes new journal` です。最初の接続手順はメモ帳と共通です。
+
+1. 左の x64 窓で入力欄をクリックします。「会議の予定」、Enter、「東京」、Enter を 2 回、「午後三時」の順に入力します。
+2. 接続を切り、同じ起動中のデスクトップに再接続します。左の欄には未保存の 4 行が残ります。
+3. Ctrl+S で「名前を付けて保存」を表示し、既定の「日記」を確定します。右の ARM64 窓で「開く」を押し、`日記.txt` を選択して Enter を押します。2 つの窓に同じ改行と空行が表示されます。
+4. 保存を確認してから窓を閉じます。起動時に表示された `resume` コマンドで再起動し、「開く」から同じファイルを選びます。切断とプロセス終了で未保存の入力の扱いが変わります。
+
+文書は BOM 付き UTF-16LE で最大 1,024 符号単位です。保存先はそのデスクトップの仮想ボリュームです。2 個のプロセスは独立してファイルを読み込みます。同時編集の自動マージや別の顧客との共有は行いません。`tests/owned-document --journal` では左右の CPU を入れ替えた試験も実行します。

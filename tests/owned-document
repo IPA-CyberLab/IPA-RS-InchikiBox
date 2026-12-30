@@ -3,7 +3,15 @@
 # uses normal mouse, keyboard or committed text events on the shared seat.
 set -euo pipefail
 source tools/workspace-env
+source tests/remote-helper.sh
 export LC_ALL=C.UTF-8
+case ${1:-} in
+    '') suite=ownerfile content=東京の予定 field=160 buttons=211 ;;
+    --journal) suite=journal content=$'会議の予定\n東京\n\n午後三時' field=136 buttons=279 ;;
+    *) exit 2 ;;
+esac
+program="tests/$suite"
+frames="build/$suite-check"
 dir=$(mktemp -d)
 cleanup() {
     if [[ -n ${desk:-} ]]; then kill "$desk" 2>/dev/null || true; fi
@@ -11,10 +19,10 @@ cleanup() {
 }
 trap cleanup EXIT
 tools/preflight build/inchiki
-for d in tests/ownerfile fonts; do (cd "$d";sha256sum -c --quiet SHA256SUMS); done
+for d in "$program" fonts; do (cd "$d";sha256sum -c --quiet SHA256SUMS); done
 declare -A expected
-while read -r hash name; do expected["$name"]=$hash; done <tests/ownerfile/frames.sha256
-mkdir -p build/ownerfile-check
+while read -r hash name; do expected["$name"]=$hash; done <"$program/frames.sha256"
+mkdir -p "$frames"
 get_image() {
     timeout 8 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/image"
     [[ $(stat -c%s "$dir/image") == 1179664 ]]
@@ -25,7 +33,7 @@ expect_image() {
         if ! get_image; then break; fi
         hash=$(sha256sum "$dir/image")
         if [[ ${hash%% *} == "${expected[$file]}" ]]; then
-            cp "$dir/image" "build/ownerfile-check/$file"
+            cp "$dir/image" "$frames/$file"
             return
         fi
     done
@@ -54,7 +62,7 @@ emit_byte() {
     printf -v byte '%03o' "$1"
     printf '%b' "\\$byte"
 }
-click() {
+desktop_click() {
     local x=$1 y=$2 byte step
     for step in 2 3; do
         emit_byte $((128 | (x >> 9)))
@@ -71,38 +79,37 @@ for left in x86_64 aarch64; do
     coproc PAIR {
         exec timeout 48 build/inchiki "${disk[@]}" --font fonts/IB16.ibf --interactive \
             --process-args 1 1 --process-args 2 2 --workspace \
-            "tests/ownerfile/$left.exe" "tests/ownerfile/$right.exe"
+            "$program/$left.exe" "$program/$right.exe"
     }
     desk=$PAIR_PID
     exec 7>&"${PAIR[1]}" 8<&"${PAIR[0]}"
     # Both windows must be present. Establish the foreground before
     # clicking the opposite edit, regardless of the order of ShowWindow.
     start_windows
-    click 96 160
+    desktop_click 96 "$field"
     expect_image left
-    # 東京の予定 (five committed UTF-16 code units)
-    printf '\300\000\161\147\300\000\254\116\300\000\156\060\300\000\210\116\300\000\232\133' >&7
+    text 0 "$content" raw
     expect_image draft
-    click 213 211
+    desktop_click 213 "$buttons"
     expect_image save
     printf '\0\r' >&7
     expect_image saved
-    click 610 215
+    desktop_click 610 "$buttons"
     expect_image opened
-    click 335 92
+    desktop_click 335 92
     expect_image selected
     printf '\0\r' >&7
     expect_image read
-    click 934 211
+    desktop_click 934 "$buttons"
     expect_image single
-    click 420 211
+    desktop_click 420 "$buttons"
     expect_image ended
     cat <&8 >/dev/null
     wait "$desk"
     desk=
     exec 7>&- 8<&-
     for peer in "$right" "$left"; do
-        timeout 10 build/inchiki "${disk[@]}" --args 'V 東京の予定' "tests/ownerfile/$peer.exe"
+        timeout 10 build/inchiki "${disk[@]}" --args "V ${content//$'\n'/$'\r\n'}" "$program/$peer.exe"
     done
-    echo "Owned dialogs $left -> $right shared file passed (9 frames and both restarts)"
+    echo "Owned dialogs $suite $left -> $right shared file passed (9 frames and both restarts)"
 done

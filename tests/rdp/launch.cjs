@@ -20,6 +20,11 @@ const frames = {};
 const tall = profile === 'desk720';
 const path = root + '/tests/' + suite + (tall ? '/frames720.sha256' : '/frames.sha256');
 for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
+    if (profile === 'journal') {
+        const [, hash, left, name] = line.match(/^([a-f0-9]{64})  (x86_64|aarch64)-([a-z-]+)\.ppm$/);
+        if (left === 'x86_64') frames[name] = hash;
+        continue;
+    }
     const [, hash, app, name] = line.match(/^([a-f0-9]{64})  (\w+)-(\w+)\.ppm$/);
     assert.equal(app, suite);
     frames[name] = hash;
@@ -113,7 +118,22 @@ async function station(start) {
         if (tall) {
             screen.input(...keyboard(secret), pointer(0x9000, 850, 470), pointer(0x1000, 850, 470));
         } else screen.input(...keyboard(secret), scan(28));
-        await expect(name);
+        // Whichever process showed its top-level window last is active.
+        // Establish focus using only ordinary remote pointer events.
+        if (profile === 'journal' && name === 'left') {
+            let active;
+            for (let n = 0; n < 800; n++) {
+                await screen.update();
+                const hash = createHash('sha256').update(screen.frame).digest('hex');
+                if (hash === frames['start-left']) { active = 'left'; break; }
+                if (hash === frames['start-right']) { active = 'right'; break; }
+            }
+            assert.ok(active, 'both journal windows');
+            if (active === 'left') {
+                await expect('right', pointer(0x9000, 610, 137), pointer(0x1000, 610, 137));
+            }
+            await expect('left', pointer(0x9000, 96, 136), pointer(0x1000, 96, 136));
+        } else await expect(name);
         await screen.expectStrip(true);
         if (profile === 'notes' && !previous) {
             const current = Buffer.from(screen.image);

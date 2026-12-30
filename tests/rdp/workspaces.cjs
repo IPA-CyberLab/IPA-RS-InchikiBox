@@ -9,6 +9,7 @@ const profiles = {
         first: 'start', again: 'start'},
     desk720: {suite: 'appdesk', owner: 'rdp-desk720', check: 'DeskTallDate', after: 'DeskTallResume',
         first: 'start', again: 'start'},
+    journal: {suite: 'journal', first: 'left', again: 'left'},
     calendar: {suite: 'almanac', first: 'start'},
     diary: {suite: 'daybook', owner: 'rdp-diary', check: 'Daybook', first: 'start', again: 'start'},
     sticky: {suite: 'sticky', owner: 'rdp-sticky', check: 'Sticky', first: 'empty', again: 'restored'},
@@ -26,7 +27,17 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profile === 'calendar') {
+    if (profile === 'journal') {
+        await expect('draft', ...text('会議の予定'), ...stroke(28), ...text('東京'),
+            ...stroke(28), ...stroke(28), ...text('午後三時'));
+        await connect('draft');
+        await expect('save', ...ctrl(31));
+        await expect('saved', ...stroke(28));
+        await expect('opened', ...click(610, 279));
+        await expect('selected', ...click(335, 92));
+        await expect('read', ...stroke(28));
+        // Operator shutdown must close both clean, independent guests.
+    } else if (profile === 'calendar') {
         await expect('fullscreen', ...click(572, 408));
         await expect('start', ...click(687, 408));
         await expect('fullscreen', ...click(572, 408));
@@ -132,7 +143,12 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profile === 'diary') {
+    if (profile === 'journal') {
+        await expect('browse', ...click(610, 279));
+        await expect('pick', ...click(335, 92));
+        await expect('loaded', ...stroke(28));
+        await expect('alone', ...click(934, 279));
+    } else if (profile === 'diary') {
         const next = click(338, 408);
         await expect('january', ...next);
         await expect('redec', ...next);

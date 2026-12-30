@@ -77,7 +77,7 @@ build/dirunit --state-scope "$scope" InkInstalledEast "$dir/session"
 echo 'RDP saved UTF-16 document, file association and installed programs verified after exit'
 timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
     build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs
-for profile in desk desk720 calendar diary sticky tray stamp courier; do
+for profile in desk desk720 calendar diary sticky tray stamp courier journal; do
     timeout 105 env -i PATH=/usr/bin:/bin TMPDIR="$TMPDIR" TMP="$TMPDIR" TEMP="$TMPDIR" HOME="$TMPDIR" \
         build/rdp-node/node --no-global-search-paths --no-addons tests/rdp/launch.cjs --src "$profile"
 done

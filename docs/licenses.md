@@ -1153,3 +1153,9 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 複数行編集（2026-12-30）
 
 `src/edit*.h`、`tests/{multiline,editbreak,editmove,editpage,editheight}` の C、宣言用 DEF、照合記録と試験手順は自作 MIT。仕様の参照先は設計書の複数行 EDIT 節。既審査の Ubuntu LLVM 18.1.3 で両 ISA の PE を各一度生成した。10 個ともインポートを点検し KERNEL32 4 名、USER32 7 名と各 DEF が一致。CRT、SDK の起動コード、外部 DLL や素材の取り込みはない。参照用 PE は試験のみ。ランタイムの依存と配布条件は変わらない。
+
+### 共有日記と追加の動作観測（2026-12-30）
+
+自作 MIT の C とインポート名のみの DEF、既審査の Ubuntu LLVM 18.1.3 を使用。`tools/abi-probe journal editlf editpoint editmutate editwatch ucrtpivot mspivot` で生成する PE は各 ISA につき各 1 個。両 ISA で実際のインポートを照合。共有日記は KERNEL32 11、USER32 19、COMDLG32 3 名で Linux 側 RDP 配布物にも同梱する。編集の追加 4 試験は KERNEL32 4、USER32 7 名、比較の 2 試験は KERNEL32 3、対応する CRT 2 名で試験用のみ。過去の ownerfile の PE とハッシュは維持した。Windows 側には自作の起動補助と接続設定を配り、既存のクライアントを利用する。ホスト補助の Node.js とサーバー同梱の IB16 は既存の版、表示、許諾文、配布範囲を維持する。OS のネイティブ DLL や UI 資産は取り込まない。
+
+整数変換に使う数字の範囲と空白文字の差は自作の wcstoul 入力・出力試験から得た。NT と EDIT、CRT の観測も自作 PE による数値出力のみ。外部の分類表や実装コード、追加ライブラリは使っていない。

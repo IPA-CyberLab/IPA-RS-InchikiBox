@@ -128,7 +128,14 @@ text() {
         if [[ $c == 10 ]]; then bytes+=("$1" 13)
         else bytes+=("$((192+$1))" 0 "$((c&255))" "$((c>>8))"); fi
     done
-    send "${bytes[@]}"
+    if [[ ${3:-} == raw ]]; then
+        # Direct --interactive input omits the seat packet length.
+        local packet
+        printf -v packet '\\%03o' "${bytes[@]}"
+        printf '%b' "$packet" >&7
+    else
+        send "${bytes[@]}"
+    fi
 }
 click() {
     local id=$((128+$1)) x=$(($2&255)) y=$(($3&255)) high=$((($2>>8)<<4|($3>>8)<<6))

@@ -38,6 +38,9 @@ static D changes, updates, maxtext, order;
 static Q parent(H h, D msg, Q wp, Q lp) {
     if (msg == 0x111 && (W)wp == 23) {
         D op = (W)(wp >> 16);
+#ifdef FIELD_EVENT
+        FIELD_EVENT(op);
+#endif
         if (op == 0x300)
             changes++;
         if (op == 0x400)
@@ -49,7 +52,7 @@ static Q parent(H h, D msg, Q wp, Q lp) {
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
-static void notifications(void) {
+static __attribute__((unused)) void notifications(void) {
     note(changes);
     note(updates);
     note(maxtext);
@@ -78,7 +81,7 @@ static D checksum(const W *s, D count) {
         h = h * 131 + s[i];
     return h;
 }
-static void snapshot(void) {
+static __attribute__((unused)) void snapshot(void) {
     W text[140];
     D n = msg(GetText, COUNT(text), (Q)text);
     CHECK(n < COUNT(text) && !text[n] && n == msg(Length, 0, 0), 5);

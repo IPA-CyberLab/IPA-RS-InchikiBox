@@ -3279,3 +3279,13 @@ Win32 オンライン版の [WM_ERASEBKGND](https://learn.microsoft.com/en-us/wi
 [行数](https://learn.microsoft.com/en-us/windows/win32/controls/em-getlinecount)、[開始位置](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[文字から行への変換](https://learn.microsoft.com/en-us/windows/win32/controls/em-linefromchar)、[行の長さ](https://learn.microsoft.com/en-us/windows/win32/controls/em-linelength)、[行の取得](https://learn.microsoft.com/en-us/windows/win32/controls/em-getline) を同じ行表から求める。先頭位置の逆引きは二分探索する。上下移動のたびに仮想画素での希望位置を保持するので、短い行を越えた次の行で以前の列に戻れる。表示範囲は [EM_GETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-getrect)、[EM_SETRECTNP](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrectnp)、[EM_GETFIRSTVISIBLELINE](https://learn.microsoft.com/en-us/windows/win32/controls/em-getfirstvisibleline)、[EM_LINESCROLL](https://learn.microsoft.com/en-us/windows/win32/controls/em-linescroll)、[EM_SCROLLCARET](https://learn.microsoft.com/en-us/windows/win32/controls/em-scrollcaret) と [EM_CHARFROMPOS](https://learn.microsoft.com/en-us/windows/win32/controls/em-charfrompos) で調べる。
 
 [EN_CHANGE](https://learn.microsoft.com/en-us/windows/win32/controls/en-change) の例外を複数行の WM_SETTEXT に限定。自動縦スクロールを許さない欄では挿入後の改行と折り返しを先に数え、収まらないときは [EN_MAXTEXT](https://learn.microsoft.com/en-us/windows/win32/controls/en-maxtext) で通知する。表示は IB16 の高さで計算し、タブ間隔は 64 仮想画素。日本語の禁則処理、フォント別の幅、折り返し位置でのキャレットの前後の区別、[EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) の有効化、外部のローカルメモリハンドル、スクロールバーの操作は残る。
+
+### 同じデスクトップ上での複数行文書（2026-12-30）
+
+Windows 11 26H2 日本語版を対象とする。編集プロセスを 2 個起動し、別の ISA の相手をアプリが意識せずに同じ文書を開けるようにした。単一行の [共有メモ](../tests/ownerfile/client.c) と複数行の [共有日記](../tests/journal/client.c) で文書操作の実装を共通化した。テキストと確認ダイアログの状態はゲストごとに独立する。同じセッション内の媒介されたファイル操作だけで保存内容を渡す。UTF-16LE の BOM とサイズを確認し、埋め込まれた NUL を拒否する。一時ファイルは窓ごとに独立した名前で新規作成し、フラッシュし、閉じてから置き換える。同時に同じ文書を編集したときの変更競合の検出は未対応。
+
+最初の描画は 2 通りの前面順を許す。どちらも 2 つの窓がそろってからポインター操作またはタスク切替で前面を確定し、右欄のフォーカスが外れて左欄が入力可能になるまで待つ。RDP 切断中にはゲストと編集中の本文が残る。管理者が起動コマンドを終了したときはこの 2 プロセスに対して復元・Esc と切替・復元・Esc を送る。保存しない選択は代行しない。未保存の確認画面やモーダルウィンドウが残ると制限時間内に終了できず未保存の編集を失いうる。終了前に保存と確認を済ませる。
+
+### NT ディレクトリ検索の失敗時の観測（2026-12-30）
+
+[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block) によると、同期的に STATUS_PENDING 以外が返る場合は関数の戻り値を参照する。[NtQueryDirectoryFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntquerydirectoryfile) は成功してデータを返す場合のバイト数を指定する。失敗時に観測した各出力も比較対象に残す。同一 PE の同一要求で 2 種類の全記録を得たため、補助 Server 2025 x64 en-US 26100.34034 の NTFS 上に限って 2 組を区別して照合する。非同期の完了状態、別の API、対象の日本語版にこの観測を転用しない。

@@ -17,6 +17,11 @@ if (!$IsWindows -or $architecture -ne $expected -or $Locale -ne (Get-Culture).Na
 $serverSystem = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
 # On this specific auxiliary image, identical PEs returned both complete
 # NTFS rename traces. Never extend this observation to the target build.
+$serverScan = $false
+if ($Auxiliary -and $serverSystem -and $Guest -eq 'x86_64' -and $Locale -eq 'en-US') {
+    $release = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $serverScan = "$($release.CurrentBuildNumber).$($release.UBR)" -eq '26100.34034'
+}
 $armRename = $false
 if ($Auxiliary -and !$serverSystem -and $Guest -eq 'aarch64' -and $Locale -eq 'en-US') {
     $release = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -128,7 +133,7 @@ $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
 # volnames selects the filesystem expectation for all later probes.
-$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit','multiline','editbreak','editmove','editpage','editheight') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit','multiline','editbreak','editmove','editpage','editheight','editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -261,7 +266,24 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
+                if ($Opt -in 'editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot') {
+                    $words = [int]$report.Split(' ')[95]
+                    $sizes = @{ editlf=92; editpoint=87; editmutate=90; ucrtpivot=95; mspivot=95 }
+                    if ($Opt -eq 'editwatch') {
+                        # Three final states plus four fields per callback.
+                        if ($words -lt 19 -or $words -gt 95 -or ($words - 15) % 4) {
+                            throw 'Invalid edit notification trace'
+                        }
+                    } elseif ($words -ne $sizes[$Opt]) {
+                        throw "Incomplete $Opt probe"
+                    }
+                    continue
+                }
                 if ($Opt -in 'ucrtdigit','msdigit') {
+                    if ($serverSystem -and $Guest -eq 'x86_64' -and
+                        $report -cne (Get-Content "$Folder/expected.txt")) {
+                        $recordFailures.Add($Opt)
+                    }
                     if ($report.Split(' ')[95] -ne '87') { throw 'Incomplete wide number record' }
                     continue
                 }
@@ -269,6 +291,11 @@ function Invoke-RecordProbe {
                     $lengths = @{ ucrtorder=83; msorder=83; ucrtcmp=85; ucrtsize=60; mssize=60; ucrtdtor=26 }
                     if ([int]$report.Split(' ')[95] -ne $lengths[$Opt]) {
                         throw "Incomplete $Opt callback or allocation record"
+                    }
+                    $trace = if ($Opt -eq 'ucrtcmp') { 'observed' } else { 'expected' }
+                    if ($serverSystem -and $Guest -eq 'x86_64' -and
+                        $report -cne (Get-Content "$Folder/$trace.txt")) {
+                        $recordFailures.Add($Opt)
                     }
                     continue
                 }
@@ -452,6 +479,12 @@ function Invoke-RecordProbe {
                 }
                 # Keep the returned status and all side effects in the
                 # comparison, including both recorded IO_STATUS_BLOCK fields.
+                if ($serverScan -and $volume.DriveFormat -eq 'NTFS' -and
+                    $Opt -in @('scanmask','scanbounds') -and
+                    $report -ceq (Get-Content "$Folder/preserved.txt")) {
+                    $basis = 'preserved'
+                    Write-Host "$Guest $Opt failed directory query preserved IO_STATUS_BLOCK"
+                }
                 if ($Opt -in @('ntrename','renameroot') -and
                     ($serverSystem -or ($armRename -and $volume.DriveFormat -eq 'NTFS'))) {
                     if ($report -ceq (Get-Content "$Folder/preserved.txt")) {

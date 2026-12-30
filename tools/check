@@ -27,6 +27,7 @@ tests/universal
 timeout 120 tests/common-dialog
 tests/multiline-edit
 timeout 140 tests/owned-document
+timeout 140 tests/owned-document --journal
 timeout 120 tests/fileselect-ui
 tests/page-permissions
 tests/guard-reload

@@ -21,6 +21,7 @@ case "$profile" in
     sticky)   suites=(sticky) ;;
     stamp)    suites=(stamp) ;;
     courier)  suites=(courier) ;;
+    journal)  suites=(journal) ;;
     tray)     suites=(traysetup tray) ;;
 esac
 for suite in "${suites[@]}"; do
@@ -60,8 +61,12 @@ cleanup() {
         # When all windows are minimized there is no keyboard target.
         # Ask the broker to restore one of its own windows before Escape.
         # EOF on the viewer only confirms the input was sent.
+        local keys='\340\005\0\0\0\033'
+        # Each journal is an independent process. Ask the other window
+        # to close too. Never confirm a discard or target a window by ID.
+        if [[ $profile == journal ]]; then keys+='\340\001\0\0\340\005\0\0\0\033'; fi
         if [[ ! -S $dir/$display ]] ||
-            ! printf '\340\005\0\0\0\033' | timeout 6 build/seat "$layout" attach "$dir" >/dev/null; then
+            ! printf '%b' "$keys" | timeout 6 build/seat "$layout" attach "$dir" >/dev/null; then
             kill "$relay" 2>/dev/null || :
         fi
         deadline=$((SECONDS + 6))
@@ -111,8 +116,8 @@ case "$profile" in
     stamp|courier)
         images=("tests/$profile"/{x86_64,aarch64}.exe)
         ;;
-    calendar)
-        images=(tests/almanac/{x86_64,aarch64}.exe)
+    calendar|journal)
+        images=("tests/${suites[0]}"/{x86_64,aarch64}.exe)
         options+=(--process-args 1 1 --process-args 2 2)
         ;;
     diary)
