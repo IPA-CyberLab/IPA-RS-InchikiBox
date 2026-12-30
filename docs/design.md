@@ -3935,3 +3935,11 @@ Windows 11 26H2 日本語版、Windows Installer 5.0 を対象に 2026-12-30 に
 - 単一の COM オブジェクトにインターフェイスごとのゲストアドレスを割り当て、同じ IUnknown と参照数を共有する。最後の解放まで 1 件ごとに私有ページ 1 枚を使用し、16 件まで同時に扱う。作成スレッドに限定し、外部 COM サーバーや別プロセスを呼び出さない。
 - ローカルの固定ディスク、ASCII の対象パス、UTF-16 の説明・作業先・引数・アイコン、表示方法、ホットキーに限定する。リンク内の各文字列は 259 単位まで。オフセット、長さ、終端、複数のパス表現が一致することを確認してから読み取る。通常のパスと `SLGP_RAWPATH` の違いは [比較用 PE](../tests/linkcheck) の観測範囲に限る。
 - 保存には MSI と同じ書き出し処理を使う。対象パスの表現を両方含む形式で最大 3,784 バイト。現在位置からの読み書きに成功した場合のみその長さだけ進める。容量不足、壊れたデータ、未対応のストリームではメソッドを失敗させる。ID リスト、UNC、環境変数の展開、対象の探索や実行は含めない。
+
+### 保存済みリンクの読み取りと ANSI 表示
+
+Windows 11 26H2 日本語版を対象に 2026-12-30 に [IPersistFile::Load](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersistfile-load)（2024-02-22 版）、[GetCurFile](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-ipersistfile-getcurfile)（2021-10-13 版）、[STGM](https://learn.microsoft.com/en-us/windows/win32/stg/stgm-constants)、[IShellLinkA](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ishelllinka)、[GetPath](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishelllinka-getpath)、[CoTaskMemAlloc](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cotaskmemalloc) を確認した。
+
+- 受け付けるファイルはセッション内の絶対 DOS パス。通常のファイルを開く仲介処理にアクセス権と共有条件を渡し、読み取り、長さの照合、終端を含む解析、ハンドルの解放まで通ったときに現在のリンクを差し替える。`STGM_READ`、`STGM_READWRITE` と 4 種類の共有指定に限る。ファイルは読込後に閉じる。
+- 現在名は呼び出しごとにゲストのタスクメモリに複製し、未設定時は `*.lnk` と `S_FALSE` を返す。ANSI と Unicode の両インターフェイスから同じ値を編集する。CP932 出力は 2 バイト文字を途中で切らない。
+- COM の呼出番号は維持し、用意するメソッドの数に応じてゲスト用の表とコードの配置を決める。従来の読み取り専用ページと実行用ページに収まらない場合は初期化を停止する。

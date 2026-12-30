@@ -10,6 +10,8 @@ enum {
     LinkFactoryKind,
     ShellLinkWideKind,
     PersistStreamKind,
+    ShellLinkAnsiKind,
+    PersistFileKind,
     ComKinds,
     ComSlotCount = 32,
     ComObjectStart = Page / 2,
@@ -17,8 +19,11 @@ enum {
 };
 #define COM_GATE (CTRL_GATE + GateStride)
 #define COM_OBJECTS (COM_TABLE + ComObjectStart)
-_Static_assert(ComKinds *ComSlotCount *GateStride <= Page, "COM stub span");
-_Static_assert(ComKinds *ComSlotCount * 8 <= ComObjectStart, "COM method tables");
+// The ABI gates keep their stable logical numbers. Publish only the slots
+// that exist in each interface, so all vtables still fit on two pages.
+enum { ComPublished = Page / GateStride };
+_Static_assert(ComPublished * 8 <= ComObjectStart, "COM method tables");
+static unsigned com_starts[ComKinds];
 typedef struct {
     unsigned refs, kind, owner, principal;
 } ComObject;
@@ -32,6 +37,7 @@ static unsigned com_arity(unsigned method) {
     static const u8 stream[] = {3, 1, 1, 4, 4, 4, 2, 5, 2, 1, 4, 4, 3, 2};
     static const u8 link[] = {3, 1, 1, 5, 2, 2, 3, 2, 3, 2, 3, 2, 2, 2, 2, 2, 4, 3, 3, 3, 2};
     static const u8 persist[] = {3, 1, 1, 2, 1, 2, 3, 2};
+    static const u8 file[] = {3, 1, 1, 2, 1, 3, 3, 2, 2};
     static const u8 desktop[] = {3, 1, 1, 7, 4, 5, 5, 4, 4, 4, 7, 4, 6};
     // IUnknown, IDispatch, IADs and the IADsGroup extension. No slot
     // is exposed on a user for the unsupported IADsUser extension.
@@ -42,8 +48,10 @@ static unsigned com_arity(unsigned method) {
         return ads[slot];
     if ((kind == DesktopFactoryKind || kind == LinkFactoryKind) && slot < sizeof factory)
         return factory[slot];
-    if (kind == ShellLinkWideKind && slot < sizeof link)
+    if ((kind == ShellLinkWideKind || kind == ShellLinkAnsiKind) && slot < sizeof link)
         return link[slot];
+    if (kind == PersistFileKind && slot < sizeof file)
+        return file[slot];
     if (kind == PersistStreamKind && slot < sizeof persist)
         return persist[slot];
     if (kind == MemoryStreamKind && slot < sizeof stream)
@@ -55,15 +63,24 @@ static unsigned com_arity(unsigned method) {
 static void com_publish(void) {
     if (com_pages)
         return;
-    for (unsigned i = 0; i < ComKinds * ComSlotCount; i++) {
-        if (!com_arity(i))
-            continue;
-        encode(com_data + i * 8, 8, COM_CODE + i * GateStride);
-        // Same indirect transfer as an imported system service. The
-        // interpreted code and the private token both use guest addresses.
-        u8 *insn = com_code + i * GateStride;
-        encode(insn, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);
-        encode(insn + 8, 8, COM_GATE + i * GateStride);
+    unsigned next = 0;
+    for (unsigned kind = 0; kind < ComKinds; kind++) {
+        // Keep the original desktop, ADS and class factory guest addresses.
+        if (kind <= MemoryStreamKind)
+            next = kind * ComSlotCount;
+        com_starts[kind] = next;
+        for (unsigned slot = 0; slot < ComSlotCount; slot++) {
+            unsigned method = kind * ComSlotCount + slot;
+            if (!com_arity(method))
+                continue;
+            if (next >= ComPublished || next != com_starts[kind] + slot)
+                fail("invalid COM method span", method);
+            encode(com_data + next * 8, 8, COM_CODE + next * GateStride);
+            u8 *insn = com_code + next * GateStride;
+            encode(insn, 8, arm ? 0xd61f020058000050ul : 0xcccc0000000225fful);
+            encode(insn + 8, 8, COM_GATE + method * GateStride);
+            next++;
+        }
     }
     com_pages = 1;
 }
@@ -100,7 +117,7 @@ static ComObject *com_allocate(unsigned kind) {
             continue;
         com_publish();
         *o = (ComObject){1, kind, running, 0};
-        encode(com_data + ComObjectStart + 8 * k, 8, COM_TABLE + 8 * ComSlotCount * kind);
+        encode(com_data + ComObjectStart + 8 * k, 8, COM_TABLE + 8 * com_starts[kind]);
         return o;
     }
     return 0;
@@ -168,7 +185,8 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
         return ComPointer;
     if (kind != MemoryStreamKind && o->owner != running)
         return ComSameThread;
-    if (kind == ShellLinkWideKind || kind == PersistStreamKind)
+    if (kind == ShellLinkWideKind || kind == ShellLinkAnsiKind || kind == PersistStreamKind ||
+        kind == PersistFileKind)
         return link_method(o, slot, a);
     if (!slot) {
         if (!a[1] || !a[2])

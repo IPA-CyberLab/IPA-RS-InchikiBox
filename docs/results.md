@@ -4270,3 +4270,7 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 | [Windows 11 ARM64 比較](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52824926709/job/163519753126) | ARM64 | 124 | 126 | 127 | 126 | 127 | 0 |
 
 [linkedit](../tests/linkedit) は日本語の説明、引数、作業先、アイコン番号、キー、表示方法を別オブジェクトで読み戻し、両 PE の 52 項目が一致。[linklimit](../tests/linklimit) は `LNK`。同じストリームの 3 バイト目の直後から 2 件を連続保存し、保存容量不足と読み取り途中の切断で編集内容・変更状態・現在位置が維持された。`tools/unit` の `shelllink` は最終バイトを含め途中で切れる全長と、2 か所の対象パスが異なる場合を拒否した。これらの編集試験と対象日本語版 Windows 11 の比較は未検証。
+
+### MSI のリンクを別プロセスの COM から読み取る
+
+2026-12-30、手元の Linux x86-64 で `tools/host && tests/install-shortcuts` を実行した。x64 と ARM64 の自作サービスを収めた 2 種類の MSI に対し、[同じ 2 本の読込用 PE](../tests/linkfile/SHA256SUMS) がそれぞれ `AW2`、終了 0。各実行で `Programs\Launch utility.lnk` と `StartUp\Startup.lnk` の対象、説明、作業先、引数、アイコン、表示方法を検査した。通常パスと保存パス、共有拒否と解除、ファイル名の独立した割り当て、CP932 と UTF-16 の両方向、現在の編集を残したまま別ファイルの読込に失敗する場合も含む。いずれもディスクの SHA-256 は不変。リンク先の実行と正規 Windows での同一ボリュームの比較は含まない。

@@ -1,9 +1,10 @@
 // A Shell Link has a single COM identity and reference count, even when
 // its interfaces have different vtables. No target is opened or resolved.
 #include "shellread.h"
-enum { ShellWideFace, ShellStreamFace, ShellFaces };
+enum { ShellWideFace, ShellStreamFace, ShellAnsiFace, ShellFileFace, ShellFaces };
 typedef struct {
     ShellLinkValues values;
+    Name current;
     unsigned refs, dirty, object[ShellFaces];
 } ShellLinkObject;
 _Static_assert(sizeof(ShellLinkObject) <= Page, "one private page per shortcut");
@@ -13,6 +14,10 @@ static unsigned link_interface(u64 iid) {
         return ShellFaces;
     if (!first || first == 0x214f9) // IUnknown, IShellLinkW
         return ShellWideFace;
+    if (first == 0x214ee) // IShellLinkA
+        return ShellAnsiFace;
+    if (first == 0x10b) // IPersistFile
+        return ShellFileFace;
     if (first == 0x109 || first == 0x10c) // IPersistStream, IPersist
         return ShellStreamFace;
     return ShellFaces;
@@ -35,7 +40,8 @@ static u32 link_create(u64 iid, u64 out) {
     memset(link, 0, sizeof(*link));
     link->values.show = 1;
     link->refs = 1;
-    const unsigned kinds[ShellFaces] = {ShellLinkWideKind, PersistStreamKind};
+    const unsigned kinds[ShellFaces] = {ShellLinkWideKind, PersistStreamKind, ShellLinkAnsiKind,
+                                        PersistFileKind};
     for (unsigned i = 0; i < ShellFaces; i++) {
         ComObject *o = com_allocate(kinds[i]);
         if (!o) {
@@ -63,12 +69,34 @@ static u32 link_load_stream(ShellLinkObject *link, u64 source) {
     link->dirty = 0;
     return 0;
 }
-static u32 link_text(const ShellPart *part, u64 dest, u32 capacity) {
+static u32 link_text(int wide, const ShellPart *part, u64 dest, u32 capacity) {
     if (!dest)
         return ComPointer;
     if (!capacity || capacity > 0x7fffffff)
         return ComArgument;
     unsigned n = part ? part->length : 0;
+    if (!wide) {
+        u8 out[520];
+        unsigned pos = 0;
+        for (unsigned i = 0; i < n;) {
+            unsigned used;
+            u32 ch = decode_utf16((const u8 *)(part->text + i), n - i, &used);
+            u8 raw[2];
+            unsigned width = encode_sjis(ch, raw);
+            if (!width) {
+                raw[0] = '?';
+                width = 1;
+            }
+            if (pos + width >= capacity)
+                break;
+            memcpy(out + pos, raw, width);
+            pos += width;
+            i += used;
+        }
+        out[pos] = 0;
+        memcpy(access_at(dest, pos + 1, W), out, pos + 1);
+        return 0;
+    }
     if (n >= capacity)
         n = capacity - 1;
     u8 *p = access_at(dest, (n + 1) * 2, W);
@@ -77,17 +105,17 @@ static u32 link_text(const ShellPart *part, u64 dest, u32 capacity) {
     encode(p + n * 2, 2, 0);
     return 0;
 }
-static u32 link_get(const ShellLinkValues *v, unsigned slot, const u64 *a) {
+static u32 link_get(const ShellLinkValues *v, int wide, unsigned slot, const u64 *a) {
     if (slot == 3) {
         unsigned flags = a[4];
         if (a[3] || (flags & ~4u))
             return ComNotImplemented;
         int path = flags ? v->raw : v->preferred;
-        u32 result = link_text(path ? &v->part[LinkPath] : 0, a[1], a[2]);
+        u32 result = link_text(wide, path ? &v->part[LinkPath] : 0, a[1], a[2]);
         return result ? result : !path;
     }
     if (slot == 6 || slot == 8 || slot == 10)
-        return link_text(&v->part[LinkDescription + (slot - 6) / 2], a[1], a[2]);
+        return link_text(wide, &v->part[LinkDescription + (slot - 6) / 2], a[1], a[2]);
     if (slot == 12 || slot == 14) {
         if (!a[1])
             return ComPointer;
@@ -97,7 +125,7 @@ static u32 link_get(const ShellLinkValues *v, unsigned slot, const u64 *a) {
     if (slot == 16) {
         if (!a[3])
             return ComPointer;
-        u32 result = link_text(&v->part[LinkIcon], a[1], a[2]);
+        u32 result = link_text(wide, &v->part[LinkIcon], a[1], a[2]);
         if (!result)
             save(a[3], 4, v->icon_index);
         return result;
@@ -147,7 +175,7 @@ static u32 link_save_stream(ShellLinkObject *link, u64 target, int clear, int si
         link->dirty = 0;
     return 0;
 }
-static u32 link_set(ShellLinkObject *link, unsigned slot, const u64 *a) {
+static u32 link_set(ShellLinkObject *link, int wide, unsigned slot, const u64 *a) {
     ShellLinkValues *v = &link->values;
     if (slot == 13)
         v->hotkey = (u16)a[1];
@@ -171,7 +199,7 @@ static u32 link_set(ShellLinkObject *link, unsigned slot, const u64 *a) {
         u64 address = a[1];
         if (!address)
             return ComPointer;
-        if (!guest_text(&address, 1, (u8 *)value.text, sizeof value.text - 2, &n))
+        if (!guest_text(&address, wide, (u8 *)value.text, sizeof value.text - 2, &n))
             return com_from_win32(last_error);
         value.length = n / 2;
         int path = field == LinkPath || field == LinkWorking || field == LinkIcon;
@@ -194,6 +222,7 @@ static u32 link_set(ShellLinkObject *link, unsigned slot, const u64 *a) {
     link->dirty = 1;
     return 0;
 }
+#include "linkfile.h"
 static u32 link_method(ComObject *o, unsigned slot, const u64 *a) {
     unsigned index = o->principal;
     ShellLinkObject *link = (ShellLinkObject *)worker_span_data(index);
@@ -221,7 +250,7 @@ static u32 link_method(ComObject *o, unsigned slot, const u64 *a) {
             link_drop_faces(link, ShellFaces, index);
         return left;
     }
-    if (o->kind == PersistStreamKind) {
+    if (o->kind == PersistStreamKind || o->kind == PersistFileKind) {
         if (slot == 3) {
             if (!a[1])
                 return ComPointer;
@@ -231,6 +260,8 @@ static u32 link_method(ComObject *o, unsigned slot, const u64 *a) {
         }
         if (slot == 4)
             return !link->dirty;
+        if (o->kind == PersistFileKind)
+            return link_file_call(link, slot, a);
         if (slot == 5)
             return link_load_stream(link, a[1]);
         if (slot == 6 || slot == 7)
@@ -238,6 +269,6 @@ static u32 link_method(ComObject *o, unsigned slot, const u64 *a) {
         return ComNotImplemented;
     }
     if ((slot >= 7 && slot <= 17 && (slot & 1)) || slot == 20)
-        return link_set(link, slot, a);
-    return link_get(&link->values, slot, a);
+        return link_set(link, o->kind == ShellLinkWideKind, slot, a);
+    return link_get(&link->values, o->kind == ShellLinkWideKind, slot, a);
 }
