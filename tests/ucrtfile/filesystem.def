@@ -1,0 +1,6 @@
+LIBRARY api-ms-win-crt-filesystem-l1-1-0.dll
+EXPORTS
+remove
+_wremove
+rename
+_wrename

@@ -10,7 +10,7 @@ tools/preflight build/inchiki
 grep -Fq "\$wordProbes = @('volnames'," tests/record-reference.ps1
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio; do
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe
@@ -55,6 +55,10 @@ for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio; do
         record=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         echo "$guest $suite record=[$record]"
         cmp "tests/$suite/expected.txt" <(echo "$record")
+        if [[ $suite == ucrtfile ]]; then
+            timeout 10 build/inchiki --args X "$pe" >"$dir/out"
+            [[ ! -s $dir/out ]]
+        fi
         if [[ $suite == ucrtheap ]]; then
             # Size multiplication overflow leaves the old block intact.
             timeout 8 build/inchiki --args + "$pe"
@@ -74,4 +78,29 @@ for first in x86_64 aarch64; do
         "tests/ucrtenv/$first.exe" "tests/ucrtenv/$second.exe" >"$dir/pair"
     [[ ! -s $dir/pair ]]
     echo "$first $second private CRT and Win32 environments after rendezvous"
+done
+for first in x86_64 aarch64; do
+    second=x86_64
+    if [[ $first == x86_64 ]]; then second=aarch64; fi
+    writer=tests/ucrtfile/$first.exe
+    reader=tests/ucrtfile/$second.exe
+    # The reader observes sharing violation 32 before the close, then
+    # reads the same eight bytes after the writer signals completion.
+    timeout 14 build/inchiki --args 1 --process-args 2 2 --session "$writer" "$reader" >"$dir/pair"
+    [[ ! -s $dir/pair ]]
+    disk="$dir/document-$first"
+    own=(--state-scope tea/one)
+    other=(--state-scope rice/one)
+    timeout 12 build/inchiki "${own[@]}" --create-state "$disk"
+    timeout 12 build/inchiki "${other[@]}" --create-state "$disk.b"
+    timeout 12 build/inchiki "${own[@]}" --state "$disk" --args W "$writer"
+    timeout 12 build/inchiki "${other[@]}" --state "$disk.b" --args E "$reader"
+    before=$(sha256sum "$disk")
+    rc=0
+    timeout 12 build/inchiki "${other[@]}" --state "$disk" --args R "$reader" \
+        >"$dir/out" 2>"$dir/err" || rc=$?
+    [[ $rc == 255 && ! -s $dir/out && $before == "$(sha256sum "$disk")" ]]
+    grep -q 'state scope mismatch' "$dir/err"
+    timeout 12 build/inchiki "${own[@]}" --state "$disk" --args R "$reader"
+    echo "$first $second shared file denial, close, restart and separate scoped document"
 done

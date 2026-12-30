@@ -1,19 +1,20 @@
 // The pointer returned to the guest is an opaque token in guest memory.
 // No host descriptor or stream metadata is taken from its contents.
-enum { UniversalEof = 0xffffffffu, ReadAhead = 512 };
+enum { UniversalEof = 0xffffffffu, ReadAhead = 512, UcrtPorts = 32 };
 typedef struct {
     LocalGuard guard;
     u64 handle;
     u32 mode, fault, eof, ctrl_z;
     u32 next, used, pushed;
+    u8 active, stream, rights, append;
     u8 bytes[ReadAhead];
 } UcrtPort;
-static UcrtPort ucrt_ports[CrtStreams];
+static UcrtPort ucrt_ports[UcrtPorts];
 static u64 ucrt_streams;
 static void ucrt_init_streams(void) {
     if (ucrt_streams)
         return;
-    Block *b = allocate(8 * CrtStreams, CrtStorage);
+    Block *b = allocate(8 * UcrtPorts, CrtStorage);
     if (!b)
         fail("no UCRT standard streams", CrtStreams);
     ucrt_streams = address_of(b);
@@ -21,12 +22,16 @@ static void ucrt_init_streams(void) {
         ucrt_ports[i] =
             (UcrtPort){.guard = {.address = ucrt_streams + 8 * i, .critical = 1, .internal = 1},
                        .handle = standard[i],
+                       .active = 1,
+                       .stream = 1,
+                       .rights = i ? 2 : 1,
                        .mode = CrtText};
     }
 }
 static u32 ucrt_index(u64 address) {
     u64 delta = address - ucrt_streams;
-    if (!ucrt_streams || delta >= 8 * CrtStreams || delta % 8)
+    if (!ucrt_streams || delta >= 8 * UcrtPorts || delta % 8 || !ucrt_ports[delta / 8].active ||
+        !ucrt_ports[delta / 8].stream)
         fail("unknown UCRT stream", address);
     return delta / 8;
 }
@@ -36,11 +41,18 @@ static u32 ucrt_problem(UcrtPort *p, u32 code, int stream) {
     universal_error(code);
     return UniversalEof;
 }
+#include "ucrtfile.h"
 static u32 ucrt_emit(UcrtPort *p, u64 guest, const u8 *bytes, u32 length, int stream) {
     if (!length)
         return 0;
-    u32 problem = crt_output_port(p != ucrt_ports, p->handle);
-    u32 n = problem ? 0 : crt_send(p->handle, p->mode == CrtText, guest, bytes, length, &problem);
+    u32 problem = crt_output_port(p->rights & 2, p->handle);
+    if (!problem && p->next != p->used && !p->append && !ucrt_reposition(p, 0, 1))
+        return ucrt_problem(p, 22, stream), 0;
+    if (p->append)
+        ucrt_drop_input(p);
+    u32 n = problem ? 0
+                    : crt_send(p->handle, p->mode == CrtText, p->append, guest, bytes, length,
+                               &problem);
     if (problem)
         ucrt_problem(p, problem, stream);
     return n;
@@ -49,6 +61,8 @@ static u32 ucrt_emit(UcrtPort *p, u64 guest, const u8 *bytes, u32 length, int st
 // Keep unread bytes in their original form, including an unmatched CR.
 static int ucrt_refill(UcrtPort *p, unsigned take, int stream) {
     u64 handle = p->handle;
+    if (!(p->rights & 1))
+        return ucrt_problem(p, 9, stream), -2;
     int disk = handle >= FirstFile;
     if (disk) {
         Message kind = {.op = TypeDisk, .value = handle};
@@ -191,7 +205,7 @@ static u32 ucrt_format_buffer(const u64 *a) {
 static u32 ucrt_flush_port(UcrtPort *p) {
     // Output goes to the broker synchronously. A lock acquisition orders
     // this call after any writer and the handle must still be usable.
-    int problem = p == ucrt_ports ? 0 : crt_output_port(1, p->handle);
+    int problem = (p->rights & 2) ? crt_output_port(1, p->handle) : 0;
     return problem ? ucrt_problem(p, problem, 1) : 0;
 }
 static u64 ucrt_locked(UcrtPort *p, unsigned id, const u64 *a) {
@@ -256,7 +270,7 @@ static u64 ucrt_locked(UcrtPort *p, unsigned id, const u64 *a) {
         return ucrt_emit(p, 0, crt_printed, n, 1) == n ? n : UniversalEof;
     }
     default:
-        fail("unsupported UCRT stream operation", id);
+        return ucrt_file_locked(p, id, a);
     }
 }
 static u64 ucrt_io(unsigned id, const u64 *a) {
@@ -265,6 +279,27 @@ static u64 ucrt_io(unsigned id, const u64 *a) {
     ucrt_init_streams();
     unsigned fd;
     switch (id) {
+    case Apifopen:
+    case Api_wfopen:
+    case Apifopen_s:
+    case Api_wfopen_s:
+    case Api_fsopen:
+    case Api_wfsopen:
+    case Api_open:
+    case Api_wopen:
+    case Api_sopen:
+    case Api_wsopen:
+    case Api_sopen_s:
+    case Api_wsopen_s:
+        return ucrt_open(id, a);
+    case Apiremove:
+    case Api_wremove:
+    case Apirename:
+    case Api_wrename:
+        return ucrt_name(id, a);
+    case Api_set_fmode:
+    case Api_get_fmode:
+        return ucrt_fmode(id, a[0]);
     case Api__acrt_iob_func:
         if ((u32)a[0] >= CrtStreams)
             fail("UCRT standard stream number", a[0]);
@@ -274,11 +309,24 @@ static u64 ucrt_io(unsigned id, const u64 *a) {
     case Api_write:
     case Api_read:
     case ApiUcrtSetMode:
+    case Api_fdopen:
+    case Api_wfdopen:
+    case Api_close:
+    case Api_commit:
+    case Api_lseek:
+    case Api_lseeki64:
+    case Api_tell:
+    case Api_telli64:
+    case Api_filelength:
+    case Api_filelengthi64:
+    case Api_eof:
     case ApiUcrtOsHandle:
         fd = a[0];
-        if (fd >= CrtStreams) {
+        if (fd >= UcrtPorts || !ucrt_ports[fd].active) {
             universal_error(9);
-            return id == ApiUcrtOsHandle ? ~0ul : UniversalEof;
+            if (id == Api_fdopen || id == Api_wfdopen)
+                return 0;
+            return ~0ul;
         }
         if (id == ApiUcrtOsHandle)
             return ucrt_ports[fd].handle;
@@ -309,8 +357,10 @@ static u64 ucrt_io(unsigned id, const u64 *a) {
             // Each lock is released before acquiring the next. Resume on
             // the contested lock only, without replaying previous writes.
             int resume = crt_reenter[running] != 0;
-            for (unsigned i = 1; i < CrtStreams; i++) {
+            for (unsigned i = 0; i < UcrtPorts; i++) {
                 UcrtPort *p = ucrt_ports + i;
+                if (!p->active || !p->stream || !(p->rights & 2))
+                    continue;
                 if (resume && crt_reenter[running] != &p->guard)
                     continue;
                 resume = 0;
@@ -331,6 +381,8 @@ static u64 ucrt_io(unsigned id, const u64 *a) {
         break;
     }
     UcrtPort *p = ucrt_ports + fd;
+    if (!p->active)
+        return universal_error(9), UniversalEof;
     if (id == ApiUcrtUnlockFile) {
         drop_guard(&p->guard, 0);
         return 0;

@@ -6,6 +6,7 @@ static const struct {
     unsigned host;
 } contracts[] = {
     {"api-ms-win-crt-environment-l1-1-0", Ucrt},
+    {"api-ms-win-crt-filesystem-l1-1-0", Ucrt},
     {"api-ms-win-crt-heap-l1-1-0", Ucrt},
     {"api-ms-win-crt-stdio-l1-1-0", Ucrt},
     {"api-ms-win-crt-string-l1-1-0", Ucrt},
@@ -60,6 +61,9 @@ static int module_exports(unsigned module, unsigned id) {
         if (services[id].group == ByteStringCall)
             return 1;
         switch (id) {
+        case Apimemcpy:
+        case Apimemmove:
+        case Apimemset:
         case Api_initterm:
         case Api_initterm_e:
         case Apiabort:

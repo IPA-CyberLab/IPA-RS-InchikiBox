@@ -3269,3 +3269,18 @@ Linux x86-64、手元の `dc08a72b98899ccbfb15ace069ca900a961da454f66eb1ef440aee
 2026-12-30。[前回の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52653533621) の Linux x86-64 と Linux AArch64 は同じ ucrtdll、ucrtheap、ucrttext の各組で合格。両 Windows ジョブは参照試験の順序検査で停止した。
 
 Linux x86-64 で `tools/host && tests/universal`。新しい [ucrtio](../tests/ucrtio) はパイプへ 19 バイトを送って閉じ、x64 と ARM64 で [出力 57 バイト](../tests/ucrtio/output.hex) と [91 項目](../tests/ucrtio/expected.txt) が一致、終了値は 0。最初の試験案は記録領域を超えて両方とも終了値 97 となり、記述子とハンドルの固定条件を PE 内で直接照合するよう改訂した。さらに毎回生成する 1,025 バイトのバイナリを読み書きし、各バイトの中間値と復元結果を検査。未対応の %n は出力前に両方とも終了値 255。実機、Windows 11 日本語版、顧客隔離の判定は別に行う。
+
+### ファイル共有、別 ISA での再読込と UCRT の比較
+
+2026-12-30。[0a6f2739](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52654873443) と [830bfc4f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52656202527) の両 Linux ジョブと補助 Windows Server 2025 x64 ジョブで同一ハッシュを確認。後者の x64 版は ucrtheap 27 項目、ucrttext 64 項目、ucrtargs 30 項目、ucrtenv 44 項目、ucrtio 91 項目と出力 57 バイトが一致した。ucrtdll の 201 名のうち [Server](../tests/ucrtdll/server.txt) の UCRT で 184 名、旧 CRT は 152 名。830bfc4f 時点の実装はそれぞれ 92 名と 50 名。名前の有無と動作の一致は別に検査する。
+
+Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`。新しい [ucrtfile](../tests/ucrtfile) は x64 と ARM64 の 79 項目が一致。4 GiB を超える位置へのシークは書き込まずに行い、ファイル長が変わらないことを確認した。記述子を使い切ると EMFILE、閉じると空き枠を再利用。さらに両方向で以下を分離した。
+
+| 項目 | 手元での確認内容 |
+|---|---|
+| 同時利用 | 2 プロセスがイベントで同期。読み手が共有違反 32 を受け取り、書き手のクローズ後は 8 バイトが一致 |
+| 保存 | 日本語の一時名で作成し、書き込み、フラッシュ、クローズ、改名 |
+| 再起動 | 書き手のランタイムを終了し、別 ISA の読み手を起動して内容と EOF を検査 |
+| 保存領域の分離 | 別領域の同名ファイルは見つからない。異なるテナント名で元領域を開くと終了値 255、出力なし、領域の SHA-256 不変 |
+
+合格は自作の小さなコンソール PE の範囲。実機 Kubernetes の顧客分離、GUI での文書選択、対象日本語版との比較はこの試験で判定しない。

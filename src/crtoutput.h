@@ -55,7 +55,8 @@ static int crt_output_port(unsigned index, u64 handle) {
 }
 // The two runtimes own their modes, locks, errno slots and FILE flags.
 // Only transport and counting of translated bytes are shared.
-static u32 crt_send(u64 handle, int text, u64 guest, const u8 *local, u32 length, u32 *problem) {
+static u32 crt_send(u64 handle, int text, int append, u64 guest, const u8 *local, u32 length,
+                    u32 *problem) {
     u8 buffer[FileBytes / 2];
     u32 done = 0;
     while (done < length) {
@@ -70,8 +71,14 @@ static u32 crt_send(u64 handle, int text, u64 guest, const u8 *local, u32 length
         Message m = {0};
         int disk = handle >= FirstFile;
         m.op = disk ? WriteDisk : handle == 12 ? ErrorOutput : Output;
-        if (disk)
+        if (disk) {
             m.value = handle;
+            if (append) {
+                // Resolve EOF and write within the same broker operation.
+                m.op = WriteAtDisk;
+                m.c = 2;
+            }
+        }
         for (u32 i = 0; i < take; i++) {
             if (text && source[i] == '\n')
                 m.data[m.n++] = '\r';
@@ -104,7 +111,8 @@ static u32 crt_output(unsigned index, u64 guest, const u8 *local, u32 length) {
     u64 handle = crt_handles[index];
     u32 problem = crt_output_port(index, handle);
     u32 done =
-        problem ? 0 : crt_send(handle, crt_modes[index] == CrtText, guest, local, length, &problem);
+        problem ? 0
+                : crt_send(handle, crt_modes[index] == CrtText, 0, guest, local, length, &problem);
     if (problem)
         crt_stream_error(index, problem);
     return done;

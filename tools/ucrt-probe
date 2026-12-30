@@ -3,10 +3,10 @@
 set -euo pipefail
 source tools/workspace-env
 tools/toolchain
-if (($# == 0)); then set -- ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio; fi
+if (($# == 0)); then set -- ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile; fi
 for suite in "$@"; do
     case "$suite" in
-        ucrtdll|ucrtheap|ucrttext|ucrtargs|ucrtenv|ucrtio) ;;
+        ucrtdll|ucrtheap|ucrttext|ucrtargs|ucrtenv|ucrtio|ucrtfile) ;;
         *) exit 2 ;;
     esac
     mkdir -p "build/$suite"
