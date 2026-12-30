@@ -30,8 +30,10 @@ static u32 msi_set_stream(MsiObject *o, unsigned field, MsiCell *p, u64 path, in
     if (!field || field > o->count)
         return 87;
     if (!path) {
-        if (!p || !p->stream)
-            return 1629;
+        if (!p)
+            return 13;
+        if (!p->stream)
+            return 1804;
         p->position = 0;
         return 0;
     }
@@ -148,14 +150,16 @@ static u32 msi_stream_piece(MsiCatalog *s, unsigned slot, unsigned start, u8 *de
 }
 static u32 msi_record_piece(unsigned slot, unsigned start, u8 *dest, unsigned n);
 static u32 msi_read_stream(MsiObject *o, unsigned field, MsiCell *p, u64 out, u64 count) {
-    if (!count || !field || field > o->count)
+    if (!count || !field)
         return 87;
-    if (!p) {
+    // A missing field clears the count. A present, non-stream
+    // field reports ERROR_INVALID_DATATYPE and preserves it.
+    if (field > o->count || !p) {
         save(count, 4, 0);
         return 13;
     }
     if (!p->stream)
-        return 1629;
+        return 1804;
     unsigned remaining = p->size - p->position;
     unsigned n = load(count, 4);
     access_at(count, 4, W);

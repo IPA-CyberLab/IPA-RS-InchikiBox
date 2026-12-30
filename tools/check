@@ -164,6 +164,7 @@ timeout 120 tests/atom-tables
 timeout 60 tests/task-snapshots
 timeout 90 tests/process-access
 timeout 70 tests/file-positions
+timeout 50 tests/file-ranges
 timeout 60 tests/installer-package
 timeout 60 tests/installer-messages
 timeout 60 tests/character-types

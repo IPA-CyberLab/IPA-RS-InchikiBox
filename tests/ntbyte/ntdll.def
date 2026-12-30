@@ -1,0 +1,7 @@
+LIBRARY ntdll.dll
+EXPORTS
+NtLockFile
+NtUnlockFile
+NtReadFile
+NtWriteFile
+RtlNtStatusToDosError

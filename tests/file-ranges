@@ -1,0 +1,41 @@
+#!/bin/bash
+# In each session two PEs synchronize their independent opens, a rename,
+# and the release of the last handle with an outstanding shared lock.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for suite in bytelock sharedlock ntbyte lockowner lockpeer; do
+    (cd "tests/$suite"; sha256sum -c --strict --quiet SHA256SUMS)
+done
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for suite in bytelock sharedlock ntbyte; do
+    for cpu in x86_64 aarch64; do
+        timeout 10 build/inchiki "tests/$suite/$cpu.exe" </dev/null >"$work/raw" 2>"$work/errors"
+        [[ $(stat -c%s "$work/raw") == 384 && ! -s $work/errors ]]
+        od -An -v -tu4 "$work/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' >"$work/record"
+        echo "$cpu $suite record=[$(cat "$work/record")]"
+        cmp "tests/$suite/expected.txt" "$work/record"
+    done
+done
+pids=()
+for owner in x86_64 aarch64; do
+    for peer in x86_64 aarch64; do
+        i=${#pids[@]}
+        # The seed is generated only after verifying both PE hashes.
+        printf '%s' "$i" >"$work/$i.in"
+        head -c3 /dev/urandom >>"$work/$i.in"
+        timeout 12 build/inchiki --session "tests/lockowner/$owner.exe" "tests/lockpeer/$peer.exe" \
+            <"$work/$i.in" >"$work/$i.out" 2>"$work/$i.err" &
+        pids+=("$!")
+    done
+done
+failed=0
+for i in "${!pids[@]}"; do
+    wait "${pids[$i]}" || failed=1
+    if [[ -s $work/$i.err ]]; then cat "$work/$i.err" >&2; failed=1; fi
+    cmp "$work/$i.in" "$work/$i.out" || failed=1
+done
+[[ $failed == 0 ]]
+echo 'Four simultaneous sessions passed shared and exclusive locks, rename, release and reread'

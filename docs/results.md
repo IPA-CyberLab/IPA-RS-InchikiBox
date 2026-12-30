@@ -3501,3 +3501,18 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `msichunks` は 4,095〜8,192 バイトの自作ファイルで両ゲストが一致し、同じ長さで末尾だけ異なるファイルも区別できた。`msipages` の一連の処理は両ゲストとも IPC 上限に達し、結果を出さずに 255 で停止した。上限値は据え置いた。`msichunks`、`msicolumns`、`msiposition`、`editwrap`、`editmetrics`、`ucrtcnt`、`mscnt` は新たに固定したローカルの観測値。日本語版 Windows 11 の実機検証は残っている。
 
 [1cf9a3b0 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52691068656) は 4 ジョブが成功。`tools/ci-log 52691068656` と `tools/compare` により、Linux の 352 行と Windows の 104 行からコンソールの対応する 208 組の一致を確認した。実行場所は GitHub の仮想環境。
+
+### バイト範囲の相互運用（2026-12-30）
+
+手元の Linux x86-64 上の両インタープリターで `LockFile`、`LockFileEx`、`NtLockFile` の未解決インポートによる停止を確認してから対応を追加した。最初の仲介試験ではファイル操作が描画要求として停止したため、オブジェクト管理へ振り分けた。`tools/host && tests/file-ranges` で再現できる。次は開発用ビルドで NT 呼出し追加後に行った測定。先行する最適化ビルドでも Win32 とプロセス間試験、`tests/install-long --large` が通った。
+
+| 扱った操作 | 結果 |
+| --- | --- |
+| 同一プロセス | `bytelock` 64 項目と `sharedlock` 92 項目が両 ISA で一致。別オープン、複製、4 GiB 境界、隣接区間、共有と排他の重なりを含む |
+| NT と Win32 の交互利用 | `ntbyte` 80 項目が一致。ロック取得、競合時の読書き、別 API からの解除、状態値の変換を記録 |
+| 4 セッション同時 | 各セッションに 2 プロセス。所有者と相手の 4 組すべてで競合、開いたままの改名、共有側のクローズ、解除後の再読込みと固有入力の照合に成功 |
+| 仲介側の単体試験 | 継承先からの競合、書込み失敗時の位置・内容・版番号、最大オフセット、上限到達と再利用、所有者終了時の解放を確認 |
+
+上記はセッション内の一時的なファイル操作の検査。Kubernetes の顧客間隔離、物理ホスト、Windows 参照機でのロック結果は未検証。
+
+[597c01be の Windows x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52703665505/job/163108853197) で `msicolumns` 95、`msichunks` 30、`ucrtcnt` と `mscnt` 各 90 項目が一致。`msiposition` は空欄と範囲外で 13、型違いで 1804 となるよう修正した後に 80 項目が両ゲストで一致した。`tests/installer-records`、`tests/installer-database` と `tests/installer-cabinet` も通った。`editmetrics` と `editwrap` は余白、タブ、単独の改行文字の扱いに差が残る。

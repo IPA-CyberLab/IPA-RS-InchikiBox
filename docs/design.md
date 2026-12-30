@@ -3359,3 +3359,13 @@ Windows 11 26H2 日本語版向けに Windows Installer 5.0 の [MsiGetFileHashW
 [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines)、[EM_LINEINDEX](https://learn.microsoft.com/en-us/windows/win32/controls/em-lineindex)、[EM_LINEFROMCHAR](https://learn.microsoft.com/en-us/windows/win32/controls/em-linefromchar) を照合した。書式を有効にした直後、折り返しに挿入した CR CR LF の分だけ次の行の開始位置が 3 増えた。選択の数値は保たれた。以後の編集で区切りを分割できるよう、入力欄のバッファに区切りを持たせる。解除時に完全な並びだけを除き、CR LF は残す。作業用の領域で長さを検査し、容量不足なら編集前の本文と取り消し状態を残す。通知中の [EM_REPLACESEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-replacesel) で、親の置換が終わった位置に続けて挿入する場合は一度の [EM_UNDO](https://learn.microsoft.com/en-us/windows/win32/controls/em-undo) で元に戻す。文字幅と余白の違いは [EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) と [EM_SETMARGINS](https://learn.microsoft.com/en-us/windows/win32/controls/em-setmargins) の測定を分ける。
 
 [Visual C++ 17 系の strncmp と wcsncmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strncmp-wcsncmp-mbsncmp-mbsncmp-l?view=msvc-170) は順序を規定する。両参照機で `wcsncmp` は先に異なる符号なし 16 ビット値の差を返した。ARM64 の `strncmp` には順序が同じでも絶対値が違う例がある。比較長とバッファ位置を変える自作 PE で差を追跡する。
+
+### 通常ファイルのバイト範囲ロック（2026-12-30）
+
+Windows 11 26H2 日本語版を対象とし、Win32 の [LockFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfile)、[LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex)、[UnlockFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-unlockfile)、[UnlockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-unlockfileex) と WDK の [ZwLockFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwlockfile)、[ZwUnlockFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-zwunlockfile) を参照した。ユーザーモード用の NT 名を公開する。ファイルの共有指定はオープン時に、バイト範囲は既に開いているファイルの操作時に検査する。
+
+仲介プロセスがセッション内のファイル ID、オープンごとのカーソル、要求元のプロセス、開始位置と終端で管理する。ゲストからホストのファイル記述子、プロセス ID やポインターは受け取らない。同じプロセスで複製したハンドルは同じカーソルを指す。同じファイルを開き直したハンドルと別プロセスが継承したハンドルは所有者として扱わない。対象のプロセスが最後のハンドルを閉じるとロックを解放する。保存ボリュームにロックは書き出さない。
+
+排他範囲への読み書きは所有者に限る。共有範囲は全員の書込みを拒否する。排他の上に同一のオープンで共有を重ねた場合、同じ範囲の解除は排他から行う。解除は境界が両方一致する必要がある。オフセット確定後、内容、時刻、サイズ、現在位置、完了通知を更新する前に競合を調べる。メモリマップ経由のアクセスは別の規則に従う。終端を 2 の 63 乗まで表せる半開区間で扱い、ファイル末尾を超える予約も格納する。格納数は 1 セッション 64 件まで。
+
+初版は同期ハンドル、キー 0、長さが正で直ちに処理できる要求を対象とする。待機を要する競合、非同期ハンドル、イベント、APC、完了ポートは未対応と明示する。マップやコピー中の動作、長さ 0、同じオープンを異なるプロセスで共有した時の解放順も比較を続ける。

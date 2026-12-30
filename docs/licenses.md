@@ -1191,3 +1191,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 追加の照会、行と比較長の試験（2026-12-30）
 
 `src/msifilehash.h` はプロジェクト独自の MIT 実装。数式は [RFC 1321（1992 年 4 月）第 3 節](https://www.rfc-editor.org/rfc/rfc1321#section-3) に基づき、64 定数を `floor(2^32 × abs(sin(i+1)))`（i は 0〜63）で数値化した。付録のソース、ライブラリ、外部バイナリは取り込んでいない。ホスト用ランタイムに含む。`tools/abi-probe msicolumns msiposition msipages msichunks editwrap editmetrics ucrtcnt mscnt` は各 ISA に対し既採用の Ubuntu LLVM 18.1.3 で生成し、各 DEF とインポートを照合した。自作 C、元からある自作の表データと宣言、PE は MIT の試験資材。Windows の DLL は名前で参照し、コード、CRT 起動部、SDK ライブラリを同梱しない。ビルド用の新規依存と配布時の第三者表示の変更はない。
+
+### 通常ファイルの範囲ロック（2026-12-30）
+
+本体、`tests/byteranges.h`、`tests/file-ranges` と `tools/abi-probe bytelock sharedlock ntbyte lockowner lockpeer` のソース・宣言・DEF は自作 MIT。上記の PE は Ubuntu LLVM 18.1.3 で設定ごとに 1 回ずつ生成し、インポートを両 ISA と DEF で突き合わせた。Kernel32 と ntdll への呼出しは名前だけを記録した。Microsoft の実装や Windows の起動コードは含まない。ランタイムの追加部分はサーバー側、試験 PE はリポジトリで配布する。依存の追加・更新はない。

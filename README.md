@@ -562,3 +562,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/host && tests/installer-inspect` で、自作 PE から版・言語と MSI ファイルを照会します。同じ長さのファイルへの上書き、共有制限と繰返し照会も検査します。`tests/install-long --large` は別に、約 26 MB の自作サービスを導入し、保存した状態から起動して停止します。両試験の[対象と制限](docs/design.md#msi-の版とパッケージの検査2026-12-30)を参照してください。
 
 `tools/host && tests/install-clients && tests/install-selected-client` で自作パッケージを導入し、別プロセスから製品、機能と親子関係、コンポーネント、ファイルの登録先と現在の有無を調べます。保存したボリュームを両 ISA で再度開き、隣のセッションで登録が見えないことも検査します。
+
+`tools/host && tests/file-ranges` は同じセッションで 2 個の自作 PE が通常ファイルを別々に開き、排他と共有、競合時の読み書き、開いたままの名前変更、解除と再読込みを検査します。x64 同士、ARM64 同士と異種 ISA の両方向を別の 4 セッションで同時に実行します。[範囲ロックの実装と制限](docs/design.md#通常ファイルのバイト範囲ロック2026-12-30) も参照してください。

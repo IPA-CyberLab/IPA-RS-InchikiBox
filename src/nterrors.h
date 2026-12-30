@@ -33,6 +33,10 @@ static inline u32 native_error(u32 err) {
         return 0xc0000047u;
     case 32:
         return 0xc0000043u;
+    case 33:
+        return 0xc0000054u;
+    case 158:
+        return 0xc000007eu;
     case 50:
         return NtUnsupported;
     case 80:

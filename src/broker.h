@@ -192,7 +192,8 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == QueueNetWrite || m->op == NetSend || m->op == ResolveDns || m->op == BlitWrite || (m->op >= CreateFolder && m->op <= ScanFolder) ||
                  m->op == SetTimes || m->op == VolumeInfo || m->op == PublishWindow ||
                  m->op == MovePopup || m->op == SavePlacement || m->op == SearchWindow ||
-                 m->op == ChangeDetails || m->op == SetDiskAttributes || m->op == QueryDirectory ||
+                 m->op == ChangeByteRange || m->op == ChangeDetails ||
+                 m->op == SetDiskAttributes || m->op == QueryDirectory ||
                  (m->op >= PathDetails && m->op <= UnlinkDisk) || m->op == RenameWindow ||
                  m->op == SetWindowBar || m->op == SetMenuPanel || m->op == SendWindow ||
                  m->op == PostWindow || m->op == NewPipe || m->op == QueuePipeWrite ||
@@ -974,8 +975,8 @@ static void handle_request(unsigned i) {
         respond(c);
         return;
     }
-    if (m->op == OpenTimer || m->op == FindTimer || net_queued(m->op) ||
-        m->op == NetCloseEvent) {
+    if (m->op == ChangeByteRange || m->op == OpenTimer || m->op == FindTimer ||
+        net_queued(m->op) || m->op == NetCloseEvent) {
         object_request(i, m);
         respond(c);
         return;

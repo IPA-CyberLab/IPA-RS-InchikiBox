@@ -93,6 +93,10 @@ static int module_exports(unsigned module, unsigned id) {
     case ApiWriteFile:
     case ApiReadFileEx:
     case ApiWriteFileEx:
+    case ApiLockFile:
+    case ApiUnlockFile:
+    case ApiLockFileEx:
+    case ApiUnlockFileEx:
     case ApiGetFileSizeEx:
     case ApiGetFileType:
     case ApiSetFilePointer:

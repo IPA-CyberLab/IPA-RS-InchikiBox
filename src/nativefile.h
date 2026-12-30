@@ -131,6 +131,22 @@ static u32 native_open(int create, const u64 *a) {
     save(a[0], 8, handle);
     return native_result(a[3], 0, changed ? 3 : created ? 2 : 1);
 }
+static u32 native_byte_range(int unlock, const u64 *a) {
+    unsigned i = unlock ? 1 : 4;
+    if (!a[i] || !a[i + 1] || !a[i + 2])
+        return NtFault;
+    if ((u32)a[i + 3] || (!unlock && (a[1] || a[2] || a[3])))
+        return NtUnsupported;
+    access_at(a[i], 16, W);
+    u32 action =
+        unlock ? RangeRelease : ((u8)a[8] ? RangeTry : 0) | ((u8)a[9] ? RangeExclusive : 0);
+    if (!request_byte_range(a[0], action, load(a[i + 1], 8), load(a[i + 2], 8))) {
+        // Lock acquisition and I/O conflict have different NT status
+        // codes, even though both translate to ERROR_LOCK_VIOLATION.
+        return last_error == 33 ? 0xc0000055u : native_error(last_error);
+    }
+    return native_result(a[i], 0, 0);
+}
 static u32 native_transfer(int read, const u64 *a) {
     if (a[8])
         return NtUnsupported;
@@ -271,6 +287,9 @@ static u32 native_file(unsigned id, const u64 *a) {
         return native_info(id == ApiNtSetInformationFile, a);
     case ApiNtDeviceIoControlFile:
         return native_device(IrpControl, a);
+    case ApiNtLockFile:
+    case ApiNtUnlockFile:
+        return native_byte_range(id == ApiNtUnlockFile, a);
     case ApiNtReadFile:
     case ApiNtWriteFile:
         if (device_range(a[0]))

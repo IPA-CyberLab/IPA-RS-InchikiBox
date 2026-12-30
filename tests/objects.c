@@ -157,6 +157,7 @@ static void disk_notifications(void) {
     object_request(0, &m);
     CHECK(m.value && file_count == initial);
 }
+#include "byteranges.h"
 void boot(void) {
     u8 buf[] = {1, 2, 3, 4, 5};
     memmove(buf + 1, buf, 4);
@@ -167,7 +168,7 @@ void boot(void) {
     object_open(0, &file);
     CHECK(file.value == FirstFile && !lookup(1, file.value));
     Message data = {.op = WriteDisk, .n = 4, .data = {1, 2, 3, 4}};
-    disk_io(lookup(0, file.value), &data);
+    disk_io(0, lookup(0, file.value), &data);
     CHECK(data.value && data.n == 4);
     Message contender = open_msg(OpenDisk);
     object_open(1, &contender);
@@ -272,10 +273,10 @@ void boot(void) {
     opened = copy;
     CHECK(!independent->cursor->offset && copy->cursor->offset == 0x100000007ul);
     Message beyond = {.op = ReadDisk, .n = 1};
-    disk_io(opened, &beyond);
+    disk_io(0, opened, &beyond);
     CHECK(beyond.value && !beyond.n);
     beyond = (Message){.op = WriteDisk, .n = 1};
-    disk_io(opened, &beyond);
+    disk_io(0, opened, &beyond);
     CHECK(!beyond.value && beyond.error == 112 && !opened->file->length);
     Message end = {.op = EndDisk};
     disk_position(opened, &end);
@@ -409,5 +410,6 @@ void boot(void) {
     pipe_store = &io;
     port_tests();
     test_wait_packets();
+    byte_range_checks();
     quit(0);
 }

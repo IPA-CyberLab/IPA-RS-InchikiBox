@@ -269,7 +269,8 @@ enum {
     ReadCodePage,
     RunInstallProgram,
     NextProgramSlice,
-    LastRequest = NextProgramSlice,
+    ChangeByteRange,
+    LastRequest = ChangeByteRange,
     Chunk = 256
 };
 enum {
@@ -478,6 +479,7 @@ static int parse_name(Name *name, const Message *msg, int disk) {
     return parse_units(name, msg->data, msg->n, disk);
 }
 #include "handles.h"
+#include "byteranges.h"
 #include "diropen.h"
 #include "allocation.h"
 #include "contents.h"
@@ -526,6 +528,8 @@ static void release(Handle *o) {
         cancel_wait_packet(o->packet, 1);
     if (o->port)
         release_port(o->port);
+    if (used_ranges && file && o->cursor)
+        range_close(o);
     if (o->cursor && !--o->cursor->refs && o->cursor->port)
         release_port(o->cursor->port);
     *o = (Handle){0};
@@ -706,7 +710,7 @@ static void object_open(unsigned owner, Message *msg) {
         msg->value = issue_handle(owner, index);
     msg->n = 0;
 }
-static void disk_io(Handle *o, Message *msg) {
+static void disk_io(unsigned owner, Handle *o, Message *msg) {
     int reading = msg->op == ReadDisk || msg->op == ReadAtDisk || msg->op == ReadLarge;
     int large = long_transfer(msg->op);
     u8 *buffer = large ? transfer_bytes : msg->data;
@@ -749,6 +753,10 @@ static void disk_io(Handle *o, Message *msg) {
             msg->error = 87;
             return;
         }
+    }
+    if (used_ranges && !range_permits(owner, o, pos, n, !reading)) {
+        msg->error = 33;
+        return;
     }
     int seek_read = reading && n && msg->c == 1 && msg->op != ReadDisk;
     if (reading) {
@@ -837,7 +845,7 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
         msg->value = msg->n = 0;
         return;
     }
-    disk_io(o, msg);
+    disk_io(owner, o, msg);
     if (msg->value && post) {
         u32 status = reading && requested && !msg->n ? 0xc0000011u : 0;
         if (delay) {
@@ -1000,6 +1008,10 @@ static void object_request(unsigned owner, Message *msg) {
         return;
     }
     Handle *o = lookup(owner, msg->value);
+    if (msg->op == ChangeByteRange) {
+        range_request(owner, o, msg);
+        return;
+    }
     if (msg->op >= SeekDisk && msg->op <= TypeDisk) {
         disk_position(o, msg);
         return;
