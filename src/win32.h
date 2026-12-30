@@ -124,6 +124,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "comid.h"
 #include "comfactory.h"
 #include "combridge.h"
+#include "comstream.h"
 #include "comfolder.h"
 #include "unwindcall.h"
 #include "ads.h"
@@ -270,6 +271,10 @@ static void gateway(void) {
         reg[0] = task_api(id, a);
         break;
     case ShellCall:
+        if (id == ApiSHCreateMemStream) {
+            reg[0] = shell_memory_stream(a[0], a[1]);
+            break;
+        }
         if (id == ApiShell_NotifyIconW || id == ApiShell_NotifyIconA ||
             id == ApiShell_NotifyIconGetRect) {
             reg[0] = tray_api(id, a);

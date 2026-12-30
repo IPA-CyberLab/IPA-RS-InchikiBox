@@ -78,6 +78,13 @@ typedef struct {
     unsigned offset, committed;
 } PrivateIcon;
 static PrivateIcon private_icons[IconSlots];
+// COM objects with variable-sized data reserve pages in this same
+// worker-private budget. Only a live DIB ever grants guest memory access.
+enum { MemoryStreams = 16, WorkerSpans = MemoryStreams + 16 };
+typedef struct {
+    unsigned offset, committed;
+} WorkerSpan;
+static WorkerSpan worker_spans[WorkerSpans];
 // Find an unused byte range at or beyond *base. Guest-visible bitmaps
 // start on pages. Short-lived transfers use private gaps in this same
 // pool, without allocating a guest handle or expanding the mapping.
@@ -98,6 +105,11 @@ static int pixel_range(unsigned *base, unsigned length) {
             const PrivateIcon *icon = private_icons + i;
             if (icon->id && icon->offset < offset + length && icon->offset + icon->committed > end)
                 end = icon->offset + icon->committed;
+        }
+        for (unsigned i = 0; i < WorkerSpans; i++) {
+            const WorkerSpan *s = worker_spans + i;
+            if (s->committed && s->offset < offset + length && s->offset + s->committed > end)
+                end = s->offset + s->committed;
         }
         if (end == offset) {
             *base = offset;

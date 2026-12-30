@@ -65,6 +65,14 @@ static void icon_budget(void) {
     CHECK(icon_mask(icon, 1023) == 0xffffff && icon_sample(icon, 1023) == 0x40102030);
     u64 handle = icon->id;
     CHECK(graphics_api(ApiDestroyIcon, &handle));
+    // A private stream can claim the freed pages. No DIB may reuse them
+    // until release, and then the allocation must clear the whole area.
+    worker_spans[MemoryStreams - 1] = (WorkerSpan){2 * Page, 2 * Page};
+    memset(pixel_pool + 2 * Page, 0x6a, 2 * Page);
+    cursor = 0;
+    CHECK(!pixel_range(&cursor, 1) && !allocate_bitmap(1, 1, 32, 1, 1));
+    CHECK(!allocate_icon(1, 1, 32) && !dib_range(dib_address(edge) + Page, 1, R));
+    worker_spans[MemoryStreams - 1] = (WorkerSpan){0};
     Surface *reuse = allocate_bitmap(32, 33, 32, 1, 1);
     CHECK(reuse && reuse->offset == 2 * Page);
     const u8 *data = dib_range(dib_address(reuse), 2 * Page, R);

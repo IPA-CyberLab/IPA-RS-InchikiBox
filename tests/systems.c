@@ -159,6 +159,7 @@ static void check_table(unsigned index) {
         CHECK(!API(GetProcAddress, base, 2) && last_error == 127);
     }
     if (index == Shlwapi) {
+        CHECK(numbered_service(Shlwapi, 12) == ApiSHCreateMemStream);
         CHECK(numbered_service(Shlwapi, 588) == ApiAssocQueryStringA);
         CHECK(numbered_service(Shlwapi, 591) == ApiAssocQueryStringW);
         CHECK(numbered_service(Shlwapi, 176) == ApiIUnknown_QueryService);

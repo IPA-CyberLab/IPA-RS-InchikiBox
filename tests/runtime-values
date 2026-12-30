@@ -4,7 +4,7 @@ source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
 suites=(syslist cfslots cng cfdispatch ordstatus gsother gspreset endwalk callret armframes splitwalk langcall langentry ctxclear manyframes cfguard gsunused gscookie debugdir zeroimage threadrank unwinddepth crtprint crtwrite crtlock crtmem waitalarm ctrlsignal threadstate unwindbuf faultmode shellclass sdrights fileacl legacyjump jumpback comfolder factory classid sdlabels netstation assocslot sdlength serviceid popupview policyview netlocal sdstring syswide trustee sdcheck tokenview listthreads msicursor msiphase messages sidcheck)
-for suite in "${suites[@]}" policyjob popupwire alarmcall alarmedit timerhost poolpeer timerquota poolqueue pooltiming regwaitlife timerqueuelife iconlife aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
+for suite in "${suites[@]}" policyjob popupwire alarmcall alarmedit timerhost poolpeer timerquota poolqueue pooltiming memcaps regwaitlife timerqueuelife iconlife aclcall acledit adscall adsedit groupcall groupedit usercall useredit entryback shareview shareedit; do
     (cd "tests/$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 dir=$(mktemp -d)
@@ -14,6 +14,10 @@ cleanup() {
 }
 trap cleanup EXIT
 for guest in x86_64 aarch64; do
+    timeout 12 build/inchiki "tests/memcaps/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err"
+    [[ ! -s $dir/err ]]
+    printf 'MEM' | cmp "$dir/out" -
+    echo "Win64 memcaps guest=$guest cloned stream, shared pages, zeroing, overflow and release passed"
     timeout 12 build/inchiki "tests/pooltiming/$guest.exe" </dev/null >"$dir/out" 2>"$dir/err"
     [[ ! -s $dir/err ]]
     printf 'BCP' | cmp "$dir/out" -

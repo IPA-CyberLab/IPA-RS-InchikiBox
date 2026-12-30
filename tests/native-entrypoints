@@ -63,7 +63,7 @@ observe() {
         case $suite in
             txleft|txmiddle|txright|txclear|txclip|txclipr|txclipfree|txwide)
                 tests/check-draw "$suite" "$raw" ;;
-            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|msipooltext|iconmono|iconcolor|iconplanes|iconcoverage|icontransfer)
+            txsqueeze|txblankwrap|txtailwrap|txleadwrap|txpadwrap|txmaxwrap|ioeofstate|memstream|memseek|timerdispatch|poolwork|pooltimer|poolwait|poolcancel|regwait|timerqueue|timercadence|msilevel|msifeaturetext|msiattrbase|msiattrinfo|msipooltext|iconmono|iconcolor|iconplanes|iconcoverage|icontransfer)
                 expected=expected ;;
             txwrap|txwords)
                 # The measured width differs for the two word breaks.
@@ -116,11 +116,12 @@ observe() {
 # The Windows records retain unsuccessful conversions and output guards.
 # Allow quick reproduction of just these imports on either physical host.
 usage() {
-    echo 'usage: tests/native-entrypoints [--icons|--installer|--pool|--timers|--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
+    echo 'usage: tests/native-entrypoints [--streams|--icons|--installer|--pool|--timers|--contracts|--temporary|--profile|--topology|--shell|--arguments|--images|--binary]' >&2
     exit 2
 }
 (( $# <= 1 )) || usage
 case ${1:-} in
+    --streams) observe memstream 96; observe memseek 96; exit 0 ;;
     --icons) observe iconmono 96; observe iconcolor 96; observe iconplanes 96; observe iconcoverage 96; observe icontransfer 96; exit 0 ;;
     --installer) observe msilevel 96; observe msifeaturetext 96; observe msiattrbase 96; observe msiattrinfo 96; observe msipooltext 96; exit 0 ;;
     --timers) observe timerdispatch 96; exit 0 ;;
@@ -279,6 +280,8 @@ observe msifeaturetext 96
 observe msiattrbase 96
 observe msiattrinfo 96
 observe msipooltext 96
+observe memstream 96
+observe memseek 96
 observe iconmono 96
 observe iconcolor 96
 observe iconplanes 96

@@ -4251,3 +4251,9 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 `tools/unit` の `deploy` と `scm` で、長さ、終端、途中切れ、制御文字、63 単位と 64 単位の境界、権限設定との併用を検査する。対象日本語版 Windows 11 でのサービス登録と物理ホストでの試験は未検証。外部製品の導入試験は含まない。
 
 同じ x86-64 環境の回帰試験では `tests/install-requirements --localized`、`tests/install-start --arguments`、`tests/state-scope`、`tests/install-permissions`、`tests/install-coupled`、`tests/install-coupled --cache-start` など 18 通りが通った。後者は x64 と ARM64 の両サービスで 164 MiB の自作パッケージ全体を照合した。`tools/host aarch64` はクロスビルドのみ。
+
+### シェルのメモリストリーム
+
+2026-12-30 手元の Linux x86-64 で `tools/host && tests/native-entrypoints --streams`。同一ソースから生成した各形式の自作 PE で、[複製と入出力](../tests/memstream) の 83 項目、[位置と転送](../tests/memseek) の 86 項目がそれぞれ x64 と ARM64 で一致した。末尾でバッファの未使用部分が変わらないことも記録した。`expected.txt` はこの実装の回帰用で、Windows の観測値は別に照合する。
+
+`tests/runtime-values` の [memcaps](../tests/memcaps) は両形式で `MEM`。上限に達した後、最後の複製を解放するまで空きができない。別スレッドによる 4 KiB 境界をまたぐ書き込みを元のストリームから確認し、再拡張分がゼロで、上限を超えた書き込みが現在位置に影響しないことを検査した。`tools/unit` の `scaled` では、私有のページを画像用に重複確保せず、解放後に再利用した DIB ではページ全体がゼロになることを確認した。

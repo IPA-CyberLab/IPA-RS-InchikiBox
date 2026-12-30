@@ -3919,3 +3919,11 @@ Windows 11 26H2 日本語版、Windows Installer 5.0 を対象に 2026-12-30 に
 - 実行ファイルを選ぶのは起動側だけとする。引数がある場合、起動側は毎回 `--approve-service-args '--label "日本 Offline"'` のように UTF-8 の文字列を一つ指定する。承認の有無と各 UTF-16 単位を照合し、空白や大文字・小文字も区別する。設定や MSI の文字列から実行ファイルを探さず、サービス用の承認を別のプロセスに適用しない。実行ファイル本体の承認も独立に必要。
 - 引数付きの `QueryServiceConfigA/W` では、ゲストのパスを二重引用符で囲み、空白を一つ挟んで引数を続ける。`GetCommandLineA/W` との一致と CP932 変換を検査する。Windows 上の個々のインストーラーによる引用符の付け方との比較は未実施。
 - 保存するのは展開した引数だけ。サービス記録の第 5 版は第 4 版の長さ欄に 2 バイト追加し、権限設定の後ろに終端を含む UTF-16LE を置く。引数がない場合は従来の第 1～4 版のまま。ボリュームの容量は変更せず、ファイル 1 件の最大メタデータ長を 4 バイトの固定欄、24 バイトの時刻、最大 8 バイトの追加欄、終端を含まない 126 バイトのパスから算出する。
+
+### シェルのメモリストリーム
+
+2026-12-30 に Windows 11 26H2 向けの Microsoft 公開資料 [SHCreateMemStream](https://learn.microsoft.com/en-us/windows/win32/api/shlwapi/nf-shlwapi-shcreatememstream)（2021-10-13 版）、[Read](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-isequentialstream-read)、[Write](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-isequentialstream-write)、[Seek](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-istream-seek)、[SetSize](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-istream-setsize)、[CopyTo](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-istream-copyto)、[Clone](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-istream-clone)、[Stat](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-istream-stat)、[Commit](https://learn.microsoft.com/en-us/windows/win32/api/objidl/nf-objidl-istream-commit) を確認した。
+
+- 初期値はプロセス内に複製し、同じストリームから作った複製はデータを共有する。各 COM オブジェクトは独立した現在位置と参照数を持つ。別のゲストスレッドからも、同じプロセス内のこの種類のストリームだけを直接扱える。実行中のメソッドはゲストのコールバックを呼ばず、スレッドの切替えを挟まない。外部 COM サーバーやホストの COM は使わない。
+- ストリームのために全プロセスのメモリ上限を増やさず、描画にも使う既存の非実行領域からページ単位で確保する。ゲストからアドレスで読める範囲は従来どおり DIB のみ。1 件 64 KiB、同時に 16 件まで。末尾を超える書き込みや再拡張で新たに読める範囲をゼロで埋める。位置は 32 ビットの範囲内とする。
+- `CopyTo` は本ランタイムの別のメモリストリームまたは複製に限る。書き込みは共有先に即時反映し、トランザクションを使わない。外部オブジェクトへの転送、自身への転送、領域のロックと取り消しなど未対応の操作はエラーを返す。

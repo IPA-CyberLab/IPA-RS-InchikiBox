@@ -6,6 +6,7 @@ enum {
     AdsUserKind,
     AdsGroupKind,
     DesktopFactoryKind,
+    MemoryStreamKind,
     ComKinds,
     ComSlotCount = 32,
     ComObjectStart = Page / 2,
@@ -25,6 +26,7 @@ static u32 com_from_win32(u32 e) {
 }
 static unsigned com_arity(unsigned method) {
     static const u8 factory[] = {3, 1, 1, 4, 2};
+    static const u8 stream[] = {3, 1, 1, 4, 4, 4, 2, 5, 2, 1, 4, 4, 3, 2};
     static const u8 desktop[] = {3, 1, 1, 7, 4, 5, 5, 4, 4, 4, 7, 4, 6};
     // IUnknown, IDispatch, IADs and the IADsGroup extension. No slot
     // is exposed on a user for the unsupported IADsUser extension.
@@ -35,6 +37,8 @@ static unsigned com_arity(unsigned method) {
         return ads[slot];
     if (kind == DesktopFactoryKind && slot < sizeof factory)
         return factory[slot];
+    if (kind == MemoryStreamKind && slot < sizeof stream)
+        return stream[slot];
     if (kind == DesktopKind && slot < sizeof desktop)
         return desktop[slot];
     return 0;
@@ -64,20 +68,22 @@ static int com_supports(unsigned kind, u64 riid) {
         if (first == 0x20400 && last == 0x46000000000000c0ul) // IID_IDispatch
             return 1;
     }
+    if (kind == MemoryStreamKind && first == 0x11ce2a1c0c733a30ul && last == 0x3d774400aa00e5adul)
+        return 1; // IID_ISequentialStream
     if (last != 0x46000000000000c0ul)
         return 0;
     if (!first) // IID_IUnknown
         return 1;
+    if (kind == MemoryStreamKind)
+        return first == 12; // IID_IStream
     if (kind == DesktopFactoryKind)
         return first == 1;                          // IID_IClassFactory
     return kind == DesktopKind && first == 0x214e6; // IID_IShellFolder
 }
-static u32 com_offer(unsigned kind, u64 riid, u64 output) {
-    if (!output)
-        return ComPointer;
-    save(output, 8, 0);
-    if (kind >= ComKinds || (riid && !com_supports(kind, riid)))
-        return ComNoInterface;
+static u64 com_address(const ComObject *o) {
+    return COM_OBJECTS + 8 * (o - com_objects);
+}
+static ComObject *com_allocate(unsigned kind) {
     for (unsigned i = 0; i < ComObjectCount; i++) {
         unsigned k = next_com_object++ % ComObjectCount;
         ComObject *o = com_objects + k;
@@ -86,10 +92,21 @@ static u32 com_offer(unsigned kind, u64 riid, u64 output) {
         com_publish();
         *o = (ComObject){1, kind, running, 0};
         encode(com_data + ComObjectStart + 8 * k, 8, COM_TABLE + 8 * ComSlotCount * kind);
-        save(output, 8, COM_OBJECTS + 8 * k);
-        return 0;
+        return o;
     }
-    return ComNoMemory;
+    return 0;
+}
+static u32 com_offer(unsigned kind, u64 riid, u64 output) {
+    if (!output)
+        return ComPointer;
+    save(output, 8, 0);
+    if (kind >= ComKinds || (riid && !com_supports(kind, riid)))
+        return ComNoInterface;
+    ComObject *o = com_allocate(kind);
+    if (!o)
+        return ComNoMemory;
+    save(output, 8, com_address(o));
+    return 0;
 }
 static u32 desktop_create(u64 outer, u64 iid, u64 out) {
     if (!iid || !out)
@@ -123,6 +140,8 @@ static u32 desktop_factory(unsigned slot, const u64 *a) {
 }
 static u32 desktop_method(unsigned slot, const u64 *a);
 static u32 ads_method(const ComObject *o, unsigned slot, const u64 *a);
+static u32 memory_stream_call(ComObject *, unsigned, const u64 *);
+static void memory_stream_close(ComObject *);
 static u32 com_dispatch(unsigned method, const u64 *a) {
     u64 off = a[0] - COM_OBJECTS;
     unsigned kind = method / ComSlotCount, slot = method % ComSlotCount;
@@ -131,7 +150,7 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
     ComObject *o = com_objects + off / 8;
     if (!o->refs || o->kind != kind)
         return ComPointer;
-    if (o->owner != running)
+    if (kind != MemoryStreamKind && o->owner != running)
         return ComSameThread;
     if (!slot) {
         if (!a[1] || !a[2])
@@ -151,10 +170,15 @@ static u32 com_dispatch(unsigned method, const u64 *a) {
         return ++o->refs;
     }
     if (slot == 2) {
-        if (!--o->refs)
+        if (!--o->refs) {
+            if (kind == MemoryStreamKind)
+                memory_stream_close(o);
             encode(com_data + ComObjectStart + off, 8, 0);
+        }
         return o->refs;
     }
+    if (kind == MemoryStreamKind)
+        return memory_stream_call(o, slot, a);
     if (kind == DesktopFactoryKind)
         return desktop_factory(slot, a);
     if (kind == DesktopKind)
