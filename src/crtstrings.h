@@ -1,6 +1,6 @@
 // Scan guest code units, not host chars or wchar_t. Never inspect the
 // next page after a terminator, nor hold two view grants at once.
-enum { CrtScanBytes = 16 * 1024 * 1024 };
+#include "crtbytecompare.h"
 enum {
     CrtCount,
     CrtLimitedCount,
@@ -32,8 +32,11 @@ static int crt_compare(u64 left, u64 right, unsigned width, u64 limit, int binar
     for (u64 i = 0; i < limit; i++) {
         u32 a = crt_unit(left, width, i);
         u32 b = crt_unit(right, width, i);
-        if (a != b)
+        if (a != b) {
+            if (difference && width == 1)
+                return crt_arm_difference(left, right, limit, i, a, b);
             return difference ? (int)a - (int)b : a < b ? -1 : 1;
+        }
         if (!binary && !a)
             break;
     }
@@ -150,8 +153,7 @@ static u64 crt_string_api(unsigned id, const u64 *a) {
     case CrtCompare:
     case CrtLimitedCompare:
         // Both CRTs return the unsigned UTF-16 code unit difference
-        // for wcsncmp. For ARM64 strncmp this reproduces the order,
-        // though some reference results have a larger magnitude.
+        // for wcsncmp. Only the ARM64 byte form has a separate rule.
         return (u32)crt_compare(left, right, width, op == CrtCompare ? ~0ul : a[2], 0,
                                 (arm || width == 2) && op == CrtLimitedCompare);
     case CrtFirst:

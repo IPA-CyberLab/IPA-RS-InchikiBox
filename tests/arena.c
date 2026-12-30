@@ -10,6 +10,7 @@ static _Noreturn void fail(const char *s, u64 x) {
 #include "../src/apis.h"
 #include "../src/heap.h"
 #include "../src/virtual.h"
+#include "../src/crtbytecompare.h"
 #include "../src/flags.h"
 #include "../src/arm.h"
 #include "../src/x64.h"
@@ -92,6 +93,25 @@ static void regions(void) {
     exe.va = libraries[0].va = 0;
     library_count = 0;
 }
+static void byte_order(void) {
+    // All unequal byte pairs with extreme opposing suffix bits must
+    // preserve unsigned order, including differences next to a NUL.
+    for (unsigned i = 0; i < 2; i++) {
+        save(STACK + 1, 1, i ? 255 : 0);
+        save(STACK + 9, 1, i ? 0 : 255);
+        for (unsigned a = 0; a < 256; a++)
+            for (unsigned b = 0; b < 256; b++) {
+                if (a == b)
+                    continue;
+                int d = crt_arm_difference(STACK, STACK + 8, 2, 0, a, b);
+                CHECK(d && (d < 0) == (a < b) && d >= -255 && d <= 255);
+            }
+    }
+    u64 end = STACK + StackSize - 1;
+    CHECK(crt_arm_difference(end, end - 8, 1, 0, 'A', 'C') == -128);
+    CHECK(crt_arm_difference(STACK, end, 16, 0, 'A', 'C') == -65);
+    CHECK(!pending_trap && !view_access);
+}
 static void guard(void) {
     CHECK(!allocate_pages(0, Page, Commit, 0x101) && last_error == 87);
     CHECK(!allocate_pages(0, Page, Commit, 0x140) && last_error == 87);
@@ -108,6 +128,8 @@ static void guard(void) {
           load(STACK + 36, 4) == 4);
     CHECK(resolve_address(p + Page - 2, 2, R, OptionalRead));
     CHECK(!resolve_address(p + Page - 2, 4, R, OptionalRead) && !pending_trap);
+    CHECK(crt_byte_window(p + Page, 3, 2) == 12 && !pending_trap);
+    CHECK(crt_byte_window(p + Page - 1, 3, 2) == 12 && !pending_trap);
     CHECK(!resolve_address(STACK + StackSize - 2, 4, R, OptionalRead));
     CHECK(!resolve_address(VIEW_BASE, 2, R, OptionalRead));
     CHECK(!resolve_address(0xfffffffffffffffeul, 4, R, OptionalRead));
@@ -660,6 +682,7 @@ void boot(long *a) {
     CHECK(free_pages(p, 0, Release));
     native_pages();
     regions();
+    byte_order();
     guard();
     word_inc_dec();
     modify(0);

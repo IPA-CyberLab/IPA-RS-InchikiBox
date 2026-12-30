@@ -3660,3 +3660,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `tools/host && tests/normalization`。自作 9 種各 2 ISA の PE で 818 項目ずつを確認。`normforms` 88、`normlimits` 94、`normerrors` 90、`normexports` 89 の計 361 項目は [Server 2025 x64 の 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52726945719/job/163186513601) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52727425274/job/163188120193) とも一致した。残る 5 種 457 項目はこの時点ではゲスト間の一致のみ。参照機と同じ ISA の PE だけを Windows 上で実行した。日本語版 Windows 11 の NLS バージョンと結果の一致は未検証。
 
 [Server 2025 x64 の例外試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52725783775/job/163182608366) でも `udfault` の 56 項目が一致した。直近で 4 ジョブの全記録を集計した [dbbd51f1](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416) は `tools/ci-log 52716089416 | tools/compare` で合計 PE の Linux 記録 352、Windows 記録 104、比較 208 組が一致。いずれもホステッドランナーを使用。
+
+### CRT の文字比較の整数値（2026-12-30）
+
+`dbbd51f1` の [Windows 11 ARM64 25H2 26200.10251 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958356) と [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958753) で、自作の UCRT と MSVCRT 用の各 5 種（`lex`、`cnt`、`bytes`、`limits`、`ends`）を採取した。手元の Linux x86-64 で対応する同一 PE の SHA-256 を確認し、両ゲストでそれぞれ 900 項目が参照値とビット単位で一致した。これらの比較を参照 CI にも追加した。
+
+`tools/host && tests/universal` で再現する。追加の `ucrtshift` と `msshift` は左右の開始位置、整列の前後、比較数 15・16・17 を変え、1 種 90 項目の符号を両 ISA で比較する。`tools/unit` の `arena` では等しくない 65,280 組のバイトと 2 通りの後続値について大小関係と範囲を検査し、ガードページへ状態を残さないことを確認した。日本語版 Windows 11 26H2 は未検証。

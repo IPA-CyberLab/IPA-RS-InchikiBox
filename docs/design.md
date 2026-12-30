@@ -3478,3 +3478,9 @@ Windows 11 の Win32 [NORM_FORM](https://learn.microsoft.com/en-us/windows/win32
 `src/uninorm.h` では互換分解の可否を区別して再帰展開し、非スターターが連続する区間だけを安定に並べる。既に整列している区間では補助配列への転記を省く。合成時には直前に残った結合クラスが次の結合を妨げるか判定する。途中の作業配列はワーカー内の既存 256 KiB を共用し、専用の常駐領域は増やさない。入力は最大 65,536 UTF-16 単位、分解後は最大 32,768 スカラーで上限超過を診断する。処理は同期 API の内部に限定し、ファイルやオブジェクトの名前照合、顧客の識別子、権限の判定を変えない。
 
 [Server 2025 x64 の 1 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52726945719/job/163186513601) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52727425274/job/163188120193) に基づき、両関数を Normaliz、Kernel32、KernelBase から名前解決する。正しい入力に対する判定は偽でも直前の最終エラーを保存し、変換の成功は 0 を設定する。容量 0 では不正 UTF-16 を含む明示長でも見積もりだけを返す。短列の倍率は正準 3、互換 18 とし、最大値を 64 と入力長の 9/8 の大きい方に制限した。容量不足の負の見積もり、末尾が不正な場合の部分書き込み、合成で出力が縮む場合の中間状態は観測範囲を超えると暫定。`normspace`、`normprefix`、`normorder`、`normretry`、`normscale` の追加試験を分けて照合する。
+
+### ARM64 の文字比較と 8 バイト境界（2026-12-30）
+
+[MSVC 17 系の strncmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/strncmp-wcsncmp-mbsncmp-mbsncmp-l?view=msvc-170) の大小関係に加え、[Windows 11 ARM64 25H2 の観測値](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958356) に合わせた。両ポインターの 8 バイト整列が異なる場合は長さ 16 未満、または左の先頭から整列までの比較で単純な差を使う。左の最初の相違バイトが NUL の場合も単純な差になる。それ以外は最初の異なるビットを最上位に置く 8 ビットずつの差を取る。後続バイトも整数の大きさに影響する例がある。これは参照機の挙動から得た規則で、CRT の公開仕様が値の大きさまで固定しているという意味ではない。
+
+後続を参照するのは、最初の違いを確定した後、左の 8 バイト区間の末尾に達する前だけ。各オペランドでゲストのページ境界を越えず、読み取り許可のある範囲で既存の `OptionalRead` を使う。ガードページ消費、共有ビューの追加取得、ゲスト例外の発生を許さない。読めない場合は下位の補充ビットを 0 とし、符号を保つ。この場合や参照機と異なる整列での値の絶対値は未検証。x64 の `strncmp`、`strcmp`、`wcsncmp`、`memcmp` の経路は変えない。
