@@ -175,7 +175,7 @@ static int packet(int op, int fd, Message *m, int reply) {
         return m->n <= DirectoryBytes && exact(op, fd, m->data, m->n);
     if (m->op == ShareCatalog)
         return m->n <= ShareBytes && exact(op, fd, m->data, m->n);
-    if (m->op == SessionAtom)
+    if (m->op == SessionAtom || m->op == ClipFormatName)
         return m->n <= AtomBytes && exact(op, fd, m->data, m->n);
     int payload =
         reply ? (m->op == ListWindows || m->op == ProcessInfo || m->op == ReadTasks || m->op == ReadMedia || m->op == NetworkReceive || m->op == NetReceive || m->op == BlitRead || m->op == ScanFolder || m->op == ReadAttributes ||
@@ -184,7 +184,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                  m->op == QueueNetRead || m->op == QueueDirectory || m->op == CollectRequest || m->op == ReadPort ||
                  m->op == NextIrp || m->op == DeviceControl || m->op == NativeDevice ||
                  m->op == CommandLine || m->op == AcquireView ||
-                 m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ReadAtDisk ||
+                 m->op == Input || m->op == ReadDisk || m->op == ClipRead || m->op == ClipFormats || m->op == ReadAtDisk ||
                  m->op == QueryValue || m->op == ReadValueInfo || m->op == IndexValue ||
                  m->op == ReadKeyInfo || m->op == IndexKey || m->op == FileDetails ||
                  m->op == PathDetails || m->op == VolumeInfo || m->op == QueryDirectory ||
@@ -940,6 +940,23 @@ static void handle_request(unsigned i) {
         m->value = 0;
         return;
     }
+    if (m->op == ClipListen) {
+        m->value = 0;
+        if (!desk[i].id)
+            m->error = 1400;
+        else if (m->n || m->a > 1 || desk[i].clip_listener == m->a)
+            m->error = 87;
+        else {
+            desk[i].clip_listener = m->a;
+            m->value = 1;
+        }
+        m->n = 0;
+        respond(c);
+        return;
+    }
+    // Never accept a worker-supplied window ID for clipboard ownership.
+    if (m->op == ClipOpen || m->op == ClipWindowGone)
+        m->b = desk[i].id;
     if (m->op == ClipEmpty && clip.open == i + 1 && clip.owner) {
         if (clip.owner == i + 1)
             m->a = 1; // local send before returning to the application
@@ -1039,6 +1056,8 @@ static void handle_request(unsigned i) {
     }
     if (m->op >= OpenDisk) {
         object_request(i, m);
+        if (m->op == ClipClose || m->op == ClipWindowGone)
+            announce_clipboard();
         if (((m->op == CloseObject || m->op == FlushDisk || m->op == CommitDisk) && m->value) ||
             (m->op == FlushSection && m->value && m->c) ||
             (((m->op >= DeleteDisk && m->op <= RemoveFolder) || m->op == SetTimes ||
@@ -1522,6 +1541,7 @@ static _Noreturn void broker(void) {
                         capture_owner = 0;
                     retire_window(i, 1);
                     release_all(i);
+                    announce_clipboard();
                     child_disconnect(i, result[i]);
                     device_disconnect(i, result[i]);
                     c->pid = 0;

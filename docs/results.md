@@ -3674,3 +3674,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 自作の `ntcompletion` と `ntoffset` は成功・EOF・競合の順に位置、状態ブロック、ファイルとイベントの待機を記録する。既存の NT 直接呼出しに加えて同期ハンドルと Win32 OVERLAPPED の組み合わせを比較できる。試験対象は各プロセスの作業ディレクトリに作る 1 ファイルと無名イベントだけ。
 
 `63b1790c` の [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732046487/job/163203742166) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732046487/job/163203742300) は `tools/unit` 中の終了コード 62 で停止した。`cfbf01a9` にも同じ失敗が残った。手元で `objects` の `tests/byteranges.h` 旧 61 行目に再現した。明示位置 0 からの読み取りが拒否された後も現在位置 4 のままという古い期待値を、参照機の観測に合わせて修正した。初期位置、重複したハンドル双方から見える位置、シグナル、書き込み競合でのファイル内容とリビジョン保持、モード 0 も検査する。単体試験は起動する名前をログに残す。手元の再試験で `cpu`、`objects`、`scm`、`peinventory` を確認した。
+
+### クリップボードの複数形式（2026-12-30）
+
+[Server 2025 x64 の参照記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732529779/job/163205375529) の PE ハッシュを照合した。手元の Linux x86-64 で `tests/clipboard-formats` を実行し、x64・ARM64 それぞれ形式名 88、所有権と列挙 90、文字形式 90、バイナリ 80、更新形式一覧 90 の計 438 項目が一致した。短い形式名バッファを上書きしないこと、閉じた際の列挙順と更新回数、変換した文字データを 2 回読んだ際のハンドルの差を修正した。
+
+`clipwrite` と `clipview` は別プロセスで日本語の原稿と 257 バイトの文書を渡し、CP932、UTF-16、ロケール、元のバイト列を確認する。受信側が 5 バイトの返答に置き換え、元の所有者は同期通知を処理してから読み戻す。両 PE の組合せ 4 通りを双方の起動順で確認した。長いデータの再要求、同名形式の大文字小文字、置換後の旧形式の消去を含む。`tests/shared` も通過。`cliprepeat`、`cliplisten`、`clipmix` は占有の重複、通知、異なる文字データの合成元を比較する追加の観測用。日本語版 Windows 11、実機 ARM64、顧客間の隔離はこの記録では未検証。
+
+[別の Server 参照試験](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732046487/job/163203742457) で `editclimit` の最初の貼り付けが選択部分の削除で終わり、後続の貼り付けで挿入された。観測した [全レコード](../tests/editclimit/first-deleted.txt) と完全一致した補助 Server x64 の使い捨て環境に限り再試験する。初回のログを残し、通常の期待値に一致しないままなら失敗とする。

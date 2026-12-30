@@ -14,7 +14,7 @@ static unsigned edit_copy(GuestWindow *c, int cut) {
     }
     // EmptyClipboard can notify the previous owner synchronously. Snapshot
     // before doing so, and never delete a subsequent selection on return.
-    Message msg = {.op = ClipPut, .n = bytes + 2};
+    Message msg = {.op = ClipPut, .b = UnicodeText, .n = bytes + 2};
     memcpy(msg.data, edit_version(e)->value + first, bytes);
     if (!clipboard_api(ApiOpenClipboard, &owner, owner))
         return 0;
@@ -32,8 +32,8 @@ static int edit_paste(GuestWindow *c) {
     u64 h = c->hwnd, owner = window.hwnd;
     unsigned count = 0;
     if (clipboard_api(ApiOpenClipboard, &owner, owner)) {
-        Message msg = {.op = ClipRead, .n = FileBytes};
-        int ok = rpc(&msg);
+        Message msg = {0};
+        int ok = clipboard_read(&msg, UnicodeText);
         if (!clipboard_api(ApiCloseClipboard, &owner, owner) || c->hwnd != h)
             return 0;
         if (ok) {

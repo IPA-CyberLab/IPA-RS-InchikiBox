@@ -1,0 +1,17 @@
+LIBRARY USER32.dll
+EXPORTS
+RegisterClassW
+CreateWindowExW
+DefWindowProcW
+DestroyWindow
+RegisterClipboardFormatW
+OpenClipboard
+EmptyClipboard
+SetClipboardData
+GetClipboardData
+CloseClipboard
+GetClipboardOwner
+GetOpenClipboardWindow
+GetClipboardFormatNameW
+GetPriorityClipboardFormat
+IsClipboardFormatAvailable

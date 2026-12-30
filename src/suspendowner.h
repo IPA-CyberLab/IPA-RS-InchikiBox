@@ -66,6 +66,8 @@ static u32 restore_owner(unsigned owner, u64 hwnd, unsigned thread, u32 children
         return 170;
     const OwnerSurface *s = backgrounds + owner;
     desk[owner] = *w;
+    if (w->count)
+        input_changes[owner] |= QsPosted;
     frames->modal[owner] = frames->saved_views[owner] = 0;
     frames->stride[owner] = s->stride;
     popup_boxes[owner] = s->box;

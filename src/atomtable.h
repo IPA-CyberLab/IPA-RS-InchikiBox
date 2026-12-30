@@ -30,12 +30,12 @@ static unsigned atom_integer(Message *m, u32 value) {
     }
     return 0;
 }
-static unsigned atom_string(Message *m, unsigned bytes) {
+static unsigned atom_string(Message *m, unsigned bytes, AtomRecord *table, int permanent) {
     if (!bytes || (bytes & 1) || bytes > AtomBytes || m->b)
         return 87;
     u16 spelling[AtomUnits], folded[AtomUnits];
     unsigned length = bytes / 2;
-    int numeric = length > 1;
+    int numeric = !permanent && length > 1;
     for (unsigned i = 0; i < length; i++) {
         u16 c = spelling[i] = decode(m->data + i * 2, 2);
         if (!c)
@@ -58,7 +58,7 @@ static unsigned atom_string(Message *m, unsigned bytes) {
     }
     unsigned slot = AtomSlots;
     for (unsigned i = 0; i < AtomSlots; i++) {
-        AtomRecord *record = strings_by_atom + i;
+        AtomRecord *record = table + i;
         if (!record->references) {
             if (slot == AtomSlots)
                 slot = i;
@@ -71,7 +71,7 @@ static unsigned atom_string(Message *m, unsigned bytes) {
             j++;
         if (j != length)
             continue;
-        if (m->a == AtomAdd) {
+        if (m->a == AtomAdd && !permanent) {
             if (record->references == ~0u)
                 return 8;
             record->references++;
@@ -83,28 +83,30 @@ static unsigned atom_string(Message *m, unsigned bytes) {
         return 2;
     if (slot == AtomSlots)
         return 8;
-    AtomRecord *record = strings_by_atom + slot;
+    AtomRecord *record = table + slot;
     record->references = 1;
     record->units = length;
     memcpy(record->spelling, spelling, bytes);
     m->value = AtomFirst + slot;
     return 0;
 }
-static unsigned atom_operation(Message *m) {
+static unsigned named_atom(Message *m, AtomRecord *table, int permanent) {
     unsigned bytes = m->n;
     m->value = m->n = 0;
+    if (permanent && !((m->a == AtomAdd && bytes) || (m->a == AtomRead && m->b >= AtomFirst)))
+        return 87;
     if (m->c || m->a < AtomAdd || m->a > AtomRead)
         return 87;
     if (m->a == AtomAdd || m->a == AtomFind)
-        return bytes ? atom_string(m, bytes) : atom_integer(m, m->b);
+        return bytes ? atom_string(m, bytes, table, permanent) : atom_integer(m, m->b);
     if (bytes)
         return 87;
     if (m->b < AtomFirst)
         return atom_integer(m, m->b);
     unsigned slot = m->b - AtomFirst;
-    if (slot >= AtomSlots || !strings_by_atom[slot].references)
+    if (slot >= AtomSlots || !table[slot].references)
         return 6;
-    AtomRecord *record = strings_by_atom + slot;
+    AtomRecord *record = table + slot;
     if (m->a == AtomErase) {
         if (!--record->references)
             memset(record, 0, sizeof *record);
@@ -115,4 +117,7 @@ static unsigned atom_operation(Message *m) {
         m->value = 1;
     }
     return 0;
+}
+static unsigned atom_operation(Message *m) {
+    return named_atom(m, strings_by_atom, 0);
 }

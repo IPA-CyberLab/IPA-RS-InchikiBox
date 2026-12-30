@@ -15,6 +15,8 @@
 #include "files.h"
 #include "clock.h"
 #include "calendar.h"
+#include "textarg.h"
+#include "atomapi.h"
 #include "clipapi.h"
 #include "flags.h"
 #include "context.h"

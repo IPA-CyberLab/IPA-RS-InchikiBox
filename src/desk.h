@@ -9,6 +9,7 @@ typedef struct {
     u32 id, thread, class_size, title_size, head, count, focus, deactivate, activate;
     u8 class_name[WindowLabelBytes], title[WindowLabelBytes];
     u32 class_stamp, ansi;
+    u32 clip_listener, clip_deferred;
     SavedPlacement saved;
     DeskPost posts[PostedLimit];
 } DeskWindow;
@@ -270,6 +271,32 @@ static u32 window_labels(unsigned owner, Message *m, unsigned n, u64 after, Fram
     }
     return 0;
 }
+// Only the broker can create WM_CLIPBOARDUPDATE. An application cannot
+// post arbitrary system messages through the peer PostMessage path.
+static void clipboard_post(DeskWindow *w, unsigned target, u64 now) {
+    if (w->count == PostedLimit) {
+        w->clip_deferred = 1;
+        return;
+    }
+    DeskPost *p = &w->posts[(w->head + w->count) % PostedLimit];
+    *p = (DeskPost){.code = 0x31d, .time = (now - session_start) / 1000000};
+    w->count++;
+    w->clip_deferred = 0;
+    if (w == desk + target)
+        input_changes[target] |= QsPosted;
+}
+static void announce_clipboard(void) {
+    if (clip.open || !clip.changed)
+        return;
+    clip.changed = 0;
+    u64 now = monotonic();
+    for (unsigned i = 0; i < clients; i++) {
+        if (desk[i].id && desk[i].clip_listener)
+            clipboard_post(desk + i, i, now);
+        if (suspended[i].id && suspended[i].clip_listener)
+            clipboard_post(suspended + i, i, now);
+    }
+}
 static u32 receive_window(unsigned owner, Message *m) {
     if (sent[owner].sender && !sent[owner].issued) {
         Message *source = &channels[sent[owner].sender - 1].pending;
@@ -288,6 +315,8 @@ static u32 receive_window(unsigned owner, Message *m) {
         m->value = 2;
         w->head = (w->head + 1) % PostedLimit;
         w->count--;
+        if (w->clip_deferred)
+            clipboard_post(w, owner, monotonic());
     }
     return 0;
 }

@@ -3498,3 +3498,12 @@ Windows 11 向けに [Clipboard Formats](https://learn.microsoft.com/en-us/windo
 `tools/abi-probe clipdict clipmeta cliptext clipblob clipupdate` は手書きの宣言と自作 C だけを既存の LLVM 18.1.3 で生成する。`clipdict` は自分で登録した英字名・日本語名の再取得を検査する。残る 4 種はテスト用ウィンドウで開いて空にし、試験データを置いてから、形式の順序、文字変換、複数のバイナリ形式、更新一覧の容量を記録する。ウィンドウは自分のものか、登録形式は同じかを比較し、ハンドルの絶対値は記録しない。
 
 Windows では `tests/record-reference.ps1` の `-DisposableClipboard` を明示した使い捨ての参照環境だけを対象にする。既存の内容は破棄される。個人のデスクトップでは実行しない。開き直した後は自分が所有していることを検査してからデータを読み取る。先に参照試験を追加し、互換層での実測と区別する。
+
+### セッション内のクリップボード共有（2026-12-30）
+
+[OpenClipboard](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-openclipboard)、[EmptyClipboard](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-emptyclipboard)、[SetClipboardData](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setclipboarddata)、[GetClipboardData](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboarddata)、[EnumClipboardFormats](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumclipboardformats)、[優先順](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpriorityclipboardformat)、[更新番号](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboardsequencenumber) の Win32 オンライン仕様を参照した。自作の名前表を登録形式にも使い、GlobalAtom と区別した。登録名は 255 UTF-16 単位、セッション内に 64 件まで保持する。番号の持ち出しや再起動後の再利用は前提にしない。
+
+- 仲介側が送信元の経路と自分で発行した HWND から開いている窓と所有者を記録する。明示データは 8 件まで、1 件最大 4 KiB。登録形式は途中の NUL も保持し、標準の文字形式は終端までを保存する。読取要求にはまず 64 バイトを確保し、足りない時だけ同じ占有期間内に必要長を再要求する。
+- 閉じる際に元データにない CF_LOCALE、CF_TEXT、CF_OEMTEXT、CF_UNICODETEXT をこの順で補う。形式別に追加した分も更新番号に含む。実体の生成には受信側の日本語 CP932、UTF-16、LCID 0x0411 を使う。変換テキストは呼び出す度に独立の領域を割り当てる。受け取ったハンドルは開いている間に 44 個まで保持し、閉じるか空にした時に解放する。読取専用の領域を送信元と共有する操作はない。
+- [更新監視の登録](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-addclipboardformatlistener) と [解除](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-removeclipboardformatlistener) は各プロセスのトップレベル窓に限定する。変更を閉じた後に WM_CLIPBOARDUPDATE を通常の投稿キューへ渡す。満杯の間の追加通知は 1 件にまとめ、受信で空いた枠を使う。既存の WM_DESTROYCLIPBOARD は前の所有者への同期通知として別に扱う。
+- 編集中の画面や遠隔接続から Linux 側データを取得する経路はない。画像・ファイル一覧、遅延描画、任意の言語設定、多数の同時ウィンドウ、別スレッドの占有と実機での通知順は未検証または未実装。

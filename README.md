@@ -180,6 +180,8 @@ rmdir "$dir"
 
 [クリップボード試験](tests/clip) は `tests/shared` で両方向を確認できます。Windows では試験用のデスクトップの**クリップボードを消去**します。使い捨ての比較機に限り、`./tests/reference.ps1 -DisposableClipboard` を使ってください。通常の参照試験はクリップボードを変更しません。
 
+`tools/host && tests/clipboard-formats` で形式登録、所有権、列挙、文字変換、バイナリの置換を検査します。`build/inchiki --session tests/clipwrite/x86_64.exe tests/clipview/aarch64.exe` で、日本語と独自の文書形式を同一セッション内で往復できます。Linux や接続元端末のクリップボードには出ません。
+
 ### 日本語の描画
 
 ```bash

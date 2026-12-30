@@ -1,0 +1,12 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetModuleHandleW
+CreateEventW
+WaitForSingleObject
+SetEvent
+CloseHandle
+GlobalAlloc
+GlobalLock
+GlobalUnlock
+GlobalSize

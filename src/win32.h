@@ -111,7 +111,6 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "olevalues.h"
 #include "runtimeapi.h"
 #include "toolhelp.h"
-#include "atomapi.h"
 #include "shell.h"
 #include "comguest.h"
 #include "execute.h"

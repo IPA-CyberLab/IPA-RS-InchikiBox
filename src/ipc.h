@@ -21,8 +21,10 @@ static u64 rpc(Message *m) {
         n = 8 * ThreadLimit;
     if (op == ReadTasks)
         n = ImageUnits * 2;
-    if (op == SessionAtom)
+    if (op == SessionAtom || op == ClipFormatName)
         n = AtomBytes;
+    if (op == ClipFormats)
+        n = 4 * ClipFormatLimit;
     if (op == DigestDisk)
         n = 32;
     if (op == QueryProduct)

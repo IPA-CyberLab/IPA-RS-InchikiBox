@@ -1,0 +1,32 @@
+#!/bin/bash
+# One broker per test. No host clipboard and no shared PE handles.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+for suite in clipdict clipmeta cliptext clipblob clipupdate; do
+    (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        image=tests/$suite/$guest.exe
+        timeout 10 build/inchiki "$image" </dev/null >"$work/output" 2>"$work/err" ||
+            { cat "$work/err" >&2; exit 1; }
+        [[ ! -s $work/err && $(stat -c%s "$work/output") == 384 ]]
+        od -An -v -tu4 "$work/output" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' >"$work/fields"
+        cmp "tests/$suite/expected.txt" "$work/fields"
+        echo "$guest $suite record=[$(cat "$work/fields")]"
+    done
+done
+for suite in clipwrite clipview; do
+    (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
+done
+for writer in x86_64 aarch64; do
+    for reader in x86_64 aarch64; do
+        source_image=tests/clipwrite/$writer.exe
+        view_image=tests/clipview/$reader.exe
+        timeout 10 build/inchiki --session "$source_image" "$view_image" </dev/null
+        timeout 10 build/inchiki --session "$view_image" "$source_image" </dev/null
+        echo "clipboard $writer + $reader both orders, Japanese text and custom binary round trip"
+    done
+done
