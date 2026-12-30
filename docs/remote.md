@@ -718,3 +718,23 @@ build/seat --workspace web "$dir" 8841
 ```
 
 新しい接続コードで入り、「日記.txt」を選択して「開く」を押します。「東京の予定」が表示されます。自動試験では別の保存先に同名で「京都の予定」も記録します。`tests/fileselect-ui` は表示中継を二つ同時に起動して順に接続します。外部ネットワークやブラウザーの DOM、実際の入力装置を介した検証は別途必要です。
+
+## 通知領域を操作する
+
+[起動](#起動) の手順 1 で次を使います。受信箱と作業メモの試験用デスクトップです。
+
+```bash
+source tools/workspace-env || exit 1
+tools/host
+(cd tests/iconarea && sha256sum -c SHA256SUMS) || exit 1
+dir=$(mktemp -d)
+printf '%s\n' "$dir"
+build/inchiki --create-state "$dir/session.ibs"
+build/seat --workspace --interactive --process-args 1 1 --process-args 2 2 \
+    serve "$dir" build/inchiki tests/iconarea/{x86_64,aarch64}.exe \
+    fonts/IB16.ibf --state "$dir/session.ibs" &
+relay=$!
+build/seat --workspace web "$dir" 8841
+```
+
+「通知領域」を押すか、ゲスト画面を選んだ状態で Alt＋B を押します。右下の選択枠を左右キーで動かします。封筒では Enter または Space で加算し、Shift＋F10 でリセットします。メモの古い形式ではどちらもリセットします。Esc で窓の操作に戻ります。クリックでの操作は [RDP と共通](rdp.md#通知領域) です。

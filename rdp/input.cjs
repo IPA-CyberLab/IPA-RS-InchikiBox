@@ -69,7 +69,7 @@ class Input {
         const release = !!(flags & 0x8000), extended = !!(flags & 0x100);
         check(scan < 256, 'invalid scancode');
         if (flags & 0x200) return; // Pause sequence
-        if ([29, 42, 54, 56].includes(scan)) {
+        if ([29, 42, 54, 56].includes(scan) || (extended && (scan === 91 || scan === 92))) {
             const id = scan | (flags & 0x100);
             if (release) this.modifiers.delete(id);
             else this.modifiers.add(id);
@@ -85,6 +85,13 @@ class Input {
         const control = held(29), shift = held(42) || held(54), alt = held(56);
         const pad = !extended && this.num && Object.hasOwn(numberPad, scan);
         const vk = pad ? numberPad[scan] + 48 : keys.get(scan);
+        // Both extended Windows keys can select this seat's tray.
+        // Keep every system chord out of the login and application queues.
+        if (held(91) || held(92)) {
+            if (this.sink.unlocked && !alt && !shift && !control && vk === 66 && !extended &&
+                !(flags & 0x4000)) this.sink.write(bytes(0xe0, 8, 0, 0));
+            return;
+        }
         if (!this.sink.unlocked) {
             if (vk && !alt && !control) this.sink.code(vk);
             return;

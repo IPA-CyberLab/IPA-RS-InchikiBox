@@ -55,7 +55,7 @@ static u32 tray_api(unsigned id, const u64 *a) {
     unsigned size = wide ? 976 : 528;
     if (!a[1] || command > TrayVersion)
         return error(87);
-    if (load(a[1], 4) != size || command == TrayFocus)
+    if (load(a[1], 4) != size)
         return error(50);
     const u8 *data = access_at(a[1], size, R);
     m.a = command;

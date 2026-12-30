@@ -35,4 +35,24 @@ exercise_icons() {
     expect_frame clearagain
     gesture 2 1002 362 3 1002 362
     expect_frame final
+    # The v4 app gives focus back after activation. The other app uses
+    # the legacy right-button pair. Its counter is already clear.
+    send 224 8 0 0
+    expect_frame key
+    send 0 32
+    expect_frame keyselect
+    send 208 1 121 0
+    expect_frame keymenu
+    send 0 37
+    expect_frame keyleft
+    send 0 13
+    expect_frame keylegacy
+    send 224 8 0 0
+    expect_frame keyagain
+    send 0 27
+    expect_frame keyescape
+    send 224 8 0 0
+    expect_frame keybefore
+    postcard_disconnect
+    expect_frame keyafter
 }

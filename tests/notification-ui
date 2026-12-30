@@ -28,5 +28,5 @@ for order in forward reverse cross swap; do
     open_desktop_pair "$order"
     exercise_icons
     stop
-    echo "notification area $order legacy, v4, hover, hide, remove, reconnect and redisplay"
+    echo "notification area $order legacy, v4, hover, hide, remove, reconnect, keyboard activation and focus"
 done

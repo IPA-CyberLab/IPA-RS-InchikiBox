@@ -24,7 +24,8 @@ enum {
     RequestMaximize = 4,
     RequestRestore = 5,
     RequestMenu = 6,
-    CancelTracking = 7
+    CancelTracking = 7,
+    FocusNotification = 8
 };
 static int stroke_key(unsigned k) {
     return (k >= 'A' && k <= 'Z') || (k >= '0' && k <= '9') || (k >= 0x70 && k <= 0x7b) || k == 8 ||
@@ -52,7 +53,8 @@ static int valid_record(const u8 *record) {
     if (record[0] < 2)
         return !!record[1];
     if (record[0] == SwitchRecord)
-        return record[1] >= SwitchNext && record[1] <= CancelTracking && !record[2] && !record[3];
+        return record[1] >= SwitchNext && record[1] <= FocusNotification && !record[2] &&
+               !record[3];
     if ((record[0] & 0xfe) == TextRecord)
         return !record[1] && committed_char(record[2] + 256u * record[3]);
     if ((record[0] & 0xfe) == StrokeRecord)

@@ -1369,3 +1369,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `Shell_NotifyIconA/W`、`Shell_NotifyIconGetRect`、通知領域の描画、`tests/iconarea` の 2 図柄、2 窓のコードと RDP 試験は独自 MIT 実装。既存の Ubuntu LLVM 18.1.3 で両 ISA に CRT なしの PE を生成し、各 33 インポートを自作 DEF と照合。配布用 Linux キットにこの 2 本を加える。Windows 起動補助の変更は選択可能なアプリ名 1 件の追加。文字描画は既存の IB16 を使い、OFL 原文を引き続き添付する。新しい素材やライブラリの取り込みはない。
 
 アイコンの転送と MSI 属性の変更、`tests/icontransfer`、`tests/msipooltext`、`tests/msilabels` の改訂は自作 MIT。追加の MSI は既存の独自生成器で作ったデータだけを含む。既存の Ubuntu LLVM 18.1.3 で生成した x64、ARM64 の CRT なし PE は各組の実インポートを DEF と突き合わせた。順に 19、20、12 件。いずれもリポジトリでの試験用。配布するランタイムや接続用キットに第三者コード、素材、サービスは追加しない。
+
+通知領域のフォーカス、RDP とブラウザーでの操作、`tests/iconarea` の改訂、画面照合は自作 MIT。既存の Ubuntu LLVM 18.1.3 で作った x64 と ARM64 の試験 PE は CRT を使わず、各 33 インポートを DEF と照合。Linux 用キットに含める通知領域 PE を更新。新たな依存や素材はない。

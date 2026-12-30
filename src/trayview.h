@@ -6,6 +6,9 @@ typedef struct {
 } TrayItem;
 static TrayItem tray_items[TraySlots];
 static unsigned tray_hot, tray_pressed, tray_buttons;
+// The shell owns navigation. It never changes which application will
+// receive ordinary keys once the operator leaves the notification area.
+static unsigned tray_selected, tray_return;
 static int tray_y(void) {
     return Height - TrayGap - TrayCell;
 }
@@ -27,15 +30,16 @@ static unsigned tray_hit(void) {
     return 0;
 }
 static void tray_tip(u8 *line, int y) {
-    if (!tray_hot || !font_data || tray_buttons)
+    unsigned hit = tray_selected ? tray_selected : tray_hot;
+    if (!hit || !font_data || tray_buttons)
         return;
-    const TrayItem *item = tray_items + tray_hot - 1;
+    const TrayItem *item = tray_items + hit - 1;
     if (!item->window || item->hidden || !item->tip[0] || (item->version == 4 && !item->showtip))
         return;
     int row = y - (tray_y() - 32);
     if ((unsigned)row >= 26)
         return;
-    int end = tray_x(tray_hot - 1) + TrayCell, width = 16;
+    int end = tray_x(hit - 1) + TrayCell, width = 16;
     for (unsigned i = 0; item->tip[i] && width < 360; i++)
         width += little16(glyph(item->tip[i]) + 4);
     int left = end - width;
@@ -59,11 +63,15 @@ static void tray_overlay(u8 *line, int y) {
         const TrayItem *item = tray_items + i;
         if (!item->window || item->hidden)
             continue;
-        int left = tray_x(i), hot = tray_hot == i + 1;
+        int left = tray_x(i), focused = tray_selected == i + 1;
+        int hot = tray_selected ? focused : tray_hot == i + 1;
         for (int x = 0; x < TrayCell; x++) {
             u32 ink = hot ? TrayOver : TrayBase;
             if (hot && row >= TrayCell - 2 && x >= 5 && x < TrayCell - 5)
                 ink = 0x6fe1d5;
+            if (focused && (row == 1 || x == 1 || row == TrayCell - 2 || x == TrayCell - 2) &&
+                row >= 1 && x >= 1 && row < TrayCell - 1 && x < TrayCell - 1)
+                ink = 0xffdd88;
             title_pixel(line, left + x, ink);
         }
         if (item->picture && (unsigned)(row - TrayPadding) < TrayEdge)

@@ -728,6 +728,83 @@ static void check_tray(void) {
     retire_window(0, 1);
     CHECK(!tray_hit() && !tray_hot && pixel(x, y) == saved);
 }
+static void check_tray_keys(void) {
+    static const u8 start[] = {SwitchRecord, FocusNotification, 0, 0};
+    static const u8 cancel[] = {SwitchRecord, CancelTracking, 0, 0};
+    const unsigned id = 0x3607;
+    create(0);
+    create(1);
+    unsigned active = keyboard_owner;
+    queue_input(start, 100);
+    CHECK(!tray_selected);
+    CHECK(!tray_call(0, TrayAdd, id, TrayMessage, 0x8031));
+    CHECK(!tray_call(1, TrayAdd, id, TrayMessage, 0x8032));
+    CHECK(!tray_call(0, TrayVersion, id, 0, 4));
+    CHECK(!tray_call(1, TrayVersion, id, 0, 3));
+    CHECK(tray_call(0, TrayFocus, id, 0, 0) == 5);
+    capture_owner = 2;
+    queue_input(start, 101);
+    CHECK(!tray_selected);
+    capture_owner = 0;
+    queue_input(start, 102);
+    CHECK(tray_selected == 1);
+    unsigned x = tray_x(0), y = tray_y();
+    CHECK(pixel(x + 1, y + 1) == 0x88ddff); // Little-endian load of the RGB bytes.
+    // No foreground window receives a letter, text commit or a shortcut.
+    queue_input((u8[]){1, 'a'}, 103);
+    queue_input((u8[]){TextRecord, 0, 0x71, 0x67}, 104);
+    queue_input((u8[]){StrokeRecord, WithControl, 'S', 0}, 105);
+    CHECK(!key_count[0] && !key_count[1] && !input_wait.owner);
+    queue_input((u8[]){1, 37}, 106);
+    CHECK(tray_selected == 2 && !desk[1].count);
+    queue_input((u8[]){0, 13}, 107);
+    CHECK(!tray_selected && tray_return == 2 && desk[1].count == 1 && !desk[0].count);
+    DeskPost *p = desk[1].posts;
+    CHECK(p->time == 107 && p->code == 0x8032 && decode(p->parameters, 8) == id &&
+          decode(p->parameters + 8, 8) == 0x401);
+    CHECK(tray_call(0, TrayFocus, id, 0, 0) == 5);
+    CHECK(!tray_call(1, TrayFocus, id, 0, 0) && tray_selected == 2 && !tray_return);
+    CHECK(tray_call(1, TrayFocus, id, 0, 0) == 5);
+    queue_input((u8[]){0, 39}, 108);
+    CHECK(tray_selected == 1);
+    u32 original = cursor_position;
+    queue_input((u8[]){0, 32}, 109);
+    p = desk[0].posts;
+    CHECK(desk[0].count == 1 && p->time == 109 && p->code == 0x8031);
+    CHECK(decode(p->parameters, 8) == pair16(x, y) &&
+          decode(p->parameters + 8, 8) == ((id << 16) | 0x401) && original == cursor_position);
+    CHECK(!tray_call(0, TrayFocus, id, 0, 0));
+    queue_input((u8[]){StrokeRecord, WithShift, 0x79, 0}, 110);
+    CHECK(!tray_selected && tray_return == 1 && desk[0].count == 2 &&
+          decode(p[1].parameters + 8, 8) == ((id << 16) | 0x7b));
+    queue_input(cancel, 111);
+    CHECK(!tray_return && tray_call(0, TrayFocus, id, 0, 0) == 5);
+    CHECK(!tray_call(1, TrayVersion, id, 0, 0));
+    queue_input(start, 112);
+    queue_input((u8[]){1, 36}, 113);
+    CHECK(tray_selected == 2);
+    desk[1].count = PostedLimit - 1;
+    queue_input((u8[]){0, 13}, 114);
+    CHECK(tray_selected == 2 && desk[1].count == PostedLimit - 1 && !tray_return);
+    desk[1].count = 0;
+    queue_input((u8[]){1, 13}, 115);
+    CHECK(!tray_selected && tray_return == 2 && desk[1].count == 2 &&
+          decode(desk[1].posts[0].parameters + 8, 8) == 0x204 &&
+          decode(desk[1].posts[1].parameters + 8, 8) == 0x205);
+    CHECK(!tray_call(1, TrayFocus, id, 0, 0));
+    CHECK(!tray_call(1, TrayRemove, id, 0, 0) && !tray_selected);
+    queue_input(start, 116);
+    CHECK(tray_selected == 1);
+    queue_input((u8[]){0, 27}, 117);
+    CHECK(!tray_selected && keyboard_owner == active && !key_count[0] && !key_count[1]);
+    queue_input(start, 118);
+    queue_input(cancel, 119);
+    CHECK(!tray_selected);
+    queue_input(start, 120);
+    retire_window(0, 1);
+    CHECK(!tray_selected && !tray_return);
+    retire_window(1, 1);
+}
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
@@ -747,5 +824,6 @@ void boot(void) {
     framed();
     owned_dialog();
     check_tray();
+    check_tray_keys();
     quit(0);
 }

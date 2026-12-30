@@ -4094,3 +4094,12 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - アイコンは x64 で `iconmono`、`iconcolor`、`iconplanes`、`iconcoverage` の計 366 項目、ARM64 で当時の前 2 本の計 186 項目が一致。
 - 両環境で `msilevel` と `msifeaturetext` の計 147 項目が一致。`msiattrbase` と `msiattrinfo` は表の 24 に対し API が返す 17 を修正し、各 95 項目中 94 が一致。残りは `MsiRecordGetStringW` で「メモ」を取得した際の長さ。参照値は 4、手元は 2。文字そのものは一致。参照比較でこの差も引き続き検出する。
 - 手元の Linux x86-64 で `tools/host` の後、`tests/native-entrypoints --icons`、`tests/native-entrypoints --installer`、`tests/install-labels` が成功。追加分は [icontransfer](../tests/icontransfer/SHA256SUMS) 84 項目と [msipooltext](../tests/msipooltext/SHA256SUMS) 91 項目で、それぞれ両 ISA の結果を照合した。参照環境の結果は未取得。ラベルは両方の媒体と両方の PE の 4 通りで、登録前の媒体と登録後のキャッシュを検査した。
+
+### 通知領域のキーボード操作（2026-12-30）
+
+- [da9d8067 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52812983255) は Linux x64、ARM64 ともマウス操作を含む試験に成功。Windows Server 側には既記の描画と MSI の不一致が残っていた。新しいキーボード操作は含まない。
+- 手元の Linux x86-64 で `tools/host` 後の `tests/notification-ui` は両 ISA の担当と順序を入れ替えた 4 通りで各 [26 画面](../tests/iconarea/frames.sha256) が一致。`groupdesk` で入力中の窓への文字の混入、別所有者や返却の再利用、旧形式で残り 1 件のキュー、窓破棄、座標、切断を検査。`tests/install-coupled` も両 ISA で通過した。
+- `tools/rdp-audit` と RDP の `iconarea` 操作・再起動を通過。ブラウザーは `tests/browser`、`web` の HTTP 解析と JavaScript 構文まで。実ブラウザーからのキー操作、Windows 11 のシェルとの比較、物理ホストは未検証。
+- `tools/rdp-audit && tests/rdp-check` で 12 プロファイルの操作が完走。これは自作 RDP クライアントとサーバーの試験で、手元の Windows 端末からの確認は含めない。
+
+[0953922b の Windows Server x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52816586733/job/163491440751) では `msipooltext` の表からの取得だけが「メモ」で 4、「日本語メモ」で 10 を報告し、同じ行への UTF-16 再代入では 2 と 5 に変わった。`MsiGetFeatureInfoW` も 4 と 10。属性 4 の照会は 9。`icontransfer` は `SelectObject` の検査（手順 23）で停止した。次に色深度ごとの選択結果を分ける。

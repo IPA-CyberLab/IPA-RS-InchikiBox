@@ -315,7 +315,7 @@
     if (e.metaKey || e.isComposing) return;
     if (e.altKey) {
       if (!session?.floating || e.ctrlKey || e.shiftKey) return;
-      const action = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? 2 : e.key === ' ' ? 6 : 0;
+      const action = e.key === 'PageDown' ? 1 : e.key === 'PageUp' ? 2 : e.key === ' ' ? 6 : e.code === 'KeyB' ? 8 : 0;
       if (action) {
         e.preventDefault();
         if (!e.repeat) requestWindowAction(action);
@@ -328,7 +328,7 @@
       const edges = key === 35 || key === 36;
       const workKey = session?.floating && (key === 37 || key === 39 || key === 68 || key === 82 || key === 85);
       if (e.ctrlKey && !edges && (e.shiftKey || (!workKey && !'ACNSVXZ'.includes(String.fromCharCode(key))))) return;
-      if (e.shiftKey && !(key >= 33 && key <= 40) && !(key >= 65 && key <= 90)) return;
+      if (e.shiftKey && !(session?.floating && key === 121) && !(key >= 33 && key <= 40) && !(key >= 65 && key <= 90)) return;
       e.preventDefault();
       send([208 + slot, (e.ctrlKey ? 2 : 0) | (e.shiftKey ? 1 : 0), key, 0]);
       return;

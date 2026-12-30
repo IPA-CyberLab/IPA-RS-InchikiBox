@@ -102,6 +102,12 @@ static void notify(Word wp, Word lp) {
     }
     if (event == 0x200)
         return;
+    int keyboard = !second && (event == 0x401 || (event == 0x7b && phase != 0x205));
+    if (keyboard) {
+        Rect r = position();
+        CHECK((short)wp == r.x && (short)(wp >> 16) == r.y, 32);
+        phase = event == 0x401 ? 0x202 : 0x205;
+    }
     if (event == 0x201 || event == 0x204) {
         phase = event;
         return;
@@ -111,13 +117,17 @@ static void notify(Word wp, Word lp) {
         phase = event;
         if (!second)
             return;
-    } else
+    } else if (!keyboard)
         CHECK(!second && ((event == 0x400 && phase == 0x202) || (event == 0x7b && phase == 0x205)),
               30);
     last = phase == 0x202 ? 1 : 2;
     count = last == 1 ? (count + 1) % 100 : 0;
     phase = 0;
     set_image(0);
+    if (keyboard) {
+        CHECK(request(SetFocusOp, 0), 33);
+        CHECK(!request(SetFocusOp, 0) && GetLastError() == 5, 34);
+    }
     CHECK(InvalidateRect(window, 0, 0), 31);
 }
 static Word root(H h, U msg, Word wp, Word lp) {

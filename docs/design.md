@@ -3821,3 +3821,11 @@ Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/window
 - 上記の描画 API と同じ版を対象とする。Windows の 32 ビット表示で 24 ビットの直接生成、デバイス依存ビットマップ、DIB からの間接生成を区別する。生の 24 ビット入力では AND マスクの効果だけが残る。半透明の画素では元色とアルファの積を 255 で割った余りを捨てた後、背景との合成に進む。`icontransfer` でコピーした HICON の取得画像も別の DC に転送して比較する。表示形式の異なるデバイスには未検証。
 - 2026-12-30 に Windows 11 の Windows Installer 向け [Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureinfow)、[MsiRecordGetStringW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordgetstringw)、[MsiRecordDataSize](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecorddatasize) を確認した。表の `UIDisallowAbsent` は照会用の属性ビットから外し、`NoUnsupportedAdvertise` は値 32 に対応させる。選択処理用の表は変更しない。
 - `msipooltext` は CP932 の媒体で「メモ」と「日本語メモ」を読み、列のサイズ、戻り値、出力の長さ、最初の NUL と書き換え位置を測る。その後、同じレコードへ直接 UTF-16 で代入し、同じ値を照会する。両者の長さが等しいかを試験するため、媒体側の長さを一律にバイト数へ置き換えない。データベースは読み取り専用で開き、アクションは実行しない。
+
+### 通知アイコンの選択とフォーカスの返却
+
+Windows 11 向けに 2026-12-30 に [タスクバーの操作](https://support.microsoft.com/en-us/accessibility/windows/navigate-and-explore-the-windows-taskbar)、[Shell_NotifyIconW の通知](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw)、[NOTIFYICONDATAW の引数](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw) を再確認。前節で未対応だったキーボード選択と `NIM_SETFOCUS` の一部を実装した。
+
+- RDP の Win＋B またはブラウザーの「通知領域」で、表示中かつコールバックを持つアイコンを選ぶ。アイコンの収納メニューはまだないので、右端から開始する。左右キーで循環し、Home と End は左右の端へ移動する。選択中に入力された文字や修飾キーを他の窓へ配送しない。入力先の窓そのものは切り替えない。
+- 版 3 と 4 は Enter と Space で `NIN_KEYSELECT`、Shift＋F10 で `WM_CONTEXTMENU` を送る。版 4 の選択座標はアイコンの左上。コンテキストメニューの座標は仕様で未定義のため同じ位置を使う。旧形式は右ボタンの押下、解放の 2 件分を確保できる場合だけ配送する。実際の Windows での合成順や座標は未照合。
+- フォーカスの返却は直前に操作された窓と番号の組に 1 回だけ許可する。選択の取り消し、別操作、切断、非表示、削除、窓破棄で取り消す。この条件は互換環境の入力制約。表示の変更を伴わないときにフレームを追加送信しない。

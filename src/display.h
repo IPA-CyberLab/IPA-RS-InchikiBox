@@ -333,9 +333,12 @@ static void replay(unsigned owner, Message *list) {
 }
 static unsigned switch_workspace(unsigned action, u32 *hwnd);
 static int tray_input(unsigned action, u32 time);
+static int tray_navigation(const u8 *record, u32 time);
 static void queue_input(const u8 *record, u32 time) {
     if (!valid_layout_record(record, workspace))
         fail("invalid or full key queue", record[0]);
+    if (workspace && tray_navigation(record, time))
+        return;
     unsigned slot = record[0] & 1;
     InputEvent e = {.wp = record[1], .time = time};
     if (record[0] == SwitchRecord && record[1] == CancelTracking) {

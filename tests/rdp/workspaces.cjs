@@ -47,6 +47,16 @@ async function exercise(profile, expect, connect, ctrl) {
         await connect('reconnected');
         await expect('clearagain', drag(1002, 362));
         await expect('final', ...click(1002, 362));
+        const trayKeys = [scan(91, 0x100), ...stroke(48), scan(91, 0x8100)];
+        await expect('key', ...trayKeys);
+        await expect('keyselect', ...stroke(57));
+        await expect('keymenu', ...shift(...stroke(68)));
+        await expect('keyleft', ...stroke(75, 0x100));
+        await expect('keylegacy', ...stroke(28));
+        await expect('keyagain', ...trayKeys);
+        await expect('keyescape', ...stroke(1));
+        await expect('keybefore', ...trayKeys);
+        await connect('keyafter');
     } else if (profile === 'worklog') {
         const enter = stroke(28), next = stroke(60), filter = stroke(61);
         await expect('missing', ...enter);
