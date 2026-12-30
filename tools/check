@@ -153,6 +153,7 @@ timeout 30 tests/control
 timeout 45 tests/service-query
 timeout 150 tests/service-persistence
 timeout 90 tests/service-description
+timeout 120 tests/service-settings
 timeout 150 tests/service-names
 timeout 120 tests/service-enumeration
 timeout 60 tests/service-group

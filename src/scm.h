@@ -420,6 +420,8 @@ static unsigned service_controller(unsigned owner, Message *m, unsigned n, int *
             return 1072;
         if (scm.status[1] != ServiceStopped)
             return 1056;
+        if (!device_mode && live_config.start == 4)
+            return 1058;
         if (scm.released)
             return 50;
         unsigned err = sc_start_parameters(m, n);

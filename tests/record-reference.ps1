@@ -292,16 +292,11 @@ function Invoke-RecordProbe {
                             $recordFailures.Add($Opt)
                         }
                     }
-                    if ($serverSystem -and $Guest -eq 'x86_64' -and
-                        $Opt -in 'normtight','normspare','normchain' -and
-                        $report -cne (Get-Content "$Folder/expected.txt")) {
-                        $recordFailures.Add($Opt)
-                    }
                     if ((($serverSystem -and $Guest -eq 'x86_64') -or $armRename) -and
                         $Opt -in 'rangeattach','rangedrain','rangefast','ntcursor','ntwarm','nteofwin','ntcompletion',
                                   'ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','msiabsent','msicodelen',
                                   'normastral','normreorder','normblock','normreplace','clipnotice','clipcount','cliplate',
-                                  'normstack','normshift',
+                                  'normstack','normshift','normtight','normspare','normchain',
                                   'normreserved','normshort','normtail','normmixed',
                                   'clipdict','clipmeta','cliptext','clipblob','clipupdate','cliprepeat','clipmix','cliplisten',
                                   'udfault','normforms','normerrors','normlimits','normexports',

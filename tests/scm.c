@@ -1157,7 +1157,59 @@ static void protected_records(void) {
     saved_service = (ScRecord){0};
     sc_event_count = state_scope[0] = archive_capacity = 0;
 }
+static void configure(void) {
+    service_mode = scm.installed = 1;
+    ScHandle h = {.kind = 2, .access = ScChangeAccess};
+    ScRecord original = {.name = {u"Job"},
+                         .display = {u"Test"},
+                         .image = {u"job.exe"},
+                         .description = {u"Memo"},
+                         .start = 2,
+                         .error = 1};
+    live_config = original;
+    saved_service = (ScRecord){.name = {u"Peer"}, .display = {u"Title"}};
+    Message q = {.op = ScConfig, .a = 4, .b = ~0u, .c = ~0u, .view = ChangeSettings};
+    memcpy(q.data, u"peer", 8);
+    CHECK(sc_extra(&h, &q, 8) == 1078);
+    memcpy(q.data, u"TITLE", 10);
+    CHECK(sc_extra(&h, &q, 10) == 1078);
+    CHECK(sc_extra(&h, &q, 3) == 87);
+    CHECK(sc_extra(&h, &q, 2 * NameUnits) == 87);
+    encode(q.data, 2, 0xd800);
+    CHECK(sc_extra(&h, &q, 2) == 87);
+    memcpy(q.data, u"New", 6);
+    h.owner = 1;
+    CHECK(sc_extra(&h, &q, 6) == 5);
+    h.owner = 0;
+    service_group.count = 1;
+    CHECK(sc_extra(&h, &q, 6) == 5);
+    service_group.count = 0;
+    boot_service = 1;
+    CHECK(sc_extra(&h, &q, 6) == 5);
+    boot_service = 0;
+    device_mode = 1;
+    CHECK(sc_extra(&h, &q, 6) == 5);
+    device_mode = 0;
+    live_config.bound = 1;
+    CHECK(sc_extra(&h, &q, 6) == 50);
+    live_config.bound = 0;
+    CHECK(!q.value && live_config.start == original.start &&
+          same_name(&live_config.display, &original.display));
+    CHECK(!sc_extra(&h, &q, 6) && q.value && live_config.start == 4 &&
+          same_name(&live_config.display, &(Name){u"New"}));
+    q.a = 3;
+    q.b = ServiceOwn;
+    q.c = 1;
+    CHECK(!sc_extra(&h, &q, 0) && live_config.start == 3 &&
+          same_name(&live_config.display, &(Name){u"New"}) &&
+          same_name(&live_config.image, &original.image) &&
+          same_name(&live_config.description, &original.description));
+    CHECK(same_name(&saved_service.display, &(Name){u"Title"}));
+    saved_service = live_config = (ScRecord){0};
+    service_mode = scm.installed = 0;
+}
 void boot(void) {
+    configure();
     protected_records();
     records();
     required_records();

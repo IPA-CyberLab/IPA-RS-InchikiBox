@@ -116,7 +116,7 @@ static void dispatch_command(void) {
 static u64 create_service(const u64 *a, int wide) {
     if (!a[1] || !a[7])
         return error(87);
-    if ((u32)a[4] != service_type() || ((u32)a[5] != 3 && (u32)a[5] != 2) ||
+    if ((u32)a[4] != service_type() || !sc_start_kind((u32)a[5]) ||
         (device_mode && (a[2] || (u32)a[5] != 3)) || (u32)a[6] != 1 || a[8] || a[9] || a[10] ||
         a[11] || a[12])
         return error(50);
@@ -200,6 +200,22 @@ static u64 service_api(unsigned id, const u64 *a) {
     case ApiStartServiceA:
     case ApiStartServiceW:
         return start_service(a, id == ApiStartServiceW);
+    case ApiChangeServiceConfigA:
+    case ApiChangeServiceConfigW: {
+        // Only a start policy and a literal display name can change. Do
+        // not even read pointers to fields outside the supported subset.
+        for (unsigned i = 4; i <= 9; ++i)
+            if (a[i])
+                return error(50);
+        m.op = ScConfig;
+        m.view = ChangeSettings;
+        m.a = a[2];
+        m.b = a[1];
+        m.c = a[3];
+        if (a[10] && !sc_text(&m, a[10], id == ApiChangeServiceConfigW))
+            return 0;
+        return rpc(&m);
+    }
     case ApiChangeServiceConfig2A:
     case ApiChangeServiceConfig2W: {
         if ((u32)a[1] != 1)

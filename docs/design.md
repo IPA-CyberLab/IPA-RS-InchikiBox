@@ -3636,3 +3636,11 @@ Windows 11 の [NotifyChangeEventLog](https://learn.microsoft.com/en-us/windows/
 Windows 11 向け [NormalizeString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-normalizestring) と [Unicode 17.0.0 UAX #15 改訂 57](https://www.unicode.org/reports/tr15/tr15-57.html) を参照。成功時の正規化結果、書き込みの途中で尽きる UTF-16 領域、戻り値で示される再試行の目安を別々に検査する。短い出力の途中経過は下記の参照試験で観測した範囲に限る。
 
 例えば `ê` の後ろに U+0323 が来ると、クラスの並べ替えで先に `ẹ` ができ、元の山形記号を合成し直して `ệ` になる。この途中で 1 単位余分に使うため、容量 1 の場合に見える文字は `ẹ`。容量 2 で成功すると返す長さは 1 で、2 単位目には U+0302 が残る。合成時に元の入力位置が逆転した箇所を保持し、元の順序なら作業領域を追加しない。再試行時はサロゲート対の途中で入力を分割しない。全ての複合列や互換分解で同じ領域を使用するかは未確認。
+
+### 自作サービスの表示名と起動方法の変更
+
+Windows 11 の [ChangeServiceConfigW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-changeserviceconfigw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-changeserviceconfiga)、[CreateServiceW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-createservicew)、[構成の読み取り](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-query_service_configw)、[エラーの一覧](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--1000-1299-) を参照した。
+
+`SERVICE_CHANGE_CONFIG` を持つセッション内の制御側から、登録済みの単独プロセスに対して自動、手動、無効、現在値の維持を選べる。表示名は既存の上限 63 UTF-16 単位で CP932 と W 版に対応する。空の名前、制御文字、サロゲート、間接リソース参照は扱わない。別の保存済みサービスのキーや表示名と衝突した場合は 1078。表示名と起動設定をどちらも検証してから保存する。ハンドルとキーは維持し、表示名の逆引きは即時更新する。実行中のプロセスは変更後も停止要求を処理できる。無効にしたサービスは停止後の開始に 1058 を返し、自動起動の対象からも外す。
+
+起動イメージ、グループ、依存関係、アカウント、エラー制御の切り替えは未対応。渡された未対応のポインターは読まずに 50 を返す。種類は単独プロセス、エラー制御は通常の指定と現在値維持に限る。共有サービス、装置、読み取り専用の別サービスや自動起動クライアントには更新権限を追加していない。保存領域の承認済みイメージに結びつくサービスは自動のままに限定し、再起動時の内容照合を維持する。

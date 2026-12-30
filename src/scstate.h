@@ -10,6 +10,11 @@ typedef struct {
     ScProtection protection;
 } ScRecord;
 static ScRecord saved_service;
+// Boot and system start are reserved for drivers. A disabled service
+// may be inspected and re-enabled, but cannot be started.
+static int sc_start_kind(u32 start) {
+    return start == 2 || start == 3 || start == 4;
+}
 enum { ScRecordHeader = 20, ScRecordBytes = ScRecordHeader + 8 + 10 * NameUnits + ScAclBytes };
 static const u8 sc_marker[8] = {'I', 'B', 'S', 'V', 'C', 0, 0, 1};
 static int sc_display_name(Name *out, const u8 *p, unsigned bytes) {
@@ -151,14 +156,14 @@ static unsigned scan_service_record(const u8 *p, unsigned pos, unsigned used) {
     ScRecord r = {.start = decode(h + 8, 2), .error = decode(h + 10, 2)};
     r.bound = decode(h + 18, 2);
     unsigned n = decode(h + 12, 2), d = decode(h + 14, 2), b = decode(h + 16, 2);
-    if ((r.start != 2 && r.start != 3) || r.error != 1 || r.bound > 1 ||
-        (r.bound && (!archive_capacity || r.start != 2)) || n + d + b + description + deps > used - pos ||
-        !parse_units(&r.name, p + pos, n, 0) || !sc_display_name(&r.display, p + pos + n, d) ||
+    if (!sc_start_kind(r.start) || r.error != 1 || r.bound > 1 ||
+        (r.bound && (!archive_capacity || r.start != 2)) ||
+        n + d + b + description + deps > used - pos || !parse_units(&r.name, p + pos, n, 0) ||
+        !sc_display_name(&r.display, p + pos + n, d) ||
         !disk_name(&r.image, p + pos + n + d, b, 0) ||
         (description && (decode(p + pos + n + d + b + description - 2, 2) ||
                          !sc_display_name(&r.description, p + pos + n + d + b, description - 2))) ||
-        (deps && (!r.bound ||
-                  decode_dependencies(&r, p + pos + n + d + b + description, deps))) ||
+        (deps && (!r.bound || decode_dependencies(&r, p + pos + n + d + b + description, deps))) ||
         used - pos - n - d - b - description - deps < IdentityHeader)
         return ~0u;
     pos += n + d + b + description + deps;

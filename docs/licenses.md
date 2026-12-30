@@ -1321,3 +1321,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `PulseEvent`、`NotifyChangeEventLog` の実装、`tests/pulse`、`tests/logsource`、`tests/lognotify` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で生成した両形式の試験 PE は、それぞれ自作 DEF の 11、9、18 シンボルだけをインポートする。Windows のサンプルコード、SDK やログは配布物に含まない。追加依存なし。
 
 `normspill` と `normlate` は自作 MIT の比較用 PE。既存の審査済み Ubuntu LLVM 18.1.3 で x64 と ARM64 を各 1 回生成し、自作の KERNEL32 と Normaliz の DEF から計 7 インポートを照合。比較した数値は自作プログラムの出力。Unicode 表や依存の更新はない。
+
+`ChangeServiceConfigA/W` の追加、`tests/scchange` と `tests/service-settings` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で x64、ARM64 の各 1 本を生成し、両方のインポートは自作 KERNEL32 と ADVAPI32 の DEF の 19 項目と一致した。ホスト上のサービスや追加のライブラリは使用しない。

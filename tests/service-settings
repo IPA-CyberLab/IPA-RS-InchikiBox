@@ -1,0 +1,64 @@
+#!/bin/bash
+# Registration, boot and deletion use only our scoped guest SCM. Do not
+# run these controller programs on Windows or an unscoped service manager.
+set -euo pipefail
+source tools/workspace-env
+tools/preflight build/inchiki
+for d in tests/{scchange,services}; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+work=$(mktemp -d)
+cleanup() {
+    local f
+    for f in "$work"/*; do
+        if [[ -f $f ]]; then unlink "$f"; fi
+    done
+    rmdir "$work"
+}
+trap cleanup EXIT
+expect() {
+    local code=$1 value=$2 rc=0
+    shift 2
+    timeout 18 build/inchiki "$@" </dev/null >"$work/actual" || rc=$?
+    printf '%s' "$value" >"$work/expected"
+    cmp "$work/actual" "$work/expected"
+    if [[ $rc != "$code" ]]; then
+        echo "SCM returned $rc, expected $code" >&2
+        exit 1
+    fi
+}
+reject() {
+    local term=$1 rc=0
+    shift
+    timeout 18 build/inchiki "$@" </dev/null >"$work/actual" 2>"$work/err" || rc=$?
+    [[ $rc == 255 && ! -s $work/actual ]]
+    grep -Fq -- "$term" "$work/err"
+}
+volume=$work/first
+a=(--state-scope owner/session --state "$volume")
+b=(--state-scope peer/session --state "$work/second")
+expect 0 '' --state-scope peer/session --create-state "$work/second"
+for writer in x86_64 aarch64;do
+    reader=x86_64
+    if [[ $writer == x86_64 ]];then reader=aarch64;fi
+    create=tests/scchange/$writer.exe
+    readback=tests/scchange/$reader.exe
+    for service in x86_64 aarch64;do
+        job=tests/services/$service/job.exe
+        expect 0 '' --state-scope owner/session --create-state "$volume"
+        expect 0 ADRPSX "${a[@]}" --args A --persistent-service "$create" "$job"
+        before=$(sha256sum "$volume")
+        expect 0 R "${a[@]}" --args R "$readback"
+        expect 0 M "${b[@]}" --args M "$readback"
+        expect 0 D "${a[@]}" --args D --persistent-service "$readback" "$job"
+        reject 'automatic service not configured' "${a[@]}" --args B --boot-service "$readback" "$job"
+        [[ $(sha256sum "$volume") == "$before" ]]
+        expect 0 E "${a[@]}" --args E --persistent-service "$readback" "$job"
+        [[ $(sha256sum "$volume") != "$before" ]]
+        expect 0 DRBPSX "${a[@]}" --args B --boot-service "$create" "$job"
+        expect 0 X "${a[@]}" --args X --persistent-service "$create" "$job"
+        expect 0 M "${a[@]}" --args M "$readback"
+        unlink "$volume"
+        echo "Service settings writer=$writer service=$service reader=$reader disable, reject, rename, restart, delete"
+    done
+done

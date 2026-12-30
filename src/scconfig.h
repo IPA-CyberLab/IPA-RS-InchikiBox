@@ -1,27 +1,85 @@
 // The launcher supplies the image on every boot. A stored service is
 // otherwise visible to read-only clients as stopped. Stored paths are
 // never used for host I/O.
-enum { ScStored = 128, ScQueryAccess = 1, ScQueryStatus = 4 };
+enum { ScStored = 128, ScQueryAccess = 1, ScChangeAccess = 2, ScQueryStatus = 4 };
 static ScRecord live_config;
 // A description is data only. It never selects a loader, executable,
 // account, command, resource file, dependency or start policy.
 enum {
-    ServiceDescription = 1, ChangeDescription, KeepDescription, ReadDelay, ReadServiceSid,
-    ReadFailureFlag, ReadProtection, ReadUnknown, ScChangeAccess = 2
+    ServiceDescription = 1,
+    ChangeDescription,
+    KeepDescription,
+    ReadDelay,
+    ReadServiceSid,
+    ReadFailureFlag,
+    ReadProtection,
+    ReadUnknown,
+    ChangeSettings
 };
 static int sc_number_view(unsigned view) {
     return view >= ReadDelay && view <= ReadProtection;
 }
+static unsigned sc_change_access(const ScHandle *h) {
+    if (!(h->access & ScChangeAccess) || h->owner || h->kind != 2 || !service_mode ||
+        service_group.count || device_mode || boot_service || !scm.installed ||
+        !live_config.name.ch[0])
+        return 5;
+    return scm.deleted ? 1072 : 0;
+}
+static int sc_label_taken(const Name *display) {
+    return !persistent_service && saved_service.name.ch[0] &&
+           (name_equal_folded(display, &saved_service.name) ||
+            name_equal_folded(display, &saved_service.display));
+}
+static void sc_publish_config(void) {
+    if (persistent_service) {
+        saved_service = live_config;
+        state_dirty = 1;
+        state_save();
+    }
+}
+static unsigned sc_change_settings(const ScHandle *h, Message *m, unsigned n) {
+    unsigned err = sc_change_access(h);
+    if (err)
+        return err;
+    // The wire has no image, group, dependency, credential or tag field.
+    // Preserve the launcher's selection and the normal error policy.
+    if ((m->b != ~0u && m->b != ServiceOwn) || (m->c != ~0u && m->c != 1))
+        return 50;
+    unsigned start = m->a == ~0u ? live_config.start : m->a;
+    if (!sc_start_kind(start))
+        return 87;
+    if (live_config.bound && start != 2)
+        return 50;
+    Name label = live_config.display;
+    if (n) {
+        label = (Name){0};
+        if (!sc_display_name(&label, m->data, n))
+            return 87;
+        if (label.ch[0] == '@')
+            return 50;
+        if (sc_label_taken(&label))
+            return 1078;
+    }
+    // Publish both fields only after validating the entire request. A
+    // running service continues until its handler actually reports a stop.
+    if (start != live_config.start || !same_name(&label, &live_config.display)) {
+        live_config.display = label;
+        live_config.start = start;
+        sc_publish_config();
+    }
+    m->value = 1;
+    return 0;
+}
 static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
+    if (m->view == ChangeSettings)
+        return sc_change_settings(h, m, n);
     if (m->b || m->c)
         return 87;
     if (m->view == ChangeDescription || m->view == KeepDescription) {
-        if (!(h->access & ScChangeAccess) || h->owner || h->kind != 2 || !service_mode ||
-            service_group.count || device_mode || boot_service || !scm.installed ||
-            !live_config.name.ch[0])
-            return 5;
-        if (scm.deleted)
-            return 1072;
+        unsigned err = sc_change_access(h);
+        if (err)
+            return err;
         if (m->a || (m->view == KeepDescription && n))
             return 87;
         if (m->view == ChangeDescription) {
@@ -30,11 +88,7 @@ static unsigned sc_extra(const ScHandle *h, Message *m, unsigned n) {
                 return 87;
             if (!same_name(&desc, &live_config.description)) {
                 live_config.description = desc;
-                if (persistent_service) {
-                    saved_service = live_config;
-                    state_dirty = 1;
-                    state_save();
-                }
+                sc_publish_config();
             }
         }
         m->value = 1;
@@ -150,7 +204,7 @@ static unsigned sc_create_config(Message *m, unsigned n, const Name *key) {
     // Old packets describe only a demand-start service with no separate display name.
     if (!m->view)
         start = 3;
-    if ((start != 2 && start != 3) || (device_mode && m->view) || d > n - m->b)
+    if (!sc_start_kind(start) || (device_mode && m->view) || d > n - m->b)
         return 50;
     Name image = {0}, display = *key;
     unsigned bytes = n - m->b - d;
@@ -160,13 +214,11 @@ static unsigned sc_create_config(Message *m, unsigned n, const Name *key) {
         return 87;
     if (sc_readonly(key))
         return 1073;
+    if (sc_label_taken(key) || sc_label_taken(&display))
+        return 1078;
     live_config =
         (ScRecord){.name = *key, .display = display, .image = image, .start = start, .error = 1};
-    if (persistent_service) {
-        saved_service = live_config;
-        state_dirty = 1;
-        state_save();
-    }
+    sc_publish_config();
     return 0;
 }
 // Encode the Win64 QUERY_SERVICE_CONFIGW with offsets. Only the worker
