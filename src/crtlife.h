@@ -9,6 +9,11 @@ typedef struct {
 } ExitTable;
 static ExitTable caller_tables[ExitTables], normal_exit[2], quick_callbacks;
 static u64 exit_generation, purecall_handler;
+// This slot is supplied by the executable startup routine. It is
+// independent of the PE loader's TLS directory and thread notifications.
+static u64 crt_tls_destructor;
+static int crt_tls_draining;
+static u32 crt_app_type;
 static struct {
     u64 target;
     unsigned next;
@@ -122,6 +127,15 @@ static void crt_cleanup(unsigned id) {
         if (exit_run(&quick_callbacks))
             fail("recursive quick_exit", pc);
     } else if (id == Apiexit || id == ApiLegacyExit || id == Api_cexit || id == ApiLegacyCexit) {
+        if (!legacy && crt_tls_destructor) {
+            u64 target = crt_tls_destructor;
+            if (crt_tls_draining)
+                fail("recursive UCRT TLS cleanup", target);
+            access_at(target, arm ? 4 : 1, X);
+            crt_tls_draining = 1;
+            call_guest4(target, 0, 0, 0, 0);
+            crt_tls_draining = 0;
+        }
         if (exit_run(normal_exit + legacy))
             fail("recursive CRT exit", pc);
         exit_streams(legacy);
@@ -223,6 +237,20 @@ static int crt_lifecycle(unsigned id, const u64 *a, u64 *value) {
         crt_cleanup(id);
         exit_process(arg);
         return 0;
+    case Api_set_app_type:
+        if ((u32)arg > 2)
+            fail("unsupported CRT application type", arg);
+        crt_app_type = arg;
+        break;
+    case Api_query_app_type:
+        *value = crt_app_type;
+        break;
+    case Api_register_thread_local_exe_atexit_callback:
+        if (crt_tls_draining || crt_tls_destructor)
+            fail("repeated CRT TLS registration", arg);
+        access_at(arg, arm ? 4 : 1, X);
+        crt_tls_destructor = arg;
+        break;
     case Api__p__commode:
         *value = startup_address(StartupCommit);
         break;

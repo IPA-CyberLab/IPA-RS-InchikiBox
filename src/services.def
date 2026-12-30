@@ -1039,6 +1039,9 @@ SERVICE(_exit, Ucrt, 1, CrtLifeCall)
 SERVICE(_Exit, Ucrt, 1, CrtLifeCall)
 SERVICE(quick_exit, Ucrt, 1, CrtLifeCall)
 SERVICE(__p__commode, Ucrt, 0, CrtLifeCall)
+SERVICE(_set_app_type, Ucrt, 1, CrtLifeCall)
+SERVICE(_query_app_type, Ucrt, 0, CrtLifeCall)
+SERVICE(_register_thread_local_exe_atexit_callback, Ucrt, 1, CrtLifeCall)
 SERVICE(_set_new_mode, Ucrt, 1, CrtLifeCall)
 SERVICE(_query_new_mode, Ucrt, 0, CrtLifeCall)
 SERVICE(_set_new_handler, Ucrt, 1, CrtLifeCall)
@@ -1085,9 +1088,17 @@ SERVICE(__doserrno, Ucrt, 0, UniversalCall)
 SERVICE(_get_doserrno, Ucrt, 1, UniversalCall)
 SERVICE(_set_doserrno, Ucrt, 1, UniversalCall)
 SERVICE(_recalloc, Ucrt, 3, UniversalCall)
-SERVICE(_msize, Ucrt, 1, UniversalCall)
-SERVICE(_strdup, Ucrt, 1, UniversalCall)
-SERVICE(_wcsdup, Ucrt, 1, UniversalCall)
+SERVICE(_msize, Ucrt, 1, CrtStorageCall)
+SERVICE(_expand, Ucrt, 2, CrtStorageCall)
+SERVICE(_strdup, Ucrt, 1, CrtStorageCall)
+SERVICE(_wcsdup, Ucrt, 1, CrtStorageCall)
+SERVICE_AS(OldMsize, _msize, Msvcrt, 1, CrtStorageCall)
+SERVICE_AS(OldExpand, _expand, Msvcrt, 2, CrtStorageCall)
+SERVICE_AS(OldStrdup, _strdup, Msvcrt, 1, CrtStorageCall)
+SERVICE_AS(OldWcsdup, _wcsdup, Msvcrt, 1, CrtStorageCall)
+SERVICE_AS(OldDoserrno, __doserrno, Msvcrt, 0, CrtStorageCall)
+SERVICE_AS(OldGetDoserrno, _get_doserrno, Msvcrt, 1, CrtStorageCall)
+SERVICE_AS(OldSetDoserrno, _set_doserrno, Msvcrt, 1, CrtStorageCall)
 SERVICE(__acrt_iob_func, Ucrt, 1, CrtIoCall)
 SERVICE_AS(UcrtFileno, _fileno, Ucrt, 1, CrtIoCall)
 SERVICE_AS(UcrtOsHandle, _get_osfhandle, Ucrt, 1, CrtIoCall)
@@ -1166,15 +1177,25 @@ SERVICE(_get_thread_local_invalid_parameter_handler, Ucrt, 0, CrtNumbersCall)
 #undef CRT_NUM
 #undef NUM_Both
 #undef NUM_Modern
+#define BOUND_Legacy(name, count) SERVICE_AS(Old##name, name, Msvcrt, count, CrtBoundedCall)
 #define BOUND_Modern(name, count) SERVICE(name, Ucrt, count, CrtBoundedCall)
 #define BOUND_Both(name, count) \
     BOUND_Modern(name, count) \
-    SERVICE_AS(Old##name, name, Msvcrt, count, CrtBoundedCall)
+    BOUND_Legacy(name, count)
 #define CRT_BOUND(kind, name, count, width, op) BOUND_##kind(name, count)
 #include "crtbounded.def"
 #undef CRT_BOUND
 #undef BOUND_Both
 #undef BOUND_Modern
+#undef BOUND_Legacy
+SERVICE(qsort, Ucrt, 4, CrtOrderCall)
+SERVICE(qsort_s, Ucrt, 5, CrtOrderCall)
+SERVICE(bsearch, Ucrt, 5, CrtOrderCall)
+SERVICE(bsearch_s, Ucrt, 6, CrtOrderCall)
+SERVICE_AS(Oldqsort, qsort, Msvcrt, 4, CrtOrderCall)
+SERVICE_AS(Oldqsort_s, qsort_s, Msvcrt, 5, CrtOrderCall)
+SERVICE_AS(Oldbsearch, bsearch, Msvcrt, 5, CrtOrderCall)
+SERVICE_AS(Oldbsearch_s, bsearch_s, Msvcrt, 6, CrtOrderCall)
 SERVICE(memcmp, Msvcrt, 3, ByteStringCall)
 SERVICE(memchr, Msvcrt, 3, ByteStringCall)
 #define CRT_PAIR(narrow, wide, count, op) \

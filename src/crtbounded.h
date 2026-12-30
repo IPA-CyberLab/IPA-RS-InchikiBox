@@ -120,7 +120,8 @@ static u64 crt_bounded_api(unsigned id, const u64 *a) {
     int legacy = services[id].module == Msvcrt;
     switch (id) {
 #define SELECT_Modern(name) case Api##name:
-#define SELECT_Both(name) SELECT_Modern(name) case ApiOld##name:
+#define SELECT_Legacy(name) case ApiOld##name:
+#define SELECT_Both(name) SELECT_Modern(name) SELECT_Legacy(name)
 #define CRT_BOUND(kind, name, count, unit, method)                                                 \
     SELECT_##kind(name) width = unit;                                                              \
     op = method;                                                                                   \
@@ -129,6 +130,7 @@ static u64 crt_bounded_api(unsigned id, const u64 *a) {
 #undef CRT_BOUND
 #undef SELECT_Both
 #undef SELECT_Modern
+#undef SELECT_Legacy
     default:
         fail("unknown bounded CRT service", id);
     }

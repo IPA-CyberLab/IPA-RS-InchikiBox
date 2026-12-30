@@ -1,0 +1,12 @@
+LIBRARY msvcrt.dll
+EXPORTS
+_errno
+__doserrno
+_get_doserrno
+_set_doserrno
+_msize
+_expand
+_strdup
+_wcsdup
+malloc
+free

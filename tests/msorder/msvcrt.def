@@ -1,0 +1,7 @@
+LIBRARY msvcrt.dll
+EXPORTS
+_errno
+qsort
+qsort_s
+bsearch
+bsearch_s

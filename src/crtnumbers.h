@@ -25,9 +25,21 @@ static unsigned number_digit(u32 ch) {
         return ch - 'A' + 10;
     if (ch >= 'a' && ch <= 'z')
         return ch - 'a' + 10;
+    if (ch >= 0x0660 && ch <= 0x0669)
+        return ch - 0x0660;
+    if (ch >= 0x06f0 && ch <= 0x06f9)
+        return ch - 0x06f0;
+    if (ch >= 0x0966 && ch <= 0x096f)
+        return ch - 0x0966;
     if (ch >= 0xff10 && ch <= 0xff19)
         return ch - 0xff10;
     return 36;
+}
+static int numeric_space(u32 c, unsigned width) {
+    if (c == 32 || (c >= 9 && c <= 13))
+        return 1;
+    return width == 2 && (c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 ||
+                          c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000);
 }
 static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits, int sign,
                         int simple) {
@@ -50,12 +62,12 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
     }
     u64 i = 0;
     u32 c = crt_unit(text, width, i);
-    while (c == 32 || (c >= 9 && c <= 13) || (width == 2 && c == 0x3000))
+    while (numeric_space(c, width))
         c = crt_unit(text, width, ++i);
     int negative = c == '-';
     if (negative || c == '+')
         c = crt_unit(text, width, ++i);
-    if ((!base || base == 16) && c == '0') {
+    if ((!base || base == 16) && number_digit(c) == 0) {
         u32 marker = crt_unit(text, width, i + 1);
         if (marker == 'x' || marker == 'X') {
             i += 2;
@@ -64,11 +76,12 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
         }
     }
     if (!base)
-        base = c == '0' ? 8 : 10;
+        base = number_digit(c) == 0 ? 8 : 10;
     u64 mask = bits == 64 ? ~0ul : 0xffffffffu;
-    // Legacy atoi/atol narrow the parsed signed 64-bit result.
-    u64 scan_mask = simple && legacy ? ~0ul : mask;
-    u64 maximum = sign ? (scan_mask >> 1) + (u64)negative : scan_mask;
+    // Legacy 32-bit atoi/atol use the low word even beyond the
+    // signed 64-bit range. Keep all arithmetic unsigned.
+    int wrap = legacy && simple && bits == 32;
+    u64 maximum = sign ? (mask >> 1) + (u64)negative : mask;
     u64 cutoff = maximum / base, tail = maximum % base;
     u64 start = i, value = 0;
     int overflow = 0;
@@ -78,7 +91,7 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
             break;
         // Saturate without signed arithmetic. An overflow must still
         // consume the rest of the digit sequence to position *endptr.
-        if (value > cutoff || (value == cutoff && d > tail))
+        if (!wrap && (value > cutoff || (value == cutoff && d > tail)))
             overflow = 1;
         if (!overflow)
             value = value * base + d;
@@ -92,7 +105,7 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
         else
             universal_error(34);
         value = maximum;
-        if (!sign && !(legacy && bits == 32))
+        if (!sign && !legacy)
             return value;
     }
     return (negative ? 0ul - value : value) & mask;

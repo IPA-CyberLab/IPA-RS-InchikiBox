@@ -128,7 +128,7 @@ $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
 # volnames selects the filesystem expectation for all later probes.
-$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -254,14 +254,25 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -in 'ucrtedge','msedge') {
-                    if ($report.Split(' ')[95] -ne '88') { throw 'Incomplete integer range record' }
+                if ($Opt -in 'ucrtdigit','msdigit') {
+                    if ($report.Split(' ')[95] -ne '87') { throw 'Incomplete wide number record' }
                     continue
                 }
-                if ($Opt -in 'ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear') {
-                    $lengths = @{ ucrtcopy=81; mscopy=72; ucrtcase=68; mscase=46; ucrtclear=95 }
+                if ($Opt -in 'ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor') {
+                    $lengths = @{ ucrtorder=83; msorder=83; ucrtcmp=85; ucrtsize=60; mssize=60; ucrtdtor=26 }
                     if ([int]$report.Split(' ')[95] -ne $lengths[$Opt]) {
-                        throw "Incomplete $Opt string record"
+                        throw "Incomplete $Opt callback or allocation record"
+                    }
+                    continue
+                }
+                if ($Opt -in 'ucrtedge','msedge','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear') {
+                    $lengths = @{ ucrtedge=88; msedge=88; ucrtcopy=81; mscopy=72; ucrtcase=68; mscase=46; ucrtclear=95 }
+                    if ([int]$report.Split(' ')[95] -ne $lengths[$Opt]) {
+                        throw "Incomplete $Opt string or integer record"
+                    }
+                    if ($serverSystem -and $Guest -eq 'x86_64' -and
+                        $report -cne (Get-Content "$Folder/expected.txt")) {
+                        $recordFailures.Add($Opt)
                     }
                     continue
                 }

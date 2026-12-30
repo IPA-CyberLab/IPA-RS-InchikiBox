@@ -3,7 +3,7 @@
 static u64 crt_errno_address(void) {
     GuestThread *t = threads + running;
     if (!t->crt_errno) {
-        Block *slot = allocate(4, CrtStorage);
+        Block *slot = allocate(8, CrtStorage);
         if (!slot)
             fail("no guest errno storage", running);
         t->crt_errno = address_of(slot);

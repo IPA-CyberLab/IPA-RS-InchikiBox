@@ -43,20 +43,9 @@ static u64 universal_heap(unsigned id, const u64 *a) {
             discard(universal_block(a[0]));
         return 0;
     }
-    if (id == Api_msize)
-        return universal_block(a[0])->size;
     // Reserve errno before consuming the last heap slot. Never keep a
     // Block pointer across an allocation that may move the descriptors.
     universal_errors();
-    if (id == Api_strdup || id == Api_wcsdup) {
-        unsigned width = id == Api_strdup ? 1 : 2;
-        u64 units = crt_length(a[0], width, HeapBytes / width);
-        if (units == HeapBytes / width)
-            return universal_error(12);
-        u64 bytes = (units + 1) * width;
-        u64 text = universal_new(bytes);
-        return text ? crt_transfer(Apimemcpy, text, a[0], bytes) : 0;
-    }
     int resize = id == ApiUcrtRealloc || id == Api_recalloc;
     u64 bytes = a[resize ? 1 : 0];
     if (id == ApiUcrtCalloc || id == Api_recalloc) {
@@ -101,10 +90,7 @@ static u64 universal_api(unsigned id, const u64 *a) {
     case ApiUcrtCalloc:
     case ApiUcrtFree:
     case ApiUcrtRealloc:
-    case Api_msize:
     case Api_recalloc:
-    case Api_strdup:
-    case Api_wcsdup:
         return universal_heap(id, a);
     default:
         fail("unsupported UCRT function", id);

@@ -3412,3 +3412,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 * [classcolor](../tests/classcolor/client.c) では色番号 25 のブラシが存在し、32×32 の窓から受け取った 52×40 のメモリ DC の座標 (32,32) も消去された。0 起算の差は 64、73。
 
 手元で `tools/host && tests/universal` と `tests/common-dialog` を実行。サイズ制限と分割の 5 組 362 項目、追加の整数変換 2 組 176 項目で両 PE の観測が一致。DLL 探索は同じ 201 名のうち UCRT 177/184、旧 CRT 102/152。追加試験ではバッファ両側の値、エラー処理中と復帰後の状態、別のスレッドでの分割再開も記録した。
+
+### 文字列の照合と比較関数（2026-12-30）
+
+[Windows 11 ARM64 の補助参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52671458444/job/163003516275) は成功し ownerbox の 57 項目が修正後の実装と一致。対応するコミットの Linux 側は既述の高さ 0 の問題で失敗した。[d021f685](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52679376625) は両 Linux で成功。[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52679376625/job/163029494151) の 7 試験 538 項目を照合し、wcstok の第 3 引数、全角 0 と 8 進・16 進の判別、空白と数字、旧 CRT の符号なし負数と 32 ビット atoi のあふれを修正した。元の両 PE で手元の結果が全件一致した。前回の整数変換 337 項目も再照合した。
+
+手元の Linux x86-64、`tools/host && tests/universal && tests/runtime-libs`。比較関数のネスト、1〜513 バイトの要素の並べ替えと二分探索、引数エラー、ヒープ縮小・失敗、終了時の通知を両 ISA で実行。追加した 6 試験 397 項目と文字分類の 2 試験 174 項目で両方の記録が一致。[201 個の照会名](../tests/ucrtdll/client.c) については UCRT の 184/184 と旧 CRT の 113/152 を解決した。全 API の網羅性や動作一致を表す割合ではない。

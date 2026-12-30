@@ -60,6 +60,8 @@ enum {
     UniversalCall,
     CrtNumbersCall,
     CrtBoundedCall,
+    CrtOrderCall,
+    CrtStorageCall,
     CrtStartupCall,
     CrtIoCall,
     CrtLifeCall,

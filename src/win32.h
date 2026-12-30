@@ -94,6 +94,8 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "universal.h"
 #include "crtnumbers.h"
 #include "crtbounded.h"
+#include "crtorder.h"
+#include "crtstorage.h"
 #include "crtstartup.h"
 #include "ucrtio.h"
 #include "crtlife.h"
@@ -309,6 +311,12 @@ static void gateway(void) {
         break;
     case CrtStartupCall:
         reg[0] = crt_startup_api(id, a);
+        break;
+    case CrtStorageCall:
+        reg[0] = crt_storage_api(id, a);
+        break;
+    case CrtOrderCall:
+        reg[0] = crt_order_api(id, a);
         break;
     case CrtBoundedCall:
         reg[0] = crt_bounded_api(id, a);

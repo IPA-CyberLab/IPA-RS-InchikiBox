@@ -1136,3 +1136,16 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 |ucrtclear|3|14|0|
 |ucrtedge|3|9|0|
 |msedge|3|0|9|
+
+比較関数、ヒープ、終了時通知、数字の試験も自作 MIT の C/DEF のみを LLVM 18.1.3 でビルドした x64 と ARM64 の試験専用 PE。生成方法は `tools/abi-probe`。比較、整列、文字分類は独自実装で、外部のアルゴリズムのコードや文字データファイルの取り込みはない。両 ISA で宣言と一致したインポート数は次の通り。
+
+|試験|KERNEL32|ucrtbase|msvcrt|
+|---|---:|---:|---:|
+|ucrtorder|3|5|0|
+|msorder|3|0|5|
+|ucrtcmp|3|8|0|
+|ucrtsize|6|10|0|
+|mssize|6|0|10|
+|ucrtdtor|3|6|0|
+|ucrtdigit|3|1|0|
+|msdigit|3|0|1|
