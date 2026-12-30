@@ -64,12 +64,12 @@ static void byte_range_checks(void) {
     CHECK(a->cursor->offset == 4 && b->cursor == a->cursor);
     Message read = {.op = ReadAtDisk, .n = 2, .c = 1, .value = other};
     object_request(1, &read);
-    CHECK(read.error == 33 && read.c == DiskReadConflict && !read.n && !read.value &&
+    CHECK(read.error == 33 && read.c == DiskSyncConflict && !read.n && !read.value &&
           !b->cursor->offset && a->cursor->completed);
     put = (Message){.op = WriteAtDisk, .n = 1, .a = 1, .c = 1, .value = other, .data = {0xff}};
     object_request(1, &put);
-    CHECK(put.error == 33 && put.c != DiskReadConflict && !put.n && !put.value &&
-          a->cursor->offset == 1 && !b->cursor->completed && a->file->bytes[1] == 8 &&
+    CHECK(put.error == 33 && put.c == DiskSyncConflict && !put.n && !put.value &&
+          a->cursor->offset == 1 && b->cursor->completed && a->file->bytes[1] == 8 &&
           a->file->revision == rev);
     CHECK(!lock_bytes(0, id, U, 1, 2));
     read = (Message){.op = ReadAtDisk, .n = 2, .c = 1, .value = other};
@@ -79,7 +79,7 @@ static void byte_range_checks(void) {
     put = (Message){.op = WriteDisk, .n = 4, .value = id};
     object_request(0, &put);
     CHECK(put.error == 33 && !put.value && !put.n && a->cursor->offset == 2 &&
-          !b->cursor->completed);
+          b->cursor->completed);
     CHECK(a->file->revision == rev && a->file->length == 4 && a->file->bytes[2] == 7);
     CHECK(!lock_bytes(0, id, U, 1, 2) && !used_ranges);
     // The final byte of the signed offset space is representable.

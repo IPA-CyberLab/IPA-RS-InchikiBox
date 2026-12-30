@@ -281,16 +281,27 @@ function Invoke-RecordProbe {
                 if ($Opt -in 'editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editquota','editreflow','msiidentity','msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msilookup','msifileparts','msicolumns','msiposition','vervolume','ucrtlex','mslex','ucrtcnt','mscnt','ucrtbytes','msbytes','ucrtlimits','mslimits','ucrtends','msends','ucrtshift','msshift','editcascade','editscope','editmarks','editoffset','editwrap','editmetrics','msichunks','bytelock','sharedlock','ntbyte','editsplits','editdelim','editinset','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','rangeattach','rangedrain','rangeinitial','ntconflict','rangefast','ntcompletion','ntoffset','ntcursor','ntwarm','ntblocks','ntresult','nteofwin','ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','editcontrol','editpunct','editchars','editwords','editdigit','editbracket','editundoformat','edithitthreshold','msienumex','msiexargs','msiindexes','msiabsent','msicodelen','udfault','normforms','normlimits','normerrors','normexports','normspace','normprefix','normorder','normretry','normscale','normreserved','normshort','normtail','normmixed','normastral','normreorder','normblock','normreplace','clipdict','clipmeta','cliptext','clipblob','clipupdate','cliplisten','cliprepeat','clipmix','clipnotice','clipcount') {
                     $words = [int]$report.Split(' ')[95]
                     $sizes = @{ editlf=92; editpoint=87; editmutate=90; ucrtpivot=95; mspivot=95; ucrtfold=88; msfold=88; edittabs=60; editformat=65; editquota=89; editreflow=88; msiidentity=92; msiverlang=92; msiverify=72; msivolume=88; msireuse=46; msireplace=22; msiclear=87; msirules=95; msilookup=90; msifileparts=90; msicolumns=95; msiposition=80; vervolume=80; ucrtlex=90; mslex=90; ucrtcnt=90; mscnt=90; ucrtbytes=90; msbytes=90; ucrtlimits=90; mslimits=90; ucrtends=90; msends=90; ucrtshift=90; msshift=90; editcascade=56; editscope=76; editmarks=92; editoffset=82; editwrap=94; editmetrics=94; msichunks=30; bytelock=64; sharedlock=92; ntbyte=80; editsplits=94; editdelim=94; editinset=94; rangeevents=76; rangeasync=74; rangethread=25; rangezero=90; rangeport=65; rangent=72; rangepoint=88; rangeflags=84; rangeattach=87; rangedrain=88; rangeinitial=84; ntconflict=92; rangefast=92; ntcompletion=92; ntoffset=94; ntcursor=92; ntwarm=92; ntblocks=92; ntresult=94; nteofwin=94; ntcoldclose=92; ntzerofast=92; ntgrow=92; ntmode=92; ntduppos=92; editcontrol=94; editpunct=92; editchars=95; editwords=95; editdigit=94; editbracket=94; editundoformat=94; edithitthreshold=94; msienumex=92; msiexargs=88; msiindexes=88; msiabsent=84; msicodelen=90; udfault=56; normforms=88; normlimits=94; normerrors=90; normexports=89; normspace=93; normprefix=90; normorder=90; normretry=92; normscale=92; normreserved=90; normshort=90; normtail=90; normmixed=92; normastral=90; normreorder=90; normblock=90; normreplace=90; clipdict=88; clipmeta=90; cliptext=90; clipblob=80; clipupdate=90; cliplisten=56; cliprepeat=64; clipmix=91; clipnotice=90; clipcount=90 }
+                    # Windows 11 and the auxiliary Server disagree about completion of
+                    # denied synchronous writes. Keep independent, full observations.
+                    if ($Opt -in 'ntbyte','rangeinitial','ntconflict','ntoffset','ntblocks','ntresult') {
+                        if ($serverSystem -and $Guest -eq 'x86_64' -and
+                            $report -cne (Get-Content "$Folder/expected-server.txt")) {
+                            $recordFailures.Add($Opt)
+                        }
+                        if ($armRename -and $report -cne (Get-Content "$Folder/expected.txt")) {
+                            $recordFailures.Add($Opt)
+                        }
+                    }
                     if ($serverSystem -and $Guest -eq 'x86_64' -and
-                        $Opt -in 'ntbyte','rangeinitial','rangefast','ntoffset','msiabsent','msicodelen',
-                                  'ntcursor','ntwarm','ntblocks','ntresult','nteofwin','ntconflict','ntcompletion',
-                                  'normreserved','normshort','normtail','normmixed',
-                                  'clipdict','clipmeta','cliptext','clipblob','clipupdate','cliprepeat','clipmix' -and
+                        $Opt -in 'ntcoldclose','ntzerofast','ntgrow','ntmode','ntduppos','msiabsent','msicodelen' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {
                         $recordFailures.Add($Opt)
                     }
                     if ((($serverSystem -and $Guest -eq 'x86_64') -or $armRename) -and
-                        $Opt -in 'udfault','normforms','normerrors','normlimits','normexports',
+                        $Opt -in 'rangeattach','rangedrain','rangefast','ntcursor','ntwarm','nteofwin','ntcompletion',
+                                  'normreserved','normshort','normtail','normmixed',
+                                  'clipdict','clipmeta','cliptext','clipblob','clipupdate','cliprepeat','clipmix',
+                                  'udfault','normforms','normerrors','normlimits','normexports',
                                   'normspace','normprefix','normorder','normretry','normscale',
                                   'msiverlang','msiverify','msivolume','msireuse','msireplace','msiclear','msirules','msifileparts','msilookup','msiposition','msicolumns','msichunks','msienumex','msiexargs','msiindexes','editscope','editmarks','editoffset','editquota','editcascade','editmetrics','editinset','editsplits','editwords','editchars','editdigit','editbracket','editundoformat','edithitthreshold','editpunct','editcontrol','editreflow','editwrap','editdelim','bytelock','sharedlock','rangeevents','rangeasync','rangethread','rangezero','rangeport','rangent','rangepoint','rangeflags','vervolume' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {

@@ -668,12 +668,11 @@ static u32 open_disk(Handle *o, Name *name, Message *msg, FileCursor *cursor) {
     o->rights = rights;
     o->granted = msg->a;
     o->share = share;
-    // A synchronous create and reopening an existing regular file
-    // leave the file signaled. For a new overlapped file use the
-    // observed nonsignaled state. Duplicates share the same cursor.
+    // Windows 11's first wait also succeeds for a newly created
+    // overlapped file. Later requests can reset this shared signal.
     *cursor = (FileCursor){.refs = 1,
                            .overlapped = !!(msg->c & OverlappedOpen),
-                           .completed = !f->directory && (exists || !(msg->c & OverlappedOpen))};
+                           .completed = !f->directory};
     o->cursor = cursor;
     return 0;
 }
@@ -779,17 +778,17 @@ static void disk_io(unsigned owner, Handle *o, Message *msg) {
     if (used_ranges && !range_permits(owner, o, pos, n, !reading)) {
         if (!o->cursor->overlapped) {
             // The seek precedes the attempted transfer. No bytes move.
-            // A synchronous read completes, a rejected write does not.
+            // Windows 11 reports a completed operation for both directions.
             o->cursor->offset = pos;
-            o->cursor->completed = reading;
-            if (reading)
-                msg->c = DiskReadConflict;
+            o->cursor->completed = 1;
+            msg->c = DiskSyncConflict;
         }
         msg->error = 33;
         return;
     }
-    int within = reading || pos + n <= f->length;
-    int cached = n && within && o->cursor->cached_io;
+    // Zero-length probes do not extend the stream or initialize the
+    // cache, but do follow the cached completion path on a used open.
+    int cached = o->cursor->cached_io && (reading || !n || pos + n <= f->length);
     int seek_read = reading && n && !cached && msg->c == 1 && msg->op != ReadDisk;
     if (reading) {
         unsigned remaining = pos < f->length ? f->length - pos : 0;
@@ -895,16 +894,8 @@ static void disk_request(unsigned owner, Handle *o, Message *msg) {
         push_packet(port, (PortEntry){cursor->port_key, msg->io_context, status, msg->n,
                                       delay ? cursor->port_id : 0, 0});
     }
-    if (event) {
-        if (msg->value)
-            signal_wait_target(event);
-        else if (msg->error == 33 && cursor && !cursor->overlapped) {
-            if (reading)
-                signal_wait_target(event);
-            else
-                event->signaled = 0;
-        }
-    }
+    if (event && (msg->value || (msg->error == 33 && msg->c == DiskSyncConflict)))
+        signal_wait_target(event);
 }
 static int shareable_handle(const Handle *o) {
     return (o->file && o->cursor && !o->cursor->port) || o->sync || o->section ||

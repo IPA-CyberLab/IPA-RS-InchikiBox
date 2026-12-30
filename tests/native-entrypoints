@@ -55,6 +55,7 @@ observe() {
         # an empty TMP can modify a byte beyond GetTempPathA's extent.
         case $suite in
             binlocal|topolocal|tempempty) expected=expected ;;
+            iostate) expected=signaled ;;
             temppad)
                 expected=expected
                 echo "Known empty TMP one-byte output difference $guest $suite" ;;

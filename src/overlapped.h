@@ -46,9 +46,9 @@ static int overlap_transfer(unsigned id, u64 h, u64 buf, u32 length, u64 count, 
     if (!callback)
         save(ov, 8, OverlapPending);
     if (!disk_transfer(&m, buf, reading, 1)) {
-        // A synchronous read can complete with a lock conflict before
-        // ReadFile returns FALSE. Its OVERLAPPED is no longer pending.
-        if (id == ApiReadFile && m.error == 33 && m.c == DiskReadConflict) {
+        // A synchronous transfer can complete with a lock conflict before
+        // ReadFile or WriteFile returns FALSE. The operation is not pending.
+        if (!callback && m.error == 33 && m.c == DiskSyncConflict) {
             save(ov + 8, 8, 0);
             save(ov, 8, native_error(m.error));
         }

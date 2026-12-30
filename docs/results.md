@@ -3770,3 +3770,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | AMD EPYC 9V74 | ARM64 | 88/88 | 839287 | 925.5 | 1660 |
 | Arm 0x41 / 0xd84 | x64 | 88/88 | 710442.5 | 764 | 1268 |
 | Arm 0x41 / 0xd84 | ARM64 | 88/88 | 698319 | 749.5 | 1268 |
+
+### Windows 11 と補助参照機のファイル完了の差（2026-12-30）
+
+`tools/host && tests/file-ranges` を手元の Linux x86-64 で実行した。両 PE で各 28 本、2,363 項目を照合し、所有者と別プロセスの組を入れ替える並行試験も通過した。
+
+- 23 本、1,903 項目が [Windows 11 ARM64 25H2](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52737260615/job/163221367457) と一致した。このうち `ntbyte`、`ntconflict`、`ntoffset`、`ntblocks`、`ntresult` で同期書き込みの競合後の 66 項目、`rangeinitial` で非同期用ファイル作成直後の 6 項目は [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52742984069/job/163240605996) と異なる。後者を各ディレクトリの `expected-server.txt` に保存し、CI では参照機別に全欄を検査する。
+- 残る `ntcoldclose`、`ntzerofast`、`ntgrow`、`ntmode`、`ntduppos` の 460 項目は同じ Server と [その前の実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52741826303/job/163236679288) に一致した。Windows 11 の照合は別途必要。
+- 同じビルドで `tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints`、`tests/native-entrypoints` の exwrite から anapcevent までの 218 記録を確認した。物理 ARM64 と Windows 11 日本語版は未検証。

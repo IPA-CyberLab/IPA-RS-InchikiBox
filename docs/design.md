@@ -3575,3 +3575,11 @@ Windows 11 向け Win32 の [StartServiceCtrlDispatcherA](https://learn.microsof
 - 制御側が渡した文字列は、その順序と空の引数を保ちながら終端付き UTF-16 でコピーする。仲介側で個数と終端を再検査する。起動可能な対象に限って引数を保持し、該当サービスへの引き渡しや起動の終了で一時領域を消去する。保存済み構成、実行イメージの選択、環境変数に使わない。ドライバーには送らない。
 - `ServiceMain` の先頭に登録名を置き、それ以降に渡された引数を置く。制御側で登録名を引数の先頭に明示した場合の扱いは資料の記述に解釈の余地があるため、同じ名前も削除しない。実 Windows の同条件での比較は未実施。
 - この実装の上限は登録名のほかに 16 個、終端を含む 2,048 バイト。ゲストのスレッドごとに 64 ビットのポインター列、最後の NULL、実体を TLS ベクトルより下に配置する。文字種は起動側の A/W と受信側の A/W を独立して扱う。A 版は CP932。制御要求に使えるコマンドはこれまでと同じ。
+
+### ロック競合後の状態と新規ファイルの初回待機（2026-12-30）
+
+Windows 11 の [WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[GetOverlappedResult](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getoverlappedresult)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile) を参照した。初回の信号と競合時に更新される欄は公開仕様だけで決定できないため、Windows 11 ARM64 25H2 26200.10251 en-US で観測した結果を両 ISA の暫定基準にした。Server 2025 x64 26100.34034 en-US との違いを CPU だけに帰属させない。
+
+- 通常ファイルの作成直後は非同期用のハンドルでも待機できる。後続の非同期操作にイベントを指定した場合、イベントとファイルの信号を個別に変える。
+- 同期用ハンドルでロックと競合した転送は、指定位置までの移動を反映する。内容と更新回数を保ち、失敗と転送量 0 を返す。仲介側は明示イベントとファイルを通知し、ゲスト側は該当する `IO_STATUS_BLOCK` や `OVERLAPPED` を更新する。未完了の非同期書き込みには適用しない。
+- 同期転送済みのオープンで長さ 0 を要求したときは、既存の信号を維持する。長さ 0 だけでは転送履歴を作らない。これは Server 2025 の追加観測で、対象ビルドでの再測定が必要。

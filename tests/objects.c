@@ -92,7 +92,7 @@ static void disk_notifications(void) {
     file.a = CanWait | 3;
     object_request(0, &file);
     Handle *h = lookup(0, file.value);
-    CHECK(h && h->cursor->overlapped && !h->cursor->completed);
+    CHECK(h && h->cursor->overlapped && h->cursor->completed);
     Message copy = {.op = CopyHandle, .value = file.value};
     object_request(0, &copy);
     CHECK(lookup(0, copy.value)->cursor == h->cursor);
@@ -100,7 +100,7 @@ static void disk_notifications(void) {
     encode(poll.data, 4, copy.value);
     Message wait = poll;
     object_request(0, &wait);
-    CHECK(wait.value == WaitTimedOut);
+    CHECK(!wait.value && !wait.error);
     Message normal = {.op = WriteDisk, .value = copy.value, .n = 1, .data = {'1'}};
     object_request(0, &normal);
     CHECK(normal.error == 87 && !normal.n && !normal.value && !h->file->length);
@@ -137,7 +137,7 @@ static void disk_notifications(void) {
     m = put;
     m.a = VolumeBytes;
     object_request(0, &m);
-    CHECK(!m.value && m.error == 112 && !event->signaled && !h->cursor->completed);
+    CHECK(!m.value && m.error == 112 && !event->signaled && h->cursor->completed);
     object_request(0, &put);
     CHECK(put.value && put.n == 1 && h->file->length == 4 && h->file->bytes[3] == 'Q');
     CHECK(!h->cursor->offset && !h->cursor->completed && event->signaled && !peer->signaled);

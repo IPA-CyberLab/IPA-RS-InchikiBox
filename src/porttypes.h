@@ -14,7 +14,7 @@ enum {
     DiskWaitStatus = 16,
     PipeNative = 32,
     DiskPortWarning = 64,
-    DiskReadConflict = 128, // reply only, synchronous read completed without data
+    DiskSyncConflict = 128, // reply only, synchronous I/O completed without data
     DiskCached = 256        // reply only, synchronous cached transfer
 };
 #define PORT_WAIT_BASE 0xfffffffff2000000ul

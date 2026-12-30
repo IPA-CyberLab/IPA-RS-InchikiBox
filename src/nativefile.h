@@ -202,10 +202,10 @@ static u32 native_transfer(int read, const u64 *a) {
         m.io_context = a[3];
     }
     if (!disk_transfer(&m, a[5], read, 1)) {
-        // A conflicting synchronous read completes with no bytes.
-        // A rejected write leaves the supplied IOSB unchanged.
         u32 status = native_error(m.error);
-        return read && m.error == 33 ? native_result(a[4], status, 0) : status;
+        if (m.error == 33 && (read || m.c == DiskSyncConflict))
+            return native_result(a[4], status, 0);
+        return status;
     }
     u32 status = read && length && !m.n ? NtEof : 0;
     // Cached synchronous replies replace the entire status/pointer union.
