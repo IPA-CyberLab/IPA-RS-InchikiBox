@@ -3490,3 +3490,11 @@ Windows 11 の Win32 [NORM_FORM](https://learn.microsoft.com/en-us/windows/win32
 [WDK の ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile)、[IO_STATUS_BLOCK](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_io_status_block)、[完了通知の設定](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) と [Server 2025 x64 の観測](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52724978936/job/163179899154) を照合した。同期ファイルに明示位置を指定すると競合時にも位置は指定先になり、転送バイト数による加算はない。読み取りの競合はファイルと呼出元イベントをシグナル状態にする。書き込みの拒否は両方を非シグナル状態にする。これらを同じ仲介要求の中で処理し、通常の転送やキュー処理は重複させない。
 
 通常の同期ファイルの完了モードは 0 の指定で既存状態を保つ。1、2、3 の指定は 87 を返し、現在のシグナルだけを解除する。重複ハンドル間では同じファイル状態を参照する。スロットを閉じて開き直した場合やオーバーラップ I/O は別のケースとして検査する。
+
+### クリップボードの形式と所有権を比較する試験（2026-12-30）
+
+Windows 11 向けに [Clipboard Formats](https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats)、[定義済み形式](https://learn.microsoft.com/en-us/windows/win32/dataxchg/standard-clipboard-formats)、[RegisterClipboardFormatW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerclipboardformatw)、[GetClipboardFormatNameW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboardformatnamew)、[GetClipboardOwner](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclipboardowner)、[GetOpenClipboardWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getopenclipboardwindow)、[GetUpdatedClipboardFormats](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getupdatedclipboardformats) を確認した。
+
+`tools/abi-probe clipdict clipmeta cliptext clipblob clipupdate` は手書きの宣言と自作 C だけを既存の LLVM 18.1.3 で生成する。`clipdict` は自分で登録した英字名・日本語名の再取得を検査する。残る 4 種はテスト用ウィンドウで開いて空にし、試験データを置いてから、形式の順序、文字変換、複数のバイナリ形式、更新一覧の容量を記録する。ウィンドウは自分のものか、登録形式は同じかを比較し、ハンドルの絶対値は記録しない。
+
+Windows では `tests/record-reference.ps1` の `-DisposableClipboard` を明示した使い捨ての参照環境だけを対象にする。既存の内容は破棄される。個人のデスクトップでは実行しない。開き直した後は自分が所有していることを検査してからデータを読み取る。先に参照試験を追加し、互換層での実測と区別する。
