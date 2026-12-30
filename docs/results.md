@@ -3690,3 +3690,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `tools/abi-probe normreserved normshort normtail normmixed` は前回と同じ LLVM 18.1.3 と自作の宣言・DEF を用いる。いずれも Normaliz と Kernel32 に計 7 関数だけをインポートする。手元の双方の PE で追加の 90、90、90、92 項目が一致した。これは Windows 11 の結果に含めない。
 
 `87f9a852` の手元の最適化ビルドで `tests/clipboard-formats`、`tests/shared`、`tests/file-ranges`、`tests/normalization`、`tests/system-services` と `tools/unit` の 68 種を確認した。`a177e194` では以前失敗した [Linux x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994184) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994725) の CI も成功した。
+
+### 読み取り競合時の完了状態（2026-12-30）
+
+[1 回目の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52732046487/job/163203742457) と [2 回目](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52733000639/job/163206994677) で `ntoffset` の 94 項目は一致した。初回のジョブは別試験 `editclimit` で失敗した。以前の実装は競合した読み取りでも 259 と直前の値 66 を返していた。修正後、手元の Linux x86-64 で x64・ARM64 ともに全 94 項目が両記録に一致した。`tests/file-ranges` で再現する。
+
+同じ参照機の `ntconflict` と `ntcompletion` には、状態欄の上位 32 ビットや末尾位置に関する差が残る。上位が 0 になる場合と書き込み前の値が残る場合があり、一律に上書きする変更は見送った。追加の観測用 PE 5 種、計 464 項目は手元の両形式で一致。`tools/abi-probe ntcursor ntwarm ntblocks ntresult nteofwin` は審査済み LLVM 18.1.3、手書きの宣言と DEF、テスト専用のファイルのみを使用した。Microsoft 製のコード・素材や外部ライブラリの追加はない。

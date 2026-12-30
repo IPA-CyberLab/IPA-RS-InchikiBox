@@ -3515,3 +3515,11 @@ Windows では `tests/record-reference.ps1` の `-DisposableClipboard` を明示
 元の UTF-16 単位位置と並べ替え順を各 16 ビットで保つ。結合クラス順に安定に並べた順列を巡回ごとに適用し、合成可能な文字を畳む。容量に収まらなかった位置を求めた後、その作業領域を UTF-16 の出力に再使用する。入力長の上限 65,536、分解時の上限 32,768 スカラー、作業領域 256 KiB は据え置き。単体試験では上限まで逆順の結合クラスを交互に置き、同クラス内の入力位置の順序も検査した。
 
 補助文字の上位サロゲートで途切れる場合と、U+FFFE・U+FFFF を含む入力のエラー位置を検査する。先頭側で正規形でないと判定できる場合、後続の不正な UTF-16 で [IsNormalizedString](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-isnormalizedstring) の最終エラーを上書きしない例がある。非文字の全範囲、出力が途中で並び替わる場合、長い互換分解については追加の自作試験 `normreserved`、`normshort`、`normtail`、`normmixed` でさらに照合する。
+
+### 同期ファイルに渡す OVERLAPPED と競合（2026-12-30）
+
+[ReadFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)、[WriteFile](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile)、[OVERLAPPED](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-overlapped) の Win32 オンライン仕様を参照した。構造体を渡すかどうかとファイルを非同期で開いたかどうかを区別する。システムが使う状態欄の値は公開仕様だけでは決められないため、構造体の副作用も観測する。
+
+同期ファイルの読み取りが範囲ロックで失敗した時は、仲介側からその条件を示す応答を返す。ReadFile 側は NTSTATUS 0xc0000054 と完了バイト数 0 をそれぞれ 64 ビットの Internal と InternalHigh に書き、Win32 エラーは 33 を保つ。書き込みを拒否した場合や非同期ハンドルでの拒否、無効なハンドルは別に扱う。ハンドルの状態は仲介側で確定する。呼び出し元が渡した構造体のアドレスを仲介側で参照しない。
+
+`ntcursor`、`ntwarm`、`ntblocks` は同じ 10 バイトの自作ファイルを使い、明示位置、同じ範囲の繰り返し、ロックを順に変える。`ntresult` と `nteofwin` は Win32 でも待ち時間なしで結果を照会する。観測用の状態欄の上位 32 ビットをアプリの利用条件にはしない。

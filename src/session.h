@@ -774,6 +774,8 @@ static void disk_io(unsigned owner, Handle *o, Message *msg) {
             // A synchronous read completes, a rejected write does not.
             o->cursor->offset = pos;
             o->cursor->completed = reading;
+            if (reading)
+                msg->c = DiskReadConflict;
         }
         msg->error = 33;
         return;
