@@ -6,6 +6,7 @@ case "${1:-}" in
     --folio) prefix=folio-; rounds=32;;
     --tray) prefix=tray-; rounds=32;;
     --inkpad) prefix=inkpad-; rounds=32;;
+    --worklog) prefix=worklog-; rounds=32;;
     --kanban) prefix=kanban-; rounds=32;;
     *) exit 2;;
 esac

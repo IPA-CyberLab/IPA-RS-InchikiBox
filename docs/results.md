@@ -3970,3 +3970,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 |`tools/unit` の `watch`、`mailbox`|同じ枠番号の所有者、権限、不正な要求、通知の保持、期限後の信号、全 8 枠使用中の配送|手元で成功|
 
 修正後の最適化ビルドで上記に加えて `thread-stacks thread-copies many-waiters wait-packets event-logs service-notices system-services install-requirements` と APC・入出力等の抜粋 108 記録を確認。`pooltimer`、`pooltiming` は両 PE 各 8 回の再試験も通った。単体試験は全 69 組が成功した。
+
+### 作業記録の対話と再接続
+
+`tools/host && tools/unit && tools/profile --worklog` で起動、接続待機、操作、切断待機、再接続を測定する。ログの 2 行目以降はコミット、ホスト、セッション数、区間、経過 ns、合算 CPU tick、毎秒 tick 数、終了時合算 RSS と PSS（KiB）、入力件数、中央値・95 パーセンタイル・最大遅延（ns）。取得できない値は空欄。CPU とメモリには中継、仲介と各 PE の実行プロセスを含む。RSS には共有ページの重複がある。複数セッションの起動と再接続の値は全組の完了まで。CPU tick が 0 の区間は測定分解能を考慮する。
+
+手元の x86-64 Linux で実装時に 4 回、毎回 1 組 32 件と 2 組計 64 件の画面変化を確認した。全 12 セッションで再接続時の最終表示と、その後に保存した直近 16 件の全バイトが一致した。`tests/worklog-ui` の再起動 4 通りと既存の 5 種類の `tools/profile` の動作も確認。物理ホスト、外部ネットワーク越し、顧客間の隔離全体は未検証。

@@ -116,6 +116,7 @@ tests/install-deskpack
 tests/kanban-ui installed
 tools/profile --kanban
 tools/profile --inkpad
+tools/profile --worklog
 ```
 
 [4 プロセスの試験](tests/quartet/client.c) は共有メモリ、アトミック更新、イベント待機、個別の起動引数を検査します。[画面の試験](tests/kanban-ui) は 20 種類の画像と 472 バイトの保存内容を照合します。端末を切断したままの待機と、全プロセス終了後の再読込も区別します。 [性能測定](tests/profile.c) はカードを 32 回移し、移動元と移動先の画面更新が揃うまでの時間と、1・2 セッションの CPU・メモリを記録します。
@@ -594,5 +595,7 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 `tools/host && tests/install-cache && tests/install-cache --limit` は、導入媒体を取り外してから同じ製品を x64 と ARM64 の両方から開きます。自作のサービス MSI だけを使い、上限は 256 MiB です。`MSI reopen` に PE と媒体のハッシュ、照会実行時の経過時間、CPU 時間、ピークメモリを記録します。`MSI cache` は導入時の計測です。
 
 [作業記録](docs/rdp.md#作業記録) は x64 の入力画面と ARM64 の履歴画面を同じデスクトップで動かします。`tools/rdp-start new worklog` で開き、短い日本語の本文を Enter で送信します。右で Ctrl+S を押すと直近 16 件までを保存できます。開発時の `tests/worklog-ui` は起動順と両 PE の役割も交換して、再起動後に保存した履歴を検査します。
+
+`tools/profile --worklog` は作業記録の起動から再接続までを 1 組と 2 組で計測します。2 組目では入力と履歴の CPU を交換します。1 組 32 回、日本語 8 文字を送って両窓の更新を待ち、再接続後に保存した 16 件を照合します。操作の計測区間は同一 Linux ホスト上の表示クライアントから画面を受け取るまでです。
 
 `tools/host && tests/service-notices && tests/service-catalog && tests/install-requirements` で、ゲストのサービス状態、登録と最終削除の通知、自作 MSI の確定と取消を検査します。すべて個別の試験セッションで実行します。

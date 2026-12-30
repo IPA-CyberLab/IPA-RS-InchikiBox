@@ -6,6 +6,9 @@ case "${1:-}" in
     --inkpad)
         tools/preflight build/dirunit
         for app in letterbox inkpad inksetup; do (cd "tests/$app" && sha256sum -c --quiet SHA256SUMS); done;;
+    --worklog)
+        tools/preflight build/dirunit
+        (cd tests/worklog && sha256sum -c --quiet SHA256SUMS);;
     --kanban)
         tools/preflight build/dirunit
         (cd tests/kanban && sha256sum -c --quiet SHA256SUMS);;
@@ -24,7 +27,7 @@ cleanup() {
         if [[ -S $dir/display ]]; then unlink "$dir/display"; fi
         if [[ -f $dir/tray.ibs ]]; then unlink "$dir/tray.ibs"; fi
         if [[ -f $dir/work.ibs ]]; then unlink "$dir/work.ibs"; fi
-        for file in notes.ibs Inbox.exe 'Note Pad.exe'; do
+        for file in log.ibs notes.ibs Inbox.exe 'Note Pad.exe'; do
             if [[ -f $dir/$file ]]; then unlink "$dir/$file"; fi
         done
         rmdir "$dir"
@@ -50,6 +53,12 @@ for n in 1 2; do
             build/inchiki --state-scope "$scope" --state "$dir/notes.ibs" \
                 --args "$role" "tests/inksetup/$right.exe"
         done
+    elif [[ ${1:-} == --worklog ]]; then
+        for dir in "${dirs[@]}"; do
+            scope=profile/east
+            if [[ $dir == "$tmp/b" ]]; then scope=profile/west; fi
+            build/inchiki --state-scope "$scope" --create-state "$dir/log.ibs"
+        done
     elif [[ ${1:-} == --kanban ]]; then
         for dir in "${dirs[@]}"; do
             build/inchiki --create-state "$dir/work.ibs"
@@ -63,7 +72,7 @@ for n in 1 2; do
         done
     fi
     limit=25
-    if [[ ${1:-} == --inkpad ]]; then limit=60; fi
+    if [[ ${1:-} == --inkpad || ${1:-} == --worklog ]]; then limit=60; fi
     timeout "$limit" build/profile "$@" "${dirs[@]}" | sed "s/^/$commit\t$host\t/"
     if [[ ${1:-} == --inkpad ]]; then
         for dir in "${dirs[@]}"; do
@@ -71,6 +80,13 @@ for n in 1 2; do
             if [[ $dir == "$tmp/b" ]]; then scope=profile/west expected=InkInstalledWest; fi
             build/dirunit --state-scope "$scope" "$expected" "$dir/notes.ibs"
             unlink "$dir/notes.ibs"
+        done
+    elif [[ ${1:-} == --worklog ]]; then
+        for dir in "${dirs[@]}"; do
+            scope=profile/east expected=WorklogEast
+            if [[ $dir == "$tmp/b" ]]; then scope=profile/west expected=WorklogWest; fi
+            build/dirunit --state-scope "$scope" "$expected" "$dir/log.ibs"
+            unlink "$dir/log.ibs"
         done
     elif [[ ${1:-} == --kanban ]]; then
         for dir in "${dirs[@]}"; do

@@ -1341,3 +1341,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 スレッドプールの時計待機と `tests/pooltimer`、`tests/pooltiming` は自作 MIT。既存の Ubuntu LLVM 18.1.3、CRT なし。両 ISA でそれぞれ 17 インポートを自作 DEF に照合した。Windows 比較には無名イベントと自プロセスのタイマーだけを扱う `pooltimer` を使う。第三者ソース、タイマーライブラリ、生成物への外部コードの追加はない。
 
 スレッドプール待機と `tests/poolwait`、`tests/poolpeer`、`tests/poolcancel` は自作 MIT。Ubuntu LLVM 18.1.3 で CRT なしの PE を生成し、両 ISA でそれぞれ 17、21、16 インポートを自作 DEF と照合した。Windows 参照側は自プロセス内の無名オブジェクトだけを扱う。サービスと組み合わせる `poolpeer` は本ランタイム用。追加の依存や第三者素材はない。
+
+作業記録の計測と保存内容の検査は既存の自作 MIT の Linux 側試験コードを拡張した。自作の `tests/worklog` の PE と既存の表示用フォントをそのまま使用。試験専用の Linux プログラムは顧客向け成果物に含めない。新規依存なし。

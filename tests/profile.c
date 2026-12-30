@@ -11,7 +11,7 @@ typedef struct {
     int measured, rss_ok, pss_ok;
 } Sample;
 enum { Rounds = 128, FolioRounds = 32 };
-static int tray, kanban, inkpad;
+static int tray, kanban, inkpad, worklog;
 static unsigned workers(void) {
     return kanban ? 4 : 2;
 }
@@ -268,8 +268,35 @@ static void note_open(Seat *s) {
     }
     die("document editor not ready");
 }
+// Both the editor's "last sent" and the newest row in the viewer must
+// contain the new first character. The row's severity changes on every
+// input, including across two complete turns of the sixteen-entry log.
+static void log_frame(Seat *s, unsigned n, int saved) {
+    unsigned rain = (n - 1 + (s != seats)) & 1;
+    static const u32 bands[] = {0xd9f3e9, 0xffefd1, 0xffe2e2};
+    for (unsigned frame_no = 0; frame_no < 48; frame_no++) {
+        receive(s);
+        if (rgb(44, 54) != 0x172f43 || rgb(503, 54) != 0x172f43 || rgb(42, 222) != 0x25579d)
+            continue;
+        if (!n) {
+            if (rgb(480, 300) == 0xdce5ef && rgb(580, 141) == 0xf4f7fb)
+                return;
+        } else if (rgb(480, 300) == 0x25579d && rgb(580, 141) == bands[n % 3] &&
+                   rgb(47, 293) == (rain ? 0xf4f7fb : 0x172f43) &&
+                   rgb(40, 294) == (rain ? 0x172f43 : 0xf4f7fb) &&
+                   rgb(640, 139) == (rain ? 0xdfeaff : 0x172f43) &&
+                   rgb(637, 140) == (rain ? 0x172f43 : 0xdfeaff) &&
+                   (!saved || rgb(562, 338) == 0x172f43))
+            return;
+    }
+    die("work log update did not reach both windows");
+}
 static void attach(Seat *s, int first) {
     s->fd = endpoint(s->dir, 0);
+    if (worklog) {
+        log_frame(s, first ? 0 : FolioRounds, 0);
+        return;
+    }
     if (inkpad) {
         if (first)
             note_open(s);
@@ -309,7 +336,21 @@ static void launch(Seat *s, char *dir) {
         char state[256], inbox[256], editor[256];
         char *argv[32] = {"build/seat", "--notify"};
         unsigned n = 2;
-        if (kanban) {
+        if (worklog) {
+            argv[n++] = "--workspace";
+            argv[n++] = "--interactive";
+            argv[n++] = "--process-args";
+            argv[n++] = "1";
+            argv[n++] = "1";
+            argv[n++] = "--process-args";
+            argv[n++] = "2";
+            argv[n++] = "2";
+            argv[n++] = "--state-scope";
+            argv[n++] = s == seats ? "profile/east" : "profile/west";
+            if (length(dir) + sizeof "/log.ibs" > sizeof state)
+                die("state path");
+            append(append(state, dir), "/log.ibs");
+        } else if (kanban) {
             static char ids[][2] = {"1", "2", "3", "4"};
             argv[n++] = "--workspace";
             argv[n++] = "--interactive";
@@ -358,16 +399,20 @@ static void launch(Seat *s, char *dir) {
         argv[n++] = dir;
         argv[n++] = "build/inchiki";
         if (wide_screen) {
-            argv[n++] = inkpad   ? inbox
-                        : kanban ? "tests/kanban/x86_64.exe"
-                        : tray   ? "tests/tray/x86_64.exe"
-                                 : "tests/folio/x86_64.exe";
-            argv[n++] = inkpad   ? editor
-                        : kanban ? "tests/kanban/aarch64.exe"
-                        : tray   ? "tests/tray/aarch64.exe"
-                                 : "tests/folio/aarch64.exe";
+            argv[n++] =
+                worklog  ? (s == seats ? "tests/worklog/x86_64.exe" : "tests/worklog/aarch64.exe")
+                : inkpad ? inbox
+                : kanban ? "tests/kanban/x86_64.exe"
+                : tray   ? "tests/tray/x86_64.exe"
+                         : "tests/folio/x86_64.exe";
+            argv[n++] =
+                worklog  ? (s == seats ? "tests/worklog/aarch64.exe" : "tests/worklog/x86_64.exe")
+                : inkpad ? editor
+                : kanban ? "tests/kanban/aarch64.exe"
+                : tray   ? "tests/tray/aarch64.exe"
+                         : "tests/folio/aarch64.exe";
             argv[n++] = "fonts/IB16.ibf";
-            if (tray || kanban || inkpad) {
+            if (tray || kanban || inkpad || worklog) {
                 argv[n++] = "--state";
                 argv[n++] = state;
             }
@@ -406,7 +451,11 @@ static void report(const char *phase, u64 elapsed, Sample before, Sample after, 
     char row[320], *p = number(row, count);
     *p++ = '\t';
     if (wide_screen)
-        p = append(p, inkpad ? "inkpad-" : kanban ? "kanban-" : tray ? "tray-" : "folio-");
+        p = append(p, worklog  ? "worklog-"
+                      : inkpad ? "inkpad-"
+                      : kanban ? "kanban-"
+                      : tray   ? "tray-"
+                               : "folio-");
     p = append(p, phase);
     *p++ = '\t';
     p = number(p, elapsed);
@@ -535,6 +584,36 @@ static void board_activity(void) {
     u64 elapsed = time_ns() - t;
     report("interactive", elapsed, before, sample(1), times, count * FolioRounds);
 }
+// Measure F2, eight UTF-16 code units and Enter through the event-log
+// reader's repaint. Each session starts with a different string.
+static void log_activity(void) {
+    static const unsigned short messages[][9] = {u"東京行きの準備中", u"雨のため予定変更"};
+    u64 times[2 * FolioRounds];
+    Sample before = sample(0);
+    u64 t = time_ns();
+    for (unsigned i = 0; i < FolioRounds; i++) {
+        u64 start[2];
+        for (unsigned j = 0; j < count; j++) {
+            u8 batch[36] = {0, 113, [34] = 0, 13};
+            const unsigned short *text = messages[(i + j) & 1];
+            for (unsigned k = 0; k < 8; k++) {
+                batch[2 + k * 4] = 0xc0;
+                batch[4 + k * 4] = (u8)text[k];
+                batch[5 + k * 4] = (u8)(text[k] >> 8);
+            }
+            start[j] = time_ns();
+            if (io(SendTo, seats[j].fd, batch, sizeof batch) != sizeof batch)
+                die("append work log entry");
+        }
+        for (unsigned k = 0; k < count; k++) {
+            unsigned j = (i + k) % count;
+            log_frame(seats + j, i + 1, 0);
+            times[i * count + j] = time_ns() - start[j];
+        }
+    }
+    u64 elapsed = time_ns() - t;
+    report("interactive", elapsed, before, sample(1), times, count * FolioRounds);
+}
 static void activity(void) {
     unsigned rounds = wide_screen ? FolioRounds : Rounds;
     u64 times[2 * Rounds];
@@ -570,9 +649,11 @@ void boot(long *a) {
     tray = a[0] > 1 && equal((char *)a[2], "--tray");
     kanban = a[0] > 1 && equal((char *)a[2], "--kanban");
     inkpad = a[0] > 1 && equal((char *)a[2], "--inkpad");
-    wide_screen = inkpad || kanban || tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
+    worklog = a[0] > 1 && equal((char *)a[2], "--worklog");
+    wide_screen =
+        worklog || inkpad || kanban || tray || (a[0] > 1 && equal((char *)a[2], "--folio"));
     if (a[0] < 2 + wide_screen || a[0] > 3 + wide_screen)
-        die("profile [--folio|--tray|--kanban|--inkpad] DIR [DIR]");
+        die("profile [--folio|--tray|--kanban|--inkpad|--worklog] DIR [DIR]");
     count = a[0] - 1 - wide_screen;
     long *env = a + 2 + a[0];
     while (*env)
@@ -595,7 +676,9 @@ void boot(long *a) {
     }
     report("startup", elapsed, (Sample){0}, sample(1), 0, 0);
     idle("connected");
-    if (inkpad)
+    if (worklog)
+        log_activity();
+    else if (inkpad)
         note_activity();
     else if (kanban)
         board_activity();
@@ -614,8 +697,15 @@ void boot(long *a) {
     report("reconnect", elapsed, before, sample(1), 0, 0);
     for (unsigned i = 0; i < count; i++) {
         Seat *s = &seats[i];
+        if (worklog) {
+            // Click Save at (539,308) after the reconnect measurement.
+            u8 save[] = {129, 66, 27, 52, 129, 67, 27, 52};
+            if (io(SendTo, s->fd, save, sizeof save) != sizeof save)
+                die("save work log");
+            log_frame(s, FolioRounds, 1);
+        }
         send_key(s, 0, 27);
-        if (!tray && !kanban && !inkpad)
+        if (!tray && !kanban && !inkpad && !worklog)
             send_key(s, 1, 27);
         else {
             while (io(Read, s->fd, frame, sizeof frame) > 0) {

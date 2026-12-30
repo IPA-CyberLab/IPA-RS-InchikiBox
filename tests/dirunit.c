@@ -664,6 +664,9 @@ void boot(long *args) {
         verify_appdesk((const char *)args[3], 7);
     else if (args[0] == 3 && argument((const char *)args[2], "Worklog"))
         verify_worklog((const char *)args[3]);
+    else if (args[0] == 3 && (argument((const char *)args[2], "WorklogEast") ||
+                              argument((const char *)args[2], "WorklogWest")))
+        verify_timed_log((const char *)args[3], argument((const char *)args[2], "WorklogWest"));
     else if (args[0] == 3 && argument((const char *)args[2], "Daybook"))
         verify_daybooks((const char *)args[3], 0);
     else if (args[0] == 3 && argument((const char *)args[2], "DaybookEast"))

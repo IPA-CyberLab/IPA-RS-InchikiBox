@@ -309,6 +309,7 @@ tools/profile --folio | tee build/folio-profile.tsv
 tools/profile --tray | tee build/tray-profile.tsv
 tools/profile --kanban | tee build/kanban-profile.tsv
 tools/profile --inkpad | tee build/inkpad-profile.tsv
+tools/profile --worklog | tee build/worklog-profile.tsv
 tools/composition-usage | tee build/composition.tsv
 tools/composition-records local "$(git rev-parse HEAD)" build/composition.tsv
 tests/composition-records
