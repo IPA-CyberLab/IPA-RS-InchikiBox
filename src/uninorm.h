@@ -159,25 +159,42 @@ static void norm_order(Normalization *work, unsigned n) {
         }
     }
 }
-static unsigned norm_finish(Normalization *work, unsigned n, int compose) {
+// A mark from a later input scalar can combine before an earlier accent
+// and then absorb it. Retain the intermediate starter only for callers
+// observing the space used by this final reordering.
+typedef struct {
+    u32 base, accent;
+    unsigned at, origin;
+} NormShift;
+static unsigned norm_compact(Normalization *work, unsigned n, int compose, NormShift *shift) {
     u32 *s = work->points;
     norm_order(work, n);
-    unsigned starter = n, last = 0, written = 0;
+    unsigned starter = n, last = 0, written = 0, origin = 0;
+    if (shift)
+        *shift = (NormShift){0};
     for (unsigned i = 0; i < n; i++) {
         u32 cp = s[i] & ScalarMask;
         unsigned c = s[i] >> 24;
         if (compose && starter != n && (!last || last < c)) {
             u32 combined = norm_pair(s[starter], cp);
             if (combined) {
+                if (shift && c && origin > work->source[i])
+                    *shift = (NormShift){s[starter], cp, starter, origin};
+                origin = work->source[i];
                 s[starter] = combined;
                 continue;
             }
         }
-        if (!c)
+        if (!c) {
             starter = written;
+            origin = work->source[i];
+        }
         last = c;
         work->source[written] = work->source[i];
         s[written++] = cp;
     }
     return written;
+}
+static unsigned norm_finish(Normalization *work, unsigned n, int compose) {
+    return norm_compact(work, n, compose, 0);
 }

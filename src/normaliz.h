@@ -30,16 +30,25 @@ static unsigned norm_measure(const Normalization *work, unsigned n) {
 }
 // Replay only an already validated prefix. The full expansion fit in
 // the fixed workspace, so no prefix can exceed it.
-static unsigned norm_composed_prefix(Normalization *work, const u8 *src, unsigned end, u32 form) {
+static unsigned norm_composed_prefix(Normalization *work, const u8 *src, unsigned end, u32 form,
+                                     NormShift *shift) {
     unsigned n = 0;
     for (unsigned i = 0; i < end;) {
-        unsigned used = 0;
+        unsigned used = 0, before = n;
         u32 cp = decode_utf16(src + 2 * i, end - i, &used);
         if (cp == ~0u || !norm_expand(work->points, &n, cp, form >= 5))
             fail("invalid normalization prefix", i);
+        for (unsigned j = before; j < n; j++)
+            work->source[j] = i;
         i += used;
     }
-    return norm_finish(work, n, 1);
+    return norm_compact(work, n, 1, shift);
+}
+// With an intervening re-composition, Win32 temporarily needs one more
+// UTF-16 unit. Only a shift at the end of the prefix can reach its bound.
+static int norm_last_shift(const Normalization *work, const NormShift *shift, unsigned end) {
+    return shift->accent && shift->origin + 1 == end && norm_width(shift->accent) == 1 &&
+           norm_width(shift->base) == norm_width(work->points[shift->at]);
 }
 static unsigned norm_short_composed(Normalization *work, const u8 *src, unsigned length, u32 form,
                                     unsigned capacity, unsigned *prefix) {
@@ -56,18 +65,24 @@ static unsigned norm_short_composed(Normalization *work, const u8 *src, unsigned
                 break;
             mid = lo + 2;
         }
-        unsigned count = norm_composed_prefix(work, src, mid, form);
+        unsigned count = norm_composed_prefix(work, src, mid, form, 0);
         if (norm_measure(work, count) > capacity)
             hi = mid;
         else
             lo = mid;
     }
-    unsigned count = norm_composed_prefix(work, src, lo, form);
+    NormShift shift;
+    unsigned count = norm_composed_prefix(work, src, lo, form, &shift);
     // Even when the previous scalar filled the buffer, the retry
     // estimate counts the trail unit of a supplementary input.
     *prefix = lo + (hi - lo == 2);
     if (norm_measure(work, count) < capacity)
-        return norm_composed_prefix(work, src, hi, form);
+        return norm_composed_prefix(work, src, hi, form, 0);
+    if (norm_last_shift(work, &shift, lo)) {
+        *prefix = shift.origin;
+        work->points[shift.at] = shift.base;
+        return count;
+    }
     // A mark can replace a higher-class accent on the last starter
     // in place. When its displaced accents no longer fit, they are
     // not recomposed, and previously written trailing marks stay put.
@@ -155,7 +170,9 @@ static u32 normalization_api(int check, const u64 *args) {
             break;
         i += consumed;
     }
-    n = norm_finish(work, n, form & 1);
+    NormShift shift = {0};
+    n = reordered ? norm_compact(work, n, 1, &shift) : norm_finish(work, n, form & 1);
+    unsigned residue = 0;
     if (!check && (form & 1)) {
         for (unsigned i = 0; i < n; i++) {
             unsigned width = norm_width(work->points[i]);
@@ -169,6 +186,19 @@ static u32 normalization_api(int check, const u64 *args) {
                 break;
             }
             used += width;
+        }
+        if (!clipped && norm_last_shift(work, &shift, valid)) {
+            if (used == (unsigned)capacity) {
+                work->points[shift.at] = shift.base;
+                clipped = 1;
+                prefix = shift.origin;
+            } else {
+                // Re-composition contracts the output. The last unit
+                // temporarily written by the shift remains observable.
+                residue = shift.at + 1 == n ? shift.accent : work->points[n - 1];
+                if (residue > 0xffff)
+                    residue = 0xdc00 | (residue & 1023);
+            }
         }
     }
     // Ordering is finished. Each scalar needs at most two UTF-16 units.
@@ -187,6 +217,12 @@ static u32 normalization_api(int check, const u64 *args) {
         return invalid == length ? 1 : error(1113);
     }
     unsigned written = units < (unsigned)capacity ? units : (unsigned)capacity;
+    if (residue) {
+        // One displaced BMP accent implies at least one contraction.
+        if (written >= (unsigned)capacity || written >= 2 * NormScalars)
+            fail("normalization temporary unit", written);
+        encode(buffer + 2 * written++, 2, residue);
+    }
     if (written) {
         if ((output >= input && output - input < 2 * length) ||
             (output < input && input - output < 2 * written))

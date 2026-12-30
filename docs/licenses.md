@@ -1319,3 +1319,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `src/screason.h`、`tests/screason`、関連する制御と試験は自作 MIT。上記の既存の Ubuntu LLVM 18.1.3 のみで x64 と ARM64 の試験用 PE を生成。自作 DEF で 2 DLL の 17 シンボルを検査した。SDK、CRT、イベントのメッセージ DLL や第三者サービスは含めない。追加依存なし。
 
 `PulseEvent`、`NotifyChangeEventLog` の実装、`tests/pulse`、`tests/logsource`、`tests/lognotify` は自作 MIT。既存の Ubuntu LLVM 18.1.3 で生成した両形式の試験 PE は、それぞれ自作 DEF の 11、9、18 シンボルだけをインポートする。Windows のサンプルコード、SDK やログは配布物に含まない。追加依存なし。
+
+`normspill` と `normlate` は自作 MIT の比較用 PE。既存の審査済み Ubuntu LLVM 18.1.3 で x64 と ARM64 を各 1 回生成し、自作の KERNEL32 と Normaliz の DEF から計 7 インポートを照合。比較した数値は自作プログラムの出力。Unicode 表や依存の更新はない。

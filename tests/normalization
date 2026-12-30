@@ -6,7 +6,7 @@ export LC_ALL=C
 tools/preflight build/inchiki
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-for suite in normforms normlimits normerrors normexports normspace normprefix normorder normretry normscale normreserved normshort normtail normmixed normastral normreorder normblock normreplace; do
+for suite in normforms normlimits normerrors normexports normspace normprefix normorder normretry normscale normreserved normshort normtail normmixed normastral normreorder normblock normreplace normstack normshift normtight normspare normchain; do
     (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
     for guest in x86_64 aarch64; do
         image=tests/$suite/$guest.exe

@@ -73,6 +73,23 @@ static void small(void) {
     Sequence nonstarter = {{0x0315, 0x0300, 0x0316, 0x0301}, 4};
     Sequence sorted = {{0x0316, 0x0300, 0x0301, 0x0315}, 4};
     compare(&nonstarter, &sorted);
+    // Each pair has the same composition. A newly inserted, earlier-class
+    // mark exposes an intermediate starter only in the second ordering.
+    for (unsigned reverse = 0; reverse < 2; reverse++) {
+        unsigned size = 0;
+        CHECK(norm_expand(work.points, &size, 'e', 0));
+        CHECK(norm_expand(work.points, &size, reverse ? 0x302 : 0x323, 0));
+        CHECK(norm_expand(work.points, &size, reverse ? 0x323 : 0x302, 0));
+        CHECK(size == 3);
+        for (unsigned i = 0; i < size; i++)
+            work.source[i] = i;
+        NormShift shift;
+        CHECK(norm_compact(&work, size, 1, &shift) == 1 && work.points[0] == 0x1ec7);
+        if (reverse)
+            CHECK(!shift.at && shift.origin == 2 && shift.base == 0x1eb9 && shift.accent == 0x302);
+        else
+            CHECK(!shift.accent);
+    }
     // Long reversed class runs, stably sorted at the exact workspace boundary.
     unsigned n = 0;
     for (unsigned i = 0; i < NormScalars; ++i)

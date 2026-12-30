@@ -3830,3 +3830,18 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 ### 2026-12-30 Windows 11 ARM64 の追加照合
 
 [20f18660 の Windows 11 ARM64 25H2 英語版 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52745153816/job/163247938202) の記録を各 PE の SHA-256 と照合した。`ntcoldclose ntzerofast ntgrow ntmode ntduppos` の 460 項目、`msiabsent msicodelen` の 174 項目、`normastral normreorder normblock normreplace` の 360 項目、`clipnotice clipcount` の 180 項目、計 13 本 1,174 項目が現行の期待記録と一致した。[別の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52751238142/job/163268450156) でもこの範囲は同じ。`tests/record-reference.ps1` の両参照環境で比較する。対象日本語版との一致は未確認。
+
+### 2026-12-30 正規化の途中経過と正確な容量
+
+手元の Linux x86-64 で `tools/host && tests/normalization` と同じ設定の最適化ビルドと最適化なしで両形式を実行した。`normstack normshift normtight normspare normchain` の既知の差は修正前の 39 項目から 0 になった。戻り値、最終エラー、残った文字と書き込み先の番兵を比較している。
+
+|比較先|照合できた正規化 PE|一致した項目|
+|---|---:|---:|
+|[Windows 11 ARM64 25H2 英語版 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52747235238/job/163254925263)|19|1,720|
+|[Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52751238142/job/163268450156)|22|1,990|
+
+この Windows 11 のジョブは `normtight normspare normchain` の追加前。別に `cliplate` の 88 項目は両参照環境で一致した。追加した `normspill normlate` は先行して手元の両 PE で 180 項目が一致。Windows 11 日本語版は未検証。`tests/unicode-conformance` で Unicode 17.0.0 の 20,034 行、400,680 変換、残る恒等変換 4,379,912 件に合格。`tools/host aarch64` と静的 ELF 監査にも合格し、手元での ARM64 ホスト実行は未検証。
+
+### 2026-12-30 コンソールの再照合
+
+[20f18660 の検証](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52745153816) を `tools/ci-log 52745153816 | tools/compare build/check-20f18660` で再現できる。今回、再取得時に通信が切れたため、成功した同一ジョブの取得済みログとジョブ情報を使って照合した。Linux の各ホスト × 各 PE で 88 回ずつ計 352 回、Windows 参照 104 回、共通入力の 208 組が一致した。クラウド CI の CPU 別結果であり、顧客の物理ホストや日本語版との比較は残る。
