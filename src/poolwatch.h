@@ -89,7 +89,20 @@ static u32 pool_watch_request(unsigned owner, Message *m, u64 (*clock)(void)) {
         m->value = 1;
         return 0;
     }
-    if (m->op == PoolWatchBind) {
+    if (m->op == PoolWatchDrop) {
+        // Validate the optional completion event on this channel before
+        // touching the registration. Its owner keeps it open until signalled.
+        if (m->a >= PoolWaitSlots || m->b || m->c)
+            return 87;
+        if (h) {
+            Handle *notify = lookup(owner, h);
+            if (!notify || !notify->sync || notify->sync->kind != OpenEvent)
+                return 6;
+            if (!(notify->rights & CanChange))
+                return 5;
+        }
+        h = 0;
+    } else if (m->op == PoolWatchBind) {
         if (m->a >= PoolWaitSlots || (!h && (m->b || m->c)))
             return 87;
     } else if (m->op != PoolWatchTake || h || m->a || m->b || m->c)

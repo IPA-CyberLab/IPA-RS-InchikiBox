@@ -4,6 +4,8 @@ enum { PoolWorkers = 2, PoolObjects = PoolWaitSlots, PoolQueue = 64 };
 typedef struct {
     u64 handle, routine, context, due, period;
     unsigned timer, timer_set, watch;
+    u64 source, completion;
+    u32 registered, repeat, interval;
     unsigned outstanding, associated, waiters, closing;
 } PoolWork;
 typedef struct {
@@ -26,10 +28,12 @@ static void pool_release(PoolWork *work) {
     // Disassociate releases waiters early, but not the object itself.
     if (!work->associated) {
         for (unsigned bits = work->waiters; bits; bits &= bits - 1)
-            resume_wait(&threads[__builtin_ctz(bits)], 0);
+            resume_wait(&threads[__builtin_ctz(bits)], work->registered);
         work->waiters = 0;
     }
     if (work->closing && !work->outstanding) {
+        if (work->completion && !sync_api(ApiSetEvent, (u64[]){work->completion, 0, 0, 0}))
+            fail("registered wait completion", last_error);
         Block *storage = by_handle(work->handle);
         if (!storage || storage->kind != WorkAllocation)
             fail("lost thread pool work object", work->handle);
@@ -39,16 +43,30 @@ static void pool_release(PoolWork *work) {
 }
 static PoolWork *pool_object(u64 handle) {
     for (unsigned i = 0; i < PoolObjects; i++)
-        if (handle && pool_objects[i].handle == handle && !pool_objects[i].closing)
+        if (handle && pool_objects[i].handle == handle && !pool_objects[i].closing &&
+            !pool_objects[i].registered)
             return pool_objects + i;
     fail("invalid or closed thread pool work", handle);
+}
+static PoolWork *new_pool_object(u64 routine, u64 context) {
+    for (unsigned i = 0; i < PoolObjects; i++) {
+        PoolWork *work = pool_objects + i;
+        if (work->handle)
+            continue;
+        Block *storage = allocate(32, WorkAllocation);
+        if (!storage)
+            break;
+        *work = (PoolWork){.handle = storage->handle, .routine = routine, .context = context};
+        return work;
+    }
+    return 0;
 }
 static void pool_assign(unsigned slot, PoolItem item) {
     GuestThread *t = threads + slot;
     pool_runs[slot] = (PoolRun){.item = item};
     t->start = item.routine;
     t->parameter = item.legacy ? item.context : pool_instances[slot];
-    t->second = item.legacy ? 0 : item.context;
+    t->second = item.legacy ? item.wait_result == WaitTimedOut : item.context;
     t->third = item.work ? item.work->handle : 0;
     t->fourth = item.wait_result;
     t->next_job = t->started;
@@ -183,7 +201,12 @@ static u64 pool_on_return(unsigned id, const u64 *a) {
 }
 #include "pooltimer.h"
 #include "poolwaitapi.h"
+#include "regwait.h"
 static u64 pool_api(unsigned id, const u64 *a) {
+    if (id == ApiRegisterWaitForSingleObject || id == ApiRegisterWaitForSingleObjectEx)
+        return register_pool_wait(id, a);
+    if (id == ApiUnregisterWait || id == ApiUnregisterWaitEx)
+        return unregister_pool_wait(a[0], id == ApiUnregisterWaitEx ? a[1] : 0);
     if (id == ApiQueueUserWorkItem || id == ApiTrySubmitThreadpoolCallback ||
         id == ApiCreateThreadpoolWork || id == ApiCreateThreadpoolTimer ||
         id == ApiCreateThreadpoolWait) {
@@ -200,21 +223,12 @@ static u64 pool_api(unsigned id, const u64 *a) {
         if (id != ApiCreateThreadpoolWork && id != ApiCreateThreadpoolTimer &&
             id != ApiCreateThreadpoolWait)
             return pool_post((PoolItem){.routine = a[0], .context = a[1], .legacy = legacy});
-        for (unsigned i = 0; i < PoolObjects; i++) {
-            PoolWork *work = pool_objects + i;
-            if (work->handle)
-                continue;
-            Block *storage = allocate(32, WorkAllocation);
-            if (!storage)
-                break;
-            *work = (PoolWork){.handle = storage->handle,
-                               .routine = a[0],
-                               .context = a[1],
-                               .timer = id == ApiCreateThreadpoolTimer,
-                               .watch = id == ApiCreateThreadpoolWait};
-            return storage->handle;
-        }
-        return error(8);
+        PoolWork *work = new_pool_object(a[0], a[1]);
+        if (!work)
+            return error(8);
+        work->timer = id == ApiCreateThreadpoolTimer;
+        work->watch = id == ApiCreateThreadpoolWait;
+        return work->handle;
     }
     int timer = id == ApiSetThreadpoolTimer || id == ApiSetThreadpoolTimerEx ||
                 id == ApiIsThreadpoolTimerSet || id == ApiWaitForThreadpoolTimerCallbacks ||

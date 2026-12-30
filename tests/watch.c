@@ -495,6 +495,8 @@ static void test_pool_watch(void) {
         registration(1, PoolWatchBind, 2, restricted, ~0ul, 5);
         registration(0, PoolWatchBind, PoolWaitSlots, first, 0, 87);
         registration(0, PoolWatchBind, 2, 0, 1, 87);
+        registration(1, PoolWatchDrop, 2, other, 0, 5);
+        registration(0, PoolWatchDrop, 2, first, 1, 87);
         registration(1, PoolWatchTake, 0, other, 0, 87);
         Message malformed = {.op = PoolWatchBind, .a = 2, .n = 1};
         CHECK(pool_watch_request(1, &malformed, watch_now) == 87 && !malformed.n);
@@ -502,7 +504,7 @@ static void test_pool_watch(void) {
         CHECK(!o->signaled && o->refs == 4 - manual);
         Message q = registration(1, PoolWatchTake, 0, 0, 0, 0);
         CHECK(q.a == (manual ? 3 : 0) && !q.b && !q.c);
-        q = registration(1, PoolWatchBind, 2, 0, 0, 0);
+        q = registration(1, PoolWatchDrop, 2, restricted, 0, 0);
         CHECK(q.a == !manual && !q.b && !q.c);
         q = registration(0, PoolWatchBind, 2, 0, 0, 0);
         CHECK(!q.a && q.b == 1 && !q.c && o->refs == 3);
@@ -532,6 +534,7 @@ static void test_pool_watch(void) {
     u64 mutex = run(0, (Message){.op = OpenMutex}).value;
     CHECK(mutex);
     registration(0, PoolWatchBind, 0, mutex, 0, 50);
+    registration(0, PoolWatchDrop, 0, mutex, 0, 6);
     close_number(0, mutex);
     registration(0, PoolWatchBind, 0, mutex, 0, 6);
 }

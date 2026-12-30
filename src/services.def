@@ -1618,4 +1618,8 @@ SERVICE(SetThreadpoolWait, Kernel32, 3, PoolCall)
 SERVICE(SetThreadpoolWaitEx, Kernel32, 4, PoolCall)
 SERVICE(WaitForThreadpoolWaitCallbacks, Kernel32, 2, PoolCall)
 SERVICE(CloseThreadpoolWait, Kernel32, 1, PoolCall)
+SERVICE(RegisterWaitForSingleObject, Kernel32, 6, PoolCall)
+SERVICE(RegisterWaitForSingleObjectEx, Kernel32, 5, PoolCall)
+SERVICE(UnregisterWait, Kernel32, 1, PoolCall)
+SERVICE(UnregisterWaitEx, Kernel32, 2, PoolCall)
 #undef SERVICE

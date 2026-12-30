@@ -3722,3 +3722,11 @@ Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/ap
 `tools/profile --worklog` では既存の測定用 Linux プログラムがローカルの表示接続を使用する。役割 1 は最初のセッションで x64、次のセッションで ARM64。役割 2 はそれぞれ反対の ISA。F2、本文 8 文字と Enter を 1 組とし、2 セッションでは両方に送信してから読み取り順を交互にする。送信側の「直前の記録」と受信側の最新行で「東」と「雨」の画素、種類の色を検査する。更新のたびに値を変えて、直前のフレームを受け取った時点で計測を終えないようにした。
 
 セッションごとに逆の順で入力し、別の保存先とスコープを使用する。再接続時も 32 件目の表示を照合。再接続の時間を測った後で保存し、`build/dirunit` により 17～32 件目の連番、種別、本文、UTF-16LE の BOM、タブと CRLF を全バイト照合する。計測対象はローカルの表示経路。WAN や RDP クライアントでの応答、顧客ごとの隔離の証明、Kubernetes での上限は別の評価を要する。
+
+### RegisterWaitForSingleObject の登録寿命
+
+2026-12-30 に Win32 の [通常登録](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-registerwaitforsingleobject)、[ハンドルを返す Ex 版](https://learn.microsoft.com/en-us/windows/win32/sync/registerwaitforsingleobjectex)、[コールバックの引数](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/ms687066%28v%3Dvs.85%29)、[解除](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-unregisterwait)、[完了待機を伴う解除](https://learn.microsoft.com/en-us/windows/win32/api/threadpoollegacyapiset/nf-threadpoollegacyapiset-unregisterwaitex) を確認。対象は Windows 11、引数の定義には旧 API の公開資料も参照。
+
+既定の作業スレッドを再利用し、第 1 引数にコンテキスト、第 2 引数に時間切れを示す BOOLEAN を渡す。通常登録では通知を回収してから前回と同じ間隔で再登録する。回収中に信号状態が続くと同じ登録だけを繰り返し読むため、再登録はその回の通知をすべて読んだ後に行う。`WT_EXECUTEONLYONCE` は再登録を行わず、明示的な解除まで登録ハンドルを保持する。
+
+同期解除は関連する処理がすべて戻った時点で呼び出し元に成功を返す。非同期解除時の実行中、投入済みの処理は残り、この場合は `ERROR_IO_PENDING` を返す。完了通知に指定されたイベントの種別と変更権限を先に仲介側で検査する。登録されたオブジェクトの残数がゼロになった時にだけ通知する。呼び出し元は通知までイベントを閉じない。待機専用スレッドでの実行とトークン継承は未対応。常に信号状態の対象や 0 ミリ秒での反復は有限キューを使い切る場合があり、上限到達時は診断して停止する。

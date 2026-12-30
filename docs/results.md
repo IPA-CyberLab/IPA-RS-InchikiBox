@@ -3976,3 +3976,11 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `tools/host && tools/unit && tools/profile --worklog` で起動、接続待機、操作、切断待機、再接続を測定する。ログの 2 行目以降はコミット、ホスト、セッション数、区間、経過 ns、合算 CPU tick、毎秒 tick 数、終了時合算 RSS と PSS（KiB）、入力件数、中央値・95 パーセンタイル・最大遅延（ns）。取得できない値は空欄。CPU とメモリには中継、仲介と各 PE の実行プロセスを含む。RSS には共有ページの重複がある。複数セッションの起動と再接続の値は全組の完了まで。CPU tick が 0 の区間は測定分解能を考慮する。
 
 手元の x86-64 Linux で実装時に 4 回、毎回 1 組 32 件と 2 組計 64 件の画面変化を確認した。全 12 セッションで再接続時の最終表示と、その後に保存した直近 16 件の全バイトが一致した。`tests/worklog-ui` の再起動 4 通りと既存の 5 種類の `tools/profile` の動作も確認。物理ホスト、外部ネットワーク越し、顧客間の隔離全体は未検証。
+
+[15aeaea3 の手元の 1 回分](profile-worklog-15aeaea3.tsv) は x86-64 Linux 上で測定。操作遅延は 1 組で中央値 27.36 ms、95 パーセンタイル 38.69 ms、2 組で 34.12 ms と 70.55 ms。操作区間の合計 CPU 時間はそれぞれ 1.99 秒、3.33 秒、終了時 RSS の合計は 44,272 KiB、87,960 KiB。PSS は取得できなかった。再接続は 2.68 ms、4.97 ms。PE は [共通の 2 本](../tests/worklog/SHA256SUMS)。
+
+### 従来の待機登録
+
+[修正後の Windows Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52782011239/job/163373028364) は成功した。`poolwork`、`pooltimer`、`poolwait`、`poolcancel` がそれぞれ 18、28、26、20 項目、`timerdispatch` が 46 項目、各記録の残りを含めて手元と一致した。
+
+Linux x86-64 で `tools/host && tests/native-entrypoints --pool && tests/runtime-values`。`regwait` は追加前の両 ISA とも `RegisterWaitForSingleObject` の解決で停止した。同じ 2 本を使い、単発、即時と有限の期限、3 回の連続受信、実行中の登録解除、完了通知まで 30 項目が一致した。`regwaitlife` は同一のセマフォからの同時投入、2 件の完了を待つ同期解除、自己解除、未対応フラグ、16 枠の再利用で `JSR`、終了 0。両 PE × 2 本 × 実行系の最適化有無 × 12 回、計 96 回確認した。単体試験 5 組、最適化ビルドで関連 10 組と 110 記録も成功した。`regwait` の Windows 比較は未検証。
