@@ -4364,3 +4364,17 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 終了後と再起動後の各回、別プロセスで 1 件の登録、試験サービスなし（1060）、`GuestApp\机のメモ.txt` の 42 バイトを検査した。「一日の予定」「九時に集合」と空行を含む UTF-16LE の期待値は SHA-256 `752a8b846ec3ef63b2a83b239ee111923e0d016f81901b11a02fd9f68c47df20`。再読込だけの起動で保存領域のハッシュは不変。2 プロセスは同一セッション。複数顧客の同時操作と隔離、別の MSI、両物理ホスト、対象 Windows の結果は未検証。
 
 直前の `fd6fb11e` で [コンソール試験を再測定](console-fd6fb11e-local.tsv)。同じ手元のホストで `tools/cell x86_64 x86_64` と `tools/cell x86_64 aarch64` を各 88 件実行し、`tests/console-records` で照合。コマンド経過中央値は順に 22.57 / 22.24 ms、CPU 中央値はともに 30,000 µs、最大 RSS は 11,352 / 11,304 KiB。デスクトップの値は含まない。
+
+### サービスのない自作アプリの所要時間と RDP 操作
+
+[`fd6fb11e` の計測 36 件](applications-fd6fb11e.tsv) は `tests/install-application --measure` の各操作を 4 通りの ISA ペアで 1 回ずつ実行したもの。Linux の [ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52856054208) と手元の試験を別にした。`tests/application-records` が媒体と PE の SHA-256、標準出力、終了コード、全ペアを照合する。表は経過時間の中央値（ms）とコマンド単位の最大 RSS（KiB）。手元の値は前節の初回とは別の測定。
+
+| 実行環境 | 導入 | 保存 | 再読込 | 最大 RSS |
+|---|---:|---:|---:|---:|
+| GitHub Actions Linux x64 | 9.767 | 2.486 | 2.177 | 2,440 |
+| GitHub Actions Linux ARM64 | 6.233 | 1.906 | 1.484 | 2,316 |
+| 手元 Linux x64、gVisor | 156.660 | 79.728 | 35.875 | 16,472 |
+
+2026-12-30 に手元の Linux x64 で [RDP 試験](../tests/rdp/launch.cjs) の `paper` を実行。自作クライアントが専用の Unix ソケット上で TLS と RDP を通し、起動元の x64 PE と自作 MSI の ARM64 PE を操作した。Enter で起動、日本語 2 行、保存、接続を切って復帰、Ctrl+W、ボタンで再表示、終了、同じ保存先で再起動後の再読込が一致。終了後と再起動後のファイル内容を別の PE で確認し、再表示後は保存領域全体も同じ SHA-256 だった。接続情報は再起動時に更新された。`tools/rdp-hostname` による両 ISA からの照会でもデータは変化しなかった。
+
+この操作で外部に RDP ポートは開かない。標準 Windows クライアント、SSH で転送した場合の描画、ネットワーク遅延、物理機の性能、複数の顧客間の隔離は未検証。

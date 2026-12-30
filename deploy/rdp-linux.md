@@ -36,3 +36,7 @@ Linux の端末は開いたままにします。Windows では同梱の `Inchiki
 - `station.key` に対応する暗号化されていない PKCS#8 PEM のサーバー秘密鍵を 1 個だけ置きます。RSA 2048 ビット以上で公開指数 65537、または EC P-256、P-384 が対象です。認証局の秘密鍵は使いません。権限を制限できない環境ではこの方式を使わないでください。
 
 発行先は Windows から見た SSH のループバック転送先です。他のサービスや利用者と証明書や鍵を共有しないでください。鍵は配布物やゲストの保存先に入れません。起動時に読み取り、更新は起動し直して反映します。管理証明書で作成した保存先は `tools/rdp-start managed resume build/desk720.XXXXXXXX` で再開します。既定の保存先とは分けます。
+
+### 導入済みのメモ帳
+
+`tools/rdp-start new paper` は専用の保存領域を作り、自作 MSI から ARM64 のメモ帳を導入します。x64 の起動元で Enter を押すと開きます。Ctrl+S で保存し、Ctrl+W で閉じます。再起動時は最初に表示された `tools/rdp-start resume build/paper.XXXXXXXX` を実行してください。`new` を使うたびに別の保存先を作ります。Windows から開始する場合の指定は `-Desktop paper`、再開は `-Resume build/paper.XXXXXXXX` です。対象は同梱の自作アプリ 1 件です。

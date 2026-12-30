@@ -1419,3 +1419,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。サービスなしのマシン単位の導入、製品登録済みファイルの起動、[アプリ PE](../tests/msilinkapp) と [試験用 MSI の生成](../tests/msipkg/author.c) は自作 MIT。試験用 PE は自作 C と DEF を既確認の Ubuntu LLVM 18.1.3 で各 1 回生成し、2 DLL の 15 インポートを照合した。自作の CFB、MSZIP、アイコンと上記の PE で媒体を作り、試験時に生成する。第三者の PE、MSI、SDK、追加のランタイムは含まない。
 
 2026-12-30。メモ帳の配置試験は既存の自作 [notedesk](../tests/notedesk/SHA256SUMS) をそのまま使用。[起動ウィンドウ](../tests/msipaper)、自作の DLL インポート定義、CP932 の表示データ、ARM64 で 112 バイトの構造体コピーに使う [copy.c](../tests/msipaper/copy.c) は自作 MIT。既確認の Ubuntu LLVM 18.1.3 を使用し、生成した PE は x64 / ARM64 とも 6 DLL・45 インポート。CRT は含まない。変更した容量パーサーと中継オプションも自作。既存のフォントとライセンスは従来どおり。
+
+2026-12-30。RDP 用 `paper` に選択した [起動元](../tests/msipaper)、[メモ帳](../tests/notedesk)、[セットアップ](../tests/msisetup)、[システム試験 PE](../guest/system)、2 個の MSI は既審査の自作 MIT。Linux 配布物には対応する両 ISA のバイナリと照合値を収録。Windows 接続用には既存の自作 PowerShell の選択肢を追加した。新しい外部パッケージ、OS ファイル、クライアント本体の同梱はない。既存の Node.js、IB16、ホストツールの扱いは不変。

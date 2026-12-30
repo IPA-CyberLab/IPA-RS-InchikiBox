@@ -13,6 +13,7 @@ tools/preflight build/inchiki build/seat
 layout=--workspace mode=ephemeral display=display
 case "$profile" in
     notes)    suites=(inksetup letterbox inkpad) ;;
+    paper)    suites=(msipaper notedesk msisetup) ;;
     desk)     suites=(appdesk notedesk pocketcalc monthgrid) ;;
     desk720)  suites=(appdesk notedesk pocketcalc monthgrid)
               layout=--workspace-720 mode=ephemeral720 display=display720 ;;
@@ -29,6 +30,19 @@ esac
 for suite in "${suites[@]}"; do
     (cd "tests/$suite" && sha256sum -c --quiet --strict SHA256SUMS)
 done
+if [[ $profile == paper && $new == 1 ]]; then
+    (cd guest/system && sha256sum -c --quiet --strict SHA256SUMS)
+    # A release contains prebuilt media. Do not start a compiler in the
+    # launcher or manufacture replacement media when verification fails.
+    packages=build/msipaper
+    if [[ -f RELEASE.sha256 ]]; then packages=tests/msipaper; fi
+    [[ -d $packages && ! -L $packages ]]
+    for cpu in aarch64 x86_64; do
+        [[ -d $packages/$cpu && ! -L $packages/$cpu &&
+            -f $packages/$cpu/Files.msi && ! -L $packages/$cpu/Files.msi ]]
+    done
+    (cd "$packages" && sha256sum -c --quiet --strict -) <tests/msipaper/PACKAGES.sha256
+fi
 if ((new)); then volume=$(mktemp -d "build/$profile.XXXXXXXX"); fi
 if ((managed)); then
     mode=managed
@@ -42,13 +56,13 @@ elif [[ -e $volume/managed-tls || -L $volume/managed-tls ]]; then
     exit 1
 fi
 inchiki_rdp_scope
-state=(--state-scope "$scope" --state "$volume/session")
+state=("${quota[@]}" --state-scope "$scope" --state "$volume/session")
 entry=tools/rdp-notes
 if [[ -f RELEASE.sha256 ]]; then entry=tools/rdp-start; fi
 if ((managed)); then entry+=" managed"; fi
 printf 'RESUME %s resume %s\n' "$entry" "$volume"
 if ((new)); then
-    build/inchiki --state-scope "$scope" --create-state "$volume/session" 8<&- </dev/null >/dev/null
+    build/inchiki "${quota[@]}" --state-scope "$scope" --create-state "$volume/session" 8<&- </dev/null >/dev/null
 fi
 dir=$(mktemp -d build/rdp.XXXXXXXX)
 gateway= relay=
@@ -92,7 +106,7 @@ trap 'exit 130' INT TERM HUP
 socket=$(realpath -e "$dir")/rdp
 [[ $socket =~ ^/[a-zA-Z0-9_./-]+$ && ${#socket} -le 107 ]] ||
     { echo 'Use a shorter workspace path with SSH-safe characters' >&2; exit 1; }
-options=(--notify --state-scope "$scope" "$layout" --interactive)
+options=(--notify "${quota[@]}" --state-scope "$scope" "$layout" --interactive)
 run_guest() {
     build/inchiki "${state[@]}" "$@" 8<&- </dev/null >/dev/null
 }
@@ -104,6 +118,28 @@ case "$profile" in
         cp tests/inkpad/aarch64.exe "$dir/Note Pad.exe"
         images=("$dir/Inbox.exe" "$dir/Note Pad.exe")
         options+=(--defer-child --installed)
+        ;;
+    paper)
+        if ((new)); then
+            # The broker accepts exactly one private, read-only source.
+            install -m400 "$packages/aarch64/Files.msi" "$dir/Files.msi"
+            digest=
+            while read -r hash package; do
+                if [[ $package == aarch64/Files.msi ]]; then digest=$hash; fi
+            done <tests/msipaper/PACKAGES.sha256
+            [[ $digest =~ ^[0-9a-f]{64}$ ]]
+            printf '%s  %s\n' "$digest" "$dir/Files.msi" | sha256sum -c --quiet --strict -
+            build/inchiki "${state[@]}" --assign-msi '{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}' \
+                --msi-media "$dir/Files.msi" --install-application tests/msisetup/aarch64.exe \
+                guest/system/aarch64.exe 8<&- </dev/null >"$dir/result"
+            printf MsiInstallProduct=0 | cmp - "$dir/result"
+            unlink "$dir/Files.msi"
+            unlink "$dir/result"
+        fi
+        cp tests/msipaper/x86_64.exe "$dir/Home.exe"
+        cp tests/notedesk/aarch64.exe "$dir/メモ帳.exe"
+        images=("$dir/Home.exe" "$dir/メモ帳.exe")
+        options+=(--application-child --peer-image-dir GuestApp)
         ;;
     desk|desk720)
         # A fixed local allowlist. Only Home starts immediately. Each

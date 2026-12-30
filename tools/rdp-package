@@ -22,8 +22,12 @@ tools/rdp-audit >/dev/null
 tools/preflight "$(command -v clang)" "$(command -v ld.lld)"
 commit=$(git rev-parse --verify HEAD)
 cmp review.sha256 <(git show "$commit:review.sha256")
-suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels)
+suites=(inksetup letterbox inkpad almanac daybook appdesk notedesk pocketcalc monthgrid sticky traysetup tray stamp courier journal worklog iconarea winlabels msipaper msisetup)
 for suite in "${suites[@]}"; do (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS); done
+(cd guest/system && sha256sum -c --strict --quiet SHA256SUMS)
+if [[ ! -f build/msipaper/PACKAGES.sha256 ]]; then tools/author-msi --desktop-application; fi
+cmp tests/msipaper/PACKAGES.sha256 build/msipaper/PACKAGES.sha256
+(cd build/msipaper && sha256sum -c --strict --quiet PACKAGES.sha256)
 tmp=$(mktemp -d build/kit.XXXXXXXX)
 trap 'find "$tmp" -depth -delete' EXIT
 release="build/rdp-release"
@@ -60,6 +64,15 @@ for arch in x86_64 aarch64; do
         mkdir "$dir/tests/$suite"
         install -m600 "tests/$suite"/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/tests/$suite"
     done
+    # Preserve the same two application media on both Linux hosts.
+    mkdir -p "$dir/guest/system"
+    install -m600 guest/system/{aarch64.exe,x86_64.exe,SHA256SUMS} "$dir/guest/system"
+    install -m600 tests/msipaper/PACKAGES.sha256 "$dir/tests/msipaper"
+    for cpu in x86_64 aarch64; do
+        mkdir "$dir/tests/msipaper/$cpu"
+        install -m600 "build/msipaper/$cpu/Files.msi" "$dir/tests/msipaper/$cpu"
+    done
+    (cd "$dir/tests/msipaper" && sha256sum -c --strict --quiet PACKAGES.sha256)
     # These are the two reviewed, original test DLLs. Each tray PE loads
     # only its matching ISA. No DLL comes from the operator's installation.
     for cpu in x86_64 aarch64; do

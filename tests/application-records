@@ -1,0 +1,61 @@
+#!/bin/bash
+# Recheck the two published binaries, the media and every host/parent pair
+# independently of the guest. Print medians by operation and environment.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+awk -F '\t' '
+function fail(message) {
+    print FILENAME ":" FNR ": " message > "/dev/stderr"
+    bad = 1
+    exit 1
+}
+function median(k,    i,j,v) {
+    for (i=2;i<=4;i++) {
+        v=t[k,i]
+        for(j=i;j>1 && t[k,j-1]>v;j--)t[k,j]=t[k,j-1]
+        t[k,j]=v
+    }
+    return (t[k,2]+t[k,3])/2000000
+}
+BEGIN {
+    arch["x86_64"]=arch["aarch64"]=1
+    env["local"]="gvisor:x86_64"
+    env["163625473360"]="actions:x86_64"
+    env["163625473719"]="actions:aarch64"
+    output["install"]="MsiInstallProduct=0"
+    output["save"]="SAVE"
+    output["open"]="OPEN"
+}
+FILENAME==ARGV[1] || FILENAME==ARGV[2] {
+    split($0, a, /  /)
+    split(a[2], b, /[.\/]/)
+    if(FILENAME==ARGV[1]) pe[b[1]]=a[1]
+    else msi[b[1]]=a[1]
+    next
+}
+FNR==1 {
+    if ($0!="commit\tenvironment\tjob\thost\tguest\tparent\tphase\tpe_sha256\tmsi_sha256\tstdout\trc\telapsed_ns\tmaxrss_kib\tcpu_us") fail("header")
+    next
+}
+{
+    if(NF!=14 || $1!="fd6fb11e540711dc1df0744e32941b229a4bf572") fail("revision")
+    if(!($3 in env) || env[$3]!=$2 ":" $4 || !($5 in arch) || !($6 in arch)) fail("environment")
+    if($8!=pe[$5] || $9!=msi[$5]) fail("unexpected guest or medium")
+    if(!($7 in output) || $10!=output[$7] || $11!~/^0$/) fail("result")
+    for(i=12;i<=14;i++)if($i!~/^[1-9][0-9]*$/) fail("measurement")
+    if(seen[$3,$5,$6,$7]++)fail("duplicate")
+    k=$2 " " $4 " " $7
+    t[k,++n[k]]=$12+0
+    if ($13+0>rss[k]) rss[k]=$13+0
+    rows++
+}
+END {
+    if(bad)exit 1
+    if(rows!=36)fail("missing measurements")
+    for(k in n) {
+        if(n[k]!=4)fail("missing ISA pair")
+        printf "%s median %.3f ms peak %d KiB\n", k, median(k), rss[k]
+    }
+}
+' tests/msilinkapp/{SHA256SUMS,PACKAGES.sha256} docs/applications-fd6fb11e.tsv | sort

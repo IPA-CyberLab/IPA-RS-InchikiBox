@@ -615,3 +615,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 自作のサービスなし MSI を試すには `tools/host && tests/install-application` を実行します。アプリと親プロセスの CPU を入れ替え、日本語名の PE をリンクから開き、保存、終了、別のリンクからの再読込を確認します。`tools/unit` を先に実行すると `tests/install-application --measure` で各コマンドの時間とメモリも記録できます。[対応範囲と起動条件](docs/design.md#サービスを持たないアプリの導入と起動)を参照してください。
 
 ウィンドウから操作する場合の自動試験は `tools/host && tools/unit && tests/install-application-ui` です。自作 MSI の登録内容を起動元の画面で読み、別プロセスの [メモ帳](docs/design.md#インストール済みメモ帳の起動) で日本語を入力します。保存と再起動を含む画面と、終了後のファイル内容を別々に検査します。
+
+RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Linux 配布物で `tools/rdp-start new paper`、Windows 接続用スクリプトで `-Desktop paper` を選びます。保存して終了した後は表示された `resume` コマンドで再開できます。

@@ -25,7 +25,7 @@ trap 'find "$dir" -depth -delete' EXIT
 for cpu in x86_64 aarch64; do
     # A caller such as Node can supply an inherited socket for diagnostics.
     # Let the worker inherit only regular private files and /dev/null.
-    if ! build/inchiki --state-scope "$scope" --state "$volume/session" \
+    if ! build/inchiki "${quota[@]}" --state-scope "$scope" --state "$volume/session" \
         "tests/winlabels/$cpu.exe" </dev/null >"$dir/$cpu" 2>"$dir/error"; then
         cat "$dir/error" >&2
         exit 1

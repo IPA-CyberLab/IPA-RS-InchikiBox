@@ -20,6 +20,11 @@ const frames = {};
 const tall = profile === 'desk720';
 const path = root + '/tests/' + suite + (tall ? '/frames720.sha256' : '/frames.sha256');
 for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
+    if (profile === 'paper') {
+        const [, hash, child, name] = line.match(/^([a-f0-9]{64})  msipaper-(x86_64|aarch64)-([a-z]+)\.ppm$/);
+        if (child === 'aarch64') frames[name] = hash;
+        continue;
+    }
     if (profile === 'journal') {
         const [, hash, left, name] = line.match(/^([a-f0-9]{64})  (x86_64|aarch64)-([a-z-]+)\.ppm$/);
         if (left === 'x86_64') frames[name] = hash;
@@ -29,8 +34,10 @@ for (const line of fs.readFileSync(path, 'ascii').trim().split('\n')) {
     assert.equal(app, suite);
     frames[name] = hash;
 }
+// Direct tests switch parent ISA after restart. RDP retains the x64 Home window.
+if (profile === 'paper') frames.reloaded = '91279c6adf911588d67a49f8b05647321f68b4d254074ea4d699f9414cb6a4a8';
 if (profile === 'courier') assert.equal(frames.cleared, frames.editing);
-let volume, previous, fingerprint, selectedDay, computer;
+let volume, previous, fingerprint, selectedDay, computer, savedMemo;
 const ctrl = key => [scan(29), scan(key), scan(key, 0x8000), scan(29, 0x8000)];
 // The standard Windows client commonly sends scan codes only. Exercise
 // conversion inside the guest's focused EDIT even without Unicode events.
@@ -205,14 +212,39 @@ async function station(start) {
                 {encoding: 'ascii', timeout: 15000});
             assert.ok(down.status > 0 && !down.stdout && down.stderr.includes('Reopen this desktop with managed TLS'));
         }
-        if (kit || tall) {
+        if (kit || tall || profile === 'paper') {
             const state = volume + '/session';
             const before = createHash('sha256').update(fs.readFileSync(state)).digest('hex');
             const id = execFileSync('tools/rdp-hostname', [volume], {encoding: 'ascii', timeout: 10000});
             assert.match(id, /^IB-[A-F0-9]{12}\n$/);
+            if (profile === 'paper') {
+                if (start) savedMemo = before;
+                assert.equal(before, savedMemo, 'reopen changed the saved volume');
+            }
             if (start) computer = id;
             assert.ok(id === computer, 'guest name changed after restart');
             assert.ok(before === createHash('sha256').update(fs.readFileSync(state)).digest('hex'));
+        }
+        if (profile === 'paper') {
+            const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');
+            // Node child pipes can be socket pairs. Use private files accepted by the broker.
+            const out = volume + '/inspection', err = volume + '/inspection.log';
+            const result = fs.openSync(out, 'wx', 0o600);
+            const log = fs.openSync(err, 'wx', 0o600);
+            try {
+                execFileSync('build/inchiki',
+                    ['--package-mib', '4', '--state-scope', scope, '--inspect-state', volume + '/session',
+                     '--args', '"メモ帳" IBoxTest-F64A19D5 "GuestApp\\机のメモ.txt"', root + '/tests/installstate/x86_64.exe'],
+                    {timeout: 10000, stdio: ['ignore', result, log]});
+            } finally {
+                fs.closeSync(result);
+                fs.closeSync(log);
+            }
+            const record = fs.readFileSync(out, 'ascii');
+            fs.unlinkSync(out);
+            fs.unlinkSync(err);
+            assert.equal(record.trimEnd(), 'matches=1 installed=1 service-error=1060 bytes=42 sha256=' +
+                '752a8b846ec3ef63b2a83b239ee111923e0d016f81901b11a02fd9f68c47df20');
         }
         if (check) {
             const scope = owner + '/' + Buffer.from(volume.slice(-8), 'ascii').toString('hex');

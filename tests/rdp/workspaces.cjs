@@ -5,6 +5,7 @@ const {pointer, scan, unicode} = require('./client.cjs');
 
 const profiles = {
     notes: {suite: 'inkpad', owner: 'rdp', check: 'InkInstalledEast', first: 'initial', again: 'restart'},
+    paper: {suite: 'msipaper', owner: 'rdp-paper', first: 'start', again: 'start'},
     desk: {suite: 'appdesk', owner: 'rdp-desk', check: 'AppDate', after: 'AppResume',
         first: 'start', again: 'start'},
     desk720: {suite: 'appdesk', owner: 'rdp-desk720', check: 'DeskTallDate', after: 'DeskTallResume',
@@ -29,7 +30,14 @@ const alt = (...keys) => [scan(56), ...keys, scan(56, 0x8000)];
 const shift = (...keys) => [scan(42), ...keys, scan(42, 0x8000)];
 const text = s => [...s].map(c => unicode(c.charCodeAt(0)));
 async function exercise(profile, expect, connect, ctrl) {
-    if (profile === 'iconarea') {
+    if (profile === 'paper') {
+        await expect('open', ...stroke(28));
+        await expect('written', ...text('一日の予定'), ...stroke(28), ...text('九時に集合'));
+        await expect('save', ...ctrl(31));
+        await connect('resumed');
+        await expect('closed', ...ctrl(17));
+        await expect('again', ...click(92, 302));
+    } else if (profile === 'iconarea') {
         const right = (x, y) => [pointer(0xa000, x, y), pointer(0x2000, x, y)];
         await expect('inbox', drag(1002, 362));
         await expect('one', ...click(1002, 362));
@@ -196,7 +204,9 @@ async function exercise(profile, expect, connect, ctrl) {
     } else throw new Error('unexpected application');
 }
 async function resume(profile, expect, ctrl) {
-    if (profile === 'iconarea') {
+    if (profile === 'paper') {
+        await expect('reloaded', ...click(92, 302));
+    } else if (profile === 'iconarea') {
         // Notification registrations and the counters belong to live windows.
         await expect('one', ...click(1002, 362));
         await expect('both', ...click(974, 362));
