@@ -3434,3 +3434,18 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [e976f86e の補助 Windows](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52681516062/job/163036462578) では scanmask の該当なし、scanbounds の通常ファイルに対する列挙の 2 件で比較が失敗した。同じ PE の 118f4236 と比べ、関数の戻り値はそれぞれ 0xc000000f、0xc000000d で一致。IO_STATUS_BLOCK の状態と情報量は 0x12345678 の初期値が両方残った。全 96 語をそれぞれ再照合し、上記 2 語以外は同一と確認。対象版の判定は保留。
 
 手元の Linux x86-64 で `tools/host && tests/universal && tests/multiline-edit && tests/owned-document && tests/owned-document --journal` が成功。共有日記の x64→ARM64 と ARM64→x64 の各方向で入力から終了まで 9 枚の画面を照合し、両プロセスの再起動後に CRLF と空行を含む日記を検査した。私設ソケット上の自作 RDP 試験クライアントで入力、未保存のまま切断、再接続、Ctrl+S、別プロセスでの読込、2 窓のままでの終了と同一ボリュームでの再起動を確認。`tests/rdp-check` の journal に含めた。2 窓のうち片方だけ閉じてコマンドが時間切れになったケースは、前面切替で別々に終了させて再検証。Windows 標準クライアントや物理 ARM64、別顧客の同時接続はこの検証の対象外。
+
+### 共有日記の配布物、複数行編集の差分（2026-12-30）
+
+[3fbb8e25](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52685549387) の [Linux x86-64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52685549387/job/163049668526) と [Linux ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52685549387/job/163049668102) で共有日記の両方向、RDP の操作と再起動、10 種類のデスクトップを含む配布物の試験が成功。手元でも同コミットから `tests/rdp-package` を実行。配布物の Linux x64 は実行、ARM64 はクロスビルドと形式・同じ PE の照合、Windows 用はコマンドと設定の同梱確認。RDP は自作の試験クライアントを使用。再現には `docs/rdp.md` を参照。
+
+[同じ版の Server 2025 の自作 PE 記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52685549387/job/163049668567) と今回の修正後の出力を照合。`tools/host && tests/multiline-edit && tests/universal` で以下を確認した。
+
+|対象|手元の Linux x86-64 上の両 PE|補助参照との差|
+|---|---|---|
+|複数行 9 試験|計 745 項目で一致|Server 2025 x64 の添字、位置、親から観測した置換と Undo の途中経過、通知順が一致|
+|追加のタブ、書式、上限、再入|計 272 項目で一致|初回の補助観測待ち|
+|比較と配列の 5 試験|計 441 項目で一致|Server 2025 x64 と一致。16 要素で呼出回数 71 回と比較された添字・値を照合|
+|比較結果の符号と差の大きさ|計 176 項目で一致|初回の補助観測待ち|
+
+[補助 Windows 11 ARM64 25H2 en-US 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52681516062/job/163036462890) との照合では、wcstoul の両 DLL 174 項目と配列・引数の 3 試験 251 項目が修正後の記録と一致。UCRT の _stricmp の符号、両 DLL での 32,768 バイトのブロックの _expand による縮小の成否に差が残る。後者では失敗時も元の割当とデータが残った。ビルド、ISA、割当状態による差を切り分けていない。別途 [d021f685](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52679376625) のコンソールは `tools/ci-log 52679376625 | tools/compare build/d021` で 208 組一致。

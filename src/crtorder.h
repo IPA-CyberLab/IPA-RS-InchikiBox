@@ -59,19 +59,41 @@ static void array_sort(const CrtArray *a, unsigned lo, unsigned n, unsigned dept
             return;
         }
         --depth;
-        unsigned pivot = lo + n - 1, cut = lo;
-        array_swap(a, lo + n / 2, pivot);
-        for (unsigned i = lo; i < pivot; ++i)
-            if (array_order(a, i, pivot) < 0)
-                array_swap(a, cut++, i);
-        array_swap(a, cut, pivot);
-        unsigned left = cut - lo, right = pivot - cut;
+        // The comparison function can observe the addresses (not just
+        // the final order). Match the median and scan directions recorded
+        // by our Win64 probes. Track the pivot when a swap moves it.
+        unsigned last = lo + n - 1, pivot = lo + n / 2;
+        if (array_order(a, lo, pivot) > 0)
+            array_swap(a, lo, pivot);
+        if (array_order(a, lo, last) > 0)
+            array_swap(a, lo, last);
+        if (array_order(a, pivot, last) > 0)
+            array_swap(a, pivot, last);
+        unsigned front = lo, back = last;
+        for (;;) {
+            do {
+                ++front;
+            } while (front <= last && (front == pivot || array_order(a, front, pivot) <= 0));
+            do {
+                --back;
+            } while (back > pivot && array_order(a, back, pivot) > 0);
+            if (front > back)
+                break;
+            array_swap(a, front, back);
+            if (back == pivot)
+                pivot = front;
+        }
+        // Equal elements at the cut need no further comparison. All
+        // loops advance even for an inconsistent guest comparator.
+        while (back > lo && (back == pivot || array_order(a, back, pivot) == 0))
+            --back;
+        unsigned left = back + 1 - lo, right = last + 1 - front;
         if (left < right) {
             array_sort(a, lo, left, depth);
-            lo = cut + 1;
+            lo = front;
             n = right;
         } else {
-            array_sort(a, cut + 1, right, depth);
+            array_sort(a, front, right, depth);
             n = left;
         }
     }

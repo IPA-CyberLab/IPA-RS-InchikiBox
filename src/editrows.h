@@ -8,20 +8,31 @@ typedef struct {
     unsigned count;
     EditRow rows[EditCapacity + 1];
 } EditRows;
-typedef unsigned (*EditAdvance)(const u16 *s, unsigned units, unsigned x);
+// One stop specifies a repeating interval. Several stops are absolute,
+// relative to the start of the current visual row.
+static unsigned edit_tab(const EditTabs *tabs, unsigned x) {
+    if (tabs->count == 1) {
+        unsigned every = tabs->stops[0];
+        return every - x % every;
+    }
+    for (unsigned i = 0; i < tabs->count; i++)
+        if (tabs->stops[i] > x)
+            return tabs->stops[i] - x;
+    unsigned base = 32 * DialogBaseX / 4;
+    return base - x % base;
+}
+typedef unsigned (*EditAdvance)(const EditTabs *tabs, const u16 *s, unsigned units, unsigned x);
 static unsigned edit_break(const EditVersion *v, unsigned i) {
-    if (v->value[i] == 10)
-        return 1;
     if (v->value[i] != 13)
         return 0;
     if (v->value[i + 1] == 10)
-        return 2;
+        return v->value[i + 2] != 10 ? 2 : 0;
     if (v->value[i + 1] == 13 && v->value[i + 2] == 10)
         return 3;
     return 0;
 }
 static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wrap,
-                                EditAdvance advance, unsigned limit) {
+                                EditAdvance advance, const EditTabs *tabs, unsigned limit) {
     unsigned first = 0, count = 0;
     for (;;) {
         unsigned i = first, word = first, x = 0, hard = 0;
@@ -31,7 +42,7 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
                 continue;
             }
             unsigned next = edit_next(v, i);
-            unsigned step = advance(v->value + i, next - i, x);
+            unsigned step = advance(tabs, v->value + i, next - i, x);
             if (i > first && x + step > wrap) {
                 // The delimiter belongs to the preceding visual line.
                 if (word > first)
@@ -45,13 +56,16 @@ static unsigned edit_build_rows(EditRows *out, const EditVersion *v, unsigned wr
         }
         if (out)
             out->rows[count] = (EditRow){first, i};
-        if (++count > limit || i == v->length)
+        // A lone LF is part of the line, including in EM_GETLINE.
+        // At the very end of the text it also creates a final empty row.
+        if (++count > limit || (i == v->length && (i == first || v->value[i - 1] != 10)))
             return count;
         first = i + hard;
     }
 }
-static void edit_rows(EditRows *out, const EditVersion *v, unsigned wrap, EditAdvance advance) {
-    out->count = edit_build_rows(out, v, wrap, advance, EditCapacity + 1);
+static void edit_rows(EditRows *out, const EditVersion *v, unsigned wrap, EditAdvance advance,
+                      const EditTabs *tabs) {
+    out->count = edit_build_rows(out, v, wrap, advance, tabs, EditCapacity + 1);
 }
 static unsigned edit_row_number(const EditRows *lines, unsigned index) {
     unsigned lo = 0, hi = lines->count;
@@ -67,5 +81,7 @@ static unsigned edit_row_number(const EditRows *lines, unsigned index) {
 static unsigned edit_unselected(const EditRows *lines, unsigned first, unsigned last) {
     EditRow a = lines->rows[edit_row_number(lines, first)];
     EditRow b = lines->rows[edit_row_number(lines, last)];
-    return edit_min(a.end, first) - a.first + b.end - edit_min(b.end, last);
+    // Use the raw endpoints: either may be between CR and LF. The
+    // signed result can then be negative (returned through a DWORD).
+    return first - a.first + b.end - last;
 }

@@ -34,9 +34,9 @@ static unsigned edit_width(const u16 *s, unsigned length, unsigned mask, unsigne
     }
     return width;
 }
-static unsigned edit_advance(const u16 *s, unsigned n, unsigned x) {
+static unsigned edit_advance(const EditTabs *tabs, const u16 *s, unsigned n, unsigned x) {
     if (*s == 9)
-        return 64 - (x & 63);
+        return edit_tab(tabs, x);
     return edit_width(s, n, 0, ~0u);
 }
 static int edit_start_x(GuestWindow *c, EditLine *e) {

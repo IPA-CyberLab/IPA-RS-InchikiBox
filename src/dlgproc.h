@@ -2,7 +2,6 @@
 // receives only guest values, including the three pointer-sized DWLP slots.
 #include "boxpaint.h"
 enum { WmInitDialog = 0x110, WmNextControl = 0x28, SetDefaultID = 0x401 };
-enum { DialogBaseX = 8, DialogBaseY = 16 };
 static struct {
     u64 hwnd, result;
     u32 default_id;

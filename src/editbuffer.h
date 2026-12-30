@@ -3,6 +3,7 @@
 enum {
     EditCapacity = 32767,
     EditDefaultLimit = 30000,
+    EditTabLimit = 32,
     EditLimitMax = 0x7ffffffe,
     EMulti = 4,
     EUpper = 8,
@@ -21,10 +22,15 @@ typedef struct {
     u16 value[EditCapacity + 1];
 } EditVersion;
 typedef struct {
+    unsigned count;
+    u16 stops[EditTabLimit];
+} EditTabs;
+typedef struct {
     unsigned first, last, anchor, caret, limit, password, current, merge;
     unsigned origin, revision, left, right;
-    unsigned top, hscroll, goal;
-    int area[4], custom, goal_valid;
+    unsigned top, hscroll;
+    int area[4], custom, soft_lines, multiline;
+    EditTabs tabs;
     u64 word_proc;
     int modified, history, dragging;
     EditVersion versions[2];
@@ -52,8 +58,9 @@ static void edit_initialize(EditLine *e, unsigned style) {
     e->first = e->last = e->anchor = e->caret = e->origin = 0;
     e->current = e->merge = e->modified = e->history = e->dragging = 0;
     e->revision = 0;
-    e->top = e->hscroll = e->goal = e->goal_valid = e->custom = 0;
+    e->top = e->hscroll = e->custom = e->soft_lines = e->tabs.count = 0;
     memset(e->area, 0, sizeof e->area);
+    e->multiline = !!(style & EMulti);
     e->word_proc = 0;
     e->left = e->right = 3;
     e->limit = EditDefaultLimit;
@@ -70,7 +77,6 @@ static void edit_selection(EditLine *e, unsigned first, unsigned last) {
         first = last = e->last;
     first = edit_min(first, length);
     last = edit_min(last, length);
-    e->goal_valid = 0;
     e->first = edit_min(first, last);
     e->last = first > last ? first : last;
     e->caret = e->last;
@@ -122,7 +128,7 @@ static int edit_undo(EditLine *e) {
     e->revision++;
     e->current ^= 1;
     EditVersion *v = edit_version(e);
-    unsigned start = v->span ? v->at : 0;
+    unsigned start = (v->span || e->multiline) ? v->at : 0;
     unsigned span = v->span;
     // WM_SETTEXT can exceed the limit. Undoing a deletion reinserts only
     // what the current limit permits; never truncate the unchanged suffix.

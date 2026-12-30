@@ -1,0 +1,100 @@
+// In a multiline EDIT the parent sees deletion and insertion separately,
+// even during Undo. A parent can replace the text or destroy this HWND in
+// either notification. Never replay the outer operation over a nested one.
+static int edit_same_step(GuestWindow *c, u64 h, unsigned revision) {
+    return c->hwnd == h && edit_line(c)->revision == revision;
+}
+static int edit_multiline_change(GuestWindow *c, unsigned op, int undo, unsigned first,
+                                 unsigned last, const u16 *text, unsigned count, int clipped) {
+    EditLine *e = edit_line(c);
+    const u64 h = c->hwnd;
+    int replacing = first < last && (count || clipped);
+    if (replacing) {
+        // The replacement has already been bounded by EditCapacity minus
+        // the retained text. After erasing, it fits just beyond the NUL.
+        // Synchronous messages to other controls may reuse work[].
+        edit_write(e, EReplace, 1, first, last, 0, 0);
+        EditVersion *v = edit_version(e);
+        if (count)
+            memcpy(v->value + v->length + 1, text, 2 * count);
+        unsigned revision = e->revision;
+        edit_changed(c);
+        if (!edit_same_step(c, h, revision) || e->first != first || e->last != first)
+            return 1;
+        v = edit_version(e);
+        unsigned room = v->length < e->limit ? e->limit - v->length : 0;
+        if (count > room) {
+            const u16 *pending = v->value + v->length + 1;
+            if (room && pending[room - 1] == 13 && pending[room] == 10)
+                --room;
+            count = room;
+            clipped = 1;
+        }
+        if (count) {
+            memcpy(control_storage->work, v->value + v->length + 1, 2 * count);
+            text = control_storage->work;
+        }
+        last = first;
+    }
+    if ((clipped && !count) ||
+        (count && !(c->style & EAutoV) && !edit_fits(c, first, last, text, count))) {
+        unsigned revision = e->revision;
+        edit_changed(c);
+        if (!edit_same_step(c, h, revision))
+            return 1;
+        control_event(c, EnMaxText);
+        if (replacing && edit_same_step(c, h, revision) && e->history) {
+            edit_undo(e);
+            unsigned start = e->first, end = e->last;
+            edit_selection(e, end, end);
+            revision = e->revision;
+            edit_changed(c);
+            if (edit_same_step(c, h, revision) && e->first == end && e->last == end) {
+                edit_selection(e, start, end);
+                if (!undo)
+                    edit_forget(e);
+                change_control(c);
+            }
+        }
+        return 1;
+    }
+    int original = replacing && undo && e->history;
+    edit_write(e, op, undo && !replacing, first, last, text, count);
+    if (original) {
+        // Keep the version prior to the deletion as the single undo step.
+        EditVersion *v = edit_version(e);
+        v->at = first;
+        v->span = count;
+        e->history = 1;
+        e->merge = op;
+    }
+    unsigned revision = e->revision;
+    edit_changed(c);
+    if (clipped && edit_same_step(c, h, revision))
+        control_event(c, EnMaxText);
+    return 1;
+}
+static int edit_before_undo(GuestWindow *c) {
+    EditLine *e = edit_line(c);
+    EditVersion *v = edit_version(e);
+    unsigned at = v->at, n = v->span;
+    if (!n || !e->versions[!e->current].span)
+        return 1;
+    // Preserve the deleted portion past the new NUL so the old version
+    // can become the redo entry after the deletion notification.
+    if (at > v->length || n > v->length - at)
+        fail("EDIT undo range", at);
+    memcpy(control_storage->work, v->value + at, 2 * n);
+    edit_write(e, EClear, 0, at, at + n, 0, 0);
+    memcpy(v->value + v->length + 1, control_storage->work, 2 * n);
+    unsigned revision = e->revision;
+    u64 h = c->hwnd;
+    edit_changed(c);
+    if (!edit_same_step(c, h, revision) || e->first != at || e->last != at)
+        return 0;
+    v = edit_version(e);
+    memcpy(control_storage->work, v->value + v->length + 1, 2 * n);
+    edit_write(e, EReplace, 0, at, at, control_storage->work, n);
+    e->history = 1;
+    return 1;
+}

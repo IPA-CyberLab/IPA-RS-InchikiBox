@@ -149,17 +149,24 @@ static void replacements(void) {
             a[z] = b[z];
     }
 }
-static unsigned cluster_width(const u16 *s, unsigned count, unsigned x) {
+static unsigned cluster_width(const EditTabs *tabs, const u16 *s, unsigned count, unsigned x) {
     (void)count;
+    (void)tabs;
     return *s == 9 ? 4 - x % 4 : *s < 128 ? 1 : 2;
 }
 static void rows(void) {
+    EditTabs tabs = {0};
+    CHECK(edit_tab(&tabs, 1) == 63 && edit_tab(&tabs, 64) == 64);
+    tabs = (EditTabs){1, {24}};
+    CHECK(edit_tab(&tabs, 42) == 6 && edit_tab(&tabs, 48) == 24);
+    tabs = (EditTabs){3, {24, 40, 104}};
+    CHECK(edit_tab(&tabs, 24) == 16 && edit_tab(&tabs, 76) == 28 && edit_tab(&tabs, 104) == 24);
     static EditRows map;
     static const u16 sample[] = {'a', 'b', 13, 10, 'x', 13, 10, 13, 10};
     edit_initialize(line, 0);
     edit_write(line, ESet, 0, 0, 0, sample, 9);
     EditVersion *v = edit_version(line);
-    edit_rows(&map, v, 0, 0);
+    edit_rows(&map, v, 0, 0, &line->tabs);
     CHECK(map.count == 4 && map.rows[0].end == 2 && map.rows[1].first == 4);
     CHECK(map.rows[1].end == 5 && map.rows[2].first == 7 && map.rows[3].end == 9);
     CHECK(edit_row_number(&map, 3) == 0 && edit_row_number(&map, 4) == 1);
@@ -167,24 +174,35 @@ static void rows(void) {
     CHECK(edit_unselected(&map, 1, 4) == 2 && edit_unselected(&map, 1, 5) == 1);
     static const u16 wrap[] = {'a', ' ', 'b', 'c', 'd', ' ', 0xd83d, 0xdca1, 0x3099, 9, 0x6c34};
     edit_write(line, ESet, 0, 0, v->length, wrap, sizeof wrap / sizeof *wrap);
-    edit_rows(&map, v, 4, cluster_width);
+    edit_rows(&map, v, 4, cluster_width, &line->tabs);
     CHECK(map.count == 4 && map.rows[0].end == 2 && map.rows[1].end == 6);
     CHECK(map.rows[2].end == 10 && map.rows[3].first == 10);
-    edit_rows(&map, v, 0, cluster_width);
+    edit_rows(&map, v, 0, cluster_width, &line->tabs);
     CHECK(map.count == 9 && map.rows[6].first == 6 && map.rows[6].end == 9);
     CHECK(v->value[7] == 0xdca1 && v->length == 11);
-    // Maximal height, including the final empty line. Check both guards.
+    static const u16 endings[] = {'a', 10, 'b', 13, 10, 'x', 10};
+    edit_write(line, ESet, 0, 0, v->length, endings, 7);
+    edit_rows(&map, v, 0, 0, &line->tabs);
+    CHECK(map.count == 3 && map.rows[0].end == 3 && map.rows[1].first == 5);
+    CHECK(map.rows[1].end == 7 && map.rows[2].first == 7);
+    CHECK(edit_unselected(&map, 0, 4) == ~0u);
+    // Maximal height with single-unit wrapping and a terminal LF.
     v->length = EditCapacity;
     for (unsigned i = 0; i < EditCapacity; ++i)
         v->value[i] = 10;
     v->value[v->length] = 0;
-    edit_rows(&map, v, 1, cluster_width);
+    edit_rows(&map, v, 1, cluster_width, &line->tabs);
     CHECK(map.count == EditCapacity + 1 && edit_row_number(&map, v->length) == EditCapacity);
     for (unsigned i = 0; i < map.count; ++i)
-        CHECK(map.rows[i].first == i && map.rows[i].end == i);
+        CHECK(map.rows[i].first == i && map.rows[i].end == edit_min(i + 1, EditCapacity));
     v->value[EditCapacity - 1] = 13;
-    edit_rows(&map, v, 0, 0);
-    CHECK(map.count == EditCapacity && map.rows[map.count - 1].end == EditCapacity);
+    edit_rows(&map, v, 0, 0, &line->tabs);
+    CHECK(map.count == 1 && map.rows[0].end == EditCapacity);
+    edit_initialize(line, EMulti);
+    edit_write(line, ESet, 0, 0, 0, endings, 7);
+    edit_write(line, EType, 1, 3, 3, endings, 1);
+    CHECK(!edit_undo(line) && line->caret == 3 && line->first == 3);
+    CHECK(!edit_undo(line) && line->first == 3 && line->last == 4);
 }
 void boot(void) {
     box.guard1 = 0xaabbccdd;

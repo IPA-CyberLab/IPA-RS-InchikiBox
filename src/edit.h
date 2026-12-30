@@ -24,6 +24,7 @@ enum {
     EmUndo,
     EmFmtLines,
     EmLineFromChar,
+    EmSetTabStops = 0xcb,
     EmSetPassword = 0xcc,
     EmEmptyUndo,
     EmFirstVisible,
@@ -76,6 +77,7 @@ static unsigned edit_load(u64 ptr) {
     }
     return EditCapacity + 1;
 }
+#include "editnotify.h"
 // work[] is private to the worker. The buffer has been consumed in full
 // before any synchronous notification could start a nested operation.
 static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, unsigned count) {
@@ -117,11 +119,8 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
         }
         text = control_storage->work;
     }
-    if (op != ESet && count && (c->style & (EMulti | EAutoV)) == EMulti &&
-        !edit_fits(c, start, end, text, count)) {
-        control_event(c, EnMaxText);
-        return 1;
-    }
+    if (op != ESet && (c->style & EMulti))
+        return edit_multiline_change(c, op, undo, start, end, text, count, clipped);
     edit_write(e, op, undo, start, end, text, count);
     if (op == ESet) {
         e->origin = e->top = e->hscroll = 0;
@@ -154,6 +153,8 @@ static int undo_request(GuestWindow *c) {
     EditLine *e = edit_line(c);
     if (e->history) {
         u64 h = c->hwnd;
+        if (e->multiline && !edit_before_undo(c))
+            return 1;
         if (edit_undo(e))
             control_event(c, EnMaxText);
         if (c->hwnd == h)
@@ -211,9 +212,7 @@ static void edit_key(GuestWindow *c, u32 key) {
     }
     if ((c->style & EMulti) && ((key >= 33 && key <= 36) || key == 38 || key == 40)) {
         dest = edit_vertical(c, key, ctrl);
-        int continuing = e->goal_valid && key != 35 && key != 36;
         edit_move(c, dest, (queues[running].keys[16] & 128) != 0);
-        e->goal_valid = continuing;
         return;
     }
     if (ctrl && key >= 37 && key <= 40) {
@@ -310,9 +309,12 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
         case EmSetPassword:
             return error(50);
         case EmFmtLines:
-            return w ? error(50) : 0;
+            e->soft_lines = !!w;
+            return w;
+        case EmSetTabStops:
+            return edit_tab_stops(e, w, l);
         case WmCode:
-            return 0x89 | ((c->style & EWantReturn) && w == 13 ? 4 : 0);
+            return 0x8d;
         }
     }
     switch (m) {
@@ -337,9 +339,11 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case WmGetText:
         if (l && (int)w > 0)
             last_error = 0;
+        if (e->soft_lines)
+            return edit_export(c, 0, (int)w, l);
         return copy_label(v->value, l, w);
     case WmTextLength:
-        return v->length;
+        return e->soft_lines ? edit_export(c, 1, 0, 0) : v->length;
     case EmGetSel:
         if (w)
             save(w, 4, e->first);
@@ -399,7 +403,10 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
     case EmGetLimitText:
         return e->limit;
     case EmLimitText:
-        e->limit = (u32)w ? edit_min(w, EditLimitMax) : (c->style & EMulti) ? 1 : EditLimitMax;
+        if (c->style & EMulti)
+            e->limit = (u32)w ? (u32)w : ~0u;
+        else
+            e->limit = (u32)w ? edit_min(w, EditLimitMax) : EditLimitMax;
         return 1;
     case EmCanUndo:
         return e->history;

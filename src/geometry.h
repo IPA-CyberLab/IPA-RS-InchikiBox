@@ -7,6 +7,8 @@
 enum {
     Tiles = 2, // physical frame width is independent of the window count
     ChildLimit = 32,
+    DialogBaseX = 8,
+    DialogBaseY = 16,
     SmallWidth = 160,
     SmallHeight = 96,
     MaxWidth = 512,
