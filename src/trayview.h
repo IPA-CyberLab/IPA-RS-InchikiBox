@@ -4,7 +4,9 @@ typedef struct {
     u16 tip[TrayUnits];
     u8 tile[2][TraySize];
 } TrayItem;
+#pragma clang section bss = "ib_station"
 static TrayItem tray_items[TraySlots];
+#pragma clang section bss = ""
 static unsigned tray_hot, tray_pressed, tray_buttons;
 // The shell owns navigation. It never changes which application will
 // receive ordinary keys once the operator leaves the notification area.
@@ -52,10 +54,13 @@ static void tray_tip(u8 *line, int y) {
     }
     menu_line_text(line, left + 8, end - 8, row - 5, item->tip, 0x113045);
 }
+#include "balloon.h"
 static void tray_overlay(u8 *line, int y) {
     int row = y - tray_y();
     if ((unsigned)row >= TrayCell) {
-        if (row < 0)
+        if (row < 0 && tray_deadline)
+            balloon_view(line, y);
+        else if (row < 0)
             tray_tip(line, y);
         return;
     }

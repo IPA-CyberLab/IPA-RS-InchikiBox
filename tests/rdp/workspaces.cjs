@@ -57,6 +57,12 @@ async function exercise(profile, expect, connect, ctrl) {
         await expect('keyescape', ...stroke(1));
         await expect('keybefore', ...trayKeys);
         await connect('keyafter');
+        await expect('info', ...click(281, 63));
+        await expect('queued', ...click(781, 63));
+        await expect('next', press(836, 304), drag(498, 321), release(498, 321), ...click(836, 304));
+        await expect('opened', ...click(836, 304));
+        await expect('resend', ...click(281, 63));
+        await expect('cancelinfo', ...click(281, 63));
     } else if (profile === 'worklog') {
         const enter = stroke(28), next = stroke(60), filter = stroke(61);
         await expect('missing', ...enter);

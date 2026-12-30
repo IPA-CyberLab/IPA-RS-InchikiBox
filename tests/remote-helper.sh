@@ -99,7 +99,7 @@ expect_frame() {
     for attempt in {1..32}; do
         printf '\0' >&7
         rc=0
-        timeout 5 dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame" || rc=$?
+        timeout "${2:-5}" dd iflag=fullblock bs=1179664 count=1 status=none <&8 >"$dir/frame" || rc=$?
         received=$(stat -c%s "$dir/frame")
         if ((rc || received != 1179664)); then
             echo "$path frame $attempt: read rc=$rc bytes=$received/1179664" >&2

@@ -3812,9 +3812,9 @@ Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/window
 
 2026-12-30 に Windows 11 デスクトップ向け [Shell_NotifyIconW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw)、[NOTIFYICONDATAW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw)、[ANSI 版](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataa)、[Shell_NotifyIconGetRect](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyicongetrect)、[NOTIFYICONIDENTIFIER](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyiconidentifier) を確認した。
 
-- x64 と ARM64 のゲスト内で 976 バイトの W、528 バイトの A、40 バイトの識別構造体を個別に読む。対象は HWND と数値 ID の組。登録、変更、削除、バージョン指定、表示矩形の問い合わせを実装。UTF-16 と CP932 のラベルは最大 127 符号単位。旧サイズの構造、GUID、バルーン、`NIM_SETFOCUS` はエラーにする。
-- 画像の縮小・合成はワーカーが行う。仲介側に渡すのは通常時とホバー時の各 16 × 16 RGB、ラベルと制御値のみ。画像ハンドルを他プロセスで解決しない。仲介側は接続元の窓と ID を照合し、要求長、メッセージ番号、状態ビットを検証する。所有者ごとに 2 枠まで。非表示中も枠は保持し、窓破棄またはプロセス終了時に解放する。転送量と再合成は既存の予算に算入する。
-- マウスの通知は所有者のメッセージキューへ送る。既定形式では ID とメッセージを別々に、版 4 では座標と ID・イベントの組を渡す。連続移動をまとめ、ドラッグ先の別アイコンを押したことにはしない。切断は押下を取り消す。欠落した通知の再送、キーボード操作、ダブルクリック、表示倍率別の寸法や Windows とのイベント順序の照合は未対応。
+- x64 と ARM64 のゲスト内で 976 バイトの W、528 バイトの A、40 バイトの識別構造体を個別に読む。対象は HWND と数値 ID の組。登録、変更、削除、バージョン指定、表示矩形の問い合わせを実装。UTF-16 と CP932 のラベルは最大 127 符号単位。旧サイズの構造と GUID はエラーにする。通知と `NIM_SETFOCUS` の範囲は後述する。
+- 画像の縮小・合成はワーカーが行う。仲介側に渡すのは通常時とホバー時の各 16 × 16 RGB、ラベル、通知の文字列と制御値のみ。画像ハンドルを他プロセスで解決しない。仲介側は接続元の窓と ID を照合し、要求長、メッセージ番号、状態ビットを検証する。所有者ごとに 2 枠まで。非表示中も枠は保持し、窓破棄またはプロセス終了時に解放する。転送量と再合成は既存の予算に算入する。
+- マウスの通知は所有者のメッセージキューへ送る。既定形式では ID とメッセージを別々に、版 4 では座標と ID・イベントの組を渡す。連続移動をまとめ、ドラッグ先の別アイコンを押したことにはしない。切断は押下を取り消す。欠落した通知の再送、ダブルクリック、表示倍率別の寸法や Windows とのイベント順序の照合は未対応。
 
 ### アイコンの色変換と MSI の列の長さ
 
@@ -3855,3 +3855,12 @@ Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-30 に [NtDeviceIoControl
 公開関数の序数表、名前表、アドレス表の位置は [PE 形式の Export Directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only) に従う従来の PE32+ 表現を維持する。2026-12-30 の変更はホスト側の索引だけに限る。従来は DLL ごとに上限まで番号を予約し、関数の少ない DLL で空きが多かった。今は DLL を使う順に連続領域へ登録し、同じ DLL の再読込時には登録済みの範囲を使う。
 
 サービスの所有 DLL と公開先の別名を合わせて最大 3 個として予約した。例えば `NormalizeString` は Normaliz、Kernel32、KernelBase の 3 か所で見える。単体試験は初回の登録順を逆にして全公開先と個々の番号を照合する。今後の別名追加で上限を超える場合はこの試験を失敗させる。実行時も DLL ごとの上限と合計の上限を別々に検査し、超過時は DLL 番号を示して停止する。
+
+### アプリからの日本語通知
+
+2026-12-30 に Windows 11 デスクトップ用の [NOTIFYICONDATAW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw)、[ANSI 版](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataa)、[Shell_NotifyIconW のイベント](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw) を確認した。
+
+- `NIF_INFO` は本文 256、件名 64 の固定長配列を終端込みで検査する。W は UTF-16 の基本多言語面、A は CP932 に限定する。本文では CR、LF、CRLF を改行とする。空の本文は取消。表示用のグリフ幅から折り返し、本文は 6 行、最後に読めない文字が残る場合は末尾を 3 点で省略する。件名が空なら種別の印も描かない。
+- 枠を無制限に占有できないよう、1 アイコンにつき最大 1 件、同じデスクトップ全体で最大 8 件とした。先頭を 1 件だけ表示し、待機中の更新は順番を維持する。表示中の更新は末尾に並び直す。`NIF_REALTIME` はすぐに表示できなければ破棄する。通知を消したときに次を表示し、同じ窓の終了時にはその窓の分をすべて取り除いてから次を選ぶ。
+- `NIN_BALLOONSHOW` は表示開始、`NIN_BALLOONHIDE` は表示中の取消、`NIN_BALLOONTIMEOUT` は時間切れ、`NIN_BALLOONUSERCLICK` は通知内で押して同じ通知内で離した場合に送る。クリックと期限切れの後に HIDE は重ねない。押したまま取消、失効、切断を挟んだ場合は、後続の通知や下の窓を操作しない。所有者とメッセージ番号はアイコン登録時と同じ経路で照合する。
+- 表示時間は仲介側が単調時計と既存の `ppoll` で管理し、待機専用スレッドを増やさない。旧版用の `uTimeout` は使わない。この試作では 10 秒固定で切断中も進む。Windows のアクセシビリティ設定、無操作時間の扱い、呼び出し間の厳密な順序は未照合。通知音と履歴は未実装。独自のバルーン画像、大きなアイコン、静穏時間を指定した通知にはエラーを返す。

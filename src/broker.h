@@ -171,7 +171,7 @@ static int packet(int op, int fd, Message *m, int reply) {
                exact(op, fd, service_manifest, m->service_bytes);
     }
     if (m->op == TrayRequest)
-        return (reply ? (m->n == 0 || m->n == 16) : m->n <= TrayPacket) &&
+        return (reply ? (m->n == 0 || m->n == 16) : m->n <= TrayWireLimit) &&
                exact(op, fd, m->data, m->n);
     if (m->op == FileProtection || m->op == OpenTimer || m->op == FindTimer)
         return exact(op, fd, m->data, m->n);
@@ -1486,6 +1486,8 @@ static _Noreturn void broker(void) {
             if (scm.deadline < limit)
                 limit = scm.deadline;
         }
+        if (tray_deadline)
+            tray_check_time(monotonic(), &limit);
         for (unsigned i = 0; i < clients; i++) {
             Channel *c = &channels[i];
             if (sent[i].deadline) {

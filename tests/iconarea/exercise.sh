@@ -55,4 +55,18 @@ exercise_icons() {
     expect_frame keybefore
     postcard_disconnect
     expect_frame keyafter
+    # Submit NIF_INFO in both wire formats before opening either notice.
+    gesture 2 281 63 3 281 63
+    expect_frame info
+    gesture 2 781 63 3 781 63
+    expect_frame queued
+    gesture 2 836 304 1 498 321 3 498 321
+    gesture 2 836 304 3 836 304
+    expect_frame next
+    gesture 2 836 304 3 836 304
+    expect_frame opened
+    gesture 2 281 63 3 281 63
+    expect_frame resend
+    gesture 2 281 63 3 281 63
+    expect_frame cancelinfo
 }

@@ -3,8 +3,18 @@
 // the original callback and a CP932 tip. Neither shares guest pointers.
 #include "api.h"
 enum { Add, Modify, Delete, SetFocusOp, SetVersion, ID = 0x4312, Callback = 0x8021 };
-static ItemW wide;
-static ItemA narrow;
+// NIF_INFO uses the same-size structures and the caller's own code page.
+// Both notifications are silent. Neither relies on an Explorer resource.
+static ItemW wide = {.title = L"受信箱",
+                     .info = L"新しいお知らせがあります。\r\n押すと確認回数に加わります。",
+                     .flags = 0x11};
+static ItemA narrow = {.title = {0x8d, 0xec, 0x8b, 0xc6, 0x83, 0x81, 0x83, 0x82},
+                       // 作業メモ / 通知を押すと確認回数が増えます。
+                       .info = {0x92, 0xca, 0x92, 0x6d, 0x82, 0xf0, 0x89, 0x9f, 0x82, 0xb7, 0x82,
+                                0xc6, 0x8a, 0x6d, 0x94, 0x46, 0x89, 0xf1, 0x90, 0x94, 0x82, 0xaa,
+                                0x91, 0x9d, 0x82, 0xa6, 0x82, 0xdc, 0x82, 0xb7, 0x81, 0x42},
+                       .flags = 0x11};
+static U pending, showing;
 static Header *header;
 static Identity key;
 static H window, ending, module;
@@ -61,7 +71,35 @@ static void absent(void) {
     CHECK(Shell_NotifyIconGetRect(&key, &r) < 0, 17);
     CHECK(r.x == 1 && r.y == 2 && r.right == 3 && r.bottom == 4, 18);
 }
+static void info(U cancel) {
+    W w = wide.info[0];
+    B b = narrow.info[0];
+    if (cancel)
+        wide.info[0] = narrow.info[0] = 0;
+    CHECK(request(Modify, 16), 47);
+    wide.info[0] = w;
+    narrow.info[0] = b;
+    pending = !cancel;
+}
+static void info_errors(void) {
+    CHECK(!request(Modify, 64) && GetLastError() == 87, 48);
+    wide.flags = narrow.flags = 0x14;
+    CHECK(!request(Modify, 16) && GetLastError() == 50, 49);
+    wide.flags = narrow.flags = 0x11;
+    W w = wide.info[0];
+    B b = narrow.info[1];
+    wide.info[0] = 0xd800;
+    narrow.info[1] = 0;
+    CHECK(!request(Modify, 16) && GetLastError() == (second ? 1113u : 50u), 50);
+    wide.info[0] = w;
+    narrow.info[1] = b;
+}
 static void button(int x, int y) {
+    if (x >= 198 && x < 318 && y >= 20 && y < 54 && present && !hidden) {
+        info(pending);
+        CHECK(InvalidateRect(window, 0, 0), 51);
+        return;
+    }
     if (y < 202 || y >= 246)
         return;
     if (x >= 20 && x < 230 && present) {
@@ -69,15 +107,16 @@ static void button(int x, int y) {
         wide.stateMask = narrow.stateMask = 1;
         wide.state = narrow.state = hidden;
         CHECK(request(Modify, 8), 19);
-        if (hidden)
+        if (hidden) {
+            pending = 0;
             absent();
-        else
+        } else
             position();
     } else if (x >= 244 && x < 454) {
         if (present) {
             CHECK(request(Delete, 0), 20);
             CHECK(!request(Delete, 0) && GetLastError() == 1168, 21);
-            present = hidden = phase = 0;
+            pending = present = hidden = phase = 0;
             absent();
         } else {
             set_image(1);
@@ -88,18 +127,36 @@ static void button(int x, int y) {
     CHECK(InvalidateRect(window, 0, 0), 22);
 }
 static void notify(Word wp, Word lp) {
-    CHECK(present && !hidden, 25);
     U event = lp & 0xffff;
     if (second)
         CHECK(wp == ID && lp == event, 26);
     else {
         CHECK((lp >> 16) == ID && !(wp >> 32), 27);
-        if (event != 0x200) {
+        if (event != 0x200 && (event < 0x402 || event > 0x405)) {
             int x = (short)wp, y = (short)(wp >> 16);
             Rect r = position();
             CHECK(r.x <= x && x < r.right && r.y <= y && y < r.bottom, 28);
         }
     }
+    if (event >= 0x402 && event <= 0x405) {
+        if (event == 0x402) {
+            CHECK(!showing, 52);
+            showing = 1;
+        } else {
+            CHECK(showing, 53);
+            pending = showing = 0;
+            if (event == 0x405) {
+                count = (count + 1) % 100;
+                last = 3;
+                if (present)
+                    set_image(0);
+            } else
+                last = event == 0x404 ? 4 : 5;
+        }
+        CHECK(InvalidateRect(window, 0, 0), 54);
+        return;
+    }
+    CHECK(present && !hidden, 25);
     if (event == 0x200)
         return;
     int keyboard = !second && (event == 0x401 || (event == 0x7b && phase != 0x205));
@@ -183,6 +240,7 @@ static void open_window(void) {
     absent();
     set_image(1);
     position();
+    info_errors();
     CHECK(InvalidateRect(window, 0, 0) && UpdateWindow(window), 46);
 }
 void start(void) {

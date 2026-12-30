@@ -1,14 +1,51 @@
 // Called after checking this connection's own published HWND. No
 // FindWindow lookup or cross-process handle is accepted here.
 static void present_tray(void) {
+    unsigned rows = tray_dirty > 32 ? tray_dirty : 32;
+    tray_dirty = 0;
     if (!frame_serial) {
         send_workspace();
         return;
     }
     u8 dirty[TallHeight] = {0};
-    memset(dirty + tray_y() - 32, 1, TrayCell + 32);
+    memset(dirty + tray_y() - rows, 1, TrayCell + rows);
     output_workspace(compose_rows(dirty));
 }
+// An icon action is a posted notification. It does not authorize
+// activating another window or injecting input into another owner's queue.
+static int tray_post(unsigned hit, unsigned event, u32 time, u32 point) {
+    TrayItem *t = tray_items + hit - 1;
+    if (!t->callback || !t->window || t->hidden)
+        return 0;
+    DeskWindow *w = desk + t->owner;
+    if (w->id != t->window || popup_disabled[t->owner])
+        return 0;
+    u32 wp = t->id, lp = event;
+    if (t->version == 4) {
+        wp = point;
+        lp |= t->id << 16;
+    }
+    // Keep successive moves from exhausting the queue before a press.
+    DeskPost *p = 0;
+    if (w->count && event == 0x200) {
+        DeskPost *last = &w->posts[(w->head + w->count - 1) % PostedLimit];
+        if (last->code == t->callback && decode(last->parameters + 8, 8) == lp &&
+            (t->version == 4 || decode(last->parameters, 8) == wp))
+            p = last;
+    }
+    if (!p) {
+        if (w->count == PostedLimit)
+            return 0;
+        p = &w->posts[(w->head + w->count++) % PostedLimit];
+    }
+    p->code = t->callback;
+    p->time = time;
+    encode(p->parameters, 8, wp);
+    encode(p->parameters + 8, 8, lp);
+    input_changes[t->owner] |= QsPosted;
+    return 1;
+}
+#include "traynotice.h"
 static void tray_release(unsigned hit) {
     if (tray_pressed == hit)
         tray_pressed = 0;
@@ -24,9 +61,13 @@ static unsigned tray_forget(unsigned owner, u32 hwnd, int exiting) {
         if (!t->window || t->owner != owner || (!exiting && t->window != hwnd))
             continue;
         changed |= !t->hidden;
+        if (tray_count)
+            balloon_drop(i + 1, 0, 0);
         tray_release(i + 1);
         *t = (TrayItem){0};
     }
+    if (changed && tray_count && !tray_deadline)
+        balloon_next(monotonic());
     if (changed)
         tray_hot = capture_owner || buttons ? 0 : tray_hit();
     return changed;
@@ -42,7 +83,10 @@ static u32 tray_request(unsigned owner, Message *m) {
     if (m->inherit || command > TrayRect || (flags & ~TrayFields) ||
         (command >= TrayRemove && flags))
         return 87;
-    if (n != (flags & TrayPicture ? TrayPacket : flags & TrayTip ? TrayTile : TrayHeader))
+    if ((flags & TrayRealtime) && !(flags & TrayInfo))
+        return 87;
+    unsigned prefix = tray_prefix(flags);
+    if (n != prefix + ((flags & TrayInfo) ? TrayInfoBytes : 0))
         return 87;
 
     unsigned slot = TraySlots, available = TraySlots, owned = 0;
@@ -92,9 +136,14 @@ static u32 tray_request(unsigned owner, Message *m) {
         return 0;
     }
     unsigned visible = item->window && !item->hidden;
-    if (command == TrayRemove)
+    if (command == TrayRemove) {
+        if (tray_count) {
+            u64 now = monotonic();
+            balloon_drop(slot + 1, BalloonHide, now);
+            balloon_next(now);
+        }
         *item = (TrayItem){0};
-    else if (command == TrayVersion) {
+    } else if (command == TrayVersion) {
         if ((arg && arg != 3 && arg != 4) || (arg == 4 && id > 0xffff))
             return 50;
         item->version = arg;
@@ -104,30 +153,38 @@ static u32 tray_request(unsigned owner, Message *m) {
             return 50;
         if ((flags & TrayMessage) && (arg < 0x400 || arg >= 0xc000))
             return 87;
-        if ((flags & TrayTip) && !font_data)
-            return 50;
+        unsigned hidden = (flags & TrayState) && (mask & 1) ? state & 1 : item->hidden;
+        const u8 *body = m->data + prefix;
+        unsigned kind = decode(m->data + 12, 4);
         if (flags & TrayTip) {
-            unsigned j = 0;
-            while (j < TrayUnits) {
-                unsigned c = decode(m->data + TrayHeader + 2 * j, 2);
-                if (!c)
-                    break;
-                if (c < 32 || (c >= 0xd800 && c < 0xe000))
-                    return 50;
-                j++;
-            }
-            if (j == TrayUnits)
-                return 87;
+            if (!font_data)
+                return 50;
+            unsigned result = tray_text_check(m->data + TrayHeader, TrayUnits, 0);
+            if (result)
+                return result;
+        }
+        if ((flags & TrayInfo) && decode(body, 2)) {
+            if (!font_data || Height < MaxHeight || hidden || (kind & ~0x13u))
+                return 50;
+            unsigned result = tray_text_check(body, TrayInfoUnits, 1);
+            if (!result)
+                result = tray_text_check(body + 2 * TrayInfoUnits, TrayTitleUnits, 0);
+            if (result)
+                return result;
         }
         // Complete every check before replacing either the visible or the
         // hidden state. In particular, a rejected change keeps the old image.
+        if (hidden && !item->hidden && tray_count) {
+            u64 now = monotonic();
+            balloon_drop(slot + 1, BalloonHide, now);
+            balloon_next(now);
+        }
         item->window = hwnd;
         item->owner = owner;
         item->id = id;
         if (flags & TrayMessage)
             item->callback = arg;
-        if ((flags & TrayState) && (mask & 1))
-            item->hidden = state & 1;
+        item->hidden = hidden;
         if (flags & TrayTip) {
             memcpy(item->tip, m->data + TrayHeader, sizeof item->tip);
             item->showtip = !!(flags & TrayShowTip);
@@ -137,6 +194,8 @@ static u32 tray_request(unsigned owner, Message *m) {
             memcpy(item->tile, m->data + TrayTile, sizeof item->tile);
             item->picture = 1;
         }
+        if (flags & TrayInfo)
+            balloon_submit(slot + 1, body, kind, flags & TrayRealtime, monotonic());
     }
     if (!item->window || item->hidden)
         tray_release(slot + 1);
@@ -146,40 +205,6 @@ static u32 tray_request(unsigned owner, Message *m) {
     }
     m->value = 1;
     return 0;
-}
-// An icon action is a posted notification. It does not authorize
-// activating another window or injecting input into another owner's queue.
-static int tray_post(unsigned hit, unsigned event, u32 time, u32 point) {
-    TrayItem *t = tray_items + hit - 1;
-    if (!t->callback || !t->window || t->hidden)
-        return 0;
-    DeskWindow *w = desk + t->owner;
-    if (w->id != t->window || popup_disabled[t->owner])
-        return 0;
-    u32 wp = t->id, lp = event;
-    if (t->version == 4) {
-        wp = point;
-        lp |= t->id << 16;
-    }
-    // Keep successive moves from exhausting the queue before a press.
-    DeskPost *p = 0;
-    if (w->count && event == 0x200) {
-        DeskPost *last = &w->posts[(w->head + w->count - 1) % PostedLimit];
-        if (last->code == t->callback && decode(last->parameters + 8, 8) == lp &&
-            (t->version == 4 || decode(last->parameters, 8) == wp))
-            p = last;
-    }
-    if (!p) {
-        if (w->count == PostedLimit)
-            return 0;
-        p = &w->posts[(w->head + w->count++) % PostedLimit];
-    }
-    p->code = t->callback;
-    p->time = time;
-    encode(p->parameters, 8, wp);
-    encode(p->parameters + 8, 8, lp);
-    input_changes[t->owner] |= QsPosted;
-    return 1;
 }
 static void tray_callback(unsigned hit, unsigned event, u32 time) {
     if (tray_post(hit, event, time, cursor_position) &&
@@ -260,20 +285,27 @@ static int tray_navigation(const u8 *record, u32 time) {
 }
 static int tray_input(unsigned action, u32 time) {
     unsigned before = tray_hot, pressed = tray_buttons;
-    unsigned hit = !capture_owner && !buttons && action != CancelPointer ? tray_hit() : 0;
+    int available = !capture_owner && !buttons && action != CancelPointer;
+    unsigned note = available && balloon_target() ? tray_queue[0] : 0;
+    unsigned hit = available && !note ? tray_hit() : 0;
     tray_hot = hit;
-    int consumed = !!pressed || !!hit;
+    int consumed = !!pressed || !!hit || !!note;
     if (action == CancelPointer) {
         tray_buttons = tray_pressed = 0;
     } else if (action == LeftDown || action == RightDown) {
         if (!pressed)
-            tray_pressed = hit;
+            tray_pressed = note && action == LeftDown ? TraySlots + note : hit;
         if (consumed)
             tray_buttons |= action == LeftDown ? 1 : 2;
         if (hit && tray_pressed == hit)
             tray_callback(hit, action == LeftDown ? 0x201 : 0x204, time);
     } else if (action == LeftUp || action == RightUp) {
         unsigned bit = action == LeftUp ? 1 : 2;
+        if ((pressed & bit) && action == LeftUp && note && tray_pressed == TraySlots + note) {
+            u64 now = monotonic();
+            balloon_drop(note, BalloonClick, now);
+            balloon_next(now);
+        }
         if ((pressed & bit) && hit && hit == tray_pressed) {
             tray_callback(hit, action == LeftUp ? 0x202 : 0x205, time);
             if (tray_items[hit - 1].version == 4)
@@ -284,7 +316,7 @@ static int tray_input(unsigned action, u32 time) {
             tray_pressed = 0;
     } else if (hit && action == MovePointer && (!pressed || hit == tray_pressed))
         tray_callback(hit, 0x200, time);
-    if (before != tray_hot || (!!pressed != !!tray_buttons && hit))
+    if (tray_dirty || before != tray_hot || (!!pressed != !!tray_buttons && hit))
         present_tray();
     return consumed;
 }

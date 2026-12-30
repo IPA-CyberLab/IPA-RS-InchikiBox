@@ -805,6 +805,158 @@ static void check_tray_keys(void) {
     CHECK(!tray_selected && !tray_return);
     retire_window(1, 1);
 }
+static Message balloon_message(unsigned owner, unsigned id, unsigned fields, unsigned kind,
+                               unsigned first) {
+    Message m = {
+        .op = TrayRequest, .a = TrayChange, .b = id, .c = TrayInfo | fields, .value = ids[owner]};
+    unsigned start = tray_prefix(m.c);
+    m.n = start + TrayInfoBytes;
+    encode(m.data + 12, 4, kind);
+    encode(m.data + start, 2, first);
+    encode(m.data + start + 2 * TrayInfoUnits, 2, 'A');
+    return m;
+}
+static void posted_balloon(unsigned owner, unsigned index, unsigned event) {
+    DeskWindow *w = desk + owner;
+    CHECK(w->count == index + 1);
+    DeskPost *p = w->posts + (w->head + index) % PostedLimit;
+    CHECK(p->code == 0x8040 + owner &&
+          decode(p->parameters + 8, 8) == (owner ? event : (0x255u << 16) | event));
+    CHECK(decode(p->parameters, 8) == (owner                   ? 0x255
+                                       : event == BalloonClick ? cursor_position
+                                                               : 0));
+}
+static void check_balloons(void) {
+    static const u8 font[8 + FontRecord] = {'I', 'B', 'F', '1', 1, 0, 0, 0, 'A', 0, 0, 0, 8};
+    const unsigned id = 0x255;
+    create(0);
+    create(1);
+    CHECK(!tray_call(0, TrayAdd, id, TrayMessage, 0x8040));
+    CHECK(!tray_call(1, TrayAdd, id, TrayMessage, 0x8041));
+    CHECK(!tray_call(0, TrayVersion, id, 0, 4));
+    Message first = balloon_message(0, id, 0, 0x11, 'A');
+    Message second = balloon_message(1, id, 0, 2, 'A'), m = first;
+    CHECK(tray_request(0, &m) == 50 && !tray_count);
+    font_data = font;
+    font_length = sizeof font;
+    validate_font();
+    CHECK(tray_call(0, TrayChange, id, TrayRealtime, 0) == 87);
+    m = first;
+    m.n--;
+    CHECK(tray_request(0, &m) == 87);
+    m = first;
+    encode(m.data + TrayHeader, 2, 0xd800);
+    CHECK(tray_request(0, &m) == 50);
+    m = first;
+    memset(m.data + TrayHeader, 65, 2 * TrayInfoUnits);
+    CHECK(tray_request(0, &m) == 87);
+    m = first;
+    memset(m.data + TrayHeader + 2 * TrayInfoUnits, 65, 2 * TrayTitleUnits);
+    CHECK(tray_request(0, &m) == 87 && !tray_count);
+    m = balloon_message(0, id, TrayPicture | TrayTip | TrayMessage, 1, 'A');
+    CHECK(m.n == TrayWireLimit);
+    encode(m.data, 4, 0x8040);
+    encode(m.data + TrayPacket + 2, 2, 13);
+    encode(m.data + TrayPacket + 4, 2, 10);
+    encode(m.data + TrayPacket + 6, 2, 'A');
+    CHECK(!tray_request(0, &m) && tray_count == 1 && tray_queue[0] == 1 && tray_deadline);
+    posted_balloon(0, 0, BalloonShow);
+    CHECK(tray_rows == 2 && tray_lines[1][0] == 'A' && tray_lines[2][0] == 'A');
+    u64 expiry = tray_deadline, limit = expiry + 1;
+    tray_check_time(expiry - 1, &limit);
+    CHECK(limit == expiry && tray_count == 1 && desk[0].count == 1);
+    m = balloon_message(0, id, TrayState | TrayMessage, 0x14, 'A');
+    encode(m.data, 4, 0x8044);
+    encode(m.data + 8, 4, 1);
+    CHECK(tray_request(0, &m) == 50 && tray_items[0].callback == 0x8040 && tray_deadline == expiry);
+    m = second;
+    m.c |= TrayRealtime;
+    CHECK(!tray_request(1, &m) && tray_count == 1 && !desk[1].count);
+    m = second;
+    CHECK(!tray_request(1, &m) && tray_count == 2 && !desk[1].count);
+    m = second;
+    encode(m.data + TrayHeader + 2, 2, 'A');
+    CHECK(!tray_request(1, &m) && tray_count == 2 && tray_notes[1].body[1] == 'A');
+    // Expiration while pressed must not open the next owner's notification.
+    unsigned focus = keyboard_owner;
+    cursor_position = pair16(balloon_left() + 40, tray_y() - 30);
+    CHECK(tray_input(LeftDown, 24) && tray_pressed == TraySlots + 1);
+    limit = expiry + 5;
+    tray_check_time(expiry, &limit);
+    posted_balloon(0, 1, BalloonTimeout);
+    posted_balloon(1, 0, BalloonShow);
+    CHECK(limit == expiry + 5 && tray_deadline > limit && !tray_pressed && tray_buttons);
+    CHECK(tray_input(LeftUp, 25) && tray_count == 1 && desk[1].count == 1 && !tray_buttons);
+    CHECK(tray_input(LeftDown, 26) && tray_input(LeftUp, 27) && !tray_count && !tray_deadline);
+    posted_balloon(1, 1, BalloonClick);
+    CHECK(keyboard_owner == focus && !key_count[0] && !key_count[1]);
+    m = first;
+    CHECK(!tray_request(0, &m));
+    posted_balloon(0, 2, BalloonShow);
+    CHECK(tray_input(LeftDown, 28) && tray_input(CancelPointer, 29));
+    CHECK(tray_input(LeftUp, 30) && desk[0].count == 3);
+    CHECK(tray_input(LeftDown, 31) && tray_input(LeftUp, 32));
+    posted_balloon(0, 3, BalloonClick);
+    m = first;
+    CHECK(!tray_request(0, &m));
+    m = second;
+    CHECK(!tray_request(1, &m));
+    m = balloon_message(1, id, 0, 0, 0);
+    CHECK(!tray_request(1, &m) && tray_count == 1 && desk[1].count == 2);
+    m = balloon_message(0, id, 0, 0, 0);
+    CHECK(!tray_request(0, &m) && !tray_count && !tray_deadline);
+    posted_balloon(0, 5, BalloonHide);
+    m = first;
+    CHECK(!tray_request(0, &m));
+    CHECK(!tray_call(0, TrayRemove, id, 0, 0) && !tray_deadline);
+    posted_balloon(0, 7, BalloonHide);
+    // Every queued icon of a retiring owner disappears before promotion.
+    CHECK(!tray_call(0, TrayAdd, id, TrayMessage, 0x8040));
+    CHECK(!tray_call(0, TrayAdd, id + 1, TrayMessage, 0x8040));
+    m = first;
+    CHECK(!tray_request(0, &m));
+    m = balloon_message(0, id + 1, 0, 0, 'A');
+    CHECK(!tray_request(0, &m));
+    m = second;
+    CHECK(!tray_request(1, &m) && tray_count == 3);
+    expiry = tray_deadline;
+    m = first;
+    m.c |= TrayRealtime;
+    CHECK(!tray_request(0, &m) && tray_deadline == expiry && tray_count == 3 && tray_queue[0] == 1);
+    retire_window(0, 1);
+    CHECK(tray_count == 1 && tray_queue[0] == 2 && tray_deadline);
+    posted_balloon(1, 2, BalloonShow);
+    // Bound the last visual line independently from the wire length.
+    // An omitted title also omits the badge. Hide while still visible.
+    m = second;
+    for (unsigned i = 0; i + 1 < TrayInfoUnits; i++)
+        encode(m.data + TrayHeader + 2 * i, 2, 'A');
+    encode(m.data + TrayHeader + 2 * TrayInfoUnits, 2, 0);
+    CHECK(!tray_request(1, &m) && tray_rows == BalloonLines && !tray_lines[0][0]);
+    CHECK(tray_count == 1 && desk[1].count == 5);
+    unsigned chars = 0;
+    while (chars < BalloonChars && tray_lines[BalloonLines][chars])
+        chars++;
+    CHECK(chars >= 3 && chars < BalloonChars);
+    for (unsigned i = 1; i <= 3; i++)
+        CHECK(tray_lines[BalloonLines][chars - i] == '.');
+    m = (Message){.op = TrayRequest,
+                  .a = TrayChange,
+                  .b = id,
+                  .value = ids[1],
+                  .n = TrayHeader,
+                  .c = TrayState};
+    encode(m.data + 4, 4, 1);
+    encode(m.data + 8, 4, 1);
+    CHECK(!tray_request(1, &m) && !tray_count && !tray_deadline);
+    posted_balloon(1, 5, BalloonHide);
+    m = second;
+    CHECK(tray_request(1, &m) == 50 && !tray_count);
+    retire_window(1, 1);
+    CHECK(!tray_count && !tray_deadline && !tray_buttons);
+    font_data = 0;
+    font_length = 0;
+}
 void boot(void) {
     frames = &storage;
     desktop = wide_screen = workspace = 1;
@@ -825,5 +977,6 @@ void boot(void) {
     owned_dialog();
     check_tray();
     check_tray_keys();
+    check_balloons();
     quit(0);
 }

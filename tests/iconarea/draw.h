@@ -23,6 +23,13 @@ static void draw(H h) {
     box(dc, 20, 22, 32, 30, accent);
     text(dc, 28, 29, second ? L"02" : L"01", Paper);
     text(dc, 66, 29, second ? L"作業メモ" : L"受信箱", Ink);
+    int enabled = present && !hidden;
+    box(dc, 198, 20, 120, 34, enabled ? tint : Cloud);
+    text(dc, 218, 29,
+         showing   ? L"通知を消す"
+         : pending ? L"待機を取消"
+                   : L"通知を送る",
+         enabled ? accent : Faint);
     text(dc, 342, 29, !present ? L"登録解除" : hidden ? L"非表示" : L"表示中", Faint);
     box(dc, 20, 68, 434, 78, tint);
     text(dc, 36, 82, second ? L"メモの確認回数" : L"受信箱の確認回数", accent);
@@ -31,6 +38,9 @@ static void draw(H h) {
     text(dc, 64, 112,
          last == 1   ? L"回    アイコンを選択しました"
          : last == 2 ? L"回    履歴を消去しました"
+         : last == 3 ? L"回    通知を確認しました"
+         : last == 4 ? L"回    通知の表示時間が過ぎました"
+         : last == 5 ? L"回    通知を閉じました"
                      : L"回    右下のアイコンで操作できます",
          Ink);
     text(dc, 24, 163, L"左クリックで加算    右クリックでリセット", Faint);

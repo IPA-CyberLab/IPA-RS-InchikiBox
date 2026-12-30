@@ -1,9 +1,9 @@
 // Windows 11 NOTIFYICONDATAA/W layout, both 64-bit guest ABIs.
 // No host pointer or compiler-specific struct padding is used.
-static unsigned tray_label(u8 *out, const u8 *input, int wide) {
-    for (unsigned i = 0, j = 0; i < TrayUnits; j++) {
+static unsigned tray_label(u8 *out, const u8 *input, int wide, unsigned units) {
+    for (unsigned i = 0, j = 0; i < units; j++) {
         unsigned used = 1;
-        u32 c = wide ? decode(input + 2 * i, 2) : decode_sjis(input + i, TrayUnits - i, &used);
+        u32 c = wide ? decode(input + 2 * i, 2) : decode_sjis(input + i, units - i, &used);
         if (!c)
             return 0;
         if (c > 0xffff)
@@ -75,15 +75,26 @@ static u32 tray_api(unsigned id, const u64 *a) {
         if (flags & TrayState)
             memcpy(m.data + 4, data + (wide ? 296 : 168), 8);
         if (flags & TrayTip) {
-            unsigned status = tray_label(m.data + TrayHeader, data + 40, wide);
+            unsigned status = tray_label(m.data + TrayHeader, data + 40, wide, TrayUnits);
             if (status)
                 return error(status);
-            m.n = TrayTile;
         }
         if (flags & TrayPicture) {
             if (!tray_bitmap(m.data + TrayTile, decode(data + 32, 8)))
                 return 0;
-            m.n = TrayPacket;
+        }
+        m.n = tray_prefix(flags);
+        if (flags & TrayInfo) {
+            u8 *body = m.data + m.n;
+            unsigned status = tray_label(body, data + (wide ? 304 : 176), wide, TrayInfoUnits);
+            if (!status && decode(body, 2)) {
+                status = tray_label(body + TrayInfoUnits * 2, data + (wide ? 820 : 436), wide,
+                                    TrayTitleUnits);
+                encode(m.data + 12, 4, decode(data + (wide ? 948 : 500), 4));
+            }
+            if (status)
+                return error(status);
+            m.n += TrayInfoBytes;
         }
     }
     return rpc(&m);

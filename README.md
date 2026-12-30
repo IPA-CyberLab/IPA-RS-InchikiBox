@@ -604,4 +604,4 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 
 `tools/host && tests/service-notices && tests/service-catalog && tests/install-requirements` で、ゲストのサービス状態、登録と最終削除の通知、自作 MSI の確定と取消を検査します。すべて個別の試験セッションで実行します。
 
-[通知領域](docs/rdp.md#通知領域) は `tools/rdp-start new iconarea` で試せます。右下の封筒とメモは別々の Windows PE が登録します。RDP に `Win＋B` を送ると、左右キーで選べます。ツールチップ、キーボード操作、左右クリック、非表示と再表示、削除と再登録、押下中の切断を `tools/host && tools/unit && tests/notification-ui` で検査できます。
+[通知領域](docs/rdp.md#通知領域) は `tools/rdp-start new iconarea` で試せます。右下の封筒とメモは別々の Windows PE が登録します。RDP に `Win＋B` を送ると、左右キーで選べます。両方の「通知を送る」を押すと、日本語の通知が順番に出ます。通知の選択、取消、時間切れ、ツールチップ、キーボード操作、左右クリック、非表示と再表示、削除と再登録、押下中の切断を `tools/host && tools/unit && tests/notification-ui` で検査できます。

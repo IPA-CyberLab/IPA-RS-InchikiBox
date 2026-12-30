@@ -27,6 +27,17 @@ for order in forward reverse cross swap; do
     build/inchiki --create-state "$volume"
     open_desktop_pair "$order"
     exercise_icons
+    if [[ $order == swap ]]; then
+        # A real idle ppoll must wake and deliver the timeout without
+        # any pointer, keyboard, or additional guest request.
+        started=$SECONDS
+        gesture 2 281 63 3 281 63
+        expect_frame clock
+        expect_frame expired 15
+        elapsed=$((SECONDS-started))
+        ((elapsed>=9))
+        echo "notification timeout and owner redraw after ${elapsed}s"
+    fi
     stop
-    echo "notification area $order legacy, v4, hover, hide, remove, reconnect, keyboard activation and focus"
+    echo "notification area $order legacy, v4, hover, hide, remove, reconnect, keyboard focus, queued Unicode and CP932 notifications"
 done
