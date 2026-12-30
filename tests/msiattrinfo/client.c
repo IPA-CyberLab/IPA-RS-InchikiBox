@@ -8,6 +8,31 @@ static void note(D v) {
     CHECK(used < 95, 10);
     fields[used++] = v;
 }
+// Check the localized row independently of the package session. Emit a
+// partial trace on failure, including the operation that returned an error.
+static void checked(D result, D step) {
+    note(result);
+    if (result)
+        finish_feature_trace(fields, used, (result << 8) | step);
+}
+static void inspect_label(const W *path) {
+    D db = 0, view = 0, row = 0, n = 8;
+    W title[8] = {0};
+    checked(MsiOpenDatabaseW(path, 0, &db), 50);
+    checked(MsiDatabaseOpenViewW(
+                db, L"SELECT `Title`,`Attributes` FROM `Feature` WHERE `Feature`='Main'", &view),
+            51);
+    checked(MsiViewExecute(view, 0), 52);
+    checked(MsiViewFetch(view, &row), 53);
+    checked(MsiRecordGetStringW(row, 1, title, &n), 54);
+    note(n);
+    note(title[0]);
+    note(title[1]);
+    note(MsiRecordGetInteger(row, 2));
+    CHECK(!MsiCloseHandle(row) && !MsiViewClose(view) && !MsiCloseHandle(view) &&
+              !MsiCloseHandle(db),
+          55);
+}
 static void extras(D h, D n, D m) {
     W t[10], d[20];
     for (D i = 0; i < 10; i++)
@@ -39,9 +64,10 @@ void start(void) {
     D size = GetFullPathNameW(file, 512, path, 0), h = 0;
     if (!size || size >= 512)
         ExitProcess((GetLastError() << 8) | 59);
+    inspect_label(path);
     D opened = MsiOpenPackageExW(path, 1, &h);
     if (opened)
-        ExitProcess((opened << 8) | 60);
+        finish_feature_trace(fields, used, (opened << 8) | 60);
     D a = 42, n = 0, m = 0;
     note(MsiGetFeatureInfoW(h, L"Main", &a, 0, 0, 0, 0));
     note(a);

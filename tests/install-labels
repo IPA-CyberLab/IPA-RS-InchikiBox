@@ -28,8 +28,12 @@ expect() {
     fi
 }
 for cpu in x86_64 aarch64; do
-    guid='{A2396C65-A1DC-4415-A6F7-493A824C8F59}'
-    if [[ $cpu == x86_64 ]]; then guid='{169A4433-D686-45F8-9979-BAE35347963A}'; fi
+    prior='{A2396C65-A1DC-4415-A6F7-493A824C8F59}'
+    guid='{887C7CE1-1BF1-474B-8BA3-DA59175A3A1B}'
+    if [[ $cpu == x86_64 ]]; then
+        prior='{169A4433-D686-45F8-9979-BAE35347963A}'
+        guid='{690E02AD-FFF3-4F23-A26A-D21B0E96530D}'
+    fi
     file=$work/$cpu.msi
     media=build/msilabels/$cpu/Files.msi
     install -m400 "$media" "$file"
@@ -39,6 +43,11 @@ for cpu in x86_64 aarch64; do
     for arch in x86_64 aarch64; do
         expect 0 media --query-msi-media "$file" "tests/msilabels/$arch.exe"
     done
+    # Authorization of the previous media revision must not match.
+    before=$(sha256sum "$disk")
+    expect 1 'MsiInstallProduct=1625' "${opts[@]}" --state "$disk" --assign-msi "$prior" --msi-media "$file" \
+        --install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe"
+    [[ "$before" == "$(sha256sum "$disk")" ]]
     expect 0 'MsiInstallProduct=0' "${opts[@]}" --state "$disk" --assign-msi "$guid" --msi-media "$file" \
         --install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe"
     cmp "$file" "$media"

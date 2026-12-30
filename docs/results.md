@@ -4068,3 +4068,9 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - `tools/host && tools/unit` 69 本が成功。`tests/install-coupled` と `tests/install-coupled --cache-start` はどちらも x64 と ARM64 の各 PE で 5 役が正常終了。反対側の ISA からの照会、164 MiB の MSI 保存時の全バイト、CRC、サービスの SHA-256 が一致。メモリと CPU の上限は維持した。初回の保存試験は 2 本目で空き容量不足になり、比較済みの作業用ファイルを各回で片付けて両方を再実行した。
 - `tests/runtime-values`、`tests/tenants`、`tests/state-scope`、`tests/isolation`、`tests/worklog-ui`、`tests/install-labels`、`tests/install-choice-dll`、`tests/native-entrypoints --icons` はローカルの期待値を通過。8 セッションへの 32 件の誤割当を拒否した。顧客向けの隔離、Windows との描画一致、第三者アプリの導入は未認定。
 - `tools/host aarch64` はクロスビルド。`llvm-readelf -S build/inchiki-{x86_64,aarch64}` で各 ELF に 2 個の NOBITS 区間を確認した。16 / 64 KiB のページ境界は計算の単体試験のみ。物理ホストでの確認は別途必要。
+
+### Windows での機能情報比較と改訂した媒体（2026-12-30）
+
+- [f5c427cf の Windows 11 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52791535650/job/163405761824) で `msilevel` 62、`timerdispatch` 46、`poolwait` 26、`regwait` 30 項目が一致。Enterprise 10.0.26200 の CI。日本語版の対象ビルドの結果には数えない。
+- [82012031 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52800856646/job/163437673703) では `msifeaturetext` 85 項目と終了後の媒体照合・削除が成功。旧 `msiattrbase` は 86 項目中 8 件が異なった。`Main` は 1606 で出力が初期値のまま、`Extras` は属性が 6 回とも 17。旧 `msiattrinfo` は `MsiOpenPackageExW` が 1620 で失敗。インストール処理は実行していない。
+- 改訂した [小さい媒体](../tests/msiattrbase/PACKAGES.sha256) と [サービスを含む媒体](../tests/msilabels/PACKAGES.sha256) で `tests/native-entrypoints --installer` を実行。手元の Linux x86-64 で両 ISA とも各 95 項目がローカルの期待値と一致した。`tests/install-labels` では旧 ID を指定すると 1625 で状態は不変。現行 ID の導入後に元の媒体を外し、両 ISA の読み手から機能名を照合できた。Windows 参照結果は媒体と PE の版ごとに分ける。

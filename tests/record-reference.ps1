@@ -242,6 +242,12 @@ function Invoke-RecordProbe {
                     $code = $p.ExitCode -shr 8
                     $operation = switch ($step) {
                         12 { 'CloseHandle' }
+                        50 { 'MsiOpenDatabaseW' }
+                        51 { 'MsiDatabaseOpenViewW' }
+                        52 { 'MsiViewExecute' }
+                        53 { 'MsiViewFetch' }
+                        54 { 'MsiRecordGetStringW' }
+                        55 { 'Release database handles' }
                         61 { 'MsiCloseHandle' }
                         59 { 'GetFullPathNameW' }
                         60 { 'MsiOpenPackageExW' }
@@ -255,9 +261,11 @@ function Invoke-RecordProbe {
                         $partial = (0..($count-1) | ForEach-Object { [BitConverter]::ToUInt32($raw,4*$_) }) -join ' '
                         Write-Host "$Guest $Opt $Hash failed-trace=[$partial]"
                     }
-                    continue
                 }
                 if ($Opt -in 'msifeaturetext','msiattrbase','msiattrinfo') {
+                    # Read-only database and package probes leave one private
+                    # file even when a query fails. Verify it in that case too.
+                    if ($p.ExitCode -ne 0 -and !$dir.GetFileSystemInfos().Count) { continue }
                     # Keep the input available for an independent check once
                     # every process-local package handle has been released.
                     $fixture = if ($Opt -eq 'msifeaturetext') { 'PrivateFeatureText.msi' } else { 'PrivateLabels.msi' }
@@ -278,6 +286,7 @@ function Invoke-RecordProbe {
                     $files[0].Delete()
                     if ($dir.GetFileSystemInfos().Count) { throw "$Opt package cleanup" }
                     Write-Host "$Guest $Opt package=$digest unchanged and removed"
+                    if ($p.ExitCode -ne 0) { continue }
                 }
                 $prefix = if ($Opt -eq 'ucrtio') { 57 } else { 0 }
                 if ($p.ExitCode -ne 0 -or $memory.Length -ne $prefix + 4*$count) { throw "$Opt step $($p.ExitCode) bytes=$($memory.Length)" }

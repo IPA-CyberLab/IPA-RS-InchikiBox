@@ -154,8 +154,8 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #define PACKAGE_X64 "{4F6E797D-5EE7-4FE2-A1A1-0C1CD26BB9A2}"
 #define PACKAGE_A64 "{B55D5902-C323-4085-80B0-55C6C8B56A14}"
 #elif defined(LABEL_FEATURES)
-#define PACKAGE_X64 "{169A4433-D686-45F8-9979-BAE35347963A}"
-#define PACKAGE_A64 "{A2396C65-A1DC-4415-A6F7-493A824C8F59}"
+#define PACKAGE_X64 "{690E02AD-FFF3-4F23-A26A-D21B0E96530D}"
+#define PACKAGE_A64 "{887C7CE1-1BF1-474B-8BA3-DA59175A3A1B}"
 #elif defined(SELECTED_CLIENT)
 #define PACKAGE_X64 "{69E949A3-024C-4827-9911-823FB558747A}"
 #define PACKAGE_A64 "{FDB9CF29-FE65-40BE-923B-70C35682A4D2}"
@@ -198,8 +198,8 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef LABEL_FEATURES
 #undef PACKAGE_X64
 #undef PACKAGE_A64
-#define PACKAGE_X64 "{9B17E128-7758-42AB-8FF2-BD2B1F30131F}"
-#define PACKAGE_A64 "{59D7656F-2171-43FE-A23D-0167C519AC98}"
+#define PACKAGE_X64 "{901A5029-FD30-4529-9C64-274E8DB54D8E}"
+#define PACKAGE_A64 "{09BCD6DF-208C-4756-8CED-FAD087217311}"
 #endif
 #endif
 #ifdef SEARCH_PRODUCT
@@ -310,6 +310,50 @@ typedef struct {
     const char *name;
     unsigned type;
 } Col;
+#ifdef LABEL_FEATURES
+// Keep the two label fixtures in key order. The table stores whole
+// columns, so each row move must also move the non-key cells. Compare
+// the encoded integer values and string identifiers already in the file.
+static unsigned disk_width(const Col *col) {
+    return col->type & 0x800 ? 2 : col->type & 255;
+}
+static void order_rows(Stream *s, const Col *def, unsigned cols, unsigned rows) {
+    unsigned stride = 0;
+    for (unsigned k = 0; k < cols; k++) {
+        unsigned width = disk_width(def + k);
+        REQUIRE(width == 2 || width == 4);
+        stride += width;
+    }
+    REQUIRE(stride * rows == s->size);
+    for (unsigned i = 1; i < rows; i++) {
+        for (unsigned j = i; j; j--) {
+            int cmp = 0;
+            unsigned offset = 0;
+            for (unsigned k = 0; k < cols && !cmp; k++) {
+                unsigned width = disk_width(def + k);
+                if (def[k].type & 0x2000) {
+                    u8 *now = s->bytes + offset + j * width;
+                    u32 left = decode(now - width, width), right = decode(now, width);
+                    cmp = (left > right) - (left < right);
+                }
+                offset += rows * width;
+            }
+            REQUIRE(cmp);
+            if (cmp < 0)
+                break;
+            offset = 0;
+            for (unsigned k = 0; k < cols; k++) {
+                unsigned width = disk_width(def + k);
+                u8 *now = s->bytes + offset + j * width;
+                u32 temp = decode(now, width);
+                encode(now, width, decode(now - width, width));
+                encode(now - width, width, temp);
+                offset += rows * width;
+            }
+        }
+    }
+}
+#endif
 static void table(const char *name, const Col *def, unsigned cols, const char *const *rows,
                   unsigned n) {
     REQUIRE(cols && n % cols == 0 && columns + cols <= 128);
@@ -343,6 +387,9 @@ static void table(const char *name, const Col *def, unsigned cols, const char *c
             number(s, width, value);
         }
     }
+#ifdef LABEL_FEATURES
+    order_rows(s, def, cols, n / cols);
+#endif
 }
 #define N(x) (sizeof(x) / sizeof((x)[0]))
 #define TABLE(name, rows) table(#name, name, N(name), rows, N(rows))
@@ -589,10 +636,22 @@ static void rows(int arm) {
                                   {"Directory_", 0x1d48}, {"Attributes", 0x0502}};
 #ifdef LABEL_FEATURES
     // The string pool uses code page 932. Main is メモ, help is 日本語メモ.
-    static const char *const features[] = {
-        "Extras", "Main", "Notes", "Extra document", "1", "1", 0, "8",
-        "Main", 0, "\x83\x81\x83\x82", "\x93\xfa\x96\x7b\x8c\xea\x83\x81\x83\x82",
-        "1", "1", "APPDIR", "24"};
+    static const char *const features[] = {"Main",
+                                           0,
+                                           "\x83\x81\x83\x82",
+                                           "\x93\xfa\x96\x7b\x8c\xea\x83\x81\x83\x82",
+                                           "1",
+                                           "1",
+                                           "APPDIR",
+                                           "24",
+                                           "Extras",
+                                           "Main",
+                                           "Notes",
+                                           "Extra document",
+                                           "1",
+                                           "1",
+                                           0,
+                                           "8"};
 #elif defined(COST_CHOICES)
     static const char *const features[] = {
         "Extras", "Main", "Addendum", 0, "1", "1", 0, "8",
@@ -841,6 +900,13 @@ static void schema(void) {
     for (unsigned k = 0; k < 4; k++)
         for (unsigned i = 0; i < columns; i++)
             number(cols, 2, column[k][i]);
+#ifdef LABEL_FEATURES
+    static const Col names[] = {{"Name", 0x2d40}};
+    static const Col fields[] = {
+        {"Table", 0x2d40}, {"Number", 0x2502}, {"Name", 0x0d40}, {"Type", 0x0502}};
+    order_rows(catalog, names, N(names), tables);
+    order_rows(cols, fields, N(fields), columns);
+#endif
     Stream *pool = stream("_StringPool"), *text = stream("_StringData");
     number(pool, 4, 932);
     for (unsigned i = 1; i <= strings; i++) {

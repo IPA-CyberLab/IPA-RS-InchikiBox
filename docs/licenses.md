@@ -1361,3 +1361,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 比較用の自作 MIT 媒体 `tests/msiattrbase` は 6,144 バイトで、外部バイナリやサービスを含まない。`tools/msiattrbase-probe`、`tools/msiattrinfo-probe`、`tools/msifeaturetext-probe` は既存の LLVM 18.1.3 で CRT なしの両 CPU 用 PE を作る。各 13、13、16 インポートを自作 DEF と照合した。比較用の削除処理は参照側の既存 PowerShell に移した。新規依存なし。
 
 プロセス別の ELF セクション、起動スタック上のページサイズの読み取り、画素領域の管理と試験は本体の MIT 実装。既存の Ubuntu Clang / LLD 18.1.3 でゼロ初期化領域の配置を指定した。追加のリンカースクリプト、ライブラリ、Linux ヘッダー、配布素材はない。
+
+`tests/msipkg/author.c` の行の並べ替え、`tests/msiattrbase`、`tests/msiattrinfo`、`tests/msilabels` の改訂は自作 MIT。媒体内のサービスも既存の自作 PE。Ubuntu LLVM 18.1.3 で生成し、両 ISA の実インポートは順に 20、20、12 件を宣言と突合した。追加の依存、Windows 部品の取り込み、配布範囲の変更はない。

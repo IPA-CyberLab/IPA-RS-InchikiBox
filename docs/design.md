@@ -3790,3 +3790,10 @@ Windows 11 のデスクトップ API、x64 と ARM64 の 64 ビット構造体�
 - 仲介側のウィンドウ、イベント記録などのゼロ初期化領域を `ib_station`、命令実行や Win32 の作業領域を `ib_guest` に集める。プロセスを分けた後に、それぞれ相手専用の区間を解放する。共用する通信バッファ、起動情報、障害時に参照する命令位置と ISA は両方に残す。新しく静的領域を追加するときは初期化時と終了時を含め、参照する側を確認する。
 - 実行時のページサイズは環境変数の消去前に Linux から取得する。4、16、64 KiB に限り、開始位置を切り上げ、終端を切り下げる。区間の端にほかのデータを含むページがあれば残す。解放に失敗した場合は起動を止める。ゲストのページ幅、システムコールの許可範囲、アドレス空間と CPU の上限は変えない。
 - `HICON` の画像とマスクは生成時に既存のプロセス内の画素領域から確保する。使用中の DIB、アイコン、転送領域を重ねない。アイコン自体の画素へのゲストアドレスは発行しない。空きが足りなければ割り当てを拒否し、破棄した範囲は再利用する。
+
+### MSI の機能名を二つの経路で照合する
+
+Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) と [MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureinfow) を 2026-12-30 に再確認した。ローカルを優先する設定は表では 0、API の戻り値では 1。ほかの指定があっても既定の優先先がローカルなら、このビットを立てる。表の 8 に対して 17 が返ることを Windows Server 2025 x64 で観測した。未観測のフラグの組み合わせは別途比較する。
+
+- 読み取り専用の [MsiOpenDatabaseW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiopendatabasew) と [MsiDatabaseOpenViewW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msidatabaseopenvieww) で親機能のタイトルと属性を調べ、全ハンドルを閉じてからパッケージを開く。先頭 9 項目はデータベースの戻り値 5 件、タイトルの長さと UTF-16 の 2 語、属性の生値。後続 86 項目が従来の機能情報の照会。失敗時にも途中までの記録と失敗箇所を残す。
+- 比較用の 2 媒体では親を子より先に定義する。生成した表の各列を、整数と文字列 ID で表現した主キー順に並べる。複合キーの全列を比較し、重複は生成時に拒否する。比較条件をそろえるための処置で、以前の失敗の原因は未確定。媒体の改訂に伴って PackageCode を変更し、以前の割り当てのままでは導入できないことも試験する。

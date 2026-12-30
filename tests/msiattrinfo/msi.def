@@ -1,6 +1,13 @@
 LIBRARY MSI.dll
 EXPORTS
 MsiCloseHandle
+MsiOpenDatabaseW
+MsiDatabaseOpenViewW
+MsiViewExecute
+MsiViewFetch
+MsiRecordGetStringW
+MsiRecordGetInteger
+MsiViewClose
 MsiOpenPackageExW
 MsiGetFeatureInfoW
 MsiGetFeatureInfoA

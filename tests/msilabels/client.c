@@ -29,7 +29,7 @@ static void query(D h) {
     B name[10], text[20];
     D n = 0, m = 0, attributes = 0;
     CHECK(!MsiGetFeatureInfoW(h, L"Main", &attributes, 0, &n, 0, &m) && n == 2 && m == 5 &&
-              attributes == 48,
+              attributes == 49,
           10);
     n = 10;
     m = 20;
@@ -57,7 +57,7 @@ static void query(D h) {
     n = 1;
     m = 20;
     CHECK(MsiGetFeatureInfoW(h, L"Extras", &attributes, title, &n, help, &m) == 234 &&
-              attributes == 16 && n == 5 && m == 14 && !title[0],
+              attributes == 17 && n == 5 && m == 14 && !title[0],
           19);
     for (D i = 0; i <= m; i++)
         CHECK(help[i] == L"Extra document"[i], 20);
