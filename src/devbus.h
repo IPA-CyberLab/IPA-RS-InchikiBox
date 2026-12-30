@@ -51,7 +51,7 @@ static unsigned driver_control(Message *m, int *defer) {
         if (!exact(Write, channels[1].reply[1], "!", 1))
             fail("driver service handshake", 0);
     } else if (m->a == 4) {
-        sc_status(m, 28);
+        sc_status(m, sc_control_bytes(m));
         m->value = 1;
         return 0;
     } else {

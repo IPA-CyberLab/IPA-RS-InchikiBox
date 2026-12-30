@@ -179,6 +179,11 @@ static int packet(int op, int fd, Message *m, int reply) {
         int payload = reply ? m->op == LogRead : m->op == LogOpen || m->op == LogReport;
         return payload ? exact(op, fd, m->data, m->n) : !m->n;
     }
+    // The classic request uses n as an output capacity and has no
+    // payload. Extended controls send only the bounded UTF-16 comment.
+    if (!reply && m->op == ScControl && m->view)
+        return m->view == 1 && m->n <= ScCommentBytes && !(m->n & 1) &&
+               exact(op, fd, m->data, m->n);
     if (m->op == ScEnumerate)
         return reply ? m->n <= ScEnumLimit * ScEnumBytes && !(m->n % ScEnumBytes) &&
                            exact(op, fd, m->data, m->n)

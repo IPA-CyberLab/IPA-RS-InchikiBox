@@ -3814,3 +3814,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 `tests/clipboard-formats` の `cliplate` は 2 回連続で異なる形式数を公開し、読み出しの時点で先の通知が書き換わらないことを検査する。手元の両 PE の 88 項目が [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52747235238/job/163254924534) と [再実行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52748291064/job/163258494986) に一致した。
 
 同じ参照機の `normstack` と `normshift` では 8 項目が異なった。最終的な合成結果が収まる場合でも出力の先頭と再試行時の長さが変わる。対象の文字で終了、後続文字あり、分解済みの入力を `normtight`、`normspare`、`normchain` に分けた。各 90 項目は手元の 2 形式で一致。Windows との照合は未了。
+
+### 2026-12-30 停止理由を渡す制御
+
+手元の Linux x86-64 で `tools/host && tests/service-reasons`。制御側とサービス側の 2 ISA 全 4 組で、単独 4 条件と共有 2 順序、計 24 回成功した。共有時は同一 PID の 2 サービスを順に止め、各キーと理由を System ログから読み戻した。CP932 の東京、UTF-16 の絵文字、コメント省略、独自理由と 126 文字に対応。127 文字や無効な区分、権限不足、停止済み、非対応の制御では新規記録なし。停止中と停止済みの状態、出力域の前後も確認した。
+
+`tools/unit` の `scm` では仲介側の長さ超過、余分な終端、不正な UTF-16、理由の範囲と記録位置を検査した。自作 PE と独自のイベント形式に限る。物理 ARM64 と Windows 11 日本語版は未検証。

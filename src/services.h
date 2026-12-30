@@ -265,6 +265,34 @@ static u64 service_api(unsigned id, const u64 *a) {
         }
         return sc_string_reply(&m, 0, wide, a[1], a[2], a[3]);
     }
+    case ApiControlServiceExA:
+    case ApiControlServiceExW: {
+        if ((u32)a[2] != 1 || !a[3])
+            return error(87);
+        m.op = ScControl;
+        m.a = a[1];
+        m.view = 1;
+        if (m.a == 1) {
+            m.b = load(a[3], 4);
+            if (!sc_reason_valid(m.b))
+                return error(87);
+            u64 comment = load(a[3] + 8, 8);
+            if (comment &&
+                !guest_text(&comment, id == ApiControlServiceExW, m.data, ScCommentBytes - 2, &m.n))
+                return error(87);
+            m.n += 2; // include the zero-initialized terminator
+        }
+        // ServiceStatus follows the reason, four padding bytes and the
+        // Win64 comment pointer. Do not overwrite the final alignment gap.
+        u8 *p = access_at(a[3] + 16, 36, W);
+        int success = !!rpc(&m);
+        if (success || (m.n && sc_control_status(m.error))) {
+            if (m.n != 36)
+                fail("extended service control status", m.n);
+            memcpy(p, m.data, 36);
+        }
+        return success;
+    }
     case ApiQueryServiceStatus:
     case ApiQueryServiceStatusEx:
     case ApiControlService: {

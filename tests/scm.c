@@ -226,6 +226,46 @@ static void ordinary(void) {
 }
 // Both worker paths use the same validation. Check rejected reports
 // before and after stop without changing the last published status.
+static void stop_reasons(void) {
+    u32 status[7] = {ServiceOwn, ServiceRunning, ScAcceptStop};
+    ScHandle h = {.kind = 2, .access = 32};
+    Message q = {.op = ScControl, .a = 1, .view = 1, .b = 0x40050014};
+    CHECK(sc_reason_valid(0x10060017) && sc_reason_valid(0x20ffffff) &&
+          sc_reason_valid(0x20400100));
+    CHECK(!sc_reason_valid(0x204000ff) && !sc_reason_valid(0x60010001) &&
+          !sc_reason_valid(0x40010018));
+    // Forged lengths, extra strings and malformed UTF-16 are all rejected
+    // before the worker or the System log can observe a request.
+    const unsigned bad[] = {0, 1, 3, 4, ScCommentBytes + 2, ~0u};
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; i++)
+        CHECK(sc_check_control(&h, &q, bad[i], status, 1) == 87 && !q.c && !q.n);
+    encode(q.data, 2, 0xd800);
+    CHECK(sc_check_control(&h, &q, 4, status, 1) == 87 && !q.c);
+    encode(q.data, 2, 0);
+    q.view = 2;
+    CHECK(sc_check_control(&h, &q, 2, status, 1) == 87 && !q.c);
+    q.view = 1;
+    q.c = 2;
+    CHECK(sc_check_control(&h, &q, 2, status, 1) == 87);
+    q.c = 0;
+    q.a = 4;
+    CHECK(sc_check_control(&h, &q, 0, status, 1) == 87);
+    q.a = 1;
+    memset(q.data, 0x44, ScCommentBytes);
+    CHECK(sc_check_control(&h, &q, ScCommentBytes, status, 1) == 87);
+    encode(q.data + ScCommentBytes - 2, 2, 0);
+    CHECK(!sc_check_control(&h, &q, ScCommentBytes, status, 1) && q.c == ScCommentBytes && !q.n &&
+          !system_events.count && status[1] == ServiceRunning);
+    Name name = {u"S0"};
+    CHECK(!sc_log_reason(&q, &name) && system_events.count == 1);
+    u8 *event = system_events.entries[0];
+    unsigned data = decode(event + 52, 4);
+    CHECK(data == decode(event + 36, 4) + sizeof u"S0" + ScCommentBytes && data <= FileBytes - 8 &&
+          decode(event + data, 4) == 0x40050014);
+    q.c++;
+    CHECK(sc_log_reason(&q, &name) == 87 && system_events.count == 1);
+    system_events = (EventLog){0};
+}
 static void pause_controls(void) {
     u32 status[7] = {ServiceOwn, ServiceStarting};
     ScHandle toggle = {.kind = 2, .access = ScPauseAccess};
@@ -1129,6 +1169,7 @@ void boot(void) {
     labels();
     enumeration();
     arguments();
+    stop_reasons();
     pause_controls();
     shared();
     service_mode = 1;

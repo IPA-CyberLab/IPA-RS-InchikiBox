@@ -3614,3 +3614,11 @@ Windows 11 の Win32 [RegisterEventSourceW](https://learn.microsoft.com/en-us/wi
 - 公開仕様の 56 バイトの固定部に続けて、ソース名、仮想コンピューター名、任意の SID、挿入文字列、添付バイト、整列用の 0、末尾の長さを構成する。SID はイベントのデータとしてのみ保持する。要求の文字列数、UTF-16 の境界、終端、SID の長さ、添付バイト数を再検査してから番号を進める。
 - 読み手ごとに直前のレコード番号を保持する。前進、後退、番号指定、文字コードの切り替えに対応する。収まらないレコードを途中までコピーせず、先頭すら入らない場合は必要なバイト数を返す。A 版は CP932 変換後に各領域の位置と長さを計算し直す。
 - 独自の上限は各ログ 16 件、1 件 4,096 バイト、挿入文字列 16 個、ソース名は基本多言語面の 63 文字まで。満杯時に最古の記録を置き換える。停止後の永続化、購読、Windows Event Log の新しい API、メッセージリソースの展開は未実装。実 Windows のイベントログへは書き込まず、公開仕様に沿った自己試験で評価する。
+
+### サービスの停止理由と System ログ
+
+Windows 11 の [ControlServiceExW](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-controlserviceexw)、[A 版](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-controlserviceexa)、[理由の構造体](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_control_status_reason_paramsw)、[状態と PID](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_status_process) に基づき、両 64 ビット ABI で情報レベル 1 のオフセット 16 に状態 36 バイトを返す。制御の成功時と 1052、1061、1062 の状態が得られた時だけ書く。停止以外の制御はコメントのアドレスを参照しない。
+
+`MINOR_NONE` と `MINOR_SOFTWARE_UPDATE_UNINSTALL` は上記の Win32 表の値が他の項目と重なる。[MS-SCMR 第 35.0 版、2025-08-11](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/) の [2.2.31](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-scmr/1ac2684a-ea98-420c-ac33-7441af91282e) に従い、それぞれ `0x17` と `0x14` とした。標準の計画済み・計画外、または独自区分のいずれか一つと、大分類・小分類を検査する。コメントは終端込みで 128 未満。A 版も CP932 から変換後の UTF-16 単位で数える。複合フラグと A 版の境界を含め日本語版の実測が必要。
+
+セッションの仲介側で権限、区分、文字列と長さを再検査する。選択したサービスの停止要求にハンドラーが成功を返した時に System へ 1 件記録する。停止完了は別に状態照会で確かめる。独自ソース名 `InchikiBox SCM`、情報イベント `0x60000001`、挿入文字列にサービス名とコメント、添付データに理由 4 バイトを置いた。Windows のイベント番号・メッセージとの一致、永続化、他マシンの制御は対象外。

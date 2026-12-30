@@ -1,0 +1,13 @@
+LIBRARY ADVAPI32.dll
+EXPORTS
+OpenSCManagerW
+OpenServiceW
+CloseServiceHandle
+StartServiceW
+QueryServiceStatusEx
+ControlServiceExW
+ControlServiceExA
+OpenEventLogW
+CloseEventLog
+GetNumberOfEventLogRecords
+ReadEventLogW

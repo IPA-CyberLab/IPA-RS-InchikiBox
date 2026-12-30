@@ -1315,3 +1315,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 `src/eventstore.h`、`src/eventapi.h`、`tests/eventlog.c`、`tests/logwrite`、`tests/logread`、`tests/loglocal`、`tests/logsid` は自作 MIT。構造体は公開仕様から記述した。既存の手書き DEF と同じ方式で必要な関数名だけを宣言した。LLVM 18.1.3 で自作 PE を形式ごとに一度ずつ生成し、インポートは順に 14、17、11、9 関数を照合した。SDK、システム DLL、実際のイベントログ、外部ライブラリの取り込みなし。試験 PE はリポジトリ用。
 
 `tests/normtight`、`tests/normspare`、`tests/normchain` も同じ審査済みツールチェーンで生成した自作 MIT の比較試験。各形式で 7 関数のインポートを照合した。配布範囲はリポジトリ内。
+
+`src/screason.h`、`tests/screason`、関連する制御と試験は自作 MIT。上記の既存の Ubuntu LLVM 18.1.3 のみで x64 と ARM64 の試験用 PE を生成。自作 DEF で 2 DLL の 17 シンボルを検査した。SDK、CRT、イベントのメッセージ DLL や第三者サービスは含めない。追加依存なし。

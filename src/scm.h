@@ -139,6 +139,7 @@ static unsigned sc_report_status(u32 status[7], Message *m, unsigned type, int i
     m->value = 1;
     return 0;
 }
+#include "screason.h"
 static int sc_control_status(unsigned result) {
     return !result || result == 1052 || result == 1061 || result == 1062;
 }
@@ -160,11 +161,22 @@ static unsigned sc_control_right(u32 code) {
 }
 static unsigned sc_check_control(const ScHandle *h, Message *m, unsigned n, const u32 status[7],
                                  int registered) {
-    if (n != 28)
-        return 1052;
     u32 code = m->a;
+    if (m->view) {
+        if (m->view != 1 || m->c)
+            return 87;
+        if (code == 1) {
+            if (!sc_reason_valid(m->b) || n > ScCommentBytes || !log_strings(m->data, n, 1))
+                return 87;
+            m->c = n; // keep the checked length until the handler responds
+        } else if (n || m->b)
+            return 87;
+    } else if (n != 28)
+        return 1052;
     unsigned right = sc_control_right(code);
     if (!right) {
+        if (m->view)
+            return 87;
         if (h->access & 4)
             sc_write_status(m, 28, status);
         return 1052;
@@ -187,7 +199,7 @@ static unsigned sc_check_control(const ScHandle *h, Message *m, unsigned n, cons
         result = 1052;
     // On these failures the caller still observes the service's status.
     if (result)
-        sc_write_status(m, 28, status);
+        sc_write_status(m, sc_control_bytes(m), status);
     return result;
 }
 static void sc_complete(unsigned failure);
@@ -218,10 +230,15 @@ static void sc_complete(unsigned failure) {
     if (!c->pid || (c->pending.op != ScStart && c->pending.op != ScControl))
         fail("orphan service response", failure);
     Message *reply = &c->pending;
+    if (!failure && reply->op == ScControl && reply->view && reply->a == 1) {
+        const Name *name =
+            service_group.count ? &service_group.entries[service_group.selected].name : &scm.name;
+        failure = sc_log_reason(reply, name);
+    }
     if (failure)
         reply->error = failure;
     if (reply->op == ScControl && sc_control_status(failure))
-        sc_status(reply, 28);
+        sc_status(reply, sc_control_bytes(reply));
     reply->value = !failure;
     respond(c);
     scm.deadline = 0;

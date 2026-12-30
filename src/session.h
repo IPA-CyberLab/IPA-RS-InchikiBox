@@ -24,6 +24,7 @@ enum {
     SharedServices = 5,
     ScEnumLimit = SharedServices + 1, // shared host and stored service
     ScEnumBytes = 40 + 4 * NameUnits,
+    ScCommentBytes = 127 * 2,
     CatalogField = NameUnits * 2,
     ShareBytes = CatalogField * 3,
     DirectorySlots = 8,
