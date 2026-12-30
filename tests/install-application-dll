@@ -1,0 +1,73 @@
+#!/bin/bash
+# Windows program, DLL and launcher are independent, reviewed PE images.
+# Only the original client and math.dll are members of this product.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+for d in tests/{msisetup,msimath,dll,installstate,tray} guest/system; do
+    (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
+done
+if [[ ! -e build/msimath/PACKAGES.sha256 ]]; then tools/author-msi --application-dll; fi
+cmp tests/msimath/PACKAGES.sha256 build/msimath/PACKAGES.sha256
+(cd build/msimath && sha256sum --strict --quiet -c PACKAGES.sha256)
+work=$(mktemp -d)
+trap 'find "$work" -depth -delete' EXIT
+expect() {
+    local wanted=$1 answer=$2 why=$3 rc=0
+    shift 3
+    timeout 14 build/inchiki "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+    if [[ $rc != "$wanted" ]] || ! printf %s "$answer" | cmp -s - "$work/out" ||
+        { [[ -n $why ]] && ! grep -Fq "$why" "$work/err"; } || { [[ -z $why && -s $work/err ]]; }; then
+        echo "Unexpected application status $rc, expected $wanted $answer $why" >&2
+        cat "$work/out" "$work/err" >&2
+        exit 1
+    fi
+}
+for cpu in x86_64 aarch64; do
+    guid='{0ACE6A0A-3153-4A5D-9AD8-08103ADC72D9}'
+    other=aarch64
+    if [[ $cpu == aarch64 ]]; then
+        guid='{2B37C927-A56C-4C69-B50E-EAD45E3529F7}'
+        other=x86_64
+    fi
+    disk=$work/$cpu.vol
+    media=$work/$cpu.msi
+    app=tests/dll/$cpu/client.exe
+    dll=tests/dll/$cpu/math.dll
+    install -m400 "build/msimath/$cpu/Files.msi" "$media"
+    opts=(--state-scope fixture/math --package-mib 4)
+    run=("${opts[@]}" --state "$disk")
+    build/inchiki "${opts[@]}" --create-state "$disk"
+    expect 0 MsiInstallProduct=0 '' "${run[@]}" --assign-msi "$guid" --msi-media "$media" \
+        --install-application "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe"
+    unlink "$media"
+    sha256sum "$disk" >"$work/before"
+    for file in "$app" "$dll"; do
+        read -r sha _ < <(sha256sum "$file")
+        expect 0 "matches=1 installed=1 service-error=1060 bytes=2048 sha256=$sha" '' \
+            "${opts[@]}" --inspect-state "$disk" \
+            --args "\"InchikiBox Addition\" IBoxTest-F64A19D5 \"GuestApp\\${file##*/}\"" \
+            "tests/installstate/$other.exe"
+    done
+    peer=(--peer-image-dir GuestApp)
+    for parent in "$other" "$cpu"; do
+        pair=(--application-child "tests/msimath/$parent.exe" "$app")
+        expect 255 '' 'unsupported DLL' "${run[@]}" "${peer[@]}" "${pair[@]}"
+        expect 255 '' 'application DLL requires a registered component file' "${run[@]}" \
+            "${peer[@]}" --peer-dll "$dll" --peer-dll "tests/tray/$cpu/IBCatalog.dll" "${pair[@]}"
+        expect 1 '!32' '' "${run[@]}" "${peer[@]}" --peer-dll "$dll" --peer-dll "$dll" "${pair[@]}"
+        expect 1 '!193' '' "${run[@]}" "${peer[@]}" --peer-dll "tests/dll/$other/math.dll" "${pair[@]}"
+        cp "$dll" "$work/math.dll"
+        printf '\001' | dd of="$work/math.dll" bs=1 seek=2047 conv=notrunc status=none
+        if cmp -s "$dll" "$work/math.dll"; then exit 1; fi
+        expect 1 '!193' '' "${run[@]}" "${peer[@]}" --peer-dll "$work/math.dll" "${pair[@]}"
+        sha256sum --quiet -c "$work/before"
+        # The sum 31 + 67 is computed in math.dll, returned via client.exe,
+        # printed in decimal and passed through by the launcher.
+        expect 98 98 '' "${run[@]}" "${peer[@]}" --peer-dll "$dll" "${pair[@]}"
+        expect 98 98 '' "${run[@]}" "${peer[@]}" --dynamic --peer-dll "$dll" "${pair[@]}"
+        sha256sum --quiet -c "$work/before"
+        echo "MSI child=$cpu DLL=$cpu launcher=$parent stdout=98 exit=98 private archive unchanged"
+    done
+done

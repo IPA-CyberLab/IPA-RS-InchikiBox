@@ -100,6 +100,62 @@ static void installed_archive(int application) {
     file_count = boot_from_volume = application_child = 0;
     read_archive = 0;
 }
+// The EXE and up to four DLLs must be pinned atomically. A later read
+// is checked against the reference belonging to that particular slot.
+static u8 part[1 + LibraryLimit][3];
+static u32 read_set(const MemoryFile *f, unsigned at, u8 *dest, unsigned n) {
+    CHECK(f->archive && f->archive <= sizeof part && !at && n == 3);
+    memcpy(dest, part[(f->archive - 1) / 3], n);
+    return 0;
+}
+static void archive_set(void) {
+    static const u8 original[5][3] = {{7, 8, 9}, {1, 2, 1}, {2, 3, 2}, {3, 4, 3}, {4, 5, 4}};
+    memcpy(part, original, sizeof part);
+    file_count = LibraryLimit + 1;
+    approved_library_count[1] = LibraryLimit;
+    read_archive = read_set;
+    for (unsigned i = 0; i < file_count; ++i) {
+        Approval *a = image_approval(1, i);
+        *a = (Approval){.name = {u"App\\a"}, .reference = original[i], .bytes = 3};
+        a->name.ch[4] += i;
+        files[i] = (MemoryFile){.name = a->name, .archive = 1 + i * 3, .length = 3};
+    }
+    boot_from_volume = 1;
+    CHECK(pin_image(1) == 193); // a service cannot use this profile
+    boot_from_volume = 0;
+    application_child = 1;
+    Approval other = approved[1];
+    CHECK(!boot_archive(0, &approved[1]) && !boot_archive(1, &other));
+    CHECK(!boot_archive(1, &approved_libraries[0][0]));
+    files[1].archive = 0;
+    CHECK(pin_image(1) == 193);
+    files[1].archive = 4;
+    part[LibraryLimit][2] ^= 1;
+    CHECK(pin_image(1) == 193);
+    for (unsigned i = 0; i < file_count; ++i)
+        CHECK(!files[i].image_owners);
+    part[LibraryLimit][2] ^= 1;
+    CHECK(!pin_image(1));
+    for (unsigned i = 0; i < file_count; ++i) {
+        CHECK(files[i].image_owners == 2);
+        Message m = {.op = ReadImage, .n = 3, .a = i};
+        part[i][1] ^= 1;
+        read_image(1, &m);
+        CHECK(!m.n && !m.value && m.error == 193 && !image_approval(1, i)->consumed);
+        part[i][1] ^= 1;
+        m = (Message){.op = ReadImage, .n = 3, .a = i};
+        read_image(1, &m);
+        CHECK(m.n == 3 && m.value && !m.error && transfer_bytes[0] == original[i][0]);
+    }
+    release_all(1);
+    for (unsigned i = 0; i < file_count; ++i) {
+        CHECK(!files[i].image_owners);
+        *image_approval(1, i) = (Approval){0};
+        files[i] = (MemoryFile){0};
+    }
+    approved_library_count[1] = file_count = application_child = 0;
+    read_archive = 0;
+}
 enum { LongImage = 2 * VolumeBytes + 45, Unaligned = 23 };
 static u8 original[LongImage], installed[LongImage];
 static unsigned fetch_count, read_failure;
@@ -177,6 +233,7 @@ void boot(void) {
     archive_service();
     installed_archive(0);
     installed_archive(1);
+    archive_set();
     static const u8 known[] = {1, 2, 3};
     approved[1].name.ch[0] = 'a';
     approved[1].reference = known;

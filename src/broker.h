@@ -1412,9 +1412,16 @@ static _Noreturn void broker(void) {
         archive_pending = service_cache.data ? service_cache.window : reserve(archive_rows * ArchiveRow);
     restrict_syscalls();
     state_load();
-    if (application_child && (saved_service.bound || !approved[1].reference ||
-                              approved_library_count[1] || !product_executable(&approved[1].name)))
-        fail("application child requires a registered component file", 193);
+    if (application_child) {
+        if (saved_service.bound || !approved[1].reference ||
+            approved_library_count[1] > LibraryLimit || !product_executable(&approved[1].name))
+            fail("application child requires a registered component file", 193);
+        for (unsigned i = 0; i < approved_library_count[1]; ++i) {
+            const Approval *dll = &approved_libraries[1][i];
+            if (!dll->reference || !product_executable(&dll->name))
+                fail("application DLL requires a registered component file at index", i + 1);
+        }
+    }
     sc_restore();
     if (boot_service)
         sc_boot_begin();

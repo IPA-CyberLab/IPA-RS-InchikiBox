@@ -615,7 +615,7 @@ void boot(long *a) {
     int attach = passed == 3 && equal(argv[1], "attach");
     unsigned libraries = 0;
     if (application_child != !!package_mib ||
-        (application_child && (installed || !scope || !state_file || dll_count[1])))
+        (application_child && (installed || !scope || !state_file)))
         die("--application-child needs a scoped package and one approved executable");
     if (defer_child == 1 && (!workspace || !serve || extra_count || suffix[1]))
         die("--defer-child needs a served pair and parent-supplied child arguments");

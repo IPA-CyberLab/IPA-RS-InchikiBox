@@ -838,8 +838,8 @@ void boot(long *args) {
         count--;
     }
     if (application_child && (installed || !state_path || !state_scope[0] || !archive_capacity ||
-                              media_path || programs[1].count || inspect_state))
-        fail("--application-child requires scoped package storage and a single reference EXE", 0);
+                              media_path || inspect_state))
+        fail("--application-child requires scoped package storage and a reference EXE", 0);
     int volume_child =
         application_child || (count == 3 && same_option((char *)files[0], "--volume-child"));
     child_mode = volume_child || (count == 3 && same_option((char *)files[0], "--child"));

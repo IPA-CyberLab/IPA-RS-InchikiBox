@@ -123,7 +123,18 @@ static void deliver_archive(Approval *image, const MemoryFile *f, ImageRead fetc
     m->value = 1;
 }
 static int boot_archive(unsigned owner, const Approval *image) {
-    return ((boot_from_volume || application_child) && owner == 1 && image == approved + 1) ||
+    if (application_child) {
+        // Only the approved set of the one application child may use
+        // the archive. The service, network and ordinary launch paths
+        // retain their original rules.
+        if (owner != 1 || approved_library_count[1] > LibraryLimit || !image)
+            return 0;
+        for (unsigned i = 0; i <= approved_library_count[1]; ++i)
+            if (image == image_approval(1, i))
+                return 1;
+        return 0;
+    }
+    return (boot_from_volume && owner == 1 && image == approved + 1) ||
            (boot_network && owner == 2 && image == approved + 2);
 }
 static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected) {
@@ -132,7 +143,7 @@ static u32 validate_image(unsigned owner, Approval *image, MemoryFile **selected
     MemoryFile *f = find_disk(&image->name);
     if (!f || f->pending || f->directory)
         return 2;
-    if (application_child && (owner != 1 || !f->archive || image != approved + 1))
+    if (application_child && !f->archive)
         return 193;
     if (!file_permits(f, FileRead | FileExecute))
         return 5;
@@ -195,6 +206,10 @@ static void read_image(unsigned owner, Message *m) {
     }
     MemoryFile *f = find_disk(&image->name);
     if (!f || !(f->image_owners & (1u << owner)) || !f->length || f->length != image->bytes) {
+        m->error = 5;
+        return;
+    }
+    if (application_child && !f->archive) {
         m->error = 5;
         return;
     }

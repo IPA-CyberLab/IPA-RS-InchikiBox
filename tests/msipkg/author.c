@@ -147,6 +147,10 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #elif defined(REGISTRY_WRITE)
 #define PACKAGE_X64 "{E70801EA-1A40-46DD-8962-CC74B17ADA0A}"
 #define PACKAGE_A64 "{F3BEF991-65B3-495D-B244-31BFB42083FC}"
+#elif defined(MATH_APPLICATION)
+#define PACKAGE_X64 "{0ACE6A0A-3153-4A5D-9AD8-08103ADC72D9}"
+#define PACKAGE_A64 "{2B37C927-A56C-4C69-B50E-EAD45E3529F7}"
+#define APP_LONG_NAME "client.exe"
 #elif defined(NOTE_APPLICATION)
 #define PACKAGE_X64 "{FE6DDD9B-B9F2-4550-B5E0-2459700947F1}"
 #define PACKAGE_A64 "{25E56541-C76B-47E4-B0EA-C4F52C79EDBC}"
@@ -618,12 +622,22 @@ static void rows(int arm) {
                                     {"Directory_", 0x0d48}, {"Attributes", 0x0502},
                                     {"Condition", 0x1dff},  {"KeyPath", 0x1d48}};
     const char *components[] = {"Documents",
+#ifdef MATH_APPLICATION
+                                arm ? "{7D09F1D5-450E-4116-8F67-4E2A826AE74D}"
+                                    : "{C6352DA3-FD6A-45BB-A1BA-7B107C29FCF8}",
+                                "APPDIR", "256", 0, "First",
+                                "Arithmetic",
+                                arm ? "{EBEF14BC-963D-4380-A1BC-4DF36241D210}"
+                                    : "{49C16666-B4DE-4510-8676-35B411673EAF}",
+                                "APPDIR", "256", 0, "Second",
+#else
                                 arm ? "{2D21CF4E-052B-4D41-88EF-C1F2835A1DE5}"
                                     : "{166E8884-B96D-4A01-80F2-0EB841CCD024}",
                                 "APPDIR",
                                 "256",
                                 0,
                                 "First",
+#endif
 #ifdef REGISTRY_WRITE
 #ifdef SCOPED_TREE
                                 "Implicit", "{7D7C3DB7-E591-4DA6-9085-0C156341E440}",
@@ -756,7 +770,9 @@ static void rows(int arm) {
 #endif
     };
 #else
-#ifdef REGISTRY_WRITE
+#ifdef MATH_APPLICATION
+    static const char *const links[] = {"Main", "Documents", "Main", "Arithmetic"};
+#elif defined(REGISTRY_WRITE)
     static const char *const links[] = {"Main", "Documents", "Main", "User", "Main", "Launch",
 #ifdef SCOPED_TREE
                                         "Main", "Implicit",
@@ -771,7 +787,10 @@ static void rows(int arm) {
                                {"FileSize", 0x0104},   {"Version", 0x1d48},    {"Language", 0x1d14},
                                {"Attributes", 0x1502}, {"Sequence", 0x0502}};
 #ifdef SERVICE_CABINET
-#ifdef LINK_APPLICATION
+#ifdef MATH_APPLICATION
+    const char *files[] = {"First", "Documents", APP_LONG_NAME, read_service(arm), 0, 0, "0", "1",
+                           "Second", "Arithmetic", "math.dll", "2048", 0, 0, "0", "2"};
+#elif defined(LINK_APPLICATION)
     const char *files[] = {"First", "Documents", "APP.EXE|" APP_LONG_NAME, read_service(arm),
                            0, 0, "0", "1"};
 #elif defined(DUAL_EXE)
@@ -809,7 +828,7 @@ static void rows(int arm) {
                                 {"DiskPrompt", 0x1f40},  {"Cabinet", 0x1dff},
                                 {"VolumeLabel", 0x1d20}, {"Source", 0x1d48}};
 #ifdef SERVICE_CABINET
-#if defined(SELECTED_CLIENT) || defined(DUAL_EXE)
+#if defined(SELECTED_CLIENT) || defined(DUAL_EXE) || defined(MATH_APPLICATION)
     static const char *const media[] = {"1", "2", 0, FIXTURE_CABINET, 0, 0};
 #else
     static const char *const media[] = {"1", "1", 0, FIXTURE_CABINET, 0, 0};

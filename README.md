@@ -619,3 +619,5 @@ tools/class-probe windirs winprofile winphysical winlabels tempdir tempnames tem
 RDP の [導入済みのメモ帳](docs/rdp.md#導入済みのメモ帳) は Linux 配布物で `tools/rdp-start new paper`、Windows 接続用スクリプトで `-Desktop paper` を選びます。保存して終了した後は表示された `resume` コマンドで再開できます。
 
 [MSI から導入したメモ帳を 2 セッションで開く](docs/deploy.md#msi-から導入したメモ帳を-2-セッションで開く) には `tests/pod-paper` と `tests/pod-paper --rdp` を使用します。Pod の定義から生成された起動引数と、セッションごとのファイルと画面をローカルで検査します。
+
+自作 DLL を使う MSI の試験は `tools/host && tests/install-application-dll` です。別々の Windows PE としてビルド済みの起動元と子を使い、[同梱 DLL で計算した結果](docs/design.md#インストールした-exe-と-dll-の同時検査)を 4 通りのプロセス構成で確認します。

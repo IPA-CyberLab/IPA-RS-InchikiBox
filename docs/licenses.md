@@ -1423,3 +1423,5 @@ MSI の関数分割、`tools/msi-stack.awk`、メモリ制限別の比較試験�
 2026-12-30。RDP 用 `paper` に選択した [起動元](../tests/msipaper)、[メモ帳](../tests/notedesk)、[セットアップ](../tests/msisetup)、[システム試験 PE](../guest/system)、2 個の MSI は既審査の自作 MIT。Linux 配布物には対応する両 ISA のバイナリと照合値を収録。Windows 接続用には既存の自作 PowerShell の選択肢を追加した。新しい外部パッケージ、OS ファイル、クライアント本体の同梱はない。既存の Node.js、IB16、ホストツールの扱いは不変。
 
 2026-12-30。`/seat prepare-msi`、[パスを開く処理](../src/privatefd.h)、Pod 定義、[投影の試験](../tests/pod-paper) は自作 MIT。SHA-256 は [既存の自作実装](../src/sha256.h) を再利用。自作の PE、MSI はテスト時の ConfigMap で提供し、通常用 OCI には含めない。ホスト側の YAML 生成と検査には既存の Bash、awk、GNU coreutils、RDP 検査には既審査の Node.js を使用。Kubernetes のソース、SDK、追加パッケージは取り込んでいない。
+
+2026-12-30。加算アプリの [EXE と DLL](../tests/dll)、[親 PE とインポート定義](../tests/msimath)、媒体作成の変更、登録と転送の検査は自作 MIT。親のコンパイルは既確認の Ubuntu LLVM 18.1.3。ARM64 の構造体コピーには既存の [copy.c](../tests/msipaper/copy.c) をリンクした。通常のインポート表は親が 2 DLL、8 関数。CRT や追加の第三者コードは含まない。PE は自己試験用、MSI はテスト時に生成。通常用 OCI の内容にゲスト部品は加えない。

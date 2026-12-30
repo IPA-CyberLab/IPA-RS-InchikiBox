@@ -141,7 +141,7 @@ static unsigned load_product_record(const u8 *p, unsigned pos, unsigned used) {
     }
     return pos;
 }
-// This is a second condition on a separately approved EXE. Product records
+// This is a second condition on a separately approved EXE or DLL. Product records
 // alone do not grant execution rights, even if the volume checksum matches.
 static int product_executable(const Name *path) {
     if (!saved_product.fields[ProductId].ch[0] || !product_valid_cache(find_disk(&product_cache)))

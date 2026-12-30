@@ -1,5 +1,5 @@
 // Build-only authoring of a compressed, per-machine PE fixture.
-// Input is one hash-pinned, self-authored service or application.
+// All inputs are pinned self-authored service or application images.
 #undef PRODUCT_NAME
 #undef PACKAGE_X64
 #undef PACKAGE_A64
@@ -67,6 +67,10 @@
 #define PRODUCT_NAME "InchikiBox Session Service"
 #define PRODUCT_X64 "{35B9CF04-BCE7-4AA5-8C90-1F5385E8FCA7}"
 #define PRODUCT_A64 "{25363AE9-CB3F-4EE2-B621-AB0B18C1C2BB}"
+#elif defined(MATH_APPLICATION)
+#define PRODUCT_NAME "InchikiBox Addition"
+#define PRODUCT_X64 "{F6E953F2-A323-41CB-AA14-A9CD27439024}"
+#define PRODUCT_A64 "{EC20B7AD-8041-4FBB-8096-3D255BC6425C}"
 #elif defined(NOTE_APPLICATION)
 #define PRODUCT_NAME "\x83\x81\x83\x82\x92\xa0" // メモ帳
 #define PRODUCT_X64 "{31A3CA39-ACEF-4DD9-B18C-243CD62E5367}"
@@ -113,7 +117,11 @@ static const char *read_service(int arm) {
             break;
         service_bytes += n;
     }
-#ifdef NOTE_APPLICATION
+#ifdef MATH_APPLICATION
+    (void)arm;
+    REQUIRE(service_bytes == 2 * 2048u);
+    return "2048";
+#elif defined(NOTE_APPLICATION)
     REQUIRE(service_bytes == (arm ? 8704u : 8192u));
     return arm ? "8704" : "8192";
 #elif defined(LINK_APPLICATION)
@@ -142,7 +150,7 @@ static const char *read_service(int arm) {
 }
 static void make_cabinet(void) {
     Stream *s = stream(FIXTURE_CABINET);
-    // One folder and one File key. Encode the PE as a single
+    // One folder. Encode the complete file sequence as a single
     // final uncompressed RFC 1951 block inside an MSZIP packet.
     append(s, 44);
     u8 *h = s->bytes;
@@ -150,27 +158,38 @@ static void make_cabinet(void) {
     encode(h + 16, 4, 44);
     h[24] = 3;
     h[25] = h[26] = h[28] = h[32] = h[40] = h[42] = 1;
+#ifdef MATH_APPLICATION
+    number(s, 4, 2048);
+#else
     number(s, 4, service_bytes);
+#endif
     number(s, 4, 0);
     number(s, 2, 0);
     number(s, 2, 0x5821);
     number(s, 2, 0);
     number(s, 2, 0x20);
     bytes(s, "First", 6);
-#ifdef SELECTED_CLIENT
+#if defined(MATH_APPLICATION) || defined(SELECTED_CLIENT)
+    h[28] = 2;
+#ifdef MATH_APPLICATION
+    number(s, 4, 2048);
+    number(s, 4, 2048);
+#else
     // One MSZIP block crosses the selection boundary. Only selected
     // members contribute bytes to the compact installed archive.
-    h[28] = 2;
     number(s, 4, 11);
     number(s, 4, service_bytes);
+#endif
     number(s, 2, 0);
     number(s, 2, 0x5821);
     number(s, 2, 0);
     number(s, 2, 0x20);
     bytes(s, "Second", 7);
+#ifdef SELECTED_CLIENT
     REQUIRE(service_bytes + 11 <= sizeof(service_data));
     memcpy(service_data + service_bytes, "hello guest", 11);
     service_bytes += 11;
+#endif
 #endif
     encode(h + 36, 4, s->size);
     number(s, 4, 0);

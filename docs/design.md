@@ -3991,3 +3991,12 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 [製品を表示する自作 PE](../tests/msipaper/client.c) は登録済み製品 1 件の名前・版と、非広告ショートカットに保存した説明・実行先を読み取る。CPU の表示には配置先のファイルの先頭 512 バイト、長さには GetFileSizeEx を使う。起動時にはランタイム本体が PE を検証する。ボタンまたは Enter で初回起動し、ウィンドウを閉じた後は既存のメモ帳プロセスにイベントで再表示を依頼する。
 
 `--application-child --workspace` のペアは通常の `--defer-child` と同じ起動制御に従う。画面の中継プロセスは管理側の指定した容量とスコープを転送し、起動対象のファイルや容量をゲストから受け取らない。アプリ用の起動では子の DLL は渡せない。接続中の実行と保存の試験は同一ユーザーのローカル環境に限定した。
+
+### インストールした EXE と DLL の同時検査
+
+2026-12-30 に Windows Installer 5.0 系の [Component](https://learn.microsoft.com/en-us/windows/win32/msi/component-table)、[FeatureComponents](https://learn.microsoft.com/en-us/windows/win32/msi/featurecomponents-table)、[File](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Media](https://learn.microsoft.com/en-us/windows/win32/msi/media-table) を確認。自作の加算プログラムは 1 機能、独立した 2 コンポーネント、1 媒体にした。EXE と DLL はそれぞれのコンポーネントの KeyPath とし、File.Sequence 順で 1 個のキャビネットに収録する。
+
+- Windows 11 のパッケージ化されていないアプリ向け [DLL の検索順](https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order) のうちアプリ自身と同じディレクトリにあるファイルを扱う。`--peer-image-dir GuestApp` と各 `--peer-dll` は管理側が指定する。参照用のディレクトリ名はゲストの検索先にしない。任意の検索先や同一プロセスでの異種 DLL は未対応。
+- MSI からの起動では `--application-child` の子だけに製品アーカイブを許可する。サービスなしの製品登録、キャッシュ、各 KeyPath と管理側の参照ファイルを照合する。通常のファイル、未登録ファイル、別プロセスの参照は許可しない。既存のサービス実行方式は引き続き単一のアーカイブ内 EXE が対象。
+- [予約](../src/disk.h) は EXE と明示された DLL（既存上限 4 本）の全てで権限、共有、名前の重複、内容を検査した後で行う。実行プロセスへの転送時にも各スロットの参照と照合する。`--dynamic` を加えた場合でもこの検査は同じ。DLL の内容を親のメモリ空間で実行しない。
+- [起動元](../tests/msimath/client.c) はシェルリンクを開き、プロセス終了を待って [GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) の実測値を十進表示する。起動 API が失敗した場合は `!` に続いて GetLastError の値を出す。
