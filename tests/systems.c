@@ -1096,6 +1096,33 @@ static void guard_registers(void) {
     pc = 0;
     exe = original;
 }
+static void export_index_storage(void) {
+    u8 owners[ApiCount] = {0};
+    unsigned total = 0;
+    // Build in a different order than the PE tests below. A second
+    // pass and a PE reload must both reuse the same stable offsets.
+    for (unsigned module = SystemLimit; --module;) {
+        if (module == NtKernel)
+            continue;
+        const SystemExports *table = index_exports(module);
+        unsigned pos = 0;
+        for (unsigned i = 0; i < ApiCount; ++i)
+            if (module_exports(module, i)) {
+                CHECK(++owners[i] <= ExportOwners);
+                CHECK(pos < table->count && table->ids[pos++] == i);
+            }
+        CHECK(pos == table->count && pos <= SystemSlots);
+        total += pos;
+    }
+    CHECK(total == system_id_count && total <= ExportCapacity);
+    for (unsigned module = 1; module < SystemLimit; module++)
+        if (module != NtKernel)
+            CHECK(index_exports(module) == system_exports + module && system_id_count == total);
+    CHECK(owners[ApiNormalizeString] == 3 && owners[ApiIsNormalizedString] == 3);
+    _Static_assert(sizeof system_exports + sizeof system_ids + sizeof system_id_count <
+                       SystemLimit * (sizeof(unsigned) + sizeof(u16) * SystemSlots),
+                   "compact system index");
+}
 void boot(void) {
     entropy_batches();
     random_bytes();
@@ -1108,6 +1135,8 @@ void boot(void) {
     version_layout();
     system_bytes = storage;
     build_system_image = populate_system;
+    export_index_storage();
+    unsigned cached_ids = system_id_count;
     for (arm = 0; arm <= 1; arm++) {
         image_cookies();
         guard_registers();
@@ -1117,6 +1146,7 @@ void boot(void) {
         for (unsigned i = 1; i < SystemLimit; i++)
             if (i != NtKernel)
                 check_table(i);
+        CHECK(system_id_count == cached_ids);
         memset(systems, 0, sizeof systems);
         memset(storage, 0, sizeof storage);
         memset(permanent, 0, sizeof permanent);

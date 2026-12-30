@@ -1377,3 +1377,5 @@ MSI 読み出し時の長さ、DDB の形式判定、`tests/msilabels` と `test
 仮想装置のイベント処理、`tests/irp.c`、`tests/buffered/client.c` は自作 MIT。既存 Ubuntu LLVM 18.1.3 で変更した呼び出し側だけを最終ソースから生成し、両 ISA の 23 インポートを照合。共用 DEF の `GetStdHandle` はこの PE では未使用。自作 SYS 2 本は既存の SHA-256 と一致し、差し替えなし。全て開発試験用で、ホストへのドライバー導入、第三者ライブラリの追加はない。
 
 `CopyIcon` の変換と `tests/scaled.c` の追加例は自作 MIT。`icontransfer` は同じ自作 PE の数値記録のみ更新。追加の配布物や依存はない。
+
+システム DLL の索引と `tests/systems.c` の全公開先照合は自作 MIT。既存のサービス宣言から実行時に索引を作り、他社の DLL、関数本体、索引生成ツールを加えない。ホストの両構成とも依存と配布範囲は従来どおり。

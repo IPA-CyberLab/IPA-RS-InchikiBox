@@ -3849,3 +3849,9 @@ Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-30 に [NtDeviceIoControl
 ### 24 ビット画像を複製した後の描画
 
 2026-12-30 に Windows 11 用の [CopyIcon](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-copyicon) と上記の GetIconInfo、DrawIconEx を対象に試験。24 ビット指定で直接作ったアイコンの画像がマスクだけになった場合、複製には GetIconInfo が返すのと同じ 32 ビットの色面を持たせる。元の構造体のフラグを引き継ぐと、複製側でも半透明や反転を判別できない。通常の色面と単色の複製手順は変えない。
+
+### DLL の公開関数を記録する領域
+
+公開関数の序数表、名前表、アドレス表の位置は [PE 形式の Export Directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-edata-section-image-only) に従う従来の PE32+ 表現を維持する。2026-12-30 の変更はホスト側の索引だけに限る。従来は DLL ごとに上限まで番号を予約し、関数の少ない DLL で空きが多かった。今は DLL を使う順に連続領域へ登録し、同じ DLL の再読込時には登録済みの範囲を使う。
+
+サービスの所有 DLL と公開先の別名を合わせて最大 3 個として予約した。例えば `NormalizeString` は Normaliz、Kernel32、KernelBase の 3 か所で見える。単体試験は初回の登録順を逆にして全公開先と個々の番号を照合する。今後の別名追加で上限を超える場合はこの試験を失敗させる。実行時も DLL ごとの上限と合計の上限を別々に検査し、超過時は DLL 番号を示して停止する。

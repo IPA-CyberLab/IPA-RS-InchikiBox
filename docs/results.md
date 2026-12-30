@@ -4118,3 +4118,25 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 ### 複製したアイコンの描画（2026-12-30）
 
 [49f5e7ff の Windows Server 2025 x64 記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52820755327/job/163505599400) では日本語 MSI の差は解消。残った `icontransfer` の 6 項目は、直接生成した 24 ビットアイコンを複製後に描いた画素だった。修正後に手元の両 ISA で `tests/native-entrypoints --icons` の 5 本 449 項目が同じ x64 記録と一致。`scaled` は元を破棄した後の複製の色を個別に照合する。Windows 11 ARM64 の改訂版の記録は未照合。
+
+### システム DLL の索引に必要な容量（2026-12-30）
+
+`64602976` と今回の変更を Ubuntu clang/LLD 18.1.3、`tools/host` と同じ設定でビルドし、`llvm-readelf -W -S build/inchiki-$arch | tools/nls-bss` の値を比較した。ゼロ初期化領域の合計には `ib_station` と `ib_guest` を含む。
+
+| Linux 用 ELF | 変更前 B | 変更後 B | 減少 B | 手元での確認 |
+|---|---:|---:|---:|---|
+| x86_64 | 1,680,520 | 1,596,168 | 84,352 | 実行 |
+| aarch64 | 1,679,765 | 1,595,413 | 84,352 | クロスビルドのみ |
+
+手元の Linux x86_64 隔離環境で同じ自作 PE を両版で 10 回ずつ、奇数回は旧版から、偶数回は新版から実行した。各行の中央値を示す。計 120 回すべてで 384 バイトの出力を 32 ビット整数列として各試験の期待値と照合した。ビルドと他の試験も並行しており、ピーク RSS や時間が一貫して改善したとは言えない。CPU 時間は手元では 10 ms 単位で出た。個々の指標の中央値を別々に算出した。
+
+| PE | Machine | 旧経過 ms | 旧 CPU ms | 旧ピーク KiB | 新経過 ms | 新 CPU ms | 新ピーク KiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| msipooltext | x86_64 | 41.96 | 45 | 9412 | 38.26 | 35 | 9312 |
+| msipooltext | aarch64 | 28.76 | 35 | 9826 | 30.16 | 40 | 10018 |
+| icontransfer | x86_64 | 29.22 | 30 | 9120 | 27.63 | 30 | 10020 |
+| icontransfer | aarch64 | 30.14 | 25 | 8950 | 32.46 | 35 | 9118 |
+| nlsload | x86_64 | 77.82 | 80 | 11018 | 81.10 | 80 | 11192 |
+| nlsload | aarch64 | 62.13 | 60 | 10138 | 79.79 | 65 | 10540 |
+
+再測定するにはこの変更と上記旧版を別の作業ディレクトリでビルドする。各ディレクトリで `tools/host`、`tools/unit`、`tools/preflight build/measure build/inchiki`、`(cd tests/$probe && sha256sum -c SHA256SUMS)` を通し、上表の各 `probe` と `guest` について `timeout 8 build/measure build/inchiki tests/$probe/$guest.exe >raw 2>stat` を実行する。`stat` の 3 列は経過 ns、ピーク KiB、CPU µs の順。`od -An -v -tu4 raw | awk '{$1=$1; printf "%s%s", sep, $0; sep=" "}'` を `tests/$probe/expected.txt`（nlsload のみ `observed.txt`）と照合する。

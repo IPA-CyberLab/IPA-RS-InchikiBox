@@ -63,21 +63,33 @@ static unsigned permanent[SystemLimit], references[SystemLimit];
 // cannot modify this index or activate a service by writing a PE table.
 enum { SystemSlots = (SystemData - SystemText) / GateStride };
 _Static_assert(ApiCount <= 65536 && SystemSlots <= 65536, "system export index size");
+// A service has one owner and at most two aliases (Normaliz exposes
+// both Kernel32 and KernelBase entries). Keep the guest offsets fixed,
+// but pay the host storage cost only once across all DLLs.
+enum { ExportOwners = 3, ExportCapacity = ExportOwners * ApiCount };
 typedef struct {
+    const u16 *ids;
     unsigned count;
-    u16 ids[SystemSlots];
 } SystemExports;
 static SystemExports system_exports[SystemLimit];
-static SystemExports *index_exports(unsigned module) {
+static u16 system_ids[ExportCapacity];
+static unsigned system_id_count;
+static const SystemExports *index_exports(unsigned module) {
+    if (module >= SystemLimit)
+        fail("invalid system DLL index", module);
     SystemExports *t = system_exports + module;
-    if (!t->count)
-        for (unsigned id = 0; id < ApiCount; id++) {
-            if (!module_exports(module, id))
-                continue;
-            if (t->count == SystemSlots)
-                fail("system DLL thunk capacity", module);
-            t->ids[t->count++] = id;
-        }
+    if (t->ids)
+        return t;
+    unsigned start = system_id_count;
+    for (unsigned id = 0; id < ApiCount; id++) {
+        if (!module_exports(module, id))
+            continue;
+        if (system_id_count - start == SystemSlots || system_id_count == ExportCapacity)
+            fail("system DLL thunk capacity", module);
+        system_ids[system_id_count++] = id;
+    }
+    t->ids = system_ids + start;
+    t->count = system_id_count - start;
     return t;
 }
 static unsigned export_slot(unsigned module, unsigned id) {
