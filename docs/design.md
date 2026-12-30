@@ -4000,3 +4000,11 @@ Windows 11 日本語向けに [MS-SHLLINK 10.0（2025-11-21）の LinkInfo](http
 - MSI からの起動では `--application-child` の子だけに製品アーカイブを許可する。サービスなしの製品登録、キャッシュ、各 KeyPath と管理側の参照ファイルを照合する。通常のファイル、未登録ファイル、別プロセスの参照は許可しない。既存のサービス実行方式は引き続き単一のアーカイブ内 EXE が対象。
 - [予約](../src/disk.h) は EXE と明示された DLL（既存上限 4 本）の全てで権限、共有、名前の重複、内容を検査した後で行う。実行プロセスへの転送時にも各スロットの参照と照合する。`--dynamic` を加えた場合でもこの検査は同じ。DLL の内容を親のメモリ空間で実行しない。
 - [起動元](../tests/msimath/client.c) はシェルリンクを開き、プロセス終了を待って [GetExitCodeProcess](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess) の実測値を十進表示する。起動 API が失敗した場合は `!` に続いて GetLastError の値を出す。
+
+### 仮想ドライブ内のファイル検索
+
+2026-12-30 に Windows 11 向け Win32 の [GetLongPathNameW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getlongpathnamew)・[A](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getlongpathnamea)、[SearchPathW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-searchpathw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-searchpatha)、[SetSearchPathMode](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setsearchpathmode)、[NeedCurrentDirectoryForExePathW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw) を確認。
+
+- [検索処理](../src/searchpath.h) はファイル名と候補をワーカーで UTF-16 にそろえ、最後の要素に拡張子がなければ指定の拡張子を加える。完全パスと明示した相対パスは直接解決する。検索リストを受け取った場合は左から試す。仲介側で候補の存在を確認し、[GetFullPathName と共通の処理](../src/location.h) で結果の長さと末尾要素のアドレスを返す。A 版では CP932 に変換した後のバイト位置を使う。
+- リスト省略時はアプリのディレクトリ、作業ディレクトリ、ゲストの `Path` の順。安全検索モードでは作業ディレクトリを最後に回す。設定はプロセス単位で、永続化した場合は変更を拒否する。`NeedCurrentDirectoryForExePath` はプロセス環境で変数の有無を照会する。この判定を明示的な `SearchPath` のリストに適用しない。Linux の環境やディレクトリに探索を広げず、子 PE と DLL の実行許可も変更しない。
+- `GetLongPathName` は 8.3 別名を作らない既存ボリューム上で、参照先を確認したときだけ入力の表記を返せる。入力と出力の同一バッファに対応。名前 260 UTF-16 単位、検索リスト 1,024 単位、仮想ルート以下 63 単位が上限。Windows のシステムフォルダー全体、レジストリからの既定モード読込、長いパスの有効化、別名からの復元は対象外。

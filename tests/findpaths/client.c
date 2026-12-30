@@ -1,0 +1,53 @@
+#include "../longfile/api.h"
+static W wide[260];
+static char buf[260];
+static const W a[] = L"IbpA\\ib113.x", b[] = L"IbpB\\ib113.x";
+void start(void) {
+    CHECK(CreateDirectoryW(L"IbpA", 0) && CreateDirectoryW(L"IbpB", 0), 21);
+    create(a);
+    create(b);
+    U w = GetCurrentDirectoryW(260, wide), c = GetCurrentDirectoryA(260, buf);
+    CHECK(w && c && w < 234 && c < 234, 22);
+    // Record only the suffix. The reference work directory has a different length.
+    U n = SearchPathW(L"IbpA;IbpB", L"ib113", L".x", 0, 0, 0);
+    note(n - w);
+    W *part = 0;
+    n = SearchPathW(L"IbpA;IbpB", L"ib113", L".x", 260, wide, &part);
+    note(n - w);
+    note(n > w && equal(wide + w, L"\\IbpA\\ib113.x"));
+    note(part == wide + w + 6);
+    n = SearchPathW(L"IbpB;IbpA", L"ib113.x", L".y", 260, wide, &part);
+    note(n - w);
+    note(n > w && equal(wide + w, L"\\IbpB\\ib113.x"));
+    note(part == wide + w + 6);
+    char *leaf = 0;
+    n = SearchPathA("IbpB;IbpA", "ib113", ".x", 260, buf, &leaf);
+    note(n - c);
+    note(n > c && equal_a(buf + c, "\\IbpB\\ib113.x"));
+    note(leaf == buf + c + 6);
+    CHECK(DeleteFileW(b), 23);
+    n = SearchPathA("IbpB;IbpA", "ib113.x", 0, 260, buf, 0);
+    note(n - c);
+    note(n > c && equal_a(buf + c, "\\IbpA\\ib113.x"));
+    CHECK(DeleteFileW(a), 24);
+    SetLastError(1234);
+    n = SearchPathW(L"IbpA;IbpB", L"ib113", L".x", 260, wide, 0);
+    note(n);
+    note(GetLastError());
+    CHECK(RemoveDirectoryW(L"IbpA") && RemoveDirectoryW(L"IbpB"), 25);
+    CHECK(SetEnvironmentVariableW(key, L"0"), 26);
+    note(!!NeedCurrentDirectoryForExePathA("ib113.x"));
+    note(!!NeedCurrentDirectoryForExePathW(L"IbpA\\ib113.x"));
+    CHECK(SetEnvironmentVariableW(key, 0), 27);
+    note(!!NeedCurrentDirectoryForExePathW(L"ib113.x"));
+    SetLastError(1234);
+    note(!!SetSearchPathMode(0));
+    note(GetLastError());
+    note(!!SetSearchPathMode(1));
+    note(!!SetSearchPathMode(0x10000));
+    note(!!SetSearchPathMode(0x8001));
+    SetLastError(1234);
+    note(!!SetSearchPathMode(0x10000));
+    note(GetLastError());
+    finish();
+}

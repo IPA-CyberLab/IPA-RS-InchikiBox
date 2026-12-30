@@ -170,7 +170,7 @@ static int file_argument(Message *m, u64 address, int wide) {
 // This private volume has no addressable 8.3 aliases. Preserve the input
 // spelling only after canonicalization and a broker check of the target.
 // The saved string also permits exact in-place conversion.
-static u32 short_path(const u64 *a, int wide) {
+static u32 verified_path_spelling(const u64 *a, int wide) {
     u8 original[520];
     unsigned bytes;
     u64 address = a[0];
@@ -187,9 +187,40 @@ static u32 short_path(const u64 *a, int wide) {
         return error(3);
     return text_result(original, bytes, wide, a[1], a[2], 0);
 }
+static u32 path_output(ResolvedPath path, int wide, u32 capacity, u64 dest, u64 part_output) {
+    u8 absolute[2 * (PathUnits + GuidUnits)];
+    unsigned prefix = path.form == ExtendedGuid ? GuidUnits - 1 : path.form == ExtendedDos ? 4 : 0;
+    unsigned skip = path.form == ExtendedGuid ? 2 : 0;
+    unsigned n =
+        full_path(&path.relative, path.trailing, absolute + 2 * (prefix - skip)) + prefix - skip;
+    if (prefix)
+        memcpy(absolute, path.form == ExtendedGuid ? session_guid() : guid_template, 2 * prefix);
+    if (wide && capacity < path.required)
+        return path.required;
+    u32 len = wide ? n : ansi_bytes(absolute, 2 * n, 0);
+    if (capacity <= len)
+        return len + 1;
+    if (!dest)
+        return error(87);
+    u64 part = 0;
+    if (part_output) {
+        access_at(part_output, 8, W);
+        if (!path.trailing) {
+            unsigned i = n;
+            while (i && decode(absolute + 2 * (i - 1), 2) != '\\')
+                i--;
+            part = dest + (wide ? 2 * i : ansi_bytes(absolute, 2 * i, 0));
+        }
+    }
+    u32 result = text_result(absolute, 2 * n, wide, dest, capacity, 0);
+    if (part_output)
+        save(part_output, 8, part);
+    return result;
+}
 static u64 location_api(unsigned id, const u64 *a) {
-    if (id == ApiGetShortPathNameW || id == ApiGetShortPathNameA)
-        return short_path(a, id == ApiGetShortPathNameW);
+    if (id == ApiGetShortPathNameW || id == ApiGetShortPathNameA || id == ApiGetLongPathNameW ||
+        id == ApiGetLongPathNameA)
+        return verified_path_spelling(a, id == ApiGetShortPathNameW || id == ApiGetLongPathNameW);
     int wide = id == ApiGetCurrentDirectoryW || id == ApiSetCurrentDirectoryW ||
                id == ApiGetFullPathNameW || id == ApiCreateDirectoryW || id == ApiRemoveDirectoryW;
     u8 absolute[2 * (PathUnits + GuidUnits)];
@@ -199,38 +230,8 @@ static u64 location_api(unsigned id, const u64 *a) {
     ResolvedPath path;
     if (!resolve_path(a[0], wide, 0, &path))
         return 0;
-    if (id == ApiGetFullPathNameW || id == ApiGetFullPathNameA) {
-        unsigned prefix = path.form == ExtendedGuid  ? GuidUnits - 1
-                          : path.form == ExtendedDos ? 4
-                                                     : 0;
-        unsigned skip = path.form == ExtendedGuid ? 2 : 0;
-        unsigned n = full_path(&path.relative, path.trailing, absolute + 2 * (prefix - skip)) +
-                     prefix - skip;
-        if (prefix)
-            memcpy(absolute, path.form == ExtendedGuid ? session_guid() : guid_template,
-                   2 * prefix);
-        if (wide && (u32)a[1] < path.required)
-            return path.required;
-        u32 len = wide ? n : ansi_bytes(absolute, 2 * n, 0);
-        if ((u32)a[1] <= len)
-            return len + 1;
-        if (!a[2])
-            return error(87);
-        u64 part = 0;
-        if (a[3]) {
-            access_at(a[3], 8, W);
-            if (!path.trailing) {
-                unsigned i = n;
-                while (i && decode(absolute + 2 * (i - 1), 2) != '\\')
-                    i--;
-                part = a[2] + (wide ? 2 * i : ansi_bytes(absolute, 2 * i, 0));
-            }
-        }
-        u32 result = text_result(absolute, 2 * n, wide, a[2], a[1], 0);
-        if (a[3])
-            save(a[3], 8, part);
-        return result;
-    }
+    if (id == ApiGetFullPathNameW || id == ApiGetFullPathNameA)
+        return path_output(path, wide, (u32)a[1], a[2], a[3]);
     Message m = {0};
     if (id == ApiSetCurrentDirectoryW || id == ApiSetCurrentDirectoryA)
         m.op = ChangeFolder;

@@ -1,0 +1,20 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+CloseHandle
+CreateDirectoryW
+CreateFileW
+DeleteFileW
+ExitProcess
+GetCurrentDirectoryA
+GetCurrentDirectoryW
+GetLastError
+GetStdHandle
+NeedCurrentDirectoryForExePathA
+NeedCurrentDirectoryForExePathW
+RemoveDirectoryW
+SearchPathA
+SearchPathW
+SetEnvironmentVariableW
+SetLastError
+SetSearchPathMode
+WriteFile

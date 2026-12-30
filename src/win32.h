@@ -1,3 +1,4 @@
+#include "searchpath.h"
 #include "console.h"
 #include "waittimerapi.h"
 #include "poolwork.h"
@@ -379,7 +380,7 @@ static void gateway(void) {
         reg[0] = temporary_api(id, a);
         break;
     case LocationCall:
-        reg[0] = location_api(id, a);
+        reg[0] = search_or_location(id, a);
         break;
     case FindCall:
         reg[0] = find_api(id, a);

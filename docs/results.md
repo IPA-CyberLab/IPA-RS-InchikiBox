@@ -4411,3 +4411,19 @@ tools/console-summary 3bbef01b1b8e0201cb3a3871c0fa21e754c876b6 docs/console-3bbe
 同じ組を `--dynamic` 付きでも確認した。どちらも PE の通常インポートを使用。DLL の参照が未指定なら未対応 DLL で停止、登録外の 2 本目は起動前に拒否、同じ参照の重複は 32、別 ISA の照合用ファイルと末尾だけ変更した照合用ファイルはそれぞれ 193 を取得。全操作で保存領域のハッシュは不変だった。`build/volumeimage` の合成データでは 4 本目だけ不一致の場合の予約と、転送時の再検査も確認した。この MSI の Windows 参照環境、物理ホスト、GUI や実機ドライバーは未検証。
 
 直前の `fb45e886` の両 Linux 用 OCI を生成した。通常用インデックスは `800fe5b6657163083f0dfabdb79b2da104131328636802a2d9b0156fd8b238b9`、試験用は `d463f2746862f85cc78e0ca9cee67ab934103940df73826ea326fd4f958e104a`。[ローカルの 176 件](console-fb45e886-local.tsv) は x64 層から展開した実行ファイルと検査プログラムで `tests/pod-matrix` を実行。x64 / ARM64 ゲストのコマンド経過中央値は 18.86 / 17.35 ms、CPU 中央値は 30,000 / 20,000 µs、最大 RSS は 11,616 / 11,800 KiB。`tests/pod-paper` も同一の x64 層のホスト実行ファイルで通った。実クラスタでの実行は含まない。
+
+### ファイル検索と名前の長さ
+
+2026-12-30。手元の Linux x64（gVisor）で `tools/host && tests/native-entrypoints --paths`。両 ISA の自作 PE を各 1 回生成。各組の SHA-256 はリンク先に記録した。x64 と ARM64 でそれぞれ 61 項目が期待値と一致。`tools/host aarch64` はクロスビルド。
+
+| 試験 | x64 PE | ARM64 PE | 照合内容 |
+|---|---|---|---|
+| [longfile](../tests/longfile/SHA256SUMS) | 13 | 13 | 容量照会、同じバッファ、日本語名、削除後のエラー 2 |
+| [findpaths](../tests/findpaths/SHA256SUMS) | 24 | 24 | 同名の 2 候補、優先順位の反転、拡張子、末尾要素、モード変更エラー 87 と 5 |
+| [findjp](../tests/findjp/SHA256SUMS) | 24 | 24 | CP932 の「表」、安全検索モード、プロセスの Path、範囲外の候補 |
+
+上 2 組を Windows の比較試験にも登録。日本語 ACP と仮想ルートを前提とする `findjp` はランタイム用。実機および日本語版 Windows 11 の照合は未検証。
+
+### 2 種類の Linux CI でのデスクトップ再試験
+
+[81d59548](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52858124184) で Linux x64、ARM64 の両ジョブとも各 18 画面、再接続、42 バイトの文書を確認。[ebcca8c4](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52858914603) で両ジョブとも RDP 配布物の 13 構成と MSI 2 個を検査。[fb45e886](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52860974200) で両ジョブとも媒体の専用コピー、2 セッションの同時利用、再接続と再起動を通常ビューアと RDP で確認。いずれも仮想環境。実クラスタでの顧客間隔離は未検証。
