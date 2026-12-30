@@ -21,10 +21,14 @@ static u32 msi_media_fetch(void *arg, u32 offset, u8 *out, u32 n) {
     memcpy(out, m.data, n);
     return m.b;
 }
-static int msi_media_root(CfbCursor *cursor) {
+static int msi_catalog_info(CfbCursor *c, MsiData *db, CfbFetch fetch, void *arg) {
     u8 root[128];
-    return cf_open(cursor, msi_media_fetch, 0, root) && decode(root + 80, 8) == 0xc1084 &&
-           decode(root + 88, 8) == 0x46000000000000c0ull;
+    const MsiText label = MSI_LITERAL("\005SummaryInformation");
+    unsigned n;
+    return cf_open(c, fetch, arg, root) && decode(root + 80, 8) == 0xc1084 &&
+           decode(root + 88, 8) == 0x46000000000000c0ull &&
+           cf_read(c, label.s, label.n, db->file, sizeof(db->file), &n) &&
+           msi_info_read(db, &db->summary, db->file, n);
 }
 static MsiCatalog *msi_external;
 static u32 msi_verify_cabinet(MsiData *db);
@@ -41,10 +45,7 @@ static u32 msi_media_acquire(unsigned *index, int schema) {
     if (!s->started) {
         s->started = 1;
         db->refs = 1;
-        const MsiText label = MSI_LITERAL("\005SummaryInformation");
-        unsigned n;
-        if (!msi_media_root(c) || !cf_read(c, label.s, label.n, db->file, sizeof(db->file), &n) ||
-            !msi_info_read(db, &db->summary, db->file, n))
+        if (!msi_catalog_info(c, db, msi_media_fetch, 0))
             s->info = msi_media_error(c);
     }
     if (s->info)

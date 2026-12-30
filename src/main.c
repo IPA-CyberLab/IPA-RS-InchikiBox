@@ -355,6 +355,10 @@ static long allocate_worker(unsigned slot) {
                 break;
             }
     }
+    // Only scoped volumes can contain an installed product. Allocate
+    // optional catalog storage last, without displacing a stack or PE.
+    if (msi_books && archive_capacity)
+        msi_cached = worker_arena(MsiBooks * sizeof(*msi_cached));
     return 0;
 }
 // A headless session has no viewer to advertise the monitor geometry.

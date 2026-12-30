@@ -1241,3 +1241,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 通常ファイルの初回待機（2026-12-30）
 
 状態の変更、単体試験、`tools/abi-probe rangeinitial` の C と DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA につき 1 回生成。各 PE の 13 インポートは宣言した KERNEL32 の関数名と一致。新規の実行時依存、第三者配布物、CRT はない。
+
+### 登録済みキャッシュと製品コード（2026-12-30）
+
+`src/msicached.h`、既存の自作複合文書読取の拡張、`tools/abi-probe msicachedopen msicodelen` のソース、宣言、DEF、試験は自作 MIT。既存 Ubuntu LLVM 18.1.3 で各アーキテクチャにつき 1 回ずつ生成。各 PE は KERNEL32、MSI、OLE32 の 14 件または 8 件のインポートが宣言と一致。既存の自作サービスと自作 MSI だけを使用。第三者ライブラリ、ツール起動コード、Windows 由来のバイナリ、顧客向け配布物への追加なし。

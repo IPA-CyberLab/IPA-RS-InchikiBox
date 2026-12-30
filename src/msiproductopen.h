@@ -15,8 +15,12 @@ static MsiSession *msi_product_session(u32 token) {
 }
 static u32 msi_open_product(u64 code, u64 out, int wide) {
     Name filter = {0};
-    if (!out || !msi_read_product_guid(code, wide, &filter))
+    if (!out || !msi_read_product_code(code, wide, &filter))
         return 87;
+    // A full-length lookup with a non-hex digit cannot match a
+    // registered code. Never pass it into the registration parser.
+    if (!product_guid(&filter))
+        return 1605;
     unsigned slot;
     u32 status = msi_free_session(out, &slot);
     if (status)
@@ -28,7 +32,7 @@ static u32 msi_open_product(u64 code, u64 out, int wide) {
     if (!same_name(record.fields + ProductId, &filter))
         return 1605;
     unsigned index;
-    status = msi_acquire_local_book(&product_cache, &index);
+    status = msi_acquire_local_book(&product_cache, &index, 1);
     if (status)
         return status == 1619 ? 1612 : status == MsiInvalid ? 1610 : status;
     MsiSession *s = msi_sessions + slot;

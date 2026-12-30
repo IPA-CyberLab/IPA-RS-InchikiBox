@@ -3613,3 +3613,24 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [`6e0ac8ed` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52717752696/job/163155551369) と `rangedrain` は 88 項目一致。`rangeattach` は 87 項目中 13 項目に差があった。初回待機とモード変更を修正し、手元の Linux x86-64 の両ゲストで 13 本の計 985 項目が一致。`rangeinitial` は 14 通りの作成・再オープン・複製、各 6 項目を追加。参照比較は未反映。
 
 `tools/host` の後に `tests/file-ranges`、`tests/file-identity`、`tests/file-positions`、`tests/native-dequeue`、`tests/dirwalk`、`tests/stream-io`、`tests/file-hints` が通過。`tests/native-entrypoints` の完了関数、入出力、ポート、名前付きパイプ関連の 109 本は開発ビルドで両 ISA の 218 レコードが一致。4 セッションでのロック解放と改名、同時待機も通過した。別途 [`c241ae3e` の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52707866514) を `tools/ci-log 52707866514 | tools/compare` で照合し、合計の試験で Linux と補助 Windows の全 208 組が一致した。
+
+### 大容量キャッシュからの製品照会（2026-12-30）
+
+[`07cc7889` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52719398940/job/163161070498) で、`msiabsent` は非 16 進の識別子に対する A/W 版のエラー 2 項目に差があった。修正後は両ゲストで全 84 項目が一致。追加の `msicodelen` は異なる位置の文字と長さの 90 項目で、参照照合は未反映。`tests/installer-inspect`、パッケージ、データベース、レコード、媒体、CAB、製品、機能選択、領域分離と自作サービスの試験も通過した。
+
+手元の Linux x86-64 で `tools/host && tests/install-cache && tests/install-cache --limit` を実行。旧実装では約 2 MiB の自作製品を開く時点で `msicachedopen` が 2 で終了した。修正後は全 5 媒体で元の媒体を外し、両 ISA から二重に開き、日本語、ファイル名、サービス名、ハンドルを閉じる順序、解放後の再取得を確認した。下表は再読込 PE 起動から終了までの各 1 回の実測。自作インタープリター、正常終了 0、標準出力は製品コードに応じて X または A。ハッシュは [PE](../tests/msicachedopen/SHA256SUMS) と [媒体](../tests/msicache/extents.txt) で固定した。導入に費やした時間とピークは別計測である。
+
+| 媒体 ISA | バイト | 照会 PE | 出力 | 経過 ns | CPU µs | ピーク KiB |
+| --- | ---: | --- | --- | ---: | ---: | ---: |
+| x86_64 | 2261504 | x86_64 | X | 93515337 | 110000 | 9380 |
+| x86_64 | 2261504 | aarch64 | X | 106684480 | 150000 | 9772 |
+| aarch64 | 2262016 | aarch64 | A | 85865707 | 100000 | 9120 |
+| aarch64 | 2262016 | x86_64 | A | 93683188 | 140000 | 9880 |
+| x86_64 | 171610112 | x86_64 | X | 131031393 | 160000 | 10268 |
+| x86_64 | 171610112 | aarch64 | X | 166596234 | 220000 | 10304 |
+| aarch64 | 178188288 | aarch64 | A | 129688292 | 140000 | 10572 |
+| aarch64 | 178188288 | x86_64 | A | 135695968 | 140000 | 10408 |
+| x86_64 | 268435456 | x86_64 | X | 185384749 | 260000 | 11076 |
+| x86_64 | 268435456 | aarch64 | X | 188939257 | 220000 | 9260 |
+
+[`f2589189` の Windows 11 ARM64 25H2 en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52714893308/job/163145933002) の編集 30 本も 2,575 項目が一致。[再実行後の `e4782763`](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52715581059) は補助 Windows と Linux の合計試験が 208 組一致。編集、製品照会、範囲ロックなど両比較機の記録を再照合した 45 本、3,670 項目の判定を補助 ARM64 でも有効にした。`ntbyte` は書込競合時の状態欄 4 項目に両比較機間の差が残る。

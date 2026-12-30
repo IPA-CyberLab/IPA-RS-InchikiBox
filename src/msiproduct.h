@@ -17,7 +17,7 @@ static int msi_product_match(const ProductRecord *r, unsigned field, MsiText val
 // Read only the registration stored with this volume's cached package.
 // QueryProduct with selector 1 returns the base record and its optional
 // component/feature records in a single snapshot.
-static int msi_read_product_guid(u64 src, int wide, Name *out) {
+static int msi_read_product_code(u64 src, int wide, Name *out) {
     unsigned n;
     if (!src || msi_read_text(src, wide, &n) || n != 38)
         return 0;
@@ -25,7 +25,10 @@ static int msi_read_product_guid(u64 src, int wide, Name *out) {
         unsigned c = msi.scratch[i];
         out->ch[i] = c >= 'a' && c <= 'f' ? c - 32 : c;
     }
-    return product_guid(out);
+    return 1;
+}
+static int msi_read_product_guid(u64 src, int wide, Name *out) {
+    return msi_read_product_code(src, wide, out) && product_guid(out);
 }
 #include "msiregistration.h"
 static u32 msi_product_state(unsigned id, const u64 *a) {

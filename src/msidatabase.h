@@ -6,9 +6,12 @@ static Name msi_paths[MsiBooks];
 static MsiData *msi_books;
 #include "msimedia.h"
 static MsiSelect msi_views[MsiHandles];
+static void msi_cache_release(MsiData *db);
 static void msi_drop(MsiData *db) {
-    if (!--db->refs)
+    if (!--db->refs) {
+        msi_cache_release(db);
         memset(db, 0, sizeof(*db));
+    }
 }
 static void msi_close_package(unsigned slot);
 static void msi_close_handle(MsiObject *o) {
@@ -117,14 +120,22 @@ static u32 msi_verify_package(u64 name, int wide) {
         return 1619;
     return msi_finish_read(h, msi_check_book(h));
 }
-static u32 msi_read_book(MsiData *db, const Name *path) {
+#include "msicached.h"
+static u32 msi_read_book(unsigned index, const Name *path, int product) {
+    MsiData *db = msi_books + index;
+    u64 handle = msi_open_read(path);
+    if (handle == ~0ul)
+        return 1619;
     unsigned size;
-    u32 err = msi_read_file(path, db->file, sizeof(db->file), &size);
+    u32 err = msi_read_contents(handle, db->file, sizeof(db->file), &size);
+    if (product && err == 50)
+        return msi_cache_open(index, handle);
+    err = msi_finish_read(handle, err);
     if (err)
         return err;
     return msi_parse_status(db, size) ? MsiInvalid : 0;
 }
-static u32 msi_acquire_local_book(const Name *path, unsigned *index) {
+static u32 msi_acquire_local_book(const Name *path, unsigned *index, int product) {
     if (!msi_books)
         return 8;
     for (unsigned i = 0; i < MsiBooks; i++) {
@@ -132,7 +143,7 @@ static u32 msi_acquire_local_book(const Name *path, unsigned *index) {
         if (db->refs)
             continue;
         db->refs = 1;
-        u32 err = msi_read_book(db, path);
+        u32 err = msi_read_book(i, path, product);
         if (err) {
             msi_drop(db);
             return err;
@@ -150,7 +161,7 @@ static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
         return msi_media_acquire(index, 1);
     ResolvedPath path;
     u32 status = msi_book_path(name, wide, &path);
-    return status ? status : msi_acquire_local_book(&path.relative, index);
+    return status ? status : msi_acquire_local_book(&path.relative, index, 0);
 }
 static u32 msi_publish_book(unsigned index, unsigned type, u64 out) {
     MsiObject *o = msi_create(type, index);
@@ -287,8 +298,14 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     MsiSelect select;
     if (!sql_parse(&select, db, text) && !msi_select_stream(&select, db, text))
         return MsiSyntax;
-    if (!select.binary && o->count == MsiBooks && !select.table->data) {
-        status = msi_catalog_load(msi_external, db, select.table);
+    MsiCached *reader = msi_cache_reader(o->count);
+    // A cached catalog supplies relational data. Its streams are not
+    // handles on the original installation medium.
+    if (reader && (select.binary || msi_stream_table(select.table)))
+        return 50;
+    if (!select.binary && (o->count == MsiBooks || reader) && !select.table->data) {
+        MsiCatalog *catalog = reader ? &reader->catalog : msi_external;
+        status = msi_catalog_load(catalog, db, select.table);
         if (status)
             return status;
         // String literals are bound by string ID. Resolve again after the

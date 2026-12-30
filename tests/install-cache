@@ -8,7 +8,7 @@ completed=0
 mode=standard
 if [[ $# == 1 && $1 == --limit ]]; then mode=limit; elif [[ $# != 0 ]]; then exit 2; fi
 tools/preflight build/inchiki build/measure
-for suite in tests/{longsvc,msisetup,msistart,scquery,installstate} guest/system; do
+for suite in tests/{longsvc,msisetup,msistart,scquery,installstate,msicachedopen} guest/system; do
     (cd "$suite" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msicache/PACKAGES.sha256 ]]; then tools/author-msi --cached-service; fi
@@ -102,6 +102,21 @@ while read -r group arch bytes digest; do
     # last service page and skips every per-page checksum and final pad.
     build/msicache/extent "$size" "$bytes" <"$volume" | cmp - "$medium"
     unlink "$medium"
+    opened=X
+    if [[ $arch == aarch64 ]]; then opened=A; fi
+    for reader_arch in "$arch" "$other"; do
+        pe=tests/msicachedopen/$reader_arch.exe
+        read -r pe_hash _ < <(sha256sum "$pe")
+        if ! timeout 45 build/measure build/inchiki "${reader[@]}" "$pe" </dev/null >"$dir/result" 2>"$dir/log"; then
+            head -c280 "$dir/log" >&2
+            exit 1
+        fi
+        printf '%s' "$opened" | cmp - "$dir/result"
+        [[ $(wc -l <"$dir/log") == 1 ]]
+        read -r read_time read_peak read_cpu extra <"$dir/log"
+        [[ $read_time =~ ^[0-9]+$ && $read_peak =~ ^[0-9]+$ && $read_cpu =~ ^[0-9]+$ && -z $extra ]]
+        echo "MSI reopen host=$(uname -m) guest=$reader_arch pe=$pe_hash media=$arch bytes=$bytes sha256=$digest method=interpreter exit=0 elapsed_ns=$read_time peak_kib=$read_peak cpu_us=$read_cpu stdout=$opened"
+    done
     result='matches=1 installed=1 service-state=1'
     check 0 "$result bytes=$size sha256=$job_hash" "${reader[@]}" --args "$label GuestApp\job.exe" "$probe"
     if [[ $space == 8 ]]; then

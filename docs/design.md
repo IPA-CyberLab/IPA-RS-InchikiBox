@@ -3448,3 +3448,9 @@ Windows 11 26H2 の標準 EDIT を対象に [EM_CHARFROMPOS](https://learn.micro
 ### ファイルを開いた直後の待機（2026-12-30）
 
 前節の [SetFileCompletionNotificationModes](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) と [LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex) の資料に加え、同じ Server 2025 x64 上で `iostate`（新規作成）と `rangeattach`（既存ファイルを開く）の最初の待機を比較した。既存の通常ファイルを開くと待機でき、ファイル通知を抑止するとポート関連付け後でも直ちにその状態が変わった。新規作成直後は両方の結果を観測したことがあるため、当実装は最初の要求まで非シグナルを選んだ。複製したハンドルは同じオープンの状態を使う。ディレクトリと名前付きパイプは従来の規則を維持する。異なる作成方式、ファイルシステムや対象の Windows 11 で同じ初期値になるかは未確定。
+
+### 大きな登録済み MSI の再読込（2026-12-30）
+
+Windows Installer 5.0 の [MsiOpenProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproductw)、[MsiGetActiveDatabase](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msigetactivedatabase)、[MS-CFB v3/v4](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/05060311-bfce-4b12-874d-71fd4ce63aea) と同じセクター検査を使用。前節の一括読込上限を超える場合、製品照会だけは登録時に固定した読み取り専用ファイルに対して範囲読み取りを使う。通常のパスを指定して開くデータベースの上限は変えない。照会時の綴りが 38 文字で 16 進以外の文字を含む場合の応答を 1605 に修正した。登録、保存済み製品の復元、他の API での GUID 検証は維持する。
+
+媒体とキャッシュで要約とルートストレージの検証を共有する。後者は製品、データベース、ビューの最後の参照が閉じるまでブローカーのファイルハンドルを保持する。1 ファイル 256 MiB まで、1 要求 4,096 バイトまで。データベースごとに読み取り回数とバイト数を制限し、要約、表の定義、製品情報と SQL が要求した表を検証する。元の媒体の再接続やホストファイルの直接参照はしない。大きなキャッシュの _Streams、Binary、Icon は未実装のため 50。個々の表の上限や複合文書の読取予算は残り、媒体の全データの健全性を証明する処理ではない。
