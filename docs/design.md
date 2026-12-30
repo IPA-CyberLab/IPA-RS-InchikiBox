@@ -3207,3 +3207,13 @@ Microsoft Learn の Win32 デスクトップ API オンライン版を参照し�
 独立したプロセスが同時に前面化を求めた場合、入力権を得られない窓を入力先の背後に置く。変更前には奥の保存ダイアログに Enter が届いていた。`tests/mailbox.c` は前面化の拒否、物理入力による切り替えと子プロセスへの許可を分けて検査する。
 
 現在は所有者のないダイアログ 1 個、仮想ルート相対で最大 63 UTF-16 単位、独自の日本語 UI に限定。既存の親ウィンドウ、フック、テンプレート、多重選択にはエラーを返す。候補の自動更新、シェルの履歴、リンク解決、保存先への試し書き、IFileDialog と Windows 11 実機での表示・操作順の比較は残る。権限と共有違反は最終的にアプリのファイルオープンでも検査する。
+
+### C ランタイムの終了とワーカー（2026-12-30）
+
+Microsoft Learn の [終了関数の表](https://learn.microsoft.com/en-us/cpp/c-runtime-library/execute-onexit-table-initialize-onexit-table-register-onexit-function?view=msvc-170)、[exit と _exit](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/exit-exit-exit?view=msvc-170)、[_cexit と _c_exit](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/cexit-c-exit?view=msvc-170)、[_onexit](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/onexit-onexit-m?view=msvc-170) の MSVC 17 系と [Win32 の _crt_atexit](https://learn.microsoft.com/en-us/windows/win32/memory/crtatexit) に基づく。Win64 の 24 バイトの表は不透明な値として扱い、ゲスト側に識別子、世代と件数を保持する。登録先やホストのアドレスの復元にゲストの表を使わない。明示的に確保した表は同時に 32 個、全体で 1024 件まで。取り出した項目を登録表から外し、実行時点で命令ページの属性を再検査する。別の表の入れ子を許し、同じ表の再帰と内容の不整合を区別する。
+
+UCRT の通常終了、quick_exit、MSVCRT の通常終了は別々の登録先を持つ。プログラム終了と呼出元への復帰を分けた。通常終了時には標準ハンドルをプロセスに残し、UCRT で開いた FILE の共有権を返す。[_commode](https://learn.microsoft.com/en-us/cpp/c-runtime-library/p-commode?view=msvc-170) と [fopen](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fopen-wfopen?view=msvc-170) の c・n はオープン時に反映し、書き込みの確定を選んだファイルには fflush で仲介プロセスの FlushDisk を送る。[_set_new_handler](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/set-new-handler?view=msvc-170) と [_set_new_mode](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/set-new-mode?view=msvc-170) による再試行時はゲストから戻った後に再度割当先を調べる。[purecall のハンドラー](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/get-purecall-handler-set-purecall-handler?view=msvc-170) は設定と取得のみ。
+
+[_beginthread と _beginthreadex](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/beginthread-beginthreadex?view=msvc-170) は Win64 でもスタック指定を 32 ビットで読み、既存の CreateThread と同じスケジューラーで動かす。[_endthread と _endthreadex](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/endthread-endthreadex?view=msvc-170) に合わせ、前者が管理する元のハンドルだけを解放する。スレッド ID と終了状態は複製から引き続き読める。
+
+同じ終了表への再帰、終了とロック競合の並行処理、C++ のスレッド局所デストラクター、DLL のアンロードを伴う実行順、実際の純粋仮想関数の呼出しは未対応。ホストのスレッドをゲストへ直接渡す経路は設けない。

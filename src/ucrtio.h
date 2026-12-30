@@ -6,7 +6,7 @@ typedef struct {
     u64 handle;
     u32 mode, fault, eof, ctrl_z;
     u32 next, used, pushed;
-    u8 active, stream, rights, append;
+    u8 active, stream, rights, append, commit;
     u8 bytes[ReadAhead];
 } UcrtPort;
 static UcrtPort ucrt_ports[UcrtPorts];
@@ -206,7 +206,14 @@ static u32 ucrt_flush_port(UcrtPort *p) {
     // Output goes to the broker synchronously. A lock acquisition orders
     // this call after any writer and the handle must still be usable.
     int problem = (p->rights & 2) ? crt_output_port(1, p->handle) : 0;
-    return problem ? ucrt_problem(p, problem, 1) : 0;
+    if (problem)
+        return ucrt_problem(p, problem, 1);
+    if (p->commit && (p->rights & 2) && p->handle >= FirstFile) {
+        Message m = {.op = FlushDisk, .value = p->handle};
+        if (!rpc(&m))
+            return ucrt_problem(p, ucrt_dos_error(last_error), 1);
+    }
+    return 0;
 }
 static u64 ucrt_locked(UcrtPort *p, unsigned id, const u64 *a) {
     switch (id) {

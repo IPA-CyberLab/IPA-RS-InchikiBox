@@ -10,7 +10,18 @@ tools/preflight build/inchiki
 grep -Fq "\$wordProbes = @('volnames'," tests/record-reference.ps1
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek; do
+# Observe both the process status and exact bytes produced by the callbacks.
+check_exit() {
+    local mode=$1 status=$2 want=$3 rc=0
+    timeout 10 build/inchiki --args "$mode" "$pe" >"$dir/out" 2>"$dir/err" || rc=$?
+    if [[ $rc != "$status" ]]; then
+        cat "$dir/err" >&2
+        echo "$pe $mode exit=$rc, expected $status" >&2
+        return 1
+    fi
+    cmp "$dir/out" <(printf '%s' "$want")
+}
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek ucrtexit ucrtworker crtlegacy; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe
@@ -55,6 +66,29 @@ for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek
         record=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         echo "$guest $suite record=[$record]"
         cmp "tests/$suite/expected.txt" <(echo "$record")
+        if [[ $suite == ucrtexit ]]; then
+            check_exit C 73 'BA!'
+            check_exit M 74 '?'
+            check_exit Q 75 Q
+            check_exit E 76 BA
+            check_exit X 77 ''
+            check_exit D 78 ''
+            check_exit N 0 ''
+            check_exit T 255 ''
+            grep -Fq 'changed CRT onexit table' "$dir/err"
+        fi
+        if [[ $suite == ucrtworker ]]; then
+            # This variant additionally checks a released handle. The
+            # Windows reference uses only the live duplicate.
+            timeout 10 build/inchiki --args '!' "$pe" >"$dir/strict"
+            cmp "$raw" "$dir/strict"
+        fi
+        if [[ $suite == crtlegacy ]]; then
+            check_exit A 82 'M!U'
+            check_exit X 83 ''
+            check_exit E 84 M
+            for op in T F N; do check_exit "$op" 0 ''; done
+        fi
         if [[ $suite == ucrtfile ]]; then
             timeout 10 build/inchiki --args X "$pe" >"$dir/out"
             [[ ! -s $dir/out ]]

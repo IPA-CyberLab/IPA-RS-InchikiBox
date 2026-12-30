@@ -1,0 +1,12 @@
+LIBRARY msvcrt.dll
+EXPORTS
+atexit
+_onexit
+_cexit
+_c_exit
+exit
+_exit
+_beginthreadex
+_beginthread
+_endthreadex
+_endthread

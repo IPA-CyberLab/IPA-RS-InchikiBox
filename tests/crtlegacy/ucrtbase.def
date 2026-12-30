@@ -1,0 +1,17 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_crt_atexit
+_set_new_handler
+_query_new_handler
+_set_new_mode
+_get_purecall_handler
+_set_purecall_handler
+malloc
+free
+realloc
+_errno
+_fsopen
+fwrite
+fflush
+fclose
+__p__commode

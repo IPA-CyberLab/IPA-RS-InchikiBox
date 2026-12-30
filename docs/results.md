@@ -3272,7 +3272,7 @@ Linux x86-64 で `tools/host && tests/universal`。新しい [ucrtio](../tests/u
 
 ### ファイル共有、別 ISA での再読込と UCRT の比較
 
-2026-12-30。[0a6f2739](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52654873443) と [830bfc4f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52656202527) の両 Linux ジョブと補助 Windows Server 2025 x64 ジョブで同一ハッシュを確認。後者の x64 版は ucrtheap 27 項目、ucrttext 64 項目、ucrtargs 30 項目、ucrtenv 44 項目、ucrtio 91 項目と出力 57 バイトが一致した。ucrtdll の 201 名のうち [Server](../tests/ucrtdll/server.txt) の UCRT で 184 名、旧 CRT は 152 名。830bfc4f 時点の実装はそれぞれ 92 名と 50 名。名前の有無と動作の一致は別に検査する。
+2026-12-30。[0a6f2739](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52654873443) と [830bfc4f](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52656202527) の両 Linux ジョブと補助 Windows Server 2025 x64 ジョブで同一ハッシュを確認。後者の x64 版は ucrtheap 27 項目、ucrttext 64 項目、ucrtargs 30 項目、ucrtenv 44 項目、ucrtio 91 項目と出力 57 バイトが一致した。ucrtdll の 201 名のうち [Server](../tests/ucrtdll/observed.txt) の UCRT で 184 名、旧 CRT は 152 名。830bfc4f 時点の実装はそれぞれ 92 名と 50 名。名前の有無と動作の一致は別に検査する。
 
 Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`。新しい [ucrtfile](../tests/ucrtfile) は x64 と ARM64 の 79 項目が一致。4 GiB を超える位置へのシークは書き込まずに行い、ファイル長が変わらないことを確認した。記述子を使い切ると EMFILE、閉じると空き枠を再利用。さらに両方向で以下を分離した。
 
@@ -3327,3 +3327,17 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 | 顧客間の隔離 | 新しいダイアログ経由の別顧客との分離は未検証 | 同左 |
 
 各方向で 7 枚を目視した P6 のハッシュと照合する。表示は独自 UI の回帰検査。実機 Windows の画像との一致は未検証。物理 ARM64 と x86-64 の Kubernetes での確認も残る。
+
+### 2 種の CRT の終了処理とハンドル（2026-12-30）
+
+[0a6f2739 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52654873443) は全ジョブ完走。`tools/ci-log 52654873443 | tools/compare build/compare-0a6f2739` でコンソールの 208 組が一致。[補助 Windows 11 ARM64 25H2 en-US 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52654873443/job/162948798392) で ucrtheap 27 項目、ucrttext 64 項目、ucrtargs 30 項目、ucrtenv 44 項目も一致。対象 201 名の有無と 12 契約の照会結果は Server 2025 x64 と同一。2 環境の [観測値](../tests/ucrtdll/observed.txt) を補助参照用に固定した。
+
+新たに `tools/host && tests/universal` で実施した手元の Linux x86-64 での結果。2 種の PE は独自インタープリターで実行し、使用前に SHA-256 を照合。実装から引ける名前は同じ 201 名のうち UCRT が 123、旧 CRT が 60。
+
+| 検査 | x64 PE | ARM64 PE |
+|---|---|---|
+| [終了表](../tests/ucrtexit) | 38 項目、追加 8 条件に合格 | 同左 |
+| [スレッド](../tests/ucrtworker) | 40 項目、元のハンドルの失効を確認 | 同左 |
+| [両方の CRT](../tests/crtlegacy) | 14 項目、追加 6 条件に合格 | 同左 |
+
+通常終了は BA と終了値 76、quick_exit は Q と 75、_exit は出力なしで 77。登録先が異なる場合は M!U と 82。1,024 件目までの登録と実行、上限超過、登録後の不一致の停止も個別に検査した。新規 PE の日本語 Windows 11 実機での比較は未検証。

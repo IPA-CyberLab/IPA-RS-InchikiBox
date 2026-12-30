@@ -1,0 +1,8 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_beginthreadex
+_beginthread
+_endthreadex
+_endthread
+_errno
+__doserrno

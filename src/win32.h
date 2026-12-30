@@ -94,6 +94,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "universal.h"
 #include "crtstartup.h"
 #include "ucrtio.h"
+#include "crtlife.h"
 #include "security.h"
 #include "namedsecurity.h"
 #include "sspi.h"
@@ -310,6 +311,13 @@ static void gateway(void) {
     case UniversalCall:
         reg[0] = universal_api(id, a);
         break;
+    case CrtLifeCall: {
+        u64 value;
+        if (!crt_lifecycle(id, a, &value))
+            return;
+        reg[0] = value;
+        break;
+    }
     case CrtIoCall:
     case CrtCall: {
         u64 value = services[id].group == CrtIoCall ? ucrt_io(id, a) : crt_api(id, a);

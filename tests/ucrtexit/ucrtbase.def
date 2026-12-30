@@ -1,0 +1,14 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_initialize_onexit_table
+_register_onexit_function
+_execute_onexit_table
+_crt_atexit
+_crt_at_quick_exit
+_cexit
+_c_exit
+exit
+_exit
+__p__commode
+_query_new_mode
+_set_new_mode

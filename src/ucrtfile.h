@@ -2,6 +2,8 @@
 // part of a guest file name, to the host's open or seek system calls.
 enum {
     UAppend = 8,
+    UCommit = 0x100000,
+    UNoCommit = 0x200000,
     UNoInherit = 0x80,
     UCreate = 0x100,
     UTruncate = 0x200,
@@ -12,6 +14,12 @@ enum {
     UShareAll = 0x40
 };
 static u32 ucrt_default_mode = CrtText;
+static int ucrt_commit_mode(u32 flags) {
+    if (flags & (UCommit | UNoCommit))
+        return !!(flags & UCommit);
+    return startup_data && load(startup_data + StartupCommit, 4);
+}
+static u32 ucrt_flush_port(UcrtPort *p);
 static u32 ucrt_fmode(unsigned id, u64 value) {
     if (id == Api_get_fmode) {
         if (!value)
@@ -113,6 +121,12 @@ static int ucrt_parse_mode(u64 address, int wide, u32 *flags) {
             if (f & (CrtText | CrtBinary))
                 return 0;
             f |= c == 'b' ? CrtBinary : CrtText;
+            break;
+        case 'c':
+        case 'n':
+            if (f & (UCommit | UNoCommit))
+                return 0;
+            f |= c == 'c' ? UCommit : UNoCommit;
             break;
         case 'N':
             f |= UNoInherit;
@@ -223,9 +237,11 @@ static u64 ucrt_open(unsigned id, const u64 *a) {
             permissions = a[simple ? 2 : 3];
     }
     unsigned fd = 0;
-    u32 code = ucrt_acquire(a[0], wide, flags, sharing, permissions, stream, &fd);
+    u32 open_flags = stream ? flags & ~(UCommit | UNoCommit) : flags;
+    u32 code = ucrt_acquire(a[0], wide, open_flags, sharing, permissions, stream, &fd);
     if (code)
         return secure ? code : stream ? 0 : UniversalEof;
+    ucrt_ports[fd].commit = stream && ucrt_commit_mode(flags);
     u64 value = stream ? ucrt_ports[fd].guard.address : fd;
     if (!secure)
         return value;
@@ -291,16 +307,18 @@ static u64 ucrt_file_locked(UcrtPort *p, unsigned id, const u64 *a) {
             (((flags & 3) + 1) & ~p->rights))
             return universal_error(22);
         p->stream = 1;
+        p->commit = ucrt_commit_mode(flags);
         return p->guard.address;
     }
     case Apifclose:
     case Api_close:
         if (p->guard.depth != 1 || has_waiters(&p->guard))
             fail("closing a contended UCRT stream", p->guard.address);
+        u32 status = id == Apifclose && p->commit ? ucrt_flush_port(p) : 0;
         if (!invoke(ApiCloseHandle, p->handle, 0, 0, 0, 0))
             return ucrt_dos_error(last_error), UniversalEof;
         p->active = p->stream = 0;
-        return 0;
+        return status;
     case Api_commit: {
         Message m = {.op = FlushDisk, .value = p->handle};
         if (p->handle < FirstFile)

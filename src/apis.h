@@ -60,6 +60,7 @@ enum {
     UniversalCall,
     CrtStartupCall,
     CrtIoCall,
+    CrtLifeCall,
     ByteStringCall,
     CngCall,
     SspiCall,

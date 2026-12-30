@@ -1089,9 +1089,19 @@ guardruns は LLVM 18.1.3 を使う MIT の自作 PE。guardload の自作 DLL �
 
 [UCRT 標準入出力](../tests/ucrtio) も独自の MIT の C/DEF と同じ LLVM 18.1.3。両 PE のインポートは KERNEL32 の 4 名と stdio API セットの 26 名。可変長引数の読み出しは Clang の組み込み機能。外部 CRT、サポートライブラリ、SDK のコードをリンクしていない。試験用 PE とそのソースを配布し、本体には自作の処理だけを組み込む。
 
-[ファイル操作](../tests/ucrtfile) も上記と同じ独自 MIT の C/DEF、LLVM 18.1.3。各ゲスト PE のインポートは KERNEL32 が 8 名、ucrtbase が 44 名、filesystem API セットが 4 名。ディスク仲介と CRT からの変換も独自実装。配布する [Server の観測値](../tests/ucrtdll/server.txt) は自作 PE が問い合わせた関数の有無と転送先の分類。Windows のコード、アドレス、素材を含まない。
+[ファイル操作](../tests/ucrtfile) も上記と同じ独自 MIT の C/DEF、LLVM 18.1.3。各ゲスト PE のインポートは KERNEL32 が 8 名、ucrtbase が 44 名、filesystem API セットが 4 名。ディスク仲介と CRT からの変換も独自実装。配布する [Server の観測値](../tests/ucrtdll/observed.txt) は自作 PE が問い合わせた関数の有無と転送先の分類。Windows のコード、アドレス、素材を含まない。
 
 - [ucrtseek](../tests/ucrtseek) は独自 MIT の C/DEF、LLVM 18.1.3。各 PE のインポートは KERNEL32 3 名と ucrtbase 16 名。従来の生成処理を [tools/abi-probe](../tools/abi-probe) に移し、既存 PE のハッシュは維持する。
 - [参照メモリ計測](../tests/reference-memory.ps1) は既存の比較用 PowerShell 7 と .NET に組み込まれた Add-Type を使う独自の MIT の PowerShell と C#。分離した参照機のプロセス内でのみコンパイルし、その Windows の Kernel32 を呼ぶ。追加の外部パッケージ、SDK ヘッダー、生成したアセンブリ、Windows の部品を配布しない。Linux 本体、コンテナ、顧客配布物、ゲスト PE への組み込みはない。
 
 - [dlgname](../tests/dlgname) と [fileselect](../tests/fileselect) は独自 MIT の C、DEF、LLVM 18.1.3 で生成する x64 と ARM64 の試験 PE。各 ISA で前者のインポートは KERNEL32 3 名、COMDLG32 5 名。後者は KERNEL32 8 名、COMDLG32 5 名、USER32 13 名、ucrtbase 5 名。どちらも CRT 起動処理や SDK 部品を含めない。Linux では自作の関数と既存の IB16 フォントで描画する。配布する画面の照合情報は独自に生成した P6 の SHA-256 のみ。Windows 側の自動照合はファイル操作を行わない dlgname に限定。新しい第三者の依存はない。
+
+2026-12-30 の終了処理とスレッド用 PE も同じ独自 MIT の C/DEF と監査済み LLVM 18.1.3。生成した x64 と ARM64 を試験用に配布。各 PE について `llvm-readobj --coff-imports` でライブラリ名と全関数名を DEF と照合した。表の数は各 ISA に共通。
+
+| ソース | KERNEL32 | ucrtbase | msvcrt |
+|---|---:|---:|---:|
+| [終了処理](../tests/ucrtexit) | 6 | 12 | 0 |
+| [スレッド](../tests/ucrtworker) | 16 | 6 | 0 |
+| [二つの CRT](../tests/crtlegacy) | 14 | 15 | 10 |
+
+MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布物に含めない。両参照機で同じ結果になった [関数の有無の記録](../tests/ucrtdll/observed.txt) にゲストのコードは含まれない。

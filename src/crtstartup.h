@@ -5,7 +5,8 @@ enum {
     StartupArgv = 8,
     StartupCommand = 24,
     StartupEnvironment = 40,
-    StartupBytes = 56
+    StartupCommit = 56,
+    StartupBytes = 64
 };
 static u64 startup_data, argument_tables[2];
 static u64 startup_address(unsigned offset) {

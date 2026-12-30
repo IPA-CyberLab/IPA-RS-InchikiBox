@@ -20,10 +20,22 @@ static Block *universal_block(u64 address) {
         fail("invalid UCRT allocation", address);
     return b;
 }
+static u64 ucrt_new_handler;
+static u32 ucrt_new_mode;
+static int ucrt_retry(u64 size) {
+    if (!ucrt_new_mode || !ucrt_new_handler)
+        return 0;
+    access_at(ucrt_new_handler, arm ? 4 : 1, X);
+    return (u32)call_guest4(ucrt_new_handler, size, 0, 0, 0) != 0;
+}
 static u64 universal_new(u64 bytes) {
     // malloc(0) produces a distinct, releasable allocation.
-    Block *b = allocate(bytes ? bytes : 1, UcrtAllocation);
-    return b ? address_of(b) : universal_error(12);
+    do {
+        Block *b = allocate(bytes ? bytes : 1, UcrtAllocation);
+        if (b)
+            return address_of(b);
+    } while (ucrt_retry(bytes));
+    return universal_error(12);
 }
 static u64 universal_heap(unsigned id, const u64 *a) {
     if (id == ApiUcrtFree) {
@@ -61,8 +73,14 @@ static u64 universal_heap(unsigned id, const u64 *a) {
         return 0;
     }
     // The guest allocator zeroes all new bytes, including in-place growth.
-    u64 p = resize_heap(b, bytes, 0);
-    return p ? p : universal_error(12);
+    for (;;) {
+        u64 p = resize_heap(b, bytes, 0);
+        if (p)
+            return p;
+        if (!ucrt_retry(bytes))
+            return universal_error(12);
+        b = universal_block(a[0]); // the handler can change the allocator
+    }
 }
 static u64 universal_api(unsigned id, const u64 *a) {
     switch (id) {
