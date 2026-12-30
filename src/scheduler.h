@@ -325,6 +325,12 @@ static void resume_wait(GuestThread *t, u32 result) {
 #include "localsync.h"
 #include "address.h"
 #include "once.h"
+// One process-wide deadline, independent of guest handles or threads.
+// The pool implementation supplies the dispatch function on first use.
+static struct {
+    u64 due;
+    void (*expire)(void);
+} pool_clock;
 static void schedule(void) {
     switch_out(&threads[running]);
     yield_thread = 0;
@@ -355,6 +361,16 @@ recheck:
             batch.b |= 1u << i;
         }
     }
+    // WaitClock is already supported by the broker. Never replace a
+    // real waiter. If every slot is blocked there is no worker that can
+    // run a callback until one of those threads has made progress.
+    int fired = 0;
+    if (pool_clock.due && count < ThreadLimit) {
+        slot[count++] = ThreadLimit;
+        encode(batch.data + batch.n, 8, 0);
+        encode(batch.data + batch.n + 8, 8, pool_clock.due);
+        batch.n += 16;
+    }
     u64 key = count && !pending_io && !io_notices && !sc_waiting && !timer_waiting
                   ? idle_poll_key(&batch)
                   : 0;
@@ -384,6 +400,11 @@ recheck:
         }
         for (unsigned j = 0; j < count; j++) {
             if (result & (1u << j)) {
+                if (slot[j] == ThreadLimit) {
+                    pool_clock.expire();
+                    fired = 1;
+                    continue;
+                }
                 if (threads[slot[j]].waiting_on == LOCAL_WAIT) {
                     if (address_waits[slot[j]].address)
                         finish_address_wait(slot[j], 1);
@@ -419,5 +440,7 @@ recheck:
             start_apc();
         return;
     }
+    if (fired)
+        goto recheck; // A timer queued work behind two busy callbacks.
     fail("no runnable thread or pending wakeup", thread_count);
 }

@@ -3700,3 +3700,11 @@ Windows 11 Win32 の [NotifyServiceStatusChangeW](https://learn.microsoft.com/en
 作業の待機者は [DisassociateCurrentThreadFromCallback](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-disassociatecurrentthreadfromcallback) で実行中の 1 件を待たずに済む。物理的な解放は終了まで繰り延べる。待機時の取消は未割当ての対象だけをキューから除き、ほかの仕事の順序を保つ。終了時の [クリティカルセクションの解放](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-leavecriticalsectionwhencallbackreturns)、[ミューテックスの解放](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-releasemutexwhencallbackreturns)、[セマフォの加算](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-releasesemaphorewhencallbackreturns)、[イベント設定](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-seteventwhencallbackreturns) は既存の所有権検査を通す。各種類につき 1 件で、種類間の厳密な順序は未照合。
 
 現状は既定環境に限定する。作業スレッドは最大 2 本、待ち行列は 64 件、同時に保持できる作業オブジェクトは 16 個。無限の待機や実機の同時実行数を再現する保証はない。利用者によるスレッド数指定、偽装トークンの移譲、独自のコールバック環境は拒否する。戻り値のない操作の上限超過、無効な実行中インスタンスや自身の終了待ちは診断停止。
+
+### スレッドプールのタイマー
+
+Windows 11 Win32 の [CreateThreadpoolTimer](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-createthreadpooltimer)、[SetThreadpoolTimer](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-setthreadpooltimer)、[SetThreadpoolTimerEx](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-setthreadpooltimerex)、[設定状態](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-isthreadpooltimerset)、[完了待機](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-waitforthreadpooltimercallbacks)、[閉鎖](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-closethreadpooltimer) を 2026-12-30 に確認。
+
+単発の発火後も最後の設定が有効なら設定照会は真になる。期限を指定するポインターが NULL の時は今後の投入を停止し、指す値が 0 の時は即時実行する。停止と未開始のコールバックの取消を別に扱う。相対時刻、設定時の UTC に基づく絶対時刻に対応し、遅延許容幅の範囲で追加の遅延を 0 とした。周期は前の期限から再計算する。スレッドに対応する APC の集約規則は適用しない。
+
+プロセス内で最も近い期限だけを既存の時計待機に加える。アイドル時に繰り返しクロックを照会する処理やタイマー専用のスレッドは不要。前面の処理だけが動くときにも、命令の実行区切りで期限を確認する。オブジェクト枠と作業スレッドは既定のプールで共用する。待機枠 8 個すべてを実行中のスレッドが占める場合は次の復帰までタイマーの配送が遅れる。枠が空かない状況での進行保証、サスペンドや時計補正、競合時の Ex 版戻り値の厳密な一致は未検証。

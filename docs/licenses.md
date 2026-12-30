@@ -1337,3 +1337,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 待機可能タイマーの完了関数、`tests/timerdispatch`、`tests/timerhost`、`tests/timerquota` は自作 MIT。Ubuntu LLVM 18.1.3 で CRT なしの両 PE を生成し、各 16、17、12 インポートを自作 DEF と照合した。`timerhost` は既存の自作試験サービスを利用する。Windows 比較で使う `timerdispatch` は無名の同期オブジェクトと自プロセスのスレッドのみを使用。追加の第三者コード、実行用ライブラリ、素材はない。
 
 既定のスレッドプールと `tests/poolwork`、`tests/poolqueue` は公開された Win32 の呼出し仕様を参照した自作 MIT。既存の Ubuntu LLVM 18.1.3 で CRT なしの PE を生成、x64、ARM64 でそれぞれ 27、17 インポートを自作 DEF と照合した。`poolwork` の自プロセス内の検査だけを Windows 比較に使う。外部のスレッドライブラリや実装コードは追加していない。
+
+スレッドプールの時計待機と `tests/pooltimer`、`tests/pooltiming` は自作 MIT。既存の Ubuntu LLVM 18.1.3、CRT なし。両 ISA でそれぞれ 17 インポートを自作 DEF に照合した。Windows 比較には無名イベントと自プロセスのタイマーだけを扱う `pooltimer` を使う。第三者ソース、タイマーライブラリ、生成物への外部コードの追加はない。

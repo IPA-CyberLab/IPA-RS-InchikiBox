@@ -2,7 +2,8 @@
 // limits. No host callback, native guest code or Linux worker is created.
 enum { PoolWorkers = 2, PoolObjects = 16, PoolQueue = 64 };
 typedef struct {
-    u64 handle, routine, context;
+    u64 handle, routine, context, due, period;
+    unsigned timer, timer_set;
     unsigned outstanding, associated, waiters, closing;
 } PoolWork;
 typedef struct {
@@ -179,9 +180,10 @@ static u64 pool_on_return(unsigned id, const u64 *a) {
     *destination = a[1];
     return 0;
 }
+#include "pooltimer.h"
 static u64 pool_api(unsigned id, const u64 *a) {
     if (id == ApiQueueUserWorkItem || id == ApiTrySubmitThreadpoolCallback ||
-        id == ApiCreateThreadpoolWork) {
+        id == ApiCreateThreadpoolWork || id == ApiCreateThreadpoolTimer) {
         int legacy = id == ApiQueueUserWorkItem;
         if (!a[0] || (arm && (a[0] & 3)))
             return error(87);
@@ -192,7 +194,7 @@ static u64 pool_api(unsigned id, const u64 *a) {
         // impersonation or process-wide limit changes.
         if (legacy ? (u32)a[2] & ~(1u | 16u | 128u) : a[2] != 0)
             return error(50);
-        if (id != ApiCreateThreadpoolWork)
+        if (id != ApiCreateThreadpoolWork && id != ApiCreateThreadpoolTimer)
             return pool_post((PoolItem){.routine = a[0], .context = a[1], .legacy = legacy});
         for (unsigned i = 0; i < PoolObjects; i++) {
             PoolWork *work = pool_objects + i;
@@ -201,20 +203,37 @@ static u64 pool_api(unsigned id, const u64 *a) {
             Block *storage = allocate(32, WorkAllocation);
             if (!storage)
                 break;
-            *work = (PoolWork){.handle = storage->handle, .routine = a[0], .context = a[1]};
+            *work = (PoolWork){.handle = storage->handle,
+                               .routine = a[0],
+                               .context = a[1],
+                               .timer = id == ApiCreateThreadpoolTimer};
             return storage->handle;
         }
         return error(8);
     }
-    if (id != ApiSubmitThreadpoolWork && id != ApiWaitForThreadpoolWorkCallbacks &&
+    int timer = id == ApiSetThreadpoolTimer || id == ApiSetThreadpoolTimerEx ||
+                id == ApiIsThreadpoolTimerSet || id == ApiWaitForThreadpoolTimerCallbacks ||
+                id == ApiCloseThreadpoolTimer;
+    if (!timer && id != ApiSubmitThreadpoolWork && id != ApiWaitForThreadpoolWorkCallbacks &&
         id != ApiCloseThreadpoolWork)
         return pool_on_return(id, a);
     PoolWork *work = pool_object(a[0]);
+    if (timer != (int)work->timer)
+        fail("thread pool object type", id);
+    if (timer) {
+        if (id == ApiIsThreadpoolTimerSet)
+            return work->timer_set;
+        if (pool_clock.due)
+            expire_pool_timers();
+        if (id == ApiSetThreadpoolTimer || id == ApiSetThreadpoolTimerEx)
+            return set_pool_timer(work, a);
+    }
     if (id == ApiSubmitThreadpoolWork) {
         if (!pool_post(
                 (PoolItem){.work = work, .routine = work->routine, .context = work->context}))
             fail("thread pool work submission", last_error);
-    } else if (id == ApiWaitForThreadpoolWorkCallbacks) {
+    } else if (id == ApiWaitForThreadpoolWorkCallbacks ||
+               id == ApiWaitForThreadpoolTimerCallbacks) {
         if ((u32)a[1])
             cancel_pool_work(work);
         if (work->associated) {
@@ -227,6 +246,11 @@ static u64 pool_api(unsigned id, const u64 *a) {
             return block_deadline(LOCAL_WAIT, 0, ~0ul, 0);
         }
     } else {
+        if (work->timer) {
+            work->timer_set = 0;
+            work->due = work->period = 0;
+            refresh_pool_clock();
+        }
         work->closing = 1;
         pool_release(work);
     }

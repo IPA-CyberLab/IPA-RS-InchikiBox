@@ -3943,3 +3943,13 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 |`poolqueue`|2 本を同時に待機、64 件から指定した作業の 62 件を取消、他の項目の順序、実行中の終了待ち、16 個の枠の再利用|`PCQF`、終了 0|
 
 2 本 × 両 ISA × ホスト 2 設定 × 12 回の 96 回すべて同じ出力。最適化ビルドで追加の APC・入出力等の抜粋 102 記録と 8 組の試験を確認し、`tests/worklog-ui` の 4 通りの再開も成功。単体試験は `systems localwait mailbox scm watch objects` が通った。`poolwork` だけを Windows の比較用に追加した。日本語版 Windows 11 と物理ホストでの結果は未検証。
+
+### スレッドプールのタイマー
+
+`tools/host && tests/native-entrypoints --pool && tests/runtime-values` で再現する。Linux x86-64 で同一 PE を渡し、最適化ありとなし、両 ISA、自作 2 本を各 8 回、計 64 回実行して出力が一致した。
+
+- `pooltimer` は設定前、置換、停止の Ex 版戻り値、単発後の設定照会、相対、即時、UTC 絶対、待機の切離しと閉鎖の 28 項目を確認。Windows 比較にも加えたが日本語版の照合結果は未検証。
+- `pooltiming` は前面スレッドが明示的に待機しない時の初回実行、既定の 2 本を別の処理に使ったまま投入と取消、3 回目での周期停止、イベントの全条件待ちを確認。全回 `BCP`、終了 0。
+- 関連単体試験 5 組と最適化ビルドの 8 組、APC・入出力等の抜粋 104 記録を確認した。
+
+先行の [a53b8696 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52775038570/job/163349283741) で `timerdispatch` の SHA-256 が `03cbcb406f068655b0b85530a9d7a1fa9d59accd15f27c7c084d83b3a6fbe693` と一致。46 項目を含む全 96 DWORD が手元と一致した。これは待機可能タイマーの比較。
