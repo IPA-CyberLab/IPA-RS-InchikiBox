@@ -171,6 +171,8 @@ static void sync_change(unsigned owner, Handle *h, Message *m) {
     }
     if (o->signaled && o->waiting)
         queue_wait_packets(o);
+    if (o->signaled && o->watches)
+        signal_pool_watches(o);
     m->value = 1;
 }
 static u32 wait_access(const Handle *h) {
@@ -182,6 +184,7 @@ static u32 wait_access(const Handle *h) {
         return 6;
     return (h->rights & CanWait) ? 0 : 5;
 }
+#include "poolwatch.h"
 // Validate every handle before changing any object. In particular, an
 // unsuccessful wait-all must not consume even a single auto-reset event.
 static u32 evaluate_set(unsigned owner, unsigned thread, u32 *error, int interrupted) {
@@ -269,6 +272,8 @@ static void pulse_event(SyncObject *event) {
     event->signaled = 1;
     if (event->waiting)
         queue_wait_packets(event);
+    if (event->signaled && event->watches)
+        signal_pool_watches(event);
     for (unsigned owner = 0; owner < Clients && event->signaled; owner++) {
         for (unsigned slot = 0; slot < ThreadLimit && event->signaled; slot++) {
             WaitSet *set = &wait_sets[owner][slot];

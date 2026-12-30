@@ -31,6 +31,9 @@ enum {
     ScDeletePending = 0x200,
     ScWaitReady = 0x73636e74,
     TimerWaitReady = 0x746d6170,
+    PoolWaitSlots = 16,
+    PoolWaitReady = 0x70776169,
+    PoolTimerReady = 0x7074696d,
     TimerReplaceOnly = 1u << 8,
     ScEnumLimit = SharedServices + 1, // shared host and stored service
     ScEnumBytes = 40 + 4 * NameUnits,
@@ -303,7 +306,10 @@ enum {
     ScUnwatch,
     ScReceive,
     TimerReceive,
-    LastRequest = TimerReceive,
+    PoolWatchBind,
+    PoolWatchTake,
+    PoolDeadline,
+    LastRequest = PoolDeadline,
     Chunk = 256
 };
 enum {
@@ -382,6 +388,7 @@ typedef struct {
     unsigned holder, depth, abandoned;
     u64 due, period;
     struct WaitPacket *waiting;
+    struct PoolWatch *watches;
 } SyncObject;
 #include "viewlayout.h"
 typedef struct {
@@ -533,10 +540,13 @@ static void cancel_endpoint(FileCursor *end);
 static void release_port(struct IoPort *p);
 enum { CanChange = 2 };
 static void queue_wait_packets(SyncObject *o);
+static void signal_pool_watches(SyncObject *o);
 static void signal_wait_target(SyncObject *o) {
     o->signaled = 1;
     if (o->waiting)
         queue_wait_packets(o);
+    if (o->watches && o->signaled)
+        signal_pool_watches(o);
 }
 #include "loopback.h"
 #include "sync.h"
@@ -580,6 +590,7 @@ static void release(Handle *o) {
         remove_disk(file);
 }
 static void release_all(unsigned owner) {
+    clear_pool_watches(owner);
     working[owner] = (Name){0};
     for (unsigned i = 0; i < file_count; i++)
         files[i].image_owners &= ~(1u << owner);

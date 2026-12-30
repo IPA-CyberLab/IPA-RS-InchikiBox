@@ -8,6 +8,11 @@ static void refresh_pool_clock(void) {
         if (due && (!first || due < first))
             first = due;
     }
+    if (first != pool_clock.due) {
+        Message m = {.op = PoolDeadline, .value = first};
+        if (!rpc(&m))
+            fail("pool timer deadline", m.error);
+    }
     pool_clock.due = first;
     pool_clock.expire = first ? expire_pool_timers : 0;
 }
@@ -32,22 +37,24 @@ static void expire_pool_timers(void) {
         refresh_pool_clock();
     }
 }
+static u64 pool_until(u64 value) {
+    u64 ticks;
+    if (value >> 63)
+        ticks = 0ul - value;
+    else {
+        u64 utc = wall_ticks(0);
+        ticks = value > utc ? value - utc : 0;
+    }
+    u64 now = pool_now();
+    return ticks > (~1ul - now) / 100 ? ~1ul : now + ticks * 100;
+}
 static u64 set_pool_timer(PoolWork *timer, const u64 *a) {
     int canceled = timer->due != 0;
     timer->timer_set = a[1] != 0;
     timer->due = timer->period = 0;
     if (a[1]) {
-        u64 value = load(a[1], 8);
-        u64 ticks;
-        if (value >> 63)
-            ticks = 0ul - value;
-        else {
-            u64 utc = wall_ticks(0);
-            ticks = value > utc ? value - utc : 0;
-        }
-        u64 now = pool_now();
         // A nonzero window allows a delay but does not require one.
-        timer->due = ticks > (~1ul - now) / 100 ? ~1ul : now + ticks * 100;
+        timer->due = pool_until(load(a[1], 8));
         timer->period = (u64)(u32)a[2] * 1000000;
     }
     refresh_pool_clock();

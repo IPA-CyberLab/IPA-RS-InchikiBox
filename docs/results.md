@@ -3953,3 +3953,20 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 - 関連単体試験 5 組と最適化ビルドの 8 組、APC・入出力等の抜粋 104 記録を確認した。
 
 先行の [a53b8696 の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52775038570/job/163349283741) で `timerdispatch` の SHA-256 が `03cbcb406f068655b0b85530a9d7a1fa9d59accd15f27c7c084d83b3a6fbe693` と一致。46 項目を含む全 96 DWORD が手元と一致した。これは待機可能タイマーの比較。
+
+### スレッドプールの待機とタイマー設定の取消
+
+[Windows Server 2025 x64 の前回採取](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52779337276/job/163363930475) で `pooltimer` は 28 項目中 2 項目に差があり、比較ジョブが失敗した。周期タイマーを将来に設定し、`WaitForThreadpoolTimerCallbacks(timer, TRUE)` を呼ぶと、その直後の `IsThreadpoolTimerSet` と `SetThreadpoolTimerEx(timer, NULL, 0, 0)` は共に 0。手元の 1、1 を修正し、PE を再生成せず両 ISA とも採取した 96 DWORD 全体に一致した。`poolwork` 18 項目と `timerdispatch` 46 項目は [005f1776 の同環境](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52777030930/job/163356047809) でも一致した。
+
+[Windows 11 ARM64 25H2、26200.10251、en-US](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52769852656/job/163331555425) の `ioeofstate` は上記 Server x64 と全 96 DWORD が一致。Linux との差は同じ 8 項目だった。`txmaxwrap` は 11 項目に差、`txpadwrap` は 90 項目一致。同じ実行に含まれるコンソールの 208 組も照合した。いずれも日本語版 26H2 の測定には含めない。
+
+`tools/host && tests/native-entrypoints --pool && tests/runtime-values` で再現。Linux x86-64 上で両 PE を実行した。
+
+|自作試験|確認内容|結果|
+|---|---|---|
+|`poolwait`|置換と解除、再登録、自動・手動リセット、セマフォ、タイマー、相対・即時の時間切れ|各 26 項目一致|
+|`poolcancel`|取消指定の有無で単発と周期、無期限と有限の登録状態を比較|各 20 項目一致。参照側は未検証|
+|`poolpeer` と `alarmedit`|別プロセスが共有タイマーを変更、信号受信、登録解除、時間切れ|4 通りとも `SCT`、終了 0|
+|`tools/unit` の `watch`、`mailbox`|同じ枠番号の所有者、権限、不正な要求、通知の保持、期限後の信号、全 8 枠使用中の配送|手元で成功|
+
+修正後の最適化ビルドで上記に加えて `thread-stacks thread-copies many-waiters wait-packets event-logs service-notices system-services install-requirements` と APC・入出力等の抜粋 108 記録を確認。`pooltimer`、`pooltiming` は両 PE 各 8 回の再試験も通った。単体試験は全 69 組が成功した。

@@ -525,6 +525,15 @@ static void service_waiters(unsigned owner, u64 *limit, int *input) {
         respond(channel);
         return;
     }
+    if (pool_listening[owner] || pool_ready[owner] || pool_alarm[owner]) {
+        unsigned ready = pool_deadlines(owner, now ? now : monotonic(), limit);
+        if (ready) {
+            m->a = m->b = m->n = m->value = 0;
+            m->c = ready;
+            respond(channel);
+            return;
+        }
+    }
     if (timer_bound[owner] && timer_notice_wait(owner, limit)) {
         m->a = m->b = m->n = m->value = 0;
         m->c = TimerWaitReady;
@@ -1054,6 +1063,13 @@ static void handle_request(unsigned i) {
         m->op == ChangeByteRange || m->op == QueueRangeLock || m->op == OpenTimer ||
         m->op == FindTimer || net_queued(m->op) || m->op == NetCloseEvent) {
         object_request(i, m);
+        respond(c);
+        return;
+    }
+    if (m->op == PoolWatchBind || m->op == PoolWatchTake || m->op == PoolDeadline) {
+        u32 status = pool_watch_request(i, m, monotonic);
+        if (status)
+            m->error = status;
         respond(c);
         return;
     }

@@ -1,0 +1,18 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+ExitProcess
+GetStdHandle
+WriteFile
+CloseHandle
+CreateEventW
+CreateThreadpoolTimer
+SetThreadpoolTimer
+SetThreadpoolTimerEx
+IsThreadpoolTimerSet
+WaitForThreadpoolTimerCallbacks
+CloseThreadpoolTimer
+CreateThreadpoolWait
+SetThreadpoolWait
+SetThreadpoolWaitEx
+WaitForThreadpoolWaitCallbacks
+CloseThreadpoolWait

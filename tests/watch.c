@@ -465,6 +465,76 @@ static void test_timer_notices(void) {
     CHECK(!armed_timers && !timer_bound[0]);
     close_number(0, second);
 }
+static u64 mock_watch_now;
+static u64 watch_now(void) {
+    return mock_watch_now;
+}
+static Message registration(unsigned owner, unsigned op, u32 slot, u64 h, u64 until,
+                            unsigned error) {
+    Message q = {.op = op, .a = slot, .b = (u32)until, .c = until >> 32, .value = h};
+    CHECK(pool_watch_request(owner, &q, watch_now) == error);
+    CHECK(q.value == !error);
+    return q;
+}
+static void test_pool_watch(void) {
+    mock_watch_now = 100;
+    for (unsigned manual = 0; manual < 2; manual++) {
+        Message req = {.op = OpenEvent, .a = manual};
+        put(&req, u"scope");
+        u64 first = run(0, req).value;
+        req.op = FindEvent;
+        req.a = CanWait;
+        u64 other = run(1, req).value;
+        req.a = CanChange;
+        u64 restricted = run(1, req).value;
+        CHECK(first && other && restricted);
+        SyncObject *o = lookup(0, first)->sync;
+        CHECK(o == lookup(1, other)->sync && o->refs == 3);
+        registration(0, PoolWatchBind, 2, first, ~0ul, 0);
+        registration(1, PoolWatchBind, 2, other, ~0ul, 0);
+        registration(1, PoolWatchBind, 2, restricted, ~0ul, 5);
+        registration(0, PoolWatchBind, PoolWaitSlots, first, 0, 87);
+        registration(0, PoolWatchBind, 2, 0, 1, 87);
+        registration(1, PoolWatchTake, 0, other, 0, 87);
+        Message malformed = {.op = PoolWatchBind, .a = 2, .n = 1};
+        CHECK(pool_watch_request(1, &malformed, watch_now) == 87 && !malformed.n);
+        CHECK(o->refs == 5 && !run(0, (Message){.op = Pulse, .value = first}).error);
+        CHECK(!o->signaled && o->refs == 4 - manual);
+        Message q = registration(1, PoolWatchTake, 0, 0, 0, 0);
+        CHECK(q.a == (manual ? 3 : 0) && !q.b && !q.c);
+        q = registration(1, PoolWatchBind, 2, 0, 0, 0);
+        CHECK(q.a == !manual && !q.b && !q.c);
+        q = registration(0, PoolWatchBind, 2, 0, 0, 0);
+        CHECK(!q.a && q.b == 1 && !q.c && o->refs == 3);
+        mock_watch_now = 100;
+        registration(0, PoolWatchBind, 4, first, 125, 0);
+        u64 limit = ~0ul;
+        CHECK(!pool_deadlines(0, 120, &limit) && limit == 125);
+        mock_watch_now = 130;
+        CHECK(!run(0, (Message){.op = Signal, .value = first}).error);
+        CHECK(o->signaled && !o->watches);
+        q = registration(0, PoolWatchBind, 4, first, ~0ul, 0);
+        CHECK(!q.a && q.b == WaitTimedOut + 1 && q.c && o->signaled == manual);
+        q = registration(0, PoolWatchTake, 0, 0, 0, 0);
+        CHECK(q.a == 5 && !q.b && !q.c);
+        CHECK(!run(0, (Message){.op = Reset, .value = first}).error);
+        registration(0, PoolWatchBind, 3, first, ~0ul, 0);
+        registration(1, PoolWatchBind, 3, other, ~0ul, 0);
+        close_number(1, restricted);
+        close_number(1, other);
+        close_number(0, first);
+        CHECK(o->refs == 2);
+        clear_pool_watches(0);
+        CHECK(o->refs == 1 && o->watches && o->watches->owner == 1);
+        clear_pool_watches(1);
+        CHECK(!o->refs && !o->watches);
+    }
+    u64 mutex = run(0, (Message){.op = OpenMutex}).value;
+    CHECK(mutex);
+    registration(0, PoolWatchBind, 0, mutex, 0, 50);
+    close_number(0, mutex);
+    registration(0, PoolWatchBind, 0, mutex, 0, 6);
+}
 void boot(void) {
     test_name_storage();
     static PipeStore store;
@@ -477,5 +547,6 @@ void boot(void) {
     test_capacity();
     test_waitable();
     test_timer_notices();
+    test_pool_watch();
     quit(0);
 }

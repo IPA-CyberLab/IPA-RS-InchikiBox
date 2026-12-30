@@ -12,7 +12,7 @@ enum {
     PoolIdle
 };
 typedef struct {
-    u64 regs[32], ip, start, parameter, second, third, waiting_on, until;
+    u64 regs[32], ip, start, parameter, second, third, fourth, waiting_on, until;
     unsigned pool_thread, next_job;
     u8 simd[32][16];
     FloatState floating;
@@ -286,6 +286,8 @@ static void setup_call(u64 address, u64 arg, u64 reason, u64 return_to) {
 static void begin_thread_entry(GuestThread *t) {
     setup_call(t->start, t->parameter, t->second, THREAD_RETURN);
     reg[arm ? 2 : 8] = t->third;
+    if (t->pool_thread)
+        reg[arm ? 3 : 9] = t->fourth;
     t->next_job = 0;
 }
 #include "threadcopy.h"

@@ -8,6 +8,8 @@ static int modal_wait(u64 deadline) {
     encode(wait.data, 8, WINDOW_WAIT);
     encode(wait.data + 8, 8, deadline);
     u64 result = rpc(&wait);
+    if (pool_wakeup(wait.c))
+        return 1;
     if (wait.c == TimerWaitReady && timer_waiting) {
         collect_timer_apcs();
         return 1;

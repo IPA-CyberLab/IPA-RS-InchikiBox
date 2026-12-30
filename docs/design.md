@@ -3707,4 +3707,12 @@ Windows 11 Win32 の [CreateThreadpoolTimer](https://learn.microsoft.com/en-us/w
 
 単発の発火後も最後の設定が有効なら設定照会は真になる。期限を指定するポインターが NULL の時は今後の投入を停止し、指す値が 0 の時は即時実行する。停止と未開始のコールバックの取消を別に扱う。相対時刻、設定時の UTC に基づく絶対時刻に対応し、遅延許容幅の範囲で追加の遅延を 0 とした。周期は前の期限から再計算する。スレッドに対応する APC の集約規則は適用しない。
 
-プロセス内で最も近い期限だけを既存の時計待機に加える。アイドル時に繰り返しクロックを照会する処理やタイマー専用のスレッドは不要。前面の処理だけが動くときにも、命令の実行区切りで期限を確認する。オブジェクト枠と作業スレッドは既定のプールで共用する。待機枠 8 個すべてを実行中のスレッドが占める場合は次の復帰までタイマーの配送が遅れる。枠が空かない状況での進行保証、サスペンドや時計補正、競合時の Ex 版戻り値の厳密な一致は未検証。
+プロセス内で最も近い期限だけを既存の時計待機に加える。アイドル時に繰り返しクロックを照会する処理やタイマー専用のスレッドは不要。前面の処理だけが動くときにも、命令の実行区切りで期限を確認する。オブジェクト枠と作業スレッドは既定のプールで共用する。期限は仲介側のチャネルに登録する。全 8 スレッドの待機中も配送可能だが、2 本の作業スレッドが共に処理中なら実行開始は遅れる。サスペンドや時計補正、競合時の Ex 版戻り値の厳密な一致は未検証。
+
+### スレッドプールの待機登録と取消
+
+Windows 11 Win32 の [作成](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-createthreadpoolwait)、[登録](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-setthreadpoolwait)、[再登録時の結果](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-setthreadpoolwaitex)、[完了待機](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-waitforthreadpoolwaitcallbacks)、[閉鎖](https://learn.microsoft.com/en-us/windows/win32/api/threadpoolapiset/nf-threadpoolapiset-closethreadpoolwait) を 2026-12-30 に確認。
+
+- イベント、セマフォ、待機可能タイマーへの 1 回の登録で、信号と期限のどちらか一方を確定する。自動リセットとセマフォは信号を 1 回分消費する。期限を過ぎた登録は次の信号を消費しない。再登録前の通知はその時点の結果を保つ。
+- 仲介側が通信路ごとに待機権限と種別を確認し、オブジェクトへの参照を保持する。関数、引数、ゲスト内の待機オブジェクトは実行側だけが持つ。第 4 引数の結果は x64 の R9、ARM64 の W3 で渡す。通常の待機枠を消費せずに仲介側で期限を比較し、処理の投入後に通常の待機を再評価する。
+- 取消を伴う完了待機では未開始の処理と将来の登録を解除する。タイマーの設定照会と Ex 版の戻り値は下記の比較結果を採用。イベント待機の登録解除も別の自作 PE で測る。ミューテックス、ファイル、プロセスやスレッドへの登録、例外を含む不正引数の厳密な挙動、同時刻の順序は未対応。未対応の種別を渡すと診断して停止する。

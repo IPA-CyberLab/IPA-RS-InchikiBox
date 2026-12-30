@@ -330,8 +330,25 @@ static void resume_wait(GuestThread *t, u32 result) {
 static struct {
     u64 due;
     void (*expire)(void);
+    u32 waits;
+    void (*collect)(void);
 } pool_clock;
+static int pool_pending(void) {
+    return pool_clock.due || pool_clock.waits;
+}
+static int pool_wakeup(unsigned code) {
+    if (code == PoolTimerReady && pool_clock.due) {
+        pool_clock.expire();
+        return 1;
+    }
+    if (code == PoolWaitReady && pool_clock.waits) {
+        pool_clock.collect();
+        return 1;
+    }
+    return 0;
+}
 static void schedule(void) {
+    unsigned next;
     switch_out(&threads[running]);
     yield_thread = 0;
     quantum = Quantum;
@@ -361,23 +378,28 @@ recheck:
             batch.b |= 1u << i;
         }
     }
-    // WaitClock is already supported by the broker. Never replace a
-    // real waiter. If every slot is blocked there is no worker that can
-    // run a callback until one of those threads has made progress.
+    // A deadline or handle registration belongs to the channel. Only
+    // synthesize an empty infinite wait when no guest thread is waiting.
+    // This also permits delivery with all eight wait records in use.
     int fired = 0;
-    if (pool_clock.due && count < ThreadLimit) {
+    if (pool_pending() && !count) {
         slot[count++] = ThreadLimit;
-        encode(batch.data + batch.n, 8, 0);
-        encode(batch.data + batch.n + 8, 8, pool_clock.due);
-        batch.n += 16;
+        encode(batch.data, 8, 0);
+        encode(batch.data + 8, 8, ~0ul);
+        batch.n = 16;
     }
-    u64 key = count && !pending_io && !io_notices && !sc_waiting && !timer_waiting
-                  ? idle_poll_key(&batch)
-                  : 0;
+    u64 key =
+        count && !pool_pending() && !pending_io && !io_notices && !sc_waiting && !timer_waiting
+            ? idle_poll_key(&batch)
+            : 0;
     if (count && !(key && idle_waits == key && batch.b == idle_runnable)) {
         unsigned runnable = batch.b;
         unsigned short_waits = pack_system_waits(&batch);
         u64 result = rpc(&batch);
+        if (pool_wakeup(batch.c)) {
+            fired = 1;
+            goto choose;
+        }
         if (batch.c == TimerWaitReady && timer_waiting) {
             collect_timer_apcs();
             goto recheck;
@@ -400,11 +422,8 @@ recheck:
         }
         for (unsigned j = 0; j < count; j++) {
             if (result & (1u << j)) {
-                if (slot[j] == ThreadLimit) {
-                    pool_clock.expire();
-                    fired = 1;
-                    continue;
-                }
+                if (slot[j] == ThreadLimit)
+                    fail("unexpected infinite pool wait result", j);
                 if (threads[slot[j]].waiting_on == LOCAL_WAIT) {
                     if (address_waits[slot[j]].address)
                         finish_address_wait(slot[j], 1);
@@ -424,7 +443,8 @@ recheck:
             }
         }
     }
-    unsigned next = next_runnable();
+choose:
+    next = next_runnable();
     if (next != ThreadLimit) {
         GuestThread *previous = &threads[running];
         if (previous->report_yield) {

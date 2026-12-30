@@ -286,6 +286,22 @@ static Message poll_queue(u32 mask, u32 flags) {
     CHECK(packet(Read, ch->reply[0], &m, 1) && m.op == WaitBatch && m.n == 8 && !m.error);
     return m;
 }
+// Timer callbacks must still wake a worker when all guest threads are asleep.
+static void full_pool_batch(void) {
+    Channel *ch = channels;
+    ch->pending = (Message){.op = WaitBatch, .n = ThreadLimit * 16};
+    for (unsigned slot = 0; slot < ThreadLimit; slot++)
+        encode(ch->pending.data + slot * 16 + 8, 8, ~0ul);
+    Message q = {.op = PoolDeadline, .value = 1};
+    CHECK(!pool_watch_request(0, &q, monotonic));
+    u64 limit = ~0ul;
+    int input = -1;
+    service_waiters(0, &limit, &input);
+    Message reply;
+    CHECK(packet(Read, ch->reply[0], &reply, 1) && reply.op == WaitBatch &&
+          reply.c == PoolTimerReady && !reply.n && !reply.error && !reply.value);
+    clear_pool_watches(0);
+}
 static void queue_wakes(void) {
     inputs[1][0].message = 0x201;
     key_count[1] = 1;
@@ -613,6 +629,7 @@ void boot(void) {
     Channel *source = channels;
     CHECK(call(Pipe2, source->reply, 0, 0) == 0);
     idle_proof();
+    full_pool_batch();
     queue_wakes();
     wait_tag_wakes();
     Message m = {.op = PublishWindow, .a = 2, .n = 1};

@@ -1060,7 +1060,7 @@ static void thread_boundary(void) {
         else if (!dispatcher.stopped && threads[dispatcher.thread].state == Terminated)
             fail("service thread exited without reporting stop", dispatcher.thread);
     }
-    if (!in_callback && (yield_thread || ((thread_count > 1 || pool_clock.due) && !--quantum)))
+    if (!in_callback && (yield_thread || ((thread_count > 1 || pool_pending()) && !--quantum)))
         schedule();
 }
 _Static_assert(COM_GATE + ComKinds * ComSlotCount * GateStride <= GUARD_CHECK,
