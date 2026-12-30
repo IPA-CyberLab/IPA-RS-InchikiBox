@@ -74,7 +74,7 @@ static Surface *surface_by_id(u64 id) {
 enum { IconSlots = 16, IconEdge = 64, BadIcon = 1414 };
 typedef struct {
     u64 id;
-    unsigned width, height, bits, alpha;
+    unsigned width, height, bits, alpha, mask_only;
     unsigned offset, committed;
 } PrivateIcon;
 static PrivateIcon private_icons[IconSlots];

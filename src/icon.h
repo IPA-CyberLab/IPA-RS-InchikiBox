@@ -33,7 +33,7 @@ static PrivateIcon *allocate_icon(unsigned w, unsigned h, unsigned bits) {
         icon->width = w;
         icon->height = h;
         icon->bits = bits;
-        icon->alpha = 0;
+        icon->alpha = icon->mask_only = 0;
         memset(icon_plane(icon), 0, (w * h + 7) / 8);
         return icon;
     }
@@ -84,9 +84,13 @@ static u64 create_icon(const u64 *a) {
     unsigned ms = ddb_stride(w, 1), cs = ddb_stride(w, bits);
     const u8 *mask = access_at(a[5], ms * h, R);
     const u8 *image = access_at(a[6], cs * h, R);
-    PrivateIcon *icon = allocate_icon(w, h, bits);
+    // A direct 24-bit XOR plane is not a compatible display bitmap on
+    // the observed 32-bit desktop. Drawing the mask and exporting the
+    // color bitmap have distinct behavior in this case.
+    PrivateIcon *icon = allocate_icon(w, h, bits == 24 ? 32 : bits);
     if (!icon)
         return error(8);
+    icon->mask_only = bits == 24;
     for (unsigned y = 0; y < h; y++, mask += ms, image += cs)
         for (unsigned x = 0; x < w; x++) {
             unsigned flag = 0x80u >> (x % 8);
@@ -116,13 +120,18 @@ static u64 indirect_icon(u64 info) {
         return error(50);
     if (!raster_cost(w * h))
         return error(8);
-    PrivateIcon *icon = allocate_icon(w, h, color ? color->bits : 1);
+    // A DIB supplies addressable color data. A 24-bit device bitmap
+    // instead yields an empty compatible color plane on this display.
+    int convertible = color && (color->dib || color->bits == 32);
+    PrivateIcon *icon = allocate_icon(w, h, color ? 32 : 1);
     if (!icon)
         return error(8);
     for (unsigned y = 0; y < h; y++)
         for (unsigned x = 0; x < w; x++)
             icon_store(icon, y * w + x, raw_pixel(mask, x, y),
-                       color ? raw_pixel(color, x, y) : raw_pixel(mask, x, y + h));
+                       !color        ? raw_pixel(mask, x, y + h)
+                       : convertible ? raw_pixel(color, x, y)
+                                     : 0);
     return icon->id;
 }
 // Fill the Win64 ICONINFO layout only after both GDI allocations have
@@ -147,7 +156,8 @@ static u64 describe_icon(const PrivateIcon *icon, u64 out) {
         for (unsigned x = 0; x < w; x++) {
             unsigned i = y * w + x;
             put_raw(mask, x, y, icon_mask(icon, i));
-            put_raw(mono ? mask : color, x, mono ? y + h : y, icon_sample(icon, i));
+            put_raw(mono ? mask : color, x, mono ? y + h : y,
+                    icon->mask_only ? icon_mask(icon, i) : icon_sample(icon, i));
         }
     encode(p, 4, 1);
     encode(p + 4, 4, w / 2);
@@ -173,12 +183,15 @@ static u64 icon_handle(unsigned id, const u64 *a) {
     if (!copy)
         return error(8);
     copy->alpha = icon->alpha;
+    copy->mask_only = icon->mask_only;
     memcpy(icon_image(copy), icon_image(icon), icon_bytes(count));
     return copy->id;
 }
 static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 background) {
     if (mode == 1)
         return icon_mask(icon, i);
+    if (icon->mask_only)
+        return mode == 2 ? background : background & icon_mask(icon, i);
     u32 src = icon_sample(icon, i);
     if (mode == 2)
         return src;
@@ -188,7 +201,7 @@ static u32 icon_pixel(const PrivateIcon *icon, unsigned i, unsigned mode, u32 ba
         unsigned alpha = src >> 24;
         u32 premultiplied = alpha << 24;
         for (unsigned bit = 0; bit != 24; bit += 8)
-            premultiplied |= (((src >> bit & 255) * alpha + 127) / 255) << bit;
+            premultiplied |= (((src >> bit & 255) * alpha) / 255) << bit;
         return blend_color(premultiplied, background, 0x01ff0000);
     }
     return (background & icon_mask(icon, i)) ^ src;

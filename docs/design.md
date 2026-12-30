@@ -3815,3 +3815,9 @@ Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/window
 - x64 と ARM64 のゲスト内で 976 バイトの W、528 バイトの A、40 バイトの識別構造体を個別に読む。対象は HWND と数値 ID の組。登録、変更、削除、バージョン指定、表示矩形の問い合わせを実装。UTF-16 と CP932 のラベルは最大 127 符号単位。旧サイズの構造、GUID、バルーン、`NIM_SETFOCUS` はエラーにする。
 - 画像の縮小・合成はワーカーが行う。仲介側に渡すのは通常時とホバー時の各 16 × 16 RGB、ラベルと制御値のみ。画像ハンドルを他プロセスで解決しない。仲介側は接続元の窓と ID を照合し、要求長、メッセージ番号、状態ビットを検証する。所有者ごとに 2 枠まで。非表示中も枠は保持し、窓破棄またはプロセス終了時に解放する。転送量と再合成は既存の予算に算入する。
 - マウスの通知は所有者のメッセージキューへ送る。既定形式では ID とメッセージを別々に、版 4 では座標と ID・イベントの組を渡す。連続移動をまとめ、ドラッグ先の別アイコンを押したことにはしない。切断は押下を取り消す。欠落した通知の再送、キーボード操作、ダブルクリック、表示倍率別の寸法や Windows とのイベント順序の照合は未対応。
+
+### アイコンの色変換と MSI の列の長さ
+
+- 上記の描画 API と同じ版を対象とする。Windows の 32 ビット表示で 24 ビットの直接生成、デバイス依存ビットマップ、DIB からの間接生成を区別する。生の 24 ビット入力では AND マスクの効果だけが残る。半透明の画素では元色とアルファの積を 255 で割った余りを捨てた後、背景との合成に進む。`icontransfer` でコピーした HICON の取得画像も別の DC に転送して比較する。表示形式の異なるデバイスには未検証。
+- 2026-12-30 に Windows 11 の Windows Installer 向け [Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[MsiGetFeatureInfoW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfeatureinfow)、[MsiRecordGetStringW](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecordgetstringw)、[MsiRecordDataSize](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msirecorddatasize) を確認した。表の `UIDisallowAbsent` は照会用の属性ビットから外し、`NoUnsupportedAdvertise` は値 32 に対応させる。選択処理用の表は変更しない。
+- `msipooltext` は CP932 の媒体で「メモ」と「日本語メモ」を読み、列のサイズ、戻り値、出力の長さ、最初の NUL と書き換え位置を測る。その後、同じレコードへ直接 UTF-16 で代入し、同じ値を照会する。両者の長さが等しいかを試験するため、媒体側の長さを一律にバイト数へ置き換えない。データベースは読み取り専用で開き、アクションは実行しない。

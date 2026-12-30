@@ -175,6 +175,9 @@ elif [[ $# == 1 && $1 == --selection-dll ]]; then
     flags=(-DWITH_CABINET -DSERVICE_CABINET -DCOST_PHASE -DQUIET_SCRIPT -DREGISTER_PRODUCT
            -DCLIENT_LINKS -DFRESH_FOLDERS -DCOST_CHOICES -DSELECTED_CLIENT -DCHOICE_DLL)
     for d in tests/services tests/msiselectdll; do (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS); done
+elif [[ $# == 1 && $1 == --feature-bits ]]; then
+    suite=msipooltext
+    flags=(-DLABEL_FEATURES -DLABEL_BITS)
 elif [[ $# == 1 && $1 == --feature-table ]]; then
     suite=msiattrbase
     flags=(-DLABEL_FEATURES)

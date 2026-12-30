@@ -198,8 +198,13 @@ static void prop(Stream *s, unsigned id, unsigned type, unsigned val, const char
 #ifdef LABEL_FEATURES
 #undef PACKAGE_X64
 #undef PACKAGE_A64
+#ifdef LABEL_BITS
+#define PACKAGE_X64 "{9BC99225-F071-434B-996E-1166EBCC576D}"
+#define PACKAGE_A64 "{FC77C6B3-EDD4-4B8B-B3D4-EB002A4811B6}"
+#else
 #define PACKAGE_X64 "{901A5029-FD30-4529-9C64-274E8DB54D8E}"
 #define PACKAGE_A64 "{09BCD6DF-208C-4756-8CED-FAD087217311}"
+#endif
 #endif
 #endif
 #ifdef SEARCH_PRODUCT
@@ -636,22 +641,74 @@ static void rows(int arm) {
                                   {"Directory_", 0x1d48}, {"Attributes", 0x0502}};
 #ifdef LABEL_FEATURES
     // The string pool uses code page 932. Main is メモ, help is 日本語メモ.
-    static const char *const features[] = {"Main",
-                                           0,
-                                           "\x83\x81\x83\x82",
-                                           "\x93\xfa\x96\x7b\x8c\xea\x83\x81\x83\x82",
-                                           "1",
-                                           "1",
-                                           "APPDIR",
-                                           "24",
-                                           "Extras",
-                                           "Main",
-                                           "Notes",
-                                           "Extra document",
-                                           "1",
-                                           "1",
-                                           0,
-                                           "8"};
+    static const char *const features[] = {
+        "Main",
+        0,
+        "\x83\x81\x83\x82",
+        "\x93\xfa\x96\x7b\x8c\xea\x83\x81\x83\x82",
+        "1",
+        "1",
+        "APPDIR",
+        "24",
+        "Extras",
+        "Main",
+        "Notes",
+        "Extra document",
+        "1",
+        "1",
+        0,
+        "8",
+#ifdef LABEL_BITS
+        "Source",
+        "Main",
+        "Source",
+        0,
+        "2",
+        "1",
+        0,
+        "1",
+        "Follow",
+        "Main",
+        "Follow",
+        0,
+        "3",
+        "1",
+        0,
+        "2",
+        "Advertise",
+        "Main",
+        "Advertise",
+        0,
+        "4",
+        "1",
+        0,
+        "4",
+        "Required",
+        "Main",
+        "Required",
+        0,
+        "5",
+        "1",
+        0,
+        "16",
+        "Supported",
+        "Main",
+        "Supported",
+        0,
+        "6",
+        "1",
+        0,
+        "32",
+        "Combined",
+        "Main",
+        "Combined",
+        0,
+        "7",
+        "1",
+        0,
+        "33",
+#endif
+    };
 #elif defined(COST_CHOICES)
     static const char *const features[] = {
         "Extras", "Main", "Addendum", 0, "1", "1", 0, "8",
@@ -677,7 +734,13 @@ static void rows(int arm) {
         "Main", "0", "DISABLEALL"};
     TABLE(Condition, levels);
 #elif defined(LABEL_FEATURES)
-    static const char *const links[] = {"Main", "Documents", "Extras", "Documents"};
+    static const char *const links[] = {
+        "Main",     "Documents", "Extras",    "Documents",
+#ifdef LABEL_BITS
+        "Source",   "Documents", "Follow",    "Documents", "Advertise", "Documents",
+        "Required", "Documents", "Supported", "Documents", "Combined",  "Documents",
+#endif
+    };
 #else
 #ifdef REGISTRY_WRITE
     static const char *const links[] = {"Main", "Documents", "Main", "User", "Main", "Launch",

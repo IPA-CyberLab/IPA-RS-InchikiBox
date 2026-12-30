@@ -29,7 +29,7 @@ static void query(D h) {
     B name[10], text[20];
     D n = 0, m = 0, attributes = 0;
     CHECK(!MsiGetFeatureInfoW(h, L"Main", &attributes, 0, &n, 0, &m) && n == 2 && m == 5 &&
-              attributes == 49,
+              attributes == 17,
           10);
     n = 10;
     m = 20;

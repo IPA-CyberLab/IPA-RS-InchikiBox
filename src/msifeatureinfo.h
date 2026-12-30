@@ -42,10 +42,12 @@ static u32 msi_feature_info(const u64 *a, int wide) {
             return 50;
         MsiText title = db->strings[msi_raw(features, i, 2)];
         MsiText help = db->strings[msi_raw(features, i, 3)];
-        if (a[2])
-            // The zero-valued table preference has an explicit bit in
-            // the result, including alongside independent UI flags.
-            save(a[2], 4, (flags << 1) | !(flags & 7));
+        if (a[2]) {
+            // UIDisallowAbsent is a UI choice, not a public feature bit.
+            // NoUnsupportedAdvertise has the same value in both sets.
+            unsigned attrs = ((flags & 15) << 1) | (flags & 32) | !(flags & 7);
+            save(a[2], 4, attrs);
+        }
         // A short title must not suppress the caller's independent help
         // request. The two counts are characters (W) or CP932 bytes (A).
         u32 first = a[4] ? msi_copy_text(title.s, title.n, wide, a[3], a[4]) : 0;

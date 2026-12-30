@@ -54,6 +54,8 @@ static void icon_budget(void) {
     CHECK(icon_pixel(icon, 1, 3, 0xff235688) == 0xff235688);
     CHECK(icon_pixel(icon, 2, 3, 0xff235688) == 0xff123456);
     CHECK(icon_sample(icon, 0) == 0x80402010);
+    icon_store(icon, 3, 0, 0x0180fe7f);
+    CHECK(icon_pixel(icon, 3, 3, 0x73235688) == 0x74235687);
     CHECK(!allocate_icon(32, 32, 32));
     Surface *edge = allocate_bitmap(1, 1, 32, 1, 1);
     CHECK(edge && edge->offset == 4 * Page);

@@ -4086,3 +4086,11 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - 手元の Linux x86-64 では `tools/host && tools/unit` の 69 本が成功。`groupdesk` で別の所有者の HWND、短い転送、重複、上限超過、不正な版・イベント番号を拒否した。クリック途中の窓の消滅、ポインターの捕捉中、キャンセル、移動のまとめ方も検査。
 - `tests/notification-ui` は [同じ 2 本の PE](../tests/iconarea/SHA256SUMS) を同時に起動。役割と順序を変えた 4 回で、各 [17 画面](../tests/iconarea/frames.sha256) が一致した。同じ ID で別々の窓を更新し、画像ハンドルを破棄した後の表示、非表示による詰め直し、削除後の再登録を確認。`tests/install-coupled` も両 ISA で通過。
 - `tools/rdp-audit && tests/rdp-check` は 12 画面構成の操作が成功。通知領域では TLS 接続、ボタン押下中の切断、再接続、終了後の再起動を確認した。回数の保存は対象外。自作の RDP 試験クライアントとローカルの Unix ソケットを使用。物理 Windows 端末、顧客間の本番隔離、ホスト間移動は未検証。
+
+### 描画の差と日本語の長さの差（2026-12-30）
+
+[Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52809537735/job/163467420625) と [Windows 11 Enterprise ARM64 10.0.26200](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52807379025/job/163460039071) の過去の比較ジョブは不一致で失敗。各 PE の SHA-256 を確認してから修正後の出力と記録を再照合した。いずれも日本語版の指定ビルドでの実機試験には含めない。
+
+- アイコンは x64 で `iconmono`、`iconcolor`、`iconplanes`、`iconcoverage` の計 366 項目、ARM64 で当時の前 2 本の計 186 項目が一致。
+- 両環境で `msilevel` と `msifeaturetext` の計 147 項目が一致。`msiattrbase` と `msiattrinfo` は表の 24 に対し API が返す 17 を修正し、各 95 項目中 94 が一致。残りは `MsiRecordGetStringW` で「メモ」を取得した際の長さ。参照値は 4、手元は 2。文字そのものは一致。参照比較でこの差も引き続き検出する。
+- 手元の Linux x86-64 で `tools/host` の後、`tests/native-entrypoints --icons`、`tests/native-entrypoints --installer`、`tests/install-labels` が成功。追加分は [icontransfer](../tests/icontransfer/SHA256SUMS) 84 項目と [msipooltext](../tests/msipooltext/SHA256SUMS) 91 項目で、それぞれ両 ISA の結果を照合した。参照環境の結果は未取得。ラベルは両方の媒体と両方の PE の 4 通りで、登録前の媒体と登録後のキャッシュを検査した。
