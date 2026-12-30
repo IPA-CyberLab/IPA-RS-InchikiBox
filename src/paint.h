@@ -150,7 +150,12 @@ static int erase_class(GuestWindow *w, u64 handle) {
     ContextDC *dc = dc_by_id(handle);
     if (!bg || !dc)
         return 0;
-    return brush_area(dc, 0, 0, w->box.w, w->box.h, bg);
+    // WM_ERASEBKGND may receive a memory DC larger than the window.
+    // Its clip bounds select the area. Screen draws still go through
+    // the broker's precise clipping region, including any holes.
+    unsigned x = dc->clip & 4095, y = dc->clip >> 12 & 4095;
+    unsigned right = dc->clip >> 24 & 4095, bottom = dc->clip >> 36 & 4095;
+    return brush_area(dc, x, y, (long)right - x, (long)bottom - y, bg);
 }
 static u64 default_paint(GuestWindow *w) {
     if (w->update && start_paint(w, 0) >= 0)

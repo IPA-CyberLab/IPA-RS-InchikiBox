@@ -1166,6 +1166,15 @@ SERVICE(_get_thread_local_invalid_parameter_handler, Ucrt, 0, CrtNumbersCall)
 #undef CRT_NUM
 #undef NUM_Both
 #undef NUM_Modern
+#define BOUND_Modern(name, count) SERVICE(name, Ucrt, count, CrtBoundedCall)
+#define BOUND_Both(name, count) \
+    BOUND_Modern(name, count) \
+    SERVICE_AS(Old##name, name, Msvcrt, count, CrtBoundedCall)
+#define CRT_BOUND(kind, name, count, width, op) BOUND_##kind(name, count)
+#include "crtbounded.def"
+#undef CRT_BOUND
+#undef BOUND_Both
+#undef BOUND_Modern
 SERVICE(memcmp, Msvcrt, 3, ByteStringCall)
 SERVICE(memchr, Msvcrt, 3, ByteStringCall)
 #define CRT_PAIR(narrow, wide, count, op) \

@@ -1,0 +1,11 @@
+LIBRARY msvcrt.dll
+EXPORTS
+_errno
+strtol
+strtoul
+wcstol
+wcstoul
+_strtoi64
+_strtoui64
+atoi
+_wtol

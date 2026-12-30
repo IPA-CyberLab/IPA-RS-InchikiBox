@@ -1,0 +1,12 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_stricmp
+_wcsicmp
+_strnicmp
+_wcsnicmp
+_memicmp
+_memccpy
+strtok
+wcstok
+strtok_s
+wcstok_s

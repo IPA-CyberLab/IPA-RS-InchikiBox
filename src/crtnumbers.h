@@ -1,17 +1,21 @@
 // All conversions see LLP64 integers and explicit guest code units.
 // CRT invalid-parameter callbacks are guest functions (Win64, 5 arguments).
 static u64 invalid_handler;
-static u32 crt_bad_argument(int legacy, u32 reason) {
+static void crt_notify_invalid(int legacy, u32 reason) {
     if (legacy)
         fail("invalid legacy CRT argument", reason);
     u64 handler = threads[running].invalid_handler;
     if (!handler)
         handler = invalid_handler;
-    universal_error(reason);
     if (!handler)
         fail("UCRT invalid parameter without a handler", reason);
     access_at(handler, arm ? 4 : 1, X);
     call_guest5(handler, 0, 0, 0, 0, 0);
+}
+static u32 crt_bad_argument(int legacy, u32 reason) {
+    if (!legacy)
+        universal_error(reason);
+    crt_notify_invalid(legacy, reason);
     return reason;
 }
 static unsigned number_digit(u32 ch) {
@@ -31,20 +35,29 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
     unsigned base = simple ? 10 : (u32)a[2];
     if (end)
         save(end, 8, text);
-    if (!text || base == 1 || base > 36) {
+    // Legacy 32-bit conversions clear errno on entry. The 64-bit
+    // conversions preserve the previous value on success.
+    if (legacy && bits == 32)
+        crt_error(0);
+    if (base == 1 || base > 36) {
+        // strtol checks the radix before publishing its new errno.
+        crt_notify_invalid(legacy, 22);
+        return universal_error(22);
+    }
+    if (!text) {
         crt_bad_argument(legacy, 22);
         return 0;
     }
     u64 i = 0;
     u32 c = crt_unit(text, width, i);
-    while (c == 32 || (c >= 9 && c <= 13))
+    while (c == 32 || (c >= 9 && c <= 13) || (width == 2 && c == 0x3000))
         c = crt_unit(text, width, ++i);
     int negative = c == '-';
     if (negative || c == '+')
         c = crt_unit(text, width, ++i);
     if ((!base || base == 16) && c == '0') {
         u32 marker = crt_unit(text, width, i + 1);
-        if ((marker == 'x' || marker == 'X') && number_digit(crt_unit(text, width, i + 2)) < 16) {
+        if (marker == 'x' || marker == 'X') {
             i += 2;
             base = 16;
             c = crt_unit(text, width, i);
@@ -53,7 +66,9 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
     if (!base)
         base = c == '0' ? 8 : 10;
     u64 mask = bits == 64 ? ~0ul : 0xffffffffu;
-    u64 maximum = sign ? (mask >> 1) + (u64)negative : mask;
+    // Legacy atoi/atol narrow the parsed signed 64-bit result.
+    u64 scan_mask = simple && legacy ? ~0ul : mask;
+    u64 maximum = sign ? (scan_mask >> 1) + (u64)negative : scan_mask;
     u64 cutoff = maximum / base, tail = maximum % base;
     u64 start = i, value = 0;
     int overflow = 0;
@@ -77,7 +92,7 @@ static u64 parse_number(const u64 *a, int legacy, unsigned width, unsigned bits,
         else
             universal_error(34);
         value = maximum;
-        if (!sign)
+        if (!sign && !(legacy && bits == 32))
             return value;
     }
     return (negative ? 0ul - value : value) & mask;

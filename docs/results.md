@@ -3403,3 +3403,12 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 修正後、手元の Linux x86-64 で `tests/common-dialog` を実行。両方の PE で [ownerbox](../tests/ownerbox/expected.txt) の 57 項目と [ownfocus](../tests/ownfocus/expected.txt) の 43 項目が Server 2025 x64 の各観測に一致。操作試験は [ownshown](../tests/ownshown/client.c) が WM_SETFOCUS で明示的に入力欄を選び、無効な窓のクリックを無視することと「はい」「いいえ」の終了値を検査する。以前の手動試験は検査失敗が「いいえ」と同じ 7 になる場合があった。新しい PE の手動検査失敗は 24〜26。タイマー操作では表示中と復帰後について同じ両 PE から 66 項目を取得した。
 
 `tests/owned-document` の再実行で、手前のアプリを切り替えてすぐ左をクリックしたところ、左の編集に進まず右だけが入力中の画面（SHA-256 先頭 29d2d02b8c）に止まった。先に両窓の描画を照合し、左が手前のときだけビューアーで右へ切り替え、左のカーソルが消えた画面を待つよう変更した。以後の 9 画面の判定は維持。手元の通常ビルドとデバッグ用の最適化なしビルドで、左右入れ替え、保存、読込と再起動を再確認した。
+
+### サイズを指定する CRT と描画範囲（2026-12-30）
+
+[ba44e355 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52677342280) は両 Linux ジョブ成功。[Server 2025 x64 の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52677342280/job/163022780302) で ownerbox 57、ownfocus 43、ownshown 66 項目が一致。整数変換とブラシは次の修正後に、手元の Linux x86-64 で実行した両 PE と [同一 PE の別の参照記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52675940046/job/163018139146) も含めて 416 項目すべてが一致した。
+
+* [整数変換](../tests/ucrtnum/convert.h) は数字の続かない 0x の endptr、全角空白、旧 CRT の 32 ビット関数の errno、atoi 型の縮小、負の符号なし数のあふれを分けた。無効な基数での [コールバック](../tests/ucrtbad/client.c) は呼出前の errno を読み、戻った後は EINVAL を観測した。
+* [classcolor](../tests/classcolor/client.c) では色番号 25 のブラシが存在し、32×32 の窓から受け取った 52×40 のメモリ DC の座標 (32,32) も消去された。0 起算の差は 64、73。
+
+手元で `tools/host && tests/universal` と `tests/common-dialog` を実行。サイズ制限と分割の 5 組 362 項目、追加の整数変換 2 組 176 項目で両 PE の観測が一致。DLL 探索は同じ 201 名のうち UCRT 177/184、旧 CRT 102/152。追加試験ではバッファ両側の値、エラー処理中と復帰後の状態、別のスレッドでの分割再開も記録した。

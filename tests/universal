@@ -21,7 +21,7 @@ check_exit() {
     fi
     cmp "$dir/out" <(printf '%s' "$want")
 }
-for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek ucrtexit ucrtworker crtlegacy ucrtnum msnum ucrtfmt msfmt ucrtbad; do
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv ucrtio ucrtfile ucrtseek ucrtexit ucrtworker crtlegacy ucrtnum msnum ucrtfmt msfmt ucrtbad ucrtcopy mscopy ucrtcase mscase ucrtclear ucrtedge msedge; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe

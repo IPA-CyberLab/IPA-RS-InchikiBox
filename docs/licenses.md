@@ -1124,3 +1124,15 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 |classcolor|4|USER32 10、GDI32 9|
 
 [表示後の入力先](../tests/ownshown) は試験専用の自作 MIT の C/DEF、[共通宣言](../tests/ownerbox/dialog.h)、既存の LLVM 18.1.3。`tools/abi-probe ownshown` を使う。両 ISA の PE のインポートは KERNEL32 5 名、USER32 22 名で両 DEF と一致。以前の ownerbox の宣言を共有し、配布済みの試験 PE とハッシュを保持した。新しい画面の記録は既存の自作アプリと IB16 を使った実行時のハッシュのみ。
+
+サイズ制限、継続位置、変換範囲の各試験は自作 MIT の C、DEF と [api.h](../tests/ucrtdll/api.h) を既存 LLVM 18.1.3 でビルドした試験専用 PE。`tools/abi-probe` に個別名を渡す。両 ISA で次のインポートを DEF と全数照合した。システム DLL は名前だけを参照し、ライブラリ本体、実装コード、追加の配布素材を含めない。
+
+|試験|KERNEL32|ucrtbase|msvcrt|
+|---|---:|---:|---:|
+|ucrtcopy|3|13|0|
+|mscopy|3|0|11|
+|ucrtcase|6|10|0|
+|mscase|6|0|8|
+|ucrtclear|3|14|0|
+|ucrtedge|3|9|0|
+|msedge|3|0|9|
