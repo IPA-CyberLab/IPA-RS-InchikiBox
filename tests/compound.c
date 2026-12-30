@@ -137,11 +137,21 @@ static void view_checks(void) {
     CHECK(view_modify(&v, view, 9, p->token) == 1627 && !v.cursor);
     CHECK(view_validate(&v, p, 9) == 13);
     save(STACK, 4, 2);
-    CHECK(view_get_error(&v, STACK + 8, STACK) == (u32)-2 && load(STACK, 4) == 4);
+    CHECK(view_get_error(&v, STACK + 8, STACK, 1) == (u32)-2 && load(STACK, 4) == 4);
     save(STACK, 4, 5);
-    CHECK(view_get_error(&v, STACK + 8, STACK) == ViewDuplicate &&
+    CHECK(view_get_error(&v, STACK + 8, STACK, 1) == ViewDuplicate &&
           load(STACK + 8, 8) == 0x0065006d0061004eul && !load(STACK + 16, 2));
-    CHECK(!view_get_error(&v, STACK + 8, STACK) && !load(STACK, 4));
+    CHECK(!view_get_error(&v, STACK + 8, STACK, 1) && !load(STACK, 4));
+    // A short ANSI buffer retains the same pending column for both APIs.
+    CHECK(view_validate(&v, p, 9) == 13);
+    save(STACK, 4, 2);
+    save(STACK + 8, 8, ~0ul);
+    CHECK(view_get_error(&v, STACK + 8, STACK, 0) == (u32)-2 && load(STACK, 4) == 4 &&
+          load(STACK + 8, 4) == 0xffff004eu);
+    save(STACK, 4, 5);
+    CHECK(view_get_error(&v, STACK + 8, STACK, 0) == ViewDuplicate && load(STACK, 4) == 4 &&
+          load(STACK + 8, 8) == 0xffffff00656d614eul);
+    CHECK(!view_get_error(&v, STACK + 8, STACK, 1) && !load(STACK, 4));
     CHECK(!msi_put(p, 2, 32768, 0, 0) && !msi_put(p, 3, MsiNull, 0, 0));
     CHECK(view_modify(&v, view, 8, p->token) == 1627);
     CHECK(!view_modify(&v, view, 0, p->token));
@@ -149,9 +159,9 @@ static void view_checks(void) {
     CHECK(!msi_put(p, 2, 32768, 0, 0) && !msi_put(p, 3, MsiNull, 0, 0));
     CHECK(view_validate(&v, p, 8) == 13);
     save(STACK, 4, 32);
-    CHECK(view_get_error(&v, STACK + 8, STACK) == ViewOverflow && load(STACK + 8, 2) == 'D');
+    CHECK(view_get_error(&v, STACK + 8, STACK, 1) == ViewOverflow && load(STACK + 8, 2) == 'D');
     save(STACK, 4, 32);
-    CHECK(view_get_error(&v, STACK + 8, STACK) == ViewRequired && load(STACK + 8, 2) == 'T');
+    CHECK(view_get_error(&v, STACK + 8, STACK, 1) == ViewRequired && load(STACK + 8, 2) == 'T');
     CHECK(!msi_put_text(p, 1, MSI_LITERAL("unknown")) &&
           view_modify(&v, view, -1, p->token) == 1627);
     CHECK(!v.cursor && !msi_cell(p->token, 1) && !msi_cell(p->token, 3));

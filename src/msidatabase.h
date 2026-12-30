@@ -191,8 +191,8 @@ static u32 msi_primary(MsiTable *t, u64 out) {
 static u32 msi_view_api(MsiSelect *v, unsigned id, const u64 *a) {
     if (id == ApiMsiViewModify)
         return view_modify(v, a[0], a[1], a[2]);
-    if (id == ApiMsiViewGetErrorW)
-        return view_get_error(v, a[1], a[2]);
+    if (id == ApiMsiViewGetErrorW || id == ApiMsiViewGetErrorA)
+        return view_get_error(v, a[1], a[2], id == ApiMsiViewGetErrorW);
     if (id == ApiMsiViewClose) {
         view_reset(v, a[0]);
         v->active = v->cursor = v->bound = 0;
@@ -244,10 +244,11 @@ static u32 msi_database_api(unsigned id, const u64 *a) {
     if (id == ApiMsiOpenDatabaseW || id == ApiMsiOpenDatabaseA)
         return msi_open_database(a[0], a[1], a[2], id == ApiMsiOpenDatabaseW);
     MsiObject *o = msi_lookup(a[0]);
+    int view_error = id == ApiMsiViewGetErrorA || id == ApiMsiViewGetErrorW;
     if (id == ApiMsiViewGetColumnInfo || id == ApiMsiViewExecute || id == ApiMsiViewFetch ||
-        id == ApiMsiViewClose || id == ApiMsiViewModify || id == ApiMsiViewGetErrorW) {
+        id == ApiMsiViewClose || id == ApiMsiViewModify || view_error) {
         if (!o || o->kind != MsiView)
-            return id == ApiMsiViewGetErrorW ? (u32)-3 : 6;
+            return view_error ? (u32)-3 : 6;
         return msi_view_api(msi_views + (o - msi.handles), id, a);
     }
     int valid = o && o->kind == MsiDatabase;

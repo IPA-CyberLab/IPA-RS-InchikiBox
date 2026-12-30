@@ -158,6 +158,12 @@ static u64 installer_api(unsigned id, const u64 *a) {
             return MsiNull;
         return 6;
     }
+    if (id == ApiMsiRecordClearData) {
+        // Release every owned field, including the formatting template.
+        // The record keeps its token, field count and table association.
+        msi_clear(o);
+        return 0;
+    }
     MsiCell *p = msi_cell(handle, index);
     switch (id) {
     case ApiMsiRecordGetFieldCount:

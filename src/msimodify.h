@@ -261,7 +261,7 @@ static u32 view_modify(MsiSelect *v, u32 view, int mode, u32 record) {
         v->cursor = origin.row + 1;
     return status;
 }
-static u32 view_get_error(MsiSelect *v, u64 column, u64 length) {
+static u32 view_get_error(MsiSelect *v, u64 column, u64 length, int wide) {
     if (!length || !column)
         return (u32)-3;
     for (unsigned i = 0; i < v->count; i++) {
@@ -269,11 +269,11 @@ static u32 view_get_error(MsiSelect *v, u64 column, u64 length) {
             continue;
         MsiText name = v->table->columns[v->columns[i]].name;
         u32 code = v->errors[i];
-        u32 status = msi_copy_text(name.s, name.n, 1, column, length);
+        u32 status = msi_copy_text(name.s, name.n, wide, column, length);
         if (status)
             return status == 234 ? (u32)-2 : (u32)-1;
         v->errors[i] = 0;
         return code;
     }
-    return msi_copy_text(u"", 0, 1, column, length) ? (u32)-1 : 0;
+    return msi_copy_text(u"", 0, wide, column, length) ? (u32)-1 : 0;
 }

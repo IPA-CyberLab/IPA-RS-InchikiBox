@@ -1179,3 +1179,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### MSI の版・再検査（2026-12-30）
 
 `tools/abi-probe msivolume msireuse msireplace` で作成する AMD64 と ARM64 の PE は自作 MIT の C、DEF と既存の自作テストデータを使う。Ubuntu LLVM 18.1.3 の既存のツールだけで各列を 1 回生成し、インポートを両列とも各 8、16、10 件の宣言と照合した。テスト中に資源のみのファイルと 2 表の複合ファイルを作成して削除する。第三者の製品・配布物や新たな依存は含まない。
+
+### レコード、列の診断、編集の通知試験（2026-12-30）
+
+`tools/abi-probe msiclear msirules editscope editmarks editoffset` は自作 MIT の C、定義ファイルと既存の試験用ヘッダーのみ。検査規則付きの表もテスト中に自作データから生成する。既存 Ubuntu LLVM 18.1.3 を使用し、両 CPU ともインポート 26、19、11、11、11 件が各宣言と一致。外部のランタイム、DLL、素材の追加なし。

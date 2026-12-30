@@ -12,7 +12,7 @@ trap 'rm -rf -- "$dir"' EXIT
 awk 'NR==1 {for(i=1;i<=NF;i++) id[i]=$i}
      NR==2 {if(NF!=96 || $96!=92)exit 1; for(i=1;i<=NF;i++)if($i&&$i!=id[i])exit 1}
      END {if(NR!=2)exit 1}' tests/msiidentity/{observed,expected}.txt
-for suite in msiidentity vervolume msiverlang msiverify msivolume msireuse msireplace; do
+for suite in msiidentity vervolume msiverlang msiverify msivolume msireuse msireplace msiclear msirules; do
     (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
     for guest in x86_64 aarch64; do
         status=0

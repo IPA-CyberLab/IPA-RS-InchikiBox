@@ -81,7 +81,10 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 84 && span == 232);
+        CHECK(count == 86 && span == 232);
+        CHECK(numbered_service(Msi, 161) == ApiMsiViewGetErrorA);
+        CHECK(numbered_service(Msi, 162) == ApiMsiViewGetErrorW);
+        CHECK(numbered_service(Msi, 167) == ApiMsiRecordClearData);
         CHECK(numbered_service(Msi, 156) == ApiMsiVerifyPackageA);
         CHECK(numbered_service(Msi, 157) == ApiMsiVerifyPackageW);
         CHECK(numbered_service(Msi, 194) == ApiMsiGetFileVersionA);

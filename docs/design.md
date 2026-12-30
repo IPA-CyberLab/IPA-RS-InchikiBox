@@ -3331,3 +3331,9 @@ Windows 11 26H2 日本語版を対象とする。上記の照会 API と Microso
 1 プロセス 32 MiB の上限で、仲介側はクローンの後に照合用ファイルの最終バイトを含む 64 KiB 境界までを保持し、展開用の余白を解放する。実行側の展開領域は維持する。ハンドル、ファイル位置、ディレクトリ監視と完了ポートの待ち行列は仲介側だけに割り当てる。ゲスト DLL がない場合はそのエクスポート表を省く。
 
 文字変換、部分文字列検索、挿入直後の高さの仮計算と版情報読取りは、コールバックやスレッド切替を挟まない区間に限って同じ 256 KiB を再利用する。行索引は画面用の領域に移した。本文、取り消し履歴と行索引の参照が残る場合も作業領域との重なりはない。
+
+### レコードを再利用する場合の参照と列の診断（2026-12-30）
+
+Windows Installer 5.0 の [レコード操作](https://learn.microsoft.com/en-us/windows/win32/msi/working-with-records)、[ビューの変更](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewmodify)、[検査表](https://learn.microsoft.com/en-us/windows/win32/msi/-validation-table) と [MsiViewGetErrorA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewgeterrora)・[W](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewgeterrorw) を参照。`MsiRecordClearData` はフィールド 0 を含めて値を取り除く。トークンとフィールド数を保ち、レコードが所有するストリームのバッファと文字列の領域を再利用できるようにする。取得元の行との関係は参照結果が得られるまで既存の処理に合わせて残した。
+
+同じビューでエラーを順番に取り出す。A は CP932 のバイト数、W は UTF-16 の符号単位数で列名の長さを報告する。既存の列検査と共通のエラーを使い、出力領域に収まらない間は消費しない。自作の `Metric` 表に対し、重複、数値の上下限、必須列、複数のエラーを比較する。外部参照や特殊な分類を伴う規則は未対応。

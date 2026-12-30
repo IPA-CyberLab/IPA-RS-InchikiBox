@@ -3473,3 +3473,7 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [補助 Server 2025 x64 26100.34034](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52693372275/job/163075220147) で `vervolume` の排他オープン中は 1812 だった。前項のローカル値 32 を修正し、80 項目を再照合した。`msiverlang` 92 項目、`msiverify` 72 項目もこの x64 機の記録と一致。`msiidentity` は実装した名前だけ番号を比較する。手元の Linux x86-64 で `tests/installer-inspect` を実行し、上記の期待値と `msivolume` 88、`msireuse` 46、`msireplace` 22 項目を両ゲストで確認した。後者 3 件はローカルの期待値で、Windows 実測はまだない。
 
 [先行版 c5b9f22e](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52693372275) では Linux の両ジョブで `tests/install-long --large` がメモリ確保に失敗した。作業領域の分離後、手元の x86-64 で 26,742,784 バイトの x64 サービスと 26,743,296 バイトの ARM64 サービスのそれぞれに対し、両 ISA の自作インストーラーで、末尾変更時の拒否、未登録と巻き戻し、導入、保存、再起動、照会、停止を確認した。CPU とアドレス空間の上限に変更はない。結果の範囲は自作のパッケージとサービスに限る。
+
+### MSI レコードと編集の追加試験（2026-12-30）
+
+手元の Linux x86-64 で `tests/installer-inspect` 中の `msiclear` 87 項目と `msirules` 95 項目が両ゲストで一致。ローカルの 4 枠を超えてストリームの設定・消去を 6 回繰返し、別レコードの数値文字列が保たれることを確認した。`tests/compound.c` では短い列名バッファの書込み範囲と読取り順を検査する。`tests/multiline-edit` に通知中の再編集 `editscope` 76 項目、折り返し位置 `editmarks` 92 項目、選択と文字位置 `editoffset` 82 項目を追加した。新規の期待値はローカルの観測。Windows 機との一致は未確認。

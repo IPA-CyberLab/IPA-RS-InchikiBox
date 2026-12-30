@@ -7,7 +7,7 @@ tools/preflight build/inchiki
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
 (cd fonts && sha256sum -c --quiet SHA256SUMS)
-for suite in multiline editbreak editmove editpage editheight editlf editpoint editmutate editwatch edittabs editformat editrange editquota editreflow editcascade; do
+for suite in multiline editbreak editmove editpage editheight editlf editpoint editmutate editwatch edittabs editformat editrange editquota editreflow editcascade editscope editmarks editoffset; do
     (cd "tests/$suite" && sha256sum -c --quiet SHA256SUMS)
     for guest in x86_64 aarch64; do
         timeout 12 build/inchiki --monitor 1024x768 --work-area 1024x720 --font fonts/IB16.ibf \
