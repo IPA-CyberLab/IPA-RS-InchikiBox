@@ -21,18 +21,18 @@ static u32 msi_languages(const u8 *bytes, VersionNode node, u16 *out, unsigned *
     for (unsigned i = 0; i < node.count; i += 4) {
         u16 id = decode(bytes + node.value + i, 2);
         unsigned k = 0;
-        while (k < count && ids[k] < id)
+        while (k < count && ids[k] != id)
             k++;
-        if (k < count && ids[k] == id)
+        if (k < count)
             continue;
         if (count == MsiFileLanguages)
             return 50;
-        memmove(ids + k + 1, ids + k, (count - k) * 2);
-        ids[k] = id;
-        count++;
+        ids[count++] = id;
     }
-    for (unsigned i = 0; i < count; i++)
-        *length = msi_version_number(out, *length, ids[i], ',');
+    // The measured MSI result lists the first occurrence of each
+    // language in reverse order. A later code page does not move it.
+    while (count)
+        *length = msi_version_number(out, *length, ids[--count], ',');
     return 0;
 }
 static u32 msi_file_version(const u64 *a, int wide) {

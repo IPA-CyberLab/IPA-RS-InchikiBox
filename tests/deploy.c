@@ -269,6 +269,33 @@ static void product_registration(Message batch) {
     ProductLink feature = {.kind = LinkLocal, .name = {u"First"}};
     ProductLinks links = {0}, copy;
     CHECK(product_link_add(&links, &link) && product_link_add(&links, &feature));
+    // Features and components have independent indices. A forward
+    // parent survives a round trip. Dangling edges and cycles do not.
+    {
+        ProductLinks nested = {0};
+        ProductLink child = {.kind = LinkAbsent, .name = {u"Extra"}, .parent = 2};
+        CHECK(product_link_add(&nested, &child) && product_link_add(&nested, &link));
+        unsigned root = LinkHeader + nested.n;
+        CHECK(product_link_add(&nested, &feature));
+        u8 encoded[LinkHeader + LinkLimit];
+        product_link_encode(encoded, &nested);
+        unsigned size = product_link_size(&nested), at = 0;
+        ProductLink read;
+        CHECK(product_link_decode(&copy, encoded, size) && product_link_read(&copy, &at, &read) &&
+              read.parent == 2 && read.kind == LinkAbsent);
+        encoded[root] |= 8;
+        CHECK(!product_link_decode(&copy, encoded, size));
+        encoded[root] = LinkLocal;
+        encoded[LinkHeader] = LinkAbsent | (3 << 3);
+        CHECK(!product_link_decode(&copy, encoded, size));
+        encoded[LinkHeader] = LinkAbsent | 8;
+        CHECK(!product_link_decode(&copy, encoded, size));
+        encoded[LinkHeader] = LinkAbsent | (2 << 3);
+        encoded[LinkHeader + at] |= 8;
+        CHECK(!product_link_decode(&copy, encoded, size));
+        child.parent = LinkFeatures + 1;
+        CHECK(!product_link_add(&nested, &child));
+    }
     Message linked = batch;
     u8 *details = linked.data + linked.n;
     product_link_encode(details, &links);

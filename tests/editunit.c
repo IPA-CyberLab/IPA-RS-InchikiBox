@@ -28,6 +28,22 @@ static void expect(const u16 *s, unsigned n) {
     for (unsigned i = 0; i < n; i++)
         CHECK(v->value[i] == s[i]);
 }
+static void nested_text(void) {
+    static ControlStorage storage;
+    const u16 *a = edit_hold(&storage, sample, 7);
+    memset(storage.work, 0, sizeof storage.work);
+    storage.work[0] = 'z';
+    const u16 *b = edit_hold(&storage, storage.work, EditCapacity - 7);
+    CHECK(a && b && b == a + 7 && storage.held == EditCapacity && b[0] == 'z');
+    CHECK(!edit_hold(&storage, sample, 1) && storage.held == EditCapacity);
+    storage.held -= EditCapacity - 7;
+    CHECK(edit_hold(&storage, sample, 7) == b);
+    storage.held -= 7;
+    for (unsigned i = 0; i < 7; ++i)
+        CHECK(a[i] == sample[i] && b[i] == sample[i]);
+    storage.held -= 7;
+    CHECK(!storage.held && edit_hold(&storage, 0, 0) == a && !storage.held);
+}
 static void select_units(void) {
     edit_initialize(line, EPassword);
     CHECK(line->password == '*' && line->limit == EditDefaultLimit && !line->history);
@@ -207,6 +223,7 @@ static void rows(void) {
 void boot(void) {
     box.guard1 = 0xaabbccdd;
     box.guard2 = 0xbbccddaa;
+    nested_text();
     select_units();
     edges();
     clipped_restore();

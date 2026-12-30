@@ -81,7 +81,25 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 86 && span == 232);
+        CHECK(count == 104 && span == 294);
+        CHECK(numbered_service(Msi, 36) == ApiMsiEnumClientsA);
+        CHECK(numbered_service(Msi, 37) == ApiMsiEnumClientsW);
+        CHECK(numbered_service(Msi, 40) == ApiMsiEnumComponentsA);
+        CHECK(numbered_service(Msi, 41) == ApiMsiEnumComponentsW);
+        CHECK(numbered_service(Msi, 42) == ApiMsiEnumFeaturesA);
+        CHECK(numbered_service(Msi, 43) == ApiMsiEnumFeaturesW);
+        CHECK(numbered_service(Msi, 65) == ApiMsiGetProductCodeA);
+        CHECK(numbered_service(Msi, 66) == ApiMsiGetProductCodeW);
+        CHECK(numbered_service(Msi, 89) == ApiMsiLocateComponentA);
+        CHECK(numbered_service(Msi, 90) == ApiMsiLocateComponentW);
+        CHECK(numbered_service(Msi, 247) == ApiMsiGetProductInfoExA);
+        CHECK(numbered_service(Msi, 248) == ApiMsiGetProductInfoExW);
+        CHECK(numbered_service(Msi, 249) == ApiMsiQueryComponentStateA);
+        CHECK(numbered_service(Msi, 250) == ApiMsiQueryComponentStateW);
+        CHECK(numbered_service(Msi, 251) == ApiMsiQueryFeatureStateExA);
+        CHECK(numbered_service(Msi, 252) == ApiMsiQueryFeatureStateExW);
+        CHECK(numbered_service(Msi, 293) == ApiMsiGetComponentPathExA);
+        CHECK(numbered_service(Msi, 294) == ApiMsiGetComponentPathExW);
         CHECK(numbered_service(Msi, 161) == ApiMsiViewGetErrorA);
         CHECK(numbered_service(Msi, 162) == ApiMsiViewGetErrorW);
         CHECK(numbered_service(Msi, 167) == ApiMsiRecordClearData);

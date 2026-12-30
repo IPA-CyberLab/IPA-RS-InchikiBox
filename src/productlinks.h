@@ -1,11 +1,20 @@
 // Optional records for one scoped product. A component carries its
 // normalized GUID (16 bytes) and a relative key path. Feature names are
 // case sensitive. No pointer, handle or native struct is persisted.
-enum { LinkFile = 1, LinkFolder, LinkLocal, LinkAbsent, LinkRegistry, LinkHeader = 10, LinkStates = 64 };
+enum {
+    LinkFile = 1,
+    LinkFolder,
+    LinkLocal,
+    LinkAbsent,
+    LinkRegistry,
+    LinkHeader = 10,
+    LinkStates = 64,
+    LinkFeatures = 16
+};
 _Static_assert(ProductBytes + LinkStates + LinkLimit + LinkHeader <= FileBytes, "product reply");
 static const u8 links_marker[8] = {'I', 'B', 'L', 'I', 'N', 'K', 0, 1};
 typedef struct {
-    unsigned kind;
+    unsigned kind, parent;
     u8 code[16];
     Name name;
     unsigned root;
@@ -50,11 +59,16 @@ static int product_link_read(const ProductLinks *links, unsigned *at, ProductLin
     if (links->n > LinkLimit || *at > links->n || links->n - *at < 2)
         return 0;
     const u8 *src = links->bytes + *at;
-    unsigned kind = src[0], length = src[1], header = product_link_header(kind);
+    // Bits 3..7 carry a one-based feature parent index. Zero is
+    // the original encoding, a root feature or any component.
+    unsigned kind = src[0] & 7, parent = src[0] >> 3, length = src[1];
+    unsigned header = product_link_header(kind);
+    if (parent && (product_component(kind) || parent > LinkFeatures))
+        return 0;
     if (!kind || kind > LinkRegistry || !length || length >= NameUnits ||
         links->n - *at < header + length * 2)
         return 0;
-    *entry = (ProductLink){.kind = kind};
+    *entry = (ProductLink){.kind = kind, .parent = parent};
     if (kind == LinkRegistry) {
         Name path;
         unsigned bytes = src[19] * 2;
@@ -93,13 +107,16 @@ static int product_link_same(const ProductLink *a, const ProductLink *b) {
     return 1;
 }
 static int product_link_add(ProductLinks *links, const ProductLink *entry) {
+    if (!entry->kind || entry->kind > LinkRegistry || entry->parent > LinkFeatures ||
+        (entry->parent && product_component(entry->kind)))
+        return 0;
     unsigned n = units(&entry->name), header = product_link_header(entry->kind);
     unsigned extra = entry->kind == LinkRegistry ? units(&entry->value) : 0;
     if (links->n > LinkLimit || !n || n >= NameUnits ||
         extra >= NameUnits || header + 2 * (n + extra) > LinkLimit - links->n)
         return 0;
     u8 *dst = links->bytes + links->n;
-    dst[0] = entry->kind;
+    dst[0] = entry->kind | (entry->parent << 3);
     dst[1] = n;
     if (header >= 18)
         memcpy(dst + 2, entry->code, 16);
@@ -131,21 +148,34 @@ static int product_link_decode(ProductLinks *links, const u8 *src, unsigned n) {
     ProductLinks staged = {.n = n - LinkHeader};
     memcpy(staged.bytes, src + LinkHeader, staged.n);
     unsigned components = 0, features = 0;
+    u8 parents[LinkFeatures];
     for (unsigned i = 0; i < staged.n;) {
         ProductLink a;
         unsigned start = i;
         if (!product_link_read(&staged, &i, &a))
             return 0;
-        if (product_component(a.kind))
-            components++;
-        else
-            features++;
-        if (components > LinkStates || features > 16)
-            return 0;
+        if (product_component(a.kind)) {
+            if (++components > LinkStates)
+                return 0;
+        } else {
+            if (features == LinkFeatures)
+                return 0;
+            parents[features++] = a.parent;
+        }
         for (unsigned j = 0; j < start;) {
             ProductLink b;
             if (!product_link_read(&staged, &j, &b) || product_link_same(&a, &b))
                 return 0;
+        }
+    }
+    // Parents can be published after their children. Resolve only
+    // after reading the whole list, and validate every chain.
+    for (unsigned i = 0; i < features; ++i) {
+        unsigned seen = 1u << i;
+        for (unsigned j = parents[i]; j; j = parents[j - 1]) {
+            if (j > features || (seen & (1u << (j - 1))))
+                return 0;
+            seen |= 1u << (j - 1);
         }
     }
     *links = staged;

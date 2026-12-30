@@ -1,0 +1,21 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiEnumFeaturesW
+MsiEnumFeaturesA
+MsiEnumClientsW
+MsiEnumClientsA
+MsiGetProductCodeW
+MsiGetProductCodeA
+MsiLocateComponentW
+MsiLocateComponentA
+MsiGetComponentPathExW
+MsiGetComponentPathExA
+MsiQueryComponentStateW
+MsiQueryComponentStateA
+MsiQueryFeatureStateExW
+MsiQueryFeatureStateExA
+MsiGetProductInfoExW
+MsiGetProductInfoExA
+MsiEnumComponentsW
+MsiEnumComponentsA
+MsiEnumProductsW

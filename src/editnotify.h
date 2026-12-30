@@ -1,6 +1,7 @@
 // In a multiline EDIT the parent sees deletion and insertion separately,
 // even during Undo. A parent can replace the text or destroy this HWND in
-// either notification. Never replay the outer operation over a nested one.
+// either notification. Resume an insertion only at the current position
+// of the original control. A nested change owns its own undo state.
 static int edit_same_step(GuestWindow *c, u64 h, unsigned revision) {
     return c->hwnd == h && edit_line(c)->revision == revision;
 }
@@ -10,31 +11,35 @@ static int edit_multiline_change(GuestWindow *c, unsigned op, int undo, unsigned
     const u64 h = c->hwnd;
     int replacing = first < last && (count || clipped);
     if (replacing) {
-        // The replacement has already been bounded by EditCapacity minus
-        // the retained text. After erasing, it fits just beyond the NUL.
-        // Synchronous messages to other controls may reuse work[].
+        // Store the pending input outside both versions. The parent
+        // can reuse work[], change this field, or edit a second one.
+        const u16 *pending = edit_hold(control_storage, text, count);
+        if (!pending)
+            return edit_failure(c);
         edit_write(e, EReplace, 1, first, last, 0, 0);
-        EditVersion *v = edit_version(e);
-        if (count)
-            memcpy(v->value + v->length + 1, text, 2 * count);
         unsigned revision = e->revision;
         edit_changed(c);
-        if (!edit_same_step(c, h, revision) || e->first != first || e->last != first)
+        control_storage->held -= count;
+        if (c->hwnd != h || c->destroying)
             return 1;
-        v = edit_version(e);
+        // No callback before the input is consumed (or discarded).
+        // Redo both size checks against the current document and limit.
+        EditVersion *v = edit_version(e);
+        if (e->revision != revision || e->first != first || e->last != first) {
+            first = e->caret;
+            replacing = 0;
+        }
+        last = first;
         unsigned room = v->length < e->limit ? e->limit - v->length : 0;
         if (count > room) {
-            const u16 *pending = v->value + v->length + 1;
             if (room && pending[room - 1] == 13 && pending[room] == 10)
                 --room;
             count = room;
             clipped = 1;
         }
-        if (count) {
-            memcpy(control_storage->work, v->value + v->length + 1, 2 * count);
-            text = control_storage->work;
-        }
-        last = first;
+        if (count > EditCapacity - v->length)
+            return edit_failure(c);
+        text = pending;
     }
     if ((clipped && !count) ||
         (count && !(c->style & EAutoV) && !edit_fits(c, first, last, text, count))) {

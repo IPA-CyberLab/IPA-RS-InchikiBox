@@ -3294,7 +3294,7 @@ Windows 11 26H2 日本語版を対象とする。編集プロセスを 2 個起�
 
 Windows 11 26H2 日本語版を対象とする。Microsoft Learn Win32 の [EN_UPDATE](https://learn.microsoft.com/en-us/windows/win32/controls/en-update)、[EN_CHANGE](https://learn.microsoft.com/en-us/windows/win32/controls/en-change) と [EM_SETSEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-setsel) を参照。補助 Windows での [通知中の読取](../tests/editwatch/client.c) では、選択範囲の置換は削除と挿入でそれぞれ通知が来る。高さを超えた挿入は、挿入前の本文が通知中に読み取れ、EN_MAXTEXT の後で元の範囲の文字が再び通知された。取り消しは 1 回にまとめる。
 
-削除後に空いた領域を使い、次に挿入する文字列を一時的に終端文字の後ろに置く。上限は本文の残りと合わせて 32,767 符号単位。親のコールバックから戻ったときにウィンドウ、本文の変更番号、選択端を確認し、別の書込みと競合すれば外側の処理を中止する。取り消しの中間通知も同じ手順で編集前のデータを保持する。追加の作業バッファやゲストアドレスの長期保持を避けた。[再入試験](../tests/editcascade/client.c) は他の欄への入力、同じ欄の本文・選択・上限の変更を分けて観測する。
+[再入試験](../tests/editcascade/client.c) で、削除通知の間に親が同じ欄で WM_SETTEXT や EM_SETSEL を呼んだ場合も、続く挿入が新しい位置で行われることを補助 x64 機で確認した。保留中の文字は本文・取り消し履歴から独立した領域に呼出し順に退避する。ワーカー内の保留分の合計で最大 32,767 符号単位。親のコールバック後にウィンドウと本文・選択を確認し、変更後の長さと上限で再検査する。ウィンドウが破棄されたときには続行しない。取り消しの中間通知に対する再入は別途検証する。
 
 [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) を有効にすると、WM_GETTEXT の出力にだけ折り返し位置で CR CR LF を加え、WM_GETTEXTLENGTH に反映する。内部の本文、選択、行描画はそのまま保持する。WM_GETTEXT の上限は終端文字の分も確保する。[EM_SETTABSTOPS](https://learn.microsoft.com/en-us/windows/win32/controls/em-settabstops) は既定の 32 ダイアログ単位、指定した等間隔、個別位置の 3 形式に対応。配置、描画、座標変換で同じ位置を参照する。自分のフォントの基準幅は 8 画素。個別指定の上限は 32 個、各 1〜16,383 単位で昇順に検証してコピーする。自動再描画はしない。補助 Windows で観測した上限 0 の取得値は複数行で 0xffffffff。公開資料の [EM_SETLIMITTEXT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setlimittext) と違うため、対象版の確認用に [上限の試験](../tests/editrange/client.c) を分けた。
 
@@ -3322,7 +3322,7 @@ Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/win
 
 ### MSI の版とパッケージの検査（2026-12-30）
 
-Windows 11 26H2 日本語版を対象とする。上記の照会 API と Microsoft Learn の [File 表](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Language](https://learn.microsoft.com/en-us/windows/win32/msi/language) を参照した。`MsiGetFileVersionA/W` は VS_FIXEDFILEINFO のファイル版を 4 個の十進数に変換する。翻訳表から言語 ID を集め、同じ言語の別コードページをまとめる。現在は昇順、最大 32 言語。両出力の長さを個別に扱い、版の出力が短いときにも言語を返す。共有違反でファイルを読めないときの版情報 API のエラー 1812 と MSI の 1006 は補助 x64 機に基づく。
+Windows 11 26H2 日本語版を対象とする。上記の照会 API と Microsoft Learn の [File 表](https://learn.microsoft.com/en-us/windows/win32/msi/file-table)、[Language](https://learn.microsoft.com/en-us/windows/win32/msi/language) を参照した。`MsiGetFileVersionA/W` は VS_FIXEDFILEINFO のファイル版を 4 個の十進数に変換する。翻訳表から言語 ID を集め、同じ言語の別コードページをまとめる。最初に現れた順を逆にして返す。上限は 32 言語。両出力の長さを個別に扱い、版の出力が短いときにも言語を返す。共有違反でファイルを読めないときの版情報 API のエラー 1812 と MSI の 1006 は補助 x64 機に基づく。
 
 `MsiVerifyPackageA/W` は既存の複合ファイルと表の読取り器を使う。通常のファイルはその都度読み取り用に開き、書込みと削除の共有を許さない。使用中のビューを維持したまま、空きスロットで解析して解放する。正常に読めた最後のファイルの ID・内容の改訂番号・長さだけをプロセス内で覚え、開き直したハンドルで 3 つが一致するときに限り再読取りを省く。通常の書込みとサイズ変更のほか、切詰めや同じ長さのコピーでも改訂番号を進める。読取り専用検査モードではこの省略を行わない。承認済み媒体は既存の媒体検査を使う。成功が示す範囲は対応する表の読取りまで。署名、全表の制約、インストールの成功や実行許可は判定しない。
 
@@ -3337,3 +3337,11 @@ Windows 11 26H2 日本語版を対象とする。上記の照会 API と Microso
 Windows Installer 5.0 の [レコード操作](https://learn.microsoft.com/en-us/windows/win32/msi/working-with-records)、[ビューの変更](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewmodify)、[検査表](https://learn.microsoft.com/en-us/windows/win32/msi/-validation-table) と [MsiViewGetErrorA](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewgeterrora)・[W](https://learn.microsoft.com/en-us/windows/win32/api/msiquery/nf-msiquery-msiviewgeterrorw) を参照。`MsiRecordClearData` はフィールド 0 を含めて値を取り除く。トークンとフィールド数を保ち、レコードが所有するストリームのバッファと文字列の領域を再利用できるようにする。取得元の行との関係は参照結果が得られるまで既存の処理に合わせて残した。
 
 同じビューでエラーを順番に取り出す。A は CP932 のバイト数、W は UTF-16 の符号単位数で列名の長さを報告する。既存の列検査と共通のエラーを使い、出力領域に収まらない間は消費しない。自作の `Metric` 表に対し、重複、数値の上下限、必須列、複数のエラーを比較する。外部参照や特殊な分類を伴う規則は未対応。
+
+### インストール済みの機能とコンポーネント（2026-12-30）
+
+Windows 11 26H2 日本語版を対象とする。Windows Installer 5.0 の [Feature 表](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table)、[機能列挙](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumfeaturesw)、[コンポーネント列挙](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumcomponentsw)、[クライアント列挙](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msienumclientsw) と [製品コード](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductcodew) を参照した。
+
+仲介側から現在のボリュームに登録された 1 製品とキーの有無をまとめて取得する。機能名は大文字と小文字を区別し、コンポーネント ID は GUID を正規化する。親が子の後に現れても参照できるように、機能種別の上位 5 ビットに 1 から始まる親の番号を保持する。保存領域の大きさは同じ。読込み時に全経路で循環と範囲を調べる。旧形式では親の情報を保持していなかったため、保存済みの旧レコードはすべて最上位の機能として扱う。
+
+[製品の属性](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductinfoexw)、[機能の登録状態](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiqueryfeaturestateexw)、[コンポーネントの登録状態](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiquerycomponentstatew)、[キーの位置](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msilocatecomponentw) と [コンテキストを指定したパス](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetcomponentpathexw) は端末単位のローカル導入を扱う。登録後にキーのディレクトリが消えても、製品とコンポーネントの対応は残る。パス照会時には現在の有無を調べる。ユーザー別登録、別ユーザーの SID による検索、複数製品が共有するコンポーネント、ソースからの実行と広告状態は未対応。

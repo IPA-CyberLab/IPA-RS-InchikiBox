@@ -27,75 +27,60 @@ static int msi_read_product_guid(u64 src, int wide, Name *out) {
     }
     return product_guid(out);
 }
+#include "msiregistration.h"
 static u32 msi_product_state(unsigned id, const u64 *a) {
     int feature = id == ApiMsiQueryFeatureStateW || id == ApiMsiQueryFeatureStateA;
-    int wide = id == ApiMsiGetComponentPathW || id == ApiMsiQueryFeatureStateW;
+    int locate = id == ApiMsiLocateComponentW || id == ApiMsiLocateComponentA;
+    int extended = id == ApiMsiGetComponentPathExW || id == ApiMsiGetComponentPathExA;
+    int wide = id == ApiMsiGetComponentPathW || id == ApiMsiGetComponentPathExW ||
+               id == ApiMsiQueryFeatureStateW || id == ApiMsiLocateComponentW;
     Name product = {0};
-    ProductLink key = {.kind = feature ? LinkLocal : LinkFile};
-    if (!msi_read_product_guid(a[0], wide, &product) || !a[1])
+    ProductLink key, entry;
+    if ((!locate && !msi_read_product_guid(a[0], wide, &product)) ||
+        !msi_link_key(&key, feature, a[locate ? 0 : 1], wide))
         return (u32)-2;
-    if (feature) {
-        unsigned n;
-        if (msi_read_text(a[1], wide, &n) || !n || n >= NameUnits)
+    unsigned index = extended ? 4 : locate ? 1 : 2;
+    u64 dest = feature ? 0 : a[index], length = feature ? 0 : a[index + 1];
+    if (dest && !length)
+        return (u32)-2;
+    if (extended) {
+        u32 context = a[3];
+        if (!context || context & ~7u || a[2])
             return (u32)-2;
-        memcpy(key.name.ch, msi.scratch, n * 2);
-        if (!product_feature(&key.name))
-            return (u32)-2;
-    } else {
-        Name component = {0};
-        if ((a[2] && !a[3]) || !msi_read_product_guid(a[1], wide, &component) ||
-            !product_code(&component, key.code))
-            return (u32)-2;
-    }
-    Message m = {.op = QueryProduct, .a = 1};
-    ProductRecord record;
-    if (rpc(&m) || m.n <= ProductBytes + LinkStates || m.n > FileBytes ||
-        !product_decode(&record, m.data, ProductBytes) ||
-        !same_name(record.fields + ProductId, &product))
-        return (u32)-1;
-    unsigned pos = ProductBytes + LinkStates;
-    if (!product_link_decode(&record.links, m.data + pos, m.n - pos))
-        return (u32)-6;
-    unsigned index = 0;
-    for (unsigned i = 0; i < record.links.n;) {
-        ProductLink entry;
-        if (!product_link_read(&record.links, &i, &entry))
-            return (u32)-6;
-        if (!product_link_same(&key, &entry)) {
-            index += product_component(entry.kind);
-            continue;
-        }
-        if (feature)
-            return entry.kind == LinkLocal ? 3 : 2;
-        if (index >= LinkStates)
-            return (u32)-6;
-        u32 state = m.data[ProductBytes + index];
-        if (state != 2 && state != 3)
+        if (!(context & MsiMachine))
             return (u32)-1;
-        if (!a[3])
-            return state;
-        u16 text[2 * NameUnits + 5];
-        _Static_assert(sizeof text >= PathUnits * 2, "component path capacity");
-        unsigned n;
-        if (entry.kind == LinkRegistry) {
-            text[0] = '2';
-            text[1] = '0' + (entry.root & ~RegKeyOnly);
-            text[2] = ':';
-            text[3] = '\\';
-            n = 4;
-            for (unsigned i = 0; entry.name.ch[i]; i++)
-                text[n++] = entry.name.ch[i];
-            if ((entry.root & RegKeyOnly) || entry.value.ch[0])
-                text[n++] = '\\';
-            for (unsigned i = 0; entry.value.ch[i]; i++)
-                text[n++] = entry.value.ch[i];
-            text[n] = 0;
-        } else
-            n = full_path(&entry.name, entry.kind == LinkFolder, (u8 *)text);
-        u32 error = msi_copy_text(text, n, wide, a[2], a[3]);
-        return error == 234 ? (u32)-3 : error ? (u32)-2 : state;
     }
-    return (u32)-1;
+    MsiRegistration data;
+    u32 status = msi_registration(&data, locate ? 0 : &product);
+    u32 state;
+    if (!status)
+        status = msi_link_at(&data, feature, &key, 0, &entry, &state);
+    if (status)
+        return status == 1610 ? (u32)-6 : (u32)-1;
+    if (state != 2 && state != 3)
+        return (u32)-1;
+    if (!length)
+        return state;
+    u16 text[2 * NameUnits + 5];
+    _Static_assert(sizeof text >= PathUnits * 2, "component path capacity");
+    unsigned n;
+    if (entry.kind == LinkRegistry) {
+        text[0] = '2';
+        text[1] = '0' + (entry.root & ~RegKeyOnly);
+        text[2] = ':';
+        text[3] = '\\';
+        n = 4;
+        for (unsigned i = 0; entry.name.ch[i]; i++)
+            text[n++] = entry.name.ch[i];
+        if ((entry.root & RegKeyOnly) || entry.value.ch[0])
+            text[n++] = '\\';
+        for (unsigned i = 0; entry.value.ch[i]; i++)
+            text[n++] = entry.value.ch[i];
+        text[n] = 0;
+    } else
+        n = full_path(&entry.name, entry.kind == LinkFolder, (u8 *)text);
+    u32 error = msi_copy_text(text, n, wide, dest, length);
+    return error == 234 ? (u32)-3 : error ? (u32)-2 : state;
 }
 static u32 msi_product_info(const ProductRecord *record, int wide, const u64 *a) {
     unsigned n;
@@ -142,6 +127,23 @@ static u32 msi_product_info(const ProductRecord *record, int wide, const u64 *a)
     } else
         return 1608;
     return a[3] ? msi_copy_text(value.s, value.n, wide, a[2], a[3]) : 0;
+}
+static u32 msi_info_extended(unsigned id, const u64 *a) {
+    int wide = id == ApiMsiGetProductInfoExW;
+    Name product = {0};
+    if (!msi_read_product_guid(a[0], wide, &product) || !a[3] || (a[4] && !a[5]))
+        return 87;
+    u32 status = msi_machine_lookup(a[1], a[2]);
+    if (status)
+        return status;
+    ProductRecord record;
+    status = msi_registered(&record);
+    if (status)
+        return status;
+    if (!same_name(record.fields + ProductId, &product))
+        return 1605;
+    u64 args[] = {a[0], a[3], a[4], a[5]};
+    return msi_product_info(&record, wide, args);
 }
 static u32 msi_product_api(unsigned id, const u64 *a) {
     int wide = id == ApiMsiEnumProductsW || id == ApiMsiEnumRelatedProductsW ||

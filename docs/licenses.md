@@ -1183,3 +1183,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### レコード、列の診断、編集の通知試験（2026-12-30）
 
 `tools/abi-probe msiclear msirules editscope editmarks editoffset` は自作 MIT の C、定義ファイルと既存の試験用ヘッダーのみ。検査規則付きの表もテスト中に自作データから生成する。既存 Ubuntu LLVM 18.1.3 を使用し、両 CPU ともインポート 26、19、11、11、11 件が各宣言と一致。外部のランタイム、DLL、素材の追加なし。
+
+### 製品登録とファイル情報の試験（2026-12-30）
+
+`tools/abi-probe msilinks msilookup msifileparts` は自作 MIT の C、宣言、DEF だけを使用した。既存の Ubuntu LLVM 18.1.3 で ISA ごとに一度生成し、各 22、19、8 件のインポートを照合した。`msilinks` は自作の製品を導入した Linux の仮想ボリューム専用。Windows 比較側の `msilookup` は自作の ID だけを指定し、`msifileparts` は自分で書いたバイト列だけを照会する。新規依存や第三者の配布物はない。

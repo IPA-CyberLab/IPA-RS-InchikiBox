@@ -77,6 +77,27 @@ static u64 installer_api(unsigned id, const u64 *a) {
         return msi_set_external(a[0], a[1], a[2]);
     case ApiMsiProcessMessage:
         return msi_notify(a[0], a[1], a[2]);
+    case ApiMsiEnumClientsA:
+    case ApiMsiEnumClientsW:
+    case ApiMsiEnumComponentsA:
+    case ApiMsiEnumComponentsW:
+    case ApiMsiEnumFeaturesA:
+    case ApiMsiEnumFeaturesW:
+    case ApiMsiGetProductCodeA:
+    case ApiMsiGetProductCodeW:
+        return msi_enumerate_links(id, a);
+    case ApiMsiQueryComponentStateA:
+    case ApiMsiQueryComponentStateW:
+    case ApiMsiQueryFeatureStateExA:
+    case ApiMsiQueryFeatureStateExW:
+        return msi_query_registration(id, a);
+    case ApiMsiGetProductInfoExA:
+    case ApiMsiGetProductInfoExW:
+        return msi_info_extended(id, a);
+    case ApiMsiLocateComponentA:
+    case ApiMsiLocateComponentW:
+    case ApiMsiGetComponentPathExA:
+    case ApiMsiGetComponentPathExW:
     case ApiMsiGetComponentPathA:
     case ApiMsiGetComponentPathW:
     case ApiMsiQueryFeatureStateA:

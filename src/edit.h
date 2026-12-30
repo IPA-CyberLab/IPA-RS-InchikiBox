@@ -125,6 +125,8 @@ static int edit_replace(GuestWindow *c, unsigned op, int undo, const u16 *text, 
     if (op == ESet) {
         e->origin = e->top = e->hscroll = 0;
         if (c->style & EMulti) {
+            // A new document has no stored soft breaks.
+            e->soft_lines = 0;
             // A multiline WM_SETTEXT bypasses EN_UPDATE and EN_CHANGE.
             change_control(c);
             return 1;

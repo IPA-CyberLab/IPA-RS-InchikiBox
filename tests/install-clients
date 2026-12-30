@@ -5,7 +5,7 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
-for d in tests/{msisetup,scquery,services,msiclients} guest/system; do
+for d in tests/{msisetup,scquery,services,msiclients,msilinks} guest/system; do
     (cd "$d" && sha256sum --strict --quiet -c SHA256SUMS)
 done
 if [[ ! -e build/msiclients/PACKAGES.sha256 ]]; then tools/author-msi --client-links; fi
@@ -42,6 +42,7 @@ for cpu in x86_64 aarch64; do
     caller=(--install-service "tests/msisetup/$cpu.exe" "guest/system/$cpu.exe")
     expect 0 '' "${opts[@]}" --create-state "$disk"
     before=$(sha256sum "$disk")
+    expect 0 'empty' "${opts[@]}" --inspect-state "$disk" "tests/msilinks/$other.exe"
     file=$work/$cpu.msi
     cp "build/msiclients/$cpu/Files.msi" "$file"
     sed 's/ProcessComponents/InvalidComponents/' "$file" >"$file.action"
@@ -62,11 +63,13 @@ for cpu in x86_64 aarch64; do
     committed=$(sha256sum "$disk")
     for arch in x86_64 aarch64; do
         expect 0 "$present" "${opts[@]}" --inspect-state "$disk" "tests/msiclients/$arch.exe"
+        expect 0 'main' "${opts[@]}" --inspect-state "$disk" "tests/msilinks/$arch.exe"
     done
     [[ "$committed" == "$(sha256sum "$disk")" ]]
     expect 1 "$name state 1"$'\n' "${state[@]}" --args "$name" "tests/scquery/$other.exe"
     expect 0 "$present" "${state[@]}" "$reader"
     expect 0 '' --package-mib 4 --state-scope fixture/neighbor --create-state "$disk.other"
     expect 0 "$absent" --package-mib 4 --state-scope fixture/neighbor --inspect-state "$disk.other" "$reader"
+    expect 0 'empty' --package-mib 4 --state-scope fixture/neighbor --inspect-state "$disk.other" "tests/msilinks/$cpu.exe"
     echo "MSI $cpu component clients and feature state, both readers, restart and independent volume passed"
 done

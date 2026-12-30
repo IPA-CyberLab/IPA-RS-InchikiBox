@@ -131,6 +131,13 @@ static u32 msi_build_clients(MsiPlan *p, ProductLinks *links) {
             if (!name.n || name.n > 38)
                 return MsiInvalid;
             ProductLink link = {.kind = p->chosen_features & (1u << i) ? LinkLocal : LinkAbsent};
+            unsigned up = msi_raw(p->features, i, 1);
+            if (up) {
+                unsigned parent = msi_row_key(p->features, up);
+                if (parent == p->features->rows || parent == i || parent >= LinkFeatures)
+                    return MsiInvalid;
+                link.parent = parent + 1;
+            }
             memcpy(link.name.ch, name.s, 2 * name.n);
             if (!product_feature(&link.name))
                 return MsiInvalid;

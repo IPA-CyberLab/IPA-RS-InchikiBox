@@ -59,8 +59,21 @@ typedef struct {
     ControlBuffer slots[ChildLimit];
     u16 work[EditCapacity + 1];
     EditRows map;
+    // A parent may synchronously start another replacement while the
+    // outer one is still notifying it. Reserve slices in call order.
+    unsigned held;
+    u16 pending[EditCapacity];
 } ControlStorage;
 static ControlStorage *control_storage;
+static const u16 *edit_hold(ControlStorage *store, const u16 *text, unsigned count) {
+    if (count > EditCapacity - store->held)
+        return 0;
+    u16 *p = store->pending + store->held;
+    if (count)
+        memcpy(p, text, count * 2);
+    store->held += count;
+    return p;
+}
 static EditVersion *edit_version(EditLine *e) {
     return &e->versions[e->current];
 }

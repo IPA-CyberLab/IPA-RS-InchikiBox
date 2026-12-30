@@ -3477,3 +3477,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 ### MSI レコードと編集の追加試験（2026-12-30）
 
 手元の Linux x86-64 で `tests/installer-inspect` 中の `msiclear` 87 項目と `msirules` 95 項目が両ゲストで一致。ローカルの 4 枠を超えてストリームの設定・消去を 6 回繰返し、別レコードの数値文字列が保たれることを確認した。`tests/compound.c` では短い列名バッファの書込み範囲と読取り順を検査する。`tests/multiline-edit` に通知中の再編集 `editscope` 76 項目、折り返し位置 `editmarks` 92 項目、選択と文字位置 `editoffset` 82 項目を追加した。新規の期待値はローカルの観測。Windows 機との一致は未確認。
+
+### 製品の登録と照会、同時利用（2026-12-30）
+
+手元の Linux x86-64 で `tests/install-clients` と `tests/install-selected-client` を実行。x64 と ARM64 の両方から自作パッケージを導入し、両 ISA の別プロセスから選択した機能、親機能、コンポーネント、登録パスを照会できた。保存後の読取り専用照会でボリュームの SHA-256 は維持された。キーを消した後の照会と別のボリュームの空の一覧も確認した。`tests/install-tenants --service` は 4 セッションで起動と停止、`tests/state-scope` は 32 件の誤った割当て拒否、`tests/tenants` は 8 セッションのファイルと IPC 等、`tests/owned-document --journal` は両方向で 9 枚ずつの描画と再起動後の読込みを確認した。実クラスタや第三者製品は検証対象外。
+
+[補助 Windows x64 機の記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52698552247/job/163092104752) と照合した。言語の順序を修正した `msivolume` 88 項目、再入時の選択と取り消しを修正した `editcascade` 56 項目が両ゲストで一致。`msiclear` 4 項目、`msirules` 35 項目、`editscope` 5 項目、`editmarks` 4 項目、`editoffset` 20 項目に差が残った。`msilookup` は手元の両 ISA で 90 項目を記録。`msifileparts` は両方とも `MsiGetFileHash` の未実装で停止し、比較用に自作 PE を固定した。登録一覧を照会する `msilinks` は専用ボリュームだけで実行する。日本語版 Windows 11 での結果は未検証。
