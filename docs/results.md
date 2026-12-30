@@ -4109,3 +4109,8 @@ Linux x86-64 の手元の環境で `tests/native-entrypoints --icons` 相当を�
 - [0953922b の Linux 両 CPU と Windows 参照](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52816586733) のうち Linux は成功。参照の Windows 11 ARM64 と Windows Server 2025 x64 は両方とも旧 `icontransfer` の手順 23 で停止した。停止前の同一ハッシュの記録を修正後の手元と照合し、MSI は 5 本 428 項目、アイコンは 4 本 366 項目がそれぞれ一致した。改訂後の `icontransfer` は別の PE で、Windows 比較はまだ含めない。
 - `tools/host`、`tests/native-entrypoints --icons` と `--installer`、`tests/install-labels` が通過。改訂した [転送試験](../tests/icontransfer/SHA256SUMS) は手元で両 ISA とも 83 項目を記録。`surfaces` は 24 ビット DDB の拒否後も選択が変わらず、24 ビット DIB を選択できることを確認。`nls` は CP932 の 65,536 通りについて有効な入力の幅を、`compound` は半角と全角を混ぜた列の容量 0～8、末端、前後の境界を検査した。
 - `tests/installer-{records,database,package,messages,media,choice}` の各スクリプトと `tests/install-choice-dll`、`tests/install-coupled` は Linux x86-64 で成功。全て自作の試験用媒体。外部の製品の導入状況は更新していない。
+
+### 同期デバイスのイベント（2026-12-30）
+
+- 手元の Linux x86-64 で `tools/host && tests/devices && tests/driver-service`。自作 [client.exe と volume.sys](../tests/buffered/SHA256SUMS) は x64 同士、ARM64 同士、両方向の組み合わせで無出力・終了 0。複製した装置ハンドル、手動と自動リセット、閉じたイベント、待機専用、未対応の要求、ドライバー固有のエラーを検査した。初回は追加した書き込みを残して既存の再オープン試験が手順 70 で停止。イベント付きの復元書き込みを追加し、元の再読込検査も通過した。サーバーでの起動停止とハンドル再利用も各組で通過。
+- 単体試験 `irp`、`handletable` は別チャネルのイベント番号を渡した場合、先にシグナル状態であったイベントの再設定、64 ビット位置、イベントなしの次の要求を検査。`tests/wait-packets`、`tests/packet-rights`、`tests/native-dequeue`、`tests/file-ranges`、`tests/private-transfers`、`tests/install-coupled` も通過した。物理 ARM64 ホスト、Windows の実機ドライバーとの比較、顧客間隔離全体は未検証。

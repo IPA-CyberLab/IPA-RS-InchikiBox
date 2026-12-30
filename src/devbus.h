@@ -23,6 +23,7 @@ static struct {
     u64 position, offset;
     u32 input, output, code;
     u64 deadline;
+    SyncObject *event;
 } bus;
 #include "devhandles.h"
 static void queue_irp(u32 major, u32 input, u32 output, u32 code) {
@@ -156,6 +157,26 @@ static unsigned device_command(Message *m) {
         queue_irp(IrpControl, m->n, m->b, m->a);
     return error;
 }
+// The only user channel is blocked on this single IRP. Its handle
+// table cannot close the event between validation and completion.
+// Never send either event handle or object address to the driver.
+static unsigned device_admit(Message *m) {
+    SyncObject *event = 0;
+    if (m->op == NativeDevice && m->device_event) {
+        if (m->c == IrpFlush)
+            return 87;
+        unsigned error = transfer_event(0, m->device_event, &event);
+        if (error)
+            return error;
+    }
+    unsigned error = device_command(m);
+    if (error)
+        return error;
+    if (event)
+        event->signaled = 0;
+    bus.event = event;
+    return 0;
+}
 static int device_user(Channel *c) {
     Message *m = &c->pending;
     if (device_path(m) || m->op == NativeDeviceOpen) {
@@ -197,7 +218,7 @@ static int device_user(Channel *c) {
                 m->error = error;
             m->value = !error;
         } else {
-            unsigned error = device_command(m);
+            unsigned error = device_admit(m);
             if (!error)
                 return 1;
             m->value = 0;
@@ -277,6 +298,10 @@ static void complete_irp(const Message *m) {
         if (m->n)
             memcpy(a->data, m->data, m->n);
         a->value = 1; // Completed IRP. Its status is returned verbatim in a.
+        if (bus.event) {
+            signal_wait_target(bus.event);
+            bus.event = 0;
+        }
         respond(app);
         return;
     }

@@ -1373,3 +1373,5 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 通知領域のフォーカス、RDP とブラウザーでの操作、`tests/iconarea` の改訂、画面照合は自作 MIT。既存の Ubuntu LLVM 18.1.3 で作った x64 と ARM64 の試験 PE は CRT を使わず、各 33 インポートを DEF と照合。Linux 用キットに含める通知領域 PE を更新。新たな依存や素材はない。
 
 MSI 読み出し時の長さ、DDB の形式判定、`tests/msilabels` と `tests/icontransfer` の試験変更は独自 MIT。比較には自作 PE の呼び出し結果の数値のみを使用した。既存の Ubuntu LLVM 18.1.3 を使い、各 ISA の再生成後に 12、19 件のインポートを照合。テスト専用で配布依存の変更はない。
+
+仮想装置のイベント処理、`tests/irp.c`、`tests/buffered/client.c` は自作 MIT。既存 Ubuntu LLVM 18.1.3 で変更した呼び出し側だけを最終ソースから生成し、両 ISA の 23 インポートを照合。共用 DEF の `GetStdHandle` はこの PE では未使用。自作 SYS 2 本は既存の SHA-256 と一致し、差し替えなし。全て開発試験用で、ホストへのドライバー導入、第三者ライブラリの追加はない。

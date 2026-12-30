@@ -2,6 +2,10 @@ LIBRARY KERNEL32.dll
 EXPORTS
 CreateFileW
 CloseHandle
+CreateEventW
+SetEvent
+ResetEvent
+WaitForSingleObject
 GetLastError
 ExitProcess
 ReadFile

@@ -304,6 +304,8 @@ build/inchiki --service-group S1,S3,S2,S0 tests/scgroup/x86_64/controller.exe te
 
 `build/inchiki --device tests/device/x86_64/client.exe tests/device/aarch64/journal.sys` はメモリ内の試験装置に日本語を書き込み、先頭 2 文字を入れ替え、再度開いて確認します。成功時は無出力で終了 0。`tests/devices` で両 PE の 4 組と不正な組み込みの拒否を検証します。実装範囲は [ドライバーの試験条件](docs/design.md#仮想装置への同期-io) にあります。試験専用の SYS は実機にインストールせず、Windows の比較ジョブにも渡して実行しません。
 
+`build/inchiki --device tests/buffered/aarch64/client.exe tests/buffered/x86_64/volume.sys` はメモリ上の仮想ページへの読み書きと制御要求を試します。自動・手動リセットのイベントが完了時に通知されるかも確認します。管理者権限や実機へのドライバー登録は使いません。
+
 `tests/driver-service` では仮想サービスを介して装置を 2 回起動・停止します。1 組の実行例です。
 
 ```bash

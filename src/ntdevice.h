@@ -3,14 +3,17 @@
 // publish its NTSTATUS and byte count, including private driver errors.
 static u32 native_device(unsigned major, const u64 *a) {
     int flush = major == IrpFlush;
-    if (!flush && (a[1] || a[2] || a[3]))
+    if (!flush && (a[2] || a[3]))
         return NtUnsupported;
+    u64 event = flush ? 0 : a[1];
+    if (event && !object_number(event))
+        return NtBadHandle;
     u64 iosb = flush ? a[1] : a[4];
     if (!iosb)
         return NtFault;
     access_at(iosb, 16, W);
     u64 input = 0, output = 0;
-    Message m = {.op = NativeDevice, .value = a[0], .c = major};
+    Message m = {.op = NativeDevice, .value = a[0], .c = major, .device_event = event};
     if (major == IrpControl) {
         m.a = a[5];
         input = a[6];

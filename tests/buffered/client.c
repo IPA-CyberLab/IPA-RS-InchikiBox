@@ -6,6 +6,10 @@ typedef struct {
 } Io;
 API H CreateFileW(const W *, U, U, H, U, U, H);
 API int CloseHandle(H);
+API H CreateEventW(H, int, int, const W *);
+API int SetEvent(H);
+API int ResetEvent(H);
+API U WaitForSingleObject(H, U);
 API U GetLastError(void);
 API void SetLastError(U);
 API H GetCurrentProcess(void);
@@ -61,7 +65,7 @@ static void control(H h) {
           24);
     CHECK(io.status == SENTINEL && io.bytes == SENTINEL, 25);
     CHECK(NtDeviceIoControlFile(h, h, 0, 0, &io, Report, 0, 0, &report, sizeof report) ==
-              0xc00000bb,
+              0xc0000008,
           26);
     CHECK(io.status == SENTINEL && io.bytes == SENTINEL, 27);
     for (U i = 0; i < sizeof input; i++)
@@ -103,6 +107,65 @@ static void transfer(H h, H copy) {
     CHECK(!NtFlushBuffersFile(copy, &io) && !io.status && !io.bytes, 54);
     inspect(copy, 1, 2, 10, 3, 7);
 }
+// Keep the duplicate file position at 10 for the later reopen checks.
+static void event_completion(H h, H alias) {
+    H once = CreateEventW(0, 0, 0, 0), manual = CreateEventW(0, 1, 0, 0);
+    H self = GetCurrentProcess(), limited = 0;
+    CHECK(once && manual && DuplicateHandle(self, manual, self, &limited, 0x100000, 0, 0), 80);
+    prepare();
+    CHECK(!NtDeviceIoControlFile(h, manual, 0, 0, &io, Report, 0, 0, &report, sizeof report), 81);
+    CHECK(!io.status && io.bytes == sizeof report && report.position == 10 &&
+              GetLastError() == SENTINEL,
+          82);
+    CHECK(!WaitForSingleObject(limited, 0) && !WaitForSingleObject(manual, 0) && ResetEvent(manual),
+          83);
+    // Declined before dispatch. Neither IO_STATUS_BLOCK nor event changes.
+    prepare();
+    CHECK(NtDeviceIoControlFile(alias, limited, 0, 0, &io, Report, 0, 0, &report, sizeof report) ==
+              0xc0000022,
+          84);
+    CHECK(io.status == SENTINEL && io.bytes == SENTINEL && WaitForSingleObject(manual, 0) == 258,
+          85);
+    CHECK(NtDeviceIoControlFile(h, manual, 0, 0, &io, Report | 1, 0, 0, &report, sizeof report) ==
+              0xc00000bb,
+          86);
+    CHECK(io.status == SENTINEL && io.bytes == SENTINEL && WaitForSingleObject(manual, 0) == 258,
+          87);
+    CHECK(SetEvent(manual) &&
+              NtDeviceIoControlFile(h, manual, 0, 0, &io, Report | 1, 0, 0, &report,
+                                    sizeof report) == 0xc00000bb &&
+              !WaitForSingleObject(manual, 0) && ResetEvent(manual),
+          88);
+    // Accepted and then completed with the device's private status.
+    CHECK(NtDeviceIoControlFile(alias, once, 0, 0, &io, Reject, 0, 0, 0, 0) == 0xe05700ab, 89);
+    CHECK(io.status == 0xe05700ab && !io.bytes && !WaitForSingleObject(once, 0) &&
+              WaitForSingleObject(once, 0) == 258 && WaitForSingleObject(manual, 0) == 258,
+          90);
+    Q offset = 9;
+    prepare();
+    CHECK(!NtWriteFile(h, manual, 0, 0, &io, "?", 1, &offset, 0) && !io.status && io.bytes == 1 &&
+              !WaitForSingleObject(limited, 0),
+          91);
+    CHECK(ResetEvent(manual), 92);
+    B b = 0;
+    CHECK(!NtReadFile(alias, once, 0, 0, &io, &b, 1, &offset, 0) && b == '?' && io.bytes == 1 &&
+              !WaitForSingleObject(once, 0) && WaitForSingleObject(once, 0) == 258 &&
+              WaitForSingleObject(limited, 0) == 258,
+          93);
+    // Preserve the earlier data across the following close and reopen.
+    CHECK(!NtWriteFile(alias, once, 0, 0, &io, "!", 1, &offset, 0) && io.bytes == 1 &&
+              !WaitForSingleObject(once, 0) && WaitForSingleObject(once, 0) == 258,
+          97);
+    offset = 0x100000001ull;
+    CHECK(NtReadFile(h, manual, 0, 0, &io, &b, 1, &offset, 0) == 0xc000000d &&
+              io.status == 0xc000000d && !io.bytes && !WaitForSingleObject(limited, 0),
+          94);
+    CHECK(CloseHandle(once) && CloseHandle(manual) && CloseHandle(limited), 95);
+    prepare();
+    CHECK(NtReadFile(alias, once, 0, 0, &io, &b, 1, &offset, 0) == 0xc0000008 &&
+              io.status == SENTINEL && io.bytes == SENTINEL && GetLastError() == SENTINEL,
+          96);
+}
 void start(void) {
     H h = CreateFileW(path, 0xc0000000, 7, 0, 3, 0, 0), other = 0, self = GetCurrentProcess();
     CHECK(h != BAD, 1);
@@ -116,6 +179,7 @@ void start(void) {
     CHECK(GetHandleInformation(other, &flags) && flags == 2, 7);
     control(h);
     transfer(h, other);
+    event_completion(h, other);
     CHECK(!NtClose(h), 60);
     CHECK(!GetHandleInformation(h, &flags) && GetLastError() == 6, 61);
     CHECK(CreateFileW(path, 0x80000000, 7, 0, 3, 0, 0) == BAD && GetLastError() == 5, 62);

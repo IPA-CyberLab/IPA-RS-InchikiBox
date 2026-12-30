@@ -338,7 +338,10 @@ typedef struct {
         u32 port_file;        // File handle for port association
         u32 completion_event; // Transfer, issuing client's handle table
     };
-    u32 notices; // Completion bit and slots held for a later dequeue
+    union {
+        u32 notices;      // Replies only, set by respond() before every delivery
+        u32 device_event; // NativeDevice request, independent of offset_high
+    };
     u8 data[FileBytes];
     u64 io_context; // Optional 8-byte field, positioned or pipe I/O with a context.
 } Message;
@@ -886,18 +889,27 @@ static void disk_io(unsigned owner, Handle *o, Message *msg) {
     msg->n = n;
     msg->value = 1;
 }
-// File contents, cursor and signal become visible at one broker turn.
 // The event is a handle, never an address. Validate it before changing data.
+static u32 transfer_event(unsigned owner, u32 number, SyncObject **out) {
+    *out = 0;
+    if (!number)
+        return 0;
+    Handle *h = lookup(owner, number);
+    if (!h || !h->sync || h->sync->kind != OpenEvent)
+        return 6;
+    if (!(h->rights & CanChange))
+        return 5;
+    *out = h->sync;
+    return 0;
+}
+// File contents, cursor and signal become visible at one broker turn.
 static void disk_request(unsigned owner, Handle *o, Message *msg) {
-    SyncObject *event = 0;
-    if (msg->completion_event) {
-        Handle *h = lookup(owner, msg->completion_event);
-        if (!h || !h->sync || h->sync->kind != OpenEvent || !(h->rights & CanChange)) {
-            msg->error = h && h->sync && h->sync->kind == OpenEvent ? 5 : 6;
-            msg->value = msg->n = 0;
-            return;
-        }
-        event = h->sync;
+    SyncObject *event;
+    u32 rejection = transfer_event(owner, msg->completion_event, &event);
+    if (rejection) {
+        msg->error = rejection;
+        msg->value = msg->n = 0;
+        return;
     }
     FileCursor *cursor = o ? o->cursor : 0;
     IoPort *port = cursor ? cursor->port : 0;

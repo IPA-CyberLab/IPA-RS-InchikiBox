@@ -44,6 +44,54 @@ static void dispatch_budget(void) {
     memset(&bus, 0, sizeof bus);
     device_mode = 0;
 }
+static void completion_events(Channel *app) {
+    Message foreign = {.op = OpenEvent, .a = 1, .b = 1};
+    object_request(1, &foreign);
+    CHECK(foreign.value && !lookup(0, foreign.value));
+    SyncObject *isolated = lookup(1, foreign.value)->sync;
+    CHECK(isolated && isolated->signaled);
+    unsigned h = add_device_handle(0);
+    CHECK(h);
+    Message read = {.op = NativeDevice,
+                    .value = h,
+                    .c = IrpRead,
+                    .b = 1,
+                    .a = 7,
+                    .offset_high = 2,
+                    .device_event = foreign.value};
+    app->pending = read;
+    Message reply;
+    CHECK(device_user(app) && !bus.busy && !bus.event && isolated->signaled);
+    CHECK(packet(Read, app->reply[0], &reply, 1) && !reply.value && reply.error == 6 &&
+          !reply.notices);
+    Message own = {.op = OpenEvent, .a = 1, .b = 1};
+    object_request(0, &own);
+    CHECK(own.value && lookup(0, own.value));
+    SyncObject *local = lookup(0, own.value)->sync;
+    CHECK(local && local != isolated && local->signaled);
+    read.device_event = own.value;
+    read.c = IrpFlush;
+    app->pending = read;
+    CHECK(device_user(app) && !bus.busy && local->signaled && !bus.event);
+    CHECK(packet(Read, app->reply[0], &reply, 1) && reply.error == 87);
+    read.c = IrpRead;
+    app->pending = read;
+    CHECK(device_user(app) && bus.busy && !local->signaled && isolated->signaled);
+    CHECK(bus.event == local && bus.offset == 0x200000007ul);
+    bus.sent = 1;
+    complete_irp(&(Message){.op = CompleteIrp, .value = IrpRead, .b = 1, .n = 1, .data = {'D'}});
+    CHECK(!bus.busy && !bus.event && bus.position == 0x200000008ul && local->signaled);
+    CHECK(packet(Read, app->reply[0], &reply, 1) && reply.value && !reply.a && reply.n == 1 &&
+          reply.data[0] == 'D' && !reply.notices);
+    local->signaled = 0;
+    read.device_event = 0;
+    app->pending = read;
+    CHECK(device_user(app) && bus.busy && !bus.event);
+    bus.sent = 1;
+    complete_irp(&(Message){.op = CompleteIrp, .value = IrpRead, .a = 0xc000000d});
+    CHECK(packet(Read, app->reply[0], &reply, 1) && reply.a == 0xc000000d && !local->signaled);
+    CHECK(!drop_device_handle(h) && !bus.refs);
+}
 void boot(void) {
     dispatch_budget();
     // The device has one open file object. Aliases have independent
@@ -223,5 +271,6 @@ void boot(void) {
     complete_irp(&(Message){.op = CompleteIrp, .value = IrpCreate, .a = 0xe05700abu});
     CHECK(packet(Read, app->reply[0], &m, 1) && m.value == ~0ul && m.a == 0xe05700abu);
     CHECK(!bus.refs && !bus.opened && !bus.busy);
+    completion_events(app);
     quit(0);
 }

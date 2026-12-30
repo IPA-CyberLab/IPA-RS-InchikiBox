@@ -47,7 +47,7 @@ for client in x86_64 aarch64; do
             [[ ! -s $result ]]
             timeout 8 build/inchiki --device "tests/ntdevice/$client.exe" "tests/buffered/$driver/volume.sys" >"$result"
             [[ ! -s $result ]]
-            echo "virtual I/O journal + buffered + NT client=$client driver=$driver passed"
+            echo "virtual I/O journal + buffered + NT events client=$client driver=$driver passed"
         ) &
         pids+=("$!")
     done

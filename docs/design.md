@@ -3837,3 +3837,11 @@ Windows 11 向けに 2026-12-30 に [タスクバーの操作](https://support.m
 - `MsiData` に文字列プールのコードページを記録する。デコード後に元のバイト数を復元できることを、現在の対応表の全 2 バイト入力で検査する。ASCII や半角カナを一律に 2 倍しない。実際の配列要素数を参照と複製の上限に使い、呼び出し元への長さ報告とバッファー不足判定は独立させる。余る領域は次の文字列を取り込まずゼロで埋める。末尾の各値まで Windows と一致するかは未確認。
 - 製品キャッシュ、部分読み込み、通常のデータベースの経路を含む。UTF-8 の媒体、言語別の A 版、他のプロパティ API に同じ長さ規則が適用されるかは別に比較する。
 - 同日確認した Windows 11 向け [CreateBitmap](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createbitmap)、[CreateCompatibleDC](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createcompatibledc)、[SelectObject](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-selectobject) に従い、単色を除く DDB は既定表示の 32 ビットに合わせる。形式が合わないときは選択を変更しない。DIB の色深度は独立に扱う。
+
+### 仮想デバイスの同期 I/O と明示イベント
+
+Windows 11 26H2 の x64 と ARM64 を対象に 2026-12-30 に [NtDeviceIoControlFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntdeviceiocontrolfile)、WDK の [ZwReadFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwreadfile)、[ZwWriteFile](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/nf-wdm-zwwritefile)、[DeviceIoControl](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-deviceiocontrol) を確認した。
+
+- 同期で開いた自作装置の `NtReadFile`、`NtWriteFile`、`NtDeviceIoControlFile` にイベントを指定できる。オフセット上位 32 ビットとは別に要求時のイベント番号を送り、返信では同じ欄を通常の完了通知で上書きする。仲介側は通常のファイル転送と同じ検査で、要求元のイベント種別と変更権限を確認する。
+- キューに入る前の拒否ではイベント、`IO_STATUS_BLOCK` とファイル位置を維持する。受理時にイベントをリセットし、ドライバーの完了結果と長さを検査してから、エラー完了も含めてイベントを通知する。完了まで発行元の 1 チャネルは次の要求に進めず、SYS 側へイベントやホストのポインターは渡らない。
+- 閉鎖済み、種別違いはこの実装では `STATUS_INVALID_HANDLE`、変更権限不足は `STATUS_ACCESS_DENIED` とした。Windows のエラー時の通知順、ハンドル種別ごとの厳密な NTSTATUS は未照合。保留するドライバー、装置の非同期オープン、APC、実機割り込み、DMA は対象外。
