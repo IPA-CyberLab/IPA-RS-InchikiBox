@@ -5,14 +5,21 @@ set -euo pipefail
 source tools/workspace-env
 export LC_ALL=C
 tools/preflight build/inchiki
+# The native reference suite selects the volume profile before any
+# other observation. Keep its ordering invariant in the Linux checks.
+grep -Fq "\$wordProbes = @('volnames'," tests/record-reference.ps1
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
-for suite in ucrtdll ucrtheap ucrttext; do
+for suite in ucrtdll ucrtheap ucrttext ucrtargs ucrtenv; do
     (cd "tests/$suite" && sha256sum -c SHA256SUMS)
     for guest in x86_64 aarch64; do
         pe=tests/$suite/$guest.exe
         raw=$dir/$guest
-        timeout 8 build/inchiki "$pe" >"$raw"
+        args=()
+        if [[ $suite == ucrtargs ]]; then
+            args=(--args "$(cat tests/ucrtargs/args.txt)")
+        fi
+        timeout 8 build/inchiki "${args[@]}" "$pe" >"$raw"
         [[ $(stat -c%s "$raw") == 384 ]]
         record=$(od -An -v -tu4 "$raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}')
         echo "$guest $suite record=[$record]"
@@ -28,4 +35,12 @@ for suite in ucrtdll ucrtheap ucrttext; do
         fi
     done
     cmp "$dir/x86_64" "$dir/aarch64"
+done
+for first in x86_64 aarch64; do
+    second=x86_64
+    if [[ $first == x86_64 ]]; then second=aarch64; fi
+    timeout 10 build/inchiki --args 1 --process-args 2 2 --session \
+        "tests/ucrtenv/$first.exe" "tests/ucrtenv/$second.exe" >"$dir/pair"
+    [[ ! -s $dir/pair ]]
+    echo "$first $second private CRT and Win32 environments after rendezvous"
 done

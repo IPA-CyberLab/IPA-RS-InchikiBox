@@ -1,0 +1,9 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+__p___argc
+__p___argv
+__p___wargv
+__p__acmdln
+__p__wcmdln
+_configure_narrow_argv
+_configure_wide_argv

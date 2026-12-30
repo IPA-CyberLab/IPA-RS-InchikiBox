@@ -89,10 +89,10 @@ static int launch_environment(Message *m, u64 source, int wide) {
     m->value = n;
     return 1;
 }
-static int env_find(const u8 *name, unsigned bytes, Variable *r) {
+static int env_locate(const u8 *block, unsigned size, const u8 *name, unsigned bytes, Variable *r) {
     unsigned i = 0;
-    while (i < var_size - 2 && env_record(var_page, var_size - 2, i, r)) {
-        int order = env_order(name, bytes, var_page + i, r->separator - i);
+    while (i < size - 2 && env_record(block, size - 2, i, r)) {
+        int order = env_order(name, bytes, block + i, r->separator - i);
         if (!order)
             return 1;
         if (order < 0)
@@ -102,39 +102,43 @@ static int env_find(const u8 *name, unsigned bytes, Variable *r) {
     *r = (Variable){i, i, i};
     return 0;
 }
-static u32 set_variable(const u8 *key, unsigned bytes, int wide, u64 value) {
+static int env_find(const u8 *name, unsigned bytes, Variable *r) {
+    return env_locate(var_page, var_size, name, bytes, r);
+}
+static int valid_variable_key(const u8 *key, unsigned bytes) {
     if (!bytes)
-        return error(87);
+        return 0;
     for (unsigned i = 0; i < bytes; i += 2)
         if (decode(key + i, 2) == '=')
-            return error(87);
+            return 0;
+    return 1;
+}
+// Compute a replacement in separate storage. A null value deletes the
+// name. An empty non-null value is meaningful to SetEnvironmentVariable.
+static unsigned env_replace(u8 *next, const u8 *block, unsigned size, const u8 *key, unsigned bytes,
+                            const u8 *value, unsigned count) {
+    if (!valid_variable_key(key, bytes) || !valid_environment(block, size))
+        return 0;
     Variable old;
-    int found = env_find(key, bytes, &old);
-    if (!found && !value)
-        return 1;
-    // Stage in a separate buffer. Bad input or lack of space must leave
-    // both the visible block and any outstanding snapshots unchanged.
-    u8 next[EnvBytes];
+    env_locate(block, size, key, bytes, &old);
     unsigned n = old.start;
-    memcpy(next, var_page, n);
+    memcpy(next, block, n);
     if (value) {
-        if (EnvBytes - n < bytes + 6)
-            return error(8);
+        if (bytes > EnvBytes - n || EnvBytes - n - bytes < 6 || count > EnvBytes - n - bytes - 6)
+            return 0;
         memcpy(next + n, key, bytes);
         n += bytes;
         encode(next + n, 2, '=');
         n += 2;
-        unsigned count;
-        if (!guest_text(&value, wide, next + n, EnvBytes - n - 4, &count))
-            return 0;
+        memcpy(next + n, value, count);
         n += count;
         encode(next + n, 2, 0);
         n += 2;
     }
-    unsigned tail = var_size == 4 ? 0 : var_size - old.next - 2;
+    unsigned tail = size == 4 ? 0 : size - old.next - 2;
     if (tail + 2 > EnvBytes - n)
-        return error(8);
-    memcpy(next + n, var_page + old.next, tail);
+        return 0;
+    memcpy(next + n, block + old.next, tail);
     n += tail;
     if (!n) {
         encode(next, 2, 0);
@@ -142,12 +146,32 @@ static u32 set_variable(const u8 *key, unsigned bytes, int wide, u64 value) {
     }
     encode(next + n, 2, 0);
     n += 2;
-    if (!valid_environment(next, n))
-        return error(13);
+    return valid_environment(next, n) ? n : 0;
+}
+static void apply_environment(const u8 *next, unsigned n) {
     if (n < var_size)
         memset(var_page + n, 0, var_size - n);
     memcpy(var_page, next, n);
     var_size = n;
+}
+static u32 set_variable(const u8 *key, unsigned bytes, int wide, u64 value) {
+    if (!valid_variable_key(key, bytes))
+        return error(87);
+    Variable old;
+    if (!env_find(key, bytes, &old) && !value)
+        return 1;
+    u8 data[EnvBytes], next[EnvBytes];
+    unsigned count = 0;
+    if (value) {
+        if (EnvBytes - old.start < bytes + 6)
+            return error(8);
+        if (!guest_text(&value, wide, data, EnvBytes - old.start - bytes - 4, &count))
+            return 0;
+    }
+    unsigned n = env_replace(next, var_page, var_size, key, bytes, value ? data : 0, count);
+    if (!n)
+        return error(8);
+    apply_environment(next, n);
     return 1;
 }
 // Expansion is shared by the environment and REG_EXPAND_SZ. Keep it

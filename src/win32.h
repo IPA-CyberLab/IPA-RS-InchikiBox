@@ -92,6 +92,7 @@ static u64 invoke(unsigned api, u64 handle, u64 buf, u32 n, u64 count, u64 overl
 #include "crtruntime.h"
 #include "crtstrings.h"
 #include "universal.h"
+#include "crtstartup.h"
 #include "security.h"
 #include "namedsecurity.h"
 #include "sspi.h"
@@ -301,6 +302,9 @@ static void gateway(void) {
         break;
     case ByteStringCall:
         reg[0] = crt_string_api(id, a);
+        break;
+    case CrtStartupCall:
+        reg[0] = crt_startup_api(id, a);
         break;
     case UniversalCall:
         reg[0] = universal_api(id, a);

@@ -3257,3 +3257,9 @@ Linux x86-64、手元の `dc08a72b98899ccbfb15ace069ca900a961da454f66eb1ef440aee
 次の変更で `tools/host && tests/universal` を追加。変更前の `tests/ucrtdll` は両ゲストでロード確認の終了値 1。自作 PE には [DLL の識別](../tests/ucrtdll/client.c)、[ヒープの再割当とスレッド別のエラー](../tests/ucrtheap/client.c)、[日本語・ゼロを含むバイト列・アクセス可能なページの末尾](../tests/ucrttext/client.c) の試験がある。`expected.txt` は実装の試験用の期待値。Windows での実測値とは分ける。Linux 専用の追加試験は乗算のオーバーフローと異なる CRT での解放を検査する。最初の合計試験は引き続き CRT 不要。
 
 同日の Linux x86-64 で `tools/host` の最適化版に対して 3 組 6 本を実行。各組の x64 と ARM64 は全 96 ワードが一致。Linux 専用の 2 条件も両 ISA で通過した。物理 ARM64、日本語 Windows 11 は未検証。
+
+### C の起動引数と 2 プロセスの環境
+
+2026-12-30。Linux x86-64 で [検査](../tests/universal) を拡張。引数の 30 項目、環境の 44 項目を同一の x64・ARM64 PE の各組で比較した。日英混在の引数、空の文字列、引用符、UTF-16 のサロゲートペア、最初の環境の保持、短い出力バッファ、独立した複製、削除を含む。両方の起動順で名前付きイベントを介して待ち合わせた後、それぞれの Win32 と CRT から同名の変数の異なる値を読み戻し、終了値 0。これは 1 セッション内の 2 プロセスの試験であり、他の顧客からの隔離は別に判定する。
+
+[最初の参照試行](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52653533621) の Windows Server 2025 はファイルシステム判定を先頭で実施する前提の検査で停止した。`volnames` を最初に戻し、順序を Linux の検査にも追加。ここでの Windows 比較は未確定。

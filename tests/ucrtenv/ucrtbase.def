@@ -1,0 +1,9 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+_initialize_narrow_environment
+_initialize_wide_environment
+_get_initial_narrow_environment
+_get_initial_wide_environment
+__p__environ
+__p__wenviron
+free
