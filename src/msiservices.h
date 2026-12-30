@@ -14,13 +14,8 @@ static u32 msi_cache_product(MsiPlan *p, ProductRecord *record) {
     unsigned n = msi_external->cf.size;
     if (n > ProductCacheLimit || n < 1536 || n % 512)
         return 50;
-    static const MsiText keys[ProductFields] = {
-        MSI_LITERAL("ProductCode"),    MSI_LITERAL("UpgradeCode"),     {0},
-        MSI_LITERAL("ProductVersion"), MSI_LITERAL("ProductLanguage"), MSI_LITERAL("ProductName"),
-        MSI_LITERAL("Manufacturer")};
     for (unsigned i = 0; i < ProductFields; i++) {
-        MsiText field =
-            i == ProductPackage ? p->db->summary.field[9].text : msi_get(p->session, keys[i]);
+        MsiText field = msi_product_value(p->session, p->db, i);
         if (!field.n || field.n >= NameUnits || (i <= ProductPackage && !msi_guid(field)))
             return 50;
         memcpy(record->fields[i].ch, field.s, 2 * field.n);

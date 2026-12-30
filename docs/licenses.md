@@ -1229,3 +1229,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 完了ポートの関連付けと一括回収（2026-12-30）
 
 通知の変更、単体試験、`tests/rangeattach`、`tests/rangedrain` の C、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA に 1 回生成し、各 PE のインポートが KERNEL32 の 16 関数の宣言と一致することを確認。自作試験に限り、CRT や純正 DLL の同梱、配布依存の追加はない。
+
+### 製品ハンドルと読み取り試験（2026-12-30）
+
+製品照会の実装と `tools/abi-probe msiabsent msiopenid` の C、共有宣言、DEF は自作 MIT。既存の Ubuntu LLVM 18.1.3 で各 ISA ごとに 1 回生成。両 ISA で KERNEL32、OLE32、MSI の関数名が宣言と一致した（各 11、20 件）。CRT や DLL 本体は含めない。既存の自作 MSI を使い、第三者依存、生成コードの取り込み、顧客配布の範囲に変更なし。

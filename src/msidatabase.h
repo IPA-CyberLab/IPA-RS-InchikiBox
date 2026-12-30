@@ -1,7 +1,7 @@
 #include "msistorage.h"
 #include "msiselect.h"
 #include "msisummary.h"
-enum { MsiDatabase = 2, MsiView = 3, MsiSummary = 4, MsiPackage = 5, MsiBooks = 2 };
+enum { MsiDatabase = 2, MsiView = 3, MsiSummary = 4, MsiPackage = 5, MsiProduct = 6, MsiBooks = 2 };
 static Name msi_paths[MsiBooks];
 static MsiData *msi_books;
 #include "msimedia.h"
@@ -12,7 +12,7 @@ static void msi_drop(MsiData *db) {
 }
 static void msi_close_package(unsigned slot);
 static void msi_close_handle(MsiObject *o) {
-    if (o->kind == MsiPackage)
+    if (o->kind == MsiPackage || o->kind == MsiProduct)
         msi_close_package(o->count);
     else if (o->kind == MsiDatabase || o->kind == MsiSummary)
         msi_drop(msi_books + o->count);
@@ -124,6 +124,25 @@ static u32 msi_read_book(MsiData *db, const Name *path) {
         return err;
     return msi_parse_status(db, size) ? MsiInvalid : 0;
 }
+static u32 msi_acquire_local_book(const Name *path, unsigned *index) {
+    if (!msi_books)
+        return 8;
+    for (unsigned i = 0; i < MsiBooks; i++) {
+        MsiData *db = msi_books + i;
+        if (db->refs)
+            continue;
+        db->refs = 1;
+        u32 err = msi_read_book(db, path);
+        if (err) {
+            msi_drop(db);
+            return err;
+        }
+        msi_paths[i] = *path;
+        *index = i;
+        return 0;
+    }
+    return 8;
+}
 static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
     if (!name)
         return 87;
@@ -131,23 +150,7 @@ static u32 msi_acquire_book(u64 name, int wide, unsigned *index) {
         return msi_media_acquire(index, 1);
     ResolvedPath path;
     u32 status = msi_book_path(name, wide, &path);
-    if (status)
-        return status;
-    for (unsigned i = 0; i < MsiBooks; i++) {
-        MsiData *db = msi_books + i;
-        if (db->refs)
-            continue;
-        db->refs = 1;
-        u32 err = msi_read_book(db, &path.relative);
-        if (err) {
-            msi_drop(db);
-            return err;
-        }
-        msi_paths[i] = path.relative;
-        *index = i;
-        return 0;
-    }
-    return 8;
+    return status ? status : msi_acquire_local_book(&path.relative, index);
 }
 static u32 msi_publish_book(unsigned index, unsigned type, u64 out) {
     MsiObject *o = msi_create(type, index);

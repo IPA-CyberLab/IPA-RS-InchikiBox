@@ -1,0 +1,8 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiOpenProductA
+MsiOpenProductW
+MsiGetProductPropertyA
+MsiGetProductPropertyW
+MsiCloseHandle
+MsiCreateRecord

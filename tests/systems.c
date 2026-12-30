@@ -81,7 +81,7 @@ static void check_table(unsigned index) {
     CHECK(count && count == expected && (sparse_exports(index) ? span > count : span == count));
     if (index == Msi) {
         CHECK(load(dir + 16, 4) == 1);
-        CHECK(count == 112 && span == 294);
+        CHECK(count == 116 && span == 294);
         CHECK(numbered_service(Msi, 36) == ApiMsiEnumClientsA);
         CHECK(numbered_service(Msi, 37) == ApiMsiEnumClientsW);
         CHECK(numbered_service(Msi, 40) == ApiMsiEnumComponentsA);
@@ -90,8 +90,12 @@ static void check_table(unsigned index) {
         CHECK(numbered_service(Msi, 43) == ApiMsiEnumFeaturesW);
         CHECK(numbered_service(Msi, 65) == ApiMsiGetProductCodeA);
         CHECK(numbered_service(Msi, 66) == ApiMsiGetProductCodeW);
+        CHECK(numbered_service(Msi, 71) == ApiMsiGetProductPropertyA);
+        CHECK(numbered_service(Msi, 72) == ApiMsiGetProductPropertyW);
         CHECK(numbered_service(Msi, 89) == ApiMsiLocateComponentA);
         CHECK(numbered_service(Msi, 90) == ApiMsiLocateComponentW);
+        CHECK(numbered_service(Msi, 95) == ApiMsiOpenProductA);
+        CHECK(numbered_service(Msi, 96) == ApiMsiOpenProductW);
         CHECK(numbered_service(Msi, 245) == ApiMsiEnumProductsExA);
         CHECK(numbered_service(Msi, 246) == ApiMsiEnumProductsExW);
         CHECK(numbered_service(Msi, 247) == ApiMsiGetProductInfoExA);

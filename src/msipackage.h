@@ -13,6 +13,8 @@ static u32 msi_package_api(unsigned id, const u64 *a) {
     MsiSession *s = msi_session(a[0]);
     if (id == ApiMsiGetActiveDatabase) {
         if (!s)
+            s = msi_product_session(a[0]);
+        if (!s)
             return 0;
         MsiObject *db = msi_create(MsiDatabase, s->index);
         if (!db)

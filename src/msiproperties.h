@@ -207,7 +207,7 @@ static u32 msi_environment(MsiSession *s) {
         err = msi_set_unsigned(s, MSI_LITERAL("MsiAMD64"), level);
     return err;
 }
-static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
+static u32 msi_load_properties(MsiSession *s, MsiData *db) {
     MsiTable *props = msi_table(db, MSI_LITERAL("Property"));
     if (!props || props->count != 2 || !msi_same(props->columns[0].name, MSI_LITERAL("Property")) ||
         !msi_same(props->columns[1].name, MSI_LITERAL("Value")) ||
@@ -238,6 +238,12 @@ static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
         !msi_version(msi_get(s, MSI_LITERAL("ProductVersion"))) ||
         !msi_decimal(msi_get(s, MSI_LITERAL("ProductLanguage")), &lang) || lang > 65535)
         return MsiInvalid;
+    return 0;
+}
+static u32 msi_defaults(MsiSession *s, MsiData *db, const Name *path) {
+    u32 status = msi_load_properties(s, db);
+    if (status)
+        return status;
     u16 buf[PathUnits];
     unsigned n;
     if (path)
@@ -280,9 +286,7 @@ static int msi_installer_thread(void) {
            service_threads[InstallerPort].thread == running &&
            !service_threads[InstallerPort].stopped && !in_callback && !nesting;
 }
-static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
-    if (!path || !out || flags > 1)
-        return 87;
+static u32 msi_free_session(u64 out, unsigned *number) {
     access_at(out, 4, W);
     u32 kind, q;
     if (!com_apartment(&kind, &q))
@@ -292,6 +296,28 @@ static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
         slot++;
     if (slot == MsiBooks)
         return 8;
+    *number = slot;
+    return 0;
+}
+static u32 msi_publish_session(unsigned slot, unsigned type, u64 out, u32 err) {
+    MsiSession *s = msi_sessions + slot;
+    MsiObject *o = err ? 0 : msi_create(type, slot);
+    if (!o) {
+        msi_drop(msi_books + s->index);
+        memset(s, 0, sizeof(*s));
+        return err ? err : 8;
+    }
+    s->token = o->token;
+    save(out, 4, o->token);
+    return 0;
+}
+static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
+    if (!path || !out || flags > 1)
+        return 87;
+    unsigned slot;
+    u32 status = msi_free_session(out, &slot);
+    if (status)
+        return status;
     unsigned index;
     if (load(path, wide ? 2 : 1) == '#') {
         unsigned n;
@@ -320,21 +346,14 @@ static u32 msi_open_package(u64 path, u32 flags, u64 out, int wide) {
                   : 50;
     if (!err)
         err = msi_defaults(s, db, index == MsiBooks ? 0 : msi_paths + index);
-    MsiObject *o = err ? 0 : msi_create(MsiPackage, slot);
-    if (!o) {
-        msi_drop(msi_books + index);
-        memset(s, 0, sizeof(*s));
-        return err ? err : 8;
-    }
-    s->token = o->token;
-    save(out, 4, o->token);
-    return 0;
+    return msi_publish_session(slot, MsiPackage, out, err);
 }
 static void msi_close_package(unsigned slot) {
     MsiSession *s = msi_sessions + slot;
     msi_drop(msi_books + s->index);
     memset(s, 0, sizeof(*s));
 }
+#include "msiproductopen.h"
 static u32 msi_property_api(MsiSession *s, unsigned id, const u64 *a) {
     int wide = id == ApiMsiGetPropertyW || id == ApiMsiSetPropertyW;
     unsigned n;

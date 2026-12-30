@@ -3434,3 +3434,9 @@ Windows 11 26H2 で比較する [EM_LINEINDEX](https://learn.microsoft.com/en-us
 [GetQueuedCompletionStatus](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatus)、[GetQueuedCompletionStatusEx](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-getqueuedcompletionstatusex)、[SetFileCompletionNotificationModes](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-setfilecompletionnotificationmodes) と [自作 PE の補助 Server 2025 x64 での記録](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52713441470/job/163141072508) に基づく。
 
 通常ファイルを完了ポートに関連付けた直後は、ファイルを待てる状態にする。関連付け自体のパケットは積まない。即時の範囲取得で競合した場合、ゲストが通知を選択していれば完了キー、発行時の識別値、状態 `0xc0000055`、バイト数 0 を既存の待ち行列へ積む。発行関数でも回収関数でも Win32 エラーは 33。イベントの下位ビットで通知を抑えた場合、または `FILE_SKIP_COMPLETION_PORT_ON_SUCCESS` を設定した場合の即時競合は別に扱う。予約済みと未回収を合算して受理前に上限を調べる。設定変更後や関連付け前のファイル状態は追加試験で区別する。
+
+### 導入済み製品を開く（2026-12-30）
+
+Windows Installer 5.0 の [MsiOpenProductW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproductw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiopenproducta)、[MsiGetProductPropertyW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductpropertyw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetproductpropertya) を参照。製品の登録と照会に同じ列定義を使う。COM 初期化後、同一セッションの製品コードと登録済みのキャッシュだけを使い、要約のパッケージコードと Property 表を含む 7 項目を照合する。元の媒体がなくても読み出せる。
+
+製品ハンドルは読み取り専用とし、導入操作やプロパティ書き換えには使えない。名前の大文字小文字を区別し、短いバッファには終端を付け、必要文字数を別に返す。取り出したデータベースやビューは製品を閉じても参照を保持する。現段階の対象はマシン登録 1 件、同時に保持するデータベース 2 件、セッション内に読み込める 32 KiB 以下のキャッシュ。大容量の製品の再読込、更新パッチ、利用者単位の登録、正規の日本語版 Windows 11 に同じ自作製品を導入した比較は残る。

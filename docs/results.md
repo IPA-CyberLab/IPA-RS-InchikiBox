@@ -3595,3 +3595,9 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 [`4ace306b` の Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52713441470/job/163141072508) と `rangepoint` は 88 項目一致。`rangeflags` は 84 項目中 8 項目に差があった。関連付け後の待機結果と、競合を伝えるパケットの有無と内容を修正した。
 
 手元の Linux x86-64 で `tools/host && tests/file-ranges && tests/file-identity && tests/file-positions` を実行した。既存のロック試験 11 本の計 810 項目が両ゲストで比較用 Windows x64 と一致。新しい `rangeattach` の 87 項目と `rangedrain` の 88 項目は両ゲストで一致し、参照比較はこれから。2 系統の各 4 セッション同時実行、ファイル ID の両方向の引継ぎとファイル位置も通過した。`tools/unit` の `objects` では満杯時の拒否、空き 1 件での通知、先行パケットの順序、通知の抑制、古い関連付けの排除を確認した。
+
+### 製品の再読込と列挙の出力（2026-12-30）
+
+[`dbbd51f1` の Windows Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52716089416/job/163149958753) と `msiexargs`、`msiindexes` は各 8 項目に差があった。利用元の出力を一つだけ渡した場合と、マシンを含まない条件で製品コードとゼロ以外の索引を指定した場合を修正。手元の Linux x86-64 の両ゲストで `msienumex` と合わせて 268 項目が一致した。`msiidentity` が記録した関数番号 71、72、95、96 も照合した。
+
+`tools/host` の後に `tests/installer-inspect`、`tests/installer-package`、`tests/installer-database`、`tests/installer-records`、`tests/installer-linkage` を実行。未登録製品と無効ハンドルに対する `msiabsent` の 84 項目を両 ISA で記録した。参照機との比較は未反映。`tests/install-product`、`tests/install-clients`、`tests/install-selected-client`、`tests/install-tenants` も実行。自作のマシン登録と機能選択の試験で導入媒体を外し、`msiopenid` が再起動後に製品名、言語、製造元、バージョン、読取専用 SQL ビュー、ハンドルの寿命を確認した。導入取り消し後と別の空の領域で製品は見つからなかった。第三者製品の導入結果には含めない。

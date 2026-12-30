@@ -47,7 +47,7 @@ static u32 msi_enumerate_extended(unsigned id, const u64 *a) {
     // exists. A product enumeration leaves the same output untouched.
     if (clients && p[5] && load(p[6], 4))
         save(p[5], wide ? 2 : 1, 0);
-    if (clients && !p[3])
+    if (clients && !p[3] && !p[4] && !p[5] && !p[6])
         return 87;
     u32 status = msi_enum_context(p[0], mask, wide, clients);
     if (status)
@@ -59,18 +59,13 @@ static u32 msi_enumerate_extended(unsigned id, const u64 *a) {
             return 87;
     } else if (!components && a[0] && !msi_read_product_guid(a[0], wide, &filter))
         return 87;
+    u32 empty = index && filter.ch[0] ? 87 : 259;
     if (!(mask & MsiMachine))
-        return 259;
+        return empty;
     MsiRegistration data;
     status = msi_registration(&data, filter.ch[0] ? &filter : 0);
-    if (status) {
-        if (status == 1605) {
-            // An absent product cannot have a successful first query.
-            // A filtered sequence must begin with index zero.
-            return index && filter.ch[0] ? 87 : 259;
-        }
-        return status;
-    }
+    if (status)
+        return status == 1605 ? empty : status;
     const Name *code = data.record.fields + ProductId;
     Name component = {0};
     if (components) {

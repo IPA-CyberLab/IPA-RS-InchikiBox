@@ -88,6 +88,12 @@ static u64 installer_api(unsigned id, const u64 *a) {
     case ApiMsiEnumClientsExA:
     case ApiMsiEnumClientsExW:
         return msi_enumerate_extended(id, a);
+    case ApiMsiOpenProductW:
+    case ApiMsiOpenProductA:
+        return msi_open_product(a[0], a[1], id == ApiMsiOpenProductW);
+    case ApiMsiGetProductPropertyW:
+    case ApiMsiGetProductPropertyA:
+        return msi_get_product_property(a, id == ApiMsiGetProductPropertyW);
     case ApiMsiEnumClientsA:
     case ApiMsiEnumClientsW:
     case ApiMsiEnumComponentsA:
