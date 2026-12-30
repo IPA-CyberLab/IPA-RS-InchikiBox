@@ -1,0 +1,6 @@
+LIBRARY MSI.dll
+EXPORTS
+MsiVerifyPackageW
+MsiVerifyPackageA
+MsiGetFileVersionW
+MsiGetFileVersionA

@@ -28,7 +28,7 @@ typedef struct {
 typedef struct {
     unsigned first, last, anchor, caret, limit, password, current, merge;
     unsigned origin, revision, left, right;
-    unsigned top, hscroll;
+    unsigned top, hscroll, soft_width;
     int area[4], custom, soft_lines, multiline;
     EditTabs tabs;
     u64 word_proc;

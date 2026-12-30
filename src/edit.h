@@ -309,6 +309,8 @@ static u64 edit_proc(GuestWindow *c, u32 m, u64 w, u64 l) {
         case EmSetPassword:
             return error(50);
         case EmFmtLines:
+            if (w)
+                e->soft_width = edit_area(c).width;
             e->soft_lines = !!w;
             return w;
         case EmSetTabStops:

@@ -1,0 +1,26 @@
+#!/bin/bash
+# Self-authored MSI inquiries. Compare the local sparse exports separately
+# from the complete public names seen on a reference Windows installation.
+set -euo pipefail
+source tools/workspace-env
+export LC_ALL=C
+tools/preflight build/inchiki
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+for suite in msiidentity msiverlang msiverify; do
+    (cd "tests/$suite" && sha256sum -c --strict --quiet SHA256SUMS)
+    for guest in x86_64 aarch64; do
+        status=0
+        timeout 12 build/inchiki "tests/$suite/$guest.exe" </dev/null >"$dir/raw" 2>"$dir/err" || status=$?
+        if [[ $suite != msiidentity ]]; then
+            [[ $status == 255 && ! -s $dir/raw ]]
+            grep -q '^unsupported import MsiGetFileVersionA ' "$dir/err"
+            echo "$guest $suite MsiGetFileVersionA unavailable"
+            continue
+        fi
+        [[ $status == 0 && ! -s $dir/err && $(stat -c%s "$dir/raw") == 384 ]]
+        od -An -v -tu4 "$dir/raw" | awk '{$1=$1;printf "%s%s",sep,$0;sep=" "}END{print ""}' >"$dir/record"
+        echo "$guest $suite record=[$(cat "$dir/record")]"
+        cmp "$dir/record" "tests/$suite/expected.txt"
+    done
+done

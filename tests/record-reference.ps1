@@ -133,7 +133,7 @@ $shellProbes = @('taskmem','shellpath','shellbad','shelltree','shellset')
 $topologyProbes = @('topocpu','topolegacy','toponuma')
 $whoProbes = @('windirs','winprofile','winphysical')
 # volnames selects the filesystem expectation for all later probes.
-$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit','multiline','editbreak','editmove','editpage','editheight','editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editrange','editcascade') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
+$wordProbes = @('volnames','cqjp','ucrtdll','ucrtheap','ucrttext','ucrtargs','ucrtenv','ucrtio','ucrtfile','ucrtseek','dlgname','ucrtexit','ucrtworker','crtlegacy','ownerbox','ownfocus','ownshown','classcolor','ucrtnum','msnum','ucrtfmt','msfmt','ucrtbad','ucrtcopy','mscopy','ucrtcase','mscase','ucrtclear','ucrtedge','msedge','ucrtorder','msorder','ucrtcmp','ucrtsize','mssize','ucrtdtor','ucrtdigit','msdigit','multiline','editbreak','editmove','editpage','editheight','editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editquota','editreflow','msiidentity','msiverlang','msiverify','editcascade') + $executeProbes + $showProbes + $binaryProbes + $imageProbes + $startupProbes + $layoutProbes + $argumentProbes + $shellProbes + $whoProbes + $tempProbes + $topologyProbes + $qtProbes + $cqProbes + $ctProbes + $rkProbes + $csProbes + $teProbes + $caProbes + $txProbes + @('awjp','txjp','cajp','ntattr') + $bxProbes + $awProbes + $fileProbes + $nlsProbes + $localeProbes + $classProbes + $childProbes + $viewProbes + $areaProbes + $bnProbes + $stProbes + $edProbes + $epProbes + $lbProbes + $lxProbes + @('lbcharcmd','tray','traysetup','deskpack','dispatch','stamp') + $lyProbes + $cbProbes + $gdProbes + $ghProbes + $gyProbes + $gzProbes + $gnProbes + $gtProbes + $apProbes + $exProbes + $ioProbes + $qcProbes + $aqProbes + $qdProbes + $arProbes + $anProbes + $axProbes + $mwProbes + $myProbes + $fdProbes + $mzProbes + $feProbes + $fnProbes + $fxProbes + $fyProbes + $hdProbes + $fzProbes + $rzProbes + $ryProbes + $rsProbes + $ruProbes + $rvProbes + $rwProbes + $wpProbes + $wqProbes + $wrProbes + $wmProbes + $dzProbes + $wyProbes + $ncProbes + $dmProbes + $syProbes + $nxProbes + $msProbes + $nyProbes + $mrProbes + $mbProbes + $mgProbes + $tkProbes + $dgProbes + $geProbes + $diProbes + $dtProbes + $tzProbes + $asProbes + $zxProbes
 $registryProbes = $rnProbes + $gvProbes + $gwProbes + $gxProbes
 if ($DisposableRegistry) { $wordProbes += $registryProbes }
 
@@ -270,9 +270,11 @@ function Invoke-RecordProbe {
                     }
                     continue
                 }
-                if ($Opt -in 'editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editrange','editcascade') {
+                # The older editrange PE produced no complete record on either
+                # reference image. Keep its Linux checks separate from editquota.
+                if ($Opt -in 'editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','ucrtfold','msfold','edittabs','editformat','editquota','editreflow','msiidentity','msiverlang','msiverify','editcascade') {
                     $words = [int]$report.Split(' ')[95]
-                    $sizes = @{ editlf=92; editpoint=87; editmutate=90; ucrtpivot=95; mspivot=95; ucrtfold=88; msfold=88; edittabs=60; editformat=65; editrange=91; editcascade=56 }
+                    $sizes = @{ editlf=92; editpoint=87; editmutate=90; ucrtpivot=95; mspivot=95; ucrtfold=88; msfold=88; edittabs=60; editformat=65; editquota=89; editreflow=88; msiidentity=92; msiverlang=92; msiverify=72; editcascade=56 }
                     if ($Opt -eq 'editwatch') {
                         # Three final states plus four fields per callback.
                         if ($words -lt 19 -or $words -gt 95 -or ($words - 15) % 4) {
@@ -281,8 +283,8 @@ function Invoke-RecordProbe {
                     } elseif ($words -ne $sizes[$Opt]) {
                         throw "Incomplete $Opt probe"
                     }
-                    if ($serverSystem -and $Guest -eq 'x86_64' -and
-                        $Opt -in 'editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot' -and
+                    if ((($serverSystem -and $Guest -eq 'x86_64') -or $armRename) -and
+                        $Opt -in 'editlf','editpoint','editmutate','editwatch','ucrtpivot','mspivot','edittabs','editformat' -and
                         $report -cne (Get-Content "$Folder/expected.txt")) {
                         $recordFailures.Add($Opt)
                     }

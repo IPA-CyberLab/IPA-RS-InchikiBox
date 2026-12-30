@@ -6,16 +6,21 @@ tools/toolchain
 (($# > 0)) || exit 2
 for suite in "$@"; do
     case "$suite" in
-        ucrtdll|ucrtheap|ucrttext|ucrtargs|ucrtenv|ucrtio|ucrtfile|ucrtseek|dlgname|fileselect|ucrtexit|ucrtworker|crtlegacy|ownerbox|ownerfile|journal|ownfocus|ucrtnum|msnum|ucrtfmt|msfmt|ucrtbad|classcolor|ownshown|ucrtcopy|mscopy|ucrtcase|mscase|ucrtclear|ucrtedge|msedge|ucrtorder|msorder|ucrtcmp|ucrtsize|mssize|ucrtdtor|ucrtdigit|msdigit|multiline|editbreak|editmove|editpage|editheight|ucrtpivot|mspivot|editlf|editmutate|editwatch|editpoint|ucrtfold|msfold|edittabs|editrange|editformat|editcascade) ;;
+        ucrtdll|ucrtheap|ucrttext|ucrtargs|ucrtenv|ucrtio|ucrtfile|ucrtseek|dlgname|fileselect|ucrtexit|ucrtworker|crtlegacy|ownerbox|ownerfile|journal|ownfocus|ucrtnum|msnum|ucrtfmt|msfmt|ucrtbad|classcolor|ownshown|ucrtcopy|mscopy|ucrtcase|mscase|ucrtclear|ucrtedge|msedge|ucrtorder|msorder|ucrtcmp|ucrtsize|mssize|ucrtdtor|ucrtdigit|msdigit|multiline|editbreak|editmove|editpage|editheight|ucrtpivot|mspivot|editlf|editmutate|editwatch|editpoint|ucrtfold|msfold|edittabs|editrange|editformat|editcascade|editquota|editreflow|msiidentity|msiverlang|msiverify) ;;
         *) exit 2 ;;
     esac
     mkdir -p "build/$suite"
+    if [[ $suite == msiverlang ]]; then
+        [[ ! -e build/$suite/app.res ]]
+        llvm-rc /no-preprocess /X /C 65001 /FO "build/$suite/app.res" "tests/$suite/app.rc"
+    fi
     for arch in x86_64 aarch64; do
         out=build/$suite/$arch
         [[ ! -e $out.exe ]]
         machine=i386:x86-64
         if [[ $arch == aarch64 ]]; then machine=arm64; fi
         libs=()
+        if [[ $suite == msiverlang ]]; then libs+=("build/$suite/app.res"); fi
         for def in tests/"$suite"/*.def; do
             lib=$out-$(basename "$def" .def).lib
             llvm-dlltool -m "$machine" -d "$def" -l "$lib"

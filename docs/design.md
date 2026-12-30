@@ -3301,3 +3301,9 @@ Windows 11 26H2 日本語版を対象とする。Microsoft Learn Win32 の [EN_U
 ### CRT の比較順と戻り値（2026-12-30）
 
 [比較順試験の C](../tests/ucrtpivot/order.h) では 16 要素で比較された 2 つの添字と値を直接記録し、8〜32 要素の複数の分布では順序の検査値と回数を保存する。先頭・中央・末尾を比較して整列し、両端から走査し、交換で中央値が移ったら参照位置を更新する。境界に集まった同値要素を次回の走査から外す。小さい部分配列から処理する。深さの制限は維持する。初回の観測では [_stricmp](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/stricmp-wcsicmp-mbsicmp-stricmp-l-wcsicmp-l-mbsicmp-l?view=msvc-170) の 0xfe と 0x7f の比較で補助 Windows 間の符号に差があったため、比較対象と関数を増やした。
+
+### 書式変更とデータ照会の比較手順（2026-12-30）
+
+[EM_SETRECT](https://learn.microsoft.com/en-us/windows/win32/controls/em-setrect) を送ると表示は新しい幅で折り返す。補助機での [EM_FMTLINES](https://learn.microsoft.com/en-us/windows/win32/controls/em-fmtlines) と WM_GETTEXT の観測から、出力用に書式を指定した時点の幅を残し、行索引の作業領域を描画と共用する。テキスト取得用の計算で表示位置を動かさない。フォントに依存する行数の固定値を避け、挿入した区切りの数、前後の本文と選択、通知を比較する。
+
+Win32 公開仕様の [MsiGetFileVersionW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversionw)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msigetfileversiona) と [MsiVerifyPackageW](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagew)・[A](https://learn.microsoft.com/en-us/windows/win32/api/msi/nf-msi-msiverifypackagea) を参照。`msiverlang` は固定値、表示用文字列、製品版を区別できる自作 VERSIONINFO と複数の翻訳を持つ。`msiverify` は作成前、排他的に書き込み中、閉じた後、削除後を照会し、一般ファイルと 2 表だけの自作データベースを比較する。インストール、構成、修復は実行しない。

@@ -3449,3 +3449,13 @@ Linux x86-64 で `source tools/workspace-env && tools/host && tests/universal`�
 |比較結果の符号と差の大きさ|計 176 項目で一致|初回の補助観測待ち|
 
 [補助 Windows 11 ARM64 25H2 en-US 26200.10251](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52681516062/job/163036462890) との照合では、wcstoul の両 DLL 174 項目と配列・引数の 3 試験 251 項目が修正後の記録と一致。UCRT の _stricmp の符号、両 DLL での 32,768 バイトのブロックの _expand による縮小の成否に差が残る。後者では失敗時も元の割当とデータが残った。ビルド、ISA、割当状態による差を切り分けていない。別途 [d021f685](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52679376625) のコンソールは `tools/ci-log 52679376625 | tools/compare build/d021` で 208 組一致。
+
+### 改行書式、MSI 読み取りの初期状態（2026-12-30）
+
+[3fbb8e25 の CI](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52685549387) は 4 ジョブ成功。`tools/ci-log 52685549387 | tools/compare build/report` で [Linux 352 実行](console-3fbb8e25-linux.tsv) と [補助 Windows 104 実行](console-3fbb8e25-windows.tsv) のうち共通入力 208 組が一致。Linux の各セルは 88 実行。CI のホストは VM で、専有ベアメタルと日本語版 Windows 11 の実測はない。
+
+[a098d221 の Linux 2 ジョブ](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207) は成功し、補助の [Server 2025 x64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207/job/163059621986) と [Windows 11 25H2 ARM64](https://github.com/IPA-CyberLab/IPA-RS-InchikiBox/actions/runs/52688588207/job/163059621883) は失敗した。両方とも `editrange` は終了値 -1073741819、出力 0 バイトで比較不能。後続の `editcascade` は未実行。`editrange` は Linux のみで継続し、補助機には通常の文書上限 8、9、16、64 を使う別 PE `editquota` を用意した。元の失敗は未解決。
+
+両補助機の `edittabs` は 60 項目一致。`editformat` の 65 項目中、幅を縮めた直後の行数と挿入済みの改行数の関係だけに差があった。書式設定時の幅を保持する変更後、手元の x86-64 上で両 PE と補助 2 記録が一致した。再設定、本文の変更と取り消しは `editreflow` で別に調べる。
+
+`tests/installer-inspect` の初回は `msiidentity` で 92 個の名前と公開番号の対応を記録した。`msiverlang`、`msiverify` はいずれも MsiGetFileVersionA のインポートで停止、終了値 255、標準出力なし。参照機でも実行するのは自作試験だけで、第三者製品の導入状況についての証拠にはならない。

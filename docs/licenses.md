@@ -1163,3 +1163,7 @@ MSVCRT、UCRT の DLL 本体や SDK のスタートアップコードを配布�
 ### 折り返しと置換の観測、CRT 比較順（2026-12-30）
 
 編集、タブ、複数行の通知と取り消し、CRT 配列の処理は自作 MIT。既存の公開仕様と自作 PE の比較対象の添字・値の記録だけを使った。`tools/abi-probe edittabs editformat editrange editcascade ucrtfold msfold` の追加 6 種は既審査の Ubuntu LLVM 18.1.3 で生成した試験専用 PE。両 ISA について DEF と実際の参照を照合し、編集 4 種は KERNEL32 4、USER32 7 名、比較 2 種は KERNEL32 3、対応する CRT 8 名を参照する。起動用 CRT、標準ヘッダー、外部 DLL のバイト列の取り込みはない。サーバー、接続用成果物とも依存は変わらない。
+
+### MSI 照会と複数行の追加観測（2026-12-30）
+
+`tools/abi-probe editquota editreflow msiidentity msiverlang msiverify`。自己作成の C、宣言、DEF、RC、既存の自作 2 表から生成する PE は MIT。翻訳に含める数字・文字列も自作。既に確認済みの Ubuntu LLVM 18.1.3 の llvm-rc を前処理なし・インクルード探索なしで使い、両 CPU で同じ res をリンクした。各 PE のインポートは DEF と照合し SDK、CRT 起動コード、第三者のリソースは入れない。MSI.dll の検査は参照機の中で公開関数名と番号の対応を照合し数値のみを記録する。既存の監査対象ツール、配布先と許諾表示に変更なし。

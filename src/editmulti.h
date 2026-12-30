@@ -38,23 +38,27 @@ static int edit_fits(GuestWindow *c, unsigned start, unsigned end, const u16 *te
     return edit_build_rows(0, &scratch, a.width, edit_horizontal(c) ? 0 : edit_advance,
                            &edit_line(c)->tabs, a.lines) <= a.lines;
 }
-static const EditRows *edit_map(GuestWindow *c, EditArea area) {
+static const EditRows *edit_wrapped_rows(GuestWindow *c, unsigned wrap) {
     static EditRows map;
     static u64 hwnd;
     static unsigned revision, width;
     EditLine *e = edit_line(c);
-    unsigned target = edit_horizontal(c) ? ~0u : area.width;
+    unsigned target = edit_horizontal(c) ? ~0u : wrap;
     if (hwnd != c->hwnd || revision != e->revision || width != target || !map.count) {
-        edit_rows(&map, edit_version(e), area.width, edit_horizontal(c) ? 0 : edit_advance,
-                  &e->tabs);
+        edit_rows(&map, edit_version(e), wrap, edit_horizontal(c) ? 0 : edit_advance, &e->tabs);
         hwnd = c->hwnd;
         revision = e->revision;
         width = target;
     }
-    e->top = edit_min(e->top, map.count - 1);
+    return &map;
+}
+static const EditRows *edit_map(GuestWindow *c, EditArea area) {
+    EditLine *e = edit_line(c);
+    const EditRows *map = edit_wrapped_rows(c, area.width);
+    e->top = edit_min(e->top, map->count - 1);
     if (!edit_horizontal(c))
         e->hscroll = 0;
-    return &map;
+    return map;
 }
 static unsigned edit_distance(EditLine *e, EditRow row, unsigned index) {
     const EditVersion *v = edit_version(e);
@@ -177,8 +181,11 @@ static int edit_tab_stops(EditLine *e, u32 count, u64 ptr) {
 static unsigned edit_export(GuestWindow *c, int length_only, int capacity, u64 ptr) {
     if (!length_only && capacity <= 0)
         return 0;
-    const EditRows *map = edit_map(c, edit_area(c));
-    const EditVersion *v = edit_version(edit_line(c));
+    // A new drawing rectangle reflows the display. WM_GETTEXT keeps the
+    // width captured at EM_FMTLINES and must not scroll the control.
+    EditLine *e = edit_line(c);
+    const EditRows *map = edit_wrapped_rows(c, e->soft_width);
+    const EditVersion *v = edit_version(e);
     unsigned size = v->length;
     for (unsigned i = 1; i < map->count; ++i)
         if (map->rows[i].first == map->rows[i - 1].end && map->rows[i].first < v->length)
